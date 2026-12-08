@@ -43,9 +43,12 @@ next wave begins. The build diary is
 - [x] **Robot voices:** reusable `tools/os88speak.py` + `apps/os88speak.inc`
   (SPEC.md §143), six eSpeak NG personalities, a 44 KB lazy bank part
   (SPEC.md §142.5). The emulated speaker capture shows each line.
-- [ ] **XT animation speed:** walk frames about 2.6 s and battle frames about
-  5.6 s on a 4.77 MHz 8088 (MartyPC). These are pre-existing, and the owner's
-  decision is pending.
+- [x] **XT animation speed:** walk frames went from about 3 s to 0.105 s and
+  battle frames from 5.4 s to 0.245 s on VGA on MartyPC's 4.77 MHz 8088.
+  Every captured frame matches the original renderer on VGA (369 frames), EGA,
+  Hercules and CGA (51 each). See SPEC.md §142.1.2 and the diary's speed
+  section. Open: the move-end and battle-start pauses of about 1 to 2 s, which
+  a board-robot sprite cache could shorten.
 - [x] **Remaining Verification:** `docs/roboches/qa/rcqa.py` passes on MartyPC
   for VGA, EGA (a `VIDEO=ega` tree), Hercules and CGA. It plays a capture
   through the whole Battle Stage and clicks `INV` and `F`/`Esc`. The shots,

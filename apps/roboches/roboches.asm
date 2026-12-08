@@ -233,6 +233,55 @@ rc_redraw_two_sq:
     pop ax
     ret
 
+; rc_cur_hidden - the mouse hides the keyboard cursor; rc_repaint_sel takes
+; its marker away with the selection's (preserves every register)
+rc_cur_hidden:
+    cmp byte [rc_cur_on], 0
+    je .ret
+    mov byte [rc_cur_on], 0
+    mov byte [rc_cur_gone], 1
+.ret:
+    ret
+
+; rc_repaint_sel - a selection change from a callback (gfx lock held): with
+; the scene cached, only the robot selected before ([rc_osel]) and the one
+; now, their markers and the targets they show (SPEC.md 142.1.2)
+rc_repaint_sel:
+    cmp byte [rc_cok], 0
+    je rc_repaint_now
+    cmp byte [rc_mode], MODE_IDLE
+    jne rc_repaint_now
+    push ax
+    push bx
+    mov bx, [rc_win]
+    call OSAPI_WM_CLIP_SET
+    jc .out
+    call rc_rects_begin
+    mov al, [rc_osel]
+    call rc_rect_selection
+    mov al, [rc_sel_sq]
+    call rc_rect_selection
+    cmp byte [rc_cur_gone], 0
+    je .cur
+    mov byte [rc_cur_gone], 0
+    mov al, [rc_cur_sq]
+    call rc_rect_mark
+.cur:
+    call rc_rects_compose
+    mov al, RC_FAST_COPY
+    call rc_rects_show
+    call rc_draw_hud
+    cmp byte [rc_fs], 0
+    jne .clr
+    call OSAPI_WM_GROW
+.clr:
+    call OSAPI_WM_CLIP_CLEAR
+.out:
+    mov byte [rc_cur_gone], 0
+    pop bx
+    pop ax
+    ret
+
 ; rc_repaint_now - self-initiated full repaint from callbacks (gfx lock held)
 ; -----------------------------------------------------------------------------
 rc_repaint_now:
@@ -296,7 +345,7 @@ rc_onclick:
     ja .out
 
     ; Hide keyboard cursor when using mouse
-    mov byte [rc_cur_on], 0
+    call rc_cur_hidden
 
     mov ax, cx
     call rc_hit_square              ; AL = clicked square 0..63
@@ -307,9 +356,12 @@ rc_onclick:
 .deselect:
     cmp byte [rc_sel_sq], 0FFh
     je .out
+    mov al, [rc_sel_sq]
+    mov [rc_osel], al
     mov byte [rc_sel_sq], 0FFh
     mov word [rc_sel_sq_w], 0FFFFh
-    call rc_repaint_now
+    call rc_cur_hidden              ; ...with the cursor the click hid
+    call rc_repaint_sel
 
 .out:
     pop di
@@ -817,6 +869,8 @@ rc_click_square:
     push cx
     push si
 
+    mov bl, [rc_sel_sq]
+    mov [rc_osel], bl               ; what rc_repaint_sel must take away
     mov bl, al                      ; BL = clicked square
     ; If a square is already selected, check if (sel -> bl) is a legal move
     cmp byte [rc_sel_sq], 0FFh
@@ -869,7 +923,7 @@ rc_click_square:
     mov ax, 880
     mov cx, 1
     call rc_tone
-    call rc_repaint_now
+    call rc_repaint_sel
     mov al, [rc_sq + bx]            ; ...and the robot answers
     mov si, rc_vox_select
     call rc_vox_type
@@ -881,7 +935,7 @@ rc_click_square:
     je .out
     mov byte [rc_sel_sq], 0FFh
     mov word [rc_sel_sq_w], 0FFFFh
-    call rc_repaint_now
+    call rc_repaint_sel
 .out:
     pop si
     pop cx
@@ -939,6 +993,7 @@ rc_begin_move:
 
     mov bl, [si + MV_FROM]
     xor bh, bh
+    call rc_note_marks              ; what the move's end must wipe
     mov [rc_wk_from_w], bx
     mov al, [rc_sq + bx]
     mov [rc_wk_pc], al
@@ -1191,6 +1246,90 @@ rc_vox_moved:
     mov [rc_vox_seg], ax
     ret
 
+; -----------------------------------------------------------------------------
+; rc_cache_size - after a layout: the scene cache (SPEC.md 142.1.2) is one
+; byte per 8 canvas pixels, [rc_bw]/8 by [rc_bh] (about 30 KB at most). It is
+; claimed only from a heap that keeps 32 KB more free beside it, kept while it
+; is big enough, and its rows are stale until the next whole-board render
+; ([rc_cok]). No claim: every frame is composed in full, as it always was.
+; preserves: every register
+; -----------------------------------------------------------------------------
+RC_CACHE_SPARE equ 32 * 64          ; paragraphs the heap keeps free beside it
+rc_cache_size:
+    push ax
+    push bx
+    push cx
+    push dx
+    mov byte [rc_cok], 0
+    mov byte [rc_stage_ok], 0
+    ; Three parts in one claim: the scene, the bare-board layer (each
+    ; rc_bw/8 x rc_bh) and the Battle Stage's own columns x its rows
+    call rc_stage_xs
+    call rc_dirty_cols
+    mov ax, [rc_dcb0]
+    mov [rc_scb0], ax
+    mov dx, [rc_dcbn]
+    mov [rc_scbn], dx
+    mov ax, [rc_bat_h]
+    inc ax
+    mul dx                          ; stage bytes (< 64 KB)
+    add ax, 15
+    mov cl, 4
+    shr ax, cl
+    push ax                         ; stage paragraphs
+    mov ax, [rc_bw]
+    mov cl, 3
+    shr ax, cl
+    mov [rc_cstr], ax
+    mul word [rc_bh]                ; DX:AX = bytes (< 64 KB)
+    add ax, 15
+    mov cl, 4
+    shr ax, cl                      ; scene paragraphs
+    mov [rc_lpara], ax
+    shl ax, 1
+    mov [rc_spara], ax
+    pop cx
+    add ax, cx                      ; all three
+    cmp word [rc_cseg], 0
+    je .claim
+    cmp ax, [rc_cparas]
+    jbe .out                        ; the claim we hold still fits
+    mov dx, [rc_cseg]
+    call OSAPI_MEM_FREE
+    mov word [rc_cseg], 0
+.claim:
+    push ax
+    mov bl, MEMP_AVAIL
+    call OSAPI_MEM_P                ; AX = the largest run, paragraphs
+    pop cx
+    jc .out
+    sub ax, RC_CACHE_SPARE
+    jb .out
+    cmp ax, cx
+    jb .out                         ; not without crowding the heap
+    mov ax, cx
+    mov bl, MEMP_CLAIM
+    call OSAPI_MEM_P                ; DX = base, AX = paragraphs granted
+    jc .out
+    mov [rc_cseg], dx
+    mov [rc_cparas], ax
+    mov ax, rc_cache_moved          ; it moves (SPEC.md 66): one word names it
+    call OSAPI_MEM_MOVABLE
+.out:
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_cache_moved - the compactor moved the cache: BX = old base, DX = new
+rc_cache_moved:
+    cmp bx, [rc_cseg]
+    jne .out
+    mov [rc_cseg], dx
+.out:
+    ret
+
 ; rc_vox_type - AL = piece byte, SI = a per-type clip row -> AX = clip
 rc_vox_type:
     push bx
@@ -1273,8 +1412,8 @@ rc_worker:
     mov bx, [rc_win]
     call OSAPI_TASK_ALIVE           ; exits cleanly on window close; parks on compact
 
-    mov ax, 2                       ; ~110ms per tick (~9 FPS crisp animation)
-    call OSAPI_TASK_SLEEP
+    call rc_pace                    ; one frame per 2 ticks (~110 ms, ~9 FPS),
+                                    ; or at once when drawing took longer
 
     ; Pause animations while About card is displayed
     cmp byte [rc_abon], 0
@@ -1340,7 +1479,9 @@ rc_worker:
     inc byte [rc_idle_cnt]
     test byte [rc_idle_cnt], 3
     jnz .loop
+%ifndef RC_FREEZE_IDLE               ; rcperf's frame-exact builds hold it
     inc byte [rc_idle_ph]
+%endif
     cmp byte [rc_sel_sq], 0FFh
     je .loop
     mov bx, [rc_win]
@@ -1348,6 +1489,31 @@ rc_worker:
     jc .loop
     call rc_worker_redraw_sel
     jmp .loop
+
+; rc_pace - the worker's frame clock: sleep out what is left of
+; RC_FRAME_TICKS since the last frame began, or only yield when the frame
+; that just ended took longer (a fixed sleep after it made every slow frame
+; that much slower). Clobbers AX, DX.
+RC_FRAME_TICKS equ 2
+rc_pace:
+    call OSAPI_GET_TICKS            ; AX = now
+    mov dx, [rc_next_tick]
+    sub dx, ax                      ; ticks to the deadline
+    jle .late
+    cmp dx, RC_FRAME_TICKS
+    jbe .wait
+    mov dx, RC_FRAME_TICKS          ; a deadline from before a long stop
+.wait:
+    mov ax, dx
+    call OSAPI_TASK_SLEEP
+    jmp short .next
+.late:
+    call OSAPI_TASK_YIELD
+.next:
+    call OSAPI_GET_TICKS
+    add ax, RC_FRAME_TICKS
+    mov [rc_next_tick], ax
+    ret
 
 ; Worker redraw helpers (acquire lock, check obscured, arm clip, draw, unlock)
 rc_worker_redraw_all:
@@ -1357,7 +1523,10 @@ rc_worker_redraw_all:
     mov bx, [rc_win]
     call OSAPI_WM_CLIP_SET
     jc .unlk
+    call rc_redraw_moved            ; only what the move changed, cached
+    jnc .hud
     call rc_render_board_all
+.hud:
     call rc_draw_hud
     cmp byte [rc_fs], 0
     jne .clr
@@ -1373,6 +1542,7 @@ rc_worker_redraw_all:
 rc_worker_redraw_walk:
     push ax
     push bx
+    push cx
     push dx
     call OSAPI_GFX_LOCK
     mov bx, [rc_win]
@@ -1388,33 +1558,844 @@ rc_worker_redraw_walk:
     sub ax, [rc_wk_sy0]
     sub ax, 36
     add dx, 8
+    ; The first frame repaints the whole span (the selection's marks and the
+    ; robot's own square go); every later one only the walker's box, from the
+    ; scene the first one left in the cache (SPEC.md 142.1.2)
+    cmp byte [rc_cok], 0
+    je .span
+    cmp byte [rc_wk_frm], 1
+    ja .box
+    ; The first frame, cached: inside the span, the robot's square, the
+    ; selection's markers and the walker - what the span repaint changed
+    call rc_rects_begin
+    mov [rc_rcy0], ax
+    mov [rc_rcy1], dx
+    mov al, [rc_pend_mv + MV_FROM]
+    call rc_rect_sq
+    call rc_rect_mark
+    call rc_rect_targets
+    call rc_walker_bbox
+    call rc_rect_add
+    call rc_rects_compose
+    mov al, RC_FAST_WALK
+    call rc_rects_show
+    jmp .keep
+.box:
+    mov [rc_dy0], ax                ; the span bounds the box: what the
+    mov [rc_dy1], dx                ; whole-span repaint would draw
+    call rc_walker_bbox             ; AX..CX x, BX..DX y, now
+    cmp ax, [rc_wkb_x0]
+    jle .x0
+    mov ax, [rc_wkb_x0]             ; ...joined with where it was
+.x0:
+    cmp cx, [rc_wkb_x1]
+    jge .x1
+    mov cx, [rc_wkb_x1]
+.x1:
+    cmp bx, [rc_wkb_y0]
+    jle .y0
+    mov bx, [rc_wkb_y0]
+.y0:
+    cmp dx, [rc_wkb_y1]
+    jge .y1
+    mov dx, [rc_wkb_y1]
+.y1:
+    cmp bx, [rc_dy0]
+    jge .y0s
+    mov bx, [rc_dy0]
+.y0s:
+    cmp dx, [rc_dy1]
+    jle .y1s
+    mov dx, [rc_dy1]
+.y1s:
+    mov [rc_dy0], bx
+    mov [rc_dy1], dx
+    call rc_dirty_cols              ; AX..CX -> [rc_dx0], [rc_dx1], byte columns
+    mov byte [rc_fast], RC_FAST_WALK
+    mov ax, bx
     call rc_render_board_range
+    mov byte [rc_fast], 0
+    jmp short .keep
+.span:
+    call rc_render_board_range
+.keep:
+    call rc_walker_bbox             ; where the walker is drawn now
+    mov [rc_wkb_x0], ax
+    mov [rc_wkb_x1], cx
+    mov [rc_wkb_y0], bx
+    mov [rc_wkb_y1], dx
     call OSAPI_WM_CLIP_CLEAR
 .unlk:
     call OSAPI_GFX_UNLOCK
     pop dx
+    pop cx
     pop bx
     pop ax
     ret
 
+; rc_stage_xs - AX..CX = the canvas columns a battle frame redraws: the
+; stage's, and a byte either side, where its fighters' strokes can run past
+; its edge (the full-board renderer let them land there; rc_dirty_cols clips
+; to the canvas). Preserves the rest.
+rc_stage_xs:
+    mov ax, [rc_bat_x0]
+    mov cx, ax
+    add cx, [rc_bat_w]
+    add cx, 7
+    sub ax, 8
+    ret
+
+; rc_dirty_cols - canvas x span AX..CX to whole bytes on the canvas:
+; [rc_dx0]/[rc_dx1] = their pixels, [rc_dcb0]/[rc_dcbn] = its byte columns
+; preserves: BX, DX, SI, DI, BP, ES (clobbers AX, CX)
+rc_dirty_cols:
+    test ax, ax
+    jns .a
+    xor ax, ax
+.a:
+    and al, 0F8h                    ; whole bytes: everything drawn is tested
+    mov [rc_dx0], ax                ; against the pixels that are committed
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    mov [rc_dcb0], ax
+    or cl, 7
+    mov ax, [rc_bw]
+    dec ax
+    cmp cx, ax
+    jle .b
+    mov cx, ax
+.b:
+    mov [rc_dx1], cx
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    inc cx
+    sub cx, [rc_dcb0]
+    jg .c
+    mov cx, 1
+.c:
+    mov [rc_dcbn], cx
+    ret
+
+; =============================================================================
+; DIRTY RECTS (SPEC.md 142.1.2): what a move changes, drawn into the scene
+; cache from the bare-board layer and then shown, instead of the whole window
+; =============================================================================
+RC_NRECT equ 24
+
+; rc_rects_begin - empty the list; rows clip to the whole canvas
+; preserves every register
+rc_rects_begin:
+    push ax
+    mov word [rc_nrect], 0
+    mov word [rc_rcy0], 0
+    mov ax, [rc_bh]
+    dec ax
+    mov [rc_rcy1], ax
+    pop ax
+    ret
+
+; rc_rect_add - canvas rect AX=x0, BX=y0, CX=x1, DX=y1 onto the list,
+; clipped to the canvas and rows [rc_rcy0..rc_rcy1]; a full list grows its
+; last entry. Keeps the union in rc_ux0..rc_uy1. Preserves every register.
+rc_rect_add:
+    push ax
+    push bx
+    push cx
+    push dx
+    push di
+    test ax, ax
+    jns .x0
+    xor ax, ax
+.x0:
+    mov di, [rc_bw]
+    dec di
+    cmp cx, di
+    jle .x1
+    mov cx, di
+.x1:
+    test bx, bx
+    jns .y0
+    xor bx, bx
+.y0:
+    cmp bx, [rc_rcy0]
+    jge .y0c
+    mov bx, [rc_rcy0]
+.y0c:
+    cmp dx, [rc_rcy1]
+    jle .y1c
+    mov dx, [rc_rcy1]
+.y1c:
+    mov di, [rc_bh]
+    dec di
+    cmp dx, di
+    jle .y1b
+    mov dx, di
+.y1b:
+    cmp ax, cx
+    jg .out
+    cmp bx, dx
+    jg .out
+    mov di, [rc_nrect]
+    test di, di
+    jnz .grow_u
+    mov [rc_ux0], ax
+    mov [rc_uy0], bx
+    mov [rc_ux1], cx
+    mov [rc_uy1], dx
+    jmp short .store
+.grow_u:
+    cmp ax, [rc_ux0]
+    jge .u0
+    mov [rc_ux0], ax
+.u0:
+    cmp bx, [rc_uy0]
+    jge .u1
+    mov [rc_uy0], bx
+.u1:
+    cmp cx, [rc_ux1]
+    jle .u2
+    mov [rc_ux1], cx
+.u2:
+    cmp dx, [rc_uy1]
+    jle .store
+    mov [rc_uy1], dx
+.store:
+    cmp di, RC_NRECT
+    jb .new
+    dec di                          ; full: the last one grows to hold it
+    shl di, 1
+    shl di, 1
+    shl di, 1
+    add di, rc_rects
+    cmp ax, [di]
+    jge .m0
+    mov [di], ax
+.m0:
+    cmp bx, [di + 2]
+    jge .m1
+    mov [di + 2], bx
+.m1:
+    cmp cx, [di + 4]
+    jle .m2
+    mov [di + 4], cx
+.m2:
+    cmp dx, [di + 6]
+    jle .out
+    mov [di + 6], dx
+    jmp short .out
+.new:
+    inc word [rc_nrect]
+    shl di, 1
+    shl di, 1
+    shl di, 1
+    add di, rc_rects
+    mov [di], ax
+    mov [di + 2], bx
+    mov [di + 4], cx
+    mov [di + 6], dx
+.out:
+    pop di
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_union_add - grow the union by canvas rect AX=x0, BX=y0, CX=x1, DX=y1
+; without listing it: a rect the cache already holds, to be shown only.
+; Needs a listed rect first. Preserves every register.
+rc_union_add:
+    cmp ax, [rc_ux0]
+    jge .u0
+    mov [rc_ux0], ax
+.u0:
+    cmp bx, [rc_uy0]
+    jge .u1
+    mov [rc_uy0], bx
+.u1:
+    cmp cx, [rc_ux1]
+    jle .u2
+    mov [rc_ux1], cx
+.u2:
+    cmp dx, [rc_uy1]
+    jle .u3
+    mov [rc_uy1], dx
+.u3:
+    ret
+
+; rc_rect_sq - the box of a robot standing on square AL (AL >= 64: none)
+; rc_rect_mark - the box of square AL's highlight marker (rc_mark_sq)
+; preserve every register
+rc_rect_sq:
+    cmp al, 64
+    jae .ret
+    push ax
+    push bx
+    push cx
+    push dx
+    call rc_sq_center
+    call rc_robot_box
+    call rc_rect_add
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.ret:
+    ret
+
+rc_rect_mark:
+    cmp al, 64
+    jae .ret
+    push ax
+    push bx
+    push cx
+    push dx
+    call rc_sq_center               ; the marker sits at (cx, by - 3), +-14
+    mov cx, ax
+    add cx, 15
+    sub ax, 15
+    mov bx, dx
+    sub bx, 18
+    add dx, 12
+    call rc_rect_add
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.ret:
+    ret
+
+; rc_rect_walker - the walker's box as last drawn ([rc_wkb_*])
+rc_rect_walker:
+    push ax
+    push bx
+    push cx
+    push dx
+    mov ax, [rc_wkb_x0]
+    mov bx, [rc_wkb_y0]
+    mov cx, [rc_wkb_x1]
+    mov dx, [rc_wkb_y1]
+    call rc_rect_add
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_rect_targets - the markers a human's selection showed ([rc_otg])
+rc_rect_targets:
+    push ax
+    push cx
+    push si
+    mov cl, [rc_notg]
+    xor ch, ch
+    jcxz .out
+    mov si, rc_otg
+.lp:
+    mov al, [si]
+    call rc_rect_mark
+    inc si
+    loop .lp
+.out:
+    pop si
+    pop cx
+    pop ax
+    ret
+
+; rc_rect_selection - square AL's robot, its marker and every target its
+; selection shows (AL >= 64: none). Preserves every register.
+rc_rect_selection:
+    cmp al, 64
+    jae .ret
+    push cx
+    push si
+    call rc_rect_sq
+    call rc_rect_mark
+    mov cx, [rc_ui_mcnt]
+    jcxz .out
+    mov si, rc_ui_moves
+.lp:
+    cmp [si + MV_FROM], al
+    jne .nx
+    push ax
+    mov al, [si + MV_TO]
+    call rc_rect_mark
+    pop ax
+.nx:
+    add si, MV_SZ
+    loop .lp
+.out:
+    pop si
+    pop cx
+.ret:
+    ret
+
+; rc_rects_compose - draw every listed rect into the scene cache (no commit)
+; rc_rects_show - commit the union with RC_FAST_* AL (COPY, WALK or BAT)
+; rc_show - commit canvas rect AX=x0, BX=y0, CX=x1, DX=y1 with RC_FAST_* SI
+; gfx lock held, clip armed; preserve every register
+rc_rects_compose:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    call rc_rects_merge
+    mov si, rc_rects
+    mov cx, [rc_nrect]
+    jcxz .out
+.lp:
+    push cx
+    mov ax, [si]
+    mov cx, [si + 4]
+    call rc_dirty_cols
+    mov ax, [si + 2]
+    mov dx, [si + 6]
+    mov [rc_dy0], ax
+    mov [rc_dy1], dx
+    mov byte [rc_fast], RC_FAST_RECT
+    call rc_render_board_range
+    mov byte [rc_fast], 0
+    pop cx
+    add si, 8
+    loop .lp
+.out:
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_rects_merge - fold rects together while one compose of their bounding
+; box costs no more than composing both: every compose pass redraws each robot
+; that overlaps its rect, so neighbouring squares, markers and targets drawn
+; apart pay for the same robots twice. The bounding box is recomposed from the
+; bare-board layer like any other rect, so the pixels are the same.
+; preserves: all
+; -----------------------------------------------------------------------------
+RC_MERGE_SLACK equ 160              ; byte-rows one more compose pass costs
+
+rc_rects_merge:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+.again:
+    mov si, rc_rects
+.i_lp:
+    lea di, [si + 8]
+.j_lp:
+    mov ax, [rc_nrect]
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    add ax, rc_rects                ; end of the list
+    cmp di, ax
+    jb .pair
+    add si, 8                       ; next i; done when it has no j left
+    lea di, [si + 8]
+    cmp di, ax
+    jb .j_lp
+    jmp .out
+.pair:
+    mov ax, [si]
+    mov bx, [si + 2]
+    mov cx, [si + 4]
+    mov dx, [si + 6]
+    call rc_rect_area
+    mov bp, ax
+    mov ax, [di]
+    mov bx, [di + 2]
+    mov cx, [di + 4]
+    mov dx, [di + 6]
+    call rc_rect_area
+    add bp, ax
+    add bp, RC_MERGE_SLACK          ; what composing both apart costs
+    mov ax, [si]
+    cmp ax, [di]
+    jle .u0
+    mov ax, [di]
+.u0:
+    mov bx, [si + 2]
+    cmp bx, [di + 2]
+    jle .u1
+    mov bx, [di + 2]
+.u1:
+    mov cx, [si + 4]
+    cmp cx, [di + 4]
+    jge .u2
+    mov cx, [di + 4]
+.u2:
+    mov dx, [si + 6]
+    cmp dx, [di + 6]
+    jge .u3
+    mov dx, [di + 6]
+.u3:
+    push ax
+    call rc_rect_area
+    cmp ax, bp
+    pop ax
+    jbe .fold
+    add di, 8
+    jmp .j_lp
+.fold:
+    mov [si], ax                    ; i = the bounding box
+    mov [si + 2], bx
+    mov [si + 4], cx
+    mov [si + 6], dx
+    dec word [rc_nrect]             ; j = the last rect
+    mov bx, [rc_nrect]
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    add bx, rc_rects
+    mov ax, [bx]
+    mov [di], ax
+    mov ax, [bx + 2]
+    mov [di + 2], ax
+    mov ax, [bx + 4]
+    mov [di + 4], ax
+    mov ax, [bx + 6]
+    mov [di + 6], ax
+    jmp .again
+.out:
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_rect_area - rect AX,BX..CX,DX (x0,y0,x1,y1 inclusive) in byte-rows
+; out: AX; preserves: BX, CX, DX, SI, DI, BP, ES
+rc_rect_area:
+    push cx
+    push dx
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    sub cx, ax
+    inc cx                          ; byte columns
+    sub dx, bx
+    inc dx                          ; rows
+    mov ax, cx
+    mul dx                          ; at most 48 * 285: one word
+    pop dx
+    pop cx
+    ret
+
+rc_rects_show:
+    cmp word [rc_nrect], 0
+    je .ret
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    mov ah, 0
+    mov si, ax
+    cmp al, RC_FAST_COPY
+    je .each
+    mov ax, [rc_ux0]
+    mov bx, [rc_uy0]
+    mov cx, [rc_ux1]
+    mov dx, [rc_uy1]
+    call rc_show
+.out:
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.ret:
+    ret
+.each:
+    ; A copy shows the merged rects one by one: markers at opposite ends of
+    ; the board need not send the board between them to the screen
+    call rc_rects_merge
+    push di
+    mov di, rc_rects
+    mov cx, [rc_nrect]
+.e_lp:
+    push cx
+    mov ax, [di]
+    mov bx, [di + 2]
+    mov cx, [di + 4]
+    mov dx, [di + 6]
+    call rc_show
+    pop cx
+    add di, 8
+    loop .e_lp
+    pop di
+    jmp .out
+
+rc_show:
+    cmp bx, dx
+    jg .ret
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push dx
+    call rc_dirty_cols              ; AX..CX -> columns
+    pop dx
+    mov [rc_dy0], bx
+    mov [rc_dy1], dx
+    mov ax, si
+    mov [rc_fast], al
+    mov ax, bx
+    call rc_render_board_range
+    mov byte [rc_fast], 0
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.ret:
+    ret
+
+; rc_redraw_moved - draw what a move just changed, with the scene cached:
+; the start of an AI's walk (MODE_WALK, frame 0), a battle's first frame
+; (MODE_BATTLE) or the move's end (MODE_IDLE). CF=1: not here - the caller
+; draws the whole board. Gfx lock held, clip armed. Preserves every register.
+rc_redraw_moved:
+    cmp byte [rc_cok], 0
+    je .no
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    call rc_rects_begin
+    mov al, [rc_mode]
+    cmp al, MODE_WALK
+    je .start
+    cmp al, MODE_BATTLE
+    je .battle
+    cmp al, MODE_IDLE
+    jne .full
+    cmp byte [rc_status], ST_CHECK
+    ja .full                        ; the game's end: the whole board once
+
+    ; --- the move's end: both squares and their markers, the last move's
+    ; markers, the walker's last box, the selection's markers, the stage
+    mov al, [rc_pend_mv + MV_FROM]
+    call rc_rect_sq
+    call rc_rect_mark
+    mov al, [rc_pend_mv + MV_TO]
+    call rc_rect_sq
+    call rc_rect_mark
+    mov al, [rc_olf]
+    call rc_rect_mark
+    mov al, [rc_olt]
+    call rc_rect_mark
+    call rc_rect_walker
+    call rc_rect_targets
+    mov bl, [rc_pend_mv + MV_FROM]
+    and bl, 38h                     ; the mover's row
+    test byte [rc_pend_mv + MV_FLAGS], MVF_EP
+    jz .no_ep
+    mov al, [rc_pend_mv + MV_TO]
+    and al, 7
+    or al, bl                       ; the pawn taken in passing
+    call rc_rect_sq
+.no_ep:
+    test byte [rc_pend_mv + MV_FLAGS], MVF_CASTLE
+    jz .no_castle
+    mov al, [rc_pend_mv + MV_TO]
+    and al, 7
+    cmp al, 4
+    mov al, bl
+    jb .long
+    or al, 7                        ; h-file rook to the f-file
+    call rc_rect_sq
+    and al, 38h
+    or al, 5
+    call rc_rect_sq
+    jmp short .no_castle
+.long:
+    call rc_rect_sq                 ; a-file rook to the d-file
+    or al, 3
+    call rc_rect_sq
+.no_castle:
+    mov byte [rc_stage_ok], 0
+    call rc_rects_compose
+    cmp byte [rc_bat_shown], 0
+    je .no_stage
+    mov byte [rc_bat_shown], 0
+    call rc_stage_xs
+    mov bx, [rc_bat_y0]
+    mov dx, bx
+    add dx, [rc_bat_h]
+    call rc_rect_add                ; after the compose: the scene under the
+.no_stage:                          ; stage is kept, so it is shown only
+    mov al, RC_FAST_COPY
+    call rc_rects_show
+    jmp .done
+
+    ; --- an AI's walk starts: its robot leaves its square for the walker
+.start:
+    mov al, [rc_pend_mv + MV_FROM]
+    call rc_rect_sq
+    call rc_walker_bbox
+    call rc_rect_add
+    mov [rc_wkb_x0], ax
+    mov [rc_wkb_x1], cx
+    mov [rc_wkb_y0], bx
+    mov [rc_wkb_y1], dx
+    call rc_rects_compose
+    mov al, RC_FAST_WALK            ; the walker and the robots in front of
+                                    ; it, drawn over the union
+    call rc_rects_show
+    jmp .done
+
+    ; --- a battle opens: the walker goes, the attacker stands on its own
+    ; square again under the stage, and the stage's first frame is drawn
+.battle:
+    call rc_rect_walker
+    mov al, [rc_pend_mv + MV_FROM]
+    call rc_rect_sq
+    call rc_rect_mark               ; the selection's markers the walk's
+    call rc_rect_targets            ; span left standing go now
+    call rc_rects_compose
+    mov byte [rc_stage_ok], 0
+    mov byte [rc_bat_shown], 1
+    mov si, RC_FAST_COPY
+    mov ax, [rc_ux0]                ; above the stage
+    mov bx, [rc_uy0]
+    mov cx, [rc_ux1]
+    mov dx, [rc_bat_y0]
+    dec dx
+    call rc_show
+    mov bx, [rc_bat_y0]             ; below it
+    add bx, [rc_bat_h]
+    inc bx
+    mov dx, [rc_uy1]
+    call rc_show
+    call rc_stage_xs                ; its rows: its columns, widened to the
+    mov bx, [rc_bat_y0]             ; union's where the union reaches them
+    mov dx, bx
+    add dx, [rc_bat_h]
+    cmp [rc_uy1], bx
+    jl .bt_show
+    cmp [rc_uy0], dx
+    jg .bt_show
+    cmp ax, [rc_ux0]
+    jle .bt_x1
+    mov ax, [rc_ux0]
+.bt_x1:
+    cmp cx, [rc_ux1]
+    jge .bt_show
+    mov cx, [rc_ux1]
+.bt_show:
+    mov si, RC_FAST_BAT
+    call rc_show
+    mov byte [rc_stage_ok], 1       ; its background is kept now
+.done:
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    clc
+    ret
+.full:
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.no:
+    stc
+    ret
+
+; rc_note_marks - at a move's start, what its end must wipe: the last move's
+; markers, and the targets a human's selection of square BL showed
+; preserves every register
+rc_note_marks:
+    push ax
+    push cx
+    push si
+    push di
+    mov al, [rc_last_from]
+    mov [rc_olf], al
+    mov al, [rc_last_to]
+    mov [rc_olt], al
+    mov byte [rc_bat_shown], 0
+    mov byte [rc_notg], 0
+    mov byte [rc_wk_hum], 0
+    call rc_is_ai_turn
+    jc .out                         ; an AI selects nothing
+    mov byte [rc_wk_hum], 1
+    mov cx, [rc_ui_mcnt]
+    jcxz .out
+    mov si, rc_ui_moves
+    mov di, rc_otg
+.lp:
+    cmp [si + MV_FROM], bl
+    jne .nx
+    cmp byte [rc_notg], RC_MAXTG
+    jae .out
+    mov al, [si + MV_TO]
+    mov [di], al
+    inc di
+    inc byte [rc_notg]
+.nx:
+    add si, MV_SZ
+    loop .lp
+.out:
+    pop di
+    pop si
+    pop cx
+    pop ax
+    ret
+RC_MAXTG equ 32
+
 rc_worker_redraw_battle:
     push ax
     push bx
+    push cx
     push dx
     call OSAPI_GFX_LOCK
     mov bx, [rc_win]
     call OSAPI_WM_CLIP_SET
     jc .unlk
-    ; Only redraw bands overlapping the Vector Battle Stage!
+    ; Only redraw bands overlapping the Vector Battle Stage - and, with the
+    ; scene cached, only the stage's own columns over it (SPEC.md 142.1.2)
+    cmp byte [rc_cok], 0
+    je .full
+    call rc_stage_xs
+    call rc_dirty_cols
+    mov byte [rc_fast], RC_FAST_BAT
+.full:
     mov ax, [rc_bat_y0]
     mov dx, ax
     add dx, [rc_bat_h]
     call rc_render_board_range
+    cmp byte [rc_fast], 0
+    je .nst
+    mov byte [rc_stage_ok], 1       ; every stage row's background is cached
+.nst:
+    mov byte [rc_fast], 0
     call rc_draw_stage_title
     call OSAPI_WM_CLIP_CLEAR
 .unlk:
     call OSAPI_GFX_UNLOCK
     pop dx
+    pop cx
     pop bx
     pop ax
     ret
@@ -1430,6 +2411,15 @@ rc_worker_redraw_sel:
     mov al, [rc_sel_sq]
     cmp al, 64
     jae .clr
+    cmp byte [rc_cok], 0            ; cached: only its own box (SPEC.md
+    je .rows                        ; 142.1.2 - no other robot idles)
+    call rc_rects_begin
+    call rc_rect_sq
+    call rc_rects_compose
+    mov al, RC_FAST_COPY
+    call rc_rects_show
+    jmp short .clr
+.rows:
     call rc_sq_center
     mov ax, dx
     sub ax, [rcr_sy]
@@ -1777,6 +2767,49 @@ RC_BYTE rc_wk_pc
 RC_BYTE rc_wk_frm
 RC_BYTE rc_wk_row
 
+; The scene cache (SPEC.md 142.1.2) and an animation frame's dirty box
+RC_WORD rc_cseg                     ; 0 = none
+RC_WORD rc_cparas
+RC_WORD rc_cstr                     ; bytes per cached row = rc_bw / 8
+RC_BYTE rc_cok                      ; every cached row is the scene's
+RC_WORD rc_next_tick                ; rc_pace's deadline
+RC_WORD rc_lpara                    ; the bare-board layer: rc_cseg + this
+RC_WORD rc_spara                    ; the stage buffer: rc_cseg + this
+RC_WORD rc_scb0                     ; the stage's byte columns
+RC_WORD rc_scbn
+RC_WORD rc_nrect                    ; the dirty-rect list
+RC_BUF  rc_rects, RC_NRECT * 8
+RC_WORD rc_ux0                      ; ...and its union
+RC_WORD rc_uy0
+RC_WORD rc_ux1
+RC_WORD rc_uy1
+RC_WORD rc_rcy0                     ; rows the list is clipped to
+RC_WORD rc_rcy1
+RC_BYTE rc_olf                      ; the last move's markers at a move's start
+RC_BYTE rc_olt
+RC_BYTE rc_wk_hum                   ; a human started it: its targets showed
+RC_BYTE rc_bat_shown                ; the stage is up and must go at the end
+RC_BYTE rc_notg
+RC_BYTE rc_osel                     ; the selection before a click
+RC_BYTE rc_cur_gone                 ; a click just hid the keyboard cursor
+RC_BUF  rc_otg, RC_MAXTG
+RC_BYTE rc_fast                     ; RC_FAST_*: this frame is a cached one
+RC_BYTE rc_stage_ok                 ; the cache holds the stage's background
+RC_BYTE rc_bt_bgonly                ; rc_draw_battle: the background alone
+RC_WORD rc_dx0
+RC_WORD rc_dx1
+RC_WORD rc_dy0
+RC_WORD rc_dy1
+RC_WORD rc_dcb0
+RC_WORD rc_dcbn
+RC_WORD rc_wkb_x0                   ; the walker's box as last drawn
+RC_WORD rc_wkb_x1
+RC_WORD rc_wkb_y0
+RC_WORD rc_wkb_y1
+RC_WORD rc_fr_x0                    ; rc_draw_front's rect
+RC_WORD rc_fr_x1
+RC_WORD rc_fr_y0
+RC_WORD rc_fr_y1
 RC_WORD rc_bat_x0
 RC_WORD rc_bat_y0
 RC_WORD rc_bat_w
@@ -1805,6 +2838,7 @@ RC_WORD rcv_y0
 RC_WORD rcv_y1
 RC_WORD rcv_paper
 RC_WORD rcv_lsy
+RC_WORD rcv_lsy80
 RC_WORD rcv_le1
 RC_WORD rcv_le2
 RC_WORD rcv_ty1
@@ -1814,6 +2848,10 @@ RC_WORD rcv_tx1r
 RC_WORD rcv_tx2l
 RC_WORD rcv_tx2r
 RC_WORD rcv_th
+RC_WORD rcv_cb0                     ; committed byte columns (rcv_commit)
+RC_WORD rcv_cbn
+RC_BUF  rcv_edl, RCV_E_SZ           ; rcv_trap's left and right edges
+RC_BUF  rcv_edr, RCV_E_SZ
 RC_WORD rcv_ccx
 RC_WORD rcv_ccy
 RC_WORD rcv_crx
@@ -1827,8 +2865,6 @@ RC_WORD rcv_bamp
 RC_WORD rcv_px
 RC_WORD rcv_py
 RC_BYTE rcv_ink
-RC_BYTE rcv_pat
-RC_BYTE rcv_rmask
 
 ; Robot renderer state (rcrobots.inc)
 RC_WORD rcr_cx

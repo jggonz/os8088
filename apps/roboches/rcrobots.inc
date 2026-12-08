@@ -1014,16 +1014,24 @@ rc_draw_battle:
     add dx, [rc_bat_h]
     dec dx
 
+    ; The stage's background (step 1) is the same every frame: a cached
+    ; battle frame finds it in the scene cache already ([rc_stage_ok])
+    cmp byte [rc_stage_ok], 0
+    jne .bg1
     mov byte [rcv_ink], INK_WHITE
     call rcv_rect_fill
     mov byte [rcv_ink], INK_BLACK
     call rcv_rect_frame
+.bg1:
     ; Inner frame border (inset by 2px)
     add ax, 2
     add bx, 2
     sub cx, 2
     sub dx, 2
+    cmp byte [rc_stage_ok], 0
+    jne .bg2
     call rcv_rect_frame
+.bg2:
 
     ; Top banner bar (solid black strip at top 12px for battle title feel)
     mov [rc_bt_x1], ax
@@ -1039,6 +1047,17 @@ rc_draw_battle:
     div cx
     add ax, [rc_bat_y0]
     mov [rc_bt_fy], ax              ; floor Y
+
+    ; Stage center X
+    mov ax, [rc_bat_x0]
+    mov bx, [rc_bat_w]
+    shr bx, 1
+    add ax, bx
+    mov [rc_bt_midx], ax
+    cmp byte [rc_stage_ok], 0
+    je .bg3
+    jmp .bg_done
+.bg3:
 
     ; Draw crisp perspective vector arena floor lines below horizon
     mov byte [rcv_ink], INK_BLACK
@@ -1086,6 +1105,11 @@ rc_draw_battle:
     inc si
     cmp si, 2
     jle .fspoke
+.bg_done:
+    cmp byte [rc_bt_bgonly], 0
+    je .fg
+    jmp .fx_done                    ; the background alone, to be cached
+.fg:
 
     ; 2. Compute heroic robot scales & fighter coordinates
     ; Heroic height sy ~ 68% of stage height (clamped 36..112), sx aspect-scaled

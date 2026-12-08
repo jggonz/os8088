@@ -272020,9 +272020,11 @@ VGA (640×480), EGA (640×350), Hercules (720×348) and CGA (640×200).
 - **Single 1bpp vector pipeline (`apps/roboches/rcvec.inc`).** All board
   surfaces, perspective grid lines, hatched dark squares, articulated robots,
   weapon beams and battle effects compose into a private 1bpp horizontal band
-  buffer (up to 640 pixels wide × 64 rows high, 5,120 bytes in BSS) and commit
-  in horizontal bands via `OSAPI_GFX_BLIT1` (§5.4.2). Every pixel is written
-  once per band commit; there is no erase-then-redraw flash.
+  buffer (up to 640 pixels wide × 216 rows high, 17,280 bytes in BSS) and
+  commit in horizontal bands via `OSAPI_GFX_BLIT1` (§5.4.2). Every pixel is
+  written once per band commit; there is no erase-then-redraw flash. The band
+  is as tall as VGA's Battle Stage (211 rows), so a battle frame is one pass
+  over its primitives (§142.1.2).
 - **Adapter-aware geometry and aspect ratio.** Content dimensions are read from
   `OSAPI_WM_GEOM` on every paint and resize; pixel aspect comes from
   `OSAPI_WM_DISPLAY` and `gfxe_aspect` (§5.12.10), so the 3D-projected
@@ -272064,6 +272066,86 @@ bottom (`rc_hud_layout` places them for the live content height):
 Windowed, the bottom 16 rows stay clear for the grow box. A click on a button
 works in any state (`rc_hit_button`, before the board's hit test). A capture's
 frames redraw only the stage title (`rc_draw_stage_title`), not the panel.
+
+#### 142.1.2 Speed on a 4.77 MHz XT: the scene cache, dirty rects and pacing
+
+Every frame is pixel-identical to a full repaint. A frame redraws only what
+changed and copies the rest from memory.
+
+- **Exact span rasteriser (`rcvec.inc`).** `rcv_hline` fills whole bytes from
+  a pattern table and masks only the two end bytes. `rcv_line` steps a byte
+  pointer and bit mask through Bresenham's own decisions. A line that starts
+  above the band jumps straight to its first row in the band with the
+  closed-form step and error, and stops where it leaves the band or the
+  canvas. `rcv_trap` walks its edges with a DDA. These primitives set the same
+  pixels as the per-pixel plot they replace.
+- **Pacing.** The worker keeps a deadline (`rc_pace`, `RC_FRAME_TICKS` = 2,
+  about 110 ms). It sleeps until the deadline, or yields when the frame ran
+  late, so a frame that finishes early does not cut the next one short.
+- **The scene cache: one movable heap claim (`[rc_cseg]`).** It holds three
+  regions:
+  - **The scene**: the board, its highlights and every robot except the
+    walker, with no Battle Stage. It is `rc_bw/8` bytes × `rc_bh` rows.
+  - **The bare-board layer**, at `[rc_lpara]`: the same board without
+    highlights or robots.
+  - **The stage background**, at `[rc_spara]`: `[rc_scbn]` byte columns from
+    `[rc_scb0]` × `rc_bat_h + 1` rows. The columns are the stage's plus one
+    byte on each side (`rc_stage_xs`), because a fighter's stroke can land a
+    pixel past the stage edge.
+
+  On VGA's 384 × 285 board the claim is 35 KB, and on CGA's 26 KB.
+  `rc_cache_size` claims it only while `MEMP_AVAIL` leaves `RC_CACHE_SPARE`
+  (32 KB) free and declares it `OSAPI_MEM_MOVABLE` (`rc_cache_moved`, one
+  word). Every transfer reloads the word. Without the claim (`[rc_cok]` = 0)
+  each frame renders from scratch, with the same pixels.
+- **Fast modes (`[rc_fast]`)**, chosen per band by `rc_render_band`:
+
+  | Mode | What the band does |
+  |---|---|
+  | `RC_FAST_WALK` | Copies the scene, then draws the walker and the robots in front of it |
+  | `RC_FAST_BAT` | Copies the stage background, then draws the fighters. The first frame draws the background and keeps it |
+  | `RC_FAST_RECT` | Composes the layer, highlights and robots whose box meets the rect into the scene. It commits nothing |
+  | `RC_FAST_COPY` | Shows the scene |
+- **Dirty rects (`rc_rects`, up to `RC_NRECT` = 24).** An event adds the
+  squares, markers and boxes it changed:
+  - a selection change;
+  - an AI walk's start;
+  - the first walk frames;
+  - a battle's first frame;
+  - a move's end: the from and to squares, the old and new markers, the
+    walker, the targets, an en-passant pawn, a castling rook and the stage.
+
+  A check or mate status repaints the whole board. `rc_rects_merge` merges two
+  rects when composing their bounding box costs no more than composing both
+  (`RC_MERGE_SLACK`, 160 byte-rows). That stops neighbouring rects from
+  drawing the same robots twice. The rects compose into the scene, and then
+  one show puts them on screen: a copy shows each merged rect, and a walk
+  frame shows their union. The stage is shown but never composed, because the
+  scene under it is kept.
+- **The phase rule.** Only the selected robot draws its idle phase
+  (`[rc_idle_ph]`). Every other robot draws phase 0, so composing one rect
+  never leaves a robot half in one phase and half in another.
+- **Band reject.** A robot is skipped when its whole box (`by − sy·72/64 − 4`
+  to `by + 6`) misses the band. A narrower test once clipped crowns and feet
+  at band edges, so the old output depended on where the bands fell.
+
+Measured on MartyPC's 4.77 MHz XT (`docs/roboches/qa/rcperf.py`). In each
+cell, the left figure is the original renderer and the right is this one. A
+freeze build (`-DRC_FREEZE_IDLE`, built by `docs/roboches/qa/rcbuild.sh`)
+captures every frame from video memory, and each matches the original renderer
+exactly. That covers the 369 frames of the long game on VGA and the 51 frames
+of the short game on EGA, Hercules and CGA.
+
+| Mean, original → now | Walk frame | Battle frame | Move end | Battle start | Battle end |
+|---|---|---|---|---|---|
+| VGA, long game | 2.96 → 0.105 s | 5.35 → 0.245 s | 6.30 → 1.15 s | 7.58 → 1.91 s | 6.05 → 1.17 s |
+| EGA, short game | 2.98 → 0.120 s | 5.64 → 0.235 s | 6.66 → 0.99 s | 7.69 → 1.35 s | 6.53 → 0.80 s |
+| Hercules, short game | 3.00 → 0.122 s | 5.62 → 0.265 s | 6.61 → 1.01 s | 7.67 → 1.41 s | 6.50 → 0.85 s |
+| CGA, short game | 2.32 → 0.123 s | 3.75 → 0.210 s | 4.08 → 0.75 s | 4.93 → 1.20 s | 4.01 → 0.71 s |
+
+A build that never takes the claim, measured with a 128-row band, takes 1.66 s
+for a VGA walk frame and 2.35 s for a battle frame. Those gains come from the
+rasteriser alone.
 
 ### 142.2 Animated vector robots and distinct capture attacks
 
@@ -272112,15 +272194,21 @@ or clicking skips the active cinematic immediately.
 
 ### 142.4 Disks
 
-`ROBOCHES.O88` is 53,586 bytes: the program (15,178 packed) and its speech bank
+`ROBOCHES.O88` is 56,306 bytes: the program (17,898 packed) and its speech bank
 (§142.5, 38,402 packed), so it needs no multi-disk install. It rides
-`$(APPS_GAMES)`, so it is on `games360.img` (every game; 341 of 354 clusters
-with it), the 720 KB apps disk (712 of 713), `small720.img` and the live
-media. `make robochesdisk` builds its own floppy in all four geometries. It is
-**not** on the 1.44 MB or 1.2 MB apps disk (§24.6.1's dated decision,
-2026-12-07): at main `dff76b0dc` those disks were within a few clusters of
-full (2,870 of 2,847 and 2,386 of 2,371 with even the voiceless package
-added). The Makefile filters it from `$(APPSARGS144)` and `$(APPSARGS120)`.
+`$(APPS_GAMES)`, so it is on `games360.img` (every game; 343 of 354 clusters
+with it), `small720.img` and the live media. `make robochesdisk` builds its
+own floppy in all four geometries. It is **not** on any apps disk (§24.6.1's
+dated decisions):
+
+- **1.44 MB and 1.2 MB, 2026-12-07.** At main `dff76b0dc` those disks were
+  within a few clusters of full (2,870 of 2,847 and 2,386 of 2,371 with even
+  the voiceless package added). The Makefile filters it from `$(APPSARGS144)`
+  and `$(APPSARGS120)`.
+- **720 KB, 2026-12-08.** The speed pass (§142.1.2) took it from 53 clusters
+  to 55, which put the disk at 714 of 713. `more720.img` had one cluster free.
+  It is filtered from `$(APPS720)` and `$(APPSARGS720)`.
+
 It is also off kern_small's 360 KB system disk (`small360.img`, 357 of 354
 clusters with it).
 
