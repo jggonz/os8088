@@ -452,10 +452,28 @@ These change what gets built next. The rest can wait for the play test.
 - **Q90 The pod beats the station on the scanner** (it is the one contact
   lost if it is left): after an eject beside a station RNG is the pod's
   until it is taken. As built, or the station first? (SPEC 13.5.1.)
+  - **ANSWERED** (the owner, 2026-12-08): *"pod first is fine"* - as built,
+    and S now follows the same order (17.12.3).
 - **Q91 A pod on the scanner during a fight**: not built (one dot is the
   enemy's); a second dot is about 150 bytes in each of the three cockpit
   builds. Wanted? (SPEC 13.5.1.)
-
+- **Q92 A debris field has no scan.** S out of nav mode scans a pod, else
+  the POI you are at; a wreck's field (the scanner's contact after the
+  station) is passed over - there is no DEBRIS entry. Want one (its loads
+  left, the SCRAP to expect), or is RNG and the salvage enough? (SPEC
+  17.12.3.)
+- **Q93 In nav mode a pod comes before the selection too**: with the
+  overlay on and no POI form up, S scans the pod the scanner shows rather
+  than the selection's full scan (the crosshair dwell still brings a POI's
+  form up, and S on it is its full scan). Or should nav mode keep S for the
+  selection? (SPEC 17.12.3.)
+- **Q94 The pod scan's value is the LISTED value** (`4 FOD  4T  100CR`: 4 x
+  FOOD's 25), not what a station pays (75% by default, more for scrap at a
+  yard), and an upgraded weapon shows its bare value. The listed value, a
+  "sells for about" figure, or no value? (SPEC 17.12.3.)
+- **Q95 The local scan's RANGE reads `0K KM`** for the POI you are at (its
+  range is in thousands of km). Show the station's true range in km there
+  instead (the RNG readout's), or drop the line for HERE? (SPEC 17.12.3.)
 ## Memory and disk
 
 - **Q68 The whole game on one 360KB disk** is the goal (decided); it is
@@ -521,4 +539,5 @@ flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 9 (Q29-Q37); fuel 10 (Q38-Q44, Q84-Q86); cockpit and HUD 4 (Q45-Q48); inventory 2
 (Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 4
 (Q64-Q67); memory and disk 3 (Q68-Q70); tests, performance and hardware
-13 (Q71-Q83). **86 in all.**
+13 (Q71-Q83); earning credits and scans 9 (Q87-Q95, Q90 answered).
+**95 in all.**

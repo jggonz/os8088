@@ -387,7 +387,7 @@ nv_tb       equ nv_cgat + 16
 nv_nbuf     equ nv_tb + 34
 nv_dbuf     equ nv_nbuf + 10
 nv_lvb      equ nv_dbuf + 32
-nv_mblk     equ nv_lvb + 64
+nv_mblk     equ nv_lvb + 96         ; (nv_lvb: a pod's four value lines, 17.12.3)
 nv_zero     equ nv_mblk + 128
 nv_lmask    equ nv_zero + 90
 nv_ppid     equ nv_ppic + 1

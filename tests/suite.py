@@ -4657,7 +4657,10 @@ SOAK = [
         "and its record stay; then the BREACH (19.5). RR_ABI 95 (13.5.1): THE POD "
         "ON THE SCANNER - beside the home station the contact is the pod (NOTGT|"
         "FIELD|POD, RANGE its trange), VID's TGT well 'POD' and the dot in the "
-        "pod's own style on every page, the station's again after the pick-up",
+        "pod's own style on every page, the station's again after the pick-up. "
+        "17.12.3 (2026-12-08): S with a selection standing scans the POD (red on "
+        "the old rule: the selection's full scan), its line with the value; S out "
+        "of nav mode scans the LOCAL thing (compact, S full, S back, Esc)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-salvage", "soak", py("tests/regulussalv.py"), 420.0,

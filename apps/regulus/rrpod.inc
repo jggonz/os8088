@@ -599,30 +599,23 @@ nv_hput:
     clc
     ret
 
-; nv_podnear - S with no POI selected: the nearest pod inside 2 km ->
-; CF=0, nv_podi its index, and nv_popen's arguments (BL = RRT_TK_POD, BH 0,
+; nv_podnear - S out of contact: THE POD THE SCANNER SHOWS (17.12.3) - thing
+; 0, else thing 1, a TK_POD: FLT's contact rule's pick (13.5.1), at any range
+; -> CF=0, nv_podi its index, and nv_popen's arguments (BL = RRT_TK_POD, BH 0,
 ; DL 0FFh, AH = RRPS_SCAN_FIGHT: the console form); CF=1 none. ES = STATE.
-; Clobbers AX BX CX SI
+; Clobbers AX BX CX
+%if FTH_N != 2
+ %error "nv_podnear looks at things 0 and 1: FLT's contact rule's two"
+%endif
 nv_podnear:
-    mov si, FS_thing
     xor cx, cx
-    mov bx, RL_PODSCAN          ; (the nearest under it)
-    mov byte [nv_podi], 0FFh
-.l:
-    cmp byte [es:si + FST_tkind], FTK_POD
-    jne .n
-    mov ax, [es:si + FST_trange]
-    cmp ax, bx
-    jae .n
-    mov bx, ax
-    mov [nv_podi], cl
-.n:
+    cmp byte [es:FS_thing + FST_tkind], FTK_POD
+    je .y
     inc cx
-    add si, FST_SIZE
-    cmp si, FS_thing + FTH_N * FST_SIZE
-    jb .l
-    cmp byte [nv_podi], 0FFh
-    je .no
+    cmp byte [es:FS_thing + FST_SIZE + FST_tkind], FTK_POD
+    jne .no
+.y:
+    mov [nv_podi], cl
     mov bx, RRT_TK_POD          ; (BH 0: the one CARGO POD entry)
     mov dl, 0FFh
     mov ah, RRPS_SCAN_FIGHT
@@ -681,7 +674,8 @@ nv_plive:
 .x:
     ret
 
-; nv_pline - one CARGO line: AL = the item, AH = the count, at DI (ours).
+; nv_pline - one CARGO line: AL = the item, AH = the count, at DI (ours):
+; '4 FOD  4T  100CR' (rrship.pod_lines).
 ; Clobbers AX BX CX DX SI ES
 nv_pline:
     mov es, [rr_ctx + RRC_STATE]
@@ -712,14 +706,26 @@ nv_pline:
     inc di
     inc di
     pop ax
+    push ax
     mov bl, al
     xor bh, bh
     mov al, [rl_imass + bx]
     mul ah
     call nv_sdec
-    mov word [di], 'T'          ; 'T', 0
-    inc di
-    inc di
+    mov word [di], 'T '         ; (17.12.3) its VALUE: count x the bare
+    mov byte [di + 2], ' '      ; item's listed value (rrship.pod_value)
+    add di, 3
+    pop ax
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov al, ah
+    xor ah, ah
+    mul word [rl_ival + bx]
+    call nv_sdec
+    mov word [di], 'CR'
+    mov byte [di + 2], 0
+    add di, 3
     ret
 
 ; nv_ibare - AL = an item -> AL its BARE item (an UPGRADED INSTANCE, 240 +

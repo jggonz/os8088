@@ -11165,9 +11165,86 @@ frame ends (cockpit, CGA and Hercules) as the compact scan drew it. With
 both go red (CGA 6 -> 7, Hercules 2 -> 3, and the right block differs on
 both pages at every frame end).
 
+#### 17.12.3 Scanning what is here: a pod's contents, and S out of nav mode (2026-12-08)
+
+The owner (2026-12-08): *"For cargo pods - can we scan them to see their
+content?"* and *"For scanning in general - if you are out of nav mode, can we
+scan the station/local thing anyway?"*
+
+**What S did before this** (`nv_kscan`, read off the tree of 2026-12-08;
+"nav mode" is the OVERLAY, `NVF_OVERLAY`, N):
+
+| situation | S did |
+|---|---|
+| in contact (a fight), nothing up | the enemy's compact scan (`SCAN_FIGHT`); a second S its full scan (17.12.2) |
+| a Skirmish | the enemy's compact scan; again: down |
+| nav mode, a POI's compact scan up (it came by itself) | the selection's FULL scan, the compact standing under it |
+| nav mode, nothing up | the SELECTION's full scan (the viewfinder, paused); `NO DESTINATION` without one |
+| out of nav mode, nothing up | THE SAME: the selection's full scan - the POI the overlay last latched, usually far away; the station you sit beside was never scanned (`HERE` is never selectable, 17.6) |
+| either, NO selection | the nearest pod inside 2 km (`POD_SCAN_HU`) in the console form, else `NO DESTINATION` |
+| a pod's, a hail's console form; the viewfinder | down / down / closes it |
+
+So a pod's scan, built in H6 (19.10.1), was out of reach in play: the
+selection latches at the first arrival and is never cleared, and the pod
+scan waited for none.
+
+**THE S RULE NOW** (out of contact, no console form up; the rows above for
+a fight, a Skirmish, the viewfinder and a form up are unchanged):
+
+1. **THE POD the scanner shows** - thing 0, else thing 1, of kind `TK_POD`:
+   FLT's contact rule's own pick (13.5.1), in either mode. Its COMPACT scan
+   (`CARGO POD`, the console form, the right block). **No range gate**: a
+   pod is fenced at 14.5 km and scanning a ship has none (17.12.2), so the
+   2 km of `POD_SCAN_HU` is retired. The precedence is the scanner's (Q90,
+   the owner: *"pod first is fine"*): the pod is the one contact lost by
+   leaving it.
+2. **In nav mode**: the selection's FULL scan, as before (`NO DESTINATION`
+   without one).
+3. **Out of nav mode, in an area** (`NVB_MODE` `NM_AREA`): **the LOCAL
+   thing** - the POI that is `HERE` (a station, a wreck, a belt, a gate,
+   whatever the area was built round) - in its COMPACT scan (the situation
+   `POI`, the console form: its live RANGE and DANGER first, then its
+   paragraph - the very entry nav mode's scan of that POI shows). A SECOND S
+   is its FULL scan in the viewfinder, the compact standing under it - the
+   S rule's grammar for a fight (compact first, full second), and the
+   owner's *"nav/non-viewfinder scans only take the right panel"*. It
+   closes after `NVP_CTIME` (8 s, the pod's and a fight's time), by S (to
+   the full) or Esc, or at a mode set - not by the overlay, which is what
+   closes a nav-mode POI form: a POI form whose POI is `HERE` is the local
+   scan (HERE is never the selection, so the test is one compare).
+4. **Out of nav mode, nowhere** (in a jump, or an area with no POI): the
+   selection's full scan, as before.
+
+A debris FIELD has no scan entry: it is the scanner's contact after the
+station (13.5.1) but S passes over it (a question: Q92).
+
+**Instant, as every scan.** A scan has never had a progress phase ("A scan
+appears at once", 17.12): the pod's and the local thing's appear the frame
+after S, like an enemy's.
+
+**What a pod's scan shows** (`rrship.pod_lines`, SCR's `nv_pline`): a CARGO
+line a stack, now with its VALUE - **`4 FOD  4T  100CR`**: the count, the
+label, the stack's mass in tonnes, and count x the item's listed value
+(`ITEMS[...]['value']`; an upgraded instance at its BARE item's value - its
+upgrades are not on the scan). The listed value, not a price: a station pays
+its own (`sell_price`, 75% by default, 150% for SCRAP at a yard), so the line
+says what it is worth, not what you will get. The longest line, `10 MED  10T  1200CR`, is
+19 cells and fits the compact form's 30 (CGA) and 32 (Hercules)
+after the CARGO label. The live-field buffer `nv_lvb` grows 64 -> 96 bytes:
+four stacks of the longest line are 84.
+
+**Costs** (`rrbudget`, against `f45b8852a`): SCR +168 bytes of image -
+`rl_ival` 94 (a word an item), the other 74 the value's formatting in
+`nv_pline`, the S rule's new arm and `nv_cupd`'s HERE clock, less
+`nv_podnear`'s range loop - and +32 of bss (`nv_lvb`); FLT, NAV, STN and VID 0. The 360KB disk
+208 of 354 clusters, unchanged. Cycles: an S, once (a compare more on the
+way to the form); `nv_cupd` a compare more a frame while a POI form is up.
+Checked by `regulus-pod` (its legs 3 and 4b) on CGA, a lone Hercules and
+mode 0Dh, and `t_regulus_drop` (`nv_pline` against `rrship.pod_lines`).
+
 #### 17.12.1 The map and the dock screen (Wave N6)
 
-*Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* a station's dock screen becomes STN's STATION screen (19.14); a gate's keeps this one. S on a near pod is the pod's scan (19.10).
+*Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* a station's dock screen becomes STN's STATION screen (19.14); a gate's keeps this one. S on a near pod is the pod's scan (19.10); since 17.12.3 S scans the pod the scanner shows, at any range, and out of nav mode the local thing.
 
 **The MAP** (M in `SYSTEM`, out of contact; mode `MAP`, no tick): the
 screen black, then the system from above - the zones whose danger is not 0
@@ -15499,6 +15576,8 @@ H0's "one pod an eject, the largest stack kept, the rest lost" is gone.
 freed, `RRSL_PSTAT`; else the NOTE `HOLD FULL` and the pod stays. **"Tow it
 into the cargo hold"** (the owner): there is no towed-behind pod.
 
+*Amended 2026-12-08 (17.12.3): S scans the pod the SCANNER shows - before
+the selection, at any range - and the line carries the stack's value.*
 **Scan** (SCR): **S** with no POI selected and a pod inside 2 km shows the
 pod's panel: `CARGO POD`, `4 ORE  8T`, from its loot record.
 
@@ -15549,7 +15628,9 @@ same pod and the pick-up.
   left: `HOLD FULL` and the pod stays. One answer a pod a visit: a latch
   re-arms when the ship is inside no pod. The notes are NAV's refusals 11
   `CARGO TAKEN` and 12 `HOLD FULL` (`rrnav.RF_TEXT`; no tone).
-- **S** with no POI selected: the nearest pod inside `POD_SCAN_HU` (4,000 hu,
+- *(Superseded 2026-12-08 by 17.12.3: the scanner's pod, before the
+  selection, at any range; `POD_SCAN_HU` retired; the line `4 FOD  4T
+  100CR`.)* **S** with no POI selected: the nearest pod inside `POD_SCAN_HU` (4,000 hu,
   2 km) in the CONSOLE form - the TEXT part's built-in entry (`TK_POD`, 0)
   `CARGO POD` with its paragraph, its LIVE `CARGO` fields one a stack
   (`4 FOD  4T`: count, label, tonnes); S puts it away; it closes after the

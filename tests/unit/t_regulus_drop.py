@@ -6,6 +6,11 @@ ship's weapon at its tier's odds, SCEPTRE at tier 5 up, else the cargo - for
 every hull row, every tier and a sweep of seeds, on an 8086 emulated by
 unicorn (host only). Red arm: rl_kdrop zeroed in the image, and the guest
 must part from the reference.
+
+And the POD SCAN's line (REGULUS-SPEC 17.12.3): nv_pline equals
+rrship.pod_lines' text - '4 FOD  4T  100CR', the count, the label, the mass
+and the value - for every item and every count up to its stack. Red arm:
+rl_ival zeroed.
 """
 import os
 import re
@@ -21,7 +26,8 @@ import rrsim as S                                           # noqa: E402
 try:
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS,
-                                   UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_IP,
+                                   UC_X86_REG_DI, UC_X86_REG_DS, UC_X86_REG_ES,
+                                   UC_X86_REG_IP,
                                    UC_X86_REG_SP, UC_X86_REG_SS)
 except ImportError:
     print("t_regulus_drop: SKIP (no unicorn)")
@@ -45,17 +51,41 @@ def label(name):
     raise KeyError(name)
 
 
-def run(img, at, ax, bx):
+def run(img, at, ax, bx, di=0, regs=False):
     uc = Uc(UC_ARCH_X86, UC_MODE_16)
     uc.mem_map(0, 0x100000)
     uc.mem_write(SEG << 4, img)
     uc.mem_write((STK << 4) + 0xFFFE - 2, struct.pack("<H", 0xFFF0))     # the return
     for r, v in ((UC_X86_REG_CS, SEG), (UC_X86_REG_DS, SEG), (UC_X86_REG_ES, SEG),
                  (UC_X86_REG_SS, STK), (UC_X86_REG_SP, 0xFFFE - 2), (UC_X86_REG_AX, ax),
-                 (UC_X86_REG_BX, bx)):
+                 (UC_X86_REG_BX, bx), (UC_X86_REG_DI, di)):
         uc.reg_write(r, v)
     uc.emu_start((SEG << 4) + at, (SEG << 4) + 0xFFF0, count=4000)
+    if regs:
+        return bytes(uc.mem_read((SEG << 4) + di, 32))
     return uc.reg_read(UC_X86_REG_AX)
+
+
+OUT = 0xF000
+F_CARGO = int(re.search(r"^RRT_F_CARGO equ (\d+)", open(os.path.join(
+    ROOT, "build", "rrgen", "rrtext.inc")).read(), re.M).group(1))
+
+
+def lines(img, at):
+    """nv_pline for every item (a bare one) and count against
+    rrship.pod_lines' format: -> the mismatches."""
+    bad = []
+    for it in range(1, R.ITEM_N):
+        x = R.ITEMS[it]
+        if x is None:
+            continue
+        for n in range(1, x['stack'] + 1):
+            out = run(img, at, (n << 8) | it, 0, OUT, True)
+            want = b"%c%d %s  %dT  %dCR\0" % (F_CARGO, n, x['label'].encode(), n * x['mass'],
+                                             n * R.pod_value(it))
+            if not out.startswith(want):
+                bad.append((it, n, out[:len(want)], want))
+    return bad
 
 
 def sweep(img, at):
@@ -89,12 +119,24 @@ def main():
         img[kd + k] = 0
     if not sweep(bytes(img), at):
         FAILS.append("red arm: with rl_kdrop zeroed the guest still equals the reference")
+    img = bytearray(open(BIN, "rb").read())        # THE POD SCAN's line (17.12.3)
+    pl = label("nv_pline")
+    bad = lines(bytes(img), pl)
+    if bad:
+        FAILS.append("SCR's pod scan line differs from rrship.pod_lines: %d cases, the first %r"
+                     % (len(bad), bad[:2]))
+    iv = label("rl_ival")
+    for k in range(2 * R.ITEM_N):                   # RED ARM: the values zeroed
+        img[iv + k] = 0
+    if not lines(bytes(img), pl):
+        FAILS.append("red arm: with rl_ival zeroed the pod scan's line still equals the reference")
     for f in FAILS:
         print("t_regulus_drop: FAIL " + f)
     if FAILS:
         sys.exit(1)
     print("t_regulus_drop: ok - SCR's nv_kcargo equals rrship.kill_cargo for %d hulls x 8 "
-          "tiers, its red arm parts" % len(R._MODEL_ROW))
+          "tiers, nv_pline equals rrship.pod_lines for every item and count; both red arms "
+          "part" % len(R._MODEL_ROW))
 
 
 if __name__ == "__main__":

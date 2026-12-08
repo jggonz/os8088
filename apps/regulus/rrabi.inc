@@ -1993,7 +1993,8 @@ RRMF_KEYM4      equ 32          ; the key queue's owner is slot M4 (STN: the
 ; --- the PANEL's situations (REGULUS-SPEC 17.12): which FORM a situation
 ; uses is a table of the panel's module (situation -> form), never a test
 RRPS_POI        equ 1           ; the overlay is on and the crosshair is over
-                                ; a POI: its info - CONSOLE
+                                ; a POI: its info - CONSOLE; or, out of nav
+                                ; mode, S on the LOCAL thing (HERE, 17.12.3)
 RRPS_SCAN_FIGHT equ 2           ; a scan in combat (the enemy) - CONSOLE
 RRPS_SCAN_DEEP  equ 3           ; a deep scan out of combat - VIEWFINDER
 RRPS_HAIL_STN   equ 4           ; hailing a station - VIEWFINDER

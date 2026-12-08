@@ -652,10 +652,10 @@ nv_cupd:
     cmp al, RRMO_SYSTEM
     jne .cl
 .fl:
-    cmp byte [nv_pkind], RRT_TK_POD ; A POD's scan: its time, or the pod
-    jne .fl1                    ; gone (taken, fenced, a jump)
     mov ax, [nv_now]
     sub ax, [nv_pt0]
+    cmp byte [nv_pkind], RRT_TK_POD ; A POD's scan: its time, or the pod
+    jne .fl1                    ; gone (taken, fenced, a jump)
     cmp ax, NVP_CTIME
     jae .cl
     mov es, [rr_ctx + RRC_STATE]
@@ -669,6 +669,13 @@ nv_cupd:
 .fl1:
     cmp byte [nv_psit], RRPS_POI
     jne .fight
+    mov cl, [nv_ppoi]           ; THE LOCAL THING's scan (17.12.3: HERE is
+    cmp cl, [es:NV + NVB_HERE]  ; never the selection): its time alone
+    jne .fl2
+    cmp ax, NVP_CTIME
+    jae .cl
+    ret
+.fl2:
     call .over
     jc .cl
     cmp bl, [nv_ppoi]
@@ -893,9 +900,12 @@ nv_refuse2:
     mov [es:NP_RF], al
     ret
 
-; nv_kscan - S: a fight's console form up: down. In contact: the enemy's
-; class, in the situation SCAN_FIGHT; else the selection's DEEP scan
-; (SCAN_DEEP) - a POI's console form up or not
+; nv_kscan - S (THE S RULE, REGULUS-SPEC 17.12.2, 17.12.3): a fight's
+; console form up: its FULL scan; a pod's or a hail's: down. In contact: the
+; enemy's class, in the situation SCAN_FIGHT. Out of contact: a POI's compact
+; scan up - that POI's DEEP scan (SCAN_DEEP); else THE POD the scanner shows
+; (its compact scan); else in nav mode the selection's DEEP scan, and out of
+; it, in an area, the LOCAL thing's (HERE's) COMPACT scan (the situation POI)
 nv_kscan:
     cmp byte [nv_pform], RRPF_CONSOLE
     jne .o
@@ -926,11 +936,26 @@ nv_kscan:
     mov ah, RRPS_SCAN_FIGHT
     jmp short .op
 .deep:
+    mov bh, [nv_ppoi]
+    cmp byte [nv_pform], RRPF_CONSOLE   ; (a POI's compact up: its full scan)
+    je .dp
+    call nv_podnear             ; THE POD the scanner shows (17.12.3)
+    jnc .op
     mov bh, [es:NV + NVB_SEL]
+    test byte [es:NV + NVB_FLAGS], NVF_OVERLAY
+    jnz .sel
+    cmp byte [es:NV + NVB_MODE], NM_AREA
+    jne .sel
+    mov dl, [es:NV + NVB_HERE]  ; OUT OF NAV MODE: the LOCAL thing's
+    cmp dl, 0FFh                ; compact scan (a POI form whose POI is
+    je .sel                     ; HERE: nv_cupd's 8 s, not the overlay's)
+    mov bh, dl
+    mov bl, RRT_TK_POI
+    mov ah, RRPS_POI
+    jmp short .op
+.sel:
     cmp bh, 0FFh
     jne .dp
-    call nv_podnear             ; no selection: a POD inside 2 km (19.10)
-    jnc .op
     mov al, NVRF_NODEST
     jmp nv_refuse2
 .dp:

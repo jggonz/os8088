@@ -2223,7 +2223,6 @@ def eject_request(run, i, node):
 # draw: a pure function of the block.
 LOOT_KILL = 0x80
 KILL_ITEMS = (I_ORE, I_FOOD, I_MEDICINE, I_ORE, I_MACHINES, I_FOOD, I_LUXURIES, I_SCRAP)
-POD_SCAN_HU = 4000      # S scans the nearest pod inside 2 km (19.10)
 PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
 
 
@@ -2394,10 +2393,20 @@ def here_sweep(run, groups):
     return bytes(b)
 
 
+def pod_value(it, arm=None):
+    """A pod scan's VALUE of one unit (17.12.3): the item's listed value -
+    an UPGRADED INSTANCE's its BARE item's (the upgrades are not on the
+    scan), an instance with no entry 0."""
+    x = item(it, arm)
+    return ITEMS[x['base']]['value'] if 'base' in x else x['value']
+
+
 def pod_lines(run, tloot, tseed, arm=None, tsrc=None):
-    """S on a pod (19.10): the scan's CARGO fields, a line a stack:
-    '4 ORE  8T' - the count, the label, the stack's mass in tonnes."""
-    return ['%d %s  %dT' % (n, item(it, arm)['label'], n * item(it, arm)['mass'])
+    """S on a pod (19.10, 17.12.3): the scan's CARGO fields, a line a stack:
+    '4 ORE  8T  120CR' - the count, the label, the stack's mass in tonnes
+    and its value (count x pod_value)."""
+    return ['%d %s  %dT  %dCR' % (n, item(it, arm)['label'], n * item(it, arm)['mass'],
+                                  n * pod_value(it, arm))
             for _, it, n in pod_stacks(run, tloot, tseed, tsrc)]
 
 
@@ -4187,11 +4196,13 @@ def emit_load(outdir):
          'RL_NITEM equ %d' % ITEM_N, 'RL_IARM equ %d' % I_ARMOURY, 'RL_ARMN equ %d' % ARMOURY_N,
          'RL_ARMPART equ %d' % ARM_PART, 'RL_NW equ %d' % W_N, 'RL_NPART equ %d' % PART_N,
          'RL_NCLASS equ %d' % CLASS_N, 'RL_LOOTKILL equ %d' % LOOT_KILL,
-         'RL_PODSCAN equ %d' % POD_SCAN_HU, 'RL_IW0 equ %d' % STN_IW0,
+         'RL_IW0 equ %d' % STN_IW0,
          'RL_IP0 equ %d' % (part_item(1) - 1),
          'RL_BRK0 equ %d' % BREACH_AT[0], 'RL_BRK1 equ %d' % BREACH_AT[1],
          'rl_imass: db %s' % ', '.join(str(0 if it is None else it['mass']) for it in ITEMS),
          'rl_istack: db %s' % ', '.join(str(0 if it is None else it['stack']) for it in ITEMS),
+         # (17.12.3) a pod scan's value of a unit, by the bare item
+         'rl_ival: dw %s' % ', '.join(str(0 if it is None else it['value']) for it in ITEMS),
          'rl_kitem: db %s' % ', '.join(str(i) for i in KILL_ITEMS),
          'RL_DROPCH0 equ %d' % DROP_CH0, 'RL_SCPTIER equ %d' % SCEPTRE_TIER,
          'RL_SCEPTRE equ %d' % W_SCEPTRE, 'RL_NMODEL equ %d' % (max(_MODEL_ROW) + 1),
