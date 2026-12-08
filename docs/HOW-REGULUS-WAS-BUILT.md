@@ -6204,6 +6204,44 @@ answer rule); and the migration - held keys are one table already, typed
 keys are compares in four modules, and an include of equates would make
 each one line at 0 bytes. Its hard choices are Q160-Q169.
 
+## After the next merges: four red rows, two game bugs, three stale tests (2026-12-08)
+
+A regression pass at e946a6ee2 left `regulus-lane`, `regulus-newrun`,
+`regulus-forms` and `regulusnavkeys` red. Each was taken apart on its own.
+
+- **`regulus-newrun` found a real bug the old test could not see.** With
+  the run-start save gone (18.22.1) the row read slot 1 while it still held
+  the previous leg's record. Rewritten to read the live RUN block while
+  docked and then LEAVE's first save, it showed the MASTIFF and its perks
+  recorded but the flight's hull 240 and tank 40, not 280 and 70: FLT and
+  NAV set the flight up before SHL's first frame made the record, and the
+  dock wrote the bare class back over the perks. That was true before the
+  save moved too; the old row read the record in the one moment it was
+  right. `sh_nset` now gives NAV the record's tank (in the block and in the
+  segment's start state) and raises `RRSL_REFIT`, `st_dock` keeps a record
+  that is ahead, and LEAVE applies it as it applies a station's fit.
+- **`regulus-forms` was three things deep.** SYS 10A0h's star is a PULSAR,
+  and since 21.10 a pulsar jams every scan, so the seed moved to 10C2h (a
+  BLACK HOLE) with an unjammed system asserted. The new walk then crossed
+  HERE on the map, which the old count skipped and `nv_kmap` does not. And
+  the FAST BACKDROPS check, added with the 8088 default but never reached
+  until now, found the second bug: the JUMP's and the LANE's packets are
+  NAV's, written whole, and carried the interlace but not `RRSF_FACET`, so
+  a jump's destination disc drew FULL on an 8088. One helper, `nv_pkflg`,
+  writes both heads (NAV -2 bytes).
+- **`regulus-lane` was the tank doing its job.** WREN's tank holds three
+  lanes, and since GENVER 7's fuel odds 2A17's BELON stocks none, so the
+  third arrival STRANDED the run and the game went to RESULT. The row is
+  about lanes: the lane that empties the tank now goes where fuel is sold.
+- **`regulusnavkeys` was the colour pages.** SETUP's whose-line became a
+  colour with 15.8.5, and its two trailing blanks, now in a colour of their
+  own, were redrawn whenever YOURS became THE ENEMY's - 47 cells for 45. The
+  strings are nine characters and the blanks are attribute 0.
+
+Bytes: SHL +28 image, STN +17, NAV -2. The scan key moved from S to X in
+the keymap merge while this was going on; the rows were run again on that
+tree.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

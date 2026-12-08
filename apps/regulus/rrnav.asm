@@ -3077,18 +3077,29 @@ nv_navx:
     rep movsw
     ret
 
-; --- JUMP ---------------------------------------------------------------------
-nv_fjump:
+; nv_pkflg - ES = ours: AH = the flags of a packet NAV writes whole (the
+; jump's, the lane's): RRSF_EXT | RRSF_NAVX and the options' RRSF_ILACE and
+; RRSF_FACET (5.3: FAST BACKDROPS is every template disc's - a jump's
+; destination too; it was FLT's packet's alone)
+nv_pkflg:
     push es
     mov es, [es:rr_ctx + RRC_SDS]
-    mov al, [es:RR_OPT_OFF + RRO_ILACE]
-    pop es
-    mov es, [es:rr_ctx + RRC_SCENE]
     mov ah, RRSF_EXT | RRSF_NAVX
-    or al, al
-    jz .f
+    cmp byte [es:RR_OPT_OFF + RRO_ILACE], 0
+    je .f
     or ah, RRSF_ILACE
 .f:
+    cmp byte [es:RR_OPT_OFF + RRO_FACET], 0
+    je .g
+    or ah, RRSF_FACET
+.g:
+    pop es
+    ret
+
+; --- JUMP ---------------------------------------------------------------------
+nv_fjump:
+    call nv_pkflg               ; (the options' ILACE and FACET: 5.3)
+    mov es, [es:rr_ctx + RRC_SCENE]
     mov [es:RRSC_FLAGS], ah
     inc word [es:RRSC_SEQ]
     mov word [es:RRSC_LIGHT], NV_LIGHT0
