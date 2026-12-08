@@ -22241,8 +22241,9 @@ beacon, `fuel`).
 | SCR (M3) | +980 | +1 (`nv_gpage`) | the X, `HEARD`, the intel page, `I`, `rrintel.inc` under `IN_MARKET` + `IN_NOLEARN` (the prices, no grant) |
 | STN (M4) | +861 | (its scratch, in the module) | `rrintel.inc` (the pick, the grant, `{PLACE}`), `st_tlearn`, the said word |
 
-STN's slot is the tight one: image + bss 50,021 of the slot's 49KB, idle
-**155** (WATCH, as before). The launch claim does not move (the slots'
+STN's slot is the tight one: image + bss 50,088 of the slot's 49KB, idle
+**88** with the merged talk work beside it (WATCH, as before: the next
+STN feature is its split, overall plan 4.7). The launch claim does not move (the slots'
 sizes are unchanged): 378 KB, headroom 76 KB. STATE's idle is 21.15.2's
 134. `REGULUS360.IMG` keeps 84 free clusters of 354.
 
