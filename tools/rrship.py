@@ -632,6 +632,208 @@ BACKGROUNDS = [
 BG_N = len(BACKGROUNDS)
 
 # ---------------------------------------------------------------------------
+# THE CROWN STORE'S CATALOGUE AND THE PILOTS (REGULUS-SPEC 15.10, 19.15; the
+# plan's 16.1). ONE table: SHL's NEW RUN pages (the Upgrades pages: SHIPS,
+# PERKS, UPGRADES) are each both "buy it for CROWNS" and "pick it for this
+# run", and every row of them is an entry here - the guest's table is
+# generated from it (rrshipf.inc's RRSHP_CATALOGUE, tools/rrnewrun.py's
+# strings). The STOCK is the owner's open question (REGULUS-OPEN-QUESTIONS
+# Q1): EVERY NAME, PRICE AND EFFECT BELOW BUT THE CLASSES' UNLOCK PRICES IS
+# A PLACEHOLDER. Only effects that are cheap and real today are wired: a
+# class unlocked, a perk slot, the jump tank's level (recorded; its effect
+# in flight is NAV's and STN's to read, 19.15), credits at the run's start,
+# and a UTILITY FITTED AT THE START (derive's own terms: HAUBERK +40 hull,
+# QUIVER +4 flares, SQUIRE +12 beam area, MANTLE, PANNIER's cells).
+# ---------------------------------------------------------------------------
+CK_SHIP, CK_PERK, CK_UPG = 0, 1, 2              # an entry's KIND: its page
+CK_NAMES = ('SHIPS', 'PERKS', 'UPGRADES')
+# THE EFFECT OPS (an entry's and a pilot's starting difference): op, arg
+OP_NONE = 0
+OP_CLASS = 1            # the class `arg` unlocked (META unlocked's bit)
+OP_PSLOT = 2            # perk slots to `arg` (META perk_slots)
+OP_JTANK = 3            # the jump tank's CROWNS level to `arg` (META's jtank)
+OP_CREDITS = 4          # + `arg` credits at the run's start
+OP_UTIL = 5             # the utility `arg` fitted at the start, in the
+                        # first utility slot the class leaves free that
+                        # takes it (util_ok) - none free: nothing
+OP_NAMES = ('NONE', 'CLASS', 'PSLOT', 'JTANK', 'CREDITS', 'UTIL')
+PERK_SLOTS_MAX = 3      # the owner: one to start, a second and third bought
+UPF_PURSE = 0x01        # META's upgrade flags: STARTER PURSE bought
+NRP_NONE = 0            # a run's perk pick: 0 none, else the perk's index + 1
+
+
+def _ce(kind, name, price, op, arg, pre=None, icon='', desc=('', ''), flag=0):
+    return dict(kind=kind, name=name, price=price, op=op, arg=arg, pre=pre, icon=icon,
+                desc=desc, flag=flag)
+
+
+CATALOGUE = [_ce(CK_SHIP, c['name'], c['unlock'], OP_CLASS, k, icon='ship%d' % k)
+             for k, c in enumerate(CLASSES)] + [
+    # PERKS (placeholders): picked for a run, a slot each
+    _ce(CK_PERK, 'IRON HULL', 250, OP_UTIL, U_HAUBERK, icon='shield',
+        desc=('STARTS WITH A HAUBERK FITTED:', '+40 HULL. NEEDS A FREE UTILITY SLOT.')),
+    _ce(CK_PERK, 'FLARE RACK', 150, OP_UTIL, U_QUIVER, icon='flare',
+        desc=('STARTS WITH A QUIVER FITTED:', '+4 FLARES. NEEDS A FREE UTILITY SLOT.')),
+    _ce(CK_PERK, 'STEADY BEAM', 300, OP_UTIL, U_SQUIRE, icon='aim',
+        desc=('STARTS WITH A SQUIRE FITTED: BEAMS', 'HIT WIDER. NEEDS A FREE UTILITY SLOT.')),
+    _ce(CK_PERK, 'MANTLE', 350, OP_UTIL, U_MANTLE, icon='mantle',
+        desc=('STARTS WITH A MANTLE FITTED: A', 'SHIELD BURST ON DEMAND. FREE SLOT.')),
+    _ce(CK_PERK, 'WIDE HOLD', 200, OP_UTIL, U_PANNIER, icon='hold',
+        desc=('STARTS WITH A PANNIER FITTED: TWO', 'MORE HOLD CELLS WHERE THE HULL HAS ROOM.')),
+    _ce(CK_PERK, 'NEST EGG', 200, OP_CREDITS, 300, icon='coins',
+        desc=('THE RUN STARTS WITH 300 MORE', 'CREDITS IN THE BANK.')),
+    # UPGRADES (placeholders): permanent, the slot's
+    _ce(CK_UPG, 'JUMP TANK I', 150, OP_JTANK, 1, icon='tank',
+        desc=('+10 JUMP FUEL IN EVERY SHIP: A LANE', 'MORE BEFORE A STATION.')),
+    _ce(CK_UPG, 'JUMP TANK II', 250, OP_JTANK, 2, pre='JUMP TANK I', icon='tank',
+        desc=('+10 MORE JUMP FUEL (LEVEL 2 OF 4).', '')),
+    _ce(CK_UPG, 'JUMP TANK III', 400, OP_JTANK, 3, pre='JUMP TANK II', icon='tank',
+        desc=('+10 MORE JUMP FUEL (LEVEL 3 OF 4).', '')),
+    _ce(CK_UPG, 'JUMP TANK IV', 600, OP_JTANK, 4, pre='JUMP TANK III', icon='tank',
+        desc=('+10 MORE JUMP FUEL (LEVEL 4 OF 4).', '')),
+    _ce(CK_UPG, 'PERK SLOT 2', 300, OP_PSLOT, 2, icon='pslot',
+        desc=('A SECOND PERK FITTED TO EVERY RUN.', '')),
+    _ce(CK_UPG, 'PERK SLOT 3', 700, OP_PSLOT, 3, pre='PERK SLOT 2', icon='pslot',
+        desc=('A THIRD PERK FITTED TO EVERY RUN.', 'THE MOST A PILOT CARRIES.')),
+    _ce(CK_UPG, 'STARTER PURSE', 200, OP_CREDITS, 250, icon='coins', flag=UPF_PURSE,
+        desc=('EVERY RUN STARTS WITH 250 MORE', 'CREDITS IN THE BANK.')),
+]
+CAT_N = len(CATALOGUE)
+_CAT_AT = {e['name']: i for i, e in enumerate(CATALOGUE)}
+for _e in CATALOGUE:
+    _e['pre_i'] = 0xFF if _e['pre'] is None else _CAT_AT[_e['pre']]
+PERK_IDS = [i for i, e in enumerate(CATALOGUE) if e['kind'] == CK_PERK]
+PERK_N = len(PERK_IDS)
+assert PERK_N <= 32, 'META perks_owned is a dword'
+assert all(e['op'] in (OP_UTIL, OP_CREDITS) for e in CATALOGUE if e['kind'] == CK_PERK)
+
+
+def cat_page(kind):
+    """The catalogue's entries of one page, in its order -> [index]"""
+    return [i for i, e in enumerate(CATALOGUE) if e['kind'] == kind]
+
+
+def cat_owned(meta, i):
+    """Does the slot (META) own catalogue entry i?"""
+    e = CATALOGUE[i]
+    if e['kind'] == CK_SHIP:
+        return bool(meta['unlocked'] >> e['arg'] & 1)
+    if e['kind'] == CK_PERK:
+        return bool(meta['perks_owned'] >> PERK_IDS.index(i) & 1)
+    if e['op'] == OP_JTANK:
+        return meta_jtank(meta) >= e['arg']
+    if e['op'] == OP_PSLOT:
+        return meta_pslots(meta) >= e['arg']
+    return bool(meta_upf(meta) & e['flag'])
+
+
+def cat_open(meta, i):
+    """Is entry i offered (its prerequisite owned)? An owned one is too"""
+    p = CATALOGUE[i]['pre_i']
+    return p == 0xFF or cat_owned(meta, p)
+
+
+def cat_buy(meta, i):
+    """THE PURCHASE (SHL's sh_ubuy): -> (META after, 0) or (META, why) - why
+    1 owned, 2 locked (its prerequisite not owned), 3 too dear. The CROWNS
+    spent, the entry owned; the record is written then (RRSV_RUN's META)."""
+    e = CATALOGUE[i]
+    if cat_owned(meta, i):
+        return meta, 1
+    if not cat_open(meta, i):
+        return meta, 2
+    if meta['pts'] < e['price']:
+        return meta, 3
+    m = dict(meta)
+    m['pts'] -= e['price']
+    if e['kind'] == CK_SHIP:
+        m['unlocked'] |= 1 << e['arg']
+    elif e['kind'] == CK_PERK:
+        m['perks_owned'] |= 1 << PERK_IDS.index(i)
+    elif e['op'] == OP_JTANK:
+        m['store'] = bytes([e['arg']]) + bytes(m['store'][1:])
+    elif e['op'] == OP_PSLOT:
+        m['perk_slots'] = e['arg']
+    else:
+        s = bytearray(m['store'])
+        s[1] |= e['flag']
+        m['store'] = bytes(s)
+    return m, 0
+
+
+def meta_jtank(meta):
+    """META's jump tank level (store[0]), at most JTANK_LEVELS"""
+    return min(JTANK_LEVELS, meta['store'][0])
+
+
+def meta_upf(meta):
+    return meta['store'][1]
+
+
+def meta_pslots(meta):
+    """Perk slots the slot owns: 1..PERK_SLOTS_MAX (a hostile byte clamped)"""
+    return max(1, min(PERK_SLOTS_MAX, meta['perk_slots']))
+
+
+# THE PILOTS (placeholders but VANCE): a pilot is "met in a run" - META's
+# bg_unlocked bit (the owner: "Unlocked by missions/meeting them in runs.
+# We'll get there later, just need the framework now"); nobody is sold for
+# CROWNS. `bg` the BACKGROUND a pilot flies (credits and cargo), `op`/`arg`
+# the starting difference shown; `art` rrface's portrait or None (the
+# shared silhouette). KRAG as a player pilot: the owner's "decide later".
+def _pl(name, title, op, arg, story, art=None, bg=None):
+    return dict(name=name, title=title, op=op, arg=arg, story=story, art=art, bg=bg)
+
+
+PILOTS = [
+    _pl('VANCE', 'DRIFTER - OWED', OP_CREDITS, 500, None, art='VANCE', bg=0),
+    _pl('KRAG', 'RAIDER - TURNED', OP_UTIL, U_QUIVER, ('A RAIDER WHO WANTS OUT. WHETHER', 'HE FLIES FOR YOU IS NOT DECIDED.')),
+    _pl('ODA', 'SALVAGE HAND', OP_CREDITS, 200, ('SHE KNOWS WHAT A WRECK IS WORTH', 'AND WHO WILL PAY FOR IT.')),
+    _pl('MERREN', 'LANE PILOT', OP_JTANK, 1, ('TWENTY YEARS ON THE LANES. HE', 'NEVER RUNS DRY.')),
+    _pl('TALLIS', 'DESERTER', OP_UTIL, U_MANTLE, ('SHE LEFT THE FLEET WITH ITS', 'SHIELD GEAR. THEY WANT IT BACK.')),
+    _pl('ISKRA', 'CARTOGRAPHER', OP_NONE, 0, ('SHE HAS SEEN REGULUS. SHE WILL', 'NOT SAY HOW.')),
+]
+PILOT_N = len(PILOTS)
+assert PILOTS[0]['bg'] == 0 and PILOTS[0]['arg'] == BACKGROUNDS[0]['credits']
+assert PILOT_N <= 16, "META bg_unlocked is a word"
+
+
+def pilot_met(meta, p):
+    return bool(meta['bg_unlocked'] >> p & 1) and PILOTS[p]['bg'] is not None
+
+
+def run_start_terms(cls, bg, meta, picks):
+    """What a NEW RUN starts with beyond its class and pilot (rrship.new_run,
+    SHL's sh_nrun3): -> dict(credits, utils [2], hull, flares, perks bytes(4))
+    - the STARTER PURSE and each picked perk's credits; each picked UTIL
+    perk fitted in the first slot the class leaves free that takes it (the
+    record's 0 is the class's stock, so a slot is free when the class's stock
+    there is none), its hull and flare terms added to the fresh record (the
+    record is the ship as derive makes it, full); run_perks: the picks (the
+    perk's index + 1) and the jump tank's level."""
+    c = CLASSES[cls]
+    cr = BACKGROUNDS[bg]['credits']
+    if meta_upf(meta) & UPF_PURSE:
+        cr += CATALOGUE[_CAT_AT['STARTER PURSE']]['arg']
+    utils, hull, flares = [0, 0], 0, 0
+    for p in picks:
+        if not p:
+            continue
+        e = CATALOGUE[PERK_IDS[p - 1]]
+        if e['op'] == OP_CREDITS:
+            cr += e['arg']
+        elif e['op'] == OP_UTIL:
+            for k in range(2):
+                if c['util'][k] == 0 and utils[k] == 0 and util_ok(cls, k, e['arg']):
+                    utils[k] = e['arg']
+                    t = UTILITIES[e['arg']]['terms']
+                    hull += t.get('hull', 0)
+                    flares += t.get('flares', 0)
+                    break
+    pk = (list(picks) + [0, 0, 0])[:3] + [meta_jtank(meta)]
+    return dict(credits=cr, utils=utils, hull=hull, flares=flares, perks=bytes(pk))
+
+# ---------------------------------------------------------------------------
 # THE ENEMY TABLE AND THE TIER RULE (REGULUS-SPEC 19.9)
 # ---------------------------------------------------------------------------
 
@@ -1324,7 +1526,7 @@ INTRO_DONE, INTRO_TUTOR, INTRO_STORY = 0, 1, 2
 def meta_new():
     m = {k: (bytes(16) if f == '16s' else bytes(20) if f == '20s' else 0) for k, f in META}
     m['unlocked'] = 1           # WREN, always
-    m['bg_unlocked'] = 1
+    m['bg_unlocked'] = 1        # VANCE, met
     return m
 
 
@@ -1485,7 +1687,7 @@ def write_window(n, cluster):
 # ---------------------------------------------------------------------------
 
 
-def new_run(cls, bg, gseed, meta=None, debug=False):
+def new_run(cls, bg, gseed, meta=None, debug=False, picks=()):
     """NEW RUN (H-S10): -> (galaxy, the RUN block v3 up to run_lane, the home
     system's record). rrgal's head and cache, then the ship record (the
     class's fresh ship, BALANCED, stock parts), the background's credits and
@@ -1503,9 +1705,15 @@ def new_run(cls, bg, gseed, meta=None, debug=False):
     if debug:
         fl, = struct.unpack_from('<H', b, run3_at('run_flags'))
         struct.pack_into('<H', b, run3_at('run_flags'), fl | RUNF_DEBUG)
-    b[run3_at('run_ship'):run3_at('run_ship') + SHIP_SIZE] = ship_pack(ship_fresh(cls))
+    t = run_start_terms(cls, bg, meta if meta is not None else meta_new(), picks)
+    sh = ship_fresh(cls)
+    sh['util'] = t['utils']                         # (15.10) the perks' utilities,
+    sh['hull'] = min(0xFFFF, sh['hull'] + t['hull'])    # their hull and flares
+    sh['flares'] = min(255, sh['flares'] + t['flares'])
+    b[run3_at('run_ship'):run3_at('run_ship') + SHIP_SIZE] = ship_pack(sh)
     bgd = BACKGROUNDS[bg]
-    struct.pack_into('<I', b, run3_at('run_credits'), bgd['credits'])
+    struct.pack_into('<I', b, run3_at('run_credits'), t['credits'])
+    b[run3_at('run_perks'):run3_at('run_perks') + 4] = t['perks']
     b[run3_at('run_bg')] = bg
     seen = meta is not None and meta['mflags'] & MF_TUTOR
     b[run3_at('run_intro')] = INTRO_STORY if seen else INTRO_TUTOR
@@ -1535,12 +1743,12 @@ def node_name(blk):
     return bytes(blk[at:at + 8])
 
 
-def new_slot(n, cls, bg, gseed, meta=None, debug=False):
+def new_slot(n, cls, bg, gseed, meta=None, debug=False, picks=()):
     """NEW RUN's commit (H-S2, H-S10): the slot written FRESH->LIVE in one:
     META (a new pilot's, or the slot's) with the tutorial marked seen, the
     class and background remembered, and the new run. -> (record, block)."""
     meta = dict(meta) if meta else meta_new()
-    g, blk, _ = new_run(cls, bg, gseed, meta, debug)
+    g, blk, _ = new_run(cls, bg, gseed, meta, debug, picks)
     meta['mflags'] |= MF_TUTOR
     meta['last_class'], meta['last_bg'] = cls, bg
     return slot_bytes(n, SS_LIVE, meta, blk, node_name(blk)), blk
@@ -3355,6 +3563,39 @@ def emit_fence(outdir):
         t = t + [(0xFF, 0, 0)] * (nhc - len(t))
         L.append('    db %s' % ', '.join('%d, %d, %d' % c for c in t))
     L.append('%endmacro')
+    # (RR_ABI 84, 15.10) THE CATALOGUE, a row an entry (RRCE_*), and the
+    # PILOTS (RRPI_*): the numbers; the words are rrnewrun.inc's
+    L += ['RRSHP_CATN equ %d' % CAT_N, 'RRSHP_PERKN equ %d' % PERK_N,
+          'RRSHP_PILOTN equ %d' % PILOT_N, 'RRSHP_PSLMAX equ %d' % PERK_SLOTS_MAX,
+          'RRSHP_JLEVELS equ %d' % JTANK_LEVELS, 'RRSHP_UPFPURSE equ %d' % UPF_PURSE,
+          'RRSHP_PURSE equ %d' % CATALOGUE[_CAT_AT['STARTER PURSE']]['arg']]
+    for k, n in enumerate(CK_NAMES):
+        L.append('RRCK_%s equ %d' % (n, k))
+        L.append('RRCK_%s0 equ %d' % (n, cat_page(k)[0]))
+        L.append('RRCK_%sN equ %d' % (n, len(cat_page(k))))
+    for k, n in enumerate(OP_NAMES):
+        L.append('RROP_%s equ %d' % (n, k))
+    L += ['RRCE_KIND equ 0', 'RRCE_OP equ 1', 'RRCE_PRICE equ 2', 'RRCE_ARG equ 4',
+          'RRCE_PRE equ 5', 'RRCE_FLAG equ 6', 'RRCE_BIT equ 7', 'RRCE_FIT equ 8', 'RRCE_SIZE equ 10',
+          'RRPI_OP equ 0', 'RRPI_ARG equ 1', 'RRPI_BG equ 3', 'RRPI_SIZE equ 4',
+          '%macro RRSHP_CATALOGUE 0', 'rrshp_cat:']
+    for i, e in enumerate(CATALOGUE):
+        bit = e['arg'] if e['kind'] == CK_SHIP else PERK_IDS.index(i) if e['kind'] == CK_PERK else 0
+        fit = fit_mask(e['arg'], util_ok) if e['op'] == OP_UTIL else 0
+        L.append('    db %d, %d\n    dw %d\n    db %d, %d, %d, %d\n    dw %d  ; %s'
+                 % (e['kind'], e['op'], e['price'], e['arg'], e['pre_i'], e['flag'], bit, fit, e['name']))
+    L.append('rrshp_uterm:      ; by utility: db the hull and the flares a start fit adds')
+    for u in range(U_N):
+        t = UTILITIES[u]['terms'] if u else {}
+        L.append('    db %d, %d' % (t.get('hull', 0), t.get('flares', 0)))
+    L.append('rrshp_cutil: db %s   ; the classes\' stock utilities, two each'
+             % ', '.join('%d' % v for c in CLASSES for v in c['util']))
+    L.append('rrshp_pil:')
+    for p in PILOTS:
+        L.append('    db %d\n    dw %d\n    db %d  ; %s' % (p['op'], p['arg'], 0xFF if p['bg'] is None else p['bg'],
+                                                        p['name']))
+    L.append('%endmacro')
+    assert all(h < 256 for u in UTILITIES if u for h in (u['terms'].get('hull', 0),))
     assert CLASS_N * 2 <= 16, 'a fit mask is a word: class x 2 + k'
     os.makedirs(outdir, exist_ok=True)
     out = os.path.join(outdir, 'rrshipf.inc')
