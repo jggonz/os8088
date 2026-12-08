@@ -728,6 +728,99 @@ nv_minfo:
     mov word [nv_lpt], 8
     jmp nv_tline
 
+; nv_mscan - THE MAP'S SHORT SCAN (17.12.1.1; the owner, 2026-12-08): the
+; choice's compact scan at the foot of the list's column, under the info -
+; its name, then its scan's FIELDS as the compact scan lays them (nv_fbox's
+; flow, stopped at the fields: KIND - a sky body's form - THREAT, FACTION,
+; ORBIT, FUEL, what its entry has), each line put ONCE over what it held,
+; the lines past them as paper, down to the foot. No entry: NO SCAN RETURN
+nv_mscan:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SY + 3]         ; its first row: the info's last + 1
+    add al, 4
+    mul byte [nv_mpt]
+    add ax, [nv_ml0]
+    mov [nv_msy], ax
+    mov si, [nv_ly]
+    mov ax, [G(RRG_SH)]         ; the lines that fit above the foot
+    sub ax, 9
+    sub ax, [nv_msy]
+    jbe .x
+    xor dx, dx
+    div word [si + LY_PT]
+    mov [nv_bn], ax
+    mov bl, [nv_mcho]           ; THE NAME
+    call nv_poiname
+    mov si, nv_nbuf
+    mov al, NVC_VAL
+    call .ln
+    ; HOOK (the PULSAR's jam - the owner, 2026-12-08: no scan works in a
+    ; system with a pulsar): when the factions wave's "scans jammed" flag
+    ; lands, test it here and put nv_s_mjam (SCAN JAMMED - PULSAR) through
+    ; .ln instead of the fields, then go to .rest
+    mov bl, RRT_TK_POI          ; ITS SCAN (an authored row, or the
+    mov bh, [nv_mcho]           ; expander's: nv_tfind)
+    call nv_tfind
+    jc .none
+    add si, 2                   ; (past pic, picid: the title)
+    call nv_fat
+    mov byte [nv_fstop], 1      ; (the fields alone: the short scan)
+    xor ax, ax
+    mov [nv_fsel], ax           ; (every key - FACTION too: HOOK, the
+    mov [nv_fskip], ax          ; factions wave's per-POI faction comes
+    mov [nv_tdm], al            ; through as the entry's FACTION field)
+.rest:
+    mov dx, [nv_bn]             ; the rest: the flow's lines, then paper
+    call .lw
+    mov si, [nv_ly]
+    mov ax, [si + LY_MAPL]
+    mov bx, [nv_msy]
+    call nv_fbox
+    mov ax, [rr_ctx + RRC_SCENE] ; (the flow's own segment back)
+    mov [nv_fseg], ax
+.x:
+    ret
+.none:
+    mov si, nv_s_mnone
+    mov al, NVC_LAB
+    call .ln
+    mov byte [nv_fstg], 3       ; (a flow with nothing: paper)
+    mov byte [nv_fstop], 1
+    jmp short .rest
+.ln:                            ; DS:SI a line in role AL at nv_msy, if
+    cmp word [nv_bn], 0         ; a line is left
+    je .lx
+    push ax
+    push si
+    call .lw
+    call nv_lset
+    pop si
+    pop ax
+    mov [nv_link2], al
+    push ds
+    pop es
+    mov cx, 30
+    mov dx, 1
+    call nv_gstr
+    mov si, [nv_ly]
+    mov ax, [si + LY_MAPL]
+    mov bx, [nv_msy]
+    call nv_tline
+    mov si, [nv_ly]
+    mov ax, [si + LY_PT]
+    add [nv_msy], ax
+    dec word [nv_bn]
+.lx:
+    ret
+.lw:                            ; CX = the column's bytes
+    mov cx, [G(RRG_SW)]
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    mov si, [nv_ly]
+    sub cx, [si + LY_MAPL]
+    ret
+
 ; nv_mcost - BL = a POI (DS = ours): AL = the subspace cost of a jump to it
 ; from P (rrnav.place_cost: (run >> SUB_SH) + SUB_ADD, AH 0) - nv_stop on a
 ; copy of the block, put back. Clobbers BX CX DX SI DI ES
@@ -877,7 +970,8 @@ nv_fmap:
     xor al, al
 .s:
     mov [nv_mcho], al
-    mov ax, 9                   ; the list's rows
+    mov ax, 8                   ; the list's rows (8 a line, 9 until the short
+                                ; scan wanted the column's foot: 17.12.1.1)
     mov bx, 12
     cmp word [G(RRG_SH)], 300
     jb .r
@@ -1045,6 +1139,7 @@ nv_fmap:
     mov si, nv_g_you
     call nv_mdots
     call nv_minfo
+    call nv_mscan
     call nv_mover
     jmp nv_gcoff
 .x:
@@ -1104,6 +1199,7 @@ nv_kmap:
     mov al, [nv_mcho]
     call nv_mrow
     call nv_minfo
+    call nv_mscan
     call nv_mover
     jmp nv_gcoff
 .jump:
