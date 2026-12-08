@@ -736,14 +736,24 @@ PILOT_DEFAULT = S.PILOT_KRAG
 # enemy holds (rrsim AI_HOLD) until the talk ends or its patience runs out. No
 # draw: the table reads what the interception drew. Today the PIRATES'
 # fighter and raider rows; the LANE GUARD and the gunships fight at once.
+# RR_SIMVER 39 (the owner, 2026-12-08: "only sometimes the hail and offer
+# when interdicted by a pirate"): SOMETIMES - when the generator's LOW byte,
+# as decision 3 (where) left it, is under PARLEY_ODDS. No fresh draw: the
+# low byte is the recorded seed's (st.seed), which decision 3's high byte
+# does not reveal (an LCG mod 2^16's low byte is its own sequence), so the
+# odds are about PARLEY_ODDS / 256 and a replay holds them.
 PARLEY = {3: (0, 2)}            # faction -> the ship rows that parley
+PARLEY_ODDS = 128               # ...of 256: about half of those interceptions
 DEMAND = (150, 200, 300, 400, 600, 800, 1100, 1500)    # V0: the demand by tier
 
 
-def parley(faction, ship):
+def parley(faction, ship, seed=0):
     """-> SPAWN_PARLEY when an interceptor of `faction`'s row `ship` hails
-    first, else 0"""
-    return S.SPAWN_PARLEY if ship in PARLEY.get(faction & S.SPAWN_FMASK, ()) else 0
+    first, else 0: its row in PARLEY and `seed` (the generator's word after
+    the interception's decision 3) with its low byte under PARLEY_ODDS"""
+    if ship not in PARLEY.get(faction & S.SPAWN_FMASK, ()):
+        return 0
+    return S.SPAWN_PARLEY if (seed & 0xFF) < PARLEY_ODDS else 0
 
 
 def pilot_for(faction, tier):
@@ -1891,6 +1901,9 @@ def emit(outdir):
     lines.append('NV_PARFAC           equ %d        ; PARLEY: the faction' % pf)
     lines.append('NV_PARROWS          equ %d        ; ...its rows, a bit a ship row'
                  % sum(1 << r for r in prows))
+    assert 0 < PARLEY_ODDS <= 255
+    lines.append('NV_PARODDS          equ %d        ; ...when the seed\'s low byte is under this'
+                 % PARLEY_ODDS)
     for t, v in enumerate(DEMAND):
         lines.append('NV_DEMAND%d          equ %d        ; DEMAND: tier %d\'s' % (t, v, t))
     for i, k in enumerate(KIND_NAMES[1:], 1):
@@ -2417,7 +2430,7 @@ def nav_tick(st, sy, inp):
                 # RR_SIMVER 23 (REGULUS-SPEC 19.9): the node's danger TIER,
                 # the system record's byte 13 (0 for KESTREL), rides with it
                 tier = min(S.TIER_MAX, sy.get('tier', 0))
-                S.spawn_record(st, row[2], row[3] | parley(row[1], row[2]),
+                S.spawn_record(st, row[2], row[3] | parley(row[1], row[2], st.seed),
                                intercept_spawn(r3), row[1], tier, pilot_for(row[1], tier))
                 drop = e
         if drop:                        # OUT OF SUBSPACE - an arrival, an
@@ -2741,6 +2754,45 @@ def record_system(start, words, sy, player=0, events=None):
     words, the system record after the start state. -> (bytes, final)"""
     return _with_nav(sy, S.record, start, words, scenario=player << 8 | 0xFF,
                      sysrec=system_bytes(sy), events=events)
+
+
+def parley_jump(want, ticks=900, sy=None):
+    """(RR_SIMVER 39, REGULUS-SPEC 20.8) A SYSTEM flight's recording through
+    NAV's INTERCEPTION by a pirate row that can parley: KESTREL, the flight
+    of seed 11 idle 40 ticks, then the first generator seed under which a J
+    is intercepted by such a row and the chance (the seed's low byte under
+    PARLEY_ODDS) comes out `want` - True: it parleys (holds, nothing fired),
+    False: straight to the fight. -> (bytes, final, the seed)"""
+    sy = sy or KESTREL
+    st0 = new_flight(sy, seed=11)
+    for _ in range(40):
+        S.tick(st0, nav_tick(st0, sy, 0)[0])
+    o = S.nvb()['SPAWN']
+    nv0 = NavView(st0.nav)
+    picks = [i for i in range(len(sy['pois'])) if i != opt(nv0.here)]
+    for sd in range(1, 4000):
+        st = S.unpack_start(S.pack_start(st0))
+        st.seed = sd
+        start = S.unpack_start(S.pack_start(st))
+        pick = bytes([picks[sd % len(picks)]])      # (step 12's: the map's
+        S.apply_event(st, S.EVT_SELECT, pick)       # choice, an EVENT)
+        words, hit = [], None
+        for k in range(ticks):
+            out, ev = nav_tick(st, sy, 0x2000 if k == 0 else 0)
+            S.tick(st, out)
+            words.append(out)
+            if hit is None and ev.event and ev.event[0] in ('arrive', 'intercept'):
+                hit = ev.event[0]
+                if hit != 'intercept':
+                    break
+                ship, prof, fac = st.nav[o + 1], st.nav[o + 2], st.nav[o + 3] & S.SPAWN_FMASK
+                if ship not in PARLEY.get(fac, ()) or bool(prof & S.SPAWN_PARLEY) != want:
+                    hit = 'other'
+                    break
+        if hit == 'intercept':
+            data, fin = record_system(start, words, sy, events={0: [(S.EVT_SELECT, pick)]})
+            return data, fin, sd
+    raise AssertionError('no seed gives a %s interception' % ('parley' if want else 'fight'))
 
 
 def play_system(data, events=None):

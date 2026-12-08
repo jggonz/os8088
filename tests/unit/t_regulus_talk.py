@@ -90,7 +90,29 @@ def main():
     c, tr = R.play(pr, [3, 1], R.ctx_new(credits=100, v=[300, 0]))
     eq(c["outcome"], "fight", "NO DEAL, WEAPONS FREE: combat engaged")
     c, tr = R.play(pr, [2], R.ctx_new(credits=100, v=[300, 0]))
-    eq(tr[1], ("grey", 2, "THE HOLD IS EMPTY"), "cargo greyed without cargo")
+    eq(tr[1], ("grey", 2, "NO CARGO ABOARD"), "cargo greyed without cargo")
+    # ONLY CARGO (the owner, 2026-12-08): trade goods, items 1-8 - a weapon,
+    # a utility, a part or an instance in the hold is not cargo
+    import rrship as RS
+    gun = RS.weapon_item(1)
+    c, tr = R.play(pr, [2], R.ctx_new(credits=100, v=[300, 0], hold=[(gun, 1), (RS.I_ARMOURY, 1)]))
+    eq(tr[1], ("grey", 2, "NO CARGO ABOARD"), "a hold of only a weapon and an instance "
+       "cannot hand over cargo")
+    c, tr = R.play(pr, [2, 1, 1], R.ctx_new(credits=100, v=[300, 0],
+                                         hold=[(gun, 1), (RS.I_ORE, 5), (RS.I_ARMOURY, 1)]))
+    eq((c["outcome"], c["hold"]), ("leave", [(gun, 1), (RS.I_ARMOURY, 1)]),
+       "goods and a weapon: the goods handed over, the weapon and the instance kept")
+    eq(RS.hold_surrender([(RS.I_CRATE, 2), (RS.I_CRATE + 1, 1), (0, 0)]),
+       [(0, 0), (RS.I_CRATE + 1, 1), (0, 0)], "hold_surrender: items 1-8 only")
+    # RED ARM: the old rule (every cell emptied) loses the weapon - caught
+    keep = RS.hold_surrender
+    RS.hold_surrender = lambda h: [(0, 0)] * len(h)
+    try:
+        c, _ = R.play(pr, [2, 1, 1], R.ctx_new(credits=100, v=[300, 0],
+                                            hold=[(gun, 1), (RS.I_ORE, 5)]))
+    finally:
+        RS.hold_surrender = keep
+    check(c["hold"] != [(gun, 1)], "red arm: the old rule (the whole hold) loses the weapon")
     sh = R.START("STNHAIL")
     c, _ = R.play(sh, [1, 1], R.ctx_new())
     check(c["greeted"] and c["outcome"] == "dock", "REQUEST DOCKING, DOCK: greeted, docked")

@@ -2269,6 +2269,8 @@ nv_t_jump:
     shl ah, cl
     test ah, NV_PARROWS
     jz .pa
+    cmp byte [FS_seed], NV_PARODDS  ; (RR_SIMVER 39: SOMETIMES - the seed's
+    jae .pa                         ; low byte as decision 3 left it, no draw)
     or al, FSPAWN_PARLEY
 .pa:
     mov [NV + NVB_SPAWN + 2], al

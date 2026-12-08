@@ -67,6 +67,10 @@ PARLEYNAME = re.compile(r"^parley-([a-z]+)-([a-z]+)-s(\d+)-(wait|leave|engage)\.
 #   PARLEY (RR_SIMVER 38, REGULUS-SPEC 20.8): rrsim.system_fight with a parley
 #   spawn - it holds and hails; EVT_TALK LEAVE (paid off) or ENGAGE (refused)
 #   300 ticks after the spawn, or nothing (its patience runs out)
+PJUMPNAME = re.compile(r"^pjump-(parley|fight)-s(\d+)\.rrc$")    # THE PARLEY'S
+#   CHANCE (RR_SIMVER 39, REGULUS-SPEC 20.8): rrnav.parley_jump - KESTREL, a
+#   J intercepted by a pirate row that can parley; the seed's low byte says
+#   whether it does (parley: it holds) or not (fight: straight to it)
 SYS_TICKS = 5000
 DEMO = "fighter-gunship-s7.rrc"
 
@@ -131,6 +135,11 @@ def regenerate(path):
     if m:
         import rrgal
         return rrgal.run_lanes(int(m.group(1), 16), 3, seed=int(m.group(2)), quiet=True).record()
+    m = PJUMPNAME.match(os.path.basename(path))
+    if m:
+        import rrnav
+        data, _f, sd = rrnav.parley_jump(m.group(1) == "parley")
+        return data if sd == int(m.group(2)) else None
     m = PARLEYNAME.match(os.path.basename(path))
     if m:
         v = {"wait": 0, "leave": rrsim.TALK_LEAVE, "engage": rrsim.TALK_ENGAGE}[m.group(4)]
@@ -279,6 +288,7 @@ def main():
     import rrship
     fits = [p for p in RECS if NAME.match(os.path.basename(p))      # (A3u: a CLASS
             and not PODNAME.match(os.path.basename(p))
+            and not PJUMPNAME.match(os.path.basename(p))
             and rrsim.player_class(NAME.match(os.path.basename(p)).group(1)) is not None]
     check(len(fits) >= 3, "%d fitted recordings (the arms waves')" % len(fits),
           "A1's weapons are flown by the bot in none else")
@@ -370,6 +380,8 @@ def main():
     rrsim.POD_RULE = False
     try:
         for path in RECS:
+            if PJUMPNAME.match(os.path.basename(path)):
+                continue
             if PODNAME.match(os.path.basename(path)):
                 okp, msgp, _ = play_any(open(path, "rb").read())
                 check(not okp, "%s: red arm: with a pod an EVT_POD (no group rule) the "
@@ -378,6 +390,22 @@ def main():
                 killed.append(os.path.basename(path))
     finally:
         rrsim.POD_RULE = True
+    import rrnav
+    pj = [p_ for p_ in RECS if PJUMPNAME.match(os.path.basename(p_))]
+    check(len(pj) == 2, "the parley's chance has a recording each way (%r)"
+          % [os.path.basename(p_) for p_ in pj])
+    for path in pj:
+        name = os.path.basename(path)
+        odds = rrnav.PARLEY_ODDS
+        rrnav.PARLEY_ODDS = 0 if "parley" in name else 255
+        try:
+            okr, msgr, _ = play_any(open(path, "rb").read())
+        except AssertionError as e:
+            okr, msgr = False, str(e)
+        finally:
+            rrnav.PARLEY_ODDS = odds
+        check(not okr, "%s: red arm: the chance forced the other way (PARLEY_ODDS %d) "
+              "parts from it (%s)" % (name, 0 if "parley" in name else 255, msgr))
     check(killed, "red arm: without the kill's pod %d recordings part from the "
           "reference (%s)" % (len(killed), ", ".join(killed[:4])),
           "no recording kills an enemy whose field rolled cargo")
