@@ -126,6 +126,7 @@ st_lyh:     dw 14, 25, 112, 336, 200, 120, 24, 320, 160, 200, 42, 56, STN_MSGX1,
 ; FRAME
 ; =============================================================================
 st_frame:
+    mov [st_tnow], dx           ; (the tick counter: a talk's typing clock)
     mov es, [rr_ctx + RRC_SDS]
     mov bl, [es:RR_DBG_OFF + RRDB_MODE]
     cmp bl, RRMO_HOLD
@@ -177,13 +178,17 @@ st_frame:
     mov byte [st_pin], 0
     xor ah, ah                  ; THE PAGES asked from the flight: the
     xchg ah, [st_preq]          ; link's RRSL_HOLD 3 the tutorial, 4 the talk,
-    sub ah, 2                   ; or STATE's RRST_PGREQ (SCR's H: it outlives
-    ja .o0                      ; a door, the link does not)
+    sub ah, 2                   ; or STATE's RRST_PGREQ (SCR's H, a hail's
+    jbe .os                     ; talk: it outlives a door, the link does not)
+    call st_tbg                 ; (the link's 4: the backstory)
+    jmp short .o0
+.os:
     mov es, [rr_ctx + RRC_STATE]
     xor ah, ah
     xchg ah, [es:RRST_PGREQ]
     or ah, ah
     jz .o1
+    call st_tstate              ; (2: the talk block's talk)
 .o0:
     mov al, ah
     xor ah, ah
@@ -218,8 +223,16 @@ st_frame:
     jmp short .k
 .kx:
     cmp byte [st_kany], 0
-    jne .x
+    jne .ty
     mov byte [st_arm], 1
+.ty:
+    cmp byte [st_scr], ST_PAGES ; A TALK: its typing, every frame
+    jne .x
+    cmp byte [st_pgk], PGK_TALK
+    jne .x
+    cmp byte [st_gone], 0
+    jne .x
+    call st_ttype
 .x:
     clc
     retf
@@ -289,6 +302,16 @@ st_close:
     jne .p
     call st_vclear
 .p:
+    call st_fback
+    mov es, [rr_ctx + RRC_SCENE]
+    or byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW
+    mov al, RRMO_SYSTEM
+    RR_SVC RRSV_MODEREQ
+    ret
+
+; st_fback - the foot strip as the cockpit had it, both pages (st_close's,
+; a talk's DOCK)
+st_fback:
     mov byte [st_fsvd], 0
     mov al, 1                   ; the foot strip as the cockpit had it
     call st_fxfer
@@ -306,10 +329,6 @@ st_close:
     je .f
     call st_rcopy
 .f:
-    mov es, [rr_ctx + RRC_SCENE]
-    or byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW
-    mov al, RRMO_SYSTEM
-    RR_SVC RRSV_MODEREQ
     ret
 
 ; st_dock - the STATION screen opened (REGULUS-SPEC 17.10, 19.18.6; RR_ABI
@@ -353,6 +372,12 @@ st_dock:
     mov al, [st_spoi]
     inc al                      ; (0FFh, no station: 0)
     mov [es:RRST_RUN + RRRN_DOCK], al
+    jz .x
+    dec ax                      ; DOCKED is GREETED (REGULUS-SPEC 20.7): a
+    mov ah, al                  ; station you have docked at - NEW RUN's
+    mov al, [es:RRST_RUN + RRRN_NODE] ; home, a CONTINUE's - hails no more
+    call sr_make
+    or byte [es:di], RRFS_GREET
 .x:
     ret
 
@@ -958,9 +983,10 @@ st_kstn:
     mov ah, PGK_HELP
     cmp al, 'H'
     je .pg
-    mov ah, PGK_STORY
+    mov ah, PGK_TALK
     cmp al, 'T'
     jne .np
+    call st_tbg
 .pg:
     pop bx
     mov byte [st_pin], 0
@@ -9632,6 +9658,7 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
 ; --- the generated tables (tools/rrship.py stn) -------------------------------
 %include "rrstn.inc"
 %include "rrarms.inc"
+%include "rrtalkd.inc"          ; (the talks' data: rrtalk.py, REGULUS-SPEC 20)
 ; THE DERIVED SHIP (rrderive.inc, RR_ABI 72): the stock blocks are stn_stats,
 ; the upgrade stats stn_upfit
 %define RD_STOCK stn_stats
@@ -9640,6 +9667,7 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
 %include "rrdtab.inc"
 %include "rrderive.inc"
 %include "rrstnpg.inc"
+%include "rrtalk.inc"           ; THE CONVERSATIONS' engine (REGULUS-SPEC 20)
 %if (stn_items - st_pnames) != 7 * STN_NCLASS
  %error "rrstn: a name of 7 a class in FS_PNAMES, the tables' classes"
 %endif
@@ -9927,5 +9955,32 @@ st_frnd     equ st_irnd + 2     ; dw a fit's: the rounds it brings (0 bare)
 st_thit     equ st_frnd + 2     ; db A SLOT'S THING (st_thing): its bare item,
 st_thup     equ st_thit + 1     ; dw   its upgrades,
 st_thrnd    equ st_thup + 2     ; dw   its rounds (a mount's rack and reserve)
-ST_BSS      equ st_thrnd + 2 - rr_image_end
+st_tnode    equ st_thrnd + 2    ; db THE TALK (rrtalk.inc): the node, the
+st_tspk     equ st_tnode + 1    ;   speaker and its id (one word), the
+st_tsid     equ st_tspk + 1     ;   services NOT offered, the lines, the
+st_tsvn     equ st_tsid + 1     ;   choices' first row and count, greyed,
+st_tnl      equ st_tsvn + 1     ;   the typing's line, its cells shown, the
+st_tcrow    equ st_tnl + 1      ;   chosen, out, Enter's skip, a reason in
+st_tnch     equ st_tcrow + 1    ;   the foot, the attribute, an op
+st_tgrey    equ st_tnch + 1
+st_tcl      equ st_tgrey + 1
+st_tcc      equ st_tcl + 1
+st_tsel     equ st_tcc + 1
+st_tdone    equ st_tsel + 1
+st_tskip    equ st_tdone + 1
+st_twhy     equ st_tskip + 1
+st_tattr    equ st_twhy + 1
+st_top      equ st_tattr + 1
+st_tv0      equ st_top + 1      ; dw V0, V1, the column, the title, the first
+st_tv1      equ st_tv0 + 2      ;   choice, cells shown, the tick now, at the
+st_tx0      equ st_tv1 + 2      ;   node, the cells due
+st_tttl     equ st_tx0 + 2
+st_tch0     equ st_tttl + 2
+st_tsh      equ st_tch0 + 2
+st_tnow     equ st_tsh + 2
+st_tt0      equ st_tnow + 2
+st_ttg      equ st_tt0 + 2
+st_tname    equ st_ttg + 2      ; 10: the speaker's name, NUL-ended
+st_tlin     equ st_tname + 10   ; ST_TLN x (db row, db length, dw the text)
+ST_BSS      equ st_tlin + 4 * ST_TLN - rr_image_end
     RR_MODULE_END ST_BSS

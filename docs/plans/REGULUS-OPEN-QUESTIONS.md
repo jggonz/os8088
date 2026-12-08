@@ -242,6 +242,16 @@ These change what gets built next. The rest can wait for the play test.
   takes payment; a seller; a stranded ship that buys fuel). Start that
   plan now, after the New Run screens, or after F2? Not planned today; the
   civil hull rows exist. (REGULUS-PLAN *Open work* row 22.)
+  *Started 2026-12-08 (SPEC 20):* conversations with outcomes, and the
+  first non-attack NPC state - a pirate that HOLDS and hails (`AI_HOLD`),
+  paid off or refused. Still open: **which interceptions parley** (today a
+  table rule, `rrnav.PARLEY`: the PIRATES' rows 0 and 2 - every one of
+  them, no chance), **the demand by tier** (`rrnav.DEMAND`: 150 CR at tier
+  0 to 1,500 at 7), **how long it waits** (`PARLEY_T`: 240 decisions,
+  about 20 s), and whether paying should mark the pirate (a talk flag) so
+  he does not hail twice. A ship present with NO fight (a seller, a
+  stranded ship) is the next state; its ops (`iffuel`, `givefuel`,
+  `takeitem`, ...) are reserved (SPEC 20.10).
 
 ## Stations and economy
 

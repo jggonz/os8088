@@ -4020,6 +4020,16 @@ SOAK = [
         "build's topic parts equal to the reference; red arms: a corrupted "
         "length list refused, a key moved in rr_keys moves the words, a wrap "
         "past its width seen"),
+    Row("t_regulus_talk", "soak", py("tests/unit/t_regulus_talk.py"), 2.0,
+        "REGULUS-SPEC 20: the CONVERSATIONS' host reference - rrtalk.py's "
+        "--check (every graph walked, no dead end, every op the guest's, "
+        "every page inside both forms) and --selfcheck; every path of every "
+        "talk played on the reference with and without credits and cargo "
+        "(PAY takes V0 and the pirate leaves, a greyed choice refused with "
+        "its reason, DOCK greets, Esc ends the backstory and takes a hail's "
+        "last choice), the services paragraph from the record, the build's "
+        "STORY part equal to the reference; red arms: a shifted op code "
+        "read as another, a dropped condition lets a broke player pay"),
     Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 3.0,
         "REGULUS-SPEC 11: rrrender.py and rrmodel.py selfchecks, then a "
         "second reader over every shipped model's three levels - convex "
@@ -4594,14 +4604,31 @@ SOAK = [
         "cards",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-talk", "soak", py("tests/regulustalk.py"), 600.0,
+        "REGULUS-SPEC 20.7: THE STATION'S FIRST-DOCKING HAIL on CGA, a lone "
+        "Hercules and VGA, a real NEW RUN: the home station greeted by the "
+        "docked start; LEAVE, its greet bit cleared, C: mode HOLD and STN's "
+        "talk STNHAIL, each node typed - every put laid on a canvas equal to "
+        "rrtalk.page with the guest's own name and services - WHAT DO YOU "
+        "OFFER (the services from the record), REQUEST DOCKING, DOCK: mode "
+        "STATION, the outcome DOCK, the station greeted; LEAVE and C: the "
+        "viewfinder's hail (a greeted station); JUST PASSING: SYSTEM, the "
+        "view whole on every page (regulushold.ViewWatch), not greeted; mode "
+        "DOCK at a station not greeted (nv_dstn): the hail. Prints C's open. "
+        "Red: nv_tkstn answering 'greeted' leaves C on the viewfinder",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-arrival", "soak", py("tests/regulusarrival.py"), 420.0,
         "REGULUS-SPEC 19.13.1 (Wave H7's screen half, REGULUS-SHIPS-PLAN "
         "H-S24, H-S25): STN's ARRIVAL PAGES on CGA, a lone Hercules and VGA. "
         "A NEW RUN in a fresh slot, docked, opens the TUTORIAL (run_intro 1); "
         "every row st_pdraw puts (a breakpoint on its put: row, cells, text) "
         "and each row's length on the card equal rrship.page_rows; Left, "
-        "Enter page; Esc the BACKSTORY talk (run_intro 2), its rows and the "
-        "speaker's box (VANCE's portrait on the player's side); Esc the "
+        "Enter page; Esc the BACKSTORY talk (run_intro 2) on the "
+        "CONVERSATION engine (REGULUS-SPEC 20): every put until its text is "
+        "typed out and its choice drawn laid on a canvas equal to "
+        "rrtalk.page, the rows' ends, the speaker's box (VANCE's portrait on "
+        "the player's side), a talk step's and a typing frame's cycles; Esc the "
         "station (run_intro 0, once a run); T the talk and H the tutorial "
         "again at the station; LEAVE; H in SYSTEM: mode HOLD with the "
         "tutorial (STATE's RRST_PGREQ), Esc back. Prints a page step's and "

@@ -5004,6 +5004,54 @@ reads (21.3 s against 16.35 s; the extra is the 144 sectors of padding),
 and `regulusmods` and `regulusmega` were run over it as well as over the
 shipped package.
 
+## Conversations: a station's hail, a pirate's parley (`RR_ABI` 90, `RR_SIMVER` 38, 2026-12-08)
+
+The owner asked for stations to HAIL on the first docking, for the
+new-game screen "with the text typing out over time" to become THE
+screen for every hail and discussion, with choices that CHAIN and
+outcomes tied in "as generic as possible so that building any individual
+discussion is as cheap as possible" - and for pirates who hail first,
+take payment and jump away, so that "the start line is 'combat engaged'
+not 'area spawned'".
+
+**What was decided.** A conversation is DATA: a text file under
+`apps/regulus/art/talks/`, compiled by `tools/rrtalk.py` into NODE
+entries of the STORY topic, which the RAM topic store already holds - no
+new part, no new module. A node is one page (a speaker, typed paragraphs,
+one to four choices); a choice is a label, a list of one-to-three-byte
+OPS and the next node. Conditions grey a choice with a reason (grey a
+fact); actions change the run block (credits, the hold, flags, a greet)
+or END the talk with an outcome (dock, fight, leave). The engine went
+into STN, because the page, the speaker's box, the station record and the
+run block were all STN's already; a module of its own would have copied
+the page path. About 24 bytes of structure a node beyond its words.
+
+**The station.** "First" is one bit, `RRFS_GREET`, in the per-station run
+record the fuel wave had just made for the stock - no second table.
+Docking by any route greets, so the home station never hails the run
+that starts there.
+
+**The pirate** needed the first NPC state that is not an attack:
+`AI_HOLD` - it steers to you, stops, fires nothing, and engages when its
+patience runs out or it is hit. The talk's outcome reaches the
+simulation as an EVENT (`EVT_TALK`), so a recording replays a paid-off
+pirate jumping away; credits and the hold are run-block edits, as a
+purchase is. The fight is counted - and START spoken - at the engage.
+
+**A merge on the way.** The rounds wave made a weapon in the hold an
+instance with its ROUNDS (5-byte armoury entries) while the parley was in
+flight, so HAND OVER CARGO frees each instance through STN's own
+accessor (`st_afrm`) and the reference through `rrship.hold_surrender`,
+rather than a write of its own that the next layout change would break.
+
+**Measured**: C to the station hail's first frame 185 ms CGA, 355
+Hercules, 164 VGA; a talk's step 71-109 ms and a typing frame 2.9-4.7 ms
+(the backstory, 20.11). Tested: `regulus-talk` on all three adapters (the
+hail, its offer page from the record, dock and greet, the redock's plain
+viewfinder, JUST PASSING, the pirate's PAY and NO DEAL), the host's
+`rrtalk.py --check` walking every graph, `t_regulus_talk`, the parley
+recordings (`parley-*-wait`, `-leave`) in `t_regulus_sim`.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

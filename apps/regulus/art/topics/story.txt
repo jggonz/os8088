@@ -1,42 +1,9 @@
-# Regulus Run - the STORY topic (REGULUS-SPEC 19.11): the backstory
-# conversation at the home station, once a NEW RUN (H-S25; STN's PAGES
-# mode, H7). A background's conversation is its TALK entries, id = the
-# background << 4 | the step, shown in order; an exchange's options say
-# what Enter does (NEXT the next step, CLOSE the station screen).
-# The format is ships.txt's.
-#
-# FIRST DRAFT (2026-12-07): placeholder words - the owner writes them.
+# Regulus Run - the STORY topic (REGULUS-SPEC 19.11, 20): THE CONVERSATIONS.
+# Every entry is a NODE compiled by tools/rrtalk.py out of
+# apps/regulus/art/talks/*.txt (the backstory talk, the station's hail, the
+# pirate's hail ...) - this file only names the topic and its two widths,
+# which are the talk page's text column (rrtalk.WIDTHS: 25 cells on the
+# 320-wide cards beside a 4-cell box, 42 on Hercules beside an 8-cell box).
 
 topic STORY
-width 30 52
-
-entry TALK 0
-title DOCKMASTER ORRIN
-text YOU'RE THE ONE ASKING ABOUT REGULUS. NOBODY ASKS ABOUT REGULUS
-text UNLESS THEY'VE GOT NOTHING LEFT.
-option GO ON -> NEXT
-
-entry TALK 1
-title VANCE
-pic face 0
-text THE COMPANY FOLDED. THEY LEFT ME THIS SHIP AND A DEBT. A MAN IN
-text THE BAR SAYS REGULUS PAYS ANY PILOT WHO GETS THERE.
-option GO ON -> NEXT
-
-entry TALK 2
-title DOCKMASTER ORRIN
-text IT PAYS, IF YOU ARRIVE. IT'S A LONG WAY EAST, GATE AFTER GATE,
-text AND THE LANES ARE FULL OF PEOPLE WHO WANT YOUR HOLD.
-option GO ON -> NEXT
-
-entry TALK 3
-title VANCE
-pic face 0
-text THEN I'D BETTER BUY SOMETHING TO SHOOT BACK WITH.
-option GO ON -> NEXT
-
-entry TALK 4
-title DOCKMASTER ORRIN
-text SPEND YOUR CREDITS HERE, THEN. MEND WHAT YOU CAN, FILL THE HOLD,
-text AND LAUNCH WHEN YOU'RE READY. GOOD LUCK, DRIFTER.
-option TO THE STATION -> CLOSE
+width 25 42

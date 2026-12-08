@@ -1,0 +1,44 @@
+# Regulus Run - THE BACKSTORY TALK (REGULUS-SPEC 20, 19.13.1): once a run, at
+# the first station screen of a NEW RUN (the RUN block's run_intro 2), and T
+# at a station. A background's talk is the talk STORY<n> (n the background,
+# rrship.BACKGROUNDS); the engine opens it at its first node.
+#
+# FIRST DRAFT (2026-12-07; re-expressed on the engine 2026-12-08): the
+# owner writes the words. The format is tools/rrtalk.py's docstring.
+
+talk STORY0
+esc end
+
+node ORRIN1
+who station
+title DOCKMASTER ORRIN
+text YOU'RE THE ONE ASKING ABOUT REGULUS. NOBODY ASKS ABOUT REGULUS
+text UNLESS THEY'VE GOT NOTHING LEFT.
+choice GO ON -> VANCE1
+
+node VANCE1
+who player
+title VANCE
+text THE COMPANY FOLDED. THEY LEFT ME THIS SHIP AND A DEBT. A MAN IN
+text THE BAR SAYS REGULUS PAYS ANY PILOT WHO GETS THERE.
+choice GO ON -> ORRIN2
+
+node ORRIN2
+who station
+title DOCKMASTER ORRIN
+text IT PAYS, IF YOU ARRIVE. IT'S A LONG WAY EAST, GATE AFTER GATE,
+text AND THE LANES ARE FULL OF PEOPLE WHO WANT YOUR HOLD.
+choice GO ON -> VANCE2
+
+node VANCE2
+who player
+title VANCE
+text THEN I'D BETTER BUY SOMETHING TO SHOOT BACK WITH.
+choice GO ON -> ORRIN3
+
+node ORRIN3
+who station
+title DOCKMASTER ORRIN
+text SPEND YOUR CREDITS HERE, THEN. MEND WHAT YOU CAN, FILL THE HOLD,
+text AND LAUNCH WHEN YOU'RE READY. GOOD LUCK, DRIFTER.
+choice TO THE STATION -> END

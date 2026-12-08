@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 91          ; the spine refuses a module built with another
+RR_ABI          equ 92          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -298,6 +298,12 @@ RR_ABI          equ 91          ; the spine refuses a module built with another
                                 ; 'RG', 2 - a dword length, a stream's offset
                                 ; 24 bits (RRGE_SOFFH) - its row OP_BIG, read
                                 ; in as many READ_ATs as it needs
+                                ; 92 (built as 85, then 90): CONVERSATIONS
+                                ; (REGULUS-SPEC 20): STATE's talk block
+                                ; RRST_TALK, RRST_PGREQ 2 a talk, the RUN
+                                ; block's talk flags RRRN_TFLAGS, the STORY
+                                ; topic's NODE entries; the link's RRSL_TALK
+                                ; and EVT_TALK (RR_SIMVER 38)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -736,7 +742,11 @@ RRSL_REFIT      equ 22          ; db 1: STN changed the SHIP RECORD while
 RRSL_UTIL       equ 23          ; db the UTILITY keys pressed (RR_ABI 69, 12.7.12):
                                 ; bit 0 U (slot 0), bit 1 V (slot 1) - SHL sets,
                                 ; FLT's link takes them (EVT_UTIL) and writes 0
-RRSL_SIZE       equ 24
+RRSL_TALK       equ 24          ; db A TALK'S OUTCOME for the simulation (RR_ABI
+                                ; 90, REGULUS-SPEC 20.8): rrsim TALK_ENGAGE 1,
+                                ; TALK_LEAVE 2 - STN's st_tfin sets, FLT's link
+                                ; takes it (EVT_TALK) and writes 0
+RRSL_SIZE       equ 25
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
@@ -1691,7 +1701,8 @@ RRST_FIGHTS     equ 1038        ; dw fights begun since INIT: SPAWNS - a
 RRST_RESTART    equ 1040        ; db ticks until a finished fight restarts
 RRST_PGREQ      equ 1044        ; db STN's PAGES asked (RR_ABI 76, 19.13.1):
                                 ;   1 the tutorial - SCR's H writes it, STN's
-                                ;   next open takes it (0). In STATE, not the
+                                ;   next open takes it (0); 2 a TALK, the talk
+                                ;   block RRST_TALK (RR_ABI 85). In STATE, not the
                                 ;   link: a Skirmish's first H is a door, and
                                 ;   the link (SCENE) does not outlive one
 RRST_NPIL       equ 1045        ; db NEW RUN's PILOT (RR_ABI 78, 18.22): SHL
@@ -1699,6 +1710,22 @@ RRST_NPIL       equ 1045        ; db NEW RUN's PILOT (RR_ABI 78, 18.22): SHL
                                 ;   it (sh_nrun3). In STATE, not SHL's bss: a
                                 ;   return door between the two (the composer
                                 ;   wanted with STN in M4) INITs SHL again
+RRST_TALK       equ 1046        ; 8: THE TALK BLOCK (RR_ABI 90, REGULUS-SPEC
+                                ;   20.6) - a talk asked with RRST_PGREQ 2 (in
+                                ;   STATE: it outlives a door), and how it ended
+RRTB_NODE       equ 0           ;   db the node to open (RRTK_<talk>)
+RRTB_SPK        equ 1           ;   db the speaker: RRTS_*
+RRTB_SID        equ 2           ;   db its id: a station's POI, a pilot
+RRTB_OUT        equ 3           ;   db its end (STN writes it): RRTO_* below
+RRTB_V0         equ 4           ;   dw V0 ({0}, $0)
+RRTB_V1         equ 6           ;   dw V1
+RRTS_NONE       equ 0
+RRTS_STN        equ 1
+RRTS_PILOT      equ 2
+RRTE_NONE       equ 0           ; RRTB_OUT: ended with no outcome (END, Esc)
+RRTE_DOCK       equ 1
+RRTE_FIGHT      equ 2
+RRTE_LEAVE      equ 3
 RRST_SETUPS     equ 1042        ; dw flights SET UP since INIT (fl_setup, any
                                 ;   kind: RR_ABI 43) - NAV's segment epoch
                                 ;   (RRLN_SETUPS); RRST_FIGHTS was it before
@@ -1805,7 +1832,10 @@ RRFS_LIVE       equ 80h         ; a record's flags: in use,
 RRFS_GREET      equ 40h         ;   the station has hailed the player,
 RRFS_SPARE      equ 20h         ;   free for a later per-station fact;
 RRFS_NODE       equ 1Fh         ;   the node, 0..31
-RRRN_HOOKS      equ 228         ; 8 (reserved)
+RRRN_TFLAGS     equ 228         ; dw THE TALK FLAGS (RR_ABI 90, REGULUS-SPEC
+                                ;   20.5): the reserved hooks' first two bytes,
+                                ;   saved with the run; a talk's set/clear
+RRRN_HOOKS      equ 230         ; 6 (reserved)
 RRRN_ARMOURY    equ 236         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
                                 ; db its two upgrades, dw its ROUNDS: RR_ABI
                                 ; 85) - an INSTANCE in the hold, items

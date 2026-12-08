@@ -1173,7 +1173,8 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_loot', 64, 'loot records: 16 x (db node, db item, db count, db flags) - a pod\'s contents'),
     ('run_stns', 24, 'THE STATIONS\' RUN RECORDS (19.18.10): 12 x (db flags | node, db poi << 4 | '
                      'jump-fuel lanes sold) - rrship.stnrec_get, stnrec_put'),
-    ('run_hooks', 8, 'reserved: factions, missions (Phases 4b-5)'),
+    ('run_tflags', 2, 'THE TALK FLAGS (RR_ABI 85, REGULUS-SPEC 20.5): a bit a flag, a talk\'s set/clear'),
+    ('run_hooks', 6, 'reserved: factions, missions (Phases 4b-5)'),
     ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '
                         'db db its upgrades, dw its ROUNDS) - an instance in the hold, items 240..247'),
 ] + RUN_LAYOUT[15:] + [

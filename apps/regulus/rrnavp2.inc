@@ -789,6 +789,16 @@ nv_hupd:
     cmp al, 0FFh
     je .h1
     mov bh, al
+    push bx                     ; (a station that has hailed you this run
+    mov bl, al                  ; raises no hail: REGULUS-SPEC 20.7 - outside
+    call nv_greeted             ; a run CF=1 too, so test the run first)
+    pop bx
+    jnc .h0
+    push bx
+    call nv_grun
+    pop bx
+    jnc .h1
+.h0:
     mov bl, RRT_TK_HAIL
     push bx
     call nv_tfind
@@ -953,6 +963,14 @@ nv_kscan:
     mov dl, bh
     mov ah, RRPS_SCAN_DEEP
 .op:
+    push ax                     ; IN A RUN a hail is a CONVERSATION (20.7,
+    push bx                     ; 20.8; rrscrt.inc), not the viewfinder's
+    push dx
+    call nv_ktalk
+    pop dx
+    pop bx
+    pop ax
+    jnc .x
     call nv_popen
     jnc .x
     mov al, NVRF_NOREPLY
@@ -1019,6 +1037,14 @@ nv_kcomm:
     mov dl, bh
     mov ah, RRPS_HAIL_STN
 .op:
+    push ax                     ; IN A RUN a hail is a CONVERSATION (20.7,
+    push bx                     ; 20.8; rrscrt.inc), not the viewfinder's
+    push dx
+    call nv_ktalk
+    pop dx
+    pop bx
+    pop ax
+    jnc .x
     call nv_popen
     jnc .x
     mov al, NVRF_NOREPLY

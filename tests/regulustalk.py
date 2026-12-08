@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""regulustalk - Regulus Run's CONVERSATIONS in flight (REGULUS-SPEC 20.7,
+20.8) on the emulated 5150 with CGA, a lone Hercules and an XT's VGA, a real
+run from NEW RUN:
+
+  1. NEW RUN docked; the arrival's pages skipped; the home station is
+     GREETED by the docking itself (its entry's RRFS_GREET); LEAVE;
+  2. THE STATION'S HAIL (20.7): the greet bit cleared (as a station never
+     docked at), C: mode HOLD, STN's talk STNHAIL, its first node TYPED -
+     every put laid on a canvas equal to rrtalk.page with the station's
+     name and its services (the record's, st_tsvn); its open timed (C to the
+     typing's first frame); Down, Enter: WHAT DO YOU OFFER, the services
+     paragraph from the record; Enter REQUEST DOCKING, Enter DOCK: mode
+     STATION on that station, the talk block's outcome DOCK, the station
+     GREETED; LEAVE, then C again: the viewfinder's hail (PANEL), as before
+     (a redock is the plain dock); JUST PASSING on a fresh greet bit ends
+     the talk with nothing (back to SYSTEM, not greeted) - the close timed.
+
+TALKSHOTS=dir keeps the screens; the costs are printed (cycles, ms).
+
+    python3 tests/regulustalk.py [--only cga|herc|vga]
+"""
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import os88marty as M                                       # noqa: E402
+import os88ui                                               # noqa: E402
+import regulusarrival as RA                                 # noqa: E402
+import regulusgen as RG                                     # noqa: E402
+import regulushold as RH                                    # noqa: E402
+import regulusnavkeys as NK                                 # noqa: E402
+import rrprobe                                              # noqa: E402
+import rrtalk as TK                                         # noqa: E402
+from os88fixture import need                                # noqa: E402
+
+K = rrprobe.K
+ADAPTERS = (("cga", "os8088_5150_cga_gla", "lo"),
+            ("herc", "os8088_5150_herc_gla", "herc"),
+            ("vga", "os8088_xt_vga", "lo"))
+HZ = 4772727
+STNS, STNS_N, GREET = 204, 12, 0x40         # rrstnrec.inc: RRRN_STNS, RRFS_GREET
+TALK = 1046                                 # RRST_TALK
+FAILS = []
+COSTS = []
+
+
+def check(cond, msg):
+    if not cond:
+        FAILS.append(msg)
+        print("regulustalk: FAIL " + msg, flush=True)
+    return cond
+
+
+def stn(m, p, lst, name, n=1):
+    return RA.stn(m, p, lst, name, n)
+
+
+def greeted(m, p, node, poi):
+    t = RG.state_read(m, p, K["RRST_RUN"] + STNS, 2 * STNS_N)
+    for k in range(STNS_N):
+        f, b = t[2 * k], t[2 * k + 1]
+        if f & 0x80 and f & 0x1F == node and b >> 4 == poi:
+            return bool(f & GREET)
+    return False
+
+
+def ungreet(m, p):
+    RG.state_poke(m, p, K["RRST_RUN"] + STNS, bytes(2 * STNS_N))
+
+
+def node_is(m, p, lst, tag, rows, node, form, what):
+    """the node on the card equal to rrtalk.page with the guest's own name
+    and services (st_tname, st_tsvn)"""
+    name = stn(m, p, lst, "st_tname", 10).split(b"\0")[0].decode("latin-1")
+    ctx = TK.ctx_new(name=name, svc_not=stn(m, p, lst, "st_tsvn")[0])
+    nd = TK.topic_nodes()[node]
+    want, side, _l, _c = TK.page(nd, form, ctx)
+    if side is not None:
+        x0, x1 = TK.box_cells(form, side)
+        for r in range(TK.TOP, TK.TOP + TK.FORMS[form]["bh"]):
+            rows[r][x0:x1] = [" "] * (x1 - x0)
+    got = {r: "".join(c).rstrip() for r, c in enumerate(rows)}
+    ok = True
+    for r, w in enumerate(want):
+        ok &= check(got.get(r, "") == w, "%s: %s: row %d %r (rrtalk %r)" % (tag, what, r, got.get(r), w))
+    plen = stn(m, p, lst, "st_plen", len(want))
+    ok &= check(list(plen) == [len(w) for w in want], "%s: %s: the rows' ends %r (rrtalk %r)"
+                % (tag, what, list(plen), [len(w) for w in want]))
+    return ok, name
+
+
+def one(tag, machine, form, lst):
+    SP, SH = RG._maps()
+    cells, nrows = (56, 26) if form == "herc" else (32, 16)
+    with os88ui.boot(RG.RF.SYSIMG, apps=RG.RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = RG.door(ui, m, w)
+        if not RG.new_run_here(m, p, SH, tag, docked=True):
+            return
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"] and d["slots"]["M4"][1] == K["RRM_STN"],
+               "NEW RUN docked", 30.0)
+        p.wait_ticks(6)
+        RG.intro_past(m, p)
+        p.wait_ticks(4)
+        rb = RG.run_block(m, p)
+        node = rb[6]
+        home = rb[9] - 1                    # (run_dock: the station + 1)
+        svc_home = stn(m, p, lst, "st_svc")[0]
+        check(greeted(m, p, node, home), "%s: the home station GREETED by the docked start "
+              "(node %d, POI %d)" % (tag, node, home))
+        NK.key(p, "Escape", "LEAVE")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+        p.wait_ticks(40)
+        # 2. THE STATION'S HAIL
+        ungreet(m, p)
+        st = RH.Stn(m, p, lst, form)
+        rows, n = RA.typed(m, p, lst, lambda: m.key("KeyC"), cells, nrows)
+        check(p.block()["mode"] == K["RRMO_HOLD"] and stn(m, p, lst, "st_pgk")[0] == 2
+              and stn(m, p, lst, "st_tnode")[0] == TK.START("STNHAIL"),
+              "%s: C on a station not greeted: mode %d, kind %d, node %d (want HOLD, the talk, %d)"
+              % (tag, p.block()["mode"], stn(m, p, lst, "st_pgk")[0],
+                 stn(m, p, lst, "st_tnode")[0], TK.START("STNHAIL")))
+        ok, name = node_is(m, p, lst, tag, rows, TK.START("STNHAIL"), form, "the hail, typed (%d puts)" % n)
+        check(stn(m, p, lst, "st_tsvn")[0] == svc_home and name,
+              "%s: the speaker: %r, services not offered %02X (the station screen's %02X)"
+              % (tag, name, stn(m, p, lst, "st_tsvn")[0], svc_home))
+        RA.shot(m, tag, "t0-hail")
+        NK.key(p, "ArrowDown", "Down: WHAT DO YOU OFFER")
+        p.wait_ticks(4)
+        RA.shot(m, tag, "t1-choice")
+        rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
+        node_is(m, p, lst, tag, rows, TK.START("STNHAIL") + 1, form, "OFFER, typed (%d puts)" % n)
+        RA.shot(m, tag, "t2-offer")
+        rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
+        node_is(m, p, lst, tag, rows, TK.START("STNHAIL") + 2, form, "CLEARED, typed (%d puts)" % n)
+        RA.shot(m, tag, "t3-cleared")
+        NK.key(p, "Enter", "Enter: DOCK")
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "STATION by the talk's DOCK", 20.0)
+        p.wait_ticks(6)
+        out = RG.state_read(m, p, TALK + 3, 1)[0]
+        check(out == 1 and greeted(m, p, node, home) and stn(m, p, lst, "st_scr")[0] == 1,
+              "%s: DOCK: outcome %d, greeted %s, st_scr %d (want 1, True, the station)"
+              % (tag, out, greeted(m, p, node, home), stn(m, p, lst, "st_scr")[0]))
+        RA.shot(m, tag, "t4-docked")
+        NK.key(p, "Escape", "LEAVE")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+        p.wait_ticks(40)
+        NK.key(p, "KeyC", "C: greeted, the viewfinder")
+        p.wait(lambda d: d["mode"] in (K["RRMO_PANEL"], K["RRMO_HOLD"]), "C's screen", 20.0)
+        check(p.block()["mode"] == K["RRMO_PANEL"], "%s: C at a greeted station: mode %d (want "
+              "PANEL, the viewfinder's hail)" % (tag, p.block()["mode"]))
+        NK.key(p, "Escape", "Esc: the viewfinder down")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        p.wait_ticks(30)
+        # JUST PASSING: the talk ends with nothing, back to the flight
+        ungreet(m, p)
+        go_e, go_r = lst.label("st_pgo"), lst.after_call("st_pgo", "st_frame")
+        COSTS.append((tag, "C: the hail's open", st.cycles_of(go_e, go_r, lambda: m.key("KeyC"))))
+        p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD (the hail)", 20.0)
+        p.wait_ticks(4)
+        NK.key(p, "Enter", "Enter: the text out")
+        p.wait_ticks(4)
+        NK.key(p, "ArrowDown", "Down")
+        NK.key(p, "ArrowDown", "Down: JUST PASSING")
+        p.wait_ticks(2)
+        rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
+        node_is(m, p, lst, tag, rows, TK.START("STNHAIL") + 3, form, "BYE, typed")
+        vw = RH.ViewWatch(m, p, tag)
+        vw.up()
+        NK.key(p, "Enter", "Enter: CLOSE CHANNEL")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after JUST PASSING", 20.0)
+        vw.closed("the talk's close", check)
+        out = RG.state_read(m, p, TALK + 3, 1)[0]
+        check(out == 0 and not greeted(m, p, node, home),
+              "%s: JUST PASSING: outcome %d, greeted %s (want 0, False)" % (tag, out, greeted(m, p, node, home)))
+        RA.shot(m, tag, "t5-flight")
+        # DOCKING at a station not greeted (the offer's Enter, through mode
+        # DOCK: SCR's nv_dstn - asked here through the mailbox, the ship 1 km
+        # out after the launch, outside the offer's 300 m): the hail too
+        p.wait_ticks(40)
+        RH.mode_raw(m, p, K["RRMO_DOCK"])
+        p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD (the offer's hail)", 20.0)
+        p.wait_ticks(4)
+        check(stn(m, p, lst, "st_tnode")[0] == TK.START("STNHAIL"),
+              "%s: mode DOCK, not greeted: node %d (want the hail's %d)"
+              % (tag, stn(m, p, lst, "st_tnode")[0], TK.START("STNHAIL")))
+        NK.key(p, "Escape", "Esc: JUST PASSING")
+        p.wait_ticks(4)
+        NK.key(p, "Escape", "Esc: CLOSE CHANNEL")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after Esc, Esc", 20.0)
+        print("regulustalk: %s: the station's hail typed, its choices, DOCK greeted, the "
+              "redock's viewfinder, JUST PASSING" % tag, flush=True)
+        # 3. THE PIRATE'S HAIL (20.8): a parley spawn, C, PAY / NO DEAL
+        pirate(m, p, lst, tag, form, cells, nrows, pay=True)
+        pirate(m, p, lst, tag, form, cells, nrows, pay=False)
+
+
+def u16(b):
+    return struct.unpack("<H", bytes(b))[0]
+
+
+def pirate(m, p, lst, tag, form, cells, nrows, pay):
+    """a PIRATES' raider spawned with SPAWN_PARLEY (as rrnav.parley's table
+    makes it): it HOLDS (FLT's block AI_HOLD, no fight begun); its hail
+    raised, C: STN's talk PIRATE, KRAG speaking, V0 the DEMAND by the node's
+    tier, the DEMAND node typed equal to rrtalk.page, the greyed choices
+    rrtalk's. PAY: the credits less V0, CLOSE CHANNEL: SYSTEM, the outcome
+    LEAVE, the pirate jumps away (no enemy). NO DEAL, WEAPONS FREE: the
+    outcome FIGHT, it engages (no longer HOLD) and its fight is counted
+    then (START means combat engaged)"""
+    import rrsim as S
+    import rrnav as NV
+    what = "PAY" if pay else "NO DEAL"
+    rec = struct.pack(S.SPAWN_FMT, 1, 2, S.ENEMY_SHIPS["raider"]["profile"] | NV.parley(3, 2),
+                      3, *NV.intercept_spawn(0x37), NV.pilot_for(3, 0))
+
+    def fights():
+        return u16(RG.state_read(m, p, K["RRST_FIGHTS"], 2))
+    f0 = fights()
+    RG.state_poke(m, p, K["RRST_NAV"] + S.nvb()["SPAWN"], rec)
+    p.wait_ticks(150)                   # (the contact, the hail 1 s after it)
+    ai = RG.state_read(m, p, S.offs_of("ai"), 1)[0]
+    check(ai == S.AI_HOLD and fights() == f0, "%s: %s: the parley spawn: AI %d, fights %d -> %d "
+          "(want HOLD, none begun)" % (tag, what, ai, f0, fights()))
+    cr0 = struct.unpack_from("<I", RG.run_block(m, p), 66)[0]
+    rows, n = RA.typed(m, p, lst, lambda: m.key("KeyC"), cells, nrows)
+    if not check(p.block()["mode"] == K["RRMO_HOLD"] and
+                 stn(m, p, lst, "st_tnode")[0] == TK.START("PIRATE"),
+                 "%s: %s: C on the pirate's hail: mode %d, node %d (want HOLD, %d)"
+                 % (tag, what, p.block()["mode"], stn(m, p, lst, "st_tnode")[0], TK.START("PIRATE"))):
+        return
+    v0 = u16(stn(m, p, lst, "st_tv0", 2))
+    tier = min(7, RG.state_read(m, p, K["RRST_SYS"] + 13, 1)[0])
+    check(v0 == NV.DEMAND[tier], "%s: %s: the demand %d (rrnav.DEMAND[%d] %d)"
+          % (tag, what, v0, tier, NV.DEMAND[tier]))
+    nd = TK.topic_nodes()[TK.START("PIRATE")]
+    rb = RG.run_block(m, p)
+    hold = [(rb[72 + 2 * i], rb[73 + 2 * i]) for i in range(32) if rb[72 + 2 * i] or rb[73 + 2 * i]]
+    ctx = TK.ctx_new(name="KRAG", v=[v0, 0], credits=cr0, hold=hold)
+    want, side, _l, chs = TK.page(nd, form, ctx)
+    x0, x1 = TK.box_cells(form, side)
+    for r in range(TK.TOP, TK.TOP + TK.FORMS[form]["bh"]):
+        rows[r][x0:x1] = [" "] * (x1 - x0)
+    got = {r: "".join(c).rstrip() for r, c in enumerate(rows)}
+    for r, w in enumerate(want):
+        check(got.get(r, "") == w, "%s: %s: DEMAND row %d %r (rrtalk %r)" % (tag, what, r, got.get(r), w))
+    greys = stn(m, p, lst, "st_tgrey")[0]
+    wantg = sum(1 << k for k, c in enumerate(chs) if c[3])
+    check(greys == wantg, "%s: %s: greyed %02X (rrtalk %02X: %r)" % (tag, what, greys, wantg,
+                                                                      [c[3] for c in chs]))
+    RA.shot(m, tag, "p0-demand" if pay else "p2-demand")
+    if pay:
+        NK.key(p, "Enter", "Enter: PAY")
+        p.wait_ticks(80)
+        RA.shot(m, tag, "p1-paid")
+        NK.key(p, "Enter", "Enter: CLOSE CHANNEL")
+    else:
+        NK.key(p, "ArrowDown", "Down")
+        NK.key(p, "ArrowDown", "Down: NO DEAL")
+        p.wait_ticks(4)
+        NK.key(p, "Enter", "Enter: NO DEAL")
+        p.wait_ticks(30)
+        RA.shot(m, tag, "p3-refused")
+        NK.key(p, "Enter", "Enter: WEAPONS FREE")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the pirate's talk", 20.0)
+    out = RG.state_read(m, p, TALK + 3, 1)[0]
+    cr1 = struct.unpack_from("<I", RG.run_block(m, p), 66)[0]
+    p.wait_ticks(150)
+    enemy = RG.state_read(m, p, S.offs_of("flags"), 1)[0] & S.SF_ENEMY
+    ai = RG.state_read(m, p, S.offs_of("ai"), 1)[0]
+    if pay:
+        check(out == 3 and cr1 == cr0 - v0 and not enemy,
+              "%s: PAY: outcome %d, credits %d -> %d, enemy %s (want LEAVE, less %d, gone)"
+              % (tag, out, cr0, cr1, bool(enemy), v0))
+    else:
+        check(out == 2 and cr1 == cr0 and enemy and ai != S.AI_HOLD and fights() == f0 + 1,
+              "%s: NO DEAL: outcome %d, credits %d -> %d, enemy %s, AI %d, fights %d -> %d "
+              "(want FIGHT, the same, there, engaged, one begun)"
+              % (tag, out, cr0, cr1, bool(enemy), ai, f0, fights()))
+    RA.shot(m, tag, "p4-after-pay" if pay else "p5-fight")
+    print("regulustalk: %s: the pirate's hail, %s" % (tag, what), flush=True)
+
+
+def main():
+    need(RG.RF.SYSIMG)
+    need(RG.RF.GAMEIMG)
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+    if os.environ.get("TALKSHOTS"):
+        os.environ["ARRSHOTS"] = os.environ["TALKSHOTS"]
+    lst = RH.Lst()
+    for tag, machine, form in ADAPTERS:
+        if only and tag != only:
+            continue
+        one(tag, machine, form, lst)
+    for tag, what, cyc in COSTS:
+        print("regulustalk: %-4s %-24s %9d cycles  %7.1f ms" % (tag, what, cyc, cyc * 1000.0 / HZ))
+    if FAILS:
+        print("regulustalk: %d FAILED" % len(FAILS))
+        sys.exit(1)
+    print("regulustalk: OK")
+
+
+if __name__ == "__main__":
+    main()
