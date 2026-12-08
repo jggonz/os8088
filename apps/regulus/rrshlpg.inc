@@ -826,17 +826,12 @@ sh_line:
     sub cx, dx
     mov al, [sh_lsc]
     mul cl
-    push ax                         ; (cells)
+    xchg ax, bx                     ; BX = its cells
     mov al, [sh_lsc]
     mul dl
     add ax, [sh_lx]
-    xchg ax, dx                     ; DX = the first cell
-    mov al, [sh_lsc + 1]
-    call sh_rh
-    xchg ax, cx                     ; CX = its scanlines
-    pop bx
-    mov ax, [sh_ly]
-    call sh_fill
+    xchg ax, dx                     ; DX = the first
+    call .mf
     pop cx
     mov bx, [sh_ce]
     jmp .scan
@@ -970,13 +965,13 @@ sh_fill:
     pop dx
     mov cx, bx
     cmp byte [sh_bpc], 1
-    je .b
+    je .l
     shl cx, 1
-.b:
-    cmp byte [sh_fpl], 0            ; (one byte for every plane: a page's
-    je .q                           ; scanline one store, below)
 .l:
-    RR_SNDPOLL                      ; (a scanline: the sound keeps time, 14.2)
+    test dl, 7                      ; (the sound keeps time, 14.2: polled
+    jnz .l0                         ; every 8th scanline, 15.10)
+    RR_SNDPOLL
+.l0:
     mov es, [G(RRG_VSEG)]
     call .z
     mov ax, [G(RRG_VSEG1)]
@@ -989,48 +984,6 @@ sh_fill:
     dec dx
     jnz .l
 .x:
-    ret
-.q:                                 ; (15.10) the loop with nothing in it but
-    push bx                         ; the stores: the pages' segments in BP
-    push bp                         ; and SI, the bytes in BX, the sound
-    mov bx, cx                      ; polled every 8th scanline
-    mov al, [sh_fbyte]
-    mov ah, al
-    mov bp, [G(RRG_VSEG)]
-    mov si, [G(RRG_VSEG1)]
-.ql:
-    test dl, 7
-    jnz .q0
-    RR_SNDPOLL
-.q0:
-    mov es, bp
-    call .qs
-    or si, si
-    jz .q1
-    mov es, si
-    call .qs
-.q1:
-    mov di, [sh_wdi]                ; (sh_wnext's, AX kept)
-    add di, 2000h
-    dec word [sh_wbk]
-    jns .q2
-    add di, [sh_wwrap]
-    mov cx, [sh_bmask]
-    mov [sh_wbk], cx
-.q2:
-    mov [sh_wdi], di
-    dec dx
-    jnz .ql
-    pop bp
-    pop bx
-    ret
-.qs:
-    mov di, [sh_wdi]
-    mov cx, bx
-    shr cx, 1
-    rep stosw
-    adc cx, cx
-    rep stosb
     ret
 .z:                                 ; (stored, not copied: no source read)
     mov di, [sh_wdi]
@@ -1793,15 +1746,26 @@ sh_wsr:
     out dx, ax
     mov cl, [SH_SRL + bx]
     xor ch, ch
-    mov es, [G(RRG_VSEG)]
+    mov di, .mv
     call .pg
+    mov ah, [SH_SRC + bx]
     cmp ah, 0Fh
-    jne .c
+    je .n
+    not ah                          ; the complement: its planes, the byte
+    and ah, 0Fh                     ; inverted
+    mov al, 2
+    mov dx, SH_SEQ
+    out dx, ax
+    mov dl, SH_GC & 0FFh
+    mov ax, 0001h
+    out dx, ax
+    mov di, .nt
+    call .pg
 .n:
     add bx, cx
     cmp bx, [sh_rn]
     jb .s
-    mov dl, SH_GC & 0FFh            ; (at rest)
+    mov dx, SH_GC                   ; (at rest)
     mov ax, 0001h
     out dx, ax
     xor ax, ax
@@ -1813,61 +1777,32 @@ sh_wsr:
     pop bx
     pop dx
     ret
-.c:                                 ; the complement: its planes, the byte
-    not ah                          ; inverted
-    and ah, 0Fh
-    out dx, ax
-    mov dl, SH_GC & 0FFh
-    mov ax, 0001h
-    out dx, ax
-    push si
-    push cx
-    add si, bx
-    mov di, [sh_wdi]
-    add di, bx
-    mov es, [G(RRG_VSEG)]
-    call .cn
-    pop cx
-    pop si
-    or bp, bp
-    jz .n
-    push si
-    push cx
-    add si, bx
-    mov di, [sh_wdi]
-    add di, bx
-    mov es, bp
-    call .cn
-    pop cx
-    pop si
-    jmp short .n
-.cn:
-    lodsb
-    not al
-    stosb
-    loop .cn
-    ret
-.pg:                                ; CX bytes from SI + BX to the walk + BX
-    push si                         ; at ES, then on page 1. Keeps AX BX CX SI
-    push cx
-    add si, bx
-    mov di, [sh_wdi]
-    add di, bx
-    rep movsb
-    pop cx
-    pop si
+.pg:                                ; DI's write, CX bytes from SI + BX to
+    mov dx, di                      ; the walk + BX, on every page. Keeps
+    mov es, [G(RRG_VSEG)]           ; BX CX SI BP
+    call .p1
     or bp, bp
     jz .px
+    mov es, bp
+.p1:
     push si
     push cx
     add si, bx
     mov di, [sh_wdi]
     add di, bx
-    mov es, bp
-    rep movsb
+    call dx
     pop cx
     pop si
 .px:
+    ret
+.mv:
+    rep movsb
+    ret
+.nt:
+    lodsb
+    not al
+    stosb
+    loop .nt
     ret
 
 ; =============================================================================
