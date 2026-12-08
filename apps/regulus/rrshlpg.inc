@@ -638,26 +638,38 @@ sh_line:
     call sh_mok                     ; (the ship's window) blank in slot 0,
     jnc .ext                        ; black (sh_mrun) as the opening blacked
 .f0:                                ; them before; the line's scale taken,
-    mov ah, [sh_mrmr]               ; only each cell's attribute asked
-    mov bl, [sh_ln]
+    mov al, [sh_mrmr]               ; only each cell's attribute asked, of
+    mov bl, [sh_ln]                 ; the [sh_mrmr] - 1 after it at most
+    sub bl, cl
+    cmp al, bl
+    jbe .f1
+    mov al, bl
+.f1:
     mov si, cx
     add si, sh_la + 1
+    cbw
+    xchg ax, cx
+    dec cx
+    jcxz .fe
 .fx:
-    inc cx
-    dec ah
-    jz .fe
-    cmp cl, bl
-    jae .fe
     lodsb
     test al, SHA_SKIP | SHA_RAMP | SHA_OWN
-    jz .fx
+    jnz .fs
+.fl:
+    loop .fx
+    jmp short .fe
+.fs:
     test al, SHA_SKIP
-    jnz .fx
+    jnz .fl
     test al, SHA_RAMP
-    jnz .fe
+    jnz .fb
     test byte [si - 1 - SH_LMAX], 80h
-    jz .fx
+    jz .fl
+.fb:
+    dec si                          ; (that one not in it)
 .fe:
+    mov cx, si
+    sub cx, sh_la                   ; CX = the first not in it
     jmp .mr
 .ext:
     inc cx
