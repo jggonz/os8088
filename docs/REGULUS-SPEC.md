@@ -4861,6 +4861,47 @@ scratch (`SC_tdx`, `SC_tdy` are the enemy beam's clip words, done with by
 then). `regulusframe` adds two red arms, `TRACER_STREAK` and `TRACER_INK`;
 on mode 0Dh (its look leg) the streak arm must NOT part.
 
+#### 12.7.10.4 Two looks built to be shown, OFF (the owner, 2026-12-08)
+
+The owner on 12.7.10.3's two leftovers: *"Show me the 16th in a video
+please"* and, on enemy guns as tracers, *"Cost it; probably yes."* Both are
+FLT assembly switches, **off in the shipped game** (FLT byte-identical,
+23,397 on the tree of 2026-12-08); rrsim's reference stays the shipped
+build's (`ETRACE` False), so a switch build is no `regulusframe` subject.
+
+- **`FL_STREAK16` 1**: the streak `SAR 4`, a sixteenth of the path (+4
+  bytes). Measured at 12.7.10.3: CGA +8.0k, Hercules +7.4k a frame against
+  the eighth's +12.4k / +11.2k.
+- **`FL_ETRACE` 1** (`rrsim.ETRACE`, `egun_only`, FLT `fl_egun`; +155
+  bytes): an enemy whose beams are ALL guns (a tier-6 raider's THRESHER,
+  a frigate's) draws no beam line; each `EV_E_BEAM` is a dot in the SAME
+  four slots as the player's (flags bit 2: the slots are the newest four
+  tracers of either side, so a both-sides gunfight evicts a dot a slot
+  sooner; one line each, inside `RRSC_MAXLINE` 8 as before), walking from
+  the enemy on the view to the bottom centre (a hit) or its side's lower
+  corner (a miss), `(a >> 1) + 1` quarters of the way, in `INK_EDOT` = red
+  shade 3 - MAGENTA on CGA (the palette's red: hostile, unlike the player's
+  cyan), red on mode 0Dh, lit on Hercules - a streak on CGA and Hercules as
+  the player's are. Not drawn while the enemy is off the view. A mixed fit
+  (a gun and a beam) keeps today's line.
+
+**What ETRACE costs** (rrbench, planet scene, a tier-6 raider FIRING its
+THRESHER at you - `RRBEFIRE=1`, its AI live, posed facing you - and the
+CORSAIR's THRESHER firing too; mean cycles a frame, against today's beam
+line; the noise is about +-1.5k):
+
+| adapter | FRAME | R3D lines | whole frame |
+|---|---|---|---|
+| CGA | +2,726 | +2,662 | +2,880 |
+| Hercules | +3,026 | +1,106 | +2,341 |
+| mode 0Dh | +2,825 | -8 | +1,574 |
+
+The packets confirm it: the base drew 58 enemy beam lines in the 177
+frames, ETRACE 231 enemy dot lines and none. FRAME's part is the walk for
+the extra dots; R3D's lines a little more for several short streaks than
+for one long line. Clips: `{c,h,v}-enemy-tracers.mp4` beside today's
+`{c,h,v}-enemy-beamline.mp4` (the session's `options/final/`).
+
 ### 12.7.11 ARMS A3: HEAT, DRAW, NOVA, PAIR, EMP, TRUE, the racks' refill (`RR_SIMVER` 30, `RR_ABI` 67)
 
 **The block grows by `pheat`** (db x 2, appended after `epilot`: 377 bytes
