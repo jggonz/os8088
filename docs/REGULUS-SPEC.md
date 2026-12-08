@@ -55,7 +55,7 @@ slot X1: section 16), which is loaded only when it is asked for, and
 ## 2. Memory: slots and budgets
 
 Everything is granted **once, at launch**, as the parts standard's carve
-(SPEC.md 20.12): nine slots (ten until `RR_ABI` 107) and five shared segments (and the topic store,
+(SPEC.md 20.12): nine slots (ten until `RR_ABI` 108) and five shared segments (and the topic store,
 19.11.2, the table's last row; the module cache's rows until `RR_ABI` 70),
 every one an `OP_ZERO` row of the spine's part table, so launch
 reads no part and a refusal costs no disk and is said in a toast. After
@@ -84,14 +84,14 @@ launch the game asks the kernel for no memory. Rows, in order:
 | last | THE COMPOSER'S HOME (13.2.1, `RR_ABI` 87), `OP_SEG, OP_ZERO`: the larger composer and its bss | derived | `RR_CK_KB` |
 
 Slots M2, M3 and M4 are the last slots (numbers 6, 7 and 8; 7, 8 and 9
-until `RR_ABI` 107, below) so that no other slot's number moved when each
+until `RR_ABI` 108, below) so that no other slot's number moved when each
 arrived; the shared segments follow the
 slots in the part table (and moved a row each time: no module names a row).
 **Since `RR_ABI` 87 a slot's ROW is not its number**: the carve lays each
 group's slots side by side (7.6: W1 M2 M3, then M1 S M4), and the spine's
 `rr_srow` maps a slot to its row (`rrbudget.py`'s `CARVE`).
 
-**`RR_ABI` 107 (built as 104): slot X2 RETIRED** (Q69; the owner: *"unused 1kb is 1kb
+**`RR_ABI` 108 (built as 104, 107 at its first merge): slot X2 RETIRED** (Q69; the owner: *"unused 1kb is 1kb
 back - so worth doing."*). X2 was reserved at `RR_ABI` 1 for `REC`, a
 black-box recorder module; it was never built (the black box is FLT's ring
 and SHL's F9, 15.4) and cost `OP_ZERO`'s least, 1KB, of the launch claim
@@ -197,7 +197,7 @@ growth (220KB of them at `RR_ABI` 31, every one 30-40% idle; the re-tunes of
 
 ### 2.2 The table, and the memory map (`make regulus`, `RR_ABI` 34)
 
-*The tables below are `RR_ABI` 34's (slot X2 was retired at `RR_ABI` 107). Since then 11.3.3's true perspective
+*The tables below are `RR_ABI` 34's (slot X2 was retired at `RR_ABI` 108). Since then 11.3.3's true perspective
 grew R3D and `RR_ABI` 36 made it resident (7.4): today `make regulus`
 prints slot W2 35KB (R3DK 35,647 bytes, the largest), slots 140KB, the
 cache 38 + 1KB, and **a launch claim of 243KB + the spine's 10 = 253KB of
@@ -2308,7 +2308,7 @@ slack (the group's end up to 511 bytes below the block's), holds the
 block's rows together in the carve (`CARVE`, the spine's `rr_srow`), the
 group's modules to the directory's rows that name its part, and its bytes
 to its block (until `RR_ABI` 91 to one read as well, 64,513 bytes: 7.6.6
-lifted that). **The carve's slot rows are reordered for it** (V, W2, X1 - and X2 until `RR_ABI` 107 - then
+lifted that). **The carve's slot rows are reordered for it** (V, W2, X1 - and X2 until `RR_ABI` 108 - then
 W1 M2 M3, then M1 S M4): slot NUMBERS are unchanged (modules carry theirs),
 `rr_segs` maps a slot to its row through `rr_srow`.
 
@@ -2810,12 +2810,12 @@ window with no symbol map.
 | offset | field |
 |---|---|
 | 0 | db `'RRDB'` |
-| 4 `RRDB_ABI`, 5 `RRDB_MODE`, 6 `RRDB_FLAGS`, 7 `RRDB_ERR` | db; flags are `RRDF_BRACKET` 1, `RRDF_DBG` 2, 4 unused (`RRDF_REC` until `RR_ABI` 107), `RRDF_PM` 8, `RRDF_HOST` 16, `RRDF_RESUME` 32 (a return door's loads: 7.4); the error is the last `RRE_*` |
+| 4 `RRDB_ABI`, 5 `RRDB_MODE`, 6 `RRDB_FLAGS`, 7 `RRDB_ERR` | db; flags are `RRDF_BRACKET` 1, `RRDF_DBG` 2, 4 unused (`RRDF_REC` until `RR_ABI` 108), `RRDF_PM` 8, `RRDF_HOST` 16, `RRDF_RESUME` 32 (a return door's loads: 7.4); the error is the last `RRE_*` |
 | 8 `RRDB_TICKS`, 12 `RRDB_FRAMES` | dd, since the bracket began |
 | 16 `RRDB_SPINE` | dw the spine's data segment |
 | 18 `RRDB_SEGS` | 5 x dw: STATE, SCENE, COMPOSE, TABLES, MODELS |
 | 28 `RRDB_SLOTSEG` | `RR_NSLOT` (9) x dw: a slot's data segment, 0 when empty |
-| 46 `RRDB_SLOTID` | 9 x db: its occupant's id; 55..57 spare (`RR_ABI` 107: slot X2 retired, nothing after it moved) |
+| 46 `RRDB_SLOTID` | 9 x db: its occupant's id; 55..57 spare (`RR_ABI` 108: slot X2 retired, nothing after it moved) |
 | 58 `RRDB_FSXM` | db the mode, FFh outside the bracket |
 | 59 `RRDB_CROSS`, 60 `RRDB_NTICK` | db: crossings and ticks of the last frame |
 | 61 `RRDB_NMOD` | db rows of the module directory |
@@ -2827,7 +2827,7 @@ window with no symbol map.
 | 82 `RRDB_MDIR` | dw the module directory's offset (7.1) |
 
 (`RR_ABI` 17 renumbered everything from `RRDB_SLOTID` on for the ninth
-slot and `RR_ABI` 39 for the tenth; `RR_ABI` 107 moved `RRDB_SLOTID` back
+slot and `RR_ABI` 39 for the tenth; `RR_ABI` 108 moved `RRDB_SLOTID` back
 two for the ninth again and left the rest; `rrabi.inc` fails the assembly when the
 arrays overlap the fields after them. Host tools read the offsets from
 `rrabi.inc`, never a number.)
@@ -2842,7 +2842,7 @@ writes it.
 AL = `RRT_TICK_IN` 0, `RRT_TICK_OUT` 1, `RRT_STAGE` + i (2..) after the i'th
 frame stage, `RRT_FRAME_END` 15, and AH = the stage just run, `slot << 4 |
 verb`, after a stage (0 for the other taps). With X1 empty a tap is a test
-and a not-taken branch. (Slot X2's tap went with the slot, `RR_ABI` 107.)
+and a not-taken branch. (Slot X2's tap went with the slot, `RR_ABI` 108.)
 
 **The clock.** While X1 is occupied the spine TIMES the loop for it. The rate
 hook counts its periods into a word of its own, and `rr_clock` makes a 32-bit
@@ -7067,20 +7067,20 @@ AVAILABLE` screen), so a recorded flight's Enter there changes nothing.
 - **Units**: `WORK_BASE[kind]` + the key's bits 8-9: a WRECK 4-7 SCRAP, times
   `(256 + the SALVAGE BONUS) / 256` rounded (12.10.9's: MAGPIE, GLEANER); a
   BELT 6-9 ROCK, no bonus (GLEANER and MAGPIE salvage; mining is not
-  salvage - Q93).
+  salvage - Q103).
 - **Into the hold WHOLE** by `hold_put` (topping up a stack, then empty
   cells); a take that does not fit says `HOLD FULL` and changes nothing.
 - **WORKED**: the place's RUN RECORD (19.18.10's stations' table, keyed by
   node and POI) gets `RRFS_WORKED` (the record's spare bit, `RRFS_SPARE`:
   a place's own once-only bit, which a station's `setplace` would use) -
   made if it had none, the table full the OLDEST record dropped. **ONCE A
-  RUN**, across saves, lanes and re-entering the system; 12 records are
-  shared with the stations (Q94). It is the cheapest honest persistence:
+  RUN**, across saves, lanes and re-entering the system; 12 records (36 since `RR_ABI` 106, 19.18.10) are
+  shared with the stations (Q104). It is the cheapest honest persistence:
   no byte of the RUN block moved, no save version, and a place is not
   farmed by leaving and coming back (a system's record is regenerated at
   every arrival, so a bit there would be once a VISIT).
 - **The link**: `RRSL_SALV` `SALV_LOCAL` (80h), `| WORK_POD` (1) at a WRECK
-  whose key's bits 12-13 are 0 - **one wreck in four leaves a POD** (Q92) -
+  whose key's bits 12-13 are 0 - **one wreck in four leaves a POD** (Q102) -
   and `RRSL_PSTAT` 2 (the cargo's load re-derived); the note `SCRAP
   SALVAGED` (18) or `ROCK MINED` (`RF_MINED` 20).
 
@@ -7115,7 +7115,7 @@ shipped, so no reader of the old ids).
 **The numbers** (`python3 tools/rrship.py earn`, tier 0): a WRECK 5.5 SCRAP
 (GLEANER 7.0, MAGPIE 9.8), 33 CR at a station, 49.5 at a yard, and a pod 1 in
 4 (~134 CR); a BELT 7.5 ROCK, 22.5 CR - once a run each, against a lane's
-50 CR. First numbers (Q92-Q95).
+50 CR. First numbers (Q102-Q105).
 
 **Bytes** (`rrbudget`, image + bss, against `f45b8852a`): FLT +8 (23,985 ->
 23,993; `fl_thnew` shared by three, `fl_slink`'s work 30, `fl_fthings` 6,
@@ -7578,7 +7578,7 @@ first save, 1.9 s, a disk write the voices are keyed off for (`rr_hush`,
 14.2), which stands. A module or a part READ from the disk (`rr_cread`,
 `rr_assld`) now keys the voices off first too, as a file transfer did.
 
-**NEW RUN's first save is LOADING's** *(retired by 18.22.1, `RR_ABI` 104:
+**NEW RUN's first save is LOADING's** *(retired by 18.22.1, `RR_ABI` 106:
 NEW RUN makes no save at its start, so no view is held and `RRDF_VHOLD` is
 gone)* (`RR_ABI` 50; the owner: *"For the
 initial 'Run Saved' - can this happen during 'Loading' so it isn't as
@@ -7622,7 +7622,16 @@ credits: seven digits, then `12.5M`), `TS_SYS` (the system record's name,
 right while `RRDF_FPS` (F7, the spine, off the key map's press; F7 because
 an IBM 83-key keyboard has no F11 or F12, and the F12 binding is gone) - the
 metal under its cells saved before its first draw and put back when it goes
-off (`vid_fpsio`, every page).
+off (`vid_fpsio`, every page). **The flag turning is news to the HUD**
+(2026-12-08): `vid_hud` keeps the flag as its last pass saw it
+(`vid_fpsf`) and a change starts the round robin round (`vid_clean` 0), as
+a new block does. Before, the flag was in nothing the idle pass compared,
+so the readout went up - and the metal came back - only when the
+frame-rate window (73 ticks) next produced a NEW value: 30 to 150 ticks of
+a stale `FPS` box on the cockpit after F7, the `regulusckart` row red one
+run in five. Now 2 to 8 ticks (MartyPC, all three cards; the row presses
+F7 25 ticks into a window and wants 20 at most). VID, VIDC and VP +20
+bytes of image each (`vid_hud`'s span), +1 of bss.
 
 **Measured** (part 1's tree; MartyPC 5150 CGA, 5150 lone Hercules and the
 XT's VGA, all 4.77 MHz; disk and bytes from the build):
@@ -12807,8 +12816,9 @@ order is a field you are INSIDE (`nv_fsalvq`) before here's wreck or belt
 on offer; S's (out of nav mode) is here's POI before a field (Q92's
 "nothing else there"). So at a worked wreck with a fresh kill's field
 around you, R salvages the field while S shows the wreck - the same
-"here", ranked for what each key is for (Q107 asks whether a field should
-beat a BODY that is here).
+"here", ranked for what each key is for (Q107 asked whether a field should
+beat a BODY that is here: moot, the owner - a fight cannot happen at a
+place with a large object).
 S puts the scan away; it closes after `NVP_CTIME` (8 s) or when the field is
 gone (consumed, fenced, a jump) - the pod's rules, with the kind the scan
 was opened on (`nv_podk`).
@@ -16027,7 +16037,7 @@ block's node is REGULUS, `run_from` the last lane's start and JUMPS 8,
 the win saved and paid as before. The row's guest time per adapter is
 about 45 s of host with the eight lanes in it.
 
-#### 18.22.1 The launch is the first save, and CONTINUE resumes where it was saved (`RR_ABI` 104, `RR_SIMVER` 45, REGULUS.SAV v7)
+#### 18.22.1 The launch is the first save, and CONTINUE resumes where it was saved (`RR_ABI` 106, built as 103, `RR_SIMVER` 45, REGULUS.SAV v7; v8 since `RR_ABI` 110, 21.14)
 
 The owner (2026-12-08), on Q31: *"Keep the save - its a 'you left a thing'
 interaction point that makes sense to the user. However, it does mean we
@@ -16927,7 +16937,7 @@ threshold, the ORE's at the second) and its red arm (`BREACH_RULE` off: the
 flight differs); the row `regulus-pod`'s second half pokes the hull under
 each threshold on three adapters. SCR +~230 bytes.
 
-#### 19.5.2 What the breach lost, said after it (`RR_ABI` 106, built as 103, Q65, 2026-12-08)
+#### 19.5.2 What the breach lost, said after it (`RR_ABI` 107, built as 103, Q65, 2026-12-08)
 
 The owner (Q65, *"the breach note cannot say what was lost"*): *"Flash
 breach, then flash what was lost longer?"* So the message line says **two
@@ -17022,7 +17032,7 @@ none of them.
 
 ### 19.7 The save file v3: nine slots (replaces 18.22's file)
 
-*Amended (`RR_ABI` 104, 18.22.1):* the slot record is **version 7**: the
+*Amended (`RR_ABI` 106, 18.22.1):* the slot record is **version 7**: the
 RUN part is the saved part's **362** bytes (36 stations' records, the
 place, the system's pods); version 6 is refused as BAD. NEW RUN writes
 NOTHING at its start: the run's first save - the launch's - is `RRRQ_NEW`
@@ -17180,7 +17190,7 @@ quits; no key for 20 s the demo. **The title's C and N are retired**;
 Enter is no longer SETUP (every row that went title -> SETUP presses Down
 first). A slot change resets the choice to the first.
 
-**NEW RUN's save.** *(Superseded by 18.22.1, `RR_ABI` 104: the run's
+**NEW RUN's save.** *(Superseded by 18.22.1, `RR_ABI` 106: the run's
 first frame makes the SET-UP and writes nothing; the slot is written
 `RRRQ_NEW` by the run's first save, the launch's.)* The slot needs the RUN block NAV makes at the run's
 door, so the slot is written in the run's FIRST SYSTEM FRAMES: SHL's
@@ -17843,7 +17853,7 @@ same pod and the pick-up.
   console form's time or when the pod is gone.
 - **Saved.** A pod is a thing of the block and is not saved; its loot
   records are the RUN block's (`run_loot`, saved). No pod is put back on a
-  return (Q7: Phase 5). *(Superseded by 19.10.5, `RR_ABI` 104: the
+  return (Q7: Phase 5). *(Superseded by 19.10.5, `RR_ABI` 106: the
   system's pods are listed, saved, and put back on a return.)*
 - **What it costs**: 19.10.2.
 
@@ -17903,7 +17913,7 @@ is the pick-up as built (19.10.1): fly into it under the docking speed and
 it goes into the hold - `CARGO TAKEN`, or `HOLD FULL` once a visit with the
 pod left where it is (and still on the radar).
 
-#### 19.10.5 The system's pods: one list, the pod found again (`RR_ABI` 104, `RR_SIMVER` 45)
+#### 19.10.5 The system's pods: one list, the pod found again (`RR_ABI` 106, built as 103, `RR_SIMVER` 45)
 
 The owner (2026-12-08), on Q66: *"Can we easily persist it just while they
 are in the current system? Aka, one list of pods, limited total count?"*
@@ -19332,6 +19342,23 @@ detail panel keeps its seven lines; the popup (19.18.14) keeps its rows
 and its buffer grows a row (58 x 24 x 2). The pages (19.13.1) are the
 whole view as before (`LT_VH`).
 
+**The talk's NAME** (the owner, of option A: *"'Dockmaster Orrin' is
+still directly against the top line"*): a talk's or a hail's row 0 is put
+at view y 1 (Hercules 2) - `st_pwide`, the form byte `st_tdraw` already
+sets - so a blank pixel row (two) parts its glyphs from the view's top
+frame as the station's title's does (`LT_TY`); its first cell is blank, so
+a column (Hercules a cell) parts it from the left frame. The text grid
+under it does not move (row 2 is still the first text row, `rrtalk.TOP`),
+so no talk's pagination changes: the name's blank eighth row and the
+strip under it leave 7 (Hercules 6) blank rows between it and the box or
+the text. Row 1 is blank in every node, so the opening paints it as two
+paper strips (`st_span`) round the name instead of a text row over it,
+and a step re-puts only row 0. STN +67 bytes of image (`st_tdraw`'s span
+694 -> 761); the derived slot M4 grows from 48 to 49 KB (49,212 of
+50,176) and the launch claim with it, 375 KB, 60 KB of headroom.
+`regulus-talk`, `regulus-feast` and `regulus-arrival` read the name put's
+y (`regulusarrival.name_clear`).
+
 `rrship` is NORMATIVE for every line (`PANEL_LINES`, `BODY_ROWS`,
 `LIST_GAP`, `stn_panel`, `market_page`, `outfit_page`, `parts_page`);
 `t_regulus_stn` compares the guest's caches with it, line for line.
@@ -19802,7 +19829,7 @@ WREN once or twice and an ATLAS about once; the home's first station
 (15) and the refineries are where to fill up. Subspace fuel stays
 UNLIMITED (the plan has no subspace stock; F2's TANKER is its scarcity).
 
-*Amended (`RR_ABI` 104, REGULUS.SAV v7; the owner, 2026-12-08, on Q85 and
+*Amended (`RR_ABI` 106, REGULUS.SAV v7; the owner, 2026-12-08, on Q85 and
 Q104: "Lets double to 24, or if its only a few bytes, 36 since we're going
 to have to add a good chunk of things (like comets, rock fields, etc)"):*
 **36 records, 72 bytes** at 204 - `run_tflags`, `run_hooks` and
@@ -20323,8 +20350,8 @@ text rows of 32 cells, `herc` 26 of 56.
 
 | row | what |
 |---|---|
-| 0 | ` ` and the TITLE (`AT_LAB`) |
-| 1 | blank |
+| 0 | ` ` and the TITLE (`AT_LAB`) - the speaker's name - put at view y **1** (Hercules **2**), not 0 (19.14.5: `rrtalk.NAME_Y`, `st_pwide`) |
+| 1 | blank: at the OPENING two paper strips, y 0 .. `NAME_Y` - 1 over the name and y 8 + `NAME_Y` .. 15 under it, never an `st_tput` (each pixel once) |
 | 2 .. | the TEXT's lines in the TEXT COLUMN, a blank row between paragraphs; then a blank and the CHOICES, `> LABEL` on the chosen one (`AT_TTL`), `  LABEL` on the others, a greyed one `A_GREY` |
 | the box | the SPEAKER'S BOX at rows 2 .. 2 + 4 (Hercules 6): 4 x 4 cells (8 x 6), at the LEFT (cells 1-4; Hercules 2-9) for the player, the RIGHT (27-30; 46-53) for a station or a pilot, none for `who none` |
 
@@ -21891,6 +21918,10 @@ its record, its kinds and its own KNOWN bit - is the SITES contract's
 (its own section); intel only asks that contract's service to mark a site
 known and to count a node's known sites.
 
+*Status (docs re-synced 2026-12-08, at `RR_ABI` 111): a CONTRACT, none of
+it built in this tree - no `rrintel.inc`, `RRRS_V` is 8 and `RR_ABI` 111;
+the 113 and v10 above are the numbers its wave is to take.*
+
 #### 21.15.1 The model: four ways to know a node
 
 | a node is | what the map shows | why |
@@ -22244,7 +22275,10 @@ shows it - is the intel work's section, and reaches sites only through the
 three services of 22.8.
 
 Status words below: **BUILT** (in the tree, with its check), **CONTRACT**
-(pinned here, owed by a later wave). Every odds number is PROVISIONAL: the
+(pinned here, owed by a later wave). *(Docs re-synced 2026-12-08, at
+`RR_ABI` 111: no part of this section is in the tree yet - no
+`tools/rrsite.py`, no `rrsite.inc`, `RRRS_V` 8, `GENVER` 7 - so every
+BUILT below is what the sites wave is to build, at `RR_ABI` 112.)* Every odds number is PROVISIONAL: the
 balance pass is the missions' wave.
 
 ### 22.1 What a site is

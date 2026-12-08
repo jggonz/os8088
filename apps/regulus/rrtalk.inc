@@ -341,6 +341,32 @@ st_tdraw:
     xor ax, ax
     jmp .put
 .r1:
+    cmp bx, 1                   ; ROW 1, blank: at the opening (its st_plen
+    jne .r2                     ; the width) the paper ROUND THE NAME - over
+    cmp byte [st_plen + 1], 0   ; it, view y 0 .. st_pwide - 1, and under
+    je .r1n                     ; it, y 8 + st_pwide .. 15 (19.14.5, 20.4)
+    mov byte [st_role], R_BG
+    mov cx, [st_pcells]
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    push cx
+    mov dl, [st_pwide]
+    xor dh, dh
+    push dx
+    xor ax, ax
+    xor bx, bx
+    call st_span
+    pop bx
+    pop cx
+    mov dx, 8
+    sub dx, bx
+    add bx, 8
+    xor ax, ax
+    call st_span
+.r1n:
+    jmp .nul
+.r2:
     mov al, [st_pnew]           ; THE BAND (rows 2 .. 2 + the box's), when
     cmp al, [st_pside]          ; the side changed: paper round the box
     je .same
@@ -394,6 +420,9 @@ st_tdraw:
     shl bx, 1
     shl bx, 1
     shl bx, 1
+    jnz .py                     ; row 0, THE NAME: st_pwide (1, Hercules 2)
+    mov bl, [st_pwide]          ; pixel rows clear of the view's top frame
+.py:
     shl ax, 1
     shl ax, 1
     shl ax, 1

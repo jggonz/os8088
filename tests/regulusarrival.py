@@ -98,6 +98,7 @@ def typed(m, p, lst, press, cells, nrows):
     them (trailing blanks dropped), and the puts' count"""
     seg = p.block()["slots"]["M4"][0]
     tb = lst.bss("st_tb")
+    NAME_YS.clear()
     canvas = [[" "] * cells for _ in range(nrows)]
     n = 0
     m.breakpoints([{"type": "execseg", "seg": seg, "off": lst.label("st_tput")}])
@@ -114,6 +115,8 @@ def typed(m, p, lst, press, cells, nrows):
         idle = 0
         r = m.regs()
         x, y, k = r["ax"] // 8, r["bx"] // 8, r["cx"]
+        if y == 0:
+            NAME_YS.add(r["bx"])
         if y < nrows:
             for i, ch in enumerate(bytes(m.read((seg << 4) + tb, k)).decode("latin-1")):
                 if x + i < cells:
@@ -123,6 +126,18 @@ def typed(m, p, lst, press, cells, nrows):
     m.breakpoints([])
     m.run()
     return canvas, n
+
+
+NAME_YS = set()     # typed(): the view y of every put in text row 0
+
+
+def name_clear(tag, form, what):
+    """(REGULUS-SPEC 19.14.5, 20.4) the talk's NAME put a row (Hercules
+    two) under the view's top frame - rrtalk.NAME_Y - and nothing else put
+    in its text row"""
+    import rrtalk as TK
+    return check(NAME_YS == {TK.NAME_Y[form]}, "%s: %s: the name put at view y %s (want %d)"
+                 % (tag, what, sorted(NAME_YS), TK.NAME_Y[form]))
 
 
 def talk_is(m, p, lst, tag, rows, n, form, what):
@@ -140,7 +155,7 @@ def talk_is(m, p, lst, tag, rows, n, form, what):
                "%s: %s: the rows' ends %r (rrtalk %r)" % (tag, what, list(plen), [len(w) for w in want]))
     for r, w in enumerate(want):
         ok &= check(rows.get(r, "") == w, "%s: %s: row %d %r (rrtalk %r)" % (tag, what, r, rows.get(r), w))
-    return ok
+    return name_clear(tag, form, what) and ok
 
 
 def stn(m, p, lst, name, n=1):

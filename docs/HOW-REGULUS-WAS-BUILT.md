@@ -5431,7 +5431,7 @@ had three answers: a bit in the system record (lost at every arrival, so
 farmable by a lane and back), new bytes in the RUN block (a save version),
 or the stations' run records (19.18.10), which are keyed by node and POI
 and had a spare bit nobody used. The third costs no byte of the save and
-was taken; its limit (12 records shared with the stations) is Q94. *Every
+was taken; its limit (12 records shared with the stations) is Q104. *Every
 number is the place's KEY*, `rrgal.mix(system seed, POI)` - the stations'
 own first step - so no draw and nothing stored. *The animation needed a
 thing*: 12.10.9's pieces belong to a field thing, and a wreck is a NAV
@@ -6581,6 +6581,89 @@ row's distance check and the ship-not-inside check would each fail with
 the pods together, by reading the code, not by a run), and the look on
 Hercules and VGA (the paths are the ones the hints and the galaxy's lines
 already use there).
+
+## Three host gates after joining the shipped set (2026-12-08)
+
+With the four `regulus*.img` in `$(SHIPIMGS)` (Q70), `make test-full` ran
+84 rows and failed three, all host gates and all Regulus's. **hostwait**:
+`tests/regulusroute.py`'s `frames()` steps the guest one completed frame at
+a time to photograph each; it waits for nothing, so it is marked `# host:`
+as `tests/regulusgen.py`'s lane capture already was. **megagrid**: its
+three `round` sites in `regulus.asm` are LENGTHS, never segments -
+`rr_wtget`'s claim size for `OSAPI_MEM_P` (MEMP_CLAIM, then MEMP_REGROW)
+with ES the claim's own DX, and `rr_gread`'s member length as `SEG_SUB`'s
+CX with ES the selector `OSAPI_SEG` answers. The audit's word stands: the
+DMA-page roundings (`rr_gpage`, `rr_gread`'s chunk) run only while
+`rr_dpm` is 0, and hand SEG_SUB an offset or the read a byte count. No
+bug, so no game byte moved; the file is in `tests/megagrid.txt` in the
+artful entry's section (a byte count rounded for a claim). **guidelock**:
+REGULUS.O88 had no guide line and no page. It has a one-line entry and a
+deliberately short page (`tools/guide/manuals/REGULUS_O88.md`: what it is,
+how it starts, the front screen's keys, the run's F1 W S arrows Space F8 P
+F10 Esc, its three files), stamped against `apps/regulus`; the full manual
+is owed before release (REGULUS-OPEN-QUESTIONS Q184). The stamp covers the
+whole source, so a changed string anywhere in the game flags the page in
+`test-full` until it is read and stamped again.
+
+## The documents re-synced with the tree (2026-12-08)
+
+Two days of agents and a second session had each appended to the same
+documents, and they had stopped agreeing with each other and with the
+code. A documentation-only pass brought them back to `7bd0f1d6f`, with the
+code and `rrabi.inc`'s `RR_ABI` history as the authority. What it found:
+the salvage wave's questions had been renumbered Q102-Q107 in the open
+questions but were still cited as Q92-Q95 in SPEC 12.10.10 and here;
+`RR_ABI` numbers quoted for the save's place (104, now 106), the breach's
+loss (106, now 107) and X2's retirement (107, now 108) were the first
+merge's, before a later merge renumbered them; and SPEC 21.15 and 22 mark
+as BUILT a contract whose code is not in this tree yet. REGULUS-OPEN-
+QUESTIONS gained an *Open now* list at its top (84 open of 146 entries, 57
+answered, four deferred or parked), one form for an answer, sections in
+order and a counts table; REGULUS-PLAN's *Where we are* was rewritten
+from a build (264 of 354 clusters, a 393KB claim and spine of the 454KB
+ceiling); the keymap document says which of its sections are the map as
+built and which are the audit it came from. No byte of the game moved.
+
+## F7 that took a window, and a name a row off the frame (2026-12-08)
+
+**The red row nobody broke.** A scoped soak of the 39 Regulus rows on
+d0a36fac7 had `regulusckart` red on the VGA: F7 off, and eighty ticks
+later the FPS digits still stood on page 0. The tip after it was green four
+times running, which said FLAKE rather than FIX. The old tree, run twelve
+more times with the strip dumped, failed twice, and polling every ten ticks
+showed why: the digits went 30 to 40 ticks after the press, and in a
+failing run 120 and more. R3D drew a new packet every frame, so it was not
+the flip. It was VID's HUD: its idle pass compares the SCENE block and the
+frame-rate value, and F7's flag (`RRDF_FPS`, in the spine's debug block)
+was in neither, so the readout's instrument was looked at only when the
+73-tick frame-rate window next produced a NEW value - two windows when the
+rate held. A player saw a stale FPS box on the cockpit for up to eight
+seconds. A game bug, and a timing one: whether the row met it depended on
+where the press fell in the window. `vid_hud` now keeps the flag as its
+last pass saw it and a change sends the round robin round: 2 to 8 ticks on
+all three cards (+20 bytes in VID, VIDC and VP). The row now presses F7 25
+ticks into a window, after the window's own round, and wants 20: the old
+game fails it on every run, the new one passes at 2 to 8.
+
+**The other two red rows** (`regulus-newrun` on CGA, `regulus-title` on
+Hercules) had already been put right by the models (the entry above): the
+game draws what 15.8.6 says - NEW RUN's foot unpadded at 192 on CGA, where
+its 24 rows leave no room, padded everywhere else - and both rows go red
+again with the old models put back.
+
+**The talk's name.** Option A gave the station's title a blank row under
+the view's frame; the talk's name still sat on row 0, against it ("'Dockmaster
+Orrin' is still directly against the top line"). The name is now put at
+view y 1 (Hercules 2) - `st_pwide`, already the form byte - and the blank
+row 1 under it is painted at the opening as two paper strips round the
+name, so no pixel is written twice and nothing else moves: the text still
+starts at row 2, so no talk's pagination changed and `rrtalk --check` is
+as it was. STN +67 bytes; its slot, derived, went from 48 to 49 KB.
+Pictures before and after on CGA, VGA and Hercules (a backstory talk, a
+station's hail) were taken from `regulus-arrival` and `regulus-talk`.
+**Tested**: `regulusckart`, `regulus-newrun`, `regulus-title`,
+`regulus-talk`, `regulus-feast`, `regulus-arrival` green; the three talk
+rows now read the y of the name's put and fail with the old STN.
 
 ## Pictures (placeholders)
 

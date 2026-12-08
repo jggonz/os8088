@@ -95,6 +95,7 @@ def frames(m, n):
     """n consecutive rendered frames (the guest stopped between them)."""
     out = []
     for _ in range(n):
+        # host: a capture cadence - the guest stepped to each completed frame to photograph it, nothing waits on it
         m.advance(frames=1)
         out.append(m.fbuf())
     m.run()
