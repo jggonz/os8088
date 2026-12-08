@@ -27,11 +27,9 @@ os.chdir(ROOT)
 import cpwide     # noqa: E402
 import dispcp     # noqa: E402
 import os88box    # noqa: E402
-from os88geom import TITLE_H  # noqa: E402
+from os88geom import TITLE_H, VID_VESA, VID_VGA  # noqa: E402
 from PIL import Image  # noqa: E402
 
-VID_VGA = 0
-VID_VESA = 4
 ENV = dict(os.environ, MTOOLS_SKIP_CHECK="1")
 
 # Card definitions:
