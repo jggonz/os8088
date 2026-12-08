@@ -4673,6 +4673,19 @@ SOAK = [
         "Red: nv_tkstn answering 'greeted' leaves C on the viewfinder",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-feast", "soak", py("tests/regulusfeast.py"), 420.0,
+        "REGULUS-SPEC 20.13: A TALK'S REQUIREMENT on CGA, a lone Hercules "
+        "and VGA, a real NEW RUN: a KLANG raider parleys (THE KLANG's "
+        "PARKLA, 21.3); with FOOD 10 and 2 aboard FEED THEM is plain, taken: "
+        "FED typed equal to rrtalk.page, 3 FOOD eaten the last cell first "
+        "(rrship.hold_take), credits kept, the outcome LEAVE; with FOOD 2 it "
+        "is greyed 'FEED THEM (NEED 3 FOOD)' equal to rrtalk.page, Enter on "
+        "it refused with NEED 3 FOOD in the foot strip and nothing taken; "
+        "Esc: INSULT, WEAPONS FREE: FIGHT. FEASTSHOTS=dir keeps the screens. "
+        "Red: st_tcond's has comparing the wrong way round feeds a hungry "
+        "player and greys a fed one",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-arrival", "soak", py("tests/regulusarrival.py"), 420.0,
         "REGULUS-SPEC 19.13.1 (Wave H7's screen half, REGULUS-SHIPS-PLAN "
         "H-S24, H-S25): STN's ARRIVAL PAGES on CGA, a lone Hercules and VGA. "

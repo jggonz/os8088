@@ -41,6 +41,9 @@ st_ttop:    db RRK_STORY, RRK_HAILS, RRK_PARLEY   ; a talk's topic by its
 %if RRTS_NONE != 0 || RRTS_STN != 1 || RRTS_PILOT != 2  ; speaker (st_tdraw)
 %error "st_ttop: the speakers' order"
 %endif
+%if RRTO_TAKE - RRTO_TAKECR != RRTO_GIVE - RRTO_GIVECR   ; (st_tact: TAKE CR
+%error "st_tact: TAKE and GIVE are TAKECR's and GIVECR's by one offset"  ; is takecr)
+%endif
 
 ; st_tstate - a talk asked in STATE (RRST_PGREQ 2): its node, speaker and
 ; values out of the talk block. Keeps AX
@@ -707,6 +710,22 @@ st_tch1:
     mov di, 2
     mov cx, [st_pcells]
     call st_texp
+    test byte [st_tattr], A_GREY ; (20.13) greyed by a REQUIREMENT: its
+    jz .ng                      ; reason after the label, " (NEED n RES)"
+    pop ax
+    push ax
+    push di
+    call st_tchp
+    call st_tpast
+    call st_tconds              ; (CF=1: AL the reason, SI the op)
+    pop di
+    cmp al, RRTK_WMADE
+    jne .ng
+    call st_tneed
+    mov al, [st_tattr]
+    mov cx, [st_pcells]
+    call st_tat
+.ng:
     pop bx                      ; the row: the first choice's + the choice
     add bl, [st_tcrow]
     xor bh, bh
@@ -799,6 +818,14 @@ st_ttake:
     call st_tpast
     call st_tconds
     jnc .act
+    cmp al, RRTK_WMADE          ; (20.13) a requirement's: NEED n RES
+    jne .w0
+    call st_tneed
+    mov byte [bx], 0            ; (its ')' gone, its ' (' skipped)
+    inc si
+    inc si
+    jmp short .wf
+.w0:
     xor ah, ah                  ; THE REASON: rrtk_whys' AL'th
     mov si, rrtk_whys
 .w:
@@ -878,7 +905,8 @@ st_tconds:
     cmp al, 20h
     jae .ok
     mov [st_top], al
-    mov bx, [es:si + 1]         ; (the operand, a word or a byte)
+    mov bx, [es:si + 1]         ; (the operand, a word or a byte; a
+    mov dx, [es:si + 2]         ; resource's amount after its byte)
     push si
     push es
     call st_tcond
@@ -897,16 +925,29 @@ st_tconds:
     clc
     ret
 
-; st_tcond - AL = a condition, BX = its operand (a word, or BL a byte) ->
-; CF=1 it fails. A reserved one passes (rrtalk.py --check refuses it)
+; st_tcond - AL = a condition, BX = its operand (a word, or BL a byte; a
+; resource's amount in DX) -> CF=1 it fails. A reserved one passes
+; (rrtalk.py --check refuses it)
 st_tcond:
-    mov es, [rr_ctx + RRC_STATE]
     cmp al, RRTO_IFCR
+    jne .c1
+    mov dx, bx                  ; (ifcr v: has CR v)
+    mov bl, RRTK_RCR
+    jmp short .has
+.c1:
+    cmp al, RRTO_HAS
     jne .c2
-    call st_tval                ; credits >= v
-    cmp word [es:RRST_RUN + RRRN_CREDITS + 2], 0
-    jne .ok
-    cmp [es:RRST_RUN + RRRN_CREDITS], ax
+.has:                           ; (20.13) HAS: the run holds DX of resource BL
+    push dx
+    call st_thave               ; DX:AX held
+    pop bx
+    push ax
+    call st_tval                ; AX the amount ($0, $1)
+    mov bx, ax
+    pop ax
+    or dx, dx
+    jnz .ok
+    cmp ax, bx
     ret                         ; (CF: below)
 .c2:
     cmp al, RRTO_IFCARGO
@@ -982,7 +1023,18 @@ st_tcargo:
 st_tact:
     mov al, [es:si]
     mov bx, [es:si + 1]
+    mov dx, [es:si + 2]         ; (a resource's amount)
     mov es, [rr_ctx + RRC_STATE]
+    cmp al, RRTO_TAKE           ; (20.13) TAKE, GIVE r v: CR as takecr,
+    je .rs                      ; givecr; a trade good through the hold
+    cmp al, RRTO_GIVE
+    jne .a1
+.rs:
+    cmp bl, RRTK_RCR
+    jne st_tgood
+    mov bx, dx
+    sub al, RRTO_TAKE - RRTO_TAKECR
+.a1:
     cmp al, RRTO_TAKECR
     jne .a2
     call st_tval                ; credits - v, at 0 at least
@@ -1066,6 +1118,147 @@ st_tact:
     ret
 .ok:
     clc
+    ret
+
+; st_tgood - (20.13) AL = TAKE or GIVE, BL = a trade good, DX = units, ES =
+; STATE. TAKE: out of the hold, the LAST cell first (rrship.hold_take); a
+; cell taken to 0 empty. GIVE: a unit at a time into the cell st_hfind
+; names (rrship.hold_put; the class's cells, a breached one not - the rest
+; lost when the hold is full). Then the load (st_pstat, FLT's EVT_PSTAT).
+; CF=0, clobbers all but DS
+st_tgood:
+    mov cl, bl
+    cmp al, RRTO_GIVE
+    je .give
+    mov bx, 62
+.t:
+    cmp [es:RRST_RUN + RRRN_HOLD + bx], cl
+    jne .tn
+    mov al, [es:RRST_RUN + RRRN_HOLD + bx + 1]
+    xor ah, ah
+    cmp ax, dx
+    ja .tp
+    sub dx, ax                  ; (the whole cell)
+    mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
+    jmp short .tn
+.tp:
+    sub [es:RRST_RUN + RRRN_HOLD + bx + 1], dl
+    xor dx, dx
+.tn:
+    sub bx, 2
+    jnc .t
+    jmp short .ld
+.give:
+    push dx                     ; st_hfind's mask: the class's cells (as
+    mov al, [es:SHIP + RRS3_CLASS] ; st_run sets it for the station screen;
+    cmp al, STN_NCLASS          ; a talk in flight never opened that)
+    jb .c
+    xor al, al
+.c:
+    mov ah, STNC_SIZE
+    mul ah
+    mov si, ax
+    mov ax, [stn_classes + si + STNC_MASK]
+    mov [st_mask], ax
+    mov ax, [stn_classes + si + STNC_MASK + 2]
+    mov [st_mask + 2], ax
+    pop dx
+.g:
+    or dx, dx
+    jz .ld
+    push dx
+    push cx
+    mov al, cl
+    call st_hfind               ; BX the cell's offset; CF=1 no room
+    pop cx
+    pop dx
+    jc .ld
+    mov es, [rr_ctx + RRC_STATE]
+    mov [es:RRST_RUN + RRRN_HOLD + bx], cl
+    inc byte [es:RRST_RUN + RRRN_HOLD + bx + 1]
+    dec dx
+    jmp short .g
+.ld:
+    call st_pstat               ; (the load: FLT's EVT_PSTAT)
+    clc
+    ret
+
+; st_thave - (20.13) BL = a resource -> DX:AX how much the run holds: CR
+; the credits, a trade good its units in every cell (rrtalk.have). ES =
+; STATE, keeps BX
+st_thave:
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_CREDITS]
+    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    cmp bl, RRTK_RCR
+    je .x
+    push bx
+    mov cl, bl
+    xor ax, ax
+    cwd
+    xor bx, bx
+.l:
+    cmp [es:RRST_RUN + RRRN_HOLD + bx], cl
+    jne .n
+    add al, [es:RRST_RUN + RRRN_HOLD + bx + 1]
+    adc ah, dl
+.n:
+    add bx, 2
+    cmp bx, 64
+    jb .l
+    pop bx
+.x:
+    ret
+
+; st_tneed - (20.13) ES:SI at a HAS (MODELS) -> DS:SI its grey's words,
+; " (NEED n RES)" NUL-ended in st_fwb (the market's line: no form is open
+; in a talk), BX at its ')'. Keeps ES
+st_tneed:
+    push es
+    mov bx, [es:si + 2]
+    mov cl, [es:si + 1]
+    push cx
+    call st_tval                ; AX the amount
+    call st_d16                 ; DS:SI its digits
+    push ds
+    pop es
+    mov di, st_fwb
+    cld
+    mov ax, ' ('
+    stosw
+    mov ax, 'NE'
+    stosw
+    mov ax, 'ED'
+    stosw
+    mov al, ' '
+    stosb
+    call .cp
+    mov al, ' '
+    stosb
+    pop bx                      ; THE RESOURCE'S NAME: CR, or the item's
+    mov si, st_s_cr
+    cmp bl, RRTK_RCR
+    je .nm
+    xor bh, bh
+    call st_item
+.nm:
+    mov cx, 10                  ; (an item's name: 10, NUL-padded)
+    call .cp1
+    mov bx, di
+    mov ax, ')'
+    stosw
+    mov si, st_fwb
+    pop es
+    ret
+.cp:
+    mov cx, 0FFFFh
+.cp1:
+    lodsb
+    or al, al
+    jz .cx
+    stosb
+    loop .cp1
+.cx:
     ret
 
 ; st_tgreet - the speaking station GREETED: its entry in the run's station

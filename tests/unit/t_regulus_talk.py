@@ -72,14 +72,15 @@ def main():
         for st in [R.START(t["name"])] + [R.START(t["name"], k) for k in t.get("starts", [])]:
           for ks in paths(byt[tp], st):
             for cr in (0, 5000):
-                for hold in ([], [(1, 3)]):
+                for hold in ([], [(1, 3)], [(3, 2)], [(3, 10)]):
                     c, tr = R.play(st, ks, R.ctx_new(credits=cr, hold=list(hold), v=[300, 0]),
                                    topic=tp)
                     n += 1
                     check(tr[-1][0] in ("end", "grey", "node"), "%s %s ends" % (t["name"], ks))
                     for x in tr:
                         if x[0] == "grey":
-                            check(x[2] in R.REASONS, "a grey's reason is a reason: %r" % (x,))
+                            check(x[2] in R.REASONS or x[2].startswith("NEED "),
+                                  "a grey's reason is a reason, or a requirement's: %r" % (x,))
                     if c["outcome"] == "leave" and c["credits"] != cr:
                         eq(cr - c["credits"], 300, "PAY took V0 (%s %s)" % (t["name"], ks))
                     if any(x == ("take", 2) for x in tr[:2]) and t["name"] == "PARSCW" and \
@@ -95,6 +96,33 @@ def main():
     eq(c["outcome"], "fight", "NO DEAL, WEAPONS FREE: combat engaged")
     c, tr = R.play(pr, [2], R.ctx_new(credits=100, v=[300, 0]), topic="PARLEY")
     eq(tr[1], ("grey", 2, "NO CARGO ABOARD"), "cargo greyed without cargo")
+    # THE KLANG's FEAST (REGULUS-SPEC 20.13): a REQUIREMENT - 3 FOOD - greyed
+    # with its reason short of it, consumed when met; credits refused
+    import rrship as RS
+    kl = R.START("PARKLA")
+    F = RS.I_FOOD
+    c, tr = R.play(kl, [2], R.ctx_new(credits=9000, v=[300, 0], hold=[(F, 2), (RS.I_ORE, 9)]),
+                   topic="PARLEY")
+    eq(tr[1], ("grey", 2, "NEED 3 FOOD"), "two FOOD and ore: the feast greyed, NEED 3 FOOD")
+    eq((c["credits"], c["hold"]), (9000, [(F, 2), (RS.I_ORE, 9)]), "...and nothing taken")
+    rows, _, _, chs = R.page(pn[kl], "lo", R.ctx_new(hold=[(F, 2)]))
+    eq(chs[1][2], "  FEED THEM (NEED 3 FOOD)", "the greyed row says why")
+    rows, _, _, chs = R.page(pn[kl], "lo", R.ctx_new(hold=[(F, 3)]))
+    eq((chs[1][2], chs[1][3]), ("  FEED THEM", None), "three FOOD: the row plain, not greyed")
+    c, tr = R.play(kl, [2, 1], R.ctx_new(credits=9000, v=[300, 0], hold=[(F, 10), (F, 2)]),
+                   topic="PARLEY")
+    eq((c["outcome"], c["credits"], [x for x in c["hold"] if x[1]]), ("leave", 9000, [(F, 9)]),
+       "FED: 3 FOOD eaten (the last cell first), credits untouched, the Klang leave")
+    c, tr = R.play(kl, [1, 1], R.ctx_new(hold=[(F, 10)]), topic="PARLEY")
+    eq((c["outcome"], c["hold"]), ("fight", [(F, 10)]), "ACCEPT THE DUEL: combat, the food kept")
+    # red arm: the requirement dropped (the old `ifcargo` feast) feeds them ore
+    keep = R.cond
+    R.cond = lambda c, n, v: True if n == "has" else keep(c, n, v)
+    try:
+        c, tr = R.play(kl, [2], R.ctx_new(hold=[(RS.I_ORE, 9)]), topic="PARLEY")
+    finally:
+        R.cond = keep
+    check(tr[1][0] != "grey", "red arm: a dropped requirement lets a player with no food feed them")
     # ONLY CARGO (the owner, 2026-12-08): trade goods, items 1-I_GOODS (9:
     # ROCK since RR_ABI 96) - a weapon,
     # a utility, a part or an instance in the hold is not cargo

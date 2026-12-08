@@ -17,6 +17,9 @@
 #          the pilot's faction's (rrfac.PILOT_FAC), so a Klang never asks
 #          for credits.
 #
+# THE KLANG feast with FOOD from the hold or duel (a REQUIREMENT, `need`,
+# REGULUS-SPEC 20.13: greyed "(NEED 3 FOOD)" without it); credits insult them.
+#
 # Comedy lives here, in the words. Limits (rrtalk --check): a page 16 rows
 # narrow / 26 Hercules, a label 23 cells, the glyphs ASCII 32-95.
 
@@ -164,20 +167,16 @@ node CHALLENGE
 who pilot
 text I AM {NAME} OF THE KLANG! YOUR SHIP OFFENDS MY EYES. WE DUEL!
 para
-text UNLESS... YOU HAVE SNACKS.
+text UNLESS... YOU HAVE SNACKS. NO KLANG EVER FOUGHT ON A FULL STOMACH.
 choice ACCEPT THE DUEL -> DUEL
-choice OFFER A FEAST : ifcargo -> FEAST
+choice FEED THEM : need FOOD 3 -> FED
 choice OFFER CREDITS -> INSULT
-
-node FEAST
-who pilot
-text A FEAST! YOU HAVE HONOUR AFTER ALL. OPEN YOUR HOLD; WE EAT EVERYTHING. EVEN THE CRATES.
-choice OPEN THE HOLD : ifcargo; takecargo -> FED
-choice ACCEPT THE DUEL -> DUEL
 
 node FED
 who pilot
-text WE WILL SING OF YOUR PANTRY! GO IN GLORY, FULL OF NOTHING.
+text FOOD! YOU HAVE HONOUR AFTER ALL. WE EAT NOW. WE EAT LOUDLY.
+para
+text WE WILL SING OF YOUR PANTRY! GO IN GLORY, AND NEXT TIME BRING GRAVY.
 choice CLOSE CHANNEL : leave -> END
 
 node INSULT

@@ -1392,6 +1392,27 @@ def hold_goods(h):
     return any(n and is_goods(i) for i, n in h)
 
 
+def hold_units(h, it):
+    """(REGULUS-SPEC 20.13, a talk's `has`) units of the BARE item `it` in
+    the hold, every cell counted (an instance, 240 + n, is never `it`)"""
+    return sum(n for i, n in h if i == it)
+
+
+def hold_take(h, it, n):
+    """(REGULUS-SPEC 20.13, a talk's `take`) n units of item `it` out of the
+    hold, the LAST cell first (hold_put tops up in index order, so the part
+    stack is the last one: the full stacks stay full); a cell taken to 0 is
+    EMPTY. Short of n, every unit there is taken. -> the hold. The guest's
+    st_tact"""
+    h = list(h)
+    for c in range(len(h) - 1, -1, -1):
+        if n and h[c][0] == it and h[c][1]:
+            k = min(n, h[c][1])
+            h[c] = (it, h[c][1] - k) if h[c][1] > k else (0, 0)
+            n -= k
+    return h
+
+
 def hold_mass(h, arm=None):
     return sum(n * item(i, arm)['mass'] for i, n in h if i)
 
