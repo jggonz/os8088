@@ -4968,6 +4968,42 @@ and delta units (with red checks for a group WATCH and a data group read
 after its host), and the rows `regulusmods`, `regulusmega` and
 `regulus-topic` once each.
 
+## Any size: a group read in as many reads as it takes (`RR_ABI` 91, 2026-12-08)
+
+**The story.** The owner, on the three-group fix: *"Parts should be able
+to be any size. Not that this seems to matter here; but the generic part
+loader shouldn't have that limitation."* The kernel's part loader already
+allowed it; the 64KB was Regulus's own, a single `OSAPI_FILE_READ_AT` whose
+capacity is a word, and two tools that refused anything bigger.
+
+**What was done** (REGULUS-SPEC 7.6.6). The group part became version 2 - a
+dword length, a 24-bit stream offset in a byte that was always 0 - and its
+row `OP_BIG`. `rr_gread` reads in chunks of at most 0FE00h whole sectors,
+each at a segment `SEG_SUB` derives at its own paragraph, and in real mode
+ends a chunk at a 64KB DMA page wherever the page falls on a sector, so
+the kernel never has to split one; a stream past the read's first 64KB is
+reached through a selector of its own. The gate lost its "one read" FAIL:
+the block is the limit, and past one read the table WATCHes how many it
+takes, since each costs about 400 ms at the door.
+
+**Decisions.** The in-place proof did not need to change, and saying why
+was the point: the whole group is read before anything expands, so the
+chunks decide how bytes arrive and never where they lie. On kern_mega the
+real bound is descriptors (a `SEG_SUB` per extra chunk and far stream), not
+bytes, and a group that fits one read spends exactly what it did. The
+alternates and composers stay one read each because their destination is
+a 64KB slot, which is memory, not the loader.
+
+**How it was tested.** A test knob, `RRGPAD=N`, pads the data and shell
+groups with zeros to N bytes in a private tree. The host test runs the
+ASSEMBLED `rr_gread` under unicorn, with the kernel's three cells answered
+in Python and checked on every call, over the real groups and the padded
+ones at three heap positions - and goes red when the stream offset's high
+bits are ignored. On MartyPC the padded package reached the title in 38
+reads (21.3 s against 16.35 s; the extra is the 144 sectors of padding),
+and `regulusmods` and `regulusmega` were run over it as well as over the
+shipped package.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

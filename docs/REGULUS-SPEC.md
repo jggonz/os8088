@@ -2036,10 +2036,11 @@ two slots with NAV's bss between them; the delta keeps its saving (7.5).
 
 `rr_gread` (at a door: `rr_cfill` after the alternates, or a grouped
 module's load - the return door): every module of the group forgotten
-(`rr_sres`); ONE `OSAPI_FILE_READ_AT` of the part's whole sectors into the
-TOP of its block - a segment `OSAPI_SEG` derives (`SEG_SUB` over the block's
-first slot: the plain sum on kern_big, a selector on kern_mega, 6.3); the
-header checked ('RG', 1, n, the row's length) and the table copied into the
+(`rr_sres`); the part's whole sectors read into the TOP of its block - ONE
+`OSAPI_FILE_READ_AT` until `RR_ABI` 91, as many as it takes since (7.6.6) -
+at a segment `OSAPI_SEG` derives (`SEG_SUB` over the block's first slot:
+the plain sum on kern_big, a selector on kern_mega, 6.3); the header
+checked ('RG', 2 since `RR_ABI` 91, n, the row's length) and the table copied into the
 spine's bss (the expansion runs over the group's head); then each member
 expanded with `OSAPI_DECOMP` into its destination (a derived segment for a
 member past its segment's start: the PROPS, the topics) and checked - a
@@ -2059,8 +2060,8 @@ already read. `tools/rrbudget.py` holds it every build with the WORST head
 slack (the group's end up to 511 bytes below the block's), holds the
 block's rows together in the carve (`CARVE`, the spine's `rr_srow`), the
 group's modules to the directory's rows that name its part, and its bytes
-to one read (64,513 at most: the part and the slack in whole sectors under
-65,024). **The carve's slot rows are reordered for it** (V, W2, X1, X2, then
+to its block (until `RR_ABI` 91 to one read as well, 64,513 bytes: 7.6.6
+lifted that). **The carve's slot rows are reordered for it** (V, W2, X1, X2, then
 W1 M2 M3, then M1 S M4): slot NUMBERS are unchanged (modules carry theirs),
 `rr_segs` maps a slot to its row through `rr_srow`.
 
@@ -2189,9 +2190,11 @@ far (real mode only: on kern_mega the block is a selector and the read
 stays at the top). The halves cannot move: they expand in place from the
 top.
 
-**The WATCH.** `rrbudget.py` prints every group's packed bytes and its
-headroom in `make regulus`'s table, and WARNS (`GROUP_WATCH`, 56KB) when one
-passes it - 8KB of notice to plan the next split before the gate fails.
+**The WATCH.** `rrbudget.py` prints every group's packed bytes, its reads
+and its bytes to the next read in `make regulus`'s table, and WARNS
+(`GROUP_WATCH`, 56KB) when one passes it - 8KB of notice that its SECOND
+read (~400 ms at the door) is near. Since 7.6.6 that is all it is: a group
+may be any size, and past one read the WATCH names how many it takes.
 
 **Measured** (MartyPC, the CGA 5150, the 360KB disks on the same system
 disk, origin's package against this one, two runs each, guest seconds off
@@ -2203,6 +2206,87 @@ spans 3 + 6 + 6 calls against 7 + 7); the other is not attributed. Before
 `rr_gpage` the data's read sat at the block's top across the 64KB page at
 80000h: 30 reads, 16.53-16.80 s. The disk 195 -> 196 of 354 clusters, the
 launch claim unchanged at 299KB (the spine's KB unchanged at 17).
+
+#### 7.6.6 Any size (`RR_ABI` 91, 2026-12-08)
+
+The owner: *"Parts should be able to be any size. Not that this seems to
+matter here; but the generic part loader shouldn't have that limitation."*
+The parts standard already lets a part pass 64KB (SPEC.md 20.12.11,
+20.12.15); the limit was Regulus's own - `rr_gread` made ONE
+`OSAPI_FILE_READ_AT` (`CX`, a word of capacity) and `rrgroup.py` and
+`rrbudget.py` refused a group past 64,513 bytes. It is gone:
+
+- **The format** (`tools/rrgroup.py`): `'RG'`, **2**, n, a DWORD of the
+  group's bytes; an entry's last byte, 0 before, is the stream's offset's
+  bits 16-23 (`RRGE_SOFFH`). The group's part row says `OP_BIG`, so its
+  length is 20 bits (the kind byte's 4-7, SPEC.md 20.12.15) - a group up to
+  960KB, more than any block. The rows' format is unchanged; the part's is
+  not, hence `RR_ABI` 91.
+- **The read** (`rr_gread`): the length, the bytes that must arrive and the
+  read are 32 bits; the read is placed at the block's top as before and
+  made a CHUNK at a time - at most 0FE00h bytes (a word's whole sectors),
+  each at its file offset and at a segment `SEG_SUB` derives from the
+  block's first slot at the chunk's paragraph (the first chunk at the
+  read's own). **In real mode a chunk ENDS at a 64KB DMA page** when the
+  page falls on a sector of the read, so the kernel never has to split or
+  bounce it (SPEC.md 2.1.1: the kernel's own rule, which it keeps either
+  way - a page that falls mid-sector is its split, as before); a group of
+  NO module (the data, `RRGD_FREE`) that cannot sit below one page is
+  aligned to a 512-byte physical boundary by `rr_gpage`, so every page it
+  crosses is a chunk's end. A short delivery is the file's end, and the
+  bytes that arrived must reach the group's.
+- **The expansion**: a member whose stream lies inside the read's first
+  64KB is read through the read's own segment, as before; one past it
+  through a `SEG_SUB` of the block at the stream's paragraph, the rest in
+  `SI`. A stream is at most a slot's 64KB, so one segment holds it.
+- **The in-place rule over a block past 64KB.** Unchanged, because the
+  spine reads the WHOLE group before it expands a member: the chunks only
+  decide how the bytes arrive, never where they lie, and the proof is in
+  bytes of the block (`rrbudget.group_check`: every module's end at or
+  below its own stream's end, the stream placed at the worst head slack) -
+  a block of 78KB is a longer run of slots and nothing else. What binds a
+  group now is its BLOCK: its bytes and the slack must fit it, a FAIL.
+- **kern_mega.** The block is a run of the carve's rows inside one claim,
+  so `SEG_SUB` (SPEC.md 50.6.11) derives a selector anywhere in it: a
+  chunk's and a far stream's selector each covers at most 64KB from its
+  own base (`CX` = 0: to the claim's end, 64KB at most), which is all a
+  chunk or a stream needs. The honest bound there is DESCRIPTORS, not
+  bytes: each chunk after the first and each stream past the read's first
+  64KB takes one more `SEG_SUB` (an LDT descriptor based in the claim,
+  freed with it). A group within one read takes exactly the descriptors it
+  took before, so today's package spends none more; a group of 200KB would
+  take three or four more a read. The DMA page rule is real mode's only:
+  on kern_mega the block is a selector and the read stays at the top.
+- **What the alternates and the composers are bounded by** - the parts the
+  spine reads with `op_into` (7.2) - is their destination: a slot, or the
+  composer's home, is one 64KB segment and a part expands into it, so a
+  bigger part would have nowhere to go. That is memory, not the loader.
+- **The gate** (`rrbudget.py`): no "one read" FAIL. Past `ONE_READ`
+  (64,513 bytes at the worst head slack) a group WATCHes how many reads it
+  takes (`group_reads`: whole sectors in 0FE00h steps; one more where its
+  read crosses a 64KB page on a sector of its own in real mode, which
+  depends on where the machine's heap put the block); past `GROUP_WATCH`
+  (56KB) that its second is near. Each read past the first is ~400 ms at
+  the door.
+- **A test package past 64KB**: `make BUILD=build/rrgpad RRGPAD=70000
+  build/rrgpad/regulus360.img` pads the data and the shell half with zeros
+  between the table and the streams to 70,000 bytes each (never the
+  shipped package: a knob in a private tree, stamp-tracked).
+
+**Tested.** `t_regulus_delta` runs `rr_gread` AS ASSEMBLED on an 8086
+emulated by unicorn (the kernel's `OSAPI_SEG`, `OSAPI_DECOMP` and
+`OSAPI_FILE_READ_AT` answered by the host, each call checked): the three
+groups as built and the data and shell half padded to 70,000 bytes, at
+three carves - several reads of whole sectors in one run, none across a
+64KB page on a sector of its own, streams past the read's first 64KB,
+every member its bytes and every module resident; red: the stream
+offset's high 16 bits ignored fails all three padded cases.
+`t_regulus_budget` passes a 70,000-byte shell half as a WATCH of 2 reads
+and refuses one of its block's size. On MartyPC (CGA, 360KB): the shipped
+package's first door 29 reads, 334 sectors, 16.35 s (as at 7.6.5); the
+`RRGPAD=70000` package's 38 reads, 478 sectors, 21.32 s, at the TITLE.
+`regulusmods` and `regulusmega` were run over the padded package as well
+as the shipped one (the diary, *Any size*).
 
 ## 8. Video
 

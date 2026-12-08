@@ -23,6 +23,14 @@ mod 256):
     the loader's 1,536 bytes, the scratch slot every base and the same;
   * tools/rrdelta.py is DETERMINISTIC: run again over the tree's builds and
     listings it writes the parts that were stitched;
+  * THE GROUPS IN THE GUEST (7.6.6, RR_ABI 91): rr_gread as assembled, on
+    an 8086 emulated by unicorn (guest_groups), reads and expands the
+    three groups as built and with the data and the shell half PADDED past
+    64KB, at three carves: several READ_ATs of whole sectors in one run,
+    none across a 64KB page where the page falls on a sector of its own,
+    streams past the read's first 64KB, every member its bytes (a module
+    the built one, SCR's delta applied) and every module resident (red: the
+    stream's high 16 bits ignored fails the padded cases);
   * red arms: a delta byte flipped, a run moved out of order and a run past
     the base are each refused (here and by `rrdelta.py --check`), and
     tools/rrbudget.py refuses a doctored delta and a directory that puts a
@@ -78,6 +86,221 @@ def guest_apply(part, base):
             y[t + j] = (y[t + j] + base[b + j]) & 255
             y[t + j + 1] = (y[t + j + 1] + base[b + j + 1]) & 255
     return bytes(y)
+
+
+# --- THE GROUPS IN THE GUEST (REGULUS-SPEC 7.6.6, RR_ABI 91) -----------------
+GG_MOD, GG_STK, GG_KSEG = 0x1000, 0x0C00, 0x0060
+
+
+def guest_groups(d, raw, spine, pad_to, carve, k):
+    """rr_gread AS ASSEMBLED (the package's own image, its part table
+    stamped), on an 8086 emulated by unicorn, the kernel's three cells
+    answered here: OSAPI_SEG (SEG_SUB: the real-mode sum), OSAPI_DECOMP
+    (os88lz, refusing an expansion that ends past its own stream's end when
+    the two overlap - SPEC.md 20.13.7's in-place rule) and
+    OSAPI_FILE_READ_AT (the file a bytearray; every call checked: whole
+    sectors, a sector offset, at most 0FE00h, and - real mode - no buffer
+    across a 64KB page where the page falls on a sector of the read). The
+    data and the shell half rebuilt by tools/rrgroup.py PADDED to `pad_to`
+    bytes (zeros between the table and the streams, `make RRGPAD`'s), the
+    rows' 20-bit lengths written to match, the carve laid at paragraph
+    `carve`; the door's order run: the data, the flight half, the shell half.
+    -> (failures, [(group, its bytes, its reads)])"""
+    from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_16
+    from unicorn import UC_HOOK_INTR, UC_HOOK_CODE
+    from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX,
+                                   UC_X86_REG_CS, UC_X86_REG_CX,
+                                   UC_X86_REG_DI, UC_X86_REG_DS,
+                                   UC_X86_REG_DX, UC_X86_REG_ES,
+                                   UC_X86_REG_FLAGS, UC_X86_REG_IP,
+                                   UC_X86_REG_SI, UC_X86_REG_SP,
+                                   UC_X86_REG_SS)
+    import os88lz
+    import os88pkg
+    import rrbudget
+    import rrgroup
+    import t_regulus_save as TS
+    gen = os.path.join(d, "rrgen")
+    S = TS.mapped("apps/regulus/regulus.asm",
+                  ["apps", "apps/regulus", "drivers/sound", gen], spine)
+    blob = os88pkg.image_unwrap(raw)
+    img = bytearray(blob[:os88parts._u16(blob, 8)])
+    fmt = os88parts.part_fmt(raw)
+    fmts = "lz4" if fmt == os88lz.LZ4 else "lzb"
+    tat = os88parts.table_at(bytes(img))
+    E = os88parts.EQU
+    prows = os88parts.rows(bytes(img))
+    nslot, nseg = k["RR_NSLOT"], k["RR_NSEG"]
+    grow0 = min(r for _m, _s, r, c in TB.mdir(os.path.join(d, "regulus.lst"),
+                                              spine) if c & k["RRMC_GRP"]) - 1
+    names = ("rrgd", "rrgf", "rrgs")
+    members = {
+        "rrgd": [os.path.join(gen, n) for n in (
+            "rrtext.bin", "rrart.bin", "rrprops.bin", "rrtopic1.bin",
+            "rrtopic2.bin", "rrtopic3.bin", "rrtopic4.bin")],
+        "rrgf": [os.path.join(d, n) for n in ("rrflt.bin", "rrnav.bin",
+                                               "rrscr.rrd")],
+        "rrgs": [os.path.join(d, n) for n in ("rrshl.bin", "rrsnd.bin",
+                                               "rrstn.bin")]}
+    gbytes, fil = {}, bytearray(len(raw) + 0x40000)
+    fil[:len(raw)] = raw
+    kk = rrgroup.equs()
+    for gi, n in enumerate(names):
+        g = rrgroup.build(members[n], kk, fmts, gen)
+        if pad_to and n != "rrgf" and pad_to > len(g):
+            g = rrgroup.build(members[n], kk, fmts, gen, pad_to - len(g))
+        gbytes[gi] = g
+        r = prows[grow0 + gi]
+        at = r["off"] * r["gran"]
+        if gi:                          # (a padded group moves the next)
+            prev = prows[grow0 + gi - 1]
+            pat = prev["off"] * prev["gran"]
+            at = max(at, (pat + len(gbytes[gi - 1]) + 15) & ~15)
+        fil[at:at + len(g)] = g
+        ra = tat + E["OP_T_ROWS"] + E["OP_ROW"] * (grow0 + gi)
+        struct.pack_into("<H", img, ra + E["OP_R_OFF"], at // r["gran"])
+        struct.pack_into("<H", img, ra + E["OP_R_LEN"], len(g) & 0xFFFF)
+        img[ra + E["OP_R_KIND"]] = (img[ra + E["OP_R_KIND"]] & 15) | \
+            (len(g) >> 16) << 4
+        prows[grow0 + gi] = dict(r, off=at // r["gran"])
+    mu = Uc(UC_ARCH_X86, UC_MODE_16)
+    mu.mem_map(0, 1 << 20)
+    mu.mem_write(GG_MOD << 4, bytes(img))
+    mu.mem_write((GG_MOD << 4) + S["rr_hush"], b"\xC3")
+    kb = list(img[S["rr_slotkb"]:S["rr_slotkb"] + nslot])
+    srow = list(img[S["rr_srow"]:S["rr_srow"] + nslot])
+    segd = [0] * (nslot + nseg)
+    p = carve
+    for row in range(nslot):
+        sl = srow.index(row)
+        segd[sl] = p
+        p += kb[sl] * 64
+    for i in range(nseg):               # (the shared segments: TABLES' and
+        segd[nslot + i] = p             # MODELS' 64KB, the rest unused here)
+        p += 0x1000 if i in (k["RRSEG_TABLES"], k["RRSEG_MODELS"]) else 0x10
+    tsseg = p
+    p += 0x200
+    assert p < 0xA000
+    for i, v in enumerate(segd):
+        mu.mem_write((GG_MOD << 4) + S["rr_segd"] + 2 * i, struct.pack("<H", v))
+    mu.mem_write((GG_MOD << 4) + S["rr_tsseg"], struct.pack("<H", tsseg))
+    mu.mem_write((GG_MOD << 4) + S["rr_dpm"], b"\0")
+    bad, reads = [], []
+    stub = {GG_KSEG * 16 + 0x22C: "seg", GG_KSEG * 16 + 0x1D7: "decomp"}
+    mu.mem_write(GG_KSEG * 16 + 0x1D7, b"\x90")
+    mu.mem_write(GG_KSEG * 16 + 0x22C, b"\x90")
+    R = lambda r: mu.reg_read(r)                                # noqa: E731
+
+    def far_ret(cf):
+        sp = R(UC_X86_REG_SP)
+        ss = R(UC_X86_REG_SS)
+        ip, cs = struct.unpack("<HH", mu.mem_read((ss << 4) + sp, 4))
+        mu.reg_write(UC_X86_REG_SP, sp + 4)
+        mu.reg_write(UC_X86_REG_CS, cs)
+        mu.reg_write(UC_X86_REG_IP, ip)
+        fl = R(UC_X86_REG_FLAGS) & ~1
+        mu.reg_write(UC_X86_REG_FLAGS, fl | (1 if cf else 0))
+
+    def code(mu_, addr, _size, _u):
+        what = stub.get(addr)
+        if what == "seg":
+            if R(UC_X86_REG_BX) & 0xFF != 3:
+                bad.append("OSAPI_SEG verb %d" % (R(UC_X86_REG_BX) & 0xFF))
+            mu.reg_write(UC_X86_REG_DX, (R(UC_X86_REG_DX) + R(UC_X86_REG_AX))
+                         & 0xFFFF)
+            far_ret(0)
+        elif what == "decomp":
+            src = (R(UC_X86_REG_DS) << 4) + R(UC_X86_REG_SI)
+            n, ln = R(UC_X86_REG_CX), R(UC_X86_REG_DX)
+            dst = (R(UC_X86_REG_ES) << 4) + R(UC_X86_REG_DI)
+            z = bytes(mu.mem_read(src, n))
+            try:
+                out = os88lz.decompress(z, os88lz.LZ4 if R(UC_X86_REG_AX) & 0xFF
+                                        == 0 else os88lz.LZB, ln)
+            except Exception as e:      # noqa: BLE001
+                bad.append("OSAPI_DECOMP: %s" % e)
+                far_ret(1)
+                return
+            if dst < src + n and src < dst + ln and dst + ln > src + n:
+                bad.append("an expansion at %05X..%05X overtakes its stream "
+                           "%05X..%05X" % (dst, dst + ln, src, src + n))
+            mu.mem_write(dst, out)
+            far_ret(0)
+
+    def intr(mu_, intno, _u):
+        ip, cs = R(UC_X86_REG_IP), R(UC_X86_REG_CS)
+        idx = mu.mem_read((cs << 4) + ip, 1)[0]
+        fl = R(UC_X86_REG_FLAGS) & ~1
+        if intno != 0x81 or idx != 0x59:
+            bad.append("a kernel call int %02X/%02X" % (intno, idx))
+            fl |= 1
+        else:
+            es, bx, cx = R(UC_X86_REG_ES), R(UC_X86_REG_BX), R(UC_X86_REG_CX)
+            off = R(UC_X86_REG_AX) | R(UC_X86_REG_DX) << 16
+            buf = (es << 4) + bx
+            if cx % 512 or off % 512 or not cx or cx > 0xFE00:
+                bad.append("READ_AT of %d bytes at %d" % (cx, off))
+            if buf >> 16 != (buf + cx - 1) >> 16 and \
+                    ((buf + cx) & ~0xFFFF) % 512 == buf % 512:
+                bad.append("READ_AT %05X..%05X across a 64KB page on a "
+                           "sector of its own" % (buf, buf + cx))
+            got = bytes(fil[off:off + cx])
+            mu.mem_write(buf, got)
+            mu.reg_write(UC_X86_REG_AX, len(got) & 0xFFFF)
+            mu.reg_write(UC_X86_REG_DX, len(got) >> 16)
+            reads.append((buf, cx, off))
+        mu.reg_write(UC_X86_REG_IP, ip + 1)
+        mu.reg_write(UC_X86_REG_FLAGS, fl)
+
+    mu.hook_add(UC_HOOK_CODE, code, begin=GG_KSEG * 16, end=GG_KSEG * 16 + 0x400)
+    mu.hook_add(UC_HOOK_INTR, intr)
+    RET = 0xFFF0
+    out = []
+    for gi in range(len(names)):
+        n0 = len(reads)
+        mu.mem_write((GG_MOD << 4) + RET, b"\x90")
+        mu.reg_write(UC_X86_REG_SS, GG_STK)
+        mu.reg_write(UC_X86_REG_SP, 0xFF00 - 2)
+        mu.mem_write((GG_STK << 4) + 0xFF00 - 2, struct.pack("<H", RET))
+        for r, v in ((UC_X86_REG_CS, GG_MOD), (UC_X86_REG_DS, GG_MOD),
+                     (UC_X86_REG_ES, GG_KSEG), (UC_X86_REG_AX, gi)):
+            mu.reg_write(r, v)
+        try:
+            mu.emu_start((GG_MOD << 4) + S["rr_gread"], (GG_MOD << 4) + RET,
+                         count=50000000)
+        except UcError as e:
+            bad.append("group %d: a fault %s at %04X:%04X" % (
+                gi, e, R(UC_X86_REG_CS), R(UC_X86_REG_IP)))
+            continue
+        if R(UC_X86_REG_FLAGS) & 1:
+            bad.append("group %d: rr_gread refused it (AL %d)"
+                       % (gi, R(UC_X86_REG_AX) & 0xFF))
+        mine = reads[n0:]
+        for (b1, c1, o1), (b2, _c2, o2) in zip(mine, mine[1:]):
+            if o2 != o1 + c1 or b2 != b1 + c1:
+                bad.append("group %d: its reads are not one run" % gi)
+        out.append((gi, len(gbytes[gi]), len(mine)))
+    # every member where it belongs, byte for byte
+    sres = list(mu.mem_read((GG_MOD << 4) + S["rr_sres"], nslot))
+    for gi in range(len(names)):
+        for e, b in rrgroup.unpack(gbytes[gi], fmts):
+            kind, dest, off = e[0], e[1], e[2]
+            seg = tsseg if dest == 0xFF else segd[dest]
+            got = bytes(mu.mem_read(((seg + off) << 4), len(b)))
+            if kind == 0:               # a module (a delta's too): the
+                                        # BUILT module, byte for byte
+                b = open(os.path.join(d, [x for x in os.listdir(d) if
+                         x.endswith(".bin") and open(os.path.join(d, x),
+                         "rb").read()[:5] == b"RRM1" + bytes([e[6]])][0]),
+                         "rb").read()
+                got = bytes(mu.mem_read(seg << 4, len(b)))
+            if got != b:
+                bad.append("group %d: member %s %d is not its bytes in %04X"
+                           % (gi, chr(kind) if kind else "module", e[6], seg))
+            if kind == 0 and sres[dest] != e[6]:
+                bad.append("group %d: module %d not resident in slot %d"
+                           % (gi, e[6], dest))
+    return bad, out
 
 
 def main():
@@ -232,6 +455,24 @@ def main():
               "after M1's occupant (%s)" % bad)
     print("t_regulus_delta: %d deltas, %d packed bytes on the disk"
           % (len(deltas), saved))
+    # THE GROUPS IN THE GUEST (7.6.6): as built, and padded past 64KB, at
+    # two carves (a 64KB page under different reads)
+    import rrbudget
+    for pad, carve in ((0, 0x2000), (70000, 0x2000), (70000, 0x2345),
+                       (140000 // 2, 0x2FE0)):
+        bad, got = guest_groups(d, raw, spine, pad, carve, K)
+        eq(bad, [], "rr_gread as assembled reads and expands the data, the "
+           "flight half and the shell half%s, carve at %04Xh: %s" % (
+               " PADDED to %d bytes" % pad if pad else "", carve,
+               ", ".join("group %d %d bytes in %d read%s" % (
+                   g, n, r, "s" if r > 1 else "") for g, n, r in got)))
+        for g, n, r in got:
+            check(r >= rrbudget.group_reads(n), "group %d: %d bytes in %d "
+                  "reads, at least rrbudget's %d" % (g, n, r,
+                                                     rrbudget.group_reads(n)))
+            if n > 0x10000:
+                check(r > 1, "group %d past 64KB (%d bytes) takes more than "
+                      "one read (%d)" % (g, n, r))
     done("t_regulus_delta")
 
 

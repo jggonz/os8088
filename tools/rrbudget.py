@@ -87,10 +87,26 @@ CARVE = ("V", "W2", "X1", "X2", "W1", "M2", "M3", "M1", "S", "M4")
 GROUPS = (("the data", (), ("M1", "S", "M4")),
           ("the flight half", ("W1", "M2", "M3"), ("W1", "M2", "M3")),
           ("the shell half", ("M1", "S", "M4"), ("M1", "S", "M4")))
-GROUP_MAX = 0xFE00 - 511        # a group is ONE OSAPI_FILE_READ_AT: its bytes
-                                # and the worst head slack in whole sectors
-GROUP_WATCH = 56 * 1024         # past it a group WARNS: plan the next split
-                                # (a member to another group, or a group more)
+GROUP_CHUNK = 0xFE00             # a group is ANY size (RR_ABI 91, 7.6.6):
+ONE_READ = GROUP_CHUNK - 511    # the spine reads it in OSAPI_FILE_READ_ATs of
+                                # at most this many whole sectors, and a group
+                                # of ONE_READ bytes or less is one of them at
+                                # the worst head slack. Each more is ~400 ms at
+                                # the door: a WATCH, never a failure - the
+                                # failure is the BLOCK (its bytes, the in-place
+                                # rule), which is memory and not arithmetic
+GROUP_WATCH = 56 * 1024         # past it a group WARNS that its second read is
+                                # near (and past ONE_READ, how many it takes)
+
+
+def group_reads(n):
+    """The OSAPI_FILE_READ_ATs a group of n bytes takes at the worst head
+    slack - one more for each 64KB DMA page the read crosses on a sector of
+    its own in real mode (where its block lies is the machine's, 7.6.6)."""
+    secs = (n + 511 + 511) // 512
+    return (secs * 512 + GROUP_CHUNK - 1) // GROUP_CHUNK
+
+
 CK_BSS = 2304          # rrckp.asm's bss past its image (the row table, the hashes; %error there)
 SEG_NAMES = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 SEG64 = 65536                   # a segment: the one REAL limit of a slot, a
@@ -583,15 +599,20 @@ def src_gdir(path=SPINE_ASM):
 def group_check(k, dirs, lay, gpaths, gen):
     """-> (lines, failures) for THE GROUPS (REGULUS-SPEC 7.6). Each group's
     modules are exactly the directory's rows naming its part, in the order
-    of its BLOCK (CARVE: its slots lie together); its bytes fit one read in
-    the top of the block it LANDS in; a group with no module (THE DATA,
-    7.6.4) lands in a LATER group's block, read before that group's own;
+    of its BLOCK (CARVE: its slots lie together); its bytes fit the block it
+    LANDS in, read into its top - in as many READ_ATs as it takes (7.6.6:
+    any size; past ONE_READ a WATCH says how many); a group with no module
+    (THE DATA, 7.6.5) lands in a LATER group's block, read before that
+    group's own;
     the spine's rr_gdir says the same; and every module, expanded down the
     block in the group's order, ENDS at or before the end of its own stream
     - the stream placed as the spine places it with the worst sector slack
     (its end up to 511 bytes below the block's) - so no expansion overtakes
     a stream not yet read (SPEC.md 20.13.7, op_into's rule for a run of
-    slots). A line "WATCH ..." is the caller's to print with the other
+    slots). The proof is in BYTES of the block, whatever its size: the spine
+    reads the WHOLE group before it expands a member, so how many reads
+    brought it there cannot matter, and a block past 64KB is only a longer
+    run of slots. A line "WATCH ..." is the caller's to print with the other
     warnings (GROUP_WATCH)."""
     import rrgroup
     out, bad = [], []
@@ -658,10 +679,6 @@ def group_check(k, dirs, lay, gpaths, gen):
             bad.append("%s: a data member after a module - the data go first "
                        "(their segments are outside the block)" % label)
         bbytes = sum(kb[x] * 1024 for x in land)
-        if len(b) > GROUP_MAX:
-            bad.append("%s: %d bytes - over one READ_AT's %d: move a member "
-                       "to another group (GROUPS, rr_mdir, the Makefile) or "
-                       "add a group (7.6.4)" % (label, len(b), GROUP_MAX))
         if len(b) + 511 > bbytes:
             bad.append("%s: %d bytes and the slack do not fit its block's %d"
                        % (label, len(b), bbytes))
@@ -705,21 +722,31 @@ def group_check(k, dirs, lay, gpaths, gen):
                 elif cap is not None and ln > cap:
                     bad.append("%s: the %s member's %d bytes pass its %d"
                                % (label, t, ln, cap))
-        out.append("rrbudget: group %d, %-16s %6d bytes, headroom %6d of one "
-                   "read's %d%s; %s %s (%d bytes): %s" % (
-                       gi, label + ":", len(b), GROUP_MAX - len(b), GROUP_MAX,
+        nr = group_reads(len(b))
+        out.append("rrbudget: group %d, %-16s %6d bytes, %d read%s, %6d to "
+                   "%s%s; %s %s (%d bytes): %s" % (
+                       gi, label + ":", len(b), nr, "s" if nr > 1 else "",
+                       nr * GROUP_CHUNK - 511 - len(b),
+                       "a second" if nr == 1 else "read %d" % (nr + 1),
                        " WATCH" if len(b) > GROUP_WATCH else "",
                        "into the top of" if block else
                        "below a 64KB page (rr_gpage) in",
                        "+".join(land), bbytes,
                        ", ".join(("0x%02X" % e[6] if e[0] == 0 else chr(e[0]))
                                  + " %d->%d" % (e[3], e[4]) for e in ents)))
-        if len(b) > GROUP_WATCH:
-            out.append("WATCH group %d, %s: %d bytes packed, past %d and %d "
-                       "short of one read's limit - plan its split now (a "
-                       "member to another group, or a group more: GROUPS, "
-                       "7.6.4)" % (gi, label, len(b), GROUP_WATCH,
-                                    GROUP_MAX - len(b)))
+        if nr > 1:
+            out.append("WATCH group %d, %s: %d bytes packed - %d reads at the "
+                       "door (~400 ms each past the first, more where its "
+                       "block crosses a 64KB DMA page; 7.6.6): move a member "
+                       "to another group (GROUPS, rr_mdir, the Makefile) or "
+                       "add a group, if the door's time matters more"
+                       % (gi, label, len(b), nr))
+        elif len(b) > GROUP_WATCH:
+            out.append("WATCH group %d, %s: %d bytes packed, past %d - %d "
+                       "short of a SECOND read (~400 ms at the door; a group "
+                       "may be any size, 7.6.6): plan a member's move or a "
+                       "group more" % (gi, label, len(b), GROUP_WATCH,
+                                       ONE_READ - len(b)))
     return out, bad
 
 
