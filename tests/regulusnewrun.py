@@ -193,9 +193,9 @@ def one(ad, SH):
                         "up", "right", "enter", "down", "enter", "esc", "up", "enter",
                         "esc", "esc")
         check(leave == "title", "%s A: Esc on the hub leaves for the title" % ad)
-        p.wait_ticks(12)
-        rows, _c = TT.page_rows(ad, 1, S.SW_EMPTY, None)
-        RT.compare(m, p, ad, fnt, dict(n=1, why=S.SW_EMPTY, rec=None), ad, "A the title again")
+        p.wait_ticks(36)                # (both of a flipping card's pages redrawn)
+        check(RT.compare(m, p, ad, fnt, dict(n=1, why=S.SW_EMPTY, rec=None), ad, "A the title again"),
+              "%s A: the title again, as rrtitle draws it" % ad)
         # B. a KILLED slot with CROWNS
         rec = later_record()
         put_records(m, p, {1: rec})
