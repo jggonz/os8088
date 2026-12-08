@@ -401,6 +401,14 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "DOOM_O88": {
+  "sources": [
+   "apps/doom"
+  ],
+  "stamped": "2150bfe23",
+  "strings": "c43d5aae757aeaa9",
+  "why": "New manual for DOOM.O88 on doomhdd.img, written from apps/doom/doom.asm's menu, toasts and SPEC 141.3-141.5"
+ },
  "DOS": {
   "sources": [],
   "stamped": "e4576a70",
@@ -687,9 +695,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "c2efffb22",
-  "strings": "a30ae25ffe1df723",
-  "why": "VESA display hint line mentions SVGA alongside VBE; Setup detection behavior unchanged"
+  "stamped": "2150bfe23",
+  "strings": "d9300f06d96a681d",
+  "why": "Release 20261208: OS88VER.TXT restamped; #461 changed only the VESA row's help line to 'VBE or SVGA card'; detection is still the VBE 1.2 answer the page describes, so the text stands"
  },
  "INTRO_MID": {
   "sources": [],

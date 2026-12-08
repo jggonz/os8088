@@ -1,5 +1,5 @@
-20261205
-* Ethernet on 3Com 3c503 and 3c509
-* One ETHER.DRV covers every card
-* Big IDE disks sized right, old BIOS
-* Type hard disk geometry by hand
+20261208
+* DOOM on a 386, RobotChess, PrintWorks
+* Native SVGA on 9 chipsets, and MCGA
+* Flying Coffee saver, Telnet over COM
+* WordPerfect 5.1, Ethernet 2-10x faster
