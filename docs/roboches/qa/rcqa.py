@@ -126,6 +126,8 @@ def main():
     ap.add_argument("--tag")
     ap.add_argument("--disk", help="B: image (default: the adapter's roboches disk)")
     ap.add_argument("--map", help="the package's NASM map (default build/roboches.map)")
+    ap.add_argument("--wav", help="record the machine's sound: MARTYPC_WAV=WAV "
+                    "writes WAV.pc_speaker.wav")
     ap.add_argument("--moves-only", action="store_true",
                     help="stop after the capture (timing runs)")
     a = ap.parse_args()
@@ -139,6 +141,8 @@ def main():
         raise SystemExit("rcqa: --adapter ega needs --boot <VIDEO=ega tree's image>")
     os.makedirs(a.out, exist_ok=True)
     tag = a.tag or a.adapter
+    if a.wav:
+        os.environ["MARTYPC_WAV"] = os.path.abspath(a.wav)
 
     with os88ui.boot(os.path.join(ROOT, boot), apps=os.path.join(ROOT, disk),
                      machine=machine) as ui:

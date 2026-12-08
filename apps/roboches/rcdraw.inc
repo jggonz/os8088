@@ -1774,38 +1774,33 @@ rc_hud_text:
 rc_fmt_moveno:
     push ax
     push bx
-    push cx
     push dx
     push di
-    mov di, rc_cap_buf
-    mov word [di], 'MV'
-    mov byte [di + 2], ' '
-    add di, 3
+    mov di, rc_cap_buf + 7          ; digits written backwards from here
+    mov byte [di], 0
     mov ax, [rc_fullmove]
     cmp ax, 999
     jbe .n
     mov ax, 999
 .n:
-    xor cx, cx
     mov bx, 10
 .dv:
     xor dx, dx
     div bx
-    push dx
-    inc cx
+    add dl, '0'
+    dec di
+    mov [di], dl
     test ax, ax
     jnz .dv
-.em:
-    pop ax
-    add al, '0'
-    mov [di], al
-    inc di
-    loop .em
-    mov byte [di], 0
-    mov si, rc_cap_buf
+    dec di
+    mov byte [di], ' '
+    dec di
+    mov byte [di], 'V'
+    dec di
+    mov byte [di], 'M'
+    mov si, di
     pop di
     pop dx
-    pop cx
     pop bx
     pop ax
     ret

@@ -13,7 +13,7 @@
 
 %include "os88api.inc"
 
-    OS88_HEADER 'RobotChess', rc_entry, 1, OS88_STACK_256 | OS88_HIGH | OS88_HIGHMEM
+    OS88_HEADER 'RobotChess', rc_entry, OS88_F_ICON | OS88_F_PARTS, OS88_STACK_256 | OS88_HIGH | OS88_HIGHMEM
 
 ; --- embedded 16x16 desktop icon (SPEC.md 20.2, flags bit 0) -----------------
 ; Crowned robot chess helm silhouette with visor slit and broad shoulders.
@@ -53,11 +53,30 @@
     dw 0x7FFE
     dw 0x0000
 
+; --- the robots' voices: one lazy, compressed speech bank (SPEC.md 142.5) ---
+; tools/os88speak.py packs apps/roboches/voice/ into build/rcvox.bin (the part)
+; and build/rcvox.inc (the SPK_* clip numbers). Fetched at entry when the
+; speaker can play a clip; a machine without the memory plays without voices.
+%define OP_ONMOVE rc_vox_moved          ; the bank's claim MOVES (SPEC.md
+%include "os88parts.inc"                ;   20.12.12): rc_vox_moved re-reads it
+%include "rcvox.inc"
+
+RC_P_VOX equ 0
+    OS88_PARTS_BEGIN 1
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 0 the speech bank
+    OS88_PARTS_END
+
 ; =============================================================================
 ; ENTRY POINT
 ; =============================================================================
 
 rc_entry:
+    push es
+    call op_load                    ; SI is the kernel's: FIRST (SPEC.md 20.12)
+    pop es
+    jnc .parts_ok
+    ret
+.parts_ok:
     push si
     push dx
     push cx
@@ -97,6 +116,9 @@ rc_entry:
 
     ; Load persisted settings (invert, cinematics, sound, diff) if present
     call rc_cfg_load
+
+    ; The voices, when the speaker can play a clip on this kernel
+    call rc_vox_init
 
     ; Seed RNG off system clock ticks for varied robot AI games
     call OSAPI_GET_TICKS
@@ -848,6 +870,10 @@ rc_click_square:
     mov cx, 1
     call rc_tone
     call rc_repaint_now
+    mov al, [rc_sq + bx]            ; ...and the robot answers
+    mov si, rc_vox_select
+    call rc_vox_type
+    call rc_say_now
     jmp short .out
 
 .clr_sel:
@@ -1071,6 +1097,10 @@ rc_walk_done:
     mov [rc_bat_def], al
     mov byte [rc_bat_frm], 0
     mov byte [rc_mode], MODE_BATTLE
+    mov al, [rc_bat_atk]            ; the attacker's battle cry
+    mov si, rc_vox_attack
+    call rc_vox_type
+    call rc_say_post
     jmp short .out
 
 .just_commit:
@@ -1104,16 +1134,133 @@ rc_commit_pending:
     mov ax, 740
     mov cx, 3
     call rc_tone
+    mov ax, SPK_KING_CHECK          ; the Overlord calls it
+    call rc_say_post
     jmp short .out
 .sfx_mate:
     mov ax, 523
     mov cx, 4
     call rc_tone
+    mov ax, SPK_KING_MATE
+    call rc_say_post
 .out:
     pop si
     pop cx
     pop ax
     ret
+
+; =============================================================================
+; VOICES (SPEC.md 142.5): apps/os88speak.inc over the lazy bank part
+; =============================================================================
+
+; rc_vox_init - entry: fetch the bank when os88pcm_play can sound here
+rc_vox_init:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov word [rc_vox_seg], 0
+    call OSAPI_SND_CAPS             ; AX = caps
+    test ax, SND_CAP_PCM_EXCL
+    jz .out                         ; kern_small: no clip player, no bank
+    mov al, RC_P_VOX
+    call op_fetch                   ; CF=1: no room - a toast said so
+    jc .out
+    mov al, RC_P_VOX
+    call op_seg
+    mov [rc_vox_seg], ax
+    mov al, RC_P_VOX
+    call op_movable                 ; rc_vox_moved re-reads [rc_vox_seg]
+.out:
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_vox_moved - OP_ONMOVE: the bank's claim moved; ask for it again
+rc_vox_moved:
+    mov al, RC_P_VOX
+    call op_seg
+    mov [rc_vox_seg], ax
+    ret
+
+; rc_vox_type - AL = piece byte, SI = a per-type clip row -> AX = clip
+rc_vox_type:
+    push bx
+    mov bl, al
+    and bx, TYPE_MASK
+    mov ax, 0FFFFh
+    jz .out
+    dec bx
+    shl bx, 1
+    mov ax, [si + bx]
+.out:
+    pop bx
+    ret
+
+; rc_say_now - say clip AX from the UI task (a callback or W_ONWAKE). Blocks
+; for the clip, the desktop frozen (SPEC.md 34.4); silent when Sound is off,
+; there is no bank, or AX = 0FFFFh. Preserves every register.
+rc_say_now:
+    cmp ax, 0FFFFh
+    je .ret
+    cmp byte [rc_sound], 0
+    je .ret
+    push ax
+    push bx
+    push dx
+    mov dx, [rc_vox_seg]
+    mov bx, rc_pcm_tab
+    call os88speak_say
+    pop dx
+    pop bx
+    pop ax
+.ret:
+    ret
+
+; rc_say_post - ask the UI task to say clip AX (the worker may not play one,
+; SPEC.md 34.4): the clip is parked and the window woken. Preserves all.
+rc_say_post:
+    cmp ax, 0FFFFh
+    je .ret
+    cmp byte [rc_sound], 0
+    je .ret
+    cmp word [rc_vox_seg], 0
+    je .ret
+    push ax
+    push bx
+    inc ax
+    mov [rc_say_req], ax
+    mov bx, [rc_win]
+    call OSAPI_WM_WAKE
+    pop bx
+    pop ax
+.ret:
+    ret
+
+; rc_onwake - W_ONWAKE (UI task, lock not held): say the parked clip
+rc_onwake:
+    push ax
+    xor ax, ax
+    xchg ax, [rc_say_req]
+    test ax, ax
+    jz .out
+    dec ax
+    call rc_say_now
+.out:
+    pop ax
+    ret
+
+; Per-type clip rows (pawn, knight, bishop, rook, queen, king): rcvox.inc
+rc_vox_select: SPK_ROW_SELECT
+rc_vox_attack: SPK_ROW_ATTACK
 
 ; =============================================================================
 ; WORKER TASK (OS88_WORKER_RESTARTABLE, drives animations & AI ticks!)
@@ -1463,7 +1610,7 @@ rc_tpl:
 
     OS88_CLASS rc_cls, WF_SIZABLE | WF_OWNBG | WF_1BPP, \
                PAINT, rc_paint, ONKEY, rc_onkey, ONCLICK, rc_onclick, \
-               ABOUT, rc_about, ONRESIZE, rc_onresize
+               ABOUT, rc_about, ONRESIZE, rc_onresize, ONWAKE, rc_onwake
 
     ; Preferred frame sizes: VGA/EGA (512x304), Hercules (560x300), CGA (496x170)
     OS88_PREFER rc_pref, 512, 304, 560, 300, 496, 170
@@ -1531,10 +1678,13 @@ rc_ab7: db 'Space/Click skips active battle cinematics.', 0
 
 %include "os88data.inc"
 
+%include "os88pcm.inc"
+%include "os88speak.inc"
+
 ; =============================================================================
 ; BSS (zeroed by loader after os88_image_end, SPEC.md 20.5)
 ; =============================================================================
-%assign RC_BSS 0
+%assign RC_BSS OP_BSS                ; the parts standard's words come first
 %macro RC_WORD 1
 %1 equ os88_image_end + RC_BSS
 %assign RC_BSS RC_BSS + 2
@@ -1744,6 +1894,11 @@ RC_BUF  rc_ai_best, MV_SZ
 RC_BUF  rc_ai_frm, AI_MAX_PLY * AIF_SZ
 RC_BUF  rc_ai_undo, AI_MAX_PLY * UN_SZ
 RC_BUF  rc_ai_moves, AI_MAX_PLY * RC_MAX_MOVES * MV_SZ
+
+; Voices: the bank's segment, a parked clip + 1, os88pcm_play's table
+RC_WORD rc_vox_seg
+RC_WORD rc_say_req
+RC_BUF  rc_pcm_tab, 256
 
 ; Offscreen 1bpp horizontal band buffer (640 x 64 = 5,120 bytes)
 RC_BUF  rc_band, RCV_BAND_SZ

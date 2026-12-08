@@ -1,0 +1,438 @@
+{
+ "espeak_ng": "eSpeak NG text-to-speech: 1.52.0  Data at: /opt/homebrew/Cellar/espeak-ng/1.52.0/share/espeak-ng-data",
+ "rate": 5000,
+ "clips": [
+  {
+   "file": "pawn_select.wav",
+   "voice": "pawn",
+   "line": "select",
+   "text": "Sentry ready!",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+robosoft3",
+    "-p",
+    "78",
+    "-s",
+    "205",
+    "-a",
+    "140",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Sentry ready!"
+   ],
+   "fx": {
+    "comb_ms": 3,
+    "comb_gain": 0.35,
+    "drive": 2.5
+   },
+   "samples": 3148,
+   "seconds": 0.63,
+   "sha256": "c53018cc88b68ea3f5f2f6b6d29c1000fd25fa429e01e94d080cd95b7fc63125"
+  },
+  {
+   "file": "pawn_attack.wav",
+   "voice": "pawn",
+   "line": "attack",
+   "text": "Zap!",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+robosoft3",
+    "-p",
+    "78",
+    "-s",
+    "205",
+    "-a",
+    "140",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Zap!"
+   ],
+   "fx": {
+    "comb_ms": 3,
+    "comb_gain": 0.35,
+    "drive": 2.5
+   },
+   "samples": 1470,
+   "seconds": 0.294,
+   "sha256": "cd2f6a9d4d4b0235f9545970ae37700095556e95e58f904dc9833682464b18d4"
+  },
+  {
+   "file": "knight_select.wav",
+   "voice": "knight",
+   "line": "select",
+   "text": "Strider, jumping!",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+UniRobot",
+    "-p",
+    "58",
+    "-s",
+    "215",
+    "-a",
+    "140",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Strider, jumping!"
+   ],
+   "fx": {
+    "comb_ms": 4,
+    "comb_gain": 0.3,
+    "drive": 2.5
+   },
+   "samples": 3851,
+   "seconds": 0.77,
+   "sha256": "9b0d870c4c5de212db596d94427271f50af04c08ba207f9ce7796ede71359ef7"
+  },
+  {
+   "file": "knight_attack.wav",
+   "voice": "knight",
+   "line": "attack",
+   "text": "Lance charge!",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+UniRobot",
+    "-p",
+    "58",
+    "-s",
+    "215",
+    "-a",
+    "140",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Lance charge!"
+   ],
+   "fx": {
+    "comb_ms": 4,
+    "comb_gain": 0.3,
+    "drive": 2.5
+   },
+   "samples": 2812,
+   "seconds": 0.562,
+   "sha256": "a21909cd2e9777efdeb499d929619757b2580d90e2449adccbf60ae47ed72d94"
+  },
+  {
+   "file": "bishop_select.wav",
+   "voice": "bishop",
+   "line": "select",
+   "text": "Current flows.",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+croak",
+    "-p",
+    "38",
+    "-s",
+    "150",
+    "-a",
+    "140",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Current flows."
+   ],
+   "fx": {
+    "ring_hz": 70,
+    "ring_mix": 0.55,
+    "drive": 2.5
+   },
+   "samples": 5162,
+   "seconds": 1.032,
+   "sha256": "def720f2509495e9148a9d0e04cdee0a34563c6ddb03c286f132ae74984c4c26"
+  },
+  {
+   "file": "bishop_attack.wav",
+   "voice": "bishop",
+   "line": "attack",
+   "text": "Feel the lightning!",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+croak",
+    "-p",
+    "38",
+    "-s",
+    "150",
+    "-a",
+    "140",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Feel the lightning!"
+   ],
+   "fx": {
+    "ring_hz": 70,
+    "ring_mix": 0.55,
+    "drive": 2.5
+   },
+   "samples": 5325,
+   "seconds": 1.065,
+   "sha256": "c8e10b72c690b42a4bfbcf6eb4b997297ed79d5c3df200183b113fe9800805c7"
+  },
+  {
+   "file": "rook_select.wav",
+   "voice": "rook",
+   "line": "select",
+   "text": "Fortress ready.",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+robosoft5",
+    "-p",
+    "18",
+    "-s",
+    "150",
+    "-a",
+    "150",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Fortress ready."
+   ],
+   "fx": {
+    "comb_ms": 7,
+    "comb_gain": 0.45,
+    "ring_hz": 40,
+    "ring_mix": 0.35,
+    "drive": 2.5
+   },
+   "samples": 3983,
+   "seconds": 0.797,
+   "sha256": "2934f3e41be5b899473f31b8b665201490e1046d61b434a00ad31475f76a7021"
+  },
+  {
+   "file": "rook_attack.wav",
+   "voice": "rook",
+   "line": "attack",
+   "text": "Fire!",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+robosoft5",
+    "-p",
+    "18",
+    "-s",
+    "150",
+    "-a",
+    "150",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Fire!"
+   ],
+   "fx": {
+    "comb_ms": 7,
+    "comb_gain": 0.45,
+    "ring_hz": 40,
+    "ring_mix": 0.35,
+    "drive": 2.5
+   },
+   "samples": 1736,
+   "seconds": 0.347,
+   "sha256": "aa70a968fd20afc4798646be53baa1e95b90d0f26d79a0b66ac5ea6f3e1e210c"
+  },
+  {
+   "file": "queen_select.wav",
+   "voice": "queen",
+   "line": "select",
+   "text": "As I command.",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+anikaRobot",
+    "-p",
+    "62",
+    "-s",
+    "160",
+    "-a",
+    "140",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "As I command."
+   ],
+   "fx": {
+    "comb_ms": 4,
+    "comb_gain": 0.35,
+    "drive": 2.5
+   },
+   "samples": 3497,
+   "seconds": 0.699,
+   "sha256": "4ae7569b9916ea0c2f595f76864caf5a4236bb63de3dbe2cb319a19348c74050"
+  },
+  {
+   "file": "queen_attack.wav",
+   "voice": "queen",
+   "line": "attack",
+   "text": "Orbital strike!",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+anikaRobot",
+    "-p",
+    "62",
+    "-s",
+    "160",
+    "-a",
+    "140",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Orbital strike!"
+   ],
+   "fx": {
+    "comb_ms": 4,
+    "comb_gain": 0.35,
+    "drive": 2.5
+   },
+   "samples": 3918,
+   "seconds": 0.784,
+   "sha256": "419d8e26514b4995d549bacede4f6f26e5c68f05502b4dbfa205f7c6a688d70e"
+  },
+  {
+   "file": "king_select.wav",
+   "voice": "king",
+   "line": "select",
+   "text": "Overlord.",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+robosoft",
+    "-p",
+    "8",
+    "-s",
+    "140",
+    "-a",
+    "150",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Overlord."
+   ],
+   "fx": {
+    "ring_hz": 32,
+    "ring_mix": 0.7,
+    "comb_ms": 5,
+    "comb_gain": 0.3,
+    "drive": 2.5
+   },
+   "samples": 3059,
+   "seconds": 0.612,
+   "sha256": "42e8e5fac124cae3409ea42402d93557048dabf98ec033a5a50f30313ba2e91e"
+  },
+  {
+   "file": "king_attack.wav",
+   "voice": "king",
+   "line": "attack",
+   "text": "Kneel!",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+robosoft",
+    "-p",
+    "8",
+    "-s",
+    "140",
+    "-a",
+    "150",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Kneel!"
+   ],
+   "fx": {
+    "ring_hz": 32,
+    "ring_mix": 0.7,
+    "comb_ms": 5,
+    "comb_gain": 0.3,
+    "drive": 2.5
+   },
+   "samples": 1881,
+   "seconds": 0.376,
+   "sha256": "05ff00618efb5d5990e1c6ab89519b7b963ad8d3887f64e62b9de17ab3ec4c40"
+  },
+  {
+   "file": "king_check.wav",
+   "voice": "king",
+   "line": "check",
+   "text": "Check.",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+robosoft",
+    "-p",
+    "8",
+    "-s",
+    "140",
+    "-a",
+    "150",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Check."
+   ],
+   "fx": {
+    "ring_hz": 32,
+    "ring_mix": 0.7,
+    "comb_ms": 5,
+    "comb_gain": 0.3,
+    "drive": 2.5
+   },
+   "samples": 1591,
+   "seconds": 0.318,
+   "sha256": "a79d60f149419a488cc5f5a8c4eedf96996c1f2b0a97d77d67dc357f8621ddb1"
+  },
+  {
+   "file": "king_mate.wav",
+   "voice": "king",
+   "line": "mate",
+   "text": "Checkmate!",
+   "argv": [
+    "espeak-ng",
+    "-v",
+    "en-us+robosoft",
+    "-p",
+    "8",
+    "-s",
+    "140",
+    "-a",
+    "150",
+    "-g",
+    "0",
+    "-w",
+    "OUT.wav",
+    "Checkmate!"
+   ],
+   "fx": {
+    "ring_hz": 32,
+    "ring_mix": 0.7,
+    "comb_ms": 5,
+    "comb_gain": 0.3,
+    "drive": 2.5
+   },
+   "samples": 2804,
+   "seconds": 0.561,
+   "sha256": "8dcef82b28d1eaa4c7a1fef06bc5d4be569d1fe73d7665874b5cc786116b9af7"
+  }
+ ]
+}

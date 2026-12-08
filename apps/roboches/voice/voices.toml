@@ -1,0 +1,51 @@
+# RobotChess voices (SPEC.md 142.5, 143). The source of every clip in this
+# folder: `python3 tools/os88speak.py render apps/roboches/voice/voices.toml`
+# re-renders them with eSpeak NG (RENDER.json records the version and each
+# exact command line), and the build packs the committed WAVs with `pack`.
+#
+# Voices are in PIECE ORDER - pawn, knight, bishop, rook, queen, king - so
+# SPK_ROW_<LINE> in the generated include is indexed by piece type - 1.
+#
+# fx: comb_ms/comb_gain = a short feedback echo (the tin-can chassis),
+#     ring_hz/ring_mix  = ring modulator (the classic robot buzz),
+#     drive             = tanh loudness for a PC speaker, crush = levels.
+
+[bank]
+name = "RCVOX"
+rate = 5000
+
+# PAWN - Sentry Bot: the eager rookie. Quick, bright, a little too keen.
+[voice.pawn]
+espeak = { voice = "en-us+robosoft3", pitch = 78, speed = 205, amplitude = 140 }
+fx = { comb_ms = 3, comb_gain = 0.35, drive = 2.5 }
+lines = { select = "Sentry ready!", attack = "Zap!" }
+
+# KNIGHT - Strider Mech: the hotshot. Fast talker, loves the leap.
+[voice.knight]
+espeak = { voice = "en-us+UniRobot", pitch = 58, speed = 215, amplitude = 140 }
+fx = { comb_ms = 4, comb_gain = 0.3, drive = 2.5 }
+lines = { select = "Strider, jumping!", attack = "Lance charge!" }
+
+# BISHOP - Arc Priest: the eerie prophet. Slow and calm, humming with current.
+[voice.bishop]
+espeak = { voice = "en-us+croak", pitch = 38, speed = 150, amplitude = 140 }
+fx = { ring_hz = 70, ring_mix = 0.55, drive = 2.5 }
+lines = { select = "Current flows.", attack = "Feel the lightning!" }
+
+# ROOK - Fortress Mech: the stoic tank. Deep, slow, unshakeable.
+[voice.rook]
+espeak = { voice = "en-us+robosoft5", pitch = 18, speed = 150, amplitude = 150 }
+fx = { comb_ms = 7, comb_gain = 0.45, ring_hz = 40, ring_mix = 0.35, drive = 2.5 }
+lines = { select = "Fortress ready.", attack = "Fire!" }
+
+# QUEEN - Sovereign Mech: the regal commander. Measured, imperious.
+[voice.queen]
+espeak = { voice = "en-us+anikaRobot", pitch = 62, speed = 160, amplitude = 140 }
+fx = { comb_ms = 4, comb_gain = 0.35, drive = 2.5 }
+lines = { select = "As I command.", attack = "Orbital strike!" }
+
+# KING - Overlord Mech: the menacing ruler. Low, slow, a buzzing metal voice.
+[voice.king]
+espeak = { voice = "en-us+robosoft", pitch = 8, speed = 140, amplitude = 150 }
+fx = { ring_hz = 32, ring_mix = 0.7, comb_ms = 5, comb_gain = 0.3, drive = 2.5 }
+lines = { select = "Overlord.", attack = "Kneel!", check = "Check.", mate = "Checkmate!" }

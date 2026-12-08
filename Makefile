@@ -24370,15 +24370,31 @@ $(BUILD)/doomhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/doom.o88 
 # Native 8086 animated black-and-white vector BattleChess. Ships through
 # APPS_GAMES; `robochesdisk` builds a standalone floppy in all four geometries.
 .PHONY: roboches robochesdisk
+# The robots' voices (SPEC.md 142.5, 143): the committed clips in
+# apps/roboches/voice/ packed into a speech bank - the package's one part - and
+# the SPK_* include naming its clips. `make robochesvoices` re-renders the clips
+# with eSpeak NG (the only step that needs it).
+RCVOX_SRC := apps/roboches/voice/voices.toml $(wildcard apps/roboches/voice/*.wav)
+$(BUILD)/rcvox.inc: $(RCVOX_SRC) tools/os88speak.py | $(BUILD)
+	python3 tools/os88speak.py pack apps/roboches/voice/voices.toml -o $(BUILD)/rcvox.bin --inc $@
+$(BUILD)/rcvox.bin: $(BUILD)/rcvox.inc
+	@test -f $@
+
 $(BUILD)/roboches.bin: apps/roboches/roboches.asm apps/roboches/rcboard.inc \
                        apps/roboches/rcai.inc apps/roboches/rcvec.inc \
                        apps/roboches/rcrobots.inc apps/roboches/rcdraw.inc \
                        apps/os88api.inc apps/os88gfx.inc apps/os88ui.inc \
-                       apps/os88data.inc | $(BUILD)
-	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/roboches/ -o $@ $<
+                       apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc \
+                       apps/os88pcm.inc apps/os88speak.inc $(BUILD)/rcvox.inc | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/roboches/ -I $(BUILD)/ -o $@ $<
 
-$(BUILD)/roboches.o88: $(BUILD)/roboches.bin tools/os88pkg.py $(PKGZSTAMP)
-	$(OS88PKG) $< -o $@
+$(BUILD)/roboches.o88: $(BUILD)/roboches.bin $(BUILD)/rcvox.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $< -o $@ --part $(BUILD)/rcvox.bin --part-compress lz4
+
+#> [Applications] robochesvoices :: re-render RobotChess's robot voices with eSpeak NG (needs espeak-ng)
+robochesvoices:
+	python3 tools/os88speak.py render apps/roboches/voice/voices.toml
+.PHONY: robochesvoices
 
 #> [Applications] roboches :: RobotChess animated vector BattleChess (ROBOCHES.O88, SPEC.md 142)
 roboches: $(BUILD)/roboches.o88

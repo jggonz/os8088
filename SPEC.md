@@ -272044,6 +272044,27 @@ VGA (640×480), EGA (640×350), Hercules (720×348) and CGA (640×200).
   HUD `CBLACK`/`CWHITE` fills and opaque `OSAPI_FONT_RUN` colours. The
   preference is persisted in `SYSTEM\APPDATA\ROBOCHES.CFG` via `os88data.inc`.
 
+#### 142.1.1 The control panel
+
+The HUD column (`RC_HUD_W` = 128 px, right of the board) is drawn as a
+black-and-white hardware panel (`rc_draw_hud`, `apps/roboches/rcdraw.inc`).
+Every frame, drop shadow, fill and dither goes into the same 1bpp band buffer
+as the board and is committed one `OSAPI_GFX_BLIT1` per band, inverted with
+the board under `rc_invert`. Text follows in opaque `OSAPI_FONT_RUN`. Top to
+bottom (`rc_hud_layout` places them for the live content height):
+
+| Part | What it shows |
+|---|---|
+| Turn plate | Raised, with a 2 px drop shadow. A white face when White is to move and a black face when Black is. It reads the turn, `AI THINKING..`, check, the result, the attack's name during a capture, or `PROMOTE PAWN!` |
+| Portrait window | A bezelled frame with a dithered sky and a perspective floor. It holds the side to move's Overlord, drawn by `rc_draw_robot` at portrait scale, or the attacker in its attack pose during a capture, or the winner after mate. It is omitted when the window is too short |
+| LCD readouts | Two black boxes: the AI level (`SCOUT`, `TACTIC`, `OVERLD`), `2 PLYR` or `DEMO`, and the move number |
+| Move log | A sunken box: a header, the last six plies as White and Black columns, and the captured counts when there is room. During a capture the header reads `SPACE: SKIP`, and during a promotion `PRESS Q R B N` |
+| Push buttons | Two rows of three raised buttons: `UNDO` `NEW` `ANIM` / `FULL` `INV` `SND`. Each does what its key does (U, N, B, F, I, S). A toggle that is on (`ANIM`, `FULL`, `INV`, `SND`) is drawn pressed in: black, white text, sunk 2 px |
+
+Windowed, the bottom 16 rows stay clear for the grow box. A click on a button
+works in any state (`rc_hit_button`, before the board's hit test). A capture's
+frames redraw only the stage title (`rc_draw_stage_title`), not the panel.
+
 ### 142.2 Animated vector robots and distinct capture attacks
 
 Each of the six chess piece types is a distinct articulated vector robot drawn
@@ -272091,13 +272112,111 @@ or clicking skips the active cinematic immediately.
 
 ### 142.4 Disks
 
-`ROBOCHES.O88` packs to about 12.6 KB (25 clusters on a 1.44 MB disk, 13 on
-1.2 MB), so it never needs a multi-disk install. It rides `$(APPS_GAMES)`, so
-it is on `games360.img` (every game), the 720 KB apps disks and the live media.
-`make robochesdisk` builds its own floppy in all four geometries. It is **not**
-on the 1.44 MB or 1.2 MB apps disk (§24.6.1's dated decision, 2026-12-07): at
-main `dff76b0dc` those disks were within a few clusters of full (2,870 of 2,847
-and 2,386 of 2,371 with it added). The Makefile filters it from
-`$(APPSARGS144)` and `$(APPSARGS120)`. It is also off kern_small's 360 KB
-system disk (`small360.img`, 357 of 354 clusters with it). `small720.img`
-carries it.
+`ROBOCHES.O88` is 53,586 bytes: the program (15,178 packed) and its speech bank
+(§142.5, 38,402 packed), so it needs no multi-disk install. It rides
+`$(APPS_GAMES)`, so it is on `games360.img` (every game; 341 of 354 clusters
+with it), the 720 KB apps disk (712 of 713), `small720.img` and the live
+media. `make robochesdisk` builds its own floppy in all four geometries. It is
+**not** on the 1.44 MB or 1.2 MB apps disk (§24.6.1's dated decision,
+2026-12-07): at main `dff76b0dc` those disks were within a few clusters of
+full (2,870 of 2,847 and 2,386 of 2,371 with even the voiceless package
+added). The Makefile filters it from `$(APPSARGS144)` and `$(APPSARGS120)`.
+It is also off kern_small's 360 KB system disk (`small360.img`, 357 of 354
+clusters with it).
+
+### 142.5 Voices
+
+Each robot speaks in its own voice: a personality written as a voice script,
+`apps/roboches/voice/voices.toml`, and rendered by `tools/os88speak.py`
+(§143). The 14 clips are 5,000 Hz, 8-bit unsigned and 8.8 s in all. The bank
+is 44,301 bytes and packs to 38,402 with LZ4. It is the package's one part
+(`OS88_PART OP_ASSET, OP_LAZY | OP_COMP`, §20.12).
+
+| Robot | Personality | eSpeak NG voice | Select line | Attack line |
+|---|---|---|---|---|
+| Sentry Bot (pawn) | The eager rookie | `en-us+robosoft3`, high and quick | "Sentry ready!" | "Zap!" |
+| Strider Mech (knight) | The hotshot | `en-us+UniRobot`, fast | "Strider, jumping!" | "Lance charge!" |
+| Arc Priest (bishop) | The eerie prophet | `en-us+croak`, slow, a 70 Hz ring hum | "Current flows." | "Feel the lightning!" |
+| Fortress Mech (rook) | The stoic tank | `en-us+robosoft5`, deep, echo and ring | "Fortress ready." | "Fire!" |
+| Sovereign Mech (queen) | The regal commander | `en-us+anikaRobot` | "As I command." | "Orbital strike!" |
+| Overlord Mech (king) | The menacing ruler | `en-us+robosoft`, very low, a 32 Hz ring buzz | "Overlord." | "Kneel!" |
+
+The Overlord also says "Check." and "Checkmate!".
+
+- **When they speak.** A human selecting a robot hears its select line, from
+  the click or key callback. A capture's Battle Stage opens with the
+  attacker's attack line. A move that gives check or mate brings the
+  Overlord's line. The last two are decided on the worker, which may not
+  play a clip (§34.4). It parks the clip in `rc_say_req` and calls
+  `OSAPI_WM_WAKE`, and `W_ONWAKE` says it.
+- **What it costs.** A clip plays through `os88pcm_play` (§34.4) on the PC
+  speaker and blocks for its length (0.3 to 1.0 s) with the desktop frozen.
+  The worker waits for it. Speech follows the Sound setting (`S`, `SND`).
+- **When there is no voice.** `rc_vox_init` fetches the bank at entry only
+  when `OSAPI_SND_CAPS` reports `SND_CAP_PCM_EXCL`. kern_small has no clip
+  player, so it never claims the 44 KB. A machine without the memory gets
+  `op_fetch`'s toast and plays without voices.
+- **Heap.** The bank is one claim, declared movable with `op_movable`.
+  `rc_vox_moved` (`OP_ONMOVE`) re-reads its segment.
+
+## 143. OS88SPEAK — speech banks: text-to-speech rendered on the host (`tools/os88speak.py`, `apps/os88speak.inc`)
+
+An 8088 cannot run a modern synthesizer at speaking speed. A package that
+talks therefore carries speech rendered ahead of time by eSpeak NG
+(<https://github.com/espeak-ng/espeak-ng>), the maintained eSpeak
+(<https://espeak.sourceforge.net/>). meSpeak
+(<https://www.masswerk.at/mespeak/>) is the same engine compiled to
+JavaScript. Nothing from eSpeak is vendored, linked or shipped: it runs on
+the host, and only its output is kept. RobotChess (§142.5) is the first user.
+
+### 143.1 The voice script and the two verbs
+
+A voice script is a TOML file beside the package's source:
+
+```toml
+[bank]
+rate = 5000                      # Hz, os88pcm_play's 4,679..16,124
+[voice.<name>]                   # one per voice, in the order clips are numbered
+espeak = { voice = "en-us+robosoft", pitch = 8, speed = 140, amplitude = 150 }
+fx = { comb_ms = 5, comb_gain = 0.3, ring_hz = 32, ring_mix = 0.7, drive = 2.5, crush = 0 }
+lines = { select = "Overlord.", attack = "Kneel!" }
+```
+
+- `render SCRIPT` runs `espeak-ng` once per line. It trims the silence, low-passes
+  and resamples to the bank's rate (a windowed sinc), and applies the voice's
+  effects: a comb echo, a ring modulator, tanh drive for a speaker's loudness
+  and an optional level crush. It writes `<voice>_<line>.wav`, 8-bit unsigned
+  mono, beside the script. It also writes `RENDER.json`, with the eSpeak NG
+  version and each clip's exact command line, effects and SHA-256. This is
+  the only verb that needs `espeak-ng` (`brew install espeak-ng`,
+  `apt-get install espeak-ng`).
+- `pack SCRIPT -o BANK.bin --inc IDS.inc` reads the committed WAVs and writes
+  the bank and a NASM include. It is deterministic and runs no synthesizer.
+  The include has `SPK_RATE`, `SPK_COUNT`, `SPK_BANK_BYTES`,
+  `SPK_<VOICE>_<LINE>` for every clip, and one `SPK_ROW_<LINE>` row of `dw`
+  per line name in voice order (`0FFFFh` where a voice lacks the line).
+  `pack` refuses a bank over 65,535 bytes.
+
+**The clips are committed and the bank is built.** A rendered WAV is treated
+like generated artwork, a source kept with its exact prompt, so `make` never
+runs a synthesizer and a re-render is a deliberate, reviewed change.
+
+### 143.2 The bank
+
+Little-endian: `db 'SPK1'`, `dw rate`, `dw count`, then `count` x
+`{ dw offset, dw length }` (the offset from the bank's start), then the
+samples. One bank fits one segment.
+
+### 143.3 Playing a clip (`apps/os88speak.inc`)
+
+`os88speak_say`: AX = the clip, DX = the bank's segment (0 = none), BX = 256
+bytes of scratch in the package's segment. Out: AX = 0 played, 1..5 as
+`os88pcm_play` (§34.4), or 6 (`SPK_ENOBANK`) for no bank, a bad magic, an
+index past the count, or a clip past the segment; CF = AX != 0. It preserves
+every register but AX. It is **UI task only** and blocks for the clip, so a
+worker parks the clip and wakes its window (§142.5 is the pattern). It
+includes nothing: the package includes `os88pcm.inc` beside it. About 70
+bytes.
+
+Packages normally carry the bank as a lazy compressed part (§20.12). It is
+fetched on the UI task and declared movable with `op_movable`.
