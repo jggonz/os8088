@@ -584,6 +584,28 @@ from building it:
   wreck. Should a field beat a BODY that is HERE (a planet, a sun, a
   nebula) and give way only to a station-like local object? (SPEC
   17.12.5.)
+## The windowed title (2026-12-08, REGULUS-SPEC 15.11)
+
+- **Q140 Which picture?** Three compositions are built and kept: A "the
+  limb" (the CORSAIR over a blue planet's limb - wired in), B "the station"
+  (the station against a violet nebula), C "the giant" (a ringed gas
+  giant's crescent, the name at the left). `COMPOSITION` at the top of
+  `tools/rrwintitle.py` is the one constant; `--png DIR --all` draws all
+  three for every adapter. A, B or C - or a scene of your own to describe?
+- **Q141 Colour costs 30KB while the window is up** (the four planes; Hercules
+  7.7KB, CGA 3.5KB), never during play. Acceptable, or a smaller colour
+  picture (and a black border round it), or the mono TALL picture on VGA
+  too (~2KB on the disk less, 23KB less in the window)?
+- **Q142 The return costs a read**: the picture is given back at every door
+  and read again when the window comes back - about 1.2 s on the 5150
+  (1.7 s on the XT's VGA) of the window's black ground before it shows.
+  Keep it (no memory held during play), or hold it across the bracket on a
+  machine whose heap has room?
+- **Q143 The About text** stays the package's own white-on-black page of
+  five lines (the keys among them). The system's About CARD (`os88ui_about`,
+  SPEC.md 12.2, Bounce's) would centre a framed card over the picture
+  instead, for about 300 bytes of shared code in the spine. Move to the card?
+
 ## Memory and disk
 
 - **Q68 The whole game on one 360KB disk** is the goal (decided); it is
