@@ -53,6 +53,20 @@ import rrtables as T   # noqa: E402
 TPL_POLY, TPL_DISC, TPL_PLAN, TPL_LINE = 1, 2, 3, 4
 TPL_FULL, TPL_FAST = 0x10, 0x20
 TPL_MAXV = 16          # a POLY's corners at most (R3D's r3_dvb holds 17)
+# THE FAST BUDGET (REGULUS-SPEC 11.7.1): a FAST list's polygons (a POLY or
+# a DISC one, a PLAN two), its template points (a POLY's corners, a DISC's
+# centre, a LINE's two ends) and its lines, at most. R3D pays about 9k
+# cycles a polygon and 0.8k a point every frame the kind is in view, so
+# these, not the pixels, are what holds a FAST kind under the fast nebula
+FAST_MAXPOLY, FAST_MAXPTS, FAST_MAXLINE = 4, 16, 2
+
+
+def fast_load(b):
+    """a template's FAST list: (polygons, points, lines)"""
+    o = [x for x in ops(b) if x[1] & TPL_FAST]
+    polys = sum(2 if x[0] == TPL_PLAN else (0 if x[0] == TPL_LINE else 1) for x in o)
+    pts = sum(len(x[3]) if x[0] in (TPL_POLY, TPL_LINE) else 1 for x in o)
+    return polys, pts, sum(1 for x in o if x[0] == TPL_LINE)
 TPL_UNIT = 64          # a template unit: 1/64 of R
 NIGHT0 = (57, 95)      # the prototype's reference night
 
@@ -113,6 +127,18 @@ class B:
     def plan(self, lit, dark, a, b, r, m="B"):
         self.ops.append(("plan", m, (lit, dark), (a, b), r))
 
+    def halves(self, lit, dark, a, b, r, n=4, m="S", rb=None):
+        """FAST's planet: PLAN's two halves as two POLYs of n + 1 corners
+        each (an arc of n edges and the diameter), the night half toward
+        NIGHT0 - a PLAN is a full N-gon turned to the light; these are
+        fixed in the template frame, which turns to the night itself
+        (REGULUS-SPEC 11.7.1)."""
+        rb = r if rb is None else rb
+        tn = math.atan2(NIGHT0[1], NIGHT0[0])
+        for ink, t0 in ((lit, tn + math.pi / 2), (dark, tn - math.pi / 2)):
+            self.poly(ink, [(a + r * math.cos(t0 + math.pi * k / n),
+                             b + rb * math.sin(t0 + math.pi * k / n)) for k in range(n + 1)], m)
+
     def line(self, ink, a0, b0, a1, b1, m="B"):
         self.ops.append(("line", m, ink, [(a0, b0), (a1, b1)]))
 
@@ -130,17 +156,22 @@ def k_ringed(c):
     tilt = -0.30
     ring, hole = I("dust", 4), I("night", 0)
     c.ell(ring, 0, 0, 1.0, 0.30, tilt, 16, "F")
-    c.ell(ring, 0, 0, 1.0, 0.30, tilt, 10, "S")
     c.ell(hole, 0, 0, 0.74, 0.20, tilt, 12, "F")
-    c.plan(I("glow", 1), NIGHT, 0, 0, 0.50)
-    c.band(ring, 0, 0, 1.0, 0.30, tilt, 0.95, math.pi - 0.95, 0.26, 1, "S")
+    c.plan(I("glow", 1), NIGHT, 0, 0, 0.50, "F")
     c.band(ring, 0, 0, 1.0, 0.30, tilt, 0.70, math.pi - 0.70, 0.26, 3, "F")
+    # FAST (REGULUS-SPEC 11.7.1): the planet one lit hexagon, the ring one
+    # flat diamond across it, in front - no back, no hole, no night half -
+    # and both at three quarters of FULL's size: at full size the two
+    # polygons were 46k a frame on Hercules against the nebula's 41k
+    c.ell(I("glow", 1), 0, 0, 0.35, 0.35, 0, 6, "S")
+    c.ell(ring, 0, 0, 0.75, 0.15, tilt, 4, "S")
 
 
 def k_moons(c):
     """MOON SYSTEM: a planet and two moons, every body half lit by the one
     light (the same night)."""
-    c.plan(I("red", 3), NIGHT, -0.22, 0.12, 0.70)
+    c.plan(I("red", 3), NIGHT, -0.22, 0.12, 0.70, "F")
+    c.halves(I("red", 3), NIGHT, -0.22, 0.12, 0.64, 3)
     c.disc(I("dust", 5), 0.72, -0.52, 0.20, "S")
     c.plan(I("dust", 5), NIGHT, 0.72, -0.52, 0.20, "F")
     c.plan(I("steel", 6), NIGHT, 0.70, 0.66, 0.13, "F")
@@ -161,8 +192,7 @@ def k_pulsar(c):
     c.poly(I("beam", 2), [(0.04, 0.0), (0.0, -0.04), (-0.22, -1.0), (0.22, -1.0)], "F")
     c.poly(I("beam", 2), [(-0.04, 0.0), (0.0, 0.04), (0.22, 1.0), (-0.22, 1.0)], "F")
     c.disc(I("glass", 3), 0, 0, 0.22, "F")
-    for a0, b0, a1, b1 in ((0, -0.10, -0.08, -1.0), (0, -0.10, 0.08, -1.0),
-                           (0, 0.10, 0.08, 1.0), (0, 0.10, -0.08, 1.0)):
+    for a0, b0, a1, b1 in ((0, -0.10, 0.0, -1.0), (0, 0.10, 0.0, 1.0)):
         c.line(T.INK_TRACER, a0, b0, a1, b1, "S")
     c.disc(I("beam", 7), 0, 0, 0.09)
 
@@ -172,12 +202,15 @@ def k_blackhole(c):
     shadow, the disc's near half across it."""
     acc = I("glow", 1)
     c.ell(acc, 0, 0, 1.0, 0.26, -0.18, 16, "F")
-    c.ell(acc, 0, 0, 1.0, 0.26, -0.18, 10, "S")
     c.ell(I("glow", 3), 0, 0, 0.62, 0.15, -0.18, 12, "F")
-    c.disc(I("sun", 7), 0, 0, 0.40)
-    c.disc(I("night", 0), 0, 0, 0.32)
-    c.band(acc, 0, 0, 1.0, 0.26, -0.18, 0.55, math.pi - 0.55, 0.40, 1, "S")
+    c.disc(I("sun", 7), 0, 0, 0.40, "F")
+    c.disc(I("night", 0), 0, 0, 0.32, "F")
     c.band(acc, 0, 0, 1.0, 0.26, -0.18, 0.55, math.pi - 0.55, 0.40, 3, "F")
+    # FAST (11.7.1): the disc one flat diamond, the photon ring a white
+    # hexagon and the shadow a black one inside it - no near half
+    c.ell(acc, 0, 0, 0.92, 0.20, -0.18, 4, "S")
+    c.ell(I("sun", 7), 0, 0, 0.34, 0.34, 0, 6, "S")
+    c.ell(I("night", 0), 0, 0, 0.27, 0.27, 0, 6, "S")
 
 
 def k_shattered(c):
@@ -187,7 +220,7 @@ def k_shattered(c):
     lang = math.atan2(-NIGHT0[1], -NIGHT0[0])          # the light, the screen frame
     c.disc(I("glow", 5), 0, 0, 0.30)
     for wedges, m in (([(0, 5, 0.16), (5, 9, 0.22), (9, 13, 0.14), (13, 16, 0.20)], "F"),
-                      ([(0, 6, 0.16), (6, 11, 0.20), (11, 16, 0.18)], "S")):
+                      ([(1, 5, 0.18), (9, 13, 0.20)], "S")):
         for k0, k1, d in wedges:
             mid = 2 * math.pi * (k0 + k1) / 2 / n
             ox, oy = d * math.cos(mid), d * math.sin(mid)
@@ -204,7 +237,7 @@ def k_galaxy(c):
     """SPIRAL GALAXY: a tilted dim halo, two arms, a bright core."""
     tilt = 0.45
     c.ell(I("violet", 1), 0, 0, 1.0, 0.42, tilt, 16, "F")
-    c.ell(I("violet", 1), 0, 0, 1.0, 0.42, tilt, 10, "S")
+    c.ell(I("violet", 1), 0, 0, 0.90, 0.38, tilt, 6, "S")
     cr, sr = math.cos(tilt), math.sin(tilt)
 
     def S(r, t):
@@ -213,8 +246,7 @@ def k_galaxy(c):
     arm = I("violet", 4)
     for off in (0.0, math.pi):
         pts = [S(0.18 + 0.22 * k, off + 0.9 * k) for k in range(4)]
-        for p, q in zip(pts, pts[1:]):
-            c.line(I("violet", 7), p[0], p[1], q[0], q[1], "S")
+        pass
         for k in range(3):
             p, q = pts[k], pts[k + 1]
             w = 0.07 - 0.015 * k
@@ -224,7 +256,7 @@ def k_galaxy(c):
             c.poly(arm, [(p[0] + nx, p[1] + ny), (q[0] + nx * .6, q[1] + ny * .6),
                          (q[0] - nx * .6, q[1] - ny * .6), (p[0] - nx, p[1] - ny)], "F")
     c.ell(I("dust", 6), 0, 0, 0.24, 0.12, tilt, 12, "F")
-    c.ell(I("dust", 6), 0, 0, 0.24, 0.12, tilt, 8, "S")
+    c.ell(I("dust", 6), 0, 0, 0.26, 0.13, tilt, 4, "S")
 
 
 def k_comet(c):
@@ -268,7 +300,7 @@ def k_derelict0(c):
     windows still lit."""
     hull, top = I("steel", 2), I("hull", 4)
     c.poly(hull, [(-1.0, -0.12), (-1.0, 0.16), (0.10, 0.18), (0.24, 0.02), (0.14, -0.12)])
-    c.poly(I("dark", 4), [(-0.62, -0.12), (-0.58, -0.32), (-0.36, -0.32), (-0.30, -0.12)])
+    c.poly(I("dark", 4), [(-0.62, -0.12), (-0.58, -0.32), (-0.36, -0.32), (-0.30, -0.12)], "F")
     c.poly(hull, [(0.34, 0.04), (0.30, 0.20), (0.98, 0.40), (1.04, 0.30)])
     c.poly(top, [(-1.0, -0.12), (0.14, -0.12), (0.18, -0.06), (-1.0, -0.06)], "F")
     c.poly(I("dark", 2), [(-1.12, -0.18), (-1.12, 0.22), (-0.96, 0.20), (-0.96, -0.16)], "F")
@@ -280,8 +312,8 @@ def k_derelict1(c):
     """DERELICT, the freighter: a long spine gutted of its containers - two
     left, one torn loose - the cab dark, the bare ribs where the rest were."""
     c.poly(I("steel", 3), [(-0.96, -0.04), (-0.96, 0.04), (0.74, 0.04), (0.74, -0.04)])
-    c.poly(I("hull", 3), [(0.70, -0.16), (0.70, 0.16), (1.00, 0.10), (1.00, -0.08)])
-    c.poly(I("dark", 4), [(-1.08, -0.14), (-1.08, 0.14), (-0.94, 0.12), (-0.94, -0.12)])
+    c.poly(I("hull", 3), [(0.70, -0.16), (0.70, 0.16), (1.00, 0.10), (1.00, -0.08)], "F")
+    c.poly(I("dark", 4), [(-1.08, -0.14), (-1.08, 0.14), (-0.94, 0.12), (-0.94, -0.12)], "F")
     c.poly(I("red", 1), [(-0.86, -0.20), (-0.86, 0.20), (-0.56, 0.20), (-0.56, -0.20)])
     c.poly(I("dust", 2), [(0.18, -0.20), (0.18, 0.20), (0.48, 0.20), (0.48, -0.20)], "F")
     c.poly(I("red", 2), [(0.30, 0.34), (0.24, 0.62), (0.52, 0.70), (0.58, 0.42)])
@@ -299,12 +331,12 @@ def k_derelict2(c):
     c.band(rim, 0, 0, 1.0, 0.50, rot, 0.30, 2.70, 0.22, 4, "F", gap=0.04)
     c.band(rim, 0, 0, 1.0, 0.50, rot, 3.40, 5.30, 0.22, 2, "S")
     c.band(rim, 0, 0, 1.0, 0.50, rot, 0.30, 2.70, 0.22, 2, "S")
-    c.ell(I("dark", 4), 0, 0, 0.16, 0.10, rot, 8)
+    c.ell(I("dark", 4), 0, 0, 0.16, 0.10, rot, 8, "F")
     cr, sr = math.cos(rot), math.sin(rot)
     for t in (1.0, 2.2, 4.3):
         la, lb = 0.78 * math.cos(t), 0.39 * math.sin(t)
         c.line(I("hull", 2), 0, 0, la * cr - lb * sr, la * sr + lb * cr, "F")
-    c.poly(I("steel", 2), [(0.66, -0.60), (0.58, -0.48), (0.86, -0.36), (0.92, -0.50)])
+    c.poly(I("steel", 2), [(0.66, -0.60), (0.58, -0.48), (0.86, -0.36), (0.92, -0.50)], "F")
     c.dot(I("glow", 6), -0.52, 0.30, "F")
 
 
@@ -315,10 +347,9 @@ def k_dyson(c):
     it (REGULUS-SPEC 18.4)."""
     tilt = -0.25
     c.band(I("steel", 3), 0, 0, 1.0, 0.50, tilt, math.pi + 0.15, 2 * math.pi - 0.15, 0.26, 6, "F", gap=0.08)
-    c.band(I("steel", 3), 0, 0, 1.0, 0.50, tilt, math.pi + 0.20, 2 * math.pi - 0.20, 0.26, 3, "S", gap=0.12)
     c.disc(I("sun", 6), 0, 0, 0.42)
     c.band(I("steel", 5), 0, 0, 1.0, 0.50, tilt, 0.15, math.pi - 0.15, 0.28, 6, "F", gap=0.08)
-    c.band(I("steel", 5), 0, 0, 1.0, 0.50, tilt, 0.20, math.pi - 0.20, 0.28, 3, "S", gap=0.12)
+    c.band(I("steel", 5), 0, 0, 1.0, 0.50, tilt, 0.20, math.pi - 0.20, 0.28, 2, "S", gap=0.12)
     c.line(I("hull", 4), -0.98, -0.02, 0.98, 0.02, "F")
 
 
@@ -521,6 +552,9 @@ def selfcheck():
                 a, b_ = o[3]
                 assert math.hypot(a, b_) + o[4] <= TPL_UNIT + 0.5, (i, o)
                 assert 1 <= o[4] <= TPL_UNIT
+        fp, fn, fl = fast_load(b)
+        assert fp <= FAST_MAXPOLY and fn <= FAST_MAXPTS and fl <= FAST_MAXLINE, \
+            ("over the FAST budget", i, fp, fn, fl)
     assert len(KINDS) == 11 and KIND_FIRST + len(KINDS) - 1 <= 15     # RRBD_SPHERE_MAX
     print("rrbdtpl: selfcheck ok - %d kinds, %d templates, %d bytes of data"
           % (len(KINDS), len(TEMPLATES), data_bytes()))

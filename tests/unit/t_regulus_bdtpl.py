@@ -5,7 +5,10 @@
 Host only:
 
   * `rrbdtpl.selfcheck()` passes: every op inside the unit circle, every
-    polygon 3..TPL_MAXV corners, every op FULL or FAST or both;
+    polygon 3..TPL_MAXV corners, every op FULL or FAST or both, every FAST
+    list inside THE FAST BUDGET (11.7.1: FAST_MAXPOLY polygons,
+    FAST_MAXPTS points, FAST_MAXLINE lines), each kind and variant checked
+    here by name;
   * the build's rrtables.inc (when built) carries rrbdtpl's emitted lines
     exactly - R3D draws the bytes the host draws;
   * every kind and variant, FULL and FAST, on Hercules, CGA and the planar
@@ -24,7 +27,8 @@ Host only:
     direction GAL_EL off the plane; galaxy_fields draws it ahead with no
     item, and not behind the view, on a kept planet, or with none named;
   * RED ARMS: a template point pushed outside the unit circle fails the
-    selfcheck; ringed's corners drawn 1.6 times out are seen past the box;
+    selfcheck; ringed's FULL ops masked FAST as well fail the FAST
+    budget; ringed's corners drawn 1.6 times out are seen past the box;
     a record with FORM_DYSON written in is seen; a derelict of variant 3
     is seen.
 """
@@ -61,6 +65,28 @@ try:
     check(False, "RED: a corner at a = 100 passed the selfcheck")
 except AssertionError:
     check(True, "RED: the selfcheck sees a corner outside the unit circle")
+BT.TEMPLATES[0] = keep
+
+# --- THE FAST BUDGET (11.7.1): every FAST list inside it, and its red arm -
+# ringed's FULL ops masked FAST as well (the FULL picture drawn as FAST)
+for k in BT.KINDS:
+    b0, n = BT.BASE[k]
+    for v in range(n):
+        fp, fn, fl = BT.fast_load(BT.TEMPLATES[b0 + v])
+        check(fp <= BT.FAST_MAXPOLY and fn <= BT.FAST_MAXPTS and fl <= BT.FAST_MAXLINE,
+              "%s v%d FAST: %d polygons, %d points, %d lines (budget %d, %d, %d)"
+              % (k, v, fp, fn, fl, BT.FAST_MAXPOLY, BT.FAST_MAXPTS, BT.FAST_MAXLINE))
+bad, i = bytearray(keep), 0
+while bad[i]:
+    op = bad[i] & 15
+    bad[i] |= BT.TPL_FAST
+    i += 3 + 2 * bad[i + 2] if op == BT.TPL_POLY else (5 if op == BT.TPL_DISC else 6)
+BT.TEMPLATES[0] = bytes(bad)
+try:
+    BT.selfcheck()
+    check(False, "RED: ringed's FULL ops masked FAST passed the FAST budget")
+except AssertionError:
+    check(True, "RED: the selfcheck sees ringed's FULL ops put back in FAST")
 BT.TEMPLATES[0] = keep
 
 # --- the build's tables are the reference's

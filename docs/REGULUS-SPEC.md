@@ -1561,26 +1561,88 @@ galaxy's arms) and 8 in FULL (the rock field's dots) - at most about
 0.3k cycles against a 150-180k worst tenth, under a quarter of a percent.
 The CGA and VGA columns are untouched by it.
 
-**The cheapest cut for each FAST kind over the bar** (2026-12-08; a
-PROPOSAL, none applied). Each FAST op's share of the predicted raster
-(`rrnav.render` and `frame_cost`'s unit costs, CGA, four nights, at the
-typical tangent and at 1024: the shares agree within 6 points), dropping
-one op at a time; the cut is the smallest single op whose share brings
-the measured worst tenth under the nebula's FULL worst tenth on all three
-adapters (CGA 109.6k, Hercules 157.6k, VGA 106.2k). The saving is the
-share times the measured worst *(predicted)*:
+**THE FAST PASS** (2026-12-08; the owner: *"Combat fps is one of the more
+important things. Nebula are acceptable in their fast form but barely"* -
+*"Apply the cuts to the fast forms, and potentially more to bring them
+under fast nebula"*). The bar is now the FAST NEBULA, on all three
+adapters, at the mean AND the worst tenth. What was cut is 11.7.1; the
+runs are tag `fast2` (areas 7, 9-13, `-o neb=1`), the "before" the
+`tplf`/`tpl2f` columns above. `r3.raster`, thousands of cycles a frame
+that drew the kind, mean / worst 10%:
 
-| kind | needs (CGA / Herc / VGA) | the cut | share | FAST worst after, CGA / Herc / VGA *(predicted)* | what is lost |
-|---|---|---|---|---|---|
-| ringed giant | 18% / 4% / 17% | the ring's BACK ellipse (the 10-gon behind the planet) | ~38% | 82 / 102 / 80 | the ring's far side: it reads as a band across the planet, not a ring round it. (Dropping the near arc instead, 15%, leaves CGA ~113k and VGA ~109k: just over) |
-| spiral galaxy | 19% / 7% / 20% | the bright CORE ellipse | ~23-29% | 104 / 131 / 102 | the white core: a dim violet disc and its arm lines, no centre |
-| black hole | 14% / under / 14% | the accretion disc's NEAR half (the quad across the shadow) | ~19% | 104 / 126 / 100 | the disc no longer crosses in front of the shadow: a ring behind a black ball |
-| dyson swarm | 26% / 10% / 27% | the ring's FAR half (one band: its three back plates) | ~37% | 93 / 111 / 91 | the plates behind the star; the near half still crosses it. (The star's disc alone, 26%, leaves VGA ~107k: just over) |
-| shattered planet | 23% / 11% / 22% | ONE of the three wedges (the 25% one) | ~25% | 106 / 133 / 101 | a third of the broken planet: two pieces and the core |
-| derelict 2 (station) | 18% / 3% / 18% | ONE rim plate (the 20% quad) | ~20% | 107 / 129 / 104 | one more gap in the broken rim |
+| kind | CGA before -> after | Herc before -> after | VGA before -> after |
+|---|---|---|---|
+| **nebula (the bar, `fast2`)** | **37.8 / 102.8** | **41.2 / 127.3** | **37.0 / 99.2** |
+| ringed giant | 78.3 / 133.0 -> 35.4 / 57.7 | 87.7 / 164.4 -> 40.5 / 74.5 | 77.2 / 128.5 -> 35.2 / 55.6 |
+| moon system | 40.1 / 95.4 -> 34.6 / 79.7 | 49.7 / 131.6 -> 39.9 / 104.1 | 39.1 / 92.8 -> 33.8 / 75.8 |
+| binary star (unchanged) | 27.5 / 76.4 -> 27.5 / 76.5 | 31.3 / 97.9 -> 31.4 / 97.5 | 27.7 / 75.2 -> 28.0 / 75.3 |
+| pulsar | 41.4 / 67.5 -> 29.7 / 47.6 | 47.9 / 89.3 -> 31.9 / 59.2 | 41.3 / 66.4 -> 29.4 / 47.2 |
+| black hole | 54.0 / 127.9 -> 36.4 / 83.5 | 57.5 / 155.7 -> 38.5 / 101.9 | 52.9 / 123.6 -> 35.3 / 80.0 |
+| shattered planet | 49.6 / 141.8 -> 34.3 / 95.4 | 53.5 / 176.8 -> 37.1 / 120.2 | 48.8 / 135.3 -> 33.6 / 92.0 |
+| spiral galaxy | 88.3 / 134.9 -> 36.6 / 62.6 | 94.6 / 169.8 -> 40.3 / 82.6 | 87.7 / 131.9 -> 35.9 / 58.6 |
+| comet (unchanged) | 31.8 / 70.3 -> 31.8 / 69.6 | 36.7 / 87.2 -> 36.9 / 88.1 | 30.6 / 66.1 -> 30.7 / 65.6 |
+| rock field (unchanged) | 26.2 / 73.5 -> 26.5 / 73.7 | 26.5 / 84.9 -> 26.6 / 85.3 | 26.1 / 72.2 -> 26.1 / 72.4 |
+| derelict 0 (warship) | 43.8 / 70.2 -> 33.4 / 53.5 | 46.0 / 86.5 -> 35.9 / 66.2 | 43.0 / 69.0 -> 32.7 / 51.3 |
+| derelict 1 (freighter) | 41.9 / 98.4 -> 27.1 / 63.9 | 43.8 / 112.8 -> 28.9 / 75.6 | 40.7 / 94.8 -> 26.4 / 62.5 |
+| derelict 2 (station) | 47.5 / 134.0 -> 31.5 / 89.1 | 49.1 / 161.6 -> 33.8 / 110.2 | 47.1 / 130.0 -> 31.6 / 87.2 |
+| DYSON swarm | 59.5 / 147.6 -> 30.5 / 76.5 | 61.9 / 175.8 -> 32.9 / 94.8 | 58.7 / 144.5 -> 30.3 / 75.4 |
 
-Each is one mask in `rrbdtpl` (the op made FULL-only): no code, no
-bytes, and FULL keeps the op. The bad scene's
+**Every FAST kind is at or under the fast nebula on all three adapters,
+at the mean and at the worst tenth.** The closest: the ringed giant and
+the galaxy on Hercules (40.5 and 40.3 against 41.2 at the mean), the
+moon system on Hercules (39.9), the black hole on CGA (36.4 against
+37.8). The worst tenths all have room (the nearest, the shattered planet
+on Hercules, 120.2 against 127.3). A first try, `fast1`, put the ringed
+giant at full size: 38.9 / 46.1 / 38.1, over on all three - hence 11.7.1's
+three-quarter size.
+
+**The whole bad-scene frame** (`work`, the same runs, thousands of
+cycles; mean / worst 10%) with each FAST kind in view:
+
+| kind | CGA | Hercules | VGA |
+|---|---|---|---|
+| **nebula** | **388 / 505** | **423 / 561** | **346 / 454** |
+| ringed giant | 377 / 450 | 406 / 494 | 327 / 372 |
+| moon system | 392 / 506 | 429 / 555 | 342 / 431 |
+| binary star | 353 / 432 | 388 / 457 | 311 / 383 |
+| pulsar | 365 / 432 | 394 / 476 | 317 / 368 |
+| black hole | 392 / 507 | 427 / 552 | 345 / 438 |
+| shattered planet | 363 / 460 | 395 / 491 | 316 / 398 |
+| spiral galaxy | 375 / 454 | 405 / 502 | 326 / 391 |
+| comet | 390 / 500 | 427 / 539 | 343 / 429 |
+| rock field | 353 / 427 | 383 / 447 | 309 / 389 |
+| derelict 0 | 374 / 450 | 402 / 503 | 325 / 378 |
+| derelict 1 | 385 / 495 | 419 / 532 | 334 / 411 |
+| derelict 2 | 360 / 452 | 393 / 484 | 315 / 383 |
+| DYSON swarm | 373 / 480 | 406 / 522 | 328 / 415 |
+
+Three kinds' frame MEANS are a little over the nebula's (the moon
+system, the black hole and the comet: 1-4k on CGA and Hercules, under on
+VGA) while their RASTERS are under it: the frame is the whole flight's
+slice where the kind was in view - each kind on its own axis, with the
+ships, dust and HUD that slice had - so it compares kinds loosely, and
+the raster is the bar. Every worst tenth is under the nebula's but the
+moon system's and the black hole's on CGA (506 and 507 against 505).
+
+**The bench's own bias, for reading these.** The kinds on axis 4 of
+their area (the ringed giant, the pulsar, the galaxy, derelict 0 - and
+the dyson, on every axis of area 13) are in view in about 72% of their
+frames, the nebula in 44%: a frame that draws the kind off the edge of
+the view still pays every template point (11.7.1), so those kinds' means
+carry more such frames than the nebula's. It flatters the nebula, not
+the kinds.
+
+The fixed cost, not the pixels, decides a FAST kind: R3D pays about 9k
+cycles a polygon (DISC and POLY alike), 1.2-1.5k an edge, 0.8k a
+template point every frame the kind is in view (on the glass or not),
+0.45k a row and 0.4-0.5k a line pixel (a least-squares fit over every
+FAST frame of these runs, `r3.raster` against `rrnav.render`'s counts,
+within 10% a kind). Drawing the ringed giant at three quarters of its size
+bought it 5.5k on Hercules (46.1 -> 40.6, measured); its ring polygon
+cost 19k *(predicted)*; drawing the ring in the planet's ink changed
+nothing (45.5, measured).
+
+The bad scene's
 65-frame budget (above) is not re-taken with the kinds in it: a FORM is
 seen only at a destination, and the kinds the generator places (ringed
 giant, moon system, shattered planet; binary star, pulsar, black hole)
@@ -4051,19 +4113,20 @@ drawn by ONE interpreter from an op list:
 
 | `RRSB_KIND` | kind | variants | FULL ops / FAST ops | bytes | `T_TYP` | who places it |
 |---|---|---|---|---|---|---|
-| 4 `RRBD_RINGED` | RINGED GIANT | 1 | 6 / 3 | 136 | 711 | the generator: a planet's FORM (17.1.1) |
-| 5 `RRBD_MOONS` | MOON SYSTEM | 1 | 3 / 2 | 24 | 688 | a planet's FORM |
+| 4 `RRBD_RINGED` | RINGED GIANT | 1 | 6 / 2 | 128 | 711 | the generator: a planet's FORM (17.1.1) |
+| 5 `RRBD_MOONS` | MOON SYSTEM | 1 | 3 / 3 | 46 | 688 | a planet's FORM |
 | 6 `RRBD_BINARY` | BINARY STAR | 1 | 5 / 4 | 34 | 578 | a star's FORM |
-| 7 `RRBD_PULSAR` | PULSAR | 1 | 4 / 5 | 57 | 541 | a star's FORM |
-| 8 `RRBD_BLACKHOLE` | BLACK HOLE | 1 | 7 / 4 | 140 | 630 | a star's FORM |
-| 9 `RRBD_SHATTERED` | SHATTERED PLANET | 1 | 11 / 4 | 155 | 671 | a planet's FORM |
-| 10 `RRBD_GALAXY` | SPIRAL GALAXY | 1 | 8 / 8 | 207 | 630 | nobody yet: DECORATION ONLY, never a destination (the bench's area 11) |
+| 7 `RRBD_PULSAR` | PULSAR | 1 | 4 / 3 | 45 | 541 | a star's FORM |
+| 8 `RRBD_BLACKHOLE` | BLACK HOLE | 1 | 7 / 3 | 147 | 630 | a star's FORM |
+| 9 `RRBD_SHATTERED` | SHATTERED PLANET | 1 | 11 / 3 | 132 | 671 | a planet's FORM |
+| 10 `RRBD_GALAXY` | SPIRAL GALAXY | 1 | 8 / 2 | 155 | 630 | nobody yet: DECORATION ONLY, never a destination (the bench's area 11) |
 | 11 `RRBD_COMET` | COMET | 1 | 5 / 3 | 61 | 699 | nobody yet (the bench's area 11) |
 | 12 `RRBD_ROCKS` | ROCK FIELD | 1 | 15 / 4 | 184 | 620 | nobody yet (the bench's area 11) |
-| 13 `RRBD_DERELICT` | DERELICT: 0 a warship, 1 a freighter, 2 a station | 3 | 10/3, 12/5, 13/6 | 88, 103, 176 | 719 | nobody yet (the bench's area 12) |
-| 14 `RRBD_DYSON` | DYSON SWARM | 1 | 14 / 7 | 210 | 601 | NEVER generated: Regulus' own (17.1.1's `FORM_DYSON`; the bench's area 13) |
+| 13 `RRBD_DERELICT` | DERELICT: 0 a warship, 1 a freighter, 2 a station | 3 | 10/2, 12/3, 13/4 | 88, 103, 176 | 719 | nobody yet (the bench's area 12) |
+| 14 `RRBD_DYSON` | DYSON SWARM | 1 | 14 / 3 | 166 | 601 | NEVER generated: Regulus' own (17.1.1's `FORM_DYSON`; the bench's area 13) |
 
-1,623 bytes of data in all (the op lists and their two indexes).
+1,513 bytes of data in all (the op lists and their two indexes; 1,623
+before 11.7.1's FAST pass).
 `T_TYP` is the tangent (4.12) a kind is drawn at in the tests and the
 bench - the prototype's typical size; a FORM is drawn at its body's own.
 
@@ -4112,10 +4175,11 @@ the sun's flare. A static kind; nothing animates off `RRSC_SEQ`.
 
 **R3D** (`r3_tpl`, in every build: R3DC, R3DH, R3DK, R3DP): `r3_bddraw`
 sends a kind >= `RRBD_TPL0` there. 617 bytes of code (the symbol span
-`r3_tpl` .. `r3_span`) plus the 1,623 bytes of tables, in each of the four
-builds; W2 42 -> 44KB at the largest occupant (rr3dk's need 45,055 of
-45,056: the next byte there grows the slot) and the launch claim 339KB
-of 454 (2.2, `rrbudget.py`). A paged build's `R3_LINE` (`r3_line`)
+`r3_tpl` .. `r3_span`) plus the tables (1,623 bytes when it landed), in
+each of the four builds; W2 42 -> 44KB at the largest occupant (rr3dk's
+need 45,055 of 45,056: the next byte there grows the slot) and the launch
+claim 339KB of 454 (2.2, `rrbudget.py`). After 11.7.1's FAST pass, on
+the tree as merged then (W2 45KB): rr3dk needs 45,161, 919 bytes idle. A paged build's `R3_LINE` (`r3_line`)
 reckons its line pieces through `r3_lapc` into `[r3_lfdst]`; a template's
 line points them at `r3_dvb` (free between ops) - left as `r3_lndraw`'s
 last frame set them, they wrote into R3D's own code and hung R3DK
@@ -4131,6 +4195,48 @@ and Hercules (COMPOSE), Hercules' own page (R3DK) and VGA (R3DP);
 `RREXACT_SHOTS=<dir>` keeps the glass after each kind's scene.
 `tests/unit/t_regulus_bdtpl.py` is the host half (the `t_regulus_bdtpl`
 row).
+
+#### 11.7.1 The FAST forms and THE FAST BUDGET (2026-12-08)
+
+FAST BACKDROPS is the 8088-class default (5.3) and the owner's bar is
+the fast NEBULA: every kind's FAST form at or under it on CGA, Hercules
+and VGA, mean and worst tenth (6.5.1 has the measurement). The FULL
+forms are untouched. What each FAST form is, and what it gave up against
+the FAST form it replaced:
+
+| kind | FAST now | lost against the FAST before |
+|---|---|---|
+| ringed giant | a lit hexagon planet and a flat diamond ring across it, both at 3/4 of FULL's size | the ring's back ellipse and hole, the planet's night half; a quarter of the size |
+| moon system | the planet as two half-polygons (lit and night, 4 corners each: `halves`), one moon disc | the planet's round outline (a PLAN's full N-gon) |
+| binary star | unchanged | - |
+| pulsar | the centre disc and ONE line each way | the second line of each beam (a beam's width) |
+| black hole | the accretion disc a flat diamond, the photon ring a white hexagon, the shadow a black hexagon in it | the disc's near half crossing the shadow; the round disc and ring |
+| shattered planet | TWO wedges and the core | the third wedge |
+| spiral galaxy | a violet hexagon and a white diamond core | the arm lines; the disc's roundness |
+| comet | unchanged | - |
+| rock field | unchanged | - |
+| derelict 0 (warship) | the hull and the broken stern | the dark tower block |
+| derelict 1 (freighter) | the spine and the red container | the cab and the dark end block |
+| derelict 2 (station) | the two rim arcs, two quads each | the hub and the drifting rim piece |
+| DYSON swarm | the star and the ring's NEAR half, two plates | the ring's far half (three plates) and one near plate |
+
+**THE FAST BUDGET.** R3D's cost of a template is mostly fixed (6.5.1):
+about 9k cycles a polygon, 0.8k a template point, paid every frame the
+kind is in view whether its pixels are on the glass or not - pixels and
+size are the smaller part. So a FAST list is held to
+`rrbdtpl.FAST_MAXPOLY` **4** polygons (a POLY or a DISC one, a PLAN
+two), `FAST_MAXPTS` **16** points (a POLY's corners, a DISC's centre, a
+LINE's two ends) and `FAST_MAXLINE` **2** lines; `rrbdtpl.selfcheck`
+(every `make`) refuses a FAST list over any of them, and
+`t_regulus_bdtpl` names each kind's load and carries the red arm (ringed's
+FULL ops masked FAST as well). The budget is necessary, not sufficient:
+the ringed giant met it at full size and was 46k a frame on Hercules
+against the nebula's 41k - a new FAST form is measured (`rrbench` with
+`-o neb=1`) against the fast nebula, as 6.5.1's were.
+
+A FAST POLY is convex like any other (11.7's table), which is why the
+ringed giant is two polygons and not one silhouette: the hull of a
+planet and its ring's tips is a lens.
 
 ## 12. The simulation (FLT) and STATE
 
