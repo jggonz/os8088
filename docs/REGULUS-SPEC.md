@@ -13018,7 +13018,7 @@ record keeps all three:
 |---|---|---|
 | seed | the row's 16-bit seed, `sysseed` (18.3) | `mix(gseed, node)` |
 | tier | **1** | the node's column |
-| faction | **0**: each station draws its owner | the faction of the node's sector |
+| faction | **0**: each station draws its owner | the node's PRIMARY, and its SECONDARIES (21.5, `GALVER` 3; the sector's holder until then) |
 | name | **none**: drawn from the stream | the node's name |
 | gates | **none**: one LANEGATE, plus a FARGATE one time in four | one per lane: (bearing, `'>'` + the lane's destination) |
 | rule set | **0** | 0 |
@@ -13034,11 +13034,11 @@ record keeps all three:
 | 12 | db the name's POI | unchanged: 0 |
 | 13 | db 0 | **db tier**, 0..7 (the row of `TIERS`) |
 | 14 | db 0 | **db faction**: the context's (0 means the stations drew their own) |
-| 15 | db 0 | **db rule set** (18.5) |
+| 15 | db 0 | **db rule set** (18.5) - *since `GENVER` 6 the system's JUMP FUEL ODDS, of 256 (21.10); 0 the tier's `jstock`* |
 
 - KESTREL is unchanged byte for byte, because all four bytes are 0 in it
   *(checked: group 1)*.
-- Seed 1234h's head is `52 53 01 0D 06 03 00 12 00 05 34 12 00 01 00 00` (GENVER 5; 04 under GENVER 4, 03 under GENVER 3, 02 under GENVER 2, 01 under GENVER 1).
+- Seed 1234h's head is `52 53 01 0D 06 01 00 1B 00 06 34 12 00 01 00 00` (GENVER 6: one table, SCALLYWAGS' - a standalone system - and a NEBULA's x1.5 on the open danger, 12h -> 1Bh; under GENVER 5 `... 06 03 00 12 00 05 ...`, its byte 9 04 under GENVER 4, 03 under GENVER 3, 02 under GENVER 2, 01 under GENVER 1).
 - A POI's byte 15 is a body's FORM since GENVER 5 (17.1.1); it was 0,
   reserved as the mission hook (18.5), before.
 
@@ -13349,7 +13349,7 @@ are:
 **All of these are NEUTRAL PLACEHOLDERS within KESTREL's range.** Rule
 set 0 means "what exists today".
 
-**The extension point is head byte 15, the RULE SET.**
+**The extension point is head byte 15, the RULE SET.** *(`GENVER` 6 spent byte 15 on the system's jump fuel odds, 21.10; a rule set, when one is built, takes a byte of its own.)*
 
 - A rule set is a block of these tables, and the code reads them through
   one base pointer.
@@ -13862,7 +13862,8 @@ The plan is the design; this subsection is the frame.
   - A node's SCAN shows its name, tier and owner, and the lane's length
     and transit time.
   - Scanned nodes are the current system, the systems one lane from it
-    (`FOG_SCAN_LANES` 1), and the visited systems.
+    (`FOG_SCAN_LANES` 1; the scanner's REACH since `GALVER` 3, 21.11), and
+    the visited systems.
   - REGULUS is always named.
   - An unscanned node is a dim dot (a 3-pixel plus on CGA). Its info
     lines say how many lanes away it is (`rrgal.scanned`, `node_info`).
@@ -14130,7 +14131,7 @@ The block is now **1,690 of its 1,728 bytes**. `RUN_KEPT` (`run_lane`,
 `new_run`'s, and the rest is scratch. The galaxy cache splits
 `galaxy_bytes` (node records, then names, `8 n` bytes each) at the two
 fields' fixed offsets, so a node's name is `run_names + 8 i` whatever `n`
-is. A node record is `db x, y, tier | sector << 4, faction, nb[4]` (0FFh:
+is. A node record is `db x, y, tier | sec2 << 4, primary | sec1 << 3 | froll << 6, nb[4]` (`GALVER` 3, 21.5; `tier | sector << 4, faction` until then; 0FFh:
 no lane), its lanes in the order `rrgal` appends them (the tree's in Prim's
 order, then the extra lanes').
 
@@ -14345,7 +14346,7 @@ gate's name after its '>', 7 letters at most), else the first neighbour.
 | the map | 256 x 128 at (4, 11), a map unit a pixel | 512 x 256 at (8, 22), a unit 2 pixels |
 | text | the small font, 6-row lines | the 8x8 font |
 | top line, row 2 | `gmap_top`: `GALAXY 2A17  NOMAR  JUMPS 0` - **the run's seed** (G-S15) | the same |
-| info lines | three, under the map: `node_info`'s | the same |
+| info lines | five (three until `GALVER` 3), under the map: `node_info`'s - the GALAXY SCAN, 21.11 | the same |
 | foot | `gmap_foot`: `ARROWS PICK  ENTER GO  ESC STAY` (choosing) or `ARROWS LOOK  M SYSTEM  G BACK` | the same |
 
 In order: the screen black; every lane (the current system's solid, a
@@ -14365,8 +14366,8 @@ drawn on page 0 alone and copied to page 1 (`nv_p1x`, `nv_scopy`, the
 viewfinder's N8 pattern); a step's few changes are drawn on both.
 
 **The fog** is 18.12's: scanned = the current node, its neighbours
-(`FOG_SCAN_LANES` 1) and `run_visited`. An unscanned node's info lines are
-`> UNSCANNED  N LANES AWAY` / `NO SCAN: NOT ON A LANE FROM HERE`; REGULUS
+(`FOG_SCAN_LANES` 1; the scanner's reach, 21.11) and `run_visited`. An unscanned node's info lines are
+`> UNSCANNED  N LANES AWAY` / `NO SCAN: BEYOND YOUR SCANNERS` (21.11); REGULUS
 is always named. Hops are breadth-first over `run_nodes` (`rrgal.hops`).
 
 **The choosing form** (*gone: 18.25.1*). At a gate in a run - HERE's action `IA_GATE` - the
@@ -14768,8 +14769,9 @@ lane's ARRIVAL (`nv_strand`, after the record is in place) NAV tests, purely
 - the tanks counting, the jump tank short of a lane, and **no station of the
 system arrived in still HAS jump fuel** (`rrship.sys_stocks`: each station's
 STOCK, `station_jamt` - `rrgal.mix(seed, poi)`, four of the station record's
-draws skipped and the fifth under its tier's `jstock` odds, or a
-REFINERY; never a pirate's; the home node's first station `jhome` lanes -
+draws skipped and the fifth under the SYSTEM's odds - the record's byte
+15, else its tier's `jstock` (`GENVER` 6, 21.10: the refinery and the
+pirate's rule retired); the home node's first station `jhome` lanes -
 past the lanes the run has BOUGHT there; the guest's `fu_sys` / `fu_stock`,
 `apps/regulus/rrfuel.inc`, SOURCE shared by NAV and SCR). *`RR_SIMVER` 37
 (19.18.10): the lanes bought are read off the RECORD - each station POI's
@@ -16745,8 +16747,8 @@ The ladders are keyed by `tools/rrfac.py`'s ids (`_F.F_MER` ...), and
 
 **THE REACH: every ladder is flown** (`GENVER` 4, `RR_SIMVER` 44). A row's
 faction 0 is "the system's own" (`rrnav.row_faction`): NAV's `nv_icpt`
-takes the system record's **byte 14**, its sector's holder (21.4,
-`rrgal.SECTOR_FACTIONS`), into the spawn record's faction byte before the
+takes the system record's **byte 14**, its PRIMARY (21.5; the sector's
+holder until `GALVER` 3), into the spawn record's faction byte before the
 ladder, the parley and the pilot read it. `rrgal.ENC_BASE`'s gate-lane
 table names faction 0 where it named THE FEDS, so the lane is patrolled
 by whoever holds the sector; the open and the belt stay SCALLYWAGS LOCAL
@@ -19070,12 +19072,13 @@ adapters - the demand by tier, the greyed choices equal to `rrtalk.page`,
 PAY's credits less V0 and the raider gone (`leave`), NO DEAL's engage and
 one fight counted.
 
-## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2)
+## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3)
 
 The design is `docs/plans/REGULUS-FACTIONS-PLAN.md` (waves F0-F6), approved
 by the owner on 2026-12-08: *"The factions sound great; good style! Klang
-is fine."* This section is the contract for what is BUILT (21.1-21.4, 21.6-21.8) and what is
-PREPARED but not built (21.5). Comedy lives in the
+is fine."* This section is the contract for what is BUILT (21.1-21.11; 21.5's areas since
+`GENVER` 6) and what is still only proposed (21.10's second table, 21.5's
+standing). Comedy lives in the
 factions' WORDS (the talks, the lines, the re-hails); the mechanics are
 plain.
 
@@ -19105,13 +19108,15 @@ templates and the map.) `rrfac.relation(a, b)` is the plan's relations
 table (2 allied .. -2 war); nothing reads it yet (standing, 21.5).
 
 **The galaxy** (`GALVER` 2): six sectors, one HELD by each faction
-(`SECTOR_FACTIONS` 1, 2, 4, 3, 5, 6) - `rrgalg.inc`'s `G_CEN` moved to
-`GW + 482` (24 bytes; `rrnav.asm` asserts it inside `run_work`), GW+416's
-16 bytes free. `GENVER` 3: the Org's and the Klang's stations take their
+(`SECTOR_FACTIONS` 1, 2, 4, 3, 5, 6). *`GALVER` 3 retired the sectors:
+every node rolls its own primary and secondaries (21.5); `G_CEN`'s 24
+bytes at `GW + 482` are `G_OTH`'s 6 (the factions a secondary is drawn
+from).* `GENVER` 3: the Org's and the Klang's stations take their
 models. Every galaxy and every generated system moved: the recordings were
 remade (`RR_SIMVER` 41). `GENVER` 4 (`RR_SIMVER` 44, 19.9.4): the gate
 lane's encounter rows are faction 0, the sector's holder, so every
-faction's ladder is flown.
+faction's ladder is flown. `GENVER` 6 (21.5): the tables are the system's factions'
+areas, and the record's byte 15 its jump fuel's odds (21.10).
 
 ### 21.2 The pilots (`RR_SIMVER` 43)
 
@@ -19213,34 +19218,91 @@ encounters that open them are REGULUS-PLAN row 22's.
 
 The scan's FACTION field and `{FACTION}` (the word), the map's line, the
 station's model, its hail and re-hail, the interceptor's pilot, its name on
-the hail line, its parley. The stations' scan text (template variant 2)
+the hail line, its parley. Since `GENVER` 6 a non-station POI's FACTION is its
+AREA's (21.5: POI byte 10), and the galaxy scan names a node's primary and
+secondaries (21.11). The stations' scan text (template variant 2)
 reads `<NAME> OVER <PARENT>: A STATION OF <FACTION>.`.
 
-### 21.5 Faction AREAS - prepared, not built
+### 21.5 Faction AREAS (`GENVER` 6, `GALVER` 3) - built
 
-The plan's 5.2, pinned here so the wave that builds it has a contract.
-**No per-system storage**: a generated system's areas are a function of its
-seed and its node, recomputed by GEN like everything else in it.
+The owner (2026-12-08): *"a system is primarily one faction, but may have
+other factions in it. Each system is randomly a faction primary... we don't
+have enough map for there to be sets of factions in a row."* So there are
+no sectors. **No per-system storage**: a generated system's areas are a
+function of its node's roll and its seed, recomputed by GEN like
+everything else in it, the same in `rrgal` and in NAV (`rrgen.inc`,
+`rrgalg.inc`; `t_regulus_genmod`, `t_regulus_galmod`).
 
-- **The node's factions**: a galaxy node has an OWNER (its sector's holder,
-  `nd['faction']` today) and, on a node whose lanes reach another sector, a
-  SECOND faction - the neighbour sector with the most lanes into it, ties
-  to the lower id (`rrgal`: a `faction2` field of the node context, one
-  byte of the RUN block's node record, `GALVER` 3).
-- **Areas over GEN's zones**: each danger zone (18.4) is the owner's or, on
-  a contested node, the second's - `mix(sysseed, 100 + zone) & 3 == 0`
-  gives the second a zone (about a quarter), and the zone's encounter table
-  is that faction's rows. A station is the owner's unless it stands in the
-  second's zone. THE ORG's stations spread one per system into any
-  non-Klang node whose `mix(sysseed, 7) & 7 == 0` (its megastores), and THE
-  KLANG hold the border nodes of their sector (a node with a lane to
-  another sector).
-- **What a scan tells**: a zone's faction (the scan's FACTION field on a
-  zone marker, the word), a station's (as today), a contested system on
-  the map (the second word after a `/`, at most 10 cells each). A scan
-  never tells standing; the talk does (REFUSED, `ifrep`).
-- **Standing** (`rep`, Phase 4b) moves by faction and spreads by
-  `rrfac.relation`: an ally of the wronged dislikes you by half.
+**THE NODE'S ROLL** (`rrgal.node_roll`, NAV's `g_fin`). Every node draws,
+from its own stream `Stream(mix(gseed, node) ^ NODE_SALT)` (`NODE_SALT`
+4641h), six draws in this order:
+
+| draw | what | odds |
+|---|---|---|
+| `range(6)` | the PRIMARY, `1 +` it: MERIDIAN .. THE KLANG | 1 in 6 each |
+| `range(8)` | how many SECONDARIES, `NSEC` | none 1/8, one 1/2, two 3/8 |
+| `range(5)` | the first secondary, of the five other factions in id order | 1 in 5 each |
+| `range(4)` | the second, of the four left | 1 in 4 each |
+| `range(16)` | the TIER's delta on the column, `TIER_DELTA` | -2 1/16, -1 4/16, 0 6/16, +1 4/16, +2 1/16 |
+| `range(4)` | the jump-fuel roll (21.10) | 0..3 |
+
+The secondaries' draws are made whatever `NSEC` says, so the stream is one
+shape. The tier is the column plus the delta, held to `0..7`; columns 0
+and 1 (`TIER_NOUP`: home and its neighbours) never roll UP and columns 6
+and 7 (`TIER_NODOWN`: Regulus' approach) never roll DOWN. Measured over
+30 galaxies, 837 nodes: primaries 14.8-18.0% each, no galaxy missing a
+faction; secondaries none 79, one 440, two 318; tiers by column - col 0
+all tier 0; col 1 0/1 23/75; col 2 0..4; col 3 1..5; col 4 2..6; col 5
+3..7; col 6 6/7 70/33; col 7 all 7.
+
+The node record (18.17's `run_nodes`, 8 bytes, regenerated not saved) is
+`db x, y, tier | sec2 << 4, primary | sec1 << 3 | froll << 6, nb[4]`
+(a secondary 0: none). The system record's head byte 14 is the primary.
+
+**THE AREAS** (`rrgal.context` / `generate` step 8; `rrgen.inc`'s zones).
+A system's encounter TABLES are its factions': table 0 the primary's,
+table k the k'th secondary's. The zones (18.4, first match) are owned:
+
+| zone | its owner |
+|---|---|
+| the home patrol | its station's faction |
+| the belt ring | the first secondary (none: the primary) |
+| the gate lane | THE FEDS where they are a faction of the system, else the primary |
+| another station's patrol | its station's faction |
+| the inner disc | the primary |
+| open space | the primary |
+
+A secondary that owns no zone after that takes the gate lane, else the
+inner disc, while the primary holds it. **A station is the primary's**
+unless it is a non-home station `k` (in record order) with `k` < the
+secondaries' count and `mix(seed, 5300h + k) & SEC_STATION` (3) not zero
+(3 in 4): then it is the `k`'th secondary's, and so is its patrol - *a
+secondary may own a station inside its area*. The home's first station is
+always the primary's. A station's faction decides its hail (21.3) and its
+model (21.1).
+
+**Where areas overlap either faction interdicts.** A secondary's area lies
+in the primary's system, so its table has four rows: `ENC_SECOND` (96 /
+72 / 24 by ladder slot 0 / 2 / 1) and a fourth, `ENC_OVERLAP` 64, the
+PRIMARY's fighters. The primary's table is `ENC_PRIMARY` (128 / 96 / 32)
+and an empty row. The tier's `shift` moves weight from row 0 to row 1 as
+before. The interdicting faction's ladder and pilot are the row's
+(19.9.4, 21.2): the area you are in picks them. A STANDALONE system
+(SETUP's, no galaxy, faction 0) has one table, SCALLYWAGS' (`STANDALONE_FAC`).
+
+**POI BYTE 10 - THE FACTION OF A POI'S AREA (the field another wave reads).**
+A station's byte 10 is its owner (as before). **Every other POI's byte 10
+is now the faction of the zone it lies in** - its table's row 0 faction
+(`rrnav.zone_of`), open space the primary - so the system map, a scan or
+a hail can name who holds the place without a zone walk. `rrgen.inc`'s
+`rg_zfac` (DL a zone, 0FFh open -> AL its faction) is the guest's.
+
+**What a scan tells**: a POI's faction word (17.12.1's FACTION field), the
+galaxy scan's primary and secondaries (21.11). Standing (`rep`, Phase 4b)
+is still not built; `rrfac.relation` waits for it.
+
+Nothing here is kernel-dependent: it is the game's own generator, the same
+bytes on kern_big, kern_small and kern_mega.
 
 ### 21.6 The portraits' source: `tools/rrfacegen.py`
 
@@ -19393,3 +19455,129 @@ seeds re-found), `t_regulus_nav` (`nv_pilots` and `nv_pnames` in the
 assembled NAV), `t_regulus_sim` (the recordings remade at 40),
 `rrtalk --check` (drafts too), `rrfacegen --check`, `rrface --selfcheck`
 (18 pilots).
+
+### 21.10 A system's FEATURES: what they do, and JUMP FUEL's odds (`GENVER` 6)
+
+Until `GENVER` 6 a star's or a planet's FORM (17.1.1: binary, pulsar,
+black hole, ringed, moons, shattered), a ROCK FIELD, a DERELICT, a COMET
+and a NEBULA changed the picture, the panel's text and a local thing's
+radius, and **nothing in the tick tested one**; salvage goes by KIND (any
+belt, any wreck), never by form. Three now have an effect, every number
+here provisional and in ONE place - `rrgal`'s constants, emitted to the
+guest (`rrgent.inc`, `rrnav.inc`), so host and guest read one source:
+
+| feature | effect | drawback / benefit | bytes (guest) | touches |
+|---|---|---|---|---|
+| **NEBULA** (the system has one; the tier's `neb` odds) | every zone's danger and open space's `+ danger >> NEB_DANGER_SH` (x1.5): more interdictions - the pirates have a place to hide | drawback | NAV +27 (`rrgen.inc`, one pass over the zones) | GEN's danger bytes, so NAV's interception odds (17.6) |
+| **ROCK FIELD** (the belt's form; `xbelt`) | the belt ring's danger `>> ROCKS_DANGER_SH` (halved): the rocks are cover | benefit | NAV +25 (the belt found, its form tested) | GEN's ring danger |
+| **PULSAR** (the star's form; `xstar`, a third of its forms) | **every scan is refused** in that system: `RF_SCANJAM`, `SCANS JAMMED: PULSAR` | drawback | SCR +26 (`nv_jammed`, two tests) | SCR's S key (`nv_kscan`), the dwell's compact scan; the system map's short scan reads the same test |
+
+**THE JAM FLAG, for every scan path**: a system's scans are jammed when its
+STAR - POI 0 of the record - has the pulsar form: **POI 0's byte 15, low
+nibble, `== RRBD_PULSAR` (7)**. `rrgal.scans_jammed(sy)` is the host's;
+SCR's **`nv_jammed`** (`rrnavp2.inc`: ZF=1 jammed, every register kept) is
+the guest's, and is the one test a scan path asks. The S key refuses with
+`NVRF_SCANJAM` (21; `RF_TEXT` 'SCANS JAMMED: PULSAR', 20 cells); the
+dwell's compact scan does not open. `t_regulus_galmap` holds `nv_jammed`
+equal to `scans_jammed` over 480 systems (red arm: another form).
+
+**Proposed, not built** (each needs a subsystem or a record change):
+
+| feature | proposal | drawback / benefit | cost | touches |
+|---|---|---|---|---|
+| BINARY STAR | the shields recharge faster in the system | benefit | FLT: a byte flag in the system block, a shift in the recharge | FLT, the spawn block |
+| BLACK HOLE | a lane out costs one more jump fuel, or the ship drifts toward it | drawback | NAV: the lane's fuel; a drift is a new force | NAV, `route_fuel` |
+| RINGED GIANT / MOONS | one more station's chance | benefit | GEN reordered (the forms are drawn after the stations) | GEN, every record |
+| COMET | a salvage take while near it | benefit | the salvage KIND table grows a kind | SCR's salvage, rrsim |
+| DERELICT | an ambush zone of its own | drawback | a zone (the record's six are spoken for) | GEN's zone cap |
+| SHATTERED | its belt's salvage doubled | benefit | the salvage take by form | SCR, rrsim |
+
+**JUMP FUEL'S ODDS** (the galaxy's shortage; the owner's "jump fuel
+rare"). A station stocks jump fuel when its fifth draw (18.20.1) is under
+the SYSTEM'S odds: **the record's head byte 15** (`RRST_SYS + 15`, was
+the rule set, always 0), else - KESTREL and SETUP's systems, byte 15 0 -
+the tier's `jstock` as before. A node's odds are `FUEL_ODDS[class]` (1, 12,
+24, 40, 60, 84, 112, 144 of 256), its class `(tier >> 1) + FUEL_FAC[primary]
++ froll - 1` held to 0..7, `FUEL_FAC` by faction id (0, MERIDIAN +1, GORSE
+CO +2, SCALLYWAGS -2, THE FEDS 0, THE ORG +1, THE KLANG 0). **The refinery
+no longer always stocks and a pirate's station no longer never does**: the
+system's odds decide every station; a refinery that stocks holds `jref`
+(6) lanes more. The HOME node's first station keeps `jhome`. Over 837
+nodes the class spread is 167 / 115 / 142 / 165 / 118 / 83 / 40 / 7, and a
+system's chance of any stocking station: mean 22%, median 18%, 151 at
+under 1%. *For the tutorial: jump fuel is scarce across the galaxy - buy
+it where you see it, and read the galaxy scan's FUEL before a lane.*
+`rrship.station_rec` / `station_jamt` (`fodds`), NAV's and SCR's `fu_stock`
+(`rrfuel.inc`) and STN's `st_srec` read byte 15 alike.
+
+### 21.11 THE GALAXY SCAN (`GALVER` 3; normative: `rrgal.node_info`, `scan_reach`, `scan_tier`, `scan_fuel`, `scan_lines`; SCR's `nv_ginfo`)
+
+**The scanner's REACH**, in lanes: `1 +` the hull's `sensor` (`rrship`:
+the LANTERN 1, every other hull 0) `+` 1 a MASTHEAD fitted (a utility
+slot holding `U_MASTHEAD`), at most `SCAN_REACH_MAX` 3 (`rrgal.scan_reach`;
+SCR reads the run's ship record at `nv_gopen`, `nv_greach`). A node is
+SCANNED when it is visited, or `reach` lanes or fewer from here
+(`rrgal.scanned`); visited systems stay known. Every other node is
+unscanned: its lines say how far it is and nothing of what is there.
+
+**The five info lines** under the map (18.19's three became five; the foot
+moved to line 5, `GM_FOOT`):
+
+| line | scanned (here, or in reach, or visited) | unscanned |
+|---|---|---|
+| 0 | `> NAME  DANGER d  PRIMARY[  ALSO SEC1[, SEC2]]` | `> UNSCANNED  n LANES AWAY` (`REGULUS` for the goal) |
+| 1 | `STATIONS lo[-hi]  FUEL f%  SALVAGE s%` | `NO SCAN: BEYOND YOUR SCANNERS` (`THE GOAL`) |
+| 2 | `REPAIR r%  REARM r%  OUTFIT o%  MARKET m%` | (blank) |
+| 3 | `NEBULA n%  PULSAR p%  ROCK FIELD k%` | (blank) |
+| 4 | `YOU ARE HERE`, `LANE L  s S`, or `[VISITED  ]n LANES AWAY` - then `m HOPS TO REGULUS` and, in a run with the tanks counting, `  JUMP FUEL c/h` (18.20.1) | `m HOPS TO REGULUS` and the fuel |
+
+**DANGER** is the tier the node rolled (21.5), 1..8 - honest, the number
+the generator uses. **Every percentage is a FORECAST worked out from the
+generator's own odds for that tier (and fuel class), never read off the
+system** - a scan says what is likely, and the system is one draw of it
+(`rrgal.scan_tier`, `scan_fuel`, rounded half up):
+
+- STATIONS: the tier's `st` span (the planets' cap can only lower it);
+- a SERVICE: the chance at least one station offers it, the count uniform
+  on the span, each station's odds `rrship.STN_NUM`'s `odds_<service>`;
+- FUEL: the chance at least one station stocks jump fuel, its odds
+  `FUEL_ODDS[class]` (21.10);
+- NEBULA the tier's `neb`; PULSAR `xstar` times the pulsar's share of
+  `range(3)` (85/256); ROCK FIELD `belt x xbelt`; SALVAGE (something to
+  mine or strip: a belt or a wreck) `1 - (1 - belt)(1 - wreck)`.
+
+The HOME system reads 100% for fuel and every service: its first station
+has everything. The values, by tier (stations, REPAIR, REARM, OUTFIT,
+MARKET, NEBULA, PULSAR, ROCK FIELD, SALVAGE) and fuel by class:
+
+| tier | stations | REP | ARM | OUT | MKT | NEB | PUL | ROCK | SALV | FUEL by class 0..7 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2-3 | 100 | 98 | 90 | 99 | 38 | 3 | 16 | 67 | 0 11 22 34 48 62 75 86 |
+| 2 | 2-3 | 100 | 98 | 90 | 99 | 50 | 3 | 21 | 81 | (as 1) |
+| 3 | 1-3 | 98 | 92 | 81 | 95 | 50 | 4 | 23 | 84 | 0 9 18 28 40 52 65 76 |
+| 4 | 1-2 | 97 | 89 | 74 | 93 | 56 | 5 | 30 | 91 | 0 7 14 22 32 44 56 69 |
+| 5 | 1-2 | 97 | 89 | 74 | 93 | 63 | 6 | 38 | 95 | (as 4) |
+| 6 | 1-2 | 97 | 89 | 74 | 93 | 69 | 7 | 44 | 97 | (as 4) |
+| 7 | 1 | 94 | 81 | 63 | 88 | 75 | 8 | 53 | 99 | 0 5 9 16 23 33 44 56 |
+| 8 | 1 | 94 | 81 | 63 | 88 | 81 | 9 | 59 | 99 | (as 7) |
+
+(`rrgal.py --scan` is not a mode: the table is `scan_tier` and
+`scan_fuel` printed; `rrnav.inc`'s `nv_gstier` and `nv_gsfuel` are those
+bytes, emitted, so the guest holds the same numbers.)
+
+**The guest** (SCR, `rrgmap.inc`): the stat lines are `SCAN_TPL`'s
+templates, emitted as `nv_gstpl` - a byte 1..11 a value of the scan's
+vector (`rrgal.scan_values`, SCR's `nv_gsv`), 10h the stations' span -
+expanded by `nv_ginfo` and by `rrgal.scan_lines` alike, so the words exist
+once. The fuel class is recomputed from the node record (`nv_gffac`). The
+widest line is 62 cells (`nv_gtb` holds 63 and its NUL): CGA's and VGA's
+small font fits 80 in the line, Hercules' 8x8 font 64.
+
+**The redraw**: a selection step is the XOR square twice and the five
+info lines (five opaque `nv_gtext` lines, was three) - the map is never
+redrawn. Rows: CGA/VGA the lines at 143, 150 .. 171 (pitch 7), the foot
+at 178, to row 184 of 200; Hercules 282, 293 .. 326 (pitch 11), the foot
+at 337, to row 345 of 348.
+
+**What a scan never tells**: which station offers what (the dock does),
+standing (21.5), or the system's own draw of anything above.

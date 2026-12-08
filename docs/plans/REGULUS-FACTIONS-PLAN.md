@@ -1087,6 +1087,23 @@ retired.
 
 ### 5.2 Areas in a generated system - no per-system storage
 
+> **Built, by a different route (`GENVER` 6, `GALVER` 3; REGULUS-SPEC
+> 21.5, 21.10, 21.11).** The owner (2026-12-08): *"a system is primarily
+> one faction, but may have other factions in it. Each system is randomly
+> a faction primary... we don't have enough map for there to be sets of
+> factions in a row."* So the sectors are gone: every node rolls a
+> PRIMARY and none, one or two SECONDARIES. Areas are the zones as point 3
+> says (the belt the first secondary's, the gate lane the FEDS' where
+> present, a station's patrol its station's), but no CONTESTED zone is
+> added: a secondary's table carries a fourth row of the primary's
+> fighters, so where a secondary's area lies - always inside the
+> primary's system - either faction interdicts. Both open items below are
+> closed: no galaxy lacks a faction (30 galaxies measured), and the gate
+> lane is the FEDS' where present. The map's per-zone outlines and
+> `HELD BY` line are not built; the list rows carry the faction's letter
+> (REGULUS-SPEC 17.12.1) and POI byte 10 is the area's faction for any
+> reader. The text below is the proposal as written.
+
 The owner's *"present in generated systems, in overlapping areas"*, built
 from what the generator already makes (REGULUS-SPEC 18.4 step 8: up to 8
 ZONES, first match, each naming one of up to 4 ENCOUNTER TABLES of 4

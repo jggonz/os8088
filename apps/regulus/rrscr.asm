@@ -236,6 +236,7 @@ sc_frame:
 
 ; --- data: rrnav.py's tables and the pack, the TEXT part's labels, R3D's
 ; geometry; then the screens themselves -------------------------------------
+%define NV_GSCAN 1                 ; (21.11) the galaxy scan's tables: SCR's alone
 %include "rrnav.inc"
 %include "rrgeom.inc"
 %include "rrtext.inc"
@@ -430,7 +431,8 @@ nv_gi       equ nv_gmask + 1        ; db, db, db: loops' nodes
 nv_gj       equ nv_gi + 1
 nv_gb       equ nv_gj + 1
 nv_gpt      equ nv_gb + 1           ; db the info lines' pitch
-nv_gqh      equ nv_gpt + 1          ; db, db: the queue's head and tail
+nv_greach   equ nv_gpt + 1          ; db the scanner's reach, lanes (21.11)
+nv_gqh      equ nv_greach + 1       ; db, db: the queue's head and tail
 nv_gox      equ nv_gqh + 2          ; dw, dw: the map's corner
 nv_goy      equ nv_gox + 2
 nv_gw       equ nv_goy + 2          ; dw a line's bytes
@@ -452,7 +454,8 @@ nv_gdat     equ nv_gerr + 2         ; 32: the hops from here
 nv_gdist    equ nv_gdat + 32        ; 32: ...from the selection
 nv_gq       equ nv_gdist + 32       ; 32: the queue; the candidates
 nv_gtb      equ nv_gq + 32          ; 64: a line being made
-nv_xdst     equ nv_gtb + 64         ; db THE EXPANDER's gate: its node, 0FFh
+nv_gsv      equ nv_gtb + 64         ; 11: THE SCAN's values (21.11, rrgal.scan_values)
+nv_xdst     equ nv_gsv + 11         ; db THE EXPANDER's gate: its node, 0FFh
 nv_xsec     equ nv_xdst + 1         ; dw ...its lane's transit
 nv_xdn      equ nv_xsec + 2         ; 9: ...its name
 ; THE COMPACT SCAN (17.12, the cockpit's part 2)

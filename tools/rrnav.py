@@ -886,8 +886,8 @@ assert all(S.SHIP_NAMES.index(n) >= S.CIVIL_FIRST for v in CIVIL_TRAFFIC.values(
 
 def row_faction(row, sy):
     """An encounter row's faction (RR_SIMVER 44, REGULUS-SPEC 19.9.4): its
-    own, or for 0 - "the system's own" - the system record's byte 14, the
-    sector's holder (rrgal SECTOR_FACTIONS, 21.4); KESTREL's is 0, so a 0
+    own, or for 0 - "the system's own" - the system record's byte 14, its
+    PRIMARY (rrgal node_roll, 21.1); KESTREL's is 0, so a 0
     row there stays faction 0 (no ladder, the scavengers' pilots)."""
     return row[1] or (sy.get('faction', 0) & S.SPAWN_FMASK)
 
@@ -2207,6 +2207,8 @@ RF_SALVAGED = 18                # a debris field's load into the hold (RR_SIMVER
 RF_TEXT += ['SCRAP SALVAGED']   # REGULUS-SPEC 12.10.9): SCR's; HOLD FULL its refusal
 RF_NOSALV, RF_MINED = 19, 20    # (RR_ABI 96, 12.10.10) the SALVAGE KEY with nothing
 RF_TEXT += ['NOTHING TO SALVAGE', 'ROCK MINED']     # to work; a belt's take
+RF_SCANJAM = 21                 # (21.10) a PULSAR's system: every scan refused
+RF_TEXT += ['SCANS JAMMED: PULSAR']     # (the S key, the system map's short scan)
 # THE SALVAGE KEY's OFFER on the message line (NAV's FRAME, 12.10.10): a
 # debris field with a load to take, else here's wreck or belt not worked
 # this run (rrship.work_take) - the key, then what it does
@@ -3380,7 +3382,7 @@ def emit_tick():
           ('NVRF_NOCHART', RF_NOCHART), ('NVRF_NOHOLD', RF_NOHOLD),
           ('NVRF_CONTACT', RF_CONTACT), ('NVRF_TAKEN', RF_TAKEN),
           ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH), ('NVRF_NOHELP', RF_NOHELP),
-          ('NVRF_SALVAGED', RF_SALVAGED), ('NVRF_NOSALV', RF_NOSALV), ('NVRF_MINED', RF_MINED),
+          ('NVRF_SALVAGED', RF_SALVAGED), ('NVRF_NOSALV', RF_NOSALV), ('NVRF_MINED', RF_MINED), ('NVRF_SCANJAM', RF_SCANJAM),
           ('NV_IA_SALVAGE', IA_SALVAGE),
           ('NVRF_NOJFUEL', RF_NOJFUEL),
           ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),
@@ -3448,6 +3450,26 @@ def emit_tick():
     L.append('nv_fname:')
     for t in FACTIONS:
         L.append("    db '%s', 0" % t)
+    # (21.11) THE GALAXY SCAN's tables - SCR's alone (rrscr.asm defines
+    # NV_GSCAN): rrgal's scan_tier by tier, scan_fuel by tier and fuel class,
+    # the stat lines' templates, the reach's terms (rrship's SENSOR by class,
+    # the MASTHEAD's id)
+    import rrgal as _G
+    L.append('%ifdef NV_GSCAN')
+    L.append('NV_GSMAX           equ %d' % _G.SCAN_REACH_MAX)
+    L.append('NV_GSPAN           equ %d' % _G.SCAN_SPAN)
+    L.append('NV_GUMAST          equ %d' % _SH.U_MASTHEAD)
+    L.append('NV_GNCLASS         equ %d' % _SH.CLASS_N)
+    rows('nv_gstier', [v for t in range(len(_G.TIERS)) for v in _G.scan_tier(t)], 'db', 10)
+    rows('nv_gsfuel', [_G.scan_fuel(t, c) for t in range(len(_G.TIERS))
+                       for c in range(len(_G.FUEL_ODDS))], 'db', 8)
+    rows('nv_gsens', [c['sensor'] for c in _SH.CLASSES], 'db', 8)
+    rows('nv_gffac', [f & 0xFF for f in _G.FUEL_FAC], 'db', 8)   # (rrgal.fuel_class)
+    L.append('nv_gstpl:')
+    for t in _G.SCAN_TPL:
+        L.append('    db ' + ', '.join(str(ord(ch)) if ord(ch) < 32 else "'%s'" % ch
+                                       for ch in t) + ', 0')
+    L.append('%endif')
     nb = []
     for ush, vsh, r, mat, shade in S.NEB_BLOBS[0]:
         nb += [ush, vsh, r & 0xFF, r >> 8, S.MAT_IDS[mat] * 8 + shade]
@@ -3848,7 +3870,7 @@ def fuel_proofs():
                     _, ev = r.step(0)
                     if ev.event and ev.event[0] == 'lanearrive':
                         break
-                stocks = _SH.sys_stocks(system_bytes(r.sy), to == g['home'])
+                stocks = _SH.sys_stocks(rrgal.system_bytes(r.sy), to == g["home"])
                 want = nv.jfuel < LANE_FUEL and not stocks
                 assert ev.strand == want == bool(NavView(r.st.nav).flags & NVF_STRAND), ('e', gs, to)
                 seen.add('strand' if want else 'stocks' if nv.jfuel < LANE_FUEL else 'fuel')

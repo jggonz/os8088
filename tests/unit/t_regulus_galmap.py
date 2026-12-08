@@ -57,7 +57,8 @@ import t_regulus_genmod as T                                # noqa: E402
 from unicorn import UC_HOOK_CODE                            # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS,  # noqa: E402
                                UC_X86_REG_DS, UC_X86_REG_DX, UC_X86_REG_ES,
-                               UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS)
+                               UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS,
+                               UC_X86_REG_EFLAGS)
 
 K = T.K
 SYS = K["RRST_SYS"]
@@ -118,7 +119,7 @@ CELLS = ("nv_gsel", "nv_gat", "nv_gtb", "nv_greg", "nv_gn", "nv_gdat", "nv_gring
 class Map(T.Scr):
     def __init__(self, img, text, lst):
         self.off = {n: lst.label(n) for n in STUBS + ("nv_gopen", "nv_gstep", "nv_ginfo",
-                                                      "nv_gring", "nv_fdock")}
+                                                      "nv_gring", "nv_fdock", "nv_jammed")}
         self.cell = {n: lst.bss(n) for n in CELLS}
         im = bytearray(img)
         for n in STUBS:
@@ -145,6 +146,11 @@ class Map(T.Scr):
         mu.emu_start((T.MOD << 4) + self.off[name], (T.MOD << 4) + RET, count=5000000)
         return mu.reg_read(UC_X86_REG_AX) & 0xFF
 
+    def zf(self, name):
+        """near(name) -> ZF on its return"""
+        self.near(name)
+        return bool(self.mu.reg_read(UC_X86_REG_EFLAGS) & 0x40)
+
     def peek(self, name):
         return self.mu.mem_read((T.MOD << 4) + self.cell[name], 1)[0]
 
@@ -153,6 +159,11 @@ class Map(T.Scr):
 
 
 FUEL = [None]           # (F1) a run's jump tank: the tanks counting, else None
+SHIP = [0, 0, 0]        # (21.11) the run's ship: class, utility slots (the reach)
+
+
+def reach():
+    return G.scan_reach(SHIP[0], SHIP[1:])
 
 
 def state(scr, g, blk, path, run=True):
@@ -161,6 +172,9 @@ def state(scr, g, blk, path, run=True):
     at = path[-1]
     b = bytearray(blk)
     b[K["RRRN_NODE"]] = at
+    sh = K["RRRN_SHIP"]
+    b[sh + K["RRSH_CLASS"]] = SHIP[0]
+    b[sh + K["RRSH_UTIL"]:sh + K["RRSH_UTIL"] + 2] = bytes(SHIP[1:])
     struct.pack_into("<H", b, K["RRRN_JUMPS"], len(path) - 1)
     vis = 0
     for v in path:
@@ -205,7 +219,7 @@ def mapcheck(scr, seeds, deep=True):
             scr.near("nv_gopen")
             got = scr.lines
             sel = G.gmap_start(g, at)
-            want = ([G.gmap_top(g, at, len(path) - 1)] + G.node_info(g, vis, at, sel, FUEL[0])
+            want = ([G.gmap_top(g, at, len(path) - 1)] + G.node_info(g, vis, at, sel, FUEL[0], reach())
                     + [G.gmap_foot()])
             n += 1
             gs = scr.peek("nv_gsel")
@@ -226,7 +240,7 @@ def mapcheck(scr, seeds, deep=True):
                         return bad, n
                 scr.poke1("nv_gsel", s)
                 scr.near("nv_ginfo")
-                w = G.node_info(g, vis, at, s, FUEL[0])
+                w = G.node_info(g, vis, at, s, FUEL[0], reach())
                 n += 1
                 if scr.lines != w:
                     bad.append("seed %04X at %d sel %d: %r != %r" % (seed, at, s, scr.lines, w))
@@ -303,6 +317,22 @@ def ring(scr, seeds):
                                             title, got, want))
                         return bad, n
     return bad, n
+
+
+def jam(scr):
+    """-> (what differs, systems, jammed)"""
+    bad, n, y = [], 0, 0
+    for t in range(len(G.TIERS)):
+        for k in range(60):
+            sy = G.generate(G.context((k * 7919 + t * 131) & 0xFFFF, tier=t))
+            b = G.system_bytes(sy)
+            scr.poke(SYS, b + bytes(512 - len(b)))
+            got, want = scr.zf("nv_jammed"), G.scans_jammed(sy)
+            n += 1
+            y += want
+            if got != want:
+                bad.append("seed %04X tier %d: guest %s rrgal %s" % (sy["seed"], t, got, want))
+    return bad, n, y
 
 
 STATS = {}
@@ -393,7 +423,7 @@ def main():
               "page (gate_fuel_text) equal rrgal, %d + %d cases" % (jf, fn, rn2),
               "; ".join((fb + rb2)[:2]))
     keep = G.node_info              # RED ARM (fuel): a reference that forgets
-    G.node_info = lambda g_, v_, a_, s_, jf=None: keep(g_, v_, a_, s_)    # the
+    G.node_info = lambda g_, v_, a_, s_, jf=None, r_=1: keep(g_, v_, a_, s_, reach=r_)  # the
     try:                            # fuel must part from the module
         fb, _ = mapcheck(scr, seeds[:1])
     finally:
@@ -401,6 +431,41 @@ def main():
     check(fb, "RED ARM: with a tank of 40 a reference with no JUMP FUEL parts from the map",
           "if not, the fuel lines compare nothing")
     FUEL[0] = None
+    # THE SCANNER'S REACH (21.11): the LANTERN 2 lanes, with a MASTHEAD 3,
+    # a WREN with one 2 - the scan lines past the first lane equal rrgal's
+    import rrship as SH
+    for sh in ([SH.CLASSES.index(next(c for c in SH.CLASSES if c["name"] == "LANTERN")), 0, 0],
+               [6, SH.U_MASTHEAD, 0], [0, 0, SH.U_MASTHEAD], [6, SH.U_MASTHEAD, SH.U_MASTHEAD]):
+        SHIP[:] = sh
+        sb, sn = mapcheck(scr, seeds[:4])
+        check(not sb, "ship %r: reach %d - the map's info lines equal node_info's, %d cases"
+              % (sh, reach(), sn), "REGULUS-SPEC 21.11: " + "; ".join(sb[:1]))
+    SHIP[:] = [6, SH.U_MASTHEAD, 0]
+    keep = G.scan_reach             # RED ARM (reach): a reference whose scanner
+    G.scan_reach = lambda c_=0, u_=None: 1      # reaches one lane must part
+    try:
+        sb, _ = mapcheck(scr, seeds[:2])
+    finally:
+        G.scan_reach = keep
+    SHIP[:] = [0, 0, 0]
+    check(sb, "RED ARM: a LANTERN with a MASTHEAD against a one-lane reference parts from the map",
+          "if not, the reach compares nothing")
+    # (21.10) A PULSAR'S SYSTEM: nv_jammed's ZF is rrgal.scans_jammed, over
+    # every tier's systems - jammed ones among them
+    jb, jn, jy = jam(scr)
+    check(not jb and 0 < jy < jn, "nv_jammed equals rrgal.scans_jammed over %d systems (%d "
+          "jammed)" % (jn, jy), "REGULUS-SPEC 21.10: " + "; ".join(jb[:1]))
+    a = lst.label("nv_jammed")
+    k = img.find(bytes([0x3C, K["RRBD_PULSAR"]]), a, a + 24)    # cmp al, RRBD_PULSAR
+    if check(k > 0, "nv_jammed's `cmp al, RRBD_PULSAR` is where the red arm looks",
+             "the red arm would patch nothing"):
+        red = bytearray(img)
+        red[k + 1] ^= 1
+        rs = Map2(bytes(red), text, lst)
+        rs.call(K["RRV_INIT"])
+        jb, _, _ = jam(rs)
+        check(jb, "RED ARM: a jam test for another form DIFFERS from scans_jammed",
+              "if not, the jam compares nothing")
     xb, xn = gates(scr, seeds[:6])
     check(STATS.get("stations", 0) > 50 and 0 < STATS.get("jump", 0) < STATS["stations"],
           "(F1) the expander's stations' FUEL line equals rrgal: %r - both stocks seen" % STATS)

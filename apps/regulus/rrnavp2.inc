@@ -763,6 +763,8 @@ nv_cupd:
     sub ax, [nv_pdw0]
     cmp ax, NVP_DWELL
     jb .x
+    call nv_jammed              ; (21.10) a PULSAR's system: no POI scan
+    jz .x                       ; opens by itself either
     mov bh, bl
     mov dl, bl
     mov bl, RRT_TK_POI
@@ -943,6 +945,22 @@ nv_refuse2:
     mov [es:NP_RF], al
     ret
 
+; nv_jammed - ZF=1: THIS SYSTEM'S SCANS ARE JAMMED (REGULUS-SPEC 21.10):
+; its star, POI 0 of RRST_SYS, has the PULSAR form (byte 15's low nibble
+; RRBD_PULSAR; rrgal.scans_jammed). The one test every scan path asks - the
+; S key's, the dwell's compact scan, the system map's short scan. Keeps all
+; registers
+nv_jammed:
+    push ax
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SYP + 15]
+    and al, 0Fh
+    cmp al, RRBD_PULSAR
+    pop es
+    pop ax
+    ret
+
 ; nv_kscan - S (THE S RULE, REGULUS-SPEC 17.12.2, 17.12.3): a fight's
 ; console form up: its FULL scan; a pod's or a hail's: down. In contact: the
 ; enemy's class, in the situation SCAN_FIGHT. Out of contact: a POI's compact
@@ -969,6 +987,11 @@ nv_kscan:
     mov [nv_pdis], al
     jmp nv_cclose
 .o:
+    call nv_jammed              ; (21.10) A PULSAR'S SYSTEM: every scan
+    jnz .o1                     ; refused
+    mov al, NVRF_SCANJAM
+    jmp nv_refuse2
+.o1:
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:NV + NVB_FLAGS], NVF_CONTACT
     jz .deep

@@ -19,13 +19,14 @@
 GM_RUN      equ RRST_RUN
 GM_NODES    equ RRST_RUN + RRRN_NODES
 GM_NAMES    equ RRST_RUN + RRRN_NAMES
+GM_FOOT     equ 5               ; the foot's line (21.11: 3 until GALVER 3)
 GM_IAGATE   equ 3               ; a POI's action: IA_GATE (rrnav.IA_PROMPT)
 
 nv_s_gal:   db 'GALAXY ', 0
 nv_s_gjmp:  db '  JUMPS ', 0
-nv_s_gat:   db 'AT ', 0
-nv_s_gtier: db '  TIER ', 0
-nv_s_gsec:  db '  SECTOR ', 0
+nv_s_gdang: db '  DANGER ', 0
+nv_s_galso: db '  ALSO ', 0
+nv_s_gcom:  db ', ', 0
 nv_s_ghere: db 'YOU ARE HERE', 0
 nv_s_ghops: db ' HOPS TO REGULUS', 0
 nv_s_gsel:  db '> ', 0
@@ -37,7 +38,7 @@ nv_s_gaway: db ' LANES AWAY', 0
 nv_s_greg:  db 'REGULUS', 0
 nv_s_gunsc: db 'UNSCANNED', 0
 nv_s_ggoal: db 'THE GOAL', 0
-nv_s_gnosc: db 'NO SCAN: NOT ON A LANE FROM HERE', 0
+nv_s_gnosc: db 'NO SCAN: BEYOND YOUR SCANNERS', 0
 nv_s_gflk:  db 'ARROWS LOOK  M SYSTEM  G BACK', 0
 nv_s_gfuel: db '  JUMP FUEL ', 0     ; (F1) the route's and the tank's
 nv_g_star:  db -3,0, -2,0, -1,0, 0,0, 1,0, 2,0, 3,0, 0,-3, 0,-2, 0,-1, 0,1, 0,2, 0,3
@@ -147,16 +148,20 @@ nv_gvis:
     pop ax
     ret
 
-; nv_gscan - AL = a node, ES = STATE -> CF=1: SCANNED (18.12: visited, or
-; FOG_SCAN_LANES 1 lane or fewer from here: nv_gdat). Keeps all
+; nv_gscan - AL = a node, ES = STATE -> CF=1: SCANNED (18.12, 21.11:
+; visited, or nv_greach lanes or fewer from here: nv_gdat). Keeps all
 nv_gscan:
     call nv_gvis
     jnz .y
+    push ax
     push bx
     mov bl, al
     xor bh, bh
-    cmp byte [nv_gdat + bx], 2
+    mov al, [nv_greach]
+    cmp al, [nv_gdat + bx]      ; (reach >= its lanes: scanned; CF=1 when
+    cmc                         ; reach < lanes - so inverted)
     pop bx
+    pop ax
     ret
 .y:
     stc
@@ -683,40 +688,14 @@ nv_gline:
     add bx, ax
     ret
 
-; nv_ginfo - the three info lines for the selection (rrgal.node_info)
+; nv_ginfo - THE SCAN (REGULUS-SPEC 18.19, 21.11): the selection's five
+; info lines (rrgal.node_info) - the head, three stat lines, the way there.
+; Only these five lines are drawn (five nv_gtext; the map stands)
 nv_ginfo:
     mov es, [rr_ctx + RRC_STATE]
     mov al, [nv_gsel]
     mov di, nv_gdist
     call nv_ghops               ; (nv_gdist: from the selection)
-    push ds                     ; 1: AT <here>  TIER t  SECTOR s
-    pop es
-    mov di, nv_gtb
-    mov si, nv_s_gat
-    call nv_scat
-    mov al, [nv_gat]
-    call nv_gcatn
-    mov si, nv_s_gtier
-    call nv_gcats
-    mov al, [nv_gat]
-    mov ah, 2
-    call nv_gnby
-    push ax
-    and ax, 15
-    inc ax
-    call nv_gcatd
-    mov si, nv_s_gsec
-    call nv_gcats
-    pop ax
-    mov cl, 4
-    shr al, cl
-    xor ah, ah
-    inc ax
-    call nv_gcatd
-    mov al, 0
-    call nv_gline
-    mov al, NVC_VAL
-    call nv_gtext
     mov bl, [nv_greg]           ; (its hops to REGULUS)
     xor bh, bh
     mov al, [nv_gdist + bx]
@@ -725,28 +704,16 @@ nv_ginfo:
     mov bl, [nv_gsel]
     mov al, [nv_gdat + bx]
     mov [nv_gaway], ax
-    push ds
-    pop es
-    mov di, nv_gtb
+    call nv_gl0
     mov al, [nv_gsel]
     cmp al, [nv_gat]
-    jne .o
-    mov si, nv_s_ghere          ; HERE: YOU ARE HERE / n HOPS TO REGULUS
-    call nv_scat
-    call .l2
-    mov di, nv_gtb
-    mov ax, [nv_gtoreg]
-    call nv_gcatd
-    mov si, nv_s_ghops
-    call nv_gcats
-    jmp .l3
-.o:
+    je .sc
     mov es, [rr_ctx + RRC_STATE]
     call nv_gscan
-    jc .sc
-    push ds                     ; UNSCANNED: > UNSCANNED|REGULUS  n LANES AWAY
+    push ds
     pop es
-    mov si, nv_s_gsel
+    jc .sc
+    mov si, nv_s_gsel           ; UNSCANNED: > UNSCANNED|REGULUS  n LANES AWAY
     call nv_scat
     mov si, nv_s_gunsc
     mov bx, nv_s_gnosc
@@ -764,24 +731,29 @@ nv_ginfo:
     call nv_gcatd
     mov si, nv_s_gaway
     call nv_gcats
-    call .l2
+    mov ax, NVC_VAL << 8
+    call nv_gln                 ; line 0
     pop si
-    mov di, nv_gtb
     call nv_gcats
-    jmp .l3
+    mov ax, (NVC_VAL << 8) | 1
+    call nv_gln
+    mov ax, (NVC_VAL << 8) | 2
+    call nv_gln                 ; (lines 2 and 3 blank)
+    mov ax, (NVC_VAL << 8) | 3
+    call nv_gln
+    jmp .hp
 .sc:
-    mov si, nv_s_gsel           ; SCANNED: > NAME  TIER t  FACTION
-    push ds
-    pop es
+    mov si, nv_s_gsel           ; SCANNED: > NAME  DANGER d  PRIMARY  ALSO ..
     call nv_scat
     mov al, [nv_gsel]
     call nv_gcatn
-    mov si, nv_s_gtier
+    mov si, nv_s_gdang
     call nv_gcats
     mov al, [nv_gsel]
     mov ah, 2
     call nv_gnby
-    and ax, 15
+    and ax, 7
+    push ax                     ; (the tier)
     inc ax
     call nv_gcatd
     mov si, nv_s_g2sp
@@ -789,11 +761,122 @@ nv_ginfo:
     mov al, [nv_gsel]
     mov ah, 3
     call nv_gnby
-    mov si, nv_fname
+    push ax                     ; (primary | sec1<<3 | roll<<6)
+    and al, 7
+    mov si, nv_s_g2sp + 2       ; (an empty string)
+    call .fac
+    pop ax
+    push ax
+    mov cl, 3
+    shr al, cl
+    and al, 7
+    jz .h1
+    mov si, nv_s_galso
+    call .fac
+    mov al, [nv_gsel]
+    mov ah, 2
+    call nv_gnby
+    mov cl, 4
+    shr al, cl
+    jz .h1
+    mov si, nv_s_gcom
+    call .fac
+.h1:
+    mov ax, NVC_VAL << 8
+    call nv_gln                 ; line 0
+    pop dx                      ; DL: primary | sec1<<3 | roll<<6
+    pop bx                      ; BX: the tier
+    mov ax, 10                  ; THE VALUES (rrgal.scan_values): the tier's
+    mul bl                      ; row of nv_gstier ...
+    mov si, ax
+    add si, nv_gstier
+    mov di, nv_gsv
+    mov cx, 10
+    rep movsb
+    mov al, dl                  ; ... and FUEL: nv_gsfuel[tier][class], the
+    mov cl, 6                   ; class (tier >> 1) + nv_gffac[primary]
+    shr al, cl                  ; + roll - 1, 0 to 7 (rrgal.fuel_class)
+    mov ah, bl
+    shr ah, 1
+    add al, ah
+    and dl, 7
+    mov si, dx
+    and si, 7
+    add al, [nv_gffac + si]
+    dec al
+    jns .f0
+    xor al, al
+.f0:
+    cmp al, 7
+    jle .f1
+    mov al, 7
+.f1:
+    cbw
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    add bx, ax
+    mov al, [nv_gsfuel + bx]
+    stosb
+    mov al, [nv_gsel]           ; HOME: its fuel and every service 100
+    cmp al, [nv_ghome]
+    jne .t
+    mov al, 100
+    mov di, nv_gsv + 2
+    mov cx, 4
+    rep stosb
+    mov [nv_gsv + 10], al
+.t:
+    call nv_gl0
+    mov byte [nv_gi], 0         ; THE THREE STAT LINES: nv_gstpl expanded
+.tl:
+    mov al, [nv_gi]
+    mov si, nv_gstpl
     call nv_gnth
+.tc:
+    lodsb
+    cmp al, NV_GSPAN
+    je .ts
+    cmp al, 32
+    jae .tch
+    or al, al
+    jz .te
+    mov bl, al
+    xor bh, bh
+    mov al, [nv_gsv + bx - 1]
+    call .dec
+    jmp short .tc
+.ts:
+    mov al, [nv_gsv]            ; the stations: lo, or lo-hi
+    call .dec
+    mov al, [nv_gsv + 1]
+    cmp al, [nv_gsv]
+    je .tc
+    mov byte [di], '-'
+    inc di
+    call .dec
+    jmp short .tc
+.tch:
+    mov [di], al
+    inc di
+    jmp short .tc
+.te:
+    mov byte [di], 0
+    inc byte [nv_gi]
+    mov ah, NVC_VAL
+    mov al, [nv_gi]
+    call nv_gln                 ; lines 1, 2, 3
+    cmp byte [nv_gi], 3
+    jb .tl
+    mov al, [nv_gsel]           ; LINE 4: here, a lane, or how far
+    cmp al, [nv_gat]
+    jne .o
+    mov si, nv_s_ghere          ; YOU ARE HERE  n HOPS TO REGULUS
+    call nv_scat
+    mov si, nv_s_g2sp
     call nv_gcats
-    call .l2
-    mov di, nv_gtb              ; ...and the lane, or how far you were
+    jmp .hp
+.o:
     mov es, [rr_ctx + RRC_STATE]
     mov al, [nv_gat]
     call nv_grec
@@ -804,10 +887,13 @@ nv_ginfo:
     je .ln
     inc bx
     loop .nb
-    push ds                     ; VISITED  n LANES AWAY  m HOPS TO REGULUS
+    call nv_gvis                ; [VISITED  ]n LANES AWAY  m HOPS TO REGULUS
+    push ds
     pop es
+    jz .nv
     mov si, nv_s_gvis
     call nv_scat
+.nv:
     mov ax, [nv_gaway]
     call nv_gcatd
     mov si, nv_s_gaway
@@ -840,12 +926,11 @@ nv_ginfo:
     call nv_gcatd
     mov si, nv_s_ghops
     call nv_gcats
-.l3:                            ; (F1, 18.20.1) A RUN'S: the route's JUMP
-    mov al, NVC_LAB             ; FUEL - LANE_FUEL a lane of the shortest
-    mov ah, [nv_gsel]           ; way - and what is held, the line in the
-    cmp ah, [nv_gat]            ; warning ink when the tank is short
-    je .l3d                     ; (rrgal.node_info, route_fuel)
-    mov es, [rr_ctx + RRC_STATE]
+    mov al, NVC_LAB             ; (F1, 18.20.1) A RUN'S: the route's JUMP
+    mov ah, [nv_gsel]           ; FUEL - LANE_FUEL a lane of the shortest
+    cmp ah, [nv_gat]            ; way - and what is held, the line in the
+    je .l3d                     ; warning ink when the tank is short
+    mov es, [rr_ctx + RRC_STATE]    ; (rrgal.node_info, route_fuel)
     test byte [es:NV + NVB_FLAGS], NVF_FUEL
     jz .l3d
     mov cl, [es:NV + NVB_JFUEL]
@@ -874,16 +959,29 @@ nv_ginfo:
     jbe .l3d
     mov al, NVC_HOT
 .l3d:
+    mov ah, al
+    mov al, 4
+    jmp nv_gln
+.fac:                           ; SI -> ours, AL = a faction: SI's string
+    push ax                     ; and the faction's word appended
+    call nv_gcats
+    pop ax
+    mov si, nv_fname
+    call nv_gnth
+    jmp nv_gcats
+.dec:                           ; AL: in decimal at DI
+    xor ah, ah
+    jmp nv_sdec
+
+; nv_gln - AL = an info line (0..4), AH = its ink: nv_gtb drawn there, then
+; nv_gl0. nv_gl0 - DI -> nv_gtb, emptied; ES = DS
+nv_gln:
     push ax
-    mov al, 2
     call nv_gline
     pop ax
-    jmp nv_gtext
-.l2:                            ; line 2 drawn; DI at nv_gtb again
-    mov al, 1
-    call nv_gline
-    mov al, NVC_VAL
+    mov al, ah
     call nv_gtext
+nv_gl0:
     push ds
     pop es
     mov di, nv_gtb
@@ -946,6 +1044,28 @@ nv_gopen:
     mov [nv_ghome], ah
     mov al, [es:GM_RUN + RRRN_GAL + 2]
     mov [nv_greg], al
+    mov bx, GM_RUN + RRRN_SHIP  ; THE SCANNER'S REACH (21.11, rrgal.scan_reach):
+    mov al, 1                   ; 1 + the class's SENSOR + a MASTHEAD's, at
+    mov cl, [es:bx + RRSH_CLASS]    ; most NV_GSMAX
+    cmp cl, NV_GNCLASS
+    jae .r1
+    xor ch, ch
+    mov si, cx
+    add al, [nv_gsens + si]
+.r1:
+    cmp byte [es:bx + RRSH_UTIL], NV_GUMAST
+    jne .r2
+    inc ax
+.r2:
+    cmp byte [es:bx + RRSH_UTIL + 1], NV_GUMAST
+    jne .r3
+    inc ax
+.r3:
+    cmp al, NV_GSMAX
+    jbe .r4
+    mov al, NV_GSMAX
+.r4:
+    mov [nv_greach], al
     mov al, [nv_gat]            ; the hops from here (the fog, the info)
     mov di, nv_gdat
     call nv_ghops
@@ -970,7 +1090,7 @@ nv_gopen:
     mov di, nv_gtb
     mov si, nv_s_gflk
     call nv_scat
-    mov al, 3
+    mov al, GM_FOOT
     call nv_gline
     mov al, NVC_LAB
     call nv_gtext

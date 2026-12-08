@@ -2652,18 +2652,17 @@ st_srec:
     jb .s4
     or bl, RRSS_MARKET
 .s4:
-    call st_lcg                 ; JUMP FUEL: under the tier's odds, or a
-    mov bh, 1                   ; refinery; never a pirate's
-    mov si, [st_tier]
+    call st_lcg                 ; JUMP FUEL: under the SYSTEM's odds (the
+    mov bh, 1                   ; record's byte 15, GENVER 6, 21.10), else
+    mov si, [st_tier]           ; the tier's
     and si, 0FFh
-    cmp al, [stn_jstock + si]
-    jb .j1
-    cmp byte [st_smod], STN_NMREFINERY
-    je .j1
-    xor bh, bh
-.j1:
-    cmp byte [st_sfac], STN_NPIRATE
-    jne .j2
+    mov ah, [es:RRST_SYS + 15]
+    or ah, ah
+    jnz .j0
+    mov ah, [stn_jstock + si]
+.j0:
+    cmp al, ah
+    jb .j2
     xor bh, bh
 .j2:
     cmp byte [st_shome], 0      ; the home's first station: everything

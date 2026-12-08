@@ -358,10 +358,11 @@ MDL_PLACEHOLDER = MDL_HULL      # (the old name)
 # plan to in"): finished hulls (models/ships/lantern.rrm, magpie.rrm, the
 # art pass of 9a7917691), their holds the art's proved masks (2 x 2, 4 x 3)
 # - wired as models since RR_SIMVER 26 (MDL_HULL above)
-SENSOR_STD = 0          # `sensor`: the scout's reach - 0 today's map; 1 a
-                        # lane's danger seen before the jump, 2 also scans two
-                        # lanes out on the galaxy map. CONSUMED by the map's
-                        # wave (not built: REGULUS-SHIPS-PLAN 3.6)
+SENSOR_STD = 0          # `sensor`: the LANES the galaxy map's scan reaches
+                        # past the first (REGULUS-SPEC 21.11, rrgal.scan_reach):
+                        # the LANTERN 1, MASTHEAD +1 - the scout 2 lanes, the
+                        # scout with a MASTHEAD 3 (until 21.11 the LANTERN's
+                        # was 2, meaning a planned "two lanes out")
 SALVAGE_STD = 0         # `salvage`: /256 added to a salvage's yield (MAGPIE
                         # +50%): a field's load and a wreck's SCRAP (12.10.9,
                         # 12.10.10), not a belt's ROCK
@@ -413,7 +414,7 @@ CLASSES = [
          energy_max=380, hit_radius=18, bump=72,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_L, SZ_L), uslots=2,
          util=[U_FETCH, U_COURSER], dmg_bonus=0, flares=8, drive=70, mass=30, mask=0x00000303,
-         unlock=450, sensor=2),
+         unlock=450, sensor=1),
     # THE SALVAGER: "Magpie salvages more" - a middling fighter, a medium
     # hold, the best salvage yield (when salvage is built)
     dict(name='MAGPIE', role='SALVAGER', model=MDL_HULL['MAGPIE'],
@@ -3050,7 +3051,7 @@ def _pick2(sd, pool, two):
     return sd, out
 
 
-def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION'):
+def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION', fodds=0):
     """THE STATION RECORD (19.18), a pure function of the system's seed, the
     station's POI index, the danger tier, its model and faction, and whether
     it is the home system's first station - so a station is the same every
@@ -3069,7 +3070,7 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION')
         sd, d = _lcg(sd)
         svc |= 0 if d < N_[odds] else bit
     sd, d = _lcg(sd)
-    jump = (d < N_['jstock'][tier] or model == G_.M_REFINERY) and faction != N_['pirate']
+    jump = d < (fodds or N_['jstock'][tier])    # (GENVER 6, 21.10) the SYSTEM's odds
     if home:
         svc, jump = 0, True             # the home's first station: everything
     svc |= 0 if jump else SVC_JFUEL
@@ -3086,7 +3087,7 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION')
         svc &= ~SVC_MARKET              # (19.18.12) a yard always buys
     if svc & SVC_MARKET:
         stock = []
-    jamt = station_jamt(seed, poi, tier, model, faction, home) if jump else 0
+    jamt = station_jamt(seed, poi, tier, model, faction, home, fodds) if jump else 0
     return dict(seed=stseed, poi=poi, tier=tier, svc=svc, level=N_['level'][tier], stock=stock,
                 name=name, jamt=jamt, jrem=jamt, yard=yard)
 
@@ -3112,16 +3113,19 @@ def sys_station(sysb, spoi, node, home):
     q = 16 + 16 * p
     nb = 16 + 16 * npoi + 8 * nzone + 16 * nenc + 8 * p
     name = sysb[nb:nb + 8].split(b'\0')[0].decode('latin-1')
-    return station_rec(seed, p, tier, sysb[q + 8], sysb[q + 10], node == home and p == st_[0], name)
+    return station_rec(seed, p, tier, sysb[q + 8], sysb[q + 10], node == home and p == st_[0], name,
+                       sysb[15])
 
 
-def station_jamt(seed, poi, tier, model=0, faction=0, home=False):
+def station_jamt(seed, poi, tier, model=0, faction=0, home=False, fodds=0):
     """The station's JUMP FUEL STOCK in LANES (19.18.10; the guest's fu_stock,
     shared by NAV and SCR, and STN's st_srec), 0: it stocks none. Its
-    fifth draw decides (station_rec's: four skipped, under the tier's odds
-    or a REFINERY; never a pirate's), and the same LCG state's bits 6-7
-    the amount: jamt[tier] + 0..3, a refinery jref more, at most jmax. The
-    home's first station: jhome."""
+    fifth draw decides (station_rec's: four skipped), under the SYSTEM'S
+    JUMP FUEL ODDS `fodds` - the record's byte 15, GENVER 6, REGULUS-SPEC
+    21.10 - or, 0 (an authored or standalone record), the tier's jstock;
+    since GENVER 6 a refinery and a pirate's station roll like any other.
+    The same LCG state's bits 6-7 the amount: jamt[tier] + 0..3, a
+    refinery jref more, at most jmax. The home's first station: jhome."""
     import rrgal as G_
     if home:
         return FUEL['jhome']
@@ -3130,15 +3134,15 @@ def station_jamt(seed, poi, tier, model=0, faction=0, home=False):
         sd, d = _lcg(sd)
     t = min(tier, TIER_MAX)
     ref = model == G_.M_REFINERY
-    if not (d < FUEL['jstock'][t] or ref) or faction == STN_NUM['pirate']:
+    if not d < (fodds or FUEL['jstock'][t]):
         return 0
     return min(FUEL['jmax'], FUEL['jamt'][t] + ((sd >> 6) & 3) + (FUEL['jref'] if ref else 0))
 
 
-def station_jstock(seed, poi, tier, model=0, faction=0, home=False):
+def station_jstock(seed, poi, tier, model=0, faction=0, home=False, fodds=0):
     """Does the station at POI `poi` stock JUMP fuel at all (station_jamt
     not 0)? (18.20.1; whether any is LEFT is the sold table's.)"""
-    return station_jamt(seed, poi, tier, model, faction, home) > 0
+    return station_jamt(seed, poi, tier, model, faction, home, fodds) > 0
 
 
 # THE STATIONS' RUN RECORDS (19.18.10): what the run remembers of each
@@ -3256,7 +3260,7 @@ def sys_stocks(sysb, home=False):
     st_ = [i for i in range(npoi) if sysb[16 + 16 * i + 5] == N.K_STATION]
     for p in st_:
         q = 16 + 16 * p
-        if station_jamt(seed, p, tier, sysb[q + 8], sysb[q + 10], home and p == st_[0]) > sysb[q + 15]:
+        if station_jamt(seed, p, tier, sysb[q + 8], sysb[q + 10], home and p == st_[0], sysb[15]) > sysb[q + 15]:
             return True
     return False
 
@@ -5160,10 +5164,8 @@ def selfcheck():
             a = station_rec(sd, 3, t)
             check(a == station_rec(sd, 3, t), 'a station record is not a function')
             check(station_rec(sd, 3, t, home=True)['svc'] == 0, 'the home station lacks a service')
-            check(not station_rec(sd, 3, t, model=G_.M_REFINERY)['svc'] & SVC_JFUEL,
-                  'a refinery without jump fuel')
-            check(station_rec(sd, 3, t, faction=STN_NUM['pirate'])['svc'] & SVC_JFUEL,
-                  "a pirate's station with jump fuel")
+            check(bool(station_rec(sd, 3, t, fodds=255)['svc'] & SVC_JFUEL)
+                  == (station_jamt(sd, 3, t, fodds=255) == 0), 'the record and the stock disagree')
             for it in a['stock']:
                 x = ITEMS[it]
                 ok_ = (it in STN_GOODS or x['flags'] & ITF_WEAPON and x['part'] in shop_weapons(t)
@@ -5215,8 +5217,8 @@ def selfcheck():
         for tr in range(8):
             a = station_jamt(sd, 2, tr)
             check(a == 0 or FUEL['jamt'][tr] <= a <= FUEL['jamt'][tr] + 3, 'a stock past its tier')
-            check(station_jamt(sd, 2, tr, model=G_.M_REFINERY) >= FUEL['jamt'][tr] + FUEL['jref'],
-                  'a refinery\'s stock')
+            r_ = station_jamt(sd, 2, tr, model=G_.M_REFINERY)
+            check(r_ == 0 or r_ >= FUEL['jamt'][tr] + FUEL['jref'], 'a refinery\'s stock')
     # 13c. A WEAPON'S ROUNDS ARE ITS OWN (19.18.11): REMOVE puts the ALT's
     # LURCHER into the hold as an instance with its rack and reserve; FIT
     # brings them back, the rack first; SELL then rebuy gives the market's
