@@ -49,9 +49,15 @@ THE SOURCE (one or more conversations a file; '#' starts a comment line):
     the choice greyed, its row reading "LABEL (NEED N RES)", until the run
     holds N of RES, and taking it spends them. RES a RESOURCE's name (RES
     below: a trade good by its item name - FOOD, ORE ... - or CR, the run's
-    credits); N a whole number (CR: $0 / $1 too). `give RES N` is the
-    opposite, an outcome that grants (credits to CR_MAX; goods into the hold
-    as far as it has room, the rest lost). A label and its "(NEED N RES)"
+    credits; since RR_ABI 105 a THING too - a part, a weapon or a utility,
+    `_` for a space: PLANT_MK2), counted UNFITTED in the hold (an instance
+    as its bare item); N a whole number, a thing's 1..8 (CR: $0 / $1 too).
+    `give RES N` is the opposite, an outcome that grants (credits to
+    CR_MAX; an item where a BOUGHT one lands - a rack weapon an instance
+    with its first rack - and what does not fit LEFT BEHIND and SAID on the
+    next node's foot, 20.13.1). `room RES N` is the condition that the hold
+    takes N more now (HOLD FULL); a choice that ends the talk may give one
+    item, and only behind its room. A label and its "(NEED N RES)"
     together are at most 23 cells.
 
     Tokens in a text or a label: {NAME} the speaker's name (8 cells), {0}
@@ -120,7 +126,8 @@ OPS = {
     "ifsvc":    (0x05, "s", True),      # the speaking station offers every bit
     "has":      (0x06, "rv", True),     # (20.13) the run holds v of resource r
                                         # (the code reserved as `ifitem`)
-    "ifroom":   (0x07, "b", False),     # n hold cells free (reserved)
+    "room":     (0x07, "rv", True),     # (20.13.1) the hold takes v more of item r
+                                        # now (the code reserved as `ifroom`)
     "iffuel":   (0x08, "b", False),     # n jumps of fuel (reserved: the fuel wave)
     "ifplace":  (0x09, "", False),      # this place's flag (reserved: the station
                                         # record's RRFS_SPARE)
@@ -137,8 +144,9 @@ OPS = {
     "leave":    (0x28, "", True),       # the speaker jumps away (EVT_TALK 2); ends
     "take":     (0x29, "rv", True),     # (20.13) v of resource r spent (a `has`
                                         # of it first: --check); was `takeitem`
-    "give":     (0x2A, "rv", True),     # (20.13) v of resource r granted (goods
-                                        # as far as the hold has room); `giveitem`
+    "give":     (0x2A, "rv", True),     # (20.13) v of resource r granted (items
+                                        # as a purchase lands; no room: LEFT
+                                        # BEHIND, said, 20.13.1); `giveitem`
     "takefuel": (0x2B, "b", False),     # reserved: the fuel wave's
     "givefuel": (0x2C, "b", False),
     "setplace": (0x2D, "", False),      # reserved: this place's flag
@@ -162,22 +170,32 @@ BYCODE = {c: (n, k, g) for n, (c, k, g) in OPS.items()}
 # append; 240 .. 247 are the armoury's instances, never a resource), 248 ..
 # 255 the run's own quantities. name -> (id, guest?). One the guest has no
 # code for is RESERVED: --check refuses it in a shipped talk. Of the items,
-# TRADE GOODS only (EFFECTS and CRATE are the background's and a mission's,
-# never spent in a talk; a weapon, a part or a utility is a thing, not a
-# quantity): a later wave widens the list if a talk needs it.
+# the TRADE GOODS and (RR_ABI 105, 20.13.1) the THINGS - every part, weapon
+# and utility, written with '_' for a space; EFFECTS and CRATE (the
+# background's and a mission's) are never a resource.
 import rrship as _RS    # noqa: E402
 R_CR, R_JFUEL = 0xFF, 0xFE
-RES = {it["name"]: (i, True) for i, it in enumerate(_RS.ITEMS)
-       if it and _RS.is_goods(i) and not it["flags"] & (_RS.ITF_MISSION | _RS.ITF_KEEP)}
+THINGS = _RS.ITF_PART | _RS.ITF_WEAPON | _RS.ITF_UTIL
+RES = {it["name"].replace(" ", "_"): (i, True) for i, it in enumerate(_RS.ITEMS)
+       if it and (_RS.is_goods(i) or it["flags"] & THINGS)
+       and not it["flags"] & (_RS.ITF_MISSION | _RS.ITF_KEEP)}
 RES["CR"] = (R_CR, True)                # the run's credits (RRRN_CREDITS)
 RES["JFUEL"] = (R_JFUEL, False)         # RESERVED: jump fuel in lanes (the fuel wave)
-RESNAME = {i: n for n, (i, _) in RES.items()}
-RES_MAXN = 999                          # an item amount (a hold holds 320 at most)
+RESNAME = {i: (n if i >= R_JFUEL else _RS.ITEMS[i]["name"]) for n, (i, _) in RES.items()}
+RES_MAXN = 999                          # a trade good's amount (a hold holds 320 at most)
+THING_MAXN = 8                          # a thing's: stack 1, an armoury of 8 (20.13.1)
+LEFT = "LEFT BEHIND: NO ROOM"           # (20.13.1) a give that did not fit, said
+
+
+def is_thing(r):
+    return r < _RS.I_ARMOURY and bool(_RS.ITEMS[r]["flags"] & THINGS)
+
+
 NEED = "NEED"                           # a requirement's grey: "(NEED n RES)"
 ENDS = ("dock", "fight", "leave")       # an action that ends the talk
 REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "ifflag": "NOT NOW", "ifnot": "NOT NOW", "ifsvc": "NOT OFFERED HERE",
-          "ifroom": "HOLD FULL",
+          "room": "HOLD FULL",
           "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE", "ifrep": "NOT WELCOME"}
 REASONS = sorted(set(REASON.values()))
 # the services' names, by RRSS_* bit (the SVC paragraph's lines)
@@ -315,9 +333,12 @@ def parse_ops(s, where):
                     raise SystemExit("%s: no resource %r (%s)" % (where, a, ", ".join(sorted(RES))))
                 vals.append(RES[a][0])
                 continue
+            if k == "v" and name == "room" and vals[0] >= R_JFUEL:
+                raise SystemExit("%s: room names an item, not %s" % (where, RESNAME[vals[0]]))
             if k == "v" and vals and vals[0] != R_CR:
-                if not a.isdigit() or not 1 <= int(a) <= RES_MAXN:
-                    raise SystemExit("%s: an amount of %s is 1..%d" % (where, RESNAME[vals[0]], RES_MAXN))
+                top = THING_MAXN if vals[0] < R_JFUEL and is_thing(vals[0]) else RES_MAXN
+                if not a.isdigit() or not 1 <= int(a) <= top:
+                    raise SystemExit("%s: an amount of %s is 1..%d" % (where, RESNAME[vals[0]], top))
             if k == "v":
                 v = {"$0": V_V0, "$1": V_V1}.get(a)
                 if v is None:
@@ -538,7 +559,7 @@ def topic_nodes(topic="STORY"):
 
 def ctx_new(**kw):
     c = dict(credits=0, hold=[], flags=0, svc_not=0, greeted=False, v=[0, 0],
-             name="KESTREL", outcome=None, mask=(1 << 32) - 1, hdmg=0)
+             name="KESTREL", outcome=None, mask=(1 << 32) - 1, hdmg=0, arm=None, left=0)
     c.update(kw)
     return c
 
@@ -562,8 +583,9 @@ def cond(c, name, vals):
         return not c["svc_not"] & vals[0]
     if name == "has":                       # (20.13) a REQUIREMENT
         return have(c, vals[0]) >= amount(c, vals[1])
-    if name == "ifroom":
-        return 32 - sum(1 for _, n in c["hold"] if n) >= vals[0]
+    if name == "room":                      # (20.13.1) the hold takes them now
+        import rrship
+        return rrship.hold_room(_cells(c), c["arm"], c["mask"], c["hdmg"], vals[0]) >= vals[1]
     if name == "iffuel":
         return c.get("jfuel", 0) >= vals[0]
     if name == "ifplace":
@@ -584,7 +606,7 @@ def act(c, name, vals):
             c["jfuel"] = max(0, c.get("jfuel", 0) - n)
         else:
             import rrship
-            c["hold"] = rrship.hold_take(_cells(c), vals[0], n)    # (cell by cell)
+            c["hold"], c["arm"] = rrship.hold_take(_cells(c), vals[0], n, c["arm"])
     elif name == "give":                    # (20.13) granted
         n = amount(c, vals[1])
         if vals[0] == R_CR:
@@ -593,7 +615,9 @@ def act(c, name, vals):
             c["jfuel"] = c.get("jfuel", 0) + n
         else:
             import rrship
-            c["hold"], _left = rrship.hold_put(_cells(c), c["mask"], c["hdmg"], vals[0], n)
+            c["hold"], c["arm"], left = rrship.hold_give(_cells(c), c["arm"], c["mask"],
+                                                         c["hdmg"], vals[0], n)
+            c["left"] += left                   # (20.13.1: said on the next node)
     elif name == "takecargo":                # the TRADE GOODS only (rrship):
         import rrship                       # weapons, utilities, parts stay
         c["hold"] = [x for x in rrship.hold_surrender(c["hold"]) if x[0] or x[1]]
@@ -625,7 +649,7 @@ def have(c, r):
     if r == R_JFUEL:
         return c.get("jfuel", 0)
     import rrship
-    return rrship.hold_units(c["hold"], r)
+    return rrship.hold_units(c["hold"], r, c["arm"])
 
 
 def need_text(c, vals):
@@ -663,7 +687,7 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
     """THE REFERENCE: from node `start`, keys - each 1..4 (a choice) or 'esc'.
     A greyed choice taken is refused (its reason in the trace, the node
     stays). -> (ctx, trace [('node', id) | ('grey', k, reason) | ('take', k)
-    | ('end', outcome)])"""
+    | ('left', LEFT): a give did not fit, said on the node | ('end', outcome)])"""
     if isinstance(start, str):              # a talk's name: its topic, its start
         topic, start = TOPIC(start), START(start)
     if nodes is None:                       # (one pack a topic a process)
@@ -684,7 +708,8 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
             trace.append(("grey", key, why))
             continue
         trace.append(("take", key))
-        for name, vals in ch[1]:
+        c["left"] = 0                       # (20.13.1: a give's units left
+        for name, vals in ch[1]:            # behind, this choice's)
             if OPS[name][0] >= 0x20:
                 act(c, name, vals)
         if c["outcome"] or ch[2] == END:
@@ -692,6 +717,8 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
             return c, trace
         cur = ch[2]
         trace.append(("node", cur))
+        if c["left"]:                       # SAID: the foot, the next node
+            trace.append(("left", LEFT))
     return c, trace
 
 
@@ -799,9 +826,20 @@ def check(talks=None, quiet=False, drafts=False):
                     if n == "take" and not any(m == "has" and w == v for m, w in c["ops"]):
                         bad.append("%s.%s: take %s without its has (write need)" % (
                             t["name"], nd["name"], RESNAME[v[0]]))
-                    if n in ("has", "take", "give") and not RES[RESNAME[v[0]]][1] and not drafts:
+                    if n in ("has", "take", "give", "room") and v[0] >= R_JFUEL \
+                            and not RES[RESNAME[v[0]]][1] and not drafts:
                         bad.append("%s.%s: resource %s is RESERVED (no guest code)" % (
                             t["name"], nd["name"], RESNAME[v[0]]))
+                gives = [v for n, v in c["ops"] if n == "give" and v[0] < R_JFUEL]
+                if gives and (c["to"] == "END" or any(n in ENDS for n, _ in c["ops"])):
+                    # (20.13.1) no next node to say LEFT BEHIND on: the room first
+                    if len(gives) > 1:
+                        bad.append("%s.%s: %s ends the talk giving more than one item" % (
+                            t["name"], nd["name"], shown(c["label"])))
+                    elif not any(n == "room" and w[0] == gives[0][0] and w[1] >= gives[0][1]
+                                 for n, w in c["ops"]):
+                        bad.append("%s.%s: give %s ends the talk without its room" % (
+                            t["name"], nd["name"], RESNAME[gives[0][0]]))
                 if label_cells(c["label"], c["ops"]) > MAXLAB:
                     bad.append("%s.%s: %s and its (NEED ...) past %d cells" % (
                         t["name"], nd["name"], shown(c["label"]), MAXLAB))
@@ -982,8 +1020,36 @@ def selfcheck():
     act(c, "give", [R_CR, 100])
     act(c, "give", [F, 15])
     assert c["credits"] == CR_MAX and [x for x in c["hold"] if x[1]] == [(F, 10), (F, 10)], c
+    # (20.13.1) THINGS: a grant lands as a purchase does - a rack weapon an
+    # INSTANCE with its first rack, a part bare - and what does not fit is
+    # LEFT (said on the next node); counted and taken unfitted, the instance
+    # freed with its cell
+    LU, PL, AR = RES["LURCHER"][0], RES["PLANT_MK2"][0], _RS.I_ARMOURY
+    assert RESNAME[PL] == "PLANT MK2" and is_thing(LU) and not is_thing(F)
+    c = ctx_new(hold=[(F, 9)], mask=7)
+    act(c, "give", [LU, 2])
+    assert c["hold"][:3] == [(F, 9), (AR, 1), (AR + 1, 1)] and c["left"] == 0, c
+    assert c["arm"][:2] == [(_RS.ITEMS[LU]["part"], 0, 0, _RS.first_rack(LU))] * 2, c["arm"]
+    assert have(c, LU) == 2 and cond(c, "has", [LU, 2]) and not cond(c, "room", [PL, 1])
+    act(c, "give", [PL, 1])
+    assert c["left"] == 1 and have(c, PL) == 0, c
+    act(c, "take", [LU, 1])
+    assert c["hold"][2] == (0, 0) and c["arm"][1] == _RS.ARM_EMPTY and c["arm"][0][0], c
+    assert cond(c, "room", [PL, 1]) and not cond(c, "room", [PL, 2])
+    c = ctx_new(arm=[(1, 0, 0, 0)] * _RS.ARMOURY_N)         # the armoury full
+    assert not cond(c, "room", [LU, 1]) and cond(c, "room", [PL, 8])
+    act(c, "give", [LU, 1])
+    assert c["left"] == 1 and not [x for x in c["hold"] if x[1]], c
+    nd = {0: dict(esc_end=False, choices=[("TAKE IT", [("give", [LU, 1])], 1)]),
+          1: dict(esc_end=False, choices=[("BYE", [], END)])}
+    c, tr = play(0, [1], ctx_new(arm=[(1, 0, 0, 0)] * _RS.ARMOURY_N), nodes=nd)
+    assert tr[-1] == ("left", LEFT) and len(LEFT) <= 20, tr
+    c, tr = play(0, [1], ctx_new(), nodes=nd)
+    assert tr[-1] == ("node", 1) and have(c, LU) == 1, tr
     for src, why in (("need SOUP 2", "no resource"), ("need FOOD 0", "an amount"),
-                     ("leave; need FOOD 2", "come first"), ("need CRATE 1", "no resource")):
+                     ("leave; need FOOD 2", "come first"), ("need CRATE 1", "no resource"),
+                     ("give LURCHER 9", "1..8"), ("room CR 5", "names an item"),
+                     ("give PLANT MK2 1", "operand")):
         try:
             parse_ops(src, "red")
         except SystemExit as e:
@@ -996,7 +1062,12 @@ def selfcheck():
                          label=b"A LABEL OF TWENTY CELLS"[:20], ops=[("has", [F, 2]), ("take", [F, 2])]),
                       "(NEED"),
                      (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].insert(0, ("has", [R_JFUEL, 1])),
-                      "RESERVED")):
+                      "RESERVED"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0].update(
+                         to="END", ops=[("give", [RES["PLATING"][0], 1])]), "without its room"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0].update(
+                         to="END", ops=[("room", [F, 2]), ("give", [F, 2]), ("give", [F, 1])]),
+                      "more than one item")):
         bt = copy.deepcopy(talks)
         arm(bt)
         try:
@@ -1009,8 +1080,8 @@ def selfcheck():
             raise AssertionError("a red arm passed: " + why)
     faction_talks(talks)
     check(load(drafts=True), quiet=True, drafts=True)   # the drafts: graphs and pages
-    print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, eleven red arms, the "
-          "player's refusal, the requirement and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
+    print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, sixteen red arms, the "
+          "player's refusal, the requirement, the things granted and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
 
 
 def START(name, node=None):

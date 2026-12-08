@@ -815,6 +815,7 @@ fl_link:
     call fl_ulink
     call fl_tlink
     call fl_plink
+    call fl_pblink                  ; (RR_SIMVER 45: a listed pod put back)
     call fl_slink                   ; (after the pick-up: RR_SIMVER 39)
     push es
     mov es, [es:rr_ctx + RRC_SCENE]
@@ -1034,12 +1035,13 @@ fl_podborn:
     cmp byte [si + FST_tkind], FTK_POD
     jne .s1
     cmp [si + FST_tloot], dh
-    je .x
+    je fl_podx
 .s1:
     add si, FST_SIZE
     cmp si, FS_thing + FTH_N * FST_SIZE
     jb .s
     call fl_thnew
+fl_podset:                          ; (SI -> a zeroed thing: the pod's fields)
     mov [si + FST_tseed], bx
     mov byte [si + FST_tkind], FTK_POD
     mov word [si + FST_T + 6], -(FPOD_BACK << 8) & 0FFFFh    ; T.z = -POD_BACK
@@ -1048,6 +1050,41 @@ fl_podborn:
     mov [si + FST_tloot], dh
     mov byte [si + FST_tmodel], FMDL_POD
     mov word [si + FST_trange], FPOD_TRANGE
+fl_podx:
+    ret
+
+; fl_pblink - A LISTED POD PUT BACK (RR_SIMVER 45, REGULUS-SPEC 19.10.5): the
+; link's RRSL_PODB (SCR's: db tloot, dw tseed, db tsrc) - rrsim pod_back, the
+; pod in fl_thnew's thing (SCR asks only while one is empty) where an eject's
+; is born, with its own three bytes - EVT_PODBACK (0, 15 | tloot << 8), (0,
+; tseed), (0, tsrc). DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
+fl_pblink:
+    push es
+    mov es, [es:rr_ctx + RRC_SCENE]
+    xor dx, dx
+    xchg dh, [es:RRSL + RRSL_PODB]
+    mov bx, [es:RRSL + RRSL_PODB + 1]
+    xor cx, cx
+    mov cl, [es:RRSL + RRSL_PODB + 3]
+    pop es
+    or dh, dh
+    jz .x
+    push cx
+    call fl_thnew
+    pop cx
+    mov [si + FST_tsrc], cl
+    call fl_podset
+    push bx
+    mov bl, 3
+    call fl_evroom
+    pop bx
+    jc .x
+    mov dl, FEVT_PODBACK
+    call fl_evput
+    mov dx, bx
+    call fl_evput
+    mov dx, cx
+    jmp fl_evput
 .x:
     ret
 

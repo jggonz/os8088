@@ -70,7 +70,8 @@ SHA_OWN     equ 40h                 ; (15.9) SHL's own glyph (a character under
                                     ; card's own format, a cell at the row's
                                     ; scale and height: sh_tile)
 SHA_SKIP    equ 80h
-SHA_SEL     equ C_HI * SHA_PAP      ; black on cyan
+SHA_SEL     equ TS_SEL              ; black on cyan (the slot: every
+                                    ; SHK_SEL page is a SHPF_MAP page)
 SH_LMAX     equ 64                  ; glyphs a line (the widest: SETUP's bar lines
                                     ; on Hercules, 59 - their bars SHA_SKIP)
 SH_NLINE    equ 26                  ; rows a page (15.10: NEW RUN's 24 grid

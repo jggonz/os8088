@@ -610,6 +610,20 @@ the station. When docs/plans/REGULUS-PROPS.md's models arrive, the table's
 numbers change, the code does not, and the variant draw already exists
 (one draw per beacon or wreck). Section 9 is the pipeline.
 
+### 3.12 Maybe later: moons as places (the owner, 2026-12-08; no code)
+
+Today a moon is no place: the MOON SYSTEM is a planet's backdrop
+(REGULUS-SPEC 17.9, `RRBD_MOONS`), drawn and never listed, so nothing can
+jump to one. The owner had believed moons were POIs, and asked to keep the
+idea for later: **a moon as a jumpable POI of its own, listed on the
+system map under its planet with `-`**, exactly as a station is today
+(REGULUS-SPEC 17.12.1: the generator writes each planet followed by what
+belongs to it, so the order comes from the record and the map adds only
+the mark). What it would take, unpriced: a local kind (or a planet
+variant) with a parent, its place in `rrgal.attempt`'s step after its
+planet, a GENVER bump, panel text (3.6), and the map's row cap. Nothing is
+built and nothing is reserved for it.
+
 ---
 
 ## 4. The galaxy (stage 2)

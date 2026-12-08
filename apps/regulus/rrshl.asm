@@ -64,6 +64,14 @@ SH_BUFN     equ 128                 ; a row buffer's bytes (cells)
 C_HI        equ 1                   ; CGA's colours (palette 1): cyan,
 C_ALT       equ 2                   ;   magenta,
 C_TEXT      equ 3                   ;   white. 1bpp: anything but 0 is lit
+; THE SHELL'S PAGES IN COLOUR (REGULUS-SPEC 15.8.5, the owner 2026-12-08:
+; "B, with the cyan label text"): SETUP, OPTIONS and both RESULTs are
+; colour-slot pages (SHPF_MAP, the title's slots) - a LABEL cyan, a VALUE
+; white, the selected row the title's choice (TS_SEL), every hint the
+; title's foot bar
+SH_CL       equ TS_CYAN
+SH_CV       equ TS_VAL
+SH_CK       equ TS_CYAN             ; a KEY (an option's F key): the keys' cyan
 K_ENTER     equ 13
 K_ESC       equ 27
 S_UP        equ 48h                 ; scancodes
@@ -120,13 +128,13 @@ sh_init:
     mov byte [sh_vredo], 0
     mov word [sh_pend], sh_cache    ; (no page on the card yet)
     mov byte [sh_dkq], SH_DKWAIT    ; A RUN'S START, THROUGH A DOOR (RR_ABI
-    mov es, [rr_ctx + RRC_SDS]      ; 78, 7.4, 18.22): a docked start is owed
-    mov al, [es:RR_DBG_OFF + RRDB_FLAGS] ; whenever the run's DOCK byte says so
-    and al, RRDF_RESUME | RRDF_VHOLD ; in flight (sh_dockgo refuses a 0), and
-    cmp al, RRDF_RESUME | RRDF_VHOLD ; NEW RUN's first save is owed while the
-    jne .nr                         ; spine's RRDF_VHOLD stands - a return
-    inc byte [sh_rnq]               ; door (the composer, STN in M4) zeroed
-.nr:                                ; both bytes with this bss
+                                    ; 78, 7.4, 18.22): a docked start is owed
+                                    ; whenever the run's DOCK byte says so in
+                                    ; flight (sh_dockgo refuses a 0); NEW RUN's
+                                    ; set-up and first save are the RUN
+                                    ; block's (RRRNF_FRESH, RRRNF_SAVE: RR_ABI
+                                    ; 104), so a door that zeroes this bss
+                                    ; loses neither
     call sh_free                    ; files are legal at the door everywhere
     clc
     retf
@@ -348,7 +356,6 @@ sh_title:
     cmp byte [sh_ent], 0
     jne .on
     mov byte [sh_ent], 1
-    call sh_vfree                   ; (a run that never flew: no view held)
     mov byte [sh_vredo], 1          ; (15.9.1: the plate waits, below)
     call sh_note0
     xor ax, ax
@@ -1060,6 +1067,10 @@ sh_f_thint:
     je .go
     mov si, sh_tm
 .go:
+;   (falls into sh_fbar)
+; sh_fbar - DS:SI the FOOT BAR's words, '|' around a key (15.8.5: every
+; shell page's hint is the title's bar)
+sh_fbar:
     push si
     xor cx, cx                      ; its cells: every character but '|'
 .n:
@@ -1101,6 +1112,85 @@ sh_f_thint:
     pop cx                          ; ...the right pad
     mov al, TS_FWORD
     jmp sh_lsp
+
+sh_f_shint:                         ; (15.8.5) the hints as foot bars
+    mov si, sh_s_shint
+    jmp sh_fbar
+sh_f_ohint:
+    mov si, sh_s_ohint
+    jmp sh_fbar
+sh_f_rhint:
+    mov si, sh_s_rhint
+    jmp sh_fbar
+sh_f_rrhint:
+    mov si, sh_s_rrhint
+    jmp sh_fbar
+
+; sh_ac - AL = the slot a cell wants -> AL = the row's own attribute when
+; it is the selected item (TS_SEL, the whole row), else AL (15.8.5)
+sh_ac:
+    cmp byte [sh_lon], 0
+    je .x
+    mov al, [sh_lat]
+.x:
+    ret
+
+; sh_lnum - DS:SI NUL-ended, a WORD at a time: a word holding a digit, or
+; the word after a '<' (the galaxy's seed, hex: 2A17, ABCD), in SH_CV - its
+; ':' and '+' with it - and the rest, the blanks too, in SH_CL (15.8.5)
+sh_f_rl1:
+    mov si, sh_rl1
+    jmp short sh_lnum
+sh_f_rl2:
+    mov si, sh_rl2
+    jmp short sh_lnum
+sh_f_rtime:
+    mov si, sh_s_time
+sh_lnum:
+    xor dx, dx                      ; DL the word's attribute (0: at its
+.l:                                 ; start), DH the last non-blank
+    lodsb
+    or al, al
+    jz .x
+    mov ah, SH_CL
+    cmp al, ' '
+    jne .w
+    xor dl, dl
+    jmp short .p
+.w:
+    or dl, dl
+    jnz .a
+    mov dl, SH_CV
+    cmp dh, '<'
+    je .a
+    push si                         ; (a digit in the word?)
+    dec si
+.d:
+    mov ah, [si]
+    inc si
+    cmp ah, '0'
+    jb .e
+    cmp ah, '9'
+    jbe .f
+    jmp short .d
+.e:
+    cmp ah, ' '                     ; (below '0': a blank or the NUL end
+    je .n                           ; the word; ':' '+' '<' go on)
+    or ah, ah
+    jnz .d
+.n:
+    mov dl, SH_CL
+.f:
+    pop si
+.a:
+    mov ah, dl
+    mov dh, al
+.p:
+    mov [di + SH_LMAX], ah
+    stosb
+    jmp short .l
+.x:
+    ret
 
 ; sh_f_pname - the plate's name (15.9): the class's, black on cyan, 9 cells
 sh_f_pname:
@@ -1460,7 +1550,8 @@ sh_f_ship:
     mul bl
     add ax, sh_s_you
     mov si, ax
-    mov al, [sh_lat]
+    mov al, SH_CL
+    call sh_ac
     mov cx, 6
     call sh_lstrn
     call sh_lopen
@@ -1503,7 +1594,8 @@ sh_f_ship:
     pop di
     mov si, sh_tbuf
     mov cx, 8
-    mov al, [sh_lat]
+    mov al, SH_CV
+    call sh_ac
     call sh_lstrn
     jmp sh_lclose
 
@@ -1583,10 +1675,24 @@ sh_stats:
 .d:
     mov [sh_bkey + bx], dx
     mov [sh_bkey + bx + 2], al
+    push ax
     mov ah, 0
     call sh_col
     mov byte [sh_ink2], C_TEXT
     call sh_mask1
+    pop ax                          ; (15.8.5) mode 0Dh in colour: the
+    cmp byte [sh_pmapd], 2          ; bar's planes its slot's role, yours
+    jne .b1                         ; cyan, theirs TS_BAR2's
+    mov bx, TS_CYAN
+    cmp al, C_HI
+    je .b0
+    mov bx, TS_BAR3
+.b0:
+    add bx, [sh_cmap]
+    mov al, [bx]
+    and ax, 0Fh
+    call sh_pgset
+.b1:
     mov bl, [sh_bi]
     call sh_barxy
     mov bx, [sh_lay]
@@ -1594,6 +1700,7 @@ sh_stats:
     mov cx, [bx + L_BW]
     mov bx, [sh_blen]
     call sh_bar
+    mov byte [sh_pgon], 0
 .nx:
     inc byte [sh_bi]
     cmp byte [sh_bi], 5
@@ -1623,11 +1730,12 @@ sh_f_bars:
     cmp bl, 5
     jb .lab
     mov si, sh_s_yours              ; the sixth place: whose (11 cells)
+    mov al, TS_CYAN                 ; (15.8.5: its bars' colour)
     cmp byte [sh_row], 0
     je .w
     mov si, sh_s_theirs
+    mov al, TS_BAR3
 .w:
-    mov al, C_ALT
     call sh_lstr
     mov si, [sh_lay]
     mov cx, [si + L_BW]
@@ -1639,7 +1747,7 @@ sh_f_bars:
     mul bl
     add ax, sh_s_labs
     mov si, ax
-    mov al, C_TEXT
+    mov al, SH_CL
     call sh_lstr
     mov si, [sh_lay]
     mov cx, [si + L_BW]
@@ -1730,18 +1838,6 @@ sh_flight:
     mov byte [sh_rsq], 0
     mov ax, [sh_now]                ; (a mode's first frame adds no time to
     mov [sh_clk], ax                ; the run's clock)
-    cmp byte [sh_rnq], 0            ; NEW RUN's slot written (19.7, H-S10):
-    je .nn                          ; its first flying frames, once NAV has
-                                    ; made the block - the save F10 makes,
-                                    ; as RRRQ_NEW with the new pilot's META;
-                                    ; armed again at every flying mode's
-                                    ; entry until it is made (a map opened
-                                    ; in the first frames does not lose it)
-    mov byte [sh_rsx], 0            ; (this frame's: the view is held -
-    mov byte [sh_rsq], 1            ; RRDF_VHOLD - so the write's pause is
-    mov si, sh_s_rsave              ; LOADING's, not the world's: 19.7)
-    call sh_nhold
-.nn:
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_SSCAN], 0  ; (no S from before this screen)
 .on:
@@ -1848,12 +1944,11 @@ sh_flight:
     call sh_runtk                   ; a run's counters, REGULUS, the save
     jc .x                           ; (a mode asked for)
     cmp byte [sh_dkq], 0            ; A RUN'S START DOCKED (RR_ABI 72): NEW
-    je .r0                          ; RUN, once its save is written; CONTINUE
-    mov al, [sh_rnq]                ; of a run saved docked - SH_DKWAIT
-    or al, [sh_rsq]                 ; flying frames after the save, so the
-    jnz .r0                         ; cockpit's fields are drawn once (the
-    dec byte [sh_dkq]               ; view was held until the save, 19.7)
-    jnz .r0
+    je .r0                          ; RUN, once its set-up is made (RR_ABI
+    cmp byte [sh_rsq], 0            ; 104: no save - the launch's is its
+    jne .r0                         ; first); CONTINUE of a run saved docked -
+    dec byte [sh_dkq]               ; SH_DKWAIT flying frames, so the cockpit's
+    jnz .r0                         ; fields are drawn once
     call sh_dockgo
     jnc .x
 .r0:
@@ -1930,6 +2025,12 @@ sh_runtk:
     jc .x
     test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_ALIVE
     jz .x
+    test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_FRESH
+    jz .ck                          ; NEW RUN's SET-UP, its first frame (RR_ABI
+    push dx                         ; 104): what its first save did, without
+    call sh_nset                    ; the write
+    pop dx
+.ck:
     add [es:RRST_RUN + RRRN_CLOCK], dx
     adc word [es:RRST_RUN + RRRN_CLOCK + 2], 0
     cmp byte [sh_mode], RRMO_SYSTEM ; (JUMP has no FLT frame: its packet
@@ -1969,14 +2070,13 @@ sh_runtk:
     jnz .x
     call sh_ship                    ; the ship as it is, into the block
     mov al, RRRQ_SAVE
-    cmp byte [sh_rnq], 0
-    je .sg
-    mov byte [sh_rnq], 0            ; NEW RUN's: the slot's META (a new
-    call sh_dock1                   ; (saved DOCKED at home's first station)
-    call sh_mload                   ; pilot's on an empty slot) with the
-    call sh_nrun3                   ; (the run's pilot, bank, cargo: H5)
-    or byte [sh_meta + RRMS_MFLAGS], RRMF_TUTOR ; tutorial marked, the class
-    mov es, [rr_ctx + RRC_STATE]    ; and background remembered
+    test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_SAVE
+    jz .sg                          ; NEW RUN's FIRST save (the launch's, RR_ABI
+    and byte [es:RRST_RUN + RRRN_FLAGS], ~RRRNF_SAVE & 0FFh ; 104): the slot
+    call sh_mload                   ; written LIVE, its META (a new pilot's on
+    or byte [sh_meta + RRMS_MFLAGS], RRMF_TUTOR ; an empty slot) with the
+    mov es, [rr_ctx + RRC_STATE]    ; tutorial marked, the class and the
+                                    ; background remembered
     mov ax, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS - 1]
     mov [sh_meta + RRMS_LCLASS], ah
     mov al, [es:RRST_RUN + RRRN_BG]
@@ -1987,7 +2087,6 @@ sh_runtk:
     mov al, RRRQ_NEW
 .sg:
     RR_SVC RRSV_RUN
-    call sh_vfree                   ; (the view shown again: 19.7)
     call sh_rsmsg
     call sh_nhold                   ; (its answer holds the line too)
     cmp byte [sh_rsx], 0
@@ -2001,6 +2100,21 @@ sh_runtk:
     ret
 
 SH_DKWAIT   equ 8                   ; flying frames before a run's docked start
+
+; sh_nset - NEW RUN's SET-UP (RR_ABI 104, REGULUS-SPEC 18.22.1), in the run's
+; first frame, RRRNF_FRESH: the ship into the block (its reserves and tanks,
+; sh_ship), DOCKED at home's first station (sh_dock1), the pilot, bank,
+; cargo and arrival's step (sh_nrun3, with the slot's META) - what NEW RUN's
+; save did before it, and no write: RRRNF_SAVE stands until the run's first
+; save, the launch's, writes the slot. ES = STATE, kept
+sh_nset:
+    and byte [es:RRST_RUN + RRRN_FLAGS], ~RRRNF_FRESH & 0FFh
+    call sh_ship
+    call sh_dock1
+    call sh_mload
+    call sh_nrun3
+    mov es, [rr_ctx + RRC_STATE]
+    ret
 
 ; sh_dock1 - NEW RUN starts DOCKED (REGULUS-SPEC 18.22, H-S26; RR_ABI 72): the
 ; RUN block's DOCK byte the system record's first STATION + 1 (0: none).
@@ -2341,15 +2455,16 @@ sh_f_rhead:
 ; sh_f_rrhead - a run's end: KILLED or REGULUS
 sh_f_rrhead:
     mov si, sh_s_killed
-    mov al, C_ALT
-    cmp byte [sh_rend], 3
+    mov al, TS_BAR3                 ; (15.8.5: killed red, stranded
+    cmp byte [sh_rend], 3           ; yellow, REGULUS the title's ramp)
     jne .r
     mov si, sh_s_strand             ; (F1)
+    mov al, TS_BAR1
 .r:
     cmp byte [sh_rend], 2
     jne .t
     mov si, sh_s_regul
-    mov al, C_HI
+    mov al, TS_VAL | SHA_RAMP
 .t:
     jmp sh_lstr
 
@@ -2358,8 +2473,6 @@ sh_f_rrhead:
 ; handed to the spine's RRSV_RUN END with the block - and the file written;
 ; then KILLED or REGULUS, the run's two summary lines, the save's message
 sh_rrun:
-    mov byte [sh_rnq], 0            ; (END writes the slot whatever it held)
-    call sh_vfree
     call sh_mload                   ; META as the slot holds it
     mov es, [rr_ctx + RRC_STATE]
     call sh_ship                    ; the ship as it ended, into the block
@@ -2400,7 +2513,7 @@ sh_rrun:
 ; sh_ship - ES = STATE: the SHIP RECORD (run_ship, 18.22; rrgal.ship_record)
 ; from FLT's block, before every RRSV_RUN: set, the flight's class, hull,
 ; shield, energy, the mounts' rounds, flares and the power routing (19.6:
-; H1). Clobbers AX
+; H1); and the place (run_place: NAV's HERE and P, RR_ABI 104). Clobbers AX
 %if RRSH_ROUTE != RRSH_FLARES + 1
  %error "sh_ship writes the flares and the routing as one word"
 %endif
@@ -2439,6 +2552,18 @@ sh_ship:
     mov al, [es:FS_pflare]
     mov ah, [es:FS_proute]          ; ...and the power routing (19.6, H1)
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], ax
+    cmp byte [es:RRST_NAV + FNV_MODE], FNM_LANE
+    je .np                          ; ...and WHERE (RR_ABI 104, 18.22.1):
+    mov al, [es:RRST_NAV + FNV_HERE] ; NAV's HERE and P, CONTINUE's place
+    xor ah, ah                      ; (in a LANE: the gate NAV wrote at its
+    mov [es:RRST_RUN + RRRN_PLACE], ax  ; entry)
+    mov ax, [es:RRST_NAV + FNV_P]
+    mov [es:RRST_RUN + RRRN_PLACE + 2], ax
+    mov ax, [es:RRST_NAV + FNV_P + 2]
+    mov [es:RRST_RUN + RRRN_PLACE + 4], ax
+    mov ax, [es:RRST_NAV + FNV_P + 4]
+    mov [es:RRST_RUN + RRRN_PLACE + 6], ax
+.np:
     test byte [es:RRST_NAV + FNV_FLAGS], RRNVF_FUEL  ; ...and the TANKS (F1:
     jz .r                           ; NAV's block, a run's flight)
     mov ax, [es:RRST_NAV + FNV_JFUEL]
@@ -2732,7 +2857,8 @@ sh_f_opt:
     add ax, sh_otab
     mov si, ax
     push si
-    mov al, [sh_lat]
+    mov al, SH_CK
+    call sh_ac
     mov cl, [si + 1]                ; its F key and a blank, or three blanks
     mov si, sh_s_3sp
     or cl, cl
@@ -2749,13 +2875,16 @@ sh_f_opt:
     push si
     mov si, [si + 2]
     mov cx, SH_OLAB
+    mov al, SH_CL
+    call sh_ac
     call sh_lstrn
     call sh_lopen
     pop si
     call sh_oval                    ; DX -> its value's three characters
     mov si, dx
     mov cx, 3
-    mov al, [sh_lat]
+    mov al, SH_CV
+    call sh_ac
     call sh_lstrn
     jmp sh_lclose
 
@@ -2851,13 +2980,8 @@ sh_ngo:
     shl ax, cl
     or al, [sh_npk]
     mov [es:RRST_NPICK], ax
-    mov byte [sh_dkq], SH_DKWAIT    ; (and then docked)
-    mov byte [sh_rnq], 1            ; the slot's save owed - made in the
-    push es                         ; system's FIRST frame, the view held
-    mov es, [rr_ctx + RRC_SDS]      ; under LOADING... till then (19.7)
-    or byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_VHOLD
-    pop es
-    mov ax, [sh_rseed]
+    mov byte [sh_dkq], SH_DKWAIT    ; (and then docked; no save until the
+    mov ax, [sh_rseed]              ; launch's - RR_ABI 104, 18.22.1)
     mov [es:RRST_SCEN + RRSN_SYSSEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN
     mov byte [es:RRST_SCEN + RRSN_AREA], 0
@@ -3027,9 +3151,7 @@ sh_dec:
 ; (RRSV_RUN's CONT), GENERATING... over the fact, and the flight asked for
 ; as NEW RUN's with RRSNF_CONT: NAV makes the galaxy and the node's system
 sh_cont:
-    mov byte [sh_rnq], 0
     mov byte [sh_dkq], SH_DKWAIT    ; (docked when it was saved docked)
-    call sh_vfree
     mov al, RRRQ_CONT
     RR_SVC RRSV_RUN
     jc .x
@@ -3064,18 +3186,6 @@ sh_rungo:
     RR_SVC RRSV_MODREQ
     mov al, RRMO_SYSTEM
     jmp sh_mode_go
-
-; sh_vfree - RRDF_VHOLD off: NEW RUN's first save is written (or owed no
-; more), and the spine runs the renderer and VID again (19.7). Keeps every
-; register and the flags
-sh_vfree:
-    pushf
-    push es
-    mov es, [rr_ctx + RRC_SDS]
-    and byte [es:RR_DBG_OFF + RRDB_FLAGS], ~RRDF_VHOLD & 0FFh
-    pop es
-    popf
-    ret
 
 sh_mode_go:                         ; AL = a mode: asked for, carried out at
     RR_SVC RRSV_MODEREQ             ; the frame's end
@@ -3261,10 +3371,34 @@ sh_save:
     je .rft                         ; 6 records of two bytes
     cmp al, FEVT_RELOAD             ; EVT_RELOAD (RR_SIMVER 30): (0, 11 | a)
     je .rl                          ; and (0, b | c) -> (0, 11, 3, a, b, c)
+    cmp al, FEVT_PODBACK            ; EVT_PODBACK (RR_SIMVER 45): (0, 15 | t),
+    je .pb                          ; (0, seed), (0, src) -> (0, 15, 4, ...)
     cmp al, FEVT_SYSREC             ; EVT_SYSREC: the system arrived in, in
     jne .ev                         ; parts (sh_sysrec)
     call sh_sysrec
     jmp short .rec
+.pb:                                ; -> (0, 15, 4, tloot, tseed, tsrc)
+    mov al, 4
+    call .rl1
+    mov si, [sh_rp]
+    add word [sh_rp], 6
+    push ds
+    mov ds, [rr_ctx + RRC_STATE]
+    inc si
+    movsw
+    inc si
+    movsb
+    pop ds
+    jmp .rec
+.rl1:                               ; (0, the event, AL bytes, AH)
+    push ax
+    xor al, al
+    stosb
+    mov al, [sh_inw]
+    stosb
+    pop ax
+    stosw
+    ret
 .rl:
     xor al, al
     stosb
@@ -3998,25 +4132,25 @@ sh_pg_title:                        ; THE FRONT SCREEN (19.7.1, 15.9: Layout A)
 %endrep
     SHEND
 sh_pg_opts:                         ; (a row an option: sh_otab's order)
-    SHPAGE sh_orow
-    SHROW L_HDR, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_opts
-    SHROW L_CHY, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_ohint
+    SHPAGE sh_orow, SHPF_MAP
+    SHROW L_HDR, SH_NO, 0, 0,      TS_CYAN, SH_NO, SH_NO, 0, sh_s_opts
+    SHROW L_CHY, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_ohint
 %assign shi 0
 %rep SH_NOPTR
-    SHROW L_C0,  L_CP, shi, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, shi, sh_f_opt
+    SHROW L_C0,  L_CP, shi, SHK_FN | SHK_SEL, TS_VAL, SH_NO, SH_NO, shi, sh_f_opt
  %assign shi shi + 1
 %endrep
     SHEND
 sh_pg_setup:
-    SHPAGE sh_row
-    SHROW L_HDR, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_skirm
-    SHROW L_SHY, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_shint
-    SHROW L_R0,  SH_NO, 0, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, 0, sh_f_ship
-    SHROW L_R1,  SH_NO, 0, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, 1, sh_f_ship
-    SHROW L_R2,  SH_NO, 0, SHK_FN | SHK_SEL, C_TEXT, SH_NO, SH_NO, 2, sh_f_ship
-    SHROW L_B0,  L_BP, 0, SHK_FN, C_TEXT, SH_NO, L_BX0, 0, sh_f_bars
-    SHROW L_B0,  L_BP, 1, SHK_FN, C_TEXT, SH_NO, L_BX0, 1, sh_f_bars
-    SHROW L_B0,  L_BP, 2, SHK_FN, C_TEXT, SH_NO, L_BX0, 2, sh_f_bars
+    SHPAGE sh_row, SHPF_MAP
+    SHROW L_HDR, SH_NO, 0, 0,      TS_CYAN, SH_NO, SH_NO, 0, sh_s_skirm
+    SHROW L_SHY, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_shint
+    SHROW L_R0,  SH_NO, 0, SHK_FN | SHK_SEL, TS_VAL, SH_NO, SH_NO, 0, sh_f_ship
+    SHROW L_R1,  SH_NO, 0, SHK_FN | SHK_SEL, TS_VAL, SH_NO, SH_NO, 1, sh_f_ship
+    SHROW L_R2,  SH_NO, 0, SHK_FN | SHK_SEL, TS_VAL, SH_NO, SH_NO, 2, sh_f_ship
+    SHROW L_B0,  L_BP, 0, SHK_FN, TS_VAL, SH_NO, L_BX0, 0, sh_f_bars
+    SHROW L_B0,  L_BP, 1, SHK_FN, TS_VAL, SH_NO, L_BX0, 1, sh_f_bars
+    SHROW L_B0,  L_BP, 2, SHK_FN, TS_VAL, SH_NO, L_BX0, 2, sh_f_bars
     SHEND
 sh_pg_nr:                           ; NEW RUN's pages (15.10): the whole
     SHPAGE sh_nosel, SHPF_MAP | SHPF_FULL   ; screen, a row a grid row
@@ -4032,19 +4166,19 @@ sh_pg_nr:                           ; NEW RUN's pages (15.10): the whole
  %error "sh_pg_nr: a ship's three lines (rrtext.py NR_LINES)"
 %endif
 sh_pg_res:                          ; a fight's RESULT
-    SHPAGE sh_nosel
+    SHPAGE sh_nosel, SHPF_MAP
     SHROW L_RY,  SH_NO, 0, SHK_FN, 0,      L_RHS, SH_NO, 0, sh_f_rhead
-    SHROW L_RT,  SH_NO, 0, 0,      C_TEXT, SH_NO, SH_NO, 0, sh_s_time
-    SHROW L_RH,  SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_rhint
-    SHROW L_RM,  SH_NO, 0, SHK_FN, C_HI,   SH_NO, SH_NO, 0, sh_f_msg
+    SHROW L_RT,  SH_NO, 0, SHK_FN, 0,      SH_NO, SH_NO, 0, sh_f_rtime
+    SHROW L_RH,  SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_rhint
+    SHROW L_RM,  SH_NO, 0, SHK_FN, TS_CYAN, SH_NO, SH_NO, 0, sh_f_msg
     SHEND
 sh_pg_rrun:                         ; a run's (18.22)
-    SHPAGE sh_nosel
+    SHPAGE sh_nosel, SHPF_MAP
     SHROW L_RY,  SH_NO, 0, SHK_FN, 0,      L_RHS, SH_NO, 0, sh_f_rrhead
-    SHROW L_RS1, SH_NO, 0, 0,      C_TEXT, SH_NO, SH_NO, 0, sh_rl1
-    SHROW L_RS2, SH_NO, 0, 0,      C_TEXT, SH_NO, SH_NO, 0, sh_rl2
-    SHROW L_RSH, SH_NO, 0, 0,      C_ALT,  SH_NO, SH_NO, 0, sh_s_rrhint
-    SHROW L_RSM, SH_NO, 0, SHK_FN, C_HI,   SH_NO, SH_NO, 0, sh_f_msg
+    SHROW L_RS1, SH_NO, 0, SHK_FN, 0,      SH_NO, SH_NO, 0, sh_f_rl1
+    SHROW L_RS2, SH_NO, 0, SHK_FN, 0,      SH_NO, SH_NO, 0, sh_f_rl2
+    SHROW L_RSH, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_rrhint
+    SHROW L_RSM, SH_NO, 0, SHK_FN, TS_CYAN, SH_NO, SH_NO, 0, sh_f_msg
     SHEND
 
 sh_s_title: db 'REGULUS RUN', 0
@@ -4080,7 +4214,7 @@ sh_s_killed: db 'KILLED', 0
 sh_s_strand: db 'STRANDED', 0       ; (F1, 18.20.1)
 sh_s_nojf:  db 'NO JUMP FUEL AT ', 0
 sh_s_regul: db 'REGULUS', 0
-sh_s_rrhint: db 'ENTER TITLE  F9 SAVE FLIGHT', 0
+sh_s_rrhint: db '|ENTER| TITLE  |F9| SAVE FLIGHT', 0
 sh_s_rsave: db 'SAVING RUN', 0      ; the run's notes (18.22)
 sh_s_rsaved: db 'RUN SAVED', 0
 sh_s_rsexit: db 'RUN SAVED AT EXIT', 0
@@ -4096,8 +4230,8 @@ sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
 sh_s_skirm: db 'SKIRMISH SETUP', 0
 sh_s_sys:   db 'KESTREL'            ; the SETUP's SYSTEM choice (7 cells, and a
                                     ; space: 18.10's 8)
-sh_s_shint: db 'ARROWS CHOOSE  ENTER FLY  ESC BACK', 0
-sh_s_rhint: db 'ENTER NEW FIGHT  F9 SAVE FLIGHT', 0
+sh_s_shint: db '|ARROWS| CHOOSE  |ENTER| FLY  |ESC| BACK', 0
+sh_s_rhint: db '|ENTER| NEW FIGHT  |F9| SAVE FLIGHT', 0
 sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
 sh_s_enemy: db 'ENEMY '
 sh_s_area:  db 'AREA  '
@@ -4113,7 +4247,8 @@ sh_s_yours: db 'YOUR SHIP  ', 0
 sh_s_theirs: db 'THE ENEMY  ', 0
 sh_s_time:  db 'FIGHT TIME 00:00', 0
 sh_rstr:    dw sh_s_r0, sh_s_r1, sh_s_r2, sh_s_r3, sh_s_r4
-sh_rcol:    db C_TEXT, C_TEXT, C_ALT, C_HI, C_HI
+sh_rcol:    db TS_VAL, TS_BAR0, TS_BAR3, TS_BAR1, TS_BAR1 ; (15.8.5: over, won
+                                    ; green, destroyed red, escaped/lost yellow)
 sh_s_r0:    db 'FIGHT OVER', 0
 sh_s_r1:    db 'YOU WON', 0
 sh_s_r2:    db 'DESTROYED', 0
@@ -4161,7 +4296,7 @@ sh_s_offon: db 'OFFON '
 sh_s_onoff: db 'ON OFF'
 sh_s_dust:  db '16 12 '
 sh_s_opts:  db 'OPTIONS', 0
-sh_s_ohint: db 'ARROWS CHANGE  ESC BACK', 0
+sh_s_ohint: db '|ARROWS| CHANGE  |ESC| BACK', 0
 ; the options page's planet (the PLANET area's, rrsim.AREAS): the backdrop
 ; record from its kind to the blob's ink
 sh_cfgbd:   db RRBD_PLANET, 1, 60, 40, 9 * 8 + 1, 0, 0, 0
@@ -4411,7 +4546,6 @@ SV sh_tcls, 1                       ; ...its class (sh_tpil + 1: the view's ship
 SV sh_vredo, 1                      ; ...a mode set's: the rows inside the view
                                     ; wait (1, 2: frames; 0 drawn)
 SV sh_trc, RRRS_RUN + RRRN_SHIP + RRSH_SIZE ; ...the record's head
-SV sh_rnq, 1                        ; NEW RUN: the slot's save owed (RRRQ_NEW)
 SV sh_dkq, 1                        ; a run's start DOCKED owed (RR_ABI 72)
 SV sh_rl1, 44                       ; RESULT's summary lines (rrgal.result_lines)
 SV sh_rl2, 44
