@@ -654,7 +654,8 @@ ITEMS = [
      "its square, and a capture becomes a short battle between the two "
      "robots. They speak through the PC speaker. Play the computer at three "
      "levels, a friend at the same PC, or watch the robots play each other. "
-     "It is on the 360KB games disk and the 720KB software disk too.",
+     "It is on the 360KB games disk, the 720KB system disk for 128KB "
+     "machines and the live media too.",
      [("roboches.img", "1.44MB", ""), ("roboches120.img", "1.2MB", ""),
       ("roboches720.img", "720KB", ""), ("roboches360.img", "360KB", "")]),
     ("progs", "Weave", False,
