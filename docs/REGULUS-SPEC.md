@@ -636,7 +636,7 @@ frame nothing.
 | 2 `RRO_SOUND` | sound | 0 off (every voice keyed off, SND silent), 1 on | SND (`sn_optap`, 14.3) |
 | 3 `RRO_MUSIC` | the songs | 0 off, 1 on | SND (`sn_optap`) |
 | 4 `RRO_NOFACE` | the portraits' animation and the comms (13.5) | 0 ON (an older file's byte: its 0 changes nothing), 1 off | VID, VP (`vid_optap`) |
-| 5 `RRO_FACET` | FAST BACKDROPS (`RR_ABI` 100; `FAST NEBULA` before it): a NEBULA's blobs with fewer sides, an N-gon of 8/12/16 sides from ry 24/48 rather than 10/24 (`DISC_NRY_FACET`), and every TEMPLATE kind (11.7) drawn from its FAST ops rather than its FULL ones; a planet and a sun never (their limbs are the look) | 0 off (an older file's byte: its 0 changes nothing), 1 on | FLT (`fl_optap`: `RRSF_FACET` in the packet's flags), R3D (`r3_bddrawil`: patches `r3_dverts`'s two limits round the disc of a kind `r3_fckind` opts in; `r3_tpl` picks the op mask `TPL_FAST` for `TPL_FULL`), SHL's options page and in flight its F4 (`FAST BACKDROPS`, `sh_otab`) |
+| 5 `RRO_FACET` | FAST BACKDROPS (`RR_ABI` 100; `FAST NEBULA` before it): a NEBULA's blobs with fewer sides, an N-gon of 8/12/16 sides from ry 24/48 rather than 10/24 (`DISC_NRY_FACET`), and every TEMPLATE kind (11.7) drawn from its FAST ops rather than its FULL ones; a planet and a sun never (their limbs are the look) | 0 off (an older file's byte: its 0 changes nothing), 1 on | FLT (`fl_optap`: `RRSF_FACET` in the packet's flags), NAV (`nv_pkflg`: the JUMP's and the LANE's packets, which NAV writes whole - until 2026-12-08 they carried `RRSF_ILACE` and not `RRSF_FACET`, so a jump's destination disc was drawn FULL on an 8088), R3D (`r3_bddrawil`: patches `r3_dverts`'s two limits round the disc of a kind `r3_fckind` opts in; `r3_tpl` picks the op mask `TPL_FAST` for `TPL_FULL`), SHL's options page and in flight its F4 (`FAST BACKDROPS`, `sh_otab`) |
 | 6..7 | room for more options | 0 | - |
 | 8 `RRO_GEN` | bumped by every `RRSV_OPTSET` and `RRMB_OPT` | | a host, to see a change land |
 | 9 `RRO_DIRTY` | changed since the file was read or written | | the spine, after the bracket |
@@ -15708,7 +15708,21 @@ frame of the run (`sh_runtk`, the block's `RUNF_FRESH`) makes the run's
 SET-UP - `sh_nset`: the ship into the block (`sh_ship`: its reserves and
 tanks), DOCKED at the home system's first station (`sh_dock1`), the pilot,
 bank, cargo and arrival's step (`sh_mload`, `sh_nrun3`) - everything 19.7's
-NEW RUN save did, and NO WRITE. `RUNF_SAVE` stands: the run's FIRST save,
+NEW RUN save did, and NO WRITE. **The flight is behind that set-up** (2026-12-08):
+FLT and NAV set up the flight on the mode set's tick, before SHL's first
+frame, from no ship record - so the NEW RUN picks that `sh_nperk` puts in
+the record (a utility perk's hull and flares, the CROWNS jump tank) were
+not in the flight, and the dock (`st_dock` brings the record up to the
+flight) wrote the class's bare hull and tank back over them: a MASTIFF with
+HAUBERK and JUMP TANK III flew and saved hull 240 and 40 lanes' fuel, not
+280 and 70. `sh_nset` now ends by making NAV's jump tank the record's
+(`FNV_JCAP` and `FNV_JFUEL`, in the block and in the segment's start state
+`RRST_RSTART` - no tick has moved either, so a replay of the segment starts
+where the guest did) and raising the link's `RRSL_REFIT`: `st_dock` keeps a
+record that is ahead of the flight, and LEAVE applies it as it applies a
+station's fit (`st_leave`: the derived ship, the values, `EVT_PSTAT` and
+`EVT_REFIT` in the ring), so the launch's save writes `rrship.new_run`'s
+ship. Cost: SHL +28 image bytes, STN +17. `RUNF_SAVE` stands: the run's FIRST save,
 whichever it is, is `RRRQ_NEW` with the slot's META (the tutorial marked,
 the class and background remembered) and clears it; every later one is
 `RRRQ_SAVE` as before. Both flags live in the RUN block in STATE, so a

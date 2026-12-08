@@ -1729,7 +1729,7 @@ sh_f_bars:
     inc bx
     cmp bl, 5
     jb .lab
-    mov si, sh_s_yours              ; the sixth place: whose (11 cells)
+    mov si, sh_s_yours              ; the sixth place: whose (9 cells, 2 blank)
     mov al, TS_CYAN                 ; (15.8.5: its bars' colour)
     cmp byte [sh_row], 0
     je .w
@@ -1739,9 +1739,9 @@ sh_f_bars:
     call sh_lstr
     mov si, [sh_lay]
     mov cx, [si + L_BW]
-    sub cx, 11 - 6
-    xor al, al
-    jmp sh_lsp
+    sub cx, 9 - 6                   ; (the blanks in attribute 0: 15.8.5's
+    xor al, al                      ; colour would make them two cells more
+    jmp sh_lsp                      ; to redraw on Down, 47 not 45)
 .lab:                               ; place BL: its label, its bar's cells
     mov al, 7
     mul bl
@@ -2107,7 +2107,13 @@ SH_DKWAIT   equ 8                   ; flying frames before a run's docked start
 ; sh_ship), DOCKED at home's first station (sh_dock1), the pilot, bank,
 ; cargo and arrival's step (sh_nrun3, with the slot's META) - what NEW RUN's
 ; save did before it, and no write: RRRNF_SAVE stands until the run's first
-; save, the launch's, writes the slot. ES = STATE, kept
+; save, the launch's, writes the slot. THE FLIGHT IS BEHIND IT (18.22.1):
+; FLT and NAV set up before this frame, from no record - so NAV's jump tank
+; is made the record's (its CROWNS level: capacity and fuel, in the block
+; and in the segment's start state RRST_RSTART, no tick having moved it),
+; and the link's RRSL_REFIT says the record is ahead of FLT: st_dock keeps
+; it, LEAVE applies it (the perks' utilities, hull and flares, as a
+; station's fit). ES = STATE, kept
 sh_nset:
     and byte [es:RRST_RUN + RRRN_FLAGS], ~RRRNF_FRESH & 0FFh
     call sh_ship
@@ -2115,6 +2121,15 @@ sh_nset:
     call sh_mload
     call sh_nrun3
     mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL]  ; (sh_nperk's: full)
+    mov [es:RRST_NAV + FNV_JCAP], al
+    mov [es:RRST_NAV + FNV_JFUEL], al
+    mov [es:RRST_RSTART + RRST_NAV + FNV_JCAP], al
+    mov [es:RRST_RSTART + RRST_NAV + FNV_JFUEL], al
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_REFIT], 1
+    pop es
     ret
 
 ; sh_dock1 - NEW RUN starts DOCKED (REGULUS-SPEC 18.22, H-S26; RR_ABI 72): the
@@ -4244,8 +4259,8 @@ sh_names:   db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'CUTTER ', 'PICKET ', 'FRIGATE'
 %endif
 sh_pnames:  db FS_PNAMES            ; rrship CLASS_NAMES (generated), 7 each
 sh_s_labs:  db 'SPEED ', 0, 'SHIELD', 0, 'TURN  ', 0, 'HULL  ', 0, 'GUNS  ', 0
-sh_s_yours: db 'YOUR SHIP  ', 0
-sh_s_theirs: db 'THE ENEMY  ', 0
+sh_s_yours: db 'YOUR SHIP', 0    ; (nine: the place's last two cells blank
+sh_s_theirs: db 'THE ENEMY', 0   ; in attribute 0, never redrawn - 15.8)
 sh_s_time:  db 'FIGHT TIME 00:00', 0
 sh_rstr:    dw sh_s_r0, sh_s_r1, sh_s_r2, sh_s_r3, sh_s_r4
 sh_rcol:    db TS_VAL, TS_BAR0, TS_BAR3, TS_BAR1, TS_BAR1 ; (15.8.5: over, won

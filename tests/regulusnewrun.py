@@ -25,9 +25,9 @@ tools/rrnewrun.py: press() the state after the key, render_px() its page
      the slot's record in the spine's image holds the META rrship.cat_buy
      made, its sum good); NEW RUN again shows them.
   C. (CGA) debug mode (RRO_DEBUG poked), the seed typed on the hub, S: the
-     run starts as the chosen class, and its first save writes rrship.new_run
-     with the picks - the pilot, credits, run_perks, the jump tank - into
-     slot 1, then the STATION screen.
+     run starts DOCKED as the chosen class (the live block: rrship.new_run
+     with the picks - credits, run_perks, the ship), and LEAVE's launch, its
+     first save (RR_ABI 104), writes the same into slot 1.
 
 Red (by hand): a page's cells one cell right; the walk not skipping (Tab
 from PILOT shows UPGRADES); a purchase not written at Esc (B's record check).
@@ -262,29 +262,57 @@ def run_leg(m, p, SH, fnt, meta):
     wk.keys("C", "0", "D", "E")
     picks = list(wk.st["picks"])
     M.keystroke(m, "KeyS")
-    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["bracket"], "the run", 60.0)
-    p.wait_ticks(40)
-    why, r = S.load_slot(slot_record(m, p, 1), 1)
-    if not check(why == S.SW_OK, "C: the run's first save: slot 1 loads (%r)" % why):
-        return
+    # NO RUN-START SAVE any more (RR_ABI 104, REGULUS-SPEC 18.22.1): the run
+    # starts DOCKED with RRRNF_FRESH (SHL's sh_nset does the set-up in its
+    # first frame - the ship, the pilot, the bank) and RRRNF_SAVE owed, and
+    # the slot is first written by LEAVE's launch. This leg used to read
+    # slot 1 40 ticks into SYSTEM and so read B's stale record; now it checks
+    # the LIVE run block once docked (the picks really are the run that
+    # flies), then LEAVEs and checks the first save.
     _g, blk, _ = S.new_run(3, 0, 0xC0DE, dict(meta), picks=picks)
-    run = r["run"]
-    for f, n in (("run_bg", 1), ("run_credits", 4), ("run_perks", 4)):
-        a = S.run3_at(f)
-        check(run[a:a + n] == blk[a:a + n], "C: the first save's %s %s (rrship.new_run %s)"
-              % (f, run[a:a + n].hex(), blk[a:a + n].hex()))
-    sh = S.ship_unpack(run[S.run3_at("run_ship"):S.run3_at("run_ship") + S.SHIP_SIZE])
-    want = S.ship_unpack(blk[S.run3_at("run_ship"):S.run3_at("run_ship") + S.SHIP_SIZE])
-    check(sh["cls"] == 3, "C: the run flies MASTIFF (%d)" % sh["cls"])
-    for f in ("jfuel", "util", "hull", "flares"):
-        check(sh[f] == want[f], "C: the ship record's %s %r (rrship.new_run %r)" % (f, sh[f], want[f]))
     try:
-        p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "docked", 20.0)
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "NEW RUN docked", 60.0)
     except M.MartyError:
         pass
-    check(p.block()["mode"] == K["RRMO_STATION"], "C: NEW RUN after its save: STATION (%d)"
-          % p.block()["mode"])
+    if not check(p.block()["mode"] == K["RRMO_STATION"], "C: NEW RUN: STATION after its "
+                 "set-up (%d: a run starts docked)" % p.block()["mode"]):
+        return
+    p.wait_ticks(4)
 
+    def live():
+        seg = p.block()["segs"]["STATE"]
+        return bytes(m.read((seg << 4) + K["RRST_RUN"], S.run3_at("run_perks") + 4))
+
+    def fields(run, what):
+        for f, n in (("run_bg", 1), ("run_credits", 4), ("run_perks", 4)):
+            a = S.run3_at(f)
+            check(run[a:a + n] == blk[a:a + n], "C: %s run_%s %s (rrship.new_run %s)"
+                  % (what, f[4:], run[a:a + n].hex(), blk[a:a + n].hex()))
+        sh = S.ship_unpack(run[S.run3_at("run_ship"):S.run3_at("run_ship") + S.SHIP_SIZE])
+        want = S.ship_unpack(blk[S.run3_at("run_ship"):S.run3_at("run_ship") + S.SHIP_SIZE])
+        check(sh["cls"] == 3, "C: %s: the run flies MASTIFF (%d)" % (what, sh["cls"]))
+        for f in ("jfuel", "util", "hull", "flares"):
+            check(sh[f] == want[f], "C: %s: the ship record's %s %r (rrship.new_run %r)"
+                  % (what, f, sh[f], want[f]))
+
+    fields(live(), "docked, the live block")
+    n = 0                               # the arrival's pages (19.13.1)
+    while live()[S.run3_at("run_intro")] and n < 3:
+        key(p, "Escape", 8)
+        n += 1
+    M.keystroke(m, "Escape")            # LEAVE: the launch, the run's first save
+    try:
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+    except M.MartyError:
+        pass
+    if not check(p.block()["mode"] == K["RRMO_SYSTEM"], "C: LEAVE: SYSTEM (%d)"
+                 % p.block()["mode"]):
+        return
+    p.wait_ticks(40)
+    why, r = S.load_slot(slot_record(m, p, 1), 1)
+    if not check(why == S.SW_OK, "C: the run's first save (LEAVE's): slot 1 loads (%r)" % why):
+        return
+    fields(r["run"], "the first save")
 
 def main(argv):
     SH = shl_maps()
