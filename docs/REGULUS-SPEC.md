@@ -9435,10 +9435,14 @@ is drawn by words (`sh_lnum`): a word holding a digit, or the word after
 labels. SETUP's bars are yours cyan and the enemy's `TS_BAR3`'s on mode
 0Dh (their planes set by `sh_pgset` from the slot map), CGA's raw cyan
 and magenta as before; THE ENEMY is `TS_BAR3`, YOUR SHIP `TS_CYAN`.
-**CGA's red is its magenta**: `TS_BAR3`'s CGA ink is 2, not 1 - the
-slots are sixteen and full, so the danger slot carries it - so on CGA
-DESTROYED, KILLED and the enemy's text stay magenta against yours cyan
-(and the title plate's top bar segments turn magenta). A 1bpp card is
+**CGA's red is its magenta**: the slots are sixteen and full, and
+`TS_BAR3` is also the title plate's fourth bar cell (a stat of 7 or 8),
+cyan on CGA. So the pages ask `sh_red` for their danger slot: `TS_BAR3`,
+but on CGA `TS_BAROFF`, whose CGA ink is the magenta (the plate's unlit
+dashes) - DESTROYED, KILLED and the enemy's text stay magenta against
+yours cyan, and the plate is as it was. (For an afternoon `TS_BAR3`'s CGA
+ink itself was 2: a lit fourth bar cell on the plate turned magenta - on
+no class the title shows by default, WREN's bars stopping at the third.) A 1bpp card is
 unchanged in kind: lit, the selection inverse. Cost: SHL +183 image
 bytes (`rrshl` 33,467 -> 33,650).
 
@@ -18647,22 +18651,13 @@ page copy -950), bss 6,298 -> 6,175. Slot M4 (STN's need,
 image + bss) 20 -> 22 KB and the module cache's one row 14 -> 16 KB
 (`rrbudget`): the launch claim +4 KB, headroom 175 KB. No `RR_ABI` change.
 
-#### 19.14.4 A label on a 1bpp card: underlined (proposed and built 2026-12-08, the owner may veto)
+#### 19.14.4 A label on a 1bpp card: tried and withdrawn (2026-12-08)
 
-On Hercules every role is lit, so a LABEL (`AT_LAB`) and a VALUE (`AT_VAL`)
-looked the same - the cyan/white of rule B has no 1bpp form. STN's text
-now UNDERLINES a label's cells on a 1bpp card: `st_tatt` sets `st_tul`
-0FFh for `AT_LAB` on `RRF_1BPP` (0 for anything else, and always on CGA
-and mode 0Dh), and the cell loop ORs it into the glyph's eighth row (the
-font's blank one) before the attribute's AND/XOR - inside the one pass
-(19.14.3), no put more, inverted with the cell when the paper is lit.
-Spaces are not underlined, so it reads as a rule under each label word.
-Every STN page has it: the station menu's items, OUTFIT's and PARTS'
-slot names, the panel's words (19.18.13.1), the inventory's ship panel.
-Cost: STN +21 bytes of image and 1 of bss. Alternatives weighed and not
-built: inverse heading bars (STN pages have no headings to carry them),
-a 4 x 6 font for labels (a second glyph path in the cell loop, ~200
-bytes), a checker grey (refused: 15.8's checker means GREYED).
+A label's cells were underlined on a 1bpp card (`st_tul` ORed into the
+glyph's eighth row in 19.14.3's one pass, STN +21 bytes and 1 of bss).
+The owner: *"Underlines did not seem to help a ton, they don't read
+great"* - taken out the same day, the bytes recovered. On Hercules a
+label and a value are still drawn alike.
 
 ### 19.15 Currency and names
 
@@ -19440,9 +19435,8 @@ become labels (`GUN FLINT`, `ALT LURCHER  MSL2`, `SHIELD STOCK`, `PLANT 4 BAL  D
 FLR 4`, `RUN 0003  J 0  K 0`) - a slot's name or a stat's key cyan, what
 fills it white. A chosen row (`AT_SEL`), a greyed one and the bars are
 untouched. The market's and the hold's lists are untouched (an item's
-name IS its value there). On Hercules both are lit alike, and a label is
-underlined (19.14.4). Cost: STN +235 bytes of image (37,687 -> 37,943
-with 19.14.4's 21; slot M4 idle 5 bytes).
+name IS its value there). On Hercules both are lit alike (19.14.4's
+underline was tried and withdrawn). Cost: STN +235 bytes of image.
 
 #### 19.18.14 THE INVENTORY'S POPUP: D, what is this? (`RR_ABI` 97, BUILT 2026-12-08)
 

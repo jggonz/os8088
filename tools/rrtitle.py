@@ -164,8 +164,8 @@ SLOTS = [  # name, CGA ink/paper, Herc ink/paper, VGA ink/paper, EGA ink/paper
     ("BAR0", (1, 0), (1, 0), ("green2", "black"), ("green2", "black")),
     ("BAR1", (1, 0), (1, 0), ("yellow", "black"), ("yellow", "black")),
     ("BAR2", (1, 0), (1, 0), ("orange", "black"), ("orange", "black")),
-    ("BAR3", (2, 0), (1, 0), ("red2", "black"), ("red2", "black")),    # (CGA's red is
-                                    # its magenta: DESTROYED, KILLED, the enemy's, 15.8.5)
+    ("BAR3", (1, 0), (1, 0), ("red2", "black"), ("red2", "black")),    # (CGA: the pages'
+                                    # danger is BAROFF's magenta instead, sh_red, 15.8.5)
     ("BAROFF", (2, 0), (1, 0), ("grey1", "black"), ("grey1", "black")),
 ]
 SLOT = {n: i for i, (n, *_r) in enumerate(SLOTS)}

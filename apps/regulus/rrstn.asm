@@ -1680,9 +1680,6 @@ st_run1:
  %rep 8
   %if %1 == 1
     mov al, [es:si + st_r]
-   %if st_r == 7
-    or al, [st_tul]             ; (a 1bpp LABEL's underline, 19.14.4)
-   %endif
     and al, dl
     xor al, dh
     mov [di + st_r * ST_TSTR], al
@@ -1756,7 +1753,6 @@ st_tatt:
     push ax
     push bx
     mov [st_tla], ah
-    mov byte [st_tul], 0
     mov bx, [st_cols]
     mov al, ah
     and al, 0Fh
@@ -1789,9 +1785,6 @@ st_tatt:
     jmp short .x
 .h:
     xor dl, dh                  ; 1bpp: AND ink XOR paper, XOR paper
-    cmp byte [st_tla], AT_LAB   ; (19.14.4) a LABEL underlined: the one
-    jne .x                      ; thing on a 1bpp card that tells it from
-    mov byte [st_tul], 0FFh     ; a value, drawn in the same pass
     jmp short .x
 .c:
     mov al, 55h                 ; CGA: the colours a whole byte of them
@@ -10375,7 +10368,5 @@ st_xb       equ st_xh + 2
 st_cpop     equ st_xb + 2
 ST_PSVSZ    equ 57 * 24 * 2
 st_psv      equ st_cpop + STN_PANR * 41 * 2
-st_tul      equ st_psv + ST_PSVSZ ; db (19.14.4) 0FFh: the cell's 8th row a
-                                ;   LABEL's underline (1bpp), else 0
-ST_BSS      equ st_tul + 1 - rr_image_end
+ST_BSS      equ st_psv + ST_PSVSZ - rr_image_end
     RR_MODULE_END ST_BSS

@@ -1734,7 +1734,7 @@ sh_f_bars:
     cmp byte [sh_row], 0
     je .w
     mov si, sh_s_theirs
-    mov al, TS_BAR3
+    call sh_red
 .w:
     call sh_lstr
     mov si, [sh_lay]
@@ -2459,11 +2459,26 @@ sh_f_msg:
     mov cx, dx
     jmp sh_lsp
 
+; sh_red - AL = the pages' DANGER slot (15.8.5): TS_BAR3, red - but on CGA
+; TS_BAROFF, whose ink is the magenta, so the title plate's BAR3 keeps its
+; cyan there and DESTROYED, KILLED and the enemy's still part from yours
+sh_red:
+    mov al, TS_BAR3
+    cmp word [sh_cmap], sh_cmcga
+    jne .x
+    mov al, TS_BAROFF
+.x:
+    ret
+
 ; sh_f_rhead - a fight's result, large, in its colour (sh_rstr, sh_rcol)
 sh_f_rhead:
     mov bl, [sh_rres]
     xor bh, bh
     mov al, [sh_rcol + bx]
+    cmp al, TS_BAR3
+    jne .k
+    call sh_red
+.k:
     shl bx, 1
     mov si, [sh_rstr + bx]
     jmp sh_lstr
@@ -2471,7 +2486,7 @@ sh_f_rhead:
 ; sh_f_rrhead - a run's end: KILLED or REGULUS
 sh_f_rrhead:
     mov si, sh_s_killed
-    mov al, TS_BAR3                 ; (15.8.5: killed red, stranded
+    call sh_red                     ; (15.8.5: killed red, stranded
     cmp byte [sh_rend], 3           ; yellow, REGULUS the title's ramp)
     jne .r
     mov si, sh_s_strand             ; (F1)
