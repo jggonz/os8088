@@ -332,26 +332,46 @@ sh_band:
     mov cx, ax
     sub cx, [sh_by]                 ; CX = its rows here
     push ax                         ; (the end)
-    mov al, [bx + SHC_S]            ; its cells: n x the scale across
-    mul byte [bx + SHC_N]
-    add ax, [bx + SHC_X]
-    push ax                         ; (its last cell + 1)
     mov al, [bx + SHC_G]            ; (15.9: a bar's band is its paper)
     call sh_fground
-    mov ax, [sh_by]
+    mov al, [bx + SHC_S]            ; its cells: n x the scale across
+    mul byte [bx + SHC_N]
+    mov dx, [sh_cells]              ; DX = the cells right of it
+    sub dx, ax
+    sub dx, [bx + SHC_X]
+    jg .c3
     xor dx, dx
+.c3:
+    cmp byte [sh_fpl], 0            ; (15.10) left AND right in one pass of
+    jne .c4                         ; sh_fill's stores (.q) when both are
+    cmp word [bx + SHC_X], 0        ; there: the scanlines walked once
+    je .c4
+    or dx, dx
+    jz .c4
+    cmp byte [sh_bpc], 1            ; (card bytes: the row's, then the right's)
+    je .c5
+    shl ax, 1
+    shl dx, 1
+.c5:
+    mov [sh_f2s], ax
+    mov [sh_f2n], dx
+    xor dx, dx
+.c4:
+    push dx                         ; (the right's cells, if still to do)
     push bx
-    mov bx, [bx + SHC_X]
     push cx
+    mov ax, [sh_by]
+    mov bx, [bx + SHC_X]
+    xor dx, dx
     call sh_fill                    ; left of it...
     pop cx
     pop bx
-    pop dx
+    pop bx
+    mov word [sh_f2n], 0
+    mov dx, [sh_cells]
+    sub dx, bx
     mov ax, [sh_by]
-    mov bx, [sh_cells]
-    sub bx, dx
-    jbe .c2
-    call sh_fill                    ; ...and right
+    call sh_fill                    ; ...and right (BX = 0: none)
 .c2:
     xor al, al
     call sh_fground
@@ -601,9 +621,9 @@ sh_line:
     mov ah, [sh_mrmr]               ; the line's scale taken, only each
     mov bl, [sh_ln]                 ; cell's attribute asked (sh_mok's)
 .fx:
+    inc cx
     dec ah
     jz .fe
-    inc cx
     cmp cl, bl
     jae .fe
     mov si, cx
@@ -937,6 +957,14 @@ sh_fill:
     rep stosw
     adc cx, cx
     rep stosb
+    mov cx, [sh_f2n]                ; (sh_band's right of a row: the same
+    jcxz .qr                        ; scanline)
+    add di, [sh_f2s]
+    shr cx, 1
+    rep stosw
+    adc cx, cx
+    rep stosb
+.qr:
     ret
 .z:                                 ; (stored, not copied: no source read)
     mov di, [sh_wdi]
