@@ -423,7 +423,8 @@ nv_sbonus:
 ; SECTION is lost - the (key mod n)th of the n usable unbreached cells, key =
 ; gseed ^ ((jumps & 0FFFh) << 4) ^ (k x 9E37h), k the count - its contents
 ; gone, its bit in hdmg, the count up. Any lost: RRSL_PSTAT 2 (FLT re-derives
-; the load), the note HULL BREACH, CF=1. ES = STATE. Clobbers AX BX CX DX SI
+; the load), the note HULL BREACH and the link's RRSL_LOSS what was lost
+; (19.5.2), CF=1. ES = STATE. Clobbers AX BX CX DX SI DI
 nv_breach:
     mov byte [nv_brlost], 0
     mov bx, [es:FS_pstat + FSS_hull_max]
@@ -478,7 +479,9 @@ nv_breach:
     jmp short .f
 .hit:
     shl si, 1
-    mov word [es:SCP_HOLD + si], 0  ; the section's contents LOST
+    xor ax, ax
+    xchg ax, [es:SCP_HOLD + si] ; the section's contents LOST (and kept
+    mov [nv_brloss], ax         ; for the line: 19.5.2)
     shr si, 1
     mov cx, si                  ; its bit into hdmg
     mov ax, 1
@@ -491,13 +494,14 @@ nv_breach:
 .b1:
     or [es:SCP_SHIP + RRSH_HDMG], ax
     or [es:SCP_SHIP + RRSH_HDMG + 2], dx
-    mov byte [nv_brlost], 1
+    inc byte [nv_brlost]
 .nx:
     pop dx
     jmp .l
 .done:
     cmp byte [nv_brlost], 0
     je .no
+    call nv_brnote
     push es
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_PSTAT], 2
@@ -522,6 +526,70 @@ nv_breach:
 .bx:
     ret
 
+; nv_brnote - WHAT THE BREACH LOST (19.5.2, Q65; rrship.breach_note) into the
+; link's RRSL_LOSS for NAV's line: '4 ORE LOST' (nv_brloss: the count, the
+; bare item's label), 'EMPTY SECTION LOST', or '2 SECTIONS LOST' (nv_brlost
+; past 1). Made in nv_dbuf (a draw's row scratch). ES = STATE, kept.
+; Clobbers AX BX CX DX SI DI
+nv_brnote:
+    mov di, nv_dbuf
+    mov al, [nv_brlost]
+    cmp al, 1
+    je .one
+    xor ah, ah
+    call nv_sdec
+    mov si, nv_s_bsecs
+    jmp short .t
+.one:
+    mov ax, [nv_brloss]
+    mov si, nv_s_bempty
+    or al, al
+    jz .t
+    call nv_ibare               ; AL = the bare item, AH the count
+    push ax
+    mov al, ah
+    xor ah, ah
+    call nv_sdec
+    mov byte [di], ' '
+    inc di
+    pop ax
+    xor ah, ah
+    mov si, ax
+    shl si, 1
+    add si, ax
+    add si, rl_ilab
+    mov cx, 3
+    call .c
+    jmp short .l
+.t:
+    call .s                     ; the words, then ' LOST' and its NUL
+.l:
+    mov si, nv_s_blost
+    call .s
+    mov [di], al
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov si, nv_dbuf
+    mov di, RRSL + RRSL_LOSS
+    mov cx, RRSI_NOTEN / 2
+    cld
+    rep movsw
+    pop es
+    ret
+.s:
+    mov cx, RRSI_NOTEN          ; DS:SI NUL-ended -> DS:DI (AL 0 after)
+.c:
+    lodsb
+    or al, al
+    jz .r
+    mov [di], al
+    inc di
+    loop .c
+.r:
+    ret
+nv_s_bempty: db 'EMPTY SECTION', 0
+nv_s_bsecs:  db ' SECTIONS', 0
+nv_s_blost:  db ' LOST', 0
 ; nv_pthing - AL = a loot group (or LOOT_KILL): CF=0 when a TK_POD thing
 ; with that tloot stands. ES = STATE. Clobbers SI
 nv_pthing:

@@ -6062,6 +6062,91 @@ the home station, gone at the next POI, back on the return with POD in the
 TGT well, and F9's recording of that return replayed on the host), and
 `regulus-dock` and `regulus-run-new` - all green.
 
+## Four small asks: Enter shows it, the breach says what, X2 retired, the disks ship (2026-12-08)
+
+**Enter on a hold item shows it.** The owner: *"enter on an item in the
+hold should show it. You don't need a keyhint for that."* D had opened the
+inventory's popup (19.18.14) since it was built; Enter did nothing on the
+HOLD and PARTS tabs, which is where a hand reaches first. Now Enter opens
+it there, in flight and docked, and closes it as D does. On the station's
+SELL grid Enter already sold, and still does. The reference got the rule
+first (`rrship.pop_opens`); STN answers it in one 11-byte routine
+(`st_popk`) that both the open and the popup's close ask, so there is one
+place that says what the popup's key is. `t_regulus_stn` now opens a
+third of its 1,440 popups with Enter and closes a third with it; with the
+reference changed and STN not, it went red on 2,112 checks, as it should.
+
+**The breach says what it took.** Q65 had stood since the breach was
+built: the message line is 20 cells, so it said `HULL BREACH` and the
+player had to open the hold to find the `DMG` cell. The owner: *"Flash
+breach, then flash what was lost longer?"* The line now says `HULL BREACH`
+for 40 ticks, then `4 ORE LOST` - or `EMPTY SECTION LOST`, or `2 SECTIONS
+LOST` when one hit took both thresholds - for 220. The split fell out of
+who knows what: SCR applies the breach and holds the items' labels (the
+pod scan's `rl_ilab`); NAV owns the line and does not. So SCR writes the
+words into the link (`RRSL_LOSS`, 20 bytes of SCENE's idle 486) and NAV
+says them as a refusal of its own once nothing timed stands - which also
+means a newer refusal that takes the line during HULL BREACH delays the
+loss rather than losing it. The line's priority order (13.3.5) did not
+move: both notes are the mode module's. NAV's NOTE scratch in STATE was
+full to its last byte (`NP_MK + 48` is exactly `RRNP_MAX`), which is why
+the words went to SCENE and not beside `NP_TXT`. +49 bytes of NAV, +146 of
+SCR; neither slot moved. The 40 and 220 are guesses written down as Q120.
+
+**Slot X2 retired.** X2 had been reserved since the first slot table for
+`REC`, a black-box recorder module that never needed to exist: the black
+box became FLT's ring and SHL's F9. It cost `OP_ZERO`'s least, a
+kilobyte of the launch claim, and the owner: *"unused 1kb is 1kb back - so
+worth doing."* The earlier note had warned that retiring it "renumbers
+slots M2-M4 in every tool", and that turned out to be the cheap way, not
+the expensive one: every module names its slot as `RRS_*`, every tool
+names slots by `SLOT_NAMES`, and every spine table is sized by
+`RR_NSLOT`, so moving M2, M3 and M4 down a number touched four lists of
+names and one row map (`rr_srow`). Keeping the numbers would have left a
+hole that every slot loop steps over forever. The debug block kept its
+later fields where they were (`RRDB_SLOTID` 48 -> 46, three bytes spare),
+so a host tool reading an old offset table is wrong only about the slot
+ids. One list was positional and nothing checked it: each mode row
+names its occupants as one byte a slot, by number, so with X2 gone every
+row's NAV, SCR and STN landed one slot late - the host tests all passed,
+and the first boot hung entering a run (STN never loaded into M4). The
+look caught it; a reverted build confirmed it; `RR_OCC` now fails the
+assembly on a row of the wrong length. The claim 367 -> 366KB; the spine
+56 bytes smaller (the X2 tap's call, and a byte a mode row). With the two jobs before it, `REGULUS.O88` is 249 of a 360KB
+disk's 354 clusters (248 before them: 250,823 -> 250,983 bytes).
+
+**The disks ship.** Q70 asked whether the game should join the shipped
+image set or stay an on-demand disk until the merge; the owner: *"We
+won't merge until we're done (to integration), so it can be 'shipped'
+now."* The Makefile change is four variables and a line of `$(SHIPIMGS)`.
+What it pulled in was the instructive part, because each gate that walks
+"every shipped image" holds its own list and two of them hold a rule:
+`t_retired` refused the build while `regulus` was still `local` in
+`apps/RETIRED.txt` ("putting it back on a disk means deleting its line,
+not adding a disk"), and `t_livefull` then refused it because a shipped
+package must be on the live media, whose premise is completeness. So
+REGULUS.O88 rides the live volume in `REGULUS/`, as Byteopoly does. The
+Setup catalog, the release zip and the everything floppies were left for
+the integration merge (Q121): they are lists a person approves, and the
+gate did not ask for them. A cold `make` is about 40 s longer (the whole
+Regulus build, serial); a warm one is unchanged.
+
+**After the merge, the owner's answers.** The four asks were merged onto
+the save's-place and faction-areas tip (`RR_ABI` 105): the breach became
+106 and X2's retirement 107, and the link's loss text moved to 30 behind
+the tip's `RRSL_PODB`. The X2 renumbering needed nothing more there - the
+tip's new mode rows are `RR_OCC`'s to check, and it passed. Then four
+answers: the breach notes are **1 s and 4 s** (*"That is plenty of time to
+read it"*), set in the simulation's ticks (36 and 146) in the reference;
+the About is the **system's card** with *"Contributed by Elendilon"* - and
+that cost the spine 142 bytes rather than returning any, the card being
+shared code it had not carried; picture A, colour kept (with the colour
+picture written down as the thing to drop if space runs short) and no
+holding it across the game; and the game is in the **release zip's
+inventory and every Setup disk's catalog**, but not on the everything
+floppies (*"this is going to be 350ishk on its own"*), the manual left for
+nearer the release.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

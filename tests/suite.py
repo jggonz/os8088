@@ -4699,10 +4699,16 @@ SOAK = [
         "ops rewritten in the loaded topic to give LURCHER 2; give PLATING "
         "9 with three cells free - two LURCHER instances with their first "
         "racks and one PLATING land as rrship.hold_give says, eight are "
-        "LEFT BEHIND and FED's foot says so until a key. FEASTSHOTS=dir "
+        "LEFT BEHIND and FED's foot says SHIP FULL: SOME LEFT until a key. "
+        "20.13.1/20.13.2, IN FLIGHT: the record's ALT poked empty and SHIELD "
+        "CAPACITY to grade 2, FEED THEM rewritten to upgrade SHIELD_CAPACITY "
+        "twice and give LURCHER 1 fit - grade 3 lands, the second is said "
+        "(UPGRADE AT ITS MAX), the LURCHER lands in the hold (no install in "
+        "a parley), no RRSL_REFIT, RRST_DSTAT rrship.rederive's and FLT "
+        "flies it at once. FEASTSHOTS=dir "
         "keeps the screens. Red: st_tcond's has comparing the wrong way "
         "round feeds a hungry player and greys a fed one; st_ttake not "
-        "reading st_tleft leaves the overflow unsaid (measured 98 s)",
+        "reading st_tleft leaves the overflow unsaid (measured 142 s)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-arrival", "soak", py("tests/regulusarrival.py"), 420.0,
@@ -4733,7 +4739,9 @@ SOAK = [
         "(rrship.pod_lines); eased in under the docking speed: SCR's pick-up - "
         "CARGO TAKEN, the hold and loot records rrship.pod_take's, the thing "
         "gone; RED: a second pod with the hold filled says HOLD FULL and the pod "
-        "and its record stay; then the BREACH (19.5). RR_ABI 95 (13.5.1): THE POD "
+        "and its record stay; then the BREACH (19.5) - HULL BREACH, then (19.5.2, "
+        "Q65) WHAT IT LOST, rrship.breach_note, at rrnav.NOTE_BREACH_T and for "
+        "NOTE_LOST_T ticks. RR_ABI 95 (13.5.1): THE POD "
         "ON THE SCANNER - beside the home station the contact is the pod (NOTGT|"
         "FIELD|POD, RANGE its trange), VID's TGT well 'POD' and the dot in the "
         "pod's own style on every page, the station's again after the pick-up. "

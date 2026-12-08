@@ -1410,23 +1410,43 @@ def hold_units(h, it, arm=None):
     return sum(n for i, n in h if i and _hbase(i, arm) == it)
 
 
+def take_rank(i, arm):
+    """(REGULUS-SPEC 20.13.1, the owner: "take the bare first") a cell's
+    rank for a take: BARE 0, an INSTANCE 1 + its upgrades' worth - so a
+    plain unit goes first and the most upgraded last"""
+    if i < I_ARMOURY:
+        return 0
+    return 1 + up_value(up_clean(SL_GUN, (arm or [ARM_EMPTY] * ARMOURY_N)[i - I_ARMOURY][1:3]))
+
+
 def hold_take(h, it, n, arm=None):
     """(REGULUS-SPEC 20.13, a talk's `take`) n units of item `it` out of the
-    hold, the LAST cell first (hold_put tops up in index order, so the part
-    stack is the last one: the full stacks stay full); a cell taken to 0 is
-    EMPTY, and an INSTANCE's armoury entry is freed with it (20.13.1: its
-    upgrades and rounds go with the thing). Short of n, every unit there is
-    taken. -> (the hold, the armoury). The guest's st_tgood"""
+    hold, a cell at a time: the LOWEST take_rank first (bare before any
+    instance, the least upgraded instance next) and among equals the LAST
+    cell (hold_put tops up in index order, so the part stack is the last
+    one: the full stacks stay full). A cell gives what the take still
+    wants; taken to 0 it is EMPTY, and an INSTANCE's armoury entry is freed
+    with it (20.13.1: its upgrades and rounds go with the thing). Short of
+    n, every unit there is taken. -> (the hold, the armoury). The guest's
+    st_tgood"""
     h = list(h)
     arm = list(arm or [ARM_EMPTY] * ARMOURY_N)
-    for c in range(len(h) - 1, -1, -1):
-        i = h[c][0]
-        if n and i and h[c][1] and _hbase(i, arm) == it:
-            k = min(n, h[c][1])
-            h[c] = (i, h[c][1] - k) if h[c][1] > k else (0, 0)
-            if not h[c][0] and i >= I_ARMOURY:
-                arm[i - I_ARMOURY] = ARM_EMPTY
-            n -= k
+    while n:
+        best = None
+        for c, (i, k) in enumerate(h):
+            if i and k and _hbase(i, arm) == it:
+                r = take_rank(i, arm)
+                if best is None or r <= best[0]:
+                    best = (r, c)
+        if best is None:
+            break
+        c = best[1]
+        i, k = h[c]
+        t = min(n, k)
+        h[c] = (i, k - t) if k > t else (0, 0)
+        if not h[c][0] and i >= I_ARMOURY:
+            arm[i - I_ARMOURY] = ARM_EMPTY
+        n -= t
     return h, arm
 
 
@@ -2801,6 +2821,19 @@ def breach_run(run, hull, hull_max):
     return bytes(b), lost
 
 
+def breach_note(lost, arm=None):
+    """THE LOSS on the message line after HULL BREACH (19.5.2, Q65): what a
+    frame's breach lost - '4 ORE LOST' (the count and the item's label, an
+    instance's bare one), 'EMPTY SECTION LOST', or '2 SECTIONS LOST' when one
+    frame took both thresholds. `lost` is breach_run's list; None if empty."""
+    if not lost:
+        return None
+    if len(lost) > 1:
+        return '%d SECTIONS LOST' % len(lost)
+    _, it, n = lost[0]
+    return '%d %s LOST' % (n, item(it, arm)['label']) if it else 'EMPTY SECTION LOST'
+
+
 BREACH_RULE = True      # (the red arm's switch: no section lost)
 
 
@@ -3951,6 +3984,155 @@ def slot_clear(sh, sl):
         sh['util'][sl - SL_UT1] = U_EMPTY
 
 
+def fit_why(v, sl, it):
+    """OUTFIT's FIT RULES (19.18.6): why item `it` (a weapon for a mount, a
+    utility for a utility slot; an instance by its entry) may not sit in
+    slot `sl` - MISSILES GO ON THE ALT, TOO BIG FOR THIS MOUNT, ONE GAUGE
+    WEAPON ONLY, LARGE HULLS ONLY - or None. The guest's st_flegal, shared
+    by OUTFIT's fit and a talk's install (20.13.1)"""
+    x = item(it, v.get('arm'))
+    k = v['cls']
+    if sl in (SL_GUN, SL_ALT):
+        wid = x['part']
+        r = WEAPONS[wid]
+        if r['form'] == WT_MSL and sl != SL_ALT:
+            return 'MISSILES GO ON THE ALT'
+        if r['size'] > CLASSES[k]['mounts'][sl]:
+            return 'TOO BIG FOR THIS MOUNT'
+        if not gauge_ok(k, [(wid, (0, 0), None), mount_now(v, 1 - sl)]):
+            return 'ONE GAUGE WEAPON ONLY'
+        return None
+    if UTILITIES[x['part']]['flags'] & UF_LARGE and not CLASSES[k]['large']:
+        return 'LARGE HULLS ONLY'
+    return None
+
+
+def slot_fit(v, sl, part, ups, rounds):
+    """A thing onto slot `sl` as OUTFIT fits it (outfit_take's FIT; the
+    guest's st_fit1): a mount's weapon `part`, its upgrades, its ROUNDS the
+    rack first (to the fit's rack), the rest the reserve; a utility slot's
+    utility. v's ship is written in place"""
+    sh = v['ship']
+    if sl in (SL_GUN, SL_ALT):
+        sh['parts'][sl] = part
+        sh['upg'][2 * sl:2 * sl + 2] = list(ups)
+        f = mount_now(v, sl)
+        sh['ammo'][sl] = min(rounds, f[2])     # (the rack first, the rest
+        sh['rsv'][sl] = rounds - sh['ammo'][sl]     # its reserve)
+    else:
+        sh['util'][sl - SL_UT1] = part
+
+
+def install_slots(v, it, docked=True):
+    """(REGULUS-SPEC 20.13.1) the FREE slots bare item `it` may be
+    INSTALLED in, in order: a weapon the GUN then the ALT, a utility the
+    class's utility slots - empty (slot_thing None: never a displacement)
+    and allowed (fit_why). None in flight (not docked: FLT's block is the
+    truth there). The guest's st_tslots"""
+    x = ITEMS[it]
+    if not docked:
+        return []
+    if x['flags'] & ITF_WEAPON:
+        cand = [SL_GUN, SL_ALT]
+    elif x['flags'] & ITF_UTIL:
+        cand = [SL_UT1 + k for k in range(CLASSES[v['cls']]['uslots'])]
+    else:
+        return []
+    return [sl for sl in cand if slot_thing(v, sl) is None and not fit_why(v, sl, it)]
+
+
+def thing_install(v, it):
+    """(REGULUS-SPEC 20.13.1) one bare `it` INSTALLED as OUTFIT fits it -
+    into install_slots' first, no upgrades, a weapon with its FIRST RACK -
+    -> (v, True), or (v, False) with no free slot. v is copied"""
+    sl = next(iter(install_slots(v, it)), None)
+    if sl is None:
+        return v, False
+    sh = v['ship']
+    v = dict(v, ship=dict(sh, parts=list(sh['parts']), upg=list(sh['upg']), util=list(sh['util']),
+                          ammo=list(sh['ammo']), rsv=list(sh['rsv'])))
+    slot_fit(v, sl, ITEMS[it]['part'], (0, 0), first_rack(it))
+    return v, True
+
+
+def give_fit(v, it, n, mask, hdmg, docked=True):
+    """(REGULUS-SPEC 20.13.1) n units of `it` given in INSTALL mode, a unit
+    at a time: a free slot first (thing_install; docked only), else the
+    hold as hold_give puts it (the class's cells `mask`, breached `hdmg`);
+    the first that lands nowhere LEFT BEHIND with the rest. -> (v, units
+    left). v has 'cls', 'ship', 'hold', 'arm'"""
+    while n:
+        ok = False
+        if docked:
+            v, ok = thing_install(v, it)
+        if not ok:
+            h, arm, left = hold_give(v['hold'], v.get('arm'), mask, hdmg, it, 1)
+            if left:
+                break
+            v = dict(v, hold=h, arm=arm)
+        n -= 1
+    return v, n
+
+
+def give_room(v, it, mask, hdmg, docked=True):
+    """(REGULUS-SPEC 20.13.1) how many units an INSTALL give of `it` lands
+    now: the free slots (one at most for a GAUGE weapon - a fitted one bars
+    the other mount; none in flight) and the hold's room (hold_room)"""
+    k = len(install_slots(v, it, docked))
+    if ITEMS[it]['flags'] & ITF_WEAPON and WEAPONS[ITEMS[it]['part']]['flags'] & WF_GAUGE:
+        k = min(k, 1)
+    return k + hold_room(v['hold'], v.get('arm'), mask, hdmg, it)
+
+
+# (REGULUS-SPEC 20.13.2) THE SHIP'S UPGRADES a talk grants: the stats of the
+# SHIELD and PLANT parts (11.2) - the ship's own, never a weapon's (which
+# weapon?) - by id (slot << 4) | stat, named as OUTFIT names them
+SHIP_UPS = {SL_LABEL[sl] + '_' + nm: sl << 4 | st
+            for sl, names in ((SL_SHIELD, UPS_NAMES), (SL_PLANT, UPP_NAMES))
+            for st, nm in enumerate(names) if nm}
+
+
+def up_can(v, sl, stat):
+    """(REGULUS-SPEC 20.13.2) a grade more of `stat` on slot `sl` exists:
+    the grade under its cap (OUTFIT's AT ITS MAX)"""
+    g = _grade(slot_ups(v, sl), stat)
+    return g < up_words(sl, stat << 4)[2]
+
+
+def slot_upgrade(v, sl, stat):
+    """A grade of `stat` onto slot `sl`'s weapon or part as OUTFIT buys it
+    (outfit_take's UPGRADE, the guest's st_fup1): a STOCK mount becomes its
+    weapon, the bytes as read, the stat's byte raised or the first free
+    one. v's ship is written in place; the fee is the caller's"""
+    sh = v['ship']
+    cu = slot_ups(v, sl)
+    g = _grade(cu, stat)
+    if sl in (SL_GUN, SL_ALT):
+        if sh['parts'][sl] == 0:            # a STOCK mount: its weapon, its upgrades
+            sh['parts'][sl] = mount_now(v, sl)[0]
+        base = 2 * sl
+    else:
+        base = 4 if sl == SL_SHIELD else 6
+    sh['upg'][base:base + 2] = list(cu)     # (the bytes as read: clean)
+    j = next((q for q in (0, 1) if cu[q] and cu[q] >> 4 == stat), None)
+    if j is None:                           # (no free byte - a file's two of one
+        j = next((q for q in (0, 1) if not cu[q]), 1)   # stat: the second, as st_fup1)
+    sh['upg'][base + j] = stat << 4 | (g + 1)
+
+
+def ship_upgrade(v, u):
+    """(REGULUS-SPEC 20.13.2) a talk's `upgrade U`: a grade of ship upgrade
+    u (SHIP_UPS' id) granted free -> (v, True); at its max nothing changes
+    -> (v, False) (the foot says so). v is copied"""
+    sl, st = u >> 4, u & 15
+    if not up_can(v, sl, st):
+        return v, False
+    sh = v['ship']
+    v = dict(v, ship=dict(sh, parts=list(sh['parts']), upg=list(sh['upg'])))
+    slot_upgrade(v, sl, st)
+    return v, True
+
+
 def outfit_entry(v, st, sl, row):
     """A form row -> (live, the detail line's text, NEW or None). Greyed
     with a fact: AT ITS MAX, NEED nCR, the fit rules (mount_ok, util_ok,
@@ -3987,25 +4169,15 @@ def outfit_entry(v, st, sl, row):
         return False, '', None
     it = v['hold'][d][0]
     x = item(it, v.get('arm'))
-    k = v['cls']
+    why = fit_why(v, sl, it)
+    if why:
+        return False, why, None
     if sl in (SL_GUN, SL_ALT):
-        wid = x['part']
-        r = WEAPONS[wid]
-        if r['form'] == WT_MSL and sl != SL_ALT:
-            return False, 'MISSILES GO ON THE ALT', None
-        if r['size'] > CLASSES[k]['mounts'][sl]:
-            return False, 'TOO BIG FOR THIS MOUNT', None
-        other = mount_now(v, 1 - sl)
-        if not gauge_ok(k, [(wid, (0, 0), None), other]):
-            return False, 'ONE GAUGE WEAPON ONLY', None
         old = mount_now(v, sl)
         th = slot_thing(v, sl)
         need_arm = old is not None and (any(th[1]) or th[2])    # (its rounds too: 85)
         oldname = WEAPONS[old[0]]['name'] if old else None
     else:
-        u = x['part']
-        if UTILITIES[u]['flags'] & UF_LARGE and not CLASSES[k]['large']:
-            return False, 'LARGE HULLS ONLY', None
         old = util_now(v, sl - SL_UT1)
         need_arm = False
         oldname = UTILITIES[old]['name'] if old else None
@@ -4049,20 +4221,8 @@ def outfit_take(v, st, sl, row):
         slot_clear(v['ship'], sl)
         return v
     if kind == O_UP:
-        cu = slot_ups(v, sl)
-        g = _grade(cu, d)
-        v['credits'] -= up_price(st, g + 1)
-        if sl in (SL_GUN, SL_ALT):
-            if sh['parts'][sl] == 0:            # a STOCK mount: its weapon, its upgrades
-                sh['parts'][sl] = mount_now(v, sl)[0]
-            base = 2 * sl
-        else:
-            base = 4 if sl == SL_SHIELD else 6
-        sh['upg'][base:base + 2] = list(cu)     # (the bytes as read: clean)
-        j = next((q for q in (0, 1) if cu[q] and cu[q] >> 4 == d), None)
-        if j is None:
-            j = next(q for q in (0, 1) if not cu[q])
-        sh['upg'][base + j] = d << 4 | (g + 1)
+        v['credits'] -= up_price(st, _grade(slot_ups(v, sl), d) + 1)
+        slot_upgrade(v, sl, d)
         return v
     it = v['hold'][d][0]
     v['credits'] -= fit_fee(v, st, it)
@@ -4075,15 +4235,8 @@ def outfit_take(v, st, sl, row):
     if th is not None:
         v, put = thing_put(v, th)
         sh = v['ship']
-    if sl in (SL_GUN, SL_ALT):
-        nups = up_clean(SL_GUN, x['inst'][1:3]) if 'inst' in x else (0, 0)
-        sh['parts'][sl] = x['part']
-        sh['upg'][2 * sl:2 * sl + 2] = list(nups)
-        f = mount_now(v, sl)
-        sh['ammo'][sl] = min(rounds, f[2])     # (the rack first, the rest
-        sh['rsv'][sl] = rounds - sh['ammo'][sl]     # its reserve)
-    else:
-        sh['util'][sl - SL_UT1] = x['part']
+    nups = up_clean(SL_GUN, x['inst'][1:3]) if 'inst' in x else (0, 0)
+    slot_fit(v, sl, x['part'], nups, rounds)
     v['hold'][d] = put
     return v
 
@@ -4481,6 +4634,18 @@ def market_panel(v, st, form='lo', cur=0):
 # it, any other key closes it and does what it does
 POP_KEY = 'D'
 POP_FOOT = 'D OR ESC:CLOSE'
+# ENTER opens it too on the inventory's HOLD and PARTS tabs, in flight and
+# docked (the owner, 2026-12-08: "enter on an item in the hold should show
+# it. You don't need a keyhint for that"), and closes it there; on the
+# station's SELL grid Enter SELLS, as before. No key line says it.
+POP_ENTER = (0, 2)
+
+
+def pop_opens(key, station=False, tab=0):
+    """True when `key` ('D', 'ENTER', ...) opens the popup - and, with it
+    up, closes it and does nothing else: D anywhere the popup works, Enter
+    on the inventory's POP_ENTER tabs (`station` = the station's SELL grid)."""
+    return key == POP_KEY or (key == 'ENTER' and not station and tab in POP_ENTER)
 
 
 def inv_popup(v, form='lo', tab=0, cell=None, cur=0, st=None):

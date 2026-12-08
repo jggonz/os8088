@@ -47,6 +47,8 @@ IMAGES = ["os8088.img", "os8088-120.img", "os8088-720.img", "os8088-360.img",
           "win16.img", "win16-120.img", "win16-720.img", "win16-360.img",
           # ...and ARCADE's release floppy in four (ARCADE-SPEC 1.6)
           "arcrel.img", "arcrel120.img", "arcrel720.img", "arcrel360.img",
+          # ...and Regulus Run's own disk in four (REGULUS-SPEC 10, Q70)
+          "regulus.img", "regulus120.img", "regulus720.img", "regulus360.img",
           # ...and the sound debug disk in four geometries (SPEC.md 127)
           "debug-sound.img", "debug-sound-120.img", "debug-sound-720.img",
           "debug-sound-360.img",
