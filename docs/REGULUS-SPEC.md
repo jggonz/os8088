@@ -19009,7 +19009,7 @@ read); the ART's icons the same 704 bytes (the data group 20,592 ->
 20,619, the new art packing 27 bytes worse); `REGULUS.O88` 212 of 354
 clusters on a 360KB disk, unchanged.
 
-## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105)
+## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105, installs and ship upgrades 106)
 
 The owner, 2026-12-07: *"Stations and hailing/discussions: When approaching
 a station, they should hail you (for the first docking only, redocks can
@@ -19157,9 +19157,10 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `ifflag` / `ifnot` | 03h / 04h | f | a talk flag set / clear | built |
 | `ifsvc` | 05h | s | the speaking station offers every bit | built |
 | `has` | 06h | r, v | the run holds v of RESOURCE r (20.13; the code reserved as `ifitem`) | built (`RR_ABI` 103) |
-| `room` | 07h | r, v | the hold takes v more of item r now (20.13.1; the code reserved as `ifroom`, `HOLD FULL`) | built (`RR_ABI` 105) |
+| `room` | 07h | r, v [`fit`] | the SHIP takes v more of item r now, in the give's MODE (20.13.1: the hold; with `fit` the free slots too, the amount's 8000h; the code reserved as `ifroom`, `SHIP FULL`) | built (`RR_ABI` 105; `fit` 106) |
 | `iffuel` | 08h | n | n lanes of jump fuel | RESERVED (the fuel wave) |
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
+| `canup` | 0Bh | u | a grade more of SHIP UPGRADE u exists (20.13.2, `AT ITS MAX`) | built (`RR_ABI` 106) |
 | `takecr` / `givecr` | 20h / 21h | v | credits - v (floor 0) / + v (to 9,999,999) | built |
 | `takecargo` | 22h | - | the TRADE GOODS handed over: every cell of items 1-8 emptied; weapons, utilities, parts and instances stay, with their armoury entries (`rrship.hold_surrender`; the owner: *"Only cargo"*, no selection) | built |
 | `set` / `clear` | 23h / 24h | f | a talk flag | built |
@@ -19176,6 +19177,8 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `mission` / `mstep` | 31h / 32h | id; id, step | a mission begun / advanced | RESERVED (missions) |
 | `spawn` | 33h | thing | an area thing (a pod) | RESERVED |
 | `branch` | 34h | percent, node | a branch on the RECORDED stream's draw | RESERVED |
+| `unlock` | 35h | pilot | a player pilot MET (21.6) | RESERVED |
+| `upgrade` | 36h | u | a grade of SHIP UPGRADE u granted as OUTFIT buys it, free; at its max nothing, said (20.13.2) | built (`RR_ABI` 106) |
 
 `rrtalk.py --check` REFUSES a reserved op in a shipped talk: the reference
 plays it, the guest has no code for it until its wave. `branch` must draw
@@ -19475,7 +19478,8 @@ bytes of a choice.
 - `take r v`: CR - the credits less v (it passed `has`); an item - v units
   out of the hold, the LAST cell first (`hold_put` tops up in index order,
   so the part stack is the last: full stacks stay full), a cell taken to
-  0 EMPTY;
+  0 EMPTY - and since `RR_ABI` 106 a BARE unit before any instance, the
+  least upgraded instance next (20.13.1);
 - `give r v`: CR - to `CR_MAX`; an item - into the hold as `hold_put` puts
   it (the class's cells, a breached one not, a stack topped up first), the
   units that do not fit LEFT BEHIND, and SAID (20.13.1) - write a
@@ -19535,7 +19539,7 @@ limit moved: `FEED THEM (NEED 3 FOOD)` is the 23 cells a label has.
 Nothing here is kernel-dependent: a package module and host tools, the
 same on kern_mega.
 
-#### 20.13.1 THINGS as resources: what a mission GRANTS (`RR_ABI` 105)
+#### 20.13.1 THINGS as resources: what a mission GRANTS (`RR_ABI` 105; installs and the bare-first take 106)
 
 The owner, 2026-12-08, on whether weapons, parts and utilities should be
 resources too: *"Yes, moreso for grants, that will be how missions end
@@ -19553,33 +19557,80 @@ part or utility is the ship, not cargo: never counted, never taken. So a
 talk can ask for "the plating you are carrying", never for the plating
 you fly in.
 
-**Take** (normative `rrship.hold_take`): v units, the LAST cell first, as
-a trade good's; a thing stacks 1, so a cell is taken whole, and an
-INSTANCE's armoury entry is freed with it (`ARM_EMPTY`: its upgrades and
-its rounds go with the thing - the requirement is the thing, and the
-player chose to hand it over; open: whether a talk should prefer a bare
-one over an upgraded one).
+**Take - BARE FIRST** (normative `rrship.hold_take`; the owner,
+2026-12-08: *"Yes take the bare first"*, `RR_ABI` 106): v units, a cell at
+a time, the cell chosen by RANK - a BARE cell 0, an INSTANCE 1 + its
+upgrades' worth (`rrship.up_value`, the armoury entry's two bytes: a
+plain instance carrying only rounds ranks 1) - the LOWEST rank first, and
+among equal ranks the LAST cell. So a bare unit goes before any instance,
+and an instance's upgrades are destroyed only when nothing less upgraded
+satisfies the take. A bare cell gives as many units as the take still
+wants (a trade good's stacks drain last cell first, as before); a thing
+stacks 1, so its cell is taken whole, and an INSTANCE's armoury entry is
+freed with it (`ARM_EMPTY`: its upgrades and rounds go with the thing).
 
-**Give - where a granted thing LANDS** (normative `rrship.hold_give`;
-PROVISIONAL until the missions wave says otherwise): exactly where a
-BOUGHT one lands (`rrship.market_take`, 19.18.11), a unit at a time: a
-WEAPON WITH A RACK (`rrship.first_rack`: LURCHER, THRESHER, FOWLER,
-WARDEN, STARLING, ROOK, PALL, LODESTONE) becomes an INSTANCE carrying its
-first rack - a free armoury entry `(weapon, 0, 0, rack)` and the cell
-`hold_put` gives item 240 + n - and anything else goes in bare as
-`hold_put` puts it. The hold is the only store: nothing is fitted by a
-talk, and OUTFIT (19.18.6) fits it later as it fits a purchase. The guest
-puts a talk's unit and a market's unit through ONE routine, `st_hput1`
-(the market's code, moved), so the two cannot drift.
+**Give - where a granted thing LANDS: the AUTHOR picks** (the owner,
+2026-12-08: *"To keep it simple, and not need a bunch of menus for 'where
+do I put this?' - can we have the grant be able to pick between
+installing it (goes into its weapon/utility slot, or hold if full) and
+just putting it in the hold? Then 'Ship Full' or somesuch covers all
+cases."*; `RR_ABI` 106). A `give` of a thing names its MODE in the talk
+source; the player is never asked:
+
+    give LURCHER 1          HOLD (the default): into the hold, unfitted
+    give LURCHER 1 fit      INSTALL: into a free slot it may sit in, else
+                            the hold
+
+- **HOLD** (normative `rrship.hold_give`): exactly where a BOUGHT one
+  lands (`rrship.market_take`, 19.18.11), a unit at a time: a WEAPON WITH
+  A RACK (`rrship.first_rack`: LURCHER, THRESHER, FOWLER, WARDEN, STARLING,
+  ROOK, PALL, LODESTONE) becomes an INSTANCE carrying its first rack - a
+  free armoury entry `(weapon, 0, 0, rack)` and the cell `hold_put` gives
+  item 240 + n - and anything else goes in bare as `hold_put` puts it;
+  OUTFIT (19.18.6) fits it later as it fits a purchase. The guest puts a
+  talk's unit and a market's unit through ONE routine, `st_hput1` (the
+  market's code, moved), so the two cannot drift.
+- **INSTALL** (`fit`; normative `rrship.give_fit`, `thing_install`): a
+  unit at a time, FIRST into a FREE slot of its kind the ship's class has
+  - a WEAPON the GUN mount, then the ALT; a UTILITY the utility slots in
+  order (the class's `uslots`) - that OUTFIT would let it sit in (the same
+  rules, `rrship.fit_why`: missiles on the ALT, the mount's size, one gauge
+  weapon, the large hulls' utilities). A slot is FREE when nothing is
+  fitted in it (`rrship.slot_thing` None: a mount `W_EMPTY`, a utility
+  slot `U_EMPTY`; a STOCK fit is fitted), so an install NEVER displaces
+  anything. It is fitted exactly as OUTFIT fits a bare one
+  (`rrship.slot_fit`, the guest's `st_fit1`: OUTFIT's own fit body, moved
+  out of `st_ftake` and called by both): no upgrades, and a weapon with
+  its FIRST RACK as a purchase gets it - the mount's rack filled first,
+  the rest its reserve. No fee: it is a grant. A unit with no free slot
+  goes the HOLD way. A PART has no slot OUTFIT fits it into from the hold
+  (19.18.6: SHIELD and PLANT take upgrades, not fits), so `--check`
+  refuses `fit` on a part or a trade good, and on anything but `give` and
+  `room`.
+- **WHEN AN INSTALL TAKES EFFECT**: only DOCKED (`RRRN_DOCK` non-zero: the
+  talk runs over the station screen - a background's story, a station's
+  own talk). There the SHIP RECORD is ahead of the flight already, and an
+  install does what OUTFIT's fit does on leaving: STN raises `RRSL_REFIT`
+  (the launch puts the record onto FLT's block, 19.18.6) and the load
+  (`st_pstat`, `RRSL_PSTAT`), so flight sees the fitted thing - mass,
+  mounts, rounds, the HUD - exactly as it sees an OUTFIT fit. IN FLIGHT
+  (a hail, an interdiction PARLEY: `RRRN_DOCK` 0) FLT's block is the
+  ship's truth and the next save copies it over the record, so writing a
+  slot there would be undone or need a refit of a live simulation (an
+  event in the recorded stream): not cheap, so it is not done - **a `fit`
+  give in flight lands in the HOLD**, as `give` without it would, and
+  OUTFIT fits it at the next dock. An author who wants it mounted gives
+  it at a station.
 
 **A GIVE THAT DOES NOT FIT IS SAID, NEVER SILENT** (normative
-`rrtalk.act`'s `left`). A unit with no room - no usable cell will take it,
-or a rack weapon with no free armoury entry - is LEFT BEHIND, with every
-unit after it of that give; what fitted stays given. When any unit of a
-choice's gives was left, the node the choice goes to is drawn with
-**`LEFT BEHIND: NO ROOM`** in the talk's foot strip (20 cells, the strip's
-width) in place of the keys, until a key - as a refused choice's reason
-is (20.4). A choice that ENDS the talk has no next node to say it on, so
+`rrtalk.act`'s `left`). A unit with no room in its mode - no free slot
+(INSTALL), no usable cell, or a rack weapon with no free armoury entry - is
+LEFT BEHIND, with every unit after it of that give; what fitted stays
+given. ONE wording covers every case (slots, cells, entries): when any
+unit of a choice's gives was left, the node the choice goes to is drawn
+with **`SHIP FULL: SOME LEFT`** in the talk's foot strip (20 cells, the
+strip's width) in place of the keys, until a key - as a refused choice's
+reason is (20.4). A choice that ENDS the talk has no next node to say it on, so
 `rrtalk --check` refuses, in a choice that ends the talk (to `END`, or by
 `dock`, `fight`, `leave`), an item `give` without a `room` of the same
 resource and at least its amount among its conditions, and more than one
@@ -19587,16 +19638,25 @@ item `give` - with the room tested first the units fit, and nothing is
 lost unsaid. Credits are clamped at `CR_MAX` as `givecr`'s are (20.5):
 9,999,999 is not a cap a talk meets.
 
-**`room r v`** (07h, `db op, db r, dw v`: the code reserved as `ifroom`,
-re-operanded; normative `rrship.hold_room`): a CONDITION - the hold takes
-v more units of item r NOW: over the usable cells (the class's, a breached
-one not), an EMPTY cell's stack plus a cell of r's room to its stack; for
-a rack weapon at most the free armoury entries. Greyed, it reads the
-listed reason `HOLD FULL` (the market's own words for the same fact).
-`room` names an item only (`--check` refuses `room CR`). So a mission's
-pay reads:
+**`room r v [fit]`** (07h, `db op, db r, dw v`: the code reserved as
+`ifroom`, re-operanded; normative `rrtalk.cond`, `rrship.hold_room`,
+`give_room`): a CONDITION, TRUE EXACTLY WHEN THE `give` OF THE SAME MODE
+WOULD LAND ALL v UNITS. HOLD: the hold takes v more of r NOW - over the
+usable cells (the class's, a breached one not), an EMPTY cell's stack plus
+a cell of r's room to its stack, for a rack weapon at most the free
+armoury entries. INSTALL: that, plus (docked only) the free slots r may
+sit in - at most ONE for a gauge weapon, since a fitted gauge weapon bars
+the other mount. Greyed, it reads the listed reason **`SHIP FULL`** (one
+word for slots, cells and entries; the market keeps its own `HOLD FULL`
+and `ARMOURY FULL`, which name which of two things it lacks). `room`
+names an item only (`--check` refuses `room CR`).
 
-    choice TAKE THE LURCHER : room LURCHER 1; give LURCHER 1; leave -> END
+**The bytes of a mode**: the amount word's top bit, 8000h, is INSTALL
+(`RRTK_VFIT`): a thing's amount is 1 .. 8 and only CR's amounts are the
+`$0`/`$1` codes, so the bit is free. The guest masks it off before
+`st_tval`. So a mission's pay reads:
+
+    choice FIT THE LURCHER : room LURCHER 1 fit; give LURCHER 1 fit; leave -> END
     choice LEAVE IT -> END
 
 or, where leaving it behind is a fair outcome, a bare `give` before a
@@ -19604,41 +19664,157 @@ node that will say so.
 
 **Which resources are give-only**: none. Every item resource supports
 `has`, `take`, `need`, `give` and `room`; CR supports all but `room`;
-JFUEL stays RESERVED (20.13's table) whatever the op.
+JFUEL stays RESERVED (20.13's table) whatever the op. `fit` is a WEAPON's
+or a UTILITY's, on `give` and `room` only.
 
 **The guest** (`apps/regulus/rrtalk.inc`, STN): `st_tbase` (a cell's bare
 item: an instance's through `st_item`'s `[st_ibase]`) under `st_thave`
-and `st_tgood`'s take, which frees an instance's entry; `st_tgood`'s give
-a loop of `st_hput1`; `st_troom` (the room); `st_tmask` (the class's
-cells into `st_mask`, shared by give and room); `st_tleft` (one bss byte:
-a unit was left) read by `st_ttake` after the next node is drawn.
+and `st_tgood`'s take (a cell at a time by rank - `st_upval` of
+`st_item`'s `[st_iups]` - bare first, an instance's entry freed by
+`st_afrm`); `st_tgood`'s give a loop of `st_tinst` (INSTALL:
+docked, `st_tslots`' first slot, OUTFIT's `st_fit1`, `RRSL_REFIT`) then
+`st_hput1`; `st_tslots` (the free slots a thing may sit in: `st_thing`
+for free, OUTFIT's `st_flegal` - the fit rules moved out of `st_fentry`,
+called by both - for allowed); `st_troom` (the room, plus `st_tslots`'
+count for INSTALL); `st_tmask` (the class's cells into `st_mask` and its
+index into `st_ci`, shared by give and room: a talk in flight never ran
+`st_run`); `st_tleft` (one bss byte: 1 a unit was left, 2 an upgrade at
+its max, 20.13.2) read by `st_ttake` after the next node is drawn - the
+LEFT words first.
 
 **Checks**: `rrtalk --selfcheck` (a thing granted, as an instance and
 bare; left behind on a full hold and a full armoury; taken with its
 instance's entry freed; `room`; red arms on the names, the amounts, `room
-CR` and the ending give without its room); `t_regulus_talk`;
+CR` and the ending give without its room; since `RR_ABI` 106 the take
+bare first, the install - a free slot, OUTFIT's rack, never a
+displacement, the hold in flight - and `room ... fit` equal to what the
+give lands over 600 random ships, and red arms on `fit` for a part or a
+good or a `take`, and an ending `fit` give whose room is not `fit`);
+`t_regulus_talk` (since 106 a grant node playing the install docked, in
+flight, onto an occupied ALT and onto a full ship, the bare-first take,
+and red arms: an install that displaces, a `room ... fit` that counts the
+hold alone);
 `t_regulus_stn` (`has`, `take`, `give` and `room` of every resource kind
 over random holds, armouries, classes and breaches, the assembled STN
 equal to the reference, the left byte included, over 400 cases, with
 four red arms: an instance counted as itself, a taken instance's entry
-kept, the overflow unsaid, `room` blind to the armoury); the row
+kept, the overflow unsaid, `room` blind to the armoury - and since
+`RR_ABI` 106 the instances' upgrades random, the ship's mounts and
+utility slots random (empty, stock, fitted), docked or in flight, a
+weapon's or utility's give and room in INSTALL mode half the time: the
+ship record `give_fit`'s and `RRSL_REFIT` exactly when something was
+installed, over 520 cases, with four red arms more: a take blind to the
+rank, an install into an occupied slot (`st_tslots` not asking
+`st_thing`), a `room ... fit` without the slots, an upgrade past its
+max); the row
 `regulus-feast`'s third part (`tests/regulusfeast.py`, MartyPC, CGA,
 Hercules, VGA: FEED THEM's eight op bytes rewritten in the loaded topic to
 `give LURCHER 2; give PLATING 9` with three cells free - two LURCHER
 instances with their first racks and one PLATING land as `hold_give`
 says, eight are LEFT BEHIND and FED's foot says so until a key; red with
-`st_ttake` not reading `st_tleft`).
+`st_ttake` not reading `st_tleft`) and its fourth part (20.13.2).
 
 **Bytes** (spans, this tree, against `RR_ABI` 103's): STN's talk engine
 2,514 -> 2,690 bytes (+176: `st_troom` 86, `st_tmask` 35 - the class
 mask, moved out of `st_tgood` -, `st_tbase` 15, `st_ttake` +18, `st_tcond`
-+12, `st_thave` +11, `st_tgood` -1); `LEFT BEHIND: NO ROOM` 21; the
++12, `st_thave` +11, `st_tgood` -1); `LEFT BEHIND: NO ROOM` 21 (since
+106 `SHIP FULL: SOME LEFT`, as long); the
 market's buy +7 (`st_hput1` 76, `st_kmkt` -69: the code moved, a CF
 added); one bss byte (`st_tleft`). STN's image 37,465 -> 37,669 (+204,
 measured before `RR_ABI` 104's faction areas merged; 37,687 with them);
 `REGULUS.O88` 265,918 bytes packed with them. The listed reasons are unchanged
 (`HOLD FULL` was `ifroom`'s). Nothing here is kernel-dependent: a package
 module and host tools, the same on kern_mega.
+
+**Bytes of `RR_ABI` 106** (spans, this tree against 105's, both 20.13.1's
+installs and bare-first take and 20.13.2's upgrades): STN's image 37,687 ->
+38,069 (+382). OUTFIT's code SHARED, not copied: `st_flegal` 125 out of
+`st_fentry` (-112), `st_fit1` 105 and `st_fup1` 116 out of `st_ftake`
+(-215) - +19 for the calls. The talk engine +331: `st_tslots` 130,
+`st_tinst` 46, `st_tcanup` 30, `st_tgood` +46 (the rank's loop; the
+instance's free now `st_afrm`'s), `st_tact` +46 (`upgrade`), `st_troom`
++13, `st_tcond` +12, `st_ttake` +5, `st_tmask` +3. The words: `UPGRADE AT
+ITS MAX` 19, the reason `AT ITS MAX` 11 (`SHIP FULL` and `SHIP FULL: SOME
+LEFT` are the lengths of the words they replace), the op tables +2.
+
+#### 20.13.2 SHIP UPGRADES a talk grants (`RR_ABI` 106)
+
+The owner, 2026-12-08: *"the ability to grant upgrades to the ship. Yes,
+talk authors choice not players. I think granting upgrades to weapons
+would go right back to 'what weapon?', but there is only one ship."*
+
+**What a ship upgrade is - the model that exists, not a new one.** OUTFIT
+(19.18.6, 11.2) sells UPGRADES as GRADES 1 .. 3 of a STAT on a SLOT, a byte
+`(stat << 4) | grade`, two bytes a slot (`RRSH_UPG`). A WEAPON MOUNT's
+bytes belong to the weapon fitted there (RATE, POWER, ... - 12 stats),
+which is the "which weapon?" the owner rules out. The SHIP's own are the
+SHIELD part's two (`RRSH_UPG` + 4: CAPACITY, REGULATOR) and the PLANT
+part's two (+ 6: OUTPUT, STORE): they stay with the ship whatever shield
+or plant is fitted (`rrship.slot_ups`). Those four are the ship upgrades
+a talk can grant, by the names OUTFIT shows, `SLOT_STAT`
+(`rrship.SHIP_UPS`, `rrtalk.UPGRADES`): **`SHIELD_CAPACITY`,
+`SHIELD_REGULATOR`, `PLANT_OUTPUT`, `PLANT_STORE`**. DRIVE and ARMOUR take
+no upgrades (OUTFIT sells them as PARTS), and the meta-progression's
+store (15.10: what crowns buy for the next start) is a different thing
+and untouched. The operand is one byte, `slot << 4 | stat` (41h, 42h,
+51h, 52h); `--check` refuses any other name.
+
+    choice TUNE IT : canup SHIELD_CAPACITY; upgrade SHIELD_CAPACITY -> THANKS
+
+- **`upgrade U`** (36h, an ACTION; normative `rrship.ship_upgrade`): ONE
+  grade of U, granted FREE, exactly as OUTFIT's UPGRADE buys it
+  (`rrship.slot_upgrade`, the guest's `st_fup1` - OUTFIT's own body,
+  moved out of `st_ftake` and called by both): the slot's bytes as read
+  (cleaned), the stat's byte raised, else the first free byte. Two grades
+  are two `upgrade`s.
+- **AT ITS MAX** (grade 3, OUTFIT's cap): **`canup U`** (0Bh, a
+  CONDITION; `rrship.up_can`) is true while a grade more exists; greyed
+  it reads the listed reason **`AT ITS MAX`**. An `upgrade` with no
+  `canup` before it at its max CHANGES NOTHING AND SAYS SO: the next node
+  is drawn with **`UPGRADE AT ITS MAX`** in the foot strip until a key -
+  `st_tleft`'s bit 2, LEFT BEHIND's mechanism (20.13.1; when a choice did
+  both, `SHIP FULL: SOME LEFT` is the one said). So a choice that ENDS the
+  talk may `upgrade` only with the `canup` of each upgrade among its
+  conditions: `rrtalk --check` refuses it otherwise (there is no next node
+  to say it on).
+- **WHEN IT TAKES EFFECT: AT ONCE, docked or in flight.** The grade is
+  written to the SHIP RECORD, which in flight too is the truth for the
+  fit and its upgrades (a save's `sh_ship` copies only hull, shield,
+  energy, racks, flares and tanks back from FLT's block), and the talk
+  raises THE DERIVED SHIP (`st_pstat`, `RRSL_PSTAT`): FLT's next tick
+  takes the new block (`EVT_PSTAT` - the shield's capacity, the plant's
+  output, ... with hull, shield, energy and racks clamped to the new
+  maxima), the path a pick-up's load already takes in flight. DOCKED it
+  raises `RRSL_REFIT` too, as OUTFIT's purchase does (the launch applies
+  the record). In flight it does NOT: there the record's hull, shield and
+  racks are the last save's, and a refit would put them back over the
+  flight's. Contrast an INSTALL (20.13.1), which changes the mounts and
+  their racks - values FLT's block owns in flight - and so is docked
+  only.
+
+**The guest** (`rrtalk.inc`): `st_tcanup` (the byte split into
+`[st_fcode]` and `[st_frw + 1]`, `st_slups`, `st_grade` under 3 -> CF);
+`st_tcond`'s `canup` a jump to it; `st_tact`'s `upgrade` - `st_tcanup`,
+then `st_fup1`, `RRSL_REFIT` when docked and `st_pstat`, or `st_tleft`'s
+bit 2. A file's slot holding two bytes of one stat (hostile: OUTFIT never
+writes it) takes the raise in the second byte, as `st_fup1` always did;
+`rrship.slot_upgrade` says the same.
+
+**Checks**: `rrtalk --selfcheck` (three grades granted, the fourth AT ITS
+MAX and said; `canup` greying; red arms: an unknown upgrade name, an
+ending `upgrade` without its `canup`); `t_regulus_talk` (a node's TUNE
+greyed at grade 3, its unconditional twin said); `t_regulus_stn` (120
+random slot bytes, docked or in flight: `canup` and `upgrade` on the
+assembled STN equal to `up_can` / `ship_upgrade`, the foot's bit and
+`RRSL_REFIT` docked only; red arm: `st_tcanup`'s `cmc` gone); the row
+`regulus-feast`'s fourth part (`tests/regulusfeast.py`: in a PARLEY, FEED
+THEM rewritten to `upgrade SHIELD_CAPACITY; upgrade SHIELD_CAPACITY; give
+LURCHER 1 fit` with CAPACITY at grade 2 and the ALT poked empty - grade 3
+lands, the second is said in FED's foot, the LURCHER lands in the HOLD
+and the ALT stays empty, no `RRSL_REFIT`, `RRST_DSTAT` is
+`rrship.rederive`'s and FLT flies that block once the channel closes).
+
+**Bytes**: 20.13.1's `RR_ABI` 106 paragraph counts both.
 
 ## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3, `RR_ABI` 104)
 

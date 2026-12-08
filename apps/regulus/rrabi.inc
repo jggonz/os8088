@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 105         ; the spine refuses a module built with another
+RR_ABI          equ 106         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -367,6 +367,10 @@ RR_ABI          equ 105         ; the spine refuses a module built with another
                                 ; parts, weapons, utilities granted as a
                                 ; purchase lands, ROOM (07h, was IFROOM: a
                                 ; resource and an amount), LEFT BEHIND said
+                                ; 106: INSTALLS AND SHIP UPGRADES (20.13.1,
+                                ; 20.13.2): `give/room THING n fit` (the
+                                ; amount's 8000h), a take the BARE first,
+                                ; CANUP (0Bh) and UPGRADE (36h), SHIP FULL
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

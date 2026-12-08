@@ -854,7 +854,8 @@ st_ttake:
     mov byte [st_twhy], 1
     ret
 .act:
-    mov byte [st_tleft], 0      ; (20.13.1: a give's units left behind)
+    mov byte [st_tleft], 0      ; (20.13.1: 1 a give's units left behind;
+                                ; 20.13.2: 2 an upgrade at its max)
 .a:
     mov al, [es:si]             ; THE ACTIONS
     or al, al
@@ -872,11 +873,13 @@ st_ttake:
     je .end
     mov [st_tnode], al
     call st_tdraw
-    cmp byte [st_tleft], 0      ; (20.13.1) A GIVE THAT DID NOT FIT, SAID:
-    je .x                       ; the foot, until a key (as a reason is)
-    mov si, st_s_tleft
-    jmp short .wf
-.x:
+    mov al, [st_tleft]          ; (20.13.1) A GIVE THAT DID NOT FIT, SAID:
+    mov si, st_s_tleft          ; the foot, until a key (as a reason is);
+    test al, 1                  ; else (20.13.2) an upgrade at its max
+    jnz .wf
+    mov si, st_s_tmax
+    test al, 2
+    jnz .wf
     ret
 .end:
     xor al, al
@@ -971,7 +974,10 @@ st_tcond:
     cmp al, RRTO_ROOM           ; (20.13.1) ROOM: the hold takes DX of item
     jne .c2a                    ; BL now
     push dx
-    call st_troom               ; AX the units it takes
+    call st_troom               ; AX the units it takes (DX's RRTK_VFIT:
+    pop dx                      ; an INSTALL's, the free slots too)
+    and dh, 7Fh
+    push dx
     xor dx, dx
     jmp short .cmp
 .c2a:
@@ -993,6 +999,10 @@ st_tcond:
     jnz .no
     jmp short .ok
 .c5:
+    cmp al, RRTO_CANUP          ; (20.13.2) CANUP: a grade more of BL
+    jne .c6
+    jmp st_tcanup
+.c6:
     cmp al, RRTO_IFSVC
     jne .ok
     test [st_tsvn], bl
@@ -1131,6 +1141,23 @@ st_tact:
     stc
     ret
 .a8:
+    cmp al, RRTO_UPGRADE        ; (20.13.2) UPGRADE: a grade of BL as OUTFIT
+    jne .a9                     ; buys it, free (st_fup1); at its max
+    call st_tcanup              ; nothing, said (st_tleft 2)
+    jnc .up
+    or byte [st_tleft], 2
+    jmp short .ok
+.up:
+    call st_fup1
+    mov es, [rr_ctx + RRC_STATE]    ; DOCKED: RRSL_REFIT (the LEAVE applies
+    cmp byte [es:RRST_RUN + RRRN_DOCK], 0   ; the record, as after OUTFIT);
+    je .up1                     ; in flight not (FLT's block is the truth
+    mov es, [rr_ctx + RRC_SCENE] ; there). Both: THE DERIVED SHIP, its new
+    mov byte [es:RRSL + RRSL_REFIT], 1  ; maxima at once (EVT_PSTAT)
+.up1:
+    call st_pstat
+    jmp short .ok
+.a9:
     mov ah, RRTE_FIGHT
     cmp al, RRTO_FIGHT
     je .e
@@ -1146,24 +1173,58 @@ st_tact:
     ret
 
 ; st_tgood - (20.13) AL = TAKE or GIVE, BL = an item, DX = units, ES =
-; STATE. TAKE: out of the hold, the LAST cell first (rrship.hold_take), a
-; cell counted by its bare item (st_tbase: an instance as its armoury
-; entry's, 20.13.1); a cell taken to 0 empty, an INSTANCE's entry freed
-; with it. GIVE: a unit at a time as a purchase lands (st_hput1,
-; rrship.hold_give: the class's cells, a breached one not; a rack weapon
-; an instance with its first rack); the first that does not fit LEFT
-; BEHIND with the rest, [st_tleft] set (said, 20.13.1). Then the load
-; (st_pstat, FLT's EVT_PSTAT). CF=0, clobbers all but DS
+; STATE. TAKE (rrship.hold_take): a cell at a time, counted by its bare
+; item (st_tbase: an instance as its armoury entry's, 20.13.1) - the
+; LOWEST RANK first (rrship.take_rank, the owner's "take the bare first":
+; bare 0, an instance 1 and its upgrades' worth, st_upval), among equals
+; the LAST cell; a cell taken to 0 empty, an INSTANCE's entry freed with it
+; (st_afrm). GIVE: a unit at a time - DX's RRTK_VFIT an INSTALL, a free
+; slot first (st_tinst) - as a purchase lands (st_hput1, rrship.hold_give:
+; the class's cells, a breached one not; a rack weapon an instance with its
+; first rack); the first that lands nowhere LEFT BEHIND with the rest,
+; [st_tleft] 1 (said, 20.13.1). Then the load (st_pstat, FLT's EVT_PSTAT).
+; CF=0, clobbers all but DS
 st_tgood:
     mov cl, bl
     cmp al, RRTO_GIVE
     je .give
-    mov bx, 62
+    push bp
 .t:
+    or dx, dx
+    jz .tx
+    mov di, 0FFFFh              ; (the best rank: none)
+    xor bx, bx
+.c:
+    cmp byte [es:RRST_RUN + RRRN_HOLD + bx + 1], 0
+    je .cn
     mov al, [es:RRST_RUN + RRRN_HOLD + bx]
     call st_tbase
     cmp al, cl
-    jne .tn
+    jne .cn
+    xor ax, ax                  ; ITS RANK: bare 0
+    cmp byte [es:RRST_RUN + RRRN_HOLD + bx], STN_NIARM
+    jb .r
+    push bx                     ; ...an instance 1 and its upgrades' worth
+    push cx                     ; (st_tbase's st_item: [st_iups] as read)
+    push dx
+    mov dx, [st_iups]
+    call st_upval
+    inc ax
+    pop dx
+    pop cx
+    pop bx
+.r:
+    cmp ax, di
+    ja .cn
+    mov di, ax
+    mov bp, bx
+.cn:
+    add bx, 2
+    cmp bx, 64
+    jb .c
+    inc di
+    jz .tx                      ; (none left)
+    mov bx, bp
     mov al, [es:RRST_RUN + RRRN_HOLD + bx + 1]
     xor ah, ah
     cmp ax, dx
@@ -1172,44 +1233,44 @@ st_tgood:
     mov al, [es:RRST_RUN + RRRN_HOLD + bx]
     mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
     sub al, STN_NIARM           ; AN INSTANCE: its armoury entry freed
-    jb .tn                      ; (rrship.ARM_EMPTY)
-    mov ah, RRARM_SIZE
-    mul ah
-    mov si, ax
-    xor ax, ax
-    mov [es:RRST_RUN + RRRN_ARMOURY + si], al
-    mov [es:RRST_RUN + RRRN_ARMOURY + si + 1], ax
-    mov [es:RRST_RUN + RRRN_ARMOURY + si + 3], ax
-    jmp short .tn
+    jb .t                       ; (rrship.ARM_EMPTY)
+    call st_afrm
+    jmp short .t
 .tp:
     sub [es:RRST_RUN + RRRN_HOLD + bx + 1], dl
-    xor dx, dx
-.tn:
-    sub bx, 2
-    jnc .t
+.tx:
+    pop bp
     jmp short .ld
 .give:
     mov [st_fitem], cl
     call st_tmask
 .g:
-    or dx, dx
+    test dx, 7FFFh
     jz .ld
     push dx
+    or dx, dx                   ; (RRTK_VFIT: an INSTALL, 20.13.1)
+    jns .gh
+    call st_tinst               ; CF=1 no free slot: the hold
+    jnc .g1
+.gh:
     call st_hput1               ; CF=1 no room: the rest LEFT BEHIND
-    pop dx
     jc .lf
+.g1:
+    pop dx
     dec dx
     jmp short .g
 .lf:
-    mov byte [st_tleft], 1
+    pop dx
+    or byte [st_tleft], 1
 .ld:
     call st_pstat               ; (the load: FLT's EVT_PSTAT)
     clc
     ret
 
-; st_tmask - (20.13.1) the class's cells into st_mask, st_hfind's (as
-; st_run sets it for the station screen; a talk in flight never opened
-; that). ES = STATE, clobbers AX SI
+; st_tmask - (20.13.1) the class's cells into st_mask, st_hfind's, and
+; the class into [st_ci], st_mfit's and st_flegal's (as st_run sets them
+; for the station screen; a talk in flight never opened that). ES = STATE,
+; clobbers AX SI
 st_tmask:
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:SHIP + RRS3_CLASS]
@@ -1217,6 +1278,7 @@ st_tmask:
     jb .c
     xor al, al
 .c:
+    mov [st_ci], al
     mov ah, STNC_SIZE
     mul ah
     mov si, ax
@@ -1273,11 +1335,14 @@ st_thave:
 .x:
     ret
 
-; st_troom - (20.13.1) BL = an item -> AX how many units the hold takes
-; NOW (rrship.hold_room): over the usable cells (st_hfind's), an empty
-; cell's stack and a cell of it its room to its stack; a weapon with a
-; rack at most the free armoury entries. Clobbers all but DS
+; st_troom - (20.13.1) BL = an item, DX = its amount word -> AX how many
+; units the SHIP takes NOW: the hold's (rrship.hold_room) - over the usable
+; cells (st_hfind's), an empty cell's stack and a cell of it its room to
+; its stack; a weapon with a rack at most the free armoury entries - and,
+; DX's RRTK_VFIT an INSTALL, the free slots (st_tslots; rrship.give_room).
+; Clobbers all but DS
 st_troom:
+    push dx
     mov [st_fitem], bl
     call st_tmask
     mov bl, [st_fitem]
@@ -1320,6 +1385,127 @@ st_troom:
     jae .x
     xchg ax, dx
 .x:
+    pop dx
+    or dx, dx
+    jns .r
+    push ax
+    call st_tslots
+    pop dx
+    add ax, dx
+.r:
+    ret
+
+; st_tslots - (20.13.1) [st_fitem] a bare item -> AX how many FREE slots an
+; INSTALL of it may take now (rrship.install_slots; one at most for a GAUGE
+; weapon, give_room): a weapon the GUN then the ALT, a utility the class's
+; utility slots - EMPTY (st_thing: never a displacement) and allowed
+; (st_flegal, OUTFIT's rules); none in flight (RRRN_DOCK 0: FLT's block is
+; the truth there) nor for what is neither. [st_fcode] the first, [st_fwid]
+; its part. [st_ci] the class (st_tmask). Clobbers BX CX DX SI DI ES
+st_tslots:
+    xor cx, cx                  ; CL the count, CH the first
+    mov es, [rr_ctx + RRC_STATE]
+    cmp byte [es:RRST_RUN + RRRN_DOCK], 0
+    je .x
+    mov bl, [st_fitem]
+    call st_item
+    mov al, [si + 17]
+    mov [st_fwid], al
+    mov dx, SL_GUN | (SL_ALT + 1) << 8  ; DL the first slot, DH past the last
+    test byte [si + 15], STN_NITFW
+    jnz .l
+    test byte [si + 15], STN_NITFU
+    jz .x
+    call st_cfit
+    mov dh, [si + 12]
+    and dh, 7Fh
+    add dh, SL_UT1
+    mov dl, SL_UT1
+.l:
+    cmp dl, dh
+    jae .e
+    push cx
+    push dx
+    mov al, dl
+    call st_thing               ; CF=1 nothing fitted: free
+    pop dx
+    pop cx
+    jnc .n
+    mov [st_fcode], dl
+    push cx
+    push dx
+    call st_flegal              ; CF=1 OUTFIT's rules refuse it
+    pop dx
+    pop cx
+    jc .n
+    or cl, cl
+    jnz .c1
+    mov ch, dl
+.c1:
+    inc cx
+.n:
+    inc dx
+    jmp short .l
+.e:
+    mov [st_fcode], ch
+    cmp cl, 1                   ; A GAUGE WEAPON: one (a fitted one bars
+    jbe .x                      ; the other mount)
+    cmp ch, SL_ALT
+    ja .x
+    mov al, [st_fwid]
+    mov bl, RRW_ROWSZ
+    mul bl
+    xchg ax, si
+    test byte [si + rrw_row + RRWR_FLAGS], RRWF_GAUGE
+    jz .x
+    mov cl, 1
+.x:
+    mov al, cl
+    xor ah, ah
+    ret
+
+; st_tinst - (20.13.1) a unit of [st_fitem] INSTALLED as OUTFIT fits it
+; (rrship.thing_install): onto st_tslots' first free slot (st_fit1) with no
+; upgrades and, a weapon with a rack, its FIRST RACK (st_mrack, as a
+; purchase gets it); RRSL_REFIT (docked: the LEAVE applies the record) ->
+; CF=1 no free slot, nothing changed. Clobbers all but DS
+st_tinst:
+    call st_tslots
+    or ax, ax
+    stc
+    jz .x
+    call st_mrack               ; ZF=1 no rack
+    jnz .r
+    xor ax, ax
+.r:
+    mov [st_frnd], ax
+    xor ax, ax
+    mov [st_fups], ax
+    mov es, [rr_ctx + RRC_STATE]
+    call st_fit1                ; (AX: the slot was empty, no old thing)
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_REFIT], 1
+    mov es, [rr_ctx + RRC_STATE]
+    clc
+.x:
+    ret
+
+; st_tcanup - (20.13.2) BL = a SHIP UPGRADE (slot << 4 | stat: rrtalk's
+; UPGRADES, the SHIELD's and the PLANT's) -> CF=1 AT ITS MAX (rrship.up_can,
+; OUTFIT's grade cap 3); [st_fcode] the slot, [st_frw + 1] the stat, as
+; st_fup1 takes them. Clobbers AX BX CX DX ES
+st_tcanup:
+    mov al, bl
+    and bl, 0Fh
+    mov [st_frw + 1], bl
+    mov cl, 4
+    shr al, cl
+    mov [st_fcode], al
+    call st_slups               ; DL, DH its bytes as read
+    mov ah, [st_frw + 1]
+    call st_grade
+    cmp al, 3
+    cmc
     ret
 
 ; st_tneed - (20.13) ES:SI at a HAS (MODELS) -> DS:SI its grey's words,
@@ -1390,4 +1576,5 @@ st_tgreet:
     ret
 
 st_s_ftk:   db 'ARROWS ENTER ESC', 0
-st_s_tleft: db 'LEFT BEHIND: NO ROOM', 0 ; (20.13.1: a give that did not fit)
+st_s_tleft: db 'SHIP FULL: SOME LEFT', 0 ; (20.13.1: a give that did not fit)
+st_s_tmax:  db 'UPGRADE AT ITS MAX', 0 ; (20.13.2: an upgrade with no grade left)

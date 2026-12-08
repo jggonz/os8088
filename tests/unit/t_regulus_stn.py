@@ -1240,14 +1240,25 @@ def requirement(s, lst, rnd):
     instance counted as its bare item, freed when taken, a granted rack
     weapon an instance with its first rack), credits - met, unmet,
     consumed, granted, LEFT BEHIND (st_tleft); the grey's words (st_tneed)
-    are rrtalk.need_text's. -> (cases, met, left, things)"""
+    are rrtalk.need_text's. A take spends the BARE first, then the least
+    upgraded instance (rrship.take_rank); a weapon's or a utility's give and
+    room in INSTALL mode (`fit`, the amount's 8000h) over random mounts and
+    utility slots, docked or in flight: the ship record rrship.give_fit's
+    (a free slot, never a displacement; the hold after), RRSL_REFIT exactly
+    when something was installed, room rrship.give_room's. Then the SHIP
+    UPGRADES (20.13.2): canup and upgrade rrship.up_can / ship_upgrade's,
+    at its max st_tleft 2, RRSL_REFIT docked alone. -> cases"""
     from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_EFLAGS, UC_X86_REG_AX
     import rrtalk as TK
     hold = K["RRST_RUN"] + K["RRRN_HOLD"]
     armo = K["RRST_RUN"] + K["RRRN_ARMOURY"]
     cr = K["RRST_RUN"] + K["RRRN_CREDITS"]
     ship = K["RRST_RUN3"] + K["RRR3_SHIP"]
+    dock = K["RRST_RUN"] + K["RRRN_DOCK"]
+    refit_at = (SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"]
     left_at = (MOD << 4) + s.E["st_tleft"]
+    UPS = (0, 0x11, 0x12, 0x13, 0x21, 0x32, 0x93)   # (as read: a weapon's stats,
+                                                    # a part's 1..2, so 93h too)
     items = [i for n, (i, g) in TK.RES.items() if g and i < TK.R_JFUEL]
     things = [i for i in items if TK.is_thing(i)]
     racked = [i for i in things if RS.first_rack(i)]
@@ -1255,8 +1266,11 @@ def requirement(s, lst, rnd):
     check(len(things) == 38 and len(racked) == 8 and TK.RESNAME[TK.RES["SHIELD_MK2"][0]] == "SHIELD MK2",
           "the resources: 38 things (8 racked), names with '_' for a space")
     pool = items + [RS.I_ARMOURY + k for k in range(RS.ARMOURY_N)] + [RS.I_EFFECTS]
-    why_room = TK.REASONS.index("HOLD FULL")
-    n = met = nleft = nthing = 0
+    why_room = TK.REASONS.index("SHIP FULL")
+    fitting = [i for i in things if RS.ITEMS[i]["flags"] & TK.FIT_THINGS]
+    weapons = [RS.ITEMS[i]["part"] for i in fitting if RS.ITEMS[i]["flags"] & RS.ITF_WEAPON]
+    utils = [RS.ITEMS[i]["part"] for i in fitting if RS.ITEMS[i]["flags"] & RS.ITF_UTIL]
+    n = met = nleft = nthing = ninst = nfit = 0
 
     def run(op, r, amt):
         s.mu.mem_write(0x500, bytes([TK.OPS[op][0], r]) + struct.pack("<H", amt) + bytes([0, 0]))
@@ -1269,6 +1283,10 @@ def requirement(s, lst, rnd):
                 [tuple(e) for e in struct.iter_unpack("<BBBH", s.state(armo, RS.ARM_SIZE * RS.ARMOURY_N))],
                 struct.unpack("<I", s.state(cr, 4))[0])
 
+    def shipnow():
+        sh = RS.ship_unpack(s.state(ship, RS.SHIP_SIZE))
+        return (sh["parts"], sh["upg"], sh["util"], sh["ammo"], sh["rsv"])
+
     for k in range(400):
         cls = rnd.randrange(RS.CLASS_N)
         mask = RS.CLASSES[cls]["mask"]
@@ -1280,13 +1298,14 @@ def requirement(s, lst, rnd):
             x = rnd.random()
             arm.append(RS.ARM_EMPTY if x < 0.4 else
                        (RS.ITEMS[rnd.choice(things[4:21] if x < 0.8 else things[:1])]["part"]
-                        | (0 if x < 0.8 else RS.ARM_PART), rnd.randrange(0, 3), 0, rnd.randrange(0, 50)))
+                        | (0 if x < 0.8 else RS.ARM_PART), rnd.choice(UPS), rnd.choice(UPS),
+                        rnd.randrange(0, 50)))
         mine = [r] * 3 if r != TK.R_CR else []
         if r != TK.R_CR and TK.is_thing(r) and rnd.random() < 0.6:   # (r's own
             for e in rnd.sample(range(RS.ARMOURY_N), rnd.randrange(1, 4)):    # instances)
                 mine += [RS.I_ARMOURY + e] * 3
                 arm[e] = (RS.ITEMS[r]["part"] | (RS.ARM_PART if RS.ITEMS[r]["flags"] & RS.ITF_PART else 0),
-                          rnd.randrange(0, 3), 0, rnd.randrange(0, 50))
+                          rnd.choice(UPS), rnd.choice(UPS), rnd.randrange(0, 50))
         h = RS.hold_empty()
         full = rnd.random() < 0.2               # (a hold with no room at all)
         for c in range(RS.CELLS):
@@ -1302,7 +1321,18 @@ def requirement(s, lst, rnd):
         s.poke(cr, struct.pack("<I", credits))
         s.poke(ship + K["RRS3_CLASS"], bytes([cls]))
         s.poke(ship + K["RRS3_HDMG"], struct.pack("<I", hdmg))
-        ctx = TK.ctx_new(credits=credits, hold=list(h), mask=mask, hdmg=hdmg, arm=list(arm))
+        docked = rnd.random() < 0.7             # (20.13.1) the slots: empty, the
+        s.poke(dock, bytes([rnd.randrange(1, 9) if docked else 0]))     # stock, a fit
+        s.poke(ship + K["RRSH_PARTS"], bytes(rnd.choice((0, RS.W_EMPTY, RS.W_EMPTY, rnd.choice(weapons)))
+                                             for _ in (0, 1)))
+        s.poke(ship + K["RRSH_UTIL"], bytes(rnd.choice((0, RS.U_EMPTY, RS.U_EMPTY, rnd.choice(utils)))
+                                            for _ in (0, 1)))
+        s.poke(ship + K["RRSH_UPG"], bytes(rnd.choice(UPS) for _ in range(8)))
+        s.poke(ship + K["RRSH_AMMO"], bytes(rnd.randrange(0, 4) for _ in (0, 1)))
+        s.poke(ship + K["RRSH_RSV"], struct.pack("<HH", rnd.randrange(0, 9), rnd.randrange(0, 9)))
+        sh0 = RS.ship_unpack(s.state(ship, RS.SHIP_SIZE))
+        ctx = TK.ctx_new(credits=credits, hold=list(h), mask=mask, hdmg=hdmg, arm=list(arm),
+                         cls=cls, ship=sh0, docked=docked)
         fails = run("has", r, amt)
         want = not TK.cond(ctx, "has", [r, amt])
         what = "%s %d on %r, armoury %r, %d CR" % (TK.RESNAME[r], amt, h, arm, credits)
@@ -1321,7 +1351,12 @@ def requirement(s, lst, rnd):
             eq(state(), (TK._cells(ctx), ctx["arm"] or [RS.ARM_EMPTY] * RS.ARMOURY_N, ctx["credits"]),
                "take %s: rrship.hold_take (an instance's entry freed)" % what)
         h2, arm2, cr2 = state()                 # ROOM, then GIVE: as a purchase lands
-        ctx = TK.ctx_new(credits=cr2, hold=h2, mask=mask, hdmg=hdmg, arm=arm2)
+        ninst += any(i >= RS.I_ARMOURY and RS.arm_base(arm[i - RS.I_ARMOURY]) == r for i, _ in h) \
+            and any(i == r for i, _ in h)       # (a bare one and an instance: the rank)
+        ctx = TK.ctx_new(credits=cr2, hold=h2, mask=mask, hdmg=hdmg, arm=arm2,
+                         cls=cls, ship=sh0, docked=docked)
+        if r in fitting and rnd.random() < 0.5:
+            amt |= TK.V_FIT                     # (20.13.1) INSTALL mode
         if r != TK.R_CR:
             fails = run("room", r, amt)
             eq(fails, not TK.cond(ctx, "room", [r, amt]),
@@ -1329,11 +1364,20 @@ def requirement(s, lst, rnd):
             if fails:
                 eq(s.mu.reg_read(UC_X86_REG_AX) & 0xFF, why_room, "room's reason: HOLD FULL")
         s.mu.mem_write(left_at, b"\0")          # (st_ttake clears it per choice)
+        s.mu.mem_write(refit_at, b"\0")
         run("give", r, amt)
         TK.act(ctx, "give", [r, amt])
         eq(state(), (TK._cells(ctx), ctx["arm"] or [RS.ARM_EMPTY] * RS.ARMOURY_N, ctx["credits"]),
-           "give %s %d into %r, armoury %r (class %d, breached %x): rrship.hold_give"
+           "give %s %x into %r, armoury %r (class %d, breached %x): rrship.hold_give / give_fit"
            % (TK.RESNAME[r], amt, h2, arm2, cls, hdmg))
+        sh = ctx["ship"]
+        eq(shipnow(), (sh["parts"], sh["upg"], sh["util"], sh["ammo"], sh["rsv"]),
+           "give %s %x, class %d, docked %d, mounts %r, utilities %r: the ship record rrship.give_fit's"
+           % (TK.RESNAME[r], amt, cls, docked, sh0["parts"][:2], sh0["util"]))
+        fitted = (sh["parts"][:2], sh["util"]) != (sh0["parts"][:2], sh0["util"])
+        nfit += fitted
+        eq(bytes(s.mu.mem_read(refit_at, 1))[0], int(fitted), "give %s %x: RRSL_REFIT %d (installed)"
+           % (TK.RESNAME[r], amt, fitted))
         eq(bytes(s.mu.mem_read(left_at, 1))[0], int(ctx["left"] > 0),
            "give %s %d: LEFT BEHIND %d units (st_tleft)" % (TK.RESNAME[r], amt, ctx["left"]))
         nleft += ctx["left"] > 0
@@ -1341,6 +1385,30 @@ def requirement(s, lst, rnd):
     check(min(met, n - met) >= 40, "the requirement met %d times of %d, unmet the rest" % (met, n))
     check(min(nleft, n - nleft) >= 40, "a give left units behind %d times of %d" % (nleft, n))
     check(nthing >= 150, "a thing the resource %d times of %d" % (nthing, n))
+    check(ninst >= 10 and nfit >= 20, "a bare one beside an instance %d times, an install %d times"
+          % (ninst, nfit))
+    nmax = 0
+    for k in range(120):                        # (20.13.2) THE SHIP UPGRADES
+        upg = bytes(rnd.choice((0, 0x11, 0x13, 0x13, 0x22, 0x23, 0x23, 0x93)) for _ in range(8))
+        docked = rnd.random() < 0.5
+        s.poke(ship + K["RRSH_UPG"], upg)
+        s.poke(dock, bytes([1 if docked else 0]))
+        sh0 = RS.ship_unpack(s.state(ship, RS.SHIP_SIZE))
+        u = rnd.choice(list(TK.UPGRADES.values()))
+        ctx = TK.ctx_new(cls=sh0["cls"], ship=sh0, docked=docked)
+        nm = TK.UPNAME[u]
+        eq(run("canup", u, 0), not TK.cond(ctx, "canup", [u]), "canup %s on %s" % (nm, upg.hex()))
+        s.mu.mem_write(left_at, b"\0")
+        s.mu.mem_write(refit_at, b"\0")
+        run("upgrade", u, 0)
+        TK.act(ctx, "upgrade", [u])
+        eq(shipnow()[1], ctx["ship"]["upg"], "upgrade %s on %s: rrship.ship_upgrade" % (nm, upg.hex()))
+        eq(bytes(s.mu.mem_read(left_at, 1))[0], 2 * ctx["maxed"], "upgrade %s at its max: said" % nm)
+        eq(bytes(s.mu.mem_read(refit_at, 1))[0], int(docked and not ctx["maxed"]),
+           "upgrade %s, docked %d: RRSL_REFIT" % (nm, docked))
+        nmax += ctx["maxed"]
+        n += 1
+    check(20 <= nmax <= 100, "an upgrade at its max %d times of 120" % nmax)
     return n
 
 
@@ -1366,7 +1434,7 @@ def main():
             nrec = records(s, rnd)
             cargo(s, random.Random(0xCA60))
             nreq = requirement(s, lst, random.Random(0x20D3))
-            check(nreq == 400, "the requirement's cases")
+            check(nreq == 520, "the requirement's cases")
         for c in cs:
             inventory(s, c, form)
             station(s, c, form, rnd=rnd)
@@ -1443,9 +1511,17 @@ def main():
     rq = lambda s: requirement(s, lst, random.Random(0x20D4))      # noqa: E731
     red(img, lst, "an instance counted as itself, not its bare item", r"mov al, \[st_ibase\]",
         "st_tbase", lambda b: b"\x90" * len(b), rq)
-    red(img, lst, "a taken instance's armoury entry kept", r"mov \[es:RRST_RUN \+ RRRN_ARMOURY \+ si\], al",
+    red(img, lst, "a taken instance's armoury entry kept", r"call st_afrm",
         "st_tgood", lambda b: b"\x90" * len(b), rq)
-    red(img, lst, "a give left behind unsaid", r"mov byte \[st_tleft\], 1", "st_tgood",
+    red(img, lst, "a give left behind unsaid", r"or byte \[st_tleft\], 1", "st_tgood",
+        lambda b: b"\x90" * len(b), rq)
+    red(img, lst, "a take blind to the rank (the bare not first)", r"ja \.cn", "st_tgood",
+        lambda b: b"\x90" * len(b), rq)
+    red(img, lst, "an install into an occupied slot", r"jnc \.n", "st_tslots",
+        lambda b: b"\x90" * len(b), rq)
+    red(img, lst, "room wrong for fit mode (the slots uncounted)", r"call st_tslots", "st_troom",
+        lambda b: b"\x90" * len(b), rq)
+    red(img, lst, "an upgrade past its max", r"cmc", "st_tcanup",
         lambda b: b"\x90" * len(b), rq)
     red(img, lst, "room blind to the armoury", r"xchg ax, dx", "st_troom",
         lambda b: b"\x90" * len(b), rq)
