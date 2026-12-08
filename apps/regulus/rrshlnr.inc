@@ -2380,6 +2380,7 @@ nr_pilot:
 ; =============================================================================
 ; sh_f_ngrid - grid row SHR_I: its 40 cells
 sh_f_ngrid:
+    mov byte [sh_lgrid], 1          ; (its edges as lines: sh_nedge)
     mov al, [bx + SHR_I]
     mov ah, NR_ROWB
     mul ah
@@ -2395,6 +2396,101 @@ sh_f_ngrid:
     mov cx, NR_COLS / 2
     rep movsw
     pop di
+    ret
+
+; sh_nedge - (15.10; the owner, 2026-12-08: "lines are fine, that is what
+; these are, should be the same visually") a grid row about to be drawn
+; (sh_line, BX's cache [sh_ce]): each run of changed panel-edge cells NH -
+; the glyph's row 3 lit across the cell and nothing else - whose old cells
+; are blank or NH too, drawn as ONE scanline in the ink (sh_fill) and put
+; into the cache as drawn, so the runs that follow skip them. A cell that
+; held anything else keeps the glyph path (its old pixels go with it).
+; Clobbers AX BX CX DX SI DI
+sh_nedge:
+    xor si, si
+.l:
+    cmp si, NR_COLS
+    jae .x
+    call .ok
+    jc .r
+    inc si
+    jmp short .l
+.r:
+    mov dx, si                      ; DX = the run's first cell, AL its
+    mov al, [sh_la + si]            ; attribute
+.e:
+    inc si
+    cmp si, NR_COLS
+    jae .f
+    cmp al, [sh_la + si]
+    jne .f
+    call .ok
+    jc .e
+.f:
+    push si
+    push ax
+    mov cx, si                      ; the cache holds them now
+    sub cx, dx
+    mov bx, [sh_ce]
+    mov di, dx
+.c:
+    mov byte [bx + SHC_C + di], TG_NH
+    mov [bx + SHC_A + di], al
+    inc di
+    loop .c
+    call sh_fink
+    pop ax
+    pop si
+    push si
+    mov bx, si                      ; BX = cells, at the row's scale
+    sub bx, dx
+    mov al, [sh_lsc]
+    mul bl
+    xchg bx, ax
+    mov al, [sh_lsc]
+    mul dl
+    add ax, [sh_lx]
+    xchg dx, ax                     ; DX = the first card cell
+    mov ax, [sh_ly]
+    add ax, 3                       ; (the glyph's row 3: a scanline a row
+    mov cx, 1                       ; at every grid's scale down, TALL too)
+    call sh_fill
+    xor al, al                      ; (sh_fill's ground black again)
+    call sh_fground
+    pop si
+    jmp short .l
+.x:
+    ret
+.ok:                                ; CF=1: cell SI is an NH to draw - new
+    push ax                         ; NH, changed, and the old a blank or NH
+    push bx
+    mov bx, [sh_ce]
+    cmp byte [sh_lc + si], TG_NH
+    jne .n
+    mov al, [sh_la + si]
+    test al, SHA_OWN
+    jz .n
+    mov ah, [bx + SHC_C + si]
+    cmp ah, TG_NH
+    jne .b
+    test byte [bx + SHC_A + si], SHA_OWN
+    jz .n
+    cmp al, [bx + SHC_A + si]
+    je .n                           ; (unchanged)
+    jmp short .y
+.b:
+    cmp ah, ' '
+    jne .n
+    cmp byte [bx + SHC_A + si], 0
+    jne .n
+.y:
+    stc
+    jmp short .z
+.n:
+    clc
+.z:
+    pop bx
+    pop ax
     ret
 
 ; sh_f_nhead - the hub's heading where the title's is: NEW RUN, a crown each

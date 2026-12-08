@@ -4250,6 +4250,7 @@ SV sh_nfresh, 1                     ; ...1: R3D's window afresh (nr_scene)
 SH_NSTN     equ 12                  ; (sh_newrun clears those)
 SV sh_nsub, 1                       ; ...the window R3D was last given
 SV sh_nnavx, 1                      ; ...1: the title's next packet ends it
+SV sh_lgrid, 1                     ; ...1: the row being drawn is a grid row's
 SV sh_vseq, 2                      ; ...its packet's SEQ (15.10)...
 SV sh_vwait, 1                     ; ...1: the title's plate waits for it
 SV sh_nent, 1                       ; ...the entry under the cursor
