@@ -889,7 +889,7 @@ def main():
     red[i] = 0x90
     try:                                # (the unbalanced RET lands in the
         rb = spine_load(bytes(red), SS)  # package header: its bytes run as
-    except UcError as e:                # code and may fault - the load broke
+    except (UcError, SystemExit) as e:  # code and may fault - the load broke
         rb = ["the emulated load faulted: %s" % e]  # either way)
     check(bool(rb), "RED ARM: rr_sfence not keeping CX (rr_rload's slot counter) fails the "
           "load", "the load's walk over the nine slots is not tested - the row cannot fail")

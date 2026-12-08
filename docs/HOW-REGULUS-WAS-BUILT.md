@@ -4776,6 +4776,45 @@ cargo), green on all three adapters; `t_regulus_stn` holds every cell to
 arms. **Cost**: STN +319 bytes (slot M4 to 35KB), VIDH +128, VP +115,
 VIDC +40.
 
+## REFUEL's page and a station that sells out (`RR_ABI` 83, `RR_SIMVER` 37, 2026-12-08)
+
+**The asks.** Two from the owner's play test: choose how much of each
+fuel ("a sub screen of Refuel"), and stations that sell out of jump fuel,
+"limited stock amounts (per station, not per system)", stored "as cheaply
+as possible".
+A fourth from a parallel agent: the conversation wants to greet the
+player on the FIRST docking only, so "first" must be remembered per
+station too.
+
+**Decided.** The amount is not a new draw: the stocking draw's own LCG
+state has bits to spare, so a station's stock is its record's as it was
+(no `GENVER`). What the run has bought is the only state - and the
+greeting rides the same place: twelve two-byte STATION RECORDS in the RUN
+block's reserved hooks (node and three flag bits, the POI and the lanes
+sold), the oldest dropped when full - no save layout moved. The hard part
+was STRANDED: it is a tick rule, and the recordings never see the RUN
+block. So NAV stamps the lanes sold into each station's spare POI byte at
+the arrival, and the STRANDED test reads the record - which F9's
+`EVT_SYSREC` already carries, so a replay strands where the guest did
+(`RR_SIMVER` 37; every recording regenerated, byte for byte but the
+version). The page reuses the market's: rows through their caches, the
+detail line's facts.
+
+**Discovered.** The economy bot barely notices the stock: its 500 CR buys
+less than one ordinary station holds, and it never comes back to a
+station. The stock is a pressure on a run that earns and lingers, which
+the bot is not; the owner's play test will say whether the amounts are
+right (the open questions, Q84).
+
+**Tested.** `t_regulus_stn` (the page key by key against `rrship`, the
+station records; red arms for a stock's amounts and a part lane's
+stock), `t_regulus_sim` (recordings
+regenerated), `regulus-dock` (the page on all three adapters: a part
+purchase, the gauges following, SOLD OUT), `regulus-fuel` (STRANDED at a
+home whose stations the records say are sold out), `regulus-hold`.
+**Measured**: the page's open 205 / 398 / 185 ms (CGA / Hercules / VGA),
+a step 58 / 110 / 58, a purchase 101 / 172 / 99.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

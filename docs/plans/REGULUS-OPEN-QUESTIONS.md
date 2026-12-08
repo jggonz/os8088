@@ -68,7 +68,10 @@ These change what gets built next. The rest can wait for the play test.
   256 by tier (the home's first station and refineries always stock), the
   tanks Q43's. Play-test first, or soften now (better odds, a
   bigger WREN tank, the Crown Store's tank first)? (SPEC 19.18.2,
-  18.20.1; WEAPONS Q-F3; the diary, *Fuel, wave F1*.)
+  18.20.1; WEAPONS Q-F3; the diary, *Fuel, wave F1*.) *Since `RR_ABI` 83
+  a station's jump fuel is also LIMITED and sells out (SPEC 19.18.10, the
+  owner's): the same bot's rows barely move (its 500 CR buys less than a
+  station's stock) - see Q84 for the amounts to tune.*
 - **Q5 A pod during a fight.** A pod is NOT drawn while an enemy is alive:
   the scene has two object places and the enemy takes the pod's. A third
   object place would draw both - renderer bytes in all four R3D builds.
@@ -191,6 +194,18 @@ These change what gets built next. The rest can wait for the play test.
   repair is 300 of its 500). Built as proposed. (SHIPS Q4.)
 
 ## Fuel
+
+- **Q84 The stock amounts** (SPEC 19.18.10, built as proposed): a stocking
+  station holds 5-8 lanes at tiers 0-1, 4-7 at 2-3, 3-6 at 4-5, 2-5 at 6-7;
+  a refinery 6 more; the home's first station 15; at most 15. A WREN tank
+  is 3 lanes, an ATLAS's 8. Forgiving enough early, scarce enough late?
+  (`rrship.FUEL`'s `jamt`, `jref`, `jhome`.)
+- **Q85 The stations' run records keep 12 stations** (24 bytes); the
+  thirteenth drops the oldest, which then has its stock back and would
+  hail again. Enough? (SPEC 19.18.10.)
+- **Q86 REFUEL's page steps**: a lane of jump fuel, 5 units of subspace a
+  Left / Right, F fills both, and it opens filled (Enter at once is the old
+  REFUEL ALL). Keep? (SPEC 19.18.10.)
 
 - **Q38 No credits at a stocking station**: STRANDED today means "no
   station here stocks jump fuel"; a ship with no money beside a station
@@ -351,7 +366,7 @@ These change what gets built next. The rest can wait for the play test.
 **Counts by area**: decide first 8 (Q1-Q8: one each from title and new run,
 memory, cockpit and HUD, fuel, pods, flight and weapons, stations, memory);
 flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
-9 (Q29-Q37); fuel 7 (Q38-Q44); cockpit and HUD 4 (Q45-Q48); inventory 2
+9 (Q29-Q37); fuel 10 (Q38-Q44, Q84-Q86); cockpit and HUD 4 (Q45-Q48); inventory 2
 (Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 4
 (Q64-Q67); memory and disk 3 (Q68-Q70); tests, performance and hardware
-13 (Q71-Q83). **83 in all.**
+13 (Q71-Q83). **86 in all.**

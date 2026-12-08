@@ -69,7 +69,8 @@ RET = 0xFFF0
 SRC = os.path.join(ROOT, "apps", "regulus", "rrstn.asm")
 STUBS = ("st_blit", "st_hrow", "st_rcopy")
 KEYS = {"up": 0x4800, "down": 0x5000, "left": 0x4B00, "right": 0x4D00,
-        "esc": 0x011B, "enter": 0x1C0D, "tab": 0x0F09, "e": 0x1265, "y": 0x1579, "n": 0x316E}
+        "esc": 0x011B, "enter": 0x1C0D, "tab": 0x0F09, "e": 0x1265, "y": 0x1579, "n": 0x316E,
+        "f": 0x2166}
 R = dict(BG=0, LAB=1, VAL=2, WARN=5, HOT=7, GREY=9)
 
 
@@ -608,8 +609,10 @@ def records(s, rnd):
                 got = dict(svc=s.b("st_svc", 1)[0], lvl=struct.unpack("<H", s.b("st_lvl", 2))[0],
                            stock=list(s.b("st_stk", min(n_, 16))),
                            name=s.b("st_sname", 10).split(b"\0")[0].decode("latin-1"),
-                           units=list(struct.unpack("<5H", s.b("st_uhull", 10))))
+                           units=list(struct.unpack("<5H", s.b("st_uhull", 10))),
+                           jamt=s.b("st_jamt", 1)[0])
                 want = dict(svc=st['svc'], lvl=st['level'], stock=st['stock'], name=' ' + st['name'],
+                            jamt=st['jamt'],
                             units=[RS.price(st, RS.STN_NUM[k]) for k in
                                    ('repair_hull', 'repair_cell', 'flare', 'jfuel', 'sfuel')])
                 check(got == want, "the station record of system %04X, RRSL_STN %d, home %d: %r, rrship %r"
@@ -667,7 +670,7 @@ def station(s, c, form, svc=0, rnd=None):
                                                          RS.stn_detail(v, st, sel, None, form)))
     # ENTER on every entry in turn (a greyed one changes nothing): the RUN
     # block is rrship.stn_take's, the link's RRSL_REFIT set by a purchase
-    for sel in (RS.M_MISSIONS, RS.M_REPAIR, RS.M_REARM, RS.M_REFUEL):
+    for sel in (RS.M_MISSIONS, RS.M_REPAIR, RS.M_REARM):
         s.setb("st_sel", sel)
         s.setb("st_foc", 0)
         s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], b"\0")
@@ -721,6 +724,109 @@ def station(s, c, form, svc=0, rnd=None):
     ok &= check(any((a >> 8) == K["RRSV_MODEREQ"] for a in s.svc),
                 "%s: LEAVE asked for no mode" % tag)
     return ok
+
+
+REFUELS = [0, 0, 0]
+
+
+def refuel(s, c, form, rnd):
+    fl = s.state(K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0]
+    try:
+        return _refuel(s, c, form, rnd)
+    finally:                            # (the run's flag off again: the other
+        s.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl])  # rows' st_dock)
+
+
+def _refuel(s, c, form, rnd):
+    """REFUEL's PAGE and the STOCK (19.18.10, RR_ABI 83): in a run, the
+    stations' run records random with this station's lanes sold among
+    them; Enter on REFUEL opens the page with refuel_fill's amounts; every
+    key (Up, Down, Left, Right, F) leaves the rows, the cursor, the detail
+    line, the foot and NEW rrship.refuel_page / refuel_entry's; Enter buys
+    refuel_take's - the bank, the tanks, the records (fsold_add) - and the
+    page refills; Esc back to the menu."""
+    k, h, hd, cr, hull, route, parts = c
+    r3 = bytearray(consumables(rnd, run3(k, list(h), rnd.choice((0, 9, 40, 300, 2500, 99999)),
+                                         hull, hd, route, parts), k))
+    r3[26] = 0                          # (no SET record: st_dock leaves it)
+    setup(s, bytes(r3))
+    fl = s.state(K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0]
+    s.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl | K["RRSNF_RUN"]])
+    sysb, sts = rnd.choice([x for x in SYSTEMS if x[1]])
+    spoi = rnd.choice([0] + [i + 1 for i in sts])
+    home = rnd.random() < 0.3
+    st = dock(s, sysb, spoi, 3, 3 if home else 7, 0)
+    tbl = bytes(RS.STNREC_BYTES)
+    for _ in range(rnd.randrange(RS.STNREC_N + 3)):
+        tbl = RS.fsold_add(tbl, rnd.randrange(32), rnd.randrange(16), rnd.randrange(4))
+    if rnd.random() < 0.7:
+        tbl = RS.fsold_add(tbl, 3, st['poi'], rnd.randrange(16))
+    s.poke(K["RRST_RUN"] + K["RRRN_STNS"], tbl)
+    st = RS.with_sold(st, RS.fsold_get(tbl, 3, st['poi']))
+    v = view(bytes(r3))
+    tag = "%s %s REFUEL at %r (stock %d, left %d)" % (form, RS.CLASS_NAMES[k], st['name'], st['jamt'], st['jrem'])
+    s.open(K["RRMO_STATION"])
+    ok = check(s.b("st_jrem", 1)[0] == st['jrem'], "%s: st_jrem %d" % (tag, s.b("st_jrem", 1)[0]))
+    s.setb("st_sel", RS.M_REFUEL)
+    s.setb("st_foc", 0)
+    s.key("enter")
+    live = RS.stn_entry(v, st, RS.M_REFUEL)[0]
+    if not live:
+        return check(s.b("st_foc", 1)[0] == 0, "%s: Enter on a greyed REFUEL opened its page" % tag) & ok
+    REFUELS[0] += 1
+    W = RS.body_w(form)
+    sel_a = attr(R["BG"], R["HOT"])
+    cur, (ja, sa) = 0, RS.refuel_fill(v, st)
+
+    def page(what):
+        good = True
+        for r, (t, inv) in enumerate(RS.refuel_page(v, st, form, cur, ja, sa)):
+            gt, ga = s.row("st_cpg", W, r)
+            if gt != t:
+                return check(False, "%s %s: row %d %r, rrship %r" % (tag, what, r, gt, t))
+            want = [inv is not None and inv[0] <= i < inv[1] for i in range(W)]
+            if [a == sel_a for a in ga] != want:
+                return check(False, "%s %s: row %d's cursor %r, rrship %r" % (tag, what, r, list(ga), inv))
+        d = RS.refuel_detail(v, st, form, cur, ja, sa)
+        good &= check(s.detail() == d, "%s %s: the line %r, rrship %r" % (tag, what, s.detail(), d))
+        f = RS.REF_FOOT
+        f = (' ' * ((RS.FOOT_W - len(f)) // 2) + f).ljust(RS.FOOT_W)
+        good &= check(s.foot() == f, "%s %s: the foot %r" % (tag, what, s.foot()))
+        new = RS.refuel_entry(v, st, cur, ja, sa)[2]
+        pn = s.panel(11)[0].strip()
+        good &= check(pn == ('' if new is None else '%d' % new), "%s %s: NEW %r, rrship %r" % (tag, what, pn, new))
+        return good
+    ok &= page("open")
+    for n in range(rnd.randrange(4, 14)):
+        key = rnd.choice(("up", "down", "left", "right", "right", "f", "enter"))
+        s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], b"\0")
+        s.key(key)
+        if key == "enter":
+            v2, lanes = RS.refuel_take(v, st, ja, sa)
+            if lanes:
+                tbl = RS.fsold_add(tbl, 3, st['poi'], lanes)
+                REFUELS[2] += 1
+            bought = v2 is not v
+            REFUELS[1] += bought
+            v = v2
+            st = RS.with_sold(st, RS.fsold_get(tbl, 3, st['poi']))
+            if bought:                  # (refilled after a purchase only)
+                ja, sa = RS.refuel_fill(v, st)
+            g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
+            gs = RS.ship_unpack(g[26:26 + RS.SHIP_SIZE])
+            gv = (struct.unpack_from("<I", g, 66)[0], gs['jfuel'], gs['sfuel'],
+                  s.state(K["RRST_RUN"] + K["RRRN_STNS"], RS.STNREC_BYTES))
+            wv = (v['credits'], v['ship']['jfuel'], v['ship']['sfuel'], tbl)
+            ok &= check(gv == wv, "%s: Enter %d: %r, rrship %r" % (tag, n, gv, wv))
+            refit = s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], 1)[0]
+            ok &= check(refit == bought, "%s: Enter %d: RRSL_REFIT %d (bought %d)" % (tag, n, refit, bought))
+        else:
+            cur, ja, sa = RS.refuel_key(v, st, cur, ja, sa, {"up": "u", "down": "d", "left": "l",
+                                                            "right": "r", "f": "f"}[key])
+        if not page("key %d (%s)" % (n, key)):
+            return False
+    s.key("esc")
+    return check(s.b("st_foc", 1)[0] == 0, "%s: Esc left the page's focus" % tag) & ok
 
 
 def outfit(s, c, form, rnd):
@@ -1044,6 +1150,10 @@ def main():
         for c in cs:
             tabs(s, c, form)
         orng = random.Random(0x0F17 + len(form))
+        frng = random.Random(0x7E1 + len(form))
+        for c in cs:
+            for _ in range(3):
+                refuel(s, c, form, frng)
         for c in cs:
             outfit(s, c, form, orng)
             leave(s, form, orng)
@@ -1053,6 +1163,9 @@ def main():
     check(REFUSED[0] > 0, "no eject met a full pod: the refusal was never exercised")
     print("t_regulus_stn: %d OUTFIT rows taken, %d market buys, %d leaves, %d cockpits" % (OUTFITS[0], BOUGHT[0], LEAVES[0], COCKPITS[0]))
     check(OUTFITS[0] > 100, "OUTFIT took too few rows to say anything")
+    print("t_regulus_stn: REFUEL's page %d times, %d purchases, %d with jump fuel's stock taken"
+          % tuple(REFUELS))
+    check(REFUELS[1] > 20 and REFUELS[2] > 10, "REFUEL's page bought too little to say anything")
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
         lambda b: b[:-1] + bytes([1]), lambda s: [inventory(s, c, "lo") for c in heavy])
@@ -1079,6 +1192,12 @@ def main():
         lambda b: b"\x90" * len(b), lv)
     red(img, lst, "the docked cockpit's flares", r"mov \[es:RRSX \+ RRSX_PFLARE\], al", "st_hud",
         lambda b: b"\x90" * len(b), lv)
+    red(img, lst, "a stock's tier amounts", r"add al, \[stn_jamt \+ si\]", "st_srec",
+        lambda b: b"\x04\x01" + b[2:] if len(b) == 2 else b[:-2] + bytes([0x04, 0x01]),
+        lambda s: records(s, random.Random(9)))
+    red(img, lst, "a part lane's stock", r"add al, STN_LANEF - 1", "st_kfuel",
+        lambda b: b[:-1] + bytes([0]),
+        lambda s: [refuel(s, c, "lo", random.Random(11 + i)) for i, c in enumerate(cs * 3)])
     red(img, lst, "the docked cockpit's subspace bar", r"mov ah, 255", "st_hud",
         lambda b: b[:-1] + bytes([254]), lv)
     done("t_regulus_stn")

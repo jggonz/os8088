@@ -280,6 +280,7 @@ nv_tanks:
 %include "rrgalg.inc"              ; the galaxy and NEW RUN (18.17, Wave G4)
 %include "rrlane.inc"              ; the lane and the arrival (18.20, Wave G6)
 %include "rrfuel.inc"              ; jump fuel's stock (F1, 18.20.1; shared with SCR)
+%include "rrstnrec.inc"            ; the stations' run records (19.18.10)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE
