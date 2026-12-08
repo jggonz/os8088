@@ -965,6 +965,38 @@ and (last bullet) what has been run:
   takes them afresh before every bracket now - the kind of fault only
   kern_mega's protected mode shows. Not run: a protected-mode bracket,
   86Box's 286, a floppy.
+- **Phases 2 to 4a in BOTH kinds of bracket, run on Bochs (2026-12-08,
+  `RR_ABI` 102)**: `regulusmega`'s whole session - title, setup, a skirmish
+  (VP flipping, the portraits), F9, `SYSTEM` by keys, the jump, the miss and
+  the RETURN DOOR into the HOLD with STN in M4 and the link standing, NEW
+  RUN through the composer's return door docked at its STATION, a lane, the
+  run saved deferred to `REGULUS.SAV`, the window closed, no fault - in a
+  REAL-mode bracket (the row) and in a PROTECTED-mode one (a test build
+  whose door asks `FSXF_RATE` alone, `RRMEGA_PM=1`: `RRD_HSEG` two
+  selectors, `1084` and `125C`). Two defects came out of it - one by
+  reading the spine for the audit, one on the glass - both fixed in the
+  spine at no `.text` byte:
+  - **LOADING... on a Hercules's page 1** (`rr_ckon`, `rr_ckmsg`) was
+    `FSI_SEG` + 800h, a sum, which under a protected-mode bracket names
+    another descriptor: a `#GP` at best, 32KB cleared through somebody
+    else's at worst. It is asked of
+    `rr_segat` now (`RRSV_SEGAT`'s arithmetic: the one window, aimed at the
+    base VID's own page 1 holds; refused, the sum) and kept in `rr_ckp1`,
+    a word (+1 byte of bss). Not run: Bochs has no Hercules and 86Box's
+    mr286 brackets are real-mode, where the answer is the old sum.
+  - **A return door into an `RRMF_CKPT` mode** (the HOLD here; a panel, a
+    jump, a lane, a station alike) set the video with VID's CX = its
+    `RRMF_VSET`, 0, so no cockpit was drawn - and the `VSET` mode left to
+    after it sets no video mode (`RRMF_CKPT`'s rule), so the cockpit stayed
+    black until the next full mode set. On every kernel; kern_mega's row is
+    where it showed, its shot after `I` all black under the view. The door's
+    mode set gives VID `RRMF_VSET | RRMF_CKPT`, and `regulusmega` 9 counts
+    the lit pixels under the view (0 before, question Q130).
+  Not run: Hercules, CGA or EGA under kern_mega for these phases (86Box's
+  mr286 ran Phase 1 only), a 286 with 640KB alone, the speaker in a
+  real-mode bracket (silent by design). No `PKG_MEGA` arm is needed: the
+  shipped package is correct in both brackets and carries no kern_mega-only
+  code but the parts standard's `OSAPI_SEG` asks.
 
 ### 6.4 What a frame costs (measured once, at the integration)
 

@@ -5844,6 +5844,70 @@ DIE."). The OWN well showed VANCE throughout: the look's run took card 0,
 and a card poked mid-run does not show, because VID reads the own pilot at
 its INIT - written down in SPEC 21.8 as the one known limit.
 
+## kern_mega, checked again: both brackets, two spine fixes (2026-12-08)
+
+The owner asked for kern_mega to be checked properly: *"Old sessions used to
+run it here; but this one is worth putting an agent on. Mega has its own set
+of guidelines and things to check for."* REGULUS-OPEN-QUESTIONS Q80 said
+Phases 2 to 4a had never run in a protected-mode bracket and STN's screens
+never on kern_mega.
+
+**The audit, by reading.** Every place the game holds or derives a segment,
+against kern_mega's rules (a claim is an LDT selector; no sums; nothing
+through CS that the CPU refuses; a real-mode bracket's words are exchanged
+by `os88real.inc`): the slots' and shared segments' words and code selectors
+(`op_seg`, `op_cseg`: `SEG_SUB`/`SEG_SUBC`, which find an existing
+descriptor before they make one, so a door repeated forever holds no more
+LDT entries), the group reader's destinations (each chunk and each member
+past a block's start asked of `SEG_SUB`), the composer's home (a
+`SEG_SUBC` pair: written through its data half, far-called through its code
+half, through the stack), the topic store, `RRSV_SEGAT`'s one window for a
+second display page, `rr_rlist` (every word a real-mode bracket swaps, the
+composer's two and the store's included), the rate hook (counts, no
+segment), `int 16h` (the bracket's documented input), SND's FM chip
+(`OSAPI_DRV_CALL_AT`, SOUND.DRV carried low by the `FSXL_` list), R3D's
+patched sites and SND's verb table (written through DS, the module's own
+data selector, never through CS). Two things did not hold. The spine's
+LOADING... on a Hercules's page 1 (`rr_ckon`, `rr_ckmsg`) was `FSI_SEG` +
+800h - a sum, a wrong descriptor under a protected-mode bracket. And FLT (13
+places) and `rrfuel.inc` (2) READ through CS, which rule 3 forbids in so
+many words; they are legal on kern_mega, a module's code selector being a
+readable one over its image, so that is a question (Q131), not a fix.
+
+**The run.** `regulusmega` (Bochs, 16MB, its VGA) as it stands, in a
+real-mode bracket: green. Then the same session against a test package whose
+door asks `FSXF_RATE` without `FSXF_REAL` (`RRMEGA_PM=1`, the row's own
+switch): a PROTECTED-mode bracket, `fsx_rmode` 0, VP's two pages two
+selectors (`1084`, `125C`) - and green too: flight, F9, SYSTEM by keys, the
+jump, the miss and the return door into the HOLD with STN in M4, NEW RUN
+through the composer's return door docked at its STATION, a lane, the
+arrival's record, `REGULUS.SAV` written after the bracket. No fault in
+either. Screenshots of both looked right but one.
+
+**The one: no cockpit after the HOLD.** Shot `09-returned` - after the
+return door into the HOLD and `I` back to SYSTEM - was the view and black
+under it, in both brackets, and still black six seconds on. The door's
+first mode set gives VID CX = the mode's `RRMF_VSET`, and the HOLD has
+none, so no cockpit was drawn; the HOLD is `RRMF_CKPT` (its frame keeps a
+cockpit), so SYSTEM after it sets no video mode. Nobody had drawn the
+cockpit it was keeping. That is on every kernel; kern_mega's row is just
+where a return door into the HOLD is flown. The door now gives VID
+`RRMF_VSET | RRMF_CKPT`, the same three bytes, and `regulusmega` 9 counts
+the lit pixels under the view: 0 before (the evidence, two runs), about
+41,000 after.
+
+**Bytes, by section.** The spine alone: `.text` 0 (`rr_ckon` +2, `rr_ckoff`
++1, `rr_ckmsg` -3; `rr_segat` is a label inside `rr_sv_segat`; the CKPT
+immediate is the same `and cx, imm8`), bss +1 (`rr_ckp1` a word: page 1's
+segment, 0 page 0). `regulus.bin` 12,366 bytes before and after. No module
+moved a byte. No `PKG_MEGA` arm: the shipped package is correct in both
+brackets.
+
+**Not run.** The Hercules message itself under a protected-mode bracket:
+Bochs has no Hercules, and 86Box's mr286 brackets are real-mode, where the
+answer is the old sum. Phases 2 to 4a on 86Box at all (CGA, Hercules,
+EGA), a 286 with 640KB alone, the 286's reset path (Bochs's CPU is a 386).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
