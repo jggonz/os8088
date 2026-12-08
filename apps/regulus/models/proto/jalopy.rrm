@@ -1,0 +1,74 @@
+# jalopy.rrm - JALOPY: the pirates' kit-bashed smuggler (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: proto JALOPY | smuggler: a patched flat disc, two forward prongs, a cockpit tube bolted to one side
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# The knockoff: the famous fastest hunk of junk - a flat lens with a slot
+# between two prongs and its cockpit stuck out on the starboard side. Reads
+# as a DISC WITH A FORK: wide and low (the flattest hull flying), the fork
+# in front, lopsided by the cab. Patched: the disc's top panels are each a
+# different material (hull, dust, steel, red) - nothing matches, as
+# nothing on a pirate does. Pirate trim: dark prongs, a red cab.
+model jalopy
+
+level near
+hull disc
+vm s 11 0 -1
+vm sb 6 0 -11
+vm sf 6 0 8
+v sa 0 5 -2
+auto dark
+paint hull sf.r sf.l sa
+paint dust s.r sf.r sa
+paint red s.l sf.l sa
+paint steel s.r sb.r sa
+paint dark s.l sb.l sa
+paint glow sb.r sb.l sa
+
+hull prong.r
+v p1.r 1 1 8
+v p2.r 6 1 8
+v p3.r 4 -1 8
+v p4.r 4 0 15
+auto dark
+paint steel p1.r p2.r p4.r
+hullm prong.l
+
+hull cab
+v c1 11 2 -2
+v c2 11 -1 -2
+v c3 14 0 -4
+v c4 12 0 6
+auto red
+paint glass c1 c3 c4
+
+level mid
+hull disc
+vm s 11 0 -1
+vm sb 6 0 -11
+vm sf 6 0 8
+v sa 0 5 -2
+auto dark
+paint hull sf.r sf.l sa
+paint dust s.r sf.r sa
+paint red s.l sf.l sa
+paint steel s.r sb.r sa
+paint dark s.l sb.l sa
+paint glow sb.r sb.l sa
+
+hull prong.r
+v p1.r 1 0 8
+v p2.r 6 0 8
+v p4.r 4 0 15
+f dark p1.r p2.r p4.r
+f dark p1.r p4.r p2.r
+hullm prong.l
+
+level far
+hull body
+v f 0 0 15
+vm s 12 0 -1
+vm b 6 0 -11
+v a 0 5 -2
+auto dark
+paint red f s.r a
+paint dust f s.l a
+paint glow b.r b.l a
