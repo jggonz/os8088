@@ -89,11 +89,14 @@ FIELDS = ["kind", "faction", "class", "pilot", "services", "weapons", "speed",
           "threat", "range", "danger", "hull", "shield",
           "orbit", "size", "leadsto", "transit", "planets",    # 13-17: 18.9's
           "cargo",                                              # 18: a pod's stacks
-          "loads", "scrap"]                                     # 19-20: a field's (17.12.5)
+          "loads", "scrap",                                     # 19-20: a field's (17.12.5)
+          "fuel"]               # 21: a station's FUEL (F1, rrgal.TF) - it was
+                                # key 18, CARGO's, so every station's scan said
+                                # CARGO JUMP + SUB (found on the map's short scan)
 LABELS = ["KIND", "FACTION", "CLASS", "PILOT", "SERVICES", "WEAPONS", "SPEED",
           "THREAT", "RANGE", "DANGER", "HULL", "SHIELD",
           "ORBIT", "SIZE", "LEADS TO", "TRANSIT", "PLANETS", "CARGO",
-          "LOADS", "SCRAP"]
+          "LOADS", "SCRAP", "FUEL"]
 LIVE = ("range", "danger", "hull", "shield", "cargo", "loads", "scrap")
 # THE POD's scan (H6, REGULUS-SPEC 19.10): built in, not in scantext.txt (the
 # prototype's file); its CARGO lines are LIVE - SCR makes one a stack
@@ -164,10 +167,12 @@ SCAN_NAME = {0x50: "DOWN", 0x48: "UP", 0x4B: "LEFT", 0x4D: "RIGHT", 0x10: "Q",
 HELD = {"PITCH": ("PITCH_DN", "PITCH_UP"), "YAW": ("YAW_L", "YAW_R"),
         "ROLL": ("ROLL_L", "ROLL_R"), "THRUST": ("THR_UP", "THR_DN"),
         "FIRE1": ("FIRE1",), "FIRE2": ("FIRE2",), "NEXT": ("NEXT",),
-        "FLARE": ("FLARE",), "NAV": ("NAV",), "JUMP": ("JUMP",), "ACT": ("ACT",)}
+        "FLARE": ("FLARE",), "NAV": ("NAV",), "JUMP": ("JUMP",), "ACT": ("ACT",),
+        "BURN": ("BURN",)}
 TYPED = {"MAP": "M", "SCAN": "S", "HAIL": "C", "ROUTE": "P", "HOLD": "I",
          "HELP": "H", "TALK": "T", "SAVE": "F10", "QUIT": "ESC", "DEBUG": "SHIFT+F10",
-         "SALVAGE": "R"}        # (RR_ABI 96: rrship.SALV_KEY, 12.10.10)
+         "SALVAGE": "R",        # (RR_ABI 96: rrship.SALV_KEY, 12.10.10)
+         "GALAXY": "G"}         # (18.19: the galaxy map, in a run)
 
 
 def spine_keys(path=SPINE):
@@ -189,9 +194,12 @@ def keys():
     for name, bits in HELD.items():
         if len(bits) == 2:
             out[name] = "%s AND %s" % (by[bits[0]][0], by[bits[1]][0])
+            out[name + "/"] = "%s/%s" % (by[bits[0]][0], by[bits[1]][0])
         else:
             out[name] = " OR ".join(by[bits[0]])
+            out[name + "/"] = "/".join(by[bits[0]])
     out.update(TYPED)
+    out.update({k + "/": v for k, v in TYPED.items()})
     return out
 
 
@@ -255,7 +263,7 @@ def load_topic(name):
             if kn not in kinds:
                 bad("topic %s has no kind %r (%s)" % (name, kn, ", ".join(kinds)))
             cur = dict(kind=kinds.index(kn) + 1, kname=kn, id=int(i), title="", sub="",
-                       paras=[""], opts=[], pic=PIC_NONE, picid=0)
+                       paras=[""], opts=[], pic=PIC_NONE, picid=0, lists={}, forced={})
             if not 0 <= cur["id"] < 256:
                 bad("an id is a byte")
             if any((e["kind"], e["id"]) == (cur["kind"], cur["id"]) for e in t["entries"]):
@@ -268,16 +276,27 @@ def load_topic(name):
             val = val.replace("{%s}" % k, v)
         if "{" in val or "}" in val:
             bad("a {KEY} that keys() has not got: %r" % val)
-        if key != "pic" and [c for c in val if not 32 <= ord(c) < 96]:
+        chk = val.replace("|", " ") if key == "ctl" else val     # (a list's bar)
+        if key != "pic" and [c for c in chk if not 32 <= ord(c) < 96]:
             bad("a character with no glyph in %r" % val)
         if key in ("title", "sub"):
             if len(val) > MAXTITLE:
                 bad("a %s past %d" % (key, MAXTITLE))
             cur[key] = val
         elif key == "text":
+            if len(cur["paras"]) - 1 in cur["lists"]:
+                bad("text in a list's paragraph (a list is a paragraph of its own: para)")
             cur["paras"][-1] = (cur["paras"][-1] + " " + val).strip()
             if len(cur["paras"][-1]) > MAXPTEXT:
                 bad("a paragraph past %d" % MAXPTEXT)
+        elif key == "ctl":              # A CONTROLS LIST's line: KEYS | WHAT
+            ks, _, what = val.partition("|")    # (a paragraph of its own, one
+            ks, what = ks.strip(), what.strip()  # line an item, the keys'
+            if not ks or not what:              # column aligned: list_lines)
+                bad("ctl KEYS | WHAT")
+            if cur["paras"][-1] and len(cur["paras"]) - 1 not in cur["lists"]:
+                bad("a list after text in one paragraph (para between them)")
+            cur["lists"].setdefault(len(cur["paras"]) - 1, []).append((ks, what))
         elif key == "para":
             cur["paras"].append("")
         elif key == "pic":
@@ -309,9 +328,29 @@ def load_topic(name):
             t["entries"].append(dict(kind=sk, kname="SCAN", id=SHIPS[e["name"]],
                                      title=e["name"], raw=entry(e), scan=e))
     for e in t["entries"]:
+        for k, items in e.get("lists", {}).items():
+            lines = list_lines(items)
+            if max(len(x) for x in lines) > t["widths"][0]:
+                raise SystemExit("%s: entry %s %d: a controls list wider than %d: %r"
+                                 % (path, e["kname"], e["id"], t["widths"][0], lines))
+            e["paras"][k] = " ".join(lines)
+            e["forced"][k] = [len(x) for x in lines]
+            if len(e["paras"][k]) > MAXPTEXT:
+                raise SystemExit("%s: entry %s %d: a list past %d" % (path, e["kname"], e["id"], MAXPTEXT))
+    for e in t["entries"]:
         if not e["title"] and "raw" not in e:
             raise SystemExit("%s: entry %s %d has no title" % (path, e["kname"], e["id"]))
     return t
+
+
+def list_lines(items):
+    """A CONTROLS LIST (`ctl KEYS | WHAT`): one line an item, the keys' column
+    as wide as the widest keys and two blanks. It is stored as a paragraph
+    whose line lengths are the items' (both forms: a list does not rewrap),
+    so the guest's walk - a line, then one blank skipped - draws it as it
+    draws any paragraph, the gaps inside a line kept"""
+    kw = max(len(k) for k, _ in items) + 2
+    return [k.ljust(kw) + w for k, w in items]
 
 
 def topic_entry(e, widths):
@@ -319,10 +358,10 @@ def topic_entry(e, widths):
         return e["raw"]
     b = bytearray([e["pic"], e["picid"]]) + e["title"].encode() + b"\0" + e["sub"].encode() + b"\0"
     b.append(len(e["paras"]))
-    for p in e["paras"]:
+    for k, p in enumerate(e["paras"]):
         b += p.encode() + b"\0"
         for w in widths:
-            ls = wrap(p, w)
+            ls = e.get("forced", {}).get(k) or wrap(p, w)
             assert len(ls) < 256 and all(k <= w for k in ls)
             b.append(len(ls))
             b += bytes(ls)
@@ -487,8 +526,16 @@ def topic_selfcheck():
     for c, nm in enumerate(rrship.CLASS_NAMES):        # every class has its page
         assert ships[(2, c)]["title"] == nm, nm
     assert (3, 0) in ships and (1, 0) in ships and (4, 0) in ships and (5, 0) in ships
+    import rrgal                                       # the generator's field
+    for k, v in rrgal.TF.items():                      # keys are these labels'
+        assert FIELDS[v - 1] == {"cls": "class"}.get(k, k), ("rrgal.TF", k, v)
     tut = unpack_topic(topic_bytes("TUTOR"))["entries"]
-    assert sorted(tut) == [(1, i) for i in range(6)], "six tutorial pages (H-S24's five and STATIONS, H7)"
+    assert sorted(tut) == [(1, i) for i in range(8)], "eight tutorial pages (H7's six, SCANNING, THE GALAXY)"
+    for (_k, i), e in tut.items():                     # every page's body inside
+        for f, form in ((1, "lo"), (2, "herc")):       # the view under its title
+            n = sum(len(p[f]) for p in e["paras"]) + len(e["paras"]) - 1     # (+ blanks)
+            assert n <= rrship.PAGE_BODY[form], ("TUTOR page %d: %d rows, the %s view has %d"
+                                                 % (i, n, form, rrship.PAGE_BODY[form]))
     import rrtalk
     for bg in range(rrship.BG_N):                     # every background talks
         assert (1, rrtalk.START("STORY%d" % bg)) in unpack_topic(topic_bytes("STORY"))["entries"]

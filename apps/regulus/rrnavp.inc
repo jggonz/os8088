@@ -133,6 +133,7 @@ nv_s_dock:  db 'DOCK ', 0
 nv_s_sys:   db 'SYSTEM ', 0
 nv_s_mfoot: db 'ARROWS:SELECT  J,ENTER:ENGAGE  M:BACK', 0
 nv_s_rng:   db 'RNG ', 0
+nv_s_mnone: db 'NO SCAN RETURN', 0
 nv_s_jmp:   db 'JMP ', 0
 nv_s_risk:  db 'RISK ', 0
 nv_s_low:   db 'LOW', 0
@@ -782,6 +783,10 @@ nv_cells:
 nv_fstart:
     mov es, [rr_ctx + RRC_SCENE]
     mov si, RRSP + RRSP_TEXT
+; nv_fat - the flow at ES:SI, an entry's title, in any segment (the map's
+; short scan reads MODELS: nv_mscan): nv_fline reads where it was started
+nv_fat:
+    mov [nv_fseg], es
 .t:
     cmp byte [es:si], 0
     je .e
@@ -811,7 +816,7 @@ nv_fline:
     mov cx, [nv_lw]
     call nv_cells
     mov [nv_fcw], cx
-    mov es, [rr_ctx + RRC_SCENE]
+    mov es, [nv_fseg]           ; (SCENE's RRSP_TEXT; the map's: MODELS)
     mov si, [nv_fsi]
 .again:
     mov al, [nv_fstg]

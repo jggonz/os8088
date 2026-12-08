@@ -12308,6 +12308,48 @@ frame with no key has gone by. Entered by the offer's Enter (17.10) and by
 a hail's `REQUEST DOCKING`. The launch (`LAUNCH_HU`, facing away) is not
 built: the ship is where it was.
 
+#### 17.12.1.1 The map's SHORT SCAN (the owner, 2026-12-08: "System map - needs to show the short scan info in the bottom right")
+
+The system map's list column ends, under the choice's RNG / JMP / RISK, in
+**the choice's short scan**: SCR's `nv_mscan`, `rrnavp3.inc`. From the row
+after RISK (`nv_ml0 + (POIs + 4) x nv_mpt`) to the foot, in the layout's
+text font (the small 4 x 6 font on the 320-wide cards - 24 cells across
+the column's 12 bytes - and the 8x8 on Hercules, 29 cells, 10 rows a line,
+`LY_PT`): a line of **the POI's name**, then **its scan's FIELDS** exactly
+as the compact scan lays them (`nv_fbox`'s flow, the flow stopped at the
+fields: `nv_fstop` 1) - `KIND` (a sky body's FORM: RINGED GIANT, MOON
+SYSTEM, BINARY STAR, PULSAR, BLACK HOLE, SHATTERED, COMET, ROCK FIELD,
+DERELICT - 17.1.1), then what that kind's entry carries: `THREAT` (a belt
+HIGH, a comet LOW, a wreck UNKNOWN), `FACTION` and `FUEL` (a station),
+`ORBIT`, `SIZE`, `LEADS TO`, `TRANSIT`, `CLASS`, `PLANETS`. That is the
+scan any S would show - scanning has no range gate (17.12.2) - so the map
+shows only what the player could already learn for nothing, and invents
+nothing: the entry is `nv_tfind`'s (an authored row, or the expander's,
+18.9), read in MODELS (`nv_fat`: the flow started in any segment; it
+reads SCENE's `RRSP_TEXT` everywhere else). A POI with no entry shows
+`NO SCAN RETURN` (no TEXT part). **The pulsar's jam** (the owner: no scan
+works in a system with a pulsar) and **a POI's own faction** (the factions
+wave) are HOOKS in `nv_mscan` until their data lands: the jam will put one
+line, `SCAN JAMMED - PULSAR`, in place of the fields; a per-POI faction
+comes through as the entry's `FACTION` field with no code of its own.
+
+**Drawn once a change** (15.8): on the map's open and on each Up/Down,
+after the info - every line of the block to the foot put once over what it
+held (a line's mask built, then `nv_tline`: label and value in one put
+each, the paper with them), the lines past the fields as paper. A step
+costs the expansion (one frame's work, 18.9) and one or two `nv_put`s a
+line: 8 lines at most on a 10-POI system on the 320-wide cards (11 on
+Hercules). The 320-wide list's pitch went from 9 rows to 8 to make the
+room: a 16-POI system keeps 3 lines (the name, KIND and one more), a
+13-POI one 7. SCR +245 bytes of image, +4 of bss (21,419 -> 21,664;
+slot M3 151 bytes idle).
+
+*A fault this found:* a STATION's `FUEL` field was key 18 - CARGO's, the
+pod's live line - so every station's scan, compact and full, read
+`CARGO JUMP + SUB`. `rrgal.TF['fuel']` is **21** now, `rrtext.FIELDS`'
+new last key with the label `FUEL` (+5 bytes of `nv_tlab`), and
+`rrtext --selfcheck` holds every `rrgal.TF` key to its label.
+
 ### 17.13 Data on the disk, and the disk out
 
 *Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* text beyond flight's goes in TOPIC parts read at a door into MODELS [6,144, 16,384), shared with the console form's save-under (19.11); H3.
@@ -13672,7 +13714,7 @@ KESTREL's text is authored and indexed by (kind, POI id). A generated POI
   | SIZE | 3 |
   | FACTION | 5; index 0 is `NOBODY` |
   | DEST's default | 1: `THE DARK` |
-  | FUEL (F1) | 2 |
+  | FUEL (F1; the field's key is 21, `FUEL`, since 17.12.1.1) | 2 |
   | KIND (`GENVER` 5, 17.1.1, 17.1.2) | 19: the kinds by `kind - 1` (`STAR` .. `WRECK`, an empty word for the COMET), then the forms 4..13 by `RRBD_*` + 5 (the galaxy's empty) |
 
 - **The templates and word lists take 1,330 bytes**, with their index
@@ -17018,7 +17060,8 @@ pod left where it is (and still on the radar).
 **The parts.** `tools/rrtext.py` packs `apps/regulus/art/topics/<name>.txt`
 into four parts after the cockpit composers (`RR_ROW_TOPIC` + id - 1):
 **1 TUTOR** (the tutorial pages, kind `PAGE`: five, six since H7's
-`STATIONS`; `{TALK}` is T), **2 STORY** (the
+`STATIONS`, eight since 2026-12-08's `SCANNING` and `THE GALAXY` - 19.13.1;
+`{TALK}` is T), **2 STORY** (the
 backstory conversation, kind `TALK`, id = background << 4 | step),
 **3 SHIPS** (the NEW RUN pages' words, kinds `STORE`, `CLASS` by class,
 `PILOT` by pilot, `PERKS`, `SEED`) and **4 STATION** (kinds `GREET`, `STUB`
@@ -17035,7 +17078,15 @@ guest page draws lines and never wraps; `rrtext.unpack_topic` is the
 reference reader (the guest's walk) and `topic_page` an entry's lines.
 **Key names** in a topic are `{NAME}`s out of `rrtext.keys()`: the held
 keys read out of the spine's own `rr_keys` (a key moved there moves the
-words), the typed ones out of `TYPED` until the keyboard rework.
+words), the typed ones out of `TYPED` until the keyboard rework;
+`{NAME/}` is the same keys for a list's column (`UP/DOWN`, `CTRL/X`).
+*A CONTROLS LIST* (2026-12-08): `ctl KEYS | WHAT` lines make a paragraph
+of their own, one line an item, the keys' column as wide as the widest
+keys and two blanks (`rrtext.list_lines`); it is stored as any paragraph
+is - the lines joined by one blank, each form's length list the items'
+lengths (a list never rewraps, and every item fits the NARROW width or the
+build stops) - so the guest walk that draws a paragraph draws a list, the
+gaps inside a line kept, and **no guest byte knows lists exist**.
 **Measured sizes** (first draft): TUTOR 1,303 bytes (1,076 packed), STORY
 702 (577), SHIPS 2,872 (2,107), STATION 550 (495); each under
 `TOPIC_MAX` 8,704. On the disk: `REGULUS.O88` 164,460 -> 168,911 bytes
@@ -17391,8 +17442,27 @@ copy into the window, never a door), wrapped on the host.
 
 **A page** fills the whole view, a text row each 8 pixel rows (16 on the
 320-wide cards, 26 on Hercules: the detail line's row + 1; 32 and 56
-cells): row 0 a blank and the entry's title (`AT_LAB`), row 1 blank, then
-the paragraphs' lines at the indent (1 cell, Hercules 2) in the topic's
+cells). *Amended 2026-12-08 (the owner: "move them down so they are not
+hitting the very top of the viewscreen"):* the TUTORIAL's first
+`st_pwide` rows are blank - THE TOP MARGIN, 1 row (8 pixels) on the
+320-wide cards and 2 (16) on Hercules, `rrship.PAGE_TOP` - so its title
+stands on row 1 (Hercules 2) and the body under it has 12 rows (Hercules
+21: `PAGE_BODY`), the view's last row left blank so the body clears the
+bottom edge too (`rrtext --selfcheck` holds every page inside them). STN
++0 bytes for it: `st_pdraw`'s row test reads `st_t3 - st_pwide` where it
+read `st_t3` (STN 37,124 -> 37,121). The talk's rows are unchanged.
+**Every tutorial page is WHAT TO DO, then THE CONTROLS** (the owner:
+"split paragraphs about 'what to do' and 'here is a list of controls'"):
+a paragraph of words, then - a paragraph of its own - a controls list
+(19.11.1's `ctl`), one control a line, the key first, the column aligned.
+The eight pages: `1 FLYING`, `2 IN A SYSTEM`, `3 SCANNING` (a pulsar jams
+every scan in its system), `4 FIGHTING`, `5 THE SHIP`, `6 THE GALAXY`
+(**JUMP FUEL IS SCARCE**: a galaxy-wide shortage, not every station sells
+it, a tank dry where none is sold ends the run - 18.20.1 - and the galaxy
+map's scan shows each system's chance of holding some), `7 THE RUN`,
+`8 STATIONS`; TUTOR 1,611 -> 2,364 bytes of `TOPIC_MAX` 8,704. As it
+stood before: row 0 a blank and the entry's title (`AT_LAB`), row 1 blank,
+then the paragraphs' lines at the indent (1 cell, Hercules 2) in the topic's
 narrow or wide form, a blank row between paragraphs, after the last a blank
 and `> ` with the first option's label (`AT_TTL`). The talk's rows 2 ..
 2 + the box's rows are THE BAND - the speaker's box (4 x 4 cells; Hercules
