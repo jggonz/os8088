@@ -4212,21 +4212,31 @@ L_NP        equ 86                  ; ...db the rows' pitch...
 L_NS        equ 88                  ; ...a cell's scale (Hercules: 2 across,
 L_NX        equ 90                  ; TALL 13)... the first cell...
 L_NHY       equ 92                  ; ...and the hub's heading's y
+L_NFY       equ 94                  ; (15.8.6) NEW RUN's foot bar: y, scale -
+L_NFS       equ 96                  ; unpadded on CGA (the grid's 24 rows take
+                                    ; 0..191), padded on Hercules
+L_CHS       equ 98                  ; OPTIONS' hint's scale: CGA's PADDED 8 (a
+                                    ; paper row, glyph rows 0..6 - six lines
+                                    ; of 9 leave it 8 rows), Hercules' 9
 sh_lcga:                            ; 320x200: below the view, rows 138..199
-    dw 139, 0202h, 177, 192
+    dw 139, 0202h, 177, 191
     dw 139, 148, 166, 8, 2, 21, 11, 191, 0FFFFh ; (2 + 17 + 2 + 17 + 2 cells)
     dw 144, 0202h, 166, 176, 188
     dw 157
-    dw 139, 9, 192                  ; (six lines of 30 cells: 40 px margins;
-                                    ; a pitch of 9: a black row between, 15.8.6)
+    dw 138, 9, 192                  ; (six lines of 30 cells: 40 px margins;
+                                    ; padded rows 9 apart, 138..191 - a black
+                                    ; row under the view's frame - and the
+                                    ; hint 192..199, L_CHS: 15.8.6)
     dw 158, 167, 162, 171, 180, 190
     dw 158, 8                       ; (four rows 158..189, the hint 191)
     dw 1, 157, 190, (SH_TALL + 1) << 8 | 1, 0101h ; (15.9: the card 157..190,
     dw 9, 18, 8, 4, 40, 3, 20       ; the title 139..154 - two blank rows
     dw 0, 8, 0101h, 0, 0            ; (15.10: the grid 8 x 8 from 0, 0)
+    dw 192, 0101h
+    dw (SH_TALL | SH_PAD | 8) << 8 | 1
                                     ; either side - the plate at the view's
                                     ; top left, a blank row, the foot bar
-                                    ; 192..199)
+                                    ; 191..199, padded: 15.8.6)
 sh_lherc:                           ; 720x348: rows 226..347
     dw 237, 0304h, 300, 320
     dw 230, 242, 272, 14, 14, 47, 20, 324, 4
@@ -4238,6 +4248,11 @@ sh_lherc:                           ; 720x348: rows 226..347
     dw 24, 272, 317, (SH_TALL + 1) << 8 | 1, (SH_TALL + 11) << 8 | 1
     dw 20, 30, 8, 17, 64, 6, 23
     dw 8, 13, (SH_TALL + 13) << 8 | 2, 5, 8 ; (15.10: 16 x 13 from 40, 8)
+    dw 320, (SH_TALL | SH_PAD | 9) << 8 | 1
+    dw (SH_TALL | SH_PAD | 9) << 8 | 1
+%if $ - sh_lherc != L_CHS + 2 || sh_lherc - sh_lcga != L_CHS + 2
+ %error "sh_lcga, sh_lherc: a word per L_* offset"
+%endif
 
 ; THE PAGES (rrshlpg.inc, REGULUS-SPEC 15.8): dw the selection's byte, then
 ; a row each - y, pitch, its multiple, kind, attribute, scale, first cell,
@@ -4264,7 +4279,7 @@ sh_pg_title:                        ; THE FRONT SCREEN (19.7.1, 15.9: Layout A)
 sh_pg_opts:                         ; (a row an option: sh_otab's order)
     SHPAGE sh_orow, SHPF_MAP
     SHROW L_HDR, SH_NO, 0, 0,      TS_CYAN, SH_NO, SH_NO, 0, sh_s_opts
-    SHROW L_CHY, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_ohint
+    SHROW L_CHY, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, L_CHS, SH_NO, 0, sh_f_ohint
 %assign shi 0
 %rep SH_NOPTR
     SHROW L_C0,  L_CP, shi, SHK_FN | SHK_SEL, TS_VAL, SH_NO, SH_NO, shi, sh_f_opt
@@ -4290,7 +4305,7 @@ sh_pg_nr:                           ; NEW RUN's pages (15.10): the whole
  %assign shi shi + 1
 %endrep
     SHROW L_NHY, SH_NO, 0, SHK_FN, 0, L_THS, SH_NO, 0, sh_f_nhead
-    SHROW L_HY,  SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_nfoot
+    SHROW L_NFY, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, L_NFS, SH_NO, 0, sh_f_nfoot
     SHEND
 %if RRK_NRL != 3
  %error "sh_pg_nr: a ship's three lines (rrtext.py NR_LINES)"
@@ -4598,6 +4613,8 @@ SV sh_lall, 1                       ; sh_line: every cell, not the changed
 SV sh_ce, 2                         ; ...the row's cache
 SV sh_oe, 2                         ; ...the old line's last cell + 1
 SV sh_lc, SH_LMAX * 2               ; the line's characters, then attributes
+SV sh_padb, SH_LMAX * 2             ; (15.8.6) a padded row's paper: spaces, then
+                                    ; the run's attributes
 sh_la       equ sh_lc + SH_LMAX
 SV sh_cache, SH_NLINE * SHC_SIZE    ; what the card shows of each row
 SV sh_ncell, 2                      ; glyph cells drawn and runs, since INIT

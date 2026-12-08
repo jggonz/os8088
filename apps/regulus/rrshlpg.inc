@@ -51,6 +51,9 @@ SH_NO       equ 0FFh
 ; SH_TALL + n: a row n scanlines tall at 1 down, a glyph's last row
 ; repeated below it (n > 8) or its first n rows only (n < 8)
 SH_TALL     equ 80h
+SH_PAD      equ 40h                 ; (15.8.6) with SH_TALL: a PADDED row - its
+                                    ; first scanline the paper (sh_run), the
+                                    ; glyphs from the second; n under 40h
 ; a page's FLAGS: SHPF_MAP (15.9) - its attributes' low nibble is a COLOUR
 ; SLOT 0..15, each card's colours out of its map (rrtitle.py: CGA's, the
 ; Hercules', a VGA's, an EGA's); on mode 0Dh the colours are written plane
@@ -415,7 +418,12 @@ sh_lrow:
     mov ax, 0101h
     mov dl, [bx + SHR_S]
     cmp dl, SH_NO
-    je .s
+    jne .sf
+    test byte [bx + SHR_K], SHK_SEL | SHK_BAR   ; (15.8.6) a menu row or a
+    jz .s                           ; bar at its own size: PADDED, 9 rows - a
+    mov ah, SH_TALL | SH_PAD | 9    ; scanline of paper over the glyphs and
+    jmp short .s                    ; one under
+.sf:
     call sh_lfld
 .s:
     mov [sh_lsc], ax
@@ -1020,6 +1028,58 @@ sh_fill:
 ; written to every page. Clobbers every register but DS
 ; =============================================================================
 sh_run:
+    test byte [sh_lsc + 1], SH_PAD  ; (15.8.6) A PADDED ROW: its first scanline
+    jz sh_runq                      ; the run's paper - the same cells as
+    push ax                         ; spaces, their attributes (SHL's own
+    push dx                         ; glyphs and the ramp off), one scanline
+    push cx                         ; - then the glyphs a scanline down at
+    push si                         ; the height less one. The spaces are
+    push bx                         ; not counted (15.8's counters: cells
+    push ds                         ; drawn are the row's glyphs)
+    pop es
+    cld
+    mov di, sh_padb
+    push cx
+    mov al, ' '
+    rep stosb
+    pop cx
+    add si, SH_LMAX
+    mov di, sh_padb + SH_LMAX
+.pa:
+    lodsb
+    and al, ~(SHA_OWN | SHA_RAMP)
+    stosb
+    loop .pa
+    and bl, ~(SHA_OWN | SHA_RAMP)
+    mov si, sh_padb
+    push word [sh_lsc]              ; (the row's scale, kept)
+    mov byte [sh_lsc + 1], SH_TALL + 1
+    mov bp, sp                      ; (the scale, BX SI CX DX AX on the stack)
+    mov cx, [ss:bp + 6]
+    mov dx, [ss:bp + 8]
+    mov ax, [ss:bp + 10]
+    push cx
+    call sh_runq
+    pop cx
+    sub [sh_ncell], cx
+    dec word [sh_nrun]
+    pop ax                          ; THE GLYPHS: a scanline down, the height
+    push ax                         ; less one, no pad
+    and ah, 3Fh
+    add ah, SH_TALL - 1
+    mov [sh_lsc], ax
+    pop bp                          ; (BP: the row's scale)
+    pop bx
+    pop si
+    pop cx
+    pop dx
+    pop ax
+    inc ax
+    push bp
+    call sh_runq
+    pop word [sh_lsc]               ; (the row's scale as it was)
+    ret
+sh_runq:
     test bl, SHA_SKIP               ; (15.9.7) BL = SHA_SKIP: SEVERAL colours,
     jnz sh_mrun                     ; each cell's attribute at SI + SH_LMAX
     test bl, SHA_OWN                ; (15.9) SHL's own glyphs and tiles: a
@@ -1306,7 +1366,7 @@ sh_mrun:
     mov ah, 8                       ; TALL row's
     test al, SH_TALL
     jz .nr
-    and al, 7Fh
+    and al, 3Fh
     cmp al, ah
     jae .nr
     mov ah, al
@@ -2319,7 +2379,7 @@ sh_ramp:
 sh_rh:
     test al, SH_TALL
     jz .s
-    and ax, 7Fh
+    and ax, 3Fh
     ret
 .s:
     mov ah, 8
@@ -2331,7 +2391,7 @@ sh_rh:
 sh_tallr:
     push ax
     mov al, dl
-    and al, 7Fh                     ; AL = the height
+    and al, 3Fh                     ; AL = the height
     mov ah, [sh_rr]
     cmp ah, 7
     je .l

@@ -116,14 +116,14 @@ class Lst(object):
 STUBS = ("nv_fill", "nv_glanes", "nv_glabs", "nv_gnodes", "nv_scopy", "nv_gsover", "nv_gtext",
          "nv_vdraw", "nv_msg")
 CELLS = ("nv_gsel", "nv_gat", "nv_gtb", "nv_greg", "nv_gn", "nv_gdat", "nv_gringl", "nv_dst",
-         "nv_mcho", "nv_bn")
+         "nv_mcho", "nv_bn", "nv_mst", "nv_gal")
 
 
 class Map(T.Scr):
     def __init__(self, img, text, lst):
         self.off = {n: lst.label(n) for n in STUBS + ("nv_gopen", "nv_gstep", "nv_ginfo",
                                                       "nv_gring", "nv_fdock", "nv_jammed",
-                                                      "nv_mrow", "nv_mheld", "nv_gput")}
+                                                      "nv_mrow", "nv_mheld", "nv_fmap", "nv_gput")}
         self.cell = {n: lst.bss(n) for n in CELLS}
         im = bytearray(img)
         for n in STUBS:
@@ -432,6 +432,47 @@ def _rows(scr, seeds, cells, lw, seen, tag):
     return bad, n
 
 
+def titles(scr, seeds, lst):
+    """(17.12.1.3) the system map's title: nv_fmap's first line (on the 320
+    layout, the narrower) is rrnav.map_title - SYSTEM, the name, the
+    primary faction once -> (what differs, systems, with a faction)"""
+    geo = (T.MOD << 4) + scr.ctx + K["RRC_GEOM"] + K["RRG_SW"]
+    keep = bytes(scr.mu.mem_read(geo, 4))
+    lyat = (T.MOD << 4) + scr.lyat
+    keepl = bytes(scr.mu.mem_read(lyat, 2))
+    try:
+        scr.mu.mem_write(lyat, struct.pack("<H", lst.label("nv_lylo")))
+        scr.mu.mem_write(geo, struct.pack("<HH", 320, 200))
+        return _titles(scr, seeds)
+    finally:
+        scr.mu.mem_write(geo, keep)
+        scr.mu.mem_write(lyat, keepl)
+
+
+def _titles(scr, seeds):
+    bad, n, y = [], 0, 0
+    for seed in seeds:
+        g, blk, _ = G.new_run(seed)
+        for at in range(len(g["nodes"])):
+            sy = state(scr, g, blk, [at], False)
+            scr.poke1("nv_mst", 0)
+            scr.poke1("nv_gal", 0)
+            scr.puts = []
+            scr.near("nv_fmap")
+            got = ""
+            for k, (x, c) in enumerate(scr.puts):
+                if x != k:
+                    break
+                got += chr(c & 0x7F)
+            want = N.map_title(sy)
+            n += 1
+            y += " - " in want
+            if got != want:
+                bad.append("seed %04X node %d: title %r, rrnav %r" % (seed, at, got, want))
+                return bad, n, y
+    return bad, n, y
+
+
 def jam(scr):
     """-> (what differs, systems, jammed)"""
     bad, n, y = [], 0, 0
@@ -590,6 +631,17 @@ def main():
         N.map_held = keep
     check(wb, "RED ARM: a HELD BY naming the system's primary for every POI parts from the "
           "guest", "if not, the lines compare nothing")
+    tb, tn, ty = titles(rs, seeds[:3], lst)
+    check(not tb and 0 < ty, "the system map's title is rrnav.map_title - the primary faction "
+          "once (%d systems, %d with one)" % (tn, ty), "REGULUS-SPEC 17.12.1.3: " + "; ".join(tb[:1]))
+    keep = N.map_title              # RED ARM: a title with no faction
+    N.map_title = lambda sy_: "SYSTEM " + sy_["name"]
+    try:
+        tb, _, _ = titles(rs, seeds[:3], lst)
+    finally:
+        N.map_title = keep
+    check(tb, "RED ARM: a title without the faction parts from the guest",
+          "if not, the titles compare nothing")
     # (21.10) A PULSAR'S SYSTEM: nv_jammed's ZF is rrgal.scans_jammed, over
     # every tier's systems - jammed ones among them
     jb, jn, jy = jam(scr)

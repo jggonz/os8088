@@ -9633,12 +9633,33 @@ the top) sat on the next line's glyphs: `L_CP` is **9** on CGA now (the
 lines 139..191, the hint bar at 192 below a row of the last line's
 paper), so a black row parts the bar from the line under it. Hercules'
 pages are 11 and more apart already; SETUP's choice rows were 9 already.
-**Still touching, and why:** a page row's glyphs start at its first
-scanline, so an inverse row's text (OPTIONS', SETUP's choice) and a foot
-bar's (`SHK_BAR`: the hints) meet their bar's TOP edge on every card - a
-row of paper above the glyphs needs a scale with a padded first row in
-both of `sh_run`'s paths (`sh_run0`'s and `sh_mrun`'s), not a layout
-number, and is not built. No byte of code moved.
+**The padded row (built, pass 4).** A page row's glyphs started at its
+first scanline, so an inverse row's text (OPTIONS', SETUP's choices) and
+a foot bar's (`SHK_BAR`: the hints) met their bar's TOP edge on every
+card. A scale's down byte now has **`SH_PAD`** (40h) beside `SH_TALL`
+(80h; the height is the low six bits, `sh_rh`, `sh_tallr` and `sh_mrun`
+mask 3Fh): `SH_TALL | SH_PAD | n` is a row n scanlines tall whose FIRST
+scanline is the run's paper - `sh_run` puts the same cells as spaces in
+their attributes (SHL's own glyphs and the ramp off) one scanline tall,
+then the glyphs a scanline down at TALL n - 1 (at n = 9 the glyph's
+own blank eighth row is the paper under them). Both of `sh_run`'s paths (`sh_run0`, one
+attribute; `sh_mrun`, several) go through it, so it needs no second
+copy; the paper's cells are not counted in `sh_ncell`/`sh_nrun` (15.8's
+counters count glyphs). **Every `SHK_SEL` and `SHK_BAR` row with no scale
+of its own is padded, 9 scanlines** (`sh_lrow`): OPTIONS' lines (`L_C0`
+138 on CGA, 9 apart: 138..191, a black row under the view's frame at
+136 so the first line's bar never joins it), SETUP's choices, and every
+hint bar but one - OPTIONS' hint on CGA has its own scale (`L_CHS`),
+PADDED **8** at 192 (a paper row, glyph rows 0..6 to the screen's last
+row): six lines of 9 under a black row leave it eight rows, and its top
+edge is what had touched. The title's foot is at **191** on CGA (191..199: a paper row, then the
+glyphs and their blank eighth row - the card's foot line at 190 is a
+row of paper from them), 320 on Hercules.
+NEW RUN's foot has a field of its own (`L_NFY`, `L_NFS`): its grid's
+24 rows take 0..191 on CGA, so its bar stays 192..199 unpadded there;
+on Hercules it is padded like the rest. RRSHL +127 bytes of image (the
+pad in `sh_run`, `sh_lrow`'s default, the two layout fields) and +128 of
+bss (`sh_padb`, the paper's line); `tools/rrtitle.py` draws the same (`PAD9`, `render_page`).
 
 ### 15.9 The front screen, Layout A (as built, 2026-12-07, `RR_ABI` 42)
 
@@ -9667,7 +9688,7 @@ into the licence card (below).
 | the licence card's top, one scanline (`SH_TALL` + 1) | y 157, cells 1..20 | y 272, cells 24..46 |
 | the card's four rows and the choices beside rows 0, 1 | y 158 + 8 n, cells 1..38 | y 273 + 11 n, TALL rows of 11 |
 | the card's foot, one scanline | y 190 | y 317 |
-| the FOOT BAR (`SHK_BAR`: its band its paper) | y 192..199, 40 cells, the screen's width - one blank row under the card (the owner: "1px breathing room") | y 320..327, 64 cells, the bar the screen's width |
+| the FOOT BAR (`SHK_BAR`: its band its paper) | y 191..199, 40 cells, the screen's width, PADDED (15.8.6: a paper row over the glyphs) | y 320..328, 64 cells, the bar the screen's width, padded |
 | the PLATE's name, black on cyan (inverse) | view y 1, 9 cells at the view's left | view y 4 |
 | the plate's six bars, a row each | view y 10 + 8 n | view y 14 + 8 n |
 
@@ -12910,6 +12931,22 @@ rather than the scan. Hercules keeps its pitch of 11 and gains the paper
 row above. The info lines (`RNG`, `JMP`, `RISK`) follow the same pitch.
 At 9 a 13-POI system keeps 4 short-scan lines, an 11-POI one 7. SCR +31
 bytes (`nv_mlpt` and the pitch's test).
+
+#### 17.12.1.3 The title names who holds the system (pass 4)
+
+The map's title is `SYSTEM <NAME> - <FACTION>` when the system record's
+primary faction (`SY+14`, 1..6) is one: e.g. `SYSTEM KIKELYR -
+MERIDIAN` (the faction's word as HELD BY names it, `nv_fname`). Rule B's
+colours: `SYSTEM` and the dash in the label's ink (`nv_link1`, split at 7),
+the name and the faction in the value's. A system with no primary (0,
+or a value past `NV_NFAC`, a hostile record's) keeps `SYSTEM <NAME>`.
+The title line is 30 cells wide on every card; the longest is 28
+(`SYSTEM `, an 8-letter name, ` - `, `SCALLYWAGS`), and
+`t_regulus_galmap`'s `titles` compares every system of its seeds' galaxies
+with `rrnav.map_title`, cell for cell.
+CGA has the room: the title row is the map's own line, nothing beside
+it. SCR's ` - ` is `nv_s_held + 8`, so the dash costs no string; SCR +48
+bytes.
 
 ### 17.13 Data on the disk, and the disk out
 

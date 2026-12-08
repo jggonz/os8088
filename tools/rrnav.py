@@ -1475,7 +1475,7 @@ def system_map(sy, adapter, at=None, sel=None):
 
     def xy(x, y):
         return cx + int(round(x * sc_x)), cy - int(round(y * sc_y))
-    cv.text(2, 1, 'SYSTEM ' + sy['name'], col['w'], tk)
+    cv.text(2, 1, map_title(sy), col['w'], tk)     # (17.12.1.3)
     for z in sy['zones']:
         s = z['shape']
         if not z['danger']:
@@ -2892,6 +2892,13 @@ def place_cost(st, sy, i):
 # is not shown after it. (The list's one-letter column, 2026-12-08, was
 # withdrawn: "too busy to read, and I have no clue what it is trying to tell
 # me" - the owner.)
+def map_title(sy):
+    """The system map's title (17.12.1.3): SYSTEM, the name, and the
+    system's primary faction once - none for NOBODY."""
+    f = sy.get('faction', 0)
+    return 'SYSTEM ' + sy['name'] + (' - ' + FACTIONS[f] if 0 < f < len(FACTIONS) else '')
+
+
 def map_held(sy, i):
     """The short scan's HELD BY line for POI i, or None (17.12.1.1, 21.5)."""
     f = sy['pois'][i].get('faction', 0)

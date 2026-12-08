@@ -137,7 +137,8 @@ nv_s_mfoot: db 'ARROWS:SELECT  J,ENTER:ENGAGE  M:BACK', 0
 nv_s_rng:   db 'RNG ', 0
 nv_s_mnone: db 'NO SCAN RETURN', 0
 nv_s_mjam:  db 'SCAN JAMMED: PULSAR', 0      ; (21.10, the short scan's: the refusal's words)
-nv_s_held:  db 'HELD BY', 0                  ; (21.5, the short scan's: who holds the place)
+nv_s_held:  db 'HELD BY', 0, ' - ', 0  ; (+8: the map title's dash, 17.12.1.3)
+                                                          ; (21.5, the short scan's: who holds the place)
 nv_s_jmp:   db 'JMP ', 0
 nv_s_risk:  db 'RISK ', 0
 nv_s_low:   db 'LOW', 0

@@ -219,12 +219,16 @@ CROWN_COL = {"p16": dict(Y="yellow", O="orange", B="orange", P="white", G="cyan"
 # between it and the card (equal gaps, REGULUS-SPEC 15.9.1), the card's
 # border rows one scanline each, its rows (Hercules': TALL, 11 scanlines -
 # the portrait's 44 rows unbroken), the foot bar
+# (REGULUS-SPEC 15.8.6) a PADDED row's down byte: SH_TALL | SH_PAD | 9 - a
+# scanline of each cell's paper, then the glyphs at TALL 8
+SH_PAD = 0x40
+PAD9 = 0x80 | SH_PAD | 9
 LAYOUT = {
     "lo": dict(W=320, cells=40, view=(32, 8, 256, 128), ty=139, tsc=(2, 2), cx=1, cbt=157,
-               c0=158, cp=8, ch=8, cbb=190, fy=192, pcells=3, prow0=2, ny=9, by0=18, bp=8,
+               c0=158, cp=8, ch=8, cbb=190, fy=191, nfy=192, nfd=1, pcells=3, prow0=2, ny=9, by0=18, bp=8,
                px=4, foot=40),
     "herc": dict(W=720, cells=90, view=(136, 16, 448, 208), ty=237, tsc=(4, 3), cx=24, cbt=272,
-                 c0=273, cp=11, ch=11, cbb=317, fy=320, pcells=6, prow0=0, ny=20, by0=30, bp=8,
+                 c0=273, cp=11, ch=11, cbb=317, fy=320, nfy=320, nfd=PAD9, pcells=6, prow0=0, ny=20, by0=30, bp=8,
                  px=17, foot=64),
 }
 STAT_BARS = [("SPD", 0), ("TRN", 1), ("SHD", 2), ("HUL", 3), ("ARM", 4), ("HLD", 7)]
@@ -552,7 +556,7 @@ def page_rows(ad, n, why, rec, fwhy=0, tsel=0, tsub=0, msg=None, gen=False):
             c += [(ch, at) for ch in ("< " if arr else "  ") + v.ljust(CHOICE_W) + (" >" if arr else "  ")]
         down = (0x80 | L["ch"]) if L["ch"] != 8 else 1
         rows.append((L["c0"] + r * L["cp"], L["cx"], (1, down), c, 0))
-    rows.append((L["fy"], (L["cells"] - L["foot"]) // 2, (1, 1), foot_line(ad, msg, gen), SLOT["FWORD"]))
+    rows.append((L["fy"], (L["cells"] - L["foot"]) // 2, (1, PAD9), foot_line(ad, msg, gen), SLOT["FWORD"]))
     # the plate (in the view)
     rows.append((L["ny"], L["px"], (1, 1), [(" ", SLOT["SEL"])] + [(ch, SLOT["SEL"]) for ch in
                                                                  SHIP.CLASSES[cls]["name"][:8].ljust(8)], 0))
@@ -662,7 +666,7 @@ def newrun_rows(ad, step, cls=0, pil=0, pts=0, unlocked=1, seed=0x2A17, debug=Fa
         c += t + [(" ", 0)] * max(0, W - len(t))
         rows.append((L["c0"] + r * L["cp"], L["cx"], (1, down), c, 0))
     foot = msg if msg is not None else (NR_FOOT_DEBUG if step == NR_SEED and debug else NR_FOOTS[step])
-    rows.append((L["fy"], (L["cells"] - L["foot"]) // 2, (1, 1), foot_line(ad, foot, gen),
+    rows.append((L["nfy"], (L["cells"] - L["foot"]) // 2, (1, L["nfd"]), foot_line(ad, foot, gen),
                  SLOT["FWORD"]))
     rows += plate_rows(L, cls)
     return rows
@@ -707,8 +711,14 @@ def render_page(ad, rows, font, ega=False):
     tl = tiles(ad)
     lit = (lambda v: 1 if v else 0) if ad == "herc" else (lambda v: v)
     for (y0, cx, (sx, sd), cells, band) in rows:
+        if sd & SH_PAD:                     # (15.8.6) the paper's scanline,
+            for i, (ch, at) in enumerate(cells):    # then the glyphs below
+                pap = lit(cm[at & 15][1])
+                for xx in range(8 * sx):
+                    pix[(cx * 8 + i * 8 * sx + xx, y0)] = pap
+            y0, sd = y0 + 1, 0x80 | ((sd & 0x3F) - 1)
         tall = sd & 0x80
-        h = (sd & 0x7F) if tall else 8 * sd
+        h = (sd & 0x3F) if tall else 8 * sd
         x0 = cx * 8
         if band:
             pap = lit(cm[band & 15][1])
@@ -731,7 +741,7 @@ def render_page(ad, rows, font, ega=False):
             ink, pap = cm[at & 15]
             for yy in range(h):
                 gr = min(yy, 7) if tall else yy // sd
-                if tall and yy >= 7 and (sd & 0x7F) <= 7:
+                if tall and yy >= 7 and (sd & 0x3F) <= 7:
                     continue
                 bits = g[gr]
                 ik = ink

@@ -1121,12 +1121,30 @@ nv_fmap:
     pop es
     mov si, nv_nbuf
     call nv_scat
+    mov es, [rr_ctx + RRC_STATE] ; (17.12.1.3) WHO HOLDS IT: the system's
+    mov al, [es:SY + 14]        ; primary faction, once - none for NOBODY
+    push ds
+    pop es
+    dec ax
+    cmp al, NV_NFAC - 1
+    jae .tn
+    inc ax
+    push ax
+    mov si, nv_s_held + 8       ; (" - ")
+    call nv_scat
+    pop ax
+    mov si, nv_fname
+    call nv_snthe
+    call nv_scat
+.tn:
     mov cx, 30
     call nv_lset0
     mov si, nv_tb
     mov cx, 30
     mov dx, 0
     call nv_gstr
+    mov byte [nv_link1], NVC_LAB ; (rule B: SYSTEM the label, the rest
+    mov word [nv_lsplit], 7     ; values)
     xor ax, ax
     mov bx, 2
     mov word [nv_lpt], 8
