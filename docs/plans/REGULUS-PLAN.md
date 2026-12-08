@@ -66,7 +66,7 @@ words (`Needs kern_big or mega`):
   ABANDON RUN) and QUICK SKIRMISH; 1-9 pick a slot, D deletes one, O is
   the options page, and after 20 s the attract demo plays a recorded
   Skirmish fight in the cockpit.
-- **NEW RUN's pages and the hub** (SPEC 15.10, `RR_ABI` 89, the owner's
+- **NEW RUN's pages and the hub** (SPEC 15.10, `RR_ABI` 92, the owner's
   approved storyboard of 2026-12-08): SHIPS, PILOT, UPGRADES, PERKS - the
   first walk skipping UPGRADES and PERKS when there is nothing to buy or
   fit - then the HUB with START RUN. Each page both BUYS for CROWNS (a
@@ -1541,3 +1541,4 @@ owner has NOT decided yet is
 | The first-person mode: text mode kept, as little dropped as possible, and re-planned later | "Wire Arena's text mode is how it gets its performance. It - and two dozen rounds of optimization on it - would be brought over and benefited from. 130kb ram is better than I was thinking - so we'll need to drop less than I was thinking we would. And yes, drop as little as we can will be the way to go."; "Remember we still have missions (non-fps, in game ones)/trade/system and galaxy scanning/pilots/factions/etc to go. I would not be surprised if that took up most of the current slack in ram and disk. So we'll replan, and see if fps at all is still viable, when we get closer" | docs/reports/REGULUS-FPS-MEMORY-2026-12-08.md | not planned; revisit after missions, trade, scanning, pilots and factions |
 | OUTFIT gets SELL and REMOVE; ammunition is attached to the weapon | "We need the ability to sell/remove them. This can be a top level item ... Sell/Remove can be above Upgrades. Remove is a small charge just like installing one is ... ammo can be 'attached' to a weapon. Buying/selling one sells its ammo as well. Removing one puts it in the cargo bay. Then there is no gaming the system." | SPEC 19.18 | SPEC 19.18.11 (`RR_ABI` 88, REGULUS.SAV v5) |
 | The per-station run record holds 12 stations | "this is fine, no one will go back that far (and if they do, its ok for it to have restocked)" | SPEC 19.18 | built |
+| A part may be ANY size: the generic part loader must not carry a 64KB limit (2026-12-08, after the shell half hit one read's 64,513 bytes and the data became a group of their own, SPEC 7.6.5) | "Parts should be able to be any size. Not that this seems to matter here; but the generic part loader shouldn't have that limitation." | SPEC 7.6.6 | `RR_ABI` 91: a group read in as many READ_ATs as it takes, its row `OP_BIG`; a WATCH (not a failure) counts its reads |

@@ -1598,17 +1598,20 @@ rr_gdir:                        ; db its part row, db the block's first SLOT,
 %if ($ - rr_gdir) != RR_NGRP * RRGD_SIZE
  %error "rr_gdir: a row a group (RR_NGRP)"
 %endif
-RRGH_N      equ 3               ; the group's header (rrgroup.py): 'RG', 1, n,
-RRGH_LEN    equ 4               ; dw its bytes, dw 0
+RRGH_VER    equ 2               ; the group's header (rrgroup.py): 'RG', 2, n,
+RRGH_N      equ 3               ; dd its bytes (RR_ABI 91: ANY size, 7.6.6)
+RRGH_LEN    equ 4
 RRGH_SIZE   equ 8
 RRGE_KIND   equ 0               ; an entry: db kind (0 a module, 'A' 'T' 'P' 'K')
 RRGE_DEST   equ 1               ; db rr_segd's word (0FFh THE TOPIC STORE)
 RRGE_OFF    equ 2               ; dw paragraphs into it
 RRGE_LEN    equ 4               ; dw the member's bytes
 RRGE_PACKED equ 6               ; dw its stream's
-RRGE_SOFF   equ 8               ; dw the stream's offset in the group
+RRGE_SOFF   equ 8               ; dw the stream's offset in the group, bits 0-15
 RRGE_ID     equ 10              ; db the module's or the topic's id
+RRGE_SOFFH  equ 11              ; db ...and its bits 16-23 (RR_ABI 91)
 RRGE_SIZE   equ 12
+RR_GCHUNK   equ 0FE00h          ; a READ_AT's most: whole sectors in a word
 RR_GMAX     equ 12              ; members a group may have (rr_gtab)
 
 ; rr_gwant - AL = a group: ZF=0 when the door must read it - its data never
@@ -1641,13 +1644,15 @@ rr_gwant:
 
 ; rr_gpage - AX = a read's paragraph in its block, CX = its paragraphs, BX
 ; = the block's first slot (x2), on a group of NO module (RRGD_FREE - the
-; data, 7.6.4: nothing expands in its block, so its read may sit anywhere in
+; data, 7.6.5: nothing expands in its block, so its read may sit anywhere in
 ; it): when the read at the block's top would cross a 64KB page - the
 ; kernel then splits the transfer and bounces a sector (SPEC.md 2.1.1), two
 ; int 13h calls more - AX lowered so the read ENDS at that page's start, if
-; the block reaches down that far. Real mode only (a segment is its address
-; there: on kern_mega, rr_dpm, the block is a selector and stays). Keeps
-; BX, CX
+; it fits in one page and the block reaches down that far; otherwise (a
+; group past 64KB, 7.6.6) lowered to a 512-byte PHYSICAL boundary, so every
+; page it crosses falls on a sector of the read and rr_gread's chunks end
+; there. Real mode only (a segment is its address there: on kern_mega,
+; rr_dpm, the block is a selector and stays). Keeps BX, CX
 rr_gpage:
     cmp byte [rr_dpm], 0
     jne .x
@@ -1663,12 +1668,21 @@ rr_gpage:
     and di, 0F000h
     cmp si, di
     je .p                       ; inside one page
+    cmp cx, 1000h
+    ja .al                      ; (more than a page: it must cross one)
     sub si, cx                  ; ending AT the page: its start
-    jb .p
+    jb .al
     cmp si, dx
-    jb .p                       ; below the block: kept at the top
+    jb .al                      ; below the block: aligned instead
     sub si, dx
     mov ax, si
+    jmp short .p
+.al:
+    and bx, 0FFE0h              ; its start on a 512-byte boundary
+    cmp bx, dx
+    jb .p                       ; below the block: kept at the top
+    sub bx, dx
+    mov ax, bx
 .p:
     pop bx
 .x:
@@ -1729,18 +1743,30 @@ rr_gread:
     mov [rr_gslk], cx
     mov [rr_goff], ax
     mov [rr_goff + 2], dx
-    mov dx, [si + OP_R_LEN]
-    mov [rr_glen2], dx          ; (the group's own bytes)
-    add cx, dx
-    jc .fit
-    mov [rr_gend], cx           ; (the bytes that must arrive)
-    add cx, 511
-    jc .fit
-    and cx, 0FE00h              ; CX = the read, whole sectors
-    mov [rr_glen], cx
-    mov ax, cx
-    mov cl, 4
-    shr ax, cl                  ; AX = its paragraphs
+    mov dx, [si + OP_R_LEN]     ; the group's own bytes: 20 bits (OP_BIG,
+    mov al, [si + OP_R_KIND]    ; SPEC.md 20.12.15: `len`'s bits 16-19 in
+    mov cl, 4                   ; the kind byte's 4-7) - ANY size (7.6.6)
+    shr al, cl
+    xor ah, ah
+    mov [rr_glen2], dx
+    mov [rr_glen2 + 2], ax
+    add dx, [rr_gslk]
+    adc ax, 0
+    mov [rr_gend], dx           ; (the bytes that must arrive)
+    mov [rr_gend + 2], ax
+    add dx, 511
+    adc ax, 0
+    and dx, 0FE00h              ; AX:DX = the read, whole sectors
+    mov [rr_glen], dx
+    mov [rr_glen + 2], ax
+    mov cx, 4
+.sh:
+    shr ax, 1
+    rcr dx, 1
+    loop .sh
+    or ax, ax                   ; (a 1MB read: no block is that big)
+    jnz .fit
+    mov ax, dx                  ; AX = its paragraphs
     mov bx, [rr_gdp]
     mov cx, [bx + 2]            ; the block's
     sub cx, ax                  ; the read's place: the block's TOP
@@ -1752,27 +1778,107 @@ rr_gread:
     shl bx, 1
     test dl, RRGD_FREE
     jz .top
-    call rr_gpage               ; THE DATA: below a 64KB DMA page (7.6.4)
+    call rr_gpage               ; THE DATA: off a 64KB DMA page (7.6.5)
 .top:
+    mov [rr_gpara], ax
+    mov [rr_gcur], ax
     mov dx, [rr_segd + bx]      ; the block's first slot...
+    mov [rr_gblk], dx
+    xor cx, cx                  ; (64KB, or to the claim's end)
     mov bl, SEG_SUB
     call OSAPI_SEG              ; DX = ...+ AX paragraphs, never a sum (6.3)
     jc .rdx
     mov [rr_gseg], dx
+    xor ax, ax
+    mov [rr_gdone], ax
+    mov [rr_gdone + 2], ax
+.rd:                            ; --- THE READ, a chunk at a time (7.6.6) ---
+    mov cx, [rr_glen]           ; CX = what is left...
+    mov dx, [rr_glen + 2]
+    sub cx, [rr_gdone]
+    sbb dx, [rr_gdone + 2]
+    jnz .c0
+    cmp cx, RR_GCHUNK
+    jbe .c1
+.c0:
+    mov cx, RR_GCHUNK           ; ...at most a word's whole sectors
+.c1:
+    cmp byte [rr_dpm], 0        ; real mode: ending at a 64KB DMA page when
+    jne .c2                     ; one falls on a sector of the read (the
+    mov ax, [rr_gblk]           ; kernel splits one that does not itself)
+    add ax, [rr_gcur]
+    neg ax
+    and ax, 0FFFh               ; AX = paragraphs to the next page
+    jz .c2
+    test al, 31
+    jnz .c2
+    cmp ax, RR_GCHUNK >> 4
+    jae .c2
+    push cx
+    mov cl, 4
+    shl ax, cl
+    pop cx
+    cmp ax, cx
+    jae .c2
+    xchg ax, cx                 ; CX = the bytes to the page
+.c2:
+    mov [rr_gchk], cx
+    mov dx, [rr_gseg]
+    mov ax, [rr_gcur]
+    cmp ax, [rr_gpara]
+    je .c3                      ; the first chunk: the read's own segment
+    mov dx, [rr_gblk]
+    xor cx, cx
+    mov bl, SEG_SUB
+    call OSAPI_SEG              ; a later one: the block + its paragraphs
+    jc .rdx
+.c3:
     mov es, dx
     xor bx, bx                  ; ES:0 the buffer
-    mov cx, [rr_glen]
+    mov cx, [rr_gchk]
     mov si, op_name
     mov ax, [rr_goff]
     mov dx, [rr_goff + 2]
-    call OSAPI_FILE_READ_AT     ; ONE read: AX = the bytes delivered
+    add ax, [rr_gdone]
+    adc dx, [rr_gdone + 2]
+    call OSAPI_FILE_READ_AT     ; DX:AX = the bytes delivered
     jc .rdx
+    mov cx, [rr_gchk]
+    or dx, dx
+    jnz .c4
+    cmp ax, cx
+    jae .c4
+    add [rr_gdone], ax          ; short: the file ends here
+    adc word [rr_gdone + 2], 0
+    jmp short .rend
+.c4:
+    add [rr_gdone], cx
+    adc word [rr_gdone + 2], 0
+    mov ax, cx
+    mov cl, 4
+    shr ax, cl
+    add [rr_gcur], ax
+    mov ax, [rr_gdone + 2]
+    cmp ax, [rr_glen + 2]
+    jb .rd
+    ja .rend
+    mov ax, [rr_gdone]
+    cmp ax, [rr_glen]
+    jb .rd
+.rend:
+    mov ax, [rr_gdone + 2]      ; short of the group's end: the file ends
+    cmp ax, [rr_gend + 2]       ; before the group does
+    jb .rdx
+    ja .hd
+    mov ax, [rr_gdone]
     cmp ax, [rr_gend]
-    jb .rdx                     ; short: the file ends before the group does
+    jb .rdx
+.hd:
+    mov es, [rr_gseg]
     mov si, [rr_gslk]
     cmp word [es:si], 'RG'
     jne .bad
-    cmp byte [es:si + 2], 1
+    cmp byte [es:si + 2], RRGH_VER
     jne .bad
     mov cl, [es:si + RRGH_N]
     cmp cl, RR_GMAX
@@ -1782,6 +1888,9 @@ rr_gread:
     mov [rr_gn], cl
     mov dx, [rr_glen2]
     cmp [es:si + RRGH_LEN], dx
+    jne .bad
+    mov dx, [rr_glen2 + 2]
+    cmp [es:si + RRGH_LEN + 2], dx
     jne .bad
     add si, RRGH_SIZE           ; the table into the bss: the modules'
     mov di, rr_gtab             ; expansion runs over the group's head
@@ -1799,6 +1908,38 @@ rr_gread:
     mov word [rr_gent], rr_gtab
 .e:                             ; --- a member ---
     mov bx, [rr_gent]
+    mov ax, [bx + RRGE_SOFF]    ; ITS STREAM: DX:AX its byte in the read
+    mov dl, [bx + RRGE_SOFFH]
+    xor dh, dh
+    add ax, [rr_gslk]
+    adc dx, 0
+    mov cx, ax
+    add cx, [bx + RRGE_PACKED]
+    jc .far
+    or dx, dx
+    jnz .far
+    mov [rr_gsi], ax            ; inside the read's first 64KB: its segment
+    mov ax, [rr_gseg]
+    jmp short .src
+.far:                           ; past it (7.6.6): the block + the stream's
+    mov cx, ax                  ; paragraph, and the rest in SI
+    and cx, 15
+    mov [rr_gsi], cx
+    mov cx, 4
+.fs:
+    shr dx, 1
+    rcr ax, 1
+    loop .fs
+    add ax, [rr_gpara]
+    mov dx, [rr_gblk]
+    xor cx, cx
+    mov bl, SEG_SUB
+    call OSAPI_SEG
+    jc .bad
+    mov ax, dx
+    mov bx, [rr_gent]
+.src:
+    mov [rr_gsrc], ax
     mov al, [bx + RRGE_DEST]
     mov dx, [rr_tsseg]
     cmp al, 0FFh
@@ -1825,15 +1966,14 @@ rr_gread:
     mov bx, [rr_gent]
 .d0:
     mov es, dx
-    mov si, [bx + RRGE_SOFF]
-    add si, [rr_gslk]
+    mov si, [rr_gsi]
     mov cx, [bx + RRGE_PACKED]
     mov dx, [bx + RRGE_LEN]
     mov al, [op_table + OP_T_FMT]
     xor bx, bx
     xor di, di
     push ds
-    mov ds, [rr_gseg]
+    mov ds, [rr_gsrc]
     call OSAPI_DECOMP           ; ES:0 = the member
     pop ds
     jc .bad
@@ -4221,8 +4361,9 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rrdbg.bin (DEBUG)
 %endif
 %rep RR_NGRP                                        ; THE GROUPS (7.6, rrgroup.py):
-      OS88_PART OP_SEG, OP_LAZY | OP_SELF           ; the DATA, the flight half,
-%endrep                                             ; the shell half ($(RRGROUPS))
+      OS88_PART OP_SEG, OP_LAZY | OP_SELF | OP_BIG  ; the DATA, the flight half,
+%endrep                                             ; the shell half ($(RRGROUPS)),
+                                                    ; any size (OP_BIG, 7.6.6)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, LO (rr_ckld)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, Hercules
       OS88_PART OP_ASSET, OP_ZERO, RR_TOPICS_KB     ; THE TOPIC STORE (19.11.2,
@@ -4315,10 +4456,17 @@ RRVAR rr_gdp, 2                 ; ...its rr_gdir row,
 RRVAR rr_gent, 2                ; ...the member's entry (rr_gtab),
 RRVAR rr_gseg, 2                ; ...the read's segment, the block's top,
 RRVAR rr_gslk, 2                ; ...the head slack, the bytes to arrive, the
-RRVAR rr_gend, 2                ; read, the group's own,
-RRVAR rr_glen, 2
-RRVAR rr_glen2, 2
-RRVAR rr_goff, 4                ; ...the read's offset in the file
+RRVAR rr_gend, 4                ; read, the group's own (32 bits: 7.6.6),
+RRVAR rr_glen, 4
+RRVAR rr_glen2, 4
+RRVAR rr_goff, 4                ; ...the read's offset in the file,
+RRVAR rr_gblk, 2                ; ...the block's first slot, the read's
+RRVAR rr_gpara, 2               ; paragraph in it, the next chunk's, the
+RRVAR rr_gcur, 2                ; bytes read, this chunk's,
+RRVAR rr_gdone, 4
+RRVAR rr_gchk, 2
+RRVAR rr_gsrc, 2                ; ...and a member's stream, DS:SI
+RRVAR rr_gsi, 2
 RRVAR rr_gtab, RR_GMAX * RRGE_SIZE ; ...and its table, copied
 RRVAR rr_gok, RR_NGRP           ; by group: its data had (7.6)
 RRVAR rr_ckds, 2                ; THE COMPOSER'S HOME: data, code (13.2.1)

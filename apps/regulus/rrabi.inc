@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 89          ; the spine refuses a module built with another
+RR_ABI          equ 92          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -293,6 +293,15 @@ RR_ABI          equ 89          ; the spine refuses a module built with another
                                 ; 5 bytes (dw rounds), the RUN block's saved
                                 ; part 276, REGULUS.SAV v5 (RRRS_V); OUTFIT's
                                 ; SELL and REMOVE; a bought weapon's first rack
+                                ; (89, 90 other waves') 91: A GROUP IS ANY
+                                ; SIZE (REGULUS-SPEC 7.6.6): the group part
+                                ; 'RG', 2 - a dword length, a stream's offset
+                                ; 24 bits (RRGE_SOFFH) - its row OP_BIG, read
+                                ; in as many READ_ATs as it needs
+                                ; 92: NEW RUN'S PAGES (REGULUS-SPEC 15.10;
+                                ; built as 89 on its branch): RRRQ_META,
+                                ; REGULUS.SAV v6 (store, perk slots,
+                                ; run_perks), RRST_NPICK, SHPF_FULL pages
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1327,7 +1336,7 @@ RRRQ_NEW        equ 5           ;   ES:DI -> the new pilot's META: as END
                                 ;   (the slot's first LIVE write)
 RRRQ_ABANDON    equ 6           ;   ES:DI -> META: as END, state ABANDONED,
                                 ;   the record's node name kept
-RRRQ_META       equ 7           ;   (RR_ABI 89, 15.10) ES:DI -> the slot's
+RRRQ_META       equ 7           ;   (RR_ABI 92, 15.10) ES:DI -> the slot's
                                 ;   META: copied into its record (one the
                                 ;   fence kept: else CF=1), the record's sum
                                 ;   made again; DL bit 0: written (else in
@@ -1521,7 +1530,7 @@ RRSS_FILE       equ RRSS_N * 512    ; REGULUS.SAV, exactly
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 6           ;   (6: RR_ABI 89, NEW RUN's store: META's perk slots 1 at birth, the
+RRRS_V          equ 6           ;   (6: RR_ABI 92, NEW RUN's store: META's perk slots 1 at birth, the
                                 ;   jump tank level and upgrades in store[0..1], run_perks)
                                 ;   (4: RR_ABI 53, the ship record v4; 5: RR_ABI 88, the ARMOURY's rounds; older are never read)
 RRRS_SLOT       equ 5           ; db its slot, 1..9 (its place in the file)
@@ -1703,7 +1712,7 @@ RRST_NPIL       equ 1045        ; db NEW RUN's PILOT (RR_ABI 78, 18.22): SHL
                                 ;   it (sh_nrun3). In STATE, not SHL's bss: a
                                 ;   return door between the two (the composer
                                 ;   wanted with STN in M4) INITs SHL again
-RRST_NPICK      equ 1054        ; dw NEW RUN's PERKS picked (RR_ABI 89,
+RRST_NPICK      equ 1054        ; dw NEW RUN's PERKS picked (RR_ABI 92,
                                 ;   15.10): three of 3 bits, the first lowest
                                 ;   (a perk's number + 1, 0 none) - SHL writes
                                 ;   it at START RUN, the first save reads it
@@ -1812,7 +1821,7 @@ RRRN_CREDITS    equ 66          ; dd the run's bank (at most 9,999,999)
 RRRN_BG         equ 70          ; db the background
 RRRN_INTRO      equ 71          ; db 0 done, 1 the tutorial due, 2 the story
 RRRN_HOLD       equ 72          ; 64: 32 cells x (db item, db count)
-RRRN_PERKS      equ 136         ; 4 (RR_ABI 89, 15.10): the PERKS picked
+RRRN_PERKS      equ 136         ; 4 (RR_ABI 92, 15.10): the PERKS picked
                                 ;   (3, a perk's number + 1, 0 none), then
                                 ;   the JUMP TANK's CROWNS level (0..4:
                                 ;   RR_JTANK)
