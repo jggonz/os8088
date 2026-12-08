@@ -2010,6 +2010,8 @@ AT_WARN equ R_WARN | (R_BG << 4)
 AT_INV  equ R_BG | (R_VAL << 4)
 AT_SEL  equ R_BG | (R_HOT << 4)
 AT_TTL  equ R_BG | (R_LAB << 4)
+AT_GSEL equ R_BG | (R_VAL << 4)     ; a GREYED line selected: solid black on
+                                    ; the values' white, no checker (19.14)
 
 ; st_panel - every line
 st_panel:
@@ -2104,6 +2106,8 @@ st_compose:
     mov al, [st_latt]            ; a SELECTED menu line: the whole line
     and al, 7Fh
     cmp al, AT_SEL
+    je .f
+    cmp al, AT_GSEL
     je .f
     cmp al, AT_TTL              ; (the name plate)
     jne .x
@@ -2395,6 +2399,10 @@ st_m:                           ; AL = the entry: greyed when it is not live
     cmp al, [st_sel]
     jne .s
     mov ah, AT_SEL              ; (the selection: the whole line, st_compose)
+    or dl, dl                   ; GREYED and selected: solid on white,
+    jz .s                       ; paper - a checker on an inverse bar
+    mov ah, AT_GSEL             ; cannot be read on 1bpp or CGA (19.14)
+    xor dl, dl
 .s:
     or ah, dl
     mov [st_latt], ah

@@ -227,8 +227,8 @@ def line_attrs(ln):
     w = len(t)
     if inv == -3:                   # the NAME PLATE: the line in the title's
         return bytes([attr(R["BG"], R["LAB"], grey)] * w)   # block
-    if inv == -2:
-        return bytes([attr(R["BG"], R["HOT"], grey)] * w)
+    if inv == -2:                   # the selection; GREYED too: AT_GSEL, solid
+        return bytes([attr(R["BG"], R["VAL"] if grey else R["HOT"])] * w)   # (19.14)
     out = []
     for i in range(w):
         if i < split:
