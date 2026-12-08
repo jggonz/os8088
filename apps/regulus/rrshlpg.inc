@@ -428,6 +428,12 @@ sh_lrow:
     call sh_lfld
 .s:
     mov [sh_lsc], ax
+    mov ah, [sh_mrmx]               ; (15.10) a several-colour run's most
+    cmp al, 2                       ; cells at this scale: half at 2 across
+    jne .sm
+    shr ah, 1
+.sm:
+    mov [sh_mrmr], ah
     mov al, [bx + SHR_A]
     mov byte [sh_lon], 0
     test byte [bx + SHR_K], SHK_SEL
@@ -657,7 +663,7 @@ sh_line:
     jnc .run
     sub si, dx
     xchg ax, si
-    cmp al, [sh_mrmx]
+    cmp al, [sh_mrmr]
     xchg ax, si
     jae .run
     mov si, cx
@@ -673,7 +679,7 @@ sh_line:
     jae .mr
     mov ax, cx
     sub ax, dx
-    cmp al, [sh_mrmx]
+    cmp al, [sh_mrmr]
     jae .mr
     mov si, cx
     mov al, [sh_la + si]
@@ -735,7 +741,14 @@ sh_line:
 ; every register
 sh_mok:
     cmp byte [sh_lsc], 1
+    je .s1
+    cmp byte [sh_lsc], 2            ; (15.10) or 2 across on a 1bpp card
     jne .n
+    cmp byte [sh_bpc], 1
+    jne .n
+    cmp byte [sh_pmapd], 2
+    je .n
+.s1:
     test al, SHA_SKIP | SHA_RAMP
     jnz .n
     test al, SHA_OWN
@@ -1258,8 +1271,11 @@ sh_mrun:
     add di, SH_MOS
     loop .cg
     add word [sh_mdi], 2
-    jmp short .nx
+    jmp .nx
 .h:                                 ; 1bpp: (glyph AND X) XOR P
+    cmp byte [sh_lsc], 2
+    je .h2
+.h1:
     mov al, [es:si]
     inc si
     and al, dl
@@ -1268,8 +1284,39 @@ sh_mrun:
     xor al, bh
     mov [di], al
     add di, SH_MOS
-    loop .h
+    loop .h1
     inc word [sh_mdi]
+    jmp .nx
+.h2:                                ; (15.10) twice across: each nibble
+    push bp                         ; doubled (sh_dbl), two bytes
+    mov bp, bx
+.h2l:
+    mov al, [es:si]
+    inc si
+    mov bl, al
+    and bx, 0F0h
+    shr bx, 1
+    shr bx, 1
+    shr bx, 1
+    shr bx, 1
+    mov ah, [sh_dbl + bx]
+    and al, 0Fh
+    mov bl, al
+    mov al, [sh_dbl + bx]
+    xchg al, ah                     ; (AL the left byte)
+    and al, dl                      ; (GREYED after the doubling, as sh_run0)
+    and ah, dl
+    xor dl, dh
+    mov bx, bp
+    and al, bl
+    and ah, bl
+    xor al, bh
+    xor ah, bh
+    mov [di], ax
+    add di, SH_MOS
+    loop .h2l
+    pop bp
+    add word [sh_mdi], 2
     jmp short .nx
 .p:                                 ; mode 0Dh: a byte a plane, X and P each
     mov al, [es:si]
@@ -1312,7 +1359,10 @@ sh_mrun:
     cmp byte [sh_pmapd], 2
     je .pw
     cmp byte [sh_bpc], 1
-    je .wl
+    jne .w2
+    cmp byte [sh_lsc], 2            ; (1bpp twice across: two a cell)
+    jne .wl
+.w2:
     shl cx, 1
 .wl:
     call sh_wput

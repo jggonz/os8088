@@ -139,6 +139,12 @@ LATER = dict(S.meta_new(), pts=1240, last=310, unlocked=0x07, perks_owned=0x07, 
              store=bytes([2, 1]) + bytes(14))
 
 
+def last_cls(meta):
+    """the class NEW RUN's SHIPS opens on: the slot's last, when owned"""
+    k = meta["last_class"]
+    return k if k < 8 and meta["unlocked"] >> k & 1 else 0
+
+
 def later_record():
     """slot 1: a run ended KILLED (rrship.run_end) with LATER's META"""
     rec, _blk = S.new_slot(1, 1, 0, 0x2A18, dict(LATER))
@@ -216,7 +222,7 @@ def one(ad, SH):
             check(got == exp, "%s B: the purchases written at Esc (RRRQ_META): %s (want %s)"
                   % (ad, got, exp))
         key(p, "Enter", 12)             # NEW RUN again: what was bought shows
-        st = N.first(dict(meta), cls=3, seed=seed())
+        st = N.first(dict(meta), cls=last_cls(meta), seed=seed())
         Walk(m, p, ad, fnt, st, ad + "-B2").look("00 SHIPS again")
         if ad == "cga":
             run_leg(m, p, SH, fnt, meta)
@@ -230,9 +236,10 @@ def run_leg(m, p, SH, fnt, meta):
     M.heap_read(m, lambda mm: mm.write((sp << 4) + K["RR_OPT_OFF"] + K["RRO_DEBUG"], b"\x01"),
                 "RRO_DEBUG")
     key(p, "Enter", 12)
-    st = N.first(dict(meta), cls=3, seed=struct.unpack("<H", shl_rd(m, p, SH["sh_rseed"], 2))[0],
+    st = N.first(dict(meta), cls=last_cls(meta), seed=struct.unpack("<H", shl_rd(m, p, SH["sh_rseed"], 2))[0],
                  debug=True)
     wk = Walk(m, p, "cga", fnt, st, "cga-C")
+    wk.keys(*(["down"] * (3 - last_cls(meta))))             # MASTIFF, locked: debug mode takes it
     wk.keys("tab", "tab", "enter", "down", "enter", "tab")  # (UPGRADES skipped) two perks, the hub
     wk.keys("C", "0", "D", "E")
     picks = list(wk.st["picks"])
