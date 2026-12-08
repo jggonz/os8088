@@ -66,8 +66,9 @@ A TOPIC PART (little-endian, offsets from its start):
 
 {NAME} in a topic's text is a KEY's name out of keys(): THE ONE TABLE of
 key names - the held keys read out of the spine's own rr_keys (a key moved
-there moves here), the typed ones listed in TYPED until the keyboard
-rework gives them a table of their own.
+there moves here), the typed ones out of apps/regulus/rrkeys.inc, the
+scancodes SHL, SCR and STN compare (REGULUS-SPEC 19.12.2) - so a typed key
+moved there moves here too.
 """
 import argparse
 import os
@@ -140,6 +141,7 @@ SHIPROOM = EXPBUF - SHIPBUF     # store (RR_ABI 102, 19.11.3): the loader's
 # --- THE TOPICS (REGULUS-SPEC 19.11) ----------------------------------------
 TOPICDIR = os.path.join(ROOT, "apps", "regulus", "art", "topics")
 SPINE = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
+KEYSINC = os.path.join(ROOT, "apps", "regulus", "rrkeys.inc")
 TOPIC_MAGIC = b"RRK\x01"
 TOPIC_HEAD = 12
 TOPICS = {"TUTOR": (1, ["PAGE"]), "STORY": (2, ["NODE"]),  # NODE: rrtalk.py's          # id, kinds
@@ -159,23 +161,25 @@ TOPIC_MAX = TOPIC_ROOM - 1536   # op_into's room: a part's length + 1,536
 MAXTITLE, MAXPTEXT = 36, 400
 NR_LINES = 3            # the NEW RUN pages' body lines (SHIPS: rrtitle.newrun_rows)
 
-# THE KEYS: a held key's name is its scancode's, read out of rr_keys (RRKEY
-# scancode, RRIN_bit); a pair of bits reads 'A AND Z', two keys on one bit
-# 'CTRL OR X'. The typed keys have no table on the guest yet (17.5, 19.12)
-SCAN_NAME = {0x50: "DOWN", 0x48: "UP", 0x4B: "LEFT", 0x4D: "RIGHT", 0x10: "Q",
-             0x12: "E", 0x1E: "A", 0x2C: "Z", 0x39: "SPACE", 0x1D: "CTRL",
-             0x2D: "X", 0x0F: "TAB", 0x21: "F", 0x31: "N", 0x24: "J",
-             0x1C: "ENTER", 0x30: "B", 0x11: "W", 0x1F: "S", 0x20: "D"}
+# THE KEYS: a key's name is its set-1 scancode's - a held key's read out of
+# rr_keys (RRKEY scancode, RRIN_bit; a pair of bits reads 'A AND Z', two
+# keys on one bit 'CTRL OR X'), a typed key's out of rrkeys.inc (RRKY_<NAME>
+# equ scancode; RRKY_<NAME>_2 a second key, 'F1/H') - REGULUS-SPEC 19.12.2
+SCAN_NAME = {0x50: "DOWN", 0x48: "UP", 0x4B: "LEFT", 0x4D: "RIGHT", 0x39: "SPACE",
+             0x1D: "CTRL", 0x0F: "TAB", 0x1C: "ENTER", 0x01: "ESC"}
+SCAN_NAME.update({0x10 + i: c for i, c in enumerate("QWERTYUIOP")})
+SCAN_NAME.update({0x1E + i: c for i, c in enumerate("ASDFGHJKL")})
+SCAN_NAME.update({0x2C + i: c for i, c in enumerate("ZXCVBNM")})
+SCAN_NAME.update({0x02 + i: c for i, c in enumerate("1234567890")})
+SCAN_NAME.update({0x3B + i: "F%d" % (i + 1) for i in range(10)})
 HELD = {"PITCH": ("PITCH_DN", "PITCH_UP"), "YAW": ("YAW_L", "YAW_R"),
         "ROLL": ("ROLL_L", "ROLL_R"), "THRUST": ("THR_UP", "THR_DN"),
         "FIRE1": ("FIRE1",), "FIRE2": ("FIRE2",), "NEXT": ("NEXT",),
         "FLARE": ("FLARE",), "NAV": ("NAV",), "JUMP": ("JUMP",), "ACT": ("ACT",),
         "BURN": ("BURN",)}
-TYPED = {"MAP": "M", "SCAN": "X", "HAIL": "C", "ROUTE": "P", "HOLD": "I",
-         "HELP": "H", "TALK": "T", "SAVE": "F10", "QUIT": "ESC", "DEBUG": "SHIFT+F10",
-         "SALVAGE": "R",        # (RR_ABI 96: rrship.SALV_KEY, 12.10.10)
-         "GALAXY": "G"}         # (18.19: the galaxy map, in a run)
-# (SCAN: X since WASD, REGULUS-SPEC 19.12.1 - S is the throttle down now)
+# the typed keys the code does not compare out of rrkeys.inc (Esc is every
+# screen's grammar; Shift+F10 the spine's own, never queued)
+FIXED = {"QUIT": "ESC", "DEBUG": "SHIFT+F10"}
 # THE THROTTLE'S TWO SETTINGS (19.12.1): held keys in no input bit, read out
 # of the spine's RRK_STOP and RRK_FULL lines as rr_keys is
 SETTINGS = {"STOP": "RRK_STOP", "FULL": "RRK_FULL"}
@@ -188,6 +192,24 @@ def spine_keys(path=SPINE):
         m = re.match(r"\s*RRKEY\s+(0x[0-9A-Fa-f]+|\d+)\s*,\s*RRIN_(\w+)", line)
         if m:
             out.append((int(m.group(1), 0), m.group(2)))
+    return out
+
+
+def typed_keys(path=KEYSINC):
+    """rrkeys.inc as the modules assemble it: {NAME: [scancode, ...]} - a
+    command's keys in order, RRKY_<NAME>_2 the second"""
+    out = {}
+    for line in open(path):
+        m = re.match(r"\s*RRKY_([A-Z0-9]+)(_2)?\s+equ\s+([0-9A-Fa-f]+)h\b", line)
+        if m:
+            out.setdefault(m.group(1), []).append(int(m.group(3), 16))
+    return out
+
+
+def typed():
+    """{NAME: the words a topic shows for a typed key}: 'F1/H' for two"""
+    out = {k: "/".join(SCAN_NAME[sc] for sc in scs) for k, scs in typed_keys().items()}
+    out.update(FIXED)
     return out
 
 
@@ -217,8 +239,9 @@ def keys():
     sk = spine_settings()
     for name, rrk in SETTINGS.items():
         out[name] = out[name + "/"] = SCAN_NAME[sk[rrk]]
-    out.update(TYPED)
-    out.update({k + "/": v for k, v in TYPED.items()})
+    t = typed()
+    out.update(t)
+    out.update({k + "/": v for k, v in t.items()})
     return out
 
 
@@ -541,6 +564,11 @@ def topic_selfcheck():
         "rr_keys names a scancode SCAN_NAME has not got"
     assert set(b for v in HELD.values() for b in v) <= {b for _, b in spine_keys()}, \
         "HELD names a bit rr_keys has not got"
+    tk = typed_keys()                                  # rrkeys.inc: every
+    assert tk and all(sc in SCAN_NAME for v in tk.values() for sc in v), \
+        "rrkeys.inc names a scancode SCAN_NAME has not got"   # key named, and
+    assert not set(tk) & (set(HELD) | set(SETTINGS) | set(FIXED)), \
+        "a typed key's name is a held key's"           # no name twice
     for w in (16, 30, 36, 70, 90):                     # the wrap's own laws
         for text in ("", "A", "A B", "ABCDEFGHIJKLMNOPQRSTUVWXYZ" * 4, "WORD " * 40):
             ls = wrap(text.strip(), w)

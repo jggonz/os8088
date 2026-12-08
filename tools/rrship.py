@@ -2123,10 +2123,11 @@ TAB_AT = ((1, 5), (7, 11), (13, 18))    # ...each tab's cells [a, b)
 STN_MENU = ('BUY', 'SELL', 'REPAIR', 'REARM', 'REFUEL', 'OUTFIT', 'MISSIONS', 'LEAVE')
 M_BUY, M_SELL, M_REPAIR, M_REARM, M_REFUEL, M_OUTFIT, M_MISSIONS, M_LEAVE = range(8)
 STN_FOOT = 'ENTER:CHOOSE ESC:OUT'       # the cockpit's foot strip, 20 cells
-INV_FOOT = 'D:INFO E:EJECT I:OUT'      # (19.18.14: D, the item's popup)
-SELL_FOOT = 'ENTER:SELL D:INFO'
-TAB_FOOT = 'TAB I:CLOSE'                # SHIP: nothing to eject
-PARTS_FOOT = 'D:INFO TAB I:CLOSE'       # PARTS: the arrows pick a slot
+INV_FOOT = 'ENTER:INFO E:EJECT'        # (19.18.14, 19.12.2: Enter, the item's popup)
+SELL_FOOT = 'ENTER:INFO ESC:MENU'       # (the popup's own Enter sells there)
+TAB_FOOT = 'TAB I:OUT'                  # SHIP: nothing to eject
+PARTS_FOOT = 'ENTER:INFO TAB I:OUT'     # PARTS: the arrows pick a slot
+POP_SELL_FOOT = 'ENTER:SELL ESC:BACK'   # the popup up on SELL's grid
 FOOT_W = 20
 
 
@@ -2136,7 +2137,7 @@ def foot(station=False, focus=False, tab=0, pop=False):
     own while it is up (19.18.14)."""
     t = (SELL_FOOT if focus else STN_FOOT) if station else (INV_FOOT, TAB_FOOT, PARTS_FOOT)[tab]
     if pop:
-        t = POP_FOOT
+        t = POP_SELL_FOOT if station else POP_FOOT
     a = (FOOT_W - len(t)) // 2
     return (' ' * a + t).ljust(FOOT_W)
 
@@ -4628,24 +4629,28 @@ def market_panel(v, st, form='lo', cur=0):
 
 
 # THE INVENTORY'S POPUP (19.18.14, the owner: "Maybe a key to overlay stats
-# in a 'popup'? That benefits looting too. 'I looted this, what is it?'"): D
-# on the HOLD tab (in flight, docked, and the station's SELL grid) or the
-# PARTS tab opens THE SAME PANEL over the page's lower rows; D or Esc closes
-# it, any other key closes it and does what it does
-POP_KEY = 'D'
-POP_FOOT = 'D OR ESC:CLOSE'
-# ENTER opens it too on the inventory's HOLD and PARTS tabs, in flight and
-# docked (the owner, 2026-12-08: "enter on an item in the hold should show
-# it. You don't need a keyhint for that"), and closes it there; on the
-# station's SELL grid Enter SELLS, as before. No key line says it.
+# in a 'popup'? That benefits looting too. 'I looted this, what is it?'"):
+# ENTER on the HOLD tab (in flight, docked, and the station's SELL grid) or
+# the PARTS tab opens THE SAME PANEL over the page's lower rows (D until
+# REGULUS-SPEC 19.12.2, the owner's Q164: "Enter only is fine, as long as
+# you can get to the info screen"). Esc closes it; on the inventory Enter
+# closes it too; on SELL's grid ENTER SELLS (the popup is the sale's look
+# first); any other key closes it and does what it does
+POP_KEY = 'ENTER'
+POP_FOOT = 'ESC:CLOSE'
 POP_ENTER = (0, 2)
 
 
 def pop_opens(key, station=False, tab=0):
-    """True when `key` ('D', 'ENTER', ...) opens the popup - and, with it
-    up, closes it and does nothing else: D anywhere the popup works, Enter
-    on the inventory's POP_ENTER tabs (`station` = the station's SELL grid)."""
-    return key == POP_KEY or (key == 'ENTER' and not station and tab in POP_ENTER)
+    """True when `key` ('ENTER', ...) opens the popup: Enter on the
+    inventory's POP_ENTER tabs, and on the station's SELL grid (`station`)"""
+    return key == POP_KEY and (station or tab in POP_ENTER)
+
+
+def pop_closes_only(key, station=False):
+    """With the popup up: True when `key` closes it and does nothing else -
+    Esc anywhere, Enter on the inventory (on SELL's grid Enter SELLS)"""
+    return key == 'ESC' or (key == 'ENTER' and not station)
 
 
 def inv_popup(v, form='lo', tab=0, cell=None, cur=0, st=None):

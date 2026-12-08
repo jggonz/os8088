@@ -1015,7 +1015,7 @@ st_s_value:  db 'VALUE ', 0
 st_s_here:   db 'HERE ', 0
 st_s_pays:   db 'STATION PAYS ', 0
 st_s_dps:    db 'DPS ', 0
-st_s_fpop:   db 'D OR ESC:CLOSE', 0
+st_s_fpop:   db 'ESC:CLOSE', 0
 
 ; =============================================================================
 ; THE INVENTORY'S POPUP (REGULUS-SPEC 19.18.14; rrship.inv_popup): D on the
@@ -1060,7 +1060,7 @@ st_pgeo:
     pop ax
     ret
 
-; st_popopen - D: the popup for the cursor's item (a HOLD cell; PARTS' slot)
+; st_popopen - Enter (D until 19.12.2): the popup for the cursor's item (a HOLD cell; PARTS' slot)
 ; if there is one to show
 st_popopen:
     cmp byte [st_scr], 0

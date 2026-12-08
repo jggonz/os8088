@@ -56,7 +56,7 @@ OUT = os.path.abspath(os.environ.get("RRNEWRUN", os.path.join(REPO, "build", "rr
 SHOTS = os.environ.get("RRSHOTS")
 FAILS = []
 KEYS = {"up": "ArrowUp", "down": "ArrowDown", "left": "ArrowLeft", "right": "ArrowRight",
-        "tab": "Tab", "enter": "Enter", "esc": "Escape", "s": "KeyS"}
+        "tab": "Tab", "enter": "Enter", "esc": "Escape"}
 
 
 def check(ok, msg):
@@ -261,7 +261,8 @@ def run_leg(m, p, SH, fnt, meta):
     wk.keys("tab", "tab", "enter", "down", "enter", "tab")  # (UPGRADES skipped) two perks, the hub
     wk.keys("C", "0", "D", "E")
     picks = list(wk.st["picks"])
-    M.keystroke(m, "KeyS")
+    wk.keys("down", "down")         # START RUN (S started it until REGULUS-SPEC
+    M.keystroke(m, "Enter")         # 19.12.2: Enter on START RUN does now)
     p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["bracket"], "the run", 60.0)
     p.wait_ticks(40)
     why, r = S.load_slot(slot_record(m, p, 1), 1)

@@ -366,8 +366,7 @@ def page_hub(st):
     if not ok:
         pg.put(21, (COLS - len(why)) // 2, why, SL["VAL"], len(why))
     msg_row(pg, st)
-    pg.foot = ("|ARROWS| |ENTER| OPEN  |S| START  |ESC| BACK" if ok
-               else "|ARROWS| MOVE  |ENTER| OPEN  |ESC| BACK")
+    pg.foot = "|ARROWS| MOVE  |ENTER| OPEN  |ESC| BACK"   # (S STARTS gone: REGULUS-SPEC 19.12.2)
     return pg
 
 
@@ -667,20 +666,18 @@ def press(st, key):
             st["hcur"] = HUB_MOVE[key][st["hcur"]]
         elif key == "enter" and st["hcur"] < 4:
             open_page(st, (P_SHIPS, P_PILOT, P_PERKS, P_UPG)[st["hcur"]])
-        elif key in ("enter", "s") and (key == "s" or st["hcur"] == 4):
+        elif key == "enter" and st["hcur"] == 4:      # (S too until 19.12.2)
             if can_start(st)[0]:
                 return st, "run"
         elif st["debug"] and len(key) == 1 and key in "0123456789ABCDEF":
             st["seed"] = (st["seed"] << 4 | int(key, 16)) & 0xFFFF
         return st, None
-    if st["ask"]:                       # the buy question: Enter buys, Esc not
-        if key == "enter":
+    if st["ask"]:                       # the buy question (REGULUS-SPEC 19.12.2):
+        if key in ("enter", "y"):       # Y or Enter buys, any other key not
             i = page_entries(p)[st["cur"]]
             st["meta"], _w = S.cat_buy(m, i)
             st["msg"] = "%s BOUGHT. %d CROWNS LEFT" % (S.CATALOGUE[i]["name"], st["meta"]["pts"])
-            st["ask"] = False
-        elif key == "esc":
-            st["ask"] = False
+        st["ask"] = False
         return st, None
     if key == "esc":
         if not st["seq"]:

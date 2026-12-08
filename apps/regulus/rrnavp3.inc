@@ -1188,11 +1188,9 @@ nv_kmap:
     jne nv_kgal
     cmp al, 27
     je .back
-    mov bl, al
-    and bl, 0DFh
-    cmp bl, 'M'
+    cmp ah, RRKY_MAP
     je .back
-    cmp bl, 'G'                 ; G: the galaxy's map, in a run (18.19)
+    cmp ah, RRKY_GALAXY         ; G: the galaxy's map, in a run (18.19)
     jne .ng
     call nv_grun
     jc .x
@@ -1200,13 +1198,11 @@ nv_kmap:
     mov byte [nv_mst], 0
     ret
 .ng:
-    cmp bl, 'J'
+    cmp ah, RRKY_ENGAGE
     je .jump
     cmp al, 13                  ; Enter engages too (17.12.1)
     je .jump
-    or al, al
-    jnz .x
-    mov al, 1
+    mov al, 1                   ; (the arrows by SCANCODE: 19.12.2)
     cmp ah, 50h                 ; Down
     je .mv
     mov al, 0FFh

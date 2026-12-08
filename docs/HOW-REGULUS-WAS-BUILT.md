@@ -6204,6 +6204,91 @@ answer rule); and the migration - held keys are one table already, typed
 keys are compares in four modules, and an include of equates would make
 each one line at 0 bytes. Its hard choices are Q160-Q169.
 
+## The keymap answered: one table, F keys everywhere, a pause (`RR_ABI` 111, 2026-12-08)
+
+The owner read the keymap proposal the same day and answered its ten
+questions in a line each - *"Ok"*, *"P can also pause, it seems free"*,
+*"Z might work for this, leaving 1-2 as the utility"*, *"have a second press
+of esc also be 'y'"*, *"Same thing everywhere is good"*, *"Consistent, and
+compatible is good"*, *"no real reason for 'S' here"*, *"you don't need to
+save 'they were in this menu at this spot'"*, *"if its not expensive to
+check"*, *"Enter only is fine, as long as you can get to the info
+screen"*. REGULUS-SPEC 19.12.2 is the map as built; this is how.
+
+**One table of typed keys, and it is SCANCODES.** The proposal's include of
+equates (`rrkeys.inc`) was going to hold letters. Q169 - a scan lost while
+Ctrl, the alt mount, is held - turned it into scancodes: Ctrl+X arrives as
+AL 18h but AH is still X's 2Dh, so comparing AH answers Q169 for every
+typed key at once, instead of a second table of control codes. It also
+came out smaller: a scancode compare is a byte longer than a letter's, but
+the `and al, 0DFh` before a run of letters goes, and STN's
+`push ax / and / cmp / pop ax` round each letter collapses to one `cmp
+ah`. SCR ended the wave 7 bytes lighter for it. The tutorial's
+`{NAME}` and the rows' presses read the same file (`rrtext.typed()`,
+`rrprobe.keyname()`), so a rebinding is one line.
+
+**F keys in every mode of a run, in one place.** The screens (the maps, the
+viewfinder, the hold, a station) belong to SCR or STN, and SHL - which owns
+the options, the recording and the run's save - had no stage in them. The
+queue already gave every mode slot its own place in it (6.2), so SHL only
+needed to RUN there: the screens' rows gained one stage, `M1.TICK`, and
+SHL's TICK verb (the demo's input until now) became, in any mode but
+DEMO, a ten-instruction loop over the queue that takes F2-F6, F9 and F10.
+SHL's own idea of the mode is not touched, so coming back to the flight
+re-enters nothing. **F10 became a save IN PLACE** - from the map, the
+hold, a station - where before the map and the dock screen went back to
+SYSTEM to save; at a station the record is ahead of the flight (19.18.6),
+so `sh_ship` keeps it while the run is docked and the save is a docked one
+that CONTINUE reopens. F1 is the one F key the screen's owner takes,
+because it opens a screen: STN reads it as H; SCR leaves to SYSTEM with the
+help owed and opens the pages from there.
+
+**PAUSE is the host-stepping flag's twin.** The frame loop already had a
+way to run frames with no tick - `RRDF_HOST`, the debugger's single step.
+`RRDF_PAUSE` is tested in the same instruction, so a paused game draws its
+frames, takes its rate periods and spends them on nothing: no tick, no
+recording, no clock, and no catch-up burst when it resumes, because the
+periods went with the frames that took them. The sound needed one more
+test: after SND's HUSH the service point drops the periods owed, so no
+song steps on. SCR reads no key while paused, so the key that resumes
+(any key) never scans or opens a map on the way. LEAVE? reuses it: a run's
+Esc pauses the flight under `LEAVE? Y/N`, so an Enter meaning "yes" cannot
+also take a docking offer in the tick after.
+
+**The popup and the sale (Q164).** With D gone, the SELL grid needed a way
+to the item's info. It already had the behaviour by accident: D opened the
+popup, and with the popup up Enter closed it and FELL THROUGH to the sale.
+So Enter now opens the popup on SELL's grid too, and the popup's Enter
+sells - the grid answers as the hold's does, and selling takes a look
+first. A cell with nothing to show sells at once. `t_regulus_stn` drives
+both through unicorn: 1,440 popups opened by Enter, every close putting the
+card back byte for byte, every sale `rrship.sell`'s.
+
+**Measured.** Bytes in REGULUS-SPEC 19.12.2: the spine +38, SHL +139 (M1
+idle 362 -> 222), SCR -7, STN +11, FLT and NAV 0; the tutorial's two new
+lines (1/2, PAUSE) tipped the topic store over a KB, so the launch claim
+reads 390 KB. One boot on each adapter (MartyPC; `os8088_xt_vga`,
+`os8088_5150_cga_gla`, `os8088_5150_herc_gla`) pressed the keys on the
+glass: keypad 8 with Num Lock on left the title's slot alone; F10 at the
+home station wrote the slot LIVE and DOCKED with the screen still up; F1
+at the station and in the hold opened the tutorial, and on the map went
+back to the flight and opened it there; P held the tick counter still over
+20 frames with `PAUSED` on the message line and K resumed it, 19 ticks in
+the next 6 frames (no burst); F8 paused and resumed; Z said POWER TO
+SHIELDS; Ctrl+X opened the local scan; keypad 6 with Num Lock on moved the
+hold's cursor; F10 in the hold said RUN SAVED and stayed in the hold; Esc
+asked `LEAVE? Y/N` paused, N flew on, Esc Esc saved and reached the title
+with the slot LIVE. Not shown on the glass: what a utility key does (the
+starter ship has none fitted), and the NOTE of a save made at a station -
+the slot is written, but the note line was empty when read (Q170).
+
+**The row that caught one.** `regulus-run-save` saves from the map and
+then expects `RUN SAVED` held on the message line back in the flight. The
+first run of it found the line empty: the way back from the map sets the
+video mode afresh, which SHL sees as a new geometry and re-enters the
+flight - and the re-entry cleared the note. A held note (`RRSL_NHOLD`) now
+outlives the re-entry (12 bytes), and the row is green.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

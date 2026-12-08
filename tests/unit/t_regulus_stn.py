@@ -588,9 +588,10 @@ ENTERS = [0, 0]     # popups opened by ENTER, closed by ENTER
 
 def popups(s, v, form, tag, where, tab, st=None):
     """THE INVENTORY'S POPUP (19.18.14) on each of `where` (cells on the HOLD
-    tab or SELL's grid, slots on PARTS): D opens rrship.inv_popup's panel or
-    nothing, the icon it says, the popup's foot; D, or Esc, closes it with the
-    card's page 0 as it was before, byte for byte."""
+    tab or SELL's grid, slots on PARTS): ENTER (D until 19.12.2) opens
+    rrship.inv_popup's panel or nothing, the icon it says, the popup's foot;
+    Esc, an unbound key (D), or - on the inventory, where it only closes -
+    Enter closes it with the card's page 0 as it was before, byte for byte."""
     ok = True
     W = RS.body_w(form)
     vs = 0 if form == "herc" else 0x800 * 16    # (page 0: RRG_VSEG)
@@ -599,10 +600,9 @@ def popups(s, v, form, tag, where, tab, st=None):
         want = RS.inv_popup(v, form, tab, cell=i if tab == 0 else None, cur=i, st=st)
         before = card(s)
         f0 = s.foot()
-        # D, or ENTER where rrship.pop_opens says it opens too (the HOLD and
-        # PARTS tabs; on SELL's grid Enter sells, so never sent there)
-        ent = RS.pop_opens("ENTER", st is not None, tab) and n % 3 == 1
-        s.key("enter" if ent else "d")
+        # ENTER, where rrship.pop_opens says it opens (every place here)
+        ent = RS.pop_opens("ENTER", st is not None, tab)
+        s.key("enter")
         up = s.b("st_popu", 1)[0]
         if want is None:
             ok &= check(up == 0 and card(s) == before, "%s: %s on %d opened a popup for nothing"
@@ -615,9 +615,10 @@ def popups(s, v, form, tag, where, tab, st=None):
         ok &= check(up == 1 and rows == want[1], "%s: %s on %d: the popup %r, rrship %r" % (tag, kn, i, rows, want[1]))
         ok &= check(s.b("st_picon", 1)[0] == want[0], "%s: %s on %d: the icon %d, rrship %d"
                     % (tag, kn, i, s.b("st_picon", 1)[0], want[0]))
-        ok &= check(s.foot() == RS.foot(pop=True), "%s: the popup's foot %r" % (tag, s.foot()))
+        ok &= check(ent and s.foot() == RS.foot(station=st is not None, pop=True),
+                    "%s: the popup's foot %r" % (tag, s.foot()))
         cl = ("esc", "d", "enter")[n % 3]
-        if cl == "enter" and not RS.pop_opens("ENTER", st is not None, tab):
+        if cl == "enter" and not RS.pop_closes_only("ENTER", st is not None):
             cl = "esc"
         ENTERS[1] += cl == "enter"
         s.key(cl)
@@ -785,7 +786,9 @@ def station(s, c, form, svc=0, rnd=None):
             ok &= check(s.detail() == RS.stn_detail(v, st, RS.M_SELL, i, form),
                         "%s: SELL's line on %d %r, rrship %r" % (tag, i, s.detail(),
                                                                 RS.stn_detail(v, st, RS.M_SELL, i, form)))
-            s.key("enter")
+            s.key("enter")              # (19.12.2: the popup first, its
+            if s.b("st_popu", 1)[0]:    # Enter the sale; none to show: sold)
+                s.key("enter")
             crs, hh, sold = RS.sell(v['credits'], v['hold'], i, st, v.get('arm'))
             g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
             ok &= check(struct.unpack_from("<I", g, 66)[0] == crs and RS.hold_of(g[72:136]) == hh,
