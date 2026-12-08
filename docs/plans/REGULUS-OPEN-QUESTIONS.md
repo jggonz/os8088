@@ -227,14 +227,17 @@ These change what gets built next. The rest can wait for the play test.
   civil hull rows exist. (REGULUS-PLAN *Open work* row 22.)
   *Started 2026-12-08 (SPEC 20):* conversations with outcomes, and the
   first non-attack NPC state - a pirate that HOLDS and hails (`AI_HOLD`),
-  paid off or refused. Still open: **which interceptions parley** (today a
-  table rule, `rrnav.PARLEY`: the PIRATES' rows 0 and 2 - every one of
-  them, no chance), **the demand by tier** (`rrnav.DEMAND`: 150 CR at tier
-  0 to 1,500 at 7), **how long it waits** (`PARLEY_T`: 240 decisions,
-  about 20 s), and whether paying should mark the pirate (a talk flag) so
-  he does not hail twice. A ship present with NO fight (a seller, a
-  stranded ship) is the next state; its ops (`iffuel`, `givefuel`,
-  `takeitem`, ...) are reserved (SPEC 20.10).
+  paid off or refused. *Answered 2026-12-08 (REGULUS-PLAN 16.1):*
+  **which interceptions parley** - SOMETIMES: about half of the pirate
+  rows' (`rrnav.PARLEY_ODDS`, SPEC 20.8) - CLOSED; **whether paying marks
+  the pirate** - no, each interdiction is its own event - CLOSED; **what
+  HAND OVER CARGO takes** - trade goods only, no selection - CLOSED;
+  **the demand by tier** (`rrnav.DEMAND`, the one table: 150 CR at tier 0
+  to 1,500 at 7) - "probably too high", DEFERRED TO THE ECONOMY PASS.
+  Still open: **how long it waits** (`PARLEY_T`: 240 decisions, about
+  20 s). A ship present with NO fight (a seller, a stranded ship) is the
+  next state; its ops (`iffuel`, `givefuel`, `takeitem`, ...) are
+  reserved (SPEC 20.10).
 
 ## Stations and economy
 
