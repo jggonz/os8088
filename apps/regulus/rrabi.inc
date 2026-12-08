@@ -2061,7 +2061,7 @@ RR_MOD_BSS equ (%1)
 ; is never written, so a station opened twice adds the level once).
 ; Keeps all but SI and the flags
 %macro RR_JROW 0
-    jmp short %%go
+    jmp short %%go               ; STKBALANCE-OK: over the row's room, nothing pushed
 %%row: times 48 db 0            ; (STNC_SIZE: forward, so the room fixed)
 %%go:
     push ax
