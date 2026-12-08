@@ -245549,8 +245549,8 @@ already returns in CL/CH/DL/DH.
 
 | in | out |
 |---|---|
-| `AL` = `VXV_INFO`, `CL` = `0FFh` (the CARD) | CF = 0. `AX` = the VBE version word (QEMU answers `0300h`), `DX` = total video memory in 64KB units (4F00h +18), `CL` = the offered count, `CH` = the index of the RUNNING record, `SI` = the index Auto would pick (the "recommended" mode, §120.2.3) |
-| `AL` = `VXV_INFO`, `CL` = i < count (RECORD i, the table's order, which is the card's) | CF = 0. `AX` = X, `DX` = Y, `CL` = its class byte (`VXC_*`, exactly the `VE` byte `VXV_NEXT`/`VXV_PICK` use), `CH` = its depth (8, 15 or 16 - a 15bpp mode says 15 here although its class says 16), `SI` = the framebuffer KB it needs (BytesPerScanLine x Y, rounded up to a KB), `DI` = the VBE mode number |
+| `AL` = `VXV_INFO`, `CL` = `0FFh` (the CARD) | CF = 0. `AX` = the VBE version word (QEMU answers `0300h`; 0 = a native card with no VBE 1.2+, §120.28, since `VX_ABI_VER` 9), `DX` = total video memory in 64KB units (4F00h +18), `CL` = the offered count, `CH` = the index of the RUNNING record, `SI` = the index Auto would pick (the "recommended" mode, §120.2.3) |
+| `AL` = `VXV_INFO`, `CL` = i < count (RECORD i, the table's order, which is the card's) | CF = 0. `AX` = X, `DX` = Y, `CL` = its class byte (`VXC_*`, exactly the `VE` byte `VXV_NEXT`/`VXV_PICK` use), `CH` = its depth (8, 15 or 16 - a 15bpp mode's class is `VXC_D15` since `VX_ABI_VER` 9; until then it said `VXC_D16` and only this byte said 15), `SI` = the framebuffer KB it needs (BytesPerScanLine x Y, rounded up to a KB), `DI` = the VBE mode number |
 | `CL` >= count and not `0FFh`, or the image never initialised | CF = 1, nothing else defined |
 
 **Registers.** BX is kept (it is the caller's driver row); AX, CX, DX, SI and
@@ -245573,7 +245573,9 @@ image that predates it refuses an unknown verb with CF = 1 (`vx_entry`'s
 `.no`), which the panel reads as "no information: fall back to the
 `VXV_NEXT` walk". Stepping the number would refuse a stale `VESA.DRV` beside
 the new kernel for nothing. A change to the record's meaning (a register
-moving) is the case that WOULD step it. `tools/abi.lock.json` covers
+moving) is the case that WOULD step it - and §120.28 is that case: the
+15bpp record's class and the card answer's `AX = 0` stepped it to 9.
+`tools/abi.lock.json` covers
 `apps/os88api.inc` and `drivers/os88drv.inc` for `PKG_FMT` and `DRV_VER`
 and `kernel/vxabi.inc` for `VX_ABI_VER`: the fingerprint of the latter moves
 with this change, which is a clarification of the contract and not a bump
@@ -247767,7 +247769,7 @@ packed Chain-4 via `1CEh:B0h`.)
   AX=4F05h`, which does not exist without VBE.
 - **Hibernate (`hbm_vxchk`, §120.13).** `VXV_INFO` (`CL = 0FFh`) answers
   `AX = 0` when `[vx_native]` is 1 (and `DI` = offset of the NUL-terminated
-  chip name in `VESA.DRV`'s segment, additive). On wake, `hbm_vxchk` skips
+  chip name in `VESA.DRV`'s segment). On wake, `hbm_vxchk` skips
   `4F03h` when `AX = 0` and verifies via `int 10h AH=0Fh` that the card left
   text mode (`AL != 3`).
 
@@ -247780,6 +247782,16 @@ packed Chain-4 via `1CEh:B0h`.)
   colours; falls back to 16bpp the same way, `vx_find`). Every offered `(resolution, depth)` record is now directly
   selectable and rememberable in `SYSTEM.CFG`'s `CFG_VE` byte without 16bpp
   hiding 15bpp.
+- **`VX_ABI_VER` 9.** The new class and `VXV_INFO`'s `AX = 0` change what an
+  existing record and answer MEAN, which is §120.10's case for a step, so the
+  number moved from 8 to 9 (`tools/abi.lock.json`). Unstepped, a mix attached
+  and misbehaved: an old wide Display page cleared bit 5 off a 15bpp row and
+  applied the 256-colour mode at that size, an old compact label showed `x8`,
+  and an old `HIBER.DRV` sent `4F03h` to a card with no VBE and left every
+  wake from hibernate or DOS on the VGA. Now a new `VESA.DRV` beside an older
+  kernel (or the reverse) refuses `DRVV_ATTACH` on the `AH` compare: the boot
+  keeps the VGA desktop and the Drivers page says `No hardware found`
+  (§120.3.2), as for a card with no modes.
 - **Wide Control Panel (`kernel/cpw_vid.inc`).** The Modes table lists every
   8bpp, 15bpp and 16bpp mode offered by the VBE or native SVGA card, with filter
   tabs (`All`, `256`, `32,768`, `65,536`), Apply, Test... (Keep/Revert) and

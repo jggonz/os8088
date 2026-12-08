@@ -11,7 +11,7 @@
 ; Drivers-page line and not a wrong pixel.
 ; =============================================================================
 
-VX_ABI_VER  equ 8               ; bump on ANY change to the contract below
+VX_ABI_VER  equ 9               ; bump on ANY change to the contract below
                                 ; (2: the S2 block pointers and selectors;
                                 ;  3: the VE class at attach, PICK and NEXT;
                                 ;  4: VX_BLITD, the package's depth blit;
@@ -28,7 +28,12 @@ VX_ABI_VER  equ 8               ; bump on ANY change to the contract below
                                 ;  8: VX_BK, vid_bk's packed-display arm, on
                                 ;     kern_big and kern_emu - a version-7
                                 ;     image would refuse it and leave the
-                                ;     display lit - size pass vsp1 round 3)
+                                ;     display lit - size pass vsp1 round 3;
+                                ;  9: a 15bpp record's class is VXC_D15 (it
+                                ;     was VXC_D16) and VXV_INFO 0FFh's AX = 0
+                                ;     is a native card with no VBE - an
+                                ;     old CTRL.DRV/HIBER.DRV misread both,
+                                ;     so a mix is refused: SPEC.md 120.28)
 
 ; --- the widest primary VESA.DRV will choose (SPEC.md 120.2.2) ---------------
 ; Here and not in the driver, because the KERNEL is sized for it: the menu
@@ -84,7 +89,8 @@ VXV_INFO    equ 0x44            ; the wide Display page's read (SPEC.md
                                 ; SI = the KB its framebuffer needs, DI = the
                                 ; VBE or native mode number; CL >= count and
                                 ; not 0FFh: CF = 1. SI and DI are CLOBBERED.
-                                ; ADDITIVE like VXV_PM, so VX_ABI_VER stays
+                                ; The verb was ADDITIVE like VXV_PM; AX = 0
+                                ; and the D15 class are not: VX_ABI_VER 9
 VXV_DAC16   equ 0x45            ; Force Color's live half (SPEC.md 120.15): at
                                 ; 8bpp load DAC 0..15 with the desktop's
                                 ; sixteen again (nothing at 15/16bpp). In: none.

@@ -13,7 +13,7 @@
  },
  "VX_ABI_VER": {
   "fingerprint": "785b77e4d32be73435da34ba4c761a9b9bb40f01afc0b082b6c5a5c8b4d7d046",
-  "version": 8
+  "version": 9
  },
  "XM_ABI_VER": {
   "fingerprint": "114f77439b31382fb16b939b64cda26da58be28cebac546af3f9223102db339b",
@@ -2916,8 +2916,8 @@
    "fingerprint": "785b77e4d32be73435da34ba4c761a9b9bb40f01afc0b082b6c5a5c8b4d7d046",
    "from": 8,
    "guard": "VX_ABI_VER",
-   "reason": "SPEC.md 120.28: additive VXC_D15 class bit (bit 5) and VXV_INFO(0FFh) AX=0/DI=name for native SVGA without VBE",
-   "to": 8
+   "reason": "SPEC.md 120.28 / 120.10: VX_ABI_VER 8 -> 9. A 15bpp record's class byte moved from VXC_D16 to VXC_D15 (bit 5), and VXV_INFO(0FFh) gained AX = 0 = a native SVGA card with no VBE (DI = its chip name). Both change what an existing record or answer MEANS, 120.10's own case for a step: an old CTRL.DRV/CPWIDE.DRV would apply a 15bpp row as 256 colours and an old HIBER.DRV would 4F03h a card with no VBE and drop every wake to the VGA. The step makes an old/new kernel-image pair a refused attach and a VGA desktop. (The PR's earlier 8 -> 8 'additive' entry is withdrawn.) The VX_LEAVE selector the owner asked for in the same step is NOT in it: on kern_big and kern_emu every resident byte crosses a rung, so it waits on the owner's decision",
+   "to": 9
   }
  ]
 }
