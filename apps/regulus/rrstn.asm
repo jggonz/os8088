@@ -175,6 +175,7 @@ st_frame:
     mov byte [st_gone], 0
     mov byte [st_fsvd], 0       ; (the foot strip on the card is the cockpit's)
     mov byte [st_gkeep], 0      ; (and the page on the glass chosen afresh)
+    mov byte [st_popu], 0        ; (no popup up: 19.18.14)
     mov byte [st_pin], 0
     xor ah, ah                  ; THE PAGES asked from the flight: the
     xchg ah, [st_preq]          ; link's RRSL_HOLD 3 the tutorial, 4 the talk,
@@ -529,22 +530,34 @@ st_leave:
     ret
 
 ; st_fxfer - THE FOOT STRIP (SCR's message slot, 20 cells x 8 rows, outside
-; the view) between page 0 and st_fsv: AL 0 saved, 1 put back. Mode 0Dh a
-; plane at a time (the read map; the map mask)
+; the view) between page 0 and st_fsv: AL 0 saved, 1 put back (st_rxfer)
 st_fxfer:
-    mov [st_t0], al
     mov bx, [st_ly]
-    mov ax, [bx + LT_MY]
-    add ax, [st_vy]
-    push ax
-    call st_crow
-    pop ax
+    mov cx, [bx + LT_MY]
+    mov [st_xy], cx
     mov cx, [bx + LT_MX]
     shr cx, 1
     shr cx, 1
     shr cx, 1
+    mov [st_xc], cx
+    mov word [st_xw], 20
+    mov word [st_xh], 8
+    mov word [st_xb], st_fsv
+; st_rxfer - A RECTANGLE of whole card columns between page 0 and a buffer:
+; [st_xy] its first row (view), [st_xc] its first column (view x / 8),
+; [st_xw] columns, [st_xh] rows, [st_xb] the buffer (DS) - 0: the card's
+; OTHER page (st_pg1) at the same offsets (19.18.14's popup); AL 0 saved, 1
+; put back. Mode 0Dh a plane at a time (the read map; the map mask)
+st_rxfer:
+    mov [st_t0], al
+    mov ax, [st_xy]
+    add ax, [st_vy]
+    push ax
+    call st_crow
+    pop ax
+    mov cx, [st_xc]
     add cx, [st_vxc]
-    mov dx, 20                  ; bytes a row: 20 (1bpp, a plane), 40 (CGA)
+    mov dx, [st_xw]             ; bytes a row: a column's (1bpp, a plane), two (CGA)
     cmp byte [st_cpb], 1
     je .o
     shl cx, 1
@@ -554,7 +567,7 @@ st_fxfer:
     mov [st_t1], di             ; the first row's card offset
     and ax, [st_bmask]
     mov [st_t2], ax             ; its bank
-    mov si, st_fsv
+    mov si, [st_xb]
     mov cx, 1                   ; planes
     cmp byte [st_fmt], RRF_PLANAR16
     jne .pl
@@ -582,11 +595,13 @@ st_fxfer:
     mov di, [st_t1]
     mov bx, [st_bmask]
     sub bx, [st_t2]
-    mov bp, 8
+    mov bp, [st_xh]
 .r:
     push di
     mov cx, dx
     push ds
+    cmp word [st_xb], 0
+    je .pg
     cmp byte [st_t0], 0
     jne .put
     push ds                     ; saved: card -> st_fsv
@@ -603,6 +618,22 @@ st_fxfer:
     cld
     rep movsb
     pop ds
+    jmp short .nx
+.pg:
+    push si                     ; THE OTHER PAGE: page 0 -> page 1 (saved),
+    mov si, di                  ; page 1 -> page 0 (put back)
+    mov ax, [st_pg0]
+    mov es, [st_pg1]
+    cmp byte [st_t0], 0
+    je .g
+    mov ax, [st_pg1]
+    mov es, [st_pg0]
+.g:
+    mov ds, ax
+    cld
+    rep movsb
+    pop si
+    pop ds
 .nx:
     pop di
     add di, 2000h
@@ -614,7 +645,10 @@ st_fxfer:
     dec bp
     jnz .r
     pop cx
-    loop .pl
+    dec cx
+    jz .pz
+    jmp .pl
+.pz:
     cmp byte [st_fmt], RRF_PLANAR16
     jne .x
     mov dx, 3C4h                ; at rest: every plane, read map 0
@@ -682,13 +716,35 @@ st_key:
     jne .q
     jmp st_kpg
 .q:
+    cmp byte [st_popu], 0        ; (19.18.14) THE POPUP up: any key takes it
+    je .q1                      ; away; D and Esc do nothing else
+    push ax
+    call st_popclose
+    pop ax
+    cmp al, 27
+    je .k
+    push ax
+    and al, 0DFh
+    cmp al, 'D'
+    pop ax
+    je .k
+.q1:
     cmp byte [st_ask], 0        ; an eject's question is modal
     je .n
     jmp st_kask
 .n:
+    push ax                     ; D: the popup (st_popopen says where)
+    and al, 0DFh
+    cmp al, 'D'
+    pop ax
+    jne .n1
+    jmp st_popopen
+.n1:
     cmp byte [st_scr], 0
     je st_kinv
     jmp st_kstn
+.k:
+    ret
 
 ; st_arrow - AX = a key -> AL = 'u', 'd', 'l', 'r' or 0
 st_arrow:
@@ -6825,6 +6881,9 @@ st_foot:
     mov cx, 20
     mov al, AT_VAL
     call st_tclr
+    mov si, st_s_fpop           ; (19.18.14: the popup's own)
+    cmp byte [st_popu], 0
+    jne .f
     mov si, st_s_finv
     cmp byte [st_scr], 0
     jne .s
@@ -9687,11 +9746,11 @@ st_s_drep:  db 'REPAIR ALL ', 0
 st_s_dleave: db 'ENTER: LEAVE THE DOCK', 0
 st_s_nfs:   db 'NOT FOR SALE', 0
 st_s_sell:  db 'SELL ', 0
-st_s_finv:  db 'E:EJECT '
+st_s_finv:  db 'D:INFO E:EJECT I:OUT', 0
+st_s_fpar:  db 'D:INFO '
 st_s_ftab:  db 'TAB I:CLOSE', 0
-st_s_fpar:  db 'ARROWS TAB I:CLOSE', 0
 st_s_fstn:  db 'ENTER:CHOOSE ESC:OUT', 0
-st_s_fsell: db 'ENTER:SELL ESC:MENU', 0
+st_s_fsell: db 'ENTER:SELL D:INFO', 0
 st_mnames:  dw st_m0, st_m1, st_m2, st_m3, st_m7, st_m4, st_m5, st_m6
 st_m0:      db 'BUY', 0
 st_m1:      db 'SELL', 0
@@ -10129,5 +10188,14 @@ st_mofs     equ st_pll + 2
 st_wrec     equ st_mofs + 1
 st_pdb      equ st_wrec + RRW_RECSZ
 st_picb     equ st_pdb + 24     ; 16 x STN_ICC: the icon, out of TABLES
-ST_BSS      equ st_picb + 16 * STN_ICC - rr_image_end
+st_popu      equ st_picb + 16 * STN_ICC ; db THE POPUP (19.18.14): 1 up; its
+st_xy       equ st_popu + 1      ;   rectangle (st_rxfer's: row, column, columns,
+st_xc       equ st_xy + 2       ;   rows, buffer); its lines' cache; what it
+st_xw       equ st_xc + 2       ;   covers on CGA (one page: 57 rows of the
+st_xh       equ st_xw + 2       ;   right part's 24 columns, 2 bytes each)
+st_xb       equ st_xh + 2
+st_cpop     equ st_xb + 2
+ST_PSVSZ    equ 57 * 24 * 2
+st_psv      equ st_cpop + STN_PANR * 41 * 2
+ST_BSS      equ st_psv + ST_PSVSZ - rr_image_end
     RR_MODULE_END ST_BSS

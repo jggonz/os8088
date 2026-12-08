@@ -5381,6 +5381,55 @@ The belt in the row is a POI of the record poked into a belt (and the local
 object poked 250 m ahead), so its picture shows the home system's wreck
 model, not an asteroid.
 
+## "I looted this, what is it?": the inventory's popup, DPS, the icons redrawn (2026-12-08)
+
+**The answers.** To the panel's five questions the owner said: a key in
+the inventory for a POPUP of the same stats ("That benefits looting too");
+the icons are fine if decent, an art pass welcome at no growth ("I thought
+everything that went into a cargo bay already had an icon"); DPS if there
+is room; and, on where the words live, "stations probably isn't the place
+for them". He did not follow the OUTFIT layout question; it stays as built
+and goes back to him with two pictures.
+
+**What existed, said plainly.** The hold's cells have only ever drawn an
+item's 3-letter label over its count (`ORE`, `SKR`, `MNT`). No picture of an
+item existed anywhere before the detail panel - the item table's glyph
+byte named an icon nobody drew.
+
+**Decided.** *D* opens the popup (DETAILS; free on every inventory page and
+on the 83-key keyboard), on the HOLD tab, the PARTS tab and the station's
+SELL grid; D or Esc closes it, any other key closes it and acts - an arrow
+with the popup up closes it and moves, which is cheaper and draws nothing
+twice, where redrawing it over a moved cursor would have meant cells drawn
+under it first. *What the popup covers is saved and put back*, not
+redrawn: the foot strip's save (`st_fxfer`) was made general (`st_rxfer`)
+and, on the two-page cards, saves to the OTHER page - whose view R3D
+redraws whole at the close anyway - so only CGA pays RAM for it (2,736
+bytes of STN's bss). *The words stay in STN*: STN is the in-flight
+inventory as well as the station, so one copy serves both, and TABLES -
+where the icons went - has 671 bytes free against the words' 889. *DPS* is
+`dmg x 364 / cool` tenths, at the right of the weapon's sixth line; its FX
+words were shortened so both fit (`CHARGED SHOT`, `IGNORES FLARES`). ROCK,
+salvage's new good, got its line ("RAW ROCK FROM A BELT").
+
+**The art pass.** Seventeen icons redrawn at the same 16 x 16 and 704
+bytes: SCRAP a heap of bent metal, ORE a flecked rock (ROCK shares it),
+FOOD an apple, MEDICINE a medical case, MACHINES a gear, LUXURIES a cut
+gem, EFFECTS a suitcase, CRATE a braced crate, a spanner for a part, a ray
+gun, twin barrels, a plasma bolt, a missile, a flak burst, a chip.
+
+**Measured** (MartyPC, CGA / Hercules / VGA): the popup opens in 130-149 /
+140-154 / 133-149 ms and closes in 26-29 / 28-30 / 50-53 ms; the screen
+after a close is pixel-identical to the one before the open on all three.
+**Bytes**: STN +775 image, +3,321 bss (slot M4 43 -> 47KB); the shell
+half 60,422 packed, 4,091 short of a second read.
+
+**Tested.** `t_regulus_stn`: every cell's and slot's popup in forty cases
+on both forms (1,440 popups) against `rrship.inv_popup`, every close
+restoring the card byte for byte, a red arm that skips the put back. One
+look on MartyPC per adapter (HOLD, PARTS, SELL popups; OUTFIT's slots),
+and one on the tree before the panel for OUTFIT's old page.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

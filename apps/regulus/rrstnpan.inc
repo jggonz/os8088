@@ -40,8 +40,9 @@ st_lrq:
 PX_MKT      equ 0               ; a unit for sale
 PX_HOLD     equ 1               ; a hold cell OUTFIT can fit (the comparison)
 PX_FIT      equ 2               ; what the slot holds
-PX_PART     equ 3               ; the SHIELD's or the PLANT's part
-PX_NONE     equ 4               ; an empty mount (an empty utility slot: + 1)
+PX_INV      equ 3               ; a hold cell in the inventory's popup (19.18.14)
+PX_PART     equ 4               ; a part slot's part (SHIELD, PLANT, DRIVE, ARMOUR)
+PX_NONE     equ 5               ; an empty mount (an empty utility slot: + 1)
 st_psubj:
     xor ax, ax
     mov [st_pups], ax
@@ -693,12 +694,31 @@ st_pwpn:
     jnz .l5w
     mov si, st_s_large
     test byte [di + RRWR_FLAGS], RRWF_LARGE
-    jz .l5x
+    jnz .l5w
+    mov si, st_s0
 .l5w:
     call st_dcat
-    jmp st_pl0
 .l5x:
-    ret
+    call st_pl0                 ; ...and DAMAGE A SECOND at the right where it
+    mov al, [st_wrec + FSW_dmg] ; fits (dmg x 364 / cool tenths, 65535 at
+    mov ah, 0                   ; most: rrship.wdps)
+    mov dx, 364
+    mul dx
+    mov cl, [st_wrec + FSW_cool]
+    xor ch, ch
+    cmp dx, cx
+    jb .l5d
+    mov ax, 65535
+    jmp short .l5e
+.l5d:
+    div cx
+.l5e:
+    push ax
+    mov si, st_s_dps
+    call st_dcat
+    pop ax
+    call st_dten
+    jmp st_plr
 
 ; st_putl - A UTILITY's line [st_t3]: its name and mode, its flag's word and
 ; mass, its two lines, two blank, the last
@@ -810,7 +830,7 @@ st_pgood:
     call st_dcat
     jmp st_pl0
 .l3:
-    mov ax, [si + 18]           ; VALUE nCR | HERE nCR
+    mov ax, [si + 18]           ; VALUE nCR | HERE nCR (docked: the station's)
     push ax
     mov si, st_s_value
     call st_dcat
@@ -820,6 +840,10 @@ st_pgood:
     mov si, st_s_cr2
     call st_dcat
     call st_pl0
+    pop ax
+    cmp byte [st_scr], 0
+    je .lx
+    push ax
     mov si, st_s_here
     call st_dcat
     pop ax
@@ -830,6 +854,8 @@ st_pgood:
     call st_dcat
     jmp st_plr
 .l4:
+    cmp byte [st_scr], 0        ; (in flight: no station to pay)
+    je .lx
     mov si, st_s_pays           ; STATION PAYS nCR
     call st_dcat
     mov bl, [st_pit]
@@ -940,3 +966,244 @@ st_s_stack:  db 'STACK ', 0
 st_s_value:  db 'VALUE ', 0
 st_s_here:   db 'HERE ', 0
 st_s_pays:   db 'STATION PAYS ', 0
+st_s_dps:    db 'DPS ', 0
+st_s_fpop:   db 'D OR ESC:CLOSE', 0
+
+; =============================================================================
+; THE INVENTORY'S POPUP (REGULUS-SPEC 19.18.14; rrship.inv_popup): D on the
+; HOLD tab (in flight and docked, and the station's SELL grid) or the PARTS
+; tab puts THE SAME PANEL over the right part's lower rows, in a frame; D or
+; Esc takes it away, any other key takes it away and does what it does
+; (st_key). What it covers is SAVED first - to the card's other page where
+; there is one (Hercules, mode 0Dh: its view is R3D's to make afresh at the
+; close anyway, 19.14.3), else to st_psv (CGA) - and PUT BACK at the close:
+; no page row, cell or hull row drawn again, every pixel written once each
+; way
+; =============================================================================
+
+; st_pgeo - the popup's rectangle for st_rxfer: from 2 rows above the
+; panel's first text row to the rule over the detail line (kept), the right
+; part's whole byte columns. -> AX = the panel's first row (st_lrq's L)
+st_pgeo:
+    call st_nbr
+    sub ax, STN_PANR
+    push ax
+    mov cl, 3
+    shl ax, cl
+    add ax, 8 - 2
+    mov [st_xy], ax
+    mov bx, [st_ly]
+    mov cx, [bx + LT_DY]
+    dec cx
+    sub cx, ax
+    mov [st_xh], cx
+    mov ax, [bx + LT_RX]
+    mov cl, 3
+    shr ax, cl
+    mov [st_xc], ax
+    mov ax, [bx + LT_RW]
+    shr ax, cl
+    mov [st_xw], ax
+    mov word [st_xb], 0         ; (the other page)
+    cmp word [st_pg1], 0
+    jne .x
+    mov word [st_xb], st_psv
+.x:
+    pop ax
+    ret
+
+; st_popopen - D: the popup for the cursor's item (a HOLD cell; PARTS' slot)
+; if there is one to show
+st_popopen:
+    cmp byte [st_scr], 0
+    je .f
+    cmp byte [st_foc], 1        ; (docked: SELL's cells only)
+    jne .x
+    cmp byte [st_pg], PG_GRID
+    jne .x
+    jmp short .h
+.f:
+    cmp byte [st_tab], 2
+    je .p
+    cmp byte [st_tab], 0
+    jne .x
+.h:
+    call st_cellget             ; A HOLD CELL: its item, bare, with an
+    jc .x                       ; instance's upgrades and rounds
+    or al, al
+    jz .x
+    xor dx, dx
+    mov [st_pups], dx
+    mov [st_prnd], dx
+    mov bl, al
+    call st_item
+    cmp bl, STN_NIARM
+    jb .h1
+    mov bl, [st_ibase]
+    or bl, bl
+    jz .x
+    mov ax, [st_iups]
+    mov [st_pups], ax
+    mov ax, [st_irnd]
+    mov [st_prnd], ax
+.h1:
+    mov [st_pit], bl
+    mov byte [st_pctx], PX_INV
+    call st_psubj.ic
+    jmp short .go
+.p:
+    call st_psubj.o1            ; PARTS: the slot's thing (st_foc 0: the slots')
+.go:
+    call st_pgeo                ; SAVED, then drawn
+    push ax
+    xor al, al
+    call st_rxfer
+    mov byte [st_popu], 1
+    mov byte [st_picon], 0FFh
+    push ds
+    pop es
+    mov di, st_cpop
+    mov cx, STN_PANR * 41
+    mov ax, 0FFFFh
+    cld
+    rep stosw
+    mov si, [st_ly]             ; THE FRAME: a line over the panel and down
+    mov ax, [si + LT_RX]        ; its left, paper round it - each pixel once
+    add ax, [si + LT_RW]
+    mov [st_t5], ax             ; (the right part's right edge)
+    mov bx, [st_xy]
+    mov ax, [si + LT_RX]
+    add ax, 3
+    mov cx, ax
+    add cx, 2
+    mov dx, 1
+    mov byte [st_role], R_BG
+    call st_span                ; row 0: paper, then the line to the edge
+    mov si, [st_ly]
+    mov ax, [si + LT_RX]
+    add ax, 5
+    mov cx, [st_t5]
+    mov bx, [st_xy]
+    mov dx, 1
+    mov byte [st_role], R_FRM
+    call st_span
+    mov si, [st_ly]             ; row 1: paper
+    mov ax, [si + LT_RX]
+    add ax, 3
+    mov cx, [st_t5]
+    mov bx, [st_xy]
+    inc bx
+    mov dx, 1
+    mov byte [st_role], R_BG
+    call st_span
+    mov si, [st_ly]             ; the left: paper, the line, paper
+    mov ax, [si + LT_RX]
+    add ax, 3
+    mov cx, ax
+    add cx, 2
+    call .col
+    mov byte [st_role], R_FRM
+    mov si, [st_ly]
+    mov ax, [si + LT_RX]
+    add ax, 5
+    mov cx, ax
+    inc cx
+    call .col
+    mov byte [st_role], R_BG
+    mov si, [st_ly]
+    mov ax, [si + LT_RX]
+    add ax, 6
+    mov cx, ax
+    add cx, 2
+    call .col
+    pop ax                      ; THE PANEL's rows
+    mov [st_t4], ax
+    xor cx, cx
+.r:
+    push cx
+    call st_poprow
+    pop cx
+    inc cx
+    cmp cx, STN_PANR
+    jb .r
+    call st_foot
+    jmp st_copyall
+.col:                           ; AX..CX from row 2 to the rectangle's end
+    mov bx, [st_xy]
+    add bx, 2
+    mov dx, [st_xh]
+    sub dx, 2
+    jmp st_span
+.x:
+    ret
+
+; st_poprow - CX = the popup's line k ([st_t4] the panel's first row):
+; made (st_panl) and put through the popup's own cache (st_cpop) - the
+; icon's cells kept out of it, the icon after the first line, the last line
+; 7 pixel rows (the rule under it is the page's)
+st_poprow:
+    push cx
+    mov bx, [st_ly]
+    mov cx, [bx + LT_DN]
+    dec cx
+    mov al, AT_VAL
+    call st_tclr
+    call st_dclr
+    pop cx
+    push cx
+    mov ax, [st_t4]
+    add ax, cx
+    mov [st_t3], ax
+    mov ax, [st_t4]
+    call st_panl
+    mov ax, [st_t3]
+    mov cl, 3
+    shl ax, cl
+    add ax, 8
+    mov [st_ry], ax
+    pop cx
+    push cx
+    cmp cx, STN_PANR - 1
+    jne .h
+    mov word [st_th], 7
+.h:
+    mov bx, [st_ly]
+    mov ax, [bx + LT_DN]
+    dec ax
+    push ax
+    shl ax, 1
+    mul cx
+    add ax, st_cpop
+    mov si, ax
+    pop cx
+    pop dx
+    push dx
+    cmp dx, 1
+    ja .t
+    push si
+    call st_pcell
+    pop si
+.t:
+    mov bx, [st_ly]
+    mov ax, [bx + LT_RX]
+    add ax, 8
+    mov cx, [bx + LT_DN]
+    dec cx
+    mov bx, [st_ry]
+    call st_tput
+    pop cx
+    mov word [st_th], 8
+    or cx, cx
+    jnz .x
+    jmp st_picput
+.x:
+    ret
+
+; st_popclose - what the popup covered put back; the foot strip's keys
+st_popclose:
+    call st_pgeo
+    mov al, 1
+    call st_rxfer
+    mov byte [st_popu], 0
+    call st_foot
+    jmp st_copyall
