@@ -672,3 +672,12 @@ flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 (Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 4
 (Q64-Q67); memory and disk 3 (Q68-Q70); tests, performance and hardware
 13 (Q71-Q83); earning credits, scans and stations 21 (Q87-Q107; Q89-Q96 answered). **107 in all.**
+
+## MCGA (2026-12-08)
+
+- **Q150 A mode 13h build for MCGA. PARKED (2026-12-08):** *"12KB is too
+  much to pay on disk for the 13h renderer; I was hoping 1-3k ... This is
+  low priority though. I know it already can run in CGA."* MCGA stays on
+  the CGA build. The study's figure was 9-12KB packed (an estimate, not a
+  build; the pixel format differs from the planar VGA build's, so it is not
+  expected under about 7KB). (docs/reports/REGULUS-MCGA-2026-12-08.md.)
