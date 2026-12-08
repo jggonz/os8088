@@ -131,22 +131,29 @@ def pilot_id(name):
     return [p and p['name'] for p in PILOTS].index(name)
 
 
-# A faction's two enemy pilots (the plan 5.3: by the encounter ROW's
-# parity - rows 0, 2 the first, 1, 3 the second), faction 0 the pirates'.
+# A faction's two enemy pilots (the plan 5.3; RR_SIMVER 42: the
+# interception's SEED picks which, not the row), faction 0 the pirates'.
 def faction_pilots(f):
     if f == 0 or f >= F_N:
         f = F_SCW
     return [i for i in ENEMY if PILOTS[i]['fac'] == f]
 
 
-def pilot_for(faction, ship):
-    """THE PICK (rrnav.pilot_for, NAV's nv_icpt): faction and the encounter
-    row's SHIP (its RRMDL row: 0 fighter, 1 gunship, 2 raider) -> a pilot
-    id, the ship's low bit picking which of the faction's two. No draw."""
-    return faction_pilots(faction & 31)[ship & 1]
+PICK_BIT = 6            # the seed's bit that picks (bit 7 is the parley's odds)
 
 
-PILOT_TABLE = [faction_pilots(f)[k] for f in range(F_N) for k in (0, 1)]   # 2 a faction
+def pilot_for(faction, seed):
+    """THE PICK (rrnav.pilot_for, NAV's nv_icpt; RR_SIMVER 42): faction and
+    the generator's word as the interception's decision 3 left it -> a
+    pilot id, the word's bit PICK_BIT picking which of the faction's two,
+    so every row of every faction reaches both (the row's ship parity
+    left the second unreached where a faction has no gunship row). No
+    draw: the bit is the recorded seed's."""
+    return faction_pilots(faction & 31)[(seed >> PICK_BIT) & 1]
+
+
+PILOT_TABLE = [faction_pilots(f)[k] for f in range(F_N) for k in (0, 1)]   # 2 a faction,
+                                                # [f * 2 + the seed's PICK_BIT]
 PILOT_FAC = [0] + [p['fac'] for p in PILOTS[1:]]
 
 
@@ -182,8 +189,10 @@ def selfcheck():
         assert len(faction_pilots(f)) == 2, f   # player pilot each but SCALLYWAGS
         pp = [i for i in range(P_PLAYER0 + 1, P_N + 1) if PILOTS[i]['fac'] == f]
         assert len(pp) == (0 if f == F_SCW else 1), (f, pp)
-    assert pilot_for(3, 0) == P_KRAG and pilot_for(3, 1) == pilot_id('DUCHESS')
-    assert pilot_for(0, 2) == P_KRAG        # "the system's own": the pirates'
+    assert pilot_for(3, 0) == P_KRAG and pilot_for(3, 1 << PICK_BIT) == pilot_id('DUCHESS')
+    assert pilot_for(0, 0x80) == P_KRAG     # "the system's own": the pirates'
+    for f in range(1, F_N):                 # every faction's both, by the seed
+        assert {pilot_for(f, s) for s in range(256)} == set(faction_pilots(f)), f
     print('rrfac selfcheck: %d factions, %d pilots (%d enemy, %d player); every word, '
           'name and re-hail inside its limits' % (F_N - 1, P_N, len(ENEMY), P_N - len(ENEMY)))
 

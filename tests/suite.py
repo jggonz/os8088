@@ -4030,6 +4030,16 @@ SOAK = [
         "last choice), the services paragraph from the record, the build's "
         "STORY part equal to the reference; red arms: a shifted op code "
         "read as another, a dropped condition lets a broke player pay"),
+    Row("t_regulus_pilots", "soak", py("tests/unit/t_regulus_pilots.py"), 1.0,
+        "REGULUS-SPEC 21.8, 21.2, 21.3 (RR_ABI 99, RR_SIMVER 42): the PILOTS "
+        "in the game, past the build's own art_check - the data group's "
+        "three 'F' members each the store of the adapter its VID id serves, "
+        "into TABLES at RRF_OFF; every pilot's voice covering every trigger "
+        "the comm table asks of its side, no two alike; NAV's emitted pick "
+        "(the seed's bit 6) meeting both of every faction's pilots; the "
+        "parley every faction's with a talk of its own; red arms: stores' "
+        "ids swapped, a silent KILL pool, a pair made one pilot, a pick bit "
+        "that never varies, the parley cut back to the pirates"),
     Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 3.0,
         "REGULUS-SPEC 11: rrrender.py and rrmodel.py selfchecks, then a "
         "second reader over every shipped model's three levels - convex "

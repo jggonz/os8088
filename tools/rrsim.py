@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 41          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 42          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -459,6 +459,14 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    ship), two a faction, the row's ship's low bit;
                         #    the galaxy's six sectors (rrgal GALVER 2,
                         #    GENVER 3)
+                        # 42: THE PICK BY SEED and THE PARLEY FOR ALL
+                        #    (REGULUS-SPEC 21.2, 21.3; RR_ABI 99): the
+                        #    pilot is rrnav.pilot_for(faction, seed) - the
+                        #    generator's word after decision 3, bit 6 (bit
+                        #    7 is the parley's odds) - so a faction with no
+                        #    gunship row meets both its pilots; every
+                        #    faction's fighter and raider rows parley
+                        #    (rrnav.PARLEY), each its own talk. No draw
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does

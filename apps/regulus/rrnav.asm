@@ -2262,8 +2262,10 @@ nv_t_jump:
     mov al, [si + 2]
     mov [NV + NVB_SPAWN + 1], al
     mov al, [si + 3]
-    cmp byte [si + 1], NV_PARFAC    ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
-    jne .pa                         ; 20.8: rrnav.parley): the faction's rows
+    mov ah, [si + 1]                ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
+    sub ah, NV_PARFAC0              ; 20.8: rrnav.parley; RR_ABI 99, 21.3:
+    cmp ah, NV_PARFAC1 - NV_PARFAC0 ; every faction's): the factions' rows
+    ja .pa
     mov cl, [si + 2]                ; in NV_PARROWS hail before they fight
     mov ah, 1
     shl ah, cl
@@ -2314,14 +2316,16 @@ nv_t_jump:
     sub cx, bx
     sub cx, ax
     mov [NV + NVB_SPAWN + 8], cx
-    mov bl, [si + 1]            ; WHO FLIES IT (RR_SIMVER 24, 17.8; 41,
+    mov bl, [si + 1]            ; WHO FLIES IT (RR_SIMVER 24, 17.8; 42,
     cmp bl, NV_NFAC             ; REGULUS-SPEC 21.2): rrnav.pilot_for - the
-    jb .pf                      ; faction's two, by the row's ship's low
-    xor bl, bl                  ; bit (past the table: NOBODY's)
-.pf:
+    jb .pf                      ; faction's two, by the seed's bit 6 as
+    xor bl, bl                  ; decision 3 left it (past the table:
+.pf:                            ; NOBODY's)
     xor bh, bh
     shl bx, 1
-    mov al, [si + 2]
+    mov al, [FS_seed]
+    rol al, 1
+    rol al, 1
     and al, 1
     or bl, al
     push es
