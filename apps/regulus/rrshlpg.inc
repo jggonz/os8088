@@ -1499,26 +1499,59 @@ sh_mrun:
     loop .b2l
     add word [sh_mdi], 2
     jmp .nx
-.rp:                                ; the last cell's bytes, copied
+.rp:                                ; (15.10) the last cell's bytes again, and
+    mov dx, 1                       ; every cell after it that is the same:
+.rk:                                ; DX of them, each glyph row's copied
+    cmp dx, [sh_mn]                 ; forward over itself
+    jae .rc
+    mov di, si
+    add di, dx
+    cmp al, [di]
+    jne .rc
+    cmp bl, [di + SH_LMAX]
+    jne .rc
+    inc dx
+    jmp short .rk
+.rc:
+    pop si
+    add si, dx
+    dec si
+    push si                         ; (.nx: the last of them)
+    sub [sh_mn], dx
+    inc word [sh_mn]
+    push ds
+    pop es
     mov di, [sh_mdi]
+    mov bx, 1                       ; BX = card bytes a cell
+    cmp byte [sh_bpc], 1
+    jne .r2
+    cmp byte [sh_lsc], 2
+    jne .r1
+.r2:
+    inc bx
+.r1:
     mov cl, [sh_mnr]
     xor ch, ch
-    cmp byte [sh_bpc], 1
-    jne .rpw
-    cmp byte [sh_lsc], 2
-    je .rpw
-.rpb:
-    mov al, [di - 1]
-    mov [di], al
+.rr:
+    push cx
+    push di
+    mov si, di
+    sub si, bx
+    mov cx, dx
+    cmp bl, 1
+    je .rb
+    rep movsw
+    jmp short .rz
+.rb:
+    rep movsb
+.rz:
+    pop di
+    pop cx
     add di, SH_MOS
-    loop .rpb
-    jmp .n1
-.rpw:
-    mov ax, [di - 2]
-    mov [di], ax
-    add di, SH_MOS
-    loop .rpw
-    add word [sh_mdi], 2
+    loop .rr
+    xchg ax, dx
+    mul bl
+    add [sh_mdi], ax
     jmp .nx
 
 ; sh_mcol - BL = an attribute: its colours into sh_mcur as sh_mrun takes
@@ -1552,8 +1585,9 @@ sh_mcol:
 ; same paper, a stretch of blanks the colours of the cell after it - each
 ; stretch's length, the planes the Set/Reset sets and its value, and its
 ; complement's planes (those the paper lights and the ink does not: the
-; byte inverted, a second write) at its first cell in SH_SRL, SH_SRE, SH_SRV
-; and SH_SRC (the halves of sh_mo's rows mode 0Dh leaves: a byte a cell)
+; byte inverted, a second write: SH_SRC the map mask of the first) at its
+; first cell in SH_SRL, SH_SRE, SH_SRV and SH_SRC (the halves of sh_mo's
+; rows mode 0Dh leaves: a byte a cell)
 SH_SRL      equ sh_mo + SH_MOS / 2
 SH_SRE      equ SH_SRL + SH_MOS
 SH_SRV      equ SH_SRE + SH_MOS
@@ -1604,7 +1638,9 @@ sh_wsrs:
     mov dl, al
     not dl
     and dl, ah
-    mov [SH_SRC + di], dl           ; ~I & P: the complement's
+    xor dl, 0Fh
+    mov [SH_SRC + di], dl           ; ~(~I & P): every plane but the
+                                    ; complement's (0Fh: none)
     xor al, ah
     not al
     and al, 0Fh
@@ -1640,77 +1676,95 @@ sh_wsr:
     RR_SNDPOLL                      ; (a scanline: the sound keeps time, 14.2)
     push dx
     push bx
+    push bp
+    mov bp, [G(RRG_VSEG1)]          ; (page 1, or 0)
     xor bx, bx                      ; BX = the stretch's first cell
 .s:
-    cmp bx, [sh_rn]
-    jae .x
-    mov cl, [SH_SRL + bx]
-    xor ch, ch
     mov dx, SH_GC
     mov ah, [SH_SRE + bx]
     mov al, 1
     out dx, ax
     mov ah, [SH_SRV + bx]
-    xor al, al
+    dec ax                          ; (AL 0: the Set/Reset)
     out dx, ax
-    mov dx, SH_SEQ
+    mov dl, SH_SEQ & 0FFh
     mov ah, [SH_SRC + bx]
-    not ah
-    and ah, 0Fh
     mov al, 2
-    out dx, ax                      ; (every plane but the complement's)
-    xor al, al
-    call .pg
-    mov ah, [SH_SRC + bx]
-    or ah, ah
-    jz .n
-    mov al, 2                       ; the complement: the byte inverted
     out dx, ax
-    mov dx, SH_GC
-    mov ax, 0001h
-    out dx, ax
-    mov al, 0FFh
+    mov cl, [SH_SRL + bx]
+    xor ch, ch
+    mov es, [G(RRG_VSEG)]
     call .pg
+    cmp ah, 0Fh
+    jne .c
 .n:
     add bx, cx
-    jmp short .s
-.x:
-    mov dx, SH_GC                   ; (at rest)
+    cmp bx, [sh_rn]
+    jb .s
+    mov dl, SH_GC & 0FFh            ; (at rest)
     mov ax, 0001h
     out dx, ax
     xor ax, ax
     out dx, ax
-    mov dx, SH_SEQ
+    mov dl, SH_SEQ & 0FFh
     mov ax, 0F02h
     out dx, ax
+    pop bp
     pop bx
     pop dx
     ret
-.pg:                                ; CX bytes from SI + BX to the walk + BX,
-    mov es, [G(RRG_VSEG)]           ; on every page; AL = 0FFh inverted.
-    call .pc                        ; Keeps AL BX CX SI DX
-    mov di, [G(RRG_VSEG1)]
-    or di, di
-    jz .px
-    mov es, di
-.pc:
+.c:                                 ; the complement: its planes, the byte
+    not ah                          ; inverted
+    and ah, 0Fh
+    out dx, ax
+    mov dl, SH_GC & 0FFh
+    mov ax, 0001h
+    out dx, ax
     push si
     push cx
+    add si, bx
     mov di, [sh_wdi]
     add di, bx
+    mov es, [G(RRG_VSEG)]
+    call .cn
+    pop cx
+    pop si
+    or bp, bp
+    jz .n
+    push si
+    push cx
     add si, bx
-    or al, al
-    jnz .pn
+    mov di, [sh_wdi]
+    add di, bx
+    mov es, bp
+    call .cn
+    pop cx
+    pop si
+    jmp short .n
+.cn:
+    lodsb
+    not al
+    stosb
+    loop .cn
+    ret
+.pg:                                ; CX bytes from SI + BX to the walk + BX
+    push si                         ; at ES, then on page 1. Keeps AX BX CX SI
+    push cx
+    add si, bx
+    mov di, [sh_wdi]
+    add di, bx
     rep movsb
-    jmp short .pz
-.pn:
-    mov ah, [si]
-    not ah
-    mov [es:di], ah
-    inc si
-    inc di
-    loop .pn
-.pz:
+    pop cx
+    pop si
+    or bp, bp
+    jz .px
+    push si
+    push cx
+    add si, bx
+    mov di, [sh_wdi]
+    add di, bx
+    mov es, bp
+    rep movsb
     pop cx
     pop si
 .px:
