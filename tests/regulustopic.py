@@ -7,8 +7,9 @@
 On the CGA 5150 (the read is the adapter's no business): boot, open REGULUS,
 Enter.
 
-  1. THE FIRST DOOR reads every topic into THE TOPIC STORE (19.11.2: four
-     reads, RRI_TOK 0Fh), each byte for byte rrtext.py's pack at its
+  1. THE FIRST DOOR reads every topic into THE TOPIC STORE (19.11.2; a read
+     a topic and RRI_TOK a bit a topic - rrtext.TOPICS: six since RR_ABI 98,
+     HAILS and PARLEY, REGULUS-SPEC 21.3/21.7), each byte for byte rrtext.py's pack at its
      RRK_T<n>_OFF, and enters the TITLE, whose row names SHIPS: the window
      (RRI_TOPIC 3) is the SHIPS pack, a COPY out of the store;
   2. a Skirmish's FLIGHT (Down, Enter, Enter) is a CLOB row (SCR's
@@ -16,7 +17,7 @@ Enter.
   3. Esc, Esc to the TITLE inside the same bracket: SHIPS again by a copy -
      no read, no miss counted, no door entered;
   4. Esc out of the window and Enter again (a LATER door): nothing read
-     (the store holds all four), the window SHIPS.
+     (the store holds them all), the window SHIPS.
 
 Red (by hand): rr_tpset's CLOB arm skipped leaves topic 3 after the flight
 (2 fails); rr_tpset's store copy skipped leaves the soft title with none
@@ -38,6 +39,11 @@ import rrtext as X       # noqa: E402
 
 K = rrprobe.K
 FAILS = []
+# THE STORE'S TOPICS, from rrtext (the reference): a read each at the first
+# door, RRI_TOK bit id-1 each. Four (TOK 0Fh) until RR_ABI 98 added HAILS and
+# PARLEY (REGULUS-SPEC 21.3); this row hard-coded 4 / 0Fh and went red then
+NTOPIC = len(X.TOPIC_ORDER)
+TOKALL = sum(1 << (X.TOPICS[t][0] - 1) for t in X.TOPIC_ORDER)
 
 
 def check(ok, msg):
@@ -86,9 +92,10 @@ def main():
         p.wait(lambda d: d["bracket"] and d["mode"] == K["RRMO_TITLE"], "TITLE", 60.0)
         p.wait_ticks(4)
         i = info(p)
-        check(i["topic"] == X.TOPICS["SHIPS"][0] and i["tread"] == 4 and i["tok"] == 15,
-              "the first door read the four topics into the store (TOK %02X, %d reads) and "
-              "the window holds SHIPS (%d)" % (i["tok"], i["tread"], i["topic"]))
+        check(i["topic"] == X.TOPICS["SHIPS"][0] and i["tread"] == NTOPIC and i["tok"] == TOKALL,
+              "the first door read the %d topics into the store (TOK %02X, %d reads; want %02X, "
+              "%d) and the window holds SHIPS (%d)"
+              % (NTOPIC, i["tok"], i["tread"], TOKALL, NTOPIC, i["topic"]))
         offs = X.store_offsets()
         st = store(p, i["tsseg"], offs["_end"])
         for name in X.TOPIC_ORDER:
@@ -111,7 +118,7 @@ def main():
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"] and d["bracket"], "TITLE again", 20.0)
         p.wait_ticks(8)
         i3 = info(p)
-        check(i3["topic"] == X.TOPICS["SHIPS"][0] and i3["tread"] == 4
+        check(i3["topic"] == X.TOPICS["SHIPS"][0] and i3["tread"] == NTOPIC
               and i3["tcopy"] != i["tcopy"] and i3["miss"] == i["miss"] and i3["doors"] == i["doors"],
               "the TITLE inside the bracket: SHIPS by a copy, nothing read, no miss, no door "
               "(topic %d, reads %d, copies %d -> %d, misses %d -> %d, doors %d -> %d)"
@@ -125,9 +132,9 @@ def main():
                and info(p)["doors"] > i3["doors"], "the later door's TITLE", 60.0)
         p.wait_ticks(4)
         i4 = info(p)
-        check(i4["topic"] == X.TOPICS["SHIPS"][0] and i4["tread"] == 4,
-              "the later door read nothing (the store holds all four): topic %d, %d reads"
-              % (i4["topic"], i4["tread"]))
+        check(i4["topic"] == X.TOPICS["SHIPS"][0] and i4["tread"] == NTOPIC,
+              "the later door read nothing (the store holds all %d): topic %d, %d reads"
+              % (NTOPIC, i4["topic"], i4["tread"]))
         check(window(p, len(want)) == want, "...the window the pack again")
         M.keystroke(m, "Escape")
     print("regulustopic: %s" % ("OK" if not FAILS else "%d FAILED" % len(FAILS)))

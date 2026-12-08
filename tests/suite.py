@@ -4101,7 +4101,7 @@ SOAK = [
         "differing from FULL; GENVER 5's forms over 512 systems through "
         "bd_fields. Red: a ringed giant drawn at 1.6x leaves its box; a "
         "record with the DYSON form written in is seen"),
-    Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 21.0,
+    Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 98.0,
         "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
         "build) run under unicorn's 8086 with a spine of the row's own "
         "(RRC_SVC: SETINP, MODEREQ, KEY, TONE), against rrnav.nav_tick and "

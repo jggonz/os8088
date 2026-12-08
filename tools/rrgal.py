@@ -50,8 +50,8 @@ GENVER = 5              # the generator's version: byte 9 of the record head
 #                         3 (2026-12-08, REGULUS-SPEC 21): the six factions -
 #                         THE ORG builds megastores (M_HUB), THE KLANG mead
 #                         halls (M_BASTION), as the Feds' tollhouses
-#                         4 (2026-12-08): the ships work's - an encounter
-#                         row's faction 0 is the system's holder.
+#                         4 (RR_SIMVER 44, REGULUS-SPEC 19.9.4): the gate
+#                         lane's rows are faction 0, the system's holder
 #                         5 (2026-12-08, built as 3, then 4): a body's FORM (17.1.1),
 #                         drawn after the gates - a star's and a planet's
 #                         template kind, byte 15 of the POI; a belt's ROCK
@@ -163,12 +163,15 @@ TIERS = [
 
 # ENCOUNTER TABLES: KESTREL's three as the base rows (open, belt, lane);
 # a tier moves 8 * shift of weight from row 0 (the fighter) to row 1 (the
-# gunship). faction 0 in a row is "the system's own": the station
-# faction placeholder (the galaxy's sector faction, later the RULES').
+# gunship). faction 0 in a row is "the system's own": the record's byte
+# 14, its sector's holder (GENVER 4, RR_SIMVER 44, REGULUS-SPEC 19.9.4 -
+# rrnav.row_faction; later the RULES' and the areas', 21.5). The gate
+# lane is patrolled by the holder, so every faction's ladder is flown
+# somewhere: the open and the belt stay the scavengers'.
 ENC_BASE = [
     [(128, 3, 0, 0), (96, 3, 2, 2), (32, 3, 1, 1), (0, 0, 0, 0)],      # open: pirates
     [(64, 3, 0, 0), (160, 3, 2, 2), (32, 3, 1, 1), (0, 0, 0, 0)],      # belt raiders
-    [(96, 4, 0, 0), (32, 3, 2, 2), (128, 4, 1, 1), (0, 0, 0, 0)],      # lane: gunships
+    [(96, 0, 0, 0), (32, 3, 2, 2), (128, 0, 1, 1), (0, 0, 0, 0)],      # lane: its holder's
 ]
 OWN_FACTIONS = (1, 2)           # station owners today (MERIDIAN, GORSE CO)
 

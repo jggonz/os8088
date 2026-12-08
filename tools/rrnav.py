@@ -873,6 +873,14 @@ CIVIL_TRAFFIC = {_F.F_ORG: ('dropvan',), _F.F_GOR: ('mattock', 'skip', 'jerrycan
 assert all(S.SHIP_NAMES.index(n) >= S.CIVIL_FIRST for v in CIVIL_TRAFFIC.values() for n in v)
 
 
+def row_faction(row, sy):
+    """An encounter row's faction (RR_SIMVER 44, REGULUS-SPEC 19.9.4): its
+    own, or for 0 - "the system's own" - the system record's byte 14, the
+    sector's holder (rrgal SECTOR_FACTIONS, 21.4); KESTREL's is 0, so a 0
+    row there stays faction 0 (no ladder, the scavengers' pilots)."""
+    return row[1] or (sy.get('faction', 0) & S.SPAWN_FMASK)
+
+
 def ladder_band(tier):
     return 0 if tier < LADDER_BANDS[0] else 1 if tier < LADDER_BANDS[1] else 2
 
@@ -2634,9 +2642,10 @@ def nav_tick(st, sy, inp):
                 # RR_SIMVER 23 (REGULUS-SPEC 19.9): the node's danger TIER,
                 # the system record's byte 13 (0 for KESTREL), rides with it
                 tier = min(S.TIER_MAX, sy.get('tier', 0))
-                S.spawn_record(st, pick_enemy(row[1], tier, row[2], st.seed),
-                               row[3] | parley(row[1], row[2], st.seed),
-                               intercept_spawn(r3), row[1], tier, pilot_for(row[1], st.seed))
+                f = row_faction(row, sy)
+                S.spawn_record(st, pick_enemy(f, tier, row[2], st.seed),
+                               row[3] | parley(f, row[2], st.seed),
+                               intercept_spawn(r3), f, tier, pilot_for(f, st.seed))
                 drop = e
         if drop:                        # OUT OF SUBSPACE - an arrival, an
             nv.flags = nv.flags & ~NVF_OVERLAY  # interception, an abort:
@@ -2991,7 +3000,7 @@ def parley_jump(want, ticks=900, sy=None):
                 if hit != 'intercept':
                     break
                 row = ev.event[2]               # (RR_SIMVER 42: the row's
-                prof, fac = st.nav[o + 2], row[1]   # SLOT, before the ladder)
+                prof, fac = st.nav[o + 2], row_faction(row, sy)   # SLOT, before the ladder)
                 if row[2] not in PARLEY.get(fac, ()) or bool(prof & S.SPAWN_PARLEY) != want:
                     hit = 'other'
                     break

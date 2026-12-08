@@ -3927,21 +3927,40 @@ are one model in two paint jobs, at no cost per frame.
 `count` liveries of `RRL_SIZE` (8) bytes each, `RRL_PAIRS` (4) pairs of
 (from material, to material), an unused pair `FF FF`, then `db count`
 (`rrmodel.livery_trailer`, `LIVERIES`; 6 x 8 + 1 = 49 bytes). A livery k
-(1..count) is the faction id it was drawn for: 1 THE MERIDIAN GUILD, 2 GORSE CO,
-3 SCALLYWAGS LOCAL 9, 4 THE FEEDERATION, 5 THE ORG, 6 THE KLANG (5 and 6 provisional until
-the factions plan numbers them; renumbering moves the rows, not the
-mechanism). 0 is AS AUTHORED. A k past the count is the identity, as 0.
-`hull` is never a target, so the body stays the body and the trim is
-what changes:
+(1..count) is the faction id it was drawn for - `tools/rrfac.py`'s ids,
+THE faction table (21): 1 THE MERIDIAN GUILD, 2 GORSE CO, 3 SCALLYWAGS
+LOCAL 9, 4 THE FEEDERATION, 5 THE ORG, 6 THE KLANG. `rrmodel.LIVERIES` is
+keyed by rrfac's `F_*` and asserts a livery for every faction. 0 is AS
+AUTHORED. A k past the count is the identity, as 0. `hull` is never a
+target, so the body stays the body and the trim is what changes.
+
+**Settled against rrfac's colours** (`RR_SIMVER` 44): each livery's main
+target is its faction's portrait ground (rrfac `ground`: MERIDIAN orange,
+GORSE yellow, SCALLYWAGS violet, THE FEDS steel, THE ORG green, THE KLANG
+red), then the pairs that keep the liveries furthest apart on CGA and
+Hercules. SCALLYWAGS went red -> violet and THE FEDS violet -> glass
+(blue steel, rrfac's CGA cyan); GORSE gained steel->green and THE KLANG
+glass->glow for distance:
 
 | livery | maps |
 |---|---|
 | 1 THE MERIDIAN GUILD | red->glow, violet->glow, green->glow, dark->steel |
-| 2 GORSE CO | red->glow, violet->green, glass->glow |
-| 3 SCALLYWAGS LOCAL 9 | violet->red, green->red, steel->dark, glass->dust |
-| 4 THE FEEDERATION | red->violet, green->violet, dust->steel |
+| 2 GORSE CO | red->glow, violet->green, glass->glow, steel->green |
+| 3 SCALLYWAGS LOCAL 9 | red->violet, green->violet, steel->violet, glass->dark |
+| 4 THE FEEDERATION | red->glass, violet->glass, green->glass, steel->dust |
 | 5 THE ORG | red->green, violet->green, steel->dark, glass->glow |
-| 6 THE KLANG | violet->red, green->red, steel->red, glass->dark |
+| 6 THE KLANG | violet->red, green->red, steel->red, glass->glow |
+
+**The measure** (host, `rrrender`): the eight shared hulls (fighter,
+gunship, raider, lantern, magpie, wren, pilgrim, atlas) at 1 km in three
+poses; for two liveries, the share of the hull's pixels whose colour
+differs. The closest pair of FACTIONS, before -> after the settling:
+
+| adapter | before (`RR_SIMVER` 40's) | after |
+|---|---|---|
+| CGA | SCALLYWAGS ~ THE KLANG 13.5% | MERIDIAN ~ GORSE 18.3% |
+| Hercules | SCALLYWAGS ~ THE FEDS 3.9% | SCALLYWAGS ~ THE KLANG 7.9% |
+| VGA | SCALLYWAGS ~ THE KLANG 17.5% | GORSE ~ THE FEDS 27.9% |
 
 **Where it is carried.** Bits 2-5 of an object's `RRSO_LEVEL` byte are
 `RRSOL_LIV` (3Ch, shift `RRSOL_LSH` 2). They share the byte with
@@ -3976,15 +3995,18 @@ meets.
 - **VGA:** each material is its own ramp, so all six read at a glance.
 - **CGA:** each livery is a different texture of the four colours.
   `red` is solid magenta, `glow` magenta-on-white dither, `violet` a
-  magenta-cyan dither and `green` a cyan dither. THE MERIDIAN GUILD, GORSE, THE
-  FEEDERATION and THE ORG are told apart by trim texture. SCALLYWAGS LOCAL 9 and THE KLANG
-  both go solid magenta and differ only in the steel and glass parts.
-- **Hercules:** a material is a TEXTURE (`INK_HERC`). Only `glow`
-  (horizontal lines) and `dust`/`steel` change the look clearly, so
-  THE MERIDIAN GUILD and GORSE read as lined trim and THE ORG as lighter trim.
-  SCALLYWAGS LOCAL 9, THE FEEDERATION and THE KLANG are close to authored. On Hercules the
-  faction is told by name (VID's target line, the scan), not by the paint.
-  This is a stated limit, not a defect.
+  magenta-cyan dither, `green` a cyan dither and `glass` a cyan-white one.
+  Every pair of factions is told apart by trim texture (18% at the
+  closest). What stays near: THE KLANG against the AUTHORED hull (14%):
+  the shared hulls' own trim is red, so a red livery moves little of it.
+- **Hercules:** a material is a TEXTURE (`INK_HERC`) by tone. Only `glow`
+  (horizontal lines) and the light tones (`glass`, `dust`) change the look
+  clearly; `red`, `violet` and `green` are near one tone. So MERIDIAN and
+  GORSE read as lined trim, THE FEDS and THE ORG as lighter trim, and
+  SCALLYWAGS and THE KLANG stay near each other (7.9%) and near the
+  authored hull (6.6%): no material mapping available separates them
+  further. On Hercules those two are told by NAME (VID's target line, the
+  scan), not by the paint - a stated limit, not a defect.
 
 **Proved**:
 - `rrrender.py --selfcheck` (5b) round-trips the bits and checks that a
@@ -16587,10 +16609,36 @@ profile stays the row's. `+` marks a candidate in its faction's livery:
 A faction's OWN hull (cutter, picket, frigate, bigbox, prowler, warden,
 jalopy, talon) is authored in its colours and never takes a livery
 (`t_regulus_ship` holds this). The shared hulls take the faction's paint.
-**Today only SCALLYWAGS LOCAL 9 and THE FEEDERATION appear in an encounter table**
-(KESTREL's and `rrgal.ENC_BASE`). So THE MERIDIAN GUILD, GORSE CO, THE ORG and THE KLANG
-ladders are data waiting for the generator to name those factions. Ids 5
-and 6 are PROVISIONAL until the factions plan numbers them.
+The ladders are keyed by `tools/rrfac.py`'s ids (`_F.F_MER` ...), and
+`rrnav` asserts one for every rrfac faction.
+
+**THE REACH: every ladder is flown** (`GENVER` 4, `RR_SIMVER` 44). A row's
+faction 0 is "the system's own" (`rrnav.row_faction`): NAV's `nv_icpt`
+takes the system record's **byte 14**, its sector's holder (21.4,
+`rrgal.SECTOR_FACTIONS`), into the spawn record's faction byte before the
+ladder, the parley and the pilot read it. `rrgal.ENC_BASE`'s gate-lane
+table names faction 0 where it named THE FEDS, so the lane is patrolled
+by whoever holds the sector; the open and the belt stay SCALLYWAGS LOCAL
+9's. KESTREL's record is authored (rows 3 and 4, byte 14 zero) and is
+unchanged. The faction areas inside a system are 21.5's, not this.
+- Proved: `t_regulus_navmod` flies a record whose every row is 0, held by
+  each of the six in turn - one interception or more each, the guest's
+  NAV equal to `nav_tick` - with a red arm (a reference that reads the
+  row's 0 as it is parts at the first interception). `t_regulus_ship`
+  holds that `ENC_BASE` and the sectors reach every faction, red when the
+  lane names THE FEDS again.
+- **The limit is the galaxy's, not the ladder's.** Sectors are nearest
+  to six seeded centres (rrgal step 4), and **71 of 586 galaxy seeds (12%)
+  leave a sector with no node**: in such a run that faction holds no
+  system, so its ladder is not flown (SCALLYWAGS is always reachable:
+  the open and the belt). Closing it is a `GALVER` step - a centre with no
+  node takes its nearest node from a sector of two or more - in rrgal and
+  in the guest's generator; it is not built here.
+- Cost: NAV +20 bytes (`rrnav.bin` 22,220 -> 22,240 against the pilot
+  store's tree): the faction resolved once, the ladder's, the parley's
+  and the pilot's reads of it (a disp16 where `[si + 1]` was), the
+  pilot's mask of the tier bits. `RR_SIMVER` 44: three recordings'
+  bytes moved (`gen-1234-s11`, `fuel-0003-s1`, `lane-2a17-s1`).
 
 **A Skirmish** names a livery too: RRSN_ENEMY's bits 0-4 are the row and
 bits 5-7 the livery (`rrsim.enemy_byte`, `new_state`'s `'row@k'`). FLT's
@@ -16621,9 +16669,30 @@ has 46 bytes idle in W2 today, so the slot grows to 43 KB, and the launch
 claim grows 1 KB. No encounter needs it until the civil traffic above.
 
 **Measured** (host, `make regulus`): claim + spine 343 -> **345 KB**
-(W1 +1, M1 +1), headroom 109 KB. The shell half's group is 57,657 bytes
-packed: still one read, past `rrbudget`'s WATCH line of 57,344.
-`regulus360.img` 213 of 354 clusters.
+(W1 +1, M1 +1), headroom 109 KB, at `RR_SIMVER` 40. The shell half's
+group: **57,300 bytes packed at the base (f45b8852a), 44 under
+`rrbudget`'s WATCH line of 57,344 (`GROUP_WATCH`, 56KB); 57,657 with this
+work** (SHL's table and SETUP's L, +357 packed), the line passed. The
+WATCH is a warning, not the limit: the limit behind it is **`ONE_READ`,
+64,513 bytes** (`GROUP_CHUNK` 0xFE00 less a sector's slack), past which
+the group takes a SECOND read at the door, ~400 ms, and even that is no
+failure (7.6.6: a group may be any size). What can fail is the BLOCK (the
+in-place rule, memory). After the merge with the factions (STN +2,724
+packed), the group is 59,955 bytes: 4,558 short of the second read.
+`regulus360.img` 221 of 354 clusters after the merge.
+
+**The scan text for the new hulls is NOT built: it does not fit.** A hull
+with no entry answers NO REPLY to S. The TEXT part (17.13) is 5,325 of
+its 5,632 bytes (`rrtext.MAXSIZE`, MODELS' first 7KB less the loader's
+1,536): **307 bytes free**. Eleven plain entries (class, faction, hull,
+shield, weapons, speed, threat and a sentence or two) pack to **1,737
+bytes**; the five military hulls alone to 935; even a title and a class
+each is ~319. They are authored and kept in
+plans/REGULUS-FACTION-SHIPS 6. Making room is a layout decision, not a
+trim: `RR_TEXT_MAX` 7,168 -> ~9KB moves `NVP_SAVE` and `RRP_OFF` up by
+2KB (MODELS 45 -> 47KB, the claim +2KB, an `RR_ABI` step), or the ship
+entries move to the SHIPS topic (its CLASS kind, 8,704 bytes a topic)
+with the scan reading them there.
 
 **What changed in recordings:** all 48 `tests/regulus/*.rrc` were
 re-recorded (`t_regulus_sim.regenerate`). Their headers carry 42. The
@@ -16893,7 +16962,8 @@ its paragraph; `RRI_TSSEG` for a host).
 
 - **Filled at a door** (`rr_tsfill`, after `rr_artld`): every topic the
   store lacks (`RRI_TOK`, a bit a topic) is read through the window by
-  `rr_tpld` and copied in - the first door reads all four (+4 reads), a
+  `rr_tpld` and copied in - the first door reads every topic (+4 reads
+  here; +6 since `RR_ABI` 98's HAILS and PARLEY, 21.3, `RRI_TOK` 3Fh), a
   later door none. The door read stays the way the words get there.
 - **A mode set** (`rr_tpset`) or `RRSV_TOPIC` wanting a topic the window
   does not hold copies it out of the store (`rr_tpcopy`, `rep movsw`,
@@ -18633,8 +18703,11 @@ by any route - so the home station does not hail the run that starts there,
 and `rrship.greet` is the reference's (`t_regulus_stn` holds the table after
 each open; `rrship.docked_start` is NEW RUN's block once home's screen has
 opened - `rrship.new_run` is the block NEW RUN's save writes, BEFORE the
-station opens, so the first save carries no greeting and the next does). C at a GREETED station opens the viewfinder's hail as before
-(17.12); a greeted station raises no hail on arrival (`nv_hupd`).
+station opens, so the first save carries no greeting and the next does). C at a GREETED station opened the viewfinder's hail as before
+(17.12) until `RR_ABI` 98; since then, in a run, it is the faction's
+RE-HAIL (21.3: mode HOLD, REQUEST DOCKING its first choice) and the
+viewfinder's hail is a Skirmish's alone; a greeted station raises no hail
+on arrival (`nv_hupd`).
 
 **As built** (`apps/regulus/rrscrt.inc`, SCR: `nv_tkopen`, `nv_greeted`,
 `nv_tkstn`, `nv_ktalk`; `nv_dstn` and `nv_kcomm` call them; STN's
@@ -18850,7 +18923,9 @@ table (2 allied .. -2 war); nothing reads it yet (standing, 21.5).
 `GW + 482` (24 bytes; `rrnav.asm` asserts it inside `run_work`), GW+416's
 16 bytes free. `GENVER` 3: the Org's and the Klang's stations take their
 models. Every galaxy and every generated system moved: the recordings were
-remade (`RR_SIMVER` 41).
+remade (`RR_SIMVER` 41). `GENVER` 4 (`RR_SIMVER` 44, 19.9.4): the gate
+lane's encounter rows are faction 0, the sector's holder, so every
+faction's ladder is flown.
 
 ### 21.2 The pilots (`RR_SIMVER` 43)
 
@@ -18874,7 +18949,9 @@ RUN card and its QUIVER, and its index (card 1), so a save's `bg_unlocked`
 bits keep naming the same cards. The cards' stories are the plan's 4.
 
 **THE PICK** (normative `rrnav.pilot_for(faction, seed)` = `rrfac.pilot_for`;
-`RR_SIMVER` 43): an interceptor's pilot is its encounter row's FACTION's,
+`RR_SIMVER` 43): an interceptor's pilot is its encounter row's FACTION's
+(since `RR_SIMVER` 44 the RESOLVED one: a row's 0 is the sector's holder,
+19.9.4),
 **bit 5 of the generator's word as the interception's decision 3 (where)
 left it** (`rrfac.PICK_BIT`) choosing which of the two; NOBODY, or a
 faction past the table, flies SCALLYWAGS'. No draw: the bit is the
@@ -18930,7 +19007,7 @@ fighter and raider rows** (1..6, rows 0 and 2; about half of them, the
 seed's bit 7: 20.8), each to its own `PAR<f>`. Every parley's choices are
 ops the guest has (`ifcr`, `takecr`, `ifcargo`, `takecargo`, `leave`,
 `fight`), so nothing new was needed to reach them. NAV's `nv_icpt` tests a
-RUN of factions sharing their rows (`NV_PARFAC0`..`NV_PARFAC1`,
+(since `RR_SIMVER` 44 the resolved, 19.9.4) RUN of factions sharing their rows (`NV_PARFAC0`..`NV_PARFAC1`,
 `NV_PARROWS`; `rrnav.py emit` asserts the table has that shape) rather than
 one. THE KLANG's parley is feast-or-duel in WORDS (its choices are the ops
 that exist: `fight`, `leave`); a feast that heals or a duel with stakes

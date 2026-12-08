@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 43          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 44          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -476,6 +476,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    gunship row meets both its pilots; every
                         #    faction's fighter and raider rows parley
                         #    (rrnav.PARLEY), each its own talk. No draw
+                        # 44: THE SYSTEM'S OWN (REGULUS-SPEC 19.9.4; GENVER
+                        #    4): an encounter row's faction 0 is the system
+                        #    record's byte 14, its sector's holder
+                        #    (rrnav.row_faction), resolved ONCE in the spawn
+                        #    record's faction byte - the ladder, the parley
+                        #    and the pilot pick all read the resolved one
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does

@@ -93,6 +93,21 @@ def enemy_table():
         S.enemy_class = keep
     check(S.pack(st3) != S.pack(st), "red arm: without the livery bit the block differs")
     eq(S.enemy_byte("talon.t4@6"), 15 | 6 << 5, "RRSN_ENEMY: the row, the livery in bits 5-7")
+    # THE REACH (GENVER 4, 19.9.4): every rrfac faction's ladder is flown in a
+    # generated system - a row of its own, or a 0 row ("the system's own")
+    # in a sector it holds; RED: the gate lane named THE FEDS again
+    import rrgal as G
+    import rrfac as F
+
+    def reach(enc):
+        own = {f for t in enc for (w, f, _, _) in t if w and f}
+        return own | (set(G.SECTOR_FACTIONS) if any(w and not f for t in enc
+                                                     for (w, f, _, _) in t) else set())
+    eq(sorted(reach(G.ENC_BASE)), list(range(1, F.F_N)),
+       "every faction's ladder is reachable in a generated system")
+    eq(sorted(reach([[(w, f or F.F_FED, sl, pr) for (w, f, sl, pr) in t] for t in G.ENC_BASE])),
+       [F.F_SCW, F.F_FED], "red arm: the lane back to THE FEDS reaches two ladders")
+    eq(sorted(set(G.SECTOR_FACTIONS)), list(range(1, F.F_N)), "a sector for every faction")
 
 
 def run(tool, *args, env=None):

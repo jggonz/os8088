@@ -2257,6 +2257,12 @@ nv_t_jump:
     mov [NP_W2], al
     mov si, [NP_W1]
     mov byte [NV + NVB_SPAWN], 1    ; THE SPAWN RECORD: ship, profile, faction
+    mov al, [si + 1]            ; THE FACTION (RR_SIMVER 44, 19.9.4: rrnav
+    or al, al                   ; row_faction): the row's, its 0 "the
+    jnz .fo                     ; system's own" - the system record's byte
+    mov al, [SY + 14]           ; 14, its sector's holder (21.4); KESTREL's
+.fo:                            ; is 0. Kept in the record's faction byte,
+    mov [NV + NVB_SPAWN + 3], al    ; the tier ORed in below
     mov al, [SY + 13]           ; RR_SIMVER 23 (19.9): the node's danger
     cmp al, FTIER_MAX           ; TIER - the system record's byte 13 (0 for
     jbe .tr                     ; KESTREL), to 7 - in the faction byte's top
@@ -2264,7 +2270,7 @@ nv_t_jump:
 .tr:
     mov ch, al                  ; (CH: the tier, to the faction byte below)
     mov al, [si + 2]            ; THE LADDER (RR_SIMVER 42, 19.9.4: rrnav
-    mov bl, [si + 1]            ; pick_enemy): the row's SLOT and faction ->
+    mov bl, [NV + NVB_SPAWN + 3]    ; pick_enemy): the row's SLOT, the faction ->
     dec bl                      ; the class, by the tier's band and the
     cmp bl, NV_LADNFAC          ; seed's low byte's bit 6 - SPAWN_LIV with
     jae .lq                     ; it for the faction's livery; faction 0,
@@ -2297,10 +2303,10 @@ nv_t_jump:
 .lq:
     mov [NV + NVB_SPAWN + 1], al
     mov al, [si + 3]
-    mov ah, [si + 1]                ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
+    mov ah, [NV + NVB_SPAWN + 3]    ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
     sub ah, NV_PARFAC0              ; 20.8: rrnav.parley; RR_ABI 101, 21.3:
-    cmp ah, NV_PARFAC1 - NV_PARFAC0 ; every faction's): the factions' rows
-    ja .pa
+    cmp ah, NV_PARFAC1 - NV_PARFAC0 ; every faction's; 44: the RESOLVED
+    ja .pa                          ; faction's): the factions' rows
     mov cl, [si + 2]                ; in NV_PARROWS hail before they fight
     mov ah, 1
     shl ah, cl
@@ -2314,7 +2320,7 @@ nv_t_jump:
     mov al, ch                  ; the tier, the faction byte's top bits
     mov cl, FSPAWN_TSH
     shl al, cl
-    or al, [si + 1]
+    or al, [NV + NVB_SPAWN + 3]
     mov [NV + NVB_SPAWN + 3], al
     mov al, [NP_W2]             ; x = (((r3 >> 4) & 15) - 8) * 800
     mov cl, 4
@@ -2347,7 +2353,8 @@ nv_t_jump:
     sub cx, bx
     sub cx, ax
     mov [NV + NVB_SPAWN + 8], cx
-    mov bl, [si + 1]            ; WHO FLIES IT (RR_SIMVER 24, 17.8; 43,
+    mov bl, [NV + NVB_SPAWN + 3]    ; WHO FLIES IT (RR_SIMVER 24, 17.8; 43,
+    and bl, (1 << FSPAWN_TSH) - 1   ; 44: the resolved faction, tier's bits off;
     cmp bl, NV_NFAC             ; REGULUS-SPEC 21.2): rrnav.pilot_for - the
     jb .pf                      ; faction's two, by the seed's bit 5 as
     xor bl, bl                  ; decision 3 left it (bit 6 is the ladder's
@@ -4110,8 +4117,9 @@ nv_note:
     mov ah, 2
     jmp short .c
 .s:
-    mov bl, [NV + NVB_SEL]
-    cmp bl, 0FFh
+    xor ax, ax                  ; (none, unless the selection's: nv_fsalvq
+    mov bl, [NV + NVB_SEL]      ; leaves AX its speed, nv_pworked AL here -
+    cmp bl, 0FFh                ; a garbage key was a garbage line)
     je .c
     test byte [NV + NVB_FLAGS], NVF_OVERLAY
     jnz .s1

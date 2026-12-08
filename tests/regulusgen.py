@@ -2292,21 +2292,44 @@ def map_f10(m, p, tag, meta):
     state_poke(m, p, K["RRST_RUN"] + G.run_at("run_stns"), stns)   # (greeted again)
 
 
-def dock_f10(m, p, tag, meta):
-    """The DOCK in a run (RR_ABI 72, 17.10; was 18.22's F10 in the placeholder
-    dock): the hail answered (C), REQUEST DOCKING (Enter) - the STATION
-    screen; Esc LEAVEs - SYSTEM, RUN SAVED (the save on the way out), the
-    record save_bytes"""
-    NK.key(p, "KeyC", "C: answer the hail")
-    p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the viewfinder", 20.0)
-    p.wait_ticks(20)
+def rehail_dock(m, p, tag):
+    """C at a GREETED station IN A RUN, then REQUEST DOCKING -> STATION.
+    Since RR_ABI 98 (REGULUS-SPEC 21.3, 20.7) C there is no longer the
+    viewfinder's hail (mode PANEL; that is a Skirmish's now) but the
+    station's FACTION's RE-HAIL: mode HOLD, STN's talk at node
+    START(<its STN talk>, "REHAIL"), whose first choice is REQUEST DOCKING
+    (`dock`: mode STATION). Enter finishes the typing, the next takes the
+    choice. Checks the talk block (the speaker a station, the node the
+    re-hail of the station's own faction) on the way."""
+    import rrfac as F
+    import rrtalk as TK
+    NK.key(p, "KeyC", "C: the greeted station's re-hail")
+    p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "the re-hail (HOLD)", 20.0)
+    p.wait_ticks(6)
+    tb = state_read(m, p, K["RRST_TALK"], 4)
+    poi = tb[K["RRTB_SID"]]
+    sy = state_read(m, p, K["RRST_SYS"], 16 + 16 * (poi + 1))
+    fac = sy[16 + 16 * poi + 10]
+    want = TK.START(F.talk_tables()[0][fac if fac < F.F_N else 0], "REHAIL")
+    check(tb[K["RRTB_SPK"]] == K["RRTS_STN"] and tb[K["RRTB_NODE"]] == want,
+          "%s: C at a greeted station: the talk's speaker %d, node %d (want a station's, "
+          "its faction's REHAIL %d)" % (tag, tb[K["RRTB_SPK"]], tb[K["RRTB_NODE"]], want))
     for _ in range(3):
-        NK.key(p, "Enter", "Enter: REQUEST DOCKING")
+        NK.key(p, "Enter", "Enter: the text out, then REQUEST DOCKING")
         try:
             p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "STATION", 6.0)
             break
         except M.MartyError:
             pass
+
+
+def dock_f10(m, p, tag, meta):
+    """The DOCK in a run (RR_ABI 72, 17.10; was 18.22's F10 in the placeholder
+    dock): C at the greeted station - its faction's RE-HAIL since RR_ABI 98
+    (rehail_dock; the viewfinder's hail before), REQUEST DOCKING - the
+    STATION screen; Esc LEAVEs - SYSTEM, RUN SAVED (the save on the way
+    out), the record save_bytes"""
+    rehail_dock(m, p, tag)
     if not check(p.block()["mode"] == K["RRMO_STATION"], "%s: REQUEST DOCKING gave mode "
                  "%d, not STATION" % (tag, p.block()["mode"])):
         return
