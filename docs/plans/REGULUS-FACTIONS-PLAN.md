@@ -1,7 +1,7 @@
 # Regulus Run: factions and pilots - a proposal
 
 Status: **APPROVED (the owner, 2026-12-08) and PARTLY BUILT** - REGULUS-SPEC
-21 is the contract for what was built. Built (`RR_ABI` 96, `RR_SIMVER` 40,
+21 is the contract for what was built. Built (`RR_ABI` 98, `RR_SIMVER` 41,
 `GENVER` 3, `GALVER` 2): the faction table (`tools/rrfac.py`), the six
 station talks and six parleys in the game (topics HAILS and PARLEY, the
 hail by the station's hash, the re-hail by faction), the 18 pilots' ids and

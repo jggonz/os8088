@@ -4098,12 +4098,16 @@ SOAK = [
         "rl_kdrop zeroed must diverge",
         wants=("build/rrscr.bin",), needs=("unicorn",)),
     Row("t_regulus_salv", "soak", py("tests/unit/t_regulus_salv.py"), 41.0,
-        "REGULUS-SPEC 12.10.9 (RR_SIMVER 39): SCR's SALVAGE - the assembled "
-        "rrscr.bin's nv_salv under unicorn's 8086 against rrship.salvage_take for "
-        "every class, four fits (GLEANER in a slot, the stock one emptied, two), "
-        "three radii, three loads and seven seeds; the refusals (too fast, in "
-        "contact, outside, animating, no salvage) and a full hold (HOLD FULL, the "
-        "latch) change nothing. Red arms: rl_csalv zeroed, GLEANER's add skipped",
+        "REGULUS-SPEC 12.10.9, 12.10.10 (RR_SIMVER 40, RR_ABI 96): SCR's SALVAGE "
+        "KEY - the assembled rrscr.bin's nv_ksalv (R) under unicorn's 8086 against "
+        "rrship.salvage_take for every class, four fits (GLEANER in a slot, the "
+        "stock one emptied, two), three radii, three loads and seven seeds, and "
+        "against rrship.work_take at a WRECK and a BELT on offer (SCRAP with the "
+        "bonus, ROCK without, the place WORKED, a wreck's pod by its key; again: "
+        "NOTHING TO SALVAGE); the refusals (too fast, in contact, outside, "
+        "animating, no salvage, outside a run) and a full hold (HOLD FULL) change "
+        "nothing. Red arms: rl_csalv zeroed, GLEANER's add skipped, a wreck's "
+        "base made a belt's",
         wants=("build/rrscr.bin",), needs=("unicorn",)),
     Row("regulus-gen-exact", "soak", py("tests/unit/t_regulus_genmod.py"), 20.0,
         "REGULUS-SPEC 18.3, 18.4: NAV's SYSTEM GENERATOR (rrgen.inc) in the "
@@ -4665,16 +4669,20 @@ SOAK = [
         "cache on every page, one once the pod is gone",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-salvage", "soak", py("tests/regulussalv.py"), 420.0,
-        "REGULUS-SPEC 12.10.9, 19.18.12 (RR_ABI 95, RR_SIMVER 39): SALVAGE and the "
-        "RECYCLING YARD on the 5150's CGA, its lone Hercules and the XT's VGA - a "
-        "NEW RUN left docked, a gunship's salvage field put 50 m ahead, the ship "
-        "stopped: SCR's load (rrship.salvage_take: SCRAP stacked, SCRAP SALVAGED), "
-        "the animation's lines equal to rrsim.fx_salv at frame ends, three loads "
-        "and the field consumed; RED: a full hold says HOLD FULL and the field "
-        "stays; SELL 10 SCRAP at the home station and, its name made YARDS, at a "
-        "yard: STN's st_yard, the credits rrship.sell_price's, the yard's unit "
-        "STN_NUM['yard']% of the station's",
+    Row("regulus-salvage", "soak", py("tests/regulussalv.py"), 90.0,
+        "REGULUS-SPEC 12.10.9, 12.10.10, 19.18.12 (RR_ABI 96, RR_SIMVER 40): the "
+        "SALVAGE KEY, WRECKS, BELTS and the RECYCLING YARD on the 5150's CGA, its "
+        "lone Hercules and the XT's VGA - a NEW RUN left docked, a gunship's "
+        "salvage field put 50 m ahead, the ship stopped: the line R:SALVAGE DEBRIS "
+        "and nothing taken without the key (RED: the automatic salvage); R: SCR's "
+        "load (rrship.salvage_take: SCRAP stacked, SCRAP SALVAGED), the animation's "
+        "lines equal to rrsim.fx_salv at frame ends, three loads by R and the field "
+        "consumed; RED: a full hold says HOLD FULL and the field stays; a WRECK "
+        "(R:SALVAGE <NAME>, rrship.work_take's SCRAP, the TK_WORK animation, its "
+        "pod) and a BELT (R:MINE <NAME>, ROCK MINED), each then NOTHING TO SALVAGE "
+        "and no offer; SELL 10 SCRAP and 10 ROCK at the home station and, its name "
+        "made YARDS, at a yard: STN's st_yard, the credits rrship.sell_price's, the "
+        "yard's SCRAP STN_NUM['yard']% of the station's, ROCK's the same",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-hold-exact", "soak", py("tests/unit/t_regulus_stn.py"), 30.0,

@@ -191,10 +191,23 @@ def box_cells(form, side):
 
 # --- the source --------------------------------------------------------------
 
+_KEYS = {}
+
+
+def _keys():
+    """rrtext.keys(), read off the spine once per (spine, its mtime): every
+    node's text asked it again, which was nearly all of a full play's time"""
+    import rrtext as T
+    k = (T.SPINE, os.path.getmtime(T.SPINE))
+    if k not in _KEYS:
+        _KEYS.clear()
+        _KEYS[k] = T.keys()
+    return _KEYS[k]
+
+
 def tokens(s, where):
     """source text -> stored bytes (the tokens as their bytes)"""
-    import rrtext as T
-    for k, v in T.keys().items():
+    for k, v in _keys().items():
         s = s.replace("{%s}" % k, v)
     out = bytearray()
     i = 0
