@@ -4616,11 +4616,11 @@ SOAK = [
         "REGULUS-SPEC 20.7: THE STATION'S FIRST-DOCKING HAIL on CGA, a lone "
         "Hercules and VGA, a real NEW RUN: the home station greeted by the "
         "docked start; LEAVE, its greet bit cleared, C: mode HOLD and STN's "
-        "talk STNHAIL, each node typed - every put laid on a canvas equal to "
+        "talk - the station's faction's, the hail its hash picks (21.3) - each node typed - every put laid on a canvas equal to "
         "rrtalk.page with the guest's own name and services - WHAT DO YOU "
         "OFFER (the services from the record), REQUEST DOCKING, DOCK: mode "
         "STATION, the outcome DOCK, the station greeted; LEAVE and C: the "
-        "viewfinder's hail (a greeted station); JUST PASSING: SYSTEM, the "
+        "faction's RE-HAIL (a greeted station, 21.3); JUST PASSING: SYSTEM, the "
         "view whole on every page (regulushold.ViewWatch), not greeted; mode "
         "DOCK at a station not greeted (nv_dstn): the hail. Prints C's open. "
         "Red: nv_tkstn answering 'greeted' leaves C on the viewfinder",

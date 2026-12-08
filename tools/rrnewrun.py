@@ -818,14 +818,16 @@ SHIP_DIST = {"hub": 560, "ships": 420}
 
 
 def port_pixels(ad, p, met):
-    """a pilot's portrait in its 3 x 4 cells: rrface's art (VANCE, KRAG), else
-    the shared silhouette; a pilot not met dimmed by the checker"""
+    """a pilot's portrait in its 3 x 4 cells: rrface's art when the card
+    names it (rrship.PILOTS' `art`: VANCE), else the shared silhouette - the
+    faction pilots' faces (REGULUS-SPEC 21.2) are the fight's, not NEW
+    RUN's tiles yet; a pilot not met dimmed by the checker"""
     import rrface as F
     L = lay(ad)
     w, h = 3 * L["cw"], 4 * L["ch"]
     out = [[0] * w for _ in range(h)]
     q = S.PILOTS[p]
-    ps = [f for f in F.pilots() if f.name == q["name"]]
+    ps = [f for f in F.pilots() if q.get("art") and f.name == q["art"]]
     if ps:
         img = F.frame_pixels(ps[0], {"vga": "p16", "cga": "cga", "herc": "herc"}[ad], "neutral")
         oy = (h - len(img)) // 2

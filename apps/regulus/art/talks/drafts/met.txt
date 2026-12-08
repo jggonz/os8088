@@ -1,0 +1,82 @@
+# Regulus Run - DRAFTS: the player pilots' MEETINGS (REGULUS-SPEC 21.6,
+# the factions plan's F6). NOT SHIPPED: `unlock PILOT` (35h, reserved) is
+# the op that sets META's bg_unlocked bit for the card; the encounters that
+# open these (REGULUS-PLAN row 22) are not built. The pilot ids are
+# tools/rrfac.py's (14 ODA .. 18 BRAKA).
+
+topic STORY
+
+talk METODA
+
+node HELLO
+who pilot
+text {NAME}. I DID SIX YEARS ON GORSE CO SALVAGE. THEY PAID ME IN SCRIP AND PROMISES.
+para
+text THAT WRECK YOU'RE EYEING IS MINE. HALVES?
+choice HALVES -> DEAL
+choice IT'S MINE -> DEAL
+
+node DEAL
+who pilot
+text FINE. YOU FLY, I STRIP. IF YOU EVER NEED A HAND WHO KNOWS WHERE THE GOOD BITS ARE, YOU KNOW WHERE TO FIND ME.
+choice CLOSE CHANNEL : unlock 14; leave -> END
+
+talk METMOREL
+
+node HELLO
+who pilot
+text {NAME}, EX-GUILD. MY TANKS ARE DRY AND THE COFFEE TOLD ME YOU WOULD COME.
+para
+text IT ALSO TOLD ME YOU WOULD BE LATE.
+choice HOW CAN I HELP? -> DEAL
+choice I'M NOT STOPPING -> DEAL
+
+node DEAL
+who pilot
+text TWENTY YEARS ON THESE LANES. FLY WITH ME ONCE AND YOU WILL NEVER RUN DRY AGAIN.
+choice CLOSE CHANNEL : unlock 15; leave -> END
+
+talk METTALIA
+
+node HELLO
+who pilot
+text THIS IS {NAME}. FORMERLY LIEUTENANT, FEEDERATION LANE PATROL. CURRENTLY: WANTED.
+para
+text THERE'S A TOLLHOUSE CUTTER ON MY TAIL.
+choice I'LL COVER YOU -> DEAL
+choice NOT MY PROBLEM -> DEAL
+
+node DEAL
+who pilot
+text I KEPT THEIR BEST SHIELD GEAR. YOU KEEP ME OFF THEIR BOOKS AND IT'S YOURS TO FLY WITH.
+choice CLOSE CHANNEL : unlock 16; leave -> END
+
+talk METISKRA
+
+node HELLO
+who pilot
+text {NAME}. KEEP YOUR VOICE DOWN; THE ORG TRACKS MY LOYALTY CARD AND I CAN'T CUT IT OUT.
+para
+text I HAVE THEIR MAP. ALL OF IT. REGULUS TOO.
+choice SHOW ME -> DEAL
+choice WHY TELL ME? -> DEAL
+
+node DEAL
+who pilot
+text BECAUSE YOU'RE GOING THERE ANYWAY. TAKE ME ALONG AND I'LL SHOW YOU THE WAY THEY HAVEN'T BOUGHT YET.
+choice CLOSE CHANNEL : unlock 17; leave -> END
+
+talk METBRAKA
+
+node HELLO
+who pilot
+text I AM {NAME}, ONCE OF THE KLANG. I AM SORRY TO INTERRUPT YOUR FLIGHT.
+para
+text THEY EXILED ME FOR APOLOGISING. I APOLOGISE FOR THAT TOO.
+choice APOLOGY ACCEPTED -> DEAL
+choice THAT'S IT? -> DEAL
+
+node DEAL
+who pilot
+text YOU ARE KIND. FORGIVE ME IN ADVANCE: I WILL FIGHT VERY HARD FOR YOU, AND SAY SORRY EACH TIME.
+choice CLOSE CHANNEL : unlock 18; leave -> END

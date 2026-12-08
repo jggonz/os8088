@@ -35,7 +35,7 @@ import rrtext as X                                          # noqa: E402
 def main():
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "rrtext.py"), "--selfcheck"],
                        capture_output=True, text=True)
-    check(r.returncode == 0 and "4 topics" in r.stdout,
+    check(r.returncode == 0 and "%d topics" % len(X.TOPICS) in r.stdout,
           "rrtext.py --selfcheck (rc %d)" % r.returncode, r.stdout + r.stderr)
     # the key names against the spine's table, line by line
     src = open(X.SPINE).read()

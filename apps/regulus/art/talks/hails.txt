@@ -1,0 +1,369 @@
+# Regulus Run - THE FACTIONS' STATIONS (REGULUS-SPEC 21.3; the owner
+# approved the words 2026-12-08: "The factions sound great; good style!").
+# Topic HAILS (rrtalk's `topic` key: its own node numbers, its own part of
+# the topic store). Per faction (tools/rrfac.py's ids and talk names):
+#
+#  STN<f>  THE STATION'S HAIL (20.7): the first docking at a station of the
+#          faction this run. Three openers, HAIL1..HAIL3 - SCR's nv_tkstn
+#          opens HAIL<1 + (the POI's hash >> 8) mod 3>, the scan templates'
+#          hash (rrgal.mix(sysseed, poi + 1)); `start` names the other two
+#          entries so --check walks from each. REHAIL (the fourth node) is
+#          C on the hail of a station already greeted this run. OFFER,
+#          CLEARED, BYE shared.
+#          The REFUSED node waits for `ifrep` (drafts/refused.txt).
+#  PAR<f>  THE PARLEY (20.8): an interceptor of the faction that holds and
+#          hails - {NAME} its PILOT's, {0} the DEMAND by tier. Which rows
+#          parley is rrnav.PARLEY's (today SCALLYWAGS' alone); the talk is
+#          the pilot's faction's (rrfac.PILOT_FAC), so a Klang never asks
+#          for credits.
+#
+# Comedy lives here, in the words. Limits (rrtalk --check): a page 16 rows
+# narrow / 26 Hercules, a label 23 cells, the glyphs ASCII 32-95.
+
+topic HAILS
+
+talk STNORG
+start HAIL2
+start HAIL3
+start REHAIL
+
+node HAIL1
+who station
+text WE ARE THE ORG.
+para
+text YOU WILL BE INTEGRATED ..................
+para
+text INTO OUR REWARDS PROGRAM!
+para
+text DENIAL IS POINTLESS. PREPARE TO SAVE!
+choice REQUEST DOCKING -> CLEARED
+choice BROWSE THE DEALS -> OFFER
+choice NO THANK YOU -> BYE
+
+node HAIL2
+who station
+text {NAME} WELCOMES YOU, VALUED GUEST. YOU HAVE BEEN PRE-APPROVED.
+para
+text YOUR DISTINCTIVENESS WILL BE ADDED TO OUR MAILING LIST.
+choice REQUEST DOCKING -> CLEARED
+choice BROWSE THE DEALS -> OFFER
+choice NO THANK YOU -> BYE
+
+node HAIL3
+who station
+text ATTENTION, SHOPPER. RESISTANCE IS FUTILE. SO IS READING THE TERMS.
+para
+text DOCK NOW AND RECEIVE ONE (1) FREE AIRLOCK.
+choice REQUEST DOCKING -> CLEARED
+choice BROWSE THE DEALS -> OFFER
+choice NO THANK YOU -> BYE
+
+node REHAIL
+who station
+text {NAME} CONTROL. WELCOME BACK, VALUED MEMBER. YOUR POINTS HAVE EXPIRED. DOCKING IS OPEN AND SO ARE WE, ALWAYS.
+choice REQUEST DOCKING : dock -> END
+choice LEAVE -> END
+
+node OFFER
+who station
+text TODAY ONLY, EVERY DAY:
+services
+choice REQUEST DOCKING -> CLEARED
+choice NO THANK YOU -> BYE
+
+node CLEARED
+who station
+text BERTH ASSIGNED. KEEP YOUR LOYALTY CARD VISIBLE AT ALL TIMES.
+para
+text YOU ARE ONE OF US NOW. *ONE OF OUR CUSTOMERS.
+choice DOCK : dock -> END
+
+node BYE
+who station
+text WE WILL REMEMBER YOU. WE REMEMBER EVERYONE. IT IS IN THE TERMS.
+choice CLOSE CHANNEL -> END
+
+talk STNFED
+start HAIL2
+start HAIL3
+start REHAIL
+
+node HAIL1
+who station
+text THIS IS {NAME} TOLLHOUSE, FOR THE UNITED FEEDERATION OF PLANETS.
+para
+text STATE YOUR NAME, PURPOSE AND PREFERRED METHOD OF PAYMENT.
+choice REQUEST CLEARANCE -> CLEARED
+choice LIST YOUR SERVICES -> OFFER
+choice JUST PASSING -> BYE
+
+node HAIL2
+who station
+text SPACE. THE FINAL FRONTIER. TOLLS APPLY.
+para
+text THIS IS {NAME}. OUR MISSION: TO BOLDLY CHARGE WHERE NO ONE HAS CHARGED BEFORE.
+choice REQUEST CLEARANCE -> CLEARED
+choice LIST YOUR SERVICES -> OFFER
+choice JUST PASSING -> BYE
+
+node HAIL3
+who station
+text {NAME} TO UNKNOWN VESSEL. YOU ARE IN A NO-HOVER ZONE.
+para
+text HAVE YOUR PAPERWORK, ITS PAPERWORK AND A PEN READY.
+choice REQUEST CLEARANCE -> CLEARED
+choice LIST YOUR SERVICES -> OFFER
+choice JUST PASSING -> BYE
+
+node REHAIL
+who station
+text {NAME} TOLLHOUSE. RETURNING VESSEL ON FILE. YOUR FILE IS ALSO ON FILE. CLEARANCE IS OPEN; THE FEES ARE POSTED.
+choice REQUEST DOCKING : dock -> END
+choice LEAVE -> END
+
+node OFFER
+who station
+text SERVICES UNDER SECTION 9, SUBJECT TO FORM 9-A:
+services
+choice REQUEST CLEARANCE -> CLEARED
+choice JUST PASSING -> BYE
+
+node CLEARED
+who station
+text CLEARANCE GRANTED, BAY TWO. MIND THE LINE. NOT THAT LINE. THE OTHER LINE.
+para
+text WELCOME TO {NAME}.
+choice DOCK : dock -> END
+
+node BYE
+who station
+text NOTED. YOUR DEPARTURE IS LOGGED, STAMPED AND FILED IN TRIPLICATE. FLY WITHIN THE LINES.
+choice CLOSE CHANNEL -> END
+
+talk STNSCW
+start HAIL2
+start HAIL3
+start REHAIL
+
+node HAIL1
+who station
+text OI! THIS IS {NAME}. WHO ARE YOU, AND WHAT'S IN YOUR HOLD?
+para
+text DON'T LIE. WE'LL CHECK. WE ALWAYS CHECK.
+choice WANT TO DOCK -> CLEARED
+choice WHAT YOU GOT? -> OFFER
+choice NEVER MIND -> BYE
+
+node HAIL2
+who station
+text AHOY, {NAME} HERE. SCALLYWAGS LOCAL 9, PROUDLY UNION.
+para
+text NO FEDS, NO ORG, NO QUESTIONS. WELL. A FEW QUESTIONS.
+choice WANT TO DOCK -> CLEARED
+choice WHAT YOU GOT? -> OFFER
+choice NEVER MIND -> BYE
+
+node HAIL3
+who station
+text YOU FOUND {NAME}. NOBODY FINDS {NAME}.
+para
+text ...RIGHT. KEEP YOUR GUNS COLD AND YOUR WALLET WARM.
+choice WANT TO DOCK -> CLEARED
+choice WHAT YOU GOT? -> OFFER
+choice NEVER MIND -> BYE
+
+node REHAIL
+who station
+text {NAME}. OH, IT'S YOU. FINE. COME IN, WIPE YOUR FEET, DON'T TOUCH THE LOOT.
+choice REQUEST DOCKING : dock -> END
+choice LEAVE -> END
+
+node OFFER
+who station
+text WE GOT WHAT WE GOT. DON'T ASK WHERE IT CAME FROM:
+services
+choice WANT TO DOCK -> CLEARED
+choice NEVER MIND -> BYE
+
+node CLEARED
+who station
+text BERTH THREE. THE ONE WITHOUT THE BODY IN IT.
+para
+text WELCOME TO {NAME}, MATEY. MANDATORY TEA BREAK AT SIX.
+choice DOCK : dock -> END
+
+node BYE
+who station
+text SUIT YOURSELF. YOU NEVER SAW US. WE SAW YOU, THOUGH.
+choice CLOSE CHANNEL -> END
+
+talk STNGOR
+start HAIL2
+start HAIL3
+start REHAIL
+
+node HAIL1
+who station
+text {NAME}, A GORSE CO FACILITY.
+para
+text THIS STATION HAS GONE 0 DAYS WITHOUT AN INCIDENT. PLEASE DO NOT BE THE INCIDENT.
+choice REQUEST A PAD -> CLEARED
+choice COMPANY STORE? -> OFFER
+choice JUST PASSING -> BYE
+
+node HAIL2
+who station
+text GORSE CO WELCOMES VISITORS. VISITORS ARE NOT EMPLOYEES. EMPLOYEES ARE NOT VISITORS.
+para
+text PLEASE CONFIRM WHICH YOU ARE.
+choice REQUEST A PAD -> CLEARED
+choice COMPANY STORE? -> OFFER
+choice JUST PASSING -> BYE
+
+node HAIL3
+who station
+text {NAME} DISPATCH. SHIFT CHANGE IN FOUR MINUTES.
+para
+text IF YOU'RE DOCKING, DOCK. IF YOU'RE A ROCK, WE'LL MINE YOU.
+choice REQUEST A PAD -> CLEARED
+choice COMPANY STORE? -> OFFER
+choice JUST PASSING -> BYE
+
+node REHAIL
+who station
+text {NAME} DISPATCH. PAD OPEN. DAYS WITHOUT AN INCIDENT: STILL 0.
+choice REQUEST DOCKING : dock -> END
+choice LEAVE -> END
+
+node OFFER
+who station
+text COMPANY STORE IS OPEN. SCRIP ACCEPTED, CREDITS TOLERATED:
+services
+choice REQUEST A PAD -> CLEARED
+choice JUST PASSING -> BYE
+
+node CLEARED
+who station
+text PAD SIX. HARD HAT AREA. HARD HATS ARE EXTRA.
+para
+text WELCOME TO {NAME}.
+choice DOCK : dock -> END
+
+node BYE
+who station
+text ROGER. KEEP OUT OF THE BLAST ZONE. THE BLAST ZONE IS WHEREVER WE SAY.
+choice CLOSE CHANNEL -> END
+
+talk STNMER
+start HAIL2
+start HAIL3
+start REHAIL
+
+node HAIL1
+who station
+text THE CARGO MUST FLOW.
+para
+text {NAME} HAS FORESEEN YOUR ARRIVAL, IN A WINDOW BETWEEN EIGHT AND NEVER.
+choice REQUEST A BERTH -> CLEARED
+choice WHAT DO YOU PROVIDE? -> OFFER
+choice I'LL BE ON MY WAY -> BYE
+
+node HAIL2
+who station
+text WELCOME, TRAVELLER. THE GUILD SEES ALL ROUTES. YOURS IS... INEFFICIENT.
+para
+text WE CAN HELP. FOR A FEE.
+choice REQUEST A BERTH -> CLEARED
+choice WHAT DO YOU PROVIDE? -> OFFER
+choice I'LL BE ON MY WAY -> BYE
+
+node HAIL3
+who station
+text {NAME} RECEIVING. YOUR TRACKING NUMBER IS BEING FOLDED THROUGH SPACE.
+para
+text HOLD STILL WHILE WE SCAN YOUR DESTINY.
+choice REQUEST A BERTH -> CLEARED
+choice WHAT DO YOU PROVIDE? -> OFFER
+choice I'LL BE ON MY WAY -> BYE
+
+node REHAIL
+who station
+text {NAME}. THE GUILD KNEW YOU WOULD RETURN. IT ALWAYS KNOWS. A BERTH IS OPEN; THE CARGO MUST FLOW.
+choice REQUEST DOCKING : dock -> END
+choice LEAVE -> END
+
+node OFFER
+who station
+text THE GUILD PROVIDES. THE GUILD INVOICES:
+services
+choice REQUEST A BERTH -> CLEARED
+choice I'LL BE ON MY WAY -> BYE
+
+node CLEARED
+who station
+text YOUR BERTH WAS CHOSEN BEFORE YOU WERE BORN. IT IS BAY FIVE.
+para
+text WELCOME TO {NAME}.
+choice DOCK : dock -> END
+
+node BYE
+who station
+text THE ROUTE PARTS. MAY YOUR HOLD STAY FULL AND YOUR SIGNATURE LEGIBLE.
+choice CLOSE CHANNEL -> END
+
+talk STNKLA
+start HAIL2
+start HAIL3
+start REHAIL
+
+node HAIL1
+who station
+text WHO APPROACHES THE MEAD HALL OF {NAME}?!
+para
+text SPEAK YOUR NAME, YOUR DEEDS AND YOUR SHOE SIZE!
+choice I SEEK A BERTH -> CLEARED
+choice WHAT HAS THE HALL? -> OFFER
+choice I PASS BY -> BYE
+
+node HAIL2
+who station
+text HAH! A STRANGER! {NAME} GREETS YOU WITH A HEADBUTT OF WELCOME.
+para
+text IT IS CEREMONIAL. MOSTLY.
+choice I SEEK A BERTH -> CLEARED
+choice WHAT HAS THE HALL? -> OFFER
+choice I PASS BY -> BYE
+
+node HAIL3
+who station
+text TODAY IS A GOOD DAY TO DOCK! {NAME} HAS SONGS, MEAT AND A REPAIR BAY.
+para
+text THE REPAIR BAY ALSO SINGS.
+choice I SEEK A BERTH -> CLEARED
+choice WHAT HAS THE HALL? -> OFFER
+choice I PASS BY -> BYE
+
+node REHAIL
+who station
+text {NAME}! THE STRANGER RETURNS! WE SAVED YOU SOME MEAT. DO NOT ASK WHAT KIND.
+choice REQUEST DOCKING : dock -> END
+choice LEAVE -> END
+
+node OFFER
+who station
+text THE HALL OFFERS, AS THE ANCESTORS DECREED:
+services
+choice I SEEK A BERTH -> CLEARED
+choice I PASS BY -> BYE
+
+node CLEARED
+who station
+text ENTER, AND BE LOUD! THE BERTH OF THE THIRD AXE. WIPE YOUR BOOTS ON THE ENEMY.
+para
+text WELCOME TO {NAME}.
+choice DOCK : dock -> END
+
+node BYE
+who station
+text YOU PASS BY?! ...FINE. GO. WE WILL SING ABOUT HOW YOU LEFT. IT WILL BE A SHORT SONG.
+choice CLOSE CHANNEL -> END

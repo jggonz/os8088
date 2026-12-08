@@ -48,13 +48,28 @@ nv_greeted:
 
 ; nv_tkstn - BL = a station's POI: its FIRST-DOCKING HAIL (20.7) when it has
 ; not hailed you this run -> CF=0 the talk opened; CF=1 greeted (or no run):
-; the caller docks, or shows the viewfinder, as before
+; the caller docks, or shows the viewfinder, as before. THE TALK is the
+; station's FACTION's (REGULUS-SPEC 21.3: its POI record's byte 10, topic
+; HAILS), and which of its three hails the station's own hash's: node
+; HAIL1 + (mix(seed, poi + 1) >> 8) mod 3 - the scan templates' hash
 nv_tkstn:
     push bx
     call nv_greeted
     pop bx
     jc .x
-    mov al, RRTK_STNHAIL
+    mov dx, [es:SY + 10]        ; (ES = STATE: nv_greeted's)
+    mov al, bl
+    xor ah, ah
+    inc ax
+    push bx
+    call nv_texp.mix
+    pop bx
+    mov al, ah
+    xor ah, ah
+    mov cl, RRTK_FHAILS
+    div cl
+    mov cl, ah                  ; CL = the variant
+    call nv_tkfac
     mov ah, RRTS_STN
     xor dx, dx
     call nv_tkopen
@@ -62,9 +77,46 @@ nv_tkstn:
 .x:
     ret
 
+; nv_tkreh - BL = a station's POI, greeted: in a run, C on its hail is its
+; faction's RE-HAIL (21.3: the node after the three hails) -> CF=0 opened;
+; CF=1 no run: the viewfinder's, as before
+nv_tkreh:
+    push bx
+    call nv_grun
+    pop bx
+    jc .x
+    mov cl, RRTK_FHAILS
+    call nv_tkfac
+    mov ah, RRTS_STN
+    xor dx, dx
+    call nv_tkopen
+    clc
+.x:
+    ret
+
+; nv_tkfac - BL = a station's POI, CL = a node past its faction's HAIL1,
+; ES = STATE -> AL = the node (rrtk_fstn: a faction past the table is
+; NOBODY's). Keeps BX
+nv_tkfac:
+    push bx
+    xor bh, bh
+    mov ch, cl
+    mov cl, 4
+    shl bx, cl
+    mov bl, [es:SYP + bx + 10]
+    cmp bl, RRTK_NFAC
+    jb .f
+    xor bl, bl
+.f:
+    xor bh, bh
+    mov al, [rrtk_fstn + bx]
+    add al, ch
+    pop bx
+    ret
+
 ; nv_ktalk - C on a hail, BL = its kind (RRT_TK_*), DL = its POI: in a run a
-; station's hail not yet answered is the talk -> CF=0 opened; CF=1 the
-; viewfinder's, as before
+; station's hail is the talk - its hail not yet answered, else its re-hail
+; -> CF=0 opened; CF=1 the viewfinder's, as before
 nv_ktalk:
     cmp bl, RRT_TK_PIRATE
     je nv_tkpir
@@ -73,6 +125,9 @@ nv_ktalk:
     push bx
     mov bl, dl
     call nv_tkstn
+    jnc .y
+    call nv_tkreh
+.y:
     pop bx
     ret
 .no:
@@ -80,7 +135,8 @@ nv_ktalk:
     ret
 
 ; nv_tkpir - C on a pirate's hail: in a run, the enemy HOLDING (a parley:
-; FLT's block, rrsim AI_HOLD) - its talk PIRATE (20.8), its pilot speaking,
+; FLT's block, rrsim AI_HOLD) - its talk its PILOT's FACTION's parley (20.8,
+; 21.3: rrtk_pfac, rrtk_fpar; topic PARLEY), its pilot speaking,
 ; V0 its DEMAND by the node's danger tier -> CF=0 opened; CF=1 the
 ; viewfinder's, as before (a fight already on)
 nv_tkpir:
@@ -103,7 +159,15 @@ nv_tkpir:
     shl bx, 1
     mov dx, [nv_demand + bx]
     mov bl, [es:FS_epilot]
-    mov al, RRTK_PIRATE
+    push bx
+    xor bh, bh
+    cmp bl, RRTK_NPID
+    jb .p
+    xor bl, bl
+.p:
+    mov bl, [rrtk_pfac + bx]
+    mov al, [rrtk_fpar + bx]
+    pop bx
     mov ah, RRTS_PILOT
     call nv_tkopen
     clc
@@ -114,3 +178,4 @@ nv_tkpir:
     ret
 nv_demand:  dw NV_DEMAND0, NV_DEMAND1, NV_DEMAND2, NV_DEMAND3
             dw NV_DEMAND4, NV_DEMAND5, NV_DEMAND6, NV_DEMAND7
+RRTK_FTABLES                    ; (rrtopic.inc: the factions' talks, 21.3)
