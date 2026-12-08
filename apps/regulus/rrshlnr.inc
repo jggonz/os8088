@@ -328,6 +328,43 @@ nr_owned:
     pop ax
     ret
 
+; nr_nofit - AL = an entry: CF=1 when it is a UTILITY perk the run's class
+; has no free utility slot for and it is not picked (rrnewrun.nofit: a
+; class not owned outside debug mode is no class). Keeps all but CF
+nr_nofit:
+    push ax
+    push bx
+    push cx
+    push dx
+    cmp al, RRCK_PERKS0
+    jb .n
+    cmp al, RRCK_PERKS0 + RRCK_PERKSN
+    jae .n
+    call nr_picked
+    jc .n
+    mov bl, al
+    sub bl, RRCK_PERKS0
+    xor bh, bh
+    mov cl, [sh_ncls]
+    mov al, cl
+    call sh_nlocked
+    jnc .c
+    cmp byte [sh_ndbg], 0
+    je .n
+.c:
+    mov al, [nr_nofit_t + bx]
+    shr al, cl
+    shr al, 1
+    jmp short .x
+.n:
+    clc
+.x:
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
 ; nr_jtank - AL = META's jump tank level (store[0], at most RRSHP_JLEVELS)
 nr_jtank:
     mov al, [sh_meta + RRMS_STORE]
@@ -560,6 +597,16 @@ nr_key:
     jne .e3
     test ah, NE_OWN
     jz .e3
+    call nr_nofit                   ; (refused: the reason - the owner)
+    jnc .fit
+    mov di, sh_nmb                  ; NO FREE UTILITY SLOT ON LANTERN
+    mov si, sh_s_nfu
+    call nr_bcpy
+    mov al, [sh_ncls]
+    call nr_name
+    call nr_bcpy
+    jmp .says
+.fit:
     jmp nr_fit
 .e3:
     mov si, sh_s_nown               ; ALREADY OWNED
@@ -648,8 +695,8 @@ nr_khub:
     ret
 nr_hmv:     db S_UP, 0, 1, 0, 1, 2  ; rrnewrun.HUB_MOVE: the key, then the
             db S_DOWN, 2, 3, 4, 4, 4    ; target from each of the five
-            db S_LEFT, 0, 0, 2, 2, 4
-            db S_RIGHT, 1, 1, 3, 3, 4
+            db S_LEFT, 0, 0, 2, 2, 2    ; (START RUN: Left and Right to
+            db S_RIGHT, 1, 1, 3, 3, 3   ; the lower panel on that side)
 nr_hpg:     db NP_SHIPS, NP_PILOT, NP_PERKS, NP_UPG
 
 ; nr_leave - Esc to the title. A purchase made on the pages is written now
@@ -1540,11 +1587,12 @@ nr_hbars:   db 0, 2, 3, 5           ; the hub's bars: SPD SHD HUL HLD
 ; cursor is on it (CL = the panel), else TS_LAB
 nr_hbox:
     mov ch, TS_LAB
+    mov al, TS_EDGE
     cmp cl, [sh_nhc]
     jne .b
-    mov ch, TS_SEL
+    mov ch, TS_SEL                  ; the selected panel: its label inverse,
+    mov al, TS_VAL                  ; its outline VAL's (white in colour)
 .b:
-    mov al, TS_EDGE
     jmp nr_box
 
 ; nr_frac - AL "/" AH at DI, TS_LAB ("%d/%d")
@@ -1902,6 +1950,22 @@ nr_detail:
     call nr_est
     test ah, NE_OWN
     jz .lk
+    call nr_nofit                   ; (an owned perk the class has no free
+    jnc .tk                         ; utility slot for: greyed, the reason)
+    mov si, sh_s_nfu1
+    mov al, TS_LAB | SHA_DIM
+    call nr_s
+    mov ax, dx
+    inc ah
+    call nr_at
+    mov si, sh_s_nfu2
+    mov al, TS_LAB | SHA_DIM
+    call nr_s
+    mov al, [sh_ncls]
+    call nr_name
+    mov al, TS_LAB | SHA_DIM
+    jmp nr_s
+.tk:
     push ax
     mov ax, TG_TICK << 8 | TS_NODE
     call nr_own
@@ -2491,6 +2555,9 @@ sh_s_morec: db ' MORE CROWNS', 0
 sh_s_bought: db ' BOUGHT. ', 0
 sh_s_cleft: db ' CROWNS LEFT', 0
 sh_s_nfree: db 'NO FREE PERK SLOT', 0
+sh_s_nfu:   db 'NO FREE UTILITY SLOT ON ', 0
+sh_s_nfu1:  db 'NO FREE UTILITY', 0
+sh_s_nfu2:  db 'SLOT ON ', 0
 sh_s_buythe: db 'BUY THE ', 0      ; START RUN's reasons (can_start)
 sh_s_orpick: db ' OR PICK AN OWNED SHIP', 0
 sh_s_nsign: db ' HAS NOT SIGNED ON', 0
