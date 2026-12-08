@@ -4447,8 +4447,11 @@ SOAK = [
         "forms in byte 15); S on every form POI reads rrgal's panel and "
         "its KIND word (BLACK HOLE, MOON SYSTEM...); the map's J to the first "
         "form planet: RRSC_BD's kind is the form, variant 0, a night; the "
-        "arrival shot. Red: the gates loop leaving by `jae .zones` (forms "
-        "never drawn) fails it at the record's byte 31",
+        "arrival shot. THE JAM (21.10): the star's byte 15 poked a PULSAR's "
+        "for one X - no panel, the note SCAN JAMMED: PULSAR - then put back. "
+        "Red: the gates loop leaving by `jae .zones` (forms never drawn) "
+        "fails it at the record's byte 31; nv_jammed comparing with 0FFh "
+        "fails the jam (the panel opens)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gen-replay", "soak", py("tests/regulusgen.py", "use"), 45.0,
