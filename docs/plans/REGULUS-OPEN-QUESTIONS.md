@@ -424,12 +424,12 @@ These change what gets built next. The rest can wait for the play test.
 The factions plan's twelve questions are answered (its section 7). Open
 from building it:
 
-- **Q92 Faction 0's stations talk as SCALLYWAGS** (NOBODY has no talk of
+- **Q108 Faction 0's stations talk as SCALLYWAGS** (NOBODY has no talk of
   its own). A neutral voice, or no station without a faction? (SPEC 21.3.)
-- **Q93 The pilot pick is by the row's SHIP's low bit**: fighters and
+- **Q109 The pilot pick is by the row's SHIP's low bit**: fighters and
   raiders fly the first pilot, gunships the second. Fine, or by tier? (SPEC
   21.2.)
-- **Q94 Only SCALLYWAGS' rows parley** (`rrnav.PARLEY`): the other five
+- **Q110 Only SCALLYWAGS' rows parley** (`rrnav.PARLEY`): the other five
   parleys are written but no interception reaches them. Which factions
   hail before fighting, and how often? (SPEC 21.3; plan Q9.)
 
@@ -518,33 +518,40 @@ from building it:
 
 ## The station's detail panel (2026-12-08, `RR_ABI` 96)
 
-- **Q97 SELL has no panel yet.** SELL is the hold's GRID (the hull and its
-  cells fill the right part), so the panel was built for the market and
-  OUTFIT only; SELL still names the stack on the detail line (`SELL 4 ORE
-  96CR`). A SELL page that is a LIST of the hold's stacks over the same
-  panel (the market's shape), the panel under the grid on Hercules alone
-  (it has the rows), or as built? (SPEC 19.18.7, 19.18.13.)
-- **Q98 The icons.** Only NEW RUN's five perk pictures existed that fit an
-  item (MANTLE, HAUBERK, QUIVER, SQUIRE, PANNIER); the goods, the parts,
-  the weapons (one icon a FORM: beam, gun, bolt, missile, flak) and the
-  other utilities (one generic icon) are new first-pass art
-  (`tools/rricons.py`). A proper art pass, an icon a weapon rather than a
-  form, or as built? (SPEC 19.18.13.)
-- **Q99 The panel's words and numbers** are first words: the utilities'
-  and goods' lines (`rrship.UTIL_DESC`, `GOOD_DESC`), DAMAGE as the engine's
-  per-hit number (FLINT 2 at 2.6 a second, LONGSHANKS 18 at 0.5), RATE in
-  shots a second, RANGE in km. A damage-a-second figure instead of (or
-  beside) the two, different words, or as built? (SPEC 19.18.13.)
-- **Q100 OUTFIT's layout**: to make room, the form is no longer previewed
-  under the slots, and inside the form only the cursor's slot's row stays
-  above it (6 form rows on CGA/VGA, 16 on Hercules). As built, or the slots
-  kept and the form shorter? (SPEC 19.18.5, 19.18.13.)
-- **Q101 What it costs**: a market cursor move is ~135-166 ms on the 5150's
-  CGA (was ~85: the panel's changed cells), OUTFIT's form keys ~107-178
-  (was ~81-134); STN +3.3KB (slot M4 39 -> 42KB) and the shell half's group
-  59.8KB packed, 4.7KB short of a second read at the door. Accept, or move
-  the panel's words out of STN (a topic, read when the page opens)?
+- **Q97 SELL has no panel yet. ANSWERED (2026-12-08):** *"We probably need
+  a way to view stats in inv mode. Maybe a key to overlay stats in a
+  'popup'? That benefits looting too. 'I looted this, what is it?'"* BUILT:
+  **D** opens the same panel as a popup on the inventory's HOLD and PARTS
+  tabs (in flight and docked) and on the station's SELL grid; D or Esc
+  closes it, any other key closes it and acts. (SPEC 19.18.14.)
+- **Q98 The icons. ANSWERED:** *"As long as they are decent it will work.
+  An art pass that doesn't make things bigger wouldn't hurt. I thought
+  everything that went into a cargo bay already had an icon."* An art pass
+  was made at the same size (16 x 16, 22 icons, 704 bytes). What the hold
+  drew before, plainly: each hold cell shows its item's 3-LETTER LABEL
+  (`ORE`, `SKR`, `MNT`...) over its count - letters, never a picture; no
+  item icon existed before the panel (19.4's glyph byte named one nobody
+  drew). The cells are unchanged; the icons are the panel's and the
+  popup's. (SPEC 19.18.13.)
+- **Q99 The panel's words and numbers. ANSWERED:** *"Dps would be nice if
+  there is room."* BUILT: `DPS n.n` (damage x the rate) at the right of a
+  weapon's sixth line, beside its FX word (the words shortened to fit).
   (SPEC 19.18.13.)
+- **Q100 OUTFIT's layout. OPEN, to ask again:** the owner did not follow
+  the question; OUTFIT stays as built. What changed, shown: before, the
+  slots had the FORM of the cursor's slot under them (its SELL, REMOVE,
+  UPGRADES rows, read-only until Enter); now the slots have the DETAIL
+  PANEL under them instead (what the slot holds, its stats), and the form
+  appears only after Enter. Two screenshots show it side by side
+  (the stnpanel2 look, `q100-outfit-before-top-after-bottom.png`). Is
+  seeing the slot's stats worth not seeing its upgrade prices until Enter?
+- **Q101 What it costs. ANSWERED (where the text lives):** *"given we'd
+  like to view them from inv in general stations probably isn't the place
+  for them."* STN IS what draws the in-flight inventory (mode HOLD is STN's
+  screen, 19.14), so the words and the panel code stay in STN: one copy
+  serves the station pages and the inventory. TABLES (where the icons are)
+  has 671 bytes free and the words are 889, so they do not fit there.
+  (SPEC 19.18.14.)
 - **Q102 A wreck's pod, 1 in 4** (`RR_ABI` 96): a salvaged wreck leaves a
   cargo pod when its place key's bits 12-13 are 0 - one wreck in four,
   fixed by the place (the same wreck always does or never does). The pod

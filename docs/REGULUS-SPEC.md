@@ -16506,7 +16506,9 @@ poked apart from the fitted ship, and holds them equal. The routing is the
 live block's (one of three fixed states, as the cockpit's own field shows
 it). **The foot strip's key line** is `rrship.foot`: `E:EJECT TAB I:CLOSE`
 on the HOLD tab only, `TAB I:CLOSE` on SHIP and PARTS (nothing to eject
-there), the station's own two lines in the station.
+there), the station's own two lines in the station. *(Since 19.18.14:
+`D:INFO E:EJECT I:OUT` on HOLD, `D:INFO TAB I:CLOSE` on PARTS, `ENTER:SELL
+D:INFO` on SELL's grid, `D OR ESC:CLOSE` while the popup is up.)*
 
 #### 19.14.1 The tabs as built (the owner's "recommended set", 2026-12-07)
 
@@ -17431,16 +17433,18 @@ its box). The first two lines start 3 cells in: the ICON's place.
 | 0 | name - form and size (`BEAM M`) | name - mode (`PASSIVE`) | name - `TRADE GOOD` (`MISSION CARGO`, `KEEPSAKE`, `SHIP PART`) |
 | 1 | `SPEED 582M/S` or `INSTANT HIT` - `MASS 4T` | `LARGE HULLS`, `USED ONCE`, `INERT` or nothing - `MASS 3T` | `MASS 2T` - `STACK 10` |
 | 2 | `DAMAGE 18` - `RATE 1.5/S` | what it does (`UTIL_DESC`) | what it is (`GOOD_DESC`) |
-| 3 | `RANGE 2.5KM` - `NRG 20/SHOT` or `NO NRG` | ...its second line | `VALUE 30CR` - `HERE 32CR` (this station's price) |
-| 4 | the rounds: `RACK 3` - `1ST RACK FREE` (for sale), `CARRIES 5` or `ARRIVES EMPTY` (a hold's), `RACK 2/3` - `RSV 9` (fitted); `ON ENERGY: NO ROUNDS` | - | `STATION PAYS 24CR` (a yard's SCRAP its own) |
-| 5 | its FX's words (`OVERHEATS: A GAUGE`, `AIMS ITSELF`, `TWO AT A PRESS`, `NO FLARE DECOYS IT`, ...) or `LARGE HULLS ONLY` | - | - |
+| 3 | `RANGE 2.5KM` - `NRG 20/SHOT` or `NO NRG` | ...its second line | `VALUE 30CR` - `HERE 32CR` (this station's price; in flight `VALUE` alone) |
+| 4 | the rounds: `RACK 3` - `1ST RACK FREE` (for sale), `CARRIES 5` or `ARRIVES EMPTY` (a hold's), `RACK 2/3` - `RSV 9` (fitted); `ON ENERGY: NO ROUNDS` | - | `STATION PAYS 24CR` (a yard's SCRAP its own; in flight nothing) |
+| 5 | its FX's words (`OVERHEATS`, `CHARGED SHOT`, `AIMS ITSELF`, `HITS ALL AROUND`, `FIRES A BURST`, `TWO AT A PRESS`, `DRAINS SHIELDS`, `IGNORES FLARES`) or `LARGE HULLS ONLY`, then `DPS 9.1` at the right (2026-12-08, the owner: *"Dps would be nice if there is room"*) | - | - |
 | 6 | `IN THE HOLD n` (for sale); a FIT row's COMPARISON `NOW FLINT - DMG 2 2.6/S` (the label for a name too long, `NOW: NOTHING FITTED`); fitted, `UPGRADES RT2 PW1` or `NO UPGRADES` | `IN THE HOLD n`; a FIT row's `NOW <name> - <mode>`; fitted nothing | `IN THE HOLD n` |
 
 A weapon's numbers are its ENGINE RECORD with its upgrades (`rrsim`'s
 `WEAPON22`, `weapon_rec`; STN's `rd_wup`, the derive's own): damage `dmg`;
 rate `364 / cool` tenths a second (a tick is 1/36.41 s); range `range x 64
 / 100` tenths of a km (`range` x 128 hu, a hu half a metre); speed `speed x
-3641 / 200` m/s, 0 an instant hit (a beam, a gun); energy a shot. The
+3641 / 200` m/s, 0 an instant hit (a beam, a gun); energy a shot; DAMAGE
+A SECOND `dmg x 364 / cool` tenths (`rrship.wdps`, 65535 at most: the
+guest's word). The
 rounds are the item's rack (`stn_wrack`) or a fitted mount's own
 (`st_mfit`). An empty slot's panel is `NO WEAPON FITTED` / `NO UTILITY
 FITTED`; a part's (SHIELD, PLANT) is its name and the slot, then the PARTS
@@ -17450,7 +17454,8 @@ stack, value and prices with no change here, its description if
 `GOOD_DESC` has one, and the unknown icon if its glyph has no picture.
 
 **The icons** (`tools/rricons.py`, 16 x 16, 1-bit): an item's `glyph` byte
-(19.4) is its icon's number - the goods' 1-8 (SCRAP .. CRATE), 9 a part, a
+(19.4) is its icon's number - the goods' 1-8 (SCRAP .. CRATE; ROCK, item 9
+since `RR_ABI` 97, ORE's), 9 a part, a
 weapon its FORM's (beam, gun, bolt, missile, flak), a utility its own where
 NEW RUN's catalogue has its picture (`rrnrart.ICONS`: MANTLE, HAUBERK's
 shield, QUIVER's flare, SQUIRE's aim, PANNIER's hold; THISTLE the flak) or
@@ -17504,6 +17509,101 @@ panel's words 287, the utilities' and goods' lines and the FX words 889 in
 half's group 57,300 -> 59,816 bytes packed (4,697 short of a second read,
 `rrbudget`'s WATCH); the ART 6,303 -> 7,009 (the data group 20,059 ->
 20,592). `REGULUS.O88` on a 360KB disk 208 -> 211 clusters of 354.
+
+**The art pass** (2026-12-08, the owner: *"As long as they are decent it
+will work. An art pass that doesn't make things bigger wouldn't hurt"*):
+the seventeen drawn icons redrawn at the same 16 x 16 and the same 704
+bytes, each good reading as itself - SCRAP a heap of bent metal, ORE a
+rock with flecks, FOOD an apple, MEDICINE a medical case with its cross,
+MACHINES a gear, LUXURIES a cut gem, EFFECTS a suitcase, CRATE a braced
+crate; a part a spanner; the weapons a ray gun, twin barrels, a plasma
+bolt, a missile, a flak burst; the generic utility a chip. NEW RUN's five
+are unchanged (one source). **What the hold's cells draw** is unchanged
+and was never an icon: an item's 3-letter LABEL over its count (19.14);
+before this panel no item icon had been drawn anywhere.
+
+#### 19.18.14 THE INVENTORY'S POPUP: D, what is this? (`RR_ABI` 97, BUILT 2026-12-08)
+
+The owner: *"We probably need a way to view stats in inv mode. Maybe a key
+to overlay stats in a 'popup'? That benefits looting too. 'I looted this,
+what is it?'"* `rrship.inv_popup` is NORMATIVE (`POP_KEY`, `POP_FOOT`,
+the feet's lines); `t_regulus_stn` holds every popup on every cell and
+slot of its forty cases, both forms, to it - and every close to the card's
+bytes as they were before the open, with a red arm that skips the put back.
+
+**The key: D** (for DETAILS: on the 83-key keyboard, and free on every
+page it works on - STN reads the keys while its screen is up, and its
+inventory takes arrows, E, H, I, Tab and Esc, its station menu H and T).
+It works on:
+
+- the inventory's **HOLD** tab, in flight and docked: the cursor's cell - a
+  bare item, or an instance as its bare item with its upgrades and rounds;
+  nothing for an empty or breached cell, or an instance whose ARMOURY
+  entry names nothing;
+- the station's **SELL** grid (the cells' focus): the same, with this
+  station's price and what it pays for a good;
+- the inventory's **PARTS** tab: what the cursor's slot holds - the weapon
+  fitted (its rack and reserve, its upgrades), the utility, a part's pane
+  (SHIELD, PLANT, DRIVE, ARMOUR), or `NO WEAPON FITTED`;
+- not the SHIP tab (no cursor) nor the station's menu, market or OUTFIT
+  (they have the panel already): D does nothing there.
+
+**The panel** is 19.18.13's, word for word (`item_panel`, ctx `'inv'`: the
+rounds as a hold cell's, the last line `IN THE HOLD n`; in flight a good
+says its VALUE and no station's prices). **D or Esc closes it**; ANY OTHER
+KEY closes it and then does what it does (an arrow moves the cursor, Tab
+changes tab, I closes the inventory) - so a cursor move with the popup up
+closes it rather than redrawing the cells under it (one key, no pixel
+drawn twice). **The key line** (the foot strip) says `D:INFO E:EJECT I:OUT`
+on HOLD, `D:INFO TAB I:CLOSE` on PARTS, `ENTER:SELL D:INFO` on SELL's grid
+(Esc to the menu as before, unsaid), and `D OR ESC:CLOSE` while the popup
+is up.
+
+**Where it goes**: over the right part's last seven text rows (the same
+rows as the market's panel), with a frame - a line across its top two
+pixel rows above the panel's first text row and down its left, paper round
+it - from the gutter's right to the view's edge; the rule over the detail
+line is left as it is (the last row draws 7 pixel rows). The cursor's cell
+may be under it.
+
+**Putting back what it covered** - no page, cell or hull row is drawn again:
+the rectangle (whole card columns, 57 pixel rows: the right part's 24
+columns on the 320-pixel screens, 42 on Hercules) is SAVED before the popup
+is drawn and PUT BACK when it closes (`st_rxfer`, the foot strip's save
+made general). On a card with two pages (Hercules, mode 0Dh) it is saved
+to the OTHER page at the same offsets - the view there is R3D's to make
+afresh at the close anyway (19.14.3), so it costs no RAM; on CGA (one page)
+to `st_psv`, 2,736 bytes of STN's bss. Every pixel is written once each
+way. The screenshots after a close are pixel-identical to the ones before
+the open on all three adapters.
+
+**Where the words live** (the owner: *"given we'd like to view them from
+inv in general stations probably isn't the place for them"*): STN IS the
+in-flight inventory (mode HOLD's screen, 19.14) as well as the station's,
+so the panel's code and words stay in STN - one copy reaches both. Moving
+the words (the utilities', goods' and FX lines, 889 bytes) out as DATA
+into TABLES beside the icons does not fit: TABLES has 671 bytes free.
+
+**Measured** (MartyPC, `st_key`'s entry to its return, ms at 4.77 MHz; a
+WREN with LONGSHANKS, ROCK, MANTLE, MEDICINE, SAKER and FOOD):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| D: the popup open (HOLD) | 129.5 - 149.3 | 140.1 - 154.0 | 132.6 - 148.6 |
+| D or Esc: its close | 26.4 - 28.5 | 28.1 - 29.9 | 49.5 - 53.4 |
+| an arrow with the popup up (its close and the move) | 70.8 | 74.7 | 94.8 |
+| (an arrow without it) | 42.2 | 46.7 | 42.3 |
+| PARTS' popup open / close | 142.4 / 26.8 | 148.3 / 28.9 | 141.1 / 49.7 |
+| SELL's popup open / close | 137.6 / 26.4 | 146.2 / 28.1 | 139.3 / 49.5 |
+
+**Bytes** (against the merged tree at `fd27cf376`): STN's image 36,169 ->
+36,944 (+775: the popup, the general save, DPS, the in-flight goods'
+lines, the keys' lines), bss 6,857 -> 10,178 (+3,321: CGA's save 2,736,
+the popup's text cache 574, its state 11); slot M4 43 -> 47 KB; the shell
+half's group 59,858 -> 60,422 bytes packed (4,091 short of a second
+read); the ART's icons the same 704 bytes (the data group 20,592 ->
+20,619, the new art packing 27 bytes worse); `REGULUS.O88` 212 of 354
+clusters on a 360KB disk, unchanged.
 
 ## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38)
 
