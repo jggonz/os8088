@@ -21879,3 +21879,258 @@ only), `t_regulus_save`, `rrship.py --selfcheck`, `rrgal.py --selfcheck`.
 The launch's stamp is the same routine at a fourth call site and has no
 row of its own (the host's `Run` flies no dock).
 
+
+## 22. SITES: encounter locations and high-value points of interest (`RR_ABI` 112, `GENVER` 8, REGULUS.SAV v9; normative: `tools/rrsite.py`)
+
+The owner (2026-12-08), before missions, encounters and trading: *"We need
+the ability to 'learn' of future system stats, trade prices, high value
+points of interest (which we also need to implement), and encounter
+locations. And a way to add encounter locations to the system map.
+Civilian, discussion, fight, salvage, mine, etc."* Two halves share the
+work. **This section is the SITE**: a place in a system where something
+happens, as a thing the run holds and a row on the system map. **The
+KNOWLEDGE** - what the player has learned of systems not visited (stats,
+prices, which sites exist where), how it is learned and how the galaxy map
+shows it - is the intel work's section, and reaches sites only through the
+three services of 22.8.
+
+Status words below: **BUILT** (in the tree, with its check), **CONTRACT**
+(pinned here, owed by a later wave). Every odds number is PROVISIONAL: the
+balance pass is the missions' wave.
+
+### 22.1 What a site is
+
+A SITE is `(node, kind, faction, seed, payload, state)`. It is not a new
+kind of POI: **when it is shown, it is an ordinary LOCAL POI of the current
+system's record** (17.2) - a BEACON, a WRECK or a BELT - marked as a site
+by two bytes the record left free for local kinds. So the map, Tab, the
+selection, J, the jump, the drop-out, the radar, the local object, the
+salvage key and every scan already understand it; what is new is the
+marker, the words, and what arriving does.
+
+Every site of a node is either GENERATED (a pure function of the galaxy
+seed and the node's roll, 22.5 - nothing stored but its state) or a
+RUN-TIME site (a record in the run, 22.4, made by a talk's outcome or a
+mission, 22.7).
+
+### 22.2 The kinds (`rrsite.KINDS`; ids are stable, 12-15 reserved)
+
+| id | kind | list name | scan word | POI kind, model | LOUD | payload on arrival (22.10) |
+|---|---|---|---|---|---|---|
+| 1 | CIVILIAN | `TRAFFIC` | `CIVIL TRAFFIC` | BEACON, the pod (R3D's own, 4) | yes | a civil hull of the faction's traffic, holding, never firing; it hails; it leaves |
+| 2 | DISCUSSION | `CONTACT` | `A CONTACT` | BEACON, the beacon (18) | yes | a TALK by id |
+| 3 | FIGHT | `HOSTILES` | `HOSTILES` | BEACON, the pod (4) | no | a faction-appropriate enemy through the ladder (19.9.4), no parley |
+| 4 | SALVAGE | `WRECKAGE` | `WRECKAGE` | WRECK, the wreck (21) | no | the salvage key's take (12.10.10) |
+| 5 | MINE | `ORE SEAM` | `ORE SEAM` | BELT, rock2 (19) | no | the salvage key's MINE take (ROCK) |
+| 6 | DISTRESS | `DISTRESS` | `DISTRESS CALL` | BEACON, the pod (4) | yes | HIGH VALUE: a TALK (a stranded crew) |
+| 7 | DERELICT | `DERELICT` | `DERELICT SHIP` | WRECK, a derelict hulk (50-52, its form) | no | HIGH VALUE: the take, and a POD every time |
+| 8 | FUEL CACHE | `FUELDUMP` | `FUEL CACHE` | BEACON, the pod (4) | no | HIGH VALUE: a TALK that GIVES JUMP FUEL (`give JFUEL`) |
+| 9 | STASH | `STASH` | `SMUGGLERS CACHE` | BEACON, the pod (4) | no | HIGH VALUE: a TALK that gives trade goods; held by SCALLYWAGS |
+| 10 | DEPOT | `STORES` | `FACTION DEPOT` | BEACON, the beacon (18) | yes | HIGH VALUE: a TALK that gives supplies (a faction's) |
+| 11 | RICH ROCK | `RICHVEIN` | `RICH ORE` | BELT, rock2 (19), the rocks form | no | HIGH VALUE: the MINE take, doubled |
+
+A kind of 6 or more is HIGH VALUE (`rrsite.HV_FIRST`). LOUD means the site
+announces itself: it is KNOWN the moment the ship enters its system
+(22.9). The pod (R3D's own model) stands for a place with no structure -
+a buoy, a crate, an escape capsule - and, being R3D's own, leaves the ONE
+guest slot (11.6.1) to a ship spawned there.
+
+### 22.3 The site's POI (BUILT)
+
+A shown site is a 16-byte POI (17.2) appended at the END of the record, its
+name at the end of the names:
+
+| byte | for a site |
+|---|---|
+| +0..4 | its position (22.6) |
+| +5 | its POI kind (22.2: BEACON 7, WRECK 8, BELT 6) |
+| +6 | 0, or the form's sky radius (a derelict's 40, a rock field's 160: 17.1.2) |
+| +8 | its model (22.2) |
+| **+9** | **the SITE BYTE**: bits 0-3 the site kind (1..15), bit 7 `SITEF_SPENT` (spent this visit). 0: not a site. Free for local kinds until now (`aux` was read only for a body and the sun) |
+| +10 | its faction (22.5) |
+| **+11** | **the SITE ID**: bit 7 a RUN-TIME record (bits 0-6 its index in the table), else a GENERATED site (bits 0-6 its index k in the node's list). It held the zone, which nothing reads (the guest derives zones) |
+| +12 | `IA_SALVAGE` for SALVAGE, MINE, DERELICT, RICH ROCK; else `IA_NONE` |
+| +13 | its ANCHOR POI (22.6) as the parent |
+| +14 | its own index (the name's) |
+| +15 | the form: a DERELICT's `FORM_DERELICT | v << 4`, a RICH ROCK's `FORM_ROCKS`, else 0 |
+
+Its NAME is the list name; a name already in the record (a station's
+DEPOT, a wreck's DERELICT) takes `2` as its last letter. `rrsite.site_poi`
+is the bytes; NAV's `si_put` (`rrsite.inc`) the guest's; `rrsite.append`
+and `si_add` put one into a record (the zones, tables and names moved up
+16 bytes, the name written last, byte 3 counted).
+
+**Capacity**: a record holds 16 POIs (17.2). The generator now stops at
+**14** (`rrgal.MAX_POI_GEN`, `GENVER` 8: 19 of 837 systems over 30
+galaxies lose their comet, beacon or wreck), so **two sites always
+fit**; a site past 16 is not shown this visit (it stays KNOWN). A node
+GENERATES at most **3** sites (22.5), one of a kind; the run holds at most
+**8** run-time sites (22.4).
+
+### 22.4 The run's SITE TABLE (`RRRN_SITES`, 80 bytes, SAVED; BUILT)
+
+In the RUN block's saved part, after `RRRN_FACTS` (every `RRRN_*` after it
+80 up):
+
+```
++0   32 x db   the GENERATED sites' states, a byte a node: site k's state in
+               bits 2k..2k+1 (k = 0..3; a node generates at most 3)
++32  8 x 6     the RUN-TIME sites: db node (0FFh free), db kind | state << 6,
+               db faction, db payload, dw seed
+```
+
+**A state** is two bits: **0 HIDDEN** (the run does not know it), **1
+KNOWN** (shown on the system map; the intel work shows it on the galaxy
+map), **2 VISITED** (its payload has begun), **3 SPENT** (done: not shown
+again). States only rise (`rrsite.state_put` keeps the higher).
+
+**The save**: REGULUS.SAV **v9** (`RRRS_V`, `rrship.SL_VER` 9): a slot
+record grows **512 -> 1024 bytes** (the file 4,608 -> 9,216), its RUN
+part 410 -> 490 bytes of the 926 it may now hold (`RRRS_SUM` at 1022).
+**The 436 bytes past `RRRN_SITES`' end are the KNOWLEDGE work's** (the
+intel section) and nothing else's until it claims them. Old saves are
+refused (the fence, as at every version).
+
+### 22.5 Generation (BUILT; normative `rrsite.node_sites`)
+
+**From the NODE alone** - its index, the galaxy seed and its node record
+(21.5's roll: tier, primary, secondaries, `froll`) - never from the
+system record, so the intel work can list any node's sites from the
+galaxy cache without the generator (which is NAV's and 71-205 ms a
+system). The stream is `Stream(mix(gseed, node) ^ SITE_SALT)`
+(`SITE_SALT` 5174h), its draws in this order:
+
+1. the COUNT: `range(16)` against the tier band's `SITE_N` thresholds
+   (band 0 tiers 0-2, band 1 tiers 3-4, band 2 tiers 5-7; the table is
+   `rrsite.SITE_N`, PROVISIONAL);
+2. per site: the KIND, `range(sum)` over the band's weights (`SITE_W`)
+   plus the primary faction's tilt (`SITE_TILT`: SCALLYWAGS stash and
+   fight, THE FEDS depot, GORSE CO mine and rich rock, MERIDIAN civilian
+   and discussion, THE ORG civilian and depot, THE KLANG fight) and a
+   FUEL CACHE's weight raised where the node's fuel class is low (21.10),
+   a kind already drawn for this node drawn again (at most 4 tries, then
+   none);
+3. its SEED, a word; its FACTION: STASH SCALLYWAGS, else the node's
+   primary, or its first secondary when the seed's bit 0 is set and one
+   exists; the PAYLOAD 0 (the kind's own: 22.10).
+
+`rrsite.census` prints the spread; 22.12 is the measured one.
+
+### 22.6 Where a site lies: its ANCHOR (BUILT; normative `rrsite.place`)
+
+At entry (22.9), against the record as generated: the site's ANCHOR is a
+POI picked by its seed among the record's PLANETS and its BELT (a record
+with none: the sun), and it lies `SITE_OFF` 1,800 + (seed >> 8 & 511) su
+from it at the seed's angle (`seed & 1023`, 1/1024 turn), z the anchor's.
+A place within `SEP_LOCAL` of a local POI, or `SEP_LB` of a body's stand
+(18.4.2), turns by 128/1024 and tries again, eight times; then the site is
+not shown this visit. A RICH ROCK or MINE anchors on the belt when there
+is one. The anchor is ALSO how a quiet site is found (22.9).
+
+### 22.7 Who makes a site
+
+- **GENERATION** (22.5): every node, at NEW RUN, all HIDDEN.
+- **AT RUN TIME** (BUILT: the service; CONTRACT: its first caller beyond
+  the talk op): `rrsite.add(run, node, kind, faction, payload, seed)` /
+  the guest's `si_new` (shared source `rrsite.inc`, any module) takes the
+  first free record, state KNOWN (a mission tells you where), and refuses
+  (CF=1) a full table or a node already holding an unspent site of that
+  kind. When the node is HERE it also asks NAV to show it now (22.8's
+  `RRSL_SITE`).
+- **THE TALK OP `site`** (37h; `site KIND NODE`: db kind, db node -
+  0FEh HERE, else a node index; CONTRACT: built when the first mission
+  talk uses it - the reference plays it, `--check` refuses it shipped
+  until then).
+
+### 22.8 The three services the KNOWLEDGE work calls (BUILT, shared source `apps/regulus/rrsite.inc`)
+
+| service | in | out | what |
+|---|---|---|---|
+| `si_list` | AL node, DI a 11 x 4-byte buffer (DS) | CL the count; each entry db id (22.3's byte 11), db kind, db state, db faction | the node's sites, generated then run-time, SPENT ones included |
+| `si_learn` | AL node, AH a site id | CF=1 no such site | the site's state raised to KNOWN; HERE's -> `RRSL_SITE` |
+| `si_new` | AL node, AH kind, DL faction, DH payload, BX seed | AH the id, CF=1 refused | 22.7 |
+
+They read the node record from `RRRN_NODES` and the galaxy seed from the
+RUN block, so they work in any module with STATE; they touch nothing else.
+The host's `rrsite.list_sites`, `learn`, `add` are their reference.
+
+**`RRSL_SITE`** (the link, 2 bytes: db the request - 1 SHOW, 2 the CIVIL
+spawn, 3 the FIGHT spawn - db the site's POI or id; NAV's next TICK takes
+it - the POI appended or the spawn written, and the segment LOST, 22.11).
+A site learned in ANOTHER node waits for the entry to it.
+
+### 22.9 Discovery: how a site in THIS system becomes known without intel (BUILT)
+
+- **LOUD** sites (22.2) are KNOWN at ENTRY: the system's broadcast -
+  traffic control, a distress beacon, a depot's lights, someone calling.
+- **QUIET** sites are found by **going to their ANCHOR**: when the ship
+  ARRIVES at a POI (a drop-out ends with it HERE), every HIDDEN site of
+  this system anchored there is KNOWN, appended to the map and NOTED
+  (`SITE FOUND`). Your sensors at a planet see what is in its orbit.
+  Cheap: SCR compares HERE with at most three anchors a frame, NAV writes
+  them at entry (`RRST_SANCH`, STATE: 3 x db id, db anchor).
+- **INTEL** (the knowledge work): `si_learn`.
+
+A site shows on the system map as soon as it is KNOWN; HIDDEN sites are in
+no record, so no Tab, map or scan can find them.
+
+**The entry** (NAV): at a lane's ARRIVAL (`nv_larrive`, before
+`EVT_SYSREC`, so the recording carries the record with them), at NEW RUN
+and at CONTINUE (before the segment begins): LOUD sites HIDDEN -> KNOWN,
+then every KNOWN or VISITED site appended in id order, the anchors of the
+hidden ones written. A SPENT site is not appended.
+
+### 22.10 Arrival: the hooks, one honest payload each (BUILT unless marked)
+
+**Arriving** is SCR's test, outside the tick, each SYSTEM frame of a run:
+HERE is a site POI, NAV's mode is `NM_AREA`, out of contact, its site byte
+not SPENT and its state not VISITED. SCR marks it VISITED and fires:
+
+| kind | payload | spent when |
+|---|---|---|
+| CIVILIAN | `RRSL_SITE` asks NAV for the CIVIL spawn: the faction's traffic hull (`rrnav.CIVIL_TRAFFIC`, the seed's pick; a faction with none THE MERIDIAN GUILD's liner), `SPAWN_PARLEY` - it holds and fires nothing | at the spawn |
+| DISCUSSION | the talk `SITECON` (STORY topic), speaker nobody | the talk ends |
+| FIGHT | `RRSL_SITE` asks NAV for the FIGHT spawn: 19.9.4's ladder, the site's faction, slot `seed & 3` (3 -> 0), no parley | at the spawn (you went to it) |
+| SALVAGE, MINE, DERELICT, RICH ROCK | nothing on arrival: the offer is the POI's (`IA_SALVAGE`), R takes it - a DERELICT's take always leaves a pod, a RICH ROCK's units are doubled | at the take |
+| DISTRESS, FUEL CACHE, STASH, DEPOT | their talks `SITEDIS`, `SITEFUE`, `SITESTA`, `SITEDEP` (STORY topic) | the talk ends |
+
+A spent site's POI stays for the visit with `SITEF_SPENT` (the short
+scan's `SPENT`) and is not appended again. **The talks are placeholders in
+the game's voice** - the missions' wave writes the real ones; what is
+pinned is that a site's talk is a talk by id, opened with speaker 0.
+
+**`give JFUEL n`** (20.13's reserved `R_JFUEL`, 254): BUILT by this
+section for the FUEL CACHE - n LANES (1..3), into the jump tank to its
+capacity, the ship record's and NAV's. STN writes NAV's block outside a
+tick: LOST (22.11). `takefuel`/`givefuel` stay reserved.
+
+### 22.11 The recording (determinism)
+
+Appends at ENTRY ride `EVT_SYSREC` or the segment's head record (17.14),
+so they replay. Everything else here changes the record or the NAV block
+OUTSIDE a recorded path - a site appended mid-system (found, learned,
+made), a site's spawn, a talk's jump fuel - and **marks the segment
+LOST** (`RRSRF_FULL | RRSRF_LOST`: F9 saves nothing until the next fresh
+segment, at most 255 ticks, 18.25.4), the rule a second lane in a segment
+already follows. These are rare, player-made moments; no event id is spent
+on them. A later wave that wants them replayed writes `EVT_SITE`.
+
+### 22.12 Checks, bytes and the census
+
+(Filled in by the build: the checks, the census over 30 galaxies, the
+bytes per module, the limits raised.)
+
+### 22.13 Contract-only, for the waves after
+
+- Missions placing a site with `site` (37h) and reading a site's state.
+- The second civil ship ("1-2"): the simulation has ONE enemy object;
+  two ships need the second guest slot (19.9.4) and a second enemy.
+- A site's own S scan entry (S on a site reads its POI kind's template:
+  `BEACON`, `WRECK`); the map's short scan says what it is (22.3).
+- `EVT_SITE` (22.11), if replays of those moments are wanted.
+- The derelict's RARE PART table (today: the take's pod, as a kill's).
+- Hazard odds (nebula, pulsar) in generation: they are the record's, and
+  generation is the node's (22.5); the missions' balance pass decides.
+
+Nothing here is kernel-dependent: the game's own data and module code,
+the same on kern_big, kern_small and kern_mega.
