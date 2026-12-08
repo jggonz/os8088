@@ -40,7 +40,9 @@ claim against the ceiling - and FAILS only at a REAL limit:
     group's modules are not the directory's rows naming its part, its slots
     not a run of the carve's rows in the block's order, its bytes past one
     READ_AT, or a module's expansion down the block would overtake its own
-    stream at the worst sector slack;
+    stream at the worst sector slack; a group of no module (THE DATA,
+    7.6.5) lands in a block a LATER group's read overwrites, and the
+    spine's rr_gdir says what GROUPS says;
   * THE ART / THE PROPS are not the files their tools write, or do not fit
     their segments with the loader's room;
   * THE RENDERER DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): an RRMC_DELTA row
@@ -75,10 +77,20 @@ SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2", "M3", "M4")
 # spine's rr_srow (slot -> row) must say the same; GROUPS is the table that
 # says which module is in which half - move a module here and in rr_mdir.
 CARVE = ("V", "W2", "X1", "X2", "W1", "M2", "M3", "M1", "S", "M4")
-GROUPS = (("the flight half", ("W1", "M2", "M3")),
-          ("the shell half", ("M1", "S", "M4")))
+# A row a group, in the part table's order (the file's, and the door's
+# reads': regulus.asm rr_gdir, the Makefile's RRGROUPS): its label, the
+# slots whose MODULES it carries (its BLOCK), and the block its one read
+# lands in - its own, or for a group with no module (THE DATA, 7.6.4) the
+# block of a LATER group, which the door has not read yet and whose own read
+# then overwrites it. A fourth group is a row here, one in rr_gdir and
+# rr_mdir, RR_NGRP and a name in RRGROUPS.
+GROUPS = (("the data", (), ("M1", "S", "M4")),
+          ("the flight half", ("W1", "M2", "M3"), ("W1", "M2", "M3")),
+          ("the shell half", ("M1", "S", "M4"), ("M1", "S", "M4")))
 GROUP_MAX = 0xFE00 - 511        # a group is ONE OSAPI_FILE_READ_AT: its bytes
                                 # and the worst head slack in whole sectors
+GROUP_WATCH = 56 * 1024         # past it a group WARNS: plan the next split
+                                # (a member to another group, or a group more)
 CK_BSS = 2304          # rrckp.asm's bss past its image (the row table, the hashes; %error there)
 SEG_NAMES = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 SEG64 = 65536                   # a segment: the one REAL limit of a slot, a
@@ -554,19 +566,59 @@ def slot_check(k, dirs, images, names):
     return out, bad
 
 
+def src_gdir(path=SPINE_ASM):
+    """rr_gdir as the spine's SOURCE writes it: [(group, the block's first
+    slot's name, the group whose modules the block holds)] - part rows as
+    offsets from RR_ROW_GRP, slots as RRS_<name>."""
+    src = open(path, encoding="utf-8").read()
+    at = src.index("\nrr_gdir:")
+    end = src.index("%if ($ - rr_gdir)", at)
+    rows = re.findall(r"db RR_ROW_GRP \+ (\d+), RRS_(\w+)[^\n]*\n"
+                      r"\s+dw [^\n]*\n\s+db RR_ROW_GRP \+ (\d+), "
+                      r"(?:0|RRGD_FREE)",
+                      src[at:end])
+    return [(int(a), b, int(c)) for a, b, c in rows]
+
+
 def group_check(k, dirs, lay, gpaths, gen):
     """-> (lines, failures) for THE GROUPS (REGULUS-SPEC 7.6). Each group's
     modules are exactly the directory's rows naming its part, in the order
     of its BLOCK (CARVE: its slots lie together); its bytes fit one read in
-    the block's top; and every module, expanded down the block in the
-    group's order, ENDS at or before the end of its own stream - the stream
-    placed as the spine places it with the worst sector slack (its end up
-    to 511 bytes below the block's) - so no expansion overtakes a stream not
-    yet read (SPEC.md 20.13.7, op_into's rule for a run of slots)."""
+    the top of the block it LANDS in; a group with no module (THE DATA,
+    7.6.4) lands in a LATER group's block, read before that group's own;
+    the spine's rr_gdir says the same; and every module, expanded down the
+    block in the group's order, ENDS at or before the end of its own stream
+    - the stream placed as the spine places it with the worst sector slack
+    (its end up to 511 bytes below the block's) - so no expansion overtakes
+    a stream not yet read (SPEC.md 20.13.7, op_into's rule for a run of
+    slots). A line "WATCH ..." is the caller's to print with the other
+    warnings (GROUP_WATCH)."""
     import rrgroup
     out, bad = [], []
     kb = {s: lay[s][0] for s in SLOT_NAMES}
-    for gi, (label, block) in enumerate(GROUPS):
+    if len(gpaths) != len(GROUPS):
+        bad.append("--group: %d handed to the gate, GROUPS has %d (the "
+                   "Makefile's RRGROUPS)" % (len(gpaths), len(GROUPS)))
+    grows = sorted({r for _m, _s, r, c in dirs if c & k["RRMC_GRP"]})
+    mg = [gi for gi, g in enumerate(GROUPS) if g[1]]
+    base = grows[0] - mg[0] if grows and mg else None
+    if base is None or [r - base for r in grows] != mg:
+        bad.append("the directory's group rows %s are not GROUPS' module "
+                   "groups %s, a part row a group in GROUPS' order"
+                   % (grows, mg))
+    try:
+        sg = src_gdir()
+    except (OSError, ValueError):
+        sg = []
+    want_g = []
+    for gi, (_l, _b, land) in enumerate(GROUPS):
+        host = [hi for hi, g in enumerate(GROUPS) if g[1] == land]
+        want_g.append((gi, land[0], host[0] if host else -1))
+    if sg != want_g:
+        bad.append("the spine's rr_gdir %s is not GROUPS %s (the group, its "
+                   "block's first slot, the group whose modules it holds)"
+                   % (sg, want_g))
+    for gi, (label, block, land) in enumerate(GROUPS):
         if gi >= len(gpaths):
             bad.append("--group: %s not handed to the gate" % label)
             continue
@@ -576,36 +628,46 @@ def group_check(k, dirs, lay, gpaths, gen):
         except ValueError:
             bad.append("%s: not a group" % gpaths[gi])
             continue
-        grows = sorted({r for _m, _s, r, c in dirs if c & k["RRMC_GRP"]})
-        row = grows[gi] if gi < len(grows) else -1
+        row = base + gi if base is not None else -1
         want = [(mid, slot) for mid, slot, r, cls in dirs if r == row]
         got = [(e[6], e[1]) for e in ents if e[0] == 0]
         if sorted(want) != sorted(got):
             bad.append("%s: its modules %s are not the directory's rows "
                        "naming part %d %s" % (label, got, row, want))
-        order = [SLOT_NAMES[sl] for _m, sl in got]
-        if order != [x for x in block if x in order] or set(order) != set(block):
+        order = [SLOT_NAMES[sl] for _m, sl in got if sl < len(SLOT_NAMES)]
+        if order != [x for x in block if x in order] or \
+                set(order) != set(block):
             bad.append("%s: its modules' slots %s are not its block %s, in "
                        "its order" % (label, order, block))
-        ci = [CARVE.index(x) for x in block]
+        ci = [CARVE.index(x) for x in land]
         if ci != list(range(ci[0], ci[0] + len(ci))):
             bad.append("%s: its block %s is not a run of the carve's rows %s"
-                       % (label, block, CARVE))
+                       % (label, land, CARVE))
+        if block and tuple(land) != tuple(block):
+            bad.append("%s: a group with modules lands in its own block"
+                       % label)
+        if not block:
+            host = [hi for hi, g in enumerate(GROUPS) if g[1] == tuple(land)]
+            if not host or host[0] <= gi:
+                bad.append("%s: it lands in %s, which no LATER group's own "
+                           "read overwrites - the door would read it over "
+                           "resident modules (7.6.4: the data first)"
+                           % (label, "+".join(land)))
         if any(e[0] == 0 for e in ents[:-1]) and any(
                 e[0] for e in ents[[e[0] for e in ents].index(0):]):
             bad.append("%s: a data member after a module - the data go first "
                        "(their segments are outside the block)" % label)
-        bbytes = sum(kb[x] * 1024 for x in block)
+        bbytes = sum(kb[x] * 1024 for x in land)
         if len(b) > GROUP_MAX:
-            bad.append("%s: %d bytes - over one READ_AT's %d: move a member to "
-                       "the other half (GROUPS, rr_mdir) or split a third"
-                       % (label, len(b), GROUP_MAX))
+            bad.append("%s: %d bytes - over one READ_AT's %d: move a member "
+                       "to another group (GROUPS, rr_mdir, the Makefile) or "
+                       "add a group (7.6.4)" % (label, len(b), GROUP_MAX))
         if len(b) + 511 > bbytes:
             bad.append("%s: %d bytes and the slack do not fit its block's %d"
                        % (label, len(b), bbytes))
         start = {}
         at = 0
-        for x in block:
+        for x in land:
             start[x] = at
             at += kb[x] * 1024
         gend = bbytes - 511             # the group's end, at the worst slack
@@ -643,11 +705,21 @@ def group_check(k, dirs, lay, gpaths, gen):
                 elif cap is not None and ln > cap:
                     bad.append("%s: the %s member's %d bytes pass its %d"
                                % (label, t, ln, cap))
-        out.append("rrbudget: group %d, %s: %d bytes in one read into the "
-                   "top of its block %s (%d bytes): %s" % (
-                       gi, label, len(b), "+".join(block), bbytes,
+        out.append("rrbudget: group %d, %-16s %6d bytes, headroom %6d of one "
+                   "read's %d%s; %s %s (%d bytes): %s" % (
+                       gi, label + ":", len(b), GROUP_MAX - len(b), GROUP_MAX,
+                       " WATCH" if len(b) > GROUP_WATCH else "",
+                       "into the top of" if block else
+                       "below a 64KB page (rr_gpage) in",
+                       "+".join(land), bbytes,
                        ", ".join(("0x%02X" % e[6] if e[0] == 0 else chr(e[0]))
                                  + " %d->%d" % (e[3], e[4]) for e in ents)))
+        if len(b) > GROUP_WATCH:
+            out.append("WATCH group %d, %s: %d bytes packed, past %d and %d "
+                       "short of one read's limit - plan its split now (a "
+                       "member to another group, or a group more: GROUPS, "
+                       "7.6.4)" % (gi, label, len(b), GROUP_WATCH,
+                                    GROUP_MAX - len(b)))
     return out, bad
 
 
@@ -779,7 +851,10 @@ def main():
         if a.group or any(d[3] & k["RRMC_GRP"] for d in dirs):
             lines, b = group_check(k, dirs, lay, a.group or [], gen)
             for line in lines:
-                print(line)
+                if line.startswith("WATCH "):
+                    watch.append(line[6:])
+                else:
+                    print(line)
             bad += b
         if any(d[3] & k["RRMC_DELTA"] for d in dirs) or dparts:
             lines, b = delta_check(k, dirs, a.modules, dparts)

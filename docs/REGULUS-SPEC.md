@@ -1545,8 +1545,8 @@ other's bytes (`rrbudget.py --props` holds the offsets).
    part table (and the count in `OS88_PARTS_BEGIN`), `| RRMC_ALT` and the
    door's line that picks it (7.1).
 3. `Makefile`: its name in `$(RRMODS)`, and in `$(RRALTS)` (**in the part
-   table's order**) or its half's `RRGF_MEMS` / `RRGS_MEMS`; a grouped
-   module in `rrbudget.py`'s `GROUPS` too. (A
+   table's order**) or its group's `RRGF_MEMS` / `RRGS_MEMS` (7.6.5); a
+   grouped module in `rrbudget.py`'s `GROUPS` too. (A
    module built more than once from one source, as R3D is - 11.5 - has a
    rule of its own and is left out of the pattern rule.)
 4. A mode row that names it, or a request that loads it. A new SLOT is a
@@ -1985,8 +1985,12 @@ part' at least."*
 
 #### 7.6.1 The layout
 
-What every machine loads is TWO parts, a GROUP each, split along the line
-a later mode that takes the flight's memory would free:
+What every machine loads is THREE parts, a GROUP each (two as `RR_ABI` 87
+first built it; the data a group of their own since 7.6.5): the modules split along the line a
+later mode that takes the flight's memory would free, and THE DATA - the
+members that live in the shared segments - in a group of their own.
+The table below is the two-group layout as `RR_ABI` 87 built it; 7.6.5 is
+the layout now.
 
 | group (part row) | its BLOCK (carve rows) | members, in the order they are expanded | bytes |
 |---|---|---|---|
@@ -2005,12 +2009,15 @@ shell half is what any mode needs - the front screen, the keys, the saves
 mode on foot at a station would use too. A mode that took W1, M2 and M3
 (and R3D's W2, its own part) frees exactly the flight half and gives it
 back with one read (7.6.3). The DATA members (TEXT, ART, PROPS, the topics)
-live in the shared segments, outside both blocks, so they go where they
-balance the two reads; a reload re-writes them with the same bytes.
-**The grouping is a table**: `tools/rrbudget.py`'s `GROUPS` (the blocks),
-`rr_mdir`'s rows (`RRMC_GRP`, the part row a group's) and the Makefile's
-`RRGF_MEMS` / `RRGS_MEMS`. A module moves halves by a row of each; the gate
-holds them to each other.
+live in the shared segments, outside both blocks; they were placed in the
+halves to balance the two reads until the shell half hit the one-read limit
+(7.6.5), and are a group of their own now.
+**The grouping is a table**: `tools/rrbudget.py`'s `GROUPS` (a row a group:
+its block, and the block its read lands in), `rr_mdir`'s rows (`RRMC_GRP`,
+the part row a group's), the spine's `rr_gdir` and `RR_NGRP`, and the
+Makefile's `RRGD_MEMS` / `RRGF_MEMS` / `RRGS_MEMS` and `RRGROUPS` (in
+`GROUPS`' order, the file's). A module moves groups by a row of each; the
+gate holds them to each other, and a fourth group is a row of each.
 
 **The format** (`tools/rrgroup.py`): `'RG'`, 1, n, the group's bytes, then n
 entries of 12 bytes - the kind (0 a module, `'A'` `'T'` `'P'` `'K'` the
@@ -2079,8 +2086,8 @@ whole-door bar would be a kernel cell.
 
 #### 7.6.3 The reload seam
 
-`rr_gread` (AL = the group: 0 the flight half, 1 the shell half) is THE
-ENTRY a later mode calls - at a DOOR only, like every read (6.3) - to put a
+`rr_gread` (AL = the group: 0 the data, 1 the flight half, 2 the shell
+half, since 7.6.5) is THE ENTRY a later mode calls - at a DOOR only, like every read (6.3) - to put a
 half back after it took the half's block for itself: it touches nothing but
 the block and the data members' places (which it re-writes with the same
 bytes) and leaves every module of the half resident, so the next mode's
@@ -2088,6 +2095,19 @@ loads are copy-free. A mode that takes the block marks the half's modules
 not resident (`rr_gforget` with `rr_gdp` the half's `rr_gdir` row), and
 the next door's `rr_cfill` reads it (`rr_gwant`: a module not resident).
 Nothing calls it for that today; the first-person mode is not built.
+
+**What a reload of the flight half reads** (7.6.5): the flight half ALONE -
+one read, `rr_gread` with AL = 1. The data group is not needed again: its
+members live in TABLES, MODELS and THE TOPIC STORE, which no mode takes
+(they are shared segments, not the half's block), and its `rr_gok` is never
+cleared, so `rr_cfill` never asks for it after the first door. A mode that
+took a SHARED segment as well (MODELS for a model of its own, say) would
+have to clear the data group's `rr_gok` - and since the data land in the
+shell half's block, that read then forgets the shell half and the same
+door re-reads it too (three reads, not one): such a mode should rather
+read the members it overwrote back on its own, or the data group should
+land in an idle block of its own at that door. A reload of the SHELL half
+reads the shell half alone in the same way.
 
 #### 7.6.4 Measured (`RR_ABI` 87)
 
@@ -2126,6 +2146,63 @@ are 19 calls at the very least; 27 is that, a call per part boundary (7
 parts) and the FAT. The remaining lever is the parts a machine reads apart
 (VID's delta and base, R3D's delta and base, the composer): about one call
 each.
+
+#### 7.6.5 The data group (the one-read limit, 2026-12-08)
+
+**Why.** The shell half reached 64KB: a NEW RUN screens SHL of 32.1KB of
+image (it was 21.5KB), a growing STN (the armoury, the conversations) and
+the STORY topic took it to 66,841 bytes, 1,305 over the 64,513 one
+`OSAPI_FILE_READ_AT` can move, and both halves have more features coming.
+The data members were in the halves only to balance the two reads, so they
+went: a THIRD group of the data alone, and each half is its modules only.
+
+| group (part row) | where its read lands | members | packed bytes | headroom to 64,513 |
+|---|---|---|---|---|
+| 0, THE DATA (`RR_ROW_GRP`) | the shell half's block M1+S+M4, below a 64KB DMA page (`rr_gpage`) | the panel TEXT 5,254 -> 3,471, the ART 6,303 -> 3,620, the PROPS 13,062 -> 8,374, the four TOPICS 4,611 -> 3,800 | 19,357 | 45,156 |
+| 1, THE FLIGHT HALF (+ 1) | the top of its block W1 24 + M2 22 + M3 21 = 67KB | FLT 23,184 -> 17,863, NAV 21,552 -> 18,053, SCR (its delta) 19,560 -> 13,654 | 49,614 | 14,899 |
+| 2, THE SHELL HALF (+ 2) | the top of its block M1 33 + S 9 + M4 36 = 78KB | SHL 21,483 -> 16,124, SND 8,238 -> 6,998, STN 29,554 -> 23,702 | 46,868 | 17,645 |
+
+(MEASURED, `make regulus` on the tree this was built on - origin's SHL and
+STN, before the agents' growth that tripped the limit landed; that SHL
+alone is +10.6KB of image, some 8KB packed.)
+
+**Where the data's read lands, and why that order.** No claim: the read
+needs a block that is IDLE when it is made, and at the first door - the
+only door that reads it - the shell half's block is: the door's reads are
+the alternates (whose deltas' bases use M1, `RR_DSLOT`, which already
+forgets SHL), then the groups in the part table's order - THE DATA, the
+flight half, the shell half - so the data are read into M1+S+M4, expanded
+into their shared segments (and THE TOPIC STORE, the fill of 19.11.2 as
+before), and the shell half's own read then overwrites the block. The
+data's `rr_gdir` row names the shell half as the block's HOST, so its read
+forgets the shell half's modules (`rr_gforget`), and `rr_gwant` then asks
+for the shell half whatever a later door finds. `rrbudget.py` proves the
+order: a group of no module must land in the block of a LATER group, and
+the spine's `rr_gdir` (its source) must say what `GROUPS` says.
+
+**Below a DMA page.** A group with no module expands nothing in its block,
+so its read may sit anywhere in it (`RRGD_FREE`). At the block's top it
+crossed a 64KB physical page on the measured machine - the kernel splits
+that transfer and bounces a sector (SPEC.md 2.1.1), two `int 13h` calls -
+so `rr_gpage` moves it down to END at the page, when the block reaches that
+far (real mode only: on kern_mega the block is a selector and the read
+stays at the top). The halves cannot move: they expand in place from the
+top.
+
+**The WATCH.** `rrbudget.py` prints every group's packed bytes and its
+headroom in `make regulus`'s table, and WARNS (`GROUP_WATCH`, 56KB) when one
+passes it - 8KB of notice to plan the next split before the gate fails.
+
+**Measured** (MartyPC, the CGA 5150, the 360KB disks on the same system
+disk, origin's package against this one, two runs each, guest seconds off
+the cycle counter from the window's Enter to the TITLE's bracket, the FDC's
+read commands): **the first door 16.10 / 16.00 -> 16.30 / 16.45 s, 27 -> 29 reads,
+336 -> 337 sectors.** One read is the new part boundary (a cylinder the
+data end in is read again for the flight half: the three groups' cylinder
+spans 3 + 6 + 6 calls against 7 + 7); the other is not attributed. Before
+`rr_gpage` the data's read sat at the block's top across the 64KB page at
+80000h: 30 reads, 16.53-16.80 s. The disk 195 -> 196 of 354 clusters, the
+launch claim unchanged at 299KB (the spine's KB unchanged at 17).
 
 ## 8. Video
 
