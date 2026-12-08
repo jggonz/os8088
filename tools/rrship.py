@@ -305,7 +305,7 @@ UTILITIES = [
     None,                                                       # 0: none
     _u('MANTLE', 'MNT', UM_ACTIVE, UT_MANTLE, SZ_M, 3, 900, shield=40, energy=160, cool=546),
     _u('PORTCULLIS', 'PRT', UM_TOGGLE, UT_PORTCULLIS, SZ_M, 6, 1600, tier=2, reach=8000, drain=2),
-    _u('GLEANER', 'GLN', UM_PASSIVE, UT_NONE, SZ_M, 5, 700, flags=UF_LATER, salvage=64),
+    _u('GLEANER', 'GLN', UM_PASSIVE, UT_NONE, SZ_M, 5, 700, salvage=64),
     _u('PANNIER', 'PNR', UM_PASSIVE, UT_NONE, SZ_M, 3, 600, cells=2),
     _u('PRIESTHOLE', 'PRH', UM_PASSIVE, UT_NONE, SZ_L, 1, 600, flags=UF_LOOT),
     _u('WARHORN', 'WHN', UM_PASSIVE, UT_NONE, SZ_L, 2, 500, odds=(5, 4)),
@@ -2323,6 +2323,62 @@ def pod_due(thing, speed, contact):
         abs(speed) < N_.DOCK_SPEED and not contact
 
 
+# SALVAGE (RR_SIMVER 39, REGULUS-SPEC 12.10.9; the owner, 2026-12-08: "Get
+# near debris, and salvage it to add it to a stack of scrap in your hold").
+# SCR's, outside the tick, every SYSTEM frame of a run, as the pick-up: a
+# FIELD with TF_SALV whose TF_IN is set, no load's animation running, the
+# ship under the docking speed and out of contact gives a LOAD - SCRAP into
+# the hold by hold_put, WHOLE or not at all (HOLD FULL: the debris stays);
+# then RRSL_SALV (the thing + 1: EVT_SALVAGE, rrsim.salvage counts the load
+# and starts its animation) and RRSL_PSTAT 2 (the cargo's load re-derived).
+# A load is the field's size and seed, scaled by the SALVAGE BONUS - the
+# class's (MAGPIE +128/256) and GLEANER's (+64): util_terms, ONE table.
+SALV_SH = 2             # a load's base units: the field's trad >> 2 (8 -> 2, 10 -> 2, 12 -> 3)
+SALV_BIT0 = 11          # ...one more when tseed's bit 11 + k is set (k the load, 0..2)
+SV_TAKEN, SV_FULL = 1, 3
+
+
+def salvage_bonus(run):
+    """The run's ship's SALVAGE bonus /256 (util_terms: its class's and a
+    fitted GLEANER's, to 255)."""
+    sh = ship_unpack(run[run3_at('run_ship'):run3_at('run_ship') + SHIP_SIZE])
+    return util_terms(sh['cls'] if sh['cls'] < CLASS_N else 0, sh['util'])['salvage']
+
+
+def salvage_units(trad, tseed, k, bonus):
+    """A load's SCRAP: (trad >> SALV_SH) + tseed's bit SALV_BIT0 + k, times
+    (256 + bonus) / 256, rounded."""
+    u = (trad >> SALV_SH) + ((tseed >> (SALV_BIT0 + k)) & 1)
+    return (u * (256 + bonus) + 128) >> 8
+
+
+def salv_due(thing, speed, contact):
+    """Whether SCR salvages this thing now: a FIELD with salvage left
+    (TF_SALV), the player inside it (TF_IN), no load's animation running,
+    under the docking speed, out of contact - pod_due's conditions."""
+    import rrnav as N_
+    return thing.tkind == S.TK_FIELD and thing.tflags & (S.TF_SALV | S.TF_IN | S.TF_ANIM) == \
+        S.TF_SALV | S.TF_IN and abs(speed) < N_.DOCK_SPEED and not contact
+
+
+def salvage_take(run, thing):
+    """A LOAD of the field `thing` (its trad, tseed and loads taken) into the
+    hold as SCRAP, stacked by hold_put, WHOLE or not at all. -> (the new
+    saved part, SV_TAKEN | SV_FULL, units)."""
+    b = bytearray(run)
+    sh = run3_at('run_ship')
+    cls, hdmg = b[sh + 1], struct.unpack_from('<I', b, sh + 20)[0]
+    mask = CLASSES[cls]['mask'] if cls < CLASS_N else 0
+    hb = run3_at('run_hold')
+    h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(CELLS)]
+    n = salvage_units(thing.trad, thing.tseed, (thing.tflags & S.TF_LOADS) >> 3, salvage_bonus(run))
+    h2, left = hold_put(h, mask, hdmg, I_SCRAP, n)
+    if left:
+        return bytes(run), SV_FULL, n
+    b[hb:hb + 2 * CELLS] = hold_bytes(h2)
+    return bytes(b), SV_TAKEN, n
+
+
 def here_sweep(run, groups):
     """HERE follows the pod (19.10): every LIVE | POD | HERE record whose
     group has no pod thing standing (`groups`, the tloots of the area's
@@ -2477,6 +2533,58 @@ def pod_flight(cls_name, seed, ticks=400, out=None):
         with open(out, 'wb') as f:
             f.write(data)
     return data, fin, run, picked
+
+
+SALV_FIELD = dict(trad=12, tseed=0x5A35, z=250)  # the recording's field: a gunship's,
+#                                                 three loads, 125 m ahead
+SALV_SEQ = [S.IN_THR_DN] * 45                   # the ship slows to a stop inside it
+
+
+def salvage_flight(cls_name, seed, ticks=900, util=None, out=None):
+    """THE SALVAGE RECORDING (RR_SIMVER 39, tests/regulus/salvage-CLASS-sN.rrc):
+    a run's ship in a system with no enemy and a gunship's debris FIELD with
+    salvage (SALV_FIELD) ahead; it slows to a stop inside it (SALV_SEQ), and each
+    tick after SCR's rule holds (salv_due) a LOAD is taken (salvage_take:
+    EVT_SALVAGE, EVT_PSTAT) - until the field is exhausted and, its last
+    animation over, consumed. `util`: a utility fitted in slot 1 (GLEANER).
+    -> (data, the final state, the run, [(tick, units)])."""
+    cls = CLASS_NAMES.index(cls_name.upper())
+    _, run, _ = new_run(cls, 0, 0x2A17)
+    if util is not None:
+        b = bytearray(run)
+        b[run3_at('run_ship') + 25] = util
+        run = bytes(b)
+    st = S.new_system(cls_name.upper(), seed)
+    th = st.thing[0]
+    th.tkind, th.tflags, th.tsrc, th.tage = S.TK_FIELD, S.TF_SALV, 1, 200
+    th.trad, th.tseed, th.T = SALV_FIELD['trad'], SALV_FIELD['tseed'], [0, 0, SALV_FIELD['z'] << 8]
+    th.tloot = th.tmodel = 0xFF
+    th.trange = S.rlen(0, 0, SALV_FIELD['z'])
+    start = st.copy()
+    events = {2: [(S.EVT_PSTAT, rederive(run))]}
+    inputs = (SALV_SEQ + [0] * ticks)[:ticks]
+    loads = []
+    for i in range(ticks):
+        for eid, data in events.get(i, ()):
+            S.apply_event(st, eid, data)
+        S.tick(st, inputs[i])
+        if i + 1 in events:
+            continue
+        for n, t in enumerate(st.thing):
+            if salv_due(t, st.pspeed, False):
+                run2, how, u = salvage_take(run, t)
+                assert how == SV_TAKEN, how
+                run = run2
+                loads.append((i + 1, u))
+                events[i + 1] = [(S.EVT_SALVAGE, bytes([n])), (S.EVT_PSTAT, rederive(run))]
+                break
+    assert loads, 'the field was never salvaged'
+    data, fin = S.record(start, inputs, S.player_index(cls_name.upper()) << 8 | 0xFF, events=events)
+    assert S.checksum(fin) == S.checksum(st)
+    if out:
+        with open(out, 'wb') as f:
+            f.write(data)
+    return data, fin, run, loads
 
 
 INV_KEYS = {'up': 0x4800, 'down': 0x5000, 'left': 0x4B00, 'right': 0x4D00}
@@ -2710,7 +2818,20 @@ STN_NUM = dict(
     swap_pct=SWAP_PCT, swap_min=SWAP_MIN,   # a fit or a swap: 10% of the value, 25 CR at least (12.3)
     upg=UP_VALUE,                   # grade g of an upgrade costs upg x (2g - 1) at the level
     pirate=3,                       # the faction whose stations stock no jump fuel (rrnav.FACTIONS)
+    yard=150,                       # % of its ordinary sell price a RECYCLING YARD pays for
+                                    # SCRAP (19.18.12; proposed)
 )
+# THE RECYCLING YARD (19.18.12, the owner 2026-12-08: "Sell it to a station.
+# Sell it for more to a recycling yard"): a station whose name is the word
+# YARDS (rrgal.STATION_WORDS) - no draw and no generator change, so NAV's
+# scan and STN's record agree by reading the same name. It always keeps a
+# MARKET, and pays STN_NUM['yard']% of its sell price for SCRAP.
+YARD_WORD = b'YARDS'
+
+
+def is_yard(name):
+    n = name.encode('latin-1') if isinstance(name, str) else bytes(name)
+    return n[:len(YARD_WORD)] == YARD_WORD
 # the services a station does NOT offer, a bit each (the link's RRSL_SVC and
 # the record's: RRSS_*). REFUEL off is only ever the link's (a test, a later
 # TANKER's); JFUEL is the jump fuel not stocked (subspace still sold)
@@ -2785,11 +2906,14 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION')
     sd, ws = _pick2(sd, shop_weapons(tier), tier >= 2)
     sd, us = _pick2(sd, shop_utils(tier), tier >= 3)
     stock += [weapon_item(w) for w in ws] + [util_item(u) for u in us]
+    yard = is_yard(name) and poi != NO_POI
+    if yard:
+        svc &= ~SVC_MARKET              # (19.18.12) a yard always buys
     if svc & SVC_MARKET:
         stock = []
     jamt = station_jamt(seed, poi, tier, model, faction, home) if jump else 0
     return dict(seed=stseed, poi=poi, tier=tier, svc=svc, level=N_['level'][tier], stock=stock,
-                name=name, jamt=jamt, jrem=jamt)
+                name=name, jamt=jamt, jrem=jamt, yard=yard)
 
 
 def with_sold(st, sold):
@@ -2972,7 +3096,10 @@ def sell_price(st, it, value=None, arm=None):
     if it >= I_ARMOURY:
         x = item(it, arm)
         it, value = x.get('base', 0), x['value']
-    return item_price(st, it, value) * STN_NUM['sell'] // 100
+    p = item_price(st, it, value) * STN_NUM['sell'] // 100
+    if it == I_SCRAP and st.get('yard'):
+        p = p * STN_NUM['yard'] // 100      # (19.18.12) a recycling yard
+    return p
 
 
 def sell(credits, h, i, st=None, arm=None):
