@@ -1074,13 +1074,17 @@ def run_one(tag, machine):
         check(pg == 0, "%s: the title after a run shows page %d (want 0)" % (tag, pg))
         NK.key(p, "Digit2", "SLOT 2 (slot 1 holds the run just saved: CONTINUE)")
         # NEW RUN THROUGH A RETURN DOOR (REGULUS-SPEC 7.4, 18.22; RR_ABI 78):
-        # the first run's entry read STN back into M4 (rr_ckstn), and this
-        # run is a KITE (locked: debug mode takes it), so its cockpit wants
-        # the composer, which is not in M4 - rr_ckpose leaves by the return
-        # door and SHL is INITed again before the run's first save. The save
+        # this run is a KITE (locked: debug mode takes it), so its cockpit
+        # wants the composer - whose home is forgotten here (RRMB_EVICT
+        # RRM_CK: since RR_ABI 87 it stays home, so the door is the test's) -
+        # rr_ckpose leaves by the return door and SHL is INITed again before
+        # the run's first save. The save
         # must still be made and the run must still dock. Red before 78:
         # the view held under LOADING... for ever, never docked
         nr_pages(m, p, "TITLE: NEW RUN (an empty slot's first choice)", cls=1)
+        r = p.command("evict", K["RRM_CK"])
+        check(r[0] == 0, "%s: RRMB_EVICT RRM_CK (the composer's home) answered "
+              "%04X" % (tag, r[0]))
         doors0 = p.cache()["doors"]
         for k in RTYPED:
             NK.key(p, k, "a hex digit")
@@ -1101,7 +1105,7 @@ def run_one(tag, machine):
             pass
         d = p.block()
         check(p.cache(d)["doors"] > doors0 and not d["flags"] & K["RRDF_VHOLD"],
-              "%s: NEW RUN as KITE with STN in M4: the composer's RETURN DOOR "
+              "%s: NEW RUN as KITE, the composer's home forgotten: its RETURN DOOR "
               "(doors %d -> %d) and the run's first save after it (RRDF_VHOLD %s: "
               "set = LOADING... for ever)" % (tag, doors0, p.cache(d)["doors"],
                                              bool(d["flags"] & K["RRDF_VHOLD"])))
