@@ -794,12 +794,12 @@ def name(cl):
                          bpp)
 
 
-def attach(image, syms, want=0):
+def attach(image, syms, want=0, modes=CIRRUS):
     """A FRESH image (the kernel frees a detached one and loads it again),
-    ATTACHed on the model card asking for class WANT: the Card, the record
-    count and the chosen record's (x, y, bpp)."""
+    ATTACHed on the model card (MODES' list) asking for class WANT: the Card,
+    the record count and the chosen record's (x, y, bpp)."""
     card = Card(image, syms)
-    vbe = Vbe(card, CIRRUS)
+    vbe = Vbe(card, modes)
     card.call("vx_attach", cx=want)
     vbe.close()
     n = card.b("vx_nmodes")
@@ -852,6 +852,18 @@ def leg_cycle(image, syms):
     card, n, cur = attach(image, syms, want=0x80 | 2 | (2 << 2) | 0x20)
     check(cur == (800, 600, 15), "an attach asking 800x600x15 gets the 15bpp "
           "twin (got %r)" % (cur,))
+    # ...and on a card with ONE of the two depths, the other's class runs the
+    # twin at the same size (vx_find's fallback, SPEC.md 120.28.3): a 16bpp
+    # class saved before VXC_D15 on a 15bpp-only card (a Sierra HiColor DAC),
+    # and a 15bpp class carried to a 16bpp-only one - not Auto's 1024x768
+    for only, want, got in ((15, 0x10, (800, 600, 15)),
+                            (16, 0x20, (800, 600, 16))):
+        modes = tuple(m for m in CIRRUS if m[3] in (8, only))
+        card, n, cur = attach(image, syms, want=0x80 | 2 | (2 << 2) | want,
+                              modes=modes)
+        check(cur == got, "a %dbpp-only card asked for %s runs %dx%dx%d "
+              "(got %r)" % ((only, name(0x80 | 2 | (2 << 2) | want)) + got
+                            + (cur,)))
 
 
 def main():

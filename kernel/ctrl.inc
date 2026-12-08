@@ -1692,6 +1692,9 @@ cpg_open:
     push di
     CPXC cp_live
     jnc .out                    ; up already: its face stays
+%ifdef VID_EXT
+    call cp_vx_mig              ; a VE byte the driver fell back from (120.28.3)
+%endif
     call cp_wclose              ; a face an open never showed (app_launch
     xor ax, ax                  ; refused it)
     mov [cp_down], al
@@ -5818,6 +5821,44 @@ cp_vid_vxcall:
     pop bp
     pop bx
     ret
+
+; -----------------------------------------------------------------------------
+; cp_vx_mig - the VE byte moved onto the depth the driver RUNS for it (SPEC.md
+;             120.28.3): a class the card does not offer, whose depth twin
+;             (D16 <-> D15, the same size) it does, is vx_find's fallback -
+;             so the byte is rewritten to the twin once, and owed (31.8)
+; in:  nothing. out: nothing; every register kept (kentm_bp)
+;
+; A SYSTEM.CFG saved before VXC_D15 names a 15bpp-only card's 800x600 as D16;
+; the driver runs the 15bpp record and publishes ITS class, and the four
+; readers of the byte - Set Primary's greying and the compact label here, the
+; wide page's tick and its `startup' mark - compared the two and never
+; matched. One rewrite where the panel opens (and where Load attaches the
+; driver) makes them agree, instead of a twin test in each. An 8bpp or Auto
+; byte has no twin (its XOR with a class is never VXC_DMASK alone)
+; -----------------------------------------------------------------------------
+cp_vx_mig:
+    call kentm_bp               ; (VXV_INFO spends SI and DI)
+    xor bx, bx                  ; BL = the record, BH = VXC_DMASK: twin seen
+.r:
+    mov cl, bl
+    mov al, VXV_INFO
+    call cp_vid_vxcall          ; CL = record BL's class; CF = 1 past the
+    jc .end                     ; last, or no image
+    inc bx
+    xor cl, [drv_cfg+CFG_VE]
+    jz .out                     ; the byte's own class is offered: kept
+    cmp cl, VXC_DMASK
+    jne .r
+    mov bh, cl                  ; ...its depth twin is
+    jmp short .r
+.end:
+    or bh, bh
+    jz .out
+    xor [drv_cfg+CFG_VE], bh
+    call cp_wdset
+.out:
+    jmp kretm_bp
 %endif
 
 %ifdef KERN_BIG
@@ -9091,7 +9132,9 @@ cp_drv_on:
     call cp_vx_attach           ; 120.21): the row stops at drv_check, so
     jc cp_drv_ans               ; nothing else would
     call cp_vx_rearr            ; ...and a Hercules primary's OTHER display
-%endif                          ; becomes the packed one NOW (SPEC.md 120.22)
+                                ; becomes the packed one NOW (SPEC.md 120.22)
+    call cp_vx_mig              ; ...and a VE byte it fell back from (120.28.3)
+%endif
 cp_drv_ans:
     mov byte [bx+DRVR_ANS], 1   ; a click is an ANSWER, on or off: from here
                                 ; the file keeps this row's want and no sniff

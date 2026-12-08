@@ -244983,13 +244983,14 @@ mode, a card's number being the card's — stored in `SYSTEM.CFG` as **the
 fourth byte of the `VM` record** (ver 3, 4 bytes: kind, `[vid_dmode]`,
 `[vid_dlay]`, the class; `CFG_VE`). The class is **one byte**
 (`kernel/vxabi.inc`'s `VXC_*`): 0 is Auto; else bit 7 set, bits 0-1 the
-width (640, 720, 800, 1024), bits 2-3 the height (400, 480, 600, 768), bit 4
-the depth (clear 8, set 16; a 15bpp mode answers for 16). The attach takes
-it in CL and picks the offered mode matching all three - the DEEPEST of them
-when a 15bpp and a 16bpp record share the class, ties to the first (`vx_find`,
-since §135.9.1: before it the first answered, so no class reached QEMU's 0111h
-and `VXV_NEXT` cycled 0110h/0111h for ever) - falling back to Auto
-when none does — a settings disk carried to a card without that mode gets the
+width (640, 720, 800, 1024), bits 2-3 the height (400, 480, 600, 768), bits
+4-5 the depth (`00` 8, `10h` 16, `20h` 15 - `VXC_D15` since `VX_ABI_VER` 9,
+§120.28.3; before it a 15bpp mode answered for 16, the deeper of a pair
+taking the class). The attach takes it in CL and picks the offered mode
+matching all three (`vx_find`; of a mode listed twice the first) - else, for
+a 15 or 16 class, its depth twin at the same size (§120.28.3's fallback: a
+16bpp class saved on a 15bpp-only card runs the 15bpp mode) - falling back
+to Auto when none does — a settings disk carried to a card without that mode gets the
 best that card has, never a refusal (the §39.11.3 safety story, one byte
 along). `VXV_PICK` (CL = a class) chooses again at run time, and `VXV_NEXT`
 walks the offered table for the Display page.
@@ -245393,7 +245394,8 @@ beside Force Color — so **the mode choice is the row itself**: a click on
 the VESA row when it is already the pending choice **cycles the class**
 (`VXV_NEXT`: Auto, then each offered record in the card's order, then Auto)
 and rewrites the label. **Each CLASS once**: a record whose class `vx_find`
-answers with another record - a 15bpp mode beside its 16bpp twin at the same
+answers with another record - a mode the card lists twice; before
+`VXC_D15` (§120.28.3) also a 15bpp mode beside its 16bpp twin at the same
 size, the deeper naming the class - is skipped by the walk rather than
 stepped onto. Stepping onto it named the class again, `vx_find` went back to
 the twin, and on a card that lists the deep twin first (86Box's CL-GD5428:
@@ -247770,9 +247772,17 @@ packed Chain-4 via `1CEh:B0h`.)
   AX=4F05h`, which does not exist without VBE.
 - **Hibernate (`hbm_vxchk`, §120.13).** `VXV_INFO` (`CL = 0FFh`) answers
   `AX = 0` when `[vx_native]` is 1 (and `DI` = offset of the NUL-terminated
-  chip name in `VESA.DRV`'s segment). On wake, `hbm_vxchk` skips
-  `4F03h` when `AX = 0` and verifies via `int 10h AH=0Fh` that the card left
-  text mode (`AL != 3`).
+  chip name in `VESA.DRV`'s segment). On wake, `hbm_vxchk` asks the running
+  record for its native number (`VXV_INFO`'s `DI`: the driver's method tag
+  high, svgabank.inc's `VX_M_*`, the BIOS mode low) and checks it by tag:
+  S3's `4F02h` modes (tags 01h..03h, a VBE 1.0/1.1 BIOS) through the same
+  `4F03h` compare as a VBE card; a mode set by a plain `int 10h AH=00h` (tags
+  00h, 30h, 31h, 40h) by `int 10h AH=0Fh`, whose `AL` (bit 7 off) must be
+  that number - a wake on another chip whose BIOS takes the number as
+  another geometry (Cirrus' and Trident's 5Ch) is caught here; and
+  Tseng's `10F0h` and Video 7's `6F05h` (tags 10h, 11h, 20h), which have no
+  exact query this cheap, only by `AH=0Fh` not answering text mode
+  (`AL != 3`).
 - **Leaving the mode (`VX_LEAVE`, selector 18).** The OTI-077 and WD90C30/31
   15/16bpp paths (`.m_oak15`, `.m_oak16`, `.m_wd16`) put the Sierra SC11487
   DAC into HiColor by hand (`vx_dac_cmd`, which keeps the command it wrote in
@@ -247815,6 +247825,18 @@ packed Chain-4 via `1CEh:B0h`.)
   colours; falls back to 16bpp the same way, `vx_find`). Every offered `(resolution, depth)` record is now directly
   selectable and rememberable in `SYSTEM.CFG`'s `CFG_VE` byte without 16bpp
   hiding 15bpp.
+- **The fallback rewrites the saved byte once (`cp_vx_mig`, CTRL.DRV).** A
+  `CFG_VE` that took the fallback - a 16bpp class saved before `VXC_D15` on
+  a 15bpp-only card, or a 15bpp class on a 16bpp-only one - names a class
+  the card does not offer while the driver runs, and publishes, its twin's;
+  Set Primary's greying and the compact label, and the wide page's `Use mode
+  at startup` tick and `startup` mark, compared the two and never matched.
+  So where the panel opens (`cpg_open`) and where the Drivers page's Load
+  attaches the driver (`cp_drv_on`), `cp_vx_mig` walks `VXV_INFO`'s records:
+  when none has the byte's class and one has the byte XOR `VXC_DMASK`, the
+  byte becomes that class and `SYSTEM.CFG` is owed (§31.8). Its layout and
+  `SC_VER` do not move. An 8bpp or Auto byte has no twin and is never
+  touched. CTRL.DRV's bytes only.
 - **`VX_ABI_VER` 9.** The new class and `VXV_INFO`'s `AX = 0` change what an
   existing record and answer MEAN, which is §120.10's case for a step, so the
   number moved from 8 to 9 (`tools/abi.lock.json`). Unstepped, a mix attached
@@ -267530,18 +267552,17 @@ driver that answers that verb gets this page for nothing.
 Colours are named from the depth (8 → 256, 15 → 32,768, 16 → 65,536) and,
 for the planar adapters, from the kind (VGA and EGA 16, Hercules and CGA 2).
 
-**One row per CLASS, and the row is the record the class reaches.** The
-class byte (§120.2.3) does not tell a 15bpp record from a 16bpp one, so a
-card that offers both at one geometry (QEMU offers ten records: 0110h/0111h,
-0113h/0114h, 0116h/0117h are such pairs) has records no class can select.
-S8 made `vx_find` answer the DEEPEST record of a class (ties: the first), so
-that the class means "this geometry at the best depth the card has for it",
-`VXV_PICK` lands on it and `VXV_NEXT` walks each class once (before S8 it
-answered the first, and the compact page's cycle stuck on 640x480x16 for
-ever, 0110h and 0111h each naming the other's class); and this table lists
-only the records `vx_find` would answer. On QEMU that is seven rows and Auto:
-640x400, 640x480, 800x600 and 1024x768 at 256 colours, the three larger at
-65,536. Rows keep the card's order (§120.10).
+**One row per CLASS, and the row is the record the class reaches.** Since
+`VXC_D15` (§120.28.3) the class byte tells a 15bpp record from a 16bpp one,
+so a card that offers both at one geometry (QEMU offers ten records:
+0110h/0111h, 0113h/0114h, 0116h/0117h are such pairs) has a class, and a
+row, for each, and only a mode the card lists twice has a record no class
+selects: the first keeps the class, as `vx_find` answers it. On QEMU that is
+ten rows and Auto: 640x400, 640x480, 800x600 and 1024x768 at 256 colours,
+the three larger at 32,768 and at 65,536. Rows keep the card's order
+(§120.10). (Until §120.28.3 the class did not tell the two apart; S8 made
+`vx_find` answer the DEEPER of a pair so that `VXV_NEXT` walked each class
+once, and the 15bpp records had no row.)
 
 #### 135.9.2 Geometry - one layout, two window sizes
 

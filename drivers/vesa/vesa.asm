@@ -339,15 +339,15 @@ vx_encode:
 %endif
 
 ; vx_find - the offered record whose class byte is CL: out SI, or CF = 1
-;           (Auto included: it names no record). A 15bpp record answers for
-;           the 16 bit - which vx_encode's D16 already says, so a record
-;           matches when its encoding is CL's set bits (bits 5 and 6 are no
-;           field and vx_decode never read them). A record the byte cannot
-;           name matches no class. WHEN TWO MATCH - a card offering 15 and 16
-;           bits at one geometry, as QEMU's does - THE DEEPER ANSWERS, ties to
-;           the first (SPEC.md 120.2.3, 135.9.1): the first answered before,
-;           so no class reached the 16bpp record and VXV_NEXT walked the
-;           pair as each other's successor for ever
+;           (Auto included: it names no record). A record matches when
+;           vx_encode gives exactly CL's set, size and depth bits - VXC_D16
+;           for 16bpp, VXC_D15 for 15bpp (SPEC.md 120.28.3), so a card
+;           offering both at one geometry, as QEMU's does, has a class for
+;           each (bit 6 is no field). A record the byte cannot name matches
+;           no class; of two that match (a mode listed twice) the deeper,
+;           then the first, answers. NONE MATCHING, a 15 or 16 class takes
+;           its depth twin at the same size (below): the fallback that keeps
+;           a SYSTEM.CFG saved before VXC_D15 on a 15bpp-only card
 ; clobbers: ax, bx, cx, dx, si, di, flags
 vx_find:
     test cl, VXC_SET
@@ -679,15 +679,14 @@ vx_next:
     jae .none                   ; ...or Auto after the last
     push si                     ; ...SKIPPING A SHADOWED TWIN (SPEC.md
     call vx_encode              ; 120.6): a record whose class vx_find
-    call vx_find                ; answers with ANOTHER record - a 15bpp mode
-    pop ax                      ; beside its 16bpp twin, the deeper one
-    xchg ax, si                 ; naming the class - is not a step of the
-    cmp ax, si                  ; walk. Stepping onto it named the class
-    jne .walk                   ; again, vx_find went back to the twin, and
-                                ; the cycle looped between two classes for
-                                ; ever on a card that lists the deep one
-                                ; first (86Box's GD5428: 111h, 114h, 110h,
-                                ; 113h - qa-ext D4)
+    call vx_find                ; answers with ANOTHER record - a mode the
+    pop ax                      ; card lists twice; until VXC_D15 a 15bpp
+    xchg ax, si                 ; mode beside its 16bpp twin - is not a step
+    cmp ax, si                  ; of the walk. Stepping onto it named the
+    jne .walk                   ; class again, vx_find went back to the
+                                ; twin, and the cycle looped between two
+                                ; classes for ever (86Box's GD5428: 111h,
+                                ; 114h, 110h, 113h - qa-ext D4)
     call .class
     clc
     ret

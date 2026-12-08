@@ -798,11 +798,11 @@ cpv_bsel:
 ;             the selection (clamped). Spends AX..DI
 ;
 ; ONE ROW PER CLASS (SPEC.md 135.9.1): a record is a row only when it is the
-; one its class reaches - VESA.DRV's vx_find, the deepest of the class, ties
-; to the first. The records are asked in the card's order and each class
-; keeps one holder: a later record that is deeper takes the class from the
-; earlier one (whose CPV_CLS goes 0, no row), and one that is not is no row
-; itself. So every CPV_CLS left non-zero is a row's.
+; one its class reaches - VESA.DRV's vx_find. A 15bpp record's class is
+; VXC_D15 and a 16bpp one's VXC_D16 (120.28.3), so a class holds one depth
+; and only a card listing the same mode twice has two records in it; the
+; first, which vx_find answers, keeps the class and a later one is no row
+; (its CPV_CLS 0). So every CPV_CLS left non-zero is a row's.
 ; -----------------------------------------------------------------------------
 cpv_build:
     cld
