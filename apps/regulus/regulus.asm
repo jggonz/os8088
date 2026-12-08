@@ -642,24 +642,22 @@ rr_fly:
     mov byte [rr_r3id], RRM_R3DC ; VID's CGA build with it (VIDC, 13)
     mov byte [rr_vid], RRM_VIDC
 .r3:
-    cmp byte [rr_opt + RRO_DEFS], 0 ; no options file: the adapter's defaults
-    je .od                      ; (5.3) - backdrops interlaced on Hercules,
-    mov byte [rr_opt + RRO_DEFS], 0 ; whole on the colour cards
-    xor al, al
-    cmp byte [rr_r3id], RRM_R3DC ; (1bpp: R3D and R3DH, Hercules both)
-    je .o1
+    cmp byte [rr_opt + RRO_DEFS], 0 ; no options file: the machine's defaults
+    je .od                      ; (5.3), once
+    mov byte [rr_opt + RRO_DEFS], 0
+    call OSAPI_CPU_INFO         ; AL = the tier: an 8088-class machine
+    cmp al, CPU_8086            ; (8088/8086/V20/V30) takes FAST BACKDROPS and
+    mov al, 1                   ; INTERLACE on every adapter...
+    jne .o2
+    mov [rr_opt + RRO_FACET], al
+    jmp short .o1
+.o2:                            ; ...a 286 or later FULL (FACET stays 0) and
+    cmp byte [rr_r3id], RRM_R3DC ; the interlace on 1bpp alone (R3D, R3DH:
+    je .od                      ; Hercules both), whole on CGA, EGA and VGA
     cmp byte [rr_r3id], RRM_R3DP
-    je .o1
-    inc ax
+    je .od
 .o1:
     mov [rr_opt + RRO_ILACE], al
-    call OSAPI_CPU_INFO         ; AL = the tier: FAST BACKDROPS on an
-    cmp al, CPU_8086            ; 8088-class machine (8088/8086/V20/V30),
-    mov al, 0                   ; FULL on a 286 or later (5.3)
-    jne .o2
-    inc ax
-.o2:
-    mov [rr_opt + RRO_FACET], al
 .od:
     call rr_sndprobe            ; what sound there is (RRSV_SNDINFO's answer)
     mov word [rr_swseg], 0FFFFh ; no wake word until SND's INIT names one
@@ -813,6 +811,7 @@ rr_main:
     mov [rr_kn], al
     mov [rr_kc], ax             ; (the mode slots' places in the key queue:
     mov [rr_kc + 2], al         ; M1, M3, M4)
+    mov [rr_thra], al           ; (no throttle setting asked: 19.12.1)
     inc word [rr_info + RRI_DOORS]
     mov [rr_quit], al
     mov [rr_nreq], al
@@ -1126,6 +1125,59 @@ rr_input:
 .own:
     mov ah, [rr_kslot + bx]     ; (rr_slnv's offset of the owner's id)
     mov [rr_kfl], ax            ; AL = the mode's flags, AH = that offset
+    ; THE THROTTLE'S TWO SETTINGS (REGULUS-SPEC 19.12.1): A asks for 0, D for
+    ; the class's top speed, and the spine flies the throttle there - W's bit
+    ; (up) or S's (down) in the word, at the ship's own rate - until it is
+    ; reached, W or S is held, or a screen comes up (a mode with music or a
+    ; key owner: not a flying one). The simulation, a recording and the bot
+    ; see only the two held bits; the speed is last frame's (RRSI_SPEED)
+    test al, RRMF_SPKMUS | RRMF_KEYM3 | RRMF_KEYM4
+    jnz .kt0
+    test byte [rr_kmap + (RRK_STOP >> 3)], 1 << (RRK_STOP & 7)
+    jz .ka
+    mov byte [rr_thra], 1
+.ka:
+    test byte [rr_kmap + (RRK_FULL >> 3)], 1 << (RRK_FULL & 7)
+    jz .kb
+    mov byte [rr_thra], 2
+.kb:
+    test dl, RRIN_THR_UP | RRIN_THR_DN
+    jnz .kt0                    ; W or S held: the hand is on the throttle
+    mov al, [rr_thra]
+    or al, al
+    jz .kt
+    push es
+    mov es, [rr_segd + (RR_NSLOT + RRSEG_SCENE) * 2]
+    mov si, [es:RRSI + RRSI_SPEED]
+    mov cx, [es:RRSI + RRSI_SPEED + 2]
+    pop es
+    dec al                      ; (AH is rr_kfl's offset, not 0)
+    jnz .kfull
+    or si, si                   ; A: to 0, from either side
+    jz .kt0
+    mov al, RRIN_THR_DN
+    jg .kp
+    mov al, RRIN_THR_UP
+    jmp short .kp
+.kfull:
+    cmp si, cx                  ; D: to the top
+    jge .kt0
+    mov al, RRIN_THR_UP
+    or si, si                   ; (from reverse the up-bit STOPS at 0, and
+    jnz .kp                     ; that stop holds while the bit is down:
+    test byte [rr_thrw], al     ; one frame without it, then on up - rrsim
+    jz .kp                      ; thrust_rule's latch)
+    xor ax, ax
+.kp:
+    or dl, al
+    mov [rr_thrw], al
+    mov [rr_inp], dx
+    jmp short .kq
+.kt0:
+    mov byte [rr_thra], 0
+.kt:
+    mov byte [rr_thrw], 0
+.kq:
     xor cx, cx
     xchg cl, [rr_kc + bx]       ; CX = keys the owner took
     jcxz .ring
@@ -3175,7 +3227,7 @@ rr_optset:
 ; -----------------------------------------------------------------------------
 ; THE OPTIONS FILE (REGULUS-SPEC 5.3): SYSTEM\APPDATA\REGULUS.CFG on the
 ; instance's own volume (SPEC.md 19.9, apps/os88data.inc - Clear Skies' shape,
-; apps/skies/csset.inc): 'RRO', 2 and the RRO_NOPT option bytes. Read once in
+; apps/skies/csset.inc): 'RRO', 3 and the RRO_NOPT option bytes. Read once in
 ; the entry proc; written after the bracket returns when RRSV_OPTSET changed
 ; one, never inside it (a real-mode bracket on kern_mega has no file write).
 ; A file of another size or magic leaves the defaults standing; a value out
@@ -4458,7 +4510,8 @@ TOASTSTR rr_t_rbad, 'Game not saved'
 TOASTSTR rr_t_rnoap, 'No SYSTEM\APPDATA folder'
 
 rr_ofile:   db 'REGULUS.CFG', 0 ; the options (rr_oload, rr_osave)
-rr_omagic:  db 'RRO', 2         ; version 2: a version-1 file predates the 8088 FAST default (5.3)
+rr_omagic:  db 'RRO', 3         ; version 3: an older file predates the 8088's FAST
+                                ; (2) and INTERLACE (3) defaults (5.3)
 rr_oip:     db 0                ; os88data.inc's in-place stamp, REGULUS.CFG
 rr_rfile:   db 'REGULUS.SAV', 0 ; the save slots (rr_rload, RRSV_RUN: 19.7)
 rr_rip:     db 0                ; ...its in-place stamp
@@ -4583,11 +4636,10 @@ rr_keys:
     RRKEY 0x4D, RRIN_YAW_R
     RRKEY 0x10, RRIN_ROLL_L             ; Q
     RRKEY 0x12, RRIN_ROLL_R             ; E
-    RRKEY 0x1E, RRIN_THR_UP             ; A
-    RRKEY 0x2C, RRIN_THR_DN             ; Z
+    RRKEY 0x11, RRIN_THR_UP             ; W (A until 19.12.1: WASD)
+    RRKEY 0x1F, RRIN_THR_DN             ; S (Z until 19.12.1)
     RRKEY 0x39, RRIN_FIRE1              ; Space
-    RRKEY 0x1D, RRIN_FIRE2              ; Ctrl
-    RRKEY 0x2D, RRIN_FIRE2              ; X
+    RRKEY 0x1D, RRIN_FIRE2              ; Ctrl (and X, until X became SCAN)
     RRKEY 0x0F, RRIN_NEXT               ; Tab
     RRKEY 0x21, RRIN_FLARE              ; F
     RRKEY 0x31, RRIN_NAV                ; N
@@ -4595,6 +4647,10 @@ rr_keys:
     RRKEY 0x1C, RRIN_ACT                ; Enter
     RRKEY 0x30, RRIN_BURN               ; B: COURSER (RR_ABI 69; for now)
 RR_NHELD    equ ($ - rr_keys) / 4
+; THE THROTTLE'S SETTINGS (REGULUS-SPEC 19.12.1): held, read by rr_input off
+; the same map, in no input bit (rrtext.py reads these two lines too)
+RRK_STOP    equ 0x1E                    ; A: the throttle to 0
+RRK_FULL    equ 0x20                    ; D: the throttle to the top
 
 ; THE MODE TABLE (REGULUS-SPEC 15): a row is RR_NSLOT occupants (0 = leave
 ; the slot as it is), the TICK stages and the FRAME stages, each a list of
@@ -4919,6 +4975,9 @@ RRVAR rr_ckds, 2                ; THE COMPOSER'S HOME: data, code (13.2.1)
 RRVAR rr_ckcs, 2
 RRVAR rr_ckreq, 1               ; the bracket asked the door for the composer
 RRVAR rr_f7, 1                  ; F7 held at the last frame (RRDF_FPS)
+RRVAR rr_thra, 1                ; the throttle's setting asked: 0 none, 1 A
+                                ; (to 0), 2 D (to the top) - 19.12.1
+RRVAR rr_thrw, 1                ; the bit rr_input pressed for it last frame
 RRVAR rr_ckmb, RR_CKM_N * 8     ; rr_ckmsg's glyphs
 RRVAR rr_ckmv, 1                ; rr_ckon drew it (rr_ckoff takes it off)
 RRVAR rr_tfail, 1               ; a topic this door could not read (19.11)

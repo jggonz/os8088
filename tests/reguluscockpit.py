@@ -494,7 +494,7 @@ def settle_read(ck, ok, tries=40):
 
 
 def stop(m, p):
-    """Z held to a stop (the thrust latch stops it at 0, 12.9), so a range
+    """S held to a stop (the thrust latch stops it at 0, 12.9), so a range
     stands still and RNG's text can be compared with it."""
     stl = p.block()["segs"]["STATE"] << 4
 
@@ -505,7 +505,7 @@ def stop(m, p):
     m.run()
     if v == 0:                      # (stopped already: a held key would go on)
         return
-    k = "KeyZ" if v > 0 else "KeyA"
+    k = "KeyS" if v > 0 else "KeyW"
     m.key(k, down=True, up=False)
     try:
         M.until(m, lambda mm: speed(mm) == 0, "a stop (from %d)" % v, guest=20.0)
@@ -604,7 +604,7 @@ def scan_fight(m, p, tag, adapter, npg, ck):
     card = Card(m, adapter) if adapter != "p16" else None      # not a NEW threat)
     bx, by, bw, bh = RP.form_box("herc" if adapter == "herc" else "lo")
     g0 = NK.geom_gen(m, p)
-    key(p, "KeyS")
+    key(p, "KeyX")
     M.until(m, lambda mm: NK.panel(mm, p)[0] == 1, "the compact scan", guest=10.0)
     p.wait_ticks(6)
     c = NK.panel(m, p)
@@ -628,13 +628,13 @@ def scan_fight(m, p, tag, adapter, npg, ck):
                if card.pixels(pg, bx, by, bw, bh) != form[pg]]
         check(not bad, "%s: the compact scan's block differs after the lock and the "
               "missile on page(s) %r - an instrument under it drawn over it" % (tag, bad))
-    key(p, "KeyS")
+    key(p, "KeyX")
     p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the full scan (PANEL)", 20.0)
     p.wait_ticks(10)
     c = NK.panel(m, p)
     check(c[0] == 1, "%s: the second S opened the full scan and took the compact one "
           "down (RRSI_CONS %d)" % (tag, c[0]))
-    key(p, "KeyS")
+    key(p, "KeyX")
     p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the full scan", 20.0)
     bad = []
     m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": frame_end()}])
@@ -870,12 +870,12 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
               and all(q["dot"] != dot0 and q["dot"] == pg[0]["dot"] for q in pg),
               "%s: a turn and the scanner's dot by page %r (was %r): it must "
               "move, to one place on every page" % (tag, [q["dot"] for q in pg], dot0))
-        m.key("KeyZ", down=True, up=False)      # astern, away from the field
+        m.key("KeyS", down=True, up=False)      # astern, away from the field
         p.wait_ticks(40)
-        m.key("KeyZ", down=False, up=True)
-        m.key("KeyA", down=True, up=False)      # ...and back to a stop
+        m.key("KeyS", down=False, up=True)
+        m.key("KeyW", down=True, up=False)      # ...and back to a stop
         p.wait_ticks(30)
-        m.key("KeyA", down=False, up=True)
+        m.key("KeyW", down=False, up=True)
         st, fl, rng2, pg = settle_read(ck, lambda st, fl, rng, pg: st.pspeed == 0
                                        and want(st, fl, rng, pg))
         check(fl & K["RRSIF_FIELD"] and rng2 == st.thing[0].trange and rng2 > rng1

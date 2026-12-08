@@ -491,6 +491,9 @@ def main():
              "(RRO_NOFACE %d)" % o[K["RRO_NOFACE"]])
         want(o[K["RRO_FACET"]] == 0, "4. FULL backdrops on a 286 or later (Bochs's 386: "
              "OSAPI_CPU_INFO past CPU_8086, REGULUS-SPEC 5.3) - RRO_FACET %d" % o[K["RRO_FACET"]])
+        want(o[K["RRO_ILACE"]] == 0, "4. the backdrop WHOLE on a 286 or later's VGA (the "
+             "interlace defaults on there on Hercules alone, REGULUS-SPEC 5.3) - RRO_ILACE %d"
+             % o[K["RRO_ILACE"]])
 
         # --- 5. fly: keys held --------------------------------------------
         box.xd("keydown", "Left", "keydown", "space")

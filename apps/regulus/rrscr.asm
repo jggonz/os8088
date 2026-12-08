@@ -313,8 +313,8 @@ nv_mpt      equ nv_mrw + 1
 nv_mil      equ nv_mpt + 1
 nv_pc       equ nv_mil + 1
 nv_pxor     equ nv_pc + 1
-nv_pad      equ nv_pxor + 1
-nv_bmask    equ nv_pad + 1
+nv_lovr     equ nv_pxor + 1      ; the overlay bit at nv_cupd's last frame (17.12.6)
+nv_bmask    equ nv_lovr + 1
 nv_stride   equ nv_bmask + 2
 nv_pg0      equ nv_stride + 2
 nv_pg1      equ nv_pg0 + 2

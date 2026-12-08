@@ -486,7 +486,7 @@ def use(tag, machine, seed=0x1234):
             if (sel != 0xFF and sel != hi and len(kinds) < 4
                     and sy["pois"][sel]["kind"] not in kinds):
                 kinds.add(sy["pois"][sel]["kind"])
-                NK.key(p, "KeyS", "S: a deep scan")
+                NK.key(p, "KeyX", "X: a deep scan")
                 try:
                     p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the deep scan", 10.0)
                     p.wait_ticks(10)
@@ -593,7 +593,7 @@ def forms_one(tag, machine, seed=FORMSEED):
                 nv = NK.hold(m, p, "Tab", lambda v, b=b: v.sel != b, "Tab to step on")
             if not check(nv.sel == i, "%s: Tab never reached %s" % (tag, sy["pois"][i]["name"])):
                 continue
-            NK.key(p, "KeyS", "S: a deep scan")
+            NK.key(p, "KeyX", "X: a deep scan")
             p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the deep scan", 10.0)
             p.wait_ticks(10)
             now = NK.nav_now(m, p).sel
@@ -661,6 +661,12 @@ def forms_one(tag, machine, seed=FORMSEED):
               "%s: an 8088 with no options file: RRO_FACET %d (want 1), RRO_DEFS %d, the "
               "packet's RRSF_FACET %s - FAST BACKDROPS is the 8088-class default (5.3)"
               % (tag, o[K["RRO_FACET"]], o[K["RRO_DEFS"]], bool(fl & K["RRSF_FACET"])))
+        # ...and INTERLACE ON on every adapter (5.3, the same day's later
+        # default): the record's byte and the packet's RRSF_ILACE
+        check(o[K["RRO_ILACE"]] == 1 and fl & K["RRSF_ILACE"],
+              "%s: an 8088 with no options file: RRO_ILACE %d (want 1), the packet's "
+              "RRSF_ILACE %s - INTERLACE is the 8088-class default on every adapter (5.3)"
+              % (tag, o[K["RRO_ILACE"]], bool(fl & K["RRSF_ILACE"])))
         p.wait_ticks(6)
         RF.shot(m, tag, "f2-jump-%d" % dest)
         M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the jump to end", guest=120.0)
@@ -1709,11 +1715,11 @@ def through(m, p, tag, g, at, sy, gi, jumps, what):
     finally:
         m.run()
     d0, c0 = p.block(), int(m.status().get("cycles", 0))
-    m.key("KeyA", down=True, up=False)
+    m.key("KeyW", down=True, up=False)
     try:
         p.wait(lambda d: d["mode"] == LANE, "the lane through the ring", 30.0)
     finally:
-        m.key("KeyA", down=False, up=True)
+        m.key("KeyW", down=False, up=True)
     c1, d1 = int(m.status().get("cycles", 0)), p.block()
     gs = (c1 - c0) / M.GUEST_HZ         # (the passage's own clock: a frame
     print("regulusgen: %s: %s: the passage %.2f guest s, %d ticks (%.1f a second; the clock's "
@@ -1836,11 +1842,11 @@ def map_one(tag, machine, full=False):
                 seg = p.block()["segs"]["STATE"]
                 return struct.unpack("<h", bytes(m2.read((seg << 4) + S.offs_of("pspeed"), 2)))[0]
             return abs(M.heap_read(mm, rd, "pspeed")) < 256
-        m.key("KeyZ", down=True, up=False)      # Z held: the throttle down (an offer
+        m.key("KeyS", down=True, up=False)      # S held: the throttle down (an offer
         try:                                    # wants under DOCK_SPEED)
             M.until(m, slow, "the ship slowed", guest=30.0, poll=0.05)
         finally:
-            m.key("KeyZ", down=False, up=True)
+            m.key("KeyS", down=False, up=True)
         p.wait_ticks(4)
         pos = (40, -20, 450)
         lr = S.rlen(*pos)
@@ -1885,11 +1891,11 @@ def map_one(tag, machine, full=False):
         jumps = 1
         to, vsy, vgate = through(m, p, tag, g, at, sy, gi, jumps, "home-ring")
         # STRAIGHT ON from the arrival gate does not re-enter it
-        m.key("KeyA", down=True, up=False)
+        m.key("KeyW", down=True, up=False)
         try:
             p.wait_ticks(80)
         finally:
-            m.key("KeyA", down=False, up=True)
+            m.key("KeyW", down=False, up=True)
         st, nv, d, raw = NK.whole(m, p)
         check(d["mode"] == SYSM and nv.mode == N.NM_AREA and nv.lane == 0xFF
               and raw[K["RRST_RUN"] + K["RRRN_NODE"]] == to and st.L[2] < 0,

@@ -820,9 +820,25 @@ nv_ptitle:
 ; the overlay is no longer in effect or the crosshair has left it (COS_KEEP),
 ; a fight's after 8 s or with the contact gone - NO threat closes it, not a
 ; lock, a missile or a hit (REGULUS-SPEC 17.12.2; the owner 2026-12-08). Up, a POI's, when the overlay is in effect and the
-; crosshair is on the selection (COS_PICK) and it was not put away by hand
+; crosshair is on the selection (COS_PICK) and it was not put away by hand.
+; NAV MODE ENTERED (the overlay rose since the last frame: 17.12.6) puts a
+; compact SCAN away - every kind but a hail's (a COMM)
 nv_cupd:
     mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:NV + NVB_FLAGS]
+    and al, NVF_OVERLAY
+    xchg al, [nv_lovr]
+    cmp al, [nv_lovr]
+    jae .n0                     ; (not risen)
+    mov al, [nv_pkind]
+    cmp al, RRT_TK_HAIL         ; POI 1, SHIP 2: a scan
+    jb .n1
+    cmp al, RRT_TK_POD          ; HAIL, PIRATE, TPL: a comm, kept; POD,
+    jb .n0                      ; FIELD: a scan
+.n1:
+    call nv_cclose              ; (nothing unless a console form is up)
+    mov es, [rr_ctx + RRC_STATE]
+.n0:
     mov bl, [es:NV + NVB_SEL]
     cmp bl, [nv_pdis]
     je .d0
@@ -1030,7 +1046,8 @@ nv_sting:
     ret
 
 ; =============================================================================
-; THE KEYS (17.5): S, C, M, I, H, R, G, Esc in SYSTEM; the screens' own
+; THE KEYS (17.5): X (SCAN: S until 19.12.1), C, M, I, H, R, G, Esc in SYSTEM;
+; the screens' own
 ; =============================================================================
 
 ; nv_ksys - AX = a key in SYSTEM
@@ -1048,7 +1065,7 @@ nv_ksys:
     ret
 .l:
     and al, 0DFh
-    cmp al, 'S'
+    cmp al, 'X'                 ; X: SCAN (S until WASD, 19.12.1)
     je nv_kscan
     cmp al, 'C'
     je nv_kcomm
@@ -1108,7 +1125,7 @@ nv_jammed:
     pop ax
     ret
 
-; nv_kscan - S (THE S RULE, REGULUS-SPEC 17.12.2, 17.12.3): a fight's
+; nv_kscan - X, the scan key (S until 19.12.1; THE S RULE, REGULUS-SPEC 17.12.2, 17.12.3): a fight's
 ; console form up: its FULL scan; a pod's or a hail's: down. In contact: the
 ; enemy's class, in the situation SCAN_FIGHT. Out of contact: a POI's compact
 ; scan up - that POI's DEEP scan (SCAN_DEEP); else THE POD the scanner shows
@@ -1275,7 +1292,7 @@ nv_kcomm:
 .x:
     ret
 
-; nv_kpanel - AX = a key in the VIEWFINDER: S, C or Esc close it; the
+; nv_kpanel - AX = a key in the VIEWFINDER: X (the scan key), C or Esc close it; the
 ; arrows and PgUp, PgDn page its text - or, with options, Up and Down move
 ; the choice; Enter takes it
 nv_kpanel:
@@ -1283,7 +1300,7 @@ nv_kpanel:
     je nv_vclose
     mov bl, al
     and bl, 0DFh
-    cmp bl, 'S'
+    cmp bl, 'X'
     je nv_vclose
     cmp bl, 'C'
     je nv_vclose

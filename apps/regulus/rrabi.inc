@@ -1693,7 +1693,7 @@ RRO_NOPT        equ 8           ; the option bytes (all 8 used: RR_ABI 40)
 RRO_GEN         equ 8           ; db bumped by every RRSV_OPTSET
 RRO_DIRTY       equ 9           ; db 1: changed since the file was read/written
 RRO_DEFS        equ 10          ; db 1: no file - the door sets the adapter's
-                                ;   defaults (interlace on Hercules alone)
+                                ;   defaults (5.3: by processor and adapter)
 RRO_SIZE        equ 12
 RRO_NUSED       equ 8
 ; THE SAVE DIRECTORY (REGULUS-SPEC 19.7, RR_ABI 40): right after the
@@ -1835,10 +1835,10 @@ RRIN_YAW_L      equ 0x0004      ; Left arrow
 RRIN_YAW_R      equ 0x0008      ; Right arrow
 RRIN_ROLL_L     equ 0x0010      ; Q
 RRIN_ROLL_R     equ 0x0020      ; E
-RRIN_THR_UP     equ 0x0040      ; A
-RRIN_THR_DN     equ 0x0080      ; Z
+RRIN_THR_UP     equ 0x0040      ; W (A until REGULUS-SPEC 19.12.1)
+RRIN_THR_DN     equ 0x0080      ; S (Z until 19.12.1)
 RRIN_FIRE1      equ 0x0100      ; Space: the PRIMARY (mount 0)
-RRIN_FIRE2      equ 0x0200      ; Ctrl or X: the ALT (mount 1; a missile)
+RRIN_FIRE2      equ 0x0200      ; Ctrl: the ALT (mount 1; a missile; X too until 19.12.1)
 RRIN_NEXT       equ 0x0400      ; Tab: next target
 RRIN_FLARE      equ 0x0800      ; F: drop a flare
 RRIN_NAV        equ 0x1000      ; N: Subspace Navigation on and off

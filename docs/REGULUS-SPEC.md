@@ -651,34 +651,44 @@ them).
 
 **The defaults**, with no file: the image's - interlace off, 16 particles,
 FULL backdrops (`RRO_FACET` 0), sound and music on, `RRO_DEFS` 1 - and the
-door, once, makes **the interlace ON when the machine draws 1bpp** (the R3D
-build is `RRM_R3D`: Hercules) and **FAST BACKDROPS ON when the processor is
-8088-class** (2026-12-08, no `RR_ABI` step: the record's layout is
-unchanged; the owner's *"fast the default for 8088 class and then the full
-forms for 286+"*) - `OSAPI_CPU_INFO`
-answers AL = `CPU_8086` (tier 0: an 8088, an 8086, a V20 or V30, which set
-`CPU_F_NEC` in AH and stay tier 0); `CPU_286` and `CPU_386` keep FULL, and so
-does every kern_mega machine, which is 286 or later - and clears `RRO_DEFS`.
+door, once, asks `OSAPI_CPU_INFO` for the tier and sets:
+
+| processor | `RRO_FACET` (FAST BACKDROPS) | `RRO_ILACE` (INTERLACE) |
+|---|---|---|
+| **8088-class** (AL = `CPU_8086`) | **ON** | **ON on every adapter** - CGA, EGA, VGA and Hercules |
+| **286 or later** (`CPU_286`, `CPU_386`; every kern_mega machine) | off (FULL) | **ON when the machine draws 1bpp** (the R3D build is `RRM_R3D` or `RRM_R3DH`: Hercules, alone or beside a colour card), off on CGA (`RRM_R3DC`) and on EGA/VGA (`RRM_R3DP`) |
+
+- and clears `RRO_DEFS`. FAST on an 8088 is 2026-12-08's (the owner's
+*"fast the default for 8088 class and then the full forms for 286+"*);
+INTERLACE on an 8088's colour card is the same day's later one (*"Lets set
+interlaced on by default for CGA/VGA 8088 as well. It looks fine, and it
+does give a bit of a speed boost. 286+ can keep solid by default"*): a 286
+or later keeps the rule it always had, interlace on Hercules alone. Neither
+moved `RR_ABI`: the record's layout is unchanged. `CPU_8086` is tier 0: an
+8088, an 8086, a V20 or V30 (which set `CPU_F_NEC` in AH and stay tier 0).
 The tier is the API's only processor answer; it says nothing of the clock,
-so a fast 8086 (an 8 MHz Turbo XT) gets FAST too, and its player turns F4
-off. A default is not a change: it marks nothing for the file. A file, once
-written, holds the player's choice for every adapter and processor the game
-later meets - so an 8088 that presses F4 to FULL keeps FULL. **A file
-written before this default is NOT one**: its `RRO_FACET` byte is 0 whether
-the player chose FULL or never touched F4, so the file VERSION moved to
-`'RRO', 2` (2026-12-08, the owner's *"it's in development, versions don't
-matter yet"*) and a version-1 file is refused like any other of the wrong
-magic - the defaults stand, this default with them, until the player's
-next option change writes a version-2 file. What that costs the player of
-an older build is every option at once: the interlace, the dust, sound,
-music, the portraits and the selected save slot (19.7: slot 1 again) come
-back as the defaults; the slots themselves (`REGULUS.SAV`) are untouched.
-The bump is one byte of the image (`rr_omagic`'s fourth) and no
-instruction; `RR_ABI` does not move, the record's layout being unchanged.
+so a fast 8086 (an 8 MHz Turbo XT) gets both too, and its player turns F1
+and F4 off. A default is not a change: it marks nothing for the file. A
+file, once written, holds the player's choice for every adapter and
+processor the game later meets - so an 8088 that presses F4 to FULL keeps
+FULL. **A file written before a default moved is NOT one**: its byte is 0
+whether the player chose off or never touched the key, so each such default
+moved the file VERSION and a file of an older version is refused like any
+other of the wrong magic - the defaults stand, the new one with them, until
+the player's next option change writes a current file. `'RRO', 2` came with
+FAST BACKDROPS (2026-12-08, the owner's *"it's in development, versions
+don't matter yet"*) and **`'RRO', 3`** with the 8088's interlace (the same
+day, the owner's *"Old settings files do not matter, we're still in
+development having never released"*). What that costs the player of an
+older build is every option at once: the interlace, the dust, sound, music,
+the portraits and the selected save slot (19.7: slot 1 again) come back as
+the defaults; the slots themselves (`REGULUS.SAV`) are untouched. Each bump
+is one byte of the image (`rr_omagic`'s fourth) and no instruction;
+`RR_ABI` does not move.
 
 **The file** is `SYSTEM\APPDATA\REGULUS.CFG` on the instance's own volume
 (SPEC.md 19.9), through `apps/os88data.inc` - Clear Skies' shape
-(`apps/skies/csset.inc`, SPEC.md 88.13.9): 12 bytes, `'RRO', 2` and the
+(`apps/skies/csset.inc`, SPEC.md 88.13.9): 12 bytes, `'RRO', 3` and the
 eight option bytes. **Read once, in the entry proc** (`rr_oload`): a file of
 another size or magic leaves the defaults standing, a value over 1 is
 clamped to 1, and a good file clears `RRO_DEFS`. **Written after
@@ -1212,7 +1222,7 @@ Hercules, 144 on CGA. The levers, each measured in this scene:
 | 4 nebula blobs, not 6, shifted once in FLT | W1.FRAME -7k, transform -5k on a nebula frame | a smaller cluster | ADOPTED |
 | W's re-orthonormalisation every 4th frame | W1.FRAME -1.7k on every frame | none (drift is cosmetic and slow) | ADOPTED |
 | (a) a hard size cap | the separation rule (12.6) already caps a planet at 7.2 degrees: 66 x 102 px on Hercules, 40 x 48 on CGA; the polygon path costs ~1,000 an edge plus ~430-800 a row and VID ~45 a row + 40 a word for its rectangle, so each 10 rows off a planet are ~10k on Hercules | smaller bodies | the rule is the cap; `DISC_RMAX` 127 is the structural one |
-| (b) interlace: even rows only (11.3.1) | measured (the options table below): the frame -9.1k at the mean and -28k in the worst tenth on Hercules in a planet frame (raster -3.8k / -15k, erase -1.8k / -9k, present -3.8k / -10k), -7.0k / -23k in a nebula frame; CGA -5.8k / -15k and -3.9k / -14k; VGA -9.3k / -20k and -6.4k / -7k (its present is the flip's wait). About half the prediction at the mean: the rows are a quarter of the backdrop's raster there, not three quarters - the discs' set-up (the N-gon's vertices, a planet's two polygons, their edges) is the rest, and a skipped row still costs its ~60-cycle step | scan-lined bodies: a dotted grid on Hercules' dither, stripes on the colour cards' solid colours | ADOPTED as an OPTION (5.3, F1): on by default on Hercules, off on CGA, EGA and VGA |
+| (b) interlace: even rows only (11.3.1) | measured (the options table below): the frame -9.1k at the mean and -28k in the worst tenth on Hercules in a planet frame (raster -3.8k / -15k, erase -1.8k / -9k, present -3.8k / -10k), -7.0k / -23k in a nebula frame; CGA -5.8k / -15k and -3.9k / -14k; VGA -9.3k / -20k and -6.4k / -7k (its present is the flip's wait). About half the prediction at the mean: the rows are a quarter of the backdrop's raster there, not three quarters - the discs' set-up (the N-gon's vertices, a planet's two polygons, their edges) is the rest, and a skipped row still costs its ~60-cycle step | scan-lined bodies: a dotted grid on Hercules' dither, stripes on the colour cards' solid colours | ADOPTED as an OPTION (5.3, F1): on by default on Hercules; on CGA, EGA and VGA on by default on an 8088-class machine (2026-12-08) and off on a 286 or later |
 | (c) scroll-friendly spans | the interior a moving disc keeps saves bytes, not rows; a row costs ~430+ while a byte costs 28-41, so two edge spans cost MORE than the one span they replace | none | REJECTED by the arithmetic |
 | (d) no backdrop under the ship | the same: rows split, bytes saved, ~3-5k at best | none | REJECTED |
 | (e) 12 dust particles, not 16 (`FL_NDUST12`) | measured (the options table below): -8.0k Hercules, -7.8k CGA, -4.6k VGA at the mean with no backdrop (the dust step -4.8k, its plot -0.6k, the rest in erase, list and present), -7.2k to -7.6k on a planet frame; the worst tenth -5k to -11k | fewer stars | ADOPTED as an OPTION (5.3, F2): 16 by default everywhere |
@@ -1313,7 +1323,9 @@ colour card, and the CGA, are unchanged (R3D and R3DC are their old images).
 **Both together: where the bad scene stands** (the tree with the pages AND
 5.4's options, `rrbench.py all`, the same 240 frames; one pass, one kernel).
 Thousands of cycles a frame, mean / worst 10%; **bold** is the adapter's
-DEFAULT (the interlace on a Hercules, every option off on the colour cards):
+DEFAULT when it was measured (the interlace on a Hercules, every option off
+on the colour cards; an 8088's colour card defaults to the interlace since
+2026-12-08, 5.3):
 
 | adapter | backdrop | options off | interlace | 12 dust | both | target |
 |---|---|---|---|---|---|---|
@@ -1548,7 +1560,8 @@ tables, `R3_NSITE` 208 (203 sites in R3DH/R3DC, 191 R3DK) and 168 on R3DP
 (143); R3DP -127; rrvp +79; rrflt +42; rrshl +40; the spine +3.
 
 **Proposed and declined** (LOOK, with screenshots, the owner's answers):
-interlace on by default (it is an option already, F1); ships at 7/8 size
+interlace on by default (it is an option already, F1; LATER ADOPTED on an
+8088-class machine's every adapter, 2026-12-08, 5.3); ships at 7/8 size
 (the ships are the game); meshes interlaced (see-through). **Rejected on
 measurement**: a whole-box backdrop writer (+120k), long-row `rep stosw`
 (+2.7k), a four-phase Hercules unroll and a four-row unroll, an
@@ -4340,8 +4353,8 @@ table `rr_keys`; `tools/rrsim.py`'s `IN_*` are the same bits.
 | 0, 1 | `PITCH_UP`, `PITCH_DN` | Down arrow (the stick pulled back: nose up), Up arrow |
 | 2, 3 | `YAW_L`, `YAW_R` | Left, Right arrows |
 | 4, 5 | `ROLL_L`, `ROLL_R` | Q, E |
-| 6, 7 | `THR_UP`, `THR_DN` | A, Z: thrust up, down. The speed stops at 0 on the way through, and a new press goes on (12.9) |
-| 8, 9 | `FIRE1`, `FIRE2` | Space: the PRIMARY mount; Ctrl or X: the ALT mount (12.7) |
+| 6, 7 | `THR_UP`, `THR_DN` | W, S (A, Z until 19.12.1): thrust up, down. The speed stops at 0 on the way through, and a new press goes on (12.9). A and D set the throttle to 0 or the top by pressing these same bits for the player (19.12.1) |
+| 8, 9 | `FIRE1`, `FIRE2` | Space: the PRIMARY mount; Ctrl (and X until 19.12.1): the ALT mount (12.7) |
 | 10 | `NEXT` | Tab (no effect with one enemy) |
 | 11 | `FLARE` | F: drop a flare (12.7) |
 | 12 | `NAV` | N: Subspace Navigation on and off (17.6) |
@@ -10593,9 +10606,9 @@ key queue (6.2); they change no simulation state and are in no recording.
 | Down, Up arrows | held, bits 0, 1 | pitch up, down | FLT |
 | Left, Right arrows | held, bits 2, 3 | yaw | FLT |
 | Q, E | held, bits 4, 5 | roll | FLT |
-| A, Z | held, bits 6, 7 | thrust up, down; a hold stops at 0, a new press goes on into reverse or forward (12.9) | FLT |
+| W, S (A, Z until 19.12.1) | held, bits 6, 7 | thrust up, down; A and D: the throttle to 0, to the top (19.12.1); a hold stops at 0, a new press goes on into reverse or forward (12.9) | FLT |
 | Space | held, bit 8 | the primary mount | FLT |
-| Ctrl, X | held, bit 9 | the alt mount | FLT |
+| Ctrl (X too until 19.12.1) | held, bit 9 | the alt mount | FLT |
 | Tab | held, bit 10 | next target; with no enemy in contact and the overlay on, the next POI (17.6) | FLT; NAV |
 | F | held, bit 11 | a flare | FLT |
 | **N** | held, bit 12 | Subspace Navigation on and off | NAV's tick, on the press |
@@ -10603,7 +10616,7 @@ key queue (6.2); they change no simulation state and are in no recording.
 | **Enter** | held, bit 14 | the interaction on offer (the overlay off: 17.10); not a wreck's or a belt's since `RR_ABI` 96 (R's: 12.10.10) | NAV's tick, on the press |
 | **R** | typed | SALVAGE (`RR_ABI` 96, 12.10.10): a debris field's load, else here's wreck salvaged or belt mined; the line offers it | SCR |
 | **M** | typed | the system map (out of contact; NAV OFFLINE in it), and back; on the map **J** or **Enter** engages its choice (17.12.1) | SCR (17.21) |
-| **S** | typed | SCAN (17.12.2, the owner's S rule): a COMPACT scan up by itself (a POI's) - the FULL scan in the VIEWFINDER over it; in contact with none up - the enemy's COMPACT scan (the right block), and the next S its FULL scan; out of contact with none up - the selection's FULL scan; in the viewfinder: closes it, and a compact scan that stood under it is the panel again | NAV |
+| **X** (S until 19.12.1) | typed | SCAN (17.12.2, the owner's S rule): a COMPACT scan up by itself (a POI's) - the FULL scan in the VIEWFINDER over it; in contact with none up - the enemy's COMPACT scan (the right block), and the next S its FULL scan; out of contact with none up - the selection's FULL scan; in the viewfinder: closes it, and a compact scan that stood under it is the panel again | NAV |
 | **C** | typed | answer the raised hail; with none, hail here's station - the panel (17.12); a hail's console form or the viewfinder: closes it | NAV |
 | Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: move the choice; in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
 | Esc | typed | in a fight or a system: back to SETUP - a RUN's system saves the run and goes to the TITLE (18.22); in the map, a docked screen or a panel: closes it first (a console form's Esc is NAV's: `RRSP_HOLD` keeps it from SHL) | SHL; NAV where the queue is its own |
@@ -12333,9 +12346,10 @@ a fight, a Skirmish, the viewfinder and a form up are unchanged):
    S rule's grammar for a fight (compact first, full second), and the
    owner's *"nav/non-viewfinder scans only take the right panel"*. It
    closes after `NVP_CTIME` (8 s, the pod's and a fight's time), by S (to
-   the full) or Esc, or at a mode set - not by the overlay, which is what
-   closes a nav-mode POI form: a POI form whose POI is `HERE` is the local
-   scan (HERE is never the selection, so the test is one compare).
+   the full) or Esc, at a mode set, or - *amended by 17.12.6* - by
+   ENTERING nav mode; not by the overlay's being on, which is what closes a
+   nav-mode POI form: a POI form whose POI is `HERE` is the local scan (HERE
+   is never the selection, so the test is one compare).
 4. **Out of nav mode, nowhere** (in a jump, or an area with no POI): the
    selection's full scan, as before.
 
@@ -12523,6 +12537,41 @@ Checked by `t_regulus_drop` (`nv_flive` against `rrship.field_lines` for
 every class, four fits, three radii, seven seeds and every loads count,
 red with `rl_csalv` zeroed; `nv_hrng` against `rrnav.here_range`) and
 `regulus-pod` (its legs 2b, 4b and 7) on CGA, a lone Hercules and mode 0Dh.
+
+#### 17.12.6 Entering nav mode puts a compact scan away (2026-12-08)
+
+The owner: *"When you have a quickscan of a local location up and go into
+nav mode, close the quickscan please."*
+
+**The rule**: the frame after the overlay RISES (N in an area, out of
+contact: `NVF_OVERLAY` 0 -> 1), a compact SCAN that is up is put away -
+`nv_cclose`, the right block's pixels put back from the save-under once and
+`RRSI_CONS` 0, exactly Esc's close. It covers every compact scan, not only
+the local thing's: the LOCAL thing's (17.12.3), a POD's and a DEBRIS
+FIELD's (17.12.5) - the three that open out of nav mode - and, by the same
+test, a SHIP's. A ship's cannot meet it in play (N in contact is refused,
+`NVRF_OFFLINE`; a Skirmish has no overlay), so it costs nothing to include
+and the rule reads as one sentence: *nav mode takes the panel*. A HAIL's
+console form (a COMM: `RRT_TK_HAIL`, `RRT_TK_PIRATE`, a template's) is not
+a scan and stays.
+
+**Nothing brings it back.** These three scans open only by S (none by
+itself), so leaving nav mode again (N) shows the panel; a nav-mode POI form
+is the selection's and opens by the dwell as before (17.12.2). A pod's scan
+asked for IN nav mode (no selection, 17.12.5) is not closed: the rise is
+the test, not the overlay's state.
+
+**How**: SCR's `nv_cupd` keeps the overlay bit of its last frame in
+`nv_lovr` (the byte that padded `nv_bmask` to a word: no bss) and, when it
+rose, closes a console form whose kind is not a hail's. Leaving nav mode
+needs nothing new: a nav-mode POI form already closes when the overlay is
+no longer in effect.
+
+**Bytes**: SCR +34 of image (23,163 -> 23,197), 0 of bss; slot M3 622
+bytes idle after it. VID, VP, NAV, FLT 0. Cycles: a read, an exchange and a
+compare a frame. Held by `regulusnavkeys`, `reguluscockpit` and
+`regulus-pod` (the scans' rows) unchanged; no row yet presses N over a
+local scan.
 
 #### 17.12.1 The map and the dock screen (Wave N6)
 
@@ -17865,7 +17914,59 @@ record's 496 is held with it: `rrtext.py`). No interface moves:
 | Shift+F10 | everywhere | the debugger; turns debug mode on for the session | as today |
 
 Flight's held letters stay Q, E, A, Z, X, F; the typed ones N, J, M, S, C,
-G, and now P, I, H - all listed for the keyboard rework.
+G, and now P, I, H - all listed for the keyboard rework. *(Superseded in
+part by 19.12.1: W, S, A, D, Ctrl held; X the scan.)*
+
+#### 19.12.1 WASD: the throttle (2026-12-08; `RR_ABI` and `RR_SIMVER` unchanged)
+
+The owner (2026-12-08): *"WASD - W increase throttle, S decrease throttle.
+A 0 throttle. D max throttle for a start"*, and *"X is likely for scan"*.
+The first step of the keyboard rework; the whole proposal is
+`docs/plans/REGULUS-KEYMAP.md`, and nothing else moves until the owner has
+read it.
+
+| key | was | is | whose |
+|---|---|---|---|
+| W | (nothing) | held, bit 6 `THR_UP`: the throttle up | `rr_keys` |
+| S | typed: SCAN | held, bit 7 `THR_DN`: the throttle down | `rr_keys` |
+| A | held, bit 6: thrust up | held, in NO bit: the throttle to 0 | the spine (`RRK_STOP`) |
+| D | (nothing in flight) | held, in NO bit: the throttle to the top | the spine (`RRK_FULL`) |
+| X | held, bit 9: the alt mount (with Ctrl) | typed: SCAN - every place S scanned: SYSTEM (`nv_ksys`), the viewfinder's close (`nv_kpanel`), a Skirmish's scan (SHL, `RRSL_SSCAN`); the feet `X:CLOSE`, `X:FULL SCAN` | SCR, SHL |
+| Z | held, bit 7: thrust down | nothing | - |
+| Ctrl | held, bit 9 | held, bit 9 (now alone) | `rr_keys` |
+
+**A and D are not simulation bits.** The input word's sixteen bits are all
+taken, so the two settings are the SPINE's: `rr_input` reads A and D off the
+same key map (scancodes `RRK_STOP` 1Eh, `RRK_FULL` 20h, beside `rr_keys`)
+and keeps a byte, `rr_thra` (0 none, 1 to 0, 2 to the top). While a setting
+stands and neither W nor S is held, it ORs W's bit or S's into the frame's
+word itself - toward 0 from either side for A, up for D - reading the
+speed it has to go by from last frame's instrument block (`RRSI_SPEED`
+and its max, which FLT writes every frame). So the speed changes at the
+class's own `accel`, a tick at a time, exactly as a held W or S does: no
+setting is instant, and nothing about the ship's motion is new. The
+simulation, a recording (by input word: `RRST_REC`, the taps, F9's file)
+and the bot see only the two held bits, which is why `RR_SIMVER` and
+`RR_ABI` do not move and no recording regenerates.
+
+- The setting ends when it is reached (A: the speed is 0; D: it is at the
+  top), when W or S is held (the hand is on the throttle), and in any mode
+  that is not a flying one (a mode with `RRMF_SPKMUS`, `RRMF_KEYM3` or
+  `RRMF_KEYM4`: a map, a panel, the hold, a station, the title, a
+  result) - so a D pressed on the front screen, or a D in the hold (the
+  POPUP's key), never flies the next flight.
+- D from REVERSE: the up bit stops the ship AT 0, and 12.9's latch holds
+  it there while the bit is down (`thrust_rule`). The spine therefore drops
+  the bit for one frame at 0 when it pressed it the frame before
+  (`rr_thrw`), and goes on up from 0 the frame after.
+- The word is `rr_inp` as before; `RRMB_STEP` (the host's) is untouched.
+- The tutorial's FLYING page lists them on the throttle's line
+  (`{THRUST/} {STOP/}/{FULL/}`, rrtext's `SETTINGS` reading `RRK_STOP` and
+  `RRK_FULL` out of the spine as `rr_keys` is read).
+
+*Cost (2026-12-08):* the spine +110 bytes of image (`rr_input`'s setting
+block, less `rr_keys`' X row of 4) and +2 of bss; FLT, NAV, SCR, SHL and STN
+0 (SCR's and SHL's are a compare's letter and three strings' letters).
 
 ### 19.13 Modes, the slot M4, the link (amends 2, 15.1, 17.21)
 
