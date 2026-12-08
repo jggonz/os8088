@@ -3997,8 +3997,9 @@ nv_note:
     mov ah, 2
     jmp short .c
 .s:
-    mov bl, [NV + NVB_SEL]
-    cmp bl, 0FFh
+    xor ax, ax                  ; (none, unless the selection's: nv_fsalvq
+    mov bl, [NV + NVB_SEL]      ; leaves AX its speed, nv_pworked AL here -
+    cmp bl, 0FFh                ; a garbage key was a garbage line)
     je .c
     test byte [NV + NVB_FLAGS], NVF_OVERLAY
     jnz .s1

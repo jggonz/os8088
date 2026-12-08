@@ -5655,6 +5655,47 @@ restoring the card byte for byte, a red arm that skips the put back. One
 look on MartyPC per adapter (HOLD, PARTS, SELL popups; OUTFIT's slots),
 and one on the tree before the panel for OUTFIT's old page.
 
+## After the merges: five red rows, one game bug (2026-12-08)
+
+The regression pass at 1829e8a17 - salvage, scans, the station panel, the
+inventory popup and another session's factions all merged within a day -
+ran 37 rows and failed five. One was the game; four were tests the merges
+had left behind.
+
+- **`regulus-fuel` - a GAME bug, from the salvage wave.** The J refused
+  for NO SUB FUEL showed `?:? --- 1488K` on the message line instead. NAV's
+  `nv_note` works out what the line should show with AX the key, and AX was
+  zeroed once at the top; salvage put `nv_fsalvq` (which leaves AX the
+  ship's speed) and `nv_pworked` (AL here) in front of the selection's
+  branch, whose "nothing in an area" exit kept whatever AX held. A garbage
+  key is a selection line for a garbage POI, and it displaced the timed
+  refusal. Fixed by clearing AX at that branch: **NAV +2 bytes** (22,037 ->
+  22,039; slot M2 idle 374 -> 372). No sim, save or ABI change.
+- **`regulus-dock`, and `regulus-run-save`'s `regulusgen` dock step -
+  stale tests.** Both pressed C at the GREETED home station in a run and
+  waited for the viewfinder (mode PANEL). Since the factions (`RR_ABI` 98,
+  REGULUS-SPEC 21.3) C there is the faction's RE-HAIL - mode HOLD, STN's
+  talk, REQUEST DOCKING its first choice; the viewfinder's hail is a
+  Skirmish's alone. One helper, `regulusgen.rehail_dock`, now checks the
+  talk block (a station speaking, its own faction's REHAIL node) and docks
+  through it; 20.7's sentence that still said "the viewfinder's hail as
+  before" is amended.
+- **`regulus-talk` - a stale test, written by the factions wave itself.**
+  After the new RE-HAIL check it pressed Esc twice, "the text out" then
+  LEAVE. A talk's Esc has always been its END or its LAST choice at once
+  (`st_ktalk`), so the first Esc LEFT and the second landed in the flight
+  and left the run: TITLE, then DEMO, and the JUST PASSING hail after it
+  waited for a STN that never came. One Esc now, with the outcome (none)
+  and the greeting (kept) checked.
+- **`regulus-topic` - a stale test.** It hard-coded four topics, four
+  reads and `RRI_TOK` 0Fh; the factions' HAILS and PARLEY made six (3Fh).
+  The counts are rrtext's now (`TOPIC_ORDER`), so the next topic does not
+  turn it red for the wrong reason; 19.11.2's "four reads" amended.
+
+The GENVER/GALVER move did NOT break a row by moving a named place: every
+seed-and-name check (`>SEVONE`, `>ANTOR`, NOMAR, TAVELON) is derived from
+rrgal at run time. All five rows green on CGA, Hercules and VGA after.
+
 ## Every pilot its own face and voice (`RR_ABI` 101, `RR_SIMVER` 43, 2026-12-08)
 
 The factions wave left one thing standing: every enemy wore KRAG's face

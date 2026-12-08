@@ -180,10 +180,17 @@ def one(tag, machine, form, lst):
               % (tag, p.block()["mode"], stn(m, p, lst, "st_tnode")[0], sname,
                  TK.START(sname, "REHAIL")))
         RA.shot(m, tag, "t4b-rehail")
-        NK.key(p, "Escape", "Esc: the text out")
-        p.wait_ticks(4)
-        NK.key(p, "Escape", "Esc: LEAVE")
+        # ONE Esc: a talk's Esc is its END or its LAST choice at once, typing
+        # or not (st_ktalk, SPEC 20) - here LEAVE. The re-hail's check (RR_ABI
+        # 98) pressed it twice, "the text out" then LEAVE: the second Esc
+        # landed in the flight and left the run (TITLE, then DEMO), and the
+        # JUST PASSING C below waited for a STN that never came (2026-12-08)
+        NK.key(p, "Escape", "Esc: LEAVE, the last choice")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        out = RG.state_read(m, p, TALK + 3, 1)[0]
+        check(out == 0 and greeted(m, p, node, home),
+              "%s: the re-hail's LEAVE: outcome %d, greeted %s (want 0, True)"
+              % (tag, out, greeted(m, p, node, home)))
         p.wait_ticks(30)
         # JUST PASSING: the talk ends with nothing, back to the flight
         ungreet(m, p)

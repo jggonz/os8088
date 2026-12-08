@@ -61,6 +61,7 @@ from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
 FAILS = []
+RG.FAILS = FAILS                # (regulusgen's own checks - rehail_dock's - count here too)
 
 
 def check(cond, msg):
@@ -362,16 +363,9 @@ def one(tag, machine):
         # 2. DOCKING by the hail, BUY, LEAVE
         RG.state_poke(m, p, S.offs_of("phull"), struct.pack("<H", 90))
         p.wait_ticks(200)
-        NK.key(p, "KeyC", "C: answer the hail")
-        p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the viewfinder", 20.0)
-        p.wait_ticks(20)
-        for _ in range(3):
-            NK.key(p, "Enter", "Enter: REQUEST DOCKING")
-            try:
-                p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "STATION by docking", 6.0)
-                break
-            except M.MartyError:
-                pass
+        # (RR_ABI 98: C at the greeted station is its faction's RE-HAIL, not
+        # the viewfinder's hail - REGULUS-SPEC 21.3; REQUEST DOCKING its first choice)
+        RG.rehail_dock(m, p, tag)
         if not check(p.block()["mode"] == K["RRMO_STATION"], "%s: REQUEST DOCKING gave mode "
                      "%d, not STATION" % (tag, p.block()["mode"])):
             return

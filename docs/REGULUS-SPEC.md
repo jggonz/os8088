@@ -16574,7 +16574,8 @@ its paragraph; `RRI_TSSEG` for a host).
 
 - **Filled at a door** (`rr_tsfill`, after `rr_artld`): every topic the
   store lacks (`RRI_TOK`, a bit a topic) is read through the window by
-  `rr_tpld` and copied in - the first door reads all four (+4 reads), a
+  `rr_tpld` and copied in - the first door reads every topic (+4 reads
+  here; +6 since `RR_ABI` 98's HAILS and PARLEY, 21.3, `RRI_TOK` 3Fh), a
   later door none. The door read stays the way the words get there.
 - **A mode set** (`rr_tpset`) or `RRSV_TOPIC` wanting a topic the window
   does not hold copies it out of the store (`rr_tpcopy`, `rep movsw`,
@@ -18314,8 +18315,11 @@ by any route - so the home station does not hail the run that starts there,
 and `rrship.greet` is the reference's (`t_regulus_stn` holds the table after
 each open; `rrship.docked_start` is NEW RUN's block once home's screen has
 opened - `rrship.new_run` is the block NEW RUN's save writes, BEFORE the
-station opens, so the first save carries no greeting and the next does). C at a GREETED station opens the viewfinder's hail as before
-(17.12); a greeted station raises no hail on arrival (`nv_hupd`).
+station opens, so the first save carries no greeting and the next does). C at a GREETED station opened the viewfinder's hail as before
+(17.12) until `RR_ABI` 98; since then, in a run, it is the faction's
+RE-HAIL (21.3: mode HOLD, REQUEST DOCKING its first choice) and the
+viewfinder's hail is a Skirmish's alone; a greeted station raises no hail
+on arrival (`nv_hupd`).
 
 **As built** (`apps/regulus/rrscrt.inc`, SCR: `nv_tkopen`, `nv_greeted`,
 `nv_tkstn`, `nv_ktalk`; `nv_dstn` and `nv_kcomm` call them; STN's
