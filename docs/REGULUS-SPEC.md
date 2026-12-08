@@ -4821,7 +4821,7 @@ the recordings are unchanged.
   the DOT table, so nothing else changed colour. **The player's beam lines
   keep shade 0**: white on CGA as before.
 - **The streak** (CGA and Hercules: a card whose `RRG_FMT` is not
-  planar16). A dot at H walking from mount M to target T is the LINE from
+  planar16; *amended by 12.7.10.4: a SIXTEENTH of the path, `SAR 4`*). A dot at H walking from mount M to target T is the LINE from
   `H - ((T - M) SAR 3)` to H on each axis - back along its travel, an eighth
   of the path long (10-40 pixels at the views' sizes), no divide; a vector
   of 0, 0 is the 2-pixel dot. A spray's five dots share one vector, the
@@ -4861,19 +4861,18 @@ scratch (`SC_tdx`, `SC_tdy` are the enemy beam's clip words, done with by
 then). `regulusframe` adds two red arms, `TRACER_STREAK` and `TRACER_INK`;
 on mode 0Dh (its look leg) the streak arm must NOT part.
 
-#### 12.7.10.4 Two looks built to be shown, OFF (the owner, 2026-12-08)
+#### 12.7.10.4 The sixteenth, and the enemy's guns as tracers (the owner, 2026-12-08)
 
-The owner on 12.7.10.3's two leftovers: *"Show me the 16th in a video
-please"* and, on enemy guns as tracers, *"Cost it; probably yes."* Both are
-FLT assembly switches, **off in the shipped game** (FLT byte-identical,
-23,397 on the tree of 2026-12-08); rrsim's reference stays the shipped
-build's (`ETRACE` False), so a switch build is no `regulusframe` subject.
+The owner on 12.7.10.3's two leftovers, after videos of each built behind a
+switch: *"The 16th is cheaper right? They look just fine."* and, on enemy
+guns as tracers, *"Cost it; probably yes"*, then *"Yes"*. **Both SHIP**; the
+switches are gone. FRAME only: `RR_SIMVER` and `RR_ABI` stand.
 
-- **`FL_STREAK16` 1**: the streak `SAR 4`, a sixteenth of the path (+4
-  bytes). Measured at 12.7.10.3: CGA +8.0k, Hercules +7.4k a frame against
-  the eighth's +12.4k / +11.2k.
-- **`FL_ETRACE` 1** (`rrsim.ETRACE`, `egun_only`, FLT `fl_egun`; +155
-  bytes): an enemy whose beams are ALL guns (a tier-6 raider's THRESHER,
+- **The streak is a SIXTEENTH of the path** (`SAR 4`; rrsim `FL_STREAK` 4)
+  on CGA and Hercules - 12.7.10.3's eighth amended. Measured as a switch:
+  CGA +8.0k, Hercules +7.4k a frame against the eighth's +12.4k / +11.2k.
+- **The ENEMY'S GUNS are tracers** (`rrsim.ETRACE`, `egun_only`, FLT
+  `fl_egun`): an enemy whose beams are ALL guns (a tier-6 raider's THRESHER,
   a frigate's) draws no beam line; each `EV_E_BEAM` is a dot in the SAME
   four slots as the player's (flags bit 2: the slots are the newest four
   tracers of either side, so a both-sides gunfight evicts a dot a slot
@@ -4883,9 +4882,23 @@ build's (`ETRACE` False), so a switch build is no `regulusframe` subject.
   shade 3 - MAGENTA on CGA (the palette's red: hostile, unlike the player's
   cyan), red on mode 0Dh, lit on Hercules - a streak on CGA and Hercules as
   the player's are. Not drawn while the enemy is off the view. A mixed fit
-  (a gun and a beam) keeps today's line.
+  (a gun and a beam) keeps today's line. **The order in the slots**: a
+packet's new player dots first, then the enemy's (`EDOT_AFTER`; with the
+red arm the enemy's goes first). **Its own two slots** were weighed, as
+offered, and NOT taken: with both sides firing they draw up to six tracers
+where the shared four draw four - two more lines to raster, erase and
+present - so it cannot be "no slower", and it is scratch and a second
+`dnext` besides; the shared slots' cost is that a player's dot can go a
+step early in a two-sided exchange.
 
-**What ETRACE costs** (rrbench, planet scene, a tier-6 raider FIRING its
+`regulusframe` holds it exact: a CORSAIR with THRESHER against a raider at
+TIER 6 (its THRESHER: the spawn's fit by tier, poked into both blocks at
+the first frame) - the guest's lines equal `frame_publish`'s every frame,
+"enemy tracers" and "both sides' tracers" must be seen, and the red arms
+`ETRACE` (the beam line back) and `EDOT_AFTER` (the enemy's dot first) must
+part from it.
+
+**What ETRACE costs** (measured as the switch, the eighth's streak) (rrbench, planet scene, a tier-6 raider FIRING its
 THRESHER at you - `RRBEFIRE=1`, its AI live, posed facing you - and the
 CORSAIR's THRESHER firing too; mean cycles a frame, against today's beam
 line; the noise is about +-1.5k):
@@ -10914,8 +10927,9 @@ can close the scan to get more data back."* So NO threat closes the
 fight's compact scan: SCR's `nv_threat` and its standing-threat byte
 `nv_pthr` are gone (SCR 19,510 -> 19,498 at B3, then 19,756 -> 19,709 on
 the tree of 2026-12-08). What closes it: 8 s (`NVP_CTIME`, from the open or
-the full scan's return - KEPT: it is not a threat, and the owner may
-object), the contact gone (`NVF_CONTACT`; a Skirmish's enemy gone), a mode
+the full scan's return - KEPT, the owner: *"That is fine, lets it close
+after a decent amount of time if they just start fighting and forget
+it"*), the contact gone (`NVF_CONTACT`; a Skirmish's enemy gone), a mode
 set (a jump, a dock outcome, F10), S (to the full scan) and Esc. The
 mock-ups' Form B variants (a shorter form, the warning in the title or the
 foot) were not chosen and are not built.

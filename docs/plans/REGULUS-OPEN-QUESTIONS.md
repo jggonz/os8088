@@ -153,6 +153,12 @@ These change what gets built next. The rest can wait for the play test.
     eighth stays the default), clips recorded; (c) *"Cost it; probably
     yes."* - built behind a switch (`FL_ETRACE`), costed and recorded; he
     decides. (b) not answered.
+  - **CLOSED** (the owner, 2026-12-08): *"The 16th is cheaper right? They
+    look just fine."* and *"Yes"* - the sixteenth streak and the enemy's
+    guns as tracers SHIP (SPEC 12.7.10.4); the fight scan's 8 s timer stays:
+    *"That is fine, lets it close after a decent amount of time if they just
+    start fighting and forget it."* One look on VGA (its dots) was not
+    asked again: VGA keeps its dots.
 - **Q7 A weapon fitted at a station arrives with an EMPTY rack.**
   *ANSWERED (the owner, 2026-12-08), built (`RR_ABI` 88):* a weapon's
   ammunition is ATTACHED to it - bought with its first rack free, kept
