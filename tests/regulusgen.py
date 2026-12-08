@@ -655,7 +655,16 @@ def forms_one(tag, machine, seed=FORMSEED):
         nv = NK.nav_now(m, p)
         if not nv.flags & N.NVF_OVERLAY:
             nv = NK.hold(m, p, "KeyN", lambda v: v.flags & N.NVF_OVERLAY, "N again")
-        # the map's jump to the first planet with a form: its disc a TEMPLATE
+        # the map's jump to the first planet with a form: its disc a TEMPLATE.
+        # CALM first (a poke: every danger 0). The jump DEPOT -> ROGAR crosses
+        # 10C2h's zones of danger 48 and 12, and each decision point draws
+        # from FS_seed, which every tick before the J has stepped - so whether
+        # it is INTERCEPTED depends on the tick the keys land on. It was, 1
+        # run in 5 on VGA (2026-12-08: NAV AREA in open space, here FFh, jt
+        # 128/219, the note INTERCEPTED, RRSC_BD's kind 0 for the 120 s): the
+        # game right and this row not about interceptions (regulusnavkeys'
+        # is). The record's byte-for-byte check was made above.
+        calm(m, p, sy)
         dest = next(i for i in forms if sy["pois"][i]["kind"] == N.K_PLANET)
         form = sy["pois"][dest]["form"]
         nv = NK.nav_now(m, p)
@@ -689,6 +698,12 @@ def forms_one(tag, machine, seed=FORMSEED):
         except M.MartyError:
             pass
         b = box.get("b", b"\0" * 8)
+        if b[K["RRSB_KIND"]] != form:
+            nv, d = NK.nav_now(m, p), p.block()
+            print("regulusgen: %s: (the jump's state: mode %d, paused %r, ticks %r; NAV mode %d "
+                  "flags %02X dest %d here %d jt %d/%d; note %r)"
+                  % (tag, d["mode"], d.get("paused"), d.get("ticks"), nv.mode, nv.flags, nv.dest,
+                     nv.here, nv.jt, nv.jn, note(m, p)), flush=True)
         if check(b[K["RRSB_KIND"]] == form and b[K["RRSB_VARIANT"]] == 0
                  and (b[K["RRSB_NIGHTX"]], b[K["RRSB_NIGHTY"]]) != (0, 0),
                  "%s: the jump to %s drew RRSC_BD %s (want kind %d, variant 0, a night)"

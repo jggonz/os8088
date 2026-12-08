@@ -23,7 +23,9 @@ and ATLAS (28):
      second time; I closes: mode SYSTEM;
   4. STATION: the menu (rrship.stn_panel), REPAIR's price and the bank after
      (stn_detail, stn_new), Enter: the bank, the hull and the sections as
-     rrship.repair says; SELL, a stack: the bank as rrship.sell says; BUY's
+     rrship.repair says; SELL, a stack: Enter the item's popup
+     (rrship.inv_popup; none to show sells at once), Enter again: the bank
+     as rrship.sell says (19.12.2); BUY's
      greyed reason; Esc leaves.
 
 STNSHOTS=dir keeps the screens. The costs are printed: cycles and ms at
@@ -73,6 +75,9 @@ class Lst(object):
         src = ""
         for gen in ("build/rrgen/rrstn.inc", "build/rrgen/rrarms.inc"):   # (STN's
             src += open(os88build.at(gen)).read() + "\n"     # generated constants)
+        # (rrtalk.inc's ST_TLN sizes st_tlin: without it every bss name from
+        # st_jrow on - st_popu among them - has no offset)
+        src += open(os.path.join(ROOT, "apps", "regulus", "rrtalk.inc")).read() + "\n"
         self.src = src + open(os.path.join(ROOT, "apps", "regulus", "rrstn.asm")).read()
 
     def label(self, name):
@@ -530,8 +535,23 @@ def one(tag, machine, form, lst):
                       "%s %s: SELL on a stack %r, rrship %r" % (tag, name, st.detail(),
                                                                 RS.stn_detail(v2, stn, RS.M_SELL, c0, form)))
                 shot(m, tag, "%s-5-station-sell" % name)
+                # (Moved by the keymap, REGULUS-SPEC 19.12.2: Enter on SELL's
+                # grid opens the item's POPUP and sells nothing; with it up a
+                # second Enter sells. A stack with nothing to show - no
+                # popup, rrship.inv_popup None - sells on the first.)
+                if RS.inv_popup(v2, form, 0, c0, st=stn) is not None:
+                    NK.key(p, "Enter", "SELL's grid: the popup")
+                    settle(p)
+                    g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
+                    check(st.bss("st_popu", 1)[0] != 0
+                          and struct.unpack_from('<I', g, 66)[0] == v2['credits'],
+                          "%s %s: SELL's first Enter: the popup %d, credits %d (want it up, "
+                          "%d: nothing sold)" % (tag, name, st.bss("st_popu", 1)[0],
+                                                 struct.unpack_from('<I', g, 66)[0], v2['credits']))
+                    shot(m, tag, "%s-5p-station-sell-popup" % name)
                 NK.key(p, "Enter", "sell it")
                 settle(p)
+                check(st.bss("st_popu", 1)[0] == 0, "%s %s: SELL left the popup up" % (tag, name))
                 cr2, _, ok = RS.sell(v2['credits'], v2['hold'], c0, stn, v2.get('arm'))
                 g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
                 check(struct.unpack_from('<I', g, 66)[0] == cr2 and (not ok or g[72 + 2 * c0] == 0),
