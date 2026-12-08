@@ -31,6 +31,15 @@ hooked: the row reads the line it was handed out of nv_gtb.
     RRSNF_RUN clear, the defaults (`expand(sy, i)`);
   * EVT_LANE on the host: `rrsim.apply_event` sets the block's `lane` and
     `llen` (its two bytes, G6), and a recording carrying one replays it;
+  * THE LINES' GLASS (21.11.2): nv_gtext REAL and nv_put a recording `ret`,
+    on both layouts and as a 1bpp card and a colour one, the info lines
+    after every selection step - each line repainted only where its cells
+    changed - equal, cell for cell (character, ink, paper), a fresh draw
+    of the same selection on a cleared page; the head's NAME in the
+    selection's colour, or on 1bpp the head an inverse bar its text and a
+    cell wide; the stat lines' COLUMNS (rrgal.SCAN_TPL). Red arms: the
+    cache's compare doctored to see no change, the name's colour gone, a
+    reference without the columns;
   * RED ARMS: a doctored arrow score (`shl cx, 1` gone: along + |across|)
     DIFFERS from gmap_step, a doctored lane-to-seconds constant DIFFERS
     from the expander's reference, and nv_gring writing the node, not
@@ -120,13 +129,13 @@ CELLS = ("nv_gsel", "nv_gat", "nv_gtb", "nv_greg", "nv_gn", "nv_gdat", "nv_gring
 
 
 class Map(T.Scr):
-    def __init__(self, img, text, lst):
-        self.off = {n: lst.label(n) for n in STUBS + ("nv_gopen", "nv_gstep", "nv_ginfo",
+    def __init__(self, img, text, lst, stubs=STUBS):
+        self.off = {n: lst.label(n) for n in stubs + ("nv_gtext", "nv_gopen", "nv_gstep", "nv_ginfo",
                                                       "nv_gring", "nv_fdock", "nv_jammed",
                                                       "nv_mrow", "nv_mheld", "nv_fmap", "nv_gput")}
         self.cell = {n: lst.bss(n) for n in CELLS}
         im = bytearray(img)
-        for n in STUBS:
+        for n in stubs:
             im[self.off[n]] = 0xC3                      # ret
         T.Scr.__init__(self, bytes(im), text)
         self.lines = []
@@ -541,6 +550,123 @@ class Map2(Map):
         return T.Scr.entry(self, rec, kind, poi)
 
 
+GSTUBS = tuple(n for n in STUBS if n != "nv_gtext") + ("nv_put",)
+GCELLS = ("nv_px", "nv_pw", "nv_py", "nv_pink", "nv_ppap", "nv_gtl", "nv_lfont", "nv_gy",
+          "nv_gpt", "nv_ly", "nv_fmt", "nv_gcache")
+BLANK = (" ", None, K["NVC_BG"] if "NVC_BG" in K else 0)
+
+
+class Glass(Map2):
+    """(21.11.2) nv_gtext REAL, nv_put a `ret` whose entry records, cell by
+    cell, what it would put: self.glass[(row, cell)] = (character, ink,
+    paper) - a blank cell (" ", None, paper)"""
+    def __init__(self, img, text, lst):
+        Map2.__init__(self, img, text, lst, stubs=GSTUBS)
+        self.g = {n: lst.bss(n) for n in GCELLS}
+        self.glass = {}
+        a = (T.MOD << 4) + self.off["nv_put"]
+        self.mu.hook_add(UC_HOOK_CODE, self._gput, begin=a, end=a)
+
+    def rd(self, n, k=2):
+        b = bytes(self.mu.mem_read((T.MOD << 4) + self.g[n], k))
+        return b[0] if k == 1 else struct.unpack("<H", b)[0]
+
+    def wr(self, n, b):
+        self.mu.mem_write((T.MOD << 4) + self.g[n], bytes(b))
+
+    def _gput(self, uc, addr, size, ud):
+        px, pw, py = self.rd("nv_px"), self.rd("nv_pw"), self.rd("nv_py")
+        ink, pap = self.rd("nv_pink", 1), self.rd("nv_ppap", 1)
+        tl = self.rd("nv_gtl")
+        tb = bytes(uc.mem_read((T.MOD << 4) + self.cell["nv_gtb"], 80))
+        cpb = 2 if self.rd("nv_lfont", 1) else 1
+        for b in range(px, px + pw):
+            for c in range((b - 1) * cpb, b * cpb):     # (byte 0: the margin)
+                ch = chr(tb[c] & 0x7F) if 0 <= c < tl else " "
+                self.glass[(py, c)] = (ch, None if ch == " " else ink, pap)
+
+
+NVC = {n: K[n] if n in K else v for n, v in (("NVC_BG", 0), ("NVC_LAB", 1), ("NVC_VAL", 2),
+                                             ("NVC_SINK", 5), ("NVC_SPAP", 6), ("NVC_HOT", 7))}
+
+
+def glass(gs, seeds, lst, colour=True):
+    """-> (what differs, steps compared, heads checked) on both layouts, a
+    1bpp card (colour False) or a colour one: every selection step's lines
+    against a fresh draw on a cleared page, and the head's colours"""
+    geo = (T.MOD << 4) + gs.ctx + K["RRC_GEOM"] + K["RRG_SW"]
+    keep = bytes(gs.mu.mem_read(geo, 4))
+    keepl, keepf = gs.rd("nv_ly"), gs.rd("nv_fmt", 1)
+    bad, n, heads = [], 0, 0
+    try:
+        for name, w, h in (("nv_lylo", 320, 200), ("nv_lyh", 720, 348)):
+            gs.wr("nv_ly", struct.pack("<H", lst.label(name)))
+            gs.mu.mem_write(geo, struct.pack("<HH", w, h))
+            gs.wr("nv_fmt", [K["RRF_PLANAR16"] if colour else K["RRF_1BPP"]])
+            for seed in seeds:
+                g, blk, _ = G.new_run(seed)
+                for path in paths(g)[:3]:
+                    at, vis = path[-1], set(path)
+                    state(gs, g, blk, path)
+                    gs.glass = {}
+                    gs.near("nv_gopen")
+                    part = gs.glass
+                    y0, pt = gs.rd("nv_gy"), gs.rd("nv_gpt", 1)
+                    rows = [y0 + k * pt for k in range(5)]
+                    order = list(range(len(g["nodes"]))) + [at, g["regulus"], at]
+                    for s in order:
+                        gs.poke1("nv_gsel", s)
+                        gs.glass = part
+                        gs.near("nv_ginfo")
+                        gs.wr("nv_gcache", b" " * 64 * 5)   # (63 cells, the ink ' ')
+                        gs.glass = {}
+                        gs.near("nv_ginfo")
+                        fresh = gs.glass
+                        n += 1
+                        for y in rows:
+                            for c in range(-2, 66):
+                                a, b = part.get((y, c), BLANK), fresh.get((y, c), BLANK)
+                                if a[0] == " " and a[2] == NVC["NVC_BG"]:
+                                    a = BLANK
+                                if b[0] == " " and b[2] == NVC["NVC_BG"]:
+                                    b = BLANK
+                                if a != b:
+                                    bad.append("%s %s seed %04X at %d sel %d row %d cell %d: "
+                                               "after the step %r, a fresh draw %r" % (
+                                                   name, "colour" if colour else "1bpp", seed, at,
+                                                   s, y, c, a, b))
+                                    return bad, n, heads
+                        head = info(g, vis, at, s)[0]
+                        y = rows[0]
+                        nd = g["nodes"][s]
+                        scanned = "  DANGER " in head
+                        cpb = 2 if name == "nv_lylo" else 1
+                        bar = -(-(len(head) + 1) // cpb) * cpb
+                        for c in range(-2, 66):
+                            got = fresh.get((y, c), BLANK)
+                            if colour:
+                                want = None
+                                if scanned and 2 <= c < 2 + len(nd["name"]):
+                                    want = NVC["NVC_HOT"]
+                                elif c < len(head) and head[c] != " ":
+                                    want = got[1] if got[1] != NVC["NVC_HOT"] else "not HOT"
+                                ok = got[1] == want
+                            else:
+                                inbar = -cpb <= c < bar
+                                ok = (got[2] == NVC["NVC_SPAP"] and got[1] in (None, NVC["NVC_SINK"])
+                                      if inbar else got == BLANK)
+                            if not ok:
+                                bad.append("%s %s seed %04X sel %d head %r: cell %d is %r" % (
+                                    name, "colour" if colour else "1bpp", seed, s, head, c, got))
+                                return bad, n, heads
+                        heads += 1
+    finally:
+        gs.mu.mem_write(geo, keep)
+        gs.wr("nv_ly", struct.pack("<H", keepl))
+        gs.wr("nv_fmt", [keepf])
+    return bad, n, heads
+
+
 def main():
     nseeds = SEEDS
     if "--seeds" in sys.argv:
@@ -561,6 +687,51 @@ def main():
           "key from every node, equal rrgal's gmap_top, node_info, gmap_foot, gmap_start "
           "and gmap_step (%d cases)" % (len(seeds), n),
           "REGULUS-SPEC 18.19: " + "; ".join(bad))
+    # (21.11.2) THE LINES' GLASS: a step repaints what changed, and nothing
+    # it leaves differs from a fresh draw; the head's colour, or its bar
+    gs = Glass(img, text, lst)
+    gs.call(K["RRV_INIT"])
+    for colour, FUEL[0] in ((True, None), (False, None), (True, 0)):
+        gb, gn, gh = glass(gs, seeds[:3], lst, colour)
+        check(not gb and gh > 100, "the galaxy map's info lines on both layouts, %s: after every "
+              "selection step (%d) each cell equals a fresh draw's on a cleared page, and the "
+              "head %s (%d heads)" % ("a colour card" if colour else "a 1bpp card", gn,
+                                      "its NAME in the selection's colour" if colour else
+                                      "an inverse bar its text and a cell wide", gh)
+              + (", the tank empty: SHORT OF FUEL's ink in and out" if FUEL[0] == 0 else ""),
+              "REGULUS-SPEC 21.11.2: " + "; ".join(gb[:1]))
+    a, z = lst.label("nv_gtext"), lst.label("nv_gdots")
+    k = img.find(bytes([0x3A, 0x01]), a, z)          # cmp al, [bx + di]: the cache's compare
+    if check(k > 0, "nv_gtext's cache compare is where the red arm looks",
+             "the red arm would patch nothing"):
+        red = bytearray(img)
+        red[k:k + 2] = bytes([0x38, 0xC0])          # cmp al, al: no change, ever
+        rg = Glass(bytes(red), text, lst)
+        rg.call(K["RRV_INIT"])
+        gb, _, _ = glass(rg, seeds[:1], lst)
+        check(gb, "RED ARM: a cache that sees no change leaves a line the fresh draw parts from",
+              "if not, the glass compares nothing")
+    k = img.find(bytes([0x3B, 0x36]) + struct.pack("<H", lst.bss("nv_gnme")), a, z)
+                                                    # cmp si, [nv_gnme]
+    if check(k > 0 and img[k + 4] == 0x73 and img[k + 6] == 0x40,
+             "nv_gtext's `cmp si, [nv_gnme] / jae / inc ax` is where the red arm looks",
+             "the red arm would patch nothing"):
+        red = bytearray(img)
+        red[k + 6] = 0x90                           # the NAME's class gone
+        rg = Glass(bytes(red), text, lst)
+        rg.call(K["RRV_INIT"])
+        gb, _, _ = glass(rg, seeds[:1], lst)
+        check(gb and "head" in gb[0], "RED ARM: a head whose name is not the selection's colour "
+              "parts from the reference", "if not, the head's colour compares nothing")
+    keep = G.SCAN_TPL                # RED ARM: a reference without the columns
+    G.SCAN_TPL = tuple("".join(ch for i, ch in enumerate(t) if ord(ch) != G.SCAN_COL
+                               and (i == 0 or ord(t[i - 1]) != G.SCAN_COL)) for t in keep)
+    try:
+        cb, _ = mapcheck(scr, seeds[:1])
+    finally:
+        G.SCAN_TPL = keep
+    check(cb, "RED ARM: a reference whose stat lines have no columns parts from the map",
+          "if not, the columns compare nothing")
     rb, rn = ring(scr, seeds[:8])
     check(not rb, "%d galaxies: through every gate's RING the link asks for that gate's own "
           "node (gate_node), once a passage, and nothing out of a run or off a gate; the dock "

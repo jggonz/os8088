@@ -3551,6 +3551,7 @@ def emit_tick():
     L.append('NV_GFACT           equ %d' % _G.FACT_OUT)
     L.append('NV_GSMAX           equ %d' % _G.SCAN_REACH_MAX)
     L.append('NV_GSPAN           equ %d' % _G.SCAN_SPAN)
+    L.append('NV_GCOL            equ %d' % _G.SCAN_COL)
     L.append('NV_GUMAST          equ %d' % _SH.U_MASTHEAD)
     L.append('NV_GNCLASS         equ %d' % _SH.CLASS_N)
     rows('nv_gstier', [v for t in range(len(_G.TIERS)) for v in _G.scan_tier(t)], 'db', 10)

@@ -21238,7 +21238,7 @@ moved to line 5, `GM_FOOT`):
 | line | scanned (here, or in reach, or visited) | unscanned |
 |---|---|---|
 | 0 | `> NAME  DANGER d  PRIMARY[  ALSO SEC1[, SEC2]]` | `> UNSCANNED  n LANES AWAY` (`REGULUS` for the goal) |
-| 1 | `STATIONS lo[-hi]  FUEL SOLD f%  SALVAGE s%` (21.14: `FUEL f%` until `RR_ABI` 110) | `NO SCAN: BEYOND YOUR SCANNERS` (`THE GOAL`) |
+| 1 | `STATIONS lo[-hi]  FUEL SOLD f%  SALVAGE s%` (21.14: `FUEL f%` until `RR_ABI` 110; since 21.11.2 lines 1 to 3 in COLUMNS) | `NO SCAN: BEYOND YOUR SCANNERS` (`THE GOAL`) |
 | 2 | `REPAIR r%  REARM r%  OUTFIT o%  MARKET m%` | (blank) |
 | 3 | `NEBULA n%  PULSAR p%  ROCK FIELD k%` | (blank) |
 | 4 | `YOU ARE HERE`, `LANE L  s S`, or `[VISITED  ]n LANES AWAY` - then `m HOPS TO REGULUS` and, in a run with the tanks counting and the tank short of the way, `  SHORT OF FUEL` (21.14; `  JUMP FUEL c/h` until `RR_ABI` 110) | `m HOPS TO REGULUS` and the fuel |
@@ -21279,7 +21279,8 @@ bytes, emitted, so the guest holds the same numbers.)
 
 **The guest** (SCR, `rrgmap.inc`): the stat lines are `SCAN_TPL`'s
 templates, emitted as `nv_gstpl` - a byte 1..11 a value of the scan's
-vector (`rrgal.scan_values`, SCR's `nv_gsv`), 10h the stations' span -
+vector (`rrgal.scan_values`, SCR's `nv_gsv`), 10h the stations' span, 1Fh
+`c` spaces to cell `c` (`SCAN_COL`, the columns of 21.11.2) -
 expanded by `nv_ginfo` and by `rrgal.scan_lines` alike, so the words exist
 once. The fuel class is recomputed from the node record (`nv_gffac`). The
 widest line is 62 cells (`nv_gtb` holds 63 and its NUL): CGA's and VGA's
@@ -21287,9 +21288,10 @@ small font fits 80 in the line, Hercules' 8x8 font 64.
 
 **The redraw**: a selection step is the XOR square twice and the five
 info lines (five opaque `nv_gtext` lines, was three) - the map is never
-redrawn. Rows: CGA/VGA the lines at 143, 150 .. 171 (pitch 7), the foot
-at 178, to row 184 of 200; Hercules 282, 293 .. 326 (pitch 11), the foot
-at 337, to row 345 of 348.
+redrawn - and since 21.11.2 only the bytes of a line whose cells changed.
+Rows: CGA/VGA the lines at 143, 151 .. 175 (pitch 8, was 7: 21.11.2), the
+foot at 183, to row 189 of 200; Hercules 282, 293 .. 326 (pitch 11), the
+foot at 337, to row 345 of 348.
 
 **What a scan never tells**: which station offers what (the dock does),
 standing (21.5), or the system's own draw of anything above.
@@ -21302,8 +21304,9 @@ is drawn LABELS `NVC_LAB` (cyan on VGA and EGA, CGA's cyan) and VALUES
 22%`, `1-3`, `20/30`, the hex seed `2A17`) or one appended as a value with
 bit 7 set on each character (`nv_gcatv`: a system's NAME, a faction's, and
 every digit of the seed, so `ABCD` is one too); every other word is a
-label. A line passed `NVC_HOT` (the route's JUMP FUEL short, 18.20.1) is
-the warning's whole, as before. `nv_gtext` marks the words in `nv_gtb`
+label. A line passed `NVC_HOT` (the route's SHORT OF FUEL, 18.20.1, 21.14) is
+the warning's whole, as before; the head's NAME is `NVC_HOT` too, the
+selection's colour (21.11.2). `nv_gtext` marks the words in `nv_gtb`
 (bit 7 on a value's characters, off on a label's; `nv_gput` drops it),
 builds the line's mask once as before, and puts it as RUNS of whole bytes
 of one class - a byte of the small font is two cells, and takes its
@@ -21316,6 +21319,98 @@ lines' WORDS are unchanged (`rrgal.node_info`, `t_regulus_galmap`). A
 1bpp adapter lights both roles alike: its lines are as they were. Cost:
 SCR +232 bytes of image and 2 of bss (`nv_gtl`), so slot M3 is derived at
 25KB (was 24).
+
+#### 21.11.2 The layout: columns, the head, room, and a step's repaint (the owner, 2026-12-08)
+
+The owner chose, out of three prototypes (a table, lists, an inverse
+head): *"Inverse head (or maybe colored?) Plus columns."*
+
+**COLUMNS.** The three stat lines are a TABLE: each label starts at a
+fixed cell and each value at a fixed cell, so a column's values line up
+down the lines (`rrgal.SCAN_TPL`'s `SCAN_COL`):
+
+    STATIONS 2     FUEL SOLD NO    SALVAGE    YES
+    REPAIR   YES   REARM     YES   OUTFIT     YES   MARKET YES
+    NEBULA   YES   PULSAR    NO    ROCK FIELD NO
+
+Labels at cells 0, 15, 31, 48; values at 9, 25, 42, 55 (the widest stat
+line 59 cells). Rule B's runs (21.11.1) are the columns' colours as they
+stand - a column's label a cyan run, its value a white one, the padding
+blank bytes that join either - so there is no second mechanism: on a
+1bpp card, where both roles are one ink, the alignment alone carries the
+table.
+
+**THE HEAD** (line 0, `nv_gln`'s ink `NVC_SINK`):
+
+- on a COLOUR card (CGA, EGA, VGA) the selected system's NAME is drawn in
+  the selection's colour `NVC_HOT` - the colour of the map's selection
+  square (`nv_gsover`) - and the rest of the line is rule B's. The NAME is
+  the cells before `nv_gnme`, set by `nv_ginfo` where it appends the name;
+  an unscanned node's head has no name (`UNSCANNED`, `REGULUS` labels);
+- on a 1bpp card (Hercules) the head is an INVERSE bar (`NVC_SINK` on
+  `NVC_SPAP`), as wide as its text and one cell (a marked space, 0A0h, is
+  appended so the bar's end is in the line's cache), from the margin's
+  byte; its rows are the pitch's less one, its glyphs a row down
+  (`nv_lr0` 1), so a blank row stands above the glyphs inside the bar and
+  one under it outside;
+- built `RR_GHEADINV` (a define, off in the shipped build) the colour
+  cards draw the inverse bar too - kept so the owner can switch; the
+  coloured head was judged the better read on 320 x 200, where the 4-pixel
+  font in inverse is thin.
+
+**ROOM** (the owner's breathing-room rule): every line starts one byte in
+(the margin: 8 pixels, `nv_gtext`'s `nv_px`), so no glyph touches the screen's left
+edge or the bar's; on 320 x 200 the info lines' pitch is 8 (was 7): the
+small font's 5-row glyphs have 3 blank rows between lines, and the foot
+ends at row 189 of 200. Hercules' pitch stays 11 (8x8 glyphs, 3 blank
+rows); its bar has 1 blank row above the glyphs and 2 under. What does
+not fit on 320 x 200: the map's lowest node symbols (a ring is 4 rows
+under its node) can reach row 142, the info lines start at 143 - no
+blank row is guaranteed there.
+
+**HERCULES' DOTS**: on Hercules every map symbol's dot is two pixels wide
+(`nv_gdots` puts its right neighbour too) - the map's x2 left each symbol
+a scatter of single dots on tall pixels; the selection's corners are now
+dashes. `nv_pset` calls double there (a step's XOR: 24 -> 48).
+
+**A STEP'S REPAINT** (`nv_gtext` with `nv_gcp`): each of the five info
+lines has a CACHE (`nv_gcache`, `NV_GCL` 64 bytes: `NV_GCC` 63 cells as
+last drawn, bit 7 marks included, and the ink; `nv_gopen` clears them to
+spaces, the ink a space too: a cleared page). Before a glyph is built
+`nv_gtext` compares the new line's cells with the cache (updating it):
+no cell changed and the same ink - nothing is drawn; else only the bytes
+from the first changed cell to the last are built and put (`nv_gb0`,
+`nv_gb1`), still as rule B's runs, still one pass; another ink (`SHORT OF
+FUEL`'s) redraws the whole line. Both pages are still written, as every
+SCR screen writes them (`nv_put`).
+
+Measured once (MartyPC, a 4.77 MHz 8088, galaxy 2A17 at NOMAR, node 2
+VISITED with its facts; a Tab onto every node, from `nv_kgal`'s `call
+nv_gstep` to its return), before -> after:
+
+| card | worst step | mean step |
+|---|---|---|
+| VGA | 301 ms -> MEASURED_VGA_W | 150 ms -> MEASURED_VGA_M |
+| Hercules | 209 ms -> MEASURED_HERC_W | 122 ms -> MEASURED_HERC_M |
+| CGA | 211 ms -> MEASURED_CGA_W | 119 ms -> MEASURED_CGA_M |
+
+The worst step is onto a scanned node from an unscanned one: every line
+changes, so every byte is still drawn; what it costs is the puts (on VGA
+~61%: a run is an `nv_put` on both pages) and the glyphs (~17%). Steps
+between nodes alike - scanned to scanned, a column's values - redraw only
+the values that moved.
+
+**Bytes**: SCR 24,087 -> SCR_IMG image (+SCR_DI), bss 1,787 -> 2,120
+(+333: the caches 320, the line's state 13); slot M3 stays 26 KB, idle
+750 -> M3_IDLE. **Checks**: `t_regulus_galmap` - the columns are in
+`node_info`'s words (red arm: a reference without them), and THE LINES'
+GLASS: `nv_gtext` real and `nv_put` a recording `ret`, on both layouts as
+a colour card and as a 1bpp card (and with an empty tank, `SHORT OF
+FUEL`'s ink in and out), after every selection step each cell of the five
+lines (character, ink, paper) equals a fresh draw on a cleared page; the
+head's name in `NVC_HOT` on colour, the bar its text and a cell wide on
+1bpp. Red arms: the cache's compare doctored to see no change; the name's
+class gone.
 
 ### 21.12 As built: bytes, versions and checks (`GENVER` 6, `GALVER` 3, `RR_ABI` 104)
 

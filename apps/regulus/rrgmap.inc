@@ -355,22 +355,22 @@ nv_gnby:                        ; AL = a node, AH = a byte of its record ->
     pop bx
     ret
 
-; nv_gtext - nv_gtb, the layout's font, one opaque line nv_gw bytes wide at
-; byte 0 of row BX. AL NVC_HOT: the whole line the warning's; else (21.11.1)
-; its LABELS NVC_LAB and its VALUES NVC_VAL - a value a word holding a
-; digit, or one appended with bit 7 set (nv_gcatv: a name, a faction) - the
-; line put as runs of whole bytes, each in its colour, so still one pass
+; nv_gtext - nv_gtb, the layout's font, one opaque line at byte 1 (the
+; margin, 21.11.2) of row BX. AL NVC_HOT: the whole line the warning's;
+; NVC_SINK: the selection's HEAD (21.11.2) - on a 1bpp card (or built
+; RR_GHEADINV) an INVERSE bar as wide as its text and a cell, its rows the
+; pitch's less one; else its first value, the NAME (cells before nv_gnme),
+; in the selection's colour NVC_HOT; else (21.11.1) its LABELS NVC_LAB and
+; its VALUES NVC_VAL - a value a word holding a digit, or one appended with
+; bit 7 set (nv_gcatv: a name, a faction) - put as runs of whole bytes,
+; each in its colour, so still one pass. With nv_gcp (an info line's CACHE,
+; 21.11.2: its NV_GCC cells as last drawn and its ink) only the bytes holding a
+; cell that CHANGED are built and put - none when none did
 nv_gtext:
-    push bx
-    push ax
-    mov cx, [nv_gw]
-    call nv_lset                ; (link1 NVC_LAB, link2 NVC_VAL)
-    pop ax
-    cmp al, NVC_HOT
-    jne .k
-    mov [nv_link1], al
-    mov [nv_link2], al
-.k:
+    mov [nv_gink], al
+    mov [nv_gry], bx
+    push ds
+    pop es
     mov si, nv_gtb              ; THE WORDS: bit 7 on every character of a
 .w:                             ; value, off on a label's
     lodsb
@@ -403,30 +403,150 @@ nv_gtext:
 .wd:
     dec si
     sub si, nv_gtb
+    mov word [nv_gbar], 7FFFh  ; THE HEAD's bar: its text and a pad cell
+    cmp byte [nv_gink], NVC_SINK
+    jne .nb0
+%ifndef RR_GHEADINV
+    cmp byte [nv_fmt], RRF_1BPP
+    jne .nb0
+%endif
+    mov byte [nv_gtb + si], 0A0h    ; (a space, marked: the cache sees the
+    inc si                          ; bar end move)
+    mov byte [nv_gtb + si], 0
+    mov [nv_gbar], si
+.nb0:
     mov [nv_gtl], si
+    xor dx, dx                  ; THE CHANGE: cells [DX, CX)
+    mov cx, NV_GCC
+    mov di, [nv_gcp]
+    or di, di
+    jz .rg
+    mov al, [nv_gink]
+    mov ah, [di + NV_GCC]
+    mov [di + NV_GCC], al
+    cmp ah, ' '                 ; (' ': drawn on a cleared page)
+    je .c0
+    cmp al, ah
+    jne .cf                     ; another ink: the whole line
+.c0:
+    mov dx, 0FFFFh              ; DX the first changed, CX past the last;
+    xor cx, cx                  ; the cache updated as compared
+.cf:
+    xor bx, bx
+.cl:
+    mov al, ' '
+    cmp bx, [nv_gtl]
+    jae .c1
+    mov al, [nv_gtb + bx]
+.c1:
+    cmp al, [di + bx]
+    je .c2
+    mov [di + bx], al
+    cmp dx, 0FFFFh
+    jne .c3
+    mov dx, bx
+.c3:
+    cmp cx, NV_GCC
+    je .c2
+    lea cx, [bx + 1]
+.c2:
+    inc bx
+    cmp bx, NV_GCC
+    jb .cl
+    cmp dx, 0FFFFh
+    jne .rg
+    ret                         ; nothing changed: nothing drawn
+.rg:
+    mov si, [nv_ly]             ; ...in BYTES: [nv_gb0, nv_gb1)
+    cmp byte [si + LY_FNT], 0
+    je .rb8
+    shr dx, 1
+    inc cx
+    shr cx, 1
+    mov ax, [nv_gbar]
+    cmp ax, 7FFFh
+    je .rb8
+    inc ax
+    shr ax, 1
+    mov [nv_gbar], ax
+.rb8:
+    mov ax, [nv_gw]
+    dec ax                      ; (the margin's byte)
+    cmp cx, ax
+    jbe .rb9
+    mov cx, ax
+.rb9:
+    mov [nv_gb1], cx
+    sub cx, dx
+    jbe .x
+    cmp word [nv_gbar], 7FFFh  ; (a bar from byte 0 starts in the margin's
+    je .rb7                     ; byte: no glyph against its edge)
+    or dx, dx
+    jnz .rb7
+    dec dx
+    inc cx
+.rb7:
+    mov [nv_gb0], dx            ; (-1: the bar's margin byte)
+    call nv_lset                ; the mask: CX bytes, cleared
+    mov al, [nv_gink]
+    cmp al, NVC_HOT
+    jne .k1
+    mov [nv_link1], al
+    mov [nv_link2], al
+.k1:
+    cmp word [nv_gbar], 7FFFh
+    je .k2
+    mov byte [nv_link1], NVC_SINK
+    mov byte [nv_link2], NVC_SINK
+    mov byte [nv_lpap], NVC_SPAP
+    mov word [nv_lr0], 1        ; (a blank row above the glyphs, in the bar)
+    mov al, [nv_gpt]
+    xor ah, ah
+    dec ax
+    mov [nv_lpt], ax            ; (and a black one under it)
+.k2:
+    xor dx, dx                  ; THE GLYPHS: the cells of those bytes
+    mov ax, [nv_gb0]
+    or ax, ax
+    jns .g7
+    inc ax                      ; (past the margin's byte)
+    inc dx
+.g7:
+    mov cx, [nv_gb1]
+    cmp byte [nv_lfont], 0
+    je .g8
+    shl ax, 1
+    shl cx, 1
+    shl dx, 1
+.g8:
+    cmp cx, [nv_gtl]
+    jbe .g9
+    mov cx, [nv_gtl]
+.g9:
+    sub cx, ax
+    jbe .g0
+    mov si, nv_gtb
+    add si, ax
     push ds
     pop es
-    mov si, nv_gtb
-    mov cx, 80
-    xor dx, dx
     call nv_gstr                ; (nv_gput drops bit 7)
-    pop bx
-    xor ax, ax                  ; THE RUNS (nv_tline's put, a run at a time)
+.g0:
+    mov ax, [nv_gb0]            ; THE RUNS (nv_tline's put, a run at a time)
+    inc ax
     mov [nv_px], ax
-    mov [nv_py], bx
+    mov ax, [nv_gry]
+    mov [nv_py], ax
     mov ax, [nv_lpt]
     mov [nv_ph], ax
     mov ax, [nv_lw]
     mov [nv_psst], ax
     mov word [nv_psrc], nv_lmask
-    mov al, [nv_lpap]
-    mov [nv_ppap], al
-    xor bx, bx                  ; BX the byte, DI the run's first, DL its
-    xor di, di                  ; class (0 a label, 80h a value, 1 none yet)
-    mov dl, 1
+    mov bx, [nv_gb0]            ; BX the byte, DI the run's first, DL its
+    mov di, bx                  ; class (0 a label, 80h a value, 81h the
+    mov dl, 1                   ; head's name, 2 past the bar, 1 none yet)
 .rb:
-    cmp bx, [nv_lw]
-    jae .fl
+    cmp bx, [nv_gb1]
+    jge .fl
     call .bk
     cmp al, 1
     je .nb                      ; (a blank byte joins either)
@@ -447,10 +567,19 @@ nv_gtext:
     sub cx, di
     jz .x
     mov [nv_pw], cx
+    mov al, [nv_lpap]
+    cmp dl, 2
+    jne .f0
+    mov al, NVC_BG
+.f0:
+    mov [nv_ppap], al
     mov al, [nv_link1]
     or dl, dl
     jns .f1
     mov al, [nv_link2]
+    cmp dl, 81h
+    jne .f1
+    mov al, NVC_HOT
 .f1:
     mov [nv_pink], al
     push bx
@@ -465,9 +594,15 @@ nv_gtext:
     mov di, bx
 .x:
     ret
-.bk:                            ; BX a byte -> AL its class: its cell's, or
-    mov si, bx                  ; in the small font its two cells' (a blank
-    cmp byte [nv_lfont], 0      ; cell none)
+.bk:                            ; BX a byte -> AL its class: past the bar 2,
+    mov al, 2                   ; in it 0; else its cell's, or in the small
+    cmp bx, [nv_gbar]           ; font its two cells' (a blank cell none)
+    jge .x
+    xor al, al
+    cmp word [nv_gbar], 7FFFh
+    jne .x
+    mov si, bx
+    cmp byte [nv_lfont], 0
     je .ck
     shl si, 1
     call .ck
@@ -484,10 +619,16 @@ nv_gtext:
     je .x
     mov al, [nv_gtb + si]
     and al, 80h
+    jz .x
+    cmp si, [nv_gnme]           ; (the head's NAME)
+    jae .x
+    inc ax
     ret
 
 ; nv_gdots - SI -> pixel offsets (db dx, dy; 80h ends), each doubled on
-; Hercules (nv_gk), round AX, BX: nv_pset each
+; Hercules (nv_gk), round AX, BX: nv_pset each - and on Hercules its right
+; neighbour too (21.11.2): the map's x2 left every symbol a scatter of single
+; dots, and the card's pixels are tall
 nv_gdots:
     mov [nv_qx], ax
     mov [nv_qy], bx
@@ -508,7 +649,16 @@ nv_gdots:
     mov bx, ax
     pop ax
     push si
+    push ax
+    push bx
     call nv_pset
+    pop bx
+    pop ax
+    cmp byte [nv_gk], 0
+    je .n
+    inc ax
+    call nv_pset
+.n:
     pop si
     jmp short .l
 .x:
@@ -880,7 +1030,7 @@ nv_ginfo:
     call nv_gcatd
     mov si, nv_s_gaway
     call nv_gcats
-    mov ax, NVC_VAL << 8
+    mov ax, NVC_SINK << 8       ; (the head, 21.11.2)
     call nv_gln                 ; line 0
     pop si
     call nv_gcats
@@ -896,6 +1046,9 @@ nv_ginfo:
     call nv_scat
     mov al, [nv_gsel]
     call nv_gcatn
+    mov ax, di                  ; (21.11.2: the NAME's end, its colour's)
+    sub ax, nv_gtb
+    mov [nv_gnme], ax
     mov si, nv_s_gdang
     call nv_gcats
     mov al, [nv_gsel]
@@ -931,7 +1084,7 @@ nv_ginfo:
     mov si, nv_s_gcom
     call .fac
 .h1:
-    mov ax, NVC_VAL << 8
+    mov ax, NVC_SINK << 8       ; (the head, 21.11.2)
     call nv_gln                 ; line 0
     pop dx                      ; DL: primary | sec1<<3 | roll<<6
     pop bx                      ; BX: the tier
@@ -987,6 +1140,8 @@ nv_ginfo:
     lodsb
     cmp al, NV_GSPAN
     je .ts
+    cmp al, NV_GCOL             ; (PROTO 1) a column: spaces to its cell
+    je .tco
     cmp al, 32
     jae .tch
     or al, al
@@ -1021,6 +1176,16 @@ nv_ginfo:
     mov [di], al
     inc di
     jmp short .tc
+.tco:
+    lodsb
+    cbw
+    add ax, nv_gtb
+.tcp:
+    cmp di, ax
+    jae .tc
+    mov byte [di], ' '
+    inc di
+    jmp short .tcp
 .te:
     mov byte [di], 0
     inc byte [nv_gi]
@@ -1182,8 +1347,17 @@ nv_gln:
     push ax
     call nv_gline
     pop ax
+    push ax
+    mov ah, NV_GCL              ; (21.11.2) the line's cache
+    mul ah
+    add ax, nv_gcache
+    mov [nv_gcp], ax
+    pop ax
     mov al, ah
     call nv_gtext
+    xor ax, ax
+    mov [nv_gcp], ax
+    mov [nv_gnme], ax
 nv_gl0:
     push ds
     pop es
@@ -1238,7 +1412,20 @@ nv_gopen:
     mov si, [nv_ly]
     mov al, [si + LY_PT]
     inc ax
+    cmp byte [nv_gk], 0         ; (21.11.2: the small font's lines TWO blank
+    jne .pt                     ; rows apart, where 320 x 200 has the rows)
+    inc ax
+.pt:
     mov [nv_gpt], al            ; ...their pitch
+    push ds                     ; (21.11.2) the lines' caches: blank, on a
+    pop es                      ; cleared page (the ink a space too: no
+    mov di, nv_gcache
+    mov cx, 5 * NV_GCL          ; role is 32)
+    mov al, ' '
+    rep stosb
+    xor ax, ax
+    mov [nv_gcp], ax
+    mov [nv_gnme], ax
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:GM_RUN + RRRN_NODE]
     mov [nv_gat], al
