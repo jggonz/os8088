@@ -4891,6 +4891,27 @@ present - so it cannot be "no slower", and it is scratch and a second
 `dnext` besides; the shared slots' cost is that a player's dot can go a
 step early in a two-sided exchange.
 
+**The enemy's ink stays MAGENTA on CGA** (red shade 3). The one-constant
+alternative, the enemy's glow ink (white on CGA, its beam's orange on mode
+0Dh), was recorded beside it on a raider at tier 6: the magenta streak
+leaves the magenta hull at once onto black and reads as fire, the white one
+is a star again - Q6's defect for the other side.
+
+**The final cost** (rrbench, the planet scene, against the tree BEFORE any
+tracer work - `RR_ABI` 88's FLT; the tree has moved since, so a few hundred
+cycles of FRAME are other work; noise about +-1.5k; mean cycles a frame):
+
+| adapter | the player's THRESHER alone: FRAME / R3D lines / whole frame | both sides firing (a tier-6 raider's THRESHER, `RRBEFIRE=1`) |
+|---|---|---|
+| CGA | +1,107 / +4,463 / **+7,098** (1.9%) | +3,312 / +6,122 / **+8,119** |
+| Hercules | +1,094 / +6,659 / **+7,544** (1.9%) | +3,569 / +6,546 / **+6,202** |
+| mode 0Dh | +943 / +118 / +1,453 (dots) | +3,150 / +13 / +424 |
+
+Bytes: FLT +211 for all the tracer work (the streak and ink +52, the
+sixteenth +4, the enemy's tracers +155; 23,397 -> 23,556 on the tree of
+2026-12-08); `rrtables` one entry; no scratch byte (`SC_toy` and `SC_tink`
+are the enemy beam's clip fraction, done with by then).
+
 `regulusframe` holds it exact: a CORSAIR with THRESHER against a raider at
 TIER 6 (its THRESHER: the spawn's fit by tier, poked into both blocks at
 the first frame) - the guest's lines equal `frame_publish`'s every frame,
