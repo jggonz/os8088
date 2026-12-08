@@ -4894,6 +4894,44 @@ cylinder a part ends in read again for the next - and the remaining excess
 is the alternates and the composer, read apart because a machine loads one
 of each.
 
+## Three parts: the data move out of the halves (2026-12-08)
+
+**The story.** The same day, the shell half hit the wall it was sized
+against: a NEW RUN screens agent's SHL grew from 21.5KB of image to 32.1KB,
+STN was growing for the armoury and the conversations, the STORY topic
+with it, and the shell half packed to 66,841 bytes - 1,305 over what one
+`OSAPI_FILE_READ_AT` moves. Other agents were blocked on it.
+
+**What was done** (REGULUS-SPEC 7.6.5). The data members - the panel TEXT,
+the ART, the PROPS and the four topics, about 19KB packed - had only ever
+been in the halves to balance the two reads; they became a THIRD group,
+and each half is its modules alone: the data 19,357 bytes, the flight half
+49,614, the shell half 46,868 on the tree it was built on, each with 14KB
+or more of headroom. The number of groups became a property of the tables
+(rrbudget's `GROUPS`, the spine's `rr_gdir` and `RR_NGRP`, the part table's
+`%rep`, the Makefile's `RRGROUPS`), so a fourth is a row of each.
+
+**Decisions.** The data's read needed somewhere to land, and no new claim:
+it is read FIRST, into the shell half's block, which nothing holds at that
+moment and which the shell half's own read overwrites right after. The
+gate proves that order (a group with no module lands in a LATER group's
+block) and holds the spine's table to it. The flight half's reload seam is
+untouched: its members never included anything a flight-free mode would
+take, so a reload of the flight half is still one read.
+
+**A discovery.** The first measurement came back THREE reads worse, not
+one: the data's read, at the top of its block, straddled the 64KB DMA page
+at 80000h, and the kernel splits such a transfer and bounces a sector. A
+group that expands nothing in its block can sit anywhere in it, so the
+spine now slides it down to end at the page (`rr_gpage`, real mode only).
+That made it 27 -> 29 reads and 16.0-16.1 -> 16.3-16.45 s at the CGA's first
+door, instead of 30 reads and 16.5-16.8 s.
+
+**What was tested.** `make`, `make mega`, `make regulusdebug`, the budget
+and delta units (with red checks for a group WATCH and a data group read
+after its host), and the rows `regulusmods`, `regulusmega` and
+`regulus-topic` once each.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
