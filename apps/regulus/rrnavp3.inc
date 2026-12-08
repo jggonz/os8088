@@ -257,6 +257,34 @@ nv_dstn:
 .x:
     ret
 
+; nv_msaid - THE SYSTEM MAP, a frame: a save SHL made on it (F10, F9 -
+; REGULUS-SPEC 19.12.2; the link's RRSL_NHOLD as it rises - SHL's held note)
+; said on the map's foot line in place of its keys, until the map is left.
+; The galaxy's map leaves it to the flight's message line
+nv_msaid:
+    cmp byte [nv_gal], 0
+    jne .x
+    mov es, [rr_ctx + RRC_SCENE]
+    mov al, [es:RRSL + RRSL_NHOLD]  ; (as it RISES: the hold stays the
+    xchg al, [nv_msd]               ; flight's, for its message line)
+    cmp al, [nv_msd]
+    jae .x
+    mov cx, 40
+    call nv_lset0
+    mov es, [rr_ctx + RRC_SCENE]
+    mov si, RRSI + RRSI_NOTET
+    mov cx, RRSI_NOTEN
+    xor dx, dx
+    call nv_gstr
+    mov byte [nv_link2], NVC_HOT
+    mov word [nv_lpt], 8        ; (the foot's rows, as nv_fmap drew it)
+    xor ax, ax
+    mov bx, [G(RRG_SH)]
+    sub bx, 9
+    jmp nv_tline
+.x:
+    ret
+
 ; nv_kdock - AX = a key on the dock screen
 nv_kdock:
     cmp byte [nv_darm], 0
@@ -1235,11 +1263,9 @@ nv_kmap:
     jne nv_kgal
     cmp al, 27
     je .back
-    mov bl, al
-    and bl, 0DFh
-    cmp bl, 'M'
+    cmp ah, RRKY_MAP
     je .back
-    cmp bl, 'G'                 ; G: the galaxy's map, in a run (18.19)
+    cmp ah, RRKY_GALAXY         ; G: the galaxy's map, in a run (18.19)
     jne .ng
     call nv_grun
     jc .x
@@ -1247,13 +1273,11 @@ nv_kmap:
     mov byte [nv_mst], 0
     ret
 .ng:
-    cmp bl, 'J'
+    cmp ah, RRKY_ENGAGE
     je .jump
     cmp al, 13                  ; Enter engages too (17.12.1)
     je .jump
-    or al, al
-    jnz .x
-    mov al, 1
+    mov al, 1                   ; (the arrows by SCANCODE: 19.12.2)
     cmp ah, 50h                 ; Down
     je .mv
     mov al, 0FFh

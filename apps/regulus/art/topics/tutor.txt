@@ -1,9 +1,9 @@
 # Regulus Run - the TUTOR topic (REGULUS-SPEC 19.11): the tutorial pages in
 # the viewscreen (H-S24; STN's PAGES mode, H7) - shown on a slot's first
-# run, and again with H. The format is ships.txt's. Every key is a {NAME}
-# out of rrtext.py's KEYS, which holds the held keys to the spine's own
-# table (rr_keys) - the keyboard will be reworked, and then this text
-# follows the table rather than the other way round. {NAME/} is the same
+# run, and again with F1 or H. The format is ships.txt's. Every key is a
+# {NAME} out of rrtext.py's keys(): the held keys out of the spine's own
+# table (rr_keys), the typed ones out of rrkeys.inc (REGULUS-SPEC 19.12.2),
+# so this text follows the tables and never the other way round. {NAME/} is the same
 # keys written for a list's column (UP/DOWN rather than UP AND DOWN).
 #
 # A PAGE (the owner, 2026-12-08: "split paragraphs about 'what to do' and
@@ -66,6 +66,7 @@ text THE HOLD IS THE SHIP'S STATUS TOO. LET THE HULL FALL FAR ENOUGH
 text AND IT BREACHES THE HOLD: WHAT A CELL HELD IS GONE.
 para
 ctl {HOLD/} | THE HOLD AND STATUS
+ctl {UTIL1/}/{UTIL2/} | A UTILITY SLOT
 ctl {HELP/} | THESE PAGES AGAIN
 
 entry PAGE 5
@@ -86,6 +87,7 @@ text ENDS, BUT THE CROWNS IT EARNED STAY WITH THE SLOT: SPEND THEM ON
 text BETTER STARTS.
 para
 ctl {SAVE/} | SAVE THE RUN NOW
+ctl {PAUSE/} | PAUSE
 ctl {QUIT/} | SAVE AND LEAVE
 
 entry PAGE 7

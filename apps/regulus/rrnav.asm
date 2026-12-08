@@ -305,6 +305,7 @@ nv_tanks:
 %include "rrlane.inc"              ; the lane and the arrival (18.20, Wave G6)
 %include "rrfuel.inc"              ; jump fuel's stock (F1, 18.20.1; shared with SCR)
 %include "rrstnrec.inc"            ; the stations' run records (19.18.10)
+%include "rrfacts.inc"             ; the facts of a system seen (21.14)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE
@@ -1285,6 +1286,10 @@ nv_tick:
     cmp bl, [SY + 3]
     jae .nl
     call nv_launch
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .nl
+    mov al, [RN + RRRN_NODE]    ; (21.14) a run's: the system's FACTS as the
+    call fa_stamp               ; dock leaves them (what was bought there)
 .nl:
     call nv_lpre                ; 0 a run's: the segment, a gate's choice
     ; 1 the keys
@@ -2889,6 +2894,7 @@ nv_fsys:
     mov bl, al
     cmp bl, 0FFh
     je .mk
+    call nv_full                ; (an arrival's: here, FULL - 11.7.2)
     xor bh, bh
     call nv_ddisc
     jmp short .mk
@@ -2940,6 +2946,7 @@ nv_fsys:
     mov [NP_D + 4], ax
     mov ax, [si - 2]
     mov bl, [si - 4]
+    call nv_full                ; THE ARRIVED BODY FULL (11.7.2)
     mov di, 6                   ; the light as displayed (NP_DISP)
     call nv_bdw
 .mk:
@@ -2982,6 +2989,22 @@ nv_fsys:
     xor al, al
     jmp nv_navx
 .xx:
+    ret
+
+; nv_full - THE ARRIVED BODY IS DRAWN FULL (REGULUS-SPEC 11.7.2; rrnav
+; arrived_full): BL = the POI whose backdrop this SYSTEM frame writes. When
+; it is HERE (the body the player jumped to and is at) and no enemy is
+; present, the packet's RRSF_FACET (FAST BACKDROPS, FLT's from the option)
+; is cleared - this one backdrop in its FULL form; every other body, the
+; galaxy, a jump and a fight keep the option's. The packet holds ONE
+; backdrop, so the flag is that body's. DS = STATE, ES = SCENE
+nv_full:
+    cmp bl, [NV + NVB_HERE]
+    jne .r
+    test byte [FS_flags], FSF_ENEMY
+    jnz .r
+    and byte [es:RRSC_FLAGS], ~RRSF_FACET & 0FFh
+.r:
     ret
 
 ; nv_big - THE LOCAL OBJECT CLOSE UP (17.4, 17.9): no enemy, and inside
@@ -4558,5 +4581,6 @@ nv_umnx     equ nv_um + 2 * NVUM_SIZE   ; dw the next to replace (0, NVUM_SIZE)
 nv_fkey     equ nv_umnx + 2         ; 7 db (F1) nv_fcost's key: the POI + 1, P
 nv_fcst     equ nv_fkey + 7         ; db ...its cost
 nv_fsave    equ nv_fcst + 1         ; 12 db ...P0 and Ps aside
-NV_BSS      equ nv_fsave + 12 - rr_image_end
+fa_acc      equ nv_fsave + 12       ; 3 db (21.14) fa_stamp's: supply, hazards, fuel
+NV_BSS      equ fa_acc + 3 - rr_image_end
     RR_MODULE_END NV_BSS

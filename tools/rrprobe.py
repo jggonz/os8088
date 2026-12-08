@@ -57,21 +57,40 @@ TITLE = "Regulus Run"
 
 
 def _equs():
-    """rrabi.inc's `NAME equ value` lines, the simple sums included."""
+    """rrabi.inc's `NAME equ value` lines, the simple sums included - and
+    rrkeys.inc's, the typed keys' scancodes (RRKY_*, REGULUS-SPEC 19.12.2)."""
     out = {}
-    path = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
-    for line in open(path, encoding="utf-8"):
-        m = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", line)
-        if not m:
-            continue
-        try:
-            out[m.group(1)] = int(eval(m.group(2), {"__builtins__": {}}, out))
-        except Exception:                                   # noqa: BLE001
-            pass
+    for f in ("rrabi.inc", "rrkeys.inc"):
+        for line in open(os.path.join(ROOT, "apps", "regulus", f), encoding="utf-8"):
+            m = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", line)
+            if not m:
+                continue
+            v = re.sub(r"\b([0-9][0-9A-Fa-f]*)h\b", r"0x\1", m.group(2))
+            try:
+                out[m.group(1)] = int(eval(v, {"__builtins__": {}}, out))
+            except Exception:                               # noqa: BLE001
+                pass
     return out
 
 
 K = _equs()
+
+# A set-1 SCANCODE -> the emulator's key name (os88marty's m.key, the
+# browser's KeyboardEvent.code): how a row presses a typed key OUT OF
+# rrkeys.inc, so a rebinding there moves the rows too -
+#   m.key(rrprobe.keyname(K["RRKY_SCAN"]))      # "KeyX"
+_KN = {0x01: "Escape", 0x0F: "Tab", 0x1C: "Enter", 0x39: "Space", 0x1D: "ControlLeft",
+       0x48: "ArrowUp", 0x50: "ArrowDown", 0x4B: "ArrowLeft", 0x4D: "ArrowRight"}
+_KN.update({0x10 + i: "Key" + c for i, c in enumerate("QWERTYUIOP")})
+_KN.update({0x1E + i: "Key" + c for i, c in enumerate("ASDFGHJKL")})
+_KN.update({0x2C + i: "Key" + c for i, c in enumerate("ZXCVBNM")})
+_KN.update({0x02 + i: "Digit" + c for i, c in enumerate("1234567890")})
+_KN.update({0x3B + i: "F%d" % (i + 1) for i in range(10)})
+
+
+def keyname(sc):
+    """A set-1 scancode (rrkeys.inc's RRKY_*) -> the emulator's key name"""
+    return _KN[sc]
 
 
 def layout():
@@ -180,6 +199,7 @@ class Probe(object):
             "dbg": bool(fl & K["RRDF_DBG"]),
             "pm": bool(fl & K["RRDF_PM"]),
             "resume": bool(fl & K["RRDF_RESUME"]),
+            "paused": bool(fl & K["RRDF_PAUSE"]),     # (REGULUS-SPEC 19.12.2)
             "err": b[K["RRDB_ERR"]],
             "ticks": u32(K["RRDB_TICKS"]), "frames": u32(K["RRDB_FRAMES"]),
             "spine": u16(K["RRDB_SPINE"]),

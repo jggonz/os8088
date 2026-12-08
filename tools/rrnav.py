@@ -3338,6 +3338,16 @@ def galaxy_fields(sy, nv, W):
             2: struct.pack('<bbBb', nx, ny, 0, ph)}
 
 
+def arrived_full(st, poi):
+    """THE ARRIVED BODY IS DRAWN FULL (REGULUS-SPEC 11.7.2; rrnav.asm
+    nv_full): a SYSTEM frame's backdrop of POI `poi` drops FAST BACKDROPS
+    (the packet's RRSF_FACET cleared, whatever the option) when `poi` is
+    HERE - the body jumped to and arrived at - and no enemy is present.
+    Every other body, the galaxy, a jump's frames and a fight keep the
+    option's form. -> bool"""
+    return poi is not None and poi == opt(NavView(st.nav).here) and not st.flags & S.SF_ENEMY
+
+
 def nav_packet(st, sy, g, row, tables=None):
     """THE FRAME'S PACKET as NAV writes it (rrnav.asm nv_fsys, nv_fjump):
     row 'system' - the backdrop of the area's pick into a packet FLT left
@@ -3346,19 +3356,21 @@ def nav_packet(st, sy, g, row, tables=None):
     is one, the glare marks (the destination's mark while it is not a disc),
     streaks while its tangent is under NV_STREAK_T. N6: the destination at
     jump_dir; in a DROP-OUT at a body that body's disc as the jump drew it
-    (`tables`). `tables` (jump, drop-out): the
+    (`tables`). full: the backdrop is HERE's out of contact, so its packet
+    has RRSF_FACET cleared (arrived_full, 11.7.2). `tables` (jump, drop-out): the
     frame's direction table, [d or None] a POI - the tick's round robin of
     true skies (cosmetic, read off the guest). -> dict(bd={off: bytes} or
     None, marks=[...] (navx_markers' rows) or None, streak)"""
     nv = NavView(st.nav)
     W = [st.WX, st.WY, st.WZ]
-    out = dict(bd=None, marks=None, streak=0)
+    out = dict(bd=None, marks=None, streak=0, full=False)
     if row == 'system':
         dirs = poi_dirs(sy, nv.P, nv.items())
         it = nav_pick(st, sy)
         if it is not None:
             out['bd'] = bd_fields(sy, it['i'], [it['d0'], it['d1'], it['d2']], it['t'], W,
                                   dirs[sy['light']], eye_dir(sy['pois'][it['i']], eye_at(nv, it['i'])))
+            out['full'] = arrived_full(st, it['i'])
         elif nv.mode != NM_DROP:    # no item in view: the DECORATION (17.1.3)
             out['bd'] = galaxy_fields(sy, nv, W)
         h = drop_pin(sy, nv)        # A DROP-OUT (N6): its pinned body's disc as the
@@ -3371,6 +3383,7 @@ def nav_packet(st, sy, g, row, tables=None):
                     lt = tables[sy['light']]
                     out['bd'] = bd_fields(sy, h, jump_dir(nv, h, e[0]), t, W,
                                           lt[0] if lt else None, eye_dir(p, eye_at(nv, h)))
+                    out['full'] = arrived_full(st, h)
         f = nv.flags
         if f & NVF_OVERLAY and not f & NVF_CONTACT and nv.mode in (NM_AREA, NM_SPOOL):
             out['marks'] = navx_markers(nav_marks(st, sy, g))
@@ -3517,7 +3530,14 @@ def emit_tick():
     # the stat lines' templates, the reach's terms (rrship's SENSOR by class,
     # the MASTHEAD's id)
     import rrgal as _G
+    # (21.14) NAV's alone: fa_stamp's services' odds (rrship.station_rec's
+    # order) and the YARD's word; SCR's: a FACT's first value byte
+    L.append('%ifndef NV_GSCAN')
+    rows('fa_odds', [_SH.STN_NUM['odds_' + k] for k in ('repair', 'rearm', 'outfit', 'market')], 'db', 4)
+    L.append("fa_s_yards: db '%s'" % _SH.YARD_WORD.decode())
+    L.append('%endif')
     L.append('%ifdef NV_GSCAN')
+    L.append('NV_GFACT           equ %d' % _G.FACT_OUT)
     L.append('NV_GSMAX           equ %d' % _G.SCAN_REACH_MAX)
     L.append('NV_GSPAN           equ %d' % _G.SCAN_SPAN)
     L.append('NV_GUMAST          equ %d' % _SH.U_MASTHEAD)

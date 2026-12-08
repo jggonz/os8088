@@ -52,6 +52,7 @@ import rrgal as G                                           # noqa: E402
 import rrnav as N                                           # noqa: E402
 import rrsim as S                                           # noqa: E402
 import rrtables as T                                        # noqa: E402
+import rrship as SH                                         # noqa: E402
 import t_regulus_navmod as M                                # noqa: E402
 from unicorn import UC_HOOK_CODE                            # noqa: E402
 
@@ -126,8 +127,19 @@ def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None):
     if bytes(h.state()[SYO:SYO + len(rec0)]) != rec0:
         return 0, "the home system's record is not rrgal's"
     g = N.guest_geom(ADS[adapter])
-    box = {"tick": 0}
+    box = {"tick": 0, "sys": rec0}
     lanes = []
+    FA = RUN + K["RRRN_FACTS"]
+    STN = RUN + K["RRRN_STNS"]
+
+    def facts_check(tick, st, node, rec):
+        # (21.14) fa_stamp's facts of `node` against rrship.node_facts of its record
+        tbl = bytes(st[FA:FA + SH.FACTS_BYTES])
+        want = SH.node_facts(rec, bytes(st[STN:STN + SH.STNREC_BYTES]), node, node == r.g["home"])
+        if SH.facts_get(tbl, node) != want:
+            raise Part(tick, "the FACTS of node %d: guest %r rrship %r" % (node, SH.facts_get(tbl, node), want))
+        stats["facts"] = stats.get("facts", 0) + 1
+        stats.setdefault("factset", set()).add(want)
 
     def step(inp, poke=None):
         tick = box["tick"]
@@ -177,6 +189,9 @@ def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None):
                 raise Part(tick, "the arrival's RRST_SYS byte %d: guest %s rrgal %s"
                            % (k, bytes(st[SYO + k:SYO + k + 8]).hex(), want[k:k + 8].hex()))
             fr, to = r.lanes[-1][0], r.lanes[-1][1]
+            facts_check(tick, st, to, want)             # (21.14) arrived in
+            facts_check(tick, st, fr, box["sys"])       # ...and the node left keeps its own
+            box["sys"] = want
             jm = struct.unpack_from("<H", st, RUN + K["RRRN_JUMPS"])[0]
             vis = struct.unpack_from("<L", st, RUN + K["RRRN_VISITED"])[0]
             if (st[RUN + K["RRRN_NODE"]], st[RUN + K["RRRN_FROM"]]) != (to, fr) \
@@ -478,6 +493,22 @@ def main():
           "tick %d instructions (galaxy %04X node %d); a whole system %d..%d instructions"
           % (len(sp), sp[len(sp) // 2][0], sp[-1][0], worst[1], worst[3], worst[4],
              min(e[2] for e in sp), max(e[2] for e in sp)))
+    # (21.14) THE FACTS: every arrival's and every departure's stamp equals
+    # rrship.node_facts (session's facts_check); red: REARM's odds made 0
+    fs = stats.get("factset", set())
+    check(stats.get("facts", 0) >= 12 and len(fs) >= 3,
+          "the FACTS of %d stamps (the node arrived in, and the node left keeping its own) equal rrship.node_facts: %s"
+          % (stats.get("facts", 0), sorted(fs)), "REGULUS-SPEC 21.14")
+    odds = bytes(SH.STN_NUM["odds_" + k] for k in ("repair", "rearm", "outfit", "market"))
+    at = img.find(odds + SH.YARD_WORD)
+    if check(at > 0, "fa_odds and fa_s_yards are in rrnav.bin", "no red arm"):
+        red = bytearray(img)
+        red[at + 1] = 0                         # REARM never offered
+        r, _, _ = session(bytes(red), "cga", dict(stats), gap=40)
+        check(r is not None and "FACTS" in r[1], "RED ARM: fa_stamp with REARM's odds 0 parts the FACTS",
+              "if not, the facts compare nothing (%r)" % (r,))
+        if r:
+            print("t_regulus_lanemod: red arm (facts): tick %d: %s" % (r[0], r[1][:90]))
     # RED ARMS
     bend = b"".join(struct.pack("<HH", *G.lane_bend(T.ADAPTERS[a])) for a in ("herc", "cga", "planar16"))
     at = img.find(bend)

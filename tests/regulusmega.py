@@ -381,7 +381,10 @@ def main():
              % (g["nodes"][home]["name"], g["nodes"][to]["name"], kk,
                 raw[run + K["RRRN_NODE"]], raw[run + K["RRRN_FROM"]], here))
         shot("10b-arrived")
-        box.key("Escape")
+        box.key("Escape")               # LEAVE? Y/N, the flight paused, and a
+        box.until(lambda: (blk() or {}).get("flags", 0) & K["RRDF_PAUSE"]
+                  or box.faults(), "Esc: LEAVE?", 60)     # second Esc: yes
+        box.key("Escape")               # (REGULUS-SPEC 19.12.2)
         box.until(lambda: (blk() or {}).get("mode") == K["RRMO_TITLE"]
                   or box.faults(), "Esc: the run saved, the title", 60)
         gsleep(1)

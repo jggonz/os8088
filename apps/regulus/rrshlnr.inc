@@ -503,12 +503,10 @@ nr_key:
     jne .pg
     jmp nr_khub
 .pg:
-    cmp byte [sh_nask], 0           ; THE BUY QUESTION: Enter buys, Esc not
-    je .k
-    cmp al, K_ESC
-    je .no
-    cmp al, K_ENTER
-    jne .x
+    cmp byte [sh_nask], 0           ; THE BUY QUESTION: Y or Enter buys, any
+    je .k                           ; other key not (19.12.2)
+    call sh_yes
+    jne .no
     call nr_cur
     call nr_buy
 .no:
@@ -644,8 +642,8 @@ nr_key:
     ret
 
 ; nr_khub - the HUB's keys (AX): the arrows the five targets (rrnewrun
-; HUB_MOVE), Enter opens a panel's page or starts, S starts, Esc the title,
-; in debug mode 0-F the seed
+; HUB_MOVE), Enter opens a panel's page or starts (S did too until 19.12.2:
+; one meaning a key), Esc the title, in debug mode 0-F the seed
 nr_khub:
     cmp al, K_ESC
     je nr_leave
@@ -667,10 +665,6 @@ nr_khub:
     clc
     ret
 .s:
-    cmp al, 's'
-    je .go
-    cmp al, 'S'
-    je .go
     cmp byte [sh_ndbg], 0           ; (debug: the seed typed)
     je .x
     cmp al, 'r'
@@ -2531,13 +2525,7 @@ nr_foot:
     mov al, [sh_npg]
     cmp al, NP_HUB
     jne .pg
-    push di
-    call nr_can
-    pop di
-    mov si, sh_s_fhub
-    jnc .c
-    mov si, sh_s_fhubx
-.c:
+    mov si, sh_s_fhubx              ; (one foot: S STARTS is gone, 19.12.2)
     jmp nr_bcpy
 .pg:
     cmp byte [sh_nask], 0
@@ -2658,8 +2646,7 @@ sh_s_buythe: db 'BUY THE ', 0      ; START RUN's reasons (can_start)
 sh_s_orpick: db ' OR PICK AN OWNED SHIP', 0
 sh_s_nsign: db ' HAS NOT SIGNED ON', 0
 sh_s_moreps: db 'MORE PERKS THAN PERK SLOTS', 0
-sh_s_fhub:  db '|ARROWS| |ENTER| OPEN  |S| START  |ESC| BACK', 0  ; the foot bars
-sh_s_fhubx: db '|ARROWS| MOVE  |ENTER| OPEN  |ESC| BACK', 0
+sh_s_fhubx: db '|ARROWS| MOVE  |ENTER| OPEN  |ESC| BACK', 0  ; the foot bars
 sh_s_fbuyq: db '|ENTER| BUY ', 0
 sh_s_ffor:  db ' FOR ', 0
 sh_s_fno:   db '  |ESC| NO', 0

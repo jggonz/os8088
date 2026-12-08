@@ -13,13 +13,13 @@ For each adapter, one boot:
      page each) - the spec's "now 1, 2 and 2";
   2. THE PORTRAITS: with RRO_NOFACE 0 the OWN and TGT wells (rrface's
      places, 24x28 / 48x44) hold a face - pixels the dark panel has not;
-  3. F1, F2, F3, each by a key in the flight, each read back as the
+  3. F2, F3, F4 (F1-F3 until REGULUS-SPEC 19.12.2), each by a key in the flight, each read back as the
      option record (RRO_GEN bumped, the byte flipped, RRO_DIRTY) and as its
-     EFFECT: F1 the packet's RRSF_ILACE, F2 the packet's dust count (16 ->
-     12), F3 (RRO_NOFACE) both wells the DARK PANEL - every pixel
+     EFFECT: F2 the packet's RRSF_ILACE, F3 the packet's dust count (16 ->
+     12), F4 (RRO_NOFACE) both wells the DARK PANEL - every pixel
      rrface.blank_pixels', black and a dotted bezel - on every page;
   4. PERSISTENCE: Esc out of the bracket, the window closed, the game
-     opened again from the same disk: the record is what F1-F3 left
+     opened again from the same disk: the record is what F2-F4 left
      (RRO_DEFS 0 - read from REGULUS.CFG - not dirty), and the next flight
      applies it: the packet's flags and dust, the wells dark from its
      first frames;
@@ -354,24 +354,24 @@ def one(tag, machine, adapter, vidlst, most):
               "(a tenth of the wells, %d, is the floor: the cockpit with NO "
               "portrait drawn differs in 84 on the CGA, its bezel's art) - the "
               "CONTROL for F3's dark wells" % (tag, faces, most))
-        # F1, F2, F3
-        a, b_, o = fkey(p, "F1", K["RRO_ILACE"], "F1")
+        # F2, F3, F4 (F1-F3 until REGULUS-SPEC 19.12.2: F1 is HELP)
+        a, b_, o = fkey(p, "F2", K["RRO_ILACE"], "F2")
         fl = scene_byte(m, p, K["RRSC_FLAGS"])
         check(b_ == 1 - a and o[K["RRO_DIRTY"]] and
               bool(fl & K["RRSF_ILACE"]) == bool(b_),
-              "%s: F1: RRO_ILACE %d -> %d (dirty %d), the packet's RRSF_ILACE %d"
+              "%s: F2: RRO_ILACE %d -> %d (dirty %d), the packet's RRSF_ILACE %d"
               % (tag, a, b_, o[K["RRO_DIRTY"]], bool(fl & K["RRSF_ILACE"])))
         ilace = b_
-        a, b_, o = fkey(p, "F2", K["RRO_DUST"], "F2")
+        a, b_, o = fkey(p, "F3", K["RRO_DUST"], "F3")
         nd = scene_byte(m, p, K["RRSC_NDUST"])
         check(b_ == 1 - a and nd == (12 if b_ else 16),
-              "%s: F2: RRO_DUST %d -> %d, the packet's dust %d" % (tag, a, b_, nd))
+              "%s: F3: RRO_DUST %d -> %d, the packet's dust %d" % (tag, a, b_, nd))
         dust = b_
-        a, b_, o = fkey(p, "F3", K["RRO_NOFACE"], "F3")
+        a, b_, o = fkey(p, "F4", K["RRO_NOFACE"], "F4")
         p.wait_ticks(10)
         dark = [lay.wells_dark(card, pg) for pg in range(npg)]
         check(a == 0 and b_ == 1 and all(n == 0 for n in dark),
-              "%s: F3: RRO_NOFACE %d -> %d, the wells' pixels not the dark "
+              "%s: F4: RRO_NOFACE %d -> %d, the wells' pixels not the dark "
               "panel's by page: %s" % (tag, a, b_, dark))
         want = (ilace, dust, 1)
         # the record survives the window
@@ -393,14 +393,14 @@ def one(tag, machine, adapter, vidlst, most):
               "%s: the next flight applies the record: RRSF_ILACE %d (want %d), "
               "dust %d, the wells' stray pixels %s" % (
                   tag, bool(fl & K["RRSF_ILACE"]), ilace, nd, dark))
-        a, b_, o = fkey(p, "F3", K["RRO_NOFACE"], "F3 again")
+        a, b_, o = fkey(p, "F4", K["RRO_NOFACE"], "F4 again")
         p.wait_ticks(20)
         faces = [lay.wells_dark(card, pg) for pg in range(npg)]
         check(b_ == 0 and all(n > 20 for n in faces),
-              "%s: F3 again: RRO_NOFACE %d, the faces back (%s pixels off the dark panel by page)"
+              "%s: F4 again: RRO_NOFACE %d, the faces back (%s pixels off the dark panel by page)"
               % (tag, b_, faces))
         hit_at, lit = lamp_fight(m, p, tag, lay, card)
-        print("reguluscockpit: %s: readout complete in %d pass(es); F1/F2/F3 "
+        print("reguluscockpit: %s: readout complete in %d pass(es); F2/F3/F4 "
               "applied, kept by REGULUS.CFG and applied again; the HIT lamp "
               "lit at the first hit (frame %s), pages %s" % (
                   tag, passes or -1, hit_at, lit), flush=True)

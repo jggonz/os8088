@@ -1679,12 +1679,12 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 7                      # 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_VER = 8                      # 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
 SL_SIZE = 512
 SLOTS = 9
 SAVE_SIZE = SLOTS * SL_SIZE     # REGULUS.SAV, exactly
 SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 510
-RUN_SAVED = 362                 # the RUN block's saved part (228 before RR_ABI 53, 260 before 85, 276 before 104)
+RUN_SAVED = 410                 # the RUN block's saved part (362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
 # for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's, refused
@@ -2123,10 +2123,11 @@ TAB_AT = ((1, 5), (7, 11), (13, 18))    # ...each tab's cells [a, b)
 STN_MENU = ('BUY', 'SELL', 'REPAIR', 'REARM', 'REFUEL', 'OUTFIT', 'MISSIONS', 'LEAVE')
 M_BUY, M_SELL, M_REPAIR, M_REARM, M_REFUEL, M_OUTFIT, M_MISSIONS, M_LEAVE = range(8)
 STN_FOOT = 'ENTER:CHOOSE ESC:OUT'       # the cockpit's foot strip, 20 cells
-INV_FOOT = 'D:INFO E:EJECT I:OUT'      # (19.18.14: D, the item's popup)
-SELL_FOOT = 'ENTER:SELL D:INFO'
-TAB_FOOT = 'TAB I:CLOSE'                # SHIP: nothing to eject
-PARTS_FOOT = 'D:INFO TAB I:CLOSE'       # PARTS: the arrows pick a slot
+INV_FOOT = 'ENTER:INFO E:EJECT'        # (19.18.14, 19.12.2: Enter, the item's popup)
+SELL_FOOT = 'ENTER:INFO ESC:MENU'       # (the popup's own Enter sells there)
+TAB_FOOT = 'TAB I:OUT'                  # SHIP: nothing to eject
+PARTS_FOOT = 'ENTER:INFO TAB I:OUT'     # PARTS: the arrows pick a slot
+POP_SELL_FOOT = 'ENTER:SELL ESC:BACK'   # the popup up on SELL's grid
 FOOT_W = 20
 
 
@@ -2136,7 +2137,7 @@ def foot(station=False, focus=False, tab=0, pop=False):
     own while it is up (19.18.14)."""
     t = (SELL_FOOT if focus else STN_FOOT) if station else (INV_FOOT, TAB_FOOT, PARTS_FOOT)[tab]
     if pop:
-        t = POP_FOOT
+        t = POP_SELL_FOOT if station else POP_FOOT
     a = (FOOT_W - len(t)) // 2
     return (' ' * a + t).ljust(FOOT_W)
 
@@ -3496,6 +3497,81 @@ def sys_stocks(sysb, home=False):
     return False
 
 
+# THE FACTS OF A SYSTEM SEEN (REGULUS-SPEC 21.14, RR_ABI 110): what the
+# galaxy scan shows in place of its FORECAST for the node the run is in and
+# every node it has visited - read off the system's own record when NAV is
+# there (NEW RUN's home, every arrival, every LAUNCH from a station - the
+# only place a stock is bought: "as you last saw it"), kept in the RUN block's run_facts (saved). A SUPPLY byte a node -
+# bits 0-1 the stations (at most 3), 2-3 the jump fuel (FA_NOFACTS no record,
+# FA_NONE no station stocks it, FA_SOLD one still has some, FA_OUT stocked
+# and all bought out by this run), 4-7 a service offered by a station there
+# (REPAIR, REARM, OUTFIT, MARKET) - then a HAZARD nibble a node (NEBULA,
+# PULSAR, ROCK FIELD, SALVAGE: a belt or a wreck).
+FA_NOFACTS, FA_NONE, FA_SOLD, FA_OUT = 0, 1, 2, 3
+FA_SVC = ((SVC_REPAIR, 0x10), (SVC_REARM, 0x20), (SVC_OUTFIT, 0x40), (SVC_MARKET, 0x80))
+FH_NEBULA, FH_PULSAR, FH_ROCKS, FH_SALVAGE = 1, 2, 4, 8
+FACTS_N = 32
+FACTS_BYTES = FACTS_N + FACTS_N // 2
+
+
+def node_facts(sysb, tbl, node, home=False):
+    """(supply, hazards) of the SYSTEM RECORD `sysb` (rrnav system_bytes) of
+    node `node`, the run's sold table `tbl` (run_stns) - the guest's fa_stamp
+    (NAV, rrfacts.inc). `home`: the record is the run's home node's (its first
+    station has everything)."""
+    import rrnav as N
+    import rrgal as G_
+    npoi, nzone, nenc = sysb[3], sysb[4], sysb[5]
+    seed = struct.unpack_from('<H', sysb, 10)[0]
+    tier = sysb[13]
+    nst, svc, stocked, has, haz = 0, 0, False, False, 0
+    first = True
+    for p in range(npoi):
+        q = 16 + 16 * p
+        k = sysb[q + 5]
+        if k == N.K_STATION:
+            nst += 1
+            nb = 16 + 16 * npoi + 8 * nzone + 16 * nenc + 8 * p
+            name = sysb[nb:nb + 8].split(b'\0')[0].decode('latin-1')
+            r = station_rec(seed, p, tier, sysb[q + 8], sysb[q + 10], home and first, name, sysb[15])
+            first = False
+            for bit, fb in FA_SVC:
+                if not r['svc'] & bit:
+                    svc |= fb
+            if r['jamt']:
+                stocked = True
+                if r['jamt'] > fsold_get(tbl, node, p):
+                    has = True
+        elif k == N.K_NEBULA:
+            haz |= FH_NEBULA
+        elif k == N.K_BELT:
+            haz |= FH_SALVAGE | (FH_ROCKS if sysb[q + 15] & 15 == N.FORM_ROCKS else 0)
+        elif k == N.K_WRECK:
+            haz |= FH_SALVAGE
+        elif k == N.K_SUN and p == 0 and sysb[q + 15] & 15 == N.BT.KIND_ID['pulsar']:
+            haz |= FH_PULSAR
+    fuel = FA_SOLD if has else FA_OUT if stocked else FA_NONE
+    return min(3, nst) | fuel << 2 | svc, haz
+
+
+def facts_get(tbl, node):
+    """run_facts' (supply, hazards) of `node`; None when it has no record."""
+    sup = tbl[node]
+    if not (sup >> 2) & 3:
+        return None
+    return sup, (tbl[FACTS_N + (node >> 1)] >> (4 * (node & 1))) & 15
+
+
+def facts_put(tbl, node, f):
+    """run_facts with node's (supply, hazards) written -> bytes."""
+    t = bytearray(tbl)
+    t[node] = f[0]
+    k = FACTS_N + (node >> 1)
+    sh = 4 * (node & 1)
+    t[k] = (t[k] & ~(15 << sh) & 0xFF) | f[1] << sh
+    return bytes(t)
+
+
 def with_link(st, svc):
     """The record as STN uses it: the link's RRSL_SVC (services a test or a
     later TANKER takes away) ORed into the record's."""
@@ -4628,24 +4704,28 @@ def market_panel(v, st, form='lo', cur=0):
 
 
 # THE INVENTORY'S POPUP (19.18.14, the owner: "Maybe a key to overlay stats
-# in a 'popup'? That benefits looting too. 'I looted this, what is it?'"): D
-# on the HOLD tab (in flight, docked, and the station's SELL grid) or the
-# PARTS tab opens THE SAME PANEL over the page's lower rows; D or Esc closes
-# it, any other key closes it and does what it does
-POP_KEY = 'D'
-POP_FOOT = 'D OR ESC:CLOSE'
-# ENTER opens it too on the inventory's HOLD and PARTS tabs, in flight and
-# docked (the owner, 2026-12-08: "enter on an item in the hold should show
-# it. You don't need a keyhint for that"), and closes it there; on the
-# station's SELL grid Enter SELLS, as before. No key line says it.
+# in a 'popup'? That benefits looting too. 'I looted this, what is it?'"):
+# ENTER on the HOLD tab (in flight, docked, and the station's SELL grid) or
+# the PARTS tab opens THE SAME PANEL over the page's lower rows (D until
+# REGULUS-SPEC 19.12.2, the owner's Q164: "Enter only is fine, as long as
+# you can get to the info screen"). Esc closes it; on the inventory Enter
+# closes it too; on SELL's grid ENTER SELLS (the popup is the sale's look
+# first); any other key closes it and does what it does
+POP_KEY = 'ENTER'
+POP_FOOT = 'ESC:CLOSE'
 POP_ENTER = (0, 2)
 
 
 def pop_opens(key, station=False, tab=0):
-    """True when `key` ('D', 'ENTER', ...) opens the popup - and, with it
-    up, closes it and does nothing else: D anywhere the popup works, Enter
-    on the inventory's POP_ENTER tabs (`station` = the station's SELL grid)."""
-    return key == POP_KEY or (key == 'ENTER' and not station and tab in POP_ENTER)
+    """True when `key` ('ENTER', ...) opens the popup: Enter on the
+    inventory's POP_ENTER tabs, and on the station's SELL grid (`station`)"""
+    return key == POP_KEY and (station or tab in POP_ENTER)
+
+
+def pop_closes_only(key, station=False):
+    """With the popup up: True when `key` closes it and does nothing else -
+    Esc anywhere, Enter on the inventory (on SELL's grid Enter SELLS)"""
+    return key == 'ESC' or (key == 'ENTER' and not station)
 
 
 def inv_popup(v, form='lo', tab=0, cell=None, cur=0, st=None):
@@ -5466,9 +5546,9 @@ def selfcheck():
     d['util'], d['upg'], d['jfuel'], d['sfuel'] = [U_MANTLE, U_EMPTY], [0x11, 0x71, 0, 0, 0x12, 0, 0x13, 0], 30, 40
     d['hdmg'], d['brk'], d['route'] = 0x41, 1, 2
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
-    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 362 and G.run_at('run_nodes', 2) == 138
+    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 410 and G.run_at('run_nodes', 2) == 138
           and G.run_at('run_armoury') == 284 and SL_RUN + RUN_SAVED <= SL_SUM,
-          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 362 (RR_ABI 104)')
+          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 410 (RR_ABI 110)')
     # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves
     # what 11.2 says; a reserve is the stock fit's; a fresh ship's record
     # names the stock (0) - SHL's first save writes the reserves

@@ -50,6 +50,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from harness import check, done                             # noqa: E402
 import rrgal as G                                           # noqa: E402
+import rrship as SH                                         # noqa: E402
 import rrnav as N                                           # noqa: E402
 import rrsim                                                # noqa: E402
 import rrtext as rrtextk                                    # noqa: E402
@@ -171,6 +172,7 @@ class Map(T.Scr):
 
 
 FUEL = [None]           # (F1) a run's jump tank: the tanks counting, else None
+FACTS = [True]          # (21.14) the run's facts stamped (False: a reference without them)
 SHIP = [0, 0, 0]        # (21.11) the run's ship: class, utility slots (the reach)
 
 
@@ -192,6 +194,25 @@ def state(scr, g, blk, path, run=True):
     for v in path:
         vis |= 1 << v
     struct.pack_into("<I", b, K["RRRN_VISITED"], vis)
+    # (21.14) THE FACTS: every node of the path stamped as NAV would have -
+    # but a path's detour (the [h, j, h] shape) leaves j without a record,
+    # so a VISITED node with none reads the forecast; and on a path of even
+    # length every station HERE was bought out before the stamp (a launch's:
+    # FUEL SOLD OUT where it stocked)
+    fa, st = K["RRRN_FACTS"], K["RRRN_STNS"]
+    tbl = bytearray(b[st:st + SH.STNREC_BYTES])
+    rec = lambda v: G.system_bytes(G.generate(G.node_context(g, v)))
+    if len(path) % 2 == 0:
+        ra = rec(at)
+        for p in range(ra[3]):
+            if ra[16 + 16 * p + 5] == N.K_STATION:
+                tbl = bytearray(SH.stnrec_put(tbl, at, p, sold=15))
+        b[st:st + SH.STNREC_BYTES] = tbl
+    stamp = [v for v in path if not (len(path) == 3 and path[0] == path[2] and v == path[1])]
+    for v in stamp:
+        b[fa:fa + SH.FACTS_BYTES] = SH.facts_put(b[fa:fa + SH.FACTS_BYTES], v,
+                                                 SH.node_facts(rec(v), bytes(tbl), v, v == g["home"]))
+    STAMP[0] = bytes(b[fa:fa + SH.FACTS_BYTES])
     scr.poke(RUN, b)
     fl = K["RRSNF_SET"] | K["RRSNF_SYS"] | (K["RRSNF_RUN"] if run else 0)
     scr.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl])
@@ -201,6 +222,16 @@ def state(scr, g, blk, path, run=True):
     scr.poke(NV + NVB["FLAGS"], [N.NVF_FUEL if jf is not None and run else 0])
     scr.poke(NV + NVB["JFUEL"], [jf or 0])
     return sy
+
+
+STAMP = [None]          # (21.14) state()'s run_facts
+
+
+def info(g, vis, at, sel):
+    """node_info as the module must draw it, the run's facts included"""
+    if not FACTS[0]:
+        return G.node_info(g, vis, at, sel, FUEL[0], reach())
+    return G.node_info(g, vis, at, sel, FUEL[0], reach(), facts=STAMP[0])
 
 
 def paths(g):
@@ -231,7 +262,7 @@ def mapcheck(scr, seeds, deep=True):
             scr.near("nv_gopen")
             got = scr.lines
             sel = G.gmap_start(g, at)
-            want = ([G.gmap_top(g, at, len(path) - 1)] + G.node_info(g, vis, at, sel, FUEL[0], reach())
+            want = ([G.gmap_top(g, at, len(path) - 1, FUEL[0])] + info(g, vis, at, sel)
                     + [G.gmap_foot()])
             n += 1
             gs = scr.peek("nv_gsel")
@@ -252,7 +283,7 @@ def mapcheck(scr, seeds, deep=True):
                         return bad, n
                 scr.poke1("nv_gsel", s)
                 scr.near("nv_ginfo")
-                w = G.node_info(g, vis, at, s, FUEL[0], reach())
+                w = info(g, vis, at, s)
                 n += 1
                 if scr.lines != w:
                     bad.append("seed %04X at %d sel %d: %r != %r" % (seed, at, s, scr.lines, w))
@@ -505,13 +536,22 @@ def main():
               "page (gate_fuel_text) equal rrgal, %d + %d cases" % (jf, fn, rn2),
               "; ".join((fb + rb2)[:2]))
     keep = G.node_info              # RED ARM (fuel): a reference that forgets
-    G.node_info = lambda g_, v_, a_, s_, jf=None, r_=1: keep(g_, v_, a_, s_, reach=r_)  # the
-    try:                            # fuel must part from the module
+    G.node_info = lambda g_, v_, a_, s_, jf=None, r_=1, **kw: keep(g_, v_, a_, s_, reach=r_, **kw)
+    try:                            # the tank must part from the module
         fb, _ = mapcheck(scr, seeds[:1])
     finally:
         G.node_info = keep
-    check(fb, "RED ARM: with a tank of 40 a reference with no JUMP FUEL parts from the map",
-          "if not, the fuel lines compare nothing")
+    check(fb and "SHORT" in fb[0], "RED ARM: with a tank of 40 a reference with no SHORT OF FUEL parts from the map",
+          "if not, the fuel lines compare nothing (%r)" % fb[:1])
+    FACTS[0] = False                # RED ARM (21.14): a reference of forecasts
+    try:                            # only must part from the module
+        fb, _ = mapcheck(scr, seeds[:1])
+    finally:
+        FACTS[0] = True
+    check(fb, "RED ARM: a reference that shows HERE's and VISITED's forecast parts from the map",
+          "if not, the facts compare nothing")
+    if fb:
+        print("t_regulus_galmap: red arm (facts): %s" % fb[0][:200])
     FUEL[0] = None
     # THE SCANNER'S REACH (21.11): the LANTERN 2 lanes, with a MASTHEAD 3,
     # a WREN with one 2 - the scan lines past the first lane equal rrgal's

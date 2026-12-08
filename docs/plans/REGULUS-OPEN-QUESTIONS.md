@@ -815,55 +815,87 @@ flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 ## The keymap (2026-12-08)
 
 The owner's *"start the keymap"*: WASD and X-for-scan are built (REGULUS-SPEC
-19.12.1); the rest is a proposal in `docs/plans/REGULUS-KEYMAP.md`, and these
-are its hard choices. Each has a recommendation; nothing below is built.
+19.12.1); the rest was a proposal in `docs/plans/REGULUS-KEYMAP.md`, and
+these were its hard choices. **All ten ANSWERED AND BUILT (the owner,
+2026-12-08; REGULUS-SPEC 19.12.2, `RR_ABI` 111).**
 
-- **Q160 F1 = HELP, the graphics options one F key on (F2-F5)?** F1 is help
-  in every PC program since 1981 and the left hand finds it blind; the
-  options are table-driven (`sh_otab`) and the OPTIONS page prints each key,
-  so the shift costs 0 bytes and ~12 for F1 itself (SCR, STN). H stays as a
-  second key. *Recommend: yes.*
-- **Q161 F6 SOUND and F8 PAUSE?** SOUND has no key today (OPTIONS only);
-  there is no pause in flight at all (the screens pause because they tick
-  nothing). PAUSE needs a design (a row that ticks nothing and draws the
-  cockpit, or the spine skipping ticks) - roughly 50 bytes. *Recommend: F6
-  SOUND now (0 bytes); PAUSE when wanted, on F8.*
-- **Q162 Utilities and routing onto 1, 2, 3 (from U, V, P)?** The slots are
-  numbered on the screen, and P is under the hand that is on the keypad in a
-  fight. 0 bytes (letters in `sh_flight`). *Recommend: yes; leave U, V, P
-  free.*
-- **Q163 Esc in a run's flight: one confirmation?** Today one Esc saves the
-  run and leaves for the title, and the title's Esc quits the game: two
-  presses from flying to the desktop. *Recommend: Esc in a run's flight asks
-  `LEAVE? Y/N` on the message line (the title's delete question's shape);
-  F10 stays the no-question save.*
-- **Q164 INFO stays on D?** D is now FULL THROTTLE in flight and still the
-  station's POPUP (INFO) and the title's DELETE. The modes never overlap and
-  nothing misfires (D outside a flying mode clears the setting). The
-  Enter-opens-popup work being merged may make D redundant. *Recommend: keep
-  D for INFO until that lands, then decide; if it moves, Space (free in the
-  screens) is the candidate.*
+- **Q160 F1 = HELP, the graphics options one F key on (F2-F5)?**
+  **ANSWERED AND BUILT:** *"Ok"*. F1 opens the tutorial pages in every mode
+  of a run (H stays); the four options are F2-F5 (`sh_otab`, 0 bytes).
+- **Q161 F6 SOUND and F8 PAUSE?** **ANSWERED AND BUILT:** *"I think this
+  works; P can also pause, it seems free in the new map."* F6 flips
+  `RRO_SOUND` (SND mutes every voice; MUSIC stays a page row). F8 or P
+  PAUSES a flying mode: the spine's `RRDF_PAUSE` (a new service,
+  `RRSV_PAUSE`) runs no tick and no sound service, SND hushed, `PAUSED`
+  held on the message line; any key resumes and does nothing else; a mode
+  change clears it; nothing bursts on resume (19.12.2).
+- **Q162 Utilities and routing onto 1, 2, 3 (from U, V, P)?** **ANSWERED AND
+  BUILT:** *"Z might work for this, leaving 1-2 as the utility."* Utilities
+  1 and 2, routing Z; U and V free, P the pause.
+- **Q163 Esc in a run's flight: one confirmation?** **ANSWERED AND BUILT:**
+  *"Sure, though have a second press of esc also be 'y' in the
+  confirmation"*. `LEAVE? Y/N`, the flight paused while it is asked; Y,
+  Enter or a second Esc leaves (saved, as before); N or any other key
+  stays.
+- **Q164 INFO stays on D?** **ANSWERED AND BUILT:** *"Enter only is fine, as
+  long as you can get to the info screen"*. D is gone; Enter opens the
+  popup on HOLD and PARTS (as built) and on the station's SELL grid, where
+  the popup's own Enter SELLS (`ENTER:SELL ESC:BACK`) - the grid answers as
+  the hold's grid does, and a sale takes a look first. A cell with nothing
+  to show sells at once.
 - **Q165 One answer rule: Y or Enter = yes, N or Esc = no, everywhere?**
-  Today it is Y-or-anything (title delete, eject), Y/N (abandon), and
-  Enter/Esc (NEW RUN's buy question). ~6 bytes a site. *Recommend: yes.*
-- **Q166 Arrows read by SCANCODE in every screen (Num Lock)?** From the
-  code, not tried on the glass: with Num Lock ON the keypad sends digits
-  ('8' = AL 38h, AH 48h); SCR's panel/maps and STN's `st_arrow` ignore an
-  arrow with AL non-zero, and the TITLE takes keypad Up as slot 8. SHL's
-  other pages already compare AH only. About +5/-10 bytes. *Recommend: yes -
-  an XT user may well boot with Num Lock on.*
-- **Q167 NEW RUN's hub: drop S = START (Enter on START does it already)?**
-  S is the throttle now; the hub is not a flying mode, so nothing misfires.
-  *Recommend: drop it and the `|S| START` hint, one meaning a key.*
-- **Q168 F keys answer in EVERY mode?** F1-F4 and F9 do nothing on the maps,
-  the panel, the hold or a station (those keys go to SCR or STN); F10 saves
-  from the map and the dock but not the panel or the galaxy map.
-  *Recommend: the options and F10 everywhere a run is live (SHL reads the
-  queue in those modes too, or the owner slot forwards F keys) - design
-  first, likely 20-40 bytes.*
-- **Q169 Ctrl as the only alt-mount key?** X went to the scan. Ctrl is left
-  of A on the 83-key keyboard (the pinky's), but a typed key pressed while
-  Ctrl is held arrives as a control code, so a scan or a hail is lost while
-  the alt mount fires. *Recommend: keep Ctrl alone (Alt has the same issue,
-  and the left hand's letters are taken); optionally accept the Ctrl codes
-  of X, C and R in `nv_ksys` (~10 bytes).*
+  **ANSWERED AND BUILT:** *"Same thing everywhere is good"*. Every question
+  (delete, abandon, eject, NEW RUN's buy): Y or Enter yes, anything else
+  no - except LEAVE?, where a second Esc is yes (the one exception, and why,
+  in 19.12.2).
+- **Q166 Arrows read by SCANCODE in every screen (Num Lock)?** **ANSWERED AND
+  BUILT:** *"Consistent, and compatible is good"*. SCR's viewfinder, map and
+  galaxy map and STN's every screen read AH; the title's slots are the TOP
+  ROW's scancodes (keypad Up is Up); the seed pages' hex digits refuse the
+  keypad.
+- **Q167 NEW RUN's hub: drop S = START?** **ANSWERED AND BUILT:** *"Keys
+  could have double meanings (in separate screens, like 1-9 is slot on the
+  front page). But no real reason for 'S' here when its a menu with an item
+  to select."* Gone, and its foot with it.
+- **Q168 F keys answer in EVERY mode?** **ANSWERED AND BUILT:** *"Yes,
+  though you don't need to save 'they were in this menu at this spot'"*.
+  One handler: the screens' rows run SHL's TICK verb (`sh_skeys`) for F2-F6,
+  F9 and F10; F10 saves the RUN in place (docked at a station); F1 is the
+  owner's (STN takes it as H; SCR leaves to SYSTEM with the help owed).
+  Refusals kept: `SAVE AFTER THE LANE`, `NO RUN`.
+- **Q169 Ctrl as the only alt-mount key?** **ANSWERED AND BUILT:** *"Hmm,
+  sure, if its not expensive to check."* Not checked as Ctrl codes at all:
+  every typed command key is compared by SCANCODE (`rrkeys.inc`), which
+  Ctrl does not change - X, C, R, I, H, M, G, F1 in SYSTEM, Z, 1, 2, P in
+  every flying mode. Cost: none to speak of - a scancode compare is a byte
+  longer than a letter's, but drops the `and al, 0DFh` before it, and SCR's
+  image as a whole came out 7 bytes SMALLER after this wave.
+
+**New, from building it (2026-12-08):**
+
+- **Q170 The screens' F keys say nothing on the screen.** PART BUILT
+  (the coordinator, 2026-12-08: *"at least F10 must answer on the station,
+  hold and map screens"*): a SAVE (F10, F9) made in the hold, the station,
+  the pages or the system map now says its NOTE there - STN on the foot
+  strip, SCR on the map's foot (REGULUS-SPEC 19.12.2). Still open: the
+  options' F2-F6 notes there, and a save's on the galaxy map, the dock
+  screen and the viewfinder, which show when the flight is back.
+- **Q171 F1 from the maps and the dock screen goes back to the flight
+  first.** STN's screens open the pages in place (the hold, the station,
+  where H always worked); SCR's screens leave to SYSTEM and open the
+  tutorial from there, so the map is not where you come back to. Opening
+  the pages over the map would need the map to be a return place for
+  STN's pages (a mode the pages go back to); worth it?
+- **Q172 F1 in a TALK does nothing.** A talk is STN's pages mode; H means
+  nothing in a talk, so neither does F1. Leave it, or have F1 open the
+  tutorial and come back to the talk?
+- **Q173 PAUSE in a fight.** Pausing stops everything, so it is also a
+  "think about it" key mid-fight. Fine for a roguelite on a 4.77 MHz
+  machine, or should a fight refuse it (NOT IN A FIGHT) the way the map
+  is refused?
+- **Q174 Typed keys by scancode are POSITIONAL.** On a keyboard whose
+  letters are not QWERTY (an AZERTY XT, a Dvorak remap in the BIOS) the
+  typed keys now sit where the held keys always did (W A S D by place),
+  not on the letters printed on the keys; the tutorial names the US
+  letters. Acceptable (the held keys were already this way), or name keys
+  by position on such machines?

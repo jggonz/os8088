@@ -12,8 +12,9 @@ seed 5), asks for mode SYSTEM and steps it (RRMB_STEP); after EVERY step the
 guest's two blocks (the simulation's and the NAV block) equal
 rrsim.pack + the reference's NAV block byte for byte, and at checkpoints
 NAV's packet (SCENE read at the frame loop's end, tests/regulusflight.py's
-scene(): the backdrop, RRSF_NAVX, the marker list, the streak flag) equals
-rrnav.nav_packet:
+scene(): the backdrop, RRSF_NAVX, the marker list, the streak flag, and
+REGULUS-SPEC 11.7.2's RRSF_FACET - clear for the arrived body's backdrop,
+the option's otherwise) equals rrnav.nav_packet:
 
   1. N: the overlay on; THE REACH PROOF, LIVE - the nose put on each POI
      (W poked in both), a few ticks, and the POI has a square in the marker
@@ -203,6 +204,15 @@ class Session(object):
                 if bytes(sc[o:o + len(b)]) != b:
                     bad.append("backdrop +%d %s, rrnav %s"
                                % (off, sc[o:o + len(b)].hex(), b.hex()))
+        # THE ARRIVED BODY FULL (REGULUS-SPEC 11.7.2, rrnav.arrived_full):
+        # the backdrop HERE's, out of contact, has RRSF_FACET cleared; any
+        # other keeps the option's (FAST BACKDROPS)
+        if exp["bd"] is not None:
+            want = 0 if exp["full"] else (K["RRSF_FACET"] if self.p.spine_read(
+                K["RR_OPT_OFF"] + K["RRO_FACET"], 1)[0] else 0)
+            if sc[K["RRSC_FLAGS"]] & K["RRSF_FACET"] != want:
+                bad.append("RRSF_FACET %d, rrnav %d (full %d)"
+                           % (bool(sc[K["RRSC_FLAGS"]] & K["RRSF_FACET"]), bool(want), exp["full"]))
         X = K["RRSNX"]
         navx = bool(sc[K["RRSC_FLAGS"]] & K["RRSF_NAVX"])
         marks = []
