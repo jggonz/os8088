@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rrnrart.py - Regulus Run's NEW RUN pages' ART (docs/REGULUS-SPEC.md 15.10):
+"""rrnrart.py - Regulus Run's NEW RUN pages' ART (REGULUS-SPEC 15.10):
 SHL's own 1bpp glyphs the pages add - the panels' edges, the marks (tick,
 padlock, pointers), the 16 x 16 ICONS (2 x 2 glyphs), the classes' small
 SILHOUETTES (3 x 2 glyphs, rrrender's own frames thresholded: made here,
@@ -27,7 +27,8 @@ MARKS = [
     ("NBR", [_V, _V, _V, 0xF0, 0, 0, 0, 0]),
     ("NH", [0, 0, 0, _H, 0, 0, 0, 0]),             # its top and foot,
     ("NV", [_V] * 8),                              # its sides
-    ("TICK", [0x00, 0x01, 0x03, 0x06, 0x8C, 0xD8, 0x70, 0x20]),
+    ("TICK", [0x01, 0x03, 0x06, 0x8C, 0xD8, 0x70, 0x20, 0x00]),
+    ("NCOIN", [0x3C, 0x7E, 0xE7, 0xDF, 0xE7, 0x7E, 0x3C, 0x00]),   # the coin, row 7 clear (TALL rows)
     ("LOCK", [0x18, 0x24, 0x24, 0x7E, 0x66, 0x66, 0x7E, 0x00]),
     ("RPT", [0x10, 0x18, 0x1C, 0x1E, 0x1C, 0x18, 0x10, 0x00]),
     ("LPT", [0x08, 0x18, 0x38, 0x78, 0x38, 0x18, 0x08, 0x00]),
@@ -210,14 +211,24 @@ def ship_bitmap(cls):
     y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts) + 1
     lit = set(pts)
     w, h = x1 - x0, y1 - y0
-    k = max(w / SIL_W, h / SIL_H, 1.0)
+    k = max(w / (SIL_W - 4), h / (SIL_H - 2), 1.0)     # (a column of 4 clear before the name)
     ow, oh = min(SIL_W, int(w / k + 0.5)), min(SIL_H, int(h / k + 0.5))
-    ox, oy = (SIL_W - ow) // 2, (SIL_H - oh) // 2
-    out = [[0] * SIL_W for _ in range(SIL_H)]
+    ox, oy = (SIL_W - 4 - ow) // 2, (SIL_H - oh) // 2
+    fill = [[0] * SIL_W for _ in range(SIL_H)]
     for yy in range(oh):
         for xx in range(ow):
             sx, sy = x0 + int((xx + 0.5) * k), y0 + int((yy + 0.5) * k)
-            out[oy + yy][ox + xx] = 1 if (sx, sy) in lit else 0
+            fill[oy + yy][ox + xx] = 1 if (sx, sy) in lit else 0
+    # the OUTLINE (a lit pixel with an unlit neighbour) and the inside
+    # checkered: a silhouette that reads as a ship at 8 pixels a cell
+    out = [[0] * SIL_W for _ in range(SIL_H)]
+    for y in range(SIL_H):
+        for x in range(SIL_W):
+            if not fill[y][x]:
+                continue
+            edge = any(not (0 <= x + dx < SIL_W and 0 <= y + dy < SIL_H and fill[y + dy][x + dx])
+                       for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            out[y][x] = 1 if edge or (x + y) % 2 == 0 else 0
     return out
 
 

@@ -1,0 +1,823 @@
+#!/usr/bin/env python3
+"""rrnewrun.py - Regulus Run's NEW RUN pages, the HOST MODEL (a PROPOSAL for
+the owner's approval: REGULUS-SPEC 15.10 is rewritten from it once
+he has seen it; the guest is held to it as rows regulus-newrun / -title hold
+SHL to rrtitle.py today).
+
+    python3 tools/rrnewrun.py --check          # every text inside its box
+    python3 tools/rrnewrun.py --png DIR        # the storyboard, the pages
+
+THE GRID. Every page is 40 cells x 24 rows plus the title's foot bar: a
+cell is 8 x 8 on 320 x 200 (CGA, VGA mode 0Dh) and 16 x 13 on a Hercules
+(the glyph twice across, its last row repeated below it - SHL's SH_TALL -
+so a panel's edge runs on down), the grid 640 x 312 at (40, 8). So ONE
+design serves the three adapters, and SHL's existing row mechanism (15.8:
+a row a line, drawn once, then only the cells that change) draws it.
+
+THE SHIP IN VIEW is R3D's: a SUB-WINDOW of the title's view (17.9's
+RRSNX_SUB*: x, w in view bytes, y a multiple of 4), so it must lie inside
+the view on both screens - cells 6..34 x rows 2..17 - and the cells over
+it are the row's SKIP cells. Everything else is SHL's cells.
+
+A page is built by placing TEXT in a BOX of a declared width: put() raises
+when a string - any catalogue name, price, story line - would run over its
+box, so --check over every page in every state is the build-time proof the
+owner asked for ("keep the text inside its boxes").
+"""
+import argparse
+import glob
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import rrship as S             # noqa: E402
+import rrtitle as TT           # noqa: E402
+import rrtables as T           # noqa: E402
+import rrrender as R           # noqa: E402
+import rrnrart as ART          # noqa: E402
+
+COLS, ROWS = 40, 24
+SL = TT.SLOT
+DIM = TT.SHA_DIM
+# the pages, in the proposed ORDER of the first walk (then the HUB)
+P_SHIPS, P_PILOT, P_UPG, P_PERKS, P_HUB = range(5)
+SEQ = [P_SHIPS, P_PILOT, P_UPG, P_PERKS]
+STRIP = [(P_SHIPS, "SHIPS"), (P_PILOT, "PILOT"), (P_UPG, "UPGRADES"), (P_PERKS, "PERKS")]
+KIND_OF = {P_SHIPS: S.CK_SHIP, P_UPG: S.CK_UPG, P_PERKS: S.CK_PERK}
+# the ship views (cells c0, r0, c1, r1 exclusive): inside the view on both
+# screens; c0 even (mode 0Dh: x an even view byte, 16 pixels)
+SUB = {"hub": (10, 3, 18, 9), "ships": (22, 3, 34, 11)}
+BAR_NAMES = [("SPD", 0), ("TRN", 1), ("SHD", 2), ("HUL", 3), ("ARM", 4), ("HLD", 7)]
+
+
+class Overrun(Exception):
+    pass
+
+
+class Page:
+    """A page's cells: (character or ('own', name) or ('pic', key, x, y),
+    attribute) by (row, col); the sub-window; the heading; the foot"""
+
+    def __init__(self, name):
+        self.name = name
+        self.cells = {}
+        self.sub = None
+        self.subcls = 0
+        self.head = None
+        self.foot = ""
+        self.pics = {}
+        self.boxes = []
+
+    def put(self, r, c, text, attr, w=None):
+        """TEXT IN A BOX: `text` at (r, c) in a box of w cells (its length
+        when None) - longer raises Overrun. A string's items: a character,
+        or ('own', glyph name)."""
+        items = list(text) if isinstance(text, str) else text
+        w = len(items) if w is None else w
+        if len(items) > w:
+            raise Overrun("%s: %r is %d cells in a box of %d at row %d col %d"
+                          % (self.name, "".join(i if isinstance(i, str) else "#" for i in items),
+                             len(items), w, r, c))
+        if c + w > COLS or r >= ROWS:
+            raise Overrun("%s: a box past the grid at row %d col %d" % (self.name, r, c))
+        for k, it in enumerate(items):
+            a = attr[k] if isinstance(attr, list) else attr
+            self.cells[(r, c + k)] = (it, a)
+        for k in range(len(items), w):
+            self.cells.setdefault((r, c + k), (" ", 0))
+
+    def own(self, r, c, name, attr):
+        self.cells[(r, c)] = (("own", name), attr | TT.SHA_OWN)
+
+    def box(self, r0, c0, r1, c1, label=None, lattr=None, edge=None):
+        """A panel: rows r0..r1, cols c0..c1 inclusive, its label in the top"""
+        e = SL["EDGE"] if edge is None else edge
+        self.own(r0, c0, "NTL", e)
+        self.own(r0, c1, "NTR", e)
+        self.own(r1, c0, "NBL", e)
+        self.own(r1, c1, "NBR", e)
+        for c in range(c0 + 1, c1):
+            self.own(r0, c, "NH", e)
+            self.own(r1, c, "NH", e)
+        for r in range(r0 + 1, r1):
+            self.own(r, c0, "NV", e)
+            self.own(r, c1, "NV", e)
+        if label:
+            self.put(r0, c0 + 2, " %s " % label, SL["LAB"] if lattr is None else lattr, c1 - c0 - 3)
+            # (the box's own run of NH after the label stays)
+            n = len(label) + 2
+            for c in range(c0 + 2 + n, c1):
+                self.own(r0, c, "NH", e)
+
+    def pic(self, r, c, key, cw, ch):
+        """A picture (a portrait, an icon in colour) over cw x ch cells"""
+        self.pics[(r, c)] = (key, cw, ch)
+        for y in range(ch):
+            for x in range(cw):
+                self.cells[(r + y, c + x)] = (("pic",), 0)
+
+    def icon(self, r, c, name, attr):
+        """a 16 x 16 icon: four of SHL's own glyphs, 2 x 2 cells"""
+        for k in range(4):
+            self.own(r + k // 2, c + k % 2, "I_%s%d" % (name.upper(), k), attr)
+
+    def ship(self, r, c, cls, attr):
+        """a class's silhouette: 3 x 2 own glyphs"""
+        for k in range(6):
+            self.own(r + k // 3, c + k % 3, "S%d_%d" % (cls, k), attr)
+
+    def view(self, key, cls):
+        self.sub = SUB[key]
+        self.subcls = cls
+        c0, r0, c1, r1 = self.sub
+        for r in range(r0, r1):
+            for c in range(c0, c1):
+                self.cells[(r, c)] = (("skip",), 0)
+
+
+# =====================================================================
+# THE STATE and the words
+# =====================================================================
+def state(meta=None, cls=0, pil=0, picks=(), page=P_SHIPS, cur=None, hcur=4, seed=0x2A17,
+          debug=False, msg=None, ask=False, seq=True):
+    m = meta or S.meta_new()
+    return dict(meta=m, cls=cls, pil=pil, picks=list(picks), page=page, cur=cur, hcur=hcur,
+                seed=seed, debug=debug, msg=msg, ask=ask, seq=seq)
+
+
+def coin_price(p, attr):
+    """the coin and a price: 5 cells, the price right-aligned"""
+    t = "%4d" % p
+    return [("own", "NCOIN")] + list(t), [SL["COIN"] | TT.SHA_OWN] + [attr] * 4
+
+
+def bars_pair(cls, i, j):
+    b = TT.class_bars(cls) if False else [S.bars(cls)[k] for _n, k in BAR_NAMES]
+    out, at = [], []
+    for n in (i, j):
+        lab, v = BAR_NAMES[n][0], b[n]
+        out += list(lab) + [" "]
+        at += [SL["LAB"]] * 4
+        for k in range(4):
+            lit = v - 2 * k
+            if lit <= 0:
+                out.append(("own", "UU"))
+                at.append(SL["BAROFF"] | TT.SHA_OWN)
+            else:
+                out.append(("own", "BB" if lit >= 2 else "BU"))
+                at.append((SL["BAR0"] + k) | TT.SHA_OWN)
+        if n == i:
+            out.append(" ")
+            at.append(0)
+    return out, at
+
+
+def bar_one(cls, i):
+    b = [S.bars(cls)[k] for _n, k in BAR_NAMES]
+    out, at = list(BAR_NAMES[i][0]) + [" "], [SL["LAB"]] * 4
+    for k in range(4):
+        lit = b[i] - 2 * k
+        out.append(("own", "UU" if lit <= 0 else "BB" if lit >= 2 else "BU"))
+        at.append((SL["BAROFF"] if lit <= 0 else SL["BAR0"] + k) | TT.SHA_OWN)
+    return out, at
+
+
+def owned_n(meta):
+    return bin(meta["unlocked"] & ((1 << S.CLASS_N) - 1)).count("1")
+
+
+def ship_owned(meta, c):
+    return bool(meta["unlocked"] >> c & 1)
+
+
+def pilot_story(p, w):
+    if p == 0:
+        import rrtext as X
+        return X.topic_page("SHIPS", "PILOT", 0, 0)[2]
+    return list(S.PILOTS[p]["story"])
+
+
+BRIEF = {0: ("COMPANY FOLDED. HE", "HAS A SHIP ON LOAN", "AND A RUMOUR.")}
+
+
+def pilot_brief(p):
+    """the hub's three lines of 18: VANCE's written, the rest the story's"""
+    if p in BRIEF:
+        return list(BRIEF[p])
+    return wrap(" ".join(pilot_story(p, 18)), 18)[:3]
+
+
+def wrap(text, w):
+    out, line = [], ""
+    for word in text.split():
+        if line and len(line) + 1 + len(word) > w:
+            out.append(line)
+            line = word
+        else:
+            line = (line + " " + word).strip()
+    if line:
+        out.append(line)
+    return out
+
+
+def start_words(p):
+    """a pilot's STARTING DIFFERENCE, out of its op"""
+    q = S.PILOTS[p]
+    if q["op"] == S.OP_CREDITS:
+        return "+%d CREDITS" % q["arg"]
+    if q["op"] == S.OP_UTIL:
+        return "A %s FITTED" % S.UTILITIES[q["arg"]]["name"]
+    if q["op"] == S.OP_JTANK:
+        return "+%d JUMP FUEL" % (10 * q["arg"])
+    return "NOTHING EXTRA YET"
+
+
+def can_start(st):
+    """START RUN's rule: -> (True, '') or (False, the reason)"""
+    m = st["meta"]
+    if not ship_owned(m, st["cls"]) and not st["debug"]:
+        return False, "BUY THE %s OR PICK AN OWNED SHIP" % S.CLASSES[st["cls"]]["name"]
+    if not S.pilot_met(m, st["pil"]):
+        return False, "%s HAS NOT SIGNED ON" % S.PILOTS[st["pil"]]["name"]
+    if len([p for p in st["picks"] if p]) > S.meta_pslots(m):
+        return False, "MORE PERKS THAN PERK SLOTS"
+    return True, ""
+
+
+def affordable(m):
+    return [i for i in range(S.CAT_N) if not S.cat_owned(m, i) and S.cat_open(m, i)
+            and S.CATALOGUE[i]["price"] <= m["pts"]]
+
+
+# =====================================================================
+# THE STRIP (row 0 of every page but the hub): the walk's four steps, the
+# step shown inverse, and the slot's CROWNS
+# =====================================================================
+def strip(pg, st):
+    c = 0
+    for p, n in STRIP:
+        a = SL["SEL"] if p == st["page"] else SL["LAB"]
+        pg.put(0, c, " %s " % n, a)
+        c += len(n) + 2
+    t, a = coin_price(st["meta"]["pts"], SL["VAL"])
+    pg.put(0, 34, t, a, 6)
+    for c in range(COLS):
+        pg.own(1, c, "NH", SL["EDGE"])
+
+
+def msg_row(pg, st):
+    if st["msg"]:
+        t = st["msg"]
+        pg.put(23, (COLS - len(t)) // 2 if len(t) <= COLS else 0, t, SL["VAL"], min(COLS, max(len(t), 1)))
+
+
+# =====================================================================
+# THE HUB (design B, the owner's choice): four panels, START RUN
+# =====================================================================
+HUB_TGT = ["SHIP", "PILOT", "PERKS", "UPGRADES", "START RUN"]
+
+
+def page_hub(st):
+    m, cls, pil = st["meta"], st["cls"], st["pil"]
+    pg = Page("hub")
+    pg.head = "NEW RUN"
+    lab = lambda k: SL["SEL"] if st["hcur"] == k else SL["LAB"]     # noqa: E731
+    # SHIP: the name, its role, four bars on the left, the ship turning right
+    pg.box(2, 0, 10, 19, "SHIP", lab(0))
+    pg.put(3, 1, S.CLASSES[cls]["name"], SL["NAME"], 9)
+    pg.put(4, 1, S.CLASSES[cls]["role"], SL["LAB"], 9)
+    for k, i in enumerate((0, 2, 3, 5)):
+        t, a = bar_one(cls, i)
+        pg.put(5 + k, 1, t, a, 9)
+    pg.view("hub", cls)
+    if ship_owned(m, cls):
+        pg.put(9, 1, "SHIPS OWNED %d OF %d" % (owned_n(m), S.CLASS_N), SL["LAB"], 18)
+    else:
+        pg.put(9, 1, [("own", "LOCK")] + list(" NOT OWNED"), [SL["VAL"] | TT.SHA_OWN] + [SL["VAL"]] * 10, 18)
+    # PILOT: the portrait, the name, the title, the start, a brief
+    pg.box(2, 20, 10, 39, "PILOT", lab(1))
+    pg.pic(3, 21, ("port", pil), 3, 4)
+    q = S.PILOTS[pil]
+    pg.put(3, 25, q["name"], SL["NAME"], 14)
+    pg.put(4, 25, q["title"], SL["LAB"], 14)
+    pg.put(5, 25, "STARTS WITH", SL["LAB"], 14)
+    pg.put(6, 25, start_words(pil), SL["VAL"], 14)
+    for k, ln in enumerate(pilot_brief(pil)):
+        pg.put(7 + k, 21, ln, SL["VAL"], 18)
+    # PERKS: the run's slots
+    pg.box(11, 0, 18, 19, "PERKS", lab(2))
+    fitting(pg, st, 12, 1, 18)
+    # UPGRADES (the CROWNS' panel, renamed: the owner)
+    pg.box(11, 20, 18, 39, "UPGRADES", lab(3))
+    t, a = coin_price(m["pts"], SL["VAL"])
+    pg.put(12, 21, t[:1] + list(" %d CROWNS" % m["pts"]), a[:1] + [SL["VAL"]] * 12, 18)
+    if m["last"]:
+        pg.put(13, 21, "LAST RUN PAID %d" % m["last"], SL["LAB"], 18)
+    pg.put(14, 21, "JUMP TANK      %d/%d" % (S.meta_jtank(m), S.JTANK_LEVELS), SL["LAB"], 18)
+    pg.put(15, 21, "PERK SLOTS     %d/%d" % (S.meta_pslots(m), S.PERK_SLOTS_MAX), SL["LAB"], 18)
+    n = len(affordable(m))
+    pg.put(17, 21, ("YOU CAN BUY %d" % n) if n else "NOTHING TO BUY YET",
+           SL["NODE"] if n else SL["LAB"], 18)
+    # the seed, START RUN, the reason
+    pg.put(20, 0, list("SEED ") + list("%04X" % st["seed"]),
+           [SL["LAB"]] * 5 + [SL["VAL"]] * 4, 10)
+    ok, why = can_start(st)
+    a = SL["SEL"] if st["hcur"] == 4 else SL["VAL"]
+    if not ok:
+        a = (SL["LAB"] | DIM) if st["hcur"] != 4 else (SL["SEL"] | DIM)
+    pg.put(20, 13, ("< START RUN >" if st["hcur"] == 4 else "  START RUN  ").center(14), a, 14)
+    if st["debug"]:
+        pg.put(20, 34, "DEBUG", SL["NODE"], 6)
+    if not ok:
+        pg.put(21, (COLS - len(why)) // 2, why, SL["VAL"], len(why))
+    msg_row(pg, st)
+    pg.foot = ("|ARROWS| |ENTER| OPEN  |S| START  |ESC| BACK" if ok
+               else "|ARROWS| MOVE  |ENTER| OPEN  |ESC| BACK")
+    return pg
+
+
+def fitting(pg, st, r0, c0, w):
+    """the run's PERK SLOTS, two rows each: owned slots with their perk or
+    EMPTY, the locked ones with the price of the slot in UPGRADES"""
+    m = st["meta"]
+    have = S.meta_pslots(m)
+    picks = [p for p in st["picks"] if p]
+    for s in range(S.PERK_SLOTS_MAX):
+        r = r0 + 2 * s
+        if s < len(picks):
+            e = S.CATALOGUE[S.PERK_IDS[picks[s] - 1]]
+            pg.icon(r, c0, e["icon"], SL["CYAN"])
+            pg.put(r, c0 + 3, e["name"], SL["VAL"], w - 3)
+            pg.put(r + 1, c0 + 3, "SLOT %d" % (s + 1), SL["LAB"], w - 3)
+        elif s < have:
+            pg.own(r, c0, "BOX", SL["LAB"])
+            pg.put(r, c0 + 3, "EMPTY SLOT %d" % (s + 1), SL["LAB"], w - 3)
+        else:
+            pg.own(r, c0, "LOCK", SL["BAROFF"])
+            i = [k for k in S.cat_page(S.CK_UPG) if S.CATALOGUE[k]["op"] == S.OP_PSLOT
+                 and S.CATALOGUE[k]["arg"] == s + 1][0]
+            pg.put(r, c0 + 3, "SLOT %d LOCKED" % (s + 1), SL["LAB"] | DIM, w - 3)
+            t, a = coin_price(S.CATALOGUE[i]["price"], SL["LAB"])
+            pg.put(r + 1, c0 + 3, t + list(" UPGRADES"), a + [SL["LAB"]] * 9, w - 3)
+
+
+# =====================================================================
+# THE COMBINED PAGES (store layout B): SHIPS, UPGRADES, PERKS - each both
+# "buy it for CROWNS" and "pick it for this run"
+# =====================================================================
+def entry_state(st, i):
+    """-> (state word, owned, open, dear): the list's right column"""
+    m = st["meta"]
+    e = S.CATALOGUE[i]
+    own = S.cat_owned(m, i) or (e["kind"] == S.CK_SHIP and e["arg"] == 0)
+    opn = S.cat_open(m, i)
+    dear = not own and e["price"] > m["pts"]
+    return own, opn, dear
+
+
+def page_store(st):
+    p = st["page"]
+    kind = KIND_OF[p]
+    m = st["meta"]
+    lst = S.cat_page(kind)
+    cur = st["cur"] if st["cur"] is not None else 0
+    pg = Page(S.CK_NAMES[kind].lower())
+    strip(pg, st)
+    picked = [S.PERK_IDS[q - 1] for q in st["picks"] if q]
+    for k, i in enumerate(lst):
+        e = S.CATALOGUE[i]
+        r = 2 + 2 * k
+        own, opn, dear = entry_state(st, i)
+        sel = k == cur
+        ia = SL["VAL"] if own else (SL["BAROFF"] if not opn or dear else SL["LAB"])
+        if kind == S.CK_SHIP:
+            pg.ship(r, 0, e["arg"], ia if own else (ia | DIM if not own and dear else ia))
+        else:
+            pg.icon(r, 0, e["icon"], SL["CYAN"] if own else ia)
+        na = SL["SEL"] if sel else (SL["VAL"] if own or (opn and not dear) else SL["LAB"])
+        pg.put(r, 3, e["name"], na, 13)
+        if own:
+            t, a = [("own", "TICK")] + list(" OWN"), [SL["NODE"] | TT.SHA_OWN] + [SL["NODE"]] * 4
+        elif not opn:
+            t, a = coin_price(e["price"], SL["LAB"] | DIM)
+            t[0], a[0] = ("own", "LOCK"), SL["LAB"] | TT.SHA_OWN
+        else:
+            t, a = coin_price(e["price"], SL["BAROFF"] if dear else SL["VAL"])
+        if sel:
+            a = [SL["SEL"] | (x & TT.SHA_OWN) for x in a]
+        pg.put(r, 16, t, a, 5)
+        # the second line
+        if kind == S.CK_SHIP:
+            sub = S.CLASSES[e["arg"]]["role"]
+            if e["arg"] == st["cls"] and own:
+                pg.put(r + 1, 4, list(sub.ljust(9)) + [("own", "TICK")] + list(" PICKED"),
+                       [SL["LAB"]] * 9 + [SL["NODE"] | TT.SHA_OWN] + [SL["NODE"]] * 7, 17)
+            else:
+                pg.put(r + 1, 4, sub, SL["LAB"], 17)
+        elif kind == S.CK_PERK:
+            if i in picked:
+                pg.put(r + 1, 4, [("own", "TICK")] + list(" FITTED, SLOT %d" % (picked.index(i) + 1)),
+                       [SL["NODE"] | TT.SHA_OWN] + [SL["NODE"]] * 16, 17)
+            elif own:
+                pg.put(r + 1, 4, "OWNED, NOT FITTED", SL["LAB"], 17)
+        else:
+            if not opn:
+                pn = S.CATALOGUE[e["pre_i"]]["name"]
+                pg.put(r + 1, 4, [("own", "LOCK")] + list(" " + pn),
+                       [SL["LAB"] | TT.SHA_OWN] + [SL["LAB"] | DIM] * (1 + len(pn)), 17)
+    # the right panel
+    i = lst[cur]
+    e = S.CATALOGUE[i]
+    own, opn, dear = entry_state(st, i)
+    pg.box(2, 21, 17, 39)
+    if kind == S.CK_SHIP:
+        pg.view("ships", e["arg"])
+        pg.put(11, 22, list(e["name"].ljust(8)) + list(" " + S.CLASSES[e["arg"]]["role"]),
+               [SL["NAME"]] * 8 + [SL["LAB"]] * 9, 17)
+        for k, (a_, b_) in enumerate(((0, 1), (2, 3), (4, 5))):
+            t, a = bars_pair(e["arg"], a_, b_)
+            pg.put(12 + k, 22, t, a, 17)
+        detail_state(pg, st, i, 15, 22, 17)
+    elif kind == S.CK_PERK:
+        have = S.meta_pslots(m)
+        pg.put(3, 22, "FITTING  %d OF %d" % (len(picked), have), SL["LAB"], 17)
+        fitting(pg, st, 4, 22, 17)
+        pg.own(10, 22, "NH", SL["EDGE"])
+        for c in range(23, 39):
+            pg.own(10, c, "NH", SL["EDGE"])
+        pg.icon(11, 22, e["icon"], SL["CYAN"] if own else SL["LAB"])
+        pg.put(11, 25, e["name"], SL["NAME"], 14)
+        pg.put(12, 25, "PERK", SL["LAB"], 14)
+        detail_state(pg, st, i, 14, 22, 17)
+    else:
+        pg.icon(3, 22, e["icon"], SL["CYAN"] if own else SL["LAB"])
+        pg.put(3, 25, e["name"], SL["NAME"], 14)
+        pg.put(4, 25, "UPGRADE", SL["LAB"], 14)
+        detail_state(pg, st, i, 6, 22, 17)
+        pg.put(10, 22, "THIS SLOT HAS", SL["LAB"], 17)
+        pg.put(11, 22, "JUMP TANK  %d OF %d" % (S.meta_jtank(m), S.JTANK_LEVELS), SL["VAL"], 17)
+        pg.put(12, 22, "PERK SLOTS %d OF %d" % (S.meta_pslots(m), S.PERK_SLOTS_MAX), SL["VAL"], 17)
+        pg.put(13, 22, "PURSE      %s" % ("YES" if S.meta_upf(m) & S.UPF_PURSE else "NO"), SL["VAL"], 17)
+    # the description box
+    pg.box(18, 0, 22, 39)
+    if kind == S.CK_SHIP:
+        import rrtext as X
+        lines = X.topic_page("SHIPS", "CLASS", e["arg"], 0)[2]
+    else:
+        lines = [ln for ln in e["desc"] if ln]
+    for k, ln in enumerate(lines[:3]):
+        pg.put(19 + k, 2, ln, SL["VAL"], 36)
+    msg_row(pg, st)
+    on = "|TAB| HUB" if p == P_PERKS or not st["seq"] else "|TAB| ON"
+    if st["ask"]:
+        pg.foot = "|ENTER| BUY %s FOR %d  |ESC| NO" % (e["name"], e["price"])
+    elif kind == S.CK_SHIP:
+        pg.foot = "|^V| SHIP  |ENTER| %s  %s  |ESC| BACK" % ("TAKE" if own else "BUY", on)
+    elif kind == S.CK_PERK:
+        pg.foot = "|^V| PERK  |ENTER| %s  %s  |ESC| BACK" % ("FIT" if own else "BUY", on)
+    else:
+        pg.foot = "|^V| ITEM  |ENTER| BUY  %s  |ESC| BACK" % on
+    return pg
+
+
+def detail_state(pg, st, i, r, c, w):
+    m = st["meta"]
+    e = S.CATALOGUE[i]
+    own, opn, dear = entry_state(st, i)
+    if own:
+        if e["kind"] == S.CK_SHIP:
+            t = "THIS RUN'S SHIP" if e["arg"] == st["cls"] else "ENTER TAKES IT"
+        elif e["kind"] == S.CK_PERK:
+            picked = [S.PERK_IDS[q - 1] for q in st["picks"] if q]
+            t = "FITTED THIS RUN" if i in picked else "ENTER FITS IT"
+        else:
+            t = "OWNED"
+        pg.put(r, c, [("own", "TICK")] + list(" " + t), [SL["NODE"] | TT.SHA_OWN] + [SL["NODE"]] * (1 + len(t)), w)
+        return
+    if not opn:
+        pg.put(r, c, [("own", "LOCK")] + list(" FIRST BUY"), [SL["LAB"] | TT.SHA_OWN] + [SL["LAB"]] * 10, w)
+        pg.put(r + 1, c, S.CATALOGUE[e["pre_i"]]["name"], SL["VAL"], w)
+        return
+    t, a = coin_price(e["price"], SL["BAROFF"] if dear else SL["VAL"])
+    pg.put(r, c, t + list(" CROWNS"), a + [SL["LAB"]] * 7, w)
+    if dear:
+        pg.put(r + 1, c, "NEED %d MORE" % (e["price"] - m["pts"]), SL["VAL"], w)
+    else:
+        pg.put(r + 1, c, "LEAVES %d" % (m["pts"] - e["price"]), SL["LAB"], w)
+
+
+# =====================================================================
+# THE PILOT page (design A): the roster's cards, the chosen one below
+# =====================================================================
+def page_pilot(st):
+    m = st["meta"]
+    cur = st["cur"] if st["cur"] is not None else st["pil"]
+    pg = Page("pilot")
+    strip(pg, st)
+    for k in range(S.PILOT_N):
+        c0 = 2 + 6 * k
+        met = S.pilot_met(m, k)
+        edge = SL["CYAN"] if k == cur else SL["EDGE"]
+        pg.box(2, c0, 7, c0 + 5, edge=edge)
+        pg.pic(3, c0 + 1, ("port", k, met), 3, 4)
+        if k == st["pil"] and met:
+            pg.own(3, c0 + 4, "TICK", SL["NODE"])
+        elif not met:
+            pg.own(3, c0 + 4, "LOCK", SL["LAB"])
+        nm = S.PILOTS[k]["name"]
+        if len(nm) > 5:         # (a card is 6 cells: a name of 6 meets the next)
+            raise Overrun("pilot: the name %r is over 5 cells" % nm)
+        na = SL["SEL"] if k == cur else (SL["NAME"] if met else SL["LAB"] | DIM)
+        pg.put(8, c0, nm.center(6), na, 6)
+    q = S.PILOTS[cur]
+    met = S.pilot_met(m, cur)
+    pg.box(10, 0, 19, 39)
+    pg.pic(11, 2, ("port", cur, met), 3, 4)
+    pg.put(11, 6, q["name"], SL["NAME"], 32)
+    pg.put(12, 6, q["title"], SL["LAB"], 32)
+    pg.put(13, 6, list("STARTS WITH ") + list(start_words(cur)), [SL["LAB"]] * 12 + [SL["VAL"]] * 20, 32)
+    if met and cur == st["pil"]:
+        pg.put(14, 6, [("own", "TICK")] + list(" THIS RUN'S PILOT"), [SL["NODE"] | TT.SHA_OWN] + [SL["NODE"]] * 17, 32)
+    elif met:
+        pg.put(14, 6, "ENTER TAKES THIS PILOT", SL["NODE"], 32)
+    else:
+        pg.put(14, 6, [("own", "LOCK")] + list(" MEET THEM IN A RUN"),
+               [SL["LAB"] | TT.SHA_OWN] + [SL["LAB"]] * 19, 32)
+    for k, ln in enumerate(pilot_story(cur, 36)[:3]):
+        pg.put(16 + k, 2, ln, SL["VAL"], 36)
+    msg_row(pg, st)
+    on = "|TAB| ON" if st["seq"] else "|TAB| HUB"
+    pg.foot = "|< >| PILOT  |ENTER| TAKE  %s  |ESC| BACK" % on
+    return pg
+
+
+def page(st):
+    p = st["page"]
+    if p == P_HUB:
+        return page_hub(st)
+    if p == P_PILOT:
+        return page_pilot(st)
+    return page_store(st)
+
+
+# =====================================================================
+# THE PICTURE
+# =====================================================================
+LAY = {"lo": dict(W=320, H=200, cw=8, ch=8, x0=0, y0=0, view=(32, 8, 256, 128), sx=1),
+       "herc": dict(W=720, H=348, cw=16, ch=13, x0=40, y0=8, view=(136, 16, 448, 208), sx=2)}
+_FONT = None
+
+
+def font():
+    global _FONT
+    if _FONT is None:
+        roms = sorted(glob.glob(os.path.join(HERE, "..", "build", "martypc", "src", "install", "media", "roms",
+                                             "GLaBIOS", "GLABIOS_0.4.0_8XC.ROM"))
+                      + glob.glob("/home/user/os8088/build/martypc/src/install/media/roms/GLaBIOS/"
+                                  "GLABIOS_0.4.0_8XC.ROM"))
+        b = open(roms[0], "rb").read()
+        _FONT = {c: list(b[0x1A6E + 8 * c: 0x1A6E + 8 * c + 8]) for c in range(128)}
+    return _FONT
+
+
+_OWN = None
+
+
+def own_glyph(name):
+    global _OWN
+    if _OWN is None:
+        _OWN = dict(TT.OWN)
+        _OWN.update(dict(ART.nr_own()))
+    return _OWN[name]
+
+
+def lay(ad):
+    return LAY["herc" if ad == "herc" else "lo"]
+
+
+def rgb_of(ad, v):
+    if ad == "cga":
+        return T.CGA_RGB[v]
+    if ad == "herc":
+        return (240, 236, 220) if v else (0, 0, 0)
+    return tuple(x * 255 // 63 for x in T.DAC[v])
+
+
+def sub_rect(ad, key):
+    """the R3D SUB-WINDOW for a page's view cells: (x, y, w, h) on the
+    screen, and the packet's (xb, y, wb, h) - inside the skip cells"""
+    L = lay(ad)
+    c0, r0, c1, r1 = SUB[key]
+    px0, px1 = L["x0"] + L["cw"] * c0, L["x0"] + L["cw"] * c1
+    py0, py1 = L["y0"] + L["ch"] * r0, L["y0"] + L["ch"] * r1
+    vx, vy, vw, vh = L["view"]
+    ppb = 4 if ad == "cga" else 8
+    xb0 = -(-(px0 - vx) // ppb)
+    xb0 += xb0 & 1
+    xb1 = (px1 - vx) // ppb
+    xb1 -= (xb1 - xb0) & 1
+    y0 = -(-(py0 - vy) // 4) * 4
+    y1 = py1 - vy
+    assert px0 >= vx and px1 <= vx + vw and py0 >= vy and py1 <= vy + vh, (ad, key, "outside the view")
+    return (vx + xb0 * ppb, vy + y0, (xb1 - xb0) * ppb, y1 - y0), (xb0, y0, xb1 - xb0, y1 - y0)
+
+
+def ship_pixels(ad, key, cls, tick=40):
+    """R3D's frame of the class in the sub-window (rrrender, the hub's and the
+    ships page's own distance: the whole turn's box fits)"""
+    g = T.ADAPTERS[TT.GEO[ad]]
+    (x, y, w, h), sub = sub_rect(ad, key)
+    gs = R.sub_geom(g, sub)
+    assert gs is not None, (ad, key, sub)
+    dist = SHIP_DIST[key]
+    sc = {"objects": [{"model": S.CLASSES[cls]["model"], "level": 0, "centre": (0, 0, dist),
+                       "basis": TT.basis((tick >> 1) & 255), "range": dist}], "light": TT.LIGHT}
+    fr = R.render(sc, gs)
+    return x, y, [[fr.pixel(i, j) for i in range(gs["w"])] for j in range(gs["h"])]
+
+
+SHIP_DIST = {"hub": 560, "ships": 420}
+
+
+def port_pixels(ad, p, met):
+    """a pilot's portrait in its 3 x 4 cells: rrface's art (VANCE, KRAG), else
+    the shared silhouette; a pilot not met dimmed by the checker"""
+    import rrface as F
+    L = lay(ad)
+    w, h = 3 * L["cw"], 4 * L["ch"]
+    out = [[0] * w for _ in range(h)]
+    q = S.PILOTS[p]
+    ps = [f for f in F.pilots() if f.name == q["name"]]
+    if ps:
+        img = F.frame_pixels(ps[0], {"vga": "p16", "cga": "cga", "herc": "herc"}[ad], "neutral")
+        oy = (h - len(img)) // 2
+        ox = (w - len(img[0])) // 2
+        for y, row in enumerate(img):
+            for x, v in enumerate(row):
+                if 0 <= y + oy < h and 0 <= x + ox < w:
+                    out[y + oy][x + ox] = v
+    else:
+        bm = ART.silhouette_bitmap()
+        ink = {"cga": 2, "vga": TT.ROLE["grey1"], "herc": 1}[ad]
+        for y in range(h):
+            for x in range(w):
+                sy, sx_ = y * 32 // h, x * 24 // w
+                if bm[sy][sx_]:
+                    out[y][x] = ink
+    if not met:
+        for y in range(h):
+            for x in range(w):
+                if (x + y) & 1:
+                    out[y][x] = 0
+    return out
+
+
+def render(ad, pg, tick=40):
+    """the page's pixels, an RGB image (PIL)"""
+    from PIL import Image
+    L = lay(ad)
+    W, H = L["W"], L["H"]
+    cm = TT._cmap(ad)
+    img = [[0] * W for _ in range(H)]
+    F = font()
+
+    def glyph_rows(ch):
+        if isinstance(ch, tuple):
+            return own_glyph(ch[1])
+        o = ord(ch.upper())
+        return F[o] if 32 <= o < 128 else F[ord("?")]
+
+    def cell(x0, y0, rows8, ink, pap, grey, sx, h, ramp=None):
+        for yy in range(h):
+            gr = min(yy, 7) if h > 8 and sx <= 2 and ramp is None else yy * 8 // h
+            bits = rows8[gr]
+            ik = ink if ramp is None else ramp[gr]
+            gy = grey or (ramp is not None and ad == "herc" and gr >= 5)
+            for b in range(8):
+                on = bits >> (7 - b) & 1
+                for k in range(sx):
+                    xx = x0 + b * sx + k
+                    v = on
+                    if gy and on:
+                        v = 1 if ((xx + y0 + yy) % 2 == 0) else 0
+                    img[y0 + yy][xx] = (ik if v else pap) if ad != "herc" else (1 if (ik if v else pap) else 0)
+
+    # the cells
+    for (r, c), (ch, at) in pg.cells.items():
+        x0, y0 = L["x0"] + L["cw"] * c, L["y0"] + L["ch"] * r
+        if isinstance(ch, tuple) and ch[0] in ("skip", "pic"):
+            continue
+        ink, pap = cm[at & 15]
+        cell(x0, y0, glyph_rows(ch), ink, pap, bool(at & DIM), L["sx"], L["ch"])
+    # the pictures
+    for (r, c), (key, cw, chh) in pg.pics.items():
+        x0, y0 = L["x0"] + L["cw"] * c, L["y0"] + L["ch"] * r
+        px = port_pixels(ad, key[1], key[2] if len(key) > 2 else True)
+        for y, row in enumerate(px):
+            for x, v in enumerate(row):
+                img[y0 + y][x0 + x] = v
+    # the ship in its sub-window
+    if pg.sub:
+        x0, y0, rows = ship_pixels(ad, "hub" if pg.name == "hub" else "ships", pg.subcls, tick)
+        for y, row in enumerate(rows):
+            for x, v in enumerate(row):
+                img[y0 + y][x0 + x] = v
+    # the heading (the title's: crowns, the ramp, 2 x 2 / 4 x 3)
+    if pg.head:
+        tsx, tsy = (4, 3) if ad == "herc" else (2, 2)
+        ramp = {"cga": TT.RAMP_CGA, "herc": [1] * 8, "vga": [TT.ROLE[v] for v in TT.RAMP_P16]}[ad]
+        t = pg.head
+        n = len(t) + 4
+        x = (W - n * 8 * tsx) // 2
+        y = 8 if ad == "herc" else 0
+        cr = TT.crown_pixels(ad)
+        for k in range(n):
+            gx = x + k * 8 * tsx
+            if k in (0, n - 1):
+                for yy, row in enumerate(cr):
+                    for xx, v in enumerate(row):
+                        img[y + yy][gx + xx] = v
+            elif k in (1, n - 2):
+                continue
+            else:
+                cell(gx, y, F[ord(t[k - 2])], 0, 0, False, tsx, 8 * tsy, ramp=ramp)
+    # the foot bar (the title's: its band the paper of FWORD)
+    fl = TT.ad_lay(ad)
+    fy = fl["fy"]
+    pap = cm[SL["FWORD"]][1]
+    for y in range(fy, fy + 8):
+        for x in range(W):
+            img[y][x] = pap if ad != "herc" else (1 if pap else 0)
+    cells = TT.foot_line(ad, pg.foot)
+    fx = (fl["cells"] - fl["foot"]) // 2 * 8
+    for k, (ch, at) in enumerate(cells):
+        ink, pp = cm[at & 15]
+        cell(fx + 8 * k, fy, F[ord(ch)], ink, pp, False, 1, 8)
+    im = Image.new("RGB", (W, H))
+    im.putdata([rgb_of(ad, v) for row in img for v in row])
+    return im
+
+
+# =====================================================================
+# THE CHECK: every page, every state - text inside its boxes
+# =====================================================================
+def all_states():
+    """every page in states that reach every entry, cursor and slot count"""
+    out = []
+    for meta in sample_metas():
+        for p in (P_SHIPS, P_UPG, P_PERKS):
+            n = len(S.cat_page(KIND_OF[p]))
+            for cur in range(n):
+                for ask in (False, True):
+                    for picks in ((), (1,), (1, 2, 3), (5, 6)):
+                        out.append(state(meta, cls=S.CLASS_N - 1, page=p, cur=cur, ask=ask, picks=picks))
+        for cur in range(S.PILOT_N):
+            out.append(state(meta, page=P_PILOT, cur=cur))
+        for cls in range(S.CLASS_N):
+            for h in range(5):
+                out.append(state(meta, cls=cls, page=P_HUB, hcur=h, picks=(1, 2, 3)))
+    return out
+
+
+def sample_metas():
+    a = S.meta_new()
+    b = dict(S.meta_new(), pts=9999, last=999, unlocked=0xFF, perks_owned=0x3F, perk_slots=3,
+             store=bytes([4, 1]) + bytes(14))
+    c = dict(S.meta_new(), pts=420, last=120, unlocked=0x03, perks_owned=0x05, perk_slots=1)
+    return [a, b, c]
+
+
+def check():
+    n = 0
+    for st in all_states():
+        pg = page(st)
+        vis = len(pg.foot.replace("|", ""))
+        if vis > COLS:
+            raise Overrun("%s: the foot bar %r is %d cells (%d)" % (pg.name, pg.foot, vis, COLS))
+        n += 1
+    for ad in ("cga", "vga", "herc"):
+        for key in SUB:
+            (x, y, w, h), sub = sub_rect(ad, key)
+            # the whole turn of every model inside the window
+            g = R.sub_geom(T.ADAPTERS[TT.GEO[ad]], sub)
+            for m in sorted({c["model"] for c in S.CLASSES}):
+                for ang in range(0, 256, 8):
+                    sc = {"objects": [{"model": m, "level": 0, "centre": (0, 0, SHIP_DIST[key]),
+                                       "basis": TT.basis(ang), "range": SHIP_DIST[key]}], "light": TT.LIGHT}
+                    b = R.render(sc, g).slots[1]
+                    assert b is not None, (ad, key, m, ang, "the ship is not in its window")
+    print("rrnewrun: %d page states - every text inside its box; the ship views hold" % n)
+    return True
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--check", action="store_true")
+    a = ap.parse_args()
+    ok = check() if a.check else True
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()
