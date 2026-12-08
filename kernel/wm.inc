@@ -3196,8 +3196,11 @@ wm_destroy:
     pop cx
     pop bx
     pop ax
-    call wm_paint_dmg
-    jmp kret_di
+    jmp wm_rz_paint.dmg         ; `call wm_paint_dmg / jmp kret_di`, which is
+                                ; wm_rz_paint's tail byte for byte: KERNEL SIZE
+                                ; PASS 24, -3 (the same two instructions on the
+                                ; same frame - kent_di's six words - and one
+                                ; near jump more, once a window destroyed)
 
 ; -----------------------------------------------------------------------------
 ; wm_destroy_seg - destroy every window whose callbacks live in segment AX
@@ -3781,8 +3784,9 @@ wm_hide_b:
     mov byte [wm_dmg_npro], 1   ; either (SPEC.md 11.103.3): it was never
 .pd:                            ; wm_top
 %endif
-    call wm_paint_dmg
-    jmp kret_di
+    jmp wm_rz_paint.dmg         ; its `call wm_paint_dmg / jmp kret_di`, on
+                                ; this frame's kent_di words: KERNEL SIZE PASS
+                                ; 24, -3 (wm_destroy's, above, is the other)
 
 ; -----------------------------------------------------------------------------
 ; wm_fs_drop - release the fullscreen latch if BX holds it (module internal)
@@ -9026,8 +9030,10 @@ wm_cov_rect:
 wm_su_sub:
     call rect_put
     dw wm_su_sx1
-    mov word [wm_su_son], 1
-    ret
+    jmp wm_su_piece.son         ; `mov word [wm_su_son], 1 / ret`, which is
+                                ; wm_su_piece's tail byte for byte: KERNEL SIZE
+                                ; PASS 24, -4 (the same store and return, and
+                                ; one near jump more, once a window drawn)
 
 ; -----------------------------------------------------------------------------
 ; wm_su_srect - which rect is wm_su_try about to put back?
@@ -10404,6 +10410,7 @@ wm_su_piece:
     mov [wm_su_sx2], ax
     mov ax, [si+WCR_Y2]
     mov [wm_su_sy2], ax
+.son:                           ; (wm_su_sub's tail too)
     mov word [wm_su_son], 1
 .out:
     ret
