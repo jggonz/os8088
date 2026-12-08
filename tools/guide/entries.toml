@@ -1861,6 +1861,12 @@ kind = "program"
 summary = "A property-trading board game about collecting vintage computers, for 2 to 4 players on one PC or on two PCs joined by a null-modem cable. Buy, auction, trade and upgrade computers from the Commodore PET to the 486DX2, and outlast the others."
 short = "Vintage-computer trading game"
 
+["ROBOCHES.O88"]
+title = "RobotChess"
+kind = "program"
+summary = "Chess with animated black-and-white robots. Every piece is a robot with a personality and a voice, and a capture plays out on a Battle Stage where the attacker uses its signature weapon. Play the computer at three levels, a friend at the same PC, or watch a robot demo."
+short = "Chess with battling robots"
+
 ["PRINTWRK.O88"]
 title = "PrintWorks XT"
 kind = "program"

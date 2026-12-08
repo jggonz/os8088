@@ -251,6 +251,14 @@ INCLUDES = [
      "player's door (grant, release, the scheduler lock and the click's "
      "drain). It FREEZES the desktop for the clip; a click skips it. UI task "
      "only. BX names 256 bytes of YOUR scratch for its rescale table."),
+    ("os88speak.inc", "143",
+     "SPOKEN LINES from a speech bank: `os88speak_say` plays clip AX of the "
+     "bank at segment DX through `os88pcm_play` (include os88pcm.inc too). "
+     "The bank is text-to-speech rendered on the HOST by tools/os88speak.py "
+     "with eSpeak NG from a TOML voice script, the clips committed and "
+     "packed at build time; carry it as a lazy OS88_PART asset. UI task "
+     "only - a worker parks the clip and OSAPI_WM_WAKEs its window "
+     "(apps/roboches). AX = 6 for no bank or a bad clip."),
     ("os88sock.inc", "20.11, 62.11, 72",
      "Finding the socket driver: `net_find` answers CF=1 when neither "
      "ETHER.DRV nor NET.DRV is loaded and sets `NET_CLASS` otherwise, so every "
