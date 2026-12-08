@@ -1434,6 +1434,10 @@ sh_mrun:
     inc si
     dec word [sh_mn]
     jnz .cell
+    cmp byte [sh_pmapd], 2          ; (mode 0Dh in colour: its stretches)
+    jne .sc
+    call sh_wsrs
+.sc:
     mov word [sh_rr], 0             ; THE SCANLINES, a glyph row at a time
     mov si, sh_mo
 .row:
@@ -1542,68 +1546,121 @@ sh_mcol:
     pop bx
     ret
 
+; sh_wsrs - (15.10) mode 0Dh in colour: sh_mrun's cells cut into STRETCHES
+; that one Set/Reset writes - cells of one colour pair (the map's byte, ink |
+; paper << 4), a blank (' ', its byte 0: the paper alone) joining any of the
+; same paper, a stretch of blanks the colours of the cell after it - each
+; stretch's length, the planes the Set/Reset sets and its value, and its
+; complement's planes (those the paper lights and the ink does not: the
+; byte inverted, a second write) at its first cell in SH_SRL, SH_SRE, SH_SRV
+; and SH_SRC (the halves of sh_mo's rows mode 0Dh leaves: a byte a cell)
+SH_SRL      equ sh_mo + SH_MOS / 2
+SH_SRE      equ SH_SRL + SH_MOS
+SH_SRV      equ SH_SRE + SH_MOS
+SH_SRC      equ SH_SRV + SH_MOS
+sh_wsrs:
+    mov si, [sh_mat]
+    xor bx, bx
+.s:
+    cmp bx, [sh_rn]
+    jae .x
+    mov di, bx                      ; DI = its first cell, AH its colours,
+    call .k                         ; DL 1 while it is blanks only
+    mov ah, al
+    mov dl, dh
+.e:
+    inc bx
+    cmp bx, [sh_rn]
+    jae .w
+    call .k
+    cmp al, ah
+    jne .d
+    and dl, dh                      ; (a glyph in it: not blanks only now)
+    jmp short .e
+.d:
+    xor al, ah
+    test al, 0F0h                   ; (another paper: a new stretch)
+    jnz .w
+    xor al, ah
+    or dh, dh                       ; a blank joins it...
+    jnz .e
+    or dl, dl                       ; ...or blanks take the colours after them
+    jz .w
+    mov ah, al
+    mov dl, 0
+    jmp short .e
+.w:
+    mov ax, bx
+    sub ax, di
+    mov [SH_SRL + di], al
+    mov al, ah                      ; (AH = ink | paper << 4)
+    mov cl, 4
+    shr ah, cl                      ; AH = P
+    and al, 0Fh                     ; AL = I
+    mov dl, al
+    and dl, ah
+    mov [SH_SRV + di], dl           ; I & P: the Set/Reset's value
+    mov dl, al
+    not dl
+    and dl, ah
+    mov [SH_SRC + di], dl           ; ~I & P: the complement's
+    xor al, ah
+    not al
+    and al, 0Fh
+    mov [SH_SRE + di], al           ; ~(I ^ P): the planes it sets
+    jmp short .s
+.x:
+    ret
+.k:                                 ; cell BX: AL = its colours, DH = 1 a blank
+    mov al, [si + bx]
+    mov dh, 0
+    test al, SHA_OWN
+    jnz .k1
+    cmp byte [si + bx - SH_LMAX], ' '
+    jne .k1
+    inc dh
+.k1:
+    push bx
+    and ax, 0Fh
+    xchg ax, bx
+    add bx, [sh_cmap]
+    mov al, [bx]
+    pop bx
+    ret
+
 ; sh_wsr - (15.10) mode 0Dh in colour: DS:SI -> [sh_rn] glyph bytes (one a
-; cell, greyed) at the walk, on every page, each stretch of one attribute
-; ([sh_mat]) written ONCE for all four planes: the Set/Reset makes the planes
-; the ink and paper both light (FFh) or both leave dark (0), the glyph's
-; byte goes to those only the ink lights; the planes only the PAPER lights
-; (its complement) take the byte inverted, a second write. Then the
-; controller and the sequencer at rest. Keeps SI BX DX. Clobbers AX CX DI ES
+; cell, greyed) at the walk, on every page, a stretch at a time (sh_wsrs)
+; written ONCE for all four planes: the Set/Reset makes the planes the ink
+; and paper both light (FFh) or both leave dark (0), the glyph's byte goes to
+; those only the ink lights; the complement's planes take the byte inverted,
+; a second write. Then the controller and the sequencer at rest. Keeps SI BX
+; DX. Clobbers AX CX DI ES
 sh_wsr:
     RR_SNDPOLL                      ; (a scanline: the sound keeps time, 14.2)
     push dx
     push bx
-    push bp
-    mov bp, [sh_mat]
     xor bx, bx                      ; BX = the stretch's first cell
 .s:
     cmp bx, [sh_rn]
     jae .x
-    mov di, bx
-    mov al, [ds:bp + di]            ; its attribute...
-.e:
-    inc di                          ; ...and its cells
-    cmp di, [sh_rn]
-    jae .e1
-    cmp al, [ds:bp + di]
-    je .e
-.e1:
-    sub di, bx
-    push di
-    and ax, 0Fh                     ; the map: ink | paper << 4 (roles)
-    xchg ax, di
-    add di, [sh_cmap]
-    mov al, [di]
-    mov ah, al
-    mov cl, 4
-    shr ah, cl                      ; AH = P
-    and al, 0Fh                     ; AL = I
-    mov ch, al
-    and ch, ah                      ; CH = I & P: the Set/Reset
-    mov cl, al
-    not cl
-    and cl, ah                      ; CL = ~I & P: the complement's planes
-    mov [sh_wc], cl
-    xor al, ah
-    not al
-    and al, 0Fh                     ; AL = ~(I ^ P): the planes it sets
+    mov cl, [SH_SRL + bx]
+    xor ch, ch
     mov dx, SH_GC
-    mov ah, al
+    mov ah, [SH_SRE + bx]
     mov al, 1
     out dx, ax
+    mov ah, [SH_SRV + bx]
     xor al, al
-    mov ah, ch
     out dx, ax
     mov dx, SH_SEQ
-    mov ah, cl
+    mov ah, [SH_SRC + bx]
     not ah
     and ah, 0Fh
     mov al, 2
     out dx, ax                      ; (every plane but the complement's)
-    pop cx
     xor al, al
     call .pg
-    mov ah, [sh_wc]
+    mov ah, [SH_SRC + bx]
     or ah, ah
     jz .n
     mov al, 2                       ; the complement: the byte inverted
@@ -1611,7 +1668,6 @@ sh_wsr:
     mov dx, SH_GC
     mov ax, 0001h
     out dx, ax
-    mov dx, SH_SEQ
     mov al, 0FFh
     call .pg
 .n:
@@ -1626,13 +1682,12 @@ sh_wsr:
     mov dx, SH_SEQ
     mov ax, 0F02h
     out dx, ax
-    pop bp
     pop bx
     pop dx
     ret
 .pg:                                ; CX bytes from SI + BX to the walk + BX,
     mov es, [G(RRG_VSEG)]           ; on every page; AL = 0FFh inverted.
-    call .pc                        ; Keeps AX BX CX SI
+    call .pc                        ; Keeps AL BX CX SI DX
     mov di, [G(RRG_VSEG1)]
     or di, di
     jz .px
@@ -1645,9 +1700,6 @@ sh_wsr:
     add si, bx
     or al, al
     jnz .pn
-    shr cx, 1
-    rep movsw
-    adc cx, cx
     rep movsb
     jmp short .pz
 .pn:
@@ -1847,6 +1899,9 @@ sh_pmap:
     cmp byte [sh_bpc], 1            ; cells: sh_mo's row, CGA two bytes a
     jne .m                          ; cell, mode 0Dh in colour four
     mov ah, SH_MOS
+    cmp byte [sh_pmapd], 2          ; (mode 0Dh: half - sh_wsrs's the rest)
+    jne .m
+    mov ah, SH_MOS / 2
 .m:
     mov [sh_mrmx], ah
     ret
