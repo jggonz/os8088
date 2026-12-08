@@ -5169,6 +5169,46 @@ scrap and the field untouched.
 **Measured and tested**: SPEC 12.10.9, 19.18.12; `regulus-salvage` (new)
 and `regulus-pod` (the radar leg) on CGA, a lone Hercules and mode 0Dh.
 
+## Every faction's hulls fly (`RR_ABI` 96, `RR_SIMVER` 40, 2026-12-08)
+
+**The story.** The faction-ship prototypes (plans/REGULUS-FACTION-SHIPS)
+were twelve hulls the owner could pick from, built so that nothing in the
+game moved. This round wired them: eleven became props 38-48, every hull
+became a row of the enemy table, and an interception now picks its hull
+from the faction it belongs to rather than promoting a fighter by tier.
+
+**Decisions.**
+
+- **A livery, not a second copy of a hull.** A shared hull (the fighter,
+  the gunship, the raider) flies for several factions. Rather than author
+  a recoloured model per faction, a livery is an 8-byte colour map, six
+  of them in the PROPS part's trailer (49 bytes), applied once when R3D
+  copies the model into its guest slot. The level byte the frame already
+  hands R3D had four spare bits; the livery rides there, so no call grew
+  an argument. The guest slot is keyed by (id, livery), so a liveried
+  built-in hull is copied into the slot like a prop.
+- **The ladder is a table, not code.** 108 bytes in NAV: faction x band
+  (tier under 3, under 5, the rest) x slot x two picks, the pick taken off
+  one bit of the seed. The old promotion (19.9.1) is retired whole.
+- **The livery travels in the spawn record without widening it.** Bit 7 of
+  the ship byte says "liveried", and the livery is the faction's low
+  nibble - every faction id is its own livery.
+
+**What was found.** On CGA's four colours PIRATES and THE KLANG both come
+out solid magenta; on Hercules three liveries read close to the authored
+hull. The livery tells a faction on VGA; on the 1983 adapters the name
+does (SPEC 11.6.3 records it). Two pieces of code assumed the ship byte
+WAS the encounter slot - the parley jump and the navmod row's parley
+check - and both were wrong once a ladder chose the hull.
+
+**Measured and tested.** Every guest/host exactness check holds: `rrexact
+livery` on all four R3D cores, `t_regulus_navmod`'s new LADDERS leg (red
+when the pick bit is flipped in the guest), `t_regulus_ship`'s table
+check, and all 48 recordings regenerated. Costs: R3D +191 to +197 bytes,
+NAV +177, FLT +745, SHL +647; the claim and spine 345 KB with 109 KB
+headroom; regulus360 213 of 354 clusters. The four ladders whose
+factions no encounter table names yet are built and unreachable.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
