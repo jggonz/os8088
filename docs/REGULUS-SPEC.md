@@ -9446,6 +9446,22 @@ no class the title shows by default, WREN's bars stopping at the third.) A 1bpp 
 unchanged in kind: lit, the selection inverse. Cost: SHL +183 image
 bytes (`rrshl` 33,467 -> 33,650).
 
+#### 15.8.6 Breathing room (the owner, 2026-12-08)
+
+"Text has at least 1px of vertical breathing room - not exactly hitting
+a line or other text." The CGA OPTIONS page's six lines were 8 rows
+apart, so the selected line's inverse bar (its 8 rows, the glyphs from
+the top) sat on the next line's glyphs: `L_CP` is **9** on CGA now (the
+lines 139..191, the hint bar at 192 below a row of the last line's
+paper), so a black row parts the bar from the line under it. Hercules'
+pages are 11 and more apart already; SETUP's choice rows were 9 already.
+**Still touching, and why:** a page row's glyphs start at its first
+scanline, so an inverse row's text (OPTIONS', SETUP's choice) and a foot
+bar's (`SHK_BAR`: the hints) meet their bar's TOP edge on every card - a
+row of paper above the glyphs needs a scale with a padded first row in
+both of `sh_run`'s paths (`sh_run0`'s and `sh_mrun`'s), not a layout
+number, and is not built. No byte of code moved.
+
 ### 15.9 The front screen, Layout A (as built, 2026-12-07, `RR_ABI` 42)
 
 **Why.** The owner, of the front screen on VGA: *"we can use a color for
@@ -12692,6 +12708,23 @@ pod's live line - so every station's scan, compact and full, read
 `CARGO JUMP + SUB`. `rrgal.TF['fuel']` is **21** now, `rrtext.FIELDS`'
 new last key with the label `FUEL` (+5 bytes of `nv_tlab`), and
 `rrtext --selfcheck` holds every `rrgal.TF` key to its label.
+
+#### 17.12.1.2 The list's breathing room (the owner, 2026-12-08: "text has at least 1px of vertical breathing room")
+
+At a pitch of 8 a list row was 8 rows with its glyphs from the top, so
+the choice's inverse row had its text against the bar's top edge and the
+next row's glyphs against its bottom. Now a list or info line is put 9
+rows tall with a row of its paper above the glyphs and one below
+(`nv_mlpt`: `nv_lpt` 9, `nv_lr0` 1, whenever the pitch is over 8), and
+the pitch on the 320-wide cards is **9** - the choice's text has paper
+round it and a black row parts the bar from the next line - **unless the
+system has more than `NV_MP9` (13) POIs**, where 9 would leave the short
+scan under four lines (16 POIs: none), so such a list keeps 8 and its
+inverse row touches as before: what gives is that one case, the rarest,
+rather than the scan. Hercules keeps its pitch of 11 and gains the paper
+row above. The info lines (`RNG`, `JMP`, `RISK`) follow the same pitch.
+At 9 a 13-POI system keeps 4 short-scan lines, an 11-POI one 7. SCR +31
+bytes (`nv_mlpt` and the pitch's test).
 
 ### 17.13 Data on the disk, and the disk out
 

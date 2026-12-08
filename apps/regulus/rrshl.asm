@@ -4119,7 +4119,8 @@ sh_lcga:                            ; 320x200: below the view, rows 138..199
     dw 139, 148, 166, 8, 2, 21, 11, 191, 0FFFFh ; (2 + 17 + 2 + 17 + 2 cells)
     dw 144, 0202h, 166, 176, 188
     dw 157
-    dw 139, 8, 192                  ; (six lines of 30 cells: 40 px margins)
+    dw 139, 9, 192                  ; (six lines of 30 cells: 40 px margins;
+                                    ; a pitch of 9: a black row between, 15.8.6)
     dw 158, 167, 162, 171, 180, 190
     dw 158, 8                       ; (four rows 158..189, the hint 191)
     dw 1, 157, 190, (SH_TALL + 1) << 8 | 1, 0101h ; (15.9: the card 157..190,

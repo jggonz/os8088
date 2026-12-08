@@ -568,6 +568,7 @@ nv_mrow:
     shr cx, 1
     sub cx, [si + LY_MAPL]
     call nv_lset0
+    call nv_mlpt
     mov bl, [nv_mrw]
     call nv_poiname
     mov al, ' '
@@ -651,8 +652,21 @@ nv_mrow:
     mov bx, ax
     mov si, [nv_ly]
     mov ax, [si + LY_MAPL]
-    mov word [nv_lpt], 8
     jmp nv_tline
+
+; nv_mlpt - a list or info line's rows by the list's pitch (17.12.1.2): at 8,
+; 8 rows, the glyphs from the top; at 9 and up, 9 - a row of the line's
+; paper above the glyphs and one below, so the choice's inverse row has
+; paper round its text, and a pitch of 9 leaves no black between lines
+; that the next line's glyphs would touch
+nv_mlpt:
+    mov word [nv_lpt], 8
+    cmp byte [nv_mpt], 8
+    je .x
+    mov word [nv_lpt], 9
+    mov word [nv_lr0], 1
+.x:
+    ret
 
 ; nv_minfo - the choice's range, the jump's time and its risk, under the
 ; list: worked out with NAV's own routines on a COPY of the block, which is
@@ -720,6 +734,7 @@ nv_minfo:
     shr cx, 1
     sub cx, [si + LY_MAPL]
     call nv_lset0
+    call nv_mlpt
     push ds
     pop es
     mov si, nv_tb
@@ -741,7 +756,6 @@ nv_minfo:
     mov bx, ax
     mov si, [nv_ly]
     mov ax, [si + LY_MAPL]
-    mov word [nv_lpt], 8
     jmp nv_tline
 
 ; nv_mscan - THE MAP'S SHORT SCAN (17.12.1.1; the owner, 2026-12-08): the
@@ -1036,13 +1050,17 @@ nv_fmap:
     xor al, al
 .s:
     mov [nv_mcho], al
-    mov ax, 8                   ; the list's rows (8 a line, 9 until the short
-                                ; scan wanted the column's foot: 17.12.1.1)
-    mov bx, 12
-    cmp word [G(RRG_SH)], 300
-    jb .r
-    mov ax, 11
+    mov ax, 9                   ; the list's rows: 9 a line - a black row
+    mov bx, 12                  ; between the choice's inverse row and the
+    cmp word [G(RRG_SH)], 300   ; next (17.12.1.2) - or 8 where more than
+    jb .lo                      ; NV_MP9 POIs would leave the short scan
+    mov ax, 11                  ; under four lines (17.12.1.1); Hercules 11
     mov bx, 16
+    jmp short .r
+.lo:
+    cmp byte [es:SY + 3], NV_MP9
+    jbe .r
+    dec ax
 .r:
     mov [nv_mpt], al
     mov [nv_ml0], bx

@@ -91,6 +91,8 @@ LY_MX   equ 50                  ; the message slot: x byte, y (20 8x8 cells):
 LY_MY   equ 52
 LY_SUBX equ 54                  ; the sub-window in VIEW bytes of R3D's format:
 LY_SUBW equ 56                  ;   x, w (CGA: 4-pixel bytes)
+NV_MP9  equ 13                  ; (17.12.1.2) the most POIs a 320 list keeps
+                                ; its pitch of 9 for
 LY_MAPW equ 58                  ; the map: the plot's width, height, the list's x
 LY_MAPH equ 60
 LY_MAPL equ 62
