@@ -551,6 +551,10 @@ vx_svga_setmode:
     inc dx
     in al, dx
     and al, 0xFE                ; single 64KB window (clear bit 0)
+    cmp word [vx_vmem], 16
+    jbe .cl_gr                  ; past 1MB, 16KB units: page 16 in 4KB units
+    or al, 0x20                 ; is 256, past GR09's byte (2MB+ is GD5426
+.cl_gr:                         ; and later, all with GR0B bit 5)
     out dx, al
     mov ah, 4                   ; 4KB units: bank << 4
     test al, 0x20

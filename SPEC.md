@@ -109781,7 +109781,11 @@ and kern_small, which loads no driver that writes it, does not assemble it.
 
 The rules for the driver are the ones for any memory it gives away: put what
 may be dropped LAST, its zeroed state after its code, and let every way into
-it be guarded by a byte BEFORE the offset.
+it be guarded by a byte BEFORE the offset. VESA.DRV (§120.28, §120.3.4)
+writes the word too, past its 898-byte `int 10h` stack, but as a `DRVC_OVL`
+row it is attached by its owners through `drv_call`, which does not read it,
+so it keeps its whole claim until they do. kern_mega's `drv_hi_move` copies
+an image above 1MB at its header's image + bss, so a cut there buys nothing.
 
 #### 51.1.3.1 ...and in the HMA's pool, the driver cuts its own block
 
@@ -245255,7 +245259,14 @@ hops SS:SP onto the scroll's 2KB bounce while attach probes - 1,662 bytes
 of it, the `4F01h` block and the mode list's copy sitting at its foot - and
 after it onto 898 bytes of its own: the attach-only code (`vx_once`),
 zeroed once attach has chosen (driver size pass 1; the probe's two buffers
-were that stack's 768 bytes before). The `4F00h` buffer was that region's
+were that stack's 768 bytes before). Since §120.28 `vx_once` is the image's
+TAIL, after every cell of its state, with the native probe (`svgaprob.inc`)
+running on past the 898, so the stack overlaps the probe and `VX_STK` stays
+898. `vx_attok` writes `DRV_H_KEEP` = `vx_stkend`, the stack's top: on
+kern_big 9,264 of the 12,162-byte image, 19 granules of 24. **No kernel
+applies it yet**: VESA.DRV's owners (`vx_boot_x`, CTRL.DRV's `cp_vx_attach`)
+call its attach through `drv_call`, not `%1_att` (§51.1.3), so the claim
+stays whole until one of them reads the word. The `4F00h` buffer was that region's
 tail until size pass vsp1; it is now the 488 bytes of buffers under the
 bounce (`vx_patbuf`, `vx_pal16`, `vx_cursave_b`, `vx_modes`, each written
 before it is read and none live while `4F00h` answers) and the bounce's
@@ -247720,7 +247731,7 @@ touched register when a probe declines) and assigns `[vx_chip]` (keeping
 
 | `vx_chip` | Family (ISA / VLB / MCA) | Detection | Native mode set | Bank register(s) (both R+W set to 64KB page) |
 |---|---|---|---|---|
-| 1 | Cirrus Logic GD54xx (`GD5402`–`GD5480`) | `SR06 = 12h`, `CR27 & FCh` in `88h..BCh` (bits 1..0 the revision; `88h` = `GD5420`, also 86Box's `GD5401`/`5402`, 8bpp only; HiColor from `8Ch` = `GD5422`); VRAM `SR0F & 98h` | `AH=00h` (`5Fh`/`5Ch`/`60h`, HiColor `66h`/`64h`/`67h`/`65h`/`74h`) | `GR09` (4KB or 16KB by `GR0B` bit 5; `GR0B` bit 0 cleared) |
+| 1 | Cirrus Logic GD54xx (`GD5402`–`GD5480`) | `SR06 = 12h`, `CR27 & FCh` in `88h..BCh` (bits 1..0 the revision; `88h` = `GD5420`, also 86Box's `GD5401`/`5402`, 8bpp only; HiColor from `8Ch` = `GD5422`); VRAM `SR0F & 98h` | `AH=00h` (`5Fh`/`5Ch`/`60h`, HiColor `66h`/`64h`/`67h`/`65h`/`74h`) | `GR09` (4KB or 16KB by `GR0B` bit 5, which the mode set SETS on a card past 1MB: page 16 in 4KB units is 256, past `GR09`'s byte; `GR0B` bit 0 cleared) |
 | 2 | Trident TVGA / TGUI (`8900B/C/CL/D`, `9000B`, `9400CXi`, `9440AGi`, `9660`/`9680`) | `SR0B` read ID (`03h/04h/23h/33h/93h/D3h/E3h`) + `SR0E` bit-1 inversion; VRAM `CR1F & 7` | `AH=00h` (`5Ch`/`5Dh`/`5Eh`/`62h`, HiColor `74h..79h`) | `GR0F` bit 2 set (`id >= 33h`): `3D8h`/`3B8h` (single bank `GR0F.0 = 0`); else New-Mode `SR0E` low nibble `XOR 2` |
 | 3 | S3 `86C911`–`Vision968` (`911`, `924`, `801`, `805`, `928`, `Vision864/964/868/968`) | `CR38 = 48h`, `CR39 = A5h`, `CR30` (`81h/82h/90h..B0h/C0h..C1h/D0h/E1h`), and `CR35` bits 3..0 writable at `CR38 = 48h` but not at `00h`; VRAM `CR36`; `CR38`/`CR39`/the index put back after the mode walk | `AX=4F02h` (from VBE 1.0/1.1 mode list, incl. Orchid `205h`/`301h`; pitch from `4F01h`'s `BytesPerScanLine`) | `911/924`: `CR35` bits 3..0 (`CR31.0 = 1`); `801/805/928`: `CR35` + `CR51` bits 3..2; `Vision864+`: `CR6A` (8-bit) |
 | 4 | Tseng `ET3000` / `ET4000AX` / `ET4000W32` (`i`/`p`, ISA/VLB/MCA) | `3CDh` R/W with no KEY, then KEY (`3BFh=03h`, `3D8h=A0h`, and `3BFh=01h` again on every exit, as after each mode set); `217Ah=ECh`+`3CBh` -> W32, `CR33` low nibble -> ET4000AX, else ET3000; VRAM `CR37`/`CR32` | 8bpp `AH=00h` (`2Fh`/`2Eh`/`30h`/`38h`); HiColor `AX=10F0h BL=mode` (+ `10F2h BL=02h` for 16bpp) | ET3000: `3CDh = 40h \| (b<<3) \| b`; ET4000AX: `3CDh = (b<<4) \| b`; W32: `3CDh` + `3CBh` bits 0,4 |
@@ -247745,7 +247756,10 @@ packed Chain-4 via `1CEh:B0h`.)
 - **Banking.** When `[vx_native]` is 1, `vx_setwin` calls `[vx_bkw]` directly in
   both real mode (`kern_big`/`kern_emu`) and protected mode (`kern_mega`), with
   no `int 10h` bank calls. Every writer saves and restores any VGA index port it
-  touches so the mouse ISR cannot corrupt an interrupted primitive. On
+  touches so the mouse ISR cannot corrupt an interrupted primitive, and
+  `vx_setwin` calls it under `pushf`/`cli`/`popf`, so no task (the idle
+  blank's unlocked `SR01` write, `vxp_bk`) runs between a writer's index and
+  its read-modify-write: about 28 cycles a 64KB crossing. On
   `kern_mega`, `VXV_PM` skips the `dispi`/`vx_bkchk` probes when `[vx_native]`
   is 1 because `[vx_bkw]` is already active.
 - **`VXV_FSX` (`FSXM_VBE8`).** Refused (`CF = 1`) when `[vx_native]` is 1,
@@ -247763,7 +247777,7 @@ packed Chain-4 via `1CEh:B0h`.)
   bit 5 (`VXC_D15`) beside bit 4 (`VXC_D16`), giving three distinct colour-depth
   codes: `00` = 8bpp (256 colours), `10h` = 16bpp (65,536 colours; falls back to
   15bpp when a card offers only 15bpp at that resolution), `20h` = 15bpp (32,768
-  colours). Every offered `(resolution, depth)` record is now directly
+  colours; falls back to 16bpp the same way, `vx_find`). Every offered `(resolution, depth)` record is now directly
   selectable and rememberable in `SYSTEM.CFG`'s `CFG_VE` byte without 16bpp
   hiding 15bpp.
 - **Wide Control Panel (`kernel/cpw_vid.inc`).** The Modes table lists every

@@ -4,9 +4,10 @@
 ; Attach-only SVGA chip identification, VRAM & RAMDAC probing, and native
 ; mode-table builder (SPEC.md 120.28).
 ;
-; INCLUDED INSIDE vx_once (drivers/vesa/vesa.asm): runs once at DRVV_ATTACH in
-; real mode and is ZEROED by vx_attok to become the driver's int 10h stack.
-; Zero resident runtime bytes once attached!
+; INCLUDED LAST, inside vx_once (drivers/vesa/vesa.asm): runs once at
+; DRVV_ATTACH in real mode. What of it lies under VX_STK is zeroed by vx_attok
+; to become the driver's int 10h stack, and the rest is past DRV_H_KEEP (SPEC.md
+; 51.1.3). Nothing here runs once attached!
 ; =============================================================================
 
 ; -----------------------------------------------------------------------------

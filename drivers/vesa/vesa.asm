@@ -224,6 +224,8 @@ vx_detach:
 ; region attach ran from (vx_once) and lays the int 10h stack over it
 ; -----------------------------------------------------------------------------
 vx_attok:
+    mov word [DRV_H_KEEP], vx_stkend ; the probe is done with: all of it
+                                ; past the int 10h stack may go (51.1.3)
     mov word [vx_stktop], vx_stkend ; the probe's code and its VBE buffer are
     mov di, vx_once             ; dead now: every later BIOS call (4F02h,
     mov cx, VX_STK / 2          ; 4F05h) runs on them instead of on the
@@ -351,13 +353,13 @@ vx_find:
     and dl, VXC_SET | VXC_DMASK | VXC_YMASK | VXC_XMASK
     call .scan
     jnc .ret
-    ; Backward-compat fallback (SPEC.md 120.28.3): a saved 16bpp class on a
-    ; 15bpp-only card matches the 15bpp twin at the same geometry.
-    test dl, VXC_D16
-    jz .none
-    test dl, VXC_D15
-    jnz .none
-    xor dl, VXC_DMASK           ; flip D16 -> D15
+    ; The depth twin (SPEC.md 120.28.3): a saved 16bpp class on a 15bpp-only
+    ; card matches the 15bpp record at the same geometry, and a 15bpp class
+    ; on a 16bpp-only card the 16bpp one. Exactly one of D16/D15 set is odd
+    ; parity: 8bpp (neither) and the unnamed both are even
+    test dl, VXC_DMASK
+    jpe .none
+    xor dl, VXC_DMASK           ; flip D16 <-> D15
 .scan:
     xor dh, dh                  ; DH = the deepest match's bpp (0 = none)
     push bp
@@ -1040,7 +1042,10 @@ vx_setwin:
     jmp short .done
 %endif
 .gdc:                           ; native SVGA (120.28) or proved chip (120.20)
-    call word [vx_bkw]          ; writer: DX = bank; clobbers AX, BX, DX
+    pushf                       ; the writer's index -> in -> out under ONE
+    cli                         ; cli, as the kernel's 3C4h writers (vxp_bk's
+    call word [vx_bkw]          ; SR01 blank) take it: ~28 cycles a 64KB
+    popf                        ; crossing. Writer: DX = bank; clobbers AX, BX, DX
     jmp short .done
 
 %include "vesa/svgabank.inc"
@@ -3190,6 +3195,136 @@ vx_onstk    db 0                ; 1: an int 10h is out on our stack (vx_int10)
 vx_stktop   dw vx_rowbuf + 2048 ; ...whose top: the bounce while attach
                                 ; probes, vx_stkend after it
 
+    OS88_STATE                  ; every cell from here to vx_once is 0
+vx_oss      dw 0                ; vx_int10's banked SS:SP and FLAGS
+vx_osp      dw 0
+vx_ofl      dw 0
+vx_rbp      dw 0                ; the BIOS's BP from vx_int10's hop
+%ifdef PKG_MEGA
+vx_dsel    dw 0                ; OUR data segment, banked by vx_prim on every
+                                ; entry: a body whose DS is the window or the
+                                ; kernel stores through it, never through CS
+%endif
+vx_kseg     dw 0                ; the kernel's segment, from VXV_INIT
+; the kernel's pointers, in VXB_* order from VXB_TABROW (vx_init copies them)
+vx_p_tabrow dw 0
+vx_p_ep     dw 0
+vx_p_avail  dw 0
+vx_p_color  dw 0
+vx_p_xorm   dw 0
+vx_p_pn     dw 0
+vx_p_sub    dw 0
+vx_p_font   dw 0
+vx_p_clipr0 dw 0
+vx_p_clipcm dw 0
+vx_p_curtab dw 0
+vx_p_curhot dw 0
+vx_p_curpos dw 0
+vx_p_icog   dw 0
+vx_p_icop   dw 0
+vx_p_icoxy  dw 0
+vx_p_icoc   dw 0
+vx_p_pat    dw 0
+vx_p_blit   dw 0
+vx_p_b1     dw 0
+vx_p_b1hm   dw 0
+vx_p_scroll dw 0
+vx_p_spans  dw 0
+vx_p_fontfg dw 0
+vx_p_kret   dw 0                ; a kernel `ret`: where a tail hook goes back
+vx_p_null   dw 0                ; ...and the kernel's draw-nothing entry
+vx_p_fontlim dw 0               ; font_last, font_span: the LIVE glyph bounds
+vx_p_org    dw 0                ; vid_ox, vid_oy: the current display's
+                                ; origin (SPEC.md 120.22)
+%if $ - vx_p_tabrow != VXB_SIZE - 2
+  %error "the pointer bank has drifted from vxabi.inc's VXB_* layout"
+%endif
+vx_bpsl     dw 0                ; the chosen mode's stride (X and Y: vx_tab)
+vx_depth    db 0                ; the mode's own depth: 8, 15 or 16 } ONE WORD:
+vx_wsh      db 0                ; ...and the window shift          } vx_publish
+%if vx_wsh != vx_depth + 1 || VM_WSH != VM_BPP + 1
+  %error "vx_publish copies VM_BPP and VM_WSH into vx_depth and vx_wsh as one word"
+%endif
+vx_cur      dw 0                ; -> the chosen record
+vx_want     db 0                ; the class byte asked for (0 = Auto)
+vx_vver     dw 0                ; the VBE version word and total memory (64KB
+vx_vmem     dw 0                ; units), kept from 4F00h for VXV_INFO
+vx_nmodes_w:                    ; ...the count, as a word (the byte then a 0)
+vx_nmodes   db 0
+            db 0
+vx_cursaved db 0
+vx_one      db 0
+vx_pcol     db 0
+vx_tgt      dw 0
+vx_ink      dw 0
+vx_rows     dw 0
+vx_w        dw 0
+vx_buf      dw 0
+vx_rs       dw 0
+vx_sc1      dw 0
+vx_fseg     dw 0
+vx_glyph    dw 0
+vx_iww      dw 0
+vx_irows    dw 0
+vx_ix       dw 0
+vx_iy       dw 0
+vx_ip       dw 0
+vx_ip2      dw 0
+%if vx_irows != vx_iww + 2 || vx_ix != vx_irows + 2 || vx_iy != vx_ix + 2 || vx_ip != vx_iy + 2 || vx_ip2 != vx_ip + 2
+  %error "vxp_icon copies vx_iww..vx_ip2 with movsw, in this order"
+%endif
+vx_cx       dw 0
+vx_cy       dw 0
+vx_cw       dw 0
+vx_ch       dw 0
+vx_ctab     dw 0
+vx_x1       dw 0
+vx_bx0      dw 0                ; the S2 bodies' scratch
+vx_bxs      dw 0
+vx_bsrc     dw 0
+vx_bstride  dw 0
+vx_bnb      dw 0
+vx_bpstep   dw 0                ; VX_BLITP's plane step,
+vx_by       dw 0                ; its row's y
+vx_bph      db 0                ; and its left mask: x AND 7
+vx_bmask    db 0
+vx_b1hm     db 0
+vx_fspan    db 0                ; VX_FONTRUN's copy of [font_span]
+vx_sstep    dw 0
+vx_sdy      dw 0
+vx_fbase    dw 0
+vx_fw       dw 0                ; VX_FONTRUN's foreground and background as
+vx_bw       dw 0                ; 16bpp words (vx_pal16's), once a run
+vx_patbuf   times 8 db 0
+vx_pal16    times 16 dw 0       ; the 16 desktop colours as RGB words (16bpp)
+vx_cursave_b times CUR_GW * CUR_GH * 2 db 0
+vx_modes    times VX_NMODES * VM_SIZE db 0
+vx_rowbuf   times 2048 db 0     ; one row at the widest and deepest mode, the
+                                ; scroll's bounce - and while attach runs,
+vx_minfo    equ vx_rowbuf       ; 4F01h's 256 bytes at its foot,
+vx_list     equ vx_rowbuf + 256 ; the mode list's copy over them (vx_once),
+vx_vbe      equ vx_rowbuf - 488 ; and 4F00h's 512 bytes UNDER the bounce, over
+                                ; the four buffers below it and the bounce's
+                                ; first 24 (size pass vsp1). Each is written
+                                ; before it is read and none is live while
+                                ; 4F00h answers: vx_patbuf (VX_PAT), vx_pal16
+                                ; (vx_mkpal, from vx_attok), vx_cursave_b (the
+                                ; arrow), vx_modes (vx_offer, after the list is
+                                ; copied out) and vx_minfo (4F01h, after it).
+                                ; The 4F00h buffer was the once region's tail,
+                                ; which kern_mega's arm then had to lengthen
+                                ; by 230 bytes for vx_ident; 4F00h keeps the
+                                ; bounce above vx_rowbuf + 24 for its stack
+%if vx_vbe != vx_patbuf || vx_pal16 != vx_patbuf + 8 || vx_cursave_b != vx_pal16 + 32 || vx_modes != vx_cursave_b + CUR_GW * CUR_GH * 2 || vx_rowbuf != vx_modes + VX_NMODES * VM_SIZE
+  %error "4F00h's buffer is vx_patbuf..vx_modes and the bounce's foot, in this order"
+%endif
+%if vx_vbe + 512 > vx_minfo + 256 || vx_vbe + 512 > vx_list
+  %error "4F00h's buffer must end under the list's copy (its source may lie in the buffer)"
+%endif
+%if (vx_list + (VX_LISTMAX + 1) * 2) - vx_rowbuf > 2048 - 1024
+  %error "the probe's buffers leave the attach's int 10h too little of the bounce"
+%endif
+
 ; =============================================================================
 ; vx_once - THE ATTACH-ONLY CODE, and the int 10h stack that replaces it
 ; (driver size pass 1; XMEM.DRV's xm_once and USBMOUSE.DRV's um_buf shape)
@@ -3203,14 +3338,29 @@ vx_stktop   dw vx_rowbuf + 2048 ; ...whose top: the bounce while attach
 ; which it could run into before reaching anything live - the same depth,
 ; and nothing live under it.
 ;
+; IT IS THE IMAGE'S TAIL, after every cell of its state, with the native
+; probe (svgaprob.inc, SPEC.md 120.28) after it, so the probe costs the image
+; no byte past its own: the stack overlaps it. vx_attok also writes
+; DRV_H_KEEP = vx_stkend - on a VBE card and a native chip alike everything
+; past the stack is dead - but VESA.DRV's owners (vx_boot_x, CTRL.DRV's
+; cp_vx_attach) call its attach through drv_call, not %1_att, and NO KERNEL
+; APPLIES THE WORD YET (SPEC.md 51.1.3): the claim stays whole until one does.
+; Nothing reaches the tail again: vx_ident and vx_svga_attach are called by
+; vx_attach alone and the rest of svgaprob.inc by them; the chip names
+; [vx_chipname] points at, the writers [vx_bkw] holds and the mode set live
+; above, in svgabank.inc. A second DRVV_ATTACH is turned away by vx_entry's
+; test of [vx_nmodes] - a cell BEFORE the offset - and a refused attach frees
+; the whole image and never writes the word.
+;
 ; While attach runs, the VBE info block is the zeroed tail of the region and
 ; the mode-information block and the list's copy are the foot of the
 ; scroll's bounce, whose top is the stack the probe's int 10h calls hop onto
 ; (1,662 bytes of it): the bounce holds nothing until a mode is set.
 ; =============================================================================
-VX_STK      equ 3812            ; attach-only code (VBE probe + all 9 SVGA
-                                ; families in svgaprob.inc), zeroed after attach
-                                ; to become the int 10h stack (SPEC.md 120.28)
+VX_STK      equ 898             ; on both arms: 4F00h's buffer is below the
+                                ; bounce (size pass vsp1 - kern_mega's arm was
+                                ; 898 + 230), and the code under it and past
+                                ; it is all attach's (SPEC.md 120.28)
 vx_once:
 vx_vbe10    db 0                ; 1: VBE 1.0/1.1 answered 4F00h (vx_list live)
 ; -----------------------------------------------------------------------------
@@ -3413,139 +3563,12 @@ vx_offer:
 %include "vesa/svgaprob.inc"
 
 vx_once_end:
+%if vx_once_end - vx_once < VX_STK
+            times VX_STK - (vx_once_end - vx_once) db 0
+%endif
+vx_stkend   equ vx_once + VX_STK ; the stack's top, and DRV_H_KEEP's offset
+%if VX_STK & 1
+  %error "VX_STK must be even: the attach tail zeroes it a word at a time"
+%endif
 
-    OS88_STATE
-            times VX_STK - ($ - vx_once) db 0
-vx_stkend:
-%if vx_stkend - vx_once != VX_STK || (VX_STK & 1)
-  %error "vx_once's code outgrew VX_STK"
-%endif
-vx_oss      dw 0                ; vx_int10's banked SS:SP and FLAGS
-vx_osp      dw 0
-vx_ofl      dw 0
-vx_rbp      dw 0                ; the BIOS's BP from vx_int10's hop
-%ifdef PKG_MEGA
-vx_dsel    dw 0                ; OUR data segment, banked by vx_prim on every
-                                ; entry: a body whose DS is the window or the
-                                ; kernel stores through it, never through CS
-%endif
-vx_kseg     dw 0                ; the kernel's segment, from VXV_INIT
-; the kernel's pointers, in VXB_* order from VXB_TABROW (vx_init copies them)
-vx_p_tabrow dw 0
-vx_p_ep     dw 0
-vx_p_avail  dw 0
-vx_p_color  dw 0
-vx_p_xorm   dw 0
-vx_p_pn     dw 0
-vx_p_sub    dw 0
-vx_p_font   dw 0
-vx_p_clipr0 dw 0
-vx_p_clipcm dw 0
-vx_p_curtab dw 0
-vx_p_curhot dw 0
-vx_p_curpos dw 0
-vx_p_icog   dw 0
-vx_p_icop   dw 0
-vx_p_icoxy  dw 0
-vx_p_icoc   dw 0
-vx_p_pat    dw 0
-vx_p_blit   dw 0
-vx_p_b1     dw 0
-vx_p_b1hm   dw 0
-vx_p_scroll dw 0
-vx_p_spans  dw 0
-vx_p_fontfg dw 0
-vx_p_kret   dw 0                ; a kernel `ret`: where a tail hook goes back
-vx_p_null   dw 0                ; ...and the kernel's draw-nothing entry
-vx_p_fontlim dw 0               ; font_last, font_span: the LIVE glyph bounds
-vx_p_org    dw 0                ; vid_ox, vid_oy: the current display's
-                                ; origin (SPEC.md 120.22)
-%if $ - vx_p_tabrow != VXB_SIZE - 2
-  %error "the pointer bank has drifted from vxabi.inc's VXB_* layout"
-%endif
-vx_bpsl     dw 0                ; the chosen mode's stride (X and Y: vx_tab)
-vx_depth    db 0                ; the mode's own depth: 8, 15 or 16 } ONE WORD:
-vx_wsh      db 0                ; ...and the window shift          } vx_publish
-%if vx_wsh != vx_depth + 1 || VM_WSH != VM_BPP + 1
-  %error "vx_publish copies VM_BPP and VM_WSH into vx_depth and vx_wsh as one word"
-%endif
-vx_cur      dw 0                ; -> the chosen record
-vx_want     db 0                ; the class byte asked for (0 = Auto)
-vx_vver     dw 0                ; the VBE version word and total memory (64KB
-vx_vmem     dw 0                ; units), kept from 4F00h for VXV_INFO
-vx_nmodes_w:                    ; ...the count, as a word (the byte then a 0)
-vx_nmodes   db 0
-            db 0
-vx_cursaved db 0
-vx_one      db 0
-vx_pcol     db 0
-vx_tgt      dw 0
-vx_ink      dw 0
-vx_rows     dw 0
-vx_w        dw 0
-vx_buf      dw 0
-vx_rs       dw 0
-vx_sc1      dw 0
-vx_fseg     dw 0
-vx_glyph    dw 0
-vx_iww      dw 0
-vx_irows    dw 0
-vx_ix       dw 0
-vx_iy       dw 0
-vx_ip       dw 0
-vx_ip2      dw 0
-%if vx_irows != vx_iww + 2 || vx_ix != vx_irows + 2 || vx_iy != vx_ix + 2 || vx_ip != vx_iy + 2 || vx_ip2 != vx_ip + 2
-  %error "vxp_icon copies vx_iww..vx_ip2 with movsw, in this order"
-%endif
-vx_cx       dw 0
-vx_cy       dw 0
-vx_cw       dw 0
-vx_ch       dw 0
-vx_ctab     dw 0
-vx_x1       dw 0
-vx_bx0      dw 0                ; the S2 bodies' scratch
-vx_bxs      dw 0
-vx_bsrc     dw 0
-vx_bstride  dw 0
-vx_bnb      dw 0
-vx_bpstep   dw 0                ; VX_BLITP's plane step,
-vx_by       dw 0                ; its row's y
-vx_bph      db 0                ; and its left mask: x AND 7
-vx_bmask    db 0
-vx_b1hm     db 0
-vx_fspan    db 0                ; VX_FONTRUN's copy of [font_span]
-vx_sstep    dw 0
-vx_sdy      dw 0
-vx_fbase    dw 0
-vx_fw       dw 0                ; VX_FONTRUN's foreground and background as
-vx_bw       dw 0                ; 16bpp words (vx_pal16's), once a run
-vx_patbuf   times 8 db 0
-vx_pal16    times 16 dw 0       ; the 16 desktop colours as RGB words (16bpp)
-vx_cursave_b times CUR_GW * CUR_GH * 2 db 0
-vx_modes    times VX_NMODES * VM_SIZE db 0
-vx_rowbuf   times 2048 db 0     ; one row at the widest and deepest mode, the
-                                ; scroll's bounce - and while attach runs,
-vx_minfo    equ vx_rowbuf       ; 4F01h's 256 bytes at its foot,
-vx_list     equ vx_rowbuf + 256 ; the mode list's copy over them (vx_once),
-vx_vbe      equ vx_rowbuf - 488 ; and 4F00h's 512 bytes UNDER the bounce, over
-                                ; the four buffers below it and the bounce's
-                                ; first 24 (size pass vsp1). Each is written
-                                ; before it is read and none is live while
-                                ; 4F00h answers: vx_patbuf (VX_PAT), vx_pal16
-                                ; (vx_mkpal, from vx_attok), vx_cursave_b (the
-                                ; arrow), vx_modes (vx_offer, after the list is
-                                ; copied out) and vx_minfo (4F01h, after it).
-                                ; The 4F00h buffer was the once region's tail,
-                                ; which kern_mega's arm then had to lengthen
-                                ; by 230 bytes for vx_ident; 4F00h keeps the
-                                ; bounce above vx_rowbuf + 24 for its stack
-%if vx_vbe != vx_patbuf || vx_pal16 != vx_patbuf + 8 || vx_cursave_b != vx_pal16 + 32 || vx_modes != vx_cursave_b + CUR_GW * CUR_GH * 2 || vx_rowbuf != vx_modes + VX_NMODES * VM_SIZE
-  %error "4F00h's buffer is vx_patbuf..vx_modes and the bounce's foot, in this order"
-%endif
-%if vx_vbe + 512 > vx_minfo + 256 || vx_vbe + 512 > vx_list
-  %error "4F00h's buffer must end under the list's copy (its source may lie in the buffer)"
-%endif
-%if (vx_list + (VX_LISTMAX + 1) * 2) - vx_rowbuf > 2048 - 1024
-  %error "the probe's buffers leave the attach's int 10h too little of the bounce"
-%endif
     OS88_DRV_END
