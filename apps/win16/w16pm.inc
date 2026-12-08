@@ -244,6 +244,13 @@
 ; that kern_mega completes by stepping the instruction, and w16_i21_on and
 ; _off made twelve of them at every way in and out (SPEC.md 124.31.10). The
 ; same four bytes either way; DS = ours
+; W16THK sreg - the thunks of the module in place (w16_cthk): kern_mega's
+; is a selector of the thunk store (w16l_tnew, SPEC.md 124.26.14), real
+; mode's a paragraph: a plain load on both arms, never W16SEG's lookup
+%macro W16THK 1
+    mov %1, [w16_cthk]
+%endmacro
+
 %macro W16SEG0 2
 %ifdef PKG_MEGA
     mov %2, [w16_seg0]

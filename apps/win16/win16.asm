@@ -68,6 +68,8 @@ W16S_ENDED   equ 4              ; it called int 21h AH=4Ch; the window closes
 W16_MAXSEG   equ 253            ; segments a program may have: NE's own limit,
                                 ; a byte with 0FEh/0FFh taken (SPEC.md 124.20.2;
                                 ; Windows Help 3.1 has 102). 10 bytes a segment
+W16_RTDEF    equ 1              ; w16_rtoff: records left in the file (kern_mega,
+                                ;   SPEC.md 124.20.1); real offsets are even
 W16_FCACHE   equ 8              ; the loader's cluster cache, KB (124.20.1)
 
 ; --- sizes the bss below is cut from (w16user.inc, w16gdi.inc) ---------------
@@ -131,12 +133,21 @@ W16_GBUF     equ W16_BS * 20    ; the band (20 rows: a menu item is the
                                 ;   both at once
 W16_RRMAX    equ 127            ; RoundRect's largest corner radius: (2 r)^2
                                 ;   is a word in w16_rrtable
+%ifndef W16_NMISS               ; (a trace build may trade it for its ring)
 W16_NMISS    equ 64             ; different imports WIN16 lacks a program may
-                                ;   import before the load refuses it
-W16_MTXT     equ 24             ; ...and each one's name, "USER.287"
+%endif                          ;   import before the load refuses it
+%ifdef PKG_MEGA
+W16_MTXT     equ 16             ; ...and each one's name, "USER.287" (the
+%else                           ;   arm's 16 pay for its 64 more bind slots
+W16_MTXT     equ 24             ;   below: a longer name, a by-name import's,
+%endif                          ;   is cut, SPEC.md 124.12)
 %ifndef W16_NBIND                  ; bind slots: the distinct imports a program
-W16_NBIND    equ 384            ;   may bind, each a stub (SPEC.md 124.19.1).
-%endif                          ;   Paintbrush 3.1's 270 is the most measured
+%ifdef PKG_MEGA                 ;   may bind, each a stub (SPEC.md 124.19.1).
+W16_NBIND    equ 448            ;   Paintbrush 3.1's 270 is the most measured
+%else                           ;   in real mode; WordPerfect 5.2 for Windows
+W16_NBIND    equ 384            ;   with its six shared-code DLLs binds about
+%endif                          ;   410 in one instance (kern_mega)
+%endif
 W16_STUBSZ   equ 4              ; a stub's bytes: w16_stubs + 4 * slot
 W16_NATOM    equ 16             ; atoms at most, clipboard formats among them
                                 ;   (w16mdi.inc, SPEC.md 124.25.10)
@@ -407,6 +418,10 @@ section .w16dlg
                                 ;   + 1 (0 = all)
     W16BSS w16_ldk, 2           ; part 5, kept for loading segments (124.26.3)
     W16BSS w16_lkv, 4           ; ...far-called through this (w16_ldcall)
+%ifdef PKG_MEGA
+    W16BSS w16_tsto, 2          ; the thunk store's claim, 0 none (w16load.inc,
+    W16BSS w16_tspar, 2         ;   SPEC.md 124.26.14), and its paragraphs
+%endif
     W16BSS w16_stop, 2          ; the top of the program's stack: the scan's end
     W16BSS w16_cbud, 2          ; the code's budget and its use, paragraphs
     W16BSS w16_cused, 2         ;   (SPEC.md 124.26.6)

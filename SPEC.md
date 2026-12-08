@@ -251040,7 +251040,8 @@ imported-names tables, `ne_align`, `ne_exetyp` = 2 and `ne_expver`.
 **Refusals, each worded on the glass:**
 
 - a SELFLOAD or library module;
-- more than `W16_NMISS` (64) different imports the layer does not provide.
+- more than `W16_NMISS` (64) different imports the layer does not provide
+  (a trace build may set it lower, `-DW16_NMISS=n`, for its ring's room);
   Fewer are not refused (§124.12): each is bound to a stub that ends the
   program, naming the import, when it is called;
 - a CPU the census rules out (§124.4);
@@ -252781,7 +252782,8 @@ trace build had to bind fewer imports than the shipped one (256, then 288
 on kern_mega) - fewer than VBRUN300.DLL's own 286 slots, and than the 310
 that Mozart, VBRUN300 and their VBXs bind together by `tools/os88ne.py`'s
 census. A trace build now binds
-exactly what the shipped one does: `W16_NBIND` is 384 on every build.
+exactly what the shipped one does: `W16_NBIND` is 384 in real mode and 448
+on kern_mega, trace or not.
 
 `W16_TRN` defaults to what each arm holds with room to spare, so a bare
 `-DW16_TRACE` assembles and packs on both: 256 in real mode (512 is the most
@@ -252789,7 +252791,12 @@ its one data segment holds) and 64 on kern_mega (`-DPKG_MEGA`), whose
 APP_MAX_SIZE leaves the trace arm 220 bytes at 64 and 92 at 128 on the tree
 of 2026-11-04. That leftover shrinks as WIN16 grows, so the ring is the
 trace's elastic: `W16DEFS='-DW16_TRACE -DW16_TRN=128'` while it still packs,
-and `W16_TRFIRST` keeps the first calls instead of the last. The shipped
+and `W16_TRFIRST` keeps the first calls instead of the last.
+`-DW16_TRSTOP=n` (2026-12-07) freezes the ring at the program's call *n*:
+the `W16_TRN` calls before it are kept, the ring's last entry takes every
+call after, and the count stops there, so a failure many thousand calls in
+is read with the calls that led to it. `-DW16_NMISS=n` trades missing-import
+slots (24 or 16 bytes each, §124.12) for ring room. The shipped
 build is unchanged to the byte. The int 21h half writes the ring through
 DS, not `cs:`, which on kern_mega is a #GP and a kernel fixup a call.
 
@@ -253036,7 +253043,11 @@ w16_stubs - 3) / 4`, then falls into `w16_gate` with the program's far
 call on top, as before. The stub is never returned to. Until the S24 room
 cut it was `mov ax, k / jmp near w16_gate`, six bytes: the four-byte stub
 gave both arms 768 image bytes, for one pop and three ALU instructions a
-call. There are `W16_NBIND` = 384 stubs. The largest import list
+call. There are `W16_NBIND` = 384 stubs, **448 on `kern_mega`** (2026-12-07:
+WordPerfect 5.2 for Windows' program and its six shared-code libraries bind
+about 410 in one instance; the 64 more slots are paid for by `W16_MTXT`, a
+missing import's name, being 16 bytes on that arm instead of 24, so a
+by-name import's name is cut there, §124.12). The largest import list
 in Windows 3.0's and 3.1's own programs is Paintbrush 3.1's, 270. Slots 0–3
 are fixed, because the image names their stubs: the control procedure
 (`W16_CTLROW`), the callee's return (`W16_CBROW`), the emulator's missing
@@ -253181,6 +253192,16 @@ reads the clusters that hold only resources.
    read them there. When the tables and every segment's records together
    pass 64 KB, the program is refused: *Its tables are larger than WIN16
    can read.* Windows 3.1's largest is Windows Help again, 13 + 18 KB.
+   **On `kern_mega` a discardable segment's records stay in the file**
+   (2026-12-07): its `w16_rtoff` is `W16_RTDEF` (1; a real offset is even),
+   and the check pass and the segment's every load read its count and
+   records again into the module block's relocation room (`w16l_drecs`),
+   which is sized for the most any one of them has. Only the fixed
+   segments' records are appended to the table claim, so the 64 KB limit is
+   the tables and the fixed segments' records. WordPerfect 5.2 for
+   Windows' `WPWINFIL.EXE` has 154 KB of tables and records, 5 KB of them
+   its fixed segments'. The real-mode arm keeps every segment's records in
+   the claim, as before.
 5. The cache is freed after the last segment, and the table claim when the
    load ends, as the whole file used to be.
 
@@ -254170,6 +254191,15 @@ the EXE's directory for every library, and a shared library in the system
 directory may import one its program ships beside itself (`CMDIALOG.VBX`
 imports `COMMDLG`, `MCI.VBX` `MMSYSTEM`; those two are WIN16's own, but a
 title's own DLL need not be).
+
+4. **the folder the caller stood in**, for a `LoadLibrary` of a BARE name
+   (no drive, no folder) that none of the three holds (2026-12-07,
+   `w16l_cwdlib`): Windows' current directory, its first place, which WIN16
+   tries last so that no program that already loads pays for it.
+   WordPerfect 5.2 for Windows' `WPWIN.EXE` changes into its shared-code
+   folder (`int 21h` 3Bh) and loads `WPCSHAR1.DLL` ... `WPCSHAR6.DLL` by
+   bare name; their own libraries are then looked for beside them, as any
+   library's library is.
 
 A library loaded from either folder keeps that folder as its own (the module
 block's folder and volume, §124.26.11), so its discardable segments and its
@@ -256606,7 +256636,7 @@ records are read:
 | the NE tables | as the loader read them (§124.20.1): the header to the farthest table, so a later load reads the segment table, the entry table, the module references and the imported names here and not from the file |
 | the relocation room | after the tables: the largest discardable segment's records, a count word and 8 bytes each |
 | the live table | 6 bytes a segment: its paragraph (0 = not loaded), its age, and its flags: discardable, kept |
-| the thunks | 8 bytes an entry ordinal (§124.26.2) |
+| the thunks | 8 bytes an entry ordinal (§124.26.2). **On `kern_mega` they are not in this block** but a block of their own outside the map (the thunk store, §124.31.3), and `w16_cthk` is its selector (`W16THK`) |
 
 The tables are at the block's offset 0, so the loader reads them with the
 NE header at `ES:0`, as it reads the file's. Measured: Write 3.0's block is
@@ -257701,7 +257731,13 @@ library at run time (§124.23.5):
 3. The new task's context is saved, and the caller's is put back.
 4. The call answers the new task's hInstance.
 
-The new program first runs when the caller next waits.
+**The new program then runs at once** (2026-12-07, `w16t_xrun`): a
+started task is given a directed yield before the call answers, so the call
+answers when the new program first waits, as Windows' did. Until then it
+first ran when the caller next waited. WordPerfect 5.2 for Windows' shared
+code (`WPCSHAR5.DLL`) starts `WPCDLL.EXE` and, as soon as `WinExec`
+answers, looks for the window `WPCDLL` registers; not finding it, it said
+*Not enough local memory* and stopped.
 
 **The file is looked for as Windows looked**, and the first place that has
 it wins:
@@ -258338,6 +258374,22 @@ what the numbers mean**:
   with the fixture `OVRTEST.EXE`). No entry to be had, the block is
   answered a SUB to its claim's end, as before. A block over 64 KB is
   answered its tiles (§124.31.6).
+- **The thunk store** (2026-12-07). A module's thunks, eight bytes an entry
+  ordinal (§124.26.2), are not in the map: WordPerfect 5.2 for Windows'
+  program and six libraries have 12,700 ordinals, 100 KB of the map's
+  1,012 KB. `w16l_tnew` carves each module's thunks from one plain claim of
+  WIN16's, `w16_tsto` (`OSAPI_MEM_HUGE` with `HUGE_NOBRIDGE`, 192 KB asked
+  for, then half down to 32 KB, claimed at the first module with thunks).
+  Its first `W16TS_HDR` paragraphs are a table of `W16TS_N` = 32 rows, a
+  block's first paragraph and its paragraphs, fitted first-fit. A block is
+  answered as a `SEG_SUB` selector into the store, which `w16_cthk` (and a
+  library's `W16LM_CD + 6`) holds, and its code half (`SEG_SUBC`'s, minus
+  8: `w16l_thkcs`, kept in `W16LM_TCS`) is what a program far-calls a thunk
+  through. A module whose thunks do not fit the store, or no store at all,
+  has them in a `w16_kclaim` block instead, answered a `w16_psel` selector.
+  `w16l_tfreec` gives a block back when its module's code is freed: a row
+  of the store is found by the difference of the two `SEG_LIN` bases; the
+  selector goes with the store (§50.6.11).
 - **Two walk descriptors** for WIN16's own touches. Every `W16SEG` of a
   paragraph nobody asked for before is an LDT entry until its arena goes,
   and the heap's walks - a fit, a merge, a discard, a zeroing, a split's
