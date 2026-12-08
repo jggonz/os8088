@@ -721,7 +721,9 @@ st_tch1:
     pop di
     cmp al, RRTK_WMADE
     jne .ng
-    call st_tneed
+    push di
+    call st_tneed               ; (DS:SI the words; DI st_fwb's)
+    pop di
     mov al, [st_tattr]
     mov cx, [st_pcells]
     call st_tat

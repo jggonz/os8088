@@ -19140,7 +19140,12 @@ FOOD)` - and in the foot strip when Enter is pressed on it, as 20.4's
 reasons are. It is not hidden and not selectable: Enter on it does nothing
 but say why. `ifcr` keeps its fixed `NOT ENOUGH CREDITS` (the PAY labels
 already state the price), and every grey keeps the adapter's look (A_GREY:
-the checker on 1bpp, 39.4).
+the checker on 1bpp, 39.4). Looked at (`regulus-feast`'s screens): an
+unselected greyed row reads on Hercules and CGA; the CHOSEN greyed row - a
+checkered glyph on the inverse bar - is hard to read on both, as every
+greyed choice's has been since 20.4; the foot strip's `NEED 3 FOOD` is
+plain. A legible chosen-grey is STN's text path's question, not this
+section's (open).
 
 **The guest** (`apps/regulus/rrtalk.inc`, STN): `st_tcond`'s `has` (and
 `ifcr`, now `has CR` by the same code), `st_thave` (a resource's amount,
@@ -19168,12 +19173,12 @@ the row `regulus-feast` (`tests/regulusfeast.py`, MartyPC, CGA, Hercules,
 VGA: the feast met and eaten, unmet and refused with its reason, the rows
 equal to `rrtalk.page`).
 
-**Bytes** (spans, this tree): STN's talk engine 2,167 -> 2,512 bytes
-(+345: `st_tch1` +37, `st_ttake` +14, `st_tconds` +4, `st_tcond` +8,
+**Bytes** (spans, this tree): STN's talk engine 2,167 -> 2,514 bytes
+(+347: `st_tch1` +39, `st_ttake` +14, `st_tconds` +4, `st_tcond` +8,
 `st_tact` +25, `st_tgood` 121 - of which the item GIVE 64 and its
 dispatch 8 -, `st_thave` 50, `st_tneed` 86); the reasons' strings -14
-(`YOU HAVE NONE`, `ifitem`'s, retired); STN's image 37,124 -> 37,455
-(+331). THE KLANG's PARLEY talk 572 -> 550 bytes (a node fewer). No text
+(`YOU HAVE NONE`, `ifitem`'s, retired); STN's image 37,124 -> 37,457
+(+333); `REGULUS.O88` 251,143 bytes packed. THE KLANG's PARLEY talk 572 -> 550 bytes (a node fewer). No text
 limit moved: `FEED THEM (NEED 3 FOOD)` is the 23 cells a label has.
 Nothing here is kernel-dependent: a package module and host tools, the
 same on kern_mega.

@@ -4673,7 +4673,7 @@ SOAK = [
         "Red: nv_tkstn answering 'greeted' leaves C on the viewfinder",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-feast", "soak", py("tests/regulusfeast.py"), 420.0,
+    Row("regulus-feast", "soak", py("tests/regulusfeast.py"), 180.0,
         "REGULUS-SPEC 20.13: A TALK'S REQUIREMENT on CGA, a lone Hercules "
         "and VGA, a real NEW RUN: a KLANG raider parleys (THE KLANG's "
         "PARKLA, 21.3); with FOOD 10 and 2 aboard FEED THEM is plain, taken: "

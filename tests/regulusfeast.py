@@ -162,6 +162,7 @@ def one(tag, machine, form, lst):
         _, chs = node_is(m, p, lst, tag, rows, TK.START("PARKLA"), form, "CHALLENGE, hungry", ctx)
         check(chs[1][2].strip() == "FEED THEM (NEED 3 FOOD)" and chs[1][3] == "NEED 3 FOOD",
               "%s: FOOD 2: the row %r greyed %r" % (tag, chs[1][2], chs[1][3]))
+        RA.shot(m, tag, "f2a-greyed")
         NK.key(p, "ArrowDown", "Down: FEED THEM (greyed)")
         p.wait_ticks(4)
         RA.shot(m, tag, "f2-challenge-unmet")
@@ -174,8 +175,7 @@ def one(tag, machine, form, lst):
               "%s: Enter on the greyed feast: foot %r, node %d, the hold kept %s (want NEED 3 FOOD)"
               % (tag, foot, stn(m, p, lst, "st_tnode")[0], hold_of(m, p) == h))
         RA.shot(m, tag, "f3-refused")
-        NK.key(p, "Escape", "Esc: OFFER CREDITS")
-        p.wait_ticks(30)
+        RA.typed(m, p, lst, lambda: m.key("Escape"), cells, nrows)     # (Esc: OFFER CREDITS)
         check(stn(m, p, lst, "st_tnode")[0] == TK.START("PARKLA", "INSULT"), "%s: Esc: INSULT" % tag)
         NK.key(p, "Enter", "Enter: WEAPONS FREE")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the insult", 20.0)
