@@ -488,7 +488,7 @@ def main():
               "candidate parts from the guest", "the ladder's pick is untested")
     finally:
         SY = keep
-    # THE SYSTEM'S OWN (RR_SIMVER 42, GENVER 4, 19.9.4): every row faction 0,
+    # THE SYSTEM'S OWN (RR_SIMVER 44, GENVER 4, 19.9.4): every row faction 0,
     # the record's byte 14 each of rrfac's factions in turn - NAV flies that
     # faction's ladder (rrnav.row_faction); RED: the reference reading the
     # row's 0 as it is (no ladder) parts

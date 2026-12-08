@@ -732,7 +732,11 @@ def jump_step(j, sy, draw):
 # faction's two enemy pilots (tools/rrfac.py), the encounter row's SHIP's
 # low bit picking which - fighters and raiders the first, gunships the
 # second; a faction past the table (or NOBODY) flies SCALLYWAGS'.
-PILOT_TABLE = _F.PILOT_TABLE    # [faction * 2 + (ship & 1)] -> pilot id
+# RR_SIMVER 43 (REGULUS-SPEC 21.2): the SEED picks, not the ship - the
+# generator's word as decision 3 left it, bit rrfac.PICK_BIT, 5 (bit 7 is
+# the parley's odds, bit 6 the ladder's hull - pick_enemy - so pilot and
+# hull are independent), so a faction with no gunship row still meets both.
+PILOT_TABLE = _F.PILOT_TABLE    # [faction * 2 + seed bit PICK_BIT] -> pilot id
 
 
 # THE PARLEY (RR_SIMVER 38, REGULUS-SPEC 20.8): an interception whose row is
@@ -741,13 +745,15 @@ PILOT_TABLE = _F.PILOT_TABLE    # [faction * 2 + (ship & 1)] -> pilot id
 # enemy holds (rrsim AI_HOLD) until the talk ends or its patience runs out. No
 # draw: the table reads what the interception drew. Today the PIRATES'
 # fighter and raider rows; the LANE GUARD and the gunships fight at once.
+# RR_ABI 101 (REGULUS-SPEC 21.3): EVERY faction's fighter and raider rows,
+# each to its own parley talk (rrfac's par) - only ops the guest has.
 # RR_SIMVER 39 (the owner, 2026-12-08: "only sometimes the hail and offer
 # when interdicted by a pirate"): SOMETIMES - when the generator's LOW byte,
 # as decision 3 (where) left it, is under PARLEY_ODDS. No fresh draw: the
 # low byte is the recorded seed's (st.seed), which decision 3's high byte
 # does not reveal (an LCG mod 2^16's low byte is its own sequence), so the
 # odds are about PARLEY_ODDS / 256 and a replay holds them.
-PARLEY = {3: (0, 2)}            # faction -> the ship rows that parley
+PARLEY = {f: (0, 2) for f in range(1, _F.F_N)}  # faction -> the ship rows that parley
 PARLEY_ODDS = 128               # ...of 256: about half of those interceptions
 DEMAND = (150, 200, 300, 400, 600, 800, 1100, 1500)    # V0: the demand by tier
 
@@ -761,11 +767,11 @@ def parley(faction, ship, seed=0):
     return S.SPAWN_PARLEY if (seed & 0xFF) < PARLEY_ODDS else 0
 
 
-def pilot_for(faction, ship):
-    """-> the pilot id (1..) an interceptor of `faction`'s encounter row
-    `ship` (its RRMDL row, before ENEMY_UP) flies: rrfac.pilot_for"""
+def pilot_for(faction, seed):
+    """-> the pilot id (1..) an interceptor of `faction` flies, `seed` the
+    generator's word after the interception's decision 3: rrfac.pilot_for"""
     f = faction & S.SPAWN_FMASK
-    return PILOT_TABLE[(f if f < _F.F_N else 0) * 2 + (ship & 1)]
+    return PILOT_TABLE[(f if f < _F.F_N else 0) * 2 + ((seed >> _F.PICK_BIT) & 1)]
 
 
 # THE LADDERS (RR_SIMVER 42, REGULUS-SPEC 19.9.4): WHAT an interceptor is.
@@ -833,7 +839,7 @@ assert all(S.SHIP_NAMES.index(n) >= S.CIVIL_FIRST for v in CIVIL_TRAFFIC.values(
 
 
 def row_faction(row, sy):
-    """An encounter row's faction (RR_SIMVER 42, REGULUS-SPEC 19.9.4): its
+    """An encounter row's faction (RR_SIMVER 44, REGULUS-SPEC 19.9.4): its
     own, or for 0 - "the system's own" - the system record's byte 14, the
     sector's holder (rrgal SECTOR_FACTIONS, 21.4); KESTREL's is 0, so a 0
     row there stays faction 0 (no ladder, the scavengers' pilots)."""
@@ -1994,21 +2000,25 @@ def emit(outdir):
     for name, at, sz in lay:
         lines.append('NVB_%-15s equ %-8d ; %d bytes' % (name.upper(), at, sz))
     lines.append('NVB_SIZE            equ %d' % total)
-    assert all(pilot_for(f, k) == _F.pilot_for(f, k) for f in range(_F.F_N) for k in range(4))
+    assert all(pilot_for(f, k) == _F.pilot_for(f, k) for f in range(_F.F_N) for k in range(256))
+    assert _F.PICK_BIT == 5, "NAV's nv_icpt tests bit 5 (20h)"
     lines.append('NV_NFAC             equ %d        ; pilot_for: the factions (rrfac)' % _F.F_N)
     lines.append('%macro NV_PILOTS 0')
     lines.append('nv_pilots: db ' + ', '.join(str(p) for p in PILOT_TABLE)
-                 + '  ; pilot_for: by faction, then the ship low bit')
+                 + '  ; pilot_for: by faction, then the seed\'s PICK_BIT')
     lines.append('%endmacro')
     names = [_F.PILOTS[i]['name'] for i in range(1, _F.P_N + 1)]
     lines.append('NV_NPNAME           equ %d        ; the pilots (rrfac), ids 1..' % len(names))
     lines.append('%macro NV_PNAMES 0')
     lines.append('nv_pnames: db ' + ', '.join("'%s', 0" % n for n in names))
     lines.append('%endmacro')
-    assert len(PARLEY) == 1, 'PARLEY grew: NAV\'s nv_icpt tests one faction'
-    (pf, prows), = PARLEY.items()
-    lines.append('NV_PARFAC           equ %d        ; PARLEY: the faction' % pf)
-    lines.append('NV_PARROWS          equ %d        ; ...its rows, a bit a ship row'
+    rowset = set(PARLEY.values())       # NAV's nv_icpt: a RANGE of factions,
+    assert len(rowset) == 1 and sorted(PARLEY) == list(range(min(PARLEY), max(PARLEY) + 1)), \
+        'PARLEY: NAV\'s nv_icpt tests one run of factions sharing their rows'
+    prows, = rowset
+    lines.append('NV_PARFAC0          equ %d        ; PARLEY: the factions, first..' % min(PARLEY))
+    lines.append('NV_PARFAC1          equ %d        ; ...last' % max(PARLEY))
+    lines.append('NV_PARROWS          equ %d        ; ...their rows, a bit a ship row'
                  % sum(1 << r for r in prows))
     assert 0 < PARLEY_ODDS <= 255
     lines.append('NV_PARODDS          equ %d        ; ...when the seed\'s low byte is under this'
@@ -2302,6 +2312,20 @@ def local_facing(p, gen):
     return (0, 0) if u is None else (u[0], u[1])
 
 
+def metres_text(m):
+    """A real distance in metres as a scan's RANGE shows it (17.12.5): under
+    1 km '120M', from 1 km kilometres with one decimal '2.3KM' (truncated)."""
+    return '%dM' % m if m < 1000 else '%d.%dKM' % (m // 1000, m % 1000 // 100)
+
+
+def here_range(lkind, lrange, su):
+    """THE LOCAL SCAN's RANGE (REGULUS-SPEC 17.12.5; SCR's nv_live): the POI
+    that is HERE at its REAL distance - with a local object (lkind) its true
+    range (hu, 0.5 m: metres_text), else (a body) the NAV grid's distance,
+    su x 100 km ('300KM')."""
+    return metres_text(lrange >> 1) if lkind else '%dKM' % (su * 100)
+
+
 def local_object(st, p, W=None, P0=None, Ps=None, gen=False):
     """Arrival at a CL_LOCAL POI: the simulation's local object (12.8) - its
     kind, its model, its bump radius and range, ARRIVE_HU along the jump's
@@ -2566,7 +2590,7 @@ def nav_tick(st, sy, inp):
                 f = row_faction(row, sy)
                 S.spawn_record(st, pick_enemy(f, tier, row[2], st.seed),
                                row[3] | parley(f, row[2], st.seed),
-                               intercept_spawn(r3), f, tier, pilot_for(f, row[2]))
+                               intercept_spawn(r3), f, tier, pilot_for(f, st.seed))
                 drop = e
         if drop:                        # OUT OF SUBSPACE - an arrival, an
             nv.flags = nv.flags & ~NVF_OVERLAY  # interception, an abort:

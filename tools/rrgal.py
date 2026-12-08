@@ -50,7 +50,7 @@ GENVER = 4              # the generator's version: byte 9 of the record head
 #                         3 (2026-12-08, REGULUS-SPEC 21): the six factions -
 #                         THE ORG builds megastores (M_HUB), THE KLANG mead
 #                         halls (M_BASTION), as the Feds' tollhouses
-#                         4 (RR_SIMVER 42, REGULUS-SPEC 19.9.4): the gate
+#                         4 (RR_SIMVER 44, REGULUS-SPEC 19.9.4): the gate
 #                         lane's rows are faction 0, the system's holder
 RULESET = 0             # the rule set (extension point): 0 = "what exists
 #                         today". The story work adds rule sets as data.
@@ -147,7 +147,7 @@ TIERS = [
 # ENCOUNTER TABLES: KESTREL's three as the base rows (open, belt, lane);
 # a tier moves 8 * shift of weight from row 0 (the fighter) to row 1 (the
 # gunship). faction 0 in a row is "the system's own": the record's byte
-# 14, its sector's holder (GENVER 4, RR_SIMVER 42, REGULUS-SPEC 19.9.4 -
+# 14, its sector's holder (GENVER 4, RR_SIMVER 44, REGULUS-SPEC 19.9.4 -
 # rrnav.row_faction; later the RULES' and the areas', 21.5). The gate
 # lane is patrolled by the holder, so every faction's ladder is flown
 # somewhere: the open and the belt stay the scavengers'.

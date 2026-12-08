@@ -32,6 +32,8 @@
     dw 0x1e78, 0x3e7c, 0x7ffe, 0x7ffe, 0x63c6, 0x4182, 0x0180, 0x0000
     OS88_ICON16_END
 %include "rrabi.inc"
+%include "rrpstore.inc"         ; RR_PSTORE_KB: THE PILOT STORE (rrface.py --store,
+                                ; REGULUS-SPEC 21.8), TABLES past RRF_OFF
 %include "rrlayout.inc"         ; RRS_*_KB: the DERIVED slot table (rrbudget.py
                                 ; --emit, REGULUS-SPEC 2) - the spine's alone
 %include "rrgalv.inc"             ; GALVER, GENVER (rrgal.py --emit: the fence)
@@ -1602,13 +1604,13 @@ RRGH_VER    equ 2               ; the group's header (rrgroup.py): 'RG', 2, n,
 RRGH_N      equ 3               ; dd its bytes (RR_ABI 91: ANY size, 7.6.6)
 RRGH_LEN    equ 4
 RRGH_SIZE   equ 8
-RRGE_KIND   equ 0               ; an entry: db kind (0 a module, 'A' 'T' 'P' 'K')
+RRGE_KIND   equ 0               ; an entry: db kind (0 a module, 'A' 'T' 'P' 'K' 'F')
 RRGE_DEST   equ 1               ; db rr_segd's word (0FFh THE TOPIC STORE)
 RRGE_OFF    equ 2               ; dw paragraphs into it
 RRGE_LEN    equ 4               ; dw the member's bytes
 RRGE_PACKED equ 6               ; dw its stream's
 RRGE_SOFF   equ 8               ; dw the stream's offset in the group, bits 0-15
-RRGE_ID     equ 10              ; db the module's or the topic's id
+RRGE_ID     equ 10              ; db the module's or the topic's id (an 'F': its VID)
 RRGE_SOFFH  equ 11              ; db ...and its bits 16-23 (RR_ABI 91)
 RRGE_SIZE   equ 12
 RR_GCHUNK   equ 0FE00h          ; a READ_AT's most: whole sectors in a word
@@ -1908,6 +1910,13 @@ rr_gread:
     mov word [rr_gent], rr_gtab
 .e:                             ; --- a member ---
     mov bx, [rr_gent]
+    cmp byte [bx + RRGE_KIND], 'F'  ; THE PILOT STORE (21.8): one an adapter,
+    jne .ef                         ; this machine's alone (its id the VID the
+    mov al, [bx + RRGE_ID]          ; door loads); the others are not expanded
+    cmp al, [rr_vid]
+    je .ef
+    jmp .nx
+.ef:
     mov ax, [bx + RRGE_SOFF]    ; ITS STREAM: DX:AX its byte in the read
     mov dl, [bx + RRGE_SOFFH]
     xor dh, dh
@@ -4348,7 +4357,8 @@ rr_rlist_bank:
       OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 10 STATE
       OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 11 SCENE
       OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 12 COMPOSE
-      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB     ; 13 TABLES
+      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB + RR_PSTORE_KB ; 13 TABLES (and
+                                                    ; THE PILOT STORE, 21.8)
       OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 14 MODELS
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrvidc.rrd (a delta)
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrvp.rrd (a delta)

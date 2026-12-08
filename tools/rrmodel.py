@@ -824,7 +824,7 @@ assert sorted(PROP_IDS) == list(range(PROP_FIRST, PROP_FIRST + len(PROP_IDS)))
 # faction's colour in rrfac (the portrait ground's role: MERIDIAN orange,
 # GORSE yellow, SCALLYWAGS violet, THE FEDS steel, THE ORG green, THE KLANG
 # red), then the pair that keeps the liveries furthest apart on CGA and
-# Hercules (REGULUS-SPEC 11.6.3's measure, RR_SIMVER 42): never `hull`
+# Hercules (REGULUS-SPEC 11.6.3's measure, RR_SIMVER 44): never `hull`
 # (CGA's white).
 LIV_PAIRS = 4
 LIVERIES = {
@@ -836,16 +836,16 @@ LIVERIES = {
     # the steel to green (the steel apart from MERIDIAN's on CGA)
     F.F_GOR: (("red", "glow"), ("violet", "green"), ("glass", "glow"), ("steel", "green")),
     # the union's purple: every trim and the steel to violet, glass dark
-    # (red until RR_SIMVER 42: THE KLANG's solid magenta on CGA)
+    # (red until RR_SIMVER 44: THE KLANG's solid magenta on CGA)
     F.F_SCW: (("red", "violet"), ("green", "violet"), ("steel", "violet"), ("glass", "dark")),
     # the toll authority's blue steel: the trims to glass (steel to cyan -
-    # rrfac's CGA cyan), the steel to dust (violet until RR_SIMVER 42)
+    # rrfac's CGA cyan), the steel to dust (violet until RR_SIMVER 44)
     F.F_FED: (("red", "glass"), ("violet", "glass"), ("green", "glass"), ("steel", "dust")),
     # green on black, the price-tag orange: red and violet to green, steel
     # to dark, glass to glow
     F.F_ORG: (("red", "green"), ("violet", "green"), ("steel", "dark"), ("glass", "glow")),
     # blood red and the forge's glow: every trim and the steel to red, the
-    # glass to glow (dark until RR_SIMVER 42: apart from SCALLYWAGS on
+    # glass to glow (dark until RR_SIMVER 44: apart from SCALLYWAGS on
     # Hercules, where red and violet are one tone)
     F.F_KLA: (("violet", "red"), ("green", "red"), ("steel", "red"), ("glass", "glow")),
 }

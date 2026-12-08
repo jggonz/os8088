@@ -241,9 +241,13 @@ nv_live:
     pop es
     mov di, nv_lvb
     cmp byte [nv_pkind], RRT_TK_POD ; a POD's CARGO lines (rrpod.inc)
-    jne .np
+    jb .np
+    ja .fd
     call nv_plive
-    jmp short .x
+    jmp .x
+.fd:
+    call nv_flive               ; a debris FIELD's LOADS, SCRAP (17.12.5)
+    jmp .x
 .np:
     cmp byte [nv_pkind], RRT_TK_POI
     jne .sh
@@ -261,9 +265,19 @@ nv_live:
     push dx
     mov byte [di], RRT_F_RANGE
     inc di
+    mov es, [rr_ctx + RRC_STATE]
+    mov dl, [nv_ppoi]           ; THE POI THAT IS HERE: its REAL distance
+    cmp dl, [es:NV + NVB_HERE]  ; (17.12.5, rrnav.here_range)
+    push ds
+    pop es
+    jne .rk
+    call nv_hrng
+    jmp short .rd
+.rk:
     call nv_sdec
     mov si, nv_s_kkm
     call .cp
+.rd:
     pop dx
     mov byte [di], RRT_F_DANGER
     inc di
@@ -337,6 +351,7 @@ nv_rngz:
     mov si, NP_V
     call nv_sq3
     call nv_isqrt
+    mov [es:nv_rsu], ax         ; (the su: a HERE body's range, 17.12.5)
     xor dx, dx
     mov bx, 10
     div bx
@@ -566,8 +581,8 @@ nv_cdraw:
     call nv_cells
     dec cx
     mov si, nv_s_cfsk           ; (a Skirmish's, a pod's: S closes it)
-    cmp byte [nv_pkind], RRT_TK_POD
-    je .f
+    cmp byte [nv_pkind], RRT_TK_POD ; (and a field's)
+    jae .f
     cmp byte [nv_rep + NVR_MODE], RRMO_FLIGHT
     je .f
     mov si, nv_s_cfoot
@@ -618,8 +633,8 @@ nv_ptitle:
     cmp byte [nv_pkind], 0      ; (the dock screen's: kind 0)
     je .t
     mov si, nv_s_scan
-    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's: a SCAN)
-    je .t
+    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's, a field's: a SCAN)
+    jae .t
     cmp byte [nv_pkind], RRT_TK_HAIL
     jb .t
     mov si, nv_s_comm
@@ -654,8 +669,8 @@ nv_cupd:
 .fl:
     mov ax, [nv_now]
     sub ax, [nv_pt0]
-    cmp byte [nv_pkind], RRT_TK_POD ; A POD's scan: its time, or the pod
-    jne .fl1                    ; gone (taken, fenced, a jump)
+    cmp byte [nv_pkind], RRT_TK_POD ; A POD's or a FIELD's scan: its time,
+    jb .fl1                     ; or the thing gone (taken, fenced, a jump)
     cmp ax, NVP_CTIME
     jae .cl
     mov es, [rr_ctx + RRC_STATE]
@@ -663,7 +678,8 @@ nv_cupd:
     mov ah, FST_SIZE
     mul ah
     mov si, ax
-    cmp byte [es:FS_thing + si + FST_tkind], FTK_POD
+    mov al, [nv_podk]
+    cmp [es:FS_thing + si + FST_tkind], al
     jne .cl
     ret
 .fl1:
@@ -911,8 +927,8 @@ nv_refuse2:
 nv_kscan:
     cmp byte [nv_pform], RRPF_CONSOLE
     jne .o
-    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's scan: S puts it away)
-    je .c
+    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's, a field's scan: S puts it
+    jae .c                          ; away)
     cmp byte [nv_psit], RRPS_POI    ; (a POI's compact scan: S is its FULL
     je .o                           ; scan - the compact stands under it)
     cmp byte [nv_psit], RRPS_SCAN_FIGHT
@@ -922,7 +938,7 @@ nv_kscan:
     mov bl, RRT_TK_SHIP         ; one standing under it
     mov dl, 0FFh
     mov ah, RRPS_SCAN_DEEP
-    jmp short .op
+    jmp .op
 .c:
     mov al, [nv_ppoi]
     mov [nv_pdis], al
@@ -941,23 +957,33 @@ nv_kscan:
     mov bh, [nv_ppoi]
     cmp byte [nv_pform], RRPF_CONSOLE   ; (a POI's compact up: its full scan)
     je .dp
-    call nv_podnear             ; THE POD the scanner shows (17.12.3)
-    jnc .op
-    mov bh, [es:NV + NVB_SEL]
     test byte [es:NV + NVB_FLAGS], NVF_OVERLAY
-    jnz .sel
+    jz .out
+    mov bh, [es:NV + NVB_SEL]   ; NAV MODE (17.12.5, Q93): the selection;
+    cmp bh, 0FFh                ; with none, the pod
+    jne .dp
+    call nv_podnear
+    jnc .op
+    jmp short .none
+.out:
+    call nv_podnear             ; OUT OF NAV MODE: THE POD the scanner shows
+    jnc .op                     ; (17.12.3)
     cmp byte [es:NV + NVB_MODE], NM_AREA
-    jne .sel
-    mov dl, [es:NV + NVB_HERE]  ; OUT OF NAV MODE: the LOCAL thing's
-    cmp dl, 0FFh                ; compact scan (a POI form whose POI is
-    je .sel                     ; HERE: nv_cupd's 8 s, not the overlay's)
+    jne .fld
+    mov dl, [es:NV + NVB_HERE]  ; ...the LOCAL thing's compact scan (a POI
+    cmp dl, 0FFh                ; form whose POI is HERE: nv_cupd's 8 s,
+    je .fld                     ; not the overlay's)
     mov bh, dl
     mov bl, RRT_TK_POI
     mov ah, RRPS_POI
     jmp short .op
-.sel:
+.fld:
+    call nv_fldnear             ; ...a DEBRIS FIELD (17.12.5)
+    jnc .op
+    mov bh, [es:NV + NVB_SEL]   ; ...the selection's full scan
     cmp bh, 0FFh
     jne .dp
+.none:
     mov al, NVRF_NODEST
     jmp nv_refuse2
 .dp:
@@ -1014,8 +1040,8 @@ nv_kcomm:
     jne .o
     cmp byte [nv_pkind], RRT_TK_HAIL
     jb .o
-    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's scan is no hail)
-    je .o
+    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's, a field's scan is no hail)
+    jae .o
     jmp nv_cclose
 .o:
     cmp byte [nv_hsaid], 0
@@ -1598,30 +1624,44 @@ nv_ppick:
     ret
 
 ; nv_face - AL = a FRAME (0 neutral, 5 talka, 6 talkb): the pilot's
-; portrait in the picture box - its LARGE art 1:1 when the ART has one for
-; this adapter and side (RRA_LARGE, 17.12), else the small one DOUBLED. The
-; base and the eyes once (nv_fbase), the mouth every call
+; portrait in the picture box, the small one DOUBLED - THE PILOT STORE's
+; (REGULUS-SPEC 21.8): side 1 the target's pilot (RRSX_TPILOT; nobody yet,
+; KRAG), side 0 the own (a run's card, else VANCE). The base and the eyes
+; once (nv_fbase), the mouth every call
 nv_face:
     mov [nv_ffr], al
     mov es, [rr_ctx + RRC_TABLES]
-    cmp word [es:0], 'RR'
+    cmp word [es:RRF_OFF], 'RR' ; (no store: no portrait)
     jne .x
-    mov bl, [nv_fmt]
-    shr bl, 1                   ; 1, 2, 4 -> the ART's adapter 0, 1, 2
+    mov al, RRPL_KRAG
+    test byte [nv_ppid], 1
+    jz .own
+    mov es, [rr_ctx + RRC_SCENE]
+    mov ah, [es:RRSX + RRSX_TPILOT]
+    or ah, ah
+    jz .id
+    mov al, ah
+    jmp short .id
+.own:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, RRPL_VANCE
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .id
+    mov ah, [es:RRST_RUN + RRRN_BG]
+    cmp ah, RRPL_NCARD
+    jae .id
+    add al, ah
+.id:
+    cmp al, RRPL_N
+    jbe .k
+    mov al, RRPL_KRAG
+.k:
+    mov bl, al
     xor bh, bh
     shl bx, 1
-    shl bx, 1
-    mov al, [nv_ppid]
-    and ax, 1
-    shl ax, 1
-    add bx, ax
-    mov byte [nv_dsc], 1
-    mov si, [es:RRA_LARGE + bx]
-    or si, si
-    jnz .a
+    mov es, [rr_ctx + RRC_TABLES]
     mov byte [nv_dsc], 2
-    mov si, [es:RRA_DIR + bx]
-.a:
+    mov si, [es:RRF_OFF + RRF_DIR + bx]
     mov [nv_fa], si
     mov di, [nv_ly]             ; centred in the box: card bytes, rows
     mov al, [es:si + RRFA_NB]

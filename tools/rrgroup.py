@@ -33,6 +33,9 @@ A MEMBER is a file this tool recognises by its own first bytes:
   'T'      'RRT', 1: the panel TEXT      -> MODELS, offset 0
   'P'      'RRP', 1: THE PROPS (11.6)    -> MODELS, RRP_OFF
   'K'      'RRK', 1: a TOPIC (19.11)     -> THE TOPIC STORE, RRK_T<id>_OFF
+  'F'      'RRF', 1: THE PILOT STORE of one adapter (21.8) -> TABLES, RRF_OFF;
+           its id the VID module that adapter loads (RRM_VID, RRM_VIDC,
+           RRM_VP): the door expands only the one whose id is its rr_vid
 
 THE FORMAT (little endian):
 
@@ -99,6 +102,11 @@ def member(path, k, toffs):
         if k["RRP_OFF"] % 16:
             raise SystemExit("rrgroup: RRP_OFF is not a paragraph")
         return ord(t), seg + k["RRSEG_MODELS"], k["RRP_OFF"] // 16, 0, b
+    if t == "F":
+        vid = (k["RRM_VID"], k["RRM_VIDC"], k["RRM_VP"])[b[6]]
+        if k["RRF_OFF"] % 16:
+            raise SystemExit("rrgroup: RRF_OFF is not a paragraph")
+        return ord(t), seg + k["RRSEG_TABLES"], k["RRF_OFF"] // 16, vid, b
     if t == "K":
         tid = b[7]
         off = toffs.get(tid)

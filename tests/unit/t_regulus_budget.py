@@ -348,8 +348,12 @@ def main():
     import rrbudget as RB              # (RR_ABI 53: STATE's KB is derived)
     skb, why = RB.state_kb(K, os.path.join(d, "rrgen"))
     check(skb is not None, "rrbudget derives STATE's KB", why)
+    pkb = RB.pstore_kb(os.path.join(d, "rrgen"))[0]    # (RR_ABI 99, 21.8: TABLES
+    check(pkb > 0, "rrbudget reads THE PILOT STORE's KB "
+          "(rrpstore.inc)", "TABLES' row is RR_TABLES_KB + RR_PSTORE_KB")
     want_kb = slot_kb(heads) + \
-              [skb if s == "STATE" else K["RR_%s_KB" % s] for s in SEGS]
+              [skb if s == "STATE" else K["RR_%s_KB" % s] + pkb * (s == "TABLES")
+               for s in SEGS]
     sr = srow(os.path.join(d, "regulus.lst"), spine)
     eq(sorted(sr), list(range(len(SLOTS))), "rr_srow puts every slot in a "
        "row of its own", "THE CARVE's order (7.6)")

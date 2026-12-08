@@ -2259,7 +2259,7 @@ nv_t_jump:
     mov [NP_W2], al
     mov si, [NP_W1]
     mov byte [NV + NVB_SPAWN], 1    ; THE SPAWN RECORD: ship, profile, faction
-    mov al, [si + 1]            ; THE FACTION (RR_SIMVER 42, 19.9.4: rrnav
+    mov al, [si + 1]            ; THE FACTION (RR_SIMVER 44, 19.9.4: rrnav
     or al, al                   ; row_faction): the row's, its 0 "the
     jnz .fo                     ; system's own" - the system record's byte
     mov al, [SY + 14]           ; 14, its sector's holder (21.4); KESTREL's
@@ -2305,8 +2305,10 @@ nv_t_jump:
 .lq:
     mov [NV + NVB_SPAWN + 1], al
     mov al, [si + 3]
-    cmp byte [NV + NVB_SPAWN + 3], NV_PARFAC    ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
-    jne .pa                         ; 20.8: rrnav.parley): the faction's rows
+    mov ah, [NV + NVB_SPAWN + 3]    ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
+    sub ah, NV_PARFAC0              ; 20.8: rrnav.parley; RR_ABI 101, 21.3:
+    cmp ah, NV_PARFAC1 - NV_PARFAC0 ; every faction's; 44: the RESOLVED
+    ja .pa                          ; faction's): the factions' rows
     mov cl, [si + 2]                ; in NV_PARROWS hail before they fight
     mov ah, 1
     shl ah, cl
@@ -2353,17 +2355,18 @@ nv_t_jump:
     sub cx, bx
     sub cx, ax
     mov [NV + NVB_SPAWN + 8], cx
-    mov bl, [NV + NVB_SPAWN + 3]    ; WHO FLIES IT (RR_SIMVER 24, 17.8; 41,
-    and bl, (1 << FSPAWN_TSH) - 1   ; (the faction, the tier's bits off)
+    mov bl, [NV + NVB_SPAWN + 3]    ; WHO FLIES IT (RR_SIMVER 24, 17.8; 43,
+    and bl, (1 << FSPAWN_TSH) - 1   ; 44: the resolved faction, tier's bits off;
     cmp bl, NV_NFAC             ; REGULUS-SPEC 21.2): rrnav.pilot_for - the
-    jb .pf                      ; faction's two, by the row's ship's low
-    xor bl, bl                  ; bit (past the table: NOBODY's)
-.pf:
+    jb .pf                      ; faction's two, by the seed's bit 5 as
+    xor bl, bl                  ; decision 3 left it (bit 6 is the ladder's
+.pf:                            ; hull; past the table: NOBODY's)
     xor bh, bh
     shl bx, 1
-    mov al, [si + 2]
-    and al, 1
-    or bl, al
+    test byte [FS_seed], 20h
+    jz .pk
+    inc bx
+.pk:
     push es
     mov es, [NP_OWN]            ; (the table: ours; DS is STATE)
     mov al, [es:nv_pilots + bx]
