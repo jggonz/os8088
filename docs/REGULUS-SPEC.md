@@ -16293,7 +16293,9 @@ in-place rule, memory). After the merge with the factions (STN +2,724
 packed), the group is 59,955 bytes: 4,558 short of the second read.
 `regulus360.img` 221 of 354 clusters after the merge.
 
-**The scan text for the new hulls is NOT built: it does not fit.** A hull
+**Since `RR_ABI` 102 this is built by the topic route (19.11.3)**; what
+follows is the measurement that sent it there.
+**The scan text for the new hulls was NOT built: it did not fit.** A hull
 with no entry answers NO REPLY to S. The TEXT part (17.13) is 5,325 of
 its 5,632 bytes (`rrtext.MAXSIZE`, MODELS' first 7KB less the loader's
 1,536): **307 bytes free**. Eleven plain entries (class, faction, hull,
@@ -16595,6 +16597,59 @@ it (a copy out of the store first if need be); CF=1 not, and with DL a
 non-zero LANDING byte inside the bracket the return door is asked (it
 reads the topic, `rr_twant`) and DL kept for the caller; AL = 0 returns the
 landing kept and clears it. SHL's NEW RUN pages use it (15.10).
+
+#### 19.11.3 THE SHIPS' SCANS out of the store (`RR_ABI` 102)
+
+*Amends 17.12, 17.13 and 19.9.4's "not built".* A ship's scan entry
+(`TK_SHIP`, its id the hull's model: `RRMDL_*` 0-2, the PROPS ids 35-48)
+is no longer in the TEXT part. The TEXT part stays what flight's POIs,
+hails and templates need; the ships' words go where the owner wants more
+text to go - a TOPIC - and MODELS' offsets do not move.
+
+- **SHIPS' kind `SCAN`** (6): one entry a hull, its id the model, in the
+  TEXT part's ENTRY form (17.12: pic, picid, the title, the fields, the
+  paragraph unwrapped, the options) - not a topic page's, because the
+  scan's drawer wraps it to its box as it wraps every scan. The source is
+  still `scantext.txt`'s `ship` blocks; `rrtext.py` packs them into SHIPS
+  and no longer into the TEXT part. The eleven faction hulls (BIGBOX 38 ...
+  BULKER 48) have their blocks (plans/REGULUS-FACTION-SHIPS 6, plain).
+- **`RRSV_TENTRY`** (26, `RRSV_COUNT` 27): AL = a topic, BL = a kind, BH =
+  an id, ES:DI -> a room of CX bytes -> CF=0, CX = the entry's bytes, copied
+  there; CF=1 the store lacks the topic (its door read failed: 19.11.2), it
+  has no such entry, or the entry is longer than the room. It reads THE
+  STORE (`rr_tsseg`) - never the window, never the disk - so it answers
+  inside any bracket, in a fight, on any kernel, as `rr_tpcopy` does. **The
+  topics are in RAM** (19.11.2, the store filled at the first door), so a
+  scan in a fight costs a copy and no read.
+- SCR's `nv_tfind` for `TK_SHIP` asks it for SHIPS' `SCAN` into MODELS'
+  **`RRT_SHIPBUF`** (5,632 = `rrtext.MAXSIZE`, the loader's room, its
+  `RRT_SHIPROOM` 1,344 bytes up to `RRT_EXPBUF`): free once the door has
+  read the TEXT part, as the expander's buffer is (18.9), and every caller
+  reads it where it read an authored entry.
+- **FACTION is LIVE for a ship** (`nv_live`): the faction FLYING it - the
+  enemy's LIVERY when it flies one (the block's `elivery`, 11.6.3: the
+  faction the ladder painted it for), else its PILOT's faction
+  (`rrtk_pfac`, 21.2: the pick reads the RESOLVED row faction, 19.9.4),
+  else no line - named out of `nv_fname`. So a fighter THE ORG flies scans
+  as THE ORG's and the same hull of THE FEDS as THE FEDS'. The `ship`
+  blocks' `faction` lines are the prototype's and are not packed. The
+  live fields stand first, as a POI's RANGE does.
+- **Not live yet**: the PILOT line is still the block's text (KRAG on the
+  gunship, which any faction's pilot may now fly); the five classes' hulls
+  flying as enemies (WREN ... MAGPIE, 30-34) have no `ship` block and
+  answer NO REPLY to S, as before.
+- **Measured** (symbol spans, against the pilot store's merge df7c9d826):
+  the spine 12,260 -> 12,351 (+91: `rr_sv_tentry` 89, its table word 2);
+  SCR 21,100 -> 21,188 (+88: `nv_tfind` 25 -> 57, `nv_live` 202 -> 258).
+  The TEXT part 5,410 -> **4,169 bytes of 5,632 (1,463 free)**; SHIPS
+  1,748 -> **4,549 of 8,704 (4,155 free)**; the store 13,584 -> 16,384
+  bytes (16 of its 64KB ceiling), so the launch claim +2KB.
+  `REGULUS.O88` 244,711 -> 245,671 bytes; `regulus360.img` 242 -> 243 of
+  354 clusters.
+- Rows: `t_regulus_text` (the entries, and the spine's and SCR's routines
+  as assembled, with red arms); on the glass, `regulusnavkeys`
+  (`skirmish_scan`: S opens the enemy's class) and `regulus-topic` (the
+  store) reach it.
 
 ### 19.12 Keys (amends 17.5)
 

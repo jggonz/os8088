@@ -1181,12 +1181,24 @@ nv_lset0:                       ; an 8x8 line of CX bytes, rows 0.., white
 
 ; nv_tfind - BL = a kind (RRT_TK_*), BH = its id -> CF=0: SI -> the entry
 ; in MODELS (ES = MODELS). A GENERATED system's (head byte 9, GENVER, not
-; 0) POI scans and station hails are no rows: nv_texp expands one (18.9)
+; 0) POI scans and station hails are no rows: nv_texp expands one (18.9).
+; A SHIP's is no row either (RR_ABI 102, 19.11.3): THE TOPIC STORE's SHIPS
+; kind SCAN, copied by the spine into MODELS' RRT_SHIPBUF
 nv_tfind:
     cmp bl, RRT_TK_POI
     je .g
     cmp bl, RRT_TK_HAIL
+    je .g
+    cmp bl, RRT_TK_SHIP
     jne nv_trow
+    mov es, [rr_ctx + RRC_MODELS]
+    mov di, RRT_SHIPBUF
+    mov si, di
+    mov bl, RRK_SHIPS_SCAN
+    mov al, RRK_SHIPS
+    mov cx, RRT_SHIPROOM
+    RR_SVC RRSV_TENTRY          ; (CF: the spine's)
+    ret
 .g:
     mov es, [rr_ctx + RRC_STATE]
     cmp byte [es:SY + 9], 0

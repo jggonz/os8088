@@ -9,9 +9,11 @@ before the wiring and are kept as the record; where a number differs the
 SPEC is the authority. Every ladder is reachable since `GENVER` 4 (the
 gate lane is the sector holder's, SPEC 19.9.4) - except in the 12% of
 galaxies that leave a sector empty. Liveries 5 and 6 are settled against
-rrfac's colours (SPEC 11.6.3). Still open: the civil rows have no traffic
-hook, and the scan text for the eleven hulls is authored (section 6) but
-NOT shipped - it does not fit the TEXT part. Original status: PROTOTYPES -
+rrfac's colours (SPEC 11.6.3). The scan text for the eleven hulls ships
+in the SHIPS topic, with a ship's FACTION live (`RR_ABI` 102, SPEC
+19.11.3; section 6). Still open: the civil rows have no traffic hook; a
+scan's PILOT line is text; the five classes' hulls flying as enemies have
+no scan. Original status: PROTOTYPES -
 authored, proved, costed and pictured on 2026-12-08. The owner: *"And finally, new
 enemy/encounter ships. Each faction needs at least 1 ship unique to it, and
 then some other ships that they favor from our existing ship pool. Some
@@ -321,7 +323,13 @@ A new faction id (5 THE ORG, 6 the sixth) would each need its own rows.
   owner wants the stricter budget, the second guest slot or the warden's
   mid saucer are where to trim.
 
-## 6. The scan text for the eleven hulls (authored, NOT shipped)
+## 6. The scan text for the eleven hulls (SHIPPED, `RR_ABI` 102)
+
+**Shipped by the topic route** (REGULUS-SPEC 19.11.3): these blocks are in
+`scantext.txt` and every ship's scan is now SHIPS' `SCAN` entry, read out
+of the topic store by `RRSV_TENTRY`; the FACTION line is live (the faction
+flying the hull). What follows is the record of why the TEXT part could not
+take them.
 
 Plain text in `scantext.txt`'s format, the stats off the enemy table
 (SPEC 19.9.3; a speed is `speed_max` x 0.0875, to 5 m/s, as the fighter's
@@ -450,8 +458,10 @@ threat    LOW
 desc      A BULK FREIGHTER. THE SLOWEST HULL IN THE LANES.
 ```
 
-A shared hull's entry (the fighter's, the gunship's) names ONE faction in
+A shared hull's entry (the fighter's, the gunship's) named ONE faction in
 its `faction` field - text, not LIVE - so a liveried fighter of THE ORG
-scans as THE FEDS'. Making the field the spawn's faction is a LIVE field
-(NAV fills it, as `range`); not built.
+scanned as THE FEDS'. **Since `RR_ABI` 102 the field is LIVE** (SCR's
+`nv_live`: the livery's faction, else the pilot's). Still text: the PILOT
+line (KRAG on the gunship); the five classes' hulls flying as enemies
+have no scan.
 

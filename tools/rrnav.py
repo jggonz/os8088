@@ -767,6 +767,17 @@ def parley(faction, ship, seed=0):
     return S.SPAWN_PARLEY if (seed & 0xFF) < PARLEY_ODDS else 0
 
 
+def scan_faction(elivery, epilot):
+    """THE FACTION FLYING A SHIP, a ship scan's LIVE field (RR_ABI 102,
+    REGULUS-SPEC 19.11.3; SCR's nv_live): the block's `elivery` (11.6.3,
+    bits 2-5) when it flies a livery, else its pilot's faction (rrfac
+    PILOT_FAC), else 0 - no line. -> the faction id (FACTIONS' index)"""
+    f = (elivery >> 2) & 0x3F
+    if not f:
+        f = _F.PILOT_FAC[epilot] if epilot < len(_F.PILOT_FAC) else 0
+    return f if f < len(FACTIONS) else 0
+
+
 def pilot_for(faction, seed):
     """-> the pilot id (1..) an interceptor of `faction` flies, `seed` the
     generator's word after the interception's decision 3: rrfac.pilot_for"""
