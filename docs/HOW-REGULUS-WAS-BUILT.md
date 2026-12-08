@@ -5169,6 +5169,79 @@ scrap and the field untouched.
 **Measured and tested**: SPEC 12.10.9, 19.18.12; `regulus-salvage` (new)
 and `regulus-pod` (the radar leg) on CGA, a lone Hercules and mode 0Dh.
 
+## Scanning what is here, and a pod beside a fight (2026-12-08)
+
+The owner, after the first ways to earn credits: *"For cargo pods - can we
+scan them to see their content?"*, *"For scanning in general - if you are
+out of nav mode, can we scan the station/local thing anyway?"*, and on the
+second scanner dot priced at about 150 bytes a cockpit build: *"We could
+use this in a rescue mission. Pick up an escape pod while in a fight. Might
+be worth 450b? Try it, see if it doesn't kill performance."* On the pod
+beating the station on the scanner (Q90): *"pod first is fine"*.
+
+**What was found first.** A pod's scan had existed since H6 (`CARGO POD`,
+a line a stack) and nobody could reach it: S scanned the SELECTION's full
+scan whenever there was one, and the pod only with none - but the overlay
+latches a selection at the first arrival and never clears it, so after the
+first minute of a run S always opened the viewfinder on some POI far away.
+Out of nav mode it was the same, and the station beside you was never
+scannable at all: `HERE` is never selectable. The rows did not see it
+because the pod row poked the selection to "none" before pressing S. The
+old S rule is now a table in SPEC 17.12.3, written down before it changed.
+
+**Decided.** *S scans what the scanner shows*: out of contact, the pod the
+scanner's contact rule picks (thing 0, else 1) comes first, at any range
+(the 2 km gate went: a ship's scan has none), in nav mode too; then in nav
+mode the selection's full scan as before, and out of nav mode the LOCAL
+thing - the POI that is HERE - as a COMPACT scan with a second S for the
+full one, the S rule's grammar for a fight. A POI form whose POI is HERE
+closes on the 8 s clock, not on the overlay; that one compare is the whole
+of the close rule's change. *Scans stay instant*: there has never been a
+progress phase. *The value on the line is the listed value* (`4 FOD  4T
+100CR`), because the station's price depends on the station.
+
+*Two dots, one instrument.* 12.10.8 had priced a second scanner instrument
+(an `RPI` row, its cache, a share of the round robin) or two masks in
+`vid_dbox`. The second won: the scanner keeps one record and one 32-byte
+cache, the pod's display key sits after the enemy's, and every box either
+dot writes is the saved background with BOTH dots laid over it - so the
+two can overlap (dead ahead and dead astern share the scope's centre; the
+first run of the row put them there by accident) and neither erases the
+other, and no pixel is written with anything but its final value. The pod
+comes straight off RRSA, which FLT has written every frame since `RR_SIMVER`
+10 and nothing read: no FLT byte, no `RR_ABI` step.
+
+**Built.** The reference first (`rrship.pod_value`, `pod_lines` with the
+value, `POD_SCAN_HU` retired), then SCR (`nv_kscan`'s out-of-contact arm,
+`nv_podnear` as the scanner's pick, `nv_pline`'s value off a new `rl_ival`
+table, `nv_cupd`'s HERE clock, `nv_lvb` 64 -> 96 for four value lines),
+then VID (`vid_dkey`, `vid_dset`, `vid_dmove`, `vid_dlay`; `vid_dbox` laying
+both descriptors in VIDH, VIDC and - a plane at a time - VP).
+
+**Measured.** Bytes (`rrbudget`, image / bss): SCR 19,996 -> 20,164 (+168)
+/ 1,691 -> 1,723 (+32) - 94 of it the value table; VIDH 9,373 -> 9,491
+(+118) / +25; VIDC 8,852 -> 8,970 (+118) / +25; VP 9,302 -> 9,428 (+126) /
++25; FLT, NAV, STN 0. The 360KB disk: 208 of 354 clusters before and
+after. The frame, the second dot alone (CGA, `rrbench scenes` stage P with a pod
+and without, the same 81 fight frames): the HUD +0.9k cycles a frame on a
+522k frame, +7.6k in the worst tenth; the whole frame +3.1k, most of it the
+simulation keeping a pod at all. Far under the "few percent" the owner
+asked about, so the two dots stay in - on a commit of their own all the
+same.
+
+**Tested.** Host: `make`, `checkdocs`, `t_regulus_drop` (now also SCR's
+`nv_pline` against `rrship.pod_lines` for every item and count, with
+`rl_ival` zeroed as its red arm), `t_regulus_salv`, `_ship`, `_budget`,
+`_delta`, `_text`, `_stn`. The row `regulus-pod`, changed, on CGA, a lone
+Hercules and mode 0Dh: the pod scanned with a selection standing (red on
+the old rule, which opened the selection's full scan), its value line; S
+out of nav mode beside LOCKSIDE - the compact, the full, the compact again,
+Esc; and a gunship pinned beside the pod - both dots in VID's cache on
+every page, the pod's in its own style, and only the enemy's once the pod
+is poked away. Its first run failed three times on the row's own check
+(the panel record keeps its form byte after a close; `RRSI_CONS` is the
+truth) and passed after that fix. The pictures are the row's shots.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
