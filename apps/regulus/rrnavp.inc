@@ -124,9 +124,9 @@ nv_dbl2:    db 000h, 005h, 00Ah, 00Fh, 050h, 055h, 05Ah, 05Fh
             db 0A0h, 0A5h, 0AAh, 0AFh, 0F0h, 0F5h, 0FAh, 0FFh
 nv_s_scan:  db 'SCAN ', 0
 nv_s_comm:  db 'COMM ', 0
-nv_s_hint:  db 'S:CLOSE  PGDN:MORE', 0
-nv_s_cfoot: db 'S:FULL SCAN  ESC:CLOSE', 0   ; THE COMPACT SCAN's foot: the next S
-nv_s_cfsk:  db 'S:CLOSE', 0                  ; (...a Skirmish's: no full scan there)
+nv_s_hint:  db 'X:CLOSE  PGDN:MORE', 0
+nv_s_cfoot: db 'X:FULL SCAN  ESC:CLOSE', 0   ; THE COMPACT SCAN's foot: the next X
+nv_s_cfsk:  db 'X:CLOSE', 0                  ; (...a Skirmish's: no full scan there)
 nv_s_hint2: db 'UP/DN  ENTER:CHOOSE', 0
 nv_s_hint3: db 'ENTER OR ESC: LEAVE', 0
 nv_s_dock:  db 'DOCK ', 0

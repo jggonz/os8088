@@ -898,7 +898,7 @@ def viewfinder(m, p, K, bps, names, scene, n, tr=None):
     m.run()
     p.command(K["RRMB_HOST"], 0)
     m.breakpoints(bps)
-    m.key("KeyS", down=True, up=False)
+    m.key("KeyX", down=True, up=False)
     held, ntr = True, [int(x) for x in os.environ.get("TRACEG", "").split(",") if x]
     out, cur, SG, npanel, k, redo, lastmb = [], None, Stages(m), 0, 0, False, None
     try:
@@ -949,7 +949,7 @@ def viewfinder(m, p, K, bps, names, scene, n, tr=None):
                     else:
                         f_.write(bytes(m.read(0xB0000, 0x10000)))
             if held and pm:
-                m.key("KeyS", down=False, up=True)
+                m.key("KeyX", down=False, up=True)
                 held = False
             if pm:
                 npanel += 1
@@ -969,7 +969,7 @@ def viewfinder(m, p, K, bps, names, scene, n, tr=None):
             k += 1
     finally:
         if held:
-            m.key("KeyS", down=False, up=True)
+            m.key("KeyX", down=False, up=True)
     m.breakpoints([])
     m.run()
     m.key("Escape")

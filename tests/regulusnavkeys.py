@@ -579,13 +579,13 @@ def scan_return(m, p, tag):
     p.wait_ticks(10)
     before = set(lowers(m, p, 4))
     g0 = geom_gen(m, p)
-    key(p, "KeyS", "S: the full scan, the compact one up")
+    key(p, "KeyX", "X: the full scan, the compact one up")
     p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the full scan (PANEL)", 20.0)
     p.wait_ticks(6)
     c = panel(m, p)
     check(c[0] == 1, "%s: S on the compact scan opened the full one and took the "
           "compact one down (RRSI_CONS %d): it stands under the full scan" % (tag, c[0]))
-    key(p, "KeyS", "S: the full scan down")
+    key(p, "KeyX", "X: the full scan down")
     p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the full scan", 20.0)
     f0 = p.block()["frames"]
     p.wait(lambda d: d["frames"] >= f0 + 4, "four frames", 20.0)
@@ -684,12 +684,12 @@ def station_legs(m, p, tag):
           "object kind %d, flags %02X (want NOTGT|LOCAL), RANGE %d against "
           "the station's lrange %d, the RNG readout %d colours (want text)"
           % (tag, st.lkind, fl, rng, st.lrange, lit))
-    m.key("KeyA", down=True, up=False)      # thrust at the station, then Z
+    m.key("KeyW", down=True, up=False)      # thrust at the station (W), then S
     p.wait_ticks(30)                        # back to a stop (thold: it
-    m.key("KeyA", down=False, up=True)      # stops at 0 on the way through)
-    m.key("KeyZ", down=True, up=False)
+    m.key("KeyW", down=False, up=True)      # stops at 0 on the way through)
+    m.key("KeyS", down=True, up=False)
     p.wait_ticks(60)
-    m.key("KeyZ", down=False, up=True)
+    m.key("KeyS", down=False, up=True)
     st2, fl2, rng2, lit2 = contact(m, p)
     check(fl2 & K["RRSIF_LOCAL"] and rng2 == st2.lrange and rng2 < rng
           and lit2 > 1, "%s: closing on HIGHDOCK the RNG readout's range "
@@ -847,7 +847,7 @@ def skirmish_scan(m, p, tag):
            "the Skirmish", 40.0)
     p.wait_ticks(20)
     m3 = p.block()["slots"]["M3"][1]
-    key(p, "KeyS", "S: the scan")
+    key(p, "KeyX", "X: the scan")
     if scan_up(m, p, tag, scene, m3):
         print("regulusnavkeys: %s: a Skirmish's S - SCR into M3 on demand, "
               "the gunship's class in the console form, S: down" % tag,
@@ -888,7 +888,7 @@ def scan_up(m, p, tag, scene, m3):
             break
         except M.MartyError:
             if k < 2 and not scene(K["RRSL"] + K["RRSL_SSCAN"], 1)[0]:
-                key(p, "KeyS", "S: the scan again")
+                key(p, "KeyX", "X: the scan again")
     else:
         check(False, "%s: S in a Skirmish opened no console form (M3 %d, "
               "RRSL_SSCAN %d, mode %d)" % (tag, p.block()["slots"]["M3"][1],
@@ -916,7 +916,7 @@ def scan_up(m, p, tag, scene, m3):
                "the gunship's class), mode %d"
                % (tag, m3, d["slots"]["M3"][1], K["RRM_SCR"], sit, txt[:24],
                   d["mode"]))
-    key(p, "KeyS", "S: the scan down")
+    key(p, "KeyX", "X: the scan down")
     try:
         M.until(m, lambda mm: scene(K["RRSI"] + K["RRSI_CONS"], 1)[0] == 0,
                 "the form down", guest=10.0)

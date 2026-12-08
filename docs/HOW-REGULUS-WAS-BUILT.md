@@ -6062,6 +6062,63 @@ the home station, gone at the next POI, back on the return with POD in the
 TGT well, and F9's recording of that return replayed on the host), and
 `regulus-dock` and `regulus-run-new` - all green.
 
+## WASD, and the keymap looked at whole (2026-12-08)
+
+The owner: *"Lets start updating controls; they were added 'as we went
+along' instead of being thought out all at once ... WASD - W increase
+throttle, S decrease throttle. A 0 throttle. D max throttle for a start.
+Then look over all the keymappings, and list them."* Then, mid-way: *"X is
+likely for scan."*
+
+**What the code says about keys.** Two paths, and the difference decides
+everything: HELD keys are the kernel's 128-bit make/break map
+(`OSAPI_KEY_MAP`), copied once a frame - any number at once, key-up seen,
+and they are the simulation's input word, so they are in every recording;
+TYPED keys are the BIOS ring (int 16h), one code at a time with typematic
+repeats and the BIOS's folding of Ctrl, Shift and Num Lock, drained into
+the spine's queue for whichever module owns the mode's screen. "Hold W"
+was always possible; Ctrl+letter on the typed path never was.
+
+**The sixteen bits were full.** W and S simply took A's and Z's bits. A
+(zero) and D (full) had no bit to go to, and adding one would have moved
+the input word, the sim, every recording and FLT, which has 15 bytes free.
+So the settings became the SPINE's: `rr_input` sees A or D on the same map,
+keeps a target, and presses W's or S's bit for the player, a frame at a
+time, at the ship's own acceleration, until the speed is there - read from
+last frame's instrument block. The sim never learns that a key called A
+exists; a recording replays it as the held bits it was; `RR_SIMVER` and
+`RR_ABI` stand still. One detail came out of `thrust_rule`'s latch: from
+reverse, the up bit stops the ship AT 0 and the stop holds while the bit is
+down, so D lets go for one frame at 0 and then climbs on.
+
+**The bug the one boot found.** The first boot climbed when A was pressed
+from speed: `dec ax` on a byte whose high half was the key owner's offset
+never reached zero, so "to 0" ran as "to the top". `dec al`. Found in one
+breakpoint at the setting's branch, with AX on the screen - which is the
+case for the boot even when every host check is green.
+
+**X.** S's three meanings (SYSTEM's scan, the viewfinder's close, a
+Skirmish's scan) moved to X, with the feet that print it (`X:FULL SCAN`,
+`X:CLOSE`); X's old job, the second alt-mount key, went - Ctrl, left of A
+on the 83-key keyboard, is under the same hand.
+
+**Measured.** The spine +110 bytes of image (the setting block, less
+`rr_keys`' X row) and +2 of bss; FLT, NAV, SCR, SHL, STN 0. One boot on the
+XT's VGA (MartyPC): W held 20 ticks 1550 -> 2654; D tapped, climbed to 3100
+and stayed; S held 15 ticks down to 2044; A tapped, fell to 0 and stayed
+(no reverse); S from 0 into reverse -800; D from reverse through 0 and on
+up; D then W, the setting ended and the speed held at 2112; X in SYSTEM put
+HIGHDOCK's scan up with `X:FULL SCAN  ESC:CLOSE` on its foot; a typed S no
+longer scans; a Skirmish's X opened and closed the enemy's scan.
+
+**The rest is a proposal**, `docs/plans/REGULUS-KEYMAP.md`: every key the
+code reads, by screen, with where it is handled and whether the player is
+told; a key-by-mode cross-table; a whole map grouped by hand and function
+(F1 help, the options F2-F5, 1/2/3 for the utilities and the routing, one
+answer rule); and the migration - held keys are one table already, typed
+keys are compares in four modules, and an include of equates would make
+each one line at 0 bytes. Its hard choices are Q160-Q169.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

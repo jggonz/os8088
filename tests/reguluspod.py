@@ -281,7 +281,7 @@ def local_scan(m, p, tag, ck):
         return
     _, _, _, pg = ck.read(2)
     name = pg[0]["name"].strip().encode()
-    NK.key(p, "KeyS", "S: the local thing's scan")
+    NK.key(p, "KeyX", "X: the local thing's scan")
     p.wait_ticks(8)
     fm, sit, txt = panel(m, p)
     check(fm == K["RRPF_CONSOLE"] and sit == K["RRPS_POI"] and txt.startswith(name + b"\0"),
@@ -296,7 +296,7 @@ def local_scan(m, p, tag, ck):
           "%s: the local scan's RANGE %r (want the real distance, about %s - rrnav.here_range "
           "of FS_lrange %d)" % (tag, mm and mm.group(0), N.here_range(1, lr, 0), lr))
     shot(m, tag, "4b-local-scan")
-    NK.key(p, "KeyS", "S: its full scan")
+    NK.key(p, "KeyX", "X: its full scan")
     p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the full scan (PANEL)", 20.0)
     p.wait_ticks(4)
     fm, sit, txt = panel(m, p)
@@ -304,7 +304,7 @@ def local_scan(m, p, tag, ck):
           "%s: the second S: situation %d text %r (want SCAN_DEEP, %r)" % (
               tag, sit, txt[:24], name))
     shot(m, tag, "4c-local-full")
-    NK.key(p, "KeyS", "S: the full scan closed")
+    NK.key(p, "KeyX", "X: the full scan closed")
     p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
     p.wait_ticks(6)
     fm, sit, txt = panel(m, p)
@@ -347,7 +347,7 @@ def nav_s(m, p, tag, other):
     """2b (17.12.5, Q93): nav mode with the pod there - S scans the
     SELECTION (its full scan), not the pod."""
     NK.hold(m, p, "KeyN", lambda v: v.flags & NK.N.NVF_OVERLAY, "N: the overlay on")
-    NK.key(p, "KeyS", "S in nav mode")
+    NK.key(p, "KeyX", "X in nav mode")
     p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the selection's full scan", 20.0)
     p.wait_ticks(4)
     _, sit, txt = panel(m, p)
@@ -355,7 +355,7 @@ def nav_s(m, p, tag, other):
           "%s: S in nav mode with a pod there: situation %d text %r (want the "
           "selection's SCAN_DEEP, not the pod)" % (tag, sit, txt[:24]))
     shot(m, tag, "2b-nav-selection")
-    NK.key(p, "KeyS", "S: closed")
+    NK.key(p, "KeyX", "X: closed")
     p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
     p.wait_ticks(4)
     NK.hold(m, p, "KeyN", lambda v: not v.flags & NK.N.NVF_OVERLAY, "N: the overlay off")
@@ -397,7 +397,7 @@ def debris(m, p, tag, ck):
     if cons(m, p):
         NK.key(p, "Escape", "Esc")
         p.wait_ticks(4)
-    NK.key(p, "KeyS", "S: the debris field")
+    NK.key(p, "KeyX", "X: the debris field")
     p.wait_ticks(8)
     fm, sit, txt = panel(m, p)
     raw = bytes(m.read(stl + Q["FS_thing"], sz))
@@ -576,7 +576,7 @@ def one(tag, machine):
         check(nv.sel == other and not nv.flags & NK.N.NVF_OVERLAY,
               "%s: before S: the selection %d (want %d), overlay %d (want off)" % (
                   tag, nv.sel, other, nv.flags & NK.N.NVF_OVERLAY))
-        NK.key(p, "KeyS", "S: scan the pod")
+        NK.key(p, "KeyX", "X: scan the pod")
         p.wait_ticks(8)
         fm, sit, txt = panel(m, p)
         want = R.pod_lines(run1, 1, 0)
@@ -585,7 +585,7 @@ def one(tag, machine):
               "%s: S's scan: form %d, %r (want CONSOLE, CARGO POD, %r)" % (
                   tag, fm, txt[:60], want))
         shot(m, tag, "3-pod-scan")
-        NK.key(p, "KeyS", "S: put it away")
+        NK.key(p, "KeyX", "X: put it away")
         p.wait_ticks(4)
         # 4. into it, under the docking speed: SCR's pick-up
         m.pause()

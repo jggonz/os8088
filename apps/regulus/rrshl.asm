@@ -1923,11 +1923,12 @@ sh_flight:
     or [es:RRSL + RRSL_UTIL], dh
     jmp .k2
 .kf2:
-    cmp byte [sh_mode], RRMO_FLIGHT ; S in a SKIRMISH (RR_ABI 19, 17.21): the
+    cmp byte [sh_mode], RRMO_FLIGHT ; X in a SKIRMISH (RR_ABI 19, 17.21; S until
+                                    ; WASD, 19.12.1): the
     jne .kg                         ; enemy's scan - SCR into slot M3 (a held
     mov dl, al                      ; module is no request; a miss is a
     and dl, 0DFh                    ; return door) and the link's RRSL_SSCAN
-    cmp dl, 'S'                     ; for its FRAME, which takes it
+    cmp dl, 'X'                     ; for its FRAME, which takes it
     jne .kg
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_SSCAN], 1

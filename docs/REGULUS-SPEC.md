@@ -4293,8 +4293,8 @@ table `rr_keys`; `tools/rrsim.py`'s `IN_*` are the same bits.
 | 0, 1 | `PITCH_UP`, `PITCH_DN` | Down arrow (the stick pulled back: nose up), Up arrow |
 | 2, 3 | `YAW_L`, `YAW_R` | Left, Right arrows |
 | 4, 5 | `ROLL_L`, `ROLL_R` | Q, E |
-| 6, 7 | `THR_UP`, `THR_DN` | A, Z: thrust up, down. The speed stops at 0 on the way through, and a new press goes on (12.9) |
-| 8, 9 | `FIRE1`, `FIRE2` | Space: the PRIMARY mount; Ctrl or X: the ALT mount (12.7) |
+| 6, 7 | `THR_UP`, `THR_DN` | W, S (A, Z until 19.12.1): thrust up, down. The speed stops at 0 on the way through, and a new press goes on (12.9). A and D set the throttle to 0 or the top by pressing these same bits for the player (19.12.1) |
+| 8, 9 | `FIRE1`, `FIRE2` | Space: the PRIMARY mount; Ctrl (and X until 19.12.1): the ALT mount (12.7) |
 | 10 | `NEXT` | Tab (no effect with one enemy) |
 | 11 | `FLARE` | F: drop a flare (12.7) |
 | 12 | `NAV` | N: Subspace Navigation on and off (17.6) |
@@ -10532,9 +10532,9 @@ key queue (6.2); they change no simulation state and are in no recording.
 | Down, Up arrows | held, bits 0, 1 | pitch up, down | FLT |
 | Left, Right arrows | held, bits 2, 3 | yaw | FLT |
 | Q, E | held, bits 4, 5 | roll | FLT |
-| A, Z | held, bits 6, 7 | thrust up, down; a hold stops at 0, a new press goes on into reverse or forward (12.9) | FLT |
+| W, S (A, Z until 19.12.1) | held, bits 6, 7 | thrust up, down; A and D: the throttle to 0, to the top (19.12.1); a hold stops at 0, a new press goes on into reverse or forward (12.9) | FLT |
 | Space | held, bit 8 | the primary mount | FLT |
-| Ctrl, X | held, bit 9 | the alt mount | FLT |
+| Ctrl (X too until 19.12.1) | held, bit 9 | the alt mount | FLT |
 | Tab | held, bit 10 | next target; with no enemy in contact and the overlay on, the next POI (17.6) | FLT; NAV |
 | F | held, bit 11 | a flare | FLT |
 | **N** | held, bit 12 | Subspace Navigation on and off | NAV's tick, on the press |
@@ -10542,7 +10542,7 @@ key queue (6.2); they change no simulation state and are in no recording.
 | **Enter** | held, bit 14 | the interaction on offer (the overlay off: 17.10); not a wreck's or a belt's since `RR_ABI` 96 (R's: 12.10.10) | NAV's tick, on the press |
 | **R** | typed | SALVAGE (`RR_ABI` 96, 12.10.10): a debris field's load, else here's wreck salvaged or belt mined; the line offers it | SCR |
 | **M** | typed | the system map (out of contact; NAV OFFLINE in it), and back; on the map **J** or **Enter** engages its choice (17.12.1) | SCR (17.21) |
-| **S** | typed | SCAN (17.12.2, the owner's S rule): a COMPACT scan up by itself (a POI's) - the FULL scan in the VIEWFINDER over it; in contact with none up - the enemy's COMPACT scan (the right block), and the next S its FULL scan; out of contact with none up - the selection's FULL scan; in the viewfinder: closes it, and a compact scan that stood under it is the panel again | NAV |
+| **X** (S until 19.12.1) | typed | SCAN (17.12.2, the owner's S rule): a COMPACT scan up by itself (a POI's) - the FULL scan in the VIEWFINDER over it; in contact with none up - the enemy's COMPACT scan (the right block), and the next S its FULL scan; out of contact with none up - the selection's FULL scan; in the viewfinder: closes it, and a compact scan that stood under it is the panel again | NAV |
 | **C** | typed | answer the raised hail; with none, hail here's station - the panel (17.12); a hail's console form or the viewfinder: closes it | NAV |
 | Up, Down, PgUp, PgDn (Left, Right) | typed | in the map: move the choice; in a viewfinder panel: page the text - or, with options, Up and Down move the choice and **Enter** takes it | NAV, only where no tick runs |
 | Esc | typed | in a fight or a system: back to SETUP - a RUN's system saves the run and goes to the TITLE (18.22); in the map, a docked screen or a panel: closes it first (a console form's Esc is NAV's: `RRSP_HOLD` keeps it from SHL) | SHL; NAV where the queue is its own |
@@ -17736,7 +17736,59 @@ record's 496 is held with it: `rrtext.py`). No interface moves:
 | Shift+F10 | everywhere | the debugger; turns debug mode on for the session | as today |
 
 Flight's held letters stay Q, E, A, Z, X, F; the typed ones N, J, M, S, C,
-G, and now P, I, H - all listed for the keyboard rework.
+G, and now P, I, H - all listed for the keyboard rework. *(Superseded in
+part by 19.12.1: W, S, A, D, Ctrl held; X the scan.)*
+
+#### 19.12.1 WASD: the throttle (2026-12-08; `RR_ABI` and `RR_SIMVER` unchanged)
+
+The owner (2026-12-08): *"WASD - W increase throttle, S decrease throttle.
+A 0 throttle. D max throttle for a start"*, and *"X is likely for scan"*.
+The first step of the keyboard rework; the whole proposal is
+`docs/plans/REGULUS-KEYMAP.md`, and nothing else moves until the owner has
+read it.
+
+| key | was | is | whose |
+|---|---|---|---|
+| W | (nothing) | held, bit 6 `THR_UP`: the throttle up | `rr_keys` |
+| S | typed: SCAN | held, bit 7 `THR_DN`: the throttle down | `rr_keys` |
+| A | held, bit 6: thrust up | held, in NO bit: the throttle to 0 | the spine (`RRK_STOP`) |
+| D | (nothing in flight) | held, in NO bit: the throttle to the top | the spine (`RRK_FULL`) |
+| X | held, bit 9: the alt mount (with Ctrl) | typed: SCAN - every place S scanned: SYSTEM (`nv_ksys`), the viewfinder's close (`nv_kpanel`), a Skirmish's scan (SHL, `RRSL_SSCAN`); the feet `X:CLOSE`, `X:FULL SCAN` | SCR, SHL |
+| Z | held, bit 7: thrust down | nothing | - |
+| Ctrl | held, bit 9 | held, bit 9 (now alone) | `rr_keys` |
+
+**A and D are not simulation bits.** The input word's sixteen bits are all
+taken, so the two settings are the SPINE's: `rr_input` reads A and D off the
+same key map (scancodes `RRK_STOP` 1Eh, `RRK_FULL` 20h, beside `rr_keys`)
+and keeps a byte, `rr_thra` (0 none, 1 to 0, 2 to the top). While a setting
+stands and neither W nor S is held, it ORs W's bit or S's into the frame's
+word itself - toward 0 from either side for A, up for D - reading the
+speed it has to go by from last frame's instrument block (`RRSI_SPEED`
+and its max, which FLT writes every frame). So the speed changes at the
+class's own `accel`, a tick at a time, exactly as a held W or S does: no
+setting is instant, and nothing about the ship's motion is new. The
+simulation, a recording (by input word: `RRST_REC`, the taps, F9's file)
+and the bot see only the two held bits, which is why `RR_SIMVER` and
+`RR_ABI` do not move and no recording regenerates.
+
+- The setting ends when it is reached (A: the speed is 0; D: it is at the
+  top), when W or S is held (the hand is on the throttle), and in any mode
+  that is not a flying one (a mode with `RRMF_SPKMUS`, `RRMF_KEYM3` or
+  `RRMF_KEYM4`: a map, a panel, the hold, a station, the title, a
+  result) - so a D pressed on the front screen, or a D in the hold (the
+  POPUP's key), never flies the next flight.
+- D from REVERSE: the up bit stops the ship AT 0, and 12.9's latch holds
+  it there while the bit is down (`thrust_rule`). The spine therefore drops
+  the bit for one frame at 0 when it pressed it the frame before
+  (`rr_thrw`), and goes on up from 0 the frame after.
+- The word is `rr_inp` as before; `RRMB_STEP` (the host's) is untouched.
+- The tutorial's FLYING page lists them on the throttle's line
+  (`{THRUST/} {STOP/}/{FULL/}`, rrtext's `SETTINGS` reading `RRK_STOP` and
+  `RRK_FULL` out of the spine as `rr_keys` is read).
+
+*Cost (2026-12-08):* the spine +110 bytes of image (`rr_input`'s setting
+block, less `rr_keys`' X row of 4) and +2 of bss; FLT, NAV, SCR, SHL and STN
+0 (SCR's and SHL's are a compare's letter and three strings' letters).
 
 ### 19.13 Modes, the slot M4, the link (amends 2, 15.1, 17.21)
 

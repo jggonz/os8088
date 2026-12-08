@@ -346,12 +346,22 @@ def main():
     check(refused and t["entries"], "red arm: a corrupted length list is refused by the reader")
     # red arm 2: a key moved in the spine's table moves the words
     keep = X.spine_keys
-    X.spine_keys = lambda path=X.SPINE: [(0x2D if sc == 0x1E else sc, bit) for sc, bit in keep()]
+    X.spine_keys = lambda path=X.SPINE: [(0x2D if sc == 0x11 else sc, bit) for sc, bit in keep()]
     try:
         moved = X.keys()["THRUST"]
     finally:
         X.spine_keys = keep
-    eq(moved, "X AND Z", "red arm: THR_UP moved to X reads 'X AND Z'")
+    eq(moved, "X AND S", "red arm: THR_UP moved from W to X reads 'X AND S'")
+    eq((X.keys()["THRUST"], X.keys()["STOP"], X.keys()["FULL"], X.keys()["SCAN"]),
+       ("W AND S", "A", "D", "X"), "WASD (REGULUS-SPEC 19.12.1): W/S the throttle, A 0, D "
+       "the top, X the scan")
+    keeps = X.spine_settings
+    X.spine_settings = lambda path=X.SPINE: dict(keeps(), RRK_FULL=0x2C)
+    try:
+        moved = X.keys()["FULL"]
+    finally:
+        X.spine_settings = keeps
+    eq(moved, "Z", "red arm: RRK_FULL moved to Z in the spine reads 'Z'")
     # red arm 3: a wrap that overruns is seen by the width check
     keepw = X.wrap
     X.wrap = lambda text, width: [len(text)] if text else [0]

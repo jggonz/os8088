@@ -1030,7 +1030,8 @@ nv_sting:
     ret
 
 ; =============================================================================
-; THE KEYS (17.5): S, C, M, I, H, R, G, Esc in SYSTEM; the screens' own
+; THE KEYS (17.5): X (SCAN: S until 19.12.1), C, M, I, H, R, G, Esc in SYSTEM;
+; the screens' own
 ; =============================================================================
 
 ; nv_ksys - AX = a key in SYSTEM
@@ -1048,7 +1049,7 @@ nv_ksys:
     ret
 .l:
     and al, 0DFh
-    cmp al, 'S'
+    cmp al, 'X'                 ; X: SCAN (S until WASD, 19.12.1)
     je nv_kscan
     cmp al, 'C'
     je nv_kcomm
@@ -1108,7 +1109,7 @@ nv_jammed:
     pop ax
     ret
 
-; nv_kscan - S (THE S RULE, REGULUS-SPEC 17.12.2, 17.12.3): a fight's
+; nv_kscan - X, the scan key (S until 19.12.1; THE S RULE, REGULUS-SPEC 17.12.2, 17.12.3): a fight's
 ; console form up: its FULL scan; a pod's or a hail's: down. In contact: the
 ; enemy's class, in the situation SCAN_FIGHT. Out of contact: a POI's compact
 ; scan up - that POI's DEEP scan (SCAN_DEEP); else THE POD the scanner shows
@@ -1275,7 +1276,7 @@ nv_kcomm:
 .x:
     ret
 
-; nv_kpanel - AX = a key in the VIEWFINDER: S, C or Esc close it; the
+; nv_kpanel - AX = a key in the VIEWFINDER: X (the scan key), C or Esc close it; the
 ; arrows and PgUp, PgDn page its text - or, with options, Up and Down move
 ; the choice; Enter takes it
 nv_kpanel:
@@ -1283,7 +1284,7 @@ nv_kpanel:
     je nv_vclose
     mov bl, al
     and bl, 0DFh
-    cmp bl, 'S'
+    cmp bl, 'X'
     je nv_vclose
     cmp bl, 'C'
     je nv_vclose

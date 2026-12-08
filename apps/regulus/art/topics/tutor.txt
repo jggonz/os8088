@@ -24,7 +24,7 @@ para
 ctl {PITCH/} | PITCH
 ctl {YAW/} | YAW
 ctl {ROLL/} | ROLL
-ctl {THRUST/} | THROTTLE UP/DOWN
+ctl {THRUST/} {STOP/}/{FULL/} | THROTTLE; 0/FULL
 
 entry PAGE 1
 title 2 IN A SYSTEM
