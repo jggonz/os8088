@@ -153,7 +153,11 @@ KESTREL = dict(
         [(96, 4, 0, 0), (32, 3, 2, 2), (128, 4, 1, 1), (0, 0, 0, 0)],      # lane: gunships
     ],
 )
-FACTIONS = ['-', 'MERIDIAN', 'GORSE CO', 'PIRATES', 'LANE GUARD']
+# THE FACTIONS' WORDS by id (REGULUS-SPEC 21: tools/rrfac.py is the one
+# table) - the panel's FACTION field and the galaxy map's line (nv_fname).
+# Id 0 shows '-'.
+import rrfac as _F  # noqa: E402
+FACTIONS = ['-'] + _F.WORDS[1:]
 
 
 def system_bytes(sy):
@@ -724,10 +728,11 @@ def jump_step(j, sy, draw):
 # run's generator picks who flies it from its FACTION (the enemy table row's
 # faction byte) and the node's danger TIER, without a draw - the pick is
 # what the table says, so adding pilots changes no recording's ticks, only
-# the spawn record's byte 10. Today the table is one row: every faction and
-# tier is KRAG. A later wave makes it PILOT_TABLE[faction][tier band].
-PILOT_TABLE = {}                # faction -> pilot id; absent: PILOT_DEFAULT
-PILOT_DEFAULT = S.PILOT_KRAG
+# the spawn record's byte 10. RR_SIMVER 41 (REGULUS-SPEC 21.2): the
+# faction's two enemy pilots (tools/rrfac.py), the encounter row's SHIP's
+# low bit picking which - fighters and raiders the first, gunships the
+# second; a faction past the table (or NOBODY) flies SCALLYWAGS'.
+PILOT_TABLE = _F.PILOT_TABLE    # [faction * 2 + (ship & 1)] -> pilot id
 
 
 # THE PARLEY (RR_SIMVER 38, REGULUS-SPEC 20.8): an interception whose row is
@@ -756,10 +761,11 @@ def parley(faction, ship, seed=0):
     return S.SPAWN_PARLEY if (seed & 0xFF) < PARLEY_ODDS else 0
 
 
-def pilot_for(faction, tier):
-    """-> the pilot id (1..) an interceptor of `faction` at `tier` flies."""
-    assert 0 <= tier <= S.TIER_MAX
-    return PILOT_TABLE.get(faction & S.SPAWN_FMASK, PILOT_DEFAULT)
+def pilot_for(faction, ship):
+    """-> the pilot id (1..) an interceptor of `faction`'s encounter row
+    `ship` (its RRMDL row, before ENEMY_UP) flies: rrfac.pilot_for"""
+    f = faction & S.SPAWN_FMASK
+    return PILOT_TABLE[(f if f < _F.F_N else 0) * 2 + (ship & 1)]
 
 
 def intercept_spawn(r3):
@@ -1895,9 +1901,17 @@ def emit(outdir):
     for name, at, sz in lay:
         lines.append('NVB_%-15s equ %-8d ; %d bytes' % (name.upper(), at, sz))
     lines.append('NVB_SIZE            equ %d' % total)
-    assert not PILOT_TABLE, 'pilot_for grew a table: NAV\'s nv_icpt writes one id'
-    lines.append('NV_PILOT0           equ %d        ; pilot_for: every faction and tier'
-                 % PILOT_DEFAULT)
+    assert all(pilot_for(f, k) == _F.pilot_for(f, k) for f in range(_F.F_N) for k in range(4))
+    lines.append('NV_NFAC             equ %d        ; pilot_for: the factions (rrfac)' % _F.F_N)
+    lines.append('%macro NV_PILOTS 0')
+    lines.append('nv_pilots: db ' + ', '.join(str(p) for p in PILOT_TABLE)
+                 + '  ; pilot_for: by faction, then the ship low bit')
+    lines.append('%endmacro')
+    names = [_F.PILOTS[i]['name'] for i in range(1, _F.P_N + 1)]
+    lines.append('NV_NPNAME           equ %d        ; the pilots (rrfac), ids 1..' % len(names))
+    lines.append('%macro NV_PNAMES 0')
+    lines.append('nv_pnames: db ' + ', '.join("'%s', 0" % n for n in names))
+    lines.append('%endmacro')
     assert len(PARLEY) == 1, 'PARLEY grew: NAV\'s nv_icpt tests one faction'
     (pf, prows), = PARLEY.items()
     lines.append('NV_PARFAC           equ %d        ; PARLEY: the faction' % pf)
@@ -2466,7 +2480,7 @@ def nav_tick(st, sy, inp):
                 # the system record's byte 13 (0 for KESTREL), rides with it
                 tier = min(S.TIER_MAX, sy.get('tier', 0))
                 S.spawn_record(st, row[2], row[3] | parley(row[1], row[2], st.seed),
-                               intercept_spawn(r3), row[1], tier, pilot_for(row[1], tier))
+                               intercept_spawn(r3), row[1], tier, pilot_for(row[1], row[2]))
                 drop = e
         if drop:                        # OUT OF SUBSPACE - an arrival, an
             nv.flags = nv.flags & ~NVF_OVERLAY  # interception, an abort:

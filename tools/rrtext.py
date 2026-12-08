@@ -125,7 +125,11 @@ TOPIC_MAGIC = b"RRK\x01"
 TOPIC_HEAD = 12
 TOPICS = {"TUTOR": (1, ["PAGE"]), "STORY": (2, ["NODE"]),  # NODE: rrtalk.py's          # id, kinds
           "SHIPS": (3, ["STORE", "CLASS", "PILOT", "PERKS", "SEED"]),
-          "STATION": (4, ["GREET", "STUB"])}
+          "STATION": (4, ["GREET", "STUB"]),
+          "HAILS": (5, ["NODE"]), "PARLEY": (6, ["NODE"])}     # NODE: rrtalk.py's (REGULUS-SPEC 21.3:
+                                        # the stations' hails; the parleys -
+                                        # two topics, one outgrew 8704 bytes)
+TALK_TOPICS = ("STORY", "HAILS", "PARLEY")      # the topics whose entries are talks' NODES
 TOPIC_ORDER = sorted(TOPICS, key=lambda t: TOPICS[t][0])           # the parts'
 TOPIC_OUTCOMES = ["CLOSE", "NEXT"]
 TOPIC_WIN = 6144        # MODELS: the window's first byte (the console form's
@@ -277,11 +281,12 @@ def load_topic(name):
             bad("no key %r" % key)
     if t["widths"] is None:
         raise SystemExit("%s: no width line" % path)
-    if name == "STORY":                 # THE CONVERSATIONS (REGULUS-SPEC 20):
+    if name in TALK_TOPICS:             # THE CONVERSATIONS (REGULUS-SPEC 20):
         import rrtalk                   # every NODE, out of art/talks/, wrapped
         if t["widths"] != rrtalk.WIDTHS:    # to the talk page's text column
             raise SystemExit("%s: width %d %d (the talk page's column)" % ((path,) + rrtalk.WIDTHS))
-        t["entries"] += rrtalk.entries()
+        assert rrtalk.TOPIC_IDS[name] == TOPICS[name][0]
+        t["entries"] += rrtalk.entries(topic=name)
     for e in t["entries"]:
         if not e["title"] and "raw" not in e:
             raise SystemExit("%s: entry %s %d has no title" % (path, e["kname"], e["id"]))
@@ -350,7 +355,7 @@ def unpack_topic(b):
                 at += 1 + cnt
             paras.append((text, forms[0], forms[1]))
         opts = []
-        if tid == TOPICS["STORY"][0]:   # a NODE's choices: rrtalk.read_node's
+        if tid in [TOPICS[x][0] for x in TALK_TOPICS]:   # a NODE's choices: rrtalk.read_node's
             import rrtalk
             nd = rrtalk.read_node(b, off)
             opts = [(lab.decode("latin-1"), nxt) for lab, _, nxt in nd["choices"]]
@@ -446,8 +451,9 @@ def topic_selfcheck():
                 for f in (1, 2):
                     assert all(len(x) <= t["widths"][f - 1] for x in p[f])
                     assert " ".join(x for x in p[f]) == p[0], (name, e["id"])
-        bt = b.decode("latin-1")
-        assert "{" not in bt, name
+        for g in u["entries"].values():         # (every token compiled: the
+            assert "{" not in g["title"] + "".join(p[0] for p in g["paras"]), name
+            # texts only - the index's offsets are binary, and one is 7Bh)
         if name == "STORY":
             import rrtalk
             rrtalk.check(quiet=True)

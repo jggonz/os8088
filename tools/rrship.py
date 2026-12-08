@@ -805,25 +805,30 @@ def meta_pslots(meta):
     return max(1, min(PERK_SLOTS_MAX, meta['perk_slots']))
 
 
-# THE PILOTS (placeholders but VANCE): a pilot is "met in a run" - META's
-# bg_unlocked bit (the owner: "Unlocked by missions/meeting them in runs.
-# We'll get there later, just need the framework now"); nobody is sold for
-# CROWNS. `bg` the BACKGROUND a pilot flies (credits and cargo), `op`/`arg`
-# the starting difference shown; `art` rrface's portrait or None (the
-# shared silhouette). KRAG as a player pilot: the owner's "decide later".
+# THE PILOTS: a pilot is "met in a run" - META's bg_unlocked bit (the
+# owner: "Unlocked by missions/meeting them in runs. We'll get there later,
+# just need the framework now"); nobody is sold for CROWNS. `bg` the
+# BACKGROUND a pilot flies (credits and cargo), `op`/`arg` the starting
+# difference shown; `art` rrface's portrait or None (the shared
+# silhouette). REGULUS-SPEC 21.2 (the owner, 2026-12-08: "KRAG is enemy
+# only"): BRAKA, the Klang exile, takes his card and its QUIVER - and its
+# place, bit 1, so a save's unlocked bits keep meaning the same cards. Each
+# player pilot leans to a faction (tools/rrfac.py: ids 13..18 by name).
 def _pl(name, title, op, arg, story, art=None, bg=None):
     return dict(name=name, title=title, op=op, arg=arg, story=story, art=art, bg=bg)
 
 
 PILOTS = [
     _pl('VANCE', 'DRIFTER - OWED', OP_CREDITS, 500, None, art='VANCE', bg=0),
-    _pl('KRAG', 'RAIDER - TURNED', OP_UTIL, U_QUIVER, ('A RAIDER WHO WANTS OUT. WHETHER', 'HE FLIES FOR YOU IS NOT DECIDED.')),
-    _pl('ODA', 'SALVAGE HAND', OP_CREDITS, 200, ('SHE KNOWS WHAT A WRECK IS WORTH', 'AND WHO WILL PAY FOR IT.')),
-    _pl('MOREL', 'LANE PILOT', OP_JTANK, 1, ('TWENTY YEARS ON THE LANES. HE', 'NEVER RUNS DRY.')),
-    _pl('TALIA', 'DESERTER', OP_UTIL, U_MANTLE, ('SHE LEFT THE FLEET WITH ITS', 'SHIELD GEAR. THEY WANT IT BACK.')),
-    _pl('ISKRA', 'CARTOGRAPHER', OP_NONE, 0, ('SHE HAS SEEN REGULUS. SHE WILL', 'NOT SAY HOW.')),
+    _pl('BRAKA', 'KLANG EXILE', OP_UTIL, U_QUIVER, ('EXILED FOR SAYING SORRY. SHE', 'SAYS IT EVERY SHOT.')),
+    _pl('ODA', 'SALVAGE HAND', OP_CREDITS, 200, ('EX-GORSE CO. SHE CAN PRICE A', 'WRECK BY ITS SMELL.')),
+    _pl('MOREL', 'LANE PILOT', OP_JTANK, 1, ('EX-GUILD. HE SAW HIS DEATH IN', 'THE COFFEE, AND QUIT.')),
+    _pl('TALIA', 'DESERTER', OP_UTIL, U_MANTLE, ('SHE DESERTED THE FEDS. HER', 'FINE IS STILL GROWING.')),
+    _pl('ISKRA', 'CARTOGRAPHER', OP_NONE, 0, ('SHE ESCAPED THE ORG WITH ITS', 'MAP TO REGULUS.')),
 ]
 PILOT_N = len(PILOTS)
+import rrfac as _RF      # noqa: E402
+assert sorted(p['name'] for p in PILOTS) == sorted(_RF.PILOTS[i]['name'] for i in range(_RF.P_PLAYER0, _RF.P_N + 1))
 assert PILOTS[0]['bg'] == 0 and PILOTS[0]['arg'] == BACKGROUNDS[0]['credits']
 assert PILOT_N <= 16, "META bg_unlocked is a word"
 

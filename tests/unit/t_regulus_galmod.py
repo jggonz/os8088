@@ -49,7 +49,7 @@ SEEDS = 16
 # found by rrgal.galaxy over every seed from 0: the first four refused by a
 # node's DEGREE, the first four by HOPS (home to REGULUS under 7), the first
 # four that take three attempts
-HARD = [57, 670, 4629, 4806, 8, 13, 106, 107, 4884, 8553, 18660, 18907]
+HARD = [57, 670, 4629, 4806, 8, 13, 106, 107, 2475, 3556, 6896, 9142]   # (GALVER 2)
 
 
 def seedlist(n):

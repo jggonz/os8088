@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 40          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 41          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -453,6 +453,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    and is dropped at its end (work); WORK_POD a pod
                         #    too, LOOT_KILL, its tseed the block's seed
                         #    (pod_born's new seed). No draw
+                        # 41 (built as 40): THE FACTIONS' PILOTS (REGULUS-SPEC 21.2): an
+                        #    interceptor's pilot (the spawn record's byte
+                        #    10) is its faction's - rrnav.pilot_for(faction,
+                        #    ship), two a faction, the row's ship's low bit;
+                        #    the galaxy's six sectors (rrgal GALVER 2,
+                        #    GENVER 3)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1540,14 +1546,16 @@ def _new_player(player, seed):
 # THE PILOTS (REGULUS-SPEC 12.8.1, 13.5.2; RR_SIMVER 24): who flies a ship -
 # a portrait and a set of lines, looked up BY ID in the ART's pilot table. 0
 # is NOBODY: no enemy, the TGT well dark. The run's generator picks an
-# interceptor's pilot from its faction and tier (rrnav.pilot_for); a
-# Skirmish flies PILOT_SKIRMISH. Today one enemy pilot exists, KRAG; an id
-# past the ART's table reads as its first entry (VID's lookup), never as
-# nobody.
+# interceptor's pilot from its faction and its row's ship (rrnav.pilot_for,
+# RR_SIMVER 40); a Skirmish flies PILOT_SKIRMISH. The ids are
+# tools/rrfac.py's (REGULUS-SPEC 21.2: twelve enemy pilots, six the
+# player's); an id past the table reads as its first entry (VID's lookup),
+# never as nobody.
+import rrfac as _RF      # noqa: E402
 PILOT_NONE = 0
-PILOT_KRAG = 1
+PILOT_KRAG = _RF.P_KRAG
 PILOT_SKIRMISH = PILOT_KRAG
-PILOT_NAMES = {PILOT_KRAG: 'KRAG'}
+PILOT_NAMES = {i: _RF.PILOTS[i]['name'] for i in range(1, _RF.P_N + 1)}
 
 
 def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH):

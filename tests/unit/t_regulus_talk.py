@@ -63,15 +63,18 @@ def main():
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "rrtalk.py"), arg],
                            capture_output=True, text=True)
         check(r.returncode == 0, "rrtalk.py %s (rc %d)" % (arg, r.returncode), r.stdout + r.stderr)
-    nodes = R.topic_nodes()
     talks = R.load()
+    byt = {tp: R.topic_nodes(tp) for tp in R.TOPIC_IDS}     # (21.3: a topic each)
+    nodes = byt["STORY"]
     n = 0
     for t in talks:
-        st = R.START(t["name"])
-        for ks in paths(nodes, st):
+        tp = t.get("topic", "STORY")
+        for st in [R.START(t["name"])] + [R.START(t["name"], k) for k in t.get("starts", [])]:
+          for ks in paths(byt[tp], st):
             for cr in (0, 5000):
                 for hold in ([], [(1, 3)]):
-                    c, tr = R.play(st, ks, R.ctx_new(credits=cr, hold=list(hold), v=[300, 0]))
+                    c, tr = R.play(st, ks, R.ctx_new(credits=cr, hold=list(hold), v=[300, 0]),
+                                   topic=tp)
                     n += 1
                     check(tr[-1][0] in ("end", "grey", "node"), "%s %s ends" % (t["name"], ks))
                     for x in tr:
@@ -79,28 +82,31 @@ def main():
                             check(x[2] in R.REASONS, "a grey's reason is a reason: %r" % (x,))
                     if c["outcome"] == "leave" and c["credits"] != cr:
                         eq(cr - c["credits"], 300, "PAY took V0 (%s %s)" % (t["name"], ks))
-                    if any(x == ("take", 2) for x in tr[:2]) and t["name"] == "PIRATE" and \
+                    if any(x == ("take", 2) for x in tr[:2]) and t["name"] == "PARSCW" and \
                             c["outcome"] == "leave":
                         eq(c["hold"], [], "the cargo handed over (%s)" % ks)
     check(n > 40, "%d plays" % n)
-    pr = R.START("PIRATE")
-    c, tr = R.play(pr, [1], R.ctx_new(credits=100, v=[300, 0]))
+    pr = R.START("PARSCW")          # (the pirates' parley: SCALLYWAGS LOCAL 9's)
+    pn = byt["PARLEY"]
+    c, tr = R.play(pr, [1], R.ctx_new(credits=100, v=[300, 0]), topic="PARLEY")
     eq(tr[1], ("grey", 1, "NOT ENOUGH CREDITS"), "a broke player cannot pay")
     eq(c["credits"], 100, "...and nothing was taken")
-    c, tr = R.play(pr, [3, 1], R.ctx_new(credits=100, v=[300, 0]))
+    c, tr = R.play(pr, [3, 1], R.ctx_new(credits=100, v=[300, 0]), topic="PARLEY")
     eq(c["outcome"], "fight", "NO DEAL, WEAPONS FREE: combat engaged")
-    c, tr = R.play(pr, [2], R.ctx_new(credits=100, v=[300, 0]))
+    c, tr = R.play(pr, [2], R.ctx_new(credits=100, v=[300, 0]), topic="PARLEY")
     eq(tr[1], ("grey", 2, "NO CARGO ABOARD"), "cargo greyed without cargo")
     # ONLY CARGO (the owner, 2026-12-08): trade goods, items 1-I_GOODS (9:
     # ROCK since RR_ABI 96) - a weapon,
     # a utility, a part or an instance in the hold is not cargo
     import rrship as RS
     gun = RS.weapon_item(1)
-    c, tr = R.play(pr, [2], R.ctx_new(credits=100, v=[300, 0], hold=[(gun, 1), (RS.I_ARMOURY, 1)]))
+    c, tr = R.play(pr, [2], R.ctx_new(credits=100, v=[300, 0], hold=[(gun, 1), (RS.I_ARMOURY, 1)]),
+                   topic="PARLEY")
     eq(tr[1], ("grey", 2, "NO CARGO ABOARD"), "a hold of only a weapon and an instance "
        "cannot hand over cargo")
     c, tr = R.play(pr, [2, 1, 1], R.ctx_new(credits=100, v=[300, 0],
-                                         hold=[(gun, 1), (RS.I_ORE, 5), (RS.I_ARMOURY, 1)]))
+                                         hold=[(gun, 1), (RS.I_ORE, 5), (RS.I_ARMOURY, 1)]),
+                   topic="PARLEY")
     eq((c["outcome"], c["hold"]), ("leave", [(gun, 1), (RS.I_ARMOURY, 1)]),
        "goods and a weapon: the goods handed over, the weapon and the instance kept")
     eq(RS.hold_surrender([(RS.I_GOODS, 2), (RS.I_GOODS + 1, 1), (0, 0)]),
@@ -110,22 +116,61 @@ def main():
     RS.hold_surrender = lambda h: [(0, 0)] * len(h)
     try:
         c, _ = R.play(pr, [2, 1, 1], R.ctx_new(credits=100, v=[300, 0],
-                                            hold=[(gun, 1), (RS.I_ORE, 5)]))
+                                            hold=[(gun, 1), (RS.I_ORE, 5)]), topic="PARLEY")
     finally:
         RS.hold_surrender = keep
     check(c["hold"] != [(gun, 1)], "red arm: the old rule (the whole hold) loses the weapon")
-    sh = R.START("STNHAIL")
-    c, _ = R.play(sh, [1, 1], R.ctx_new())
-    check(c["greeted"] and c["outcome"] == "dock", "REQUEST DOCKING, DOCK: greeted, docked")
-    c, _ = R.play(sh, [3, 1], R.ctx_new())
-    check(not c["greeted"] and c["outcome"] is None, "JUST PASSING: not greeted")
-    c, tr = R.play(sh, ["esc", 1], R.ctx_new())
-    eq(tr[1], ("take", 3), "Esc takes a hail's last choice")
+    for name in R.rrfac.talk_tables()[0][1:]:      # every faction's station
+        for v in range(R.rrfac.HAILS):
+            sh = R.START(name, "HAIL%d" % (v + 1))
+            c, _ = R.play(sh, [1, 1], R.ctx_new(), topic="HAILS")
+            check(c["greeted"] and c["outcome"] == "dock",
+                  "%s HAIL%d: its docking, DOCK: greeted, docked" % (name, v + 1))
+            c, _ = R.play(sh, [3, 1], R.ctx_new(), topic="HAILS")
+            check(not c["greeted"] and c["outcome"] is None, "%s HAIL%d: passing by: not greeted"
+                  % (name, v + 1))
+            c, tr = R.play(sh, ["esc", 1], R.ctx_new(), topic="HAILS")
+            eq(tr[1], ("take", 3), "%s: Esc takes a hail's last choice" % name)
+        c, _ = R.play(R.START(name, "REHAIL"), [1], R.ctx_new(), topic="HAILS")
+        check(c["outcome"] == "dock", "%s REHAIL: REQUEST DOCKING docks" % name)
+    # (21.3) THE FACTIONS' TABLES: a faction's station HAIL1..3 and REHAIL
+    # are rrtk_fstn's + 0..3 in topic HAILS, its parley rrtk_fpar's in
+    # PARLEY, and every enemy pilot's faction parleys in its own talk
+    import rrfac as F
+    hn, pv = byt["HAILS"], byt["PARLEY"]
+    ft = R.faction_talks(talks)
+    stn, par = F.talk_tables()
+    for f in range(F.F_N):
+        a, b = ft[f]
+        eq([R.START(stn[f], k) for k in ("HAIL1", "HAIL2", "HAIL3", "REHAIL")],
+           [a, a + 1, a + 2, a + 3], "faction %d: HAIL1..3 and REHAIL are rrtk_fstn's + 0..3" % f)
+        eq(b, R.START(par[f]), "faction %d: rrtk_fpar is %s's" % (f, par[f]))
+        check(all(x in hn for x in range(a, a + 4)) and b in pv,
+              "faction %d: its nodes are in their topics' parts" % f)
+    for i in F.ENEMY:
+        eq(par[F.PILOT_FAC[i]], F.FACTIONS[F.PILOTS[i]["fac"]]["par"],
+           "%s parleys in %s" % (F.PILOTS[i]["name"], par[F.PILOT_FAC[i]]))
+    # THE VARIANT (SCR's nv_tkstn): HAIL1 + (mix(seed, poi + 1) >> 8) mod 3,
+    # the scan templates' hash - every variant met over generated systems
+    import rrgal as G
+    import rrnav as NV
+    seen, facs = set(), set()
+    for seed in (7, 0x2A17):
+        g = G.galaxy(seed)
+        for k in range(len(g["nodes"])):
+            sy = G.generate(G.node_context(g, k))
+            for i, p in enumerate(sy["pois"]):
+                if p["kind"] == NV.K_STATION:
+                    seen.add((G.mix(sy["seed"], i + 1) >> 8) % F.HAILS)
+                    facs.add(p["faction"])
+    eq(seen, set(range(F.HAILS)), "the stations' hashes pick all three hails")
+    eq(facs, set(range(1, F.F_N)), "two galaxies' stations are of all six factions")
     c, tr = R.play(R.START("STORY0"), [1, "esc"], R.ctx_new())
     eq(tr[-1], ("end", None), "Esc ends the backstory")
     # the services paragraph is made from the record: one line an offered one
+    nodes = byt["HAILS"]
     off = [x for x in nodes if nodes[x]["paras"] and nodes[x]["paras"][-1][0] == bytes([R.T_SVC])]
-    check(len(off) == 1, "one node makes the services")
+    check(len(off) == F.F_N - 1, "a node a faction's station makes the services (%d)" % len(off))
     rows, side, lines, chs = R.page(nodes[off[0]], "lo", R.ctx_new(svc_not=1 | 8 | 64))
     eq([t for _, _, t in lines][1:], ["MUNITIONS", "SUBSPACE FUEL", "OUTFITTING", "MARKET"],
        "the offered services, REPAIRS and JUMP FUEL not offered (and no yard: 64)")
@@ -136,12 +181,20 @@ def main():
     f = os.path.join(ROOT, "build", "rrgen", "rrtopic2.bin")
     if os.path.exists(f):
         eq(open(f, "rb").read(), X.topic_bytes("STORY"), "the build's STORY part is the reference's")
+        for tp in ("HAILS", "PARLEY"):
+            g = os.path.join(ROOT, "build", "rrgen", "rrtopic%d.bin" % R.TOPIC_IDS[tp])
+            eq(open(g, "rb").read(), X.topic_bytes(tp), "the build's %s part is the reference's" % tp)
         inc = open(os.path.join(ROOT, "build", "rrgen", "rrtopic.inc")).read()
         for t in talks:
             check("RRTK_%s equ %d" % (t["name"], R.START(t["name"])) in inc, "rrtopic.inc: %s" % t["name"])
+        for lab, col in (("rrtk_fstn", 0), ("rrtk_fpar", 1)):     # (21.3) SCR's tables
+            want = "%s:  db %s " % (lab, ", ".join(str(x[col]) for x in ft))
+            check(want in inc, "rrtopic.inc's %s is the faction talks' (%s)" % (lab, want.strip()))
+        check("rrtk_pfac:  db %s " % ", ".join(str(f) for f in F.PILOT_FAC) in inc,
+              "rrtopic.inc's rrtk_pfac is rrfac's pilots' factions")
     # red arm 1: the reader is exact - an op code shifted reads as another
-    b = bytearray(R.node_bytes([t for t in talks if t["name"] == "PIRATE"][0],
-                               [t for t in talks if t["name"] == "PIRATE"][0]["nodes"][0],
+    b = bytearray(R.node_bytes([t for t in talks if t["name"] == "PARSCW"][0],
+                               [t for t in talks if t["name"] == "PARSCW"][0]["nodes"][0],
                                R.number(talks)))
     nd = R.read_node(bytes(b), 0)
     at = b.index(R.OPS["ifcr"][0], len(b) - 40)
@@ -152,11 +205,11 @@ def main():
     except (KeyError, IndexError, ValueError):
         check(True, "red arm: a shifted op code is refused")
     # red arm 2: without its condition a broke player pays
-    ch = nodes[pr]["choices"][0]
-    nodes2 = dict(nodes)
-    nodes2[pr] = dict(nodes[pr], choices=[(ch[0], [o for o in ch[1] if o[0] != "ifcr"], ch[2])]
-                      + nodes[pr]["choices"][1:])
-    c, tr = R.play(pr, [1], R.ctx_new(credits=100, v=[300, 0]), nodes=nodes2)
+    ch = pn[pr]["choices"][0]
+    nodes2 = dict(pn)
+    nodes2[pr] = dict(pn[pr], choices=[(ch[0], [o for o in ch[1] if o[0] != "ifcr"], ch[2])]
+                      + pn[pr]["choices"][1:])
+    c, tr = R.play(pr, [1], R.ctx_new(credits=100, v=[300, 0]), nodes=nodes2, topic="PARLEY")
     check(tr[1] == ("take", 1), "red arm: the condition dropped, the broke player pays")
     done("t_regulus_talk")
 

@@ -23807,10 +23807,10 @@ $(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc $(RRGEN)/rrshipf.inc apps/regulus/rrderiv
 # simulation's offsets
 $(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtexteq.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrgen.inc apps/regulus/rrgalg.inc apps/regulus/rrlane.inc apps/regulus/rrfuel.inc $(RRGEN)/rrgent.inc
 # the system generator's rule set 0 (REGULUS-SPEC 18.5): rrgal.py's tables
-$(RRGEN)/rrgent.inc: tools/rrgal.py tools/rrnav.py tools/rrtables.py | $(BUILD)
+$(RRGEN)/rrgent.inc: tools/rrgal.py tools/rrnav.py tools/rrfac.py tools/rrtables.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrgal.py --emit $(RRGEN)
-$(RRGEN)/rrnav.inc: tools/rrnav.py tools/rrsim.py tools/rrtables.py tools/rrrender.py tools/rrpanel.py tools/rrship.py | $(BUILD)
+$(RRGEN)/rrnav.inc: tools/rrnav.py tools/rrfac.py tools/rrsim.py tools/rrtables.py tools/rrrender.py tools/rrpanel.py tools/rrship.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrnav.py emit --out $(RRGEN)
 $(RRGEN)/rrsim.inc: tools/rrsim.py tools/rrship.py | $(BUILD)
@@ -23867,8 +23867,8 @@ $(RRTEXT) $(RRGEN)/rrtext.inc: tools/rrtext.py tools/rrnav.py tools/rrgal.py app
 # THE TOPICS (REGULUS-SPEC 19.11, Wave H3): every text beyond flight's, a
 # part a subject out of apps/regulus/art/topics/, wrapped on the host and
 # read by the spine at a door into MODELS' topic window when a mode names it
-RRTOPICS := $(foreach i,1 2 3 4,$(RRGEN)/rrtopic$(i).bin)
-$(RRTOPICS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrtalkd.inc: $(RRGEN)/rrtext.inc $(wildcard apps/regulus/art/topics/*.txt) $(wildcard apps/regulus/art/talks/*.txt) tools/rrtalk.py apps/regulus/regulus.asm tools/rrship.py
+RRTOPICS := $(foreach i,1 2 3 4 5 6,$(RRGEN)/rrtopic$(i).bin)
+$(RRTOPICS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrtalkd.inc: $(RRGEN)/rrtext.inc $(wildcard apps/regulus/art/topics/*.txt) $(wildcard apps/regulus/art/talks/*.txt) tools/rrtalk.py tools/rrfac.py apps/regulus/regulus.asm tools/rrship.py
 	@mkdir -p $(RRGEN)
 	python3 tools/rrtext.py --emit $(RRGEN)
 $(RRGEN)/rrtexteq.inc: $(RRGEN)/rrtext.inc

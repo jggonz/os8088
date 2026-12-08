@@ -5441,6 +5441,83 @@ The belt in the row is a POI of the record poked into a belt (and the local
 object poked 250 m ahead), so its picture shows the home system's wreck
 model, not an asteroid.
 
+## The factions: six voices, eighteen pilots (`RR_ABI` 98, `RR_SIMVER` 41, 2026-12-08)
+
+The owner approved the factions plan in one line - *"The factions sound
+great; good style! Klang is fine."* - and answered the rest: *"KRAG is
+enemy only"*, a shared base face *"as long as the end result looks good and
+distinct"*, *"For the org: Business suits cyborgs."*, all the pilots in RAM
+because a per-arrival read means *"we have to read a disk during normal
+play"*, and, about the topic store's 12KB warning, *"We're going to have a
+lot of text. The 14kb is made up."*
+
+**One table.** Factions and pilots had been spread across five tools as
+placeholders (LANE GUARD, PIRATES, the ASH REAVERS, one pilot). They are
+now one file, `tools/rrfac.py`, that every other tool reads. The faction
+ids kept the two that existed (SCALLYWAGS at 3, THE FEDS at 4) so no
+recorded encounter row changed its faction byte; THE ORG and THE KLANG
+took 5 and 6. The galaxy grew to six sectors, one a faction, so every
+faction is somewhere in every run.
+
+**The words did not fit in one topic.** The plan had the station talks and
+the parleys in one FACTION topic at 8,116 bytes, "tight" against the
+window's 8,704. With the re-hails moved in (below) it was 8,909, so it
+became two topics, HAILS and PARLEY - and the guest needed no new byte to
+know which: *a talk's topic is its speaker's*. A station speaks HAILS, a
+pilot PARLEY, nobody STORY. STN reads the topic off the talk block's
+speaker byte with a three-byte table.
+
+**The re-hail moved out of the TEXT part.** The plan had a hail template
+a faction in the TEXT part. Six templates took the TEXT to 6,041 bytes,
+past its 5,632, and the TEXT part has no room to grow (MODELS' first 7KB).
+So the re-hail - C at a station already greeted - became the fourth node
+of each station talk (HAIL1, HAIL2, HAIL3, REHAIL), opened the same way the
+first hail is. It costs the TEXT nothing, it is the faction's voice, and
+it scales: a faction's words are all in one talk.
+
+**Which of three hails is the station's own hash**: the same
+`mix(seed, poi + 1)` the scan templates use, so a station greets the same
+way every time and the guest already had the routine (`nv_texp.mix`).
+The unit row checks over two galaxies that all three hails and all six
+factions are actually met, and that SCR's tables are the reference's (a
+swapped table entry goes red).
+
+**The pick is by the row.** An interceptor's pilot is its faction's, the
+encounter row's ship's low bit choosing which of two. No draw, so the
+recorded stream of draws is untouched and only the spawn record's pilot
+byte moves - KRAG still flies SCALLYWAGS' fighters and raiders, which is
+why most recordings changed only through the galaxy. NAV's first version
+read the pilot table through DS - which in NAV is STATE, not the module -
+and the build said nothing; the fix reads it through the module's segment
+(`NP_OWN`), the same way the hail line's name table is read.
+
+**Sixteen faces, drawn as code.** 864 hand grids (16 pilots, three grids,
+nine overlays) is not a day's work, and hand grids drift between adapters.
+`tools/rrfacegen.py` draws each pilot as a short function of shapes in the
+24 x 28 portrait space and rasterises it twice - at 24 x 28 and at
+Hercules' 48 x 44 - so the two agree; the eyes and mouth states are the
+same drawing again, cut into rrface's boxes. Its output is rrface's own
+`.face` format, committed; nothing draws art in `make`. Looking at the
+sheets changed three things: the Hercules faces came out grey and muddy
+(skin mapped to a 75% pattern, faces dissolving into the patterned
+grounds), fixed by mapping skin to white and outlining twice on Hercules;
+TEMP's hard hat vanished into Gorse's yellow ground, so the intern got a
+white visitor's hat; and CGA's checker ground was loud, so the Guild's is
+sparse dots.
+
+**Not built**: the pilot store that puts each pilot's own face and lines
+in the cockpit well. Every enemy still wears KRAG's face in flight; the
+names, the talks and the pilot ids are already right. The store is sized
+from the real assets (14,088 bytes VGA, 6,391 CGA, 9,338 Hercules - under
+the plan's estimate) and written into SPEC 21.8.
+
+**The topic store's ceiling, re-derived.** The 12KB warning was a number
+somebody chose. What binds the store is one segment (word offsets: 64KB)
+and a byte of flags (8 topics). rrbudget now prints that, fails past it,
+and watches at 48KB; today it is 13,584 bytes. The next step, before it is
+needed: keep the store packed (LZ4, as the door already has it) and unpack
+a topic as it opens - no disk read, about 1.4x the words a byte.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

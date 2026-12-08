@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 97          ; the spine refuses a module built with another
+RR_ABI          equ 98          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -322,6 +322,12 @@ RR_ABI          equ 97          ; the spine refuses a module built with another
                                 ; the parts' items one on); RRSL_SALV 80h |
                                 ; 1 (a pod) the local object worked
                                 ; (RR_SIMVER 40: TK_WORK); RRFS_WORKED
+                                ; 98 (built as 96, then 97): THE FACTIONS (REGULUS-SPEC 21): a talk's
+                                ; TOPIC is its speaker's (none STORY, a station
+                                ; HAILS, a pilot PARLEY - STN's st_ttop), the
+                                ; stations' hails and the parleys by faction
+                                ; (rrtopic.inc's RRTK_FTABLES), eighteen pilots
+                                ; (RR_SIMVER 41)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
