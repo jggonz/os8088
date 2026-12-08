@@ -1746,26 +1746,23 @@ sh_wsr:
     out dx, ax
     mov cl, [SH_SRL + bx]
     xor ch, ch
-    mov di, .mv
     call .pg
-    mov ah, [SH_SRC + bx]
     cmp ah, 0Fh
     je .n
     not ah                          ; the complement: its planes, the byte
-    and ah, 0Fh                     ; inverted
-    mov al, 2
-    mov dx, SH_SEQ
+    and ah, 0Fh                     ; inverted (in sh_mo, and back)
     out dx, ax
     mov dl, SH_GC & 0FFh
     mov ax, 0001h
     out dx, ax
-    mov di, .nt
+    call .nt
     call .pg
+    call .nt
 .n:
     add bx, cx
     cmp bx, [sh_rn]
     jb .s
-    mov dx, SH_GC                   ; (at rest)
+    mov dl, SH_GC & 0FFh            ; (at rest)
     mov ax, 0001h
     out dx, ax
     xor ax, ax
@@ -1777,32 +1774,39 @@ sh_wsr:
     pop bx
     pop dx
     ret
-.pg:                                ; DI's write, CX bytes from SI + BX to
-    mov dx, di                      ; the walk + BX, on every page. Keeps
-    mov es, [G(RRG_VSEG)]           ; BX CX SI BP
-    call .p1
-    or bp, bp
-    jz .px
-    mov es, bp
-.p1:
+.nt:
+    push si
+    push cx
+    add si, bx
+.nl:
+    not byte [si]
+    inc si
+    loop .nl
+    pop cx
+    pop si
+    ret
+.pg:                                ; CX bytes from SI + BX to the walk + BX,
+    mov es, [G(RRG_VSEG)]           ; on every page. Keeps AX BX CX SI DX
     push si
     push cx
     add si, bx
     mov di, [sh_wdi]
     add di, bx
-    call dx
+    rep movsb
+    pop cx
+    pop si
+    or bp, bp
+    jz .px
+    push si
+    push cx
+    add si, bx
+    mov di, [sh_wdi]
+    add di, bx
+    mov es, bp
+    rep movsb
     pop cx
     pop si
 .px:
-    ret
-.mv:
-    rep movsb
-    ret
-.nt:
-    lodsb
-    not al
-    stosb
-    loop .nt
     ret
 
 ; =============================================================================
