@@ -482,7 +482,7 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    (rrnav.row_faction), resolved ONCE in the spawn
                         #    record's faction byte - the ladder, the parley
                         #    and the pilot pick all read the resolved one
-                        # 45: THE SYSTEM'S PODS AND THE PLACE (RR_ABI 103,
+                        # 45: THE SYSTEM'S PODS AND THE PLACE (RR_ABI 104,
                         #    REGULUS-SPEC 19.10.5, 18.22.1): EVT_PODBACK -
                         #    a listed pod put back in its area (pod_back);
                         #    and a SYSTEM flight's FIRST TICK makes the local

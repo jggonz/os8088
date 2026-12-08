@@ -5844,7 +5844,160 @@ DIE."). The OWN well showed VANCE throughout: the look's run took card 0,
 and a card poked mid-run does not show, because VID reads the own pilot at
 its INIT - written down in SPEC 21.8 as the one known limit.
 
-## The launch saves, CONTINUE stays put, pods wait for you (`RR_ABI` 103, `RR_SIMVER` 45, 2026-12-08)
+## kern_mega, checked again: both brackets, two spine fixes (2026-12-08)
+
+The owner asked for kern_mega to be checked properly: *"Old sessions used to
+run it here; but this one is worth putting an agent on. Mega has its own set
+of guidelines and things to check for."* REGULUS-OPEN-QUESTIONS Q80 said
+Phases 2 to 4a had never run in a protected-mode bracket and STN's screens
+never on kern_mega.
+
+**The audit, by reading.** Every place the game holds or derives a segment,
+against kern_mega's rules (a claim is an LDT selector; no sums; nothing
+through CS that the CPU refuses; a real-mode bracket's words are exchanged
+by `os88real.inc`): the slots' and shared segments' words and code selectors
+(`op_seg`, `op_cseg`: `SEG_SUB`/`SEG_SUBC`, which find an existing
+descriptor before they make one, so a door repeated forever holds no more
+LDT entries), the group reader's destinations (each chunk and each member
+past a block's start asked of `SEG_SUB`), the composer's home (a
+`SEG_SUBC` pair: written through its data half, far-called through its code
+half, through the stack), the topic store, `RRSV_SEGAT`'s one window for a
+second display page, `rr_rlist` (every word a real-mode bracket swaps, the
+composer's two and the store's included), the rate hook (counts, no
+segment), `int 16h` (the bracket's documented input), SND's FM chip
+(`OSAPI_DRV_CALL_AT`, SOUND.DRV carried low by the `FSXL_` list), R3D's
+patched sites and SND's verb table (written through DS, the module's own
+data selector, never through CS). Two things did not hold. The spine's
+LOADING... on a Hercules's page 1 (`rr_ckon`, `rr_ckmsg`) was `FSI_SEG` +
+800h - a sum, a wrong descriptor under a protected-mode bracket. And FLT (13
+places) and `rrfuel.inc` (2) READ through CS, which rule 3 forbids in so
+many words; they are legal on kern_mega, a module's code selector being a
+readable one over its image, so that is a question (Q131), not a fix.
+
+**The run.** `regulusmega` (Bochs, 16MB, its VGA) as it stands, in a
+real-mode bracket: green. Then the same session against a test package whose
+door asks `FSXF_RATE` without `FSXF_REAL` (`RRMEGA_PM=1`, the row's own
+switch): a PROTECTED-mode bracket, `fsx_rmode` 0, VP's two pages two
+selectors (`1084`, `125C`) - and green too: flight, F9, SYSTEM by keys, the
+jump, the miss and the return door into the HOLD with STN in M4, NEW RUN
+through the composer's return door docked at its STATION, a lane, the
+arrival's record, `REGULUS.SAV` written after the bracket. No fault in
+either. Screenshots of both looked right but one.
+
+**The one: no cockpit after the HOLD.** Shot `09-returned` - after the
+return door into the HOLD and `I` back to SYSTEM - was the view and black
+under it, in both brackets, and still black six seconds on. The door's
+first mode set gives VID CX = the mode's `RRMF_VSET`, and the HOLD has
+none, so no cockpit was drawn; the HOLD is `RRMF_CKPT` (its frame keeps a
+cockpit), so SYSTEM after it sets no video mode. Nobody had drawn the
+cockpit it was keeping. That is on every kernel; kern_mega's row is just
+where a return door into the HOLD is flown. The door now gives VID
+`RRMF_VSET | RRMF_CKPT`, the same three bytes, and `regulusmega` 9 counts
+the lit pixels under the view: 0 before (the evidence, two runs), about
+41,000 after.
+
+**Bytes, by section.** The spine alone: `.text` 0 (`rr_ckon` +2, `rr_ckoff`
++1, `rr_ckmsg` -3; `rr_segat` is a label inside `rr_sv_segat`; the CKPT
+immediate is the same `and cx, imm8`), bss +1 (`rr_ckp1` a word: page 1's
+segment, 0 page 0). `regulus.bin` 12,366 bytes before and after. No module
+moved a byte. No `PKG_MEGA` arm: the shipped package is correct in both
+brackets.
+
+**Not run.** The Hercules message itself under a protected-mode bracket:
+Bochs has no Hercules, and 86Box's mr286 brackets are real-mode, where the
+answer is the old sum. Phases 2 to 4a on 86Box at all (CGA, Hercules,
+EGA), a 286 with 640KB alone, the 286's reset path (Bochs's CPU is a 386).
+
+## The window gets a picture: the windowed title (2026-12-08)
+
+**The story.** The owner: *"The game needs a better windowed title screen.
+Just a piece of art, and a key to enter the game. See the bounce-bonanza
+branch for bounce's windowed title, something similar."* Until now the
+window `REGULUS.O88` opens was four lines of key help in black on the
+desktop's white - the first thing a player saw of a space game. REGULUS-SPEC
+15.11 is the contract.
+
+**What Bounce does, read off its branch** (`bounce-bonanza`, read with `git
+show`, not merged): its window is two pictures and a Play Game button, the
+pictures generated at build time by `tools/bzwinart.py` from the game's own
+lettering and ball code, 1bpp in two aspects (SHORT for the CGA's 640 x 200,
+TALL for the rest), each put down in one `OSAPI_GFX_BLIT1`, every other
+pixel one fill, `WF_OWNBG`, a fixed size through `OSAPI_WM_PREFER`. The
+pictures live in a far-called SHELL PART with the code that draws them, so a
+play does not carry them. Taken from it: the generated-not-drawn art, the two
+aspects, one blit a picture, the fixed size, the art out of play's memory.
+Not taken: the button (the brief is a key and a click) and the part shape -
+Regulus Run's spine has no far-called shell, and its VGA picture is in
+COLOUR, which Bounce's is not.
+
+**The decisions.** One picture fills the content and carries the name and
+`PRESS ENTER` itself, so the package draws no text over it. Three pictures:
+a four-plane colour one for VGA and EGA (`OSAPI_GFX_BLITP` - its cost is the
+bytes, flat in how busy the picture is, where `OSAPI_GFX_BLIT4` would pay a
+run per dither dot), and two 1bpp ones (TALL 320 x 192, SHORT 320 x 88). They
+are three lazy parts, ONE read into a claim of the window's at its first
+paint, given back as the door's first act and read again at the first paint
+after a bracket: none of it is in memory during play, and the launch claim is
+the 368 KB it was.
+
+**The art, without an image service.** There is none in this environment, so
+the picture is drawn by a program from the game's own pieces:
+`tools/rrwintitle.py` projects the near level of `apps/regulus/models/*.rrm`
+(through `rrmodel.compile_file`) and flat-shades every face with
+`rrtables`' material ramps in the Regulus-16 roles' colours - the inks R3D
+draws with - beside a lit planet, a sun, a nebula and an LCG's stars; the
+name is the cockpit's own panel font (`apps/excitebike/art/font.txt`), each
+font pixel a 4 x 4 block, slanted a quarter, yellow to red with a dark red
+drop shadow on VGA. Colour is a Bayer 4x4 dither to the desktop's sixteen;
+mono is its own art - the luminance dithered at 0.8, every visible ship edge
+drawn as a white line over it, `PRESS ENTER` on a black box - because a
+rounded grey is black on a 1bpp card.
+
+**The three candidates** (the owner picks; `COMPOSITION` at the top of the
+program is the switch, and `make` follows it):
+
+| | the scene, as generated | lz4 bytes (C + T + S) |
+|---|---|---|
+| **A "the limb"** (wired in) | `stars(seed 0x5245, 170)`; `sun(0.91, 0.30, r 0.011, glow 0.09)`; `planet(0.30, 1.06, r 0.62, light (0.75, -0.55, -0.25), day steel2, night steel1, rim cyan)`; `raider` at (0.17, 0.27) size 0.0026 yaw 70 pitch -15 roll 10 and (0.25, 0.22) 0.0020 75/-12/20; `fighter` (the CORSAIR) at (0.66, 0.36) size 0.0105 yaw 200 pitch -40 roll -35; name (0.5, 0.085) 4 x 4, prompt (0.5, 0.555) | 5,898 + 1,974 + 1,222 = 9,094 |
+| B "the station" | nebula blobs violet1 (0.24, 0.30, r 0.20, 0.75), violet2 (0.40, 0.42, 0.14, 0.35), red1 (0.10, 0.46, 0.13, 0.6), steel1 (0.55, 0.20, 0.16, 0.7); `stars(0x4252, 150)`; `sun(0.93, 0.36, 0.012, 0.11)`; `station` (0.27, 0.35) 0.0115 35/-30/-20; `gunship` (0.50, 0.27) 0.0030 140/-35/15; `fighter` (0.75, 0.37) 0.0080 160/-18/22; name and prompt as A | 5,668 + 2,419 + 1,443 = 9,530 |
+| C "the giant" | `stars(0x4343, 160)` off the planet; ring (0.80, 0.33, radii 0.36-0.48, tilt 0.28, grey3) behind; `planet(0.80, 0.33, r 0.30, light (-0.85, -0.25, 0.30), day orange, night red1, rim yellow, bands 7.0 x 0.55)`; ring in front; `fighter` (0.17, 0.44) 0.0055 120/-25/-30; name (0.34, 0.14) 3 x 4, prompt (0.34, 0.26) | 7,400 + 2,077 + 1,174 = 10,651 |
+
+Coordinates are in scene units: the picture's width is 1.0 and its height
+0.6; a model's size is scene units a lattice unit, its eye 60 lattice units
+in front, the light `(0.55, -0.55, -0.62)` toward it in view space (y down,
+z into the screen); supersampled 4 x 4. The previews are
+`python3 tools/rrwintitle.py --png DIR --all`, which wrote
+`/tmp/claude-0/s/316077058126/scratchpad/wintitle/{A,B,C}-{vga,ega,herc,cga}.png`
+for this entry (scratch, not committed: the program regenerates them byte
+for byte). A was chosen because its ship is the player's own, large enough
+to read on the CGA's 88 rows, its name over clean black on every adapter and
+its planet giving the mono pictures a bright shape low down; B's station is
+a slab at any angle these models allow, and C's crescent turns into a wall
+of dither in mono and costs 1.5KB more.
+
+**What went wrong first.** On the glass the window came up at its TEMPLATE
+size with the picture spilling out of it on all three cards: `OSAPI_WM_GEOM`
+answers CF = 1 for a window not shown yet, and `rr_wsize` had taken that as
+"no answer" - but the size is computed before the visibility test and is
+right. And a window nothing covers has no clip region armed, so a blit wider
+than its content draws past its frame: the blit is now cut to the content
+box. The About text looked half-drawn for the same reason (the window was
+240 x 53 behind a 320-wide picture), not the menu, as first suspected.
+
+**Measured** (MartyPC, 4.77 MHz; the whole table is SPEC 15.11.5): the
+picture's blit is 16.9 ms on the CGA, 37.5 ms on Hercules and 106 ms on the
+XT's VGA; the paint after a bracket, with its one read and the expand, 1.23
+s, 1.19 s and 1.73 s. On the disk: 9,074 bytes of parts, the 360KB disk 250
+-> 259 of 354 clusters. Resident during play: +802 bytes of spine image and
++13 of bss, the code that reads and draws the picture.
+
+**Looked at**: one boot each on the 5150's CGA, the 5150's Hercules and the
+XT's VGA - the window opening, the About text, a repaint, Enter into the
+game, Esc out of it and the picture read back once. **Not looked at**: an
+EGA (the colour picture on 350 lines), kern_mega, a VESA or MCGA desktop, a
+window across two displays (the bare face is the designed answer there).
+
+## The launch saves, CONTINUE stays put, pods wait for you (`RR_ABI` 104, built as 103, `RR_SIMVER` 45, 2026-12-08)
 
 Four of the owner's answers from his play test, built together because
 they all live in the save's RUN block.

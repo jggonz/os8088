@@ -9,7 +9,7 @@ station LEFT; then:
   1. I, E, Y, I: the cursor's stack EJECTED (STN) - the loot record LIVE |
      POD | HERE of group 1, and at FLT's next tick the AREA'S POD: a TK_POD
      thing of tloot 1, model RRMDL_POD;
-  1a. THE SYSTEM'S PODS (RR_ABI 103, 19.10.5; the owner: "one list of
+  1a. THE SYSTEM'S PODS (RR_ABI 104, 19.10.5; the owner: "one list of
      pods, limited total count"): the pod listed IN at the station's POI
      (run_pods); a JUMP by the map to the nearest other POI - the entry
      OUT, no pod there; a jump BACK - the pod PUT BACK (SCR's RRSL_PODB,

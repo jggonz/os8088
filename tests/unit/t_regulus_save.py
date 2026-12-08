@@ -799,7 +799,7 @@ def nav_cont(img, seeds):
 
 
 def nav_place(img, seeds):
-    """CONTINUE WHERE IT WAS SAVED (RR_ABI 103, REGULUS-SPEC 18.22.1): NAV's
+    """CONTINUE WHERE IT WAS SAVED (RR_ABI 104, REGULUS-SPEC 18.22.1): NAV's
     INIT on a CONTINUE's scenario (nv_reinit after rg_cont) against
     rrnav.nav_resume - the saved HERE a station, a gate, another local POI, a
     body (pinned), open space at a P, and a hostile HERE past the record's

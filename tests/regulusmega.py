@@ -286,10 +286,10 @@ def main():
         # which a real-mode bracket cannot read - rr_ckpose leaves by the
         # return door, and SHL is INITed
         # again on the way back in. NEW RUN's pending SET-UP must come
-        # through it (RR_ABI 103: the RUN block's RUNF_FRESH, the pilot in
+        # through it (RR_ABI 104: the RUN block's RUNF_FRESH, the pilot in
         # STATE's RRST_NPIL): the door taken, then the run DOCKED. Red before
         # RR_ABI 78: SHL's pending save came back 0 and LOADING... held the
-        # view for ever; since 103 there is no save at the start at all
+        # view for ever; since 104 there is no save at the start at all
         mbox(K["RRMB_EVICT"], K["RRM_CK"])  # (RR_ABI 87: the composer stays
         b0 = blk() or {}                    # home - forget it, so the run's
         m4 = (b0.get("sres") or [0] * NS)[K["RRS_M4"]]  # cockpit asks the
@@ -310,7 +310,7 @@ def main():
              "-> %s, M4 held %s) and the run's set-up made after it, docked "
              "(mode %s)" % (doors0, bb.get("doors"), m4, bb.get("mode")))
         # NEW RUN starts DOCKED (RR_ABI 72): SYSTEM only until its set-up is
-        # made (no save there since RR_ABI 103), then the home STATION - with, a slot's first run, the
+        # made (no save there since RR_ABI 104), then the home STATION - with, a slot's first run, the
         # arrival's pages over it (19.13.1: RUN's run_intro 1 -> 2 -> 0, Esc
         # each). Waiting on SYSTEM here caught that window or did not; the
         # STATION is waited for, its pages passed, and LEAVE taken
@@ -627,7 +627,20 @@ def main():
         want(st and tick0 is not None and st.tick > tick0 and nv.here == DEST,
              "9. the flight CONTINUED through the door (tick %s -> %s, here %s)"
              % (tick0, st and st.tick, nv and nv.here))
+        gsleep(1.0)
         shot("09-returned")
+        # THE COCKPIT after the return door (Q130): the door resumed the HOLD,
+        # an RRMF_CKPT mode, and I's SYSTEM sets no video mode after one - so
+        # the bracket's first mode set must have drawn the cockpit for it
+        # (regulus.asm's rr_video: CX = RRMF_VSET | RRMF_CKPT). The panel
+        # under the view, mode 0Dh doubled in Bochs's window: lit pixels, not
+        # black (it was 0 of 73,600 with CX = RRMF_VSET alone; ~41,000 lit)
+        from PIL import Image
+        im = Image.open(os.path.join(out, "09-returned.png")).convert("RGB")
+        lit = sum(1 for x in range(640) for y in range(275, 390)
+                  if im.getpixel((x, y)) != (0, 0, 0))
+        want(lit > 20000, "9. the cockpit stands after the return door into "
+             "the HOLD and I to SYSTEM (%d lit pixels under the view)" % lit)
         f = box.faults()
         want(not f, "9. no fault (%s)" % (f,))
 

@@ -289,7 +289,7 @@ rg_runok:
 ; the cache zeroed past the saved part, the galaxy of run_gseed into it,
 ; run_gal written, a node past the galaxy's count held to home (the fence's
 ; other half); then the node's system into RRST_SYS - unless the TICK after
-; INIT finds it there. Unmade, too (RR_ABI 103): NEW RUN's two flags cleared
+; INIT finds it there. Unmade, too (RR_ABI 104): NEW RUN's two flags cleared
 ; (never resumed) and the system's pods all OUT (rrship.pods_out - none
 ; stands yet). Clobbers everything but DS, ES, BP
 rg_cont:

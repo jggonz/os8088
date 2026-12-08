@@ -5,7 +5,7 @@ lone Hercules and an XT's VGA, a real run from NEW RUN:
 
   0. NEW RUN starts DOCKED: its set-up made (the run's DOCK byte the home
      system's first station + 1), then mode STATION on that station - and
-     NOTHING written (RR_ABI 103: the slot untouched until the launch);
+     NOTHING written (RR_ABI 104: the slot untouched until the launch);
   1. THE REFIT LOSS (the red test): Esc LEAVEs - the launch (FLT's local
      object LAUNCH_HU dead behind, half the top speed, NAV's HERE the
      station) and the save on the way out; the hull worn (FLT's block), the
@@ -211,7 +211,7 @@ def one(tag, machine):
             check(why == R.SW_OK and srun[G.run_at("run_flags") + 1] == 0
                   and not srun[G.run_at("run_flags")] & G.RUNF_SAVE
                   and G.run_place(srun)[0] == home,
-                  "%s: the save on LEAVE - NEW RUN's FIRST (RR_ABI 103): why %d, DOCK %d, "
+                  "%s: the save on LEAVE - NEW RUN's FIRST (RR_ABI 104): why %d, DOCK %d, "
                   "flags %02X, place %r (want OK, 0: in flight, the first save made, at "
                   "the station %d)" % (tag, why, srun[G.run_at("run_flags") + 1],
                                        srun[G.run_at("run_flags")], G.run_place(srun), home))

@@ -679,6 +679,8 @@ TF_GEN = [('orbit', 'ORBIT'), ('size', 'SIZE'), ('leadsto', 'LEADS TO'), ('trans
           ('planets', 'PLANETS'), ('fuel', 'FUEL')]     # (FUEL: F1, a station's stock)
 for _k, (_n, _l) in enumerate(TF_GEN):
     TF[_n] = 13 + _k
+TF['fuel'] = 21                 # (rrtext.FIELDS' 'fuel': 18 is a pod's CARGO,
+                                # whose label every station's FUEL wore)
 # substitution codes: a byte 01h..10h inside a template's string (no glyph is
 # under 20h, 13.4) is replaced by the value; the order is the code
 SUBS = ['NAME', 'STAR', 'PARENT', 'FACTION', 'BAND', 'SIZE', 'DEST', 'SECS', 'HUE', 'CLS', 'NPL',
@@ -1261,15 +1263,15 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_hold', 64, 'the HOLD: 32 cells x (db item, db count), cell row x 8 + col'),
     ('run_perks', 4, 'the picked perks (rrship PERK_IDS index + 1, 0 none) x 3, the jump tank level (planned: REGULUS-SPEC 15.10 redesign; 0 today)'),
     ('run_loot', 64, 'loot records: 16 x (db node, db item, db count, db flags) - a pod\'s contents'),
-    ('run_stns', 72, 'THE STATIONS\' RUN RECORDS (19.18.10; 36 since RR_ABI 103, 12 before): 36 x (db '
+    ('run_stns', 72, 'THE STATIONS\' RUN RECORDS (19.18.10; 36 since RR_ABI 104, 12 before): 36 x (db '
                      'flags | node, db poi << 4 | jump-fuel lanes sold) - rrship.stnrec_get, stnrec_put'),
     ('run_tflags', 2, 'THE TALK FLAGS (RR_ABI 85, REGULUS-SPEC 20.5): a bit a flag, a talk\'s set/clear'),
     ('run_hooks', 6, 'reserved: factions, missions (Phases 4b-5)'),
     ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '
                         'db db its upgrades, dw its ROUNDS) - an instance in the hold, items 240..247'),
-    ('run_place', 8, 'WHERE IN THE SYSTEM (RR_ABI 103, REGULUS-SPEC 18.22.1): db NAV\'s HERE (0FFh open '
+    ('run_place', 8, 'WHERE IN THE SYSTEM (RR_ABI 104, REGULUS-SPEC 18.22.1): db NAV\'s HERE (0FFh open '
                      'space), db 0, dw x 3 its P - written by every save, CONTINUE resumes there'),
-    ('run_pods', 30, 'THE SYSTEM\'S PODS (RR_ABI 103, REGULUS-SPEC 19.10.5): 6 x (db tloot (0 free), '
+    ('run_pods', 30, 'THE SYSTEM\'S PODS (RR_ABI 104, REGULUS-SPEC 19.10.5): 6 x (db tloot (0 free), '
                      'db POI | PODF_IN, db tsrc, dw tseed) - rrship.pods_sync; cleared by a lane'),
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),
@@ -1284,9 +1286,9 @@ RUN_KEPT = 'run_lane'           # NEW RUN writes the block up to here; the rest 
 RUNF_ALIVE = 1                  # run_flags: the run is on
 RUNF_REGULUS = 2                # ...it reached REGULUS (G7)
 RUNF_SAVE = 4                   # ...a save is owed: NEW RUN's slot is written by the run's FIRST
-                                # save, the launch's (RR_ABI 103, REGULUS-SPEC 18.22.1)
+                                # save, the launch's (RR_ABI 104, REGULUS-SPEC 18.22.1)
 RUNF_FRESH = 32                 # ...NEW RUN's set-up is owed (SHL's first frame: the pilot, the
-                                # bank, the cargo, the docked start; RR_ABI 103)
+                                # bank, the cargo, the docked start; RR_ABI 104)
 RUNF_NEW = RUNF_SAVE | RUNF_FRESH   # NEW RUN's two, never in a record (CONTINUE clears them)
 
 
@@ -1391,7 +1393,7 @@ def continue_run(rec):
     n = len(g['nodes'])
     b = bytearray(run_at(RUN_KEPT))
     b[:run_at(RUN_SAVED)] = continue_block(rec)
-    b[run_at('run_flags')] &= ~RUNF_NEW & 0xFF      # (RR_ABI 103: NEW RUN's two never resume) and
+    b[run_at('run_flags')] &= ~RUNF_NEW & 0xFF      # (RR_ABI 104: NEW RUN's two never resume) and
     import rrship                                   # the pods all OUT - none stands yet
     b[:run_at(RUN_SAVED)] = rrship.pods_out(bytes(b[:run_at(RUN_SAVED)]))
     b[run_at('run_gal'):run_at('run_gal') + 4] = bytes([n, g['home'], g['regulus'], g['tries']])
@@ -1404,7 +1406,7 @@ def continue_run(rec):
 
 
 def run_place(blk):
-    """The RUN block's run_place (RR_ABI 103, REGULUS-SPEC 18.22.1): (here, P) as the last
+    """The RUN block's run_place (RR_ABI 104, REGULUS-SPEC 18.22.1): (here, P) as the last
     save wrote it - NAV's HERE (0xFF open space) and its P, three s16."""
     o = run_at('run_place')
     return blk[o], list(struct.unpack_from('<hhh', blk, o + 2))
@@ -1429,7 +1431,7 @@ def lane_place(blk, gate):
 
 
 def continue_place(blk, sy):
-    """WHERE A CONTINUE STARTS (RR_ABI 103; the owner, 2026-12-08: "they should be at
+    """WHERE A CONTINUE STARTS (RR_ABI 104; the owner, 2026-12-08: "they should be at
     the same system coords they saved at (though exact position inside the area
     doesn't matter)"): NAV's rg_cont - the saved HERE when it is a POI of the record
     (its own place: rrnav.nav_resume), else open space at the saved P. A HERE past
@@ -3181,7 +3183,7 @@ def selfcheck(nseeds=200, ngal=64):
     # ...and v3's (REGULUS-SPEC 19.6; RR_ABI 53: the ship record v4's 40
     # bytes and the ARMOURY): the head's 26 bytes where they were, the saved
     # part 276 (RR_ABI 88: the ARMOURY's rounds), the whole 1,876 under RUN_MAX
-    # (RR_ABI 103: the stations' records 36, the place and the system's pods - the saved part 362)
+    # (RR_ABI 104: the stations' records 36, the place and the system's pods - the saved part 362)
     assert run_layout(3)[1] == 1962 <= RUN_MAX
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_stns', 'run_tflags', 'run_armoury',

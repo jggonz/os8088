@@ -40,7 +40,7 @@ nv_pods:
     or al, [es:RRSL + RRSL_PODB]
     pop es
     jnz .x                      ; (a request FLT's tick has not yet taken)
-    call nv_plist               ; (RR_ABI 103) the system's pods
+    call nv_plist               ; (RR_ABI 104) the system's pods
     jc .x                       ; (one put back: the rest a frame later)
     call nv_breach
     jc .x                       ; (a section lost: the rest a frame later)
@@ -49,7 +49,7 @@ nv_pods:
 .x:
     ret
 
-; nv_plist - THE SYSTEM'S PODS (RR_ABI 103, REGULUS-SPEC 19.10.5; rrship.
+; nv_plist - THE SYSTEM'S PODS (RR_ABI 104, REGULUS-SPEC 19.10.5; rrship.
 ; pods_sync is normative): the RUN block's list follows the area's pods -
 ; 1. an IN entry not of HERE goes OUT (the area was left); with HERE a POI,
 ; 2. an IN entry whose pod stands no more is dropped (the rest move up),

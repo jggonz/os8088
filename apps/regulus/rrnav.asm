@@ -209,7 +209,7 @@ nv_reinit:
     loop .h
     xor bx, bx
 .hl:
-    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_CONT  ; CONTINUE (RR_ABI 103,
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_CONT  ; CONTINUE (RR_ABI 104,
     jz .hp                      ; 18.22.1; rrnav.nav_resume): where the last
     mov bl, [RRST_RUN + RRRN_PLACE] ; save was made - its HERE when that is a
     cmp bl, [SY + 3]            ; POI of the record, at the POI's own place;

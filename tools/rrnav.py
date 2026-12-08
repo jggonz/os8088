@@ -1537,7 +1537,8 @@ def system_map(sy, adapter, at=None, sel=None):
             cv.line(x, y - 4 * k, x, y - 2 * k, col['w'])
             cv.line(x, y + 2 * k, x, y + 4 * k, col['w'])
         c = col['w'] if i in (sel, at) else col['a']
-        cv.text(lx, ly, ('>' if i == sel else '+' if i == at else ' ') + p['name'], c, tk)
+        cv.text(lx, ly, ('+' if i == at else ' ') + ('-' if kd == K_STATION else '')
+                + p['name'], c, tk)      # (the choice: the guest's inverse row, 17.12.1)
         ly += 7 * tk
     ly += 3 * tk
     if sel is not None and at is not None:
@@ -2431,7 +2432,7 @@ def first_local(st, sy, h):
 
 
 def nav_resume(sy, here, P):
-    """CONTINUE's NAV block (RR_ABI 103, REGULUS-SPEC 18.22.1; NAV's rg_cont and
+    """CONTINUE's NAV block (RR_ABI 104, REGULUS-SPEC 18.22.1; NAV's rg_cont and
     nv_reinit): at the saved HERE when it is a POI of the record - nav_init(sy,
     at=here), its own place - else in OPEN SPACE at the saved P: here 0FFh,
     P = P0 = Ps = P, the area built at P with nothing pinned. -> bytearray"""

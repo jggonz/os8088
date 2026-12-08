@@ -154,11 +154,11 @@ nv_t_lane0:
     jmp nv_t_sel
 .go:
     call nv_depart
-    xor ax, ax                  ; (RR_ABI 103, 19.10.5) the system's pods
+    xor ax, ax                  ; (RR_ABI 104, 19.10.5) the system's pods
     mov di, RN + RRRN_PODS      ; are left with it: the list emptied
     mov cx, RRPOD_N * RRPOD_ENT / 2
     call g_fill
-    mov al, [NV + NVB_HERE]     ; (RR_ABI 103, 18.22.1) the PLACE a save in
+    mov al, [NV + NVB_HERE]     ; (RR_ABI 104, 18.22.1) the PLACE a save in
     mov [RN + RRRN_PLACE], al   ; the lane resumes at: the gate it was
     mov byte [NV + NVB_MODE], NM_LANE   ; entered at (SHL's sh_ship skips it)
     xor ax, ax

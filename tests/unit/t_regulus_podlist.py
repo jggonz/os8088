@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """t_regulus_podlist - Regulus Run's SYSTEM'S PODS as SCR keeps them (RR_ABI
-103, REGULUS-SPEC 19.10.5): the assembled module's nv_plist (build's
+104, REGULUS-SPEC 19.10.5): the assembled module's nv_plist (build's
 rrscr.bin, apps/regulus/rrpod.inc) on an 8086 emulated by unicorn (host
 only), against rrship.pods_sync - random lists (0 to 6 entries, IN or OUT,
 of HERE or another POI, ejects' groups and kills' tiers), the area's two

@@ -353,11 +353,12 @@ questions in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)**
 - **The final pass**: the deduplicated soak union of the regulus rows,
   `test-full`, frame rates, flicker and pacing per adapter - once, before
   the merge (10.1; combat plan Wave 6, nav plan N8, galaxy plan G8).
-- **kern_mega's session**: Phases 2, 3 and 4a in a PROTECTED-MODE bracket
-  never run; `regulus-lane` never run on kern_mega's disks; `regulusmega`
-  flies one poked lane in a real-mode bracket and writes the slot file
-  deferred (SPEC 17.15, 18.20, 18.23.5, 19.7.2); STN's screens never run on
-  kern_mega.
+- **kern_mega's session**: `regulusmega`'s session (Phases 2 to 4a: the
+  HOLD and a STATION with STN in M4, NEW RUN, a lane, the deferred saves)
+  RAN in a protected-mode bracket as well as a real-mode one on Bochs,
+  2026-12-08 (SPEC 6.3; Q80). Still owed: those phases on 86Box's mr286
+  (CGA, Hercules, EGA), `regulus-lane` on kern_mega's disks, a 286 with
+  640KB alone.
 - **REC and slot X2**: the slot is 1KB with no module; the recorder lives
   in FLT. Retire the slot or give it a job (SPEC 2, 15.4; the disk and RAM
   study's item 6 recommends retiring it; the module-cache wave left it, as
@@ -1513,7 +1514,7 @@ owner has NOT decided yet is
 | The two fuels' instruments: placement C, either side of the message line, every cockpit's art reworked round them; B kept on record; pips for jump fuel to the ship's capacity; a bar without a number for subspace | "C, but then we also need to rework the art for all the cockpits so it doesn't look out of place. And we could move them down a bit if the art works better that way. Keep B documented, for if we find we need more things in the cockpit area (B would leave those other areas free for that future finding). Pips is fine for jump fuel, empty pips limited to that ship (at its upgrade level)'s capacity. We'll try no number for subspace for now." | SPEC 13.3.2, 13.3.3 | BUILT (`RR_ABI` 50; live with F1, `RR_ABI` 77) |
 | NON-COMBAT ships are a situation the game needs: a ship in the area that is not (yet) a fight | "We will eventually need some civilian encounters (a ship that sells you something, a distress signal ship you can sell fuel to where the ship doesn't move unless you do sell it fuel, etc etc). Also, even pirates will be able to hail you before attacking, and if you pay them they will then jump away. So 'non-combat but there is a ship here' is a situation we need." | this table | not planned yet: needs an NPC state besides attack (idle / hailing / trading / leaving) and the hail dialogue; the civil hull rows exist (*Open work* row 22; Q28) |
 | Spawns will be reworked: what spawns comes from what the system generates, and danger is scanned for | "we'll need to rework spawns in general, and tiers will be something you scan for, and while they generally rise there will be more/less dangerous route spawns. And 'what spawns' is going to depend on what the system generates - the factions in it, the area dangers/their factions, etc. So for now its fine" | SPEC 19.9.1, 19.9.4 | today: a per-faction LADDER by tier picks the hull (19.9.4; 19.9.1's promotion retired) - what the system generates still does not feed it |
-| The run's first save happens during LOADING | "can this happen during 'Loading' so it isn't as jarring a pause? Right now everything draws, then it just pauses." | SPEC 13.2.1 | built: SHL's RRDF_VHOLD, the save in the system's first frame under LOADING... (`RR_ABI` 50); superseded (`RR_ABI` 103, SPEC 18.22.1): no save at a run's start, the launch's is the first |
+| The run's first save happens during LOADING | "can this happen during 'Loading' so it isn't as jarring a pause? Right now everything draws, then it just pauses." | SPEC 13.2.1 | built: SHL's RRDF_VHOLD, the save in the system's first frame under LOADING... (`RR_ABI` 50); superseded (`RR_ABI` 104, SPEC 18.22.1): no save at a run's start, the launch's is the first |
 | The owner's order for the stretch: weapons, new run pages, pods, docking and stations (shops, services), fuel, utilities, hull breach | "Work though weapons, new run pages, pods, station docking/stations in general (shops, services), fuel, utilities, hull breach. I'll be mostly away, and will give feedback when I get back. You can work in your preferred order, and a reasonable level of parallelizing agents. Handle issues and followons as they come up. Keep doc up to date." | *Open work, in order* | BUILT but A4's kits, swaps and passives' readers; F2 after shops |
 | Agents do not run soaks they did not just write; soaks find regressions, and those are fixed every few rounds | "agents should not be running soaks they didn't just write ... Soaks find regressions, and those can be fixed every few rounds" | this table; 10.1 | the rule the waves work to; when the rounds fall is Q81 |
 | The play test has started; the questions hit go to the owner as one list | "Started testing ... please compile a list of questions you hit" | [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md) | Q1-Q83, the ones that change what is built next first |

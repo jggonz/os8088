@@ -294,7 +294,7 @@ These change what gets built next. The rest can wait for the play test.
 - **Q31 LEAVE saves every time** you launch from a station (a floppy
   write each time). Keep, or save only when something changed? (SPEC
   19.18.6.)
-  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 103): *"Keep
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104): *"Keep
     the save - its a 'you left a thing' interaction point that makes sense
     to the user. However, it does mean we can take out the 'run started'
     save - because they have to exit the station on a run start, and that
@@ -309,7 +309,7 @@ These change what gets built next. The rest can wait for the play test.
 - **Q34 CONTINUE resumes where the save says** - docked if it was saved
   docked, in flight if saved in flight. Or always docked? (SPEC 19.18.6;
   the diary, *The dock*.)
-  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 103): *"they
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104): *"they
     should be at the same system coords they saved at (though exact
     position inside the area doesn't matter). I kept getting shunted to
     'Anchor' - not every system needs an 'Anchor' and that is a free
@@ -336,7 +336,7 @@ These change what gets built next. The rest can wait for the play test.
 - **Q85 The stations' run records keep 12 stations** (24 bytes); the
   thirteenth drops the oldest, which then has its stock back and would
   hail again. Enough? (SPEC 19.18.10.)
-  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 103): *"Lets
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104): *"Lets
     double to 24, or if its only a few bytes, 36 since we're going to have
     to add a good chunk of things (like comets, rock fields, etc)."* **36**
     (72 bytes, 48 more): the save's slot record had the room, so the file
@@ -442,7 +442,7 @@ These change what gets built next. The rest can wait for the play test.
   do or not". Still wanted? (SPEC 15.9.4.)
 
 - **Q115 A NEW RUN quit before its first launch is not saved** (2026-12-08,
-  `RR_ABI` 103): the run's first save is LEAVE's, so a player who quits
+  `RR_ABI` 104): the run's first save is LEAVE's, so a player who quits
   the game from the home station never wrote the slot - it shows what it
   held (EMPTY, or the last run's end) and the pilot's choices are gone.
   As built (the owner's rule: the launch saves), or save on quit too?
@@ -477,7 +477,7 @@ from building it:
 - **Q66 A pod does not come back** when you return to its area (its loot
   record survives for Phase 5's dead drops). Recommended: as built. (SHIPS
   Q7; SPEC 19.10.1.)
-  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 103, `RR_SIMVER`
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104, `RR_SIMVER`
     45): *"Can we easily persist it just while they are in the current
     system? Aka, one list of pods, limited total count?"* One list of six
     pods for the current system, saved, cleared by a lane, the oldest
@@ -628,7 +628,7 @@ from building it:
   or a wreck can be worked again. A bigger table (a save version), a
   separate one, or as built? (SPEC 12.10.10, 19.18.10.)
   - **ANSWERED AND BUILT** (the owner, 2026-12-08, with Q85; `RR_ABI`
-    103): *"Lets double to 24, or if its only a few bytes, 36 since we're
+    104): *"Lets double to 24, or if its only a few bytes, 36 since we're
     going to have to add a good chunk of things (like comets, rock fields,
     etc)."* The shared table is 36 records (REGULUS.SAV v7).
 - **Q105 ROCK** (item 9, `RCK`): mass 2, stack 10, value 5 (3 CR a unit at a
@@ -646,6 +646,28 @@ from building it:
   wreck. Should a field beat a BODY that is HERE (a planet, a sun, a
   nebula) and give way only to a station-like local object? (SPEC
   17.12.5.)
+## The windowed title (2026-12-08, REGULUS-SPEC 15.11)
+
+- **Q140 Which picture?** Three compositions are built and kept: A "the
+  limb" (the CORSAIR over a blue planet's limb - wired in), B "the station"
+  (the station against a violet nebula), C "the giant" (a ringed gas
+  giant's crescent, the name at the left). `COMPOSITION` at the top of
+  `tools/rrwintitle.py` is the one constant; `--png DIR --all` draws all
+  three for every adapter. A, B or C - or a scene of your own to describe?
+- **Q141 Colour costs 30KB while the window is up** (the four planes; Hercules
+  7.7KB, CGA 3.5KB), never during play. Acceptable, or a smaller colour
+  picture (and a black border round it), or the mono TALL picture on VGA
+  too (~2KB on the disk less, 23KB less in the window)?
+- **Q142 The return costs a read**: the picture is given back at every door
+  and read again when the window comes back - about 1.2 s on the 5150
+  (1.7 s on the XT's VGA) of the window's black ground before it shows.
+  Keep it (no memory held during play), or hold it across the bracket on a
+  machine whose heap has room?
+- **Q143 The About text** stays the package's own white-on-black page of
+  five lines (the keys among them). The system's About CARD (`os88ui_about`,
+  SPEC.md 12.2, Bounce's) would centre a framed card over the picture
+  instead, for about 300 bytes of shared code in the spine. Move to the card?
+
 ## Memory and disk
 
 - **Q68 The whole game on one 360KB disk** is the goal (decided); it is
@@ -692,7 +714,15 @@ from building it:
   REGULUS-PLAN *Owed*.)
 - **Q80 kern_mega's session**: Phases 2-4a never run in a protected-mode
   bracket, STN's screens never on kern_mega. Before the merge, or now?
-  (REGULUS-PLAN *Owed*.)
+  (REGULUS-PLAN *Owed*.) *Run 2026-12-08 (SPEC 6.3, diary): on Bochs, the
+  whole `regulusmega` session - flight, SYSTEM, the jump, the HOLD and a
+  STATION (STN in M4) through return doors, NEW RUN, a lane, the deferred
+  saves - passes in a real-mode bracket AND in a protected-mode one (a test
+  build), no fault. Two spine fixes, 0 `.text` bytes: a Hercules page-1
+  sum and the cockpit lost after a return door (Q130). No `PKG_MEGA` arm
+  is needed. Still owed: Phases 2-4a on 86Box's mr286 (CGA, Hercules, EGA:
+  Bochs is a VGA and a 386), a 286 with 640KB alone, and the
+  protected-mode Hercules message itself.*
 - **Q81 The test rule**: agents run no soak they did not just write; soaks
   find regressions, fixed every few rounds (your rule). Which rounds -
   after the New Run screens, or a fixed count? (REGULUS-PLAN 16.1.)
@@ -702,6 +732,20 @@ from building it:
 - **Q83 The memorial**: META's award is a `CROWNS +n` line on RESULT; the
   stub META screen G-S12 asked for is not built. Fold it into the Crown
   Store redesign? (SPEC 18.22, 19.15.)
+- **Q130 A return door into a CKPT mode drew no cockpit** (found on
+  kern_mega's row, true on every kernel): the HOLD resumed by a return door
+  had its video set with no cockpit, and `I` to SYSTEM sets none after a
+  CKPT mode, so the view stood in black. Fixed (the door's mode set treats
+  `RRMF_CKPT` as `RRMF_VSET`; `regulusmega` 9 checks it). Was any kern_big
+  run seeing it - is there a return door into the HOLD or a panel there
+  outside a test's `RRMB_EVICT`? (SPEC 6.3.)
+- **Q131 Rule 3 and FLT's `cs:` reads**: rule 3 says no `cs:` read or
+  write anywhere, and FLT reads 13 times through CS (`rr_eutil`, `fl_nuv`,
+  `fl_n6`, `fl_jcap`, `fl_ssrc`, its geometry), `rrfuel.inc` twice (in NAV
+  and SCR). They are legal on kern_mega - a module's code selector is a
+  readable one (9Ah) over the module's image - and ran in both brackets.
+  Amend rule 3 to "no write through CS; a read of the module's own image
+  is legal", or take them out? (SPEC 3.)
 
 ---
 
@@ -712,3 +756,12 @@ flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 (Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 4
 (Q64-Q67); memory and disk 3 (Q68-Q70); tests, performance and hardware
 13 (Q71-Q83); earning credits, scans and stations 21 (Q87-Q107; Q89-Q96 answered). **107 in all.**
+
+## MCGA (2026-12-08)
+
+- **Q150 A mode 13h build for MCGA. PARKED (2026-12-08):** *"12KB is too
+  much to pay on disk for the 13h renderer; I was hoping 1-3k ... This is
+  low priority though. I know it already can run in CGA."* MCGA stays on
+  the CGA build. The study's figure was 9-12KB packed (an estimate, not a
+  build; the pixel format differs from the planar VGA build's, so it is not
+  expected under about 7KB). (docs/reports/REGULUS-MCGA-2026-12-08.md.)

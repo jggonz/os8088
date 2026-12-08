@@ -125,7 +125,7 @@ sh_init:
                                     ; flight (sh_dockgo refuses a 0); NEW RUN's
                                     ; set-up and first save are the RUN
                                     ; block's (RRRNF_FRESH, RRRNF_SAVE: RR_ABI
-                                    ; 103), so a door that zeroes this bss
+                                    ; 104), so a door that zeroes this bss
                                     ; loses neither
     call sh_free                    ; files are legal at the door everywhere
     clc
@@ -1836,7 +1836,7 @@ sh_flight:
     jc .x                           ; (a mode asked for)
     cmp byte [sh_dkq], 0            ; A RUN'S START DOCKED (RR_ABI 72): NEW
     je .r0                          ; RUN, once its set-up is made (RR_ABI
-    cmp byte [sh_rsq], 0            ; 103: no save - the launch's is its
+    cmp byte [sh_rsq], 0            ; 104: no save - the launch's is its
     jne .r0                         ; first); CONTINUE of a run saved docked -
     dec byte [sh_dkq]               ; SH_DKWAIT flying frames, so the cockpit's
     jnz .r0                         ; fields are drawn once
@@ -1918,7 +1918,7 @@ sh_runtk:
     jz .x
     test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_FRESH
     jz .ck                          ; NEW RUN's SET-UP, its first frame (RR_ABI
-    push dx                         ; 103): what its first save did, without
+    push dx                         ; 104): what its first save did, without
     call sh_nset                    ; the write
     pop dx
 .ck:
@@ -1963,7 +1963,7 @@ sh_runtk:
     mov al, RRRQ_SAVE
     test byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_SAVE
     jz .sg                          ; NEW RUN's FIRST save (the launch's, RR_ABI
-    and byte [es:RRST_RUN + RRRN_FLAGS], ~RRRNF_SAVE & 0FFh ; 103): the slot
+    and byte [es:RRST_RUN + RRRN_FLAGS], ~RRRNF_SAVE & 0FFh ; 104): the slot
     call sh_mload                   ; written LIVE, its META (a new pilot's on
     or byte [sh_meta + RRMS_MFLAGS], RRMF_TUTOR ; an empty slot) with the
     mov es, [rr_ctx + RRC_STATE]    ; tutorial marked, the class and the
@@ -1992,7 +1992,7 @@ sh_runtk:
 
 SH_DKWAIT   equ 8                   ; flying frames before a run's docked start
 
-; sh_nset - NEW RUN's SET-UP (RR_ABI 103, REGULUS-SPEC 18.22.1), in the run's
+; sh_nset - NEW RUN's SET-UP (RR_ABI 104, REGULUS-SPEC 18.22.1), in the run's
 ; first frame, RRRNF_FRESH: the ship into the block (its reserves and tanks,
 ; sh_ship), DOCKED at home's first station (sh_dock1), the pilot, bank,
 ; cargo and arrival's step (sh_nrun3, with the slot's META) - what NEW RUN's
@@ -2403,7 +2403,7 @@ sh_rrun:
 ; sh_ship - ES = STATE: the SHIP RECORD (run_ship, 18.22; rrgal.ship_record)
 ; from FLT's block, before every RRSV_RUN: set, the flight's class, hull,
 ; shield, energy, the mounts' rounds, flares and the power routing (19.6:
-; H1); and the place (run_place: NAV's HERE and P, RR_ABI 103). Clobbers AX
+; H1); and the place (run_place: NAV's HERE and P, RR_ABI 104). Clobbers AX
 %if RRSH_ROUTE != RRSH_FLARES + 1
  %error "sh_ship writes the flares and the routing as one word"
 %endif
@@ -2443,7 +2443,7 @@ sh_ship:
     mov ah, [es:FS_proute]          ; ...and the power routing (19.6, H1)
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], ax
     cmp byte [es:RRST_NAV + FNV_MODE], FNM_LANE
-    je .np                          ; ...and WHERE (RR_ABI 103, 18.22.1):
+    je .np                          ; ...and WHERE (RR_ABI 104, 18.22.1):
     mov al, [es:RRST_NAV + FNV_HERE] ; NAV's HERE and P, CONTINUE's place
     xor ah, ah                      ; (in a LANE: the gate NAV wrote at its
     mov [es:RRST_RUN + RRRN_PLACE], ax  ; entry)
@@ -2867,7 +2867,7 @@ sh_ngo:
     or al, [sh_npk]
     mov [es:RRST_NPICK], ax
     mov byte [sh_dkq], SH_DKWAIT    ; (and then docked; no save until the
-    mov ax, [sh_rseed]              ; launch's - RR_ABI 103, 18.22.1)
+    mov ax, [sh_rseed]              ; launch's - RR_ABI 104, 18.22.1)
     mov [es:RRST_SCEN + RRSN_SYSSEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_RUN
     mov byte [es:RRST_SCEN + RRSN_AREA], 0

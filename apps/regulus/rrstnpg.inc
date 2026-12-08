@@ -61,7 +61,9 @@ st_pgo0:                        ; (the page kept: a new geometry)
 ;   (falls into st_pdraw)
 
 ; st_pdraw - the page [st_pn]: its entry looked up (st_pfind), its rows
-; made and put, each over what that row held (st_plen), then the box
+; made and put, each over what that row held (st_plen), then the box. The
+; rows: st_pwide blank (the top margin), the title, a blank, the body -
+; rrship.page_rows' PAGE_TOP
 st_pdraw:
     cmp byte [st_pgk], PGK_TALK ; (a conversation: the engine's)
     jne .hp
@@ -100,9 +102,11 @@ st_pdraw:
     call st_tclr
     mov es, [rr_ctx + RRC_MODELS]
     xor ax, ax
-    cmp word [st_t3], 0
-    jne .r1
-    mov si, [st_pent]           ; row 0: the TITLE
+    mov dl, [st_t3]             ; the row under THE TOP MARGIN - st_pwide's
+    sub dl, [st_pwide]          ; rows, 1 (Hercules 2): clear of the view's
+    jb .put                     ; top edge (19.13.1) - blank
+    jnz .r1
+    mov si, [st_pent]           ; its row 0: the TITLE
     or si, si
     jz .put
     add si, 2
@@ -123,12 +127,9 @@ st_pdraw:
     mov ax, di
     jmp short .put
 .r1:
-    cmp word [st_t3], 2         ; row 1 blank
-    jb .put0
+    dec dl                      ; its row 1 blank
+    jz .put
     call st_pline               ; a body row: the next line
-    jmp short .put
-.put0:
-    xor ax, ax
 .put:                           ; AX = the row's length: put what it is and
     mov bx, [st_t3]             ; what it was, the larger
     mov cl, [st_plen + bx]
@@ -279,6 +280,11 @@ st_pline:
 .c:
     jcxz .ce
     mov al, [es:si]
+    shl al, 1                   ; bit 7: a controls list's KEY cell
+    jnc .c0                     ; (19.13.1) - the label role, chosen with
+    mov byte [st_ta + di], AT_LAB   ; the character: one pass
+.c0:
+    shr al, 1
     mov [st_tb + di], al
     inc si
     inc di
