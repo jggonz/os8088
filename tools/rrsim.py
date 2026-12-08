@@ -1048,10 +1048,11 @@ FK_MSH = 6                # its pierce and a bolt's fuse are that mount's
 # the block's flags (RR_SIMVER 8; bit 0 is DBG's AI freeze)
 SF_FROZEN, SF_ENEMY, SF_SYS = 0x01, 0x02, 0x04
 # the local object (RR_SIMVER 8): its bump radius, hu, by POI kind (rrnav
-# KIND_NAMES: 4 STATION, 5 GATE, 6 BELT, 7 BEACON, 8 WRECK) - first numbers.
+# KIND_NAMES: 4 STATION, 5 GATE, 6 BELT, 7 BEACON, 8 WRECK, 9 COMET) - first
+# numbers.
 # The size curve's ceiling is R_BUMP (150 m): nearer, a mesh grows no more,
 # so a station is solid out to it
-LOCAL_BUMP = {4: 300, 5: 300, 6: 300, 7: 80, 8: 160}
+LOCAL_BUMP = {4: 300, 5: 300, 6: 300, 7: 80, 8: 160, 9: 160}
 # ...and by its MODEL where the model is a prop (RR_SIMVER 13, Wave N7,
 # REGULUS-SPEC 12.11): the drawn size, rrmodel.prop_bump(radius) = 300 x the
 # lattice radius / 17 rounded to 10 (every model meets the size curve's

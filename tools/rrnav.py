@@ -97,8 +97,9 @@ def priced(fn, *a, **k):
 # =====================================================================
 
 ZSH = 5
-K_SUN, K_PLANET, K_NEBULA, K_STATION, K_GATE, K_BELT, K_BEACON, K_WRECK = range(1, 9)
-KIND_NAMES = ['-', 'SUN', 'PLANET', 'NEBULA', 'STATION', 'GATE', 'BELT', 'BEACON', 'WRECK']
+K_SUN, K_PLANET, K_NEBULA, K_STATION, K_GATE, K_BELT, K_BEACON, K_WRECK, K_COMET = range(1, 10)
+KIND_NAMES = ['-', 'SUN', 'PLANET', 'NEBULA', 'STATION', 'GATE', 'BELT', 'BEACON', 'WRECK',
+              'COMET']
 BODIES = (K_SUN, K_PLANET, K_NEBULA)            # on the sphere; the rest are local objects
 # A body's FORM (REGULUS-SPEC 17.1.1, GENVER 3): byte 15 of its POI record, 0
 # for the plain sun or planet, else the RRBD_ TEMPLATE kind (11.7) its
@@ -110,6 +111,26 @@ import rrbdtpl as BT    # noqa: E402
 FORMS_SUN = tuple(BT.KIND_ID[k] for k in ("binary", "pulsar", "blackhole"))
 FORMS_PLANET = tuple(BT.KIND_ID[k] for k in ("ringed", "moons", "shattered"))
 FORM_DYSON = BT.KIND_ID["dyson"]    # never generated: Regulus' own (17.1.1)
+# byte 15 is the form (bits 0-3, an RRBD_ kind) and its VARIANT (bits 4-7)
+FORM_VSH = 4
+# A LOCAL kind's form (17.1.2): a backdrop from afar, its model up close.
+# The record's radius (+6) is its SKY radius, su - a stand-in, as a
+# planet's is.
+FORM_ROCKS, FORM_DERELICT, FORM_COMET = (BT.KIND_ID[k] for k in ("rocks", "derelict", "comet"))
+ROCKS_R, DERELICT_R, COMET_R = 160, 40, 120
+# THE DECORATION (17.1.3): the sun's aux byte - 80h, bit 5 below the plane,
+# bits 0-4 the azimuth in 1/32 turn; GAL_EL off the plane, drawn at T_GAL
+FORM_GALAXY = BT.KIND_ID["galaxy"]
+GAL_EL = 213            # 1/1024 turn: 75 degrees
+T_GAL = 400
+
+
+def form_kind(p):
+    return p.get('form', 0) & 15
+
+
+def form_var(p):
+    return p.get('form', 0) >> FORM_VSH
 IA_NONE, IA_DOCK, IA_LAND, IA_GATE, IA_SCAN, IA_SALVAGE = range(6)
 IA_PROMPT = ['', 'DOCK', 'LAND', 'ENTER GATE', 'SCAN', 'SALVAGE']
 POI_BYTES, SYS_HEAD, ZONE_BYTES, ENC_BYTES, NAME_BYTES = 16, 16, 8, 16, 8
@@ -323,10 +344,12 @@ def sky(sy, P, near=None):
             out.append(dict(i=i, kind=p['kind'], here=True))
             continue
         d, L, t = s
-        e = dict(i=i, kind=p['kind'], d=d, L=L, here=False, t=0, disc=False)
-        if p['kind'] in BODIES:
-            e['t'] = disp_tan(p['kind'], t, i == near)
-            e['disc'] = p['kind'] != K_PLANET or e['t'] >= T_GLARE
+        e = dict(i=i, kind=p['kind'], d=d, L=L, here=False, t=0, disc=False, sky=False)
+        if p['kind'] in BODIES or sky_local(p):
+            k = K_PLANET if sky_local(p) else p['kind']     # (17.1.2: a planet's
+            e['t'] = disp_tan(k, t, i == near)              # ceilings and glare)
+            e['disc'] = k != K_PLANET or e['t'] >= T_GLARE
+            e['sky'] = True
         out.append(e)
     return out
 
@@ -388,8 +411,9 @@ NUDGE_PASSES = 6
 AREA_ITEMS = 4
 # The area build's whole cost, summed over the drop-out's steps (17.11): one
 # bound for KESTREL and for every generated system (REGULUS-SPEC 18.8.2 (a)).
-# No tick pays it: the worst single step is under 10k cycles.
-AREA_CYC_MAX = 160000
+# No tick pays it: the worst single step is under 10k cycles. 240k since
+# GENVER 4's local forms (18.8.2 (c)): each formed local a candidate.
+AREA_CYC_MAX = 240000
 
 
 def need10(a, b):
@@ -421,7 +445,7 @@ def make_area(sy, P, pin=None, near=None, pin_d=None):
     -> dict(items=[dict(i, kind, d, d_true, t, moved10)], glare=[sky entries],
             dropped=[i]).  Deterministic; integer; runs once per area."""
     sk = sky(sy, P, near)
-    cand = [e for e in sk if not e['here'] and e['kind'] in BODIES and e['disc']]
+    cand = [e for e in sk if not e['here'] and e['sky'] and e['disc']]  # (17.1.2)
     # priority: the pinned body; the sun (the light: a planet's lit side
     # must face the sun that is drawn); planets, the largest first; nebulae
     cand.sort(key=lambda e: (e['i'] != pin, e['kind'] != K_SUN, e['kind'] == K_NEBULA, -e['t'], e['i']))
@@ -825,12 +849,12 @@ def backdrop_of(sy, item, W, sun_d=None):
     bd = {"kind": "sun" if item['kind'] == K_SUN else "planet", "dir": v, "radius": item['t'],
           "mat": T.MAT[p['mat']], "shade": p['shade']}
     if p.get('form'):                       # a FORM (17.1.1): its template
-        bd["kind"] = BT.KINDS[p['form'] - BT.KIND_FIRST]
+        bd["kind"] = BT.KINDS[form_kind(p) - BT.KIND_FIRST]
         if item['kind'] == K_SUN:
             bd["radius"] = item['t'] << 1
         L = to_player(W, sun_d) if sun_d and item['kind'] != K_SUN else to_player(W, [0, 0, 16384])
         bd["night"] = [max(-127, min(127, (-L[0]) >> 7)), max(-127, min(127, L[1] >> 7))]
-        bd["variant"] = 0
+        bd["variant"] = form_var(p)
         return bd
     if item['kind'] == K_PLANET:
         L = to_player(W, sun_d) if sun_d else [57 << 7, -95 << 7, 0]
@@ -1701,12 +1725,18 @@ KIND_CLASS = {
     K_SUN: CL_BODY, K_PLANET: CL_BODY, K_NEBULA: CL_BODY,   # on the sphere: a
     #   direction and an angular size; drawn as a backdrop when a disc
     K_STATION: CL_LOCAL, K_GATE: CL_LOCAL, K_BELT: CL_LOCAL,    # a LOCAL OBJECT
-    K_BEACON: CL_LOCAL, K_WRECK: CL_LOCAL,                      # in hu when you
+    K_BEACON: CL_LOCAL, K_WRECK: CL_LOCAL, K_COMET: CL_LOCAL,   # in hu when you
     #   are there, a square from anywhere else. (Later: a trading ship is
     #   CL_LOCAL, a small asteroid CL_BODY.)
 }
 assert set(KIND_CLASS) == set(range(1, len(KIND_NAMES))) and \
     all((k in BODIES) == (c == CL_BODY) for k, c in KIND_CLASS.items())
+
+
+def sky_local(p):
+    """A LOCAL POI with a FORM (17.1.2): on the sky as a planet is, from
+    anywhere but where it is."""
+    return KIND_CLASS[p['kind']] == CL_LOCAL and form_kind(p) != 0
 
 # a local object is DRAWN only inside this range (the model's far level: the
 # fight's contact range). Beyond it - a fight that drifted away from the
@@ -2928,7 +2958,7 @@ def sel_text(sy, P, i):
     return s[:19]
 
 
-KIND3 = ['---', 'SUN', 'PLN', 'NEB', 'STN', 'GAT', 'BLT', 'BCN', 'WRK']
+KIND3 = ['---', 'SUN', 'PLN', 'NEB', 'STN', 'GAT', 'BLT', 'BCN', 'WRK', 'CMT']
 
 NV_STREAK_T = {'2bpp': 600, '1bpp': 840, 'planar16': 950}
 #                         a jump's dust is STREAKS while the destination's disc
@@ -2975,7 +3005,7 @@ def bd_fields(sy, poi, d, t, W, light, d_true=None):
     bytes}"""
     import struct
     p = sy['pois'][poi]
-    ink = T.ink(T.MAT[p['mat']], p['shade'])
+    ink = T.ink(T.MAT[p['mat']], p['shade']) if p['kind'] in BODIES else p['model']
     v = to_view(W, d)
     out = {}
     if p['kind'] == K_NEBULA:
@@ -2994,7 +3024,7 @@ def bd_fields(sy, poi, d, t, W, light, d_true=None):
                         b[c] = b[c] - e_ if sh & 0x80 else b[c] + e_
             out[8 + 10 * k] = struct.pack('<hhhHB', *b, r, S.MAT_IDS[mat] * 8 + shade)
         return out
-    form = p.get('form', 0)
+    form = form_kind(p)
     if form and p['kind'] == K_SUN:
         t <<= 1                     # (a star's form: at its flare)
     out[0] = bytes([form or (1 if p['kind'] == K_SUN else 2), 1])
@@ -3025,8 +3055,49 @@ def bd_fields(sy, poi, d, t, W, light, d_true=None):
             ax, ay = night_vec(L, to_view(W, dp), s)
             if abs(ax) + abs(ay) >= 8:
                 nx, ny = max(-127, min(127, ax)), max(-127, min(127, ay))
-        out[2] = struct.pack('<bbBb', nx, ny, 0 if form else T.ink(T.MAT['night'], 1), ph)
+        out[2] = struct.pack('<bbBb', nx, ny, form_var(p) if form else T.ink(T.MAT['night'], 1), ph)
     return out
+
+
+def galaxy_dir(code):
+    """THE DECORATION's world direction (17.1.3) from the sun's aux byte:
+    0 none -> None; else GAL_EL off the plane (bit 5: below) at azimuth
+    bits 0-4 (1/32 turn). NAV's nv_galt is the 32 (x, y) rows."""
+    if not code & 0x80:
+        return None
+    cg, sg = cos10(GAL_EL), sin10(GAL_EL)
+    a = (code & 31) << 5
+    ca, sa = (cos10(a), sin10(a)) if a <= 512 else (cos10(1024 - a), -sin10(1024 - a))
+    return [(cg * ca) >> 14, (cg * sa) >> 14, -sg if code & 0x20 else sg]
+
+
+GAL_ANG = 2 * CONE10 + atan10(T_GAL)    # the rule's part that is the galaxy's
+
+
+def galaxy_fields(sy, nv, W):
+    """17.1.3: the decoration's backdrop for an area frame whose pick found
+    no item (nav_packet) -> {offset: bytes} or None: in view (FA_ZMIN) and
+    apart from every kept item by the area's rule."""
+    import struct
+    if sy['pois'][0]['kind'] != K_SUN:
+        return None
+    g = galaxy_dir(sy['pois'][0].get('aux', 0))
+    if g is None or view_z(W, g) < FA_ZMIN:
+        return None
+    for it in nv.items():
+        nd = GAL_ANG + rule_angle(sy['pois'][it['i']]['kind'], it['t'])
+        if nd > 512 or dot14(g, [it['d0'], it['d1'], it['d2']]) > cos10(nd):
+            return None
+    v = to_view(W, g)
+    light = [0, 0, 16384]
+    s = dot14(light, g)
+    ph = max(-127, min(127, -((s * 127) >> 14)))
+    nx, ny = 57, 95
+    ax, ay = night_vec(to_player(W, light), v, s)
+    if abs(ax) + abs(ay) >= 8:
+        nx, ny = max(-127, min(127, ax)), max(-127, min(127, ay))
+    return {0: bytes([FORM_GALAXY, 1]), 8: struct.pack('<hhhHB', *v, T_GAL, 0),
+            2: struct.pack('<bbBb', nx, ny, 0, ph)}
 
 
 def nav_packet(st, sy, g, row, tables=None):
@@ -3050,6 +3121,8 @@ def nav_packet(st, sy, g, row, tables=None):
         if it is not None:
             out['bd'] = bd_fields(sy, it['i'], [it['d0'], it['d1'], it['d2']], it['t'], W,
                                   dirs[sy['light']], eye_dir(sy['pois'][it['i']], eye_at(nv, it['i'])))
+        elif nv.mode != NM_DROP:    # no item in view: the DECORATION (17.1.3)
+            out['bd'] = galaxy_fields(sy, nv, W)
         h = drop_pin(sy, nv)        # A DROP-OUT (N6): its pinned body's disc as the
         if nv.mode == NM_DROP and h is not None and tables is not None:    # jump drew
             e = tables[h]           # it (its true sky, near) - no frame without it
@@ -3151,7 +3224,9 @@ def emit_tick():
           ('NV_NBLOB', len(S.NEB_BLOBS[0])), ('NV_MKGLARE', MK_GLARE),
           ('NV_MKSQUARE', MK_SQUARE), ('NV_MKSELECT', MK_SELECT), ('NV_MKEDGE', MK_EDGE),
           ('NV_SIMVER', S.RR_SIMVER), ('NV_LIGHT0', R.DEFAULT_LIGHT[0]),
-          ('NV_LIGHT1', R.DEFAULT_LIGHT[1]), ('NV_LIGHT2', R.DEFAULT_LIGHT[2])]
+          ('NV_LIGHT1', R.DEFAULT_LIGHT[1]), ('NV_LIGHT2', R.DEFAULT_LIGHT[2]),
+          ('NV_GAL_ANG', GAL_ANG), ('NV_T_GAL', T_GAL), ('NV_GAL_Z', sin10(GAL_EL)),
+          ('NV_FORM_VSH', FORM_VSH)]
     for n, v in eq:
         if n.startswith('NVF_'):            # (the source defines the flags, so
             L.append('%%if %s != %d' % (n, v))  # t_bits sees them; this
@@ -3170,6 +3245,7 @@ def emit_tick():
     rows('nv_jstock', list(_SH.FUEL['jstock']), 'db', 8)
     rows('nv_jamt', list(_SH.FUEL['jamt']), 'db', 8)     # (19.18.10) its stock in lanes
     rows('nv_cosq', COS_Q)
+    rows('nv_galt', [c for a in range(32) for c in galaxy_dir(0x80 | a)[:2]], 'dw', 16)  # (17.1.3)
     rows('nv_atan', ATAN_T, 'db', 16)
     rows('nv_ease', EASE)
     rows('nv_lbump', [S.LOCAL_BUMP.get(k, 0) for k in range(len(KIND_NAMES))])

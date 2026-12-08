@@ -1577,12 +1577,13 @@ nv_texp:
     div cx
     jmp short .dec
 .u14:
-    cmp bl, 16                  ; KIND (GENVER 3): list 7 [a FORM's RRBD_
-    jne .u14k                   ; kind - RRBD_TPL0 + 2, else the kind - 1]
+    cmp bl, 16                  ; KIND (GENVER 3, 17.1.2): list 7 [a FORM's
+    jne .u14k                   ; RRBD_ kind + 5, else the kind - 1]
     mov bh, 7
     mov al, [nv_xp + 15]
-    sub al, RRBD_TPL0 - 2
-    jc .u14j
+    and al, 0Fh
+    jz .u14j
+    add al, 5
     jmp .wd
 .u14j:
     mov al, [nv_xp + 5]

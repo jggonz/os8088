@@ -850,7 +850,11 @@ nv_bstep:
     call nv_poi
     mov al, [si + 5]
     call nv_class
-    jnz .cn
+    jz .cb
+    cmp byte [si + 15], 0       ; a LOCAL thing with a FORM (17.1.2): on the
+    je .cn                      ; sky as a planet is - its ceilings, its glare
+    mov al, NVK_PLANET
+.cb:
     push ax
     call nv_tptr
     push bx
@@ -2838,9 +2842,13 @@ nv_fsys:
     loop .pi
 .pk:
     cmp di, 0FFFFh
-    je .mk
+    je .gl
     cmp dx, NV_FA_ZMIN
-    jl .mk
+    jge .pw
+.gl:
+    call nv_gal                 ; no item in view: THE DECORATION (17.1.3)
+    jmp short .mk
+.pw:
     mov si, di                  ; NP_D = its direction, AX = t, BL = POI
     mov ax, [si]
     mov [NP_D], ax
@@ -3201,6 +3209,97 @@ nv_ddisc:
     stc
     ret
 
+; nv_gal - THE DECORATION (17.1.3; rrnav.galaxy_fields): the sun's aux
+; byte names a galaxy (80h; bit 5 below the plane, bits 0-4 the azimuth in
+; 1/32 turn): drawn at NV_T_GAL when its z is inside FA_ZMIN and the area's
+; rule holds it apart from every kept item - lit by the system's pole, the
+; eye its own direction. ES = SCENE. Clobbers all but BP
+nv_gal:
+    cmp byte [SYP + 5], NVK_SUN
+    jne .x
+    mov al, [SYP + 9]
+    test al, 80h
+    jz .x
+    push es
+    mov es, [NP_OWN]
+    mov bl, al
+    and bx, 31
+    shl bx, 1
+    shl bx, 1
+    mov dx, [es:nv_galt + bx]   ; NP_D = its world direction
+    mov [NP_D], dx
+    mov dx, [es:nv_galt + bx + 2]
+    mov [NP_D + 2], dx
+    mov dx, NV_GAL_Z
+    test al, 20h
+    jz .z
+    neg dx
+.z:
+    mov [NP_D + 4], dx
+    mov si, NP_D                ; in view?
+    mov bx, FS_WX + 4
+    call nv_wcol
+    cmp ax, NV_FA_ZMIN
+    jl .no
+    mov cl, [NV + NVB_NITEM]    ; apart from every item: dot > cos(GAL_ANG +
+    xor ch, ch                  ; its rule angle), or that angle past 512,
+    jcxz .ok                    ; is too close
+    mov si, NV + NVB_ITEM
+.i:
+    push cx
+    push si
+    mov al, [si + 1]
+    mov bx, [si + 2]
+    call nv_rule
+    add ax, NV_GAL_ANG
+    cmp ax, 512
+    ja .ni
+    call nv_cos
+    pop si
+    push si
+    push ax
+    add si, 4
+    mov di, NP_D
+    call nv_dot
+    pop dx
+    cmp ax, dx
+    jg .ni
+    pop si
+    pop cx
+    add si, NV_ITEMSZ
+    loop .i
+.ok:
+    pop es
+    mov byte [es:RRSC_BD + RRSB_KIND], RRBD_GALAXY
+    mov byte [es:RRSC_BD + RRSB_NBLOB], 1
+    mov si, NP_D
+    call nv_view
+    mov di, RRSC_BD + RRSB_BLOB
+    mov ax, [NP_V]
+    mov [es:di + RRSD_DIR], ax
+    mov ax, [NP_V + 2]
+    mov [es:di + RRSD_DIR + 2], ax
+    mov ax, [NP_V + 4]
+    mov [es:di + RRSD_DIR + 4], ax
+    mov word [es:di + RRSD_RADIUS], NV_T_GAL
+    mov byte [es:di + RRSD_INK], 0
+    mov byte [es:RRSC_BD + RRSB_NIGHTINK], 0
+    mov word [es:RRSC_BD + RRSB_NIGHTX], 95 << 8 | 57
+    mov byte [es:RRSC_BD + RRSB_PHASE], 0
+    xor ax, ax                  ; the pole the light, the eye NP_D
+    mov [NP_V], ax
+    mov [NP_V + 2], ax
+    mov word [NP_V + 4], 16384
+    mov byte [NP_W3 + 1], 0
+    jmp nv_bdw.e1
+.ni:
+    pop si
+    pop cx
+.no:
+    pop es
+.x:
+    ret
+
 ; nv_bdw - THE BACKDROP: POI BL seen along NP_D (world) at tangent AX; DI =
 ; the light's table: 6 NP_DISP, 10 NP_TRUE (its bytes a POI). ES = SCENE
 nv_bdw:
@@ -3227,7 +3326,7 @@ nv_bdw:
 .k:
     mov si, [NP_U]              ; a FORM (17.1.1, GENVER 3): its template
     mov al, [si + 15]           ; kind - a star's drawn at its flare, 2 t
-    or al, al
+    and al, 0Fh                 ; (bits 4-7 its variant, 17.1.2)
     jz .k1
     cmp ah, RRBD_SUN
     mov ah, al
@@ -3253,7 +3352,10 @@ nv_bdw:
     mov ah, NV_INKNIGHT         ; a planet's night ink; a form's RRSB_VARIANT
     cmp al, RRBD_PLANET
     je .ni
-    mov ah, 0
+    mov si, [NP_U]
+    mov ah, [si + 15]
+    mov cl, NV_FORM_VSH
+    shr ah, cl
 .ni:
     mov [es:RRSC_BD + RRSB_NIGHTINK], ah
     mov word [es:RRSC_BD + RRSB_NIGHTX], 95 << 8 | 57   ; (no light)

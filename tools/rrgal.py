@@ -124,24 +124,34 @@ SUN_SHADE = (5, 7)
 #   beacon, a wreck; dangers: open space, the belt ring, the gate lane, a
 #   station's patrol disc, the inner disc; the encounter rows' tier shift;
 #   the odds (of 256) of a FORM (17.1.1, GENVER 3) for the star and for each
-#   planet - which of the three, one more draw, even odds
+#   planet - which of the three, one more draw, even odds; the odds of a
+#   belt's ROCK FIELD and a wreck's DERELICT form, of a COMET (17.1.2) and
+#   of the DECORATION (17.1.3) - placeholders, by tier only
 TIERS = [
     dict(pl=(3, 4), st=(2, 3), belt=160, neb=96, beacon=192, wreck=32,
-         d_open=10, d_ring=64, d_lane=32, d_patrol=0, d_inner=4, shift=0, xstar=20, xplanet=40),
+         d_open=10, d_ring=64, d_lane=32, d_patrol=0, d_inner=4, shift=0, xstar=20, xplanet=40,
+         xbelt=64, xwreck=64, comet=48, gal=32),
     dict(pl=(3, 5), st=(2, 3), belt=192, neb=128, beacon=160, wreck=64,
-         d_open=18, d_ring=90, d_lane=48, d_patrol=0, d_inner=6, shift=1, xstar=24, xplanet=48),
+         d_open=18, d_ring=90, d_lane=48, d_patrol=0, d_inner=6, shift=1, xstar=24, xplanet=48,
+         xbelt=72, xwreck=80, comet=56, gal=40),
     dict(pl=(2, 5), st=(1, 3), belt=192, neb=128, beacon=128, wreck=96,
-         d_open=24, d_ring=100, d_lane=56, d_patrol=4, d_inner=8, shift=2, xstar=32, xplanet=56),
+         d_open=24, d_ring=100, d_lane=56, d_patrol=4, d_inner=8, shift=2, xstar=32, xplanet=56,
+         xbelt=80, xwreck=96, comet=64, gal=48),
     dict(pl=(2, 5), st=(1, 2), belt=208, neb=144, beacon=96, wreck=128,
-         d_open=30, d_ring=112, d_lane=64, d_patrol=8, d_inner=10, shift=3, xstar=40, xplanet=64),
+         d_open=30, d_ring=112, d_lane=64, d_patrol=8, d_inner=10, shift=3, xstar=40, xplanet=64,
+         xbelt=96, xwreck=112, comet=72, gal=56),
     dict(pl=(2, 4), st=(1, 2), belt=224, neb=160, beacon=64, wreck=160,
-         d_open=36, d_ring=124, d_lane=72, d_patrol=12, d_inner=14, shift=4, xstar=48, xplanet=72),
+         d_open=36, d_ring=124, d_lane=72, d_patrol=12, d_inner=14, shift=4, xstar=48, xplanet=72,
+         xbelt=112, xwreck=128, comet=80, gal=64),
     dict(pl=(2, 4), st=(1, 2), belt=224, neb=176, beacon=64, wreck=192,
-         d_open=44, d_ring=136, d_lane=84, d_patrol=16, d_inner=18, shift=5, xstar=56, xplanet=80),
+         d_open=44, d_ring=136, d_lane=84, d_patrol=16, d_inner=18, shift=5, xstar=56, xplanet=80,
+         xbelt=128, xwreck=144, comet=88, gal=72),
     dict(pl=(1, 4), st=(1, 1), belt=240, neb=192, beacon=32, wreck=208,
-         d_open=52, d_ring=148, d_lane=96, d_patrol=24, d_inner=24, shift=6, xstar=64, xplanet=88),
+         d_open=52, d_ring=148, d_lane=96, d_patrol=24, d_inner=24, shift=6, xstar=64, xplanet=88,
+         xbelt=144, xwreck=160, comet=96, gal=80),
     dict(pl=(1, 3), st=(1, 1), belt=240, neb=208, beacon=32, wreck=224,
-         d_open=60, d_ring=160, d_lane=108, d_patrol=32, d_inner=32, shift=7, xstar=72, xplanet=96),
+         d_open=60, d_ring=160, d_lane=108, d_patrol=32, d_inner=32, shift=7, xstar=72, xplanet=96,
+         xbelt=160, xwreck=176, comet=104, gal=88),
 ]
 
 # ENCOUNTER TABLES: KESTREL's three as the base rows (open, belt, lane);
@@ -169,7 +179,11 @@ KIND_MODEL = {
     N.K_GATE: (17, 17, 17, 17),         # lanegate 17 (exempt: the only gate)
     N.K_BEACON: (18, 18, 18, 18),       # beacon 18
     N.K_WRECK: (21, 21, 21, 21),        # wreck 21
+    N.K_COMET: (49, 49, 49, 49),        # comet (17.1.2): its nucleus
 }
+# A WRECK with the DERELICT form (17.1.2): its variant's hulk - a warship,
+# a freighter, a station section (rrbdtpl's three derelict silhouettes)
+DERELICT_MODEL = (50, 51, 52)
 M_STATION, M_HUB, M_SPINDLE, M_REFINERY, M_BASTION = 3, 22, 23, 24, 25
 # a station's model by its WORD (STATION_WORDS' order): its role - trade
 # (hub), port (spindle), works (refinery), fort (bastion); HIGHDOCK is
@@ -212,6 +226,7 @@ STATION_WORDS = ['HIGHDOCK', 'REFINERY', 'OUTPOST', 'FOUNDRY', 'DEPOT', 'ANCHOR'
 BELT_WORDS = ['SHOALS', 'DRIFT', 'REEF', 'SCREE', 'SHALLOWS', 'TALUS', 'RUBBLE', 'SKERRY']
 NEB_WORDS = ['THE VEIL', 'SHROUD', 'THE MIST', 'THE FOG', 'THE HAZE', 'PALL', 'GLOAM', 'MURK']
 WRECK_WORDS = ['HULK', 'WRECK', 'DERELICT', 'CARCASS']
+COMET_WORDS = ['WANDERER', 'LANTERN', 'THE TAIL', 'ICEFALL', 'LONGSHOT', 'SEVERN', 'KELDA', 'HALLOW']
 
 MAX_POI_GEN = 16                # rrnav.MAX_POI
 MAX_ZONE_GEN = 6
@@ -237,7 +252,8 @@ def pickable():
     import rrprops as P
     import rrmodel as RM
     ids = sorted(set(STATION_MODEL) | {f for f in FACTION_STATION if f} |
-                 {v for k in (N.K_BELT, N.K_GATE, N.K_BEACON, N.K_WRECK) for v in KIND_MODEL[k]})
+                 {v for k in (N.K_BELT, N.K_GATE, N.K_BEACON, N.K_WRECK, N.K_COMET)
+                  for v in KIND_MODEL[k]} | set(DERELICT_MODEL))
 
     def costs(nm):
         return [P.stats(nm, ad)[:2] for ad in ('cga', 'herc', 'planar16')]
@@ -532,6 +548,26 @@ def attempt(st, ctx, minimal=False):
             sunk = p['kind'] == N.K_SUN
             if st.chance(tier['xstar'] if sunk else tier['xplanet']):
                 p['form'] = (N.FORMS_SUN if sunk else N.FORMS_PLANET)[st.range(3)]
+        elif p['kind'] == N.K_BELT:             # (17.1.2) a ROCK FIELD
+            if st.chance(tier['xbelt']):
+                p['form'], p['r'] = N.FORM_ROCKS, N.ROCKS_R
+        elif p['kind'] == N.K_WRECK:            # a DERELICT: its variant's hulk
+            if st.chance(tier['xwreck']):
+                v = st.range(3)
+                p['form'], p['r'] = N.FORM_DERELICT | v << N.FORM_VSH, N.DERELICT_R
+                p['model'] = DERELICT_MODEL[v]
+    # --- 7c. A COMET (17.1.2): between two bands like a beacon, while the
+    #     record has room; then THE DECORATION (17.1.3), the sun's aux
+    if not minimal and len(pois) < MAX_POI_GEN and st.chance(tier['comet']):
+        gap = st.range(len(BANDS) - 1)
+        rad = (BANDS[gap][1] + BANDS[gap + 1][0]) >> 1
+        x, y = polar(rad, st.draw() << 2)
+        w = pick_word(st, COMET_WORDS, taken)
+        taken.add(w)
+        pois.append(poi(w, N.K_COMET, x, y, st.span(0, 20) - 10, r=N.COMET_R, ia=N.IA_SCAN,
+                        model=KIND_MODEL[N.K_COMET][0], form=N.FORM_COMET))
+    if not minimal and st.chance(tier['gal']):
+        pois[0]['aux'] = 0x80 | (st.draw() & 0x3F)
     # --- 8. zones, FIRST MATCH: the home patrol, the belt ring, the gate
     #     lane, the other stations' patrols, the inner disc
     home = next(i for i, p in enumerate(pois) if p['kind'] == N.K_STATION)
@@ -661,15 +697,17 @@ TEMPLATES = {
     N.K_GATE: [([('kind', 'LANEGATE'), ('leadsto', '{DEST}'), ('transit', '{SECS} S')],
                 'THE GATE HOLDS A LANE OPEN TOWARD {DEST}. WHAT IS ON THE FAR SIDE IS NOT ON ANY CHART '
                 'YOU OWN.')],
-    N.K_BELT: [([('kind', 'BELT'), ('threat', 'HIGH'), ('orbit', '{BAND} BAND')],
+    N.K_BELT: [([('kind', '{KIND}'), ('threat', 'HIGH'), ('orbit', '{BAND} BAND')],
                 '{NAME}: ROCK AND ICE IN THE {BAND} BAND. RAIDERS LIKE IT FOR THE SAME REASON MINERS DO.')],
     N.K_NEBULA: [([('kind', 'NEBULA'), ('size', '{SPAN}K KM')],
                   '{NAME} IS DUST LIT FROM BEHIND BY {STAR}. SCANS INSIDE IT RETURN MOSTLY OPINIONS.')],
     N.K_BEACON: [([('kind', 'BEACON'), ('cls', 'SURVEY')],
                   '{NAME} REPEATS A SURVEY CALL NOBODY ANSWERS. ITS CODE IS {AGE} YEARS OLD, OLDER THAN '
                   'THE LANE.')],
-    N.K_WRECK: [([('kind', 'WRECK'), ('threat', 'UNKNOWN')],
+    N.K_WRECK: [([('kind', '{KIND}'), ('threat', 'UNKNOWN')],
                  'SOMETHING KILLED THIS SHIP A LONG WAY FROM {PARENT}. WHATEVER DID IT MAY STILL BE NEAR.')],
+    N.K_COMET: [([('kind', 'COMET'), ('threat', 'LOW')],
+                 '{NAME} IS ICE AND DUST ON A LONG ORBIT OF {STAR}. ITS TAIL POINTS AWAY FROM THE LIGHT.')],
 }
 
 # A GENERATED STATION'S HAIL (G3, as built: REGULUS-SPEC 18.9). KESTREL's
@@ -692,12 +730,22 @@ SIZE_WORDS = ['SMALL', 'MIDDLING', 'GIANT']
 FACTION_WORDS = ['NOBODY'] + N.FACTIONS[1:]
 DEST_NONE = ['THE DARK']        # a gate with no lane (SETUP's systems)
 FUEL_WORDS = ['SUB ONLY', 'JUMP + SUB']     # (F1, 12.2) a station's FUEL: jump fuel stocked?
-# KIND (GENVER 3, 17.1.1): a star's and a planet's, then a FORM's by its
-# RRBD_ kind less RRBD_TPL0 - 2 (only the six a generator draws)
-KIND_WORDS = ['STAR', 'PLANET', 'RINGED GIANT', 'MOON SYSTEM', 'BINARY STAR', 'PULSAR',
-              'BLACK HOLE', 'SHATTERED']
-assert all(KIND_WORDS[f - N.BT.KIND_FIRST + 2] == N.BT.KIND_NAMES[N.BT.KINDS[f - N.BT.KIND_FIRST]]
-           .replace(' PLANET', '') for f in N.FORMS_SUN + N.FORMS_PLANET)
+# KIND (GENVER 3, 17.1.1, 17.1.2): every kind's by kind - 1, then a FORM's
+# by its RRBD_ kind + 5 (4 .. 13: every form a generator draws, and the
+# galaxy between, which none does)
+KIND_WORDS = ['STAR', 'PLANET', 'NEBULA', 'STATION', 'LANEGATE', 'BELT', 'BEACON', 'WRECK',
+              'COMET', 'RINGED GIANT', 'MOON SYSTEM', 'BINARY STAR', 'PULSAR', 'BLACK HOLE',
+              'SHATTERED', 'GALAXY', 'COMET', 'ROCK FIELD', 'DERELICT']
+KIND_FORM0 = 5                  # a form's word: KIND_WORDS[(form & 15) + 5]
+assert len(KIND_WORDS) == len(N.KIND_NAMES) - 1 + N.FORM_DERELICT - N.BT.KIND_FIRST + 1
+assert all(KIND_WORDS[f + KIND_FORM0] == N.BT.KIND_NAMES[N.BT.KINDS[f - N.BT.KIND_FIRST]]
+           .replace(' PLANET', '').replace('SPIRAL ', '')
+           for f in range(N.BT.KIND_FIRST, N.FORM_DERELICT + 1))
+
+
+def kind_word(p):
+    """The {KIND} word's index (17.1.2): a form's, else the kind's."""
+    return (p['form'] & 15) + KIND_FORM0 if p.get('form') else p['kind'] - 1
 WORD_LISTS = [HUES, CLASSES, BAND_NAMES, SIZE_WORDS, FACTION_WORDS, DEST_NONE, FUEL_WORDS,
               KIND_WORDS]
 SECS_NONE = 5                   # a gate with no lane: the transit it shows
@@ -780,8 +828,7 @@ def sub_values(sy, i, dest=None, secs=None, home=False, sold=0):
                 NGATE=str(sum(1 for q in sy['pois'] if q['kind'] == N.K_GATE)),
                 SPAN=str(p['r'] // 10), AGE=str(40 + (h & 127)),
                 FUEL=FUEL_WORDS[_fuel_of(sy, i, home, sold)],
-                KIND=KIND_WORDS[p['form'] - N.BT.KIND_FIRST + 2 if p.get('form') else
-                                0 if p['kind'] == N.K_SUN else 1])
+                KIND=KIND_WORDS[kind_word(p)])
 
 
 def _fuel_of(sy, i, home, sold=0):
@@ -2684,10 +2731,10 @@ def stats(nseeds=1024, tiers=(0, 1, 3, 5, 7), quiet=False):
     return out
 
 
-AREA_CYC_MAX = 160000   # REGULUS-SPEC 18.8.2: the area build's work, one
-#                         bound for KESTREL (84k) and every generated system
-#                         (worst 140k over 2,449: 2,000 SETUP seeds and 449
-#                         galaxy nodes, 2026-12-06); rrnav's 120k is KESTREL's
+AREA_CYC_MAX = N.AREA_CYC_MAX    # REGULUS-SPEC 18.8.2: the area build's
+#                         work, one bound for KESTREL (84k) and every generated
+#                         system (worst 219k over 2,000 SETUP seeds with the
+#                         local forms, 18.8.2 (c), 2026-12-08)
 
 
 def prove_system(sy, deep=False):
@@ -2912,8 +2959,9 @@ def parse_record(rec):
     return sy
 
 
-TEXT_PART_NOW = 2997            # the TEXT part today (REGULUS-SPEC 17.13)
-TEXT_PART_MAX = 4608            # ...its ceiling
+TEXT_PART_NOW = 3769            # the TEXT part less the templates (REGULUS-SPEC
+#                                 17.13; 5,316 with GENVER 3's 1,547, 2026-12-08)
+TEXT_PART_MAX = 5632            # ...its ceiling: rrtext's MAXSIZE
 
 # THE OWNER'S DECISIONS (REGULUS-GALAXY-PLAN 13) and the plan's numbers,
 # each a constant: `rrgal.py tunables`
@@ -3148,11 +3196,14 @@ def emit_tables(outdir):
     eq('RG_SEP_BODY', SEP_BODY)
     eq('RG_SEP_LB', SEP_LB)
     eq('RG_NOWN', len(OWN_FACTIONS))
-    for nm, lst in (('ST', STATION_WORDS), ('BELT', BELT_WORDS), ('NEB', NEB_WORDS), ('WRK', WRECK_WORDS)):
+    for nm, lst in (('ST', STATION_WORDS), ('BELT', BELT_WORDS), ('NEB', NEB_WORDS), ('WRK', WRECK_WORDS),
+                    ('CMT', COMET_WORDS)):
         eq('RG_NW%s' % nm, len(lst))
+    eq('RG_MAXPOI', MAX_POI_GEN, 'the comet (7c) only while the record has room')
     # TIERS: 14 bytes a row
     TCOLS = ['pl0', 'pl1', 'st0', 'st1', 'belt', 'neb', 'beacon', 'wreck', 'd_open', 'd_ring',
-             'd_lane', 'd_patrol', 'd_inner', 'shift', 'xstar', 'xplanet']
+             'd_lane', 'd_patrol', 'd_inner', 'shift', 'xstar', 'xplanet', 'xbelt', 'xwreck',
+             'comet', 'gal']
     for k, c in enumerate(TCOLS):
         eq('RGT_%s' % c.upper(), k)
     eq('RGT_SIZE', len(TCOLS))
@@ -3160,11 +3211,19 @@ def emit_tables(outdir):
     for t in TIERS:
         rows += [t['pl'][0], t['pl'][1], t['st'][0], t['st'][1], t['belt'], t['neb'], t['beacon'],
                  t['wreck'], t['d_open'], t['d_ring'], t['d_lane'], t['d_patrol'], t['d_inner'], t['shift'],
-                 t['xstar'], t['xplanet']]
+                 t['xstar'], t['xplanet'], t['xbelt'], t['xwreck'], t['comet'], t['gal']]
     db('rg_tiers', rows, len(TCOLS))
     eq('RG_FORMS_SUN', N.FORMS_SUN[0], 'a star\'s forms: this kind and the two after')
     eq('RG_FORMS_PL', N.FORMS_PLANET[0], 'a planet\'s: this, +1 and FORM_PL2')
     eq('RG_FORM_PL2', N.FORMS_PLANET[2])
+    eq('RG_FORM_ROCKS', N.FORM_ROCKS, 'a belt\'s form (17.1.2), its r')
+    eq('RG_ROCKS_R', N.ROCKS_R)
+    eq('RG_FORM_DER', N.FORM_DERELICT, 'a wreck\'s: | its variant << 4, its r, rg_dermdl')
+    eq('RG_DER_R', N.DERELICT_R)
+    eq('RG_FORM_COMET', N.FORM_COMET, 'a comet\'s, its r, its model')
+    eq('RG_COMET_R', N.COMET_R)
+    eq('RG_CMT_MDL', KIND_MODEL[N.K_COMET][0])
+    assert N.FORM_VSH == 4
 
     L.append('rg_bands:')
     for lo, hi in BANDS:
@@ -3182,6 +3241,7 @@ def emit_tables(outdir):
     db('rg_kmodel', [v for k in (N.K_STATION, N.K_GATE, N.K_BELT, N.K_BEACON, N.K_WRECK)
                      for v in KIND_MODEL[k]], 4)
     assert len(STATION_MODEL) == len(STATION_WORDS) and len(FACTION_STATION) == len(N.FACTIONS)
+    db('rg_dermdl', DERELICT_MODEL)         # GENVER 4: a derelict's hulk by its variant
     db('rg_stmdl', STATION_MODEL)           # GENVER 2: a station's model by its word
     db('rg_facst', FACTION_STATION)         # ...or by its faction (0: by the word)
     assert (N.K_STATION, N.K_GATE, N.K_BELT, N.K_BEACON, N.K_WRECK) == (4, 5, 6, 7, 8)
@@ -3206,7 +3266,7 @@ def emit_tables(outdir):
     db('rg_blkix', idx, 13)
     db('rg_block', blob, 16)
     for label, lst in (('rg_wst', STATION_WORDS), ('rg_wbelt', BELT_WORDS), ('rg_wneb', NEB_WORDS),
-                       ('rg_wwrk', WRECK_WORDS)):
+                       ('rg_wwrk', WRECK_WORDS), ('rg_wcmt', COMET_WORDS)):
         assert all(len(w) <= 8 for w in lst)
         db(label, [c for w in lst for c in w.encode().ljust(8, b'\0')], 16)
     # THE GALAXY (18.17, G4): its constants and the sectors' factions

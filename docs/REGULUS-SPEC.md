@@ -9524,10 +9524,87 @@ system. KESTREL, the authored sample, carries none. **`FORM_DYSON`
 system the owner will design - which names it on its star by the same
 byte; until that record exists the swarm is seen on the bench (12.6's
 area 13) and in `rrexact`'s scenes. **The galaxy is never a form**: it is
-decoration, not a destination. The COMET, the ROCK FIELD and the
-DERELICT are drawable (11.7) but not yet placed: each was asked for with
-a LOCAL MODEL for when the player jumps there, and those models are not
-built (docs/plans/REGULUS-BACKDROPS.md's status).
+decoration, not a destination (17.1.3). The COMET, the ROCK FIELD and
+the DERELICT are LOCAL things with a form (17.1.2).
+
+#### 17.1.2 A LOCAL thing's form: a backdrop from afar, a model up close (2026-12-08)
+
+The COMET, the ROCK FIELD and the DERELICT are things you JUMP TO and
+find a model at (the owner: *"with model when you jump there"*). Each is
+an ordinary LOCAL kind - a local object in hu when you are there (17.1),
+with its interaction, its zone, its bump and its arrival unchanged - that
+also carries a FORM. **From anywhere else it is on the sky sphere as a
+body is: an area candidate drawn as its template, under the one rule.**
+
+| local kind | its form | its local model (up close) | `aux` | its sky radius (+6) |
+|---|---|---|---|---|
+| BELT 6 | ROCK FIELD (`RRBD_ROCKS` 12) | the belt's own (`rock2`, 19) | - | `ROCKS_R` 160 su |
+| WRECK 8 | DERELICT (`RRBD_DERELICT` 13), variant v 0..2 | the derelict hulk v (warship, freighter, station section) | - | `DERELICT_R` 40 su |
+| **COMET 9** (new, `CL_LOCAL`, `IA_SCAN`) | COMET (`RRBD_COMET` 11), always | the comet nucleus | - | `COMET_R` 120 su |
+
+**Byte 15 is the form and its variant**: bits 0-3 the `RRBD_*` kind (0
+none), bits 4-7 the variant (`RRSB_VARIANT`). A sun's or a planet's form
+has variant 0, so 17.1.1's bytes are unchanged by the split.
+
+**The rule that makes it a body from afar** (`rrnav.sky_local`): a
+`CL_LOCAL` POI whose form is not 0 is on the SKY - `sky()` gives it the
+tangent a PLANET would have at its radius (`disp_tan`'s planet ceilings,
+a disc only at `T_GLARE` and over), `make_area` takes it as a candidate
+like a planet (sorted with the planets by its tangent, never pinned: a
+jump's destination that is local arrives AT it, where it is HERE and is
+the local object), and `rule_angle`, the nudge and the separation rule
+apply to it unchanged. Its square (17.6) is at its displayed - possibly
+nudged - direction, as a kept body's is. In a JUMP it is its glare mark,
+as every local thing was: only an AREA draws it. The radius is a stand-in
+the way a planet's is (17.1: size is clamped, not true): a derelict's 40
+su makes it a disc within ~2,900 su, a comet's 120 within ~8,800, a rock
+field's 160 within ~11,700.
+
+This changes the AREA, which the tick builds (the selection reads the
+displayed directions), so it is simulation - but only for a record that
+holds a local form: KESTREL and every recording made before this
+`GENVER` fly as they did.
+
+**The panel**: the BELT's and the WRECK's scans say `{KIND}` - `BELT`,
+`ROCK FIELD`; `WRECK`, `DERELICT` - and the COMET has its own template
+(`rrgal.TEMPLATES[K_COMET]`). `KIND_WORDS` is reordered: the kinds by
+`kind - 1` first (`STAR` .. `COMET`), then the forms by `RRBD_*` + 5;
+the index is `(form & 15) + 5` with a form, else `kind - 1`.
+
+**Who places them** (18.4.1 step 10b): a belt carries the ROCK FIELD
+form at `chance(T.xbelt)`; a wreck the DERELICT at `chance(T.xwreck)`,
+its variant `range(3)` and its model the variant's hulk; a COMET is a new
+POI, at `chance(T.comet)`, while the record has fewer than 16 POIs.
+
+#### 17.1.3 A DECORATION on the sky: the spiral galaxy (2026-12-08)
+
+The SPIRAL GALAXY is decoration only (the owner: *"prop only; not an in
+system destination"*): **never a POI** - not on the map, not in Tab, no
+square, no jump, no scan. A generated system may carry ONE.
+
+- **Where it is stored**: the SUN's `aux` byte (POI 0's byte 9, unused
+  by a star before this): 0 none; else bit 7 set, bit 5 the hemisphere
+  (set: below the system's plane), bits 0-4 the azimuth in 1/32 turn. Its
+  direction is a world direction at infinity: `GAL_EL` (75 degrees) off
+  the plane at that azimuth (`rrnav.galaxy_dir`, NAV `nv_galt`'s 32 rows
+  of x, y and the elevation's z), the same from every place in the system.
+- **Where it is drawn** (`rrnav.galaxy_fields`, NAV `nv_gal`): in an
+  AREA's frame (not a jump, not a drop-out) whose pick (17.9) found no
+  item in view - only then, so it never shares the view and never
+  replaces a body - when it is itself inside `FA_ZMIN`, AND it is apart
+  from every kept item by the area's own rule: `need10` with its angular
+  radius `atan10(T_GAL)` (`T_GAL` 400). An item that could come into the
+  view while the galaxy is in it fails that rule, so the galaxy is never
+  swapped for a body by a turn: it is simply not there in that area. A
+  frame's cost and nothing more: it is COSMETIC - no state holds it, the
+  tick never reads it, no recording carries it.
+- **Its picture**: `RRBD_GALAXY`, variant 0, at `T_GAL`, turned by the
+  system's pole as a star's form is (17.1.1): the pole is 15 degrees off
+  its line, so the turn is always defined.
+- **Who places it** (18.4.1 step 10b): `chance(T.gal)`, then one draw for
+  the byte (`80h | draw & 3Fh`). The generator does not check it against
+  the bodies: a body's direction depends on where you are, so the rule is
+  applied where it can be, in the frame, against the area's items.
 
 ### 17.2 The system record and a point of interest
 
@@ -9557,15 +9634,17 @@ A point of interest:
 +6   dw radius      su: a body's radius; 0 for a local kind
 +8   db ink         a body: material * 8 + shade; a local kind: its MODEL id
                     (0..15 R3D's own, 16..29 a prop: 11.6)
-+9   db aux         a planet's night ink, a nebula's template, a model's variant
++9   db aux         a planet's night ink, a nebula's template, a model's variant;
+                    the SUN's: the system's DECORATION (17.1.3), 0 none
 +10  db faction     0 none
 +11  db zone        the zone it lies in (derived by the compiler; 0FFh none)
 +12  db action      the interaction it offers (17.10): 0 none
 +13  db parent      the POI it orbits, 0FFh none (the map and a generator use it)
 +14  db name        the index of its name
-+15  db form        a SUN's or a PLANET's FORM (17.1.1, GENVER 3): 0 none, else
-                    its RRBD_ template kind; 0 for every other kind (it was a
-                    reserved flags byte: mission marks need another home)
++15  db form        a FORM (17.1.1, 17.1.2): bits 0-3 the RRBD_ template kind
+                    (0 none), bits 4-7 its variant - a sun's, a planet's, a
+                    belt's, a wreck's, a comet's; 0 for every other kind (it
+                    was a reserved flags byte: mission marks move, below)
 ```
 
 ### 17.3 The sky from any position (normative: `rrnav.body_sky`, `disp_tan`)
@@ -12459,7 +12538,15 @@ it is in this stage):
 - **AUTHORED story systems**: a node names a record in `SYSTEMS.RRD`
   (17.13), read at the door. This is the override hook.
 - **mission marks**: written after generation - not in byte 15 any
-  more, which is a body's FORM since `GENVER` 3 (17.1.1).
+  more, which is a FORM since `GENVER` 3 (17.1.1). **Proposed** (Phase 5
+  decides): NOT in the system record at all, which the generator must
+  reproduce byte for byte (18.11: a recording's record is checked against
+  it) - a mark is RUN state. A run-block table of (node, POI index, mark
+  byte) rows beside `run_nodes` (18.17), read by NAV when it builds the
+  overlay and the map, keeps the record a pure function of the seed and
+  survives a regeneration; a POI's byte 11 (its zone, derived) and byte 14
+  (its name index) are the only other bytes a mark could take, and both
+  are read.
 - **loot**: the wreck's aux byte as a loot seed.
 
 ### 18.6 Names (normative: `rrgal.make_name`, `name_ok`)
@@ -12659,6 +12746,26 @@ tick before the last) is 9,607. The catch-up tick is therefore cheaper
 than ticks the drop-out already pays everywhere: the step model's 87k was
 a worst case no generated system reaches. `JT_DROP` stays 18, and the
 build's rule stays 17.11's.
+
+**(c) GENVER 4's local forms move the bound to 240,000** (2026-12-08).
+A ROCK FIELD, a DERELICT and a COMET (17.1.2) are area candidates as a
+planet is, so a system holding them builds a bigger area. Over the same
+2,000 SETUP seeds:
+
+| formed locals in the system | systems | worst |
+|---|---|---|
+| 0 | 729 | 140,352 |
+| 1 | 755 | 160,860 |
+| 2 | 419 | 194,740 |
+| 3 | 97 | 218,732 |
+
+99th percentile 183,560; 48 systems over 160k, none over 240k.
+**`AREA_CYC_MAX` = 240,000** in rrnav (and rrgal, which now names
+rrnav's). The reasoning of (a) stands: the total is spread over the
+drop-out's steps, and no tick sees it. Each candidate adds about one
+step (`ceil(n / 2)`), so the drop-outs that finish on the last tick are
+more frequent than G1's 17 of 21,298 *(predicted, not re-measured; the
+unicorn count above is the instrument when it matters)*.
 
 **(b) "No body ahead recedes"** (rrnav group 6). rrnav allows `d1 <= d0
 + 2 sqrt(d0) + 4`, with distances in su squared and one su of error.
