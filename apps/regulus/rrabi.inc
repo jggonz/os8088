@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 106         ; the spine refuses a module built with another
+RR_ABI          equ 108         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -375,6 +375,14 @@ RR_ABI          equ 106         ; the spine refuses a module built with another
                                 ; RRRN_PODS and RRSL_PODB (EVT_PODBACK,
                                 ; RR_SIMVER 45); 36 stations' records; the
                                 ; block 1,962, REGULUS.SAV v7 (RRRS_V)
+                                ; 107 (built as 103): WHAT A BREACH LOST (REGULUS-SPEC 19.5.2,
+                                ; Q65): the link's RRSL_LOSS (RRSL_SIZE 50),
+                                ; NAV's note NVRF_LOST after HULL BREACH
+                                ; 108 (built as 104): SLOT X2 RETIRED (REGULUS-SPEC 2, Q69):
+                                ; REC was never built - RR_NSLOT 9, M2 M3 M4
+                                ; slots 6 7 8 (names kept), RRDB_SLOTID 46
+                                ; (55..57 spare), RRM_REC, RRV_X2_TAP and
+                                ; RRDF_REC gone; the launch claim 1KB less
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -389,7 +397,8 @@ RRM_R3D         equ 3           ; slot W2  the space renderer: the mode rows' na
 RRM_SHL         equ 4           ; slot M1  title, menus, Skirmish setup
 RRM_SND         equ 5           ; slot S   effects and music
 RRM_DBG         equ 6           ; slot X1  the debugger
-RRM_REC         equ 7           ; slot X2  the black box
+                                ; (7 was REC, the black box's slot X2 module:
+                                ;  never built, retired with the slot - RR_ABI 107)
 RRM_NAV         equ 8           ; slot M2  the system: navigation, the jump,
                                 ;          the map (REGULUS-SPEC 17; Phase 2)
 RRM_GAL         equ 9           ; slot M1  (Phase 3)
@@ -427,15 +436,16 @@ RRS_W1          equ 1
 RRS_W2          equ 2
 RRS_M1          equ 3
 RRS_S           equ 4
-RRS_X1          equ 5
-RRS_X2          equ 6
-RRS_M2          equ 7           ; the SECOND mode slot: a mode module that runs
+RRS_X1          equ 5           ; (6 was X2, REC's - never built, RETIRED at
+                                ; RR_ABI 107: M2, M3 and M4 moved down a number
+                                ; and keep their names, REGULUS-SPEC 2)
+RRS_M2          equ 6           ; the SECOND mode slot: a mode module that runs
                                 ; BESIDE the world and M1 (NAV; later MIS)
-RRS_M3          equ 8           ; the THIRD: NAV's screens (SCR), beside NAV
-RRS_M4          equ 9           ; the FOURTH: STN, the view screens of the
+RRS_M3          equ 7           ; the THIRD: NAV's screens (SCR), beside NAV
+RRS_M4          equ 8           ; the FOURTH: STN, the view screens of the
                                 ; hold and the station (REGULUS-SPEC 19.13),
                                 ; named only by the rows HOLD and STATION
-RR_NSLOT        equ 10
+RR_NSLOT        equ 9
 
 ; THE SLOT IS ALSO THE LOADER'S READ BUFFER (apps/os88pinto.inc): the packed
 ; stream is read into the top of the slot and expanded down onto offset 0, so
@@ -865,7 +875,13 @@ RRSL_PODB       equ 26          ; 4: A LISTED POD PUT BACK (RR_ABI 104, REGULUS-
                                 ; ship returns to the pod's area; FLT's link
                                 ; takes it (rrsim pod_back, EVT_PODBACK) and
                                 ; writes 0
-RRSL_SIZE       equ 30
+RRSL_LOSS       equ 30          ; 20 bytes: WHAT A BREACH LOST (RR_ABI 106,
+                                ; REGULUS-SPEC 19.5.2, rrship.breach_note),
+                                ; NUL-ended - SCR's nv_breach writes it beside
+                                ; HULL BREACH, NAV's message line says it once
+                                ; that note has run out and writes a 0 at its
+                                ; first byte; 0 there: nothing to say
+RRSL_SIZE       equ 50
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
@@ -1260,11 +1276,10 @@ RRV_X1_TAP      equ 4           ; X1: AL = the tap (RRT_*), AH = the stage
                                 ;    counts since X1's previous tap returned,
                                 ;    less the sound service's; CX = the sound
                                 ;    service's counts (REGULUS-SPEC 9)
-RRV_X2_TAP      equ 4           ; X2: AL = the tap, AH = the stage
 RRV_M_TICK      equ 4           ; M1, M2: one tick of a mode module. AX = input
 RRV_M_FRAME     equ 5           ; M1, M2: draw
 
-; --- the taps (X1's and X2's RRV_*_TAP, AX) ----------------------------------
+; --- the taps (X1's RRV_X1_TAP, AX) ------------------------------------------
 RRT_TICK_IN     equ 0           ; before a tick's stages (the input is sampled)
 RRT_TICK_OUT    equ 1           ; after them
 RRT_STAGE       equ 2           ; 2 + n: after the n'th FRAME stage of the mode
@@ -1626,7 +1641,9 @@ RRDB_FRAMES     equ 12          ; dd frames presented
 RRDB_SPINE      equ 16          ; dw the spine's own data segment
 RRDB_SEGS       equ 18          ; RR_NSEG x dw: STATE, SCENE, COMPOSE, ...
 RRDB_SLOTSEG    equ 28          ; RR_NSLOT x dw: a slot's data segment, 0 empty
-RRDB_SLOTID     equ 48          ; RR_NSLOT x db: its occupant's RRM_*
+RRDB_SLOTID     equ 46          ; RR_NSLOT x db: its occupant's RRM_*; 55..57
+                                ;    spare (RR_ABI 107: slot X2 retired, and
+                                ;    nothing after the arrays moved)
 RRDB_FSXM       equ 58          ; db the FSXM_* mode, RRG_NOMODE outside
 RRDB_CROSS      equ 59          ; db boundary crossings, the last whole frame
 RRDB_NTICK      equ 60          ; db ticks the last frame caught up
@@ -1643,7 +1660,7 @@ RRDB_SRES       equ 76          ; dw rr_sres's offset: RR_NSLOT x db, by slot,
 RRDB_MDIR       equ 82          ; dw the module directory's offset: RRDB_NMOD rows
                                 ;    of db id, slot, part row, class (RRMC_*)
 RRDB_SIZE       equ 84
-%if RRDB_SLOTID != RRDB_SLOTSEG + 2 * RR_NSLOT || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT || RRDB_MDIR < RRDB_SRES + 2
+%if RRDB_SLOTID != RRDB_SLOTSEG + 2 * RR_NSLOT || RRDB_FSXM < RRDB_SLOTID + RR_NSLOT || RRDB_MDIR < RRDB_SRES + 2
  %error "rrabi: the debug block's slot arrays overlap their neighbours"
 %endif
 RR_SDUE_OFF     equ RR_DBG_OFF + RRDB_SIZE  ; dw right after the block: the
@@ -1744,13 +1761,14 @@ RRMT_SYS        equ 10          ; THE AWARD (rrgal META_*): merit a system
 RRMT_JUMP       equ 5           ;   visited, a lane crossed, a kill, and
 RRMT_KILL       equ 3           ;   REGULUS reached
 RRMT_WIN        equ 100
-%if RRDB_SLOTSEG != RRDB_SEGS + RR_NSEG * 2 || RRDB_SLOTID != RRDB_SLOTSEG + RR_NSLOT * 2 || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT
+%if RRDB_SLOTSEG != RRDB_SEGS + RR_NSEG * 2 || RRDB_SLOTID != RRDB_SLOTSEG + RR_NSLOT * 2 || RRDB_FSXM < RRDB_SLOTID + RR_NSLOT
  %error "rrabi: the debug block's arrays overlap"
 %endif
 
 RRDF_BRACKET    equ 1           ; inside the fullscreen bracket
 RRDF_DBG        equ 2           ; slot X1 is occupied: the taps are live
-RRDF_REC        equ 4           ; slot X2 is occupied
+                                ; (4 was RRDF_REC, slot X2 occupied: retired
+                                ;  with the slot, RR_ABI 107)
 RRDF_PM         equ 8           ; the bracket runs in protected mode
 RRDF_HOST       equ 16          ; the HOST drives the simulation: the loop
                                 ; runs no tick off the clock, RRMB_STEP does

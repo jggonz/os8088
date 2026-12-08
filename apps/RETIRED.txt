@@ -67,11 +67,6 @@ local      excitebike  # SPEC.md 102. A standalone game disk (make excitebikedis
                        # and committed, so it needs no user-supplied asset, but it is not
                        # on the standard images, the allapps floppy or the live media
                        # until the maintainer decides it should be (the game is complete).
-local      regulus     # docs/REGULUS-SPEC.md. Regulus Run, IN DEVELOPMENT (docs/plans/
-                       # REGULUS-PLAN.md 13): `make regulusdisk` builds REGULUS.O88 and
-                       # a disk of its own in the four geometries, and it stays on no
-                       # standard image, allapps floppy or live payload until Phase 1 is
-                       # playable and the owner decides. It needs no user-supplied asset.
 local      vbattle     # SPEC.md 126. Video Battle: an ENGINE whose battles are bundles
                        # (.VBT) - the owner's own, made from captured clips, are theirs and
                        # are never committed. `make vbattledisk` carries the package with

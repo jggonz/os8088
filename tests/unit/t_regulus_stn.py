@@ -583,6 +583,9 @@ def card(s):
     return bytes(s.mu.mem_read(CARD << 4, 0x10000))
 
 
+ENTERS = [0, 0]     # popups opened by ENTER, closed by ENTER
+
+
 def popups(s, v, form, tag, where, tab, st=None):
     """THE INVENTORY'S POPUP (19.18.14) on each of `where` (cells on the HOLD
     tab or SELL's grid, slots on PARTS): D opens rrship.inv_popup's panel or
@@ -596,18 +599,28 @@ def popups(s, v, form, tag, where, tab, st=None):
         want = RS.inv_popup(v, form, tab, cell=i if tab == 0 else None, cur=i, st=st)
         before = card(s)
         f0 = s.foot()
-        s.key("d")
+        # D, or ENTER where rrship.pop_opens says it opens too (the HOLD and
+        # PARTS tabs; on SELL's grid Enter sells, so never sent there)
+        ent = RS.pop_opens("ENTER", st is not None, tab) and n % 3 == 1
+        s.key("enter" if ent else "d")
         up = s.b("st_popu", 1)[0]
         if want is None:
-            ok &= check(up == 0 and card(s) == before, "%s: D on %d opened a popup for nothing" % (tag, i))
+            ok &= check(up == 0 and card(s) == before, "%s: %s on %d opened a popup for nothing"
+                        % (tag, "ENTER" if ent else "D", i))
             continue
+        ENTERS[0] += ent
         POPUPS[0] += 1
         rows = [s.row("st_cpop", W, r)[0] for r in range(RS.PANEL_ROWS)]
-        ok &= check(up == 1 and rows == want[1], "%s: D on %d: the popup %r, rrship %r" % (tag, i, rows, want[1]))
-        ok &= check(s.b("st_picon", 1)[0] == want[0], "%s: D on %d: the icon %d, rrship %d"
-                    % (tag, i, s.b("st_picon", 1)[0], want[0]))
+        kn = "ENTER" if ent else "D"
+        ok &= check(up == 1 and rows == want[1], "%s: %s on %d: the popup %r, rrship %r" % (tag, kn, i, rows, want[1]))
+        ok &= check(s.b("st_picon", 1)[0] == want[0], "%s: %s on %d: the icon %d, rrship %d"
+                    % (tag, kn, i, s.b("st_picon", 1)[0], want[0]))
         ok &= check(s.foot() == RS.foot(pop=True), "%s: the popup's foot %r" % (tag, s.foot()))
-        s.key("esc" if n & 1 else "d")
+        cl = ("esc", "d", "enter")[n % 3]
+        if cl == "enter" and not RS.pop_opens("ENTER", st is not None, tab):
+            cl = "esc"
+        ENTERS[1] += cl == "enter"
+        s.key(cl)
         after = card(s)
         bad = [a for a in range(len(before)) if before[a] != after[a] and (form == "herc" or a >= vs)]
         bad = [a for a in bad if form != "herc" or a < 0x8000]
@@ -1400,6 +1413,8 @@ def main():
           % tuple(REFUELS))
     print("t_regulus_stn: the inventory's popup %d times, %d closes put back every byte" % tuple(POPUPS))
     check(POPUPS[0] > 50, "the popup opened too rarely to say anything")
+    print("t_regulus_stn: ENTER opened the popup %d times and closed it %d" % tuple(ENTERS))
+    check(ENTERS[0] > 20 and ENTERS[1] > 20, "ENTER opened or closed the popup too rarely to say anything")
     check(REFUELS[1] > 20 and REFUELS[2] > 10, "REFUEL's page bought too little to say anything")
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",

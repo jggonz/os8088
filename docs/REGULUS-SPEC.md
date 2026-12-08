@@ -55,7 +55,7 @@ slot X1: section 16), which is loaded only when it is asked for, and
 ## 2. Memory: slots and budgets
 
 Everything is granted **once, at launch**, as the parts standard's carve
-(SPEC.md 20.12): ten slots and five shared segments (and the topic store,
+(SPEC.md 20.12): nine slots (ten until `RR_ABI` 107) and five shared segments (and the topic store,
 19.11.2, the table's last row; the module cache's rows until `RR_ABI` 70),
 every one an `OP_ZERO` row of the spine's part table, so launch
 reads no part and a refusal costs no disk and is said in a toast. After
@@ -66,30 +66,53 @@ launch the game asks the kernel for no memory. Rows, in order:
 | 0 | slot **V** - `VID` (and its alternates VP, VIDC) | derived | `RRS_V` |
 | 1 | slot **W2** - world renderer (`R3D`, four builds) | derived | `RRS_W2` |
 | 2 | slot **X1** - `DBG`, in a DEBUG package only (16; 1KB, `OP_ZERO`'s least, in a release one) | derived | `RRS_X1` |
-| 3 | slot **X2** - `REC` (not built: 1KB, `OP_ZERO`'s least) | derived | `RRS_X2` |
-| 4 | slot **W1** - world simulation (`FLT`) - THE FLIGHT HALF's block (7.6) | derived | `RRS_W1` |
-| 5 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
-| 6 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
-| 7 | slot **M1** - mode module (`SHL`); at a door, the scratch a DELTA's base is read into (7.5) - THE SHELL HALF's block (7.6) | derived | `RRS_M1` |
-| 8 | slot **S** - `SND` | derived | `RRS_S` |
-| 9 | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
-| 10 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
-| 11 | SCENE | 2 | `RRSEG_SCENE` |
-| 12 | COMPOSE | 16 | `RRSEG_COMPOSE` |
-| 13 | TABLES | 8 | `RRSEG_TABLES` |
-| 14 | MODELS | 45 (37 until `RR_ABI` 99, 11.6.2) | `RRSEG_MODELS` |
-| 15..21 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 22 in a debug package (16). (Row 15 was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49) | - | - |
+| 3 | slot **W1** - world simulation (`FLT`) - THE FLIGHT HALF's block (7.6) | derived | `RRS_W1` |
+| 4 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
+| 5 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
+| 6 | slot **M1** - mode module (`SHL`); at a door, the scratch a DELTA's base is read into (7.5) - THE SHELL HALF's block (7.6) | derived | `RRS_M1` |
+| 7 | slot **S** - `SND` | derived | `RRS_S` |
+| 8 | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
+| 9 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
+| 10 | SCENE | 2 | `RRSEG_SCENE` |
+| 11 | COMPOSE | 16 | `RRSEG_COMPOSE` |
+| 12 | TABLES | 8 | `RRSEG_TABLES` |
+| 13 | MODELS | 45 (37 until `RR_ABI` 99, 11.6.2) | `RRSEG_MODELS` |
+| 14..20 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 21 in a debug package (16). (The first was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49) | - | - |
 | next two | THE GROUPS (7.6, `RR_ABI` 87), `OP_SEG, OP_LAZY \| OP_SELF`, PLAIN: the flight half (FLT, NAV, SCR as a delta against NAV, the TEXT, the ART) and the shell half (SHL, SND, STN, the PROPS, the four TOPICS), a read each. (Until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
 | next two | the cockpit composers (13.2.1), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into THE COMPOSER'S HOME at the door | - | - |
 | next | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
 | last | THE COMPOSER'S HOME (13.2.1, `RR_ABI` 87), `OP_SEG, OP_ZERO`: the larger composer and its bss | derived | `RR_CK_KB` |
 
-Slots M2, M3 and M4 are the last slots (numbers 7, 8 and 9) so that no
-other slot's number moved when each arrived; the shared segments follow the
+Slots M2, M3 and M4 are the last slots (numbers 6, 7 and 8; 7, 8 and 9
+until `RR_ABI` 107, below) so that no other slot's number moved when each
+arrived; the shared segments follow the
 slots in the part table (and moved a row each time: no module names a row).
 **Since `RR_ABI` 87 a slot's ROW is not its number**: the carve lays each
 group's slots side by side (7.6: W1 M2 M3, then M1 S M4), and the spine's
 `rr_srow` maps a slot to its row (`rrbudget.py`'s `CARVE`).
+
+**`RR_ABI` 107 (built as 104): slot X2 RETIRED** (Q69; the owner: *"unused 1kb is 1kb
+back - so worth doing."*). X2 was reserved at `RR_ABI` 1 for `REC`, a
+black-box recorder module; it was never built (the black box is FLT's ring
+and SHL's F9, 15.4) and cost `OP_ZERO`'s least, 1KB, of the launch claim
+for nothing. The slot, its carve row, `RRM_REC` (module id 7, now unused),
+`RRV_X2_TAP`, `RRDF_REC` (flag 4, now unused) and the spine's call of X2's
+tap are gone. **M2, M3 and M4 keep their NAMES and move down a number**
+(7, 8, 9 -> 6, 7, 8; `RR_NSLOT` 10 -> 9): a module carries its slot as
+`RRS_*`, the tools name slots by `SLOT_NAMES` and `CARVE`, and the debug
+block by `RR_NSLOT`, so renumbering is the change that leaves nothing
+behind it - keeping the numbers would have left a hole every slot table
+and loop would have to step over. The carve's rows after X1 move up one
+(the shared segments 9..13, the alternates from 14), and the debug block's
+`RRDB_SLOTID` moves 48 -> 46 with 55..57 spare, so nothing after the arrays
+moves (section 9). MEASURED, `make regulus`, the same tree before and
+after: **the launch claim 367 -> 366KB and claim + spine 385 -> 384KB of
+the 454KB ceiling, 70KB of headroom**; the spine's image 12,366 -> 12,310
+bytes (-56: the X2 tap's call and its flag, 47; a byte of each of the nine
+mode rows' occupants - a row names its modules BY SLOT NUMBER, `RR_NSLOT`
+bytes, and `RR_OCC` now fails the assembly on a row of the wrong length)
+and its bss 5,397 -> 5,387 (-10:
+the slot arrays a slot shorter). A debug package (`make regulusdebug`): 369KB.
 
 **`RR_ABI` 87** (7.6, 13.2.1): the launch claim **283 -> 297KB** and claim +
 spine **300 -> 314KB of the 454KB ceiling**, 140KB of headroom (MEASURED,
@@ -134,7 +157,8 @@ of time."* So no number in the layout is a budget somebody keeps:
   is the carve's own unit (an `OP_ZERO` row is whole KB), so the margin is
   the rounding and nothing more - 0 to 1,023 bytes, and an edit that
   crosses no KB line does not even reassemble the spine. A slot no module
-  is built for (X2) is 1KB, `OP_ZERO`'s least. `tools/rrbudget.py --emit`
+  is built for (X1 in a release package; X2 until it was retired, `RR_ABI`
+  104) is 1KB, `OP_ZERO`'s least. `tools/rrbudget.py --emit`
   reads the modules' headers and writes `build/rrgen/rrlayout.inc`
   (`RRS_*_KB`), only when it changes; **only the spine includes it**. No
   module may depend on its own slot's size (rule: a module reaches nothing
@@ -173,7 +197,7 @@ growth (220KB of them at `RR_ABI` 31, every one 30-40% idle; the re-tunes of
 
 ### 2.2 The table, and the memory map (`make regulus`, `RR_ABI` 34)
 
-*The tables below are `RR_ABI` 34's. Since then 11.3.3's true perspective
+*The tables below are `RR_ABI` 34's (slot X2 was retired at `RR_ABI` 107). Since then 11.3.3's true perspective
 grew R3D and `RR_ABI` 36 made it resident (7.4): today `make regulus`
 prints slot W2 35KB (R3DK 35,647 bytes, the largest), slots 140KB, the
 cache 38 + 1KB, and **a launch claim of 243KB + the spine's 10 = 253KB of
@@ -453,7 +477,7 @@ whichever module occupies the slot answers them.
 | S | `RRV_S_HUSH` 5 | - | every voice keyed off now: a gap the spine cannot service through follows (section 14.2) |
 | W1 | `RRV_W1_OPTS` 6 | - | the options record changed: apply it (5.4) |
 | S | `RRV_S_OPTS` 6 | - | the same, SND's |
-| X1, X2 | `RRV_X1_TAP`, `RRV_X2_TAP` 4 | AL = an `RRT_*`, AH = the stage (section 9) | - |
+| X1 | `RRV_X1_TAP` 4 | AL = an `RRT_*`, AH = the stage (section 9) | - |
 
 Every verb the frame loop calls also receives **DX = the tick counter (low
 word) and CX = the frame counter (low word)**.
@@ -2271,7 +2295,7 @@ slack (the group's end up to 511 bytes below the block's), holds the
 block's rows together in the carve (`CARVE`, the spine's `rr_srow`), the
 group's modules to the directory's rows that name its part, and its bytes
 to its block (until `RR_ABI` 91 to one read as well, 64,513 bytes: 7.6.6
-lifted that). **The carve's slot rows are reordered for it** (V, W2, X1, X2, then
+lifted that). **The carve's slot rows are reordered for it** (V, W2, X1 - and X2 until `RR_ABI` 107 - then
 W1 M2 M3, then M1 S M4): slot NUMBERS are unchanged (modules carry theirs),
 `rr_segs` maps a slot to its row through `rr_srow`.
 
@@ -2773,12 +2797,12 @@ window with no symbol map.
 | offset | field |
 |---|---|
 | 0 | db `'RRDB'` |
-| 4 `RRDB_ABI`, 5 `RRDB_MODE`, 6 `RRDB_FLAGS`, 7 `RRDB_ERR` | db; flags are `RRDF_BRACKET` 1, `RRDF_DBG` 2, `RRDF_REC` 4, `RRDF_PM` 8, `RRDF_HOST` 16, `RRDF_RESUME` 32 (a return door's loads: 7.4); the error is the last `RRE_*` |
+| 4 `RRDB_ABI`, 5 `RRDB_MODE`, 6 `RRDB_FLAGS`, 7 `RRDB_ERR` | db; flags are `RRDF_BRACKET` 1, `RRDF_DBG` 2, 4 unused (`RRDF_REC` until `RR_ABI` 107), `RRDF_PM` 8, `RRDF_HOST` 16, `RRDF_RESUME` 32 (a return door's loads: 7.4); the error is the last `RRE_*` |
 | 8 `RRDB_TICKS`, 12 `RRDB_FRAMES` | dd, since the bracket began |
 | 16 `RRDB_SPINE` | dw the spine's data segment |
 | 18 `RRDB_SEGS` | 5 x dw: STATE, SCENE, COMPOSE, TABLES, MODELS |
-| 28 `RRDB_SLOTSEG` | `RR_NSLOT` (10) x dw: a slot's data segment, 0 when empty |
-| 48 `RRDB_SLOTID` | 10 x db: its occupant's id |
+| 28 `RRDB_SLOTSEG` | `RR_NSLOT` (9) x dw: a slot's data segment, 0 when empty |
+| 46 `RRDB_SLOTID` | 9 x db: its occupant's id; 55..57 spare (`RR_ABI` 107: slot X2 retired, nothing after it moved) |
 | 58 `RRDB_FSXM` | db the mode, FFh outside the bracket |
 | 59 `RRDB_CROSS`, 60 `RRDB_NTICK` | db: crossings and ticks of the last frame |
 | 61 `RRDB_NMOD` | db rows of the module directory |
@@ -2790,7 +2814,8 @@ window with no symbol map.
 | 82 `RRDB_MDIR` | dw the module directory's offset (7.1) |
 
 (`RR_ABI` 17 renumbered everything from `RRDB_SLOTID` on for the ninth
-slot and `RR_ABI` 39 for the tenth; `rrabi.inc` fails the assembly when the
+slot and `RR_ABI` 39 for the tenth; `RR_ABI` 107 moved `RRDB_SLOTID` back
+two for the ninth again and left the rest; `rrabi.inc` fails the assembly when the
 arrays overlap the fields after them. Host tools read the offsets from
 `rrabi.inc`, never a number.)
 
@@ -2800,11 +2825,11 @@ sound service point has not yet taken (section 14.2). The hook adds to it;
 the service point zeroes it; a module reads it (`RR_SNDPOLL`) and never
 writes it.
 
-**Taps.** While slot X1 or X2 is occupied the loop calls their tap verb with
+**Taps.** While slot X1 is occupied the loop calls its tap verb with
 AL = `RRT_TICK_IN` 0, `RRT_TICK_OUT` 1, `RRT_STAGE` + i (2..) after the i'th
 frame stage, `RRT_FRAME_END` 15, and AH = the stage just run, `slot << 4 |
-verb`, after a stage (0 for the other taps). With both empty a tap is a test
-and a not-taken branch.
+verb`, after a stage (0 for the other taps). With X1 empty a tap is a test
+and a not-taken branch. (Slot X2's tap went with the slot, `RR_ABI` 107.)
 
 **The clock.** While X1 is occupied the spine TIMES the loop for it. The rate
 hook counts its periods into a word of its own, and `rr_clock` makes a 32-bit
@@ -2859,8 +2884,30 @@ return door when there is one), and the same from a shell.
 `make regulus` assembles the spine and each module separately, runs
 `tools/rrbudget.py`, and stitches `build/regulus.o88` with
 `tools/os88pkg.py --part`, compressed. `make regulusdisk` puts it on a disk
-of its own in the four geometries (`build/regulus{,720,120,360}.img`). The
-package is on demand: it is not in `all` and on no shipped disk.
+of its own in the four geometries (`build/regulus{,720,120,360}.img`).
+
+**The disks SHIP** (Q70, the owner, 2026-12-08: *"We won't merge until
+we're done (to integration), so it can be 'shipped' now."*): the four
+images are `$(SHIPIMGS)` members (`REGULUSIMG*`), so a plain `make` builds
+the game and every gate that walks the shipped images walks them
+(`t_image`, `t_diskverify`, `t_noovl`, `t_retired`, `t_stik`, `t_volsig`;
+`t_canary` and `t_blobruns` are about bootable volumes and do not list a
+data disk), `regulus` is off `apps/RETIRED.txt` (it was `local`), and
+`REGULUS.O88` rides the LIVE media in `REGULUS/` (`$(LIVEPKGARGS)`,
+Byteopoly's precedent, SPEC.md 80.6 - `t_livefull` requires every shipped
+package there). **The Setup catalog and the release zip** (Q121, the owner:
+*"We won't merge till its ready so you can fill these in"*): the release
+packer's inventory (`.claude/skills/release-os8088/mkzip.py`, `ITEMS`, group
+`progs`, required, `PROGRAMS/REGULUS/REGUL{144,120,720,360}.IMG`) names the
+four disks, and `tools/os88setupcat.py` reads that same inventory into each
+geometry's `SETUP.CAT` (the Makefile's `setup_catalog` lines list the images
+so they are built first), so Setup offers `Regulus Run` on all four Setup
+disks; Imager writes whole media and lists no per-program disk. **Not**: the
+everything floppies (`$(ALLAPPSARGS)`; the owner: *"No, this is going to be
+350ishk on its own"*) and the Install manual (*"We can fill in the manual
+when we get closer to release"*). The cost: about 40 s of serial build on a cold tree
+(`make regulus regulusdisk` from nothing, measured), none on a warm one;
+the fast tier walks four more data images.
 
 ## 11. SCENE and the renderer (R3D)
 
@@ -7792,7 +7839,8 @@ scan up, in the line's own colour. The readout's own `MSL!` (WARN) and
 7. `ENERGY LOW`, `TARGET SHIELDS DOWN`, `TARGET RUNNING`, `CONTACT FADING`.
 
 A note that runs out while the warning stands is not seen (its 24 frames
-pass under it); a COMM line keeps its own clock. **The line comes back
+pass under it); a COMM line keeps its own clock. (A breach's two notes,
+HULL BREACH and what it lost, 19.5.2, are both item 3.) **The line comes back
 without a redraw of anything else**: `TS_MSG` is keyed by its message (the
 NOTE's and a COMM's by their serials too), so when the warning goes, the key
 is the covered line's again and `vid_text` draws the cells that differ.
@@ -8904,7 +8952,7 @@ spine mode requests.
 | 9 | `PANEL` | - | `M3.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.PRESENT` | `KEYS`, `KEYM3` | `system`, not restarted (`combat` mid-fight) |
 
 **Occupants.** Rows 0-4 (a Skirmish's) name VID, FLT, R3D, SHL and SND and
-leave slots X1, X2, M2 and M3 as they are: a Skirmish never names NAV or
+leave slots X1, M2 and M3 as they are: a Skirmish never names NAV or
 its screens, so it never loads them and never runs a stage of them. Rows
 5-9 (a system's) name the same five, NAV in slot M2 and its screens (SCR,
 17.21) in slot M3. Every row names every module a flight
@@ -9979,7 +10027,7 @@ is binding; the figures are MEASURED where they say so.
 | the face | **one picture filling the content box**, the name and `PRESS ENTER` part of it; no button, no text drawn by the package | the brief: *"just a piece of art, and a key"* |
 | the model | Bounce Bonanza's window (the `bounce-bonanza` branch: its window section, numbered 142.26 there, and `tools/bzwinart.py`): pictures generated by a host program from the game's own assets, one blit each, a SHORT and a TALL aspect, the window a FIXED size (`OSAPI_WM_PREFER`, no `WF_SIZABLE`), `WF_OWNBG`, the art out of play's memory. **What differs**: Bounce's pictures are 1bpp everywhere and live in its shell PART (code and art, far-called); Regulus Run's VGA/EGA picture is **colour** (four planes, `OSAPI_GFX_BLITP`) and its pictures are DATA parts read into a claim of the window's, drawn by the spine | the owner asked for colour on the colour cards; the spine has no far-called shell part, and three data parts cost no code selector on kern_mega |
 | the keys | **Enter** and the Game menu's **Fly** as before; **a click** - a press and its release inside the content (`WC_ONMOUSEUP`) - is Enter | the brief: *"a key to enter the game"*; *"or a click"* |
-| the About | the slot (SPEC.md 12.2) as before: the About text, now WHITE on BLACK and the whole content (`rr_tface`), until a key or a click | kept; the black ground is the picture's |
+| the About | **the system's About CARD** (SPEC.md 12.2, 20.5.1: `os88ui_about`, as Minesweeper's - `OS88UI_ABOUT`, `OS88UI_NOBTN`, `OS88UI_ABPACK`), centred over the picture: `Regulus Run` / `A space combat game` / `for os8088` / - / `Contributed by Elendilon`; drawn by the slot's handler and again LAST by a paint while it is up, taken down by a key or a click (the paint puts the picture back) | the owner, Q143: *"Yes, about card to its normal spot. 'Contributed by Elendilon'"*. Until then (`RR_ABI` 105's tree) it was the package's own page: five lines WHITE on BLACK over the whole content (`rr_tface`), the keys among them |
 | no picture | no room for its claim, its read failed (the disk out), its bytes refused, or the blit refused (a window across two displays): the **bare face**, `Regulus Run` / `Press Enter to fly` on black - the same `rr_tface` | a face always; Enter always works |
 | where the art lives | three **lazy parts** (`OP_ASSET`, `OP_LAZY \| OP_COMP \| OP_SELF`, rows `RR_ROW_WT` + 0..2), ONE read into a claim of the WINDOW'S (`OSAPI_MEM_P`), held while the window is up, **given back at the door** before anything else (`rr_fly`'s first call) and read again by the first paint after the bracket | not resident during play; the launch claim (2) does not carry it |
 
@@ -10077,6 +10125,19 @@ calls); it is paid at the window's first paint and at each return to it,
 never inside a bracket. The VGA's blit is BLITP's bytes and nothing else
 (SPEC.md 5.4.3): 30KB of planes through four map masks.
 
+#### 15.11.5.1 The owner's answers (Q140-Q143, 2026-12-08)
+
+Picture **A** stays; the **colour** picture stays (*"the VGA color picture
+will be an option to drop"* if the space is needed later: the TALL mono
+picture then serves VGA and EGA too, about 2KB of disk and 23KB of the
+window's claim less); the picture is **not held** across the game (given
+back at the door, read again after it, as built). The About is the system's
+card (15.11.1). **The card's bytes**: the spine's image 13,042 -> 13,184
+(+142: os88ui.inc's card, about 300 bytes with its packed line walker,
+against the 135 bytes of the old page's text and its branch) - the move
+COSTS spine bytes rather than returning any, because the old page reused the
+bare face's `rr_tface` and the card is shared code the spine did not carry.
+
 #### 15.11.6 kern_mega
 
 The claim is an ordinary package claim (`OS88_HIGHMEM`: above 1MB where the
@@ -10140,7 +10201,7 @@ its mode: `HERC`, `CGA`, and for mode 0Dh `VGA` (`RRGF_VGA`) or `EGA`.
 | 2, 3 | THE STAGES, in thousands of 4.77 MHz cycles a frame (PIT counts x 4), over the window: `SIM` (every tick of the frame), each FRAME stage by name (`W1F`, `W2D`, `V.P`, `M1F`, `V.H`: slot and verb), `SND` (the service point), `SPN` (the spine, the requests and the WAIT for a rate period: a machine with time to spare shows it here) |
 | 4 | the last checkpoint: `CRC` and the tick it is of, the checkpoints so far, the boundary crossings of the last frame, and DBG's own share of the window (`RRI_TDBG`) |
 | 5 | the black box (12.3): records used of 1,024, ticks recorded, `T0`, checkpoints in the segment, `F` full and `M` a mid-fight segment |
-| 6 | the slots: each occupant's image + bss in KB (`-` empty); X2 is left out (REC is not built, and eight slots do not fit 40 cells) |
+| 6 | the slots: each occupant's image + bss in KB (`-` empty); X1 (DBG itself) and M4 are left out (nine slots do not fit 40 cells) |
 
 ### 16.2 What it reads
 
@@ -16420,8 +16481,8 @@ marked in the ship record's `hdmg` and `brk` counts the thresholds taken.
 publishes a hull below a threshold (in a run only; Skirmish has no hold):
 SCR changes the hold and the ship record, writes the derived block through
 `RRSL_PSTAT`, and FLT records `EVT_PSTAT` (19.8), so a recording replays
-the mass change without the hold. The NOTE says `HULL BREACH - 4 ORE
-LOST`; the inventory draws a breached cell as a checker hatch with `DMG`.
+the mass change without the hold. The NOTE says `HULL BREACH`, then `4 ORE
+LOST` (19.5.2); the inventory draws a breached cell as a checker hatch with `DMG`.
 
 **Repair** (`rrship.repair`): the station's REPAIR buys hull points at
 `REPAIR_HULL_CR` 2 credits each, as many as the credits buy, then, once
@@ -16437,8 +16498,8 @@ credits** - which is what makes armour (19.2) worth flying.
 holds no request FLT has not taken: a section lost empties its cell, sets
 its `hdmg` bit and counts in `brk`; any lost - `RRSL_PSTAT` 2 (FLT re-derives
 the load with `rd_derive` and records `EVT_PSTAT`) and NAV's note 13 `HULL
-BREACH` (the 20-cell line has no room for `- 4 ORE LOST`; the inventory
-shows the `DMG` cell). A breached section is chosen among the usable
+BREACH` (the 20-cell line has no room for `- 4 ORE LOST`: since 19.5.2 the
+loss is a second note after it; the inventory shows the `DMG` cell). A breached section is chosen among the usable
 unbreached cells, empty or not (Q3's recommendation). The tick is unchanged:
 `RR_SIMVER` stays 33 - the recording carries the `EVT_PSTAT`.
 `tests/regulus/breach-wren-gunship-s1.rrc` (`rrship.breach_flight`: a laden
@@ -16446,6 +16507,57 @@ WREN in a fight the passive bot loses; an empty section at the first
 threshold, the ORE's at the second) and its red arm (`BREACH_RULE` off: the
 flight differs); the row `regulus-pod`'s second half pokes the hull under
 each threshold on three adapters. SCR +~230 bytes.
+
+#### 19.5.2 What the breach lost, said after it (`RR_ABI` 106, built as 103, Q65, 2026-12-08)
+
+The owner (Q65, *"the breach note cannot say what was lost"*): *"Flash
+breach, then flash what was lost longer?"* So the message line says **two
+notes in turn**: `HULL BREACH` for **1 s**, then **what it lost** for **4
+s** (the owner, Q120: *"Do 1s for hull breach, 4s for the cargo lost. That
+is plenty of time to read it. And other messages may come in anyway - if
+they are losing cargo, they are in a fight."*). In the simulation's ticks
+(36.41 a second, `RR_RATE_DIV`; `rrnav.TICK_HZ`) that is
+`rrnav.NOTE_BREACH_T` **36** and `NOTE_LOST_T` **146** - against every other
+refusal's and event's `NOTE_T` 110 (3 s). (Built first as 40 and 220,
+first guesses.) The loss is `rrship.breach_note` of `breach_run`'s list:
+
+- one section with a stack: **`4 ORE LOST`** - the count and the item's
+  3-letter LABEL (the pod scan's word, 17.12.3; an upgraded instance its
+  bare item's), at most `10 MED LOST`;
+- one empty section: **`EMPTY SECTION LOST`**;
+- both thresholds in one frame (a hit that takes the hull past two
+  thirds and one third at once): **`2 SECTIONS LOST`**.
+
+**Who makes it.** SCR's `nv_breach` keeps the lost cell's word
+(`nv_brloss`) and counts the sections (`nv_brlost`); `nv_brnote` writes the
+text, NUL-ended, into the link's new **`RRSL_LOSS`** (20 bytes at 30, after
+`RRSL_PODB`; `RRSL_SIZE` 30 -> 50: SCR holds the labels, `rl_ilab`, and NAV does not),
+beside `NVRF_BREACH` as before. NAV's line gives each timed note its
+length (`NV_NOTEBT`, `NV_NOTELT`, `NV_NOTET`), and when nothing timed
+stands - HULL BREACH run out, or anything that took the line from it run
+out too - and no save note holds it, says the link's text as a refusal of
+its own, **`NVRF_LOST`** (22, after `NVRF_SCANJAM`; silent: the cues stop at 7), and writes a 0
+at `RRSL_LOSS`'s first byte: said once. A fresh flight's INIT clears the
+link (SCR, as for every request), so a loss never outlives its flight.
+
+**The priorities** are 13.3.5's and are unchanged: both notes are the mode
+module's NOTE (its item 3) - the missile warning and a utility note still
+cover them, and a note that runs out under the warning is not seen (the
+loss included). Within NAV, a newer refusal replaces either phase; the
+loss still waits its turn behind it, because it is taken from the link
+only when nothing timed stands.
+
+**Bytes** (as built, against `RR_ABI` 102's tree): NAV's image 23,176 (+49: the three lengths, the link's read and
+its copy; `NVRF_LOST`'s empty text one), SCR's 21,560 (+146:
+`nv_brnote` and its three words, `nv_breach` keeping the word) and its bss
++2 (`nv_brloss`; the text is made in `nv_dbuf`, a draw's row scratch);
+slots M2 and M3 unchanged at 23KB each. Checked by `t_regulus_drop`
+(`nv_brnote` against `rrship.breach_note` for every item and count, an
+empty section and two; red arm: the labels blanked) and the row
+`regulus-pod`, whose breach half now waits for the loss on the line and
+times both phases against `NOTE_BREACH_T` and `NOTE_LOST_T` (20 ticks'
+slack) on CGA, a lone Hercules and the XT's VGA. A note's END is its serial gone
+(`RRSI_NOTE` 0: NAV's `nv_nclr` leaves the text), not its text changed.
 
 ### 19.6 The RUN block v3 and the ship record v3 (amends 18.17, 18.22)
 
@@ -19188,6 +19300,15 @@ It works on:
   (SHIELD, PLANT, DRIVE, ARMOUR), or `NO WEAPON FITTED`;
 - not the SHIP tab (no cursor) nor the station's menu, market or OUTFIT
   (they have the panel already): D does nothing there.
+
+**Enter opens it too** on the inventory's HOLD and PARTS tabs, in flight and
+docked (the owner, 2026-12-08: *"enter on an item in the hold should show
+it. You don't need a keyhint for that."*) - and with the popup up, Enter
+there closes it as D does. On the station's SELL grid Enter SELLS, as it
+always has (with the popup up it closes it and sells). `rrship.pop_opens`
+is the rule (`POP_ENTER`, the tabs); STN's `st_popk` answers it for D and
+Enter both, 11 bytes of STN's image (37,124 -> 37,135). No key line names
+Enter: the key lines below are unchanged.
 
 **The panel** is 19.18.13's, word for word (`item_panel`, ctx `'inv'`: the
 rounds as a hold cell's, the last line `IN THE HOLD n`; in flight a good

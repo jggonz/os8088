@@ -83,6 +83,7 @@ SHIPPED = ("os8088.img", "os8088-720.img", "os8088-360.img", "os8088-120.img",
            "small360.img", "small720.img",
            "win16.img", "win16-120.img", "win16-720.img", "win16-360.img",
            "arcrel.img", "arcrel120.img", "arcrel720.img", "arcrel360.img",
+           "regulus.img", "regulus120.img", "regulus720.img", "regulus360.img",
            # the debug disks (SPEC.md 127), shipped in the release zip
            "debug-sound.img", "debug-sound-120.img", "debug-sound-720.img",
            "debug-sound-360.img",
