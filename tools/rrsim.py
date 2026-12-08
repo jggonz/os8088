@@ -5199,9 +5199,22 @@ FL_DOTN = 4
 FL_DOTT = 8
 FL_SPRAY = [(0, 0), (-4, -2), (4, -2), (-3, 2), (3, 2)]
 FL_BURSTT = 4
-FL_BEAMFAR = 4096               # hu: how far a missed enemy beam is drawn
+# THE TRACERS' LOOK (REGULUS-SPEC 12.7.10.3, the owner 2026-12-08: "Cyan plus
+# streak on CGA, streak on Hercules looks best"): every dot is drawn in
+# INK_DOT (rrtables INK_TRACER: cyan on CGA where the beams' ink is white;
+# the beams' own cyan on mode 0Dh, lit on Hercules) and, on a card that is
+# not planar16, as a STREAK - a line from the dot back along its travel, an
+# eighth of the path long: head - ((target - mount) SAR 3) on each axis (a
+# spray's five dots one vector, the spray centre's). A vector of 0, 0 - and
+# mode 0Dh, where the owner kept the dots - is the 2-pixel dot
+RRF_1BPP, RRF_2BPP, RRF_PLANAR16 = 1, 2, 4      # rrabi.inc RRG_FMT
+FL_STREAK = 3                   # the streak: the path SAR 3
+TRACER_STREAK = True            # (red arms' switches: regulusframe)
+TRACER_INK = True
+FL_BEAMFAR = 4096              # hu: how far a missed enemy beam is drawn
 FL_ZN = 16                      # ...or to the plane z = 16, coming at you
 INK_X, INK_PB, INK_EB, INK_FL = 0 * 8 + 7, 10 * 8 + 0, 4 * 8 + 0, 8 * 8 + 7
+INK_DOT = RT.INK_TRACER         # 10 * 8 + 1: the guns' tracers (12.7.10.3)
 RRMK_MSL, RRMK_FLARE, RRMK_ENEMY = 1, 2, 0x80
 # the comm codes (RRCM_*, 1..), in their priority order: the first that
 # happened since the last packet is published
@@ -5635,10 +5648,20 @@ class FrameState:
         self.unote = self.unoten = 0    # ...the utility NOTE, frames it is held
 
 
-def frame_dots(st, fev, fs, g, add):
+def frame_dots(st, fev, fs, g, add, fmt=RRF_2BPP):
     """THE GUNS' DOTS (RR_SIMVER 28): age the live dots and the burst, take
-    the shots fired since the last packet, draw them (add: the lines)."""
+    the shots fired since the last packet, draw them (add: the lines) - each
+    a STREAK on a card whose RRG_FMT (fmt) is not planar16 (12.7.10.3)."""
     vw, vh = g[0], g[1]
+    ink = INK_DOT if TRACER_INK else INK_PB
+    streak = TRACER_STREAK and fmt != RRF_PLANAR16
+
+    def dot(x, y, vx, vy):
+        sx, sy = (vx >> FL_STREAK, vy >> FL_STREAK) if streak else (0, 0)
+        if sx or sy:
+            add([x - sx, y - sy, x, y], ink)
+        else:
+            add([x, y, x + 1, y], ink)
     dt = min(255, (st.tick - fs.dtick) & 0xFFFF)
     fs.dtick = st.tick
     for d in fs.dots:
@@ -5680,14 +5703,14 @@ def frame_dots(st, fev, fs, g, add):
         k = (a >> 1) + 1
         x = mx + (w16((tx - mx) * k) >> 2)
         y = vh - 1 + (w16((ty - vh + 1) * k) >> 2)
-        add([x, y, x + 1, y], INK_PB)
+        dot(x, y, tx - mx, ty - vh + 1)
     if fs.burst != 0xFF:
         b = (fs.burst >> 1) + 1
         tx, ty = target(fs.bhit)
         x = (vw >> 1) + (w16((tx - (vw >> 1)) * b) >> 2)
         y = vh - 1 + (w16((ty - vh + 1) * b) >> 2)
         for dx, dy in FL_SPRAY:
-            add([x + dx * b, y + dy * b, x + dx * b + 1, y + dy * b], INK_PB)
+            dot(x + dx * b, y + dy * b, tx - (vw >> 1), ty - vh + 1)
 
 
 RRGA_NONE, RRGA_JMP, RRGA_DRW, RRGA_HOT, RRGA_HOTL, RRGA_CHG = range(6)   # rrabi.inc
@@ -5815,10 +5838,11 @@ def frame_util(st, fs):
     return lamps, fs.unote
 
 
-def frame_publish(st, fev, fev2, fs, g, mklines=False):
+def frame_publish(st, fev, fev2, fs, g, mklines=False, fmt=RRF_2BPP):
     """-> dict(lines, marks, flash, sx): what FRAME writes from the state
     after the ticks since the last packet, whose events ORed are fev and
-    fev2; fs is the FrameState it carries (mutated)."""
+    fev2; fs is the FrameState it carries (mutated). fmt: the card's
+    RRG_FMT, which only the guns' tracers read (a streak or a dot, 12.7.10.3)"""
     vw, vh = g[0], g[1]
     x0, y0 = vw >> 1, vh >> 1
     ps, es = st.pstat, st.estat
@@ -5870,7 +5894,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
                 else:
                     t = list(frame_ebeam(st, e, g))
                 add(list(e) + t, INK_EB)
-        frame_dots(st, fev, fs, g, add)
+        frame_dots(st, fev, fs, g, add, fmt)
     # RR_SIMVER 10: the explosions, the fields and the player's death burst
     pdie = frame_things(st, fs, fev, g, add, marks, fields) if vw else False
     # the flashes (the hull of a ship just killed: white; the player's

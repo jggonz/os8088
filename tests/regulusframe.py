@@ -125,15 +125,17 @@ def lstoff(label):
 
 
 def geometry(m, p):
-    """(view w, view h, fx, fy) as the spine handed them to FLT: the RRG
-    record in FLT's own context block (slot W1's module, RRH_CTX)."""
+    """((view w, view h, fx, fy), RRG_FMT) as the spine handed them to FLT:
+    the RRG record in FLT's own context block (slot W1's module, RRH_CTX).
+    The format is what the guns' tracers read: a streak, or on planar16 a
+    dot (REGULUS-SPEC 12.7.10.3)."""
     def rd(mm):
         seg = p.block()["slots"]["W1"][0]
         ctx = struct.unpack("<H", bytes(mm.read((seg << 4) + K["RRH_CTX"], 2)))[0]
         return bytes(mm.read((seg << 4) + ctx + K["RRC_GEOM"], K["RRG_SIZE"]))
     g = M.heap_read(m, rd, "FLT's context block")
-    return tuple(struct.unpack_from("<H", g, K[n])[0]
-                 for n in ("RRG_VW", "RRG_VH", "RRG_FX", "RRG_FY"))
+    return (tuple(struct.unpack_from("<H", g, K[n])[0]
+                  for n in ("RRG_VW", "RRG_VH", "RRG_FX", "RRG_FY")), g[K["RRG_FMT"]])
 
 
 def compare(sc, out, bd=None, seen=None):
@@ -204,9 +206,11 @@ def compare(sc, out, bd=None, seen=None):
 POKE_AT = 30                    # (A4) a frame: a "jam" fight's raider hurt to
                                 # a third (it flees, the bot jams it), a
                                 # "mantle" fight's shields 0 (the bot's MANTLE)
-ARMS = ("HEAT_ONE", "THISTLE_SPRAY", "LAMP_RULE", "UNOTE_RULE")   # (A4's red
-                                # arms: frame_publish with each rule out, on
-                                # the same block, must part from the guest's)
+ARMS = ("HEAT_ONE", "THISTLE_SPRAY", "LAMP_RULE", "UNOTE_RULE",   # (A4's red
+        "TRACER_STREAK", "TRACER_INK")  # arms: frame_publish with each rule
+                                # out, on the same block, must part from the
+                                # guest's; the tracers' two, 12.7.10.3: the
+                                # streak's only off mode 0Dh, which keeps dots)
 
 
 def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, mode=None):
@@ -228,7 +232,7 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, mode=None):
     r = p.command("load", K["RRM_FLT"])        # INIT afresh: the scenario, and
     if not check(r[0] == 0, "%s: RRMB_LOAD FLT answered %04X" % (tag, r[0])):
         return None                            # a fresh FrameState
-    g = geometry(m, p)
+    g, gfmt = geometry(m, p)
     mb = (spine << 4) + K["RR_DBG_OFF"]
     fit = pl if S.player_fit(pl) else None
     ref = S.new_state(S.player_fit(pl)[0].upper() if fit else pl, en, seed)
@@ -263,7 +267,7 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, mode=None):
                           "%d (guest %02X, rrsim %02X)" % (what, f, ref.tick, i,
                                                            st[i], want[i]))
                     return None
-                out = S.frame_publish(ref, fev, fev2, fs, g)
+                out = S.frame_publish(ref, fev, fev2, fs, g, fmt=gfmt)
                 errs = compare(sc, out, S.area_packet(area, [ref.WX, ref.WY, ref.WZ])[0],
                                seen)
                 if errs:
@@ -280,7 +284,7 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, mode=None):
                 for a, f2 in afs.items():   # (A4) each rule out: the same
                     setattr(S, a, False)    # block, its own FrameState
                     try:
-                        o2 = S.frame_publish(ref, fev, fev2, f2, g)
+                        o2 = S.frame_publish(ref, fev, fev2, f2, g, fmt=gfmt)
                     finally:
                         setattr(S, a, True)
                     if o2["lines"] != out["lines"] or o2["sx"] != out["sx"]:
@@ -419,8 +423,11 @@ def one(tag, machine):
         for pl, en, seed, weak, area, *mode in FIGHTS:
             if fight(m, p, tag, pl, en, seed, seen, weak, area, *mode) is None:
                 return
+        want = [k for k in WANT if not (tag == "vga" and k == "_arm TRACER_STREAK")]
         missing = [k if not k.startswith("_arm") else "red arm: the reference without %s "
-                   "frames the same" % k[5:] for k in WANT if not seen.get(k)]
+                   "frames the same" % k[5:] for k in want if not seen.get(k)]
+        if tag == "vga" and seen.get("_arm TRACER_STREAK"):     # (mode 0Dh keeps
+            missing.append("mode 0Dh's DOTS (the streak rule parted there)")    # its dots)
         if seen.get("planet nights", 0) < 8:    # (the turning fights carry
             missing.append("8 planet nights")   # planets across the view)
         check(not missing, "%s: the fights never showed %s - they compare less "
