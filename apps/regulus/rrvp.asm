@@ -1020,26 +1020,12 @@ vid_text:
     jmp .pn
 
 ; vid_dbox - AX = a box's top row, CL = its rows, DX = its first card column:
-; two columns of the saved background with the NEW dot laid over them, a
-; plane at a time, one word write a row
+; two columns of the saved background with BOTH dots laid over them
+; (vid_dlay, 17.12.4), a plane at a time, one word write a row
 vid_dbox:
     push cx
-    mov bx, ax
-    sub bx, [vid_ndy]
-    shl bx, 1                       ; BX = 2 x the row in the new dot (or not)
-    mov cl, 0                       ; how our columns meet the dot's (rrvidhud)
-    mov si, dx
-    sub si, [vid_ndc]
-    jz .m
-    inc cx
-    cmp si, 1
-    je .m
-    inc cx
-    cmp si, -1
-    je .m
-    inc cx
-.m:
-    mov [vid_bmode], cl
+    mov [vid_bcol], dx
+    mov [vp_dbb], ax                ; the top row (vid_dlay's)
     mov si, [vid_ph]
     push dx
     push ax
@@ -1054,11 +1040,8 @@ vid_dbox:
     mov ax, cx
     mov cl, [vid_pps]
     shl dx, cl
-    push bx
     call vid_cardxy
-    pop bx
     mov [vp_dbd], di
-    mov [vp_dbb], bx
     pop ax
     xor ah, ah
     mov [vp_dbr], ax                ; rows
@@ -1068,45 +1051,25 @@ vid_dbox:
     mov bl, [vp_pl]
     call vp_plane
     mov cl, [vp_pl]
-    mov al, [vid_ndk]               ; the dot's colour on this plane: all or none
-    shr al, cl
-    shr al, 1
-    sbb al, al
-    mov [vp_dcb], al
+    mov si, vid_nd                  ; each dot's colour on this plane: all or
+    call .pc                        ; none
+    mov si, vid_nd2
+    call .pc
     mov si, [vp_dbs]
     mov di, [vp_dbd]
     mov bx, [vp_dbb]
     mov bp, [vp_dbr]
 .row:
     mov ax, [si]                    ; the background's two bytes
-    cmp bx, [vid_ndh2]
-    jae .put                        ; not a row of the new dot
-    mov dx, [vid_ndm + bx]          ; DL = the dot's first column, DH = second
-    mov cl, [vid_bmode]
-    or cl, cl
-    jz .both
-    dec cl
-    jz .s1
-    dec cl
-    jnz .put
-    mov dh, dl                      ; our second column is its first
-    xor dl, dl
-    jmp short .both
-.s1:
-    mov dl, dh                      ; our first column is its second
-    xor dh, dh
-.both:
-    mov cl, [vp_dcb]
-    mov ch, cl
-    and cx, dx
-    not dx
-    and ax, dx
-    or ax, cx
-.put:
+    push si
+    mov si, vid_nd
+    call vid_dlay
+    mov si, vid_nd2
+    call vid_dlay
+    pop si
     mov [es:di], ax
     add si, [vid_sbw]
     add di, VP_STRIDE
-    inc bx
     inc bx
     dec bp
     jnz .row
@@ -1116,6 +1079,13 @@ vid_dbox:
     cmp byte [vp_pl], 4
     jb .pl
     jmp vp_gcrest
+.pc:
+    mov al, [si + ND_K]
+    shr al, cl
+    shr al, 1
+    sbb al, al
+    mov [si + ND_P], al
+    ret
 
 %include "rrvidhud.inc"
 %include "rrpal.inc"
@@ -1204,14 +1174,14 @@ VVAR vid_ddy, 2
 VVAR vid_tmp, 2
 VVAR vid_od, 2                  ; ...the old dot...
 VVAR vid_od2, 2
-VVAR vid_npx, 2                 ; ...and the new one, ready to lay
-VVAR vid_ndy, 2
-VVAR vid_ndh, 2
-VVAR vid_ndc, 2
-VVAR vid_ndk, 1
-VVAR vid_bmode, 1
-VVAR vid_ndh2, 2
-VVAR vid_ndm, 10                ; 5 rows x (column 0, column 1) masks
+VVAR vid_nd, ND_SIZE            ; ...and the new ones, ready to lay: the
+VVAR vid_nd2, ND_SIZE           ; contact's, a pod's in a fight (17.12.4)
+VVAR vid_qk, 2                  ; ...the pod's display key, new
+VVAR vid_qk2, 2
+VVAR vid_qo, 2                  ; ...and old
+VVAR vid_qo2, 2
+VVAR vid_bcol, 2                ; vid_dbox's first card column (vid_dlay)
+VVAR vid_dmv, 1                 ; the dots that moved: bit 0, bit 1
 VVAR vid_dg, 4
 VVAR vid_iv, VIV_SIZE           ; SCENE's INSTRUMENT block, NOTE and RRSX,
                                 ; and the words derived from them

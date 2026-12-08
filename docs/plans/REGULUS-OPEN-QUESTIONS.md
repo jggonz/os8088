@@ -457,6 +457,12 @@ These change what gets built next. The rest can wait for the play test.
 - **Q91 A pod on the scanner during a fight**: not built (one dot is the
   enemy's); a second dot is about 150 bytes in each of the three cockpit
   builds. Wanted? (SPEC 13.5.1.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"We could use this in a
+    rescue mission. Pick up an escape pod while in a fight. Might be worth
+    450b? Try it, see if it doesn't kill performance."* Built as one
+    scanner with two masks (SPEC 17.12.4): VIDH +118 bytes of image and +25
+    of bss, VIDC +118 / +25, VP +126 / +25 - 362 of image across the three,
+    under the 450 asked; the frame cost in 17.12.4.1.
 - **Q92 A debris field has no scan.** S out of nav mode scans a pod, else
   the POI you are at; a wreck's field (the scanner's contact after the
   station) is passed over - there is no DEBRIS entry. Want one (its loads
@@ -474,6 +480,11 @@ These change what gets built next. The rest can wait for the play test.
 - **Q95 The local scan's RANGE reads `0K KM`** for the POI you are at (its
   range is in thousands of km). Show the station's true range in km there
   instead (the RNG readout's), or drop the line for HERE? (SPEC 17.12.3.)
+- **Q96 What else is a second dot in a fight?** Only a cargo pod is. A
+  debris field (the wreck you just made) or the station you are fighting
+  beside could use the same mechanism at no new bytes for the drawing - a
+  few for the choice. Wanted, and in which order? (SPEC 17.12.4.)
+
 ## Memory and disk
 
 - **Q68 The whole game on one 360KB disk** is the goal (decided); it is
@@ -539,5 +550,5 @@ flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 9 (Q29-Q37); fuel 10 (Q38-Q44, Q84-Q86); cockpit and HUD 4 (Q45-Q48); inventory 2
 (Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 4
 (Q64-Q67); memory and disk 3 (Q68-Q70); tests, performance and hardware
-13 (Q71-Q83); earning credits and scans 9 (Q87-Q95, Q90 answered).
-**95 in all.**
+13 (Q71-Q83); earning credits and scans 10 (Q87-Q96, Q90 and Q91 answered).
+**96 in all.**

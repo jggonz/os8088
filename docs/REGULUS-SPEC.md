@@ -7471,7 +7471,11 @@ block - not done here, FLT being another wave's.
   +16) - bit 14 of the dot's display key and `RPC_KS` (the flag) in its
   raw key, so a kill's pod and its field, which share a place, still
   redraw the dot when one gives way to the other. NAV defers to any thing
-  (`nv_scanpos`: thing 0's kind not 0). **Not in a fight**: with an enemy
+  (`nv_scanpos`: thing 0's kind not 0). *Amended 2026-12-08 (17.12.4,
+  the owner's "Try it"):* **in a fight the pod is a SECOND dot** beside the
+  enemy's, in its own style, read off RRSA - still not drawn in the view
+  and not the contact (RNG, the TGT well). What follows is the paragraph as
+  it stood. **Not in a fight**: with an enemy
   alive the scanner's one dot is the enemy's and the pod is neither drawn
   nor plotted ("pods can hide themselves during a fight"); a second dot is
   12.10.8's *Not in this step* - a second scanner instrument whose redraw
@@ -11241,6 +11245,76 @@ four stacks of the longest line are 84.
 way to the form); `nv_cupd` a compare more a frame while a POI form is up.
 Checked by `regulus-pod` (its legs 3 and 4b) on CGA, a lone Hercules and
 mode 0Dh, and `t_regulus_drop` (`nv_pline` against `rrship.pod_lines`).
+
+#### 17.12.4 Two dots: a pod on the scanner during a fight (2026-12-08)
+
+The owner, on Q91: *"We could use this in a rescue mission. Pick up an
+escape pod while in a fight. Might be worth 450b? Try it, see if it doesn't
+kill performance."*
+
+**What is drawn**: while an enemy is in contact its dot is the scanner's
+first, as always; a CARGO POD (thing 0, else thing 1, `TK_POD`) is a
+SECOND dot in the pod's own style (13.5.1: a plus ahead, its four corners
+behind). Out of a fight there is no second dot: the pod is the contact
+(13.5.1). RNG and the TGT well stay the enemy's.
+
+**The source**: RRSA (12.10.5), which FLT already writes every frame with
+the things' kind, range and place in RRSI_POS's conventions - VID reads
+thing 0's and thing 1's kind, range and place straight from SCENE when an
+enemy is present. **FLT, NAV, the ABI and the simulation do not move**: no
+`RR_ABI` step (RRSA's fields and meaning are unchanged; it gains a reader).
+
+**How it is drawn - one instrument, two masks** (12.10.8's *Not in this
+step*: "`vid_dbox` laying two masks"). The scanner stays ONE instrument (no
+`RPI` row, no art, no `rrpanel` change). Its 32-byte cache keeps the enemy's
+raw and display keys where they were and the pod's after them (`RPC_QA`..,
+`RPC_E`, `RPC_E2`). Each dot has a MASK DESCRIPTOR (`vid_nd`, `vid_nd2`:
+top row, first card column, height, colour, five rows of two-column masks),
+and `vid_dbox` writes a box of the saved background with BOTH current dots
+laid over it (`vid_dlay`, called twice a row) - so a box written for either
+dot carries the other where they meet, and a pixel is written once with its
+final value (an overlapping old and new box write the same bytes twice, as
+one dot's move always did). When either dot's display key moves: the old
+boxes of the dots that moved, then their new boxes. VP's `vid_dbox` (mode
+0Dh, a plane at a time) shares `vid_dlay`, the colour being the descriptor's
+per-plane byte.
+
+**What it does not do**: VID's idle pass is unchanged - a frame in which
+SCENE's instrument block, NOTE and RRSX did not move and every instrument
+has been looked at does no pass - so a pod that moves while the enemy's
+place, the ship's speed and every gauge stand still is redrawn at the next
+pass. In a fight the enemy's place moves with every turn of the ship, which
+is what moves the pod's too.
+
+**Bytes and cycles**: measured, below (17.12.4.1).
+
+##### 17.12.4.1 What the second dot costs (measured, MartyPC, 2026-12-08)
+
+**Bytes** (`rrbudget`, image / bss, against `f45b8852a`): VIDH 9,373 ->
+9,491 (**+118**) / 4,570 -> 4,595 (+25); VIDC 8,852 -> 8,970 (**+118**) /
++25; VP 9,302 -> 9,428 (**+126**) / +25 - 362 bytes of image across the
+three builds (the owner's ceiling was 450): a few bytes in `vid_hreset`
+(the scanner's cache filled with 0FFFFh: no second dot) and the rest the
+scanner (`vid_kscan` to `vid_dbox`:
+the pod's source, `vid_dkey` split out of `vid_kscan`, the descriptors,
+`vid_dlay` replacing `vid_dbox`'s inline lay). The bss is the second
+descriptor (18), the pod's keys and the moved-dots byte. VIDH stands at
+250 bytes idle in its slot (was 393), VIDC 1,667, VP 926. FLT, NAV, SCR,
+STN 0. The disk: 208 of 354 clusters, unchanged.
+
+**The frame** (`RRPODF=1` and `RRPODF=0 python3 tools/rrbench.py scenes c
+TAG`, the 5150's CGA: stage P is E's fight - the gunship at the bad scene's
+pose, both mounts firing, the ship swinging - for 81 frames, with a pod
+200 m off the nose, or the same frames with none; frame by frame, the same
+poses): the whole frame's work **522.0k -> 525.1k cycles mean (+3.1k,
+0.6%)**, worst tenth 561.0k -> 562.6k; VID's HUD 10.7k -> 11.6k mean
+(**+0.9k**), worst tenth 18.3k -> 25.9k (a frame in which both dots moved:
+four boxes). Of the rest, the tick +1.4k is the simulation keeping a pod
+(it moves and ages, 19.10), not the dot; the draw and the present move by
+less than a frame's noise (+-4k single frames either way). So the second
+dot costs about **1k cycles a frame on CGA - 0.2% of a fight's frame** -
+and about 7k in the worst tenth. Not measured: Hercules and VGA (VP lays
+four planes, so its boxes cost about four times CGA's).
 
 #### 17.12.1 The map and the dock screen (Wave N6)
 

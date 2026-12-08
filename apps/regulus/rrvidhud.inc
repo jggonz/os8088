@@ -56,6 +56,15 @@ RPC_ROW     equ 8                   ;   dw the card offset of its row y, column 
 RPC_KC      equ 10                  ;   dw (the scanner: z)
 RPC_TEXT    equ 10                  ;   the characters on the card (a field)
 RPC_KS      equ 12                  ;   db (the scanner: RRSIF_POD, RR_ABI 95)
+RPC_E       equ 14                  ;   dw (the scanner's second dot, a pod in a
+RPC_E2      equ 16                  ;   dw  fight: its display key, 17.12.4)
+ND_Y        equ 0                   ; A DOT'S MASK DESCRIPTOR (vid_nd, vid_nd2):
+ND_C        equ 2                   ;   dw its top row, dw its first card column,
+ND_H        equ 4                   ;   dw its rows (0: no dot),
+ND_K        equ 6                   ;   db its colour, db VP's on this plane,
+ND_P        equ 7
+ND_M        equ 8                   ;   5 x dw a row's two columns' masks
+ND_SIZE     equ 18
 VIV_X       equ RRSI_SIZE + RRSI_NOTESZ ; vid_iv: the block, the NOTE, then RRSX
 VIV_N       equ VIV_X + RRSX_SIZE   ; ...what is compared and copied
 VIV_DV      equ VIV_N               ; ...and what VID derives (dw the HIT lamp,
@@ -404,16 +413,20 @@ vid_hreset:
     mov ax, 0FFFFh
     stosw                           ; KA
     stosw                           ; KB
+    mov dx, 2020h                   ; a field's blanks
     cmp byte [si + RPI_TYPE], IT_SCAN
     je .d
     xor ax, ax                      ; a bar's length 0: the track
+    jmp short .e
 .d:
+    mov dx, ax                      ; (the scanner: KC and KS no position
+.e:                                 ; has, and no second dot: RPC_E 0FFFFh)
     stosw                           ; D
     mov ax, 0FFFFh
     stosw                           ; D2
-    mov ax, 2020h                   ; a field's blanks (the scanner's KC: a
-    mov cx, (RP_CACHE - 8) / 2      ; key no position has... near enough:
-    rep stosw                       ; KA..KB force the first pass anyway)
+    xchg ax, dx
+    mov cx, (RP_CACHE - 8) / 2
+    rep stosw
     add si, RPI_SIZE
     pop cx
     loop .l
@@ -2143,20 +2156,45 @@ vid_text:
 ; The enemy's direction from the nose, Elite's way: the dot sits at (x, y) of
 ; the unit vector toward it, scaled to the disc, and its SHAPE says whether
 ; it is ahead (solid) or behind (a ring). The raw key is the position; the
-; display key is the dot's place and shape.
+; display key is the dot's place and shape. IN A FIGHT a CARGO POD is a
+; SECOND dot (REGULUS-SPEC 17.12.4), read off RRSA: its display key is
+; RPC_E, RPC_E2, worked out at every look (no raw key of its own), and a box
+; of either dot is the saved background with BOTH dots laid over it
+; (vid_dbox, vid_dlay), so where they meet neither erases the other.
+%if RRSI_POS != RRSI_RANGE + 2 || RRSAT_POS != RRSAT_RANGE + 2
+ %error "rrvidhud: vid_dkey reads a contact's range and then its place"
+%endif
+%if RPC_E2 + 2 > RP_CACHE
+ %error "rrvidhud: the scanner's two dots outgrow its cache"
+%endif
 vid_kscan:
+    mov ax, 0FFFFh                  ; the pod's dot: none
+    mov [vid_qk], ax
+    mov [vid_qk2], ax
     cmp byte [vid_tgt], 0
     jne .t
     test byte [vid_iv + RRSI_FLAGS], RRSIF_NOTGT
     jz .nt                          ; no enemy: NAV's selection, when it wrote
     cmp word [vid_iv + RRSI_RANGE], 0   ; one (17.6, N6)
-    jne .t
+    jne .t1
 .nt:
-    mov ax, 0FFFFh                  ; no target: no dot (and forget the key)
-    mov [bx + RPC_KA], ax
+    mov [bx + RPC_KA], ax           ; no target: no dot (and forget the key)
     mov dx, ax
     jmp .have
 .t:
+    mov es, [rr_ctx + RRC_SCENE]    ; IN A FIGHT, A POD (17.12.4): RRSA's
+    mov di, RRSA + RRSA_THING + RRSAT_RANGE ; thing 0, else thing 1 - FLT's
+    cmp byte [es:di - RRSAT_RANGE + RRSAT_KIND], FTK_POD ; contact rule's
+    je .q                           ; pick (13.5.1)
+    add di, RRSAT_SIZE
+    cmp byte [es:di - RRSAT_RANGE + RRSAT_KIND], FTK_POD
+    jne .t1
+.q:
+    mov al, RRSIF_POD
+    call vid_dkey
+    mov [vid_qk], ax
+    mov [vid_qk2], dx
+.t1:
     mov al, [vid_iv + RRSI_FLAGS]   ; (RR_ABI 95) a POD's blip is its own: the
     and al, RRSIF_POD               ; style is in the raw key (a kill's pod
     cmp al, [bx + RPC_KS]           ; and its field share a place)
@@ -2170,41 +2208,108 @@ vid_kscan:
     mov ax, [vid_iv + RRSI_POS + 4]
     cmp ax, [bx + RPC_KC]
     jne .ch
-    clc
-    ret
+    mov ax, [bx + RPC_D]            ; (the contact's dot where it is)
+    mov dx, [bx + RPC_D2]
+    jmp short .have
 .ch:
     mov al, [vid_iv + RRSI_FLAGS]
     and al, RRSIF_POD
     mov [bx + RPC_KS], al
-    mov ax, [vid_iv + RRSI_POS]
-    mov [bx + RPC_KA], ax
-    mov ax, [vid_iv + RRSI_POS + 2]
-    mov [bx + RPC_KB], ax
-    mov ax, [vid_iv + RRSI_POS + 4]
-    mov [bx + RPC_KC], ax
-    mov di, [vid_ph]
-    mov di, [di + RPH_DOT]
+    mov dx, [vid_iv + RRSI_POS]
+    mov [bx + RPC_KA], dx
+    mov dx, [vid_iv + RRSI_POS + 2]
+    mov [bx + RPC_KB], dx
+    mov dx, [vid_iv + RRSI_POS + 4]
+    mov [bx + RPC_KC], dx
+    push ds
+    pop es
+    mov di, vid_iv + RRSI_RANGE
+    call vid_dkey
+.have:                              ; AX, DX: the contact's; vid_qk: the pod's
+    xor cx, cx
+    cmp ax, [bx + RPC_D]
+    jne .ma
+    cmp dx, [bx + RPC_D2]
+    je .a1
+.ma:
+    inc cx                          ; (CL bit 0: the contact's moved)
+.a1:
+    xchg ax, [bx + RPC_D]
+    xchg dx, [bx + RPC_D2]
+    mov [vid_od], ax                ; the old dots
+    mov [vid_od2], dx
+    mov ax, [vid_qk]
+    mov dx, [vid_qk2]
+    cmp ax, [bx + RPC_E]
+    jne .mb
+    cmp dx, [bx + RPC_E2]
+    je .b1
+.mb:
+    or cl, 2                        ; (bit 1: the pod's)
+.b1:
+    jcxz .same
+    xchg ax, [bx + RPC_E]
+    xchg dx, [bx + RPC_E2]
+    mov [vid_qo], ax
+    mov [vid_qo2], dx
+    mov [vid_dmv], cl
+    mov di, vid_nd                  ; THE NEW DOTS' masks, both
+    mov ax, [bx + RPC_D]
+    mov dx, [bx + RPC_D2]
+    call vid_dset
+    mov di, vid_nd2
+    mov ax, [bx + RPC_E]
+    mov dx, [bx + RPC_E2]
+    call vid_dset
+    shr byte [vid_dmv], 1           ; each dot that moved: its old box, then
+    jnc .nb                         ; its new one
+    mov ax, [vid_od]
+    mov dx, [vid_od2]
+    mov si, vid_nd
+    call vid_dmove
+.nb:
+    shr byte [vid_dmv], 1
+    jnc .x
+    mov ax, [vid_qo]
+    mov dx, [vid_qo2]
+    mov si, vid_nd2
+    call vid_dmove
+.x:
+    stc
+    ret
+.same:
+    clc
+    ret
+
+; vid_dkey - ES:DI -> a contact's dw range, dw x, y, z; AL its RRSIF_POD
+; (the style); SI -> the scanner's record -> AX = the dot's left pixel, DX =
+; its top row | 8000h behind | 4000h a pod's, vid_spr its sprite. Keeps BX,
+; SI, DI
+vid_dkey:
+    push bx
+    mov bx, [vid_ph]
+    mov bx, [bx + RPH_DOT]
     xor dx, dx
-    or ax, ax                       ; z < 0: behind
-    jns .f
-    add di, 8
+    cmp word [es:di + 6], 0         ; z < 0: behind
+    jge .f
+    add bx, 8
     mov dh, 80h
 .f:
-    test byte [vid_iv + RRSI_FLAGS], RRSIF_POD
+    test al, RRSIF_POD
     jz .f1                          ; a POD's: its own two, after the enemy's
-    add di, 16                      ; (bit 14 of the display key)
+    add bx, 16                      ; (bit 14 of the display key)
     or dh, 40h
 .f1:
-    mov [vid_spr], di
+    mov [vid_spr], bx
     mov [vid_sty], dx
     xor ax, ax
     mov [vid_ddx], ax
     mov [vid_ddy], ax
-    mov cx, [vid_iv + RRSI_RANGE]
+    mov cx, [es:di]
     cmp cx, 16
     jb .ctr                         ; (no range: the centre)
     and ch, 7Fh
-    mov ax, [vid_iv + RRSI_POS]
+    mov ax, [es:di + 2]
     imul word [si + RPI_LEN]
     idiv cx
     mov dx, [si + RPI_LEN]
@@ -2213,7 +2318,7 @@ vid_kscan:
     mov al, [si + RPI_AUX]
     xor ah, ah
     mov [vid_tmp], ax
-    mov ax, [vid_iv + RRSI_POS + 2]
+    mov ax, [es:di + 4]
     neg ax                          ; (y is UP; the screen's is down)
     imul word [vid_tmp]
     idiv cx
@@ -2221,74 +2326,23 @@ vid_kscan:
     call vid_clamp
     mov [vid_ddy], ax
 .ctr:
-    mov di, [vid_spr]
-    mov al, [di + 1]                ; width
+    mov bx, [vid_spr]
+    mov al, [bx + 1]                ; width
     xor ah, ah
     shr ax, 1
     mov dx, [si + RPI_X]
     add dx, [vid_ddx]
     sub dx, ax
     xchg ax, dx                     ; AX = the dot's left pixel
-    mov dl, [di]                    ; height
+    mov dl, [bx]                    ; height
     xor dh, dh
     shr dx, 1
     mov cx, [si + RPI_Y]
     add cx, [vid_ddy]
     sub cx, dx
     mov dx, cx
-    or dx, [vid_sty]                ; DX = its top row | behind
-.have:
-    cmp ax, [bx + RPC_D]
-    jne .draw
-    cmp dx, [bx + RPC_D2]
-    jne .draw
-    clc
-    ret
-.draw:
-    xchg ax, [bx + RPC_D]
-    xchg dx, [bx + RPC_D2]
-    mov [vid_od], ax                ; the old dot
-    mov [vid_od2], dx
-    mov word [vid_ndh], 0
-    mov word [vid_ndh2], 0
-    mov ax, [bx + RPC_D]
-    cmp ax, 0FFFFh
-    je .nn
-    mov [vid_npx], ax
-    mov ax, [bx + RPC_D2]
-    and ah, 3Fh
-    mov [vid_ndy], ax
-    call vid_dmask
-.nn:
-    mov ax, [vid_od]                ; the old dot's box: background + new dot
-    cmp ax, 0FFFFh
-    je .nb
-    mov cl, [vid_pps]
-    shr ax, cl
-    mov dx, ax
-    mov ax, [vid_od2]
-    mov si, [vid_ph]
-    mov si, [si + RPH_DOT]
-    test ah, 80h
-    jz .of
-    add si, 8
-.of:
-    test ah, 40h
-    jz .og
-    add si, 16
-.og:
-    and ah, 3Fh
-    mov cl, [si]
-    call vid_dbox
-.nb:
-    cmp word [vid_ndh], 0           ; the new dot's box
-    je .x
-    mov ax, [vid_ndy]
-    mov dx, [vid_ndc]
-    mov cl, [vid_ndh]
-    call vid_dbox
-.x:
-    stc
+    or dx, [vid_sty]                ; DX = its top row | behind | a pod's
+    pop bx
     ret
 
 ; vid_clamp - AX into -DX..DX
@@ -2304,23 +2358,37 @@ vid_clamp:
 .b:
     ret
 
-; vid_dmask - the new dot (vid_npx, vid_spr): its first card column, its
-; height and colour, and each row's mask over two columns (vid_ndm: low byte
-; the first column)
+; vid_dspr - DX = a dot's display row word -> SI its sprite, DX its row
+vid_dspr:
+    mov si, [vid_ph]
+    mov si, [si + RPH_DOT]
+    test dh, 80h
+    jz .a
+    add si, 8
+.a:
+    test dh, 40h
+    jz .b
+    add si, 16
+.b:
+    and dh, 3Fh
+    ret
+
+; vid_dset - DI -> a dot's mask descriptor (ND_*), AX, DX = its display key
+; (AX 0FFFFh: no dot - ND_H 0, which vid_dlay lays nowhere)
+vid_dset:
+    mov word [di + ND_H], 0
+    cmp ax, 0FFFFh
+    je vid_clamp.b
+    call vid_dspr
+; vid_dmask - DI -> the descriptor, AX = the dot's left pixel, DX = its top
+; row, SI -> its sprite: its first card column, its height and colour, and
+; each row's mask over two columns (ND_M: low byte the first column)
 vid_dmask:
-    mov si, [vid_spr]
-    mov al, [si]
-    xor ah, ah
-    mov [vid_ndh], ax
-    shl ax, 1
-    mov [vid_ndh2], ax
-    mov al, [si + 2]
-    mov [vid_ndk], al
-    mov ax, [vid_npx]
+    mov [di + ND_Y], dx
     mov cl, [vid_pps]
     mov dx, ax
     shr dx, cl
-    mov [vid_ndc], dx
+    mov [di + ND_C], dx
     mov ch, 1
     shl ch, cl
     dec ch
@@ -2330,9 +2398,13 @@ vid_dmask:
     shl al, 1
 .s:
     mov cl, al                      ; ...as a shift
-    mov di, vid_ndm
-    mov dx, [vid_ndh]
-    add si, 3
+    lodsw                           ; height, width
+    xor ah, ah
+    mov [di + ND_H], ax
+    mov dx, ax
+    lodsb
+    mov [di + ND_K], al
+    add di, ND_M
 .l:
     mov ah, [si]
     xor al, al
@@ -2346,28 +2418,81 @@ vid_dmask:
     jnz .l
     ret
 
+; vid_dmove - AX, DX = a dot's OLD display key, SI -> its NEW descriptor: its
+; old box (none at 0FFFFh), then its new one (none at ND_H 0)
+vid_dmove:
+    push si
+    cmp ax, 0FFFFh
+    je .n
+    mov cl, [vid_pps]
+    shr ax, cl
+    push ax
+    call vid_dspr
+    mov cl, [si]
+    xchg ax, dx
+    pop dx
+    call vid_dbox
+.n:
+    pop si
+    mov cl, [si + ND_H]
+    or cl, cl
+    jz .x
+    mov ax, [si + ND_Y]
+    mov dx, [si + ND_C]
+    call vid_dbox
+.x:
+    ret
+
+; vid_dlay - SI -> a dot's descriptor, AX = a box row's two background bytes,
+; BX = the row, [vid_bcol] = the box's first card column: the dot laid over
+; them. Keeps BX, SI; clobbers CX, DX
+%ifdef VID_P16
+ %define ND_COL ND_P                ; (VP: the colour on this plane, vid_dbox's)
+%else
+ %define ND_COL ND_K
+%endif
+vid_dlay:
+    mov dx, bx
+    sub dx, [si + ND_Y]
+    cmp dx, [si + ND_H]
+    jae .x                          ; not a row of the dot (or no dot)
+    push si
+    add si, dx
+    add si, dx
+    mov dx, [si + ND_M]             ; DL = the dot's first column, DH second
+    pop si
+    mov cx, [vid_bcol]              ; how our columns meet the dot's
+    sub cx, [si + ND_C]
+    jz .b                           ; the same
+    inc cx
+    jz .sf                          ; our second is its first
+    dec cx
+    dec cx
+    jnz .x                          ; apart
+    mov dl, dh                      ; our first column is its second
+    xor dh, dh
+    jmp short .b
+.sf:
+    mov dh, dl
+    xor dl, dl
+.b:
+    mov cl, [si + ND_COL]
+    mov ch, cl
+    and cx, dx
+    not dx
+    and ax, dx
+    or ax, cx
+.x:
+    ret
+
 %ifndef VID_P16                     ; (VP, rrvp.asm, draws its own)
 ; vid_dbox - AX = a box's top row, CL = its rows, DX = its first card column:
-; two columns of the saved background with the NEW dot laid over them, one
+; two columns of the saved background with BOTH dots laid over them, one
 ; word write a row
 vid_dbox:
     push cx
-    mov bx, ax
-    sub bx, [vid_ndy]
-    shl bx, 1                       ; BX = 2 x the row in the new dot (or not)
-    mov cl, 0                       ; how our columns meet the dot's: 0 the
-    mov si, dx                      ; same, 1 ours start at its second, 2 our
-    sub si, [vid_ndc]               ; second is its first, 3 apart
-    jz .m
-    inc cx
-    cmp si, 1
-    je .m
-    inc cx
-    cmp si, -1
-    je .m
-    inc cx
-.m:
-    mov [vid_bmode], cl
+    mov [vid_bcol], dx
+    mov bx, ax                      ; BX = the row (vid_dlay's)
     mov si, [vid_ph]
     push dx
     push ax
@@ -2391,34 +2516,15 @@ vid_dbox:
     mov es, [vid_dseg]
 .row:
     mov ax, [si]                    ; the background's two bytes
-    cmp bx, [vid_ndh2]
-    jae .put                        ; not a row of the new dot
-    mov dx, [vid_ndm + bx]          ; DL = the dot's first column, DH = second
-    mov cl, [vid_bmode]
-    or cl, cl
-    jz .both
-    dec cl
-    jz .s1
-    dec cl
-    jnz .put
-    mov dh, dl                      ; our second column is its first
-    xor dl, dl
-    jmp short .both
-.s1:
-    mov dl, dh                      ; our first column is its second
-    xor dh, dh
-.both:
-    mov cl, [vid_ndk]
-    mov ch, cl
-    and cx, dx
-    not dx
-    and ax, dx
-    or ax, cx
-.put:
+    push si
+    mov si, vid_nd
+    call vid_dlay
+    mov si, vid_nd2
+    call vid_dlay
+    pop si
     mov [es:di], ax
     add si, [vid_sbw]
     VNEXT
-    inc bx
     inc bx
     dec bp
     jnz .row

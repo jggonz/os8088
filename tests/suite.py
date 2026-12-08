@@ -4660,7 +4660,9 @@ SOAK = [
         "pod's own style on every page, the station's again after the pick-up. "
         "17.12.3 (2026-12-08): S with a selection standing scans the POD (red on "
         "the old rule: the selection's full scan), its line with the value; S out "
-        "of nav mode scans the LOCAL thing (compact, S full, S back, Esc)",
+        "of nav mode scans the LOCAL thing (compact, S full, S back, Esc). "
+        "17.12.4: a gunship pinned beside the pod - two dots in VID's scanner "
+        "cache on every page, one once the pod is gone",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-salvage", "soak", py("tests/regulussalv.py"), 420.0,

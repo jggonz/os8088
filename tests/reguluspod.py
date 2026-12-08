@@ -31,7 +31,11 @@ station LEFT; then:
      selection's full scan); a second S its FULL scan (mode PANEL); S back
      to the compact; Esc puts it away;
   5. RED: a second visit while the hold cannot take the stack (the hold
-     filled by a poke) says HOLD FULL and leaves the pod.
+     filled by a poke) says HOLD FULL and leaves the pod;
+  6. TWO DOTS (17.12.4): that pod still there, a gunship spawned in contact
+     and pinned - VID's scanner on every page holds the enemy's dot (RPC_D)
+     AND the pod's (RPC_E, the pod's style: bit 14); the pod taken away by a
+     poke, the second dot goes (0FFFFh) and the enemy's stays.
 
 The breach (19.5, H-S21) is reguluspod's second half (`breach`).
 
@@ -191,6 +195,113 @@ def local_scan(m, p, tag, ck):
           "compact, down" % (tag, name.decode()), flush=True)
 
 
+RPC_E = 14                                  # (rrvidhud.inc: the scanner's second dot)
+
+
+def dots(ck):
+    """At frame ends: every page's scanner dots - (D, D2, E, E2)."""
+    m, p = ck.m, ck.p
+    m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": RC.frame_end()}])
+    try:
+        for _ in range(3):
+            if m.stopped():
+                m.run()
+            M.until(m, lambda mm: mm.stopped(), "the frame loop's end", guest=20.0)
+        vseg = p.block()["slots"]["V"][0] << 4
+        out = []
+        for base in ck.sets:
+            a = vseg + base + ck.i_scan * RC.RP_CACHE
+            out.append(struct.unpack("<HH", bytes(m.read(a + RC.RPC_D, 4)))
+                       + struct.unpack("<HH", bytes(m.read(a + RPC_E, 4))))
+    finally:
+        m.breakpoints([])
+        m.run()
+    return out
+
+
+def two_dots(m, p, tag, ck):
+    """6 (17.12.4): a pod and a pinned gunship in contact - two dots. The
+    pod is put ahead, left and up of the ship, so its dot and the enemy's
+    (dead ahead, the scope's centre) stand apart."""
+    stl = p.block()["segs"]["STATE"] << 4
+    pods = [n for n, t in enumerate(things(m, p)) if t["kind"] == S.TK_POD]
+    if pods:
+        t = stl + Q["FS_thing"] + pods[0] * Q["FST_SIZE"] + Q["FST_T"]
+        M.heap_read(m, lambda mm: mm.write(t, b"".join(
+            struct.pack("<i", v << 8)[:3] for v in (-500, 250, 400))), "the pod placed")
+    o = K["RRST_NAV"] + S.nvb()["SPAWN"]
+    M.heap_read(m, lambda mm: mm.write(
+        stl + o, struct.pack(S.SPAWN_FMT, 1, 1, 0, 0, 0, 0, 900, S.PILOT_KRAG)),
+        "the spawn record")
+    M.until(m, lambda mm: mm.read(stl + S.offs_of("flags"), 1)[0] & S.SF_ENEMY,
+            "the spawn taken", guest=10.0)
+
+    def pin(mm):
+        fl = mm.read(stl + S.offs_of("flags"), 1)[0]
+        mm.write(stl + S.offs_of("flags"), bytes([fl | S.SF_FROZEN]))
+        mm.write(stl + S.offs_of("espeed"), struct.pack("<hh", 0, 0))
+        mm.write(stl + S.offs_of("E"), struct.pack("<3h", 0, 0, 0))
+        mm.write(stl + Q["FS_pspeed"], struct.pack("<h", 0))
+    M.heap_read(m, pin, "the enemy pinned")
+    p.wait_ticks(20)
+    pods = [n for n, t in enumerate(things(m, p)) if t["kind"] == S.TK_POD]
+    dd = []
+    for _ in range(30):
+        dd = dots(ck)
+        if all(d[0] != 0xFFFF and d[2] != 0xFFFF and d[3] & 0x4000 and not d[1] & 0x4000
+               for d in dd):
+            break
+    check(pods and all(d[0] != 0xFFFF and d[2] != 0xFFFF and d[3] & 0x4000
+                       and not d[1] & 0x4000 for d in dd),
+          "%s: TWO DOTS in a fight with a pod: things %r, the dots by page %r (want the "
+          "enemy's at RPC_D and the pod's - bit 14 - at RPC_E, on every page)" % (
+              tag, things(m, p), dd))
+    shot(m, tag, "6-two-dots")
+    print("reguluspod: %s: in a fight the scanner shows the enemy AND the pod: %r" % (
+        tag, dd), flush=True)
+    if not pods:
+        return
+    sz = Q["FST_SIZE"]
+    M.heap_read(m, lambda mm: mm.write(stl + Q["FS_thing"] + pods[0] * sz, bytes(sz)),
+                "the pod taken away")
+    p.wait_ticks(4)
+    for _ in range(30):
+        dd = dots(ck)
+        if all(d[2] == 0xFFFF and d[0] != 0xFFFF for d in dd):
+            break
+    check(all(d[2] == 0xFFFF and d[0] != 0xFFFF and not d[1] & 0x4000 for d in dd),
+          "%s: the pod gone in the fight: the dots by page %r (want the enemy's alone)" % (
+              tag, dd))
+    shot(m, tag, "6-one-dot")
+
+
+def radar(m, p, tag, want_pod, ck):
+    """THE CONTACT on the cockpit (13.5.1, RR_ABI 95): want_pod - the POD
+    (flags NOTGT | FIELD | POD, RANGE a pod thing's trange, TGT 'POD', the
+    dot's display key bit 14), else not the pod (the station, LOCAL)."""
+    def ok(st, fl, rng, pg):
+        if want_pod:
+            return bool(fl & K["RRSIF_POD"]) and all(q["name"] == "POD     " and
+                                                     q["dot"][1] & 0x4000 for q in pg)
+        return not fl & K["RRSIF_POD"] and all(q["name"] != "POD     " and
+                                               not q["dot"][1] & 0x4000 for q in pg)
+    st, fl, rng, pg = RC.settle_read(ck, ok)
+    pods = [t.trange for t in st.thing if t.tkind == S.TK_POD]
+    if want_pod:
+        check(ok(st, fl, rng, pg) and fl & K["RRSIF_NOTGT"] and fl & K["RRSIF_FIELD"]
+              and pods and rng == pods[0],
+              "%s: THE POD ON THE SCANNER: flags %02X (want NOTGT|FIELD|POD), RANGE %d "
+              "(the pod's %r), TGT %r, RNG %r, the dot %r by page" % (
+                  tag, fl, rng, pods, [q["name"] for q in pg], [q["rng"] for q in pg],
+                  [q["dot"] for q in pg]))
+    else:
+        check(ok(st, fl, rng, pg) and fl & K["RRSIF_LOCAL"],
+              "%s: the pod taken, the contact the station again: flags %02X (want LOCAL), "
+              "TGT %r, the dot %r by page" % (tag, fl, [q["name"] for q in pg],
+                                             [q["dot"] for q in pg]))
+    return rng
+
+
 def one(tag, machine):
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
@@ -345,6 +456,8 @@ def one(tag, machine):
                   flush=True)
         if os.environ.get("POD_BREACH", "1") == "1":
             breach(m, p, tag)
+        # 6. two dots: the second eject's pod and a gunship in contact (17.12.4)
+        two_dots(m, p, tag, ck)
 
 
 def breach(m, p, tag):

@@ -799,14 +799,14 @@ VVAR vid_ddy, 2
 VVAR vid_tmp, 2
 VVAR vid_od, 2                  ; ...the old dot...
 VVAR vid_od2, 2
-VVAR vid_npx, 2                 ; ...and the new one, ready to lay
-VVAR vid_ndy, 2
-VVAR vid_ndh, 2
-VVAR vid_ndc, 2
-VVAR vid_ndk, 1
-VVAR vid_bmode, 1
-VVAR vid_ndh2, 2
-VVAR vid_ndm, 10                ; 5 rows x (column 0, column 1) masks
+VVAR vid_nd, ND_SIZE            ; ...and the new ones, ready to lay: the
+VVAR vid_nd2, ND_SIZE           ; contact's, a pod's in a fight (17.12.4)
+VVAR vid_qk, 2                  ; ...the pod's display key, new
+VVAR vid_qk2, 2
+VVAR vid_qo, 2                  ; ...and old
+VVAR vid_qo2, 2
+VVAR vid_bcol, 2                ; vid_dbox's first card column (vid_dlay)
+VVAR vid_dmv, 1                 ; the dots that moved: bit 0, bit 1
 VVAR vid_dg, 4
 VVAR vid_iv, VIV_SIZE           ; SCENE's INSTRUMENT block, NOTE and RRSX,
                                 ; and the words derived from them
