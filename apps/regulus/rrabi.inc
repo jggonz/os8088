@@ -2094,15 +2094,14 @@ RR_MOD_BSS equ (%1)
 %%x:
 %endmacro
 
-; RR_JROW - (15.10) STN's class row: SI -> its row of stn_classes ->
-; SI -> a copy of it whose STNC_JTANK is the run's (RR_JTANK) - the row
-; kept in the code (one row, made at every station's open: the table itself
-; is never written, so a station opened twice adds the level once).
-; Keeps all but SI and the flags
-%macro RR_JROW 0
-    jmp short %%go               ; STKBALANCE-OK: over the row's room, nothing pushed
-%%row: times 48 db 0            ; (STNC_SIZE: forward, so the room fixed)
-%%go:
+; RR_JROW %1 - (15.10) STN's class row: SI -> its row of stn_classes ->
+; SI -> %1, a copy of it in the module's BSS whose STNC_JTANK is the run's
+; (RR_JTANK) - one row, made at every station's open: the table itself is
+; never written, so a station opened twice adds the level once. %1 is bss
+; (48 bytes at most), never the image: a resident module's code is not
+; written (7.4's PIN rule, and on kern_mega a code selector). Keeps all but
+; SI and the flags
+%macro RR_JROW 1
     push ax
     push cx
     push dx
@@ -2110,15 +2109,15 @@ RR_MOD_BSS equ (%1)
     push es
     push ds
     pop es
-    mov di, %%row
+    mov di, %1
     mov cx, STNC_SIZE * (1 / (STNC_SIZE <= 48)) ; (a longer row: an error)
     cld
     rep movsb
     mov es, [rr_ctx + RRC_STATE]
-    mov al, [%%row + STNC_JTANK]
+    mov al, [%1 + STNC_JTANK]
     RR_JTANK [es:RRST_RUN + RRRN_PERKS + 3]
-    mov [%%row + STNC_JTANK], al
-    mov si, %%row
+    mov [%1 + STNC_JTANK], al
+    mov si, %1
     pop es
     pop di
     pop dx

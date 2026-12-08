@@ -742,6 +742,13 @@ def fly_run(m, p, tag, gseed, cyc, docked=False, cls=0):
                       % (tag, f, blk[at:at + n][:8].hex(), nb[at:at + n][:8].hex()))
             blk[at:at + n] = wb[at:at + n]
     got = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
+    at, n = G.run_at("run_stns"), R.STNREC_BYTES    # (the DOCKED START: once the
+    if blk[at] & R.RRFS_LIVE or d["mode"] == K["RRMO_STATION"]:  # home station's
+        dk = R.docked_start(bytes(blk), got)        # screen has opened, it is
+        check(blk[at:at + n] == dk[at:at + n],      # GREETED - REGULUS-SPEC 20.7)
+              "%s: the docked start's station records %s (rrship.docked_start %s)"
+              % (tag, blk[at:at + 8].hex(), dk[at:at + 8].hex()))
+        blk[at:at + n] = wb[at:at + n]
     k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
     check(k is None, "%s: the RUN block after NEW RUN %04X differs from rrgal.new_run "
           "at byte %s (guest %s, rrgal %s)" % (tag, gseed, k,
@@ -2088,9 +2095,17 @@ def map_f10(m, p, tag, meta):
     # (RR_ABI 72: the run starts DOCKED and its LEAVE launches from the station
     # it arrived at - HERE does not change, so SCR holds no arrival's hail.
     # The hold is about a save note over A hail: SCR's last HERE forgotten,
-    # its next frame takes the station's hail as an arrival's)
+    # its next frame takes the station's hail as an arrival's. And since the
+    # conversation wave (RR_SIMVER 38, REGULUS-SPEC 20.7) a GREETED station
+    # raises no hail at all, and the docked start greets home: the hold's case
+    # is now an UNGREETED station's hail, so the run's station records are
+    # cleared - home not yet greeted, as a station first arrived at - and put
+    # back once the hold is proved, so dock_f10's C is the viewfinder's)
+    stns = state_read(m, p, K["RRST_RUN"] + G.run_at("run_stns"), R.STNREC_BYTES)
     m.pause()
     try:
+        m.write((p.block()["segs"]["STATE"] << 4) + K["RRST_RUN"] + G.run_at("run_stns"),
+                bytes(R.STNREC_BYTES))
         m.write((p.block()["slots"]["M3"][0] << 4)
                 + bss_off(L, r"mov \[nv_lhere\], al"), b"\xFE")
     finally:
@@ -2154,6 +2169,7 @@ def map_f10(m, p, tag, meta):
         pass
     check(b"C:ANSWER" in note(m, p), "%s: the hold's end: the note %r (want the hail's "
           "<NAME> C:ANSWER back)" % (tag, note(m, p)))
+    state_poke(m, p, K["RRST_RUN"] + G.run_at("run_stns"), stns)   # (greeted again)
 
 
 def dock_f10(m, p, tag, meta):

@@ -5093,6 +5093,36 @@ viewfinder, JUST PASSING, the pirate's PAY and NO DEAL), the host's
 `rrtalk.py --check` walking every graph, `t_regulus_talk`, the parley
 recordings (`parley-*-wait`, `-leave`) in `t_regulus_sim`.
 
+## Four waves merged, six rows red: who was wrong (2026-12-08)
+
+Several waves - the load structure, OUTFIT's SELL, the conversations, NEW
+RUN's pages - were each verified alone and then merged one after another,
+and the next pass over the `regulus*` rows came back 30 passed, 6 failed.
+Each failure was asked the same question: is the GAME wrong or the TEST?
+
+- **The game** (`regulusmods`, `-debug`): STN's resident image was being
+  WRITTEN. NEW RUN's jump tank (`RR_JROW`) copied the class row into a
+  48-byte room inside STN's own code - one row, rewritten at every
+  station's open, which breaks 7.4's PIN rule and on kern_mega writes
+  through a code selector. The row moved to STN's bss (`st_jrow`); the
+  image comparison that caught it stays the guard.
+- **The reference** (`regulus-run-new`, `-debug`): the guest greets the
+  home station at the docked start, which is the owner's rule (a station
+  hails on the first docking only, and a new run has docked at home).
+  `rrship.docked_start` now models it; `rrship.new_run` stays the block
+  NEW RUN's save writes, before the station opens.
+- **The test** (`regulus-run-save`): a greeted station raises no hail, so
+  the save note's hold had no hail to hold against at home. The rule still
+  has a case - an UNGREETED station's hail - so the leg clears the run's
+  station records for its length rather than being deleted.
+- **The test** (`regulusmega` 10b): NEW RUN's walk got shorter (three
+  pages to the hub, not five steps), so the old four Enters STARTED the
+  run before the composer was evicted, and no return door was taken. The
+  leg now walks the pages as `nr_pages` does (Enter, Tab, Tab) and evicts
+  before START RUN.
+
+Tested: the six rows once each after the fixes, all passed.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
