@@ -46,8 +46,10 @@ caught by something that is not the gate:
     its modules each the built binary byte for byte (a delta's applied);
     the carve lays each group's slots as a BLOCK of rows (the spine's
     rr_srow, read out of the assembled image); the gate passes the tree's
-    groups and REFUSES the halves handed in the wrong order and a member
-    whose expansion would overtake its own stream;
+    three groups (the data, 7.6.4, and the two halves) and REFUSES them
+    handed in the wrong order, a member whose expansion would overtake its
+    own stream, and a data group landing in a block whose own group was
+    read BEFORE it; and it WATCHes a group past GROUP_WATCH;
   * THE DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): a DELTA row's part is not a
     module but tools/rrdelta.py's delta against its slot's first row; this
     row rebuilds it (its own applier) and holds the result to the module
@@ -338,7 +340,7 @@ def main():
                 heads.append((pb[6], u16(pb, 8), u16(pb, 10), read,
                               bool(cls & G)))
                 isize[mid] = u16(pb, 8)
-    for n in ("rrgf.rrg", "rrgs.rrg"):
+    for n in ("rrgd.rrg", "rrgf.rrg", "rrgs.rrg"):     # (GROUPS' order)
         GROUP_ARGS.append(os.path.join(d, n))
     import rrbudget as RB              # (RR_ABI 53: STATE's KB is derived)
     skb, why = RB.state_kb(K, os.path.join(d, "rrgen"))
@@ -500,14 +502,36 @@ def main():
                                    os.path.join(d, "rrgen"))
     check(any("not the directory's rows" in b for b in bad), "rrbudget "
           "refuses the halves in the wrong order (%s)" % bad[:1])
+    check(not any(x.startswith("WATCH ") for x in ok_l) or any(
+        os.path.getsize(p) > rrbudget.GROUP_WATCH for p in GROUP_ARGS),
+        "no group WATCH below GROUP_WATCH")
+    sv = rrbudget.GROUP_WATCH
+    rrbudget.GROUP_WATCH = min(os.path.getsize(p) for p in GROUP_ARGS) - 1
+    try:
+        wl, _b = rrbudget.group_check(kk, dirs, lay, GROUP_ARGS,
+                                      os.path.join(d, "rrgen"))
+    finally:
+        rrbudget.GROUP_WATCH = sv
+    check(sum(x.startswith("WATCH group") for x in wl) == len(GROUP_ARGS),
+          "rrbudget WATCHes every group past GROUP_WATCH (%s)" % wl[-1:])
+    sv = rrbudget.GROUPS
+    rrbudget.GROUPS = (sv[2], sv[1], sv[0])     # (the data read LAST)
+    try:
+        _l, bad = rrbudget.group_check(kk, dirs, lay, GROUP_ARGS[::-1],
+                                       os.path.join(d, "rrgen"))
+    finally:
+        rrbudget.GROUPS = sv
+    check(any("no LATER group" in b for b in bad), "rrbudget refuses the "
+          "data landing in a block already read (%s)" % bad[:2])
     with tempfile.TemporaryDirectory() as tmp:
-        gb = bytearray(open(GROUP_ARGS[0], "rb").read())
+        gb = bytearray(open(GROUP_ARGS[1], "rb").read())
         last = 8 + 12 * (gb[3] - 1)
         struct.pack_into("<H", gb, last + 4,
                          lay["M3"][0] * 1024)          # SCR: as long as M3
         gp = os.path.join(tmp, "rrgf.rrg")
         open(gp, "wb").write(gb)
-        _l, bad = rrbudget.group_check(kk, dirs, lay, [gp, GROUP_ARGS[1]],
+        _l, bad = rrbudget.group_check(kk, dirs, lay, [GROUP_ARGS[0], gp,
+                                                       GROUP_ARGS[2]],
                                        os.path.join(d, "rrgen"))
         check(any("overtake" in b for b in bad), "rrbudget refuses a member "
               "that would overtake its own stream (%s)" % bad)
