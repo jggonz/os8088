@@ -1057,8 +1057,11 @@ rr_video:
     mov bl, [rr_dbg + RRDB_MODE] ; CX = the mode's RRMF_VSET: VID draws its
     xor bh, bh                  ; cockpit for a mode that shows it, and
     mov cl, [rr_modeflg + bx]   ; nothing for one whose screen is the
-    and cx, RRMF_VSET           ; shell's (the door's TITLE: REGULUS-SPEC 8.1)
-    jcxz .nck
+    and cx, RRMF_VSET | RRMF_CKPT ; shell's (the door's TITLE: REGULUS-SPEC
+    jcxz .nck                   ; 8.1). A CKPT mode KEEPS a cockpit, so one
+                                ; a RETURN DOOR resumes (the HOLD, a panel)
+                                ; is given one: a VSET mode entered from it
+                                ; sets no video mode, and found none (6.3)
     push cx
     call rr_ckpose              ; THE COCKPIT: composed for the ship flown
     pop cx                      ; when the art buffer holds another (13.2.1)
@@ -2258,24 +2261,26 @@ rr_ckon:
     push ax
     mov al, FSXP_NOW            ; page 0 again: the kernel's page call is what
     call OSAPI_FSX_PAGE         ; turns page 1's decode on (3BFh), and until
-    pop ax                      ; then a write to B8000h lands on page 0
-    push ax                     ; page 1, hidden, cleared - it holds the last
-    mov ax, [rr_fsi + FSI_SEG]  ; screen it showed - and the message drawn
-    add ah, 08h                 ; on it, then shown (a Hercules shows a page
-    mov es, ax                  ; at once): one pass on the glass
-    xor di, di
-    xor ax, ax
-    mov cx, 4000h
+                                ; then a write to B8000h lands on page 0
+    mov dx, [rr_fsi + FSI_SEG]  ; page 1, 8000h on, ASKED (rr_segat): never
+    mov ax, 0800h               ; a sum, which under kern_mega's protected
+    call rr_segat               ; mode names another descriptor (6.3)
+    jc .p1x                     ; (no LDT entry: no message)
+    mov [rr_ckp1], ax           ; (rr_ckmsg: page 1)
+    mov es, ax                  ; page 1, hidden, cleared - it holds the last
+    xor di, di                  ; screen it showed - and the message drawn
+    xor ax, ax                  ; on it, then shown (a Hercules shows a page
+    mov cx, 4000h               ; at once): one pass on the glass
     cld
     rep stosw
     pop ax
     push ax
     mov byte [rr_ckmv], 1
-    mov byte [rr_ckp1], 1       ; (rr_ckmsg: page 1)
     mov cl, 0FFh
     call rr_ckmsg
     mov al, 1 | FSXP_NOW
     call OSAPI_FSX_PAGE
+.p1x:
     pop ax
     ret
 .on:
@@ -2296,7 +2301,7 @@ rr_ckoff:
     xor cl, cl
     call rr_ckmsg
     pop ax
-    mov byte [rr_ckp1], 0
+    mov word [rr_ckp1], 0
     cmp ah, RRF_1BPP
     jne .x
     mov al, FSXP_NOW            ; page 0
@@ -2362,10 +2367,10 @@ rr_ckmsg:
     add si, RR_CKMH_SZ
     jmp short .f
 .ff:
+    mov ax, [rr_ckp1]           ; (a Hercules under the composer: page 1,
+    or ax, ax                   ; 8000h on, the segment rr_ckon asked for)
+    jnz .p0
     mov ax, [rr_fsi + FSI_SEG]
-    cmp byte [rr_ckp1], 0       ; (a Hercules under the composer: page 1,
-    je .p0                      ; 8000h on - rr_ckon)
-    add ah, 08h
 .p0:
     mov es, ax
     cmp bh, RRF_PLANAR16
@@ -3651,6 +3656,7 @@ rr_sv_latch:
 rr_sv_segat:                    ; BX = a segment, CX = paragraphs -> AX: a
     mov dx, [bp - 14]           ; segment based there (REGULUS-SPEC 5.2) -
     mov ax, [bp - 12]           ; OSAPI_SEG's SEG_AT re-aiming our one window
+rr_segat:                       ; (the spine's own: DX, AX; clobbers BX CX DX)
     mov cx, [rr_pwin]           ; under kern_mega's protected mode, where a
     mov bl, SEG_AT              ; sum names another descriptor. Refused - a
     call OSAPI_SEG              ; real-mode kernel, or a real-mode bracket's
@@ -4565,7 +4571,7 @@ RRVAR rr_sslot, 1               ; ...on this slot (1..9)
 RRVAR rr_fu, 4                  ; the fence: the cells usable...
 RRVAR rr_hsi, 2                 ; ...and the record, while it walks the hold
 RRVAR rr_sav, RRSS_FILE         ; REGULUS.SAV, whole (19.7)
-RRVAR rr_ckp1, 1                ; rr_ckmsg on page 1 (a Hercules under the composer)
+RRVAR rr_ckp1, 2                ; rr_ckmsg's page 1 segment, 0 page 0 (a Hercules under the composer)
 RRVAR rr_vhmsg, 1               ; LOADING... stands in the view RRDF_VHOLD holds
     OS88_BSS RR_BSSN
     OS88_IMAGE_END
