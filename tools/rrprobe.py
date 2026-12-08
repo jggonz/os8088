@@ -223,8 +223,8 @@ class Probe(object):
         for i in range(d["nmod"]):
             mid, slot, cls = md[4 * i], md[4 * i + 1], md[4 * i + 3]
             ents.append({"id": mid, "slot": slot,
-                         "keep": bool(cls & K["RRMC_KEEP"]),
-                         "pin": not cls & K["RRMC_KEEP"],
+                         "grp": bool(cls & K["RRMC_GRP"]),
+                         "pin": True,
                          "alt": bool(cls & K["RRMC_ALT"]),
                          "held": slot < len(SLOTS) and sres[slot] == mid})
         return {"sres": {SLOTS[i]: sres[i] for i in range(len(SLOTS))},
