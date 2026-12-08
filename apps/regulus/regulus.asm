@@ -86,7 +86,8 @@ RR_NMODP        equ 8                       ; of them, and only in a DEBUG
 RR_NMODP        equ 7                       ; owner, 2026-12-07 - DBG is not
 %endif                                      ; a release feature, REGULUS-SPEC 16)
 RR_ROW_GRP      equ RR_ROW_MOD + RR_NMODP   ; ...THE GROUPS (7.6, RR_ABI 87): the
-RR_NGRP         equ 2                       ; flight half, the shell half
+RR_NGRP         equ 3                       ; data, the flight half, the shell
+                                            ; half - rr_gdir's rows (%error there)
 RR_ROW_CKL      equ RR_ROW_GRP + RR_NGRP    ; ...the cockpit composers: the
 RR_ROW_CKH      equ RR_ROW_CKL + 1          ; CGA's and mode 0Dh's, Hercules' (13.2.1)
 RR_ROW_TSTORE   equ RR_ROW_CKH + 1          ; ...THE TOPIC STORE, scratch
@@ -1569,14 +1570,33 @@ rr_cfill:
 ; block is touched, so a group can be read again - THE RELOAD SEAM (7.6.3):
 ; a mode that took a half's slots for itself gives them back and calls
 ; rr_gread for that half at its next door, the other half untouched.
-RRGD_SIZE   equ 4
+; THE DATA GROUP (7.6.4): the members that live in the shared segments - the
+; panel TEXT, the ART, the PROPS, the topics - a group of their own with no
+; module, read FIRST into the shell half's block, which no module holds yet
+; at that moment and which the shell half's own read then overwrites (its
+; modules forgotten by this read: the row's HOST). Its rr_gok is never
+; cleared again, so a later door - and the reload seam - never reads it.
+; A fourth group is a row here, RR_NGRP, rrbudget.py's GROUPS and the
+; Makefile's RRGROUPS.
+RRGD_SIZE   equ 6
+RRGD_FREE   equ 1               ; its last byte: no module - placed off a page
 rr_gdir:                        ; db its part row, db the block's first SLOT,
-    db RR_ROW_GRP + 0, RRS_W1   ; dw the block's paragraphs - THE FLIGHT HALF:
-    dw (RRS_W1_KB + RRS_M2_KB + RRS_M3_KB) * 64 ; FLT, NAV, SCR (+ data)
-    db RR_ROW_GRP + 1, RRS_M1   ; THE SHELL HALF: SHL, SND, STN (+ data)
+                                ; dw the block's paragraphs, db the row whose
+                                ; MODULES the block holds (forgotten by the
+                                ; read), db RRGD_FREE for a group of none (its
+                                ; read placed off a DMA page, rr_gpage) or 0 -
+                                ; THE DATA, into the shell's:
+    db RR_ROW_GRP + 0, RRS_M1
     dw (RRS_M1_KB + RRS_S_KB + RRS_M4_KB) * 64
+    db RR_ROW_GRP + 2, RRGD_FREE
+    db RR_ROW_GRP + 1, RRS_W1   ; THE FLIGHT HALF: FLT, NAV, SCR
+    dw (RRS_W1_KB + RRS_M2_KB + RRS_M3_KB) * 64
+    db RR_ROW_GRP + 1, 0
+    db RR_ROW_GRP + 2, RRS_M1   ; THE SHELL HALF: SHL, SND, STN
+    dw (RRS_M1_KB + RRS_S_KB + RRS_M4_KB) * 64
+    db RR_ROW_GRP + 2, 0
 %if ($ - rr_gdir) != RR_NGRP * RRGD_SIZE
- %error "rr_gdir: a row a group"
+ %error "rr_gdir: a row a group (RR_NGRP)"
 %endif
 RRGH_N      equ 3               ; the group's header (rrgroup.py): 'RG', 1, n,
 RRGH_LEN    equ 4               ; dw its bytes, dw 0
@@ -1598,9 +1618,8 @@ rr_gwant:
     xor bh, bh
     cmp byte [rr_gok + bx], 0
     je .yes
-    shl bx, 1
-    shl bx, 1
-    mov ah, [rr_gdir + bx]      ; AH = its part row
+    mov ah, al                  ; AH = its part row (group i is the part
+    add ah, RR_ROW_GRP          ; table's RR_ROW_GRP + i, rr_gdir's order)
     mov si, rr_mdir
 .l:
     cmp byte [si], 0
@@ -1620,12 +1639,48 @@ rr_gwant:
 .x:
     ret
 
-; rr_gforget - every module of the group whose row rr_gdp names forgotten:
+; rr_gpage - AX = a read's paragraph in its block, CX = its paragraphs, BX
+; = the block's first slot (x2), on a group of NO module (RRGD_FREE - the
+; data, 7.6.4: nothing expands in its block, so its read may sit anywhere in
+; it): when the read at the block's top would cross a 64KB page - the
+; kernel then splits the transfer and bounces a sector (SPEC.md 2.1.1), two
+; int 13h calls more - AX lowered so the read ENDS at that page's start, if
+; the block reaches down that far. Real mode only (a segment is its address
+; there: on kern_mega, rr_dpm, the block is a selector and stays). Keeps
+; BX, CX
+rr_gpage:
+    cmp byte [rr_dpm], 0
+    jne .x
+    push bx
+    mov dx, [rr_segd + bx]      ; DX = the block's paragraph
+    mov bx, dx
+    add bx, ax                  ; BX = the read's...
+    mov si, bx
+    add si, cx
+    dec si                      ; ...SI = its last
+    and si, 0F000h              ; (the last one's page)
+    mov di, bx
+    and di, 0F000h
+    cmp si, di
+    je .p                       ; inside one page
+    sub si, cx                  ; ending AT the page: its start
+    jb .p
+    cmp si, dx
+    jb .p                       ; below the block: kept at the top
+    sub si, dx
+    mov ax, si
+.p:
+    pop bx
+.x:
+    ret
+
+; rr_gforget - every module the block of the group whose row rr_gdp names
+; holds forgotten (the row's HOST: its own, or for the data the shell's):
 ; not resident (its block is about to be, or was, overwritten). Keeps AX
 rr_gforget:
     push ax
     mov bx, [rr_gdp]
-    mov ah, [bx]                ; its part row
+    mov ah, [bx + 4]            ; the host's part row
     mov si, rr_mdir
 .f:
     cmp byte [si], 0
@@ -1653,10 +1708,10 @@ rr_gread:
     mov bl, [rr_gi]
     xor bh, bh
     mov byte [rr_gok + bx], 0
-    shl bx, 1
-    shl bx, 1
-    add bx, rr_gdir
-    mov [rr_gdp], bx
+    mov al, RRGD_SIZE
+    mul bl
+    add ax, rr_gdir
+    mov [rr_gdp], ax
     call rr_gforget
     inc word [rr_info + RRI_CREAD]
     mov bx, [rr_gdp]
@@ -1691,9 +1746,14 @@ rr_gread:
     sub cx, ax                  ; the read's place: the block's TOP
     jb .fit
     xchg ax, cx                 ; AX = its paragraph, CX = its paragraphs
+    mov dl, [bx + 5]            ; (RRGD_FREE: a group of no module)
     mov bl, [bx + 1]
     xor bh, bh
     shl bx, 1
+    test dl, RRGD_FREE
+    jz .top
+    call rr_gpage               ; THE DATA: below a 64KB DMA page (7.6.4)
+.top:
     mov dx, [rr_segd + bx]      ; the block's first slot...
     mov bl, SEG_SUB
     call OSAPI_SEG              ; DX = ...+ AX paragraphs, never a sum (6.3)
@@ -3928,12 +3988,12 @@ rr_mdir:
 %ifdef RR_DEBUG
     db RRM_DBG,  RRS_X1, RR_ROW_MOD + 7,  RRMC_PIN               ; a DEBUG build's
 %endif
-    db RRM_FLT,  RRS_W1, RR_ROW_GRP + 0, RRMC_GRP     ; THE FLIGHT HALF (7.6)
-    db RRM_NAV,  RRS_M2, RR_ROW_GRP + 0, RRMC_GRP
-    db RRM_SCR,  RRS_M3, RR_ROW_GRP + 0, RRMC_GRP | RRMC_DELTA
-    db RRM_SHL,  RRS_M1, RR_ROW_GRP + 1, RRMC_GRP     ; THE SHELL HALF
-    db RRM_SND,  RRS_S,  RR_ROW_GRP + 1, RRMC_GRP
-    db RRM_STN,  RRS_M4, RR_ROW_GRP + 1, RRMC_GRP
+    db RRM_FLT,  RRS_W1, RR_ROW_GRP + 1, RRMC_GRP     ; THE FLIGHT HALF (7.6;
+    db RRM_NAV,  RRS_M2, RR_ROW_GRP + 1, RRMC_GRP     ; group 0 is the DATA,
+    db RRM_SCR,  RRS_M3, RR_ROW_GRP + 1, RRMC_GRP | RRMC_DELTA ; no module)
+    db RRM_SHL,  RRS_M1, RR_ROW_GRP + 2, RRMC_GRP     ; THE SHELL HALF
+    db RRM_SND,  RRS_S,  RR_ROW_GRP + 2, RRMC_GRP
+    db RRM_STN,  RRS_M4, RR_ROW_GRP + 2, RRMC_GRP
 RR_NMOD     equ ($ - rr_mdir) / RRMD_SIZE
     db 0
 
@@ -4160,8 +4220,9 @@ rr_rlist_bank:
 %ifdef RR_DEBUG
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rrdbg.bin (DEBUG)
 %endif
-      OS88_PART OP_SEG, OP_LAZY | OP_SELF           ; THE FLIGHT HALF (7.6:
-      OS88_PART OP_SEG, OP_LAZY | OP_SELF           ; ...and THE SHELL HALF  rrgroup.py)
+%rep RR_NGRP                                        ; THE GROUPS (7.6, rrgroup.py):
+      OS88_PART OP_SEG, OP_LAZY | OP_SELF           ; the DATA, the flight half,
+%endrep                                             ; the shell half ($(RRGROUPS))
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, LO (rr_ckld)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, Hercules
       OS88_PART OP_ASSET, OP_ZERO, RR_TOPICS_KB     ; THE TOPIC STORE (19.11.2,
