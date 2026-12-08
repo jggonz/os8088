@@ -945,6 +945,14 @@ vid_ptsel:
 ; id, the store's id 0 the ART's blank portrait); an id past the table is
 ; KRAG's (13.5.2). Clobbers AX BX ES
 vid_psel:
+    call vid_pvoice
+    mov [vid_vdir + di], ax
+    mov ax, [es:RRF_OFF + RRF_DIR + bx]
+    mov [vid_ast + di], ax
+    ret
+; vid_pvoice - AL = a pilot id: AX its VOICE, BX the id x 2 (KRAG's past the
+; table), ES = TABLES. Clobbers nothing else
+vid_pvoice:
     cmp al, RRPL_N
     jbe .s
     mov al, RRPL_KRAG
@@ -953,11 +961,10 @@ vid_psel:
     mov bl, al
     xor bh, bh
     shl bx, 1
-    mov ax, [es:RRF_OFF + RRF_DIR + bx]
-    mov [vid_ast + di], ax
+    push bx
     add bx, [es:RRA_VOICE]
     mov ax, [es:bx]
-    mov [vid_vdir + di], ax
+    pop bx
     ret
 
 ; vid_dfill - vid_hud's CALL vid_derive while a FIRST PASS is owed (vid_hreset
@@ -3669,6 +3676,13 @@ vid_comm:
     xor bh, bh                      ; the speaker's VOICE - the pilot in that
     shl bx, 1                       ; well's (vid_psel; 21.8) - then a line by
     mov bx, [vid_vdir - 2 + bx]     ; the hash, not the pool's last one again
+    cmp al, 2                       ; THE TARGET'S: the packet's pilot, live -
+    jne .v                          ; the faces' check runs before the HUD pass
+    mov es, [rr_ctx + RRC_SCENE]    ; that moves the well (vid_ptgt), and an
+    mov al, [es:RRSX + RRSX_TPILOT] ; arrival's START is spoken in that frame
+    call vid_pvoice
+    xchg ax, bx
+.v:
     add bx, [es:si + 2]
     mov bx, [es:bx]
     mov cl, [es:bx]

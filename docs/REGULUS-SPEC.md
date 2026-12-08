@@ -19200,7 +19200,14 @@ past `RRPL_N` reads as KRAG's. `vid_ptsel` is it for the target side, on
 every pilot change (13.5.2's one event); `vid_pinit`, at the mode set, for
 the OWN side: a run's card (`RRPL_VANCE + RRRN_BG`; NEW RUN's pending card
 `RRST_NPIL` while its NEW is pending and not a CONTINUE's), else VANCE.
-`vid_comm` takes the speaker's voice and the candidate's cell. NAV's hail
+`vid_comm` takes the speaker's voice and the candidate's cell - the
+TARGET's resolved LIVE from the packet's `RRSX_TPILOT` (`vid_pvoice`, the
+lookup `vid_psel` shares), not from `vid_vdir`: the faces' check
+(`vid_acheck`) runs BEFORE the HUD pass whose `vid_derive` moves the well,
+so an arrival's START is spoken in the frame the pilot changes, and a cached
+voice was still the last target's (nobody's: id 0, every pool empty, and no
+line). VIDH 9,657 -> 9,679, VIDC 9,136 -> 9,158, VP 9,594 -> 9,616 (+22
+each); slot V's idle on VIDH 78 -> 56 bytes. NAV's hail
 box (`nv_face`) and STN's conversation box (`st_pbox`) read the store by id
 too: side 1 the target's pilot (NAV `RRSX_TPILOT`; STN the talk's speaker
 id when the speaker is a pilot), KRAG when there is none; side 0 the own,

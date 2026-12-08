@@ -103,10 +103,11 @@ def lst_label(path, label):
 
 def lst_var(path, name):
     """A bss variable's offset off an instruction that names it:
-    `mov byte [name], imm` assembles its address as [LLHH]."""
+    `mov byte [name], imm` assembles its address as [LLHH] - and so does an
+    indexed `[name + di]` (VID's vid_ast, RR_ABI 101: only indexed)."""
     for ln in open(os88build.at(path), errors="replace"):
         mm = re.match(r"\s*\d+ [0-9A-F]{8} [0-9A-F]+\[([0-9A-F]{2})([0-9A-F]{2})\]"
-                      r"[0-9A-F]*\s+.*\[%s\]" % re.escape(name), ln)
+                      r"[0-9A-F]*\s+.*\[%s(?:\]| \+ [a-z]{2}\])" % re.escape(name), ln)
         if mm:
             return int(mm.group(2) + mm.group(1), 16)
     raise KeyError(name)
