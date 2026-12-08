@@ -474,6 +474,21 @@ from building it:
 - **Q65 The breach note cannot say what was lost**: the message line has
   20 cells, so it reads `HULL BREACH`; the HOLD tab shows the `DMG` cell.
   A second note, or fine? (SPEC 19.5.1.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 106): *"Flash
+    breach, then flash what was lost longer?"* `HULL BREACH` for 40 ticks,
+    then `4 ORE LOST` (or `EMPTY SECTION LOST`, `2 SECTIONS LOST`) for 220
+    (SPEC 19.5.2). The lengths are Q120.
+- **Q120 The breach's two notes' lengths**: `HULL BREACH` 40 ticks (about
+  1.1 s), then what it lost 220 (about 6 s); every other note stays 110
+  (3 s). Chosen as first values, not measured on anybody's eyes; and the
+  missile warning still covers both (a loss that runs out under it is not
+  seen). Longer, shorter, or should the loss wait for the warning to go?
+  (SPEC 19.5.2, 13.3.5.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"Do 1s for hull
+    breach, 4s for the cargo lost. That is plenty of time to read it. And
+    other messages may come in anyway - if they are losing cargo, they are
+    in a fight."* `rrnav.NOTE_BREACH_T` 36 ticks, `NOTE_LOST_T` 146 (36.41
+    a second, `rrnav.TICK_HZ`).
 - **Q66 A pod does not come back** when you return to its area (its loot
   record survives for Phase 5's dead drops). Recommended: as built. (SHIPS
   Q7; SPEC 19.10.1.)
@@ -654,19 +669,29 @@ from building it:
   giant's crescent, the name at the left). `COMPOSITION` at the top of
   `tools/rrwintitle.py` is the one constant; `--png DIR --all` draws all
   three for every adapter. A, B or C - or a scene of your own to describe?
+  - **ANSWERED** (the owner, 2026-12-08): A stays.
 - **Q141 Colour costs 30KB while the window is up** (the four planes; Hercules
   7.7KB, CGA 3.5KB), never during play. Acceptable, or a smaller colour
   picture (and a black border round it), or the mono TALL picture on VGA
   too (~2KB on the disk less, 23KB less in the window)?
+  - **ANSWERED** (the owner, 2026-12-08): colour stays - *"the VGA color
+    picture will be an option to drop"* if space runs out later (SPEC
+    15.11.5.1 records it).
 - **Q142 The return costs a read**: the picture is given back at every door
   and read again when the window comes back - about 1.2 s on the 5150
   (1.7 s on the XT's VGA) of the window's black ground before it shows.
   Keep it (no memory held during play), or hold it across the bracket on a
   machine whose heap has room?
+  - **ANSWERED** (the owner, 2026-12-08): keep it - no holding the
+    picture across the game.
 - **Q143 The About text** stays the package's own white-on-black page of
   five lines (the keys among them). The system's About CARD (`os88ui_about`,
   SPEC.md 12.2, Bounce's) would centre a framed card over the picture
   instead, for about 300 bytes of shared code in the spine. Move to the card?
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"Yes, about card to
+    its normal spot. 'Contributed by Elendilon'"*. The spine +142 bytes
+    net (no bytes came back: the card is shared code the spine did not
+    carry; SPEC 15.11.5.1).
 
 ## Memory and disk
 
@@ -677,8 +702,27 @@ from building it:
 - **Q69 Retire slot X2** (REC, never built; 1KB)? It renumbers slots M2-M4
   in every tool and the debug block for one kilobyte. The study recommends
   retiring it; the module-cache wave left it. (SPEC 2; the study's item 6.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 107): *"unused
+    1kb is 1kb back - so worth doing."* Retired: M2, M3 and M4 keep their
+    names and are slots 6, 7 and 8; the launch claim 367 -> 366KB (SPEC 2).
 - **Q70 Does `REGULUS.O88` join the shipped image set** (`$(SHIPIMGS)`),
   or stay an on-demand disk until the merge? (REGULUS-PLAN 13.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"We won't merge until
+    we're done (to integration), so it can be 'shipped' now."* The four
+    `regulus*.img` are `$(SHIPIMGS)` members, `REGULUS.O88` rides the live
+    media and is off `apps/RETIRED.txt`; the Setup catalog, the release zip
+    and the everything floppies are not touched (SPEC 10, Q121).
+- **Q121 The rest of shipping**: Regulus Run is on its own disks and the
+  live media, but not on the everything floppies (`$(ALLAPPSARGS)`, a
+  245KB package against their cluster budgets), in the Setup catalog or in
+  the release zip's inventory. Which of them, and when - at the
+  integration merge? (SPEC 10; CLAUDE.md, *Keep the installer current*.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"We won't merge till
+    its ready so you can fill these in. everything floppies: No, this is
+    going to be 350ishk on its own. We can fill in the manual when we get
+    closer to release."* In the release zip's inventory (`mkzip.py`) and
+    so in every Setup disk's catalog; NOT on the everything floppies.
+    **Still owed**: the Install manual's entry, nearer the release.
 
 ## Tests, performance and hardware
 
@@ -753,9 +797,9 @@ from building it:
 memory, cockpit and HUD, fuel, pods, flight and weapons, stations, memory);
 flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 9 (Q29-Q37); fuel 10 (Q38-Q44, Q84-Q86); cockpit and HUD 4 (Q45-Q48); inventory 2
-(Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 4
-(Q64-Q67); memory and disk 3 (Q68-Q70); tests, performance and hardware
-13 (Q71-Q83); earning credits, scans and stations 21 (Q87-Q107; Q89-Q96 answered). **107 in all.**
+(Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 5
+(Q64-Q67, Q120; Q65 answered); memory and disk 4 (Q68-Q70, Q121; Q69, Q70 answered); tests, performance and hardware
+13 (Q71-Q83); earning credits, scans and stations 21 (Q87-Q107; Q89-Q96 answered). **109 in all.**
 
 ## MCGA (2026-12-08)
 

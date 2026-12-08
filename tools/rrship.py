@@ -2801,6 +2801,19 @@ def breach_run(run, hull, hull_max):
     return bytes(b), lost
 
 
+def breach_note(lost, arm=None):
+    """THE LOSS on the message line after HULL BREACH (19.5.2, Q65): what a
+    frame's breach lost - '4 ORE LOST' (the count and the item's label, an
+    instance's bare one), 'EMPTY SECTION LOST', or '2 SECTIONS LOST' when one
+    frame took both thresholds. `lost` is breach_run's list; None if empty."""
+    if not lost:
+        return None
+    if len(lost) > 1:
+        return '%d SECTIONS LOST' % len(lost)
+    _, it, n = lost[0]
+    return '%d %s LOST' % (n, item(it, arm)['label']) if it else 'EMPTY SECTION LOST'
+
+
 BREACH_RULE = True      # (the red arm's switch: no section lost)
 
 
@@ -4481,6 +4494,18 @@ def market_panel(v, st, form='lo', cur=0):
 # it, any other key closes it and does what it does
 POP_KEY = 'D'
 POP_FOOT = 'D OR ESC:CLOSE'
+# ENTER opens it too on the inventory's HOLD and PARTS tabs, in flight and
+# docked (the owner, 2026-12-08: "enter on an item in the hold should show
+# it. You don't need a keyhint for that"), and closes it there; on the
+# station's SELL grid Enter SELLS, as before. No key line says it.
+POP_ENTER = (0, 2)
+
+
+def pop_opens(key, station=False, tab=0):
+    """True when `key` ('D', 'ENTER', ...) opens the popup - and, with it
+    up, closes it and does nothing else: D anywhere the popup works, Enter
+    on the inventory's POP_ENTER tabs (`station` = the station's SELL grid)."""
+    return key == POP_KEY or (key == 'ENTER' and not station and tab in POP_ENTER)
 
 
 def inv_popup(v, form='lo', tab=0, cell=None, cur=0, st=None):
