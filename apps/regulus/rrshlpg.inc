@@ -1288,11 +1288,11 @@ sh_mrun:
     inc word [sh_nrun]
     mov [sh_rn], cx
     mov [sh_mn], cx
-    lea ax, [si + SH_LMAX]          ; (sh_wsr: the attributes)
-    mov [sh_mat], ax
     push si
     call sh_wset
     pop si
+    lea ax, [si + SH_LMAX]          ; (sh_wsrs: the attributes)
+    mov [sh_mat], ax
     mov byte [sh_mlat], SHA_SKIP    ; (no colours made yet)
     mov byte [sh_pgon], 0
     mov al, [sh_lsc + 1]            ; the glyph rows it shows: 8, or a short
