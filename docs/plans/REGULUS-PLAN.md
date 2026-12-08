@@ -1,20 +1,19 @@
 # REGULUS RUN - the overall plan
 
-**Status (re-synced 2026-12-07, late, at `9fba4e30b`, `RR_ABI` 81,
-`RR_SIMVER` 36): Phases 0 to 3 are BUILT and playable, each with open
-remainders; Phase 4a (ships, the hold, credits and the save slots) and the
-arms before shops are BUILT in nearly every story - the weapons waves A0 to
-A5, the new-run pages, pods, the breach, the stations with OUTFIT and a
-market, docking and launch, the arrival's pages and fuel F1 - and the owner
-is PLAY-TESTING it; what is left of 4a is *Open work, in order*. Phases 4b
-to 8 are PROPOSED and not started.** *Where we are*, *Owed* and *Open work,
-in order*, just below, are the state of the game today; sections 1 to 16
-are the plan as written on 2026-12-05, corrected in place where it is now
-built or was decided differently (each correction names the REGULUS-SPEC
-section that is now the authority), and 16.1 is every decision the owner
-has made since. **Every question still open for the owner is in
-[REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)** (Q1-Q83, the ones
-that change what is built next first).
+**Status (re-synced 2026-12-08, at `7bd0f1d6f`, `RR_ABI` 111,
+`RR_SIMVER` 48): Phases 0 to 3 are BUILT and playable; Phase 4a (ships,
+the hold, credits, the slots) and the arms before shops are BUILT but for
+A4's rest; Phase 4b is PARTLY in (the factions, the station's hail by
+faction); the owner is PLAY-TESTING. Phases 5 to 8 are not started (Phase
+5's conversation ops are in; the first-person mode is deferred).** *Where
+we are*, just below, is the state of the game today; *Owed* and *Open
+work, in order* are the work lists, re-marked on 2026-12-08; sections 1 to
+16 are the plan as written on 2026-12-05, corrected in place where it is
+now built or was decided differently (each correction names the
+REGULUS-SPEC section that is now the authority), and 16.1 is every
+decision the owner has made since. **Every question still open for the
+owner is in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)** (146
+entries, Q1-Q184; its *Open now* lists the 84 still open).
 
 This is the plan for the whole game. Its phase plans:
 [REGULUS-COMBAT-PLAN.md](REGULUS-COMBAT-PLAN.md) (Phases 0 and 1, space
@@ -40,114 +39,164 @@ cycle counter (or QEMU, Bochs, 86Box where it says so).
 
 ---
 
-## Where we are (2026-12-07)
+## Where we are (re-synced 2026-12-08)
 
-*Re-written late on 2026-12-07 for `9fba4e30b` (`RR_ABI` 81, `RR_SIMVER`
-36). The re-sync before it (`8fcdd5201`, `RR_ABI` 49) had Phase 4a's H0,
-H1, H2 and most of H4 in; since then the weapons waves A0 to A5, the text
-topics (H3), the new-run pages (H5), pods (H6), the breach, the stations,
-the dock and launch with the derived ship, the arrival's pages (H7) and
-fuel F1 landed, with the module cache removed and the cockpit composer
-made faster. The owner has started play-testing.*
+*Re-written for `7bd0f1d6f` (`RR_ABI` 111, `RR_SIMVER` 48, REGULUS.SAV v8,
+`GENVER` 7, `GALVER` 3). The re-sync before it (2026-12-07, `9fba4e30b`,
+`RR_ABI` 81) had the arms A0-A5, the stations, pods, the breach, the
+arrival's pages and fuel F1 in. Since then, from the owner's play test and
+two sessions working on this branch: run entry as two group parts, NEW
+RUN's redesigned pages, the conversation engine, earning credits (pods,
+salvage by key, wrecks and belts, the recycling yard), the station's detail
+panel and the inventory's popup, the factions with their pilots, hulls,
+areas and the galaxy scan, eleven new backdrop kinds, kern_mega checked in
+both brackets, the windowed title, the save at launch and CONTINUE at the
+saved place, the system's pods, the keymap, and the disks in the shipped
+set. The owner is still play-testing; what he has not answered is
+[REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)'s* Open now.
 
 ### What is built and playable today
 
 From the desktop, `REGULUS.O88` on its own disk (`make regulusdisk`; one
-360KB disk holds the whole game), on Hercules, CGA, and VGA or EGA in
-sixteen colours (mode 0Dh), on kern_big and on kern_mega (where Phases 2,
-3 and 4a have run only in part: *Owed*); kern_small refuses at launch in
-words (`Needs kern_big or mega`):
+360KB disk holds the whole game; the four `regulus*.img` are in the
+shipped set since Q70), on Hercules, CGA, and VGA or EGA in sixteen
+colours (mode 0Dh), on kern_big and on kern_mega (on VGA, in both
+brackets: *Owed* has the rest); kern_small refuses at launch in words
+(`Needs kern_big or mega`):
 
-- **The front screen** (SPEC 15.9, 19.7.1; Layout A): the title centred
-  with a crown each side, a planet's limb behind the turning ship (the
-  slot's class), the ship's name plate and six stat bars in the view, and
-  the selected SLOT's pilot licence card (the last run's pilot, the slot's
-  state, its CROWNS). NEW RUN (or, on a slot with a live run, CONTINUE and
-  ABANDON RUN) and QUICK SKIRMISH; 1-9 pick a slot, D deletes one, O is
-  the options page, and after 20 s the attract demo plays a recorded
-  Skirmish fight in the cockpit.
-- **NEW RUN's pages and the hub** (SPEC 15.10, `RR_ABI` 93, the owner's
-  approved storyboard of 2026-12-08): SHIPS, PILOT, UPGRADES, PERKS - the
-  first walk skipping UPGRADES and PERKS when there is nothing to buy or
-  fit - then the HUB with START RUN. Each page both BUYS for CROWNS (a
-  question first; written with the run's first save, or at Esc to the
-  title through `RRRQ_META`) and PICKS for this run; the ship turns in an
-  R3D sub-window. The catalogue's perks and upgrades are placeholders; the
-  jump tank's level is real in flight (NAV, STN). A run starts with the
-  pilot, his credits, the purse and perks picked, DOCKED at the home
-  station. Opens measure 0.70-0.74 s CGA, 0.85-1.05 s VGA, 1.11-1.30 s
-  Hercules against the owner's 0.3-0.8 s: CGA meets it, the other two
-  do not yet (SPEC 15.10 names the levers left).
-- **Nine save slots** (SPEC 19.6, 19.7): `SYSTEM\APPDATA\REGULUS.SAV`, one
-  pilot a slot with its own META and its own run (the fitted ship record
-  v4, credits, the hold, the loot records, the ARMOURY). Written on F10, on
-  Esc, at LEAVE, at death and at REGULUS. Death, STRANDED or ABANDON RUN
-  pays the slot CROWNS; nothing spends them yet (a locked class shows its
-  price, `LOCKED 300 CROWNS`, and `THE EXCHANGE UNLOCKS IT`).
-- **Quick Skirmish** (SPEC 12, 15; 19.2): any of the EIGHT classes against
-  an enemy scaled by the danger tier, in an area with up to four backdrops.
-- **The cockpit** (SPEC 13): each class its own cockpit art in one shared
-  layout, composed at run entry under `LOADING...` with the music playing;
-  three gauges a side, the routing, the top strip (credits, the place, the
-  cargo), the shared gauge (`JMP`, `CHG`, `DRW`, `HOT`), the two fuels'
-  instruments (pips and a bar, with LOW states: 13.3.2), two UTILITY LAMPS
-  and the utility NOTES (13.3.4), portraits that glance and speak, FPS on
-  F7; the compact and full scans and the owner's S rule (17.12.2).
-- **The weapons and utilities** (SPEC 12.7.1-12.7.14; WEAPONS-PLAN 13):
-  eighteen weapons in one table, the SPLIT, the guns with tracer dots, the
-  ARC and the BURST, HEAT, DRAW, PAIR, EMP, TRUE, NOVA, the racks' refill
-  after a fight; the utilities' effects (MANTLE, PORTCULLIS, COURSER,
-  FETCH, THISTLE, TUSK, GOVERNOR, REPRIEVE, the passives' derive terms) on
-  U, V and B; the enemies armed by tier with MANTLE on the heavy hulls, and
-  a kill's pod that can hold one of its weapons (A5). Not built: A6's rare
-  weapons' own looks and LODESTONE's round back a jump.
-- **A system** (Phase 2, SPEC 17): points of interest flown between by
-  SUBSPACE jumps that spend subspace fuel; planets, stations, belts,
-  beacons, wrecks and lanegates; the system map (M), scans and hails.
-- **Generated systems and the run** (Phase 3, SPEC 18): NEW RUN's galaxy of
-  26-30 systems; a lanegate per lane, each lane costing jump fuel; the lane
-  while the next system is generated; the galaxy map (G) with the route's
-  fuel; REGULUS a win stub; **STRANDED** (no jump fuel and no station that
-  stocks it) ends a run like a death (18.20.1).
-- **Stations** (SPEC 19.18): flown to and docked at; a station record made
-  from the system (services, jump fuel by tier, prices, a market's stock);
-  BUY, SELL, REPAIR, REARM, REFUEL, OUTFIT (upgrades bought, weapons and
-  utilities fitted for a fee, the ARMOURY) live or greyed with a fact,
-  MISSIONS greyed (Phase 5), LEAVE launches, saves, and flies the
-  DERIVED ship (12.7.13); on a run's first station the TUTORIAL (once a
-  slot) and the BACKSTORY talk (once a run), H and T for them again
-  (19.13.1).
-- **The hold and the inventory** (SPEC 19.13, 19.14): **I** opens it inside
-  the viewscreen - the ship status panel and the HOLD, SHIP and PARTS tabs;
-  **E** ejects a stack into a POD, which is drawn in the area, scanned with
-  S and flown into to take it back (19.10.1); a kill can drop a pod; a
-  HULL BREACH loses a section past 2/3 and 1/3 of the hull (19.5.1).
-- **Sound and songs** (SPEC 14): the PC speaker or AdLib, effects and
-  eleven pieces, kept playing through run entry and module reads.
+- **The launch window** (SPEC 15.11): a picture (composition A, the
+  CORSAIR over a planet's limb), the name and PRESS ENTER; the About is the
+  system's card, *"Contributed by Elendilon"*. The picture is given back at
+  every door and read again on the way back (Q140-Q143).
+- **The front screen** (SPEC 15.9, 19.7.1; Layout A): the title, the
+  turning ship of the selected slot's class, its stat bars and the slot's
+  pilot licence card; NEW RUN (or CONTINUE and ABANDON RUN), QUICK
+  SKIRMISH; 1-9 pick a slot, D deletes one, O the options; after 20 s the
+  attract demo.
+- **NEW RUN's pages and hub** (SPEC 15.10, `RR_ABI` 93): SHIPS, PILOT,
+  UPGRADES, PERKS, then the HUB with START RUN; each page buys for CROWNS
+  and picks for this run, the ship turning in a sub-window. The catalogue
+  (`rrship.CATALOGUE`) is a PLACEHOLDER framework (Q1, deferred). A run
+  starts DOCKED at the home station and writes nothing until its launch.
+- **Nine save slots** (SPEC 19.6, 19.7, 18.22.1): `REGULUS.SAV` v8, one
+  pilot a slot with its META and its run. Written at every LEAVE (the
+  run's first save is its first launch), on F10 IN PLACE from any mode of
+  a run (docked too), at Esc's `LEAVE? Y/N`, at death, at STRANDED and at
+  REGULUS. **CONTINUE resumes at the saved place** - that POI, or that
+  point in open space, docked if saved docked; a lane's save at the gate
+  it was entered by.
+- **Quick Skirmish** (SPEC 12, 15; 19.2): any of the eight classes against
+  an enemy scaled by the danger tier.
+- **The cockpit** (SPEC 13): each class its own art in one layout; the
+  gauges, the routing, the top strip, the shared gauge, the two fuels'
+  instruments, the utility lamps and notes, portraits that glance and
+  speak (every pilot his own face and voice), FPS on F7; the compact and
+  full scans; the message line's missile warning (13.3.5).
+- **The weapons and utilities** (SPEC 12.7; WEAPONS-PLAN 13): eighteen
+  weapons, seventeen utilities, the guns' tracer streaks (the enemy's
+  too), heat, draw, pair, EMP, the racks' refill; the utilities on 1 and
+  2, COURSER on B, the routing on Z; the enemies armed by tier; a kill's
+  weapon drop.
+- **A system** (Phase 2, SPEC 17): points of interest and subspace jumps
+  on subspace fuel; planets, stations, belts, beacons, wrecks, lanegates
+  and **eleven new backdrop kinds** (ringed giant to dyson swarm, SPEC
+  11.7, `RR_ABI` 100); the system map (M); scans on X - a POI, a pod's
+  contents, a debris field, what is HERE at its real range (17.12.3-17.12.5).
+- **The galaxy and the run** (Phase 3, SPEC 18, 21): a generated galaxy of
+  six faction sectors, FACTION AREAS in each system (21.5), the GALAXY
+  SCAN's lines (21.11) and the FACTS of systems seen (21.14); lanes on
+  jump fuel; STRANDED; REGULUS a win stub.
+- **Stations** (SPEC 19.18): BUY, SELL, REPAIR, REARM, REFUEL (jump fuel
+  LIMITED and selling out, 19.18.10), OUTFIT (upgrades, fits, SELL and
+  REMOVE, a bought weapon's first rack free), the DETAIL PANEL under every
+  list (19.18.13), a RECYCLING YARD's 150% for scrap; MISSIONS greyed;
+  the station's HAIL by its faction (20.7, 21.3); LEAVE launches and saves.
+- **The hold** (SPEC 19.13, 19.14): I opens it; Enter shows an item's
+  popup (19.18.14); E ejects a stack into a pod; the HULL BREACH says
+  `HULL BREACH`, then what it lost (19.5.2).
+- **Earning credits** (SPEC 12.10.9-12.10.10, 19.10): PODS on the
+  scanner (in a fight too) and towed in; **SALVAGE by R** - every kill's
+  field holds at least one load of SCRAP, a WRECK salvaged for SCRAP and a
+  BELT mined for ROCK once a run each (36 records shared with the
+  stations); **the system's pods** - six listed, saved, put back when you
+  return (19.10.5, 19.10.6).
+- **Conversations** (SPEC 20): the station's hail and the pirate's
+  PARLEY (pay, hand over cargo, fight; every faction's fighters and
+  raiders), choices with requirements and things granted (20.13 - the ops
+  missions will use).
+- **Factions and pilots** (SPEC 21; REGULUS-FACTIONS-PLAN): six factions,
+  eighteen pilots with their own portraits and lines (THE PILOT STORE,
+  21.8), every faction's hulls and liveries (11.6.2), the pilot picked by
+  faction and seed.
+- **The keymap** (SPEC 19.12.1-19.12.3; [REGULUS-KEYMAP.md](REGULUS-KEYMAP.md)):
+  W/S throttle, A/D to 0 and full, X scan, Ctrl the alt mount, F1 help,
+  F2-F5 the graphics options, F6 sound, F7 FPS, F8 or P PAUSE, F9 the
+  recording, F10 save in place, Esc `LEAVE? Y/N`, one answer rule, typed
+  keys by scancode; a save's note on every screen with a text line.
+- **Sound and songs** (SPEC 14): the PC speaker or AdLib.
 - **For the developer**: the black box (F9, `rrsim.py play`), the debug
-  block and mailbox (`rrprobe.py`); the debugger (Shift+F10) only in a
-  debug package (`make regulusdebug`, SPEC 16).
+  block and mailbox (`rrprobe.py`); the debugger (Shift+F10) in a debug
+  package only (`make regulusdebug`, SPEC 16).
 
-**In progress** (on branches, not at `9fba4e30b`): the New Run screens'
-faster opening on Hercules and VGA (SPEC 15.10), and the owner's bug *"Buying Sub fuel doesn't
-refill the meter bar until I exit the station"*.
+**Not built** (and where it waits): **MISSIONS** (Phase 5; the
+conversation ops they need, 20.13, are in); **TRADING as a system** -
+supply and demand, prices known ahead (the INTEL contract, SPEC 21.15, and
+the SITES contract, SPEC 22, are written, not built); **non-combat
+encounters beyond the parley** (a seller, a stranded ship: row 22);
+**fuel's outcomes, F2** (drift, ADRIFT, the tanker); **the rare weapons,
+A6** (CORONA's look, LODESTONE's round back a jump); **the Crown Store's
+real catalogue and the perks** (Q1, after missions); A4's rest (kits,
+parts swapped, the passives' readers but GLEANER's, the 8 km scan's
+tiers); the memorial screen; the full manual page (Q184). **The
+first-person mode**: the owner puts the space game first - the mode may
+not exist at all, and is unlikely to fit (Q8, deferred).
 
 ### Each phase's real state
 
-| phase | state (2026-12-07, late, `9fba4e30b`) | open remainders |
+| phase | state (2026-12-08, `7bd0f1d6f`) | open remainders |
 |---|---|---|
-| **0 Foundations** | **BUILT.** The spine, the module ABI, slots, the budget gate, VID on four adapters, the debug block, `rrprobe`, K2 (`op_into`, `apps/os88pinto.inc`), K3a (`fea3325f8`) | REC (slot X2) never built - the recorder lives in FLT (SPEC 15.4); K1 not built as a shared tool; the EGA path never run on an EGA (*Owed*) |
-| **1 Combat** | **BUILT** (combat plan Waves 0-5 and 7): Skirmish, sound, the black box, DBG (a debug package's since `RR_ABI` 49) | Wave 6, the final pass; the frame rate with a nebula or a planet on CGA (below); locked playback, the script file and `RRBENCH.TXT`; the manual (*Owed*) |
-| **2 Areas and subspace** | **BUILT** (nav plan N0-N7); N8 MEASURED and its waste fixed (SPEC 17.9.4) | the N8 design levers undecided (questions Q71-Q77); kern_mega's session (*Owed*). The dock's launch is BUILT (`RR_ABI` 72) |
-| **3 Galaxy and the run** | **BUILT** (galaxy plan G0-G7, the owner's three of 2026-12-07, the follow-ups) | G-S5's guest half; G-S12's memorial; G8's pass (*Owed*) |
-| **4a Ships, the hold, credits, the slots** ([REGULUS-SHIPS-PLAN.md](REGULUS-SHIPS-PLAN.md)) and **the arms before shops** ([REGULUS-WEAPONS-PLAN.md](REGULUS-WEAPONS-PLAN.md)) | **NEARLY BUILT; the owner is play-testing.** BUILT: H0-H7 (the slots, eight classes, text topics, the inventory and tabs, NEW RUN's pages, pods, the arrival's pages), the breach, the stations (services, OUTFIT, the market), the dock, launch and the derived ship, H-art and the hulls wired; the arms A0, A1, A2, A3, A3u, A4's flight half and STN half, A5; fuel F1; and grown out of them the per-ship cockpits, run entry's `LOADING...` and the faster composer, the shared gauge, the fuel instruments, the utility lamps, the front screen's Layout A, the scans, the renderer deltas, the module cache removed | *Open work, in order* below: the New Run screens' redesign, A4's rest (kits, parts swapped, the passives' readers, the 8 km scan's tiers), scan Form B, the screens' times, the key rework, pilots, H9 |
-| 4b Stations proper | not started; the station record, its services, prices by tier and a simple market are 4a's (SPEC 19.18) | factions, the market's depth (supply and demand: "keep the model small" for now), parts bought and swapped, MISSIONS' entry |
-| 5 Missions and story | not started (REGULUS is a stub) | dead drops and mission cargo have their contracts (SPEC 19.4, 19.10) |
-| 6 Meta | the META store's CROWNS and the award exist (SPEC 18.22, 19.15); nothing spends them; the Exchange and PERKS pages are stubs (SPEC 15.10) | the CROWN STORE (being designed with the New Run hub: question Q1), the memorial, the manual |
+| **0 Foundations** | **BUILT.** The spine, the module ABI, nine slots (X2 retired, `RR_ABI` 108), the budget gate, VID on four adapters, the debug block, `rrprobe`, K2, K3a | K1 not built as a shared tool; the EGA path never run on an EGA (*Owed*) |
+| **1 Combat** | **BUILT** (combat plan Waves 0-5 and 7) | Wave 6, the final pass; the frame rate with a backdrop on CGA; locked playback, the script file and `RRBENCH.TXT` (Q82) |
+| **2 Areas and subspace** | **BUILT** (nav plan N0-N7; N8 measured, its waste fixed; interlace on by default on an 8088, SPEC 5.3) | the rest of the N8 levers (Q71-Q77) |
+| **3 Galaxy and the run** | **BUILT**, and grown by the factions (sectors, areas, the galaxy scan, the facts of systems seen) | G-S5's guest half; the memorial (Q83); G8's pass |
+| **4a Ships, the hold, credits, the slots, and the arms before shops** | **BUILT but for A4's rest**; the owner is play-testing. H0-H7, the breach, the stations, the dock and launch, the arms A0-A5, fuel F1, NEW RUN's redesigned pages, earning credits, the detail panel and popup, the keymap, the save's place | A4's kits, parts swapped, the passives' readers, the 8 km scan's tiers; the screens' times (Q47-Q53); H9's final pass |
+| 4b Stations proper | **PARTLY**: the factions (SPEC 21) and the station's hail by faction are in; the market is 4a's simple one | the market's depth (supply and demand), parts swapped, MISSIONS' entry; INTEL (21.15) and SITES (22) are contracts only |
+| 5 Missions and story | not started (REGULUS is a stub); the conversation ops a mission uses are BUILT (20.13) | missions, dead drops, mission cargo, A6 |
+| 6 Meta | CROWNS earned and spent on NEW RUN's pages; the catalogue a placeholder | the CROWN STORE's real stock and the perks (Q1, deferred), the memorial, the manual |
 | 7 Tier B | not started | - |
-| 8 Surface | undecided; a first-person mode lifted from Wire Arena is wanted on the same disk (16.1) | - |
+| 8 Surface | the first-person mode: deferred (Q8; the space game first, unlikely to fit) | - |
 
-### The numbers that changed the plan's assumptions
+### The numbers today (MEASURED, `make regulus regulusdisk` at `7bd0f1d6f`)
+
+- **Versions**: `RR_ABI` 111 (`apps/regulus/rrabi.inc`), `RR_SIMVER` 48
+  (`tools/rrsim.py`), REGULUS.SAV v8 (`RRRS_V`, `rrship.SL_VER`), `GENVER`
+  7 and `GALVER` 3 (`tools/rrgal.py`).
+- **The disk**: `REGULUS.O88` is 269,822 bytes, **264 of the 360KB disk's
+  354 clusters** (267 used on `regulus360.img` with its folders) - 249 at
+  the four small asks, 193 at `RR_ABI` 81.
+- **RAM**: the launch claim **374KB** (slots 242, shared segments 96, the
+  topic store 18, the composer's home 18) + the spine 19 = **393KB of the
+  454KB ceiling: 61KB of headroom** (155KB at `RR_ABI` 81).
+- **Each slot's idle bytes** (`rrbudget`; a slot is sized from its largest
+  occupant): V 14KB, idle 56 (VIDH; VP 732, VIDC 1,473); W1 25KB (FLT),
+  idle **7**; W2 45KB, idle 911 (R3DK; R3DH 1,776, R3DC 4,720, R3DP
+  5,975); M1 49KB (SHL), idle 941; S 9KB (SND), idle 649; X1 1KB (DBG, a
+  debug package's only); M2 24KB (NAV), idle 101; M3 27KB (SCR), idle 898;
+  M4 48KB (STN), idle **7**. The shared segments: STATE 10KB idle 310,
+  SCENE 2KB idle 462, COMPOSE 16KB idle 1,028, TABLES 8KB idle 0, MODELS
+  45KB idle 0. The topic store 17,440 bytes in 6 topics (of one segment,
+  8 topics).
+- **What `rrbudget` WATCHES**: R3D's three larger builds (40-44KB of their
+  64KB), SHL and STN (48KB each), MODELS (45KB), and both group halves -
+  the flight half 59,697 bytes packed (4,816 short of a second read at the
+  door), the shell half 63,060 (1,453 short).
+- **The spine**: 13,330 bytes of image, 5,402 of bss.
+
+### The numbers that changed the plan's assumptions (history, to 2026-12-07)
+
+*Kept as the record of what moved the plan; today's figures are under
+"The numbers today", above. Where a figure below says "today", it means
+`RR_ABI` 81's tree.*
 
 **Memory: the model is the build's, not this plan's** (SPEC 2, 7.4, 7.5;
 the owner, 2026-12-07: *"Take what it needs, only, and when we need more,
@@ -256,7 +305,7 @@ the disk and RAM study's forecast for the rest of the plan is
 [docs/reports/REGULUS-DISK-RAM-2026-12-07.md](../reports/REGULUS-DISK-RAM-2026-12-07.md)
 (written at 220 clusters, before the deltas).
 
-## Owed (2026-12-07)
+## Owed (2026-12-07; re-marked 2026-12-08)
 
 Everything the plans, the SPEC and the diary's latest entries leave open
 from **Phases 0 to 3, and what belongs to no phase**, deduplicated, each
@@ -266,17 +315,18 @@ is *Open work, in order*, after this list, and the items that moved there
 (the dock's launch, the pod, the keyboard rework, the front screen's open)
 are named there once. **The items here that wait on the owner's word are
 questions in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)**
-(Q69-Q83 mostly); this list keeps the work.
+(Q71-Q83 mostly, and Q130-Q131); this list keeps the work.
 
 ### Performance
 
-- **The N8 design levers**, none pulled: interlace by default, the planet
+- **The N8 design levers**: interlace by default PULLED on an 8088, every
+  adapter (2026-12-08, SPEC 5.3); the rest not pulled - the planet
   ceiling 900, `BIG_SCALE`, the body held at the fight band's ceiling in
   contact (scene E fits no three levers), NAV's marks on alternate frames,
   the face set-up (SPEC 17.9.3's lever table, 17.9.4; nav plan 10.3, N8).
 - **The Skirmish bad scene with a backdrop**: after the speed pass a
   planet misses only on CGA and a nebula on all three adapters (SPEC 6.5;
-  F4 FAST NEBULA is the owner's opt-in cut); its next levers are 6.5's
+  F5 FAST BACKDROPS, F4 until the keymap, is the owner's opt-in cut); its next levers are 6.5's
   (the declined gunship economy among them).
 - **The viewfinder's opening frame**: 1.4-1.6M cycles; more wants a view
   not drawn whole when it opens - "a design question, not waste" (SPEC
@@ -321,11 +371,8 @@ questions in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)**
   colours are not built"*).
 - **The spool's destination marker** while the overlay is off: proposed,
   not built (diary, the owner's eleven).
-- **Salvage into SCRAP**: specified, NOT built (SPEC 12.10.4; 9 below;
-  SHIPS-PLAN 8: "debris can be 'salvaged' into scrap, which can be sold.
-  Magpie salvages more."); the cargo canister's draw room is checked
-  (diary, the debris field as wreckage). The pod and its pick-up are BUILT
-  (H6, SPEC 19.10.1), which salvage will reuse.
+- ~~**Salvage into SCRAP**~~: BUILT (`RR_ABI` 95-97, SPEC 12.10.9,
+  12.10.10): a kill's field, a wreck and a belt, by R; *Open work* row 26.
 - **Five props shipped and drawn by nothing**: freighter, lancer, corvette
   and pod (no traffic; H6's pod is R3D's own model 4, not the prop) and
   rock3 (over the cost ceiling, as rock1 is outside KESTREL) - 2,754 bytes
@@ -333,7 +380,8 @@ questions in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)**
   FRIGATE and the eight classes, PROPS ids 30-37) are other models, wired
   since `RR_ABI` 58.
 - **The joystick** (section 3): not built.
-- **The manual page** (combat plan Wave 6; Phase 6).
+- **The manual page**: a SHORT page ships (`tools/guide/manuals/REGULUS_O88.md`,
+  for the guide gate); the full page is owed before the release (Q184).
 - **Locked playback, the debug script file `REGULUS.DBS` and its
   `RRBENCH.TXT`, the frame dump beside a saved flight**: planned (6.2, 6.3,
   7), not built; DBG has two mailbox commands of its own (SPEC 16.3).
@@ -356,13 +404,10 @@ questions in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)**
 - **kern_mega's session**: `regulusmega`'s session (Phases 2 to 4a: the
   HOLD and a STATION with STN in M4, NEW RUN, a lane, the deferred saves)
   RAN in a protected-mode bracket as well as a real-mode one on Bochs,
-  2026-12-08 (SPEC 6.3; Q80). Still owed: those phases on 86Box's mr286
-  (CGA, Hercules, EGA), `regulus-lane` on kern_mega's disks, a 286 with
-  640KB alone.
-- **REC and slot X2**: the slot is 1KB with no module; the recorder lives
-  in FLT. Retire the slot or give it a job (SPEC 2, 15.4; the disk and RAM
-  study's item 6 recommends retiring it; the module-cache wave left it, as
-  it renumbers M2-M4 in every tool for 1KB): question Q69.
+  2026-12-08 (SPEC 6.3; Q80) - kern_mega runs the game on VGA. Still
+  owed: those phases on 86Box's mr286 (CGA, Hercules, EGA), `regulus-lane`
+  on kern_mega's disks, a 286 with 640KB alone.
+- ~~**REC and slot X2**~~: RETIRED (Q69, `RR_ABI` 108, SPEC 2).
 - **K1**, a shared host helper resolving a package's parts' symbols: not
   built; each regulus tool reads its listings itself (section 11).
 - **K3a's kernel bytes** on the four budgeted kernels were never reported
@@ -373,8 +418,10 @@ questions in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)**
   galaxy plan 11.1) were written under other names; the plans' lists are
   stale against `tests/suite.py`'s regulus rows.
 - **Diary pictures**: none is in the repository (diary, *Pictures*).
-- **Whether `REGULUS.O88` joins `$(SHIPIMGS)`**: the owner's call (13);
-  today it is an on-demand disk: question Q70.
+- ~~**Whether `REGULUS.O88` joins `$(SHIPIMGS)`**~~: it does (Q70, Q121):
+  the four `regulus*.img`, the live media, the release zip's inventory and
+  so every Setup disk's catalog - not the everything floppies. Never
+  exercised: the Setup wizard's install of it and the release zip.
 
 ### Never run on real hardware, or never run at all
 
@@ -391,7 +438,11 @@ questions in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)**
 - **A whole 15-minute bracket played through** without setting SND's clock
   (diary, the note that hung).
 
-## Open work, in order (2026-12-07)
+## Open work, in order (2026-12-07; statuses re-marked 2026-12-08)
+
+*Re-marked at `7bd0f1d6f` (`RR_ABI` 111): a status cell that says
+"2026-12-08:" is the change since `9fba4e30b`; the rest of each row is as
+written. Rows 28-31 are new.*
 
 **The owner's order for the stretch now done** (2026-12-07, in his words):
 *"Work though weapons, new run pages, pods, station docking/stations in
@@ -424,30 +475,34 @@ story, WEAPONS-PLAN 13 per arms wave.
 | 1 | Weapons A0: STATE re-laid, the weapon and utility table (18 weapons, 17 utilities, upgrades, enemy fits), the fitted ship v4 with the ARMOURY, `REGULUS.SAV` v4 | WEAPONS-PLAN 9.4, 12.8, 13; SPEC 12.7.1-12.7.8 | **BUILT** (`RR_SIMVER` 25, `RR_ABI` 53) | - |
 | 2 | The hulls wired: the five classes fly their own models, CUTTER, PICKET and FRIGATE as enemies, the civil hull rows | SHIPS-PLAN H-S27, 3.5; SPEC 11.6.1, 19.9.1 | **BUILT** (`RR_SIMVER` 26, `RR_ABI` 58) | - |
 | 3 | The fuel instruments (placement C, every cockpit's art reworked round them), NEW RUN's first save under `LOADING...`, the top strip's place name | 16.1; SPEC 13.3.2, 13.2.1 | **BUILT** (`RR_ABI` 50); live since F1 (row 16) | - |
-| 4 | The scans' remainders (part 2 is BUILT, SPEC 17.12.2): the combat FORM B (a four-line form that leaves the readout row live, so a lock or a missile does not close the small scan); the S rule's two questions | SPEC 17.12.2; SHIPS-PLAN 7 | NOT STARTED. The strip's `KESKESKESK` is FIXED: it was `vid_fstrip`'s centring copying over itself, not the enemy's words (SPEC 13.1.1, the diary) | the owner: Q3, Q45, Q46 |
+| 4 | The scans' remainders (part 2 is BUILT, SPEC 17.12.2): the combat FORM B (a four-line form that leaves the readout row live, so a lock or a missile does not close the small scan); the S rule's two questions | SPEC 17.12.2; SHIPS-PLAN 7 | 2026-12-08: **BUILT another way** (Q3's design B3): no threat closes the fight's compact scan, the missile warning is the message line's (SPEC 17.12.2, 13.3.5); Form B itself not chosen, not built. The strip's `KESKESKESK` is FIXED (SPEC 13.1.1) | the owner: Q45, Q46 |
 | 5 | The inventory's remaining speed (the third round is BUILT, SPEC 19.14.3: WREN opens 375 / 514 / 368 ms, ATLAS about twice the budgets): the sweep and the edge step in one pass, a cell's text through the aligned path; SHIP's call-outs (not built) | SHIPS-PLAN H-S18; SPEC 19.14.3 | PARTLY | the owner: Q49, Q50 |
 | 6 | H3, the TEXT TOPICS (TUTOR, STORY, SHIPS, STATION) and THE TOPIC STORE (held in RAM, 5KB) | SHIPS-PLAN H3; SPEC 19.11.1, 19.11.2 | **BUILT** (`RR_ABI` 55, 56); every word a first draft | the owner: Q54, Q61 |
-| 7 | H5, the NEW RUN pages: the Exchange (stub), ship select with locks, the pilot, perks (stub), the seed (typed in debug mode); `rrderive.inc` and CONTINUE's derived block; the starter credits (500) | SHIPS-PLAN H-S6 to H-S11, H-S17; SPEC 15.10, 12.7.13 | **BUILT** (`RR_ABI` 56; the derived ship 72; the licence card's pilot, Shift+F10 debug mode, 76). Not built: the title's DEBUG corner, SETUP's KESTREL. The pages are being REDESIGNED: row 25 | - |
-| 8 | H6, PODS: drawn (R3D's model 4), scanned, flown into and taken into the hold; a kill's pod | SHIPS-PLAN H-S19, H-S20; SPEC 19.10.1, 19.10.2 | **BUILT** (`RR_ABI` 73, `RR_SIMVER` 33). Not built: a pod put back on a return (Phase 5), a pod drawn during a fight, salvage | the owner: Q5, Q64, Q66 |
-| 9 | The hull breach APPLIED (SCR, `HULL BREACH`, the re-derive) | SHIPS-PLAN H-S21; SPEC 19.5.1 | **BUILT** (`RR_ABI` 75). The note does not name what was lost (20 cells) | the owner: Q65, Q67 |
+| 7 | H5, the NEW RUN pages: the Exchange (stub), ship select with locks, the pilot, perks (stub), the seed (typed in debug mode); `rrderive.inc` and CONTINUE's derived block; the starter credits (500) | SHIPS-PLAN H-S6 to H-S11, H-S17; SPEC 15.10, 12.7.13 | **BUILT** (`RR_ABI` 56; the derived ship 72; the licence card's pilot, Shift+F10 debug mode, 76); 2026-12-08: REDESIGNED and BUILT (row 25). Not built: the title's DEBUG corner, SETUP's KESTREL | - |
+| 8 | H6, PODS: drawn (R3D's model 4), scanned, flown into and taken into the hold; a kill's pod | SHIPS-PLAN H-S19, H-S20; SPEC 19.10.1, 19.10.2 | **BUILT** (`RR_ABI` 73, `RR_SIMVER` 33); 2026-12-08: the system's pods - six listed, saved, PUT BACK on a return, two spread apart, unseen pods' records freed (`RR_ABI` 106, `RR_SIMVER` 45-48, SPEC 19.10.5, 19.10.6); a pod on the scanner in a fight (17.12.4); salvage (row 26). Not drawn during a fight (Q5: keep) | the owner: Q64 |
+| 9 | The hull breach APPLIED (SCR, `HULL BREACH`, the re-derive) | SHIPS-PLAN H-S21; SPEC 19.5.1 | **BUILT** (`RR_ABI` 75); 2026-12-08: the note names what was lost after `HULL BREACH`, 1 s and 4 s (Q65, Q120; `RR_ABI` 107, SPEC 19.5.2) | the owner: Q67 |
 | 10 | H7, THE ARRIVAL: NEW RUN and CONTINUE docked, LAUNCH, the dock opening STN's station screen; the tutorial (once a slot) and the backstory talk (once a run), H and T | SHIPS-PLAN H-S22, H-S24 to H-S26; SPEC 17.10, 18.22, 19.13.1, 19.18.6 | **BUILT** (`RR_ABI` 72, 76, 78). Not built: H on the title, the owner's own words for the talk, the dockmaster's portrait | the owner: Q56-Q61 |
 | 11 | Weapons A1: the SPLIT; LONGSHANKS, SERPENTINE, ROOK | WEAPONS-PLAN 13; SPEC 12.7.9 | **BUILT** (`RR_SIMVER` 27, `RR_ABI` 60) | - |
 | 12 | Weapons A2: the guns (tracer dots), WARDEN's and SCEPTRE's arcs, FOWLER's burst, STARLING's lock and turn | WEAPONS-PLAN 13; SPEC 12.7.10 | **BUILT** (`RR_SIMVER` 28, `RR_ABI` 61) | the owner: Q6, Q10 |
 | 13 | Weapons A3: HEAT, DRAW, PAIR, EMP, TRUE, NOVA, the racks' refill, the flares; `DRW` and `HOT` on the gauge | WEAPONS-PLAN 13; SPEC 12.7.11 | **BUILT** (`RR_SIMVER` 30, `RR_ABI` 67). Not built: LODESTONE's round back a jump, CORONA's own look (A6) | the owner: Q11, Q12 |
 | 14 | Utilities' EFFECTS (A3u), the keys U, V, B; the HUD's lamps and NOTEs | WEAPONS-PLAN 13; SPEC 12.7.12, 13.3.4 | **BUILT** (`RR_SIMVER` 31, `RR_ABI` 69; the lamps and notes `RR_ABI` 79) | the owner: Q13-Q16 |
 | 15 | Weapons A4, the PARTS: upgrades bought, weapons and utilities fitted for the fee, the ARMOURY, REARM, the derived ship flown; kits, parts swapped, the passives' readers (PANNIER, GLEANER, WARHORN, HUSH, PRIESTHOLE), the 8 km scan's tiers | WEAPONS-PLAN 11.8, 12.3, 12.8, 13; SPEC 19.18.5, 12.7.13 | PARTLY: STN's half and the flight's half BUILT (`RR_ABI` 62, 72, 79); weight as cargo only BUILT. Not built: kits (no kit items exist), parts swapped, the passives' readers, the 8 km scan's tiers | the owner: Q7, Q19, Q30 |
-| 16 | F1, FUEL: two tanks, a lane's and a jump's costs, the refusals, STRANDED, the interim guard, the instruments live, the maps' and pages' fuel lines | WEAPONS-PLAN 12.2, 13; SPEC 13.3.2, 17.8.1, 18.20.1, 19.18.4 | **BUILT** (`RR_ABI` 77, `RR_SIMVER` 35). IN PROGRESS: the owner's bug, the SUB bar not refilled by a purchase until the station is left. Not built: a known destination's stock on the map, F2 | the owner: Q4, Q38-Q43 |
+| 16 | F1, FUEL: two tanks, a lane's and a jump's costs, the refusals, STRANDED, the interim guard, the instruments live, the maps' and pages' fuel lines | WEAPONS-PLAN 12.2, 13; SPEC 13.3.2, 17.8.1, 18.20.1, 19.18.4 | **BUILT** (`RR_ABI` 77, `RR_SIMVER` 35); the owner's bug (the SUB bar not refilled until LEAVE) FIXED (`RR_ABI` 82, SPEC 19.18.9); jump fuel's STOCK limited (`RR_ABI` 83, 19.18.10); 2026-12-08: the galaxy scan's `FUEL SOLD` and the tank in lanes (21.14). Not built: F2 | the owner: Q4, Q38-Q43 |
 | 17 | The STATIONS: the record (services, stock, prices), REPAIR, REARM, REFUEL, OUTFIT, BUY, SELL, the dock syncing the record and the launch applying it | SHIPS-PLAN H-S22; SPEC 19.18 | **BUILT** (`RR_ABI` 62, 72). Missing: MISSIONS (Phase 5) | the owner: Q29-Q37 |
-| 18 | The SCREENS' TIMES: run entry about 6.2 / 8.4 / 7.7 s (the composer 1.3-3.3 s of it, the faster composer BUILT, and STN read back since the module cache went); the front screen's open 417 / 584 / 623 ms against ~300; ~222 transient pixels on VGA's title open; a New Run page 0.4-0.6 s; a lone Hercules' idle title 6.8k cycles over the ship alone; the inventory's open (row 5) | SPEC 13.2.1, 15.9.5, 15.9.7, 15.10, 11.3.5, 7.4 | PARTLY: each cut once or twice, none at its budget; the module cache removed (`RR_ABI` 70) | the owner: Q2, Q47, Q51-Q53 |
-| 19 | The inventory's remainders: Enter's marking of several cells, item icons (no icon font) | SHIPS-PLAN H-S16, H-S18 | PARTLY (the cargo slowing is BUILT, `RR_ABI` 72) | nothing |
-| 20 | The KEY REBINDING rework: the whole key map, F9/F10, P, I, H, T, the utilities' U, V and B, ARBALEST's release | 16.1; WEAPONS-PLAN 10.5; SPEC 19.12 | NOT STARTED | nothing now: the arms' keys are known |
-| 21 | PILOTS per faction: one or two a faction, about six factions, a handful of lines each, their portraits; START means combat engaged | 16.1; SPEC 13.5.2 | PARTLY: the pilot id per spawned enemy and its lookup; the player's pilot per run (row 7); START counted when combat is ENGAGED (a parley's end, SPEC 20.8); the pilot SPEAKS in a conversation (`who pilot`, SPEC 20.2). `RR_SIMVER` 41 (SPEC 21): SIX FACTIONS and EIGHTEEN pilots (`tools/rrfac.py`), two a faction picked by the row, their names on the hail and in the parley, the stations' hails and the parleys by faction, sixteen new portraits drawn. `RR_ABI` 101, `RR_SIMVER` 43: THE PILOT STORE (SPEC 21.8) - each pilot's own face and lines in the cockpit, the hail and the conversation, the player's by the run's card - and the pick by the seed, so every faction's both pilots are met | faction areas (SPEC 21.5) |
+| 18 | The SCREENS' TIMES: run entry about 6.2 / 8.4 / 7.7 s (the composer 1.3-3.3 s of it, the faster composer BUILT, and STN read back since the module cache went); the front screen's open 417 / 584 / 623 ms against ~300; ~222 transient pixels on VGA's title open; a New Run page 0.4-0.6 s; a lone Hercules' idle title 6.8k cycles over the ship alone; the inventory's open (row 5) | SPEC 13.2.1, 15.9.5, 15.9.7, 15.10, 11.3.5, 7.4 | PARTLY: each cut once or twice, none at its budget; the module cache removed (`RR_ABI` 70); 2026-12-08: run entry **4.0 / 6.1 / 6.0 s** as two group parts (Q2, `RR_ABI` 87, SPEC 7.6); NEW RUN's redesigned pages 0.70-0.75 s CGA, 0.87-1.11 VGA, 1.06-1.28 Hercules | the owner: Q47, Q51-Q53 |
+| 19 | The inventory's remainders: Enter's marking of several cells, item icons (no icon font) | SHIPS-PLAN H-S16, H-S18 | PARTLY (the cargo slowing is BUILT, `RR_ABI` 72); 2026-12-08: item ICONS BUILT (16 x 16, the detail panel and the popup, SPEC 19.18.13, 19.18.14). Not built: marking several cells | nothing |
+| 20 | The KEY REBINDING rework: the whole key map, F9/F10, P, I, H, T, the utilities' U, V and B, ARBALEST's release | 16.1; WEAPONS-PLAN 10.5; SPEC 19.12 | 2026-12-08: **BUILT** (`RR_ABI` 111, SPEC 19.12.1-19.12.3, [REGULUS-KEYMAP.md](REGULUS-KEYMAP.md)): WASD, X scan, F1 help, F2-F6, F8/P pause, F10 in place, `LEAVE? Y/N`, utilities 1 and 2, routing Z, scancodes | the owner: Q171-Q174 |
+| 21 | PILOTS per faction: one or two a faction, about six factions, a handful of lines each, their portraits; START means combat engaged | 16.1; SPEC 13.5.2 | PARTLY: the pilot id per spawned enemy and its lookup; the player's pilot per run (row 7); START counted when combat is ENGAGED (a parley's end, SPEC 20.8); the pilot SPEAKS in a conversation (`who pilot`, SPEC 20.2). `RR_SIMVER` 41 (SPEC 21): SIX FACTIONS and EIGHTEEN pilots (`tools/rrfac.py`), two a faction picked by the row, their names on the hail and in the parley, the stations' hails and the parleys by faction, sixteen new portraits drawn. `RR_ABI` 101, `RR_SIMVER` 43: THE PILOT STORE (SPEC 21.8) - each pilot's own face and lines in the cockpit, the hail and the conversation, the player's by the run's card - and the pick by the seed, so every faction's both pilots are met. 2026-12-08: **the factions' plan is BUILT but the met talks' `unlock`** - faction AREAS and the second faction (`GENVER` 6, `GALVER` 3, `RR_ABI` 104, SPEC 21.5), the hulls and liveries (`RR_ABI` 99), the galaxy scan (21.11), the facts of systems seen (`RR_ABI` 110, 21.14) | the owner: Q108-Q110 |
 | 22 | NON-COMBAT ENCOUNTERS: an NPC state besides attack (idle, hailing, trading, leaving), the hail with outcomes, a pirate paid off, a seller, a stranded ship that buys fuel; spawns reworked from what the system generates | 16.1; SPEC 19.9.1 | STARTED (`RR_SIMVER` 38): the CONVERSATION engine with outcomes (SPEC 20), the first non-attack NPC state `AI_HOLD` (a parley: steers to you, stops, fires nothing, engages when its patience runs out or it is hit), the pirate paid off (`leave`: it jumps away) or handed the hold. NOT YET: a ship present with no fight at all (a seller, the stranded ship), spawns from what the system generates - the ops they need are RESERVED (SPEC 20.10). `RR_ABI` 98 (SPEC 21.3): a parley per faction, the player pilots' meetings drafted (`unlock` reserved); `RR_ABI` 101: every faction's fighter and raider rows parley | Q28: the plan of its own; the civil spawn rule |
 | 23 | H9, THE FINAL PASS: the regulus soak union, `test-full`, kern_mega (a slot saved in a real-mode bracket, STN), every screen's cost on three adapters, the owner's look | SHIPS-PLAN H9; 10.1 | NOT STARTED. The owner's rule meanwhile: an agent runs no soak it did not just write; soaks find regressions every few rounds (16.1) | everything above that is to merge with Phase 4a |
 | 24 | Weapons A5: the enemies by tier, their HEAT, ARC and PAIR, MANTLE on the heavy hulls, a kill's weapon drop | WEAPONS-PLAN 10.6, 13; SPEC 12.7.14, 19.9.2, 19.10.3 | **BUILT** (`RR_SIMVER` 36, `RR_ABI` 81): every number INVENTED for the play test | the owner: Q22-Q26 |
-| 26 | **EARNING CREDITS, the basic ways** (the owner, 16.1): PODS on the scanner (out of a fight: their own blip, `POD`, RNG) and towed into the hold (the pick-up); SALVAGE - near a debris field, slow, out of contact: a load of SCRAP into the hold with the pieces flying into the hatch, one to three loads, the field consumed; SCRAP sold at any market and for 150% at a RECYCLING YARD (a station named YARDS: its title, its hail's services); `rrship.py earn` the scale | SPEC 12.10.9, 13.5.1, 19.10.4, 19.18.12 | **BUILT** (`RR_ABI` 95, `RR_SIMVER` 39). Not built: a pod on the scanner DURING a fight (a second dot), salvaging a WRECK or BELT POI (its depletion needs a run record), the scan's BUYS SCRAP line, a salvage sound; every number a first pass | the owner: Q87-Q91 |
-| 25 | **THE NEW RUN SCREENS, REDESIGNED** (the owner, 16.1): a **New Run hub** that moves between the other screens and shows the current choices; a **Crown Store** with items as tiles, not a list of text; a **pilot picker**; a **perk select** (the perks owned, the ones chosen for this run); the ship select keeps the ship in view | 16.1; SPEC 15.10 (today's pages) | IN PROGRESS: prototypes | the owner: Q1 (what the store sells, what a perk is) |
+| 26 | **EARNING CREDITS, the basic ways** (the owner, 16.1): PODS on the scanner (out of a fight: their own blip, `POD`, RNG) and towed into the hold (the pick-up); SALVAGE - near a debris field, slow, out of contact: a load of SCRAP into the hold with the pieces flying into the hatch, one to three loads, the field consumed; SCRAP sold at any market and for 150% at a RECYCLING YARD (a station named YARDS: its title, its hail's services); `rrship.py earn` the scale | SPEC 12.10.9, 13.5.1, 19.10.4, 19.18.12 | **BUILT** (`RR_ABI` 95, `RR_SIMVER` 39); 2026-12-08: a pod on the scanner DURING a fight (17.12.4), SALVAGE BY R with WRECKS (SCRAP) and BELTS (ROCK) once a run (`RR_ABI` 97, 12.10.10), every kill's field at least one load and the drawn reach (`RR_SIMVER` 46-47, 12.10.10.1-2), the debris field's scan (17.12.5). Not built: the scan's BUYS SCRAP line, a salvage sound; every number a first pass | the owner: Q87, Q88, Q102, Q103, Q105 (balance) |
+| 25 | **THE NEW RUN SCREENS, REDESIGNED** (the owner, 16.1): a **New Run hub** that moves between the other screens and shows the current choices; a **Crown Store** with items as tiles, not a list of text; a **pilot picker**; a **perk select** (the perks owned, the ones chosen for this run); the ship select keeps the ship in view | 16.1; SPEC 15.10 (today's pages) | 2026-12-08: **BUILT** (`RR_ABI` 93, SPEC 15.10): the hub, the combined buy-and-pick pages, the ship in a sub-window, a PLACEHOLDER catalogue (`rrship.CATALOGUE`) | the owner: Q1 (deferred: what the store sells, what a perk is), Q53 (the opens) |
 | 27 | **NEW BACKDROP KINDS** (the owner's pick of eleven from [REGULUS-BACKDROPS.md](REGULUS-BACKDROPS.md)): ringed giant, moon system, binary star, pulsar, black hole, shattered planet, spiral galaxy, comet, rock field, three derelicts, the dyson swarm; F4 FAST BACKDROPS | SPEC 11.7, 17.1.1-17.1.3, 18.4.1 steps 10b-10c, 6.5.1, 12.6, 18.8.2 (c) | DONE (`RR_ABI` 100, `GENVER` 5): all eleven DRAWN, FULL and FAST, exact on all four R3D cores; the star and planet kinds a body's FORM; the comet, rock field and derelicts LOCAL things with a backdrop from afar and a prop up close (props 49-52, each under the station's ceiling at 150 m); the galaxy a decoration; the dyson REGULUS' own (never generated). Six kinds' FAST still over the nebula's worst tenth: the cheapest cut for each is proposed in 6.5.1, none applied | the owner: whether to take the six FAST cuts; whether the dear FULL kinds ship as they are |
+| 28 | **CONVERSATIONS' mission ops**: a choice's REQUIREMENT (N of a resource), things granted, installs and ship upgrades a talk grants | SPEC 20.13, 20.13.1, 20.13.2 | **BUILT** (`RR_ABI` 103, 105, 109) - for missions, which are not started | - |
+| 29 | **THE SAVE AT LAUNCH, CONTINUE AT THE SAVED PLACE** (the owner's Q31, Q34) | SPEC 18.22.1 | **BUILT** (`RR_ABI` 106, built as 103, `RR_SIMVER` 45, REGULUS.SAV v7 then v8) | - |
+| 30 | **THE WINDOWED TITLE** (a picture, the name, PRESS ENTER; the system's About card) and **the disks SHIPPED** (`$(SHIPIMGS)`, the live media, the release zip and the Setup catalog) | SPEC 15.11, 10 | **BUILT** (Q70, Q121, Q140-Q143); the Setup wizard's install and the zip never exercised; the full manual page owed (Q184) | - |
+| 31 | **INTEL** (what the run learns of systems not seen) and **SITES** (encounter locations and high-value points of interest): the knowledge missions, encounters and trading need | SPEC 21.15, 22 | NOT STARTED: CONTRACTS written (2026-12-08, for `RR_ABI` 112 and 113, REGULUS.SAV v9 and v10) | their waves |
 
 ### What belongs to later phases
 
@@ -456,13 +511,13 @@ story, WEAPONS-PLAN 13 per arms wave.
 | Factions and the market's depth (supply and demand), parts bought and swapped, MISSIONS at a station | 4b | SHIPS-PLAN 9 | the station record, prices by tier, BUY and SELL, OUTFIT (SPEC 19.18) |
 | F2, running out of subspace fuel: drift and ADRIFT, the distress beacon, the TANKER, the pirate's fuel drop, the gas cloud | after shops | WEAPONS-PLAN 12.2, 12.8 | F1's `nv_sdry` hook, the pods, `EVT_FUEL` reserved |
 | A6, the chains' rare weapons (CORONA's own look, LODESTONE's round back a jump) | with Phase 5 | WEAPONS-PLAN 10.6 | both in the table and in the simulation (A3) |
-| Salvage's next steps: a WRECK or BELT POI worked (`IA_SALVAGE`, remembered by the run), the loot record's PARTS / WEAPON / MODULE classes, missions, trade routes and bounties as further ways to earn | 4b, 5 | SHIPS-PLAN 8, 9; SPEC 12.10.4, 12.10.9 | row 26: salvage of a kill's field into SCRAP, MAGPIE and GLEANER's bonus, the recycling yard |
+| Salvage's next steps: the loot record's PARTS / WEAPON / MODULE classes, missions, trade routes and bounties as further ways to earn (a WRECK or BELT worked is BUILT, row 26) | 4b, 5 | SHIPS-PLAN 8, 9; SPEC 12.10.4, 12.10.9 | row 26: salvage of a kill's field into SCRAP, MAGPIE and GLEANER's bonus, the recycling yard |
 | DEAD-DROP missions (a pod's loot record kept by node and put back on a return) | 5 | SHIPS-PLAN 9; SPEC 19.10 | the loot record outlives the area |
 | MISSION CARGO (an eject asks twice and cancels its mission) | 5 | SPEC 19.4 | STN's second question is built; the mission record is Phase 5's |
 | The CROWN STORE's purchases: unlocks, perk slots and perks, jump-fuel capacity first, a third utility slot, WEAPONS-PLAN 12.4's other candidates | 6 (its screens are row 25's) | WEAPONS-PLAN 12.4; SHIPS-PLAN H-S6 | META's `unlocked`, `perk_slots`, `perks_owned`, `store`; the class unlock costs |
 | MASTHEAD and LANTERN's sensor with the galaxy map's scan phase; a known destination's jump fuel on the map | later | WEAPONS-PLAN 11.4; SPEC 18.20.1 | - |
 | The demo inside the title's view | an option, maybe never | SPEC 15.9.4 | - |
-| A first-person mode lifted from Wire Arena, its own module and memory, on the same 360KB disk | 8 or its own | 16.1; the disk and RAM study (its own slot or swapped: Q8) | 161 clusters free; about 155KB of RAM headroom |
+| A first-person mode lifted from Wire Arena, its own module and memory, on the same 360KB disk - DEFERRED: the owner puts the space game first; it may not exist at all, and is unlikely to fit (Q8) | 8 or its own | 16.1; the disk and RAM study; [../reports/REGULUS-FPS-MEMORY-2026-12-08.md](../reports/REGULUS-FPS-MEMORY-2026-12-08.md) | 90 clusters free (264 of 354); 61KB of RAM headroom (2026-12-08) |
 | Tier B (VGA resolution on a 286) | 7 | 10 | the deltas make a new R3D build ~14KB on the disk (the study's item 5) |
 
 ---
@@ -1472,7 +1527,7 @@ owner has NOT decided yet is
 | Save on exit and on demand; savescumming allowed | "On exit and on demand, if they really want to savescum the system they can" | galaxy plan 13.1 (Q5) | SPEC 18.22 (Esc and F10) |
 | Death UPDATES the save; currency for a meta store | "Death ends the current galaxy run. It shouldn't delete a save, just update it. They earn currency to spend in a meta store" | galaxy plan 13.4 | SPEC 18.22 (META, merit) |
 | F9 stays the recording's save; save-now is F10; the debugger moves | "F9 is save replay"; "We will rework the keyboard layout later anyway" | galaxy plan 13.4, 13.5 | SPEC 18.17 (Shift+F10), 18.22 (F10) |
-| The keyboard layout is reworked later | "We will rework the keyboard layout later anyway" | galaxy plan 13.5 | not yet |
+| The keyboard layout is reworked later | "We will rework the keyboard layout later anyway" | galaxy plan 13.5 | BUILT 2026-12-08 (SPEC 19.12.2, `RR_ABI` 111) |
 | The galaxy seed is 16 bits | "This doesn't need to be world class random." | galaxy plan 13.5 (Q1) | SPEC 18.17 |
 | A lane in a recording carries the whole system record | "mostly for debugging" (left to us) | galaxy plan 13.5 (Q3) | `EVT_SYSREC`, SPEC 18.20 |
 | The danger tier comes from the map column | "and we'll add more info to the scan as well when we get to actual gameplay" | galaxy plan 13.5 (Q8) | SPEC 18.17 |
@@ -1517,7 +1572,7 @@ owner has NOT decided yet is
 | The run's first save happens during LOADING | "can this happen during 'Loading' so it isn't as jarring a pause? Right now everything draws, then it just pauses." | SPEC 13.2.1 | built: SHL's RRDF_VHOLD, the save in the system's first frame under LOADING... (`RR_ABI` 50); superseded (`RR_ABI` 104, SPEC 18.22.1): no save at a run's start, the launch's is the first |
 | The owner's order for the stretch: weapons, new run pages, pods, docking and stations (shops, services), fuel, utilities, hull breach | "Work though weapons, new run pages, pods, station docking/stations in general (shops, services), fuel, utilities, hull breach. I'll be mostly away, and will give feedback when I get back. You can work in your preferred order, and a reasonable level of parallelizing agents. Handle issues and followons as they come up. Keep doc up to date." | *Open work, in order* | BUILT but A4's kits, swaps and passives' readers; F2 after shops |
 | Agents do not run soaks they did not just write; soaks find regressions, and those are fixed every few rounds | "agents should not be running soaks they didn't just write ... Soaks find regressions, and those can be fixed every few rounds" | this table; 10.1 | the rule the waves work to; when the rounds fall is Q81 |
-| The play test has started; the questions hit go to the owner as one list | "Started testing ... please compile a list of questions you hit" | [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md) | Q1-Q83, the ones that change what is built next first |
+| The play test has started; the questions hit go to the owner as one list | "Started testing ... please compile a list of questions you hit" | [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md) | Q1-Q83 then; 146 entries by 2026-12-08, its *Open now* first |
 | A bug: the subspace bar does not refill on a purchase until the station is left | "Buying Sub fuel doesn't refill the meter bar until I exit the station" | *Open work* row 16 | IN PROGRESS (a fix) |
 | The NEW RUN and Crown Store screens redesigned, with more screen estate: a New Run hub showing the current choices and moving between the Crown Store, Ship Select, Pilot Select and Perk Select; a store of items, not a list of text; a pilot picker; a perk select showing the perks owned and letting the player pick this run's | "The ship selection having the ship in view for a new run is very good. The rest of the new run/crown store screens will need more screen estate ... a 'New Run' screen that lets you move between the other screens and shows your current choices (Crown Store, Ship Select, Pilot Select, Perk Select). A Store with items (not just a list of text), A pilot picker, and a perk select screen (showing what perks you own, and letting you select the ones you want for this run)." | *Open work* row 25 | IN PROGRESS: prototypes; what the store sells is Q1 |
 | The Crown Store's stock and the perks are their own design and balance work, after missions and encounters (Q1) | "This will be its own set of design and balance work; not ready for it quite yet (likely comes after missions/encounters)." | [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md) Q1 | DEFERRED; the New Run screens are built round a PLACEHOLDER catalogue as the framework |

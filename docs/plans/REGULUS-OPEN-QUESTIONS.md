@@ -1,42 +1,150 @@
 # Regulus Run: the open questions for the owner
 
-**Compiled 2026-12-07, at `9fba4e30b` (`RR_ABI` 81, `RR_SIMVER` 36), for
-the owner's play test.** The owner: *"Started testing ... please compile a
-list of questions you hit."* Every question below is one the owner has not
-answered yet, gathered from four places: the plans' own question lists
+**Re-synced 2026-12-08 at `7bd0f1d6f` (`RR_ABI` 111, `RR_SIMVER` 48,
+REGULUS.SAV v8, `GENVER` 7, `GALVER` 3).** First compiled 2026-12-07 at
+`9fba4e30b` (`RR_ABI` 81) for the owner's play test - *"Started testing
+... please compile a list of questions you hit."* - and added to by every
+wave since. **146 entries: 145 questions and one reminder (Q184). 57 are
+ANSWERED, 4 DEFERRED or PARKED by the owner, 84 OPEN** (the list just
+below, one line each; the entries further down carry the detail).
+
+## Open now
+
+**Decisions that are not balance**
+
+- Q10 the ARC guns (WARDEN, SCEPTRE) hold their fire outside the arc - keep, or fire on the key and miss?
+- Q13 a jammed slower runner that runs again restarts its jump countdown in full - keep?
+- Q14 THISTLE has no sound or cue of its own - give it one?
+- Q15 the utility lamps and notes are silent - should they sound?
+- Q16 THISTLE and TUSK as utilities, not weapons (built so) - keep?
+- Q18 the shared gauge's priority (the spool over heat and draw; MANTLE off the gauge) - keep?
+- Q19 the scan's tiers either side of 8 km - specified, not built: confirm before it is.
+- Q21 the rest of the first weapon list (the message was cut off after "a gatling").
+- Q30 upgrading a stock mount makes it that weapon, with its own rack - keep?
+- Q32 launching clears the utilities' cooldowns - keep?
+- Q33 should a station hail you again after a launch?
+- Q36 GLEANER kept out of the shops until salvage exists - salvage exists now: sell it?
+- Q38 should having no credits beside a stocking station count as STRANDED?
+- Q39 the interim guard (until F2): let a short subspace tank reach a GATE too?
+- Q40 the `!` after the jump pips at one lane of fuel or none - the right threshold?
+- Q41 the SUB bar's LOW state is a reverse pattern, not a blink - keep?
+- Q45 the full scan in a fight pauses it - keep it off inside escape range (2.5 km)?
+- Q46 closing a small scan: built as Esc or the scan key (X since 19.12.1) - confirm.
+- Q55 what turns on the title is the selected slot's class - keep, or the slot's unlocked classes in turn?
+- Q56 T at the station replays the talk and is not on the menu - fine as a key only?
+- Q57 H and F1 are refused outside a run (the title included) - acceptable?
+- Q58 the tutorial's sixth page, STATIONS - keep?
+- Q59 Esc in the arrival's tutorial goes on to the talk - should it skip both?
+- Q60 the dockmaster has no portrait and the talk no closing words of yours - wanted?
+- Q61 every topic text is a first draft - rewrite them yourself, or review ours?
+- Q62 a player livery (KITE and CORSAIR wear the pirates' colours)?
+- Q63 the demo inside the title's view - still wanted?
+- Q68 any disk limit to hold for the space game alone (264 of the 360KB disk's 354 clusters today)?
+- Q81 the test rule: which rounds run the soaks?
+- Q82 locked playback, the debug script file and `RRBENCH.TXT` - still wanted, or drop?
+- Q83 the memorial screen - fold it into the Crown Store's design?
+- Q86 REFUEL's page steps (a lane, 5 units, F fills both, opens filled) - keep?
+- Q100 OUTFIT's layout: the slot's stats under the slots, its upgrade prices only after Enter - to ask again.
+- Q108 faction 0's stations talk as SCALLYWAGS - a neutral voice, or no station without a faction?
+- Q109 the pilot pick (by the interception's seed since `RR_SIMVER` 43) - fine, or by tier?
+- Q130 the cockpit lost after a return door (fixed): was any kern_big run outside a test reaching it?
+- Q131 rule 3 and FLT's `cs:` reads: amend "nothing through CS" to forbid only writes, or take the reads out?
+- Q171 F1 on the maps and the dock screen goes back to the flight first - make the map a return place for the pages?
+- Q172 F1 in a TALK does nothing - leave it, or open the tutorial and come back?
+- Q173 PAUSE in a fight - allowed, or refused (NOT IN A FIGHT)?
+- Q174 typed keys by scancode are positional on a non-QWERTY keyboard - acceptable?
+
+*Performance accepted for now, each waiting on your word:* Q47 the
+cockpit composer's time; Q48 the shared gauge's lag on two-page adapters;
+Q49 STN's unrolled text loops; Q50 the inventory's open over budget; Q51
+the front screen's open; Q52 VGA's title open's transient pixels; Q53 the
+New Run pages' opens over 0.8 s on Hercules and VGA; Q64 a near pod on
+CGA; Q71 the N8 frame levers (interlace pulled; the rest); Q72 the gate
+fly-through; Q73 the eye-line turn; Q74 the worst tick; Q75 the Skirmish
+with a backdrop; Q76 the viewfinder's first frame; Q77 a prop's conversion
+frame; Q78 the debris field near.
+
+**Balance (to be done with the economy pass)**
+
+- Q9 STARLING's ammunition (a rack of 8, a reserve of 16).
+- Q11 CRESSET's shield split rounds to nothing.
+- Q12 PALL's EMP (7 s, 100 energy).
+- Q17 the aim cap (FOCUS +8, SQUIRE +12, +20 stacked).
+- Q20 a power spill to the guns while the shield is full.
+- Q22 the enemies' fits by tier.
+- Q23 MANTLE on the enemy's heavy hulls.
+- Q24 a kill's weapon drop odds.
+- Q25 an enemy VIGIL rarely overheats.
+- Q27 the promotion tiers (cutter, picket, frigate).
+- Q28 a parley's wait (`PARLEY_T`, about 20 s); the demand by tier is already deferred here.
+- Q29 the station price and odds table (`rrship.STN_NUM`).
+- Q35 starter credits by background or by class.
+- Q37 repair prices.
+- Q42 a lane costs 10 jump fuel.
+- Q43 the tanks by class.
+- Q44 F2's numbers, for when F2 is built.
+- Q67 the breach thresholds (2/3 and 1/3).
+- Q84 jump fuel's stock amounts.
+- Q87 salvage's first numbers.
+- Q88 the recycling yard's rate and frequency.
+- Q102 a wreck's pod, 1 in 4.
+- Q103 a wreck's and a belt's yield (and the bonus on mining).
+- Q105 ROCK's name, icon and price.
+- Q110 how often each faction parleys (every faction does since `RR_ABI` 101).
+
+**Deferred or parked by the owner**: Q1 the Crown Store's stock and the
+perks (after missions and encounters); Q4 how often a WREN is stranded
+(until missions, salvage and encounters have outcomes); Q8 the
+first-person mode's memory (the space game first - the mode may not exist
+at all, and is unlikely to fit); Q150 a mode 13h build for MCGA.
+
+**Owed work (not questions)**
+
+- The full manual page (Q184) and the Install manual's entry (Q121), nearer the release.
+- kern_mega on CGA, Hercules and EGA - 86Box's mr286 (Bochs is a VGA and a 386) - and a 286 with 640KB alone (Q80).
+- The Setup wizard's install of the game and the release zip's entry: built (Q121), never exercised.
+- Nothing has run on real hardware: no 5150, no EGA, no 286 (Q79: when, and whose time).
+
+---
+
+## About this list
+
+**How to read an entry.** Each is numbered once (Q1 to Q184, with gaps
+where a wave reserved a block) and says what the game does TODAY (the
+default if nothing is decided), the manager's recommendation where one was
+made, and where it is written (`SPEC n` is REGULUS-SPEC section n; `SHIPS
+Qn`, `WEAPONS Q-xn` the plans' own numbers). An answer is a bullet under
+its question: **ANSWERED** with the date and the owner's words where they
+were written down, then **AND BUILT** or **NO CHANGE**. "Built as
+proposed" means the game already does the recommended thing and the
+question is only whether to keep it. Every balance number is the host's
+BOT (it does not aim like a person) or invented for the play test.
+
+**Where they came from**: the plans' own question lists
 ([REGULUS-SHIPS-PLAN.md](REGULUS-SHIPS-PLAN.md) 7,
 [REGULUS-WEAPONS-PLAN.md](REGULUS-WEAPONS-PLAN.md) 11.8 and 12.8,
 [REGULUS-PLAN.md](REGULUS-PLAN.md)'s *Owed*), the disk and RAM study's
 questions ([../reports/REGULUS-DISK-RAM-2026-12-07.md](../reports/REGULUS-DISK-RAM-2026-12-07.md)
-8), the diary's and the SPEC's "for the owner" notes since 2026-12-07
+8), the diary's and the SPEC's "for the owner" notes
 ([../HOW-REGULUS-WAS-BUILT.md](../HOW-REGULUS-WAS-BUILT.md),
-[../REGULUS-SPEC.md](../REGULUS-SPEC.md)), and the waves' reports to the
-manager, some of which were written down nowhere else until now.
+[../REGULUS-SPEC.md](../REGULUS-SPEC.md)), and the waves' reports.
 
-**How to read one.** Each is numbered once (Q1 to Q83) and says what the
-game does TODAY (the default if nothing is decided), the manager's
-recommendation where one was made, and where it is written (`SPEC n` is
-REGULUS-SPEC section n; `SHIPS Qn`, `WEAPONS Q-xn` the plans' own numbers).
-"Built as proposed" means the game already does the recommended thing and
-the question is only whether to keep it. Every balance number is the
-host's BOT (it does not aim like a person) or invented for the play test.
+**Not questions** (so not here): reported bugs, which are fixed as they
+come, and work that is decided and simply not built yet (REGULUS-PLAN's
+*Open work, in order*).
 
-**Not questions** (so not here): reported bugs, which are being fixed -
-*"Buying Sub fuel doesn't refill the meter bar until I exit the station"*
-is in progress - and work that is decided and simply not built yet
-(REGULUS-PLAN's *Open work, in order*).
-
-**Answered already, so closed here**: the disk and RAM study's 1, 2, 4 and
-5 (the renderer deltas built, the module cache gone, one 360KB disk, DBG a
-debug build's only), SHIPS Q13 (an interim nose gun: the guns were built,
-wave A2), and REGULUS-SPEC 18.22's "death deletes the save" (the owner:
-death UPDATES the save).
+**Answered before this list, so not numbered**: the disk and RAM study's
+1, 2, 4 and 5 (the renderer deltas built, the module cache gone, one 360KB
+disk, DBG a debug build's only), SHIPS Q13 (an interim nose gun: the guns
+were built, wave A2), and REGULUS-SPEC 18.22's "death deletes the save"
+(the owner: death UPDATES the save).
 
 ---
 
 ## Decide first
 
-These change what gets built next. The rest can wait for the play test.
+These were the eight that changed what got built next when the list was
+compiled; all but Q1, Q4 and Q8 are answered now.
 
 - **Q1 The Crown Store's stock and the perks.** The New Run screens are
   being redesigned now (a New Run hub, a Crown Store with item tiles, a
@@ -159,15 +267,14 @@ These change what gets built next. The rest can wait for the play test.
     *"That is fine, lets it close after a decent amount of time if they just
     start fighting and forget it."* One look on VGA (its dots) was not
     asked again: VGA keeps its dots.
-- **Q7 A weapon fitted at a station arrives with an EMPTY rack.**
-  *ANSWERED (the owner, 2026-12-08), built (`RR_ABI` 88):* a weapon's
-  ammunition is ATTACHED to it - bought with its first rack free, kept
-  when it is removed to the hold, brought back when it is fitted, sold
-  with it; OUTFIT can SELL or REMOVE what a slot holds. A looted weapon
-  still arrives empty (REARM). (SPEC 19.18.11.)
-  - **ANSWERED** (the owner, 2026-12-08): *"Buying a weapon should include
-    its first set of ammo (no extra charge)"*. To build: a weapon bought or
-    fitted arrives with a FULL rack, at no charge for the rounds.
+- **Q7 A weapon fitted at a station arrives with an EMPTY rack.** (SPEC
+  19.18.11.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 88): *"Buying a
+    weapon should include its first set of ammo (no extra charge)"*. A
+    weapon's ammunition is ATTACHED to it - bought with its first rack
+    free, kept when it is removed to the hold, brought back when it is
+    fitted, sold with it; OUTFIT can SELL or REMOVE what a slot holds. A
+    looted weapon still arrives empty (REARM).
 - **Q8 The first-person mode's memory**: its own slot (RAM, no door), or
   swapped into the flight's and renderer's slots (a return door reading
   ~35KB on the way back to the ship)? It decides how RAM is planned for
@@ -192,6 +299,11 @@ These change what gets built next. The rest can wait for the play test.
     - On the 360KB disk it is between 26 clusters short and 20 to spare.
     - Wire Arena draws in TEXT mode, so a graphics look is a decision of
       its own.
+  - **DEFERRED** (the owner, 2026-12-08, as relayed): the space game takes
+    priority over the first-person mode existing at all, and the mode is
+    unlikely to fit. Q8 waits on whether the mode is built; nothing is
+    planned for it (REGULUS-PLAN, *Where we are*). Headroom today is 61KB
+    of the 454KB ceiling, not the 155KB above.
 
 ---
 
@@ -256,6 +368,9 @@ These change what gets built next. The rest can wait for the play test.
   or accept? (The diary, *wave A5*.)
 - **Q26 The enemy's guns are drawn as a beam line**, not tracer dots.
   Dots for enemies too? (SPEC 12.7.14.)
+  - **ANSWERED AND BUILT** with Q6's leftover (c) (the owner, 2026-12-08):
+    *"Cost it; probably yes."*, then *"Yes"* - the enemy's guns are tracers
+    walking toward you (SPEC 12.7.10.4).
 - **Q27 The promotion tiers are placeholders**: an encounter's fighter or
   gunship becomes a cutter, a picket from tier 2, a frigate from 3, by
   faction. Fine until spawns are reworked from what a system generates?
@@ -265,19 +380,20 @@ These change what gets built next. The rest can wait for the play test.
   takes payment; a seller; a stranded ship that buys fuel). Start that
   plan now, after the New Run screens, or after F2? Not planned today; the
   civil hull rows exist. (REGULUS-PLAN *Open work* row 22.)
-  *Started 2026-12-08 (SPEC 20):* conversations with outcomes, and the
-  first non-attack NPC state - a pirate that HOLDS and hails (`AI_HOLD`),
-  paid off or refused. *Answered 2026-12-08 (REGULUS-PLAN 16.1):*
-  **which interceptions parley** - SOMETIMES: about half of the pirate
-  rows' (`rrnav.PARLEY_ODDS`, SPEC 20.8) - CLOSED; **whether paying marks
-  the pirate** - no, each interdiction is its own event - CLOSED; **what
-  HAND OVER CARGO takes** - trade goods only, no selection - CLOSED;
-  **the demand by tier** (`rrnav.DEMAND`, the one table: 150 CR at tier 0
-  to 1,500 at 7) - "probably too high", DEFERRED TO THE ECONOMY PASS.
-  Still open: **how long it waits** (`PARLEY_T`: 240 decisions, about
-  20 s). A ship present with NO fight (a seller, a stranded ship) is the
-  next state; its ops (`iffuel`, `givefuel`, `takeitem`, ...) are
-  reserved (SPEC 20.10).
+  - **STARTED** (2026-12-08, SPEC 20): conversations with outcomes, and the
+    first non-attack NPC state - a pirate that HOLDS and hails (`AI_HOLD`),
+    paid off or refused.
+  - **ANSWERED IN PART** (the owner, 2026-12-08, REGULUS-PLAN 16.1):
+    **which interceptions parley** - SOMETIMES: about half of the pirate
+    rows' (`rrnav.PARLEY_ODDS`, SPEC 20.8) - CLOSED; **whether paying marks
+    the pirate** - no, each interdiction is its own event - CLOSED; **what
+    HAND OVER CARGO takes** - trade goods only, no selection - CLOSED;
+    **the demand by tier** (`rrnav.DEMAND`, the one table: 150 CR at tier 0
+    to 1,500 at 7) - "probably too high", DEFERRED TO THE ECONOMY PASS.
+  - **Still open (balance)**: **how long it waits** (`PARLEY_T`: 240
+    decisions, about 20 s). A ship present with NO fight (a seller, a
+    stranded ship) is the next state; its ops (`iffuel`, `givefuel`, ...)
+    are reserved (SPEC 20.10) - work, not a question.
 
 ## Stations and economy
 
@@ -294,7 +410,7 @@ These change what gets built next. The rest can wait for the play test.
 - **Q31 LEAVE saves every time** you launch from a station (a floppy
   write each time). Keep, or save only when something changed? (SPEC
   19.18.6.)
-  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104): *"Keep
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 106): *"Keep
     the save - its a 'you left a thing' interaction point that makes sense
     to the user. However, it does mean we can take out the 'run started'
     save - because they have to exit the station on a run start, and that
@@ -309,7 +425,7 @@ These change what gets built next. The rest can wait for the play test.
 - **Q34 CONTINUE resumes where the save says** - docked if it was saved
   docked, in flight if saved in flight. Or always docked? (SPEC 19.18.6;
   the diary, *The dock*.)
-  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104): *"they
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 106): *"they
     should be at the same system coords they saved at (though exact
     position inside the area doesn't matter). I kept getting shunted to
     'Anchor' - not every system needs an 'Anchor' and that is a free
@@ -322,28 +438,27 @@ These change what gets built next. The rest can wait for the play test.
   start. Recommended: by background (the class is already the trade-off).
   (SHIPS Q1.)
 - **Q36 GLEANER is not sold** until salvage exists. Keep it out of the
-  shops until then? (WEAPONS Q-U6.)
+  shops until then? (WEAPONS Q-U6.) *Salvage exists since `RR_ABI` 95
+  (GLEANER's bonus is read by it, SPEC 12.10.9), so the question is now
+  whether to sell it.*
 - **Q37 Repair prices** (2 CR a hull point, 40 a section, so a WREN's full
   repair is 300 of its 500). Built as proposed. (SHIPS Q4.)
+- **Q115 A NEW RUN quit before its first launch is not saved** (2026-12-08,
+  `RR_ABI` 106): the run's first save is LEAVE's, so a player who quits
+  the game from the home station never wrote the slot - it shows what it
+  held (EMPTY, or the last run's end) and the pilot's choices are gone.
+  As built (the owner's rule: the launch saves), or save on quit too?
+  (SPEC 18.22.1.)
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): keep it - the launch is
+    the first save.
+- **Q116 A save in a LANE resumes at the gate it was entered from**, in the
+  system left (the run's node: the lane is not crossed until its arrival,
+  18.22). As built, or at the far gate of the system it was bound for?
+  (SPEC 18.22.1.)
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): keep it - a lane save
+    resumes at the entry gate.
 
 ## Fuel
-
-- **Q84 The stock amounts** (SPEC 19.18.10, built as proposed): a stocking
-  station holds 5-8 lanes at tiers 0-1, 4-7 at 2-3, 3-6 at 4-5, 2-5 at 6-7;
-  a refinery 6 more; the home's first station 15; at most 15. A WREN tank
-  is 3 lanes, an ATLAS's 8. Forgiving enough early, scarce enough late?
-  (`rrship.FUEL`'s `jamt`, `jref`, `jhome`.)
-- **Q85 The stations' run records keep 12 stations** (24 bytes); the
-  thirteenth drops the oldest, which then has its stock back and would
-  hail again. Enough? (SPEC 19.18.10.)
-  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104): *"Lets
-    double to 24, or if its only a few bytes, 36 since we're going to have
-    to add a good chunk of things (like comets, rock fields, etc)."* **36**
-    (72 bytes, 48 more): the save's slot record had the room, so the file
-    did not grow (SPEC 19.18.10's amendment).
-- **Q86 REFUEL's page steps**: a lane of jump fuel, 5 units of subspace a
-  Left / Right, F fills both, and it opens filled (Enter at once is the old
-  REFUEL ALL). Keep? (SPEC 19.18.10.)
 
 - **Q38 No credits at a stocking station**: STRANDED today means "no
   station here stocks jump fuel"; a ship with no money beside a station
@@ -365,14 +480,33 @@ These change what gets built next. The rest can wait for the play test.
 - **Q44 F2's numbers** for when it is built: the subspace roll's odds
   (DRIFT, ADRIFT), the TANKER's 3x price and its cargo-for-fuel trade, the
   pirate's 10-20 units. (WEAPONS Q-F4, 12.2.)
+- **Q84 The stock amounts** (SPEC 19.18.10, built as proposed): a stocking
+  station holds 5-8 lanes at tiers 0-1, 4-7 at 2-3, 3-6 at 4-5, 2-5 at 6-7;
+  a refinery 6 more; the home's first station 15; at most 15. A WREN tank
+  is 3 lanes, an ATLAS's 8. Forgiving enough early, scarce enough late?
+  (`rrship.FUEL`'s `jamt`, `jref`, `jhome`.)
+- **Q85 The stations' run records keep 12 stations** (24 bytes); the
+  thirteenth drops the oldest, which then has its stock back and would
+  hail again. Enough? (SPEC 19.18.10.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 106): *"Lets
+    double to 24, or if its only a few bytes, 36 since we're going to have
+    to add a good chunk of things (like comets, rock fields, etc)."* **36**
+    (72 bytes, 48 more): the save's slot record had the room, so the file
+    did not grow (SPEC 19.18.10's amendment).
+- **Q86 REFUEL's page steps**: a lane of jump fuel, 5 units of subspace a
+  Left / Right, F fills both, and it opens filled (Enter at once is the old
+  REFUEL ALL). Keep? (SPEC 19.18.10.)
 
 ## Cockpit and HUD
 
-- **Q45 The full scan in a fight**: the second S opens the full scan and
-  PAUSES the fight. Should it stay off inside escape range (2.5 km)?
+- **Q45 The full scan in a fight**: the second S (X since 19.12.1) opens
+  the full scan and PAUSES the fight. Should it stay off inside escape range (2.5 km)?
   (SPEC 17.12.2; SHIPS Q8.)
 - **Q46 Closing a small scan**: is Esc the only way to close a small scan
   that S opened, or should S close it too? (SPEC 17.12.2; SHIPS Q10.)
+  *As built since: the scan key (X since 19.12.1) closes a scan as Esc
+  does (17.12.2; REGULUS-KEYMAP 1's rule 4). No answer of the owner's is
+  written down: confirm.*
 - **Q47 The cockpit composer's time**: 1.3-3.3 s against a 0.4-1.5 s
   target after two speed rounds, and +1 cluster on the disk for the last
   one. Accept, or spend more (disk or RAM) on it? (SPEC 13.2.1.)
@@ -412,19 +546,20 @@ These change what gets built next. The rest can wait for the play test.
     edges as lines made no difference (CGA 0.70-0.75 s, VGA 0.87-1.11 s,
     Hercules 1.06-1.28 s an open); what is left is per-run and per-glyph-row
     cost (SPEC 15.10).
-- ~~**Q54 The topics kept in RAM**~~ - ANSWERED (the owner, 2026-12-08):
-  kept in RAM, no disk read in normal play - *"We're going to have a lot
-  of text. The 14kb is made up."* The invented 12KB warning is gone; the
-  store's real ceiling (one segment, 8 topics) and the next step (a packed
-  store) are SPEC 21.7.
+- **Q54 The topics kept in RAM** (a 12KB warning for the topic store).
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): kept in RAM, no disk
+    read in normal play - *"We're going to have a lot of text. The 14kb is
+    made up."* The invented 12KB warning is gone; the store's real ceiling
+    (one segment, 8 topics) and the next step (a packed store) are SPEC
+    21.7.
 - **Q55 What turns on the title**: the selected slot's class (an empty
   slot's WREN). Recommended was the slot's unlocked classes in turn. Keep
   the built form? (SHIPS Q5; SPEC 15.9.)
 - **Q56 T at the station replays the talk**, and is not on the menu: the
   menu is full on the 320-wide screens (fifteen lines). Fine as a key
   only? (SPEC 19.12, 19.13.1.)
-- **Q57 H is refused outside a run** (`HELP IN A RUN ONLY`), the title
-  included: SHL has no room for a second copy of the pages. Acceptable?
+- **Q57 H is refused outside a run** (`HELP IN A RUN ONLY`; F1 too since
+  19.12.2), the title included: SHL has no room for a second copy of the pages. Acceptable?
   (SPEC 19.13.1.)
 - **Q58 The tutorial's sixth page, STATIONS**: added beside the five
   planned. Keep? (SPEC 19.13.1.)
@@ -441,21 +576,6 @@ These change what gets built next. The rest can wait for the play test.
 - **Q63 The demo inside the title's view**: recorded as an option "we may
   do or not". Still wanted? (SPEC 15.9.4.)
 
-- **Q115 A NEW RUN quit before its first launch is not saved** (2026-12-08,
-  `RR_ABI` 104): the run's first save is LEAVE's, so a player who quits
-  the game from the home station never wrote the slot - it shows what it
-  held (EMPTY, or the last run's end) and the pilot's choices are gone.
-  As built (the owner's rule: the launch saves), or save on quit too?
-  (SPEC 18.22.1.)
-  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): keep it - the launch is
-    the first save.
-- **Q116 A save in a LANE resumes at the gate it was entered from**, in the
-  system left (the run's node: the lane is not crossed until its arrival,
-  18.22). As built, or at the far gate of the system it was bound for?
-  (SPEC 18.22.1.)
-  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): keep it - a lane save
-    resumes at the entry gate.
-
 ## Factions and pilots (2026-12-08, `RR_ABI` 98)
 
 The factions plan's twelve questions are answered (its section 7). Open
@@ -465,10 +585,16 @@ from building it:
   its own). A neutral voice, or no station without a faction? (SPEC 21.3.)
 - **Q109 The pilot pick is by the row's SHIP's low bit**: fighters and
   raiders fly the first pilot, gunships the second. Fine, or by tier? (SPEC
-  21.2.)
+  21.2.) *Overtaken since (`RR_SIMVER` 43, SPEC 21.2's THE PICK): the pick
+  is bit 5 of the interception's seed, so both of a faction's pilots are
+  met in every hull. No answer of the owner's is written down: the
+  question is now whether the seed's pick is right, or by tier.*
 - **Q110 Only SCALLYWAGS' rows parley** (`rrnav.PARLEY`): the other five
   parleys are written but no interception reaches them. Which factions
-  hail before fighting, and how often? (SPEC 21.3; plan Q9.)
+  hail before fighting, and how often? (SPEC 21.3; plan Q9.) *Since
+  `RR_ABI` 101 every faction's fighter and raider rows parley (SPEC 21.3),
+  each at the parley's odds (`rrnav.PARLEY_ODDS`, 20.8); what is left is
+  how often, by faction - a balance number.*
 
 ## Pods and breach
 
@@ -478,7 +604,7 @@ from building it:
 - **Q65 The breach note cannot say what was lost**: the message line has
   20 cells, so it reads `HULL BREACH`; the HOLD tab shows the `DMG` cell.
   A second note, or fine? (SPEC 19.5.1.)
-  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 106): *"Flash
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 107): *"Flash
     breach, then flash what was lost longer?"* `HULL BREACH` for 40 ticks,
     then `4 ORE LOST` (or `EMPTY SECTION LOST`, `2 SECTIONS LOST`) for 220
     (SPEC 19.5.2). The lengths are Q120.
@@ -496,7 +622,7 @@ from building it:
 - **Q66 A pod does not come back** when you return to its area (its loot
   record survives for Phase 5's dead drops). Recommended: as built. (SHIPS
   Q7; SPEC 19.10.1.)
-  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104, `RR_SIMVER`
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 106, `RR_SIMVER`
     45): *"Can we easily persist it just while they are in the current
     system? Aka, one list of pods, limited total count?"* One list of six
     pods for the current system, saved, cleared by a lane, the oldest
@@ -557,15 +683,16 @@ from building it:
   rate, or as built? (SPEC 19.18.12.)
 - **Q89 Salvage is automatic** (slow down inside a field, out of contact:
   as the pod's pick-up) rather than a key. A key instead (the rework's),
-  or as built? (SPEC 12.10.9.) *ANSWERED 2026-12-08 (the owner: "Salvage
-  should be a key"): R, built (`RR_ABI` 96, SPEC 12.10.10) - the line
-  offers it (`R:SALVAGE DEBRIS`, `R:SALVAGE <WRECK>`, `R:MINE <BELT>`), a
-  press a load.*
+  or as built? (SPEC 12.10.9.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 97, built as
+    96): *"Salvage should be a key"* - R (SPEC 12.10.10): the line offers
+    it (`R:SALVAGE DEBRIS`, `R:SALVAGE <WRECK>`, `R:MINE <BELT>`), a press
+    a load.
 - **Q90 The pod beats the station on the scanner** (it is the one contact
   lost if it is left): after an eject beside a station RNG is the pod's
   until it is taken. As built, or the station first? (SPEC 13.5.1.)
-  - **ANSWERED** (the owner, 2026-12-08): *"pod first is fine"* - as built,
-    and S now follows the same order (17.12.3).
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): *"pod first is
+    fine"* - as built, and S now follows the same order (17.12.3).
 - **Q91 A pod on the scanner during a fight**: not built (one dot is the
   enemy's); a second dot is about 150 bytes in each of the three cockpit
   builds. Wanted? (SPEC 13.5.1.)
@@ -596,8 +723,8 @@ from building it:
   FOOD's 25), not what a station pays (75% by default, more for scrap at a
   yard), and an upgraded weapon shows its bare value. The listed value, a
   "sells for about" figure, or no value? (SPEC 17.12.3.)
-  - **ANSWERED** (the owner, 2026-12-08): the base (listed) value is fine;
-    no change.
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): the base (listed)
+    value is fine.
 - **Q95 The local scan's RANGE reads `0K KM`** for the POI you are at (its
   range is in thousands of km). Show the station's true range in km there
   instead (the RNG readout's), or drop the line for HERE? (SPEC 17.12.3.)
@@ -608,7 +735,7 @@ from building it:
   debris field (the wreck you just made) or the station you are fighting
   beside could use the same mechanism at no new bytes for the drawing - a
   few for the choice. Wanted, and in which order? (SPEC 17.12.4.)
-  - **ANSWERED** (the owner, 2026-12-08): no other second dots; no change.
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): no other second dots.
 
 - **Q180 The salvage REACH** (`RR_SIMVER` 46, SPEC 12.10.10.1): a load is
   in reach inside the radius the field is DRAWN with - a fighter's 64 m at
@@ -617,7 +744,7 @@ from building it:
   contact. Wider (say +32 m, so "beside it" counts), or as built?
   *Recommend: as built - what you see is what you can take, and R now says
   TOO FAR TO SALVAGE outside it.*
-  - **ANSWERED** (the owner, 2026-12-08): as built; no change.
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): as built.
 - **Q181 An empty kill leaves NO field** (the owner's rule, *"If it visually
   shows it, there should be an action you can take on it"*: built as
   option (a)): the explosion plays and the pieces go with it, so 3 fighter
@@ -644,29 +771,32 @@ from building it:
   would take; too fast or too far, it says nothing until R is pressed (then
   TOO FAST/TOO FAR TO SALVAGE). A standing hint (`SLOW DOWN TO SALVAGE`
   inside a field at speed) would cost NAV ~30 bytes. Wanted?
-  - **ANSWERED** (the owner, 2026-12-08): no standing hint; no change.
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): no standing hint.
 
 ## The station's detail panel (2026-12-08, `RR_ABI` 96)
 
-- **Q97 SELL has no panel yet. ANSWERED (2026-12-08):** *"We probably need
-  a way to view stats in inv mode. Maybe a key to overlay stats in a
-  'popup'? That benefits looting too. 'I looted this, what is it?'"* BUILT:
-  **D** opens the same panel as a popup on the inventory's HOLD and PARTS
-  tabs (in flight and docked) and on the station's SELL grid; D or Esc
-  closes it, any other key closes it and acts. (SPEC 19.18.14.)
-- **Q98 The icons. ANSWERED:** *"As long as they are decent it will work.
-  An art pass that doesn't make things bigger wouldn't hurt. I thought
-  everything that went into a cargo bay already had an icon."* An art pass
-  was made at the same size (16 x 16, 22 icons, 704 bytes). What the hold
-  drew before, plainly: each hold cell shows its item's 3-LETTER LABEL
-  (`ORE`, `SKR`, `MNT`...) over its count - letters, never a picture; no
-  item icon existed before the panel (19.4's glyph byte named one nobody
-  drew). The cells are unchanged; the icons are the panel's and the
-  popup's. (SPEC 19.18.13.)
-- **Q99 The panel's words and numbers. ANSWERED:** *"Dps would be nice if
-  there is room."* BUILT: `DPS n.n` (damage x the rate) at the right of a
-  weapon's sixth line, beside its FX word (the words shortened to fit).
-  (SPEC 19.18.13.)
+- **Q97 SELL has no panel yet.** (SPEC 19.18.14.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"We probably need a
+    way to view stats in inv mode. Maybe a key to overlay stats in a
+    'popup'? That benefits looting too. 'I looted this, what is it?'"* The
+    same panel as a popup on the inventory's HOLD and PARTS tabs (in flight
+    and docked) and on the station's SELL grid. Opened by D when built;
+    since the keymap (Q164, 19.12.2) by ENTER, D gone, and on SELL the
+    popup's Enter sells.
+- **Q98 The icons.** (SPEC 19.18.13.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"As long as they are
+    decent it will work. An art pass that doesn't make things bigger
+    wouldn't hurt. I thought everything that went into a cargo bay already
+    had an icon."* An art pass was made at the same size (16 x 16, 22
+    icons, 704 bytes). What the hold drew before, plainly: each hold cell
+    shows its item's 3-LETTER LABEL (`ORE`, `SKR`, `MNT`...) over its count
+    - letters, never a picture; no item icon existed before the panel
+    (19.4's glyph byte named one nobody drew). The cells are unchanged; the
+    icons are the panel's and the popup's.
+- **Q99 The panel's words and numbers.** (SPEC 19.18.13.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"Dps would be nice if
+    there is room."* `DPS n.n` (damage x the rate) at the right of a
+    weapon's sixth line, beside its FX word (the words shortened to fit).
 - **Q100 OUTFIT's layout. OPEN, to ask again:** the owner did not follow
   the question; OUTFIT stays as built. What changed, shown: before, the
   slots had the FORM of the cursor's slot under them (its SELL, REMOVE,
@@ -675,14 +805,18 @@ from building it:
   appears only after Enter. Two screenshots show it side by side
   (the stnpanel2 look, `q100-outfit-before-top-after-bottom.png`). Is
   seeing the slot's stats worth not seeing its upgrade prices until Enter?
-- **Q101 What it costs. ANSWERED (where the text lives):** *"given we'd
-  like to view them from inv in general stations probably isn't the place
-  for them."* STN IS what draws the in-flight inventory (mode HOLD is STN's
-  screen, 19.14), so the words and the panel code stay in STN: one copy
-  serves the station pages and the inventory. TABLES (where the icons are)
-  has 671 bytes free and the words are 889, so they do not fit there.
-  (SPEC 19.18.14.)
-- **Q102 A wreck's pod, 1 in 4** (`RR_ABI` 96): a salvaged wreck leaves a
+- **Q101 What it costs: where the panel's words live.** (SPEC 19.18.14.)
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): *"given we'd like to
+    view them from inv in general stations probably isn't the place for
+    them."* STN IS what draws the in-flight inventory (mode HOLD is STN's
+    screen, 19.14), so the words and the panel code stay in STN: one copy
+    serves the station pages and the inventory. TABLES (where the icons
+    are) had 671 bytes free and the words are 889, so they do not fit
+    there.
+
+## Salvage by key: wrecks and belts (2026-12-08, `RR_ABI` 97, built as 96)
+
+- **Q102 A wreck's pod, 1 in 4**: a salvaged wreck leaves a
   cargo pod when its place key's bits 12-13 are 0 - one wreck in four,
   fixed by the place (the same wreck always does or never does). The pod
   is a tier-0 kill pod's (a stack of cargo, 1 in 8 a fighter's weapon),
@@ -700,7 +834,7 @@ from building it:
   or a wreck can be worked again. A bigger table (a save version), a
   separate one, or as built? (SPEC 12.10.10, 19.18.10.)
   - **ANSWERED AND BUILT** (the owner, 2026-12-08, with Q85; `RR_ABI`
-    104): *"Lets double to 24, or if its only a few bytes, 36 since we're
+    106): *"Lets double to 24, or if its only a few bytes, 36 since we're
     going to have to add a good chunk of things (like comets, rock fields,
     etc)."* The shared table is 36 records (REGULUS.SAV v7).
 - **Q105 ROCK** (item 9, `RCK`): mass 2, stack 10, value 5 (3 CR a unit at a
@@ -711,13 +845,19 @@ from building it:
   flight key and no other typed key in SYSTEM. And R works one field load
   a press (a gunship's field is three presses), a wreck or a belt one
   press. A press for the whole field instead? (SPEC 12.10.10, 17.5.)
-
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08, as relayed; his words
+    are not written down elsewhere): one load a press - keep. R stayed R
+    in the keymap (REGULUS-KEYMAP 1).
 - **Q107 A planet you are at hides a wreck from S.** Out of nav mode the
   POI that is HERE comes before a debris field (17.12.5: "if nothing else
   is there"), so after a kill beside a planet S scans the planet, not the
   wreck. Should a field beat a BODY that is HERE (a planet, a sun, a
   nebula) and give way only to a station-like local object? (SPEC
   17.12.5.)
+  - **ANSWERED: MOOT, NO CHANGE** (the owner, 2026-12-08, as relayed): a
+    fight cannot happen at a place with a large object, so the case does
+    not arise (SPEC 17.12.5's note).
+
 ## The windowed title (2026-12-08, REGULUS-SPEC 15.11)
 
 - **Q140 Which picture?** Three compositions are built and kept: A "the
@@ -726,12 +866,12 @@ from building it:
   giant's crescent, the name at the left). `COMPOSITION` at the top of
   `tools/rrwintitle.py` is the one constant; `--png DIR --all` draws all
   three for every adapter. A, B or C - or a scene of your own to describe?
-  - **ANSWERED** (the owner, 2026-12-08): A stays.
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): A stays.
 - **Q141 Colour costs 30KB while the window is up** (the four planes; Hercules
   7.7KB, CGA 3.5KB), never during play. Acceptable, or a smaller colour
   picture (and a black border round it), or the mono TALL picture on VGA
   too (~2KB on the disk less, 23KB less in the window)?
-  - **ANSWERED** (the owner, 2026-12-08): colour stays - *"the VGA color
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): colour stays - *"the VGA color
     picture will be an option to drop"* if space runs out later (SPEC
     15.11.5.1 records it).
 - **Q142 The return costs a read**: the picture is given back at every door
@@ -739,8 +879,8 @@ from building it:
   (1.7 s on the XT's VGA) of the window's black ground before it shows.
   Keep it (no memory held during play), or hold it across the bracket on a
   machine whose heap has room?
-  - **ANSWERED** (the owner, 2026-12-08): keep it - no holding the
-    picture across the game.
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): keep it - no holding
+    the picture across the game.
 - **Q143 The About text** stays the package's own white-on-black page of
   five lines (the keys among them). The system's About CARD (`os88ui_about`,
   SPEC.md 12.2, Bounce's) would centre a framed card over the picture
@@ -753,13 +893,14 @@ from building it:
 ## Memory and disk
 
 - **Q68 The whole game on one 360KB disk** is the goal (decided); it is
-  193 of 354 clusters today, with the first-person mode, missions, factions
-  and F2 still to come. Any limit you want held for the space game alone
+  193 of 354 clusters when asked (`RR_ABI` 81) and **264 today** (`RR_ABI`
+  111, `REGULUS.O88` 269,822 bytes), with missions, trading and F2 still to
+  come (factions came; the first-person mode is deferred, Q8). Any limit you want held for the space game alone
   before they land? (REGULUS-PLAN 16.1, *Where we are*.)
 - **Q69 Retire slot X2** (REC, never built; 1KB)? It renumbers slots M2-M4
   in every tool and the debug block for one kilobyte. The study recommends
   retiring it; the module-cache wave left it. (SPEC 2; the study's item 6.)
-  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 107): *"unused
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 108): *"unused
     1kb is 1kb back - so worth doing."* Retired: M2, M3 and M4 keep their
     names and are slots 6, 7 and 8; the launch claim 367 -> 366KB (SPEC 2).
 - **Q70 Does `REGULUS.O88` join the shipped image set** (`$(SHIPIMGS)`),
@@ -768,7 +909,9 @@ from building it:
     we're done (to integration), so it can be 'shipped' now."* The four
     `regulus*.img` are `$(SHIPIMGS)` members, `REGULUS.O88` rides the live
     media and is off `apps/RETIRED.txt`; the Setup catalog, the release zip
-    and the everything floppies are not touched (SPEC 10, Q121).
+    and the everything floppies are not touched (SPEC 10, Q121; since
+    answered there: the zip and the Setup catalog yes, the everything
+    floppies no, the manual nearer the release - Q184).
 - **Q121 The rest of shipping**: Regulus Run is on its own disks and the
   live media, but not on the everything floppies (`$(ALLAPPSARGS)`, a
   245KB package against their cluster budgets), in the Setup catalog or in
@@ -779,7 +922,17 @@ from building it:
     going to be 350ishk on its own. We can fill in the manual when we get
     closer to release."* In the release zip's inventory (`mkzip.py`) and
     so in every Setup disk's catalog; NOT on the everything floppies.
-    **Still owed**: the Install manual's entry, nearer the release.
+    **Still owed**: the Install manual's entry and the full manual page
+    (Q184), nearer the release; the Setup wizard's install of the game and
+    the release zip's entry, built, have never been exercised.
+- **Q184 The guide's full manual page.** `REGULUS.O88` has a short page
+  in the project guide (`tools/guide/manuals/REGULUS_O88.md`: what the
+  game is, how it starts, the front screen's keys, a handful of run keys
+  and its files), written so the shipped-set guide gate is paid while the
+  game changes daily. The owner (Q121): *"We can fill in the manual when
+  we get closer to release."* So the full page - every screen, the keys of
+  REGULUS-KEYMAP 1, shots per tools/guide/MANUALS.md - is owed before the
+  release, beside the Install manual's entry. Not a question: a reminder.
 
 ## Tests, performance and hardware
 
@@ -801,7 +954,8 @@ from building it:
   12.5.3.)
 - **Q75 The Skirmish with a backdrop**: after the speed pass a planet
   misses 15 fps only on CGA and a nebula on all three (F4 FAST NEBULA is
-  the opt-in cut). Accept, or the gunship's model economy you declined?
+  the opt-in cut; F5 FAST BACKDROPS since 19.12.2). Accept, or the
+  gunship's model economy you declined?
   (SPEC 6.5.)
 - **Q76 The viewfinder's first frame** costs 1.4-1.6M cycles: "a design
   question, not waste" (a view not drawn whole when it opens). Accept?
@@ -825,7 +979,8 @@ from building it:
   sum and the cockpit lost after a return door (Q130). No `PKG_MEGA` arm
   is needed. Still owed: Phases 2-4a on 86Box's mr286 (CGA, Hercules, EGA:
   Bochs is a VGA and a 386), a 286 with 640KB alone, and the
-  protected-mode Hercules message itself.*
+  protected-mode Hercules message itself.* The question of WHEN is
+  answered by the run; what is left is owed work (*Open now*).
 - **Q81 The test rule**: agents run no soak they did not just write; soaks
   find regressions, fixed every few rounds (your rule). Which rounds -
   after the New Run screens, or a fixed count? (REGULUS-PLAN 16.1.)
@@ -850,27 +1005,18 @@ from building it:
   Amend rule 3 to "no write through CS; a read of the module's own image
   is legal", or take them out? (SPEC 3.)
 
----
-
-**Counts by area**: decide first 8 (Q1-Q8: one each from title and new run,
-memory, cockpit and HUD, fuel, pods, flight and weapons, stations, memory);
-flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
-9 (Q29-Q37); fuel 10 (Q38-Q44, Q84-Q86); cockpit and HUD 4 (Q45-Q48); inventory 2
-(Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 5
-(Q64-Q67, Q120; Q65 answered); memory and disk 4 (Q68-Q70, Q121; Q69, Q70 answered); tests, performance and hardware
-13 (Q71-Q83); earning credits, scans and stations 21 (Q87-Q107; Q89-Q96 answered). **109 in all.**
-
 ## MCGA (2026-12-08)
 
-- **Q150 A mode 13h build for MCGA. PARKED (2026-12-08):** *"12KB is too
-  much to pay on disk for the 13h renderer; I was hoping 1-3k ... This is
+- **Q150 A mode 13h build for MCGA.** **PARKED** (the owner, 2026-12-08):
+  *"12KB is too much to pay on disk for the 13h renderer; I was hoping 1-3k ... This is
   low priority though. I know it already can run in CGA."* MCGA stays on
   the CGA build. The study's figure was 9-12KB packed (an estimate, not a
   build; the pixel format differs from the planar VGA build's, so it is not
   expected under about 7KB). (docs/reports/REGULUS-MCGA-2026-12-08.md.)
-- **The report's question 3, a Model 25 at its standard 512KB.**
-  **ANSWERED, NO CHANGE** (the owner, 2026-12-08): *"no"* - a 512KB Model
-  25 need not run the game; the ceiling stays the 640KB machine's.
+- **Q151 A Model 25 at its standard 512KB** (the MCGA report's question
+  3): should it run the game?
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): *"no"* - a 512KB
+    Model 25 need not run the game; the ceiling stays the 640KB machine's.
 
 ## The keymap (2026-12-08)
 
@@ -931,7 +1077,8 @@ these were its hard choices. **All ten ANSWERED AND BUILT (the owner,
   longer than a letter's, but drops the `and al, 0DFh` before it, and SCR's
   image as a whole came out 7 bytes SMALLER after this wave.
 
-**New, from building it (2026-12-08):**
+**New, from building it (2026-12-08).** Q170 is answered; Q171-Q174 are
+OPEN - no answer of the owner's to them is written down anywhere.
 
 - **Q170 The screens' F keys say nothing on the screen.** PART BUILT
   (the coordinator, 2026-12-08: *"at least F10 must answer on the station,
@@ -966,11 +1113,34 @@ these were its hard choices. **All ten ANSWERED AND BUILT (the owner,
   not on the letters printed on the keys; the tutorial names the US
   letters. Acceptable (the held keys were already this way), or name keys
   by position on such machines?
-- **Q184 The guide's full manual page.** `REGULUS.O88` has a short page
-  in the project guide (`tools/guide/manuals/REGULUS_O88.md`: what the
-  game is, how it starts, the front screen's keys, a handful of run keys
-  and its files), written so the shipped-set guide gate is paid while the
-  game changes daily. The owner (Q121): *"We can fill in the manual when
-  we get closer to release."* So the full page - every screen, the keys of
-  REGULUS-KEYMAP 1, shots per tools/guide/MANUALS.md - is owed before the
-  release, beside the Install manual's entry. Not a question: a reminder.
+
+---
+
+**Counts by area** (entries; answered; deferred or parked; open):
+
+| area | numbers | entries | answered | deferred | open |
+|---|---|---|---|---|---|
+| Decide first | Q1-Q8 | 8 | 5 | 3 (Q1, Q4, Q8) | 0 |
+| Flight and weapons | Q9-Q21 | 13 | 0 | 0 | 13 |
+| Enemies | Q22-Q28 | 7 | 1 | 0 | 6 |
+| Stations and economy | Q29-Q37, Q115, Q116 | 11 | 4 | 0 | 7 |
+| Fuel | Q38-Q44, Q84-Q86 | 10 | 1 | 0 | 9 |
+| Cockpit and HUD | Q45-Q48 | 4 | 0 | 0 | 4 |
+| Inventory | Q49-Q50 | 2 | 0 | 0 | 2 |
+| Title, new run and the arrival | Q51-Q63 | 13 | 1 | 0 | 12 |
+| Factions and pilots | Q108-Q110 | 3 | 0 | 0 | 3 |
+| Pods and breach | Q64-Q67, Q111-Q114, Q120 | 9 | 7 | 0 | 2 |
+| Earning credits | Q87-Q96, Q180-Q183 | 14 | 12 | 0 | 2 |
+| The station's detail panel | Q97-Q101 | 5 | 4 | 0 | 1 |
+| Salvage by key | Q102-Q107 | 6 | 3 | 0 | 3 |
+| The windowed title | Q140-Q143 | 4 | 4 | 0 | 0 |
+| Memory and disk | Q68-Q70, Q121, Q184 | 5 | 3 | 0 | 1 (Q184 a reminder) |
+| Tests, performance and hardware | Q71-Q83, Q130, Q131 | 15 | 0 | 0 | 15 |
+| MCGA | Q150, Q151 | 2 | 1 | 1 (Q150) | 0 |
+| The keymap | Q160-Q174 | 15 | 11 | 0 | 4 |
+| **all** | | **146** | **57** | **4** | **84 + the reminder** |
+
+**146 entries in all: 145 questions and one reminder.** The numbers are
+unique; the gaps (Q117-Q119, Q122-Q129, Q132-Q139, Q144-Q149, Q152-Q159,
+Q175-Q179) are blocks waves reserved and did not use. A new question takes
+the next free number after the highest (Q185), never a gap's.

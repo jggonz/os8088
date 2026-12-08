@@ -9,10 +9,16 @@ fighters and raiders parleying, the 18 pilots' ids and names, the pilot
 picked by faction and the seed (both of a faction's met), the sixteen new
 portraits (`tools/rrfacegen.py`), THE PILOT STORE - each pilot's own face
 and lines in the cockpit, the hail and the conversation box, the player's
-by the run's card (SPEC 21.8) - BRAKA's card, six sectors. NOT built: the
-areas and second faction (F4/F5, prepared in SPEC 21.5), the met talks'
-`unlock` (F6, drafted). The wave table (5.7) marks each. The owner's
-answers to section 7 are under it.
+by the run's card (SPEC 21.8) - BRAKA's card, six sectors. *Re-synced
+2026-12-08 (`7bd0f1d6f`, `RR_ABI` 111):* **since built** - the faction
+AREAS in every system and the node's second faction (F4/F5: `GENVER` 6,
+`GALVER` 3, `RR_ABI` 104, SPEC 21.5, 21.10), every faction's hulls and
+liveries (`RR_ABI` 99, SPEC 11.6.2), the galaxy scan's lines (21.11) and
+the facts of the systems seen (`RR_ABI` 110, 21.14). NOT built: the met
+talks' `unlock` (F6, drafted). The wave table (5.7) was written before the
+areas landed: where it says PART or PREPARED for F4 and F5, SPEC 21.5 and
+21.12 are the built state. Open from building it: REGULUS-OPEN-QUESTIONS
+Q108-Q110. The owner's answers to section 7 are under it.
 
 The owner, 2026-12-08: *"Then lets start on pilots and factions. Factions
 will be present in generated systems, in overlapping areas within the
