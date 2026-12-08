@@ -475,7 +475,7 @@ def comms():
                 continue
             where = "%s:%d" % (os.path.relpath(COMMS, ROOT), n)
             if line.startswith("voice "):
-                voice = line.split()[1]
+                voice = line[6:].strip()
                 out[voice] = []
                 continue
             parts = line.split(None, 1)
@@ -500,10 +500,13 @@ def pilots():
 # =====================================================================
 # Who speaks for a COMM (rrabi.inc RRCM_*; 0 = a fight's START, which VID
 # notices itself): candidates (speaker, trigger, chance of 256), one of them
-# picked by the flight's hash, then its chance. Speakers: 0 the own pilot
-# (OWN_VOICE), 1 the target's (TGT_VOICE), 2 the ship's COMPUTER.
+# picked by the flight's hash, then its chance. Speakers: 0 the own pilot,
+# 1 the target's - each the VOICE of the pilot in that well (REGULUS-SPEC
+# 21.8: a candidate names its trigger's cell, VID reads the pool out of the
+# voice it holds for that side) - 2 the ship's COMPUTER (a voice of its own).
+# OWN_PILOT is the own well's default (a Skirmish's, the title's portrait),
+# TGT_PILOT a Skirmish's enemy.
 OWN_PILOT, TGT_PILOT = "VANCE", "KRAG"
-VOICES = {0: "PILOT", 1: "RAIDER", 2: "COMPUTER"}
 COMM_MAP = [
     ("START", [(1, "START", 256), (0, "START", 256), (2, "START", 256)]),
     ("DEATH", [(1, "KILL", 256), (0, "DEATH", 256), (2, "DEATH", 256)]),
@@ -613,131 +616,234 @@ def art_blankp(adp, tgt, base_off):
     return bytes(hdr + recs + bdata + b"".join(o[4] for o in ovs))
 
 
+def by_id():
+    """{pilot id (rrfac): its Pilot} - every pilot of rrfac's table has a
+    .face (asserted)."""
+    import rrfac
+    ps = {os.path.splitext(os.path.basename(q.path))[0]: q for q in pilots()}
+    out = {}
+    for i in range(1, rrfac.P_N + 1):
+        f = rrfac.PILOTS[i]["face"]
+        if f not in ps:
+            raise FaceError("pilot %d %s: no %s.face" % (i, rrfac.PILOTS[i]["name"], f))
+        if ps[f].name != rrfac.PILOTS[i]["name"].replace(" ", "_"):
+            raise FaceError("%s.face names %s, rrfac %s" % (f, ps[f].name, rrfac.PILOTS[i]["name"]))
+        out[i] = ps[f]
+    return out
+
+
+def voice_of(pid):
+    """A pilot id's voice name in comms.txt (its rrfac name)."""
+    import rrfac
+    return rrfac.PILOTS[pid]["name"]
+
+
+def side_triggers(spk):
+    """The triggers COMM_MAP asks speaker `spk` for."""
+    return sorted({t for _n, cands in COMM_MAP for s, t, _c in cands if s == spk},
+                  key=TRIGGERS.index)
+
+
+ART_HEAD = 48           # the header's bytes (RRA_VOICE, the last word, at 46)
+RRF_OFF = 8192          # THE PILOT STORE's place in TABLES (rrabi RRF_OFF:
+                        # RR_TABLES_KB's 8KB, after the ART and the glyphs)
+RRF_HEAD = 8            # 'RRF', 1, dw size, db adapter, db ids; then the dir
+
+
 def art_file():
     """REGULUS.ART (module docstring), deterministic."""
-    ps = {q.name: q for q in pilots()}
-    own, tgt = ps[OWN_PILOT], ps[TGT_PILOT]
+    import rrfac
+    ids = by_id()
+    own, tgt = ids[rrfac.P_VANCE], ids[rrfac.P_KRAG]
     assert own.side == 0 and tgt.side == 1, "the own pilot is side 0, the target's 1"
-    body = bytearray(46)
-    dirw = []
-    sizes = []
-    for adp in ART_ADP:
-        for p in (own, tgt):
-            dirw.append(len(body))
-            a = art_asset(p, adp, len(body))
-            sizes.append(a[0] * a[1] * a[2])            # the base: bytes x rows x planes
-            body += a
+    body = bytearray(ART_HEAD)
     for k, adp in enumerate(ART_ADP):                   # the BLANKs (RRA_BLANK)
+        a0, a1 = art_asset(own, adp, 0), art_asset(tgt, adp, 0)
         bl = art_blank(adp)
-        assert sizes[2 * k] == sizes[2 * k + 1] == len(bl), "a blank is either side's base's size"
+        assert a0[0] * a0[1] * a0[2] == a1[0] * a1[1] * a1[2] == len(bl), \
+            "a blank is either side's base's size"
+        for q in ids.values():
+            a = art_asset(q, adp, 0)
+            assert a[0] * a[1] * a[2] == len(bl), "%s: a base of the wells' size" % q.name
         struct.pack_into("<H", body, 20 + 2 * k, len(body))
         body += bl
     for k, adp in enumerate(ART_ADP):                   # the BLANK PORTRAITs
         struct.pack_into("<H", body, 26 + 2 * k, len(body))
         body += art_blankp(adp, tgt, len(body))
     c = comms()
-    cpos = len(body)
-    body += bytes(2 * len(COMM_MAP))
-    pools = {}
-    lists = []
-    for code, (name, cands) in enumerate(COMM_MAP):
-        ok = []
+    for spk in (0, 1):                                  # every pilot of a side
+        need = side_triggers(spk)                       # speaks every trigger
+        for pid, q in ids.items():                      # its side is asked for
+            if q.side != spk:
+                continue
+            v = voice_of(pid)
+            if v not in c:
+                raise FaceError("comms.txt: no voice %s (pilot %d)" % (v, pid))
+            have = {t for t, _x in c[v]}
+            miss = [t for t in need if t not in have]
+            if miss:
+                raise FaceError("comms.txt: %s has no %s line" % (v, ", ".join(miss)))
+    voices = [None] + [voice_of(i) for i in range(1, rrfac.P_N + 1)] + ["COMPUTER"]
+    cpos = len(body)                                    # THE COMM TABLE: a list a
+    body += bytes(2 * len(COMM_MAP))                    # code, a candidate's word
+    for code, (name, cands) in enumerate(COMM_MAP):     # its trigger's cell in a
+        struct.pack_into("<H", body, cpos + 2 * code, len(body))   # VOICE
+        body.append(len(cands))
         for spk, trig, ch in cands:
-            lines = [t for tr, t in c.get(VOICES[spk], []) if tr == trig]
-            if lines:
-                ok.append((spk, trig, ch, lines))
-        lists.append(ok)
-    for code, ok in enumerate(lists):
-        struct.pack_into("<H", body, cpos + 2 * code, len(body))
-        lst = bytearray([len(ok)])
-        body += bytes(1 + 4 * len(ok))
-        at = len(body) - 4 * len(ok)
-        for k, (spk, trig, ch, lines) in enumerate(ok):
-            key = (VOICES[spk], trig)
-            if key not in pools:
-                pools[key] = None
-            body[at + 4 * k] = spk
-            body[at + 4 * k + 1] = ch & 255
-            lst.append(0)
-        body[at - 1] = len(ok)
-        lists[code] = (ok, at)
-    for key in sorted(pools, key=lambda k: (list(VOICES.values()).index(k[0]), TRIGGERS.index(k[1]))):
-        pools[key] = len(body)
-        lines = [t for tr, t in c[key[0]] if tr == key[1]]
-        body.append(len(lines))
-        for t in lines:
-            body.append(len(t))
-            body += t.encode("ascii")
-    for code, (ok, at) in enumerate(lists):
-        for k, (spk, trig, ch, lines) in enumerate(ok):
-            struct.pack_into("<H", body, at + 4 * k + 2, pools[(VOICES[spk], trig)])
+            body += struct.pack("<BBH", spk, ch & 255, 2 * TRIGGERS.index(trig))
+    empty = len(body)                                   # the EMPTY pool
+    body.append(0)
+    vpos = len(body)                                    # THE VOICE INDEX: a dw
+    struct.pack_into("<H", body, 46, vpos)              # an id, then COMPUTER's
+    body += bytes(2 * len(voices))
+    for k, v in enumerate(voices):
+        struct.pack_into("<H", body, vpos + 2 * k, len(body))
+        if v is None:                                   # (nobody: every cell
+            body += struct.pack("<%dH" % len(TRIGGERS), *[empty] * len(TRIGGERS))
+            continue                                    # the empty pool)
+        at = len(body)
+        body += bytes(2 * len(TRIGGERS))
+        for ti, t in enumerate(TRIGGERS):
+            lines = [x for tr, x in c[v] if tr == t]
+            if not lines:
+                struct.pack_into("<H", body, at + 2 * ti, empty)
+                continue
+            struct.pack_into("<H", body, at + 2 * ti, len(body))
+            body.append(len(lines))
+            for x in lines:
+                body.append(len(x))
+                body += x.encode("ascii")
     import rricons                                      # THE ITEM ICONS (RRA_ICONS)
     struct.pack_into("<H", body, 44, len(body))
     body += rricons.table()
     body[0:4] = b"RRA\x01"
     struct.pack_into("<HH", body, 4, len(body), cpos)
-    struct.pack_into("<6H", body, 8, *dirw)
     return bytes(body)
 
 
-def art_check(b):
-    """A second reader of REGULUS.ART: every frame decodes to the art, every
-    comm list names a pool whose lines fit the message line."""
+def store_file(adp, art):
+    """THE PILOT STORE for one adapter (REGULUS-SPEC 21.8): every pilot's
+    portrait as an RFA, its offsets TABLES' (the store at RRF_OFF), by id - id
+    0 nobody's the ART's BLANK PORTRAIT."""
+    import rrfac
+    ids = by_id()
+    n = rrfac.P_N + 1
+    body = bytearray(RRF_HEAD + 2 * n)
+    k = ART_ADP.index(adp)
+    struct.pack_into("<H", body, RRF_HEAD, struct.unpack_from("<H", art, 26 + 2 * k)[0])
+    for pid in range(1, n):
+        struct.pack_into("<H", body, RRF_HEAD + 2 * pid, RRF_OFF + len(body))
+        body += art_asset(ids[pid], adp, RRF_OFF + len(body))
+    body[0:4] = b"RRF\x01"
+    struct.pack_into("<HBB", body, 4, len(body), k, n)
+    return bytes(body)
+
+
+def tables_of(art, store):
+    """TABLES as the door leaves it: the ART at 0, the store at RRF_OFF."""
+    t = bytearray(RRF_OFF + len(store))
+    t[:len(art)] = art
+    t[RRF_OFF:] = store
+    return t
+
+
+def rfa_check(b, off, p, adp, who):
+    """An RFA at TABLES offset `off` decodes, frame by frame, to p's art."""
+    A = ADP[adp]
+    nb, H, planes, nov = b[off:off + 4]
+    boff = struct.unpack_from("<H", b, off + 4)[0]
+    recs = [struct.unpack_from("<BBBBH", b, off + 22 + 6 * j) for j in range(nov)]
+    ppb, bpp = A["ppb"], A["bpp"]
+    phase = A["at"][p.side][0] % ppb
+    for fi, f in enumerate(FRAMES):
+        scr = {}
+
+        def put(o, b0, y0, obn, h):
+            for pl in range(planes):
+                for y in range(h):
+                    for bb in range(obn):
+                        v = b[o + (pl * h + y) * obn + bb]
+                        for q in range(ppb):
+                            sx = (b0 + bb) * ppb + q
+                            if planes == 4:
+                                bit = (v >> (7 - q)) & 1
+                                old = scr.get((sx, y0 + y), 0)
+                                scr[(sx, y0 + y)] = (old & ~(1 << pl)) | (bit << pl)
+                            else:
+                                scr[(sx, y0 + y)] = (v >> (8 - bpp * (q + 1))) & ((1 << bpp) - 1)
+        put(boff, 0, 0, nb, H)
+        for j in (b[off + 6 + 2 * fi], b[off + 7 + 2 * fi]):
+            b0, y, obn, h, o = recs[j]
+            put(o, b0, y, obn, h)
+        W = SIZE[A["grid"]][0]
+        got = [[scr[(x + phase, y)] for x in range(W)] for y in range(H)]
+        if got != frame_pixels(p, adp, f):
+            raise FaceError("%s: %s %s %s does not decode to its art" % (who, p.name, adp, f))
+    return nb * H * planes
+
+
+def art_check(b, stores=None):
+    """A second reader of REGULUS.ART and the pilot stores: every pilot's
+    every frame decodes to its art out of TABLES as the door leaves it, every
+    comm candidate names a cell of every voice whose pool's lines fit the
+    message line. -> the lines read."""
+    import rrfac
     assert b[:4] == b"RRA\x01" and struct.unpack_from("<H", b, 4)[0] == len(b)
     import rricons
     io = struct.unpack_from("<H", b, 44)[0]             # (the item icons, RRA_ICONS)
     if b[io:io + len(rricons.table())] != rricons.table():
         raise FaceError("REGULUS.ART: the item icons are not rricons.py's")
-    ps = {q.name: q for q in pilots()}
-    for k, off in enumerate(struct.unpack_from("<6H", b, 8)):
-        adp, p = ART_ADP[k // 2], ps[(OWN_PILOT, TGT_PILOT)[k & 1]]
-        A = ADP[adp]
-        nb, H, planes, nov = b[off:off + 4]
-        boff = struct.unpack_from("<H", b, off + 4)[0]
-        blank = struct.unpack_from("<H", b, 20 + 2 * (k // 2))[0]
-        if b[blank:blank + nb * H * planes] != art_blank(adp):
+    if any(struct.unpack_from("<6H", b, 8)) or any(struct.unpack_from("<6H", b, 32)):
+        raise FaceError("REGULUS.ART: RRA_DIR and RRA_LARGE are retired (0): the store holds the portraits")
+    ids = by_id()
+    if stores is None:
+        stores = [store_file(adp, b) for adp in ART_ADP]
+    for k, adp in enumerate(ART_ADP):
+        s = stores[k]
+        if s[:4] != b"RRF\x01" or struct.unpack_from("<H", s, 4)[0] != len(s) or \
+                s[6] != k or s[7] != rrfac.P_N + 1:
+            raise FaceError("the %s pilot store: not 'RRF', 1, its size, adapter, ids" % adp)
+        t = tables_of(b, s)
+        blank = struct.unpack_from("<H", b, 20 + 2 * k)[0]
+        if b[blank:blank + len(art_blank(adp))] != art_blank(adp):
             raise FaceError("REGULUS.ART: %s's BLANK is not its dark panel" % adp)
-        recs = [struct.unpack_from("<BBBBH", b, off + 22 + 6 * j) for j in range(nov)]
-        ppb, bpp = A["ppb"], A["bpp"]
-        phase = A["at"][p.side][0] % ppb
-        for fi, f in enumerate(FRAMES):
-            scr = {}
-
-            def put(o, b0, y0, obn, h):
-                for pl in range(planes):
-                    for y in range(h):
-                        for bb in range(obn):
-                            v = b[o + (pl * h + y) * obn + bb]
-                            for q in range(ppb):
-                                sx = (b0 + bb) * ppb + q
-                                if planes == 4:
-                                    bit = (v >> (7 - q)) & 1
-                                    old = scr.get((sx, y0 + y), 0)
-                                    scr[(sx, y0 + y)] = (old & ~(1 << pl)) | (bit << pl)
-                                else:
-                                    scr[(sx, y0 + y)] = (v >> (8 - bpp * (q + 1))) & ((1 << bpp) - 1)
-            put(boff, 0, 0, nb, H)
-            for j in (b[off + 6 + 2 * fi], b[off + 7 + 2 * fi]):
-                b0, y, obn, h, o = recs[j]
-                put(o, b0, y, obn, h)
-            W = SIZE[A["grid"]][0]
-            got = [[scr[(x + phase, y)] for x in range(W)] for y in range(H)]
-            if got != frame_pixels(p, adp, f):
-                raise FaceError("REGULUS.ART: %s %s %s does not decode to its art" % (p.name, adp, f))
+        if struct.unpack_from("<H", t, RRF_OFF + RRF_HEAD)[0] != struct.unpack_from("<H", b, 26 + 2 * k)[0]:
+            raise FaceError("the %s pilot store: nobody (id 0) is not the BLANK PORTRAIT" % adp)
+        for pid, p in ids.items():
+            off = struct.unpack_from("<H", t, RRF_OFF + RRF_HEAD + 2 * pid)[0]
+            if not RRF_OFF <= off < len(t):
+                raise FaceError("the %s pilot store: pilot %d outside it" % (adp, pid))
+            rfa_check(t, off, p, adp, "the %s pilot store" % adp)
     cpos = struct.unpack_from("<H", b, 6)[0]
+    vpos = struct.unpack_from("<H", b, 46)[0]
+    nv = rrfac.P_N + 2
+    c = comms()
+    voices = [None] + [voice_of(i) for i in range(1, rrfac.P_N + 1)] + ["COMPUTER"]
     n = 0
-    for code in range(len(COMM_MAP)):
-        lo = struct.unpack_from("<H", b, cpos + 2 * code)[0]
-        for k in range(b[lo]):
-            spk, ch, pool = struct.unpack_from("<BBH", b, lo + 1 + 4 * k)
-            assert spk in VOICES
+    for vi in range(nv):
+        vat = struct.unpack_from("<H", b, vpos + 2 * vi)[0]
+        for ti, trig in enumerate(TRIGGERS):
+            pool = struct.unpack_from("<H", b, vat + 2 * ti)[0]
             q = pool + 1
+            got = []
             for _ in range(b[pool]):
                 ln = b[q]
-                t = b[q + 1:q + 1 + ln].decode("ascii")
-                assert 0 < ln <= MSG_CELLS and all(32 <= ord(ch_) < 96 for ch_ in t), t
+                got.append(b[q + 1:q + 1 + ln].decode("ascii"))
                 q += 1 + ln
-                n += 1
+            want = [] if voices[vi] is None else [x for tr, x in c[voices[vi]] if tr == trig]
+            if got != want:
+                raise FaceError("REGULUS.ART: voice %s %s reads %r" % (voices[vi], trig, got))
+            for t_ in got:
+                assert 0 < len(t_) <= MSG_CELLS and all(32 <= ord(ch_) < 96 for ch_ in t_), t_
+            n += len(got)
+    for code, (name, cands) in enumerate(COMM_MAP):
+        lo = struct.unpack_from("<H", b, cpos + 2 * code)[0]
+        if b[lo] != len(cands):
+            raise FaceError("REGULUS.ART: comm %s has %d candidates" % (name, b[lo]))
+        for k, (spk, trig, ch) in enumerate(cands):
+            s, chb, cell = struct.unpack_from("<BBH", b, lo + 1 + 4 * k)
+            if (s, chb, cell) != (spk, ch & 255, 2 * TRIGGERS.index(trig)):
+                raise FaceError("REGULUS.ART: comm %s candidate %d" % (name, k))
     return n
 
 
@@ -850,8 +956,13 @@ def selfcheck():
     art = art_file()
     if art != art_file():
         raise FaceError("REGULUS.ART: not deterministic")
-    na = art_check(art)
-    print("rrface: REGULUS.ART %d bytes, %d comm candidates' lines decode" % (len(art), na))
+    stores = [store_file(adp, art) for adp in ART_ADP]
+    na = art_check(art, stores)
+    print("rrface: REGULUS.ART %d bytes, %d lines in %d voices read back out of it"
+          % (len(art), na, len(c)))
+    print("rrface: THE PILOT STORE %s bytes (%s), every pilot's every frame "
+          "decoding out of TABLES" % (" / ".join(str(len(x)) for x in stores),
+                                      " / ".join(ART_ADP)))
     print("rrface: %d pilots, %d frames x %d adapters each decode to their art; "
           "%d comm lines in %d voices fit the %d-cell line"
           % (len(ps), len(FRAMES), len(ADP), sum(len(v) for v in c.values()), len(c), MSG_CELLS))
@@ -990,16 +1101,34 @@ def main():
     ap.add_argument("--shot", action="append", default=[], metavar="ADP=PNG")
     ap.add_argument("--taunt", default="YOUR CARGO OR YOUR LIFE"[:20])
     ap.add_argument("--art", metavar="FILE")
+    ap.add_argument("--store", metavar="DIR", help="with --art: the three PILOT "
+                    "STOREs (rrfst0..2.bin: Hercules, CGA, mode 0Dh) and rrpstore.inc")
     a = ap.parse_args()
     try:
         if a.art:
             art = art_file()
-            art_check(art)
-            os.makedirs(os.path.dirname(os.path.abspath(a.art)), exist_ok=True)
-            with open(a.art + ".tmp", "wb") as f:
-                f.write(art)
-            os.replace(a.art + ".tmp", a.art)
-            print("rrface: %s, %d bytes" % (a.art, len(art)))
+            stores = [store_file(adp, art) for adp in ART_ADP]
+            art_check(art, stores)
+            outs = [(a.art, art)]
+            if a.store:
+                for k, s_ in enumerate(stores):
+                    outs.append((os.path.join(a.store, "rrfst%d.bin" % k), s_))
+                big = max(len(s_) for s_ in stores)
+                outs.append((os.path.join(a.store, "rrpstore.inc"), (
+                    "; GENERATED by tools/rrface.py --store (REGULUS-SPEC 21.8): never edit,\n"
+                    "; never commit. THE PILOT STORE, TABLES past RRF_OFF: the largest\n"
+                    "; adapter's (%s) rounded up to a KB.\n"
+                    "RR_PSTORE_KB equ %d ; %d bytes\n" % (" / ".join(str(len(x)) for x in stores),
+                                                         (big + 1023) // 1024, big)).encode()))
+            for path, data in outs:
+                os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+                if os.path.exists(path) and open(path, "rb").read() == data:
+                    continue                # (unchanged: nothing reassembles)
+                with open(path + ".tmp", "wb") as f:
+                    f.write(data)
+                os.replace(path + ".tmp", path)
+            print("rrface: %s, %d bytes%s" % (a.art, len(art), "; the pilot stores %s"
+                  % " / ".join(str(len(x)) for x in stores) if a.store else ""))
         if a.selfcheck:
             selfcheck()
         if a.emit:

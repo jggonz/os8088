@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 98          ; the spine refuses a module built with another
+RR_ABI          equ 99          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -328,6 +328,14 @@ RR_ABI          equ 98          ; the spine refuses a module built with another
                                 ; stations' hails and the parleys by faction
                                 ; (rrtopic.inc's RRTK_FTABLES), eighteen pilots
                                 ; (RR_SIMVER 41)
+                                ; 99: THE PILOT STORE (REGULUS-SPEC 21.8): every
+                                ; pilot's portrait in TABLES past RRF_OFF (the
+                                ; data group's 'F' member, this machine's
+                                ; adapter's), RRA_DIR retired; the VOICES
+                                ; (RRA_VOICE): a comm candidate names a cell of
+                                ; its speaker's pilot's voice; the pick by the
+                                ; seed (RR_SIMVER 42), the parley for every
+                                ; faction's fighter and raider rows
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -424,8 +432,10 @@ RR_COMPOSE_KB   equ 16          ; defined below: REGULUS-SPEC 11)
 ; the format)
 RRA_SIZE        equ 4           ; dw its bytes (0: 'RRA', db 1)
 RRA_COMM        equ 6           ; dw the comm table: RRA_NCOMM x dw, a list
-RRA_DIR         equ 8           ; 6 x dw: a portrait by [adapter 0 Hercules,
-                                ;   1 CGA, 2 mode 0Dh][side 0 own, 1 target]
+RRA_DIR         equ 8           ; 6 x dw, RETIRED (0): a portrait by [adapter
+                                ;   0 Hercules, 1 CGA, 2 mode 0Dh][side] until
+                                ;   RR_ABI 99 - THE PILOT STORE holds them all
+                                ;   now, by pilot id (RRF_*, REGULUS-SPEC 21.8)
 RRA_BLANK       equ 20          ; 3 x dw by adapter: a base's bytes of a dark
                                 ;   panel, a well with the portraits OFF
                                 ;   (RRO_NOFACE, 13.5; rrface.py art_blank)
@@ -433,12 +443,35 @@ RRA_BLANKP      equ 26          ; 3 x dw by adapter: the BLANK PORTRAIT, an RFA
                                 ;   whose base and overlays are the dark panel
                                 ;   (the target's well with no target: N6)
 RRA_LARGE       equ 32          ; 6 x dw by [adapter][side]: a LARGE portrait's
-                                ;   RFA, 0 absent - double the small (17.12)
+                                ;   RFA, 0 absent - double the small (17.12);
+                                ;   all 0 (none drawn)
 RRA_ICONS       equ 44          ; dw the ITEM ICONS (RR_ABI 96, REGULUS-SPEC
                                 ;   19.18.13): 32 bytes an icon, by an item's
                                 ;   glyph byte (tools/rricons.py), 0 absent
+RRA_VOICE       equ 46          ; dw THE VOICES (RR_ABI 99, REGULUS-SPEC 21.8):
+                                ;   a dw a pilot id 0..RRPL_N - its voice, 0
+                                ;   nobody's (every cell the empty pool) - then
+                                ;   the ship's COMPUTER's (RRA_VCOMP). A voice:
+                                ;   a dw a trigger (rrface TRIGGERS), its pool
+                                ;   (db n, n x (db length, the text)); a comm
+                                ;   candidate's word is its trigger's CELL, read
+                                ;   in the voice of the pilot in its speaker's
+                                ;   well (VID's vid_vdir)
+RRA_VCOMP       equ 38          ; (the COMPUTER's: the index's last)
+RRA_HEAD        equ 48
 RRA_ICONB       equ 32          ; (an icon's bytes: 16 rows of two)
 RRA_NCOMM       equ 11          ; the lists: 0 a fight's START, then RRCM_*
+; THE PILOT STORE (RR_ABI 99, REGULUS-SPEC 21.8): every pilot's portrait, for
+; THIS machine's adapter, in TABLES past its first RR_TABLES_KB (the ART and
+; the glyphs) - the data group's 'F' member whose id is the door's VID
+; (rr_vid), read with the ART at the door, so no disk read in play. Its RFAs'
+; offsets are TABLES' own: a module reads a pilot's portrait at
+; [RRF_OFF + RRF_DIR + id * 2], id 0 nobody's the ART's BLANK PORTRAIT
+RRF_OFF         equ RR_TABLES_KB * 1024
+RRF_SIZE        equ 4           ; 'RRF', db 1; dw its bytes
+RRF_ADP         equ 6           ; db the adapter (0 Hercules, 1 CGA, 2 0Dh)
+RRF_N           equ 7           ; db the ids: RRPL_N + 1
+RRF_DIR         equ 8           ; (RRPL_N + 1) x dw: an RFA by pilot id
 RRFA_NB         equ 0           ; a portrait: db its base's bytes a row,
 RRFA_H          equ 1           ;   db rows, db planes (1, 4), db overlays,
 RRFA_PL         equ 2
@@ -1031,12 +1064,19 @@ RRGA_DRW        equ 2           ;   2 the gauge weapon's DRAW (FLT, the
 RRGA_HOT        equ 3           ;   weapons wave), its HEAT, 4 its heat
 RRGA_HOTL       equ 4           ;   LOCKED, 3 the drive RECHARGING after a
 RRGA_CHG        equ 5           ;   jump (NAV). Label JMP DRW HOT HOT CHG
-; THE PILOTS (REGULUS-SPEC 12.8.1, 13.5.2): a portrait and a line set, BY ID.
-; rrsim PILOT_* is the reference; the ART's pilot table is indexed by id - 1
-; (today one enemy pilot; an id past the table reads as its first entry)
+; THE PILOTS (REGULUS-SPEC 12.8.1, 13.5.2, 21.8): a portrait and a line set,
+; BY ID - tools/rrfac.py is the table: THE PILOT STORE's RFA (RRF_DIR) and
+; the ART's voice (RRA_VOICE), each indexed by the id; an id past RRPL_N
+; reads as RRPL_KRAG's
 RRPL_NONE       equ 0           ; nobody: the TGT well's blank portrait
-RRPL_KRAG       equ 1           ; every enemy's today: a Skirmish's, and
-                                ;   rrnav.pilot_for's for every faction/tier
+RRPL_N          equ 18          ; the pilots (tools/rrfac.py): 1..12 the
+                                ;   factions' enemy pilots, 13..18 the player's
+RRPL_VANCE      equ 13          ; ...the first player pilot: NEW RUN's card 0,
+RRPL_NCARD      equ 6           ;   a run's RRRN_BG the card (13 + it)
+%if RRA_VCOMP != (RRPL_N + 1) * 2 || RRPL_VANCE + RRPL_NCARD != RRPL_N + 1
+ %error "the voice index and the pilot ids disagree (tools/rrfac.py)"
+%endif
+RRPL_KRAG       equ 1           ; a Skirmish's enemy, and SCALLYWAGS' first
 RRSXW_MSL       equ 1           ; an enemy missile is chasing you
 RRSXW_LOCK      equ 2           ; the enemy's seeker has locked on you
 ; COMMs, in the order FRAME prefers them (the first since the last packet):

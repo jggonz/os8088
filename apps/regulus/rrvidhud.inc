@@ -935,18 +935,29 @@ vid_dunote:
 .no:
     clc
     ret
-; vid_ptsel - [vid_ptg], a pilot id: side 1's asset into vid_ast - nobody
-; the blank portrait, a pilot the ART's target portrait (today's ART holds
-; one, KRAG's, so every id is it: 13.5.2's lookup is the art route's)
+; vid_ptsel - [vid_ptg], a pilot id: the target side's portrait and voice
+; (vid_psel) - nobody the BLANK PORTRAIT and the empty voice
 vid_ptsel:
-    mov es, [rr_ctx + RRC_TABLES]
-    mov bx, RRA_BLANKP + VID_ADP * 2
-    cmp byte [vid_ptg], RRPL_NONE
-    je .s
-    mov bx, RRA_DIR + VID_ADP * 4 + 2
+    mov al, [vid_ptg]
+    mov di, 2
+; vid_psel - AL = a pilot id, DI = its side x 2: THE PILOT STORE's portrait
+; of it into vid_ast, its VOICE into vid_vdir (REGULUS-SPEC 21.8: both by
+; id, the store's id 0 the ART's blank portrait); an id past the table is
+; KRAG's (13.5.2). Clobbers AX BX ES
+vid_psel:
+    cmp al, RRPL_N
+    jbe .s
+    mov al, RRPL_KRAG
 .s:
+    mov es, [rr_ctx + RRC_TABLES]
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov ax, [es:RRF_OFF + RRF_DIR + bx]
+    mov [vid_ast + di], ax
+    add bx, [es:RRA_VOICE]
     mov ax, [es:bx]
-    mov [vid_ast + 2], ax
+    mov [vid_vdir + di], ax
     ret
 
 ; vid_dfill - vid_hud's CALL vid_derive while a FIRST PASS is owed (vid_hreset
@@ -3084,6 +3095,8 @@ vid_artld:
     jne .x
     cmp word [es:2], 'A' | (1 << 8)
     jne .x
+    cmp word [es:RRF_OFF + 2], 'F' | (1 << 8)   ; ...and THE PILOT STORE (21.8,
+    jne .x                          ; the door's: this adapter's)
 .ok:
     mov byte [vid_artok], 1
 .x:
@@ -3173,9 +3186,26 @@ vid_pinit:
     mov [vid_apx + 2], ax
     cmp byte [vid_artok], 0
     je .x
-    mov es, [rr_ctx + RRC_TABLES]
-    mov ax, [es:RRA_DIR + VID_ADP * 4]
-    mov [vid_ast], ax
+    mov es, [rr_ctx + RRC_STATE]    ; THE OWN PILOT (RR_ABI 99, 21.8): a RUN's
+    mov al, RRPL_VANCE              ; card (RRRN_BG; NEW RUN's, RRST_NPIL, while
+    mov ah, [es:RRST_SCEN + RRSN_FLAGS] ; its NEW is pending and not a
+    test ah, RRSNF_RUN              ; CONTINUE's), else VANCE
+    jz .ow
+    mov bl, [es:RRST_RUN + RRRN_BG]
+    and ah, RRSNF_NEW | RRSNF_CONT
+    cmp ah, RRSNF_NEW
+    jne .bg
+    mov bl, [es:RRST_NPIL]
+.bg:
+    cmp bl, RRPL_NCARD
+    jae .ow
+    add al, bl
+.ow:
+    xor di, di
+    call vid_psel
+    mov bx, [es:RRA_VOICE]          ; (ES = TABLES) the COMPUTER's voice
+    mov ax, [es:bx + RRA_VCOMP]
+    mov [vid_vdir + 4], ax
     mov es, [rr_ctx + RRC_STATE]    ; THE TARGET'S PILOT (RR_ABI 43, 13.5.2):
     xor ax, ax                      ; NOBODY while a flight is asked for and not
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_NEW | RRSNF_LOAD ; set up -
@@ -3632,8 +3662,13 @@ vid_comm:
     mov al, [es:si]                 ; the speaker: 1 own, 2 the target's, 3 the
     inc ax                          ; ship's computer
     mov [vid_tspk], al
-    mov bx, [es:si + 2]             ; its pool: a line by the hash, not the
-    mov cl, [es:bx]                 ; pool's last one again
+    mov bl, al                      ; its pool: the candidate's trigger CELL in
+    xor bh, bh                      ; the speaker's VOICE - the pilot in that
+    shl bx, 1                       ; well's (vid_psel; 21.8) - then a line by
+    mov bx, [vid_vdir - 2 + bx]     ; the hash, not the pool's last one again
+    add bx, [es:si + 2]
+    mov bx, [es:bx]
+    mov cl, [es:bx]
     or cl, cl
     jz .x
     mov al, [vid_ch]

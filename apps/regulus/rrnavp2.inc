@@ -1598,30 +1598,44 @@ nv_ppick:
     ret
 
 ; nv_face - AL = a FRAME (0 neutral, 5 talka, 6 talkb): the pilot's
-; portrait in the picture box - its LARGE art 1:1 when the ART has one for
-; this adapter and side (RRA_LARGE, 17.12), else the small one DOUBLED. The
-; base and the eyes once (nv_fbase), the mouth every call
+; portrait in the picture box, the small one DOUBLED - THE PILOT STORE's
+; (REGULUS-SPEC 21.8): side 1 the target's pilot (RRSX_TPILOT; nobody yet,
+; KRAG), side 0 the own (a run's card, else VANCE). The base and the eyes
+; once (nv_fbase), the mouth every call
 nv_face:
     mov [nv_ffr], al
     mov es, [rr_ctx + RRC_TABLES]
-    cmp word [es:0], 'RR'
+    cmp word [es:RRF_OFF], 'RR' ; (no store: no portrait)
     jne .x
-    mov bl, [nv_fmt]
-    shr bl, 1                   ; 1, 2, 4 -> the ART's adapter 0, 1, 2
+    mov al, RRPL_KRAG
+    test byte [nv_ppid], 1
+    jz .own
+    mov es, [rr_ctx + RRC_SCENE]
+    mov ah, [es:RRSX + RRSX_TPILOT]
+    or ah, ah
+    jz .id
+    mov al, ah
+    jmp short .id
+.own:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, RRPL_VANCE
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .id
+    mov ah, [es:RRST_RUN + RRRN_BG]
+    cmp ah, RRPL_NCARD
+    jae .id
+    add al, ah
+.id:
+    cmp al, RRPL_N
+    jbe .k
+    mov al, RRPL_KRAG
+.k:
+    mov bl, al
     xor bh, bh
     shl bx, 1
-    shl bx, 1
-    mov al, [nv_ppid]
-    and ax, 1
-    shl ax, 1
-    add bx, ax
-    mov byte [nv_dsc], 1
-    mov si, [es:RRA_LARGE + bx]
-    or si, si
-    jnz .a
+    mov es, [rr_ctx + RRC_TABLES]
     mov byte [nv_dsc], 2
-    mov si, [es:RRA_DIR + bx]
-.a:
+    mov si, [es:RRF_OFF + RRF_DIR + bx]
     mov [nv_fa], si
     mov di, [nv_ly]             ; centred in the box: card bytes, rows
     mov al, [es:si + RRFA_NB]
