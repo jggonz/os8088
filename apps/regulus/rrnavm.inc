@@ -18,6 +18,74 @@ nv_poi:
     pop cx
     ret
 
+; nv_fsalvq - THE SALVAGE KEY's FIELD (REGULUS-SPEC 12.10.9, 12.10.10;
+; rrship.salv_due): CF=0 when, in a run and out of contact under the docking
+; speed, a debris FIELD has a load to take - salvage left (TF_SALV), the ship
+; inside it (TF_IN), no load's animation running: SI -> it, DL = it + 1.
+; NAV's line offers it, SCR's R takes it. DS = STATE. Clobbers AX
+nv_fsalvq:
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .no
+    test byte [NV + NVB_FLAGS], NVF_CONTACT
+    jnz .no
+    mov ax, [FS_pspeed]
+    or ax, ax                   ; |speed|
+    jns .sp
+    neg ax
+.sp:
+    cmp ax, NV_DOCK_SPEED
+    jae .no
+    mov si, FS_thing
+    mov dl, 1
+.f:
+    cmp byte [si + FST_tkind], FTK_FIELD
+    jne .n
+    mov al, [si + FST_tflags]
+    and al, FTF_SALV | FTF_IN | FTF_ANIM
+    cmp al, FTF_SALV | FTF_IN
+    je .x                       ; (CF=0)
+.n:
+    add si, FST_SIZE
+    inc dl
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .f
+.no:
+    stc
+.x:
+    ret
+
+; nv_pworked - AL = a POI: CF=1 when its action is the SALVAGE KEY's
+; (IA_SALVAGE: a wreck, a belt) and, in a run, its run record says WORKED
+; (rrship.work_take; rrstnrec.inc's sr_find). DS = STATE. Keeps AX;
+; clobbers BX SI DI
+nv_pworked:
+    mov bl, al
+    xor bh, bh
+    call nv_poi
+    cmp byte [si + 12], NV_IA_SALVAGE
+    jne .no
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .no
+    push es
+    push ax
+    push ds
+    pop es
+    mov ah, al
+    mov al, [RRST_RUN + RRRN_NODE]
+    call sr_find
+    cmc                         ; (no record: CF=0, not worked)
+    jnc .n2
+    test byte [es:di], RRFS_WORKED  ; (CF=0)
+    jz .n2
+    stc
+.n2:
+    pop ax
+    pop es
+    ret
+.no:
+    clc
+    ret
+
 ; nv_class - AL = a kind -> ZF=1 when it is a BODY (CL_BODY). ES = ours.
 ; Keeps all but the flags
 nv_class:

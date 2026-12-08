@@ -3570,7 +3570,7 @@ st_mkind:
 
 ; st_mword - AL = a mount: the panel's word for it onto st_vb (rrship
 ; mount_word): lo its LABEL and its rack's rounds (if both fit five), the
-; Hercules its NAME and the rounds; NONE for an empty mount
+; Hercules its NAME and the rounds (if both fit ten); NONE for an empty mount
 st_mword:
     mov [st_t2], al
     mov byte [st_db], 0
@@ -3590,8 +3590,17 @@ st_mword:
     call st_dcatn
     cmp byte [st_t1], 0
     je .v
+    mov si, st_db
+    call st_slen
+    push cx                     ; (the name's length)
     call st_dsp
     call .n
+    mov si, st_db
+    call st_slen
+    pop bx
+    cmp cx, 10                  ; the name alone past the field's ten cells
+    jbe .v                      ; (THRESHER 240 wrote over GUN's label)
+    mov byte [st_db + bx], 0
     jmp short .v
 .lo:
     add si, RRWR_LABEL

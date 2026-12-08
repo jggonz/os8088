@@ -833,7 +833,7 @@ nv_sting:
     ret
 
 ; =============================================================================
-; THE KEYS (17.5): S, C, M, Esc in SYSTEM; the screens' own
+; THE KEYS (17.5): S, C, M, I, H, R, G, Esc in SYSTEM; the screens' own
 ; =============================================================================
 
 ; nv_ksys - AX = a key in SYSTEM
@@ -859,6 +859,8 @@ nv_ksys:
     je nv_kinv
     cmp al, 'H'                 ; H: the tutorial pages (19.12; rrscri.inc)
     je nv_khelp
+    cmp al, 'R'                 ; R: THE SALVAGE KEY (12.10.10; rrpod.inc)
+    je nv_ksalv
     mov ah, 0                   ; M: the system map, G: the galaxy's (18.19)
     cmp al, 'M'
     je .m

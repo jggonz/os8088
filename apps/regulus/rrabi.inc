@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 95          ; the spine refuses a module built with another
+RR_ABI          equ 96          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -313,6 +313,12 @@ RR_ABI          equ 95          ; the spine refuses a module built with another
                                 ; SALVAGE - the link's RRSL_SALV, EVT_SALVAGE
                                 ; (RR_SIMVER 39); a POD on the scanner
                                 ; (RRSIF_POD); the RECYCLING YARD
+                                ; 96: SALVAGE BY KEY, WRECKS AND BELTS
+                                ; (REGULUS-SPEC 12.10.10): R works a field,
+                                ; a wreck (SCRAP) or a belt (ROCK, item 9:
+                                ; the parts' items one on); RRSL_SALV 80h |
+                                ; 1 (a pod) the local object worked
+                                ; (RR_SIMVER 40: TK_WORK); RRFS_WORKED
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -758,7 +764,9 @@ RRSL_TALK       equ 24          ; db A TALK'S OUTCOME for the simulation (RR_ABI
 RRSL_SALV       equ 25          ; db A SALVAGE (RR_ABI 95, REGULUS-SPEC 12.10.9):
                                 ; the debris FIELD thing + 1 a load was taken
                                 ; from into the hold - SCR's (rrpod.inc) sets,
-                                ; FLT's link takes it (EVT_SALVAGE) and writes 0
+                                ; FLT's link takes it (EVT_SALVAGE) and writes 0;
+                                ; RR_ABI 96 (12.10.10): 80h the LOCAL OBJECT
+                                ; worked (a wreck, a belt), | 1 with a pod
 RRSL_SIZE       equ 26
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
@@ -1872,7 +1880,8 @@ RRRN_STNS       equ 204         ; 24: THE STATIONS' RUN RECORDS (RR_ABI 83,
 RRSTR_N         equ 12
 RRFS_LIVE       equ 80h         ; a record's flags: in use,
 RRFS_GREET      equ 40h         ;   the station has hailed the player,
-RRFS_SPARE      equ 20h         ;   free for a later per-station fact;
+RRFS_SPARE      equ 20h         ;   the place's own once-only bit:
+RRFS_WORKED     equ RRFS_SPARE  ;   a WRECK or BELT worked (RR_ABI 96, 12.10.10);
 RRFS_NODE       equ 1Fh         ;   the node, 0..31
 RRRN_TFLAGS     equ 228         ; dw THE TALK FLAGS (RR_ABI 90, REGULUS-SPEC
                                 ;   20.5): the reserved hooks' first two bytes,

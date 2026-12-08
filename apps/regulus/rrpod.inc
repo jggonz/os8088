@@ -40,57 +40,167 @@ nv_pods:
     call nv_breach
     jc .x                       ; (a section lost: the rest a frame later)
     call nv_psweep
-    call nv_ptake
-    push es
-    mov es, [rr_ctx + RRC_SCENE]
-    mov al, [es:RRSL + RRSL_PSTAT]
-    pop es
-    or al, al
-    jz nv_salv                  ; (a pick-up's load first: the salvage a frame
-.x:                             ; later)
+    jmp nv_ptake                ; (SALVAGE is the key's: nv_ksalv, 12.10.10)
+.x:
     ret
 
-; nv_salv - SALVAGE (RR_SIMVER 39, REGULUS-SPEC 12.10.9; rrship.salv_due,
-; salvage_take): the first debris FIELD with salvage left whose TF_IN is set
-; and no load's animation running, the ship under the docking speed and out
-; of contact, gives a LOAD - (trad >> SALV_SH) + tseed's bit SALV_BIT0 + k (k
-; the loads taken) SCRAP, times (256 + the salvage bonus) / 256 rounded, into
-; the hold WHOLE by nv_hput: RRSL_SALV the thing + 1 (FLT: EVT_SALVAGE, the
-; animation), RRSL_PSTAT 2 and the note SCRAP SALVAGED; else HOLD FULL, once
-; a field a visit (nv_salvl). ES = STATE
-nv_salv:
-    mov si, FS_thing
-    mov dl, 1                   ; DL = the thing + 1
-.f:
-    cmp byte [es:si + FST_tkind], FTK_FIELD
-    jne .f1
-    mov al, [es:si + FST_tflags]
-    and al, FTF_SALV | FTF_IN | FTF_ANIM
-    cmp al, FTF_SALV | FTF_IN
-    je .in
-.f1:
-    add si, FST_SIZE
-    inc dl
-    cmp si, FS_thing + FTH_N * FST_SIZE
-    jb .f
-    mov byte [nv_salvl], 0      ; in no field to work: the latch re-arms
-    ret
-.in:
-    cmp dl, [nv_salvl]
-    je .x                       ; (this field said HOLD FULL)
-    test byte [es:NV + NVB_FLAGS], NVF_CONTACT
+; nv_ksalv - R, THE SALVAGE KEY (RR_ABI 96, REGULUS-SPEC 12.10.10; the owner:
+; "Salvage should be a key"), SYSTEM: in a run (else NO HOLD), nothing while
+; the link holds a request FLT's tick has not taken (the press is lost), then
+; a debris FIELD's load (nv_fsalvq: inside it, under the docking speed, out
+; of contact - nv_salv), else here's WRECK or BELT on offer and not worked
+; this run (NVF_OFFER, IA_SALVAGE - nv_kwork), else NOTHING TO SALVAGE
+nv_ksalv:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, NVRF_NOHOLD
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .rf
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov al, [es:RRSL + RRSL_POD]
+    or al, [es:RRSL + RRSL_PICK]
+    or al, [es:RRSL + RRSL_PSTAT]
+    or al, [es:RRSL + RRSL_SALV]
+    pop es
     jnz .x
-    mov ax, [es:FS_pspeed]
-    or ax, ax                   ; |speed|
-    jns .sp
-    neg ax
-.sp:
-    cmp ax, NV_DOCK_SPEED
-    jae .x
+    mov ax, es
+    push ds
+    mov ds, ax                  ; (rrnavm.inc: DS = STATE)
+    call nv_fsalvq              ; SI -> the field, DL = it + 1
+    jnc .fd
+    test byte [NV + NVB_FLAGS], NVF_OFFER
+    jz .no
+    mov al, [NV + NVB_HERE]
+    call nv_pworked             ; (SI -> here's record)
+    jc .no
+    cmp byte [si + 12], NV_IA_SALVAGE
+    jne .no
+    pop ds
+    jmp nv_kwork
+.no:
+    pop ds
+    mov al, NVRF_NOSALV
+.rf:
+    jmp nv_refuse2
+.fd:
+    pop ds
+    jmp nv_salv
+.x:
+    ret
+
+; nv_kwork - AL = here, SI -> its record (STATE): a WRECK salvaged or a BELT
+; mined (rrship.work_take) - the place's KEY rrgal.mix(the system's seed, the
+; POI): seed ^ POI x 40503, three LCG steps; WORK_BASE + key bits 8-9 units,
+; SCRAP times the salvage bonus at a wreck (RL_WKWRECK), ROCK as it is at a
+; belt (RL_WKBELT), into the hold WHOLE (HOLD FULL: nothing); the place
+; WORKED (sr_make: its run record); RRSL_SALV SALV_LOCAL, | WORK_POD at a
+; wreck whose key's bits 12-13 are 0 (a pod); RRSL_PSTAT 2; SCRAP SALVAGED
+; or ROCK MINED. ES = STATE
+nv_kwork:
+    mov [nv_wpoi], al
+    mov bl, al
+    xor bh, bh
+    mov al, [es:si + 5]
+    mov [nv_wkind], al
+    mov ax, 40503
+    mul bx
+    xor ax, [es:SY + 10]
+    mov cx, 3
+.l:
+    mov dx, 25173
+    mul dx
+    add ax, 13849
+    loop .l
+    mov [nv_wkey], ax
+    mov al, ah
+    and ax, 3                   ; key bits 8-9
+    cmp byte [nv_wkind], NVK_BELT
+    jne .wr
+    add al, RL_WKBELT
+    mov ah, al
+    mov al, RL_IROCK
+    jmp short .put
+.wr:
+    add al, RL_WKWRECK
+    push ax
+    call nv_sbonus
+    pop ax
+    mul dx
+    add ax, 128                 ; AH = (u x (256 + b) + 128) >> 8
+    mov al, RL_ISCRAP
+.put:
+    push ax
+    call nv_pmask
+    pop ax
+    call nv_hput
+    jc nv_sfull
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    mov ah, [nv_wpoi]
+    call sr_make
+    or byte [es:di], RRFS_WORKED
+    mov ax, (NVRF_MINED << 8) | RL_SLOCAL
+    cmp byte [nv_wkind], NVK_BELT
+    je nv_slink
+    mov ah, NVRF_SALVAGED
+    test byte [nv_wkey + 1], RL_WPODM
+    jnz nv_slink
+    or al, RL_WPOD
+    jmp short nv_slink
+
+; nv_salv - A FIELD's LOAD (RR_SIMVER 39, REGULUS-SPEC 12.10.9; rrship.
+; salvage_take), R's: ES = STATE, SI -> the field nv_fsalvq found, DL = it +
+; 1 - (trad >> SALV_SH) + tseed's bit SALV_BIT0 + k (k the loads taken)
+; SCRAP, times (256 + the salvage bonus) / 256 rounded, into the hold WHOLE
+; by nv_hput: RRSL_SALV the thing + 1 (FLT: EVT_SALVAGE, the animation),
+; RRSL_PSTAT 2 and the note SCRAP SALVAGED; else HOLD FULL, nothing changes
+nv_salv:
     push dx
-    mov bl, [es:SCP_SHIP + RRSH_CLASS]  ; THE BONUS: the class's, and 64 a
-    xor bh, bh                  ; GLEANER (a slot's 0 is the class's stock
-    xor dx, dx                  ; utility, RL_UEMPTY none: util_ids)
+    call nv_sbonus
+    mov al, [es:si + FST_tflags]    ; the load: (trad >> SALV_SH) + the bit
+    and al, FTF_LOADS
+    mov cl, 3
+    shr al, cl
+    add al, RL_SALVB0
+    mov cl, al
+    mov bx, [es:si + FST_tseed]
+    shr bx, cl
+    and bx, 1
+    mov al, [es:si + FST_trad]
+    mov cl, RL_SALVSH
+    shr al, cl
+    xor ah, ah
+    add ax, bx
+    mul dx
+    add ax, 128                 ; AH = (u x (256 + b) + 128) >> 8: under 256
+    mov al, RL_ISCRAP
+    push ax
+    call nv_pmask
+    pop ax
+    call nv_hput
+    pop ax
+    jc nv_sfull
+    mov ah, NVRF_SALVAGED
+; nv_slink - AL = RRSL_SALV's byte, AH = the note: the link (FLT re-derives
+; the cargo's load: RRSL_PSTAT 2) and the note
+nv_slink:
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_SALV], al
+    mov byte [es:RRSL + RRSL_PSTAT], 2
+    pop es
+    mov al, ah
+    jmp nv_refuse2
+nv_sfull:
+    mov al, NVRF_HOLDFULL
+    jmp nv_refuse2
+
+; nv_sbonus - THE SALVAGE BONUS: DX = 256 + the class's and 64 a GLEANER (a
+; slot's 0 is the class's stock utility, RL_UEMPTY none: util_ids), to 255.
+; ES = STATE. Clobbers AX BX DI
+nv_sbonus:
+    mov bl, [es:SCP_SHIP + RRSH_CLASS]
+    xor bh, bh
+    xor dx, dx
     cmp bl, RL_NCLASS
     jae .b2
     mov dl, [rl_csalv + bx]
@@ -114,47 +224,6 @@ nv_salv:
     mov dx, 255
 .b2:
     inc dh                      ; DX = 256 + the bonus
-    mov al, [es:si + FST_tflags]    ; the load: (trad >> SALV_SH) + the bit
-    and al, FTF_LOADS
-    mov cl, 3
-    shr al, cl
-    add al, RL_SALVB0
-    mov cl, al
-    mov bx, [es:si + FST_tseed]
-    shr bx, cl
-    and bx, 1
-    mov al, [es:si + FST_trad]
-    mov cl, RL_SALVSH
-    shr al, cl
-    xor ah, ah
-    add ax, bx
-    mul dx
-    add ax, 128
-    mov al, ah                  ; (u x (256 + b) + 128) >> 8: under 256
-    pop dx
-    push dx
-    push si
-    mov ah, al
-    mov al, RL_ISCRAP
-    push ax
-    call nv_pmask
-    pop ax
-    call nv_hput
-    pop si
-    pop dx
-    jc .full
-    push es
-    mov es, [rr_ctx + RRC_SCENE]
-    mov [es:RRSL + RRSL_SALV], dl
-    mov byte [es:RRSL + RRSL_PSTAT], 2  ; FLT re-derives the load
-    pop es
-    mov al, NVRF_SALVAGED
-    jmp nv_refuse2
-.full:
-    mov [nv_salvl], dl
-    mov al, NVRF_HOLDFULL
-    jmp nv_refuse2
-.x:
     ret
 
 ; nv_breach - THE BREACH APPLIED (H-S21, REGULUS-SPEC 19.5; rrship.breach_run,

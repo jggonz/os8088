@@ -433,7 +433,7 @@ These change what gets built next. The rest can wait for the play test.
   empty or not. Built as recommended (the alternative: only filled cells).
   (SHIPS Q3; SPEC 19.5.1.)
 
-## Earning credits (2026-12-08, `RR_ABI` 95)
+## Earning credits (2026-12-08, `RR_ABI` 95 and 96)
 
 - **Q87 Salvage's first numbers**: a load is 2 or 3 SCRAP by the field's
   size (+1 on a seed bit), times 1.25 with GLEANER, 1.5 for a MAGPIE
@@ -448,13 +448,41 @@ These change what gets built next. The rest can wait for the play test.
   rate, or as built? (SPEC 19.18.12.)
 - **Q89 Salvage is automatic** (slow down inside a field, out of contact:
   as the pod's pick-up) rather than a key. A key instead (the rework's),
-  or as built? (SPEC 12.10.9.)
+  or as built? (SPEC 12.10.9.) *ANSWERED 2026-12-08 (the owner: "Salvage
+  should be a key"): R, built (`RR_ABI` 96, SPEC 12.10.10) - the line
+  offers it (`R:SALVAGE DEBRIS`, `R:SALVAGE <WRECK>`, `R:MINE <BELT>`), a
+  press a load.*
 - **Q90 The pod beats the station on the scanner** (it is the one contact
   lost if it is left): after an eject beside a station RNG is the pod's
   until it is taken. As built, or the station first? (SPEC 13.5.1.)
 - **Q91 A pod on the scanner during a fight**: not built (one dot is the
   enemy's); a second dot is about 150 bytes in each of the three cockpit
   builds. Wanted? (SPEC 13.5.1.)
+- **Q92 A wreck's pod, 1 in 4** (`RR_ABI` 96): a salvaged wreck leaves a
+  cargo pod when its place key's bits 12-13 are 0 - one wreck in four,
+  fixed by the place (the same wreck always does or never does). The pod
+  is a tier-0 kill pod's (a stack of cargo, 1 in 8 a fighter's weapon),
+  60 m behind the ship as an eject's. Another chance, better contents (by
+  the danger tier?), or as built? (SPEC 12.10.10.)
+- **Q93 A wreck's and a belt's yield**: a wreck 4-7 SCRAP (times the
+  salvage bonus: MAGPIE, GLEANER), a belt 6-9 ROCK (no bonus - GLEANER is
+  salvage gear, mining is not salvage). About 33 CR a wreck at a station
+  (50 at a yard) and 22 CR a belt, once a run each. More, the bonus on
+  mining too, or as built? (`python3 tools/rrship.py earn`.)
+- **Q94 Once a run, in 12 records shared with the stations**: a worked
+  wreck or belt is remembered in the stations' run records (node and POI,
+  the record's spare bit), which hold 12; a thirteenth place drops the
+  oldest record - a station then re-stocks its jump fuel and hails again,
+  or a wreck can be worked again. A bigger table (a save version), a
+  separate one, or as built? (SPEC 12.10.10, 19.18.10.)
+- **Q95 ROCK** (item 9, `RCK`): mass 2, stack 10, value 5 (3 CR a unit at a
+  station; SCRAP is 8, ORE 30); ORE's icon, no yard's rate. A different
+  name or icon, a better price, a buyer that pays more (a refinery, as a
+  yard does for scrap), or as built? (SPEC 12.10.10.)
+- **Q96 The key is R** (for recover; the rework will move it): R is no
+  flight key and no other typed key in SYSTEM. And R works one field load
+  a press (a gunship's field is three presses), a wreck or a belt one
+  press. A press for the whole field instead? (SPEC 12.10.10, 17.5.)
 
 ## Memory and disk
 
@@ -521,4 +549,4 @@ flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 9 (Q29-Q37); fuel 10 (Q38-Q44, Q84-Q86); cockpit and HUD 4 (Q45-Q48); inventory 2
 (Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 4
 (Q64-Q67); memory and disk 3 (Q68-Q70); tests, performance and hardware
-13 (Q71-Q83). **86 in all.**
+13 (Q71-Q83); earning credits 10 (Q87-Q96, Q89 answered). **96 in all.**
