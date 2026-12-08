@@ -5,7 +5,7 @@
 ; walking/battle animation presentation, and opaque HUD panel (SPEC.md 142.1).
 ; =============================================================================
 
-RC_HUD_W    equ 128                 ; right-hand HUD panel width (px)
+RC_HUD_W    equ 128                 ; right-hand control panel width (px)
 
 ; Game animation / interaction modes ([rc_mode])
 MODE_IDLE   equ 0                   ; waiting for player / AI input
@@ -83,6 +83,7 @@ rc_layout:
     add ax, [rc_cw]
     sub ax, [rc_hud_x]
     mov [rc_hud_w], ax
+    call rc_hud_layout
 
     ; --- 3D perspective chessboard trapezoid inside [0..rc_bw-1] x [0..rc_bh-1] ---
     ; Top Y = 18% of bh (headroom for Rank 8 tall robots)
@@ -1013,10 +1014,487 @@ rc_draw_promo_box:
     ret
 
 ; -----------------------------------------------------------------------------
-; rc_draw_hud - draw the right-hand HUD panel & any left alignment margin
-;               using opaque OSAPI_FONT_RUN (zero transparent text!)
+; THE CONTROL PANEL (right-hand HUD, SPEC.md 142.1.1)
+;
+; A black-and-white "hardware" panel in the HUD column: a raised turn plate,
+; a framed portrait window holding a big vector robot (the side to move's
+; Overlord, or the attacker during a capture), two LCD readouts (AI level and
+; move number), a sunken move log and six raised push buttons (UNDO NEW ANIM /
+; FULL INV SND) - a toggle that is ON is drawn pressed in, black.
+;
+; Every frame, shadow, fill and the portrait go into the 1bpp band buffer
+; (rcvec.inc) and are committed one OSAPI_GFX_BLIT1 per band, inverted with
+; the board when [rc_invert] is set; text follows with opaque OSAPI_FONT_RUN.
+; Positions are canvas offsets from (rc_hud_x, rc_cy0), set by rc_hud_layout.
+; -----------------------------------------------------------------------------
+
+HB_X0       equ 4                   ; left edge of every box face
+HB_X1       equ 120                 ; right edge of every box face
+HB_TURN_Y   equ 4                   ; turn plate top
+HB_TURN_H   equ 16                  ; turn plate height
+HB_TOP      equ 26                  ; first free row below the turn plate
+HB_BTN_W    equ 37                  ; push button face width
+HB_BTN_H    equ 15                  ; push button face height
+HB_BTN_DX   equ 40                  ; column pitch
+HB_BTN_DY   equ 20                  ; row pitch
+HB_INFO_H   equ 14                  ; LCD readout height
+HB_LOG_PREF equ 75                  ; move log's preferred height
+HB_POR_MIN  equ 36                  ; smallest portrait worth drawing
+HB_POR_MAX  equ 96                  ; largest portrait
+
+; -----------------------------------------------------------------------------
+; rc_hud_layout - place the panel's parts for the content height [rc_ch]
+; preserves: all
+; -----------------------------------------------------------------------------
+rc_hud_layout:
+    push ax
+    push bx
+    push dx
+
+    ; Buttons: two rows at the bottom. Windowed keeps 16 rows clear for the
+    ; grow box; full screen has none.
+    mov ax, [rc_ch]
+    sub ax, 52
+    cmp byte [rc_fs], 0
+    je .bt
+    add ax, 12
+.bt:
+    mov [rc_h_btn_y], ax
+    mov word [rc_h_por_y], HB_TOP
+    sub ax, 5
+    mov bx, ax                      ; BX = bottom of the free region
+
+    ; Portrait gets what the info row and a comfortable log leave
+    mov ax, bx
+    sub ax, HB_TOP + 20 + HB_LOG_PREF + 4
+    cmp ax, HB_POR_MIN
+    jge .p_ok
+    xor ax, ax
+    jmp short .p_set
+.p_ok:
+    cmp ax, HB_POR_MAX
+    jle .p_set
+    mov ax, HB_POR_MAX
+.p_set:
+    mov [rc_h_por_h], ax
+    mov dx, HB_TOP
+    test ax, ax
+    jz .no_por
+    add dx, ax
+    add dx, 6
+.no_por:
+    mov [rc_h_info_y], dx
+    add dx, 20
+    mov [rc_h_log_y], dx
+    mov ax, bx
+    sub ax, dx
+    cmp ax, 16
+    jge .l_set
+    xor ax, ax
+.l_set:
+    mov [rc_h_log_h], ax
+
+    pop dx
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; Box primitives into the band (canvas coords AX=x0, BX=y0, CX=x1, DX=y1)
+; -----------------------------------------------------------------------------
+
+; rc_hb_raised - 2px drop shadow, face in [rc_hbf_ink] ink, 1px black frame
+rc_hb_raised:
+    push ax
+    push bx
+    push cx
+    push dx
+    add ax, 2
+    add bx, 2
+    add cx, 2
+    add dx, 2
+    mov byte [rcv_ink], INK_BLACK
+    call rcv_rect_fill
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ; fall through
+; rc_hb_face - face fill in [rc_hbf_ink] + black frame; a black face gets a
+;              white inner rule so it reads as a lit LCD, not a hole
+rc_hb_face:
+    push ax
+    push bx
+    push cx
+    push dx
+    mov al, [rc_hbf_ink]
+    mov [rcv_ink], al
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    call rcv_rect_fill
+    mov byte [rcv_ink], INK_BLACK
+    call rcv_rect_frame
+    cmp byte [rc_hbf_ink], INK_BLACK
+    jne .out
+    push ax
+    push bx
+    push cx
+    push dx
+    inc ax
+    inc bx
+    dec cx
+    dec dx
+    mov byte [rcv_ink], INK_WHITE
+    call rcv_rect_frame
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.out:
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_hud_shapes - everything but text, into the active band
+; -----------------------------------------------------------------------------
+rc_hud_shapes:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+
+    ; Double rule down the panel's left edge
+    mov byte [rcv_ink], INK_BLACK
+    xor ax, ax
+    xor bx, bx
+    mov cx, 1
+    mov dx, [rc_ch]
+    dec dx
+    call rcv_rect_fill
+    mov ax, 3
+    mov cx, ax
+    call rcv_line
+
+    ; Turn plate: White's face is white, Black's is black
+    mov byte [rc_hbf_ink], INK_WHITE
+    cmp byte [rc_turn], SIDE_WHITE
+    je .tp
+    mov byte [rc_hbf_ink], INK_BLACK
+.tp:
+    mov ax, HB_X0
+    mov bx, HB_TURN_Y
+    mov cx, HB_X1
+    mov dx, HB_TURN_Y + HB_TURN_H - 1
+    call rc_hb_raised
+
+    ; Portrait window
+    cmp word [rc_h_por_h], 0
+    je .no_por
+    call rc_hud_portrait
+.no_por:
+
+    ; LCD readouts
+    mov byte [rc_hbf_ink], INK_BLACK
+    mov ax, HB_X0
+    mov bx, [rc_h_info_y]
+    mov cx, 58
+    mov dx, bx
+    add dx, HB_INFO_H - 1
+    call rc_hb_face
+    mov ax, 64
+    mov cx, HB_X1
+    call rc_hb_face
+
+    ; Sunken move log: white face, frame, inner shadow top and left
+    mov dx, [rc_h_log_h]
+    test dx, dx
+    jz .no_log
+    mov byte [rc_hbf_ink], INK_WHITE
+    mov ax, HB_X0
+    mov bx, [rc_h_log_y]
+    mov cx, HB_X1 + 2
+    add dx, bx
+    dec dx
+    call rc_hb_face
+    mov byte [rcv_ink], INK_BLACK
+    mov ax, HB_X0 + 1
+    mov dx, bx
+    inc dx
+    mov bx, HB_X1 + 1
+    call rcv_hline                  ; inner shadow, top
+    mov ax, HB_X0 + 1
+    mov bx, dx
+    mov cx, ax
+    mov dx, [rc_h_log_y]
+    add dx, [rc_h_log_h]
+    sub dx, 2
+    call rcv_line                   ; inner shadow, left
+    ; rule under the header
+    mov ax, HB_X0 + 2
+    mov bx, HB_X1
+    mov dx, [rc_h_log_y]
+    add dx, 13
+    call rcv_hline
+    ; rule above the captured counts when they fit
+    cmp word [rc_h_log_h], HB_LOG_PREF - 4
+    jl .no_log
+    mov dx, [rc_h_log_y]
+    add dx, [rc_h_log_h]
+    sub dx, 23
+    call rcv_hline
+.no_log:
+
+    ; Push buttons
+    xor si, si
+.btn_lp:
+    call rc_btn_rect                ; AX,BX,CX,DX = face of button SI
+    call rc_btn_on
+    jc .b_on
+    mov byte [rc_hbf_ink], INK_WHITE
+    call rc_hb_raised
+    jmp short .b_nx
+.b_on:
+    add ax, 2                       ; pressed: sunk into its shadow
+    add bx, 2
+    add cx, 2
+    add dx, 2
+    mov byte [rc_hbf_ink], INK_BLACK
+    call rc_hb_face
+.b_nx:
+    inc si
+    cmp si, 6
+    jb .btn_lp
+
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_hud_portrait - framed window: dithered sky, floor in perspective, robot
+rc_hud_portrait:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+
+    mov byte [rc_hbf_ink], INK_WHITE
+    mov ax, HB_X0
+    mov bx, [rc_h_por_y]
+    mov cx, HB_X1
+    mov dx, bx
+    add dx, [rc_h_por_h]
+    dec dx
+    call rc_hb_raised
+    ; second (inner) frame line: a thick bezel
+    inc ax
+    inc bx
+    dec cx
+    dec dx
+    mov byte [rcv_ink], INK_BLACK
+    call rcv_rect_frame
+
+    ; Horizon at two thirds; sky above it is the 50% dither
+    mov si, [rc_h_por_h]
+    shl si, 1
+    mov ax, si
+    mov si, 3
+    push dx
+    xor dx, dx
+    div si
+    pop dx
+    add ax, [rc_h_por_y]
+    mov [rc_h_horiz], ax
+    push dx
+    mov dx, ax
+    dec dx
+    mov ax, HB_X0 + 2
+    mov bx, [rc_h_por_y]
+    add bx, 2
+    mov cx, HB_X1 - 2
+    mov byte [rcv_ink], INK_HATCH
+    call rcv_rect_fill
+    pop dx
+    ; horizon line
+    mov byte [rcv_ink], INK_BLACK
+    mov ax, HB_X0 + 2
+    mov bx, HB_X1 - 2
+    push dx
+    mov dx, [rc_h_horiz]
+    call rcv_hline
+    pop dx
+    ; floor: five lines fanning from the vanishing point to the bottom
+    mov si, -2
+.fl_lp:
+    mov ax, si
+    mov cx, 28
+    imul cx
+    add ax, 62
+    mov cx, ax
+    mov ax, 62
+    mov bx, [rc_h_horiz]
+    mov dx, [rc_h_por_y]
+    add dx, [rc_h_por_h]
+    sub dx, 3
+    call rcv_line
+    inc si
+    cmp si, 3
+    jl .fl_lp
+
+    ; The robot: feet on the floor, as tall as the window allows
+    mov ax, [rc_h_por_h]            ; two thirds of the window
+    shl ax, 1
+    mov cl, 3
+    div cl
+    xor ah, ah
+    cmp ax, 64
+    jbe .sy_ok
+    mov ax, 64
+.sy_ok:
+    mov [rcr_sy], ax
+    mov dx, 256
+    mul dx
+    div word [rc_aspect_q8]
+    cmp ax, 100
+    jbe .sx_ok
+    mov ax, 100
+.sx_ok:
+    mov [rcr_sx], ax
+    mov word [rcr_cx], 62
+    mov ax, [rc_h_por_y]
+    add ax, [rc_h_por_h]
+    sub ax, 7
+    mov [rcr_by], ax
+    mov word [rcr_dir], 1
+    mov al, [rc_idle_ph]
+    mov [rcr_anim], al
+    mov byte [rcr_pose], POSE_IDLE
+    call rc_hud_robot               ; AL = piece shown
+    cmp byte [rc_mode], MODE_BATTLE
+    jne .draw
+    mov byte [rcr_pose], POSE_ATTACK
+.draw:
+    call rc_draw_robot
+
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_hud_robot - AL = the piece the portrait shows
+rc_hud_robot:
+    cmp byte [rc_mode], MODE_BATTLE
+    jne .king
+    mov al, [rc_bat_atk]
+    ret
+.king:
+    mov al, [rc_turn]
+    cmp byte [rc_status], ST_MATE
+    jne .k
+    xor al, SIDE_MASK               ; the winner salutes
+.k:
+    or al, PC_KING
+    ret
+
+; rc_btn_rect - face of button SI (0..5) -> AX=x0, BX=y0, CX=x1, DX=y1
+rc_btn_rect:
+    push si
+    mov ax, si
+    xor bx, bx
+    cmp ax, 3
+    jb .r0
+    sub ax, 3
+    mov bx, HB_BTN_DY
+.r0:
+    add bx, [rc_h_btn_y]
+    mov dx, HB_BTN_DX
+    mul dx
+    add ax, HB_X0
+    mov cx, ax
+    add cx, HB_BTN_W - 1
+    mov dx, bx
+    add dx, HB_BTN_H - 1
+    pop si
+    ret
+
+; rc_btn_on - CF = 1 if toggle button SI is on (drawn pressed)
+rc_btn_on:
+    push bx
+    mov bx, si
+    shl bx, 1
+    mov bx, [rc_btn_flag + bx]
+    test bx, bx
+    jz .off
+    cmp byte [bx], 0
+    je .off
+    pop bx
+    stc
+    ret
+.off:
+    pop bx
+    clc
+    ret
+
+; rc_hit_button - screen (CX, DX) -> CF = 0 and AL = button 0..5, else CF = 1
+rc_hit_button:
+    push bx
+    push cx
+    push dx
+    push si
+    mov ax, cx
+    sub ax, [rc_hud_x]
+    js .miss
+    sub dx, [rc_cy0]
+    js .miss
+    mov cx, ax                      ; CX = canvas x, DX = canvas y
+    xor si, si
+.lp:
+    push cx
+    push dx
+    mov [rc_hb_px], cx
+    mov [rc_hb_py], dx
+    call rc_btn_rect
+    add cx, 2                       ; the shadow is part of the button
+    add dx, 2
+    cmp [rc_hb_px], ax
+    jl .no
+    cmp [rc_hb_px], cx
+    jg .no
+    cmp [rc_hb_py], bx
+    jl .no
+    cmp [rc_hb_py], dx
+    jg .no
+    pop dx
+    pop cx
+    mov ax, si
+    clc
+    jmp short .out
+.no:
+    pop dx
+    pop cx
+    inc si
+    cmp si, 6
+    jb .lp
+.miss:
+    stc
+.out:
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_draw_hud - the whole panel: bands, then text; also the board's two text
+;               overlays (battle title, promotion box)
 ; in:  gfx lock held, clip armed, ES = KERNEL_SEG
-; preserves: BX, CX, DX, SI, DI, BP, ES
+; preserves: AX, BX, CX, DX, SI, DI, BP, ES
 ; -----------------------------------------------------------------------------
 rc_draw_hud:
     push ax
@@ -1052,209 +1530,101 @@ rc_draw_hud:
     call OSAPI_GFX_FILL
 .no_lpad:
 
-    ; Fill HUD panel background once
-    mov al, [rc_hud_pap]
-    call OSAPI_SET_COLOR
+    ; Panel shapes, one band at a time
+    xor si, si
+.band:
+    cmp si, [rc_ch]
+    jae .text
+    mov dx, [rc_ch]
+    sub dx, si
+    cmp dx, RCV_BAND_H
+    jbe .bh
+    mov dx, RCV_BAND_H
+.bh:
+    mov word [rcv_paper], 0FFFFh
     mov ax, [rc_hud_x]
     mov bx, [rc_cy0]
-    mov cx, [rc_cx0]
-    add cx, [rc_cw]
-    dec cx
-    mov dx, [rc_cy0]
-    add dx, [rc_ch]
-    dec dx
-    call OSAPI_GFX_FILL
+    add bx, si
+    mov cx, [rc_hud_w]
+    call rcv_begin
+    call rc_hud_shapes
+    call rcv_commit
+    add si, dx
+    jmp short .band
 
-    ; Vertical separator rule on left edge of HUD
+.text:
+    ; Turn plate text, in the plate's own polarity
+    call rc_turn_str                ; SI = string
+    mov bx, HB_X0
+    mov cx, HB_X1 - HB_X0 + 1
+    mov dx, HB_TURN_Y + 4
     mov al, [rc_hud_ink]
-    call OSAPI_SET_COLOR
-    mov ax, [rc_hud_x]
-    mov bx, [rc_cy0]
-    mov dx, [rc_cy0]
-    add dx, [rc_ch]
-    dec dx
-    call OSAPI_GFX_VLINE
-
-    ; Title banner (inverted strip at top of HUD)
-    mov ax, [rc_hud_x]
-    inc ax
-    mov bx, [rc_cy0]
-    mov cx, [rc_cx0]
-    add cx, [rc_cw]
-    dec cx
-    mov dx, bx
-    add dx, 13
-    call OSAPI_GFX_FILL
-
-    mov cx, [rc_hud_x]
-    add cx, 6
-    mov dx, [rc_cy0]
-    add dx, 3
-    mov si, rc_s_banner
-    mov al, [rc_hud_pap]
-    mov ah, [rc_hud_ink]
-    call OSAPI_FONT_RUN
-
-    ; Start text rows below banner
-    mov dx, [rc_cy0]
-    add dx, 18
-    mov cx, [rc_hud_x]
-    add cx, 6
-
-    ; Row 1: Turn or Game Result
-    mov si, rc_s_wturn
+    mov ah, [rc_hud_pap]
     cmp byte [rc_turn], SIDE_WHITE
-    je .t_chk
-    mov si, rc_s_bturn
-.t_chk:
-    cmp byte [rc_ai_active], 0
-    je .t_st
-    mov si, rc_s_think
-    jmp short .t_draw
-.t_st:
-    mov al, [rc_status]
-    cmp al, ST_CHECK
-    jne .t_m
-    mov si, rc_s_check
-    jmp short .t_draw
-.t_m:
-    cmp al, ST_MATE
-    jne .t_s
-    mov si, rc_s_wmate
-    cmp byte [rc_turn], SIDE_BLACK
-    je .t_draw
-    mov si, rc_s_bmate
-    jmp short .t_draw
-.t_s:
-    cmp al, ST_STALE
-    jne .t_d
-    mov si, rc_s_stale
-    jmp short .t_draw
-.t_d:
-    cmp al, ST_DRAW50
-    jb .t_draw
-    mov si, rc_s_draw
-.t_draw:
-    call rc_hud_line
-    add dx, 11
+    je .tt
+    xchg al, ah
+.tt:
+    call rc_hud_ctext
 
-    ; Row 2: Mode / Difficulty
+    ; LCD readouts: AI level (or mode) and move number
     mov si, rc_s_m2p
     cmp byte [rc_players], 1
-    je .m_draw
+    je .lv
     mov si, rc_s_mdemo
     cmp byte [rc_players], 2
-    je .m_draw
+    je .lv
     mov bl, [rc_diff]
     xor bh, bh
     shl bx, 1
     mov si, [rc_s_diffs + bx]
-.m_draw:
-    call rc_hud_line
-    add dx, 11
+.lv:
+    mov bx, HB_X0
+    mov cx, 58 - HB_X0 + 1
+    mov dx, [rc_h_info_y]
+    add dx, 3
+    mov al, [rc_hud_pap]
+    mov ah, [rc_hud_ink]
+    call rc_hud_ctext
+    call rc_fmt_moveno              ; SI = "MV nn"
+    mov bx, 64
+    mov cx, HB_X1 - 64 + 1
+    call rc_hud_ctext
 
-    ; Row 3: Display & Invert indicator
-    mov si, rc_s_pol_n
-    cmp byte [rc_invert], 0
-    je .p_draw
-    mov si, rc_s_pol_i
-.p_draw:
-    call rc_hud_line
-    add dx, 13
+    ; Move log
+    cmp word [rc_h_log_h], 0
+    je .buttons
+    call rc_draw_log
 
-    ; Row 4: Battle / Promo prompt OR Captured material counts
-    cmp byte [rc_mode], MODE_BATTLE
-    jne .not_btxt
-    mov bl, [rc_bat_atk]
-    and bl, TYPE_MASK
-    xor bh, bh
+.buttons:
+    xor di, di
+.bl_lp:
+    mov si, di
+    call rc_btn_rect                ; AX = x0, BX = y0
+    mov cx, ax
+    mov al, [rc_hud_ink]
+    mov ah, [rc_hud_pap]
+    call rc_btn_on
+    jnc .bl_dr
+    xchg al, ah                     ; pressed: white on black, sunk 2px
+    add cx, 2
+    add bx, 2
+.bl_dr:
+    mov dx, bx
+    add dx, 4
+    mov bx, di
     shl bx, 1
-    mov si, [rc_atk_short + bx]
-    call rc_hud_line
-    add dx, 10
-    mov si, rc_s_skip
-    call rc_hud_line
-    add dx, 12
-    jmp short .cap_rows
-.not_btxt:
-    cmp byte [rc_mode], MODE_PROMO
-    jne .cap_rows
-    mov si, rc_s_promo1
-    call rc_hud_line
-    add dx, 10
-    mov si, rc_s_promo2
-    call rc_hud_line
-    add dx, 12
-
-.cap_rows:
-    ; Captured pieces summary (fits even on 160px CGA!)
-    mov si, rc_s_cap_w
-    call rc_fmt_caps_w
-    call rc_hud_line
-    add dx, 10
-    mov si, rc_s_cap_b
-    call rc_fmt_caps_b
-    call rc_hud_line
-    add dx, 13
-
-    ; Move Log (draw as many entries as fit above the bottom key legend)
-    mov bx, [rc_cy0]
-    add bx, [rc_ch]
-    sub bx, 34                      ; bottom reserve for key legend
-    cmp dx, bx
-    jge .keys
-    mov si, rc_s_loghdr
-    call rc_hud_line
-    add dx, 10
-
-    xor di, di                      ; log index 0..rc_log_n-1
-.log_lp:
-    mov al, [rc_log_n]
-    xor ah, ah
-    cmp di, ax
-    jae .keys
-    cmp dx, bx
-    jge .keys
-    mov ax, di
-    shl ax, 1
-    mov si, ax
-    shl ax, 1
-    shl ax, 1
-    add si, ax
-    add si, rc_log
-    call rc_hud_line
-    add dx, 10
+    mov si, [rc_btn_lbl + bx]
+    mov bx, cx
+    mov cx, HB_BTN_W
+    call rc_hud_ctext
     inc di
-    jmp short .log_lp
-
-.keys:
-    ; Bottom hotkey legend
-    mov dx, [rc_cy0]
-    add dx, [rc_ch]
-    sub dx, 22
-    mov si, rc_s_key1
-    call rc_hud_line
-    add dx, 10
-    mov si, rc_s_key2
-    call rc_hud_line
+    cmp di, 6
+    jb .bl_lp
 
     ; If battle stage is active, also draw the full attack title inside the stage banner!
     cmp byte [rc_mode], MODE_BATTLE
     jne .no_bt_cap
-    mov bl, [rc_bat_atk]
-    and bl, TYPE_MASK
-    xor bh, bh
-    shl bx, 1
-    mov si, [rc_atk_names + bx]
-    mov cx, [rc_bx0]
-    add cx, [rc_bat_x0]
-    add cx, 6
-    mov dx, [rc_cy0]
-    add dx, [rc_bat_y0]
-    add dx, 5
-    mov al, [rc_hud_pap]
-    mov ah, [rc_hud_ink]
-    call OSAPI_FONT_RUN
+    call rc_draw_stage_title
 .no_bt_cap:
 
     ; If promotion picker is active, draw text inside the promotion box
@@ -1281,6 +1651,314 @@ rc_draw_hud:
     pop cx
     pop bx
     pop ax
+    ret
+
+; rc_draw_stage_title - the attack's name in the Battle Stage banner
+rc_draw_stage_title:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    mov bl, [rc_bat_atk]
+    and bl, TYPE_MASK
+    xor bh, bh
+    shl bx, 1
+    mov si, [rc_atk_names + bx]
+    mov cx, [rc_bx0]
+    add cx, [rc_bat_x0]
+    add cx, 6
+    mov dx, [rc_cy0]
+    add dx, [rc_bat_y0]
+    add dx, 5
+    mov al, [rc_hud_pap]
+    mov ah, [rc_hud_ink]
+    call OSAPI_FONT_RUN
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_turn_str - SI = the turn plate's text
+rc_turn_str:
+    push ax
+    push bx
+    cmp byte [rc_mode], MODE_BATTLE
+    jne .not_bat
+    mov bl, [rc_bat_atk]
+    and bl, TYPE_MASK
+    xor bh, bh
+    shl bx, 1
+    mov si, [rc_atk_short + bx]
+    jmp short .out
+.not_bat:
+    mov si, rc_s_promo1
+    cmp byte [rc_mode], MODE_PROMO
+    je .out
+    mov si, rc_s_wturn
+    cmp byte [rc_turn], SIDE_WHITE
+    je .t_chk
+    mov si, rc_s_bturn
+.t_chk:
+    cmp byte [rc_ai_active], 0
+    je .t_st
+    mov si, rc_s_think
+    jmp short .out
+.t_st:
+    mov al, [rc_status]
+    cmp al, ST_CHECK
+    jne .t_m
+    mov si, rc_s_check
+    jmp short .out
+.t_m:
+    cmp al, ST_MATE
+    jne .t_s
+    mov si, rc_s_wmate
+    cmp byte [rc_turn], SIDE_BLACK
+    je .out
+    mov si, rc_s_bmate
+    jmp short .out
+.t_s:
+    cmp al, ST_STALE
+    jne .t_d
+    mov si, rc_s_stale
+    jmp short .out
+.t_d:
+    cmp al, ST_DRAW50
+    jb .out
+    mov si, rc_s_draw
+.out:
+    pop bx
+    pop ax
+    ret
+
+; rc_hud_ctext - centre NUL string SI in canvas box x BX, width CX, at canvas
+;                row DX; AL = ink, AH = paper
+rc_hud_ctext:
+    push ax
+    push bx
+    push cx
+    push dx
+    push ax
+    call OSAPI_FONT_WIDTH           ; AX = pixel width
+    sub cx, ax
+    sar cx, 1
+    jns .ok
+    xor cx, cx
+.ok:
+    add cx, bx
+    add cx, [rc_hud_x]
+    add dx, [rc_cy0]
+    pop ax
+    call OSAPI_FONT_RUN
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_hud_text - NUL string SI at canvas (CX, DX) in ink on paper
+rc_hud_text:
+    push cx
+    push dx
+    add cx, [rc_hud_x]
+    add dx, [rc_cy0]
+    call rc_hud_line
+    pop dx
+    pop cx
+    ret
+
+; rc_fmt_moveno - SI = "MV n" for the current full move (1..999)
+rc_fmt_moveno:
+    push ax
+    push bx
+    push cx
+    push dx
+    push di
+    mov di, rc_cap_buf
+    mov word [di], 'MV'
+    mov byte [di + 2], ' '
+    add di, 3
+    mov ax, [rc_fullmove]
+    cmp ax, 999
+    jbe .n
+    mov ax, 999
+.n:
+    xor cx, cx
+    mov bx, 10
+.dv:
+    xor dx, dx
+    div bx
+    push dx
+    inc cx
+    test ax, ax
+    jnz .dv
+.em:
+    pop ax
+    add al, '0'
+    mov [di], al
+    inc di
+    loop .em
+    mov byte [di], 0
+    mov si, rc_cap_buf
+    pop di
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_draw_log - header, the last moves as White | Black pairs, captures
+rc_draw_log:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+
+    ; Header: MOVES, or what the user can press right now
+    mov si, rc_s_loghdr
+    cmp byte [rc_mode], MODE_BATTLE
+    jne .h1
+    mov si, rc_s_skip
+.h1:
+    cmp byte [rc_mode], MODE_PROMO
+    jne .h2
+    mov si, rc_s_promo2
+.h2:
+    mov bx, HB_X0 + 2
+    mov cx, HB_X1 - HB_X0 - 1
+    mov dx, [rc_h_log_y]
+    add dx, 3
+    mov al, [rc_hud_ink]
+    mov ah, [rc_hud_pap]
+    call rc_hud_ctext
+
+    ; Pair the log into rows: rc_lr[r*2] = White's entry, [r*2+1] = Black's
+    xor bx, bx                      ; BX = entry index
+    xor di, di                      ; DI = row * 4
+.pr_lp:
+    mov al, [rc_log_n]
+    xor ah, ah
+    cmp bx, ax
+    jae .paired
+    mov word [rc_lr + di], 0
+    mov word [rc_lr + di + 2], 0
+    call rc_log_ptr                 ; SI = entry BX
+    cmp byte [si], 'B'
+    je .black
+    lea ax, [si + 2]
+    mov [rc_lr + di], ax
+    inc bx
+    mov al, [rc_log_n]
+    xor ah, ah
+    cmp bx, ax
+    jae .row_done
+    call rc_log_ptr
+    cmp byte [si], 'B'
+    jne .row_done
+.black:
+    lea ax, [si + 2]
+    mov [rc_lr + di + 2], ax
+    inc bx
+.row_done:
+    add di, 4
+    jmp short .pr_lp
+.paired:
+    ; DI = rows * 4. Rows that fit: (log_h - 17 - captures) / 9
+    mov ax, [rc_h_log_h]
+    sub ax, 17
+    cmp word [rc_h_log_h], HB_LOG_PREF - 4
+    jl .nocap
+    sub ax, 22
+.nocap:
+    test ax, ax
+    jg .rows
+    xor ax, ax
+.rows:
+    mov cl, 9
+    div cl
+    xor ah, ah                      ; AX = rows that fit
+    shl ax, 1
+    shl ax, 1
+    xor bx, bx                      ; BX = first row * 4
+    cmp di, ax
+    jbe .first
+    mov bx, di
+    sub bx, ax
+.first:
+    mov dx, [rc_h_log_y]
+    add dx, 16
+.row_lp:
+    cmp bx, di
+    jae .caps
+    mov si, [rc_lr + bx]
+    test si, si
+    jz .r_b
+    mov cx, HB_X0 + 5
+    call rc_hud_text
+.r_b:
+    mov si, [rc_lr + bx + 2]
+    test si, si
+    jz .r_nx
+    mov cx, 64
+    call rc_hud_text
+.r_nx:
+    add dx, 9
+    add bx, 4
+    jmp short .row_lp
+
+.caps:
+    cmp word [rc_h_log_h], HB_LOG_PREF - 4
+    jl .out
+    mov dx, [rc_h_log_y]
+    add dx, [rc_h_log_h]
+    sub dx, 20
+    mov cx, HB_X0 + 5
+    call rc_fmt_caps_w
+    call rc_hud_text
+    add dx, 9
+    call rc_fmt_caps_b
+    call rc_hud_text
+.out:
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_log_ptr - SI = log entry BX
+rc_log_ptr:
+    push ax
+    mov ax, bx
+    shl ax, 1
+    mov si, ax
+    shl ax, 1
+    shl ax, 1
+    add si, ax
+    add si, rc_log
+    pop ax
+    ret
+
+; rc_hud_now - repaint just the panel from a callback (gfx lock held)
+rc_hud_now:
+    push bx
+    mov bx, [rc_win]
+    call OSAPI_WM_CLIP_SET
+    jc .out
+    call rc_draw_hud
+    cmp byte [rc_fs], 0
+    jne .clr
+    call OSAPI_WM_GROW
+.clr:
+    call OSAPI_WM_CLIP_CLEAR
+.out:
+    pop bx
     ret
 
 ; rc_hud_line - draw NUL string at DS:SI at (CX, DX) in [rc_hud_ink]/[rc_hud_pap]
@@ -1342,43 +2020,45 @@ rc_persp_t:
     db 0, 24, 51, 80, 112, 146, 182, 219, 255
 
 ; --- HUD strings ---
-rc_s_banner: db ' ROBOTCHESS  ', 0
-rc_s_wturn:  db 'WHITE TO MOVE ', 0
-rc_s_bturn:  db 'BLACK TO MOVE ', 0
-rc_s_think:  db 'AI THINKING.. ', 0
-rc_s_check:  db '!!  CHECK  !! ', 0
-rc_s_wmate:  db 'WHITE WINS!   ', 0
-rc_s_bmate:  db 'BLACK WINS!   ', 0
-rc_s_stale:  db 'STALEMATE!    ', 0
-rc_s_draw:   db 'DRAW GAME     ', 0
+rc_s_wturn:  db 'WHITE TO MOVE', 0
+rc_s_bturn:  db 'BLACK TO MOVE', 0
+rc_s_think:  db 'AI THINKING..', 0
+rc_s_check:  db '!! CHECK !!', 0
+rc_s_wmate:  db 'WHITE WINS!', 0
+rc_s_bmate:  db 'BLACK WINS!', 0
+rc_s_stale:  db 'STALEMATE!', 0
+rc_s_draw:   db 'DRAW GAME', 0
 
 rc_s_diffs:  dw rc_s_d0, rc_s_d1, rc_s_d2
-rc_s_d0:     db 'AI: SCOUT     ', 0
-rc_s_d1:     db 'AI: TACTICIAN ', 0
-rc_s_d2:     db 'AI: OVERLORD  ', 0
-rc_s_m2p:    db 'MODE: 2 PLAYER', 0
-rc_s_mdemo:  db 'MODE: DEMO AI ', 0
+rc_s_d0:     db 'SCOUT', 0
+rc_s_d1:     db 'TACTIC', 0
+rc_s_d2:     db 'OVERLD', 0
+rc_s_m2p:    db '2 PLYR', 0
+rc_s_mdemo:  db 'DEMO', 0
 
-rc_s_pol_n:  db 'CLR: NORMAL   ', 0
-rc_s_pol_i:  db 'CLR: INVERTED ', 0
-
-rc_s_skip:   db '[SPACE] SKIP  ', 0
-rc_s_promo1: db 'PROMOTE PAWN! ', 0
-rc_s_promo2: db 'PRESS Q R B N ', 0
+rc_s_skip:   db 'SPACE: SKIP', 0
+rc_s_promo1: db 'PROMOTE PAWN!', 0
+rc_s_promo2: db 'PRESS Q R B N', 0
 rc_s_pbox1:  db 'PROMOTE ROBOT PAWN', 0
 rc_s_pbox2:  db '[Q]ueen [R]k [B] [N]', 0
-rc_s_loghdr: db '-- MOVE LOG --', 0
-rc_s_key1:   db 'F:FULL  I:INV ', 0
-rc_s_key2:   db 'U:UNDO  N:NEW ', 0
-rc_s_cap_w:  db 0
-rc_s_cap_b:  db 0
+rc_s_loghdr: db 'MOVES', 0
+
+; Push buttons: labels, and the byte each toggle reflects (0 = momentary)
+rc_btn_lbl:  dw rc_bl_0, rc_bl_1, rc_bl_2, rc_bl_3, rc_bl_4, rc_bl_5
+rc_btn_flag: dw 0, 0, rc_cinematics, rc_fs, rc_invert, rc_sound
+rc_bl_0:     db 'UNDO', 0
+rc_bl_1:     db 'NEW', 0
+rc_bl_2:     db 'ANIM', 0
+rc_bl_3:     db 'FULL', 0
+rc_bl_4:     db 'INV', 0
+rc_bl_5:     db 'SND', 0
 
 rc_atk_short:
     dw rc_as_0, rc_as_1, rc_as_2, rc_as_3, rc_as_4, rc_as_5, rc_as_6
-rc_as_0:     db 'COMBAT!       ', 0
-rc_as_1:     db 'LASER CUTTER! ', 0
-rc_as_2:     db 'LANCE CHARGE! ', 0
-rc_as_3:     db 'TESLA STRIKE! ', 0
-rc_as_4:     db 'SIEGE CANNON! ', 0
-rc_as_5:     db 'ORBITAL BEAM! ', 0
+rc_as_0:     db 'COMBAT!', 0
+rc_as_1:     db 'LASER CUTTER!', 0
+rc_as_2:     db 'LANCE CHARGE!', 0
+rc_as_3:     db 'TESLA STRIKE!', 0
+rc_as_4:     db 'SIEGE CANNON!', 0
+rc_as_5:     db 'ORBITAL BEAM!', 0
 rc_as_6:     db 'SEISMIC SMASH!', 0

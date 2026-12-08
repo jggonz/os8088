@@ -259,6 +259,12 @@ rc_onclick:
     call rc_apply_promo
     jmp .out
 .not_prm:
+    ; Control panel push buttons work in any state
+    call rc_hit_button
+    jc .not_btn
+    call rc_do_button
+    jmp .out
+.not_btn:
     ; Ignore board clicks while walking, AI thinking, or game over
     cmp byte [rc_mode], MODE_IDLE
     jne .out
@@ -409,15 +415,10 @@ rc_onkey:
     call rc_new_game
     jmp .out
 .k_cin:
-    xor byte [rc_cinematics], 1
-    call rc_sync_menus
-    call rc_cfg_save
-    call rc_repaint_now
+    call rc_toggle_cin
     jmp .out
 .k_snd:
-    xor byte [rc_sound], 1
-    call rc_sync_menus
-    call rc_cfg_save
+    call rc_toggle_snd
     jmp .out
 .k_esc:
     cmp byte [rc_sel_sq], 0FFh
@@ -580,15 +581,10 @@ rc_oncmd:
     call rc_toggle_invert
     jmp short .out
 .c_cin:
-    xor byte [rc_cinematics], 1
-    call rc_sync_menus
-    call rc_cfg_save
-    call rc_repaint_now
+    call rc_toggle_cin
     jmp short .out
 .c_snd:
-    xor byte [rc_sound], 1
-    call rc_sync_menus
-    call rc_cfg_save
+    call rc_toggle_snd
 .out:
     pop bx
     pop ax
@@ -663,6 +659,41 @@ rc_toggle_invert:
     call rc_cfg_save
     call rc_repaint_now
     ret
+
+; Battle cinematics and sound: the setting, its menu label, the saved file and
+; the control panel's button (callbacks: gfx lock held)
+rc_toggle_cin:
+    xor byte [rc_cinematics], 1
+    jmp short rc_toggle_done
+rc_toggle_snd:
+    xor byte [rc_sound], 1
+rc_toggle_done:
+    call rc_sync_menus
+    call rc_cfg_save
+    call rc_hud_now
+    ret
+
+; rc_do_button - act on control panel button AL (0..5)
+rc_do_button:
+    cmp al, 0
+    jne .b1
+    jmp rc_do_undo
+.b1:
+    cmp al, 1
+    jne .b2
+    jmp rc_new_game
+.b2:
+    cmp al, 2
+    je rc_toggle_cin
+    cmp al, 3
+    jne .b4
+    jmp rc_fs_toggle
+.b4:
+    cmp al, 4
+    jne .b5
+    jmp rc_toggle_invert
+.b5:
+    jmp rc_toggle_snd
 
 ; Sync dynamic toggle labels in the View menu
 rc_sync_menus:
@@ -1232,7 +1263,7 @@ rc_worker_redraw_battle:
     mov dx, ax
     add dx, [rc_bat_h]
     call rc_render_board_range
-    call rc_draw_hud
+    call rc_draw_stage_title
     call OSAPI_WM_CLIP_CLEAR
 .unlk:
     call OSAPI_GFX_UNLOCK
@@ -1528,6 +1559,17 @@ RC_WORD rc_bw
 RC_WORD rc_bh
 RC_WORD rc_hud_x
 RC_WORD rc_hud_w
+RC_WORD rc_h_por_y                  ; control panel layout (rc_hud_layout)
+RC_WORD rc_h_por_h
+RC_WORD rc_h_horiz
+RC_WORD rc_h_info_y
+RC_WORD rc_h_log_y
+RC_WORD rc_h_log_h
+RC_WORD rc_h_btn_y
+RC_WORD rc_hb_px
+RC_WORD rc_hb_py
+RC_BYTE rc_hbf_ink
+RC_BUF  rc_lr, RC_LOG_MAX * 4
 RC_WORD rc_aspect_q8
 RC_WORD rc_top_y
 RC_WORD rc_bot_y
