@@ -1384,6 +1384,9 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                      'space), db 0, dw x 3 its P - written by every save, CONTINUE resumes there'),
     ('run_pods', 30, 'THE SYSTEM\'S PODS (RR_ABI 104, REGULUS-SPEC 19.10.5): 6 x (db tloot (0 free), '
                      'db POI | PODF_IN, db tsrc, dw tseed) - rrship.pods_sync; cleared by a lane'),
+    ('run_facts', 48, 'THE FACTS of the systems seen (RR_ABI 110, REGULUS-SPEC 21.14): 32 x db SUPPLY '
+                      '(stations, jump fuel, services) then 16 x db two HAZARD nibbles - rrship.node_facts, '
+                      'facts_get, facts_put; NAV stamps them'),
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),
 ]
@@ -1442,7 +1445,14 @@ def new_run(gseed):
     cb = galaxy_bytes(g)
     b[run_at('run_nodes'):run_at('run_nodes') + 8 * n] = cb[:8 * n]
     b[run_at('run_names'):run_at('run_names') + 8 * n] = cb[8 * n:]
-    return g, bytes(b), system_bytes(generate(node_context(g, g['home'])))
+    rec = system_bytes(generate(node_context(g, g['home'])))
+    if RUN_V == 3:                  # (RR_ABI 110, 21.14) the home's FACTS
+        import rrship as SH_
+        fa = run_at('run_facts')
+        b[fa:fa + SH_.FACTS_BYTES] = SH_.facts_put(b[fa:fa + SH_.FACTS_BYTES], g['home'],
+                                                   SH_.node_facts(rec, bytes(SH_.STNREC_BYTES),
+                                                                  g['home'], True))
+    return g, bytes(b), rec
 
 
 # =====================================================================
@@ -2522,33 +2532,58 @@ def scan_fuel(t, c):
 # a byte 1..11 is a value of scan_values' vector, in decimal (k: index k-1);
 # SCAN_SPAN the stations' span, 'lo' or 'lo-hi'
 SCAN_SPAN = 0x10
-SCAN_TPL = ('STATIONS \x10  FUEL \x0b%  SALVAGE \x0a%',
+SCAN_TPL = ('STATIONS \x10  FUEL SOLD \x0b%  SALVAGE \x0a%',
             'REPAIR \x03%  REARM \x04%  OUTFIT \x05%  MARKET \x06%',
             'NEBULA \x07%  PULSAR \x08%  ROCK FIELD \x09%')
 
 
-def scan_values(g, i):
-    """-> scan_tier(tier) + [FUEL] for node i; the HOME's fuel and services 100."""
+# (21.14) THE FACTS in the same vector: a value FACT_OUT.. is a WORD, and the
+# template's '%' after it is skipped - 'FUEL SOLD YES', 'NEBULA NO', 'FUEL SOLD
+# OUT' (stocked, and the run has bought every lane of it)
+FACT_OUT, FACT_YES, FACT_NO = 0xFD, 0xFE, 0xFF
+FACT_WORDS = ('OUT', 'YES', 'NO')
+
+
+def scan_values(g, i, fact=None):
+    """-> scan_tier(tier) + [FUEL] for node i; the HOME's fuel and services
+    100. `fact`: the node's (supply, hazards) (rrship.facts_get) - then the
+    ACTUAL values (21.14): the stations' count, and YES / NO (OUT) words."""
     nd = g['nodes'][i]
     v = scan_tier(nd['tier']) + [scan_fuel(nd['tier'], nd['fuel'])]
     if i == g['home']:
         v[2:6] = [100] * 4
         v[10] = 100
+    if fact is not None:
+        sup, haz = fact
+        yn = lambda b: FACT_YES if b else FACT_NO
+        v[0] = v[1] = sup & 3
+        v[2:6] = [yn(sup & (0x10 << k)) for k in range(4)]
+        v[6:10] = [yn(haz & (1 << k)) for k in range(4)]
+        v[10] = (0, FACT_NO, FACT_YES, FACT_OUT)[(sup >> 2) & 3]
     return v
 
 
-def scan_lines(g, i):
-    """The three stat lines of node i's scan (21.11): SCAN_TPL expanded."""
-    v = scan_values(g, i)
+def scan_lines(g, i, fact=None):
+    """The three stat lines of node i's scan (21.11): SCAN_TPL expanded - the
+    forecast, or with `fact` what is there (21.14)."""
+    v = scan_values(g, i, fact)
     out = []
     for t in SCAN_TPL:
         o = ''
+        skip = False
         for ch in t:
             c = ord(ch)
+            if skip:
+                skip = False
+                continue
             if c == SCAN_SPAN:
                 o += '%d' % v[0] if v[0] == v[1] else '%d-%d' % (v[0], v[1])
             elif c < 32:
-                o += '%d' % v[c - 1]
+                if v[c - 1] >= FACT_OUT:
+                    o += FACT_WORDS[v[c - 1] - FACT_OUT]
+                    skip = True
+                else:
+                    o += '%d' % v[c - 1]
             else:
                 o += ch
         out.append(o)
@@ -2576,32 +2611,47 @@ def route_fuel(g, at, sel, jfuel):
 GM_INFO = 5             # the info lines under the map (21.11; 3 until GALVER 3)
 
 
-def node_info(g, visited, at, sel, jfuel=None, reach=FOG_SCAN_LANES):
+GM_SHORT = '  SHORT OF FUEL'     # (21.14) the way's line when the tank is short
+
+
+def node_info(g, visited, at, sel, jfuel=None, reach=FOG_SCAN_LANES, facts=None):
     """The GM_INFO info lines for the selection (REGULUS-SPEC 18.12, 21.11):
     the head (name, DANGER, the factions), the three stat lines, the way
     there. `jfuel`: a run's jump tank (the tanks counting, F1): the last
-    line of any other node ends '  JUMP FUEL c/h' - the route's cost, what
-    is held (route_fuel), drawn in the warning ink when it is SHORT
-    (18.20.1). `reach`: the scanner's (scan_reach)."""
-    out = _node_info(g, visited, at, sel, reach)
+    line of any other node ends GM_SHORT when the tank is short of the
+    route (route_fuel) - drawn in the warning ink (18.20.1, 21.14; the top
+    line says how many lanes the tank holds, gmap_top). `reach`: the
+    scanner's (scan_reach). `facts`: the run's run_facts (21.14) - HERE and
+    a VISITED node with a record show what is there, not the forecast."""
+    out = _node_info(g, visited, at, sel, reach, facts)
     rf = None if jfuel is None else route_fuel(g, at, sel, jfuel)
-    if rf is not None:
-        out[4] += '  JUMP FUEL %d/%d' % (rf[0], jfuel)
+    if rf is not None and rf[1]:
+        out[4] += GM_SHORT
     return out
 
 
-def _node_info(g, visited, at, sel, reach=FOG_SCAN_LANES):
+def node_fact(visited, at, sel, facts=None):
+    """(21.14) The facts the scan shows for sel, or None (the forecast): HERE
+    and a VISITED node, when the run has a record of it."""
+    if facts is None or (sel != at and sel not in visited):
+        return None
+    import rrship as SH_
+    return SH_.facts_get(facts, sel)
+
+
+def _node_info(g, visited, at, sel, reach=FOG_SCAN_LANES, facts=None):
     sc = scanned(g, visited, at, reach)
     L = next((l for a, b, l in g['lanes'] if {a, b} == {at, sel}), None)
     away = hops(g, at)[sel]
     toreg = hops(g, sel)[g['regulus']]
+    fa = node_fact(visited, at, sel, facts)
     if sel == at:
-        return [scan_head(g, sel)] + scan_lines(g, sel) + ['YOU ARE HERE  %d HOPS TO REGULUS' % toreg]
+        return [scan_head(g, sel)] + scan_lines(g, sel, fa) + ['YOU ARE HERE  %d HOPS TO REGULUS' % toreg]
     if sel in sc:
         last = (('LANE %d  %d S  %d HOPS TO REGULUS' % (L, lane_secs(L), toreg)) if L else
                 ('%s%d LANES AWAY  %d HOPS TO REGULUS' % ('VISITED  ' if sel in visited else '',
                                                          away, toreg)))
-        return [scan_head(g, sel)] + scan_lines(g, sel) + [last]
+        return [scan_head(g, sel)] + scan_lines(g, sel, fa) + [last]
     nm = 'REGULUS' if sel == g['regulus'] else 'UNSCANNED'
     return ['> %s  %d LANES AWAY' % (nm, away),
             'NO SCAN: BEYOND YOUR SCANNERS' if sel != g['regulus'] else 'THE GOAL', '', '',
@@ -2613,9 +2663,16 @@ def _node_info(g, visited, at, sel, reach=FOG_SCAN_LANES):
 GM_KEYS = ('right', 'left', 'down', 'up', 'tab')
 
 
-def gmap_top(g, at, jumps):
-    """The map's top line: the run's SEED (G-S15), where you are, lanes crossed."""
-    return 'GALAXY %04X  %s  JUMPS %d' % (g['seed'] & 0xFFFF, g['nodes'][at]['name'], jumps)
+def gmap_top(g, at, jumps, jfuel=None):
+    """The map's top line: the run's SEED (G-S15), where you are, lanes
+    crossed - and, `jfuel` a run's jump tank with the tanks counting, the
+    lanes it holds (21.14: '  FUEL FOR n LANES', a lane LANE_FUEL), the
+    number the way's 'n LANES AWAY' is held to."""
+    t = 'GALAXY %04X  %s  JUMPS %d' % (g['seed'] & 0xFFFF, g['nodes'][at]['name'], jumps)
+    if jfuel is not None:
+        n = jfuel // N.LANE_FUEL
+        t += '  FUEL FOR %d LANE%s' % (n, '' if n == 1 else 'S')
+    return t
 
 
 GMAP_FOOT = 'ARROWS LOOK  M SYSTEM  G BACK'
@@ -3407,14 +3464,15 @@ def selfcheck(nseeds=200, ngal=64):
     # bytes and the ARMOURY): the head's 26 bytes where they were, the saved
     # part 276 (RR_ABI 88: the ARMOURY's rounds), the whole 1,876 under RUN_MAX
     # (RR_ABI 104: the stations' records 36, the place and the system's pods - the saved part 362)
-    assert run_layout(3)[1] == 1962 <= RUN_MAX
+    # (RR_ABI 110: the facts of the systems seen, 48 - the saved part 410)
+    assert run_layout(3)[1] == 2010 <= RUN_MAX
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_stns', 'run_tflags', 'run_armoury',
-                                   'run_place', 'run_pods', 'run_nodes', 'run_lane',
+                                   'run_place', 'run_pods', 'run_facts', 'run_nodes', 'run_lane',
                                    'run_dstat')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284, 324, 332,
-                                                     362, 874, 1914]
+                                                     362, 410, 922, 1962]
     g, blk, rec = new_run(GAL_SEEDS[0])
-    assert len(blk) == run_at(RUN_KEPT) == 874 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
+    assert len(blk) == run_at(RUN_KEPT) == 922 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1
     # 9. the save (19.7, the slot file rrship's): a run saved in a slot loads
     #    back; any one byte changed refuses that slot alone; death pays once;

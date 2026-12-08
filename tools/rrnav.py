@@ -3532,7 +3532,14 @@ def emit_tick():
     # the stat lines' templates, the reach's terms (rrship's SENSOR by class,
     # the MASTHEAD's id)
     import rrgal as _G
+    # (21.14) NAV's alone: fa_stamp's services' odds (rrship.station_rec's
+    # order) and the YARD's word; SCR's: a FACT's first value byte
+    L.append('%ifndef NV_GSCAN')
+    rows('fa_odds', [_SH.STN_NUM['odds_' + k] for k in ('repair', 'rearm', 'outfit', 'market')], 'db', 4)
+    L.append("fa_s_yards: db '%s'" % _SH.YARD_WORD.decode())
+    L.append('%endif')
     L.append('%ifdef NV_GSCAN')
+    L.append('NV_GFACT           equ %d' % _G.FACT_OUT)
     L.append("nv_finit: db '%s '    ; (21.5) a list row's faction letter (7: none)" % FACTION_LETTERS)
     L.append('NV_GSMAX           equ %d' % _G.SCAN_REACH_MAX)
     L.append('NV_GSPAN           equ %d' % _G.SCAN_SPAN)

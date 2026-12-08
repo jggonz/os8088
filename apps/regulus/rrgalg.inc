@@ -90,7 +90,9 @@ rg_newrun:
     mov [RN + RRRN_VISITED], ax
     mov [RN + RRRN_VISITED + 2], dx
     mov dl, [G_HOME]
-    ; (falls into rg_node: the home system)
+    call rg_node                ; the home system, then its FACTS (21.14)
+    mov al, [RN + RRRN_GAL + 1]
+    jmp fa_stamp
 
 ; rg_node - DL = a node of the galaxy in the block: its system (rrgal.
 ; node_context) into RRST_SYS. Clobbers everything but DS, ES, BP

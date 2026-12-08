@@ -852,8 +852,9 @@ rr_main:
                                 ; ticks runs back to back, so each would have
                                 ; read the same keys (and a kernel call each)
 .tick:                          ; ---- one SIM TICK
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_HOST
-    jnz .hosted                 ; the host steps the simulation (RRMB_STEP)
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_HOST | RRDF_PAUSE
+    jnz .hosted                 ; the host steps the simulation (RRMB_STEP),
+                                ; or PAUSED: no tick (REGULUS-SPEC 19.12.2)
     call rr_tick1
 .hosted:
     dec byte [rr_n]
@@ -945,8 +946,11 @@ rr_run:
 rr_sndpt:
     cmp word [rr_sdue], 0
     je .x
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_PAUSE
+    jnz .no                     ; PAUSED (19.12.2): HUSHed, nothing keyed
     cmp byte [rr_slnv + RRS_S * 2], 0
     jne .go
+.no:
     mov word [rr_sdue], 0       ; nobody in S: the periods are nobody's (a
                                 ; poll must not find them owed for ever)
     ret
@@ -1560,6 +1564,8 @@ rr_setmode:
     mov ah, al
     xchg ah, [rr_dbg + RRDB_MODE]
     mov [rr_omode], ah          ; (the mode it leaves: RRMF_CKPT)
+    and byte [rr_dbg + RRDB_FLAGS], ~RRDF_PAUSE & 0FFh ; (no mode is entered
+                                ; paused: 19.12.2)
     mov bx, [rr_kc]             ; the key queue may change OWNER with the
     cmp bl, bh                  ; mode: a key any mode slot has read is
     jae .kc                     ; read (the new owner must not take the Esc
@@ -3189,7 +3195,7 @@ rr_svtab:
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
     dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch, rr_sv_sndcue, rr_sv_run
-    dw rr_sv_topic, rr_sv_tentry
+    dw rr_sv_topic, rr_sv_tentry, rr_sv_pause
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -4144,6 +4150,14 @@ rr_dwrite:
     call OSAPI_TOAST
 .x:
     ret
+rr_sv_pause:                    ; AL = 1 PAUSE, 0 resume (REGULUS-SPEC 19.12.2):
+    and byte [rr_dbg + RRDB_FLAGS], ~RRDF_PAUSE & 0FFh  ; RRDF_PAUSE, and the
+    or al, al                   ; voices off (SND's HUSH) - the frames go on
+    jz .x                       ; with no tick and no sound service
+    or byte [rr_dbg + RRDB_FLAGS], RRDF_PAUSE
+    jmp rr_hush
+.x:
+    ret
 rr_sv_key:                      ; the caller's next key of the queue, 0 none:
     xor bx, bx                  ; slots M3 and M4 have a place of their own in
     mov ax, [bp - 2]            ; it, every other caller M1's (REGULUS-SPEC
@@ -4791,6 +4805,7 @@ rr_mdock:                       ; screens draw the card themselves; nothing
     RR_ALLN                     ; ticks, and the keys are theirs (RRMF_KEYM3)
     db 0FFh
     db RRS_M3, RRV_M_FRAME
+    db RRS_M1, RRV_M_TICK       ; SHL's SCREEN KEYS: F2-F6, F9, F10 (19.12.2)
     db 0FFh
 rr_mhold:                       ; THE HOLD AND THE STATION (REGULUS-SPEC 19.13):
     db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, RRM_NAV, RRM_SCR
@@ -4798,6 +4813,7 @@ rr_mhold:                       ; THE HOLD AND THE STATION (REGULUS-SPEC 19.13):
     RR_OCC rr_mhold
     db 0FFh                     ; nothing else draws - a dialog's pause (the
     db RRS_M4, RRV_M_FRAME      ; owner) - and the keys are STN's (KEYM4)
+    db RRS_M1, RRV_M_TICK       ; (SHL's screen keys: F2-F6, F9, F10, 19.12.2)
     db RRS_V, RRV_V_HELD        ; ...and the COCKPIT kept true round them: a
     db 0FFh                     ; purchase's cells (STN's st_hud) on every
                                 ; page, the message line STN's (RR_ABI 82)
@@ -4808,6 +4824,7 @@ rr_mpanel:                      ; THE PANEL (REGULUS-SPEC 17.12): a text
     db RRS_M2, RRV_M_FRAME      ; object, or nothing - a planet's backdrop
     db RRS_W2, RRV_W2_DRAW      ; NAV's, RRSL_VPOI), nothing ticks, no HUD
     db RRS_V, RRV_V_PRESENT
+    db RRS_M1, RRV_M_TICK       ; (SHL's screen keys: F2-F6, F9, F10, 19.12.2)
     db 0FFh
 
 ; os88real.inc's list: every word below that holds a segment, and its bank

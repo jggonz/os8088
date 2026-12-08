@@ -37,6 +37,7 @@
 ; =============================================================================
     cpu 8086
 %include "rrabi.inc"
+%include "rrkeys.inc"             ; the typed keys' scancodes (REGULUS-SPEC 19.12.2)
 %include "rrsimeq.inc"          ; (FSS_*, and FS_PNAMES: the classes' names)
 %include "rrtopic.inc"          ; (the topics: TUTOR and STORY, the pages')
 
@@ -165,7 +166,10 @@ st_frame:
 .op1:
     mov [st_lmode], bl
     mov [st_gen], al
-    xor al, al
+    mov es, [rr_ctx + RRC_SCENE] ; (the foot answers a save made in THIS
+    xor al, al                  ; screen, never one held from the flight:
+    mov [es:RRSL + RRSL_NHOLD], al ; st_nsaid, 19.12.2)
+    mov [st_nsd], al
     cmp bl, RRMO_STATION
     jne .s
     inc ax
@@ -227,6 +231,7 @@ st_frame:
     jne .ty
     mov byte [st_arm], 1
 .ty:
+    call st_nsaid
     cmp byte [st_scr], ST_PAGES ; A TALK: its typing, every frame
     jne .x
     cmp byte [st_pgk], PGK_TALK
@@ -717,25 +722,35 @@ K_LT    equ 4Bh
 K_RT    equ 4Dh
 ; st_key - AX = a key (int 16h's)
 st_key:
+    cmp ah, RRKY_HELP           ; F1 is H in every screen of ours (19.12.2:
+    jne .h                      ; the tutorial; on a page, done)
+    mov ah, RRKY_HELP_2
+.h:
     cmp byte [st_scr], ST_PAGES ; (rrstnpg.inc)
     jne .q
     jmp st_kpg
 .q:
     cmp byte [st_popu], 0        ; (19.18.14) THE POPUP up: any key takes it
-    je .q1                      ; away; D and Esc do nothing else
-    push ax
-    call st_popclose
-    pop ax
-    cmp al, 27
+    je .q1                      ; away; Esc does nothing else, Enter SELLS
+    push ax                     ; on the station's SELL grid (19.12.2: the
+    call st_popclose            ; popup is its INFO) and is the close
+    pop ax                      ; on the inventory's tabs
+    cmp al, 13
+    jne .q0
+    cmp byte [st_scr], 0
     je .k
-    call st_popk
+    jmp st_sell
+.q0:
+    cmp al, 27
     je .k
 .q1:
     cmp byte [st_ask], 0        ; an eject's question is modal
     je .n
     jmp st_kask
 .n:
-    call st_popk                ; D or Enter: the popup (st_popopen says where)
+    cmp al, 13                  ; Enter on the inventory: the popup
+    jne .n1                     ; (st_popopen says where; SELL's grid
+    cmp byte [st_scr], 0        ; opens it in st_kstn)
     jne .n1
     jmp st_popopen
 .n1:
@@ -745,29 +760,9 @@ st_key:
 .k:
     ret
 
-; st_popk - AX = a key -> ZF set when it is the POPUP's key (19.18.14): D,
-; or Enter on the inventory (st_scr 0: its HOLD and PARTS tabs; the station's
-; SELL grid sells on Enter) - rrship.pop_opens
-st_popk:
-    cmp al, 13
-    jne .d
-    cmp byte [st_scr], 0
-    ret
-.d:
-    push ax
-    and al, 0DFh
-    cmp al, 'D'
-    pop ax
-    ret
-
 ; st_arrow - AX = a key -> AL = 'u', 'd', 'l', 'r' or 0
-st_arrow:
-    or al, al
-    jz .a
-    cmp al, 0E0h
-    jne .no
-.a:
-    mov al, 'u'
+st_arrow:                       ; (by SCANCODE: the keypad's with Num
+    mov al, 'u'                 ; Lock on too, 19.12.2)
     cmp ah, K_UP
     je .x
     mov al, 'd'
@@ -788,18 +783,12 @@ st_arrow:
 st_kinv:
     cmp al, 27
     je .cl
-    push ax
-    and al, 0DFh
-    cmp al, 'H'                 ; H: the tutorial, back to the hold
-    pop ax
+    cmp ah, RRKY_HELP_2          ; H (F1): the tutorial, back to the hold
     jne .nh
     mov ax, 1 << 8 | PGK_HELP
     jmp st_pgo
 .nh:
-    push ax
-    and al, 0DFh
-    cmp al, 'I'
-    pop ax
+    cmp ah, RRKY_HOLD
     je .cl
     cmp al, 9
     jne .nt
@@ -819,10 +808,7 @@ st_kinv:
 .nt:
     cmp byte [st_tab], 0
     jne .tk
-    push ax
-    and al, 0DFh
-    cmp al, 'E'
-    pop ax
+    cmp ah, RRKY_EJECT
     je .ej
     call st_arrow
     or al, al
@@ -860,12 +846,15 @@ st_kinv:
 .x:
     ret
 
-; st_kask - the eject's question: Y answers (and the second for mission
-; cargo and the pilot's own effects), anything else takes it back
+; st_kask - the eject's question: Y or Enter answers (and the second for
+; mission cargo and the pilot's own effects), anything else takes it back
+; (the one answer rule, 19.12.2)
 st_kask:
-    and al, 0DFh
-    cmp al, 'Y'
+    cmp al, 13
+    je .y
+    cmp ah, RRKY_YES
     jne .no
+.y:
     cmp byte [st_ask], 2
     je .go
     call st_cellget
@@ -1037,10 +1026,13 @@ st_kstn:
     mov byte [st_foc], 0
     mov al, [st_cur]
     call st_cell
-    jmp short .redo
+    jmp .redo
 .c1:
-    cmp al, 0Dh
-    jne .c2
+    cmp al, 0Dh                 ; Enter: the item's POPUP, whose own Enter
+    jne .c2                     ; sells (st_key; 19.12.2) - or, with none
+    call st_popopen             ; to show, the sale at once
+    cmp byte [st_popu], 0
+    jne .x
     jmp st_sell
 .c2:
     call st_arrow
@@ -1048,13 +1040,13 @@ st_kstn:
     jz .x
     jmp st_move
 .menu:
-    push ax                     ; H the tutorial, T the pilot's talk (the
-    and al, 0DFh                ; pages, back to the station)
+    push ax                     ; H (F1) the tutorial, T the pilot's talk
+    mov al, ah                  ; (the pages, back to the station)
     mov ah, PGK_HELP
-    cmp al, 'H'
+    cmp al, RRKY_HELP_2
     je .pg
     mov ah, PGK_TALK
-    cmp al, 'T'
+    cmp al, RRKY_TALK
     jne .np
     call st_tbg
 .pg:
@@ -6969,9 +6961,14 @@ st_foot:
     mov cx, 20
     mov al, AT_VAL
     call st_tclr
-    mov si, st_s_fpop           ; (19.18.14: the popup's own)
-    cmp byte [st_popu], 0
-    jne .f
+    mov si, st_s_fpop           ; (19.18.14: the popup's own; on SELL's
+    cmp byte [st_popu], 0       ; grid ENTER:SELL ESC:BACK, 19.12.2)
+    je .np
+    cmp byte [st_scr], 0
+    je .f
+    mov si, st_s_fsel2
+    jmp short .f
+.np:
     mov si, st_s_finv
     cmp byte [st_scr], 0
     jne .s
@@ -7011,14 +7008,17 @@ st_foot:
     mov si, st_s_ftake
 .f:
 st_foot1:                       ; (SI: the keys' line, centred)
+    mov al, AT_VAL
+st_foota:                       ; (...in attribute AL)
+    push ax
     push si
     call st_slen
     pop si
+    pop ax
     mov di, 20
     sub di, cx
     shr di, 1
     mov cx, 20
-    mov al, AT_VAL
     call st_tat
     mov bx, [st_ly]
     mov ax, [bx + LT_MX]
@@ -7026,6 +7026,39 @@ st_foot1:                       ; (SI: the keys' line, centred)
     mov cx, 20
     mov si, st_cfoot
     jmp st_tput
+
+; st_nsaid - a save SHL made while this screen is up (F10, F9: REGULUS-SPEC
+; 19.12.2 - the link's RRSL_NHOLD as it rises, raised by its held note)
+; said on the foot strip, in the note's words; the key line is back with the
+; next key that redraws the foot
+st_nsaid:
+    cmp byte [st_gone], 0
+    jne .x
+    mov bx, [rr_ctx + RRC_SCENE]
+    mov es, bx
+    mov al, [es:RRSL + RRSL_NHOLD]  ; (as it RISES: the hold stays the
+    xchg al, [st_nsd]               ; flight's, for its message line)
+    cmp al, [st_nsd]
+    jae .x
+    push ds
+    pop es
+    push ds
+    mov ds, bx
+    mov si, RRSI + RRSI_NOTET
+    mov di, st_db
+    mov cx, RRSI_NOTEN
+    cld
+    rep movsb
+    pop ds
+    mov [di], cl
+    mov cx, 20
+    mov al, AT_VAL
+    call st_tclr
+    mov si, st_db
+    mov al, AT_LAB              ; (the label's colour: the screen's answer)
+    jmp st_foota
+.x:
+    ret
 
 ; =============================================================================
 ; THE RIGHT THREE QUARTERS: the hold (the outline, its cells) or a tab's page
@@ -9923,11 +9956,11 @@ st_s_drep:  db 'REPAIR ALL ', 0
 st_s_dleave: db 'ENTER: LEAVE THE DOCK', 0
 st_s_nfs:   db 'NOT FOR SALE', 0
 st_s_sell:  db 'SELL ', 0
-st_s_finv:  db 'D:INFO E:EJECT I:OUT', 0
-st_s_fpar:  db 'D:INFO '
-st_s_ftab:  db 'TAB I:CLOSE', 0
+st_s_finv:  db 'ENTER:INFO E:EJECT', 0     ; (19.12.2: D is gone, Enter's
+st_s_fpar:  db 'ENTER:INFO '                ; the popup's - and on SELL's
+st_s_ftab:  db 'TAB I:OUT', 0               ; grid its own Enter sells)
 st_s_fstn:  db 'ENTER:CHOOSE ESC:OUT', 0
-st_s_fsell: db 'ENTER:SELL D:INFO', 0
+st_s_fsell: db 'ENTER:INFO ESC:MENU', 0
 st_mnames:  dw st_m0, st_m1, st_m2, st_m3, st_m7, st_m4, st_m5, st_m6
 st_m0:      db 'BUY', 0
 st_m1:      db 'SELL', 0
@@ -10052,7 +10085,8 @@ st_scr      equ st_gen + 1
 st_arm      equ st_scr + 1
 st_kany     equ st_arm + 1
 st_gone     equ st_kany + 1
-st_tab      equ st_gone + 1
+st_nsd      equ st_gone + 1     ; db the link's RRSL_NHOLD last frame (st_nsaid)
+st_tab      equ st_nsd + 1
 st_cur      equ st_tab + 1
 st_ask      equ st_cur + 1
 st_sel      equ st_ask + 1

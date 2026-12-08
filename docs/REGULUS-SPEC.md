@@ -9072,7 +9072,10 @@ cache.
 **What stays true in every flying mode** (`FLIGHT`, `DEMO`, `SYSTEM`,
 `JUMP`): SHL's FRAME is a stage, so F9 saves, F1..F8 change an option and
 say so in the NOTE, and Esc is SHL's; Shift+F10 is the spine's in every
-mode (18.17).
+mode (18.17). *(19.12.2: F2-F6 the options and SOUND, F8 and P PAUSE, a
+run's Esc LEAVE? Y/N; and the screens' rows MAP, DOCK, PANEL, HOLD and
+STATION run SHL's TICK verb after their owner's FRAME for F2-F6, F9 and
+F10.)*
 Run in `SYSTEM` and `JUMP` on the three machines (17.17). `MAP`, `DOCK` and
 `PANEL` tick nothing and have no SHL stage: their keys are the screens'
 (`RRMF_KEYM3`), Esc included, and a flight saved on leaving them is the
@@ -9234,17 +9237,19 @@ Clear Skies' convention (SPEC.md 88.13.5, 88.13.10) as far as it applies:
 the page shows every option with its key beside it; F9 (the save), F10
 (the run's SAVE NOW, 18.17) and Shift+F10 (the debugger, the spine's in
 every mode) are taken. Sound and music are not
-graphics options and have no key.
+graphics options and have no key. *(Amended by 19.12.2: F1 is HELP, the
+four options moved to F2-F5, SOUND took F6 and PAUSE F8; MUSIC still has
+no key. The table below is as amended.)*
 
 | key | option (5.3) | values | default |
 |---|---|---|---|
-| F1 | `RRO_ILACE`: BACKDROP INTERLACE (11.3.1) | OFF, ON | ON on Hercules, OFF on CGA, EGA and VGA |
-| F2 | `RRO_DUST`: STAR DUST | 16, 12 | 16 |
-| - | `RRO_SOUND`: SOUND | OFF, ON | ON |
+| F2 | `RRO_ILACE`: BACKDROP INTERLACE (11.3.1) | OFF, ON | ON on Hercules, OFF on CGA, EGA and VGA |
+| F3 | `RRO_DUST`: STAR DUST | 16, 12 | 16 |
+| F6 | `RRO_SOUND`: SOUND | OFF, ON | ON |
 | - | `RRO_MUSIC`: MUSIC | OFF, ON | ON |
-| F3 | `RRO_NOFACE`: PORTRAITS, COMMS (13.5) - the two portraits and the taunts; OFF, each well is a dark panel, drawn once when the option changes | ON, OFF (0 is ON) | ON |
-| F4 | `RRO_FACET`: FAST BACKDROPS - a nebula's blobs with fewer sides, a template kind's FAST ops (5.3, 11.7) | OFF, ON | ON on an 8088-class processor (`CPU_8086`), OFF on a 286 or later (5.3) |
-| F5-F8 | free: the next graphics options | | |
+| F4 | `RRO_NOFACE`: PORTRAITS, COMMS (13.5) - the two portraits and the taunts; OFF, each well is a dark panel, drawn once when the option changes | ON, OFF (0 is ON) | ON |
+| F5 | `RRO_FACET`: FAST BACKDROPS - a nebula's blobs with fewer sides, a template kind's FAST ops (5.3, 11.7) | OFF, ON | ON on an 8088-class processor (`CPU_8086`), OFF on a 286 or later (5.3) |
+| F1, F7, F8 | HELP, FRAMES A SECOND, PAUSE (19.12.2) | | |
 
 **In flight** (`FLIGHT`) an option's F key flips it through `RRSV_OPTSET`
 and says where it landed on the cockpit's message line - the NOTE (15.5),
@@ -15275,10 +15280,11 @@ head `STRANDED`, the first summary line `NO JUMP FUEL AT <node>  JUMPS n`
 spine's fence takes 1..6), paid as a death (`deaths` counted, 18.22's
 award). The front screen's box reads `LAST RUN: STRANDED`.
 
-**What the player sees before committing.** The GALAXY MAP's third info
-line for any node but here ends `  JUMP FUEL c/h` - the route's cost (a
-lane's for each lane of the shortest way, `rrgal.route_fuel`) and the tank
-- in the warning ink when the tank is short of it (`nv_ginfo`). The
+**What the player sees before committing.** The GALAXY MAP's top line
+ends `  FUEL FOR n LANES` - the tank in lanes - and its way's line for any
+node but here ends `  SHORT OF FUEL`, in the warning ink, when the tank is
+short of the shortest way (a lane's for each lane, `rrgal.route_fuel`;
+`nv_ginfo`; 21.14 - until `RR_ABI` 110 the line ended `  JUMP FUEL c/h`). The
 GATE's page (18.25.1) adds `IT TAKES 10 JUMP FUEL OF YOUR n.`, then `THE
 LAST LANE YOUR TANK HOLDS.` when the lane leaves less than a lane, or
 `YOU HAVE NOT THE JUMP FUEL: THE RING WILL NOT TAKE YOU.` (`gate_fuel_text`,
@@ -16928,8 +16934,8 @@ Hercules: 274 + 11 n, the hint at 318 (`L_T0`, `L_TP`, `L_HY`).
 The selected choice is drawn black on cyan (`SHA_SEL`), its arrows only
 where Left and Right do something (a live slot's first choice). The HINT
 ROW is `1-9 SLOT  D DELETE  O OPTIONS  ESC QUIT`, or a confirmation or a
-message in cyan: `DELETE SLOT 3?  Y DELETES  ANY KEY KEEPS` (40 cells, the
-CGA's width: H-S3's `ANY OTHER KEY` does not fit), `ABANDON THE RUN AT
+message in cyan: `DELETE SLOT 3?  Y DELETES  N KEEPS` (`ANY KEY KEEPS`
+until 19.12.2's one answer rule made Enter a yes), `ABANDON THE RUN AT
 NOMAR?  Y/N`, `SLOT 3 IS EMPTY`, `SLOT 3 DELETED`, `RUN ABANDONED  CROWNS
 +35`, `NO SYSTEM\APPDATA` or `RUN SAVE FAILED Enn` (`sh_rsmsg`); a message
 goes with the next key; `GENERATING...` once CONTINUE is taken.
@@ -18033,7 +18039,9 @@ record's 496 is held with it: `rrtext.py`). No interface moves:
 
 Flight's held letters stay Q, E, A, Z, X, F; the typed ones N, J, M, S, C,
 G, and now P, I, H - all listed for the keyboard rework. *(Superseded in
-part by 19.12.1: W, S, A, D, Ctrl held; X the scan.)*
+part by 19.12.1: W, S, A, D, Ctrl held; X the scan. And by 19.12.2: Y or
+Enter answers every question; Z is the routing and P a PAUSE; F10 saves in
+place in every screen of a run, the station's docked.)*
 
 #### 19.12.1 WASD: the throttle (2026-12-08; `RR_ABI` and `RR_SIMVER` unchanged)
 
@@ -18085,6 +18093,184 @@ and the bot see only the two held bits, which is why `RR_SIMVER` and
 *Cost (2026-12-08):* the spine +110 bytes of image (`rr_input`'s setting
 block, less `rr_keys`' X row of 4) and +2 of bss; FLT, NAV, SCR, SHL and STN
 0 (SCR's and SHL's are a compare's letter and three strings' letters).
+
+#### 19.12.2 The keymap, as answered (Q160-Q169; 2026-12-08, `RR_ABI` 111)
+
+The owner answered the keymap's ten questions (`docs/plans/REGULUS-KEYMAP.md`,
+REGULUS-OPEN-QUESTIONS Q160-Q169). This is the map as built; 19.12 and
+19.12.1 stand where this does not amend them. `RR_SIMVER` does not move: no
+simulation bit, no recorded event and no tick changed (a paused frame runs
+no tick at all, below).
+
+**The typed keys have a table: `apps/regulus/rrkeys.inc`.** One equate a
+command key, `RRKY_<NAME> equ <set-1 scancode>`, included by SHL, SCR and
+STN and compared against int 16h's AH - the SCANCODE, not the character.
+So a typed command key is a one-line change, and it answers with Ctrl, Alt
+or Shift held (Q169: Ctrl is the alt mount, and Ctrl+X arrives as AL 18h,
+AH 2Dh - the scancode is X's either way) and with Caps Lock on.
+`tools/rrtext.py` reads the same lines for the tutorial's `{NAME}` (its
+`TYPED` table is gone) and `tools/rrprobe.py` for the rows (`K["RRKY_*"]`,
+`rrprobe.keyname()` the emulator's name of a scancode). Two equates of one
+name with `_2` (`RRKY_HELP`, `RRKY_HELP_2`) are two keys for one command,
+listed `F1/H`. Esc, Enter, Tab and the arrows are not in it: they are the
+screens' grammar (rules 1-3 of the keymap document), never rebound.
+
+| key | where | does | was |
+|---|---|---|---|
+| F1 | every mode of a run (H too) | HELP: the tutorial pages | BACKDROP INTERLACE |
+| F2 F3 F4 F5 | everywhere SHL reads keys (below) | INTERLACE, STAR DUST, PORTRAITS, FAST BACKDROPS (15.7) | F1-F4 |
+| F6 | the same | SOUND on/off (`RRO_SOUND`: SND mutes every voice and plays nothing; on again, the mode's song from its top. MUSIC stays an OPTIONS page row) | free |
+| F7 | every mode | frames a second (13.2.1) | - |
+| F8, P | a flying mode | PAUSE (below) | free; P was the routing |
+| F9 | everywhere SHL reads keys | the flight's recording | flying modes and RESULT only |
+| F10 | every mode of a run | SAVE NOW, in place (below) | flying modes, the map, the dock screen |
+| Z | flying modes | power routing BAL -> SHD -> WPN (`EVT_ROUTE`) | P |
+| 1, 2 | flying modes | utility slot 1, 2 (`EVT_UTIL`) | U, V |
+| Esc | a RUN's flying modes | `LEAVE? Y/N` (below) | saved and left at once |
+| Y / Enter, N / Esc | every question | yes / no (below) | Y only; Enter and Esc on NEW RUN's |
+| arrows | every screen | by SCANCODE: the keypad's with Num Lock on too | AL tested on SCR's screens and STN's |
+| 1-9 | the title | a slot, by the TOP ROW's scancodes | the keypad's digits too: keypad Up was slot 8 |
+| Enter | HOLD, PARTS, SELL's grid | the item's POPUP; on SELL's grid, with the popup up, Enter SELLS | D opened it |
+| S | NEW RUN's hub | nothing (START is Enter on START RUN) | START |
+
+**PAUSE (Q161).** F8 or P in a flying mode (`FLIGHT`, `SYSTEM`, `JUMP`,
+`LANE`; not `DEMO`, whose any key is the title) asks the spine to pause
+(`RRSV_PAUSE` AL 1, a new service: `RR_ABI` 111). The spine sets
+`RRDF_PAUSE` (the debug block's flag 80h) and calls SND's `HUSH`. While it
+stands:
+
+- **the frame loop runs no TICK**: `RRDF_PAUSE` is tested where
+  `RRDF_HOST` is, so the frames go on at the rate's pace (the rate periods
+  are taken and spent each frame as ever) but no tick, no tick counter,
+  no recording record, no NAV tick. **Nothing bursts on resume**: the
+  periods a paused frame took are gone with it, exactly as a hosted
+  frame's are, so `RR_TICKCAP`'s catch-up starts from the first frame
+  after the resume. A recording holds the ticks either side and nothing
+  between: replayed, a paused flight is the same flight;
+- **the sound sleeps**: `rr_sndpt` drops the periods owed (the spine's
+  `rr_sdue`, as with no slot S), so after the HUSH no voice is keyed; on
+  the resume the next service starts from the song's place;
+- **the clocks stop with the ticks**: a run's clock (`RRRN_CLOCK`, SHL's
+  ticks between frames), the notes' time, NAV's and SCR's;
+- SHL holds `PAUSED` on the message line (`RRSL_NHOLD`);
+- **any typed key resumes** (P and F8 included) and does nothing else: SHL
+  takes it (`RRSV_PAUSE` AL 0, the note cleared), and SCR, whose stage is
+  before SHL's, reads no key in a paused frame, so the key that resumes
+  never scans, hails or opens a map. Held keys are not typed keys: a
+  throttle held through the pause flies on the first tick after it;
+- **a mode change clears it** (`rr_setmode`), so no screen, and no mode
+  entered by a request made before the pause, is ever paused.
+
+Screens are not paused because they tick nothing already; F8 and P do
+nothing in them. Cost: below.
+
+**LEAVE? Y/N (Q163, Q165).** Esc in a RUN's flying mode (not a console
+form's Esc, which NAV takes: `RRSP_HOLD`) PAUSES the flight as above and
+holds `LEAVE? Y/N` on the message line. **Y, Enter or a second Esc** leaves
+as Esc did before (the run saved, then the title: 18.22); **N or any other
+key** resumes the flight. A Skirmish's and `SYS`'s Esc is SETUP at once, as
+before: there is nothing to lose.
+
+**One answer rule (Q165).** Every question - the title's DELETE and
+ABANDON RUN, the hold's EJECT (and its second question), NEW RUN's BUY -
+takes **Y or Enter as yes and N, Esc or any other key as no** (SHL's
+`sh_yes`, STN's `st_kask`). The prompts say `Y/N`. **The one exception is
+LEAVE?, where Esc is YES**: Esc is what asked, so a second Esc is the
+player meaning it - the owner's *"have a second press of esc also be 'y'"*.
+No other question is asked by Esc.
+
+**THE F KEYS IN EVERY MODE OF A RUN (Q168): one handler.** The screens'
+rows (`MAP` - the galaxy map is `MAP` too - `DOCK`, `PANEL`, `HOLD`,
+`STATION`; STN's pages are `HOLD`) gain one stage, `M1.TICK` after the
+owner's FRAME: SHL's TICK verb, which was the demo's input alone, is in a
+mode that is not `DEMO` SHL's **screen keys** (`sh_skeys`). It reads the
+queue from M1's own place (6.2: every mode slot sees every key once; the
+owner still empties it) and takes:
+
+- **F2-F6** - the option flipped and its NOTE written (shown when the
+  flight is back);
+- **F9** - the flight's recording saved (`sh_save`), its answer the NOTE,
+  HELD (below);
+- **F10** - **the RUN saved in place** (`sh_rsave`, the routine SAVE NOW's
+  countdown ends in): the ship, where it is, and - at a station - DOCKED
+  (`RRRN_DOCK`, so CONTINUE opens the station again). The screen stays
+  where it is; the menu's place is not saved (the owner: *"you don't need
+  to save 'they were in this menu at this spot'"*). Outside a run the NOTE
+  says `NO RUN`. Docked, THE RECORD IS AHEAD OF THE FLIGHT (19.18.6), so
+  `sh_ship` copies FLT's hull, shield, energy, racks, flares and routing
+  into the record only while `RRRN_DOCK` is 0; the place it writes either
+  way - which also covers F10 in the docked start's first flying frames
+  (`RRRN_DOCK` is set by NEW RUN's set-up, so the perks' hull, flares and
+  tank in the record are never overwritten by FLT's bare class before
+  LEAVE applies them).
+
+**A save made in a screen ANSWERS ON THAT SCREEN.** SHL's answer is the
+NOTE, HELD (`RRSL_NHOLD` 1, `sh_nhold`). The screens draw no message line
+of their own, so each owner watches the link's `RRSL_NHOLD` RISE while it
+is up (`st_nsd`, `nv_msd`: last frame's value) and says the note in its
+own place: STN on the cockpit's foot strip, in the label colour, until a
+key redraws the key line (the hold, the station, the pages); SCR on the
+system map's foot line, until the map is left (`nv_msaid`). Entering
+either screen clears `RRSL_NHOLD`, so a note held from the flight is never
+taken for a save made there. The hold stays raised, so back in the flight
+the message line holds `RUN SAVED` for its time: SHL's flight keeps a held
+note through its re-entry when the way back set the video mode afresh. The
+galaxy map, the dock screen and the viewfinder leave it to the flight's
+message line.
+
+Until this, F10 on the map and on the dock screen went back to `SYSTEM`
+and saved there (SCR's `RRSL_SAVE`); that path is gone - the save is
+SHL's, in place, from every screen. `RRSL_SAVE` stays STN's LEAVE's.
+**F1** is the one F key a screen's owner takes, because it opens a screen:
+STN takes it as H (the hold, the station's menu, the pages - where H ends
+them); SCR on the map, the galaxy map, the dock screen and the viewfinder
+leaves to `SYSTEM` with the help OWED (`nv_khp`), and its first `SYSTEM`
+frame opens the pages as H would (`nv_khelp`, with H's refusals). **F7**
+is the spine's in every mode, as ever; **Shift+F10** too. **F10 in a
+LANE** is still refused (`SAVE AFTER THE LANE`): there are no screens in a
+lane. A Skirmish has no screens.
+
+**Typed flight keys by scancode (Q169).** `nv_ksys` (X C I H R M G, F1),
+`sh_flight` (Z, 1, 2, P, X in a Skirmish) and `sh_krank` compare
+scancodes, so each answers with Ctrl held (the alt mount firing). The
+screens' letters (the map's M G J, the galaxy's G M, the viewfinder's X C,
+the hold's E I H, the station's H T) went to scancodes with them: smaller
+than a character test after `and al, 0DFh`, and the same rule everywhere.
+The seed pages' hex digits are still characters (they are typed text) and
+refuse the keypad (AH 47h and up), so a keypad arrow with Num Lock on is an
+arrow on SETUP's `SYS` row and NEW RUN's hub.
+
+**The SELL grid's INFO (Q164).** D is gone. On the hold's HOLD and PARTS
+tabs Enter opens the item's popup and Enter closes it (unchanged, H-S
+19.18.14). On the station's SELL grid **Enter opens the popup too, and
+with it up Enter SELLS** (the popup's foot: `ENTER:SELL ESC:BACK`); Esc
+or another key closes it. Chosen over a SELL-grid-only info key because
+the grid is the hold's grid and should answer as it does, and because
+selling then takes the look first - two Enters, the second with the item's
+value on the glass. The feet: `ENTER:INFO E:EJECT` (HOLD), `ENTER:INFO TAB
+I:OUT` (PARTS), `TAB I:OUT` (SHIP), `ENTER:INFO ESC:MENU` (SELL), the
+popup's `ESC:CLOSE`. Mirrored by `rrship.POP_ENTER`, `pop_opens` and the
+feet; `t_regulus_stn` drives both.
+
+*Cost (2026-12-08, the build):* the spine +38 bytes of image (`RRSV_PAUSE`
+and its table word, the loop's and `rr_sndpt`'s tests, `rr_setmode`'s
+clear, three rows' `M1.TICK`), 0 of bss. SHL +139 of image (33,675 ->
+33,814, then 33,842 with the merged NEW RUN fix's +28: `sh_skeys`, `sh_rsnow`/`sh_rsave`'s split, the pause and LEAVE?,
+`sh_yes`, `sh_ship`'s docked test, a held note kept through the flight's
+re-entry, three strings; less the hub's S and second foot) and +1 of bss
+(`sh_lvq`): M1 idle 362 -> 222. SCR -7 (23,600
+-> 23,593: the help owed and the pause test, less F10's path and the
+letter tests) and +1 of bss (`nv_khp`); then +89 and +1 of bss
+(`nv_msd`) for the map's answer (`nv_msaid`, the entry's clear): 23,682,
+M3 idle 215 -> 131. STN +91 (38,336 -> 38,444 with the merged fix's +17:
+SELL's Enter through the popup, the foot's answer `st_nsaid`, less the
+letter tests) and +1 of bss (`st_nsd`): M4 idle 636 -> 527. M1 idle at
+the merged tip: 194. FLT, NAV, VID, R3D, SND 0 (W1 idle 15).
+The tutorial's two new lines (1/2, PAUSE) are +39 bytes of THE TOPIC
+STORE (17,342 -> 17,381), which crosses a KB: the launch claim reads 371 KB
++ the spine 19 = 390 KB (was 389), headroom 64 KB. The shell group packs
+62,519 bytes at the merged tip (was 62,319): 1,994 to a second read.
+`regulus360.img` 265 of 354 clusters.
 
 ### 19.13 Modes, the slot M4, the link (amends 2, 15.1, 17.21)
 
@@ -18485,7 +18671,10 @@ it). **The foot strip's key line** is `rrship.foot`: `E:EJECT TAB I:CLOSE`
 on the HOLD tab only, `TAB I:CLOSE` on SHIP and PARTS (nothing to eject
 there), the station's own two lines in the station. *(Since 19.18.14:
 `D:INFO E:EJECT I:OUT` on HOLD, `D:INFO TAB I:CLOSE` on PARTS, `ENTER:SELL
-D:INFO` on SELL's grid, `D OR ESC:CLOSE` while the popup is up.)*
+D:INFO` on SELL's grid, `D OR ESC:CLOSE` while the popup is up. Since
+19.12.2, D gone: `ENTER:INFO E:EJECT`, `ENTER:INFO TAB I:OUT`, `TAB I:OUT`,
+`ENTER:INFO ESC:MENU`, and `ESC:CLOSE` - on SELL's grid `ENTER:SELL
+ESC:BACK` - while it is up.)*
 
 #### 19.14.1 The tabs as built (the owner's "recommended set", 2026-12-07)
 
@@ -19585,7 +19774,8 @@ Enter: the key lines below are unchanged.
 
 **The panel** is 19.18.13's, word for word (`item_panel`, ctx `'inv'`: the
 rounds as a hold cell's, the last line `IN THE HOLD n`; in flight a good
-says its VALUE and no station's prices). **D or Esc closes it**; ANY OTHER
+says its VALUE and no station's prices). *(19.12.2: ENTER opens it, D is
+gone; on SELL's grid the popup's Enter SELLS.)* **D or Esc closes it**; ANY OTHER
 KEY closes it and then does what it does (an arrow moves the cursor, Tab
 changes tab, I closes the inventory) - so a cursor move with the popup up
 closes it rather than redrawing the cells under it (one key, no pixel
@@ -20912,10 +21102,10 @@ moved to line 5, `GM_FOOT`):
 | line | scanned (here, or in reach, or visited) | unscanned |
 |---|---|---|
 | 0 | `> NAME  DANGER d  PRIMARY[  ALSO SEC1[, SEC2]]` | `> UNSCANNED  n LANES AWAY` (`REGULUS` for the goal) |
-| 1 | `STATIONS lo[-hi]  FUEL f%  SALVAGE s%` | `NO SCAN: BEYOND YOUR SCANNERS` (`THE GOAL`) |
+| 1 | `STATIONS lo[-hi]  FUEL SOLD f%  SALVAGE s%` (21.14: `FUEL f%` until `RR_ABI` 110) | `NO SCAN: BEYOND YOUR SCANNERS` (`THE GOAL`) |
 | 2 | `REPAIR r%  REARM r%  OUTFIT o%  MARKET m%` | (blank) |
 | 3 | `NEBULA n%  PULSAR p%  ROCK FIELD k%` | (blank) |
-| 4 | `YOU ARE HERE`, `LANE L  s S`, or `[VISITED  ]n LANES AWAY` - then `m HOPS TO REGULUS` and, in a run with the tanks counting, `  JUMP FUEL c/h` (18.20.1) | `m HOPS TO REGULUS` and the fuel |
+| 4 | `YOU ARE HERE`, `LANE L  s S`, or `[VISITED  ]n LANES AWAY` - then `m HOPS TO REGULUS` and, in a run with the tanks counting and the tank short of the way, `  SHORT OF FUEL` (21.14; `  JUMP FUEL c/h` until `RR_ABI` 110) | `m HOPS TO REGULUS` and the fuel |
 
 **DANGER** is the tier the node rolled (21.5), 1..8 - honest, the number
 the generator uses. **Every percentage is a FORECAST worked out from the
@@ -21094,3 +21284,106 @@ with another meaning (`FUEL SOLD` would part them). On Hercules MartyPC's
 `fbuf` is 16 pixels left of the guest's x (MARTYPC-DEBUG.md): a capture
 reading `STEM CADUS` is the instrument, not the game - take Hercules
 captures by `vram`.
+
+**Closed by 21.14:** HERE's and VISITED's lines show the facts; `FUEL
+SOLD`; `JUMP FUEL c/h` is gone.
+
+### 21.14 THE FACTS OF A SYSTEM SEEN, `FUEL SOLD`, and the tank in lanes (`RR_ABI` 110; normative: `rrship.node_facts`, `facts_get`, `facts_put`; `rrgal.scan_values`, `scan_lines`, `node_fact`, `node_info`, `gmap_top`; NAV's `fa_stamp`, SCR's `nv_gfact`)
+
+The owner (2026-12-08), on 21.13's open items: *"Once you visit, yes,
+update to what is actually there"*; *"Yes to sold"*; and of `JUMP FUEL
+10/30`, *"we need to clarify what 10/30 means, or drop it."*
+
+**What "actual" means.** For HERE and every VISITED node the run holds a
+record of, the three stat lines show what the system IS, read off its own
+record when NAV was there, instead of 21.11's forecast:
+
+| line | forecast (scanned, not visited) | actual (HERE, VISITED) |
+|---|---|---|
+| 1 | `STATIONS 2-3  FUEL SOLD 51%  SALVAGE 67%` | `STATIONS 2  FUEL SOLD YES  SALVAGE NO` |
+| 2 | `REPAIR 100%  REARM 98%  OUTFIT 90%  MARKET 99%` | `REPAIR YES  REARM NO  OUTFIT YES  MARKET YES` |
+| 3 | `NEBULA 38%  PULSAR 3%  ROCK FIELD 16%` | `NEBULA YES  PULSAR NO  ROCK FIELD NO` |
+
+- STATIONS: the count of the record's stations (at most 3: no tier makes
+  more);
+- a SERVICE: YES when any station there offers it - `rrship.station_rec`'s
+  four draws, the home's first station everything, a YARD (19.18.12)
+  always a MARKET;
+- FUEL SOLD: `YES` a station there has jump fuel LEFT (its stock,
+  `station_jamt`, past the lanes the run has bought there, `fsold_get`);
+  `OUT` a station stocks it and the run has bought every lane; `NO` none
+  stocks it;
+- NEBULA a nebula POI; PULSAR the star's form (`scans_jammed`); ROCK
+  FIELD a belt with the rocks form; SALVAGE a belt or a wreck - a site
+  exists, worked or not (`RRFS_WORKED` is not consulted).
+
+**Time.** Only the jump fuel changes while a run lasts, and only by
+buying it at a dock. So the facts are "as you last saw it": NAV stamps a
+node at NEW RUN (the home), at every ARRIVAL (the stock as the sold table
+then stands) and at every LAUNCH from a dock (after whatever was bought
+there) - so HERE and the node left are exact. A visited node's fuel can
+only be wrong the other way: the sold table drops its OLDEST record when
+its 36 are full (19.18.10), that station has its stock back, and the map
+still says `OUT` until the next visit. A node VISITED with no record (none
+exists in a run started by this build) reads the forecast.
+
+**Why stored, not regenerated.** The generator is NAV's (slot M2) and a
+system costs 341k to 980k cycles - 71 to 205 ms on the 4.77 MHz 8088
+(18.16) - per selection step, in a module the map (SCR, M3) cannot call.
+A record taken where NAV already holds the system costs nothing at the
+step: `nv_gfact` reads two bytes.
+
+**The bytes.** `RRRN_FACTS`, 48 bytes in the RUN block's SAVED part,
+after `RRRN_PODS` (every `RRRN_*` after it 48 up; `RRRN_SIZE` 1962 ->
+2010): 32 x db SUPPLY - bits 0-1 the stations, 2-3 the jump fuel (`0` NO
+RECORD, 1 NO, 2 YES, 3 OUT), 4-7 REPAIR, REARM, OUTFIT, MARKET offered -
+then 16 x db two HAZARD nibbles (node 2k the low, 2k + 1 the high):
+NEBULA 1, PULSAR 2, ROCK FIELD 4, SALVAGE 8. The save's RUN part grows
+362 -> 410 bytes, of the slot record's 414 (`RRRS_V` 7 -> 8, `rrship.SL_VER`
+8: a save from an earlier build is refused, as the fence refuses any
+other version - the game is unreleased). STATE's idle 358 -> 310.
+
+**The words.** The scan's vector (`rrgal.scan_values`, SCR's `nv_gsv`)
+holds a FACT as a byte `FACT_OUT` (0FDh) + 0 `OUT`, + 1 `YES`, + 2 `NO`;
+the template's expander writes the word, marked a VALUE (21.11.1: bit 7),
+and skips the template's `%` after it - so the words exist once, in
+`SCAN_TPL`, for both readings.
+
+**`FUEL SOLD n%`** (A2): the forecast's `FUEL n%` - the chance a station
+there sells jump fuel - is `FUEL SOLD n%`, so it no longer reads as a
+quantity next to the tank. The widest line is unchanged by it (57 cells
+over 119 galaxies, the head).
+
+**`JUMP FUEL 10/30` is gone** (A3). Its two numbers were the shortest
+route's jump fuel (`LANE_FUEL` 10 a lane x the lanes away) and the tank:
+the first only restated `n LANES AWAY` in another unit. Now:
+
+- the TOP line, in a run with the tanks counting, ends `  FUEL FOR n
+  LANES` (`1 LANE`; `rrgal.gmap_top`): the tank in the unit the way's
+  line already uses, so `4 LANES AWAY` against `FUEL FOR 3 LANES` is
+  read at a glance (a lane is bought whole: n = tank // 10);
+- the WAY's line (line 4), for any node but here, ends `  SHORT OF FUEL`
+  when the tank cannot fly the shortest route, the whole line in the
+  warning ink - the words carry it on a 1bpp card, where the warning ink
+  is the text's. Within reach it says nothing more.
+
+**Bytes** (against the merged tree before it, `RR_ABI` 109): NAV 23,847 ->
+**24,234** (+387: `fa_stamp` 351 with `fa_lcg`, `fa_yard`; `fa_odds` 4,
+the word 5; the four calls), bss +3 (`fa_acc`); slot M2 idle 612 -> 222.
+SCR 23,600 -> **23,786** (+186: `nv_gfact` 85, the words, the expander's
+FACT, the top line's tank, the SHORT test in place of `JUMP FUEL c/h`'s);
+slot M3 stays 25 KB, idle 215 -> 29. STN, SHL, FLT unchanged in code.
+
+**Checks** (host): `t_regulus_galmod` (NAV's NEW RUN block, now with the
+home's facts, equals `rrgal.new_run` over 28 galaxies; the facts seen
+cover nebula, salvage, stations 2 and 3), `t_regulus_lanemod` (at every
+arrival the node arrived in and the node left hold `rrship.node_facts`
+of their records and the sold table; red arm: REARM's odds 0 in the
+image part the facts), `t_regulus_galmap` (the top line and the five
+lines with the facts stamped - a detour node VISITED with no record, a
+HERE whose stations were bought out before the stamp: `FUEL SOLD OUT`;
+red arms: a reference without `SHORT OF FUEL`, a reference of forecasts
+only), `t_regulus_save`, `rrship.py --selfcheck`, `rrgal.py --selfcheck`.
+The launch's stamp is the same routine at a fourth call site and has no
+row of its own (the host's `Run` flies no dock).
+

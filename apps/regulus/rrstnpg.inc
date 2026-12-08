@@ -677,10 +677,7 @@ st_kpg:
     jae st_pend
     jmp short .go
 .a:
-    push ax
-    and al, 0DFh
-    cmp al, 'H'
-    pop ax
+    cmp ah, RRKY_HELP_2          ; H (F1: st_key) done
     je st_pend
     call st_arrow
     mov ah, [st_pn]

@@ -196,6 +196,22 @@ def main():
               "if not, this row compares nothing")
         if rb:
             print("t_regulus_galmod: red arm: %s" % rb[0])
+    # (21.14) THE HOME'S FACTS: the block compared above holds them (fa_stamp
+    # at NEW RUN against rrship.node_facts) - what they covered
+    import rrship as SH
+    fa = G.run_at("run_facts")
+    seen = set()
+    for s_ in seeds:
+        g_, wb_, _ = G.new_run(s_)
+        f_ = SH.facts_get(wb_[fa:fa + SH.FACTS_BYTES], g_["home"])
+        seen.add(("fuel", (f_[0] >> 2) & 3))
+        seen |= {("haz", k) for k in range(4) if f_[1] >> k & 1}
+        seen.add(("st", f_[0] & 3))
+    check(("haz", 0) in seen and ("haz", 3) in seen and len([x for x in seen if x[0] == "st"]) >= 2,
+          "the home's FACTS (21.14) in the compared blocks: %s" % sorted(seen),
+          "the seeds exercise too little of fa_stamp")
+    # (a home's first station offers everything, so the services' draws are
+    # red-armed where they decide: t_regulus_lanemod's arrivals)
     print("t_regulus_galmod: %d galaxies and %d node systems compared in %.0f s"
           % (len(seeds) + len(HARD), nn, time.time() - t0))
     done("t_regulus_galmod")

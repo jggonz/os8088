@@ -30,6 +30,7 @@
 ; =============================================================================
     cpu 8086
 %include "rrabi.inc"
+%include "rrkeys.inc"             ; the typed keys' scancodes (REGULUS-SPEC 19.12.2)
 %include "rrsimeq.inc"
 %include "rrnavq.inc"
 
@@ -137,8 +138,16 @@ sc_frame:
     mov [nv_mst], al
     mov [nv_dst], al
     mov [nv_darm], al
+    cmp bl, RRMO_MAP            ; (the map's foot answers a save made ON it:
+    jne .k0                     ; a note held from the flight is not one -
+    mov es, [rr_ctx + RRC_SCENE] ; 19.12.2)
+    mov [es:RRSL + RRSL_NHOLD], al
+    mov [nv_msd], al
 .k0:
     mov byte [nv_kany], 0
+    mov es, [rr_ctx + RRC_SDS]  ; PAUSED (REGULUS-SPEC 19.12.2): no key is
+    test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_PAUSE ; ours - the one
+    jnz .kx                     ; that resumes is SHL's, and does nothing
 .k:
     RR_SVC RRSV_KEY             ; the keys that are not simulation (17.5)
     or ax, ax
@@ -147,18 +156,17 @@ sc_frame:
     inc word [nv_rep + NVR_KEYS]
     mov [nv_rep + NVR_LAST], ax
     mov bl, [nv_rep + NVR_MODE]
-    cmp ax, 4400h               ; F10 on a map or in the dock, in a run:
-    jne .k0b                    ; back to SYSTEM, whose first frame SHL
-    cmp bl, RRMO_MAP            ; saves in (the link's RRSL_SAVE, 18.22)
-    je .sv
-    cmp bl, RRMO_DOCK
-    jne .k0b
+    cmp ah, RRKY_HELP           ; F1 on a map, the dock screen or the
+    jne .k0b                    ; viewfinder (19.12.2): back to SYSTEM,
+    cmp bl, RRMO_MAP            ; the help OWED (nv_khp) to its first
+    jb .k0b                     ; frame - which opens the pages as H does.
+    cmp bl, RRMO_PANEL          ; (F10 is SHL's now, in place: the screens'
+    ja .k0b                     ; F keys, sh_skeys)
+    mov byte [nv_khp], 1
+    jne .sv
+    call nv_vclose
+    jmp short .k
 .sv:
-    mov es, [rr_ctx + RRC_STATE]
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
-    jz .k
-    mov es, [rr_ctx + RRC_SCENE]
-    mov byte [es:RRSL + RRSL_SAVE], 1
     mov al, RRMO_SYSTEM
     RR_SVC RRSV_MODEREQ
     jmp short .k
@@ -193,6 +201,7 @@ sc_frame:
     cmp bl, RRMO_MAP
     jne .f1
     call nv_fmap
+    call nv_msaid
     jmp short .x
 .f1:
     cmp bl, RRMO_DOCK
@@ -217,6 +226,12 @@ sc_frame:
 .go:
     cmp bl, RRMO_SYSTEM         ; a run's gate's RING: its lane (18.25)
     jne .g1
+    xor al, al                  ; (F1 on a screen: the help owed, 19.12.2)
+    xchg al, [nv_khp]
+    or al, al
+    jz .g0
+    call nv_khelp
+.g0:
     call nv_gring
     call nv_pods                ; THE PODS (H6): HERE, the pick-up
 .g1:
@@ -257,8 +272,10 @@ nv_rep      equ rr_image_end
 nv_now      equ nv_rep + NVR_SIZE   ; dw the frame's tick counter
 nv_lmode    equ nv_now + 2          ; db the mode at the last FRAME
 nv_kany     equ nv_lmode + 1        ; db a key this frame
+nv_khp      equ nv_kany + 1         ; db F1 on a screen: the help owed (19.12.2)
+nv_msd      equ nv_khp + 1          ; db the link's RRSL_NHOLD last frame (nv_msaid)
 ; THE SCREENS' bss (N6: rrnavp*.inc)
-nv_fmt      equ nv_kany + 1
+nv_fmt      equ nv_msd + 1
 nv_cpb      equ nv_fmt + 1
 nv_bsh      equ nv_cpb + 1
 nv_pink     equ nv_bsh + 1

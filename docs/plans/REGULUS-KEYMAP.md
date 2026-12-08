@@ -8,18 +8,22 @@ keymappings, and list them. Suggest what should stay the same, and what
 could change to make more sense. Cover the F-keys too."* And: *"X is likely
 for scan."*
 
-**Status.** WASD and X-for-scan are BUILT (REGULUS-SPEC 19.12.1). Everything
-else in this document is a PROPOSAL: nothing beyond those two moves until
-the owner has read it. The hard choices are questions Q160-Q169 in
-`docs/plans/REGULUS-OPEN-QUESTIONS.md`, each with a recommendation.
+**Status.** WASD and X-for-scan are BUILT (REGULUS-SPEC 19.12.1). **The
+owner answered Q160-Q169 the same day and the whole map is BUILT**
+(REGULUS-SPEC 19.12.2, `RR_ABI` 111): section 1 is the map as built,
+section 4's migration (`apps/regulus/rrkeys.inc`) is done, and section 8
+lists what the answers moved. Sections 5 and 6 are the AUDIT of the tip
+BEFORE WASD and stay as they were, as the record of where the map came
+from; the answers are in `docs/plans/REGULUS-OPEN-QUESTIONS.md`.
 
-Pictures: `docs/plans/` carries no images; the two keyboard pictures
-(today's map and the proposed one on an IBM 83-key layout) were rendered
-beside the session's copy of this file and handed over with it.
+Pictures: `docs/plans/` carries no images; the keyboard pictures (the map
+before, the proposal, and the map as built on an IBM 83-key layout) were
+rendered beside the sessions' copies of this file and handed over with
+them.
 
 ---
 
-## 1. The proposed map, on one screen
+## 1. The map, on one screen (BUILT: REGULUS-SPEC 19.12.1, 19.12.2)
 
 Left hand on W A S D (pinky on Ctrl, thumb on Space); right hand on the
 numeric keypad's arrows. On the 83-key keyboard Ctrl is LEFT of A (where Caps
@@ -36,8 +40,8 @@ the far LEFT, so the left hand reaches them too.
 | **weapons, utilities** | Space | main gun (held) | keep |
 | | Ctrl | alt mount (held) | keep (X dropped: X is the scan) |
 | | F | flare (held) | keep |
-| | 1 / 2 | utility slot 1 / 2 | CHANGE from U / V (Q162) |
-| | 3 | power routing BAL/SHD/WPN | CHANGE from P (Q162) |
+| | 1 / 2 | utility slot 1 / 2 | BUILT, from U / V (Q162) |
+| | Z | power routing BAL/SHD/WPN | BUILT, from P (Q162: the owner's Z, not 3) |
 | **targeting, scan** | Tab | next target; in nav mode the next point | keep |
 | | X | scan; again: in full; closes a scan | BUILT (was S) |
 | | C | hail / answer; closes a hail | keep |
@@ -49,24 +53,26 @@ the far LEFT, so the left hand reaches them too.
 | | G | galaxy map (G again: back) | keep |
 | **ship screens** | I | the hold and status (I again: back) | keep |
 | | T | the pilot's talk (station menu) | keep |
-| **system** (F keys) | F1 | HELP: the tutorial pages (H stays as a second key) | CHANGE (Q160) |
-| | F2-F5 | the four graphics options (interlace, dust, portraits, fast backdrops) | CHANGE from F1-F4 (Q160) |
-| | F6 | sound on/off (music follows its own option) | NEW (Q161) |
+| **system** (F keys) | F1 | HELP: the tutorial pages (H stays as a second key) | BUILT (Q160) |
+| | F2-F5 | the four graphics options (interlace, dust, portraits, fast backdrops) | BUILT, from F1-F4 (Q160) |
+| | F6 | sound on/off (`RRO_SOUND`; music follows its own option) | BUILT (Q161) |
 | | F7 | frames-a-second readout | keep |
-| | F8 | PAUSE | NEW (Q161) |
-| | F9 | save the flight's recording | keep |
-| | F10 | save the run now | keep |
+| | F8, P | PAUSE; any key resumes | BUILT (Q161: P too, the owner's) |
+| | F9 | save the flight's recording, in every mode of a run | BUILT (Q168) |
+| | F10 | save the run now, IN PLACE in every mode of a run (docked at a station) | BUILT (Q168) |
 | | Shift+F10 | the debugger (debug builds) | keep |
-| | Esc | back one level (Q163) | keep, with one confirm |
-| **every screen** | arrows | move the cursor; Left/Right change a value | keep; read by SCANCODE (Q166) |
+| | Esc | back one level; a run's flight: `LEAVE? Y/N`, a second Esc yes | BUILT (Q163) |
+| **every screen** | arrows | move the cursor; Left/Right change a value | BUILT: read by SCANCODE (Q166) |
 | | Enter | act / confirm / next | keep |
 | | Esc | back one level | keep |
 | | Tab | next tab / page / panel | keep |
-| | Y / N | answer a question (Enter = Y, Esc = N too) | CHANGE: one rule (Q165) |
-| | D | INFO (the station's popup) | open: Q164 |
+| | Y / N | answer a question (Enter = Y, Esc = N too; Esc = Y at LEAVE?) | BUILT: one rule (Q165) |
+| | Enter | INFO (the popup) on HOLD, PARTS, SELL - on SELL the popup's Enter sells | BUILT: D gone (Q164) |
 
-Free after this map, for what comes next: Z, V, U, P, K, L, O (title only),
-4-0 in flight, F8's neighbour keys if PAUSE is not wanted.
+Free after this map, for what comes next: U, V, K, O and L (screens only),
+3-0 in flight. NEW RUN's hub lost S = START (Q167). Every typed command key
+is compared by SCANCODE (`rrkeys.inc`), so Ctrl held - the alt mount - no
+longer loses a scan, a hail or a salvage (Q169).
 
 ### The rules the map keeps everywhere
 
@@ -84,7 +90,8 @@ Free after this map, for what comes next: Z, V, U, P, K, L, O (title only),
    system map (Up/Down only; Left/Right do nothing - harmless).
 6. **F keys are the SYSTEM's**: help, options, sound, readouts, pause,
    saves, the debugger - never a flight action, so a stray F key never
-   fires anything.
+   fires anything. BUILT: they answer in every mode of a run (SHL's
+   `sh_skeys`, the screens' rows' `M1.TICK`), F1 by the screen's owner.
 7. **A held key is flight; a typed key is a screen.** The 16 bits of the
    input word are all held flight keys (and full); everything else is typed.
 
@@ -244,7 +251,19 @@ together at the bottom as today.
 
 ---
 
-## 4. Migration: what a rebinding touches
+## 4. Migration: what a rebinding touches (BUILT: `rrkeys.inc`)
+
+**As built (2026-12-08):** `apps/regulus/rrkeys.inc` holds every typed
+command key as `RRKY_<NAME> equ <set-1 scancode>` (`RRKY_<NAME>_2` a second
+key for the same command); SHL, SCR and STN include it and compare AH (the
+scancode) against it; `tools/rrtext.py` builds the tutorial's typed `{NAME}`
+from it (its hand-kept `TYPED` table is gone, `FIXED` keeps Esc and
+Shift+F10); `tools/rrprobe.py` reads it into `K` and `keyname()` turns a
+scancode into the emulator's key name for the rows. The cost came out
+smaller than the estimate below: a scancode compare is one byte longer
+than a letter's, but drops the `and al, 0DFh` before a run of them and the
+`push`/`pop` round each STN letter test. The text below is the proposal as
+written.
 
 **Held keys are table-driven already.** `rr_keys` (regulus.asm) is the one
 table, scancode -> input bit; `tools/rrtext.py` reads it out of the source
@@ -553,3 +572,30 @@ Recordings are by input WORD (the sim's action bits), not by key, so none
 regenerates and `RR_SIMVER`/`RR_ABI` do not move. A and D are settings:
 the spine presses W's or S's bit for the player at the class's own rate
 until the speed is reached, W or S is held, or a non-flying mode comes up.
+
+---
+
+## 8. What the answers moved (built, REGULUS-SPEC 19.12.2, `RR_ABI` 111)
+
+| key | before | after | whose |
+|---|---|---|---|
+| F1 | BACKDROP INTERLACE | HELP in every mode of a run (H too) | SCR `nv_ksys`, SCR's screens (help owed, `nv_khp`), STN `st_key` (as H) |
+| F2-F5 | DUST, PORTRAITS, FAST BACKDROPS, (free) | INTERLACE, DUST, PORTRAITS, FAST BACKDROPS | SHL `sh_otab` |
+| F6 | free | SOUND on/off | SHL `sh_otab` (`RRO_SOUND`) |
+| F8, P | free; P the routing | PAUSE: no tick, no sound service, `PAUSED`; any key resumes | SHL `sh_flight`, the spine (`RRSV_PAUSE`, `RRDF_PAUSE`) |
+| Z | free | the power routing | SHL `sh_flight`, `sh_krank` |
+| 1, 2 | the title's slots only | utility slots 1, 2 in flight (the title's slots too) | SHL `sh_flight` |
+| U, V | the utilities | free | - |
+| Esc (a run's flight) | saved and left | `LEAVE? Y/N`, paused; Y, Enter or Esc again leaves | SHL `sh_flight` |
+| Y, Enter / N, Esc | Y only (Enter/Esc on NEW RUN's buy) | yes / no at every question | SHL `sh_yes`, STN `st_kask` |
+| F2-F6, F9, F10 in a screen | nothing (F10: the map and the dock went back to SYSTEM to save) | the option, the recording, THE RUN SAVED IN PLACE | SHL `sh_skeys` (the screens' rows' `M1.TICK`) |
+| arrows (Num Lock on) | ignored on SCR's screens and STN's; keypad Up = slot 8 on the title | arrows everywhere; the title's slots the top row's | SCR, STN `st_arrow`, SHL `sh_tkey`, `sh_hexkey` |
+| D (HOLD, PARTS, SELL) | the popup | nothing: Enter opens it; on SELL the popup's Enter sells | STN `st_key`, `st_kstn` |
+| S (NEW RUN's hub) | START | nothing (Enter on START RUN) | SHL `nr_khub` |
+| X C R I H M G in SYSTEM, Z 1 2 P | the character (lost with Ctrl held) | the SCANCODE (Ctrl held too) | SCR, SHL, `rrkeys.inc` |
+
+
+**What it cost (the build):** the spine +38 bytes, SHL +139 (M1 idle 362 ->
+222), SCR -7, STN +11, FLT and NAV 0 - REGULUS-SPEC 19.12.2 itemises it. The
+proposal's estimates above were per key; most of SHL's bytes are the two
+things the proposal left to design, PAUSE and the screens' F keys.

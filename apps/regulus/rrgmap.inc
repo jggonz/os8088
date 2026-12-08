@@ -40,7 +40,10 @@ nv_s_gunsc: db 'UNSCANNED', 0
 nv_s_ggoal: db 'THE GOAL', 0
 nv_s_gnosc: db 'NO SCAN: BEYOND YOUR SCANNERS', 0
 nv_s_gflk:  db 'ARROWS LOOK  M SYSTEM  G BACK', 0
-nv_s_gfuel: db '  JUMP FUEL ', 0     ; (F1) the route's and the tank's
+nv_s_gffor: db '  FUEL FOR ', 0      ; (21.14) the top line: the tank in lanes
+nv_s_glns:  db ' LANES', 0
+nv_s_gshort: db '  SHORT OF FUEL', 0 ; (21.14) the way's line, the tank short
+nv_s_gfw:   db 'OUT', 0, 'YES', 0, 'NO', 0  ; (21.14) a FACT's words
 nv_g_star:  db -3,0, -2,0, -1,0, 0,0, 1,0, 2,0, 3,0, 0,-3, 0,-2, 0,-1, 0,1, 0,2, 0,3
             db -2,-2, 2,-2, -2,2, 2,2, -1,-1, 1,-1, -1,1, 1,1, 80h
 nv_g_pls:   db -1,0, 0,0, 1,0, 0,-1, 0,1, 80h
@@ -800,6 +803,28 @@ nv_gtop:
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [es:GM_RUN + RRRN_JUMPS]
     call nv_gcatd
+    mov es, [rr_ctx + RRC_STATE]    ; (21.14) A RUN'S TANK, in lanes: FUEL
+    test byte [es:NV + NVB_FLAGS], NVF_FUEL ; FOR n LANES (rrgal.gmap_top)
+    jz .t
+    mov al, [es:NV + NVB_JFUEL]
+    xor ah, ah
+    mov cl, NV_LANE_FUEL
+    div cl
+    xor ah, ah
+    push ax
+    mov si, nv_s_gffor
+    call nv_gcats
+    pop ax
+    push ax
+    call nv_gcatd
+    mov si, nv_s_glns
+    call nv_gcats
+    pop ax
+    dec ax
+    jnz .t
+    dec di                      ; (1 LANE)
+    mov [di], al
+.t:
     mov al, NVC_VAL
     mov bx, 2
     jmp nv_gtext
@@ -951,6 +976,7 @@ nv_ginfo:
     rep stosb
     mov [nv_gsv + 10], al
 .t:
+    call nv_gfact               ; (21.14) HERE or VISITED: what is there
     call nv_gl0
     mov byte [nv_gi], 0         ; THE THREE STAT LINES: nv_gstpl expanded
 .tl:
@@ -968,6 +994,17 @@ nv_ginfo:
     mov bl, al
     xor bh, bh
     mov al, [nv_gsv + bx - 1]
+    cmp al, NV_GFACT            ; (21.14) a FACT: its word, a value, and the
+    jb .tv                      ; template's '%' after it skipped
+    push si
+    sub al, NV_GFACT
+    mov si, nv_s_gfw
+    call nv_gnth
+    call nv_gcatv
+    pop si
+    inc si
+    jmp short .tc
+.tv:
     call .dec
     jmp short .tc
 .ts:
@@ -1050,37 +1087,25 @@ nv_ginfo:
     call nv_gcatd
     mov si, nv_s_ghops
     call nv_gcats
-    mov al, NVC_LAB             ; (F1, 18.20.1) A RUN'S: the route's JUMP
-    mov ah, [nv_gsel]           ; FUEL - LANE_FUEL a lane of the shortest
-    cmp ah, [nv_gat]            ; way - and what is held, the line in the
-    je .l3d                     ; warning ink when the tank is short
+    mov al, NVC_LAB             ; (F1, 18.20.1, 21.14) A RUN'S: the tank
+    mov ah, [nv_gsel]           ; short of the shortest way - LANE_FUEL a
+    cmp ah, [nv_gat]            ; lane - and the line is the warning's,
+    je .l3d                     ; with its words for a 1bpp card
     mov es, [rr_ctx + RRC_STATE]    ; (rrgal.node_info, route_fuel)
     test byte [es:NV + NVB_FLAGS], NVF_FUEL
     jz .l3d
     mov cl, [es:NV + NVB_JFUEL]
-    push ds
-    pop es
-    push cx
-    mov si, nv_s_gfuel
-    call nv_gcats
     mov ax, [nv_gaway]
-    mov cl, NV_LANE_FUEL
-    mul cl
-    push ax
-    call nv_gcatd
-    mov al, '/'
-    stosb
-    pop dx
-    pop ax
-    xor ah, ah
-    push ax
-    push dx
-    call nv_gcatd
-    pop dx
-    pop ax
-    cmp dx, ax
+    mov dl, NV_LANE_FUEL
+    mul dl
+    xor ch, ch
+    cmp ax, cx
     mov al, NVC_LAB
     jbe .l3d
+    push ds
+    pop es
+    mov si, nv_s_gshort
+    call nv_gcats
     mov al, NVC_HOT
 .l3d:
     mov ah, al
@@ -1096,6 +1121,60 @@ nv_ginfo:
 .dec:                           ; AL: in decimal at DI
     xor ah, ah
     jmp nv_sdec
+
+; nv_gfact - (21.14, rrgal.node_fact) the selection HERE or VISITED and
+; the run holding its FACTS (RRRN_FACTS): nv_gsv what is there, not the
+; forecast - the stations' count, and NV_GFACT + 1 (YES) or + 2 (NO) for each
+; service and hazard, the jump fuel + 0 (OUT: sold out) too
+nv_gfact:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [nv_gsel]
+    cmp al, [nv_gat]
+    je .y
+    call nv_gvis
+    jz .x
+.y:
+    mov bl, al
+    xor bh, bh
+    mov dl, [es:GM_RUN + RRRN_FACTS + bx]
+    test dl, 0Ch
+    jz .x
+    shr bx, 1
+    mov dh, [es:GM_RUN + RRRN_FACTS + RRFA_HAZ + bx]
+    jnc .f
+    mov cl, 4
+    shr dh, cl
+.f:
+    push ds
+    pop es
+    mov di, nv_gsv
+    mov al, dl
+    and al, 3
+    stosb                       ; the stations: lo = hi
+    stosb
+    mov bl, dl                  ; BL: REPAIR..MARKET, then the hazards
+    mov cl, 4
+    shr bl, cl
+    mov al, dh
+    shl al, cl
+    or bl, al
+    mov cx, 8
+.b:
+    mov al, NV_GFACT + 2
+    shr bl, 1
+    jnc .s
+    dec ax
+.s:
+    stosb
+    loop .b
+    mov al, dl                  ; the fuel: 1 NO, 2 YES, 3 OUT
+    shr al, 1
+    shr al, 1
+    and al, 3
+    neg al
+    stosb
+.x:
+    ret
 
 ; nv_gln - AL = an info line (0..4), AH = its ink: nv_gtb drawn there, then
 ; nv_gl0. nv_gl0 - DI -> nv_gtb, emptied; ES = DS
@@ -1309,11 +1388,9 @@ nv_gstep:
 nv_kgal:
     cmp al, 27
     je .stay
-    mov bl, al
-    and bl, 0DFh
-    cmp bl, 'G'
+    cmp ah, RRKY_GALAXY
     je .stay
-    cmp bl, 'M'
+    cmp ah, RRKY_MAP
     jne .mv
     mov byte [nv_gal], 0        ; the system map, whole, this frame
     mov byte [nv_mst], 0
@@ -1322,9 +1399,7 @@ nv_kgal:
     mov dh, 4
     cmp al, 9                   ; Tab
     je .st
-    or al, al
-    jnz .x
-    xor dh, dh
+    xor dh, dh                  ; (the arrows by SCANCODE: 19.12.2)
     cmp ah, 4Dh                 ; Right
     je .st
     inc dh
