@@ -218,7 +218,7 @@ nr_walk:
     inc ax
 .p:
     cmp al, NP_PERKS
-    jne .h
+    jne .x                          ; (PILOT, or the HUB after PERKS)
     push ax
     mov dx, RRCK_PERKS0 << 8 | RRCK_PERKSN
     call nr_anybuy
@@ -789,8 +789,9 @@ nr_fit:
     clc
     ret
 
-; nr_cur - AL = the entry under the cursor (a list page's)
+; nr_cur - AL = the entry under the cursor (a list page's). Clobbers BX CX
 nr_cur:
+    mov bl, [sh_npg]
     call nr_pgn
     mov al, [sh_ncur]
     add al, ch
