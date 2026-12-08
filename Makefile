@@ -23870,16 +23870,25 @@ $(RRPSTORE) $(RRGEN)/rrpstore.inc: $(RRART) ;
 # apps/regulus/art/scantext.txt, the package's last part, read into MODELS by
 # the spine at the door (rr_artld); its labels and equates are NAV's include
 RRTEXT := $(RRGEN)/rrtext.bin
-$(RRTEXT) $(RRGEN)/rrtext.inc: tools/rrtext.py tools/rrnav.py tools/rrgal.py apps/regulus/art/scantext.txt $(wildcard apps/regulus/art/topics/*.txt) | $(BUILD)
+# ONE RECIPE PER FILE SET, and each writes only its own set (--part): a
+# plain two-target rule runs its recipe once PER TARGET under -j, and with
+# both halves on one --emit two recipes rewrote rrtopic.inc at once while
+# rrshl.bin read it truncated ("RRTK_RATE undefined"). The portable idiom
+# (os88net.lzi above, not `&:`, which macOS's make 3.81 cannot parse): one
+# real target, its siblings an empty rule on it - and written AFTER it, so
+# newer (rrtext.py's order; no `touch`, which t_treesweep reads as a marker).
+$(RRTEXT): tools/rrtext.py tools/rrnav.py tools/rrgal.py apps/regulus/art/scantext.txt $(wildcard apps/regulus/art/topics/*.txt) | $(BUILD)
 	@mkdir -p $(RRGEN)
-	python3 tools/rrtext.py --emit $(RRGEN)
+	python3 tools/rrtext.py --emit $(RRGEN) --part text
+$(RRGEN)/rrtext.inc: $(RRTEXT) ;
 # THE TOPICS (REGULUS-SPEC 19.11, Wave H3): every text beyond flight's, a
 # part a subject out of apps/regulus/art/topics/, wrapped on the host and
 # read by the spine at a door into MODELS' topic window when a mode names it
 RRTOPICS := $(foreach i,1 2 3 4 5 6,$(RRGEN)/rrtopic$(i).bin)
-$(RRTOPICS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrtalkd.inc: $(RRGEN)/rrtext.inc $(wildcard apps/regulus/art/topics/*.txt) $(wildcard apps/regulus/art/talks/*.txt) tools/rrtalk.py tools/rrfac.py apps/regulus/regulus.asm tools/rrship.py
+$(RRGEN)/rrtopic.inc: $(RRGEN)/rrtext.inc tools/rrtext.py $(wildcard apps/regulus/art/topics/*.txt) $(wildcard apps/regulus/art/talks/*.txt) tools/rrtalk.py tools/rrfac.py apps/regulus/regulus.asm tools/rrship.py
 	@mkdir -p $(RRGEN)
-	python3 tools/rrtext.py --emit $(RRGEN)
+	python3 tools/rrtext.py --emit $(RRGEN) --part topics
+$(RRTOPICS) $(RRGEN)/rrtalkd.inc: $(RRGEN)/rrtopic.inc ;
 $(RRGEN)/rrtexteq.inc: $(RRGEN)/rrtext.inc
 	grep -E '^[A-Za-z_0-9]+ equ ' $< > $@
 # THE PROPS (REGULUS-SPEC 11.6, Wave N7): every model under
