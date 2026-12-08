@@ -22,10 +22,14 @@ neighbours stock no jump fuel - every station there a pirate's):
      record's tanks into NAV's block (EVT_REFIT's twelve bytes);
   6. NO JUMP FUEL: the jump tank poked to 5 and a gate's choice in the link
      (RRSL_LANE): no lane, the note NO JUMP FUEL;
-  7. STRANDED: the jump tank poked to 10 (one lane) and the lane to a
-     neighbour with no jump fuel for sale: the lane spent at its entry, and
-     at the arrival NAV's NVF_STRAND - SHL ends the run: RESULT, STRANDED,
-     NO JUMP FUEL AT <node>, the slot written STRANDED (state 6).
+  7. A LANE ON 20 to a neighbour with no jump fuel for sale: the lane
+     spent at its entry, the arrival NOT stranded (a lane still in the tank);
+  8. STRANDED BY THE STOCK (19.18.10, RR_SIMVER 37): HOME stocks jump fuel,
+     but every stocking station there is poked SOLD OUT in the run's
+     station records; the last lane home is spent at its entry, and at the
+     arrival NAV stamps the record (each station's byte 15 the lanes sold)
+     and sets NVF_STRAND - SHL ends the run: RESULT, STRANDED, the slot
+     written STRANDED (state 6).
 
 RFSHOTS=dir keeps the glass (the gauges falling, the refusals, the map's
 costs, the galaxy map's route fuel, the STRANDED page).
@@ -200,13 +204,27 @@ def one(tag, machine):
             check(False, "%s: the galaxy map" % tag)
         nv = map_jump_go(m, p, tag, sy, tgt)
         p.wait_ticks(4)
-        try:                            # (RRFU_SLOW is the FRAME's: the next
-            M.until(m, lambda mm: fuelx(mm, p)[3] & 2, "SLOW", guest=2.0)   # one's)
+        # RRFU_SLOW is the FRAME's, and the cell is a FRAME's scratch: FLT's
+        # FRAME (W1) writes FULL tanks and no LOW state into RRSX_SFUEL/FUELF
+        # every frame and NAV's (M2) puts the real ones over them before VID's
+        # HUD reads them (rr_msystem's row order). A look taken between the two
+        # reads 00 on a frame that publishes SLOW - which is what one read
+        # after the wait used to do, on VGA - so the instruments are the ones
+        # the wait SAW: a game that never publishes SLOW still reads 00
+        seen = []
+
+        def slow(mm):
+            fx = fuelx(mm, p)
+            if fx[3] & 2:
+                seen.append(fx)
+            return bool(seen)
+        try:
+            M.until(m, slow, "SLOW", guest=2.0)
         except M.MartyError:
             pass
         nt = RG.note(m, p)
         nv = NK.nav_now(m, p)
-        fx = fuelx(m, p)
+        fx = seen[0] if seen else fuelx(m, p)
         check(nv.mode == N.NM_AREA and nv.here == here and b"NO SUB FUEL" in nt and fx[3] & 2,
               "%s: J to %s on a tank one short (it costs %d): NAV mode %d here %d, the note %r, "
               "FUELF %02X (want AREA, refused NO SUB FUEL, RRFU_SLOW)"
@@ -246,15 +264,21 @@ def one(tag, machine):
         while m.read((seg << 4) + sel, 1)[0] > R.M_REFUEL:
             RD.stn_key(p, "ArrowUp", "to REFUEL")
         shot(m, tag, "f5-station-menu")
-        RD.stn_key(p, "Enter", "REFUEL")
+        RD.stn_key(p, "Enter", "REFUEL: its page (19.18.10)")
+        shot(m, tag, "f5-refuel-page")
+        RD.stn_key(p, "Enter", "buy what it filled")
         p.wait_ticks(4)
         shot(m, tag, "f5-refueled")
+        RD.stn_key(p, "Escape", "the menu")
         rb = RG.run_block(m, p)
         sh = R.run_ship(rb)
         q = pois[stn]
         first = next(i for i, x in enumerate(pois) if x["kind"] == N.K_STATION)
         stocks = R.station_jstock(sy["seed"], stn, sy.get("tier", 0), q["model"], q["faction"],
                                   stn == first)     # (the home's first: always)
+        if stocks:                                  # (its stock, 19.18.10)
+            jt = min(jt, 10 + R.LANE_FUEL * R.station_jamt(sy["seed"], stn, sy.get("tier", 0),
+                                                           q["model"], q["faction"], stn == first))
         check(sh["sfuel"] == stk and sh["jfuel"] == (jt if stocks else 10),
               "%s: REFUEL at %s (%s): the record's tanks %d/%d (want %d/%d)"
               % (tag, q["name"], "stocks jump fuel" if stocks else "SUB ONLY", sh["jfuel"],
@@ -282,8 +306,9 @@ def one(tag, machine):
               "(want AREA, none, 5, NO JUMP FUEL)" % (tag, nv.mode, nv.llen, nv.jfuel, nt))
         p.wait_ticks(3)
         shot(m, tag, "f6-no-jump-fuel")
-        # 7. STRANDED
-        nv_poke(m, p, "JFUEL", 10)
+        # 7. A LANE WITH A LANE TO SPARE: the jump tank poked to 20, the lane
+        # to that neighbour (no jump fuel for sale there): not stranded
+        nv_poke(m, p, "JFUEL", 20)
         p.wait_ticks(2)
         m.write(sc + K["RRSL"] + K["RRSL_LANE"], bytes([to + 1]))
         try:
@@ -291,10 +316,47 @@ def one(tag, machine):
         except M.MartyError:
             pass
         nv = NK.nav_now(m, p)
+        check(nv.mode == N.NM_LANE and nv.jfuel == 10,
+              "%s: a lane on 20: NAV mode %d, the jump tank %d (want LANE, 10: spent at the "
+              "entry)" % (tag, nv.mode, nv.jfuel))
+        shot(m, tag, "f7-lane-out")
+        M.until(m, lambda mm: NK.nav_now(mm, p).mode not in (N.NM_LANE,), "the arrival", guest=60.0)
+        p.wait_ticks(30)
+        nv = NK.nav_now(m, p)
+        check(not nv.flags & N.NVF_STRAND and p.block()["mode"] != K["RRMO_RESULT"],
+              "%s: the arrival at %s with a lane in the tank: NAV flags %02X (want no STRAND)"
+              % (tag, g["nodes"][to]["name"], nv.flags))
+        # 8. STRANDED BY THE STOCK (19.18.10, RR_SIMVER 37): HOME stocks jump
+        # fuel, but every stocking station there is SOLD OUT in the run's
+        # station records - the last lane back home strands the run, and the
+        # arrival's record carries the lanes sold (byte 15, NAV's stamp)
+        hs = G.system_bytes(G.generate(G.node_context(g, home)))
+        hp = G.parse_record(hs)["pois"]
+        hfirst = next(i for i, x in enumerate(hp) if x["kind"] == N.K_STATION)
+        tb = RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_STNS"], R.STNREC_BYTES)
+        sold = {}
+        for i, x in enumerate(hp):
+            if x["kind"] == N.K_STATION:
+                a = R.station_jamt(struct.unpack_from("<H", hs, 10)[0], i, hs[13], x["model"],
+                                   x["faction"], i == hfirst)
+                if a:
+                    tb = R.stnrec_put(tb, home, i, sold=a)
+                    sold[i] = a
+        RG.state_poke(m, p, K["RRST_RUN"] + K["RRRN_STNS"], tb)
+        check(bool(sold) and R.sys_stocks(hs, True) and not R.sys_stocks(R.record_sold(hs, tb, home), True),
+              "%s: home stocks jump fuel %r, and is sold out by the records" % (tag, sold))
+        M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0 and NK.nav_now(mm, p).mode == N.NM_AREA,
+                "the drive to charge", guest=60.0)
+        m.write(sc + K["RRSL"] + K["RRSL_LANE"], bytes([home + 1]))
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_LANE"], "the lane home", 10.0)
+        except M.MartyError:
+            pass
+        nv = NK.nav_now(m, p)
         check(nv.mode == N.NM_LANE and nv.jfuel == 0,
               "%s: the last lane: NAV mode %d, the jump tank %d (want LANE, 0: spent at the "
               "entry)" % (tag, nv.mode, nv.jfuel))
-        shot(m, tag, "f7-last-lane")
+        shot(m, tag, "f8-last-lane")
         try:
             p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT: STRANDED", 60.0)
         except M.MartyError:
@@ -303,13 +365,16 @@ def one(tag, machine):
         d = p.block()
         nv = NK.nav_now(m, p)
         why, rec = RG.rrec(p)
-        name = g["nodes"][to]["name"]
+        name = g["nodes"][home]["name"]
         stt = rec[K["RRRS_STATE"]]
-        check(d["mode"] == K["RRMO_RESULT"] and nv.flags & N.NVF_STRAND and stt == R.SS_STRANDED,
-              "%s: the arrival at %s with no jump fuel for sale: mode %d, NAV flags %02X, the "
-              "slot's state %d (want RESULT, NVF_STRAND, STRANDED %d)"
-              % (tag, name, d["mode"], nv.flags, stt, R.SS_STRANDED))
-        shot(m, tag, "f8-stranded")
+        sysn = RG.state_read(m, p, K["RRST_SYS"], 512)
+        st15 = {i: sysn[16 + 16 * i + 15] for i in sold}
+        check(d["mode"] == K["RRMO_RESULT"] and nv.flags & N.NVF_STRAND and stt == R.SS_STRANDED
+              and st15 == sold,
+              "%s: the arrival home, its stations sold out: mode %d, NAV flags %02X, the slot's "
+              "state %d, the record's lanes sold %r (want RESULT, NVF_STRAND, STRANDED %d, %r)"
+              % (tag, d["mode"], nv.flags, stt, st15, R.SS_STRANDED, sold))
+        shot(m, tag, "f9-stranded-sold-out")
     if len(FAILS) == nf:
         print("regulusfuel: %s: full tanks at NEW RUN, NAV's instruments, a jump spent, NO SUB "
               "FUEL, the station's guard, REFUEL and its launch, NO JUMP FUEL, STRANDED" % tag,

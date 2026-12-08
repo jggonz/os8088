@@ -3033,7 +3033,8 @@ def emit_tick():
           ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH), ('NVRF_NOHELP', RF_NOHELP),
           ('NVRF_NOJFUEL', RF_NOJFUEL),
           ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),
-          ('NVF_STRAND', NVF_STRAND), ('NV_LANE_FUEL', LANE_FUEL),
+          ('NVF_STRAND', NVF_STRAND), ('NV_LANE_FUEL', LANE_FUEL), ('NV_JREF', _SH.FUEL['jref']), ('NV_JHOME', _SH.FUEL['jhome']),
+          ('NV_JMAX', _SH.FUEL['jmax']),
           ('NV_SUB_SH', _SH.FUEL['sub_sh']), ('NV_SUB_ADD', _SH.FUEL['sub_add']),
           ('NV_NCLASS', _SH.CLASS_N), ('NV_MREFINERY', __import__('rrgal').M_REFINERY),
           ('NV_FPIRATE', _SH.STN_NUM['pirate']),
@@ -3065,6 +3066,7 @@ def emit_tick():
     # the stations' jump-fuel odds by tier (rrship.FUEL, fu_stock)
     rows('nv_ftank', [v for k in range(_SH.CLASS_N) for v in (_SH.jtank_of(k), _SH.stank_of(k))], 'db', 16)
     rows('nv_jstock', list(_SH.FUEL['jstock']), 'db', 8)
+    rows('nv_jamt', list(_SH.FUEL['jamt']), 'db', 8)     # (19.18.10) its stock in lanes
     rows('nv_cosq', COS_Q)
     rows('nv_atan', ATAN_T, 'db', 16)
     rows('nv_ease', EASE)

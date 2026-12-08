@@ -465,9 +465,10 @@ def spine_load(img, S):
         sp.wr(MOD, im, bytes([0x55]) * R.SAVE_SIZE)     # (stale bytes: overwritten)
         try:
             sp.call(S["rr_rload"])
-        except Exception as e:                  # (a red arm's broken stack may
-            bad.append("%s: the load ran off: %s" % (what, e))  # run off the code)
-            continue
+        except (Exception, SystemExit) as e:    # (a red arm's broken stack may
+            bad.append("%s: the load ran off: %s" % (what, e))  # run off the code:
+            continue                            # Near.call reports a fault as
+                                                # SystemExit, not an Exception)
         fwhy = sp.rd(MOD, SDIR + K["RRSAV_WHY"], 1)[0]
         sw = list(sp.rd(MOD, SDIR + K["RRSAV_SW"], 9))
         got = sp.rd(MOD, im, R.SAVE_SIZE)
@@ -889,7 +890,7 @@ def main():
     red[i] = 0x90
     try:                                # (the unbalanced RET lands in the
         rb = spine_load(bytes(red), SS)  # package header: its bytes run as
-    except UcError as e:                # code and may fault - the load broke
+    except (UcError, SystemExit) as e:  # code and may fault - the load broke
         rb = ["the emulated load faulted: %s" % e]  # either way)
     check(bool(rb), "RED ARM: rr_sfence not keeping CX (rr_rload's slot counter) fails the "
           "load", "the load's walk over the nine slots is not tested - the row cannot fail")

@@ -2651,6 +2651,7 @@ speed) stays as it is.
 | A1-A3, A3u | as 10.6 and 11.8; **ARBALEST's pierce cap; the one-gauge-weapon rule** |
 | A4 | the PARTS screen: upgrades bought onto weapons and parts, **kits installed, swaps for the fee, the ARMOURY**; REARM |
 | **F1** (before shops) | **the two TANKS, their costs, buying both at stations, the stocking rule in `rrgal` (GENVER), the POI panel's and the gate's fuel lines, STRANDED** - and, until F2, an empty subspace tank refuses a jump except to a station in the same system (the soft-lock guard) |
+| **F1b** (BUILT, `RR_ABI` 83, SPEC 19.18.10) | **REFUEL's page** (how much of each fuel), **jump fuel's STOCK** (a station's lanes, it sells out; the stations' run records, which also keep the first docking's greeting), STRANDED reading the stock (`RR_SIMVER` 37) |
 | **F2** (after shops) | **the subspace ROLL: DRIFT and ADRIFT, DISTRESS with the beacon, the TANKER (a `TANKER` local object, STN's REFUEL row in space), the PIRATE and its fuel drop (needs pods, H6), the GAS CLOUD** |
 | the cockpit wave | **the shared gauge in the jump-charge field's place** |
 | A5, A6 | as 10.6 |

@@ -436,6 +436,9 @@ def one(tag, machine, form, lst):
             spoi = m.read(sc + K["RRSL"] + K["RRSL_STN"], 1)[0]
             lsvc = m.read(sc + K["RRSL"] + K["RRSL_SVC"], 1)[0]
             stn = RS.with_link(RS.sys_station(sysb, spoi, run[6], run[K["RRRN_GAL"] + 1]), lsvc)
+            stns = bytes(m.read(stb + K["RRST_RUN"] + K["RRRN_STNS"], RS.STNREC_BYTES))
+            inrun = m.read(stb + K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0] & K["RRSNF_RUN"]
+            stn = RS.with_sold(stn, RS.fsold_get(stns, run[6], stn['poi']) if inrun else 0)   # (19.18.10)
             sel = RS.M_SELL
             want = [t for t, *_ in RS.stn_panel(v, stn, sel, form)]
             check(st.panel() == want, "%s %s: the station's menu %r, rrship %r"
@@ -467,6 +470,12 @@ def one(tag, machine, form, lst):
                   % (tag, name, gcr, gs['hull'], gs['hdmg'], gs['brk'], cr, hl, sh2['hdmg'], sh2['brk']))
             v2 = RS.run_view(g)
             v2['gseed'], v2['jumps'], v2['kills'] = gseed, jumps, kills
+            W = RS.body_w(form)
+
+            def rows():
+                raw = st.bss("st_cpg", 2 * W * RS.BODY_ROWS[form])
+                return [raw[2 * W * r:2 * W * r + W].decode("latin-1") for r in range(RS.BODY_ROWS[form])]
+
             def mkey(code, what):       # a key's cost (st_key's entry to its return)
                 COSTS.append((tag, name, what, st.cycles_of(key_e, key_r, lambda: m.key(code))))
                 settle(p)
@@ -477,12 +486,29 @@ def one(tag, machine, form, lst):
                 want = [t for t, *_ in RS.stn_panel(v2, stn, k_, form)]
                 check(st.panel() == want and st.detail() == RS.stn_detail(v2, stn, k_, None, form),
                       "%s %s: %s's panel and line: %r %r" % (tag, name, key_, st.panel()[8:15], st.detail()))
-                if RS.stn_entry(v2, stn, k_)[0]:
+                if k_ == RS.M_REFUEL and RS.stn_entry(v2, stn, k_)[0]:
+                    # REFUEL's PAGE (19.18.10): its open, a step, the buy
+                    mkey("Enter", "REFUEL's page open")
+                    ja, sa = RS.refuel_fill(v2, stn)
+                    mkey("ArrowDown", "REFUEL's page, a tank")
+                    mkey("ArrowLeft", "REFUEL's page, a step")
+                    cu, ja, sa = RS.refuel_key(v2, stn, 1, ja, sa, 'l')
+                    rr = rows()
+                    want = [t for t, _ in RS.refuel_page(v2, stn, form, 1, ja, sa)]
+                    check(rr == want and st.detail() == RS.refuel_detail(v2, stn, form, 1, ja, sa),
+                          "%s %s: REFUEL's page %r %r, rrship %r" % (tag, name, rr[:7], st.detail(), want[:7]))
+                    shot(m, tag, "%s-4-station-refuel-page" % name)
+                    mkey("Enter", "REFUEL (a purchase)")
+                    w2 = RS.refuel_take(v2, stn, ja, sa)[0]
+                    NK.key(p, "Escape", "the menu")
+                    settle(p)
+                elif RS.stn_entry(v2, stn, k_)[0]:
                     mkey("Enter", "%s (a purchase)" % key_)
+                    w2 = RS.stn_take(v2, stn, k_)
                 else:
                     NK.key(p, "Enter", key_)
                     settle(p)
-                w2 = RS.stn_take(v2, stn, k_)
+                    w2 = RS.stn_take(v2, stn, k_)
                 g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
                 gs = RS.ship_unpack(g[26:26 + RS.SHIP_SIZE])
                 gv = (struct.unpack_from('<I', g, 66)[0], gs['ammo'], gs['rsv'], gs['flares'], gs['jfuel'],
@@ -513,11 +539,6 @@ def one(tag, machine, form, lst):
                                                              cr2))
                 NK.key(p, "Escape", "the menu")
             # OUTFIT AND BUY (19.18.5, 19.18.7): the pages, a cursor, a take
-            W = RS.body_w(form)
-
-            def rows():
-                raw = st.bss("st_cpg", 2 * W * RS.BODY_ROWS[form])
-                return [raw[2 * W * r:2 * W * r + W].decode("latin-1") for r in range(RS.BODY_ROWS[form])]
             g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
             v2 = RS.run_view(g)
             v2['gseed'], v2['jumps'], v2['kills'] = gseed, jumps, kills

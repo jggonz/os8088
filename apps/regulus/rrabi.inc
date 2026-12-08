@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 82          ; the spine refuses a module built with another
+RR_ABI          equ 83          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -275,6 +275,12 @@ RR_ABI          equ 82          ; the spine refuses a module built with another
                                 ; 19.18.9): RRV_V_HELD in the HOLD and STATION
                                 ; rows, STN writing the player's RRSI / RRSX
                                 ; cells from the ship record (st_hud)
+                                ; 83: REFUEL's page and jump fuel's STOCK
+                                ; (REGULUS-SPEC 19.18.10): RRRN_STNS (the
+                                ; reserved hooks' first 24 bytes), a station
+                                ; POI's byte 15 the lanes sold at the
+                                ; arrival (NAV's stamp; RR_SIMVER 37); the
+                                ; stations' run records RRRN_STNS (RRFS_*)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1768,7 +1774,16 @@ RRRN_INTRO      equ 71          ; db 0 done, 1 the tutorial due, 2 the story
 RRRN_HOLD       equ 72          ; 64: 32 cells x (db item, db count)
 RRRN_PERKS      equ 136         ; 4 (reserved, 0)
 RRRN_LOOT       equ 140         ; 64: 16 x (db node, item, count, flags)
-RRRN_HOOKS      equ 204         ; 32
+RRRN_STNS       equ 204         ; 24: THE STATIONS' RUN RECORDS (RR_ABI 83,
+                                ; REGULUS-SPEC 19.18.10; rrstnrec.inc): 12 x
+                                ; (db flags | node, db poi << 4 | jump-fuel
+                                ; lanes sold), filled from the first
+RRSTR_N         equ 12
+RRFS_LIVE       equ 80h         ; a record's flags: in use,
+RRFS_GREET      equ 40h         ;   the station has hailed the player,
+RRFS_SPARE      equ 20h         ;   free for a later per-station fact;
+RRFS_NODE       equ 1Fh         ;   the node, 0..31
+RRRN_HOOKS      equ 228         ; 8 (reserved)
 RRRN_ARMOURY    equ 236         ; 24: 8 x (db weapon or part id, db db its two
                                 ; upgrades) - an UPGRADED INSTANCE in the hold,
                                 ; items 240..247 (REGULUS-SPEC 12.7.5, A4)

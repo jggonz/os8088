@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 36          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 37          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -426,6 +426,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    cone, it hits) and PAIR; its MANTLE pressed
                         #    under a quarter shields; a kill pod's tloot
                         #    LOOT_KILL | the tier (rrship.kill_drop)
+                        # 37: JUMP FUEL'S STOCK (REGULUS-SPEC 19.18.10):
+                        #    the STRANDED test reads a station's stock
+                        #    (rrship.station_jamt) past the lanes sold
+                        #    there - its POI's byte 15, NAV's arrival
+                        #    stamp (record_sold), carried by EVT_SYSREC
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
