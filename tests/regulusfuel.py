@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """regulusfuel - Regulus Run's FUEL (the fuel wave F1; REGULUS-SPEC 13.3.2,
 17.8.1, 18.20.1, 19.18) on the emulated 5150 with CGA, a lone Hercules and
-an XT's VGA, a real run from NEW RUN in galaxy 0003 (whose home's two
-neighbours stock no jump fuel - every station there a pirate's):
+an XT's VGA, a real run from NEW RUN in galaxy 0005 (whose home has a
+neighbour stocking no jump fuel - GENVER 7, REGULUS-SPEC 21.10):
 
-  0. NEW RUN 0003 (typed on the seed page, debug mode) starts DOCKED with
+  0. NEW RUN 0005 (typed on the seed page, debug mode) starts DOCKED with
      FULL tanks: the record's RRSH_JFUEL / RRSH_SFUEL the WREN's (30, 40)
      and NAV's block the same, its capacities, NVF_FUEL, the home node;
   1. LEAVE: the cockpit's fuel instruments are NAV's (RRSX_JFUEL, JCAP,
@@ -65,7 +65,7 @@ from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
 FAILS = []
-GSEED = 0x0003
+GSEED = 0x0005
 NVO = S.nvb()
 
 
@@ -113,7 +113,7 @@ def new_run_typed(m, p, SH, tag):
     RG.title_new(m, p, SH, tag, "before NEW RUN")
     RG.nr_pages(m, p, "NEW RUN (the first choice)")
     p.wait_ticks(2)
-    for k in ("Digit0", "Digit0", "Digit0", "Digit3"):
+    for k in ["Digit" + c if c.isdigit() else "Key" + c for c in "%04X" % GSEED]:
         NK.key(p, k, "the seed's digit %s" % k)
     p.wait_ticks(2)
     NK.key(p, "Enter", "NEW RUN %04X -> fly" % GSEED)

@@ -55,7 +55,7 @@ slot X1: section 16), which is loaded only when it is asked for, and
 ## 2. Memory: slots and budgets
 
 Everything is granted **once, at launch**, as the parts standard's carve
-(SPEC.md 20.12): ten slots and five shared segments (and the topic store,
+(SPEC.md 20.12): nine slots (ten until `RR_ABI` 107) and five shared segments (and the topic store,
 19.11.2, the table's last row; the module cache's rows until `RR_ABI` 70),
 every one an `OP_ZERO` row of the spine's part table, so launch
 reads no part and a refusal costs no disk and is said in a toast. After
@@ -66,30 +66,53 @@ launch the game asks the kernel for no memory. Rows, in order:
 | 0 | slot **V** - `VID` (and its alternates VP, VIDC) | derived | `RRS_V` |
 | 1 | slot **W2** - world renderer (`R3D`, four builds) | derived | `RRS_W2` |
 | 2 | slot **X1** - `DBG`, in a DEBUG package only (16; 1KB, `OP_ZERO`'s least, in a release one) | derived | `RRS_X1` |
-| 3 | slot **X2** - `REC` (not built: 1KB, `OP_ZERO`'s least) | derived | `RRS_X2` |
-| 4 | slot **W1** - world simulation (`FLT`) - THE FLIGHT HALF's block (7.6) | derived | `RRS_W1` |
-| 5 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
-| 6 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
-| 7 | slot **M1** - mode module (`SHL`); at a door, the scratch a DELTA's base is read into (7.5) - THE SHELL HALF's block (7.6) | derived | `RRS_M1` |
-| 8 | slot **S** - `SND` | derived | `RRS_S` |
-| 9 | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
-| 10 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
-| 11 | SCENE | 2 | `RRSEG_SCENE` |
-| 12 | COMPOSE | 16 | `RRSEG_COMPOSE` |
-| 13 | TABLES | 8 | `RRSEG_TABLES` |
-| 14 | MODELS | 45 (37 until `RR_ABI` 99, 11.6.2) | `RRSEG_MODELS` |
-| 15..21 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 22 in a debug package (16). (Row 15 was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49) | - | - |
+| 3 | slot **W1** - world simulation (`FLT`) - THE FLIGHT HALF's block (7.6) | derived | `RRS_W1` |
+| 4 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
+| 5 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
+| 6 | slot **M1** - mode module (`SHL`); at a door, the scratch a DELTA's base is read into (7.5) - THE SHELL HALF's block (7.6) | derived | `RRS_M1` |
+| 7 | slot **S** - `SND` | derived | `RRS_S` |
+| 8 | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
+| 9 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
+| 10 | SCENE | 2 | `RRSEG_SCENE` |
+| 11 | COMPOSE | 16 | `RRSEG_COMPOSE` |
+| 12 | TABLES | 8 | `RRSEG_TABLES` |
+| 13 | MODELS | 45 (37 until `RR_ABI` 99, 11.6.2) | `RRSEG_MODELS` |
+| 14..20 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 21 in a debug package (16). (The first was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49) | - | - |
 | next two | THE GROUPS (7.6, `RR_ABI` 87), `OP_SEG, OP_LAZY \| OP_SELF`, PLAIN: the flight half (FLT, NAV, SCR as a delta against NAV, the TEXT, the ART) and the shell half (SHL, SND, STN, the PROPS, the four TOPICS), a read each. (Until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
 | next two | the cockpit composers (13.2.1), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into THE COMPOSER'S HOME at the door | - | - |
 | next | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
 | last | THE COMPOSER'S HOME (13.2.1, `RR_ABI` 87), `OP_SEG, OP_ZERO`: the larger composer and its bss | derived | `RR_CK_KB` |
 
-Slots M2, M3 and M4 are the last slots (numbers 7, 8 and 9) so that no
-other slot's number moved when each arrived; the shared segments follow the
+Slots M2, M3 and M4 are the last slots (numbers 6, 7 and 8; 7, 8 and 9
+until `RR_ABI` 107, below) so that no other slot's number moved when each
+arrived; the shared segments follow the
 slots in the part table (and moved a row each time: no module names a row).
 **Since `RR_ABI` 87 a slot's ROW is not its number**: the carve lays each
 group's slots side by side (7.6: W1 M2 M3, then M1 S M4), and the spine's
 `rr_srow` maps a slot to its row (`rrbudget.py`'s `CARVE`).
+
+**`RR_ABI` 107 (built as 104): slot X2 RETIRED** (Q69; the owner: *"unused 1kb is 1kb
+back - so worth doing."*). X2 was reserved at `RR_ABI` 1 for `REC`, a
+black-box recorder module; it was never built (the black box is FLT's ring
+and SHL's F9, 15.4) and cost `OP_ZERO`'s least, 1KB, of the launch claim
+for nothing. The slot, its carve row, `RRM_REC` (module id 7, now unused),
+`RRV_X2_TAP`, `RRDF_REC` (flag 4, now unused) and the spine's call of X2's
+tap are gone. **M2, M3 and M4 keep their NAMES and move down a number**
+(7, 8, 9 -> 6, 7, 8; `RR_NSLOT` 10 -> 9): a module carries its slot as
+`RRS_*`, the tools name slots by `SLOT_NAMES` and `CARVE`, and the debug
+block by `RR_NSLOT`, so renumbering is the change that leaves nothing
+behind it - keeping the numbers would have left a hole every slot table
+and loop would have to step over. The carve's rows after X1 move up one
+(the shared segments 9..13, the alternates from 14), and the debug block's
+`RRDB_SLOTID` moves 48 -> 46 with 55..57 spare, so nothing after the arrays
+moves (section 9). MEASURED, `make regulus`, the same tree before and
+after: **the launch claim 367 -> 366KB and claim + spine 385 -> 384KB of
+the 454KB ceiling, 70KB of headroom**; the spine's image 12,366 -> 12,310
+bytes (-56: the X2 tap's call and its flag, 47; a byte of each of the nine
+mode rows' occupants - a row names its modules BY SLOT NUMBER, `RR_NSLOT`
+bytes, and `RR_OCC` now fails the assembly on a row of the wrong length)
+and its bss 5,397 -> 5,387 (-10:
+the slot arrays a slot shorter). A debug package (`make regulusdebug`): 369KB.
 
 **`RR_ABI` 87** (7.6, 13.2.1): the launch claim **283 -> 297KB** and claim +
 spine **300 -> 314KB of the 454KB ceiling**, 140KB of headroom (MEASURED,
@@ -134,7 +157,8 @@ of time."* So no number in the layout is a budget somebody keeps:
   is the carve's own unit (an `OP_ZERO` row is whole KB), so the margin is
   the rounding and nothing more - 0 to 1,023 bytes, and an edit that
   crosses no KB line does not even reassemble the spine. A slot no module
-  is built for (X2) is 1KB, `OP_ZERO`'s least. `tools/rrbudget.py --emit`
+  is built for (X1 in a release package; X2 until it was retired, `RR_ABI`
+  104) is 1KB, `OP_ZERO`'s least. `tools/rrbudget.py --emit`
   reads the modules' headers and writes `build/rrgen/rrlayout.inc`
   (`RRS_*_KB`), only when it changes; **only the spine includes it**. No
   module may depend on its own slot's size (rule: a module reaches nothing
@@ -173,7 +197,7 @@ growth (220KB of them at `RR_ABI` 31, every one 30-40% idle; the re-tunes of
 
 ### 2.2 The table, and the memory map (`make regulus`, `RR_ABI` 34)
 
-*The tables below are `RR_ABI` 34's. Since then 11.3.3's true perspective
+*The tables below are `RR_ABI` 34's (slot X2 was retired at `RR_ABI` 107). Since then 11.3.3's true perspective
 grew R3D and `RR_ABI` 36 made it resident (7.4): today `make regulus`
 prints slot W2 35KB (R3DK 35,647 bytes, the largest), slots 140KB, the
 cache 38 + 1KB, and **a launch claim of 243KB + the spine's 10 = 253KB of
@@ -453,7 +477,7 @@ whichever module occupies the slot answers them.
 | S | `RRV_S_HUSH` 5 | - | every voice keyed off now: a gap the spine cannot service through follows (section 14.2) |
 | W1 | `RRV_W1_OPTS` 6 | - | the options record changed: apply it (5.4) |
 | S | `RRV_S_OPTS` 6 | - | the same, SND's |
-| X1, X2 | `RRV_X1_TAP`, `RRV_X2_TAP` 4 | AL = an `RRT_*`, AH = the stage (section 9) | - |
+| X1 | `RRV_X1_TAP` 4 | AL = an `RRT_*`, AH = the stage (section 9) | - |
 
 Every verb the frame loop calls also receives **DX = the tick counter (low
 word) and CX = the frame counter (low word)**.
@@ -2271,7 +2295,7 @@ slack (the group's end up to 511 bytes below the block's), holds the
 block's rows together in the carve (`CARVE`, the spine's `rr_srow`), the
 group's modules to the directory's rows that name its part, and its bytes
 to its block (until `RR_ABI` 91 to one read as well, 64,513 bytes: 7.6.6
-lifted that). **The carve's slot rows are reordered for it** (V, W2, X1, X2, then
+lifted that). **The carve's slot rows are reordered for it** (V, W2, X1 - and X2 until `RR_ABI` 107 - then
 W1 M2 M3, then M1 S M4): slot NUMBERS are unchanged (modules carry theirs),
 `rr_segs` maps a slot to its row through `rr_srow`.
 
@@ -2773,12 +2797,12 @@ window with no symbol map.
 | offset | field |
 |---|---|
 | 0 | db `'RRDB'` |
-| 4 `RRDB_ABI`, 5 `RRDB_MODE`, 6 `RRDB_FLAGS`, 7 `RRDB_ERR` | db; flags are `RRDF_BRACKET` 1, `RRDF_DBG` 2, `RRDF_REC` 4, `RRDF_PM` 8, `RRDF_HOST` 16, `RRDF_RESUME` 32 (a return door's loads: 7.4); the error is the last `RRE_*` |
+| 4 `RRDB_ABI`, 5 `RRDB_MODE`, 6 `RRDB_FLAGS`, 7 `RRDB_ERR` | db; flags are `RRDF_BRACKET` 1, `RRDF_DBG` 2, 4 unused (`RRDF_REC` until `RR_ABI` 107), `RRDF_PM` 8, `RRDF_HOST` 16, `RRDF_RESUME` 32 (a return door's loads: 7.4); the error is the last `RRE_*` |
 | 8 `RRDB_TICKS`, 12 `RRDB_FRAMES` | dd, since the bracket began |
 | 16 `RRDB_SPINE` | dw the spine's data segment |
 | 18 `RRDB_SEGS` | 5 x dw: STATE, SCENE, COMPOSE, TABLES, MODELS |
-| 28 `RRDB_SLOTSEG` | `RR_NSLOT` (10) x dw: a slot's data segment, 0 when empty |
-| 48 `RRDB_SLOTID` | 10 x db: its occupant's id |
+| 28 `RRDB_SLOTSEG` | `RR_NSLOT` (9) x dw: a slot's data segment, 0 when empty |
+| 46 `RRDB_SLOTID` | 9 x db: its occupant's id; 55..57 spare (`RR_ABI` 107: slot X2 retired, nothing after it moved) |
 | 58 `RRDB_FSXM` | db the mode, FFh outside the bracket |
 | 59 `RRDB_CROSS`, 60 `RRDB_NTICK` | db: crossings and ticks of the last frame |
 | 61 `RRDB_NMOD` | db rows of the module directory |
@@ -2790,7 +2814,8 @@ window with no symbol map.
 | 82 `RRDB_MDIR` | dw the module directory's offset (7.1) |
 
 (`RR_ABI` 17 renumbered everything from `RRDB_SLOTID` on for the ninth
-slot and `RR_ABI` 39 for the tenth; `rrabi.inc` fails the assembly when the
+slot and `RR_ABI` 39 for the tenth; `RR_ABI` 107 moved `RRDB_SLOTID` back
+two for the ninth again and left the rest; `rrabi.inc` fails the assembly when the
 arrays overlap the fields after them. Host tools read the offsets from
 `rrabi.inc`, never a number.)
 
@@ -2800,11 +2825,11 @@ sound service point has not yet taken (section 14.2). The hook adds to it;
 the service point zeroes it; a module reads it (`RR_SNDPOLL`) and never
 writes it.
 
-**Taps.** While slot X1 or X2 is occupied the loop calls their tap verb with
+**Taps.** While slot X1 is occupied the loop calls its tap verb with
 AL = `RRT_TICK_IN` 0, `RRT_TICK_OUT` 1, `RRT_STAGE` + i (2..) after the i'th
 frame stage, `RRT_FRAME_END` 15, and AH = the stage just run, `slot << 4 |
-verb`, after a stage (0 for the other taps). With both empty a tap is a test
-and a not-taken branch.
+verb`, after a stage (0 for the other taps). With X1 empty a tap is a test
+and a not-taken branch. (Slot X2's tap went with the slot, `RR_ABI` 107.)
 
 **The clock.** While X1 is occupied the spine TIMES the loop for it. The rate
 hook counts its periods into a word of its own, and `rr_clock` makes a 32-bit
@@ -2859,8 +2884,30 @@ return door when there is one), and the same from a shell.
 `make regulus` assembles the spine and each module separately, runs
 `tools/rrbudget.py`, and stitches `build/regulus.o88` with
 `tools/os88pkg.py --part`, compressed. `make regulusdisk` puts it on a disk
-of its own in the four geometries (`build/regulus{,720,120,360}.img`). The
-package is on demand: it is not in `all` and on no shipped disk.
+of its own in the four geometries (`build/regulus{,720,120,360}.img`).
+
+**The disks SHIP** (Q70, the owner, 2026-12-08: *"We won't merge until
+we're done (to integration), so it can be 'shipped' now."*): the four
+images are `$(SHIPIMGS)` members (`REGULUSIMG*`), so a plain `make` builds
+the game and every gate that walks the shipped images walks them
+(`t_image`, `t_diskverify`, `t_noovl`, `t_retired`, `t_stik`, `t_volsig`;
+`t_canary` and `t_blobruns` are about bootable volumes and do not list a
+data disk), `regulus` is off `apps/RETIRED.txt` (it was `local`), and
+`REGULUS.O88` rides the LIVE media in `REGULUS/` (`$(LIVEPKGARGS)`,
+Byteopoly's precedent, SPEC.md 80.6 - `t_livefull` requires every shipped
+package there). **The Setup catalog and the release zip** (Q121, the owner:
+*"We won't merge till its ready so you can fill these in"*): the release
+packer's inventory (`.claude/skills/release-os8088/mkzip.py`, `ITEMS`, group
+`progs`, required, `PROGRAMS/REGULUS/REGUL{144,120,720,360}.IMG`) names the
+four disks, and `tools/os88setupcat.py` reads that same inventory into each
+geometry's `SETUP.CAT` (the Makefile's `setup_catalog` lines list the images
+so they are built first), so Setup offers `Regulus Run` on all four Setup
+disks; Imager writes whole media and lists no per-program disk. **Not**: the
+everything floppies (`$(ALLAPPSARGS)`; the owner: *"No, this is going to be
+350ishk on its own"*) and the Install manual (*"We can fill in the manual
+when we get closer to release"*). The cost: about 40 s of serial build on a cold tree
+(`make regulus regulusdisk` from nothing, measured), none on a warm one;
+the fast tier walks four more data images.
 
 ## 11. SCENE and the renderer (R3D)
 
@@ -7792,7 +7839,8 @@ scan up, in the line's own colour. The readout's own `MSL!` (WARN) and
 7. `ENERGY LOW`, `TARGET SHIELDS DOWN`, `TARGET RUNNING`, `CONTACT FADING`.
 
 A note that runs out while the warning stands is not seen (its 24 frames
-pass under it); a COMM line keeps its own clock. **The line comes back
+pass under it); a COMM line keeps its own clock. (A breach's two notes,
+HULL BREACH and what it lost, 19.5.2, are both item 3.) **The line comes back
 without a redraw of anything else**: `TS_MSG` is keyed by its message (the
 NOTE's and a COMM's by their serials too), so when the warning goes, the key
 is the covered line's again and `vid_text` draws the cells that differ.
@@ -8904,7 +8952,7 @@ spine mode requests.
 | 9 | `PANEL` | - | `M3.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.PRESENT` | `KEYS`, `KEYM3` | `system`, not restarted (`combat` mid-fight) |
 
 **Occupants.** Rows 0-4 (a Skirmish's) name VID, FLT, R3D, SHL and SND and
-leave slots X1, X2, M2 and M3 as they are: a Skirmish never names NAV or
+leave slots X1, M2 and M3 as they are: a Skirmish never names NAV or
 its screens, so it never loads them and never runs a stage of them. Rows
 5-9 (a system's) name the same five, NAV in slot M2 and its screens (SCR,
 17.21) in slot M3. Every row names every module a flight
@@ -9979,7 +10027,7 @@ is binding; the figures are MEASURED where they say so.
 | the face | **one picture filling the content box**, the name and `PRESS ENTER` part of it; no button, no text drawn by the package | the brief: *"just a piece of art, and a key"* |
 | the model | Bounce Bonanza's window (the `bounce-bonanza` branch: its window section, numbered 142.26 there, and `tools/bzwinart.py`): pictures generated by a host program from the game's own assets, one blit each, a SHORT and a TALL aspect, the window a FIXED size (`OSAPI_WM_PREFER`, no `WF_SIZABLE`), `WF_OWNBG`, the art out of play's memory. **What differs**: Bounce's pictures are 1bpp everywhere and live in its shell PART (code and art, far-called); Regulus Run's VGA/EGA picture is **colour** (four planes, `OSAPI_GFX_BLITP`) and its pictures are DATA parts read into a claim of the window's, drawn by the spine | the owner asked for colour on the colour cards; the spine has no far-called shell part, and three data parts cost no code selector on kern_mega |
 | the keys | **Enter** and the Game menu's **Fly** as before; **a click** - a press and its release inside the content (`WC_ONMOUSEUP`) - is Enter | the brief: *"a key to enter the game"*; *"or a click"* |
-| the About | the slot (SPEC.md 12.2) as before: the About text, now WHITE on BLACK and the whole content (`rr_tface`), until a key or a click | kept; the black ground is the picture's |
+| the About | **the system's About CARD** (SPEC.md 12.2, 20.5.1: `os88ui_about`, as Minesweeper's - `OS88UI_ABOUT`, `OS88UI_NOBTN`, `OS88UI_ABPACK`), centred over the picture: `Regulus Run` / `A space combat game` / `for os8088` / - / `Contributed by Elendilon`; drawn by the slot's handler and again LAST by a paint while it is up, taken down by a key or a click (the paint puts the picture back) | the owner, Q143: *"Yes, about card to its normal spot. 'Contributed by Elendilon'"*. Until then (`RR_ABI` 105's tree) it was the package's own page: five lines WHITE on BLACK over the whole content (`rr_tface`), the keys among them |
 | no picture | no room for its claim, its read failed (the disk out), its bytes refused, or the blit refused (a window across two displays): the **bare face**, `Regulus Run` / `Press Enter to fly` on black - the same `rr_tface` | a face always; Enter always works |
 | where the art lives | three **lazy parts** (`OP_ASSET`, `OP_LAZY \| OP_COMP \| OP_SELF`, rows `RR_ROW_WT` + 0..2), ONE read into a claim of the WINDOW'S (`OSAPI_MEM_P`), held while the window is up, **given back at the door** before anything else (`rr_fly`'s first call) and read again by the first paint after the bracket | not resident during play; the launch claim (2) does not carry it |
 
@@ -10077,6 +10125,19 @@ calls); it is paid at the window's first paint and at each return to it,
 never inside a bracket. The VGA's blit is BLITP's bytes and nothing else
 (SPEC.md 5.4.3): 30KB of planes through four map masks.
 
+#### 15.11.5.1 The owner's answers (Q140-Q143, 2026-12-08)
+
+Picture **A** stays; the **colour** picture stays (*"the VGA color picture
+will be an option to drop"* if the space is needed later: the TALL mono
+picture then serves VGA and EGA too, about 2KB of disk and 23KB of the
+window's claim less); the picture is **not held** across the game (given
+back at the door, read again after it, as built). The About is the system's
+card (15.11.1). **The card's bytes**: the spine's image 13,042 -> 13,184
+(+142: os88ui.inc's card, about 300 bytes with its packed line walker,
+against the 135 bytes of the old page's text and its branch) - the move
+COSTS spine bytes rather than returning any, because the old page reused the
+bare face's `rr_tface` and the card is shared code the spine did not carry.
+
 #### 15.11.6 kern_mega
 
 The claim is an ordinary package claim (`OS88_HIGHMEM`: above 1MB where the
@@ -10140,7 +10201,7 @@ its mode: `HERC`, `CGA`, and for mode 0Dh `VGA` (`RRGF_VGA`) or `EGA`.
 | 2, 3 | THE STAGES, in thousands of 4.77 MHz cycles a frame (PIT counts x 4), over the window: `SIM` (every tick of the frame), each FRAME stage by name (`W1F`, `W2D`, `V.P`, `M1F`, `V.H`: slot and verb), `SND` (the service point), `SPN` (the spine, the requests and the WAIT for a rate period: a machine with time to spare shows it here) |
 | 4 | the last checkpoint: `CRC` and the tick it is of, the checkpoints so far, the boundary crossings of the last frame, and DBG's own share of the window (`RRI_TDBG`) |
 | 5 | the black box (12.3): records used of 1,024, ticks recorded, `T0`, checkpoints in the segment, `F` full and `M` a mid-fight segment |
-| 6 | the slots: each occupant's image + bss in KB (`-` empty); X2 is left out (REC is not built, and eight slots do not fit 40 cells) |
+| 6 | the slots: each occupant's image + bss in KB (`-` empty); X1 (DBG itself) and M4 are left out (nine slots do not fit 40 cells) |
 
 ### 16.2 What it reads
 
@@ -10927,7 +10988,7 @@ the selection is past the tank (`RRFU_SLOW`, 13.3.2). The refusals' notes
 the ease and its red arm, the refusal and the guard-off red, the guard to
 a station and its red, out of a run nothing); `t_regulus_navmod`'s fuel
 sessions (the module against the reference, the instruments every frame,
-`SLOW`; red: a reference with no refusal parts); `tests/regulus/fuel-0003-s1.rrc`
+`SLOW`; red: a reference with no refusal parts); `tests/regulus/fuel-0005-s1.rrc`
 (`rrgal.run_fuel`, replayed by `t_regulus_sim`, red arms by rule); the
 row `regulus-fuel` (MartyPC, three adapters).
 
@@ -12532,7 +12593,7 @@ nothing: the entry is `nv_tfind`'s (an authored row, or the expander's,
 reads SCENE's `RRSP_TEXT` everywhere else). A POI with no entry shows
 `NO SCAN RETURN` (no TEXT part). **The pulsar's jam** (the owner: no scan
 works in a system with a pulsar; built, 21.10): `nv_mscan` asks
-`nv_jammed` after the name and, jammed, puts one line, `SCANS JAMMED:
+`nv_jammed` after the name and, jammed, puts one line, `SCAN JAMMED:
 PULSAR` (the refusal's words, `NVC_HOT`), in place of the fields, the rest
 paper. **A POI's own faction** (21.5: POI byte 10, its AREA's for a
 non-station) comes through as the entry's `FACTION` field with no code of
@@ -16437,8 +16498,8 @@ marked in the ship record's `hdmg` and `brk` counts the thresholds taken.
 publishes a hull below a threshold (in a run only; Skirmish has no hold):
 SCR changes the hold and the ship record, writes the derived block through
 `RRSL_PSTAT`, and FLT records `EVT_PSTAT` (19.8), so a recording replays
-the mass change without the hold. The NOTE says `HULL BREACH - 4 ORE
-LOST`; the inventory draws a breached cell as a checker hatch with `DMG`.
+the mass change without the hold. The NOTE says `HULL BREACH`, then `4 ORE
+LOST` (19.5.2); the inventory draws a breached cell as a checker hatch with `DMG`.
 
 **Repair** (`rrship.repair`): the station's REPAIR buys hull points at
 `REPAIR_HULL_CR` 2 credits each, as many as the credits buy, then, once
@@ -16454,8 +16515,8 @@ credits** - which is what makes armour (19.2) worth flying.
 holds no request FLT has not taken: a section lost empties its cell, sets
 its `hdmg` bit and counts in `brk`; any lost - `RRSL_PSTAT` 2 (FLT re-derives
 the load with `rd_derive` and records `EVT_PSTAT`) and NAV's note 13 `HULL
-BREACH` (the 20-cell line has no room for `- 4 ORE LOST`; the inventory
-shows the `DMG` cell). A breached section is chosen among the usable
+BREACH` (the 20-cell line has no room for `- 4 ORE LOST`: since 19.5.2 the
+loss is a second note after it; the inventory shows the `DMG` cell). A breached section is chosen among the usable
 unbreached cells, empty or not (Q3's recommendation). The tick is unchanged:
 `RR_SIMVER` stays 33 - the recording carries the `EVT_PSTAT`.
 `tests/regulus/breach-wren-gunship-s1.rrc` (`rrship.breach_flight`: a laden
@@ -16463,6 +16524,57 @@ WREN in a fight the passive bot loses; an empty section at the first
 threshold, the ORE's at the second) and its red arm (`BREACH_RULE` off: the
 flight differs); the row `regulus-pod`'s second half pokes the hull under
 each threshold on three adapters. SCR +~230 bytes.
+
+#### 19.5.2 What the breach lost, said after it (`RR_ABI` 106, built as 103, Q65, 2026-12-08)
+
+The owner (Q65, *"the breach note cannot say what was lost"*): *"Flash
+breach, then flash what was lost longer?"* So the message line says **two
+notes in turn**: `HULL BREACH` for **1 s**, then **what it lost** for **4
+s** (the owner, Q120: *"Do 1s for hull breach, 4s for the cargo lost. That
+is plenty of time to read it. And other messages may come in anyway - if
+they are losing cargo, they are in a fight."*). In the simulation's ticks
+(36.41 a second, `RR_RATE_DIV`; `rrnav.TICK_HZ`) that is
+`rrnav.NOTE_BREACH_T` **36** and `NOTE_LOST_T` **146** - against every other
+refusal's and event's `NOTE_T` 110 (3 s). (Built first as 40 and 220,
+first guesses.) The loss is `rrship.breach_note` of `breach_run`'s list:
+
+- one section with a stack: **`4 ORE LOST`** - the count and the item's
+  3-letter LABEL (the pod scan's word, 17.12.3; an upgraded instance its
+  bare item's), at most `10 MED LOST`;
+- one empty section: **`EMPTY SECTION LOST`**;
+- both thresholds in one frame (a hit that takes the hull past two
+  thirds and one third at once): **`2 SECTIONS LOST`**.
+
+**Who makes it.** SCR's `nv_breach` keeps the lost cell's word
+(`nv_brloss`) and counts the sections (`nv_brlost`); `nv_brnote` writes the
+text, NUL-ended, into the link's new **`RRSL_LOSS`** (20 bytes at 30, after
+`RRSL_PODB`; `RRSL_SIZE` 30 -> 50: SCR holds the labels, `rl_ilab`, and NAV does not),
+beside `NVRF_BREACH` as before. NAV's line gives each timed note its
+length (`NV_NOTEBT`, `NV_NOTELT`, `NV_NOTET`), and when nothing timed
+stands - HULL BREACH run out, or anything that took the line from it run
+out too - and no save note holds it, says the link's text as a refusal of
+its own, **`NVRF_LOST`** (22, after `NVRF_SCANJAM`; silent: the cues stop at 7), and writes a 0
+at `RRSL_LOSS`'s first byte: said once. A fresh flight's INIT clears the
+link (SCR, as for every request), so a loss never outlives its flight.
+
+**The priorities** are 13.3.5's and are unchanged: both notes are the mode
+module's NOTE (its item 3) - the missile warning and a utility note still
+cover them, and a note that runs out under the warning is not seen (the
+loss included). Within NAV, a newer refusal replaces either phase; the
+loss still waits its turn behind it, because it is taken from the link
+only when nothing timed stands.
+
+**Bytes** (as built, against `RR_ABI` 102's tree): NAV's image 23,176 (+49: the three lengths, the link's read and
+its copy; `NVRF_LOST`'s empty text one), SCR's 21,560 (+146:
+`nv_brnote` and its three words, `nv_breach` keeping the word) and its bss
++2 (`nv_brloss`; the text is made in `nv_dbuf`, a draw's row scratch);
+slots M2 and M3 unchanged at 23KB each. Checked by `t_regulus_drop`
+(`nv_brnote` against `rrship.breach_note` for every item and count, an
+empty section and two; red arm: the labels blanked) and the row
+`regulus-pod`, whose breach half now waits for the loss on the line and
+times both phases against `NOTE_BREACH_T` and `NOTE_LOST_T` (20 ticks'
+slack) on CGA, a lone Hercules and the XT's VGA. A note's END is its serial gone
+(`RRSI_NOTE` 0: NAV's `nv_nclr` leaves the text), not its text changed.
 
 ### 19.6 The RUN block v3 and the ship record v3 (amends 18.17, 18.22)
 
@@ -19243,6 +19355,15 @@ It works on:
 - not the SHIP tab (no cursor) nor the station's menu, market or OUTFIT
   (they have the panel already): D does nothing there.
 
+**Enter opens it too** on the inventory's HOLD and PARTS tabs, in flight and
+docked (the owner, 2026-12-08: *"enter on an item in the hold should show
+it. You don't need a keyhint for that."*) - and with the popup up, Enter
+there closes it as D does. On the station's SELL grid Enter SELLS, as it
+always has (with the popup up it closes it and sells). `rrship.pop_opens`
+is the rule (`POP_ENTER`, the tabs); STN's `st_popk` answers it for D and
+Enter both, 11 bytes of STN's image (37,124 -> 37,135). No key line names
+Enter: the key lines below are unchanged.
+
 **The panel** is 19.18.13's, word for word (`item_panel`, ctx `'inv'`: the
 rounds as a hold cell's, the last line `IN THE HOLD n`; in flight a good
 says its VALUE and no station's prices). **D or Esc closes it**; ANY OTHER
@@ -19300,7 +19421,7 @@ read); the ART's icons the same 704 bytes (the data group 20,592 ->
 20,619, the new art packing 27 bytes worse); `REGULUS.O88` 212 of 354
 clusters on a 360KB disk, unchanged.
 
-## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105)
+## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105, installs and ship upgrades 109)
 
 The owner, 2026-12-07: *"Stations and hailing/discussions: When approaching
 a station, they should hail you (for the first docking only, redocks can
@@ -19448,9 +19569,10 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `ifflag` / `ifnot` | 03h / 04h | f | a talk flag set / clear | built |
 | `ifsvc` | 05h | s | the speaking station offers every bit | built |
 | `has` | 06h | r, v | the run holds v of RESOURCE r (20.13; the code reserved as `ifitem`) | built (`RR_ABI` 103) |
-| `room` | 07h | r, v | the hold takes v more of item r now (20.13.1; the code reserved as `ifroom`, `HOLD FULL`) | built (`RR_ABI` 105) |
+| `room` | 07h | r, v [`fit`] | the SHIP takes v more of item r now, in the give's MODE (20.13.1: the hold; with `fit` the free slots too, the amount's 8000h; the code reserved as `ifroom`, `SHIP FULL`) | built (`RR_ABI` 105; `fit` 109) |
 | `iffuel` | 08h | n | n lanes of jump fuel | RESERVED (the fuel wave) |
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
+| `canup` | 0Bh | u | a grade more of SHIP UPGRADE u exists (20.13.2, `AT ITS MAX`) | built (`RR_ABI` 109) |
 | `takecr` / `givecr` | 20h / 21h | v | credits - v (floor 0) / + v (to 9,999,999) | built |
 | `takecargo` | 22h | - | the TRADE GOODS handed over: every cell of items 1-8 emptied; weapons, utilities, parts and instances stay, with their armoury entries (`rrship.hold_surrender`; the owner: *"Only cargo"*, no selection) | built |
 | `set` / `clear` | 23h / 24h | f | a talk flag | built |
@@ -19467,6 +19589,8 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `mission` / `mstep` | 31h / 32h | id; id, step | a mission begun / advanced | RESERVED (missions) |
 | `spawn` | 33h | thing | an area thing (a pod) | RESERVED |
 | `branch` | 34h | percent, node | a branch on the RECORDED stream's draw | RESERVED |
+| `unlock` | 35h | pilot | a player pilot MET (21.6) | RESERVED |
+| `upgrade` | 36h | u | a grade of SHIP UPGRADE u granted as OUTFIT buys it, free; at its max nothing, said (20.13.2) | built (`RR_ABI` 109) |
 
 `rrtalk.py --check` REFUSES a reserved op in a shipped talk: the reference
 plays it, the guest has no code for it until its wave. `branch` must draw
@@ -19766,7 +19890,8 @@ bytes of a choice.
 - `take r v`: CR - the credits less v (it passed `has`); an item - v units
   out of the hold, the LAST cell first (`hold_put` tops up in index order,
   so the part stack is the last: full stacks stay full), a cell taken to
-  0 EMPTY;
+  0 EMPTY - and since `RR_ABI` 109 a BARE unit before any instance, the
+  least upgraded instance next (20.13.1);
 - `give r v`: CR - to `CR_MAX`; an item - into the hold as `hold_put` puts
   it (the class's cells, a breached one not, a stack topped up first), the
   units that do not fit LEFT BEHIND, and SAID (20.13.1) - write a
@@ -19826,7 +19951,7 @@ limit moved: `FEED THEM (NEED 3 FOOD)` is the 23 cells a label has.
 Nothing here is kernel-dependent: a package module and host tools, the
 same on kern_mega.
 
-#### 20.13.1 THINGS as resources: what a mission GRANTS (`RR_ABI` 105)
+#### 20.13.1 THINGS as resources: what a mission GRANTS (`RR_ABI` 105; installs and the bare-first take 109)
 
 The owner, 2026-12-08, on whether weapons, parts and utilities should be
 resources too: *"Yes, moreso for grants, that will be how missions end
@@ -19844,33 +19969,80 @@ part or utility is the ship, not cargo: never counted, never taken. So a
 talk can ask for "the plating you are carrying", never for the plating
 you fly in.
 
-**Take** (normative `rrship.hold_take`): v units, the LAST cell first, as
-a trade good's; a thing stacks 1, so a cell is taken whole, and an
-INSTANCE's armoury entry is freed with it (`ARM_EMPTY`: its upgrades and
-its rounds go with the thing - the requirement is the thing, and the
-player chose to hand it over; open: whether a talk should prefer a bare
-one over an upgraded one).
+**Take - BARE FIRST** (normative `rrship.hold_take`; the owner,
+2026-12-08: *"Yes take the bare first"*, `RR_ABI` 109): v units, a cell at
+a time, the cell chosen by RANK - a BARE cell 0, an INSTANCE 1 + its
+upgrades' worth (`rrship.up_value`, the armoury entry's two bytes: a
+plain instance carrying only rounds ranks 1) - the LOWEST rank first, and
+among equal ranks the LAST cell. So a bare unit goes before any instance,
+and an instance's upgrades are destroyed only when nothing less upgraded
+satisfies the take. A bare cell gives as many units as the take still
+wants (a trade good's stacks drain last cell first, as before); a thing
+stacks 1, so its cell is taken whole, and an INSTANCE's armoury entry is
+freed with it (`ARM_EMPTY`: its upgrades and rounds go with the thing).
 
-**Give - where a granted thing LANDS** (normative `rrship.hold_give`;
-PROVISIONAL until the missions wave says otherwise): exactly where a
-BOUGHT one lands (`rrship.market_take`, 19.18.11), a unit at a time: a
-WEAPON WITH A RACK (`rrship.first_rack`: LURCHER, THRESHER, FOWLER,
-WARDEN, STARLING, ROOK, PALL, LODESTONE) becomes an INSTANCE carrying its
-first rack - a free armoury entry `(weapon, 0, 0, rack)` and the cell
-`hold_put` gives item 240 + n - and anything else goes in bare as
-`hold_put` puts it. The hold is the only store: nothing is fitted by a
-talk, and OUTFIT (19.18.6) fits it later as it fits a purchase. The guest
-puts a talk's unit and a market's unit through ONE routine, `st_hput1`
-(the market's code, moved), so the two cannot drift.
+**Give - where a granted thing LANDS: the AUTHOR picks** (the owner,
+2026-12-08: *"To keep it simple, and not need a bunch of menus for 'where
+do I put this?' - can we have the grant be able to pick between
+installing it (goes into its weapon/utility slot, or hold if full) and
+just putting it in the hold? Then 'Ship Full' or somesuch covers all
+cases."*; `RR_ABI` 109). A `give` of a thing names its MODE in the talk
+source; the player is never asked:
+
+    give LURCHER 1          HOLD (the default): into the hold, unfitted
+    give LURCHER 1 fit      INSTALL: into a free slot it may sit in, else
+                            the hold
+
+- **HOLD** (normative `rrship.hold_give`): exactly where a BOUGHT one
+  lands (`rrship.market_take`, 19.18.11), a unit at a time: a WEAPON WITH
+  A RACK (`rrship.first_rack`: LURCHER, THRESHER, FOWLER, WARDEN, STARLING,
+  ROOK, PALL, LODESTONE) becomes an INSTANCE carrying its first rack - a
+  free armoury entry `(weapon, 0, 0, rack)` and the cell `hold_put` gives
+  item 240 + n - and anything else goes in bare as `hold_put` puts it;
+  OUTFIT (19.18.6) fits it later as it fits a purchase. The guest puts a
+  talk's unit and a market's unit through ONE routine, `st_hput1` (the
+  market's code, moved), so the two cannot drift.
+- **INSTALL** (`fit`; normative `rrship.give_fit`, `thing_install`): a
+  unit at a time, FIRST into a FREE slot of its kind the ship's class has
+  - a WEAPON the GUN mount, then the ALT; a UTILITY the utility slots in
+  order (the class's `uslots`) - that OUTFIT would let it sit in (the same
+  rules, `rrship.fit_why`: missiles on the ALT, the mount's size, one gauge
+  weapon, the large hulls' utilities). A slot is FREE when nothing is
+  fitted in it (`rrship.slot_thing` None: a mount `W_EMPTY`, a utility
+  slot `U_EMPTY`; a STOCK fit is fitted), so an install NEVER displaces
+  anything. It is fitted exactly as OUTFIT fits a bare one
+  (`rrship.slot_fit`, the guest's `st_fit1`: OUTFIT's own fit body, moved
+  out of `st_ftake` and called by both): no upgrades, and a weapon with
+  its FIRST RACK as a purchase gets it - the mount's rack filled first,
+  the rest its reserve. No fee: it is a grant. A unit with no free slot
+  goes the HOLD way. A PART has no slot OUTFIT fits it into from the hold
+  (19.18.6: SHIELD and PLANT take upgrades, not fits), so `--check`
+  refuses `fit` on a part or a trade good, and on anything but `give` and
+  `room`.
+- **WHEN AN INSTALL TAKES EFFECT**: only DOCKED (`RRRN_DOCK` non-zero: the
+  talk runs over the station screen - a background's story, a station's
+  own talk). There the SHIP RECORD is ahead of the flight already, and an
+  install does what OUTFIT's fit does on leaving: STN raises `RRSL_REFIT`
+  (the launch puts the record onto FLT's block, 19.18.6) and the load
+  (`st_pstat`, `RRSL_PSTAT`), so flight sees the fitted thing - mass,
+  mounts, rounds, the HUD - exactly as it sees an OUTFIT fit. IN FLIGHT
+  (a hail, an interdiction PARLEY: `RRRN_DOCK` 0) FLT's block is the
+  ship's truth and the next save copies it over the record, so writing a
+  slot there would be undone or need a refit of a live simulation (an
+  event in the recorded stream): not cheap, so it is not done - **a `fit`
+  give in flight lands in the HOLD**, as `give` without it would, and
+  OUTFIT fits it at the next dock. An author who wants it mounted gives
+  it at a station.
 
 **A GIVE THAT DOES NOT FIT IS SAID, NEVER SILENT** (normative
-`rrtalk.act`'s `left`). A unit with no room - no usable cell will take it,
-or a rack weapon with no free armoury entry - is LEFT BEHIND, with every
-unit after it of that give; what fitted stays given. When any unit of a
-choice's gives was left, the node the choice goes to is drawn with
-**`LEFT BEHIND: NO ROOM`** in the talk's foot strip (20 cells, the strip's
-width) in place of the keys, until a key - as a refused choice's reason
-is (20.4). A choice that ENDS the talk has no next node to say it on, so
+`rrtalk.act`'s `left`). A unit with no room in its mode - no free slot
+(INSTALL), no usable cell, or a rack weapon with no free armoury entry - is
+LEFT BEHIND, with every unit after it of that give; what fitted stays
+given. ONE wording covers every case (slots, cells, entries): when any
+unit of a choice's gives was left, the node the choice goes to is drawn
+with **`SHIP FULL: SOME LEFT`** in the talk's foot strip (20 cells, the
+strip's width) in place of the keys, until a key - as a refused choice's
+reason is (20.4). A choice that ENDS the talk has no next node to say it on, so
 `rrtalk --check` refuses, in a choice that ends the talk (to `END`, or by
 `dock`, `fight`, `leave`), an item `give` without a `room` of the same
 resource and at least its amount among its conditions, and more than one
@@ -19878,16 +20050,25 @@ item `give` - with the room tested first the units fit, and nothing is
 lost unsaid. Credits are clamped at `CR_MAX` as `givecr`'s are (20.5):
 9,999,999 is not a cap a talk meets.
 
-**`room r v`** (07h, `db op, db r, dw v`: the code reserved as `ifroom`,
-re-operanded; normative `rrship.hold_room`): a CONDITION - the hold takes
-v more units of item r NOW: over the usable cells (the class's, a breached
-one not), an EMPTY cell's stack plus a cell of r's room to its stack; for
-a rack weapon at most the free armoury entries. Greyed, it reads the
-listed reason `HOLD FULL` (the market's own words for the same fact).
-`room` names an item only (`--check` refuses `room CR`). So a mission's
-pay reads:
+**`room r v [fit]`** (07h, `db op, db r, dw v`: the code reserved as
+`ifroom`, re-operanded; normative `rrtalk.cond`, `rrship.hold_room`,
+`give_room`): a CONDITION, TRUE EXACTLY WHEN THE `give` OF THE SAME MODE
+WOULD LAND ALL v UNITS. HOLD: the hold takes v more of r NOW - over the
+usable cells (the class's, a breached one not), an EMPTY cell's stack plus
+a cell of r's room to its stack, for a rack weapon at most the free
+armoury entries. INSTALL: that, plus (docked only) the free slots r may
+sit in - at most ONE for a gauge weapon, since a fitted gauge weapon bars
+the other mount. Greyed, it reads the listed reason **`SHIP FULL`** (one
+word for slots, cells and entries; the market keeps its own `HOLD FULL`
+and `ARMOURY FULL`, which name which of two things it lacks). `room`
+names an item only (`--check` refuses `room CR`).
 
-    choice TAKE THE LURCHER : room LURCHER 1; give LURCHER 1; leave -> END
+**The bytes of a mode**: the amount word's top bit, 8000h, is INSTALL
+(`RRTK_VFIT`): a thing's amount is 1 .. 8 and only CR's amounts are the
+`$0`/`$1` codes, so the bit is free. The guest masks it off before
+`st_tval`. So a mission's pay reads:
+
+    choice FIT THE LURCHER : room LURCHER 1 fit; give LURCHER 1 fit; leave -> END
     choice LEAVE IT -> END
 
 or, where leaving it behind is a fair outcome, a bare `give` before a
@@ -19895,35 +20076,61 @@ node that will say so.
 
 **Which resources are give-only**: none. Every item resource supports
 `has`, `take`, `need`, `give` and `room`; CR supports all but `room`;
-JFUEL stays RESERVED (20.13's table) whatever the op.
+JFUEL stays RESERVED (20.13's table) whatever the op. `fit` is a WEAPON's
+or a UTILITY's, on `give` and `room` only.
 
 **The guest** (`apps/regulus/rrtalk.inc`, STN): `st_tbase` (a cell's bare
 item: an instance's through `st_item`'s `[st_ibase]`) under `st_thave`
-and `st_tgood`'s take, which frees an instance's entry; `st_tgood`'s give
-a loop of `st_hput1`; `st_troom` (the room); `st_tmask` (the class's
-cells into `st_mask`, shared by give and room); `st_tleft` (one bss byte:
-a unit was left) read by `st_ttake` after the next node is drawn.
+and `st_tgood`'s take (a cell at a time by rank - `st_upval` of
+`st_item`'s `[st_iups]` - bare first, an instance's entry freed by
+`st_afrm`); `st_tgood`'s give a loop of `st_tinst` (INSTALL:
+docked, `st_tslots`' first slot, OUTFIT's `st_fit1`, `RRSL_REFIT`) then
+`st_hput1`; `st_tslots` (the free slots a thing may sit in: `st_thing`
+for free, OUTFIT's `st_flegal` - the fit rules moved out of `st_fentry`,
+called by both - for allowed); `st_troom` (the room, plus `st_tslots`'
+count for INSTALL); `st_tmask` (the class's cells into `st_mask` and its
+index into `st_ci`, shared by give and room: a talk in flight never ran
+`st_run`); `st_tleft` (one bss byte: 1 a unit was left, 2 an upgrade at
+its max, 20.13.2) read by `st_ttake` after the next node is drawn - the
+LEFT words first.
 
 **Checks**: `rrtalk --selfcheck` (a thing granted, as an instance and
 bare; left behind on a full hold and a full armoury; taken with its
 instance's entry freed; `room`; red arms on the names, the amounts, `room
-CR` and the ending give without its room); `t_regulus_talk`;
+CR` and the ending give without its room; since `RR_ABI` 109 the take
+bare first, the install - a free slot, OUTFIT's rack, never a
+displacement, the hold in flight - and `room ... fit` equal to what the
+give lands over 600 random ships, and red arms on `fit` for a part or a
+good or a `take`, and an ending `fit` give whose room is not `fit`);
+`t_regulus_talk` (since 109 a grant node playing the install docked, in
+flight, onto an occupied ALT and onto a full ship, the bare-first take,
+and red arms: an install that displaces, a `room ... fit` that counts the
+hold alone);
 `t_regulus_stn` (`has`, `take`, `give` and `room` of every resource kind
 over random holds, armouries, classes and breaches, the assembled STN
 equal to the reference, the left byte included, over 400 cases, with
 four red arms: an instance counted as itself, a taken instance's entry
-kept, the overflow unsaid, `room` blind to the armoury); the row
+kept, the overflow unsaid, `room` blind to the armoury - and since
+`RR_ABI` 109 the instances' upgrades random, the ship's mounts and
+utility slots random (empty, stock, fitted), docked or in flight, a
+weapon's or utility's give and room in INSTALL mode half the time: the
+ship record `give_fit`'s and `RRSL_REFIT` exactly when something was
+installed, over 520 cases, with four red arms more: a take blind to the
+rank, an install into an occupied slot (`st_tslots` not asking
+`st_thing`), a `room ... fit` without the slots, an upgrade past its
+max); the row
 `regulus-feast`'s third part (`tests/regulusfeast.py`, MartyPC, CGA,
 Hercules, VGA: FEED THEM's eight op bytes rewritten in the loaded topic to
 `give LURCHER 2; give PLATING 9` with three cells free - two LURCHER
 instances with their first racks and one PLATING land as `hold_give`
 says, eight are LEFT BEHIND and FED's foot says so until a key; red with
-`st_ttake` not reading `st_tleft`).
+`st_ttake` not reading `st_tleft`) and its fourth part (20.13.2).
 
 **Bytes** (spans, this tree, against `RR_ABI` 103's): STN's talk engine
 2,514 -> 2,690 bytes (+176: `st_troom` 86, `st_tmask` 35 - the class
 mask, moved out of `st_tgood` -, `st_tbase` 15, `st_ttake` +18, `st_tcond`
-+12, `st_thave` +11, `st_tgood` -1); `LEFT BEHIND: NO ROOM` 21; the
++12, `st_thave` +11, `st_tgood` -1); `LEFT BEHIND: NO ROOM` 21 (since
+109 `SHIP FULL: SOME LEFT`, as long); the
 market's buy +7 (`st_hput1` 76, `st_kmkt` -69: the code moved, a CF
 added); one bss byte (`st_tleft`). STN's image 37,465 -> 37,669 (+204,
 measured before `RR_ABI` 104's faction areas merged; 37,687 with them);
@@ -19931,7 +20138,97 @@ measured before `RR_ABI` 104's faction areas merged; 37,687 with them);
 (`HOLD FULL` was `ifroom`'s). Nothing here is kernel-dependent: a package
 module and host tools, the same on kern_mega.
 
-## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3, `RR_ABI` 104)
+**Bytes of `RR_ABI` 109** (spans, this tree against 108's, both 20.13.1's
+installs and bare-first take and 20.13.2's upgrades): STN's image 37,698 ->
+38,080 (+382); `REGULUS.O88` 267,166 packed in that tree. OUTFIT's code SHARED, not copied: `st_flegal` 125 out of
+`st_fentry` (-112), `st_fit1` 105 and `st_fup1` 116 out of `st_ftake`
+(-215) - +19 for the calls. The talk engine +331: `st_tslots` 130,
+`st_tinst` 46, `st_tcanup` 30, `st_tgood` +46 (the rank's loop; the
+instance's free now `st_afrm`'s), `st_tact` +46 (`upgrade`), `st_troom`
++13, `st_tcond` +12, `st_ttake` +5, `st_tmask` +3. The words: `UPGRADE AT
+ITS MAX` 19, the reason `AT ITS MAX` 11 (`SHIP FULL` and `SHIP FULL: SOME
+LEFT` are the lengths of the words they replace), the op tables +2.
+
+#### 20.13.2 SHIP UPGRADES a talk grants (`RR_ABI` 109)
+
+The owner, 2026-12-08: *"the ability to grant upgrades to the ship. Yes,
+talk authors choice not players. I think granting upgrades to weapons
+would go right back to 'what weapon?', but there is only one ship."*
+
+**What a ship upgrade is - the model that exists, not a new one.** OUTFIT
+(19.18.6, 11.2) sells UPGRADES as GRADES 1 .. 3 of a STAT on a SLOT, a byte
+`(stat << 4) | grade`, two bytes a slot (`RRSH_UPG`). A WEAPON MOUNT's
+bytes belong to the weapon fitted there (RATE, POWER, ... - 12 stats),
+which is the "which weapon?" the owner rules out. The SHIP's own are the
+SHIELD part's two (`RRSH_UPG` + 4: CAPACITY, REGULATOR) and the PLANT
+part's two (+ 6: OUTPUT, STORE): they stay with the ship whatever shield
+or plant is fitted (`rrship.slot_ups`). Those four are the ship upgrades
+a talk can grant, by the names OUTFIT shows, `SLOT_STAT`
+(`rrship.SHIP_UPS`, `rrtalk.UPGRADES`): **`SHIELD_CAPACITY`,
+`SHIELD_REGULATOR`, `PLANT_OUTPUT`, `PLANT_STORE`**. DRIVE and ARMOUR take
+no upgrades (OUTFIT sells them as PARTS), and the meta-progression's
+store (15.10: what crowns buy for the next start) is a different thing
+and untouched. The operand is one byte, `slot << 4 | stat` (41h, 42h,
+51h, 52h); `--check` refuses any other name.
+
+    choice TUNE IT : canup SHIELD_CAPACITY; upgrade SHIELD_CAPACITY -> THANKS
+
+- **`upgrade U`** (36h, an ACTION; normative `rrship.ship_upgrade`): ONE
+  grade of U, granted FREE, exactly as OUTFIT's UPGRADE buys it
+  (`rrship.slot_upgrade`, the guest's `st_fup1` - OUTFIT's own body,
+  moved out of `st_ftake` and called by both): the slot's bytes as read
+  (cleaned), the stat's byte raised, else the first free byte. Two grades
+  are two `upgrade`s.
+- **AT ITS MAX** (grade 3, OUTFIT's cap): **`canup U`** (0Bh, a
+  CONDITION; `rrship.up_can`) is true while a grade more exists; greyed
+  it reads the listed reason **`AT ITS MAX`**. An `upgrade` with no
+  `canup` before it at its max CHANGES NOTHING AND SAYS SO: the next node
+  is drawn with **`UPGRADE AT ITS MAX`** in the foot strip until a key -
+  `st_tleft`'s bit 2, LEFT BEHIND's mechanism (20.13.1; when a choice did
+  both, `SHIP FULL: SOME LEFT` is the one said). So a choice that ENDS the
+  talk may `upgrade` only with the `canup` of each upgrade among its
+  conditions: `rrtalk --check` refuses it otherwise (there is no next node
+  to say it on).
+- **WHEN IT TAKES EFFECT: AT ONCE, docked or in flight.** The grade is
+  written to the SHIP RECORD, which in flight too is the truth for the
+  fit and its upgrades (a save's `sh_ship` copies only hull, shield,
+  energy, racks, flares and tanks back from FLT's block), and the talk
+  raises THE DERIVED SHIP (`st_pstat`, `RRSL_PSTAT`): FLT's next tick
+  takes the new block (`EVT_PSTAT` - the shield's capacity, the plant's
+  output, ... with hull, shield, energy and racks clamped to the new
+  maxima), the path a pick-up's load already takes in flight. DOCKED it
+  raises `RRSL_REFIT` too, as OUTFIT's purchase does (the launch applies
+  the record). In flight it does NOT: there the record's hull, shield and
+  racks are the last save's, and a refit would put them back over the
+  flight's. Contrast an INSTALL (20.13.1), which changes the mounts and
+  their racks - values FLT's block owns in flight - and so is docked
+  only.
+
+**The guest** (`rrtalk.inc`): `st_tcanup` (the byte split into
+`[st_fcode]` and `[st_frw + 1]`, `st_slups`, `st_grade` under 3 -> CF);
+`st_tcond`'s `canup` a jump to it; `st_tact`'s `upgrade` - `st_tcanup`,
+then `st_fup1`, `RRSL_REFIT` when docked and `st_pstat`, or `st_tleft`'s
+bit 2. A file's slot holding two bytes of one stat (hostile: OUTFIT never
+writes it) takes the raise in the second byte, as `st_fup1` always did;
+`rrship.slot_upgrade` says the same.
+
+**Checks**: `rrtalk --selfcheck` (three grades granted, the fourth AT ITS
+MAX and said; `canup` greying; red arms: an unknown upgrade name, an
+ending `upgrade` without its `canup`); `t_regulus_talk` (a node's TUNE
+greyed at grade 3, its unconditional twin said); `t_regulus_stn` (120
+random slot bytes, docked or in flight: `canup` and `upgrade` on the
+assembled STN equal to `up_can` / `ship_upgrade`, the foot's bit and
+`RRSL_REFIT` docked only; red arm: `st_tcanup`'s `cmc` gone); the row
+`regulus-feast`'s fourth part (`tests/regulusfeast.py`: in a PARLEY, FEED
+THEM rewritten to `upgrade SHIELD_CAPACITY; upgrade SHIELD_CAPACITY; give
+LURCHER 1 fit` with CAPACITY at grade 2 and the ALT poked empty - grade 3
+lands, the second is said in FED's foot, the LURCHER lands in the HOLD
+and the ALT stays empty, no `RRSL_REFIT`, `RRST_DSTAT` is
+`rrship.rederive`'s and FLT flies that block once the channel closes).
+
+**Bytes**: 20.13.1's `RR_ABI` 109 paragraph counts both.
+
+## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3, `RR_ABI` 104; the fuel odds `GENVER` 7)
 
 The design is `docs/plans/REGULUS-FACTIONS-PLAN.md` (waves F0-F6), approved
 by the owner on 2026-12-08: *"The factions sound great; good style! Klang
@@ -20335,14 +20632,16 @@ guest (`rrgent.inc`, `rrnav.inc`), so host and guest read one source:
 |---|---|---|---|---|
 | **NEBULA** (the system has one; the tier's `neb` odds) | every zone's danger and open space's `+ danger >> NEB_DANGER_SH` (x1.5): more interdictions - the pirates have a place to hide | drawback | NAV, one pass over the zones (in NAV's +642, 21.12) | GEN's danger bytes, so NAV's interception odds (17.6) |
 | **ROCK FIELD** (the belt's form; `xbelt`) | the belt ring's danger `>> ROCKS_DANGER_SH` (halved): the rocks are cover | benefit | NAV, the belt found and its form tested (in NAV's +642) | GEN's ring danger |
-| **PULSAR** (the star's form; `xstar`, a third of its forms) | **every scan is refused** in that system: `RF_SCANJAM`, `SCANS JAMMED: PULSAR` | drawback | SCR: `nv_jammed` 17, three call sites, the short scan's line 21 | SCR's S key (`nv_kscan`), the dwell's compact scan; the system map's short scan reads the same test |
+| **PULSAR** (the star's form; `xstar`, a third of its forms) | **every scan is refused** in that system: `RF_SCANJAM`, `SCAN JAMMED: PULSAR` | drawback | SCR: `nv_jammed` 17, three call sites, the short scan's line 21 | SCR's S key (`nv_kscan`), the dwell's compact scan; the system map's short scan reads the same test |
 
 **THE JAM FLAG, for every scan path**: a system's scans are jammed when its
 STAR - POI 0 of the record - has the pulsar form: **POI 0's byte 15, low
 nibble, `== RRBD_PULSAR` (7)**. `rrgal.scans_jammed(sy)` is the host's;
 SCR's **`nv_jammed`** (`rrnavp2.inc`: ZF=1 jammed, every register kept) is
 the guest's, and is the one test a scan path asks. The S key refuses with
-`NVRF_SCANJAM` (21; `RF_TEXT` 'SCANS JAMMED: PULSAR', 20 cells); the
+`NVRF_SCANJAM` (21; `RF_TEXT` 'SCAN JAMMED: PULSAR', 19 cells - a
+NOTE shows at most 19, `RRSI_NOTEN` less NAV's NUL: the first build's 20
+read `SCANS JAMMED: PULSA`, 21.13); the
 dwell's compact scan does not open. `t_regulus_galmap` holds `nv_jammed`
 equal to `scans_jammed` over 480 systems (red arm: another form).
 
@@ -20361,16 +20660,19 @@ equal to `scans_jammed` over 480 systems (red arm: another form).
 rare"). A station stocks jump fuel when its fifth draw (18.20.1) is under
 the SYSTEM'S odds: **the record's head byte 15** (`RRST_SYS + 15`, was
 the rule set, always 0), else - KESTREL and SETUP's systems, byte 15 0 -
-the tier's `jstock` as before. A node's odds are `FUEL_ODDS[class]` (1, 12,
-24, 40, 60, 84, 112, 144 of 256), its class `(tier >> 1) + FUEL_FAC[primary]
+the tier's `jstock` as before. A node's odds are `FUEL_ODDS[class]` (64,
+84, 104, 124, 144, 164, 184, 204 of 256 since `GENVER` 7, 21.13; 1, 12, 24,
+40, 60, 84, 112, 144 at 6), its class `(tier >> 1) + FUEL_FAC[primary]
 + froll - 1` held to 0..7, `FUEL_FAC` by faction id (0, MERIDIAN +1, GORSE
 CO +2, SCALLYWAGS -2, THE FEDS 0, THE ORG +1, THE KLANG 0). **The refinery
 no longer always stocks and a pirate's station no longer never does**: the
 system's odds decide every station; a refinery that stocks holds `jref`
 (6) lanes more. The HOME node's first station keeps `jhome`. Over 837
 nodes the class spread is 167 / 115 / 142 / 165 / 118 / 83 / 40 / 7, and a
-system's chance of any stocking station: mean 22%, median 18%, 151 at
-under 1%. *For the tutorial: jump fuel is scarce across the galaxy - buy
+system's chance of any stocking station (21.11's forecast, galaxies 1-30):
+**mean 58%, median 56%, none under 1%, 202 of 837 under 50%** (`GENVER` 6:
+mean 19%, median 16%, 167 under 1% - which left a WREN, the starter,
+unable to reach REGULUS by any route in 78% of galaxies: 21.13). *For the tutorial: jump fuel is scarce across the galaxy - buy
 it where you see it, and read the galaxy scan's FUEL before a lane.*
 `rrship.station_rec` / `station_jamt` (`fodds`), NAV's and SCR's `fu_stock`
 (`rrfuel.inc`) and STN's `st_srec` read byte 15 alike.
@@ -20417,13 +20719,13 @@ MARKET, NEBULA, PULSAR, ROCK FIELD, SALVAGE) and fuel by class:
 
 | tier | stations | REP | ARM | OUT | MKT | NEB | PUL | ROCK | SALV | FUEL by class 0..7 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 2-3 | 100 | 98 | 90 | 99 | 38 | 3 | 16 | 67 | 0 11 22 34 48 62 75 86 |
+| 1 | 2-3 | 100 | 98 | 90 | 99 | 38 | 3 | 16 | 67 | 51 62 72 80 86 91 95 98 |
 | 2 | 2-3 | 100 | 98 | 90 | 99 | 50 | 3 | 21 | 81 | (as 1) |
-| 3 | 1-3 | 98 | 92 | 81 | 95 | 50 | 4 | 23 | 84 | 0 9 18 28 40 52 65 76 |
-| 4 | 1-2 | 97 | 89 | 74 | 93 | 56 | 5 | 30 | 91 | 0 7 14 22 32 44 56 69 |
+| 3 | 1-3 | 98 | 92 | 81 | 95 | 50 | 4 | 23 | 84 | 42 52 61 69 76 82 87 92 |
+| 4 | 1-2 | 97 | 89 | 74 | 93 | 56 | 5 | 30 | 91 | 34 44 53 61 69 76 82 88 |
 | 5 | 1-2 | 97 | 89 | 74 | 93 | 63 | 6 | 38 | 95 | (as 4) |
 | 6 | 1-2 | 97 | 89 | 74 | 93 | 69 | 7 | 44 | 97 | (as 4) |
-| 7 | 1 | 94 | 81 | 63 | 88 | 75 | 8 | 53 | 99 | 0 5 9 16 23 33 44 56 |
+| 7 | 1 | 94 | 81 | 63 | 88 | 75 | 8 | 53 | 99 | 25 33 41 48 56 64 72 80 |
 | 8 | 1 | 94 | 81 | 63 | 88 | 81 | 9 | 59 | 99 | (as 7) |
 
 (`rrgal.py --scan` is not a mode: the table is `scan_tier` and
@@ -20492,7 +20794,8 @@ cells against `nv_gtb`'s 63 and Hercules' 64.
 under 2), `RR_ABI` 103 -> 104 (`RRST_SYS` byte 15 and POI byte 10 change
 meaning across modules - STN reads byte 15). `RR_SIMVER` stays 44: the
 tick is unchanged; the three recordings of generated systems
-(`fuel-0003-s1`, `gen-1234-s11`, `lane-2a17-s1`) were remade with
+(`fuel-0003-s1`, `gen-1234-s11`, `lane-2a17-s1`; `fuel-0005-s1` since
+21.13) were remade with
 `t_regulus_sim`'s own `regenerate`.
 
 **Checks** (host): `t_regulus_genmod` (2,051 generations byte for byte;
@@ -20508,3 +20811,67 @@ arm: byte 15 read off by one), `t_regulus_lanemod` (stranding against
 tables kept out of NAV's), `rrgal.py --selfcheck`, `rrship.py
 --selfcheck`, `rrnav.py --selfcheck`. Nothing is kernel-dependent: the
 same module bytes on kern_big, kern_small and kern_mega.
+
+### 21.13 Looked at on the glass, and the fuel economy measured (`GENVER` 7)
+
+21.5-21.12 were built against the host and never seen on a screen. A
+verification pass booted them on MartyPC (CGA, Hercules, the XT's VGA;
+galaxies 2B60 - home CADUS, a PULSAR, MERIDIAN with SCALLYWAGS and THE
+KLANG - and 2B3E - home HETAN, an ORG station and a SCALLYWAGS one; a
+WREN, and a LANTERN for the 2-lane reach) and measured the fuel economy
+on the host. What works as written: the five galaxy-scan lines equal
+`rrgal.node_info` on every adapter (in reach, beyond it, VISITED, HERE,
+REGULUS), the LANTERN scans two lanes, the short scan's `FACTION` names a
+secondary's station, a station's hail is its owner's (THE ORG's at
+HOLDFAST, SCALLYWAGS' at BASTION), and a pulsar's S key refuses and its
+short scan is jammed. What did not, and was fixed:
+
+- **The jam's note read `SCANS JAMMED: PULSA`.** A NOTE is `RRSI_NOTEN`
+  (20) bytes and NAV's `nv_nput` NULs the last, so 19 cells reach the
+  message line; `rrnav`'s assert allowed 20. The words are now `SCAN
+  JAMMED: PULSAR` (19, the short scan's line the same words) and
+  `RF_TEXT_MAX` 19 is the assert. NAV -1 byte, SCR -1.
+- *(Seen, fixed by another change of the same day:)* **the system map's
+  faction letter overflowed the 320-wide cards' 12-cell list row** - put
+  at cell 12, it landed in the line mask's next pixel row at cell 0: a
+  letter one line low glued to every name (`MCADUS`, `SSALANOS`), HERE's
+  `+` lost under it, a broken glyph on the inverse choice. On Hercules
+  (29 cells) it is drawn right after the cost: `4` and THE ORG's `O` read
+  `40`, `6S` like six seconds - a blank cell between would part them.
+- **The starter could not win on fuel.** With `GENVER` 6's odds a system
+  had a jump-fuel seller 19% of the time on average, and 146 of 200
+  galaxies' homes had no seller at any neighbour. Measured over galaxies
+  1-200 with PERFECT play (every route searched, any number of stops,
+  credits unlimited, a station's stock refilling the tank up to its
+  lanes - an upper bound on what a player can do), REGULUS was reachable
+  at all by a 3-lane tank (the WREN, the KITE) in **22%** of galaxies, a
+  4-lane (CORSAIR, MASTIFF) in 54%, 5 lanes 76%, 6 lanes 89%; `GENVER` 5
+  had been 82 / 96 / 100 / 100%. `rrgal.py economy`'s bot (500 CR, the
+  shortest way, no detours or income) reached REGULUS in a WREN 23 times
+  in 300 (138 at `GENVER` 5). **`GENVER` 7: `FUEL_ODDS` 64, 84, 104, 124,
+  144, 164, 184, 204** (the class formula and `FUEL_FAC` unchanged, so
+  faction and depth still order it): perfect play **92 / 99 / 100 / 100%**,
+  the homes with no seller next door 35 of 200, the bot's WREN 131 of
+  300 (CORSAIR 174, ATLAS 289), 40% of nodes with no seller. Only the
+  emitted tables moved (`rg_fodds`, `nv_gsfuel`): no code. `GALVER` stays
+  3 (the node records are unchanged); every system record's byte 15 moved,
+  so `GENVER` 7, and the recordings were remade - `gen-1234-s11`,
+  `lane-2a17-s1`, and the fuel run moved to galaxy 0005
+  (`fuel-0005-s1`; galaxy 3's first neighbour now sells fuel, and the run
+  needs one that does not), as did the row `regulus-fuel`.
+
+**Still open (the owner's, not built):** a galaxy in about twelve is
+still unwinnable for a WREN by construction; the fix that lets fuel be
+rare again is a GUARANTEE rather than odds - the generator marks a DEPOT
+on the shortest route every three lanes whose first station always
+stocks (a node bit, `fu_stock`'s and `st_srec`'s first-station rule, the
+scan's 100%). The 320-wide list has no room for the letter (the short
+scan's `FACTION` and the hail carry it there) and nothing anywhere
+explains `M G S F O K` - a legend on the map's foot, or the letter only
+where a SECONDARY holds the place. HERE's and VISITED's galaxy lines show
+the forecast (`PULSAR 3%` in a pulsar's system, `STATIONS 2-3` where two
+are known); and the scan's `FUEL n%` sits a line above `JUMP FUEL c/h`
+with another meaning (`FUEL SOLD` would part them). On Hercules MartyPC's
+`fbuf` is 16 pixels left of the guest's x (MARTYPC-DEBUG.md): a capture
+reading `STEM CADUS` is the instrument, not the game - take Hercules
+captures by `vram`.

@@ -107,7 +107,7 @@ def debug_package():
 
 MODS = {v: n[4:] for n, v in K.items() if n.startswith("RRM_")}
 ERRS = {v: n[4:] for n, v in K.items() if n.startswith("RRE_")}
-SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2", "M3", "M4")
+SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4")
 MODES = {v: n[5:] for n, v in K.items() if n.startswith("RRMO_")}
 SEGS = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 CMDS = {"ping": K["RRMB_PING"], "quit": K["RRMB_QUIT"], "load": K["RRMB_LOAD"],
@@ -177,7 +177,7 @@ class Probe(object):
             "abi": b[K["RRDB_ABI"]], "mode": b[K["RRDB_MODE"]],
             "flags": fl,
             "bracket": bool(fl & K["RRDF_BRACKET"]),
-            "dbg": bool(fl & K["RRDF_DBG"]), "rec": bool(fl & K["RRDF_REC"]),
+            "dbg": bool(fl & K["RRDF_DBG"]),
             "pm": bool(fl & K["RRDF_PM"]),
             "resume": bool(fl & K["RRDF_RESUME"]),
             "err": b[K["RRDB_ERR"]],
@@ -267,7 +267,7 @@ class Probe(object):
                % (d["abi"], d["mode"], MODES.get(d["mode"], "?"),
                   "in the bracket" if d["bracket"] else "at the window",
                   " (protected mode)" if d["pm"] else "",
-                  "  taps live" if d["dbg"] or d["rec"] else "",
+                  "  taps live" if d["dbg"] else "",
                   d["err"], " (%s)" % ERRS.get(d["err"], "?")
                   if d["err"] else ""),
                "  ticks %d  frames %d  last frame: %d tick(s), %d crossing(s)"

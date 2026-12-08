@@ -640,6 +640,13 @@ ITEMS = [
      "they are written to the disk you choose.",
      [("arcrel.img", "1.44MB", ""), ("arcrel120.img", "1.2MB", ""),
       ("arcrel720.img", "720KB", ""), ("arcrel360.img", "360KB", "")]),
+    ("progs", "Regulus Run", True,
+     "A space combat game: fly a ship from system to system, fight, trade "
+     "at the stations and salvage what is left, with a cockpit drawn for "
+     "CGA, Hercules and VGA. The disk carries the game alone; it saves to "
+     "SYSTEM\\APPDATA on the system disk. It is on the live media too.",
+     [("regulus.img", "1.44MB", ""), ("regulus120.img", "1.2MB", ""),
+      ("regulus720.img", "720KB", ""), ("regulus360.img", "360KB", "")]),
     ("progs", "Video Battle", False,
      "A turn-based battle whose picture is video: a loop plays while you "
      "choose a command from the menu under it, and each command's clip "
@@ -812,6 +819,7 @@ PROGRAMS = {
     "Video Battle": ("VBATTLE", "VBAT"),
     "Windows 3.x programs": ("WIN16", "WIN16"),
     "ARCADE": ("ARCADE", "ARCAD"),
+    "Regulus Run": ("REGULUS", "REGUL"),
 }
 SIZE_TAG = {"1.44MB": "144", "1.2MB": "120", "720KB": "720", "360KB": "360"}
 

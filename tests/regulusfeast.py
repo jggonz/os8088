@@ -20,7 +20,16 @@ emulated 5150 with CGA, a lone Hercules (1bpp) and an XT's VGA:
      LURCHER 2; give PLATING 9` with three cells free: two LURCHER instances
      with their first racks and one PLATING land exactly as rrtalk.act /
      rrship.hold_give say, eight are LEFT BEHIND, and FED's foot strip says
-     LEFT BEHIND: NO ROOM until a key.
+     SHIP FULL: SOME LEFT until a key.
+  4. IN FLIGHT, AN INSTALL AND AN UPGRADE (20.13.1, 20.13.2; after 3): the
+     record's ALT poked EMPTY and its SHIELD CAPACITY to grade 2, FEED
+     THEM's eight bytes rewritten to `upgrade SHIELD_CAPACITY; upgrade
+     SHIELD_CAPACITY; give LURCHER 1 fit`: the first grade lands (3), the
+     second is AT ITS MAX and FED's foot says UPGRADE AT ITS MAX; the
+     LURCHER, given `fit` in a parley (not docked), lands in the HOLD and
+     the ALT stays empty; no RRSL_REFIT; the derived block (RRST_DSTAT) is
+     rrship.rederive's and, the channel closed, FLT FLIES it - the
+     upgrade's shield at once.
 
 FEASTSHOTS=dir keeps the screens (the greyed row on every adapter).
 
@@ -227,6 +236,80 @@ def one(tag, machine, form, lst):
         finally:
             m.run()
         p.wait_ticks(200)
+        # 4. IN FLIGHT: an install falls back to the hold, an upgrade lands
+        # at once, its second grade at its max said
+        shp = K["RRST_RUN3"] + K["RRR3_SHIP"]
+        SC = TK.UPGRADES["SHIELD_CAPACITY"]
+        h = RS.hold_empty()
+        for c in use[4:]:
+            h[c] = (RS.I_ORE, 10)
+        h[use[0]] = (F, 3)
+        RG.state_poke(m, p, K["RRST_RUN"] + 72, RS.hold_bytes(h))
+        RG.state_poke(m, p, K["RRST_RUN"] + K["RRRN_ARMOURY"], bytes(RS.ARM_SIZE * RS.ARMOURY_N))
+        RG.state_poke(m, p, shp + K["RRSH_PARTS"] + RS.SL_ALT, bytes([RS.W_EMPTY]))
+        RG.state_poke(m, p, shp + K["RRSH_UPG"] + 4, bytes([0x12, 0]))
+        sh0 = RS.ship_unpack(RG.state_read(m, p, shp, RS.SHIP_SIZE))
+        blk0 = RS.stat_of(RS.derive_ship(sh0))
+        cr0 = credits(m, p)
+        ok, rows = klang(m, p, lst, tag, form, cells, nrows)
+        if not ok:
+            return
+        sseg = p.block()["segs"]["SCENE"]
+        new4 = bytes([TK.OPS["upgrade"][0], SC, TK.OPS["upgrade"][0], SC,
+                      TK.OPS["give"][0], LU, 1, TK.V_FIT >> 8, 0])
+        m.pause()
+        try:
+            img = bytes(m.read(mseg << 4, 0x10000))
+            at = img.find(b"FEED THEM\0" + old)
+            while at >= 0:
+                m.write((mseg << 4) + at + 10, new4)
+                at = img.find(b"FEED THEM\0" + old, at + 1)
+            m.write((sseg << 4) + K["RRSL"] + K["RRSL_REFIT"], b"\0")
+        finally:
+            m.run()
+        NK.key(p, "ArrowDown", "Down: FEED THEM (an upgrade and an install now)")
+        p.wait_ticks(2)
+        rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
+        ctx = TK.ctx_new(name=name, v=[0, 0], credits=cr0, hold=list(h), mask=RS.CLASSES[cls]["mask"],
+                         arm=[RS.ARM_EMPTY] * RS.ARMOURY_N, cls=cls, ship=sh0, docked=False)
+        for o in ([("upgrade", [SC])] * 2 + [("give", [LU, 1 | TK.V_FIT])]):
+            TK.act(ctx, *o)
+        sh1 = RS.ship_unpack(RG.state_read(m, p, shp, RS.SHIP_SIZE))
+        rb = RG.run_block(m, p)
+        arm = [tuple(e) for e in struct.iter_unpack("<BBBH", rb[K["RRRN_ARMOURY"]:K["RRRN_ARMOURY"]
+                                                                 + RS.ARM_SIZE * RS.ARMOURY_N])]
+        check((sh1["upg"], sh1["parts"], hold_of(m, p), arm)
+              == (ctx["ship"]["upg"], ctx["ship"]["parts"], TK._cells(ctx), ctx["arm"])
+              and sh1["upg"][4] == 0x13 and sh1["parts"][RS.SL_ALT] == RS.W_EMPTY
+              and RS.hold_units(hold_of(m, p), LU, arm) == 1,
+              "%s: in flight: SHIELD CAPACITY %02x, the ALT %02x, the LURCHER in the hold %d (rrtalk %02x)"
+              % (tag, sh1["upg"][4], sh1["parts"][RS.SL_ALT], RS.hold_units(hold_of(m, p), LU, arm),
+                 ctx["ship"]["upg"][4]))
+        dstat = RG.state_read(m, p, K["RRST_DSTAT"], 48)
+        refit = bytes(m.read((sseg << 4) + K["RRSL"] + K["RRSL_REFIT"], 1))[0]
+        check(dstat == RS.rederive(rb) and RS.stat_of(dstat).shield_max > blk0.shield_max and refit == 0,
+              "%s: the derived block rrship.rederive's (shield %d, was %d), RRSL_REFIT %d (in flight: 0)"
+              % (tag, RS.stat_of(dstat).shield_max, blk0.shield_max, refit))
+        foot = stn(m, p, lst, "st_cfoot", 20).decode("latin-1").strip()
+        check(stn(m, p, lst, "st_tnode")[0] == TK.START("PARKLA", "FED") and foot == TK.MAXED,
+              "%s: FED with the foot %r (want %r: the grade at its max said)" % (tag, foot, TK.MAXED))
+        RA.shot(m, tag, "f5-upgrade-max")
+        NK.key(p, "Enter", "Enter: CLOSE CHANNEL")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the upgrade", 20.0)
+        m.pause()
+        try:
+            img = bytes(m.read(mseg << 4, 0x10000))
+            at = img.find(b"FEED THEM\0" + new4)
+            while at >= 0:
+                m.write((mseg << 4) + at + 10, old)
+                at = img.find(b"FEED THEM\0" + new4, at + 1)
+        finally:
+            m.run()
+        p.wait_ticks(20)
+        sim = RG.state_read(m, p, 0, RG.S.STATE_SIZE)
+        o = RG.S.offs_of("pstat")
+        check(sim[o:o + 48] == dstat, "%s: FLT flies the upgraded block at once (the parley closed)" % tag)
+        p.wait_ticks(180)
         # 2. UNMET: FOOD 2 - greyed, the reason in the row and the foot
         h = RS.hold_empty()
         h[use[0]] = (F, 2)
@@ -258,7 +341,8 @@ def one(tag, machine, form, lst):
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the insult", 20.0)
         check(RG.state_read(m, p, TALK + 3, 1)[0] == 2, "%s: INSULT: the outcome FIGHT" % tag)
         print("regulusfeast: %s: the feast met and eaten, a grant landed and its overflow said, "
-              "unmet and refused with its reason" % tag,
+              "an upgrade flown at once and an install in flight held, unmet and refused with its "
+              "reason" % tag,
               flush=True)
 
 

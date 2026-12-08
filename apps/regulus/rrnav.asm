@@ -4094,6 +4094,7 @@ nv_note:
     or al, al
     jz .e
     mov byte [NP_RF], 0
+.rf:
     xor ah, ah
     mov [NP_NKEY + 2 - 2], ax   ; (a key of its own: 0001..0005)
     jmp short .timed
@@ -4113,17 +4114,29 @@ nv_note:
     ja .k
     or ax, ax
     jz .k
+    mov dx, NV_NOTEBT           ; (19.5.2) HULL BREACH briefly, then what it
+    cmp al, NVRF_BREACH         ; lost for longer: rrnav.NOTE_*_T
+    je .tt
+    mov dx, NV_NOTELT
+    cmp al, NVRF_LOST
+    je .tt
+    mov dx, NV_NOTET
+.tt:
     mov ax, [es:nv_now]
     sub ax, [NP_NT0]
-    cmp ax, NV_NOTET
+    cmp ax, dx
     jae .k
     ret
 .k:
     push es                     ; a run's save note holds the line (the
     mov es, [es:rr_ctx + RRC_SCENE] ; link's RRSL_NHOLD, SHL's: 18.22) - what
     cmp byte [es:RRSL + RRSL_NHOLD], 0 ; it would show is worked out again
-    pop es                      ; once the hold is gone
-    jne .x
+    mov al, [es:RRSL + RRSL_LOSS]   ; (once the hold is gone; and WHAT A
+    pop es                      ; BREACH LOST, 19.5.2, once nothing timed
+    jne .x                      ; stands: a refusal of its own)
+    or al, al
+    mov al, NVRF_LOST
+    jnz .rf
     mov ax, 0040h               ; IN A LANE: LANE TO <node> (G6)
     cmp byte [NV + NVB_MODE], NM_LANE
     je .c
@@ -4258,6 +4271,14 @@ nv_ntext:
 .r0:
     or ah, ah
     jnz .o
+    cmp al, NVRF_LOST           ; (19.5.2) WHAT A BREACH LOST: the link's
+    jne .rn                     ; text, SCR's, said once
+    mov es, [es:rr_ctx + RRC_SCENE]
+    mov si, RRSL + RRSL_LOSS
+    call nv_scopy
+    mov byte [es:RRSL + RRSL_LOSS], 0
+    ret
+.rn:
     mov si, nv_rftext           ; RF_* n: the n'th of the list
     call nv_snth
     jmp nv_scopy

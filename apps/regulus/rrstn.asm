@@ -723,20 +723,14 @@ st_key:
     pop ax
     cmp al, 27
     je .k
-    push ax
-    and al, 0DFh
-    cmp al, 'D'
-    pop ax
+    call st_popk
     je .k
 .q1:
     cmp byte [st_ask], 0        ; an eject's question is modal
     je .n
     jmp st_kask
 .n:
-    push ax                     ; D: the popup (st_popopen says where)
-    and al, 0DFh
-    cmp al, 'D'
-    pop ax
+    call st_popk                ; D or Enter: the popup (st_popopen says where)
     jne .n1
     jmp st_popopen
 .n1:
@@ -744,6 +738,21 @@ st_key:
     je st_kinv
     jmp st_kstn
 .k:
+    ret
+
+; st_popk - AX = a key -> ZF set when it is the POPUP's key (19.18.14): D,
+; or Enter on the inventory (st_scr 0: its HOLD and PARTS tabs; the station's
+; SELL grid sells on Enter) - rrship.pop_opens
+st_popk:
+    cmp al, 13
+    jne .d
+    cmp byte [st_scr], 0
+    ret
+.d:
+    push ax
+    and al, 0DFh
+    cmp al, 'D'
+    pop ax
     ret
 
 ; st_arrow - AX = a key -> AL = 'u', 'd', 'l', 'r' or 0
@@ -4272,42 +4281,12 @@ st_fentry:
 .f2:
     mov [st_ffee], ax
     mov byte [st_t2], 0         ; (an old mount's need of an ARMOURY entry)
-    call st_cfit
+    call st_flegal              ; OUTFIT's FIT RULES (rrship.fit_why)
+    jnc .f3
+    jmp .tw
+.f3:
     cmp byte [st_fcode], SL_ALT
-    ja .fu
-    mov bl, [st_fwid]           ; a MOUNT: missiles on the ALT, the size,
-    mov al, RRW_ROWSZ           ; one gauge weapon
-    mul bl
-    mov di, ax
-    add di, rrw_row
-    cmp byte [di + RRWR_FORM], RRWT_MSL
-    jne .m1
-    cmp byte [st_fcode], SL_ALT
-    je .m1
-    mov si, st_s_mslalt
-    jmp .tw
-.m1:
-    mov bl, [st_fcode]
-    xor bh, bh
-    mov al, [di + RRWR_SIZE]
-    cmp al, [si + bx + 10]
-    jbe .m2
-    mov si, st_s_toobig
-    jmp .tw
-.m2:
-    test byte [di + RRWR_FLAGS], RRWF_GAUGE
-    jz .m3
-    mov al, [st_fcode]
-    xor al, 1
-    call st_mfit
-    jc .m3
-    mov bl, RRW_ROWSZ
-    mul bl
-    mov si, ax
-    test byte [si + rrw_row + RRWR_FLAGS], RRWF_GAUGE
-    jz .m3
-    mov si, st_s_gauge
-    jmp .tw
+    ja .u2
 .m3:
     mov al, [st_fcode]          ; the old one: its name, an entry if it
     call st_thing               ; has upgrades or rounds (RR_ABI 88)
@@ -4319,17 +4298,6 @@ st_fentry:
 .m4:
     mov al, [st_fcode]
     jmp short .old
-.fu:
-    mov bl, [st_fwid]           ; a UTILITY: the large hulls'
-    mov al, RRU_ROWSZ
-    mul bl
-    mov di, ax
-    test byte [di + rru_row + RRUR_FLAGS], RRUF_LARGE
-    jz .u2
-    test byte [si + 12], 80h
-    jnz .u2
-    mov si, st_s_large
-    jmp .tw
 .u2:
     mov al, [st_fcode]
     sub al, SL_UT1
@@ -4415,6 +4383,68 @@ st_fentry:
     mov cx, ax
     jmp st_canpay
 
+; st_flegal - [st_fcode] a weapon mount or a utility slot, [st_fwid] the
+; thing's part (a weapon id; a utility id) -> CF=1 OUTFIT's FIT RULES refuse
+; it there, SI = the words (rrship.fit_why: MISSILES GO ON THE ALT, TOO BIG
+; FOR THIS MOUNT, ONE GAUGE WEAPON ONLY, LARGE HULLS ONLY); CF=0 it fits.
+; [st_ci] the class. OUTFIT's FIT (st_fentry) and a talk's INSTALL
+; (st_tslots, REGULUS-SPEC 20.13.1) both ask it. Clobbers AX BX DX DI SI ES
+st_flegal:
+    call st_cfit
+    cmp byte [st_fcode], SL_ALT
+    ja .fu
+    mov bl, [st_fwid]           ; a MOUNT: missiles on the ALT, the size,
+    mov al, RRW_ROWSZ           ; one gauge weapon
+    mul bl
+    mov di, ax
+    add di, rrw_row
+    cmp byte [di + RRWR_FORM], RRWT_MSL
+    jne .m1
+    cmp byte [st_fcode], SL_ALT
+    je .m1
+    mov si, st_s_mslalt
+    stc
+    ret
+.m1:
+    mov bl, [st_fcode]
+    xor bh, bh
+    mov al, [di + RRWR_SIZE]
+    cmp al, [si + bx + 10]
+    jbe .m2
+    mov si, st_s_toobig
+    stc
+    ret
+.m2:
+    test byte [di + RRWR_FLAGS], RRWF_GAUGE
+    jz .ok
+    mov al, [st_fcode]
+    xor al, 1
+    call st_mfit
+    jc .ok
+    mov bl, RRW_ROWSZ
+    mul bl
+    mov si, ax
+    test byte [si + rrw_row + RRWR_FLAGS], RRWF_GAUGE
+    jz .ok
+    mov si, st_s_gauge
+    stc
+    ret
+.fu:
+    mov bl, [st_fwid]           ; a UTILITY: the large hulls'
+    mov al, RRU_ROWSZ
+    mul bl
+    mov di, ax
+    test byte [di + rru_row + RRUR_FLAGS], RRUF_LARGE
+    jz .ok
+    test byte [si + 12], 80h
+    jnz .ok
+    mov si, st_s_large
+    stc
+    ret
+.ok:
+    clc
+    ret
+
 ; st_grade - DL, DH a slot's bytes, AH a stat -> AL its grade (0 none)
 st_grade:
     mov al, dl
@@ -4486,36 +4516,12 @@ st_afree:
     clc
     ret
 
-; st_ftake - Enter on a LIVE form row (rrship.outfit_take): an UPGRADE's
-; grade bought onto the slot's weapon or part, or a FIT - the old one into
-; the cell the new one leaves; then the RUN block's every field written,
-; RRSL_REFIT, the load, and what changed redrawn
-st_ftake:
-    mov es, [rr_ctx + RRC_STATE]
-    mov ax, [st_enew]           ; THE BANK (st_fentry worked it out)
-    mov [es:RRST_RUN + RRRN_CREDITS], ax
-    mov ax, [st_enew + 2]
-    mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
-    cmp byte [st_frw], O_SELL   ; SELL, REMOVE (19.18.11): the bank is NEW;
-    jb .nsr                     ; REMOVE's thing into the hold; the slot
-    mov al, [st_fcode]          ; emptied
-    call st_thing
-    cmp byte [st_frw], O_SELL
-    je .sr
-    call st_thput
-    push ax
-    call st_hempty
-    pop ax
-    shl cx, 1
-    mov bx, cx
-    mov [es:RRST_RUN + RRRN_HOLD + bx], ax
-.sr:
-    mov al, [st_fcode]
-    call st_slclr
-    jmp .done
-.nsr:
-    cmp byte [st_frw], O_UP
-    jne .fit
+; st_fup1 - [st_fcode] a slot, [st_frw + 1] a stat: A GRADE of it onto the
+; slot's weapon or part as OUTFIT buys it (rrship.slot_upgrade; the fee the
+; caller's): a STOCK mount becomes its weapon, the bytes as read, the
+; stat's byte raised or the first free one. OUTFIT's UPGRADE (st_ftake) and
+; a talk's `upgrade` (REGULUS-SPEC 20.13.2). Clobbers AX BX CX DX SI ES
+st_fup1:
     mov al, [st_fcode]          ; AN UPGRADE: a STOCK mount becomes its
     call st_slups               ; weapon; the bytes as read; the stat's
     mov ah, [st_frw + 1]         ; byte raised, or the first free one
@@ -4558,7 +4564,7 @@ st_ftake:
     inc bx
 .w:
     mov [es:SHIP + bx], cl
-    jmp .done
+    ret
 .same:                          ; ZF=1: AL's stat is the bought one's
     shr al, 1
     shr al, 1
@@ -4566,7 +4572,16 @@ st_ftake:
     shr al, 1
     cmp al, [st_frw + 1]
     ret
-.fit:
+
+; st_fit1 - [st_fitem] a thing ([st_fwid] its part, [st_fups] its upgrades,
+; [st_frnd] its rounds) onto slot [st_fcode] as OUTFIT FITS it
+; (rrship.slot_fit): an instance's entry freed; the slot's old thing as it
+; goes into a cell (st_thput: an instance with its upgrades or rounds, else
+; bare; AX 0 for none); a mount's weapon, upgrades and ROUNDS - the rack
+; first, to the fit's, the rest its reserve - or a utility slot's utility
+; -> AX the old one's cell word. OUTFIT's FIT (st_ftake) and a talk's
+; INSTALL (st_tinst, REGULUS-SPEC 20.13.1). ES = STATE, clobbers BX CX DX SI
+st_fit1:
     mov al, [st_fitem]          ; A FIT: the new one's entry freed (its
     sub al, STN_NIARM           ; upgrades and rounds read already)
     jb .f0
@@ -4608,6 +4623,42 @@ st_ftake:
     mov [es:SHIP + RRSH_UTIL + bx - SL_UT1], cl
 .f3:
     pop ax
+    ret
+
+; st_ftake - Enter on a LIVE form row (rrship.outfit_take): an UPGRADE's
+; grade bought onto the slot's weapon or part, or a FIT - the old one into
+; the cell the new one leaves; then the RUN block's every field written,
+; RRSL_REFIT, the load, and what changed redrawn
+st_ftake:
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [st_enew]           ; THE BANK (st_fentry worked it out)
+    mov [es:RRST_RUN + RRRN_CREDITS], ax
+    mov ax, [st_enew + 2]
+    mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
+    cmp byte [st_frw], O_SELL   ; SELL, REMOVE (19.18.11): the bank is NEW;
+    jb .nsr                     ; REMOVE's thing into the hold; the slot
+    mov al, [st_fcode]          ; emptied
+    call st_thing
+    cmp byte [st_frw], O_SELL
+    je .sr
+    call st_thput
+    push ax
+    call st_hempty
+    pop ax
+    shl cx, 1
+    mov bx, cx
+    mov [es:RRST_RUN + RRRN_HOLD + bx], ax
+.sr:
+    mov al, [st_fcode]
+    call st_slclr
+    jmp .done
+.nsr:
+    cmp byte [st_frw], O_UP
+    jne .fit
+    call st_fup1                ; AN UPGRADE
+    jmp .done
+.fit:
+    call st_fit1                ; A FIT: AX the old one, into the cell
 .put:
     mov bl, [st_frw + 1]
     xor bh, bh

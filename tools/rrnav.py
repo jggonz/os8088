@@ -2211,7 +2211,15 @@ RF_TEXT += ['SCRAP SALVAGED']   # REGULUS-SPEC 12.10.9): SCR's; HOLD FULL its re
 RF_NOSALV, RF_MINED = 19, 20    # (RR_ABI 96, 12.10.10) the SALVAGE KEY with nothing
 RF_TEXT += ['NOTHING TO SALVAGE', 'ROCK MINED']     # to work; a belt's take
 RF_SCANJAM = 21                 # (21.10) a PULSAR's system: every scan refused
-RF_TEXT += ['SCANS JAMMED: PULSAR']     # (the S key, the system map's short scan)
+RF_TEXT += ['SCAN JAMMED: PULSAR']      # (the S key, the system map's short scan)
+RF_LOST = 22                    # THE LOSS after HULL BREACH (19.5.2, Q65): its text
+RF_TEXT += ['']                 # is the link's RRSL_LOSS, SCR's (rrship.breach_note)
+# how long a note stays, in TICKS (the simulation's, 1193182 / 32768 = 36.41 a
+# second: rrsim.tick, RR_RATE_DIV): a refusal's or an event's NOTE_T 3 s; a
+# breach's HULL BREACH 1 s, then what it lost 4 s (the owner, Q120: "Do 1s for
+# hull breach, 4s for the cargo lost. That is plenty of time to read it.")
+TICK_HZ = 1193182 / 32768
+NOTE_T, NOTE_BREACH_T, NOTE_LOST_T = 110, round(1 * TICK_HZ), round(4 * TICK_HZ)
 # THE SALVAGE KEY's OFFER on the message line (NAV's FRAME, 12.10.10): a
 # debris field with a load to take, else here's wreck or belt not worked
 # this run (rrship.work_take) - the key, then what it does
@@ -2227,7 +2235,10 @@ def offer_text(p):
     else:
         t = 'ENTER:%s %s' % (IA_PROMPT[p['ia']], p['name'])
     return t[:20]
-assert all(len(t) <= 20 for t in RF_TEXT) and len(RF_TEXT) <= 0x20   # (NAV's note keys: a refusal's is its number, under INTERCEPTED's 0020h)
+RF_TEXT_MAX = 19                # the NOTE holds RRSI_NOTEN (20) bytes and NAV's
+#                                 nv_nput NULs the last: 19 cells reach the glass
+#                                 ('SCANS JAMMED: PULSAR', 20, showed as '...PULSA')
+assert all(len(t) <= RF_TEXT_MAX for t in RF_TEXT) and len(RF_TEXT) <= 0x20   # (NAV's note keys: a refusal's is its number, under INTERCEPTED's 0020h)
 RF_NOCHART = 8                  # the galaxy map's (G5, REGULUS-SPEC 18.19): G outside a
 #                                 run; a lane chosen at a gate (G6 flies it)
 # THE DOCK SCREEN's placeholder text by interaction (IA_PROMPT's order; N6)
@@ -3435,6 +3446,7 @@ def emit_tick():
           ('NVRF_CONTACT', RF_CONTACT), ('NVRF_TAKEN', RF_TAKEN),
           ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH), ('NVRF_NOHELP', RF_NOHELP),
           ('NVRF_SALVAGED', RF_SALVAGED), ('NVRF_NOSALV', RF_NOSALV), ('NVRF_MINED', RF_MINED), ('NVRF_SCANJAM', RF_SCANJAM),
+          ('NVRF_LOST', RF_LOST), ('NV_NOTEBT', NOTE_BREACH_T), ('NV_NOTELT', NOTE_LOST_T),
           ('NV_IA_SALVAGE', IA_SALVAGE),
           ('NVRF_NOJFUEL', RF_NOJFUEL),
           ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),

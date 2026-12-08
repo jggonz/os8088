@@ -252,10 +252,15 @@ def main():
         "choice TAKE THE LURCHER -> PAID",
         "choice TAKE THE PLATING : give PLATING 2 -> SAID",
         "choice BEG : need SHIELD_MK2 1; give CR 50 -> SAID",
-        "choice NO THANKS -> END",
+        "choice NO THANKS -> FITS",
         "node PAID", "text IT IS YOURS.", "choice ON YOUR WAY : room LURCHER 1; give LURCHER 1; leave -> END",
         "choice LEAVE IT -> END",
-        "node SAID", "text LOADED.", "choice BYE -> END", ""))
+        "node SAID", "text LOADED.", "choice BYE -> END",
+        "node FITS", "text OR FITTED.",
+        "choice FIT THE LURCHER : room LURCHER 1 fit; give LURCHER 1 fit -> SAID",
+        "choice TUNE THE SHIELD : canup SHIELD_CAPACITY; upgrade SHIELD_CAPACITY -> SAID",
+        "choice TUNE IT ANYWAY : upgrade SHIELD_CAPACITY -> SAID",
+        "choice BYE -> END", ""))
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
         f.write(src)
     try:
@@ -286,7 +291,7 @@ def main():
        "the LURCHER granted as a purchase lands: an instance with its first rack")
     eq(R.have(c, LU), 1, "...and counted as a LURCHER")
     c, tr = R.play(0, [1, 1], R.ctx_new(arm=[(1, 0, 0, 0)] * RS.ARMOURY_N), nodes=gn)
-    eq(tr[-1], ("grey", 1, "HOLD FULL"), "the armoury full: the LURCHER's room greyed, HOLD FULL")
+    eq(tr[-1], ("grey", 1, "SHIP FULL"), "the armoury full: the LURCHER's room greyed, SHIP FULL")
     c, tr = R.play(0, [2], R.ctx_new(mask=3, hold=[(RS.I_ORE, 3)]), nodes=gn)
     eq((tr[-1], [x for x in c["hold"] if x[1]], c["left"]),
        (("left", R.LEFT), [(RS.I_ORE, 3), (PL, 1)], 1),
@@ -300,6 +305,61 @@ def main():
     c, tr = R.play(0, [3], sh_inst, nodes=gn)
     eq((c["credits"], R.have(c, SH), c["arm"][5], c["hold"][0]), (50, 0, RS.ARM_EMPTY, (0, 0)),
        "an upgraded SHIELD MK2 instance counts, is taken, and its entry freed")
+    # (20.13.1) A TAKE SPENDS THE BARE FIRST, then the least upgraded
+    c, tr = R.play(0, [3], R.ctx_new(hold=[(AR + 5, 1), (SH, 1)], arm=[RS.ARM_EMPTY] * 5 + [
+        (RS.ARM_PART | RS.ITEMS[SH]["part"], 2, 0, 0)] + [RS.ARM_EMPTY] * 2), nodes=gn)
+    eq((R.have(c, SH), c["hold"][0], c["hold"][1]), (1, (AR + 5, 1), (0, 0)),
+       "a bare SHIELD MK2 and an upgraded one: the bare one taken, the upgrades kept")
+    # (20.13.1) INSTALL: `give LURCHER 1 fit` into a FREE slot, fitted as
+    # OUTFIT fits it; the hold when none is free or in flight; never a
+    # displacement; `room ... fit` true exactly when it lands
+    fits = ids[("GRANTT", "FITS")]
+    def ship(alt=RS.W_EMPTY, cls=0):
+        sh = RS.ship_fresh(cls)
+        sh["parts"][RS.SL_ALT] = alt
+        return sh
+    c, tr = R.play(fits, [1], R.ctx_new(ship=ship()), nodes=gn)
+    eq((c["ship"]["parts"][RS.SL_ALT], c["ship"]["ammo"][RS.SL_ALT], R.have(c, LU), tr[-1]),
+       (RS.ITEMS[LU]["part"], first, 0, ("node", ids[("GRANTT", "SAID")])),
+       "docked, the ALT free: the LURCHER INSTALLED there with its first rack, nothing in the hold")
+    c, tr = R.play(fits, [1], R.ctx_new(ship=ship(), docked=False), nodes=gn)
+    eq((c["ship"]["parts"][RS.SL_ALT], R.have(c, LU)), (RS.W_EMPTY, 1),
+       "in flight: the LURCHER into the hold (an install waits for a dock)")
+    c, tr = R.play(fits, [1], R.ctx_new(ship=ship(0)), nodes=gn)
+    eq((c["ship"]["parts"][RS.SL_ALT], R.have(c, LU)), (0, 1),
+       "the ALT holding its stock: never displaced, the LURCHER into the hold")
+    full = [(1, 0, 0, 0)] * RS.ARMOURY_N
+    c, tr = R.play(fits, [1], R.ctx_new(ship=ship(), arm=full), nodes=gn)
+    eq((tr[1], c["ship"]["parts"][RS.SL_ALT]), (("take", 1), RS.ITEMS[LU]["part"]),
+       "the armoury full but the ALT free: room fit true, installed")
+    c, tr = R.play(fits, [1], R.ctx_new(ship=ship(0), arm=full), nodes=gn)
+    eq(tr[-1], ("grey", 1, "SHIP FULL"), "the ALT taken and the armoury full: greyed, SHIP FULL")
+    # (20.13.2) A SHIP UPGRADE: a grade as OUTFIT buys it, free; `canup`
+    # greys it at its max; unconditional at its max, said
+    c, tr = R.play(fits, [2], R.ctx_new(), nodes=gn)
+    eq(c["ship"]["upg"][4:6], [0x11, 0], "SHIELD CAPACITY granted: grade 1")
+    sh3 = RS.ship_fresh(0)
+    sh3["upg"][4] = 0x13
+    c, tr = R.play(fits, [2], R.ctx_new(ship=sh3), nodes=gn)
+    eq(tr[-1], ("grey", 2, "AT ITS MAX"), "at grade 3: TUNE THE SHIELD greyed, AT ITS MAX")
+    c, tr = R.play(fits, [3], R.ctx_new(ship=sh3), nodes=gn)
+    eq((tr[-1], c["ship"]["upg"][4:6]), (("left", R.MAXED), [0x13, 0]),
+       "at grade 3 unconditionally: nothing changed, UPGRADE AT ITS MAX said")
+    # red arms: an install that displaces; a room that forgets the slots
+    real = RS.slot_thing
+    RS.slot_thing = lambda v, sl: None
+    try:
+        c, tr = R.play(fits, [1], R.ctx_new(ship=ship(0)), nodes=gn)
+    finally:
+        RS.slot_thing = real
+    check(c["ship"]["parts"][RS.SL_ALT] != 0, "red arm: an install into an occupied slot is seen")
+    real = RS.give_room
+    RS.give_room = lambda v, it, m, h, d=True: RS.hold_room(v["hold"], v["arm"], m, h, it)
+    try:
+        c, tr = R.play(fits, [1], R.ctx_new(ship=ship(), arm=full), nodes=gn)
+    finally:
+        RS.give_room = real
+    check(tr[-1][0] == "grey", "red arm: a fit-mode room counting the hold alone is seen")
     # red arm: a hold_give that forgets the rack grants a bare LURCHER
     real = RS.first_rack
     RS.first_rack = lambda it: 0

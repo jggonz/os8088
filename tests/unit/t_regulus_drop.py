@@ -17,6 +17,10 @@ equals rrship.field_lines (LOADS left, SCRAP to expect) for every class,
 four utility fits, three radii, every loads-taken count and a seed sweep,
 a field with no salvage left too (red arm: rl_csalv zeroed); nv_hrng equals
 rrnav.here_range for a local object's range sweep and a body's su.
+
+And WHAT A BREACH LOST (19.5.2): nv_brnote's text in the link's RRSL_LOSS
+equals rrship.breach_note for every item and count, an empty section and
+two sections in a frame. Red arm: rl_ilab blanked.
 """
 import os
 import re
@@ -140,6 +144,35 @@ def run_state(img, at, state, ds_poke=()):
     return bytes(uc.mem_read((SEG << 4) + OUT, 32))
 
 
+SCENE = 0x5000
+
+
+def brnotes(img, at, Q):
+    """nv_brnote (19.5.2) against rrship.breach_note for every bare item and
+    count, an empty section and two sections in a frame: the text it leaves
+    in SCENE's RRSL_LOSS -> the mismatches."""
+    bad = []
+    cases = [(2, 0, 0), (1, 0, 0)] + [(1, it, n) for it in range(1, R.ITEM_N) if R.ITEMS[it]
+                                      for n in range(1, R.ITEMS[it]['stack'] + 1)]
+    for k, it, n in cases:
+        uc = Uc(UC_ARCH_X86, UC_MODE_16)
+        uc.mem_map(0, 0x100000)
+        uc.mem_write(SEG << 4, img)
+        uc.mem_write((SEG << 4) + bss("rr_ctx + RRC_SCENE"), struct.pack("<H", SCENE))
+        uc.mem_write((SEG << 4) + bss("nv_brlost"), bytes([k]))
+        uc.mem_write((SEG << 4) + bss("nv_brloss"), bytes([it, n]))
+        uc.mem_write((STK2 << 4) + 0xFFFE - 2, struct.pack("<H", 0xFFF0))
+        for r, v in ((UC_X86_REG_CS, SEG), (UC_X86_REG_DS, SEG), (UC_X86_REG_ES, STATE),
+                     (UC_X86_REG_SS, STK2), (UC_X86_REG_SP, 0xFFFE - 2)):
+            uc.reg_write(r, v)
+        uc.emu_start((SEG << 4) + at, (SEG << 4) + 0xFFF0, count=20000)
+        got = bytes(uc.mem_read((SCENE << 4) + Q["RRSL"] + Q["RRSL_LOSS"], 20))
+        want = R.breach_note([(0, it, n)] * k).encode() + b"\0"
+        if not got.startswith(want) or len(want) > 20:
+            bad.append((k, it, n, got, want))
+    return bad
+
+
 def fields(img, at, Q, quick=False):
     """nv_flive against rrship.field_lines -> the mismatches."""
     bad = []
@@ -232,6 +265,17 @@ def main():
         red[cs + k] = 0
     if not fields(bytes(red), fl, Q, True):
         FAILS.append("red arm: with rl_csalv zeroed the debris scan still equals the reference")
+    bn = label("nv_brnote")                         # WHAT A BREACH LOST (19.5.2)
+    bad = brnotes(bytes(img), bn, Q)
+    if bad:
+        FAILS.append("SCR's breach note differs from rrship.breach_note: %d cases, the first %r"
+                     % (len(bad), bad[:2]))
+    red = bytearray(img)
+    il = label("rl_ilab")
+    for k in range(3, 3 * R.ITEM_N):               # RED ARM: the labels blanked
+        red[il + k] = 0x20
+    if not brnotes(bytes(red), bn, Q):
+        FAILS.append("red arm: with rl_ilab blanked the breach note still equals the reference")
     hr, nh = label("nv_hrng"), 0
     for lk in (0, 1):
         for v in (list(range(0, 2400, 7)) + [1998, 1999, 2000, 2001, 2199, 2200, 65535, 30000]
@@ -251,7 +295,8 @@ def main():
         sys.exit(1)
     print("t_regulus_drop: ok - SCR's nv_kcargo equals rrship.kill_cargo for %d hulls x 8 "
           "tiers, nv_pline equals rrship.pod_lines for every item and count, nv_flive "
-          "rrship.field_lines and nv_hrng rrnav.here_range; the red arms part"
+          "rrship.field_lines, nv_hrng rrnav.here_range and nv_brnote rrship.breach_note; "
+          "the red arms part"
           % len(R._MODEL_ROW))
 
 

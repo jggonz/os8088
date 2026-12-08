@@ -41,8 +41,9 @@ from harness import check, done                           # noqa: E402
 
 # The images `all` builds - $(SHIPIMGS) in the Makefile: system and apps in
 # four geometries, the six 360KB-only disks (SPEC.md 24.4, 24.6) and the
-# second 720KB apps disk (24.7), the 128KB machine's two (24.5.7), and
-# WIN16's own disk in four geometries (124.18.1).
+# second 720KB apps disk (24.7), the 128KB machine's two (24.5.7),
+# WIN16's own disk in four geometries (124.18.1), ARCADE's (ARCADE-SPEC 1.6)
+# and Regulus Run's (REGULUS-SPEC 10).
 SHIPPED = ["build/os8088.img", "build/os8088-120.img", "build/os8088-720.img",
            "build/os8088-360.img", "build/apps.img", "build/apps120.img",
            "build/apps720.img", "build/apps360.img", "build/media360.img",
@@ -51,7 +52,8 @@ SHIPPED = ["build/os8088.img", "build/os8088-120.img", "build/os8088-720.img",
            "build/more720.img", "build/small360.img", "build/small720.img",
            "build/win16.img", "build/win16-120.img", "build/win16-720.img",
            "build/win16-360.img", "build/arcrel.img", "build/arcrel120.img",
-           "build/arcrel720.img", "build/arcrel360.img"]
+           "build/arcrel720.img", "build/arcrel360.img", "build/regulus.img",
+           "build/regulus120.img", "build/regulus720.img", "build/regulus360.img"]
 
 # Built disks that may carry an .OVL beside a package ON PURPOSE.
 EXEMPT = {

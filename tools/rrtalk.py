@@ -114,7 +114,8 @@ RATE = 1                # the typing: characters a simulation tick (36.4 Hz:
 
 # THE OPS: name -> (code, operand kinds, guest?). Operand kinds: 'v' an
 # amount (dw; $0/$1 the opener's V0/V1), 'b' a byte, 'f' a flag (0..15),
-# 's' a service mask (RRSS_* bits). CONDITIONS are 01h..1Fh, ACTIONS 20h..
+# 's' a service mask (RRSS_* bits), 'u' a SHIP UPGRADE (SHIP_UPS' id,
+# by name: 20.13.2). CONDITIONS are 01h..1Fh, ACTIONS 20h..
 # 'guest' False: RESERVED - the reference plays it, the guest has no code
 # yet, and --check refuses it in a shipped talk.
 OPS = {
@@ -128,6 +129,8 @@ OPS = {
                                         # (the code reserved as `ifitem`)
     "room":     (0x07, "rv", True),     # (20.13.1) the hold takes v more of item r
                                         # now (the code reserved as `ifroom`)
+    "canup":    (0x0B, "u", True),      # (20.13.2) a grade more of ship upgrade u
+                                        # exists (AT ITS MAX)
     "iffuel":   (0x08, "b", False),     # n jumps of fuel (reserved: the fuel wave)
     "ifplace":  (0x09, "", False),      # this place's flag (reserved: the station
                                         # record's RRFS_SPARE)
@@ -160,10 +163,13 @@ OPS = {
                                         # stream's draw, never RRSV_RAND)
     "unlock":   (0x35, "b", False),     # reserved (REGULUS-SPEC 21.6): a player
                                         # pilot MET - META's bg_unlocked bit
+    "upgrade":  (0x36, "u", True),      # (20.13.2) a grade of ship upgrade u
+                                        # granted (at its max: said, a no-op)
 }
 OPS["ifrep"] = (0x0A, "bb", False)      # reserved (REGULUS-SPEC 21.6): faction,
                                         # min - the station's REFUSED nodes
 BYCODE = {c: (n, k, g) for n, (c, k, g) in OPS.items()}
+assert len(BYCODE) == len(OPS), "two ops share a code"
 
 # THE RESOURCES (REGULUS-SPEC 20.13): what `has`, `take` and `give` name - ONE
 # BYTE, the id space: 1 .. 239 an ITEMS id (rrship's: stable, later phases
@@ -184,7 +190,13 @@ RES["JFUEL"] = (R_JFUEL, False)         # RESERVED: jump fuel in lanes (the fuel
 RESNAME = {i: (n if i >= R_JFUEL else _RS.ITEMS[i]["name"]) for n, (i, _) in RES.items()}
 RES_MAXN = 999                          # a trade good's amount (a hold holds 320 at most)
 THING_MAXN = 8                          # a thing's: stack 1, an armoury of 8 (20.13.1)
-LEFT = "LEFT BEHIND: NO ROOM"           # (20.13.1) a give that did not fit, said
+LEFT = "SHIP FULL: SOME LEFT"           # (20.13.1) a give that did not fit, said
+V_FIT = 0x8000                          # (20.13.1) an amount's INSTALL mode: `give
+                                        # THING n fit`, `room THING n fit`
+FIT_THINGS = _RS.ITF_WEAPON | _RS.ITF_UTIL  # what installs: a weapon, a utility
+UPGRADES = dict(_RS.SHIP_UPS)           # (20.13.2) the ship's upgrades by name
+UPNAME = {u: n for n, u in UPGRADES.items()}
+MAXED = "UPGRADE AT ITS MAX"            # (20.13.2) an upgrade at its max, said
 
 
 def is_thing(r):
@@ -195,7 +207,7 @@ NEED = "NEED"                           # a requirement's grey: "(NEED n RES)"
 ENDS = ("dock", "fight", "leave")       # an action that ends the talk
 REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "ifflag": "NOT NOW", "ifnot": "NOT NOW", "ifsvc": "NOT OFFERED HERE",
-          "room": "HOLD FULL",
+          "room": "SHIP FULL", "canup": "AT ITS MAX",
           "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE", "ifrep": "NOT WELCOME"}
 REASONS = sorted(set(REASON.values()))
 # the services' names, by RRSS_* bit (the SVC paragraph's lines)
@@ -324,10 +336,20 @@ def parse_ops(s, where):
             raise SystemExit("%s: no op %r (%s)" % (where, name, ", ".join(sorted(OPS) + ["need"])))
         code, kinds, _ = OPS[name]
         args = w[1:]
+        fit = len(args) == len(kinds) + 1 and args[-1].lower() == "fit"
+        if fit:                         # (20.13.1) INSTALL mode
+            if name not in ("give", "room"):
+                raise SystemExit("%s: fit is give's and room's, not %s's" % (where, name))
+            args = args[:-1]
         if len(args) != len(kinds):
             raise SystemExit("%s: %s takes %d operand(s)" % (where, name, len(kinds)))
         vals = []
         for k, a in zip(kinds, args):
+            if k == "u":
+                if a not in UPGRADES:
+                    raise SystemExit("%s: no ship upgrade %r (%s)" % (where, a, ", ".join(sorted(UPGRADES))))
+                vals.append(UPGRADES[a])
+                continue
             if k == "r":
                 if a not in RES:
                     raise SystemExit("%s: no resource %r (%s)" % (where, a, ", ".join(sorted(RES))))
@@ -351,6 +373,10 @@ def parse_ops(s, where):
                 if not 0 <= v < lim:
                     raise SystemExit("%s: %s's operand past %d" % (where, name, lim - 1))
             vals.append(v)
+        if fit:
+            if vals[0] >= R_JFUEL or not _RS.ITEMS[vals[0]]["flags"] & FIT_THINGS:
+                raise SystemExit("%s: fit installs a weapon or a utility, not %s" % (where, RESNAME[vals[0]]))
+            vals[1] |= V_FIT
         ops.append((name, vals))
     conds = [i for i, (n, _) in enumerate(ops) if OPS[n][0] < 0x20]
     if conds and max(conds) >= len(conds):
@@ -559,9 +585,25 @@ def topic_nodes(topic="STORY"):
 
 def ctx_new(**kw):
     c = dict(credits=0, hold=[], flags=0, svc_not=0, greeted=False, v=[0, 0],
-             name="KESTREL", outcome=None, mask=(1 << 32) - 1, hdmg=0, arm=None, left=0)
+             name="KESTREL", outcome=None, mask=(1 << 32) - 1, hdmg=0, arm=None, left=0,
+             maxed=0, cls=0, ship=None, docked=True)
     c.update(kw)
+    if c["ship"] is None:
+        c["ship"] = _RS.ship_fresh(c["cls"])
     return c
+
+
+def fitmode(vals):
+    """(20.13.1) a give's or room's (units, INSTALL?): the mode in the amount's
+    8000h (a thing's amount is 1..8, never $0/$1)"""
+    if vals[0] < R_JFUEL and is_thing(vals[0]) and vals[1] & V_FIT:
+        return vals[1] & ~V_FIT, True
+    return vals[1], False
+
+
+def _view(c):
+    """the context as rrship's run view (cls, ship, hold, arm)"""
+    return dict(cls=c["cls"], ship=c["ship"], hold=_cells(c), arm=c["arm"])
 
 
 def amount(c, v):
@@ -583,9 +625,13 @@ def cond(c, name, vals):
         return not c["svc_not"] & vals[0]
     if name == "has":                       # (20.13) a REQUIREMENT
         return have(c, vals[0]) >= amount(c, vals[1])
-    if name == "room":                      # (20.13.1) the hold takes them now
-        import rrship
-        return rrship.hold_room(_cells(c), c["arm"], c["mask"], c["hdmg"], vals[0]) >= vals[1]
+    if name == "room":                      # (20.13.1) the ship takes them now
+        n, fit = fitmode(vals)
+        if fit:
+            return _RS.give_room(_view(c), vals[0], c["mask"], c["hdmg"], c["docked"]) >= n
+        return _RS.hold_room(_cells(c), c["arm"], c["mask"], c["hdmg"], vals[0]) >= n
+    if name == "canup":                     # (20.13.2)
+        return _RS.up_can(_view(c), vals[0] >> 4, vals[0] & 15)
     if name == "iffuel":
         return c.get("jfuel", 0) >= vals[0]
     if name == "ifplace":
@@ -614,10 +660,18 @@ def act(c, name, vals):
         elif vals[0] == R_JFUEL:
             c["jfuel"] = c.get("jfuel", 0) + n
         else:
-            import rrship
-            c["hold"], c["arm"], left = rrship.hold_give(_cells(c), c["arm"], c["mask"],
-                                                         c["hdmg"], vals[0], n)
+            n, fit = fitmode(vals)
+            if fit:                             # (20.13.1) INSTALL: a free slot first
+                v, left = _RS.give_fit(_view(c), vals[0], n, c["mask"], c["hdmg"], c["docked"])
+                c["hold"], c["arm"], c["ship"] = v["hold"], v["arm"], v["ship"]
+            else:
+                c["hold"], c["arm"], left = _RS.hold_give(_cells(c), c["arm"], c["mask"],
+                                                          c["hdmg"], vals[0], n)
             c["left"] += left                   # (20.13.1: said on the next node)
+    elif name == "upgrade":                 # (20.13.2) a grade, free
+        v, ok = _RS.ship_upgrade(_view(c), vals[0])
+        c["ship"] = v["ship"]
+        c["maxed"] += not ok                # (at its max: said on the next node)
     elif name == "takecargo":                # the TRADE GOODS only (rrship):
         import rrship                       # weapons, utilities, parts stay
         c["hold"] = [x for x in rrship.hold_surrender(c["hold"]) if x[0] or x[1]]
@@ -708,8 +762,8 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
             trace.append(("grey", key, why))
             continue
         trace.append(("take", key))
-        c["left"] = 0                       # (20.13.1: a give's units left
-        for name, vals in ch[1]:            # behind, this choice's)
+        c["left"] = c["maxed"] = 0          # (20.13.1: a give's units left
+        for name, vals in ch[1]:            # behind, this choice's; 20.13.2)
             if OPS[name][0] >= 0x20:
                 act(c, name, vals)
         if c["outcome"] or ch[2] == END:
@@ -719,6 +773,8 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
         trace.append(("node", cur))
         if c["left"]:                       # SAID: the foot, the next node
             trace.append(("left", LEFT))
+        elif c["maxed"]:                    # (20.13.2: LEFT the first said)
+            trace.append(("left", MAXED))
     return c, trace
 
 
@@ -836,10 +892,16 @@ def check(talks=None, quiet=False, drafts=False):
                     if len(gives) > 1:
                         bad.append("%s.%s: %s ends the talk giving more than one item" % (
                             t["name"], nd["name"], shown(c["label"])))
-                    elif not any(n == "room" and w[0] == gives[0][0] and w[1] >= gives[0][1]
-                                 for n, w in c["ops"]):
+                    elif not any(n == "room" and w[0] == gives[0][0]
+                                 and fitmode(w)[1] == fitmode(gives[0])[1]
+                                 and fitmode(w)[0] >= fitmode(gives[0])[0] for n, w in c["ops"]):
                         bad.append("%s.%s: give %s ends the talk without its room" % (
                             t["name"], nd["name"], RESNAME[gives[0][0]]))
+                ups = [v[0] for n, v in c["ops"] if n == "upgrade"]
+                if ups and (c["to"] == "END" or any(n in ENDS for n, _ in c["ops"])) and not all(
+                        ("canup", [u]) in [(n, list(w)) for n, w in c["ops"]] for u in ups):
+                    # (20.13.2) no next node to say AT ITS MAX on: the canup first
+                    bad.append("%s.%s: upgrade ends the talk without its canup" % (t["name"], nd["name"]))
                 if label_cells(c["label"], c["ops"]) > MAXLAB:
                     bad.append("%s.%s: %s and its (NEED ...) past %d cells" % (
                         t["name"], nd["name"], shown(c["label"]), MAXLAB))
@@ -912,6 +974,7 @@ def emit_inc(talks=None):
          "RRTK_VV0 equ %d" % V_V0, "RRTK_VV1 equ %d" % V_V1, "RRTK_PNONE equ %d" % PIC_NONE,
          "RRTK_W0 equ %d" % WIDTHS[0], "RRTK_W1 equ %d" % WIDTHS[1],
          "RRTK_RCR equ %d" % R_CR, "RRTK_RJFUEL equ %d" % R_JFUEL,    # (20.13) resources
+         "RRTK_VFIT equ %d" % V_FIT,            # (20.13.1) an amount's INSTALL mode
          "RRTK_WMADE equ 255"]                  # rrtk_why: a requirement's reason, made
     for t in talks:
         L.append("RRTK_%s equ %d" % (t["name"], ids[(t["name"], t["nodes"][0]["name"])]))
@@ -1046,7 +1109,75 @@ def selfcheck():
     assert tr[-1] == ("left", LEFT) and len(LEFT) <= 20, tr
     c, tr = play(0, [1], ctx_new(), nodes=nd)
     assert tr[-1] == ("node", 1) and have(c, LU) == 1, tr
+    # (20.13.1, the owner: "take the bare first") a take spends a BARE unit
+    # before any instance, then the least upgraded instance
+    c = ctx_new(hold=[(AR, 1), (LU, 1), (AR + 1, 1), (AR + 2, 1)],
+                arm=[(_RS.ITEMS[LU]["part"], 0x13, 0, 3), (_RS.ITEMS[LU]["part"], 0x11, 0, 3),
+                     (_RS.ITEMS[LU]["part"], 0x12, 0x21, 3)] + [_RS.ARM_EMPTY] * 5)
+    act(c, "take", [LU, 2])
+    assert [x[0] for x in c["hold"] if x[1]] == [AR, AR + 2] and c["arm"][1] == _RS.ARM_EMPTY, c
+    act(c, "take", [LU, 1])                         # (RT3 1800 against RT2 VL1 1000)
+    assert [x[0] for x in c["hold"] if x[1]] == [AR], c
+    # (20.13.1) INSTALL: `give THING n fit` - a FREE slot first, fitted as
+    # OUTFIT fits it (its first rack), never a displacement; then the hold;
+    # in flight the hold alone. `room ... fit` counts what that lands
+    sh = _RS.ship_fresh(0)
+    sh["parts"][_RS.SL_ALT] = _RS.W_EMPTY
+    c = ctx_new(ship=sh)
+    assert parse_ops("room LURCHER 2 fit; give LURCHER 2 fit", "t") == [
+        ("room", [LU, 2 | V_FIT]), ("give", [LU, 2 | V_FIT])]
+    assert cond(c, "room", [LU, 2 | V_FIT])
+    act(c, "give", [LU, 2 | V_FIT])
+    assert c["ship"]["parts"][_RS.SL_ALT] == _RS.ITEMS[LU]["part"] and c["ship"]["ammo"][_RS.SL_ALT] == 3, c
+    assert have(c, LU) == 1 and c["left"] == 0 and sh["parts"][_RS.SL_ALT] == _RS.W_EMPTY, c
+    full = dict(c["ship"])
+    act(c, "give", [LU, 1 | V_FIT])                 # the ALT taken: the hold
+    assert c["ship"] == full and have(c, LU) == 2, c
+    c = ctx_new(ship=_RS.ship_fresh(0), docked=False)
+    c["ship"]["parts"][_RS.SL_ALT] = _RS.W_EMPTY
+    act(c, "give", [LU, 1 | V_FIT])                 # in flight: the hold
+    assert c["ship"]["parts"][_RS.SL_ALT] == _RS.W_EMPTY and have(c, LU) == 1, c
+    import random
+    rnd = random.Random(20131)
+    things = [i for i in RESNAME if i < R_JFUEL and is_thing(i) and _RS.ITEMS[i]["flags"] & FIT_THINGS]
+    for _ in range(600):                            # room fit == what the give lands
+        k = rnd.randrange(len(_RS.CLASSES))
+        sh = _RS.ship_fresh(k)
+        sh["parts"][:2] = [rnd.choice((0, _RS.W_EMPTY, _RS.W_EMPTY, 14, 16)) for _ in (0, 1)]
+        sh["util"] = [rnd.choice((0, _RS.U_EMPTY, _RS.U_EMPTY)) for _ in (0, 1)]
+        hold = [(rnd.choice((0, F, LU)), rnd.randrange(1, 3)) for _ in range(rnd.randrange(31, 33))]
+        hold = [(i, (n if i == F else 1) if i else 0) for i, n in hold]   # (a thing's stack 1)
+        c = ctx_new(cls=k, ship=sh, hold=hold, mask=_RS.CLASSES[k]["mask"], docked=rnd.random() < 0.8)
+        it, n = rnd.choice(things), rnd.randrange(1, 9)
+        before = (list(sh["parts"][:2]), list(sh["util"]))
+        held = [_RS.slot_thing(_view(c), q) is not None for q in range(4)]
+        room = sum(cond(c, "room", [it, j | V_FIT]) for j in range(1, 9))
+        act(c, "give", [it, n | V_FIT])
+        assert n - c["left"] == min(n, room), (k, it, n, room, c["left"])
+        for q in (0, 1):                            # never a displacement
+            assert not held[q] or before[0][q] == c["ship"]["parts"][q], (before, c["ship"])
+            assert not held[2 + q] or before[1][q] == c["ship"]["util"][q], (before, c["ship"])
+    # (20.13.2) A SHIP UPGRADE granted: a grade as OUTFIT buys it, free; at
+    # its max a no-op, said on the next node; `canup` greys it
+    SC = UPGRADES["SHIELD_CAPACITY"]
+    c = ctx_new()
+    for g in (1, 2, 3):
+        assert cond(c, "canup", [SC])
+        act(c, "upgrade", [SC])
+        assert _RS.slot_ups(_view(c), _RS.SL_SHIELD)[0] == 0x10 | g and not c["maxed"], c["ship"]
+    assert not cond(c, "canup", [SC]) and cond(c, "canup", [UPGRADES["PLANT_STORE"]])
+    act(c, "upgrade", [SC])
+    assert c["maxed"] == 1 and _RS.slot_ups(_view(c), _RS.SL_SHIELD)[0] == 0x13, c
+    nd = {0: dict(esc_end=False, choices=[("TUNE IT", [("upgrade", [SC])], 1)]),
+          1: dict(esc_end=False, choices=[("BYE", [], END)])}
+    c, tr = play(0, [1, 1], ctx_new(), nodes=nd)
+    assert tr[2] == ("node", 1) and c["ship"]["upg"][4] == 0x11, tr
+    c["ship"]["upg"][4] = 0x13
+    c, tr = play(0, [1], c, nodes=nd)
+    assert tr[-1] == ("left", MAXED) and len(MAXED) <= 20, tr
     for src, why in (("need SOUP 2", "no resource"), ("need FOOD 0", "an amount"),
+                     ("give FOOD 2 fit", "fit installs"), ("give PLATING 1 fit", "fit installs"),
+                     ("take LURCHER 1 fit", "fit is give"), ("upgrade SHIELD_POWER", "no ship upgrade"),
                      ("leave; need FOOD 2", "come first"), ("need CRATE 1", "no resource"),
                      ("give LURCHER 9", "1..8"), ("room CR 5", "names an item"),
                      ("give PLANT MK2 1", "operand")):
@@ -1067,7 +1198,12 @@ def selfcheck():
                          to="END", ops=[("give", [RES["PLATING"][0], 1])]), "without its room"),
                      (lambda t: t[0]["nodes"][0]["choices"][0].update(
                          to="END", ops=[("room", [F, 2]), ("give", [F, 2]), ("give", [F, 1])]),
-                      "more than one item")):
+                      "more than one item"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0].update(
+                         to="END", ops=[("room", [LU, 1]), ("give", [LU, 1 | V_FIT])]),
+                      "without its room"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0].update(
+                         to="END", ops=[("upgrade", [SC])]), "without its canup")):
         bt = copy.deepcopy(talks)
         arm(bt)
         try:
@@ -1080,8 +1216,9 @@ def selfcheck():
             raise AssertionError("a red arm passed: " + why)
     faction_talks(talks)
     check(load(drafts=True), quiet=True, drafts=True)   # the drafts: graphs and pages
-    print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, sixteen red arms, the "
-          "player's refusal, the requirement, the things granted and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
+    print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, twenty-two red arms, the "
+          "player's refusal, the requirement, the things granted, taken bare first and installed, "
+          "the ship's upgrades and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
 
 
 def START(name, node=None):
