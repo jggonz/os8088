@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 103         ; the spine refuses a module built with another
+RR_ABI          equ 104         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -356,7 +356,11 @@ RR_ABI          equ 103         ; the spine refuses a module built with another
                                 ; 103: A TALK'S REQUIREMENT (REGULUS-SPEC
                                 ; 20.13): the ops HAS, TAKE, GIVE (06h, 29h,
                                 ; 2Ah: a RESOURCE byte and an amount), the
-                                ; grey's reason made (rrtk_why 0FFh)
+                                ; grey's reason made (rrtk_why 0FFh); 104:
+                                ; THINGS AS RESOURCES (20.13.1): parts,
+                                ; weapons, utilities granted as a purchase
+                                ; lands, ROOM (07h, was IFROOM: a resource
+                                ; and an amount), LEFT BEHIND said
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

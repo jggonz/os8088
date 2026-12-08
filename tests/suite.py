@@ -4681,9 +4681,14 @@ SOAK = [
         "(rrship.hold_take), credits kept, the outcome LEAVE; with FOOD 2 it "
         "is greyed 'FEED THEM (NEED 3 FOOD)' equal to rrtalk.page, Enter on "
         "it refused with NEED 3 FOOD in the foot strip and nothing taken; "
-        "Esc: INSULT, WEAPONS FREE: FIGHT. FEASTSHOTS=dir keeps the screens. "
-        "Red: st_tcond's has comparing the wrong way round feeds a hungry "
-        "player and greys a fed one",
+        "Esc: INSULT, WEAPONS FREE: FIGHT. 20.13.1, A GRANT: FEED THEM's "
+        "ops rewritten in the loaded topic to give LURCHER 2; give PLATING "
+        "9 with three cells free - two LURCHER instances with their first "
+        "racks and one PLATING land as rrship.hold_give says, eight are "
+        "LEFT BEHIND and FED's foot says so until a key. FEASTSHOTS=dir "
+        "keeps the screens. Red: st_tcond's has comparing the wrong way "
+        "round feeds a hungry player and greys a fed one; st_ttake not "
+        "reading st_tleft leaves the overflow unsaid (measured 98 s)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-arrival", "soak", py("tests/regulusarrival.py"), 420.0,

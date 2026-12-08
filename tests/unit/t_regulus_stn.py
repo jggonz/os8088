@@ -1231,43 +1231,82 @@ def cargo(s, rnd):
     return n
 
 
-def requirement(s, rnd):
-    """A TALK'S REQUIREMENT (REGULUS-SPEC 20.13): `has`, `take` and `give`
-    on the guest (st_tconds, st_tact) equal rrtalk's has / rrship.hold_take
-    / hold_put over random holds, credits, ships and breaches - met, unmet,
-    consumed, granted; the grey's words (st_tneed) are rrtalk.need_text's"""
+def requirement(s, lst, rnd):
+    """A TALK'S REQUIREMENT (REGULUS-SPEC 20.13, 20.13.1): `has`, `take`,
+    `give` and `room` on the guest (st_tconds, st_tact) equal rrtalk's has
+    / room and rrship.hold_take / hold_give over random holds, ARMOURIES,
+    credits, ships and breaches, for every kind of resource - a trade good,
+    a THING (a part, a weapon with a rack or without, a utility; an
+    instance counted as its bare item, freed when taken, a granted rack
+    weapon an instance with its first rack), credits - met, unmet,
+    consumed, granted, LEFT BEHIND (st_tleft); the grey's words (st_tneed)
+    are rrtalk.need_text's. -> (cases, met, left, things)"""
     from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_EFLAGS, UC_X86_REG_AX
     import rrtalk as TK
     hold = K["RRST_RUN"] + K["RRRN_HOLD"]
+    armo = K["RRST_RUN"] + K["RRRN_ARMOURY"]
     cr = K["RRST_RUN"] + K["RRRN_CREDITS"]
     ship = K["RRST_RUN3"] + K["RRR3_SHIP"]
-    goods = [i for n, (i, g) in TK.RES.items() if g and i != TK.R_CR]
-    pool = goods + [RS.weapon_item(1), RS.I_ARMOURY, RS.I_EFFECTS]
-    n, met = 0, 0
-    for k in range(300):
+    left_at = (MOD << 4) + s.E["st_tleft"]
+    items = [i for n, (i, g) in TK.RES.items() if g and i < TK.R_JFUEL]
+    things = [i for i in items if TK.is_thing(i)]
+    racked = [i for i in things if RS.first_rack(i)]
+    goods = [i for i in items if not TK.is_thing(i)]
+    check(len(things) == 38 and len(racked) == 8 and TK.RESNAME[TK.RES["SHIELD_MK2"][0]] == "SHIELD MK2",
+          "the resources: 38 things (8 racked), names with '_' for a space")
+    pool = items + [RS.I_ARMOURY + k for k in range(RS.ARMOURY_N)] + [RS.I_EFFECTS]
+    why_room = TK.REASONS.index("HOLD FULL")
+    n = met = nleft = nthing = 0
+
+    def run(op, r, amt):
+        s.mu.mem_write(0x500, bytes([TK.OPS[op][0], r]) + struct.pack("<H", amt) + bytes([0, 0]))
+        s.mu.reg_write(UC_X86_REG_SI, 0x500)
+        s.near("st_tconds" if TK.OPS[op][0] < 0x20 else "st_tact")
+        return bool(s.mu.reg_read(UC_X86_REG_EFLAGS) & 1)
+
+    def state():
+        return (RS.hold_of(s.state(hold, 2 * RS.CELLS)),
+                [tuple(e) for e in struct.iter_unpack("<BBBH", s.state(armo, RS.ARM_SIZE * RS.ARMOURY_N))],
+                struct.unpack("<I", s.state(cr, 4))[0])
+
+    for k in range(400):
         cls = rnd.randrange(RS.CLASS_N)
         mask = RS.CLASSES[cls]["mask"]
         hdmg = rnd.choice((0, 0, rnd.getrandbits(32) & mask))
+        kind = rnd.random()
+        r = rnd.choice(goods if kind < 0.3 else racked if kind < 0.55 else things if kind < 0.85 else [TK.R_CR])
+        arm = []
+        for e in range(RS.ARMOURY_N):           # an armoury: empty, a weapon, a part
+            x = rnd.random()
+            arm.append(RS.ARM_EMPTY if x < 0.4 else
+                       (RS.ITEMS[rnd.choice(things[4:21] if x < 0.8 else things[:1])]["part"]
+                        | (0 if x < 0.8 else RS.ARM_PART), rnd.randrange(0, 3), 0, rnd.randrange(0, 50)))
+        mine = [r] * 3 if r != TK.R_CR else []
+        if r != TK.R_CR and TK.is_thing(r) and rnd.random() < 0.6:   # (r's own
+            for e in rnd.sample(range(RS.ARMOURY_N), rnd.randrange(1, 4)):    # instances)
+                mine += [RS.I_ARMOURY + e] * 3
+                arm[e] = (RS.ITEMS[r]["part"] | (RS.ARM_PART if RS.ITEMS[r]["flags"] & RS.ITF_PART else 0),
+                          rnd.randrange(0, 3), 0, rnd.randrange(0, 50))
         h = RS.hold_empty()
+        full = rnd.random() < 0.2               # (a hold with no room at all)
         for c in range(RS.CELLS):
-            if mask >> c & 1 and rnd.random() < 0.5:
-                it = rnd.choice(pool)
+            if mask >> c & 1 and (full or rnd.random() < 0.5):
+                it = rnd.choice(pool + mine)
                 h[c] = (it, rnd.randrange(1, (RS.ITEMS[it]["stack"] if it < RS.I_ARMOURY else 1) + 1))
         credits = rnd.choice((0, 5, 299, 300, 70000, 9999999))
-        r = rnd.choice(goods + [TK.R_CR])
-        amt = rnd.randrange(1, 12) if r != TK.R_CR else rnd.choice((1, 300, 301, 65000))
+        amt = (rnd.randrange(1, 12) if r in goods else rnd.randrange(1, 4) if r != TK.R_CR
+               else rnd.choice((1, 300, 301, 65000)))
+        nthing += TK.is_thing(r) if r != TK.R_CR else 0
         s.poke(hold, RS.hold_bytes(h))
+        s.poke(armo, RS.armoury_bytes(arm))
         s.poke(cr, struct.pack("<I", credits))
         s.poke(ship + K["RRS3_CLASS"], bytes([cls]))
         s.poke(ship + K["RRS3_HDMG"], struct.pack("<I", hdmg))
-        ctx = TK.ctx_new(credits=credits, hold=list(h), mask=mask, hdmg=hdmg)
-        op = bytes([TK.OPS["has"][0], r]) + struct.pack("<H", amt)
-        s.mu.mem_write(0x500, op + bytes([0, 0]))
-        s.mu.reg_write(UC_X86_REG_SI, 0x500)
-        s.near("st_tconds")
-        fails = bool(s.mu.reg_read(UC_X86_REG_EFLAGS) & 1)
+        ctx = TK.ctx_new(credits=credits, hold=list(h), mask=mask, hdmg=hdmg, arm=list(arm))
+        fails = run("has", r, amt)
         want = not TK.cond(ctx, "has", [r, amt])
-        eq(fails, want, "has %s %d on %r, %d CR: greyed %s" % (TK.RESNAME[r], amt, h, credits, want))
+        what = "%s %d on %r, armoury %r, %d CR" % (TK.RESNAME[r], amt, h, arm, credits)
+        eq(fails, want, "has %s: greyed %s" % (what, want))
         if fails:
             eq(s.mu.reg_read(UC_X86_REG_AX) & 0xFF, 0xFF, "a requirement's reason is MADE (0FFh)")
             s.mu.reg_write(UC_X86_REG_SI, 0x500)
@@ -1275,26 +1314,33 @@ def requirement(s, rnd):
             si = s.mu.reg_read(UC_X86_REG_SI)
             got = bytes(s.mu.mem_read((MOD << 4) + si, 24)).split(b"\0")[0].decode()
             eq(got, " (%s)" % TK.need_text(ctx, [r, amt]), "the grey's words")
-        else:                                       # met: TAKE spends them
+        else:                                   # met: TAKE spends them
             met += 1
-            s.mu.mem_write(0x500, bytes([TK.OPS["take"][0]]) + op[1:] + b"\0")
-            s.mu.reg_write(UC_X86_REG_SI, 0x500)
-            s.near("st_tact")
+            run("take", r, amt)
             TK.act(ctx, "take", [r, amt])
-            eq(RS.hold_of(s.state(hold, 2 * RS.CELLS)), TK._cells(ctx),
-               "take %s %d from %r: rrship.hold_take" % (TK.RESNAME[r], amt, h))
-            eq(struct.unpack("<I", s.state(cr, 4))[0], ctx["credits"], "take: the credits")
-        h2 = RS.hold_of(s.state(hold, 2 * RS.CELLS))     # GIVE: credits, the room
-        ctx = TK.ctx_new(credits=struct.unpack("<I", s.state(cr, 4))[0], hold=h2, mask=mask, hdmg=hdmg)
-        s.mu.mem_write(0x500, bytes([TK.OPS["give"][0]]) + op[1:] + b"\0")
-        s.mu.reg_write(UC_X86_REG_SI, 0x500)
-        s.near("st_tact")
+            eq(state(), (TK._cells(ctx), ctx["arm"] or [RS.ARM_EMPTY] * RS.ARMOURY_N, ctx["credits"]),
+               "take %s: rrship.hold_take (an instance's entry freed)" % what)
+        h2, arm2, cr2 = state()                 # ROOM, then GIVE: as a purchase lands
+        ctx = TK.ctx_new(credits=cr2, hold=h2, mask=mask, hdmg=hdmg, arm=arm2)
+        if r != TK.R_CR:
+            fails = run("room", r, amt)
+            eq(fails, not TK.cond(ctx, "room", [r, amt]),
+               "room %s %d in %r, armoury %r: rrship.hold_room" % (TK.RESNAME[r], amt, h2, arm2))
+            if fails:
+                eq(s.mu.reg_read(UC_X86_REG_AX) & 0xFF, why_room, "room's reason: HOLD FULL")
+        s.mu.mem_write(left_at, b"\0")          # (st_ttake clears it per choice)
+        run("give", r, amt)
         TK.act(ctx, "give", [r, amt])
-        eq(RS.hold_of(s.state(hold, 2 * RS.CELLS)), TK._cells(ctx),
-           "give %s %d into %r (class %d, breached %x): rrship.hold_put" % (TK.RESNAME[r], amt, h2, cls, hdmg))
-        eq(struct.unpack("<I", s.state(cr, 4))[0], ctx["credits"], "give: the credits, to CR_MAX")
+        eq(state(), (TK._cells(ctx), ctx["arm"] or [RS.ARM_EMPTY] * RS.ARMOURY_N, ctx["credits"]),
+           "give %s %d into %r, armoury %r (class %d, breached %x): rrship.hold_give"
+           % (TK.RESNAME[r], amt, h2, arm2, cls, hdmg))
+        eq(bytes(s.mu.mem_read(left_at, 1))[0], int(ctx["left"] > 0),
+           "give %s %d: LEFT BEHIND %d units (st_tleft)" % (TK.RESNAME[r], amt, ctx["left"]))
+        nleft += ctx["left"] > 0
         n += 1
     check(min(met, n - met) >= 40, "the requirement met %d times of %d, unmet the rest" % (met, n))
+    check(min(nleft, n - nleft) >= 40, "a give left units behind %d times of %d" % (nleft, n))
+    check(nthing >= 150, "a thing the resource %d times of %d" % (nthing, n))
     return n
 
 
@@ -1319,8 +1365,8 @@ def main():
         if form == "lo":
             nrec = records(s, rnd)
             cargo(s, random.Random(0xCA60))
-            nreq = requirement(s, random.Random(0x20D3))
-            check(nreq == 300, "the requirement's cases")
+            nreq = requirement(s, lst, random.Random(0x20D3))
+            check(nreq == 400, "the requirement's cases")
         for c in cs:
             inventory(s, c, form)
             station(s, c, form, rnd=rnd)
@@ -1390,8 +1436,18 @@ def main():
         lambda b: b"\x90" * len(b),
         lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
     red(img, lst, "a weapon bought without its first rack", r"mov \[es:RRST_RUN \+ RRRN_ARMOURY \+ si \+ RRARM_ROUNDS\], ax",
-        "st_kmkt", lambda b: b"\x90" * len(b),
+        "st_hput1", lambda b: b"\x90" * len(b),
         lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs)])
+    # (REGULUS-SPEC 20.13.1) THINGS AS RESOURCES: each half doctored away
+    rq = lambda s: requirement(s, lst, random.Random(0x20D4))      # noqa: E731
+    red(img, lst, "an instance counted as itself, not its bare item", r"mov al, \[st_ibase\]",
+        "st_tbase", lambda b: b"\x90" * len(b), rq)
+    red(img, lst, "a taken instance's armoury entry kept", r"mov \[es:RRST_RUN \+ RRRN_ARMOURY \+ si\], al",
+        "st_tgood", lambda b: b"\x90" * len(b), rq)
+    red(img, lst, "a give left behind unsaid", r"mov byte \[st_tleft\], 1", "st_tgood",
+        lambda b: b"\x90" * len(b), rq)
+    red(img, lst, "room blind to the armoury", r"xchg ax, dx", "st_troom",
+        lambda b: b"\x90" * len(b), rq)
     def lv3(s):                         # (wider: the bar bites only on a counted,
         r = random.Random(5)            # non-empty subspace tank, and 16 leaves
         for c in (cs * 3)[:48]:         # can draw none - RR_SIMVER 42's STATE

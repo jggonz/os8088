@@ -847,6 +847,8 @@ st_ttake:
     mov byte [st_twhy], 1
     ret
 .act:
+    mov byte [st_tleft], 0      ; (20.13.1: a give's units left behind)
+.a:
     mov al, [es:si]             ; THE ACTIONS
     or al, al
     jz .nx
@@ -856,13 +858,19 @@ st_ttake:
     jc st_tfin                  ; (AL the outcome)
     mov es, [rr_ctx + RRC_MODELS]
     call st_topnd
-    jmp short .act
+    jmp short .a
 .nx:
     mov al, [es:si + 1]         ; THE NEXT: END, or the node
     cmp al, RRTK_END
     je .end
     mov [st_tnode], al
-    jmp st_tdraw
+    call st_tdraw
+    cmp byte [st_tleft], 0      ; (20.13.1) A GIVE THAT DID NOT FIT, SAID:
+    je .x                       ; the foot, until a key (as a reason is)
+    mov si, st_s_tleft
+    jmp short .wf
+.x:
+    ret
 .end:
     xor al, al
 ;   (falls into st_tfin)
@@ -942,6 +950,7 @@ st_tcond:
 .has:                           ; (20.13) HAS: the run holds DX of resource BL
     push dx
     call st_thave               ; DX:AX held
+.cmp:
     pop bx
     push ax
     call st_tval                ; AX the amount ($0, $1)
@@ -952,6 +961,13 @@ st_tcond:
     cmp ax, bx
     ret                         ; (CF: below)
 .c2:
+    cmp al, RRTO_ROOM           ; (20.13.1) ROOM: the hold takes DX of item
+    jne .c2a                    ; BL now
+    push dx
+    call st_troom               ; AX the units it takes
+    xor dx, dx
+    jmp short .cmp
+.c2a:
     cmp al, RRTO_IFCARGO
     jne .c3
     call st_tcargo
@@ -1122,26 +1138,41 @@ st_tact:
     clc
     ret
 
-; st_tgood - (20.13) AL = TAKE or GIVE, BL = a trade good, DX = units, ES =
-; STATE. TAKE: out of the hold, the LAST cell first (rrship.hold_take); a
-; cell taken to 0 empty. GIVE: a unit at a time into the cell st_hfind
-; names (rrship.hold_put; the class's cells, a breached one not - the rest
-; lost when the hold is full). Then the load (st_pstat, FLT's EVT_PSTAT).
-; CF=0, clobbers all but DS
+; st_tgood - (20.13) AL = TAKE or GIVE, BL = an item, DX = units, ES =
+; STATE. TAKE: out of the hold, the LAST cell first (rrship.hold_take), a
+; cell counted by its bare item (st_tbase: an instance as its armoury
+; entry's, 20.13.1); a cell taken to 0 empty, an INSTANCE's entry freed
+; with it. GIVE: a unit at a time as a purchase lands (st_hput1,
+; rrship.hold_give: the class's cells, a breached one not; a rack weapon
+; an instance with its first rack); the first that does not fit LEFT
+; BEHIND with the rest, [st_tleft] set (said, 20.13.1). Then the load
+; (st_pstat, FLT's EVT_PSTAT). CF=0, clobbers all but DS
 st_tgood:
     mov cl, bl
     cmp al, RRTO_GIVE
     je .give
     mov bx, 62
 .t:
-    cmp [es:RRST_RUN + RRRN_HOLD + bx], cl
+    mov al, [es:RRST_RUN + RRRN_HOLD + bx]
+    call st_tbase
+    cmp al, cl
     jne .tn
     mov al, [es:RRST_RUN + RRRN_HOLD + bx + 1]
     xor ah, ah
     cmp ax, dx
     ja .tp
     sub dx, ax                  ; (the whole cell)
+    mov al, [es:RRST_RUN + RRRN_HOLD + bx]
     mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
+    sub al, STN_NIARM           ; AN INSTANCE: its armoury entry freed
+    jb .tn                      ; (rrship.ARM_EMPTY)
+    mov ah, RRARM_SIZE
+    mul ah
+    mov si, ax
+    xor ax, ax
+    mov [es:RRST_RUN + RRRN_ARMOURY + si], al
+    mov [es:RRST_RUN + RRRN_ARMOURY + si + 1], ax
+    mov [es:RRST_RUN + RRRN_ARMOURY + si + 3], ax
     jmp short .tn
 .tp:
     sub [es:RRST_RUN + RRRN_HOLD + bx + 1], dl
@@ -1151,9 +1182,31 @@ st_tgood:
     jnc .t
     jmp short .ld
 .give:
-    push dx                     ; st_hfind's mask: the class's cells (as
-    mov al, [es:SHIP + RRS3_CLASS] ; st_run sets it for the station screen;
-    cmp al, STN_NCLASS          ; a talk in flight never opened that)
+    mov [st_fitem], cl
+    call st_tmask
+.g:
+    or dx, dx
+    jz .ld
+    push dx
+    call st_hput1               ; CF=1 no room: the rest LEFT BEHIND
+    pop dx
+    jc .lf
+    dec dx
+    jmp short .g
+.lf:
+    mov byte [st_tleft], 1
+.ld:
+    call st_pstat               ; (the load: FLT's EVT_PSTAT)
+    clc
+    ret
+
+; st_tmask - (20.13.1) the class's cells into st_mask, st_hfind's (as
+; st_run sets it for the station screen; a talk in flight never opened
+; that). ES = STATE, clobbers AX SI
+st_tmask:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SHIP + RRS3_CLASS]
+    cmp al, STN_NCLASS
     jb .c
     xor al, al
 .c:
@@ -1164,30 +1217,25 @@ st_tgood:
     mov [st_mask], ax
     mov ax, [stn_classes + si + STNC_MASK + 2]
     mov [st_mask + 2], ax
-    pop dx
-.g:
-    or dx, dx
-    jz .ld
-    push dx
-    push cx
-    mov al, cl
-    call st_hfind               ; BX the cell's offset; CF=1 no room
-    pop cx
-    pop dx
-    jc .ld
-    mov es, [rr_ctx + RRC_STATE]
-    mov [es:RRST_RUN + RRRN_HOLD + bx], cl
-    inc byte [es:RRST_RUN + RRRN_HOLD + bx + 1]
-    dec dx
-    jmp short .g
-.ld:
-    call st_pstat               ; (the load: FLT's EVT_PSTAT)
-    clc
+    ret
+
+; st_tbase - (20.13.1) AL = a cell's item -> AL its BARE item: an
+; instance (240 + n) its armoury entry's (st_item's [st_ibase]; 0 for an
+; entry naming nothing). Keeps all but AL and SI
+st_tbase:
+    cmp al, STN_NIARM
+    jb .x
+    push bx
+    mov bl, al
+    call st_item
+    mov al, [st_ibase]
+    pop bx
+.x:
     ret
 
 ; st_thave - (20.13) BL = a resource -> DX:AX how much the run holds: CR
-; the credits, a trade good its units in every cell (rrtalk.have). ES =
-; STATE, keeps BX
+; the credits, an item its UNFITTED units in every cell (rrtalk.have,
+; rrship.hold_units: an instance as its bare item). ES = STATE, keeps BX
 st_thave:
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [es:RRST_RUN + RRRN_CREDITS]
@@ -1195,20 +1243,75 @@ st_thave:
     cmp bl, RRTK_RCR
     je .x
     push bx
+    push di
     mov cl, bl
-    xor ax, ax
-    cwd
+    xor di, di
     xor bx, bx
 .l:
-    cmp [es:RRST_RUN + RRRN_HOLD + bx], cl
+    mov al, [es:RRST_RUN + RRRN_HOLD + bx]
+    call st_tbase
+    cmp al, cl
     jne .n
-    add al, [es:RRST_RUN + RRRN_HOLD + bx + 1]
-    adc ah, dl
+    mov al, [es:RRST_RUN + RRRN_HOLD + bx + 1]
+    xor ah, ah
+    add di, ax
 .n:
     add bx, 2
     cmp bx, 64
     jb .l
+    xchg ax, di
+    xor dx, dx
+    pop di
     pop bx
+.x:
+    ret
+
+; st_troom - (20.13.1) BL = an item -> AX how many units the hold takes
+; NOW (rrship.hold_room): over the usable cells (st_hfind's), an empty
+; cell's stack and a cell of it its room to its stack; a weapon with a
+; rack at most the free armoury entries. Clobbers all but DS
+st_troom:
+    mov [st_fitem], bl
+    call st_tmask
+    mov bl, [st_fitem]
+    call st_item
+    mov dl, [si + 14]           ; (its stack)
+    mov dh, bl
+    xor di, di
+    xor cx, cx
+.l:
+    call st_hfind.use           ; CF=1 not usable; AL, AH the cell's
+    jc .n
+    mov bl, dl
+    or al, al
+    jz .a
+    cmp al, dh
+    jne .n
+    sub bl, ah
+.a:
+    xor bh, bh
+    add di, bx
+.n:
+    inc cx
+    cmp cx, 32
+    jb .l
+    call st_mrack               ; ZF=1 no rack
+    xchg ax, di
+    jz .x
+    mov es, [rr_ctx + RRC_STATE]
+    xor dx, dx                  ; THE FREE ENTRIES
+    mov si, RRST_RUN + RRRN_ARMOURY
+    mov cx, STN_NARMN
+.f:
+    cmp byte [es:si], 0
+    jne .f1
+    inc dx
+.f1:
+    add si, RRARM_SIZE
+    loop .f
+    cmp dx, ax
+    jae .x
+    xchg ax, dx
 .x:
     ret
 
@@ -1280,3 +1383,4 @@ st_tgreet:
     ret
 
 st_s_ftk:   db 'ARROWS ENTER ESC', 0
+st_s_tleft: db 'LEFT BEHIND: NO ROOM', 0 ; (20.13.1: a give that did not fit)

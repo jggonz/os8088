@@ -18849,7 +18849,7 @@ read); the ART's icons the same 704 bytes (the data group 20,592 ->
 20,619, the new art packing 27 bytes worse); `REGULUS.O88` 212 of 354
 clusters on a 360KB disk, unchanged.
 
-## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103)
+## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 104)
 
 The owner, 2026-12-07: *"Stations and hailing/discussions: When approaching
 a station, they should hail you (for the first docking only, redocks can
@@ -18997,7 +18997,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `ifflag` / `ifnot` | 03h / 04h | f | a talk flag set / clear | built |
 | `ifsvc` | 05h | s | the speaking station offers every bit | built |
 | `has` | 06h | r, v | the run holds v of RESOURCE r (20.13; the code reserved as `ifitem`) | built (`RR_ABI` 103) |
-| `ifroom` | 07h | n | n cells free (`HOLD FULL`) | RESERVED |
+| `room` | 07h | r, v | the hold takes v more of item r now (20.13.1; the code reserved as `ifroom`, `HOLD FULL`) | built (`RR_ABI` 104) |
 | `iffuel` | 08h | n | n lanes of jump fuel | RESERVED (the fuel wave) |
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
 | `takecr` / `givecr` | 20h / 21h | v | credits - v (floor 0) / + v (to 9,999,999) | built |
@@ -19176,10 +19176,10 @@ engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
    an `EVT_TALK` value (20.9).
 6. **What the reserved ops are FOR** (their codes are taken now so that no
    talk written today has to be recompiled when they land):
-   - **traders and the stranded ship** (REGULUS-PLAN row 22): `ifroom`,
-     and the RESOURCES of 20.13 (`need`, `has`, `take`, `give` - built for
-     trade goods and credits; a weapon is an INSTANCE with its rounds,
-     19.18.11, never a resource), `iffuel`, `takefuel`, `givefuel` (the
+   - **traders and the stranded ship** (REGULUS-PLAN row 22): the
+     RESOURCES of 20.13 (`need`, `has`, `take`, `give`, `room` - built for
+     trade goods, credits and, since `RR_ABI` 104, weapons, parts and
+     utilities: 20.13.1), `iffuel`, `takefuel`, `givefuel` (the
      distress ship that buys fuel and does not move until it has: jump fuel
      is also the reserved RESOURCE `JFUEL`, 20.13 - the fuel wave takes
      whichever form it likes and retires the other);
@@ -19291,14 +19291,15 @@ resource in a shipped talk, and a label whose grey (below) passes 23 cells.
 
 | id | resource | name in a talk | the guest |
 |---|---|---|---|
-| 1 .. 239 | an ITEM by its `rrship.ITEMS` id (stable; later phases append) | its item name: `SCRAP`, `ORE`, `FOOD`, `MEDICINE`, `MACHINES`, `LUXURIES`, `ROCK` | built: TRADE GOODS only - EFFECTS and CRATE (the background's, a mission's) are never spent in a talk, and a weapon, utility or part is a thing, not a quantity; a later wave widens the list when a talk needs it |
+| 1 .. 239 | an ITEM by its `rrship.ITEMS` id (stable; later phases append) | its item name, a space written `_`: the TRADE GOODS `SCRAP`, `ORE`, `FOOD`, `MEDICINE`, `MACHINES`, `LUXURIES`, `ROCK`; since `RR_ABI` 104 the THINGS (20.13.1) - every PART (`PLANT_MK2`, `QUICK_DRV`, `PLATING`, `SHIELD_MK2`), WEAPON (`FLINT` .. `LODESTONE`) and UTILITY (`MANTLE` .. `MASTHEAD`) the hold can carry | built. EFFECTS and CRATE (the background's, a mission's) are never a resource: a mission's own cargo is the mission's |
 | 240 .. 247 | (the ARMOURY's instances, 19.18.11: never a resource) | - | - |
 | 248 .. 253 | the run's own quantities, free | - | - |
 | 254 `R_JFUEL` | jump fuel, lanes | `JFUEL` | RESERVED (the fuel wave: `--check` refuses it shipped; the reference plays it) |
 | 255 `R_CR` | the run's credits (`RRRN_CREDITS`) | `CR` | built |
 
-An item amount is a whole number 1 .. 999 (a hold holds 320 units at
-most); a CR amount 1 .. 65,533 or `$0` / `$1` (V0, V1).
+A trade good's amount is a whole number 1 .. 999 (a hold holds 320
+units at most), a THING's 1 .. 8 (a thing stacks 1, and the armoury has 8
+entries); a CR amount 1 .. 65,533 or `$0` / `$1` (V0, V1).
 
 **The bytes**: the three are 20.5's reserved codes, renamed and given their
 operands - `has` 06h (was `ifitem`), `take` 29h (`takeitem`), `give` 2Ah
@@ -19309,15 +19310,16 @@ bytes of a choice.
 `hold_take`, `hold_put`):
 
 - `has r v`: CR - the credits >= v; an item - its units in EVERY cell of
-  the hold >= v (an instance, 240 + n, is never the item);
+  the hold >= v (since `RR_ABI` 104 an instance, 240 + n, counts as its
+  armoury entry's bare item: 20.13.1);
 - `take r v`: CR - the credits less v (it passed `has`); an item - v units
   out of the hold, the LAST cell first (`hold_put` tops up in index order,
   so the part stack is the last: full stacks stay full), a cell taken to
   0 EMPTY;
 - `give r v`: CR - to `CR_MAX`; an item - into the hold as `hold_put` puts
   it (the class's cells, a breached one not, a stack topped up first), the
-  units that do not fit LOST - write an `ifroom` first (still reserved)
-  when that matters.
+  units that do not fit LEFT BEHIND, and SAID (20.13.1) - write a
+  `room` first when that matters.
 
 An item's take or give changes the hold's mass, so STN raises
 `RRSL_PSTAT` (FLT's `EVT_PSTAT`, as `takecargo` does); credits and the hold
@@ -19372,6 +19374,110 @@ dispatch 8 -, `st_thave` 50, `st_tneed` 86); the reasons' strings -14
 limit moved: `FEED THEM (NEED 3 FOOD)` is the 23 cells a label has.
 Nothing here is kernel-dependent: a package module and host tools, the
 same on kern_mega.
+
+#### 20.13.1 THINGS as resources: what a mission GRANTS (`RR_ABI` 104)
+
+The owner, 2026-12-08, on whether weapons, parts and utilities should be
+resources too: *"Yes, moreso for grants, that will be how missions end
+up giving them."* So every PART, WEAPON and UTILITY of `rrship.ITEMS`
+(ids 10 .. 47 today) is a RESOURCE by its item name, a space written `_`
+in the source (`give PLANT_MK2 1`; the grey and the row say `PLANT MK2`).
+GIVE is the direction that matters - a mission's reward - and `has`,
+`take` and `need` are built as well, because the honest answer for them
+is cheap:
+
+**What counts** (normative `rrship.hold_units`): the THING UNFITTED IN THE
+HOLD - a bare cell of it, or an INSTANCE (240 + n, 19.18.11) whose armoury
+entry's bare item it is (`rrship.arm_base`). A MOUNTED weapon, a FITTED
+part or utility is the ship, not cargo: never counted, never taken. So a
+talk can ask for "the plating you are carrying", never for the plating
+you fly in.
+
+**Take** (normative `rrship.hold_take`): v units, the LAST cell first, as
+a trade good's; a thing stacks 1, so a cell is taken whole, and an
+INSTANCE's armoury entry is freed with it (`ARM_EMPTY`: its upgrades and
+its rounds go with the thing - the requirement is the thing, and the
+player chose to hand it over; open: whether a talk should prefer a bare
+one over an upgraded one).
+
+**Give - where a granted thing LANDS** (normative `rrship.hold_give`;
+PROVISIONAL until the missions wave says otherwise): exactly where a
+BOUGHT one lands (`rrship.market_take`, 19.18.11), a unit at a time: a
+WEAPON WITH A RACK (`rrship.first_rack`: LURCHER, THRESHER, FOWLER,
+WARDEN, STARLING, ROOK, PALL, LODESTONE) becomes an INSTANCE carrying its
+first rack - a free armoury entry `(weapon, 0, 0, rack)` and the cell
+`hold_put` gives item 240 + n - and anything else goes in bare as
+`hold_put` puts it. The hold is the only store: nothing is fitted by a
+talk, and OUTFIT (19.18.6) fits it later as it fits a purchase. The guest
+puts a talk's unit and a market's unit through ONE routine, `st_hput1`
+(the market's code, moved), so the two cannot drift.
+
+**A GIVE THAT DOES NOT FIT IS SAID, NEVER SILENT** (normative
+`rrtalk.act`'s `left`). A unit with no room - no usable cell will take it,
+or a rack weapon with no free armoury entry - is LEFT BEHIND, with every
+unit after it of that give; what fitted stays given. When any unit of a
+choice's gives was left, the node the choice goes to is drawn with
+**`LEFT BEHIND: NO ROOM`** in the talk's foot strip (20 cells, the strip's
+width) in place of the keys, until a key - as a refused choice's reason
+is (20.4). A choice that ENDS the talk has no next node to say it on, so
+`rrtalk --check` refuses, in a choice that ends the talk (to `END`, or by
+`dock`, `fight`, `leave`), an item `give` without a `room` of the same
+resource and at least its amount among its conditions, and more than one
+item `give` - with the room tested first the units fit, and nothing is
+lost unsaid. Credits are clamped at `CR_MAX` as `givecr`'s are (20.5):
+9,999,999 is not a cap a talk meets.
+
+**`room r v`** (07h, `db op, db r, dw v`: the code reserved as `ifroom`,
+re-operanded; normative `rrship.hold_room`): a CONDITION - the hold takes
+v more units of item r NOW: over the usable cells (the class's, a breached
+one not), an EMPTY cell's stack plus a cell of r's room to its stack; for
+a rack weapon at most the free armoury entries. Greyed, it reads the
+listed reason `HOLD FULL` (the market's own words for the same fact).
+`room` names an item only (`--check` refuses `room CR`). So a mission's
+pay reads:
+
+    choice TAKE THE LURCHER : room LURCHER 1; give LURCHER 1; leave -> END
+    choice LEAVE IT -> END
+
+or, where leaving it behind is a fair outcome, a bare `give` before a
+node that will say so.
+
+**Which resources are give-only**: none. Every item resource supports
+`has`, `take`, `need`, `give` and `room`; CR supports all but `room`;
+JFUEL stays RESERVED (20.13's table) whatever the op.
+
+**The guest** (`apps/regulus/rrtalk.inc`, STN): `st_tbase` (a cell's bare
+item: an instance's through `st_item`'s `[st_ibase]`) under `st_thave`
+and `st_tgood`'s take, which frees an instance's entry; `st_tgood`'s give
+a loop of `st_hput1`; `st_troom` (the room); `st_tmask` (the class's
+cells into `st_mask`, shared by give and room); `st_tleft` (one bss byte:
+a unit was left) read by `st_ttake` after the next node is drawn.
+
+**Checks**: `rrtalk --selfcheck` (a thing granted, as an instance and
+bare; left behind on a full hold and a full armoury; taken with its
+instance's entry freed; `room`; red arms on the names, the amounts, `room
+CR` and the ending give without its room); `t_regulus_talk`;
+`t_regulus_stn` (`has`, `take`, `give` and `room` of every resource kind
+over random holds, armouries, classes and breaches, the assembled STN
+equal to the reference, the left byte included, over 400 cases, with
+four red arms: an instance counted as itself, a taken instance's entry
+kept, the overflow unsaid, `room` blind to the armoury); the row
+`regulus-feast`'s third part (`tests/regulusfeast.py`, MartyPC, CGA,
+Hercules, VGA: FEED THEM's eight op bytes rewritten in the loaded topic to
+`give LURCHER 2; give PLATING 9` with three cells free - two LURCHER
+instances with their first racks and one PLATING land as `hold_give`
+says, eight are LEFT BEHIND and FED's foot says so until a key; red with
+`st_ttake` not reading `st_tleft`).
+
+**Bytes** (spans, this tree, against `RR_ABI` 103's): STN's talk engine
+2,514 -> 2,690 bytes (+176: `st_troom` 86, `st_tmask` 35 - the class
+mask, moved out of `st_tgood` -, `st_tbase` 15, `st_ttake` +18, `st_tcond`
++12, `st_thave` +11, `st_tgood` -1); `LEFT BEHIND: NO ROOM` 21; the
+market's buy +7 (`st_hput1` 76, `st_kmkt` -69: the code moved, a CF
+added); one bss byte (`st_tleft`). STN's image 37,465 -> 37,669 (+204);
+`REGULUS.O88` 252,583 bytes packed. The listed reasons are unchanged
+(`HOLD FULL` was `ifroom`'s). Nothing here is kernel-dependent: a package
+module and host tools, the same on kern_mega.
 
 ## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2)
 
