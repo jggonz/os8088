@@ -8765,7 +8765,7 @@ SOAK = [
         needs=("86box", "nasm"), serial=True,
         wants=("build/mega.img", "build/megaapps.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
-    Row("svganovbe", "soak", py("tests/svganovbe.py"), 240.0,
+    Row("svganovbe", "soak", py("tests/svganovbe.py"), 400.0,
         "SVGA CHIPS WITHOUT A VBE 1.2 BIOS (SPEC.md 120.28): build/vesa.img "
         "on 86Box under every card the table names - Tseng, Paradise/WD, "
         "Oak, Trident, ATI, Video 7/Headland, Cirrus, S3, Realtek, in their "
@@ -8775,13 +8775,14 @@ SOAK = [
         "across a dozen banks; plain VGA, the OTI-037C and the GD5401 must "
         "fall back to the VGA desktop untouched. RED: vx_et4w made a bare "
         "`ret` fails et4000ax: 0 of 12,356 changed pixels below the first "
-        "bank (the old whole-screen count alone passed it, 8,401 > 500)",
+        "bank (the old whole-screen count alone passed it, 8,401 > 500). "
+        "400s is the 407 measured in a loaded soak, ~12s a card",
         needs=("86box", "nasm"), serial=True, timeout=900,
         wants=("build/vesa.img", "build/apps.img", "build/kernel.map",
                "build/vesa.drv")),
     Row("svganovbecp", "soak", py("tests/svganovbe.py", "--cards",
                                   "et4000ax,oti077,wd90c31", "--cp",
-                                  "--leave"), 120.0,
+                                  "--leave"), 130.0,
         "SPEC.md 120.28.3 and 120.28.2: the Wide Control Panel's Display "
         "page switches a non-VBE Tseng, an OTI-077 and a WD90C31 live "
         "between 8, 15 and 16 bits a pixel (the All/256/32,768/65,536 tabs, "
@@ -8795,7 +8796,7 @@ SOAK = [
                "build/vesa.drv")),
     Row("svganovbemega", "soak", py("tests/svganovbe.py", "--cards",
                                     "et4000ax,oti077,s3_911", "--mega"),
-        90.0,
+        75.0,
         "SPEC.md 120.28.2 under kern_mega: the same non-VBE Tseng, OTI-077 "
         "and S3 86C911 boot kern_big and then build/mega.img with VESA "
         "Display ticked, and the protected-mode arm banks them directly "
