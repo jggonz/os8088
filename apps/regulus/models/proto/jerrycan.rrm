@@ -1,0 +1,58 @@
+# jerrycan.rrm - JERRYCAN: GORSE CO's fuel tanker (prototype; docs/plans/REGULUS-FACTION-SHIPS.md; WEAPONS-PLAN 12.2).
+# ship: proto JERRYCAN | fuel tanker: one long six-sided tank with red hazard flanks, a stubby cab
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# The knockoff: the road tanker - and the sci-fi hauler that is all tank
+# and no ship. Reads as a TUBE: the hull is one long hexagonal prism (the
+# roundest thing flying), its upper flanks red (FLAMMABLE) between a light
+# top and steel lower flanks, so the faces alternate red and light on CGA
+# and step in tone on Hercules; a sloped glass cab low on the nose, the
+# whole stern one glowing hexagon. Civil: slow, fat, no fins.
+model jerrycan
+
+level near
+hull tank
+vm tf 3 6 8
+vm mf 6 2 8
+vm bf 3 -2 8
+vm tr 3 6 -13
+vm mr 6 2 -13
+vm br 3 -2 -13
+auto hull
+paintm red tf.r mf.r tr.r mr.r
+paintm steel mf.r bf.r mr.r br.r
+paint dark bf.r bf.l br.r br.l
+paint glow tr.r mr.r br.r br.l
+paint night tf.r mf.r bf.r bf.l
+
+hull cab
+vm cu 3 3 8
+vm cd 4 -4 8
+vm cf 4 -4 13
+auto steel
+paint glass cu.r cu.l cf.r cf.l
+paint dark cd.r cd.l cf.r cf.l
+
+level mid
+hull tank
+vm tf 3 6 8
+vm mf 6 2 8
+vm bf 3 -2 8
+vm tr 3 6 -13
+vm mr 6 2 -13
+vm br 3 -2 -13
+auto hull
+paintm red tf.r mf.r tr.r mr.r
+paintm steel mf.r bf.r mr.r br.r
+paint dark bf.r bf.l br.r br.l
+paint glow tr.r mr.r br.r br.l
+
+level far
+hull body
+vm tf 5 6 12
+vm bf 5 -3 12
+vm tr 5 6 -13
+vm br 5 -3 -13
+auto red
+paint hull tf.r tf.l tr.r tr.l
+paint glow tr.r tr.l br.r br.l
+paint dark bf.r bf.l br.r br.l

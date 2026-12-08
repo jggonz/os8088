@@ -1,0 +1,65 @@
+# liner.rrm - LINER: MERIDIAN's cruise liner (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: proto LINER | cruise liner: a boat hull with a raked bow, a long glass deckhouse, one red funnel
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# The knockoff: the love-boat cruise ship that somebody launched into
+# orbit, funnel and all ("all-you-can-eat, all the way to the rim").
+# Reads as a SHIP SHIP: a sea-going hull - flat deck, raked prow, keel -
+# under one long deckhouse whose sides are glass (the window rows), and a
+# raked red funnel on top aft. The only hull with a funnel and the only
+# one that is a boat from the side. Civil: hull and steel, red trim.
+model liner
+
+level near
+hull hull
+vm s 6 2 -13
+vm k 4 -3 -11
+v bow 0 2 15
+v kb 0 -3 8
+auto dark
+paint hull s.r s.l bow
+paintm red s.r k.r kb
+paintm red s.r bow kb
+paint steel s.r s.l k.r k.l
+
+hull deck
+vm d1 5 2 7
+vm d2 5 2 -11
+vm d3 4 7 -9
+vm d4 4 7 2
+auto hull
+paintm glass d1.r d2.r d3.r d4.r
+paint steel d1.r d1.l d4.r d4.l
+
+hull funnel
+vm fa 2 7 -4
+vm ft 1 12 -8
+v fb 0 7 -8
+auto red
+paint dark ft.r ft.l fb
+
+level mid
+hull hull
+vm s 6 2 -13
+vm k 4 -3 -11
+v bow 0 2 15
+auto dark
+paint hull s.r s.l bow
+paintm red s.r k.r bow
+
+hull deck
+vm d1 5 2 7
+vm d2 5 2 -11
+vm d3 4 7 -9
+vm d4 4 7 2
+auto hull
+paintm glass d1.r d2.r d3.r d4.r
+
+level far
+hull body
+v bow 0 2 15
+vm s 6 2 -13
+v kb 0 -3 -4
+v top 0 11 -7
+auto hull
+paint red bow s.r kb
+paint red bow s.l kb

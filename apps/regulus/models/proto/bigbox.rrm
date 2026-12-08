@@ -1,0 +1,67 @@
+# bigbox.rrm - BIGBOX: THE ORG's heavy (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: proto BIGBOX | the flying outlet: a dark cube under a red billboard, a glowing shop door
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# The knockoff: an assimilating collective's cube - as a big-box store.
+# Reads as a CUBE WITH A SIGN: the only hull that is a box on every axis.
+# A dark cube (dark sides, steel roof, so the faces differ in tone on
+# Hercules), a tall red billboard standing on its roof at the front - red
+# against the roof, the one CGA colour that is not white - and a glowing
+# door block on the nose ("OPEN 25 HRS"). From behind: a cube with a sign
+# on top. Never pointed: nothing else flying is a cube.
+model bigbox
+
+level near
+hull cube
+vm fu 9 7 8
+vm fd 9 -9 8
+vm ru 9 7 -10
+vm rd 9 -9 -10
+auto dark
+paint steel fu.r fu.l ru.r ru.l
+paint night fu.r fu.l fd.r fd.l
+paintm steel fu.r fd.r ru.r rd.r
+paint dark fu.r fu.l ru.r ru.l
+
+hull sign
+vm sf 8 7 6
+vm sk 8 7 1
+vm st 8 13 4
+auto red
+paint glow sf.r sf.l st.r st.l
+paint night sf.r sf.l sk.r sk.l
+
+hull door
+vm du 4 -1 8
+vm dd 4 -9 8
+vm ed 3 -9 12
+auto glow
+paint red dd.r dd.l ed.r ed.l
+
+level mid
+hull cube
+vm fu 9 7 8
+vm fd 9 -9 8
+vm ru 9 7 -10
+vm rd 9 -9 -10
+auto dark
+paint steel fu.r fu.l ru.r ru.l
+paint night fu.r fu.l fd.r fd.l
+paintm steel fu.r fd.r ru.r rd.r
+paint dark fu.r fu.l ru.r ru.l
+
+hull sign
+vm sb 8 7 4
+vm st 8 13 4
+f red sb.r st.r st.l sb.l
+f red sb.l st.l st.r sb.r
+
+level far
+hull cube
+vm fu 9 9 8
+vm fd 9 -9 8
+vm ru 9 7 -10
+vm rd 9 -9 -10
+auto dark
+paint red fu.r fu.l ru.r ru.l
+paint glow fu.r fu.l fd.r fd.l
+paintm hull fu.r fd.r ru.r rd.r

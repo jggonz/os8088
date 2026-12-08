@@ -1,0 +1,71 @@
+# talon.rrm - TALON: slot 6 option (a), the honour-bound warriors' warship (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: proto TALON | bird of prey: a beaked head on a long neck, wings swept forward and down to talon tips
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# The knockoff: the warrior race's raptor-shaped warship - a head on a
+# neck, and wings that droop like a stooping hawk. Reads as a BIRD: from
+# the front a gull wing turned upside down (an M), from above a cross
+# with the arms swept FORWARD (every other winged hull sweeps back), from
+# the side a hook. Colours: bone and blood - dust wings and head, red
+# under the wings and on the beak, a dark body with a glowing tail.
+model talon
+
+level near
+hull head
+v tip 0 -1 15
+vm hs 3 1 9
+v ht 0 3 9
+v nk 0 1 -1
+auto dust
+paint red tip hs.r ht
+paint red tip ht hs.l
+paint dark tip hs.r nk
+paint dark tip nk hs.l
+
+hull body
+vm bf 5 2 -1
+v bt 0 4 -7
+vm br 5 1 -10
+auto dark
+paint glow br.r br.l bt
+paint dust bf.r bf.l bt
+
+hull wing.r
+v w1.r 6 0 -3
+v w2.r 6 -1 -10
+v w3.r 15 -8 -1
+v w4.r 7 -4 -6
+auto red
+paint dust w1.r w2.r w3.r
+hullm wing.l
+
+level mid
+hull head
+v tip 0 -1 15
+vm hs 3 1 9
+v nk 0 1 -1
+auto dust
+paint red tip hs.r hs.l
+
+hull body
+v bf 0 2 -1
+v bt 0 4 -7
+vm br 5 1 -10
+auto dark
+paint glow br.r br.l bt
+
+hull wing.r
+v w1.r 6 0 -3
+v w2.r 6 -1 -10
+v w3.r 15 -8 -1
+f dust w1.r w2.r w3.r
+f red w1.r w3.r w2.r
+hullm wing.l
+
+level far
+hull body
+v tip 0 -1 15
+vm w 15 -8 2
+v t 0 4 -8
+v b 0 -1 -10
+auto dust
+paint red tip w.r w.l

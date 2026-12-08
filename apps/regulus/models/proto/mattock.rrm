@@ -1,0 +1,65 @@
+# mattock.rrm - MATTOCK: GORSE CO's mining tug (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: proto MATTOCK | mining tug: a big square drill bit on a green cab, a fat engine block behind
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# The knockoff: the mole machine / tunnelling rig of every B-movie - a
+# drill with a ship behind it. Reads as a DRILL: a long square pyramid
+# whose faces alternate hazard yellow (`glow`) and black (`night`) - the
+# stripes read on every adapter, Hercules' glow scanlines included - on a
+# tapering green cab, and a wider dark engine block behind. No wings, no
+# fins: civil/industrial (green and glow).
+model mattock
+
+level near
+hull cab
+vm cfu 4 4 4
+vm cfd 4 -4 4
+vm cbu 5 5 -5
+vm cbd 5 -5 -5
+auto green
+paint steel cfu.r cfu.l cbu.r cbu.l
+paint dark cfd.r cfd.l cbd.r cbd.l
+
+hull drill
+use cfu.r cfu.l cfd.r cfd.l
+v tip 0 0 15
+auto glow
+paint night cfu.r cfu.l tip
+paint night cfd.r cfd.l tip
+
+hull engine
+vm eu 7 6 -5
+vm ed 7 -6 -5
+vm ru 7 6 -14
+vm rd 7 -6 -14
+auto dark
+paint glow ru.r ru.l rd.r rd.l
+paintm green eu.r ed.r ru.r rd.r
+paint steel eu.r eu.l ru.r ru.l
+
+level mid
+hull cab
+vm cfu 4 4 4
+vm cfd 4 -4 4
+vm cbu 7 6 -14
+vm cbd 7 -6 -14
+auto green
+paint steel cfu.r cfu.l cbu.r cbu.l
+paint dark cfd.r cfd.l cbd.r cbd.l
+paint glow cbu.r cbu.l cbd.r cbd.l
+
+hull drill
+use cfu.r cfu.l cfd.r cfd.l
+v tip 0 0 15
+auto glow
+paint night cfu.r cfu.l tip
+paint night cfd.r cfd.l tip
+
+level far
+hull body
+vm u 7 6 -14
+vm d 7 -6 -14
+v tip 0 0 15
+auto green
+paint glow u.r u.l d.r d.l
+paint night u.r u.l tip
+paint night d.r d.l tip
