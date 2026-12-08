@@ -4849,12 +4849,15 @@ def layout_selfcheck(n=1200):
 #   nebula        RRSC_BD, a blob per row of its template: d + us (U SAR ush)
 #                 + vs (V SAR vsh), U = W[(a/2 + 1) % 3], V = W[(a/2 + 2) % 3]
 #                 (a shift of 0: no term; bit 7 of a shift: subtract)
+#   template      RRSC_BD, one blob as a planet's, its KIND the item's aux
+#                 (an RRBD_ template kind, REGULUS-SPEC 11.7), its ink and
+#                 RRSB_VARIANT the item's ink byte, its night a planet's
 #   station       an OBJECT after the enemy: the station model, level = the
 #                 ink byte, centre (d.x, -d.y, d.z), range = the radius word
 #                 (it sets the scale), basis the world's axes written as the
 #                 enemy's are (W0 x -y z, -(W1 x -y z), W2 x -y z)
 # ---------------------------------------------------------------------------
-FA_SUN, FA_PLANET, FA_NEBULA, FA_STATION = 1, 2, 3, 4
+FA_SUN, FA_PLANET, FA_NEBULA, FA_STATION, FA_TPL = 1, 2, 3, 4, 5
 FA_ZMIN = 10240                 # d.z: about 51 degrees off the nose
 FA_ITEMS = 4
 FA_ITEMSZ = 10
@@ -4893,6 +4896,13 @@ def _station(axis, **k):
     return _item(FA_STATION, axis, radius=0xFFFF, ink=1, **k)
 
 
+def _tpl(axis, kind, variant=0, **k):
+    """A template backdrop (REGULUS-SPEC 11.7): the benchmark's alone -
+    no public area holds one (NAV places them, 17.9)."""
+    import rrbdtpl as BT
+    return _item(FA_TPL, axis, radius=BT.T_TYP[kind], ink=variant, aux=BT.KIND_ID[kind], **k)
+
+
 # (SHL's name, 7 characters; the light axis or None; the items). The first
 # FA_NPUBLIC are SHL's choices; the rest are the frame benchmark's: one kind
 # on the four axes round the horizon, so one is in view while the player yaws.
@@ -4907,6 +4917,16 @@ AREAS = [
     ("4 PLNTS", 2, [_planet(a) for a in (4, 0, 5, 1)]),
     ("4 NEBS ", None, [_nebula(a) for a in (4, 0, 5, 1)]),
     ("4 STATS", None, [_station(a) for a in (4, 0, 5, 1)]),
+    # (11.7's template kinds, three to an area on the axes the benchmark's
+    # yaw sweeps (+z, +x, -x; -z is barely reached in 240 frames): the
+    # per-kind backdrop cost, read off the frames' RRSC_BD kind and variant;
+    # area 13 is the DYSON's way onto the glass - the generator never
+    # places one, 17.1.1)
+    ("TPL A  ", 2, [_tpl(4, "ringed"), _tpl(0, "moons"), _tpl(1, "binary")]),
+    ("TPL B  ", 2, [_tpl(4, "pulsar"), _tpl(0, "blackhole"), _tpl(1, "shattered")]),
+    ("TPL C  ", 2, [_tpl(4, "galaxy"), _tpl(0, "comet"), _tpl(1, "rocks")]),
+    ("TPL D  ", 2, [_tpl(4, "derelict", 0), _tpl(0, "derelict", 1), _tpl(1, "derelict", 2)]),
+    ("DYSON  ", 2, [_tpl(a, "dyson") for a in (4, 0, 5, 1)]),
 ]
 FA_NPUBLIC = 5
 FA_DEFAULT = 4                  # a STATE whose scenario is not set: SYSTEM
@@ -4984,16 +5004,24 @@ def area_packet(area, W):
                       "basis": basis, "range": it['radius']}
     if k == FA_NEBULA:
         return {"kind": "nebula", "blobs": _neb_blobs(it, d, W)}, None
-    bd = {"kind": "sun" if k == FA_SUN else "planet", "dir": vd, "radius": it['radius'],
+    if k == FA_TPL:
+        import rrbdtpl as BT
+        name = BT.KINDS[it['aux'] - BT.KIND_FIRST]
+    else:
+        name = "sun" if k == FA_SUN else "planet"
+    bd = {"kind": name, "dir": vd, "radius": it['radius'],
           "mat": it['ink'] >> 3, "shade": it['ink'] & 7}
-    if k == FA_PLANET:
+    if k == FA_TPL:
+        bd["variant"] = it['ink']
+    if k in (FA_PLANET, FA_TPL):
         if light is None:
             nx, ny = 57, 95
         else:                           # the night ACROSS THE EYE LINE, in
             L = area_dir(W, light, 0xFF, 0)     # the disc's own frame (night_vec):
             nx, ny = night_vec(L, vd, (L[0] * d[0] + L[1] * d[1] + L[2] * d[2]) >> 14)
         bd["night"] = [max(-127, min(127, nx)), max(-127, min(127, ny))]
-        bd["nightmat"], bd["nightshade"] = it['aux'] >> 3, it['aux'] & 7
+        if k == FA_PLANET:
+            bd["nightmat"], bd["nightshade"] = it['aux'] >> 3, it['aux'] & 7
     return bd, None
 
 
@@ -5154,6 +5182,7 @@ def area_emit():
          'FA_ITEMSZ equ %d' % FA_ITEMSZ, 'FA_ZMIN equ %d' % FA_ZMIN,
          'FA_SUN equ %d' % FA_SUN, 'FA_PLANET equ %d' % FA_PLANET,
          'FA_NEBULA equ %d' % FA_NEBULA, 'FA_STATION equ %d' % FA_STATION,
+         'FA_TPL equ %d' % FA_TPL,
          'FA_NBLOB equ %d' % len(NEB_BLOBS[0]),
          '%ifndef FSIM_NOAREAS               ; (SHL wants the names alone)', 'fa_tab:']
     assert all(sh & 0x7F in (0, 4, 5, 6) for b in NEB_BLOBS for row in b for sh in row[:2])
@@ -5199,7 +5228,7 @@ def area_check():
         k = it['kind']
         if k == FA_SUN:
             return math.degrees(math.atan(2 * it['radius'] / 4096.0))
-        if k == FA_PLANET:
+        if k in (FA_PLANET, FA_TPL):
             return math.degrees(math.atan(it['radius'] / 4096.0))
         if k == FA_STATION:
             return 6.0

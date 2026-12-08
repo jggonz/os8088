@@ -6117,16 +6117,24 @@ fl_area:
 .pn:
     cmp al, FA_NEBULA
     je fl_anebula
-    mov ah, 1                       ; a sun or a planet: one blob
+    cmp al, FA_TPL                  ; a template (the bench's, 11.7): its
+    jne .pk1                        ; kind the item's aux
+    mov al, [si + 7]
+.pk1:
+    mov ah, 1                       ; a sun, a planet or a template: one blob
     mov [es:RRSC_BD + RRSB_KIND], ax
     mov di, RRSC_BD + RRSB_BLOB
     mov bx, SC_db
     mov dx, [si + 4]
     mov al, [si + 6]
     call fl_ablob
-    cmp byte [si], FA_PLANET
-    jne .x
-    mov al, [si + 7]
+    cmp byte [si], FA_SUN
+    je .x
+    mov al, [si + 7]                ; a planet's night ink; a template's
+    cmp byte [si], FA_TPL           ; variant (RRSB_VARIANT, the same byte)
+    jne .ni
+    mov al, [si + 6]
+.ni:
     mov [es:RRSC_BD + RRSB_NIGHTINK], al
     mov ax, 95 << 8 | 57            ; no light axis: away from the packet's
     mov bl, [SC_area + 1]
