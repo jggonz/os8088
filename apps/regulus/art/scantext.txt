@@ -21,7 +21,15 @@
 # worked out where you are - so rrtext.py drops those four keys; the lines
 # stay for the prototype's pictures. A SHIP's FACTION is LIVE too (RR_ABI
 # 102: the faction flying it), and a ship's scan is packed into the SHIPS
-# topic, not the TEXT part (REGULUS-SPEC 19.11.3).
+# topic, not the TEXT part (REGULUS-SPEC 19.11.3). Since 19.11.4 a ship's
+# PILOT, WEAPONS and THREAT are LIVE as well - its pilot's name, its mounts
+# and rounds left, its hull's threat at its tier - so rrtext.py packs none of
+# them: a block's `weapons` is what the live line reads at tier 0 with full
+# racks, its `threat` the hull's threat at tiers 0-2 (both CHECKED by
+# rrtext.py against rrsim's table), and `pilot REMOTE` marks a drone (the
+# live name then reads `<NAME> (REMOTE)`). `speed` is packed as it is and
+# checked: speed_max x 0.0875, down to a multiple of 5. Every hull a spawn
+# record can name (rrsim.SHIP_NAMES) MUST have its block.
 # A comm is a HAIL: `comm <POI>_HAIL` a station's (its POI by name), `comm
 # KRAG_HAIL` the Scallywags' (REGULUS-SPEC 21: the factions' words). `pilot` names whose doubled portrait talks beside
 # it (KRAG: the target well's art; none, or a station: its model turns).
@@ -119,86 +127,137 @@ desc      LIVE IN THE CRATER WALLS AND SELL WATER AT A FORTUNE.
 ship GUNSHIP
 class     GUNSHIP, HEAVY
 faction   SCALLYWAGS
-pilot     KRAG
 hull      260
 shield    260
 weapons   BOLT GUN, 2 MISSILES, 3 FLARES
 speed     175 M/S
 threat    HIGH
-desc      A SLOW, TOUGH BRICK THAT STANDS OFF AND CIRCLES. ITS BOLTS LEAD
-desc      YOU: KEEP TURNING AND MAKE IT CHASE.
+desc      THE MASTIFF'S HULL: A SLOW, TOUGH BRICK THAT STANDS OFF AND
+desc      CIRCLES. ITS BOLTS LEAD YOU: KEEP TURNING AND MAKE IT CHASE.
 
 ship FIGHTER
 class     FIGHTER, LIGHT
 faction   THE FEDS
-pilot     UNKNOWN
 hull      160
 shield    200
 weapons   BEAM, 2 MISSILES, 2 FLARES
 speed     270 M/S
 threat    MODERATE
-desc      FAST AND TWITCHY; IT OUT-TURNS YOU. BREAK ITS PASSES WITH A
+desc      THE CORSAIR'S HULL, FAST AND TWITCHY. BREAK ITS PASSES WITH A
 desc      FLARE AND MEET IT HEAD ON.
 
 ship RAIDER
 class     RAIDER, LIGHT
 faction   SCALLYWAGS
-pilot     UNKNOWN
 hull      130
 shield    150
 weapons   BEAM, BOLT GUN, 3 FLARES
-speed     310 M/S
+speed     315 M/S
 threat    MODERATE
-desc      THE FASTEST HULL IN THE LANES AND THE THINNEST. IT RUNS WHEN
-desc      IT IS HURT.
+desc      THE KITE'S HULL: FAST AND THIN, A BEAM AND A BOLT GUN AND NO
+desc      MISSILES. IT RUNS WHEN IT IS HURT.
 
 ship CUTTER
 class     CUTTER, MEDIUM
 faction   SCALLYWAGS
-pilot     UNKNOWN
 hull      170
 shield    180
 weapons   BEAM, 2 MISSILES, 3 FLARES
 speed     295 M/S
 threat    HIGH
 desc      A LOW DART UNDER A RED FIN: THE FIGHTER'S BIG SISTER, FASTER
-desc      AND ARMOURED. IT HUNTS THE DEEPER LANES. DO NOT LET IT SIT ON
-desc      YOUR TAIL.
+desc      AND ARMOURED. DO NOT LET IT SIT ON YOUR TAIL.
 
 ship PICKET
 class     PICKET, DRONE
 faction   THE FEDS
-pilot     NONE: AUTOMATED
+pilot     REMOTE
 hull      110
 shield    240
 weapons   BEAM, BOLT GUN, 1 FLARE
 speed     330 M/S
 threat    HIGH
-desc      THREE VANES AND A RED EYE. IT TURNS FASTER THAN ANYTHING
-desc      CREWED; ITS SHIELD IS THICK, ITS HULL IS NOT. WEAR THE SHIELD
-desc      DOWN, THEN HIT IT HARD.
+desc      THREE VANES AND A RED EYE, AND NOBODY ABOARD. IT TURNS AS FAST
+desc      AS ANYTHING FLYING; ITS SHIELD IS THICK, ITS HULL IS NOT. WEAR
+desc      THE SHIELD DOWN, THEN HIT IT HARD.
 
 ship FRIGATE
 class     FRIGATE, HEAVY
 faction   THE FEDS
-pilot     UNKNOWN
 hull      340
 shield    340
-weapons   HEAVY BOLT GUN, 3 MISSILES, 4 FLARES
+weapons   BOLT GUN, 3 MISSILES, 4 FLARES
 speed     155 M/S
 threat    SEVERE
 desc      THE FEEDERATION'S PATROL FRIGATE: A LONG SPINE, SWEPT WINGS
-desc      AND THE THICKEST ARMOUR FLYING. OUTRUN IT IF YOU CAN.
+desc      AND HEAVY ARMOUR. OUTRUN IT IF YOU CAN.
 
-# THE FACTION HULLS (RR_ABI 102, REGULUS-SPEC 19.11.3; plans/REGULUS-
-# FACTION-SHIPS 6): their scans are SHIPS' SCAN entries, as every ship's
-# now; a ship's `faction` is LIVE (the one flying it) and is not packed.
+ship WREN
+class     WREN, LIGHT
+faction   GORSE CO
+hull      140
+shield    150
+weapons   BEAM, 2 MISSILES, 2 FLARES
+speed     250 M/S
+threat    MODERATE
+desc      THE YARDS' STARTER HULL, AND HALF THE LANES LEARNED TO FLY IN
+desc      ONE. SMALL AND STURDY, A BEAM AND A MISSILE RACK. SLOWER AND
+desc      THINNER THAN A FIGHTER: SPEND ITS MISSILES WITH A FLARE.
+
+ship PILGRIM
+class     PILGRIM, MEDIUM
+faction   MERIDIAN
+hull      220
+shield    220
+weapons   BOLT GUN, 2 MISSILES, 3 FLARES
+speed     215 M/S
+threat    HIGH
+desc      A RUNNER'S HULL: A DEEP HOLD, A GUNSHIP'S BOLT AND ARMOUR
+desc      UNDER THE PAINT. IT STANDS OFF AND CIRCLES. FASTER THAN A
+desc      GUNSHIP; MAKE IT TURN.
+
+ship ATLAS
+class     ATLAS, HEAVY
+faction   MERIDIAN
+hull      340
+shield    260
+weapons   BOLT GUN, 3 MISSILES, 4 FLARES
+speed     155 M/S
+threat    SEVERE
+desc      A HAULER'S HULL WITH THE HEAVIEST ARMOUR IN THE LANES. SLOW
+desc      TO TURN AND SLOWER TO KILL. KEEP MOVING; DO NOT TRADE SHOTS
+desc      WITH IT.
+
+ship LANTERN
+class     LANTERN, LIGHT
+faction   MERIDIAN
+hull      100
+shield    120
+weapons   BEAM, BOLT GUN, 4 FLARES
+speed     320 M/S
+threat    MODERATE
+desc      A SCOUT'S HULL, ALL SENSORS AND ENGINE: FAST, QUICK TO TURN
+desc      AND THE THINNEST HULL FLYING. IT RUNS WHEN IT IS HURT. HIT IT
+desc      EARLY.
+
+ship MAGPIE
+class     MAGPIE, MEDIUM
+faction   GORSE CO
+hull      180
+shield    170
+weapons   BEAM, 2 MISSILES, 3 FLARES
+speed     260 M/S
+threat    MODERATE
+desc      A SALVAGER'S HULL, BUILT TO PICK WRECKS CLEAN. A MIDDLING
+desc      FIGHTER WITH A LIGHT BEAM AND TWO MISSILES. IT BREAKS OFF WHEN
+desc      IT IS HURT.
+
 ship BIGBOX
 class     BIGBOX, HEAVY
 faction   THE ORG
 hull      420
 shield    380
-weapons   HEAVY BOLT GUN, 3 MISSILES, 4 FLARES
+weapons   BOLT GUN, 3 MISSILES, 4 FLARES
 speed     130 M/S
 threat    SEVERE
 desc      A FREIGHTER'S BOX HULL WITH GUNS BOLTED ON. SLOW, HEAVILY
@@ -220,7 +279,7 @@ class     WARDEN, HEAVY
 faction   THE FEDS
 hull      360
 shield    400
-weapons   HEAVY BOLT GUN, 3 MISSILES, 4 FLARES
+weapons   BOLT GUN, 3 MISSILES, 4 FLARES
 speed     165 M/S
 threat    SEVERE
 desc      A SAUCER ON TWIN NACELLES: THE FEEDERATION'S HEAVY ESCORT.

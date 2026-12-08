@@ -17154,10 +17154,10 @@ text to go - a TOPIC - and MODELS' offsets do not move.
   as THE ORG's and the same hull of THE FEDS as THE FEDS'. The `ship`
   blocks' `faction` lines are the prototype's and are not packed. The
   live fields stand first, as a POI's RANGE does.
-- **Not live yet**: the PILOT line is still the block's text (KRAG on the
-  gunship, which any faction's pilot may now fly); the five classes' hulls
-  flying as enemies (WREN ... MAGPIE, 30-34) have no `ship` block and
-  answer NO REPLY to S, as before.
+- **Not live yet** (*closed by 19.11.4*): the PILOT line is still the
+  block's text (KRAG on the gunship, which any faction's pilot may now
+  fly); the five classes' hulls flying as enemies (WREN ... MAGPIE, 30-34)
+  have no `ship` block and answer NO REPLY to S, as before.
 - **Measured** (symbol spans, against the pilot store's merge df7c9d826):
   the spine 12,260 -> 12,351 (+91: `rr_sv_tentry` 89, its table word 2);
   SCR 21,100 -> 21,188 (+88: `nv_tfind` 25 -> 57, `nv_live` 202 -> 258).
@@ -17170,6 +17170,75 @@ text to go - a TOPIC - and MODELS' offsets do not move.
   as assembled, with red arms); on the glass, `regulusnavkeys`
   (`skirmish_scan`: S opens the enemy's class) and `regulus-topic` (the
   store) reach it.
+
+#### 19.11.4 EVERY LINE OF A SHIP'S SCAN IS TRUE (amends 19.11.3)
+
+The owner (2026-12-08): *"Player hulls as enemy ships need entries, and
+scan lines need to be accurate."* Two rules close 19.11.3's "not live yet".
+
+**Every hull a spawn record can name has its scan.** `rrtext.SHIPS` is no
+longer a hand list: it is DERIVED from `rrsim.SHIP_NAMES` - all 22 rows,
+the sixteen enemies and the six civil, by model - and `rrtext.py
+--selfcheck` and `t_regulus_text` fail when a row has no `ship` block. The
+five classes' own hulls get theirs: WREN (30), PILGRIM (31), ATLAS (32),
+LANTERN (33), MAGPIE (34). KITE, CORSAIR and MASTIFF fly as the RAIDER,
+FIGHTER and GUNSHIP rows (19.9.3), whose scans now say whose hull it is.
+The voice is the other hulls': dry, the ship played straight.
+
+**A line is LIVE, or it is CHECKED against the table.** What a ship's scan
+shows, where it comes from, and the rule that keeps it true:
+
+| line | from | rule |
+|---|---|---|
+| title | the hull's block, found by the MODEL the instruments show (`RRSI_MODEL`) | a model is one row (`t_regulus_ship`), the title its row's name |
+| FACTION | LIVE (19.11.3) | the livery's faction, else the pilot's, else no line (`rrnav.scan_faction`) |
+| PILOT | **LIVE**: `FS_epilot`'s name (`NV_PNAMES`, rrfac's ids) | the id the HUD's TGT portrait and its voice read (`RRSX_TPILOT`): an id past the table its first, as theirs; 0 (nobody) no line. The DRONE hull (its block's `pilot REMOTE`, `RRT_DRONE`, today the picket) reads `<NAME> (REMOTE)`: the faction's pilot speaks through it, nobody is aboard |
+| HULL, SHIELD | LIVE in contact (17.12) | the instrument block's value / max |
+| WEAPONS | **LIVE**: the enemy block's two mounts and its flares | a mount by its engine kind - `BEAM`, `GUN` (a beam on rounds), `BOLT GUN`, `n MISSILE(S)` by its rounds LEFT (`FS_eammo`); an empty mount nothing - then `n FLARE(S)` left (`FS_eflare`, none: no word), joined by `, `; nothing at all: no line. So a tier's refit (19.9.2: VIGIL, THRESHER, PALL, STARLING, ROOK) and a spent rack read as they are |
+| THREAT | **LIVE**: the hull's level at its TIER's band | the block's `threat` is the hull at band 0 (tiers 0-2, `rrnav.LADDER_BANDS`); a band up is a step up (`LOW`, `MODERATE`, `HIGH`, `SEVERE`, no higher), as hull, shield, damage and armour all scale with the tier (19.9); a CIVIL row stays where it is. SCR's `nv_sthr`, a byte a hull (2 bits a band) |
+| CLASS | the block | CHECKED: its first word is the title |
+| SPEED | the block | CHECKED: `speed_max` x 0.0875, down to a multiple of 5 (no tier moves it) |
+| the paragraph | the block | written against the table: a superlative is true of the 22 rows (the frigate's "thickest armour" and the raider's "fastest and thinnest" were not, and went) |
+
+The block keeps its `weapons` and `threat` lines - the prototype draws
+them - and `rrtext.py` packs neither: `weapons` must be the live line at
+tier 0 with full racks, `threat` a level, `pilot` nothing or `REMOTE`
+(`rrtext.ship_facts`). Without an enemy (`FSF_ENEMY` clear: the scan of a
+ship already gone) PILOT, WEAPONS and THREAT stand down with FACTION.
+
+**Inaccurate before, and how:** PILOT was the block's text (KRAG on every
+gunship, UNKNOWN on the rest, nothing on the faction hulls); WEAPONS was
+tier 0's and full racks (a tier-3 raider carries a PALL, not a bolt gun; a
+tier-5 fighter four STARLINGs, not two missiles), and four said HEAVY BOLT
+GUN of a SAKER; THREAT ignored the tier; the RAIDER's SPEED said 310 for
+315; three paragraphs claimed superlatives the faction hulls broke; the
+five classes' hulls had no scan at all.
+
+**The guest** (SCR's `nv_live`, the one place the live fields are made;
+`nv_tfind` stays the scan's one way to its entry, so a jammed scanner has
+one door to close): after FACTION, `nv_spil` (PILOT), the contact's HULL
+and SHIELD, then `nv_sarm` (WEAPONS, THREAT). The order on the page:
+FACTION, PILOT, HULL, SHIELD, WEAPONS, THREAT, then the block's CLASS and
+SPEED. `nv_lvb` grows 96 -> **128** bytes (`RRT_LIVEMAX`; the panel
+record's 496 is held with it: `rrtext.py`). No interface moves:
+**`RR_ABI`, `RR_SIMVER` and `GENVER` are unchanged**, and no recording.
+
+- **Measured** (symbol spans, against 613eb835a): SCR's image 21,414 ->
+  **21,869 bytes (+455)**: `nv_spil` 45, `nv_sarm` 204, `nv_live` 258 -> 276
+  (+18), the pilots' names (`NV_PNAMES`, NAV's table instantiated in SCR
+  too) 115, the six words and SEVERE 51, `nv_sthr` 22; its bss 1,733 ->
+  1,765 (+32, `nv_lvb`). Slot M3 is derived: 23 -> 24 KB, so the launch
+  claim 367 -> 368 KB (headroom 68 KB). The SHIPS topic 4,549 -> **4,816 of
+  8,704 bytes** (+267: five entries in, three live fields out of the other
+  seventeen), 3,159 packed (+230); the store 16,656 bytes. The TEXT part is
+  untouched (4,388 of 5,632). No limit had to be raised. SCR's packed
+  member +328; `regulus360.img` 249 of 354 clusters.
+- Reference: `rrtext.ship_live` (the bytes `nv_live` writes), `weapons_line`,
+  `threat_bands`, `ship_facts`.
+- Rows: `t_regulus_text` (every row's block; `nv_live` as assembled against
+  `ship_live` for every model, tier, pilot, livery and a spread of mounts,
+  rounds and flares; red arms); on the glass `regulusnavkeys`
+  (`skirmish_scan`) and `regulus-topic` reach it.
 
 ### 19.12 Keys (amends 17.5)
 

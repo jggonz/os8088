@@ -138,6 +138,14 @@ nv_s_risk:  db 'RISK ', 0
 nv_s_low:   db 'LOW', 0
 nv_s_mod:   db 'MODERATE', 0
 nv_s_high:  db 'HIGH', 0
+nv_s_sev:   db 'SEVERE', 0                   ; (a ship's THREAT: nv_sarm, 19.11.4)
+nv_s_beam:  db 'BEAM', 0                     ; a ship's WEAPONS, live (19.11.4)
+nv_s_gun:   db 'GUN', 0
+nv_s_bolt:  db 'BOLT GUN', 0
+nv_s_msl:   db ' MISSILE', 0
+nv_s_flare: db ' FLARE', 0
+nv_s_rmt:   db ' (REMOTE)', 0                ; a drone's PILOT (RRT_DRONE)
+NV_PNAMES                                    ; (rrnav.inc: the pilots' names, 21.2)
 nv_s_kkm:   db 'K KM', 0
 
 ; =============================================================================
