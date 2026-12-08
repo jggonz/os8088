@@ -1603,7 +1603,12 @@ request, the flags, the counters - and VID's EXIT (`vid_rest`, rrvidhud.inc:
 VID, VIDC and VP) puts back the three sites it patches in its own code (the
 message line's two doors, which its INIT saves "as assembled", the hit
 lamp's `JNE` and the first pass's `CALL`). FLT and SHL needed nothing: FLT's
-INIT applies the options afresh and SHL patches nothing. **R3D is PIN
+INIT applies the options afresh and SHL patches nothing. STN writes no
+byte of its image either: the run's class row with the CROWNS jump tank
+(`RR_JROW`, 15.10) is made in its bss (`st_jrow`) - `RR_ABI` 93 first kept
+that row in a 48-byte room inside the code, which wrote STN's resident
+image at every station's open (and, on kern_mega, through a code selector)
+until `regulusmods`' image comparison caught it. **R3D is PIN
 since `RR_ABI` 36** (it was FRESH, a pristine copy in the cache, 23-24KB):
 
 - its INIT is split: the models are CONVERTED once an image (`r3_conv`, a
