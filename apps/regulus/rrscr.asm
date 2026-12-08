@@ -478,5 +478,8 @@ nv_podk     equ nv_wkind + 1        ; db the thing kind a scan shows (17.12.5)
 nv_rsu      equ nv_podk + 1         ; dw nv_rngz's range in su
 nv_fbm      equ nv_rsu + 2          ; dw 256 + the salvage bonus (nv_flive)
 nv_fsc      equ nv_fbm + 2          ; dw the SCRAP to expect (nv_flive)
-SC_BSS      equ nv_fsc + 2 - rr_image_end
+nv_fseg     equ nv_fsc + 2          ; dw the flow's segment (nv_fat: SCENE, or
+                                    ; MODELS for the map's short scan)
+nv_msy      equ nv_fseg + 2         ; dw the map's short scan: its next line's row
+SC_BSS      equ nv_msy + 2 - rr_image_end
     RR_MODULE_END SC_BSS

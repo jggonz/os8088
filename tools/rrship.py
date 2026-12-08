@@ -1933,6 +1933,11 @@ PANEL_LINES = {'lo': 15, 'herc': 25}    # the panel's text rows (the view's
 # between paragraphs, after the last a blank and '> ' + the first option.
 PAGE_ROWS = {'lo': 16, 'herc': 26}      # the view's text rows (the detail row + 1)
 PAGE_BOX = {'lo': (4, 4), 'herc': (8, 6)}   # the speaker's box: cells, rows
+PAGE_TOP = {'lo': 1, 'herc': 2}         # the TUTORIAL's blank rows above its title
+                                        # (the owner, 2026-12-08: clear of the view's
+                                        # top edge; STN's st_pwide, REGULUS-SPEC 19.13.1)
+PAGE_BODY = {f: PAGE_ROWS[f] - PAGE_TOP[f] - 3 for f in PAGE_ROWS}  # its body rows (and
+                                        # a blank row under them, clear of the bottom edge)
 PAGE_FOOT = {'help': 'ENTER:NEXT ESC:BACK', 'last': 'ENTER:DONE ESC:BACK',
              'talk': 'ENTER:ON  ESC:SKIP'}
 INTRO_KEYS = {1: 'help', 2: 'talk'}     # the RUN block's run_intro: what a
@@ -1975,8 +1980,9 @@ def page_rows(kind, n, bg=0, form='lo'):
     box = None
     if e is None:
         return rows, len(ids), box
-    rows[0] = (' ' + e['title'])[:cells]
-    body = 2
+    top = PAGE_TOP[form] if kind == 'help' else 0
+    rows[top] = (' ' + e['title'])[:cells]
+    body = top + 2
     if kind == 'talk':
         box = (e['picid'] & 1, True) if e['pic'] == T.PIC_FACE else (1, False)
         body = 2 + PAGE_BOX[form][1] + 1
