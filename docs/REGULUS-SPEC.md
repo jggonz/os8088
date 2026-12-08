@@ -16134,8 +16134,9 @@ Operands: `v` an amount (dw; 0FFFFh = V0, 0FFFEh = V1, written `$0`, `$1`),
 plays it, the guest has no code for it until its wave. `branch` must draw
 from the simulation's own stream as an event (20.9), never `RRSV_RAND`.
 
-**Talk flags** are a word of the RUN block: **`RRRN_TFLAGS`** (220, two of
-`run_hooks`' bytes; `RRRN_HOOKS` keeps 222-227), saved with the run -
+**Talk flags** are a word of the RUN block: **`RRRN_TFLAGS`** (228, the first two
+bytes of the reserved `run_hooks` after the fuel wave's `run_stns` 204-227;
+`RRRN_HOOKS` keeps 230-235), saved with the run -
 "you have met him", "you owe them". A per-PLACE flag is the station
 record's spare bit (`RRFS_SPARE`), reserved.
 

@@ -1050,6 +1050,16 @@ st_tact:
 ; st_tgreet - the speaking station GREETED: its entry in the run's station
 ; table (RRFS_GREET), made if need be. CF=0
 st_tgreet:
+    cmp byte [st_tspk], RRTS_STN
+    jne .x
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    mov ah, [st_tsid]
+    call sr_make
+    or byte [es:di], RRFS_GREET
+.x:
     clc
     ret
 

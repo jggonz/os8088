@@ -1792,9 +1792,9 @@ RRRN_HOLD       equ 72          ; 64: 32 cells x (db item, db count)
 RRRN_PERKS      equ 136         ; 4 (reserved, 0)
 RRRN_LOOT       equ 140         ; 64: 16 x (db node, item, count, flags)
 RRRN_HOOKS      equ 204         ; 32
-RRRN_TFLAGS     equ 220         ; dw THE TALK FLAGS (RR_ABI 85, REGULUS-SPEC
-                                ;   20.5): bytes 16-17 of run_hooks (the fuel
-                                ;   wave's run_stns takes 204-227's first 24),
+RRRN_TFLAGS     equ 228         ; dw THE TALK FLAGS (RR_ABI 85, REGULUS-SPEC
+                                ;   20.5): bytes 24-25 of run_hooks (the fuel
+                                ;   wave's run_stns takes its first 24, 204-227),
                                 ;   saved with the run; a talk's set/clear
 RRRN_ARMOURY    equ 236         ; 24: 8 x (db weapon or part id, db db its two
                                 ; upgrades) - an UPGRADED INSTANCE in the hold,

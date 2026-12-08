@@ -372,6 +372,12 @@ st_dock:
     mov al, [st_spoi]
     inc al                      ; (0FFh, no station: 0)
     mov [es:RRST_RUN + RRRN_DOCK], al
+    jz .x
+    dec ax                      ; DOCKED is GREETED (REGULUS-SPEC 20.7): a
+    mov ah, al                  ; station you have docked at - NEW RUN's
+    mov al, [es:RRST_RUN + RRRN_NODE] ; home, a CONTINUE's - hails no more
+    call sr_make
+    or byte [es:di], RRFS_GREET
 .x:
     ret
 
@@ -8867,6 +8873,7 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
 %include "rrderive.inc"
 %include "rrstnpg.inc"
 %include "rrtalk.inc"           ; THE CONVERSATIONS' engine (REGULUS-SPEC 20)
+%include "rrstnrec.inc"         ; the run's station table (the GREET bit)
 %if (stn_items - st_pnames) != 7 * STN_NCLASS
  %error "rrstn: a name of 7 a class in FS_PNAMES, the tables' classes"
 %endif

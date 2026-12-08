@@ -102,13 +102,16 @@ def typed(m, p, lst, press, cells, nrows):
     n = 0
     m.breakpoints([{"type": "execseg", "seg": seg, "off": lst.label("st_tput")}])
     press()
+    idle = 0
     while True:
         try:
             M.until(m, lambda mm: mm.stopped(), "a put", guest=1.5)
         except M.MartyError:
-            if stn(m, p, lst, "st_tdone")[0]:
-                break
+            idle += 1                   # (no put for 6 guest seconds and the
+            if stn(m, p, lst, "st_tdone")[0] or idle > 4:   # text not out:
+                break                   # no talk - the caller's checks fail)
             continue
+        idle = 0
         r = m.regs()
         x, y, k = r["ax"] // 8, r["bx"] // 8, r["cx"]
         if y < nrows:

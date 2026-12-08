@@ -239,11 +239,14 @@ sc_frame:
 %include "rrnav.inc"
 %include "rrgeom.inc"
 %include "rrtext.inc"
+%include "rrtopic.inc"             ; (RRTK_*: the talks' first nodes, REGULUS-SPEC 20)
 %include "rrnavp.inc"
 %include "rrnavp2.inc"
 %include "rrnavp3.inc"
 %include "rrgmap.inc"
 %include "rrscri.inc"
+%include "rrstnrec.inc"            ; the run's station table (the GREET bit)
+%include "rrscrt.inc"              ; IN A RUN a hail is a talk (REGULUS-SPEC 20)
 %include "rrpod.inc"
 %include "rrfuel.inc"              ; jump fuel's stock (F1, 18.20.1; NAV's too)
 

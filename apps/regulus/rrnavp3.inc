@@ -245,6 +245,8 @@ nv_dstn:
     cmp byte [es:SYP + si + 5], NVK_STATION
     stc
     jne .x
+    call nv_tkstn               ; THE FIRST DOCKING this run: its hail, a
+    jnc .x                      ; talk (REGULUS-SPEC 20.7; rrscrt.inc)
     mov es, [rr_ctx + RRC_SCENE]
     lea ax, [bx + 1]
     mov [es:RRSL + RRSL_STN], al
