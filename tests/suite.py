@@ -4020,6 +4020,16 @@ SOAK = [
         "build's topic parts equal to the reference; red arms: a corrupted "
         "length list refused, a key moved in rr_keys moves the words, a wrap "
         "past its width seen"),
+    Row("t_regulus_talk", "soak", py("tests/unit/t_regulus_talk.py"), 2.0,
+        "REGULUS-SPEC 20: the CONVERSATIONS' host reference - rrtalk.py's "
+        "--check (every graph walked, no dead end, every op the guest's, "
+        "every page inside both forms) and --selfcheck; every path of every "
+        "talk played on the reference with and without credits and cargo "
+        "(PAY takes V0 and the pirate leaves, a greyed choice refused with "
+        "its reason, DOCK greets, Esc ends the backstory and takes a hail's "
+        "last choice), the services paragraph from the record, the build's "
+        "STORY part equal to the reference; red arms: a shifted op code "
+        "read as another, a dropped condition lets a broke player pay"),
     Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 3.0,
         "REGULUS-SPEC 11: rrrender.py and rrmodel.py selfchecks, then a "
         "second reader over every shipped model's three levels - convex "

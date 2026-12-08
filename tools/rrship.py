@@ -1647,7 +1647,23 @@ def page_rows(kind, n, bg=0, form='lo'):
     left, the player's; a portrait when the entry's pic is a face, else the
     framed placeholder at the right)"""
     import rrtext as T
-    name = 'TUTOR' if kind == 'help' else 'STORY'
+    if kind == 'talk':                  # THE BACKSTORY on the CONVERSATION
+        import rrtalk                   # engine (REGULUS-SPEC 20): step n is
+        nodes = rrtalk.topic_nodes()    # the talk's n'th node; its page is
+        st = rrtalk.START('STORY%d' % bg)   # rrtalk.page's
+        ids, k = [st], st
+        while True:
+            nxt = nodes[k]['choices'][0][2]
+            if nxt == rrtalk.END:
+                break
+            ids.append(nxt)
+            k = nxt
+        if n >= len(ids):
+            return [''] * PAGE_ROWS[form], len(ids), None
+        nd = nodes[ids[n]]
+        rows, side, _l, _c = rrtalk.page(nd, form, rrtalk.ctx_new())
+        return rows, len(ids), (None if side is None else (side, nd['pic'] == rrtalk.PIC_FACE))
+    name = 'TUTOR'
     t = T.unpack_topic(T.topic_bytes(name))
     ids = sorted(i for (k, i) in t['entries'] if k == 1 and
                  (kind == 'help' or i >> 4 == bg))

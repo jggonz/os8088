@@ -23846,7 +23846,7 @@ $(RRTEXT) $(RRGEN)/rrtext.inc: tools/rrtext.py tools/rrnav.py tools/rrgal.py app
 # part a subject out of apps/regulus/art/topics/, wrapped on the host and
 # read by the spine at a door into MODELS' topic window when a mode names it
 RRTOPICS := $(foreach i,1 2 3 4,$(RRGEN)/rrtopic$(i).bin)
-$(RRTOPICS) $(RRGEN)/rrtopic.inc: $(RRGEN)/rrtext.inc $(wildcard apps/regulus/art/topics/*.txt) apps/regulus/regulus.asm tools/rrship.py
+$(RRTOPICS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrtalk.inc: $(RRGEN)/rrtext.inc $(wildcard apps/regulus/art/topics/*.txt) $(wildcard apps/regulus/art/talks/*.txt) tools/rrtalk.py apps/regulus/regulus.asm tools/rrship.py
 	@mkdir -p $(RRGEN)
 	python3 tools/rrtext.py --emit $(RRGEN)
 $(RRGEN)/rrtexteq.inc: $(RRGEN)/rrtext.inc
