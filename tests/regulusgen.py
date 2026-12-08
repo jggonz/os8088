@@ -1404,9 +1404,13 @@ class Well(object):
         tb = d["segs"]["TABLES"] << 4
         st = d["segs"]["STATE"] << 4
         blankp = struct.unpack("<H", bytes(m.read(tb + K["RRA_BLANKP"] + 2 * VID_ADPN[self.tag], 2)))[0]
+        ptg = m.read(v + self.ptg, 1)[0]
+        ast = struct.unpack("<H", bytes(m.read(v + self.ast + 2, 2)))[0]
+        pid = ptg if ptg <= K["RRPL_N"] else K["RRPL_KRAG"]     # THE PILOT STORE
+        face = struct.unpack("<H", bytes(m.read(                # (21.8): the
+            tb + K["RRF_OFF"] + K["RRF_DIR"] + 2 * pid, 2)))[0]  # pilot's own RFA
         r = dict(mode=d["mode"], frames=d["frames"],
-                 ptg=m.read(v + self.ptg, 1)[0],
-                 blank=struct.unpack("<H", bytes(m.read(v + self.ast + 2, 2)))[0] == blankp,
+                 ptg=ptg, blank=ast == blankp, face=ast == face,
                  cspk=m.read(v + self.cspk, 1)[0], ccode=m.read(v + self.ccode, 1)[0],
                  vtgt=m.read(v + self.tgt, 1)[0],
                  tpilot=m.read(sc + K["RRSX"] + K["RRSX_TPILOT"], 1)[0],
@@ -1480,7 +1484,7 @@ def tgt_quiet(m, p, tag, what, go=None, mode=None, frames=24):
                 tag, what, r["frames"]), flush=True)
             break
         live = r["siflags"] & K["RRSIF_LIVE"]
-        ok = (r["ptg"] == 0 and r["blank"] and r["dark"] and r["cspk"] == 0
+        ok = (r["ptg"] == 0 and r["blank"] and r["face"] and r["dark"] and r["cspk"] == 0
               and r["tpilot"] == 0 and r["vtgt"] == 0
               and (not live or r["siflags"] & K["RRSIF_NOTGT"]))
         if not ok:
@@ -1549,7 +1553,7 @@ def intercept_together(m, p, tag, what):
           "%s: %s: the packet's arrival frame %d: %r (want the pilot %d and the class "
           "together)" % (tag, what, rows[pk]["frames"], rows[pk], S.PILOT_KRAG))
     check(vd - pk in (0, 1) and came["ptg"] == S.PILOT_KRAG and not came["blank"]
-          and (tag == "vga" or not came["dark"]) and came["vtgt"] == 1
+          and came["face"] and (tag == "vga" or not came["dark"]) and came["vtgt"] == 1
           and came["cspk"] and came["ccode"] == 0
           and (before is None or (before["vtgt"] == 0 and before["cspk"] == 0
                                   and before["blank"])),
