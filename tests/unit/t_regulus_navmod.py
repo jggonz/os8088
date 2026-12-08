@@ -172,7 +172,10 @@ def start(img, adapter, seed, fuel=None):
     put_sim(h, ref)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"]
-    b[K["RRST_SYS"] + 13] = SY.get("tier", 0)   # (the ladders' leg: its tier)
+    rec = bytearray(N.system_bytes(SY))         # (the ladders' legs: SY's
+    rec[13] = SY.get("tier", 0)                 # record - its rows - its
+    rec[14] = SY.get("faction", 0)              # tier and its holder)
+    b[K["RRST_SYS"]:K["RRST_SYS"] + len(rec)] = rec
     h.set_state(b)
     return h, ref
 
@@ -483,6 +486,39 @@ def main():
             N.pick_enemy = pk
         check(r is not None, "red arm: the reference picking each cell's other "
               "candidate parts from the guest", "the ladder's pick is untested")
+    finally:
+        SY = keep
+    # THE SYSTEM'S OWN (RR_SIMVER 42, GENVER 4, 19.9.4): every row faction 0,
+    # the record's byte 14 each of rrfac's factions in turn - NAV flies that
+    # faction's ladder (rrnav.row_faction); RED: the reference reading the
+    # row's 0 as it is (no ladder) parts
+    zero = [[(w, 0, sl, pr) for (w, _, sl, pr) in t] for t in keep["encs"]]
+    try:
+        for f in range(1, N.LADDER_NFAC + 1):
+            SY = dict(keep, encs=zero, faction=f, tier=3)
+            fs = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}
+            r = session(img, "cga", 30 + f, 300, fs)
+            got = sorted(k[6:] for k in fs if k.startswith("class "))
+            check(r is None and fs.get("intercept", 0) > 0, "a faction-0 row in a "
+                  "system held by %s: NAV flies its ladder as rrnav.row_faction "
+                  "(%d interception(s): %s)" % (N._F.FACTIONS[f]["name"],
+                                                fs.get("intercept", 0), ", ".join(got)),
+                  "REGULUS-SPEC 19.9.4: they part at tick %s: %s" % r if r else
+                  "no interception: the faction's ladder was not flown")
+            print("t_regulus_navmod: held by %s: %d interception(s), %s"
+                  % (N._F.WORDS[f], fs.get("intercept", 0), ", ".join(got)))
+            for k, v in fs.items():
+                if k.startswith("class "):
+                    ls[k] = ls.get(k, 0) + v
+        SY = dict(keep, encs=zero, faction=4, tier=3)
+        rf = N.row_faction
+        N.row_faction = lambda row, sy: row[1]
+        try:
+            r = session(img, "cga", 34, 300, dict(ls))
+        finally:
+            N.row_faction = rf
+        check(r is not None, "red arm: the reference not reading the system's "
+              "holder for a 0 row parts from the guest", "byte 14 is untested")
     finally:
         SY = keep
     cls = sorted(k for k in ls if k.startswith("class "))

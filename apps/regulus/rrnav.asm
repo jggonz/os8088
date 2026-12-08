@@ -2259,6 +2259,12 @@ nv_t_jump:
     mov [NP_W2], al
     mov si, [NP_W1]
     mov byte [NV + NVB_SPAWN], 1    ; THE SPAWN RECORD: ship, profile, faction
+    mov al, [si + 1]            ; THE FACTION (RR_SIMVER 42, 19.9.4: rrnav
+    or al, al                   ; row_faction): the row's, its 0 "the
+    jnz .fo                     ; system's own" - the system record's byte
+    mov al, [SY + 14]           ; 14, its sector's holder (21.4); KESTREL's
+.fo:                            ; is 0. Kept in the record's faction byte,
+    mov [NV + NVB_SPAWN + 3], al    ; the tier ORed in below
     mov al, [SY + 13]           ; RR_SIMVER 23 (19.9): the node's danger
     cmp al, FTIER_MAX           ; TIER - the system record's byte 13 (0 for
     jbe .tr                     ; KESTREL), to 7 - in the faction byte's top
@@ -2266,7 +2272,7 @@ nv_t_jump:
 .tr:
     mov ch, al                  ; (CH: the tier, to the faction byte below)
     mov al, [si + 2]            ; THE LADDER (RR_SIMVER 42, 19.9.4: rrnav
-    mov bl, [si + 1]            ; pick_enemy): the row's SLOT and faction ->
+    mov bl, [NV + NVB_SPAWN + 3]    ; pick_enemy): the row's SLOT, the faction ->
     dec bl                      ; the class, by the tier's band and the
     cmp bl, NV_LADNFAC          ; seed's low byte's bit 6 - SPAWN_LIV with
     jae .lq                     ; it for the faction's livery; faction 0,
@@ -2299,7 +2305,7 @@ nv_t_jump:
 .lq:
     mov [NV + NVB_SPAWN + 1], al
     mov al, [si + 3]
-    cmp byte [si + 1], NV_PARFAC    ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
+    cmp byte [NV + NVB_SPAWN + 3], NV_PARFAC    ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
     jne .pa                         ; 20.8: rrnav.parley): the faction's rows
     mov cl, [si + 2]                ; in NV_PARROWS hail before they fight
     mov ah, 1
@@ -2314,7 +2320,7 @@ nv_t_jump:
     mov al, ch                  ; the tier, the faction byte's top bits
     mov cl, FSPAWN_TSH
     shl al, cl
-    or al, [si + 1]
+    or al, [NV + NVB_SPAWN + 3]
     mov [NV + NVB_SPAWN + 3], al
     mov al, [NP_W2]             ; x = (((r3 >> 4) & 15) - 8) * 800
     mov cl, 4
@@ -2347,7 +2353,8 @@ nv_t_jump:
     sub cx, bx
     sub cx, ax
     mov [NV + NVB_SPAWN + 8], cx
-    mov bl, [si + 1]            ; WHO FLIES IT (RR_SIMVER 24, 17.8; 41,
+    mov bl, [NV + NVB_SPAWN + 3]    ; WHO FLIES IT (RR_SIMVER 24, 17.8; 41,
+    and bl, (1 << FSPAWN_TSH) - 1   ; (the faction, the tier's bits off)
     cmp bl, NV_NFAC             ; REGULUS-SPEC 21.2): rrnav.pilot_for - the
     jb .pf                      ; faction's two, by the row's ship's low
     xor bl, bl                  ; bit (past the table: NOBODY's)

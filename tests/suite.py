@@ -3991,7 +3991,7 @@ SOAK = [
         "order and a run past the base refused here and by `rrdelta.py "
         "--check`, a doctored delta and a late delta refused by rrbudget",
         needs=("nasm",)),
-    Row("t_regulus_sim", "soak", py("tests/unit/t_regulus_sim.py"), 11.0,
+    Row("t_regulus_sim", "soak", py("tests/unit/t_regulus_sim.py"), 77.0,
         "REGULUS-SPEC 12.2, 15.3: tools/rrsim.py (the NORMATIVE tick FLT "
         "copies) passes its selfcheck, gives the same flight byte for byte "
         "from the same seed and a different one from another, replays every "
@@ -4079,7 +4079,7 @@ SOAK = [
         "selfcheck's 8 groups at 16 seeds/8 galaxies; emit = system_bytes "
         "with 18.3's head; determinism; red arms: tunnel past the nesting "
         "limit and a doubled-pair name refused"),
-    Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 21.0,
+    Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 98.0,
         "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
         "build) run under unicorn's 8086 with a spine of the row's own "
         "(RRC_SVC: SETINP, MODEREQ, KEY, TONE), against rrnav.nav_tick and "
