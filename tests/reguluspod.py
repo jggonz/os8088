@@ -9,6 +9,12 @@ station LEFT; then:
   1. I, E, Y, I: the cursor's stack EJECTED (STN) - the loot record LIVE |
      POD | HERE of group 1, and at FLT's next tick the AREA'S POD: a TK_POD
      thing of tloot 1, model RRMDL_POD;
+  1b. THE POD ON THE SCANNER (RR_ABI 95, 13.5.1): beside the home station
+     the contact is the POD (it wins over the local object) - FLT's block
+     NOTGT | FIELD | POD, RANGE the pod's trange; VID's caches on every page
+     the TGT well 'POD', RNG its range, the scanner's dot in the pod's own
+     style (bit 14 of its display key); after the pick-up (4) the contact
+     is the station again and the dot the enemy-style one;
   2. the pod put 350 m AHEAD and the ship stopped (one paused write - the
      harness's, not the game's), no POI selected: FRAME draws it as object 0
      (RRMDL_POD), the glass shot;
@@ -39,6 +45,7 @@ import os88ui                                               # noqa: E402
 import regulusflight as RF                                  # noqa: E402
 import regulusgen as RG                                     # noqa: E402
 import regulusnavkeys as NK                                 # noqa: E402
+import reguluscockpit as RC                                 # noqa: E402
 import rrprobe                                              # noqa: E402
 import rrship as R                                          # noqa: E402
 import rrsim as S                                           # noqa: E402
@@ -47,6 +54,7 @@ from os88fixture import need                                # noqa: E402
 K = rrprobe.K
 MACHINES = (("cga", "os8088_5150_cga_gla"), ("herc", "os8088_5150_herc_gla"),
             ("vga", "os8088_xt_vga"))
+CKP = {a[0]: a[2:] for a in RC.CONTACT}     # tag -> (adapter, VID's listing, pages)
 FAILS = []
 NK.FAILS = FAILS
 RG.FAILS = FAILS
@@ -122,6 +130,33 @@ def pod_ahead(m, p, n, z):
         m.run()
 
 
+def radar(m, p, tag, want_pod, ck):
+    """THE CONTACT on the cockpit (13.5.1, RR_ABI 95): want_pod - the POD
+    (flags NOTGT | FIELD | POD, RANGE a pod thing's trange, TGT 'POD', the
+    dot's display key bit 14), else not the pod (the station, LOCAL)."""
+    def ok(st, fl, rng, pg):
+        if want_pod:
+            return bool(fl & K["RRSIF_POD"]) and all(q["name"] == "POD     " and
+                                                     q["dot"][1] & 0x4000 for q in pg)
+        return not fl & K["RRSIF_POD"] and all(q["name"] != "POD     " and
+                                               not q["dot"][1] & 0x4000 for q in pg)
+    st, fl, rng, pg = RC.settle_read(ck, ok)
+    pods = [t.trange for t in st.thing if t.tkind == S.TK_POD]
+    if want_pod:
+        check(ok(st, fl, rng, pg) and fl & K["RRSIF_NOTGT"] and fl & K["RRSIF_FIELD"]
+              and pods and rng == pods[0],
+              "%s: THE POD ON THE SCANNER: flags %02X (want NOTGT|FIELD|POD), RANGE %d "
+              "(the pod's %r), TGT %r, RNG %r, the dot %r by page" % (
+                  tag, fl, rng, pods, [q["name"] for q in pg], [q["rng"] for q in pg],
+                  [q["dot"] for q in pg]))
+    else:
+        check(ok(st, fl, rng, pg) and fl & K["RRSIF_LOCAL"],
+              "%s: the pod taken, the contact the station again: flags %02X (want LOCAL), "
+              "TGT %r, the dot %r by page" % (tag, fl, [q["name"] for q in pg],
+                                             [q["dot"] for q in pg]))
+    return rng
+
+
 def one(tag, machine):
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
@@ -170,6 +205,12 @@ def one(tag, machine):
         n = pods[0]
         print("reguluspod: %s: ejected FOOD 4 - loot group 1, the pod thing %d born "
               "behind the ship" % (tag, n), flush=True)
+        # 1b. the pod on the scanner, beside the home station
+        ck = RC.Cockpit(m, p, *CKP[tag])
+        rng = radar(m, p, tag, True, ck)
+        shot(m, tag, "1b-pod-radar")
+        print("reguluspod: %s: the pod on the scanner: POD, RNG %s, its own blip" % (
+            tag, RC.km_text(rng)), flush=True)
         # 2. the pod in view
         pod_ahead(m, p, n, 700)
         p.wait_ticks(10)
@@ -214,6 +255,7 @@ def one(tag, machine):
                   tag, hold_of(run2)[:6], [r for r in loot_of(run2) if r[3]], note,
                   hold_of(exp)[:6]))
         shot(m, tag, "4-taken")
+        radar(m, p, tag, False, ck)
         print("reguluspod: %s: the pod scanned (%s) and taken: CARGO TAKEN, the hold "
               "rrship.pod_take's" % (tag, want[0]), flush=True)
         # 5. RED: the hold that cannot take it - HOLD FULL, the pod stays

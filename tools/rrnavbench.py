@@ -184,6 +184,28 @@ def _pod_clear(st):
             break
 
 
+def _salv_poke(st):
+    """V's poke (RR_SIMVER 39, 12.10.9): a gunship's salvage field round the
+    ship (75 m ahead) with a load's ANIMATION running - started again
+    whenever it ends, its salvage never taken, so it is never consumed."""
+    th = st.thing[0]
+    if th.tkind != S.TK_FIELD:
+        th = S.Rec(S.THING)
+        th.tkind, th.tsrc, th.tage, th.trad, th.tseed = S.TK_FIELD, 1, 200, 12, 0x5A35
+        th.T = [0, 0, 150 << 8]
+        th.trange = 150
+        th.tloot = th.tmodel = 0xFF
+        st.thing[0] = th
+    if not th.tflags & S.TF_ANIM:
+        th.tflags = S.TF_SALV | S.TF_IN | (S.SALV_ANIM << 5)
+    st.pspeed = 0
+
+
+def _salv_clear(st):
+    if st.thing[0].tkind == S.TK_FIELD:
+        S.thing_drop(st, 0)
+
+
 def _kill_poke(st):
     st.eshield, st.ehull = 0, 1
 
@@ -241,6 +263,10 @@ def scenes(seed=SEED, sy=SY):
             step(0, "H", _pod_poke)     # a CARGO POD 150 m ahead beside the
             swing("H", 60)              # station - its cost is H less D
             step(0, "H.end", _pod_clear)
+        if os.environ.get("RRSALV"):    # V (RR_SIMVER 39, 12.10.9): D's swing
+            step(0, "V", _salv_poke)    # with a SALVAGE's pieces flying - its
+            swing("V", 60, poke=lambda k: _salv_poke)   # cost is V less D
+            step(0, "V.end", _salv_clear)
         for _ in range(6):
             step(0, "B")
         if not tab_to("GORSE", "B"):

@@ -125,9 +125,12 @@ def main():
     # the services paragraph is made from the record: one line an offered one
     off = [x for x in nodes if nodes[x]["paras"] and nodes[x]["paras"][-1][0] == bytes([R.T_SVC])]
     check(len(off) == 1, "one node makes the services")
-    rows, side, lines, chs = R.page(nodes[off[0]], "lo", R.ctx_new(svc_not=1 | 8))
+    rows, side, lines, chs = R.page(nodes[off[0]], "lo", R.ctx_new(svc_not=1 | 8 | 64))
     eq([t for _, _, t in lines][1:], ["MUNITIONS", "SUBSPACE FUEL", "OUTFITTING", "MARKET"],
-       "the offered services, REPAIRS and JUMP FUEL not offered")
+       "the offered services, REPAIRS and JUMP FUEL not offered (and no yard: 64)")
+    rows, side, lines, chs = R.page(nodes[off[0]], "lo", R.ctx_new(svc_not=1 | 8))
+    eq([t for _, _, t in lines][-1], "SCRAP RECYCLING",
+       "a RECYCLING YARD (RR_ABI 95, 64 clear) says so last")
     # the build
     f = os.path.join(ROOT, "build", "rrgen", "rrtopic2.bin")
     if os.path.exists(f):

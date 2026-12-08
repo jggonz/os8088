@@ -58,6 +58,7 @@ st_tstate:
 st_topen:
     mov byte [st_tname], 0
     mov al, [st_svc]
+    or al, RRTK_NOYARD          ; (RR_ABI 95: no RECYCLING but a yard's)
     mov [st_tsvn], al
     mov al, [st_tspk]
     cmp al, RRTS_STN
@@ -70,6 +71,11 @@ st_topen:
     call st_srec
     mov byte [st_scr], ST_PAGES
     mov al, [st_svc]
+    or al, RRTK_NOYARD          ; SCRAP RECYCLING: a RECYCLING YARD's alone
+    cmp byte [st_yard], 0       ; (19.18.12) - the services' seventh line
+    je .ny
+    xor al, RRTK_NOYARD
+.ny:
     mov [st_tsvn], al
     mov si, st_sname + 1
     jmp short .cp
@@ -200,8 +206,7 @@ st_tdraw:
     jnz .s2
     pop ax
     shl ah, 1
-    cmp ah, 64
-    jb .sv
+    jns .sv                     ; (seven names: bits 1..64, RR_ABI 95)
     mov si, dx
     add si, 2
     call .skl

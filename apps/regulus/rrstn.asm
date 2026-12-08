@@ -2453,6 +2453,7 @@ ST_PLN      equ 5               ;   (STATE), db its width; five at most
 ; so the units are the base prices (the panel's FIX)
 st_srec:
     mov word [st_lvl], 100
+    mov byte [st_yard], 0       ; (no station, no yard: 19.18.12)
     cmp byte [st_scr], 0
     jne .stn
     jmp .units
@@ -2667,6 +2668,10 @@ st_srec:
     mov byte [st_pool], 1
     mov cl, 3
     call st_pick2
+    call st_yardq               ; A RECYCLING YARD (19.18.12): it keeps a
+    jc .y                       ; market whatever its draw
+    and byte [st_rsvc], ~RRSS_MARKET & 0FFh
+.y:
     test byte [st_rsvc], RRSS_MARKET
     jz .m
     mov byte [st_stkn], 0
@@ -5555,10 +5560,46 @@ st_sunit:
     push dx
     mov dx, STN_NSELL
     mul dx
+    push bx
     mov bx, 100
     div bx
+    pop bx
+    cmp bl, STN_NISCRAP         ; (19.18.12) SCRAP at a RECYCLING YARD:
+    jne .q                      ; STN_NYARD% of that
+    cmp byte [st_yard], 0
+    je .q
+    mov dx, STN_NYARD
+    mul dx
+    mov bx, 100
+    div bx
+.q:
     pop dx
     pop bx
+    ret
+
+; st_yardq - THE RECYCLING YARD (19.18.12, rrship.is_yard): a station (not
+; the record of no POI) whose name is the word YARDS -> st_yard 1 and CF=0;
+; else st_yard 0, CF=1. Keeps ES
+st_yardq:
+    push es
+    push ds
+    pop es
+    mov byte [st_yard], 0
+    cmp byte [st_spoi], STN_NNOPOI
+    je .no
+    mov si, st_sname + 1
+    mov di, st_s_yards
+    mov cx, 5
+    cld
+    repe cmpsb
+    jne .no
+    mov byte [st_yard], 1
+    pop es
+    clc
+    ret
+.no:
+    pop es
+    stc
     ret
 
 ; st_hfind - AL = an item -> CF=1 the hold takes no unit of it; else BX =
@@ -6359,6 +6400,14 @@ st_title:
     xor di, di
     mov al, AT_LAB
     call st_tat
+    cmp byte [st_scr], 0        ; a RECYCLING YARD says so (19.18.12)
+    je .ty
+    cmp byte [st_yard], 0
+    je .ty
+    mov si, st_s_recy
+    mov al, AT_LAB
+    call st_tat
+.ty:
     cmp byte [st_scr], 0
     jne .r
     mov bl, [st_tab]            ; the tab in front: a BLOCK, a cell either
@@ -9539,6 +9588,8 @@ st_s_new:   db 'NEW', 0
 st_s_hull:  db 'HULL', 0
 st_s_tabs:  db ' HOLD  SHIP  PARTS', 0
 st_s_stn:   db ' STATION', 0
+st_s_yards: db 'YARDS'          ; (19.18.12: the word, rrship.YARD_WORD)
+st_s_recy:  db ' RECYCLER', 0
 st_tabat:   db 1, 5, 7, 11, 13, 18
 st_s_dmg:   db 'DMG', 0
 st_s_dash:  db ' - ', 0
@@ -9982,7 +10033,8 @@ st_tnow     equ st_tsh + 2
 st_tt0      equ st_tnow + 2
 st_ttg      equ st_tt0 + 2
 st_tname    equ st_ttg + 2      ; 10: the speaker's name, NUL-ended
-st_tlin     equ st_tname + 10   ; ST_TLN x (db row, db length, dw the text)
+st_yard     equ st_tname + 10   ; db 1: a RECYCLING YARD (19.18.12)
+st_tlin     equ st_yard + 1     ; ST_TLN x (db row, db length, dw the text)
 st_jrow     equ st_tlin + 4 * ST_TLN ; STNC_SIZE: the class row with the run's jump
                                 ;   tank (RR_JROW; bss, never the image: 7.4)
 ST_BSS      equ st_jrow + 48 - rr_image_end

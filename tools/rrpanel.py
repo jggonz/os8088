@@ -256,10 +256,18 @@ COMBOS = {
 # the scanner's dot: front (the enemy ahead of the nose) and back, as rows of
 # pixels ('#'), coloured. Hercules distinguishes them by SHAPE (solid, ring),
 # CGA by shape and colour.
+# Then (RR_ABI 95, REGULUS-SPEC 13.5.1) a CARGO POD's, front and back: a
+# PLUS ahead and its four corners behind - a shape of its own on every
+# adapter; white on CGA (the scope's own lines are cyan, and a pod dead
+# behind sits on their cross), cyan in mode 0Dh (its scope is green). VID
+# takes a pod's at +16 (RRSIF_POD).
 DOTS = {
-    "herc": [(["######", "######", "######"], 1), (["######", "#....#", "######"], 1)],
-    "cga": [(["###", "###", "###"], 3), (["###", "#.#", "###"], 2)],
-    "p16": [(["###", "###", "###"], "yellow"), (["###", "#.#", "###"], "red2")],
+    "herc": [(["######", "######", "######"], 1), (["######", "#....#", "######"], 1),
+             (["..##..", "######", "..##.."], 1), (["##..##", "......", "##..##"], 1)],
+    "cga": [(["###", "###", "###"], 3), (["###", "#.#", "###"], 2),
+            ([".#.", "###", ".#."], 3), (["#.#", "...", "#.#"], 3)],
+    "p16": [(["###", "###", "###"], "yellow"), (["###", "#.#", "###"], "red2"),
+            ([".#.", "###", ".#."], "cyan"), (["#.#", "...", "#.#"], "cyan")],
 }
 
 

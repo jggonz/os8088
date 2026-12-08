@@ -34,12 +34,126 @@ nv_pods:
     mov al, [es:RRSL + RRSL_POD]
     or al, [es:RRSL + RRSL_PICK]
     or al, [es:RRSL + RRSL_PSTAT]
+    or al, [es:RRSL + RRSL_SALV]
     pop es
     jnz .x                      ; (a request FLT's tick has not yet taken)
     call nv_breach
     jc .x                       ; (a section lost: the rest a frame later)
     call nv_psweep
-    jmp nv_ptake
+    call nv_ptake
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov al, [es:RRSL + RRSL_PSTAT]
+    pop es
+    or al, al
+    jz nv_salv                  ; (a pick-up's load first: the salvage a frame
+.x:                             ; later)
+    ret
+
+; nv_salv - SALVAGE (RR_SIMVER 39, REGULUS-SPEC 12.10.9; rrship.salv_due,
+; salvage_take): the first debris FIELD with salvage left whose TF_IN is set
+; and no load's animation running, the ship under the docking speed and out
+; of contact, gives a LOAD - (trad >> SALV_SH) + tseed's bit SALV_BIT0 + k (k
+; the loads taken) SCRAP, times (256 + the salvage bonus) / 256 rounded, into
+; the hold WHOLE by nv_hput: RRSL_SALV the thing + 1 (FLT: EVT_SALVAGE, the
+; animation), RRSL_PSTAT 2 and the note SCRAP SALVAGED; else HOLD FULL, once
+; a field a visit (nv_salvl). ES = STATE
+nv_salv:
+    mov si, FS_thing
+    mov dl, 1                   ; DL = the thing + 1
+.f:
+    cmp byte [es:si + FST_tkind], FTK_FIELD
+    jne .f1
+    mov al, [es:si + FST_tflags]
+    and al, FTF_SALV | FTF_IN | FTF_ANIM
+    cmp al, FTF_SALV | FTF_IN
+    je .in
+.f1:
+    add si, FST_SIZE
+    inc dl
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .f
+    mov byte [nv_salvl], 0      ; in no field to work: the latch re-arms
+    ret
+.in:
+    cmp dl, [nv_salvl]
+    je .x                       ; (this field said HOLD FULL)
+    test byte [es:NV + NVB_FLAGS], NVF_CONTACT
+    jnz .x
+    mov ax, [es:FS_pspeed]
+    or ax, ax                   ; |speed|
+    jns .sp
+    neg ax
+.sp:
+    cmp ax, NV_DOCK_SPEED
+    jae .x
+    push dx
+    mov bl, [es:SCP_SHIP + RRSH_CLASS]  ; THE BONUS: the class's, and 64 a
+    xor bh, bh                  ; GLEANER (a slot's 0 is the class's stock
+    xor dx, dx                  ; utility, RL_UEMPTY none: util_ids)
+    cmp bl, RL_NCLASS
+    jae .b2
+    mov dl, [rl_csalv + bx]
+    shl bx, 1
+    xor di, di
+.b:
+    mov al, [es:SCP_SHIP + RRSH_UTIL + di]
+    or al, al
+    jnz .b1
+    mov al, [rl_cutil + bx + di]
+.b1:
+    cmp al, RL_GLEANER
+    jne .b0
+    add dx, RL_GLNB
+.b0:
+    inc di
+    cmp di, 2
+    jb .b
+    cmp dx, 255
+    jbe .b2
+    mov dx, 255
+.b2:
+    inc dh                      ; DX = 256 + the bonus
+    mov al, [es:si + FST_tflags]    ; the load: (trad >> SALV_SH) + the bit
+    and al, FTF_LOADS
+    mov cl, 3
+    shr al, cl
+    add al, RL_SALVB0
+    mov cl, al
+    mov bx, [es:si + FST_tseed]
+    shr bx, cl
+    and bx, 1
+    mov al, [es:si + FST_trad]
+    mov cl, RL_SALVSH
+    shr al, cl
+    xor ah, ah
+    add ax, bx
+    mul dx
+    add ax, 128
+    mov al, ah                  ; (u x (256 + b) + 128) >> 8: under 256
+    pop dx
+    push dx
+    push si
+    mov ah, al
+    mov al, RL_ISCRAP
+    push ax
+    call nv_pmask
+    pop ax
+    call nv_hput
+    pop si
+    pop dx
+    jc .full
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_SALV], dl
+    mov byte [es:RRSL + RRSL_PSTAT], 2  ; FLT re-derives the load
+    pop es
+    mov al, NVRF_SALVAGED
+    jmp nv_refuse2
+.full:
+    mov [nv_salvl], dl
+    mov al, NVRF_HOLDFULL
+    jmp nv_refuse2
 .x:
     ret
 

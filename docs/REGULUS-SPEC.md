@@ -6228,6 +6228,96 @@ arithmetic (`vid_kscan`'s `imul`/`idiv` pair and `vid_clamp`) into FLT,
 which would publish the dot's scope position in RRSA instead of the
 position (two bytes a thing, an `RR_ABI` change).
 
+#### 12.10.9 SALVAGE (`RR_SIMVER` 39, `RR_ABI` 95, BUILT 2026-12-08)
+
+The owner (2026-12-08): *"Salvage - with a small animation. Get near
+debris, and salvage it to add it to a stack of scrap in your hold. Sell it
+to a station. Sell it for more to a recycling yard."* Earlier: *"debris can
+be 'salvaged' into scrap"*; GLEANER *"boosts salvage"*; *"Sensor of 2, 50%
+more salvage seems fine for a first pass"* (MAGPIE). The reference is
+`rrsim.salvage`, `salv_loads`, `things_tick` and `fx_salv` (the tick and
+FRAME) and `rrship.salv_due`, `salvage_units`, `salvage_bonus` and
+`salvage_take` (outside the tick); `tests/regulus/salvage-wren-s3.rrc` is
+`rrship.salvage_flight`'s recording - a WREN slowed to a stop inside a
+gunship's field, its three loads and the field consumed.
+
+**Automatic, as the pick-up** (not a key): SCR salvages a field the frame
+the pod's conditions hold - inside it, under the docking speed, out of
+contact - so "get near debris" is the whole gesture, as "fly into it" is
+for a pod (the owner's "tow it into the cargo hold"), and the coming key
+rework has one key fewer to place. Slowing to docking speed inside 64-96 m
+of a wreck's centre is deliberate enough: nobody does it by accident in a
+fight, and contact stops it.
+
+- **The field's LOADS** (12.10.1's `tflags` bits 3-4, `TF_LOADS`, the
+  loads TAKEN): `salv_loads` = 1, +1 for a radius of 10 or more (a gunship's
+  or a raider's), +1 when `tseed` bit 14 is set - 1 to 3, from the field's
+  own bytes, no draw. A load taken counts; the last clears `TF_SALV`.
+- **The ANIMATION** (bits 5-7, `TF_ANIM`): a load starts it at `SALV_ANIM`
+  (7) steps, one taken every 8th tick (`tick & 7 == 0`) - 49 to 56 ticks,
+  1.35-1.54 s. While it runs no load is taken. When it ends on an EXHAUSTED
+  field (no `TF_SALV`) the field is CONSUMED: `thing_drop`, the last pieces
+  gone into the hold.
+- **The event**: SCR writes the link's `RRSL_SALV` (25: the thing + 1,
+  `RRSL_SIZE` 26) and `RRSL_PSTAT` 2; FLT's link takes `RRSL_SALV` after
+  `RRSL_PICK` (`fl_slink`): `rrsim.salvage`, `EVT_SALVAGE` (14, one byte:
+  the thing) in the ring; then `RRSL_PSTAT` 2 re-derives the ship with the
+  cargo's load (`rd_derive`, as the pick-up). A replay needs nothing else.
+- **A LOAD** (SCR's `nv_salv`, `rrpod.inc`; `rrship.salvage_take`): SCRAP,
+  `(trad >> SALV_SH 2) + tseed's bit (SALV_BIT0 11 + k)` units (k the loads
+  taken: 2 or 3 by the field's radius, +1 on the bit), times `(256 + the
+  SALVAGE BONUS) / 256`, rounded; into the hold by `hold_put` - topping up a
+  SCRAP stack first (stack 10), then empty cells - WHOLE or not at all. A
+  load that does not fit says `HOLD FULL` once a field a visit (a latch,
+  `nv_salvl`) and leaves the field as it was; one that fits says `SCRAP
+  SALVAGED` (NAV's refusal 18, no tone).
+- **The SALVAGE BONUS** (`rrship.util_terms`, ONE table): the class's
+  `salvage` (MAGPIE 128, everyone else 0) and 64 a fitted GLEANER (a
+  utility slot's 0 is the class's stock one - MAGPIE's stock is GLEANER, so
+  MAGPIE's bonus is 192; a second GLEANER 255). GLEANER is SOLD now (no
+  longer `UF_LATER`): every station's utility pool has it, so the stations'
+  stocks moved.
+- **FRAME's pieces** (`fx_salv`, `fl_fsalv`): while a field's `TF_ANIM`
+  runs, `SALV_NP` (4) LINES fly from the view's edges into the HATCH (vw / 2,
+  vh - 1), in view pixels, no projection - the field is round the ship and
+  its centre often behind it, where nothing of it projects: e = (SALV_ANIM -
+  steps) x 8 + (tick & 7); piece i from `SALV_SRC[((tseed >> 2) + 3i) & 7]`
+  (0, vw / 4, vw / 2, vw - vw / 4, vw - 1 by 0, vh / 4, vh / 2), f = (2e +
+  8i) & 31, its head `S + ((H - S) f) SAR 5`, its tail at `max(0, f -
+  SALV_TAIL 6)`, ink `INK_SALV` (hull 4, the shards' lit edge). Four IMULs a
+  piece. **The lines are shared** (12.10.3's order): the crosshair, the
+  shots, the beams and the guns' tracers come first; the things' lines,
+  this among them, after them; past `RRSC_MAXLINE` (8) a piece is refused.
+  Salvage happens out of contact, so in practice the crosshair's two and
+  the four pieces are all there is.
+
+**What is not built**: a WRECK or a BELT POI's `IA_SALVAGE` offer (17.10:
+`SALVAGE NOT YET AVAILABLE`) - salvage there needs the run to remember a
+wreck worked (a POI's record, so it cannot be farmed by leaving and
+coming back); the loot record's PARTS, WEAPON and MODULE classes (12.10.4) -
+a field yields SCRAP alone; a sound cue (`EV2_FIELD`'s idea).
+
+**Bytes and cycles** (against `69fa98d25`): FLT +429 (the link 69, the
+tick's step 24, `fl_fsalv` 263, the pod contact 30, the guard), SCR +287
+(`nv_salv`; the bonus tables 24 in `rrloadt.inc`), NAV +15 (the note).
+The animation's cost on CGA: 12.10.9.1.
+
+##### 12.10.9.1 What the animation costs (measured, MartyPC, 2026-12-08)
+
+`RRSALV=1 python3 tools/rrbench.py scenes c TAG` (the 5150's CGA, 61 frames
+a stage, two ticks a frame): stage V is D's swing beside HIGHDOCK with a
+gunship's field 75 m ahead whose load animation runs the whole stage
+(`rrnavbench._salv_poke`). The whole frame's work, mean / worst tenth: D
+**368k / 381k**, V **486k / 505k** - **+118k cycles a frame (25 ms at 4.77
+MHz) while a load's pieces fly**, for about 1.5 s a load. Where: R3D's
+lines +37k, its erase +13k and list +11k (four long diagonal lines, drawn
+and erased), the present +36k (the spans they dirty), FLT's FRAME +16k
+(`fl_fsalv`'s sixteen IMULs and the FIELD record of the field itself, which
+D does not have: 12.10.7's ~15-24k near is inside V's figures). The tick:
+nothing measurable (a test and a decrement every 8th tick). Not measured:
+Hercules and VGA. Shorter pieces (`SALV_TAIL`) or fewer (`SALV_NP`) are the
+levers if the owner wants it cheaper (Q87).
+
 ### 12.11 `RR_SIMVER` 13: a prop's own bump, and the ring (Wave N7)
 
 **A local object's bump is its MODEL's where the model is a prop**
@@ -7364,6 +7454,34 @@ block - not done here, FLT being another wave's.
   art and its selection, and VIDH is at 88.9% of its slot - not free, so
   not built (12.10.8's *Not in this step*, unchanged). RNG says which it
   is: a field's range counts DOWN as you fly in and stops at 0 inside it.
+- **THE POD, before the station** (`RR_ABI` 95, 2026-12-08; the owner:
+  *"Cargo pods - tracked on the radar if one exists"*). With no enemy, a
+  CARGO POD (either thing: a kill's pod is thing 1 behind its field) is the
+  contact: FLT publishes `RRSIF_NOTGT | RRSIF_FIELD | RRSIF_POD` (16), its
+  `trange` and `T`. The order is now **enemy > POD > local object > field >
+  NAV's selection**: a pod is the one contact that is lost if it is left,
+  so it wins over the station it was ejected beside (the station's RNG and
+  name come back when it is taken). VID: the TGT well `POD` (key 0FCh, a
+  7-cell constant), RNG its range (the FIELD bit's), and the scanner's dot
+  in the POD'S OWN STYLE - a PLUS ahead, its four corners behind: white on
+  CGA (the scope's lines are cyan, and a pod dead behind sits on their
+  cross - the first build's cyan vanished there), cyan in mode 0Dh (its
+  scope is green; an enemy is yellow, its ring red), the shape alone on
+  Hercules and against CGA's white block and magenta ring (`rrpanel.DOTS`' third and fourth sprites,
+  +16) - bit 14 of the dot's display key and `RPC_KS` (the flag) in its
+  raw key, so a kill's pod and its field, which share a place, still
+  redraw the dot when one gives way to the other. NAV defers to any thing
+  (`nv_scanpos`: thing 0's kind not 0). **Not in a fight**: with an enemy
+  alive the scanner's one dot is the enemy's and the pod is neither drawn
+  nor plotted ("pods can hide themselves during a fight"); a second dot is
+  12.10.8's *Not in this step* - a second scanner instrument whose redraw
+  composes both dots over the saved background (`vid_dbox` laying two
+  masks, in VID and in VP), about 150 bytes in each of VIDH, VIDC and VP.
+  Selection: the scanner has no target cycling outside a fight (Tab is the
+  POIs'), so the pod is "tracked" by being the contact - RNG, the name and
+  the blip. Bytes: VIDH, VIDC, VP +81 each (the two sprites a format 16,
+  the style 30, the name 16, the raw key 19); FLT +30. Checked by
+  `regulus-pod`'s radar leg on CGA, a lone Hercules and mode 0Dh.
 - **THE TGT WELL NAMES THE CONTACT** (the owner, 2026-12-06, asked whether
   the well should show the station's name when RNG shows a station: *"yes
   that would be good"*; `RR_ABI` 22). Where an enemy's class goes
@@ -15486,6 +15604,17 @@ station's OUTFIT like any. These odds are on top of the field's cargo draw
 against `rrship.kill_cargo` for every hull row and tier, with a red arm
 (`rl_kdrop` zeroed); `t_regulus_sim` checks the odds and `DROP_RULE`.
 
+#### 19.10.4 The pod on the radar, and the tow (`RR_ABI` 95)
+
+*"Cargo pods - tracked on the radar if one exists. Able to tow them into
+your cargo hold."* (the owner, 2026-12-08). **The radar**: 13.5.1's
+*THE POD, before the station* - out of a fight a pod is the scanner's
+contact, its own blip, `POD` in the TGT well and RNG its range, and a pod
+left behind stays there until the fence (14.5 km) or a jump. **The tow**
+is the pick-up as built (19.10.1): fly into it under the docking speed and
+it goes into the hold - `CARGO TAKEN`, or `HOLD FULL` once a visit with the
+pod left where it is (and still on the radar).
+
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 
 - The resident **TEXT** part (17.13) stays what flight needs: scans, hails,
@@ -16408,6 +16537,7 @@ station pays `sell`% (75) of its own price for an item.
 | the price level, tier 0-7 | 100, 104, 108, 112, 116, 120, 125, 130% | proposed |
 | an item's variation at one station | +-12% | proposed |
 | what a station pays | 75% of its own price | proposed |
+| what a RECYCLING YARD pays for SCRAP | 150% of that (19.18.12) | proposed, 2026-12-08 |
 | a good in a market's stock | draw under 176 (69%) | proposed |
 | a fit or a swap | 10% of the value, at least 25 CR | 12.3 (Q-S1) |
 | an upgrade's grade g | 200 x (2g - 1) CR at the level (so grade g in all is 200 g^2, 12.7.5's value) | 12.3, plan 4.4 |
@@ -16828,6 +16958,45 @@ that buys a weapon without its first rack.
 **Bytes**: STN +792 (the rows, the instance's rounds, the market's first
 rack; slot M4 37KB); FLT none; the fence, the derive and the pod reader
 the entry's stride.
+
+#### 19.18.12 The RECYCLING YARD, and SCRAP sold (`RR_ABI` 95, BUILT 2026-12-08)
+
+The owner: *"Sell it to a station. Sell it for more to a recycling yard."*
+SCRAP sold at any station's market at 75% of its price, as every good does
+(19.18.7) - 6 CR a unit at tier 0 (its value 8). **A RECYCLING YARD** is a
+station whose name is the word `YARDS` (`rrgal.STATION_WORDS`' ninth, the
+works' model `M_REFINERY`; `rrship.is_yard`): no draw, no new byte and no
+`GENVER` - every module that knows a station's name knows whether it is a
+yard (STN's `st_yardq` compares five letters). It is about one station in
+sixteen words, so a galaxy of 26-30 systems has a few. A yard:
+
+- always keeps a MARKET (its draw's refusal overridden);
+- pays `STN_NUM['yard']`% (150) of its ordinary sell price for SCRAP alone
+  (`rrship.sell_price`, STN's `st_sunit`): 9 CR a unit at tier 0;
+- says so: the station screen's title `YARDS RECYCLER` (`stn_title`), the
+  hail's services paragraph its seventh line `SCRAP RECYCLING` (the talk
+  engine's `T_SVC` lines: STN's `st_tsvn` carries bit 64, `RRTK_NOYARD`,
+  set unless the station is a yard; `rrtalk.SVC_NAMES`' seventh, the
+  `ifsvc` mask now 0..127), and SELL's detail line the yard's price (`SELL
+  10 SCR 90CR`).
+
+**Not built**: the scan's line (S on a station: a `BUYS SCRAP` field) - a
+template field, a substitution code and NAV's five-letter compare
+(`rrgal.TEMPLATES`, NAV's expander), left so the station panel's four fields
+stay four; the price on the galaxy map; supply and demand (Phase 4b).
+
+**The economy** (`python3 tools/rrship.py earn [tier]`, the first numbers,
+WREN unless named; a lane is 50 CR of jump fuel):
+
+| a kill of | P salvage | SCRAP (+GLEANER, MAGPIE) | CR at a station / a yard (MAGPIE at a yard) | P pod | a pod's CR (tier 0 / 4) | CR a kill (station) |
+|---|---|---|---|---|---|---|
+| fighter, cutter | 62% | 3.8 (5.2, 6.8) | 22 / 34 (61) | 12% | 133 / 254 | 31 |
+| gunship, frigate | 88% | 8.8 (11.2, 15.0) | 52 / 79 (135) | 25% | 145 / 262 | 82 |
+| raider | 75% | 6.2 (8.8, 11.2) | 38 / 56 (101) | 50% | 143 / 282 | 99 |
+
+So a WREN's kill pays about 30-100 CR - one to two lanes' fuel - most of it
+the pod's when there is one; salvage alone about half a lane, a MAGPIE at a
+yard a lane or two. These are first numbers (the owner: balance later).
 
 ## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38)
 

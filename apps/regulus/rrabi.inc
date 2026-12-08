@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 93          ; the spine refuses a module built with another
+RR_ABI          equ 95          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -308,6 +308,11 @@ RR_ABI          equ 93          ; the spine refuses a module built with another
                                 ; built as 89 on its branch): RRRQ_META,
                                 ; REGULUS.SAV v6 (store, perk slots,
                                 ; run_perks), RRST_NPICK, SHPF_FULL pages
+                                ; (94 another wave's) 95: EARNING CREDITS
+                                ; (REGULUS-SPEC 12.10.9, 19.10.4, 19.18.12):
+                                ; SALVAGE - the link's RRSL_SALV, EVT_SALVAGE
+                                ; (RR_SIMVER 39); a POD on the scanner
+                                ; (RRSIF_POD); the RECYCLING YARD
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -750,7 +755,11 @@ RRSL_TALK       equ 24          ; db A TALK'S OUTCOME for the simulation (RR_ABI
                                 ; 90, REGULUS-SPEC 20.8): rrsim TALK_ENGAGE 1,
                                 ; TALK_LEAVE 2 - STN's st_tfin sets, FLT's link
                                 ; takes it (EVT_TALK) and writes 0
-RRSL_SIZE       equ 25
+RRSL_SALV       equ 25          ; db A SALVAGE (RR_ABI 95, REGULUS-SPEC 12.10.9):
+                                ; the debris FIELD thing + 1 a load was taken
+                                ; from into the hold - SCR's (rrpod.inc) sets,
+                                ; FLT's link takes it (EVT_SALVAGE) and writes 0
+RRSL_SIZE       equ 26
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
@@ -893,6 +902,9 @@ RRSIF_FIELD     equ 8           ; with NOTGT, no LOCAL (RR_ABI 22): RANGE and
                                 ;   POS are thing 0's, a debris FIELD (RRSA's
                                 ;   TK_FIELD) - the contact rule's third
                                 ;   source; FLT writes it, NAV defers
+RRSIF_POD       equ 16          ; with NOTGT and FIELD (RR_ABI 95, 13.5.1): the
+                                ;   contact is a CARGO POD (a TK_POD thing),
+                                ;   its own blip and the name POD
 ; THE NOTE (REGULUS-SPEC 15.5): the mode module's line for the cockpit's
 ; message slot, right after the block so VID compares and copies the two as
 ; one. SHL writes it; VID shows its text over every derived message while the

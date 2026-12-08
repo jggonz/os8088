@@ -60,6 +60,10 @@ LANENAME = re.compile(r"^lane-([0-9a-f]{4})-s(\d+)\.rrc$")    # a RUN through
 PODNAME = re.compile(r"^pod-([a-z]+)-s(\d+)\.rrc$")    # THE PODS (H6, RR_SIMVER
 #   33, REGULUS-SPEC 19.10): rrship.pod_flight - an eject, a second into the
 #   same pod, the ship backed into it and the pick-up
+SALVNAME = re.compile(r"^salvage-([a-z]+)-s(\d+)\.rrc$")   # SALVAGE (RR_SIMVER
+#   39, REGULUS-SPEC 12.10.9): rrship.salvage_flight - a run's ship slowed to
+#   a stop inside a gunship's debris field, its three loads into the hold as
+#   SCRAP (EVT_SALVAGE, EVT_PSTAT) and the field consumed
 BREACHNAME = re.compile(r"^breach-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")  # THE BREACH
 #   (H-S21, REGULUS-SPEC 19.5): rrship.breach_flight - a laden run's ship
 #   in a fight, a section lost at each threshold, its EVT_PSTAT
@@ -123,6 +127,10 @@ def regenerate(path):
     if m:
         import rrship
         return rrship.pod_flight(m.group(1), int(m.group(2)))[0]
+    m = SALVNAME.match(os.path.basename(path))
+    if m:
+        import rrship
+        return rrship.salvage_flight(m.group(1), int(m.group(2)))[0]
     m = GENNAME.match(os.path.basename(path))
     if m:
         import rrgal
@@ -288,6 +296,7 @@ def main():
     import rrship
     fits = [p for p in RECS if NAME.match(os.path.basename(p))      # (A3u: a CLASS
             and not PODNAME.match(os.path.basename(p))
+            and not SALVNAME.match(os.path.basename(p))
             and not PJUMPNAME.match(os.path.basename(p))
             and rrsim.player_class(NAME.match(os.path.basename(p)).group(1)) is not None]
     check(len(fits) >= 3, "%d fitted recordings (the arms waves')" % len(fits),
@@ -376,6 +385,26 @@ def main():
         okp, msgp, stp = rrsim.play(data)
         check(okp and not any(t.tkind for t in stp.thing),
               "%s: the pod is born, kept one, and taken (%s)" % (os.path.basename(path), msgp))
+    # --- SALVAGE (RR_SIMVER 39, 12.10.9): the loads, the field consumed ------
+    salv = [p for p in RECS if SALVNAME.match(os.path.basename(p))]
+    check(salv, "a salvage-* recording (a field's loads into the hold, consumed)",
+          "EVT_SALVAGE is replayed by none else")
+    for path in salv:
+        name = os.path.basename(path)
+        data = open(path, "rb").read()
+        okp, msgp, stp = rrsim.play(data)
+        st0 = rrsim.unpack_start(rrsim.parse_rrc(data)["start"])
+        check(okp and st0.thing[0].tkind == rrsim.TK_FIELD and not any(t.tkind for t in stp.thing),
+              "%s: the field's loads taken and the field consumed (%s)" % (name, msgp))
+        for nm, v in (("SALV_RULE", False), ("SALV_ANIM", 0)):
+            kv = getattr(rrsim, nm)
+            setattr(rrsim, nm, v)
+            try:
+                okr, msgr, _ = rrsim.play(data)
+            finally:
+                setattr(rrsim, nm, kv)
+            check(not okr, "%s: red arm: %s = %r parts the reference from it (%s)"
+                  % (name, nm, v, msgr), "the recording never takes a load")
     killed = []
     rrsim.POD_RULE = False
     try:

@@ -2689,7 +2689,7 @@ nv_vend:
     mov es, [NP_OWN]
     ret
 
-; nv_scanpos - WITH NO ENEMY, NO LOCAL OBJECT AND NO FIELD the scanner's
+; nv_scanpos - WITH NO ENEMY, NO LOCAL OBJECT AND NO THING the scanner's
 ; dot is the selection (17.6, N6; 13.5.1's contact rule): its direction in
 ; the player's frame into the instrument block's POS, the RANGE 16384 (VID
 ; scales POS by it). A local object and a debris field are FLT's to publish
@@ -2701,8 +2701,8 @@ nv_scanpos:
     jnz .x
     cmp byte [FS_lkind], 0
     jne .ln
-    cmp byte [FS_thing + FST_tkind], FTK_FIELD
-    je .x
+    cmp byte [FS_thing + FST_tkind], 0  ; a field or a POD (RR_ABI 95): FLT's
+    jne .x
     mov bl, [NV + NVB_SEL]
     cmp byte [NV + NVB_MODE], NM_SPOOL
     jb .s

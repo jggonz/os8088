@@ -140,8 +140,9 @@ REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
 REASONS = sorted(set(REASON.values()))
 # the services' names, by RRSS_* bit (the SVC paragraph's lines)
 SVC_NAMES = ((1, "REPAIRS"), (2, "MUNITIONS"), (4, "SUBSPACE FUEL"),
-             (8, "JUMP FUEL"), (16, "OUTFITTING"), (32, "MARKET"))
-SVC_ALL = 63
+             (8, "JUMP FUEL"), (16, "OUTFITTING"), (32, "MARKET"),
+             (64, "SCRAP RECYCLING"))   # (RR_ABI 95, 19.18.12: STN's st_tsvn has
+SVC_ALL = 127                           # 64 set unless the station is a YARD)
 PILOTS = ("KRAG",)      # the pilots' names by id 1.. (rrsim.PILOT_*, 13.5.2)
 
 # THE PAGE (NORMATIVE for rrtalk.inc's st_tdraw): the view's text rows and
@@ -695,6 +696,7 @@ def emit_inc(talks=None):
     ids = number(talks)
     L = ["RRTK_END equ %d" % END, "RRTK_EEND equ %d" % E_END, "RRTK_NAME equ %d" % T_NAME,
          "RRTK_V0 equ %d" % T_V0, "RRTK_V1 equ %d" % T_V1, "RRTK_SVC equ %d" % T_SVC,
+         "RRTK_NOYARD equ %d" % SVC_NAMES[-1][0],
          "RRTK_VV0 equ %d" % V_V0, "RRTK_VV1 equ %d" % V_V1, "RRTK_PNONE equ %d" % PIC_NONE,
          "RRTK_W0 equ %d" % WIDTHS[0], "RRTK_W1 equ %d" % WIDTHS[1]]
     for t in talks:

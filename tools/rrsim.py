@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 38          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 39          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -438,6 +438,14 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    nothing) for PARLEY_T decisions or until it is
                         #    hit; EVT_TALK (13): 1 engage, 2 leave (AI_FLEE
                         #    with LEAVE_T: it spools and jumps)
+                        # 39: SALVAGE (REGULUS-SPEC 12.10.9): EVT_SALVAGE
+                        #    (14) takes a LOAD of a field (tflags bits 3-4
+                        #    count them, salv_loads its loads; the last
+                        #    clears TF_SALV) and starts its ANIMATION
+                        #    (bits 5-7, SALV_ANIM, down a step every 8th
+                        #    tick); an exhausted field is consumed when
+                        #    its animation ends; FRAME draws the pieces
+                        #    flying into the hatch (fx_salv)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1083,6 +1091,12 @@ LOCAL_DRAW_HU = 24000   # rrnav LOCAL_DRAW_HU: with an enemy, drawn inside 12 km
 # 1 gunship, 2 raider): its radius (16 hu) and its loot chances (/256 a draw)
 TK_NONE, TK_FIELD, TK_POD, TK_WRECK = 0, 1, 2, 3
 TF_SALV, TF_CARGO, TF_IN = 0x01, 0x02, 0x04
+TF_LOADS = 0x18                 # (RR_SIMVER 39, 12.10.9) a field's LOADS TAKEN, 0..3
+TF_ANIM = 0xE0                  # ...its SALVAGE ANIMATION, steps left (0 none)
+SALV_ANIM = 7                   # the steps a load's animation starts with: one
+                                # every 8th tick (st.tick & 7 == 0), so 49-56
+                                # ticks, 1.35-1.54 s
+SALV_RULE = True                # (red arms' switch: a load takes nothing)
 FIELD_RAD = [8, 12, 10]         # 128, 192, 160 hu (64 to 96 m)
 SALV_CH = [160, 224, 192]       # a draw under it: the field has salvage
 CARGO_CH = [32, 64, 128]        # ...and under this, a cargo pod (raiders
@@ -2817,6 +2831,14 @@ def things_tick(st, ph):
         th = st.thing[n]
         th.tage = min(255, th.tage + 1)
         C(mem=3, alu=6)
+        if th.tflags & TF_ANIM and ph >= 0 and not st.tick & 7:
+            # (RR_SIMVER 39) a salvage's animation, a step every 8th tick;
+            # at its end an EXHAUSTED field (no TF_SALV left) is consumed
+            th.tflags = (th.tflags - 0x20) & 0xFF
+            C(mem=2, alu=4)
+            if not th.tflags & (TF_ANIM | TF_SALV):
+                thing_drop(st, n)
+                continue
         if ph >= 0:
             th.T[2] = s24(th.T[2] - st.pspeed, 'T')
             C(mem=4, alu=4)
@@ -2830,6 +2852,30 @@ def things_tick(st, ph):
                 th.tflags = (th.tflags & ~TF_IN & 0xFF) | (TF_IN if r < th.trad << 4 else 0)
                 C(mem=3, alu=8)
         n += 1
+
+
+def salv_loads(th):
+    """A debris field's LOADS (RR_SIMVER 39, REGULUS-SPEC 12.10.9): one, one
+    more for a field of radius 10 or more (a gunship's or a raider's), one
+    more when its tseed's bit 14 is set - 1 to 3, so its count fits TF_LOADS.
+    No draw: the field's own bytes."""
+    return 1 + (th.trad >= 10) + ((th.tseed >> 14) & 1)
+
+
+def salvage(st, n):
+    """EVT_SALVAGE (RR_SIMVER 39): thing n, a FIELD with TF_SALV, gives a LOAD
+    - its loads taken + 1, its animation SALV_ANIM steps; the last load
+    clears TF_SALV (the field is consumed when its animation ends,
+    things_tick). Anything else: nothing."""
+    th = st.thing[n]
+    C(mem=3, alu=4)
+    if th.tkind != TK_FIELD or not th.tflags & TF_SALV or not SALV_RULE:
+        return
+    k = ((th.tflags & TF_LOADS) >> 3) + 1
+    th.tflags = (th.tflags & ~(TF_LOADS | TF_ANIM) & 0xFF) | (k << 3) | (SALV_ANIM << 5)
+    if k >= salv_loads(th):
+        th.tflags &= ~TF_SALV & 0xFF
+    C(mem=4, alu=10)
 
 
 def field_born(st):
@@ -3600,6 +3646,10 @@ EVT_TALK = 13           # 1 byte (RR_SIMVER 38, REGULUS-SPEC 20.8): a TALK's
                         # outcome - TALK_ENGAGE the holding enemy engages,
                         # TALK_LEAVE it spools and jumps away (talk_event);
                         # FLT records it from the link's RRSL_TALK (STN's)
+EVT_SALVAGE = 14        # 1 byte (RR_SIMVER 39, REGULUS-SPEC 12.10.9): an area
+                        # thing's index - a LOAD of a debris field salvaged
+                        # INTO the hold (SCR's hold_put, outside the tick):
+                        # salvage(); FLT records it from the link's RRSL_SALV
 EVT_RELOAD = 11         # 3 bytes (RR_SIMVER 30, REGULUS-SPEC 12.7.11): the two
                         # mounts' racks and the flares, as FLT's link left them
                         # when a SYSTEM flight's encounter ended (reload())
@@ -3748,6 +3798,8 @@ def apply_event(st, eid, data):
         pod_born(st, data[0])
     elif eid == EVT_PICK and len(data) == 1 and data[0] < TH_N and st.thing[data[0]].tkind == TK_POD:
         thing_drop(st, data[0])
+    elif eid == EVT_SALVAGE and len(data) == 1 and data[0] < TH_N and LAYOUT == 22:
+        salvage(st, data[0])
     elif eid in EVENT_HOOKS:
         EVENT_HOOKS[eid](st, data)
     elif eid == EVT_SPAWN and len(data) == SPAWN_N:
@@ -4687,6 +4739,32 @@ def layout_selfcheck(n=1200):
         data2, fin2 = record(fin, [0] * 10, events={0: [(EVT_PICK, bytes([0]))]})
         if fin2.thing[0].tkind:
             bad.append('EVT_PICK left the pod')
+        # SALVAGE (RR_SIMVER 39, 12.10.9): a field's loads, its animation,
+        # consumed at the end of the last; RED ARM: SALV_RULE off takes nothing
+        sv = new_system('fighter', 3)
+        th = sv.thing[0]
+        th.tkind, th.tflags, th.trad, th.tseed, th.tage = TK_FIELD, TF_SALV, 12, 0x4000, 60
+        th.T = [0, 0, 100 << 8]
+        if salv_loads(th) != 3:
+            bad.append('salv_loads: a gunship field with bit 14 holds 3')
+        for k in range(3):
+            if not sv.thing[0].tflags & TF_SALV:
+                bad.append('salvage: the field ran out after %d loads' % k)
+            salvage(sv, 0)
+            if (sv.thing[0].tflags & TF_LOADS) >> 3 != k + 1 or sv.thing[0].tflags >> 5 != SALV_ANIM:
+                bad.append('salvage: load %d not counted or not animated' % (k + 1))
+            for _ in range(8 * SALV_ANIM + 8):
+                tick(sv, 0)
+            if k < 2 and (sv.thing[0].tkind != TK_FIELD or sv.thing[0].tflags & TF_ANIM):
+                bad.append('salvage: load %d: the field gone or its animation still running' % (k + 1))
+        if sv.thing[0].tkind:
+            bad.append('salvage: an exhausted field must be consumed at its animation\'s end')
+        lines = []
+        th.tkind, th.tflags = TK_FIELD, TF_SALV | (3 << 5)
+        fx_salv(sv, th, (160, 100, 100, 100), lambda ln, ink: lines.append(ln))
+        if len(lines) != SALV_NP or any(not (0 <= v < 160) for ln in lines for v in ln[0::2]) \
+                or any(not (0 <= v < 100) for ln in lines for v in ln[1::2]):
+            bad.append('fx_salv: %d pieces, every end on the view: %r' % (len(lines), lines))
         # THE PODS (RR_SIMVER 33, 19.10): ONE POD AN AREA - a second EVT_POD
         # of the group makes nothing, another group's a second pod; a kill's
         # pod only into an EMPTY thing; FRAME draws the pod as object 0
@@ -5607,6 +5685,38 @@ def fd_field(st, th, c, g, fields):
                    INK_FD[0], INK_FD[1], INK_FD_HOT[th.tage >> 5], fd_roll(st, c, th.trange)])
 
 
+SALV_NP = 4                     # (RR_SIMVER 39) a salvage's pieces: lines
+SALV_TAIL = 6                   # a piece's length, 1/32 of its way
+# where piece i starts: (x, y) selectors - x of 0, vw/4, vw/2, vw - vw/4,
+# vw - 1; y of 0, vh/4, vh/2 - by (tseed >> 2) + 3i, & 7
+SALV_SRC = [(0, 0), (2, 0), (4, 0), (4, 2), (0, 2), (1, 0), (3, 0), (4, 1)]
+INK_SALV = 0 * 8 + 4            # hull 4: the shards' lit edge (INK_FD[1])
+
+
+def fx_salv(st, th, g, add):
+    """A SALVAGE's animation (RR_SIMVER 39, REGULUS-SPEC 12.10.9): while a
+    field's TF_ANIM steps run, SALV_NP pieces fly from the view's edges into
+    the HATCH (vw/2, vh - 1) - the hold under the nose. In VIEW coordinates,
+    no projection (the field is round the ship, its centre often behind):
+    e = (SALV_ANIM - steps) x 8 + (tick & 7), piece i's start SALV_SRC[((tseed
+    >> 2) + 3i) & 7], f = (2e + 8i) & 31, its head S + ((H - S) f) >> 5 and its
+    tail at max(0, f - SALV_TAIL) - an IMUL a coordinate, SAR 5. Lines, so
+    each is refused past the packet's 8 (add): shots and beams come first."""
+    vw, vh = g[0], g[1]
+    e = (SALV_ANIM - (th.tflags >> 5)) * 8 + (st.tick & 7)
+    hx, hy = vw >> 1, vh - 1
+    xs = (0, vw >> 2, vw >> 1, vw - (vw >> 2), vw - 1)
+    ys = (0, vh >> 2, vh >> 1)
+    for i in range(SALV_NP):
+        sx, sy = SALV_SRC[((th.tseed >> 2) + 3 * i) & 7]
+        sx, sy = xs[sx], ys[sy]
+        f = (2 * e + 8 * i) & 31
+        t = max(0, f - SALV_TAIL)
+        add([sx + (w16((hx - sx) * f) >> 5), sy + (w16((hy - sy) * f) >> 5),
+             sx + (w16((hx - sx) * t) >> 5), sy + (w16((hy - sy) * t) >> 5)], INK_SALV)
+        C(mul=4, alu=24, mem=6)
+
+
 def frame_things(st, fs, fev, g, add, marks, fields=None):
     """The area things after the beams (RR_SIMVER 10): each live FIELD's
     explosion (tage < EXPL_T) or the field; then the PLAYER'S OWN DEATH: a
@@ -5624,6 +5734,8 @@ def frame_things(st, fs, fev, g, add, marks, fields=None):
             fx_burst(c, th.tage, th.tseed, g, add, marks)
         elif fields is not None:
             fd_field(st, th, c, g, fields)
+        if th.tflags & TF_ANIM:
+            fx_salv(st, th, g, add)
     if fev & EV_P_DEAD:
         fs.pdt = st.tick
     a = (st.tick - fs.pdt) & 0xFFFF
@@ -6039,9 +6151,11 @@ def emit(outdir):
               'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
               'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE',
               'SPAWN_PARLEY', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE',
-              'EVT_TALK'):
+              'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV'):
         L.append('F%s equ %d' % (k, globals()[k]))
     L.append('FPOD_TRANGE equ %d' % rlen(0, 0, POD_BACK))   # (RR_SIMVER 33)
+    for i, (x, y) in enumerate(SALV_SRC):   # (RR_SIMVER 39) a salvage's starts
+        L.append('FSALV_SRC%d equ %d' % (i, x | y << 4))
     for k in sorted(globals()):         # (RR_SIMVER 31) the utilities' kinds
         if k.startswith('UK_'):
             L.append('F%s equ %d' % (k, globals()[k]))
@@ -6216,7 +6330,7 @@ def ring_events(seg):
             out.setdefault(i, []).append((EVT_RELOAD, bytes([w >> 8, w2 & 0xFF, w2 >> 8])))
         elif eid & 0x80:
             out.setdefault(i, []).append((EVT_LANE, bytes([w >> 8, eid & 0x7F])))
-        elif eid in (EVT_SELECT, EVT_ROUTE, EVT_UTIL, EVT_POD, EVT_PICK):
+        elif eid in (EVT_SELECT, EVT_ROUTE, EVT_UTIL, EVT_POD, EVT_PICK, EVT_SALVAGE):
             out.setdefault(i, []).append((eid, bytes([w >> 8])))
     return out
 
