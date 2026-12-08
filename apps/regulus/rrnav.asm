@@ -305,6 +305,7 @@ nv_tanks:
 %include "rrlane.inc"              ; the lane and the arrival (18.20, Wave G6)
 %include "rrfuel.inc"              ; jump fuel's stock (F1, 18.20.1; shared with SCR)
 %include "rrstnrec.inc"            ; the stations' run records (19.18.10)
+%include "rrfacts.inc"             ; the facts of a system seen (21.14)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE
@@ -1285,6 +1286,10 @@ nv_tick:
     cmp bl, [SY + 3]
     jae .nl
     call nv_launch
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .nl
+    mov al, [RN + RRRN_NODE]    ; (21.14) a run's: the system's FACTS as the
+    call fa_stamp               ; dock leaves them (what was bought there)
 .nl:
     call nv_lpre                ; 0 a run's: the segment, a gate's choice
     ; 1 the keys
@@ -4547,5 +4552,6 @@ nv_umnx     equ nv_um + 2 * NVUM_SIZE   ; dw the next to replace (0, NVUM_SIZE)
 nv_fkey     equ nv_umnx + 2         ; 7 db (F1) nv_fcost's key: the POI + 1, P
 nv_fcst     equ nv_fkey + 7         ; db ...its cost
 nv_fsave    equ nv_fcst + 1         ; 12 db ...P0 and Ps aside
-NV_BSS      equ nv_fsave + 12 - rr_image_end
+fa_acc      equ nv_fsave + 12       ; 3 db (21.14) fa_stamp's: supply, hazards, fuel
+NV_BSS      equ fa_acc + 3 - rr_image_end
     RR_MODULE_END NV_BSS

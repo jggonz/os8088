@@ -366,6 +366,8 @@ nv_larrive:
 .vb:
     or [RN + RRRN_VISITED], ax
     or [RN + RRRN_VISITED + 2], dx
+    mov al, bl                  ; (21.14) the system arrived in: its facts
+    call fa_stamp
     mov byte [RN_LANE + RRLN_GEN], 0
     mov ax, FEVT_SYSREC             ; EVT_SYSREC: SHL's F9 writes the record
     jmp nv_ring0

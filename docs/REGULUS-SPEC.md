@@ -15171,10 +15171,11 @@ head `STRANDED`, the first summary line `NO JUMP FUEL AT <node>  JUMPS n`
 spine's fence takes 1..6), paid as a death (`deaths` counted, 18.22's
 award). The front screen's box reads `LAST RUN: STRANDED`.
 
-**What the player sees before committing.** The GALAXY MAP's third info
-line for any node but here ends `  JUMP FUEL c/h` - the route's cost (a
-lane's for each lane of the shortest way, `rrgal.route_fuel`) and the tank
-- in the warning ink when the tank is short of it (`nv_ginfo`). The
+**What the player sees before committing.** The GALAXY MAP's top line
+ends `  FUEL FOR n LANES` - the tank in lanes - and its way's line for any
+node but here ends `  SHORT OF FUEL`, in the warning ink, when the tank is
+short of the shortest way (a lane's for each lane, `rrgal.route_fuel`;
+`nv_ginfo`; 21.14 - until `RR_ABI` 110 the line ended `  JUMP FUEL c/h`). The
 GATE's page (18.25.1) adds `IT TAKES 10 JUMP FUEL OF YOUR n.`, then `THE
 LAST LANE YOUR TANK HOLDS.` when the lane leaves less than a lane, or
 `YOU HAVE NOT THE JUMP FUEL: THE RING WILL NOT TAKE YOU.` (`gate_fuel_text`,
@@ -20794,10 +20795,10 @@ moved to line 5, `GM_FOOT`):
 | line | scanned (here, or in reach, or visited) | unscanned |
 |---|---|---|
 | 0 | `> NAME  DANGER d  PRIMARY[  ALSO SEC1[, SEC2]]` | `> UNSCANNED  n LANES AWAY` (`REGULUS` for the goal) |
-| 1 | `STATIONS lo[-hi]  FUEL f%  SALVAGE s%` | `NO SCAN: BEYOND YOUR SCANNERS` (`THE GOAL`) |
+| 1 | `STATIONS lo[-hi]  FUEL SOLD f%  SALVAGE s%` (21.14: `FUEL f%` until `RR_ABI` 110) | `NO SCAN: BEYOND YOUR SCANNERS` (`THE GOAL`) |
 | 2 | `REPAIR r%  REARM r%  OUTFIT o%  MARKET m%` | (blank) |
 | 3 | `NEBULA n%  PULSAR p%  ROCK FIELD k%` | (blank) |
-| 4 | `YOU ARE HERE`, `LANE L  s S`, or `[VISITED  ]n LANES AWAY` - then `m HOPS TO REGULUS` and, in a run with the tanks counting, `  JUMP FUEL c/h` (18.20.1) | `m HOPS TO REGULUS` and the fuel |
+| 4 | `YOU ARE HERE`, `LANE L  s S`, or `[VISITED  ]n LANES AWAY` - then `m HOPS TO REGULUS` and, in a run with the tanks counting and the tank short of the way, `  SHORT OF FUEL` (21.14; `  JUMP FUEL c/h` until `RR_ABI` 110) | `m HOPS TO REGULUS` and the fuel |
 
 **DANGER** is the tier the node rolled (21.5), 1..8 - honest, the number
 the generator uses. **Every percentage is a FORECAST worked out from the
@@ -20976,3 +20977,106 @@ with another meaning (`FUEL SOLD` would part them). On Hercules MartyPC's
 `fbuf` is 16 pixels left of the guest's x (MARTYPC-DEBUG.md): a capture
 reading `STEM CADUS` is the instrument, not the game - take Hercules
 captures by `vram`.
+
+**Closed by 21.14:** HERE's and VISITED's lines show the facts; `FUEL
+SOLD`; `JUMP FUEL c/h` is gone.
+
+### 21.14 THE FACTS OF A SYSTEM SEEN, `FUEL SOLD`, and the tank in lanes (`RR_ABI` 110; normative: `rrship.node_facts`, `facts_get`, `facts_put`; `rrgal.scan_values`, `scan_lines`, `node_fact`, `node_info`, `gmap_top`; NAV's `fa_stamp`, SCR's `nv_gfact`)
+
+The owner (2026-12-08), on 21.13's open items: *"Once you visit, yes,
+update to what is actually there"*; *"Yes to sold"*; and of `JUMP FUEL
+10/30`, *"we need to clarify what 10/30 means, or drop it."*
+
+**What "actual" means.** For HERE and every VISITED node the run holds a
+record of, the three stat lines show what the system IS, read off its own
+record when NAV was there, instead of 21.11's forecast:
+
+| line | forecast (scanned, not visited) | actual (HERE, VISITED) |
+|---|---|---|
+| 1 | `STATIONS 2-3  FUEL SOLD 51%  SALVAGE 67%` | `STATIONS 2  FUEL SOLD YES  SALVAGE NO` |
+| 2 | `REPAIR 100%  REARM 98%  OUTFIT 90%  MARKET 99%` | `REPAIR YES  REARM NO  OUTFIT YES  MARKET YES` |
+| 3 | `NEBULA 38%  PULSAR 3%  ROCK FIELD 16%` | `NEBULA YES  PULSAR NO  ROCK FIELD NO` |
+
+- STATIONS: the count of the record's stations (at most 3: no tier makes
+  more);
+- a SERVICE: YES when any station there offers it - `rrship.station_rec`'s
+  four draws, the home's first station everything, a YARD (19.18.12)
+  always a MARKET;
+- FUEL SOLD: `YES` a station there has jump fuel LEFT (its stock,
+  `station_jamt`, past the lanes the run has bought there, `fsold_get`);
+  `OUT` a station stocks it and the run has bought every lane; `NO` none
+  stocks it;
+- NEBULA a nebula POI; PULSAR the star's form (`scans_jammed`); ROCK
+  FIELD a belt with the rocks form; SALVAGE a belt or a wreck - a site
+  exists, worked or not (`RRFS_WORKED` is not consulted).
+
+**Time.** Only the jump fuel changes while a run lasts, and only by
+buying it at a dock. So the facts are "as you last saw it": NAV stamps a
+node at NEW RUN (the home), at every ARRIVAL (the stock as the sold table
+then stands) and at every LAUNCH from a dock (after whatever was bought
+there) - so HERE and the node left are exact. A visited node's fuel can
+only be wrong the other way: the sold table drops its OLDEST record when
+its 36 are full (19.18.10), that station has its stock back, and the map
+still says `OUT` until the next visit. A node VISITED with no record (none
+exists in a run started by this build) reads the forecast.
+
+**Why stored, not regenerated.** The generator is NAV's (slot M2) and a
+system costs 341k to 980k cycles - 71 to 205 ms on the 4.77 MHz 8088
+(18.16) - per selection step, in a module the map (SCR, M3) cannot call.
+A record taken where NAV already holds the system costs nothing at the
+step: `nv_gfact` reads two bytes.
+
+**The bytes.** `RRRN_FACTS`, 48 bytes in the RUN block's SAVED part,
+after `RRRN_PODS` (every `RRRN_*` after it 48 up; `RRRN_SIZE` 1962 ->
+2010): 32 x db SUPPLY - bits 0-1 the stations, 2-3 the jump fuel (`0` NO
+RECORD, 1 NO, 2 YES, 3 OUT), 4-7 REPAIR, REARM, OUTFIT, MARKET offered -
+then 16 x db two HAZARD nibbles (node 2k the low, 2k + 1 the high):
+NEBULA 1, PULSAR 2, ROCK FIELD 4, SALVAGE 8. The save's RUN part grows
+362 -> 410 bytes, of the slot record's 414 (`RRRS_V` 7 -> 8, `rrship.SL_VER`
+8: a save from an earlier build is refused, as the fence refuses any
+other version - the game is unreleased). STATE's idle 358 -> 310.
+
+**The words.** The scan's vector (`rrgal.scan_values`, SCR's `nv_gsv`)
+holds a FACT as a byte `FACT_OUT` (0FDh) + 0 `OUT`, + 1 `YES`, + 2 `NO`;
+the template's expander writes the word, marked a VALUE (21.11.1: bit 7),
+and skips the template's `%` after it - so the words exist once, in
+`SCAN_TPL`, for both readings.
+
+**`FUEL SOLD n%`** (A2): the forecast's `FUEL n%` - the chance a station
+there sells jump fuel - is `FUEL SOLD n%`, so it no longer reads as a
+quantity next to the tank. The widest line is unchanged by it (57 cells
+over 119 galaxies, the head).
+
+**`JUMP FUEL 10/30` is gone** (A3). Its two numbers were the shortest
+route's jump fuel (`LANE_FUEL` 10 a lane x the lanes away) and the tank:
+the first only restated `n LANES AWAY` in another unit. Now:
+
+- the TOP line, in a run with the tanks counting, ends `  FUEL FOR n
+  LANES` (`1 LANE`; `rrgal.gmap_top`): the tank in the unit the way's
+  line already uses, so `4 LANES AWAY` against `FUEL FOR 3 LANES` is
+  read at a glance (a lane is bought whole: n = tank // 10);
+- the WAY's line (line 4), for any node but here, ends `  SHORT OF FUEL`
+  when the tank cannot fly the shortest route, the whole line in the
+  warning ink - the words carry it on a 1bpp card, where the warning ink
+  is the text's. Within reach it says nothing more.
+
+**Bytes** (against the merged tree before it, `RR_ABI` 109): NAV 23,847 ->
+**24,234** (+387: `fa_stamp` 351 with `fa_lcg`, `fa_yard`; `fa_odds` 4,
+the word 5; the four calls), bss +3 (`fa_acc`); slot M2 idle 612 -> 222.
+SCR 23,600 -> **23,786** (+186: `nv_gfact` 85, the words, the expander's
+FACT, the top line's tank, the SHORT test in place of `JUMP FUEL c/h`'s);
+slot M3 stays 25 KB, idle 215 -> 29. STN, SHL, FLT unchanged in code.
+
+**Checks** (host): `t_regulus_galmod` (NAV's NEW RUN block, now with the
+home's facts, equals `rrgal.new_run` over 28 galaxies; the facts seen
+cover nebula, salvage, stations 2 and 3), `t_regulus_lanemod` (at every
+arrival the node arrived in and the node left hold `rrship.node_facts`
+of their records and the sold table; red arm: REARM's odds 0 in the
+image part the facts), `t_regulus_galmap` (the top line and the five
+lines with the facts stamped - a detour node VISITED with no record, a
+HERE whose stations were bought out before the stamp: `FUEL SOLD OUT`;
+red arms: a reference without `SHORT OF FUEL`, a reference of forecasts
+only), `t_regulus_save`, `rrship.py --selfcheck`, `rrgal.py --selfcheck`.
+The launch's stamp is the same routine at a fourth call site and has no
+row of its own (the host's `Run` flies no dock).
+

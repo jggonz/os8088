@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 109         ; the spine refuses a module built with another
+RR_ABI          equ 110         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -387,6 +387,9 @@ RR_ABI          equ 109         ; the spine refuses a module built with another
                                 ; 20.13.2): `give/room THING n fit` (the
                                 ; amount's 8000h), a take the BARE first,
                                 ; CANUP (0Bh) and UPGRADE (36h), SHIP FULL
+                                ; 110: THE FACTS OF THE SYSTEMS SEEN (21.14):
+                                ; RRRN_FACTS 48 bytes in the saved part, every
+                                ; RRRN_* after it 48 up, RRRS_V 8
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1720,7 +1723,9 @@ RRSS_FILE       equ RRSS_N * 512    ; REGULUS.SAV, exactly
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 7           ;   (7: RR_ABI 104, 36 stations' records, the place, the system's pods:
+RRRS_V          equ 8           ;   (8: RR_ABI 110, THE FACTS of the systems
+                                ;   visited: the RUN part 410 bytes)
+                                ;   (7: RR_ABI 104, 36 stations' records, the place, the system's pods:
                                 ;   the RUN part 362 bytes)
                                 ;   (6: RR_ABI 93, NEW RUN's store: META's perk slots 1 at birth, the
                                 ;   jump tank level and upgrades in store[0..1], run_perks)
@@ -1740,8 +1745,8 @@ RRRS_META       equ 32          ; 64: META, RRMS_*
 RRRS_RUN        equ 96          ; RRRN_NODES: the RUN block's saved part
 RRRS_SUM        equ 510         ; dw s = rol(s, 1) + w over the 255 words
 RRRS_SIZE       equ 512
-%if RRRS_RUN + 276 > RRRS_SUM || RRRS_SIZE * RRSS_N != RRSS_FILE
- %error "rrabi: a slot record holds the RUN block's saved part (276 bytes)"
+%if RRRS_RUN + 410 > RRRS_SUM || RRRS_SIZE * RRSS_N != RRSS_FILE
+ %error "rrabi: a slot record holds the RUN block's saved part (410 bytes)"
 %endif
 RRMS_PTS        equ 0           ; dw the CROWNS (saturating)
 RRMS_RUNS       equ 2           ; dw runs ended
@@ -2077,12 +2082,23 @@ RRPOD_N         equ 6
 RRPOD_ENT       equ 5
 RRPODF_IN       equ 80h         ;   the pod STANDS in its area (a thing)
 RRPODF_POI      equ 0Fh
-RRRN_NODES      equ 362         ; 32 x 8: x, y, tier | sector << 4, faction,
+RRRN_FACTS      equ 362         ; 48: THE FACTS of the systems seen (RR_ABI 110,
+                                ; REGULUS-SPEC 21.14; rrship.node_facts): 32 x
+                                ; db SUPPLY - bits 0-1 the stations (0..3),
+                                ; 2-3 the jump fuel (0 no facts, 1 none sold,
+                                ; 2 sold, 3 sold out), 4-7 REPAIR REARM
+                                ; OUTFIT MARKET offered - then 16 x db two
+                                ; HAZARD nibbles (node 2k low, 2k + 1 high):
+                                ; NEBULA 1, PULSAR 2, ROCK FIELD 4, SALVAGE
+                                ; 8. NAV stamps a node at NEW RUN (home), at
+                                ; every arrival and every LAUNCH from a dock
+RRFA_HAZ        equ 32          ;   (the nibbles' offset in RRRN_FACTS)
+RRRN_NODES      equ 410         ; 32 x 8: x, y, tier | sector << 4, faction,
                                 ; four neighbours (0FFh none) - the saved
-                                ; part ends here (RRRS_RUN's 362 bytes; 276
-                                ; until RR_ABI 104)
-RRRN_NAMES      equ 618         ; 32 x 8: the nodes' names, NUL-padded
-RRRN_LANE       equ 874         ; 16: the lane in flight (G6), RRLN_*:
+                                ; part ends here (RRRS_RUN's 410 bytes; 362
+                                ; until RR_ABI 110, 276 until 104)
+RRRN_NAMES      equ 666         ; 32 x 8: the nodes' names, NUL-padded
+RRRN_LANE       equ 922         ; 16: the lane in flight (G6), RRLN_*:
 RRLN_HDR        equ 0           ;   db 1: the recording's head record is
                                 ;   run_stage (the system the segment began
                                 ;   in), 0: RRST_SYS (18.20)
@@ -2093,15 +2109,15 @@ RRLN_SETUPS     equ 2           ;   dw RRST_SETUPS (RRST_FIGHTS before RR_ABI
 RRLN_T0         equ 4           ;   dw them (a fresh segment: the pair moved)
 RRLN_ON         equ 6           ;   db 1 while a slice of the generation runs
                                 ;   (rg_yield's door: 0 everywhere else)
-RRRN_STAGE      equ 890         ; 512: the next system's record (G6)
-RRRN_WORK       equ 1402        ; 512: the galaxy generator's scratch
-RRRN_DSTAT      equ 1914        ; 48: a DERIVED stat block (RR_ABI 38,
+RRRN_STAGE      equ 938         ; 512: the next system's record (G6)
+RRRN_WORK       equ 1450        ; 512: the galaxy generator's scratch
+RRRN_DSTAT      equ 1962        ; 48: a DERIVED stat block (RR_ABI 38,
                                 ; REGULUS-SPEC 19.3, 19.6): what the link's
                                 ; RRSL_PSTAT hands FLT. Unsaved scratch, the
                                 ; RUN block's last field (48 since RR_SIMVER
                                 ; 25: the weapon record's split, 12.7.2)
 RRST_DSTAT      equ RRST_RUN + RRRN_DSTAT
-RRRN_SIZE       equ 1962
+RRRN_SIZE       equ 2010
 RRST_PRIV       equ (RRST_RUN + RRRN_SIZE + 15) & ~15  ; FLT's private
                                 ; scratch, from the RUN block's end to
                                 ; STATE's (RR_ABI 53: DERIVED - the RUN block
@@ -2137,8 +2153,8 @@ RRR3_HOLD       equ RRRN_HOLD
 RRR3_PERKS      equ RRRN_PERKS
 RRR3_LOOT       equ RRRN_LOOT
 RRR3_HOOKS      equ RRRN_HOOKS
-RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (362, RR_ABI 104)
-%if RRR3_SAVED != 362 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
+RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (410, RR_ABI 110)
+%if RRR3_SAVED != 410 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
  %error "rrabi: H4's names are the RUN block v3's offsets"
 %endif
 RRLF_LIVE       equ 1           ; a loot record's flags (19.10): LIVE, a POD's,
