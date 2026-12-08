@@ -4646,7 +4646,22 @@ SOAK = [
         "(rrship.pod_lines); eased in under the docking speed: SCR's pick-up - "
         "CARGO TAKEN, the hold and loot records rrship.pod_take's, the thing "
         "gone; RED: a second pod with the hold filled says HOLD FULL and the pod "
-        "and its record stay; then the BREACH (19.5)",
+        "and its record stay; then the BREACH (19.5). RR_ABI 95 (13.5.1): THE POD "
+        "ON THE SCANNER - beside the home station the contact is the pod (NOTGT|"
+        "FIELD|POD, RANGE its trange), VID's TGT well 'POD' and the dot in the "
+        "pod's own style on every page, the station's again after the pick-up",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-salvage", "soak", py("tests/regulussalv.py"), 420.0,
+        "REGULUS-SPEC 12.10.9, 19.18.12 (RR_ABI 95, RR_SIMVER 39): SALVAGE and the "
+        "RECYCLING YARD on the 5150's CGA, its lone Hercules and the XT's VGA - a "
+        "NEW RUN left docked, a gunship's salvage field put 50 m ahead, the ship "
+        "stopped: SCR's load (rrship.salvage_take: SCRAP stacked, SCRAP SALVAGED), "
+        "the animation's lines equal to rrsim.fx_salv at frame ends, three loads "
+        "and the field consumed; RED: a full hold says HOLD FULL and the field "
+        "stays; SELL 10 SCRAP at the home station and, its name made YARDS, at a "
+        "yard: STN's st_yard, the credits rrship.sell_price's, the yard's unit "
+        "STN_NUM['yard']% of the station's",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-hold-exact", "soak", py("tests/unit/t_regulus_stn.py"), 30.0,

@@ -427,6 +427,29 @@ These change what gets built next. The rest can wait for the play test.
   empty or not. Built as recommended (the alternative: only filled cells).
   (SHIPS Q3; SPEC 19.5.1.)
 
+## Earning credits (2026-12-08, `RR_ABI` 95)
+
+- **Q87 Salvage's first numbers**: a load is 2 or 3 SCRAP by the field's
+  size (+1 on a seed bit), times 1.25 with GLEANER, 1.5 for a MAGPIE
+  (1.75 with its stock GLEANER); a field holds 1-3 loads (a fighter's 1-2,
+  a gunship's or raider's 2-3). So a kill's salvage is about 4-9 SCRAP, 22-
+  52 CR at a station - under one lane's fuel (50 CR); a kill's POD, when
+  there is one, is worth 130-280 CR. More scrap, a dearer scrap (its value
+  8), or as built? (SPEC 12.10.9, 19.18.12; `python3 tools/rrship.py earn`.)
+- **Q88 The recycling yard**: a station named YARDS (about one station
+  word in sixteen, a few a galaxy) pays 150% of the ordinary price for
+  scrap, and always has a market. More of them (FOUNDRY too?), a better
+  rate, or as built? (SPEC 19.18.12.)
+- **Q89 Salvage is automatic** (slow down inside a field, out of contact:
+  as the pod's pick-up) rather than a key. A key instead (the rework's),
+  or as built? (SPEC 12.10.9.)
+- **Q90 The pod beats the station on the scanner** (it is the one contact
+  lost if it is left): after an eject beside a station RNG is the pod's
+  until it is taken. As built, or the station first? (SPEC 13.5.1.)
+- **Q91 A pod on the scanner during a fight**: not built (one dot is the
+  enemy's); a second dot is about 150 bytes in each of the three cockpit
+  builds. Wanted? (SPEC 13.5.1.)
+
 ## Memory and disk
 
 - **Q68 The whole game on one 360KB disk** is the goal (decided); it is

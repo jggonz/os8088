@@ -813,6 +813,7 @@ fl_link:
     call fl_ulink
     call fl_tlink
     call fl_plink
+    call fl_slink                   ; (after the pick-up: RR_SIMVER 39)
     push es
     mov es, [es:rr_ctx + RRC_SCENE]
     xor cx, cx
@@ -934,7 +935,6 @@ fl_plink:
     mov dl, FEVT_PICK
     call fl_evput
 .pod:
-    call fl_slink
     pop ax
     or ah, ah
     jz .x

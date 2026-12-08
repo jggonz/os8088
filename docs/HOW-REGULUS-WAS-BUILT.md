@@ -5093,6 +5093,52 @@ viewfinder, JUST PASSING, the pirate's PAY and NO DEAL), the host's
 `rrtalk.py --check` walking every graph, `t_regulus_talk`, the parley
 recordings (`parley-*-wait`, `-leave`) in `t_regulus_sim`.
 
+## The first ways to earn credits (`RR_ABI` 95, `RR_SIMVER` 39, 2026-12-08)
+
+The owner: *"Next up as well, lets start on a few ways to earn credits. The
+basic ones first; I'm not sure how much we do or don't have."* What was
+there: pods (H6) - drawn, scanned with S, ejected, a kill's pod, picked up
+by flying into one under docking speed with CARGO TAKEN or HOLD FULL; the
+debris field a kill leaves, with its TF_SALV roll since `RR_SIMVER` 10 and
+no reader; SCRAP in the item table; MAGPIE's and GLEANER's salvage numbers
+in `util_terms` and nothing consuming them; a market that bought anything
+at 75%; `IA_SALVAGE` on wrecks and belts opening a placeholder. What was
+not: a pod on the scanner, salvage, a better buyer.
+
+**What was decided, and why.** *Salvage is automatic*, as the pick-up is:
+"get near debris" and "fly into it" are the same gesture, there is no free
+key worth spending a week before a key rework, and slowing to docking speed
+inside 64-96 m of a wreck is deliberate enough. *A field holds loads* (1 to
+3, its size and a seed bit - no new draw, so no recording's stream moved
+for it), each one a small animation, and the last one *consumes* the field
+as its pieces go into the hatch. *The animation is lines, in view pixels*:
+the first idea was pieces converging from the field's projected centre,
+but salvage happens INSIDE the field, where its centre is often behind the
+ship and projects nowhere - so four streaks fly from the view's edges into
+the hatch under the nose, a function of the field's seed and the tick,
+replayable with nothing recorded. *The pod wins the scanner over the
+station*, because it is the one contact you lose by leaving; a pod in a
+fight stays off it (the second dot is a composition problem in two
+renderers, priced, not built). *The recycling yard is a name*: the
+generator already makes stations called YARDS, so a yard costs no draw, no
+generator version and no byte - every module that knows the name knows the
+yard.
+
+**Built.** The reference first (`rrsim.salvage`, `fx_salv`; `rrship.
+salvage_take`, `is_yard`, `earn_table`) with a recording
+(`salvage-wren-s3.rrc`) and red arms (`SALV_RULE`, `SALV_ANIM`), then FLT
+(`fl_slink`, the tick's step, `fl_fsalv`, the pod contact), SCR (`nv_salv`,
+checked under unicorn against the reference for every class and fit,
+`t_regulus_salv`), VID's pod blip and name, STN's yard (record, price,
+title) and the hail's seventh services line. One bug worth the diary: the
+link's salvage was first called from inside the pod link's "something to
+do" branch, so a salvage with no pick-up beside it was never taken - the
+host checks passed and the emulator row's first run showed the hold full of
+scrap and the field untouched.
+
+**Measured and tested**: SPEC 12.10.9, 19.18.12; `regulus-salvage` (new)
+and `regulus-pod` (the radar leg) on CGA, a lone Hercules and mode 0Dh.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
