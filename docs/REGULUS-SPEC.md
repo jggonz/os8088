@@ -13908,7 +13908,11 @@ and every 9 ticks in a JUMP. Cost: NAV +15 bytes, SHL +33 (the hold's
 three writes and `sh_nhold`), `RRSL_SIZE` 12 to 14. `regulus-run-save`
 holds it on every adapter: F10 on the system map, the station's hail
 raised under the note (SCR's `nv_hdue` moved 18 ticks on), `RUN SAVED`
-kept while the hold stands and `<NAME> C:ANSWER` back after it.
+kept while the hold stands and `<NAME> C:ANSWER` back after it. Since
+the conversation (20.7) only an UNGREETED station hails, and the docked
+start greets home, so the rule's case is a station first arrived at: the
+row clears the run's station records (`RRRN_STNS`) for that leg and puts
+them back after it.
 
 **Measured** (MartyPC, the row `regulus-run-save`, 360KB disks; cycles of
 a 4.77 MHz 8088 from `rr_rwrite` to `RRSV_RUN`'s return, and from
@@ -17008,7 +17012,9 @@ talk: back to the flight, not greeted, so the next approach hails again.
 run) marks its station GREETED too - NEW RUN's home, a CONTINUE's, a dock
 by any route - so the home station does not hail the run that starts there,
 and `rrship.greet` is the reference's (`t_regulus_stn` holds the table after
-each open). C at a GREETED station opens the viewfinder's hail as before
+each open; `rrship.docked_start` is NEW RUN's block once home's screen has
+opened - `rrship.new_run` is the block NEW RUN's save writes, BEFORE the
+station opens, so the first save carries no greeting and the next does). C at a GREETED station opens the viewfinder's hail as before
 (17.12); a greeted station raises no hail on arrival (`nv_hupd`).
 
 **As built** (`apps/regulus/rrscrt.inc`, SCR: `nv_tkopen`, `nv_greeted`,
