@@ -478,8 +478,12 @@ def act(c, name, vals):
         c["credits"] = max(0, c["credits"] - amount(c, vals[0]))
     elif name == "givecr":
         c["credits"] = min(CR_MAX, c["credits"] + amount(c, vals[0]))
-    elif name == "takecargo":
-        c["hold"] = []
+    elif name == "takecargo":                # (through rrship: an instance's
+        if "arm" in c:                      # armoury entry goes with it)
+            import rrship
+            c["hold"], c["arm"] = rrship.hold_surrender(c["hold"], c["arm"])
+        else:
+            c["hold"] = []
     elif name == "set":
         c["flags"] |= 1 << vals[0]
     elif name == "clear":

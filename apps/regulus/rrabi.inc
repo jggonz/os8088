@@ -288,6 +288,11 @@ RR_ABI          equ 90          ; the spine refuses a module built with another
                                 ; carve's slot rows reordered into the two
                                 ; blocks, the cockpit composer in a home of
                                 ; its own (STN never displaced, rr_ckstn gone)
+                                ; 88: A WEAPON'S ROUNDS ARE ITS OWN
+                                ; (REGULUS-SPEC 19.18.11): the ARMOURY entry
+                                ; 5 bytes (dw rounds), the RUN block's saved
+                                ; part 276, REGULUS.SAV v5 (RRRS_V); OUTFIT's
+                                ; SELL and REMOVE; a bought weapon's first rack
                                 ; (88, 89 other waves') 90 (built as 85): CONVERSATIONS
                                 ; (REGULUS-SPEC 20): STATE's talk block
                                 ; RRST_TALK, RRST_PGREQ 2 a talk, the RUN
@@ -1519,7 +1524,7 @@ RRSS_FILE       equ RRSS_N * 512    ; REGULUS.SAV, exactly
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 4           ;   (4: RR_ABI 53, the ship record v4; 3 and REGULUS.RUN's 2 are never read)
+RRRS_V          equ 5           ;   (4: RR_ABI 53, the ship record v4; 5: RR_ABI 88, the ARMOURY's rounds; older are never read)
 RRRS_SLOT       equ 5           ; db its slot, 1..9 (its place in the file)
 RRRS_STATE      equ 6           ; db RRS_*
 RRS_LIVE        equ 1           ;   a run to continue
@@ -1535,8 +1540,8 @@ RRRS_META       equ 32          ; 64: META, RRMS_*
 RRRS_RUN        equ 96          ; RRRN_NODES: the RUN block's saved part
 RRRS_SUM        equ 510         ; dw s = rol(s, 1) + w over the 255 words
 RRRS_SIZE       equ 512
-%if RRRS_RUN + 260 > RRRS_SUM || RRRS_SIZE * RRSS_N != RRSS_FILE
- %error "rrabi: a slot record holds the RUN block's saved part (260 bytes)"
+%if RRRS_RUN + 276 > RRRS_SUM || RRRS_SIZE * RRSS_N != RRSS_FILE
+ %error "rrabi: a slot record holds the RUN block's saved part (276 bytes)"
 %endif
 RRMS_PTS        equ 0           ; dw the CROWNS (saturating)
 RRMS_RUNS       equ 2           ; dw runs ended
@@ -1826,14 +1831,17 @@ RRRN_TFLAGS     equ 228         ; dw THE TALK FLAGS (RR_ABI 90, REGULUS-SPEC
                                 ;   20.5): the reserved hooks' first two bytes,
                                 ;   saved with the run; a talk's set/clear
 RRRN_HOOKS      equ 230         ; 6 (reserved)
-RRRN_ARMOURY    equ 236         ; 24: 8 x (db weapon or part id, db db its two
-                                ; upgrades) - an UPGRADED INSTANCE in the hold,
-                                ; items 240..247 (REGULUS-SPEC 12.7.5, A4)
-RRRN_NODES      equ 260         ; 32 x 8: x, y, tier | sector << 4, faction,
+RRRN_ARMOURY    equ 236         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
+                                ; db its two upgrades, dw its ROUNDS: RR_ABI
+                                ; 85) - an INSTANCE in the hold, items
+                                ; 240..247 (REGULUS-SPEC 12.7.5, 19.18.11)
+RRARM_SIZE      equ 5
+RRARM_ROUNDS    equ 3
+RRRN_NODES      equ 276         ; 32 x 8: x, y, tier | sector << 4, faction,
                                 ; four neighbours (0FFh none) - the saved
-                                ; part ends here (RRRS_RUN's 260 bytes)
-RRRN_NAMES      equ 516         ; 32 x 8: the nodes' names, NUL-padded
-RRRN_LANE       equ 772         ; 16: the lane in flight (G6), RRLN_*:
+                                ; part ends here (RRRS_RUN's 276 bytes)
+RRRN_NAMES      equ 532         ; 32 x 8: the nodes' names, NUL-padded
+RRRN_LANE       equ 788         ; 16: the lane in flight (G6), RRLN_*:
 RRLN_HDR        equ 0           ;   db 1: the recording's head record is
                                 ;   run_stage (the system the segment began
                                 ;   in), 0: RRST_SYS (18.20)
@@ -1844,15 +1852,15 @@ RRLN_SETUPS     equ 2           ;   dw RRST_SETUPS (RRST_FIGHTS before RR_ABI
 RRLN_T0         equ 4           ;   dw them (a fresh segment: the pair moved)
 RRLN_ON         equ 6           ;   db 1 while a slice of the generation runs
                                 ;   (rg_yield's door: 0 everywhere else)
-RRRN_STAGE      equ 788         ; 512: the next system's record (G6)
-RRRN_WORK       equ 1300        ; 512: the galaxy generator's scratch
-RRRN_DSTAT      equ 1812        ; 48: a DERIVED stat block (RR_ABI 38,
+RRRN_STAGE      equ 804         ; 512: the next system's record (G6)
+RRRN_WORK       equ 1316        ; 512: the galaxy generator's scratch
+RRRN_DSTAT      equ 1828        ; 48: a DERIVED stat block (RR_ABI 38,
                                 ; REGULUS-SPEC 19.3, 19.6): what the link's
                                 ; RRSL_PSTAT hands FLT. Unsaved scratch, the
                                 ; RUN block's last field (48 since RR_SIMVER
                                 ; 25: the weapon record's split, 12.7.2)
 RRST_DSTAT      equ RRST_RUN + RRRN_DSTAT
-RRRN_SIZE       equ 1860
+RRRN_SIZE       equ 1876
 RRST_PRIV       equ (RRST_RUN + RRRN_SIZE + 15) & ~15  ; FLT's private
                                 ; scratch, from the RUN block's end to
                                 ; STATE's (RR_ABI 53: DERIVED - the RUN block
@@ -1888,8 +1896,8 @@ RRR3_HOLD       equ RRRN_HOLD
 RRR3_PERKS      equ RRRN_PERKS
 RRR3_LOOT       equ RRRN_LOOT
 RRR3_HOOKS      equ RRRN_HOOKS
-RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (260, RR_ABI 53)
-%if RRR3_SAVED != 260 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
+RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (276, RR_ABI 88)
+%if RRR3_SAVED != 276 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
  %error "rrabi: H4's names are the RUN block v3's offsets"
 %endif
 RRLF_LIVE       equ 1           ; a loot record's flags (19.10): LIVE, a POD's,

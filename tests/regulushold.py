@@ -556,7 +556,7 @@ def one(tag, machine, form, lst):
                 NK.key(p, "ArrowUp", "GUN")
                 settle(p)
                 sl = RS.SL_GUN
-                nsel = sum(1 for r_ in RS.outfit_rows(v2, stn, sl) if r_[0] in (RS.O_UP, RS.O_FIT))
+                nsel = sum(1 for r_ in RS.outfit_rows(v2, stn, sl) if r_[0] in RS.O_PICK)
                 if nsel:
                     mkey("Enter", "OUTFIT form")
                     fc = 0

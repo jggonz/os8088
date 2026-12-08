@@ -259,7 +259,7 @@ class Fit(tuple):
     upgrades, the utility slots, the ARMOURY (an instance in the hold)."""
     upg = (0,) * 8
     util = (0, 0)
-    arm = ((0, 0, 0),) * RS.ARMOURY_N
+    arm = (RS.ARM_EMPTY,) * RS.ARMOURY_N
 
 
 def run3(cls, hold, credits, hull, hdmg, route, parts, ammo1=None):
@@ -269,7 +269,7 @@ def run3(cls, hold, credits, hull, hdmg, route, parts, ammo1=None):
               util=list(getattr(parts, 'util', (0, 0))),
               brk=RS.breach_due(hull, RS.CLASSES[cls]['hull_max']))
     for n, e in enumerate(getattr(parts, 'arm', ())):
-        b[236 + 3 * n:239 + 3 * n] = bytes(e)
+        b[236 + RS.ARM_SIZE * n:236 + RS.ARM_SIZE * (n + 1)] = RS.armoury_bytes([e])
     if ammo1 is not None:
         sh['ammo'][1] = ammo1
     b[26:26 + RS.SHIP_SIZE] = RS.ship_pack(sh)
@@ -340,7 +340,7 @@ def fitted_case(rnd, k, parts, h, hd):
     upg[6] = rnd.choice((0, 0x11, 0x23))
     util = [rnd.choice([0, 0, RS.U_EMPTY] + [u for u in range(1, RS.U_N) if RS.util_ok(k, q, u)])
             if q < c['uslots'] else 0 for q in (0, 1)]
-    arm = [(0, 0, 0)] * RS.ARMOURY_N
+    arm = [RS.ARM_EMPTY] * RS.ARMOURY_N
     mask = c['mask']
     for it in (RS.weapon_item(rnd.randrange(1, RS.W_N - 1)), RS.util_item(rnd.randrange(1, RS.U_N)),
                RS.weapon_item(RS.W_FLINT)):
@@ -349,7 +349,8 @@ def fitted_case(rnd, k, parts, h, hd):
     if rnd.random() < 0.6:
         w = rnd.choice([1, 2, 3, 5, 6])
         e = rnd.randrange(RS.ARMOURY_N)
-        arm[e] = (w, 0x11, 0x81 if RS.up_fits(w, 8) else 0)
+        arm[e] = (w, 0x11, 0x81 if RS.up_fits(w, 8) else 0,     # (and ROUNDS:
+                  rnd.choice((0, 1, RS.WEAPONS[w]['rack'], 3 * RS.WEAPONS[w]['rack'] + 1)))   # RR_ABI 88)
         h[:], _ = RS.hold_put(h, mask, hd, RS.I_ARMOURY + e, 1)
     f = Fit(parts)
     f.upg, f.util, f.arm = tuple(upg), tuple(util), tuple(arm)
@@ -879,7 +880,7 @@ def outfit(s, c, form, rnd):
             s.key("down")
         ok &= page(cur, None, "slot %d" % cur)
         sl = sls[cur]
-        nsel = sum(1 for r in RS.outfit_rows(v, st, sl) if r[0] in (RS.O_UP, RS.O_FIT))
+        nsel = sum(1 for r in RS.outfit_rows(v, st, sl) if r[0] in RS.O_PICK)
         if not nsel:
             continue
         s.key("enter")
@@ -890,7 +891,7 @@ def outfit(s, c, form, rnd):
             fc = f
             ok &= page(cur, f, "slot %d row %d" % (cur, f))
         for _ in range(3):
-            nsel = sum(1 for r in RS.outfit_rows(v, st, sl) if r[0] in (RS.O_UP, RS.O_FIT))
+            nsel = sum(1 for r in RS.outfit_rows(v, st, sl) if r[0] in RS.O_PICK)
             lives = [f for f in range(nsel) if RS.outfit_entry(v, st, sl, RS.outfit_sel(v, st, sl, f))[0]]
             if not lives or s.b("st_foc", 1)[0] != 4:
                 break
@@ -903,6 +904,9 @@ def outfit(s, c, form, rnd):
                 fc -= 1
             s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], b"\0")
             row = RS.outfit_sel(v, st, sl, f)
+            KINDS[row[0]] = KINDS.get(row[0], 0) + 1
+            if row[0] == RS.O_FIT and RS.item(v['hold'][row[1]][0], v.get('arm')).get('rounds'):
+                KINDS['rounds'] = KINDS.get('rounds', 0) + 1
             s.key("enter")
             v = RS.outfit_take(v, st, sl, row)
             takes += 1
@@ -916,7 +920,7 @@ def outfit(s, c, form, rnd):
             refit = s.mu.mem_read((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], 1)[0]
             ok &= check(refit == 1, "%s: a take left RRSL_REFIT %d" % (tag, refit))
             v = dict(view(bytes(g)))
-            nsel = sum(1 for r in RS.outfit_rows(v, st, sl) if r[0] in (RS.O_UP, RS.O_FIT))
+            nsel = sum(1 for r in RS.outfit_rows(v, st, sl) if r[0] in RS.O_PICK)
             fc = min(fc, nsel - 1)
             if fc < 0:
                 ok &= check(s.b("st_foc", 1)[0] == 3, "%s: an empty form kept its focus" % tag)
@@ -935,6 +939,7 @@ def outfit(s, c, form, rnd):
 
 OUTFITS = [0]
 BOUGHT = [0]
+KINDS = {}
 
 
 def market(s, c, form, rnd):
@@ -989,9 +994,10 @@ def market(s, c, form, rnd):
         v = RS.market_take(v, st, cur)
         g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
         gv = RS.run_view(bytes(g))
-        ok &= check((gv['credits'], gv['hold']) == (v['credits'], v['hold']),
-                    "%s: a buy of row %d: %r, rrship %r" % (tag, cur, (gv['credits'], gv['hold']),
-                                                           (v['credits'], v['hold'])))
+        wa = [tuple(e) for e in (v.get('arm') or [RS.ARM_EMPTY] * RS.ARMOURY_N)]
+        ok &= check((gv['credits'], gv['hold'], gv['arm']) == (v['credits'], v['hold'], wa),
+                    "%s: a buy of row %d: %r, rrship %r" % (tag, cur, (gv['credits'], gv['hold'], gv['arm']),
+                                                           (v['credits'], v['hold'], wa)))
         BOUGHT[0] += 1
         ok &= page(cur, "after a buy of row %d" % cur)
     s.key("esc")
@@ -1167,6 +1173,11 @@ def main():
     check(REFUSED[0] > 0, "no eject met a full pod: the refusal was never exercised")
     print("t_regulus_stn: %d OUTFIT rows taken, %d market buys, %d leaves, %d cockpits" % (OUTFITS[0], BOUGHT[0], LEAVES[0], COCKPITS[0]))
     check(OUTFITS[0] > 100, "OUTFIT took too few rows to say anything")
+    print("t_regulus_stn: OUTFIT took %d SELL, %d REMOVE, %d FIT (%d bringing rounds), %d UPGRADE rows"
+          % (KINDS.get(RS.O_SELL, 0), KINDS.get(RS.O_REMOVE, 0), KINDS.get(RS.O_FIT, 0),
+             KINDS.get('rounds', 0), KINDS.get(RS.O_UP, 0)))
+    check(KINDS.get(RS.O_SELL, 0) > 10 and KINDS.get(RS.O_REMOVE, 0) > 10 and KINDS.get('rounds', 0) > 5,
+          "OUTFIT's SELL, REMOVE and a fit with rounds too rarely taken to say anything")
     print("t_regulus_stn: REFUEL's page %d times, %d purchases, %d with jump fuel's stock taken"
           % tuple(REFUELS))
     check(REFUELS[1] > 20 and REFUELS[2] > 10, "REFUEL's page bought too little to say anything")
@@ -1189,7 +1200,7 @@ def main():
 
     def lv(s):                          # (an outfitted record, then the leave)
         r = random.Random(5)
-        for c in cs[:6]:
+        for c in cs[:16]:
             outfit(s, c, "lo", r)
             leave(s, "lo", r)
     red(img, lst, "the leave's hull", r"mov \[FS_phull\], ax", "st_leave",
@@ -1202,6 +1213,12 @@ def main():
     red(img, lst, "a part lane's stock", r"add al, STN_LANEF - 1", "st_kfuel",
         lambda b: b[:-1] + bytes([0]),
         lambda s: [refuel(s, c, "lo", random.Random(11 + i)) for i, c in enumerate(cs * 3)])
+    red(img, lst, "a fit that mints rounds (the rack's kept in the reserve too)", r"sub dx, ax", "st_ftake",
+        lambda b: b"\x90" * len(b),
+        lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
+    red(img, lst, "a weapon bought without its first rack", r"mov \[es:RRST_RUN \+ RRRN_ARMOURY \+ si \+ RRARM_ROUNDS\], ax",
+        "st_kmkt", lambda b: b"\x90" * len(b),
+        lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs)])
     red(img, lst, "the docked cockpit's subspace bar", r"mov ah, 255", "st_hud",
         lambda b: b[:-1] + bytes([254]), lv)
     done("t_regulus_stn")

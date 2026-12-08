@@ -862,7 +862,9 @@ st_tconds:
     mov [st_top], al
     mov bx, [es:si + 1]         ; (the operand, a word or a byte)
     push si
+    push es
     call st_tcond
+    pop es                      ; (ES: MODELS again - st_tcond's is STATE)
     pop si
     jc .f
     call st_topnd
@@ -1002,11 +1004,7 @@ st_tact:
     cmp al, STN_NARMN
     jae .h1
     push bx
-    mov bl, 3
-    mul bl
-    mov bx, ax
-    mov byte [es:RRST_RUN + RRRN_ARMOURY + bx], 0
-    mov word [es:RRST_RUN + RRRN_ARMOURY + bx + 1], 0
+    call st_afrm                ; (the instance's entry: STN's accessor)
     pop bx
 .h1:
     add bx, 2

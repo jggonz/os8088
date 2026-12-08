@@ -243,7 +243,9 @@ def pirate(m, p, lst, tag, form, cells, nrows, pay):
     check(v0 == NV.DEMAND[tier], "%s: %s: the demand %d (rrnav.DEMAND[%d] %d)"
           % (tag, what, v0, tier, NV.DEMAND[tier]))
     nd = TK.topic_nodes()[TK.START("PIRATE")]
-    ctx = TK.ctx_new(name="KRAG", v=[v0, 0], credits=cr0)
+    rb = RG.run_block(m, p)
+    hold = [(rb[72 + 2 * i], rb[73 + 2 * i]) for i in range(32) if rb[72 + 2 * i] or rb[73 + 2 * i]]
+    ctx = TK.ctx_new(name="KRAG", v=[v0, 0], credits=cr0, hold=hold)
     want, side, _l, chs = TK.page(nd, form, ctx)
     x0, x1 = TK.box_cells(form, side)
     for r in range(TK.TOP, TK.TOP + TK.FORMS[form]["bh"]):
