@@ -4673,6 +4673,19 @@ SOAK = [
         "Red: nv_tkstn answering 'greeted' leaves C on the viewfinder",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-feast", "soak", py("tests/regulusfeast.py"), 180.0,
+        "REGULUS-SPEC 20.13: A TALK'S REQUIREMENT on CGA, a lone Hercules "
+        "and VGA, a real NEW RUN: a KLANG raider parleys (THE KLANG's "
+        "PARKLA, 21.3); with FOOD 10 and 2 aboard FEED THEM is plain, taken: "
+        "FED typed equal to rrtalk.page, 3 FOOD eaten the last cell first "
+        "(rrship.hold_take), credits kept, the outcome LEAVE; with FOOD 2 it "
+        "is greyed 'FEED THEM (NEED 3 FOOD)' equal to rrtalk.page, Enter on "
+        "it refused with NEED 3 FOOD in the foot strip and nothing taken; "
+        "Esc: INSULT, WEAPONS FREE: FIGHT. FEASTSHOTS=dir keeps the screens. "
+        "Red: st_tcond's has comparing the wrong way round feeds a hungry "
+        "player and greys a fed one",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-arrival", "soak", py("tests/regulusarrival.py"), 420.0,
         "REGULUS-SPEC 19.13.1 (Wave H7's screen half, REGULUS-SHIPS-PLAN "
         "H-S24, H-S25): STN's ARRIVAL PAGES on CGA, a lone Hercules and VGA. "
@@ -4785,13 +4798,16 @@ SOAK = [
         "MERIDIAN, J, the jump and the arrival); a miss (STN, not resident: RR_ABI 70) and the "
         "RETURN DOOR back into a real-mode bracket with one part read, the link "
         "(RRSL_STN) standing through it (RR_ABI 78) and, "
-        "I back to SYSTEM, the flight continued; Esc out, a door reading nothing and in it A "
+        "I back to SYSTEM, the flight continued with the cockpit standing "
+        "(a return door into an RRMF_CKPT mode draws it, Q130); Esc out, a door reading nothing and in it A "
         "LANE (NEW RUN 2A17 through the composer's return door - STN in M4 - its "
         "first save made and the run docked, RR_ABI 78; RRSL_LANE poked, LANE, the arrival's record "
         "byte for byte, Esc saving to the title: REGULUS-SPEC 18.23.5), the window "
         "closed, no kern_mega fault anywhere, and F9's FLIGHT00.RRC off C: "
         "replayed by rrsim, and the lane's Esc's REGULUS.RUN (kern_mega's "
-        "deferred save) off C: through rrgal's fence. Red: a VP built with "
+        "deferred save) off C: through rrgal's fence. Red: the door's mode "
+        "set giving VID CX = RRMF_VSET alone leaves 0 lit pixels under the "
+        "view after the HOLD; a VP built with "
         "RR_FLIPTEST 3 (one page) fails the flip check; the lane's poke a "
         "non-neighbour never flies (NAV refuses it, 18.23.3); SCR's INIT clearing "
         "the link at a door fails 9's RRSL_STN, and SHL keeping NEW RUN's owed save "

@@ -630,7 +630,15 @@ from building it:
   REGULUS-PLAN *Owed*.)
 - **Q80 kern_mega's session**: Phases 2-4a never run in a protected-mode
   bracket, STN's screens never on kern_mega. Before the merge, or now?
-  (REGULUS-PLAN *Owed*.)
+  (REGULUS-PLAN *Owed*.) *Run 2026-12-08 (SPEC 6.3, diary): on Bochs, the
+  whole `regulusmega` session - flight, SYSTEM, the jump, the HOLD and a
+  STATION (STN in M4) through return doors, NEW RUN, a lane, the deferred
+  saves - passes in a real-mode bracket AND in a protected-mode one (a test
+  build), no fault. Two spine fixes, 0 `.text` bytes: a Hercules page-1
+  sum and the cockpit lost after a return door (Q130). No `PKG_MEGA` arm
+  is needed. Still owed: Phases 2-4a on 86Box's mr286 (CGA, Hercules, EGA:
+  Bochs is a VGA and a 386), a 286 with 640KB alone, and the
+  protected-mode Hercules message itself.*
 - **Q81 The test rule**: agents run no soak they did not just write; soaks
   find regressions, fixed every few rounds (your rule). Which rounds -
   after the New Run screens, or a fixed count? (REGULUS-PLAN 16.1.)
@@ -640,6 +648,20 @@ from building it:
 - **Q83 The memorial**: META's award is a `CROWNS +n` line on RESULT; the
   stub META screen G-S12 asked for is not built. Fold it into the Crown
   Store redesign? (SPEC 18.22, 19.15.)
+- **Q130 A return door into a CKPT mode drew no cockpit** (found on
+  kern_mega's row, true on every kernel): the HOLD resumed by a return door
+  had its video set with no cockpit, and `I` to SYSTEM sets none after a
+  CKPT mode, so the view stood in black. Fixed (the door's mode set treats
+  `RRMF_CKPT` as `RRMF_VSET`; `regulusmega` 9 checks it). Was any kern_big
+  run seeing it - is there a return door into the HOLD or a panel there
+  outside a test's `RRMB_EVICT`? (SPEC 6.3.)
+- **Q131 Rule 3 and FLT's `cs:` reads**: rule 3 says no `cs:` read or
+  write anywhere, and FLT reads 13 times through CS (`rr_eutil`, `fl_nuv`,
+  `fl_n6`, `fl_jcap`, `fl_ssrc`, its geometry), `rrfuel.inc` twice (in NAV
+  and SCR). They are legal on kern_mega - a module's code selector is a
+  readable one (9Ah) over the module's image - and ran in both brackets.
+  Amend rule 3 to "no write through CS; a read of the module's own image
+  is legal", or take them out? (SPEC 3.)
 
 ---
 
@@ -650,3 +672,12 @@ flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 (Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 4
 (Q64-Q67); memory and disk 3 (Q68-Q70); tests, performance and hardware
 13 (Q71-Q83); earning credits, scans and stations 21 (Q87-Q107; Q89-Q96 answered). **107 in all.**
+
+## MCGA (2026-12-08)
+
+- **Q150 A mode 13h build for MCGA. PARKED (2026-12-08):** *"12KB is too
+  much to pay on disk for the 13h renderer; I was hoping 1-3k ... This is
+  low priority though. I know it already can run in CGA."* MCGA stays on
+  the CGA build. The study's figure was 9-12KB packed (an estimate, not a
+  build; the pixel format differs from the planar VGA build's, so it is not
+  expected under about 7KB). (docs/reports/REGULUS-MCGA-2026-12-08.md.)
