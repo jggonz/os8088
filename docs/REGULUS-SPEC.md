@@ -3978,7 +3978,12 @@ meets.
   fits `RRP_GUEST`) and drawn from there. With livery 0 they draw from
   their own blob exactly as before. If there is no PROPS part, the load
   refuses and they draw as authored. The station and the pod take no
-  livery.
+  livery. A built-in's slot id is `80h | its id` (0..2), so **FLT's EMPTY
+  object (model 0FFh) is no built-in**: it is refused before the slot is
+  touched and a held prop stays held (fixed 2026-12-08 - it was taken as
+  built-in 7Fh, `r3_mdl` read past its table and, where that garbage
+  fitted `RRP_GUEST`, the slot emptied: `regulusexact`'s `PR empty object`
+  scenes on planar16 loaded the beacon again).
 - The map is built once per load: `r3_lmap` (16 bytes, the identity,
   then the trailer's pairs) and `r3_lmon`. `r3_convlevel` rewrites each
   face's material through it as it converts the face, which is the only

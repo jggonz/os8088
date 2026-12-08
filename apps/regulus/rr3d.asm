@@ -342,6 +342,8 @@ r3_gload:
     mov bl, [r3_gnew]
     cmp bl, 80h
     jb .pr
+    cmp bl, 80h | RRMDL_STATION     ; (no built-in: FLT's EMPTY object, model
+    jae .no                         ; 0FFh - refused, the slot left alone)
     and bx, 7Fh                     ; A BUILT-IN (11.6.3): its converted blob,
     shl bx, 1                       ; the gap to the next its length
     mov si, [r3_mdl + bx]
