@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 102         ; the spine refuses a module built with another
+RR_ABI          equ 103         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -353,6 +353,12 @@ RR_ABI          equ 102         ; the spine refuses a module built with another
                                 ; (REGULUS-SPEC 19.11.3): RRSV_TENTRY (26,
                                 ; RRSV_COUNT 27), SHIPS' kind SCAN, the TEXT
                                 ; part without TK_SHIP, a ship's FACTION live
+                                ; 103: THE FACTION AREAS (REGULUS-SPEC 21.5,
+                                ; 21.10, 21.11; GENVER 6, GALVER 3): RRST_SYS
+                                ; head byte 15 the jump fuel odds (STN reads
+                                ; it), a POI's byte 10 its area's faction, the
+                                ; RUN block's node record tier | sec2 << 4,
+                                ; primary | sec1 << 3 | froll << 6
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

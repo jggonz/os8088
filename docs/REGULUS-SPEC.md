@@ -12328,10 +12328,22 @@ nothing: the entry is `nv_tfind`'s (an authored row, or the expander's,
 18.9), read in MODELS (`nv_fat`: the flow started in any segment; it
 reads SCENE's `RRSP_TEXT` everywhere else). A POI with no entry shows
 `NO SCAN RETURN` (no TEXT part). **The pulsar's jam** (the owner: no scan
-works in a system with a pulsar) and **a POI's own faction** (the factions
-wave) are HOOKS in `nv_mscan` until their data lands: the jam will put one
-line, `SCAN JAMMED - PULSAR`, in place of the fields; a per-POI faction
-comes through as the entry's `FACTION` field with no code of its own.
+works in a system with a pulsar; built, 21.10): `nv_mscan` asks
+`nv_jammed` after the name and, jammed, puts one line, `SCANS JAMMED:
+PULSAR` (the refusal's words, `NVC_HOT`), in place of the fields, the rest
+paper. **A POI's own faction** (21.5: POI byte 10, its AREA's for a
+non-station) comes through as the entry's `FACTION` field with no code of
+its own.
+
+**The list's faction letter** (`GENVER` 6, 21.5): cell 9 of each list row -
+between the name (cells 1-8) and the run's subspace cost (10-11) - is the
+letter of the faction holding the place, POI byte 10 through
+`rrnav.FACTION_LETTERS` (` MGSFOK`: MERIDIAN, GORSE CO, SCALLYWAGS, THE
+FEDS, THE ORG, THE KLANG; NOBODY a space; `nv_finit`, `rrnav.map_row_fac`).
+One glyph in the row's own line mask, so the row is still one put - no
+primitive more, and a letter reads the same on a 1bpp adapter as on VGA.
+`t_regulus_galmap` holds cell 9 equal to `map_row_fac` over three
+galaxies' systems (red arm: every row the primary's).
 
 **Drawn once a change** (15.8): on the map's open and on each Up/Down,
 after the info - every line of the block to the foot put once over what it
@@ -19607,9 +19619,9 @@ guest (`rrgent.inc`, `rrnav.inc`), so host and guest read one source:
 
 | feature | effect | drawback / benefit | bytes (guest) | touches |
 |---|---|---|---|---|
-| **NEBULA** (the system has one; the tier's `neb` odds) | every zone's danger and open space's `+ danger >> NEB_DANGER_SH` (x1.5): more interdictions - the pirates have a place to hide | drawback | NAV +27 (`rrgen.inc`, one pass over the zones) | GEN's danger bytes, so NAV's interception odds (17.6) |
-| **ROCK FIELD** (the belt's form; `xbelt`) | the belt ring's danger `>> ROCKS_DANGER_SH` (halved): the rocks are cover | benefit | NAV +25 (the belt found, its form tested) | GEN's ring danger |
-| **PULSAR** (the star's form; `xstar`, a third of its forms) | **every scan is refused** in that system: `RF_SCANJAM`, `SCANS JAMMED: PULSAR` | drawback | SCR +26 (`nv_jammed`, two tests) | SCR's S key (`nv_kscan`), the dwell's compact scan; the system map's short scan reads the same test |
+| **NEBULA** (the system has one; the tier's `neb` odds) | every zone's danger and open space's `+ danger >> NEB_DANGER_SH` (x1.5): more interdictions - the pirates have a place to hide | drawback | NAV, one pass over the zones (in NAV's +642, 21.12) | GEN's danger bytes, so NAV's interception odds (17.6) |
+| **ROCK FIELD** (the belt's form; `xbelt`) | the belt ring's danger `>> ROCKS_DANGER_SH` (halved): the rocks are cover | benefit | NAV, the belt found and its form tested (in NAV's +642) | GEN's ring danger |
+| **PULSAR** (the star's form; `xstar`, a third of its forms) | **every scan is refused** in that system: `RF_SCANJAM`, `SCANS JAMMED: PULSAR` | drawback | SCR: `nv_jammed` 17, three call sites, the short scan's line 21 | SCR's S key (`nv_kscan`), the dwell's compact scan; the system map's short scan reads the same test |
 
 **THE JAM FLAG, for every scan path**: a system's scans are jammed when its
 STAR - POI 0 of the record - has the pulsar form: **POI 0's byte 15, low
@@ -19720,3 +19732,42 @@ at 337, to row 345 of 348.
 
 **What a scan never tells**: which station offers what (the dock does),
 standing (21.5), or the system's own draw of anything above.
+
+### 21.12 As built: bytes, versions and checks (`GENVER` 6, `GALVER` 3, `RR_ABI` 103)
+
+Against the tree it was merged onto (`RR_ABI` 102): **NAV 23,127 ->
+23,769 bytes** (+642: the node roll in `g_fin`, the areas' zones and
+tables, `rg_zfac` 61, the nebula's and the rock field's passes, the
+system's fuel odds in `fu_stock`; slot M2 23 -> 24KB, idle 308 -> 690
+after the slot's step); **SCR 22,119 -> 22,751** (+632, and bss +12:
+`nv_ginfo` 490 -> 678 with `nv_gln` 19, the scan's tables `nv_gstier` 80,
+`nv_gsfuel` 64, `nv_gsens` 8, `nv_gffac` 7, `nv_gstpl` 110, `nv_finit` 8,
+the reach at `nv_gopen`, `nv_gscan` 19 -> 24, `nv_jammed` 17 and its
+calls, the list's letter, the short scan's jam line; slot M3 stays 24KB,
+idle 688 -> 44); **STN 37,121 -> 37,116** (-5: the refinery's and the
+pirate's rules out of `st_srec`). `REGULUS.O88` 252,071 -> **255,671
+bytes**. No TEXT part byte moved (the scan lines are SCR's, not TEXT's).
+No text limit was lowered or raised: the widest galaxy-scan line is 62
+cells against `nv_gtb`'s 63 and Hercules' 64.
+
+**Versions**: `GENVER` 5 -> 6 (every generated system moved), `GALVER` 2
+-> 3 (every galaxy's nodes moved; the save's fence refuses a run saved
+under 2), `RR_ABI` 102 -> 103 (`RRST_SYS` byte 15 and POI byte 10 change
+meaning across modules - STN reads byte 15). `RR_SIMVER` stays 44: the
+tick is unchanged; the three recordings of generated systems
+(`fuel-0003-s1`, `gen-1234-s11`, `lane-2a17-s1`) were remade with
+`t_regulus_sim`'s own `regenerate`.
+
+**Checks** (host): `t_regulus_genmod` (2,051 generations byte for byte;
+the TERUS head), `t_regulus_galmod` (28 galaxies and their 447 nodes'
+systems; the refusal seeds re-found for `GALVER` 3; red arm: `rg_tdelta`
+doctored), `t_regulus_galmap` (the five lines over every node for four
+ship fits - reach 1, 2, 3 - red arm a one-lane reference; `nv_jammed`
+over 480 systems, red arm another form; the list's letter, red arm the
+primary everywhere), `t_regulus_ship` (every faction's ladder reached
+over a galaxy's tables, red arm SCALLYWAGS alone), `t_regulus_stn` (red
+arm: byte 15 read off by one), `t_regulus_lanemod` (stranding against
+`fu_stock`; red arm: every station stocks), `t_regulus_nav` (the SCR-only
+tables kept out of NAV's), `rrgal.py --selfcheck`, `rrship.py
+--selfcheck`, `rrnav.py --selfcheck`. Nothing is kernel-dependent: the
+same module bytes on kern_big, kern_small and kern_mega.

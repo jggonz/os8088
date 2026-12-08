@@ -134,6 +134,7 @@ nv_s_sys:   db 'SYSTEM ', 0
 nv_s_mfoot: db 'ARROWS:SELECT  J,ENTER:ENGAGE  M:BACK', 0
 nv_s_rng:   db 'RNG ', 0
 nv_s_mnone: db 'NO SCAN RETURN', 0
+nv_s_mjam:  db 'SCANS JAMMED: PULSAR', 0     ; (21.10, the short scan's)
 nv_s_jmp:   db 'JMP ', 0
 nv_s_risk:  db 'RISK ', 0
 nv_s_low:   db 'LOW', 0

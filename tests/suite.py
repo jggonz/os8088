@@ -4237,12 +4237,15 @@ SOAK = [
         "vid_contact's call a NOP fails the start on VGA (4 frames)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-gal-mapx", "soak", py("tests/unit/t_regulus_galmap.py"), 12.0,
+    # (2026-12-08, the galaxy scan, 21.11: measured 35 s wall on a 4-core
+    # box at load 3 - four ship fits, the jam's 480 systems, the list rows)
+    Row("regulus-gal-mapx", "soak", py("tests/unit/t_regulus_galmap.py"), 36.0,
         "REGULUS-SPEC 18.19 (Wave G5), 18.25.1: SCR's GALAXY MAP (rrgmap.inc) "
         "in the ASSEMBLED rrscr.bin under unicorn's 8086, its routines entered "
         "near with the drawing stubbed and nv_gtext's lines read: over 12 "
         "galaxies and five run states each, nv_gopen (top line with the SEED, "
-        "the three info lines, the foot, the start) and nv_gstep for every key "
+        "the five info lines - THE GALAXY SCAN, 21.11, for reach 1, 2 and 3 - "
+        "the foot, the start) and nv_gstep for every key "
         "from every node equal rrgal's gmap_top, node_info, gmap_foot, "
         "gmap_start and gmap_step; A GATE LEADS TO ITS OWN SYSTEM: at every POI "
         "of every node's system of 8 galaxies, in a run and out, nv_gring with "
@@ -4250,8 +4253,11 @@ SOAK = [
         "and nothing elsewhere, and the offer's DOCK page (nv_fdock) is "
         "gate_dock_text; the expander's gates in a run carry the far node and "
         "the lane's seconds and the defaults out of one; EVT_LANE replays on "
-        "the host. Red arms: the arrow score's doubled across, lane_secs' "
-        "divisor and nv_gring's `inc ax` doctored must diverge",
+        "the host; nv_jammed equals rrgal.scans_jammed (the PULSAR, 21.10) and "
+        "the system map's list row's cell 9 rrnav.map_row_fac (21.5). Red arms: "
+        "the arrow score's doubled across, lane_secs' divisor and nv_gring's "
+        "`inc ax` doctored, a one-lane reach, the jam on another form and every "
+        "row the primary's must diverge",
         needs=("nasm", "unicorn")),
     Row("regulus-run-new", "soak", py("tests/regulusgen.py", "run"), 40.0,
         "REGULUS-SPEC 18.17, 18.18, by KEYS on CGA, Hercules and VGA: the "

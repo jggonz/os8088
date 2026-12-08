@@ -554,7 +554,7 @@ nv_mover:
     jmp nv_gcoff
 
 ; nv_mrow - AL = a POI: its line of the list (its name; '>' the choice, '+'
-; here)
+; here; cell 9 its faction's letter, 21.5)
 nv_mrow:
     mov [nv_mrw], al
     call nv_gcoff
@@ -585,6 +585,16 @@ nv_mrow:
     mov cx, 12
     mov dx, 1
     call nv_gstr
+    mov es, [rr_ctx + RRC_STATE]    ; (21.5) cell 9: the faction holding the
+    mov bl, [nv_mrw]                ; place - POI byte 10, a station's owner,
+    mov bh, 0                       ; anything else its AREA's - as a letter
+    mov cl, 4                       ; (rrnav.map_row_fac)
+    shl bx, cl
+    mov bl, [es:SYP + bx + 10]
+    and bx, 7
+    mov al, [nv_finit + bx]
+    mov cx, 9
+    call nv_gput
     mov byte [nv_link2], NVC_LAB
     mov al, [nv_mrw]
     cmp al, [nv_mcho]
@@ -754,10 +764,12 @@ nv_mscan:
     mov si, nv_nbuf
     mov al, NVC_VAL
     call .ln
-    ; HOOK (the PULSAR's jam - the owner, 2026-12-08: no scan works in a
-    ; system with a pulsar): when the factions wave's "scans jammed" flag
-    ; lands, test it here and put nv_s_mjam (SCAN JAMMED - PULSAR) through
-    ; .ln instead of the fields, then go to .rest
+    call nv_jammed              ; (21.10) A PULSAR'S SYSTEM: no scan -
+    jnz .scan                   ; SCANS JAMMED: PULSAR, the rest paper
+    mov si, nv_s_mjam
+    mov al, NVC_HOT
+    jmp short .nl
+.scan:
     mov bl, RRT_TK_POI          ; ITS SCAN (an authored row, or the
     mov bh, [nv_mcho]           ; expander's: nv_tfind)
     call nv_tfind
@@ -783,6 +795,7 @@ nv_mscan:
 .none:
     mov si, nv_s_mnone
     mov al, NVC_LAB
+.nl:
     call .ln
     mov byte [nv_fstg], 3       ; (a flow with nothing: paper)
     mov byte [nv_fstop], 1

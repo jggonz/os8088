@@ -2833,6 +2833,18 @@ def place_cost(st, sy, i):
     return _SH.sub_cost(stop_point(sy, nv.P, i)[1])
 
 
+# (21.5) the system map's list: a row's cell 9 is the faction holding the
+# place (POI byte 10: a station's owner, anything else its AREA's) as one
+# letter - NOBODY a space; THE FEDS, THE ORG, THE KLANG by their second word
+FACTION_LETTERS = ' MGSFOK'
+assert len(FACTION_LETTERS) == len(FACTIONS)
+
+
+def map_row_fac(sy, i):
+    """The list row's faction letter for POI i (17.12.1, 21.5)."""
+    return (FACTION_LETTERS + ' ')[sy['pois'][i].get('faction', 0) & 7]
+
+
 def map_row_fuel(st, sy, i):
     """A run's system-map row's fuel (17.12.1, F1): None (out of a run, or
     HERE), else (the cost in two cells, right-aligned; REFUSED - the tank
@@ -3456,6 +3468,7 @@ def emit_tick():
     # the MASTHEAD's id)
     import rrgal as _G
     L.append('%ifdef NV_GSCAN')
+    L.append("nv_finit: db '%s '    ; (21.5) a list row's faction letter (7: none)" % FACTION_LETTERS)
     L.append('NV_GSMAX           equ %d' % _G.SCAN_REACH_MAX)
     L.append('NV_GSPAN           equ %d' % _G.SCAN_SPAN)
     L.append('NV_GUMAST          equ %d' % _SH.U_MASTHEAD)

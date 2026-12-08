@@ -56,6 +56,7 @@ import rrtext as rrtextk                                    # noqa: E402
 import t_regulus_genmod as T                                # noqa: E402
 from unicorn import UC_HOOK_CODE                            # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS,  # noqa: E402
+                               UC_X86_REG_CX,
                                UC_X86_REG_DS, UC_X86_REG_DX, UC_X86_REG_ES,
                                UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS,
                                UC_X86_REG_EFLAGS)
@@ -119,7 +120,8 @@ CELLS = ("nv_gsel", "nv_gat", "nv_gtb", "nv_greg", "nv_gn", "nv_gdat", "nv_gring
 class Map(T.Scr):
     def __init__(self, img, text, lst):
         self.off = {n: lst.label(n) for n in STUBS + ("nv_gopen", "nv_gstep", "nv_ginfo",
-                                                      "nv_gring", "nv_fdock", "nv_jammed")}
+                                                      "nv_gring", "nv_fdock", "nv_jammed",
+                                                      "nv_mrow", "nv_gput")}
         self.cell = {n: lst.bss(n) for n in CELLS}
         im = bytearray(img)
         for n in STUBS:
@@ -128,6 +130,14 @@ class Map(T.Scr):
         self.lines = []
         a = (T.MOD << 4) + self.off["nv_gtext"]
         self.mu.hook_add(UC_HOOK_CODE, self._text, begin=a, end=a)
+        self.ctx = lst.label("rr_ctx")
+        self.lyat = lst.bss("nv_ly")
+        self.puts = []
+        a = (T.MOD << 4) + self.off["nv_gput"]
+        self.mu.hook_add(UC_HOOK_CODE, self._put, begin=a, end=a)
+
+    def _put(self, uc, addr, size, ud):
+        self.puts.append((uc.reg_read(UC_X86_REG_CX), uc.reg_read(UC_X86_REG_AX) & 0xFF))
 
     def _text(self, uc, addr, size, ud):
         b = bytes(uc.mem_read((T.MOD << 4) + self.cell["nv_gtb"], 80))
@@ -319,6 +329,40 @@ def ring(scr, seeds):
     return bad, n
 
 
+def rows(scr, seeds):
+    """(21.5) the system map's list rows: cell 9 is rrnav.map_row_fac, the
+    faction of the place, over every POI of every node -> (what differs,
+    rows, letters seen)"""
+    geo = (T.MOD << 4) + scr.ctx + K["RRC_GEOM"] + K["RRG_SW"]    # (the CGA screen:
+    keep = bytes(scr.mu.mem_read(geo, 4))                           # the list's width,
+    ly = struct.unpack("<H", scr.mu.mem_read((T.MOD << 4) + scr.lyat, 2))[0]   # by the
+    mapl = struct.unpack("<H", scr.mu.mem_read((T.MOD << 4) + ly + 62, 2))[0]  # layout's
+    scr.mu.mem_write(geo, struct.pack("<HH", (mapl + 16) * 8, 348 if mapl > 40 else 200))
+    try:
+        return _rows(scr, seeds)
+    finally:
+        scr.mu.mem_write(geo, keep)
+
+
+def _rows(scr, seeds):
+    bad, n, seen = [], 0, set()
+    for seed in seeds:
+        g, blk, _ = G.new_run(seed)
+        for at in range(len(g["nodes"])):
+            sy = state(scr, g, blk, [at], False)
+            for i in range(len(sy["pois"])):
+                scr.puts = []
+                scr.near("nv_mrow", ax=i)
+                got = [chr(c) for x, c in scr.puts if x == 9]
+                want = N.map_row_fac(sy, i)
+                n += 1
+                seen.add(want)
+                if got != [want]:
+                    bad.append("seed %04X node %d POI %d: cell 9 %r, rrnav %r" % (seed, at, i, got, want))
+                    return bad, n, seen
+    return bad, n, seen
+
+
 def jam(scr):
     """-> (what differs, systems, jammed)"""
     bad, n, y = [], 0, 0
@@ -450,6 +494,20 @@ def main():
     SHIP[:] = [0, 0, 0]
     check(sb, "RED ARM: a LANTERN with a MASTHEAD against a one-lane reference parts from the map",
           "if not, the reach compares nothing")
+    rs = Map2(img, text, lst)       # (its own machine: the list's line buffers
+    rs.call(K["RRV_INIT"])          # are the screen's, not this harness's)
+    wb, wn, seen = rows(rs, seeds[:3])
+    check(not wb and len(seen - {" "}) >= 4, "the system map's list: cell 9 of every row is "
+          "rrnav.map_row_fac, the faction holding the place (%d rows, letters %s)"
+          % (wn, "".join(sorted(seen))), "REGULUS-SPEC 21.5: " + "; ".join(wb[:1]))
+    keep = N.map_row_fac            # RED ARM: a reference that names the
+    N.map_row_fac = lambda sy_, i_: N.FACTION_LETTERS[sy_["faction"]]   # primary
+    try:
+        wb, _, _ = rows(rs, seeds[:3])
+    finally:
+        N.map_row_fac = keep
+    check(wb, "RED ARM: a list naming the system's primary for every row parts from the guest",
+          "if not, the rows compare nothing")
     # (21.10) A PULSAR'S SYSTEM: nv_jammed's ZF is rrgal.scans_jammed, over
     # every tier's systems - jammed ones among them
     jb, jn, jy = jam(scr)
