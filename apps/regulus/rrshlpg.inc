@@ -914,7 +914,7 @@ sh_wnext:
     mov [sh_wdi], di
     ret
 sh_wput0:
-    call sh_poll                    ; (a scanline: the sound keeps time, 14.2)
+    RR_SNDPOLL                      ; (a scanline: the sound keeps time, 14.2)
     cmp byte [sh_pgon], 0           ; (15.9) mode 0Dh in colour: plane groups
     jne sh_wpg
     mov es, [G(RRG_VSEG)]
@@ -1311,17 +1311,21 @@ sh_mrun:
     mov ah, al
 .nr:
     mov [sh_mnr], ah
-    mov ax, [sh_wml]                ; (15.10) a FRESH grid row's margins
-    sub [sh_wdi], ax                ; (sh_line): the walk that many bytes to
-    add ax, sh_mo                   ; the left, and sh_mo's rows black there
-    mov [sh_mdi], ax                ; and after the cells - one write
+    call .bpc                       ; a scanline's card bytes, once: the
+    xchg ax, bx                     ; cells' (BX) and (15.10) a FRESH grid
+    mul word [sh_rn]                ; row's margins (sh_line) - the walk that
+    xchg ax, bx                     ; many bytes to the left, and sh_mo's
+    mov ax, [sh_wml]                ; rows black there and after the cells:
+    sub [sh_wdi], ax                ; one write
+    add ax, sh_mo
+    mov [sh_mdi], ax
     mov ax, [sh_wml]
-    or ax, [sh_wmr]
+    add ax, [sh_wmr]
+    lea cx, [bx]
+    add cx, ax
+    mov [sh_mwn], cx
+    or ax, ax
     jz .cell
-    call .bpc
-    xchg ax, bx
-    mul word [sh_rn]
-    xchg ax, bx                     ; BX = the cells' bytes
     push ds
     pop es
     xor ax, ax
@@ -1507,18 +1511,9 @@ sh_mrun:
     call sh_tallr
     jz .nrow
 .b:
-    mov cx, [sh_rn]
     cmp byte [sh_pmapd], 2
     je .pw
-    cmp byte [sh_bpc], 1
-    jne .w2
-    cmp byte [sh_lsc], 2            ; (1bpp twice across: two a cell)
-    jne .w1
-.w2:
-    shl cx, 1
-.w1:
-    add cx, [sh_wml]                ; (the margins, 0 but FRESH)
-    add cx, [sh_wmr]
+    mov cx, [sh_mwn]
 .wl:
     call sh_wput
     dec dl
