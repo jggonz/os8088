@@ -1,6 +1,6 @@
 # Regulus Run: new backdrop kinds - the pick list
 
-**Status: BUILT (2026-12-08, `RR_ABI` 100, `GENVER` 5); the six dear FAST kinds' cuts proposed, not applied.** The
+**Status: BUILT (2026-12-08, `RR_ABI` 100, `GENVER` 5); every kind's FAST form cut to the fast nebula's cost (REGULUS-SPEC 11.7.1, measured in 6.5.1), and FAST the 8088-class default (5.3).** The
 owner picked eleven: *"Ringed giant, moon system, binary star, pulsar,
 black hole, comet (with model when you jump there), spiral galaxy (prop
 only; not an in system destination), rockfield (with model when you jump
