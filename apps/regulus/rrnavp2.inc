@@ -820,9 +820,25 @@ nv_ptitle:
 ; the overlay is no longer in effect or the crosshair has left it (COS_KEEP),
 ; a fight's after 8 s or with the contact gone - NO threat closes it, not a
 ; lock, a missile or a hit (REGULUS-SPEC 17.12.2; the owner 2026-12-08). Up, a POI's, when the overlay is in effect and the
-; crosshair is on the selection (COS_PICK) and it was not put away by hand
+; crosshair is on the selection (COS_PICK) and it was not put away by hand.
+; NAV MODE ENTERED (the overlay rose since the last frame: 17.12.6) puts a
+; compact SCAN away - every kind but a hail's (a COMM)
 nv_cupd:
     mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:NV + NVB_FLAGS]
+    and al, NVF_OVERLAY
+    xchg al, [nv_lovr]
+    cmp al, [nv_lovr]
+    jae .n0                     ; (not risen)
+    mov al, [nv_pkind]
+    cmp al, RRT_TK_HAIL         ; POI 1, SHIP 2: a scan
+    jb .n1
+    cmp al, RRT_TK_POD          ; HAIL, PIRATE, TPL: a comm, kept; POD,
+    jb .n0                      ; FIELD: a scan
+.n1:
+    call nv_cclose              ; (nothing unless a console form is up)
+    mov es, [rr_ctx + RRC_STATE]
+.n0:
     mov bl, [es:NV + NVB_SEL]
     cmp bl, [nv_pdis]
     je .d0

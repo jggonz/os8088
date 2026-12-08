@@ -12285,9 +12285,10 @@ a fight, a Skirmish, the viewfinder and a form up are unchanged):
    S rule's grammar for a fight (compact first, full second), and the
    owner's *"nav/non-viewfinder scans only take the right panel"*. It
    closes after `NVP_CTIME` (8 s, the pod's and a fight's time), by S (to
-   the full) or Esc, or at a mode set - not by the overlay, which is what
-   closes a nav-mode POI form: a POI form whose POI is `HERE` is the local
-   scan (HERE is never the selection, so the test is one compare).
+   the full) or Esc, at a mode set, or - *amended by 17.12.6* - by
+   ENTERING nav mode; not by the overlay's being on, which is what closes a
+   nav-mode POI form: a POI form whose POI is `HERE` is the local scan (HERE
+   is never the selection, so the test is one compare).
 4. **Out of nav mode, nowhere** (in a jump, or an area with no POI): the
    selection's full scan, as before.
 
@@ -12475,6 +12476,41 @@ Checked by `t_regulus_drop` (`nv_flive` against `rrship.field_lines` for
 every class, four fits, three radii, seven seeds and every loads count,
 red with `rl_csalv` zeroed; `nv_hrng` against `rrnav.here_range`) and
 `regulus-pod` (its legs 2b, 4b and 7) on CGA, a lone Hercules and mode 0Dh.
+
+#### 17.12.6 Entering nav mode puts a compact scan away (2026-12-08)
+
+The owner: *"When you have a quickscan of a local location up and go into
+nav mode, close the quickscan please."*
+
+**The rule**: the frame after the overlay RISES (N in an area, out of
+contact: `NVF_OVERLAY` 0 -> 1), a compact SCAN that is up is put away -
+`nv_cclose`, the right block's pixels put back from the save-under once and
+`RRSI_CONS` 0, exactly Esc's close. It covers every compact scan, not only
+the local thing's: the LOCAL thing's (17.12.3), a POD's and a DEBRIS
+FIELD's (17.12.5) - the three that open out of nav mode - and, by the same
+test, a SHIP's. A ship's cannot meet it in play (N in contact is refused,
+`NVRF_OFFLINE`; a Skirmish has no overlay), so it costs nothing to include
+and the rule reads as one sentence: *nav mode takes the panel*. A HAIL's
+console form (a COMM: `RRT_TK_HAIL`, `RRT_TK_PIRATE`, a template's) is not
+a scan and stays.
+
+**Nothing brings it back.** These three scans open only by S (none by
+itself), so leaving nav mode again (N) shows the panel; a nav-mode POI form
+is the selection's and opens by the dwell as before (17.12.2). A pod's scan
+asked for IN nav mode (no selection, 17.12.5) is not closed: the rise is
+the test, not the overlay's state.
+
+**How**: SCR's `nv_cupd` keeps the overlay bit of its last frame in
+`nv_lovr` (the byte that padded `nv_bmask` to a word: no bss) and, when it
+rose, closes a console form whose kind is not a hail's. Leaving nav mode
+needs nothing new: a nav-mode POI form already closes when the overlay is
+no longer in effect.
+
+**Bytes**: SCR +34 of image (23,163 -> 23,197), 0 of bss; slot M3 622
+bytes idle after it. VID, VP, NAV, FLT 0. Cycles: a read, an exchange and a
+compare a frame. Held by `regulusnavkeys`, `reguluscockpit` and
+`regulus-pod` (the scans' rows) unchanged; no row yet presses N over a
+local scan.
 
 #### 17.12.1 The map and the dock screen (Wave N6)
 
