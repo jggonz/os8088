@@ -127,10 +127,9 @@ sh_popen:
     test byte [si + 2], SHPF_FULL
     jz .v
     xor ax, ax                      ; (15.10) A FULL PAGE: the screen black
-    mov dx, [G(RRG_SH)]             ; but its rows' (the grid rows none yet:
-    call sh_band                    ; theirs is black), then the grid rows'
-    call sh_pgrid                   ; caches its blanks, drawn
-    jmp sh_pdraw
+    mov dx, [G(RRG_SH)]             ; but its rows' - the grid rows' whole:
+    call sh_band                    ; each is drawn in full, its blanks too
+    jmp sh_pdraw                    ; (sh_line's FRESH grid row)
 .v:
     mov ax, [G(RRG_VY)]             ; above the frame
     dec ax
@@ -198,37 +197,6 @@ sh_pdraw:
 .x:
     ret
 
-; sh_pgrid - (15.10) a full page opened: every grid row's cache NR_COLS
-; blank cells in slot 0, drawn - what the opening's black left there
-sh_pgrid:
-    mov si, [sh_page]
-    add si, 3
-    mov bx, sh_cache
-    push ds
-    pop es
-    cld
-.l:
-    cmp byte [si + SHR_Y], SH_NO
-    je .x
-    test byte [si + SHR_K], SHK_GRID
-    jz .n
-    mov byte [bx + SHC_N], NR_COLS
-    mov byte [bx + SHC_V], 1
-    lea di, [bx + SHC_C]
-    mov al, ' '
-    mov cx, NR_COLS
-    rep stosb
-    lea di, [bx + SHC_A]
-    xor al, al
-    mov cx, NR_COLS
-    rep stosb
-.n:
-    add si, SHR_SIZE
-    add bx, SHC_SIZE
-    jmp short .l
-.x:
-    ret
-
 ; sh_pgone - (15.9) a page opens: the rows of the one on the card that lie
 ; INSIDE the view - art R3D never erases, nothing under it in COMPOSE -
 ; blacked on every page, unless the geometry changed (the view is then
@@ -288,8 +256,6 @@ sh_pplace:
     mov al, [si + SHR_A]
 .g:
     mov [bx + SHC_G], al
-    mov al, [si + SHR_K]
-    mov [sh_pk], al
     push si
     push bx
     mov bx, si
@@ -299,10 +265,6 @@ sh_pplace:
     mov byte [bx + SHC_V], 0
     jc .n
     mov al, [sh_ln]
-    test byte [sh_pk], SHK_GRID     ; (15.10: none for the band)
-    jz .gn
-    xor al, al
-.gn:
     mov [bx + SHC_N], al
     mov ax, [sh_ly]
     mov [bx + SHC_Y], ax
@@ -569,7 +531,7 @@ sh_line:
     lea di, [bx + SHC_A]
     repe cmpsb
     jne .runs
-    ret
+    jmp .gx
 
 .gone:                              ; elsewhere now: the old cells black
     mov ax, [bx + SHC_Y]
@@ -605,10 +567,10 @@ sh_line:
     call sh_fill
 .runs:
     cmp byte [sh_lgrid], 0          ; (15.10) a NEW RUN grid row: its panel
-    je .r0                          ; edges' runs as lines first
-    mov byte [sh_lgrid], 0
-    cmp byte [sh_lall], 0           ; (a cache that holds the row, only)
-    jne .r0
+    je .r0                          ; edges' runs as lines first (a cache
+    cmp byte [sh_lall], 0           ; that holds the row, only) - or, every
+    jne .r0                         ; cell (a page opened), sh_lgrid stays 1:
+    mov byte [sh_lgrid], 0          ; the row FRESH, below
     call sh_nedge
 .r0:
     mov bx, [sh_ce]
@@ -619,7 +581,7 @@ sh_line:
     mov si, cx
     mov al, [sh_la + si]
     test al, SHA_SKIP
-    jnz .same
+    jnz .skip
     cmp byte [sh_lall], 0
     jne .start
     cmp al, [bx + SHC_A + si]
@@ -632,6 +594,10 @@ sh_line:
     jmp short .scan
 .start:                             ; a run of attribute AL from glyph CX
     mov dx, cx
+    cmp byte [sh_lgrid], 0          ; (15.10) FRESH: every cell sh_mok takes,
+    je .ext                         ; whatever its attribute, one run up to
+    call sh_mok                     ; [sh_mrmr] - a grid row is one or two
+    jc .mx                          ; runs, its blanks in them (sh_mrun)
 .ext:
     inc cx
     cmp cl, [sh_ln]
@@ -717,6 +683,7 @@ sh_line:
     mov bx, [sh_ce]
     jmp .scan
 .done:                              ; the cache is the line now
+    mov byte [sh_lgrid], 0
     mov al, [sh_ln]
     mov [bx + SHC_N], al
     mov byte [bx + SHC_V], 1
@@ -741,6 +708,39 @@ sh_line:
     mov cx, dx
     rep movsb
     ret
+.gx:
+    mov byte [sh_lgrid], 0
+    ret
+.skip:                              ; SKIP: not the line's - but FRESH (the
+    cmp byte [sh_lgrid], 0          ; ship's window, 15.10) black, as the
+    je .same                        ; opening blacked it before
+    mov dx, cx
+.sk:
+    inc cx
+    cmp cl, [sh_ln]
+    jae .sf
+    mov si, cx
+    test byte [sh_la + si], SHA_SKIP
+    jnz .sk
+.sf:
+    push cx
+    sub cx, dx
+    mov al, [sh_lsc]
+    mul cl
+    push ax                         ; (cells)
+    mov al, [sh_lsc]
+    mul dl
+    add ax, [sh_lx]
+    xchg ax, dx                     ; DX = the first cell
+    mov al, [sh_lsc + 1]
+    call sh_rh
+    xchg ax, cx                     ; CX = its scanlines
+    pop bx
+    mov ax, [sh_ly]
+    call sh_fill
+    pop cx
+    mov bx, [sh_ce]
+    jmp .scan
 
 ; sh_mok - (15.9.7) AL = glyph SI's attribute: CF = 1 when it may share a run
 ; of several colours - the line at 1 across, the cell not SKIP, not RAMP
@@ -1188,8 +1188,9 @@ sh_run0:
 ; write a plane, sh_wp4). The pixels are sh_run0's, cell for cell. Clobbers
 ; every register but DS
 ; =============================================================================
-SH_MOS      equ 64                  ; sh_mo: a glyph row's card bytes (mode 0Dh:
-SH_MPL      equ 16                  ; four planes of SH_MPL)
+SH_MOS      equ 80                  ; sh_mo: a glyph row's card bytes (mode 0Dh:
+SH_MPL      equ 20                  ; four planes of SH_MPL) - 15.10: a grid
+                                    ; row's 40 cells at once but on mode 0Dh
 sh_mrun:
     add [sh_ncell], cx              ; (the counters a host reads: 15.8)
     inc word [sh_nrun]
@@ -1222,10 +1223,13 @@ sh_mrun:
     mov al, [si]
     xor ah, ah
     test bl, SHA_OWN
-    jz .k
+    jz .k0
     mov dx, ds                      ; SHL's own: 8 bytes each at sh_own
     mov si, sh_own
     jmp short .gx
+.k0:
+    cmp al, ' '                     ; (15.10) a BLANK: every row the paper
+    je .bl
 .k:
     cmp al, 'a'                     ; the kernel's, in TABLES (13.4): lower
     jb .u                           ; case is upper case, anything else ?
@@ -1347,6 +1351,7 @@ sh_mrun:
     mov [di + 3 * SH_MPL], ah
     add di, SH_MOS
     loop .p
+.n1:
     inc word [sh_mdi]
 .nx:
     pop si
@@ -1388,6 +1393,47 @@ sh_mrun:
     cmp al, [sh_mnr]
     jb .row
     ret
+.bl:                                ; a blank: the glyph is 0, so every row is
+    mov di, [sh_mdi]                ; the attribute's P (no conversion)
+    mov cl, [sh_mnr]
+    xor ch, ch
+    mov bx, [sh_mcur]
+    cmp byte [sh_pmapd], 2
+    je .bp
+    mov al, bh                      ; 1bpp: P
+    cmp byte [sh_bpc], 1
+    je .b1
+    mov al, [bx]                    ; CGA: the table's for a nibble of 0
+    jmp short .b2
+.b1:
+    cmp byte [sh_lsc], 2
+    je .b2
+.b1l:
+    mov [di], al
+    add di, SH_MOS
+    loop .b1l
+    jmp .n1
+.b2:
+    mov ah, al
+.b2l:
+    mov [di], ax
+    add di, SH_MOS
+    loop .b2l
+    add word [sh_mdi], 2
+    jmp .nx
+.bp:                                ; mode 0Dh: each plane's P
+    mov al, [sh_mcur + 1]
+    mov ah, [sh_mcur + 3]
+    mov bl, [sh_mcur + 5]
+    mov bh, [sh_mcur + 7]
+.bpl:
+    mov [di], al
+    mov [di + SH_MPL], ah
+    mov [di + 2 * SH_MPL], bl
+    mov [di + 3 * SH_MPL], bh
+    add di, SH_MOS
+    loop .bpl
+    jmp .n1
 
 ; sh_mcol - BL = an attribute: its colours into sh_mcur as sh_mrun takes
 ; them - CGA its nibble table (sh_cgatab), 1bpp X and P, mode 0Dh in colour

@@ -4276,7 +4276,6 @@ SV sh_nrs, SHN_TMAX + 1             ; its sub (sh_nrt + SHN_TMAX + 1)
 SV sh_nrl, SHN_LMAX * RRK_NRL       ; and its lines (sh_nrprep clears all three)
 ; THE PAGES (rrshlpg.inc, 15.8)
 SV sh_page, 2                       ; the page on the card...
-SV sh_pk, 1                         ; ...sh_pplace's row's kind
 SV sh_psel, 2                       ; ...its selection's byte
 SV sh_pend, 2                       ; ...its last row's cache + 1
 SV sh_by, 2                         ; sh_band's scanline...
