@@ -932,26 +932,46 @@ sh_wput0:
     mov di, [sh_wdi]
     push si
     push cx
-    mov cx, [sh_wml]                ; (15.10: a grid row's margins black,
-    jcxz .c0                        ; sh_line)
+    shr cx, 1
+    rep movsw
+    adc cx, cx
+    rep movsb
+    pop cx
+    pop si
+.x:
+    ret
+
+; sh_wputm - (15.10) sh_wput with a FRESH grid row's margins (sh_line):
+; [sh_wml] bytes black before the walk, [sh_wmr] after the bytes, every page
+sh_wputm:
+    RR_SNDPOLL                      ; (a scanline: the sound keeps time, 14.2)
+    mov es, [G(RRG_VSEG)]
+    call .cp
+    mov ax, [G(RRG_VSEG1)]
+    or ax, ax
+    jz .x
+    mov es, ax
+    call .cp
+.x:
+    jmp sh_wnext
+.cp:
+    mov di, [sh_wdi]
+    push si
+    push cx
+    push cx
+    mov cx, [sh_wml]
     sub di, cx
     xor al, al
     rep stosb
-.c0:
     pop cx
-    push cx
     shr cx, 1
     rep movsw
     adc cx, cx
     rep movsb
     mov cx, [sh_wmr]
-    jcxz .c1
-    xor al, al
     rep stosb
-.c1:
     pop cx
     pop si
-.x:
     ret
 
 ; sh_fill - AX = the first scanline, CX = scanlines, DX = the first cell, BX
@@ -1325,6 +1345,13 @@ sh_mrun:
 .nr:
     mov [sh_mnr], ah
     mov word [sh_mdi], sh_mo        ; the cell's first card byte there
+    mov ax, sh_wput                 ; (15.10: a grid row's margins with it,
+    mov bx, [sh_wml]                ; sh_wputm)
+    or bx, [sh_wmr]
+    jz .wp
+    mov ax, sh_wputm
+.wp:
+    mov [sh_wpr], ax
 .cell:
     push si
     mov bl, [si + SH_LMAX]          ; BL = its attribute, AL its character
@@ -1502,7 +1529,7 @@ sh_mrun:
 .w2:
     shl cx, 1
 .wl:
-    call sh_wput
+    call [sh_wpr]
     dec dl
     jnz .wl
     jmp short .nrow

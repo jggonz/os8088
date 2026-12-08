@@ -4328,6 +4328,7 @@ SV sh_rr, 2                         ; ...the glyph row
 SV sh_rdim, 1                       ; ...its attribute
 SV sh_mat, 2                        ; (15.10) sh_mrun: its attributes (sh_wsr)...
 SV sh_lplc, 1                       ; (15.10) 1: sh_lrow places a grid row only
+SV sh_wpr, 2                        ; (15.10) sh_mrun's scanline writer
 SV sh_mml, 2                        ; (15.10) a FRESH grid row's margins, cells...
 SV sh_mmr, 2
 SV sh_wml, 2                        ; ...and card bytes, the run's that takes them
