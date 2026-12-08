@@ -5005,6 +5005,54 @@ per station open so a table is never written twice.
 Pictures of every page and state on each adapter, with the built hub and
 SHIPS beside the storyboard, were made for the owner.
 
+## NEW RUN's pages, faster (2026-12-08)
+
+**The story.** The owner, on the pages' open times: *"If we can get faster
+without costing a ton of space/ram/etc, then yes, run it; else, it can live
+like it is."* So it was a bounded attempt: SHIPS at least a quarter faster
+on Hercules and VGA, for about 600 bytes of SHL's image and 256 of its bss,
+pixel for pixel - or nothing committed.
+
+**Measure first.** A breakpoint on every routine of the page mechanism,
+MartyPC's cycle counter between them, SHIPS opening from the title. The
+earlier profile held on Hercules (the black of both pages a quarter of
+the time, the rest runs), but VGA's 0.98 s was not its black (82 ms: one
+write a byte reaches every plane) - it was mode 0Dh writing FOUR planes a
+byte for every several-colour run, and up to four plane groups a scanline
+for every single-colour one.
+
+**What did not work first.** Drawing the grid rows whole - blanks too, one
+run a row, no black under them - was the plan, and alone it made SHIPS
+SLOWER on Hercules (1,171 ms) and VGA (1,199): a blank cost as much to
+convert as a letter, and on VGA every blank cost four plane bytes. It paid
+only once three other things were true: a blank is no glyph at all, a cell
+the same as the one before it is a copy (418 of SHIPS' 928 Hercules cells -
+the panel edges, the spaces), and VGA writes a byte ONCE through the
+graphics controller's Set/Reset - the planes the ink and the paper both
+light set to FFh, those both leave dark to 0, the glyph's own byte to the
+rest, a second write only under a paper the ink lacks. Then VGA went from
+1,218 ms to 734 in one step.
+
+**Bytes against milliseconds.** Hercules' grid is 640 pixels of a
+720-pixel screen; its 5-byte margins beside 24 rows cost ~150 ms as the
+band's 52 small fills, because on an 8088 a scanline's overhead is most
+of a short fill. Folded into each row's own write (`sh_mo` padded black,
+the walk started 5 bytes left) they cost ~20. A second writer for that
+cost 83 bytes and was replaced by the padding; a poll subroutine shared by
+every writer saved 42 bytes and slowed every key by 1.5%, so the hot one
+kept its own. The last 30 ms came from not searching the rows again for
+every grid row in the band, and from drawing the ship window's cells as
+black blanks inside the row's run instead of a fill that split it in three.
+
+**Measured** (`tools/rrshlbench.py`, before -> after): SHIPS opens 748 ->
+567 ms on CGA, 1,140 -> 794 on Hercules, 984 -> 678 on VGA - inside the
+owner's 0.8 s on all three for the first time; every other NEW RUN page
+16-31% faster, the title 5-17%, OPTIONS, SETUP and RESULT 2-3%; the keys
+within the bench's scatter. SHL +632 bytes of image and +220 of bss; its
+slot is still 47 KB. Tested: the host's `rrnewrun.py --check`, `make`, a
+pixel compare of SHIPS, PILOT and the hub on all three cards at every
+step of the work, then `regulus-newrun` and `regulus-title` once.
+
 ## Any size: a group read in as many reads as it takes (`RR_ABI` 91, 2026-12-08)
 
 **The story.** The owner, on the three-group fix: *"Parts should be able
@@ -5301,6 +5349,66 @@ on the glass's caches, screenshots of the market, OUTFIT's slots, SELL,
 REMOVE and FIT rows. Not run: `regulus-hold` (the owner's rule: only the
 rows a change adds or changes), which holds these pages on MartyPC too.
 
+## The owner's answers on scans: nav mode's S, a debris scan, the real range (2026-12-08)
+
+The owner answered the five questions the scans left (Q92-Q96): a debris
+field's scan *"if nothing else is there, yes"*; on the pod coming first in
+nav mode too, *"nav is a chosen mode, so it has precedent"*; the listed
+value is fine; for the local scan's `0K KM`, *"Show the actual distance"*;
+and no other second dots.
+
+**Decided.** *Nav mode keeps its S*: the overlay is a choice the player
+made, so with it on S is the selection's full scan again (the pod only with
+no selection, the rule before the scans' first round); out of nav mode the
+order is the pod, the local thing, then a debris field, then the
+selection. *The debris scan is a reading*: another agent is turning salvage
+into a key as this is written, so SCR's new `nv_flive` reads the field's
+own bytes and the ship record and changes nothing - and it carries its own
+copy of the salvage bonus and the load's arithmetic rather than reaching
+into `nv_salv`, so the two pieces of work cannot collide in one routine.
+The copy is held to the reference (`rrship.field_scan`, built on
+`salv_loads` and `salvage_units`) by a unicorn sweep, so when salvage's
+rules move the test says where the scan went stale. *The real range* is
+the local object's own range word, in metres under a kilometre and in
+kilometres with one decimal above; a planet or a sun that is HERE has no
+such word, so it shows the NAV grid's distance in its own 100 km steps.
+
+**Built.** References first (`rrship.field_scan`, `field_lines`;
+`rrnav.metres_text`, `here_range`; the TEXT part's `DEBRIS` entry
+and its `LOADS` and `SCRAP` keys in `rrtext.py`), then SCR: the S rule's two
+arms, the thing finder made kind-blind (`nv_thnear` behind `nv_podnear`
+and `nv_fldnear`), `nv_flive`, `nv_fbon`, `nv_hrng`, and the pod's close
+rule following the kind a scan was opened on.
+
+**Measured.** SCR +381 bytes of image and +7 of bss (its slot 253 bytes
+idle, was 641), the TEXT part +85, the 360KB disk 211 -> 212 clusters; no
+other module and no `RR_ABI` step. SPEC 17.12.5 has the breakdown.
+
+**Tested.** Host: `make`, `checkdocs`, `rrtext --selfcheck`, and
+`t_regulus_drop` - now also `nv_flive` against `field_lines` (every class,
+four fits, three radii, seven seeds, every loads count, red with the
+class bonus zeroed) and `nv_hrng` against `here_range`. The row
+`regulus-pod`, changed, once on CGA, a lone Hercules and mode 0Dh: nav
+mode's S with the pod there opens the selection's full scan; the local
+scan's RANGE is the station's real distance; and after the leg's gunship
+is killed, with its pod poked away and HERE poked to none (a field with
+nothing else there is what an interception leaves), S is the debris
+field's scan with the reference's numbers. It passed on all three at
+the first run; the shots showed the CGA's 15-cell title bar cutting `SCAN
+DEBRIS FIELD` to `SCAN DEBRIS FI`, so the entry is `DEBRIS` (the TGT
+well's word for a field) and the CGA leg ran once more, green.
+
+
+**Merged with salvage by key** (the same day). The salvage rework landed
+first, with R's own `nv_sbonus`, so the scan's private copy of the bonus
+went and the load's arithmetic was split out of `nv_salv` as `nv_sload`,
+which R and the scan now share - the debris scan says what R gives by
+construction, not by a test alone. Against the merged tip (`fd27cf376`)
+SCR is +303 bytes of image and +7 of bss, leaving its slot 68 bytes idle;
+the disk stays at 212 clusters. R and S read the same HERE but rank it
+differently (R: a field you are inside first; S: here's POI first) - SPEC
+17.12.5 writes that down, Q107 asks about the planet case.
+
 ## Salvage by key, wrecks salvaged and belts mined (`RR_ABI` 96, `RR_SIMVER` 40, 2026-12-08)
 
 The owner answered Q89 and widened the job: *"Salvage should be a key"*,
@@ -5497,6 +5605,55 @@ check, and all 48 recordings regenerated. Costs: R3D +191 to +197 bytes,
 NAV +177, FLT +745, SHL +647; the claim and spine 345 KB with 109 KB
 headroom; regulus360 213 of 354 clusters. The four ladders whose
 factions no encounter table names yet are built and unreachable.
+
+## "I looted this, what is it?": the inventory's popup, DPS, the icons redrawn (2026-12-08)
+
+**The answers.** To the panel's five questions the owner said: a key in
+the inventory for a POPUP of the same stats ("That benefits looting too");
+the icons are fine if decent, an art pass welcome at no growth ("I thought
+everything that went into a cargo bay already had an icon"); DPS if there
+is room; and, on where the words live, "stations probably isn't the place
+for them". He did not follow the OUTFIT layout question; it stays as built
+and goes back to him with two pictures.
+
+**What existed, said plainly.** The hold's cells have only ever drawn an
+item's 3-letter label over its count (`ORE`, `SKR`, `MNT`). No picture of an
+item existed anywhere before the detail panel - the item table's glyph
+byte named an icon nobody drew.
+
+**Decided.** *D* opens the popup (DETAILS; free on every inventory page and
+on the 83-key keyboard), on the HOLD tab, the PARTS tab and the station's
+SELL grid; D or Esc closes it, any other key closes it and acts - an arrow
+with the popup up closes it and moves, which is cheaper and draws nothing
+twice, where redrawing it over a moved cursor would have meant cells drawn
+under it first. *What the popup covers is saved and put back*, not
+redrawn: the foot strip's save (`st_fxfer`) was made general (`st_rxfer`)
+and, on the two-page cards, saves to the OTHER page - whose view R3D
+redraws whole at the close anyway - so only CGA pays RAM for it (2,736
+bytes of STN's bss). *The words stay in STN*: STN is the in-flight
+inventory as well as the station, so one copy serves both, and TABLES -
+where the icons went - has 671 bytes free against the words' 889. *DPS* is
+`dmg x 364 / cool` tenths, at the right of the weapon's sixth line; its FX
+words were shortened so both fit (`CHARGED SHOT`, `IGNORES FLARES`). ROCK,
+salvage's new good, got its line ("RAW ROCK FROM A BELT").
+
+**The art pass.** Seventeen icons redrawn at the same 16 x 16 and 704
+bytes: SCRAP a heap of bent metal, ORE a flecked rock (ROCK shares it),
+FOOD an apple, MEDICINE a medical case, MACHINES a gear, LUXURIES a cut
+gem, EFFECTS a suitcase, CRATE a braced crate, a spanner for a part, a ray
+gun, twin barrels, a plasma bolt, a missile, a flak burst, a chip.
+
+**Measured** (MartyPC, CGA / Hercules / VGA): the popup opens in 130-149 /
+140-154 / 133-149 ms and closes in 26-29 / 28-30 / 50-53 ms; the screen
+after a close is pixel-identical to the one before the open on all three.
+**Bytes**: STN +775 image, +3,321 bss (slot M4 43 -> 47KB); the shell
+half 60,422 packed, 4,091 short of a second read.
+
+**Tested.** `t_regulus_stn`: every cell's and slot's popup in forty cases
+on both forms (1,440 popups) against `rrship.inv_popup`, every close
+restoring the card byte for byte, a red arm that skips the put back. One
+look on MartyPC per adapter (HOLD, PARTS, SELL popups; OUTFIT's slots),
+and one on the tree before the panel for OUTFIT's old page.
 
 ## Pictures (placeholders)
 

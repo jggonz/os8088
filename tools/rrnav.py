@@ -2294,6 +2294,20 @@ def local_facing(p, gen):
     return (0, 0) if u is None else (u[0], u[1])
 
 
+def metres_text(m):
+    """A real distance in metres as a scan's RANGE shows it (17.12.5): under
+    1 km '120M', from 1 km kilometres with one decimal '2.3KM' (truncated)."""
+    return '%dM' % m if m < 1000 else '%d.%dKM' % (m // 1000, m % 1000 // 100)
+
+
+def here_range(lkind, lrange, su):
+    """THE LOCAL SCAN's RANGE (REGULUS-SPEC 17.12.5; SCR's nv_live): the POI
+    that is HERE at its REAL distance - with a local object (lkind) its true
+    range (hu, 0.5 m: metres_text), else (a body) the NAV grid's distance,
+    su x 100 km ('300KM')."""
+    return metres_text(lrange >> 1) if lkind else '%dKM' % (su * 100)
+
+
 def local_object(st, p, W=None, P0=None, Ps=None, gen=False):
     """Arrival at a CL_LOCAL POI: the simulation's local object (12.8) - its
     kind, its model, its bump radius and range, ARRIVE_HU along the jump's
