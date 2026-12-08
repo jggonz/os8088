@@ -37,6 +37,11 @@ st_tbg:
     pop ax
     ret
 
+st_ttop:    db RRK_STORY, RRK_HAILS, RRK_PARLEY   ; a talk's topic by its
+%if RRTS_NONE != 0 || RRTS_STN != 1 || RRTS_PILOT != 2  ; speaker (st_tdraw)
+%error "st_ttop: the speakers' order"
+%endif
+
 ; st_tstate - a talk asked in STATE (RRST_PGREQ 2): its node, speaker and
 ; values out of the talk block. Keeps AX
 st_tstate:
@@ -112,7 +117,9 @@ st_topen:
 .d:
 ;   (falls into st_tdraw)
 
-; st_tdraw - THE NODE [st_tnode]: found in the window's STORY topic, its
+; st_tdraw - THE NODE [st_tnode]: found in the window's topic - the
+; speaker's (REGULUS-SPEC 21.3: none STORY, a station HAILS, a pilot
+; PARLEY; each topic numbers its own nodes) - its
 ; lines listed, its rows put over what they held, the box, the foot; the
 ; typing from nothing. A node not found ends the talk
 st_tdraw:
@@ -124,7 +131,13 @@ st_tdraw:
     mov [st_pwide], ah
     xor ah, ah
     mov [st_pind], ax
-    mov al, RRK_STORY
+    mov bl, [st_tspk]           ; THE TOPIC: the speaker's
+    cmp bl, RRTS_PILOT
+    jbe .tk
+    xor bl, bl
+.tk:
+    xor bh, bh
+    mov al, [st_ttop + bx]
     xor dl, dl
     RR_SVC RRSV_TOPIC
     jc .gone

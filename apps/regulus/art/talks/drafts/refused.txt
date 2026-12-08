@@ -1,0 +1,53 @@
+# Regulus Run - DRAFTS: the stations' REFUSED nodes (REGULUS-SPEC 21.6).
+# NOT SHIPPED (tools/rrtalk.py loads talks/drafts/ only for --check): each
+# needs `ifrep faction, min` (0Ah, reserved) on the hail's choices to be
+# reachable, and standing (`rep`, Phase 4b) to mean anything. When `ifrep`
+# lands, each REFUSED node moves into its station talk in ../hails.txt.
+
+topic HAILS
+
+talk RFSORG
+
+node REFUSED
+who station
+text YOUR MEMBERSHIP HAS BEEN SUSPENDED. PLEASE PROCEED TO THE EXIT.
+para
+text THE EXIT IS SPACE.
+choice CLOSE CHANNEL -> END
+
+talk RFSFED
+
+node REFUSED
+who station
+text DOCKING DENIED: FINES OUTSTANDING. PLEASE TAKE A NUMBER.
+para
+text THE NUMBER IS NEVER.
+choice CLOSE CHANNEL -> END
+
+talk RFSSCW
+
+node REFUSED
+who station
+text NOT TODAY, GRUB. YOUR FACE IS ON OUR WALL. THE DARTBOARD WALL.
+choice CLOSE CHANNEL -> END
+
+talk RFSGOR
+
+node REFUSED
+who station
+text ACCESS DENIED. YOUR BADGE HAS EXPIRED. YOU NEVER HAD A BADGE.
+choice CLOSE CHANNEL -> END
+
+talk RFSMER
+
+node REFUSED
+who station
+text THE GUILD HAS FORESEEN YOU. IT DID NOT ENJOY IT. TURN AWAY.
+choice CLOSE CHANNEL -> END
+
+talk RFSKLA
+
+node REFUSED
+who station
+text YOU HAVE NO HONOUR IN THIS HALL! COME BACK WITH A SCAR.
+choice CLOSE CHANNEL -> END

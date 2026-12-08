@@ -6,7 +6,8 @@ run from NEW RUN:
   1. NEW RUN docked; the arrival's pages skipped; the home station is
      GREETED by the docking itself (its entry's RRFS_GREET); LEAVE;
   2. THE STATION'S HAIL (20.7): the greet bit cleared (as a station never
-     docked at), C: mode HOLD, STN's talk STNHAIL, its first node TYPED -
+     docked at), C: mode HOLD, STN's talk - its FACTION's (REGULUS-SPEC 21.3),
+     the hail its hash picks - its first node TYPED -
      every put laid on a canvas equal to rrtalk.page with the station's
      name and its services (the record's, st_tsvn); its open timed (C to the
      typing's first frame); Down, Enter: WHAT DO YOU OFFER, the services
@@ -73,12 +74,12 @@ def ungreet(m, p):
     RG.state_poke(m, p, K["RRST_RUN"] + STNS, bytes(2 * STNS_N))
 
 
-def node_is(m, p, lst, tag, rows, node, form, what):
+def node_is(m, p, lst, tag, rows, node, form, what, topic="HAILS"):
     """the node on the card equal to rrtalk.page with the guest's own name
     and services (st_tname, st_tsvn)"""
     name = stn(m, p, lst, "st_tname", 10).split(b"\0")[0].decode("latin-1")
     ctx = TK.ctx_new(name=name, svc_not=stn(m, p, lst, "st_tsvn")[0])
-    nd = TK.topic_nodes()[node]
+    nd = TK.topic_nodes(topic)[node]
     want, side, _l, _c = TK.page(nd, form, ctx)
     if side is not None:
         x0, x1 = TK.box_cells(form, side)
@@ -92,6 +93,19 @@ def node_is(m, p, lst, tag, rows, node, form, what):
     ok &= check(list(plen) == [len(w) for w in want], "%s: %s: the rows' ends %r (rrtalk %r)"
                 % (tag, what, list(plen), [len(w) for w in want]))
     return ok, name
+
+
+def hail_of(m, p, poi):
+    """(REGULUS-SPEC 21.3) the station's talk and its hail: its faction's
+    STN talk (the POI record's byte 10), HAIL1 + (mix(seed, poi + 1) >> 8)
+    mod 3 - SCR's nv_tkstn -> (talk name, the hail's node)"""
+    import rrfac as F
+    import rrgal as G
+    sy = RG.state_read(m, p, K["RRST_SYS"], 16 + 16 * (poi + 1))
+    fac = sy[16 + 16 * poi + 10]
+    name = F.talk_tables()[0][fac if fac < F.F_N else 0]
+    v = (G.mix(u16(sy[10:12]), poi + 1) >> 8) % F.HAILS
+    return name, TK.START(name, "HAIL%d" % (v + 1))
 
 
 def one(tag, machine, form, lst):
@@ -122,14 +136,15 @@ def one(tag, machine, form, lst):
         p.wait_ticks(40)
         # 2. THE STATION'S HAIL
         ungreet(m, p)
+        sname, hail = hail_of(m, p, home)
         st = RH.Stn(m, p, lst, form)
         rows, n = RA.typed(m, p, lst, lambda: m.key("KeyC"), cells, nrows)
         check(p.block()["mode"] == K["RRMO_HOLD"] and stn(m, p, lst, "st_pgk")[0] == 2
-              and stn(m, p, lst, "st_tnode")[0] == TK.START("STNHAIL"),
+              and stn(m, p, lst, "st_tnode")[0] == hail,
               "%s: C on a station not greeted: mode %d, kind %d, node %d (want HOLD, the talk, %d)"
               % (tag, p.block()["mode"], stn(m, p, lst, "st_pgk")[0],
-                 stn(m, p, lst, "st_tnode")[0], TK.START("STNHAIL")))
-        ok, name = node_is(m, p, lst, tag, rows, TK.START("STNHAIL"), form, "the hail, typed (%d puts)" % n)
+                 stn(m, p, lst, "st_tnode")[0], hail))
+        ok, name = node_is(m, p, lst, tag, rows, hail, form, "the hail, typed (%d puts)" % n)
         yard = stn(m, p, lst, "st_yard")[0]     # (RR_ABI 95: bit 64, SCRAP RECYCLING,
         want_svn = svc_home | (0 if yard else TK.SVC_NAMES[-1][0])  # a yard's alone)
         check(stn(m, p, lst, "st_tsvn")[0] == want_svn and name,
@@ -140,10 +155,10 @@ def one(tag, machine, form, lst):
         p.wait_ticks(4)
         RA.shot(m, tag, "t1-choice")
         rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
-        node_is(m, p, lst, tag, rows, TK.START("STNHAIL") + 1, form, "OFFER, typed (%d puts)" % n)
+        node_is(m, p, lst, tag, rows, TK.START(sname, "OFFER"), form, "OFFER, typed (%d puts)" % n)
         RA.shot(m, tag, "t2-offer")
         rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
-        node_is(m, p, lst, tag, rows, TK.START("STNHAIL") + 2, form, "CLEARED, typed (%d puts)" % n)
+        node_is(m, p, lst, tag, rows, TK.START(sname, "CLEARED"), form, "CLEARED, typed (%d puts)" % n)
         RA.shot(m, tag, "t3-cleared")
         NK.key(p, "Enter", "Enter: DOCK")
         p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "STATION by the talk's DOCK", 20.0)
@@ -156,11 +171,18 @@ def one(tag, machine, form, lst):
         NK.key(p, "Escape", "LEAVE")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
         p.wait_ticks(40)
-        NK.key(p, "KeyC", "C: greeted, the viewfinder")
+        NK.key(p, "KeyC", "C: greeted, the faction's RE-HAIL (21.3)")
         p.wait(lambda d: d["mode"] in (K["RRMO_PANEL"], K["RRMO_HOLD"]), "C's screen", 20.0)
-        check(p.block()["mode"] == K["RRMO_PANEL"], "%s: C at a greeted station: mode %d (want "
-              "PANEL, the viewfinder's hail)" % (tag, p.block()["mode"]))
-        NK.key(p, "Escape", "Esc: the viewfinder down")
+        p.wait_ticks(4)
+        check(p.block()["mode"] == K["RRMO_HOLD"]
+              and stn(m, p, lst, "st_tnode")[0] == TK.START(sname, "REHAIL"),
+              "%s: C at a greeted station: mode %d, node %d (want HOLD, %s's REHAIL %d)"
+              % (tag, p.block()["mode"], stn(m, p, lst, "st_tnode")[0], sname,
+                 TK.START(sname, "REHAIL")))
+        RA.shot(m, tag, "t4b-rehail")
+        NK.key(p, "Escape", "Esc: the text out")
+        p.wait_ticks(4)
+        NK.key(p, "Escape", "Esc: LEAVE")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
         p.wait_ticks(30)
         # JUST PASSING: the talk ends with nothing, back to the flight
@@ -175,7 +197,7 @@ def one(tag, machine, form, lst):
         NK.key(p, "ArrowDown", "Down: JUST PASSING")
         p.wait_ticks(2)
         rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
-        node_is(m, p, lst, tag, rows, TK.START("STNHAIL") + 3, form, "BYE, typed")
+        node_is(m, p, lst, tag, rows, TK.START(sname, "BYE"), form, "BYE, typed")
         vw = RH.ViewWatch(m, p, tag)
         vw.up()
         NK.key(p, "Enter", "Enter: CLOSE CHANNEL")
@@ -192,9 +214,9 @@ def one(tag, machine, form, lst):
         RH.mode_raw(m, p, K["RRMO_DOCK"])
         p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD (the offer's hail)", 20.0)
         p.wait_ticks(4)
-        check(stn(m, p, lst, "st_tnode")[0] == TK.START("STNHAIL"),
+        check(stn(m, p, lst, "st_tnode")[0] == hail,
               "%s: mode DOCK, not greeted: node %d (want the hail's %d)"
-              % (tag, stn(m, p, lst, "st_tnode")[0], TK.START("STNHAIL")))
+              % (tag, stn(m, p, lst, "st_tnode")[0], hail))
         NK.key(p, "Escape", "Esc: JUST PASSING")
         p.wait_ticks(4)
         NK.key(p, "Escape", "Esc: CLOSE CHANNEL")
@@ -213,7 +235,7 @@ def u16(b):
 def pirate(m, p, lst, tag, form, cells, nrows, pay):
     """a PIRATES' raider spawned with SPAWN_PARLEY (as rrnav.parley's table
     makes it): it HOLDS (FLT's block AI_HOLD, no fight begun); its hail
-    raised, C: STN's talk PIRATE, KRAG speaking, V0 the DEMAND by the node's
+    raised, C: STN's talk PARSCW (KRAG's faction's parley, 21.3), KRAG speaking, V0 the DEMAND by the node's
     tier, the DEMAND node typed equal to rrtalk.page, the greyed choices
     rrtalk's. PAY: the credits less V0, CLOSE CHANNEL: SYSTEM, the outcome
     LEAVE, the pirate jumps away (no enemy). NO DEAL, WEAPONS FREE: the
@@ -236,15 +258,15 @@ def pirate(m, p, lst, tag, form, cells, nrows, pay):
     cr0 = struct.unpack_from("<I", RG.run_block(m, p), 66)[0]
     rows, n = RA.typed(m, p, lst, lambda: m.key("KeyC"), cells, nrows)
     if not check(p.block()["mode"] == K["RRMO_HOLD"] and
-                 stn(m, p, lst, "st_tnode")[0] == TK.START("PIRATE"),
+                 stn(m, p, lst, "st_tnode")[0] == TK.START("PARSCW"),
                  "%s: %s: C on the pirate's hail: mode %d, node %d (want HOLD, %d)"
-                 % (tag, what, p.block()["mode"], stn(m, p, lst, "st_tnode")[0], TK.START("PIRATE"))):
+                 % (tag, what, p.block()["mode"], stn(m, p, lst, "st_tnode")[0], TK.START("PARSCW"))):
         return
     v0 = u16(stn(m, p, lst, "st_tv0", 2))
     tier = min(7, RG.state_read(m, p, K["RRST_SYS"] + 13, 1)[0])
     check(v0 == NV.DEMAND[tier], "%s: %s: the demand %d (rrnav.DEMAND[%d] %d)"
           % (tag, what, v0, tier, NV.DEMAND[tier]))
-    nd = TK.topic_nodes()[TK.START("PIRATE")]
+    nd = TK.topic_nodes("PARLEY")[TK.START("PARSCW")]
     rb = RG.run_block(m, p)
     hold = [(rb[72 + 2 * i], rb[73 + 2 * i]) for i in range(32) if rb[72 + 2 * i] or rb[73 + 2 * i]]
     ctx = TK.ctx_new(name="KRAG", v=[v0, 0], credits=cr0, hold=hold)

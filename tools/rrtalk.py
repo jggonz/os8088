@@ -15,7 +15,14 @@ NORMATIVE reference the guest is held exact to. Standard library only.
 
 THE SOURCE (one or more conversations a file; '#' starts a comment line):
 
+    topic STORY|HAILS|PARLEY  the TOPIC the talks below go into (19.11; the
+                              default STORY): a topic's nodes are numbered
+                              from 0 by themselves, and a talk is opened by
+                              (topic, node) - REGULUS-SPEC 20.13
     talk NAME                 a conversation; its first node is its START
+    start NODE                another ENTRY: a node an opener may open (the
+                              station talks' HAIL2 and HAIL3, REGULUS-SPEC
+                              21.3) - --check walks from every entry
     esc end|last              Esc ends the talk at once (end: the backstory's
                               SKIP), or takes the node's LAST choice (last,
                               the default: the decline a hail ends with)
@@ -130,20 +137,28 @@ OPS = {
     "spawn":    (0x33, "b", False),     # reserved: a thing (a pod) by id
     "branch":   (0x34, "bb", False),    # reserved: percent, node (the recorded
                                         # stream's draw, never RRSV_RAND)
+    "unlock":   (0x35, "b", False),     # reserved (REGULUS-SPEC 21.6): a player
+                                        # pilot MET - META's bg_unlocked bit
 }
+OPS["ifrep"] = (0x0A, "bb", False)      # reserved (REGULUS-SPEC 21.6): faction,
+                                        # min - the station's REFUSED nodes
 BYCODE = {c: (n, k, g) for n, (c, k, g) in OPS.items()}
 ENDS = ("dock", "fight", "leave")       # an action that ends the talk
 REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "ifflag": "NOT NOW", "ifnot": "NOT NOW", "ifsvc": "NOT OFFERED HERE",
           "ifitem": "YOU HAVE NONE", "ifroom": "HOLD FULL",
-          "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE"}
+          "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE", "ifrep": "NOT WELCOME"}
 REASONS = sorted(set(REASON.values()))
 # the services' names, by RRSS_* bit (the SVC paragraph's lines)
 SVC_NAMES = ((1, "REPAIRS"), (2, "MUNITIONS"), (4, "SUBSPACE FUEL"),
              (8, "JUMP FUEL"), (16, "OUTFITTING"), (32, "MARKET"),
              (64, "SCRAP RECYCLING"))   # (RR_ABI 95, 19.18.12: STN's st_tsvn has
 SVC_ALL = 127                           # 64 set unless the station is a YARD)
-PILOTS = ("KRAG",)      # the pilots' names by id 1.. (rrsim.PILOT_*, 13.5.2)
+import rrfac            # noqa: E402  THE PILOTS (REGULUS-SPEC 21): names by id 1..
+PILOTS = tuple(p["name"] for p in rrfac.PILOTS[1:])
+DRAFTDIR = os.path.join(TALKDIR, "drafts")  # talks the build does NOT ship:
+                                            # they may name reserved ops
+TOPIC_IDS = {"STORY": 2, "HAILS": 5, "PARLEY": 6}      # rrtext.TOPICS' ids (asserted there)
 
 # THE PAGE (NORMATIVE for rrtalk.inc's st_tdraw): the view's text rows and
 # cells (rrship's PAGE_ROWS, VIEW_TEXT), the indent, the speaker's box
@@ -255,14 +270,17 @@ def parse_ops(s, where):
     return ops
 
 
-def load(path=None):
-    """-> [talk dict(name, esc, nodes [dict(name, who, title, paras, choices)])]
-    in file order (the files sorted)"""
-    files = [path] if path else sorted(os.path.join(TALKDIR, f) for f in os.listdir(TALKDIR)
+def load(path=None, drafts=False):
+    """-> [talk dict(name, topic, esc, starts, nodes [dict(name, who, title,
+    paras, choices)])] in file order (the files sorted); drafts: the
+    drafts/ directory's instead (never shipped)"""
+    d = DRAFTDIR if drafts else TALKDIR
+    files = [path] if path else sorted(os.path.join(d, f) for f in os.listdir(d)
                                        if f.endswith(".txt"))
     talks = []
     for fn in files:
         cur = node = None
+        topic = "STORY"
         for n, raw in enumerate(open(fn), 1):
             line = raw.rstrip("\n")
             if not line.strip() or line.lstrip().startswith("#"):
@@ -270,8 +288,14 @@ def load(path=None):
             key, _, val = line.partition(" ")
             val = val.strip()
             where = "%s:%d" % (os.path.relpath(fn, ROOT), n)
+            if key == "topic":
+                if val not in TOPIC_IDS:
+                    raise SystemExit("%s: topic %s" % (where, "|".join(TOPIC_IDS)))
+                topic = val
+                cur = node = None
+                continue
             if key == "talk":
-                cur = dict(name=val, esc="last", nodes=[], where=where)
+                cur = dict(name=val, esc="last", nodes=[], where=where, topic=topic, starts=[])
                 if any(t["name"] == val for t in talks):
                     raise SystemExit("%s: talk %s twice" % (where, val))
                 talks.append(cur)
@@ -283,6 +307,8 @@ def load(path=None):
                 if val not in ("end", "last"):
                     raise SystemExit("%s: esc end|last" % where)
                 cur["esc"] = val
+            elif key == "start":
+                cur["starts"].append(val)
             elif key == "node":
                 node = dict(name=val, who="station", title=None, paras=[b""], choices=[],
                             where=where)
@@ -328,14 +354,17 @@ def load(path=None):
 
 
 def number(talks):
-    """the node numbers: every talk's nodes in order, from 0 -> {(talk, node): id}"""
-    ids, k = {}, 0
+    """the node numbers: each TOPIC's talks' nodes in order, from 0 (a
+    topic's own) -> {(talk, node): id}"""
+    ids, k = {}, {}
     for t in talks:
         for nd in t["nodes"]:
-            ids[(t["name"], nd["name"])] = k
-            k += 1
-    if k > END:
-        raise SystemExit("rrtalk: %d nodes, over %d" % (k, END))
+            n = k.get(t.get("topic", "STORY"), 0)
+            ids[(t["name"], nd["name"])] = n
+            k[t.get("topic", "STORY")] = n + 1
+    for tp, n in k.items():
+        if n > END:
+            raise SystemExit("rrtalk: topic %s has %d nodes, over %d" % (tp, n, END))
     return ids
 
 
@@ -367,14 +396,14 @@ def node_bytes(t, nd, ids, widths=WIDTHS):
     return bytes(b)
 
 
-def entries(talks=None):
-    """the STORY topic's NODE entries, for rrtext.pack_topic: dict(kind, id,
-    raw) - raw the entry's whole bytes"""
+def entries(talks=None, topic="STORY"):
+    """a topic's NODE entries, for rrtext.pack_topic: dict(kind, id, raw) -
+    raw the entry's whole bytes"""
     talks = talks if talks is not None else load()
     ids = number(talks)
     return [dict(kind=1, kname="NODE", id=ids[(t["name"], nd["name"])],
                  raw=node_bytes(t, nd, ids), title="", sub="", paras=[], opts=[])
-            for t in talks for nd in t["nodes"]]
+            for t in talks if t.get("topic", "STORY") == topic for nd in t["nodes"]]
 
 
 # --- the reader: the guest's walk -------------------------------------------
@@ -424,11 +453,11 @@ def read_node(b, off):
                 choices=chs, size=at - off)
 
 
-def topic_nodes():
-    """the PACKED STORY topic's nodes, as the guest finds them: {id: node}"""
+def topic_nodes(topic="STORY"):
+    """the PACKED topic's nodes, as the guest finds them: {id: node}"""
     import struct
     import rrtext as T
-    b = T.topic_bytes("STORY")
+    b = T.topic_bytes(topic)
     n = b[6]
     out = {}
     for k in range(n):
@@ -505,12 +534,18 @@ def greyed(c, ch):
     return None
 
 
-def play(start, keys, ctx=None, nodes=None):
+_TN = {}
+
+
+def play(start, keys, ctx=None, nodes=None, topic="STORY"):
     """THE REFERENCE: from node `start`, keys - each 1..4 (a choice) or 'esc'.
     A greyed choice taken is refused (its reason in the trace, the node
     stays). -> (ctx, trace [('node', id) | ('grey', k, reason) | ('take', k)
     | ('end', outcome)])"""
-    nodes = nodes if nodes is not None else topic_nodes()
+    if isinstance(start, str):              # a talk's name: its topic, its start
+        topic, start = TOPIC(start), START(start)
+    if nodes is None:                       # (one pack a topic a process)
+        nodes = _TN.get(topic) or _TN.setdefault(topic, topic_nodes(topic))
     c = ctx if ctx is not None else ctx_new()
     trace = [("node", start)]
     cur = start
@@ -603,7 +638,7 @@ def rows_needed(nd, form):
 
 # --- the checks --------------------------------------------------------------
 
-def check(talks=None, quiet=False):
+def check(talks=None, quiet=False, drafts=False):
     """every graph walked: every node reachable from its talk's start, every
     target a node, a way to END from every node, at least one unconditional
     choice a node (no dead end), every op the guest's, every page inside
@@ -627,14 +662,17 @@ def check(talks=None, quiet=False):
                 if c["to"] != "END" and c["to"] not in names:
                     bad.append("%s.%s: -> %s, no such node" % (t["name"], nd["name"], c["to"]))
                 for n, _ in c["ops"]:
-                    if not OPS[n][2]:
+                    if not OPS[n][2] and not drafts:
                         bad.append("%s.%s: op %s is RESERVED (no guest code)" % (t["name"], nd["name"], n))
                 if any(n in ENDS for n, _ in c["ops"]) and c["to"] != "END":
                     bad.append("%s.%s: %s ends the talk: -> END" % (t["name"], nd["name"], c["label"]))
                 if [n for n, _ in c["ops"]].count("takecr") and not any(
                         n == "ifcr" for n, _ in c["ops"]):
                     bad.append("%s.%s: takecr without ifcr" % (t["name"], nd["name"]))
-        seen, todo = set(), [t["nodes"][0]["name"]]
+        for st in t.get("starts", []):
+            if st not in names:
+                bad.append("%s: start %s, no such node" % (t["name"], st))
+        seen, todo = set(), [t["nodes"][0]["name"]] + list(t.get("starts", []))
         while todo:
             x = todo.pop()
             if x in seen or x == "END" or x not in names:
@@ -701,6 +739,17 @@ def emit_inc(talks=None):
          "RRTK_W0 equ %d" % WIDTHS[0], "RRTK_W1 equ %d" % WIDTHS[1]]
     for t in talks:
         L.append("RRTK_%s equ %d" % (t["name"], ids[(t["name"], t["nodes"][0]["name"])]))
+        L.append("RRTP_%s equ %d" % (t["name"], TOPIC_IDS[t.get("topic", "STORY")]))
+    # (REGULUS-SPEC 21.3) THE FACTIONS' TALKS: SCR's openers instantiate it
+    ft = faction_talks(talks)
+    L.append("RRTK_FHAILS equ %d" % rrfac.HAILS)
+    L.append("RRTK_NFAC equ %d" % rrfac.F_N)
+    L.append("RRTK_NPID equ %d" % (rrfac.P_N + 1))
+    L.append("%macro RRTK_FTABLES 0")
+    L.append("rrtk_fstn:  db " + ", ".join(str(a) for a, _ in ft) + "  ; a faction's station HAIL1")
+    L.append("rrtk_fpar:  db " + ", ".join(str(b) for _, b in ft) + "  ; ...and its parley")
+    L.append("rrtk_pfac:  db " + ", ".join(str(f) for f in rrfac.PILOT_FAC) + "  ; a pilot's faction, by id")
+    L.append("%endmacro")
     for n, (c, k, g) in sorted(OPS.items(), key=lambda x: x[1][0]):
         L.append("RRTO_%s equ 0%02Xh" % (n.upper(), c))
     L.append("RRTK_NOPS equ 0%02Xh" % max(BYCODE))
@@ -737,11 +786,11 @@ def selfcheck():
     """the format's laws, and red arms: a broken talk must fail check()"""
     talks = load()
     check(talks, quiet=True)
-    nodes = topic_nodes()
+    nodes = {tp: topic_nodes(tp) for tp in TOPIC_IDS}
     ids = number(talks)
     for t in talks:                     # the packed bytes read back as written
         for nd in t["nodes"]:
-            r = nodes[ids[(t["name"], nd["name"])]]
+            r = nodes[t["topic"]][ids[(t["name"], nd["name"])]]
             assert [c[0] for c in r["choices"]] == [c["label"] for c in nd["choices"]]
             assert [c[1] for c in r["choices"]] == [[(n, list(v)) for n, v in c["ops"]]
                                                     for c in nd["choices"]]
@@ -772,19 +821,53 @@ def selfcheck():
         else:
             raise AssertionError("a red arm passed: " + why)
     # the player's laws: a greyed choice is refused and the node stays
-    c, tr = play(START("PIRATE"), [1], ctx_new(credits=0, v=[300, 0]))
+    c, tr = play("PARSCW", [1], ctx_new(credits=0, v=[300, 0]))
     assert tr[1][0] == "grey" and tr[1][2] == "NOT ENOUGH CREDITS", tr
-    c, tr = play(START("PIRATE"), [1, 1], ctx_new(credits=500, v=[300, 0]))
+    c, tr = play("PARSCW", [1, 1], ctx_new(credits=500, v=[300, 0]))
     assert c["credits"] == 200 and c["outcome"] == "leave", tr
-    print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, four red arms and the "
-          "player's refusal" % (len(talks), len(nodes)))
+    # THE KLANG (REGULUS-SPEC 21.3): no credits taken, a feast or a duel
+    c, tr = play("PARKLA", [3, 1], ctx_new(credits=5000, v=[300, 0]))
+    assert c["credits"] == 5000 and c["outcome"] == "fight", tr
+    c, tr = play("PARKLA", [2, 1, 1], ctx_new(credits=5000, v=[300, 0], hold=[(1, 2)]))
+    assert c["credits"] == 5000 and c["outcome"] == "leave" and not c["hold"], tr
+    faction_talks(talks)
+    check(load(drafts=True), quiet=True, drafts=True)   # the drafts: graphs and pages
+    print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, four red arms, the "
+          "player's refusal and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
 
 
-def START(name):
+def START(name, node=None):
+    """a talk's first node's number (in its topic), or a named node's"""
     talks = load()
     ids = number(talks)
     t = [x for x in talks if x["name"] == name][0]
-    return ids[(name, t["nodes"][0]["name"])]
+    return ids[(name, node or t["nodes"][0]["name"])]
+
+
+def TOPIC(name):
+    """a talk's topic's name"""
+    return [x for x in load() if x["name"] == name][0].get("topic", "STORY")
+
+
+def faction_talks(talks=None):
+    """(REGULUS-SPEC 21.3) by faction id (rrfac): the station talk's FIRST
+    HAIL node (topic HAILS) and its parley talk's first node (topic
+    PARLEY: two topics, as one outgrew the window's 8704 bytes); the
+    station talk's HAIL variants are its first rrfac.HAILS nodes, in order,
+    and its RE-HAIL the next (HAIL1 + rrfac.HAILS)"""
+    talks = talks if talks is not None else load()
+    ids = number(talks)
+    by = {t["name"]: t for t in talks}
+    stn, par = rrfac.talk_tables()
+    out = []
+    for f in range(rrfac.F_N):
+        st, pt = by[stn[f]], by[par[f]]
+        assert (st["topic"], pt["topic"]) == ("HAILS", "PARLEY"), (stn[f], par[f])
+        hails = [nd["name"] for nd in st["nodes"][:rrfac.HAILS + 1]]
+        assert hails == ["HAIL%d" % (k + 1) for k in range(rrfac.HAILS)] + ["REHAIL"], (stn[f], hails)
+        assert sorted(st["starts"]) == sorted(hails[1:]), (stn[f], st["starts"])
+        out.append((ids[(st["name"], "HAIL1")], ids[(pt["name"], pt["nodes"][0]["name"])]))
+    return out
 
 
 def main():
@@ -796,13 +879,14 @@ def main():
     a = ap.parse_args()
     if a.check:
         check()
+        check(load(drafts=True), drafts=True)
     if a.selfcheck:
         selfcheck()
     if a.show:
         talks = load()
         ids = number(talks)
-        nodes = topic_nodes()
         t = [x for x in talks if x["name"] == a.show][0]
+        nodes = topic_nodes(t["topic"])
         for nd in t["nodes"]:
             r = nodes[ids[(t["name"], nd["name"])]]
             for form in FORMS:
@@ -813,7 +897,7 @@ def main():
                     print("   |%s|" % row.ljust(FORMS[form]["cells"]))
     if a.play:
         keys = [k if k == "esc" else int(k) for k in a.play[1:]]
-        c, tr = play(START(a.play[0]), keys, ctx_new(credits=1000, v=[300, 0], hold=[(1, 2)]))
+        c, tr = play(a.play[0], keys, ctx_new(credits=1000, v=[300, 0], hold=[(1, 2)]))
         for x in tr:
             print(x)
         print({k: c[k] for k in ("credits", "hold", "flags", "greeted", "outcome")})

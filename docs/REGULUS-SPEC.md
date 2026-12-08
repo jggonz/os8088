@@ -7537,6 +7537,12 @@ VIDH 10,358 bytes of image, 14,558 with its bss: **88.9% of its slot**
 
 ### 13.5.2 The pilots: who is in a well (`RR_ABI` 43)
 
+**Since `RR_SIMVER` 40 (21.2)**: the ids are `tools/rrfac.py`'s eighteen
+(1..12 the factions' enemy pilots, 13..18 the player's), and
+`rrnav.pilot_for(faction, ship)` picks by the row's faction and its ship's
+low bit. The ART is still VANCE and KRAG: every enemy wears KRAG's face
+until the pilot store (21.8).
+
 **The TGT well shows a PILOT, by id.** FLT's FRAME publishes
 `RRSX_TPILOT` (RRSX byte 21, the spare): the present enemy's pilot (12.8.1,
 the block's `epilot`), 0 NOBODY - positive, so a block nobody wrote shows
@@ -15867,6 +15873,9 @@ Rows: `t_regulus_text` (the host reference, its red arms) and
 
 #### 19.11.2 The TOPIC STORE (Wave H5's first step, `RR_ABI` 56)
 
+**Amended by 21.7**: the store's real ceiling is one segment (64KB) and 8
+topics; rrbudget's 12KB WATCH was invented and is gone.
+
 *Supersedes 19.11.1's misses* - the manager's decision of 2026-12-07,
 PROVISIONAL until the owner answers REGULUS-SHIPS-PLAN Q14: **the topics
 are held in RAM**, so a topic change inside the game is a memory copy,
@@ -17496,6 +17505,11 @@ station (from 2: the station); SCR's station hail (20.7) and pirate hail
 
 ### 20.7 The station's hail: the first docking
 
+**Since `RR_ABI` 96 (21.3)**: the talk is the station's FACTION's
+(`STN<f>`, topic HAILS) and its first node one of three by the station's
+hash; C at a greeted station is the faction's RE-HAIL in a run. `STNHAIL`
+is gone.
+
 The run's PER-STATION RECORD (`RRRN_STNS`, 204: twelve entries of two bytes,
 the fuel wave's - `rrstnrec.inc`'s `sr_find`/`sr_make`, `rrship.stnrec_*`)
 carries **`RRFS_GREET`** (40h): the station has hailed you. SCR's `nv_dstn`
@@ -17529,6 +17543,10 @@ rule): that station hails again. "First" costs ONE BIT of a table that
 exists for the station's stock - no second table.
 
 ### 20.8 The pirate's hail: PARLEY, and START means combat engaged (`RR_SIMVER` 38)
+
+**Since `RR_ABI` 96 (21.3)**: the talk is the PILOT's faction's parley
+(`PAR<f>`, topic PARLEY); `PIRATE` is SCALLYWAGS' `PARSCW`, its choices
+as below.
 
 **The rule** (normative `rrnav.parley`): an interception whose spawn is in
 `PARLEY` - a table of ship rows by faction - PARLEYS SOMETIMES (the owner:
@@ -17686,3 +17704,228 @@ adapters - the demand by tier, the greyed choices equal to `rrtalk.page`,
 PAY's credits less V0 and the raider gone (`leave`), NO DEAL's engage and
 one fight counted.
 
+## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 96, `RR_SIMVER` 40, `GENVER` 3, `GALVER` 2)
+
+The design is `docs/plans/REGULUS-FACTIONS-PLAN.md` (waves F0-F6), approved
+by the owner on 2026-12-08: *"The factions sound great; good style! Klang
+is fine."* This section is the contract for what is BUILT (21.1-21.4, 21.6,
+21.7) and what is PREPARED but not built (21.5, 21.8). Comedy lives in the
+factions' WORDS (the talks, the lines, the re-hails); the mechanics are
+plain.
+
+### 21.1 The one table (normative: `tools/rrfac.py`)
+
+Every faction and pilot fact is read out of `tools/rrfac.py` - `rrnav`'s
+`FACTIONS` words, `rrgal`'s station models and word list, `rrtalk`'s talk
+tables, `rrsim`'s `PILOT_NAMES`, `rrship`'s cards (asserted), `rrfacegen`'s
+grounds - so a faction or a pilot changes in one place. The ids are the
+generator's faction byte (a POI's byte 10, an encounter row's byte 1, a
+node's `faction`); the two that existed keep theirs, so no table and no
+recording renumbers:
+
+| id | word (`{FACTION}`, the map, at most 10 cells) | name | station model | ground: VGA role / CGA ink, pattern / Hercules |
+|---|---|---|---|---|
+| 0 | NOBODY | - | by the word | steel / black / - |
+| 1 | MERIDIAN | THE MERIDIAN GUILD | by the word | orange / white, sparse dots / `88 00 22 00` |
+| 2 | GORSE CO | GORSE CO | by the word | yellow / white, diagonal / `88 44 22 11` |
+| 3 | SCALLYWAGS | SCALLYWAGS LOCAL 9 | by the word | violet1 / magenta, solid / `00 00 00 80` |
+| 4 | THE FEDS | THE FEEDERATION | `M_BASTION` (tollhouses) | steel2 / cyan, lines / `00 00 00 AA` |
+| 5 | THE ORG | THE ORG | `M_HUB` (megastores) | green1 / cyan, bars / `44 44 44 44` |
+| 6 | THE KLANG | THE KLANG | `M_BASTION` (mead halls) | red1 / magenta, hatch / `81 42 24 18` |
+
+(Placeholders retired: LANE GUARD is THE FEDS, PIRATES are SCALLYWAGS,
+the ASH REAVERS are SCALLYWAGS LOCAL 9 - in `scantext.txt`, the station
+templates and the map.) `rrfac.relation(a, b)` is the plan's relations
+table (2 allied .. -2 war); nothing reads it yet (standing, 21.5).
+
+**The galaxy** (`GALVER` 2): six sectors, one HELD by each faction
+(`SECTOR_FACTIONS` 1, 2, 4, 3, 5, 6) - `rrgalg.inc`'s `G_CEN` moved to
+`GW + 482` (24 bytes; `rrnav.asm` asserts it inside `run_work`), GW+416's
+16 bytes free. `GENVER` 3: the Org's and the Klang's stations take their
+models. Every galaxy and every generated system moved: the recordings were
+remade (`RR_SIMVER` 40).
+
+### 21.2 The pilots (`RR_SIMVER` 40)
+
+Eighteen, ids by `rrfac.PILOTS` - 1..12 the ENEMY pilots, two a faction;
+13..18 the PLAYER's (VANCE and the five NEW RUN cards):
+
+| id | pilot | faction | | id | pilot | faction |
+|---|---|---|---|---|---|---|
+| 1 | KRAG | SCALLYWAGS | | 7 | DOZER | GORSE CO |
+| 2 | DUCHESS | SCALLYWAGS | | 8 | TEMP | GORSE CO |
+| 3 | 2-FOR-1 | THE ORG | | 9 | WAYBILL | MERIDIAN |
+| 4 | QUOTA | THE ORG | | 10 | RUSH | MERIDIAN |
+| 5 | TOLLIVER | THE FEDS | | 11 | THROGG | THE KLANG |
+| 6 | SPORK | THE FEDS | | 12 | OLD MAW | THE KLANG |
+| 13 | VANCE | (the player's own) | | 16 | TALIA | leans THE FEDS |
+| 14 | ODA | leans GORSE CO | | 17 | ISKRA | leans THE ORG |
+| 15 | MOREL | leans MERIDIAN | | 18 | BRAKA | leans THE KLANG |
+
+**KRAG is enemy only** (the owner): BRAKA, the Klang exile, takes his NEW
+RUN card and its QUIVER, and its index (card 1), so a save's `bg_unlocked`
+bits keep naming the same cards. The cards' stories are the plan's 4.
+
+**THE PICK** (normative `rrnav.pilot_for(faction, ship)` = `rrfac.pilot_for`):
+an interceptor's pilot is its encounter row's FACTION's, the row's SHIP's
+low bit choosing which of the two (fighters and raiders the first, gunships
+the second); NOBODY, or a faction past the table, flies SCALLYWAGS'. No
+draw: the pick is what the row says, so the stream of draws is unchanged
+and only the spawn record's byte 10 moves. NAV's `nv_icpt` reads it from
+`nv_pilots` (14 bytes, generated: `NV_PILOTS`, out of the module's own
+segment - DS is STATE there). The interception's hail line names the pilot
+(`nv_pnames`, `NV_PNAMES`: the eighteen names, where `'KRAG'` stood).
+`rrsim.PILOT_NAMES` is the table's; a Skirmish still flies KRAG.
+
+**THE PORTRAITS**: sixteen new `.face` files beside KRAG's and VANCE's,
+written by `tools/rrfacegen.py` (21.6). **What the cockpit shows is
+unchanged by this wave**: the ART still packs VANCE (own) and KRAG (target)
+and `vid_ptsel` maps every id to the target side, so every enemy wears
+KRAG's face in the well and speaks KRAG's pools. The PILOT STORE that puts
+each pilot's own face and lines in the well is 21.8 - designed and sized,
+not built.
+
+### 21.3 The talks by faction (`RR_ABI` 96)
+
+The station's hail and the parley are FACTION talks
+(`apps/regulus/art/talks/hails.txt`, `parley.txt`; the words the plan's
+2.1-2.7). **A talk's TOPIC is its SPEAKER's** - nobody STORY (2), a station
+HAILS (5), a pilot PARLEY (6) - STN's `st_tdraw` loads it by
+`st_ttop[RRTB_SPK]`, so the talk block needs no new byte; each topic
+numbers its own nodes (`rrtalk.number`), and a talk names its topic with
+`topic NAME` (rrtalk's source; 20.3). They are TWO topics and not one
+because together they are 8,909 bytes, past the window's 8,704 (`RRK_MAX`):
+one topic is copied whole into MODELS when it opens.
+
+**A station** (`STN<f>`): its first three nodes are HAIL1..HAIL3 and its
+fourth REHAIL (asserted, `rrtalk.faction_talks`); OFFER, CLEARED, BYE
+follow. SCR's `nv_tkstn` opens, at the first docking (20.7), node
+`rrtk_fstn[f] + (mix(seed, poi + 1) >> 8) mod 3` - `f` the POI's faction
+(its record's byte 10), the hash the scan templates' (18.9, `nv_texp.mix`),
+so a station always greets with the same one of its three. **The
+RE-HAIL**: C on the hail of a station already greeted this run opens node
+`rrtk_fstn[f] + 3` (`nv_tkreh`), REQUEST DOCKING (`dock`) or LEAVE - so it
+is the faction's voice too, and costs the TEXT part nothing (a template a
+faction did not fit: TEXT is 5,325 of 5,632 bytes). Outside a run C keeps
+the viewfinder's template (18.9's `TPL_HAIL_ID` 1, unchanged). Faction 0's
+stations talk as SCALLYWAGS (`rrfac.talk_tables`).
+
+**A parley** (`PAR<f>`): SCR's `nv_tkpir` opens
+`rrtk_fpar[rrtk_pfac[pilot]]` - the PILOT's faction's parley, so a Klang
+never asks for credits. Which interceptions parley at all is still
+`rrnav.PARLEY` (SCALLYWAGS' fighter and raider rows, about half: 20.8); the
+other factions' parleys are written and reachable the day their rows join
+it. THE KLANG's parley is feast-or-duel in WORDS (its choices are the ops
+that exist: `fight`, `leave`); a feast that heals or a duel with stakes
+needs ops that do not exist yet.
+
+The tables (`RRTK_FTABLES`, generated into `rrtopic.inc`, instantiated in
+SCR): `rrtk_fstn` and `rrtk_fpar` a byte a faction, `rrtk_pfac` a byte a
+pilot id.
+
+**The REFUSED node and the met talks are DRAFTS** (`talks/drafts/`,
+checked by `rrtalk --check`, not shipped): REFUSED needs `ifrep` (0Ah,
+reserved: a faction's standing, Phase 4b); the five player pilots'
+meetings end in `unlock` (35h, reserved: META's `bg_unlocked`), and the
+encounters that open them are REGULUS-PLAN row 22's.
+
+### 21.4 Where a faction shows
+
+The scan's FACTION field and `{FACTION}` (the word), the map's line, the
+station's model, its hail and re-hail, the interceptor's pilot, its name on
+the hail line, its parley. The stations' scan text (template variant 2)
+reads `<NAME> OVER <PARENT>: A STATION OF <FACTION>.`.
+
+### 21.5 Faction AREAS - prepared, not built
+
+The plan's 5.2, pinned here so the wave that builds it has a contract.
+**No per-system storage**: a generated system's areas are a function of its
+seed and its node, recomputed by GEN like everything else in it.
+
+- **The node's factions**: a galaxy node has an OWNER (its sector's holder,
+  `nd['faction']` today) and, on a node whose lanes reach another sector, a
+  SECOND faction - the neighbour sector with the most lanes into it, ties
+  to the lower id (`rrgal`: a `faction2` field of the node context, one
+  byte of the RUN block's node record, `GALVER` 3).
+- **Areas over GEN's zones**: each danger zone (18.4) is the owner's or, on
+  a contested node, the second's - `mix(sysseed, 100 + zone) & 3 == 0`
+  gives the second a zone (about a quarter), and the zone's encounter table
+  is that faction's rows. A station is the owner's unless it stands in the
+  second's zone. THE ORG's stations spread one per system into any
+  non-Klang node whose `mix(sysseed, 7) & 7 == 0` (its megastores), and THE
+  KLANG hold the border nodes of their sector (a node with a lane to
+  another sector).
+- **What a scan tells**: a zone's faction (the scan's FACTION field on a
+  zone marker, the word), a station's (as today), a contested system on
+  the map (the second word after a `/`, at most 10 cells each). A scan
+  never tells standing; the talk does (REFUSED, `ifrep`).
+- **Standing** (`rep`, Phase 4b) moves by faction and spreads by
+  `rrfac.relation`: an ally of the wronged dislikes you by half.
+
+### 21.6 The portraits' source: `tools/rrfacegen.py`
+
+The sixteen faces are DRAWINGS in code - a short function a pilot in the
+24 x 28 space of the 320x200 grid, shapes (ellipses, rectangles, polygons,
+pixel runs) rasterised again at Hercules' 48 x 44 (x2, x44/28: one shape
+on the glass), with a black outline (two pixels on Hercules, whose tones
+are patterns). A frame is the same drawing with its eyes or mouth in
+another state; the BOXES are the union of every state's change. The output
+is rrface's own `.face` format (`--write`; `--check` is the gate that the
+files are the drawings'), committed - nothing generates art in `make`. The
+GROUND is the faction's: its role on mode 0Dh, its ink in its PATTERN on
+CGA (a `grid cga base` patch), its 8x4 pattern (`d`) on Hercules. THE ORG
+are business-suit cyborgs (the owner) on ONE shared base - a chrome
+cranium, a plate and a red lens over a grey face, suit and tie - told
+apart by the tag, the headset, the comb-over and the lanyard; the Klang
+share their ridged brow. `--sheets DIR` writes each pilot's eight frames on
+the three adapters and the 18-up sheet per adapter (x3, and at real size
+with the pixel aspect).
+
+### 21.7 The topic store's ceiling (amends 19.11.2)
+
+The owner (2026-12-08): *"We're going to have a lot of text. The 14kb is
+made up."* The 12KB WATCH was invented. What binds the store: it is ONE
+segment addressed by a word offset a topic (`rr_tsoff`) - **64KB** - and
+`RRI_TOK` is a byte, a bit a topic - **8 topics** - each at most `RRK_MAX`
+(8,704: the window it is copied into). The launch claim's headroom (111KB
+at `RR_ABI` 96) binds after those. rrbudget prints the store against that
+ceiling, FAILS past it, and WATCHes at three quarters of the segment
+(48KB). Today: **13,584 bytes in 6 topics, 51,952 to the ceiling.**
+
+**The next step when text outgrows it** (and no disk read in normal play,
+the owner's rule): keep the store PACKED - the group's LZ4 bytes as they
+came off the disk, which the door already has in hand - and unpack ONE
+topic into the window as `RRSV_TOPIC` copies it (the copy becomes a
+decode: about 1.4x the words a RAM byte at today's ratio, 13,584 -> 9,463
+packed; the cost a few ms an OPEN, not a frame). Past that, a second
+segment of store (the offsets become segment:offset, `RRI_TOK` a word).
+The topic WINDOW stays the per-topic bound, so a topic is split by subject
+before it reaches 8,704 (as HAILS and PARLEY were).
+
+### 21.8 The PILOT STORE - designed, sized, not built
+
+What puts each pilot's own face and lines in the cockpit (13.5.2's *"art
+route"*, the plan's 6.3): a part per ADAPTER of 18 portraits (RFA assets)
+and their line sets, read whole at the first door into an `OP_ZERO` row of
+the launch claim for the run (no disk read in play); VID copies the OWN and
+the TARGET pilot's asset and pools into the ART's two sides in TABLES at
+the mode set and when a new pilot arrives (13.5.2's one event).
+**Measured** (rrface's assets, all 18): **14,088 bytes VGA, 6,391 CGA,
+9,338 Hercules** (the plan estimated 15,120 / 6,624 / 10,480). Not built in
+this wave: the part, the row, the copy in three VIDs and the per-pilot
+pools are a change to the spine, VID and rrface's ART layout that was not
+started rather than half done.
+
+### 21.9 As built: bytes and checks
+
+`REGULUS.O88` 214,471 bytes (209,431 before: +5,040 - the two topics'
+words and the tables, the names, the code). The topic store 13,584 bytes
+(5,541 in four topics before). The TEXT 5,325 of 5,632. Checks:
+`t_regulus_talk` (every faction talk from every start played; the tables
+against the build's `rrtopic.inc` - red arm: a swapped `rrtk_fstn` entry
+goes red; the three hails all met over two galaxies' stations, every
+faction met), `t_regulus_galmod` (six sectors' guest galaxies; the refusal
+seeds re-found), `t_regulus_nav` (`nv_pilots` and `nv_pnames` in the
+assembled NAV), `t_regulus_sim` (the recordings remade at 40),
+`rrtalk --check` (drafts too), `rrfacegen --check`, `rrface --selfcheck`
+(18 pilots).

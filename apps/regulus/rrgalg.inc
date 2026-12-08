@@ -26,7 +26,7 @@ G_DEG       equ GW + 192        ; 32 db: lanes a node has
 G_KEEP      equ GW + 224        ; 32 db: a cell kept; then a node's hops
 G_Q         equ GW + 256        ; 32 db: the hop count's queue
 G_LN        equ GW + 288        ; 64 x 2 db: the lanes, in rrgal's order
-G_CEN       equ GW + 416        ; 4 x (dw x, dw y): the sectors' centres
+                                ; (GW + 416: 16 bytes free since GALVER 2)
 G_N         equ GW + 432        ; db nodes        } run_gal's four bytes,
 G_HOME      equ GW + 433        ; db home         } in this order
 G_REG       equ GW + 434        ; db REGULUS      }
@@ -49,6 +49,9 @@ G_P         equ GW + 460        ; 4 x (dw x, dw y): the points of a test
 G_EX        equ GW + 476        ; dw |Ex|
 G_AX        equ GW + 478        ; dw b - a, x and y
 G_AY        equ GW + 480
+G_CEN       equ GW + 482        ; RG_GSECTORS x (dw x, dw y): the sectors'
+                                ; centres (six since GALVER 2, REGULUS-SPEC 21;
+                                ; rrnav.asm checks them inside run_work)
 %if G_AY + 2 > GW + 512
  %error "rrgalg: the work area passes run_work"
 %endif

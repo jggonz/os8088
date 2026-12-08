@@ -390,10 +390,11 @@ These change what gets built next. The rest can wait for the play test.
     edges as lines made no difference (CGA 0.70-0.75 s, VGA 0.87-1.11 s,
     Hercules 1.06-1.28 s an open); what is left is per-run and per-glyph-row
     cost (SPEC 15.10).
-- **Q54 The topics kept in RAM**: the four text topics are held in a 5KB
-  store (a warning past 12KB) so a page never has to leave the game to
-  read words. Decided provisionally by the manager; keep? (SHIPS Q14; SPEC
-  19.11.2.)
+- ~~**Q54 The topics kept in RAM**~~ - ANSWERED (the owner, 2026-12-08):
+  kept in RAM, no disk read in normal play - *"We're going to have a lot
+  of text. The 14kb is made up."* The invented 12KB warning is gone; the
+  store's real ceiling (one segment, 8 topics) and the next step (a packed
+  store) are SPEC 21.7.
 - **Q55 What turns on the title**: the selected slot's class (an empty
   slot's WREN). Recommended was the slot's unlocked classes in turn. Keep
   the built form? (SHIPS Q5; SPEC 15.9.)
@@ -417,6 +418,20 @@ These change what gets built next. The rest can wait for the play test.
   same models. (SHIPS Q6.)
 - **Q63 The demo inside the title's view**: recorded as an option "we may
   do or not". Still wanted? (SPEC 15.9.4.)
+
+## Factions and pilots (2026-12-08, `RR_ABI` 96)
+
+The factions plan's twelve questions are answered (its section 7). Open
+from building it:
+
+- **Q92 Faction 0's stations talk as SCALLYWAGS** (NOBODY has no talk of
+  its own). A neutral voice, or no station without a faction? (SPEC 21.3.)
+- **Q93 The pilot pick is by the row's SHIP's low bit**: fighters and
+  raiders fly the first pilot, gunships the second. Fine, or by tier? (SPEC
+  21.2.)
+- **Q94 Only SCALLYWAGS' rows parley** (`rrnav.PARLEY`): the other five
+  parleys are written but no interception reaches them. Which factions
+  hail before fighting, and how often? (SPEC 21.3; plan Q9.)
 
 ## Pods and breach
 
