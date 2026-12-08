@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 105         ; the spine refuses a module built with another
+RR_ABI          equ 106         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -363,7 +363,11 @@ RR_ABI          equ 105         ; the spine refuses a module built with another
                                 ; it), a POI's byte 10 its area's faction, the
                                 ; RUN block's node record tier | sec2 << 4,
                                 ; primary | sec1 << 3 | froll << 6
-                                ; 105 (built as 103): THE SAVE'S PLACE AND THE SYSTEM'S PODS
+                                ; 105: THINGS AS TALK RESOURCES (20.13.1):
+                                ; parts, weapons, utilities granted as a
+                                ; purchase lands, ROOM (07h, was IFROOM: a
+                                ; resource and an amount), LEFT BEHIND said
+                                ; 106 (built as 103): THE SAVE'S PLACE AND THE SYSTEM'S PODS
                                 ; (REGULUS-SPEC 18.22.1, 19.10.5, 19.18.10):
                                 ; no save at NEW RUN (RRRNF_SAVE, RRRNF_FRESH;
                                 ; RRDF_VHOLD retired), the launch's writes the

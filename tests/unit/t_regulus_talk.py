@@ -23,6 +23,8 @@ Host only:
     reader is exact, not lenient); a choice's condition dropped lets a
     broke player pay.
 """
+import contextlib
+import io
 import os
 import sys
 
@@ -239,6 +241,73 @@ def main():
                       + pn[pr]["choices"][1:])
     c, tr = R.play(pr, [1], R.ctx_new(credits=100, v=[300, 0]), nodes=nodes2, topic="PARLEY")
     check(tr[1] == ("take", 1), "red arm: the condition dropped, the broke player pays")
+    # THINGS AS RESOURCES (REGULUS-SPEC 20.13.1): a mission's pay written,
+    # compiled and read back, then PLAYED - a rack weapon granted as an
+    # instance with its first rack, a part bare, a give that does not fit
+    # SAID on the next node; --check passes it, and refuses the ending give
+    # without its room
+    import tempfile
+    src = "\n".join((
+        "talk GRANTT", "node OFFER", "text WELL FLOWN. TAKE YOUR PAY.",
+        "choice TAKE THE LURCHER -> PAID",
+        "choice TAKE THE PLATING : give PLATING 2 -> SAID",
+        "choice BEG : need SHIELD_MK2 1; give CR 50 -> SAID",
+        "choice NO THANKS -> END",
+        "node PAID", "text IT IS YOURS.", "choice ON YOUR WAY : room LURCHER 1; give LURCHER 1; leave -> END",
+        "choice LEAVE IT -> END",
+        "node SAID", "text LOADED.", "choice BYE -> END", ""))
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
+        f.write(src)
+    try:
+        gt = R.load(f.name)
+        R.check(gt, quiet=True)
+        ids = R.number(gt)
+        gn = {ids[("GRANTT", nd["name"])]: R.read_node(bytes(R.node_bytes(gt[0], nd, ids)), 0)
+              for nd in gt[0]["nodes"]}
+        bad = [dict(t, nodes=[dict(nd, choices=[dict(c, ops=[o for o in c["ops"] if o[0] != "room"])
+                                                for c in nd["choices"]]) for nd in t["nodes"]])
+               for t in gt]
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                R.check(bad, quiet=True)
+            check(False, "red arm: an ending give without its room passed --check")
+        except SystemExit:
+            check("without its room" in out.getvalue(), "red arm: the ending give refused: %s"
+                  % out.getvalue().strip())
+    finally:
+        os.unlink(f.name)
+    LU, PL, SH = (R.RES[x][0] for x in ("LURCHER", "PLATING", "SHIELD_MK2"))
+    AR = RS.I_ARMOURY
+    first = RS.first_rack(LU)
+    c, tr = R.play(0, [1, 1], R.ctx_new(hold=[(RS.I_ORE, 3)]), nodes=gn)
+    eq((c["outcome"], c["hold"][:2], c["arm"][0]), ("leave", [(RS.I_ORE, 3), (AR, 1)],
+                                                     (RS.ITEMS[LU]["part"], 0, 0, first)),
+       "the LURCHER granted as a purchase lands: an instance with its first rack")
+    eq(R.have(c, LU), 1, "...and counted as a LURCHER")
+    c, tr = R.play(0, [1, 1], R.ctx_new(arm=[(1, 0, 0, 0)] * RS.ARMOURY_N), nodes=gn)
+    eq(tr[-1], ("grey", 1, "HOLD FULL"), "the armoury full: the LURCHER's room greyed, HOLD FULL")
+    c, tr = R.play(0, [2], R.ctx_new(mask=3, hold=[(RS.I_ORE, 3)]), nodes=gn)
+    eq((tr[-1], [x for x in c["hold"] if x[1]], c["left"]),
+       (("left", R.LEFT), [(RS.I_ORE, 3), (PL, 1)], 1),
+       "two PLATING into one free cell: one landed, one LEFT BEHIND and said")
+    c, tr = R.play(0, [2], R.ctx_new(), nodes=gn)
+    eq((tr[-1], R.have(c, PL)), (("node", 2), 2), "two PLATING with room: both bare, nothing said")
+    c, tr = R.play(0, [3], R.ctx_new(), nodes=gn)
+    eq(tr[1], ("grey", 3, "NEED 1 SHIELD MK2"), "no shield aboard: BEG greyed, NEED 1 SHIELD MK2")
+    sh_inst = R.ctx_new(hold=[(AR + 5, 1)], arm=[RS.ARM_EMPTY] * 5 + [(RS.ARM_PART | RS.ITEMS[SH]["part"], 2, 0, 0)]
+                        + [RS.ARM_EMPTY] * 2)
+    c, tr = R.play(0, [3], sh_inst, nodes=gn)
+    eq((c["credits"], R.have(c, SH), c["arm"][5], c["hold"][0]), (50, 0, RS.ARM_EMPTY, (0, 0)),
+       "an upgraded SHIELD MK2 instance counts, is taken, and its entry freed")
+    # red arm: a hold_give that forgets the rack grants a bare LURCHER
+    real = RS.first_rack
+    RS.first_rack = lambda it: 0
+    try:
+        c, tr = R.play(0, [1, 1], R.ctx_new(hold=[(RS.I_ORE, 3)]), nodes=gn)
+    finally:
+        RS.first_rack = real
+    check(c["hold"][1] != (AR, 1), "red arm: a grant without its rack is seen")
     done("t_regulus_talk")
 
 
