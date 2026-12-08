@@ -242,6 +242,7 @@ sh_pgone:
 ; sh_pplace - every row's place, scale and length into its cache, as not
 ; drawn (sh_band reads the rectangles; sh_line draws every cell)
 sh_pplace:
+    mov byte [sh_lplc], 1
     mov si, [sh_page]
     lodsw
     mov [sh_psel], ax
@@ -283,6 +284,7 @@ sh_pplace:
     jmp short .l
 .x:
     mov [sh_pend], bx               ; (the cache's last entry + 1)
+    mov byte [sh_lplc], 0
     ret
 
 ; sh_band - rows AX..DX-1, the whole width: black, but for the rows'
@@ -345,22 +347,7 @@ sh_band:
     mov dx, [sh_cells]              ; DX = the cells right of it
     sub dx, ax
     sub dx, [bx + SHC_X]
-    jg .c3
-    xor dx, dx
-.c3:
-    cmp byte [sh_fpl], 0            ; (15.10) left AND right in one pass of
-    jne .c4                         ; sh_fill's stores (.q) when both are
-    cmp word [bx + SHC_X], 0        ; there: the scanlines walked once
-    je .c4
-    or dx, dx
-    jz .c4
-    cmp byte [sh_bpc], 1            ; (card bytes: the row's, then the right's)
-    je .c5
-    shl ax, 1
-    shl dx, 1
-.c5:
-    mov [sh_f2s], ax
-    mov [sh_f2n], dx
+    jg .c4
     xor dx, dx
 .c4:
     push dx                         ; (the right's cells, if still to do)
@@ -373,7 +360,6 @@ sh_band:
     pop cx
     pop bx
     pop bx
-    mov word [sh_f2n], 0
     mov dx, [sh_cells]
     sub dx, bx
     mov ax, [sh_by]
@@ -445,6 +431,13 @@ sh_lrow:
     call sh_lstr
     jmp short .n
 .fn:
+    cmp byte [sh_lplc], 0           ; (15.10: sh_pplace wants a grid row's
+    je .f1                          ; place only - its cells are NR_COLS)
+    test byte [bx + SHR_K], SHK_GRID
+    jz .f1
+    add di, NR_COLS
+    jmp short .n
+.f1:
     call [bx + SHR_T]
 .n:
     pop bx
@@ -1034,14 +1027,6 @@ sh_fill:
     rep stosw
     adc cx, cx
     rep stosb
-    mov cx, [sh_f2n]                ; (sh_band's right of a row: the same
-    jcxz .qr                        ; scanline)
-    add di, [sh_f2s]
-    shr cx, 1
-    rep stosw
-    adc cx, cx
-    rep stosb
-.qr:
     ret
 .z:                                 ; (stored, not copied: no source read)
     mov di, [sh_wdi]
@@ -1671,13 +1656,20 @@ sh_wsrs:
     cmp bx, [sh_rn]
     jae .x
     mov di, bx                      ; DI = its first cell, AH its colours,
-    call .k                         ; DL 1 while it is blanks only
-    mov ah, al
+    call .k                         ; DL 1 while it is blanks only, CH an
+    mov ah, al                      ; attribute of those colours
     mov dl, dh
+    mov ch, [si + bx]
 .e:
     inc bx
     cmp bx, [sh_rn]
     jae .w
+    mov al, [si + bx]               ; (that attribute, not blanks only: in)
+    cmp al, ch
+    jne .e0
+    or dl, dl
+    jz .e
+.e0:
     call .k
     cmp al, ah
     jne .d
@@ -1694,6 +1686,7 @@ sh_wsrs:
     jz .w
     mov ah, al
     mov dl, 0
+    mov ch, [si + bx]
     jmp short .e
 .w:
     mov al, bl
