@@ -1094,6 +1094,7 @@ st_run:
     mul ah
     add ax, stn_classes
     mov si, ax
+    RR_JROW                     ; (15.10: the run's jump tank, CROWNS level)
     mov [st_cls], si
     mov ax, [si + STNC_MASK]
     mov [st_mask], ax

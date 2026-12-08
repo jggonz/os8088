@@ -1812,7 +1812,10 @@ RRRN_CREDITS    equ 66          ; dd the run's bank (at most 9,999,999)
 RRRN_BG         equ 70          ; db the background
 RRRN_INTRO      equ 71          ; db 0 done, 1 the tutorial due, 2 the story
 RRRN_HOLD       equ 72          ; 64: 32 cells x (db item, db count)
-RRRN_PERKS      equ 136         ; 4 (reserved, 0)
+RRRN_PERKS      equ 136         ; 4 (RR_ABI 89, 15.10): the PERKS picked
+                                ;   (3, a perk's number + 1, 0 none), then
+                                ;   the JUMP TANK's CROWNS level (0..4:
+                                ;   RR_JTANK)
 RRRN_LOOT       equ 140         ; 64: 16 x (db node, item, count, flags)
 RRRN_STNS       equ 204         ; 24: THE STATIONS' RUN RECORDS (RR_ABI 83,
                                 ; REGULUS-SPEC 19.18.10; rrstnrec.inc): 12 x
@@ -2030,6 +2033,58 @@ RR_MOD_BSS equ (%1)
     RR_SVC RRSV_SNDPOLL
     pop ax
 %%no:
+%endmacro
+
+; RR_JTANK - (REGULUS-SPEC 15.10, rrship.jtank_of) AL = a class's jump tank:
+; + 10 a CROWNS level, the level the byte %1 (the run's run_perks[3]; at most
+; 4, a hostile byte fenced), at most 255. Clobbers DX
+%macro RR_JTANK 1
+    mov dl, %1
+    cmp dl, 4
+    jbe %%l
+    mov dl, 4
+%%l:
+    mov dh, dl
+    shl dl, 1
+    shl dl, 1
+    add dl, dh
+    shl dl, 1
+    add al, dl
+    jnc %%x
+    mov al, 255
+%%x:
+%endmacro
+
+; RR_JROW - (15.10) STN's class row: SI -> its row of stn_classes ->
+; SI -> a copy of it whose STNC_JTANK is the run's (RR_JTANK) - the row
+; kept in the code (one row, made at every station's open: the table itself
+; is never written, so a station opened twice adds the level once).
+; Keeps all but SI and the flags
+%macro RR_JROW 0
+    jmp short %%go
+%%row: times STNC_SIZE db 0
+%%go:
+    push ax
+    push cx
+    push dx
+    push di
+    push es
+    push ds
+    pop es
+    mov di, %%row
+    mov cx, STNC_SIZE
+    cld
+    rep movsb
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [%%row + STNC_JTANK]
+    RR_JTANK [es:RRST_RUN + RRRN_PERKS + 3]
+    mov [%%row + STNC_JTANK], al
+    mov si, %%row
+    pop es
+    pop di
+    pop dx
+    pop cx
+    pop ax
 %endmacro
 
 %endif

@@ -252,8 +252,7 @@ nv_tanks:
     xor bh, bh
     shl bx, 1
     mov ax, [es:nv_ftank + bx]  ; AL = the jump tank, AH = the subspace's
-    mov dl, [RN + RRRN_PERKS + 3] ; (15.10) + the CROWNS tank: 10 a level
-    call nv_jlev                ; (rrship.jtank_of)
+    RR_JTANK [RN + RRRN_PERKS + 3] ; (15.10) + the CROWNS level's 10 each
     mov [NV + NVB_JCAP], ax     ; (and NVB_SCAP)
     shr bx, 1
     cmp byte [RN + RRRN_SHIP + RRSH_SET], 1
@@ -274,25 +273,6 @@ nv_tanks:
     mov al, [RN + RRRN_GAL + 1] ; the home node
     mov [NV + NVB_HNODE], al
     or byte [NV + NVB_FLAGS], NVF_FUEL
-.x:
-    ret
-
-; nv_jlev - (15.10) AL = a class's jump tank, DL = the run's CROWNS level
-; (run_perks[3]): AL + 10 a level (at most 4: a hostile byte), at most 255
-; (rrship.jtank_of). Keeps all but AL, DX
-nv_jlev:
-    cmp dl, 4
-    jbe .l
-    mov dl, 4
-.l:
-    mov dh, dl
-    shl dl, 1
-    shl dl, 1
-    add dl, dh
-    shl dl, 1
-    add al, dl
-    jnc .x
-    mov al, 255
 .x:
     ret
 

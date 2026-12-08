@@ -191,10 +191,11 @@ def one(ad, SH):
         rows, _c = TT.page_rows(ad, 1, S.SW_EMPTY, None)
         RT.compare(m, p, ad, fnt, dict(n=1, why=S.SW_EMPTY, rec=None), ad, "A the title again")
         # B. a KILLED slot with CROWNS
-        put_records(m, p, {1: later_record()})
+        rec = later_record()
+        put_records(m, p, {1: rec})
         key(p, "Digit1")
         key(p, "Enter", 12)
-        st = N.first(dict(LATER), cls=1, seed=seed())
+        st = N.first(dict(S.load_slot(rec, 1)[1]["meta"]), cls=1, seed=seed())
         wk = Walk(m, p, ad, fnt, st, ad + "-B")
         wk.look("00 SHIPS")
         wk.keys("down", "down", "down", "enter", "esc", "enter", "enter",  # MASTIFF bought
