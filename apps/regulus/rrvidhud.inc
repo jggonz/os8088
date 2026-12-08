@@ -55,6 +55,7 @@ RPC_D2      equ 6                   ;   dw a dot's y, bit 15 = from behind
 RPC_ROW     equ 8                   ;   dw the card offset of its row y, column 0
 RPC_KC      equ 10                  ;   dw (the scanner: z)
 RPC_TEXT    equ 10                  ;   the characters on the card (a field)
+RPC_KS      equ 12                  ;   db (the scanner: RRSIF_POD, RR_ABI 95)
 VIV_X       equ RRSI_SIZE + RRSI_NOTESZ ; vid_iv: the block, the NOTE, then RRSX
 VIV_N       equ VIV_X + RRSX_SIZE   ; ...what is compared and copied
 VIV_DV      equ VIV_N               ; ...and what VID derives (dw the HIT lamp,
@@ -850,7 +851,7 @@ vid_ptgt:
 ; a page (13.3). On this page's caches
 vid_contact:
     mov al, [vid_iv + RRSI_FLAGS]
-    and al, RRSIF_NOTGT | RRSIF_LOCAL | RRSIF_FIELD
+    and al, RRSIF_NOTGT | RRSIF_LOCAL | RRSIF_FIELD | RRSIF_POD
     or al, ah
     cmp al, [vid_ckey]
     je vid_aim.x
@@ -1320,6 +1321,9 @@ vid_ktext:
     mov al, 0FFh                    ; no target: '-------', or the contact's
     test byte [vid_iv + RRSI_FLAGS], RRSIF_LOCAL | RRSIF_FIELD  ; name
     jz .key                         ; (13.5.1, RR_ABI 22): 'DEBRIS', a
+    mov al, 0FCh                    ; ('POD', RR_ABI 95)
+    test byte [vid_iv + RRSI_FLAGS], RRSIF_POD
+    jnz .key
     mov al, 0FDh                    ; constant; a local object's from the
     test byte [vid_iv + RRSI_FLAGS], RRSIF_FIELD    ; block (RRSX_LNAME),
     jnz .key                        ; FORMATTED each look - vid_text draws
@@ -1499,6 +1503,9 @@ vid_format:
     je .c8
     mov si, vid_s_debris            ; 0FDh: a debris field
     cmp al, 0FDh
+    je .c7
+    mov si, vid_s_pod               ; 0FCh: a cargo pod (RR_ABI 95)
+    cmp al, 0FCh
     je .c7
     cmp al, RRMDL_COUNT
     jb .nm7
@@ -2150,6 +2157,10 @@ vid_kscan:
     mov dx, ax
     jmp .have
 .t:
+    mov al, [vid_iv + RRSI_FLAGS]   ; (RR_ABI 95) a POD's blip is its own: the
+    and al, RRSIF_POD               ; style is in the raw key (a kill's pod
+    cmp al, [bx + RPC_KS]           ; and its field share a place)
+    jne .ch
     mov ax, [vid_iv + RRSI_POS]
     cmp ax, [bx + RPC_KA]
     jne .ch
@@ -2162,6 +2173,9 @@ vid_kscan:
     clc
     ret
 .ch:
+    mov al, [vid_iv + RRSI_FLAGS]
+    and al, RRSIF_POD
+    mov [bx + RPC_KS], al
     mov ax, [vid_iv + RRSI_POS]
     mov [bx + RPC_KA], ax
     mov ax, [vid_iv + RRSI_POS + 2]
@@ -2176,6 +2190,11 @@ vid_kscan:
     add di, 8
     mov dh, 80h
 .f:
+    test byte [vid_iv + RRSI_FLAGS], RRSIF_POD
+    jz .f1                          ; a POD's: its own two, after the enemy's
+    add di, 16                      ; (bit 14 of the display key)
+    or dh, 40h
+.f1:
     mov [vid_spr], di
     mov [vid_sty], dx
     xor ax, ax
@@ -2237,7 +2256,7 @@ vid_kscan:
     je .nn
     mov [vid_npx], ax
     mov ax, [bx + RPC_D2]
-    and ah, 7Fh
+    and ah, 3Fh
     mov [vid_ndy], ax
     call vid_dmask
 .nn:
@@ -2254,7 +2273,11 @@ vid_kscan:
     jz .of
     add si, 8
 .of:
-    and ah, 7Fh
+    test ah, 40h
+    jz .og
+    add si, 16
+.og:
+    and ah, 3Fh
     mov cl, [si]
     call vid_dbox
 .nb:
@@ -2844,6 +2867,7 @@ vid_c20:    dw 20
 vid_c200:   dw 200
 vid_s_none: db '-------'
 vid_s_debris: db 'DEBRIS '         ; (7 cells, as vid_s_none: 13.5.1)
+vid_s_pod:  db 'POD    '
 vid_names:  db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'STATION'
             db 'WREN   ', 'PILGRIM', 'ATLAS  ', 'LANTERN', 'MAGPIE '
             db 'CUTTER ', 'PICKET ', 'FRIGATE'  ; (RRP_SHIP0 up, RR_ABI 58)

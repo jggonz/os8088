@@ -2829,6 +2829,9 @@ STN_NUM = dict(
 YARD_WORD = b'YARDS'
 
 
+assert YARD_WORD == b'YARDS'          # (STN's st_s_yards, NAV's nv_s_yards)
+
+
 def is_yard(name):
     n = name.encode('latin-1') if isinstance(name, str) else bytes(name)
     return n[:len(YARD_WORD)] == YARD_WORD
@@ -3407,7 +3410,7 @@ def stn_title(v, st, form='lo'):
     w = VIEW_TEXT[form]['title']
     c = CLASSES[v['cls']]
     used, cap = hold_counts(v['hold'], c['mask'], v['ship']['hdmg'])
-    left = ' ' + st['name']
+    left = ' ' + st['name'] + (' RECYCLER' if st.get('yard') else '')   # (19.18.12)
     right = '%d/%d %dT ' % (used, cap, hold_mass(v['hold']))
     return left + right.rjust(w - len(left))
 
@@ -3975,7 +3978,8 @@ def emit_stn(outdir):
                     ('VARY', STN_NUM['vary']), ('SELL', STN_NUM['sell']), ('GOODS', STN_NUM['goods']),
                     ('PIRATE', STN_NUM['pirate']), ('IW0', STN_IW0), ('IU0', STN_IU0),
                     ('STOCKN', STOCK_N), ('NOPOI', NO_POI), ('KSTATION', N_.K_STATION),
-                    ('MREFINERY', G_.M_REFINERY), ('TIERMAX', TIER_MAX)):
+                    ('MREFINERY', G_.M_REFINERY), ('TIERMAX', TIER_MAX),
+                    ('YARD', STN_NUM['yard']), ('ISCRAP', I_SCRAP)):
         L.append('STN_N%s equ %d' % (nm, val))
     L.append('stn_level: db %s' % ', '.join(str(x) for x in STN_NUM['level']))
     L.append('stn_jstock: db %s' % ', '.join(str(x) for x in STN_NUM['jstock']))
@@ -4179,6 +4183,13 @@ def emit_load(outdir):
          'rl_kdrop: db %s' % ', '.join(str(enemy_fit(e, t)[n][0]) for e in range(len(S.SHIP_NAMES))
                                        for t in range(8) for n in range(2)),
          'rl_cmask: dd %s' % ', '.join('0x%08X' % c['mask'] for c in CLASSES),
+         # (RR_SIMVER 39, 12.10.9) SALVAGE: a class's bonus and stock utilities,
+         # GLEANER's id and bonus, a load's rule, the SCRAP item
+         'rl_csalv: db %s' % ', '.join(str(c['salvage']) for c in CLASSES),
+         'rl_cutil: db %s' % ', '.join('%d, %d' % tuple(c['util']) for c in CLASSES),
+         'RL_GLEANER equ %d' % U_GLEANER, 'RL_GLNB equ %d' % UTILITIES[U_GLEANER]['terms']['salvage'],
+         'RL_UEMPTY equ %d' % U_EMPTY, 'RL_SALVSH equ %d' % SALV_SH, 'RL_SALVB0 equ %d' % SALV_BIT0,
+         'RL_ISCRAP equ %d' % I_SCRAP,
          'rl_ilab: db %s' % ', '.join(', '.join(str(c) for c in ('   ' if it is None else it['label']).encode())
                                      for it in ITEMS)]
     assert all(weapon_item(w) == STN_IW0 + w for w in range(1, W_N) if WEAPONS[w]['form'] != WT_AUTO)

@@ -274,6 +274,9 @@ SCV SC_uprev, 2                     ; each utility slot's utim, the same
 SCV SC_jc, 1                        ; the jammed runner's choice (RRUN_*)
 SCV SC_unote, 1                     ; the utility NOTE held, and the frames
 SCV SC_unoten, 1                    ; left to hold it
+%if FTH_N != 2
+ %error "rrflt: the pod contact (fl_frame) reads things 0 and 1"
+%endif
 %if FTH_N != RRSA_MAX
  %error "rrsim's thing table and SCENE's RRSA record disagree"
 %endif
@@ -931,6 +934,7 @@ fl_plink:
     mov dl, FEVT_PICK
     call fl_evput
 .pod:
+    call fl_slink
     pop ax
     or ah, ah
     jz .x
@@ -941,6 +945,60 @@ fl_plink:
     jc .x
     mov dl, FEVT_POD
     call fl_evput
+.x:
+    ret
+
+; fl_slink - A SALVAGE (RR_SIMVER 39, REGULUS-SPEC 12.10.9): the link's
+; RRSL_SALV (SCR's: a debris FIELD thing + 1 a load was taken from) - rrsim
+; salvage(): its loads taken + 1, its animation SALV_ANIM steps, the last
+; load clears TF_SALV - EVT_SALVAGE (0, 14 | n << 8). DS = STATE, ES = ours.
+; Clobbers AX BX CX DX SI
+fl_slink:
+    push es
+    mov es, [es:rr_ctx + RRC_SCENE]
+    xor al, al
+    xchg al, [es:RRSL + RRSL_SALV]
+    pop es
+    dec al                          ; (none: 0FFh)
+    cmp al, FTH_N
+    jae .x
+    mov dh, al
+    mov ah, FST_SIZE
+    mul ah
+    add ax, FS_thing
+    mov si, ax
+    cmp byte [si + FST_tkind], FTK_FIELD
+    jne .x
+    mov al, [si + FST_tflags]
+    test al, FTF_SALV
+    jz .x
+    mov ah, al                      ; the loads taken + 1, SALV_ANIM steps
+    and ah, FTF_LOADS
+    add ah, 8
+    and al, ~(FTF_LOADS | FTF_ANIM) & 0FFh
+    or al, ah
+    or al, FSALV_ANIM << 5
+    mov cl, 3                       ; ...and the last load clears TF_SALV:
+    shr ah, cl                      ; salv_loads = 1 + (trad >= 10) + tseed's
+    mov cl, 1                       ; bit 14
+    cmp byte [si + FST_trad], 10
+    jb .l1
+    inc cx
+.l1:
+    test byte [si + FST_tseed + 1], 40h
+    jz .l2
+    inc cx
+.l2:
+    cmp ah, cl
+    jb .l3
+    and al, ~FTF_SALV & 0FFh
+.l3:
+    mov [si + FST_tflags], al
+    mov bl, 1
+    call fl_evroom
+    jc .x
+    mov dl, FEVT_SALVAGE
+    jmp fl_evput
 .x:
     ret
 
@@ -2363,6 +2421,16 @@ fl_things:
     mov ax, bp
     cmp al, 0FFh
     je .n
+    test byte [si + FST_tflags], FTF_ANIM   ; (RR_SIMVER 39) a salvage's
+    jz .a1                          ; animation, a step every 8th tick; at
+    test byte [FS_tick], 7          ; its end an EXHAUSTED field is consumed
+    jnz .a1
+    sub byte [si + FST_tflags], 20h
+    test byte [si + FST_tflags], FTF_ANIM | FTF_SALV
+    jnz .a1
+    call fl_tdrop
+    jmp .l
+.a1:
     mov ax, [FS_pspeed]             ; still in the world: T.z -= pspeed
     cwd
     sub [si + FST_T + 6], ax
@@ -5890,13 +5958,21 @@ fl_frame:
     mov cx, (RRSI_FAR + 2 - RRSI_ESHIELD) / 2   ; RANGE, POS, FAR
     cld
     rep stosw
-    ; THE CONTACT with no enemy (13.5.1): the area's LOCAL OBJECT (RR_ABI
-    ; 19), else a debris FIELD, thing 0 (RR_ABI 22), in the enemy's units -
+    ; THE CONTACT with no enemy (13.5.1): a CARGO POD (RR_ABI 95), else the
+    ; area's LOCAL OBJECT (RR_ABI 19), else a debris FIELD, thing 0 (RR_ABI
+    ; 22), in the enemy's units -
     ; VID's RNG and the scanner's dot read it as they read the enemy's. One
     ; copy off SI: both records keep their range 11 bytes after the place
 %if FS_lrange - FS_L != FST_trange - FST_T
  %error "the local object's and a thing's range: one offset from the place"
 %endif
+    mov al, RRSIF_FIELD | RRSIF_POD ; (RR_ABI 95) a CARGO POD first - either
+    mov si, FS_thing + FST_T        ; thing (a kill's is thing 1) - before the
+    cmp byte [si - FST_T + FST_tkind], FTK_POD  ; local object: the one
+    je .lo                          ; contact that is lost if it is left
+    mov si, FS_thing + FST_SIZE + FST_T
+    cmp byte [si - FST_T + FST_tkind], FTK_POD
+    je .lo
     mov si, FS_L
     mov al, RRSIF_LOCAL
     cmp byte [FS_lkind], 0
@@ -7513,6 +7589,11 @@ fl_fthings:
     call fl_fdfield
 .nx:
     pop si
+    test byte [si + FST_tflags], FTF_ANIM   ; (RR_SIMVER 39) a salvage's
+    jz .n                           ; pieces into the hatch
+    push si
+    call fl_fsalv
+    pop si
 .n:
     add si, FST_SIZE
     cmp si, FS_thing + FTH_N * FST_SIZE
@@ -7539,6 +7620,121 @@ fl_fthings:
     mov byte [SC_pdie], 1
 .x:
     ret
+
+; fl_fsalv - rrsim fx_salv() (RR_SIMVER 39, REGULUS-SPEC 12.10.9): the field
+; at SI's salvage animation - SALV_NP pieces from the view's edges into the
+; HATCH (vw / 2, vh - 1), in view pixels (no projection): e = (SALV_ANIM -
+; steps) x 8 + (tick & 7); piece i from fl_ssrc[((tseed >> 2) + 3i) & 7], f =
+; (2e + 8i) & 31, its head S + ((H - S) f) SAR 5, its tail at max(0, f -
+; SALV_TAIL). Lines, refused past the packet's 8. DI -> the next line
+fl_fsalv:
+    mov al, [si + FST_tflags]
+    mov cl, 5
+    shr al, cl
+    mov ah, FSALV_ANIM
+    sub ah, al
+    mov al, ah
+    mov cl, 3
+    shl al, cl
+    mov ah, [FS_tick]
+    and ah, 7
+    add al, ah
+    shl al, 1                       ; 2e (its low five bits are what count)
+    mov [SC_fa], al
+    mov ax, [si + FST_tseed]
+    shr ax, 1
+    shr ax, 1
+    mov [SC_fsd], ax
+    mov word [SC_fi], 0
+.p:
+    cmp word [SC_nl], RRSC_MAXLINE  ; (the packet full: nothing more drawn)
+    jae .x
+    mov bx, [SC_fi]                 ; the start: k = ((tseed >> 2) + 3i) & 7
+    mov ax, bx
+    shl bx, 1
+    add bx, ax
+    add bx, [SC_fsd]
+    and bx, 7
+    mov bl, [cs:fl_ssrc + bx]
+    mov bh, bl                      ; BL = x's selector, BH = y's
+    and bl, 15
+    mov cl, 4
+    shr bh, cl
+    mov ax, [SC_vw]                 ; x: 0, vw/4, vw/2, vw - vw/4, vw - 1
+    mov dx, ax
+    shr dx, 1
+    shr dx, 1                       ; DX = vw / 4
+    xor cx, cx
+    cmp bl, 1
+    jb .x0
+    mov cx, dx
+    je .x0
+    mov cx, ax
+    shr cx, 1
+    cmp bl, 3
+    jb .x0
+    mov cx, ax
+    sub cx, dx
+    cmp bl, 3
+    je .x0
+    mov cx, ax
+    dec cx
+.x0:
+    mov [SC_fhx], cx                ; SC_fhx = sx
+    mov ax, [SC_vh]                 ; y: 0, vh/4, vh/2
+    xor cx, cx
+    shr ax, 1
+    cmp bh, 1
+    jb .y0
+    mov cx, ax
+    ja .y0
+    shr cx, 1
+.y0:
+    mov [SC_fhy], cx                ; SC_fhy = sy
+    mov al, [SC_fi]                 ; f = (2e + 8i) & 31, the tail's max(0, f - 6)
+    mov cl, 3
+    shl al, cl
+    add al, [SC_fa]
+    and ax, 31
+    mov [SC_fkk], ax
+    sub ax, FSALV_TAIL
+    jge .t
+    xor ax, ax
+.t:
+    call .pt
+    mov [SC_tx], ax
+    mov [SC_ty], bx
+    mov ax, [SC_fkk]
+    call .pt
+    mov cx, FINK_SALV
+    call fl_bline
+    inc word [SC_fi]
+    cmp word [SC_fi], FSALV_NP
+    jb .p
+.x:
+    ret
+.pt:                                ; AX = f -> (AX, BX) = S + ((H - S) f) SAR 5
+    mov bp, ax
+    mov ax, [SC_vw]
+    shr ax, 1
+    sub ax, [SC_fhx]
+    imul bp
+    mov cl, 5
+    sar ax, cl
+    add ax, [SC_fhx]
+    push ax
+    mov ax, [SC_vh]
+    dec ax
+    sub ax, [SC_fhy]
+    imul bp
+    mov cl, 5
+    sar ax, cl
+    add ax, [SC_fhy]
+    mov bx, ax
+    pop ax
+    ret
+fl_ssrc:    db FSALV_SRC0, FSALV_SRC1, FSALV_SRC2, FSALV_SRC3
+            db FSALV_SRC4, FSALV_SRC5, FSALV_SRC6, FSALV_SRC7
 
 ; fl_fxsc - rrsim fx_scale(): the centre SC_fc projected and at least
 ; FX_ZMIN ahead (else CF = 1) -> SC_fcx, SC_fcy, SC_fkx = (fx << 6) / z,

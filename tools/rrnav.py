@@ -2019,6 +2019,8 @@ RF_NOJFUEL, RF_NOSFUEL, RF_SDRY = 15, 16, 17   # F1 (17.8.1, 18.20.1): a lane wi
 #                                 the jump tank short of LANE_FUEL; a jump past the
 #                                 subspace tank (not to a station); the tank ran dry
 RF_TEXT += ['NO JUMP FUEL', 'NO SUB FUEL', 'SUB FUEL EMPTY']
+RF_SALVAGED = 18                # a debris field's load into the hold (RR_SIMVER 39,
+RF_TEXT += ['SCRAP SALVAGED']   # REGULUS-SPEC 12.10.9): SCR's; HOLD FULL its refusal
 assert all(len(t) <= 20 for t in RF_TEXT) and len(RF_TEXT) <= 0x20   # (NAV's note keys: a refusal's is its number, under INTERCEPTED's 0020h)
 RF_NOCHART = 8                  # the galaxy map's (G5, REGULUS-SPEC 18.19): G outside a
 #                                 run; a lane chosen at a gate (G6 flies it)
@@ -3106,6 +3108,7 @@ def emit_tick():
           ('NVRF_NOCHART', RF_NOCHART), ('NVRF_NOHOLD', RF_NOHOLD),
           ('NVRF_CONTACT', RF_CONTACT), ('NVRF_TAKEN', RF_TAKEN),
           ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH), ('NVRF_NOHELP', RF_NOHELP),
+          ('NVRF_SALVAGED', RF_SALVAGED),
           ('NVRF_NOJFUEL', RF_NOJFUEL),
           ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),
           ('NVF_STRAND', NVF_STRAND), ('NV_LANE_FUEL', LANE_FUEL), ('NV_JREF', _SH.FUEL['jref']), ('NV_JHOME', _SH.FUEL['jhome']),

@@ -6138,10 +6138,11 @@ def emit(outdir):
               'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
               'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE',
               'SPAWN_PARLEY', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE',
-              'EVT_TALK', 'EVT_SALVAGE', 'TF_LOADS', 'TF_ANIM', 'SALV_ANIM', 'SALV_NP',
-              'SALV_TAIL'):
+              'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV'):
         L.append('F%s equ %d' % (k, globals()[k]))
     L.append('FPOD_TRANGE equ %d' % rlen(0, 0, POD_BACK))   # (RR_SIMVER 33)
+    for i, (x, y) in enumerate(SALV_SRC):   # (RR_SIMVER 39) a salvage's starts
+        L.append('FSALV_SRC%d equ %d' % (i, x | y << 4))
     for k in sorted(globals()):         # (RR_SIMVER 31) the utilities' kinds
         if k.startswith('UK_'):
             L.append('F%s equ %d' % (k, globals()[k]))
