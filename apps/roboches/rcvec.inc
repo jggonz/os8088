@@ -33,22 +33,12 @@ INK_DHATCH  equ 3                   ; 75% dark crosshatch (022h / 088h)
 ; preserves: BX, CX, DX, SI, DI, BP, ES
 ; -----------------------------------------------------------------------------
 rcv_begin:
+    call rcv_begin_nc
     push ax
     push cx
     push dx
     push di
     push es
-
-    mov [rcv_sx0], ax
-    mov [rcv_sy0], bx
-    mov [rcv_w], cx
-    mov [rcv_h], dx
-    mov [rcv_y0], si
-    mov ax, si
-    add ax, dx
-    dec ax
-    mov [rcv_y1], ax
-
     push ds
     pop es
     mov di, rc_band
@@ -59,7 +49,6 @@ rcv_begin:
     mov ax, [rcv_paper]
     cld
     rep stosw
-
     pop es
     pop di
     pop dx
@@ -67,8 +56,34 @@ rcv_begin:
     pop ax
     ret
 
+; rcv_begin_nc - rcv_begin without the clear, for a band whose committed bytes
+; are all copied in (the scene cache). Commits the whole width unless the
+; caller narrows [rcv_cb0] (first byte column) / [rcv_cbn] (bytes) after it.
+; preserves: every register
+rcv_begin_nc:
+    push ax
+    mov [rcv_sx0], ax
+    mov [rcv_sy0], bx
+    mov [rcv_w], cx
+    mov [rcv_h], dx
+    mov [rcv_y0], si
+    mov ax, si
+    add ax, dx
+    dec ax
+    mov [rcv_y1], ax
+    mov word [rcv_cb0], 0
+    mov ax, cx
+    add ax, 7
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    mov [rcv_cbn], ax
+    pop ax
+    ret
+
 ; -----------------------------------------------------------------------------
-; rcv_commit - optionally invert band bits (monochrome invert!) and blit once
+; rcv_commit - optionally invert band bits (monochrome invert!) and blit once:
+; columns [rcv_cb0] .. + [rcv_cbn] bytes of every band row
 ; in:  gfx lock held, clip armed
 ; preserves: AX, BX, CX, DX, SI, DI, BP, ES
 ; -----------------------------------------------------------------------------
@@ -82,17 +97,31 @@ rcv_commit:
     push bp
     push es
 
+    mov si, rc_band
+    add si, [rcv_cb0]
     cmp byte [rc_invert], 0
     je .no_inv
-    mov ax, [rcv_h]
-    mov cx, RCV_STRIDE / 2
-    mul cx
-    mov cx, ax
-    mov di, rc_band
+    mov dx, [rcv_h]
+    mov di, si
+.inv_row:
+    mov cx, [rcv_cbn]
+    push di
+    shr cx, 1
+    jz .inv_b
 .inv_lp:
     not word [di]
-    add di, 2
+    inc di
+    inc di
     loop .inv_lp
+.inv_b:
+    test byte [rcv_cbn], 1
+    jz .inv_e
+    not byte [di]
+.inv_e:
+    pop di
+    add di, RCV_STRIDE
+    dec dx
+    jnz .inv_row
 .no_inv:
 
     ; On 4bpp color displays keep crisp White on Black; 1bpp ignores BLIT1_PEN
@@ -102,11 +131,26 @@ rcv_commit:
 
     push ds
     pop es
-    mov si, rc_band
     mov bp, RCV_STRIDE
-    mov ax, [rcv_sx0]
+    mov ax, [rcv_cb0]
+    mov cl, 3
+    shl ax, cl
+    add ax, [rcv_sx0]
     mov bx, [rcv_sy0]
-    mov cx, [rcv_w]
+    mov cx, [rcv_cbn]
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    mov dx, [rcv_cb0]
+    shl dx, 1
+    shl dx, 1
+    shl dx, 1
+    neg dx
+    add dx, [rcv_w]                 ; pixels from the first column to the edge
+    cmp cx, dx
+    jbe .wok
+    mov cx, dx                      ; a band whose width is not whole bytes
+.wok:
     mov dx, [rcv_h]
     call OSAPI_GFX_BLIT1
 
@@ -118,94 +162,6 @@ rcv_commit:
     pop cx
     pop bx
     pop ax
-    ret
-
-; -----------------------------------------------------------------------------
-; rcv_row_off - local band Y (0..63) in AX -> AX = Y * 80 (no mul!)
-; clobbers: AX, DX
-; -----------------------------------------------------------------------------
-rcv_row_off:
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1                       ; * 16
-    mov dx, ax
-    shl ax, 1
-    shl ax, 1                       ; * 64
-    add ax, dx                      ; * 80
-    ret
-
-; -----------------------------------------------------------------------------
-; rcv_pixel - plot one clipped pixel at canvas (AX=x, DX=y) using [rcv_ink]
-; preserves: AX, BX, CX, DX, SI, DI, BP, ES
-; -----------------------------------------------------------------------------
-rcv_pixel:
-    cmp dx, [rcv_y0]
-    jl .ret
-    cmp dx, [rcv_y1]
-    jg .ret
-    test ax, ax
-    js .ret
-    cmp ax, [rcv_w]
-    jge .ret
-
-    push ax
-    push bx
-    push cx
-    push dx
-    push di
-
-    mov bx, ax
-    mov ax, dx
-    sub ax, [rcv_y0]
-    push dx
-    call rcv_row_off
-    mov di, ax
-    mov ax, bx
-    shr ax, 1
-    shr ax, 1
-    shr ax, 1
-    add di, ax
-    add di, rc_band
-
-    mov cl, bl
-    and cl, 7
-    mov ch, 80h
-    shr ch, cl
-
-    pop dx
-    mov al, [rcv_ink]
-    cmp al, INK_WHITE
-    je .set
-    cmp al, INK_BLACK
-    je .clr
-    mov ah, 0AAh
-    cmp al, INK_HATCH
-    je .h_ok
-    mov ah, 022h
-.h_ok:
-    test dl, 1
-    jz .h_r0
-    ror ah, 1
-    cmp al, INK_HATCH
-    je .h_r0
-    ror ah, 1
-.h_r0:
-    test ah, ch
-    jnz .set
-.clr:
-    not ch
-    and [di], ch
-    jmp short .done
-.set:
-    or [di], ch
-.done:
-    pop di
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-.ret:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -225,14 +181,13 @@ rcv_hline:
     push dx
     push si
     push di
-    push es
 
     cmp ax, bx
     jle .ord
     xchg ax, bx
 .ord:
-    cmp bx, 0
-    jl .done
+    test bx, bx
+    js .done
     mov cx, [rcv_w]
     dec cx
     cmp ax, cx
@@ -245,118 +200,71 @@ rcv_hline:
     jle .x2ok
     mov bx, cx
 .x2ok:
-    mov si, ax                      ; SI = clipped x1, BX = clipped x2
-
-    ; Select 8-bit fill pattern into [rcv_pat]
-    mov al, [rcv_ink]
-    cmp al, INK_BLACK
-    jne .not_blk
-    xor cl, cl
-    jmp short .pat_ok
-.not_blk:
-    cmp al, INK_WHITE
-    jne .not_wht
-    mov cl, 0FFh
-    jmp short .pat_ok
-.not_wht:
-    cmp al, INK_HATCH
-    jne .is_dh
-    mov cl, 0AAh
-    test dl, 1
-    jz .pat_ok
-    mov cl, 055h
-    jmp short .pat_ok
-.is_dh:
-    mov cl, 022h
-    test dl, 1
-    jz .pat_ok
-    mov cl, 088h
-.pat_ok:
-    mov [rcv_pat], cl
-
-    ; Row address DI = rc_band + (dx - rcv_y0) * 80
-    mov ax, dx
-    sub ax, [rcv_y0]
-    call rcv_row_off
-    mov di, ax
-    add di, rc_band
-
-    ; Byte indices AX = b1, DX = b2
-    mov ax, si
-    shr ax, 1
-    shr ax, 1
-    shr ax, 1
-    mov dx, bx
-    shr dx, 1
-    shr dx, 1
-    shr dx, 1
-    add di, ax
-    sub dx, ax                      ; DX = b2 - b1 (>= 0)
-    push dx                         ; preserve byte span across mask shifts
-
-    ; Left mask -> CH, Right mask -> [rcv_rmask]
-    mov cx, si
+    ; DI = the row: rc_band + (y - rcv_y0) * 80
+    mov di, dx
+    sub di, [rcv_y0]
+    mov cl, 4
+    shl di, cl
+    mov si, di
+    shl di, 1
+    shl di, 1
+    add di, si
+    ; DL = the ink's pattern for this row's parity
+    mov si, dx
+    and si, 1
+    mov cl, [rcv_ink]
+    xor ch, ch
+    shl cx, 1
+    add si, cx
+    mov dl, [rcv_pat_tab + si]
+    ; masks: CH = left (FFh >> x1&7), DH = right (80h sar x2&7)
+    mov cl, al
     and cl, 7
     mov ch, 0FFh
     shr ch, cl
-
     mov cl, bl
     and cl, 7
-    mov ah, 7
-    sub ah, cl
-    mov cl, ah
-    mov bl, 0FFh
-    shl bl, cl
-    mov [rcv_rmask], bl
-
-    pop dx                          ; DX = b2 - b1
-    mov bl, [rcv_pat]
-
-    test dx, dx
+    mov dh, 80h
+    sar dh, cl
+    ; byte columns: DI += x1 / 8, BX = x2/8 - x1/8
+    mov cl, 3
+    shr ax, cl
+    shr bx, cl
+    sub bx, ax
+    add di, ax
+    add di, rc_band
+    test bx, bx
     jnz .multi
-    and ch, [rcv_rmask]
-    mov al, [di]
-    mov ah, ch
-    not ah
-    and al, ah
-    and ch, bl
-    or al, ch
-    mov [di], al
+    and ch, dh                      ; one byte: both masks
+    mov al, [di]                    ; byte ^= (byte ^ pattern) & mask
+    xor al, dl
+    and al, ch
+    xor [di], al
     jmp short .done
 
 .multi:
-    ; Left partial byte
     mov al, [di]
-    mov ah, ch
-    not ah
-    and al, ah
-    and ch, bl
-    or al, ch
-    mov [di], al
+    xor al, dl
+    and al, ch
+    xor [di], al
     inc di
-
-    ; Middle whole bytes: count = (b2 - b1) - 1
-    mov cx, dx
-    dec cx
+    mov cx, bx
+    dec cx                          ; whole bytes between
     jz .rbyte
+    mov al, dl
+    push es
     push ds
     pop es
-    mov al, bl
     cld
     rep stosb
-
+    pop es
 .rbyte:
-    mov ch, [rcv_rmask]
     mov al, [di]
-    mov ah, ch
-    not ah
-    and al, ah
-    and ch, bl
-    or al, ch
-    mov [di], al
+    xor al, dl
+    and al, dh
+    xor [di], al
 
 .done:
-    pop es
     pop di
     pop si
     pop dx
@@ -365,6 +273,13 @@ rcv_hline:
     pop ax
 .ret:
     ret
+
+; [rcv_ink] * 2 + (row & 1) -> the byte the ink fills a row with
+rcv_pat_tab:
+    db 000h, 000h                   ; INK_BLACK
+    db 0FFh, 0FFh                   ; INK_WHITE
+    db 0AAh, 055h                   ; INK_HATCH
+    db 022h, 088h                   ; INK_DHATCH
 
 ; -----------------------------------------------------------------------------
 ; rcv_rect_fill - clipped filled rectangle (AX=x1, BX=y1, CX=x2, DX=y2)
@@ -375,6 +290,10 @@ rcv_rect_fill:
     push bx
     push cx
     push dx
+    push si
+    push di
+    push bp
+    push es
 
     cmp bx, dx
     jle .yord
@@ -392,18 +311,106 @@ rcv_rect_fill:
     jle .y2ok
     mov dx, [rcv_y1]
 .y2ok:
-    ; loop y from bx to dx, calling rcv_hline(x1=ax, x2=cx, y=row)
-    push dx                         ; y2
-    mov dx, bx                      ; current y
-    mov bx, cx                      ; x2
-    pop cx                          ; y2
-.lp:
-    call rcv_hline
-    inc dx
-    cmp dx, cx
-    jle .lp
+    ; x1 = AX, x2 = CX: order and clip to the canvas, as rcv_hline does
+    cmp ax, cx
+    jle .xord
+    xchg ax, cx
+.xord:
+    test cx, cx
+    js .done
+    mov si, [rcv_w]
+    dec si
+    cmp ax, si
+    jg .done
+    test ax, ax
+    jns .x1ok
+    xor ax, ax
+.x1ok:
+    cmp cx, si
+    jle .x2ok
+    mov cx, si
+.x2ok:
+    ; One span set up for every row (what rcv_hline does per row):
+    ; BP = rows, DI = first byte, DL = pattern, DH = its row toggle,
+    ; BH = left mask, BL = right mask, SI = x2/8 - x1/8
+    mov bp, dx
+    sub bp, bx
+    inc bp
+    mov di, bx
+    sub di, [rcv_y0]
+    push cx
+    mov cl, 4
+    shl di, cl
+    mov si, di
+    shl di, 1
+    shl di, 1
+    add di, si                      ; row * 80
+    mov cl, [rcv_ink]
+    xor ch, ch
+    shl cx, 1
+    mov si, cx
+    mov dh, [rcv_pat_tab + si]
+    xor dh, [rcv_pat_tab + si + 1]  ; toggle = even ^ odd
+    and bx, 1
+    add si, bx
+    mov dl, [rcv_pat_tab + si]
+    pop cx
+    mov si, cx                      ; SI = x2
+    mov cl, al
+    and cl, 7
+    mov bh, 0FFh
+    shr bh, cl                      ; left mask
+    mov cx, si
+    and cl, 7
+    mov bl, 80h
+    sar bl, cl                      ; right mask
+    mov cl, 3
+    shr ax, cl
+    shr si, cl
+    sub si, ax
+    add di, ax
+    add di, rc_band
+    push ds
+    pop es
+    cld
+    test si, si
+    jnz .mrow
+    and bh, bl
+.one:
+    mov al, [di]                    ; byte ^= (byte ^ pattern) & mask
+    xor al, dl
+    and al, bh
+    xor [di], al
+    add di, RCV_STRIDE
+    xor dl, dh
+    dec bp
+    jnz .one
+    jmp short .done
+.mrow:
+    mov al, [di]
+    xor al, dl
+    and al, bh
+    xor [di], al
+    inc di
+    mov cx, si
+    dec cx
+    mov al, dl
+    rep stosb                       ; the whole bytes between (maybe none)
+    mov al, [di]
+    xor al, dl
+    and al, bl
+    xor [di], al
+    sub di, si
+    add di, RCV_STRIDE
+    xor dl, dh
+    dec bp
+    jnz .mrow
 
 .done:
+    pop es
+    pop bp
+    pop di
+    pop si
     pop dx
     pop cx
     pop bx
@@ -494,46 +501,123 @@ rcv_line:
     ; SI = dx = x2 - x1 (>= 0)
     mov si, cx
     sub si, ax
-    ; DI = |y2 - y1|, [rcv_lsy] = +1 or -1
+    ; DI = |y2 - y1|; [rcv_lsy] = +1 or -1, [rcv_lsy80] = +80 or -80
     mov di, dx
     sub di, bx
     mov word [rcv_lsy], 1
+    mov word [rcv_lsy80], RCV_STRIDE
     jns .dy_pos
     neg di
     mov word [rcv_lsy], -1
+    mov word [rcv_lsy80], -RCV_STRIDE
 .dy_pos:
-    ; Cur point: AX = x, DX = y (moved from BX)
-    mov dx, bx
+    mov dx, bx                      ; DX = y
+    push ax
+    call rcv_ink_pat                ; BL = pattern for row DX, BH = row toggle
+    pop ax
 
     cmp si, di
     jl .maj_y
 
     ; --- X-major Bresenham (SI = dx >= DI = dy) ---
+    ; The same decisions as a per-pixel plot (x steps every pixel, y when the
+    ; error is >= 0); pixels outside the band or the canvas are stepped past
+    ; without plotting, and since x and y are monotonic the plot stops at the
+    ; first one that leaves.
     mov cx, si
     inc cx                          ; pixel count = dx + 1
     mov bp, di
     add bp, bp                      ; 2*dy
     mov [rcv_le1], bp
     sub bp, si                      ; err = 2*dy - dx
-    mov bx, si
-    add bx, bx
-    mov [rcv_le2], bx               ; 2*dx
-.lp_x:
+    shl si, 1
+    mov [rcv_le2], si               ; 2*dx
+    call rcv_rows_before            ; SI = m, rows before the band (0: none)
+    jz .xs_lp
+    ; Jump straight to the m-th row change: it happens at step
+    ;   i = floor((2dx*(m-1) + dx - 1) / 2dy) + 1
+    ; with error e0 + 2dy*i - 2dx*m (exact: Bresenham's own decisions)
+    push dx
+    push ax
+    mov ax, si
+    dec ax
+    mul word [rcv_le2]              ; DX:AX = 2dx * (m-1)
+    mov di, [rcv_le2]
+    shr di, 1                       ; dx
+    dec di
+    add ax, di
+    adc dx, 0
+    div word [rcv_le1]              ; AX = i - 1
+    inc ax                          ; AX = i
+    cmp ax, cx
+    jb .xj_ok
+    pop ax
+    pop dx
+    jmp .done                       ; never reaches the band (cannot happen)
+.xj_ok:
+    sub cx, ax                      ; pixels left
+    mov di, ax                      ; DI = i
+    mul word [rcv_le1]              ; AX = 2dy * i (low word is enough)
+    add bp, ax
+    mov ax, si
+    mul word [rcv_le2]              ; AX = 2dx * m
+    sub bp, ax                      ; e = e0 + 2dy*i - 2dx*m
+    pop ax
+    add ax, di                      ; x += i
+    pop dx
+    call rcv_rows_step              ; y += m * sy, pattern by m's parity
+.xs_lp:
     cmp dx, [rcv_y0]
-    jl .sk_x
+    jl .xs_out
     cmp dx, [rcv_y1]
-    jg .sk_x
-    call rcv_pixel                  ; (AX, DX)
-.sk_x:
+    jg .xs_out
+    test ax, ax
+    jns .xs_in
+.xs_out:
     inc ax
-    cmp bp, 0
-    jl .nx_x
+    test bp, bp
+    jl .xs_nx
     add dx, [rcv_lsy]
+    xor bl, bh
     sub bp, [rcv_le2]
-.nx_x:
+.xs_nx:
     add bp, [rcv_le1]
-    loop .lp_x
-    jmp short .done
+    loop .xs_lp
+    jmp .done
+.xs_in:
+    ; Pixels left before the canvas's right edge bound the count
+    mov si, [rcv_w]
+    sub si, ax
+    jle .done                       ; it reached the band past the edge
+    cmp cx, si
+    jbe .xs_cnt
+    mov cx, si
+.xs_cnt:
+    call rcv_addr                   ; DI = byte, AH = bit mask; SI = rows left
+    mov al, ah
+    mov ah, bl                      ; AH = pattern
+    mov bl, al                      ; BL = mask
+    mov dx, si                      ; DX = rows left in the band
+    mov si, [rcv_lsy80]
+.xp_lp:
+    mov al, [di]                    ; byte ^= (byte ^ pattern) & mask
+    xor al, ah
+    and al, bl
+    xor [di], al
+    ror bl, 1
+    adc di, 0
+    test bp, bp
+    jl .xp_nx
+    dec dx
+    jz .xp_out
+    add di, si
+    xor ah, bh
+    sub bp, [rcv_le2]
+.xp_nx:
+    add bp, [rcv_le1]
+    loop .xp_lp
+.xp_out:
+    jmp .done
 
     ; --- Y-major Bresenham (DI = dy > SI = dx) ---
 .maj_y:
@@ -543,24 +627,85 @@ rcv_line:
     add bp, bp                      ; 2*dx
     mov [rcv_le1], bp
     sub bp, di                      ; err = 2*dx - dy
-    mov bx, di
-    add bx, bx
-    mov [rcv_le2], bx               ; 2*dy
-.lp_y:
+    shl di, 1
+    mov [rcv_le2], di               ; 2*dy
+    call rcv_rows_before            ; SI = k, rows before the band (0: none)
+    jz .ys_lp
+    cmp si, cx
+    jae .done                       ; never reaches the band (cannot happen)
+    ; Jump k rows: x advances n = floor((e0 + 2dx*(k-1) + 2dy) / 2dy) and
+    ; the error becomes e0 + 2dx*k - 2dy*n (exact: Bresenham's decisions)
+    sub cx, si
+    push dx
+    push ax
+    mov ax, si
+    dec ax
+    mul word [rcv_le1]              ; DX:AX = 2dx * (k-1)
+    mov di, bp
+    add di, [rcv_le2]               ; e0 + 2dy > 0
+    add ax, di
+    adc dx, 0
+    div word [rcv_le2]              ; AX = n
+    mov di, ax
+    mul word [rcv_le2]
+    sub bp, ax                      ; e0 - 2dy*n
+    mov ax, si
+    mul word [rcv_le1]
+    add bp, ax                      ; + 2dx*k
+    pop ax
+    add ax, di                      ; x += n
+    pop dx
+    call rcv_rows_step              ; y += k * sy, pattern by k's parity
+.ys_lp:
     cmp dx, [rcv_y0]
-    jl .sk_y
+    jl .ys_out
     cmp dx, [rcv_y1]
-    jg .sk_y
-    call rcv_pixel                  ; (AX, DX)
-.sk_y:
+    jg .ys_out
+    test ax, ax
+    jns .ys_in
+.ys_out:
     add dx, [rcv_lsy]
-    cmp bp, 0
-    jl .nx_y
+    xor bl, bh
+    test bp, bp
+    jl .ys_nx
     inc ax
     sub bp, [rcv_le2]
-.nx_y:
+.ys_nx:
     add bp, [rcv_le1]
-    loop .lp_y
+    loop .ys_lp
+    jmp short .done
+.ys_in:
+    cmp ax, [rcv_w]
+    jge .done
+    call rcv_addr                   ; DI = byte, AH = bit mask; SI = rows left
+    cmp cx, si                      ; one pixel per row: rows left bound it
+    jbe .ys_cnt
+    mov cx, si
+.ys_cnt:
+    mov si, [rcv_w]
+    sub si, ax
+    mov dx, si                      ; DX = columns left on the canvas
+    mov al, ah
+    mov ah, bl                      ; AH = pattern
+    mov bl, al                      ; BL = mask
+    mov si, [rcv_lsy80]
+.yp_lp:
+    mov al, [di]
+    xor al, ah
+    and al, bl
+    xor [di], al
+    add di, si
+    xor ah, bh
+    test bp, bp
+    jl .yp_nx
+    dec dx
+    jz .done
+    ror bl, 1
+    adc di, 0
+    sub bp, [rcv_le2]
+.yp_nx:
+    add bp, [rcv_le1]
+    loop .yp_lp
 
 .done:
     pop bp
@@ -571,6 +716,106 @@ rcv_line:
     pop bx
     pop ax
 .ret:
+    ret
+
+; rcv_rows_before - SI = rows from y=DX to the band in [rcv_lsy]'s direction,
+; 0 when DX is in the band or past it; ZF = (SI == 0). Preserves the rest.
+rcv_rows_before:
+    cmp word [rcv_lsy], 0
+    jl .up
+    mov si, [rcv_y0]
+    sub si, dx
+    jmp short .k
+.up:
+    mov si, dx
+    sub si, [rcv_y1]
+.k:
+    jg .ret
+    xor si, si                      ; sets ZF
+.ret:
+    ret
+
+; rcv_rows_step - DX += SI * [rcv_lsy]; BL ^= BH when SI is odd
+rcv_rows_step:
+    cmp word [rcv_lsy], 0
+    jl .up
+    add dx, si
+    jmp short .p
+.up:
+    sub dx, si
+.p:
+    test si, 1
+    jz .ret
+    xor bl, bh
+.ret:
+    ret
+
+; -----------------------------------------------------------------------------
+; rcv_ink_pat - [rcv_ink]'s byte pattern for canvas row DX
+; out: BL = the row's pattern (solid 00h/FFh, hatch AAh/55h, dark 22h/88h by
+;      row parity), BH = what XORs it into the next row's (0, FFh or AAh)
+; preserves: CX, DX, SI, DI, BP, ES (clobbers AX)
+; -----------------------------------------------------------------------------
+rcv_ink_pat:
+    mov al, [rcv_ink]
+    xor bh, bh
+    mov bl, bh                      ; black: 00h
+    cmp al, INK_BLACK
+    je .ret
+    dec bl                          ; white: FFh
+    cmp al, INK_WHITE
+    je .ret
+    cmp al, INK_HATCH
+    jne .dh
+    mov bx, 0FFAAh
+    test dl, 1
+    jz .ret
+    mov bl, 055h
+    ret
+.dh:
+    mov bx, 0AA22h
+    test dl, 1
+    jz .ret
+    mov bl, 088h
+.ret:
+    ret
+
+; -----------------------------------------------------------------------------
+; rcv_addr - band byte and bit for canvas (AX=x, DX=y), both inside the band
+; out: DI = rc_band byte, AH = bit mask (80h >> (x & 7)),
+;      SI = rows left in the band in [rcv_lsy]'s direction, this one included
+; preserves: AL, BX, CX, DX, BP, ES
+; -----------------------------------------------------------------------------
+rcv_addr:
+    push cx
+    push ax
+    mov di, dx
+    sub di, [rcv_y0]                ; local row
+    mov si, [rcv_h]
+    sub si, di                      ; rows left going down
+    cmp word [rcv_lsy], 0
+    jg .dn
+    mov si, di
+    inc si                          ; rows left going up
+.dn:
+    mov cl, 4
+    shl di, cl                      ; row * 16
+    mov cx, di
+    shl di, 1
+    shl di, 1                       ; row * 64
+    add di, cx                      ; row * 80
+    mov cx, ax
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    add di, ax
+    add di, rc_band
+    and cl, 7
+    mov ah, 80h
+    shr ah, cl
+    pop cx                          ; CL = x's low byte
+    mov al, cl                      ; restore AL
+    pop cx
     ret
 
 ; -----------------------------------------------------------------------------
@@ -643,7 +888,7 @@ rcv_trap:
     mov bx, [rcv_tx1r]
     mov dx, [rcv_ty1]
     call rcv_hline
-    jmp short .done
+    jmp .done
 
 .multi_row:
     mov [rcv_th], cx                ; h >= 1
@@ -658,30 +903,51 @@ rcv_trap:
     jle .y2ok
     mov di, [rcv_y1]
 .y2ok:
-    ; For each y in SI..DI:
-    ;   t = y - ty1
-    ;   xl = tx1l + (tx2l - tx1l) * t / h
-    ;   xr = tx1r + (tx2r - tx1r) * t / h
-.row_lp:
+    ; For each y in SI..DI, t = y - ty1:
+    ;   xl = tx1l + (tx2l - tx1l) * t / h,  xr = tx1r + (tx2r - tx1r) * t / h
+    ; with the quotient truncated toward zero (idiv's rounding), stepped one
+    ; row at a time: two divides per trapezoid instead of four per row.
     mov bp, si
-    sub bp, [rcv_ty1]               ; BP = t
-
+    sub bp, [rcv_ty1]               ; BP = first t
     mov ax, [rcv_tx2l]
     sub ax, [rcv_tx1l]
-    imul bp                         ; DX:AX = (tx2l - tx1l) * t
-    idiv word [rcv_th]
-    add ax, [rcv_tx1l]
-    push ax                         ; save xl
-
+    mov cx, [rcv_tx1l]
+    mov bx, rcv_edl
+    call rcv_edge_init
     mov ax, [rcv_tx2r]
     sub ax, [rcv_tx1r]
-    imul bp
-    idiv word [rcv_th]
-    add ax, [rcv_tx1r]
-    mov bx, ax                      ; BX = xr
-    pop ax                          ; AX = xl
+    mov cx, [rcv_tx1r]
+    mov bx, rcv_edr
+    call rcv_edge_init
+    mov cx, [rcv_th]
+.row_lp:
+    mov ax, [rcv_edl + RCV_E_X]
+    mov bx, [rcv_edr + RCV_E_X]
     mov dx, si                      ; DX = y
     call rcv_hline
+    ; step both edges by one row
+    mov ax, [rcv_edl + RCV_E_R]
+    add ax, [rcv_edl + RCV_E_RA]
+    cmp ax, cx
+    jb .l_nc
+    sub ax, cx
+    mov bx, [rcv_edl + RCV_E_C]
+    add [rcv_edl + RCV_E_X], bx
+.l_nc:
+    mov [rcv_edl + RCV_E_R], ax
+    mov ax, [rcv_edl + RCV_E_Q]
+    add [rcv_edl + RCV_E_X], ax
+    mov ax, [rcv_edr + RCV_E_R]
+    add ax, [rcv_edr + RCV_E_RA]
+    cmp ax, cx
+    jb .r_nc
+    sub ax, cx
+    mov bx, [rcv_edr + RCV_E_C]
+    add [rcv_edr + RCV_E_X], bx
+.r_nc:
+    mov [rcv_edr + RCV_E_R], ax
+    mov ax, [rcv_edr + RCV_E_Q]
+    add [rcv_edr + RCV_E_X], ax
 
     inc si
     cmp si, di
@@ -695,6 +961,43 @@ rcv_trap:
     pop cx
     pop bx
     pop ax
+    ret
+
+; rcv_edge_init - one trapezoid edge at row t = BP: x = CX + trunc(AX * t / h)
+; in:  AX = edge delta, CX = edge x at t = 0, BP = t, BX -> edge, [rcv_th] = h
+; preserves: BX, CX, SI, DI, BP, ES (clobbers AX, DX)
+RCV_E_X  equ 0                      ; x at the current row
+RCV_E_Q  equ 2                      ; whole pixels per row (signed)
+RCV_E_C  equ 4                      ; +1 / -1: the carry's direction
+RCV_E_R  equ 6                      ; remainder so far (0 .. h-1)
+RCV_E_RA equ 8                      ; remainder per row
+RCV_E_SZ equ 10
+rcv_edge_init:
+    mov word [bx + RCV_E_C], 1
+    test ax, ax
+    jns .pos
+    neg ax
+    mov word [bx + RCV_E_C], -1
+.pos:
+    push ax                         ; a = |delta|
+    xor dx, dx
+    div word [rcv_th]               ; AX = a / h, DX = a % h
+    mov [bx + RCV_E_RA], dx
+    cmp word [bx + RCV_E_C], 0
+    jg .qp
+    neg ax
+.qp:
+    mov [bx + RCV_E_Q], ax
+    pop ax
+    mul bp                          ; DX:AX = a * t
+    div word [rcv_th]               ; AX = floor(a*t/h) <= a, DX = remainder
+    mov [bx + RCV_E_R], dx
+    cmp word [bx + RCV_E_C], 0
+    jg .xp
+    neg ax                          ; trunc toward zero of a negative delta
+.xp:
+    add ax, cx
+    mov [bx + RCV_E_X], ax
     ret
 
 ; -----------------------------------------------------------------------------

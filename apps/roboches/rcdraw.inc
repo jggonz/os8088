@@ -14,6 +14,8 @@ MODE_BATTLE equ 2                   ; zoomed Vector Battle Stage capture duel
 MODE_PROMO  equ 3                   ; waiting for human promotion choice (Q/R/B/N)
 
 RC_WALK_FRAMES equ 8                ; frames per board walk animation
+RC_FAST_WALK equ 1                  ; [rc_fast]: a walk frame over the cache
+RC_FAST_BAT  equ 2                  ; [rc_fast]: a battle frame over the cache
 
 ; -----------------------------------------------------------------------------
 ; rc_layout - derive board canvas, 3D perspective grid, battle stage & HUD
@@ -206,6 +208,8 @@ rc_layout:
     sub ax, [rc_bat_h]
     shr ax, 1
     mov [rc_bat_y0], ax
+
+    call rc_cache_size
 
     pop di
     pop si
@@ -448,6 +452,10 @@ rc_render_board_all:
     jmp short .band_lp
 
 .done:
+    cmp word [rc_cseg], 0           ; every row is in the cache now
+    je .nc
+    mov byte [rc_cok], 1
+.nc:
     pop si
     pop dx
     pop cx
@@ -524,6 +532,47 @@ rc_render_band:
     push di
     push bp
 
+    ; 0. An animation frame over a cached scene (rc_fast): the band is the
+    ;    cache's rows, and only the walker or the Battle Stage is drawn
+    cmp byte [rc_fast], 0
+    je .compose
+    mov ax, [rc_bx0]
+    mov bx, [rc_cy0]
+    add bx, si
+    mov cx, [rc_bw]
+    call rcv_begin_nc               ; no clear: every committed byte is copied
+    mov ax, [rc_dcb0]
+    mov [rcv_cb0], ax
+    mov ax, [rc_dcbn]
+    mov [rcv_cbn], ax
+    call rc_cache_get
+    cmp byte [rc_fast], RC_FAST_WALK
+    jne .fast_bat
+    call rc_draw_walker
+    mov ax, [rc_dx0]
+    mov bx, [rc_dy0]
+    mov cx, [rc_dx1]
+    mov dx, [rc_dy1]
+    call rc_draw_front
+    jmp .commit
+.fast_bat:
+    ; The stage's background is cached with the scene on the first cached
+    ; frame of a battle; every later one draws only the fighters over it
+    cmp byte [rc_stage_ok], 0
+    jne .fb_fg
+    mov byte [rc_bt_bgonly], 1
+    call rc_draw_battle
+    mov byte [rc_bt_bgonly], 0
+    call rc_cache_put               ; the stage's columns only ([rcv_cb0])
+    mov byte [rc_stage_ok], 1
+    call rc_draw_battle
+    mov byte [rc_stage_ok], 0       ; the frame's other bands draw theirs
+    jmp .commit
+.fb_fg:
+    call rc_draw_battle
+    jmp .commit
+
+.compose:
     ; 1. Clear band to white paper
     mov word [rcv_paper], 0FFFFh
     mov ax, [rc_bx0]
@@ -677,6 +726,7 @@ rc_render_band:
     call rc_draw_highlights
 
     ; 6. Draw all pieces back-to-front (row 0 .. row 7) for true 3D occlusion!
+    ;    A walking robot is left out here: this is the scene the cache keeps
     xor bx, bx                      ; row 0..7
 .pr_lp:
     xor cx, cx                      ; col 0..7
@@ -688,67 +738,25 @@ rc_render_band:
     shl ax, 1
     or ax, cx
     mov si, ax                      ; SI = sq
-    mov al, [rc_sq + si]
-    test al, al
-    jz .pc_nx
-
-    ; If walking, hide the piece at its source square (drawn interpolated below!)
-    cmp byte [rc_mode], MODE_WALK
-    jne .not_wk_skip
-    cmp si, [rc_wk_from_w]
-    je .pc_nx
-.not_wk_skip:
-    ; Compute standing point & scale
-    push ax
-    mov ax, si
-    call rc_sq_center               ; AX = cx, DX = by, rcr_sx/rcr_sy set
-    mov [rcr_cx], ax
-    mov [rcr_by], dx
-    pop ax
-
-    ; Quick Y band reject for this robot: covers [by - rcr_sy - 4 .. by + 2]
-    mov dx, [rcr_by]
-    add dx, 2
-    cmp dx, [rcv_y0]
-    jl .pc_nx
-    mov dx, [rcr_by]
-    sub dx, [rcr_sy]
-    sub dx, 4
-    cmp dx, [rcv_y1]
-    jg .pc_nx
-
-    ; White faces right (+1), Black faces left (-1) on the board
-    mov word [rcr_dir], 1
-    test al, SIDE_MASK
-    jz .dir_ok
-    mov word [rcr_dir], -1
-.dir_ok:
-    mov byte [rcr_pose], POSE_IDLE
-    mov dl, [rc_idle_ph]
-    ; Selected piece animates livelier!
-    cmp si, [rc_sel_sq_w]
-    jne .anim_ok
-    shl dl, 1
-.anim_ok:
-    mov [rcr_anim], dl
-    call rc_draw_robot
-
-.pc_nx:
+    call rc_draw_sq_piece
     inc cx
     cmp cx, 8
     jb .pc_lp
-
-    ; If a robot is walking and its current Y belongs to this row depth, draw it!
-    cmp byte [rc_mode], MODE_WALK
-    jne .pr_nx
-    cmp bl, [rc_wk_row]
-    jne .pr_nx
-    call rc_draw_walker
-
-.pr_nx:
     inc bx
     cmp bx, 8
     jb .pr_lp
+
+    ; 6b. Keep the scene (SPEC.md 142.1.2), then the walker over it and every
+    ;     robot standing in front of it over that: the painter's order, since
+    ;     every ink is absolute and drawing a robot twice changes nothing
+    call rc_cache_put
+    mov byte [rc_stage_ok], 0       ; the board is back under the stage
+    cmp byte [rc_mode], MODE_WALK
+    jne .no_walk
+    call rc_draw_walker
+    call rc_walker_bbox
+    call rc_draw_front
+.no_walk:
 
     ; 7. Zoomed Vector Battle Stage overlay (during capture duels!)
     cmp byte [rc_mode], MODE_BATTLE
@@ -763,6 +771,7 @@ rc_render_band:
 .no_promo:
 
     ; 9. Commit band (wordwise invert if [rc_invert]!=0, then single BLIT1!)
+.commit:
     call rcv_commit
 
     pop bp
@@ -797,6 +806,270 @@ rc_draw_walker:
     call rc_draw_robot
     pop dx
     pop ax
+    ret
+
+;-----------------------------------------------------------------------------
+; rc_draw_sq_piece - the robot standing on square SI (0..63), if any, as the
+; board shows it: idle pose, facing by side, the selected one livelier. The
+; walking robot's own square is empty while it walks.
+; preserves: AX, BX, CX, DX, SI, DI, BP, ES
+; -----------------------------------------------------------------------------
+rc_draw_sq_piece:
+    push ax
+    push dx
+    mov al, [rc_sq + si]
+    test al, al
+    jz .out
+    ; If walking, hide the piece at its source square (drawn interpolated)
+    cmp byte [rc_mode], MODE_WALK
+    jne .not_wk_skip
+    cmp si, [rc_wk_from_w]
+    je .out
+.not_wk_skip:
+    ; Compute standing point & scale
+    push ax
+    mov ax, si
+    call rc_sq_center               ; AX = cx, DX = by, rcr_sx/rcr_sy set
+    mov [rcr_cx], ax
+    mov [rcr_by], dx
+    pop ax
+
+    ; Quick Y band reject for this robot: covers [by - rcr_sy - 4 .. by + 2]
+    mov dx, [rcr_by]
+    add dx, 2
+    cmp dx, [rcv_y0]
+    jl .out
+    mov dx, [rcr_by]
+    sub dx, [rcr_sy]
+    sub dx, 4
+    cmp dx, [rcv_y1]
+    jg .out
+
+    ; White faces right (+1), Black faces left (-1) on the board
+    mov word [rcr_dir], 1
+    test al, SIDE_MASK
+    jz .dir_ok
+    mov word [rcr_dir], -1
+.dir_ok:
+    mov byte [rcr_pose], POSE_IDLE
+    mov dl, [rc_idle_ph]
+    ; Selected piece animates livelier!
+    cmp si, [rc_sel_sq_w]
+    jne .anim_ok
+    shl dl, 1
+.anim_ok:
+    mov [rcr_anim], dl
+    call rc_draw_robot
+.out:
+    pop dx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_draw_front - redraw, over the walker, every robot in a row in front of
+; it whose box meets canvas rect AX=x0, BX=y0, CX=x1, DX=y1 (rc_robot_box)
+; preserves: AX, BX, CX, DX, SI, DI, BP, ES
+; -----------------------------------------------------------------------------
+rc_draw_front:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    mov [rc_fr_x0], ax
+    mov [rc_fr_y0], bx
+    mov [rc_fr_x1], cx
+    mov [rc_fr_y1], dx
+    mov al, [rc_wk_row]
+    inc al
+    mov ah, 8
+    mul ah
+    mov si, ax                      ; first square of the next row
+.lp:
+    cmp si, 64
+    jae .out
+    cmp byte [rc_sq + si], 0
+    je .nx
+    mov ax, si
+    call rc_sq_center               ; AX = cx, DX = by, rcr_sx/rcr_sy
+    call rc_robot_box               ; AX..CX x, BX..DX y
+    cmp ax, [rc_fr_x1]
+    jg .nx
+    cmp cx, [rc_fr_x0]
+    jl .nx
+    cmp bx, [rc_fr_y1]
+    jg .nx
+    cmp dx, [rc_fr_y0]
+    jl .nx
+    call rc_draw_sq_piece
+.nx:
+    inc si
+    jmp short .lp
+.out:
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_robot_box - a canvas box no robot drawing escapes: robot at (AX=cx, DX=by)
+; scaled [rcr_sx], [rcr_sy]. Blueprints stay inside lx -44..44 and ly -72..6
+; with the walk's bob, the bishop's hover and 2 px lines.
+; out: AX = x0, CX = x1, BX = y0, DX = y1. Preserves SI, DI, BP, ES.
+; -----------------------------------------------------------------------------
+rc_robot_box:
+    push si
+    push di
+    mov si, ax                      ; cx
+    mov di, dx                      ; by
+    mov ax, [rcr_sx]
+    mov cx, 44
+    mul cx
+    mov cl, 6
+    shr ax, cl
+    add ax, 3                       ; half width
+    mov cx, si
+    add cx, ax                      ; x1
+    sub si, ax                      ; x0
+    mov ax, [rcr_sy]
+    mov bx, 72
+    mul bx
+    mov bx, cx                      ; keep x1
+    mov cl, 6
+    shr ax, cl
+    add ax, 4
+    mov cx, bx                      ; x1
+    mov bx, di
+    sub bx, ax                      ; y0
+    lea dx, [di + 6]                ; y1
+    mov ax, si                      ; x0
+    pop di
+    pop si
+    ret
+
+; rc_walker_bbox - rc_robot_box for the walker where it stands now
+rc_walker_bbox:
+    push si
+    mov si, [rcr_sx]
+    push si
+    mov si, [rcr_sy]
+    push si
+    mov ax, [rc_wk_sx]
+    mov [rcr_sx], ax
+    mov ax, [rc_wk_sy]
+    mov [rcr_sy], ax
+    mov ax, [rc_wk_x]
+    mov dx, [rc_wk_y]
+    call rc_robot_box
+    pop si
+    mov [rcr_sy], si
+    pop si
+    mov [rcr_sx], si
+    pop si
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_cache_put - keep this band's composed scene in the cache (SPEC.md 142.1.2),
+;                columns [rcv_cb0], [rcv_cbn] (the whole width when composing)
+; rc_cache_get - put the cache's rows back into the band, columns [rcv_cb0],
+;                [rcv_cbn] only (the bytes an animation frame commits)
+; preserves: every register
+; -----------------------------------------------------------------------------
+rc_cache_put:
+    cmp word [rc_cseg], 0
+    je .ret
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    call rc_cache_row               ; DI = the band's first row in the cache
+    add di, [rcv_cb0]
+    mov es, [rc_cseg]
+    mov si, rc_band
+    add si, [rcv_cb0]
+    mov dx, [rcv_h]
+    mov bx, [rcv_cbn]
+    mov ax, [rc_cstr]
+    sub ax, bx                      ; cache bytes to the next row's columns
+    cld
+.lp:
+    mov cx, bx
+    shr cx, 1
+    rep movsw
+    adc cx, cx
+    rep movsb
+    sub si, bx
+    add si, RCV_STRIDE
+    add di, ax
+    dec dx
+    jnz .lp
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.ret:
+    ret
+
+rc_cache_get:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push ds
+    push es
+    call rc_cache_row               ; DI = the band's first row in the cache
+    add di, [rcv_cb0]
+    mov si, di                      ; SI = cache source
+    mov di, rc_band
+    add di, [rcv_cb0]
+    mov ax, [rcv_cbn]
+    mov bx, [rc_cstr]
+    mov dx, [rcv_h]
+    push ds
+    pop es                          ; ES = ours (the band)
+    mov ds, [rc_cseg]               ; DS = the cache: nothing below names ours
+    cld
+.lp:
+    mov cx, ax
+    shr cx, 1
+    rep movsw
+    adc cx, cx
+    rep movsb
+    sub si, ax
+    add si, bx
+    sub di, ax
+    add di, RCV_STRIDE
+    dec dx
+    jnz .lp
+    pop es
+    pop ds
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_cache_row - DI = cache offset of canvas row [rcv_y0] (clobbers AX, DX)
+rc_cache_row:
+    mov ax, [rcv_y0]
+    mul word [rc_cstr]
+    mov di, ax
     ret
 
 ; -----------------------------------------------------------------------------

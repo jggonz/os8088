@@ -39,9 +39,14 @@ MAP = os.path.join(ROOT, "build/roboches.map")
 
 
 def symbols():
+    return symbols_from(MAP)
+
+
+def symbols_from(path):
+    """Every rc*/rcv*/rcr* label in a package map, local ones included."""
     out = {}
-    for line in open(MAP):
-        m = re.match(r"\s+([0-9A-F]+)\s+([0-9A-F]+)\s+(rc\w+)\s*$", line)
+    for line in open(path):
+        m = re.match(r"\s+([0-9A-F]+)\s+([0-9A-F]+)\s+(rc[\w.]+)\s*$", line)
         if m:
             out[m.group(3)] = int(m.group(2), 16)
     return out

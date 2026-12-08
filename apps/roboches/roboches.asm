@@ -1191,6 +1191,70 @@ rc_vox_moved:
     mov [rc_vox_seg], ax
     ret
 
+; -----------------------------------------------------------------------------
+; rc_cache_size - after a layout: the scene cache (SPEC.md 142.1.2) is one
+; byte per 8 canvas pixels, [rc_bw]/8 by [rc_bh] (about 30 KB at most). It is
+; claimed only from a heap that keeps 32 KB more free beside it, kept while it
+; is big enough, and its rows are stale until the next whole-board render
+; ([rc_cok]). No claim: every frame is composed in full, as it always was.
+; preserves: every register
+; -----------------------------------------------------------------------------
+RC_CACHE_SPARE equ 32 * 64          ; paragraphs the heap keeps free beside it
+rc_cache_size:
+    push ax
+    push bx
+    push cx
+    push dx
+    mov byte [rc_cok], 0
+    mov byte [rc_stage_ok], 0
+    mov ax, [rc_bw]
+    mov cl, 3
+    shr ax, cl
+    mov [rc_cstr], ax
+    mul word [rc_bh]                ; DX:AX = bytes (< 64 KB)
+    add ax, 15
+    mov cl, 4
+    shr ax, cl                      ; paragraphs
+    cmp word [rc_cseg], 0
+    je .claim
+    cmp ax, [rc_cparas]
+    jbe .out                        ; the claim we hold still fits
+    mov dx, [rc_cseg]
+    call OSAPI_MEM_FREE
+    mov word [rc_cseg], 0
+.claim:
+    push ax
+    mov bl, MEMP_AVAIL
+    call OSAPI_MEM_P                ; AX = the largest run, paragraphs
+    pop cx
+    jc .out
+    sub ax, RC_CACHE_SPARE
+    jb .out
+    cmp ax, cx
+    jb .out                         ; not without crowding the heap
+    mov ax, cx
+    mov bl, MEMP_CLAIM
+    call OSAPI_MEM_P                ; DX = base, AX = paragraphs granted
+    jc .out
+    mov [rc_cseg], dx
+    mov [rc_cparas], ax
+    mov ax, rc_cache_moved          ; it moves (SPEC.md 66): one word names it
+    call OSAPI_MEM_MOVABLE
+.out:
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_cache_moved - the compactor moved the cache: BX = old base, DX = new
+rc_cache_moved:
+    cmp bx, [rc_cseg]
+    jne .out
+    mov [rc_cseg], dx
+.out:
+    ret
+
 ; rc_vox_type - AL = piece byte, SI = a per-type clip row -> AX = clip
 rc_vox_type:
     push bx
@@ -1273,8 +1337,8 @@ rc_worker:
     mov bx, [rc_win]
     call OSAPI_TASK_ALIVE           ; exits cleanly on window close; parks on compact
 
-    mov ax, 2                       ; ~110ms per tick (~9 FPS crisp animation)
-    call OSAPI_TASK_SLEEP
+    call rc_pace                    ; one frame per 2 ticks (~110 ms, ~9 FPS),
+                                    ; or at once when drawing took longer
 
     ; Pause animations while About card is displayed
     cmp byte [rc_abon], 0
@@ -1340,7 +1404,9 @@ rc_worker:
     inc byte [rc_idle_cnt]
     test byte [rc_idle_cnt], 3
     jnz .loop
+%ifndef RC_FREEZE_IDLE               ; rcperf's frame-exact builds hold it
     inc byte [rc_idle_ph]
+%endif
     cmp byte [rc_sel_sq], 0FFh
     je .loop
     mov bx, [rc_win]
@@ -1348,6 +1414,31 @@ rc_worker:
     jc .loop
     call rc_worker_redraw_sel
     jmp .loop
+
+; rc_pace - the worker's frame clock: sleep out what is left of
+; RC_FRAME_TICKS since the last frame began, or only yield when the frame
+; that just ended took longer (a fixed sleep after it made every slow frame
+; that much slower). Clobbers AX, DX.
+RC_FRAME_TICKS equ 2
+rc_pace:
+    call OSAPI_GET_TICKS            ; AX = now
+    mov dx, [rc_next_tick]
+    sub dx, ax                      ; ticks to the deadline
+    jle .late
+    cmp dx, RC_FRAME_TICKS
+    jbe .wait
+    mov dx, RC_FRAME_TICKS          ; a deadline from before a long stop
+.wait:
+    mov ax, dx
+    call OSAPI_TASK_SLEEP
+    jmp short .next
+.late:
+    call OSAPI_TASK_YIELD
+.next:
+    call OSAPI_GET_TICKS
+    add ax, RC_FRAME_TICKS
+    mov [rc_next_tick], ax
+    ret
 
 ; Worker redraw helpers (acquire lock, check obscured, arm clip, draw, unlock)
 rc_worker_redraw_all:
@@ -1373,6 +1464,7 @@ rc_worker_redraw_all:
 rc_worker_redraw_walk:
     push ax
     push bx
+    push cx
     push dx
     call OSAPI_GFX_LOCK
     mov bx, [rc_win]
@@ -1388,33 +1480,131 @@ rc_worker_redraw_walk:
     sub ax, [rc_wk_sy0]
     sub ax, 36
     add dx, 8
+    ; The first frame repaints the whole span (the selection's marks and the
+    ; robot's own square go); every later one only the walker's box, from the
+    ; scene the first one left in the cache (SPEC.md 142.1.2)
+    cmp byte [rc_wk_frm], 1
+    jbe .span
+    cmp byte [rc_cok], 0
+    je .span
+    mov [rc_dy0], ax                ; the span bounds the box: what the
+    mov [rc_dy1], dx                ; whole-span repaint would draw
+    call rc_walker_bbox             ; AX..CX x, BX..DX y, now
+    cmp ax, [rc_wkb_x0]
+    jle .x0
+    mov ax, [rc_wkb_x0]             ; ...joined with where it was
+.x0:
+    cmp cx, [rc_wkb_x1]
+    jge .x1
+    mov cx, [rc_wkb_x1]
+.x1:
+    cmp bx, [rc_wkb_y0]
+    jle .y0
+    mov bx, [rc_wkb_y0]
+.y0:
+    cmp dx, [rc_wkb_y1]
+    jge .y1
+    mov dx, [rc_wkb_y1]
+.y1:
+    cmp bx, [rc_dy0]
+    jge .y0s
+    mov bx, [rc_dy0]
+.y0s:
+    cmp dx, [rc_dy1]
+    jle .y1s
+    mov dx, [rc_dy1]
+.y1s:
+    mov [rc_dy0], bx
+    mov [rc_dy1], dx
+    call rc_dirty_cols              ; AX..CX -> [rc_dx0], [rc_dx1], byte columns
+    mov byte [rc_fast], RC_FAST_WALK
+    mov ax, bx
     call rc_render_board_range
+    mov byte [rc_fast], 0
+    jmp short .keep
+.span:
+    call rc_render_board_range
+.keep:
+    call rc_walker_bbox             ; where the walker is drawn now
+    mov [rc_wkb_x0], ax
+    mov [rc_wkb_x1], cx
+    mov [rc_wkb_y0], bx
+    mov [rc_wkb_y1], dx
     call OSAPI_WM_CLIP_CLEAR
 .unlk:
     call OSAPI_GFX_UNLOCK
     pop dx
+    pop cx
     pop bx
     pop ax
+    ret
+
+; rc_dirty_cols - canvas x span AX..CX to whole bytes on the canvas:
+; [rc_dx0]/[rc_dx1] = its pixels, [rc_dcb0]/[rc_dcbn] = its byte columns
+; preserves: BX, DX, SI, DI, BP, ES (clobbers AX, CX)
+rc_dirty_cols:
+    test ax, ax
+    jns .a
+    xor ax, ax
+.a:
+    mov [rc_dx0], ax
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    mov [rc_dcb0], ax
+    mov ax, [rc_bw]
+    dec ax
+    cmp cx, ax
+    jle .b
+    mov cx, ax
+.b:
+    mov [rc_dx1], cx
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    inc cx
+    sub cx, [rc_dcb0]
+    jg .c
+    mov cx, 1
+.c:
+    mov [rc_dcbn], cx
     ret
 
 rc_worker_redraw_battle:
     push ax
     push bx
+    push cx
     push dx
     call OSAPI_GFX_LOCK
     mov bx, [rc_win]
     call OSAPI_WM_CLIP_SET
     jc .unlk
-    ; Only redraw bands overlapping the Vector Battle Stage!
+    ; Only redraw bands overlapping the Vector Battle Stage - and, with the
+    ; scene cached, only the stage's own columns over it (SPEC.md 142.1.2)
+    cmp byte [rc_cok], 0
+    je .full
+    mov ax, [rc_bat_x0]
+    mov cx, ax
+    add cx, [rc_bat_w]
+    dec cx
+    call rc_dirty_cols
+    mov byte [rc_fast], RC_FAST_BAT
+.full:
     mov ax, [rc_bat_y0]
     mov dx, ax
     add dx, [rc_bat_h]
     call rc_render_board_range
+    cmp byte [rc_fast], 0
+    je .nst
+    mov byte [rc_stage_ok], 1       ; every stage row's background is cached
+.nst:
+    mov byte [rc_fast], 0
     call rc_draw_stage_title
     call OSAPI_WM_CLIP_CLEAR
 .unlk:
     call OSAPI_GFX_UNLOCK
     pop dx
+    pop cx
     pop bx
     pop ax
     ret
@@ -1777,6 +1967,29 @@ RC_BYTE rc_wk_pc
 RC_BYTE rc_wk_frm
 RC_BYTE rc_wk_row
 
+; The scene cache (SPEC.md 142.1.2) and an animation frame's dirty box
+RC_WORD rc_cseg                     ; 0 = none
+RC_WORD rc_cparas
+RC_WORD rc_cstr                     ; bytes per cached row = rc_bw / 8
+RC_BYTE rc_cok                      ; every cached row is the scene's
+RC_WORD rc_next_tick                ; rc_pace's deadline
+RC_BYTE rc_fast                     ; RC_FAST_*: this frame is a cached one
+RC_BYTE rc_stage_ok                 ; the cache holds the stage's background
+RC_BYTE rc_bt_bgonly                ; rc_draw_battle: the background alone
+RC_WORD rc_dx0
+RC_WORD rc_dx1
+RC_WORD rc_dy0
+RC_WORD rc_dy1
+RC_WORD rc_dcb0
+RC_WORD rc_dcbn
+RC_WORD rc_wkb_x0                   ; the walker's box as last drawn
+RC_WORD rc_wkb_x1
+RC_WORD rc_wkb_y0
+RC_WORD rc_wkb_y1
+RC_WORD rc_fr_x0                    ; rc_draw_front's rect
+RC_WORD rc_fr_x1
+RC_WORD rc_fr_y0
+RC_WORD rc_fr_y1
 RC_WORD rc_bat_x0
 RC_WORD rc_bat_y0
 RC_WORD rc_bat_w
@@ -1805,6 +2018,7 @@ RC_WORD rcv_y0
 RC_WORD rcv_y1
 RC_WORD rcv_paper
 RC_WORD rcv_lsy
+RC_WORD rcv_lsy80
 RC_WORD rcv_le1
 RC_WORD rcv_le2
 RC_WORD rcv_ty1
@@ -1814,6 +2028,10 @@ RC_WORD rcv_tx1r
 RC_WORD rcv_tx2l
 RC_WORD rcv_tx2r
 RC_WORD rcv_th
+RC_WORD rcv_cb0                     ; committed byte columns (rcv_commit)
+RC_WORD rcv_cbn
+RC_BUF  rcv_edl, RCV_E_SZ           ; rcv_trap's left and right edges
+RC_BUF  rcv_edr, RCV_E_SZ
 RC_WORD rcv_ccx
 RC_WORD rcv_ccy
 RC_WORD rcv_crx
@@ -1827,8 +2045,6 @@ RC_WORD rcv_bamp
 RC_WORD rcv_px
 RC_WORD rcv_py
 RC_BYTE rcv_ink
-RC_BYTE rcv_pat
-RC_BYTE rcv_rmask
 
 ; Robot renderer state (rcrobots.inc)
 RC_WORD rcr_cx
