@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 45          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 46          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -490,6 +490,15 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    POI's kind, model, bump and facing; none at a
                         #    body or in open space), so a CONTINUE starts
                         #    where it was saved
+                        # 46: AN EMPTY FIELD GOES WITH ITS EXPLOSION (the
+                        #    owner, 2026-12-08: "should just not have
+                        #    'debris'. If it visually shows it, there should
+                        #    be an action you can take on it"): things_tick
+                        #    drops a thing that is no pod, with neither
+                        #    TF_SALV nor TF_ANIM, from EXPL_T on - a kill
+                        #    whose roll gave no salvage leaves its burst and
+                        #    no field; a field's last load (and a TK_WORK)
+                        #    goes the tick after its animation ends
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1156,6 +1165,8 @@ SALV_ANIM = 7                   # the steps a load's animation starts with: one
                                 # every 8th tick (st.tick & 7 == 0), so 49-56
                                 # ticks, 1.35-1.54 s
 SALV_RULE = True                # (red arms' switch: a load takes nothing)
+EMPTY_RULE = True               # (RR_SIMVER 46; the red arm's switch: an
+                                # empty field stays, as before)
 FIELD_RAD = [8, 12, 10]         # 128, 192, 160 hu (64 to 96 m)
 SALV_CH = [160, 224, 192]       # a draw under it: the field has salvage
 CARGO_CH = [32, 64, 128]        # ...and under this, a cargo pod (raiders
@@ -2919,7 +2930,10 @@ def things_tick(st, ph):
     empty: nothing (the table is packed). A tick in a JUMP (the NAV block's
     mode, byte 0, NM_JUMP: NAV ticks first and set it at the departure)
     clears them all - a thing does not cross a jump. Else each live thing
-    ages (tage + 1, to 255); and unless ph is -1 (step 0: a finished fight,
+    ages (tage + 1, to 255); one that is no POD, with neither TF_SALV nor
+    TF_ANIM, aged EXPL_T or more, is DROPPED (RR_SIMVER 46: an empty field
+    after its explosion, an exhausted one or a TK_WORK the tick after its
+    animation's end - whatever the phase); and unless ph is -1 (step 0: a finished fight,
     frozen or dissolving - it ages and nothing moves) it moves with the
     player's speed (T.z -= pspeed: it is still in the world, as L), and on
     phase 0 it is measured: trange = rlen(T ints); at or past FENCE it is
@@ -2939,14 +2953,18 @@ def things_tick(st, ph):
         th = st.thing[n]
         th.tage = min(255, th.tage + 1)
         C(mem=3, alu=6)
+        if not th.tflags & (TF_ANIM | TF_SALV) and th.tkind != TK_POD and \
+                th.tage >= EXPL_T and EMPTY_RULE:
+            # (RR_SIMVER 46) NOTHING TO TAKE, NOTHING SHOWN: a field with no
+            # salvage (its roll, or its last load's animation over) or a
+            # TK_WORK at its end is dropped - even in a finished fight
+            thing_drop(st, n)
+            C(mem=3, alu=6)
+            continue
         if th.tflags & TF_ANIM and ph >= 0 and not st.tick & 7:
-            # (RR_SIMVER 39) a salvage's animation, a step every 8th tick;
-            # at its end an EXHAUSTED field (no TF_SALV left) is consumed
+            # (RR_SIMVER 39) a salvage's animation, a step every 8th tick
             th.tflags = (th.tflags - 0x20) & 0xFF
             C(mem=2, alu=4)
-            if not th.tflags & (TF_ANIM | TF_SALV):
-                thing_drop(st, n)
-                continue
         if ph >= 0:
             th.T[2] = s24(th.T[2] - st.pspeed, 'T')
             C(mem=4, alu=4)
@@ -6400,6 +6418,10 @@ def emit(outdir):
     # reads STATE, not the module)
     assert len(FIELD_RAD) == len(SALV_CH) == len(CARGO_CH) == len(PROFILES)
     assert TH_N == 2 and len(FX_DIR) == 16 and len(FD_SHARD) == 8
+    # (RR_SIMVER 46) FLT's TF_IN takes trad << 4 as (trad << 8 | 4) >> 4, and
+    # the salvage reach (rrship.salv_reach, nv_fsalvq) adds tage >> FD_DRIFT
+    # in a BYTE: trad << 4 + 255 >> FD_DRIFT stays under 256
+    assert max(FIELD_RAD + [POD_RAD]) < 16 and (max(FIELD_RAD) << 4) + (255 >> FD_DRIFT) < 256
     L.append('fs_frad: db %s' % ', '.join(str(v) for v in FIELD_RAD))
     L.append('fs_salv: db %s' % ', '.join(str(v) for v in SALV_CH))
     L.append('fs_cargo: db %s' % ', '.join(str(v) for v in CARGO_CH))

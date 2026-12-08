@@ -2214,6 +2214,10 @@ RF_SCANJAM = 21                 # (21.10) a PULSAR's system: every scan refused
 RF_TEXT += ['SCAN JAMMED: PULSAR']      # (the S key, the system map's short scan)
 RF_LOST = 22                    # THE LOSS after HULL BREACH (19.5.2, Q65): its text
 RF_TEXT += ['']                 # is the link's RRSL_LOSS, SCR's (rrship.breach_note)
+RF_SFAST, RF_SFAR, RF_SENEMY = 23, 24, 25   # (RR_SIMVER 46, 12.10.10.1) R by a
+RF_TEXT += ['TOO FAST TO SALVAGE', 'TOO FAR TO SALVAGE', 'ENEMY NEAR']  # debris field
+#                                 with a load left that it cannot take: why
+#                                 (rrship.salv_pick); HOLD FULL is the take's
 # how long a note stays, in TICKS (the simulation's, 1193182 / 32768 = 36.41 a
 # second: rrsim.tick, RR_RATE_DIV): a refusal's or an event's NOTE_T 3 s; a
 # breach's HULL BREACH 1 s, then what it lost 4 s (the owner, Q120: "Do 1s for
@@ -3459,7 +3463,7 @@ def emit_tick():
           ('NVRF_CONTACT', RF_CONTACT), ('NVRF_TAKEN', RF_TAKEN),
           ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH), ('NVRF_NOHELP', RF_NOHELP),
           ('NVRF_SALVAGED', RF_SALVAGED), ('NVRF_NOSALV', RF_NOSALV), ('NVRF_MINED', RF_MINED), ('NVRF_SCANJAM', RF_SCANJAM),
-          ('NVRF_LOST', RF_LOST), ('NV_NOTEBT', NOTE_BREACH_T), ('NV_NOTELT', NOTE_LOST_T),
+          ('NVRF_LOST', RF_LOST), ('NVRF_SFAST', RF_SFAST), ('NVRF_SFAR', RF_SFAR), ('NVRF_SENEMY', RF_SENEMY), ('NV_NOTEBT', NOTE_BREACH_T), ('NV_NOTELT', NOTE_LOST_T),
           ('NV_IA_SALVAGE', IA_SALVAGE),
           ('NVRF_NOJFUEL', RF_NOJFUEL),
           ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),

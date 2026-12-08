@@ -18,32 +18,53 @@ nv_poi:
     pop cx
     ret
 
-; nv_fsalvq - THE SALVAGE KEY's FIELD (REGULUS-SPEC 12.10.9, 12.10.10;
-; rrship.salv_due): CF=0 when, in a run and out of contact under the docking
-; speed, a debris FIELD has a load to take - salvage left (TF_SALV), the ship
-; inside it (TF_IN), no load's animation running: SI -> it, DL = it + 1.
-; NAV's line offers it, SCR's R takes it. DS = STATE. Clobbers AX
+; nv_fsalvq - THE SALVAGE KEY's FIELD (REGULUS-SPEC 12.10.9, 12.10.10.1;
+; rrship.salv_pick): in a run, the first debris FIELD with salvage left
+; (TF_SALV) decides - in contact AL = ENEMY NEAR; the ship inside its REACH
+; (trange < trad << 4 + tage >> 2: the radius it is drawn with) with a load's
+; animation running AL = 0, at or over the docking speed AL = TOO FAST, else
+; CF=0: SI -> it, DL = it + 1; outside the reach AL = TOO FAR, unless a later
+; field decides; none: AL = NOTHING TO SALVAGE. CF=1 with every refusal. NAV's
+; line offers the take, SCR's R takes it or says why. DS = STATE. Clobbers
+; AX CX
 nv_fsalvq:
+    mov al, NVRF_NOSALV
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .no
-    test byte [NV + NVB_FLAGS], NVF_CONTACT
-    jnz .no
-    mov ax, [FS_pspeed]
-    or ax, ax                   ; |speed|
-    jns .sp
-    neg ax
-.sp:
-    cmp ax, NV_DOCK_SPEED
-    jae .no
     mov si, FS_thing
     mov dl, 1
 .f:
     cmp byte [si + FST_tkind], FTK_FIELD
     jne .n
-    mov al, [si + FST_tflags]
-    and al, FTF_SALV | FTF_IN | FTF_ANIM
-    cmp al, FTF_SALV | FTF_IN
-    je .x                       ; (CF=0)
+    test byte [si + FST_tflags], FTF_SALV
+    jz .n
+    mov al, NVRF_SENEMY
+    test byte [NV + NVB_FLAGS], NVF_CONTACT
+    jnz .no
+    mov al, [si + FST_tage]     ; the reach, a byte (rrsim's emit asserts
+    mov cl, FFD_DRIFT           ; it): tage >> FD_DRIFT + trad << 4
+    shr al, cl
+    mov ch, [si + FST_trad]
+    mov cl, 4
+    shl ch, cl
+    add al, ch
+    xor ah, ah
+    cmp [si + FST_trange], ax
+    mov al, NVRF_SFAR
+    jae .n
+    xor al, al                  ; (a load's animation: nothing)
+    test byte [si + FST_tflags], FTF_ANIM
+    jnz .no
+    mov al, NVRF_SFAST
+    mov cx, [FS_pspeed]
+    or cx, cx                   ; |speed|
+    jns .sp
+    neg cx
+.sp:
+    cmp cx, NV_DOCK_SPEED
+    jae .no
+    clc
+    ret
 .n:
     add si, FST_SIZE
     inc dl
@@ -51,7 +72,6 @@ nv_fsalvq:
     jb .f
 .no:
     stc
-.x:
     ret
 
 ; nv_pworked - AL = a POI: CF=1 when its action is the SALVAGE KEY's

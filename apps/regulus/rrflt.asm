@@ -2485,18 +2485,23 @@ fl_things:
     jnz .a
     dec byte [si + FST_tage]
 .a:
+    test byte [si + FST_tflags], FTF_ANIM | FTF_SALV    ; (RR_SIMVER 46)
+    jnz .a0                         ; NOTHING TO TAKE, NOTHING SHOWN: no
+    cmp byte [si + FST_tkind], FTK_POD  ; pod, no salvage, no animation,
+    je .a0                          ; past its explosion - dropped (an
+    cmp byte [si + FST_tage], FEXPL_T   ; empty field, an exhausted one, a
+    jb .a0                          ; TK_WORK at its end), whatever the phase
+    call fl_tdrop
+    jmp short .l
+.a0:
     mov ax, bp
     cmp al, 0FFh
     je .n
     test byte [si + FST_tflags], FTF_ANIM   ; (RR_SIMVER 39) a salvage's
-    jz .a1                          ; animation, a step every 8th tick; at
-    test byte [FS_tick], 7          ; its end an EXHAUSTED field is consumed
+    jz .a1                          ; animation, a step every 8th tick
+    test byte [FS_tick], 7
     jnz .a1
     sub byte [si + FST_tflags], 20h
-    test byte [si + FST_tflags], FTF_ANIM | FTF_SALV
-    jnz .a1
-    call fl_tdrop
-    jmp .l
 .a1:
     mov ax, [FS_pspeed]             ; still in the world: T.z -= pspeed
     cwd
@@ -2515,12 +2520,9 @@ fl_things:
     jmp short .l                    ; comes down to this place
 .in:
     mov [si + FST_trange], ax
-    mov cl, [si + FST_trad]
-    xor ch, ch
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1
+    mov ch, [si + FST_trad]         ; CX = trad << 4: (trad << 8 | 4) >> 4
+    mov cl, 4                       ; (trad under 16)
+    shr cx, cl
     and byte [si + FST_tflags], ~FTF_IN & 0FFh
     cmp ax, cx
     jae .n

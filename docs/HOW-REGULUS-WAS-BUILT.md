@@ -6350,6 +6350,62 @@ agrees with it and closes the gap the fixer noted: NEW RUN's set-up sets
 the DOCK byte in its first frame, so an F10 in the docked start's flying
 frames keeps the perks' record too.
 
+## "Did something break salvage?" - an empty field, a reach and a hail (`RR_SIMVER` 46, 2026-12-08)
+
+The owner, playing a recent disk: *"R says nothing to salvage, even though
+I'm in front of a debris field - and no note for a key to press."* His
+picture: stopped, `DEBRIS RNG 0.08KM` in the target well, the pieces all
+round the crosshair, `NOTHING TO SALVAGE` on the line.
+
+**Played first, not read.** A scratch script drove the 5150-class XT's VGA
+in MartyPC the way a player does: a new run, undock, an interceptor spawned
+ahead (NAV's own way in; its shield poked to one hit so the kill is quick),
+Space held until it died, then W to fly at the field and A to stop, the
+line read and R pressed. Four kills told the story:
+
+- a fighter's field WITH salvage, stopped at `trange` 92 (46 m), inside
+  `trad << 4` = 128: R took a load. The code worked; nothing had
+  regressed.
+- a field with salvage stopped at `trange` 285 (142 m), and an empty one at 160
+  (80 m, the owner's 0.08 KM):
+  `NOTHING TO SALVAGE`. The rule's "inside" was `TF_IN`, 64 m for a
+  fighter - but the field is DRAWN out to 95 m once its pieces drift
+  (12.10.7), so the player sat among the pieces, outside the rule.
+- a field that rolled NO salvage (a fighter's roll fails 3 times in 8):
+  identical on the glass, identical in the well, `NOTHING TO SALVAGE` at
+  any range.
+- and in every run the dead pilot's hail, `KRAG C:ANSWER`, stood on the
+  line for up to 15 s after the kill - and the offer came only after a
+  hail, so even a field that could be taken offered nothing.
+
+So it was the RULE, three ways, and the row `regulus-salvage` could not see
+any of them: it put a gunship's field (the widest) with salvage 50 m off -
+the one case that always works.
+
+**The owner's rule decided the fix:** *"If it visually shows it, there
+should be an action you can take on it."* Of the two ways offered - no field
+for an empty roll, or a load in every field - the first was taken: it is
+the owner's own words, it leaves the economy where Q87 put it, and it cost
+FLT five bytes in a slot with fifteen left (the tick drops a thing that is
+no pod, with no salvage and no animation, once its explosion is over; the
+`trad << 4` that follows became one shift instead of four to pay for it).
+The explosion still plays - it is the field thing's first 48 ticks - and a
+kill's pod is a thing of its own. Then the reach became the drawn radius
+(`trad << 4 + tage >> 2`, which fits a byte), R learned to say why
+(`TOO FAR TO SALVAGE`, `TOO FAST TO SALVAGE`, `ENEMY NEAR`), and the offer
+moved ahead of a hail.
+
+**Confirmed by playing it again**: the empty field gone at `tage` 48 (the
+burst, then an empty sky - `x-k0-1-after.png`), `TOO FAR TO SALVAGE` at 165
+m, `R:SALVAGE DEBRIS` over the dead pilot's hail at 94 m, a load taken and
+the one-load field gone after its animation, `TOO FAST TO SALVAGE` thrusting
+through, `ENEMY NEAR` with a second interceptor in. `regulus-salvage` grew
+a step 0 that is the owner's situation, and run against the old tree it
+failed five ways.
+
+Bytes: FLT +5, NAV +83, SCR +95. Every recording regenerated
+(`RR_SIMVER` 46). Questions Q180-Q183.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

@@ -404,7 +404,10 @@ def main():
         st0 = rrsim.unpack_start(rrsim.parse_rrc(data)["start"])
         check(okp and st0.thing[0].tkind == rrsim.TK_FIELD and not any(t.tkind for t in stp.thing),
               "%s: the field's loads taken and the field consumed (%s)" % (name, msgp))
-        for nm, v in (("SALV_RULE", False), ("SALV_ANIM", 0)):
+        # (RR_SIMVER 46: SALV_ANIM = 0's arm retired - the empty field now
+        # goes the tick after its animation either way, so the final state
+        # no longer tells the two apart; EMPTY_RULE's arm keeps it standing)
+        for nm, v in (("SALV_RULE", False), ("EMPTY_RULE", False)):
             kv = getattr(rrsim, nm)
             setattr(rrsim, nm, v)
             try:
