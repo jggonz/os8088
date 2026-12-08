@@ -205,6 +205,9 @@ vx_detach:
     push es
     push bx
     push ax
+    push dx                     ; THE DAC BACK FIRST (SPEC.md 120.28.2): the
+    call vxp_leave              ; reboot and the shutdown detach before their
+    pop dx                      ; mode set, which reaches vx_null, not us
     mov es, [vx_kseg]
     mov bx, [vx_p_ep]
     mov ax, [vx_p_null]         ; the far pointer, to the kernel's vx_null:
@@ -955,6 +958,7 @@ vx_jt:
     dw vxp_fontrun              ; VX_FONTRUN
     dw vxp_blitd                ; VX_BLITD
     dw vxp_blitp                ; VX_BLITP
+    dw vxp_leave                ; VX_LEAVE (svgabank.inc)
 %ifndef PKG_MEGA
     dw vxp_bk                   ; VX_BK: kern_big's and kern_emu's alone
 %endif
@@ -3200,6 +3204,9 @@ vx_oss      dw 0                ; vx_int10's banked SS:SP and FLAGS
 vx_osp      dw 0
 vx_ofl      dw 0
 vx_rbp      dw 0                ; the BIOS's BP from vx_int10's hop
+vx_dacon    dw 0                ; the SC11487 command vx_dac_cmd last wrote
+                                ; (a byte; a word so the words after keep
+                                ; their alignment): nonzero = HiColor armed
 %ifdef PKG_MEGA
 vx_dsel    dw 0                ; OUR data segment, banked by vx_prim on every
                                 ; entry: a body whose DS is the window or the

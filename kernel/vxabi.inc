@@ -33,7 +33,8 @@ VX_ABI_VER  equ 9               ; bump on ANY change to the contract below
                                 ;     was VXC_D16) and VXV_INFO 0FFh's AX = 0
                                 ;     is a native card with no VBE - an
                                 ;     old CTRL.DRV/HIBER.DRV misread both,
-                                ;     so a mix is refused: SPEC.md 120.28)
+                                ;     so a mix is refused - and VX_LEAVE,
+                                ;     VX_BK moving to 19: SPEC.md 120.28)
 
 ; --- the widest primary VESA.DRV will choose (SPEC.md 120.2.2) ---------------
 ; Here and not in the driver, because the KERNEL is sized for it: the menu
@@ -249,7 +250,15 @@ VX_BLITP    equ 17              ; gfx_blitp (SPEC.md 120.11.2), past its guards
                                 ; stride; the planes drawn as packed pixels.
                                 ; ADDITIVE: VX_ABI_VER stays (a stale driver
                                 ; refuses a selector past its table)
-VX_BK       equ 18              ; vid_bk's .seq (SPEC.md 120.12.4), flags
+VX_LEAVE    equ 18              ; vid_cga_equip, before EVERY colour BIOS
+                                ; mode set while the image is attached (and
+                                ; kern_mega's real-mode bracket's drop): put
+                                ; back what the card's own BIOS mode set will
+                                ; not - the SC11487 HiColor DAC the image
+                                ; armed (SPEC.md 120.28.2). In: none; every
+                                ; register kept. Both images: kern_mega's
+                                ; table stops after it
+VX_BK       equ 19              ; vid_bk's .seq (SPEC.md 120.12.4), flags
                                 ; pushed and IF = 0: AL = 0 dark, nonzero lit
                                 ; - SR01's Screen Off. kern_big and kern_emu
                                 ; alone: kern_mega keeps the arm in line (its
@@ -257,4 +266,5 @@ VX_BK       equ 18              ; vid_bk's .seq (SPEC.md 120.12.4), flags
                                 ; vx_null, and EXTD.DRV darks a VESA display
                                 ; 1 from inside one), so its image's table
                                 ; stops before this row. NOT additive: VX_ABI_VER 8
-VX_NSEL     equ 19
+                                ; (18 until VX_ABI_VER 9 put VX_LEAVE there)
+VX_NSEL     equ 20

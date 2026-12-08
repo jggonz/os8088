@@ -411,9 +411,15 @@ vx_rtw:
 ; =============================================================================
 
 ; vx_dac_cmd - write AL to Sierra SC1148x/SC1502x hidden DAC command reg (3C6h)
-;              after 4 reads of 3C6h, then reset state via 3C8h read.
-; clobbers: ax, cx, dx
+;              after 4 reads of 3C6h, then reset state via 3C8h read; AL is
+;              kept in [vx_dacon] for VX_LEAVE. The sequence under one cli:
+;              nothing may read or write a DAC port between the 4 reads and
+;              the write.
+; clobbers: ax, dx
 vx_dac_cmd:
+    mov [vx_dacon], al
+    pushf
+    cli
     mov ah, al
     mov dx, 0x03C8
     in al, dx                   ; reset state to 0
@@ -429,6 +435,26 @@ vx_dac_cmd:
     mov dl, 0xC6
     mov al, 0xFF
     out dx, al                  ; ensure VGA pixel mask is FFh on ALL DACs!
+    popf
+    ret
+
+; -----------------------------------------------------------------------------
+; VX_LEAVE - vid_cga_equip's arm (SPEC.md 120.28.2): the kernel is about to
+;            set a BIOS mode, or the image is being detached. A native OTI-077
+;            or WD90C30/31 at 15/16bpp left the SC11487 in HiColor (the
+;            .m_oak15/.m_oak16/.m_wd16 paths below), which the card's own
+;            AH=00h does not undo; put it back to 00h and the pixel mask to
+;            FFh. Every other mode was the BIOS's whole (Tseng's 10F0h too:
+;            the BIOS that armed its DAC is the one that disarms it), and
+;            the test is all it costs. Idempotent. Clobbers AX, DX (vx_prim
+;            gives every register back)
+; -----------------------------------------------------------------------------
+vxp_leave:
+    xor ax, ax
+    cmp [vx_dacon], al
+    je .out
+    call vx_dac_cmd             ; AL = 0
+.out:
     ret
 
 ; vx_svga_setmode - enter the chosen native SVGA mode in [vx_tab+VXS_MODE]
@@ -456,22 +482,11 @@ vx_svga_setmode:
     xor ah, ah
     mov al, bl
     call vx_int10
-    ; When switching back to 8bpp on Oak OTI-077 or WD90C30/31 (where we
-    ; manually poke SC11487 3C6h), reset DAC cmd to 00h so it leaves HiColor!
-    cmp byte [vx_depth], 8
-    jne .post
-    mov al, [vx_chip]
-    cmp al, VX_CH_OAK
-    je .chk_sub
-    cmp al, VX_CH_PARADISE
-    jne .post
-.chk_sub:
-    cmp byte [vx_sub], 2        ; only OTI-077 and WD90C30/31 have SC11487
-    jb .post
-.rst_dac:
-    xor al, al
-    call vx_dac_cmd
-    jmp short .post
+    cmp byte [vx_depth], 8      ; back to 8bpp on an OTI-077 or WD90C30/31:
+    jne .post                   ; the SC11487 out of HiColor, which AH=00h
+    call vxp_leave              ; leaves armed (vid_cga_equip's VX_LEAVE has
+    jmp short .post             ; done it already on the kernel's path). Not
+                                ; at 15bpp: a WD90C3x BIOS arms its own 62h/63h
 .m_vbe:
     mov ax, VBE_SET
     call vx_int10

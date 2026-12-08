@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """SVGA chips without a VBE BIOS (SPEC.md 120.28): live 86Box verification.
 
-    python3 tests/svganovbe.py [--cards c1,c2,...] [--cp] [--mega] [--shots DIR]
+    python3 tests/svganovbe.py [--cards c1,c2,...] [--cp] [--leave] [--mega]
+                               [--shots DIR]
 
 Boots build/vesa.img (kern_big) or build/mega.img (kern_mega) on headless 86Box
 across all 9 non-VBE / VBE<1.2 SVGA chip families (ISA, VLB, MCA forms) plus
@@ -9,6 +10,17 @@ negative controls (plain VGA, OTI-037C, GD5401), checks VESA.DRV's native
 detection, mode list, desktop geometry, and multi-bank window dragging, and
 optionally drives the Wide Control Panel Display page to switch resolutions
 and color depths (8bpp / 15bpp / 16bpp).
+
+--leave (SPEC.md 120.28.2, VX_LEAVE): on the two cards whose 16bpp mode the
+driver arms by hand in the SC11487 DAC (oti077, wd90c31), the same Display
+page takes the desktop to a 16bpp mode and then to the VGA adapter - a BIOS
+mode 12h set through vid_setmode's .colorbios and vid_cga_equip's hook. The
+VGA desktop must come up whole: 640x480, at most 16 colours on the glass
+(mode 12h has no more) and a one-colour menu bar ground. RED, verified: with
+vxp_leave's body a bare `ret` both cards fail on vx_dacon (the command the
+driver last wrote stays C0h), and oti077's VGA frame is not a 16-colour
+picture (193 colours: the planes read as HiColor pairs). 86Box's WD90C31
+draws mode 12h whole either way, so there the byte is the proof.
 """
 import argparse
 import os
@@ -302,11 +314,31 @@ class _Mem:
         return bytes(self.bx.memr(linear, n))
 
 
-def test_control_panel(name, spec, vsyms, shots_dir):
+def check_vga_whole(png_path):
+    """--leave's verdict on the VGA desktop after the 16bpp one: mode 12h has
+    sixteen colours, so a frame with more is the DAC still in HiColor; and the
+    menu bar's ground is one colour across most of the top row band."""
+    ok, msg = check_frame_sane(png_path, 640, 480)
+    if not ok:
+        return False, msg
+    im = Image.open(png_path).convert("RGB")
+    px = im.load()
+    cols = {px[x, y] for y in range(0, 480, 2) for x in range(0, 640, 2)}
+    if len(cols) > 16:
+        return False, "%d colours on a mode 12h desktop (the DAC in HiColor?)" % len(cols)
+    row = [px[x, 3] for x in range(640)]
+    top = max(row.count(c) for c in set(row))
+    if top < 600:
+        return False, "menu bar ground broken: %d of 640 in one colour" % top
+    return True, "ok (%d colours, menu bar %d/640)" % (len(cols), top)
+
+
+def test_control_panel(name, spec, vsyms, shots_dir, leave=False):
     """Boot a multi-depth non-VBE card, open Wide Control Panel -> Display page,
-    and switch through resolution & color depth rows (8bpp, 15bpp, 16bpp)."""
+    and switch through resolution & color depth rows (8bpp, 15bpp, 16bpp).
+    leave: the 16bpp row alone, then the VGA adapter (--leave, above)."""
     kmap = os.path.join(ROOT, "build/kernel.map")
-    bx = os88box.launch(spec["vm"], name="svga-cp-" + name,
+    bx = os88box.launch(spec["vm"], name="svga-%s-%s" % ("lv" if leave else "cp", name),
                         a="build/vesa.img", b="build/apps.img",
                         sets=["Video.gfxcard=" + spec["gfx"]] + spec["sets"],
                         hold=True, fresh=True, turbo=True, kmap=kmap)
@@ -369,6 +401,10 @@ def test_control_panel(name, spec, vsyms, shots_dir):
                      and (mx, my, mbpp) != (st0["vid_w"], st0["vid_h"], st0["vx_depth"])]
             if cands:
                 targets.append(cands[-1])
+        if leave:
+            if not targets or targets[0][3] != 16:
+                return False, "no 16bpp row offered to leave from (%r)" % (modes,)
+            targets = targets[:1]
 
         switched = []
         for step_i, (row_idx, want_x, want_y, want_bpp) in enumerate(targets, 1):
@@ -400,6 +436,44 @@ def test_control_panel(name, spec, vsyms, shots_dir):
                                % (step_i, want_x, want_y, want_bpp,
                                   st["vid_w"], st["vid_h"], st.get("vx_depth", 0), msg))
             switched.append("%dx%dx%d" % (want_x, want_y, want_bpp))
+        if leave:
+            # The Adapter group's slot 0 is VGA (cpw_vid.inc's cpv_aord, the
+            # card lights VID_A_VGA): its row, then Apply - the switch sets
+            # mode 12h through vid_setmode, and VX_LEAVE runs first
+            if not bx.memr(bx.sym("vid_avail"), 1)[0] & (1 << VID_VGA):
+                return False, "no VGA adapter row to leave to"
+            # vx_dacon: the SC11487 command vx_dac_cmd last wrote. Nonzero
+            # here proves this mode armed HiColor by hand (else the leg tests
+            # nothing); 0 after the switch is VX_LEAVE having run - the
+            # glass alone cannot say so on every card (86Box's WD90C31 draws
+            # mode 12h whole with the DAC left armed)
+            dacon = lambda: bx.memr((read_driver_state(bx, vsyms)["sel"] << 4)
+                                    + vsyms["vx_dacon"], 1)[0]
+            d16 = dacon()
+            if not d16:
+                return False, "%s left vx_dacon 0: no HiColor armed by hand" % switched[0]
+            px, py, pw, ph = cpwide.cp_win(mem, bx.sym)
+            # CPV_L + 1 = 128; CPV_AY + CPK_BANDH = 60, a row CPV_RH = 12
+            bx.to(px + 1 + 128 + 40, py + TITLE_H + 1 + 60 + 6); bx.cmd("step 200")
+            bx.click(1); bx.cmd("step 1500")
+            content_h = ph - TITLE_H - 2
+            bx.to(px + 1 + 127 + 36, py + TITLE_H + 1 + content_h - 68 + 40)
+            bx.cmd("step 200")
+            bx.click(1); bx.cmd("step 14000")
+            st = read_driver_state(bx, vsyms)
+            p_lv = os.path.join(shots_dir, "leave-%s-vga.png" % name)
+            bx.shot(p_lv)
+            if st["vid_kind"] != VID_VGA:
+                return False, "the VGA switch left vid_kind=%d (%dx%d)" % (
+                    st["vid_kind"], st["vid_w"], st["vid_h"])
+            dv = dacon()
+            if dv:
+                return False, ("%s -> VGA left the SC11487 at %02Xh (it was %02Xh):"
+                               " no VX_LEAVE" % (switched[0], dv, d16))
+            ok, msg = check_vga_whole(p_lv)
+            if not ok:
+                return False, "%s -> VGA: %s" % (switched[0], msg)
+            switched.append("VGA 640x480: DAC %02Xh -> 00h, %s" % (d16, msg))
         return True, "initial %dx%dx%d -> %s" % (st0["vid_w"], st0["vid_h"],
                                                   st0["vx_depth"], " -> ".join(switched))
     finally:
@@ -410,6 +484,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cards", default="", help="comma-separated card keys")
     ap.add_argument("--cp", action="store_true", help="also test Control Panel mode/depth switches")
+    ap.add_argument("--leave", action="store_true",
+                    help="also leave a 16bpp mode for the VGA (VX_LEAVE) on oti077/wd90c31")
     ap.add_argument("--mega", action="store_true", help="also test kern_mega protected mode")
     ap.add_argument("--shots", default="build/svga-shots", help="directory for PNG captures")
     args = ap.parse_args()
@@ -436,6 +512,14 @@ def main():
             print("%-4s  CP %-13s  %s" % ("OK" if ok else "FAIL", key, msg))
             if not ok:
                 fails.append("cp:" + key)
+
+    if args.leave:
+        lv_cards = [c for c in ("oti077", "wd90c31") if (not args.cards or c in cards)]
+        for key in lv_cards:
+            ok, msg = test_control_panel(key, CARDS[key], vsyms, args.shots, leave=True)
+            print("%-4s  LEAVE %-10s  %s" % ("OK" if ok else "FAIL", key, msg))
+            if not ok:
+                fails.append("leave:" + key)
 
     if args.mega:
         msyms = vesa_syms(mega=True)

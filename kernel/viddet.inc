@@ -1358,7 +1358,8 @@ vid_setmode:
                                 ; as for mode 12h below: a VESA display 1 of
                                 ; a Hercules primary is set with the flag
                                 ; saying mono, and a VGA BIOS's mode set reads
-                                ; it (39.19.4).
+                                ; it (39.19.4) - and vid_cga_equip's VX_LEAVE
+                                ; runs first, as on every colour mode set.
                                 ; KERNEL SIZE PASS 24, -4: this arm sat ABOVE
                                 ; the Hercules and EGA compares with a
                                 ; `call vid_cga_equip` of its own and a parity
@@ -1366,7 +1367,8 @@ vid_setmode:
                                 ; VID_EGA, so both compares fall through to
                                 ; the shared call above for it exactly as for
                                 ; a VGA, and AL survives that call (`push ax`
-                                ; .. `pop ax`). Every other kind runs the
+                                ; .. `pop ax`; the hook inside gives every
+                                ; register back). Every other kind runs the
                                 ; instructions it ran before; VESA adds the
                                 ; two not-taken compares, once a mode set.
                                 ; Twelve bytes, even, with no pad
@@ -1654,8 +1656,23 @@ vid_wipe:
 ; The flag is left colour afterwards on purpose. From here on the CGA is the
 ; machine's display, and CMD_REBOOT's vid_text (int 10h AX=0003h) has to land
 ; on the same card the user has been looking at.
+;
+; AND EVERY COLOUR BIOS MODE SET PASSES HERE (vid_setmode, vid_text's colour
+; arm, fsx_setbios, vid_reboot), so it is where VESA.DRV is told the card is
+; leaving its mode (VX_LEAVE, SPEC.md 120.28.2): a native OTI-077 or WD90C3x
+; at 15/16bpp has its SC11487 DAC in HiColor, which the card's own mode set
+; does not undo - the next text or 13h screen would be garbled. Only while
+; the image is attached ([vx_ep] is 0 before it); vid_setmode's own VESA arm
+; passes too, and its VX_SETMODE re-arms the DAC after. Twelve bytes, even
 ; -----------------------------------------------------------------------------
 vid_cga_equip:
+%ifdef VID_EXT
+    test byte [vid_avail], VID_A_VESA
+    jz .novx
+    call far [vx_ep]            ; (VXCALL's two lines: vidext.inc is
+    db VX_LEAVE | VX_CONT       ; included after this file)
+.novx:
+%endif
     push ax
     push ds
 %ifdef KERN_MEGA

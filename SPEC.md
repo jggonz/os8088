@@ -245108,7 +245108,8 @@ numbers are `kernel/vxabi.inc`'s, shared as source with the driver):
 | 15 `VX_FONTRUN` | `font_run`'s `.planar`, to `.out` | CX = x, DX = y, ES:SI the string, `font_rn_fg`/`bg`; **only with no region armed and the text not disabled** - either takes `.slow`, the pair, both halves the driver's, because the per-cell clip and the stipple are the kernel's. Leaves `[gfx_color]` at the foreground | S2 |
 | 16 `VX_BLITD` | `gfx_blitd` (`VXGO`) | ES:SI = pixels at the depth, BP = stride, AX/BX = x/y, CX/DX = w/h; CX = 0 is the palette form (§120.7) | S6 |
 | 17 `VX_BLITP` | `gfx_blitp` (`VXCALL`, past its guards and its probe, to `.out`) | the block's plane-major rows translated to packed pixels (§120.11.2) | P1 |
-| 18 `VX_BK` | `vid_bk`'s `.seq` (the call spelt out, then `jmp short .pf`), **kern_big and kern_emu only** | AL = 0 dark, nonzero lit, the flags pushed and IF = 0 by the kernel: SR01's Screen Off, the other bits kept (§120.12.4). kern_mega keeps the arm in line and its image's table stops at 17. `VX_ABI_VER` 8 | vsp1 |
+| 18 `VX_LEAVE` | `vid_cga_equip` (guarded by `VID_A_VESA`: `[vx_ep]` is 0 until the attach), so before EVERY colour BIOS mode set - `vid_setmode` (its VESA arm too, ahead of `VX_SETMODE`), `vid_text`'s colour arm, `fsx_setbios`, `vid_reboot`; and on kern_mega once more in `fsx_rdownf`, before an `FSXF_REAL` bracket's hook goes to `vx_null` | none; every register kept. A native OTI-077 or WD90C30/31 at 15/16bpp writes its SC11487 DAC back to command 00h and the pixel mask to FFh; otherwise a compare (§120.28.2). Both images. `VX_ABI_VER` 9 | svga-novbe |
+| 19 `VX_BK` | `vid_bk`'s `.seq` (the call spelt out, then `jmp short .pf`), **kern_big and kern_emu only** | AL = 0 dark, nonzero lit, the flags pushed and IF = 0 by the kernel: SR01's Screen Off, the other bits kept (§120.12.4). kern_mega keeps the arm in line and its image's table stops at 18 (`VX_LEAVE`). `VX_ABI_VER` 8 (as 18; 19 since 9) | vsp1 |
 
 The splash's VRAM writers are not hooked: they run before any driver can
 load, on the VGA, always.
@@ -246714,7 +246715,7 @@ never-executed parity byte, `tests/unit/t_hotpar.py`).
 
 **Where the arm lives (size pass vsp1 round 3).** On `kern_big` and
 `kern_emu` the eleven instructions are **VESA.DRV's** (`vxp_bk`, selector
-`VX_BK` = 18, `VX_ABI_VER` 8): `vid_bk.seq` is the hook's five bytes, a
+`VX_BK` = 18 at `VX_ABI_VER` 8, 19 since 9): `vid_bk.seq` is the hook's five bytes, a
 `jmp short .pf` and one parity pad, which is -14 resident for +24 bytes of
 the packed driver (its heap claim stays 8,192). Only a machine with the
 driver attached has a packed display to dark, and `vx_prim` gives every
@@ -247772,6 +247773,38 @@ packed Chain-4 via `1CEh:B0h`.)
   chip name in `VESA.DRV`'s segment). On wake, `hbm_vxchk` skips
   `4F03h` when `AX = 0` and verifies via `int 10h AH=0Fh` that the card left
   text mode (`AL != 3`).
+- **Leaving the mode (`VX_LEAVE`, selector 18).** The OTI-077 and WD90C30/31
+  15/16bpp paths (`.m_oak15`, `.m_oak16`, `.m_wd16`) put the Sierra SC11487
+  DAC into HiColor by hand (`vx_dac_cmd`, which keeps the command it wrote in
+  `vx_dacon`), and the card's own `int 10h AH=00h` does not undo it: the next
+  text or 13h screen - the DOS window, any fullscreen bracket, Display set to
+  VGA, the reboot - came up garbled. So `vid_cga_equip`, which every colour
+  BIOS mode set already passes, sends `VX_LEAVE` while `[vid_avail]` has
+  `VID_A_VESA`, and `vxp_leave` writes command 00h and pixel mask FFh when
+  `vx_dacon` is nonzero (a compare otherwise; idempotent). `vid_setmode`'s own
+  VESA arm passes too and its `VX_SETMODE` re-arms the DAC. `vx_detach` calls
+  it as well, because the reboot, Shut Down and `hbm_bye` detach before their
+  mode set reaches `vx_null`; and on `kern_mega` `fsx_rdownf` sends it once
+  more before an `FSXF_REAL` bracket swaps the hook to `vx_null` (the desktop
+  shows its last frame on the reset DAC until the package's first
+  `OSAPI_FSX_MODE`). Tseng's 10F0h and the WD BIOS's own 15bpp modes were
+  armed by the BIOS, which disarms them. `vx_dac_cmd`'s four reads and the
+  write now run under `pushf`/`cli`/`popf`. **Cost:** 12 bytes of `.text` on
+  `kern_big` and `kern_emu` (the guarded far call), which crossed a 512-byte
+  rung on both (their ladders end exactly on one, heap `0x17A0`); kernel size
+  pass 24 funded it with 14 bytes of `.text` (`vid_setmode`'s VESA arm folded
+  under the shared `vid_cga_equip` call, -4; `wm_destroy`'s and
+  `wm_hide_b`'s `call wm_paint_dmg / jmp kret_di` as jumps to
+  `wm_rz_paint.dmg`, -3 each; `wm_su_sub`'s tail as a jump to
+  `wm_su_piece.son`, -4), so both stay on their rung and heap start, `.text`
+  -2. `kern_mega`: +12 `.mega` (`fsx_rdownf`), `.text` -2, no rung crossed;
+  `kern_small` -10 (the cuts alone; it has no `VID_EXT`). `VESA.DRV` +7 bytes
+  of image, its granules unchanged. `tests/svganovbe.py --leave` proves it on
+  86Box: oti077 at 640x480x16 and wd90c31 at 800x600x16, then the Display
+  page's VGA adapter (mode 12h through `vid_setmode`): `vx_dacon` back to 0
+  and a whole 16-colour desktop. With `vxp_leave` a bare `ret`, or the
+  kernel's hook skipped, both cards keep C0h and oti077's mode 12h is drawn
+  as HiColor pairs.
 
 #### 120.28.3 Resolution and colour-depth selection in the Control Panel
 
