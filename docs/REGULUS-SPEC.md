@@ -21407,11 +21407,14 @@ Measured once (MartyPC, a 4.77 MHz 8088, galaxy 2A17 at NOMAR, node 2
 VISITED with its facts; a Tab onto every node, from `nv_kgal`'s `call
 nv_gstep` to its return), before -> after:
 
+(Before: the tree of 21.14, `RR_ABI` 110, the same galaxy and keys.
+Hercules' worst grows by its doubled dots.)
+
 | card | worst step | mean step |
 |---|---|---|
-| VGA | 301 ms -> MEASURED_VGA_W | 150 ms -> MEASURED_VGA_M |
-| Hercules | 209 ms -> MEASURED_HERC_W | 122 ms -> MEASURED_HERC_M |
-| CGA | 211 ms -> MEASURED_CGA_W | 119 ms -> MEASURED_CGA_M |
+| VGA | 301 ms -> 294 ms | 150 ms -> 71 ms |
+| Hercules | 209 ms -> 225 ms | 122 ms -> 67 ms |
+| CGA | 211 ms -> 210 ms | 119 ms -> 57 ms |
 
 The worst step is onto a scanned node from an unscanned one: every line
 changes, so every byte is still drawn; what it costs is the puts (on VGA
@@ -21419,9 +21422,9 @@ changes, so every byte is still drawn; what it costs is the puts (on VGA
 between nodes alike - scanned to scanned, a column's values - redraw only
 the values that moved.
 
-**Bytes**: SCR 24,087 -> SCR_IMG image (+SCR_DI), bss 1,787 -> 2,120
+**Bytes**: SCR 24,087 -> 24,501 image (+414), bss 1,787 -> 2,120
 (+333: the caches 320, the line's state 13); slot M3 stays 26 KB, idle
-750 -> M3_IDLE. **Checks**: `t_regulus_galmap` - the columns are in
+750 -> 3. **Checks**: `t_regulus_galmap` - the columns are in
 `node_info`'s words (red arm: a reference without them), and THE LINES'
 GLASS: `nv_gtext` real and `nv_put` a recording `ret`, on both layouts as
 a colour card and as a 1bpp card (and with an empty tank, `SHORT OF
