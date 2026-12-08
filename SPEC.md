@@ -109781,7 +109781,11 @@ and kern_small, which loads no driver that writes it, does not assemble it.
 
 The rules for the driver are the ones for any memory it gives away: put what
 may be dropped LAST, its zeroed state after its code, and let every way into
-it be guarded by a byte BEFORE the offset.
+it be guarded by a byte BEFORE the offset. VESA.DRV (§120.28, §120.3.4)
+writes the word too, past its 898-byte `int 10h` stack, but as a `DRVC_OVL`
+row it is attached by its owners through `drv_call`, which does not read it,
+so it keeps its whole claim until they do. kern_mega's `drv_hi_move` copies
+an image above 1MB at its header's image + bss, so a cut there buys nothing.
 
 #### 51.1.3.1 ...and in the HMA's pool, the driver cuts its own block
 
@@ -205505,7 +205509,8 @@ the 128 KB cap actually produced, so the file window off the arena's top
 **rounded up to `DVW_STEPKB` = 16 KB**, the arena is freed, and `dos_run`
 sizes again from `.floor` - the posted compaction and its wake included,
 which skip the line that resets the cap to `DVW_DEFKB`, so a raise outlives
-the pass it posted. WordPerfect's window is **144 KB**.
+the pass it posted. WordPerfect 4.1's window was **144 KB**; a header whose
+MAXALLOC is FFFFh gets 32 KB of headroom on top since §96.54.2.2.
 
 **It is DOS's own rule, and it stops where DOS stops.** `e_minalloc` is what
 a program says it cannot load without; `e_maxalloc` (almost always `FFFFh`)
@@ -205574,6 +205579,62 @@ its trailing blank for the cell, so the row is no wider than it was: the
 five-wide field pads with blanks anyway. It is not
 shown when the machine itself has 128 KB or less, the machine being the
 figure then.
+
+##### 96.54.2.2 A header that says "all" gets headroom: WordPerfect 5.1
+
+**The field report** (an IBM 5155 Portable with a NEC V20, WordPerfect 5.1
+from `C:\DOS\WP51`): the first launch said *"Not enough RAM"*, the second
+*"WP.EXE ended, exit code 000"* and nothing else. Reproduced on MartyPC
+(`os8088_xt_hdd` and its V20 twin `os8088_xt_hdd_v20`, the user's own copy of
+WordPerfect): in the window, under an Automatic limit, WordPerfect loads,
+shows *"Insufficient memory to run WordPerfect"* for a second, clears its own
+screen and exits with code 0. It never opens `WP.FIL` and never calls
+`AH=48h` or `4Ah`: it sizes itself from the top-of-memory word at PSP:0002.
+
+**Its header understates it.** `WP.EXE` (228,352 bytes, EXEPACKed) asks
+`e_minalloc` = 1C25h paragraphs (112.6 KB) past a 222.2 KB image - about 335
+KB with the PSP - and `e_maxalloc` = FFFFh. WordPerfect itself refuses below
+about 361 KB from its PSP to the top of its block, and that is WordPerfect's
+rule and not this DOS's: under a real MS-DOS 6.22 (QEMU, a TSR leaving a
+measured amount free) it refuses with 360 KB free and runs with 366 KB, the
+same edge os8088 measures in a window (a block of 359.5 KB refuses, 363.5 KB
+runs; the full screen ran it at 375 KB). A real DOS hides the gap because an
+FFFFh header gets the largest free block. §96.54.2.1's raise granted the
+minimum rounded up to a step - **352 KB**, a block of 343.5 KB - so in a
+window WordPerfect 5.1 refused on every machine. The same exit, silent, is
+what a real DOS shows with too little free: WordPerfect clears the screen
+before it exits, so there is no message for this DOS to keep.
+
+**So the raise carries headroom when the header says "all".** `dvw_regrow`
+reads `e_maxalloc` from the sector it already has, and when it is FFFFh adds
+**`DVW_HEADKB` = 32 KB** before the rounding: WordPerfect 5.1's window is
+**384 KB**, a block of 375.5 KB. 32 is the least whole number of steps that
+holds it - one step more (368 KB, a block of 359.5 KB) was measured refusing.
+It is a margin and not a measurement of every program, as the step itself is:
+a program that wants more than its header plus 32 KB is still one to size by
+hand, and the field still takes a number.
+
+It changes nothing else §96.54.2.1 says. A program whose header names a
+MAXALLOC gets exactly the minimum, as before. The raise is a CAP and not a
+claim: `dos_run` claims the smaller of the cap and what the heap gives, so a
+machine with less than the raised figure but more than the minimum still
+runs the program - the headroom never turns a run into a refusal, and a
+machine with less than the minimum says *"Not enough RAM"*, as it did. The
+window's cost is the headroom itself, 32 KB more of the heap held for the
+run, which a second window (`tests/doswtwo.py`) does not feel: its programs
+are smaller than 128 KB and are never raised.
+
+`tests/dostrap/dwhead.asm` is the fixture - MINALLOC past 128 KB, MAXALLOC
+FFFFh, and a program that refuses unless its block holds 24 KB more than its
+header asked, which is under the headroom and over one step's slack - and
+`doswgrow`'s leg 3 runs it from the window's prompt: red without the add
+(`DWHEAD INSUFFICIENT`), green with it. Leg 2's bound on `DWBIG`'s cap carries
+the headroom too, its header being FFFFh.
+
+**Cost**, measured: the windowed part (`doswp.bin`) **+10 bytes**, a `cmp`
+of the header word, a `jne` and an `add`; nothing resident, nothing in the
+core or the kernel. `DOS.O88` on the system disk +10 bytes packed, the
+one-image `dos.o88` +18.
 
 #### 96.54.3 What a window costs a running program, and the exchange as copies
 
@@ -244979,13 +245040,14 @@ mode, a card's number being the card's — stored in `SYSTEM.CFG` as **the
 fourth byte of the `VM` record** (ver 3, 4 bytes: kind, `[vid_dmode]`,
 `[vid_dlay]`, the class; `CFG_VE`). The class is **one byte**
 (`kernel/vxabi.inc`'s `VXC_*`): 0 is Auto; else bit 7 set, bits 0-1 the
-width (640, 720, 800, 1024), bits 2-3 the height (400, 480, 600, 768), bit 4
-the depth (clear 8, set 16; a 15bpp mode answers for 16). The attach takes
-it in CL and picks the offered mode matching all three - the DEEPEST of them
-when a 15bpp and a 16bpp record share the class, ties to the first (`vx_find`,
-since §135.9.1: before it the first answered, so no class reached QEMU's 0111h
-and `VXV_NEXT` cycled 0110h/0111h for ever) - falling back to Auto
-when none does — a settings disk carried to a card without that mode gets the
+width (640, 720, 800, 1024), bits 2-3 the height (400, 480, 600, 768), bits
+4-5 the depth (`00` 8, `10h` 16, `20h` 15 - `VXC_D15` since `VX_ABI_VER` 9,
+§120.28.3; before it a 15bpp mode answered for 16, the deeper of a pair
+taking the class). The attach takes it in CL and picks the offered mode
+matching all three (`vx_find`; of a mode listed twice the first) - else, for
+a 15 or 16 class, its depth twin at the same size (§120.28.3's fallback: a
+16bpp class saved on a 15bpp-only card runs the 15bpp mode) - falling back
+to Auto when none does — a settings disk carried to a card without that mode gets the
 best that card has, never a refusal (the §39.11.3 safety story, one byte
 along). `VXV_PICK` (CL = a class) chooses again at run time, and `VXV_NEXT`
 walks the offered table for the Display page.
@@ -245104,7 +245166,8 @@ numbers are `kernel/vxabi.inc`'s, shared as source with the driver):
 | 15 `VX_FONTRUN` | `font_run`'s `.planar`, to `.out` | CX = x, DX = y, ES:SI the string, `font_rn_fg`/`bg`; **only with no region armed and the text not disabled** - either takes `.slow`, the pair, both halves the driver's, because the per-cell clip and the stipple are the kernel's. Leaves `[gfx_color]` at the foreground | S2 |
 | 16 `VX_BLITD` | `gfx_blitd` (`VXGO`) | ES:SI = pixels at the depth, BP = stride, AX/BX = x/y, CX/DX = w/h; CX = 0 is the palette form (§120.7) | S6 |
 | 17 `VX_BLITP` | `gfx_blitp` (`VXCALL`, past its guards and its probe, to `.out`) | the block's plane-major rows translated to packed pixels (§120.11.2) | P1 |
-| 18 `VX_BK` | `vid_bk`'s `.seq` (the call spelt out, then `jmp short .pf`), **kern_big and kern_emu only** | AL = 0 dark, nonzero lit, the flags pushed and IF = 0 by the kernel: SR01's Screen Off, the other bits kept (§120.12.4). kern_mega keeps the arm in line and its image's table stops at 17. `VX_ABI_VER` 8 | vsp1 |
+| 18 `VX_LEAVE` | `vid_cga_equip` (guarded by `VID_A_VESA`: `[vx_ep]` is 0 until the attach), so before EVERY colour BIOS mode set - `vid_setmode` (its VESA arm too, ahead of `VX_SETMODE`), `vid_text`'s colour arm, `fsx_setbios`, `vid_reboot`; and on kern_mega once more in `fsx_rdownf`, before an `FSXF_REAL` bracket's hook goes to `vx_null` | none; every register kept. A native OTI-077 or WD90C30/31 at 15/16bpp writes its SC11487 DAC back to command 00h and the pixel mask to FFh; otherwise a compare (§120.28.2). Both images. `VX_ABI_VER` 9 | svga-novbe |
+| 19 `VX_BK` | `vid_bk`'s `.seq` (the call spelt out, then `jmp short .pf`), **kern_big and kern_emu only** | AL = 0 dark, nonzero lit, the flags pushed and IF = 0 by the kernel: SR01's Screen Off, the other bits kept (§120.12.4). kern_mega keeps the arm in line and its image's table stops at 18 (`VX_LEAVE`). `VX_ABI_VER` 8 (as 18; 19 since 9) | vsp1 |
 
 The splash's VRAM writers are not hooked: they run before any driver can
 load, on the VGA, always.
@@ -245255,7 +245318,14 @@ hops SS:SP onto the scroll's 2KB bounce while attach probes - 1,662 bytes
 of it, the `4F01h` block and the mode list's copy sitting at its foot - and
 after it onto 898 bytes of its own: the attach-only code (`vx_once`),
 zeroed once attach has chosen (driver size pass 1; the probe's two buffers
-were that stack's 768 bytes before). The `4F00h` buffer was that region's
+were that stack's 768 bytes before). Since §120.28 `vx_once` is the image's
+TAIL, after every cell of its state, with the native probe (`svgaprob.inc`)
+running on past the 898, so the stack overlaps the probe and `VX_STK` stays
+898. `vx_attok` writes `DRV_H_KEEP` = `vx_stkend`, the stack's top: on
+kern_big 9,264 of the 12,162-byte image, 19 granules of 24. **No kernel
+applies it yet**: VESA.DRV's owners (`vx_boot_x`, CTRL.DRV's `cp_vx_attach`)
+call its attach through `drv_call`, not `%1_att` (§51.1.3), so the claim
+stays whole until one of them reads the word. The `4F00h` buffer was that region's
 tail until size pass vsp1; it is now the 488 bytes of buffers under the
 bounce (`vx_patbuf`, `vx_pal16`, `vx_cursave_b`, `vx_modes`, each written
 before it is read and none live while `4F00h` answers) and the bounce's
@@ -245381,7 +245451,8 @@ beside Force Color — so **the mode choice is the row itself**: a click on
 the VESA row when it is already the pending choice **cycles the class**
 (`VXV_NEXT`: Auto, then each offered record in the card's order, then Auto)
 and rewrites the label. **Each CLASS once**: a record whose class `vx_find`
-answers with another record - a 15bpp mode beside its 16bpp twin at the same
+answers with another record - a mode the card lists twice; before
+`VXC_D15` (§120.28.3) also a 15bpp mode beside its 16bpp twin at the same
 size, the deeper naming the class - is skipped by the walk rather than
 stepped onto. Stepping onto it named the class again, `vx_find` went back to
 the twin, and on a card that lists the deep twin first (86Box's CL-GD5428:
@@ -245538,8 +245609,8 @@ already returns in CL/CH/DL/DH.
 
 | in | out |
 |---|---|
-| `AL` = `VXV_INFO`, `CL` = `0FFh` (the CARD) | CF = 0. `AX` = the VBE version word (QEMU answers `0300h`), `DX` = total video memory in 64KB units (4F00h +18), `CL` = the offered count, `CH` = the index of the RUNNING record, `SI` = the index Auto would pick (the "recommended" mode, §120.2.3) |
-| `AL` = `VXV_INFO`, `CL` = i < count (RECORD i, the table's order, which is the card's) | CF = 0. `AX` = X, `DX` = Y, `CL` = its class byte (`VXC_*`, exactly the `VE` byte `VXV_NEXT`/`VXV_PICK` use), `CH` = its depth (8, 15 or 16 - a 15bpp mode says 15 here although its class says 16), `SI` = the framebuffer KB it needs (BytesPerScanLine x Y, rounded up to a KB), `DI` = the VBE mode number |
+| `AL` = `VXV_INFO`, `CL` = `0FFh` (the CARD) | CF = 0. `AX` = the VBE version word (QEMU answers `0300h`; 0 = a native card with no VBE 1.2+, §120.28, since `VX_ABI_VER` 9), `DX` = total video memory in 64KB units (4F00h +18), `CL` = the offered count, `CH` = the index of the RUNNING record, `SI` = the index Auto would pick (the "recommended" mode, §120.2.3) |
+| `AL` = `VXV_INFO`, `CL` = i < count (RECORD i, the table's order, which is the card's) | CF = 0. `AX` = X, `DX` = Y, `CL` = its class byte (`VXC_*`, exactly the `VE` byte `VXV_NEXT`/`VXV_PICK` use), `CH` = its depth (8, 15 or 16 - a 15bpp mode's class is `VXC_D15` since `VX_ABI_VER` 9; until then it said `VXC_D16` and only this byte said 15), `SI` = the framebuffer KB it needs (BytesPerScanLine x Y, rounded up to a KB), `DI` = the VBE mode number |
 | `CL` >= count and not `0FFh`, or the image never initialised | CF = 1, nothing else defined |
 
 **Registers.** BX is kept (it is the caller's driver row); AX, CX, DX, SI and
@@ -245562,7 +245633,9 @@ image that predates it refuses an unknown verb with CF = 1 (`vx_entry`'s
 `.no`), which the panel reads as "no information: fall back to the
 `VXV_NEXT` walk". Stepping the number would refuse a stale `VESA.DRV` beside
 the new kernel for nothing. A change to the record's meaning (a register
-moving) is the case that WOULD step it. `tools/abi.lock.json` covers
+moving) is the case that WOULD step it - and §120.28 is that case: the
+15bpp record's class and the card answer's `AX = 0` stepped it to 9.
+`tools/abi.lock.json` covers
 `apps/os88api.inc` and `drivers/os88drv.inc` for `PKG_FMT` and `DRV_VER`
 and `kernel/vxabi.inc` for `VX_ABI_VER`: the fingerprint of the latter moves
 with this change, which is a clarification of the contract and not a bump
@@ -246701,7 +246774,7 @@ never-executed parity byte, `tests/unit/t_hotpar.py`).
 
 **Where the arm lives (size pass vsp1 round 3).** On `kern_big` and
 `kern_emu` the eleven instructions are **VESA.DRV's** (`vxp_bk`, selector
-`VX_BK` = 18, `VX_ABI_VER` 8): `vid_bk.seq` is the hook's five bytes, a
+`VX_BK` = 18 at `VX_ABI_VER` 8, 19 since 9): `vid_bk.seq` is the hook's five bytes, a
 `jmp short .pf` and one parity pad, which is -14 resident for +24 bytes of
 the packed driver (its heap claim stays 8,192). Only a machine with the
 driver attached has a packed display to dark, and `vx_prim` gives every
@@ -247700,6 +247773,146 @@ arm tests `[mega_on]` first and, when it is 0, runs kern_big's steps
 and DX = CS, `CP_VX_FSX`, then `VID_A_VESA` - no trampoline, no `VXV_PM`,
 and the image stays low (`drv_hi` returns at once with `[mega_on]` = 0).
 `CTRL.DRV`'s bytes only; kern_big's arm assembles to the same bytes.
+
+### 120.28 SVGA chips without a VBE BIOS (`drivers/vesa/vesa.asm`, `kernel/cpw_vid.inc`, `kernel/ctrl.inc`)
+
+**Premise.** Many ISA, VLB and MCA SVGA cards from 1988–1994 carry no VBE in
+their BIOS ROM (or only VBE 1.0/1.1, which §120.2.1 refuses). They still offer
+packed-pixel 8bpp and 15/16bpp modes at 640x400, 640x480, 800x600 and 1024x768
+through native BIOS mode calls and direct hardware bank-select registers. When
+`VESA.DRV`'s `DRVV_ATTACH` finds no VBE 1.2+ (or zero accepted VBE 1.2+ modes),
+it falls back to hardware identification across nine SVGA families and drives
+them through the same `VID_VESA` renderer and `vx_modes[]` table on `kern_big`,
+`kern_emu` and `kern_mega`.
+
+#### 120.28.1 Supported chip families and bank registers
+
+`vx_ident` probes non-destructively in real mode during attach (restoring every
+touched register when a probe declines) and assigns `[vx_chip]` (keeping
+§120.20's IDs 1–5 unchanged for `megabank.py`) plus `[vx_sub]`:
+
+| `vx_chip` | Family (ISA / VLB / MCA) | Detection | Native mode set | Bank register(s) (both R+W set to 64KB page) |
+|---|---|---|---|---|
+| 1 | Cirrus Logic GD54xx (`GD5402`–`GD5480`) | `SR06 = 12h`, `CR27 & FCh` in `88h..BCh` (bits 1..0 the revision; `88h` = `GD5420`, also 86Box's `GD5401`/`5402`, 8bpp only; HiColor from `8Ch` = `GD5422`); VRAM `SR0F & 98h` | `AH=00h` (`5Fh`/`5Ch`/`60h`, HiColor `66h`/`64h`/`67h`/`65h`/`74h`) | `GR09` (4KB or 16KB by `GR0B` bit 5, which the mode set SETS on a card past 1MB: page 16 in 4KB units is 256, past `GR09`'s byte; `GR0B` bit 0 cleared) |
+| 2 | Trident TVGA / TGUI (`8900B/C/CL/D`, `9000B`, `9400CXi`, `9440AGi`, `9660`/`9680`) | `SR0B` read ID (`03h/04h/23h/33h/93h/D3h/E3h`) + `SR0E` bit-1 inversion; VRAM `CR1F & 7` | `AH=00h` (`5Ch`/`5Dh`/`5Eh`/`62h`, HiColor `74h..79h`) | `GR0F` bit 2 set (`id >= 33h`): `3D8h`/`3B8h` (single bank `GR0F.0 = 0`); else New-Mode `SR0E` low nibble `XOR 2` |
+| 3 | S3 `86C911`–`Vision968` (`911`, `924`, `801`, `805`, `928`, `Vision864/964/868/968`) | `CR38 = 48h`, `CR39 = A5h`, `CR30` (`81h/82h/90h..B0h/C0h..C1h/D0h/E1h`), and `CR35` bits 3..0 writable at `CR38 = 48h` but not at `00h`; VRAM `CR36`; `CR38`/`CR39`/the index put back after the mode walk | `AX=4F02h` (from VBE 1.0/1.1 mode list, incl. Orchid `205h`/`301h`; pitch from `4F01h`'s `BytesPerScanLine`) | `911/924`: `CR35` bits 3..0 (`CR31.0 = 1`); `801/805/928`: `CR35` + `CR51` bits 3..2; `Vision864+`: `CR6A` (8-bit) |
+| 4 | Tseng `ET3000` / `ET4000AX` / `ET4000W32` (`i`/`p`, ISA/VLB/MCA) | `3CDh` R/W with no KEY, then KEY (`3BFh=03h`, `3D8h=A0h`, and `3BFh=01h` again on every exit, as after each mode set); `217Ah=ECh`+`3CBh` -> W32, `CR33` low nibble -> ET4000AX, else ET3000; VRAM `CR37`/`CR32` | 8bpp `AH=00h` (`2Fh`/`2Eh`/`30h`/`38h`); HiColor `AX=10F0h BL=mode` (+ `10F2h BL=02h` for 16bpp) | ET3000: `3CDh = 40h \| (b<<3) \| b`; ET4000AX: `3CDh = (b<<4) \| b`; W32: `3CDh` + `3CBh` bits 0,4 |
+| 5 | ATI Mach64GX (VBE direct bank on `kern_mega`, §120.20) | `6EECh == D7h` | VBE `4F02h` | `56ECh/56EEh` + `5AECh/5AEEh` |
+| 6 | Paradise / Western Digital (`PVGA1A`, `WD90C11`, `WD90C30`, `WD90C31`) | `GDC[0Fh] = 05h` unlock + `GDC[09h]` R/W; `CR31..37` `'WD90C11'/'30'/'31'`; VRAM `GDC[0Bh] & C0h` | `AH=00h` (`5Eh`/`5Fh`/`5Ch`/`60h`, HiColor `61h`/`62h`/`63h` + SC11487 `3C6h=C0h` for 16bpp) | `GDC[0Fh] = 05h`, `GDC[09h] = GDC[0Ah] = b << 4` (4KB units; `GDC[0Bh].3 = 0`) |
+| 7 | Oak `OTI-037C` / `OTI-067` / `OTI-077` | `3DEh` index/ID bits 7..5 (`2`/`4` = 067, `5` = 077) + `3DEh:11h` R/W; VRAM `3DEh:0Dh` | `AH=00h` (`53h`/`54h`/`59h`; OTI-077 HiColor `5Bh`/`5Ch` + SC11487 `3C6h = 80h/C0h`); `OTI[0Eh].7` cleared | `3DEh:11h = (b << 4) \| b` (high nibble write, low nibble read) |
+| 8 | ATI `18800` / `VGA Edge` / `28800` / `Mach8` / `Mach32` (ISA/VLB/MCA) | ROM `"761295520"` at `C000:0031` or `C000:0035` (Mach32 MCA), ext port `[C000:0010]` (fallback `1CEh`), rev char `[C000:0043]` (`1`/`2`=18800, `4`/`5`=28800/Mach8, `a`/`b`=Mach32) | `AH=00h` (`61h`/`62h`/`63h`/`64h`, HiColor `72h`/`73h`), each mode gated by ATI BIOS query `INT 10h AH=12h AL=mode BX=5506h BP=FFFFh` (`BP != FFFFh`) | `1CEh:BEh.3 = 0`; 18800: `B2h = (b<<5)\|(b<<1)`; 28800/Mach8: `B2h` 4-bit R+W; Mach32: `B2h` + `AEh` bits 3..0 |
+| 9 | Video 7 / Headland `HT2xx` (`GC205`, `HT208`/1024i, `HT209`/VRAM II/Radius MCA, `HT216`, `HT216-32` VLB) | `AX=6F00h` (`BX='V7'`), `SR06 = EAh`, `SR8F:SR8E` ID (`<7152h` = 1024i, `7152h` = VRAM II/Radius, `>=77xxh` = HT216); VRAM `AX=6F07h` (`AH & 7Fh` in 256KB units) | `AX=6F05h BX=mode` (`66h`/`67h`; `HT209+` adds `69h`/`6Ah`, HiColor `70h`) | Universal Mode 0 (`SR06 = EAh`): `SR F9h` bit 0, `3C2h` bit 5, `SR F6h` bits 3..0 (`((b>>2)&3)*5`, bits 7..4 kept, bit 6 set) |
+| 10 | Realtek `RTG3105` / `RTG3106` | `3D6h`/`3D7h` low nibble R/W + `CR1A` (`40h`/`80h`) + `GR0C.2`; VRAM `CR1E & 3` | `AH=00h` (`25h`/`26h`/`27h`/`28h`) | `[vx_crtp]+2` (`3D6h`/`3B6h`) = read bank, `+3` (`3D7h`/`3B7h`) = write bank |
+
+Cards with no 8bpp SVGA modes in ROM (`OTI-037C` 256KB, `GD5401` 256KB, which
+fits none) and plain IBM VGA leave `[vx_nmodes]` = 0 and refuse attach with
+`DRVE_HW`. EGA, CGA, Hercules and MCGA are refused before any probe: the
+fallback runs only when `INT 10h AX=1A00h` answers `AL = 1Ah` with a VGA
+(`07h`/`08h`) in `BL` or `BH`. (Emulator note: 86Box's `vid_ati18800.c` omits
+`svga.packed_chain4 = 1`, which stripes 8bpp modes on `ati18800`/`ati18800w`
+in 86Box while `ati28800`/`mach8`/`mach32` set it; real 18800 silicon uses
+packed Chain-4 via `1CEh:B0h`.)
+
+#### 120.28.2 Banking, `kern_mega`, `FSXM_VBE8` and Hibernate
+
+- **Banking.** When `[vx_native]` is 1, `vx_setwin` calls `[vx_bkw]` directly in
+  both real mode (`kern_big`/`kern_emu`) and protected mode (`kern_mega`), with
+  no `int 10h` bank calls. Every writer saves and restores any VGA index port it
+  touches so the mouse ISR cannot corrupt an interrupted primitive, and
+  `vx_setwin` calls it under `pushf`/`cli`/`popf`, so no task (the idle
+  blank's unlocked `SR01` write, `vxp_bk`) runs between a writer's index and
+  its read-modify-write: about 28 cycles a 64KB crossing. On
+  `kern_mega`, `VXV_PM` skips the `dispi`/`vx_bkchk` probes when `[vx_native]`
+  is 1 because `[vx_bkw]` is already active.
+- **`VXV_FSX` (`FSXM_VBE8`).** Refused (`CF = 1`) when `[vx_native]` is 1,
+  because `FSXM_VBE8`'s contract (§120.16) tells packages to call `int 10h
+  AX=4F05h`, which does not exist without VBE.
+- **Hibernate (`hbm_vxchk`, §120.13).** `VXV_INFO` (`CL = 0FFh`) answers
+  `AX = 0` when `[vx_native]` is 1 (and `DI` = offset of the NUL-terminated
+  chip name in `VESA.DRV`'s segment). On wake, `hbm_vxchk` asks the running
+  record for its native number (`VXV_INFO`'s `DI`: the driver's method tag
+  high, svgabank.inc's `VX_M_*`, the BIOS mode low) and checks it by tag:
+  S3's `4F02h` modes (tags 01h..03h, a VBE 1.0/1.1 BIOS) through the same
+  `4F03h` compare as a VBE card; a mode set by a plain `int 10h AH=00h` (tags
+  00h, 30h, 31h, 40h) by `int 10h AH=0Fh`, whose `AL` (bit 7 off) must be
+  that number - a wake on another chip whose BIOS takes the number as
+  another geometry (Cirrus' and Trident's 5Ch) is caught here; and
+  Tseng's `10F0h` and Video 7's `6F05h` (tags 10h, 11h, 20h), which have no
+  exact query this cheap, only by `AH=0Fh` not answering text mode
+  (`AL != 3`).
+- **Leaving the mode (`VX_LEAVE`, selector 18).** The OTI-077 and WD90C30/31
+  15/16bpp paths (`.m_oak15`, `.m_oak16`, `.m_wd16`) put the Sierra SC11487
+  DAC into HiColor by hand (`vx_dac_cmd`, which keeps the command it wrote in
+  `vx_dacon`), and the card's own `int 10h AH=00h` does not undo it: the next
+  text or 13h screen - the DOS window, any fullscreen bracket, Display set to
+  VGA, the reboot - came up garbled. So `vid_cga_equip`, which every colour
+  BIOS mode set already passes, sends `VX_LEAVE` while `[vid_avail]` has
+  `VID_A_VESA`, and `vxp_leave` writes command 00h and pixel mask FFh when
+  `vx_dacon` is nonzero (a compare otherwise; idempotent). `vid_setmode`'s own
+  VESA arm passes too and its `VX_SETMODE` re-arms the DAC. `vx_detach` calls
+  it as well, because the reboot, Shut Down and `hbm_bye` detach before their
+  mode set reaches `vx_null`; and on `kern_mega` `fsx_rdownf` sends it once
+  more before an `FSXF_REAL` bracket swaps the hook to `vx_null` (the desktop
+  shows its last frame on the reset DAC until the package's first
+  `OSAPI_FSX_MODE`). Tseng's 10F0h and the WD BIOS's own 15bpp modes were
+  armed by the BIOS, which disarms them. `vx_dac_cmd`'s four reads and the
+  write now run under `pushf`/`cli`/`popf`. **Cost:** 12 bytes of `.text` on
+  `kern_big` and `kern_emu` (the guarded far call), which crossed a 512-byte
+  rung on both (their ladders end exactly on one, heap `0x17A0`); kernel size
+  pass 24 funded it with 14 bytes of `.text` (`vid_setmode`'s VESA arm folded
+  under the shared `vid_cga_equip` call, -4; `wm_destroy`'s and
+  `wm_hide_b`'s `call wm_paint_dmg / jmp kret_di` as jumps to
+  `wm_rz_paint.dmg`, -3 each; `wm_su_sub`'s tail as a jump to
+  `wm_su_piece.son`, -4), so both stay on their rung and heap start, `.text`
+  -2. `kern_mega`: +12 `.mega` (`fsx_rdownf`), `.text` -2, no rung crossed;
+  `kern_small` -10 (the cuts alone; it has no `VID_EXT`). `VESA.DRV` +7 bytes
+  of image, its granules unchanged. `tests/svganovbe.py --leave` proves it on
+  86Box: oti077 at 640x480x16 and wd90c31 at 800x600x16, then the Display
+  page's VGA adapter (mode 12h through `vid_setmode`): `vx_dacon` back to 0
+  and a whole 16-colour desktop. With `vxp_leave` a bare `ret`, or the
+  kernel's hook skipped, both cards keep C0h and oti077's mode 12h is drawn
+  as HiColor pairs.
+
+#### 120.28.3 Resolution and colour-depth selection in the Control Panel
+
+- **15bpp class bit (`VXC_D15 = 0x20`).** `kernel/vxabi.inc`'s class byte adds
+  bit 5 (`VXC_D15`) beside bit 4 (`VXC_D16`), giving three distinct colour-depth
+  codes: `00` = 8bpp (256 colours), `10h` = 16bpp (65,536 colours; falls back to
+  15bpp when a card offers only 15bpp at that resolution), `20h` = 15bpp (32,768
+  colours; falls back to 16bpp the same way, `vx_find`). Every offered `(resolution, depth)` record is now directly
+  selectable and rememberable in `SYSTEM.CFG`'s `CFG_VE` byte without 16bpp
+  hiding 15bpp.
+- **The fallback rewrites the saved byte once (`cp_vx_mig`, CTRL.DRV).** A
+  `CFG_VE` that took the fallback - a 16bpp class saved before `VXC_D15` on
+  a 15bpp-only card, or a 15bpp class on a 16bpp-only one - names a class
+  the card does not offer while the driver runs, and publishes, its twin's;
+  Set Primary's greying and the compact label, and the wide page's `Use mode
+  at startup` tick and `startup` mark, compared the two and never matched.
+  So where the panel opens (`cpg_open`) and where the Drivers page's Load
+  attaches the driver (`cp_drv_on`), `cp_vx_mig` walks `VXV_INFO`'s records:
+  when none has the byte's class and one has the byte XOR `VXC_DMASK`, the
+  byte becomes that class and `SYSTEM.CFG` is owed (§31.8). Its layout and
+  `SC_VER` do not move. An 8bpp or Auto byte has no twin and is never
+  touched. CTRL.DRV's bytes only.
+- **`VX_ABI_VER` 9.** The new class and `VXV_INFO`'s `AX = 0` change what an
+  existing record and answer MEAN, which is §120.10's case for a step, so the
+  number moved from 8 to 9 (`tools/abi.lock.json`). Unstepped, a mix attached
+  and misbehaved: an old wide Display page cleared bit 5 off a 15bpp row and
+  applied the 256-colour mode at that size, an old compact label showed `x8`,
+  and an old `HIBER.DRV` sent `4F03h` to a card with no VBE and left every
+  wake from hibernate or DOS on the VGA. Now a new `VESA.DRV` beside an older
+  kernel (or the reverse) refuses `DRVV_ATTACH` on the `AH` compare: the boot
+  keeps the VGA desktop and the Drivers page says `No hardware found`
+  (§120.3.2), as for a card with no modes.
+- **Wide Control Panel (`kernel/cpw_vid.inc`).** The Modes table lists every
+  8bpp, 15bpp and 16bpp mode offered by the VBE or native SVGA card, with filter
+  tabs (`All`, `256`, `32,768`, `65,536`), Apply, Test... (Keep/Revert) and
+  Use mode at startup. In the Running mode box, when `VXV_INFO(0FFh)` answers
+  `AX = 0`, the driver's NUL chip name (`[vesa_row+DRVR_SEG]:DI`) is shown in
+  place of `VBE M.m` (e.g. `Tseng ET4000, 1 MB video memory`).
+- **Compact Control Panel (`kernel/ctrl.inc`).** Clicking the selected `Vesa`
+  row cycles every offered `(resolution, depth)` (`VXV_NEXT`) and `cp_vid_vxlabel`
+  renders `x8`, `x15` or `x16` accurately; `Set Primary` applies the mode live.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
@@ -267448,18 +267661,17 @@ driver that answers that verb gets this page for nothing.
 Colours are named from the depth (8 → 256, 15 → 32,768, 16 → 65,536) and,
 for the planar adapters, from the kind (VGA and EGA 16, Hercules and CGA 2).
 
-**One row per CLASS, and the row is the record the class reaches.** The
-class byte (§120.2.3) does not tell a 15bpp record from a 16bpp one, so a
-card that offers both at one geometry (QEMU offers ten records: 0110h/0111h,
-0113h/0114h, 0116h/0117h are such pairs) has records no class can select.
-S8 made `vx_find` answer the DEEPEST record of a class (ties: the first), so
-that the class means "this geometry at the best depth the card has for it",
-`VXV_PICK` lands on it and `VXV_NEXT` walks each class once (before S8 it
-answered the first, and the compact page's cycle stuck on 640x480x16 for
-ever, 0110h and 0111h each naming the other's class); and this table lists
-only the records `vx_find` would answer. On QEMU that is seven rows and Auto:
-640x400, 640x480, 800x600 and 1024x768 at 256 colours, the three larger at
-65,536. Rows keep the card's order (§120.10).
+**One row per CLASS, and the row is the record the class reaches.** Since
+`VXC_D15` (§120.28.3) the class byte tells a 15bpp record from a 16bpp one,
+so a card that offers both at one geometry (QEMU offers ten records:
+0110h/0111h, 0113h/0114h, 0116h/0117h are such pairs) has a class, and a
+row, for each, and only a mode the card lists twice has a record no class
+selects: the first keeps the class, as `vx_find` answers it. On QEMU that is
+ten rows and Auto: 640x400, 640x480, 800x600 and 1024x768 at 256 colours,
+the three larger at 32,768 and at 65,536. Rows keep the card's order
+(§120.10). (Until §120.28.3 the class did not tell the two apart; S8 made
+`vx_find` answer the DEEPER of a pair so that `VXV_NEXT` walked each class
+once, and the 15bpp records had no row.)
 
 #### 135.9.2 Geometry - one layout, two window sizes
 

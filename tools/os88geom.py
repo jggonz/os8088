@@ -401,6 +401,9 @@ _MIRROR = {
     # stops at EGA there. The three VESA rows (tests/vesa.py, vesa8.py,
     # vesacp.py) wait on [vid_kind] reaching it
     "VID_VESA": ("kernel/viddet.inc", {"big": 4}),
+    # ...and plain VGA, the kind the VESA rows (vesatick.py, svganovbe.py)
+    # expect before and after the card (SPEC.md 120.28's negative controls)
+    "VID_VGA": ("kernel/viddet.inc", {"big": 0, "small": 0}),
     # ...and the MCGA's mode 11h (SPEC.md 39.35), kern_big only too
     "VID_MCGA": ("kernel/viddet.inc", {"big": 5}),
 

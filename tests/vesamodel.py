@@ -788,17 +788,18 @@ class Vbe:
 def name(cl):
     if not cl:
         return "Auto"
+    bpp = 15 if cl & 0x20 else (16 if cl & 0x10 else 8)
     return "%dx%dx%d" % ((640, 720, 800, 1024)[cl & 3],
                          (400, 480, 600, 768)[(cl >> 2) & 3],
-                         16 if cl & 0x10 else 8)
+                         bpp)
 
 
-def attach(image, syms, want=0):
+def attach(image, syms, want=0, modes=CIRRUS):
     """A FRESH image (the kernel frees a detached one and loads it again),
-    ATTACHed on the model card asking for class WANT: the Card, the record
-    count and the chosen record's (x, y, bpp)."""
+    ATTACHed on the model card (MODES' list) asking for class WANT: the Card,
+    the record count and the chosen record's (x, y, bpp)."""
     card = Card(image, syms)
-    vbe = Vbe(card, CIRRUS)
+    vbe = Vbe(card, modes)
     card.call("vx_attach", cx=want)
     vbe.close()
     n = card.b("vx_nmodes")
@@ -831,23 +832,38 @@ def leg_cycle(image, syms):
         names = [name(c) for c in seq]
         print("        walk: Auto -> " + " -> ".join(names))
         want = ["800x600x8", "640x480x8", "1024x768x8", "640x480x16",
-                "800x600x16", "1024x768x16", "Auto"]
+                "800x600x16", "640x480x15", "800x600x15", "1024x768x16", "Auto"]
         check(names == want, "attach %d: the Display page's cycle offers "
               "every class ONCE, in the card's order, and comes back to Auto "
-              "(SPEC.md 120.6)" % k)
+              "(SPEC.md 120.6, 120.28)" % k)
         # every class the walk names picks the record the walk meant
         for cl in seq[:-1]:
             card.put("vx_want", bytes([cl]))
             card.call("vx_select")
             o = card.w("vx_cur") - syms["vx_modes"]
             got = (card.w("vx_modes", o + 4), card.w("vx_modes", o + 6),
-                   min(16, card.b("vx_modes", o + 8) + 1) // 8 * 8)
+                   card.b("vx_modes", o + 8))
             check("%dx%dx%d" % got == name(cl), "attach %d: class %s selects "
                   "%dx%dx%d" % ((k, name(cl)) + got))
-    # the class SYSTEM.CFG remembers survives a fresh attach
+    # the class SYSTEM.CFG remembers survives a fresh attach (16bpp and 15bpp)
     card, n, cur = attach(image, syms, want=0x80 | 2 | (2 << 2) | 0x10)
     check(cur == (800, 600, 16), "an attach asking 800x600x16 gets the 16bpp "
           "twin, not 113h's 15 (got %r)" % (cur,))
+    card, n, cur = attach(image, syms, want=0x80 | 2 | (2 << 2) | 0x20)
+    check(cur == (800, 600, 15), "an attach asking 800x600x15 gets the 15bpp "
+          "twin (got %r)" % (cur,))
+    # ...and on a card with ONE of the two depths, the other's class runs the
+    # twin at the same size (vx_find's fallback, SPEC.md 120.28.3): a 16bpp
+    # class saved before VXC_D15 on a 15bpp-only card (a Sierra HiColor DAC),
+    # and a 15bpp class carried to a 16bpp-only one - not Auto's 1024x768
+    for only, want, got in ((15, 0x10, (800, 600, 15)),
+                            (16, 0x20, (800, 600, 16))):
+        modes = tuple(m for m in CIRRUS if m[3] in (8, only))
+        card, n, cur = attach(image, syms, want=0x80 | 2 | (2 << 2) | want,
+                              modes=modes)
+        check(cur == got, "a %dbpp-only card asked for %s runs %dx%dx%d "
+              "(got %r)" % ((only, name(0x80 | 2 | (2 << 2) | want)) + got
+                            + (cur,)))
 
 
 def main():

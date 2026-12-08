@@ -61,9 +61,8 @@ import os88sym                                              # noqa: E402
 import shot                                                 # noqa: E402
 import vesa                                                 # noqa: E402
 import xmcheck                                              # noqa: E402
-from os88geom import MBAR_H, MENU_ITEM_H, TITLE_H, VID_VESA             # noqa: E402
+from os88geom import MBAR_H, MENU_ITEM_H, TITLE_H, VID_VESA, VID_VGA    # noqa: E402
 
-VID_VGA = 0
 VID_A_VBE8 = 0x40               # kernel/vidsel.inc: FSXM_VBE8 offered (SPEC.md 120.16)
 CP_IDRV = 2                     # kernel/ctrl.inc: the Drivers record
 DRVR_SZ, DRVR_SEG, DRVR_PARA = 16, 2, 8

@@ -1292,6 +1292,43 @@ overlays = [
     type = "CGA"
     clock_mode = "Dynamic"
 
+# os8088_xt_hdd_v20 - os8088_xt_hdd with a NEC V20 in the socket: the IBM
+# 5155 Portable's shape (a 5160 board, CGA, a fixed disk) as the field report
+# that asked for it ran it - WordPerfect 5.1 under DOS. The V20 boots here for
+# the reason os8088_5150_herc_hdd_v20_gla gives.
+[[machine]]
+name = "os8088_xt_hdd_v20"
+type = "Ibm5160"
+rom_set = "glabios_xt"
+speaker = true
+overlays = [
+    "pcxt_2_360k_floppies",
+    "pcxt_2_serial_ports",
+    "us_modelf_keyboard",
+    "microsoft_serial_mouse_com1",
+    "parallel_port",
+]
+
+    [machine.cpu]
+    upgrade_type = "NecV20"
+
+    [machine.memory]
+    conventional.size = 0xA0000
+    conventional.wait_states = 0
+
+    [machine.hdc]
+    bus_type = "ISA"
+    type = "XtIde"
+
+        [[machine.hdc.drive]]
+        format = "Mfm"
+        vhd = "default_xtide.vhd"
+
+    [[machine.video]]
+    bus_type = "ISA"
+    type = "CGA"
+    clock_mode = "Dynamic"
+
 # ...and the same disk behind a VGA, which until now no machine in this file
 # offered: every hard-disk machine here is CGA, and the loading screen's whole
 # dialog - the frames, the `Welcome to os8088.` caption and the percentage -

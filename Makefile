@@ -4639,7 +4639,7 @@ $(BUILD)/xmem.drv: $(BUILD)/xmem.bin tools/os88drv.py $(PKGZSTAMP)
 # VESA.DRV - the external renderer for a VBE card (SPEC.md 120). kernel/vxabi.inc
 # is SHARED AS SOURCE with kernel/vidext.inc, vmmabi.inc's shape, hence the
 # -I kernel/. An OVERLAY with a drv_tab row, like VMMOUSE.DRV.
-$(BUILD)/vesa.bin: drivers/vesa/vesa.asm drivers/os88drv.inc apps/os88api.inc kernel/vxabi.inc | $(BUILD)
+$(BUILD)/vesa.bin: drivers/vesa/vesa.asm drivers/vesa/svgabank.inc drivers/vesa/svgaprob.inc drivers/os88drv.inc apps/os88api.inc kernel/vxabi.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I drivers/ -I apps/ -I kernel/ -o $@ drivers/vesa/vesa.asm
 	@echo "vesa:   $(call FILESIZE,$@) bytes"
 
@@ -17901,7 +17901,7 @@ VXSTAMP := $(MEGADIR)/.vesadrv-$(if $(VXNOBANK),nobank,bank)
 $(shell mkdir -p $(MEGADIR); \
         [ -f $(VXSTAMP) ] || { rm -f $(MEGADIR)/.vesadrv-* $(MEGADIR)/vesa.bin \
                                      $(MEGADIR)/vesa.drv; touch $(VXSTAMP); })
-$(MEGADIR)/vesa.bin: drivers/vesa/vesa.asm drivers/os88drv.inc apps/os88api.inc kernel/vxabi.inc $(VXSTAMP) | $(BUILD)
+$(MEGADIR)/vesa.bin: drivers/vesa/vesa.asm drivers/vesa/svgabank.inc drivers/vesa/svgaprob.inc drivers/os88drv.inc apps/os88api.inc kernel/vxabi.inc $(VXSTAMP) | $(BUILD)
 	@mkdir -p $(MEGADIR)
 	$(NASM) -f bin -w+error -DPKG_MEGA $(VXDEF) -I drivers/ -I apps/ -I kernel/ -o $@ drivers/vesa/vesa.asm
 	@echo "vesa (PKG_MEGA): $(call FILESIZE,$@) bytes"

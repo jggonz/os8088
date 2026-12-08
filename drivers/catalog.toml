@@ -153,7 +153,7 @@ icon = "C_DISP"
 name = "VESA Display"
 description = [
   "800x600 and 1024x768 desktops in many",
-  "colours. Needs a VBE graphics card.",
+  "colours. Needs a VBE or supported SVGA card.",
 ]
 
 ["ZIP.DRV"]

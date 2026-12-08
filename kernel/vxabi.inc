@@ -11,7 +11,7 @@
 ; Drivers-page line and not a wrong pixel.
 ; =============================================================================
 
-VX_ABI_VER  equ 8               ; bump on ANY change to the contract below
+VX_ABI_VER  equ 9               ; bump on ANY change to the contract below
                                 ; (2: the S2 block pointers and selectors;
                                 ;  3: the VE class at attach, PICK and NEXT;
                                 ;  4: VX_BLITD, the package's depth blit;
@@ -28,7 +28,13 @@ VX_ABI_VER  equ 8               ; bump on ANY change to the contract below
                                 ;  8: VX_BK, vid_bk's packed-display arm, on
                                 ;     kern_big and kern_emu - a version-7
                                 ;     image would refuse it and leave the
-                                ;     display lit - size pass vsp1 round 3)
+                                ;     display lit - size pass vsp1 round 3;
+                                ;  9: a 15bpp record's class is VXC_D15 (it
+                                ;     was VXC_D16) and VXV_INFO 0FFh's AX = 0
+                                ;     is a native card with no VBE - an
+                                ;     old CTRL.DRV/HIBER.DRV misread both,
+                                ;     so a mix is refused - and VX_LEAVE,
+                                ;     VX_BK moving to 19: SPEC.md 120.28)
 
 ; --- the widest primary VESA.DRV will choose (SPEC.md 120.2.2) ---------------
 ; Here and not in the driver, because the KERNEL is sized for it: the menu
@@ -71,17 +77,21 @@ VXV_PM      equ 0x43            ; kern_mega's alone (KERN-MEGA-PLAN 14.115):
                                 ; that predates it refuses the question and
                                 ; kern_mega keeps its VGA desktop
 VXV_INFO    equ 0x44            ; the wide Display page's read (SPEC.md
-                                ; 120.10): CL = 0FFh asks the CARD - out AX =
-                                ; the VBE version word, DX = video memory in
+                                ; 120.10, 120.28): CL = 0FFh asks the CARD -
+                                ; out AX = the VBE version word (0 = native
+                                ; SVGA, no VBE 1.2+), DX = video memory in
                                 ; 64KB units, CL = the offered count, CH = the
                                 ; running record's index, SI = the index Auto
-                                ; would pick; CL = i < count asks RECORD i -
-                                ; out AX = X, DX = Y, CL = its class byte (VXC_,
-                                ; the VE byte exactly), CH = its depth (8, 15
-                                ; or 16), SI = the KB its framebuffer needs,
-                                ; DI = the VBE mode number; CL >= count and not
-                                ; 0FFh: CF = 1. SI and DI are CLOBBERED.
-                                ; ADDITIVE like VXV_PM, so VX_ABI_VER stays
+                                ; would pick, DI = (when AX = 0) offset of NUL
+                                ; chip name in VESA.DRV's segment; CL = i <
+                                ; count asks RECORD i - out AX = X, DX = Y,
+                                ; CL = its class byte (VXC_, the VE byte
+                                ; exactly), CH = its depth (8, 15 or 16),
+                                ; SI = the KB its framebuffer needs, DI = the
+                                ; VBE or native mode number; CL >= count and
+                                ; not 0FFh: CF = 1. SI and DI are CLOBBERED.
+                                ; The verb was ADDITIVE like VXV_PM; AX = 0
+                                ; and the D15 class are not: VX_ABI_VER 9
 VXV_DAC16   equ 0x45            ; Force Color's live half (SPEC.md 120.15): at
                                 ; 8bpp load DAC 0..15 with the desktop's
                                 ; sixteen again (nothing at 15/16bpp). In: none.
@@ -112,7 +122,9 @@ VXC_SET     equ 0x80
 VXC_XMASK   equ 0x03            ; 0 = 640, 1 = 720, 2 = 800, 3 = 1024
 VXC_YSHIFT  equ 2               ; 0 = 400, 1 = 480, 2 = 600, 3 = 768
 VXC_YMASK   equ 0x0C
-VXC_D16     equ 0x10            ; set = 16 (or 15) bits a pixel, clear = 8
+VXC_D16     equ 0x10            ; set = 16 bits a pixel (fallback to 15 if no 16)
+VXC_D15     equ 0x20            ; set = 15 bits a pixel (SPEC.md 120.28.3)
+VXC_DMASK   equ 0x30            ; 00 = 8bpp, 10h = 16bpp, 20h = 15bpp
 
 ; ...and the four of each, as X/8 and Y/8, emitted by whoever decodes a class
 ; (the driver, and CTRL.DRV's Display page for its label) - one source
@@ -238,7 +250,15 @@ VX_BLITP    equ 17              ; gfx_blitp (SPEC.md 120.11.2), past its guards
                                 ; stride; the planes drawn as packed pixels.
                                 ; ADDITIVE: VX_ABI_VER stays (a stale driver
                                 ; refuses a selector past its table)
-VX_BK       equ 18              ; vid_bk's .seq (SPEC.md 120.12.4), flags
+VX_LEAVE    equ 18              ; vid_cga_equip, before EVERY colour BIOS
+                                ; mode set while the image is attached (and
+                                ; kern_mega's real-mode bracket's drop): put
+                                ; back what the card's own BIOS mode set will
+                                ; not - the SC11487 HiColor DAC the image
+                                ; armed (SPEC.md 120.28.2). In: none; every
+                                ; register kept. Both images: kern_mega's
+                                ; table stops after it
+VX_BK       equ 19              ; vid_bk's .seq (SPEC.md 120.12.4), flags
                                 ; pushed and IF = 0: AL = 0 dark, nonzero lit
                                 ; - SR01's Screen Off. kern_big and kern_emu
                                 ; alone: kern_mega keeps the arm in line (its
@@ -246,4 +266,5 @@ VX_BK       equ 18              ; vid_bk's .seq (SPEC.md 120.12.4), flags
                                 ; vx_null, and EXTD.DRV darks a VESA display
                                 ; 1 from inside one), so its image's table
                                 ; stops before this row. NOT additive: VX_ABI_VER 8
-VX_NSEL     equ 19
+                                ; (18 until VX_ABI_VER 9 put VX_LEAVE there)
+VX_NSEL     equ 20

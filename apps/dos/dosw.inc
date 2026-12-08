@@ -701,7 +701,8 @@ dvw_start:
 ; in:  AL = the DER_* dos_run's load answered; [dvw_want] set, the arena still
 ;      claimed; DS = the host; UI task, lock FREE
 ; out: CF = 1 RAISED: [dvw_cap] = what the program's own header asks for,
-;      rounded up to DVW_STEPKB, and the arena FREED - dos_run sizes again.
+;      plus DVW_HEADKB when its MAXALLOC is FFFFh (96.54.2.2), rounded up to
+;      DVW_STEPKB, and the arena FREED - dos_run sizes again.
 ;      CF = 0 the refusal stands, and [dvw_cap] = 0 when it was the MACHINE
 ;      that was short and not the cap, so dos_err_line does not blame the
 ;      window's 128K. AX, BX, DS and ES kept; CX, DX and SI SPENT, which
@@ -772,8 +773,14 @@ dvw_regrow:
     shr ax, cl                      ; KB short, less one (rounded up below)
     add ax, [dvw_cap]
     add ax, DVW_STEPKB              ; ...and the cap, up a step at least, so
-    and al, -DVW_STEPKB             ; every raise is a real one and the retry
-    mov [dvw_cap], ax               ; cannot go round for ever
+                                    ; every raise is a real one and the retry
+                                    ; cannot go round for ever
+    cmp word [es:bx + MZ_MAXALLOC], 0xFFFF
+    jne .step                       ; **A HEADER THAT SAYS "ALL" GETS HEADROOM**
+    add ax, DVW_HEADKB              ; (SPEC.md 96.54.2.2): real DOS hands it the
+.step:                              ; largest block, and WordPerfect 5.1 needs
+    and al, -DVW_STEPKB             ; ~27 KB past its own MINALLOC to start
+    mov [dvw_cap], ax
     xor dx, dx
     xchg dx, [dos_arena]
     call OSAPI_MEM_FREE             ; dos_run claims again, at the new cap
