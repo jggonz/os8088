@@ -176,6 +176,7 @@ sh_pdraw:
     push si
     push bx
     mov bx, si
+    mov byte [sh_lgrid], 0          ; (15.10: a grid row's sh_lrow sets it)
     call sh_lrow
     pop bx
     jc .n
@@ -558,7 +559,7 @@ sh_line:
     lea di, [bx + SHC_A]
     repe cmpsb
     jne .runs
-    jmp .gx
+    ret
 
 .gone:                              ; elsewhere now: the old cells black
     mov ax, [bx + SHC_Y]
@@ -782,7 +783,6 @@ sh_line:
 .done:                              ; the cache is the line now
     cmp byte [sh_lgrid], 0          ; (FRESH: a margin no run took, filled)
     je .dn
-    mov byte [sh_lgrid], 0
     push bx
     mov bx, [sh_mml]
     xor dx, dx
@@ -816,9 +816,6 @@ sh_line:
     mov si, sh_la
     mov cx, dx
     rep movsb
-    ret
-.gx:
-    mov byte [sh_lgrid], 0
     ret
 .mf:                                ; BX cells from DX, the row's height: black
     or bx, bx
@@ -924,7 +921,7 @@ sh_wnext:
     mov [sh_wdi], di
     ret
 sh_wput0:
-    RR_SNDPOLL                      ; (a scanline: the sound keeps time, 14.2)
+    call sh_poll                    ; (a scanline: the sound keeps time, 14.2)
     cmp byte [sh_pgon], 0           ; (15.9) mode 0Dh in colour: plane groups
     jne sh_wpg
     mov es, [G(RRG_VSEG)]
@@ -946,6 +943,11 @@ sh_wput0:
 .x:
     ret
 
+; sh_poll - (15.10) RR_SNDPOLL, once for the writers. Keeps every register
+sh_poll:
+    RR_SNDPOLL
+    ret
+
 ; sh_fill - AX = the first scanline, CX = scanlines, DX = the first cell, BX
 ; = cells (> 0 to do anything): black, on every page. Clobbers AX CX DX SI DI
 sh_fill:
@@ -962,7 +964,7 @@ sh_fill:
 .l:
     test dl, 7                      ; (the sound keeps time, 14.2: polled
     jnz .l0                         ; every 8th scanline, 15.10)
-    RR_SNDPOLL
+    call sh_poll
 .l0:
     mov es, [G(RRG_VSEG)]
     call .z
@@ -1755,7 +1757,7 @@ sh_wsrs:
 ; a second write. Then the controller and the sequencer at rest. Keeps SI BX
 ; DX. Clobbers AX CX DI ES
 sh_wsr:
-    RR_SNDPOLL                      ; (a scanline: the sound keeps time, 14.2)
+    call sh_poll                    ; (a scanline: the sound keeps time, 14.2)
     push dx
     push bx
     push bp
