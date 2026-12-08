@@ -4110,7 +4110,7 @@ SOAK = [
         "differing from FULL; GENVER 5's forms over 512 systems through "
         "bd_fields. Red: a ringed giant drawn at 1.6x leaves its box; a "
         "record with the DYSON form written in is seen"),
-    Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 98.0,
+    Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 112.0,
         "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
         "build) run under unicorn's 8086 with a spine of the row's own "
         "(RRC_SVC: SETINP, MODEREQ, KEY, TONE), against rrnav.nav_tick and "
@@ -4119,7 +4119,13 @@ SOAK = [
         "word FLT flies by, the mode row asked for and both blocks byte for "
         "byte, every frame the backdrop, RRSF_NAVX, the markers and the "
         "streak flag; departures, arrivals, aborts and interceptions all "
-        "seen. Red arm in the row: nv_cosq doctored by 40 must diverge",
+        "seen. 11.7.2 (2026-12-08): FAST BACKDROPS on, every backdrop's "
+        "RRSF_FACET rrnav.arrived_full's (HERE's out of contact FULL), the "
+        "arrived body in a poked contact FAST, and no enemy ever present "
+        "with here set. Red arms in the row: nv_cosq doctored by 40 must "
+        "diverge; the reference drawing every body FULL, or the arrived one "
+        "FULL in contact, and the module with nv_full's contact test gone, "
+        "each part",
         needs=("nasm", "unicorn")),
     # (2026-12-08, the same merge: measured 81 s wall / 81 CPU s, past its
     # 78 CPU-second kill at 12 declared - 22 hulls x 8 tiers since the ladders)
@@ -4472,7 +4478,8 @@ SOAK = [
         "and arrivals at a planet (pinned) and a station (the local object), "
         "a seeded interception, the long spool's escape and the resumed "
         "jump, an abort into open space - both blocks equal after all 374 "
-        "steps, NAV's packet (backdrop, markers, streaks) equal at 17 "
+        "steps, NAV's packet (backdrop, markers, streaks, and 11.7.2's "
+        "RRSF_FACET: the arrived body FULL) equal at 17 "
         "frame-ends; the recorder's ring as an .RRC format 2 that "
         "rrnav.play_system replays, and every checkpoint the GUEST's "
         "recorder took equal to the reference's checksum at its tick",

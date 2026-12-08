@@ -636,7 +636,7 @@ frame nothing.
 | 2 `RRO_SOUND` | sound | 0 off (every voice keyed off, SND silent), 1 on | SND (`sn_optap`, 14.3) |
 | 3 `RRO_MUSIC` | the songs | 0 off, 1 on | SND (`sn_optap`) |
 | 4 `RRO_NOFACE` | the portraits' animation and the comms (13.5) | 0 ON (an older file's byte: its 0 changes nothing), 1 off | VID, VP (`vid_optap`) |
-| 5 `RRO_FACET` | FAST BACKDROPS (`RR_ABI` 100; `FAST NEBULA` before it): a NEBULA's blobs with fewer sides, an N-gon of 8/12/16 sides from ry 24/48 rather than 10/24 (`DISC_NRY_FACET`), and every TEMPLATE kind (11.7) drawn from its FAST ops rather than its FULL ones; a planet and a sun never (their limbs are the look) | 0 off (an older file's byte: its 0 changes nothing), 1 on | FLT (`fl_optap`: `RRSF_FACET` in the packet's flags), NAV (`nv_pkflg`: the JUMP's and the LANE's packets, which NAV writes whole - until 2026-12-08 they carried `RRSF_ILACE` and not `RRSF_FACET`, so a jump's destination disc was drawn FULL on an 8088), R3D (`r3_bddrawil`: patches `r3_dverts`'s two limits round the disc of a kind `r3_fckind` opts in; `r3_tpl` picks the op mask `TPL_FAST` for `TPL_FULL`), SHL's options page and in flight its F4 (`FAST BACKDROPS`, `sh_otab`) |
+| 5 `RRO_FACET` | FAST BACKDROPS (`RR_ABI` 100; `FAST NEBULA` before it): a NEBULA's blobs with fewer sides, an N-gon of 8/12/16 sides from ry 24/48 rather than 10/24 (`DISC_NRY_FACET`), and every TEMPLATE kind (11.7) drawn from its FAST ops rather than its FULL ones; a planet and a sun never (their limbs are the look) | 0 off (an older file's byte: its 0 changes nothing), 1 on | FLT (`fl_optap`: `RRSF_FACET` in the packet's flags), NAV (`nv_pkflg`: the JUMP's and the LANE's packets, which NAV writes whole - until 2026-12-08 they carried `RRSF_ILACE` and not `RRSF_FACET`, so a jump's destination disc was drawn FULL on an 8088; `nv_full`: the ARRIVED body's backdrop out of contact is FULL whatever the option, 11.7.2), R3D (`r3_bddrawil`: patches `r3_dverts`'s two limits round the disc of a kind `r3_fckind` opts in; `r3_tpl` picks the op mask `TPL_FAST` for `TPL_FULL`), SHL's options page and in flight its F4 (`FAST BACKDROPS`, `sh_otab`) |
 | 6..7 | room for more options | 0 | - |
 | 8 `RRO_GEN` | bumped by every `RRSV_OPTSET` and `RRMB_OPT` | | a host, to see a change land |
 | 9 `RRO_DIRTY` | changed since the file was read or written | | the spine, after the bracket |
@@ -4340,6 +4340,103 @@ against the nebula's 41k - a new FAST form is measured (`rrbench` with
 A FAST POLY is convex like any other (11.7's table), which is why the
 ringed giant is two polygons and not one silhouette: the hull of a
 planet and its ring's tips is a lens.
+
+#### 11.7.2 The ARRIVED body is drawn FULL (2026-12-08)
+
+The owner: *"For planets/locations with a 'fast' prop mode: when they
+are the primary location (as in, we flew to the planet, got there, thus
+cannot be in a fight) they can use their high detail mode."*
+
+**The rule.** In a SYSTEM frame (17.9), the backdrop of the POI the
+player is AT - NAV's `here`, the body jumped to and arrived at (17.8), a
+sun, a planet or a nebula - is drawn in its FULL form when NO ENEMY IS
+PRESENT (`SF_ENEMY` clear), whatever FAST BACKDROPS says. Every other
+backdrop - another body in the same sky, the galaxy (17.1.3), a jump's
+destination disc and its drop-out after an interception or an abort -
+keeps the option's form. A plain sun or planet is the same either way
+(11.7: FAST never touches them); the forms (17.1.1) and a nebula's blobs
+are what change.
+
+**Where it lives: NAV, the producer** (`nv_full`, `rrnav.arrived_full`).
+A packet carries ONE backdrop (`RRSC_BD`), so `RRSF_FACET` is already
+that one body's flag: FLT's FRAME sets it from the option (`fl_optap`)
+and NAV's SYSTEM frame, which picks the body and knows `here` and the
+contact, CLEARS it when it writes HERE's backdrop out of contact - at
+the pick (`nv_fsys`'s `.pw`) and at an arrival's drop-out (the pinned
+body, `nv_dpin`, which is `here` on an arrival). R3D and `rrrender` are
+untouched: they draw what the flag says, as `rrexact`'s `TP toggle`
+scenes already prove frame to frame. No packet byte moved and no module
+interface changed: `RR_ABI` stays. Cosmetic - no tick reads the flag and
+no recording carries it - so `RR_SIMVER` and every recording stand;
+`GENVER` stands (no record byte).
+
+**Can a fight happen AT a location?** Not today: the one spawn in a
+SYSTEM flight is an INTERCEPTION (17.8, `rrnav.asm`'s spawn record in
+the JUMP's decision 3), which happens in subspace with `here` already
+FFh (cleared at the departure, `depart`), and leaves you in open space;
+a jump out of a fight (the long spool) takes `here` nowhere until it
+arrives, and an arrival despawns nothing because nothing is there. So
+"at a POI" and "in contact" are disjoint by construction, and
+`t_regulus_navmod` asserts it every tick of its sessions (an enemy
+present only with `here` FFh). The contact test is in the rule anyway
+(`nv_full`: seven bytes, the test and its jump): a later ambush at a station, a hail that turns
+to a fight, would drop the arrived body to FAST on the frame the enemy
+appears, with nothing else on the glass changing - the backdrop is
+redrawn in its FAST form as any change of kind is (a template is never
+KEPT, 11.3.5).
+
+**A LOCAL thing has no FAST mode to leave.** At a comet, a rock field or
+a derelict's own area (17.1.2) you are AT it: it is HERE and the local
+object, a MODEL (props 49-52, the belt's rock), never a template - its
+template is how it looks from anywhere ELSE. A model's detail is its
+range LOD (`FL_LOD0`/`FL_LOD1`, 12.4) and the dock's growth (17.9's
+`RRSOL_BIG`); FAST BACKDROPS touches neither, so nothing changes there.
+
+**What it costs.** NAV: `nv_full` 20 bytes and two calls, 6: **26 bytes**
+of `rrnav.bin` (23,845 -> 23,871), nothing elsewhere. A frame: two
+compares, a test and an AND, under 0.1k cycles. The PICTURE's price is
+the FULL form's over the FAST one's, paid only while parked at the
+arrived body with it in view (6.5.1's rasters at `T_TYP`, thousands of
+cycles a frame that drew the kind, mean / worst 10%, FULL against FAST
+after 11.7.1's pass):
+
+| arrived at | CGA | Hercules | VGA |
+|---|---|---|---|
+| ringed giant | 139.8 / 228.2 against 35.4 / 57.7 | 149.2 / 267.7 against 40.5 / 74.5 | 137.7 / 222.3 against 35.2 / 55.6 |
+| moon system | 59.0 / 144.1 against 34.6 / 79.7 | 68.3 / 186.3 against 39.9 / 104.1 | 57.4 / 139.4 against 33.8 / 75.8 |
+| binary star | 33.7 / 94.4 against 27.5 / 76.5 | 40.2 / 127.3 against 31.4 / 97.5 | 33.5 / 93.5 against 28.0 / 75.3 |
+| pulsar | 57.7 / 95.8 against 29.7 / 47.6 | 57.9 / 112.5 against 31.9 / 59.2 | 56.8 / 92.5 against 29.4 / 47.2 |
+| black hole | 93.6 / 220.3 against 36.4 / 83.5 | 102.4 / 272.0 against 38.5 / 101.9 | 92.0 / 214.4 against 35.3 / 80.0 |
+| shattered planet | 63.4 / 178.4 against 34.3 / 95.4 | 69.3 / 227.7 against 37.1 / 120.2 | 63.0 / 174.1 against 33.6 / 92.0 |
+| nebula | 39.9 / 109.6 against 37.8 / 102.8 | 50.3 / 157.6 against 41.2 / 127.3 | 39.0 / 106.2 against 37.0 / 99.2 |
+
+Those are at `T_TYP` in a fight. **Parked at the arrival, MEASURED**
+(MartyPC, 2026-12-08, one run an adapter, this tree): SYS 1009h by keys
+(its star a BLACK HOLE, RORUS and ANRUS ringed giants), the map's J to
+RORUS, arrived (a ringed giant at its arrival size, low in the view, no
+enemy, the stick still, the 8088's defaults: FAST BACKDROPS and
+INTERLACE on), the game's own frames over 40 frames - then the same view
+with NAV's `here` poked FFh, so the same body FAST. Cycles a frame and
+frames a second at 4.77MHz:
+
+| parked at RORUS | CGA | Hercules (lone, two pages) | VGA (mode 0Dh) |
+|---|---|---|---|
+| FULL (11.7.2) | 361k, **13.2 fps** | 386k, **12.4 fps** | 326k, **14.6 fps** |
+| FAST (here poked FFh) | 217k, 22.0 fps | 209k, 22.9 fps | 175k, 27.3 fps |
+| FULL's extra | +144k | +177k | +151k |
+
+So parked at the dearest form the player sees 12-15 frames a second
+where FAST gave 22-27: about scene C's rate at a plain planet (17.9.5:
+13.4 / 11.4 / 16.3), and no fight is drawn while it is FULL - the
+owner's premise: combat frame rate is what FAST BACKDROPS protects, and
+it still does. The extra is above the `T_TYP` table's (+104k / +109k /
++103k at the mean) because the arrival draws the form larger than
+`T_TYP`. Every other form's extra is smaller (the table: a moon system,
+binary star, pulsar or nebula under 30k at `T_TYP`); not measured
+parked. The nose then put on LOTEL (W poked) drew the black hole FAST
+(`RRSF_FACET` set) in the same area: the look sheets are
+`build/regulus-proto/arrive/` of the run (not kept), `*-1-arrived-rorus-FULL`,
+`*-2-rorus-FAST-poked`, `*-3-lotel-FAST`.
 
 ## 12. The simulation (FLT) and STATE
 
@@ -10339,6 +10436,10 @@ pseudo-light (0, 0, 16384), so a star's form keeps one steady angle as
 the view turns. The body's material ink is not read: a template carries
 its own inks.
 
+**Its detail at an arrival** (11.7.2): while you are AT the body, out of
+contact, its form is drawn FULL even under FAST BACKDROPS; from
+anywhere else, and in a jump, the option's form.
+
 **The panel** (17.12, 18.9): the scan's KIND field is `{KIND}`, the
 sixteenth substitution code: word list 7, `rrgal.KIND_WORDS` - `STAR`,
 `PLANET`, then a form's name by `RRBD_*` less 2 (`RINGED GIANT`, `MOON
@@ -10379,6 +10480,9 @@ built-in station's ceiling at 150 m on all three adapters, and its bump is
 `rrmodel.prop_bump` of its radius (`rrsim.MODEL_BUMP` 49: 210, 50: 300,
 51: 300, 52: 280). A comet's kind bump (`LOCAL_BUMP` 9) is 160. No
 recording holds one, so `RR_SIMVER` is unchanged.
+
+**At its own area it is the MODEL**, so 11.7.2's FULL-at-arrival has
+nothing to change there: a model has its range LOD and no FAST form.
 
 **Byte 15 is the form and its variant**: bits 0-3 the `RRBD_*` kind (0
 none), bits 4-7 the variant (`RRSB_VARIANT`). A sun's or a planet's form

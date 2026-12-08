@@ -24,6 +24,14 @@ RRSV_KEY no key, RRSV_TONE counted), and calls the verbs as the spine does:
   * after every tick a FRAME (RRV_M_FRAME, over a packet FLT left with no
     backdrop) and its SCENE against rrnav.nav_packet: the backdrop fields,
     RRSF_NAVX, the marker list and, in a jump, the streak flag;
+  * THE ARRIVED BODY FULL (REGULUS-SPEC 11.7.2): FAST BACKDROPS on (the
+    spine's record, FLT's flags), every frame with a backdrop its
+    RRSF_FACET rrnav.arrived_full's - cleared for HERE's out of contact,
+    kept for any other - and at the arrival at GORSE the same frame with
+    SF_ENEMY poked in, FAST again; and its PREMISE, every tick: an enemy
+    present only with here FFh (a fight never begins at a POI); RED ARMS: the reference drawing every
+    body FULL, the reference keeping the arrived body FULL in contact, and
+    the MODULE with nv_full's contact test gone each part;
   * per adapter geometry (CGA's view and Hercules', RRG_FMT 2 and 1), two
     seeds each; the session must have DEPARTED, ARRIVED or ABORTED and been
     INTERCEPTED somewhere, and drawn markers, or it compared too little;
@@ -95,6 +103,10 @@ class Host(object):
         # on a nop at SPINE:10h, where emu_start stops
         mu.mem_write(SPINE << 4, bytes([0xCD, 0x80, 0xCA, 0x02, 0x00]))
         mu.mem_write((SPINE << 4) + 0x10, bytes([0x90]))
+        # FAST BACKDROPS on (5.3, the 8088-class default): a jump's packet
+        # takes it from the record (nv_pkflg), a SYSTEM frame's from FLT's
+        # flags, which frame() sets - so 11.7.2's FULL is a clear seen
+        mu.mem_write((SPINE << 4) + K["RR_OPT_OFF"] + K["RRO_FACET"], b"\x01")
         mu.hook_add(UC_HOOK_INTR, self._svc)
         self.inp, self.reqs, self.tones = None, [], 0
         self.mode = K["RRMO_SYSTEM"]
@@ -183,8 +195,8 @@ def start(img, adapter, seed, fuel=None):
 def frame(h, ref, g, stats):
     """RRV_M_FRAME over FLT's packet with no backdrop; -> [what differs]."""
     sc = h.scene()
-    sc[K["RRSC_FLAGS"]] = K["RRSF_EXT"]
-    sc[K["RRSC_BD"]] = 0
+    sc[K["RRSC_FLAGS"]] = K["RRSF_EXT"] | K["RRSF_FACET"]  # (FLT's, FAST
+    sc[K["RRSC_BD"]] = 0                                    # BACKDROPS on)
     h.mu.mem_write(SCENE << 4, bytes(sc))
     stb = h.state()
     h.call(K["RRV_M_FRAME"], 0, 0)
@@ -223,6 +235,14 @@ def frame(h, ref, g, stats):
             if bytes(sc[o:o + len(b)]) != b:
                 bad.append("backdrop +%d %s, rrnav %s" % (off, sc[o:o + len(b)].hex(),
                                                           b.hex()))
+        # THE ARRIVED BODY FULL (REGULUS-SPEC 11.7.2, rrnav.arrived_full):
+        # HERE's backdrop out of contact clears FLT's RRSF_FACET; any other
+        # keeps it
+        fast = bool(sc[K["RRSC_FLAGS"]] & K["RRSF_FACET"])
+        if fast == exp["full"]:
+            bad.append("RRSF_FACET %d, rrnav full %d" % (fast, exp["full"]))
+        k = "full frames" if exp["full"] else "fast frames"
+        stats[k] = stats.get(k, 0) + 1
     elif sc[K["RRSC_BD"]]:
         bad.append("backdrop kind %d, rrnav none" % sc[K["RRSC_BD"]])
     navx = bool(sc[K["RRSC_FLAGS"]] & K["RRSF_NAVX"])
@@ -239,6 +259,34 @@ def frame(h, ref, g, stats):
         if h.mode == K["RRMO_JUMP"] and sc[X + 1] != exp["streak"]:
             bad.append("streak %d, rrnav %d" % (sc[X + 1], exp["streak"]))
     return bad
+
+
+def contact_frame(h, ref, g, stats, tick):
+    """11.7.2's CONTACT half: at an arrived body whose backdrop is drawn
+    FULL, the same frame with an enemy present (SF_ENEMY poked into both
+    blocks, then put back) - FAST again, the guest's flag rrnav's. A fight
+    never begins at a POI (17.8: only an interception spawns, and here is
+    FFh then), so this is the rule held by construction, not a path the
+    session can reach"""
+    nvr = N.NavView(ref.nav)
+    it = N.nav_pick(ref, SY)
+    if nvr.here == 0xFF or it is None or it["i"] != nvr.here:
+        return
+    gst, keep = get_sim(h), ref.flags
+    for st in (gst, ref):
+        st.flags |= S.SF_ENEMY
+    put_sim(h, gst)
+    exp_full = N.arrived_full(ref, it["i"])
+    bad = frame(h, ref, g, stats)
+    gst = get_sim(h)
+    gst.flags &= ~S.SF_ENEMY & 0xFF
+    ref.flags = keep
+    put_sim(h, gst)
+    if exp_full:
+        bad.append("rrnav.arrived_full says FULL in contact")
+    if bad:
+        raise Part(tick, "an arrived body in CONTACT: %s" % "; ".join(bad))
+    stats["contact at here"] = stats.get("contact at here", 0) + 1
 
 
 def parley_kind(st):
@@ -325,6 +373,12 @@ def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False):
                 stats[k] = stats.get(k, 0) + 1
             S.tick(gst, w)
             S.tick(ref, out)
+            if ref.flags & S.SF_ENEMY:  # (11.7.2's premise: a fight is never
+                stats["contact ticks"] = stats.get("contact ticks", 0) + 1  # AT
+                if N.NavView(ref.nav).here != 0xFF:                         # a POI)
+                    raise Part(tick, "an enemy present with here %d (11.7.2's "
+                               "premise: only an interception spawns, in open "
+                               "space)" % N.NavView(ref.nav).here)
             put_sim(h, gst)
             box["tick"] += 1
             bad = frame(h, ref, g, stats)
@@ -371,6 +425,8 @@ def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False):
                 step(0, 8)
                 n += 8
             step(0, 40)
+            if dest == 4:
+                contact_frame(h, ref, g, stats, box["tick"])
         # an INTERCEPTION, forced by the seed as tests/regulusnav.py forces
         # one: since N6 (the destination pinned, no snap at departure) the
         # fuzz above and two jumps rarely cross a zone that draws one, and a
@@ -443,6 +499,29 @@ def main():
               "a fuzz that never reached it compared less than it says")
     check(stats["markers"] > 1000 and stats["jump frames"] > 100,
           "the frames compared markers and jumps (%r)" % stats)
+    # THE ARRIVED BODY FULL (REGULUS-SPEC 11.7.2): FULL frames (HERE's
+    # backdrop, FLT's RRSF_FACET cleared) and FAST ones both compared, and
+    # an arrived body in contact FAST; RED ARMS: the reference drawing
+    # every backdrop out of contact FULL (here not tested), and one that
+    # keeps an arrived body FULL in contact, each part from the guest
+    check(stats.get("full frames", 0) > 50 and stats.get("fast frames", 0) > 50
+          and stats.get("contact at here", 0) > 0 and stats.get("contact ticks", 0) > 100,
+          "11.7.2: FULL and FAST backdrops compared, and an arrived body in "
+          "contact (%r)" % {k: stats.get(k, 0) for k in
+                            ("full frames", "fast frames", "contact at here",
+                             "contact ticks")})
+    af = N.arrived_full
+    for name, fn in (("every body FULL out of contact",
+                      lambda st, poi: poi is not None and not st.flags & S.SF_ENEMY),
+                     ("the arrived body FULL in contact",
+                      lambda st, poi: poi is not None and poi == N.opt(N.NavView(st.nav).here))):
+        N.arrived_full = fn
+        try:
+            r = session(img, "cga", 1, 400, dict(stats))
+        finally:
+            N.arrived_full = af
+        check(r is not None, "red arm: the reference with %s parts from the guest"
+              % name, "11.7.2's rule is untested")
     # THE PARLEY'S CHANCE (RR_SIMVER 39, REGULUS-SPEC 20.8): an interception
     # by a pirate row that can parley, forced each way - the guest's spawn
     # record (its SPAWN_PARLEY bit from the seed's low byte) equal to
@@ -549,6 +628,22 @@ def main():
         N.sub_engage = keep
     check(r is not None, "RED ARM: a reference with no fuel refusal PARTS from the module",
           "if not, the fuel session compares nothing")
+    # RED ARM (11.7.2): nv_full's contact test gone from the MODULE (its
+    # `jnz .r` before `and byte [es:RRSC_FLAGS], ~RRSF_FACET`) - the arrived
+    # body FULL in contact - must part from the reference
+    andf = bytes([0x75, 0x06, 0x26, 0x80, 0x26]) + struct.pack("<H", K["RRSC_FLAGS"]) \
+        + bytes([~K["RRSF_FACET"] & 0xFF])
+    at = img.find(andf)
+    check(at > 0 and img.count(andf) == 1, "nv_full's contact test is in rrnav.bin once",
+          "the 11.7.2 red arm below would patch nothing")
+    if at > 0:
+        bad = bytearray(img)
+        bad[at:at + 2] = b"\x90\x90"
+        r = session(bytes(bad), "cga", 1, 400, {"system frames": 0, "jump frames": 0,
+                                                 "markers": 0, "backdrops": 0})
+        check(r is not None and "CONTACT" in r[1], "RED ARM: a module that keeps "
+              "the arrived body FULL in contact parts from the reference (%s)"
+              % (r[1][:60] if r else "-"), "11.7.2's contact half is untested")
     # RED ARM: nv_cosq's words past the first off by 40 - the session must part
     cos = b"".join(struct.pack("<H", v) for v in N.COS_Q)
     at = img.find(cos)

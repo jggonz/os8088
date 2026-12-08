@@ -2889,6 +2889,7 @@ nv_fsys:
     mov bl, al
     cmp bl, 0FFh
     je .mk
+    call nv_full                ; (an arrival's: here, FULL - 11.7.2)
     xor bh, bh
     call nv_ddisc
     jmp short .mk
@@ -2940,6 +2941,7 @@ nv_fsys:
     mov [NP_D + 4], ax
     mov ax, [si - 2]
     mov bl, [si - 4]
+    call nv_full                ; THE ARRIVED BODY FULL (11.7.2)
     mov di, 6                   ; the light as displayed (NP_DISP)
     call nv_bdw
 .mk:
@@ -2982,6 +2984,22 @@ nv_fsys:
     xor al, al
     jmp nv_navx
 .xx:
+    ret
+
+; nv_full - THE ARRIVED BODY IS DRAWN FULL (REGULUS-SPEC 11.7.2; rrnav
+; arrived_full): BL = the POI whose backdrop this SYSTEM frame writes. When
+; it is HERE (the body the player jumped to and is at) and no enemy is
+; present, the packet's RRSF_FACET (FAST BACKDROPS, FLT's from the option)
+; is cleared - this one backdrop in its FULL form; every other body, the
+; galaxy, a jump and a fight keep the option's. The packet holds ONE
+; backdrop, so the flag is that body's. DS = STATE, ES = SCENE
+nv_full:
+    cmp bl, [NV + NVB_HERE]
+    jne .r
+    test byte [FS_flags], FSF_ENEMY
+    jnz .r
+    and byte [es:RRSC_FLAGS], ~RRSF_FACET & 0FFh
+.r:
     ret
 
 ; nv_big - THE LOCAL OBJECT CLOSE UP (17.4, 17.9): no enemy, and inside
