@@ -51,7 +51,8 @@ out and back - and G outside a run refused.
 RRSL_LANE, the destination + 1, into the link - G5's form is to come):
 each a tunnel, the mode row LANE, and an arrival at the destination's gate
 with RRST_SYS that node's record byte for byte (made in slices over the
-lane), the RUN block moved, NAV in a drop-out then AREA at the gate named
+lane; its known SITES appended by the entry, REGULUS-SPEC 22.9, and the
+run's site table rrsite.enter's), the RUN block moved, NAV in a drop-out then AREA at the gate named
 for the system left; after each, F9 - FLIGHT0n.RRC replayed on the host by
 rrnav.play_system, its EVT_SYSREC parts the arrived record and the replay's
 NAV where the guest's is. LANESHOTS=dir keeps the tunnel's frames (a gif's).
@@ -1114,9 +1115,10 @@ def lane_one(tag, machine):
         NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
         if fly_run(m, p, tag, gseed, None) is None:
             return
-        g = G.galaxy(gseed)
-        node, seen = g["home"], {g["home"]}
-        run = K["RRST_RUN"]
+        g, sblk, _r = G.new_run(gseed)  # (sblk: the host's RUN block - its SITE
+        node, seen = g["home"], {g["home"]}     # table, which each arrival's
+        run = K["RRST_RUN"]                     # entry moves: REGULUS-SPEC 22.9)
+        sat = G.run_at("run_sites")
         sn = NK.songs()
         snm = lambda v: NK.songs.inv.get(v, v)          # noqa: E731
         if m.read(NK.snd_ctl(m, p) + K["RRSNC_BE"], 1)[0] == K["RRSNB_SPK"]:
@@ -1205,11 +1207,19 @@ def lane_one(tag, machine):
             M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the drop-out's end",
                     guest=20.0)
             st, nv, d, raw = NK.whole(m, p)
-            want = G.system_bytes(G.generate(G.node_context(g, to)))
+            # the node's record as the ENTRY leaves it (RR_ABI 114, REGULUS-SPEC
+            # 22.9): generated, then its loud sites KNOWN and every known one
+            # appended - rrgal.Run.lane's, against the host's own site table
+            want, sblk, _anc = G.site_enter(sblk, G.system_bytes(G.generate(
+                G.node_context(g, to))), to)
             got = bytes(raw[K["RRST_SYS"]:K["RRST_SYS"] + len(want)])
             kk = next((i for i in range(len(want)) if got[i] != want[i]), None)
             check(kk is None, "%s: lane %d (%s -> %s): RRST_SYS differs from the node's record "
                   "at byte %s" % (tag, k + 1, g["nodes"][node]["name"], g["nodes"][to]["name"], kk))
+            gs = bytes(raw[run + sat:run + sat + 80])
+            hs = bytes(sblk[sat:sat + 80])
+            check(gs == hs, "%s: lane %d: the run's SITE TABLE %s (rrsite.enter's %s)"
+                  % (tag, k + 1, gs.hex(), hs.hex()))
             gname = ("<" + g["nodes"][node]["name"])[:8]
             sy = G.generate(G.node_context(g, to))
             here = sy["pois"][nv.here]["name"] if nv.here != 0xFF else None
@@ -1715,9 +1725,14 @@ GM_ARROWS = (("ArrowRight", "right"), ("ArrowRight", "right"), ("ArrowRight", "r
 
 def calm(m, p, sy):
     """RRST_SYS's record with every danger 0, a poke: an interception's draw
-    falls on whatever tick the keys land, and this row is about the gates"""
-    import copy
-    c = copy.deepcopy(sy)
+    falls on whatever tick the keys land, and this row is about the gates.
+    The record is the one the guest HOLDS (rrgal.parse_record, its exact
+    inverse), not `sy` re-made: since the SITES (RR_ABI 114, REGULUS-SPEC
+    22.9) the entry appends the known sites, and a poke of the generator's
+    record would take them out again"""
+    del sy
+    raw = NK.whole(m, p)[3]
+    c = G.parse_record(bytes(raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]))
     c["danger"] = 0
     for z in c["zones"]:
         z["danger"] = 0
@@ -1847,7 +1862,16 @@ def through(m, p, tag, g, at, sy, gi, jumps, what):
     st, nv, d, raw = NK.whole(m, p)
     run = K["RRST_RUN"]
     nsy = G.generate(G.node_context(g, want))
-    wr = G.system_bytes(nsy)
+    # the record as the ENTRY leaves it (RR_ABI 114, REGULUS-SPEC 22.9): the
+    # node's loud sites KNOWN and every known one appended, against the
+    # host's own site table (g["sblk"], map_one's) - rrgal.Run.lane's
+    wr, g["sblk"], _anc = G.site_enter(g["sblk"], G.system_bytes(nsy), want)
+    sat = G.run_at("run_sites")
+    check(bytes(raw[K["RRST_RUN"] + sat:K["RRST_RUN"] + sat + 80])
+          == bytes(g["sblk"][sat:sat + 80]),
+          "%s: %s: arrived: the run's SITE TABLE %s (rrsite.enter's %s)"
+          % (tag, what, bytes(raw[K["RRST_RUN"] + sat:K["RRST_RUN"] + sat + 80]).hex(),
+             bytes(g["sblk"][sat:sat + 80]).hex()))
     back = ">" + g["nodes"][at]["name"]
     here = nsy["pois"][nv.here]["name"] if nv.here != 0xFF else None
     jm = struct.unpack_from("<H", raw, run + K["RRRN_JUMPS"])[0]
@@ -1869,8 +1893,9 @@ def through(m, p, tag, g, at, sy, gi, jumps, what):
 
 def map_one(tag, machine, full=False):
     c = scr_cells()
-    g = G.galaxy(0x2A17)
-    at = g["home"]
+    g, sblk, _r = G.new_run(0x2A17)
+    g["sblk"] = bytearray(sblk)         # (the host's RUN block: its SITE table,
+    at = g["home"]                      # which each entry moves - `through`)
     sy = G.generate(G.node_context(g, at))
     MAP, SYSM, DOCK = K["RRMO_MAP"], K["RRMO_SYSTEM"], K["RRMO_DOCK"]
     nf = len(FAILS)

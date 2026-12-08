@@ -191,14 +191,20 @@ def list_round(m, p, tag):
     import subprocess
     import tempfile
     import rrgal as G
-    g = G.galaxy(0x2A17)
-    sy = G.generate(G.node_context(g, g["home"]))
+    # the home's record AS THE GUEST HOLDS IT: since the SITES (RR_ABI 114,
+    # REGULUS-SPEC 22.9) the entry appends its known sites, so 2A17's NOMAR
+    # lists 12 POIs, not the generator's 11 (its CONTACT last) - the map's
+    # Down count wraps on the record's count, and a site is not a jump
+    # target here (arriving at one opens its talk, 22.10)
+    _g, _blk, rec = G.new_run(0x2A17)
+    sy = G.parse_record(rec)
     h = NK.nav_now(m, p).here
     run = run_part(m, p)
     check(pods_of(run) == [(1, h, True, 0, 0)], "%s: the eject's pod listed: %r (want "
           "[(1, %d, IN, 0, 0)])" % (tag, pods_of(run), h))
     ph = N.ppos(sy["pois"][h])
-    far = min((i for i in range(len(sy["pois"])) if i != h),
+    far = min((i for i in range(len(sy["pois"]))
+               if i != h and "sid" not in sy["pois"][i]),
               key=lambda i: sum((a - b) ** 2 for a, b in zip(N.ppos(sy["pois"][i]), ph)))
     jump_to(m, p, tag, sy, far)
     run = run_part(m, p)
