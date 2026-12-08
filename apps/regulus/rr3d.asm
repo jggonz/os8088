@@ -3072,7 +3072,9 @@ r3_bddrawil:
 ; fewer sides (rrrender.FACET_KINDS): a nebula's blobs, not a sun's disc nor a
 ; planet (the owner, 2026-12-07). A kind added later opts in here
 r3_fckind:  db 0, 0, 0, 1           ; none, sun, planet, nebula
-%if RRBD_NONE != 0 || RRBD_SUN != 1 || RRBD_PLANET != 2 || RRBD_NEBULA != 3
+            times RRBD_TPLMAX - RRBD_NEBULA db 1    ; FAST BACKDROPS: every
+                                    ; template kind (11.7), its discs too
+%if RRBD_NONE != 0 || RRBD_SUN != 1 || RRBD_PLANET != 2 || RRBD_NEBULA != 3 || RRBD_TPL0 != 4
  %error "r3_fckind: the RRBD_* kinds moved"
 %endif
 
@@ -3983,7 +3985,7 @@ r3_dplot0:                          ; r3_dirty finishes; r3_fddraw's entry:
 r3_bdprep:
     mov byte [r3_bdn], 0
     mov al, [r3_sc + RRSC_BD + RRSB_KIND]
-    cmp al, RRBD_NEBULA
+    cmp al, RRBD_TPLMAX             ; (11.7: 4..14 the template kinds)
     jbe .k
     xor al, al
 .k:
@@ -4004,7 +4006,11 @@ r3_bdprep:
     mov word [r3_bx1], 8000h
     mov word [r3_by1], 8000h
     xor ch, ch
-    jcxz .x
+    jcxz .x0
+    jmp short .b0
+.x0:
+    ret
+.b0:
     mov si, r3_sc + RRSC_BD + RRSB_BLOB
     mov di, r3_bg
 .b:
@@ -4052,6 +4058,14 @@ r3_bdprep:
     mov bx, [r3_by0]
     mov cx, [r3_bx1]
     mov dx, [r3_by1]
+    cmp byte [r3_bdk], RRBD_TPL0    ; A TEMPLATE's box (11.7): a pixel more
+    jb .p                           ; each way, two rows below (a line's end,
+    dec ax                          ; a sub-disc's rounding)
+    dec bx
+    inc cx
+    inc dx
+    inc dx
+.p:
     mov di, r3_cur
     jmp r3_pxbox
 .x:
@@ -4121,6 +4135,10 @@ r3_bddraw:
     mov al, [r3_bdk]
     or al, al
     jz .x
+    cmp al, RRBD_TPL0
+    jb .np
+    jmp r3_tpl
+.np:
     cmp al, RRBD_PLANET
     je .pl
     mov cl, [r3_bdn]
@@ -4481,6 +4499,12 @@ r3_pverts:
     mov bx, cx
     shr bx, 1
     mov [r3_dq2], bx                ; 2 (N / 4)
+    call r3_pangle
+    jmp .ak
+; r3_pangle - [r3_pang] = the record's night's angle (rrtables disc_ang),
+; made again only when RRSB_NIGHTX/Y moved (a planet's and a template's,
+; 11.7). AL = it. Clobbers AX, BX, DX
+r3_pangle:
     mov ax, [r3_sc + RRSC_BD + RRSB_NIGHTX]     ; THE LIGHT'S ANGLE (nx, ny
     cmp ax, [r3_pkn]                ; together: a word)
     je .ak
@@ -4544,6 +4568,9 @@ r3_pverts:
     pop si
     pop cx
 .ak:
+    mov al, [r3_pang]
+    ret
+r3_pverts.ak:
     mov al, [r3_pang]               ; (a N) >> 4 = 16 k_s + d
     mul cl
     shr ax, 1
@@ -4675,6 +4702,287 @@ r3_pverts:
     xor ax, ax
     xor dx, dx
     jmp r3_dvtx
+
+; =============================================================================
+; THE TEMPLATE KINDS (REGULUS-SPEC 11.7; rrrender.draw_template): one
+; interpreter over a kind's op list (tools/rrbdtpl.py's bytes, rr_bdtv and
+; rr_bdtp out of rrtables.inc). Blob 0's disc (r3_bg) places and scales it,
+; the record's night turns it: (s, c) of its angle (r3_pangle) out of the
+; quarter table rr_dsinq16, and once a frame A = c rx, B = s rx, C = -s ry,
+; D = c ry; a point (a, b) is then Sx = (a A + b B + 512) SAR 10, Sy = (a C +
+; b D + 512) SAR 10 (r3_tpt: four IMULs, 32-bit sums). The ops: POLY (its
+; corners into r3_dvb, r3_dpoly), DISC (r3_ddisc at its own geometry,
+; r3_tsub), PLAN (r3_pverts there, the two halves straight to r3_phalf.ink:
+; never skipped - a template's planet is not the first thing in the box),
+; LINE (R3_LINE in the ink's DOT colour, as the sun's flare: whole under
+; the interlace). RRSF_FACET picks the ops masked RR_TPL_FAST.
+; =============================================================================
+r3_tpl:
+    cmp word [r3_bg + 6], 0
+    jne .go
+    ret
+.go:
+    call r3_pangle                  ; AL = the night's angle (256 a turn)
+    mov bl, al
+    call r3_tsin
+    mov cx, ax                      ; CX = s
+    mov bl, [r3_pang]
+    add bl, 64
+    call r3_tsin                    ; AX = c
+    push ax
+    imul word [r3_bg + 4]
+    mov [r3_tA], ax                 ; A = c rx
+    pop ax
+    imul word [r3_bg + 6]
+    mov [r3_tD], ax                 ; D = c ry
+    mov ax, cx
+    imul word [r3_bg + 4]
+    mov [r3_tB], ax                 ; B = s rx
+    mov ax, cx
+    neg ax
+    imul word [r3_bg + 6]
+    mov [r3_tC], ax                 ; C = -s ry
+    mov ax, [r3_bg]                 ; THE POLYS' CORE: clamp-free when the
+    mov dx, ax                      ; disc and a pixel are R3_NCM inside
+    sub ax, [r3_bg + 4]             ; both sides (as r3_dverts' rule)
+    add dx, [r3_bg + 4]
+    mov byte [r3_tcore], 0
+    cmp ax, R3_NCM + 1
+    jl .c
+    mov ax, [r3_w]
+    sub ax, R3_NCM + 1
+    cmp dx, ax
+    jg .c
+    inc byte [r3_tcore]
+.c:
+    mov al, RR_TPL_FULL             ; FAST BACKDROPS (5.3): the FAST ops
+    test byte [r3_sc + RRSC_FLAGS], RRSF_FACET
+    jz .m
+    mov al, RR_TPL_FAST
+.m:
+    mov [r3_tmask], al
+    mov bl, [r3_bdk]                ; the op list: the kind's first, its
+    sub bl, RRBD_TPL0               ; RRSB_VARIANT (past its count: the last)
+    xor bh, bh
+    shl bx, 1
+    mov ax, [rr_bdtv + bx]          ; AL = the first, AH = the count
+    dec ah
+    cmp ah, [r3_sc + RRSC_BD + RRSB_VARIANT]
+    jbe .v
+    mov ah, [r3_sc + RRSC_BD + RRSB_VARIANT]
+.v:
+    add al, ah
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov si, [rr_bdtp + bx]
+.op:
+    lodsb
+    or al, al
+    jz .x
+    mov ah, al
+    and ah, 15
+    test al, [r3_tmask]
+    jnz .do
+    cmp ah, RR_TPL_POLY             ; NOT THIS VARIANT'S: skipped
+    jne .s1
+    lodsw                           ; (ink, n: AH)
+    mov al, ah
+    xor ah, ah
+    shl ax, 1
+    add si, ax
+    jmp short .op
+.s1:
+    add si, 4                       ; DISC: 4, PLAN and LINE: 5
+    cmp ah, RR_TPL_DISC
+    je .op
+    inc si
+    jmp short .op
+.x:
+    ret
+.do:
+    cmp ah, RR_TPL_DISC
+    je .disc
+    cmp ah, RR_TPL_PLAN
+    je .plan
+    cmp ah, RR_TPL_LINE
+    je .line
+    lodsw                           ; POLY: AL = the ink, AH = n
+    mov [r3_tink], al
+    mov [r3_tn], ah
+    mov ax, [r3_bg]                 ; (r3_dvtx's centre: a disc's may have
+    mov cl, 4                       ; moved it)
+    shl ax, cl
+    add ax, 8
+    mov [r3_dcx16], ax
+    mov ax, [r3_bg + 2]
+    mov [r3_dcyp], ax
+    mov di, r3_dvb
+    mov cl, [r3_tn]
+.pv:
+    push cx
+    call r3_tpt
+    neg ax
+    neg dx
+    call r3_dvtx                    ; x16 + 8 = cxp * 16 + 8 + Sx, row =
+    pop cx                          ; cyp + ((Sy + 8) SAR 4)
+    dec cl
+    jnz .pv
+    mov [r3_tsi], si
+    mov al, [r3_tcore]
+    mov [r3_dcore], al
+    mov al, [r3_tink]
+    mov cl, [r3_tn]
+    xor ch, ch
+    mov si, r3_dix
+    call r3_dpoly
+.nx:
+    mov si, [r3_tsi]
+    jmp .op
+.disc:
+    lodsb
+    mov [r3_tink], al
+    call r3_tsub
+    mov [r3_tsi], si
+    jc .nx
+    mov di, r3_tg
+    mov al, [r3_tink]
+    call r3_ddisc
+    jmp .nx
+.plan:
+    lodsw
+    mov [r3_tink], ax               ; the lit ink, the night's
+    call r3_tsub
+    mov [r3_tsi], si
+    jc .nx
+    mov di, r3_tg
+    call r3_pverts
+    mov ax, [r3_pks]                ; the lit half from k_s - N/4
+    mov cx, [r3_dq2]
+    shr cx, 1
+    sub ax, cx
+    mov dl, [r3_tink]
+    call r3_phalf.ink
+    mov ax, [r3_pks]                ; the night half from k_s + N/4
+    mov cx, [r3_dq2]
+    shr cx, 1
+    add ax, cx
+    mov dl, [r3_tink + 1]
+    call r3_phalf.ink
+    jmp .nx
+.line:
+    lodsb
+    mov bl, al
+    xor bh, bh
+    mov al, [r3_dsol + bx]
+    mov [r3_lsol], al
+    call r3_tpx
+    push ax
+    push dx
+    call r3_tpx
+    mov [r3_tsi], si
+    mov cx, ax
+    pop bx
+    pop ax
+    mov es, [r3_dseg]
+    mov word [r3_lbq], r3_lbpt      ; (r3_line records its points: unused)
+    mov word [r3_lfdst], r3_dvb     ; ...and a page's unrolled walk RECKONS
+    mov word [r3_lfcnt], r3_dvb + V_SIZE * (16 + 1 + 8) - 1   ; its pieces
+    call R3_LINE                    ; (r3_lapc): into r3_dvb, free between
+    jmp .nx                         ; ops - never r3_lndraw's stale slots
+
+; r3_tsin - BL = an angle, 256 a turn: AX = its sine, 256 = 1, out of the
+; quarter table rr_dsinq16 (rrrender.tpl_sin). Clobbers BX
+r3_tsin:
+    mov al, bl
+    and bx, 63
+    shl bx, 1
+    test al, 64
+    jz .a
+    neg bx
+    add bx, 128                     ; (64 - j) words
+.a:
+    mov bx, [rr_dsinq16 + bx]
+    test al, 128
+    jz .b
+    neg bx
+.b:
+    mov ax, bx
+    ret
+
+; r3_tpt - SI -> a template point (a, b): AX = Sx, DX = Sy (1/16 pixel from
+; the centre), SI += 2. Clobbers BX, CX
+r3_tpt:
+    lodsb
+    cbw
+    mov cx, ax                      ; CX = a
+    lodsb
+    cbw
+    mov bx, ax                      ; BX = b
+    imul word [r3_tD]               ; Sy = (a C + b D + 512) SAR 10
+    mov [r3_tq], ax
+    mov [r3_tq + 2], dx
+    mov ax, cx
+    imul word [r3_tC]
+    call .sh
+    push ax
+    mov ax, bx                      ; Sx = (a A + b B + 512) SAR 10
+    imul word [r3_tB]
+    mov [r3_tq], ax
+    mov [r3_tq + 2], dx
+    mov ax, cx
+    imul word [r3_tA]
+    call .sh
+    pop dx
+    ret
+.sh:                                ; DX:AX + the other product + 512, SAR
+    add ax, [r3_tq]                 ; 10 (the sum's bits 8-23 a word, SAR 2:
+    adc dx, [r3_tq + 2]             ; |sum| < 2^22)
+    add ax, 512
+    adc dx, 0
+    mov al, ah
+    mov ah, dl
+    sar ax, 1
+    sar ax, 1
+    ret
+
+; r3_tpx - r3_tpt to a pixel: AX = cxp + ((Sx + 8) SAR 4), DX = cyp + ((Sy +
+; 8) SAR 4). Clobbers BX, CX
+r3_tpx:
+    call r3_tpt
+    mov cl, 4
+    add ax, 8
+    sar ax, cl
+    add ax, [r3_bg]
+    add dx, 8
+    sar dx, cl
+    add dx, [r3_bg + 2]
+    ret
+
+; r3_tsub - SI -> a DISC or PLAN op's (a, b, r): its geometry into r3_tg
+; (rrrender.tpl_sub: the centre to the pixel, the radii (r rx + 32) >> 6);
+; CF = 1 when a radius is under a pixel. SI += 3. Clobbers AX, BX, CX, DX
+r3_tsub:
+    call r3_tpx
+    mov [r3_tg], ax
+    mov [r3_tg + 2], dx
+    lodsb
+    mov bl, al
+    mov cl, 6
+    mul byte [r3_bg + 4]            ; (rx <= R3_DRMAX: a byte)
+    add ax, 32
+    shr ax, cl
+    mov [r3_tg + 4], ax
+    mov al, bl
+    mul byte [r3_bg + 6]
+    add ax, 32
+    shr ax, cl
+    mov [r3_tg + 6], ax
+    cmp ax, 1                       ; (CF: ry < 1)
+    jb .r
+    cmp word [r3_tg + 4], 1
+.r:
+    ret
 
 ; r3_span - rrrender Frame.span: DX = the row, [AX, CX) the pixels, SI -> the
 ; ink's four pattern bytes (row & 3 picks one), clamped to the view. The
@@ -7159,6 +7467,9 @@ r3_ppat:                            ; every R3PLOT's two immediates (the
 %endrep
 
 %include "rrtables.inc"             ; GENERATED (build/rrgen/): tools/rrtables.py
+%if RRBD_TPL0 != RR_TPL_K0 || RRBD_TPLMAX != RR_TPL_KMAX
+ %error "r3_tpl: rrabi's template kinds are not tools/rrbdtpl.py's"
+%endif
 %define RRINK_FMT R3_FMT            ; (the build's format's inks alone)
 %include "rrinks.inc"
 %include "rrgeom.inc"
@@ -7324,6 +7635,17 @@ R3VAR r3_pqb, 8                     ; (planet_quarter), N/4 words each
 R3VAR r3_pqc, 8
 R3VAR r3_pqd, 8
 R3VAR r3_bg, 8 * RRSB_MAXBLOB       ; each blob's disc: cxp, cyp, rx, ry (0: none)
+R3VAR r3_tA, 2                      ; a TEMPLATE's frame (r3_tpl, 11.7): A..D,
+R3VAR r3_tB, 2
+R3VAR r3_tC, 2
+R3VAR r3_tD, 2
+R3VAR r3_tq, 4                      ; ...r3_tpt's first product,
+R3VAR r3_tg, 8                      ; ...a DISC or PLAN op's geometry,
+R3VAR r3_tsi, 2                     ; ...the op list's place, an op's
+R3VAR r3_tink, 2                    ; inks and corners, the POLYs' core
+R3VAR r3_tn, 1                      ; and the ops' mask
+R3VAR r3_tcore, 1
+R3VAR r3_tmask, 1
 R3VAR r3_lst, 2                     ; the lines
 R3VAR r3_lwp, 2
 R3VAR r3_lsy, 2

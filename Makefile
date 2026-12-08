@@ -23843,7 +23843,7 @@ $(RRGEN)/rrshipf.inc: tools/rrship.py tools/rrsim.py | $(BUILD)
 	python3 tools/rrship.py emit-fence $(RRGEN)
 $(RRGEN)/rrsimeq.inc: $(RRGEN)/rrsim.inc
 	grep -E '^([A-Za-z_0-9]+ equ |%define FS_PNAMES )' $< > $@
-$(RRGEN)/rrtables.inc: tools/rrtables.py | $(BUILD)
+$(RRGEN)/rrtables.inc: tools/rrtables.py tools/rrbdtpl.py | $(BUILD)
 	python3 tools/rrtables.py --emit $(RRGEN)
 $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrpal.inc: $(RRGEN)/rrtables.inc
 $(RRGEN)/rrmodels.inc: $(RRMODELS) tools/rrmodel.py tools/rrtables.py | $(BUILD)

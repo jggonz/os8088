@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 95          ; the spine refuses a module built with another
+RR_ABI          equ 96          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -313,6 +313,9 @@ RR_ABI          equ 95          ; the spine refuses a module built with another
                                 ; SALVAGE - the link's RRSL_SALV, EVT_SALVAGE
                                 ; (RR_SIMVER 39); a POD on the scanner
                                 ; (RRSIF_POD); the RECYCLING YARD
+                                ; 96: TEMPLATE BACKDROPS (REGULUS-SPEC 11.7):
+                                ; RRBD_* 4..14, RRSB_VARIANT; RRO_FACET is
+                                ; FAST BACKDROPS (may be renumbered at merge)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -496,6 +499,9 @@ RRSB_NBLOB      equ 1           ;   db blobs used (sun, planet 1; nebula 1..6)
 RRSB_NIGHTX     equ 2           ;   db planet: night offset, s.7 of the
 RRSB_NIGHTY     equ 3           ;   db   radius
 RRSB_NIGHTINK   equ 4           ;   db planet: the night side's ink
+RRSB_VARIANT    equ 4           ;   db a TEMPLATE kind (RRBD_TPL0..): which of
+                                ;   its op lists (REGULUS-SPEC 11.7; past its
+                                ;   count, the last); NIGHTX/Y turn it
 RRSB_PHASE      equ 5           ;   db planet: its PHASE, s.7 - the cosine of
                                 ;   the angle between the light and the view
                                 ;   at the disc: 0 half lit (as before Phase
@@ -797,6 +803,19 @@ RRBD_NONE       equ 0
 RRBD_SUN        equ 1
 RRBD_PLANET     equ 2
 RRBD_NEBULA     equ 3
+RRBD_TPL0       equ 4           ; (RR_ABI 96) 4..14: the TEMPLATE kinds
+RRBD_RINGED     equ 4           ;   (REGULUS-SPEC 11.7, tools/rrbdtpl.py):
+RRBD_MOONS      equ 5           ;   blob 0 places and scales an op list,
+RRBD_BINARY     equ 6           ;   RRSB_NIGHTX/Y turns it, RRSB_VARIANT
+RRBD_PULSAR     equ 7           ;   picks it
+RRBD_BLACKHOLE  equ 8
+RRBD_SHATTERED  equ 9
+RRBD_GALAXY     equ 10
+RRBD_COMET      equ 11
+RRBD_ROCKS      equ 12
+RRBD_DERELICT   equ 13          ;   three variants: warship, freighter, station
+RRBD_DYSON      equ 14          ;   (never generated: REGULUS's own)
+RRBD_TPLMAX     equ 14
 RRBD_SPHERE_MAX equ 15          ; 4..15: more kinds drawn from the blob list
 RRBD_MODEL      equ 16          ; 16..: a MODEL as a backdrop (a background
                                 ; ship): reserved, none is drawn

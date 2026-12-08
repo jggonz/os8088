@@ -4104,7 +4104,7 @@ sh_otab:    db RRO_ILACE, S_F1
             dw sh_s_o3, 0, sh_s_offon
             db RRO_NOFACE, S_F1 + 2     ; F3: 0 = ON (an old file's byte)
             dw sh_s_o4, sh_s_n4, sh_s_onoff
-            db RRO_FACET, S_F1 + 3      ; F4: a nebula's fewer sides (5.3)
+            db RRO_FACET, S_F1 + 3      ; F4: FAST BACKDROPS (5.3, 11.7)
             dw sh_s_o5, sh_s_n5, sh_s_offon
 SH_NOPT     equ ($ - sh_otab) / SH_OSZ
 sh_ochk     equ 1 / (SH_NOPT == SH_NOPTR)   ; (a division by zero: they differ)
@@ -4113,11 +4113,11 @@ sh_s_o1:    db 'STAR DUST          '
 sh_s_o2:    db 'SOUND              '
 sh_s_o3:    db 'MUSIC              '
 sh_s_o4:    db 'PORTRAITS, COMMS   '
-sh_s_o5:    db 'FAST NEBULA        '
+sh_s_o5:    db 'FAST BACKDROPS     '
 sh_s_n0:    db 'INTERLACE ', 0
 sh_s_n1:    db 'STAR DUST ', 0
 sh_s_n4:    db 'PORTRAITS ', 0
-sh_s_n5:    db 'FAST NEBULA ', 0
+sh_s_n5:    db 'FAST BACKDROPS ', 0
 sh_s_3sp:   db '   '
 sh_s_offon: db 'OFFON '
 sh_s_onoff: db 'ON OFF'
