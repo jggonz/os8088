@@ -4219,6 +4219,20 @@ SOAK = [
         "HERE's record byte for byte. Red arms: the draw's LCG, a good's "
         "value, the key's shift and the restore, each doctored, must diverge",
         needs=("nasm", "unicorn")),
+    Row("regulus-intel-sites", "soak", py("tests/unit/t_regulus_isite.py"), 3.0,
+        "REGULUS-SPEC 22.14: INTEL x SITES as ASSEMBLED, under unicorn's 8086 "
+        "(t_regulus_intel's harness): NAV's si_dig writes rrsite.digest; "
+        "STN's st_tlearn with SITE / SITES (alone and with STATS / PRICES, "
+        "every WHERE, states mixed, run-time records) equals intel_pick with "
+        "rrsite.hidden, learn_kinds and said, the link at HERE; st_tsite "
+        "equals site_node and rrsite.add; SCR's INTEL page lines 1-3 (every "
+        "nv_gln caught) equal rrgal.intel_lines, line 3 known_words; SCR's "
+        "in_bcn equals rrgal.beacon_read and says CHART: NAME on NAV's line; "
+        "NAV's RRSIQ_SHOW appends HERE's known sites as rrsite.append. Red "
+        "arms: si_dig's shift, the HIGH VALUE threshold, the new site's seed, "
+        "line 3's VISITED, the beacon's WHERE and the show's id range, each "
+        "doctored, must diverge",
+        needs=("nasm", "unicorn")),
     Row("regulus-save-exact", "soak", py("tests/unit/t_regulus_save.py"), 60.0,
         "REGULUS-SPEC 18.22 and 19.7 (Waves G7, H1): the SAVE SLOTS as "
         "ASSEMBLED, under unicorn's 8086, against tools/rrship.py and "

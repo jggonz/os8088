@@ -117,7 +117,9 @@ RATE = 1                # the typing: characters a simulation tick (36.4 Hz:
 # amount (dw; $0/$1 the opener's V0/V1), 'b' a byte, 'f' a flag (0..15),
 # 's' a service mask (RRSS_* bits), 'u' a SHIP UPGRADE (SHIP_UPS' id,
 # by name: 20.13.2), 'k' an INTEL KINDS byte and 'w' a WHERE byte
-# (21.15.3: `stats+prices near 2`, rrgal.intel_kinds / intel_where).
+# (21.15.3: `stats+prices near 2`, rrgal.intel_kinds / intel_where), 'S' a
+# SITE KIND byte (22.14: rrsite.TALKNAMES' id, 80h `known` - `site
+# FUEL_CACHE near 2 known`).
 # CONDITIONS are 01h..1Fh, ACTIONS 20h..
 # 'guest' False: RESERVED - the reference plays it, the guest has no code
 # yet, and --check refuses it in a shipped talk.
@@ -136,6 +138,8 @@ OPS = {
                                         # exists (AT ITS MAX)
     "canlearn": (0x0C, "kw", True),     # (21.15.3) WHERE names a node lacking a
                                         # kind of KINDS (NOTHING NEW)
+    "cansite":  (0x0D, "Sw", True),     # (22.14) WHERE names a node with ROOM for
+                                        # a site of KIND (NO ROOM THERE)
     "iffuel":   (0x08, "b", False),     # n jumps of fuel (reserved: the fuel wave)
     "ifplace":  (0x09, "", False),      # this place's flag (reserved: the station
                                         # record's RRFS_SPARE)
@@ -170,9 +174,11 @@ OPS = {
                                         # pilot MET - META's bg_unlocked bit
     "upgrade":  (0x36, "u", True),      # (20.13.2) a grade of ship upgrade u
                                         # granted (at its max: said, a no-op)
+    "site":     (0x37, "Sw", True),     # (22.7, 22.14) a SITE of KIND made at the
+                                        # node WHERE names (a run-time record;
+                                        # `known`: KNOWN at once, said in the foot)
     "learn":    (0x38, "kw", True),     # (21.15.3) the KINDS of the node WHERE
-                                        # names granted, said in the foot (37h
-                                        # is the SITES contract's `site`, 22.7)
+                                        # names granted, said in the foot
 }
 OPS["ifrep"] = (0x0A, "bb", False)      # reserved (REGULUS-SPEC 21.6): faction,
                                         # min - the station's REFUSED nodes
@@ -219,7 +225,7 @@ REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "ifflag": "NOT NOW", "ifnot": "NOT NOW", "ifsvc": "NOT OFFERED HERE",
           "room": "SHIP FULL", "canup": "AT ITS MAX",
           "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE", "ifrep": "NOT WELCOME",
-          "canlearn": "NOTHING NEW"}
+          "canlearn": "NOTHING NEW", "cansite": "NO ROOM THERE"}
 INTEL_SAID = ((1, "CHART: "), (2, "PRICES: "), (4, "SITES: "))  # (21.15.3) the foot, by kind
 NOTHING = "NOTHING NEW"                 # (21.15.3) a learn that named no node, said
 REASONS = sorted(set(REASON.values()))
@@ -360,6 +366,22 @@ def parse_ops(s, where):
                                    rrgal.intel_where(" ".join([args[1].lower()] + args[2:]))]))
             except ValueError as e:
                 raise SystemExit("%s: %s: %s" % (where, name, e))
+            continue
+        if kinds == "Sw":                   # (22.14) a SITE KIND, WHERE, [known]
+            import rrgal
+            import rrsite
+            known = bool(args) and args[-1].lower() == "known"
+            if known:
+                args = args[:-1]
+            if len(args) < 2:
+                raise SystemExit("%s: %s takes a site KIND and a place" % (where, name))
+            if args[0].upper() not in rrsite.TALKNAMES:
+                raise SystemExit("%s: no site kind %r (%s)" % (where, args[0], ", ".join(rrsite.TALKNAMES)))
+            try:
+                w = rrgal.intel_where(" ".join([args[1].lower()] + args[2:]))
+            except ValueError as e:
+                raise SystemExit("%s: %s: %s" % (where, name, e))
+            ops.append((name, [rrsite.TALKNAMES[args[0].upper()] | (0x80 if known else 0), w]))
             continue
         fit = len(args) == len(kinds) + 1 and args[-1].lower() == "fit"
         if fit:                         # (20.13.1) INSTALL mode
@@ -614,9 +636,11 @@ def ctx_new(**kw):
              maxed=0, cls=0, ship=None, docked=True,
              # (21.15) INTEL: the galaxy (rrgal.galaxy), its seed, the node the
              # run is in, the visited set, the intel bytes, the sites' hidden
-             # count (None: no sites), the last learned node's name, the said
+             # count (None: no sites), the last learned node's name, the said;
+             # (22.14) the RUN block (a bytearray: the sites' table and the
+             # node records rrsite reads), when sites are played
              gal=None, gseed=0, here=0, visited=None, intel=None, hidden=None,
-             place="", said=None, pend=False)
+             place="", said=None, pend=False, run=None, linked=False)
     c.update(kw)
     if c["ship"] is None:
         c["ship"] = _RS.ship_fresh(c["cls"])
@@ -664,6 +688,8 @@ def cond(c, name, vals):
         return _RS.up_can(_view(c), vals[0] >> 4, vals[0] & 15)
     if name == "canlearn":                  # (21.15.3)
         return intel_node(c, vals) is not None
+    if name == "cansite":                   # (22.14)
+        return site_node(c, vals) is not None
     if name == "iffuel":
         return c.get("jfuel", 0) >= vals[0]
     if name == "ifplace":
@@ -713,6 +739,24 @@ def act(c, name, vals):
             c["pend"] |= rrgal.intel_grant(n, vals[0], c["here"], _visited(c), c["intel"])
             c["place"] = c["gal"]["nodes"][n]["name"]
             c["said"] = next(w for b, w in INTEL_SAID if vals[0] & b) + c["place"]
+            if vals[0] & rrgal.IN_SITES and c["run"] is not None:     # (22.14) the sites
+                import rrsite
+                got = rrsite.learn_kinds(c["run"], n, vals[0] & rrgal.IN_ALLS)
+                c["linked"] |= bool(got) and n == c["here"]
+                if not vals[0] & 3:
+                    c["said"] = rrsite.said(c["place"][:8], got)
+    elif name == "site":                    # (22.14) a site made, said when known
+        import rrsite
+        n = site_node(c, vals)
+        if n is not None:
+            k, known = vals[0] & 15, vals[0] & 0x80
+            rrsite.add(c["run"], n, k, rrsite.site_faction(c["run"], n, k), 0,
+                       rrsite.site_seed(c["gseed"], n, k),
+                       rrsite.ST_KNOWN if known else rrsite.ST_HIDDEN)
+            c["place"] = c["gal"]["nodes"][n]["name"]
+            if known:
+                c["said"] = rrsite.said(c["place"][:8], [(0, k)])
+                c["linked"] |= n == c["here"]
     elif name == "takecargo":                # the TRADE GOODS only (rrship):
         import rrship                       # weapons, utilities, parts stay
         c["hold"] = [x for x in rrship.hold_surrender(c["hold"]) if x[0] or x[1]]
@@ -742,8 +786,26 @@ def intel_node(c, vals):
         return None
     if c["intel"] is None:
         c["intel"] = [0] * 32
+    hid = c["hidden"]
+    if c["run"] is not None:                # (22.14) the sites' own table
+        import rrsite
+        hid = lambda n: rrsite.hidden(c["run"], n)
     return rrgal.intel_pick(c["gal"], c["gseed"], c["here"], vals[1], vals[0], _visited(c),
-                            c["intel"], c["hidden"])
+                            c["intel"], hid)
+
+
+def site_node(c, vals):
+    """(22.14) the node a cansite / site's KIND and WHERE name - one with
+    ROOM for it (rrsite.room) - or None"""
+    import rrgal
+    import rrsite
+    if c["gal"] is None or c["run"] is None:
+        return None
+    if c["intel"] is None:
+        c["intel"] = [0] * 32
+    k = vals[0] & 15
+    return rrgal.intel_pick(c["gal"], c["gseed"], c["here"], vals[1], rrgal.IN_ROOM, _visited(c),
+                            c["intel"], lambda n: rrsite.room(c["run"], n, k))
 
 
 def _cells(c):
@@ -965,14 +1027,15 @@ def check(talks=None, quiet=False, drafts=False):
                         ("canup", [u]) in [(n, list(w)) for n, w in c["ops"]] for u in ups):
                     # (20.13.2) no next node to say AT ITS MAX on: the canup first
                     bad.append("%s.%s: upgrade ends the talk without its canup" % (t["name"], nd["name"]))
-                for n, v in c["ops"]:               # (21.15.3) INTEL
-                    if n not in ("learn", "canlearn"):
+                for n, v in c["ops"]:               # (21.15.3) INTEL; (22.14) SITES
+                    if n not in ("learn", "canlearn", "site", "cansite"):
                         continue
-                    if n == "learn" and (c["to"] == "END" or any(m in ENDS for m, _ in c["ops"])):
-                        bad.append("%s.%s: learn ends the talk: no node to say it on" % (t["name"], nd["name"]))
-                    if v[0] & 12 and not drafts:
-                        bad.append("%s.%s: %s's site(s) is RESERVED (no guest code until the "
-                                   "sites contract's rrsite.inc)" % (t["name"], nd["name"], n))
+                    if n in ("learn", "site") and (c["to"] == "END" or any(m in ENDS for m, _ in c["ops"])):
+                        bad.append("%s.%s: %s ends the talk: no node to say it on" % (t["name"], nd["name"], n))
+                    if n == "site" and not any(m == "cansite" and (w[0] & 15, w[1]) == (v[0] & 15, v[1])
+                                               for m, w in c["ops"]):
+                        bad.append("%s.%s: site without its cansite (the same KIND and place)"
+                                   % (t["name"], nd["name"]))
                     if v[1] >> 5 > 4 and not drafts:
                         bad.append("%s.%s: %s's place is RESERVED (fuel: 21.13's DEPOT)" % (
                             t["name"], nd["name"], n))
@@ -1332,8 +1395,11 @@ def selfcheck():
             raise AssertionError("a red arm passed: " + src)
     for arm, why in ((lambda t: t[0]["nodes"][0]["choices"][0].update(
                           to="END", ops=[("learn", [1, 0x21])]), "learn ends the talk"),
-                     (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("learn", [4, 0x21])),
-                      "site(s) is RESERVED"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("site", [8, 0x22])),
+                      "site without its cansite"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0].update(
+                         to="END", ops=[("cansite", [8, 0x22]), ("site", [0x88, 0x22])]),
+                      "site ends the talk"),
                      (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("learn", [1, 5 << 5])),
                       "place is RESERVED")):
         bt = copy.deepcopy(talks)
@@ -1346,11 +1412,51 @@ def selfcheck():
             assert why in out.getvalue(), (why, out.getvalue())
         else:
             raise AssertionError("a red arm passed: " + why)
+    # (22.14) SITES: the chart's site, a DISCUSSION site's FUEL DUMP made
+    # known and said, no room greys NO ROOM THERE, `site` parsed
+    import rrsite
+    gs = 0x2A17
+    gx, blk, _ = rrgal.new_run(gs)
+    run = bytearray(rrgal.run_at(rrgal.RUN_KEPT))
+    run[:len(blk)] = blk
+    h = gx["home"]
+    c = ctx_new(gal=gx, gseed=gs, here=h, run=run, credits=1000)
+    for _ in range(12):
+        act(c, "learn", [rrgal.intel_kinds("sites"), rrgal.intel_where("near 2")])
+        if c["said"] == NOTHING:
+            break
+        assert ": " in c["said"] and not c["said"].startswith("CHART"), c["said"]
+    assert c["said"] == NOTHING and not any(
+        rrsite.hidden(run, n) for n in range(len(gx["nodes"]))
+        if 1 <= rrgal.hops(gx, h).get(n, 99) <= 2), "sites near 2: every one learned"
+    con = START("SITECON")
+    tn = topic_nodes("STORY")
+    c = ctx_new(gal=gx, gseed=gs, here=h, run=run)
+    c, tr = play(con, [1], c, nodes=tn)
+    rt = rrsite.rt_records(run)
+    assert rt and rt[-1]["kind"] == rrsite.K_FUEL and rt[-1]["state"] == rrsite.ST_KNOWN, rt
+    nm = gx["nodes"][rt[-1]["node"]]["name"]
+    assert tr[-1] == ("left", nm[:8] + ": FUEL DUMP"), tr
+    while len(rrsite.rt_records(run)) < rrsite.RT_N:
+        c, tr = play(con, [1], c, nodes=tn)
+        if tr[1][0] == "grey":
+            break
+    c, tr = play(con, [1], c, nodes=tn)
+    assert tr[1] == ("grey", 1, "NO ROOM THERE"), tr
+    assert parse_ops("cansite RICH_ROCK faction GORSE; site RICH_ROCK faction GORSE known", "x") == \
+        [("cansite", [11, 0x42]), ("site", [0x8B, 0x42])]
+    for src, why in (("site FUELDUMP near 1", "no site kind"), ("site FUEL_CACHE", "KIND and a place")):
+        try:
+            parse_ops(src, "red")
+        except SystemExit as e:
+            assert why in str(e), (src, e)
+        else:
+            raise AssertionError("a red arm passed: " + src)
     faction_talks(talks)
     check(load(drafts=True), quiet=True, drafts=True)   # the drafts: graphs and pages
     print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, thirty red arms, the "
           "player's refusal, the requirement, the things granted, taken bare first and installed, "
-          "the ship's upgrades, the intel (21.15.3) and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
+          "the ship's upgrades, the intel (21.15.3), the sites (22.14) and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
 
 
 def START(name, node=None):

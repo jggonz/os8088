@@ -22201,13 +22201,15 @@ value) and a column (the goods from cell 7). The widest is 37 cells
   voice, `{PLACE}` its name; greyed `NOTHING NEW` when every neighbour is
   known.
 - **A CHART** - the same RE-HAIL's `BUY CHART : need CR 60; canlearn
-  stats+prices near 2; learn stats+prices near 2 -> CHART`: a node within
-  two lanes, its facts and its prices, for 60 CR. (There is no clean
+  stats+prices+site near 2; learn stats+prices+site near 2 -> CHART`: a
+  node within two lanes, its facts, its prices and (22.14, `RR_ABI` 115)
+  one hidden SITE there - the first HIGH-VALUE one - for 60 CR; each
+  faction's CHART text says the site is marked. (There is no clean
   place in the station's MENU for a purchase that is neither a service
   nor a good - MISSIONS is the reserved row - so the talk is the shop;
   missions will sell or award charts there.)
-- **A BEACON** (proposed, 21.15.9): S on a system's beacon grants `stats
-  near 1` - a free rumour a system.
+- **A BEACON** (BUILT, 22.14): S on a system's beacon grants `stats near
+  1` - a free rumour a system, once a node.
 
 #### 21.15.8 kern_mega and versions
 
@@ -22217,14 +22219,11 @@ sites') -> 113 (`RRRN_*` after `RRRN_SITES` moved, `RRSL_INTEL`),
 REGULUS.SAV v10; `RR_SIMVER`, `GENVER` and `GALVER` do not move (the
 simulation, the generator and the galaxy are untouched).
 
-#### 21.15.9 Open, and what depends on the SITES contract
+#### 21.15.9 Open, and what the SITES join closed
 
-- The guest's `learn site(s) ...`, `IN_SITES` and the intel page's line
-  3 call the SITES contract's `si_list` and `si_learn` (22.8); they are
-  built when the sites' `rrsite.inc` is in the tree (the reference,
-  `rrgal.intel_cands`, takes the sites' state as an argument now).
-- The beacon's grant (21.15.7) is proposed: SCR's `nv_kscan` on a BEACON
-  POI, `in_grant` with `stats near 1`, its NOTE `CHART: <NAME>`.
+- **Closed by 22.14** (`RR_ABI` 115): the guest's `learn site(s) ...`
+  and `canlearn site(s)`, the intel page's line 3 and the beacon's grant
+  - see 22.14, which is their contract now.
 - `fuel` as a place waits for the DEPOT guarantee (21.13).
 
 #### 21.15.10 Built: bytes, the checks, the rows
@@ -22232,8 +22231,8 @@ simulation, the generator and the galaxy are untouched).
 **Built** (this commit): the model, the bytes, `learn` and `canlearn`
 with every relation but `fuel`, the two RE-HAIL choices, NAV's
 resolution and the key, the map's X, `HEARD` and the INTEL page's lines 1
-and 2. **Not built**: everything 21.15.9 lists (the SITES half, the
-beacon, `fuel`).
+and 2. **Not built** at `RR_ABI` 113: the SITES half and the beacon -
+both BUILT at 115 (22.14) - and `fuel`.
 
 | module | image | bss | what |
 |---|---|---|---|
@@ -22261,7 +22260,7 @@ keys against `rrship.market_key`, SCR's `in_market` and `in_top` against
 `in_draw`'s LCG constant, MEDICINE's value 121, `fa_kput`'s shift gone,
 `in_resolve`'s restore of byte 15 gone). `regulus-gal-mapx` and `regulus-gal-map` pin the new foot.
 
-## 22. SITES: encounter locations and high-value points of interest (`RR_ABI` 114, `GENVER` 8, REGULUS.SAV v11; normative: `tools/rrsite.py`)
+## 22. SITES: encounter locations and high-value points of interest (`RR_ABI` 114, the INTEL join 115; `GENVER` 8, REGULUS.SAV v11; normative: `tools/rrsite.py`)
 
 The owner (2026-12-08), before missions, encounters and trading: *"We need
 the ability to 'learn' of future system stats, trade prices, high value
@@ -22442,10 +22441,9 @@ is one. The anchor is ALSO how a quiet site is found (22.9).
   record, state KNOWN (a mission tells you where), and refuses (CF=1) a
   full table or a node already holding an unspent site of that kind. When
   the node is HERE it also asks NAV to show it now (22.8's `RRSL_SITE`).
-- **THE TALK OP `site`** (37h; `site KIND NODE`: db kind, db node -
-  0FEh HERE, else a node index; CONTRACT: built when the first mission
-  talk uses it - the reference plays it, `--check` refuses it shipped
-  until then).
+- **THE TALK OP `site`** (BUILT, `RR_ABI` 115, 22.14: `site KIND WHERE
+  [known]`, 37h, its node one with ROOM by INTEL's WHERE - the guest's
+  `in_snew`, which is 22.8's `si_new`).
 
 ### 22.8 The three services the KNOWLEDGE work calls (reference BUILT in `tools/rrsite.py`; guest: see below)
 
@@ -22459,23 +22457,23 @@ They read the node record from `RRRN_NODES` and the galaxy seed from the
 RUN block, so they need only STATE; they touch nothing else. The host's
 `rrsite.list_sites`, `learn`, `add` are their reference and are BUILT.
 
-**In the guest, as built**: the generator (`si_gen`), the state reader and
-writer (`si_sget`, `si_sput`) and the record walk are in
-`apps/regulus/rrsite.inc`, and today only NAV (slot M2) includes it,
-because its scratch is NAV's derived area (`NP + 80 .. NP + 168`). So
-`si_list`, `si_learn` and `si_new` are **CONTRACT** in the guest: the
-knowledge work builds them in the module that calls them, either by
-including `rrsite.inc` with its own scratch equates (the generator is 180
-lines, about 420 bytes, and pure: node record and galaxy seed in, `SI_GL`
-out) or by a NAV door. What IS built for it is the state table itself
-(22.4: writing a generated site's two bits KNOWN is a plain `or` on
-`RRRN_SITES + node`, as SCR's arrival does for SPENT) and the SHOW below.
+**In the guest, as built** (`RR_ABI` 115, 22.14): the generator
+(`si_gen`), the state reader and writer and the record walk are in
+`apps/regulus/rrsite.inc`, NAV's alone (its scratch is NAV's derived
+area). The three services are BUILT in `rrintel.inc` - in the modules
+that call them, STN and SCR - over a DIGEST NAV keeps of every node's
+generated kinds (22.14.1), not over the generator: `si_list` is the
+iterator `in_sent`, `si_learn` is `in_slearn` (with 21.15.3's ONE / ALL
+rule) and `si_new` is `in_snew`. Their registers are 22.14.2's, not the
+table's above (which stays the reference's shape: `rrsite.list_sites`,
+`learn`, `add`).
 
 **`RRSL_SITE`** (the SCENE link, 2 bytes at `RRSL_SITE` 50, INTEL's
 `RRSL_INTEL` at 52, `RRSL_SIZE` 53: db the request, db the site id). BUILT: **request 1, `RRSIQ_SHOW`** -
-NAV's next tick (`si_tick`, before anything else) appends the site with
-that id to the current record if its state is KNOWN or VISITED and it is
-not there yet, then marks the segment LOST (22.11). The link is cleared
+NAV's next tick (`si_tick`, before anything else) appends EVERY site of
+HERE's node that is KNOWN or VISITED and not in the record yet - ids 0..2
+then the run-time 80h..87h, in that order (`RR_ABI` 115, 22.14: the id
+byte is reserved, 0) - then marks the segment LOST (22.11) if any was. The link is cleared
 when taken, whatever it held. The spawn requests the first draft named
 here (CIVIL, FIGHT) are not on the link: the FIGHT spawn is written by
 NAV itself (22.10) and the CIVIL ship is CONTRACT (22.13). A site learned
@@ -22651,8 +22649,8 @@ rebuild the lane's arrival already pays.
 
 ### 22.13 Contract-only, for the waves after
 
-- Missions placing a site with `site` (37h) and reading a site's state;
-  the guest's `si_new`, `si_list`, `si_learn` (22.8).
+- Missions placing a site with `site` (37h, BUILT 22.14) and READING a
+  site's state (a condition beyond `cansite`'s room).
 - **The civil SHIP** (22.10's CIVILIAN): a non-firing traffic hull spawned
   at the site needs a spawn flag FLT honours (holding, never firing) - a
   rule change, so an `RR_SIMVER` of its own; and the second ship ("1-2")
@@ -22671,3 +22669,143 @@ rebuild the lane's arrival already pays.
 
 Nothing here is kernel-dependent: the game's own data and module code,
 the same on kern_big, kern_small and kern_mega.
+
+### 22.14 The join: INTEL x SITES (`RR_ABI` 115; normative `rrsite.digest`, `learn_kinds`, `room`, `said`, `site_seed`, `known_words`; `rrgal.intel_lines`, `beacon_read`; `rrtalk`'s `cansite` and `site`)
+
+The knowledge work (21.15) and the sites (22) were built apart, each with
+the other's half as a contract (21.15.9, 22.8, 22.13). This section is
+the join, BUILT at `RR_ABI` 115 (REGULUS.SAV stays v11, `GENVER` 8,
+`RR_SIMVER` and `GALVER` unmoved: no saved byte, no generated byte and no
+rule of the simulation changes).
+
+#### 22.14.1 The DIGEST: how a module without the generator lists sites
+
+The three services of 22.8 have to run where they are CALLED - STN (a
+talk's `learn` and `canlearn`, synchronously, to grey a choice) and SCR
+(the INTEL page, drawn in a frame) - and the generator (`si_gen`, about
+420 bytes and NAV's scratch) is NAV's. A NAV door would be asynchronous
+(through the link, a tick later), which a greyed choice and a drawn line
+cannot wait for. So NAV writes a **DIGEST**: `RRRN_SDIG`, 64 bytes at RUN
+block offset 2186 (the block 2,186 -> **2,250**, past `RUN_KEPT`, so
+UNSAVED), a word a node - its generated sites' KINDS, site k's in bits
+4k..4k+3, 0 past the last and past the galaxy (`rrsite.digest`). NAV's
+`si_dig` writes all 32 at NEW RUN and CONTINUE (`rg_cent`, before
+`si_enter`); a run's generated kinds never change, so nothing else does.
+The STATES stay where they are (the table, 22.4), and the run-time
+records are read from the table itself.
+
+#### 22.14.2 The services, as built (`rrintel.inc`)
+
+| routine | in | out | what (reference) |
+|---|---|---|---|
+| `in_sent` (`si_list`) | BL node, CL n, ES STATE | CF=0: AL id (k, or 80h \| record), AH kind, DL state; CF=1 none | the n'th site, generated (digest) then run-time (table) - `rrsite.list_sites`' order. Keeps BX CX SI DI. In both modules |
+| `in_shid` | BL node | CF=1 one is HIDDEN | `rrsite.hidden` (a SITE kind LACKS, 21.15.3) |
+| `in_room` | BL node, `in_sk` kind | CF=1 ROOM | `rrsite.room`: no unspent site of the kind there, a free record |
+| `in_slearn` (`si_learn`) | BX node, AH KINDS | `in_sn` count, `in_skd` the first's kind | `rrsite.learn_kinds`: SITE the first HIGH-VALUE hidden one in id order, else the first; SITES (+8) every hidden one - KNOWN; at HERE the link's `RRSIQ_SHOW` |
+| `in_snew` (`si_new`) | AL node with room, `in_sk` kind \| 80h KNOWN | `in_place` its name | `rrsite.add`: the first free record, holder `rrsite.site_faction` (a STASH the SCALLYWAGS', else the primary), payload 0, seed `rrsite.site_seed` (one LCG step of `mix(gseed, node << 8 \| kind)`, the whole word - `in_hash`, which INTEL's draw now shares), KNOWN or HIDDEN; KNOWN at HERE: `RRSIQ_SHOW` |
+
+`in_sent` is outside `IN_NOLEARN` (SCR lists); the rest are STN's (SCR
+grants only through the beacon, 22.14.5).
+
+**`RRSIQ_SHOW` now means every site of HERE** (22.8): `in_slearn` and
+`in_snew` do not know where NAV's record has them, so NAV's `si_tick`
+appends every KNOWN or VISITED site of HERE not yet in the record, in id
+order (`rrsite.append`), and the link's id byte is reserved (0).
+
+#### 22.14.3 The talk ops (`rrtalk.OPS`)
+
+- **`learn site(s) WHERE` / `canlearn site(s) WHERE`** (21.15.3's ops,
+  their SITE kinds lifted): the LACK is a HIDDEN site at the node
+  (`in_shid`), alone or ORed with STATS / PRICES' lack; the grant is
+  `in_slearn`. `--check` no longer refuses a shipped SITE kind.
+- **`cansite KIND WHERE`** (condition **0Dh**, operands `Sw`) and
+  **`site KIND WHERE [known]`** (action **37h**, `Sw`): the S byte is the
+  kind (`rrsite.TALKNAMES`: the list name, `_` for a space -
+  `FUEL_CACHE`, `RICH_ROCK`) | 80h for `known`; the w byte INTEL's WHERE
+  (21.15.3). The node is INTEL's pick with the kinds `IN_ROOM` (10h,
+  never stored): the candidates those with ROOM for the kind
+  (`rrtalk.site_node`; the guest's `in_spick`, then `in_snew`).
+  `cansite`'s greyed reason is **`NO ROOM THERE`**. `--check` refuses a
+  `site` without a `cansite` of the same kind and place in its choice,
+  and a `learn` or `site` whose choice ends the talk (the words would
+  never be seen).
+- **THE FOOT'S WORDS** (the 20-cell strip): a learn of STATS or PRICES
+  says 21.15.3's word (`CHART: NAME`); SITE(S) alone, or a `site ...
+  known`, says `NAME: WORD` (one) or `NAME: n SITES` (several) -
+  `rrsite.said`, the words `rrsite.WORDS` (TRAFFIC, CONTACT, HOSTILES,
+  WRECKAGE, ORE SEAM, DISTRESS, DERELICT, FUEL DUMP, STASH, STORES, RICH
+  VEIN; `si_iwords`, 94 bytes, in STN and SCR). A `site` not known says
+  nothing: the player was not told where.
+
+#### 22.14.4 The first users
+
+- **BUY CHART** (21.15.7): `stats+prices+site near 2` in all six
+  factions' RE-HAILs - a node's facts, prices and its best hidden site
+  for the same 60 CR; each CHART text says the site is marked (the ORG's
+  "ANYTHING WORTH A DETOUR CIRCLED", the FEDS' "SITES OF NOTE
+  ANNOTATED", ...). A separate SURVEY purchase was drafted and dropped:
+  two more nodes a faction took HAILS to 9,949 bytes, past the topic's
+  8,704-byte window; the CHART is 7,866.
+- **THE CONTACT'S FUEL** (`sites.txt`, SITECON): `WHERE'S THE FUEL? :
+  cansite FUEL_CACHE near 2; site FUEL_CACHE near 2 known -> CACHE` - a
+  FUEL CACHE made KNOWN within two lanes, the contact's tip (*"A GENUINE
+  STARFUEL DEPOT. WELL - STARFUELLE"*). Greyed NO ROOM THERE when every
+  node near holds one.
+
+#### 22.14.5 The INTEL page's line 3 and the beacon (amends 21.15.6, 21.15.7)
+
+- **Line 3** (SCR, `nv_ginfo`'s `.ip3`): `SITES  ` then the selection's
+  KNOWN and VISITED sites by kind in kind order, a count before a kind
+  held more than once, each kind's word a VALUE (21.11.1's rule B: bit 7),
+  two spaces between, an entry begun only while the line is at most 48
+  cells (the 64-byte `nv_gtb` and 21.11.2's width); none: `SITES  NONE
+  KNOWN` - `rrsite.known_words`, `rrgal.intel_lines(run=...)`. A learned
+  site shows on the SYSTEM map at arrival (the entry appends KNOWN sites,
+  22.9), at HERE at once (`RRSIQ_SHOW`).
+- **The beacon** (SCR, `in_bcn` from `nv_kscan`'s POI branch, after the
+  PULSAR jam's refusal): S on a system's BEACON - a generated one, not a
+  site's (POI byte 9's kind 0) - in a run, the first time this run at
+  this node (**`RRIN_BEACON`**, 40h, in HERE's intel byte: saved, a bit
+  of 21.15.2's reserved stamp), grants `stats near 1` (`rrgal.beacon_read`:
+  the neighbours lacking STATS in node order, INTEL's draw with WHERE
+  near 1, `IN_PEND` and the link's `RRSL_INTEL` for NAV), and says
+  `CHART: NAME` on NAV's message line (SCENE's `RRSL_LOSS`, which NAV
+  shows once nothing timed stands - no NAV byte). The bit is set even
+  when nothing is left to chart (a beacon is read once).
+
+#### 22.14.6 Bytes, checks, rows
+
+| what | before | after | |
+|---|---|---|---|
+| NAV `rrnav.bin` (M2) | 27,157 + 155 | 27,254 + 155 | +97: `si_dig`, the show's loop; M2 stays **27 KB** (idle 239) |
+| SCR `rrscr.bin` (M3) | 26,205 + 2,123 | 26,842 + 2,123 | +637: `in_sent`, line 3, `in_bcn`, `in_scnt` 12, `si_iwords`; M3 28 -> **29 KB** (idle 731) |
+| STN `rrstn.bin` (M4) | 39,909 + 10,238 | 40,660 + 10,238 | +751: the services, `st_tsite`, `st_tsword`, `si_iwords`; M4 49 -> **50 KB** (idle 302, WATCH) |
+| STATE | idle 134 | idle **70** | the digest's 64 (the run block ends at 8,714) |
+| the topic store | 21,328 | 21,712 | +384 (CHART's `+site`, SITECON's CACHE): 21 -> 22 KB |
+| group 1 (flight half) | 63,277 | 63,844 | **669 short** of a second read (WATCH) |
+| group 2 (shell half) | 63,940 | 64,583 | **70 bytes PAST the one-read limit: 2 reads** at the door that reads the shell half (~400 ms more on the 5150). STN's growth; without `si_iwords` it would be 5 short - the shell half is full, and STN's split (overall plan 4.7) is the fix |
+| the LAUNCH CLAIM | 405 KB | 408 KB | headroom 49 -> **46 KB** |
+| `REGULUS.O88` | 276,638 | 278,110 | `regulus360.img` **274 -> 275 of 354** clusters |
+
+**Checks**: `rrsite.py --selfcheck`, `rrgal.py` (the 2,250-byte block)
+and `rrtalk.py`'s selfcheck - its intel red arms less the SITE-kind
+refusal, plus `site`'s two refusals, and a sites group (`learn sites near
+2` until NOTHING NEW, SITECON's `NAME: FUEL DUMP`, a full table greying
+`NO ROOM THERE`, the parse). The row **`regulus-intel-sites`** (soak,
+`tests/unit/t_regulus_isite.py`, ~3 s, unicorn's 8086 on the ASSEMBLED
+modules): NAV's `si_dig` equals `rrsite.digest` (6 galaxies);
+`RRSIQ_SHOW` appends HERE's known sites as `rrsite.append`, the segment
+LOST; STN's `st_tlearn` with SITE / SITES alone and with STATS / PRICES,
+every WHERE, mixed states and run-time records (2,520 cases, 2,086 sites
+learned) - the node, the intel bytes, the table, the words, the link;
+`st_tsite` (336 cases, 301 sites made) - the node, the record (holder,
+seed, state), the words; SCR's INTEL page, every `nv_gln` caught, lines
+1 to 3 against `rrgal.intel_lines` (261 pages, 113 with sites); `in_bcn`
+against `rrgal.beacon_read` (40 charted), a second read, a site's beacon
+and a run-less system changing nothing. **Six red arms**, each a
+doctored image byte that must go red: `si_dig`'s shift, the HIGH VALUE
+threshold, the new site's seed without its node, line 3 without VISITED,
+the beacon's WHERE, the show trying id 0 alone. The row found two
+defects before it landed: the foot said `NAME :WORD` (a NASM word
+constant's byte order) and the digest kept a previous, larger galaxy's
+words past the node count.

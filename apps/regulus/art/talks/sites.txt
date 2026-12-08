@@ -5,7 +5,9 @@
 # FIRST DRAFT (2026-12-08): placeholder words in the game's voice; the owner
 # writes the real ones. One talk a kind, rrsite.TALK_OF's names:
 #
-#  SITECON  DISCUSSION  a CONTACT beacon: somebody wants a word
+#  SITECON  DISCUSSION  a CONTACT beacon: somebody wants a word - and
+#                       (22.14) tells you of a FUEL DUMP within two lanes
+#                       (`site FUEL_CACHE near 2 known`)
 #  SITEDIS  DISTRESS    a distress call: help, for a reward or for nothing
 #  SITEFUE  FUEL CACHE  jump fuel left in a dump (`give JFUEL n`, 22.10)
 #  SITESTA  STASH       a smugglers' cache: take it, or leave it
@@ -22,9 +24,18 @@ node HELLO
 who none
 title A CONTACT
 text A BEACON BLINKS A GREETING. A VOICE COMES ON THE LINE: "PSST. YOU. YES,
-text YOU WITH THE SHIP. I KNOW A THING ABOUT THE LANES EAST OF HERE."
+text YOU WITH THE SHIP. I KNOW WHERE SOMEBODY LEFT A FUEL DUMP. ALSO A THING
+text ABOUT THE LANES."
+choice WHERE'S THE FUEL? : cansite FUEL_CACHE near 2; site FUEL_CACHE near 2 known -> CACHE
 choice WHAT THING? -> TIP
 choice NOT INTERESTED -> END
+
+node CACHE
+who none
+title A CONTACT
+text "{PLACE}. A GENUINE STARFUEL DEPOT. WELL - STARFUELLE. IT SAYS STARFUEL
+text ON THE TANK IF YOU SQUINT. IT BURNS. MOSTLY. IT'S ON YOUR MAP NOW."
+choice MUCH OBLIGED -> END
 
 node TIP
 who none

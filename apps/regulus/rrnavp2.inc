@@ -1220,6 +1220,10 @@ nv_kscan:
     mov dl, bh
     mov ah, RRPS_SCAN_DEEP
 .op:
+    cmp bl, RRT_TK_POI          ; (21.15.9, 22.14) a BEACON read: its chart
+    jne .op1
+    call in_bcn
+.op1:
     push ax                     ; IN A RUN a hail is a CONVERSATION (20.7,
     push bx                     ; 20.8; rrscrt.inc), not the viewfinder's
     push dx
