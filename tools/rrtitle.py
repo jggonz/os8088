@@ -711,6 +711,12 @@ def render_page(ad, rows, font, ega=False):
     tl = tiles(ad)
     lit = (lambda v: 1 if v else 0) if ad == "herc" else (lambda v: v)
     for (y0, cx, (sx, sd), cells, band) in rows:
+        if band:                            # (15.9) a bar's band: the row's
+            pap = lit(cm[band & 15][1])     # whole height, a padded row's
+            bh = (sd & 0x3F) if sd & 0x80 else 8 * sd   # paper scanline too
+            for y in range(y0, y0 + bh):    # (15.8.6: the bar the screen's
+                for x in range(W):          # width)
+                    pix[(x, y)] = pap
         if sd & SH_PAD:                     # (15.8.6) the paper's scanline,
             for i, (ch, at) in enumerate(cells):    # then the glyphs below
                 pap = lit(cm[at & 15][1])
@@ -720,11 +726,6 @@ def render_page(ad, rows, font, ega=False):
         tall = sd & 0x80
         h = (sd & 0x3F) if tall else 8 * sd
         x0 = cx * 8
-        if band:
-            pap = lit(cm[band & 15][1])
-            for y in range(y0, y0 + h):
-                for x in range(W):
-                    pix[(x, y)] = pap
         for i, (ch, at) in enumerate(cells):
             gx = x0 + i * 8 * sx
             if isinstance(ch, int) and ch >= 0x80:

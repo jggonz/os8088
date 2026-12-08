@@ -946,17 +946,25 @@ def render_px(ad, pg, tick=40, ship=True, fnt=None):
             else:
                 cell(gx, y, F[ord(t[k - 2])], 0, 0, False, tsx, 8 * tsy, ramp=ramp)
     # the foot bar (the title's: its band the paper of FWORD)
+    # - NEW RUN's own (L_NFY, L_NFS, REGULUS-SPEC 15.8.6): 192..199 unpadded
+    # on CGA (the grid takes 0..191), PADDED on Hercules - 320..328, the
+    # band's paper over all nine, the glyphs from 321
     fl = TT.ad_lay(ad)
-    fy = fl["fy"]
+    fy, fd = fl["nfy"], fl["nfd"]
+    fh = (fd & 0x3F) if fd & 0x80 else 8 * fd
     pap = cm[SL["FWORD"]][1]
-    for y in range(fy, fy + 8):
+    for y in range(fy, fy + fh):
         for x in range(W):
             img[y][x] = pap if ad != "herc" else (1 if pap else 0)
+    gy = fy + 1 if fd & TT.SH_PAD else fy
     cells = TT.foot_line(ad, pg.foot)
     fx = (fl["cells"] - fl["foot"]) // 2 * 8
     for k, (ch, at) in enumerate(cells):
         ink, pp = cm[at & 15]
-        cell(fx + 8 * k, fy, F[ord(ch)], ink, pp, False, 1, 8)
+        if gy != fy:                        # (the pad: each cell's paper)
+            for xx in range(8):
+                img[fy][fx + 8 * k + xx] = pp if ad != "herc" else (1 if pp else 0)
+        cell(fx + 8 * k, gy, F[ord(ch)], ink, pp, False, 1, 8)
     return img
 
 

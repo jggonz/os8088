@@ -6492,6 +6492,30 @@ draws left (the LCG stepped back one draw), and R taking its loads until
 the field is consumed. `reguluscockpit` and `reguluspod` stopped poking
 `TF_SALV` into their kills' fields.
 
+## Two red rows after the padded rows: both models stale (2026-12-08)
+
+A regression pass at 94cbb85ab ran 39 rows; `regulus-title` and
+`regulus-newrun` failed, each by a CONSTANT count on every state - one
+static element. Both came from the padded rows (15.8.6, d13dbafbc), and in
+both the game draws what the SPEC says; the models had not followed.
+
+- **`regulus-title`, Hercules: 208 pixels on row 320.** The foot bar is
+  padded there, 320..328. The game paints the bar's band (`SHK_BAR`) over
+  all nine scanlines, the screen's width, as the SPEC's table says ("the
+  bar the screen's width, padded"); `rrtitle.render_page` painted the band
+  only from the glyphs' first scanline and the pad's paper only under the
+  cells - 720 - 64 x 8 = 208 pixels short. CGA never showed it: its band
+  is black there. The band now covers the row's whole height.
+- **`regulus-newrun`, CGA ~1,000 pixels from (0, 191); Hercules ~1,150
+  from row 320.** NEW RUN's foot has its own fields since d13dbafbc
+  (`L_NFY`, `L_NFS`: 192..199 unpadded on CGA, padded on Hercules), but
+  `rrnewrun.render_px` still drew the TITLE's foot (`fy`, which moved to
+  191 on CGA) unpadded. It draws `nfy`/`nfd` now, the pad included.
+
+**Tested**: the two rows, 2 of 2 passed; the failing pictures (guest over
+model, cropped and zoomed) were taken off the old models before the fix.
+No game byte moved.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
