@@ -17581,6 +17581,20 @@ rows past the arrival's pages (`undock`, `regulus-dock`).
 
 ### 19.14 The view screens: inventory, station, tabs
 
+*A GREYED line SELECTED* (2026-12-08: a checker on an inverse bar could
+not be read on Hercules or CGA): STN's menu line and a talk's choice
+(20.13) that are greyed AND the selection are put in **`AT_GSEL`** -
+black on the VALUES' white (`AT_INV`'s pair), solid glyphs, no checker -
+where a live selection is `AT_SEL` (the menu: black on orange, on CGA on
+white) or `AT_TTL` (a choice: black on cyan). So on mode 0Dh a greyed
+selection is white against orange or cyan; on CGA white against white (the
+menu) or cyan (a choice); on
+a 1bpp card it is the plain inverse bar, and the
+greyed fact - the menu's detail line, the choice's `(NEED n RES)` reason,
+which stays on the chosen row - is what says why. One attribute chosen
+with the line, so one pass as before. Unselected greyed lines keep their
+checker.
+
 **Geometry** (the owner chose layout A inside the viewscreen: "it lets us
 redraw less to get in/out of the screen"): the viewscreen is 256 x 128 on
 CGA, EGA and VGA and 448 x 208 on Hercules (`rrpanel.ADAPTERS`). Its row 0

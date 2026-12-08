@@ -699,6 +699,9 @@ st_tch1:
     test [st_tgrey], al
     jz .g
     or ah, A_GREY
+    cmp ah, AT_TTL | A_GREY     ; GREYED and chosen: solid on white,
+    jne .g                      ; paper, no checker on an inverse bar
+    mov ah, AT_GSEL             ; (19.14, as STN's menu)
 .g:
     pop bx
     push bx
@@ -710,8 +713,12 @@ st_tch1:
     mov di, 2
     mov cx, [st_pcells]
     call st_texp
-    test byte [st_tattr], A_GREY ; (20.13) greyed by a REQUIREMENT: its
-    jz .ng                      ; reason after the label, " (NEED n RES)"
+    mov al, [st_tattr]          ; (20.13) greyed by a REQUIREMENT: its
+    test al, A_GREY             ; reason after the label, " (NEED n RES)"
+    jnz .gr                     ; (chosen too: AT_GSEL)
+    cmp al, AT_GSEL
+    jne .ng
+.gr:
     pop ax
     push ax
     push di
