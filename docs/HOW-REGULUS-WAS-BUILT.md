@@ -5169,6 +5169,72 @@ scrap and the field untouched.
 **Measured and tested**: SPEC 12.10.9, 19.18.12; `regulus-salvage` (new)
 and `regulus-pod` (the radar leg) on CGA, a lone Hercules and mode 0Dh.
 
+## Eleven new things in the sky (`RR_ABI` 96, `GENVER` 3, 2026-12-08)
+
+The owner picked from the prototype list (docs/plans/REGULUS-BACKDROPS.md):
+*"Ringed giant, moon system, binary star, pulsar, black hole, comet (with
+model when you jump there), spiral galaxy (prop only; not an in system
+destination), rockfield (with model when you jump to it), shattered
+planet, derelict (with model when you go there; maybe 3 of these total,
+types), dyson (will be in regulus itself; the system we'll design
+out)"*, and: *"we're not really going for comedy ships and props."*
+
+**One interpreter, not eleven routines.** The prototype drew each kind
+from four primitives R3D already had - a convex polygon, a disc, a
+planet's two halves, a line. So a kind became DATA: an op list of signed
+bytes in 1/64 of the disc's radius, turned by the record's night vector
+and scaled by blob 0's disc, one interpreter in R3D (`r3_tpl`, 617 bytes)
+and one in `rrrender` (`draw_template`). `tools/rrbdtpl.py` authors the
+lists in the prototype's own screen frame and compiles them, so a kind
+looks at its reference night exactly as its prototype did, and both
+renderers read the same bytes - there is no second copy to drift.
+FULL and FAST are two masks on the same list: an op the FAST picture
+keeps is written once. F4 became FAST BACKDROPS.
+
+**Sky bodies are a FORM, not a kind.** The tempting design was eleven new
+POI kinds. Every rule NAV has - the tangent, the separation rule, the
+glare, the jump, the arrival - is keyed on SUN and PLANET, and a ringed
+giant is a planet. So a body keeps its kind and gains a FORM in its
+record's spare byte 15: the picture and the scan's KIND word change and
+nothing else. The generator draws the forms LAST, after the gates, so
+every seed's places, names and models are what GENVER 2 made of it: one
+byte of a few bodies differs. A star's form is drawn at its flare's size,
+the angle its rule already keeps clear. A star has no light to turn it by
+(it IS the light), so a form with no light at it turns off the system's
+pole: steady while the view turns.
+
+**What broke, and how it was found.** Two things, both by a row going
+red before anything was claimed. The forms never appeared in the guest:
+the generator's gate loop left by `jae .zones`, straight past the new
+step - `regulus-forms` saw the record differ at byte 31, the panels say
+PLANET, the backdrop kind 2. And the lone Hercules HUNG in `rrexact`: a
+paged build's line routine reckons its pieces into whatever
+`r3_lfdst`/`r3_lfcnt` last pointed at, which for a template line was the
+LAST MESH LINE's slots from a previous frame - so line pieces were written
+into R3D's own code. A memory diff of the slot before and after one
+scene found the bytes; the fix points them at `r3_dvb` for the template's
+lines.
+
+**What it costs** (SPEC 6.5.1, MartyPC on three adapters): most kinds are
+dearer than the nebula, the dearest scene the game had. The ringed giant,
+galaxy, black hole and dyson are about twice the nebula's worst tenth at
+FULL; FAST brings the binary star, pulsar, moon system, comet, rock field
+and two derelicts under it, and leaves six still 3-35% over. 2,282 bytes
+in every R3D build; W2 42 -> 44KB.
+
+**What is not built.** The comet, the rock field and the derelicts were
+asked for WITH A LOCAL MODEL for when you jump there. A local thing in
+NAV is a square from afar and a model up close; a thing that is a
+backdrop from afar and a model up close is a mechanism NAV does not have,
+and the three `.rrm` props do not exist. They are drawable, on the bench
+(areas 11 and 12), and placed nowhere. The galaxy is decoration by the
+owner's word and also placed nowhere yet. The dyson is never generated:
+`FORM_DYSON` waits for REGULUS' own record; bench area 13 shows it.
+
+Pictures: `build/regulus-proto/backdrops-ingame/` (every kind and
+variant, FULL and FAST, captured off MartyPC by `RREXACT_SHOTS` on CGA, a
+lone Hercules and VGA).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

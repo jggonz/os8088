@@ -1,7 +1,30 @@
 # Regulus Run: new backdrop kinds - the pick list
 
-**Status: PROTOTYPES ONLY (2026-12-08).** Nothing here is built into the
-game: no `RRBD_*` kind, no R3D code, no `RR_ABI` or `GENVER` step. The
+**Status: PARTLY BUILT (2026-12-08, `RR_ABI` 96, `GENVER` 3).** The
+owner picked eleven: *"Ringed giant, moon system, binary star, pulsar,
+black hole, comet (with model when you jump there), spiral galaxy (prop
+only; not an in system destination), rockfield (with model when you jump
+to it), shattered planet, derelict (with model when you go there; maybe 3
+of these total, types), dyson (will be in regulus itself; the system
+we'll design out)"* - and *"we're not really going for comedy ships and
+props"*: the billboard and the grin planet are out, the dyson is the
+straight swarm, not the budget joke. Where each stands:
+
+| kind | drawn (R3D + rrrender, FULL and FAST, exact on 3 adapters) | placed |
+|---|---|---|
+| ringed giant, moon system, shattered planet | yes (REGULUS-SPEC 11.7) | yes: a PLANET's FORM, generated (17.1.1, 18.4.1 step 10b), jumpable as the planet |
+| binary star, pulsar, black hole | yes | yes: the STAR's FORM, generated, jumpable as the star |
+| spiral galaxy | yes | no: decoration only by the owner's word, and no generator rule places decoration yet (bench area 11) |
+| comet, rock field | yes (the backdrop from afar) | **no**: each wants a LOCAL MODEL when you jump there - a local kind seen as a backdrop from afar is a mechanism NAV does not have (a local kind is a square from afar, 17.1), and the `.rrm` props are not made. Bench area 11 |
+| derelict (warship, freighter, station) | yes, three variants | **no**, as the comet (bench area 12) |
+| dyson swarm | yes | never generated: `FORM_DYSON` is the hook for REGULUS' own record (17.1.1); bench area 13 is the way to see it |
+
+F4 is **FAST BACKDROPS** (5.3). The measured costs are REGULUS-SPEC
+6.5.1, and the sections below are the PROTOTYPE pass the pick was made
+from (its costs predictions). The original status line:
+
+*PROTOTYPES ONLY.* Nothing here was built into the game: no `RRBD_*`
+kind, no R3D code, no `RR_ABI` or `GENVER` step. The
 owner asked for *"another ~10 background props that can provide flavor to
 systems, visual interest while in combat, and potential encounter/mission
 locations ... Prototype them and give me a list with options to pick from
