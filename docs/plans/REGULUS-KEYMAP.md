@@ -1,4 +1,4 @@
-# Regulus Run: the keymap, audited and proposed (2026-12-08)
+# Regulus Run: the keymap - as built, and the audit it came from (2026-12-08)
 
 The owner, 2026-12-08: *"Lets start updating controls; they were added 'as
 we went along' instead of being thought out all at once, but enough systems
@@ -12,9 +12,17 @@ for scan."*
 owner answered Q160-Q169 the same day and the whole map is BUILT**
 (REGULUS-SPEC 19.12.2, `RR_ABI` 111): section 1 is the map as built,
 section 4's migration (`apps/regulus/rrkeys.inc`) is done, and section 8
-lists what the answers moved. Sections 5 and 6 are the AUDIT of the tip
-BEFORE WASD and stay as they were, as the record of where the map came
-from; the answers are in `docs/plans/REGULUS-OPEN-QUESTIONS.md`.
+lists what the answers moved. **Sections 1, 7 and 8 are the map AS
+BUILT** (checked against `apps/regulus/rrkeys.inc` and the spine's
+held-key table `rr_keys` on 2026-12-08, `RR_ABI` 111). **Sections 3 to 6
+are HISTORICAL**: section 3 is the proposal's verdicts as written before
+the answers (where it says CHANGE-TO, section 8 says what was built -
+the routing went to Z, not 3), section 4's byte figures are the
+proposal's estimates, and sections 5 and 6 are the AUDIT of the tip
+BEFORE WASD, kept as the record of where the map came from - their
+"today" is that tip, not this one. The answers are Q160-Q169 in
+`docs/plans/REGULUS-OPEN-QUESTIONS.md`; the questions building it left
+are Q170 (answered) and Q171-Q174 (open).
 
 Pictures: `docs/plans/` carries no images; the keyboard pictures (the map
 before, the proposal, and the map as built on an IBM 83-key layout) were
@@ -68,6 +76,9 @@ the far LEFT, so the left hand reaches them too.
 | | Tab | next tab / page / panel | keep |
 | | Y / N | answer a question (Enter = Y, Esc = N too; Esc = Y at LEAVE?) | BUILT: one rule (Q165) |
 | | Enter | INFO (the popup) on HOLD, PARTS, SELL - on SELL the popup's Enter sells | BUILT: D gone (Q164) |
+| **a screen's own letters** | 1-9 (top row), D, O | the title: a save slot, DELETE (then Y), OPTIONS | keep |
+| | E (then Y), F, T, H | the hold: eject; REFUEL: fill both; the station: the talk, the tutorial | keep |
+| | L, 0-9 A-F, R | SETUP's livery and seed; NEW RUN's seed in debug mode | keep (test pages) |
 
 Free after this map, for what comes next: U, V, K, O and L (screens only),
 3-0 in flight. NEW RUN's hub lost S = START (Q167). Every typed command key
@@ -154,7 +165,9 @@ four modules; the held keys are one table (`rr_keys`) - section 4.
 
 ---
 
-## 3. Reasoning, by group (KEEP / CHANGE-TO, one line each)
+## 3. Reasoning, by group (KEEP / CHANGE-TO, one line each) - HISTORICAL: the proposal as written
+
+*"Today" in these tables is the tip before WASD; where a verdict and section 8 differ, section 8 is what was built.*
 
 ### Flight (held, FLT and NAV's ticks)
 
@@ -326,7 +339,7 @@ gains a line must lose one (rrtext's selfcheck refuses an overflow).
 
 ---
 
-## 5. The audit: every key the code reads today (before WASD)
+## 5. The audit: every key the code read (HISTORICAL: the tip before WASD)
 
 Columns: **key**, **action**, **handled** (file: routine), **shown** (where
 the player is told: a hint string, the tutorial's controls list, or no).
@@ -467,7 +480,7 @@ F1-F4, Esc's other meanings.
 
 ---
 
-## 6. The cross-table: each key against every mode (today, before WASD)
+## 6. The cross-table: each key against every mode (HISTORICAL: the tip before WASD)
 
 Modes: **FLT** = FLIGHT (Skirmish), **SYS** = SYSTEM (and JUMP/LANE where
 the same), **PNL** = the viewfinder, **MAP** = system map, **GAL** = galaxy
