@@ -597,7 +597,25 @@ sh_line:
     cmp byte [sh_lgrid], 0          ; (15.10) FRESH: every cell sh_mok takes,
     je .ext                         ; whatever its attribute, one run up to
     call sh_mok                     ; [sh_mrmr] - a grid row is one or two
-    jc .mx                          ; runs, its blanks in them (sh_mrun)
+    jnc .ext                        ; runs, its blanks in them (sh_mrun);
+    mov ah, [sh_mrmr]               ; the line's scale taken, only each
+    mov bl, [sh_ln]                 ; cell's attribute asked (sh_mok's)
+.fx:
+    dec ah
+    jz .fe
+    inc cx
+    cmp cl, bl
+    jae .fe
+    mov si, cx
+    mov al, [sh_la + si]
+    test al, SHA_SKIP | SHA_RAMP
+    jnz .fe
+    test al, SHA_OWN
+    jz .fx
+    test byte [sh_lc + si], 80h
+    jz .fx
+.fe:
+    jmp .mr
 .ext:
     inc cx
     cmp cl, [sh_ln]
@@ -858,8 +876,11 @@ sh_fill:
     pop dx
     mov cx, bx
     cmp byte [sh_bpc], 1
-    je .l
+    je .b
     shl cx, 1
+.b:
+    cmp byte [sh_fpl], 0            ; (one byte for every plane: a page's
+    je .q                           ; scanline one store, below)
 .l:
     RR_SNDPOLL                      ; (a scanline: the sound keeps time, 14.2)
     mov es, [G(RRG_VSEG)]
@@ -874,6 +895,48 @@ sh_fill:
     dec dx
     jnz .l
 .x:
+    ret
+.q:                                 ; (15.10) the loop with nothing in it but
+    push bx                         ; the stores: the pages' segments in BP
+    push bp                         ; and SI, the bytes in BX, the sound
+    mov bx, cx                      ; polled every 8th scanline
+    mov al, [sh_fbyte]
+    mov ah, al
+    mov bp, [G(RRG_VSEG)]
+    mov si, [G(RRG_VSEG1)]
+.ql:
+    test dl, 7
+    jnz .q0
+    RR_SNDPOLL
+.q0:
+    mov es, bp
+    call .qs
+    or si, si
+    jz .q1
+    mov es, si
+    call .qs
+.q1:
+    mov di, [sh_wdi]                ; (sh_wnext's, AX kept)
+    add di, 2000h
+    dec word [sh_wbk]
+    jns .q2
+    add di, [sh_wwrap]
+    mov cx, [sh_bmask]
+    mov [sh_wbk], cx
+.q2:
+    mov [sh_wdi], di
+    dec dx
+    jnz .ql
+    pop bp
+    pop bx
+    ret
+.qs:
+    mov di, [sh_wdi]
+    mov cx, bx
+    shr cx, 1
+    rep stosw
+    adc cx, cx
+    rep stosb
     ret
 .z:                                 ; (stored, not copied: no source read)
     mov di, [sh_wdi]
@@ -1215,12 +1278,18 @@ sh_mrun:
 .cell:
     push si
     mov bl, [si + SH_LMAX]          ; BL = its attribute, AL its character
+    mov al, [si]
     cmp bl, [sh_mlat]               ; its colours: the last cell's, or made
-    je .c
+    jne .cm
+    cmp al, [sh_mlch]               ; (15.10) the last cell's character too:
+    je .rp                          ; its bytes again
+    jmp short .c
+.cm:
     mov [sh_mlat], bl
     call sh_mcol
 .c:
     mov al, [si]
+    mov [sh_mlch], al
     xor ah, ah
     test bl, SHA_OWN
     jz .k0
@@ -1433,6 +1502,41 @@ sh_mrun:
     mov [di + 3 * SH_MPL], bh
     add di, SH_MOS
     loop .bpl
+    jmp .n1
+.rp:                                ; the last cell's bytes, copied
+    mov di, [sh_mdi]
+    mov cl, [sh_mnr]
+    xor ch, ch
+    cmp byte [sh_pmapd], 2
+    je .rpp
+    cmp byte [sh_bpc], 1
+    jne .rpw
+    cmp byte [sh_lsc], 2
+    je .rpw
+.rpb:
+    mov al, [di - 1]
+    mov [di], al
+    add di, SH_MOS
+    loop .rpb
+    jmp .n1
+.rpw:
+    mov ax, [di - 2]
+    mov [di], ax
+    add di, SH_MOS
+    loop .rpw
+    add word [sh_mdi], 2
+    jmp .nx
+.rpp:
+    mov al, [di - 1]
+    mov [di], al
+    mov al, [di + SH_MPL - 1]
+    mov [di + SH_MPL], al
+    mov al, [di + 2 * SH_MPL - 1]
+    mov [di + 2 * SH_MPL], al
+    mov al, [di + 3 * SH_MPL - 1]
+    mov [di + 3 * SH_MPL], al
+    add di, SH_MOS
+    loop .rpp
     jmp .n1
 
 ; sh_mcol - BL = an attribute: its colours into sh_mcur as sh_mrun takes
