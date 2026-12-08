@@ -24,14 +24,16 @@ RRSV_KEY no key, RRSV_TONE counted), and calls the verbs as the spine does:
   * after every tick a FRAME (RRV_M_FRAME, over a packet FLT left with no
     backdrop) and its SCENE against rrnav.nav_packet: the backdrop fields,
     RRSF_NAVX, the marker list and, in a jump, the streak flag;
-  * THE ARRIVED BODY FULL (REGULUS-SPEC 11.7.2): FAST BACKDROPS on (the
+  * THE SUBJECT FULL (REGULUS-SPEC 11.7.2): FAST BACKDROPS on (the
     spine's record, FLT's flags), every frame with a backdrop its
-    RRSF_FACET rrnav.arrived_full's - cleared for HERE's out of contact,
-    kept for any other - and at the arrival at GORSE the same frame with
-    SF_ENEMY poked in, FAST again; and its PREMISE, every tick: an enemy
+    RRSF_FACET rrnav.arrived_full's - cleared for the SUBJECT's (HERE, else
+    the jump's DESTINATION) out of contact, kept for any other, kept for
+    the subject at an interception's drop-out - and at the arrival at GORSE
+    the same frame with SF_ENEMY poked in, FAST again; and its PREMISE, every tick: an enemy
     present only with here FFh (a fight never begins at a POI); RED ARMS: the reference drawing every
-    body FULL, the reference keeping the arrived body FULL in contact, and
-    the MODULE with nv_full's contact test gone each part;
+    body FULL, the reference keeping the subject FULL in contact, the
+    reference drawing a jump's destination FAST, and the MODULE with
+    nv_full's contact test gone each part;
   * per adapter geometry (CGA's view and Hercules', RRG_FMT 2 and 1), two
     seeds each; the session must have DEPARTED, ARRIVED or ABORTED and been
     INTERCEPTED somewhere, and drawn markers, or it compared too little;
@@ -235,14 +237,18 @@ def frame(h, ref, g, stats):
             if bytes(sc[o:o + len(b)]) != b:
                 bad.append("backdrop +%d %s, rrnav %s" % (off, sc[o:o + len(b)].hex(),
                                                           b.hex()))
-        # THE ARRIVED BODY FULL (REGULUS-SPEC 11.7.2, rrnav.arrived_full):
-        # HERE's backdrop out of contact clears FLT's RRSF_FACET; any other
-        # keeps it
+        # THE SUBJECT FULL (REGULUS-SPEC 11.7.2, rrnav.arrived_full): HERE's
+        # backdrop, else the DESTINATION's (a jump's zoom), out of contact
+        # clears RRSF_FACET; any other keeps it
         fast = bool(sc[K["RRSC_FLAGS"]] & K["RRSF_FACET"])
         if fast == exp["full"]:
             bad.append("RRSF_FACET %d, rrnav full %d" % (fast, exp["full"]))
         k = "full frames" if exp["full"] else "fast frames"
         stats[k] = stats.get(k, 0) + 1
+        if h.mode == K["RRMO_JUMP"] and exp["full"]:
+            stats["jump full frames"] = stats.get("jump full frames", 0) + 1
+        if ref.flags & S.SF_ENEMY:      # (the interception's drop-out: the
+            stats["contact backdrops"] = stats.get("contact backdrops", 0) + 1  # subject FAST)
     elif sc[K["RRSC_BD"]]:
         bad.append("backdrop kind %d, rrnav none" % sc[K["RRSC_BD"]])
     navx = bool(sc[K["RRSC_FLAGS"]] & K["RRSF_NAVX"])
@@ -499,29 +505,39 @@ def main():
               "a fuzz that never reached it compared less than it says")
     check(stats["markers"] > 1000 and stats["jump frames"] > 100,
           "the frames compared markers and jumps (%r)" % stats)
-    # THE ARRIVED BODY FULL (REGULUS-SPEC 11.7.2): FULL frames (HERE's
-    # backdrop, FLT's RRSF_FACET cleared) and FAST ones both compared, and
-    # an arrived body in contact FAST; RED ARMS: the reference drawing
-    # every backdrop out of contact FULL (here not tested), and one that
-    # keeps an arrived body FULL in contact, each part from the guest
+    # THE SUBJECT FULL (REGULUS-SPEC 11.7.2): FULL frames (HERE's backdrop,
+    # and a JUMP's destination disc) and FAST ones compared, the subject
+    # in contact (an interception's drop-out, an arrival's poked) FAST;
+    # RED ARMS: the reference drawing every body FULL out of contact, the
+    # subject FULL in contact, and only the arrived body FULL (the jump's
+    # zoom FAST, the rule before the owner's follow-up) - each must part
+    keys = ("full frames", "fast frames", "jump full frames", "contact backdrops",
+            "contact at here", "contact ticks")
     check(stats.get("full frames", 0) > 50 and stats.get("fast frames", 0) > 50
+          and stats.get("jump full frames", 0) > 50
+          and stats.get("contact backdrops", 0) > 0
           and stats.get("contact at here", 0) > 0 and stats.get("contact ticks", 0) > 100,
-          "11.7.2: FULL and FAST backdrops compared, and an arrived body in "
-          "contact (%r)" % {k: stats.get(k, 0) for k in
-                            ("full frames", "fast frames", "contact at here",
-                             "contact ticks")})
+          "11.7.2: FULL (arrived, the jump's zoom) and FAST backdrops compared, "
+          "and the subject in contact (%r)" % {k: stats.get(k, 0) for k in keys})
+
+    def subj(st):
+        nv_ = N.NavView(st.nav)
+        return N.opt(nv_.here) if nv_.here != 0xFF else N.opt(nv_.dest)
     af = N.arrived_full
     for name, fn in (("every body FULL out of contact",
                       lambda st, poi: poi is not None and not st.flags & S.SF_ENEMY),
-                     ("the arrived body FULL in contact",
-                      lambda st, poi: poi is not None and poi == N.opt(N.NavView(st.nav).here))):
+                     ("the subject FULL in contact",
+                      lambda st, poi: poi is not None and poi == subj(st)),
+                     ("the jump's destination FAST (here only)",
+                      lambda st, poi: poi is not None and poi == N.opt(N.NavView(st.nav).here)
+                      and not st.flags & S.SF_ENEMY)):
         N.arrived_full = fn
         try:
             r = session(img, "cga", 1, 400, dict(stats))
         finally:
             N.arrived_full = af
         check(r is not None, "red arm: the reference with %s parts from the guest"
-              % name, "11.7.2's rule is untested")
+              " (%s)" % (name, r[1][:70] if r else "-"), "11.7.2's rule is untested")
     # THE PARLEY'S CHANCE (RR_SIMVER 39, REGULUS-SPEC 20.8): an interception
     # by a pirate row that can parley, forced each way - the guest's spawn
     # record (its SPAWN_PARLEY bit from the seed's low byte) equal to

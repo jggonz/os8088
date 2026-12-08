@@ -3350,13 +3350,18 @@ def galaxy_fields(sy, nv, W):
 
 
 def arrived_full(st, poi):
-    """THE ARRIVED BODY IS DRAWN FULL (REGULUS-SPEC 11.7.2; rrnav.asm
-    nv_full): a SYSTEM frame's backdrop of POI `poi` drops FAST BACKDROPS
-    (the packet's RRSF_FACET cleared, whatever the option) when `poi` is
-    HERE - the body jumped to and arrived at - and no enemy is present.
-    Every other body, the galaxy, a jump's frames and a fight keep the
-    option's form. -> bool"""
-    return poi is not None and poi == opt(NavView(st.nav).here) and not st.flags & S.SF_ENEMY
+    """THE SUBJECT IS DRAWN FULL (REGULUS-SPEC 11.7.2; rrnav.asm nv_full): a
+    frame's backdrop of POI `poi` drops FAST BACKDROPS (the packet's
+    RRSF_FACET cleared, whatever the option) when `poi` is the SUBJECT - HERE,
+    the body arrived at, else (here FFh: a jump, its drop-out, the open space
+    an abort or an interception left) the DESTINATION, the body the jump
+    zooms in on - and no enemy is present. Every other body, the galaxy and
+    any frame with an enemy keep the option's form. -> bool"""
+    nv = NavView(st.nav)
+    subj = opt(nv.here)
+    if subj is None:
+        subj = opt(nv.dest)
+    return poi is not None and poi == subj and not st.flags & S.SF_ENEMY
 
 
 def nav_packet(st, sy, g, row, tables=None):
@@ -3367,8 +3372,9 @@ def nav_packet(st, sy, g, row, tables=None):
     is one, the glare marks (the destination's mark while it is not a disc),
     streaks while its tangent is under NV_STREAK_T. N6: the destination at
     jump_dir; in a DROP-OUT at a body that body's disc as the jump drew it
-    (`tables`). full: the backdrop is HERE's out of contact, so its packet
-    has RRSF_FACET cleared (arrived_full, 11.7.2). `tables` (jump, drop-out): the
+    (`tables`). full: the backdrop is the SUBJECT's (here, else the
+    destination) out of contact, so its packet has RRSF_FACET cleared
+    (arrived_full, 11.7.2). `tables` (jump, drop-out): the
     frame's direction table, [d or None] a POI - the tick's round robin of
     true skies (cosmetic, read off the guest). -> dict(bd={off: bytes} or
     None, marks=[...] (navx_markers' rows) or None, streak)"""
@@ -3426,6 +3432,7 @@ def nav_packet(st, sy, g, row, tables=None):
             lt = tables[sy['light']]
             out['bd'] = bd_fields(sy, dest, jump_dir(nv, dest, e[0]), t, W,
                                   lt[0] if lt else None, eye_dir(p, eye_at(nv, dest)))
+            out['full'] = arrived_full(st, dest)
     dd = {i: e[0] for i, e in enumerate(tables) if e is not None and i != skip}
     if dest in dd:
         dd[dest] = jump_dir(nv, dest, dd[dest])

@@ -636,7 +636,7 @@ frame nothing.
 | 2 `RRO_SOUND` | sound | 0 off (every voice keyed off, SND silent), 1 on | SND (`sn_optap`, 14.3) |
 | 3 `RRO_MUSIC` | the songs | 0 off, 1 on | SND (`sn_optap`) |
 | 4 `RRO_NOFACE` | the portraits' animation and the comms (13.5) | 0 ON (an older file's byte: its 0 changes nothing), 1 off | VID, VP (`vid_optap`) |
-| 5 `RRO_FACET` | FAST BACKDROPS (`RR_ABI` 100; `FAST NEBULA` before it): a NEBULA's blobs with fewer sides, an N-gon of 8/12/16 sides from ry 24/48 rather than 10/24 (`DISC_NRY_FACET`), and every TEMPLATE kind (11.7) drawn from its FAST ops rather than its FULL ones; a planet and a sun never (their limbs are the look) | 0 off (an older file's byte: its 0 changes nothing), 1 on | FLT (`fl_optap`: `RRSF_FACET` in the packet's flags), NAV (`nv_pkflg`: the JUMP's and the LANE's packets, which NAV writes whole - until 2026-12-08 they carried `RRSF_ILACE` and not `RRSF_FACET`, so a jump's destination disc was drawn FULL on an 8088; `nv_full`: the ARRIVED body's backdrop out of contact is FULL whatever the option, 11.7.2), R3D (`r3_bddrawil`: patches `r3_dverts`'s two limits round the disc of a kind `r3_fckind` opts in; `r3_tpl` picks the op mask `TPL_FAST` for `TPL_FULL`), SHL's options page and in flight its F4 (`FAST BACKDROPS`, `sh_otab`) |
+| 5 `RRO_FACET` | FAST BACKDROPS (`RR_ABI` 100; `FAST NEBULA` before it): a NEBULA's blobs with fewer sides, an N-gon of 8/12/16 sides from ry 24/48 rather than 10/24 (`DISC_NRY_FACET`), and every TEMPLATE kind (11.7) drawn from its FAST ops rather than its FULL ones; a planet and a sun never (their limbs are the look) | 0 off (an older file's byte: its 0 changes nothing), 1 on | FLT (`fl_optap`: `RRSF_FACET` in the packet's flags), NAV (`nv_pkflg`: the JUMP's and the LANE's packets, which NAV writes whole - until 2026-12-08 they carried `RRSF_ILACE` and not `RRSF_FACET`, so a jump's destination disc was drawn FULL on an 8088; `nv_full`: the SUBJECT's backdrop - the arrived body, a jump's destination - out of contact is FULL whatever the option, 11.7.2), R3D (`r3_bddrawil`: patches `r3_dverts`'s two limits round the disc of a kind `r3_fckind` opts in; `r3_tpl` picks the op mask `TPL_FAST` for `TPL_FULL`), SHL's options page and in flight its F4 (`FAST BACKDROPS`, `sh_otab`) |
 | 6..7 | room for more options | 0 | - |
 | 8 `RRO_GEN` | bumped by every `RRSV_OPTSET` and `RRMB_OPT` | | a host, to see a change land |
 | 9 `RRO_DIRTY` | changed since the file was read or written | | the spine, after the bracket |
@@ -4341,29 +4341,44 @@ A FAST POLY is convex like any other (11.7's table), which is why the
 ringed giant is two polygons and not one silhouette: the hull of a
 planet and its ring's tips is a lens.
 
-#### 11.7.2 The ARRIVED body is drawn FULL (2026-12-08)
+#### 11.7.2 The SUBJECT is drawn FULL: the arrived body, and the jump's zoom (2026-12-08)
 
 The owner: *"For planets/locations with a 'fast' prop mode: when they
 are the primary location (as in, we flew to the planet, got there, thus
-cannot be in a fight) they can use their high detail mode."*
+cannot be in a fight) they can use their high detail mode."* And the
+same day, on the jump: *"Zoom in as full, switches to low on
+interception seems best I think. The only time we can't afford it is
+with a ship and it."*
 
-**The rule.** In a SYSTEM frame (17.9), the backdrop of the POI the
-player is AT - NAV's `here`, the body jumped to and arrived at (17.8), a
-sun, a planet or a nebula - is drawn in its FULL form when NO ENEMY IS
-PRESENT (`SF_ENEMY` clear), whatever FAST BACKDROPS says. Every other
-backdrop - another body in the same sky, the galaxy (17.1.3), a jump's
-destination disc and its drop-out after an interception or an abort -
-keeps the option's form. A plain sun or planet is the same either way
-(11.7: FAST never touches them); the forms (17.1.1) and a nebula's blobs
-are what change.
+**The rule.** A frame's backdrop of the SUBJECT is drawn in its FULL
+form when NO ENEMY IS PRESENT (`SF_ENEMY` clear), whatever FAST
+BACKDROPS says. The subject is NAV's `here` - the body jumped to and
+arrived at (17.8), a sun, a planet or a nebula - and, while `here` is
+FFh, the DESTINATION (`dest`): in a JUMP the disc it zooms in on, in its
+drop-out, and in the open space an abort or an interception left, where
+that body is pinned where the jump drew it (17.4). So the zoom is FULL
+from the frame the destination becomes a disc through the arrival, with
+no FAST->FULL switch at the drop-out; an INTERCEPTION drops it to FAST
+the frame the enemy is present (its drop-out, and every frame of the
+fight), and it comes back FULL when the fight is over. Every other
+backdrop - another body in the same sky, the galaxy (17.1.3) - keeps the
+option's form. A plain sun or planet is the same either way (11.7: FAST
+never touches them); the forms (17.1.1) and a nebula's blobs are what
+change. **A LANE** (18.20, the tunnel between systems) draws no backdrop
+at all - its packet is the tunnel's squares - so it has no subject to
+draw; its arrival is at a gate, a local thing (below).
 
-**Where it lives: NAV, the producer** (`nv_full`, `rrnav.arrived_full`).
-A packet carries ONE backdrop (`RRSC_BD`), so `RRSF_FACET` is already
-that one body's flag: FLT's FRAME sets it from the option (`fl_optap`)
-and NAV's SYSTEM frame, which picks the body and knows `here` and the
-contact, CLEARS it when it writes HERE's backdrop out of contact - at
-the pick (`nv_fsys`'s `.pw`) and at an arrival's drop-out (the pinned
-body, `nv_dpin`, which is `here` on an arrival). R3D and `rrrender` are
+**Where it lives: NAV, the producer, in ONE routine** (`nv_full`,
+`rrnav.arrived_full`). A packet carries ONE backdrop (`RRSC_BD`), so
+`RRSF_FACET` is already that one body's flag. It is SET from the option
+by whoever writes the packet's head - FLT's FRAME (`fl_optap`) for a
+SYSTEM frame, NAV's `nv_pkflg` for the JUMP's and the LANE's packets,
+which NAV writes whole - and `nv_full` alone CLEARS it, given the POI
+the frame is about to draw: the subject and no enemy => FULL. Its three
+calls are the SYSTEM frame's pick (`nv_fsys`'s `.pw`), its drop-out disc
+(the pinned body, `nv_dpin`: `here`, else the destination - the subject
+by the same rule) and the JUMP's destination disc (`nv_fjump`, before
+`nv_ddisc`). R3D and `rrrender` are
 untouched: they draw what the flag says, as `rrexact`'s `TP toggle`
 scenes already prove frame to frame. No packet byte moved and no module
 interface changed: `RR_ABI` stays. Cosmetic - no tick reads the flag and
@@ -4392,11 +4407,14 @@ template is how it looks from anywhere ELSE. A model's detail is its
 range LOD (`FL_LOD0`/`FL_LOD1`, 12.4) and the dock's growth (17.9's
 `RRSOL_BIG`); FAST BACKDROPS touches neither, so nothing changes there.
 
-**What it costs.** NAV: `nv_full` 20 bytes and two calls, 6: **26 bytes**
-of `rrnav.bin` (23,845 -> 23,871), nothing elsewhere. A frame: two
-compares, a test and an AND, under 0.1k cycles. The PICTURE's price is
-the FULL form's over the FAST one's, paid only while parked at the
-arrived body with it in view (6.5.1's rasters at `T_TYP`, thousands of
+**What it costs.** NAV: `nv_full` 31 bytes and three calls, 9: **40
+bytes** of `rrnav.bin` (the arrived body's 26, 23,845 -> 23,871 on that
+tree; the jump's zoom 14 more, 24,341 -> 24,355 on this one), nothing
+elsewhere. A frame: three compares, a test and an AND, under 0.1k
+cycles. The PICTURE's price is the FULL form's over the FAST one's, paid
+only while the subject is in view with no enemy: parked at the arrived
+body, and in a jump's zoom (17.9.5's scene B, "the growing disc", is
+that frame for a plain planet; a form's zoom is not measured) (6.5.1's rasters at `T_TYP`, thousands of
 cycles a frame that drew the kind, mean / worst 10%, FULL against FAST
 after 11.7.1's pass):
 
@@ -10558,9 +10576,10 @@ pseudo-light (0, 0, 16384), so a star's form keeps one steady angle as
 the view turns. The body's material ink is not read: a template carries
 its own inks.
 
-**Its detail at an arrival** (11.7.2): while you are AT the body, out of
-contact, its form is drawn FULL even under FAST BACKDROPS; from
-anywhere else, and in a jump, the option's form.
+**Its detail as the subject** (11.7.2): while a jump zooms in on the
+body and while you are AT it, out of contact, its form is drawn FULL
+even under FAST BACKDROPS; from anywhere else, and with an enemy
+present, the option's form.
 
 **The panel** (17.12, 18.9): the scan's KIND field is `{KIND}`, the
 sixteenth substitution code: word list 7, `rrgal.KIND_WORDS` - `STAR`,
