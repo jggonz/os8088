@@ -440,16 +440,12 @@ def main():
           "the lane spent, %d STRANDED arrivals and some stocked, %d lanes refused NO JUMP "
           "FUEL" % (gs, fst.get("strand", 0), fst.get("nojfuel", 0)),
           "a fuel session that never met both outcomes compared less than it says (%r)" % seen)
-    js = bytes(N._SH.FUEL["jstock"])
-    at = [i for i in range(len(img) - 8) if img[i:i + 8] == js]
-    if check(len(at) == 1 and strand_gs is not None, "nv_jstock is in rrnav.bin once",
+    pat = bytes([0x38, 0xCC, 0x73])             # fu_stock's cmp ah, cl / jae .no
+    at = [i for i in range(len(img) - 3) if img[i:i + 3] == pat]
+    if check(len(at) == 1 and strand_gs is not None, "fu_stock's odds test is in rrnav.bin once",
              "no red arm (%d)" % len(at)):
         red = bytearray(img)
-        red[at[0]:at[0] + 8] = bytes([255] * 8)     # every station stocks:
-        pir = bytes([0x80, 0x7C, 0x0A, N._SH.STN_NUM["pirate"]])    # (and a pirate's
-        k = red.find(pir)                           # too: cmp [si + 10], 3)
-        if k > 0:
-            red[k + 3] = 0xFF
+        red[at[0] + 2:at[0] + 4] = b"\x90\x90"     # every station stocks
         r, _, _ = session(bytes(red), "cga", dict(fst), gap=40, gseed=strand_gs, jfuel=N.LANE_FUEL)
         check(r is not None, "RED ARM: stations that all stock jump fuel part the stranding "
               "galaxy %04X from rrnav" % strand_gs, "if not, the stranded test compares nothing")

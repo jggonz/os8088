@@ -886,8 +886,8 @@ assert all(S.SHIP_NAMES.index(n) >= S.CIVIL_FIRST for v in CIVIL_TRAFFIC.values(
 
 def row_faction(row, sy):
     """An encounter row's faction (RR_SIMVER 44, REGULUS-SPEC 19.9.4): its
-    own, or for 0 - "the system's own" - the system record's byte 14, the
-    sector's holder (rrgal SECTOR_FACTIONS, 21.4); KESTREL's is 0, so a 0
+    own, or for 0 - "the system's own" - the system record's byte 14, its
+    PRIMARY (rrgal node_roll, 21.1); KESTREL's is 0, so a 0
     row there stays faction 0 (no ladder, the scavengers' pilots)."""
     return row[1] or (sy.get('faction', 0) & S.SPAWN_FMASK)
 
@@ -1537,7 +1537,8 @@ def system_map(sy, adapter, at=None, sel=None):
             cv.line(x, y - 4 * k, x, y - 2 * k, col['w'])
             cv.line(x, y + 2 * k, x, y + 4 * k, col['w'])
         c = col['w'] if i in (sel, at) else col['a']
-        cv.text(lx, ly, ('>' if i == sel else '+' if i == at else ' ') + p['name'], c, tk)
+        cv.text(lx, ly, ('+' if i == at else ' ') + ('-' if kd == K_STATION else '')
+                + p['name'], c, tk)      # (the choice: the guest's inverse row, 17.12.1)
         ly += 7 * tk
     ly += 3 * tk
     if sel is not None and at is not None:
@@ -2207,12 +2208,16 @@ RF_SALVAGED = 18                # a debris field's load into the hold (RR_SIMVER
 RF_TEXT += ['SCRAP SALVAGED']   # REGULUS-SPEC 12.10.9): SCR's; HOLD FULL its refusal
 RF_NOSALV, RF_MINED = 19, 20    # (RR_ABI 96, 12.10.10) the SALVAGE KEY with nothing
 RF_TEXT += ['NOTHING TO SALVAGE', 'ROCK MINED']     # to work; a belt's take
-RF_LOST = 21                    # THE LOSS after HULL BREACH (19.5.2, Q65): its text
+RF_SCANJAM = 21                 # (21.10) a PULSAR's system: every scan refused
+RF_TEXT += ['SCANS JAMMED: PULSAR']     # (the S key, the system map's short scan)
+RF_LOST = 22                    # THE LOSS after HULL BREACH (19.5.2, Q65): its text
 RF_TEXT += ['']                 # is the link's RRSL_LOSS, SCR's (rrship.breach_note)
-# how long a note stays, in ticks (36.4 a second): a refusal's or an event's
-# NOTE_T; a breach's HULL BREACH briefly, then what it lost for longer (the
-# owner: "Flash breach, then flash what was lost longer?" - first values, Q120)
-NOTE_T, NOTE_BREACH_T, NOTE_LOST_T = 110, 40, 220
+# how long a note stays, in TICKS (the simulation's, 1193182 / 32768 = 36.41 a
+# second: rrsim.tick, RR_RATE_DIV): a refusal's or an event's NOTE_T 3 s; a
+# breach's HULL BREACH 1 s, then what it lost 4 s (the owner, Q120: "Do 1s for
+# hull breach, 4s for the cargo lost. That is plenty of time to read it.")
+TICK_HZ = 1193182 / 32768
+NOTE_T, NOTE_BREACH_T, NOTE_LOST_T = 110, round(1 * TICK_HZ), round(4 * TICK_HZ)
 # THE SALVAGE KEY's OFFER on the message line (NAV's FRAME, 12.10.10): a
 # debris field with a load to take, else here's wreck or belt not worked
 # this run (rrship.work_take) - the key, then what it does
@@ -2417,6 +2422,42 @@ def local_object(st, p, W=None, P0=None, Ps=None, gen=False):
     st.lrange = S_.rlen(0, 0, ARRIVE_HU)
 
 
+def first_local(st, sy, h):
+    """A SYSTEM flight's FIRST TICK (RR_SIMVER 45, REGULUS-SPEC 18.22.1; NAV's
+    nv_lfirst): the local object is HERE's - a CL_LOCAL POI's kind, model, bump
+    and facing (where the setup put it: ARRIVE_HU dead ahead, its range); at a
+    body or in open space (h None) none at all. FLT's setup puts a station
+    there whatever HERE is; a CONTINUE resumes anywhere (nav_resume)."""
+    if h is None or is_body(sy['pois'][h]):
+        st.lkind = st.lmodel = 0
+        st.L = [0, 0, 0]
+        st.lbump = st.lrange = 0
+        st.lfc = st.lfs = 0
+        return
+    p = sy['pois'][h]
+    st.lkind = p['kind']
+    st.lmodel = local_model(p['model'])
+    st.lbump = S.local_bump(p['kind'], st.lmodel)
+    st.lfc, st.lfs = local_facing(p, bool(sy.get('genver')))
+
+
+def nav_resume(sy, here, P):
+    """CONTINUE's NAV block (RR_ABI 104, REGULUS-SPEC 18.22.1; NAV's rg_cont and
+    nv_reinit): at the saved HERE when it is a POI of the record - nav_init(sy,
+    at=here), its own place - else in OPEN SPACE at the saved P: here 0FFh,
+    P = P0 = Ps = P, the area built at P with nothing pinned. -> bytearray"""
+    if here is not None and here < len(sy['pois']):
+        return nav_init(sy, at=here)
+    nv = NavView(bytearray(nav_block_layout()[1]))
+    nv.flags = NVF_START
+    nv.keys = NV_KEYS
+    nv.sel = nv.dest = nv.tbest = nv.lane = 0xFF
+    nv.here = 0xFF
+    nv.P = nv.P0 = nv.Ps = list(P)
+    nv.set_items(make_area(sy, list(P))['items'])
+    return nv.b
+
+
 def depart(st):
     """A jump begins: the encounter is left behind (rrsim.despawn: no enemy,
     none of its slots) and so is the local object."""
@@ -2541,6 +2582,7 @@ def nav_tick(st, sy, inp):
     if flags & NVF_START:
         flags &= ~NVF_START
         h = opt(nv.here)
+        first_local(st, sy, h)          # (RR_SIMVER 45) the local object HERE's
         tgt = pois[h]['parent'] if h is not None and pois[h]['parent'] is not None else sy['light']
         if dirs[tgt] is not None:
             W = rebase(W, dirs[tgt])
@@ -2835,6 +2877,18 @@ def place_cost(st, sy, i):
     if i == opt(nv.here):
         return None
     return _SH.sub_cost(stop_point(sy, nv.P, i)[1])
+
+
+# (21.5) the system map's list: a row's cell 9 is the faction holding the
+# place (POI byte 10: a station's owner, anything else its AREA's) as one
+# letter - NOBODY a space; THE FEDS, THE ORG, THE KLANG by their second word
+FACTION_LETTERS = ' MGSFOK'
+assert len(FACTION_LETTERS) == len(FACTIONS)
+
+
+def map_row_fac(sy, i):
+    """The list row's faction letter for POI i (17.12.1, 21.5)."""
+    return (FACTION_LETTERS + ' ')[sy['pois'][i].get('faction', 0) & 7]
 
 
 def map_row_fuel(st, sy, i):
@@ -3386,7 +3440,7 @@ def emit_tick():
           ('NVRF_NOCHART', RF_NOCHART), ('NVRF_NOHOLD', RF_NOHOLD),
           ('NVRF_CONTACT', RF_CONTACT), ('NVRF_TAKEN', RF_TAKEN),
           ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH), ('NVRF_NOHELP', RF_NOHELP),
-          ('NVRF_SALVAGED', RF_SALVAGED), ('NVRF_NOSALV', RF_NOSALV), ('NVRF_MINED', RF_MINED),
+          ('NVRF_SALVAGED', RF_SALVAGED), ('NVRF_NOSALV', RF_NOSALV), ('NVRF_MINED', RF_MINED), ('NVRF_SCANJAM', RF_SCANJAM),
           ('NVRF_LOST', RF_LOST), ('NV_NOTEBT', NOTE_BREACH_T), ('NV_NOTELT', NOTE_LOST_T),
           ('NV_IA_SALVAGE', IA_SALVAGE),
           ('NVRF_NOJFUEL', RF_NOJFUEL),
@@ -3455,6 +3509,27 @@ def emit_tick():
     L.append('nv_fname:')
     for t in FACTIONS:
         L.append("    db '%s', 0" % t)
+    # (21.11) THE GALAXY SCAN's tables - SCR's alone (rrscr.asm defines
+    # NV_GSCAN): rrgal's scan_tier by tier, scan_fuel by tier and fuel class,
+    # the stat lines' templates, the reach's terms (rrship's SENSOR by class,
+    # the MASTHEAD's id)
+    import rrgal as _G
+    L.append('%ifdef NV_GSCAN')
+    L.append("nv_finit: db '%s '    ; (21.5) a list row's faction letter (7: none)" % FACTION_LETTERS)
+    L.append('NV_GSMAX           equ %d' % _G.SCAN_REACH_MAX)
+    L.append('NV_GSPAN           equ %d' % _G.SCAN_SPAN)
+    L.append('NV_GUMAST          equ %d' % _SH.U_MASTHEAD)
+    L.append('NV_GNCLASS         equ %d' % _SH.CLASS_N)
+    rows('nv_gstier', [v for t in range(len(_G.TIERS)) for v in _G.scan_tier(t)], 'db', 10)
+    rows('nv_gsfuel', [_G.scan_fuel(t, c) for t in range(len(_G.TIERS))
+                       for c in range(len(_G.FUEL_ODDS))], 'db', 8)
+    rows('nv_gsens', [c['sensor'] for c in _SH.CLASSES], 'db', 8)
+    rows('nv_gffac', [f & 0xFF for f in _G.FUEL_FAC], 'db', 8)   # (rrgal.fuel_class)
+    L.append('nv_gstpl:')
+    for t in _G.SCAN_TPL:
+        L.append('    db ' + ', '.join(str(ord(ch)) if ord(ch) < 32 else "'%s'" % ch
+                                       for ch in t) + ', 0')
+    L.append('%endif')
     nb = []
     for ush, vsh, r, mat, shade in S.NEB_BLOBS[0]:
         nb += [ush, vsh, r & 0xFF, r >> 8, S.MAT_IDS[mat] * 8 + shade]
@@ -3855,7 +3930,7 @@ def fuel_proofs():
                     _, ev = r.step(0)
                     if ev.event and ev.event[0] == 'lanearrive':
                         break
-                stocks = _SH.sys_stocks(system_bytes(r.sy), to == g['home'])
+                stocks = _SH.sys_stocks(rrgal.system_bytes(r.sy), to == g["home"])
                 want = nv.jfuel < LANE_FUEL and not stocks
                 assert ev.strand == want == bool(NavView(r.st.nav).flags & NVF_STRAND), ('e', gs, to)
                 seen.add('strand' if want else 'stocks' if nv.jfuel < LANE_FUEL else 'fuel')

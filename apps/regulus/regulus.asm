@@ -92,7 +92,10 @@ RR_NGRP         equ 3                       ; data, the flight half, the shell
                                             ; half - rr_gdir's rows (%error there)
 RR_ROW_CKL      equ RR_ROW_GRP + RR_NGRP    ; ...the cockpit composers: the
 RR_ROW_CKH      equ RR_ROW_CKL + 1          ; CGA's and mode 0Dh's, Hercules' (13.2.1)
-RR_ROW_TSTORE   equ RR_ROW_CKH + 1          ; ...THE TOPIC STORE, scratch
+RR_ROW_WT       equ RR_ROW_CKH + 1          ; ...THE WINDOW'S PICTURE, three
+RR_NWT          equ 3                       ; (colour, mono tall, mono short:
+                                            ; REGULUS-SPEC 15.11, rrwintitle.py)
+RR_ROW_TSTORE   equ RR_ROW_WT + RR_NWT      ; ...THE TOPIC STORE, scratch
 RR_ROW_CK       equ RR_ROW_TSTORE + 1       ; ...and THE COMPOSER'S HOME, scratch
 %ifndef RR_RAHW
 RR_RAHW         equ 4                       ; the read-ahead's width at a door,
@@ -124,6 +127,7 @@ rr_entry:
     jc .out
     OS88_REGION_MOVABLE rr_ret
     mov [rr_win], bx
+    call rr_wsize               ; the picture's size on each adapter (15.11)
     mov si, rr_menus
     call OSAPI_MENU_SET
     call rr_oload               ; the options file, once (REGULUS-SPEC 5.3)
@@ -144,8 +148,15 @@ rr_entry:
 rr_ret:                         ; (the region's relocation proc: it holds no
     ret                         ; word naming itself outside the bracket)
 
-; rr_paint - four opaque runs, every one RR_TXTW cells, so the About text and
-; the help replace each other with no fill between them (PERFORMANCE.md rule 2)
+; =============================================================================
+; THE WINDOW'S FACE (REGULUS-SPEC 15.11): one picture - the scene, the name and
+; PRESS ENTER, tools/rrwintitle.py's - put down in ONE blit, every pixel once
+; (the class is WF_OWNBG). The picture is a part read into a claim of the
+; WINDOW'S (rr_wtget) and given back at the door (rr_fly), so it is never in
+; memory during play and the launch claim does not carry it. The About text,
+; and a face with no picture (no room, no disk, a display the blit refuses),
+; are opaque runs and fills (rr_tface).
+; =============================================================================
 rr_paint:
     push ax
     push bx
@@ -153,28 +164,40 @@ rr_paint:
     push dx
     push si
     push di
+    push bp
+    push es
     mov bx, [rr_win]
     call OSAPI_WM_CONTENT       ; AX = the content's left, DX = its top
-    add ax, 8
-    add dx, 8
-    mov si, rr_help
-    cmp byte [rr_abon], 0
-    je .go
-    mov si, rr_about_t
-.go:
-    mov di, RR_TXTN
-.l:
-    push ax
-    push dx
-    mov cx, ax
-    mov ax, (CWHITE << 8) | CBLACK
-    call OSAPI_FONT_RUN
-    pop dx
-    pop ax
-    add dx, 12
-    add si, RR_TXTW + 1
-    dec di
-    jnz .l
+    mov [rr_wx], ax
+    mov [rr_wy], dx
+    call OSAPI_WM_GEOM          ; CX = its width, DX = its height
+    jc .x
+    mov [rr_ww], cx
+    mov [rr_wh], dx
+    cmp byte [rr_wtno], 0       ; inside the door (a bracket's restore): no
+    je .pic                     ; picture is read now - the door's end paints
+    mov byte [rr_wtpend], 1     ; once, when the bracket is over (rr_fly)
+    jmp short .x
+.pic:
+    call rr_wtget               ; ES = the picture
+    jc .bare
+    call rr_wtdraw
+    jnc .ab
+.bare:
+    mov si, rr_bare_t
+    mov cl, RR_BAREN
+    call rr_tface
+.ab:
+    cmp byte [rr_abon], 0       ; THE ABOUT CARD last, over the picture
+    je .x                       ; (SPEC.md 12.2, 20.5.1: os88ui's, the
+    mov bp, sp                  ; kernel's region armed for this paint)
+    mov es, [bp]                ; (ES = the kernel's again: the entry's)
+    mov bx, [rr_win]
+    mov si, rr_ablines
+    call os88ui_about_d
+.x:
+    pop es
+    pop bp
     pop di
     pop si
     pop dx
@@ -183,8 +206,321 @@ rr_paint:
     pop ax
     ret
 
-rr_about:                       ; the ABOUT slot (SPEC.md 12.2)
-    mov byte [rr_abon], 1
+; rr_wtpick - AL = the picture's part row for the display the window is on:
+; colour on a VGA or an EGA (the planes), mono SHORT on a 640 x 200 desktop,
+; mono TALL on the rest (Hercules, an MCGA at 480 lines, a VESA desktop -
+; which OSAPI_GFX_BLITP refuses). Clobbers BX, CX, DX
+rr_wtpick:
+    mov bx, [rr_win]
+    call OSAPI_FSX_CAPS         ; DL = the window's display's VID_* kind
+    mov al, RR_ROW_WT
+    cmp dl, VID_VGA
+    je .x
+    cmp dl, VID_EGA
+    je .x
+    mov al, RR_ROW_WT + 2
+    cmp dl, VID_CGA
+    je .x
+    push ax
+    call OSAPI_VIDEO            ; BX = the screen's height
+    pop ax
+    cmp bx, 300
+    jb .x
+    mov al, RR_ROW_WT + 1
+.x:
+    ret
+
+; rr_wtget - CF=0: ES = the picture the window's display wants, held; CF=1:
+; none (no room for its claim, its read failed, or its bytes are not one).
+; A held picture of another display's is given back first. The claim is the
+; part's length and op_into's 1,536 for the read, regrown to the length
+; after it and declared MOVABLE (rr_wtmove). Clobbers all but DS
+rr_wtget:
+    call rr_wtpick              ; AL = the row
+    cmp word [rr_wtseg], 0
+    je .ld
+    cmp al, [rr_wtrow]
+    je .have
+    call rr_wtfree
+.ld:
+    mov [rr_wtrow], al
+    call op_row                 ; SI = its row
+    mov ax, [si + OP_R_LEN]
+    cmp ax, 65535 - 1536 - 15
+    ja .no                      ; (hostile: no read could hold it)
+    add ax, 1536
+    push ax                     ; the read's room, in bytes
+    add ax, 15
+    mov cl, 4
+    shr ax, cl
+    mov bl, MEMP_CLAIM
+    call OSAPI_MEM_P            ; DX = the claim
+    pop cx
+    jc .no
+    mov [rr_wtseg], dx
+    mov es, dx
+    mov dx, cx
+    mov al, [rr_wtrow]
+    call op_row
+    mov di, op_name
+    mov al, [op_table + OP_T_FMT]
+    call op_into                ; CX = its bytes, at ES:0
+    jc .bad
+    cmp cx, [es:RRW_SIZE]       ; THE HEAD (15.11), hostile until proved: its
+    jne .bad                    ; own length...
+    cmp word [es:0], 'RW'       ; ...the signature and the version...
+    jne .bad
+    cmp byte [es:3], 1
+    jne .bad
+    mov ax, [es:RRW_STRIDE]     ; ...the bits exactly the part: the stride by
+    mul word [es:RRW_H]         ; the rows (by four planes on a colour one)
+    jc .bad                     ; and the head
+    cmp byte [es:2], 'C'
+    jne .m
+    cmp ax, 16384               ; (a plane's bytes: BLITP's step is 14 bits)
+    jae .bad
+    cmp ax, [es:RRW_PSTEP]
+    jne .bad
+    shl ax, 1
+    shl ax, 1
+.m:
+    add ax, RRW_HEAD
+    jc .bad
+    cmp ax, cx
+    jne .bad
+    mov ax, [es:RRW_W]          ; ...the width the stride's, 1..255 rows
+    add ax, 7
+    mov cl, 3
+    shr ax, cl
+    cmp ax, [es:RRW_STRIDE]
+    jne .bad
+    mov ax, [es:RRW_H]
+    dec ax
+    cmp ax, 255
+    jae .bad
+    mov ax, [es:RRW_SIZE]       ; the read's room given back: the length
+    add ax, 15
+    mov cl, 4
+    shr ax, cl
+    mov dx, [rr_wtseg]
+    mov bl, MEMP_REGROW
+    call OSAPI_MEM_P            ; (a shrink: in place)
+    jc .mv
+    mov [rr_wtseg], dx
+.mv:
+    mov dx, [rr_wtseg]
+    mov ax, rr_wtmove
+    call OSAPI_MEM_MOVABLE
+.have:
+    mov es, [rr_wtseg]
+    clc
+    ret
+.bad:
+    call rr_wtfree
+.no:
+    stc
+    ret
+
+; rr_wtmove - the picture's claim moved (SPEC.md 66): BX was, DX is now
+rr_wtmove:
+    mov [rr_wtseg], dx
+    ret
+
+; rr_wtfree - the picture's claim given back, if one is held. Keeps every
+; register
+rr_wtfree:
+    push dx
+    xor dx, dx
+    xchg dx, [rr_wtseg]
+    or dx, dx
+    jz .x
+    call OSAPI_MEM_FREE
+.x:
+    pop dx
+    ret
+
+; rr_wtdraw - ES = the picture: put down at the content's origin, one
+; OSAPI_GFX_BLITP (its planes, an armed clip region walked) or one
+; OSAPI_GFX_BLIT1 (white on black), then the content past it, when the
+; window is bigger, one fill right of it and one under it. CF=1: the blit
+; refused and nothing is drawn. Clobbers all but DS, ES
+rr_wtdraw:
+    mov si, RRW_HEAD
+    mov bp, [es:RRW_STRIDE]
+    mov cx, [es:RRW_W]          ; the picture, cut to the content (a window
+    cmp cx, [rr_ww]             ; the screen clamped: no region is armed on
+    jbe .w                      ; a window nothing covers, so the box is the
+    mov cx, [rr_ww]             ; only fence)
+.w:
+    mov dx, [es:RRW_H]
+    cmp dx, [rr_wh]
+    jbe .h
+    mov dx, [rr_wh]
+.h:
+    mov ax, [rr_wx]
+    mov bx, [rr_wy]
+    cmp byte [es:2], 'C'
+    jne .mono
+    or ax, ax                   ; BLITP refuses a block off the screen in x:
+    jns .l                      ; whole bytes off the left are skipped here
+    neg ax                      ; (the origin is snapped to 8, SPEC.md 11.94)
+    cmp ax, cx
+    jae .rest                   ; (none of it on the screen)
+    sub cx, ax
+    push cx
+    mov cl, 3
+    shr ax, cl
+    pop cx
+    add si, ax
+    xor ax, ax
+.l:
+    push ax
+    push bx
+    push cx
+    push dx
+    call OSAPI_VIDEO            ; AX = the screen's width
+    mov di, ax
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    sub di, ax                  ; ...and past the right, cut to it
+    jbe .rest
+    cmp cx, di
+    jbe .r
+    mov cx, di
+.r:
+    mov di, [es:RRW_PSTEP]
+    or di, 4000h                ; (DI bit 14: a region WALKED, SPEC.md 5.4.3.6)
+    call OSAPI_GFX_BLITP
+    jc .x
+    jmp short .rest
+.mono:
+    push ax
+    mov ax, (CBLACK << 8) | CWHITE ; a set bit white, a clear one black
+    call OSAPI_GFX_BLIT1_PEN
+    pop ax
+    call OSAPI_GFX_BLIT1
+    jc .x
+.rest:
+    mov ax, [rr_wx]             ; the content right of the picture...
+    mov cx, ax
+    add ax, [es:RRW_W]
+    add cx, [rr_ww]
+    dec cx
+    mov bx, [rr_wy]
+    mov dx, bx
+    add dx, [rr_wh]
+    dec dx
+    call rr_tfill
+    mov ax, [rr_wx]             ; ...and under it
+    mov cx, [es:RRW_W]
+    cmp cx, [rr_ww]
+    jbe .u
+    mov cx, [rr_ww]
+.u:
+    add cx, ax
+    dec cx
+    add bx, [es:RRW_H]
+    call rr_tfill
+    clc
+.x:
+    ret
+
+; rr_tfill - AX, BX, CX, DX = x1, y1, x2, y2 (inclusive) filled black;
+; nothing when the rect is empty. Keeps every register
+rr_tfill:
+    cmp cx, ax
+    jl .x
+    cmp dx, bx
+    jl .x
+    push ax
+    mov al, CBLACK
+    call OSAPI_SET_COLOR
+    pop ax
+    call OSAPI_GFX_FILL
+.x:
+    ret
+
+; rr_tface - SI = CL lines of RR_TXTW cells, white on black from the
+; content's (8, 8), 12 rows apart, every other pixel of the content one fill:
+; the About text, and the face with no picture. Clobbers all but DS, ES
+rr_tface:
+    mov bx, [rr_wy]             ; BX = the first row not yet drawn
+    mov dx, bx
+    add dx, 8                   ; DX = this line's top
+.l:
+    push cx
+    push dx
+    mov ax, [rr_wx]             ; the rows above the line
+    mov cx, ax
+    add cx, [rr_ww]
+    dec cx
+    dec dx
+    call rr_tfill
+    pop bx                      ; BX = the line's top
+    mov dx, bx
+    add dx, 7
+    mov cx, ax
+    add cx, 7
+    call rr_tfill               ; its left margin...
+    add ax, 8 + RR_TXTW * 8     ; ...its right...
+    mov cx, [rr_wx]
+    add cx, [rr_ww]
+    dec cx
+    call rr_tfill
+    push bx
+    mov cx, [rr_wx]             ; ...and its text, one opaque run
+    add cx, 8
+    mov dx, bx
+    mov ax, (CBLACK << 8) | CWHITE
+    call OSAPI_FONT_RUN
+    pop bx
+    add bx, 8
+    mov dx, bx
+    add dx, 4
+    add si, RR_TXTW + 1
+    pop cx
+    dec cl
+    jnz .l
+    mov ax, [rr_wx]             ; the rows under the last line
+    mov cx, ax
+    add cx, [rr_ww]
+    dec cx
+    mov dx, [rr_wy]
+    add dx, [rr_wh]
+    dec dx
+    jmp rr_tfill
+
+; rr_wsize - at the entry, BX = the window, ES = the kernel's: the frame that
+; makes the content the picture's size on each adapter (OSAPI_WM_PREFER),
+; its chrome what the template's frame has round its content
+rr_wsize:
+    call OSAPI_WM_GEOM          ; CX, DX = the template's content (CF = 1,
+    mov ax, [es:bx + W_W]       ; not shown yet: the size is answered anyway)
+    sub ax, cx                  ; AX = the chrome across
+    mov cx, [es:bx + W_H]
+    sub cx, dx                  ; CX = and down
+    mov dx, ax
+    add dx, RRW_WIDE
+    mov [rr_sizes], dx          ; VGA (and EGA) and Hercules TALL, the CGA
+    mov [rr_sizes + 4], dx      ; SHORT
+    mov [rr_sizes + 8], dx
+    mov dx, cx
+    add dx, RRW_TALL
+    mov [rr_sizes + 2], dx
+    mov [rr_sizes + 6], dx
+    add cx, RRW_SHORT
+    mov [rr_sizes + 10], cx
+    mov si, rr_sizes
+    call OSAPI_WM_PREFER
+    ret
+
+rr_about:                       ; the ABOUT slot (SPEC.md 12.2): the
+    mov byte [rr_abon], 1       ; system's card, os88ui's (REGULUS-SPEC
+    mov bx, [rr_win]            ; 15.11; the owner, Q143: "about card to
+    mov si, rr_ablines          ; its normal spot") - the next key, click or
+    jmp os88ui_about            ; paint takes it down (rr_onkey)
 rr_repaint:
     push ax
     push bx
@@ -203,6 +539,29 @@ rr_repaint:
     pop cx
     pop bx
     pop ax
+    ret
+
+; rr_onup - the release of a press in the content (WC_ONMOUSEUP; the press's
+; WC_ONCLICK is rr_ret): CX, DX on the screen. Inside the content it is the
+; Enter key's - the About text down, or into the game (REGULUS-SPEC 15.11)
+rr_onup:
+    push si
+    mov si, cx
+    mov di, dx
+    mov bx, [rr_win]
+    call OSAPI_WM_CONTENT       ; AX, DX = the content's origin
+    sub si, ax
+    sub di, dx
+    call OSAPI_WM_GEOM          ; CX, DX = its size
+    jc .x
+    cmp si, cx                  ; (unsigned: left of it or above it is out)
+    jae .x
+    cmp di, dx
+    jae .x
+    mov al, 13
+    call rr_onkey
+.x:
+    pop si
     ret
 
 rr_onkey:                       ; AL = the key
@@ -230,6 +589,8 @@ rr_fly:
     push di
     push bp
     push es
+    call rr_wtfree              ; THE WINDOW'S PICTURE given back first, and
+    mov byte [rr_wtno], 1       ; none read until the door is over (15.11)
     mov ax, cs                  ; who we are, for the modules' context blocks
     mov [rr_scs], ax            ; (rr_main asks again: a real-mode bracket's
     mov ax, ds                  ; copy of this region is somewhere else)
@@ -394,6 +755,13 @@ rr_fly:
     call rr_fmoff               ; the chip back, whatever the bracket did
     mov al, DSK_RAH_AUTO        ; the read-ahead the kernel's to size again
     call OSAPI_DSK_CACHE
+    mov byte [rr_wtno], 0       ; the window's picture again: a paint the
+    xor al, al                  ; door put off is made now, once (15.11)
+    xchg al, [rr_wtpend]
+    or al, al
+    jz .pp
+    call rr_repaint
+.pp:
     pop es
     pop bp
     pop di
@@ -494,15 +862,6 @@ rr_main:
     mov si, [rr_lframe]         ; ---- one FRAME: the mode's stages, a tap
     mov al, RRT_STAGE           ; after each, and the sound wherever a period
     call rr_run                 ; is owed (rr_run's rr_sndpt)
-    cmp byte [rr_vhmsg], 0      ; NEW RUN's first save written (SHL, last in
-    je .vh                      ; the frame, cleared RRDF_VHOLD): LOADING...
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_VHOLD ; off the held view, which
-    jnz .vh                     ; nothing has drawn, before the next frame
-    mov byte [rr_vhmsg], 0      ; draws it (19.7)
-    call rr_ckaf
-    xor cl, cl
-    call rr_ckmsg
-.vh:
     add word [rr_dbg + RRDB_FRAMES], 1
     adc word [rr_dbg + RRDB_FRAMES + 2], 0
     RR_TAP RRT_FRAME_END
@@ -548,13 +907,6 @@ rr_run:
     inc si
     inc si
     mov [rr_lp], si
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_VHOLD ; NEW RUN's first save owed:
-    jz .c                       ; no renderer, no VID (the view held under
-    cmp bl, RRS_V               ; LOADING..., 19.7)
-    je .nt
-    cmp bl, RRS_W2
-    je .nt
-.c:
     mov ax, [rr_inp]
     mov dx, [rr_dbg + RRDB_TICKS]
     mov cx, [rr_dbg + RRDB_FRAMES]
@@ -1050,8 +1402,11 @@ rr_video:
     mov bl, [rr_dbg + RRDB_MODE] ; CX = the mode's RRMF_VSET: VID draws its
     xor bh, bh                  ; cockpit for a mode that shows it, and
     mov cl, [rr_modeflg + bx]   ; nothing for one whose screen is the
-    and cx, RRMF_VSET           ; shell's (the door's TITLE: REGULUS-SPEC 8.1)
-    jcxz .nck
+    and cx, RRMF_VSET | RRMF_CKPT ; shell's (the door's TITLE: REGULUS-SPEC
+    jcxz .nck                   ; 8.1). A CKPT mode KEEPS a cockpit, so one
+                                ; a RETURN DOOR resumes (the HOLD, a panel)
+                                ; is given one: a VSET mode entered from it
+                                ; sets no video mode, and found none (6.3)
     push cx
     call rr_ckpose              ; THE COCKPIT: composed for the ship flown
     pop cx                      ; when the art buffer holds another (13.2.1)
@@ -1078,13 +1433,6 @@ rr_video:
     mov al, [rr_geom + RRG_MODE]
     mov [rr_dbg + RRDB_FSXM], al
     call rr_bindall             ; ...-> everyone's
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_VHOLD ; NEW RUN's first save owed:
-    jz .nh                      ; LOADING... in the view it holds (19.7),
-    mov byte [rr_vhmsg], 1      ; on page 0 after VID's SETUP
-    call rr_ckaf
-    mov cl, 0FFh
-    call rr_ckmsg
-.nh:
     clc
     ret
 .none:
@@ -2251,24 +2599,26 @@ rr_ckon:
     push ax
     mov al, FSXP_NOW            ; page 0 again: the kernel's page call is what
     call OSAPI_FSX_PAGE         ; turns page 1's decode on (3BFh), and until
-    pop ax                      ; then a write to B8000h lands on page 0
-    push ax                     ; page 1, hidden, cleared - it holds the last
-    mov ax, [rr_fsi + FSI_SEG]  ; screen it showed - and the message drawn
-    add ah, 08h                 ; on it, then shown (a Hercules shows a page
-    mov es, ax                  ; at once): one pass on the glass
-    xor di, di
-    xor ax, ax
-    mov cx, 4000h
+                                ; then a write to B8000h lands on page 0
+    mov dx, [rr_fsi + FSI_SEG]  ; page 1, 8000h on, ASKED (rr_segat): never
+    mov ax, 0800h               ; a sum, which under kern_mega's protected
+    call rr_segat               ; mode names another descriptor (6.3)
+    jc .p1x                     ; (no LDT entry: no message)
+    mov [rr_ckp1], ax           ; (rr_ckmsg: page 1)
+    mov es, ax                  ; page 1, hidden, cleared - it holds the last
+    xor di, di                  ; screen it showed - and the message drawn
+    xor ax, ax                  ; on it, then shown (a Hercules shows a page
+    mov cx, 4000h               ; at once): one pass on the glass
     cld
     rep stosw
     pop ax
     push ax
     mov byte [rr_ckmv], 1
-    mov byte [rr_ckp1], 1       ; (rr_ckmsg: page 1)
     mov cl, 0FFh
     call rr_ckmsg
     mov al, 1 | FSXP_NOW
     call OSAPI_FSX_PAGE
+.p1x:
     pop ax
     ret
 .on:
@@ -2289,7 +2639,7 @@ rr_ckoff:
     xor cl, cl
     call rr_ckmsg
     pop ax
-    mov byte [rr_ckp1], 0
+    mov word [rr_ckp1], 0
     cmp ah, RRF_1BPP
     jne .x
     mov al, FSXP_NOW            ; page 0
@@ -2355,10 +2705,10 @@ rr_ckmsg:
     add si, RR_CKMH_SZ
     jmp short .f
 .ff:
+    mov ax, [rr_ckp1]           ; (a Hercules under the composer: page 1,
+    or ax, ax                   ; 8000h on, the segment rr_ckon asked for)
+    jnz .p0
     mov ax, [rr_fsi + FSI_SEG]
-    cmp byte [rr_ckp1], 0       ; (a Hercules under the composer: page 1,
-    je .p0                      ; 8000h on - rr_ckon)
-    add ah, 08h
 .p0:
     mov es, ax
     cmp bh, RRF_PLANAR16
@@ -3640,6 +3990,7 @@ rr_sv_latch:
 rr_sv_segat:                    ; BX = a segment, CX = paragraphs -> AX: a
     mov dx, [bp - 14]           ; segment based there (REGULUS-SPEC 5.2) -
     mov ax, [bp - 12]           ; OSAPI_SEG's SEG_AT re-aiming our one window
+rr_segat:                       ; (the spine's own: DX, AX; clobbers BX CX DX)
     mov cx, [rr_pwin]           ; under kern_mega's protected mode, where a
     mov bl, SEG_AT              ; sum names another descriptor. Refused - a
     call OSAPI_SEG              ; real-mode kernel, or a real-mode bracket's
@@ -4049,7 +4400,8 @@ rr_sv_tentry:
 rr_tpl:
     dw 60, 60, 240, 72
     dw rr_title, rr_cls
-    OS88_CLASS rr_cls, 0, PAINT, rr_paint, ONKEY, rr_onkey, ABOUT, rr_about
+    OS88_CLASS rr_cls, WF_OWNBG, PAINT, rr_paint, ONKEY, rr_onkey, \
+        ONCLICK, rr_ret, ABOUT, rr_about, ONMOUSEUP, rr_onup
     OS88_MENUSET rr_menus, rr_title, rr_oncmd
         OS88_MENU rr_m_game, rr_m_items, 1
     OS88_MENUSET_END rr_menus
@@ -4058,21 +4410,42 @@ rr_m_game:  db 'Game', 0
 rr_m_fly:   db 'Fly', 0
 rr_title:   db 'Regulus Run', 0
 
+; THE WINDOW'S PICTURE's head (REGULUS-SPEC 15.11, tools/rrwintitle.py): 'RW',
+; the kind ('C' four planes, 'T' or 'S' 1bpp), 1, then these words
+RRW_SIZE    equ 4               ; the part's bytes, the head's included
+RRW_W       equ 6               ; pixels across
+RRW_H       equ 8               ; rows, 1..255
+RRW_STRIDE  equ 10              ; bytes a row (a plane's row on 'C')
+RRW_PSTEP   equ 12              ; a plane's bytes on 'C' (BLITP's DI), else 0
+RRW_HEAD    equ 16              ; ...and the bits from here
+RRW_WIDE    equ 320             ; the content the frame is sized to (rr_wsize):
+RRW_TALL    equ 192             ; the pictures' own sizes, which rrwintitle.py
+RRW_SHORT   equ 88              ; --selfcheck holds to these
+rr_sizes:   times 6 dw 0        ; OSAPI_WM_PREFER's table, filled by rr_wsize
+                                ; (in the image: the kernel reads it at use)
+
+; the text face (rr_tface): lines of RR_TXTW cells
 RR_TXTW     equ 26
-RR_TXTN     equ 4
-rr_help:
+RR_BAREN    equ 2
+rr_bare_t:                      ; the face with no picture
     db 'Regulus Run               ', 0
-    db 'Enter, or Game - Fly      ', 0
-    db 'Esc returns, S-F10 debugs ', 0
-    db 'F9 a flight, F10 the run  ', 0
-rr_about_t:
-    db 'Regulus Run               ', 0
-    db 'A space combat game for   ', 0
-    db 'os8088, in development.   ', 0
-    db 'docs/REGULUS-SPEC.md      ', 0
-%if ($ - rr_help) != 2 * RR_TXTN * (RR_TXTW + 1)
- %error "rr_help and rr_about_t are RR_TXTN lines of RR_TXTW cells each"
+    db 'Press Enter to fly        ', 0
+%if ($ - rr_bare_t) != RR_BAREN * (RR_TXTW + 1)
+ %error "rr_bare_t is lines of RR_TXTW cells each"
 %endif
+; THE ABOUT CARD's lines (os88ui.inc, OS88UI_ABPACK: end to end, each with its
+; NUL, OS88UI_ABEND after the last; the owner, Q143)
+rr_ablines:
+    db 'Regulus Run', 0
+    db 'A space combat game', 0
+    db 'for os8088', 0
+    db 0
+    db 'Contributed by Elendilon', 0
+    db OS88UI_ABEND
+%define OS88UI_ABOUT            ; the standard About card and nothing else
+%define OS88UI_NOBTN            ; (no standard button in the window)
+%define OS88UI_ABPACK
+%include "os88ui.inc"
 
 TOASTSTR rr_t_small, 'Needs kern_big or mega'
 TOASTSTR rr_t_mod, 'A game module failed'
@@ -4277,7 +4650,7 @@ rr_modetop:                     ; by mode row: its TOPIC (RRTP_*, 19.11)
  %error "rr_modetop: a byte per RRMO_*"
 %endif
 ; A row's occupants are RR_NSLOT bytes BY SLOT NUMBER (V W1 W2 M1 S X1 M2 M3
-; M4 - RR_ABI 104 took X2's out of the middle: RR_OCC fails the assembly on
+; M4 - RR_ABI 107 took X2's out of the middle: RR_OCC fails the assembly on
 ; a row of the wrong length)
 %macro RR_OCC 1
  %if ($ - %1) != RR_NSLOT
@@ -4435,6 +4808,10 @@ rr_rlist_bank:
                                                     ; any size (OP_BIG, 7.6.6)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, LO (rr_ckld)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, Hercules
+%rep RR_NWT                                         ; THE WINDOW'S PICTURE (15.11):
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; colour, mono tall, mono
+%endrep                                             ; short, read into a claim of
+                                                    ; the window's (rr_wtget)
       OS88_PART OP_ASSET, OP_ZERO, RR_TOPICS_KB     ; THE TOPIC STORE (19.11.2,
                                                     ; rrbudget: rrtopic.inc's RRK_STORE)
       OS88_PART OP_SEG, OP_ZERO, RR_CK_KB           ; THE COMPOSER'S HOME (13.2.1)
@@ -4563,8 +4940,15 @@ RRVAR rr_sslot, 1               ; ...on this slot (1..9)
 RRVAR rr_fu, 4                  ; the fence: the cells usable...
 RRVAR rr_hsi, 2                 ; ...and the record, while it walks the hold
 RRVAR rr_sav, RRSS_FILE         ; REGULUS.SAV, whole (19.7)
-RRVAR rr_ckp1, 1                ; rr_ckmsg on page 1 (a Hercules under the composer)
-RRVAR rr_vhmsg, 1               ; LOADING... stands in the view RRDF_VHOLD holds
+RRVAR rr_ckp1, 2                ; rr_ckmsg's page 1 segment, 0 page 0 (a Hercules under the composer)
+RRVAR rr_wtseg, 2               ; THE WINDOW'S PICTURE (15.11): its claim, 0 none
+RRVAR rr_wtrow, 1               ; ...the part row it holds
+RRVAR rr_wtno, 1                ; ...set through the door: no picture is read
+RRVAR rr_wtpend, 1              ; ...and a paint the door put off
+RRVAR rr_wx, 2                  ; the content box at the paint: x, y,
+RRVAR rr_wy, 2
+RRVAR rr_ww, 2                  ; ...width, height
+RRVAR rr_wh, 2
     OS88_BSS RR_BSSN
     OS88_IMAGE_END
 %if (OS88_IMAGE_SIZE + OS88_BSS_SIZE) > 65536

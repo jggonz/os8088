@@ -236,6 +236,7 @@ sc_frame:
 
 ; --- data: rrnav.py's tables and the pack, the TEXT part's labels, R3D's
 ; geometry; then the screens themselves -------------------------------------
+%define NV_GSCAN 1                 ; (21.11) the galaxy scan's tables: SCR's alone
 %include "rrnav.inc"
 %include "rrgeom.inc"
 %include "rrtext.inc"
@@ -387,7 +388,8 @@ nv_tb       equ nv_cgat + 16
 nv_nbuf     equ nv_tb + 34
 nv_dbuf     equ nv_nbuf + 10
 nv_lvb      equ nv_dbuf + 32
-nv_mblk     equ nv_lvb + 96         ; (nv_lvb: a pod's four value lines, 17.12.3)
+nv_mblk     equ nv_lvb + RRT_LIVEMAX ; (nv_lvb: a pod's four value lines, 17.12.3;
+                                    ; a ship's six, 19.11.4: 128)
 nv_zero     equ nv_mblk + 128
 nv_lmask    equ nv_zero + 90
 nv_ppid     equ nv_ppic + 1
@@ -430,7 +432,8 @@ nv_gi       equ nv_gmask + 1        ; db, db, db: loops' nodes
 nv_gj       equ nv_gi + 1
 nv_gb       equ nv_gj + 1
 nv_gpt      equ nv_gb + 1           ; db the info lines' pitch
-nv_gqh      equ nv_gpt + 1          ; db, db: the queue's head and tail
+nv_greach   equ nv_gpt + 1          ; db the scanner's reach, lanes (21.11)
+nv_gqh      equ nv_greach + 1       ; db, db: the queue's head and tail
 nv_gox      equ nv_gqh + 2          ; dw, dw: the map's corner
 nv_goy      equ nv_gox + 2
 nv_gw       equ nv_goy + 2          ; dw a line's bytes
@@ -452,7 +455,8 @@ nv_gdat     equ nv_gerr + 2         ; 32: the hops from here
 nv_gdist    equ nv_gdat + 32        ; 32: ...from the selection
 nv_gq       equ nv_gdist + 32       ; 32: the queue; the candidates
 nv_gtb      equ nv_gq + 32          ; 64: a line being made
-nv_xdst     equ nv_gtb + 64         ; db THE EXPANDER's gate: its node, 0FFh
+nv_gsv      equ nv_gtb + 64         ; 11: THE SCAN's values (21.11, rrgal.scan_values)
+nv_xdst     equ nv_gsv + 11         ; db THE EXPANDER's gate: its node, 0FFh
 nv_xsec     equ nv_xdst + 1         ; dw ...its lane's transit
 nv_xdn      equ nv_xsec + 2         ; 9: ...its name
 ; THE COMPACT SCAN (17.12, the cockpit's part 2)
@@ -478,6 +482,9 @@ nv_podk     equ nv_wkind + 1        ; db the thing kind a scan shows (17.12.5)
 nv_rsu      equ nv_podk + 1         ; dw nv_rngz's range in su
 nv_fbm      equ nv_rsu + 2          ; dw 256 + the salvage bonus (nv_flive)
 nv_fsc      equ nv_fbm + 2          ; dw the SCRAP to expect (nv_flive)
-nv_brloss   equ nv_fsc + 2          ; dw the section a breach lost: item, count
+nv_fseg     equ nv_fsc + 2          ; dw the flow's segment (nv_fat: SCENE, or
+                                    ; MODELS for the map's short scan)
+nv_msy      equ nv_fseg + 2         ; dw the map's short scan: its next line's row
+nv_brloss   equ nv_msy + 2          ; dw the section a breach lost: item, count
 SC_BSS      equ nv_brloss + 2 - rr_image_end
     RR_MODULE_END SC_BSS

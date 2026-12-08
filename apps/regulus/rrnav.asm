@@ -209,25 +209,48 @@ nv_reinit:
     loop .h
     xor bx, bx
 .hl:
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_CONT  ; CONTINUE (RR_ABI 104,
+    jz .hp                      ; 18.22.1; rrnav.nav_resume): where the last
+    mov bl, [RRST_RUN + RRRN_PLACE] ; save was made - its HERE when that is a
+    cmp bl, [SY + 3]            ; POI of the record, at the POI's own place;
+    jb .hp                      ; else OPEN SPACE at its P, nothing pinned
+    mov byte [NV + NVB_HERE], 0FFh
+    mov si, RRST_RUN + RRRN_PLACE + 2
+    mov cl, 0FFh
+    jmp short .pc
+.hp:
     call nv_poi
     mov [NV + NVB_HERE], bl
     mov ax, [si]                ; P = P0 = Ps = its place
-    mov [NV + NVB_P], ax
-    mov [NV + NVB_P0], ax
-    mov [NV + NVB_PS], ax
+    mov [NP_U], ax
     mov ax, [si + 2]
-    mov [NV + NVB_P + 2], ax
-    mov [NV + NVB_P0 + 2], ax
-    mov [NV + NVB_PS + 2], ax
+    mov [NP_U + 2], ax
     mov al, [si + 4]
     cbw
     mov cl, NV_ZSH
     shl ax, cl
-    mov [NV + NVB_P + 4], ax
-    mov [NV + NVB_P0 + 4], ax
-    mov [NV + NVB_PS + 4], ax
+    mov [NP_U + 4], ax
+    mov cl, 0FFh                ; (a local POI: nothing pinned; a body - a
+    mov al, [si + 5]            ; CONTINUE's - pinned and near: nav_init)
+    call nv_class
+    jnz .pl
+    mov cl, bl
+.pl:
+    mov si, NP_U
+.pc:
+    xor bx, bx
+.pw:
+    mov ax, [bx + si]
+    mov [NV + NVB_P + bx], ax
+    mov [NV + NVB_P0 + bx], ax
+    mov [NV + NVB_PS + bx], ax
+    inc bx
+    inc bx
+    cmp bx, 6
+    jb .pw
+    push cx
     call nv_tanks               ; (F1) a run's: the tanks count
-    mov al, 0FFh                ; (a local POI: nothing pinned)
+    pop ax
     call nv_bstart
     call nv_bfinish
     ret
@@ -1309,6 +1332,7 @@ nv_tick:
     test byte [NV + NVB_FLAGS], NVF_START
     jz .m
     and byte [NV + NVB_FLAGS], ~NVF_START & 0FFh
+    call nv_lfirst              ; (RR_SIMVER 45) the local object HERE's
     call nv_dirs
     mov bl, [SY + 6]            ; the light
     mov al, [NV + NVB_HERE]
@@ -1806,26 +1830,7 @@ nv_launch:
     call nv_rebase              ; (the nose kept when the two coincide)
 .nb:
     pop si
-    mov al, [si + 5]            ; THE LOCAL OBJECT: the station (local_object)
-    mov [FS_lkind], al
-    mov bl, al
-    mov al, [si + 8]
-    call nv_lmdl
-    mov [FS_lmodel], al
-    sub al, NV_MBUMP0
-    jb .kb
-    cbw
-    xchg ax, bx
-    shl bx, 1
-    mov ax, [es:nv_mbump + bx]
-    jmp short .bp
-.kb:
-    xor bh, bh
-    shl bx, 1
-    mov ax, [es:nv_lbump + bx]
-.bp:
-    mov [FS_lbump], ax
-    call nv_lface
+    call nv_lobj                ; THE LOCAL OBJECT: the station (local_object)
     xor ax, ax                  ; LAUNCH_HU dead BEHIND: (0, 0, -LAUNCH_HU)
     mov [FS_L], ax
     mov [FS_L + 2], ax
@@ -2062,6 +2067,8 @@ nv_depart:
     add bx, FSB_SIZE
     cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
     jb .b
+nv_lnone:                       ; (and nv_lfirst's: no local object)
+    xor ax, ax
     mov di, FS_lkind            ; lkind, lmodel, L, lbump, lrange: 15 bytes
     mov cx, FS_lrange + 2 - FS_lkind
     push es
@@ -2074,6 +2081,48 @@ nv_depart:
     mov [FS_lfc], ax
     mov [FS_lfs], ax
     ret
+
+; nv_lobj - SI -> a CL_LOCAL POI: FLT's LOCAL OBJECT is its (rrnav.
+; local_object's kind, model, bump and facing; L and the range the caller's).
+; A PROP's bump is its MODEL's, the drawn size (rrsim.local_bump, RR_SIMVER
+; 13). Clobbers AX BX
+nv_lobj:
+    mov al, [si + 5]
+    mov [FS_lkind], al
+    mov bl, al
+    mov al, [si + 8]
+    call nv_lmdl
+    mov [FS_lmodel], al
+    sub al, NV_MBUMP0
+    jb .kb
+    cbw
+    xchg ax, bx
+    shl bx, 1
+    mov ax, [es:nv_mbump + bx]
+    jmp short .bp
+.kb:
+    xor bh, bh
+    shl bx, 1
+    mov ax, [es:nv_lbump + bx]
+.bp:
+    mov [FS_lbump], ax
+    jmp short nv_lface
+
+; nv_lfirst - A SYSTEM FLIGHT'S FIRST TICK (RR_SIMVER 45, REGULUS-SPEC
+; 18.22.1; rrnav.first_local): the local object is HERE's - a CL_LOCAL POI's
+; (nv_lobj: FLT's setup put a station ARRIVE_HU ahead whatever HERE is), none
+; at a body or in open space (a CONTINUE resumes anywhere). Clobbers AX BX CX
+; SI DI
+nv_lfirst:
+    mov bl, [NV + NVB_HERE]
+    cmp bl, 0FFh
+    je nv_lnone
+    xor bh, bh
+    call nv_poi
+    mov al, [si + 5]
+    call nv_class
+    jz nv_lnone
+    jmp short nv_lobj
 
 ; nv_lface - SI -> the local object's POI: FS_lfc, FS_lfs = its FACING
 ; (rrnav.local_facing, RR_SIMVER 19, REGULUS-SPEC 18.23): a GATE of a
@@ -2143,24 +2192,7 @@ nv_t_jump:
     call nv_class
     mov byte [NV + NVB_GRACE], 0    ; an ARRIVAL earns no grace (RR_SIMVER 14)
     jz nv_dropout
-    mov [FS_lkind], al          ; a CL_LOCAL destination: the local object
-    mov bl, al                  ; ARRIVE_HU dead ahead (local_object)
-    mov al, [si + 8]
-    call nv_lmdl
-    mov [FS_lmodel], al
-    sub al, NV_MBUMP0           ; a PROP: its MODEL's bump, the drawn size
-    jb .kb                      ; (rrsim.local_bump, RR_SIMVER 13)
-    cbw
-    xchg ax, bx
-    shl bx, 1
-    mov ax, [es:nv_mbump + bx]
-    jmp short .bp
-.kb:
-    shl bx, 1
-    mov ax, [es:nv_lbump + bx]
-.bp:
-    mov [FS_lbump], ax
-    call nv_lface               ; (SI -> the POI still: RR_SIMVER 19)
+    call nv_lobj                ; a CL_LOCAL destination: the local object
     xor ax, ax                  ; ARRIVE_HU along the LINE, in the player's
     mov [FS_L], ax              ; frame (N6: where the jump showed it - the
     mov [FS_L + 2], ax          ; nose is within a step of the line); no
@@ -4491,8 +4523,8 @@ nv_ladder:  NV_LADDER           ; THE LADDERS (19.9.4, rrnav.ladder_bytes)
 %include "rrtexteq.inc"         ; (the TEXT part's kinds: the hail's - 17.21)
 NV_PNAMES                       ; (rrnav.inc: the pilots' names, 21.2)
 NV_PILOTS                       ; (...and who flies an interceptor)
-%if G_CEN + 4 * RG_GSECTORS > GW + 512
- %error "rrgalg: the sectors' centres pass run_work"
+%if G_OTH + 6 > GW + 512
+ %error "rrgalg: the node roll's list passes run_work"
 %endif
 
 nv_rep      equ rr_image_end

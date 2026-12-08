@@ -49,9 +49,7 @@ G_P         equ GW + 460        ; 4 x (dw x, dw y): the points of a test
 G_EX        equ GW + 476        ; dw |Ex|
 G_AX        equ GW + 478        ; dw b - a, x and y
 G_AY        equ GW + 480
-G_CEN       equ GW + 482        ; RG_GSECTORS x (dw x, dw y): the sectors'
-                                ; centres (six since GALVER 2, REGULUS-SPEC 21;
-                                ; rrnav.asm checks them inside run_work)
+G_OTH       equ GW + 482        ; 6 db: the node roll's other factions (GALVER 3)
 %if G_AY + 2 > GW + 512
  %error "rrgalg: the work area passes run_work"
 %endif
@@ -79,7 +77,7 @@ rg_newrun:
     mov cl, [G_HOME]
     mov [RN + RRRN_NODE], cl
     mov byte [RN + RRRN_FROM], 0FFh
-    mov byte [RN + RRRN_FLAGS], RRRNF_ALIVE
+    mov byte [RN + RRRN_FLAGS], RRRNF_ALIVE | RRRNF_SAVE | RRRNF_FRESH
     mov ax, 1                   ; home visited: 1 << home, 32 bits
     xor dx, dx
     xor ch, ch
@@ -234,8 +232,40 @@ rg_node:
     push ax
     mov dl, [G_I]
     call g_rec
-    mov dx, [si + 2]            ; DL = tier | sector << 4, DH = the faction
-    and dl, 15
+    mov dx, [si + 2]            ; DL = tier | the second << 4, DH = the
+    mov al, dl                  ; primary | the first << 3 | the fuel roll
+    mov cl, 4                   ; << 6 (GALVER 3)
+    shr al, cl
+    mov [RG_S2], al             ; the context's secondaries
+    mov al, dh
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    and al, 7
+    mov [RG_S1], al
+    and dl, 7                   ; the tier
+    mov al, dh                  ; THE FUEL ODDS: rg_fodds[(tier >> 1) +
+    and dh, 7                   ; rg_ffac[primary] + the roll - 1, 0..7]
+    rol al, 1
+    rol al, 1
+    and al, 3
+    dec ax
+    mov bl, dh
+    xor bh, bh
+    add al, [es:rg_ffac + bx]
+    mov bl, dl
+    shr bl, 1
+    add al, bl
+    jge .fz0
+    xor al, al
+.fz0:
+    cmp al, 7
+    jle .fz1
+    mov al, 7
+.fz1:
+    mov bl, al
+    mov al, [es:rg_fodds + bx]
+    mov [RG_FODD], al
     pop ax
     mov byte [RG_CTX], 1
     jmp rg_genc
@@ -250,7 +280,7 @@ rg_runok:
     jne .no
     cmp word [RN + RRRN_VER], RG_GALVER | (RG_GENVER << 8)
     jne .no
-    cmp word [RN + RRRN_FLAGS], RRRNF_ALIVE
+    cmp word [RN + RRRN_FLAGS], RRRNF_ALIVE | RRRNF_SAVE | RRRNF_FRESH
     jne .no
     mov dl, [RN + RRRN_GAL + 1]
     cmp [RN + RRRN_NODE], dl
@@ -274,7 +304,7 @@ rg_runok:
     mov dl, [RN + RRRN_GAL + 1]
     call g_rec
     mov ax, [si + 2]
-    and al, 15
+    and ax, 0707h                       ; tier | sec2<<4, primary | sec1<<3 | roll<<6
     cmp [SY + 13], ax
     pop ax
     jne .no
@@ -289,10 +319,19 @@ rg_runok:
 ; the cache zeroed past the saved part, the galaxy of run_gseed into it,
 ; run_gal written, a node past the galaxy's count held to home (the fence's
 ; other half); then the node's system into RRST_SYS - unless the TICK after
-; INIT finds it there. Clobbers everything but DS, ES, BP
+; INIT finds it there. Unmade, too (RR_ABI 104): NEW RUN's two flags cleared
+; (never resumed) and the system's pods all OUT (rrship.pods_out - none
+; stands yet). Clobbers everything but DS, ES, BP
 rg_cont:
     cmp byte [RN + RRRN_GAL], 0
     jne .made
+    and byte [RN + RRRN_FLAGS], ~(RRRNF_SAVE | RRRNF_FRESH) & 0FFh
+    mov di, RN + RRRN_PODS + 1
+    mov cx, RRPOD_N
+.po:
+    and byte [di], ~RRPODF_IN & 0FFh
+    add di, RRPOD_ENT
+    loop .po
     xor ax, ax
     mov di, RN + RRRN_NODES
     mov cx, (RRRN_LANE - RRRN_NODES) / 2
@@ -325,7 +364,7 @@ rg_cont:
     jne .gen
     call g_rec
     mov ax, [si + 2]
-    and al, 15
+    and ax, 0707h
     cmp [SY + 13], ax
     jne .gen
     ret
@@ -488,7 +527,7 @@ rg_galaxy:
     jmp g_fin
 
 ; g_att - one attempt (rrgal._galaxy_attempt): the cells, the nodes, Prim's
-; tree, the extra lanes, the sectors' centres
+; tree, the extra lanes
 g_att:
     xor ax, ax                  ; the node records zeroed
     mov di, GN
@@ -674,7 +713,7 @@ g_att:
 .band:
     cmp word [G_LO], RG_GLANE2
     jbe .bh
-    jmp .sec
+    ret                         ; (GALVER 3: no sectors' centres)
 .bh:
     mov word [G_HI], RG_GLANE2
 .try:
@@ -825,21 +864,6 @@ g_att:
     inc ax
     mov [G_LO], ax
     jmp .band
-.sec:                           ; the sectors' centres: (range(256),
-    xor bx, bx                  ; range(128)) four times
-.e1:
-    push bx
-    call rg_draw
-    pop bx
-    mov [G_CEN + bx], ax
-    push bx
-    RG_RNG 128
-    pop bx
-    mov [G_CEN + bx + 2], ax
-    add bx, 4
-    cmp bx, 4 * RG_GSECTORS
-    jb .e1
-    ret
 
 ; g_addl - AL = a, AH = b: the lane (a, b) appended, their lanes counted.
 ; Clobbers BX
@@ -1211,46 +1235,96 @@ g_fin:
     jb .f7
     ret
 .f7:
-    call g_rec
-    mov ax, 0FFFFh              ; the nearest centre
-    mov [G_S], ax
-    mov [G_S + 2], ax
-    xor bx, bx
-.g1:
-    mov al, [si]
-    xor ah, ah
-    sub ax, [G_CEN + bx]
-    imul ax
-    mov di, ax
-    mov cx, dx
-    mov al, [si + 1]
-    xor ah, ah
-    sub ax, [G_CEN + bx + 2]
-    imul ax
-    add ax, di
-    adc dx, cx
-    cmp dx, [G_S + 2]
-    ja .g2
-    jb .g1b
-    cmp ax, [G_S]
-    jae .g2
-.g1b:
-    mov [G_S], ax
-    mov [G_S + 2], dx
-    mov [G_K], bl
-.g2:
-    add bx, 4
-    cmp bx, 4 * RG_GSECTORS
-    jb .g1
-    mov bl, [G_K]               ; (4 k: the sector is k)
-    shr bl, 1
-    shr bl, 1
+    call g_rec                  ; THE NODE'S ROLL (GALVER 3, rrgal.node_roll):
+    push si                     ; Stream(mix(gseed, node) ^ RG_NSALT), six
+    mov bl, dl                  ; draws
     xor bh, bh
-    mov al, bl
+    mov ax, [RN + RRRN_GSEED]
+    call g_mix
+    xor ax, RG_NSALT
+    mov [RG_SEED], ax
+    RG_RNG 6                    ; the PRIMARY: 1 + range(6)
+    inc ax
+    mov [G_K], al
+    xor bx, bx                  ; the others, in id order
+    mov cl, 1
+.o1:
+    cmp cl, al
+    je .o2
+    mov [G_OTH + bx], cl
+    inc bx
+.o2:
+    inc cl
+    cmp cl, 6
+    jbe .o1
+    RG_RNG 8                    ; how many secondaries
+    mov bx, ax
+    mov al, [es:rg_nsec + bx]
+    mov [G_M], al
+    RG_RNG 5                    ; the first: of the five others
+    mov bx, ax
+    mov dl, [G_OTH + bx]
+.o3:                            ; (it leaves the list)
+    mov al, [G_OTH + bx + 1]
+    mov [G_OTH + bx], al
+    inc bx
+    cmp bx, 4
+    jb .o3
+    mov [G_J], dl
+    RG_RNG 4                    ; the second: of the four left
+    mov bx, ax
+    mov dl, [G_OTH + bx]
+    cmp byte [G_M], 2
+    je .o4
+    xor dl, dl                  ; (one or none: no second)
+    cmp byte [G_M], 1
+    je .o4
+    mov byte [G_J], 0           ; (none: no first)
+.o4:
+    pop si
+    push si
     mov cl, 4
+    shl dl, cl
+    push dx
+    RG_RNG 16                   ; the TIER's roll on the column
+    mov bx, ax
+    mov al, [es:rg_tdelta + bx]
+    mov ah, [si + 2]            ; (the column, g_att's)
+    cmp ah, RG_TNOUP
+    ja .t1
+    or al, al
+    jle .t1
+    xor al, al                  ; never up near home
+.t1:
+    cmp ah, RG_TNODN
+    jb .t2
+    or al, al
+    jge .t2
+    xor al, al                  ; never down near Regulus
+.t2:
+    add al, ah
+    jge .t3
+    xor al, al
+.t3:
+    cmp al, RG_NTIER - 1
+    jle .t4
+    mov al, RG_NTIER - 1
+.t4:
+    pop dx
+    or dl, al                   ; tier | the second << 4
+    pop si
+    mov [si + 2], dl
+    push si
+    RG_RNG 4                    ; the FUEL roll
+    pop si
+    mov cl, 6
     shl al, cl
-    or [si + 2], al
-    mov al, [es:rg_secfac + bx]
+    or al, [G_K]
+    mov ah, [G_J]
+    shl ah, 1
+    shl ah, 1
+    shl ah, 1
+    or al, ah                   ; primary | the first << 3 | the roll << 6
     mov [si + 3], al
     mov al, [G_I]               ; the name
     cmp al, [G_REG]

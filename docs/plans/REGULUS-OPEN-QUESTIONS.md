@@ -294,6 +294,14 @@ These change what gets built next. The rest can wait for the play test.
 - **Q31 LEAVE saves every time** you launch from a station (a floppy
   write each time). Keep, or save only when something changed? (SPEC
   19.18.6.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104): *"Keep
+    the save - its a 'you left a thing' interaction point that makes sense
+    to the user. However, it does mean we can take out the 'run started'
+    save - because they have to exit the station on a run start, and that
+    saves."* LEAVE keeps its save; NEW RUN writes nothing at its start (its
+    set-up only, docked) and the launch's save is the run's first, the one
+    that writes the slot (SPEC 18.22.1). Every path a new run takes docks
+    first - the home always has a station - so none skips it.
 - **Q32 Launching clears the utilities' cooldowns** (MANTLE ready again
   after a dock). Keep? (SPEC 19.18.6.)
 - **Q33 Should the station hail you again after a launch** (its name and
@@ -301,6 +309,15 @@ These change what gets built next. The rest can wait for the play test.
 - **Q34 CONTINUE resumes where the save says** - docked if it was saved
   docked, in flight if saved in flight. Or always docked? (SPEC 19.18.6;
   the diary, *The dock*.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104): *"they
+    should be at the same system coords they saved at (though exact
+    position inside the area doesn't matter). I kept getting shunted to
+    'Anchor' - not every system needs an 'Anchor' and that is a free
+    teleport we don't want to give them."* Every save keeps NAV's HERE and
+    P (`run_place`); CONTINUE resumes at that POI, or in open space at that
+    P, docked if saved docked (SPEC 18.22.1). The shunt was NAV putting
+    every CONTINUE at the system's first station, and ANCHOR is only one of
+    the sixteen words a station's name is made of.
 - **Q35 Starter credits by background or by class?** Today 500 for every
   start. Recommended: by background (the class is already the trade-off).
   (SHIPS Q1.)
@@ -319,6 +336,11 @@ These change what gets built next. The rest can wait for the play test.
 - **Q85 The stations' run records keep 12 stations** (24 bytes); the
   thirteenth drops the oldest, which then has its stock back and would
   hail again. Enough? (SPEC 19.18.10.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104): *"Lets
+    double to 24, or if its only a few bytes, 36 since we're going to have
+    to add a good chunk of things (like comets, rock fields, etc)."* **36**
+    (72 bytes, 48 more): the save's slot record had the room, so the file
+    did not grow (SPEC 19.18.10's amendment).
 - **Q86 REFUEL's page steps**: a lane of jump fuel, 5 units of subspace a
   Left / Right, F fills both, and it opens filled (Enter at once is the old
   REFUEL ALL). Keep? (SPEC 19.18.10.)
@@ -419,6 +441,17 @@ These change what gets built next. The rest can wait for the play test.
 - **Q63 The demo inside the title's view**: recorded as an option "we may
   do or not". Still wanted? (SPEC 15.9.4.)
 
+- **Q115 A NEW RUN quit before its first launch is not saved** (2026-12-08,
+  `RR_ABI` 104): the run's first save is LEAVE's, so a player who quits
+  the game from the home station never wrote the slot - it shows what it
+  held (EMPTY, or the last run's end) and the pilot's choices are gone.
+  As built (the owner's rule: the launch saves), or save on quit too?
+  (SPEC 18.22.1.)
+- **Q116 A save in a LANE resumes at the gate it was entered from**, in the
+  system left (the run's node: the lane is not crossed until its arrival,
+  18.22). As built, or at the far gate of the system it was bound for?
+  (SPEC 18.22.1.)
+
 ## Factions and pilots (2026-12-08, `RR_ABI` 98)
 
 The factions plan's twelve questions are answered (its section 7). Open
@@ -441,7 +474,7 @@ from building it:
 - **Q65 The breach note cannot say what was lost**: the message line has
   20 cells, so it reads `HULL BREACH`; the HOLD tab shows the `DMG` cell.
   A second note, or fine? (SPEC 19.5.1.)
-  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 103): *"Flash
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 106): *"Flash
     breach, then flash what was lost longer?"* `HULL BREACH` for 40 ticks,
     then `4 ORE LOST` (or `EMPTY SECTION LOST`, `2 SECTIONS LOST`) for 220
     (SPEC 19.5.2). The lengths are Q120.
@@ -451,12 +484,42 @@ from building it:
   missile warning still covers both (a loss that runs out under it is not
   seen). Longer, shorter, or should the loss wait for the warning to go?
   (SPEC 19.5.2, 13.3.5.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"Do 1s for hull
+    breach, 4s for the cargo lost. That is plenty of time to read it. And
+    other messages may come in anyway - if they are losing cargo, they are
+    in a fight."* `rrnav.NOTE_BREACH_T` 36 ticks, `NOTE_LOST_T` 146 (36.41
+    a second, `rrnav.TICK_HZ`).
 - **Q66 A pod does not come back** when you return to its area (its loot
   record survives for Phase 5's dead drops). Recommended: as built. (SHIPS
   Q7; SPEC 19.10.1.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104, `RR_SIMVER`
+    45): *"Can we easily persist it just while they are in the current
+    system? Aka, one list of pods, limited total count?"* One list of six
+    pods for the current system, saved, cleared by a lane, the oldest
+    dropped: each the POI it lies at and the thing's own bytes, so a pod
+    left at an area is PUT BACK when the ship returns and is scanned and
+    taken as a fresh one (SPEC 19.10.5). Pods in open space are not listed
+    (Q114).
 - **Q67 Breach thresholds**: a section lost below 2/3 and 1/3 of the hull,
   empty or not. Built as recommended (the alternative: only filled cells).
   (SHIPS Q3; SPEC 19.5.1.)
+- **Q111 An eject's loot records outlive its listed pod.** A pod's
+  stacks are loot records (16 in a run, 15 groups); when its list entry is
+  dropped (a seventh pod, a lane) the records stay LIVE and unreachable -
+  19.10.1's "dead drops" for Phase 5 - so a run that ejects and leaves
+  enough pods meets NO LOOT RECORD FREE. Free them when the entry goes
+  (recommended, until the dead drops have a design), or as built? (SPEC
+  19.10.5.)
+- **Q112 Six pods a system**, the oldest dropped by a seventh. Enough, or
+  more (5 bytes each, the slot record has 52 to spare)? (SPEC 19.10.5.)
+- **Q113 Two pods put back in one area lie together**, 60 m behind the
+  ship: the pick-up takes one, and the second waits until the ship has
+  left both and come back in (one answer a pod a visit). Spread them
+  (FLT bytes: its slot has 15 left), or as built? (SPEC 19.10.5.)
+- **Q114 A pod in OPEN SPACE is not listed** (an interception's drop, an
+  abort): no jump goes back to a point that is no POI, so it is lost when
+  you jump away, as before. Most kills happen there. List it under the
+  nearest POI instead, or as built? (SPEC 19.10.5.)
 
 ## Earning credits (2026-12-08, `RR_ABI` 95 and 96)
 
@@ -579,6 +642,10 @@ from building it:
   oldest record - a station then re-stocks its jump fuel and hails again,
   or a wreck can be worked again. A bigger table (a save version), a
   separate one, or as built? (SPEC 12.10.10, 19.18.10.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08, with Q85; `RR_ABI`
+    104): *"Lets double to 24, or if its only a few bytes, 36 since we're
+    going to have to add a good chunk of things (like comets, rock fields,
+    etc)."* The shared table is 36 records (REGULUS.SAV v7).
 - **Q105 ROCK** (item 9, `RCK`): mass 2, stack 10, value 5 (3 CR a unit at a
   station; SCRAP is 8, ORE 30); ORE's icon, no yard's rate. A different
   name or icon, a better price, a buyer that pays more (a refinery, as a
@@ -594,6 +661,38 @@ from building it:
   wreck. Should a field beat a BODY that is HERE (a planet, a sun, a
   nebula) and give way only to a station-like local object? (SPEC
   17.12.5.)
+## The windowed title (2026-12-08, REGULUS-SPEC 15.11)
+
+- **Q140 Which picture?** Three compositions are built and kept: A "the
+  limb" (the CORSAIR over a blue planet's limb - wired in), B "the station"
+  (the station against a violet nebula), C "the giant" (a ringed gas
+  giant's crescent, the name at the left). `COMPOSITION` at the top of
+  `tools/rrwintitle.py` is the one constant; `--png DIR --all` draws all
+  three for every adapter. A, B or C - or a scene of your own to describe?
+  - **ANSWERED** (the owner, 2026-12-08): A stays.
+- **Q141 Colour costs 30KB while the window is up** (the four planes; Hercules
+  7.7KB, CGA 3.5KB), never during play. Acceptable, or a smaller colour
+  picture (and a black border round it), or the mono TALL picture on VGA
+  too (~2KB on the disk less, 23KB less in the window)?
+  - **ANSWERED** (the owner, 2026-12-08): colour stays - *"the VGA color
+    picture will be an option to drop"* if space runs out later (SPEC
+    15.11.5.1 records it).
+- **Q142 The return costs a read**: the picture is given back at every door
+  and read again when the window comes back - about 1.2 s on the 5150
+  (1.7 s on the XT's VGA) of the window's black ground before it shows.
+  Keep it (no memory held during play), or hold it across the bracket on a
+  machine whose heap has room?
+  - **ANSWERED** (the owner, 2026-12-08): keep it - no holding the
+    picture across the game.
+- **Q143 The About text** stays the package's own white-on-black page of
+  five lines (the keys among them). The system's About CARD (`os88ui_about`,
+  SPEC.md 12.2, Bounce's) would centre a framed card over the picture
+  instead, for about 300 bytes of shared code in the spine. Move to the card?
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"Yes, about card to
+    its normal spot. 'Contributed by Elendilon'"*. The spine +142 bytes
+    net (no bytes came back: the card is shared code the spine did not
+    carry; SPEC 15.11.5.1).
+
 ## Memory and disk
 
 - **Q68 The whole game on one 360KB disk** is the goal (decided); it is
@@ -603,7 +702,7 @@ from building it:
 - **Q69 Retire slot X2** (REC, never built; 1KB)? It renumbers slots M2-M4
   in every tool and the debug block for one kilobyte. The study recommends
   retiring it; the module-cache wave left it. (SPEC 2; the study's item 6.)
-  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 104): *"unused
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 107): *"unused
     1kb is 1kb back - so worth doing."* Retired: M2, M3 and M4 keep their
     names and are slots 6, 7 and 8; the launch claim 367 -> 366KB (SPEC 2).
 - **Q70 Does `REGULUS.O88` join the shipped image set** (`$(SHIPIMGS)`),
@@ -618,6 +717,12 @@ from building it:
   245KB package against their cluster budgets), in the Setup catalog or in
   the release zip's inventory. Which of them, and when - at the
   integration merge? (SPEC 10; CLAUDE.md, *Keep the installer current*.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"We won't merge till
+    its ready so you can fill these in. everything floppies: No, this is
+    going to be 350ishk on its own. We can fill in the manual when we get
+    closer to release."* In the release zip's inventory (`mkzip.py`) and
+    so in every Setup disk's catalog; NOT on the everything floppies.
+    **Still owed**: the Install manual's entry, nearer the release.
 
 ## Tests, performance and hardware
 
@@ -653,7 +758,15 @@ from building it:
   REGULUS-PLAN *Owed*.)
 - **Q80 kern_mega's session**: Phases 2-4a never run in a protected-mode
   bracket, STN's screens never on kern_mega. Before the merge, or now?
-  (REGULUS-PLAN *Owed*.)
+  (REGULUS-PLAN *Owed*.) *Run 2026-12-08 (SPEC 6.3, diary): on Bochs, the
+  whole `regulusmega` session - flight, SYSTEM, the jump, the HOLD and a
+  STATION (STN in M4) through return doors, NEW RUN, a lane, the deferred
+  saves - passes in a real-mode bracket AND in a protected-mode one (a test
+  build), no fault. Two spine fixes, 0 `.text` bytes: a Hercules page-1
+  sum and the cockpit lost after a return door (Q130). No `PKG_MEGA` arm
+  is needed. Still owed: Phases 2-4a on 86Box's mr286 (CGA, Hercules, EGA:
+  Bochs is a VGA and a 386), a 286 with 640KB alone, and the
+  protected-mode Hercules message itself.*
 - **Q81 The test rule**: agents run no soak they did not just write; soaks
   find regressions, fixed every few rounds (your rule). Which rounds -
   after the New Run screens, or a fixed count? (REGULUS-PLAN 16.1.)
@@ -663,6 +776,20 @@ from building it:
 - **Q83 The memorial**: META's award is a `CROWNS +n` line on RESULT; the
   stub META screen G-S12 asked for is not built. Fold it into the Crown
   Store redesign? (SPEC 18.22, 19.15.)
+- **Q130 A return door into a CKPT mode drew no cockpit** (found on
+  kern_mega's row, true on every kernel): the HOLD resumed by a return door
+  had its video set with no cockpit, and `I` to SYSTEM sets none after a
+  CKPT mode, so the view stood in black. Fixed (the door's mode set treats
+  `RRMF_CKPT` as `RRMF_VSET`; `regulusmega` 9 checks it). Was any kern_big
+  run seeing it - is there a return door into the HOLD or a panel there
+  outside a test's `RRMB_EVICT`? (SPEC 6.3.)
+- **Q131 Rule 3 and FLT's `cs:` reads**: rule 3 says no `cs:` read or
+  write anywhere, and FLT reads 13 times through CS (`rr_eutil`, `fl_nuv`,
+  `fl_n6`, `fl_jcap`, `fl_ssrc`, its geometry), `rrfuel.inc` twice (in NAV
+  and SCR). They are legal on kern_mega - a module's code selector is a
+  readable one (9Ah) over the module's image - and ran in both brackets.
+  Amend rule 3 to "no write through CS; a read of the module's own image
+  is legal", or take them out? (SPEC 3.)
 
 ---
 
@@ -673,3 +800,12 @@ flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 (Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 5
 (Q64-Q67, Q120; Q65 answered); memory and disk 4 (Q68-Q70, Q121; Q69, Q70 answered); tests, performance and hardware
 13 (Q71-Q83); earning credits, scans and stations 21 (Q87-Q107; Q89-Q96 answered). **109 in all.**
+
+## MCGA (2026-12-08)
+
+- **Q150 A mode 13h build for MCGA. PARKED (2026-12-08):** *"12KB is too
+  much to pay on disk for the 13h renderer; I was hoping 1-3k ... This is
+  low priority though. I know it already can run in CGA."* MCGA stays on
+  the CGA build. The study's figure was 9-12KB packed (an estimate, not a
+  build; the pixel format differs from the planar VGA build's, so it is not
+  expected under about 7KB). (docs/reports/REGULUS-MCGA-2026-12-08.md.)

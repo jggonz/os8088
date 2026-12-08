@@ -156,7 +156,8 @@ ARCRELIMG360  := $(BUILD)/arcrel360.img
 # ...and REGULUS RUN's own disk in all four (docs/REGULUS-SPEC.md 10, Q70; the
 # owner, 2026-12-08: "We won't merge until we're done (to integration), so it
 # can be 'shipped' now"): REGULUS.O88 alone - `regulusdisk`'s images, so a
-# plain `make` builds the game. Not in the Setup catalog nor the release zip yet
+# plain `make` builds the game. In the Setup catalog and the release zip
+# (mkzip.py's ITEMS, Q121); NOT on the everything floppies (about 350KB alone)
 REGULUSIMG    := $(BUILD)/regulus.img
 REGULUSIMG120 := $(BUILD)/regulus120.img
 REGULUSIMG720 := $(BUILD)/regulus720.img
@@ -5542,10 +5543,10 @@ $(1): $(BUILD)/setup/$(2)/SETUP.CAT
 $(BUILD)/setup/$(2)/SETUP.CAT: setup-catalog-check $(3)
 	python3 tools/os88setupcat.py $(BUILD) $(2) $$@
 endef
-$(eval $(call setup_catalog,$(SETUPIMG),144,$(APPSIMG) $(WIN16IMG) $(ARCRELIMG)))
-$(eval $(call setup_catalog,$(SETUPIMG120),120,$(APPSIMG120) $(WIN16IMG120) $(ARCRELIMG120)))
-$(eval $(call setup_catalog,$(SETUPIMG720),720,$(APPSIMG720) $(WIN16IMG720) $(ARCRELIMG720) $(MOREIMG720)))
-$(eval $(call setup_catalog,$(SETUPIMG360),360,$(APPSIMG360) $(WIN16IMG360) $(ARCRELIMG360) $(MEDIAIMG360) $(OFFICEIMG360) $(NETWORKIMG360) $(GAMESIMG360) $(GAMES2IMG360) $(EMUIMG360) $(UTILIMG360)))
+$(eval $(call setup_catalog,$(SETUPIMG),144,$(APPSIMG) $(WIN16IMG) $(ARCRELIMG) $(REGULUSIMG)))
+$(eval $(call setup_catalog,$(SETUPIMG120),120,$(APPSIMG120) $(WIN16IMG120) $(ARCRELIMG120) $(REGULUSIMG120)))
+$(eval $(call setup_catalog,$(SETUPIMG720),720,$(APPSIMG720) $(WIN16IMG720) $(ARCRELIMG720) $(REGULUSIMG720) $(MOREIMG720)))
+$(eval $(call setup_catalog,$(SETUPIMG360),360,$(APPSIMG360) $(WIN16IMG360) $(ARCRELIMG360) $(REGULUSIMG360) $(MEDIAIMG360) $(OFFICEIMG360) $(NETWORKIMG360) $(GAMESIMG360) $(GAMES2IMG360) $(EMUIMG360) $(UTILIMG360)))
 $(eval $(call setup_catalog,$(MEGASETUPIMG),mega144,$(addprefix $(BUILD)/,megaapps.img megawin16.img megaxtmp3.img arcrelmega.img)))
 $(eval $(call setup_catalog,$(MEGASETUP120),mega120,$(addprefix $(BUILD)/,megaapps120.img megawin16-120.img megaxtmp3-120.img arcrelmega120.img)))
 
@@ -23767,6 +23768,13 @@ R3DEF_k := -DR3_CARD
 RRGEN := $(BUILD)/rrgen
 RRCKBINS := $(BUILD)/rrckl.bin $(BUILD)/rrckh.bin
 RRMODELS := $(addprefix apps/regulus/models/,fighter.rrm gunship.rrm raider.rrm station.rrm props/pod.rrm)
+# THE WINDOW'S PICTURE (REGULUS-SPEC 15.11): the launch window's face, three
+# parts (colour planes, mono tall, mono short) drawn by tools/rrwintitle.py
+# from the game's own models, roles and panel font - its COMPOSITION constant
+# picks the scene - and read only while the window is up (rr_wtget)
+RRWTBINS := $(RRGEN)/rrwtc.bin $(RRGEN)/rrwtt.bin $(RRGEN)/rrwts.bin
+$(RRWTBINS) &: tools/rrwintitle.py tools/rrmodel.py tools/rrtables.py $(RRMODELS) apps/regulus/regulus.asm apps/excitebike/art/font.txt | $(BUILD)
+	python3 tools/rrwintitle.py --emit $(RRGEN)
 RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrmodels.inc
 regulus: $(BUILD)/regulus.o88
 $(RRGEN)/rrlayout.inc: $(RRMODBINS) $(RRDELTAS) $(RRCKBINS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrpstore.inc tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
@@ -23940,9 +23948,9 @@ $(RRGPADSTAMP): | $(BUILD)
 	@rm -f $(BUILD)/.rrgpad*
 	@touch $@
 $(BUILD)/rrgd.rrg $(BUILD)/rrgs.rrg: RRG_PAD = $(if $(RRGPAD),--pad-to $(RRGPAD))
-$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRTOPICS) $(RRGROUPS) tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRGROUPS) tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
 	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(addprefix --group ,$(RRGROUPS)) $(RRMODBINS)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(RRGROUPS) $(RRCKBINS)) --part-compress $(RRPARTZ)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(RRGROUPS) $(RRCKBINS) $(RRWTBINS)) --part-compress $(RRPARTZ)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
 $(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<

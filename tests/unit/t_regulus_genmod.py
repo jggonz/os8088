@@ -284,7 +284,7 @@ def main():
     b = bytes(nav.mu.mem_read((STATE << 4) + SYS, 512))
     w = G.system_bytes(G.generate(G.context(0x1234)))
     check(a[:len(w)] == w and b[:len(w)] == w and w[:16].hex(" ") ==
-          "52 53 01 0d 06 03 00 12 00 %02x 34 12 00 01 00 00" % G.GENVER,
+          "52 53 01 0d 06 01 00 1b 00 %02x 34 12 00 01 00 00" % G.GENVER,
           "INIT and the first TICK with RRSNF_GEN generate SYS 1234 (TERUS) into RRST_SYS",
           "REGULUS-SPEC 18.3's 'where it runs'")
     nav = Nav(img)

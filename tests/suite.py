@@ -4130,6 +4130,14 @@ SOAK = [
         "weapon, SCEPTRE at tier 5 up, the cargo). Red arm in the row: "
         "rl_kdrop zeroed must diverge",
         wants=("build/rrscr.bin",), needs=("unicorn",)),
+    Row("t_regulus_podlist", "soak", py("tests/unit/t_regulus_podlist.py"), 7.0,
+        "REGULUS-SPEC 19.10.5 (RR_ABI 104): THE SYSTEM'S PODS - SCR's assembled "
+        "nv_plist (rrpod.inc) under unicorn's 8086 against rrship.pods_sync: "
+        "3,000 random lists, HEREs and things (the run part and RRSL_PODB byte "
+        "for byte), one eject's pod left, found again (put back, its group HERE) "
+        "and picked up, the seventh pod dropping the oldest. Red arm in the row: "
+        "step 1 cut to one entry must diverge",
+        wants=("build/rrscr.bin",), needs=("unicorn",)),
     Row("t_regulus_salv", "soak", py("tests/unit/t_regulus_salv.py"), 41.0,
         "REGULUS-SPEC 12.10.9, 12.10.10 (RR_SIMVER 40, RR_ABI 96): SCR's SALVAGE "
         "KEY - the assembled rrscr.bin's nv_ksalv (R) under unicorn's 8086 against "
@@ -4166,7 +4174,7 @@ SOAK = [
         "home record equal `rrgal.new_run`, and all 441 nodes' systems "
         "`node_context`'s; the candidate bands at a capacity of 5 give the "
         "same galaxies; INIT and one TICK with RRSNF_RUN make the run once "
-        "(rg_runok). Red arm: rg_secfac doctored in the image must diverge",
+        "(rg_runok). Red arm: rg_tdelta doctored in the image must diverge",
         needs=("nasm", "unicorn")),
     Row("regulus-save-exact", "soak", py("tests/unit/t_regulus_save.py"), 60.0,
         "REGULUS-SPEC 18.22 and 19.7 (Waves G7, H1): the SAVE SLOTS as "
@@ -4237,12 +4245,15 @@ SOAK = [
         "vid_contact's call a NOP fails the start on VGA (4 frames)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-gal-mapx", "soak", py("tests/unit/t_regulus_galmap.py"), 12.0,
+    # (2026-12-08, the galaxy scan, 21.11: measured 35 s wall on a 4-core
+    # box at load 3 - four ship fits, the jam's 480 systems, the list rows)
+    Row("regulus-gal-mapx", "soak", py("tests/unit/t_regulus_galmap.py"), 36.0,
         "REGULUS-SPEC 18.19 (Wave G5), 18.25.1: SCR's GALAXY MAP (rrgmap.inc) "
         "in the ASSEMBLED rrscr.bin under unicorn's 8086, its routines entered "
         "near with the drawing stubbed and nv_gtext's lines read: over 12 "
         "galaxies and five run states each, nv_gopen (top line with the SEED, "
-        "the three info lines, the foot, the start) and nv_gstep for every key "
+        "the five info lines - THE GALAXY SCAN, 21.11, for reach 1, 2 and 3 - "
+        "the foot, the start) and nv_gstep for every key "
         "from every node equal rrgal's gmap_top, node_info, gmap_foot, "
         "gmap_start and gmap_step; A GATE LEADS TO ITS OWN SYSTEM: at every POI "
         "of every node's system of 8 galaxies, in a run and out, nv_gring with "
@@ -4250,8 +4261,11 @@ SOAK = [
         "and nothing elsewhere, and the offer's DOCK page (nv_fdock) is "
         "gate_dock_text; the expander's gates in a run carry the far node and "
         "the lane's seconds and the defaults out of one; EVT_LANE replays on "
-        "the host. Red arms: the arrow score's doubled across, lane_secs' "
-        "divisor and nv_gring's `inc ax` doctored must diverge",
+        "the host; nv_jammed equals rrgal.scans_jammed (the PULSAR, 21.10) and "
+        "the system map's list row's cell 9 rrnav.map_row_fac (21.5). Red arms: "
+        "the arrow score's doubled across, lane_secs' divisor and nv_gring's "
+        "`inc ax` doctored, a one-lane reach, the jam on another form and every "
+        "row the primary's must diverge",
         needs=("nasm", "unicorn")),
     Row("regulus-run-new", "soak", py("tests/regulusgen.py", "run"), 40.0,
         "REGULUS-SPEC 18.17, 18.18, by KEYS on CGA, Hercules and VGA: the "
@@ -4673,6 +4687,19 @@ SOAK = [
         "Red: nv_tkstn answering 'greeted' leaves C on the viewfinder",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-feast", "soak", py("tests/regulusfeast.py"), 180.0,
+        "REGULUS-SPEC 20.13: A TALK'S REQUIREMENT on CGA, a lone Hercules "
+        "and VGA, a real NEW RUN: a KLANG raider parleys (THE KLANG's "
+        "PARKLA, 21.3); with FOOD 10 and 2 aboard FEED THEM is plain, taken: "
+        "FED typed equal to rrtalk.page, 3 FOOD eaten the last cell first "
+        "(rrship.hold_take), credits kept, the outcome LEAVE; with FOOD 2 it "
+        "is greyed 'FEED THEM (NEED 3 FOOD)' equal to rrtalk.page, Enter on "
+        "it refused with NEED 3 FOOD in the foot strip and nothing taken; "
+        "Esc: INSULT, WEAPONS FREE: FIGHT. FEASTSHOTS=dir keeps the screens. "
+        "Red: st_tcond's has comparing the wrong way round feeds a hungry "
+        "player and greys a fed one",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-arrival", "soak", py("tests/regulusarrival.py"), 420.0,
         "REGULUS-SPEC 19.13.1 (Wave H7's screen half, REGULUS-SHIPS-PLAN "
         "H-S24, H-S25): STN's ARRIVAL PAGES on CGA, a lone Hercules and VGA. "
@@ -4710,6 +4737,11 @@ SOAK = [
         "17.12.3 (2026-12-08): S with a selection standing scans the POD (red on "
         "the old rule: the selection's full scan), its line with the value; S out "
         "of nav mode scans the LOCAL thing (compact, S full, S back, Esc). "
+        "RR_ABI 104 (19.10.5): THE SYSTEM'S PODS - the eject's pod listed IN at "
+        "the station's POI, a map jump away (the entry OUT, no pod) and back (the "
+        "pod PUT BACK: EVT_PODBACK, IN, its record HERE), F9's flight replayed "
+        "by rrnav.play_system; every step after it on the pod put back, the "
+        "list empty after the pick-up. "
         "17.12.4: a gunship pinned beside the pod - two dots in VID's scanner "
         "cache on every page, one once the pod is gone. 17.12.5: nav mode's S is the "
         "selection's (the pod there); the local scan's RANGE the real distance "
@@ -4787,13 +4819,16 @@ SOAK = [
         "MERIDIAN, J, the jump and the arrival); a miss (STN, not resident: RR_ABI 70) and the "
         "RETURN DOOR back into a real-mode bracket with one part read, the link "
         "(RRSL_STN) standing through it (RR_ABI 78) and, "
-        "I back to SYSTEM, the flight continued; Esc out, a door reading nothing and in it A "
+        "I back to SYSTEM, the flight continued with the cockpit standing "
+        "(a return door into an RRMF_CKPT mode draws it, Q130); Esc out, a door reading nothing and in it A "
         "LANE (NEW RUN 2A17 through the composer's return door - STN in M4 - its "
         "first save made and the run docked, RR_ABI 78; RRSL_LANE poked, LANE, the arrival's record "
         "byte for byte, Esc saving to the title: REGULUS-SPEC 18.23.5), the window "
         "closed, no kern_mega fault anywhere, and F9's FLIGHT00.RRC off C: "
         "replayed by rrsim, and the lane's Esc's REGULUS.RUN (kern_mega's "
-        "deferred save) off C: through rrgal's fence. Red: a VP built with "
+        "deferred save) off C: through rrgal's fence. Red: the door's mode "
+        "set giving VID CX = RRMF_VSET alone leaves 0 lit pixels under the "
+        "view after the HOLD; a VP built with "
         "RR_FLIPTEST 3 (one page) fails the flip check; the lane's poke a "
         "non-neighbour never flies (NAV refuses it, 18.23.3); SCR's INIT clearing "
         "the link at a door fails 9's RRSL_STN, and SHL keeping NEW RUN's owed save "

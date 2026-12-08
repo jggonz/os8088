@@ -133,11 +133,21 @@ nv_s_dock:  db 'DOCK ', 0
 nv_s_sys:   db 'SYSTEM ', 0
 nv_s_mfoot: db 'ARROWS:SELECT  J,ENTER:ENGAGE  M:BACK', 0
 nv_s_rng:   db 'RNG ', 0
+nv_s_mnone: db 'NO SCAN RETURN', 0
+nv_s_mjam:  db 'SCANS JAMMED: PULSAR', 0     ; (21.10, the short scan's)
 nv_s_jmp:   db 'JMP ', 0
 nv_s_risk:  db 'RISK ', 0
 nv_s_low:   db 'LOW', 0
 nv_s_mod:   db 'MODERATE', 0
 nv_s_high:  db 'HIGH', 0
+nv_s_sev:   db 'SEVERE', 0                   ; (a ship's THREAT: nv_sarm, 19.11.4)
+nv_s_beam:  db 'BEAM', 0                     ; a ship's WEAPONS, live (19.11.4)
+nv_s_gun:   db 'GUN', 0
+nv_s_bolt:  db 'BOLT GUN', 0
+nv_s_msl:   db ' MISSILE', 0
+nv_s_flare: db ' FLARE', 0
+nv_s_rmt:   db ' (REMOTE)', 0                ; a drone's PILOT (RRT_DRONE)
+NV_PNAMES                                    ; (rrnav.inc: the pilots' names, 21.2)
 nv_s_kkm:   db 'K KM', 0
 
 ; =============================================================================
@@ -774,6 +784,10 @@ nv_cells:
 nv_fstart:
     mov es, [rr_ctx + RRC_SCENE]
     mov si, RRSP + RRSP_TEXT
+; nv_fat - the flow at ES:SI, an entry's title, in any segment (the map's
+; short scan reads MODELS: nv_mscan): nv_fline reads where it was started
+nv_fat:
+    mov [nv_fseg], es
 .t:
     cmp byte [es:si], 0
     je .e
@@ -803,7 +817,7 @@ nv_fline:
     mov cx, [nv_lw]
     call nv_cells
     mov [nv_fcw], cx
-    mov es, [rr_ctx + RRC_SCENE]
+    mov es, [nv_fseg]           ; (SCENE's RRSP_TEXT; the map's: MODELS)
     mov si, [nv_fsi]
 .again:
     mov al, [nv_fstg]

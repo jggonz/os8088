@@ -84,8 +84,9 @@ fu_sold:
 ; fu_stock - BX = a station's POI, SI -> its record, DL = 1 the run's home
 ; node's first station: AL = its JUMP FUEL STOCK in lanes, 0 none
 ; (rrship.station_jamt) - rrgal.mix(seed, poi) (seed ^ poi x 40503, three
-; LCG steps), four of station_rec's draws skipped, the fifth under the danger
-; tier's odds or a REFINERY, never a pirate's; the amount nv_jamt[tier] +
+; LCG steps), four of station_rec's draws skipped, the fifth under the
+; SYSTEM's odds (the record's byte 15, GENVER 6), else the danger tier's;
+; the amount nv_jamt[tier] +
 ; the fifth state's bits 6-7, a refinery NV_JREF more, at most NV_JMAX; the
 ; home's first station NV_JHOME. Keeps BX CX DX SI
 fu_stock:
@@ -110,8 +111,6 @@ fu_stock:
     mov bl, 7
 .t:
     xor bh, bh
-    cmp byte [si + 10], NV_FPIRATE
-    je .no
     mov ch, al                  ; (the state's low byte: bits 6-7)
     mov cl, 6
     shr ch, cl
@@ -119,11 +118,14 @@ fu_stock:
     cmp byte [si + 8], NV_MREFINERY
     jne .o
     add ch, NV_JREF
-    jmp short .y
 .o:
-    cmp ah, [cs:nv_jstock + bx]
+    mov cl, [SY + 15]           ; THE SYSTEM'S ODDS (GENVER 6, 21.10), 0:
+    or cl, cl                   ; the tier's
+    jnz .od
+    mov cl, [cs:nv_jstock + bx]
+.od:
+    cmp ah, cl
     jae .no
-.y:
     mov al, ch
     cmp al, NV_JMAX
     jbe .x

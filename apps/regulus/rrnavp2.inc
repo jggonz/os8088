@@ -303,14 +303,14 @@ nv_live:
     jnz .fn
     mov bl, [es:FS_epilot]
     cmp bl, RRTK_NPID
-    jae .ct
+    jae .pl
     xor bh, bh
     mov al, [rrtk_pfac + bx]
 .fn:
     or al, al
-    jz .ct
+    jz .pl
     cmp al, NV_NFAC
-    jae .ct
+    jae .pl
     mov byte [di], RRT_F_FACTION
     inc di
     push es
@@ -319,15 +319,22 @@ nv_live:
     mov si, nv_fname
     call nv_fdock.nth           ; (the name, its NUL; DI past it)
     pop es
+.pl:
+    call nv_spil                ; ITS PILOT (19.11.4)
 .ct:
     test byte [es:NV + NVB_FLAGS], NVF_CONTACT
-    jz .x
+    jz .ar
     mov si, RRSI + RRSI_EHULL
     mov al, RRT_F_HULL
     call .vm
     mov si, RRSI + RRSI_ESHIELD
     mov al, RRT_F_SHIELD
     call .vm
+.ar:
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:FS_flags], FSF_ENEMY
+    jz .x
+    call nv_sarm                ; ITS WEAPONS AND THREAT (19.11.4)
 .x:
     sub di, nv_lvb
     mov [nv_lvn], di
@@ -353,6 +360,146 @@ nv_live:
     inc di
     or al, al
     jnz .cp
+    ret
+
+; nv_spil - a ship's PILOT, LIVE (19.11.4): ES = STATE, DI -> nv_lvb's next
+; field (DS = ours) -> the PILOT field of FS_epilot's name (NV_PNAMES; an id
+; past the table its first, as VID's portrait; 0 nobody: no line), the
+; DRONE hull's (RRT_DRONE) with ' (REMOTE)'. ES kept; clobbers AX SI
+nv_spil:
+    mov al, [es:FS_epilot]
+    or al, al
+    jz .x
+    push es
+    push ds
+    pop es
+    mov byte [di], RRT_F_PILOT
+    inc di
+    dec ax
+    cmp al, NV_NPNAME
+    jb .n
+    xor al, al
+.n:
+    mov si, nv_pnames
+    call nv_fdock.nth           ; (the name, its NUL; DI past it)
+    cmp byte [nv_pkid], RRT_DRONE
+    jne .p
+    dec di
+    mov si, nv_s_rmt
+    call nv_scat
+    inc di
+.p:
+    pop es
+.x:
+    ret
+
+; nv_sarm - a ship's WEAPONS and THREAT, LIVE (19.11.4, rrtext.ship_live):
+; ES = STATE (an enemy), DI -> nv_lvb's next field (DS = ours). WEAPONS: its
+; two mounts by engine kind - BEAM, GUN (a beam on rounds), BOLT GUN, n
+; MISSILE(S) by the rounds left - then n FLARE(S) left, ', ' between; none:
+; no line. THREAT: nv_sthr's level for the hull (nv_pkid) at its tier's band
+; (NV_LADB1, NV_LADB2). Clobbers AX BX CX DX SI ES (= ours)
+nv_sarm:
+    push bp
+    mov al, [es:FS_estat + FSS_w + FSW_kind]
+    mov ah, [es:FS_eammo]
+    push ax                     ; [bp + 6] mount 0: kind, rounds
+    mov al, [es:FS_estat + FSS_w + FSW_SIZE + FSW_kind]
+    mov ah, [es:FS_eammo + 1]
+    push ax                     ; [bp + 4] mount 1
+    mov al, [es:FS_eflare]
+    mov ah, [es:FS_etier]
+    push ax                     ; [bp + 2] flares, tier
+    push ds
+    pop es
+    mov byte [di], RRT_F_WEAPONS
+    inc di
+    push di                     ; [bp] the value's start
+    mov bp, sp
+    mov ax, [bp + 6]
+    call .mnt
+    mov ax, [bp + 4]
+    call .mnt
+    mov al, [bp + 2]
+    mov si, nv_s_flare
+    or al, al
+    jz .e
+    call .cnt
+.e:
+    pop ax
+    cmp di, ax                  ; nothing at all: no line (its key gone)
+    jne .t
+    dec di
+    jmp short .th
+.t:
+    dec di                      ; the last ', ' -> its NUL
+    mov byte [di - 1], 0
+.th:
+    pop dx                      ; DH = the tier
+    pop ax
+    pop ax
+    pop bp
+    mov bl, [nv_pkid]           ; THREAT: the hull's byte
+    cmp bl, RRT_THRHI
+    jb .h
+    sub bl, RRT_THRSUB
+.h:
+    cmp bl, RRT_NTHR
+    jae .x
+    xor bh, bh
+    mov al, [nv_sthr + bx]
+    and dh, 7
+    cmp dh, NV_LADB1
+    jb .b
+    shr al, 1
+    shr al, 1
+    cmp dh, NV_LADB2
+    jb .b
+    shr al, 1
+    shr al, 1
+.b:
+    and al, 3
+    mov byte [di], RRT_F_THREAT
+    inc di
+    mov si, nv_s_low
+    jmp nv_fdock.nth            ; (LOW, MODERATE, HIGH, SEVERE in a row)
+.x:
+    ret
+.mnt:                           ; AL = a mount's kind, AH = its rounds
+    mov dl, al
+    and al, FWK_MASK
+    jz .r
+    mov si, nv_s_beam
+    cmp al, FWK_BEAM
+    jne .m1
+    test dl, FWK_GUN
+    jz .w
+    mov si, nv_s_gun
+    jmp short .w
+.m1:
+    mov si, nv_s_bolt
+    cmp al, FWK_BOLT
+    je .w
+    mov al, ah
+    mov si, nv_s_msl
+.cnt:                           ; AL = n, SI -> ' WORD': 'n WORD[S], '
+    push ax
+    xor ah, ah
+    call nv_sdec
+    call nv_scat
+    pop ax
+    cmp al, 1
+    je .sep
+    mov byte [di], 'S'
+    inc di
+    jmp short .sep
+.w:
+    call nv_scat
+.sep:
+    mov word [di], ' ' << 8 | ','
+    inc di
+    inc di
+.r:
     ret
 
 ; nv_rngz - BL = a POI: AX = its range in thousands of km (su / 10, 9999 at
@@ -763,6 +910,8 @@ nv_cupd:
     sub ax, [nv_pdw0]
     cmp ax, NVP_DWELL
     jb .x
+    call nv_jammed              ; (21.10) a PULSAR's system: no POI scan
+    jz .x                       ; opens by itself either
     mov bh, bl
     mov dl, bl
     mov bl, RRT_TK_POI
@@ -943,6 +1092,22 @@ nv_refuse2:
     mov [es:NP_RF], al
     ret
 
+; nv_jammed - ZF=1: THIS SYSTEM'S SCANS ARE JAMMED (REGULUS-SPEC 21.10):
+; its star, POI 0 of RRST_SYS, has the PULSAR form (byte 15's low nibble
+; RRBD_PULSAR; rrgal.scans_jammed). The one test every scan path asks - the
+; S key's, the dwell's compact scan, the system map's short scan. Keeps all
+; registers
+nv_jammed:
+    push ax
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SYP + 15]
+    and al, 0Fh
+    cmp al, RRBD_PULSAR
+    pop es
+    pop ax
+    ret
+
 ; nv_kscan - S (THE S RULE, REGULUS-SPEC 17.12.2, 17.12.3): a fight's
 ; console form up: its FULL scan; a pod's or a hail's: down. In contact: the
 ; enemy's class, in the situation SCAN_FIGHT. Out of contact: a POI's compact
@@ -969,6 +1134,11 @@ nv_kscan:
     mov [nv_pdis], al
     jmp nv_cclose
 .o:
+    call nv_jammed              ; (21.10) A PULSAR'S SYSTEM: every scan
+    jnz .o1                     ; refused
+    mov al, NVRF_SCANJAM
+    jmp nv_refuse2
+.o1:
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:NV + NVB_FLAGS], NVF_CONTACT
     jz .deep

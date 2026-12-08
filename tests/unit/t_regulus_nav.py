@@ -207,12 +207,18 @@ def pack_and_emit():
        "tunables or tables")
     nb = open(os.path.join(t.dir, "rrnav.bin"), "rb").read()
     tabs = inc_tables(now)
+    # (21.11) the galaxy scan's tables are SCR's (%ifdef NV_GSCAN), not NAV's
+    k = now.index("%ifdef NV_GSCAN")
+    blk = now[k:now.index("%endif", k)]
+    scr_only = {n for n in tabs if ("\n%s:" % n) in blk}
     check("nv_pack" in tabs and len(tabs) >= 8,
           "the emitted include has its tables (%s)" % sorted(tabs),
           "an empty parse makes the checks below vacuous")
     eq(bytes(tabs.get("nv_pack", b"")), pk, "the emitted nv_pack is "
        "pack_systems([KESTREL])")
     for name, data in sorted(tabs.items()):
+        if name in scr_only:
+            continue
         n = nb.count(bytes(data))
         check(len(data) >= 4 and n >= 1,
               "%s (%d bytes) is in the assembled rrnav.bin (%d times)"

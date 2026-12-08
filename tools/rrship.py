@@ -358,10 +358,11 @@ MDL_PLACEHOLDER = MDL_HULL      # (the old name)
 # plan to in"): finished hulls (models/ships/lantern.rrm, magpie.rrm, the
 # art pass of 9a7917691), their holds the art's proved masks (2 x 2, 4 x 3)
 # - wired as models since RR_SIMVER 26 (MDL_HULL above)
-SENSOR_STD = 0          # `sensor`: the scout's reach - 0 today's map; 1 a
-                        # lane's danger seen before the jump, 2 also scans two
-                        # lanes out on the galaxy map. CONSUMED by the map's
-                        # wave (not built: REGULUS-SHIPS-PLAN 3.6)
+SENSOR_STD = 0          # `sensor`: the LANES the galaxy map's scan reaches
+                        # past the first (REGULUS-SPEC 21.11, rrgal.scan_reach):
+                        # the LANTERN 1, MASTHEAD +1 - the scout 2 lanes, the
+                        # scout with a MASTHEAD 3 (until 21.11 the LANTERN's
+                        # was 2, meaning a planned "two lanes out")
 SALVAGE_STD = 0         # `salvage`: /256 added to a salvage's yield (MAGPIE
                         # +50%): a field's load and a wreck's SCRAP (12.10.9,
                         # 12.10.10), not a belt's ROCK
@@ -413,7 +414,7 @@ CLASSES = [
          energy_max=380, hit_radius=18, bump=72,
          fit=[_fit(W_FLINT), _fit(W_LURCHER, rack=2)], mounts=(SZ_L, SZ_L), uslots=2,
          util=[U_FETCH, U_COURSER], dmg_bonus=0, flares=8, drive=70, mass=30, mask=0x00000303,
-         unlock=450, sensor=2),
+         unlock=450, sensor=1),
     # THE SALVAGER: "Magpie salvages more" - a middling fighter, a medium
     # hold, the best salvage yield (when salvage is built)
     dict(name='MAGPIE', role='SALVAGER', model=MDL_HULL['MAGPIE'],
@@ -1392,6 +1393,27 @@ def hold_goods(h):
     return any(n and is_goods(i) for i, n in h)
 
 
+def hold_units(h, it):
+    """(REGULUS-SPEC 20.13, a talk's `has`) units of the BARE item `it` in
+    the hold, every cell counted (an instance, 240 + n, is never `it`)"""
+    return sum(n for i, n in h if i == it)
+
+
+def hold_take(h, it, n):
+    """(REGULUS-SPEC 20.13, a talk's `take`) n units of item `it` out of the
+    hold, the LAST cell first (hold_put tops up in index order, so the part
+    stack is the last one: the full stacks stay full); a cell taken to 0 is
+    EMPTY. Short of n, every unit there is taken. -> the hold. The guest's
+    st_tact"""
+    h = list(h)
+    for c in range(len(h) - 1, -1, -1):
+        if n and h[c][0] == it and h[c][1]:
+            k = min(n, h[c][1])
+            h[c] = (it, h[c][1] - k) if h[c][1] > k else (0, 0)
+            n -= k
+    return h
+
+
 def hold_mass(h, arm=None):
     return sum(n * item(i, arm)['mass'] for i, n in h if i)
 
@@ -1583,12 +1605,12 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 6                      # 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10)
+SL_VER = 7                      # 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
 SL_SIZE = 512
 SLOTS = 9
 SAVE_SIZE = SLOTS * SL_SIZE     # REGULUS.SAV, exactly
 SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 510
-RUN_SAVED = 276                 # the RUN block's saved part (228 before RR_ABI 53, 260 before 85)
+RUN_SAVED = 362                 # the RUN block's saved part (228 before RR_ABI 53, 260 before 85, 276 before 104)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
 # for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's, refused
@@ -1784,7 +1806,10 @@ def new_run(cls, bg, gseed, meta=None, debug=False, picks=()):
     cargo (hold_put), the arrival's step (the tutorial when META has not
     shown it, else the story), RUNF_DEBUG when begun in debug mode, and
     DOCKED at the home system's first station (run_flags' high byte, RR_ABI
-    66: SHL's sh_dock1 writes it at NEW RUN's save)."""
+    66: SHL's sh_dock1). Since RR_ABI 104 this is the block once SHL's SET-UP
+    has made it, in the run's first frame (sh_nset: RUNF_FRESH cleared) - NO
+    SAVE: RUNF_SAVE stands until the run's first save, the launch's, writes
+    the slot (new_slot; REGULUS-SPEC 18.22.1)."""
     G = _G()
     old = G.use_run(3)
     try:
@@ -1792,9 +1817,8 @@ def new_run(cls, bg, gseed, meta=None, debug=False, picks=()):
     finally:
         G.use_run(old)
     b = bytearray(blk)
-    if debug:
-        fl, = struct.unpack_from('<H', b, run3_at('run_flags'))
-        struct.pack_into('<H', b, run3_at('run_flags'), fl | RUNF_DEBUG)
+    fl, = struct.unpack_from('<H', b, run3_at('run_flags'))
+    struct.pack_into('<H', b, run3_at('run_flags'), (fl & ~G.RUNF_FRESH) | (RUNF_DEBUG if debug else 0))
     t = run_start_terms(cls, bg, meta if meta is not None else meta_new(), picks)
     sh = ship_fresh(cls)
     sh['jfuel'] = jtank_of(cls, t['perks'][3])     # (15.10) the CROWNS tank, full
@@ -1816,6 +1840,7 @@ def new_run(cls, bg, gseed, meta=None, debug=False, picks=()):
     return g, bytes(b), rec
 
 
+G_RUNF_SAVE = 4         # rrgal.RUNF_SAVE: NEW RUN's slot owed its first save (RR_ABI 104)
 RUN_DOCK = 1            # run_flags' HIGH BYTE (RR_ABI 72, REGULUS-SPEC 18.22):
                         # the station's POI + 1 the run is docked at, 0 in flight
 
@@ -1837,9 +1862,14 @@ def node_name(blk):
 def new_slot(n, cls, bg, gseed, meta=None, debug=False, picks=()):
     """NEW RUN's commit (H-S2, H-S10): the slot written FRESH->LIVE in one:
     META (a new pilot's, or the slot's) with the tutorial marked seen, the
-    class and background remembered, and the new run. -> (record, block)."""
+    class and background remembered, and the new run - by the run's FIRST
+    save (the launch's since RR_ABI 104), which clears RUNF_SAVE as it
+    writes. -> (record, block)."""
     meta = dict(meta) if meta else meta_new()
     g, blk, _ = new_run(cls, bg, gseed, meta, debug, picks)
+    blk = bytearray(blk)                    # (RR_ABI 104: the first save clears
+    blk[run3_at('run_flags')] &= ~G_RUNF_SAVE & 0xFF   # RUNF_SAVE as it writes)
+    blk = bytes(blk)
     meta['mflags'] |= MF_TUTOR
     meta['last_class'], meta['last_bg'] = cls, bg
     return slot_bytes(n, SS_LIVE, meta, blk, node_name(blk)), blk
@@ -1933,18 +1963,24 @@ PANEL_LINES = {'lo': 15, 'herc': 25}    # the panel's text rows (the view's
 # between paragraphs, after the last a blank and '> ' + the first option.
 PAGE_ROWS = {'lo': 16, 'herc': 26}      # the view's text rows (the detail row + 1)
 PAGE_BOX = {'lo': (4, 4), 'herc': (8, 6)}   # the speaker's box: cells, rows
+PAGE_TOP = {'lo': 1, 'herc': 2}         # the TUTORIAL's blank rows above its title
+                                        # (the owner, 2026-12-08: clear of the view's
+                                        # top edge; STN's st_pwide, REGULUS-SPEC 19.13.1)
+PAGE_BODY = {f: PAGE_ROWS[f] - PAGE_TOP[f] - 3 for f in PAGE_ROWS}  # its body rows (and
+                                        # a blank row under them, clear of the bottom edge)
 PAGE_FOOT = {'help': 'ENTER:NEXT ESC:BACK', 'last': 'ENTER:DONE ESC:BACK',
              'talk': 'ENTER:ON  ESC:SKIP'}
 INTRO_KEYS = {1: 'help', 2: 'talk'}     # the RUN block's run_intro: what a
                                         # station's arrival opens first
 
 
-def page_rows(kind, n, bg=0, form='lo'):
+def page_rows(kind, n, bg=0, form='lo', attrs=False):
     """-> (rows, nn, box): the page's text rows as the card shows them (each
     a string, trailing blanks dropped: STN's st_plen is its length), the
     group's pages, and the box (None, or (side, portrait?) - side 0 the
     left, the player's; a portrait when the entry's pic is a face, else the
-    framed placeholder at the right)"""
+    framed placeholder at the right). attrs: a fourth, each row's cells in
+    the LABEL role (the title's, a controls list's keys: 19.13.1)"""
     import rrtext as T
     if kind == 'talk':                  # THE BACKSTORY on the CONVERSATION
         import rrtalk                   # engine (REGULUS-SPEC 20): step n is
@@ -1973,24 +2009,34 @@ def page_rows(kind, n, bg=0, form='lo'):
     cells = VIEW_TEXT[form]['title']
     rows = [''] * PAGE_ROWS[form]
     box = None
+    labs = [set() for _ in rows]
     if e is None:
-        return rows, len(ids), box
-    rows[0] = (' ' + e['title'])[:cells]
-    body = 2
+        return (rows, len(ids), box, labs) if attrs else (rows, len(ids), box)
+    top = PAGE_TOP[form] if kind == 'help' else 0
+    rows[top] = (' ' + e['title'])[:cells]
+    labs[top] = set(range(1, len(rows[top])))
+    body = top + 2
     if kind == 'talk':
         box = (e['picid'] & 1, True) if e['pic'] == T.PIC_FACE else (1, False)
         body = 2 + PAGE_BOX[form][1] + 1
-    lines = []
+    lines, lk = [], []
     for k, p in enumerate(e['paras']):
         if k:
             lines.append('')
-        lines += [(' ' * ind + ln) if ln else '' for ln in p[2 if wide else 1]]
+            lk.append(set())
+        at = 0                              # (the paragraph's cells: a KEY
+        for ln in p[2 if wide else 1]:      # cell's place, at the indent)
+            lines.append((' ' * ind + ln) if ln else '')
+            lk.append({c - at + ind for c in e['keys'][k] if at <= c < at + len(ln)})
+            at += len(ln) + 1
     if e['opts']:
         lines += ['', (' ' * ind + '> ' + e['opts'][0][0])[:cells - 1]]
+        lk += [set(), set()]
     for k, ln in enumerate(lines):
         if body + k < len(rows):
             rows[body + k] = ln
-    return rows, len(ids), box
+            labs[body + k] = lk[k]
+    return (rows, len(ids), box, labs) if attrs else (rows, len(ids), box)
 
 
 KIND_WORD = {S.WK_NONE: '', S.WK_BEAM: 'BEAM', S.WK_BOLT: 'BOLT', S.WK_MSL: 'MSL'}  # by ENGINE
@@ -2555,6 +2601,102 @@ def here_sweep(run, groups):
     return bytes(b)
 
 
+# THE SYSTEM'S PODS (RR_ABI 104, REGULUS-SPEC 19.10.5; the owner, 2026-12-08:
+# "Can we easily persist it just while they are in the current system? Aka,
+# one list of pods, limited total count?"). run_pods: POD_LIST_N entries of
+# POD_ENT bytes - db tloot (0: a free entry; an eject's GROUP 1..15, a kill's
+# or a work's LOOT_KILL | tier), db the POI it lies at | PODF_IN, db tsrc, dw
+# tseed - the thing's own three bytes, so what it holds (pod_stacks) is what it
+# held. Filled from the first in the order they were made; a new pod past the
+# last drops the OLDEST (the first, the rest moved up). PODF_IN: the pod
+# STANDS in its area now (a TK_POD thing); an entry without it waits for the
+# ship to come back. A pod in OPEN SPACE (HERE 0FFh: an interception's drop)
+# is never listed - no jump goes back to it. A lane clears the list (pods_clear,
+# NAV's arrival); CONTINUE marks every entry out (pods_out). The list is
+# SAVED (the RUN block's saved part): a pod left at a station is still there
+# after a CONTINUE.
+POD_LIST_N = 6
+POD_ENT = 5
+PODF_IN = 0x80
+PODF_POI = 0x0F
+
+
+def pods_list(run):
+    """run_pods -> [(tloot, poi, standing, tsrc, tseed)] of the used entries, in order."""
+    at = run3_at('run_pods')
+    out = []
+    for k in range(POD_LIST_N):
+        e = run[at + POD_ENT * k:at + POD_ENT * (k + 1)]
+        if e[0]:
+            out.append((e[0], e[1] & PODF_POI, bool(e[1] & PODF_IN), e[2],
+                        struct.unpack_from('<H', e, 3)[0]))
+    return out
+
+
+def _pods_put(run, ents):
+    b = bytearray(run)
+    at = run3_at('run_pods')
+    raw = b''.join(struct.pack('<BBBH', t, p | (PODF_IN if i else 0), src, sd)
+                   for t, p, i, src, sd in ents[-POD_LIST_N:])
+    b[at:at + POD_LIST_N * POD_ENT] = raw + bytes(POD_LIST_N * POD_ENT - len(raw))
+    return bytes(b)
+
+
+def pods_clear(run):
+    """A LANE (NAV's arrival in the next system): the list emptied."""
+    return _pods_put(run, [])
+
+
+def pods_out(run):
+    """CONTINUE (NAV's rg_cont): every entry OUT - no thing stands yet."""
+    return _pods_put(run, [(t, p, False, src, sd) for t, p, i, src, sd in pods_list(run)])
+
+
+def pods_sync(run, here, things, empty):
+    """THE LIST FOLLOWS THE PODS (SCR's nv_plist, outside the tick, every SYSTEM
+    frame of a run while the link holds no request FLT has not taken, before
+    here_sweep). `here` NAV's HERE (0xFF open space), `things` the area's TK_POD
+    things as (tloot, tseed, tsrc) in thing order, `empty` whether a thing is
+    empty (tkind 0). In order:
+      1. an IN entry whose POI is not HERE: OUT (the area was left);
+      and with HERE a POI:
+      2. an IN entry of HERE whose pod no longer stands: dropped (taken, lost
+         to the fence, displaced) - the rest move up;
+      3. a standing pod: an entry of HERE naming it (tloot, tseed, tsrc) is IN;
+         none - a new entry, IN, at the end (the list full: the oldest dropped);
+      4. the first OUT entry of HERE, a thing empty: IN, and ITS RESTORE - the
+         link's RRSL_PODB (FLT: EVT_PODBACK, rrsim.pod_back) - and an eject's
+         (tloot under LOOT_KILL) group's LIVE | POD records HERE again.
+    -> (the new run, (tloot, tseed, tsrc) restored or None)."""
+    ents = pods_list(run)
+    ents = [(t, p, i and p == here, src, sd) for t, p, i, src, sd in ents]
+    if here == 0xFF or here > PODF_POI:
+        return _pods_put(run, ents), None
+    ents = [e for e in ents if not (e[2] and (e[0], e[4], e[3]) not in things)]
+    for th in things:
+        k = next((k for k, e in enumerate(ents) if e[1] == here and (e[0], e[4], e[3]) == th), None)
+        if k is None:
+            ents.append((th[0], here, True, th[2], th[1]))
+            ents = ents[-POD_LIST_N:]
+        else:
+            ents[k] = ents[k][:2] + (True,) + ents[k][3:]
+    req = None
+    if empty:
+        k = next((k for k, e in enumerate(ents) if e[1] == here and not e[2]), None)
+        if k is not None:
+            t, p, _, src, sd = ents[k]
+            ents[k] = (t, p, True, src, sd)
+            req = (t, sd, src)
+    b = bytearray(_pods_put(run, ents))
+    if req and req[0] < LOOT_KILL:
+        lo = run3_at('run_loot')
+        for k in range(LOOT_N):
+            f = b[lo + 4 * k + 3]
+            if f & (LF_LIVE | LF_POD) == LF_LIVE | LF_POD and f >> LF_GSH == req[0]:
+                b[lo + 4 * k + 3] = f | LF_HERE
+    return bytes(b), req
+
+
 def pod_value(it, arm=None):
     """A pod scan's VALUE of one unit (17.12.3): the item's listed value -
     an UPGRADED INSTANCE's its BARE item's (the upgrades are not on the
@@ -3063,7 +3205,7 @@ def _pick2(sd, pool, two):
     return sd, out
 
 
-def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION'):
+def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION', fodds=0):
     """THE STATION RECORD (19.18), a pure function of the system's seed, the
     station's POI index, the danger tier, its model and faction, and whether
     it is the home system's first station - so a station is the same every
@@ -3082,7 +3224,7 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION')
         sd, d = _lcg(sd)
         svc |= 0 if d < N_[odds] else bit
     sd, d = _lcg(sd)
-    jump = (d < N_['jstock'][tier] or model == G_.M_REFINERY) and faction != N_['pirate']
+    jump = d < (fodds or N_['jstock'][tier])    # (GENVER 6, 21.10) the SYSTEM's odds
     if home:
         svc, jump = 0, True             # the home's first station: everything
     svc |= 0 if jump else SVC_JFUEL
@@ -3099,7 +3241,7 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION')
         svc &= ~SVC_MARKET              # (19.18.12) a yard always buys
     if svc & SVC_MARKET:
         stock = []
-    jamt = station_jamt(seed, poi, tier, model, faction, home) if jump else 0
+    jamt = station_jamt(seed, poi, tier, model, faction, home, fodds) if jump else 0
     return dict(seed=stseed, poi=poi, tier=tier, svc=svc, level=N_['level'][tier], stock=stock,
                 name=name, jamt=jamt, jrem=jamt, yard=yard)
 
@@ -3125,16 +3267,19 @@ def sys_station(sysb, spoi, node, home):
     q = 16 + 16 * p
     nb = 16 + 16 * npoi + 8 * nzone + 16 * nenc + 8 * p
     name = sysb[nb:nb + 8].split(b'\0')[0].decode('latin-1')
-    return station_rec(seed, p, tier, sysb[q + 8], sysb[q + 10], node == home and p == st_[0], name)
+    return station_rec(seed, p, tier, sysb[q + 8], sysb[q + 10], node == home and p == st_[0], name,
+                       sysb[15])
 
 
-def station_jamt(seed, poi, tier, model=0, faction=0, home=False):
+def station_jamt(seed, poi, tier, model=0, faction=0, home=False, fodds=0):
     """The station's JUMP FUEL STOCK in LANES (19.18.10; the guest's fu_stock,
     shared by NAV and SCR, and STN's st_srec), 0: it stocks none. Its
-    fifth draw decides (station_rec's: four skipped, under the tier's odds
-    or a REFINERY; never a pirate's), and the same LCG state's bits 6-7
-    the amount: jamt[tier] + 0..3, a refinery jref more, at most jmax. The
-    home's first station: jhome."""
+    fifth draw decides (station_rec's: four skipped), under the SYSTEM'S
+    JUMP FUEL ODDS `fodds` - the record's byte 15, GENVER 6, REGULUS-SPEC
+    21.10 - or, 0 (an authored or standalone record), the tier's jstock;
+    since GENVER 6 a refinery and a pirate's station roll like any other.
+    The same LCG state's bits 6-7 the amount: jamt[tier] + 0..3, a
+    refinery jref more, at most jmax. The home's first station: jhome."""
     import rrgal as G_
     if home:
         return FUEL['jhome']
@@ -3143,29 +3288,32 @@ def station_jamt(seed, poi, tier, model=0, faction=0, home=False):
         sd, d = _lcg(sd)
     t = min(tier, TIER_MAX)
     ref = model == G_.M_REFINERY
-    if not (d < FUEL['jstock'][t] or ref) or faction == STN_NUM['pirate']:
+    if not d < (fodds or FUEL['jstock'][t]):
         return 0
     return min(FUEL['jmax'], FUEL['jamt'][t] + ((sd >> 6) & 3) + (FUEL['jref'] if ref else 0))
 
 
-def station_jstock(seed, poi, tier, model=0, faction=0, home=False):
+def station_jstock(seed, poi, tier, model=0, faction=0, home=False, fodds=0):
     """Does the station at POI `poi` stock JUMP fuel at all (station_jamt
     not 0)? (18.20.1; whether any is LEFT is the sold table's.)"""
-    return station_jamt(seed, poi, tier, model, faction, home) > 0
+    return station_jamt(seed, poi, tier, model, faction, home, fodds) > 0
 
 
 # THE STATIONS' RUN RECORDS (19.18.10): what the run remembers of each
 # station it has dealt with - the jump fuel it has BOUGHT there (so a
 # station sells out and stays sold out) and whether it has HAILED the
 # player (RRFS_GREET: the first docking's greeting, the conversation's
-# bit) - in run_stns, 24 bytes of the RUN block (the reserved run_hooks'
-# first part: no layout moved). STNREC_N entries of two bytes, filled from
+# bit) - in run_stns, 72 bytes of the RUN block (24 until RR_ABI 104: the
+# owner, 2026-12-08, "Lets double to 24, or if its only a few bytes, 36 since
+# we're going to have to add a good chunk of things (like comets, rock
+# fields, etc)" - 36 fit the save's slot record with 52 bytes to spare, so
+# the file did not grow). STNREC_N entries of two bytes, filled from
 # the first: db flags | node (RRFS_LIVE in use, RRFS_GREET, RRFS_SPARE free,
 # the node 0..31 in RRFS_NODE), db poi << 4 | jump-fuel lanes sold (a part
 # lane bought takes a whole lane of stock). Full, a new station's record
 # drops the OLDEST (the first, the rest moved up): that station has its
 # stock back, and hails again.
-STNREC_N = 12
+STNREC_N = 36
 STNREC_BYTES = 2 * STNREC_N
 RRFS_LIVE, RRFS_GREET, RRFS_SPARE, RRFS_NODE = 0x80, 0x40, 0x20, 0x1F
 RRFS_WORKED = RRFS_SPARE        # (RR_ABI 96, 12.10.10) a PLACE's once-only bit:
@@ -3269,7 +3417,7 @@ def sys_stocks(sysb, home=False):
     st_ = [i for i in range(npoi) if sysb[16 + 16 * i + 5] == N.K_STATION]
     for p in st_:
         q = 16 + 16 * p
-        if station_jamt(seed, p, tier, sysb[q + 8], sysb[q + 10], home and p == st_[0]) > sysb[q + 15]:
+        if station_jamt(seed, p, tier, sysb[q + 8], sysb[q + 10], home and p == st_[0], sysb[15]) > sysb[q + 15]:
             return True
     return False
 
@@ -5124,9 +5272,9 @@ def selfcheck():
     d['util'], d['upg'], d['jfuel'], d['sfuel'] = [U_MANTLE, U_EMPTY], [0x11, 0x71, 0, 0, 0x12, 0, 0x13, 0], 30, 40
     d['hdmg'], d['brk'], d['route'] = 0x41, 1, 2
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
-    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 276 and G.run_at('run_nodes', 2) == 138
-          and G.run_at('run_armoury') == 236 and SL_RUN + RUN_SAVED <= SL_SUM,
-          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 276 (RR_ABI 88)')
+    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 362 and G.run_at('run_nodes', 2) == 138
+          and G.run_at('run_armoury') == 284 and SL_RUN + RUN_SAVED <= SL_SUM,
+          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 362 (RR_ABI 104)')
     # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves
     # what 11.2 says; a reserve is the stock fit's; a fresh ship's record
     # names the stock (0) - SHL's first save writes the reserves
@@ -5185,10 +5333,8 @@ def selfcheck():
             a = station_rec(sd, 3, t)
             check(a == station_rec(sd, 3, t), 'a station record is not a function')
             check(station_rec(sd, 3, t, home=True)['svc'] == 0, 'the home station lacks a service')
-            check(not station_rec(sd, 3, t, model=G_.M_REFINERY)['svc'] & SVC_JFUEL,
-                  'a refinery without jump fuel')
-            check(station_rec(sd, 3, t, faction=STN_NUM['pirate'])['svc'] & SVC_JFUEL,
-                  "a pirate's station with jump fuel")
+            check(bool(station_rec(sd, 3, t, fodds=255)['svc'] & SVC_JFUEL)
+                  == (station_jamt(sd, 3, t, fodds=255) == 0), 'the record and the stock disagree')
             for it in a['stock']:
                 x = ITEMS[it]
                 ok_ = (it in STN_GOODS or x['flags'] & ITF_WEAPON and x['part'] in shop_weapons(t)
@@ -5229,19 +5375,21 @@ def selfcheck():
     # 13b. THE SOLD TABLE (19.18.10): a station's lanes sold read back; full,
     # the oldest entry goes; a stock is the record's draw (a refinery more)
     t = bytes(STNREC_BYTES)
+    def sp_(n):                         # (36 records since RR_ABI 104: past
+        return n % 32, (n + n // 32) % 16   # node 31 a node's second station)
     for n in range(STNREC_N + 3):
-        t = fsold_add(t, n, n % 16, 2)
-        t = fsold_add(t, n, n % 16, 1)
+        t = fsold_add(t, *sp_(n), 2)
+        t = fsold_add(t, *sp_(n), 1)
     t = greet(t, 5, 5)
-    check(fsold_get(t, 0, 0) == 0 and fsold_get(t, STNREC_N + 2, (STNREC_N + 2) % 16) == 3
+    check(fsold_get(t, 0, 0) == 0 and fsold_get(t, *sp_(STNREC_N + 2)) == 3
           and fsold_get(t, 5, 5) == 3 and greeted(t, 5, 5) and not greeted(t, 6, 6)
           and len(t) == STNREC_BYTES, 'the stations\' run records')
     for sd in range(0, 0x10000, 997):
         for tr in range(8):
             a = station_jamt(sd, 2, tr)
             check(a == 0 or FUEL['jamt'][tr] <= a <= FUEL['jamt'][tr] + 3, 'a stock past its tier')
-            check(station_jamt(sd, 2, tr, model=G_.M_REFINERY) >= FUEL['jamt'][tr] + FUEL['jref'],
-                  'a refinery\'s stock')
+            r_ = station_jamt(sd, 2, tr, model=G_.M_REFINERY)
+            check(r_ == 0 or r_ >= FUEL['jamt'][tr] + FUEL['jref'], 'a refinery\'s stock')
     # 13c. A WEAPON'S ROUNDS ARE ITS OWN (19.18.11): REMOVE puts the ALT's
     # LURCHER into the hold as an instance with its rack and reserve; FIT
     # brings them back, the rack first; SELL then rebuy gives the market's
