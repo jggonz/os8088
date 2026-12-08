@@ -41,6 +41,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rrsim as S       # noqa: E402
+import rricons as IC    # noqa: E402
 
 # ---------------------------------------------------------------------------
 # names and units
@@ -545,8 +546,13 @@ ITF_PART = 0x08         # a ship PART (its `part` id)
 ITF_WEAPON = 0x10       # a WEAPON, bare (its `part` byte the WEAPONS id; RR_ABI 53)
 ITF_UTIL = 0x20         # a UTILITY (its `part` byte the UTILITIES id)
 ITEM_SIZE = 20
-GLYPH_PART = 9          # the part's icon: weapons and utilities share it
-                        # until the art has theirs (wave A4)
+GLYPH_PART = 9          # the part's icon (rricons.ORDER's 'part'); a weapon's
+                        # is its FORM's, a utility's its own or the generic
+                        # one (19.18.13: the station's detail panel draws them)
+assert IC.ICON['part'] == GLYPH_PART and IC.ORDER[1:9] == ['scrap', 'ore', 'food', 'medicine', 'machines',
+                                                           'luxuries', 'effects', 'crate']
+UTIL_ICON = {'MANTLE': 'mantle', 'HAUBERK': 'shield', 'QUIVER': 'flare', 'SQUIRE': 'aim', 'PANNIER': 'hold',
+             'THISTLE': 'flak'}     # (NEW RUN's perks' own pictures: rrnrart.ICONS)
 # AN UPGRADED INSTANCE (plan 12.3; REGULUS-SPEC 12.7.5): a weapon or part
 # taken off WITH its upgrades sits in the hold as item 240 + n, n an entry
 # of the RUN block's ARMOURY (run_armoury: 8 x (db id, db db upgrades, dw
@@ -572,10 +578,10 @@ ITEMS = [
           value=p['value'], part=i)
      for i, (p, lbl) in enumerate(zip(PARTS, (None, 'PL2', 'DRV', 'PLT', 'SH2'))) if p
      ] + [dict(name=r['name'], label=r['label'], mass=r['mass'], stack=1, flags=ITF_WEAPON,
-               glyph=GLYPH_PART, value=r['value'], part=i)
+               glyph=IC.ICON_WFORM + r['form'], value=r['value'], part=i)
           for i, r in enumerate(WEAPONS) if r and r['form'] != WT_AUTO
           ] + [dict(name=u['name'], label=u['label'], mass=u['mass'], stack=1, flags=ITF_UTIL,
-                    glyph=GLYPH_PART, value=u['value'], part=i)
+                    glyph=IC.ICON[UTIL_ICON.get(u['name'], 'util')], value=u['value'], part=i)
                for i, u in enumerate(UTILITIES) if u]
 ITEM_N = len(ITEMS)
 I_SCRAP, I_ORE, I_FOOD, I_MEDICINE, I_MACHINES, I_LUXURIES, I_EFFECTS, I_CRATE = range(1, 9)
@@ -3730,10 +3736,15 @@ def outfit_page(v, st, form='lo', cur=0, fcur=None):
     with inv the inverted cells (a, b) or None."""
     w = body_w(form)
     sls = slot_list(v, True)
-    out = [(slot_row(v, x, form), (0, 7) if k == cur else None) for k, x in enumerate(sls)]
     sl = sls[cur]
-    F = outfit_rows(v, st, sl)
-    R = BODY_ROWS[form] - len(sls)
+    LR = LIST_ROWS[form]                # (19.18.13) the list over the panel:
+    if fcur is None:                    # the slots; in the form, the cursor's
+        out = [(slot_row(v, x, form), (0, 7) if k == cur else None) for k, x in enumerate(sls)]
+        F = []                          # slot and its form under it
+    else:
+        out = [(slot_row(v, sl, form), (0, 7))]
+        F = outfit_rows(v, st, sl)
+    R = LR - len(out)
     sel = [i for i, r in enumerate(F) if r[0] in O_PICK]
     o = 0
     if fcur is not None and sel:
@@ -3765,7 +3776,8 @@ def outfit_page(v, st, form='lo', cur=0, fcur=None):
         if mark:
             t = '>' + t[1:]
         out.append((t, (1, 11) if mark else None))
-    out += [('', None)] * (BODY_ROWS[form] - len(out))
+    out += [('', None)] * (LR - len(out))
+    out += [(t, None) for t in outfit_panel(v, st, form, cur, fcur)[1]]
     return [(t[:w].ljust(w), inv) for t, inv in out]
 
 
@@ -3860,10 +3872,13 @@ def market_page(v, st, form='lo', cur=0):
     inverted. -> [(text, inv)]."""
     w = body_w(form)
     out = [(_lr('FOR SALE', 'CR', w), None)]
-    for k, it in enumerate(st['stock']):
+    R = LIST_ROWS[form] - 1             # (19.18.13: the list over the panel,
+    o = max(0, cur - (R - 1))           # scrolled so the cursor's row shows)
+    for k, it in enumerate(st['stock'][o:o + R], o):
         t = _lr(' %s' % ITEMS[it]['name'], '%d' % item_price(st, it), w)
         out.append((('>' + t[1:]) if k == cur else t, (1, 11) if k == cur else None))
-    out += [('', None)] * (BODY_ROWS[form] - len(out))
+    out += [('', None)] * (LIST_ROWS[form] - len(out))
+    out += [(t, None) for t in market_panel(v, st, form, cur)[1]]
     return [(t[:w].ljust(w), inv) for t, inv in out]
 
 
@@ -3873,6 +3888,217 @@ def market_detail(v, st, form='lo', cur=0):
 
 
 MKT_FOOT = 'ENTER:BUY ESC:MENU'
+
+
+# ---------------------------------------------------------------------------
+# THE DETAIL PANEL (REGULUS-SPEC 19.18.13, the owner 2026-12-08: "the bottom
+# half of that screen show what the item/items stats are, with its already
+# existing icon? I never know what weapon/utility/etc I'm looking at"). The
+# market's and OUTFIT's pages are a LIST (the first LIST_ROWS rows) over a
+# PANEL of PANEL_ROWS for the row under the cursor: its ICON (rricons.py,
+# the item's glyph byte) in the panel's first two rows' first ICON_CELLS
+# cells, then its stats in words. Every number is the table's (WEAPONS'
+# engine record with the instance's or the slot's upgrades: weapon_rec), so
+# a row added to a table shows with nothing added here.
+# ---------------------------------------------------------------------------
+
+PANEL_ROWS = 7
+LIST_ROWS = {f: BODY_ROWS[f] - PANEL_ROWS for f in BODY_ROWS}     # 7 / 17
+ICON_CELLS = 3          # the icon's 16 pixels and a cell before the name
+FX_WORDS = {(False, FX_HEAT): 'OVERHEATS: A GAUGE', (False, FX_DRAW): 'HOLD TO DRAW, LOOSE',
+            (False, FX_ARC): 'AIMS ITSELF', (False, FX_NOVA): 'HITS ALL IN RANGE',
+            (False, FX_BURST): 'FIRES A BURST',
+            (True, FX_PAIR): 'TWO AT A PRESS', (True, FX_EMP): 'DRAINS SHIELDS, NRG',
+            (True, FX_TRUE): 'NO FLARE DECOYS IT'}
+UF_WORD = ((UF_LARGE, 'LARGE HULLS'), (UF_ONCE, 'USED ONCE'), (UF_LATER, 'INERT'))
+GOOD_WORD = ((ITF_MISSION, 'MISSION CARGO'), (ITF_KEEP, 'KEEPSAKE'), (ITF_PART, 'SHIP PART'))
+
+
+def _ut(u, k):
+    return UTILITIES[u]['terms'][k]
+
+
+# what a utility does, two lines of at most 23 cells (the 320-pixel page's
+# width), the numbers its terms' (12.7.6) - first words, the owner's to edit
+UTIL_DESC = {
+    U_MANTLE: ('SHIELD +%d ON A KEY' % _ut(U_MANTLE, 'shield'),
+               'COSTS %d NRG, %dS REST' % (_ut(U_MANTLE, 'energy'), (_ut(U_MANTLE, 'cool') * 10 + 182) // 364)),
+    U_PORTCULLIS: ('JAMS A RUNNER IN %dKM' % (_ut(U_PORTCULLIS, 'reach') // 2000), 'YOUR OWN DRIVE JAMMED'),
+    U_GLEANER: ('MORE SALVAGE OUT OF', 'WRECKS AND FIELDS'),
+    U_PANNIER: ('%d MORE HOLD CELLS' % _ut(U_PANNIER, 'cells'), ''),
+    U_PRIESTHOLE: ('A HIDDEN COMPARTMENT', ''),
+    U_WARHORN: ('MORE FIGHTS FIND YOU', 'THE ODDS X%d/%d' % _ut(U_WARHORN, 'odds')),
+    U_HUSH: ('FEWER FIGHTS FIND YOU', 'THE ODDS X%d/%d' % _ut(U_HUSH, 'odds')),
+    U_HAUBERK: ('HULL +%d' % _ut(U_HAUBERK, 'hull'), 'HEAVY PLATE'),
+    U_GOVERNOR: ('POWER ROUTED FURTHER', ''),
+    U_COURSER: ('SPEED X%d/%d WHILE HELD' % _ut(U_COURSER, 'speed'), '%d NRG A TICK' % _ut(U_COURSER, 'energy')),
+    U_FETCH: ('A DECOY FOR MISSILES', 'LAUNCHED BY ITSELF'),
+    U_QUIVER: ('FLARES +%d' % _ut(U_QUIVER, 'flares'), ''),
+    U_THISTLE: ('FLAK: SHOOTS DOWN', 'MISSILES CLOSE IN'),
+    U_TUSK: ('A RAM: %d DAMAGE' % _ut(U_TUSK, 'ram'), 'TO WHAT YOU HIT'),
+    U_SQUIRE: ('BEAMS AIM WIDER', 'TARGET AREA +%d' % _ut(U_SQUIRE, 'area')),
+    U_REPRIEVE: ('LIVES THROUGH ONE', 'KILLING BLOW, THEN GONE'),
+    U_MASTHEAD: ('A LONGER SENSOR REACH', ''),
+}
+# what a good is, a line (an item with none says nothing)
+GOOD_DESC = {I_SCRAP: 'SALVAGED METAL', I_ORE: 'RAW METAL ORE', I_FOOD: 'RATIONS AND STAPLES',
+             I_MEDICINE: 'DRUGS AND KITS', I_MACHINES: 'TOOLS AND MACHINERY',
+             I_LUXURIES: 'FINE GOODS', I_EFFECTS: 'YOUR OWN BELONGINGS', I_CRATE: 'SEALED: DELIVER IT'}
+
+
+def item_icon(it, arm=None):
+    """An item's icon number: its glyph byte, past the table ICON_UNKNOWN."""
+    import rricons
+    g = item(it, arm)['glyph']
+    return g if g < rricons.ICON_N else rricons.ICON_UNKNOWN
+
+
+def wstats(wid, ups=(0, 0)):
+    """A weapon's numbers as the panel says them: (damage, rate in tenths a
+    second, range in tenths of a km, speed m/s (0 instant), energy a shot)
+    - the engine record with its upgrades (weapon_rec), a tick 1/36.41 s,
+    a range unit 128 hu, a hu half a metre."""
+    w = weapon_rec(wid, ups)
+    return w['dmg'], 364 // w['cool'], w['range'] * 64 // 100, w['speed'] * 3641 // 200, w['energy']
+
+
+def _tenths(v):
+    return '%d.%d' % (v // 10, v % 10)
+
+
+def _pl(left, right, w):
+    """A panel line: `left` at the left, `right` at the right with a cell
+    between at least - or, with no room for both, `left` alone."""
+    if not right or len(left) + len(right) >= w:
+        return left[:w]
+    return _lr(left, right, w)
+
+
+def hold_count(v, it):
+    """Units in the hold of an item (an instance counted as its bare item)."""
+    return sum(n for i, n in v['hold'] if i and item(i, v.get('arm')).get('base', i) == it)
+
+
+def _ups_tag(ups):
+    return ' '.join(UP_LABEL[u >> 4] + '%d' % (u & 3) for u in ups if u and 0 < u >> 4 < 13)
+
+
+def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=None, sl=None):
+    """THE PANEL for item `it` (bare; an instance as its bare item with
+    `ups` and `rnd` its rounds) -> (icon, PANEL_ROWS lines). ctx: 'market'
+    (a unit for sale: its FIRST RACK free), 'hold' (a cell OUTFIT can fit:
+    `now` the slot's thing or None - the last line the comparison),
+    'fitted' (what slot `sl` holds: its rack and reserve, its upgrades)."""
+    w = body_w(form)
+    x = ITEMS[it]
+    pad = ' ' * ICON_CELLS
+    L = []
+    last = _pl('IN THE HOLD', '%d' % hold_count(v, it), w)
+    if x['flags'] & ITF_WEAPON:
+        wid = x['part']
+        r = WEAPONS[wid]
+        d, rt, rg, sp, en = wstats(wid, ups)
+        L.append(_pl(pad + r['name'], WT_NAMES[r['form']] + ' ' + SZ_NAMES[r['size']], w))
+        L.append(_pl(pad + ('SPEED %dM/S' % sp if sp else 'INSTANT HIT'), 'MASS %dT' % x['mass'], w))
+        L.append(_pl('DAMAGE %d' % d, 'RATE %s/S' % _tenths(rt), w))
+        L.append(_pl('RANGE %sKM' % _tenths(rg), 'NRG %d/SHOT' % en if en else 'NO NRG', w))
+        if ctx == 'fitted':
+            f = mount_now(v, sl)
+            rack = f[2]
+        else:
+            rack = r['rack']
+        if not rack:
+            L.append('ON ENERGY: NO ROUNDS')
+        elif ctx == 'market':
+            L.append(_pl('RACK %d' % rack, '1ST RACK FREE', w))
+        elif ctx == 'hold':
+            L.append(_pl('RACK %d' % rack, 'CARRIES %d' % rnd if rnd else 'ARRIVES EMPTY', w))
+        else:
+            sh = v['ship']
+            L.append(_pl('RACK %d/%d' % (sh['ammo'][sl], rack), 'RSV %d' % sh['rsv'][sl], w))
+        fx = (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
+        L.append(FX_WORDS.get((r['form'] == WT_MSL, fx), 'LARGE HULLS ONLY' if r['flags'] & WF_LARGE else ''))
+        if ctx == 'fitted':
+            t = _ups_tag(ups)
+            last = ('UPGRADES ' + t) if t else 'NO UPGRADES'
+    elif x['flags'] & ITF_UTIL:
+        u = x['part']
+        q = UTILITIES[u]
+        L.append(_pl(pad + q['name'], UM_NAMES[q['mode']], w))
+        fw = next((t for f_, t in UF_WORD if q['flags'] & f_), '')
+        L.append(_pl(pad + fw, 'MASS %dT' % x['mass'], w))
+        L += list(UTIL_DESC.get(u, ('', '')))
+        L += ['', '']
+        if ctx == 'fitted':
+            last = ''
+    else:
+        kw = next((t for f_, t in GOOD_WORD if x['flags'] & f_), 'TRADE GOOD')
+        L.append(_pl(pad + x['name'], kw, w))
+        L.append(_pl(pad + 'MASS %dT' % x['mass'], 'STACK %d' % x['stack'], w))
+        L.append(GOOD_DESC.get(it, ''))
+        L.append(_pl('VALUE %dCR' % x['value'], 'HERE %dCR' % item_price(st, it), w))
+        L.append('STATION PAYS %dCR' % sell_price(st, it))
+        L.append('')
+    if ctx == 'hold':
+        if now is None:
+            last = 'NOW: NOTHING FITTED'
+        else:
+            nx = ITEMS[now[0]]
+            if nx['flags'] & ITF_WEAPON:
+                d, rt, _, _, _ = wstats(nx['part'], now[1])
+                rgt = 'DMG %d %s/S' % (d, _tenths(rt))
+            else:
+                rgt = UM_NAMES[UTILITIES[nx['part']]['mode']]
+            nm = nx['name'] if len(nx['name']) + len(rgt) + 5 <= w else nx['label']
+            last = _pl('NOW ' + nm, rgt, w)
+    L.append(last)
+    assert len(L) == PANEL_ROWS and all(len(t) <= w for t in L), L
+    return item_icon(it), [t.ljust(w) for t in L]
+
+
+def part_panel(v, sl, form='lo'):
+    """OUTFIT's panel for the SHIELD or PLANT slot: the part's (or STOCK's)
+    name and the slot, then the PARTS tab's pane (slot_pane) from its MASS."""
+    import rricons
+    w = body_w(form)
+    p = slot_pane(v, sl, form)
+    pad = ' ' * ICON_CELLS
+    L = [_pl(pad + p[0], SL_LABEL[sl], w), pad + p[1]] + p[2:]
+    L = (L + [''] * PANEL_ROWS)[:PANEL_ROWS]
+    return rricons.ICON['part'], [t[:w].ljust(w) for t in L]
+
+
+def thing_panel(v, st, sl, form='lo'):
+    """The panel of what slot `sl` holds (OUTFIT's slots, its SELL, REMOVE
+    and UPGRADES rows): a part's, the thing's (ctx 'fitted'), or an empty
+    slot's word and the blank icon."""
+    if sl in (SL_SHIELD, SL_PLANT):
+        return part_panel(v, sl, form)
+    th = slot_thing(v, sl)
+    w = body_w(form)
+    if th is None:
+        t = 'NO WEAPON FITTED' if sl in (SL_GUN, SL_ALT) else 'NO UTILITY FITTED'
+        return 0, [(' ' * ICON_CELLS + t).ljust(w)] + [' ' * w] * (PANEL_ROWS - 1)
+    return item_panel(v, st, th[0], form, 'fitted', th[1], th[2], sl=sl)
+
+
+def outfit_panel(v, st, form='lo', cur=0, fcur=None):
+    """OUTFIT's panel: the slot's thing (the slots' focus, and the form's
+    SELL, REMOVE and UPGRADES rows), or a FIT row's hold cell with what the
+    slot holds now on its last line."""
+    sl = slot_list(v, True)[cur]
+    if fcur is not None:
+        kind, d = outfit_sel(v, st, sl, fcur)
+        if kind == O_FIT:
+            it = v['hold'][d][0]
+            x = item(it, v.get('arm'))
+            return item_panel(v, st, x.get('base', it), form, 'hold', _inst_ups(v, it), x.get('rounds', 0),
+                              now=slot_thing(v, sl))
+    return thing_panel(v, st, sl, form)
+
+
+def market_panel(v, st, form='lo', cur=0):
+    return item_panel(v, st, st['stock'][cur], form, 'market')
 
 
 # STN's generated data (rrstn.inc): a class record, then the outlines
@@ -4031,6 +4257,25 @@ def emit_stn(outdir):
     for k, (x, y) in enumerate(msg_slot(f) for f in ('lo', 'herc')):
         L.append('STN_MSGX%d equ %d' % (k, x))
         L.append('STN_MSGY%d equ %d' % (k, y))
+    # THE DETAIL PANEL (19.18.13): the icons' count (the icons are the ART's,
+    # RRA_ICONS: TABLES, rrface.py), a utility's two lines, a good's line, a
+    # weapon's FX word - the words as NUL-ended strings, each table a word an
+    # entry (0: none)
+    L += ['STN_NICON equ %d' % IC.ICON_N, 'STN_ICUNK equ %d' % IC.ICON_UNKNOWN,
+          'STN_ICPART equ %d' % IC.ICON['part'], 'STN_PANR equ %d' % PANEL_ROWS, 'STN_ICC equ %d' % ICON_CELLS]
+    assert all(len(t) <= body_w('lo') for d in UTIL_DESC.values() for t in d)
+    L.append('stn_udesc: dw %s' % ', '.join('stn_ud%d' % u if u in UTIL_DESC else '0' for u in range(U_N)))
+    for u, (a, b) in sorted(UTIL_DESC.items()):
+        L.append("stn_ud%d: db '%s', 0, '%s', 0" % (u, a, b) if b else "stn_ud%d: db '%s', 0, 0" % (u, a))
+    L.append('STN_NGDESC equ %d' % (max(GOOD_DESC) + 1))     # (items past it: no line)
+    L.append('stn_gdesc: dw %s' % ', '.join('stn_gd%d' % i if i in GOOD_DESC else '0'
+                                            for i in range(max(GOOD_DESC) + 1)))
+    for i, t in sorted(GOOD_DESC.items()):
+        L.append("stn_gd%d: db '%s', 0" % (i, t))
+    L.append('stn_fxw: dw %s' % ', '.join('stn_fx%d' % (8 * m + f) if (bool(m), f) in FX_WORDS else '0'
+                                          for m in (0, 1) for f in range(8)))
+    for (m, f), t in sorted(FX_WORDS.items()):
+        L.append("stn_fx%d: db '%s', 0" % (8 * m + f, t))
     os.makedirs(outdir, exist_ok=True)
     with open(os.path.join(outdir, 'rrstn.inc'), 'w') as f:
         f.write('\n'.join(L) + '\n')

@@ -36,7 +36,12 @@ so it costs no slot and no module cache. Little-endian, offsets from its start:
                                REGULUS-SPEC 17.12): an RFA at twice the size,
                                or 0 - ABSENT: the drawer DOUBLES the small one.
                                None is drawn yet: every entry is 0
-   44  the assets, the blanks, the blank portraits, then the comm table
+   44  dw                      the ITEM ICONS (RR_ABI 96, REGULUS-SPEC
+                               19.18.13): tools/rricons.py's table, 32
+                               bytes an icon by an item's glyph byte - STN's
+                               station pages put them, any module may
+   46  the assets, the blanks, the blank portraits, the comm table, then
+       the icons
 
 A portrait asset (RFA): the frames as overlay INDICES, never "the base's own"
 - each box's base pixels are an overlay of their own - so a frame change is
@@ -613,7 +618,7 @@ def art_file():
     ps = {q.name: q for q in pilots()}
     own, tgt = ps[OWN_PILOT], ps[TGT_PILOT]
     assert own.side == 0 and tgt.side == 1, "the own pilot is side 0, the target's 1"
-    body = bytearray(44)
+    body = bytearray(46)
     dirw = []
     sizes = []
     for adp in ART_ADP:
@@ -666,6 +671,9 @@ def art_file():
     for code, (ok, at) in enumerate(lists):
         for k, (spk, trig, ch, lines) in enumerate(ok):
             struct.pack_into("<H", body, at + 4 * k + 2, pools[(VOICES[spk], trig)])
+    import rricons                                      # THE ITEM ICONS (RRA_ICONS)
+    struct.pack_into("<H", body, 44, len(body))
+    body += rricons.table()
     body[0:4] = b"RRA\x01"
     struct.pack_into("<HH", body, 4, len(body), cpos)
     struct.pack_into("<6H", body, 8, *dirw)
@@ -676,6 +684,10 @@ def art_check(b):
     """A second reader of REGULUS.ART: every frame decodes to the art, every
     comm list names a pool whose lines fit the message line."""
     assert b[:4] == b"RRA\x01" and struct.unpack_from("<H", b, 4)[0] == len(b)
+    import rricons
+    io = struct.unpack_from("<H", b, 44)[0]             # (the item icons, RRA_ICONS)
+    if b[io:io + len(rricons.table())] != rricons.table():
+        raise FaceError("REGULUS.ART: the item icons are not rricons.py's")
     ps = {q.name: q for q in pilots()}
     for k, off in enumerate(struct.unpack_from("<6H", b, 8)):
         adp, p = ART_ADP[k // 2], ps[(OWN_PILOT, TGT_PILOT)[k & 1]]
