@@ -2913,6 +2913,22 @@ def greet(tbl, node, poi):
     return stnrec_put(tbl, node, poi, flags=stnrec_get(tbl, node, poi)[0] | RRFS_GREET)
 
 
+def docked_start(blk, sysb):
+    """NEW RUN's DOCKED START (REGULUS-SPEC 20.7, 18.22): the RUN block once
+    the run's first STATION screen has opened at home - STN's st_dock marks
+    the station it docks at GREETED (docking by any route greets), so the
+    home station does not hail the run that starts there. `blk` a v3 RUN
+    block (new_run's: saved before the station opens, so new_slot's record
+    carries no greeting), `sysb` the home system's record -> bytes."""
+    b = bytearray(blk)
+    poi = first_station(sysb)
+    if poi < 0:
+        return bytes(b)
+    at = run3_at('run_stns')
+    b[at:at + STNREC_BYTES] = greet(b[at:at + STNREC_BYTES], b[run3_at('run_node')], poi)
+    return bytes(b)
+
+
 def record_sold(sysb, tbl, node):
     """THE ARRIVAL's stamp (NAV, nv_fsold): each station POI's byte 15 the
     lanes the run has bought there (the sold table, for the system

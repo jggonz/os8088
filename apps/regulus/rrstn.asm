@@ -1120,7 +1120,7 @@ st_run:
     mul ah
     add ax, stn_classes
     mov si, ax
-    RR_JROW                     ; (15.10: the run's jump tank, CROWNS level)
+    RR_JROW st_jrow             ; (15.10: the run's jump tank, CROWNS level)
     mov [st_cls], si
     mov ax, [si + STNC_MASK]
     mov [st_mask], ax
@@ -9983,5 +9983,7 @@ st_tt0      equ st_tnow + 2
 st_ttg      equ st_tt0 + 2
 st_tname    equ st_ttg + 2      ; 10: the speaker's name, NUL-ended
 st_tlin     equ st_tname + 10   ; ST_TLN x (db row, db length, dw the text)
-ST_BSS      equ st_tlin + 4 * ST_TLN - rr_image_end
+st_jrow     equ st_tlin + 4 * ST_TLN ; STNC_SIZE: the class row with the run's jump
+                                ;   tank (RR_JROW; bss, never the image: 7.4)
+ST_BSS      equ st_jrow + 48 - rr_image_end
     RR_MODULE_END ST_BSS

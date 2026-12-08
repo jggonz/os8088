@@ -114,17 +114,8 @@ FL_FLASHN   equ 2                   ; frames a hit flashes
 FL_DOTN     equ 4                   ; dots live at most, a slot each
 FL_DOTT     equ 8                   ; ticks a dot lives
 FL_BURSTT   equ 4                   ; ticks a burst's spray shows
-; THE OWNER'S LOOK SWITCHES (12.7.10.4: built to be SHOWN and costed, OFF in
-; the shipped game, and rrsim's reference is the shipped build's - a switch
-; build is not regulusframe's): FL_STREAK16 1 the streak a SIXTEENTH of the
-; path (SAR 4, not 3); FL_ETRACE 1 the ENEMY'S guns as tracers (rrsim ETRACE)
-%ifndef FL_STREAK16
- %define FL_STREAK16 0
-%endif
-%ifndef FL_ETRACE
- %define FL_ETRACE 0
-%endif
-FL_INKEDOT  equ 3 * 8 + 3           ; (FL_ETRACE) the enemy's: red, shade 3
+FL_INKEDOT  equ 3 * 8 + 3           ; the ENEMY'S tracers (12.7.10.4, rrsim
+                                    ; INK_EDOT)
 FL_BEAMFAR  equ 4096                ; hu a missed enemy beam is drawn, or...
 FL_ZN       equ 16                  ; ...to the plane z = 16, coming at you
 FL_INKFL    equ 8 * 8 + 7           ; a flare: sun, shade 7
@@ -221,7 +212,7 @@ SCV SC_cdx, 2                       ; ...the clip: the step to it
 SCV SC_cdy, 2
 SC_tdx      equ SC_cdx              ; the tracers' streak (fl_fdots, after the
 SC_tdy      equ SC_cdy              ; enemy beam's clip is done with these)
-SC_toy      equ SC_bn               ; (FL_ETRACE) a dot's origin's y, and its
+SC_toy      equ SC_bn               ; a dot's origin's y, and its
 SC_tink     equ SC_bd               ; ink - the clip's fraction, done with too
 SCV SC_bn, 2                        ; ...the nearest edge's fraction n / d
 SCV SC_bd, 2
@@ -5814,10 +5805,8 @@ fl_frame:
     jz .th
     cmp byte [SC_epj], 0
     je .th
-%if FL_ETRACE
-    call fl_egun                    ; (FL_ETRACE) guns only: their dots
+    call fl_egun                    ; guns only: their dots
     jz .th                          ; instead (fl_fdots)
-%endif
     test byte [SC_fev + 1], FEV_E_BEAM_HIT >> 8
     jz .em
     mov ax, [SC_x0]
@@ -7098,8 +7087,7 @@ fl_fdots:
     inc bx
     call .new
 .de:
-%if FL_ETRACE
-    test byte [SC_fev], FEV_E_BEAM  ; (FL_ETRACE) an enemy whose beams are
+    test byte [SC_fev], FEV_E_BEAM  ; an enemy whose beams are
     jz .dr                          ; all guns: a dot of its own (bit 2)
     call fl_egun
     jnz .dr
@@ -7109,7 +7097,6 @@ fl_fdots:
     mov dl, 6
 .eh:
     call .st
-%endif
 .dr:
     cmp byte [SC_burst], 0FFh
     jne .go
@@ -7139,10 +7126,8 @@ fl_fdots:
     cmp al, 0FFh
     je .dn
     mov ah, [si + 1]
-%if FL_ETRACE
     test ah, 4
     jnz .en
-%endif
     call .tgt
     mov dx, [SC_vw]                 ; its mount: a lower corner by its side
     shr dx, 1
@@ -7152,9 +7137,7 @@ fl_fdots:
     neg dx
     add dx, [SC_vw]
 .m0:
-%if FL_ETRACE
     call .pl
-%endif
 .m1:
     shr al, 1                       ; k = (age >> 1) + 1
     inc al
@@ -7169,9 +7152,7 @@ fl_fdots:
     je .x
     mov ah, [SC_bhit]
     call .tgt
-%if FL_ETRACE
     call .pl
-%endif
     shr al, 1
     inc al
     mov dx, [SC_vw]
@@ -7199,8 +7180,7 @@ fl_fdots:
     jb .sp
 .x:
     ret
-%if FL_ETRACE
-.en:                                ; (FL_ETRACE) the enemy's dot: from it
+.en:                                ; the enemy's dot: from it
     cmp byte [SC_dep], 0            ; on the view (or not drawn) to the
     je .dn                          ; bottom centre (a hit) or its side's
     mov dx, [SC_vw]                 ; lower corner (a miss)
@@ -7230,7 +7210,6 @@ fl_fdots:
     mov word [SC_tink], FL_INKDOT
     pop dx
     ret
-%endif
 .age:                               ; [BX] an age (0FFh none) + dt, 0FFh at DL
     mov al, [bx]
     cmp al, 0FFh
@@ -7307,29 +7286,20 @@ fl_fdots:
     sar dx, 1
     sar dx, 1
     sar dx, 1
-%if FL_STREAK16
-    sar dx, 1
-%endif
+    sar dx, 1                       ; (a SIXTEENTH of the path, 12.7.10.4)
     mov [SC_tdx], dx
     imul cx
     sar ax, 1
     sar ax, 1
     add si, ax
-%if FL_ETRACE
     mov bx, [SC_toy]
-%else
-    mov bx, [SC_vh]
-    dec bx
-%endif
     mov ax, [SC_ty]
     sub ax, bx
     mov dx, ax
     sar dx, 1
     sar dx, 1
     sar dx, 1
-%if FL_STREAK16
-    sar dx, 1
-%endif
+    sar dx, 1                       ; (a SIXTEENTH of the path, 12.7.10.4)
     mov [SC_tdy], dx
     imul cx
     sar ax, 1
@@ -7353,19 +7323,14 @@ fl_fdots:
 .d1:
     inc word [SC_tx]
 .d2:
-%if FL_ETRACE
     mov cx, [SC_tink]
-%else
-    mov cx, FL_INKDOT
-%endif
     call fl_bline
     pop cx
     ret
 
 fl_spray:   db 0, 0, -4, -2, 4, -2, -3, 2, 3, 2     ; rrsim FL_SPRAY
 
-%if FL_ETRACE
-; fl_egun - (FL_ETRACE) ZF: the enemy's beams are all GUNS and it has one
+; fl_egun - ZF: the enemy's beams are all GUNS and it has one
 ; (rrsim egun_only). Keeps all but AX
 fl_egun:
     mov al, [FS_estat + FSS_w + FSW_kind]
@@ -7383,7 +7348,6 @@ fl_egun:
     or al, 1                        ; (FWK_BEAM is not 0: NZ)
 .x:
     ret
-%endif
 
 ; fl_bline - a line from (AX, BX) to (SC_tx, SC_ty) in ink CX, when the
 ; packet has room. ES:DI -> the next line. Keeps BX, CX.

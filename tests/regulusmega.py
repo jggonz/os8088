@@ -272,11 +272,14 @@ def main():
         box.key("2")                    # SLOT 2 (19.7): selected, no disk
         gsleep(1)
         box.dbg(["setpmem 0x%x 1 1" % (dbase() - DBG + K["RR_OPT_OFF"] + K["RRO_DEBUG"])])
-        box.key("Return")               # NEW RUN, the empty slot's first choice
-        gsleep(1)                       # (DEBUG mode: the seed SHL's 2A17, not
-        for _ in range(4):              # rolled; Enter through the EXCHANGE,
-            box.key("Return")           # the SHIP, the PILOT, the PERKS -
-            gsleep(1)                   # REGULUS-SPEC 15.10)
+        box.key("Return")               # NEW RUN, the empty slot's first choice:
+        gsleep(1)                       # SHIPS (DEBUG mode: the seed SHL's 2A17,
+        for _ in range(2):              # not rolled). Tab to PILOT, Tab to the
+            box.key("Tab")              # HUB, the cursor on START RUN (RR_ABI 93,
+            gsleep(1)                   # REGULUS-SPEC 15.10; regulusgen.nr_pages)
+        # - and NOT Enter on it yet: the pages' walk is shorter than the five
+        # steps it replaced, so the old four Enters STARTED the run here, the
+        # composer still home, and the Enter below found no door to take
         # NEW RUN ACROSS A RETURN DOOR (REGULUS-SPEC 7.4, 18.22): the
         # composer's home forgotten (RRMB_EVICT RRM_CK) and the Skirmish's
         # CORSAIR in the art buffer, so NEW RUN's WREN wants the composer,
