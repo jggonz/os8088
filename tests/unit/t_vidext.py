@@ -96,10 +96,14 @@ def main():
     # driver body, not a second body - so it is listed here with its reason
     # and held to exactly that: the selector must still have its one kernel
     # hook, and the image may issue nothing else.
-    REUSE = {"wallmod.inc": ("VX_BLIT4", "VX_BLITD")}  # WALL.DRV lays a VESA
+    REUSE = {"wallmod.inc": ("VX_BLIT4", "VX_BLITD"),  # WALL.DRV lays a VESA
     #   row with gfx_blit4's own selector and block (SPEC.md 136.6), and a
     #   16bpp row in the file's palette with OSAPI_GFX_BLITD's (120.25): no
     #   VX_ABI_VER move
+             "fsx.inc": ("VX_LEAVE",)}  # kern_mega's real-mode bracket's
+    #   drop (fsx_rdownf, `.mega`): vid_cga_equip's VX_LEAVE, sent once more
+    #   before the hook goes to vx_null, because the bracket's mode sets
+    #   reach vid_cga_equip with no driver behind it (SPEC.md 120.28.2)
     reused = {}
     for f in sorted(os.listdir(os.path.join(ROOT, "kernel"))):
         if not f.endswith(".inc"):

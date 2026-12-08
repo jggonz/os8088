@@ -1318,20 +1318,6 @@ vid_setmode:
                                 ; It is a COUNTER because this nests - spl_tick
                                 ; reaches here through spl_chrome
     mov al, [vid_kind]          ; ONE load answers all three questions below:
-%ifdef VID_EXT
-    cmp al, VID_VESA            ; SPEC.md 120.4: the driver sets its VBE mode
-    jne .notvx                  ; and loads the DAC's first sixteen; the
-    call vid_cga_equip          ; caller owes the repaint as on every kind.
-    call far [vx_ep]            ; (VXCALL's two lines: vidext.inc is
-    db VX_SETMODE | VX_CONT     ; included after this file.) The driver COMES
-    jmp .done                   ; BACK HERE - the pushes and the spl_busy
-    nop                         ; count above are still ours to undo, at
-.notvx:                         ; .done. 40:10 COLOUR FIRST (SPEC.md 120.22),
-%endif                          ; as for mode 12h below: a VESA display 1 of
-                                ; a Hercules primary is set with the flag
-                                ; saying mono, and a VGA BIOS's mode set reads
-                                ; it (39.19.4). Sixteen bytes, even - the nop
-                                ; is never executed (tests/unit/t_hotpar.py)
     cmp al, VID_HERC            ; AL is idle until `mov ax, 0x0010`, and
     je .herc                    ; `cmp reg,imm8` is 2 bytes where
 %ifdef GFX_VGA                  ; `cmp byte [mem],imm8` is 5
@@ -1360,6 +1346,32 @@ vid_setmode:
                                 ; it is a no-op unless the flag says mono, which
                                 ; is why every colour-primary machine is
                                 ; unaffected by moving it up
+%ifdef VID_EXT
+    cmp al, VID_VESA            ; SPEC.md 120.4: the driver sets its VBE mode
+    jne .notvx                  ; and loads the DAC's first sixteen; the
+    call far [vx_ep]            ; caller owes the repaint as on every kind.
+    db VX_SETMODE | VX_CONT     ; (VXCALL's two lines: vidext.inc is
+    jmp .done                   ; included after this file.) The driver COMES
+.notvx:                         ; BACK HERE - the pushes and the spl_busy
+%endif                          ; count above are still ours to undo, at
+                                ; .done. 40:10 COLOUR FIRST (SPEC.md 120.22),
+                                ; as for mode 12h below: a VESA display 1 of
+                                ; a Hercules primary is set with the flag
+                                ; saying mono, and a VGA BIOS's mode set reads
+                                ; it (39.19.4) - and vid_cga_equip's VX_LEAVE
+                                ; runs first, as on every colour mode set.
+                                ; KERNEL SIZE PASS 24, -4: this arm sat ABOVE
+                                ; the Hercules and EGA compares with a
+                                ; `call vid_cga_equip` of its own and a parity
+                                ; `nop`. VID_VESA is neither VID_HERC nor
+                                ; VID_EGA, so both compares fall through to
+                                ; the shared call above for it exactly as for
+                                ; a VGA, and AL survives that call (`push ax`
+                                ; .. `pop ax`; the hook inside gives every
+                                ; register back). Every other kind runs the
+                                ; instructions it ran before; VESA adds the
+                                ; two not-taken compares, once a mode set.
+                                ; Twelve bytes, even, with no pad
 %ifdef GFX_VGA
     cmp al, VID_MCGA            ; MCGA: mode 11h, 640x480 at ONE bit a pixel,
     mov ah, 0                   ; linear at A000 (SPEC.md 39.35). Its own clear
@@ -1644,8 +1656,23 @@ vid_wipe:
 ; The flag is left colour afterwards on purpose. From here on the CGA is the
 ; machine's display, and CMD_REBOOT's vid_text (int 10h AX=0003h) has to land
 ; on the same card the user has been looking at.
+;
+; AND EVERY COLOUR BIOS MODE SET PASSES HERE (vid_setmode, vid_text's colour
+; arm, fsx_setbios, vid_reboot), so it is where VESA.DRV is told the card is
+; leaving its mode (VX_LEAVE, SPEC.md 120.28.2): a native OTI-077 or WD90C3x
+; at 15/16bpp has its SC11487 DAC in HiColor, which the card's own mode set
+; does not undo - the next text or 13h screen would be garbled. Only while
+; the image is attached ([vx_ep] is 0 before it); vid_setmode's own VESA arm
+; passes too, and its VX_SETMODE re-arms the DAC after. Twelve bytes, even
 ; -----------------------------------------------------------------------------
 vid_cga_equip:
+%ifdef VID_EXT
+    test byte [vid_avail], VID_A_VESA
+    jz .novx
+    call far [vx_ep]            ; (VXCALL's two lines: vidext.inc is
+    db VX_LEAVE | VX_CONT       ; included after this file)
+.novx:
+%endif
     push ax
     push ds
 %ifdef KERN_MEGA

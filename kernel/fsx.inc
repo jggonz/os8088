@@ -2598,8 +2598,16 @@ fsx_rdownf:
     mov [ss:fsx_rvxep], ax      ; half above 1MB, a selector real mode cannot
     mov ax, [vx_ep+2]           ; follow - vx_null's `.text` answer for the
     mov [ss:fsx_rvxep+2], ax    ; bracket (it draws nothing; no cell the
-    mov word [vx_ep], vx_null   ; table keeps reaches the hook, so this is the
-    mov word [vx_ep+2], KERNEL_SEG ; far slot's insurance, W1's EXTD lesson)
+    test byte [vid_avail], VID_A_VESA ; table keeps reaches the hook, so this
+    jz .novx                    ; is the far slot's insurance, W1's EXTD
+    call far [vx_ep]            ; lesson). VX_LEAVE FIRST (SPEC.md 120.28.2):
+    db VX_LEAVE | VX_CONT       ; the bracket's own mode sets reach vid_cga_equip
+.novx:                          ; with the hook on vx_null, so the HiColor DAC
+                                ; is put back here, on the desktop's last
+                                ; frame. vx_prim reads the byte through `.mega`'s
+                                ; readable code selector
+    mov word [vx_ep], vx_null
+    mov word [vx_ep+2], KERNEL_SEG
 %endif
     ; THE TABLE (SPEC.md 53.2.3): banked whole in the park's scratch, then
     ; every byte `stc`, a `retf` before each kept run and at the end, the

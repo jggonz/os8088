@@ -687,9 +687,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "326856e52",
-  "strings": "0a9e781e9d6c01d6",
-  "why": "merge of elendilon (Setup edition, fullscreen progress at the top right) with the VESA/MCGA branch (the VESA display driver row and its VBE probe): the page carries both and both match apps/install"
+  "stamped": "c2efffb22",
+  "strings": "a30ae25ffe1df723",
+  "why": "VESA display hint line mentions SVGA alongside VBE; Setup detection behavior unchanged"
  },
  "INTRO_MID": {
   "sources": [],
