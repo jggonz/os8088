@@ -4550,7 +4550,8 @@ SOAK = [
         "art buffer's key and stream byte for byte tools/rrpanel.py's own, "
         "the card's art (outside the view, instruments, labels, portraits) "
         "pixel for pixel rrpanel's picture on every page; a mode change away "
-        "and back keeps it; F7 (F12) puts FPS up and takes it down with the "
+        "and back keeps it; F7 (F12) puts FPS up and takes it down, each "
+        "within 20 ticks of a press 25 ticks into a frame-rate window, with the "
         "metal under it back; P's routing taken by VID's urgent pass within "
         "a frame. RRCK_BREAK=1 writes a byte of the buffer wrong (red arm). "
         "tools/rrckemu.py holds all 24 streams under Unicorn on the host",

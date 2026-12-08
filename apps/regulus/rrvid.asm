@@ -781,6 +781,7 @@ VVAR vid_msg, 1                 ; the message's number (vid_derive)
 VVAR vid_tgt, 1                 ; there is a target
 VVAR vid_fps, 2                 ; frames a second x 10, the last window
 VVAR vid_fpsd, 2                ; ...as the last pass saw it
+VVAR vid_fpsf, 1                ; RRDF_FPS as the last pass saw it (F7)
 VVAR vid_ft0, 2
 VVAR vid_ff0, 2
 VVAR vid_a, 2

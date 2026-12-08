@@ -7622,7 +7622,16 @@ credits: seven digits, then `12.5M`), `TS_SYS` (the system record's name,
 right while `RRDF_FPS` (F7, the spine, off the key map's press; F7 because
 an IBM 83-key keyboard has no F11 or F12, and the F12 binding is gone) - the
 metal under its cells saved before its first draw and put back when it goes
-off (`vid_fpsio`, every page).
+off (`vid_fpsio`, every page). **The flag turning is news to the HUD**
+(2026-12-08): `vid_hud` keeps the flag as its last pass saw it
+(`vid_fpsf`) and a change starts the round robin round (`vid_clean` 0), as
+a new block does. Before, the flag was in nothing the idle pass compared,
+so the readout went up - and the metal came back - only when the
+frame-rate window (73 ticks) next produced a NEW value: 30 to 150 ticks of
+a stale `FPS` box on the cockpit after F7, the `regulusckart` row red one
+run in five. Now 2 to 8 ticks (MartyPC, all three cards; the row presses
+F7 25 ticks into a window and wants 20 at most). VID, VIDC and VP +20
+bytes of image each (`vid_hud`'s span), +1 of bss.
 
 **Measured** (part 1's tree; MartyPC 5150 CGA, 5150 lone Hercules and the
 XT's VGA, all 4.77 MHz; disk and bytes from the build):
