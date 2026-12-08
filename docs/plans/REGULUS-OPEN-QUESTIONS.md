@@ -456,6 +456,36 @@ These change what gets built next. The rest can wait for the play test.
   enemy's); a second dot is about 150 bytes in each of the three cockpit
   builds. Wanted? (SPEC 13.5.1.)
 
+## The station's detail panel (2026-12-08, `RR_ABI` 96)
+
+- **Q92 SELL has no panel yet.** SELL is the hold's GRID (the hull and its
+  cells fill the right part), so the panel was built for the market and
+  OUTFIT only; SELL still names the stack on the detail line (`SELL 4 ORE
+  96CR`). A SELL page that is a LIST of the hold's stacks over the same
+  panel (the market's shape), the panel under the grid on Hercules alone
+  (it has the rows), or as built? (SPEC 19.18.7, 19.18.13.)
+- **Q93 The icons.** Only NEW RUN's five perk pictures existed that fit an
+  item (MANTLE, HAUBERK, QUIVER, SQUIRE, PANNIER); the goods, the parts,
+  the weapons (one icon a FORM: beam, gun, bolt, missile, flak) and the
+  other utilities (one generic icon) are new first-pass art
+  (`tools/rricons.py`). A proper art pass, an icon a weapon rather than a
+  form, or as built? (SPEC 19.18.13.)
+- **Q94 The panel's words and numbers** are first words: the utilities'
+  and goods' lines (`rrship.UTIL_DESC`, `GOOD_DESC`), DAMAGE as the engine's
+  per-hit number (FLINT 2 at 2.6 a second, LONGSHANKS 18 at 0.5), RATE in
+  shots a second, RANGE in km. A damage-a-second figure instead of (or
+  beside) the two, different words, or as built? (SPEC 19.18.13.)
+- **Q95 OUTFIT's layout**: to make room, the form is no longer previewed
+  under the slots, and inside the form only the cursor's slot's row stays
+  above it (6 form rows on CGA/VGA, 16 on Hercules). As built, or the slots
+  kept and the form shorter? (SPEC 19.18.5, 19.18.13.)
+- **Q96 What it costs**: a market cursor move is ~135-166 ms on the 5150's
+  CGA (was ~85: the panel's changed cells), OUTFIT's form keys ~107-178
+  (was ~81-134); STN +3.3KB (slot M4 39 -> 42KB) and the shell half's group
+  59.8KB packed, 4.7KB short of a second read at the door. Accept, or move
+  the panel's words out of STN (a topic, read when the page opens)?
+  (SPEC 19.18.13.)
+
 ## Memory and disk
 
 - **Q68 The whole game on one 360KB disk** is the goal (decided); it is

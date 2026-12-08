@@ -7260,6 +7260,18 @@ costs no slot, no module cache (7.4) and nothing of a module's image; a
 machine uses 2 x 368 (CGA), 570 + 594 (Hercules) or 2 x 840 (mode 0Dh)
 bytes of it, its blank's 168, 264 or 448, and the comms' 699.
 
+**The item icons ride the ART** (`RR_ABI` 96, 19.18.13): its header's word
+at 44 (`RRA_ICONS`, the header 46 bytes from then) is the offset of
+`tools/rricons.py`'s table - 22 icons of 32 bytes (16 rows of two), an
+icon by an item's `glyph` byte - appended after the comms: the ART 6,303 ->
+7,009 bytes (671 free under the glyphs). They are DATA in a shared
+segment, so they cost no module's image and no RAM of their own (TABLES is
+8KB whatever it holds); STN's station pages draw them (19.18.13) and any
+module may - SHL's NEW RUN catalogue icons are five of the same pictures
+(`rrnrart.ICONS`, one art source; SHL keeps its own glyph copy, its
+`sh_run` draws glyphs). `rrface.py`'s second reader holds the table to
+`rricons.py`. No ART (a failed read): `RRA_ICONS` unread, a blank put.
+
 **A failed read fails nothing.** `rr_artld` answers no error: a part that
 could not be read or expanded leaves TABLES without its mark, the cockpit
 has empty portrait wells and no comms and runs as before (the option's
@@ -14857,7 +14869,7 @@ bytes an item):
 | 13 | db mass, tonnes a unit |
 | 14 | db stack, units a cell at most |
 | 15 | db flags: `ITF_MISSION` 1, `ITF_KEEP` 2, `ITF_CONTRA` 4 (reserved), `ITF_PART` 8 |
-| 16 | db glyph, the item's 8x8 icon |
+| 16 | db glyph, the item's ICON's number (`tools/rricons.py`; 19.18.13: the goods 1-8, a part 9, a weapon its form's, a utility its own or the generic one) |
 | 17 | db part, a PART id (0 none) |
 | 18 | dw base value, credits a unit (nothing reads it in 4a) |
 
@@ -16010,7 +16022,8 @@ fact on the detail line), its services and prices are 19.18** (`stn_panel`,
 MISSIONS greyed "YET" and its `BREACH` row are replaced there. **A
 cell** is its item's 3-letter label over its count (the mission ink for
 mission cargo), `-` empty, a breach a checker hatch with `DMG`; the cursor's
-cell inverted on the hot paper. No icons: no icon font exists yet. **The
+cell inverted on the hot paper. No icons in the cells (the item icons,
+16 x 16, are the station pages' detail panel's: 19.18.13). **The
 tabs** (Tab): HOLD the grid; SHIP the fitted ship's numbers
 (`ship_page`); PARTS the six part slots read-only (`parts_page`). **E**
 asks `EJECT n LBL? Y/N`, a second question for mission cargo (`CANCELS ITS
@@ -16622,6 +16635,9 @@ FACT (`outfit_entry`): `RATE 2 FOR 672CR`, `RATE AT ITS MAX`, `NEED
 `MISSILES GO ON THE ALT`, `TOO BIG FOR THIS MOUNT`, `ONE GAUGE WEAPON
 ONLY`, `LARGE HULLS ONLY`, `ARMOURY FULL`; NEW the bank after it; the foot
 `ENTER:PICK ESC:MENU`, `ENTER:BUY ESC:BACK`, `ENTER:FIT ESC:BACK`.
+*Since `RR_ABI` 96 (19.18.13) the page is a list over a DETAIL PANEL: the
+form is no longer previewed under the slots, and in the form the slots
+give way to the cursor's slot's row, the form's window under it.*
 
 **Taking a row** (`outfit_take`): an UPGRADE's next grade at `upg x (2g -
 1)` at the level is bought onto the slot's weapon or part and belongs to
@@ -16709,7 +16725,8 @@ same goods at another station is the trade there is.
 MARKET HERE`, `NOTHING FOR SALE` greyed) puts the MARKET's page on the
 right (`market_page`): `FOR SALE` and `CR`, then a row an item of the
 station's stock - the goods, a weapon or two, a utility or two (19.18.1) -
-its name and its price here, the cursor's marked. Enter buys ONE unit
+its name and its price here, the cursor's marked (*since `RR_ABI` 96 a
+window of the stock over the DETAIL PANEL, 19.18.13*). Enter buys ONE unit
 (`market_take`) into the hold by `hold_put` (a stack of it with room,
 else the first usable empty cell); refused with the fact `NEED 312CR` or
 `HOLD FULL` (`market_entry`). NEW is the bank after it; the foot
@@ -16997,6 +17014,125 @@ WREN unless named; a lane is 50 CR of jump fuel):
 So a WREN's kill pays about 30-100 CR - one to two lanes' fuel - most of it
 the pod's when there is one; salvage alone about half a lane, a MAGPIE at a
 yard a lane or two. These are first numbers (the owner: balance later).
+
+#### 19.18.13 The DETAIL PANEL: what is under the cursor, in words, with its icon (`RR_ABI` 96, BUILT 2026-12-08)
+
+The owner: *"For a station's buy/sell - can the bottom half of that screen
+show what the item/items stats are, with its already existing icon? I never
+know what weapon/utility/etc I'm looking at."* `rrship.py` is NORMATIVE
+(`item_panel`, `part_panel`, `thing_panel`, `outfit_panel`,
+`market_panel`, `wstats`, `UTIL_DESC`, `GOOD_DESC`, `FX_WORDS`) and
+`t_regulus_stn` holds STN's every row of both pages, and the icon it put,
+to it. STN's code is `apps/regulus/rrstnpan.inc`.
+
+**The pages.** The market (19.18.7) and OUTFIT (19.18.5) are a LIST over a
+PANEL: the right part's last `PANEL_ROWS` (7) text rows are the panel, the
+rows above it (`LIST_ROWS`: 7 on the 320-pixel screens, 17 on Hercules)
+the list, a hairline between them (the list's last row is 7 pixel rows
+over it, every pixel once). So that the list fits:
+
+- **The market** is `FOR SALE` and a WINDOW of the stock (`st_mofs`,
+  rrship `market_page`'s `o`): **6 items visible on the 320-pixel screens,
+  16 on Hercules** (a stock is 9 at most, `STOCK_N`), scrolled so the
+  cursor's row shows (its last place at most - the form's rule).
+- **OUTFIT** shows the SLOTS while they have the focus (or the menu does),
+  the rows under them blank - the form is no longer previewed there; in
+  the FORM, the cursor's SLOT's row (its label inverted) and under it the
+  form's window: **6 form rows on the 320-pixel screens, 16 on Hercules**
+  (was 14 less the slots: 8 for a WREN, 7 for a two-utility class), the
+  cursor's row in its last place at most. Every key draws every row
+  through its cache, so a form key puts only the cells that changed.
+
+**The subject** (`st_psubj`, at every redraw of the page): the market -
+the cursor's unit; OUTFIT's slots, and the form's SELL, REMOVE and
+UPGRADES rows - what the slot holds (a weapon with its upgrades, or a
+utility: `slot_thing`), the SHIELD's and PLANT's part, or nothing; a FIT
+row - the hold cell's item (an instance as its bare item, with its
+upgrades and rounds), with what the slot holds now for the comparison.
+
+**The lines** (320-pixel screens 23 cells; Hercules the same words in 41):
+a line is a LEFT and a RIGHT, the right right-aligned when a cell is left
+between them, else dropped (`_pl`: no text ever runs into another or out of
+its box). The first two lines start 3 cells in: the ICON's place.
+
+| | a WEAPON | a UTILITY | a GOOD |
+|---|---|---|---|
+| 0 | name - form and size (`BEAM M`) | name - mode (`PASSIVE`) | name - `TRADE GOOD` (`MISSION CARGO`, `KEEPSAKE`, `SHIP PART`) |
+| 1 | `SPEED 582M/S` or `INSTANT HIT` - `MASS 4T` | `LARGE HULLS`, `USED ONCE`, `INERT` or nothing - `MASS 3T` | `MASS 2T` - `STACK 10` |
+| 2 | `DAMAGE 18` - `RATE 1.5/S` | what it does (`UTIL_DESC`) | what it is (`GOOD_DESC`) |
+| 3 | `RANGE 2.5KM` - `NRG 20/SHOT` or `NO NRG` | ...its second line | `VALUE 30CR` - `HERE 32CR` (this station's price) |
+| 4 | the rounds: `RACK 3` - `1ST RACK FREE` (for sale), `CARRIES 5` or `ARRIVES EMPTY` (a hold's), `RACK 2/3` - `RSV 9` (fitted); `ON ENERGY: NO ROUNDS` | - | `STATION PAYS 24CR` (a yard's SCRAP its own) |
+| 5 | its FX's words (`OVERHEATS: A GAUGE`, `AIMS ITSELF`, `TWO AT A PRESS`, `NO FLARE DECOYS IT`, ...) or `LARGE HULLS ONLY` | - | - |
+| 6 | `IN THE HOLD n` (for sale); a FIT row's COMPARISON `NOW FLINT - DMG 2 2.6/S` (the label for a name too long, `NOW: NOTHING FITTED`); fitted, `UPGRADES RT2 PW1` or `NO UPGRADES` | `IN THE HOLD n`; a FIT row's `NOW <name> - <mode>`; fitted nothing | `IN THE HOLD n` |
+
+A weapon's numbers are its ENGINE RECORD with its upgrades (`rrsim`'s
+`WEAPON22`, `weapon_rec`; STN's `rd_wup`, the derive's own): damage `dmg`;
+rate `364 / cool` tenths a second (a tick is 1/36.41 s); range `range x 64
+/ 100` tenths of a km (`range` x 128 hu, a hu half a metre); speed `speed x
+3641 / 200` m/s, 0 an instant hit (a beam, a gun); energy a shot. The
+rounds are the item's rack (`stn_wrack`) or a fitted mount's own
+(`st_mfit`). An empty slot's panel is `NO WEAPON FITTED` / `NO UTILITY
+FITTED`; a part's (SHIELD, PLANT) is its name and the slot, then the PARTS
+tab's pane from its MASS on (`slot_pane`, STN's `st_pane`). Everything is
+DATA-DRIVEN off the tables: an item added to `ITEMS` shows its name, mass,
+stack, value and prices with no change here, its description if
+`GOOD_DESC` has one, and the unknown icon if its glyph has no picture.
+
+**The icons** (`tools/rricons.py`, 16 x 16, 1-bit): an item's `glyph` byte
+(19.4) is its icon's number - the goods' 1-8 (SCRAP .. CRATE), 9 a part, a
+weapon its FORM's (beam, gun, bolt, missile, flak), a utility its own where
+NEW RUN's catalogue has its picture (`rrnrart.ICONS`: MANTLE, HAUBERK's
+shield, QUIVER's flare, SQUIRE's aim, PANNIER's hold; THISTLE the flak) or
+the generic one; 0 is blank and a glyph past the table shows the unknown
+(a crate with a `?`). They live in the ART (13.5, `RRA_ICONS`): shared DATA
+in TABLES, so SHL or any module may draw them too. STN puts one (`st_picput`)
+in the panel's first two rows' first three cells - 24 x 16 pixels, the icon
+in the value's ink and its last column paper, opaque, every pixel once -
+ONLY when it is not the one already on the card (`st_picon`); those cells'
+cache reads as spaces of an attribute no text has (`st_pcell`), so text is
+never drawn under it.
+
+**The drawing**: the panel's lines are page rows like the list's, through
+the rows' cache (`st_cpg`, `st_tput`): a cursor move puts only the cells
+that changed - between two weapons the numbers and words that differ, not
+the labels - and the icon when it changes. Nothing is filled first.
+
+**Why not SHL's code**: the inventory's tabs (SHIP, PARTS) are STN's own
+(19.14); SHL draws NEW RUN's icons with its own glyph runs (`sh_run`) out of
+its own glyph table, and no module may call another (rule 2) or assemble
+another's row putter (19.14). So the stats' words are STN's (rrship
+normative, the PARTS pane's own code reused for a part), and the icons are
+SHARED AS DATA: one art source (`rrnrart.ICONS` imported by `rricons.py`),
+one table in TABLES.
+
+**Measured** (MartyPC guest cycles, ms at 4.77 MHz, `st_key`'s entry to its
+return; a WREN with LONGSHANKS, SAKER, MANTLE, QUIVER and ORE in its hold
+at a Skirmish's HIGHDOCK - FOOD, MEDICINE, LUXURIES, FOWLER, GLEANER for
+sale; "before" is the same scenario on `f45b8852a`, CGA only):
+
+| | CGA before | CGA after | Hercules | VGA |
+|---|---|---|---|---|
+| the market's page open | 218.6 | 290.0 | 479.0 | 258.4 |
+| the market's cursor | 83.3 - 86.1 | 135.3 - 165.6 | 177.6 - 206.1 | 125.9 - 154.9 |
+| OUTFIT's page open | 289.6 | 282.1 | 471.0 | 251.7 |
+| OUTFIT's slot move | 58.9 - 108.8 | 57.4 - 108.8 | 106.5 - 150.7 | 56.0 - 101.0 |
+| into OUTFIT's form | 78.1 | 143.0 | 266.4 | 137.2 |
+| OUTFIT's form cursor | 80.7 - 134.4 | 106.7 - 178.4 | 192.4 - 225.4 | 104.6 - 167.1 |
+
+A cursor move costs about 50-80 ms more on CGA: the panel's changed cells
+at ~0.9 ms each (19.14.1) - a weapon to a weapon about 40-60 cells, a
+weapon to a good nearly all of its 161 - and the icon's put. OUTFIT's open
+costs nothing more (the form is no longer drawn under the slots); going
+into the form costs a full list and panel. `regulus-hold` (not run for
+this: the owner's rule) holds both pages to `rrship` on MartyPC.
+
+**Bytes**: STN's image 32,829 -> 36,124 (+3,295: the panel's code 1,965
+in `rrstnpan.inc`, the pages' list/panel split in `rrstn.asm` 154, the
+panel's words 287, the utilities' and goods' lines and the FX words 889 in
+`rrstn.inc`; the icons are not STN's), bss 6,756 -> 6,857 (+101); slot M4 39 -> 42 KB; the shell
+half's group 57,300 -> 59,816 bytes packed (4,697 short of a second read,
+`rrbudget`'s WATCH); the ART 6,303 -> 7,009 (the data group 20,059 ->
+20,592). `REGULUS.O88` on a 360KB disk 208 -> 211 clusters of 354.
 
 ## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38)
 

@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 95          ; the spine refuses a module built with another
+RR_ABI          equ 96          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -313,6 +313,9 @@ RR_ABI          equ 95          ; the spine refuses a module built with another
                                 ; SALVAGE - the link's RRSL_SALV, EVT_SALVAGE
                                 ; (RR_SIMVER 39); a POD on the scanner
                                 ; (RRSIF_POD); the RECYCLING YARD
+                                ; 96: THE STATION'S DETAIL PANEL (REGULUS-SPEC
+                                ; 19.18.13): the ART's RRA_ICONS, the items'
+                                ; 16 x 16 icons (rricons.py) in TABLES
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -419,6 +422,10 @@ RRA_BLANKP      equ 26          ; 3 x dw by adapter: the BLANK PORTRAIT, an RFA
                                 ;   (the target's well with no target: N6)
 RRA_LARGE       equ 32          ; 6 x dw by [adapter][side]: a LARGE portrait's
                                 ;   RFA, 0 absent - double the small (17.12)
+RRA_ICONS       equ 44          ; dw the ITEM ICONS (RR_ABI 96, REGULUS-SPEC
+                                ;   19.18.13): 32 bytes an icon, by an item's
+                                ;   glyph byte (tools/rricons.py), 0 absent
+RRA_ICONB       equ 32          ; (an icon's bytes: 16 rows of two)
 RRA_NCOMM       equ 11          ; the lists: 0 a fight's START, then RRCM_*
 RRFA_NB         equ 0           ; a portrait: db its base's bytes a row,
 RRFA_H          equ 1           ;   db rows, db planes (1, 4), db overlays,

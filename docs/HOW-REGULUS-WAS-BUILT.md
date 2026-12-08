@@ -5169,6 +5169,65 @@ scrap and the field untouched.
 **Measured and tested**: SPEC 12.10.9, 19.18.12; `regulus-salvage` (new)
 and `regulus-pod` (the radar leg) on CGA, a lone Hercules and mode 0Dh.
 
+## What am I looking at: the station's detail panel (`RR_ABI` 96, 2026-12-08)
+
+**The ask.** The owner: *"For a station's buy/sell - can the bottom half of
+that screen show what the item/items stats are, with its already existing
+icon? I never know what weapon/utility/etc I'm looking at."* The market
+and OUTFIT listed names and prices; a FOWLER or a GLEANER was a word.
+
+**What was there, honestly.** No item icon had ever been drawn: the item
+table's `glyph` byte named an 8x8 icon nobody made (19.4, "no icon font
+yet"), and weapons and utilities all shared one number. The only pictures
+that fit items were NEW RUN's five perk icons (MANTLE, HAUBERK's shield,
+QUIVER's flare, SQUIRE's aim, PANNIER's hold), drawn by SHL as its own
+glyphs. The stat words existed only as the PARTS tab's pane (name, form,
+rack) - in STN, which the SHL code cannot be called from anyway.
+
+**Decided.** *A list over a panel*: the right part's last seven text rows
+are the panel on every adapter (the bottom half on the 320-pixel screens;
+Hercules keeps a longer list). *The market scrolls* (6 items visible, 16 on
+Hercules), and *OUTFIT stops previewing the form under the slots* - inside
+the form only the cursor's slot's row stays above it - because six slots
+and a panel leave one row for a form. *Numbers from the engine record*,
+upgrades applied by the derive's own `rd_wup`, in plain units (rate a
+second, range in km, speed in m/s), so a table row added shows with
+nothing added. *The comparison* is the panel's last line on a FIT row:
+what the slot holds now, `NOW FLINT DMG 2 2.6/S`. *The icons are shared
+as data*: one art source (`rricons.py` imports the five perk pictures from
+`rrnrart.py` and adds sixteen), one table in the ART in TABLES (`RRA_ICONS`)
+that any module can read - rather than a copy in STN's image. That moved
+704 bytes out of slot M4 and the shell half into a shared segment that was
+already 8KB whatever it held.
+
+**Built.** `rrship.item_panel` and friends (normative), `rricons.py`, the
+ART's header word, STN's `rrstnpan.inc` (the subject, the lines, the icon
+put once when it changes, the icon's cells kept out of the text cache),
+the market's window and OUTFIT's new list in `rrstn.asm`.
+
+**A discovery.** The first look on MartyPC showed the hull's checker in a
+cell beside each icon: the icon was 16 pixels and its place three cells,
+and the third cell was neither text (kept out of the cache) nor icon, so
+it kept whatever the screen had there before. The put is now 24 pixels
+wide, its last column paper. The unicorn rows could not have seen it -
+they read the text cache, and the cell was a blank in it.
+
+**Measured** (MartyPC, CGA, ms; REGULUS-SPEC 19.18.13 has all three
+adapters): the market's open 218.6 -> 290.0, its cursor 83-86 -> 135-166;
+OUTFIT's open 289.6 -> 282.1, into its form 78.1 -> 143.0, the form's
+cursor 81-134 -> 107-178. A cursor move pays for the panel's changed cells
+(~0.9 ms each). **Bytes**: STN +3,295 image, +101 bss (slot M4 39 -> 42KB),
+the shell half's group 57,300 -> 59,816 packed, the ART +706.
+
+**Tested.** `t_regulus_stn` (unicorn): every row of the market and OUTFIT
+pages - the panel's seven lines included - and the icon STN put, against
+rrship, over 40 cases on both screen forms, with three new red arms (a
+wrong rate of fire, a wrong comparison, the market's window lost). One
+look on MartyPC per adapter (CGA, Hercules, VGA): the pages equal rrship
+on the glass's caches, screenshots of the market, OUTFIT's slots, SELL,
+REMOVE and FIT rows. Not run: `regulus-hold` (the owner's rule: only the
+rows a change adds or changes), which holds these pages on MartyPC too.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
