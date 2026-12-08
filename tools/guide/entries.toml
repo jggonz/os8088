@@ -1267,6 +1267,13 @@ kind = "folder"
 summary = "The ARCADE program and its notes."
 short = "ARCADE and its notes"
 
+["REGULUS.O88"]
+title = "Regulus Run"
+kind = "program"
+summary = "A 3D space roguelite for the PC/XT: fly a small ship across a galaxy, system by system, to Regulus. Played full screen; Enter starts it, and F1 in flight opens the help pages."
+short = "3D space roguelite"
+needs = "Its own disk; kern_big or kern_mega and 640KB of memory; a Hercules, CGA, EGA or VGA display"
+
 ["ARCADE.TXT"]
 title = "ARCADE notes"
 kind = "document"

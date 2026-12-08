@@ -20,9 +20,14 @@ si_enter; 5 si_tick):
     with HERE unchanged changes nothing;
   * THE ARRIVAL at a FIGHT site: the spawn record pending, the site SPENT
     (the table's state and the POI's flag); at a talking one VISITED;
+  * INTEL'S REMAKE (21.15.5's in_resolve, called by label as
+    t_regulus_intel calls it): HERE's record, with its sites shown and one
+    SPENT, comes back byte for byte after other nodes are generated -
+    si_keep and si_back put the sites back in their order and places;
   * the INSTRUCTIONS an entry runs (mean, worst), printed;
-  * RED ARM: si_w (the kinds' weights) doctored in the image must DIFFER from
-    the reference - the row can fail.
+  * RED ARMS: si_w (the kinds' weights) doctored in the image must DIFFER
+    from the reference; in_resolve's `call si_back` made NOPs must lose
+    HERE's sites - the row can fail.
 
     python3 tests/unit/t_regulus_site.py [--seeds N]
 """
@@ -40,6 +45,8 @@ from harness import check, done                             # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrsite as S                                          # noqa: E402
 import t_regulus_genmod as T                                # noqa: E402
+import t_regulus_intel as I                                 # noqa: E402
+import os88build                                            # noqa: E402
 
 K = T.K
 SYS = K["RRST_SYS"]
@@ -129,6 +136,47 @@ def entry_pass(nav, gseed, ins, bad):
         if anc:
             met.append((i, bytes(run), want, anc))
     return met
+
+
+def remake(mod, seeds, bad):
+    """in_resolve with HERE's sites shown (every generated one KNOWN, two
+    run-time ones, the last shown SPENT) and three nodes pending: HERE's
+    record back byte for byte -> the systems compared"""
+    import random
+    rnd, n = random.Random(22), 0
+    for gs in seeds:
+        g = G.galaxy(gs)
+        mod.verb(K["RRV_SELFTEST"], gs, 1 << 8)
+        here = g["home"]
+        blk = bytearray(mod.st(RUN, KEPT))
+        for k in range(len(S.gen_sites(blk, here))):
+            S.state_put(blk, here, k, S.ST_KNOWN)
+        for kind in (S.K_FUEL, S.K_SALVAGE):
+            S.add(blk, here, kind, 2, 0, rnd.randrange(65536))
+        base = G.system_bytes(G.generate(G.node_context(g, here)))
+        rec, blk2, _ = S.enter(bytes(blk), base, here)
+        rec = bytearray(rec)
+        if rec[3] > base[3]:
+            rec[16 + 16 * (rec[3] - 1) + 9] |= S.SITEF_SPENT
+        mod.poke(RUN, blk2)
+        mod.poke(SYS, bytes(rec) + bytes(512 - len(rec)))
+        pend = sorted(rnd.sample([i for i in range(len(g["nodes"])) if i != here], 3))
+        intel = [0] * 32
+        for i in pend:
+            intel[i] = 0x81
+        mod.poke(RUN + K["RRRN_INTEL"], bytes(intel))
+        mod.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [K["RRSNF_RUN"] | K["RRSNF_SYS"]])
+        mod.poke(K["RRST_NPRIV"], b"NP\0\0\0\0\0\0\0\0")
+        mod.mu.mem_write((I.SCENE << 4) + K["RRSL"] + K["RRSL_INTEL"], b"\1")
+        mod.near("in_resolve", ds_state=True)
+        got = mod.st(SYS, 512)
+        if got[:len(rec)] != bytes(rec) or any(got[len(rec):S.rec_len(bytearray(got))]):
+            k = next((j for j in range(len(rec)) if got[j] != rec[j]), len(rec))
+            bad.append("seed %04X: HERE's record after in_resolve differs at byte %d "
+                       "(%d POIs, want %d)" % (gs, k, got[3], rec[3]))
+            return n
+        n += 1
+    return n
 
 
 def main():
@@ -247,6 +295,24 @@ def main():
           % (mean, shown, ins[-1][0], ins[-1][1], ins[-1][2]))
     print("t_regulus_site: instructions a TICK with HERE unchanged (si_tick through the "
           "door, the door's own included): worst %d over %d" % (max(idle or [0]), len(idle)))
+    # INTEL'S REMAKE: HERE's sites across in_resolve
+    nav2 = I.Mod("rrnav")
+    nav2.verb(K["RRV_INIT"])
+    rbad = []
+    nr = remake(nav2, seeds, rbad)
+    check(not rbad and nr, "INTEL'S REMAKE: %d homes with their sites shown (one SPENT) come "
+          "back byte for byte from in_resolve (si_keep, si_back)" % nr,
+          "REGULUS-SPEC 22.9, 21.15.5: " + "; ".join(rbad))
+    nl = I.labels(os88build.at("build/rrnav.lst"))
+    tgt = nl["si_back"]
+    j = next(i for i in range(nl["in_resolve"], nl["in_resolve"] + 400)
+             if img[i] == 0xE8 and (i + 3 + struct.unpack_from("<h", img, i + 1)[0]) & 0xFFFF == tgt)
+    red = I.Mod("rrnav", patch=[("in_resolve", j - nl["in_resolve"], b"\x90\x90\x90")])
+    red.verb(K["RRV_INIT"])
+    rbad = []
+    remake(red, seeds[:3], rbad)
+    check(bool(rbad), "RED ARM: in_resolve without si_back loses HERE's sites",
+          "the remake is not tested - the row cannot fail")
     # RED ARM: the kinds' weights doctored
     row = bytes(S.SITE_W[0])
     at = img.find(row)

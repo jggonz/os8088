@@ -100,9 +100,10 @@ TALKDIR = os.path.join(ROOT, "apps", "regulus", "art", "talks")
 END = 0xFF
 E_END = 0x80            # the choice count byte: Esc ends the talk
 MAXCH = 4
-T_NAME, T_V0, T_V1, T_SVC = 1, 2, 3, 4
-TOKW = {T_NAME: 8, T_V0: 5, T_V1: 5}            # each token's widest
-TOKSRC = {"{NAME}": T_NAME, "{0}": T_V0, "{1}": T_V1}
+T_NAME, T_V0, T_V1, T_SVC, T_PLACE = 1, 2, 3, 4, 5
+TOKW = {T_NAME: 8, T_V0: 5, T_V1: 5, T_PLACE: 8}    # each token's widest
+TOKSRC = {"{NAME}": T_NAME, "{0}": T_V0, "{1}": T_V1, "{PLACE}": T_PLACE}
+# ({PLACE}, REGULUS-SPEC 21.15.3: the node the last `learn` named)
 V_V0, V_V1 = 0xFFFF, 0xFFFE                     # an amount operand naming V0/V1
 PIC_NONE, PIC_STN, PIC_FACE = 0xFF, 0, 3
 WHO = {"station": (PIC_STN, 0), "pilot": (PIC_FACE, 1), "player": (PIC_FACE, 0),
@@ -115,7 +116,9 @@ RATE = 1                # the typing: characters a simulation tick (36.4 Hz:
 # THE OPS: name -> (code, operand kinds, guest?). Operand kinds: 'v' an
 # amount (dw; $0/$1 the opener's V0/V1), 'b' a byte, 'f' a flag (0..15),
 # 's' a service mask (RRSS_* bits), 'u' a SHIP UPGRADE (SHIP_UPS' id,
-# by name: 20.13.2). CONDITIONS are 01h..1Fh, ACTIONS 20h..
+# by name: 20.13.2), 'k' an INTEL KINDS byte and 'w' a WHERE byte
+# (21.15.3: `stats+prices near 2`, rrgal.intel_kinds / intel_where).
+# CONDITIONS are 01h..1Fh, ACTIONS 20h..
 # 'guest' False: RESERVED - the reference plays it, the guest has no code
 # yet, and --check refuses it in a shipped talk.
 OPS = {
@@ -131,6 +134,8 @@ OPS = {
                                         # now (the code reserved as `ifroom`)
     "canup":    (0x0B, "u", True),      # (20.13.2) a grade more of ship upgrade u
                                         # exists (AT ITS MAX)
+    "canlearn": (0x0C, "kw", True),     # (21.15.3) WHERE names a node lacking a
+                                        # kind of KINDS (NOTHING NEW)
     "iffuel":   (0x08, "b", False),     # n jumps of fuel (reserved: the fuel wave)
     "ifplace":  (0x09, "", False),      # this place's flag (reserved: the station
                                         # record's RRFS_SPARE)
@@ -165,6 +170,9 @@ OPS = {
                                         # pilot MET - META's bg_unlocked bit
     "upgrade":  (0x36, "u", True),      # (20.13.2) a grade of ship upgrade u
                                         # granted (at its max: said, a no-op)
+    "learn":    (0x38, "kw", True),     # (21.15.3) the KINDS of the node WHERE
+                                        # names granted, said in the foot (37h
+                                        # is the SITES contract's `site`, 22.7)
 }
 OPS["ifrep"] = (0x0A, "bb", False)      # reserved (REGULUS-SPEC 21.6): faction,
                                         # min - the station's REFUSED nodes
@@ -188,7 +196,7 @@ RES = {it["name"].replace(" ", "_"): (i, True) for i, it in enumerate(_RS.ITEMS)
        and not it["flags"] & (_RS.ITF_MISSION | _RS.ITF_KEEP)}
 RES["CR"] = (R_CR, True)                # the run's credits (RRRN_CREDITS)
 RES["JFUEL"] = (R_JFUEL, False)         # jump fuel in LANES: `give JFUEL n` the guest's
-                                        # (REGULUS-SPEC 22.10, RR_ABI 112), has/take RESERVED
+                                        # (REGULUS-SPEC 22.10, RR_ABI 114), has/take RESERVED
 RESNAME = {i: (n if i >= R_JFUEL else _RS.ITEMS[i]["name"]) for n, (i, _) in RES.items()}
 RES_MAXN = 999                          # a trade good's amount (a hold holds 320 at most)
 THING_MAXN = 8                          # a thing's: stack 1, an armoury of 8 (20.13.1)
@@ -210,7 +218,10 @@ ENDS = ("dock", "fight", "leave")       # an action that ends the talk
 REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "ifflag": "NOT NOW", "ifnot": "NOT NOW", "ifsvc": "NOT OFFERED HERE",
           "room": "SHIP FULL", "canup": "AT ITS MAX",
-          "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE", "ifrep": "NOT WELCOME"}
+          "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE", "ifrep": "NOT WELCOME",
+          "canlearn": "NOTHING NEW"}
+INTEL_SAID = ((1, "CHART: "), (2, "PRICES: "), (4, "SITES: "))  # (21.15.3) the foot, by kind
+NOTHING = "NOTHING NEW"                 # (21.15.3) a learn that named no node, said
 REASONS = sorted(set(REASON.values()))
 # the services' names, by RRSS_* bit (the SVC paragraph's lines)
 SVC_NAMES = ((1, "REPAIRS"), (2, "MUNITIONS"), (4, "SUBSPACE FUEL"),
@@ -228,6 +239,8 @@ TOPIC_IDS = {"STORY": 2, "HAILS": 5, "PARLEY": 6}      # rrtext.TOPICS' ids (ass
 FORMS = {"lo": dict(rows=16, cells=32, ind=1, bw=4, bh=4),
          "herc": dict(rows=26, cells=56, ind=2, bw=8, bh=6)}
 TOP = 2                 # the first text row (row 0 the name, row 1 blank)
+NAME_Y = {"lo": 1, "herc": 2}   # (19.14.5) row 0, the NAME, at these view pixel rows:
+                                # a blank row (two) over it under the top frame
 
 
 def text_width(form):
@@ -338,6 +351,16 @@ def parse_ops(s, where):
             raise SystemExit("%s: no op %r (%s)" % (where, name, ", ".join(sorted(OPS) + ["need"])))
         code, kinds, _ = OPS[name]
         args = w[1:]
+        if kinds == "kw":                   # (21.15.3) KINDS, then WHERE's words
+            import rrgal
+            if len(args) < 2:
+                raise SystemExit("%s: %s takes KINDS and a place" % (where, name))
+            try:
+                ops.append((name, [rrgal.intel_kinds(args[0].lower()),
+                                   rrgal.intel_where(" ".join([args[1].lower()] + args[2:]))]))
+            except ValueError as e:
+                raise SystemExit("%s: %s: %s" % (where, name, e))
+            continue
         fit = len(args) == len(kinds) + 1 and args[-1].lower() == "fit"
         if fit:                         # (20.13.1) INSTALL mode
             if name not in ("give", "room"):
@@ -588,7 +611,12 @@ def topic_nodes(topic="STORY"):
 def ctx_new(**kw):
     c = dict(credits=0, hold=[], flags=0, svc_not=0, greeted=False, v=[0, 0],
              name="KESTREL", outcome=None, mask=(1 << 32) - 1, hdmg=0, arm=None, left=0,
-             maxed=0, cls=0, ship=None, docked=True)
+             maxed=0, cls=0, ship=None, docked=True,
+             # (21.15) INTEL: the galaxy (rrgal.galaxy), its seed, the node the
+             # run is in, the visited set, the intel bytes, the sites' hidden
+             # count (None: no sites), the last learned node's name, the said
+             gal=None, gseed=0, here=0, visited=None, intel=None, hidden=None,
+             place="", said=None, pend=False)
     c.update(kw)
     if c["ship"] is None:
         c["ship"] = _RS.ship_fresh(c["cls"])
@@ -634,6 +662,8 @@ def cond(c, name, vals):
         return _RS.hold_room(_cells(c), c["arm"], c["mask"], c["hdmg"], vals[0]) >= n
     if name == "canup":                     # (20.13.2)
         return _RS.up_can(_view(c), vals[0] >> 4, vals[0] & 15)
+    if name == "canlearn":                  # (21.15.3)
+        return intel_node(c, vals) is not None
     if name == "iffuel":
         return c.get("jfuel", 0) >= vals[0]
     if name == "ifplace":
@@ -674,6 +704,15 @@ def act(c, name, vals):
         v, ok = _RS.ship_upgrade(_view(c), vals[0])
         c["ship"] = v["ship"]
         c["maxed"] += not ok                # (at its max: said on the next node)
+    elif name == "learn":                   # (21.15.3) granted, said
+        import rrgal
+        n = intel_node(c, vals)
+        if n is None:
+            c["said"] = NOTHING
+        else:
+            c["pend"] |= rrgal.intel_grant(n, vals[0], c["here"], _visited(c), c["intel"])
+            c["place"] = c["gal"]["nodes"][n]["name"]
+            c["said"] = next(w for b, w in INTEL_SAID if vals[0] & b) + c["place"]
     elif name == "takecargo":                # the TRADE GOODS only (rrship):
         import rrship                       # weapons, utilities, parts stay
         c["hold"] = [x for x in rrship.hold_surrender(c["hold"]) if x[0] or x[1]]
@@ -689,6 +728,22 @@ def act(c, name, vals):
         c["outcome"] = name
     else:                               # the reserved: the reference's own
         c.setdefault("reserved", []).append((name, vals))
+
+
+def _visited(c):
+    return c["visited"] if c["visited"] is not None else {c["here"]}
+
+
+def intel_node(c, vals):
+    """(21.15.3) the node a canlearn / learn's KINDS and WHERE name, or None
+    (no galaxy in the context: None)"""
+    import rrgal
+    if c["gal"] is None:
+        return None
+    if c["intel"] is None:
+        c["intel"] = [0] * 32
+    return rrgal.intel_pick(c["gal"], c["gseed"], c["here"], vals[1], vals[0], _visited(c),
+                            c["intel"], c["hidden"])
 
 
 def _cells(c):
@@ -764,6 +819,7 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
             trace.append(("grey", key, why))
             continue
         trace.append(("take", key))
+        c["said"] = None                    # (21.15.3: a learn's word, this choice's)
         c["left"] = c["maxed"] = 0          # (20.13.1: a give's units left
         for name, vals in ch[1]:            # behind, this choice's; 20.13.2)
             if OPS[name][0] >= 0x20:
@@ -777,6 +833,8 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
             trace.append(("left", LEFT))
         elif c["maxed"]:                    # (20.13.2: LEFT the first said)
             trace.append(("left", MAXED))
+        elif c["said"]:                     # (21.15.3: theirs win, then the learn's)
+            trace.append(("left", c["said"]))
     return c, trace
 
 
@@ -788,6 +846,8 @@ def expand(b, c):
             out += c["name"][:8]
         elif x in (T_V0, T_V1):
             out += str(c["v"][x - T_V0])
+        elif x == T_PLACE:
+            out += c["place"][:8]
         else:
             out += chr(x)
     return out
@@ -905,6 +965,17 @@ def check(talks=None, quiet=False, drafts=False):
                         ("canup", [u]) in [(n, list(w)) for n, w in c["ops"]] for u in ups):
                     # (20.13.2) no next node to say AT ITS MAX on: the canup first
                     bad.append("%s.%s: upgrade ends the talk without its canup" % (t["name"], nd["name"]))
+                for n, v in c["ops"]:               # (21.15.3) INTEL
+                    if n not in ("learn", "canlearn"):
+                        continue
+                    if n == "learn" and (c["to"] == "END" or any(m in ENDS for m, _ in c["ops"])):
+                        bad.append("%s.%s: learn ends the talk: no node to say it on" % (t["name"], nd["name"]))
+                    if v[0] & 12 and not drafts:
+                        bad.append("%s.%s: %s's site(s) is RESERVED (no guest code until the "
+                                   "sites contract's rrsite.inc)" % (t["name"], nd["name"], n))
+                    if v[1] >> 5 > 4 and not drafts:
+                        bad.append("%s.%s: %s's place is RESERVED (fuel: 21.13's DEPOT)" % (
+                            t["name"], nd["name"], n))
                 if label_cells(c["label"], c["ops"]) > MAXLAB:
                     bad.append("%s.%s: %s and its (NEED ...) past %d cells" % (
                         t["name"], nd["name"], shown(c["label"]), MAXLAB))
@@ -973,6 +1044,7 @@ def emit_inc(talks=None):
     ids = number(talks)
     L = ["RRTK_END equ %d" % END, "RRTK_EEND equ %d" % E_END, "RRTK_NAME equ %d" % T_NAME,
          "RRTK_V0 equ %d" % T_V0, "RRTK_V1 equ %d" % T_V1, "RRTK_SVC equ %d" % T_SVC,
+         "RRTK_PLACE equ %d" % T_PLACE,
          "RRTK_NOYARD equ %d" % SVC_NAMES[-1][0],
          "RRTK_VV0 equ %d" % V_V0, "RRTK_VV1 equ %d" % V_V1, "RRTK_PNONE equ %d" % PIC_NONE,
          "RRTK_W0 equ %d" % WIDTHS[0], "RRTK_W1 equ %d" % WIDTHS[1],
@@ -1217,11 +1289,68 @@ def selfcheck():
             assert why in out.getvalue(), (why, out.getvalue())
         else:
             raise AssertionError("a red arm passed: " + why)
+    # (21.15.3) INTEL: ANY NEWS? and BUY CHART at a RE-HAIL - the node named
+    # is rrgal.intel_pick's, said in the foot, {PLACE} its name; asked till
+    # nothing is left the choice greys NOTHING NEW
+    import rrgal
+    gx = rrgal.galaxy(0x2A17)
+    h = gx["home"]
+    rh = START("STNORG", "REHAIL")
+    tn = topic_nodes("HAILS")
+    labs = [expand(ch[0], ctx_new()) for ch in tn[rh]["choices"]]
+    kn, kc = labs.index("ANY NEWS?") + 1, labs.index("BUY CHART") + 1
+    c = ctx_new(gal=gx, gseed=0x2A17, here=h, credits=100)
+    want = rrgal.intel_pick(gx, 0x2A17, h, rrgal.intel_where("near 1"), 1, {h}, [0] * 32)
+    c, tr = play(rh, [kn], c, nodes=tn)
+    nm = gx["nodes"][want]["name"]
+    assert tr[-1] == ("left", "CHART: " + nm) and c["intel"][want] == 0x81 and c["pend"], tr
+    assert nm[:8] in " ".join(r for r in page(tn[tr[-2][1]], "lo", c)[0]), "{PLACE}"
+    n1 = sum(1 for v in gx["nodes"][h]["nb"])
+    for _ in range(n1 - 1):
+        c, tr = play(rh, [kn], c, nodes=tn)
+        assert tr[-1][1].startswith("CHART: "), tr
+    c, tr = play(rh, [kn], c, nodes=tn)
+    assert tr[1] == ("grey", kn, NOTHING), tr
+    c, tr = play(rh, [kc], c, nodes=tn)             # the chart: 60 CR, prices too
+    assert c["credits"] == 40 and tr[-1][1].startswith("CHART: ") \
+        and sum(1 for b in c["intel"] if b & 2) == 1, tr
+    c, tr = play(rh, [kc], c, nodes=tn)
+    assert tr[1] == ("grey", kc, "NEED 60 CR"), tr
+    c = ctx_new(gal=gx, gseed=0x2A17, here=h)
+    act(c, "learn", [1, rrgal.intel_where("here")])     # here: nothing to learn
+    assert c["said"] == NOTHING and not any(c["intel"]), c["said"]
+    act(c, "learn", [2, rrgal.intel_where("goal")])     # PRICES alone: said PRICES
+    assert c["said"] == "PRICES: " + gx["nodes"][gx["regulus"]]["name"], c["said"]
+    for src, why in (("learn stats near 8", "1..7"), ("learn charts near 1", "kind it does"),
+                     ("canlearn stats nearby 1", "place it does"), ("learn stats", "KINDS and a place"),
+                     ("learn stats faction BORG", "faction takes")):
+        try:
+            parse_ops(src, "red")
+        except SystemExit as e:
+            assert why in str(e), (src, e)
+        else:
+            raise AssertionError("a red arm passed: " + src)
+    for arm, why in ((lambda t: t[0]["nodes"][0]["choices"][0].update(
+                          to="END", ops=[("learn", [1, 0x21])]), "learn ends the talk"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("learn", [4, 0x21])),
+                      "site(s) is RESERVED"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("learn", [1, 5 << 5])),
+                      "place is RESERVED")):
+        bt = copy.deepcopy(talks)
+        arm(bt)
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                check(bt, quiet=True)
+        except SystemExit:
+            assert why in out.getvalue(), (why, out.getvalue())
+        else:
+            raise AssertionError("a red arm passed: " + why)
     faction_talks(talks)
     check(load(drafts=True), quiet=True, drafts=True)   # the drafts: graphs and pages
-    print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, twenty-two red arms, the "
+    print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, thirty red arms, the "
           "player's refusal, the requirement, the things granted, taken bare first and installed, "
-          "the ship's upgrades and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
+          "the ship's upgrades, the intel (21.15.3) and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
 
 
 def START(name, node=None):

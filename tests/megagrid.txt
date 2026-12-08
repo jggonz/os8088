@@ -38,6 +38,7 @@
 #     length, never added to a segment, and the `mov es` the scan meets after
 #     loads the BASE the claim answers in DX (a selector under kern_mega)
 1 apps/artful/atcmd.inc  # the strip command's word list: 2 x the selection's length, rounded to paragraphs for OSAPI_MEM_P, then ES = the claim's own DX
+3 apps/regulus/regulus.asm  # three lengths, none a segment: rr_wtget's held picture - the part's length + op_into's 1,536 rounded to paragraphs for OSAPI_MEM_P's MEMP_CLAIM, then ES = the claim's own DX, and RRW_SIZE rounded for MEMP_REGROW of [rr_wtseg]; and rr_gread's derived member segment - RRGE_LEN rounded to paragraphs as SEG_SUB's CX (its LENGTH), ES = the selector OSAPI_SEG answers (REGULUS-SPEC 6.3). the DMA-page roundings beside them (rr_gpage's, a paragraph OFFSET handed to SEG_SUB; rr_gread's, a chunk's byte length) are not scanned sites and run only while rr_dpm is 0 (real mode)
 1 apps/artful/atui.inc  # at_subank's banked pull-down rect: planes x rows x byte columns, rounded to paragraphs for OSAPI_MEM_P, then ES = the claim's own DX
 1 apps/notepad/notepad.asm  # np_stghold's CR/LF staging: the note's bytes plus one a newline, rounded to paragraphs for OSAPI_MEM_P, then ES = the claim's own DX
 1 apps/word/wddoc.inc  # wd_docparse's document size: the .DOC's character count, rounded to paragraphs for wd_resize's MEMP_REGROW; the ES loaded after is [wd_pseg], a claim's own base

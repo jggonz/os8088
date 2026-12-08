@@ -4183,7 +4183,7 @@ SOAK = [
         "same galaxies; INIT and one TICK with RRSNF_RUN make the run once "
         "(rg_runok). Red arm: rg_tdelta doctored in the image must diverge",
         needs=("nasm", "unicorn")),
-    Row("regulus-site-exact", "soak", py("tests/unit/t_regulus_site.py"), 13.0,
+    Row("regulus-site-exact", "soak", py("tests/unit/t_regulus_site.py"), 16.0,
         "REGULUS-SPEC 22: NAV's SITES (rrsite.inc) in the ASSEMBLED rrnav.bin "
         "under unicorn's 8086, through SELFTEST's selector (DH 4 a node's "
         "entry, 5 si_tick): rrsite.py's selfcheck; 6 galaxies' NEW RUN (the "
@@ -4192,7 +4192,20 @@ SOAK = [
         "RRST_SYS, the table and RRLN_SANCH equal rrsite.enter; the "
         "DISCOVERY at an anchor equal rrsite.found, the segment LOST, a "
         "second tick changing nothing; the ARRIVAL at a FIGHT site spawning "
-        "and SPENT, at the others VISITED. Red arm: si_w doctored must diverge",
+        "and SPENT, at the others VISITED; INTEL's in_resolve giving HERE's "
+        "record back with its sites (si_keep, si_back). Red arms: si_w "
+        "doctored, and in_resolve without si_back, must diverge",
+        needs=("nasm", "unicorn")),
+    Row("regulus-intel", "soak", py("tests/unit/t_regulus_intel.py"), 2.0,
+        "REGULUS-SPEC 21.15: INTEL as ASSEMBLED, under unicorn's 8086, the "
+        "modules' own code called by label: STN's in_pick, in_grant and "
+        "st_tlearn's word equal rrgal.intel_pick, intel_grant and rrtalk's "
+        "said for every WHERE and KINDS at random places, visited sets and "
+        "intel bytes (6 galaxies); NAV's fa_stamp writes rrship.market_key "
+        "for every node; SCR's in_market and in_top equal key_prices and "
+        "intel_goods; NAV's in_resolve stamps the pending nodes and restores "
+        "HERE's record byte for byte. Red arms: the draw's LCG, a good's "
+        "value, the key's shift and the restore, each doctored, must diverge",
         needs=("nasm", "unicorn")),
     Row("regulus-save-exact", "soak", py("tests/unit/t_regulus_save.py"), 60.0,
         "REGULUS-SPEC 18.22 and 19.7 (Waves G7, H1): the SAVE SLOTS as "
@@ -4561,7 +4574,8 @@ SOAK = [
         "art buffer's key and stream byte for byte tools/rrpanel.py's own, "
         "the card's art (outside the view, instruments, labels, portraits) "
         "pixel for pixel rrpanel's picture on every page; a mode change away "
-        "and back keeps it; F7 (F12) puts FPS up and takes it down with the "
+        "and back keeps it; F7 (F12) puts FPS up and takes it down, each "
+        "within 20 ticks of a press 25 ticks into a frame-rate window, with the "
         "metal under it back; P's routing taken by VID's urgent pass within "
         "a frame. RRCK_BREAK=1 writes a byte of the buffer wrong (red arm). "
         "tools/rrckemu.py holds all 24 streams under Unicorn on the host",

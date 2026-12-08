@@ -8,8 +8,11 @@
 #          opens HAIL<1 + (the POI's hash >> 8) mod 3>, the scan templates'
 #          hash (rrgal.mix(sysseed, poi + 1)); `start` names the other two
 #          entries so --check walks from each. REHAIL (the fourth node) is
-#          C on the hail of a station already greeted this run. OFFER,
-#          CLEARED, BYE shared.
+#          C on the hail of a station already greeted this run: it also
+#          sells what the dockmaster knows (REGULUS-SPEC 21.15.7) - NEWS a
+#          neighbour's facts, free; CHART a node within two lanes, facts
+#          and prices, 60 CR; {PLACE} the node named. OFFER, CLEARED, BYE
+#          shared.
 #          The REFUSED node waits for `ifrep` (drafts/refused.txt).
 #  PAR<f>  THE PARLEY (20.8): an interceptor of the faction that holds and
 #          hails - {NAME} its PILOT's, {0} the DEMAND by tier. Which rows
@@ -62,6 +65,8 @@ node REHAIL
 who station
 text {NAME} CONTROL. WELCOME BACK, VALUED MEMBER. YOUR POINTS HAVE EXPIRED. DOCKING IS OPEN AND SO ARE WE, ALWAYS.
 choice REQUEST DOCKING : dock -> END
+choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
+choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -82,6 +87,20 @@ node BYE
 who station
 text WE WILL REMEMBER YOU. WE REMEMBER EVERYONE. IT IS IN THE TERMS.
 choice CLOSE CHANNEL -> END
+
+node NEWS
+who station
+text OUR NEIGHBOURS AT {PLACE} ARE VALUED MEMBERS TOO. THEIR DETAILS ARE NOW YOURS. WE CALL THIS DATA SHARING.
+choice REQUEST DOCKING : dock -> END
+choice SOMETHING ELSE -> REHAIL
+choice LEAVE -> END
+
+node CHART
+who station
+text ONE CHART OF {PLACE}, PRICES INCLUDED. NON-REFUNDABLE. YOUR PURCHASE HAS BEEN SHARED WITH {PLACE}.
+choice REQUEST DOCKING : dock -> END
+choice SOMETHING ELSE -> REHAIL
+choice LEAVE -> END
 
 talk STNFED
 start HAIL2
@@ -119,6 +138,8 @@ node REHAIL
 who station
 text {NAME} TOLLHOUSE. RETURNING VESSEL ON FILE. YOUR FILE IS ALSO ON FILE. CLEARANCE IS OPEN; THE FEES ARE POSTED.
 choice REQUEST DOCKING : dock -> END
+choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
+choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -139,6 +160,20 @@ node BYE
 who station
 text NOTED. YOUR DEPARTURE IS LOGGED, STAMPED AND FILED IN TRIPLICATE. FLY WITHIN THE LINES.
 choice CLOSE CHANNEL -> END
+
+node NEWS
+who station
+text PUBLIC NOTICE: {PLACE} HAS FILED ITS RETURNS. A SUMMARY IS ATTACHED. READING IT IS FREE.
+choice REQUEST DOCKING : dock -> END
+choice SOMETHING ELSE -> REHAIL
+choice LEAVE -> END
+
+node CHART
+who station
+text CHART OF {PLACE}, MARKET RATES APPENDED. CERTIFIED, STAMPED, STAMPED AGAIN. DO NOT FOLD.
+choice REQUEST DOCKING : dock -> END
+choice SOMETHING ELSE -> REHAIL
+choice LEAVE -> END
 
 talk STNSCW
 start HAIL2
@@ -176,6 +211,8 @@ node REHAIL
 who station
 text {NAME}. OH, IT'S YOU. FINE. COME IN, WIPE YOUR FEET, DON'T TOUCH THE LOOT.
 choice REQUEST DOCKING : dock -> END
+choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
+choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -196,6 +233,20 @@ node BYE
 who station
 text SUIT YOURSELF. YOU NEVER SAW US. WE SAW YOU, THOUGH.
 choice CLOSE CHANNEL -> END
+
+node NEWS
+who station
+text NEWS? {PLACE} IS NEXT DOOR. WE KNOW BECAUSE WE ROBBED IT. HERE, HAVE THE NOTES.
+choice REQUEST DOCKING : dock -> END
+choice SOMETHING ELSE -> REHAIL
+choice LEAVE -> END
+
+node CHART
+who station
+text A CHART OF {PLACE}. PRICES AND ALL. WE DIDN'T DRAW IT. NOBODY ASK WHO DID.
+choice REQUEST DOCKING : dock -> END
+choice SOMETHING ELSE -> REHAIL
+choice LEAVE -> END
 
 talk STNGOR
 start HAIL2
@@ -233,6 +284,8 @@ node REHAIL
 who station
 text {NAME} DISPATCH. PAD OPEN. DAYS WITHOUT AN INCIDENT: STILL 0.
 choice REQUEST DOCKING : dock -> END
+choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
+choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -253,6 +306,20 @@ node BYE
 who station
 text ROGER. KEEP OUT OF THE BLAST ZONE. THE BLAST ZONE IS WHEREVER WE SAY.
 choice CLOSE CHANNEL -> END
+
+node NEWS
+who station
+text SHIFT REPORT FROM {PLACE}: PADS UP, CREW UP, ROOF MOSTLY UP. FIGURES SENT TO YOUR CONSOLE.
+choice REQUEST DOCKING : dock -> END
+choice SOMETHING ELSE -> REHAIL
+choice LEAVE -> END
+
+node CHART
+who station
+text SURVEY CHART, {PLACE}, PRICES ATTACHED. NO RETURNS ONCE THE SEAL IS BROKEN. THERE IS NO SEAL.
+choice REQUEST DOCKING : dock -> END
+choice SOMETHING ELSE -> REHAIL
+choice LEAVE -> END
 
 talk STNMER
 start HAIL2
@@ -290,6 +357,8 @@ node REHAIL
 who station
 text {NAME}. THE GUILD KNEW YOU WOULD RETURN. IT ALWAYS KNOWS. A BERTH IS OPEN; THE CARGO MUST FLOW.
 choice REQUEST DOCKING : dock -> END
+choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
+choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -310,6 +379,20 @@ node BYE
 who station
 text THE ROUTE PARTS. MAY YOUR HOLD STAY FULL AND YOUR SIGNATURE LEGIBLE.
 choice CLOSE CHANNEL -> END
+
+node NEWS
+who station
+text THE GUILD HEARS FROM {PLACE}. THE GUILD HEARS FROM EVERYWHERE. ITS LEDGER IS IN YOUR LOG.
+choice REQUEST DOCKING : dock -> END
+choice SOMETHING ELSE -> REHAIL
+choice LEAVE -> END
+
+node CHART
+who station
+text THE GUILD'S CHART OF {PLACE}, ITS MARKET WITH IT. THE CARGO MUST FLOW, AND SO MUST THE FEE.
+choice REQUEST DOCKING : dock -> END
+choice SOMETHING ELSE -> REHAIL
+choice LEAVE -> END
 
 talk STNKLA
 start HAIL2
@@ -347,6 +430,8 @@ node REHAIL
 who station
 text {NAME}! THE STRANGER RETURNS! WE SAVED YOU SOME MEAT. DO NOT ASK WHAT KIND.
 choice REQUEST DOCKING : dock -> END
+choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
+choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -367,3 +452,17 @@ node BYE
 who station
 text YOU PASS BY?! ...FINE. GO. WE WILL SING ABOUT HOW YOU LEFT. IT WILL BE A SHORT SONG.
 choice CLOSE CHANNEL -> END
+
+node NEWS
+who station
+text {PLACE}! WE RAIDED IT LAST SEASON. HERE IS WHAT WE REMEMBER. THE REST WE ATE.
+choice REQUEST DOCKING : dock -> END
+choice SOMETHING ELSE -> REHAIL
+choice LEAVE -> END
+
+node CHART
+who station
+text A CHART OF {PLACE}, ON A HIDE. THE PRICES ARE IN BLOOD. ALSO IN INK. READ THE INK.
+choice REQUEST DOCKING : dock -> END
+choice SOMETHING ELSE -> REHAIL
+choice LEAVE -> END

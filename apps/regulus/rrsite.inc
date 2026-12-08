@@ -1,5 +1,5 @@
 ; =============================================================================
-; os8088 - apps/regulus/rrsite.inc - THE SITES (REGULUS-SPEC 22, RR_ABI 112):
+; os8088 - apps/regulus/rrsite.inc - THE SITES (REGULUS-SPEC 22, RR_ABI 114):
 ; encounter locations and high-value points of interest - a node's own
 ; GENERATED sites (from the node alone), the run's SITE TABLE (RRRN_SITES:
 ; their states, and the run-time records), the ENTRY that puts the known ones
@@ -867,6 +867,79 @@ si_tick:
     xor bh, bh
     call nv_sky
 .x2:
+    ret
+
+; si_keep / si_back - (22.9, with 21.15.5's in_resolve) HERE's record made
+; again from the node mid-visit: si_keep notes the record's site POIs in
+; order (their ids, and SPENT as bit 6 - an id's bits 0-2 and 7 are its
+; own), si_back appends them again in that order (the same places: the
+; placement is the record's and the seed's) with their SPENT marks. NAV's
+; si_kp (ES). Clobbers all but DS ES BP
+si_keep:
+    mov byte [es:si_kp], 0
+    xor bx, bx
+.l:
+    cmp bl, [SY + 3]
+    jae .x
+    call nv_poi
+    cmp byte [si + 5], NVK_NEBULA
+    jbe .n
+    mov al, [si + 9]
+    test al, 15
+    jz .n
+    mov ah, [si + 11]
+    test al, SIF_SPENT
+    jz .s
+    or ah, 40h
+.s:
+    mov al, [es:si_kp]
+    cmp al, 15
+    jae .x
+    push bx
+    mov bl, al
+    xor bh, bh
+    mov [es:si_kp + 1 + bx], ah
+    pop bx
+    inc byte [es:si_kp]
+.n:
+    inc bx
+    jmp short .l
+.x:
+    ret
+
+si_back:
+    xor bx, bx
+.l:
+    cmp bl, [es:si_kp]
+    jae .x
+    push bx
+    xor bh, bh
+    mov al, [es:si_kp + 1 + bx]
+    push ax
+    and al, ~40h & 0FFh
+    call si_find
+    jc .p
+    mov al, [SY + 3]
+    push ax
+    call si_append
+    pop ax
+    cmp al, [SY + 3]
+    je .p
+    pop ax
+    push ax
+    test al, 40h
+    jz .p
+    mov bl, [SY + 3]
+    dec bx
+    xor bh, bh
+    call nv_poi
+    or byte [si + 9], SIF_SPENT
+.p:
+    pop ax
+    pop bx
+    inc bx
+    jmp short .l
+.x:
     ret
 
 ; si_fight - (22.10) a FIGHT site's hostiles: THE SPAWN RECORD as an

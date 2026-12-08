@@ -205,9 +205,9 @@ def spine_fence(sp, S, n, rec):
     """the record at slot n of the image, rr_sfence on it -> (the guest's
     RRSW_*, the record as the fence left it)"""
     img = img_of(sp)
-    sp.wr(MOD, img + (n - 1) * 512, rec)
+    sp.wr(MOD, img + (n - 1) * R.SL_SIZE, rec)
     sp.call(S["rr_sfence"], cx=n)
-    return sp.rd(MOD, SDIR + K["RRSAV_SW"] + n - 1, 1)[0], sp.rd(MOD, img + (n - 1) * 512, 512)
+    return sp.rd(MOD, SDIR + K["RRSAV_SW"] + n - 1, 1)[0], sp.rd(MOD, img + (n - 1) * R.SL_SIZE, R.SL_SIZE)
 
 
 def spine(img, S):
@@ -221,12 +221,12 @@ def spine(img, S):
             bad.append("a good record (slot %d, state %d) refused (rrship %d, guest %d)"
                        % (n, rec[6], want, got))
     if not bad:                         # (an all-zero record: EMPTY)
-        got, _ = spine_fence(sp, S, 3, bytes(512))
+        got, _ = spine_fence(sp, S, 3, bytes(R.SL_SIZE))
         if got != K["RRSW_EMPTY"]:
             bad.append("an all-zero record is not EMPTY (%d)" % got)
     flips = 0
     for n, rec in (good[0], good[-1], good[-3]):
-        for bit in range(512 * 8):
+        for bit in range(R.SL_SIZE * 8):
             m = bytearray(rec)
             m[bit // 8] ^= 1 << (bit & 7)
             want = R.load_slot(bytes(m), n)[0]
@@ -362,7 +362,7 @@ def spine_svc(img, S):
     req("RRRQ_SEL", 5)
     sp.wr(STATE, RUN, bytes(G.run_at("run_nodes")))
     ax, cf = req("RRRQ_CONT")
-    w, r = R.load_slot(data[4 * 512:5 * 512], 5)
+    w, r = R.load_slot(data[4 * R.SL_SIZE:5 * R.SL_SIZE], 5)
     if r is None:
         return bad + ["slot 5 is not a LIVE record after NEW and SAVE"]
     if cf or w != R.SW_OK or sp.rd(STATE, RUN, G.run_at("run_nodes")) != G.continue_block(r) \
@@ -375,14 +375,14 @@ def spine_svc(img, S):
     sp.wr(STATE, RUN + G.run_at("run_names") + 8 * wr["run"][G.run_at("run_node")],
           wr["name"])                   # (the node's name in the cache, as NAV makes it)
     ax, cf = req("RRRQ_END", meta=wr["meta"])
-    got = image()[4 * 512:5 * 512]
+    got = image()[4 * R.SL_SIZE:5 * R.SL_SIZE]
     if cf or got != want_rec:
         bad.append("END on slot 5: the record is not rrship.run_end's (KILLED)")
     data = image()
     # ABANDON on slot 3: CONT, ALIVE cleared, run_end's META; the name kept
     req("RRRQ_SEL", 3)
     ax, cf = req("RRRQ_CONT")
-    w, r = R.load_slot(data[2 * 512:3 * 512], 3)
+    w, r = R.load_slot(data[2 * R.SL_SIZE:3 * R.SL_SIZE], 3)
     if r is None:
         return bad + ["slot 3 is not a LIVE record after NEW and SAVE"]
     want_rec = R.run_end(r, R.SS_ABANDONED)
@@ -390,8 +390,8 @@ def spine_svc(img, S):
     sp.wr(STATE, RUN, wr["run"])
     sp.wr(STATE, RUN + G.run_at("run_gal"), bytes(4))  # (as CONT leaves it: NAV remakes)
     ax, cf = req("RRRQ_ABANDON", meta=wr["meta"])
-    if cf or image()[2 * 512:3 * 512] != want_rec or image()[:2 * 512] != data[:2 * 512] \
-            or image()[3 * 512:] != data[3 * 512:]:
+    if cf or image()[2 * R.SL_SIZE:3 * R.SL_SIZE] != want_rec or image()[:2 * R.SL_SIZE] != data[:2 * R.SL_SIZE] \
+            or image()[3 * R.SL_SIZE:] != data[3 * R.SL_SIZE:]:
         bad.append("ABANDON on slot 3: not rrship.run_end's ABANDONED, or a neighbour moved")
     data = image()
     # DEL on slot 9: zeroed, EMPTY; CONT on it refused; SAVE needs a run's block
@@ -428,9 +428,9 @@ def spine_load(img, S):
     good = dict(slot_recs())                        # (one record a slot n)
     data = bytearray(R.SAVE_SIZE)
     for n, rec in good.items():
-        data[(n - 1) * 512:n * 512] = rec
+        data[(n - 1) * R.SL_SIZE:n * R.SL_SIZE] = rec
     bad1 = bytearray(data)
-    bad1[(9 - 1) * 512 + 300] ^= 4                  # slot 9 doctored
+    bad1[(9 - 1) * R.SL_SIZE + 300] ^= 4                  # slot 9 doctored
     cases = [(None, "none"), (bytes(data), "good"), (bytes(bad1), "slot 9 doctored"),
              (bytes(data[:4096]), "short"), (bytes(data) + b"\0", "long"), ("ERR", "error")]
     bad = []
@@ -480,8 +480,8 @@ def spine_load(img, S):
         else:
             ref = R.load_save(file)
             want_f, want_sw = 0, [w for w, _ in ref]
-            want_img = b"".join(file[k * 512:(k + 1) * 512] if ref[k][0] != R.SW_BAD
-                                else bytes(512) for k in range(9))
+            want_img = b"".join(file[k * R.SL_SIZE:(k + 1) * R.SL_SIZE] if ref[k][0] != R.SW_BAD
+                                else bytes(R.SL_SIZE) for k in range(9))
         if (fwhy, sw, got) != (want_f, want_sw, want_img):
             bad.append("%s: the file's why %d, slots %r (want %d, %r)%s" % (
                 what, fwhy, sw, want_f, want_sw, "" if got == want_img else ", the image"))
@@ -531,7 +531,7 @@ def window_guest(img, S):
 
         def write(n):
             del calls[:]
-            sp.call(S["od_write_at"], ax=(n - 1) * 512, bx=im, cx=R.SAVE_SIZE, si=S["rr_rfile"],
+            sp.call(S["od_write_at"], ax=(n - 1) * R.SL_SIZE, bx=im, cx=R.SAVE_SIZE, si=S["rr_rfile"],
                     di=stamp, es=MOD, dx=0x1234)
             return list(calls)
         c = write(4)                                        # the first: whole
@@ -633,13 +633,13 @@ def shl_box(img, S):
     sh.wr(SDS, K["RR_RUN_OFF"] + K["RRSAV_IMG"], struct.pack("<H", IMG))
     bad = []
     cases = [(n, R.load_slot(rec, n)[0], rec) for n, rec in slot_recs()]
-    cases += [(6, R.SW_EMPTY, bytes(512)), (7, R.SW_BAD, bytes(512))]
+    cases += [(6, R.SW_EMPTY, bytes(R.SL_SIZE)), (7, R.SW_BAD, bytes(R.SL_SIZE))]
     for n, why, rec in cases:
         for fwhy in ((0, 3) if why == R.SW_BAD else (0,)):
             sh.wr(SDS, K["RR_OPT_OFF"] + K["RRO_SLOT"], bytes([n - 1]))
             sh.wr(SDS, K["RR_RUN_OFF"] + K["RRSAV_WHY"], bytes([fwhy]))
             sh.wr(SDS, K["RR_RUN_OFF"] + K["RRSAV_SW"] + n - 1, bytes([why]))
-            sh.wr(SDS, IMG + (n - 1) * 512, rec)
+            sh.wr(SDS, IMG + (n - 1) * R.SL_SIZE, rec)
             sh.call(S["sh_tbox"])
             raw = sh.rd(MOD, S["sh_box"], 128)     # (15.9: the LICENCE CARD -
             w, r = R.load_slot(rec, n) if why != R.SW_BAD else (R.SW_BAD, None)
@@ -966,7 +966,7 @@ def main():
         rb = ["the emulated load faulted: %s" % e]  # either way)
     check(bool(rb), "RED ARM: rr_sfence not keeping CX (rr_rload's slot counter) fails the "
           "load", "the load's walk over the nine slots is not tested - the row cannot fail")
-    i = spimg.index(b"\x81\xC5\x00\x02", SS["od_write_at"])  # add bp, 512 (the end)
+    i = spimg.index(b"\x81\xC5\x00\x04", SS["od_write_at"])  # add bp, 1024 (the end: OD_REC)
     red = bytearray(spimg)
     red[i + 3] = 0x00                                      # add bp, 0
     rb = window_guest(bytes(red), SS)

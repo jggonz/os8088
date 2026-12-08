@@ -1,6 +1,6 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrscrs.inc - SCR's SITES (REGULUS-SPEC 22.3, 22.10;
-; RR_ABI 112): a site POI's MARKER on the system map, its SHORT SCAN's lines
+; RR_ABI 114): a site POI's MARKER on the system map, its SHORT SCAN's lines
 ; (SITE: its word, THREAT or SPENT - who holds it is HELD BY's, 21.5), and the
 ; TALK of a talking site reached. Included by rrscr.asm after rrsitet.inc
 ; (SI_SCR: the words) and SI_TALKS (the kinds' talk nodes). No letter

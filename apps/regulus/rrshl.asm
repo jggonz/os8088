@@ -645,6 +645,9 @@ sh_tdec:                            ; AX appended in decimal to sh_tm
     mov byte [di], 0
     ret
 
+%if RRRS_SIZE != 1024
+ %error "sh_tbox and sh_mload multiply by 1024"
+%endif
 ; sh_tsw - AL = the selected slot's RRSW_*, ES = the spine's segment, BX =
 ; the slot less one
 sh_tsw:
@@ -676,8 +679,9 @@ sh_tbox:
     xor ax, ax
     mov [sh_tlive], al
     mov [sh_tpil], ax               ; (and sh_tcls: WREN)
-    mov ah, bl                      ; the record: the image + (slot - 1) x 512
+    mov ah, bl                      ; the record: the image + (slot - 1) x 1024
     xor al, al
+    shl ax, 1
     shl ax, 1
     add ax, [es:RR_RUN_OFF + RRSAV_IMG]
     xchg si, ax
@@ -1320,6 +1324,7 @@ sh_mload:
     mov ah, bl
     xor al, al
     shl ax, 1
+    shl ax, 1                       ; (x RRRS_SIZE, 1024)
     add ax, [es:RR_RUN_OFF + RRSAV_IMG]
     add ax, RRRS_META
     xchg si, ax

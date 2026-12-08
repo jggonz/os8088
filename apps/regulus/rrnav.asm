@@ -138,6 +138,8 @@ nv_init:
 ; nv_reinit - the record out of the pack, and rrnav.nav_init's block (the
 ; area built whole at the first CL_LOCAL POI). DS = STATE, ES = ours
 nv_reinit:
+    mov byte [es:in_due], 1     ; (21.15.5: a save made between a grant and
+                                ; its resolution resolves at the first tick)
     mov ax, [RRST_SCEN + RRSN_SYSSEED]
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .ng
@@ -317,7 +319,7 @@ nv_tanks:
 %include "rrfuel.inc"              ; jump fuel's stock (F1, 18.20.1; shared with SCR)
 %include "rrstnrec.inc"            ; the stations' run records (19.18.10)
 %include "rrfacts.inc"             ; the facts of a system seen (21.14)
-%include "rrsite.inc"              ; the sites (REGULUS-SPEC 22, RR_ABI 112)
+%include "rrsite.inc"              ; the sites (REGULUS-SPEC 22, RR_ABI 114)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE
@@ -1288,6 +1290,7 @@ nv_tick:
 .x0:
     jmp nv_tick_x
 .go:
+    call in_resolve             ; (21.15.5) THE INTEL granted, stamped
     push es                     ; THE LAUNCH (RR_ABI 72, rrnav.launch): STN's
     mov es, [es:rr_ctx + RRC_SCENE] ; LEAVE asked for it (the link's
     xor bx, bx                  ; RRSL_LAUNCH, the station's POI + 1) -
@@ -4602,5 +4605,12 @@ nv_fkey     equ nv_umnx + 2         ; 7 db (F1) nv_fcost's key: the POI + 1, P
 nv_fcst     equ nv_fkey + 7         ; db ...its cost
 nv_fsave    equ nv_fcst + 1         ; 12 db ...P0 and Ps aside
 fa_acc      equ nv_fsave + 12       ; 3 db (21.14) fa_stamp's: supply, hazards, fuel
-NV_BSS      equ fa_acc + 3 - rr_image_end
+fa_key      equ fa_acc + 3          ; dw (21.15.4) ...the market key it makes
+in_b15      equ fa_key + 2          ; 16 db (21.15.5) in_resolve: HERE's POIs'
+                                    ; byte 15 (fu_stamp's sold lanes) aside
+in_due      equ in_b15 + 16         ; db 1: nv_reinit's - a run's intel resolved
+                                    ; at the first tick whatever the link says
+si_kp       equ in_due + 1          ; db + 15 db (22.9) si_keep: HERE's site
+                                    ; POIs' ids across in_resolve's remake
+NV_BSS      equ si_kp + 16 - rr_image_end
     RR_MODULE_END NV_BSS

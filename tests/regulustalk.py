@@ -89,6 +89,8 @@ def node_is(m, p, lst, tag, rows, node, form, what, topic="HAILS"):
     ok = True
     for r, w in enumerate(want):
         ok &= check(got.get(r, "") == w, "%s: %s: row %d %r (rrtalk %r)" % (tag, what, r, got.get(r), w))
+    ok &= check(RA.NAME_YS == {TK.NAME_Y[form]}, "%s: %s: the name put at view y %s (want %d)"
+                % (tag, what, sorted(RA.NAME_YS), TK.NAME_Y[form]))   # (19.14.5)
     plen = stn(m, p, lst, "st_plen", len(want))
     ok &= check(list(plen) == [len(w) for w in want], "%s: %s: the rows' ends %r (rrtalk %r)"
                 % (tag, what, list(plen), [len(w) for w in want]))

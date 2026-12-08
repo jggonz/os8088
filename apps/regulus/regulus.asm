@@ -3301,7 +3301,7 @@ rr_osave:
 
 ; -----------------------------------------------------------------------------
 ; THE SAVE SLOTS (REGULUS-SPEC 19.7, Wave H1): SYSTEM\APPDATA\REGULUS.SAV,
-; nine 1024-byte slot records (512 until RR_ABI 112), held WHOLE in our bss (rr_sav; the directory at
+; nine 1,024-byte slot records, held WHOLE in our bss (rr_sav; the directory at
 ; RR_RUN_OFF says where, and what the fence made of each). Read ONCE in the
 ; entry proc and each record FENCED alone (the file is hostile: SPEC.md 19;
 ; tools/rrship.py load_slot is the reference): a refused record is zeroed
@@ -3362,16 +3362,16 @@ rr_rload:                       ; UI task, DS = ours
     rep stosb
     ret
 
+%if RRRS_SIZE != 1024
+ %error "rr_sptr and rr_swrite multiply by 1024"
+%endif
 ; rr_sptr - CL = a slot (1..9) -> SI -> its record, BX = the slot less one.
 ; Clobbers AX
-%if RRRS_SIZE != 1024
- %error "regulus: rr_sptr and rr_swrite multiply a slot by 1024"
-%endif
 rr_sptr:
     mov bl, cl
     dec bx
     xor bh, bh
-    mov ah, bl                  ; x 1024 (RRRS_SIZE, RR_ABI 112)
+    mov ah, bl                  ; x 1024 (RRRS_SIZE, RR_ABI 113)
     xor al, al
     shl ax, 1
     shl ax, 1
@@ -3646,7 +3646,7 @@ rr_scheck:
     stc
     ret
 
-; rr_ssum - SI -> a slot record: AX = RRRS_SUM over its 511 words before it,
+; rr_ssum - SI -> a slot record: AX = RRRS_SUM over its 255 words before it,
 ; s = rol(s, 1) + w from 0 (18.22's rule). Keeps SI; clobbers CX DX
 rr_ssum:
     push si
@@ -3865,8 +3865,8 @@ rr_swrite:
     mov ah, [rr_sslot]
     dec ah
     xor al, al
-    shl ax, 1                   ; the slot's offset in the file (x 1024)
     shl ax, 1
+    shl ax, 1                   ; the slot's offset in the file (x 1024)
 rr_rwrite:                      ; AX = a slot's offset: REGULUS.SAV written
     push ds
     pop es
@@ -4537,7 +4537,7 @@ rr_rip:     db 0                ; ...its in-place stamp
 rr_rdue:    db 0                ; ...a save a real-mode bracket kept
     RRSHP_FENCE                 ; the slot fence's tables (rrshipf.inc)
 %define OD_WRITE_AT             ; od_write_at: a slot's cluster(s) in place
-%define OD_RECLEN RRRS_SIZE     ; ...a slot record 1024 bytes (RR_ABI 112, 22.4)
+%define OD_REC RRRS_SIZE         ; (a slot record is 1,024 bytes: RR_ABI 113)
 %include "os88data.inc"
 rr_fsxl:    db FSXL_DRV, DRVC_SOUND, FSXL_END   ; the bracket's list, FM held
 rr_zero:    dw 0                ; the wake word when there is none

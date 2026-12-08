@@ -20,7 +20,8 @@ Hercules and the XT's VGA (mode 0Dh). One boot an adapter:
      on the card show the new word INVERSE within ONE frame of that (VID's
      urgent pass), every page within two.
   5. FPS: F7 on - the readout in its cells;
-     off - the metal under it back, pixel for pixel what was there before.
+     off - the metal under it back, pixel for pixel what was there before;
+     each within FPS_TICKS of the press, page 0 polled (the time printed).
   6. THE STRIP: credits 12,450 and 12,500,000 ("CR 12.5M"), the hold's
      cells, as VID's caches read them.
   7. THE FUEL INSTRUMENTS (REGULUS-SPEC 13.3.2, RR_ABI 50), every ship:
@@ -69,6 +70,12 @@ ADAPTERS = (("cga", "os8088_5150_cga_gla", "cga", "build/rrvidc.lst", 1, (0xB800
             ("herc", "os8088_5150_herc_gla", "herc", "build/rrvid.lst", 0, (0xB0000, 0xB8000)),
             ("vga", "os8088_xt_vga", "p16", "build/rrvp.lst", 2, (0, 4)))
 FAILS = []
+# (13.2.1) F7's readout up, and the metal back, on page 0 within this many
+# ticks: VID's round robin goes round when the flag turns. It waited for the
+# frame-rate window's next NEW value (73 ticks a window, two when the rate
+# held) until 2026-12-08 - 30 to 150 ticks, and the row red one run in five
+FPS_TICKS = 20
+FPS_LATE = 25
 SHOTS = os.environ.get("RRCK_SHOTS")
 
 
@@ -327,21 +334,45 @@ def one(tag, machine, adapter, vidlst, fmt, pages):
                                      + ((fy + y) >> bsh) * stride + fx // ppb, 4)) for y in range(8)]
             finally:
                 m.run()
+        def f7(done):
+            """F7 pressed: the ticks until done(strip) on page 0 (polled
+            every 2 ticks, FPS_TICKS at most) -> (ticks or None, the strip).
+            Pressed FPS_LATE ticks into a frame-rate window (VID's vid_ft0
+            just moved), when the window's own round has gone round: a game
+            that waits for the window's next value is red here every time"""
+            v = p.block()["slots"]["V"][0]
+            ft0 = lst_var(vidlst, "vid_ft0")
+
+            def win():
+                m.pause()
+                try:
+                    return bytes(m.read((v << 4) + ft0, 2))
+                finally:
+                    m.run()
+            w0 = win()
+            for _ in range(100):
+                p.wait_ticks(1)
+                if win() != w0:
+                    break
+            p.wait_ticks(FPS_LATE)
+            m.key("F7", up=False)
+            p.wait_ticks(3)
+            m.key("F7", down=False)
+            for t in range(2, FPS_TICKS + 1, 2):
+                p.wait_ticks(2)
+                got = strip()
+                if done(got):
+                    return t, got
+            return None, got
         before = strip()
-        m.key("F7", up=False)
-        p.wait_ticks(3)
-        m.key("F7", down=False)
-        p.wait_ticks(80)
-        on = strip()
-        check(p.block()["flags"] & K["RRDF_FPS"] and on != before,
-              "%s: F7: RRDF_FPS on and the readout drawn" % tag)
-        m.key("F7", up=False)
-        p.wait_ticks(3)
-        m.key("F7", down=False)
-        p.wait_ticks(80)
-        off = strip()
-        check(not p.block()["flags"] & K["RRDF_FPS"] and off == before,
-              "%s: F7 again: the metal under FPS put back (%s)" % (tag, off == before))
+        t_on, on = f7(lambda s: s != before)
+        check(p.block()["flags"] & K["RRDF_FPS"] and t_on is not None,
+              "%s: F7: RRDF_FPS on and the readout drawn in %s ticks (want <= %d)"
+              % (tag, t_on, FPS_TICKS))
+        t_off, off = f7(lambda s: s == before)
+        check(not p.block()["flags"] & K["RRDF_FPS"] and t_off is not None,
+              "%s: F7 again: the metal under FPS put back in %s ticks (want <= %d)"
+              % (tag, t_off, FPS_TICKS))
         # 4. THE ROUTING: P, then frames until VID's cache shows the word
         vt = lst_var(vidlst, "vid_ukey")
         fend = frame_end()
@@ -374,7 +405,8 @@ def one(tag, machine, adapter, vidlst, fmt, pages):
             m.run()
         check(frames is not None and frames <= 1, "%s: the routing on the card %s frames after "
               "RRSX_ROUTE moved (one at most)" % (tag, frames))
-        print("regulusckart: %s: FPS on/off restored, the routing in %s frames" % (tag, frames))
+        print("regulusckart: %s: FPS on in %s ticks, off in %s, the routing in %s frames"
+              % (tag, t_on, t_off, frames))
         lamps(m, p, tag, adapter, vidlst)       # 8. (A4, RR_ABI 79)
         if SHOTS:
             fw, fh, fd = m.fbuf(None)

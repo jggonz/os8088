@@ -263,6 +263,9 @@ sc_frame:
 %include "rrnavp2.inc"
 %include "rrnavp3.inc"
 %include "rrgmap.inc"
+%define IN_MARKET
+%define IN_NOLEARN
+%include "rrintel.inc"            ; INTEL's markets (REGULUS-SPEC 21.15.4)
 %include "rrscri.inc"
 %include "rrscrt.inc"              ; IN A RUN a hail is a talk (REGULUS-SPEC 20)
 %include "rrpod.inc"
@@ -523,7 +526,8 @@ nv_gnme     equ nv_gb1 + 2          ; dw the head's NAME ends (cells; 0 none)
 nv_gcache   equ nv_gnme + 2         ; 5 x NV_GCL: the info lines as drawn -
 NV_GCC      equ 63                  ; 63 cells (nv_gtb's, the head's pad in
 NV_GCL      equ NV_GCC + 1          ; them) and the ink (' ': a cleared page)
-nv_msk      equ nv_gcache + 5 * NV_GCL  ; db (22.3) the short scan's site byte
+nv_gpage    equ nv_gcache + 5 * NV_GCL  ; db 1: the map's INTEL page (21.15.6)
+nv_msk      equ nv_gpage + 1        ; db (22.3) the short scan's site byte
 nv_lsite    equ nv_msk + 1          ; db HERE as nv_sitet last saw it
 SC_BSS      equ nv_lsite + 1 - rr_image_end
     RR_MODULE_END SC_BSS
