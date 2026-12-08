@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 47          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 48          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -505,6 +505,10 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    the salvage draw (SALV_CH, now 32/203/149)
                         #    decides the WHOLE field (salv_loads) against
                         #    ONE load - its TF_LOADS preset to salv_loads - 1
+                        # 48: TWO PODS BACK IN ONE AREA LIE APART (the owner,
+                        #    2026-12-08, Q113: "Do slightly spread them out"):
+                        #    pod_back into thing 1 puts the pod POD_SPREAD
+                        #    (192 hu, 96 m) to the right of thing 0's place
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -3842,6 +3846,10 @@ EVT_PODBACK = 15        # 4 bytes (RR_SIMVER 45, REGULUS-SPEC 19.10.5): db tloot
 EVENT_HOOKS = {}        # eid -> fn(st, data): installed by rrnav's replay
 
 POD_BACK = 120          # hu: a pod is born this far behind the ship (60 m)
+POD_SPREAD = 192        # hu (RR_SIMVER 48, 19.10.5): a pod PUT BACK into thing
+                        # 1 lies this far to the ship's right of thing 0's place
+                        # (96 m) - two pods back in one area 64 hu (32 m) apart
+                        # past their pick-up reach (trad POD_RAD << 4, 64 hu)
 POD_RAD = 4             # its trad (x16 hu: TF_IN inside 64 hu, 32 m)
 LOOT_KILL = 0x80        # a kill's pod's tloot (an eject's is its GROUP 1..15)
 POD_DRAW = 8000         # hu: FRAME draws a pod as object 0 inside 4 km
@@ -3887,17 +3895,24 @@ def pod_back(st, tloot, tseed, tsrc):
     only while one is empty, so nothing is displaced but by a race): a
     TK_POD where an eject's is born (T = (0, 0, -POD_BACK)), trad POD_RAD,
     tmodel MDL_POD, trange rlen(T), and the pod's own tloot, tseed and tsrc -
-    so what it holds (rrship.pod_stacks) is what it held. No draw."""
+    so what it holds (rrship.pod_stacks) is what it held. No draw.
+    SPREAD (RR_SIMVER 48; the owner on Q113, "Do slightly spread them out or
+    they will look weird"): into thing 1 (thing 0 already holds something,
+    the table being packed - a pod put back a frame before, a field) the pod
+    lies POD_SPREAD to the right, T = (POD_SPREAD, 0, -POD_BACK) - by the
+    thing's index, no draw, so two pods back in one area never coincide and
+    each is picked up on its own visit (the latch re-arms between them)."""
     n = thing_new(st)
+    x = POD_SPREAD if n and POD_RULE else 0
     th = Rec(THING)
     th.tkind = TK_POD
     th.tsrc = tsrc & 0xFF
     th.tseed = tseed & 0xFFFF
-    th.T = [0, 0, (-POD_BACK) << 8]
+    th.T = [x << 8, 0, (-POD_BACK) << 8]
     th.trad = POD_RAD
     th.tloot = tloot & 0xFF
     th.tmodel = MDL_POD
-    th.trange = rlen(0, 0, POD_BACK)
+    th.trange = rlen(x, 0, POD_BACK)
     st.thing[n] = th
 
 
@@ -6420,6 +6435,9 @@ def emit(outdir):
               'TK_WORK', 'SALV_LOCAL', 'WORK_POD'):
         L.append('F%s equ %d' % (k, globals()[k]))
     L.append('FPOD_TRANGE equ %d' % rlen(0, 0, POD_BACK))   # (RR_SIMVER 33)
+    assert 0 < POD_SPREAD < 256 and POD_SPREAD > 2 * (POD_RAD << 4)
+    L.append('FPOD_SPREAD equ %d' % POD_SPREAD)              # (RR_SIMVER 48)
+    L.append('FPOD_TRANGES equ %d' % rlen(POD_SPREAD, 0, POD_BACK))
     for i, (x, y) in enumerate(SALV_SRC):   # (RR_SIMVER 39) a salvage's starts
         L.append('FSALV_SRC%d equ %d' % (i, x | y << 4))
     for k in sorted(globals()):         # (RR_SIMVER 31) the utilities' kinds

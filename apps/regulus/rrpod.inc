@@ -615,19 +615,34 @@ nv_pthing:
     clc
     ret
 
-; nv_psweep - rrship.here_sweep. ES = STATE. Clobbers AX BX CX SI
+; nv_psweep - rrship.here_sweep: a LIVE | POD record whose pod stands not
+; loses HERE while the list names its group, and is FREED when it does not
+; (Q111: the entry dropped, a lane, open space). ES = STATE. Clobbers AX BX
+; CX SI DI
 nv_psweep:
     xor bx, bx
 .l:
     mov al, [es:SCP_LOOT + bx + 3]
     mov ah, al
-    and ah, RRLF_LIVE | RRLF_POD | RRLF_HERE
-    cmp ah, RRLF_LIVE | RRLF_POD | RRLF_HERE
+    and ah, RRLF_LIVE | RRLF_POD
+    cmp ah, RRLF_LIVE | RRLF_POD
     jne .n
     mov cl, 4
     shr al, cl
     call nv_pthing
     jnc .n
+    mov di, SCP_PODS
+.e:
+    cmp [es:di], al
+    je .h                       ; (listed: it waits for the ship)
+    add di, RRPOD_ENT
+    cmp di, SCP_PEND
+    jb .e
+    xor ax, ax                  ; (listed nowhere: no pod to see, freed)
+    mov [es:SCP_LOOT + bx], ax
+    mov [es:SCP_LOOT + bx + 2], ax
+    jmp short .n
+.h:
     and byte [es:SCP_LOOT + bx + 3], ~RRLF_HERE & 0FFh
 .n:
     add bx, 4
