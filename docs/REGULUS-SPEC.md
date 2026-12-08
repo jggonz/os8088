@@ -12308,6 +12308,48 @@ frame with no key has gone by. Entered by the offer's Enter (17.10) and by
 a hail's `REQUEST DOCKING`. The launch (`LAUNCH_HU`, facing away) is not
 built: the ship is where it was.
 
+#### 17.12.1.1 The map's SHORT SCAN (the owner, 2026-12-08: "System map - needs to show the short scan info in the bottom right")
+
+The system map's list column ends, under the choice's RNG / JMP / RISK, in
+**the choice's short scan**: SCR's `nv_mscan`, `rrnavp3.inc`. From the row
+after RISK (`nv_ml0 + (POIs + 4) x nv_mpt`) to the foot, in the layout's
+text font (the small 4 x 6 font on the 320-wide cards - 24 cells across
+the column's 12 bytes - and the 8x8 on Hercules, 29 cells, 10 rows a line,
+`LY_PT`): a line of **the POI's name**, then **its scan's FIELDS** exactly
+as the compact scan lays them (`nv_fbox`'s flow, the flow stopped at the
+fields: `nv_fstop` 1) - `KIND` (a sky body's FORM: RINGED GIANT, MOON
+SYSTEM, BINARY STAR, PULSAR, BLACK HOLE, SHATTERED, COMET, ROCK FIELD,
+DERELICT - 17.1.1), then what that kind's entry carries: `THREAT` (a belt
+HIGH, a comet LOW, a wreck UNKNOWN), `FACTION` and `FUEL` (a station),
+`ORBIT`, `SIZE`, `LEADS TO`, `TRANSIT`, `CLASS`, `PLANETS`. That is the
+scan any S would show - scanning has no range gate (17.12.2) - so the map
+shows only what the player could already learn for nothing, and invents
+nothing: the entry is `nv_tfind`'s (an authored row, or the expander's,
+18.9), read in MODELS (`nv_fat`: the flow started in any segment; it
+reads SCENE's `RRSP_TEXT` everywhere else). A POI with no entry shows
+`NO SCAN RETURN` (no TEXT part). **The pulsar's jam** (the owner: no scan
+works in a system with a pulsar) and **a POI's own faction** (the factions
+wave) are HOOKS in `nv_mscan` until their data lands: the jam will put one
+line, `SCAN JAMMED - PULSAR`, in place of the fields; a per-POI faction
+comes through as the entry's `FACTION` field with no code of its own.
+
+**Drawn once a change** (15.8): on the map's open and on each Up/Down,
+after the info - every line of the block to the foot put once over what it
+held (a line's mask built, then `nv_tline`: label and value in one put
+each, the paper with them), the lines past the fields as paper. A step
+costs the expansion (one frame's work, 18.9) and one or two `nv_put`s a
+line: 8 lines at most on a 10-POI system on the 320-wide cards (11 on
+Hercules). The 320-wide list's pitch went from 9 rows to 8 to make the
+room: a 16-POI system keeps 3 lines (the name, KIND and one more), a
+13-POI one 7. SCR +245 bytes of image, +4 of bss (21,419 -> 21,664;
+slot M3 151 bytes idle).
+
+*A fault this found:* a STATION's `FUEL` field was key 18 - CARGO's, the
+pod's live line - so every station's scan, compact and full, read
+`CARGO JUMP + SUB`. `rrgal.TF['fuel']` is **21** now, `rrtext.FIELDS`'
+new last key with the label `FUEL` (+5 bytes of `nv_tlab`), and
+`rrtext --selfcheck` holds every `rrgal.TF` key to its label.
+
 ### 17.13 Data on the disk, and the disk out
 
 *Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* text beyond flight's goes in TOPIC parts read at a door into MODELS [6,144, 16,384), shared with the console form's save-under (19.11); H3.
@@ -13672,7 +13714,7 @@ KESTREL's text is authored and indexed by (kind, POI id). A generated POI
   | SIZE | 3 |
   | FACTION | 5; index 0 is `NOBODY` |
   | DEST's default | 1: `THE DARK` |
-  | FUEL (F1) | 2 |
+  | FUEL (F1; the field's key is 21, `FUEL`, since 17.12.1.1) | 2 |
   | KIND (`GENVER` 5, 17.1.1, 17.1.2) | 19: the kinds by `kind - 1` (`STAR` .. `WRECK`, an empty word for the COMET), then the forms 4..13 by `RRBD_*` + 5 (the galaxy's empty) |
 
 - **The templates and word lists take 1,330 bytes**, with their index
@@ -17020,7 +17062,8 @@ pod left where it is (and still on the radar).
 **The parts.** `tools/rrtext.py` packs `apps/regulus/art/topics/<name>.txt`
 into four parts after the cockpit composers (`RR_ROW_TOPIC` + id - 1):
 **1 TUTOR** (the tutorial pages, kind `PAGE`: five, six since H7's
-`STATIONS`; `{TALK}` is T), **2 STORY** (the
+`STATIONS`, eight since 2026-12-08's `SCANNING` and `THE GALAXY` - 19.13.1;
+`{TALK}` is T), **2 STORY** (the
 backstory conversation, kind `TALK`, id = background << 4 | step),
 **3 SHIPS** (the NEW RUN pages' words, kinds `STORE`, `CLASS` by class,
 `PILOT` by pilot, `PERKS`, `SEED`) and **4 STATION** (kinds `GREET`, `STUB`
@@ -17037,7 +17080,15 @@ guest page draws lines and never wraps; `rrtext.unpack_topic` is the
 reference reader (the guest's walk) and `topic_page` an entry's lines.
 **Key names** in a topic are `{NAME}`s out of `rrtext.keys()`: the held
 keys read out of the spine's own `rr_keys` (a key moved there moves the
-words), the typed ones out of `TYPED` until the keyboard rework.
+words), the typed ones out of `TYPED` until the keyboard rework;
+`{NAME/}` is the same keys for a list's column (`UP/DOWN`, `CTRL/X`).
+*A CONTROLS LIST* (2026-12-08): `ctl KEYS | WHAT` lines make a paragraph
+of their own, one line an item, the keys' column as wide as the widest
+keys and two blanks (`rrtext.list_lines`); it is stored as any paragraph
+is - the lines joined by one blank, each form's length list the items'
+lengths (a list never rewraps, and every item fits the NARROW width or the
+build stops) - so the guest walk that draws a paragraph draws a list, the
+gaps inside a line kept, and **no guest byte knows lists exist**.
 **Measured sizes** (first draft): TUTOR 1,303 bytes (1,076 packed), STORY
 702 (577), SHIPS 2,872 (2,107), STATION 550 (495); each under
 `TOPIC_MAX` 8,704. On the disk: `REGULUS.O88` 164,460 -> 168,911 bytes
@@ -17156,10 +17207,10 @@ text to go - a TOPIC - and MODELS' offsets do not move.
   as THE ORG's and the same hull of THE FEDS as THE FEDS'. The `ship`
   blocks' `faction` lines are the prototype's and are not packed. The
   live fields stand first, as a POI's RANGE does.
-- **Not live yet**: the PILOT line is still the block's text (KRAG on the
-  gunship, which any faction's pilot may now fly); the five classes' hulls
-  flying as enemies (WREN ... MAGPIE, 30-34) have no `ship` block and
-  answer NO REPLY to S, as before.
+- **Not live yet** (*closed by 19.11.4*): the PILOT line is still the
+  block's text (KRAG on the gunship, which any faction's pilot may now
+  fly); the five classes' hulls flying as enemies (WREN ... MAGPIE, 30-34)
+  have no `ship` block and answer NO REPLY to S, as before.
 - **Measured** (symbol spans, against the pilot store's merge df7c9d826):
   the spine 12,260 -> 12,351 (+91: `rr_sv_tentry` 89, its table word 2);
   SCR 21,100 -> 21,188 (+88: `nv_tfind` 25 -> 57, `nv_live` 202 -> 258).
@@ -17172,6 +17223,75 @@ text to go - a TOPIC - and MODELS' offsets do not move.
   as assembled, with red arms); on the glass, `regulusnavkeys`
   (`skirmish_scan`: S opens the enemy's class) and `regulus-topic` (the
   store) reach it.
+
+#### 19.11.4 EVERY LINE OF A SHIP'S SCAN IS TRUE (amends 19.11.3)
+
+The owner (2026-12-08): *"Player hulls as enemy ships need entries, and
+scan lines need to be accurate."* Two rules close 19.11.3's "not live yet".
+
+**Every hull a spawn record can name has its scan.** `rrtext.SHIPS` is no
+longer a hand list: it is DERIVED from `rrsim.SHIP_NAMES` - all 22 rows,
+the sixteen enemies and the six civil, by model - and `rrtext.py
+--selfcheck` and `t_regulus_text` fail when a row has no `ship` block. The
+five classes' own hulls get theirs: WREN (30), PILGRIM (31), ATLAS (32),
+LANTERN (33), MAGPIE (34). KITE, CORSAIR and MASTIFF fly as the RAIDER,
+FIGHTER and GUNSHIP rows (19.9.3), whose scans now say whose hull it is.
+The voice is the other hulls': dry, the ship played straight.
+
+**A line is LIVE, or it is CHECKED against the table.** What a ship's scan
+shows, where it comes from, and the rule that keeps it true:
+
+| line | from | rule |
+|---|---|---|
+| title | the hull's block, found by the MODEL the instruments show (`RRSI_MODEL`) | a model is one row (`t_regulus_ship`), the title its row's name |
+| FACTION | LIVE (19.11.3) | the livery's faction, else the pilot's, else no line (`rrnav.scan_faction`) |
+| PILOT | **LIVE**: `FS_epilot`'s name (`NV_PNAMES`, rrfac's ids) | the id the HUD's TGT portrait and its voice read (`RRSX_TPILOT`): an id past the table its first, as theirs; 0 (nobody) no line. The DRONE hull (its block's `pilot REMOTE`, `RRT_DRONE`, today the picket) reads `<NAME> (REMOTE)`: the faction's pilot speaks through it, nobody is aboard |
+| HULL, SHIELD | LIVE in contact (17.12) | the instrument block's value / max |
+| WEAPONS | **LIVE**: the enemy block's two mounts and its flares | a mount by its engine kind - `BEAM`, `GUN` (a beam on rounds), `BOLT GUN`, `n MISSILE(S)` by its rounds LEFT (`FS_eammo`); an empty mount nothing - then `n FLARE(S)` left (`FS_eflare`, none: no word), joined by `, `; nothing at all: no line. So a tier's refit (19.9.2: VIGIL, THRESHER, PALL, STARLING, ROOK) and a spent rack read as they are |
+| THREAT | **LIVE**: the hull's level at its TIER's band | the block's `threat` is the hull at band 0 (tiers 0-2, `rrnav.LADDER_BANDS`); a band up is a step up (`LOW`, `MODERATE`, `HIGH`, `SEVERE`, no higher), as hull, shield, damage and armour all scale with the tier (19.9); a CIVIL row stays where it is. SCR's `nv_sthr`, a byte a hull (2 bits a band) |
+| CLASS | the block | CHECKED: its first word is the title |
+| SPEED | the block | CHECKED: `speed_max` x 0.0875, down to a multiple of 5 (no tier moves it) |
+| the paragraph | the block | written against the table: a superlative is true of the 22 rows (the frigate's "thickest armour" and the raider's "fastest and thinnest" were not, and went) |
+
+The block keeps its `weapons` and `threat` lines - the prototype draws
+them - and `rrtext.py` packs neither: `weapons` must be the live line at
+tier 0 with full racks, `threat` a level, `pilot` nothing or `REMOTE`
+(`rrtext.ship_facts`). Without an enemy (`FSF_ENEMY` clear: the scan of a
+ship already gone) PILOT, WEAPONS and THREAT stand down with FACTION.
+
+**Inaccurate before, and how:** PILOT was the block's text (KRAG on every
+gunship, UNKNOWN on the rest, nothing on the faction hulls); WEAPONS was
+tier 0's and full racks (a tier-3 raider carries a PALL, not a bolt gun; a
+tier-5 fighter four STARLINGs, not two missiles), and four said HEAVY BOLT
+GUN of a SAKER; THREAT ignored the tier; the RAIDER's SPEED said 310 for
+315; three paragraphs claimed superlatives the faction hulls broke; the
+five classes' hulls had no scan at all.
+
+**The guest** (SCR's `nv_live`, the one place the live fields are made;
+`nv_tfind` stays the scan's one way to its entry, so a jammed scanner has
+one door to close): after FACTION, `nv_spil` (PILOT), the contact's HULL
+and SHIELD, then `nv_sarm` (WEAPONS, THREAT). The order on the page:
+FACTION, PILOT, HULL, SHIELD, WEAPONS, THREAT, then the block's CLASS and
+SPEED. `nv_lvb` grows 96 -> **128** bytes (`RRT_LIVEMAX`; the panel
+record's 496 is held with it: `rrtext.py`). No interface moves:
+**`RR_ABI`, `RR_SIMVER` and `GENVER` are unchanged**, and no recording.
+
+- **Measured** (symbol spans, against 613eb835a): SCR's image 21,414 ->
+  **21,869 bytes (+455)**: `nv_spil` 45, `nv_sarm` 204, `nv_live` 258 -> 276
+  (+18), the pilots' names (`NV_PNAMES`, NAV's table instantiated in SCR
+  too) 115, the six words and SEVERE 51, `nv_sthr` 22; its bss 1,733 ->
+  1,765 (+32, `nv_lvb`). Slot M3 is derived: 23 -> 24 KB, so the launch
+  claim 367 -> 368 KB (headroom 68 KB). The SHIPS topic 4,549 -> **4,816 of
+  8,704 bytes** (+267: five entries in, three live fields out of the other
+  seventeen), 3,159 packed (+230); the store 16,656 bytes. The TEXT part is
+  untouched (4,388 of 5,632). No limit had to be raised. SCR's packed
+  member +328; `regulus360.img` 249 of 354 clusters.
+- Reference: `rrtext.ship_live` (the bytes `nv_live` writes), `weapons_line`,
+  `threat_bands`, `ship_facts`.
+- Rows: `t_regulus_text` (every row's block; `nv_live` as assembled against
+  `ship_live` for every model, tier, pilot, livery and a spread of mounts,
+  rounds and flares; red arms); on the glass `regulusnavkeys`
+  (`skirmish_scan`) and `regulus-topic` reach it.
 
 ### 19.12 Keys (amends 17.5)
 
@@ -17324,8 +17444,27 @@ copy into the window, never a door), wrapped on the host.
 
 **A page** fills the whole view, a text row each 8 pixel rows (16 on the
 320-wide cards, 26 on Hercules: the detail line's row + 1; 32 and 56
-cells): row 0 a blank and the entry's title (`AT_LAB`), row 1 blank, then
-the paragraphs' lines at the indent (1 cell, Hercules 2) in the topic's
+cells). *Amended 2026-12-08 (the owner: "move them down so they are not
+hitting the very top of the viewscreen"):* the TUTORIAL's first
+`st_pwide` rows are blank - THE TOP MARGIN, 1 row (8 pixels) on the
+320-wide cards and 2 (16) on Hercules, `rrship.PAGE_TOP` - so its title
+stands on row 1 (Hercules 2) and the body under it has 12 rows (Hercules
+21: `PAGE_BODY`), the view's last row left blank so the body clears the
+bottom edge too (`rrtext --selfcheck` holds every page inside them). STN
++0 bytes for it: `st_pdraw`'s row test reads `st_t3 - st_pwide` where it
+read `st_t3` (STN 37,124 -> 37,121). The talk's rows are unchanged.
+**Every tutorial page is WHAT TO DO, then THE CONTROLS** (the owner:
+"split paragraphs about 'what to do' and 'here is a list of controls'"):
+a paragraph of words, then - a paragraph of its own - a controls list
+(19.11.1's `ctl`), one control a line, the key first, the column aligned.
+The eight pages: `1 FLYING`, `2 IN A SYSTEM`, `3 SCANNING` (a pulsar jams
+every scan in its system), `4 FIGHTING`, `5 THE SHIP`, `6 THE GALAXY`
+(**JUMP FUEL IS SCARCE**: a galaxy-wide shortage, not every station sells
+it, a tank dry where none is sold ends the run - 18.20.1 - and the galaxy
+map's scan shows each system's chance of holding some), `7 THE RUN`,
+`8 STATIONS`; TUTOR 1,611 -> 2,364 bytes of `TOPIC_MAX` 8,704. As it
+stood before: row 0 a blank and the entry's title (`AT_LAB`), row 1 blank,
+then the paragraphs' lines at the indent (1 cell, Hercules 2) in the topic's
 narrow or wide form, a blank row between paragraphs, after the last a blank
 and `> ` with the first option's label (`AT_TTL`). The talk's rows 2 ..
 2 + the box's rows are THE BAND - the speaker's box (4 x 4 cells; Hercules

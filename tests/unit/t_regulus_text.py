@@ -22,23 +22,29 @@ Host only:
 THE SHIPS' SCANS (REGULUS-SPEC 19.11.3, RR_ABI 102) - host, and the guest's
 routines as ASSEMBLED in a private tree, run under unicorn's 8086:
 
-  * every hull in rrtext.SHIPS (the six, and the eleven faction hulls
-    38-48) has its SHIPS `SCAN` entry, the TEXT part's entry form, equal
-    to scantext.txt's block - and no FACTION field (it is live); the TEXT
-    part carries no ship; the classes' hulls (30-34) have none, as the SPEC
-    says;
+  * every hull in rrtext.SHIPS - DERIVED from rrsim.SHIP_NAMES, every row a
+    spawn record can name, the classes' hulls 30-34 among them (19.11.4) -
+    has its SHIPS `SCAN` entry, the TEXT part's entry form, equal to
+    scantext.txt's block - and no FACTION, PILOT, WEAPONS or THREAT field
+    (they are live); the TEXT part carries no ship; every block's CLASS,
+    SPEED, tier-0 WEAPONS and THREAT agree with rrsim's table
+    (rrtext.ship_facts) - RED: a row's block taken away, a speed moved;
   * the spine's rr_sv_tentry hands out every entry of every topic out of a
     store laid as rrtext.store_offsets says, byte for byte; CF=1 for an
     entry it has not got, a topic the store lacks (RRI_TOK), a room one
     byte short;
   * SCR's nv_tfind for TK_SHIP asks RRSV_TENTRY for SHIPS' SCAN into
     MODELS' RRT_SHIPBUF with RRT_SHIPROOM, and answers SI there;
-  * SCR's nv_live writes the FACTION field rrnav.scan_faction says - the
-    livery's, else the pilot's, else none - for every livery and pilot,
-    and none with no enemy;
+  * SCR's nv_live writes the live fields rrtext.ship_live says (19.11.4):
+    FACTION (rrnav.scan_faction), PILOT (the id's name, the drone's
+    `(REMOTE)`), WEAPONS (the mounts' kinds, the rounds and flares left),
+    THREAT (the hull at its tier's band) - every model, every livery and
+    pilot, every tier, a spread of mounts - and none with no enemy;
   * RED ARMS: a pack that keeps a ship's `faction` line is seen; a spine
     that copies from the topic's start (`add si, bx` gone) differs; an
-    nv_live reading the livery one shift short differs.
+    nv_live reading the livery one shift short differs; an nv_spil naming
+    the next pilot, and an nv_sarm counting the wrong mount's rounds,
+    differ.
 
     python3 tests/unit/t_regulus_text.py [--host]   (--host: no tree, no guest)
 """
@@ -175,8 +181,8 @@ def guest():
         return bad, n, sp
     bad, n, sp = spine_all(spimg)
     w = ref_entry(tid, sk, 0)
-    if tentry(sp, tid, sk, 30, 2048) is not None:
-        bad.append("WREN (30): an entry the store has not got")
+    if tentry(sp, tid, sk, 29, 2048) is not None:
+        bad.append("model 29 (no row): an entry the store has not got")
     if tentry(sp, tid, sk, 0, len(w) - 1) is not None:
         bad.append("a room one byte short: copied")
     if tentry(sp, tid, sk, 0, len(w)) != w:
@@ -231,43 +237,79 @@ def guest():
         if cf or asked != [want] or (es, si) != (MODELS, CE["RRT_SHIPBUF"]) \
                 or sc.rd(MODELS, si, len(e)) != e:
             bad.append("%s: CF %d, asked %r, ES:SI %04X:%04X" % (name, cf, asked, es, si))
-    _ax, cf = sc.call(C["nv_tfind"], bx=CE["RRT_TK_SHIP"] | 30 << 8)
+    _ax, cf = sc.call(C["nv_tfind"], bx=CE["RRT_TK_SHIP"] | 29 << 8)
     if not cf:
-        bad.append("WREN (30): an entry")
+        bad.append("model 29 (no row): an entry")
     check(not bad, "SCR's nv_tfind for TK_SHIP: RRSV_TENTRY asked for SHIPS' SCAN of the "
           "hull into MODELS' RRT_SHIPBUF (room RRT_SHIPROOM), SI there, the entry the "
-          "reference's - every one of the %d hulls; none for WREN" % len(X.SHIPS),
+          "reference's - every one of the %d hulls; none for model 29 (no row)" % len(X.SHIPS),
           "REGULUS-SPEC 19.11.3: " + "; ".join(bad[:4]))
-    names = N.FACTIONS
     npil = len(N._F.PILOT_FAC) + 2
+    import rrship
+    import rrsim as RS
+    arms = set()                        # (kinds, rounds, flares): every row's
+    for row in range(len(RS.SHIP_NAMES)):   # mounts at every tier, full and
+        for tier in range(8):           # spent
+            recs = rrship.enemy_trecs(row, tier)
+            k = tuple(r["kind"] for r in recs)
+            fl = RS.ENEMY_SHIPS[RS.SHIP_NAMES[row]]["flares"]
+            arms.add((k, tuple(r["ammo"] for r in recs), fl))
+            arms.add((k, (0, 1), 0))
+            arms.add((k, (1, 0), 1))
+    arms = sorted(arms) + [((0, 0), (0, 0), 0), ((0, 0), (0, 0), 12), ((3, 3), (9, 1), 2)]
+    models = sorted(X.SHIPS.values()) + [29]
+    cases = [(0, m, 1, 1, 0, 0) for m in models]           # no enemy: nothing
+    for i, m in enumerate(models):      # every model x every pilot, the tier,
+        for pil in range(npil):         # livery and arms rotating under them
+            cases.append((1, m, (i * 5 + pil * 3) & 15, pil, (i + pil) & 7,
+                          (i * 7 + pil) % len(arms)))
+    for liv in range(16):               # every livery x every pilot
+        for pil in range(npil):
+            cases.append((1, models[(liv + pil) % len(models)], liv, pil, liv & 7,
+                          (liv * 3 + pil) % len(arms)))
 
     def live(img):
         sc = bind(img)
         out = []
-        for enemy in (0, 1):
-            for liv in range(16):
-                for pil in range(npil):
-                    sc.wr(STATE, CE["FS_flags"], bytes([CE["FSF_ENEMY"] if enemy else 0]))
-                    sc.wr(STATE, CE["NV"] + CE["NVB_FLAGS"], b"\x00")
-                    sc.wr(STATE, CE["FS_elivery"], bytes([liv << 2]))
-                    sc.wr(STATE, CE["FS_epilot"], bytes([pil]))
-                    sc.wr(MOD, C["nv_pkind"], bytes([CE["RRT_TK_SHIP"]]))
-                    sc.call(C["nv_live"])
-                    n = struct.unpack("<H", sc.rd(MOD, C["nv_lvn"], 2))[0]
-                    got = sc.rd(MOD, C["nv_lvb"], n)
-                    f = N.scan_faction(liv << 2, pil) if enemy else 0
-                    w = bytes([CE["RRT_F_FACTION"]]) + names[f].encode() + b"\0" if f else b""
-                    if got != w:
-                        out.append("enemy %d livery %d pilot %d: %r, not %r" % (enemy, liv, pil, got, w))
+        for enemy, mdl, liv, pil, tier, a in cases:
+            kinds, rounds, fl = arms[a]
+            sc.wr(STATE, CE["FS_flags"], bytes([CE["FSF_ENEMY"] if enemy else 0]))
+            sc.wr(STATE, CE["NV"] + CE["NVB_FLAGS"], b"\x00")
+            sc.wr(STATE, CE["FS_elivery"], bytes([liv << 2]))
+            sc.wr(STATE, CE["FS_epilot"], bytes([pil]))
+            sc.wr(STATE, CE["FS_etier"], bytes([tier]))
+            for m in (0, 1):
+                sc.wr(STATE, CE["FS_estat"] + CE["FSS_w"] + m * CE["FSW_SIZE"] + CE["FSW_kind"],
+                      bytes([kinds[m]]))
+            sc.wr(STATE, CE["FS_eammo"], bytes(rounds))
+            sc.wr(STATE, CE["FS_eflare"], bytes([fl]))
+            sc.wr(MOD, C["nv_pkind"], bytes([CE["RRT_TK_SHIP"]]))
+            sc.wr(MOD, C["nv_pkid"], bytes([mdl]))
+            sc.call(C["nv_live"])
+            n = struct.unpack("<H", sc.rd(MOD, C["nv_lvn"], 2))[0]
+            got = sc.rd(MOD, C["nv_lvb"], n)
+            w = X.ship_live(mdl, enemy, liv << 2, pil, tier, kinds, rounds, fl)
+            if got != w:
+                out.append("enemy %d model %d livery %d pilot %d tier %d arms %r: %r, not %r"
+                           % (enemy, mdl, liv, pil, tier, arms[a], got, w))
         return out
     bad = live(scimg)
-    check(not bad, "SCR's nv_live: a ship's FACTION field is rrnav.scan_faction's - the "
-          "livery's, else the pilot's, else none - for 16 liveries x %d pilots, none with "
-          "no enemy" % npil, "REGULUS-SPEC 19.11.3: " + "; ".join(bad[:4]))
+    check(not bad, "SCR's nv_live: a ship's live fields are rrtext.ship_live's - FACTION, "
+          "PILOT, WEAPONS, THREAT - for %d cases: every model, livery and pilot, every tier, "
+          "%d fits of mounts, rounds and flares; none with no enemy" % (len(cases), len(arms)),
+          "REGULUS-SPEC 19.11.4: " + "; ".join(bad[:4]))
     at = scimg.index(b"\xd0\xe8\xd0\xe8\x75", C["nv_live"])     # shr al, 1 (twice); jnz
     red = bytearray(scimg)
     red[at + 2:at + 4] = b"\x90\x90"
     check(live(bytes(red)), "RED ARM: nv_live reading the livery one shift short differs")
+    at = scimg.index(b"\x48", C["nv_spil"])                    # dec ax (the id's index)
+    red = bytearray(scimg)
+    red[at] = 0x90
+    check(live(bytes(red)), "RED ARM: nv_spil naming the pilot after the target's differs")
+    at = scimg.index(b"\x26\x8a\x26", C["nv_sarm"])           # mov ah, [es:FS_eammo]
+    red = bytearray(scimg)
+    red[at + 3:at + 5] = struct.pack("<H", CE["FS_eammo"] + 1)  # ...the other mount's
+    check(live(bytes(red)), "RED ARM: nv_sarm counting the other mount's rounds differs")
 
 
 def main():
@@ -328,8 +370,35 @@ def main():
           "title and paragraph, no FACTION field" % len(X.SHIPS), "; ".join(bad[:4]))
     tx = X.unpack(X.pack(X.load()))
     check(not [k for k in tx if k[0] == X.TK_SHIP], "the TEXT part carries no ship's scan")
-    check(not set(range(30, 35)) & set(X.SHIPS.values()),
-          "the classes' hulls (30-34) have no scan (19.11.3: NO REPLY, as before)")
+    import rrsim as RS
+    want = {RS.ENEMY_SHIPS[n]["model"] for n in RS.SHIP_NAMES}
+    check(want == set(X.SHIPS.values()) and set(range(30, 35)) <= want,
+          "rrtext.SHIPS is every row a spawn record can name (%d), the classes' hulls "
+          "30-34 among them (19.11.4)" % len(want))
+    bad = X.ship_facts()
+    check(not bad, "every hull's block: CLASS, SPEED, tier-0 WEAPONS and THREAT agree with "
+          "rrsim's table, and every spawnable row has one (19.11.4)", "; ".join(bad[:4]))
+    keep = X.load                       # RED: a row's block gone, a speed moved
+    X.load = lambda path=X.TEXTFILE: [e for e in keep(path) if e.get("name") != "MAGPIE"]
+    try:
+        gone = X.ship_facts()
+    finally:
+        X.load = keep
+    check(any("MAGPIE" in b and "no scan" in b for b in gone),
+          "RED ARM: MAGPIE's block taken away - a hull that can spawn with no scan is seen")
+
+    def moved(path=X.TEXTFILE):
+        es = keep(path)
+        for e in es:
+            if e.get("name") == "WREN":
+                e["fields"] = [(k, "255 M/S" if k == "speed" else v) for k, v in e["fields"]]
+        return es
+    X.load = moved
+    try:
+        sp = X.ship_facts()
+    finally:
+        X.load = keep
+    check(any("WREN: SPEED" in b for b in sp), "RED ARM: WREN's speed one step off is seen")
     check(ship_scans(pack_live=True), "RED ARM: a pack keeping a ship's `faction` line is seen")
     if "--host" not in sys.argv:
         guest()

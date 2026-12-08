@@ -738,6 +738,8 @@ TF_GEN = [('orbit', 'ORBIT'), ('size', 'SIZE'), ('leadsto', 'LEADS TO'), ('trans
           ('planets', 'PLANETS'), ('fuel', 'FUEL')]     # (FUEL: F1, a station's stock)
 for _k, (_n, _l) in enumerate(TF_GEN):
     TF[_n] = 13 + _k
+TF['fuel'] = 21                 # (rrtext.FIELDS' 'fuel': 18 is a pod's CARGO,
+                                # whose label every station's FUEL wore)
 # substitution codes: a byte 01h..10h inside a template's string (no glyph is
 # under 20h, 13.4) is replaced by the value; the order is the code
 SUBS = ['NAME', 'STAR', 'PARENT', 'FACTION', 'BAND', 'SIZE', 'DEST', 'SECS', 'HUE', 'CLS', 'NPL',
