@@ -584,8 +584,18 @@ vid_hud:
     mov bx, [vid_icp]
     mov al, [vid_rr]
     mov [vid_ii], al
+    cmp byte [vid_cown], 0          ; (the compact scan up: the urgent ones
+    je .l1                          ; under it, WARN and LOCK - the urgent
+    sub al, [vid_nurg]              ; pass's last RP_NUNDER, which it skips -
+    cmp al, RP_NUNDER               ; are passed over by the round robin
+    jae .l1                         ; too, now that a lock or a missile no
+    clc                             ; longer closes it: 17.12.2)
+    pushf
+    jmp short .l2
+.l1:
     call vid_k1
     pushf
+.l2:
     mov si, [vid_isp]               ; the round robin moves on either way
     add si, RPI_SIZE
     mov bx, [vid_icp]

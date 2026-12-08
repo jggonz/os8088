@@ -594,8 +594,14 @@ def scan_fight(m, p, tag, adapter, npg, ck):
           "want the COMPACT scan (1, SCAN_FIGHT, CONSOLE) with HULL, SHIELD and WEAPONS"
           % (tag, c[:3], sorted(keys)))
     shot = os.environ.get("RFSHOTS")
-    threat_leg(m, p, tag, ck, shot)
     form = [card.pixels(pg, bx, by, bw, bh) for pg in range(npg)] if card else None
+    threat_leg(m, p, tag, ck, shot)
+    if card:                            # (WARN and LOCK lie under the form:
+        ck.read(2)                      # neither may be drawn over it -
+        bad = [pg for pg in range(npg)  # the round robin drew MSL! there)
+               if card.pixels(pg, bx, by, bw, bh) != form[pg]]
+        check(not bad, "%s: the compact scan's block differs after the lock and the "
+              "missile on page(s) %r - an instrument under it drawn over it" % (tag, bad))
     key(p, "KeyS")
     p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the full scan (PANEL)", 20.0)
     p.wait_ticks(10)
