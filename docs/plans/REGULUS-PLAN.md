@@ -353,11 +353,12 @@ questions in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)**
 - **The final pass**: the deduplicated soak union of the regulus rows,
   `test-full`, frame rates, flicker and pacing per adapter - once, before
   the merge (10.1; combat plan Wave 6, nav plan N8, galaxy plan G8).
-- **kern_mega's session**: Phases 2, 3 and 4a in a PROTECTED-MODE bracket
-  never run; `regulus-lane` never run on kern_mega's disks; `regulusmega`
-  flies one poked lane in a real-mode bracket and writes the slot file
-  deferred (SPEC 17.15, 18.20, 18.23.5, 19.7.2); STN's screens never run on
-  kern_mega.
+- **kern_mega's session**: `regulusmega`'s session (Phases 2 to 4a: the
+  HOLD and a STATION with STN in M4, NEW RUN, a lane, the deferred saves)
+  RAN in a protected-mode bracket as well as a real-mode one on Bochs,
+  2026-12-08 (SPEC 6.3; Q80). Still owed: those phases on 86Box's mr286
+  (CGA, Hercules, EGA), `regulus-lane` on kern_mega's disks, a 286 with
+  640KB alone.
 - **REC and slot X2**: the slot is 1KB with no module; the recorder lives
   in FLT. Retire the slot or give it a job (SPEC 2, 15.4; the disk and RAM
   study's item 6 recommends retiring it; the module-cache wave left it, as

@@ -630,7 +630,15 @@ from building it:
   REGULUS-PLAN *Owed*.)
 - **Q80 kern_mega's session**: Phases 2-4a never run in a protected-mode
   bracket, STN's screens never on kern_mega. Before the merge, or now?
-  (REGULUS-PLAN *Owed*.)
+  (REGULUS-PLAN *Owed*.) *Run 2026-12-08 (SPEC 6.3, diary): on Bochs, the
+  whole `regulusmega` session - flight, SYSTEM, the jump, the HOLD and a
+  STATION (STN in M4) through return doors, NEW RUN, a lane, the deferred
+  saves - passes in a real-mode bracket AND in a protected-mode one (a test
+  build), no fault. Two spine fixes, 0 `.text` bytes: a Hercules page-1
+  sum and the cockpit lost after a return door (Q130). No `PKG_MEGA` arm
+  is needed. Still owed: Phases 2-4a on 86Box's mr286 (CGA, Hercules, EGA:
+  Bochs is a VGA and a 386), a 286 with 640KB alone, and the
+  protected-mode Hercules message itself.*
 - **Q81 The test rule**: agents run no soak they did not just write; soaks
   find regressions, fixed every few rounds (your rule). Which rounds -
   after the New Run screens, or a fixed count? (REGULUS-PLAN 16.1.)
@@ -640,6 +648,20 @@ from building it:
 - **Q83 The memorial**: META's award is a `CROWNS +n` line on RESULT; the
   stub META screen G-S12 asked for is not built. Fold it into the Crown
   Store redesign? (SPEC 18.22, 19.15.)
+- **Q130 A return door into a CKPT mode drew no cockpit** (found on
+  kern_mega's row, true on every kernel): the HOLD resumed by a return door
+  had its video set with no cockpit, and `I` to SYSTEM sets none after a
+  CKPT mode, so the view stood in black. Fixed (the door's mode set treats
+  `RRMF_CKPT` as `RRMF_VSET`; `regulusmega` 9 checks it). Was any kern_big
+  run seeing it - is there a return door into the HOLD or a panel there
+  outside a test's `RRMB_EVICT`? (SPEC 6.3.)
+- **Q131 Rule 3 and FLT's `cs:` reads**: rule 3 says no `cs:` read or
+  write anywhere, and FLT reads 13 times through CS (`rr_eutil`, `fl_nuv`,
+  `fl_n6`, `fl_jcap`, `fl_ssrc`, its geometry), `rrfuel.inc` twice (in NAV
+  and SCR). They are legal on kern_mega - a module's code selector is a
+  readable one (9Ah) over the module's image - and ran in both brackets.
+  Amend rule 3 to "no write through CS; a read of the module's own image
+  is legal", or take them out? (SPEC 3.)
 
 ---
 
