@@ -200,13 +200,27 @@ def one(tag, machine):
             check(False, "%s: the galaxy map" % tag)
         nv = map_jump_go(m, p, tag, sy, tgt)
         p.wait_ticks(4)
-        try:                            # (RRFU_SLOW is the FRAME's: the next
-            M.until(m, lambda mm: fuelx(mm, p)[3] & 2, "SLOW", guest=2.0)   # one's)
+        # RRFU_SLOW is the FRAME's, and the cell is a FRAME's scratch: FLT's
+        # FRAME (W1) writes FULL tanks and no LOW state into RRSX_SFUEL/FUELF
+        # every frame and NAV's (M2) puts the real ones over them before VID's
+        # HUD reads them (rr_msystem's row order). A look taken between the two
+        # reads 00 on a frame that publishes SLOW - which is what one read
+        # after the wait used to do, on VGA - so the instruments are the ones
+        # the wait SAW: a game that never publishes SLOW still reads 00
+        seen = []
+
+        def slow(mm):
+            fx = fuelx(mm, p)
+            if fx[3] & 2:
+                seen.append(fx)
+            return bool(seen)
+        try:
+            M.until(m, slow, "SLOW", guest=2.0)
         except M.MartyError:
             pass
         nt = RG.note(m, p)
         nv = NK.nav_now(m, p)
-        fx = fuelx(m, p)
+        fx = seen[0] if seen else fuelx(m, p)
         check(nv.mode == N.NM_AREA and nv.here == here and b"NO SUB FUEL" in nt and fx[3] & 2,
               "%s: J to %s on a tank one short (it costs %d): NAV mode %d here %d, the note %r, "
               "FUELF %02X (want AREA, refused NO SUB FUEL, RRFU_SLOW)"

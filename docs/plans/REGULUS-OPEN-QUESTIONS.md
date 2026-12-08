@@ -50,6 +50,10 @@ These change what gets built next. The rest can wait for the play test.
   upgrade or utility, subspace capacity, a REPRIEVE at the start, galaxy
   scan +1, the WREN's own improvements. Which go in the first store, and
   which perks exist? (SPEC 15.10; WEAPONS-PLAN 12.4.)
+  - **DEFERRED** (the owner, 2026-12-08): *"This will be its own set of
+    design and balance work; not ready for it quite yet (likely comes after
+    missions/encounters)."* Meanwhile the New Run screens are being built
+    with a PLACEHOLDER catalogue, as a framework the real stock drops into.
 - **Q2 Run entry: time or memory.** Starting a run takes about **6.2 / 8.4
   / 7.7 s** (CGA / Hercules / VGA, a WREN), because the inventory module
   is read back off the disk under `LOADING...` after the cockpit is
@@ -57,10 +61,25 @@ These change what gets built next. The rest can wait for the play test.
   composer a home of its own, saving 13KB instead of 24 and costing **no
   time** (about 1.5-1.9 s off the entry). Which? (SPEC 7.4, 13.2.1; the
   diary, *The module cache goes*.)
+  - **IN PROGRESS** (the owner, 2026-12-08): neither; a new disk structure.
+    *"I have what I think is a better disk structure to solve many problems.
+    Right now we do, if I'm counting my bars on game load right, ~14
+    individual disk reads. We always load everything except the individual
+    renderer type and the cockpit art, so we can store the rest as one
+    'part' on disk. Or two parts (if FPS only needs half our ram, see
+    below). Inventory isn't some special consideration is it? It can load
+    along with everything else."* An agent is building it: one "everything"
+    part (or two halves) read in few `int 13h` calls, the renderer build and
+    the cockpit art apart, STN read with the rest.
 - **Q3 Combat Form B for the small scan.** In a fight a lock or a missile
   warning CLOSES the small scan today. Build the four-line Form B that
   leaves the readout row live, so the scan stays up? (SPEC 17.12.2; SHIPS
   Q9.)
+  - **ANSWERED, mock-ups IN PROGRESS** (the owner, 2026-12-08): *"Having
+    the scan not close because you got a missile lock would be good. Get me
+    prototype art if we are changing the way anything looks and not just
+    behavior, though."* Build the behaviour; anything that LOOKS different
+    goes to the owner as prototype art first.
 - **Q4 Fuel: is a stranded WREN too common?** With today's numbers a WREN
   with the starter 500 CR and NO income is STRANDED in **143 of 300**
   galaxies on the way to REGULUS (the bot; 31 inside its first three
@@ -69,23 +88,55 @@ These change what gets built next. The rest can wait for the play test.
   tanks Q43's. Play-test first, or soften now (better odds, a
   bigger WREN tank, the Crown Store's tank first)? (SPEC 19.18.2,
   18.20.1; WEAPONS Q-F3; the diary, *Fuel, wave F1*.)
+  - **DEFERRED** (the owner, 2026-12-08): *"We don't have
+    missions/salvage/encounters with outcomes yet. Current balance of
+    getting to regulus thus barely matters, until we have those systems."*
+    The numbers stand until those systems exist.
 - **Q5 A pod during a fight.** A pod is NOT drawn while an enemy is alive:
   the scene has two object places and the enemy takes the pod's. A third
   object place would draw both - renderer bytes in all four R3D builds.
   Worth it? (SPEC 19.10.1.)
+  - **ANSWERED: keep** (the owner, 2026-12-08): *"This is fine, pods can
+    hide themselves during a fight."* No third object place.
 - **Q6 The guns' tracer dots look like stars** on CGA and Hercules. A
   different ink on CGA and a short dash on Hercules? And four dots a gun or
   eight (eight costs renderer memory in four builds)? Today: four
   two-pixel dots, the beams' ink. (SPEC 12.7.10; WEAPONS-PLAN 9.5.)
+  - **IN PROGRESS: videos** (the owner, 2026-12-08): *"Get me videos of
+    options; the game isn't really in a state I can acquire these naturally
+    to test."* The options are being recorded as videos for him to choose
+    from.
 - **Q7 A weapon fitted at a station arrives with an EMPTY rack.** The
   armoury records the weapon, not its rounds, so you must REARM after a
   fit. REARM it automatically on the fit (charging the rounds)? (SPEC
   19.18.6.)
+  - **ANSWERED** (the owner, 2026-12-08): *"Buying a weapon should include
+    its first set of ammo (no extra charge)"*. To build: a weapon bought or
+    fitted arrives with a FULL rack, at no charge for the rounds.
 - **Q8 The first-person mode's memory**: its own slot (RAM, no door), or
   swapped into the flight's and renderer's slots (a return door reading
   ~35KB on the way back to the ship)? It decides how RAM is planned for
   everything after. Headroom today: about 155KB of the 454KB ceiling.
   (The disk and RAM study's question 3; REGULUS-PLAN 16.1.)
+  - **STUDY DONE, decision open** (the owner, 2026-12-08): *"Set an agent to
+    do a study on what our version of wire arena (aka no network,
+    multiplier, desktop interface) would take in ram. FPS is still a 'maybe'
+    - but my guess is we're going to need to free and reload that
+    'everything part' - or the 'half of everything part' at least. Wire
+    Arena may be 60k on disk with some amount of that not applying to us,
+    but its not 60k in ram."* The study is
+    [../reports/REGULUS-FPS-MEMORY-2026-12-08.md](../reports/REGULUS-FPS-MEMORY-2026-12-08.md).
+    - Wire Arena: 127-132KB in RAM against 59.7KB on the disk.
+    - Our version: 99-121KB of RAM and 45-61KB packed.
+    - The mode in its own slots fits today but not the plan's forecast.
+    - "Half of everything" (the space half: FLT, R3D, NAV, SCR, the panel
+      text) holds the whole mode for 0-5KB more. It costs 3.3-5.6 s going in
+      and 7-12 s coming back (PREDICTED).
+    - The middle way, the renderer over FLT's and R3D's slots, is +44-57KB
+      and 4-7.5 s back.
+    - On the 360KB disk it is between 26 clusters short and 20 to spare.
+    - Wire Arena draws in TEXT mode, so a graphics look is a decision of
+      its own.
 
 ---
 
