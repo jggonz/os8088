@@ -4328,6 +4328,8 @@ SV sh_rr, 2                         ; ...the glyph row
 SV sh_rdim, 1                       ; ...its attribute
 SV sh_f2s, 2                        ; (15.10) sh_fill: a second stretch, bytes on
 SV sh_f2n, 2                        ; ...and its bytes (0: none)
+SV sh_mat, 2                        ; (15.10) sh_mrun: its attributes (sh_wsr)...
+SV sh_wc, 1                         ; ...a stretch's complement planes
 SV sh_mlch, 1                       ; (15.10) sh_mrun: the last cell's character
 SV sh_mlat, 1                       ; A RUN OF SEVERAL COLOURS (15.9.7): the
 SV sh_mcur, 8                       ; last attribute and its colours...
