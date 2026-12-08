@@ -46,10 +46,12 @@ caught by something that is not the gate:
     its modules each the built binary byte for byte (a delta's applied);
     the carve lays each group's slots as a BLOCK of rows (the spine's
     rr_srow, read out of the assembled image); the gate passes the tree's
-    three groups (the data, 7.6.4, and the two halves) and REFUSES them
+    three groups (the data, 7.6.5, and the two halves) and REFUSES them
     handed in the wrong order, a member whose expansion would overtake its
-    own stream, and a data group landing in a block whose own group was
-    read BEFORE it; and it WATCHes a group past GROUP_WATCH;
+    own stream, a data group landing in a block whose own group was read
+    BEFORE it, and a group past its BLOCK - but passes one past 64KB (any
+    size since RR_ABI 91, 7.6.6), WATCHing its reads; and it WATCHes a
+    group past GROUP_WATCH;
   * THE DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): a DELTA row's part is not a
     module but tools/rrdelta.py's delta against its slot's first row; this
     row rebuilds it (its own applier) and holds the result to the module
@@ -193,7 +195,7 @@ GROUP_ARGS = []
 
 
 def is_group(pb):
-    return pb[:3] == b"RG\x01"
+    return pb[:3] == b"RG\x02"              # (version 2: RR_ABI 91, 7.6.6)
 
 
 def group_members(pb, fmt):
@@ -203,8 +205,9 @@ def group_members(pb, fmt):
     out = []
     for i in range(pb[3]):
         e = struct.unpack_from("<BBHHHHBB", pb, 8 + 12 * i)
-        out.append(e[:7] + (os88lz.decompress(pb[e[5]:e[5] + e[4]], fmt,
-                                              e[3]),))
+        so = e[5] | e[7] << 16                  # (the offset's 24 bits)
+        out.append(e[:5] + (so, e[6]) + (os88lz.decompress(
+            pb[so:so + e[4]], fmt, e[3]),))
     return out
 
 
@@ -514,6 +517,30 @@ def main():
         rrbudget.GROUP_WATCH = sv
     check(sum(x.startswith("WATCH group") for x in wl) == len(GROUP_ARGS),
           "rrbudget WATCHes every group past GROUP_WATCH (%s)" % wl[-1:])
+    # A GROUP IS ANY SIZE (7.6.6): the shell half padded past 64KB is a
+    # WATCH naming its reads, not a failure; padded past its block, a failure
+    import rrgroup
+    gk = rrgroup.equs()
+    gm = [os.path.join(d, n) for n in ("rrshl.bin", "rrsnd.bin", "rrstn.bin")]
+    nat = len(rrgroup.build(gm, gk, "lz4", os.path.join(d, "rrgen")))
+    bblk = sum(lay[x][0] * 1024 for x in rrbudget.GROUPS[2][2])
+    for to, fits in ((70000, True), (bblk, False)):
+        with tempfile.TemporaryDirectory() as tmp:
+            gp = os.path.join(tmp, "rrgs.rrg")
+            open(gp, "wb").write(rrgroup.build(gm, gk, "lz4", os.path.join(
+                d, "rrgen"), to - nat))
+            wl, bad = rrbudget.group_check(kk, dirs, lay, [GROUP_ARGS[0],
+                                           GROUP_ARGS[1], gp],
+                                           os.path.join(d, "rrgen"))
+        if fits:
+            eq(bad, [], "a shell half of %d bytes passes the gate (any size)"
+               % to)
+            check(any(x.startswith("WATCH group 2") and "2 reads" in x
+                      for x in wl), "...and WATCHes it as 2 reads (%s)"
+                  % [x for x in wl if x.startswith("WATCH")])
+        else:
+            check(any("do not fit its block" in b for b in bad), "a shell "
+                  "half of its block's %d bytes is refused (%s)" % (to, bad))
     sv = rrbudget.GROUPS
     rrbudget.GROUPS = (sv[2], sv[1], sv[0])     # (the data read LAST)
     try:

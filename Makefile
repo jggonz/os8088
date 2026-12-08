@@ -23690,6 +23690,7 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 #> [Applications] regulusdebug :: Regulus Run's DEBUG package (RRDEBUG=1: DBG in) in its own tree, build/rrdebug/regulus720.img
 #> [Knobs] RRDEBUG=1 :: Regulus Run WITH its debugger DBG (slot X1, Shift+F10) - a debug package, never the shipped one (REGULUS-SPEC 16)
+#> [Knobs] RRGPAD=N :: Regulus Run's data and shell groups padded to N bytes - a TEST package whose groups pass 64KB, in a private tree (REGULUS-SPEC 7.6.6)
 .PHONY: regulus regulusdisk regulusdebug
 # THE DEBUGGER IS NOT A RELEASE FEATURE (the owner, 2026-12-07): the shipped
 # package carries no DBG part and no DBG row (Shift+F10 is nothing there);
@@ -23900,8 +23901,21 @@ $(BUILD)/rrgs.rrg: RRG_MEMS = $(RRGS_MEMS)
 $(BUILD)/rrgd.rrg: $(RRGD_MEMS)
 $(BUILD)/rrgf.rrg: $(RRGF_MEMS)
 $(BUILD)/rrgs.rrg: $(RRGS_MEMS)
-$(RRGROUPS): tools/rrgroup.py apps/regulus/rrabi.inc $(RRGEN)/rrtopic.inc $(PKGZSTAMP)
-	python3 tools/rrgroup.py --fmt $(RRPARTZ) --gen $(RRGEN) -o $@ $(RRG_MEMS)
+$(RRGROUPS): tools/rrgroup.py apps/regulus/rrabi.inc $(RRGEN)/rrtopic.inc $(PKGZSTAMP) $(RRGPADSTAMP)
+	python3 tools/rrgroup.py --fmt $(RRPARTZ) --gen $(RRGEN) -o $@ $(RRG_MEMS) $(RRG_PAD)
+# A GROUP IS ANY SIZE (REGULUS-SPEC 7.6.6, RR_ABI 91), and RRGPAD=N is how a
+# test makes one past 64KB: the data and the shell half (the two that land in
+# the 78KB block M1+S+M4) padded with zeros to N bytes between their table
+# and their streams, so the spine's multi-read path and its streams past the
+# read's first 64KB really run. A TEST knob in a private tree
+# (`make BUILD=build/rrgpad RRGPAD=70000 build/rrgpad/regulus360.img`), never
+# the shipped package. Stamp-tracked.
+RRGPAD ?=
+RRGPADSTAMP := $(BUILD)/.rrgpad$(RRGPAD)
+$(RRGPADSTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrgpad*
+	@touch $@
+$(BUILD)/rrgd.rrg $(BUILD)/rrgs.rrg: RRG_PAD = $(if $(RRGPAD),--pad-to $(RRGPAD))
 $(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRTOPICS) $(RRGROUPS) tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
 	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(addprefix --group ,$(RRGROUPS)) $(RRMODBINS)
 	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(RRGROUPS) $(RRCKBINS)) --part-compress $(RRPARTZ)
