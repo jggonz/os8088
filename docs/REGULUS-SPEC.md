@@ -10988,7 +10988,7 @@ the selection is past the tank (`RRFU_SLOW`, 13.3.2). The refusals' notes
 the ease and its red arm, the refusal and the guard-off red, the guard to
 a station and its red, out of a run nothing); `t_regulus_navmod`'s fuel
 sessions (the module against the reference, the instruments every frame,
-`SLOW`; red: a reference with no refusal parts); `tests/regulus/fuel-0003-s1.rrc`
+`SLOW`; red: a reference with no refusal parts); `tests/regulus/fuel-0005-s1.rrc`
 (`rrgal.run_fuel`, replayed by `t_regulus_sim`, red arms by rule); the
 row `regulus-fuel` (MartyPC, three adapters).
 
@@ -12593,7 +12593,7 @@ nothing: the entry is `nv_tfind`'s (an authored row, or the expander's,
 reads SCENE's `RRSP_TEXT` everywhere else). A POI with no entry shows
 `NO SCAN RETURN` (no TEXT part). **The pulsar's jam** (the owner: no scan
 works in a system with a pulsar; built, 21.10): `nv_mscan` asks
-`nv_jammed` after the name and, jammed, puts one line, `SCANS JAMMED:
+`nv_jammed` after the name and, jammed, puts one line, `SCAN JAMMED:
 PULSAR` (the refusal's words, `NVC_HOT`), in place of the fields, the rest
 paper. **A POI's own faction** (21.5: POI byte 10, its AREA's for a
 non-station) comes through as the entry's `FACTION` field with no code of
@@ -20174,7 +20174,7 @@ and the ALT stays empty, no `RRSL_REFIT`, `RRST_DSTAT` is
 
 **Bytes**: 20.13.1's `RR_ABI` 109 paragraph counts both.
 
-## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3, `RR_ABI` 104)
+## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3, `RR_ABI` 104; the fuel odds `GENVER` 7)
 
 The design is `docs/plans/REGULUS-FACTIONS-PLAN.md` (waves F0-F6), approved
 by the owner on 2026-12-08: *"The factions sound great; good style! Klang
@@ -20578,14 +20578,16 @@ guest (`rrgent.inc`, `rrnav.inc`), so host and guest read one source:
 |---|---|---|---|---|
 | **NEBULA** (the system has one; the tier's `neb` odds) | every zone's danger and open space's `+ danger >> NEB_DANGER_SH` (x1.5): more interdictions - the pirates have a place to hide | drawback | NAV, one pass over the zones (in NAV's +642, 21.12) | GEN's danger bytes, so NAV's interception odds (17.6) |
 | **ROCK FIELD** (the belt's form; `xbelt`) | the belt ring's danger `>> ROCKS_DANGER_SH` (halved): the rocks are cover | benefit | NAV, the belt found and its form tested (in NAV's +642) | GEN's ring danger |
-| **PULSAR** (the star's form; `xstar`, a third of its forms) | **every scan is refused** in that system: `RF_SCANJAM`, `SCANS JAMMED: PULSAR` | drawback | SCR: `nv_jammed` 17, three call sites, the short scan's line 21 | SCR's S key (`nv_kscan`), the dwell's compact scan; the system map's short scan reads the same test |
+| **PULSAR** (the star's form; `xstar`, a third of its forms) | **every scan is refused** in that system: `RF_SCANJAM`, `SCAN JAMMED: PULSAR` | drawback | SCR: `nv_jammed` 17, three call sites, the short scan's line 21 | SCR's S key (`nv_kscan`), the dwell's compact scan; the system map's short scan reads the same test |
 
 **THE JAM FLAG, for every scan path**: a system's scans are jammed when its
 STAR - POI 0 of the record - has the pulsar form: **POI 0's byte 15, low
 nibble, `== RRBD_PULSAR` (7)**. `rrgal.scans_jammed(sy)` is the host's;
 SCR's **`nv_jammed`** (`rrnavp2.inc`: ZF=1 jammed, every register kept) is
 the guest's, and is the one test a scan path asks. The S key refuses with
-`NVRF_SCANJAM` (21; `RF_TEXT` 'SCANS JAMMED: PULSAR', 20 cells); the
+`NVRF_SCANJAM` (21; `RF_TEXT` 'SCAN JAMMED: PULSAR', 19 cells - a
+NOTE shows at most 19, `RRSI_NOTEN` less NAV's NUL: the first build's 20
+read `SCANS JAMMED: PULSA`, 21.13); the
 dwell's compact scan does not open. `t_regulus_galmap` holds `nv_jammed`
 equal to `scans_jammed` over 480 systems (red arm: another form).
 
@@ -20604,16 +20606,19 @@ equal to `scans_jammed` over 480 systems (red arm: another form).
 rare"). A station stocks jump fuel when its fifth draw (18.20.1) is under
 the SYSTEM'S odds: **the record's head byte 15** (`RRST_SYS + 15`, was
 the rule set, always 0), else - KESTREL and SETUP's systems, byte 15 0 -
-the tier's `jstock` as before. A node's odds are `FUEL_ODDS[class]` (1, 12,
-24, 40, 60, 84, 112, 144 of 256), its class `(tier >> 1) + FUEL_FAC[primary]
+the tier's `jstock` as before. A node's odds are `FUEL_ODDS[class]` (64,
+84, 104, 124, 144, 164, 184, 204 of 256 since `GENVER` 7, 21.13; 1, 12, 24,
+40, 60, 84, 112, 144 at 6), its class `(tier >> 1) + FUEL_FAC[primary]
 + froll - 1` held to 0..7, `FUEL_FAC` by faction id (0, MERIDIAN +1, GORSE
 CO +2, SCALLYWAGS -2, THE FEDS 0, THE ORG +1, THE KLANG 0). **The refinery
 no longer always stocks and a pirate's station no longer never does**: the
 system's odds decide every station; a refinery that stocks holds `jref`
 (6) lanes more. The HOME node's first station keeps `jhome`. Over 837
 nodes the class spread is 167 / 115 / 142 / 165 / 118 / 83 / 40 / 7, and a
-system's chance of any stocking station: mean 22%, median 18%, 151 at
-under 1%. *For the tutorial: jump fuel is scarce across the galaxy - buy
+system's chance of any stocking station (21.11's forecast, galaxies 1-30):
+**mean 58%, median 56%, none under 1%, 202 of 837 under 50%** (`GENVER` 6:
+mean 19%, median 16%, 167 under 1% - which left a WREN, the starter,
+unable to reach REGULUS by any route in 78% of galaxies: 21.13). *For the tutorial: jump fuel is scarce across the galaxy - buy
 it where you see it, and read the galaxy scan's FUEL before a lane.*
 `rrship.station_rec` / `station_jamt` (`fodds`), NAV's and SCR's `fu_stock`
 (`rrfuel.inc`) and STN's `st_srec` read byte 15 alike.
@@ -20660,13 +20665,13 @@ MARKET, NEBULA, PULSAR, ROCK FIELD, SALVAGE) and fuel by class:
 
 | tier | stations | REP | ARM | OUT | MKT | NEB | PUL | ROCK | SALV | FUEL by class 0..7 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 2-3 | 100 | 98 | 90 | 99 | 38 | 3 | 16 | 67 | 0 11 22 34 48 62 75 86 |
+| 1 | 2-3 | 100 | 98 | 90 | 99 | 38 | 3 | 16 | 67 | 51 62 72 80 86 91 95 98 |
 | 2 | 2-3 | 100 | 98 | 90 | 99 | 50 | 3 | 21 | 81 | (as 1) |
-| 3 | 1-3 | 98 | 92 | 81 | 95 | 50 | 4 | 23 | 84 | 0 9 18 28 40 52 65 76 |
-| 4 | 1-2 | 97 | 89 | 74 | 93 | 56 | 5 | 30 | 91 | 0 7 14 22 32 44 56 69 |
+| 3 | 1-3 | 98 | 92 | 81 | 95 | 50 | 4 | 23 | 84 | 42 52 61 69 76 82 87 92 |
+| 4 | 1-2 | 97 | 89 | 74 | 93 | 56 | 5 | 30 | 91 | 34 44 53 61 69 76 82 88 |
 | 5 | 1-2 | 97 | 89 | 74 | 93 | 63 | 6 | 38 | 95 | (as 4) |
 | 6 | 1-2 | 97 | 89 | 74 | 93 | 69 | 7 | 44 | 97 | (as 4) |
-| 7 | 1 | 94 | 81 | 63 | 88 | 75 | 8 | 53 | 99 | 0 5 9 16 23 33 44 56 |
+| 7 | 1 | 94 | 81 | 63 | 88 | 75 | 8 | 53 | 99 | 25 33 41 48 56 64 72 80 |
 | 8 | 1 | 94 | 81 | 63 | 88 | 81 | 9 | 59 | 99 | (as 7) |
 
 (`rrgal.py --scan` is not a mode: the table is `scan_tier` and
@@ -20712,7 +20717,8 @@ cells against `nv_gtb`'s 63 and Hercules' 64.
 under 2), `RR_ABI` 103 -> 104 (`RRST_SYS` byte 15 and POI byte 10 change
 meaning across modules - STN reads byte 15). `RR_SIMVER` stays 44: the
 tick is unchanged; the three recordings of generated systems
-(`fuel-0003-s1`, `gen-1234-s11`, `lane-2a17-s1`) were remade with
+(`fuel-0003-s1`, `gen-1234-s11`, `lane-2a17-s1`; `fuel-0005-s1` since
+21.13) were remade with
 `t_regulus_sim`'s own `regenerate`.
 
 **Checks** (host): `t_regulus_genmod` (2,051 generations byte for byte;
@@ -20728,3 +20734,67 @@ arm: byte 15 read off by one), `t_regulus_lanemod` (stranding against
 tables kept out of NAV's), `rrgal.py --selfcheck`, `rrship.py
 --selfcheck`, `rrnav.py --selfcheck`. Nothing is kernel-dependent: the
 same module bytes on kern_big, kern_small and kern_mega.
+
+### 21.13 Looked at on the glass, and the fuel economy measured (`GENVER` 7)
+
+21.5-21.12 were built against the host and never seen on a screen. A
+verification pass booted them on MartyPC (CGA, Hercules, the XT's VGA;
+galaxies 2B60 - home CADUS, a PULSAR, MERIDIAN with SCALLYWAGS and THE
+KLANG - and 2B3E - home HETAN, an ORG station and a SCALLYWAGS one; a
+WREN, and a LANTERN for the 2-lane reach) and measured the fuel economy
+on the host. What works as written: the five galaxy-scan lines equal
+`rrgal.node_info` on every adapter (in reach, beyond it, VISITED, HERE,
+REGULUS), the LANTERN scans two lanes, the short scan's `FACTION` names a
+secondary's station, a station's hail is its owner's (THE ORG's at
+HOLDFAST, SCALLYWAGS' at BASTION), and a pulsar's S key refuses and its
+short scan is jammed. What did not, and was fixed:
+
+- **The jam's note read `SCANS JAMMED: PULSA`.** A NOTE is `RRSI_NOTEN`
+  (20) bytes and NAV's `nv_nput` NULs the last, so 19 cells reach the
+  message line; `rrnav`'s assert allowed 20. The words are now `SCAN
+  JAMMED: PULSAR` (19, the short scan's line the same words) and
+  `RF_TEXT_MAX` 19 is the assert. NAV -1 byte, SCR -1.
+- *(Seen, fixed by another change of the same day:)* **the system map's
+  faction letter overflowed the 320-wide cards' 12-cell list row** - put
+  at cell 12, it landed in the line mask's next pixel row at cell 0: a
+  letter one line low glued to every name (`MCADUS`, `SSALANOS`), HERE's
+  `+` lost under it, a broken glyph on the inverse choice. On Hercules
+  (29 cells) it is drawn right after the cost: `4` and THE ORG's `O` read
+  `40`, `6S` like six seconds - a blank cell between would part them.
+- **The starter could not win on fuel.** With `GENVER` 6's odds a system
+  had a jump-fuel seller 19% of the time on average, and 146 of 200
+  galaxies' homes had no seller at any neighbour. Measured over galaxies
+  1-200 with PERFECT play (every route searched, any number of stops,
+  credits unlimited, a station's stock refilling the tank up to its
+  lanes - an upper bound on what a player can do), REGULUS was reachable
+  at all by a 3-lane tank (the WREN, the KITE) in **22%** of galaxies, a
+  4-lane (CORSAIR, MASTIFF) in 54%, 5 lanes 76%, 6 lanes 89%; `GENVER` 5
+  had been 82 / 96 / 100 / 100%. `rrgal.py economy`'s bot (500 CR, the
+  shortest way, no detours or income) reached REGULUS in a WREN 23 times
+  in 300 (138 at `GENVER` 5). **`GENVER` 7: `FUEL_ODDS` 64, 84, 104, 124,
+  144, 164, 184, 204** (the class formula and `FUEL_FAC` unchanged, so
+  faction and depth still order it): perfect play **92 / 99 / 100 / 100%**,
+  the homes with no seller next door 35 of 200, the bot's WREN 131 of
+  300 (CORSAIR 174, ATLAS 289), 40% of nodes with no seller. Only the
+  emitted tables moved (`rg_fodds`, `nv_gsfuel`): no code. `GALVER` stays
+  3 (the node records are unchanged); every system record's byte 15 moved,
+  so `GENVER` 7, and the recordings were remade - `gen-1234-s11`,
+  `lane-2a17-s1`, and the fuel run moved to galaxy 0005
+  (`fuel-0005-s1`; galaxy 3's first neighbour now sells fuel, and the run
+  needs one that does not), as did the row `regulus-fuel`.
+
+**Still open (the owner's, not built):** a galaxy in about twelve is
+still unwinnable for a WREN by construction; the fix that lets fuel be
+rare again is a GUARANTEE rather than odds - the generator marks a DEPOT
+on the shortest route every three lanes whose first station always
+stocks (a node bit, `fu_stock`'s and `st_srec`'s first-station rule, the
+scan's 100%). The 320-wide list has no room for the letter (the short
+scan's `FACTION` and the hail carry it there) and nothing anywhere
+explains `M G S F O K` - a legend on the map's foot, or the letter only
+where a SECONDARY holds the place. HERE's and VISITED's galaxy lines show
+the forecast (`PULSAR 3%` in a pulsar's system, `STATIONS 2-3` where two
+are known); and the scan's `FUEL n%` sits a line above `JUMP FUEL c/h`
+with another meaning (`FUEL SOLD` would part them). On Hercules MartyPC's
+`fbuf` is 16 pixels left of the guest's x (MARTYPC-DEBUG.md): a capture
+reading `STEM CADUS` is the instrument, not the game - take Hercules
+captures by `vram`.

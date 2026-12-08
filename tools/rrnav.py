@@ -2209,7 +2209,7 @@ RF_TEXT += ['SCRAP SALVAGED']   # REGULUS-SPEC 12.10.9): SCR's; HOLD FULL its re
 RF_NOSALV, RF_MINED = 19, 20    # (RR_ABI 96, 12.10.10) the SALVAGE KEY with nothing
 RF_TEXT += ['NOTHING TO SALVAGE', 'ROCK MINED']     # to work; a belt's take
 RF_SCANJAM = 21                 # (21.10) a PULSAR's system: every scan refused
-RF_TEXT += ['SCANS JAMMED: PULSAR']     # (the S key, the system map's short scan)
+RF_TEXT += ['SCAN JAMMED: PULSAR']      # (the S key, the system map's short scan)
 RF_LOST = 22                    # THE LOSS after HULL BREACH (19.5.2, Q65): its text
 RF_TEXT += ['']                 # is the link's RRSL_LOSS, SCR's (rrship.breach_note)
 # how long a note stays, in TICKS (the simulation's, 1193182 / 32768 = 36.41 a
@@ -2233,7 +2233,10 @@ def offer_text(p):
     else:
         t = 'ENTER:%s %s' % (IA_PROMPT[p['ia']], p['name'])
     return t[:20]
-assert all(len(t) <= 20 for t in RF_TEXT) and len(RF_TEXT) <= 0x20   # (NAV's note keys: a refusal's is its number, under INTERCEPTED's 0020h)
+RF_TEXT_MAX = 19                # the NOTE holds RRSI_NOTEN (20) bytes and NAV's
+#                                 nv_nput NULs the last: 19 cells reach the glass
+#                                 ('SCANS JAMMED: PULSAR', 20, showed as '...PULSA')
+assert all(len(t) <= RF_TEXT_MAX for t in RF_TEXT) and len(RF_TEXT) <= 0x20   # (NAV's note keys: a refusal's is its number, under INTERCEPTED's 0020h)
 RF_NOCHART = 8                  # the galaxy map's (G5, REGULUS-SPEC 18.19): G outside a
 #                                 run; a lane chosen at a gate (G6 flies it)
 # THE DOCK SCREEN's placeholder text by interaction (IA_PROMPT's order; N6)

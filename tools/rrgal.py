@@ -41,7 +41,7 @@ from rrnav import C, priced    # noqa: E402
 
 T, R, S = N.T, N.R, N.S
 
-GENVER = 6              # the generator's version: byte 9 of the record head
+GENVER = 7              # the generator's version: byte 9 of the record head
 #                         (0 = authored). A recording names it; a change to
 #                         any table or step below that moves a byte of any
 #                         seed's record is a new GENVER. 2 (2026-12-06): a
@@ -63,6 +63,10 @@ GENVER = 6              # the generator's version: byte 9 of the record head
 #                         POI's faction byte, the NEBULA's and the ROCK
 #                         FIELD's dangers; the head's byte 15 the system's
 #                         JUMP FUEL ODDS (the rule set retired to 0)
+#                         7 (2026-12-08, REGULUS-SPEC 21.10): FUEL_ODDS
+#                         raised - under 6's the starter WREN (a 3-lane
+#                         tank) could reach REGULUS in 22% of galaxies
+#                         even flying the best route; now 91%
 RULESET = 0             # the rule set (extension point): 0 = "what exists
 #                         today". The story work adds rule sets as data.
 
@@ -1025,10 +1029,13 @@ TIER_NOUP = 1                   # columns <= this never roll up
 TIER_NODOWN = 6                 # columns >= this never roll down
 # THE JUMP FUEL CLASS (21.10): (tier >> 1) + FUEL_FAC[primary] + the roll
 # - 1, 0..7; a station of the system stocks jump fuel when its draw is under
-# FUEL_ODDS[class] (/256; rrship.station_jamt) - a SHORTAGE: rare overall,
-# likelier deeper in, GORSE CO's refiners the likeliest, SCALLYWAGS the least
+# FUEL_ODDS[class] (/256; rrship.station_jamt) - a SHORTAGE (four nodes in
+# ten have no seller), likelier deeper in, GORSE CO's refiners the
+# likeliest, SCALLYWAGS the least. GENVER 7: the floor is what a WREN's
+# 3-lane tank needs to cross on the best route (91% of galaxies;
+# GENVER 6's 1..144 left 22% - REGULUS-SPEC 21.10)
 FUEL_FAC = (0, 1, 2, -2, 0, 1, 0)                # by faction id (rrfac)
-FUEL_ODDS = (1, 12, 24, 40, 60, 84, 112, 144)    # of 256, a station (1: dry; 0 is the record's "the tier's")
+FUEL_ODDS = (64, 84, 104, 124, 144, 164, 184, 204)  # of 256, a station (0 is the record's "the tier's")
 
 
 LANE_T0, LANE_T1 = 218, 328     # a lane's transit, ticks: 6 s and 9 s (36.41 a
