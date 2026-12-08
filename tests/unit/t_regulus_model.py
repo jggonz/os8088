@@ -339,6 +339,7 @@ def main():
     livs = read_liv(part)
     eq(len(livs), len(rrmodel.LIVERY_FACTIONS), "the PROPS part: a livery a faction")
     eq(K["RRL_PAIRS"], rrmodel.LIV_PAIRS, "rrabi.inc's RRL_PAIRS is rrmodel's LIV_PAIRS")
+    eq(K["RRL_COUNT"], len(livs), "rrabi.inc's RRL_COUNT (SETUP's L) is the part's count")
     for k, mp in enumerate(livs, 1):
         eq(mp, rrmodel.livery_map(k), "livery %d (%s) read back as R3D reads it"
            % (k, rrmodel.LIVERY_FACTIONS[k - 1]), "REGULUS-SPEC 11.6.3")

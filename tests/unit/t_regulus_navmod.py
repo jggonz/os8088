@@ -27,6 +27,12 @@ RRSV_KEY no key, RRSV_TONE counted), and calls the verbs as the spine does:
   * per adapter geometry (CGA's view and Hercules', RRG_FMT 2 and 1), two
     seeds each; the session must have DEPARTED, ARRIVED or ABORTED and been
     INTERCEPTED somewhere, and drawn markers, or it compared too little;
+  * THE LADDERS (RR_SIMVER 40, REGULUS-SPEC 19.9.4): sessions with KESTREL's
+    record at danger tiers 0, 3 and 6 (its byte 13 poked, the reference's
+    `tier` the same), so each band's cells are taken - the guest's spawn
+    record (the class, SPAWN_LIV) equal to rrnav.pick_enemy's, several
+    classes and a livery among them; RED ARM: the reference picking the
+    other candidate of each cell must part from the guest;
   * RED ARM: the same module with one word of its cosine table (nv_cosq,
     as `rrnav.py emit` wrote it) every word past the first off by 40 must DIVERGE from the reference
     within the session - the harness can fail.
@@ -166,6 +172,7 @@ def start(img, adapter, seed, fuel=None):
     put_sim(h, ref)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"]
+    b[K["RRST_SYS"] + 13] = SY.get("tier", 0)   # (the ladders' leg: its tier)
     h.set_state(b)
     return h, ref
 
@@ -236,9 +243,10 @@ def parley_kind(st):
     (rrnav.PARLEY), else whether it does (SPAWN_PARLEY: RR_SIMVER 39's
     chance, the seed's low byte under PARLEY_ODDS)"""
     o = S.nvb()["SPAWN"]
-    ship, prof, fac = st.nav[o + 1], st.nav[o + 2], st.nav[o + 3] & S.SPAWN_FMASK
-    if ship not in N.PARLEY.get(fac, ()):
-        return None
+    prof, fac = st.nav[o + 2], st.nav[o + 3] & S.SPAWN_FMASK
+    slot = prof & ~S.SPAWN_PARLEY & 0xFF    # (RR_SIMVER 40: the ship byte is the
+    if slot not in N.PARLEY.get(fac, ()):   # ladder's class; every table's rows
+        return None                         # author profile = slot, rrgal ENC_BASE)
     return bool(prof & S.SPAWN_PARLEY)
 
 
@@ -304,6 +312,10 @@ def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False):
                 if ev.event[0] == "intercept":
                     k = {None: "no parley row", True: "parley",
                          False: "straight to the fight"}[parley_kind(ref)]
+                    stats[k] = stats.get(k, 0) + 1
+                    sb = ref.nav[S.nvb()["SPAWN"] + 1]      # (the ladder's pick)
+                    k = "class %s%s" % (S.SHIP_NAMES[sb & 0x7F],
+                                        "+" if sb & S.SPAWN_LIV else "")
                     stats[k] = stats.get(k, 0) + 1
             if ev.refuse in (N.RF_NOSFUEL, N.RF_SDRY):
                 k = "refused" if ev.refuse == N.RF_NOSFUEL else "dry"
@@ -448,6 +460,35 @@ def main():
         N.PARLEY_ODDS = odds
     check(r is not None, "red arm: the reference without the chance (PARLEY_ODDS "
           "255) parts from the guest", "the parley's chance is untested")
+    # THE LADDERS (RR_SIMVER 40, 19.9.4): KESTREL's record at three tiers,
+    # one a band, two sessions each - every interception's class and livery
+    # NAV's (the blocks compared every tick); RED: the other candidate
+    global SY
+    keep = SY
+    ls = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}
+    try:
+        for t in (0, 3, 6):
+            SY = dict(keep, tier=t)
+            for sd in (2, 9):
+                r = session(img, "cga", 20 + t + sd, 300, ls)
+                check(r is None, "the ladder at tier %d (seed %d): NAV's picks equal "
+                      "rrnav.pick_enemy" % (t, sd),
+                      "REGULUS-SPEC 19.9.4: they part at tick %s: %s" % r if r else "")
+        SY = dict(keep, tier=3)
+        pk = N.pick_enemy
+        N.pick_enemy = lambda f, t, sl, seed: pk(f, t, sl, seed ^ 0x40)
+        try:
+            r = session(img, "cga", 25, 300, dict(ls))
+        finally:
+            N.pick_enemy = pk
+        check(r is not None, "red arm: the reference picking each cell's other "
+              "candidate parts from the guest", "the ladder's pick is untested")
+    finally:
+        SY = keep
+    cls = sorted(k for k in ls if k.startswith("class "))
+    print("t_regulus_navmod: the ladders: %s" % ", ".join("%s %d" % (k[6:], ls[k]) for k in cls))
+    check(len(cls) >= 4 and any(k.endswith("+") for k in cls),
+          "the ladders' sessions spawned four classes or more and a livery (%r)" % cls)
     # FUEL (F1, 17.8.1): the tanks counting - the CORSAIR's, nearly dry, so
     # the J is refused past the tank, a jump to a station is let through and
     # runs dry (sub_dry's note), the fuel instruments and the SLOW state

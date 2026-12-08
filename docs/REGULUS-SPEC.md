@@ -15475,7 +15475,9 @@ the first three rows are), from which FLT's and SHL's presets are built;
 `rrsim.EWEAPON` is the host's copy, held equal by rrship's selfcheck. At tier 7
 a frigate is hull and shield 637, armour 96 and a 31-point bolt.
 
-**The promotion** (`rrsim.ENEMY_UP`, `enemy_class`; FLT's `fl_tspawn`
+**The promotion** (RETIRED by `RR_SIMVER` 40: the ladders of 19.9.4
+replace it, and the record's ship byte is now the class; what follows is
+how 26 to 39 worked) (`rrsim.ENEMY_UP`, `enemy_class`; FLT's `fl_tspawn`
 and `fs_eup`): an encounter row still names fighter, gunship or raider;
 when the spawn is TAKEN, the record's faction and tier promote it - no
 draw, so an interception's three draws and every recording below the
@@ -15585,6 +15587,165 @@ play test. Measured on the host (the bot's CORSAIR, seed 1, 6,000 ticks):
 the fighter at tier 2 and 5 lost (57 and 76 s), the raider at 3 and 6
 escaped, the picket at 4 lost; the gunship at 4 and 5 and the frigate at 5,
 pressing MANTLE about eight times, outlasted 6,000 ticks.
+
+### 19.9.3 Twenty-two rows: every hull flies (`RR_SIMVER` 40, `RR_ABI` 96)
+
+**EVERY NUMBER HERE IS INVENTED**, for the owner's play test. The faction
+hulls' numbers are REGULUS-FACTION-SHIPS 3's. The classes' rows are new
+here.
+
+`rrsim.SHIP_NAMES` grows to 22 rows. **0-15 are ENEMIES** (`ENEMY_N` 16:
+SETUP's ENEMY row offers all sixteen, `FS_NENEMY`; SHL's `sh_names` names
+them). **16-21 are CIVIL** (`CIVIL_FIRST`). Rows 6-10, the eight flyable
+classes' own hulls that are not R3D's, were civil rows nothing spawned
+under 26-39. They now fly as enemies. KITE, CORSAIR and MASTIFF were
+already rows 2, 0 and 1.
+
+| row | hull (model) | speed | accel | turn (duty) | shield | hull | armour | mounts | flares | hit r | AI |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 6 wren | 30 | 2900 | 44 | `EE` | 150 | 140 | 16 | beam 5 / missile x2 | 2 | 20 | 0 |
+| 7 pilgrim | 31 | 2500 | 30 | `B6` | 220 | 220 | 40 | bolt 19 / missile x2 | 3 | 26 | 1 |
+| 8 atlas | 32 | 1800 | 18 | `92` | 260 | 340 | 72 | bolt 22 / missile x3 | 4 | 32 | 1 |
+| 9 lantern | 33 | 3700 | 60 | `EE` | 120 | 100 | 12 | beam 5 / bolt 14 | 4 | 18 | 2 |
+| 10 magpie | 34 | 3000 | 40 | `B6` | 170 | 180 | 32 | beam 4 / missile x2 | 3 | 24 | 2 |
+| 11 bigbox | 38 | 1500 | 16 | `92` | 380 | 420 | 48 | bolt 20 / missile x3 | 4 | 30 | 1 |
+| 12 prowler | 39 | 3700 | 64 | `FF` | 200 | 140 | 16 | beam 6 / bolt 14 | 2 | 18 | 0 |
+| 13 warden | 40 | 1900 | 22 | `92` | 400 | 360 | 40 | bolt 22 / missile x3 | 4 | 30 | 1 |
+| 14 jalopy | 41 | 3500 | 60 | `EE` | 170 | 200 | 16 | bolt 16 / missile x2 | 4 | 22 | 2 |
+| 15 talon | 42 | 3300 | 52 | `EE` | 220 | 200 | 24 | bolt 18 / missile x2 | 2 | 24 | 0 |
+| 16 dropvan | 43 | 2600 | 32 | `B6` | 120 | 140 | 8 | beam 2 / bolt 14 | 1 | 22 | civil |
+| 17 mattock | 44 | 2200 | 28 | `B6` | 160 | 300 | 48 | beam 8 (the drill) / bolt 14 | 1 | 22 | civil |
+| 18 skip | 45 | 1800 | 18 | `92` | 140 | 280 | 32 | beam 2 / bolt 14 | 0 | 26 | civil |
+| 19 jerrycan | 46 | 2000 | 20 | `92` | 160 | 220 | 16 | beam 2 / bolt 14 | 2 | 24 | civil |
+| 20 liner | 47 | 2400 | 24 | `92` | 300 | 260 | 8 | beam 2 / bolt 14 | 3 | 26 | civil |
+| 21 bulker | 48 | 1400 | 14 | `92` | 220 | 400 | 24 | beam 2 / bolt 14 | 2 | 30 | civil |
+
+The mounts are FLINT, SAKER and LURCHER again, tuned as rows 0-5's are
+(`rrship.ENEMY_FITS`; `rrsim.EWEAPON` gains `fbeam`, `gbolt`, `rbolt`,
+`bolt18`, `bolt20` and `dbeam`, held equal by rrship's selfcheck). A civil
+row is `rrsim._civil`: the raider's AI profile (it flees below half hull),
+a trader's beam and a light bolt. The plan's unarmed civilians ("- / -")
+keep that pair, because the engine has no empty mount. **By tier**
+(`ENEMY_TIERS`, 19.9.2's style):
+
+| row | from tier | mount | becomes |
+|---|---|---|---|
+| wren | 3 | gun | VIGIL |
+| pilgrim | 4 | alt | ROOK (dmg 64, rack 2) |
+| atlas | 5 | gun | THRESHER |
+| lantern | 4 | alt | PALL (rack 1) |
+| magpie | 5 | alt | STARLING |
+| bigbox | 4 | alt | ROOK (rack 3) |
+| prowler | 3 / 5 | gun / alt | VIGIL / STARLING |
+| warden | 5 / 6 | alt / gun | ROOK (rack 3) / THRESHER |
+| jalopy | 4 / 6 | gun / alt | VIGIL / PALL |
+| talon | 3 / 6 | gun / alt | SERPENTINE (cool 24) / STARLING |
+
+MANTLE (`ENEMY_UTIL`) goes on the ATLAS from tier 4, the bigbox from 5 and
+the warden from 4. A civil row has no tier rows.
+
+**Memory.** FLT +745 bytes of image: the eleven presets are 528, and the
+fit-by-tier table's new rows and the code are the rest. `fs_eup`'s 30 bytes
+and its code are gone. W1 24 -> **25 KB**. SHL +568 bytes (its copy of the
+presets, and ten names). Both slots are derived, so the launch claim moves
+with them (19.9.4).
+
+### 19.9.4 The ladders, the livery and the civil hook (`RR_SIMVER` 40)
+
+**The spawn record's ship byte is the CLASS.** ENEMY_UP is gone (19.9.1).
+Its bit 7, `SPAWN_LIV` (`FSPAWN_LIV`), says the class flies in its
+faction's LIVERY (11.6.3). The livery is the faction byte's low four bits
+(`rrsim.enemy_class`). FLT's `fl_tspawn` keeps it in the block as
+**`elivery`**, the last byte of the block (`FSIM_SIZE` 385 -> **386**),
+already shifted to `RRSOL_LIV`'s bits. It is set at every spawn, and a
+despawn does NOT clear it: the killed hull keeps its paint, and the guest
+slot keeps its copy. FRAME ORs it into object 0's `RRSO_LEVEL` for the
+enemy and its hull, and a pod gets 0 (`rrsim.frame_objects` gives the
+object its `livery`). The cost is two instructions a frame.
+
+**THE LADDERS** (`rrnav.LADDER`, `pick_enemy`; NAV's `nv_ladder` in
+`nv_icpt`). An encounter row's ship byte is now its **SLOT**: 0 light,
+1 heavy, 2 fast. Every table authors profile = slot (`rrgal.ENC_BASE`,
+KESTREL's). The ladder turns the slot into a class from:
+- the row's faction;
+- the node's danger tier BAND: 0-2, 3-4 or 5-7 (`LADDER_BANDS`,
+  `NV_LADB1`/`NV_LADB2`);
+- one bit of the seed: two candidates a cell, the second when bit 6 of the
+  generator's low byte, as decision 3 left it, is set.
+
+PARLEY (20.8) reads bit 7 of the same byte. There is no fresh draw, so
+every interception's three draws stand and a replay holds the pick.
+Faction 0, a faction past the table and a slot past 2 keep the row's ship.
+NAV's table is faction 1..6 x band x slot x pick, **108 bytes**, and the
+code is 69: **NAV +177 bytes**. PARLEY stays keyed by the slot, and the AI
+profile stays the row's. `+` marks a candidate in its faction's livery:
+
+| faction | band | light | heavy | fast |
+|---|---|---|---|---|
+| 1 MERIDIAN | 0-2 | lantern+, fighter+ | pilgrim+, gunship+ | lantern+, raider+ |
+| | 3-4 | lantern+, wren+ | pilgrim+, atlas+ | lantern+, magpie+ |
+| | 5-7 | lantern+, fighter+ | atlas+, gunship+ | magpie+, lantern+ |
+| 2 GORSE CO | 0-2 | wren+, fighter+ | pilgrim+, gunship+ | wren+, raider+ |
+| | 3-4 | wren+, magpie+ | pilgrim+, gunship+ | magpie+, raider+ |
+| | 5-7 | magpie+, wren+ | atlas+, gunship+ | magpie+, raider+ |
+| 3 PIRATES | 0-2 | fighter+, cutter | gunship+, magpie+ | raider+, raider+ |
+| | 3-4 | cutter, jalopy | jalopy, gunship+ | raider+, lantern+ |
+| | 5-7 | cutter, jalopy | jalopy, gunship+ | magpie+, raider+ |
+| 4 LANE GUARD | 0-2 | prowler, picket | gunship+, prowler | picket, prowler |
+| | 3-4 | prowler, picket | frigate, frigate | picket, prowler |
+| | 5-7 | prowler, picket | warden, frigate | prowler, picket |
+| 5 THE ORG | 0-2 | fighter+, fighter+ | gunship+, fighter+ | raider+, fighter+ |
+| | 3-4 | fighter+, lantern+ | bigbox, gunship+ | lantern+, raider+ |
+| | 5-7 | fighter+, lantern+ | bigbox, bigbox | lantern+, raider+ |
+| 6 THE KLANG | 0-2 | talon, talon | gunship+, talon | talon, raider+ |
+| | 3-4 | talon, talon | talon, gunship+ | talon, talon |
+| | 5-7 | talon, talon | gunship+, talon | talon, talon |
+
+A faction's OWN hull (cutter, picket, frigate, bigbox, prowler, warden,
+jalopy, talon) is authored in its colours and never takes a livery
+(`t_regulus_ship` holds this). The shared hulls take the faction's paint.
+**Today only PIRATES and LANE GUARD appear in an encounter table**
+(KESTREL's and `rrgal.ENC_BASE`). So the MERIDIAN, GORSE CO, ORG and KLANG
+ladders are data waiting for the generator to name those factions. Ids 5
+and 6 are PROVISIONAL until the factions plan numbers them.
+
+**A Skirmish** names a livery too: RRSN_ENEMY's bits 0-4 are the row and
+bits 5-7 the livery (`rrsim.enemy_byte`, `new_state`'s `'row@k'`). FLT's
+setup writes `FSPAWN_LIV` and the faction byte = k. **SETUP's L**, on the
+ENEMY row, cycles the livery 0..`RRL_COUNT`. The livery's digit shows in
+the value's eighth cell, and the preview turns in it (`sh_scenel`). This is
+SHL +79 bytes and one byte of bss (`sh_liv`). A recording's head carries
+the same byte.
+
+**THE CIVIL HOOK** (the encounters phase: RESERVED, not built). A row at
+or past `CIVIL_FIRST` is civil, and that is the flag. Nothing spawns one:
+no ladder names one (`t_regulus_ship`). The traffic each faction would fly
+is `rrnav.CIVIL_TRAFFIC`: THE ORG dropvan; GORSE CO mattock, skip and
+jerrycan; MERIDIAN liner and bulker. It is data only, read by no tick.
+What a civilian does when met is REGULUS-FACTION-SHIPS 2's behaviour
+table. Building it owes, at least:
+- an encounter kind beside the interception, traffic met at a POI, which is
+  a PROP LOCAL OBJECT beside a PROP SHIP: the **second guest slot** of
+  11.6.1 is owed first;
+- a civil profile that hails, trades or flees, rather than the raider's;
+- the consequences (a crime on the board, a faction's anger) in the run
+  record.
+
+**The second guest slot, costed (not built).** About 1,024 bytes of bss and
+about 150 bytes of code in each of the four R3D builds: a second `r3_gid`,
+`r3_gliv` and `r3_hfp` row, and the choice of slot in `r3_xform`. rr3dk
+has 46 bytes idle in W2 today, so the slot grows to 43 KB, and the launch
+claim grows 1 KB. No encounter needs it until the civil traffic above.
+
+**Measured** (host, `make regulus`): claim + spine 343 -> **345 KB**
+(W1 +1, M1 +1), headroom 109 KB. The shell half's group is 57,657 bytes
+packed: still one read, past `rrbudget`'s WATCH line of 57,344.
+`regulus360.img` 213 of 354 clusters.
+
+**What changed in recordings:** all 48 `tests/regulus/*.rrc` were
+re-recorded (`t_regulus_sim.regenerate`). Their headers carry 40. The
+SYSTEM, GEN, LANE, FUEL and parley jumps' interceptions now go through the
+ladder. The attract demo (`fighter-gunship-s7`) is one of them.
 
 ### 19.10 The pod
 

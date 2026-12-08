@@ -882,6 +882,8 @@ RRPC_SMALL      equ 4
 ; R3D applies livery k's pairs to a model's faces as it converts it into the
 ; guest slot; an object names its livery in RRSO_LEVEL (RRSOL_LIV)
 RRL_PAIRS       equ 4
+RRL_COUNT       equ 6           ; the liveries the part carries (SETUP's L
+                                ; cycles 0..this; t_regulus_model holds it)
 RRL_SIZE        equ 8           ; (RRL_PAIRS x 2)
 %if RRL_SIZE != RRL_PAIRS * 2
  %error "RRL_SIZE"

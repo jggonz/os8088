@@ -731,7 +731,7 @@ PILOT_DEFAULT = S.PILOT_KRAG
 
 
 # THE PARLEY (RR_SIMVER 38, REGULUS-SPEC 20.8): an interception whose row is
-# here - by faction, the encounter row's ship (before ENEMY_UP's promotion) -
+# here - by faction, the encounter row's SLOT (before the ladder's pick) -
 # opens with a HAIL: the spawn record's profile byte gets SPAWN_PARLEY and the
 # enemy holds (rrsim AI_HOLD) until the talk ends or its patience runs out. No
 # draw: the table reads what the interception drew. Today the PIRATES'
@@ -760,6 +760,89 @@ def pilot_for(faction, tier):
     """-> the pilot id (1..) an interceptor of `faction` at `tier` flies."""
     assert 0 <= tier <= S.TIER_MAX
     return PILOT_TABLE.get(faction & S.SPAWN_FMASK, PILOT_DEFAULT)
+
+
+# THE LADDERS (RR_SIMVER 40, REGULUS-SPEC 19.9.4): WHAT an interceptor is.
+# An encounter row names a faction and a SLOT - 0 light, 1 heavy, 2 fast (the
+# row's ship byte, which named the fighter, gunship or raider until 39) - and
+# the ladder turns it into a CLASS by the faction, the node's danger tier BAND
+# (LADDER_BANDS: 0-2, 3-4, 5-7) and one bit of the seed: two candidates a
+# cell, the second when bit 6 of the generator's low byte, as decision 3
+# left it, is set (PARLEY reads bit 7 of the same byte; no fresh draw, so a
+# replay holds it). A candidate in a LIVERY (11.6.3) is flown in its
+# faction's paint: the spawn record's ship byte gets SPAWN_LIV and FLT
+# takes the livery from the faction byte. Faction 0, a faction past the
+# table and a slot past 2 keep the row's ship as it is. Every encounter
+# table authors profile = slot (KESTREL's, rrgal.ENC_BASE), and today only
+# PIRATES and LANE GUARD name rows. The cells are INVENTED (the owner's play test), and
+# ids 5 and 6 (THE ORG, THE KLANG) are provisional until the factions plan
+# numbers them - no generated system names them yet. This replaces ENEMY_UP.
+_L = S.SPAWN_LIV
+_N = {n: i for i, n in enumerate(S.SHIP_NAMES)}
+
+
+def _c(*names):
+    """A cell's two candidates: a name, '+' after it for its livery."""
+    return tuple(_N[n.rstrip('+')] | (_L if n.endswith('+') else 0) for n in names)
+
+
+LADDER_BANDS = (3, 5)           # tier < 3 band 0, < 5 band 1, else band 2
+LADDER = {   # faction -> [band] -> (light, heavy, fast), each two candidates
+    1: (  # MERIDIAN: its classes' hulls, in its paint
+        (_c('lantern+', 'fighter+'), _c('pilgrim+', 'gunship+'), _c('lantern+', 'raider+')),
+        (_c('lantern+', 'wren+'), _c('pilgrim+', 'atlas+'), _c('lantern+', 'magpie+')),
+        (_c('lantern+', 'fighter+'), _c('atlas+', 'gunship+'), _c('magpie+', 'lantern+'))),
+    2: (  # GORSE CO: the company's work hulls armed
+        (_c('wren+', 'fighter+'), _c('pilgrim+', 'gunship+'), _c('wren+', 'raider+')),
+        (_c('wren+', 'magpie+'), _c('pilgrim+', 'gunship+'), _c('magpie+', 'raider+')),
+        (_c('magpie+', 'wren+'), _c('atlas+', 'gunship+'), _c('magpie+', 'raider+'))),
+    3: (  # PIRATES: knockoffs, then the cutter and the jalopy
+        (_c('fighter+', 'cutter'), _c('gunship+', 'magpie+'), _c('raider+', 'raider+')),
+        (_c('cutter', 'jalopy'), _c('jalopy', 'gunship+'), _c('raider+', 'lantern+')),
+        (_c('cutter', 'jalopy'), _c('jalopy', 'gunship+'), _c('magpie+', 'raider+'))),
+    4: (  # LANE GUARD: the prowler and the picket, the frigate, the warden
+        (_c('prowler', 'picket'), _c('gunship+', 'prowler'), _c('picket', 'prowler')),
+        (_c('prowler', 'picket'), _c('frigate', 'frigate'), _c('picket', 'prowler')),
+        (_c('prowler', 'picket'), _c('warden', 'frigate'), _c('prowler', 'picket'))),
+    5: (  # THE ORG (provisional id): escorts, then the bigbox
+        (_c('fighter+', 'fighter+'), _c('gunship+', 'fighter+'), _c('raider+', 'fighter+')),
+        (_c('fighter+', 'lantern+'), _c('bigbox', 'gunship+'), _c('lantern+', 'raider+')),
+        (_c('fighter+', 'lantern+'), _c('bigbox', 'bigbox'), _c('lantern+', 'raider+'))),
+    6: (  # THE KLANG (provisional id): talons, a gunship in its paint
+        (_c('talon', 'talon'), _c('gunship+', 'talon'), _c('talon', 'raider+')),
+        (_c('talon', 'talon'), _c('talon', 'gunship+'), _c('talon', 'talon')),
+        (_c('talon', 'talon'), _c('gunship+', 'talon'), _c('talon', 'talon'))),
+}
+LADDER_NFAC = max(LADDER)       # factions 1..LADDER_NFAC, every one present
+assert sorted(LADDER) == list(range(1, LADDER_NFAC + 1))
+assert all(len(b) == 3 and all(len(c) == 3 and all(len(p) == 2 for p in c) for c in b)
+           for b in LADDER.values())
+assert all(r & 0x7F < S.ENEMY_N for b in LADDER.values() for c in b for p in c for r in p)
+# CIVIL TRAFFIC (reserved, NOT built: 19.9.4's encounters phase) - who a
+# faction's traffic would be; nothing reads this yet but the selfcheck
+CIVIL_TRAFFIC = {5: ('dropvan',), 2: ('mattock', 'skip', 'jerrycan'), 1: ('liner', 'bulker')}
+assert all(S.SHIP_NAMES.index(n) >= S.CIVIL_FIRST for v in CIVIL_TRAFFIC.values() for n in v)
+
+
+def ladder_band(tier):
+    return 0 if tier < LADDER_BANDS[0] else 1 if tier < LADDER_BANDS[1] else 2
+
+
+def pick_enemy(faction, tier, slot, seed):
+    """-> the spawn record's ship byte for an interceptor of `faction` in
+    encounter slot `slot` at danger `tier`, `seed` the generator's word as
+    decision 3 left it: the ladder's class (| SPAWN_LIV for its faction's
+    livery), or the slot itself where no ladder applies."""
+    f = faction & S.SPAWN_FMASK
+    if f not in LADDER or slot > 2:
+        return slot
+    return LADDER[f][ladder_band(tier)][slot][(seed >> 6) & 1]
+
+
+def ladder_bytes():
+    """NAV's table (nv_ladder): faction 1.. x band x slot x pick, a byte each."""
+    return bytes(LADDER[f][b][c][p] for f in range(1, LADDER_NFAC + 1)
+                 for b in range(3) for c in range(3) for p in range(2))
 
 
 def intercept_spawn(r3):
@@ -1904,6 +1987,11 @@ def emit(outdir):
     assert 0 < PARLEY_ODDS <= 255
     lines.append('NV_PARODDS          equ %d        ; ...when the seed\'s low byte is under this'
                  % PARLEY_ODDS)
+    # THE LADDERS (RR_SIMVER 40, 19.9.4): nv_icpt's table and its bands
+    lines.append('NV_LADNFAC          equ %d        ; LADDER: factions 1..this' % LADDER_NFAC)
+    lines.append('NV_LADB1            equ %d        ; ...band 1 from this tier' % LADDER_BANDS[0])
+    lines.append('NV_LADB2            equ %d        ; ...band 2 from this tier' % LADDER_BANDS[1])
+    lines.append('%define NV_LADDER db ' + ', '.join(str(v) for v in ladder_bytes()))
     for t, v in enumerate(DEMAND):
         lines.append('NV_DEMAND%d          equ %d        ; DEMAND: tier %d\'s' % (t, v, t))
     for i, k in enumerate(KIND_NAMES[1:], 1):
@@ -2432,7 +2520,8 @@ def nav_tick(st, sy, inp):
                 # RR_SIMVER 23 (REGULUS-SPEC 19.9): the node's danger TIER,
                 # the system record's byte 13 (0 for KESTREL), rides with it
                 tier = min(S.TIER_MAX, sy.get('tier', 0))
-                S.spawn_record(st, row[2], row[3] | parley(row[1], row[2], st.seed),
+                S.spawn_record(st, pick_enemy(row[1], tier, row[2], st.seed),
+                               row[3] | parley(row[1], row[2], st.seed),
                                intercept_spawn(r3), row[1], tier, pilot_for(row[1], tier))
                 drop = e
         if drop:                        # OUT OF SUBSPACE - an arrival, an
@@ -2787,8 +2876,9 @@ def parley_jump(want, ticks=900, sy=None):
                 hit = ev.event[0]
                 if hit != 'intercept':
                     break
-                ship, prof, fac = st.nav[o + 1], st.nav[o + 2], st.nav[o + 3] & S.SPAWN_FMASK
-                if ship not in PARLEY.get(fac, ()) or bool(prof & S.SPAWN_PARLEY) != want:
+                row = ev.event[2]               # (RR_SIMVER 40: the row's
+                prof, fac = st.nav[o + 2], row[1]   # SLOT, before the ladder)
+                if row[2] not in PARLEY.get(fac, ()) or bool(prof & S.SPAWN_PARLEY) != want:
                     hit = 'other'
                     break
         if hit == 'intercept':
