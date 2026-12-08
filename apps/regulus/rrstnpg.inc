@@ -21,7 +21,8 @@
 ; =============================================================================
 
 PGK_HELP    equ 1                   ; st_pgk: the tutorial...
-PGK_STORY   equ 2                   ; ...or the conversation
+PGK_TALK    equ 2                   ; ...or a CONVERSATION (rrtalk.inc,
+                                    ; REGULUS-SPEC 20): the backstory, a hail
 
 ; st_pgo - AL = PGK_*, AH = where the pages go back to (0 the flight: the
 ; screen closes; 1 the hold; 2 the station). Every row drawn whole
@@ -62,6 +63,10 @@ st_pgo0:                        ; (the page kept: a new geometry)
 ; st_pdraw - the page [st_pn]: its entry looked up (st_pfind), its rows
 ; made and put, each over what that row held (st_plen), then the box
 st_pdraw:
+    cmp byte [st_pgk], PGK_TALK ; (a conversation: the engine's)
+    jne .hp
+    jmp st_topen
+.hp:
     mov ax, 0101h               ; Hercules: the wide lines, two cells in
     cmp word [G(RRG_SH)], 300
     jb .w
@@ -76,39 +81,13 @@ st_pdraw:
     mov byte [st_ipb], 0
     mov word [st_iopt], 0
     mov al, RRK_TUTOR
-    cmp byte [st_pgk], PGK_HELP
-    je .t
-    mov al, RRK_STORY
-.t:
     xor dl, dl
     RR_SVC RRSV_TOPIC           ; (a copy out of the store if need be)
     jc .ne                      ; (none: the page goes without its words)
     mov al, [st_pn]
-    cmp byte [st_pgk], PGK_HELP
-    je .f
-    mov es, [rr_ctx + RRC_STATE] ; the pilot's talk: background << 4 | step
-    mov ah, [es:RRST_RUN + RRRN_BG]
-    mov cl, 4
-    shl ah, cl
-    or al, ah
-.f:
     call st_pfind
 .ne:
-    mov es, [rr_ctx + RRC_MODELS]
-    mov si, [st_pent]
-    xor al, al                  ; the box: none (HELP), or the speaker's
-    or si, si
-    jz .b
-    cmp byte [st_pgk], PGK_STORY
-    jne .b
-    mov al, 3                   ; side 1 (the target's: the dockmaster),
-    cmp byte [es:si], 3         ; a framed placeholder...
-    jne .b
-    mov al, [es:si + 1]         ; ...or a PORTRAIT (pic 3), its side
-    and al, 1
-    or al, 4
-.b:
-    mov [st_pnew], al
+    mov byte [st_pnew], 0       ; (no box: the tutorial's)
     mov word [st_t3], 0         ; THE ROWS
 .row:
     mov ax, [st_t3]
@@ -146,49 +125,8 @@ st_pdraw:
 .r1:
     cmp word [st_t3], 2         ; row 1 blank
     jb .put0
-    cmp byte [st_pnew], 0       ; the talk: THE BAND, rows 2 .. 2 + the
-    je .body                    ; box's, and a blank row under it
-    mov bx, ST_PBH0 + 2
-    cmp byte [st_pwide], 2
-    jb .r4
-    mov bx, ST_PBH1 + 2
-.r4:
-    mov ax, [st_t3]
-    cmp ax, bx
-    jb .band
-    inc bx
-    cmp ax, bx
-    jb .put0
-.body:
     call st_pline               ; a body row: the next line
     jmp short .put
-.band:                          ; paper round the box, when the side changed
-    mov al, [st_pnew]
-    cmp al, [st_pside]
-    je .nx
-    call st_pbcol               ; AX = its first cell, DX past its last
-    push dx
-    mov cx, ax
-    mov bx, [st_t3]
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
-    push bx
-    xor ax, ax
-    xor si, si
-    call st_tput                ; left of the box
-    pop bx
-    pop ax
-    mov cx, [st_pcells]
-    sub cx, ax
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
-    xor si, si
-    call st_tput                ; right of it
-    mov bx, [st_t3]
-    mov byte [st_plen + bx], 0
-    jmp short .nx
 .put0:
     xor ax, ax
 .put:                           ; AX = the row's length: put what it is and
@@ -212,25 +150,14 @@ st_pdraw:
     inc word [st_t3]
     jmp .row
 .box:
-    mov al, [st_pnew]           ; THE BOX, when the side changed
-    cmp al, [st_pside]
-    je .foot
-    mov [st_pside], al
-    or al, al
-    jz .foot
-    call st_pbox
+    mov byte [st_pside], 0      ; (the next talk draws its box afresh)
 .foot:
     mov si, st_s_fpnx           ; THE KEYS, in the cockpit's foot strip
-    cmp byte [st_pgk], PGK_HELP
-    jne .fs
     mov al, [st_pn]
     inc ax
     cmp al, [st_pnn]
     jb .ff
     mov si, st_s_fpdn
-    jmp short .ff
-.fs:
-    mov si, st_s_fpsk
 .ff:
     push si
     mov cx, 20
@@ -239,10 +166,9 @@ st_pdraw:
     pop si
     jmp st_foot1
 
-; st_pfind - AL = the id looked for in the window's topic (kind 1: PAGE,
-; TALK) -> [st_pent] its entry's MODELS offset (0 none), [st_pnn] the
-; group's entries (HELP every PAGE, STORY the pilot's: the id's high
-; nibble), the paragraphs and the option ready for st_pline
+; st_pfind - AL = the id looked for in the window's topic (kind 1: PAGE)
+; -> [st_pent] its entry's MODELS offset (0 none), [st_pnn] the pages, the
+; paragraphs and the option ready for st_pline
 st_pfind:
     mov es, [rr_ctx + RRC_MODELS]
     mov byte [st_pnn], 0
@@ -255,11 +181,6 @@ st_pfind:
     jne .n
     mov ah, [es:si + 1]
     xor ah, al
-    cmp byte [st_pgk], PGK_HELP
-    je .g
-    test ah, 0F0h
-    jnz .n
-.g:
     inc byte [st_pnn]
     or ah, ah
     jnz .n
@@ -721,6 +642,10 @@ st_fbl:
 ; Right on, Left back, Esc done (the tutorial and the talk both skip), H
 ; done (the tutorial)
 st_kpg:
+    cmp byte [st_pgk], PGK_TALK ; (a conversation's keys: the engine's)
+    jne .hp
+    jmp st_ktalk
+.hp:
     cmp al, 27
     je st_pend
     cmp al, 0Dh
@@ -768,7 +693,8 @@ st_pend:
     cmp byte [st_pgk], PGK_HELP
     jne .s
     mov byte [es:RRST_RUN + RRRN_INTRO], 2
-    mov al, PGK_STORY
+    call st_tbg                 ; (the backstory: the run's background's)
+    mov al, PGK_TALK
     mov ah, [st_pfrom]
     jmp st_pgo
 .s:
@@ -793,7 +719,7 @@ st_intro:
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .x
     mov al, [es:RRST_RUN + RRRN_INTRO]
-    cmp al, PGK_STORY
+    cmp al, PGK_TALK
     jbe .x
     xor al, al
 .x:

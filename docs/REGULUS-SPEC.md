@@ -4970,7 +4970,8 @@ STN and NAV, the salvage wave, the map). No tick reads them.
 
 **Keys** (for now, plan 10.5; the key rework is coming): SHL's U and V set
 the link's **`RRSL_UTIL`** (bit 0, bit 1; `RRSL_SIZE` 24), which FLT's link
-takes at the end of a tick (`fl_ulink`); B is the spine's `rr_keys` row for
+takes at the end of a tick (`fl_ulink`) - *then `RRSL_TALK` (24, `RRSL_SIZE`
+25, 20.8: a conversation's outcome, FLT's `fl_tlink`)*; B is the spine's `rr_keys` row for
 `RRIN_BURN` (rrtext names it). The HUD's lamps (`RRSX_UTIL`: `MNT`, `JAM`,
 `BRN`, `THS`, `RPV`) and the NOTEs (`MANTLE UP`, `JAMMER ON`, `THEY TURN TO
 FIGHT`, ...) are A4's (`RR_ABI` 79, 13.3.4).
@@ -10813,6 +10814,8 @@ INIT reads nothing it already has: the record at `RRST_SYS` is valid (its
 
 *Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* events 5 `EVT_ROUTE`, 6 `EVT_PSTAT`, 7 `EVT_LAUNCH`, 8 `EVT_POD`, 9 `EVT_PICK` (19.8).
 
+*Amended by 20.8 (`RR_SIMVER` 38):* event 13 `EVT_TALK` (1 byte: 1 ENGAGE, 2 LEAVE) - a conversation's outcome that moves the simulation, through the link's `RRSL_TALK` and FLT's ring (20.9).
+
 Nothing old is kept: the demo recording and the tests' are regenerated.
 
 Built in Wave N2: `rrsim.record`, `parse_rrc` and `play` are the format
@@ -15387,6 +15390,14 @@ the `RRRN_*` of the same values - no STN code changes.
 
 #### 19.13.1 THE ARRIVAL'S PAGES: the tutorial and the backstory talk (as built, Wave H7's screen half, `RR_ABI` 76)
 
+*Amended by 20 (`RR_ABI` 90, built as 85):* the BACKSTORY TALK is a CONVERSATION now -
+talk `STORY<background>` on STN's conversation engine (`rrtalk.inc`,
+`PGK_TALK` 2), its words in the STORY topic's NODE entries, TYPED out, the
+speaker's box beside the text rather than above it (20.4; the band below
+is gone), its rows `rrtalk.page`'s. The arrival, T and the link's
+`RRSL_HOLD` 4 open it as before; Esc still skips it (`esc end`). What
+follows describes the tutorial as built and the talk as it was.
+
 *Amends the row 13 `PAGES` of the table above, which is not built:* the
 pages are a **third screen of STN's two rows** (`st_scr` 2, `ST_PAGES`;
 `apps/regulus/rrstnpg.inc`) - HOLD from the flight and the hold, STATION
@@ -16478,4 +16489,384 @@ that buys a weapon without its first rack.
 **Bytes**: STN +792 (the rows, the instance's rounds, the market's first
 rack; slot M4 37KB); FLT none; the fence, the derive and the pod reader
 the entry's stride.
+
+## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38)
+
+The owner, 2026-12-07: *"Stations and hailing/discussions: When approaching
+a station, they should hail you (for the first docking only, redocks can
+stay 'Enter to dock'). I think we did already have one screen of this before
+(for new game) - that screen, with the text typing out over time as it did
+before, then a choice selection (with support for a discussion 'chain') -
+should be standardized, since we'll have a lot of hails/discussions/
+choices. We'll need to tie outcomes into them as well, which should again be
+as generic as possible so that building any individual discussion is as
+cheap as possible. (starting to get prepared for the 'things to do' in the
+systems)."* And the decisions it serves (REGULUS-PLAN 16.1): civilian
+encounters (a seller, a stranded ship that buys fuel and does not move until
+it does), pirates that hail before attacking and jump away when paid,
+enemy lines belonging to pilots, START meaning *combat engaged*, the fuel
+plan's distress beacon, missions later.
+
+### 20.1 What was there, and what became of it
+
+| was | where | now |
+|---|---|---|
+| the BACKSTORY talk: STORY's `TALK` entries, a page each, the speaker's box, `ENTER:ON ESC:SKIP` - no typing, one fixed option | STN's pages (19.13.1, `rrstnpg.inc`) | the FIRST USER of the engine: talk `STORY0`, five nodes (20.6) |
+| the viewfinder's HAIL: a TEXT-part entry, a TELETYPE (3 characters a frame), the talking portrait, up to four options, an OUTCOME byte (`CLOSE`, `DOCK`, `PAY` - PAY never built) | SCR (17.12, `RRPS_HAIL_*`) | kept for what is not a run (KESTREL's authored hails, a test system); IN A RUN a hail is a conversation (20.7, 20.8) |
+| the dock offer's Enter at a station | NAV/SCR -> mode `DOCK` -> `nv_dstn` -> STATION | the FIRST docking at a station this run opens its hail (20.7); a redock is Enter as before |
+| an interception: the enemy spawns attacking; KRAG's hail raised 1 s later, answered with nothing | NAV, FLT, SCR | by a TABLE RULE some interceptions PARLEY (20.8): the pirate holds off and hails; pay, hand over the hold, or refuse |
+
+The owner's memory of "the text typing out" is the viewfinder's teletype;
+the "screen for new game" is STN's backstory page. The standard is the
+second's PAGE (it is in the view, has the speaker's box and the station's
+words, and STN already holds the text paths) with the first's TYPING.
+
+### 20.2 The model
+
+A **conversation** (a *talk*) is a small graph of **NODES**. A node is one
+page: a **speaker** (a station, a pilot, the player, or nobody: the box and
+the name row), a **text** (paragraphs, TYPED OUT at a fixed rate, Enter
+shows the rest at once), and **one to four CHOICES** (arrows and Enter). A
+node with one unconditional choice is a "continue". A choice is a LABEL, a
+list of **OPS** and the NEXT node (or END). The ops are **CONDITIONS**
+(tested when the node is drawn: one that fails GREYS the choice - grey a
+fact, SPEC.md 47 - and Enter on it puts its REASON in the foot strip) and
+then **ACTIONS** (run in order when the choice is taken). Three actions END
+the talk with an outcome - `dock`, `fight`, `leave` - and END itself goes
+back where the talk was opened.
+
+**A new discussion is DATA ONLY**: a text file under
+`apps/regulus/art/talks/`, compiled by `tools/rrtalk.py` into NODE entries
+of the STORY topic (19.11), which the topic store holds in RAM (19.11.2) -
+no part, no code, no door. The vocabulary of ops is the one table
+`rrtalk.OPS`; a new op is a row there, its reference semantics in
+`rrtalk.cond`/`act`, and its guest code in `rrtalk.inc` (20.5).
+
+### 20.3 The source and the bytes (normative: `tools/rrtalk.py`)
+
+The SOURCE is `rrtalk.py`'s docstring: `talk NAME`, `esc end|last`, `node
+NAME`, `who station|pilot|player|none`, `title`, `text`, `para`,
+`services`, and `choice LABEL [: OP ARGS; ...] -> NODE|END`. Tokens: `{NAME}`
+the speaker's name, `{0}` and `{1}` the opener's two VALUES (V0, V1: a
+demand, a price), and every key name `rrtext.keys()` knows.
+
+**A NODE ENTRY** (STORY topic, kind 1 `RRK_STORY_NODE`, id = the node's
+number, every talk's nodes numbered in file order; the head is every topic
+entry's):
+
+| bytes | what |
+|---|---|
+| db pic, db picid | 3 a portrait, picid its side (0 the player's, 1 the target's); 0 the station's framed placeholder (at the right); 0FFh no box |
+| the TITLE, NUL-ended | the name row; `RRTK_NAME` (01h) alone: the speaker's own name |
+| the SUB, NUL-ended | empty |
+| db n, n paragraphs | each: its text NUL-ended, the NARROW then the WIDE line list (db count, db a line's length each: 19.11.1's form). A paragraph that is `RRTK_SVC` (04h) alone is MADE by the guest: one line an offered service |
+| db choices, bit 7 `RRTK_EEND` | 1..4; bit 7: Esc ENDS the talk (`esc end`), else Esc takes the LAST choice |
+| per choice | the LABEL NUL-ended; OPS: db op, its operand bytes ...; db 0; db next (a node, `RRTK_END` 0FFh) |
+
+Tokens in a stored text are one byte (`RRTK_NAME` 01h, `RRTK_V0` 02h,
+`RRTK_V1` 03h); the HOST WRAP counts each at its widest (8, 5, 5 cells), so
+an expanded line can be shorter than the wrap allowed and never longer.
+
+**The widths** are the talk page's text column (20.4): **25** cells on the
+320-wide cards and **42** on Hercules (the STORY topic's two widths, the
+backstory's 30 and 52 before).
+
+**What a talk costs** (`rrtalk.py --check` prints it): a node is its index
+row (4) + pic, picid (2) + the title + 2 + 1 + per paragraph its text + 3 +
+2 a line (the two lists) + 1 + per choice its label + 3 + its ops (an op 1
+to 3 bytes). Measured on the first three talks: **PIRATE 5 nodes 494 bytes,
+370 of them words; STNHAIL 4 nodes 430, 331 words; STORY0 5 nodes 696, 580
+words** - about **24 bytes of structure a node** beyond its words.
+
+### 20.4 The page (normative: `rrtalk.page`)
+
+In the cockpit's VIEW (the pages' place, 19.13.1): `lo` (CGA, mode 0Dh) 16
+text rows of 32 cells, `herc` 26 of 56.
+
+| row | what |
+|---|---|
+| 0 | ` ` and the TITLE (`AT_LAB`) |
+| 1 | blank |
+| 2 .. | the TEXT's lines in the TEXT COLUMN, a blank row between paragraphs; then a blank and the CHOICES, `> LABEL` on the chosen one (`AT_TTL`), `  LABEL` on the others, a greyed one `A_GREY` |
+| the box | the SPEAKER'S BOX at rows 2 .. 2 + 4 (Hercules 6): 4 x 4 cells (8 x 6), at the LEFT (cells 1-4; Hercules 2-9) for the player, the RIGHT (27-30; 46-53) for a station or a pilot, none for `who none` |
+
+**The text column**: right of a left box (cell 6, Hercules 12), else at the
+indent (1, 2); 25 or 42 cells. So a line never meets the box, and the box
+rows are text rows - the backstory's band (19.13.1: four rows of nothing
+beside the face) is gone. `rrtalk.check` holds every node inside 16 / 26
+rows at its widest (the services paragraph at six lines).
+
+**Drawn once, then typed.** The node's OPEN puts every row as paper and
+the title whole (`st_tput`, no cache: each pixel once), then the box when
+its side changed (19.13.1's `st_pbox`, unchanged); a STEP to the next node
+puts each row over the cells it held (`st_plen`) as paper and the new
+title. Then the TYPING: `RRTK_RATE` (1) character a simulation tick - the
+frame loop's tick counter runs in every mode (6.2), so it is 36.4
+characters a second on every machine and a slow frame catches up several -
+each frame puts ONLY the cells newly revealed (a run from the last one shown
+to the new count, on its line; the next line when one is done). When the
+text is all shown the choices are put, once. Enter while typing shows the
+rest (each line's remainder once); arrows move the choice (two rows put);
+Enter takes it. **No cell is written twice on the visible page** but where
+the last node's text stood under the new paper - once, at a step.
+
+**The foot strip** (the cockpit's, 20 cells): `ENTER:ON  ESC:SKIP` for a
+talk whose Esc ends it, `ARROWS ENTER ESC` otherwise; a greyed choice's
+Enter puts its REASON there (`NOT ENOUGH CREDITS`, `THE HOLD IS EMPTY`,
+`NOT OFFERED HERE`, `NOT NOW` - `rrtalk.REASON`, by condition) until the
+next key.
+
+### 20.5 The ops (normative: `rrtalk.OPS`, `cond`, `act`)
+
+Operands: `v` an amount (dw; 0FFFFh = V0, 0FFFEh = V1, written `$0`, `$1`),
+`f` a talk flag (0..15), `s` a service mask (`RRSS_*`), `b` a byte.
+
+**An op's bytes** are its code (1) and its operands: `v` 2, `f`, `s`, `b`,
+`n`, `item`, `id`, `percent`, `node`, `thing`, `faction`, `delta` 1 each -
+so `ifcr $0` is 3 bytes, `ifcargo` 1, `set 3` 2, `takeitem 5 2` 3. A
+choice's op list ends with db 0. The CONDITIONS are 01h-1Fh and the
+ACTIONS 20h-; the guest tells them apart by that one compare.
+
+| op | code | operands | does | the guest |
+|---|---|---|---|---|
+| `ifcr` | 01h | v | credits >= v | built |
+| `ifcargo` | 02h | - | the hold holds something | built |
+| `ifflag` / `ifnot` | 03h / 04h | f | a talk flag set / clear | built |
+| `ifsvc` | 05h | s | the speaking station offers every bit | built |
+| `ifitem` | 06h | item, n | the hold holds n of item | RESERVED |
+| `ifroom` | 07h | n | n cells free (`HOLD FULL`) | RESERVED |
+| `iffuel` | 08h | n | n lanes of jump fuel | RESERVED (the fuel wave) |
+| `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
+| `takecr` / `givecr` | 20h / 21h | v | credits - v (floor 0) / + v (to 9,999,999) | built |
+| `takecargo` | 22h | - | the hold emptied (to the speaker); an INSTANCE in it (240 + n) frees its ARMOURY entry, its upgrades and ROUNDS going with it (19.18.11: STN's `st_afrm`, `rrship.hold_surrender`) | built |
+| `set` / `clear` | 23h / 24h | f | a talk flag | built |
+| `greet` | 25h | - | the station has greeted you (`RRFS_GREET`) | built |
+| `dock` | 26h | - | GREET, then the STATION screen: ENDS | built |
+| `fight` | 27h | - | the speaker ENGAGES (`EVT_TALK` 1): ENDS | built |
+| `leave` | 28h | - | the speaker jumps away (`EVT_TALK` 2): ENDS | built |
+| `takeitem` / `giveitem` | 29h / 2Ah | item, n | the hold (`ifroom` before a give) | RESERVED |
+| `takefuel` / `givefuel` | 2Bh / 2Ch | n | jump fuel - the distress ship's sale | RESERVED (F2) |
+| `setplace` | 2Dh | - | this station's flag | RESERVED |
+| `note` | 2Eh | id | a note line by id | RESERVED |
+| `repair` | 2Fh | percent | hull | RESERVED |
+| `rep` | 30h | faction, delta | a faction's standing | RESERVED (4b) |
+| `mission` / `mstep` | 31h / 32h | id; id, step | a mission begun / advanced | RESERVED (missions) |
+| `spawn` | 33h | thing | an area thing (a pod) | RESERVED |
+| `branch` | 34h | percent, node | a branch on the RECORDED stream's draw | RESERVED |
+
+`rrtalk.py --check` REFUSES a reserved op in a shipped talk: the reference
+plays it, the guest has no code for it until its wave. `branch` must draw
+from the simulation's own stream as an event (20.9), never `RRSV_RAND`.
+
+**Talk flags** are a word of the RUN block: **`RRRN_TFLAGS`** (228, the first two
+bytes of the reserved `run_hooks` after the fuel wave's `run_stns` 204-227;
+`RRRN_HOOKS` keeps 230-235), saved with the run -
+"you have met him", "you owe them". A per-PLACE flag is the station
+record's spare bit (`RRFS_SPARE`), reserved.
+
+### 20.6 Where it lives, and what opens it
+
+**STN** (slot M4), `apps/regulus/rrtalk.inc` - the engine is a third kind of
+STN's pages (19.13.1: `PGK_TALK`), because the page, the speaker's box, the
+foot strip, the text runs, the topic copy, the station record (`st_srec`:
+the name, the services) and the run block's credits and hold are all
+STN's already; SCR (M3) holds the viewfinder's teletype but none of the
+station's or the hold's code, and a talk is a dialog that pauses as the
+hold does. A module of its own would have duplicated the page path and the
+record. Hails happen in FLIGHT, so the opener is SCR and the talk runs in
+mode `HOLD` (paused, `CKPT`: the cockpit stands, the close is STN's cheap
+close, 19.13) exactly as H's tutorial does.
+
+**THE REQUEST is in STATE** (it outlives a door; 7.4's rule):
+`RRST_PGREQ` 2 (a TALK, `PGK_TALK`; 1 the tutorial as before) and **the TALK BLOCK**,
+`RRST_TALK` (1046, 8 bytes):
+
+| offset | what |
+|---|---|
+| 0 `RRTB_NODE` | db the node to open |
+| 1 `RRTB_SPK` | db the speaker: 0 nobody, 1 a STATION (id its POI), 2 a PILOT (id the pilot) |
+| 2 `RRTB_SID` | db its id |
+| 3 `RRTB_OUT` | db the outcome the talk ended with, for the opener and a host: 0 none, 1 dock, 2 fight, 3 leave (STN writes it at END) |
+| 4 `RRTB_V0`, 6 `RRTB_V1` | dw the two values (`{0}`, `{1}`, `$0`, `$1`) |
+
+**Openers**: STN's arrival (`run_intro` 2: `STORY<background>`) and T at a
+station (from 2: the station); SCR's station hail (20.7) and pirate hail
+(20.8), from 0: the flight. The speaker's NAME is the station record's
+(`st_srec` with the talk block's POI as `RRSL_STN`) or the pilot's
+(`rrtk_pname`, by pilot id); the SERVICES paragraph is the record's.
+
+### 20.7 The station's hail: the first docking
+
+The run's PER-STATION RECORD (`RRRN_STNS`, 204: twelve entries of two bytes,
+the fuel wave's - `rrstnrec.inc`'s `sr_find`/`sr_make`, `rrship.stnrec_*`)
+carries **`RRFS_GREET`** (40h): the station has hailed you. SCR's `nv_dstn`
+(the dock offer's Enter, through mode DOCK, and the old hail's REQUEST
+DOCKING) asks `sr_find` (node, POI): GREETED -> the STATION screen as
+before; not -> `RRST_PGREQ` 2, the talk block (`STNHAIL`, a station, its
+POI) and mode HOLD. The talk's `dock` op marks the station GREETED
+(`sr_make`, `or RRFS_GREET`), sets the link's `RRSL_STN` and `RRSL_HOLD` 2
+and asks mode STATION: the station screen opens (and the arrival's pages
+when owed, 19.13.1) with no flight frame between. JUST PASSING ends the
+talk: back to the flight, not greeted, so the next approach hails again.
+
+**Docking is greeting**: STN's `st_dock` (every STATION screen opened in a
+run) marks its station GREETED too - NEW RUN's home, a CONTINUE's, a dock
+by any route - so the home station does not hail the run that starts there,
+and `rrship.greet` is the reference's (`t_regulus_stn` holds the table after
+each open). C at a GREETED station opens the viewfinder's hail as before
+(17.12); a greeted station raises no hail on arrival (`nv_hupd`).
+
+**As built** (`apps/regulus/rrscrt.inc`, SCR: `nv_tkopen`, `nv_greeted`,
+`nv_tkstn`, `nv_ktalk`; `nv_dstn` and `nv_kcomm` call them; STN's
+`st_tgreet` and `st_dock`): SCR +294 bytes, STN +152 (the greet). Measured
+(`regulus-talk`, MartyPC, the home station's bit cleared): C to the hail's
+first page **186 ms CGA, 357 Hercules, 171 VGA** (887,872 / 1,705,652 /
+814,210 cycles: the mode HOLD, STN's open, the station record, the page).
+
+When the station table is full the oldest entry goes (the fuel wave's
+rule): that station hails again. "First" costs ONE BIT of a table that
+exists for the station's stock - no second table.
+
+### 20.8 The pirate's hail: PARLEY, and START means combat engaged (`RR_SIMVER` 38)
+
+**The rule** (normative `rrnav.parley`): an interception whose spawn is in
+`PARLEY` - a table of ship rows by faction - PARLEYS: NAV sets bit 7 of the
+spawn record's PROFILE byte (`SPAWN_PARLEY` 80h), with no draw of its own
+(the table reads what the interception already drew). **The simulation**
+(`rrsim.take_spawn`, `decide`): a parley spawn's AI is **`AI_HOLD`** (6)
+with `ai_timer` = `PARLEY_T`: it steers at you, slows to a stop inside
+`HOLD_HU` and FIRES NOTHING; its patience counts down in `decide`'s phase,
+and at 0 - or when it is hit (`hit_age` < its `hit_mem`) - it ENGAGES
+(`AI_APPROACH`). **`EVT_TALK`** (13, one byte: 1 engage, 2 leave) is the
+talk's outcome as an EVENT (17.14), so a recording replays it: 1 ends the
+hold (`AI_APPROACH`), 2 sends it away (`AI_FLEE`, `ai_timer` `LEAVE_T`: it
+turns, spools and jumps - `RES_E_ESCAPED`, as a runner's). STN writes the
+link's **`RRSL_TALK`** and FLT's next tick records and applies it (FLT's
+link rule, as `RRSL_UTIL`'s).
+
+**The talk** (`PIRATE`): SCR raises the pirate's hail at contact as
+before; C (in a run, the enemy holding) opens it with V0 = the DEMAND by
+the node's danger tier (`rrnav.DEMAND`). PAY (`ifcr $0; takecr $0`) then
+CLOSE CHANNEL (`leave`); HAND OVER CARGO (greyed `THE HOLD IS EMPTY`
+without, `takecargo` then `leave`; the hold's weight goes to FLT as an
+eject's does, `RRSL_PSTAT`); NO DEAL then WEAPONS FREE (`fight`). Credits
+and the hold are RUN-BLOCK edits (as a purchase is: not events, saved with
+the run); only what moves the simulation is an event.
+
+**START** (13.5.2) is spoken when the fight begins - the parley's END (the
+engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
+
+### 20.9 Determinism: what is an event and what is not
+
+| outcome | how | replays |
+|---|---|---|
+| `fight`, `leave` | `EVT_TALK` through `RRSL_TALK` and FLT's ring | yes: the recording carries it |
+| `takecr`, `givecr`, `takecargo`, flags, `greet` | the RUN block, by STN (as the station's purchases) | the save carries them; a recording's flight does not need them |
+| the hold's weight after `takecargo` | `RRSL_PSTAT` -> `EVT_PSTAT` (19.13) | yes |
+| `dock` | a mode request | (no flight) |
+| `branch` (reserved) | must be an event carrying its draw | - |
+
+### 20.10 The author's guide
+
+1. Write `apps/regulus/art/talks/<subject>.txt` (or add a `talk` to one).
+   Start at the docstring of `tools/rrtalk.py`. Keep a node to what one
+   page holds: `rrtalk.py --check` fails a page past 16 rows (narrow) or 26
+   (Hercules), a label past 23 cells, a node every choice of which can be
+   greyed, a node with no way to END, an unreachable node, and an op the
+   guest has no code for.
+2. `python3 tools/rrtalk.py --show NAME` prints its pages in both forms;
+   `--play NAME 1 2 esc` plays it on the reference.
+3. Open it: from SCR, as `nv_tkopen` does - `RRST_PGREQ` 2 and the talk
+   block, naming the start (`RRTK_<NAME>`, generated in `rrtopic.inc`) and
+   the speaker, V0/V1 for its numbers, then mode HOLD.
+4. Costs: about 24 bytes of structure a node plus its words; a talk of five
+   short nodes is about 500 bytes of the STORY topic (in RAM: the topic
+   store, 19.11.2; on the disk lz4-packed).
+5. A new OP: a row in `rrtalk.OPS` (reserved until the guest has it), its
+   `cond`/`act`, its code in `rrtalk.inc`, and if it moves the simulation
+   an `EVT_TALK` value (20.9).
+6. **What the reserved ops are FOR** (their codes are taken now so that no
+   talk written today has to be recompiled when they land):
+   - **traders and the stranded ship** (REGULUS-PLAN row 22): `ifitem`,
+     `ifroom`, `takeitem`, `giveitem` (an item through `rrship`'s hold and
+     armoury accessors - a weapon is an INSTANCE with its rounds, 19.18.11,
+     never a bare cell write), `iffuel`, `takefuel`, `givefuel` (the
+     distress ship that buys fuel and does not move until it has);
+   - **missions**: `mission`, `mstep`, `note`, `spawn` (a pod to collect),
+     `ifplace`, `setplace` (a station's own once-only bit, `RRFS_SPARE`);
+   - **factions** (Phase 4b): `rep` (a standing moved by a delta);
+   - **repairs and chance**: `repair`, `branch` (the RECORDED stream's
+     draw, an event - 20.9).
+   A talk can name a reserved op in a file the build does not ship (a
+   draft): `--check` refuses it only in a shipped one.
+7. **Hails yield the message line.** A talk runs in mode HOLD - paused,
+   so no missile flies while one is open; the viewfinder's hail that
+   ANNOUNCES it in flight is SCR's (17.12) and a missile warning owns the
+   message line over it while one is true (the tracers wave's rule).
+
+### 20.11 As built: the engine and the backstory (`RR_ABI` 90, built as 85)
+
+**STN** `apps/regulus/rrtalk.inc` (included after `rrstnpg.inc`) and its
+data `build/rrgen/rrtalkd.inc` (generated: the backgrounds' starts, the
+ops' operand lengths, the reasons, the services' and pilots' names):
+`st_topen` (the speaker's name and services, then the node), `st_tdraw`
+(the node found in the window's STORY topic by (1, id), its lines listed -
+`st_tlin`, 24 x (row, length, text) - the rows put over what they held, the
+box when its side changed, the foot, the typing from nothing),
+`st_ttype` (every frame from `st_frame`: the cells due, as runs),
+`st_ktalk`, `st_ttake`, `st_tconds`/`st_tcond`, `st_tact`, `st_tfin`. The
+tutorial keeps `st_pdraw` (its band and box code, the talk's, moved into the
+engine); `st_close`'s foot-strip half is `st_fback`, which a DOCK uses too.
+`RRST_PGREQ` 2 and the talk block are taken in `st_frame` beside the
+tutorial's 1 (`st_tstate`); the backstory's start is `st_tbg`
+(`rrtk_bgtalk` by `run_bg`).
+
+**Bytes**: STN 28,327 -> 30,555 of image (+2,228) and 6,553 -> 6,693 of
+bss (+140: the line list 96, the name 10, the state 34); slot M4 35 -> 37KB
+(derived, rrbudget). The STORY topic 702 -> 1,632 bytes (the three talks,
+14 nodes; the store 5KB unchanged in RR_TOPICS_KB's rounding).
+
+**Measured** (`regulus-arrival`, MartyPC 4.77 MHz, WREN, the backstory):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| a talk's step (Enter: the next node's rows as paper, the box, the foot) | 390,052 cycles, 81.7 ms | 521,975, 109.4 ms | 336,402, 70.5 ms |
+| a TYPING frame (one or two cells put) | 14,039, 2.9 ms | 22,547, 4.7 ms | 14,015, 2.9 ms |
+| the tutorial's page step, for scale | 678,701, 142.2 ms | 532,984, 111.7 ms | 523,858, 109.8 ms |
+
+`regulus-arrival` holds each typed node: every `st_tput` from the key until
+the text and the choices are out laid on a canvas of the view's text rows,
+equal to `rrtalk.page` row for row (the box's cells aside), and every row's
+end on the card (`st_plen`) equal to its length.
+
+### 20.12 As built: the parley, and the merge with the rounds (`RR_ABI` 90, `RR_SIMVER` 38)
+
+**The parley** (20.8): NAV's `nv_t_jump` ORs `SPAWN_PARLEY` into the spawn
+record from `NV_PARFAC`/`NV_PARROWS` (generated from `rrnav.PARLEY`; about
+17 bytes); FLT's `fl_tspawn` takes it to `FAI_HOLD` and leaves the fight
+uncounted, `fd_hold` (45 bytes) holds and counts down, `fl_tlink` /
+`fl_talk` (79) record and apply `EVT_TALK`, the recall skips a hold - FLT
+about +150; SCR's `nv_tkpir` and the demand table (`nv_demand`, 16) +81.
+The fight count (`RRST_FIGHTS`) moves at the ENGAGE, so VID's START line
+(13.5.2's comms, which watch the count) is spoken when combat is engaged.
+
+**The merge with SELL and REMOVE** (19.18.11): the ARMOURY entry is 5 bytes,
+so `takecargo` frees an instance's entry through STN's own `st_afrm`
+rather than a write of its own, and the reference is
+`rrship.hold_surrender`. `RRRN_TFLAGS` stays at 228; the hooks 230-235;
+the armoury 236-275; `RRRN_NODES` 276.
+
+**Bytes** (this tree): STN 32,630 of image (the talk engine's +2,228 of
+20.11 inside it); the STORY topic 1,632 of the topic store's 5,541 bytes
+in four topics (rrbudget's 6KB claim; its WATCH at 12KB); the groups
+(rrbudget): the data 20,059 bytes packed, headroom 44,454; the flight half
+49,975, headroom 14,538; the shell half 49,141, headroom 15,372;
+`REGULUS.O88` 199,959 bytes packed.
+
+**Measured** (`regulus-talk`, MartyPC 4.77 MHz): C to the station hail's
+first typed frame **185.3 ms CGA, 354.8 Hercules, 164.4 VGA** (884,624 /
+1,693,548 / 784,610 cycles); the pirate's PAY and NO DEAL held on all three
+adapters - the demand by tier, the greyed choices equal to `rrtalk.page`,
+PAY's credits less V0 and the raider gone (`leave`), NO DEAL's engage and
+one fight counted.
 

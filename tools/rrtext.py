@@ -116,7 +116,7 @@ TOPICDIR = os.path.join(ROOT, "apps", "regulus", "art", "topics")
 SPINE = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
 TOPIC_MAGIC = b"RRK\x01"
 TOPIC_HEAD = 12
-TOPICS = {"TUTOR": (1, ["PAGE"]), "STORY": (2, ["TALK"]),          # id, kinds
+TOPICS = {"TUTOR": (1, ["PAGE"]), "STORY": (2, ["NODE"]),  # NODE: rrtalk.py's          # id, kinds
           "SHIPS": (3, ["STORE", "CLASS", "PILOT", "PERKS", "SEED"]),
           "STATION": (4, ["GREET", "STUB"])}
 TOPIC_ORDER = sorted(TOPICS, key=lambda t: TOPICS[t][0])           # the parts'
@@ -269,13 +269,20 @@ def load_topic(name):
             bad("no key %r" % key)
     if t["widths"] is None:
         raise SystemExit("%s: no width line" % path)
+    if name == "STORY":                 # THE CONVERSATIONS (REGULUS-SPEC 20):
+        import rrtalk                   # every NODE, out of art/talks/, wrapped
+        if t["widths"] != rrtalk.WIDTHS:    # to the talk page's text column
+            raise SystemExit("%s: width %d %d (the talk page's column)" % ((path,) + rrtalk.WIDTHS))
+        t["entries"] += rrtalk.entries()
     for e in t["entries"]:
-        if not e["title"]:
+        if not e["title"] and "raw" not in e:
             raise SystemExit("%s: entry %s %d has no title" % (path, e["kname"], e["id"]))
     return t
 
 
 def topic_entry(e, widths):
+    if "raw" in e:                      # (a conversation's NODE: rrtalk's)
+        return e["raw"]
     b = bytearray([e["pic"], e["picid"]]) + e["title"].encode() + b"\0" + e["sub"].encode() + b"\0"
     b.append(len(e["paras"]))
     for p in e["paras"]:
@@ -335,6 +342,13 @@ def unpack_topic(b):
                 at += 1 + cnt
             paras.append((text, forms[0], forms[1]))
         opts = []
+        if tid == TOPICS["STORY"][0]:   # a NODE's choices: rrtalk.read_node's
+            import rrtalk
+            nd = rrtalk.read_node(b, off)
+            opts = [(lab.decode("latin-1"), nxt) for lab, _, nxt in nd["choices"]]
+            ents[(kind, i)] = dict(pic=pic, picid=picid, title=title, sub=sub, paras=paras,
+                                   opts=opts, node=nd)
+            continue
         while b[at]:
             lab, at2 = z(at + 1)
             opts.append((lab, b[at2]))
@@ -387,6 +401,9 @@ def emit_topics(outdir):
         sizes.append(len(b))
     L.append("RRK_STORE equ %d" % at)
     L += ["RRK_O_%s equ %d" % (k, i) for i, k in enumerate(TOPIC_OUTCOMES)]
+    import rrtalk                                        # THE CONVERSATIONS'
+    L += rrtalk.emit_inc()                               # (REGULUS-SPEC 20)
+    open(os.path.join(outdir, "rrtalkd.inc"), "w").write("\n".join(rrtalk.emit_data()) + "\n")
     L.append("RRK_NRL equ %d" % NR_LINES)
     open(os.path.join(outdir, "rrtopic.inc"), "w").write("\n".join(L) + "\n")
     return sizes
@@ -411,6 +428,8 @@ def topic_selfcheck():
         u = unpack_topic(b)
         assert u["id"] == TOPICS[name][0] and u["widths"] == t["widths"]
         for e in t["entries"]:
+            if "raw" in e:                             # (rrtalk --check's)
+                continue
             g = u["entries"][(e["kind"], e["id"])]
             assert g["title"] == e["title"] and g["sub"] == e["sub"], (name, e["kname"], e["id"])
             assert [p[0] for p in g["paras"]] == e["paras"]
@@ -421,6 +440,9 @@ def topic_selfcheck():
                     assert " ".join(x for x in p[f]) == p[0], (name, e["id"])
         bt = b.decode("latin-1")
         assert "{" not in bt, name
+        if name == "STORY":
+            import rrtalk
+            rrtalk.check(quiet=True)
         total += len(b)
     import rrship
     ships = unpack_topic(topic_bytes("SHIPS"))["entries"]
@@ -429,8 +451,9 @@ def topic_selfcheck():
     assert (3, 0) in ships and (1, 0) in ships and (4, 0) in ships and (5, 0) in ships
     tut = unpack_topic(topic_bytes("TUTOR"))["entries"]
     assert sorted(tut) == [(1, i) for i in range(6)], "six tutorial pages (H-S24's five and STATIONS, H7)"
+    import rrtalk
     for bg in range(rrship.BG_N):                     # every background talks
-        assert (1, bg << 4) in unpack_topic(topic_bytes("STORY"))["entries"]
+        assert (1, rrtalk.START("STORY%d" % bg)) in unpack_topic(topic_bytes("STORY"))["entries"]
         assert (3, bg) in ships
     assert K["THRUST"] == "A AND Z" and K["FIRE2"] == "CTRL OR X"
     sh = unpack_topic(topic_bytes("SHIPS"))                # the NEW RUN pages'

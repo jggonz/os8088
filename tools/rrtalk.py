@@ -1,0 +1,823 @@
+#!/usr/bin/env python3
+"""rrtalk.py - Regulus Run's CONVERSATIONS (REGULUS-SPEC 20): hails,
+discussions, choices and outcomes, written as plain text under
+apps/regulus/art/talks/*.txt and compiled into NODE entries of the STORY
+topic (rrtext.py packs them; the topic store holds them in RAM, 19.11.2).
+STN's engine (apps/regulus/rrtalk.inc) plays them; play() here is the
+NORMATIVE reference the guest is held exact to. Standard library only.
+
+    python3 tools/rrtalk.py --check          every graph walked: no dead end,
+                                             every op the guest's, every text
+                                             fits both pages; the byte costs
+    python3 tools/rrtalk.py --show NAME      a conversation's pages, both forms
+    python3 tools/rrtalk.py --play NAME K..  play it: K a choice (1-4) or esc
+    python3 tools/rrtalk.py --selfcheck      the format's own laws, red arms
+
+THE SOURCE (one or more conversations a file; '#' starts a comment line):
+
+    talk NAME                 a conversation; its first node is its START
+    esc end|last              Esc ends the talk at once (end: the backstory's
+                              SKIP), or takes the node's LAST choice (last,
+                              the default: the decline a hail ends with)
+    node NAME                 a node: one page
+    who station|pilot|player|none   the speaker: its portrait box (a station
+                              a framed placeholder at the right, a pilot the
+                              target portrait at the right, the player the own
+                              portrait at the left, none no box) and its name
+    title TEXT                the name row; default {NAME}, the speaker's
+                              own (the station record's, the pilot's)
+    text WORDS ...            the paragraph (lines join with a space)
+    para                      a new paragraph
+    services                  a paragraph the guest makes: the station's
+                              offered services, one a line
+    choice LABEL [: OP ARGS; OP ARGS ...] -> NODE|END
+                              up to four; LABEL <= 23 cells. The OPs run in
+                              order when it is taken: CONDITIONS first (any
+                              that fails GREYS the choice and Enter on it
+                              says why), then ACTIONS. A node with one
+                              unconditional choice is a "continue".
+
+    Tokens in a text or a label: {NAME} the speaker's name (8 cells), {0}
+    and {1} the opener's two values (V0, V1: an amount, decimal, 5 cells).
+    Key names ({THRUST} ...) are rrtext.keys()'.
+
+THE BYTES (a NODE entry of the STORY topic, kind RRK_STORY_NODE, id the
+node's number; the head is every topic entry's, 19.11.1):
+
+    db pic, db picid          3 a portrait (picid its side: 0 own, 1 the
+                              target's); 0 the station's placeholder; 0FFh none
+    the TITLE, NUL-ended      T_NAME (01h) alone: the speaker's name
+    the SUB, NUL-ended        (empty)
+    db paragraphs, each: the text NUL-ended, the narrow and the wide line
+       lists (rrtext's). A paragraph that is T_SVC (04h) alone is made by
+       the guest (one line a service offered)
+    db n | E_END (80h: esc end) n = 1..4 choices, each:
+       the LABEL, NUL-ended
+       OPs: db op, its operand bytes (OPS[op]) ...; db 0
+       db next: a node, or END (0FFh)
+
+    Tokens in a stored text: T_NAME 01h, T_V0 02h, T_V1 03h (the wrap counts
+    each at its widest: 8, 5, 5 cells, so a line never overflows).
+
+A node costs 4 (its index row) + 2 + the title + 2 + 1 + per paragraph
+(the text + 3 + 2 a line) + 1 + per choice (the label + 3 + its ops); see
+--check's table. The op table below is THE vocabulary: a new discussion is
+data only.
+"""
+import argparse
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+TALKDIR = os.path.join(ROOT, "apps", "regulus", "art", "talks")
+END = 0xFF
+E_END = 0x80            # the choice count byte: Esc ends the talk
+MAXCH = 4
+T_NAME, T_V0, T_V1, T_SVC = 1, 2, 3, 4
+TOKW = {T_NAME: 8, T_V0: 5, T_V1: 5}            # each token's widest
+TOKSRC = {"{NAME}": T_NAME, "{0}": T_V0, "{1}": T_V1}
+V_V0, V_V1 = 0xFFFF, 0xFFFE                     # an amount operand naming V0/V1
+PIC_NONE, PIC_STN, PIC_FACE = 0xFF, 0, 3
+WHO = {"station": (PIC_STN, 0), "pilot": (PIC_FACE, 1), "player": (PIC_FACE, 0),
+       "none": (PIC_NONE, 0)}
+NFLAGS = 16             # the run's talk flags (RRRN_TFLAGS, a word)
+CR_MAX = 9999999
+RATE = 1                # the typing: characters a simulation tick (36.4 Hz:
+                        # the frame loop's tick counter runs in every mode)
+
+# THE OPS: name -> (code, operand kinds, guest?). Operand kinds: 'v' an
+# amount (dw; $0/$1 the opener's V0/V1), 'b' a byte, 'f' a flag (0..15),
+# 's' a service mask (RRSS_* bits). CONDITIONS are 01h..1Fh, ACTIONS 20h..
+# 'guest' False: RESERVED - the reference plays it, the guest has no code
+# yet, and --check refuses it in a shipped talk.
+OPS = {
+    # conditions
+    "ifcr":     (0x01, "v", True),      # the run's credits >= v
+    "ifcargo":  (0x02, "", True),       # something in the hold
+    "ifflag":   (0x03, "f", True),      # a talk flag set
+    "ifnot":    (0x04, "f", True),      # ...clear
+    "ifsvc":    (0x05, "s", True),      # the speaking station offers every bit
+    "ifitem":   (0x06, "bb", False),    # the hold has n of item (reserved)
+    "ifroom":   (0x07, "b", False),     # n hold cells free (reserved)
+    "iffuel":   (0x08, "b", False),     # n jumps of fuel (reserved: the fuel wave)
+    "ifplace":  (0x09, "", False),      # this place's flag (reserved: the station
+                                        # record's RRFS_SPARE)
+    # actions
+    "takecr":   (0x20, "v", True),      # credits - v (floor 0)
+    "givecr":   (0x21, "v", True),      # credits + v (to CR_MAX)
+    "takecargo": (0x22, "", True),      # the hold emptied (to the speaker)
+    "set":      (0x23, "f", True),      # a talk flag set
+    "clear":    (0x24, "f", True),      # ...cleared
+    "greet":    (0x25, "", True),       # the station has greeted you (its
+                                        # record's RRFS_GREET): no hail again
+    "dock":     (0x26, "", True),       # GREET, then the station screen; ends
+    "fight":    (0x27, "", True),       # the speaker engages (EVT_TALK 1); ends
+    "leave":    (0x28, "", True),       # the speaker jumps away (EVT_TALK 2); ends
+    "takeitem": (0x29, "bb", False),    # reserved: item, n out of the hold
+    "giveitem": (0x2A, "bb", False),    # reserved: (ifroom first: HOLD FULL)
+    "takefuel": (0x2B, "b", False),     # reserved: the fuel wave's
+    "givefuel": (0x2C, "b", False),
+    "setplace": (0x2D, "", False),      # reserved: this place's flag
+    "note":     (0x2E, "b", False),     # reserved: a note line by id
+    "repair":   (0x2F, "b", False),     # reserved: hull, percent
+    "rep":      (0x30, "bb", False),    # reserved: faction, signed delta
+    "mission":  (0x31, "b", False),     # reserved: a mission begun
+    "mstep":    (0x32, "bb", False),    # reserved: mission, step
+    "spawn":    (0x33, "b", False),     # reserved: a thing (a pod) by id
+    "branch":   (0x34, "bb", False),    # reserved: percent, node (the recorded
+                                        # stream's draw, never RRSV_RAND)
+}
+BYCODE = {c: (n, k, g) for n, (c, k, g) in OPS.items()}
+ENDS = ("dock", "fight", "leave")       # an action that ends the talk
+REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "THE HOLD IS EMPTY",
+          "ifflag": "NOT NOW", "ifnot": "NOT NOW", "ifsvc": "NOT OFFERED HERE",
+          "ifitem": "YOU HAVE NONE", "ifroom": "HOLD FULL",
+          "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE"}
+REASONS = sorted(set(REASON.values()))
+# the services' names, by RRSS_* bit (the SVC paragraph's lines)
+SVC_NAMES = ((1, "REPAIRS"), (2, "MUNITIONS"), (4, "SUBSPACE FUEL"),
+             (8, "JUMP FUEL"), (16, "OUTFITTING"), (32, "MARKET"))
+SVC_ALL = 63
+PILOTS = ("KRAG",)      # the pilots' names by id 1.. (rrsim.PILOT_*, 13.5.2)
+
+# THE PAGE (NORMATIVE for rrtalk.inc's st_tdraw): the view's text rows and
+# cells (rrship's PAGE_ROWS, VIEW_TEXT), the indent, the speaker's box
+FORMS = {"lo": dict(rows=16, cells=32, ind=1, bw=4, bh=4),
+         "herc": dict(rows=26, cells=56, ind=2, bw=8, bh=6)}
+TOP = 2                 # the first text row (row 0 the name, row 1 blank)
+
+
+def text_width(form):
+    f = FORMS[form]
+    return f["cells"] - 3 * f["ind"] - f["bw"]
+
+
+WIDTHS = (text_width("lo"), text_width("herc"))     # (25, 42): the topic's
+MAXLAB = WIDTHS[0] - 2                              # "> " and the label
+
+
+def column(form, side):
+    """the text column's first cell: past the box on the left (side 0),
+    the indent with the box on the right"""
+    f = FORMS[form]
+    return f["ind"] + f["bw"] + f["ind"] if side == 0 else f["ind"]
+
+
+def box_cells(form, side):
+    f = FORMS[form]
+    x = f["ind"] if side == 0 else f["cells"] - f["ind"] - f["bw"]
+    return x, x + f["bw"]
+
+
+# --- the source --------------------------------------------------------------
+
+def tokens(s, where):
+    """source text -> stored bytes (the tokens as their bytes)"""
+    import rrtext as T
+    for k, v in T.keys().items():
+        s = s.replace("{%s}" % k, v)
+    out = bytearray()
+    i = 0
+    while i < len(s):
+        for src, b in TOKSRC.items():
+            if s.startswith(src, i):
+                out.append(b)
+                i += len(src)
+                break
+        else:
+            c = s[i]
+            if not 32 <= ord(c) < 96 or c in "{}":
+                raise SystemExit("%s: a character with no glyph, or an unknown token: %r" % (where, s))
+            out.append(ord(c))
+            i += 1
+    return bytes(out)
+
+
+def shown(b):
+    """stored bytes -> the cells the wrap counts (each token at its widest)"""
+    return "".join("#" * TOKW[c] if c in TOKW else chr(c) for c in b)
+
+
+def wrap(b, width):
+    """THE WRAP of a stored text: rrtext.wrap over the shown form, mapped back
+    to stored bytes (a token is one byte and TOKW cells)"""
+    import rrtext as T
+    lens_shown = T.wrap(shown(b), width)
+    out, pos = [], 0
+    for k in lens_shown:                # walk the shown cells back to bytes
+        n, cells = 0, 0
+        while cells < k:
+            c = b[pos + n]
+            cells += TOKW.get(c, 1)
+            n += 1
+        assert cells == k, "a token split by the wrap"
+        out.append(n)
+        pos += n
+        if pos < len(b) and b[pos] == 32:
+            pos += 1
+    return out
+
+
+def parse_ops(s, where):
+    ops = []
+    for part in [p.strip() for p in s.split(";") if p.strip()]:
+        w = part.split()
+        name = w[0].lower()
+        if name not in OPS:
+            raise SystemExit("%s: no op %r (%s)" % (where, name, ", ".join(sorted(OPS))))
+        code, kinds, _ = OPS[name]
+        args = w[1:]
+        if len(args) != len(kinds):
+            raise SystemExit("%s: %s takes %d operand(s)" % (where, name, len(kinds)))
+        vals = []
+        for k, a in zip(kinds, args):
+            if k == "v":
+                v = {"$0": V_V0, "$1": V_V1}.get(a)
+                if v is None:
+                    v = int(a)
+                    if not 0 <= v < V_V1:
+                        raise SystemExit("%s: an amount is 0..65533 or $0, $1" % where)
+            else:
+                v = int(a, 0)
+                lim = {"f": NFLAGS, "s": SVC_ALL + 1, "b": 256}[k]
+                if not 0 <= v < lim:
+                    raise SystemExit("%s: %s's operand past %d" % (where, name, lim - 1))
+            vals.append(v)
+        ops.append((name, vals))
+    conds = [i for i, (n, _) in enumerate(ops) if OPS[n][0] < 0x20]
+    if conds and max(conds) >= len(conds):
+        raise SystemExit("%s: the conditions come first" % where)
+    return ops
+
+
+def load(path=None):
+    """-> [talk dict(name, esc, nodes [dict(name, who, title, paras, choices)])]
+    in file order (the files sorted)"""
+    files = [path] if path else sorted(os.path.join(TALKDIR, f) for f in os.listdir(TALKDIR)
+                                       if f.endswith(".txt"))
+    talks = []
+    for fn in files:
+        cur = node = None
+        for n, raw in enumerate(open(fn), 1):
+            line = raw.rstrip("\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            key, _, val = line.partition(" ")
+            val = val.strip()
+            where = "%s:%d" % (os.path.relpath(fn, ROOT), n)
+            if key == "talk":
+                cur = dict(name=val, esc="last", nodes=[], where=where)
+                if any(t["name"] == val for t in talks):
+                    raise SystemExit("%s: talk %s twice" % (where, val))
+                talks.append(cur)
+                node = None
+                continue
+            if cur is None:
+                raise SystemExit("%s: a key before any talk" % where)
+            if key == "esc":
+                if val not in ("end", "last"):
+                    raise SystemExit("%s: esc end|last" % where)
+                cur["esc"] = val
+            elif key == "node":
+                node = dict(name=val, who="station", title=None, paras=[b""], choices=[],
+                            where=where)
+                if any(x["name"] == val for x in cur["nodes"]) or val == "END":
+                    raise SystemExit("%s: node %s twice (or END)" % (where, val))
+                cur["nodes"].append(node)
+            elif node is None:
+                raise SystemExit("%s: %s outside a node" % (where, key))
+            elif key == "who":
+                if val not in WHO:
+                    raise SystemExit("%s: who %s" % (where, "|".join(WHO)))
+                node["who"] = val
+            elif key == "title":
+                node["title"] = tokens(val, where)
+                if len(shown(node["title"])) > WIDTHS[0] + 5:
+                    raise SystemExit("%s: a title past %d cells" % (where, WIDTHS[0] + 5))
+            elif key == "text":
+                t = tokens(val, where)
+                p = node["paras"][-1]
+                if p == bytes([T_SVC]):
+                    raise SystemExit("%s: text after services: para first" % where)
+                node["paras"][-1] = (p + b" " + t).strip() if p else t
+            elif key == "para":
+                node["paras"].append(b"")
+            elif key == "services":
+                if node["paras"][-1]:
+                    node["paras"].append(b"")
+                node["paras"][-1] = bytes([T_SVC])
+            elif key == "choice":
+                m = re.match(r"(.*?)\s*(?::\s*(.*?))?\s*->\s*(\S+)\s*$", val)
+                if not m:
+                    raise SystemExit("%s: choice LABEL [: OPS] -> NODE|END" % where)
+                lab = tokens(m.group(1), where)
+                if not lab or len(shown(lab)) > MAXLAB:
+                    raise SystemExit("%s: a label is 1..%d cells" % (where, MAXLAB))
+                node["choices"].append(dict(label=lab, ops=parse_ops(m.group(2) or "", where),
+                                            to=m.group(3)))
+                if len(node["choices"]) > MAXCH:
+                    raise SystemExit("%s: more than %d choices" % (where, MAXCH))
+            else:
+                raise SystemExit("%s: no key %r" % (where, key))
+    return talks
+
+
+def number(talks):
+    """the node numbers: every talk's nodes in order, from 0 -> {(talk, node): id}"""
+    ids, k = {}, 0
+    for t in talks:
+        for nd in t["nodes"]:
+            ids[(t["name"], nd["name"])] = k
+            k += 1
+    if k > END:
+        raise SystemExit("rrtalk: %d nodes, over %d" % (k, END))
+    return ids
+
+
+def node_bytes(t, nd, ids, widths=WIDTHS):
+    """THE ENTRY: the topic head (pic, picid, title, sub, paragraphs) and the
+    choices"""
+    pic, picid = WHO[nd["who"]]
+    title = nd["title"] if nd["title"] is not None else (
+        bytes([T_NAME]) if nd["who"] in ("station", "pilot") else b"")
+    b = bytearray([pic, picid]) + title + b"\0" + b"\0"
+    paras = [p for p in nd["paras"] if p] or [b""]
+    b.append(len(paras))
+    for p in paras:
+        b += p + b"\0"
+        for w in widths:
+            ls = [1] if p == bytes([T_SVC]) else wrap(p, w)
+            b.append(len(ls))
+            b += bytes(ls)
+    b.append(len(nd["choices"]) | (E_END if t["esc"] == "end" else 0))
+    for c in nd["choices"]:
+        b += c["label"] + b"\0"
+        for name, vals in c["ops"]:
+            code, kinds, _ = OPS[name]
+            b.append(code)
+            for k, v in zip(kinds, vals):
+                b += bytes([v & 255, v >> 8]) if k == "v" else bytes([v])
+        b.append(0)
+        b.append(END if c["to"] == "END" else ids[(t["name"], c["to"])])
+    return bytes(b)
+
+
+def entries(talks=None):
+    """the STORY topic's NODE entries, for rrtext.pack_topic: dict(kind, id,
+    raw) - raw the entry's whole bytes"""
+    talks = talks if talks is not None else load()
+    ids = number(talks)
+    return [dict(kind=1, kname="NODE", id=ids[(t["name"], nd["name"])],
+                 raw=node_bytes(t, nd, ids), title="", sub="", paras=[], opts=[])
+            for t in talks for nd in t["nodes"]]
+
+
+# --- the reader: the guest's walk -------------------------------------------
+
+def read_node(b, off):
+    """an entry's bytes at off -> dict(pic, picid, title, paras [(text,
+    narrow, wide)], esc_end, choices [(label, [(op, [vals])], next)])"""
+    def z(at):
+        e = b.index(0, at)
+        return bytes(b[at:e]), e + 1
+    pic, picid = b[off], b[off + 1]
+    title, at = z(off + 2)
+    _, at = z(at)
+    paras = []
+    npara = b[at]
+    at += 1
+    for _ in range(npara):
+        text, at = z(at)
+        forms = []
+        for _w in (0, 1):
+            cnt = b[at]
+            forms.append(list(b[at + 1:at + 1 + cnt]))
+            at += 1 + cnt
+        paras.append((text, forms[0], forms[1]))
+    nb = b[at]
+    at += 1
+    chs = []
+    for _ in range(nb & 0x7F):
+        lab, at = z(at)
+        ops = []
+        while b[at]:
+            name, kinds, _ = BYCODE[b[at]]
+            at += 1
+            vals = []
+            for k in kinds:
+                if k == "v":
+                    vals.append(b[at] | b[at + 1] << 8)
+                    at += 2
+                else:
+                    vals.append(b[at])
+                    at += 1
+            ops.append((name, vals))
+        at += 1
+        chs.append((lab, ops, b[at]))
+        at += 1
+    return dict(pic=pic, picid=picid, title=title, paras=paras, esc_end=bool(nb & E_END),
+                choices=chs, size=at - off)
+
+
+def topic_nodes():
+    """the PACKED STORY topic's nodes, as the guest finds them: {id: node}"""
+    import struct
+    import rrtext as T
+    b = T.topic_bytes("STORY")
+    n = b[6]
+    out = {}
+    for k in range(n):
+        kind, i, off = struct.unpack_from("<BBH", b, T.TOPIC_HEAD + 4 * k)
+        if kind == 1:
+            out[i] = read_node(b, off)
+    return out
+
+
+# --- THE PLAYER (NORMATIVE) ---------------------------------------------------
+
+def ctx_new(**kw):
+    c = dict(credits=0, hold=[], flags=0, svc_not=0, greeted=False, v=[0, 0],
+             name="KESTREL", outcome=None)
+    c.update(kw)
+    return c
+
+
+def amount(c, v):
+    return c["v"][0] if v == V_V0 else c["v"][1] if v == V_V1 else v
+
+
+def cond(c, name, vals):
+    """a CONDITION -> True (passes)"""
+    if name == "ifcr":
+        return c["credits"] >= amount(c, vals[0])
+    if name == "ifcargo":
+        return any(n for _, n in c["hold"])
+    if name == "ifflag":
+        return bool(c["flags"] >> vals[0] & 1)
+    if name == "ifnot":
+        return not c["flags"] >> vals[0] & 1
+    if name == "ifsvc":
+        return not c["svc_not"] & vals[0]
+    if name == "ifitem":
+        return sum(n for i, n in c["hold"] if i == vals[0]) >= vals[1]
+    if name == "ifroom":
+        return 32 - sum(1 for _, n in c["hold"] if n) >= vals[0]
+    if name == "iffuel":
+        return c.get("jfuel", 0) >= vals[0]
+    if name == "ifplace":
+        return c.get("place", False)
+    raise AssertionError(name)
+
+
+def act(c, name, vals):
+    if name == "takecr":
+        c["credits"] = max(0, c["credits"] - amount(c, vals[0]))
+    elif name == "givecr":
+        c["credits"] = min(CR_MAX, c["credits"] + amount(c, vals[0]))
+    elif name == "takecargo":                # (through rrship: an instance's
+        if "arm" in c:                      # armoury entry goes with it)
+            import rrship
+            c["hold"], c["arm"] = rrship.hold_surrender(c["hold"], c["arm"])
+        else:
+            c["hold"] = []
+    elif name == "set":
+        c["flags"] |= 1 << vals[0]
+    elif name == "clear":
+        c["flags"] &= ~(1 << vals[0])
+    elif name == "greet":
+        c["greeted"] = True
+    elif name in ENDS:
+        if name == "dock":
+            c["greeted"] = True
+        c["outcome"] = name
+    else:                               # the reserved: the reference's own
+        c.setdefault("reserved", []).append((name, vals))
+
+
+def greyed(c, ch):
+    """a choice's first failing condition's reason, or None"""
+    for name, vals in ch[1]:
+        if OPS[name][0] < 0x20 and not cond(c, name, vals):
+            return REASON[name]
+    return None
+
+
+def play(start, keys, ctx=None, nodes=None):
+    """THE REFERENCE: from node `start`, keys - each 1..4 (a choice) or 'esc'.
+    A greyed choice taken is refused (its reason in the trace, the node
+    stays). -> (ctx, trace [('node', id) | ('grey', k, reason) | ('take', k)
+    | ('end', outcome)])"""
+    nodes = nodes if nodes is not None else topic_nodes()
+    c = ctx if ctx is not None else ctx_new()
+    trace = [("node", start)]
+    cur = start
+    for key in keys:
+        nd = nodes[cur]
+        if key == "esc":
+            if nd["esc_end"]:
+                trace.append(("end", None))
+                return c, trace
+            key = len(nd["choices"])
+        ch = nd["choices"][key - 1]
+        why = greyed(c, ch)
+        if why:
+            trace.append(("grey", key, why))
+            continue
+        trace.append(("take", key))
+        for name, vals in ch[1]:
+            if OPS[name][0] >= 0x20:
+                act(c, name, vals)
+        if c["outcome"] or ch[2] == END:
+            trace.append(("end", c["outcome"]))
+            return c, trace
+        cur = ch[2]
+        trace.append(("node", cur))
+    return c, trace
+
+
+def expand(b, c):
+    """a stored line -> the cells the guest puts"""
+    out = ""
+    for x in b:
+        if x == T_NAME:
+            out += c["name"][:8]
+        elif x in (T_V0, T_V1):
+            out += str(c["v"][x - T_V0])
+        else:
+            out += chr(x)
+    return out
+
+
+def page(nd, form, c, sel=0):
+    """THE PAGE (NORMATIVE, rrtalk.inc's st_tdraw): -> (rows, side, lines)
+    rows: the view's text rows as the card shows them (trailing blanks
+    dropped; the box's cells left blank); side: the box's (0 left, 1 right,
+    None no box); lines: [(row, column, text)] the body lines in typing order
+    (the choices after them are not typed)"""
+    f = FORMS[form]
+    side = None if nd["pic"] == PIC_NONE else (0 if nd["pic"] == PIC_FACE and nd["picid"] == 0 else 1)
+    x0 = column(form, side if side is not None else 1)
+    rows = [""] * f["rows"]
+    rows[0] = (" " + expand(nd["title"], c))[:f["cells"]]
+    lines = []
+    r = TOP
+    for k, (text, nl, wl) in enumerate(nd["paras"]):
+        if k:
+            r += 1
+        if text == bytes([T_SVC]):
+            for bit, nm in SVC_NAMES:
+                if not c["svc_not"] & bit:
+                    lines.append((r, x0, nm))
+                    r += 1
+            continue
+        pos = 0
+        for n in (wl if form == "herc" else nl):
+            lines.append((r, x0, expand(text[pos:pos + n], c)))
+            pos += n
+            if pos < len(text) and text[pos] == 32:
+                pos += 1
+            r += 1
+    r += 1
+    chs = []
+    for k, ch in enumerate(nd["choices"]):
+        mark = "> " if k == sel else "  "
+        chs.append((r, x0, mark + expand(ch[0], c), greyed(c, ch)))
+        r += 1
+    for row, x, t in lines + [(a, b, t) for a, b, t, _ in chs]:
+        if row < f["rows"]:
+            rows[row] = (rows[row].ljust(x) + t).rstrip()
+    return rows, side, lines, chs
+
+
+def rows_needed(nd, form):
+    """the rows a node takes at its widest: (last row + 1)"""
+    n = TOP
+    for k, (text, nl, wl) in enumerate(nd["paras"]):
+        n += (1 if k else 0) + (len(SVC_NAMES) if text == bytes([T_SVC]) else
+                               len(wl if form == "herc" else nl))
+    return n + 1 + len(nd["choices"])
+
+
+# --- the checks --------------------------------------------------------------
+
+def check(talks=None, quiet=False):
+    """every graph walked: every node reachable from its talk's start, every
+    target a node, a way to END from every node, at least one unconditional
+    choice a node (no dead end), every op the guest's, every page inside
+    both forms' rows, every line inside its width -> the bytes table"""
+    talks = talks if talks is not None else load()
+    ids = number(talks)
+    bad = []
+    rep = []
+    for t in talks:
+        names = {nd["name"]: nd for nd in t["nodes"]}
+        if not t["nodes"]:
+            bad.append("%s: no nodes" % t["name"])
+            continue
+        for nd in t["nodes"]:
+            if not nd["choices"]:
+                bad.append("%s.%s: no choice (a dead end)" % (t["name"], nd["name"]))
+            if not any(all(OPS[n][0] >= 0x20 for n, _ in c["ops"]) for c in nd["choices"]):
+                bad.append("%s.%s: every choice has a condition (a dead end when all fail)"
+                           % (t["name"], nd["name"]))
+            for c in nd["choices"]:
+                if c["to"] != "END" and c["to"] not in names:
+                    bad.append("%s.%s: -> %s, no such node" % (t["name"], nd["name"], c["to"]))
+                for n, _ in c["ops"]:
+                    if not OPS[n][2]:
+                        bad.append("%s.%s: op %s is RESERVED (no guest code)" % (t["name"], nd["name"], n))
+                if any(n in ENDS for n, _ in c["ops"]) and c["to"] != "END":
+                    bad.append("%s.%s: %s ends the talk: -> END" % (t["name"], nd["name"], c["label"]))
+                if [n for n, _ in c["ops"]].count("takecr") and not any(
+                        n == "ifcr" for n, _ in c["ops"]):
+                    bad.append("%s.%s: takecr without ifcr" % (t["name"], nd["name"]))
+        seen, todo = set(), [t["nodes"][0]["name"]]
+        while todo:
+            x = todo.pop()
+            if x in seen or x == "END" or x not in names:
+                continue
+            seen.add(x)
+            todo += [c["to"] for c in names[x]["choices"]]
+        for nd in t["nodes"]:
+            if nd["name"] not in seen:
+                bad.append("%s.%s: unreachable" % (t["name"], nd["name"]))
+        ends = {"END"}                          # a way out from every node
+        for _ in range(len(names) + 1):
+            for nd in t["nodes"]:
+                if any(c["to"] in ends for c in nd["choices"]):
+                    ends.add(nd["name"])
+        for nd in t["nodes"]:
+            if nd["name"] not in ends:
+                bad.append("%s.%s: no way to END" % (t["name"], nd["name"]))
+        for nd in t["nodes"]:
+            if bad:
+                break
+            b = node_bytes(t, nd, ids)
+            r = read_node(b, 0)
+            for form in FORMS:
+                if rows_needed(r, form) > FORMS[form]["rows"]:
+                    bad.append("%s.%s: %d rows on %s, %d there" % (
+                        t["name"], nd["name"], rows_needed(r, form), form, FORMS[form]["rows"]))
+            for text, nl, wl in r["paras"]:
+                for w, ls in zip(WIDTHS, (nl, wl)):
+                    pos = 0
+                    for n in ([] if text == bytes([T_SVC]) else ls):
+                        if len(shown(text[pos:pos + n])) > w:
+                            bad.append("%s.%s: a line past %d" % (t["name"], nd["name"], w))
+                        pos += n + (1 if pos + n < len(text) and text[pos + n] == 32 else 0)
+            rep.append((t["name"], nd["name"], ids[(t["name"], nd["name"])], len(b) + 4,
+                        sum(len(p[0]) for p in r["paras"]) + len(r["title"]) +
+                        sum(len(lab) for lab, _, _ in r["choices"]), len(r["choices"]),
+                        sum(len(o) for _, o, _ in r["choices"])))
+    if bad:
+        for x in bad:
+            print("rrtalk: FAIL " + x)
+        raise SystemExit(1)
+    if not quiet:
+        tot = sum(x[3] for x in rep)
+        words = sum(x[4] for x in rep)
+        print("rrtalk: %d talks, %d nodes, %d bytes (%d of them words: the texts, titles and labels): every graph walked, "
+              "every op the guest's, every page inside both forms" % (len(talks), len(rep), tot, words))
+        for t in talks:
+            mine = [x for x in rep if x[0] == t["name"]]
+            print("  %-10s %2d nodes %5d bytes, %4d words, %3d of structure (%d choices, %d ops)" % (
+                t["name"], len(mine), sum(x[3] for x in mine), sum(x[4] for x in mine),
+                sum(x[3] - x[4] for x in mine), sum(x[5] for x in mine), sum(x[6] for x in mine)))
+    return rep
+
+
+def emit_inc(talks=None):
+    """the equates for rrtopic.inc (rrtext --emit): the talks' starts, the
+    ops, the tokens, the reasons, the services' names"""
+    talks = talks if talks is not None else load()
+    ids = number(talks)
+    L = ["RRTK_END equ %d" % END, "RRTK_EEND equ %d" % E_END, "RRTK_NAME equ %d" % T_NAME,
+         "RRTK_V0 equ %d" % T_V0, "RRTK_V1 equ %d" % T_V1, "RRTK_SVC equ %d" % T_SVC,
+         "RRTK_VV0 equ %d" % V_V0, "RRTK_VV1 equ %d" % V_V1, "RRTK_PNONE equ %d" % PIC_NONE,
+         "RRTK_W0 equ %d" % WIDTHS[0], "RRTK_W1 equ %d" % WIDTHS[1]]
+    for t in talks:
+        L.append("RRTK_%s equ %d" % (t["name"], ids[(t["name"], t["nodes"][0]["name"])]))
+    for n, (c, k, g) in sorted(OPS.items(), key=lambda x: x[1][0]):
+        L.append("RRTO_%s equ 0%02Xh" % (n.upper(), c))
+    L.append("RRTK_NOPS equ 0%02Xh" % max(BYCODE))
+    L.append("RRTK_RATE equ %d" % RATE)
+    return L
+
+
+def emit_data(talks=None):
+    """rrtalkd.inc's DATA (STN alone includes it): the backgrounds' talks,
+    the ops' operand lengths, the reasons, the services' names"""
+    import rrship
+    L = ["; rrtalkd.inc - GENERATED by tools/rrtalk.py (rrtext.py --emit). REGULUS-SPEC 20."]
+    L.append("rrtk_bgtalk:                ; a background's backstory: talk STORY<n>'s start")
+    L.append("    db " + ", ".join(str(START("STORY%d" % bg)) for bg in range(rrship.BG_N)))
+    L.append("RRTK_NBG equ %d" % rrship.BG_N)
+    L.append("rrtk_olen:                  ; an op's operand bytes, by code 1..%02Xh" % max(BYCODE))
+    L.append("    db " + ", ".join(str(sum(2 if x == "v" else 1 for x in BYCODE[c][1]) if c in BYCODE else 0)
+                                     for c in range(1, max(BYCODE) + 1)))
+    conds = sorted(c for c in BYCODE if c < 0x20)
+    L.append("rrtk_why:                   ; a condition's reason (rrtk_whys' n), by code 1..%02Xh" % max(conds))
+    L.append("    db " + ", ".join(str(REASONS.index(REASON[BYCODE[c][0]]) if c in BYCODE else 0)
+                                     for c in range(1, max(conds) + 1)))
+    L.append("rrtk_whys:")
+    L += ["    db '%s', 0" % r for r in REASONS]
+    L.append("rrtk_svcs:                  ; the services' names, by RRSS_* bit")
+    L += ["    db '%s', 0" % nm for _, nm in SVC_NAMES]
+    L.append("rrtk_pnames:                ; the pilots' names, by id - 1 (13.5.2)")
+    L += ["    db '%s', 0" % nm for nm in PILOTS]
+    L.append("RRTK_NPIL equ %d" % len(PILOTS))
+    return L
+
+
+def selfcheck():
+    """the format's laws, and red arms: a broken talk must fail check()"""
+    talks = load()
+    check(talks, quiet=True)
+    nodes = topic_nodes()
+    ids = number(talks)
+    for t in talks:                     # the packed bytes read back as written
+        for nd in t["nodes"]:
+            r = nodes[ids[(t["name"], nd["name"])]]
+            assert [c[0] for c in r["choices"]] == [c["label"] for c in nd["choices"]]
+            assert [c[1] for c in r["choices"]] == [[(n, list(v)) for n, v in c["ops"]]
+                                                    for c in nd["choices"]]
+    for b in (b"ABC DEF", bytes([T_V0]) + b" CREDITS NOW OR WE OPEN FIRE", b"X" * 60):
+        for w in WIDTHS:
+            ls = wrap(b, w)
+            pos, cells = 0, []
+            for n in ls:
+                cells.append(len(shown(b[pos:pos + n])))
+                pos += n + (1 if pos + n < len(b) and b[pos + n] == 32 else 0)
+            assert pos == len(b) and max(cells) <= w, (b, w, ls)
+    import copy
+    for arm, why in ((lambda t: t[0]["nodes"][0]["choices"][0].update(to="NOWHERE"), "no such node"),
+                     (lambda t: t[0]["nodes"][0]["choices"].clear(), "dead end"),
+                     (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("mission", [1])),
+                      "RESERVED"),
+                     (lambda t: t[0]["nodes"][0]["paras"].__setitem__(0, b"WORD " * 99), "rows on")):
+        bt = copy.deepcopy(talks)
+        arm(bt)
+        try:
+            import io
+            import contextlib
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                check(bt, quiet=True)
+        except SystemExit:
+            assert why in out.getvalue(), (why, out.getvalue())
+        else:
+            raise AssertionError("a red arm passed: " + why)
+    # the player's laws: a greyed choice is refused and the node stays
+    c, tr = play(START("PIRATE"), [1], ctx_new(credits=0, v=[300, 0]))
+    assert tr[1][0] == "grey" and tr[1][2] == "NOT ENOUGH CREDITS", tr
+    c, tr = play(START("PIRATE"), [1, 1], ctx_new(credits=500, v=[300, 0]))
+    assert c["credits"] == 200 and c["outcome"] == "leave", tr
+    print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, four red arms and the "
+          "player's refusal" % (len(talks), len(nodes)))
+
+
+def START(name):
+    talks = load()
+    ids = number(talks)
+    t = [x for x in talks if x["name"] == name][0]
+    return ids[(name, t["nodes"][0]["name"])]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--selfcheck", action="store_true")
+    ap.add_argument("--show", metavar="NAME")
+    ap.add_argument("--play", nargs="+", metavar="ARG")
+    a = ap.parse_args()
+    if a.check:
+        check()
+    if a.selfcheck:
+        selfcheck()
+    if a.show:
+        talks = load()
+        ids = number(talks)
+        nodes = topic_nodes()
+        t = [x for x in talks if x["name"] == a.show][0]
+        for nd in t["nodes"]:
+            r = nodes[ids[(t["name"], nd["name"])]]
+            for form in FORMS:
+                rows, side, _, chs = page(r, form, ctx_new(v=[300, 0], svc_not=8))
+                print("== %s.%s (%d) %s, box %s" % (t["name"], nd["name"], ids[(t["name"], nd["name"])],
+                                                    form, side))
+                for row in rows:
+                    print("   |%s|" % row.ljust(FORMS[form]["cells"]))
+    if a.play:
+        keys = [k if k == "esc" else int(k) for k in a.play[1:]]
+        c, tr = play(START(a.play[0]), keys, ctx_new(credits=1000, v=[300, 0], hold=[(1, 2)]))
+        for x in tr:
+            print(x)
+        print({k: c[k] for k in ("credits", "hold", "flags", "greeted", "outcome")})
+
+
+if __name__ == "__main__":
+    main()

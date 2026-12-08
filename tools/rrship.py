@@ -1119,6 +1119,18 @@ def hold_of(b):
     return [(b[2 * i], b[2 * i + 1]) for i in range(CELLS)]
 
 
+def hold_surrender(h, arm=None):
+    """(REGULUS-SPEC 20.5, a talk's `takecargo`) THE HOLD GIVEN UP: every
+    cell emptied, and every INSTANCE in it (240 + n) frees its ARMOURY entry
+    - its upgrades and ROUNDS go with it, as a sale's do (19.18.11) -> (the
+    hold, the armoury). The guest's st_tact: st_afrm per instance cell."""
+    arm = list(arm or [ARM_EMPTY] * ARMOURY_N)
+    for i, n in h:
+        if I_ARMOURY <= i < I_ARMOURY + ARMOURY_N:
+            arm[i - I_ARMOURY] = ARM_EMPTY
+    return hold_empty(), arm
+
+
 def hold_mass(h, arm=None):
     return sum(n * item(i, arm)['mass'] for i, n in h if i)
 
@@ -1665,7 +1677,23 @@ def page_rows(kind, n, bg=0, form='lo'):
     left, the player's; a portrait when the entry's pic is a face, else the
     framed placeholder at the right)"""
     import rrtext as T
-    name = 'TUTOR' if kind == 'help' else 'STORY'
+    if kind == 'talk':                  # THE BACKSTORY on the CONVERSATION
+        import rrtalk                   # engine (REGULUS-SPEC 20): step n is
+        nodes = rrtalk.topic_nodes()    # the talk's n'th node; its page is
+        st = rrtalk.START('STORY%d' % bg)   # rrtalk.page's
+        ids, k = [st], st
+        while True:
+            nxt = nodes[k]['choices'][0][2]
+            if nxt == rrtalk.END:
+                break
+            ids.append(nxt)
+            k = nxt
+        if n >= len(ids):
+            return [''] * PAGE_ROWS[form], len(ids), None
+        nd = nodes[ids[n]]
+        rows, side, _l, _c = rrtalk.page(nd, form, rrtalk.ctx_new())
+        return rows, len(ids), (None if side is None else (side, nd['pic'] == rrtalk.PIC_FACE))
+    name = 'TUTOR'
     t = T.unpack_topic(T.topic_bytes(name))
     ids = sorted(i for (k, i) in t['entries'] if k == 1 and
                  (kind == 'help' or i >> 4 == bg))

@@ -1,0 +1,38 @@
+# Regulus Run - THE PIRATE'S HAIL (REGULUS-SPEC 20.8): an interception that
+# opens with a demand (rrnav.parley: a table rule, no draw). The pirate holds
+# off, not attacking, until you answer or its patience (PARLEY_T) runs out.
+# V0 is the demand (rrnav.DEMAND by the danger tier).
+#
+# FIRST DRAFT (2026-12-08): plain words for the owner to rewrite.
+
+talk PIRATE
+
+node DEMAND
+who pilot
+text CUT YOUR DRIVE, PILOT. THIS LANE IS OURS AND PASSAGE COSTS {0}
+text CREDITS. PAY, OR WE TAKE IT OFF YOUR WRECK.
+choice PAY {0} CR : ifcr $0; takecr $0 -> PAID
+choice HAND OVER CARGO : ifcargo -> CARGO
+choice NO DEAL -> REFUSED
+
+node PAID
+who pilot
+text SMART. THE LANE IS YOURS. DON'T LET US SEE YOU TWICE.
+choice CLOSE CHANNEL : leave -> END
+
+node CARGO
+who pilot
+text OPEN YOUR HOLD AND KEEP YOUR HANDS OFF THE TRIGGER. WE TAKE THE
+text LOT.
+choice OPEN THE HOLD : ifcargo; takecargo -> TAKEN
+choice NO DEAL -> REFUSED
+
+node TAKEN
+who pilot
+text PLEASURE DOING BUSINESS. FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+node REFUSED
+who pilot
+text YOUR FUNERAL.
+choice WEAPONS FREE : fight -> END

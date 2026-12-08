@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""t_regulus_talk - Regulus Run's CONVERSATIONS (docs/REGULUS-SPEC.md 20):
+the host reference every guest conversation is held to.
+
+Host only:
+
+  * `rrtalk.py --check` and `--selfcheck` pass: every talk's graph walked
+    (every node reachable, a way to END from each, no node whose choices can
+    all be greyed, every op one the guest has code for, every page inside
+    both forms' rows and every line inside its width), the packed nodes read
+    back as written, the wrap's tokens counted at their widest, four red arms
+    in rrtalk itself;
+  * the PLAYER: every path of every talk played to its end with credits and
+    without, cargo and without - a greyed choice is refused with its reason
+    and changes nothing, PAY takes exactly V0 and the pirate LEAVEs, the
+    hold handed over is empty after, NO DEAL FIGHTs, the station's DOCK
+    marks it greeted, JUST PASSING does not, Esc ends the backstory at once
+    and takes a hail's last choice;
+  * the build's STORY part (build/rrgen/rrtopic2.bin, when built) is the
+    reference's bytes and rrtopic.inc carries the talks' starts and the op
+    codes;
+  * RED ARMS: an op code shifted in the packed bytes reads as another op (the
+    reader is exact, not lenient); a choice's condition dropped lets a
+    broke player pay.
+"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from harness import check, eq, done                         # noqa: E402
+import subprocess                                           # noqa: E402
+import rrtalk as R                                          # noqa: E402
+import rrtext as X                                          # noqa: E402
+
+
+def paths(nodes, start, depth=8):
+    """every key sequence from start to an end (choices 1..n, esc), bounded"""
+    out = []
+
+    def walk(cur, keys):
+        if len(keys) > depth:
+            return
+        nd = nodes[cur]
+        for k in list(range(1, len(nd["choices"]) + 1)) + ["esc"]:
+            ks = keys + [k]
+            ch = nd["choices"][(len(nd["choices"]) if k == "esc" else k) - 1]
+            if k == "esc" and nd["esc_end"]:
+                out.append(ks)
+                continue
+            if ch[2] == R.END or any(n in R.ENDS for n, _ in ch[1]):
+                out.append(ks)
+            else:
+                walk(ch[2], ks)
+    walk(start, [])
+    return out
+
+
+def main():
+    for arg in ("--check", "--selfcheck"):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "rrtalk.py"), arg],
+                           capture_output=True, text=True)
+        check(r.returncode == 0, "rrtalk.py %s (rc %d)" % (arg, r.returncode), r.stdout + r.stderr)
+    nodes = R.topic_nodes()
+    talks = R.load()
+    n = 0
+    for t in talks:
+        st = R.START(t["name"])
+        for ks in paths(nodes, st):
+            for cr in (0, 5000):
+                for hold in ([], [(1, 3)]):
+                    c, tr = R.play(st, ks, R.ctx_new(credits=cr, hold=list(hold), v=[300, 0]))
+                    n += 1
+                    check(tr[-1][0] in ("end", "grey", "node"), "%s %s ends" % (t["name"], ks))
+                    for x in tr:
+                        if x[0] == "grey":
+                            check(x[2] in R.REASONS, "a grey's reason is a reason: %r" % (x,))
+                    if c["outcome"] == "leave" and c["credits"] != cr:
+                        eq(cr - c["credits"], 300, "PAY took V0 (%s %s)" % (t["name"], ks))
+                    if any(x == ("take", 2) for x in tr[:2]) and t["name"] == "PIRATE" and \
+                            c["outcome"] == "leave":
+                        eq(c["hold"], [], "the cargo handed over (%s)" % ks)
+    check(n > 40, "%d plays" % n)
+    pr = R.START("PIRATE")
+    c, tr = R.play(pr, [1], R.ctx_new(credits=100, v=[300, 0]))
+    eq(tr[1], ("grey", 1, "NOT ENOUGH CREDITS"), "a broke player cannot pay")
+    eq(c["credits"], 100, "...and nothing was taken")
+    c, tr = R.play(pr, [3, 1], R.ctx_new(credits=100, v=[300, 0]))
+    eq(c["outcome"], "fight", "NO DEAL, WEAPONS FREE: combat engaged")
+    c, tr = R.play(pr, [2], R.ctx_new(credits=100, v=[300, 0]))
+    eq(tr[1], ("grey", 2, "THE HOLD IS EMPTY"), "cargo greyed without cargo")
+    sh = R.START("STNHAIL")
+    c, _ = R.play(sh, [1, 1], R.ctx_new())
+    check(c["greeted"] and c["outcome"] == "dock", "REQUEST DOCKING, DOCK: greeted, docked")
+    c, _ = R.play(sh, [3, 1], R.ctx_new())
+    check(not c["greeted"] and c["outcome"] is None, "JUST PASSING: not greeted")
+    c, tr = R.play(sh, ["esc", 1], R.ctx_new())
+    eq(tr[1], ("take", 3), "Esc takes a hail's last choice")
+    c, tr = R.play(R.START("STORY0"), [1, "esc"], R.ctx_new())
+    eq(tr[-1], ("end", None), "Esc ends the backstory")
+    # the services paragraph is made from the record: one line an offered one
+    off = [x for x in nodes if nodes[x]["paras"] and nodes[x]["paras"][-1][0] == bytes([R.T_SVC])]
+    check(len(off) == 1, "one node makes the services")
+    rows, side, lines, chs = R.page(nodes[off[0]], "lo", R.ctx_new(svc_not=1 | 8))
+    eq([t for _, _, t in lines][1:], ["MUNITIONS", "SUBSPACE FUEL", "OUTFITTING", "MARKET"],
+       "the offered services, REPAIRS and JUMP FUEL not offered")
+    # the build
+    f = os.path.join(ROOT, "build", "rrgen", "rrtopic2.bin")
+    if os.path.exists(f):
+        eq(open(f, "rb").read(), X.topic_bytes("STORY"), "the build's STORY part is the reference's")
+        inc = open(os.path.join(ROOT, "build", "rrgen", "rrtopic.inc")).read()
+        for t in talks:
+            check("RRTK_%s equ %d" % (t["name"], R.START(t["name"])) in inc, "rrtopic.inc: %s" % t["name"])
+    # red arm 1: the reader is exact - an op code shifted reads as another
+    b = bytearray(R.node_bytes([t for t in talks if t["name"] == "PIRATE"][0],
+                               [t for t in talks if t["name"] == "PIRATE"][0]["nodes"][0],
+                               R.number(talks)))
+    nd = R.read_node(bytes(b), 0)
+    at = b.index(R.OPS["ifcr"][0], len(b) - 40)
+    b[at] = R.OPS["ifcargo"][0]
+    try:
+        bad = R.read_node(bytes(b), 0)
+        check(bad["choices"] != nd["choices"], "red arm: a shifted op code is seen")
+    except (KeyError, IndexError, ValueError):
+        check(True, "red arm: a shifted op code is refused")
+    # red arm 2: without its condition a broke player pays
+    ch = nodes[pr]["choices"][0]
+    nodes2 = dict(nodes)
+    nodes2[pr] = dict(nodes[pr], choices=[(ch[0], [o for o in ch[1] if o[0] != "ifcr"], ch[2])]
+                      + nodes[pr]["choices"][1:])
+    c, tr = R.play(pr, [1], R.ctx_new(credits=100, v=[300, 0]), nodes=nodes2)
+    check(tr[1] == ("take", 1), "red arm: the condition dropped, the broke player pays")
+    done("t_regulus_talk")
+
+
+if __name__ == "__main__":
+    main()

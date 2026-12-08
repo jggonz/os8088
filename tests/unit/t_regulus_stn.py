@@ -767,7 +767,11 @@ def _refuel(s, c, form, rnd):
     v = view(bytes(r3))
     tag = "%s %s REFUEL at %r (stock %d, left %d)" % (form, RS.CLASS_NAMES[k], st['name'], st['jamt'], st['jrem'])
     s.open(K["RRMO_STATION"])
-    ok = check(s.b("st_jrem", 1)[0] == st['jrem'], "%s: st_jrem %d" % (tag, s.b("st_jrem", 1)[0]))
+    tbl = RS.greet(tbl, 3, st['poi'])   # (DOCKED is GREETED: st_dock, REGULUS-SPEC 20.7)
+    ok = check(s.state(K["RRST_RUN"] + K["RRRN_STNS"], len(tbl)) == tbl,
+               "%s: the open greets the station: %s, rrship %s" % (
+                   tag, s.state(K["RRST_RUN"] + K["RRRN_STNS"], len(tbl)).hex(), tbl.hex()))
+    ok &= check(s.b("st_jrem", 1)[0] == st['jrem'], "%s: st_jrem %d" % (tag, s.b("st_jrem", 1)[0]))
     s.setb("st_sel", RS.M_REFUEL)
     s.setb("st_foc", 0)
     s.key("enter")

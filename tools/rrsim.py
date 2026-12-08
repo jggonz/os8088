@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 37          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 38          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -431,6 +431,13 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    (rrship.station_jamt) past the lanes sold
                         #    there - its POI's byte 15, NAV's arrival
                         #    stamp (record_sold), carried by EVT_SYSREC
+                        # 38: THE PARLEY (REGULUS-SPEC 20.8): a spawn
+                        #    record's profile byte bit 7 (SPAWN_PARLEY)
+                        #    spawns the enemy HOLDING (AI_HOLD 6: it
+                        #    steers at you, stops inside HOLD_HU, fires
+                        #    nothing) for PARLEY_T decisions or until it is
+                        #    hit; EVT_TALK (13): 1 engage, 2 leave (AI_FLEE
+                        #    with LEAVE_T: it spools and jumps)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -995,7 +1002,13 @@ EV2_GATE = 0x4000         # inside a RING's aperture slab (RR_SIMVER 13): no
                           # state; in a run SCR takes it into the gate's lane (18.25)
 
 AI_APPROACH, AI_ATTACK, AI_BREAK, AI_CIRCLE, AI_EVADE, AI_FLEE = range(6)
-AI_NAMES = ['APPROACH', 'ATTACK', 'BREAK', 'CIRCLE', 'EVADE', 'FLEE']
+AI_HOLD = 6             # (RR_SIMVER 38, REGULUS-SPEC 20.8) the PARLEY: holding, not firing
+AI_NAMES = ['APPROACH', 'ATTACK', 'BREAK', 'CIRCLE', 'EVADE', 'FLEE', 'HOLD']
+SPAWN_PARLEY = 0x80     # the spawn record's profile byte: a parley spawn
+PARLEY_T = 240          # decisions (12.14 Hz): about 20 s of patience
+HOLD_HU = 4096          # it stops inside this range of you
+LEAVE_T = 12            # a paid-off pirate's spool, decisions (1 s)
+TALK_ENGAGE, TALK_LEAVE = 1, 2  # EVT_TALK's byte
 
 WK_NONE, WK_BEAM, WK_BOLT, WK_MSL = 0, 1, 2, 3
 # THE WEAPON RECORD'S KIND BYTE (RR_SIMVER 25, REGULUS-SPEC 12.7.2): bits
@@ -1598,9 +1611,14 @@ def take_spawn(st):
     _, ship, prof, fac, x, y, z, pilot = struct.unpack_from(SPAWN_FMT, st.nav, o)
     st.nav[o] = 0
     ship = enemy_class(ship, fac)
+    parley = prof & SPAWN_PARLEY and LAYOUT == 22   # (RR_SIMVER 38)
+    prof &= ~SPAWN_PARLEY & 0xFF
     spawn_enemy(st, ship if ship < len(SHIP_NAMES) else 0,
                 prof if prof < len(PROFILES) else 0, (x, y, z), fac >> SPAWN_TSH,
                 pilot)
+    if parley:                          # THE PARLEY (REGULUS-SPEC 20.8): it
+        st.ai, st.ai_timer = AI_HOLD, PARLEY_T  # holds and hails first
+        C(mem=2, alu=2)
     return True
 
 
@@ -2439,6 +2457,13 @@ def decide(st):
         st.ai_timer -= 1
         if st.ai_timer == 0:
             ai = AI_APPROACH
+    elif ai == AI_HOLD:                 # (RR_SIMVER 38) THE PARLEY: at you,
+        steer(st, lx, ly, lz)           # slowing to a stop inside HOLD_HU,
+        st.ewant = 0 if r < HOLD_HU else es.speed_max   # nothing fired;
+        st.ai_timer -= 1                # its patience out, or hit: it engages
+        C(alu=10, mem=3)
+        if st.ai_timer == 0 or st.hit_age < pr.hit_mem:
+            ai = AI_APPROACH
     else:  # AI_FLEE: run while the drive charges, then jump out
         steer(st, -lx, -ly, -lz)
         st.ewant = es.speed_max
@@ -2450,7 +2475,7 @@ def decide(st):
         else:
             st.result = RES_E_ESCAPED
             ev |= EV_E_JUMP
-    if ai not in (AI_FLEE, AI_APPROACH) and r > pr.recall_r * 64:
+    if ai not in (AI_FLEE, AI_APPROACH, AI_HOLD) and r > pr.recall_r * 64:
         ai = AI_APPROACH
     C(alu=6)
     st.ai = ai
@@ -3571,6 +3596,10 @@ EVT_REFIT = 12          # 12 bytes (RR_SIMVER 32, REGULUS-SPEC 19.18.6; 10 befor
                         # the two utim 0 (STN's
                         # LEAVE clamps them: rrship.refit_data), after the
                         # EVT_PSTAT of the derived block
+EVT_TALK = 13           # 1 byte (RR_SIMVER 38, REGULUS-SPEC 20.8): a TALK's
+                        # outcome - TALK_ENGAGE the holding enemy engages,
+                        # TALK_LEAVE it spools and jumps away (talk_event);
+                        # FLT records it from the link's RRSL_TALK (STN's)
 EVT_RELOAD = 11         # 3 bytes (RR_SIMVER 30, REGULUS-SPEC 12.7.11): the two
                         # mounts' racks and the flares, as FLT's link left them
                         # when a SYSTEM flight's encounter ended (reload())
@@ -3662,6 +3691,18 @@ def reload(st, rsv):
     return (bytes([am[0], am[1], st.pflare]) if moved else None), rsv
 
 
+def talk_event(st, v):
+    """EVT_TALK (RR_SIMVER 38): with an enemy present, ENGAGE ends a hold
+    (AI_APPROACH); LEAVE sends it away - AI_FLEE with LEAVE_T, so it turns,
+    spools and jumps (RES_E_ESCAPED, as a runner's)."""
+    if not st.flags & SF_ENEMY:
+        return
+    if v == TALK_ENGAGE and st.ai == AI_HOLD:
+        st.ai = AI_APPROACH
+    elif v == TALK_LEAVE:
+        st.ai, st.ai_timer = AI_FLEE, LEAVE_T
+
+
 def apply_stat(st, data):
     """EVT_PSTAT: the player's stat block replaced, then clamped."""
     unpack_into(st.pstat, STAT, bytes(data))
@@ -3701,6 +3742,8 @@ def apply_event(st, eid, data):
     elif eid == EVT_RELOAD and len(data) == 3:
         st.pammo = [data[0], data[1]]
         st.pflare = data[2]
+    elif eid == EVT_TALK and len(data) == 1:
+        talk_event(st, data[0])
     elif eid == EVT_POD and len(data) == 1:
         pod_born(st, data[0])
     elif eid == EVT_PICK and len(data) == 1 and data[0] < TH_N and st.thing[data[0]].tkind == TK_POD:
@@ -3893,7 +3936,7 @@ class WorldTrace:
 
 
 AI_RGB = [(80, 160, 255), (255, 60, 60), (255, 200, 0), (180, 80, 255),
-          (0, 220, 120), (255, 255, 255)]
+          (0, 220, 120), (255, 255, 255), (120, 120, 120)]
 
 
 def write_png(path, w, h, px):
@@ -4023,7 +4066,7 @@ def cruise_input(st):
 SYS_SPAWN_T = 640       # system_fight: the interception's tick
 
 
-def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T):
+def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T, parley=None):
     """A SYSTEM flight (RR_SIMVER 8): no enemy - the bot flies at the
     station and bumps it - then at tick spawn_t a SPAWN event (an enemy of
     `enemy`, its AI profile, where rrnav.intercept_spawn puts a draw of the
@@ -4034,9 +4077,12 @@ def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T):
     start = st.copy()
     en = SHIP_NAMES.index(enemy)
     r3 = (seed * 149 + 71) & 255
-    rec = struct.pack(SPAWN_FMT, 1, en, ENEMY_SHIPS[enemy]['profile'], 0,
+    prof = ENEMY_SHIPS[enemy]['profile'] | (SPAWN_PARLEY if parley else 0)
+    rec = struct.pack(SPAWN_FMT, 1, en, prof, 0,
                       *rrnav.intercept_spawn(r3), rrnav.pilot_for(0, 0))
     events = {spawn_t: [(EVT_SPAWN, rec)]}
+    if parley and parley[1]:            # (RR_SIMVER 38) the talk's outcome,
+        events[spawn_t + parley[0]] = [(EVT_TALK, bytes([parley[1]]))]  # (t, v)
     bot = Bot(1)
     inputs = []
     for i in range(ticks):
@@ -4044,7 +4090,8 @@ def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T):
             break
         for eid, data in events.get(i, ()):
             apply_event(st, eid, data)
-        inp = bot(st) if st.flags & SF_ENEMY else cruise_input(st)
+        inp = (bot(st) if st.flags & SF_ENEMY and st.ai != AI_HOLD   # (a parley:
+               else cruise_input(st))   # the player waits for the talk)
         tick(st, inp)
         inputs.append(inp)
     if out:
@@ -4475,6 +4522,8 @@ def selfcheck():
     # identically, and layout 22's own rules hold
     for msg in layout_selfcheck():
         check(False, msg)
+    for msg in parley_selfcheck():
+        check(False, msg)
     print('selfcheck', 'OK' if ok else 'FAILED')
     return ok
 
@@ -4509,6 +4558,36 @@ def _fly(layout, pl, en, seed, n):
         return trail
     finally:
         use_layout(keep)
+
+
+def parley_selfcheck():
+    """(RR_SIMVER 38, REGULUS-SPEC 20.8) THE PARLEY: a parley spawn holds -
+    no enemy round fired, no hit taken, AI_HOLD and stopping inside HOLD_HU -
+    until its patience runs out (it engages: AI_APPROACH or later); EVT_TALK
+    LEAVE has it jump away (RES_E_ESCAPED); ENGAGE fights at once. -> []
+    or the failures"""
+    bad = []
+    if LAYOUT != 22:
+        return bad
+    hold_ticks = PARLEY_T * 3 - 30      # (decisions are a third of the ticks)
+    st, _ = system_fight('fighter', 'raider', 3, SYS_SPAWN_T + hold_ticks, parley=(0, 0))
+    if st.ai != AI_HOLD or not st.flags & SF_ENEMY:
+        bad.append('parley: AI %s at %d ticks of its patience' % (AI_NAMES[st.ai], hold_ticks))
+    if any(b.life and b.flags & FK_ENEMY for b in st.bolt) or st.phull < st.pstat.hull_max:
+        bad.append('parley: the holding enemy fired')
+    st2, _ = system_fight('fighter', 'raider', 3, SYS_SPAWN_T + hold_ticks // 2, parley=(0, 0))
+    if not st.range < st2.range:
+        bad.append('parley: the holding enemy not closing (%d hu, %d before)' % (st.range, st2.range))
+    st, _ = system_fight('fighter', 'raider', 3, SYS_SPAWN_T + PARLEY_T * 3 + 60, parley=(0, 0))
+    if st.ai == AI_HOLD:
+        bad.append('parley: its patience out and still holding')
+    st, _ = system_fight('fighter', 'raider', 3, SYS_SPAWN_T + 400, parley=(300, TALK_LEAVE))
+    if st.flags & SF_ENEMY:
+        bad.append('parley: EVT_TALK LEAVE left the enemy (AI %s)' % AI_NAMES[st.ai])
+    st, _ = system_fight('fighter', 'raider', 3, SYS_SPAWN_T + 302, parley=(300, TALK_ENGAGE))
+    if st.ai == AI_HOLD:
+        bad.append('parley: EVT_TALK ENGAGE left it holding')
+    return bad
 
 
 def layout_selfcheck(n=1200):
@@ -5895,7 +5974,9 @@ def emit(outdir):
               'EVT_UTIL', 'UT_ON', 'EVT_POD', 'EVT_PICK', 'POD_BACK', 'POD_RAD',
               'LOOT_KILL', 'POD_DRAW', 'MDL_POD', 'FL_UNOTEN', 'FL_JBLINK', 'RRUL_MNT',
               'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
-              'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE'):
+              'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE',
+              'SPAWN_PARLEY', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE',
+              'EVT_TALK'):
         L.append('F%s equ %d' % (k, globals()[k]))
     L.append('FPOD_TRANGE equ %d' % rlen(0, 0, POD_BACK))   # (RR_SIMVER 33)
     for k in sorted(globals()):         # (RR_SIMVER 31) the utilities' kinds

@@ -91,6 +91,58 @@ def drawn(m, p, lst, site, press):
     return rows
 
 
+def typed(m, p, lst, press, cells, nrows):
+    """THE TALK'S PUTS (REGULUS-SPEC 20.4): every st_tput from `press` until
+    the node's typing is out (st_tdone) - its paper, its runs, its choices -
+    laid onto a canvas of the view's text rows -> the rows as the card shows
+    them (trailing blanks dropped), and the puts' count"""
+    seg = p.block()["slots"]["M4"][0]
+    tb = lst.bss("st_tb")
+    canvas = [[" "] * cells for _ in range(nrows)]
+    n = 0
+    m.breakpoints([{"type": "execseg", "seg": seg, "off": lst.label("st_tput")}])
+    press()
+    idle = 0
+    while True:
+        try:
+            M.until(m, lambda mm: mm.stopped(), "a put", guest=1.5)
+        except M.MartyError:
+            idle += 1                   # (no put for 6 guest seconds and the
+            if stn(m, p, lst, "st_tdone")[0] or idle > 4:   # text not out:
+                break                   # no talk - the caller's checks fail)
+            continue
+        idle = 0
+        r = m.regs()
+        x, y, k = r["ax"] // 8, r["bx"] // 8, r["cx"]
+        if y < nrows:
+            for i, ch in enumerate(bytes(m.read((seg << 4) + tb, k)).decode("latin-1")):
+                if x + i < cells:
+                    canvas[y][x + i] = ch
+        n += 1
+        m.run()
+    m.breakpoints([])
+    m.run()
+    return canvas, n
+
+
+def talk_is(m, p, lst, tag, rows, n, form, what):
+    """a talk's node on the card: its rows and each row's end (st_plen) as
+    rrship.page_rows('talk') - rrtalk.page - says"""
+    want, nn, box = RS.page_rows("talk", n, 0, form)
+    if box:                             # (the speaker's box is no text: its
+        import rrtalk as TK             # placeholder's ? cell is a put)
+        x0, x1 = TK.box_cells(form, box[0])
+        for r in range(TK.TOP, TK.TOP + TK.FORMS[form]["bh"]):
+            rows[r][x0:x1] = [" "] * (x1 - x0)
+    rows = {r: "".join(c).rstrip() for r, c in enumerate(rows)}
+    plen = stn(m, p, lst, "st_plen", len(want))
+    ok = check(list(plen) == [len(w) for w in want],
+               "%s: %s: the rows' ends %r (rrtalk %r)" % (tag, what, list(plen), [len(w) for w in want]))
+    for r, w in enumerate(want):
+        ok &= check(rows.get(r, "") == w, "%s: %s: row %d %r (rrtalk %r)" % (tag, what, r, rows.get(r), w))
+    return ok
+
+
 def stn(m, p, lst, name, n=1):
     seg = p.block()["slots"]["M4"][0]
     return bytes(m.read((seg << 4) + lst.bss(name), n))
@@ -155,21 +207,25 @@ def one(tag, machine, form, lst):
         rows = drawn(m, p, lst, site, lambda: m.key("Enter"))
         page_is(m, p, lst, tag, rows, "help", 1, form, "Enter: page 1", whole=False)
         shot(m, tag, "a1-tutorial1")
-        # 2 THE TALK
-        rows = drawn(m, p, lst, site, lambda: m.key("Escape"))
-        p.wait_ticks(4)
-        page_is(m, p, lst, tag, rows, "talk", 0, form, "Esc: the talk's step 0")
+        # 2 THE TALK (on the conversation engine, REGULUS-SPEC 20): typed
+        cells, nrows = (56, 26) if form == "herc" else (32, 16)
+        rows, n = typed(m, p, lst, lambda: m.key("Escape"), cells, nrows)
+        talk_is(m, p, lst, tag, rows, 0, form, "Esc: the talk's node 0, typed (%d puts)" % n)
         check(intro(m, p) == 2 and stn(m, p, lst, "st_pgk")[0] == 2,
               "%s: Esc on the tutorial: run_intro %d, kind %d (want 2, the talk)"
               % (tag, intro(m, p), stn(m, p, lst, "st_pgk")[0]))
         shot(m, tag, "a2-talk0")
-        rows = drawn(m, p, lst, site, lambda: m.key("Enter"))
-        p.wait_ticks(4)
-        page_is(m, p, lst, tag, rows, "talk", 1, form, "Enter: the talk's step 1", whole=False)
+        tt_e, tt_r = lst.label("st_ttype"), lst.after_call("st_ttype", "st_frame")
+        rows, n = typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
+        talk_is(m, p, lst, tag, rows, 1, form, "Enter: the talk's node 1, typed (%d puts)" % n)
         check(stn(m, p, lst, "st_pside")[0] == 4,
-              "%s: step 1's box %d (want 4: a portrait, the player's side)"
+              "%s: node 1's box %d (want 4: a portrait, the player's side)"
               % (tag, stn(m, p, lst, "st_pside")[0]))
         shot(m, tag, "a3-talk1")
+        COSTS.append((tag, "a talk's step (Enter)", st.cycles_of(key_e, key_r, lambda: m.key("Enter"))))
+        COSTS.append((tag, "a typing frame", st.cycles_of(tt_e, tt_r, lambda: None)))
+        p.wait_ticks(2)
+        COSTS.append((tag, "a typing frame, later", st.cycles_of(tt_e, tt_r, lambda: None)))
         NK.key(p, "Escape", "Esc: past the talk")
         p.wait_ticks(4)
         check(stn(m, p, lst, "st_scr")[0] == 1 and intro(m, p) == 0,
