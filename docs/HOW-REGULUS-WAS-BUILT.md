@@ -4815,6 +4815,32 @@ home whose stations the records say are sold out), `regulus-hold`.
 **Measured**: the page's open 205 / 398 / 185 ms (CGA / Hercules / VGA),
 a step 58 / 110 / 58, a purchase 101 / 172 / 99.
 
+## A weapon's rounds are its own: SELL, REMOVE and the first rack (`RR_ABI` 88, REGULUS.SAV v5, 2026-12-08)
+
+**The asks.** "Buying a weapon should include its first set of ammo (no
+extra charge)" - and then, settling how: "ammo can be 'attached' to a
+weapon. Buying/selling one sells its ammo as well. Removing one puts it in
+the cargo bay. Then there is no gaming the system." With it, SELL and
+REMOVE as top-level rows of OUTFIT's form, above UPGRADES.
+
+**Decided.** The rounds ride the ARMOURY entry: one word (rack and reserve
+together) per instance, 8 entries of 5 bytes instead of 3 - the save's
+layout moves (v5) and everything after the armoury in the RUN block moves
+16 bytes. A weapon is an instance whenever it has upgrades or rounds; a
+bought one carries its first rack; a looted one stays bare and empty.
+Selling pays nothing for the rounds - with the first rack free, paying for
+it would turn a LURCHER bought for 300 into 360 at the same counter. A
+first design (one "rack owed" bit a weapon kind, granted at the fit) was
+dropped unbuilt when the owner chose attachment: a bit says nothing about
+WHICH weapon carries the rounds.
+
+**Tested.** `t_regulus_stn`: every OUTFIT row, now SELL and REMOVE among
+them (137 sales, 63 removals, fits that bring rounds), the market's
+instances, against `rrship`, with red arms that mint rounds and that drop
+the first rack; `rrship`'s own check walks a LURCHER off the ALT, back on,
+sold and bought again. `regulus-dock` and `regulus-hold` once on MartyPC.
+**Cost**: STN +792 bytes (slot M4 37KB).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

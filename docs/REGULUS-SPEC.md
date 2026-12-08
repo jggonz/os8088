@@ -14165,6 +14165,12 @@ none of them.
 
 ### 19.7 The save file v3: nine slots (replaces 18.22's file)
 
+*Amended (`RR_ABI` 88, 19.18.11):* **version 5**: the ARMOURY's entries
+grew to 5 bytes (their ROUNDS), the saved part to **276** bytes
+(`run_nodes` 276) and the block to 1,876 (`run_lane` 788, `run_stage`
+804, `run_work` 1,316, `RRST_DSTAT` 1,828); version 4 is refused as BAD
+(nothing is shipped).
+
 *Amended (`RR_ABI` 53):* the slot record is **version 4** (`SL_VER`,
 `RRRS_V`): its RUN part holds the 260-byte saved part (19.6's amendment) at
 96; version 3 is refused as BAD (nothing is shipped). The fence (19.7.2)
@@ -15798,9 +15804,9 @@ or utility on the slot for the fee (10% of its value - an instance's with
 its upgrades whole - at least 25 CR) and **what was there goes into THAT
 cell** (one in, one out: a swap never meets a full hold): bare, or, with
 upgrades, an UPGRADED INSTANCE in the first free ARMOURY entry (item 240 +
-n, 12.7.5); an instance fitted frees its entry; a weapon fitted arrives
-with an empty rack and reserve (REARM fills them; its old rounds are
-lost). Every take writes the RUN block, sets `RRSL_REFIT` and hands FLT the
+n, 12.7.5); an instance fitted frees its entry; *since `RR_ABI` 88
+(19.18.11) the ROUNDS travel with the weapon: an instance brings them,
+the one swapped off keeps its own, and SELL and REMOVE head the form.* Every take writes the RUN block, sets `RRSL_REFIT` and hands FLT the
 hold's load (`RRSL_PSTAT`). Parts (PLANT, DRIVE, ARMOUR, SHIELD) are not
 swapped in this wave.
 
@@ -15848,11 +15854,13 @@ the worn hull). The contract, as built:
   on ANY flying frame (the STATION's rows keep the cockpit, so the return to
   `SYSTEM` is no first frame) - by then FLT's block holds the refit, so the
   record saved is what STN wrote.
-- **A fitted weapon's rack** (item 5 of the dock's brief): an ARMOURY
-  instance records the weapon and its upgrades, not its rounds, so a weapon
-  fitted at a station arrives with an EMPTY rack and reserve, and REARM is
-  offered (`RACKS FULL` greys it only when they are full). The launch takes
-  the record's rack - 0 - as it is.
+- **A fitted weapon's rack** (item 5 of the dock's brief): *replaced by
+  19.18.11 (`RR_ABI` 88):* a weapon's ROUNDS are its own - an ARMOURY
+  instance carries them, so a weapon fitted arrives with the rounds it had
+  (the rack first, the rest its reserve), a weapon BOUGHT with its first
+  rack, and only a bare one (salvage) arrives EMPTY, REARM offered
+  (`RACKS FULL` greys it only when they are full). The launch takes the
+  record's rack as it is.
 - **The fuels** (`RRSH_JFUEL`, `RRSH_SFUEL`): a NEW RUN's record has both
   tanks FULL (the class's `JTANK`, `STANK`: `rrship.ship_fresh`, SHL's first
   save); F1 copies them into the NAV block at the launch and spends them;
@@ -16054,4 +16062,71 @@ earns and lingers.
 **Bytes**: STN +1,227 (the page, the stock, the records; slot M4 to
 36KB), NAV +198 (the stamp, the stock, the records' reader, the 8-byte
 `nv_jamt`), SCR +209 (the same shared source, the FUEL line's read).
+
+#### 19.18.11 SELL and REMOVE, and a weapon's rounds are its own (`RR_ABI` 88, REGULUS.SAV v5)
+
+The owner (2026-12-08): *"For weapons/utility slot items: We need the
+ability to sell/remove them. This can be a top level item (like Upgrades
+is top level, then indented are the upgrades. Sell/Remove can be above
+Upgrades. Remove is a small charge just like installing one is). I think
+this helps solve a previous problem; ammo can be 'attached' to a weapon.
+Buying/selling one sells its ammo as well. Removing one puts it in the
+cargo bay. Then there is no gaming the system."* - and before it: *"Buying
+a weapon should include its first set of ammo (no extra charge)."*
+`rrship.py` is normative (`slot_thing`, `thing_price`, `thing_fee`,
+`thing_put`, `slot_clear`, `outfit_entry` / `outfit_take`'s `O_SELL` and
+`O_REMOVE`, `first_rack`, `market_take`).
+
+**The ARMOURY entry** is 5 bytes (`RRARM_SIZE`): db the weapon (or 80h + a
+part), db db its two upgrades, **dw its ROUNDS** (`RRARM_ROUNDS` 3: the
+rack and the reserve in one count). 8 entries, 40 bytes at RUN 236 (was
+24): the saved part 276 bytes, REGULUS.SAV **version 5**. A weapon in the
+hold is an INSTANCE (item 240 + n) when it has upgrades OR rounds; a bare
+weapon item is one with neither.
+
+**OUTFIT's form** for a weapon mount or a utility slot with something
+fitted begins with two top-level rows: ` SELL` and the station's price,
+` REMOVE` and its fee; then `UPGRADES` and its stats, then `FIT FROM THE
+HOLD`. A STOCK fit is a real weapon here (its stock upgrades with it); an
+empty slot has neither row.
+
+- **SELL** (`ENTER:SELL ESC:BACK`): the slot's thing sold from the slot at
+  the station's sell rate of its price here at an instance's value (the
+  bare value and half its upgrades', 12.7.5) - no fee on top; the slot
+  EMPTY (a mount `0FFh`, its upgrades, rack and reserve 0; a utility slot
+  `0FFh`). Greyed `NO MARKET HERE` (the row's price reads `NONE`). Its
+  ROUNDS go with it UNPAID: the first rack is free, so paying for rounds
+  would make a weapon bought here worth more sold back (a LURCHER, 300 CR
+  with 180 CR of rounds, would fetch 360).
+- **REMOVE** (`ENTER:TAKE ESC:BACK`): the thing into the hold's first
+  usable empty cell for a FIT's fee (10% of its value, upgrades whole, 25
+  CR at least) - an instance with its upgrades and ROUNDS (rack plus
+  reserve), else bare - the slot EMPTY. Refused with a fact: `NEED nCR`,
+  `HOLD FULL`, `ARMOURY FULL` (an instance and no entry free).
+- **An empty mount in flight**: an empty GUN is no primary (Space fires
+  nothing), an empty ALT no secondary - as an empty ALT always was.
+- **FIT** brings an instance's ROUNDS: the rack filled first (to the fit's
+  rack), the rest the reserve; the weapon swapped off goes into that cell
+  as an instance when it has upgrades or rounds (an ARMOURY entry needed).
+- **BUY** (the market): a weapon with a rack comes with its FIRST RACK -
+  its own rack's rounds, no extra charge - as an instance (`ARMOURY FULL`
+  refuses it with no entry free); its reserve is 0 (REARM's). A weapon
+  with no rack (a beam) is a bare item.
+- **A looted weapon** (a kill pod's drop, 19.10.3) arrives EMPTY: a bare
+  item, no draw - salvage is stripped; REARM fills it once fitted.
+- **REARM** fills the fitted weapons' racks and reserves as before; FLT's
+  refill from the reserve (`EVT_RELOAD`) and the derive read the ship
+  record, which a fit writes, so they agree with the instance's rounds.
+
+**No gaming**: rounds move between a slot and the hold only with their
+weapon; selling pays nothing for them; a rebuy brings only the first
+rack - `t_regulus_stn` holds every row to `rrship` with a red arm that
+mints rounds (a fit keeping the rack's rounds in the reserve too) and one
+that buys a weapon without its first rack.
+
+**The cockpit** follows at once (19.18.9: `st_pstat` after a take).
+
+**Bytes**: STN +792 (the rows, the instance's rounds, the market's first
+rack; slot M4 37KB); FLT none; the fence, the derive and the pod reader
+the entry's stride.
 

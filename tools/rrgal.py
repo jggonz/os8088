@@ -1174,8 +1174,8 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_stns', 24, 'THE STATIONS\' RUN RECORDS (19.18.10): 12 x (db flags | node, db poi << 4 | '
                      'jump-fuel lanes sold) - rrship.stnrec_get, stnrec_put'),
     ('run_hooks', 8, 'reserved: factions, missions (Phases 4b-5)'),
-    ('run_armoury', 24, 'the ARMOURY (RR_ABI 53, REGULUS-SPEC 12.7.5): 8 x (db weapon or part id, '
-                        'db db its upgrades) - an upgraded instance in the hold, items 240..247'),
+    ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '
+                        'db db its upgrades, dw its ROUNDS) - an instance in the hold, items 240..247'),
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),
 ]
@@ -3040,14 +3040,14 @@ def selfcheck(nseeds=200, ngal=64):
             run_at('run_stage', 2), run_at('run_work', 2)) == (22, 138, 394, 650, 666, 1178)
     # ...and v3's (REGULUS-SPEC 19.6; RR_ABI 53: the ship record v4's 40
     # bytes and the ARMOURY): the head's 26 bytes where they were, the saved
-    # part 260, the whole 1,860 under RUN_MAX
-    assert run_layout(3)[1] == 1860 <= RUN_MAX
+    # part 276 (RR_ABI 88: the ARMOURY's rounds), the whole 1,876 under RUN_MAX
+    assert run_layout(3)[1] == 1876 <= RUN_MAX
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_stns', 'run_armoury', 'run_nodes',
                                    'run_lane', 'run_dstat')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 236,
-                                                                 260, 772, 1812]
+                                                                 276, 788, 1828]
     g, blk, rec = new_run(GAL_SEEDS[0])
-    assert len(blk) == run_at(RUN_KEPT) == 772 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
+    assert len(blk) == run_at(RUN_KEPT) == 788 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1
     # 9. the save (19.7, the slot file rrship's): a run saved in a slot loads
     #    back; any one byte changed refuses that slot alone; death pays once;

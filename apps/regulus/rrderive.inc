@@ -291,7 +291,7 @@ rd_derive:
     sub al, RD_IARM
     cmp al, RD_ARMN
     jae .hm
-    mov ah, 3
+    mov ah, RRARM_SIZE
     mul ah
     xchg si, ax
     mov al, [es:RRST_RUN + RRRN_ARMOURY + si]
