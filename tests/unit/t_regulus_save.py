@@ -465,9 +465,10 @@ def spine_load(img, S):
         sp.wr(MOD, im, bytes([0x55]) * R.SAVE_SIZE)     # (stale bytes: overwritten)
         try:
             sp.call(S["rr_rload"])
-        except Exception as e:                  # (a red arm's broken stack may
-            bad.append("%s: the load ran off: %s" % (what, e))  # run off the code)
-            continue
+        except (Exception, SystemExit) as e:    # (a red arm's broken stack may
+            bad.append("%s: the load ran off: %s" % (what, e))  # run off the code:
+            continue                            # Near.call reports a fault as
+                                                # SystemExit, not an Exception)
         fwhy = sp.rd(MOD, SDIR + K["RRSAV_WHY"], 1)[0]
         sw = list(sp.rd(MOD, SDIR + K["RRSAV_SW"], 9))
         got = sp.rd(MOD, im, R.SAVE_SIZE)
