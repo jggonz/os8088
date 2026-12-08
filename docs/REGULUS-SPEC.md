@@ -627,34 +627,44 @@ them).
 
 **The defaults**, with no file: the image's - interlace off, 16 particles,
 FULL backdrops (`RRO_FACET` 0), sound and music on, `RRO_DEFS` 1 - and the
-door, once, makes **the interlace ON when the machine draws 1bpp** (the R3D
-build is `RRM_R3D`: Hercules) and **FAST BACKDROPS ON when the processor is
-8088-class** (2026-12-08, no `RR_ABI` step: the record's layout is
-unchanged; the owner's *"fast the default for 8088 class and then the full
-forms for 286+"*) - `OSAPI_CPU_INFO`
-answers AL = `CPU_8086` (tier 0: an 8088, an 8086, a V20 or V30, which set
-`CPU_F_NEC` in AH and stay tier 0); `CPU_286` and `CPU_386` keep FULL, and so
-does every kern_mega machine, which is 286 or later - and clears `RRO_DEFS`.
+door, once, asks `OSAPI_CPU_INFO` for the tier and sets:
+
+| processor | `RRO_FACET` (FAST BACKDROPS) | `RRO_ILACE` (INTERLACE) |
+|---|---|---|
+| **8088-class** (AL = `CPU_8086`) | **ON** | **ON on every adapter** - CGA, EGA, VGA and Hercules |
+| **286 or later** (`CPU_286`, `CPU_386`; every kern_mega machine) | off (FULL) | **ON when the machine draws 1bpp** (the R3D build is `RRM_R3D` or `RRM_R3DH`: Hercules, alone or beside a colour card), off on CGA (`RRM_R3DC`) and on EGA/VGA (`RRM_R3DP`) |
+
+- and clears `RRO_DEFS`. FAST on an 8088 is 2026-12-08's (the owner's
+*"fast the default for 8088 class and then the full forms for 286+"*);
+INTERLACE on an 8088's colour card is the same day's later one (*"Lets set
+interlaced on by default for CGA/VGA 8088 as well. It looks fine, and it
+does give a bit of a speed boost. 286+ can keep solid by default"*): a 286
+or later keeps the rule it always had, interlace on Hercules alone. Neither
+moved `RR_ABI`: the record's layout is unchanged. `CPU_8086` is tier 0: an
+8088, an 8086, a V20 or V30 (which set `CPU_F_NEC` in AH and stay tier 0).
 The tier is the API's only processor answer; it says nothing of the clock,
-so a fast 8086 (an 8 MHz Turbo XT) gets FAST too, and its player turns F4
-off. A default is not a change: it marks nothing for the file. A file, once
-written, holds the player's choice for every adapter and processor the game
-later meets - so an 8088 that presses F4 to FULL keeps FULL. **A file
-written before this default is NOT one**: its `RRO_FACET` byte is 0 whether
-the player chose FULL or never touched F4, so the file VERSION moved to
-`'RRO', 2` (2026-12-08, the owner's *"it's in development, versions don't
-matter yet"*) and a version-1 file is refused like any other of the wrong
-magic - the defaults stand, this default with them, until the player's
-next option change writes a version-2 file. What that costs the player of
-an older build is every option at once: the interlace, the dust, sound,
-music, the portraits and the selected save slot (19.7: slot 1 again) come
-back as the defaults; the slots themselves (`REGULUS.SAV`) are untouched.
-The bump is one byte of the image (`rr_omagic`'s fourth) and no
-instruction; `RR_ABI` does not move, the record's layout being unchanged.
+so a fast 8086 (an 8 MHz Turbo XT) gets both too, and its player turns F1
+and F4 off. A default is not a change: it marks nothing for the file. A
+file, once written, holds the player's choice for every adapter and
+processor the game later meets - so an 8088 that presses F4 to FULL keeps
+FULL. **A file written before a default moved is NOT one**: its byte is 0
+whether the player chose off or never touched the key, so each such default
+moved the file VERSION and a file of an older version is refused like any
+other of the wrong magic - the defaults stand, the new one with them, until
+the player's next option change writes a current file. `'RRO', 2` came with
+FAST BACKDROPS (2026-12-08, the owner's *"it's in development, versions
+don't matter yet"*) and **`'RRO', 3`** with the 8088's interlace (the same
+day, the owner's *"Old settings files do not matter, we're still in
+development having never released"*). What that costs the player of an
+older build is every option at once: the interlace, the dust, sound, music,
+the portraits and the selected save slot (19.7: slot 1 again) come back as
+the defaults; the slots themselves (`REGULUS.SAV`) are untouched. Each bump
+is one byte of the image (`rr_omagic`'s fourth) and no instruction;
+`RR_ABI` does not move.
 
 **The file** is `SYSTEM\APPDATA\REGULUS.CFG` on the instance's own volume
 (SPEC.md 19.9), through `apps/os88data.inc` - Clear Skies' shape
-(`apps/skies/csset.inc`, SPEC.md 88.13.9): 12 bytes, `'RRO', 2` and the
+(`apps/skies/csset.inc`, SPEC.md 88.13.9): 12 bytes, `'RRO', 3` and the
 eight option bytes. **Read once, in the entry proc** (`rr_oload`): a file of
 another size or magic leaves the defaults standing, a value over 1 is
 clamped to 1, and a good file clears `RRO_DEFS`. **Written after
@@ -1188,7 +1198,7 @@ Hercules, 144 on CGA. The levers, each measured in this scene:
 | 4 nebula blobs, not 6, shifted once in FLT | W1.FRAME -7k, transform -5k on a nebula frame | a smaller cluster | ADOPTED |
 | W's re-orthonormalisation every 4th frame | W1.FRAME -1.7k on every frame | none (drift is cosmetic and slow) | ADOPTED |
 | (a) a hard size cap | the separation rule (12.6) already caps a planet at 7.2 degrees: 66 x 102 px on Hercules, 40 x 48 on CGA; the polygon path costs ~1,000 an edge plus ~430-800 a row and VID ~45 a row + 40 a word for its rectangle, so each 10 rows off a planet are ~10k on Hercules | smaller bodies | the rule is the cap; `DISC_RMAX` 127 is the structural one |
-| (b) interlace: even rows only (11.3.1) | measured (the options table below): the frame -9.1k at the mean and -28k in the worst tenth on Hercules in a planet frame (raster -3.8k / -15k, erase -1.8k / -9k, present -3.8k / -10k), -7.0k / -23k in a nebula frame; CGA -5.8k / -15k and -3.9k / -14k; VGA -9.3k / -20k and -6.4k / -7k (its present is the flip's wait). About half the prediction at the mean: the rows are a quarter of the backdrop's raster there, not three quarters - the discs' set-up (the N-gon's vertices, a planet's two polygons, their edges) is the rest, and a skipped row still costs its ~60-cycle step | scan-lined bodies: a dotted grid on Hercules' dither, stripes on the colour cards' solid colours | ADOPTED as an OPTION (5.3, F1): on by default on Hercules, off on CGA, EGA and VGA |
+| (b) interlace: even rows only (11.3.1) | measured (the options table below): the frame -9.1k at the mean and -28k in the worst tenth on Hercules in a planet frame (raster -3.8k / -15k, erase -1.8k / -9k, present -3.8k / -10k), -7.0k / -23k in a nebula frame; CGA -5.8k / -15k and -3.9k / -14k; VGA -9.3k / -20k and -6.4k / -7k (its present is the flip's wait). About half the prediction at the mean: the rows are a quarter of the backdrop's raster there, not three quarters - the discs' set-up (the N-gon's vertices, a planet's two polygons, their edges) is the rest, and a skipped row still costs its ~60-cycle step | scan-lined bodies: a dotted grid on Hercules' dither, stripes on the colour cards' solid colours | ADOPTED as an OPTION (5.3, F1): on by default on Hercules; on CGA, EGA and VGA on by default on an 8088-class machine (2026-12-08) and off on a 286 or later |
 | (c) scroll-friendly spans | the interior a moving disc keeps saves bytes, not rows; a row costs ~430+ while a byte costs 28-41, so two edge spans cost MORE than the one span they replace | none | REJECTED by the arithmetic |
 | (d) no backdrop under the ship | the same: rows split, bytes saved, ~3-5k at best | none | REJECTED |
 | (e) 12 dust particles, not 16 (`FL_NDUST12`) | measured (the options table below): -8.0k Hercules, -7.8k CGA, -4.6k VGA at the mean with no backdrop (the dust step -4.8k, its plot -0.6k, the rest in erase, list and present), -7.2k to -7.6k on a planet frame; the worst tenth -5k to -11k | fewer stars | ADOPTED as an OPTION (5.3, F2): 16 by default everywhere |
@@ -1289,7 +1299,9 @@ colour card, and the CGA, are unchanged (R3D and R3DC are their old images).
 **Both together: where the bad scene stands** (the tree with the pages AND
 5.4's options, `rrbench.py all`, the same 240 frames; one pass, one kernel).
 Thousands of cycles a frame, mean / worst 10%; **bold** is the adapter's
-DEFAULT (the interlace on a Hercules, every option off on the colour cards):
+DEFAULT when it was measured (the interlace on a Hercules, every option off
+on the colour cards; an 8088's colour card defaults to the interlace since
+2026-12-08, 5.3):
 
 | adapter | backdrop | options off | interlace | 12 dust | both | target |
 |---|---|---|---|---|---|---|
@@ -1524,7 +1536,8 @@ tables, `R3_NSITE` 208 (203 sites in R3DH/R3DC, 191 R3DK) and 168 on R3DP
 (143); R3DP -127; rrvp +79; rrflt +42; rrshl +40; the spine +3.
 
 **Proposed and declined** (LOOK, with screenshots, the owner's answers):
-interlace on by default (it is an option already, F1); ships at 7/8 size
+interlace on by default (it is an option already, F1; LATER ADOPTED on an
+8088-class machine's every adapter, 2026-12-08, 5.3); ships at 7/8 size
 (the ships are the game); meshes interlaced (see-through). **Rejected on
 measurement**: a whole-box backdrop writer (+120k), long-row `rep stosw`
 (+2.7k), a four-phase Hercules unroll and a four-row unroll, an

@@ -686,7 +686,9 @@ from building it:
   the planet ceiling 900, `BIG_SCALE`, the body held at the fight band's
   ceiling, NAV's marks on alternate frames, the face set-up. A fight before
   a planet misses 15 fps on every adapter. Which, if any? (SPEC 17.9.3,
-  17.9.4.)
+  17.9.4.) *Interlace by default is PULLED on an 8088-class machine, every
+  adapter (2026-12-08, the owner; SPEC 5.3); a 286 or later keeps it on
+  Hercules alone.*
 - **Q72 The gate fly-through** runs at about 5-7 fps for a second or two
   ("still fine as it is, probably"). Old-minus-new erasing and span
   coherence were weighed, not built. Still fine? (SPEC 11.3.3.)

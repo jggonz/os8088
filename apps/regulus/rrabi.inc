@@ -1672,7 +1672,7 @@ RRO_NOPT        equ 8           ; the option bytes (all 8 used: RR_ABI 40)
 RRO_GEN         equ 8           ; db bumped by every RRSV_OPTSET
 RRO_DIRTY       equ 9           ; db 1: changed since the file was read/written
 RRO_DEFS        equ 10          ; db 1: no file - the door sets the adapter's
-                                ;   defaults (interlace on Hercules alone)
+                                ;   defaults (5.3: by processor and adapter)
 RRO_SIZE        equ 12
 RRO_NUSED       equ 8
 ; THE SAVE DIRECTORY (REGULUS-SPEC 19.7, RR_ABI 40): right after the

@@ -636,24 +636,22 @@ rr_fly:
     mov byte [rr_r3id], RRM_R3DC ; VID's CGA build with it (VIDC, 13)
     mov byte [rr_vid], RRM_VIDC
 .r3:
-    cmp byte [rr_opt + RRO_DEFS], 0 ; no options file: the adapter's defaults
-    je .od                      ; (5.3) - backdrops interlaced on Hercules,
-    mov byte [rr_opt + RRO_DEFS], 0 ; whole on the colour cards
-    xor al, al
-    cmp byte [rr_r3id], RRM_R3DC ; (1bpp: R3D and R3DH, Hercules both)
-    je .o1
+    cmp byte [rr_opt + RRO_DEFS], 0 ; no options file: the machine's defaults
+    je .od                      ; (5.3), once
+    mov byte [rr_opt + RRO_DEFS], 0
+    call OSAPI_CPU_INFO         ; AL = the tier: an 8088-class machine
+    cmp al, CPU_8086            ; (8088/8086/V20/V30) takes FAST BACKDROPS and
+    mov al, 1                   ; INTERLACE on every adapter...
+    jne .o2
+    mov [rr_opt + RRO_FACET], al
+    jmp short .o1
+.o2:                            ; ...a 286 or later FULL (FACET stays 0) and
+    cmp byte [rr_r3id], RRM_R3DC ; the interlace on 1bpp alone (R3D, R3DH:
+    je .od                      ; Hercules both), whole on CGA, EGA and VGA
     cmp byte [rr_r3id], RRM_R3DP
-    je .o1
-    inc ax
+    je .od
 .o1:
     mov [rr_opt + RRO_ILACE], al
-    call OSAPI_CPU_INFO         ; AL = the tier: FAST BACKDROPS on an
-    cmp al, CPU_8086            ; 8088-class machine (8088/8086/V20/V30),
-    mov al, 0                   ; FULL on a 286 or later (5.3)
-    jne .o2
-    inc ax
-.o2:
-    mov [rr_opt + RRO_FACET], al
 .od:
     call rr_sndprobe            ; what sound there is (RRSV_SNDINFO's answer)
     mov word [rr_swseg], 0FFFFh ; no wake word until SND's INIT names one
@@ -3180,7 +3178,7 @@ rr_optset:
 ; -----------------------------------------------------------------------------
 ; THE OPTIONS FILE (REGULUS-SPEC 5.3): SYSTEM\APPDATA\REGULUS.CFG on the
 ; instance's own volume (SPEC.md 19.9, apps/os88data.inc - Clear Skies' shape,
-; apps/skies/csset.inc): 'RRO', 2 and the RRO_NOPT option bytes. Read once in
+; apps/skies/csset.inc): 'RRO', 3 and the RRO_NOPT option bytes. Read once in
 ; the entry proc; written after the bracket returns when RRSV_OPTSET changed
 ; one, never inside it (a real-mode bracket on kern_mega has no file write).
 ; A file of another size or magic leaves the defaults standing; a value out
@@ -4457,7 +4455,8 @@ TOASTSTR rr_t_rbad, 'Game not saved'
 TOASTSTR rr_t_rnoap, 'No SYSTEM\APPDATA folder'
 
 rr_ofile:   db 'REGULUS.CFG', 0 ; the options (rr_oload, rr_osave)
-rr_omagic:  db 'RRO', 2         ; version 2: a version-1 file predates the 8088 FAST default (5.3)
+rr_omagic:  db 'RRO', 3         ; version 3: an older file predates the 8088's FAST
+                                ; (2) and INTERLACE (3) defaults (5.3)
 rr_oip:     db 0                ; os88data.inc's in-place stamp, REGULUS.CFG
 rr_rfile:   db 'REGULUS.SAV', 0 ; the save slots (rr_rload, RRSV_RUN: 19.7)
 rr_rip:     db 0                ; ...its in-place stamp

@@ -661,6 +661,12 @@ def forms_one(tag, machine, seed=FORMSEED):
               "%s: an 8088 with no options file: RRO_FACET %d (want 1), RRO_DEFS %d, the "
               "packet's RRSF_FACET %s - FAST BACKDROPS is the 8088-class default (5.3)"
               % (tag, o[K["RRO_FACET"]], o[K["RRO_DEFS"]], bool(fl & K["RRSF_FACET"])))
+        # ...and INTERLACE ON on every adapter (5.3, the same day's later
+        # default): the record's byte and the packet's RRSF_ILACE
+        check(o[K["RRO_ILACE"]] == 1 and fl & K["RRSF_ILACE"],
+              "%s: an 8088 with no options file: RRO_ILACE %d (want 1), the packet's "
+              "RRSF_ILACE %s - INTERLACE is the 8088-class default on every adapter (5.3)"
+              % (tag, o[K["RRO_ILACE"]], bool(fl & K["RRSF_ILACE"])))
         p.wait_ticks(6)
         RF.shot(m, tag, "f2-jump-%d" % dest)
         M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the jump to end", guest=120.0)
