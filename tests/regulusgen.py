@@ -544,7 +544,8 @@ def use(tag, machine, seed=0x1234):
 # It was 10A0h, whose star is a PULSAR: since 21.10 (GENVER 6) a pulsar's
 # system JAMS every scan (nv_jammed, RF_SCANJAM), so S there opens no panel
 # at all and the row timed out on its first form - the seed moved, not the
-# check, and an unjammed system is now asserted below too.
+# check, and an unjammed system is now asserted below too - and the jam
+# itself, by a poked PULSAR byte, after the forms' scans.
 FORMSEED = 0x10C2
 
 
@@ -615,6 +616,34 @@ def forms_one(tag, machine, seed=FORMSEED):
             nv = NK.nav_now(m, p)
             if not nv.flags & N.NVF_OVERLAY:
                 nv = NK.hold(m, p, "KeyN", lambda v: v.flags & N.NVF_OVERLAY, "N again")
+        # THE JAM (21.10), the guest's half: the star's form byte made a
+        # PULSAR's for a moment (nv_jammed reads only RRST_SYS POI 0's byte
+        # 15), X on the same selection must open NO panel and post the
+        # refusal SCAN JAMMED: PULSAR - then the byte back. (rrgal's half,
+        # scans_jammed against nv_jammed, is t_regulus_galmap's.)
+        jb = K["RRST_SYS"] + 16 + 15
+        st0 = p.block()["segs"]["STATE"]
+        b15 = m.read((st0 << 4) + jb, 1)[0]
+        state_poke(m, p, jb, [(b15 & 0xF0) | K["RRBD_PULSAR"]])
+        try:
+            NK.key(p, "KeyX", "X under a pulsar: refused")
+            jam = b"SCAN JAMMED"
+            try:
+                M.until(m, lambda mm: jam in note(mm, p), "the jam's note", guest=4.0)
+            except M.MartyError:
+                pass
+            p.wait_ticks(6)
+            check(jam in note(m, p) and p.block()["mode"] == K["RRMO_SYSTEM"],
+                  "%s: X in a PULSAR's system: mode %d, note %r (want SYSTEM, no panel, "
+                  "and SCAN JAMMED: PULSAR - 21.10)" % (tag, p.block()["mode"], note(m, p)))
+        finally:
+            state_poke(m, p, jb, [b15])
+        if p.block()["mode"] == K["RRMO_PANEL"]:
+            NK.key(p, "Escape", "Esc: a scan the jam let through")
+            p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        nv = NK.nav_now(m, p)
+        if not nv.flags & N.NVF_OVERLAY:
+            nv = NK.hold(m, p, "KeyN", lambda v: v.flags & N.NVF_OVERLAY, "N again")
         # the map's jump to the first planet with a form: its disc a TEMPLATE
         dest = next(i for i in forms if sy["pois"][i]["kind"] == N.K_PLANET)
         form = sy["pois"][dest]["form"]
