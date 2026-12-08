@@ -1067,6 +1067,14 @@
   "strings": "9dede25f102f6dff",
   "why": "the menu-bar toast leaves no clock digit beside No REDLINE.CFG to apply (kernel, SPEC.md 59.8.2); text unchanged"
  },
+ "ROBOCHES_O88": {
+  "sources": [
+   "apps/roboches"
+  ],
+  "stamped": "bdb011f08",
+  "strings": "e933e9dc3be2e22c",
+  "why": "first page: RobotChess, its robots and voices, the control panel, both menus and every key, checked against apps/roboches"
+ },
  "ROBOMONO_F88": {
   "sources": [],
   "stamped": "e4576a70",

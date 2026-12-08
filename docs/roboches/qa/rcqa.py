@@ -7,7 +7,14 @@ drivers stay beside their evidence, not under tests/). Run from the repo root:
     python3 docs/roboches/qa/rcqa.py --adapter vga --out build/rcqa
     python3 docs/roboches/qa/rcqa.py --adapter herc --out build/rcqa
     python3 docs/roboches/qa/rcqa.py --adapter cga --out build/rcqa
-    python3 docs/roboches/qa/rcqa.py --adapter ega --boot <ega tree>/os8088.img
+    python3 tools/os88build.py build VIDEO=ega robochesdisk      # prints T
+    OS88_BUILD=$T OS88_DEFINES="VID_FORCE=4 KERN_BIG KERN_KNOB" \
+      python3 docs/roboches/qa/rcqa.py --adapter ega --boot $T/os8088-360.img \
+      --disk $T/roboches360.img --map build/roboches.map --out build/rcqa
+
+The EGA tree's kernel is not build/'s, so the symbol reader needs its tree and
+defines (tools/os88build.py); without them the menu bar reads as garbage.
+`--wav W` records the PC speaker to W.pc_speaker.wav (the robots' voices).
 
 Every wait is on guest state ([rc_mode], [rc_turn], [rc_cur_sq]) read through
 build/roboches.map, never on host time.

@@ -46,9 +46,11 @@ next wave begins. The build diary is
 - [ ] **XT animation speed:** walk frames about 2.6 s and battle frames about
   5.6 s on a 4.77 MHz 8088 (MartyPC). These are pre-existing, and the owner's
   decision is pending.
-- [ ] **Remaining Verification:** capture zoomed Vector Battle Stage cinematics,
-  EGA (640×350×16) boot screenshots, and run full `make` / `make test-full`
-  before final merge.
+- [x] **Remaining Verification:** `docs/roboches/qa/rcqa.py` passes on MartyPC
+  for VGA, EGA (a `VIDEO=ega` tree), Hercules and CGA. It plays a capture
+  through the whole Battle Stage and clicks `INV` and `F`/`Esc`. The shots,
+  including 2× Battle Stage filmstrips, are in `docs/roboches/shots/`. `make`
+  is green, and `make test-full` ran once at the end (result in the PR).
 
 ## Architectural decisions
 
