@@ -374,12 +374,16 @@ These change what gets built next. The rest can wait for the play test.
   - **ANSWERED** (the owner, 2026-12-08, of the redesign's storyboards):
     *"0.3-0.8 is better than 1-1.8. So faster drawing as the first try."*
     The redesigned pages are held to 0.3-0.8 s (REGULUS-PLAN 16.1).
-  - **BUILT, PART MET** (2026-12-08, `RR_ABI` 92): the redesigned pages open
+  - **BUILT, PART MET** (2026-12-08, `RR_ABI` 93): the redesigned pages open
     in 0.70-0.74 s on CGA, 0.85-1.05 s on VGA and 1.11-1.30 s on Hercules
     (MartyPC); a cursor step 0.09-0.41 s. Hercules and VGA are over 0.8 s;
     SPEC 15.10 has where the time goes and the levers not yet built (panel
     edges as fills, a doubling table SHL's slot has no room for). Accept
     for now, or hold the pages to the work?
+  - **STILL OPEN** (2026-12-08, after the owner's lines and highlight): the
+    edges as lines made no difference (CGA 0.70-0.75 s, VGA 0.87-1.11 s,
+    Hercules 1.06-1.28 s an open); what is left is per-run and per-glyph-row
+    cost (SPEC 15.10).
 - **Q54 The topics kept in RAM**: the four text topics are held in a 5KB
   store (a warning past 12KB) so a page never has to leave the game to
   read words. Decided provisionally by the manager; keep? (SHIPS Q14; SPEC

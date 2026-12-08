@@ -313,8 +313,12 @@ def page_hub(st):
     pg = Page("hub")
     pg.head = "NEW RUN"
     lab = lambda k: SL["SEL"] if st["hcur"] == k else SL["LAB"]     # noqa: E731
+    # the selected panel's outline in VAL (the owner, 2026-12-08: "change
+    # the color of the selected box's outline" - white on CGA and mode 0Dh;
+    # lit as every edge is on Hercules, whose mark stays the label)
+    hed = lambda k: SL["VAL"] if st["hcur"] == k else SL["EDGE"]    # noqa: E731
     # SHIP: the name, its role, four bars on the left, the ship turning right
-    pg.box(2, 0, 10, 19, "SHIP", lab(0))
+    pg.box(2, 0, 10, 19, "SHIP", lab(0), edge=hed(0))
     pg.put(3, 1, S.CLASSES[cls]["name"], SL["NAME"], 9)
     pg.put(4, 1, S.CLASSES[cls]["role"], SL["LAB"], 9)
     for k, i in enumerate((0, 2, 3, 5)):
@@ -326,7 +330,7 @@ def page_hub(st):
     else:
         pg.put(9, 1, [("own", "LOCK")] + list(" NOT OWNED"), [SL["VAL"] | TT.SHA_OWN] + [SL["VAL"]] * 10, 18)
     # PILOT: the portrait, the name, the title, the start, a brief
-    pg.box(2, 20, 10, 39, "PILOT", lab(1))
+    pg.box(2, 20, 10, 39, "PILOT", lab(1), edge=hed(1))
     pg.pic(3, 21, ("port", pil), 3, 4)
     q = S.PILOTS[pil]
     pg.put(3, 25, q["name"], SL["NAME"], 14)
@@ -336,10 +340,10 @@ def page_hub(st):
     for k, ln in enumerate(pilot_brief(pil)):
         pg.put(7 + k, 21, ln, SL["VAL"], 18)
     # PERKS: the run's slots
-    pg.box(11, 0, 18, 19, "PERKS", lab(2))
+    pg.box(11, 0, 18, 19, "PERKS", lab(2), edge=hed(2))
     fitting(pg, st, 12, 1, 18)
     # UPGRADES (the CROWNS' panel, renamed: the owner)
-    pg.box(11, 20, 18, 39, "UPGRADES", lab(3))
+    pg.box(11, 20, 18, 39, "UPGRADES", lab(3), edge=hed(3))
     t, a = coin_price(m["pts"], SL["VAL"])
     pg.put(12, 21, t[:1] + list(" %d CROWNS" % m["pts"]), a[:1] + [SL["VAL"]] * 12, 18)
     if m["last"]:
@@ -396,6 +400,20 @@ def fitting(pg, st, r0, c0, w):
 # THE COMBINED PAGES (store layout B): SHIPS, UPGRADES, PERKS - each both
 # "buy it for CROWNS" and "pick it for this run"
 # =====================================================================
+def nofit(st, i):
+    """(the owner, 2026-12-08: "Grey with a reason, and refuse enter") a
+    UTILITY perk the run's class has no free utility slot for -> the class's
+    name, else None (rrship.run_start_terms' rule, a pick alone)"""
+    e = S.CATALOGUE[i]
+    cls = st["cls"]
+    if e["kind"] != S.CK_PERK or e["op"] != S.OP_UTIL or cls is None:
+        return None
+    c = S.CLASSES[cls]
+    if any(c["util"][k] == 0 and S.util_ok(cls, k, e["arg"]) for k in range(2)):
+        return None
+    return S.CATALOGUE[cls]["name"]            # (the ships are entries 0..7, by class)
+
+
 def entry_state(st, i):
     """-> (state word, owned, open, dear): the list's right column"""
     m = st["meta"]
@@ -520,6 +538,11 @@ def detail_state(pg, st, i, r, c, w):
             t = "THIS RUN'S SHIP" if e["arg"] == st["cls"] else "ENTER TAKES IT"
         elif e["kind"] == S.CK_PERK:
             picked = [S.PERK_IDS[q - 1] for q in st["picks"] if q]
+            nf = nofit(st, i)
+            if nf and i not in picked:
+                pg.put(r, c, "NO FREE UTILITY", SL["LAB"] | DIM, w)
+                pg.put(r + 1, c, "SLOT ON %s" % nf, SL["LAB"] | DIM, w)
+                return
             t = "FITTED THIS RUN" if i in picked else "ENTER FITS IT"
         else:
             t = "OWNED"
@@ -598,7 +621,8 @@ def page(st):
 # seed on the hub). -> (state, leave): leave None, 'title' or 'run'
 # =====================================================================
 HUB_MOVE = {"up": (0, 1, 0, 1, 2), "down": (2, 3, 4, 4, 4),
-            "left": (0, 0, 2, 2, 4), "right": (1, 1, 3, 3, 4)}
+            "left": (0, 0, 2, 2, 2), "right": (1, 1, 3, 3, 3)}   # (the owner: Left and
+# Right leave START RUN too, to the lower panel on that side)
 PAGE_N = {P_SHIPS: S.CLASS_N, P_PILOT: S.PILOT_N}
 
 
@@ -686,6 +710,10 @@ def press(st, key):
         return on_page(st, p), None
     if p == P_PERKS and own:
         k = S.PERK_IDS.index(i) + 1
+        nf = nofit(st, i)
+        if nf and k not in st["picks"]:
+            st["msg"] = "NO FREE UTILITY SLOT ON %s" % nf
+            return st, None
         if k in st["picks"]:
             st["picks"].remove(k)
         elif len(st["picks"]) < S.meta_pslots(m):
@@ -1027,6 +1055,11 @@ def emit(outdir):
     L.append("nr_pstory: dw " + ", ".join(block(pilot_story(k, 36)[:3]) for k in range(S.PILOT_N)))
     L.append("nr_pbrief: dw " + ", ".join(block(pilot_brief(k)) for k in range(S.PILOT_N)))
     L.append("nr_jcap: db " + ", ".join("%d" % v for v in S.JTANK))   # (rrship.jtank_of's level 0)
+    nf = []                             # (nofit: a perk's classes with no
+    for i in S.PERK_IDS:                # free utility slot for it, a bit each)
+        nf.append(sum(1 << c for c in range(S.CLASS_N)
+                      if nofit(dict(cls=c), i)))
+    L.append("nr_nofit_t: db " + ", ".join("%d" % v for v in nf))
     L.append("nr_pn6: db " + ", ".join("'%s'" % q["name"].center(6) for q in S.PILOTS))
     psl = {e["arg"]: i for i, e in enumerate(S.CATALOGUE) if e["op"] == S.OP_PSLOT}
     L[1:1] = ["NR_PSL2 equ %d" % psl[2], "NR_PSL3 equ %d" % psl[3]]

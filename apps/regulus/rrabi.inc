@@ -1346,7 +1346,7 @@ RRRQ_NEW        equ 5           ;   ES:DI -> the new pilot's META: as END
                                 ;   (the slot's first LIVE write)
 RRRQ_ABANDON    equ 6           ;   ES:DI -> META: as END, state ABANDONED,
                                 ;   the record's node name kept
-RRRQ_META       equ 7           ;   (RR_ABI 92, 15.10) ES:DI -> the slot's
+RRRQ_META       equ 7           ;   (RR_ABI 93, 15.10) ES:DI -> the slot's
                                 ;   META: copied into its record (one the
                                 ;   fence kept: else CF=1), the record's sum
                                 ;   made again; DL bit 0: written (else in
@@ -1540,7 +1540,7 @@ RRSS_FILE       equ RRSS_N * 512    ; REGULUS.SAV, exactly
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 6           ;   (6: RR_ABI 92, NEW RUN's store: META's perk slots 1 at birth, the
+RRRS_V          equ 6           ;   (6: RR_ABI 93, NEW RUN's store: META's perk slots 1 at birth, the
                                 ;   jump tank level and upgrades in store[0..1], run_perks)
                                 ;   (4: RR_ABI 53, the ship record v4; 5: RR_ABI 88, the ARMOURY's rounds; older are never read)
 RRRS_SLOT       equ 5           ; db its slot, 1..9 (its place in the file)
@@ -1739,7 +1739,7 @@ RRTE_NONE       equ 0           ; RRTB_OUT: ended with no outcome (END, Esc)
 RRTE_DOCK       equ 1
 RRTE_FIGHT      equ 2
 RRTE_LEAVE      equ 3
-RRST_NPICK      equ 1054        ; dw NEW RUN's PERKS picked (RR_ABI 92,
+RRST_NPICK      equ 1054        ; dw NEW RUN's PERKS picked (RR_ABI 93,
                                 ;   15.10): three of 3 bits, the first lowest
                                 ;   (a perk's number + 1, 0 none) - SHL writes
                                 ;   it at START RUN, the first save reads it
@@ -1848,7 +1848,7 @@ RRRN_CREDITS    equ 66          ; dd the run's bank (at most 9,999,999)
 RRRN_BG         equ 70          ; db the background
 RRRN_INTRO      equ 71          ; db 0 done, 1 the tutorial due, 2 the story
 RRRN_HOLD       equ 72          ; 64: 32 cells x (db item, db count)
-RRRN_PERKS      equ 136         ; 4 (RR_ABI 92, 15.10): the PERKS picked
+RRRN_PERKS      equ 136         ; 4 (RR_ABI 93, 15.10): the PERKS picked
                                 ;   (3, a perk's number + 1, 0 none), then
                                 ;   the JUMP TANK's CROWNS level (0..4:
                                 ;   RR_JTANK)

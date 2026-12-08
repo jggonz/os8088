@@ -191,7 +191,7 @@ def one(ad, SH):
         wk.look("00 SHIPS")
         leave = wk.keys("down", "enter", "up", "tab", "right", "enter", "left", "enter",
                         "up", "right", "enter", "down", "enter", "esc", "up", "enter",
-                        "esc", "esc")
+                        "esc", "left", "down", "right", "down", "esc")  # (Left, Right off START RUN)
         check(leave == "title", "%s A: Esc on the hub leaves for the title" % ad)
         p.wait_ticks(36)                # (both of a flipping card's pages redrawn)
         check(RT.compare(m, p, ad, fnt, dict(n=1, why=S.SW_EMPTY, rec=None), ad, "A the title again"),
@@ -235,6 +235,24 @@ def run_leg(m, p, SH, fnt, meta):
     sp = p.block()["spine"]
     M.heap_read(m, lambda mm: mm.write((sp << 4) + K["RR_OPT_OFF"] + K["RRO_DEBUG"], b"\x01"),
                 "RRO_DEBUG")
+    key(p, "Enter", 12)
+    # D. LANTERN (debug mode takes it) has no free utility slot: PERKS greys
+    # an owned utility perk with the reason, and Enter refuses it
+    st = N.first(dict(meta), cls=last_cls(meta), seed=struct.unpack("<H", shl_rd(m, p, SH["sh_rseed"], 2))[0],
+                 debug=True)
+    wk = Walk(m, p, "cga", fnt, st, "cga-D")
+    wk.keys(*(["down"] * (6 - last_cls(meta))))
+    for _ in range(3):
+        if wk.st["page"] == N.P_PERKS:
+            break
+        wk.keys("tab")
+    wk.keys("enter")                    # (the cursor on IRON HULL, owned)
+    check(wk.st.get("msg", "").startswith("NO FREE UTILITY SLOT ON LANTERN"),
+          "D: Enter on IRON HULL for LANTERN refused (%r)" % wk.st.get("msg"))
+    for _ in range(6):
+        if wk.keys("esc") == "title":
+            break
+    p.wait_ticks(12)
     key(p, "Enter", 12)
     st = N.first(dict(meta), cls=last_cls(meta), seed=struct.unpack("<H", shl_rd(m, p, SH["sh_rseed"], 2))[0],
                  debug=True)

@@ -8840,7 +8840,7 @@ what changed). QUICK SKIRMISH there and back (fight, Esc to SETUP, Esc)
 was checked once on VGA and the lone Hercules, the plate box exact on both
 pages; it is not in the row (a fight is minutes on three machines).
 
-### 15.10 NEW RUN's pages: the walk, the hub and the store (as built, `RR_ABI` 92, 2026-12-08)
+### 15.10 NEW RUN's pages: the walk, the hub and the store (as built, `RR_ABI` 93, 2026-12-08)
 
 *Supersedes the five-step page of Wave H5 (`RR_ABI` 56: THE EXCHANGE, YOUR
 SHIP, YOUR PILOT, PERKS, THE GALAXY), the seed page of 18.17 and
@@ -8872,9 +8872,13 @@ slot's CROWNS at the right; the hub has the 2x NEW RUN heading in its place.
 | PILOT | Left/Right: the card | a met pilot: take, on. Not met: nothing (`MEET THEM IN A RUN`) | on / hub | SHIPS / hub |
 | UPGRADES | Up/Down | buy (the question) | on / hub | PILOT / hub |
 | PERKS | Up/Down | owned: FIT or UNFIT (a tick; FITTING fills, `NO FREE PERK SLOT`); unowned: buy | the hub | UPGRADES / hub |
-| HUB | the four panels and START RUN (`HUB_MOVE`, 2x2 + 1) | a panel's page; START RUN starts | - | the title |
+| HUB | the four panels and START RUN (`HUB_MOVE`, 2x2 + 1; from START RUN Up and Left go to PERKS, Right to UPGRADES - the lower panel on that side, the owner 2026-12-08) | a panel's page; START RUN starts | - | the title |
 
 On the hub **S** starts from any target, and the cursor opens on START RUN.
+The selected panel's label is inverse and **its outline is VAL's** (white
+on CGA and mode 0Dh; lit on Hercules, where every outline is lit, so the
+label stays the mark there) - the owner: *"change the color of the selected
+box's outline"*.
 START RUN is **greyed with the reason on the line below** when the run's
 class is not owned (`BUY THE MASTIFF OR PICK AN OWNED SHIP` - the cursor
 left on an unowned ship), the pilot not met or more picks than slots
@@ -8893,10 +8897,12 @@ a SQUIRE, MANTLE, WIDE HOLD a PANNIER - fitted at the run's start in the
 first utility slot the class leaves free that takes it, with its hull and
 flare terms; NEST EGG +300 credits) and seven UPGRADES (JUMP TANK I-IV
 +10 jump fuel a level, PERK SLOT 2 and 3, STARTER PURSE +250 credits a
-run). *Not built:* a perk the run's class has no free utility slot for
-(LANTERN, WREN, PILGRIM, ATLAS for WIDE HOLD) is fitted silently as nothing;
-the page says only `NEEDS A FREE UTILITY SLOT` in the perk's description,
-not a greyed reason for the class in hand (the model has no such state yet). **A purchase changes META in memory only** (`nr_buy`: the
+run). **A utility perk the run's class has no free utility slot for**
+(KITE and LANTERN, today's catalogue) is shown owned but greyed, `NO FREE
+UTILITY` / `SLOT ON LANTERN` in its detail, and Enter on it only says `NO
+FREE UTILITY SLOT ON LANTERN` (the owner: *"Grey with a reason, and refuse
+enter"*; `rrnewrun.nofit`, the guest's `nr_nofit` over `nr_nofit_t`, a
+byte of classes a perk). **A purchase changes META in memory only** (`nr_buy`: the
 CROWNS spent, the bit or level set, then `RRRQ_META` with DL 0 copies the
 slot's META into its record in the spine's image and remakes the record's
 sum): NEW RUN's first save writes it with the run, and **Esc to the title
@@ -8917,6 +8923,14 @@ through four layout words (`L_NY0` row 0's y, `L_NP` the pitch, `L_NS` the
 scale, `L_NX` the first cell): a cell is 8 x 8 on the 320 x 200 cards; on
 Hercules **16 x 13 at (40, 8)** - the glyph twice across, its last row
 repeated below (`SH_TALL`), so one design serves the three adapters.
+**The panels' horizontal edges are LINES** (the owner: *"lines are
+fine, that is what these are, should be the same visually"*): before a grid
+row's runs (`sh_nedge`, from `sh_line`), each run of changed `NH` cells
+whose old cells were blank or `NH` is one scanline at the glyph's row 3 in
+the ink (`sh_fink`: `sh_fill`'s ground the attribute's ink, mode 0Dh the
+ink's planes) and goes into the cache as drawn; the pixels are the glyph's.
+Corners and sides stay glyph cells. A hub arrow redraws the two panels'
+outlines (lines and side cells) and labels.
 **Several-colour runs at 2 across** (15.9.7's `sh_mrun`, extended): on a
 1bpp card a row at scale 2 is drawn as runs of mixed attributes, each glyph
 row's nibbles doubled through `sh_dbl` (the greyed checkerboard applied
@@ -8933,7 +8947,10 @@ A page that opens with the window R3D already has sets `RRSLH_VIEW` (the
 window black, no history) so the ship drawn before is never erased over
 the new page's cells; a new window does that itself; PILOT, UPGRADES and
 PERKS send no packet. Leaving for the title sends one packet with no window
-(`sh_nnavx`).
+(`sh_nnavx`); R3D blacks the other page's view a draw later, so the
+title's plate waits for that packet to be DRAWN and two more (`sh_vwait`,
+`sh_vseq`) as well as 15.9.1's frames - without it 4-8 plate pixels were
+lost on one page of VGA and Hercules.
 
 **NEW RUN's save** (19.7.1, amended, `sh_nrun3` and `sh_nperk`,
 `rrship.new_run`): as before (`run_bg`, the pilot's credits, `run_intro`,
@@ -8953,16 +8970,25 @@ STARTER PURSE's and NEST EGG's credits, each picked utility perk fitted
 **Measured** (`tools/rrshlbench.py`, `RRSHLSTEPS=newrun`, MartyPC, a fresh
 slot; the owner's target *"0.3-0.8 is better than 1-1.8"*): **not met on Hercules or VGA yet**.
 
-| step | CGA | Hercules | VGA (mode 0Dh) |
+| step (2026-12-08, the edges as lines and the highlighted outline in) | CGA | Hercules | VGA (mode 0Dh) |
 |---|---|---|---|
-| SHIPS opens (from the title) | 736 ms | 1,177 ms | 961 ms |
-| PILOT / HUB / PERKS / UPGRADES open | 695-728 ms | 1,111-1,298 ms | 851-1,051 ms |
-| SHIPS Up/Down | 276-279 ms | 365-368 ms | 331-342 ms |
-| PILOT Left/Right | 287-290 ms | 400-403 ms | 400-414 ms |
-| PERKS / UPGRADES Down | 174-178 ms | 220-231 ms | 189-203 ms |
-| HUB arrow | 93 ms | 104 ms | 94 ms |
-| Esc to the title | 471 ms | 735 ms | 676 ms |
+| SHIPS opens (from the title) | 749 ms | 1,139 ms | 985 ms |
+| PILOT / HUB / PERKS / UPGRADES open | 702-747 ms | 1,064-1,278 ms | 867-1,109 ms |
+| SHIPS Up/Down | 306-308 ms | 394-398 ms | 361-370 ms |
+| PILOT Left/Right | 326-328 ms | 436-441 ms | 440-453 ms |
+| PERKS / UPGRADES Down | 192-193 ms | 239-247 ms | 207-220 ms |
+| HUB arrow (two panels' outlines and labels) | 191 ms | 226 ms | 196 ms |
+| Esc to the title | 475 ms | 734 ms | 678 ms |
 
+**The lines did not buy time** (measured, the same steps before them: CGA
+SHIPS 736 ms, Hercules 1,177, VGA 961): an open draws 150 cells fewer
+(639 -> 489 on SHIPS) and costs the same, because the edges were not where
+the time is. Cutting a row's edge cells out splits what was one
+several-colour run into more runs, and a run's fixed part (the walk set up,
+each glyph row converted for the run, `RR_SNDPOLL` a scanline) is most of
+the cost; `sh_nedge`'s own scan is about 12 K cycles a row. A hub arrow
+costs twice what it did (93 -> 191 ms CGA) because the two panels'
+outlines change colour now - the owner's highlight, as asked.
 Every open is one frame drawing; the glass settles in 43-75 frames. Transient
 pixels outside the view: 0 at every cursor step on CGA and Hercules, 0-92 on
 VGA; at an open 890-2,026 (CGA), 938-2,638 (Hercules), 2,046-4,290 (VGA) -
@@ -8973,11 +8999,11 @@ on both pages 1.08 M cycles (227 ms), the rows' composing and diffing 0.31 M,
 cells) 2.10 M - about 5,500-6,500 cycles a 16 x 13 cell, most of it the glyph
 rows' conversion (some 300 cycles a glyph row a cell on the 8088). Built of
 the levers: blank cells not drawn (`SHK_GRID`), several-colour runs at 2
-across. Not built: the panel edges as 1-pixel fills (about 190 cells of 640,
-some 0.9 M cycles on Hercules - the horizontal runs are byte-aligned and
-could be `sh_fill`s in the ink, which `sh_fground` cannot yet give), a
-256-word doubling table for 2-across glyph rows (512 bytes SHL's slot does
-not have: M1 503 bytes idle), and mode 0Dh's plane-group writes.
+across, the horizontal edges as lines. Not built: a 256-word doubling table
+for 2-across glyph rows (512 bytes of SHL's RAM, Hercules only; it saves the
+nibble split, about a third of a glyph row's conversion - some 0.15-0.2 s of
+Hercules' open by the profile, so it would not reach 0.8 s alone), and fewer,
+longer runs: the open's real cost is per RUN and per glyph row converted.
 
 **Rows**: `regulus-newrun` (A: a fresh slot's walk and the hub; B: a
 KILLED slot with 1,250 CROWNS - a class bought through the question, JUMP
@@ -14784,7 +14810,7 @@ adds the FIT rules (12.7.3): mount k is 0, `0FFh` or a weapon whose fit mask
 utility whose mask (`rrshp_fufit`) has it; the four parts as before. States
 6 STRANDED and 7 ADRIFT (12.7.8) are refused until their waves.
 
-*Amended (`RR_ABI` 92, 15.10):* the slot record is **version 6** (`SL_VER`,
+*Amended (`RR_ABI` 93, 15.10):* the slot record is **version 6** (`SL_VER`,
 `RRRS_V`; 5 was the ARMOURY's rounds, `RR_ABI` 88), and version 5 is
 refused as BAD (nothing is shipped). META's **`perk_slots` is 1 at birth**
 (`meta_new`, and the spine's new pilot: `RRRQ_NEW` writes it), 2 and 3

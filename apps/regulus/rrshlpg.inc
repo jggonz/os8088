@@ -604,6 +604,13 @@ sh_line:
     jle .runs
     call sh_fill
 .runs:
+    cmp byte [sh_lgrid], 0          ; (15.10) a NEW RUN grid row: its panel
+    je .r0                          ; edges' runs as lines first
+    mov byte [sh_lgrid], 0
+    cmp byte [sh_lall], 0           ; (a cache that holds the row, only)
+    jne .r0
+    call sh_nedge
+.r0:
     mov bx, [sh_ce]
     xor cx, cx                      ; CX = the glyph
 .scan:
@@ -1852,6 +1859,33 @@ sh_fground:
     sbb al, al
     mov [sh_fbyte], al
 .x:
+    ret
+; sh_fink - (15.10) AL = an attribute: sh_fill's ground its INK - a
+; panel's edge drawn as a line (sh_nedge). Keeps BX
+sh_fink:
+    push bx
+    xchg ax, bx
+    call sh_acol
+    pop bx
+    cmp byte [sh_pmapd], 2
+    jne .c
+    mov al, [sh_pg]                 ; mode 0Dh: the ink's planes (I & ~P,
+    or al, [sh_pg + 2]              ; I & P)
+    mov [sh_fpl], al
+    mov byte [sh_pgon], 0
+    ret
+.c:
+    mov byte [sh_fpl], 0
+    cmp byte [sh_bpc], 1            ; CGA: the ink in four pixels
+    je .h
+    mov ah, 55h
+    mul ah
+    mov [sh_fbyte], al
+    ret
+.h:
+    neg al                          ; 1bpp: lit or not
+    sbb al, al
+    mov [sh_fbyte], al
     ret
 ; sh_cgatab - AL = the ink, AH = the paper: CGA's nibble table for them,
 ; [sh_cgap] (15.9: each of the sixteen made once a mode set, then kept -
