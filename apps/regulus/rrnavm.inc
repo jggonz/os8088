@@ -86,6 +86,21 @@ nv_pworked:
     clc
     ret
 
+; nv_lmdl - AL = a POI's model -> AL = the model drawn (rrnav.local_model): a
+; prop of 16..NV_MDLMAX or NV_MDLLATE..NV_MDLLAST (17.1.2), else the
+; station (a hull is no local object). Keeps all but the flags
+nv_lmdl:
+    cmp al, NV_MDLMAX
+    jbe .x
+    cmp al, NV_MDLLATE
+    jb .s
+    cmp al, NV_MDLLAST
+    jbe .x
+.s:
+    mov al, RRMDL_STATION
+.x:
+    ret
+
 ; nv_class - AL = a kind -> ZF=1 when it is a BODY (CL_BODY). ES = ours.
 ; Keeps all but the flags
 nv_class:

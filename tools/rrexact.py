@@ -16,6 +16,9 @@
         box alone, RR_ABI 42: the title's planet kept frame after frame, a
         ship crossing its box and leaving, a line, the record changed, the
         flag off and on; the dust against the exclusion box, in flight), or
+        tpl (REGULUS-SPEC 11.7's TEMPLATE KINDS alone: every kind and
+        variant FULL and FAST, turned, at the edges, under a ship,
+        interlaced, toggled, changed), or
         lane (REGULUS-SPEC 18.20's TUNNEL alone, Wave G6: the packets NAV
         writes in a lane, rrgal.lane_packet - its squares coming, the bend
         turning and straightening, the glare - with the lane's dust, frame
@@ -345,9 +348,70 @@ def poses():
         out += lns
     if only == "lane":
         out = [o for o in out if o[0] == "blank" or o[0].startswith("LN")]
+    if only in (None, "tpl"):       # THE TEMPLATE KINDS (REGULUS-SPEC 11.7)
+        tps = tpl_scenes()
+        if only is None:
+            tps = [(n, dict(s, NOGLASS=True)) for n, s in tps]
+        out += tps
     if only == "file":              # RRSCENES: [[name, scene], ...] - another
         out += [(n, s) for n, s in json.load(open(os.environ["RRSCENES"]))]   # tool's
     return out                      # (tests/regulusprops.py: a flight's own packets)
+
+
+def tpl_scenes():
+    """REGULUS-SPEC 11.7: every template kind and variant, FULL and FAST
+    (RRSF_FACET), at its typical size and the destination ceiling, turned
+    through every quadrant of the night, past each of the view's edges,
+    under a ship, interlaced (its box whole: its lines run through every
+    row), the flag toggled over the same record, the kind changed frame to
+    frame (the old box erased), a variant past the count, a tiny one."""
+    import rrbdtpl as BT
+    out = []
+    nights = [[57, 95], [-80, 40], [100, -20], [-30, -90], [0, 0], [127, 127], [-127, 5]]
+    k = 0
+    for kind in BT.KINDS:
+        for v in range(BT.BASE[kind][1]):
+            for fast in (False, True):
+                bd = {"kind": kind, "dir": R.unit((0.06 * ((k % 5) - 2), 0.04 * ((k % 3) - 1), 1)),
+                      "radius": BT.T_TYP[kind], "night": nights[k % len(nights)], "variant": v}
+                out.append(("TP %s %d %s" % (kind, v, "fast" if fast else "full"),
+                            {"objects": [], "light": L, "backdrop": bd, "facet": fast}))
+                k += 1
+    for j, kind in enumerate(BT.KINDS):                 # the destination ceiling
+        bd = {"kind": kind, "dir": R.unit((0.02, -0.01, 1)), "radius": 1024,
+              "night": nights[(j + 3) % len(nights)], "variant": j % 3}
+        out.append(("TP big %s" % kind, {"objects": [], "light": L, "backdrop": bd, "facet": j & 1 == 1}))
+    for j, (dx, dy) in enumerate([(-0.62, 0.05), (0.62, -0.1), (0.1, -0.36), (-0.1, 0.38),
+                                   (0.7, 0.45), (-0.75, -0.4)]):    # past each edge
+        kind = BT.KINDS[(3 * j + 1) % len(BT.KINDS)]
+        bd = {"kind": kind, "dir": R.unit((dx, dy, 1)), "radius": 700,
+              "night": nights[j % len(nights)], "variant": 2}
+        out.append(("TP edge %d %s" % (j, kind), {"objects": [], "light": L, "backdrop": bd,
+                                                 "facet": j == 3}))
+    P = R.SHEET_POSES
+    for j, kind in enumerate(("ringed", "blackhole", "dyson")):    # a ship over it
+        sc = R.ship_scene(["gunship", "fighter", "raider"][j], 900, P[j], 0, (60, -20))
+        sc["backdrop"] = {"kind": kind, "dir": R.unit((0.05, -0.02, 1)), "radius": 620,
+                          "night": nights[j]}
+        out.append(("TP ship %s" % kind, sc))
+        out.append(("TP ship %s IL" % kind, dict(sc, interlace=True)))
+        out.append(("TP ship %s IL fast" % kind, dict(sc, interlace=True, facet=True)))
+    base = {"kind": "moons", "dir": R.unit((-0.08, 0.04, 1)), "radius": 620, "night": [60, -70]}
+    for j, f in enumerate((False, True, False, True)):  # the flag over the same record
+        out.append(("TP toggle %d" % j, {"objects": [], "light": L, "backdrop": base, "facet": f}))
+    for j, kind in enumerate(("comet", "pulsar", "galaxy", "rocks")):   # rolled frame to frame
+        out.append(("TP roll %d" % j, {"objects": [], "light": L, "facet": j == 2,
+                                        "backdrop": dict(base, kind=kind, night=[95 - 30 * j, 20 + 35 * j])}))
+    out.append(("TP to planet", {"objects": [], "light": L, "backdrop": {
+        "kind": "planet", "dir": R.unit((0.1, 0.0, 1)), "radius": 300, "mat": "steel", "shade": 5,
+        "night": [50, -30], "nightmat": "night", "nightshade": 1}}))
+    out.append(("TP variant 9", {"objects": [], "light": L, "backdrop": dict(
+        base, kind="derelict", variant=9)}))
+    out.append(("TP tiny", {"objects": [], "light": L, "backdrop": dict(base, kind="moons", radius=40)}))
+    out.append(("TP sun after", {"objects": [], "light": L, "backdrop": {
+        "kind": "sun", "dir": R.unit((0.1, 0.05, 1)), "radius": 170, "mat": "sun", "shade": 6}}))
+    out.append(("TP gone", {"objects": [], "light": L}))
+    return out
 
 
 def keep_scenes():
@@ -869,6 +933,9 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
         m.run()
         nglass += bool(bad_)
         return "  glass %s" % ("OK" if not bad_ else "BAD rows %s" % bad_[:10])
+    shots = os.environ.get("RREXACT_SHOTS")     # a dir: the glass after each
+    shotre = re.compile(os.environ.get("RREXACT_SHOTRE", r"TP \w+ \d (full|fast)$"))
+    pname = None                                # matching scene, to LOOK at
     for i, (name, sc) in enumerate(poses()):
         if prev is not None and not PAGED:
             print("   (scene %d on the glass)%s" % (i - 1, glass(prev, f0, psub) if not pnoglass
@@ -884,6 +951,15 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
             m.run()                     # frames (spine_fend), never inside one
         m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": FEND}])
         m.wait_stop(60)
+        if shots and pname is not None and shotre.search(pname):
+            for _ in range(2):          # (a page flips at the next frame)
+                m.run()
+                m.wait_stop(60)
+            os.makedirs(shots, exist_ok=True)
+            wdt_, h_, d_ = m.fbuf()
+            os88marty.write_png_rgb(os.path.join(shots, "%s_%s.png" % (adapter, pname[3:].replace(" ", "_"))),
+                                    wdt_, h_, d_)
+        pname = name
         if sc.get("navx") is not None:  # the NAV extension at RRSNX (17.9)
             m.write(m.lin(scn, K["RRSNX"]), R.pack_navx(sc))
         m.write(m.lin(scn, 0), R.pack_scene(sc, flags=K["RRSF_EXT"], seq=seq))

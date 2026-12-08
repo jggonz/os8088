@@ -183,7 +183,7 @@ talk STNFED
 
 node HAIL1
 who station
-text THIS IS {NAME} TOLLHOUSE, FOR THE UNITED FEEDERATION OF PLANETS.
+text THIS IS {NAME} TOLLHOUSE, FOR THE COLLECTIVE FEEDERATION OF WORLDS.
 para
 text STATE YOUR NAME, PURPOSE AND PREFERRED METHOD OF PAYMENT.
 choice REQUEST CLEARANCE -> CLEARED
@@ -1126,6 +1126,22 @@ low byte as today) and **the parley talk** (the faction's). The map
 a dotted/solid/dashed edge on CGA and Hercules, and the area's name names
 the faction (`GORSE YARDS`, `CONTESTED`); the panel's zone line gains
 `HELD BY {FACTION}`.
+
+**Open items for the area wave** (found 2026-12-08 by the faction ships'
+reach work, REGULUS-SPEC 19.9.4; not built):
+
+- **A sector with no system.** Sectors are nearest to six seeded centres
+  (rrgal step 4), and **71 of 586 galaxy seeds (12%) leave a sector with
+  no node**: in such a run that faction holds no system, so its ladder,
+  pilots and parley are never met (SCALLYWAGS still is - the open and the
+  belt are theirs). The fix is a `GALVER` step in rrgal and the guest's
+  generator together: a centre with no node takes its nearest node from a
+  sector of two or more. Areas (point 1's second and third faction) would
+  also make every faction reachable without it, so decide it with them.
+- **The gate lane today** (`GENVER` 4): `ENC_BASE`'s lane rows are faction
+  0, "the system's own" (NAV resolves it to the sector's holder,
+  `rrnav.row_faction`). Point 3's rule - THE FEDS where present, else the
+  holder - replaces that when areas own the zones.
 
 ### 5.3 Pilots by faction
 

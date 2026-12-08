@@ -292,6 +292,13 @@ rr_fly:
     inc ax
 .o1:
     mov [rr_opt + RRO_ILACE], al
+    call OSAPI_CPU_INFO         ; AL = the tier: FAST BACKDROPS on an
+    cmp al, CPU_8086            ; 8088-class machine (8088/8086/V20/V30),
+    mov al, 0                   ; FULL on a 286 or later (5.3)
+    jne .o2
+    inc ax
+.o2:
+    mov [rr_opt + RRO_FACET], al
 .od:
     call rr_sndprobe            ; what sound there is (RRSV_SNDINFO's answer)
     mov word [rr_swseg], 0FFFFh ; no wake word until SND's INIT names one
@@ -2791,7 +2798,7 @@ rr_svtab:
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
     dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch, rr_sv_sndcue, rr_sv_run
-    dw rr_sv_topic
+    dw rr_sv_topic, rr_sv_tentry
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -2829,7 +2836,7 @@ rr_optset:
 ; -----------------------------------------------------------------------------
 ; THE OPTIONS FILE (REGULUS-SPEC 5.3): SYSTEM\APPDATA\REGULUS.CFG on the
 ; instance's own volume (SPEC.md 19.9, apps/os88data.inc - Clear Skies' shape,
-; apps/skies/csset.inc): 'RRO', 1 and the RRO_NOPT option bytes. Read once in
+; apps/skies/csset.inc): 'RRO', 2 and the RRO_NOPT option bytes. Read once in
 ; the entry proc; written after the bracket returns when RRSV_OPTSET changed
 ; one, never inside it (a real-mode bracket on kern_mega has no file write).
 ; A file of another size or magic leaves the defaults standing; a value out
@@ -3990,6 +3997,60 @@ rr_sv_topic:                    ; AL = a topic (19.11.2): held? DL = a landing
 .x:
     ret
 
+; rr_sv_tentry - AL = a topic, the caller's BL = a kind and BH = an id, ES:DI
+; (the caller's) -> a room of the caller's CX bytes (REGULUS-SPEC 19.11.3):
+; the entry copied out of THE STORE - no window, no read, any bracket - and
+; the caller's CX its bytes, CF=0; CF=1 no such topic in the store, no such
+; entry, or longer than the room. An entry's bytes run to the next index
+; row's offset (rrtext packs them in index order), the last to the size
+rr_sv_tentry:
+    mov dx, [bp - 14]           ; DX = kind, id (the caller's BX)
+    mov bl, al
+    xor bh, bh
+    dec bx
+    cmp bx, RRK_N
+    jae .no
+    mov cl, bl
+    mov ch, 1
+    shl ch, cl
+    test [rr_info + RRI_TOK], ch
+    jz .no
+    shl bx, 1
+    mov si, [rr_tsoff + bx]
+    push ds
+    mov ds, [rr_tsseg]
+    mov cl, [si + 6]
+    xor ch, ch
+    lea bx, [si + RRK_HEAD]
+    jcxz .nf
+.l:
+    cmp [bx], dx
+    je .got
+    add bx, 4
+    loop .l
+.nf:
+    pop ds
+.no:
+    stc
+    ret
+.got:
+    mov ax, [si + 4]            ; (the last: to the part's size)
+    dec cx
+    jz .e
+    mov ax, [bx + 6]            ; (else: to the next row's offset)
+.e:
+    mov bx, [bx + 2]
+    sub ax, bx
+    cmp ax, [bp - 12]           ; (the room)
+    ja .nf
+    add si, bx
+    mov cx, ax
+    mov [bp - 12], ax
+    rep movsb
+    pop ds
+    clc
+    ret
+
 %include "os88real.inc"
 %include "os88pinto.inc"
 
@@ -4035,7 +4096,7 @@ TOASTSTR rr_t_rbad, 'Game not saved'
 TOASTSTR rr_t_rnoap, 'No SYSTEM\APPDATA folder'
 
 rr_ofile:   db 'REGULUS.CFG', 0 ; the options (rr_oload, rr_osave)
-rr_omagic:  db 'RRO', 1
+rr_omagic:  db 'RRO', 2         ; version 2: a version-1 file predates the 8088 FAST default (5.3)
 rr_oip:     db 0                ; os88data.inc's in-place stamp, REGULUS.CFG
 rr_rfile:   db 'REGULUS.SAV', 0 ; the save slots (rr_rload, RRSV_RUN: 19.7)
 rr_rip:     db 0                ; ...its in-place stamp

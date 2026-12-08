@@ -5655,6 +5655,98 @@ restoring the card byte for byte, a red arm that skips the put back. One
 look on MartyPC per adapter (HOLD, PARTS, SELL popups; OUTFIT's slots),
 and one on the tree before the panel for OUTFIT's old page.
 
+## Eleven new things in the sky (`RR_ABI` 100, `GENVER` 5, 2026-12-08)
+
+The owner picked from the prototype list (docs/plans/REGULUS-BACKDROPS.md):
+*"Ringed giant, moon system, binary star, pulsar, black hole, comet (with
+model when you jump there), spiral galaxy (prop only; not an in system
+destination), rockfield (with model when you jump to it), shattered
+planet, derelict (with model when you go there; maybe 3 of these total,
+types), dyson (will be in regulus itself; the system we'll design
+out)"*, and: *"we're not really going for comedy ships and props."*
+
+**One interpreter, not eleven routines.** The prototype drew each kind
+from four primitives R3D already had - a convex polygon, a disc, a
+planet's two halves, a line. So a kind became DATA: an op list of signed
+bytes in 1/64 of the disc's radius, turned by the record's night vector
+and scaled by blob 0's disc, one interpreter in R3D (`r3_tpl`, 617 bytes)
+and one in `rrrender` (`draw_template`). `tools/rrbdtpl.py` authors the
+lists in the prototype's own screen frame and compiles them, so a kind
+looks at its reference night exactly as its prototype did, and both
+renderers read the same bytes - there is no second copy to drift.
+FULL and FAST are two masks on the same list: an op the FAST picture
+keeps is written once. F4 became FAST BACKDROPS.
+
+**Sky bodies are a FORM, not a kind.** The tempting design was eleven new
+POI kinds. Every rule NAV has - the tangent, the separation rule, the
+glare, the jump, the arrival - is keyed on SUN and PLANET, and a ringed
+giant is a planet. So a body keeps its kind and gains a FORM in its
+record's spare byte 15: the picture and the scan's KIND word change and
+nothing else. The generator draws the forms LAST, after the gates, so
+every seed's places, names and models are what GENVER 2 made of it: one
+byte of a few bodies differs. A star's form is drawn at its flare's size,
+the angle its rule already keeps clear. A star has no light to turn it by
+(it IS the light), so a form with no light at it turns off the system's
+pole: steady while the view turns.
+
+**What broke, and how it was found.** Two things, both by a row going
+red before anything was claimed. The forms never appeared in the guest:
+the generator's gate loop left by `jae .zones`, straight past the new
+step - `regulus-forms` saw the record differ at byte 31, the panels say
+PLANET, the backdrop kind 2. And the lone Hercules HUNG in `rrexact`: a
+paged build's line routine reckons its pieces into whatever
+`r3_lfdst`/`r3_lfcnt` last pointed at, which for a template line was the
+LAST MESH LINE's slots from a previous frame - so line pieces were written
+into R3D's own code. A memory diff of the slot before and after one
+scene found the bytes; the fix points them at `r3_dvb` for the template's
+lines.
+
+**What it costs** (SPEC 6.5.1, MartyPC on three adapters): most kinds are
+dearer than the nebula, the dearest scene the game had. The ringed giant,
+galaxy, black hole and dyson are about twice the nebula's worst tenth at
+FULL; FAST brings the binary star, pulsar, moon system, comet, rock field
+and two derelicts under it, and leaves six still 3-35% over. 2,282 bytes
+in every R3D build; W2 42 -> 44KB.
+
+**The second round: a backdrop from afar, a model up close.** The comet,
+the rock field and the derelicts were asked for WITH A LOCAL MODEL for
+when you jump there. A local thing in NAV was a square from afar and a
+model up close; nothing was a backdrop from afar. The cheapest honest
+mechanism turned out to need no new state at all (SPEC 17.1.2): byte 15,
+the FORM, already said "draw this POI as that template"; a LOCAL POI that
+carries one is simply treated as a planet by the sky - a candidate for
+the area, held apart by the same rule, a disc at the planet's glare
+threshold - and stays the ordinary local object when you arrive. Byte
+15's high nibble became the variant, so the three derelicts are one
+form. The four models are new props (49-52, after the ships' hulls):
+a pale lumpy nucleus, a gutted warship with its prow drifting beside
+it, a hauler come apart, and a torn habitat drum on a truss stub - each
+under the built-in station's cost at 150 m on all three adapters.
+
+The galaxy needed even less: decoration is the sun's unused aux byte (an
+azimuth and a hemisphere, 75 degrees off the plane), drawn only when the
+area has nothing else in view and the area's own rule keeps it clear of
+every item, so it can never be swapped for a body by a turn (17.1.3).
+
+**What it cost that was not bytes.** Each formed local is one more area
+candidate, and the area build's total grew past its 160k reference
+bound: the worst of 2,000 systems is 219k, so the bound is 240k now
+(18.8.2 (c)); no single tick sees it. The TEXT part had 3 bytes to spare
+after the merge with the factions' and the ships' text: the COMET's
+paragraph lost its opening name, and two never-asked KIND words are
+empty. The guest generator draws exactly what rrgal draws - 2,051
+generations byte for byte - after the refusal path's hardest seeds were
+found afresh for the new stream.
+
+The dyson is never generated: `FORM_DYSON` waits for REGULUS' own
+record; bench area 13 shows it. Six kinds' FAST are still over the
+nebula's worst tenth; the cheapest cut for each is proposed (SPEC 6.5.1)
+and left for the owner.
+
+Pictures: `build/regulus-proto/backdrops-ingame/` (every kind and
+variant, FULL and FAST, captured off MartyPC by `RREXACT_SHOTS` on CGA, a
+lone Hercules and VGA).
+
 ## After the merges: five red rows, one game bug (2026-12-08)
 
 The regression pass at 1829e8a17 - salvage, scans, the station panel, the

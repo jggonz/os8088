@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 101         ; the spine refuses a module built with another
+RR_ABI          equ 102         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -336,7 +336,10 @@ RR_ABI          equ 101         ; the spine refuses a module built with another
                                 ; livery in RRSO_LEVEL bits 2-5), VID's and
                                 ; SHL's names; RR_SIMVER 42 (the enemy
                                 ; table, the ladders, FS_elivery)
-                                ; (100: reserved - the backdrops, merging next)
+                                ; 100 (built as 96): TEMPLATE BACKDROPS (REGULUS-SPEC 11.7):
+                                ; RRBD_* 4..14, RRSB_VARIANT; RRO_FACET is
+                                ; FAST BACKDROPS; a POI's byte 15 its FORM and
+                                ; variant (17.1.2), the decoration (17.1.3)
                                 ; 101 (built as 99): THE PILOT STORE (REGULUS-
                                 ; SPEC 21.8): every
                                 ; pilot's portrait in TABLES past RRF_OFF (the
@@ -346,6 +349,10 @@ RR_ABI          equ 101         ; the spine refuses a module built with another
                                 ; its speaker's pilot's voice; the pick by the
                                 ; seed's bit 5 (RR_SIMVER 43), the parley for every
                                 ; faction's fighter and raider rows
+                                ; 102: THE SHIPS' SCANS OUT OF THE STORE
+                                ; (REGULUS-SPEC 19.11.3): RRSV_TENTRY (26,
+                                ; RRSV_COUNT 27), SHIPS' kind SCAN, the TEXT
+                                ; part without TK_SHIP, a ship's FACTION live
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -562,6 +569,9 @@ RRSB_NBLOB      equ 1           ;   db blobs used (sun, planet 1; nebula 1..6)
 RRSB_NIGHTX     equ 2           ;   db planet: night offset, s.7 of the
 RRSB_NIGHTY     equ 3           ;   db   radius
 RRSB_NIGHTINK   equ 4           ;   db planet: the night side's ink
+RRSB_VARIANT    equ 4           ;   db a TEMPLATE kind (RRBD_TPL0..): which of
+                                ;   its op lists (REGULUS-SPEC 11.7; past its
+                                ;   count, the last); NIGHTX/Y turn it
 RRSB_PHASE      equ 5           ;   db planet: its PHASE, s.7 - the cosine of
                                 ;   the angle between the light and the view
                                 ;   at the disc: 0 half lit (as before Phase
@@ -865,6 +875,19 @@ RRBD_NONE       equ 0
 RRBD_SUN        equ 1
 RRBD_PLANET     equ 2
 RRBD_NEBULA     equ 3
+RRBD_TPL0       equ 4           ; (RR_ABI 100) 4..14: the TEMPLATE kinds
+RRBD_RINGED     equ 4           ;   (REGULUS-SPEC 11.7, tools/rrbdtpl.py):
+RRBD_MOONS      equ 5           ;   blob 0 places and scales an op list,
+RRBD_BINARY     equ 6           ;   RRSB_NIGHTX/Y turns it, RRSB_VARIANT
+RRBD_PULSAR     equ 7           ;   picks it
+RRBD_BLACKHOLE  equ 8
+RRBD_SHATTERED  equ 9
+RRBD_GALAXY     equ 10
+RRBD_COMET      equ 11
+RRBD_ROCKS      equ 12
+RRBD_DERELICT   equ 13          ;   three variants: warship, freighter, station
+RRBD_DYSON      equ 14          ;   (never generated: REGULUS's own)
+RRBD_TPLMAX     equ 14
 RRBD_SPHERE_MAX equ 15          ; 4..15: more kinds drawn from the blob list
 RRBD_MODEL      equ 16          ; 16..: a MODEL as a backdrop (a background
                                 ; ship): reserved, none is drawn
@@ -1436,7 +1459,13 @@ RRSV_TOPIC      equ 25          ; AL = a TOPIC (RRK_*): CF=0 the window holds
                                 ;   is asked, which reads it (REGULUS-SPEC
                                 ;   19.11.2, RR_ABI 56). AL = 0: AX = the
                                 ;   landing kept, cleared (the caller's INIT)
-RRSV_COUNT      equ 26
+RRSV_TENTRY     equ 26          ; AL = a TOPIC (RRK_*), BL = a kind, BH = an
+                                ;   id, ES:DI -> a room of CX bytes: CF=0 CX =
+                                ;   the entry's bytes, copied there out of THE
+                                ;   STORE (no read, any bracket); CF=1 the store
+                                ;   has no such topic or entry, or it is longer
+                                ;   than the room (REGULUS-SPEC 19.11.3, RR_ABI 102)
+RRSV_COUNT      equ 27
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,

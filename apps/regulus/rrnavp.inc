@@ -133,11 +133,20 @@ nv_s_dock:  db 'DOCK ', 0
 nv_s_sys:   db 'SYSTEM ', 0
 nv_s_mfoot: db 'ARROWS:SELECT  J,ENTER:ENGAGE  M:BACK', 0
 nv_s_rng:   db 'RNG ', 0
+nv_s_mnone: db 'NO SCAN RETURN', 0
 nv_s_jmp:   db 'JMP ', 0
 nv_s_risk:  db 'RISK ', 0
 nv_s_low:   db 'LOW', 0
 nv_s_mod:   db 'MODERATE', 0
 nv_s_high:  db 'HIGH', 0
+nv_s_sev:   db 'SEVERE', 0                   ; (a ship's THREAT: nv_sarm, 19.11.4)
+nv_s_beam:  db 'BEAM', 0                     ; a ship's WEAPONS, live (19.11.4)
+nv_s_gun:   db 'GUN', 0
+nv_s_bolt:  db 'BOLT GUN', 0
+nv_s_msl:   db ' MISSILE', 0
+nv_s_flare: db ' FLARE', 0
+nv_s_rmt:   db ' (REMOTE)', 0                ; a drone's PILOT (RRT_DRONE)
+NV_PNAMES                                    ; (rrnav.inc: the pilots' names, 21.2)
 nv_s_kkm:   db 'K KM', 0
 
 ; =============================================================================
@@ -774,6 +783,10 @@ nv_cells:
 nv_fstart:
     mov es, [rr_ctx + RRC_SCENE]
     mov si, RRSP + RRSP_TEXT
+; nv_fat - the flow at ES:SI, an entry's title, in any segment (the map's
+; short scan reads MODELS: nv_mscan): nv_fline reads where it was started
+nv_fat:
+    mov [nv_fseg], es
 .t:
     cmp byte [es:si], 0
     je .e
@@ -803,7 +816,7 @@ nv_fline:
     mov cx, [nv_lw]
     call nv_cells
     mov [nv_fcw], cx
-    mov es, [rr_ctx + RRC_SCENE]
+    mov es, [nv_fseg]           ; (SCENE's RRSP_TEXT; the map's: MODELS)
     mov si, [nv_fsi]
 .again:
     mov al, [nv_fstg]
@@ -1181,12 +1194,24 @@ nv_lset0:                       ; an 8x8 line of CX bytes, rows 0.., white
 
 ; nv_tfind - BL = a kind (RRT_TK_*), BH = its id -> CF=0: SI -> the entry
 ; in MODELS (ES = MODELS). A GENERATED system's (head byte 9, GENVER, not
-; 0) POI scans and station hails are no rows: nv_texp expands one (18.9)
+; 0) POI scans and station hails are no rows: nv_texp expands one (18.9).
+; A SHIP's is no row either (RR_ABI 102, 19.11.3): THE TOPIC STORE's SHIPS
+; kind SCAN, copied by the spine into MODELS' RRT_SHIPBUF
 nv_tfind:
     cmp bl, RRT_TK_POI
     je .g
     cmp bl, RRT_TK_HAIL
+    je .g
+    cmp bl, RRT_TK_SHIP
     jne nv_trow
+    mov es, [rr_ctx + RRC_MODELS]
+    mov di, RRT_SHIPBUF
+    mov si, di
+    mov bl, RRK_SHIPS_SCAN
+    mov al, RRK_SHIPS
+    mov cx, RRT_SHIPROOM
+    RR_SVC RRSV_TENTRY          ; (CF: the spine's)
+    ret
 .g:
     mov es, [rr_ctx + RRC_STATE]
     cmp byte [es:SY + 9], 0
@@ -1577,6 +1602,19 @@ nv_texp:
     div cx
     jmp short .dec
 .u14:
+    cmp bl, 16                  ; KIND (GENVER 5, 17.1.2): list 7 [a FORM's
+    jne .u14k                   ; RRBD_ kind + 5, else the kind - 1]
+    mov bh, 7
+    mov al, [nv_xp + 15]
+    and al, 0Fh
+    jz .u14j
+    add al, 5
+    jmp .wd
+.u14j:
+    mov al, [nv_xp + 5]
+    dec al
+    jmp .wd
+.u14k:
     cmp bl, 15                  ; FUEL (F1): list 6 [the station stocks
     jne .u15                    ; jump fuel] - fu_stock
     call nv_xfuel

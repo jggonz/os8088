@@ -631,6 +631,8 @@ def emit(d):
     L += _rows("rr_datan", "db", DISC_ATAN)
     L += _rows("rr_shade", "db", SHADE_RAMP)
     L += _rows("rr_dust_layk", "dw", DUST_LAYK)
+    import rrbdtpl                      # (REGULUS-SPEC 11.7) the template kinds'
+    L += [""] + rrbdtpl.emit_lines()    # op lists: R3D's r3_tpl reads them
     with open(os.path.join(d, "rrtables.inc"), "w") as f:
         f.write("\n".join(L) + "\n")
     # R3D's 1bpp and 2bpp raster cores are TWO rows, row & 1 (rr3d.asm, THE

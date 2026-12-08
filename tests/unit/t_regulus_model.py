@@ -251,8 +251,8 @@ def main():
        "models/props/ and models/ships/ hold exactly rrmodel.PROP_IDS's props",
        "a prop with no id ships nowhere; an id with no file is a hole")
     eq(sorted(snames), sorted(rrmodel.PROP_IDS[i] for i in rrmodel.PROP_IDS
-                              if i >= rrmodel.SHIP_FIRST),
-       "the ship hulls are the ids from SHIP_FIRST", "REGULUS-SPEC 11.6.1")
+                              if rrmodel.is_ship(i)),
+       "the ship hulls are the ids SHIP_FIRST .. SHIP_END - 1", "REGULUS-SPEC 11.6.1, 17.1.2")
     props = {}
     for n in pnames + snames:
         props[n] = rrmodel.compile_file(rrmodel.prop_path(n))

@@ -89,11 +89,14 @@ FIELDS = ["kind", "faction", "class", "pilot", "services", "weapons", "speed",
           "threat", "range", "danger", "hull", "shield",
           "orbit", "size", "leadsto", "transit", "planets",    # 13-17: 18.9's
           "cargo",                                              # 18: a pod's stacks
-          "loads", "scrap"]                                     # 19-20: a field's (17.12.5)
+          "loads", "scrap",                                     # 19-20: a field's (17.12.5)
+          "fuel"]               # 21: a station's FUEL (F1, rrgal.TF) - it was
+                                # key 18, CARGO's, so every station's scan said
+                                # CARGO JUMP + SUB (found on the map's short scan)
 LABELS = ["KIND", "FACTION", "CLASS", "PILOT", "SERVICES", "WEAPONS", "SPEED",
           "THREAT", "RANGE", "DANGER", "HULL", "SHIELD",
           "ORBIT", "SIZE", "LEADS TO", "TRANSIT", "PLANETS", "CARGO",
-          "LOADS", "SCRAP"]
+          "LOADS", "SCRAP", "FUEL"]
 LIVE = ("range", "danger", "hull", "shield", "cargo", "loads", "scrap")
 # THE POD's scan (H6, REGULUS-SPEC 19.10): built in, not in scantext.txt (the
 # prototype's file); its CARGO lines are LIVE - SCR makes one a stack
@@ -105,9 +108,20 @@ FIELD_ENTRY = dict(type="field", name="DEBRIS", fields=[], opts=[], pilot=None,
                    para="THE WRECKAGE OF A SHIP. WHAT IS LEFT OF IT CAN BE SALVAGED FOR SCRAP.")
 TF = {k: i + 1 for i, k in enumerate(FIELDS)}
 OUTCOMES = ["CLOSE", "DOCK", "PAY"]
-SHIPS = {"FIGHTER": 0, "GUNSHIP": 1, "RAIDER": 2,     # RRMDL_*, and (RR_ABI
-         "CUTTER": 35, "PICKET": 36, "FRIGATE": 37}     # 47) the enemy hulls'
-                                                        # PROPS ids
+# THE HULLS WITH A SCAN (RR_ABI 102, REGULUS-SPEC 19.11.3; 19.11.4): EVERY
+# row a spawn record can name - rrsim.SHIP_NAMES, the sixteen enemies and the
+# six civil rows - by its MODEL (RRMDL_* 0-2, the PROPS ids 30-48). DERIVED
+# from rrsim, so a row added there without its `ship` block fails selfcheck
+# (and t_regulus_text): a hull met with no scan answers NO REPLY to S
+SHIPS = {n.upper(): N.S.ENEMY_SHIPS[n]['model'] for n in N.S.SHIP_NAMES}
+SHIP_ROW = {n.upper(): i for i, n in enumerate(N.S.SHIP_NAMES)}
+SHIP_LIVE = ("faction", "pilot", "weapons", "threat")  # LIVE in a ship's
+                                # scan (SCR's nv_live: 102 the faction, 19.11.4
+                                # the rest); the block's lines are checked, not
+                                # packed
+THREATS = ("LOW", "MODERATE", "HIGH", "SEVERE")     # SCR's nv_s_low.. in order
+PILOT_REMOTE = "REMOTE"         # a ship block's `pilot`: a DRONE (19.11.4)
+LIVE_MAX = 128                  # SCR's nv_lvb: the live fields' bytes at most
 PILOT_SIDE = {"VANCE": 0, "KRAG": 1}                    # the ART's sides
 PIC_NONE, PIC_MODEL, PIC_PLANET, PIC_FACE = 0, 1, 2, 3
 MAXVAL, MAXPARA, MAXOPT = 40, 240, 4
@@ -117,6 +131,9 @@ MAXSIZE = 7168 - 1536   # MODELS' first 7KB (6 until RR_ABI 58) less the loader'
                         # NAV's expansion buffer (18.9) in the loader's room's
                         # last 192 bytes, free once the door has read the part
 EXPBUF = 7168 - 192     # MODELS: where a generated POI's entry is expanded
+SHIPBUF = MAXSIZE       # MODELS: where a ship's scan is copied out of the
+SHIPROOM = EXPBUF - SHIPBUF     # store (RR_ABI 102, 19.11.3): the loader's
+                                # room up to the expander's buffer
 
 # --- THE TOPICS (REGULUS-SPEC 19.11) ----------------------------------------
 TOPICDIR = os.path.join(ROOT, "apps", "regulus", "art", "topics")
@@ -124,7 +141,9 @@ SPINE = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
 TOPIC_MAGIC = b"RRK\x01"
 TOPIC_HEAD = 12
 TOPICS = {"TUTOR": (1, ["PAGE"]), "STORY": (2, ["NODE"]),  # NODE: rrtalk.py's          # id, kinds
-          "SHIPS": (3, ["STORE", "CLASS", "PILOT", "PERKS", "SEED"]),
+          "SHIPS": (3, ["STORE", "CLASS", "PILOT", "PERKS", "SEED",
+                        "SCAN"]),       # SCAN: a hull's scan, the TEXT part's
+                                        # entry form (RR_ABI 102, 19.11.3)
           "STATION": (4, ["GREET", "STUB"]),
           "HAILS": (5, ["NODE"]), "PARLEY": (6, ["NODE"])}     # NODE: rrtalk.py's (REGULUS-SPEC 21.3:
                                         # the stations' hails; the parleys -
@@ -148,10 +167,12 @@ SCAN_NAME = {0x50: "DOWN", 0x48: "UP", 0x4B: "LEFT", 0x4D: "RIGHT", 0x10: "Q",
 HELD = {"PITCH": ("PITCH_DN", "PITCH_UP"), "YAW": ("YAW_L", "YAW_R"),
         "ROLL": ("ROLL_L", "ROLL_R"), "THRUST": ("THR_UP", "THR_DN"),
         "FIRE1": ("FIRE1",), "FIRE2": ("FIRE2",), "NEXT": ("NEXT",),
-        "FLARE": ("FLARE",), "NAV": ("NAV",), "JUMP": ("JUMP",), "ACT": ("ACT",)}
+        "FLARE": ("FLARE",), "NAV": ("NAV",), "JUMP": ("JUMP",), "ACT": ("ACT",),
+        "BURN": ("BURN",)}
 TYPED = {"MAP": "M", "SCAN": "S", "HAIL": "C", "ROUTE": "P", "HOLD": "I",
          "HELP": "H", "TALK": "T", "SAVE": "F10", "QUIT": "ESC", "DEBUG": "SHIFT+F10",
-         "SALVAGE": "R"}        # (RR_ABI 96: rrship.SALV_KEY, 12.10.10)
+         "SALVAGE": "R",        # (RR_ABI 96: rrship.SALV_KEY, 12.10.10)
+         "GALAXY": "G"}         # (18.19: the galaxy map, in a run)
 
 
 def spine_keys(path=SPINE):
@@ -173,9 +194,12 @@ def keys():
     for name, bits in HELD.items():
         if len(bits) == 2:
             out[name] = "%s AND %s" % (by[bits[0]][0], by[bits[1]][0])
+            out[name + "/"] = "%s/%s" % (by[bits[0]][0], by[bits[1]][0])
         else:
             out[name] = " OR ".join(by[bits[0]])
+            out[name + "/"] = "/".join(by[bits[0]])
     out.update(TYPED)
+    out.update({k + "/": v for k, v in TYPED.items()})
     return out
 
 
@@ -239,7 +263,7 @@ def load_topic(name):
             if kn not in kinds:
                 bad("topic %s has no kind %r (%s)" % (name, kn, ", ".join(kinds)))
             cur = dict(kind=kinds.index(kn) + 1, kname=kn, id=int(i), title="", sub="",
-                       paras=[""], opts=[], pic=PIC_NONE, picid=0)
+                       paras=[""], opts=[], pic=PIC_NONE, picid=0, lists={}, forced={})
             if not 0 <= cur["id"] < 256:
                 bad("an id is a byte")
             if any((e["kind"], e["id"]) == (cur["kind"], cur["id"]) for e in t["entries"]):
@@ -252,16 +276,27 @@ def load_topic(name):
             val = val.replace("{%s}" % k, v)
         if "{" in val or "}" in val:
             bad("a {KEY} that keys() has not got: %r" % val)
-        if key != "pic" and [c for c in val if not 32 <= ord(c) < 96]:
+        chk = val.replace("|", " ") if key == "ctl" else val     # (a list's bar)
+        if key != "pic" and [c for c in chk if not 32 <= ord(c) < 96]:
             bad("a character with no glyph in %r" % val)
         if key in ("title", "sub"):
             if len(val) > MAXTITLE:
                 bad("a %s past %d" % (key, MAXTITLE))
             cur[key] = val
         elif key == "text":
+            if len(cur["paras"]) - 1 in cur["lists"]:
+                bad("text in a list's paragraph (a list is a paragraph of its own: para)")
             cur["paras"][-1] = (cur["paras"][-1] + " " + val).strip()
             if len(cur["paras"][-1]) > MAXPTEXT:
                 bad("a paragraph past %d" % MAXPTEXT)
+        elif key == "ctl":              # A CONTROLS LIST's line: KEYS | WHAT
+            ks, _, what = val.partition("|")    # (a paragraph of its own, one
+            ks, what = ks.strip(), what.strip()  # line an item, the keys'
+            if not ks or not what:              # column aligned: list_lines)
+                bad("ctl KEYS | WHAT")
+            if cur["paras"][-1] and len(cur["paras"]) - 1 not in cur["lists"]:
+                bad("a list after text in one paragraph (para between them)")
+            cur["lists"].setdefault(len(cur["paras"]) - 1, []).append((ks, what))
         elif key == "para":
             cur["paras"].append("")
         elif key == "pic":
@@ -287,10 +322,35 @@ def load_topic(name):
             raise SystemExit("%s: width %d %d (the talk page's column)" % ((path,) + rrtalk.WIDTHS))
         assert rrtalk.TOPIC_IDS[name] == TOPICS[name][0]
         t["entries"] += rrtalk.entries(topic=name)
+    if name == "SHIPS":                 # THE SHIPS' SCANS (RR_ABI 102, 19.11.3):
+        sk = kinds.index("SCAN") + 1    # scantext.txt's ship blocks, in the
+        for e in ship_entries():        # TEXT part's entry form
+            t["entries"].append(dict(kind=sk, kname="SCAN", id=SHIPS[e["name"]],
+                                     title=e["name"], raw=entry(e), scan=e))
+    for e in t["entries"]:
+        for k, items in e.get("lists", {}).items():
+            lines = list_lines(items)
+            if max(len(x) for x in lines) > t["widths"][0]:
+                raise SystemExit("%s: entry %s %d: a controls list wider than %d: %r"
+                                 % (path, e["kname"], e["id"], t["widths"][0], lines))
+            e["paras"][k] = " ".join(lines)
+            e["forced"][k] = [len(x) for x in lines]
+            if len(e["paras"][k]) > MAXPTEXT:
+                raise SystemExit("%s: entry %s %d: a list past %d" % (path, e["kname"], e["id"], MAXPTEXT))
     for e in t["entries"]:
         if not e["title"] and "raw" not in e:
             raise SystemExit("%s: entry %s %d has no title" % (path, e["kname"], e["id"]))
     return t
+
+
+def list_lines(items):
+    """A CONTROLS LIST (`ctl KEYS | WHAT`): one line an item, the keys' column
+    as wide as the widest keys and two blanks. It is stored as a paragraph
+    whose line lengths are the items' (both forms: a list does not rewrap),
+    so the guest's walk - a line, then one blank skipped - draws it as it
+    draws any paragraph, the gaps inside a line kept"""
+    kw = max(len(k) for k, _ in items) + 2
+    return [k.ljust(kw) + w for k, w in items]
 
 
 def topic_entry(e, widths):
@@ -298,10 +358,10 @@ def topic_entry(e, widths):
         return e["raw"]
     b = bytearray([e["pic"], e["picid"]]) + e["title"].encode() + b"\0" + e["sub"].encode() + b"\0"
     b.append(len(e["paras"]))
-    for p in e["paras"]:
+    for k, p in enumerate(e["paras"]):
         b += p.encode() + b"\0"
         for w in widths:
-            ls = wrap(p, w)
+            ls = e.get("forced", {}).get(k) or wrap(p, w)
             assert len(ls) < 256 and all(k <= w for k in ls)
             b.append(len(ls))
             b += bytes(ls)
@@ -340,6 +400,9 @@ def unpack_topic(b):
         return b[at:e].decode(), e + 1
     for k in range(n):
         kind, i, off = struct.unpack_from("<BBH", b, TOPIC_HEAD + 4 * k)
+        if tid == TOPICS["SHIPS"][0] and kind == TOPICS["SHIPS"][1].index("SCAN") + 1:
+            ents[(kind, i)] = read_entry(b, off)       # (a scan: 17.12's form)
+            continue
         pic, picid = b[off], b[off + 1]
         title, at = z(off + 2)
         sub, at = z(at)
@@ -452,7 +515,7 @@ def topic_selfcheck():
                     assert all(len(x) <= t["widths"][f - 1] for x in p[f])
                     assert " ".join(x for x in p[f]) == p[0], (name, e["id"])
         for g in u["entries"].values():         # (every token compiled: the
-            assert "{" not in g["title"] + "".join(p[0] for p in g["paras"]), name
+            assert "{" not in g["title"] + g.get("para", "") + "".join(p[0] for p in g.get("paras", ())), name
             # texts only - the index's offsets are binary, and one is 7Bh)
         if name == "STORY":
             import rrtalk
@@ -463,8 +526,16 @@ def topic_selfcheck():
     for c, nm in enumerate(rrship.CLASS_NAMES):        # every class has its page
         assert ships[(2, c)]["title"] == nm, nm
     assert (3, 0) in ships and (1, 0) in ships and (4, 0) in ships and (5, 0) in ships
+    import rrgal                                       # the generator's field
+    for k, v in rrgal.TF.items():                      # keys are these labels'
+        assert FIELDS[v - 1] == {"cls": "class"}.get(k, k), ("rrgal.TF", k, v)
     tut = unpack_topic(topic_bytes("TUTOR"))["entries"]
-    assert sorted(tut) == [(1, i) for i in range(6)], "six tutorial pages (H-S24's five and STATIONS, H7)"
+    assert sorted(tut) == [(1, i) for i in range(8)], "eight tutorial pages (H7's six, SCANNING, THE GALAXY)"
+    for (_k, i), e in tut.items():                     # every page's body inside
+        for f, form in ((1, "lo"), (2, "herc")):       # the view under its title
+            n = sum(len(p[f]) for p in e["paras"]) + len(e["paras"]) - 1     # (+ blanks)
+            assert n <= rrship.PAGE_BODY[form], ("TUTOR page %d: %d rows, the %s view has %d"
+                                                 % (i, n, form, rrship.PAGE_BODY[form]))
     import rrtalk
     for bg in range(rrship.BG_N):                     # every background talks
         assert (1, rrtalk.START("STORY%d" % bg)) in unpack_topic(topic_bytes("STORY"))["entries"]
@@ -472,6 +543,8 @@ def topic_selfcheck():
     assert K["THRUST"] == "A AND Z" and K["FIRE2"] == "CTRL OR X"
     sh = unpack_topic(topic_bytes("SHIPS"))                # the NEW RUN pages'
     for (k, i), e in sh["entries"].items():                # limits (15.10)
+        if k == TOPICS["SHIPS"][1].index("SCAN") + 1:
+            continue                                       # (a scan: not a page)
         assert 6 + 1 + sh["widths"][1] <= 64, "SHL's line: the portrait, a blank, the wide line"
         head = 11 if k == 1 else len(e["title"])          # (STORE: the coin and
         assert head + 2 + len(e["sub"]) <= sh["widths"][0], ("SHIPS", k, i)  # 7 digits)
@@ -518,7 +591,9 @@ def load(path=TEXTFILE):
                 continue
             if key not in TF:
                 raise SystemExit("%s:%d: no field %r" % (path, n, key))
-            if key not in LIVE:
+            if cur["type"] == "ship" and key in SHIP_LIVE:
+                cur.setdefault("live", {})[key] = val       # (checked, not packed)
+            elif key not in LIVE:
                 cur["fields"].append((key, val))
     return out
 
@@ -561,7 +636,8 @@ def entry(e):
 def pack(entries, templates=True):
     """The part: the authored entries, then (REGULUS-SPEC 18.9, G3) the
     generator's templates and word lists, rrgal.template_rows, as they are"""
-    idx = [(ident(e), entry(e)) for e in list(entries) + [POD_ENTRY, FIELD_ENTRY] if ident(e) is not None]
+    idx = [(ident(e), entry(e)) for e in list(entries) + [POD_ENTRY, FIELD_ENTRY]
+           if ident(e) is not None and e["type"] != "ship"]    # (ships: SHIPS' SCAN)
     if templates:
         import rrgal
         idx += [((k, i), b) for k, i, b in rrgal.template_rows()]
@@ -584,29 +660,175 @@ def unpack(b):
     size, n = struct.unpack_from("<HB", b, 4)
     assert size == len(b)
     out = {}
-
-    def z(at):
-        e = b.index(0, at)
-        return b[at:e].decode(), e + 1
     for k in range(n):
         kind, i, off = struct.unpack_from("<BBH", b, 8 + 4 * k)
         if kind == TK_TPL:
             continue                    # (templates: rrgal.expand reads them)
-        pic, picid = b[off], b[off + 1]
-        title, at = z(off + 2)
-        fields = []
-        while b[at]:
-            key = b[at]
-            v, at = z(at + 1)
-            fields.append((FIELDS[key - 1], v))
-        para, at = z(at + 1)
-        opts = []
-        while b[at]:
-            lab, at2 = z(at + 1)
-            opts.append((lab, b[at2]))
-            at = at2 + 1
-        out[(kind, i)] = dict(pic=pic, picid=picid, title=title, fields=fields, para=para, opts=opts)
+        out[(kind, i)] = read_entry(b, off)
     return out
+
+
+def read_entry(b, off):
+    """An ENTRY in the TEXT part's form at b[off:] (17.12; SHIPS' SCAN, 19.11.3)
+    -> dict(pic, picid, title, fields, para, opts, end)"""
+    def z(at):
+        e = b.index(0, at)
+        return b[at:e].decode(), e + 1
+    pic, picid = b[off], b[off + 1]
+    title, at = z(off + 2)
+    fields = []
+    while b[at]:
+        key = b[at]
+        v, at = z(at + 1)
+        fields.append((FIELDS[key - 1], v))
+    para, at = z(at + 1)
+    opts = []
+    while b[at]:
+        lab, at2 = z(at + 1)
+        opts.append((lab, b[at2]))
+        at = at2 + 1
+    return dict(pic=pic, picid=picid, title=title, fields=fields, para=para, opts=opts, end=at + 1)
+
+
+def ship_entries():
+    """scantext.txt's ship blocks (their scans: SHIPS' SCAN, 19.11.3)"""
+    return [e for e in load() if e["type"] == "ship"]
+
+
+# --- A SHIP SCAN'S LIVE LINES (REGULUS-SPEC 19.11.4): SCR's nv_live --------
+def ship_speed(row):
+    """the SPEED line a hull's block must carry: speed_max x 0.0875 (7/80),
+    down to a multiple of 5 (REGULUS-FACTION-SHIPS 6's rule)"""
+    return "%d M/S" % ((N.S.ENEMY_SHIPS[N.S.SHIP_NAMES[row]]["speed_max"] * 7 // 400) * 5)
+
+
+def threat_bands(e):
+    """a hull's THREAT by the ladder's tier band (rrnav.LADDER_BANDS: 0-2,
+    3-4, 5-7) -> its levels, THREATS' index: the block's line at band 0, a
+    step up a band (SEVERE at most) - a CIVIL row stays where it is"""
+    t = THREATS.index(e["live"]["threat"])
+    if SHIP_ROW[e["name"]] >= N.S.CIVIL_FIRST:
+        return (t, t, t)
+    return (t, min(3, t + 1), min(3, t + 2))
+
+
+def thr_row():
+    """nv_sthr: a byte a hull - its three bands' levels, 2 bits each (band 0
+    the low bits) - by THR_INDEX of its model"""
+    by = {SHIPS[e["name"]]: threat_bands(e) for e in ship_entries()}
+    out = []
+    for m in THR_MODELS:
+        a, b, c = by[m]
+        out.append(a | b << 2 | c << 4)
+    return out
+
+
+THR_MODELS = [0, 1, 2] + list(range(30, 49))        # the models in nv_sthr's order
+
+
+def thr_index(model):
+    """nv_sthr's index of a model (SCR: under 30 itself, else less 27), None
+    for a model with no row"""
+    i = model if model < 30 else model - 27
+    return i if 0 <= i < len(THR_MODELS) and THR_MODELS[i] == model else None
+
+
+def drone_model():
+    """the model of the one hull whose block says `pilot REMOTE` (RRT_DRONE;
+    0FFh none)"""
+    d = [SHIPS[e["name"]] for e in ship_entries() if e.get("live", {}).get("pilot") == PILOT_REMOTE]
+    assert len(d) <= 1, "SCR's nv_spil tests ONE drone model (RRT_DRONE): make it a list"
+    return d[0] if d else 0xFF
+
+
+def weapons_line(kinds, rounds, flares):
+    """the WEAPONS value from the block: each mount's word by its engine
+    kind (a beam, a GUN - a beam on rounds -, a BOLT GUN, n MISSILE(S) by its
+    rounds left; an empty mount nothing), then n FLARE(S) left (none: no
+    word), joined by ', '; '' when there is nothing at all"""
+    out = []
+    for k, n in zip(kinds, rounds):
+        w = k & N.S.WK_MASK
+        if w == N.S.WK_BEAM:
+            out.append("GUN" if k & N.S.WK_GUN else "BEAM")
+        elif w == N.S.WK_BOLT:
+            out.append("BOLT GUN")
+        elif w == N.S.WK_MSL:
+            out.append("%d MISSILE%s" % (n, "" if n == 1 else "S"))
+    if flares:
+        out.append("%d FLARE%s" % (flares, "" if flares == 1 else "S"))
+    return ", ".join(out)
+
+
+def ship_live(model, enemy=True, elivery=0, epilot=0, etier=0, kinds=(0, 0), rounds=(0, 0), flares=0):
+    """THE LIVE FIELDS of a ship's scan (SCR's nv_live, out of contact: HULL
+    and SHIELD are the contact's own) as the guest writes them into nv_lvb:
+    FACTION (102: rrnav.scan_faction), PILOT (the name of the pilot id, an
+    id past the table its first - VID's and the portrait's rule -, 0 no line;
+    the drone hull's `<NAME> (REMOTE)`), WEAPONS (weapons_line), THREAT (the
+    hull's level at its tier's band). No enemy: none"""
+    if not enemy:
+        return b""
+    out = bytearray()
+    f = N.scan_faction(elivery, epilot)
+    if f:
+        out += bytes([TF["faction"]]) + N.FACTIONS[f].encode() + b"\0"
+    if epilot:
+        names = [N._F.PILOTS[i]["name"] for i in range(1, N._F.P_N + 1)]
+        nm = names[epilot - 1 if epilot - 1 < len(names) else 0]
+        if model == drone_model():
+            nm += " (REMOTE)"
+        out += bytes([TF["pilot"]]) + nm.encode() + b"\0"
+    w = weapons_line(kinds, rounds, flares)
+    if w:
+        out += bytes([TF["weapons"]]) + w.encode() + b"\0"
+    i = thr_index(model)
+    if i is not None:
+        band = N.ladder_band(etier & 7)
+        out += bytes([TF["threat"]]) + THREATS[thr_row()[i] >> (2 * band) & 3].encode() + b"\0"
+    assert len(out) <= LIVE_MAX
+    return bytes(out)
+
+
+def ship_tier0(name):
+    """(kinds, rounds, flares) of a row at tier 0 with full racks - what its
+    block's `weapons` line must read"""
+    import rrship
+    row = SHIP_ROW[name]
+    recs = rrship.enemy_trecs(row, 0)
+    return ([r["kind"] for r in recs], [r["ammo"] for r in recs],
+            N.S.ENEMY_SHIPS[N.S.SHIP_NAMES[row]]["flares"])
+
+
+def ship_facts():
+    """-> what a ship block says that its row's table does not (19.11.4):
+    the title's row, CLASS's first word, SPEED, WEAPONS at tier 0, THREAT a
+    word, PILOT only REMOTE; and every row a spawn record can name with a
+    block (the MUST)"""
+    bad = []
+    es = ship_entries()
+    names = [e["name"] for e in es]
+    for n in SHIPS:
+        if n not in names:
+            bad.append("%s (model %d) can spawn and has no scan" % (n, SHIPS[n]))
+    for e in es:
+        nm = e["name"]
+        if nm not in SHIPS:
+            bad.append("%s: no such row in rrsim.SHIP_NAMES" % nm)
+            continue
+        f, lv = dict(e["fields"]), e.get("live", {})
+        if not f.get("class", "").startswith(nm + ", "):
+            bad.append("%s: CLASS %r is not the hull's" % (nm, f.get("class")))
+        if f.get("speed") != ship_speed(SHIP_ROW[nm]):
+            bad.append("%s: SPEED %r, the table says %r" % (nm, f.get("speed"), ship_speed(SHIP_ROW[nm])))
+        if lv.get("weapons") != weapons_line(*ship_tier0(nm)):
+            bad.append("%s: WEAPONS %r, at tier 0 it carries %r" % (nm, lv.get("weapons"),
+                                                                   weapons_line(*ship_tier0(nm))))
+        if lv.get("threat") not in THREATS:
+            bad.append("%s: THREAT %r is no level" % (nm, lv.get("threat")))
+        if lv.get("pilot", PILOT_REMOTE) != PILOT_REMOTE:
+            bad.append("%s: PILOT %r - the pilot is live; a block says REMOTE or nothing" % (nm, lv["pilot"]))
+    return bad
 
 
 def emit(outdir):
@@ -621,6 +843,10 @@ def emit(outdir):
     import rrgal                        # THE EXPANDER's (REGULUS-SPEC 18.9)
     L += ["RRT_TK_TPL equ %d" % TK_TPL, "RRT_TPL_HAIL equ %d" % rrgal.TPL_HAIL_ID,
           "RRT_EXPBUF equ %d" % EXPBUF, "RRT_SECS_NONE equ %d" % rrgal.SECS_NONE,
+          "RRT_SHIPBUF equ %d" % SHIPBUF, "RRT_SHIPROOM equ %d" % SHIPROOM,
+          "RRT_DRONE equ %d" % drone_model(), "RRT_NTHR equ %d" % len(THR_MODELS),
+          "RRT_THRHI equ %d" % THR_MODELS[3], "RRT_THRSUB equ %d" % (THR_MODELS[3] - 3),
+          "RRT_LIVEMAX equ %d" % LIVE_MAX,
           "RRT_NHUE equ %d" % len(rrgal.HUES), "RRT_NBAND equ %d" % len(rrgal.BANDS),
           "RRT_NSUB equ %d" % len(rrgal.SUBS)]
     assert len(rrgal.HUES) == len(rrgal.CLASSES)
@@ -636,6 +862,9 @@ def emit(outdir):
     sf = rrpanel.sfont_bytes()
     for k in range(0, len(sf), 12):
         L.append("    db " + ", ".join(str(b) for b in sf[k:k + 12]))
+    assert THR_MODELS[:3] == [0, 1, 2] and THR_MODELS[3:] == list(range(THR_MODELS[3], THR_MODELS[3] + len(THR_MODELS) - 3))
+    L.append("nv_sthr:                    ; a hull's THREAT by tier band, 2 bits a band (19.11.4)")
+    L.append("    db " + ", ".join("%d" % b for b in thr_row()))
     L.append("nv_tlab:")
     for lab in LABELS:
         L.append("    db '%s', 0" % lab)
@@ -653,7 +882,11 @@ def selfcheck():
         if key is None:
             continue
         n += 1
-        assert len(entry(e)) + 48 <= 496, "%s: over the panel record's 496" % e["name"]
+        assert len(entry(e)) + LIVE_MAX <= 496, "%s: over the panel record's 496" % e["name"]
+        if e["type"] == "ship":
+            assert key not in u, "%s: a ship's scan in the TEXT part" % e["name"]
+            assert len(entry(e)) <= SHIPROOM and not [k for k, _ in e["fields"] if k in SHIP_LIVE]
+            continue
         g = u[key]
         assert g["para"] == e["para"] and len(g["fields"]) == len(e["fields"]), e["name"]
         assert [o for o, _ in g["opts"]] == [o for o, _ in e["opts"]], e["name"]
@@ -664,7 +897,19 @@ def selfcheck():
         assert b[at:at + len(t)] == t, (k, i)
     pois = {i for (k, i) in u if k == TK_POI}
     assert pois == set(range(len(N.KESTREL["pois"]))), "a POI of KESTREL has no scan"
-    assert {i for (k, i) in u if k == TK_SHIP} == set(SHIPS.values())
+    assert not [i for (k, i) in u if k == TK_SHIP], "a ship's scan in the TEXT part (19.11.3)"
+    sc = unpack_topic(topic_bytes("SHIPS"))["entries"]        # ...SHIPS' SCANs
+    sk = TOPICS["SHIPS"][1].index("SCAN") + 1
+    assert sorted(i for (k, i) in sc if k == sk) == sorted(SHIPS.values()), "a hull with no scan"
+    for e in ship_entries():
+        g = sc[(sk, SHIPS[e["name"]])]
+        assert g["title"] == e["name"] and g["para"] == e["para"] and g["fields"] == sorted(
+            e["fields"], key=lambda kv: FIELDS.index(kv[0])), e["name"]
+        assert "faction" not in dict(g["fields"]), "%s: FACTION is live" % e["name"]
+    bad = ship_facts()                  # (19.11.4) the blocks against rrsim's table
+    assert not bad, "; ".join(bad)
+    for e in ship_entries():
+        assert not [k for k, _ in sc[(sk, SHIPS[e["name"]])]["fields"] if k in SHIP_LIVE], e["name"]
     assert (TK_PIRATE, 0) in u
     assert u[(TK_POD, 0)]["title"] == "CARGO POD" and not u[(TK_POD, 0)]["fields"]
     assert u[(TK_FIELD, 0)]["title"] == "DEBRIS" and not u[(TK_FIELD, 0)]["fields"]

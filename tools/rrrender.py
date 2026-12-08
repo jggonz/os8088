@@ -80,6 +80,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rrtables as T   # noqa: E402
 import rrmodel as RM   # noqa: E402
+import rrbdtpl as BT   # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(HERE, "..", "apps", "regulus", "models")
@@ -1048,7 +1049,9 @@ def phase_vtx(dg, n, pq, ks, k, t):
 # backdrop kinds that OPT IN to fewer sides (rrtables DISC_NRY_FACET) - R3D's
 # r3_fckind, by RRBD_* kind. A planet does not (the owner, 2026-12-07: it did
 # not look right on one); a kind added later opts in here and there.
-FACET_KINDS = ("nebula",)
+TPL_KINDS = tuple(BT.KINDS)    # (REGULUS-SPEC 11.7) the TEMPLATE kinds
+FACET_KINDS = ("nebula",) + TPL_KINDS   # FAST BACKDROPS: a template kind's
+                                        # FAST ops, its discs with fewer sides
 
 
 def draw_nebula(fr, d, g, facet=False):
@@ -1057,7 +1060,16 @@ def draw_nebula(fr, d, g, facet=False):
 
 
 def backdrop_box(bd, g):
-    """The backdrop's dirty box (analytic, see above), or None."""
+    """The backdrop's dirty box (analytic, see above), or None. A TEMPLATE
+    kind's (11.7) is its disc's and a pixel more each way: every point of
+    its op list lies in the unit circle, and a line's end or a sub-disc's
+    rounding reaches one pixel past the radius."""
+    if bd["kind"] in TPL_KINDS:
+        dg = disc_geom(bd, g)
+        if dg is None:
+            return None
+        cxp, cyp, rx, ry = dg
+        return px_box(g, cxp - rx - DISC_MARGIN - 1, cyp - ry - 1, cxp + rx + DISC_MARGIN + 1, cyp + ry + 2)
     blobs = bd["blobs"][:6] if bd["kind"] == "nebula" else [bd]
     k = 2 if bd["kind"] == "sun" else 1
     b = None
@@ -1079,6 +1091,8 @@ def draw_backdrop(fr, bd, g, lace=False, phased=False, facet=False):
     fr.lace = lace
     if bd["kind"] == "planet":
         draw_planet(fr, bd, g, phased)
+    elif bd["kind"] in TPL_KINDS:
+        draw_template(fr, bd, g, facet)
     else:
         draw = {"sun": draw_sun, "nebula": draw_nebula}[bd["kind"]]
         if facet and bd["kind"] in FACET_KINDS:
@@ -1086,6 +1100,95 @@ def draw_backdrop(fr, bd, g, lace=False, phased=False, facet=False):
         else:
             draw(fr, bd, g)
     fr.lace = False
+
+
+# =====================================================================
+# TEMPLATE kinds (REGULUS-SPEC 11.7): one interpreter over a kind's op list
+# (tools/rrbdtpl.py, the bytes R3D reads too). The record is a sun's - blob 0
+# places and scales it (R = its tangent, rx / ry the disc's pixels) - and
+# RRSB_NIGHTX/Y turns it: the night's angle a (disc_ang, as a planet's) gives
+# (s, c) = (sin a, cos a) out of DISC_SINQ[16] (256 = 1; 256 steps a turn),
+# and once a frame
+#     A = c rx,  B = s rx,  C = -s ry,  D = c ry               (IMUL)
+# a template point (a, b) in 1/64 of R is then
+#     Sx = (a A + b B + 512) SAR 10,  Sy = (a C + b D + 512) SAR 10
+#     x16 = cxp * 16 + Sx,  row = cyp + ((Sy + 8) SAR 4)
+# (four IMULs, the sums in 32 bits): b runs along the night, a across it.
+# =====================================================================
+
+def tpl_sin(ang):
+    """sin of ang/256 of a turn, 256 = 1, from DISC_SINQ[16]'s quarter."""
+    t = T.DISC_SINQ[16]
+    q, j = (ang >> 6) & 3, ang & 63
+    return (t[j], t[64 - j], -t[j], -t[64 - j])[q]
+
+
+def tpl_frame(bd, dg):
+    """-> (A, B, C, D) of the record's night and the disc's radii."""
+    nx, ny = bd.get("night", (0, 0))
+    a = T.disc_ang(nx, ny)
+    s, c = tpl_sin(a), tpl_sin(a + 64)
+    rx, ry = dg[2], dg[3]
+    return c * rx, s * rx, -s * ry, c * ry
+
+
+def tpl_point(M, a, b):
+    A, B, C, D = M
+    return (a * A + b * B + 512) >> 10, (a * C + b * D + 512) >> 10
+
+
+def tpl_sub(dg, M, ab, r):
+    """A DISC or PLAN op's own geometry (cxp, cyp, rx, ry): its centre to the
+    pixel, its radii (r rx + 32) >> 6 - or None under a pixel."""
+    sx, sy = tpl_point(M, *ab)
+    rx, ry = (r * dg[2] + 32) >> 6, (r * dg[3] + 32) >> 6
+    if rx < 1 or ry < 1:
+        return None
+    return dg[0] + ((sx + 8) >> 4), dg[1] + ((sy + 8) >> 4), rx, ry
+
+
+def draw_template(fr, bd, g, facet=False):
+    """A template kind (11.7): its op list in order, later over earlier.
+    FAST BACKDROPS (facet, RRSF_FACET) picks the ops masked TPL_FAST and
+    gives its discs the facet limits; a PLAN op is a planet's two halves
+    (no phase), its own inks; lines and dots whole under the interlace."""
+    dg = disc_geom(bd, g)
+    if dg is None:
+        return
+    M = tpl_frame(bd, dg)
+    sel = BT.TPL_FAST if facet else BT.TPL_FULL
+    for o in BT.ops(BT.template(BD_KINDS[bd["kind"]], bd.get("variant", 0))):
+        op, mask = o[0], o[1]
+        if not mask & sel:
+            continue
+        if op == BT.TPL_POLY:
+            pts = []
+            for a, b in o[3]:
+                sx, sy = tpl_point(M, a, b)
+                x16 = dg[0] * 16 + sx
+                pts.append((x16, x16 << 4, dg[1] + ((sy + 8) >> 4)))
+            polygon(fr, pts, o[2])
+        elif op == BT.TPL_LINE:
+            (a0, b0), (a1, b1) = o[3]
+            p0, p1 = tpl_point(M, a0, b0), tpl_point(M, a1, b1)
+            lace, fr.lace = fr.lace, False
+            line(fr, dg[0] + ((p0[0] + 8) >> 4), dg[1] + ((p0[1] + 8) >> 4),
+                 dg[0] + ((p1[0] + 8) >> 4), dg[1] + ((p1[1] + 8) >> 4), o[2])
+            fr.lace = lace
+        else:
+            sg = tpl_sub(dg, M, o[3], o[4])
+            if sg is None:
+                continue
+            if op == BT.TPL_DISC:
+                polygon(fr, disc_verts(*sg, facet=facet)[1], o[2])
+                continue
+            n = T.DISC_N(sg[3])
+            ks, dd = planet_turn(n, *bd.get("night", (0, 0)))
+            v = planet_verts(sg, n, planet_quarter(sg[2], sg[3], n, dd))
+            q = n // 4
+            c = (sg[0] * 16, sg[0] * 256, sg[1])
+            polygon(fr, [v[(ks - q + j) % n] for j in range(2 * q + 1)] + [c], o[2][0])
+            polygon(fr, [v[(ks + q + j) % n] for j in range(2 * q + 1)] + [c], o[2][1])
 
 
 def lace_box(r):
@@ -2073,7 +2176,8 @@ def _render(scene, g, prev):
     fr.lpieces = lpieces
     # the box is interlaced - erased and copied on its even rows - but a
     # sun's, whose flare runs through every row
-    fr.bdlace = lace and bd["kind"] != "sun"
+    fr.bdlace = lace and bd["kind"] in ("planet", "nebula")   # (a template's
+                                            # lines run through every row too)
     if keep:                                # (slot 0 listed by neither frame)
         fr.dirty = dirty_list([None] + slots[1:], [None] + prev.slots[1:], False, False)
     else:
@@ -2167,6 +2271,7 @@ DEFAULT_LIGHT = unit((-0.45, -0.75, -0.5))     # up, left, behind the viewer
 MODEL_IDS = ["fighter", "gunship", "raider", "station", "pod"]   # RRMDL_* order
 # ("pod", RRMDL_POD 4 since RR_ABI 73: R3D's own copy of the PROP of that name)
 BD_KINDS = {None: 0, "sun": 1, "planet": 2, "nebula": 3}
+BD_KINDS.update(BT.KIND_ID)             # 4..14: the template kinds (11.7)
 
 
 def abi_equs():
@@ -2238,10 +2343,14 @@ def pack_scene(scene, flags=1, seq=0):
             b[p + K["RRSB_NIGHTY"]] = bd["night"][1] & 255
             b[p + K["RRSB_NIGHTINK"]] = _ink_of(bd.get("nightmat", "night"), bd.get("nightshade", 0))
             b[p + K["RRSB_PHASE"]] = bd.get("phase", 0) & 255
+        elif bd["kind"] in TPL_KINDS:           # its turn and its variant
+            b[p + K["RRSB_NIGHTX"]] = bd["night"][0] & 255
+            b[p + K["RRSB_NIGHTY"]] = bd["night"][1] & 255
+            b[p + K["RRSB_VARIANT"]] = bd.get("variant", 0)
         for j, d in enumerate(blobs):
             q = p + K["RRSB_BLOB"] + j * K["RRSD_SIZE"]
             struct.pack_into("<3hH", b, q + K["RRSD_DIR"], *(list(d["dir"]) + [d["radius"]]))
-            b[q + K["RRSD_INK"]] = _ink_of(d["mat"], d.get("shade", 5 if bd["kind"] == "planet" else 7))
+            b[q + K["RRSD_INK"]] = _ink_of(d.get("mat", 0), d.get("shade", 5 if bd["kind"] == "planet" else 7))
     dust = scene.get("dust", [])[:K["RRSC_MAXDUST"]]
     lines = scene.get("lines", [])[:K["RRSC_MAXLINE"]]
     b[K["RRSC_NDUST"]] = len(dust)
@@ -2317,7 +2426,8 @@ def unpack_scene(b):
             "basis": [list(bs[0:3]), list(bs[3:6]), list(bs[6:9])],
             "range": struct.unpack_from("<H", b, p + K["RRSO_RANGE"])[0]})
     p = K["RRSC_BD"]
-    kind = {v: k for k, v in BD_KINDS.items()}[b[p + K["RRSB_KIND"]]]
+    kind = {v: k for k, v in BD_KINDS.items()}.get(b[p + K["RRSB_KIND"]])   # (R3D: past
+    #                                       the last kind, none)
     sc["backdrop"] = None
     if kind:
         blobs = []
@@ -2335,6 +2445,10 @@ def unpack_scene(b):
                 ni = b[p + K["RRSB_NIGHTINK"]]
                 sc["backdrop"].update(night=[sb(b[p + K["RRSB_NIGHTX"]]), sb(b[p + K["RRSB_NIGHTY"]])],
                                       nightmat=ni >> 3, nightshade=ni & 7, phase=sb(b[p + K["RRSB_PHASE"]]))
+            elif kind in TPL_KINDS:
+                sb = lambda v: v - 256 if v > 127 else v   # noqa: E731
+                sc["backdrop"].update(night=[sb(b[p + K["RRSB_NIGHTX"]]), sb(b[p + K["RRSB_NIGHTY"]])],
+                                      variant=b[p + K["RRSB_VARIANT"]])
     if len(b) >= K["RRSNX"] + K["RRSNX_SIZE"] and b[K["RRSC_FLAGS"]] & K["RRSF_NAVX"]:
         sc["navx"] = unpack_navx(b[K["RRSNX"]:K["RRSNX"] + K["RRSNX_SIZE"]])
     sc["dust"] = []
@@ -2668,7 +2782,7 @@ def selfcheck():
                 assert any(p and p[0] * fr.ppb <= x0 and x1 <= p[2] * fr.ppb and p[1] <= row < p[3]
                            for p in pcs), (ln, pcs, row, x0)
             nl += 1
-        for kind in ("sun", "planet", "nebula"):
+        for kind in ("sun", "planet", "nebula") + TPL_KINDS:    # (11.7: the templates' box)
             for _ in range(60):
                 d = {"dir": [rnd_.randint(-9000, 9000), rnd_.randint(-6000, 6000), 16384],
                      "radius": rnd_.randint(30, 2600), "mat": "sun", "shade": 7}
@@ -2678,8 +2792,12 @@ def selfcheck():
                                                              d["dir"][1] + rnd_.randint(-900, 900), 16384],
                                                        radius=rnd_.randint(30, 900)) for _ in range(4)]}
                 fr = Frame(g)
-                draw_backdrop(fr, bd, g)
+                fr.raw = []
+                bd["variant"] = rnd_.randint(0, 3)
+                draw_backdrop(fr, bd, g, facet=rnd_.random() < 0.5)
                 bx = backdrop_box(bd, g)
+                if kind in TPL_KINDS:       # (every edge inside the IMUL bounds:
+                    assert all(x1 - x0 < T.DX16_MAX // 16 for _, x0, x1 in fr.raw)   # polygon)
                 for row, x0, x1, _ in fr.spans:
                     assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (bd, bx)
                 nl += 1

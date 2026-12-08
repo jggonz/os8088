@@ -6,10 +6,14 @@ a row of the enemy table, each faction picks its hulls from a ladder by
 tier, and a shared hull spawns in its faction's livery (SPEC 11.6.3,
 19.9.3, 19.9.4). The sections below are the PROPOSAL as it was written
 before the wiring and are kept as the record; where a number differs the
-SPEC is the authority. Still open: the ladders of THE MERIDIAN GUILD, GORSE CO, THE
-ORG and THE KLANG are unreachable until an encounter table names those
-factions, the civil rows have no traffic hook, and the scan text has no
-entries for the new military hulls. Original status: PROTOTYPES -
+SPEC is the authority. Every ladder is reachable since `GENVER` 4 (the
+gate lane is the sector holder's, SPEC 19.9.4) - except in the 12% of
+galaxies that leave a sector empty. Liveries 5 and 6 are settled against
+rrfac's colours (SPEC 11.6.3). The scan text for the eleven hulls ships
+in the SHIPS topic, with a ship's FACTION live (`RR_ABI` 102, SPEC
+19.11.3; section 6). Still open: the civil rows have no traffic hook; a
+scan's PILOT line is text; the five classes' hulls flying as enemies have
+no scan. Original status: PROTOTYPES -
 authored, proved, costed and pictured on 2026-12-08. The owner: *"And finally, new
 enemy/encounter ships. Each faction needs at least 1 ship unique to it, and
 then some other ships that they favor from our existing ship pool. Some
@@ -318,3 +322,146 @@ A new faction id (5 THE ORG, 6 the sixth) would each need its own rows.
   six hulls by one or two faces. These are not player classes. If the
   owner wants the stricter budget, the second guest slot or the warden's
   mid saucer are where to trim.
+
+## 6. The scan text for the eleven hulls (SHIPPED, `RR_ABI` 102)
+
+**Shipped by the topic route** (REGULUS-SPEC 19.11.3): these blocks are in
+`scantext.txt` and every ship's scan is now SHIPS' `SCAN` entry, read out
+of the topic store by `RRSV_TENTRY`; the FACTION line is live (the faction
+flying the hull). What follows is the record of why the TEXT part could not
+take them.
+
+Plain text in `scantext.txt`'s format, the stats off the enemy table
+(SPEC 19.9.3; a speed is `speed_max` x 0.0875, to 5 m/s, as the fighter's
+270). **It does not fit**: the TEXT part has 307 bytes free and these pack
+to 1,737 (the five military hulls to 935) - SPEC 19.9.4 names the two
+ways to make room. Shipping it is: these blocks into
+`apps/regulus/art/scantext.txt`, and `rrtext.SHIPS` gains
+`BIGBOX` 38 ... `BULKER` 48 (the PROPS ids).
+
+```
+ship BIGBOX
+class     BIGBOX, HEAVY
+faction   THE ORG
+hull      420
+shield    380
+weapons   HEAVY BOLT GUN, 3 MISSILES, 4 FLARES
+speed     130 M/S
+threat    SEVERE
+desc      A FREIGHTER'S BOX HULL WITH GUNS BOLTED ON. SLOW, HEAVILY
+desc      ARMOURED AND HARD TO WEAR DOWN. STAY OUT OF ITS ARC.
+
+ship PROWLER
+class     PROWLER, LIGHT
+faction   THE FEDS
+hull      140
+shield    200
+weapons   BEAM, BOLT GUN, 2 FLARES
+speed     320 M/S
+threat    MODERATE
+desc      A FAST PATROL INTERCEPTOR WITH A LIGHT BAR ON ITS SPINE. QUICK
+desc      TO CLOSE, THIN IN THE HULL.
+
+ship WARDEN
+class     WARDEN, HEAVY
+faction   THE FEDS
+hull      360
+shield    400
+weapons   HEAVY BOLT GUN, 3 MISSILES, 4 FLARES
+speed     165 M/S
+threat    SEVERE
+desc      A SAUCER ON TWIN NACELLES: THE FEEDERATION'S HEAVY ESCORT.
+desc      THICK SHIELDS AND ARMOUR. AVOID A LONG EXCHANGE.
+
+ship JALOPY
+class     JALOPY, HEAVY
+faction   SCALLYWAGS
+hull      200
+shield    170
+weapons   BOLT GUN, 2 MISSILES, 4 FLARES
+speed     305 M/S
+threat    HIGH
+desc      A DISC HULL ASSEMBLED FROM SALVAGE. FASTER THAN IT LOOKS AND
+desc      CARRIES MORE FLARES THAN MOST.
+
+ship TALON
+class     TALON, MEDIUM
+faction   THE KLANG
+hull      200
+shield    220
+weapons   BOLT GUN, 2 MISSILES, 2 FLARES
+speed     285 M/S
+threat    HIGH
+desc      A FORWARD-SWEPT WARSHIP THAT PRESSES ITS ATTACKS. EXPECT IT TO
+desc      COME STRAIGHT IN.
+
+ship DROPVAN
+class     DROPVAN, CIVIL
+faction   THE ORG
+hull      140
+shield    120
+weapons   BEAM, BOLT GUN, 1 FLARE
+speed     225 M/S
+threat    LOW
+desc      A DELIVERY VAN ON A FIXED ROUTE. LIGHTLY ARMED FOR ITS OWN
+desc      DEFENCE.
+
+ship MATTOCK
+class     MATTOCK, CIVIL
+faction   GORSE CO
+hull      300
+shield    160
+weapons   BEAM, BOLT GUN, 1 FLARE
+speed     190 M/S
+threat    LOW
+desc      A MINING TUG. ITS HULL IS BUILT FOR ROCK, NOT FOR A FIGHT.
+
+ship SKIP
+class     SKIP, CIVIL
+faction   GORSE CO
+hull      280
+shield    140
+weapons   BEAM, BOLT GUN
+speed     155 M/S
+threat    LOW
+desc      AN ORE HAULER. SLOW AND HEAVY WHEN LADEN.
+
+ship JERRYCAN
+class     JERRYCAN, CIVIL
+faction   GORSE CO
+hull      220
+shield    160
+weapons   BEAM, BOLT GUN, 2 FLARES
+speed     175 M/S
+threat    LOW
+desc      A FUEL TANKER. DO NOT FIGHT NEAR ITS TANKS.
+
+ship LINER
+class     LINER, CIVIL
+faction   MERIDIAN
+hull      260
+shield    300
+weapons   BEAM, BOLT GUN, 3 FLARES
+speed     210 M/S
+threat    LOW
+desc      A PASSENGER LINER ON THE GUILD'S ROUTES. WELL SHIELDED,
+desc      LIGHTLY ARMED.
+
+ship BULKER
+class     BULKER, CIVIL
+faction   MERIDIAN
+hull      400
+shield    220
+weapons   BEAM, BOLT GUN, 2 FLARES
+speed     120 M/S
+threat    LOW
+desc      A BULK FREIGHTER. THE SLOWEST HULL IN THE LANES.
+```
+
+A shared hull's entry (the fighter's, the gunship's) named ONE faction in
+its `faction` field - text, not LIVE - so a liveried fighter of THE ORG
+scanned as THE FEDS'. **Since `RR_ABI` 102 the field is LIVE** (SCR's
+`nv_live`: the livery's faction, else the pilot's). Still text: the PILOT
+line (KRAG on the gunship); the five classes' hulls flying as enemies
+have no scan.
+

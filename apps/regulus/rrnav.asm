@@ -850,7 +850,11 @@ nv_bstep:
     call nv_poi
     mov al, [si + 5]
     call nv_class
-    jnz .cn
+    jz .cb
+    cmp byte [si + 15], 0       ; a LOCAL thing with a FORM (17.1.2): on the
+    je .cn                      ; sky as a planet is - its ceilings, its glare
+    mov al, NVK_PLANET
+.cb:
     push ax
     call nv_tptr
     push bx
@@ -1806,10 +1810,7 @@ nv_launch:
     mov [FS_lkind], al
     mov bl, al
     mov al, [si + 8]
-    cmp al, NV_MDLMAX
-    jbe .md
-    mov al, FMDL_STATION
-.md:
+    call nv_lmdl
     mov [FS_lmodel], al
     sub al, NV_MBUMP0
     jb .kb
@@ -2145,10 +2146,7 @@ nv_t_jump:
     mov [FS_lkind], al          ; a CL_LOCAL destination: the local object
     mov bl, al                  ; ARRIVE_HU dead ahead (local_object)
     mov al, [si + 8]
-    cmp al, NV_MDLMAX
-    jbe .md
-    mov al, FMDL_STATION
-.md:
+    call nv_lmdl
     mov [FS_lmodel], al
     sub al, NV_MBUMP0           ; a PROP: its MODEL's bump, the drawn size
     jb .kb                      ; (rrsim.local_bump, RR_SIMVER 13)
@@ -2259,6 +2257,12 @@ nv_t_jump:
     mov [NP_W2], al
     mov si, [NP_W1]
     mov byte [NV + NVB_SPAWN], 1    ; THE SPAWN RECORD: ship, profile, faction
+    mov al, [si + 1]            ; THE FACTION (RR_SIMVER 44, 19.9.4: rrnav
+    or al, al                   ; row_faction): the row's, its 0 "the
+    jnz .fo                     ; system's own" - the system record's byte
+    mov al, [SY + 14]           ; 14, its sector's holder (21.4); KESTREL's
+.fo:                            ; is 0. Kept in the record's faction byte,
+    mov [NV + NVB_SPAWN + 3], al    ; the tier ORed in below
     mov al, [SY + 13]           ; RR_SIMVER 23 (19.9): the node's danger
     cmp al, FTIER_MAX           ; TIER - the system record's byte 13 (0 for
     jbe .tr                     ; KESTREL), to 7 - in the faction byte's top
@@ -2266,7 +2270,7 @@ nv_t_jump:
 .tr:
     mov ch, al                  ; (CH: the tier, to the faction byte below)
     mov al, [si + 2]            ; THE LADDER (RR_SIMVER 42, 19.9.4: rrnav
-    mov bl, [si + 1]            ; pick_enemy): the row's SLOT and faction ->
+    mov bl, [NV + NVB_SPAWN + 3]    ; pick_enemy): the row's SLOT, the faction ->
     dec bl                      ; the class, by the tier's band and the
     cmp bl, NV_LADNFAC          ; seed's low byte's bit 6 - SPAWN_LIV with
     jae .lq                     ; it for the faction's livery; faction 0,
@@ -2299,10 +2303,10 @@ nv_t_jump:
 .lq:
     mov [NV + NVB_SPAWN + 1], al
     mov al, [si + 3]
-    mov ah, [si + 1]                ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
+    mov ah, [NV + NVB_SPAWN + 3]    ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
     sub ah, NV_PARFAC0              ; 20.8: rrnav.parley; RR_ABI 101, 21.3:
-    cmp ah, NV_PARFAC1 - NV_PARFAC0 ; every faction's): the factions' rows
-    ja .pa
+    cmp ah, NV_PARFAC1 - NV_PARFAC0 ; every faction's; 44: the RESOLVED
+    ja .pa                          ; faction's): the factions' rows
     mov cl, [si + 2]                ; in NV_PARROWS hail before they fight
     mov ah, 1
     shl ah, cl
@@ -2316,7 +2320,7 @@ nv_t_jump:
     mov al, ch                  ; the tier, the faction byte's top bits
     mov cl, FSPAWN_TSH
     shl al, cl
-    or al, [si + 1]
+    or al, [NV + NVB_SPAWN + 3]
     mov [NV + NVB_SPAWN + 3], al
     mov al, [NP_W2]             ; x = (((r3 >> 4) & 15) - 8) * 800
     mov cl, 4
@@ -2349,7 +2353,8 @@ nv_t_jump:
     sub cx, bx
     sub cx, ax
     mov [NV + NVB_SPAWN + 8], cx
-    mov bl, [si + 1]            ; WHO FLIES IT (RR_SIMVER 24, 17.8; 43,
+    mov bl, [NV + NVB_SPAWN + 3]    ; WHO FLIES IT (RR_SIMVER 24, 17.8; 43,
+    and bl, (1 << FSPAWN_TSH) - 1   ; 44: the resolved faction, tier's bits off;
     cmp bl, NV_NFAC             ; REGULUS-SPEC 21.2): rrnav.pilot_for - the
     jb .pf                      ; faction's two, by the seed's bit 5 as
     xor bl, bl                  ; decision 3 left it (bit 6 is the ladder's
@@ -2887,9 +2892,13 @@ nv_fsys:
     loop .pi
 .pk:
     cmp di, 0FFFFh
-    je .mk
+    je .gl
     cmp dx, NV_FA_ZMIN
-    jl .mk
+    jge .pw
+.gl:
+    call nv_gal                 ; no item in view: THE DECORATION (17.1.3)
+    jmp short .mk
+.pw:
     mov si, di                  ; NP_D = its direction, AX = t, BL = POI
     mov ax, [si]
     mov [NP_D], ax
@@ -3250,6 +3259,97 @@ nv_ddisc:
     stc
     ret
 
+; nv_gal - THE DECORATION (17.1.3; rrnav.galaxy_fields): the sun's aux
+; byte names a galaxy (80h; bit 5 below the plane, bits 0-4 the azimuth in
+; 1/32 turn): drawn at NV_T_GAL when its z is inside FA_ZMIN and the area's
+; rule holds it apart from every kept item - lit by the system's pole, the
+; eye its own direction. ES = SCENE. Clobbers all but BP
+nv_gal:
+    cmp byte [SYP + 5], NVK_SUN
+    jne .x
+    mov al, [SYP + 9]
+    test al, 80h
+    jz .x
+    push es
+    mov es, [NP_OWN]
+    mov bl, al
+    and bx, 31
+    shl bx, 1
+    shl bx, 1
+    mov dx, [es:nv_galt + bx]   ; NP_D = its world direction
+    mov [NP_D], dx
+    mov dx, [es:nv_galt + bx + 2]
+    mov [NP_D + 2], dx
+    mov dx, NV_GAL_Z
+    test al, 20h
+    jz .z
+    neg dx
+.z:
+    mov [NP_D + 4], dx
+    mov si, NP_D                ; in view?
+    mov bx, FS_WX + 4
+    call nv_wcol
+    cmp ax, NV_FA_ZMIN
+    jl .no
+    mov cl, [NV + NVB_NITEM]    ; apart from every item: dot > cos(GAL_ANG +
+    xor ch, ch                  ; its rule angle), or that angle past 512,
+    jcxz .ok                    ; is too close
+    mov si, NV + NVB_ITEM
+.i:
+    push cx
+    push si
+    mov al, [si + 1]
+    mov bx, [si + 2]
+    call nv_rule
+    add ax, NV_GAL_ANG
+    cmp ax, 512
+    ja .ni
+    call nv_cos
+    pop si
+    push si
+    push ax
+    add si, 4
+    mov di, NP_D
+    call nv_dot
+    pop dx
+    cmp ax, dx
+    jg .ni
+    pop si
+    pop cx
+    add si, NV_ITEMSZ
+    loop .i
+.ok:
+    pop es
+    mov byte [es:RRSC_BD + RRSB_KIND], RRBD_GALAXY
+    mov byte [es:RRSC_BD + RRSB_NBLOB], 1
+    mov si, NP_D
+    call nv_view
+    mov di, RRSC_BD + RRSB_BLOB
+    mov ax, [NP_V]
+    mov [es:di + RRSD_DIR], ax
+    mov ax, [NP_V + 2]
+    mov [es:di + RRSD_DIR + 2], ax
+    mov ax, [NP_V + 4]
+    mov [es:di + RRSD_DIR + 4], ax
+    mov word [es:di + RRSD_RADIUS], NV_T_GAL
+    mov byte [es:di + RRSD_INK], 0
+    mov byte [es:RRSC_BD + RRSB_NIGHTINK], 0
+    mov word [es:RRSC_BD + RRSB_NIGHTX], 95 << 8 | 57
+    mov byte [es:RRSC_BD + RRSB_PHASE], 0
+    xor ax, ax                  ; the pole the light, the eye NP_D
+    mov [NP_V], ax
+    mov [NP_V + 2], ax
+    mov word [NP_V + 4], 16384
+    mov byte [NP_W3 + 1], 0
+    jmp nv_bdw.e1
+.ni:
+    pop si
+    pop cx
+.no:
+    pop es
+.x:
+    ret
+
 ; nv_bdw - THE BACKDROP: POI BL seen along NP_D (world) at tangent AX; DI =
 ; the light's table: 6 NP_DISP, 10 NP_TRUE (its bytes a POI). ES = SCENE
 nv_bdw:
@@ -3274,6 +3374,15 @@ nv_bdw:
     je .k
     mov ah, RRBD_PLANET
 .k:
+    mov si, [NP_U]              ; a FORM (17.1.1, GENVER 5): its template
+    mov al, [si + 15]           ; kind - a star's drawn at its flare, 2 t
+    and al, 0Fh                 ; (bits 4-7 its variant, 17.1.2)
+    jz .k1
+    cmp ah, RRBD_SUN
+    mov ah, al
+    jne .k1
+    shl word [NP_W1], 1
+.k1:
     mov [es:RRSC_BD + RRSB_KIND], ah
     mov byte [es:RRSC_BD + RRSB_NBLOB], 1
     mov di, RRSC_BD + RRSB_BLOB
@@ -3287,15 +3396,32 @@ nv_bdw:
     mov [es:di + RRSD_RADIUS], ax
     mov al, [NP_W3 + 1]
     mov [es:di + RRSD_INK], al
-    cmp byte [NP_W3], NVK_PLANET
-    jne .x
-    mov byte [es:RRSC_BD + RRSB_NIGHTINK], NV_INKNIGHT
+    mov al, [es:RRSC_BD + RRSB_KIND]
+    cmp al, RRBD_SUN
+    je .x
+    mov ah, NV_INKNIGHT         ; a planet's night ink; a form's RRSB_VARIANT
+    cmp al, RRBD_PLANET
+    je .ni
+    mov si, [NP_U]
+    mov ah, [si + 15]
+    mov cl, NV_FORM_VSH
+    shr ah, cl
+.ni:
+    mov [es:RRSC_BD + RRSB_NIGHTINK], ah
     mov word [es:RRSC_BD + RRSB_NIGHTX], 95 << 8 | 57   ; (no light)
     mov byte [es:RRSC_BD + RRSB_PHASE], 0
     mov bl, [SY + 6]            ; a light (the table has it: not HERE)?
     xor bh, bh
     cmp byte [NP_HAS + bx], 0
     jne .lt
+.pz:
+    cmp byte [es:RRSC_BD + RRSB_KIND], RRBD_PLANET
+    je .x                       ; A FORM with no light at it (none, or it IS
+    xor ax, ax                  ; the light): the system's pole turns it
+    mov [NP_V], ax
+    mov [NP_V + 2], ax
+    mov word [NP_V + 4], 16384
+    jmp short .lt2
 .x:
     ret
 .lt:
@@ -3319,7 +3445,8 @@ nv_bdw:
     mov [NP_V + 4], dx
     mov si, NP_V
     call nv_unit
-    jc .x                       ; (the light at the planet: none to have)
+    jc .pz                      ; (the light at the planet: none to have)
+.lt2:
     mov si, [NP_U]              ; THE EYE LINE the phase is taken along
     mov bx, NV + NVB_P          ; (rrnav.eye_dir, eye_at): the planet's
     cmp byte [NV + NVB_MODE], NM_JUMP   ; TRUE direction from P - for a
@@ -4335,6 +4462,10 @@ nv_ladder:  NV_LADDER           ; THE LADDERS (19.9.4, rrnav.ladder_bytes)
  %error "rrlane: the coroutine's bytes reach rg_node's"
 %endif
 %include "rrgent.inc"           ; the generator's rule set 0 (rrgal.py --emit)
+; (rrgen.inc's 10b (18.4.1): the FORMS' kinds, GENVER 5)
+%if RG_FORMS_SUN + 2 != RRBD_BLACKHOLE || RG_FORMS_PL + 1 != RRBD_MOONS || RG_FORM_PL2 != RRBD_SHATTERED
+ %error "rrgal's FORMS: a star's three in a row, a planet's two and a third"
+%endif
 %include "rrgeom.inc"
 %include "rrtexteq.inc"         ; (the TEXT part's kinds: the hail's - 17.21)
 NV_PNAMES                       ; (rrnav.inc: the pilots' names, 21.2)

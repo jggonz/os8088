@@ -59,9 +59,12 @@ h / c / v; AREA is a scenario area (12.6): 0 EMPTY, 5 sun, 6 planet,
 7 nebula, 8 station. The OPTIONS (5.3) are set through the mailbox
 (RRMB_OPT) before the fight: RROPT (or `all`'s -o) "il=1" interlaces the
 backdrop, "dust=1" asks for 12 particles; unnamed, both are off on every
-adapter. "neb=1" draws a nebula's blobs with fewer sides (RRO_FACET);
-unnamed it is left at the game's default, off (a snapshot older than it has
-none). `nav` and `scenes` take the env RRNAVIL, RRNAVDUST and RRNAVNEB
+adapter. "neb=1" is FAST BACKDROPS (RRO_FACET: a nebula's blobs with fewer
+sides, a template kind's FAST ops); unnamed it is SET OFF - the game's own
+default is on for an 8088-class processor since 2026-12-08 (REGULUS-SPEC
+5.3), so a run that left it would measure FAST on MartyPC and FULL on a 286 -
+and "neb=-1" leaves the game's default (a snapshot older than RR_ABI 37 has
+no FACET option). `nav` and `scenes` take the env RRNAVIL, RRNAVDUST and RRNAVNEB
 instead ("none": a snapshot older than the options; "poke": one older than
 RRMB_OPT, the record written directly). SHOTS=n writes the glass of n frames beside the run
 (SHOTDIR), every seventh frame or, with SHOTWHEN=beams, frames that drew a
@@ -363,8 +366,9 @@ def run(machine, tag, area, nfr=240):
             else:
                 how = kv
         ol = [(K["RRO_ILACE"], ov["il"]), (K["RRO_DUST"], ov["dust"])]
-        if "neb" in ov:                 # (5.3's FACET option: named, or a tree
-            ol.append((K["RRO_FACET"], ov["neb"]))      # before it has none)
+        ov.setdefault("neb", 0)         # (5.3's FACET option: OFF unless named -
+        if ov["neb"] >= 0:              # the game's default is the CPU's; -1,
+            ol.append((K["RRO_FACET"], ov["neb"]))      # "neb=-1": left alone)
         if "noface" in ov:              # (13.5's option: named, or the game's
             ol.append((K["RRO_NOFACE"], ov["noface"]))  # default, on - a tree
         for o_, v_ in ol:                               # before it has none)
@@ -670,8 +674,9 @@ def navrun(machine, tag, seed=None, script="nav"):
         spine, state, scene = b["spine"], b["segs"]["STATE"], b["segs"]["SCENE"]
         ol = [(K["RRO_ILACE"], int(os.environ.get("RRNAVIL", "0"))),
               (K["RRO_DUST"], int(os.environ.get("RRNAVDUST", "0")))]
-        if "RRNAVNEB" in os.environ:            # (5.3's FACET: a tree before it
-            ol.append((K["RRO_FACET"], int(os.environ["RRNAVNEB"])))    # has none)
+        neb = int(os.environ.get("RRNAVNEB", "0"))  # (5.3's FACET: OFF unless named,
+        if neb >= 0:                                # -1 the game's default, the CPU's)
+            ol.append((K["RRO_FACET"], neb))
         for o_, v_ in ol:
             assert p.command("opt", o_, v_)[0] == 0, "RRMB_OPT refused"
         p.command(K["RRMB_HOST"], 1)

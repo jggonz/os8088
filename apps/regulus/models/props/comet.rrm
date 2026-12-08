@@ -1,0 +1,55 @@
+# comet.rrm - a comet's nucleus (docs/plans/REGULUS-PROPS.md, REGULUS-SPEC 17.1.2).
+# prop: rock COMET none | comet: a dirty ice nucleus, pale and lumpy, dark crust
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as ice, not rock: a rounded lump wider than it is long, most faces
+# the pale ice (hull) and glass, a few patches of dark crust and dust. Its
+# tail is the BACKDROP's (RRBD_COMET), seen from afar; up close it is the
+# nucleus alone. Kept near rock1's cost: one hull a level.
+model comet
+
+level near
+hull ice
+v c0 -10 2 1
+v c1 -6 -6 4
+v c2 -5 7 -3
+v c3 -4 -2 -9
+v c4 -2 4 9
+v c5 1 -8 -3
+v c6 3 8 4
+v c7 4 -3 10
+v c8 5 3 -8
+v c9 9 -2 -2
+v c10 10 4 4
+auto hull
+paint glass c0 c2 c4
+paint dark c1 c5 c3
+paint glass c2 c8 c6
+paint dust c3 c5 c8
+paint glass c4 c7 c10
+paint dark c5 c9 c8
+paint dust c6 c10 c8
+
+level mid
+hull ice
+v c0 -10 2 1
+v c1 -5 -6 3
+v c2 -4 7 -3
+v c3 -3 -2 -9
+v c4 -1 3 9
+v c6 4 7 3
+v c7 6 -5 4
+v c9 9 0 -4
+auto hull
+paint glass c0 c2 c4
+paint dark c1 c7 c3
+paint dust c3 c7 c9
+
+level far
+hull ice
+v c0 -10 2 1
+v c1 -2 -7 0
+v c3 2 0 -9
+v c4 3 1 9
+v c5 10 0 1
+auto hull
+paint dark c0 c1 c3

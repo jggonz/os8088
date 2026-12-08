@@ -81,6 +81,7 @@ RGK_GATE    equ 5
 RGK_BELT    equ 6
 RGK_BEACON  equ 7
 RGK_WRECK   equ 8
+RGK_COMET   equ 9
 
 %macro RG_RNG 1                 ; AL (= AX) = range(%1)
     mov cl, %1
@@ -991,7 +992,7 @@ rg_attempt:
     xor bx, bx
 .g1:
     cmp bl, [RG_NG]
-    jae .zones
+    jae .forms
     push bx
     mov si, bx
     mov cl, 3
@@ -1003,6 +1004,100 @@ rg_attempt:
     pop bx
     inc bx
     jmp short .g1
+    ; 10b. THE FORMS (GENVER 5, 17.1.1, 18.4.1; rrgal.attempt 7b): in record order,
+    ; the star and every planet - chance(xstar / xplanet), then which of
+    ; three (the forms' kinds RRBD_ in a row: a planet's third apart); a
+    ; belt chance(xbelt), a ROCK FIELD; a wreck chance(xwreck), a DERELICT
+    ; of range(3)'s hulk (17.1.2). Byte 15 of every POI written: its form or 0
+.forms:
+    xor bx, bx
+.fm:
+    cmp bl, [RG_N]
+    jae .cmt
+    call nv_poi
+    mov byte [si + 15], 0
+    mov di, [RG_TIERP]
+    cmp byte [si + 5], RGK_BELT
+    je .fb
+    cmp byte [si + 5], RGK_WRECK
+    je .fk
+    mov cl, [es:di + RGT_XSTAR]
+    mov ah, RG_FORMS_SUN
+    cmp byte [si + 5], RGK_SUN
+    je .fd
+    mov cl, [es:di + RGT_XPLANET]
+    mov ah, RG_FORMS_PL
+    cmp byte [si + 5], RGK_PLANET
+    jne .fn
+.fd:
+    push ax
+    call rg_chance
+    pop ax
+    jnc .fn
+    push ax
+    mov cl, 3
+    call rg_rng                 ; AL = which: 0..2
+    pop dx
+    add al, dh
+    cmp dh, RG_FORMS_PL         ; (a planet's third: RG_FORM_PL2)
+    jne .fw
+    cmp al, RG_FORMS_PL + 2
+    jne .fw
+    mov al, RG_FORM_PL2
+.fw:
+    call nv_poi
+    mov [si + 15], al
+.fn:
+    inc bx
+    jmp short .fm
+.fb:
+    mov cl, [es:di + RGT_XBELT]
+    call rg_chance
+    jnc .fn
+    call nv_poi
+    mov byte [si + 15], RG_FORM_ROCKS
+    mov word [si + 6], RG_ROCKS_R
+    jmp short .fn
+.fk:
+    mov cl, [es:di + RGT_XWRECK]
+    call rg_chance
+    jnc .fn
+    RG_RNG 3                    ; AL = its variant
+    push bx
+    mov bx, ax
+    mov dl, [es:rg_dermdl + bx]
+    pop bx
+    call nv_poi
+    mov [si + 8], dl
+    mov cl, 4
+    shl al, cl
+    or al, RG_FORM_DER
+    mov [si + 15], al
+    mov word [si + 6], RG_DER_R
+    jmp short .fn
+    ; 10c. A COMET (17.1.2; rrgal.attempt 7c) between two bands while the
+    ; record has room, then THE DECORATION (17.1.3) in the sun's aux.
+    ; Neither in the fallback
+.cmt:
+    cmp byte [RG_MIN], 0
+    jne .zones
+    cmp byte [RG_N], RG_MAXPOI
+    jae .gal
+    mov di, [RG_TIERP]
+    mov cl, [es:di + RGT_COMET]
+    call rg_chance
+    jnc .gal
+    mov al, RGK_COMET
+    call rg_lone
+.gal:
+    mov di, [RG_TIERP]
+    mov cl, [es:di + RGT_GAL]
+    call rg_chance
+    jnc .zones
+    call rg_draw
+    and al, 3Fh
+    or al, 80h
+    mov [SYP + 9], al
     ; 10. the zones, first match
 .zones:
     mov al, [RG_N]
@@ -1227,7 +1322,7 @@ rg_key:                         ; AL -> AL = its key (itself, or |band - 1|)
 .x:
     ret
 
-; rg_lone - AL = BEACON or WRECK: between two bands, anywhere round
+; rg_lone - AL = BEACON, WRECK or COMET: between two bands, anywhere round
 rg_lone:
     push ax
     RG_RNG RG_NBAND - 1         ; the gap
@@ -1264,10 +1359,19 @@ rg_lone:
 .w:
     mov si, rg_wwrk
     mov cl, RG_NWWRK
+    cmp al, RGK_COMET
+    jne .w1
+    mov si, rg_wcmt
+    mov cl, RG_NWCMT
+.w1:
     call rg_pick
 .z:
     RG_RNG 21                   ; z: span(0, 20) - 10
     sub al, 10
+    pop cx
+    push cx
+    cmp cl, RGK_COMET
+    je .cm
     push ax
     RG_RNG 4                    ; the model's variant
     pop dx
@@ -1291,6 +1395,18 @@ rg_lone:
     je .x
     mov byte [si + 12], 5       ; IA_SALVAGE (a wreck)
 .x:
+    ret
+.cm:                            ; a comet: no variant drawn
+    pop cx
+    push ax
+    mov al, cl
+    call rg_slot
+    pop ax
+    mov [si + 4], al
+    mov word [si + 6], RG_COMET_R
+    mov byte [si + 8], RG_CMT_MDL
+    mov byte [si + 12], 4       ; IA_SCAN
+    mov byte [si + 15], RG_FORM_COMET
     ret
 
 ; rg_gate - BX = its bearing, SI -> its name (8 bytes, DS): a gate
