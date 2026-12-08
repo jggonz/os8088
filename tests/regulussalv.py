@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """regulussalv - Regulus Run's SALVAGE and the RECYCLING YARD by a real run
-(the row `regulus-salvage`; docs/REGULUS-SPEC.md 12.10.9, 19.18.12; RR_ABI
+(the row `regulus-salvage`; REGULUS-SPEC 12.10.9 and 19.18.12; RR_ABI
 95, RR_SIMVER 39) on the emulated 5150's CGA, its lone Hercules and the
 XT's VGA, the game on its own clock.
 

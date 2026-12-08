@@ -549,6 +549,29 @@ def kill_ahead(m, p, tag, where, before=None):
                  "player's fire and no debris field (thing 0 kind %d)" % (tag, where, th))
 
 
+def pod_first(m, p, tag, ck, where):
+    """A kill whose field rolled CARGO leaves a pod (19.10.1), and since
+    RR_ABI 95 the pod is the contact before the station and the field
+    (13.5.1): then the TGT well reads POD on every page - and the pod is
+    taken away (a poke: it is thing 1, the last) so the field's and the
+    station's checks below stand as they were."""
+    stl = p.block()["segs"]["STATE"] << 4
+    raw = bytes(m.read(stl + S.offs_of("thing"), S.TH_N * S._size(S.THING)))
+    sz = S._size(S.THING)
+    pods = [n for n in range(S.TH_N) if raw[n * sz] == S.TK_POD]
+    if not pods:
+        return
+    st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: all(
+        q["name"] == "POD     " for q in pg))
+    check(fl & K["RRSIF_POD"] and all(q["name"] == "POD     " for q in pg),
+          "%s: %s: the kill's pod is the contact: flags %02X (want POD), TGT %r" % (
+              tag, where, fl, [q["name"] for q in pg]))
+    n = pods[0]
+    M.heap_read(m, lambda mm: mm.write(stl + S.offs_of("thing") + n * sz, bytes(sz)),
+                "the pod taken away")
+    p.wait_ticks(3)
+
+
 def scan_fight(m, p, tag, adapter, npg, ck):
     """THE S RULE IN A FIGHT (REGULUS-SPEC 17.12; the owner: "first S if the
     smaller panel is autodrawn... second S if the first S brings up the
@@ -784,6 +807,7 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
                       tag, fl, [q["sys"] for q in pg], want))
             scan_fight(m, p, tag, adapter, npg, ck)
         if kill_ahead(m, p, tag, "at HIGHDOCK", both):
+            pod_first(m, p, tag, ck, "at HIGHDOCK")
             st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: all(
                 q["name"] == stn and q["rng"] == km_text(rng) for q in pg))
             check(fl & K["RRSIF_LOCAL"] and not fl & K["RRSIF_FIELD"]
@@ -818,6 +842,7 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
         stop(m, p)
         if not kill_ahead(m, p, tag, "at MERIDIAN"):
             return
+        pod_first(m, p, tag, ck, "at MERIDIAN")
 
         def want(st, fl, rng, pg):
             return all(q["name"] == "DEBRIS  " and q["rng"] == km_text(rng) for q in pg)

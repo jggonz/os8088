@@ -6263,6 +6263,22 @@ tick's step 24, `fl_fsalv` 263, the pod contact 30, the guard), SCR +287
 (`nv_salv`; the bonus tables 24 in `rrloadt.inc`), NAV +15 (the note).
 The animation's cost on CGA: 12.10.9.1.
 
+##### 12.10.9.1 What the animation costs (measured, MartyPC, 2026-12-08)
+
+`RRSALV=1 python3 tools/rrbench.py scenes c TAG` (the 5150's CGA, 61 frames
+a stage, two ticks a frame): stage V is D's swing beside HIGHDOCK with a
+gunship's field 75 m ahead whose load animation runs the whole stage
+(`rrnavbench._salv_poke`). The whole frame's work, mean / worst tenth: D
+**368k / 381k**, V **486k / 505k** - **+118k cycles a frame (25 ms at 4.77
+MHz) while a load's pieces fly**, for about 1.5 s a load. Where: R3D's
+lines +37k, its erase +13k and list +11k (four long diagonal lines, drawn
+and erased), the present +36k (the spans they dirty), FLT's FRAME +16k
+(`fl_fsalv`'s sixteen IMULs and the FIELD record of the field itself, which
+D does not have: 12.10.7's ~15-24k near is inside V's figures). The tick:
+nothing measurable (a test and a decrement every 8th tick). Not measured:
+Hercules and VGA. Shorter pieces (`SALV_TAIL`) or fewer (`SALV_NP`) are the
+levers if the owner wants it cheaper (Q87).
+
 ### 12.11 `RR_SIMVER` 13: a prop's own bump, and the ring (Wave N7)
 
 **A local object's bump is its MODEL's where the model is a prop**
@@ -7408,9 +7424,11 @@ block - not done here, FLT being another wave's.
   so it wins over the station it was ejected beside (the station's RNG and
   name come back when it is taken). VID: the TGT well `POD` (key 0FCh, a
   7-cell constant), RNG its range (the FIELD bit's), and the scanner's dot
-  in the POD'S OWN STYLE - a PLUS ahead, its four corners behind, cyan on
-  CGA and mode 0Dh (an enemy is white or yellow, its ring magenta or red),
-  the shape alone on Hercules (`rrpanel.DOTS`' third and fourth sprites,
+  in the POD'S OWN STYLE - a PLUS ahead, its four corners behind: white on
+  CGA (the scope's lines are cyan, and a pod dead behind sits on their
+  cross - the first build's cyan vanished there), cyan in mode 0Dh (its
+  scope is green; an enemy is yellow, its ring red), the shape alone on
+  Hercules and against CGA's white block and magenta ring (`rrpanel.DOTS`' third and fourth sprites,
   +16) - bit 14 of the dot's display key and `RPC_KS` (the flag) in its
   raw key, so a kill's pod and its field, which share a place, still
   redraw the dot when one gives way to the other. NAV defers to any thing
