@@ -130,9 +130,11 @@ def one(tag, machine, form, lst):
               % (tag, p.block()["mode"], stn(m, p, lst, "st_pgk")[0],
                  stn(m, p, lst, "st_tnode")[0], TK.START("STNHAIL")))
         ok, name = node_is(m, p, lst, tag, rows, TK.START("STNHAIL"), form, "the hail, typed (%d puts)" % n)
-        check(stn(m, p, lst, "st_tsvn")[0] == svc_home and name,
-              "%s: the speaker: %r, services not offered %02X (the station screen's %02X)"
-              % (tag, name, stn(m, p, lst, "st_tsvn")[0], svc_home))
+        yard = stn(m, p, lst, "st_yard")[0]     # (RR_ABI 95: bit 64, SCRAP RECYCLING,
+        want_svn = svc_home | (0 if yard else TK.SVC_NAMES[-1][0])  # a yard's alone)
+        check(stn(m, p, lst, "st_tsvn")[0] == want_svn and name,
+              "%s: the speaker: %r, services not offered %02X (the station screen's %02X, "
+              "want %02X)" % (tag, name, stn(m, p, lst, "st_tsvn")[0], svc_home, want_svn))
         RA.shot(m, tag, "t0-hail")
         NK.key(p, "ArrowDown", "Down: WHAT DO YOU OFFER")
         p.wait_ticks(4)

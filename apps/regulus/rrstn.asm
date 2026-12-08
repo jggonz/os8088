@@ -10033,7 +10033,7 @@ st_tnow     equ st_tsh + 2
 st_tt0      equ st_tnow + 2
 st_ttg      equ st_tt0 + 2
 st_tname    equ st_ttg + 2      ; 10: the speaker's name, NUL-ended
-st_tlin     equ st_tname + 10   ; ST_TLN x (db row, db length, dw the text)
-st_yard     equ st_tlin + 4 * ST_TLN    ; db 1: a RECYCLING YARD (19.18.12)
-ST_BSS      equ st_yard + 1 - rr_image_end
+st_yard     equ st_tname + 10   ; db 1: a RECYCLING YARD (19.18.12)
+st_tlin     equ st_yard + 1     ; ST_TLN x (db row, db length, dw the text)
+ST_BSS      equ st_tlin + 4 * ST_TLN - rr_image_end
     RR_MODULE_END ST_BSS
