@@ -6582,6 +6582,29 @@ the pods together, by reading the code, not by a run), and the look on
 Hercules and VGA (the paths are the ones the hints and the galaxy's lines
 already use there).
 
+## Three host gates after joining the shipped set (2026-12-08)
+
+With the four `regulus*.img` in `$(SHIPIMGS)` (Q70), `make test-full` ran
+84 rows and failed three, all host gates and all Regulus's. **hostwait**:
+`tests/regulusroute.py`'s `frames()` steps the guest one completed frame at
+a time to photograph each; it waits for nothing, so it is marked `# host:`
+as `tests/regulusgen.py`'s lane capture already was. **megagrid**: its
+three `round` sites in `regulus.asm` are LENGTHS, never segments -
+`rr_wtget`'s claim size for `OSAPI_MEM_P` (MEMP_CLAIM, then MEMP_REGROW)
+with ES the claim's own DX, and `rr_gread`'s member length as `SEG_SUB`'s
+CX with ES the selector `OSAPI_SEG` answers. The audit's word stands: the
+DMA-page roundings (`rr_gpage`, `rr_gread`'s chunk) run only while
+`rr_dpm` is 0, and hand SEG_SUB an offset or the read a byte count. No
+bug, so no game byte moved; the file is in `tests/megagrid.txt` in the
+artful entry's section (a byte count rounded for a claim). **guidelock**:
+REGULUS.O88 had no guide line and no page. It has a one-line entry and a
+deliberately short page (`tools/guide/manuals/REGULUS_O88.md`: what it is,
+how it starts, the front screen's keys, the run's F1 W S arrows Space F8 P
+F10 Esc, its three files), stamped against `apps/regulus`; the full manual
+is owed before release (REGULUS-OPEN-QUESTIONS Q184). The stamp covers the
+whole source, so a changed string anywhere in the game flags the page in
+`test-full` until it is read and stamped again.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

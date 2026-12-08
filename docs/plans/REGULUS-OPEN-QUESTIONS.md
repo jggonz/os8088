@@ -966,3 +966,11 @@ these were its hard choices. **All ten ANSWERED AND BUILT (the owner,
   not on the letters printed on the keys; the tutorial names the US
   letters. Acceptable (the held keys were already this way), or name keys
   by position on such machines?
+- **Q184 The guide's full manual page.** `REGULUS.O88` has a short page
+  in the project guide (`tools/guide/manuals/REGULUS_O88.md`: what the
+  game is, how it starts, the front screen's keys, a handful of run keys
+  and its files), written so the shipped-set guide gate is paid while the
+  game changes daily. The owner (Q121): *"We can fill in the manual when
+  we get closer to release."* So the full page - every screen, the keys of
+  REGULUS-KEYMAP 1, shots per tools/guide/MANUALS.md - is owed before the
+  release, beside the Install manual's entry. Not a question: a reminder.
