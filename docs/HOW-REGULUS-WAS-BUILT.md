@@ -5005,6 +5005,54 @@ per station open so a table is never written twice.
 Pictures of every page and state on each adapter, with the built hub and
 SHIPS beside the storyboard, were made for the owner.
 
+## NEW RUN's pages, faster (2026-12-08)
+
+**The story.** The owner, on the pages' open times: *"If we can get faster
+without costing a ton of space/ram/etc, then yes, run it; else, it can live
+like it is."* So it was a bounded attempt: SHIPS at least a quarter faster
+on Hercules and VGA, for about 600 bytes of SHL's image and 256 of its bss,
+pixel for pixel - or nothing committed.
+
+**Measure first.** A breakpoint on every routine of the page mechanism,
+MartyPC's cycle counter between them, SHIPS opening from the title. The
+earlier profile held on Hercules (the black of both pages a quarter of
+the time, the rest runs), but VGA's 0.98 s was not its black (82 ms: one
+write a byte reaches every plane) - it was mode 0Dh writing FOUR planes a
+byte for every several-colour run, and up to four plane groups a scanline
+for every single-colour one.
+
+**What did not work first.** Drawing the grid rows whole - blanks too, one
+run a row, no black under them - was the plan, and alone it made SHIPS
+SLOWER on Hercules (1,171 ms) and VGA (1,199): a blank cost as much to
+convert as a letter, and on VGA every blank cost four plane bytes. It paid
+only once three other things were true: a blank is no glyph at all, a cell
+the same as the one before it is a copy (418 of SHIPS' 928 Hercules cells -
+the panel edges, the spaces), and VGA writes a byte ONCE through the
+graphics controller's Set/Reset - the planes the ink and the paper both
+light set to FFh, those both leave dark to 0, the glyph's own byte to the
+rest, a second write only under a paper the ink lacks. Then VGA went from
+1,218 ms to 734 in one step.
+
+**Bytes against milliseconds.** Hercules' grid is 640 pixels of a
+720-pixel screen; its 5-byte margins beside 24 rows cost ~150 ms as the
+band's 52 small fills, because on an 8088 a scanline's overhead is most
+of a short fill. Folded into each row's own write (`sh_mo` padded black,
+the walk started 5 bytes left) they cost ~20. A second writer for that
+cost 83 bytes and was replaced by the padding; a poll subroutine shared by
+every writer saved 42 bytes and slowed every key by 1.5%, so the hot one
+kept its own. The last 30 ms came from not searching the rows again for
+every grid row in the band, and from drawing the ship window's cells as
+black blanks inside the row's run instead of a fill that split it in three.
+
+**Measured** (`tools/rrshlbench.py`, before -> after): SHIPS opens 748 ->
+567 ms on CGA, 1,140 -> 794 on Hercules, 984 -> 678 on VGA - inside the
+owner's 0.8 s on all three for the first time; every other NEW RUN page
+16-31% faster, the title 5-17%, OPTIONS, SETUP and RESULT 2-3%; the keys
+within the bench's scatter. SHL +632 bytes of image and +220 of bss; its
+slot is still 47 KB. Tested: the host's `rrnewrun.py --check`, `make`, a
+pixel compare of SHIPS, PILOT and the hub on all three cards at every
+step of the work, then `regulus-newrun` and `regulus-title` once.
+
 ## Any size: a group read in as many reads as it takes (`RR_ABI` 91, 2026-12-08)
 
 **The story.** The owner, on the three-group fix: *"Parts should be able
