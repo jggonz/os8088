@@ -645,10 +645,15 @@ nv_mrow:
     mov byte [nv_link2], NVC_HOT
 .e:
     mov al, [nv_mrw]
-    cmp al, [nv_mcho]           ; THE CHOICE: inverse, the row put once
-    jne .e1
+    cmp al, [nv_mcho]           ; THE CHOICE: inverse, the row put once -
+    jne .e1                     ; on the WARNING's paper when the tank is
+    mov ah, NVC_SPAP            ; short of it (the warning wins: 17.12.1)
+    cmp byte [nv_link2], NVC_HOT
+    jne .e0
+    mov ah, NVC_HOT
+.e0:
+    mov [nv_lpap], ah
     mov byte [nv_link2], NVC_SINK
-    mov byte [nv_lpap], NVC_SPAP
 .e1:
     xor ah, ah
     mul byte [nv_mpt]

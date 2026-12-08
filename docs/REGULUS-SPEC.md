@@ -9353,6 +9353,32 @@ the bars are). Seen red twice: a page redrawn whole per key (197 cells
 for every key), and a changed row redrawn whole (29 for a value, 61 for
 SETUP's Down).
 
+#### 15.8.5 The pages in colour (2026-12-08)
+
+The owner: "B, with the cyan label text". SETUP, OPTIONS, a fight's
+RESULT and a run's are **colour-slot pages** (`SHPF_MAP`, the title's
+slots, 15.9): until then they were drawn as 1bpp on VGA and EGA - white
+only - and in CGA's palette without a label/value distinction. One rule
+for every page: a LABEL `TS_CYAN` (`SH_CL`), a VALUE `TS_VAL` white
+(`SH_CV`), the selected row the title's choice (`SHA_SEL` is `TS_SEL`,
+black on cyan; `sh_ac` gives a selected row's cells the row's attribute),
+an option's F key cyan, every hint the title's FOOT BAR (`sh_fbar`, its
+keys between `|`s), a heading `TS_CYAN`. A result's heading takes its
+outcome's colour - FIGHT OVER white, YOU WON `TS_BAR0` green, DESTROYED
+and KILLED `TS_BAR3` red, ESCAPED, LOST and STRANDED `TS_BAR1` yellow,
+REGULUS the title's ramp. A summary line (the fight's time, a run's two)
+is drawn by words (`sh_lnum`): a word holding a digit, or the word after
+`<` (the galaxy's seed in hex, `2A17` or `ABCD`), a value, the rest
+labels. SETUP's bars are yours cyan and the enemy's `TS_BAR3`'s on mode
+0Dh (their planes set by `sh_pgset` from the slot map), CGA's raw cyan
+and magenta as before; THE ENEMY is `TS_BAR3`, YOUR SHIP `TS_CYAN`.
+**CGA's red is its magenta**: `TS_BAR3`'s CGA ink is 2, not 1 - the
+slots are sixteen and full, so the danger slot carries it - so on CGA
+DESTROYED, KILLED and the enemy's text stay magenta against yours cyan
+(and the title plate's top bar segments turn magenta). A 1bpp card is
+unchanged in kind: lit, the selection inverse. Cost: SHL +183 image
+bytes (`rrshl` 33,467 -> 33,650).
+
 ### 15.9 The front screen, Layout A (as built, 2026-12-07, `RR_ABI` 42)
 
 **Why.** The owner, of the front screen on VGA: *"we can use a color for
@@ -12445,7 +12471,13 @@ as dotted circles (a disc, a ring's two edges; a lane is left out), the
 POIs by kind (the sun a star, a planet a block, a nebula a ring, a local
 POI a hollow square), where you are a cross - beside a list of the POIs
 (`+` here; the choice the whole row INVERSE, `NVC_SINK` on `NVC_SPAP`, the
-pair a chosen option already wears, so it reads on a 1bpp adapter too;
+pair a chosen option already wears, so it reads on a 1bpp adapter too -
+and when the tank is short of the place's subspace fuel (the row's
+warning ink, F1) on the WARNING's paper instead, `NVC_SINK` on `NVC_HOT`:
+the warning wins (the owner, 2026-12-08; 10 bytes of `rrscr`). Orange on VGA/EGA, magenta on
+CGA; on a 1bpp adapter `NVC_HOT` is lit like `NVC_SPAP`, so nothing on
+the row says it there but its own cost figure in cells 10-11 against the
+SUB gauge, and a J is refused with NO SUB FUEL;
 a station `-` before its name - it belongs to the planet above it, and
 the record keeps it there: `rrgal.attempt` writes each planet followed by
 its station - while a gate's `>` is its NAME's, "the lane to"; the owner,

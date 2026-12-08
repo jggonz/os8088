@@ -64,25 +64,13 @@ SH_BUFN     equ 128                 ; a row buffer's bytes (cells)
 C_HI        equ 1                   ; CGA's colours (palette 1): cyan,
 C_ALT       equ 2                   ;   magenta,
 C_TEXT      equ 3                   ;   white. 1bpp: anything but 0 is lit
-; PROTOTYPE (proto-colour, the owner's "a bit of colour" for the shell's
-; one-colour pages): SETUP, OPTIONS and both RESULTs are colour-slot pages
-; (SHPF_MAP, the title's slots). SHCOL picks the rule a label and a value
-; follow - 1: labels grey, values white (the title's licence card); 2:
-; labels cyan, values white (the flight's panels, scans and the tutorial's
-; keys); 3: labels white, values cyan (the values coloured)
-%ifndef SHCOL
- %define SHCOL 2
-%endif
-%if SHCOL == 1
-SH_CL       equ TS_LAB
-SH_CV       equ TS_VAL
-%elif SHCOL == 2
+; THE SHELL'S PAGES IN COLOUR (REGULUS-SPEC 15.8.5, the owner 2026-12-08:
+; "B, with the cyan label text"): SETUP, OPTIONS and both RESULTs are
+; colour-slot pages (SHPF_MAP, the title's slots) - a LABEL cyan, a VALUE
+; white, the selected row the title's choice (TS_SEL), every hint the
+; title's foot bar
 SH_CL       equ TS_CYAN
 SH_CV       equ TS_VAL
-%else
-SH_CL       equ TS_VAL
-SH_CV       equ TS_NAME
-%endif
 SH_CK       equ TS_CYAN             ; a KEY (an option's F key): the keys' cyan
 K_ENTER     equ 13
 K_ESC       equ 27
@@ -1081,7 +1069,7 @@ sh_f_thint:
     mov si, sh_tm
 .go:
 ;   (falls into sh_fbar)
-; sh_fbar - DS:SI the FOOT BAR's words, '|' around a key (PROTOTYPE: every
+; sh_fbar - DS:SI the FOOT BAR's words, '|' around a key (15.8.5: every
 ; shell page's hint is the title's bar)
 sh_fbar:
     push si
@@ -1126,7 +1114,7 @@ sh_fbar:
     mov al, TS_FWORD
     jmp sh_lsp
 
-sh_f_shint:                         ; (PROTOTYPE) the hints as foot bars
+sh_f_shint:                         ; (15.8.5) the hints as foot bars
     mov si, sh_s_shint
     jmp sh_fbar
 sh_f_ohint:
@@ -1140,7 +1128,7 @@ sh_f_rrhint:
     jmp sh_fbar
 
 ; sh_ac - AL = the slot a cell wants -> AL = the row's own attribute when
-; it is the selected item (TS_SEL, the whole row), else AL (PROTOTYPE)
+; it is the selected item (TS_SEL, the whole row), else AL (15.8.5)
 sh_ac:
     cmp byte [sh_lon], 0
     je .x
@@ -1148,8 +1136,9 @@ sh_ac:
 .x:
     ret
 
-; sh_lnum - DS:SI NUL-ended: its digits, ':' and '+' in SH_CV, the rest in
-; SH_CL (PROTOTYPE: a summary line's numbers its values)
+; sh_lnum - DS:SI NUL-ended, a WORD at a time: a word holding a digit, or
+; the word after a '<' (the galaxy's seed, hex: 2A17, ABCD), in SH_CV - its
+; ':' and '+' with it - and the rest, the blanks too, in SH_CL (15.8.5)
 sh_f_rl1:
     mov si, sh_rl1
     jmp short sh_lnum
@@ -1159,24 +1148,48 @@ sh_f_rl2:
 sh_f_rtime:
     mov si, sh_s_time
 sh_lnum:
+    xor dx, dx                      ; DL the word's attribute (0: at its
+.l:                                 ; start), DH the last non-blank
     lodsb
     or al, al
     jz .x
-    mov ah, SH_CV
-    cmp al, ':'
-    je .v
-    cmp al, '+'
-    je .v
-    cmp al, '0'
-    jb .l
-    cmp al, '9'
-    jbe .v
-.l:
     mov ah, SH_CL
-.v:
+    cmp al, ' '
+    jne .w
+    xor dl, dl
+    jmp short .p
+.w:
+    or dl, dl
+    jnz .a
+    mov dl, SH_CV
+    cmp dh, '<'
+    je .a
+    push si                         ; (a digit in the word?)
+    dec si
+.d:
+    mov ah, [si]
+    inc si
+    cmp ah, '0'
+    jb .e
+    cmp ah, '9'
+    jbe .f
+    jmp short .d
+.e:
+    cmp ah, ' '                     ; (below '0': a blank or the NUL end
+    je .n                           ; the word; ':' '+' '<' go on)
+    or ah, ah
+    jnz .d
+.n:
+    mov dl, SH_CL
+.f:
+    pop si
+.a:
+    mov ah, dl
+    mov dh, al
+.p:
     mov [di + SH_LMAX], ah
     stosb
-    jmp short sh_lnum
+    jmp short .l
 .x:
     ret
 
@@ -1668,13 +1681,13 @@ sh_stats:
     call sh_col
     mov byte [sh_ink2], C_TEXT
     call sh_mask1
-    pop ax                          ; (PROTOTYPE) mode 0Dh in colour: the
+    pop ax                          ; (15.8.5) mode 0Dh in colour: the
     cmp byte [sh_pmapd], 2          ; bar's planes its slot's role, yours
     jne .b1                         ; cyan, theirs TS_BAR2's
     mov bx, TS_CYAN
     cmp al, C_HI
     je .b0
-    mov bx, TS_BAR2
+    mov bx, TS_BAR3
 .b0:
     add bx, [sh_cmap]
     mov al, [bx]
@@ -1718,11 +1731,11 @@ sh_f_bars:
     cmp bl, 5
     jb .lab
     mov si, sh_s_yours              ; the sixth place: whose (11 cells)
-    mov al, TS_CYAN                 ; (PROTOTYPE: its bars' colour on VGA)
+    mov al, TS_CYAN                 ; (15.8.5: its bars' colour)
     cmp byte [sh_row], 0
     je .w
     mov si, sh_s_theirs
-    mov al, TS_BAR2
+    mov al, TS_BAR3
 .w:
     call sh_lstr
     mov si, [sh_lay]
@@ -2437,7 +2450,7 @@ sh_f_rhead:
 ; sh_f_rrhead - a run's end: KILLED or REGULUS
 sh_f_rrhead:
     mov si, sh_s_killed
-    mov al, TS_BAR3                 ; (PROTOTYPE: killed red, stranded
+    mov al, TS_BAR3                 ; (15.8.5: killed red, stranded
     cmp byte [sh_rend], 3           ; yellow, REGULUS the title's ramp)
     jne .r
     mov si, sh_s_strand             ; (F1)
@@ -4214,7 +4227,7 @@ sh_s_yours: db 'YOUR SHIP  ', 0
 sh_s_theirs: db 'THE ENEMY  ', 0
 sh_s_time:  db 'FIGHT TIME 00:00', 0
 sh_rstr:    dw sh_s_r0, sh_s_r1, sh_s_r2, sh_s_r3, sh_s_r4
-sh_rcol:    db TS_VAL, TS_BAR0, TS_BAR3, TS_BAR1, TS_BAR1 ; (PROTOTYPE: over, won
+sh_rcol:    db TS_VAL, TS_BAR0, TS_BAR3, TS_BAR1, TS_BAR1 ; (15.8.5: over, won
                                     ; green, destroyed red, escaped/lost yellow)
 sh_s_r0:    db 'FIGHT OVER', 0
 sh_s_r1:    db 'YOU WON', 0
