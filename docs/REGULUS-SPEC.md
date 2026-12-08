@@ -17960,6 +17960,8 @@ slot record with room - and a pod left beside a station is still there
 after a CONTINUE. **The loot records** of an eject's pod are unchanged:
 they stay LIVE while their pod is listed or not (19.10.1's dead drops); a
 list's dropped entry or a lane leaves them LIVE and unreachable (Q111).
+*(Amended by 19.10.6, `RR_SIMVER` 48: a record whose pod neither stands nor
+is listed is FREED; and two pods put back in one area lie apart.)*
 
 **Bytes** (against `613eb835a`): SCR +382 (`nv_plist` with `nv_plsame`
 and `nv_pldel`; slot M3's idle 405 -> 23), FLT +69 (`fl_pblink`,
@@ -17974,6 +17976,74 @@ step 1 cut to one entry), `regulus-pod` (1a: the eject's pod left at the
 station by a map jump, gone at the other POI, PUT BACK on the return, F9's
 `EVT_PODBACK` replayed by `rrnav.play_system`; every later step - the
 scanner, S, the pick-up - on the pod put back).
+
+#### 19.10.6 Two pods back apart; a pod unseen holds no record (`RR_SIMVER` 48, 2026-12-08)
+
+The owner's answers to Q111-Q116 (REGULUS-OPEN-QUESTIONS, 2026-12-08).
+Q112: *"6 is fine."* - `POD_LIST_N` stays 6. Q114 (open space unlisted),
+Q115 (a new run quit before its first launch is not saved) and Q116 (a
+save in a lane resumes at the entry gate) stand as built.
+
+**Spread (Q113: *"Do slightly spread them out or they will look
+weird."*)** `rrsim.pod_back` is normative: a pod put back into THING 1 -
+thing 0 already holds something, the table being packed (a pod put back a
+frame before, a field) - lies `POD_SPREAD` **192 hu (96 m)** to the ship's
+RIGHT of where thing 0's is put: T = (192, 0, -120) against (0, 0, -120),
+`trange` rlen of it (226, against 113). By the thing's index - no draw, so
+no other draw moves - and so two pods standing in one area never share a
+place: their pick-up spheres (`POD_RAD << 4`, 64 hu) are 64 hu (32 m)
+apart, the ship can be inside one and not the other, and SCR's latch
+(one answer a pod a visit, re-armed when the ship is inside no pod)
+re-arms on the way from the first to the second, so each is taken on the
+same visit. Until this both lay 60 m behind the ship at one point: the
+second was inside the ship's reach when the first was taken and waited for
+the ship to leave both and come back. An eject's pod (`pod_born`) and a
+kill's are not moved: one pod an area, and a kill's lies at its field.
+FRAME still draws the first `TK_POD` inside `POD_DRAW` as object 0, so of
+two pods in view one is drawn at a time (19.10.1); the scanner shows the
+one it contacts. FLT: `fl_pblink`, after `fl_podset`, into thing 1 writes
+T.x's integer byte `FPOD_SPREAD` and `trange` `FPOD_TRANGES` (+15 bytes);
+the room is `fl_ev1`, the four one-record links' events (`EVT_ROUTE`,
+`EVT_PICK`, `EVT_POD`, `EVT_SALVAGE`: `fl_evroom` with BL 1, then
+`fl_evput`) shared (-21).
+
+**A pod unseen holds no record (Q111: *"if you can't see the pod it
+doesn't need records?"*).** `rrship.here_sweep` is normative: every LIVE |
+POD loot record whose group has no `TK_POD` standing LOSES HERE while the
+system's list names its group (an entry IN or OUT: the pod waits to be
+put back) and is FREED - its four bytes 0 - when it does not. SCR's
+`nv_psweep` runs after `nv_plist` in the same frame, so an entry the list
+drops frees its records at once. Every way a pod stops existing:
+
+| the way | the records before | now |
+|---|---|---|
+| picked up (all of it) | freed, a stack at a time (`nv_ptake`) | the same |
+| picked up in part (HOLD FULL) | the rest kept: the pod stands | the same |
+| a seventh pod drops the oldest entry | LIVE for ever, unreachable | freed that frame |
+| the fence, or displaced by a new thing, at a POI | LIVE for ever (the entry dropped) | freed that frame |
+| a LANE (NAV empties the list) | LIVE for ever | freed at the first SYSTEM frame after the lane |
+| left in OPEN SPACE (never listed, Q114) | LIVE for ever | freed at the first SYSTEM frame after the area is left |
+| a NEW RUN | zeroed by `rg_newrun` (the block to `run_lane`) | the same |
+| CONTINUE | the saved records, LIVE | the same; a listed pod's are kept (OUT, put back on the return), any no entry names freed at the first SYSTEM frame |
+
+A pod's group is free again once its records are, so `NO LOOT RECORD FREE`
+and the fifteen groups now count only pods the run can still find. The
+19.10.1 *dead drops* (Phase 5) were a reservation, not a design: when they
+are designed they will say what they keep. `t_regulus_podlist` runs SCR's
+`nv_psweep` against `here_sweep` on 3,000 random cases and walks the ways
+out (a lane, the seventh pod, open space), with a red arm (the free jumped
+over).
+
+**Bytes** (rrbudget, against `94cbb85ab`): FLT 25,083 -> 25,077 (-6: +15
+the spread, -21 `fl_ev1`), W1 idle 1 -> 7; SCR +31 for Q111 (`nv_psweep`)
+and +58 for the screens' notes (19.12.3), 24,541 -> 24,630, M3 idle
+987 -> 898. NAV, STN, SHL 0. `RR_SIMVER` 48: every recording regenerated
+(no shipped recording puts two pods back; the rule is `regulus-pod`'s 1c).
+
+**Rows.** `t_regulus_podlist` (above), `regulus-pod` 1c (two kills' pods
+listed OUT at HERE, put back one a frame 192 hu apart; flown through the
+first - taken, the ship never inside the second; the second taken on the
+same visit).
 
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 
@@ -18445,7 +18515,7 @@ taken for a save made there. The hold stays raised, so back in the flight
 the message line holds `RUN SAVED` for its time: SHL's flight keeps a held
 note through its re-entry when the way back set the video mode afresh. The
 galaxy map, the dock screen and the viewfinder leave it to the flight's
-message line.
+message line. *(Amended by 19.12.3: each says it in its own text line.)*
 
 Until this, F10 on the map and on the dock screen went back to `SYSTEM`
 and saved there (SCR's `RRSL_SAVE`); that path is gone - the save is
@@ -18500,6 +18570,38 @@ STORE (17,342 -> 17,381), which crosses a KB: the launch claim reads 371 KB
 + the spine 19 = 390 KB (was 389), headroom 64 KB. The shell group packs
 62,519 bytes at the merged tip (was 62,319): 1,994 to a second read.
 `regulus360.img` 265 of 354 clusters.
+
+#### 19.12.3 The note on every screen with a text line (Q170; 2026-12-08)
+
+The owner on Q170: *"if the text bar is visible then it should show if it
+is not too expensive in code size."* Each of the three screens that left a
+save's note to the flight has a text line on the glass, so each says it
+there, as the system map does (`nv_msaid`, now every SCR screen's frame:
+`MAP`, `DOCK`, `PANEL`):
+
+- **the GALAXY map** - its foot line (`GM_FOOT`, `ARROWS LOOK  M SYSTEM  G
+  BACK`), in the warning's colour `NVC_HOT`, by `nv_gtext` with no cache
+  (the whole line), until the map is left or redrawn (M, G);
+- **the DOCK screen** and **the VIEWFINDER** - the MESSAGE SLOT under the
+  view (20 cells, `nv_msg`, centred) in place of their hint (`ENTER OR ESC:
+  LEAVE`, `X:CLOSE  PGDN:MORE`), until a key redraws the hint or the
+  screen is left.
+
+The note (`RRSI_NOTET`, 20 characters) is copied into `nv_gtb` once, and
+each screen's writer reads it there. Entering any of the three clears
+`RRSL_NHOLD` as entering the map did (a note held from the flight is not
+one made there). A map drawn WHOLE again inside mode MAP (M from the galaxy,
+G from the system map: `nv_fmap` zeroes `nv_msd`) says a note still held
+again on its new foot, so F10 on the galaxy and then M shows `RUN SAVED` on
+the system map as it did before. STN's screens are 19.12.2's. **Cost**: SCR
++58 bytes of image, 0 of bss - 21 the note's copy into `nv_gtb` (shared),
+16 the galaxy's foot, 13 the message slot (one path for the dock screen and
+the viewfinder), 5 the entry clear for those two, 5 the whole map's
+re-say, less 2 in the system map's own path (it reads `nv_gtb` now) -
+about 19 bytes a screen, under the ~40 asked. Looked at on the 5150's CGA
+(2026-12-08 diary): the galaxy's foot, the system map's after M, the
+viewfinder's and a gate's dock screen's message slot. No row reads the pixels; the look is the
+2026-12-08 diary's.
 
 ### 19.13 Modes, the slot M4, the link (amends 2, 15.1, 17.21)
 

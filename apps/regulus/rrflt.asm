@@ -839,10 +839,7 @@ fl_link:
     mov [FS_proute], ah
     mov dl, FEVT_ROUTE
     mov dh, ah
-    mov bl, 1
-    call fl_evroom
-    jc .ps
-    call fl_evput
+    call fl_ev1
 .ps:
     or ch, ch
     jz .ret0
@@ -932,11 +929,8 @@ fl_plink:
     cmp byte [si + FST_tkind], FTK_POD
     jne .pod
     call fl_tdrop
-    mov bl, 1
-    call fl_evroom
-    jc .pod
     mov dl, FEVT_PICK
-    call fl_evput
+    call fl_ev1
 .pod:
     pop ax
     or ah, ah
@@ -944,11 +938,8 @@ fl_plink:
     mov dh, ah
     xor bx, bx                      ; (an eject's pod: tseed 0)
     call fl_podborn
-    mov bl, 1
-    call fl_evroom
-    jc .x
     mov dl, FEVT_POD
-    call fl_evput
+    jmp fl_ev1
 .x:
     ret
 
@@ -993,11 +984,8 @@ fl_slink:
 .l3:
     mov [si + FST_tflags], al
 .ev:
-    mov bl, 1
-    call fl_evroom
-    jc .x
     mov dl, FEVT_SALVAGE
-    jmp fl_evput
+    jmp fl_ev1
 .wk:                                ; rrsim work(): the animation's thing
     mov dh, al
     call fl_thnew
@@ -1064,6 +1052,11 @@ fl_pblink:
     pop cx
     mov [si + FST_tsrc], cl
     call fl_podset
+    cmp si, FS_thing                ; (RR_SIMVER 48, Q113) into thing 1: the
+    je .t0                          ; pod POD_SPREAD to the right, trange
+    mov byte [si + FST_T + 1], FPOD_SPREAD                  ; rlen of it
+    mov word [si + FST_trange], FPOD_TRANGES
+.t0:
     push bx
     mov bl, 3
     call fl_evroom
@@ -1347,8 +1340,16 @@ fl_evroom:
     ret
 .ok:
     clc
+fl_evr:
     ret
 
+; fl_ev1 - one record (0, DX) when the ring has room for it (fl_evroom with
+; BL 1, then fl_evput; the four links' one-record events share it). Clobbers
+; AX BX SI
+fl_ev1:
+    mov bl, 1
+    call fl_evroom
+    jc fl_evr
 ; fl_evput - one ring record (0, DX): the hold 0 that marks an EVENT
 ; (17.14). Clobbers AX SI
 fl_evput:

@@ -199,6 +199,65 @@ def life(img, at):
         FAILS.append("seven pods: want the first dropped, got seeds %r" % [hex(g) for g in got])
 
 
+def sref(run_part, things):
+    """rrship.here_sweep for these things -> the run part."""
+    return R.here_sweep(run_part, {t[Q["FST_tloot"]] for t in things if t[Q["FST_tkind"]] == S.TK_POD})
+
+
+def ssweep(img, at, n=3000, seed=11):
+    """nv_psweep against rrship.here_sweep (Q111: a record whose pod neither
+    stands nor is listed is FREED)."""
+    rnd = random.Random(seed)
+    base = a_run()
+    bad = []
+    freed = kept = 0
+    for _ in range(n):
+        run_, here, things = rnd_case(rnd, base)
+        want = sref(run_, things)
+        got = run(img, at, run_, here, things)[0]
+        if got != want:
+            bad.append((R.pods_list(run_), [t.hex() for t in things], got.hex(), want.hex()))
+        lo = R.run3_at("run_loot")
+        for k in range(R.LOOT_N):
+            if run_[lo + 4 * k + 3] & R.LF_LIVE and not want[lo + 4 * k + 3]:
+                freed += 1
+            elif want[lo + 4 * k + 3] & R.LF_LIVE:
+                kept += 1
+    return bad, n, freed, kept
+
+
+def gone(img, at, pl):
+    """Q111 through nv_plist then nv_psweep: an eject's pod whose entry goes -
+    the seventh pod, a lane - takes its loot records with it."""
+    lo = R.run3_at("run_loot")
+    b = bytearray(a_run())
+    b[lo:lo + 4] = bytes((0, R.I_ORE, 5, R.LF_LIVE | R.LF_POD | R.LF_HERE | 1 << R.LF_GSH))
+    run_ = run(img, pl, bytes(b), 2, [thing(S.TK_POD, 1), thing(0)])[0]
+    run_ = run(img, at, run_, 2, [thing(S.TK_POD, 1), thing(0)])[0]
+    if run_[lo + 3] != R.LF_LIVE | R.LF_POD | R.LF_HERE | 1 << R.LF_GSH:
+        FAILS.append("Q111: a standing pod's record changed: %02x" % run_[lo + 3])
+    left = run(img, pl, run_, 0xFF, [thing(0), thing(0)])[0]
+    left = run(img, at, left, 0xFF, [thing(0), thing(0)])[0]
+    if left[lo + 3] != R.LF_LIVE | R.LF_POD | 1 << R.LF_GSH:
+        FAILS.append("Q111: a listed pod's record not kept (HERE off): %02x" % left[lo + 3])
+    lane = R.pods_clear(left)
+    lane = run(img, at, lane, 3, [thing(0), thing(0)])[0]
+    if lane[lo:lo + 4] != bytes(4):
+        FAILS.append("Q111: a lane's emptied list left the record LIVE: %s" % lane[lo:lo + 4].hex())
+    full = left
+    for k in range(R.POD_LIST_N):                                   # six more: the first dropped
+        full = run(img, pl, full, 3 + k % 3, [thing(S.TK_POD, R.LOOT_KILL, 0x200 + k, 30), thing(0)])[0]
+        full = run(img, at, full, 3 + k % 3, [thing(S.TK_POD, R.LOOT_KILL, 0x200 + k, 30), thing(0)])[0]
+        if k < R.POD_LIST_N - 1 and full[lo:lo + 4] == bytes(4):
+            FAILS.append("Q111: the record freed while its pod is still listed (pod %d)" % k)
+    if 1 in [e[0] for e in R.pods_list(full)] or full[lo:lo + 4] != bytes(4):
+        FAILS.append("Q111: the seventh pod dropped the eject's entry but not its record: %s %r"
+                     % (full[lo:lo + 4].hex(), R.pods_list(full)))
+    opn = run(img, at, bytes(b), 0xFF, [thing(0), thing(0)])[0]     # open space, left
+    if opn[lo:lo + 4] != bytes(4):
+        FAILS.append("Q111: an open-space pod's record outlived the area: %s" % opn[lo:lo + 4].hex())
+
+
 def main():
     if not os.path.exists(BIN):
         print("t_regulus_podlist: SKIP (no build/rrscr.bin)")
@@ -221,11 +280,32 @@ def main():
             hit += 1
     if hit != 1 or not sweep(bytes(red), at, 400, 3)[0]:
         FAILS.append("red arm: step 1 cut to one entry must part from the reference (%d found)" % hit)
+    sw = label("nv_psweep")
+    sbad, sn, freed, kept = ssweep(bytes(img), sw)
+    if sbad:
+        FAILS.append("SCR's nv_psweep differs from rrship.here_sweep: %d of %d, the first %r"
+                     % (len(sbad), sn, sbad[:1]))
+    if not freed or not kept:
+        FAILS.append("the sweep's cases free %d records and keep %d: both must happen" % (freed, kept))
+    gone(bytes(img), sw, at)
+    red = bytearray(img)        # Q111's free -> HERE cleared only (the old rule)
+    hit = 0
+    for i, ln in enumerate(lst):
+        if "(listed nowhere: no pod to see, freed)" in ln:
+            off = int(re.match(r"\s*\d+ ([0-9A-F]{8}) ", ln).group(1), 16)
+            h = next(int(re.match(r"\s*\d+ ([0-9A-F]{8}) ", l2).group(1), 16)
+                     for l2 in lst[i + 1:] if "~RRLF_HERE" in l2)
+            red[off:off + 2] = bytes((0xEB, h - off - 2))  # jmp short over the free, onto .h
+            hit += 1
+    if hit != 1 or not ssweep(bytes(red), sw, 400, 5)[0]:
+        FAILS.append("red arm: nv_psweep without Q111's free must part from the reference (%d found)" % hit)
     for f in FAILS:
         print("t_regulus_podlist: FAIL " + f)
     if FAILS:
         sys.exit(1)
-    print("t_regulus_podlist: ok - %d random cases, one pod's life, the oldest dropped, a red arm" % n)
+    print("t_regulus_podlist: ok - %d random cases, one pod's life, the oldest dropped, a red arm;"
+          " nv_psweep %d cases (%d records freed, %d kept), Q111's ways out, a red arm"
+          % (n, sn, freed, kept))
 
 
 if __name__ == "__main__":

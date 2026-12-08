@@ -138,9 +138,11 @@ sc_frame:
     mov [nv_mst], al
     mov [nv_dst], al
     mov [nv_darm], al
-    cmp bl, RRMO_MAP            ; (the map's foot answers a save made ON it:
-    jne .k0                     ; a note held from the flight is not one -
-    mov es, [rr_ctx + RRC_SCENE] ; 19.12.2)
+    cmp bl, RRMO_MAP            ; (a screen answers a save made ON it - the
+    jb .k0                      ; maps, the dock screen, the viewfinder: a
+    cmp bl, RRMO_PANEL          ; note held from the flight is not one -
+    ja .k0                      ; 19.12.2, Q170)
+    mov es, [rr_ctx + RRC_SCENE]
     mov [es:RRSL + RRSL_NHOLD], al
     mov [nv_msd], al
 .k0:
@@ -201,17 +203,18 @@ sc_frame:
     cmp bl, RRMO_MAP
     jne .f1
     call nv_fmap
-    call nv_msaid
-    jmp short .x
+    jmp short .sa
 .f1:
     cmp bl, RRMO_DOCK
     jne .f2
     call nv_fdock
-    jmp short .x
+    jmp short .sa
 .f2:
     cmp bl, RRMO_PANEL
     jne .f3
     call nv_fpanel
+.sa:
+    call nv_msaid               ; (a save made on the screen: its answer)
     jmp short .x
 .f3:
     cmp bl, RRMO_FLIGHT

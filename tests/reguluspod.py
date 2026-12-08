@@ -23,6 +23,14 @@ station LEFT; then:
      the TGT well 'POD', RNG its range, the scanner's dot in the pod's own
      style (bit 14 of its display key); after the pick-up (4) the contact
      is the station again and the dot the enemy-style one;
+  1c. TWO PODS BACK IN ONE AREA (RR_SIMVER 48, Q113; run after 4b, the
+     hold having room): two kills' pods listed OUT at HERE (a paused write
+     of run_pods), put back one a frame - FLT's second, thing 1, POD_SPREAD
+     (192 hu, 96 m) to the right of the first; both moved alike so the
+     first is 150 m ahead, flown through: taken, the ship never inside the
+     second (TF_IN clear - with them together it would be, and the
+     latch would keep it to the next visit); the second then taken on the
+     same visit, the list empty, the hold rrship.pod_take's;
   2. the pod put 350 m AHEAD and the ship stopped (one paused write - the
      harness's, not the game's) and a POI SELECTED, out of nav mode: FRAME
      draws it as object 0 (RRMDL_POD), the glass shot;
@@ -130,7 +138,10 @@ def things(m, p):
         t = b[n * Q["FST_SIZE"]:(n + 1) * Q["FST_SIZE"]]
         out.append(dict(kind=t[Q["FST_tkind"]], loot=t[Q["FST_tloot"]],
                         model=t[Q["FST_tmodel"]], flags=t[Q["FST_tflags"]],
-                        range=struct.unpack_from("<H", t, Q["FST_trange"])[0]))
+                        range=struct.unpack_from("<H", t, Q["FST_trange"])[0],
+                        seed=struct.unpack_from("<H", t, Q["FST_tseed"])[0],
+                        T=tuple(int.from_bytes(t[Q["FST_T"] + 3 * i:Q["FST_T"] + 3 * i + 3],
+                                               "little", signed=True) for i in range(3))))
     return out
 
 
@@ -500,6 +511,109 @@ def radar(m, p, tag, want_pod, ck):
     return rng
 
 
+SPREAD_SEEDS = (0x03E1, 0x03E8)     # two kills' pods (tier 0): 1 FOOD, 2 ORE
+
+
+def spread(m, p, tag):
+    """1c (RR_SIMVER 48; the owner on Q113, "Do slightly spread them out or
+    they will look weird"): two pods of the system's list OUT at HERE, the
+    area's things empty - SCR puts them back one a frame, and FLT's second
+    (thing 1) lies POD_SPREAD (192 hu, 96 m) to the right of the first; flown
+    through the first, the ship is never inside the second (its TF_IN clear
+    when the first is taken - with no spread it would be, and the latch
+    would hold it to the next visit); the second taken on the same visit."""
+    h = NK.nav_now(m, p).here
+    st = p.block()["segs"]["STATE"] << 4
+    run0 = run_part(m, p)
+    ents = [(R.LOOT_KILL, h, False, 0, sd) for sd in SPREAD_SEEDS]
+    raw = R._pods_put(run0, ents)
+    at = R.run3_at("run_pods")
+    m.pause()
+    try:
+        m.write(st + Q["FS_pspeed"], struct.pack("<h", 0))
+        m.write(st + K["RRST_RUN"] + at, raw[at:at + R.POD_LIST_N * R.POD_ENT])
+    finally:
+        m.run()
+    try:
+        M.until(m, lambda mm: sum(t["kind"] == S.TK_POD for t in things(mm, p)) == 2,
+                "two pods put back", guest=8.0)
+    except M.MartyError:
+        pass
+    m.pause()
+    try:
+        th = things(m, p)
+    finally:
+        m.run()
+    if not check([t["seed"] for t in th if t["kind"] == S.TK_POD] == list(SPREAD_SEEDS),
+                 "%s: two listed pods at POI %d: things %r (want both put back, in order)"
+                 % (tag, h, th)):
+        return
+    d = [(b - a) >> 8 for a, b in zip(th[0]["T"], th[1]["T"])]
+    dist = sum(v * v for v in d) ** 0.5
+    check(abs(dist - S.POD_SPREAD) <= 2 and th[1]["range"] > th[0]["range"],
+          "%s: the two pods put back lie %r hu apart (%.1f; want POD_SPREAD %d), ranges %d %d"
+          % (tag, d, dist, S.POD_SPREAD, th[0]["range"], th[1]["range"]))
+    shot(m, tag, "1c-two-back")
+    off = (-th[0]["T"][0], -th[0]["T"][1], (300 << 8) - th[0]["T"][2])
+    m.pause()                           # both moved alike: the first 150 m ahead
+    try:
+        for n in (0, 1):
+            t = st + Q["FS_thing"] + n * Q["FST_SIZE"] + Q["FST_T"]
+            m.write(t, b"".join((v + o).to_bytes(3, "little", signed=True)
+                                for v, o in zip(th[n]["T"], off)))
+        m.write(st + Q["FS_pspeed"], struct.pack("<h", 900))
+    finally:
+        m.run()
+    exp1, how1, _ = R.pod_take(run_part(m, p), R.LOOT_KILL, SPREAD_SEEDS[0], 0)
+    try:
+        M.until(m, lambda mm: [t["seed"] for t in things(mm, p) if t["kind"] == S.TK_POD]
+                == [SPREAD_SEEDS[1]], "the first taken", guest=30.0)
+    except M.MartyError:
+        pass
+    m.pause()
+    try:
+        th = things(m, p)
+        note = RG.note(m, p)
+    finally:
+        m.run()
+    left = [t for t in th if t["kind"] == S.TK_POD]
+    if not check(len(left) == 1 and left[0]["seed"] == SPREAD_SEEDS[1]
+                 and not left[0]["flags"] & S.TF_IN and left[0]["range"] >= S.POD_RAD << 4
+                 and b"CARGO TAKEN" in note,
+                 "%s: the first pod taken: things %r, note %r (want the second standing, "
+                 "the ship NOT inside it, CARGO TAKEN)" % (tag, th, note)):
+        return
+    print("reguluspod: %s: two pods put back %d hu apart; the first taken, the ship %d hu "
+          "from the second (outside its %d)" % (tag, round(dist), left[0]["range"],
+                                               S.POD_RAD << 4), flush=True)
+    exp2, how2, _ = R.pod_take(exp1, R.LOOT_KILL, SPREAD_SEEDS[1], 0)
+    pod_ahead(m, p, 0, 300)
+    m.pause()
+    try:
+        m.write(st + Q["FS_pspeed"], struct.pack("<h", 900))
+    finally:
+        m.run()
+    try:
+        M.until(m, lambda mm: not any(t["kind"] == S.TK_POD for t in things(mm, p)),
+                "the second taken", guest=30.0)
+    except M.MartyError:
+        pass
+    p.wait_ticks(4)
+    run2 = run_part(m, p)
+    check(not any(t["kind"] == S.TK_POD for t in things(m, p)) and not pods_of(run2)
+          and how1 == how2 == R.PK_TAKEN and hold_of(run2) == hold_of(exp2),
+          "%s: the second pod on the same visit: things %r, list %r, hold %r (want both "
+          "taken, rrship.pod_take's hold %r)" % (tag, things(m, p), pods_of(run2),
+                                                 hold_of(run2)[:6], hold_of(exp2)[:6]))
+    m.pause()
+    try:
+        m.write(st + Q["FS_pspeed"], struct.pack("<h", 0))
+    finally:
+        m.run()
+    shot(m, tag, "1c-both-taken")
+    print("reguluspod: %s: both pods taken on one visit, the list empty" % tag, flush=True)
+
+
 def one(tag, machine):
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
@@ -623,6 +737,8 @@ def one(tag, machine):
               "rrship.pod_take's" % (tag, want[0]), flush=True)
         # 4b. S out of nav mode: the local thing (17.12.3)
         local_scan(m, p, tag, ck)
+        # 1c. two pods put back in one area lie apart (RR_SIMVER 48, Q113)
+        spread(m, p, tag)
         # 5. RED: the hold that cannot take it - HOLD FULL, the pod stays
         NK.key(p, "KeyI", "I: the inventory")
         p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "the HOLD", 20.0)

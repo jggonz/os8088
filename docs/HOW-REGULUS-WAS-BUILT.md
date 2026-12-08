@@ -6492,6 +6492,72 @@ draws left (the LCG stepped back one draw), and R taking its loads until
 the field is consumed. `reguluscockpit` and `reguluspod` stopped poking
 `TF_SALV` into their kills' fields.
 
+## Pods spread, pods forgotten, and F10 said where you are (`RR_SIMVER` 48, 2026-12-08)
+
+Three small answers from the owner, and four questions closed with no
+change.
+
+**"6 is fine. Do slightly spread them out or they will look weird."**
+(Q112, Q113.) The list stays six. Two pods put back in one area used to
+land at the same point, 60 m behind the ship, so the pick-up took one and
+the latch - one answer a pod a visit - kept the second until the ship had
+left both and come back. The rule is now by the THING's index, which costs
+no draw and cannot coincide: a pod put back into thing 1 lies 192 hu (96 m)
+to the ship's right of thing 0's place. That puts the two 32 m pick-up
+spheres 32 m apart, so flying out of the first re-arms the latch before the
+second. The reference (`rrsim.pod_back`) moved first, then FLT - which had
+ONE byte free in its slot. The fifteen bytes came from FLT itself: four of
+its links ended in the same twelve bytes (room for one record, then the
+record), and one shared tail (`fl_ev1`) took 21 off, so FLT came out 6
+bytes SMALLER than before with the spread in it. `RR_SIMVER` 48, every
+recording regenerated; none of the shipped ones puts two pods back, so the
+rule's own check is the emulator row's new step.
+
+**"If you can't see the pod it doesn't need records?"** (Q111.) An eject's
+stacks are loot records, and they were kept LIVE for "dead drops" nobody
+had designed yet - through a seventh pod pushing the oldest off the list,
+a lane emptying it, a pod lost in open space. Sixteen records and fifteen
+groups go quickly that way, and `NO LOOT RECORD FREE` would have come from
+pods that no longer existed anywhere. The fix is in the sweep SCR already
+ran each frame (`here_sweep`, `nv_psweep`): a record whose pod neither
+stands nor is LISTED is freed. Doing it there rather than where an entry is
+dropped matters: the list can drop an entry whose pod is still standing
+(the seventh pod, in the same area), and the sweep looks at both. The
+SPEC's table walks every way a pod stops existing and which of them freed
+records before (a pick-up; a new run) and now (all of them).
+
+**"If the text bar is visible then it should show if it is not too
+expensive in code size."** (Q170.) The galaxy map has a foot line; the dock
+screen and the viewfinder have the message slot under the view, where their
+hint sits. All three now say a save's note there, as the system map did -
+the note copied once into a buffer every screen's writer can read. 58
+bytes of SCR for the three. Looking at it on the CGA turned up one more
+thing: F10 on the galaxy and then M to the system map used to show the note
+on the system map's foot (the galaxy had never taken it), and with the
+galaxy taking it the system map's whole redraw would have lost it; a map
+drawn whole now says a still-held note again (5 bytes).
+
+**Kept as built** (the owner): Q114 (a pod in open space is not listed),
+Q115 (a new run quit before its first launch is not saved), Q116 (a lane
+save resumes at the gate it was entered by), and the MCGA study's 512KB
+Model 25 - "no", it need not run the game.
+
+**Tested**: the host gates (`make` and its fast tier, `checkdocs`,
+`t_regulus_podlist` - now also SCR's assembled `nv_psweep` against the
+reference on 3,000 random cases, the ways out walked, a red arm - `_sim`,
+`_save`, `_drop`, `_budget`); `regulus-pod` with a new step 1c (two pods
+put back apart, both taken on one visit); and one boot to look at F10 on
+the three screens. All passed: `regulus-pod` on the CGA, the Hercules and
+the VGA in one pass (79 s), its 1c finding the two pods 192 hu apart and
+taking both on one visit; the look, on the 5150's CGA only, showed `RUN
+SAVED` in magenta on the galaxy's foot, on the system map's after M, and
+centred in the message slot of the viewfinder (a planet's scan) and of a
+gate's dock screen. Not done: a red arm for the spread on the emulator (the
+row's distance check and the ship-not-inside check would each fail with
+the pods together, by reading the code, not by a run), and the look on
+Hercules and VGA (the paths are the ones the hints and the galaxy's lines
+already use there).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

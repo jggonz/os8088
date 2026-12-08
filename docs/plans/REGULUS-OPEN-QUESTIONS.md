@@ -447,10 +447,14 @@ These change what gets built next. The rest can wait for the play test.
   held (EMPTY, or the last run's end) and the pilot's choices are gone.
   As built (the owner's rule: the launch saves), or save on quit too?
   (SPEC 18.22.1.)
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): keep it - the launch is
+    the first save.
 - **Q116 A save in a LANE resumes at the gate it was entered from**, in the
   system left (the run's node: the lane is not crossed until its arrival,
   18.22). As built, or at the far gate of the system it was bound for?
   (SPEC 18.22.1.)
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): keep it - a lane save
+    resumes at the entry gate.
 
 ## Factions and pilots (2026-12-08, `RR_ABI` 98)
 
@@ -510,16 +514,33 @@ from building it:
   enough pods meets NO LOOT RECORD FREE. Free them when the entry goes
   (recommended, until the dead drops have a design), or as built? (SPEC
   19.10.5.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"I don't know what full
+    list loot record means but if you can't see the pod it doesn't need
+    records?"* A LIVE | POD record whose pod neither stands nor is listed is
+    FREED (`rrship.here_sweep`, SCR's `nv_psweep`): the seventh pod's
+    dropped entry, the fence or a displacement at a POI, a lane, an
+    open-space pod left behind - each now frees its records; a pick-up
+    always did, a new run zeroes them, a CONTINUE keeps a listed pod's
+    (SPEC 19.10.6, `RR_SIMVER` 48).
 - **Q112 Six pods a system**, the oldest dropped by a seventh. Enough, or
   more (5 bytes each, the slot record has 52 to spare)? (SPEC 19.10.5.)
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): *"6 is fine."*
 - **Q113 Two pods put back in one area lie together**, 60 m behind the
   ship: the pick-up takes one, and the second waits until the ship has
   left both and come back in (one answer a pod a visit). Spread them
   (FLT bytes: its slot has 15 left), or as built? (SPEC 19.10.5.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"Do slightly spread them
+    out or they will look weird."* A pod put back into thing 1 lies
+    `POD_SPREAD` 192 hu (96 m) to the right of thing 0's place - by the
+    thing's index, no draw - so the two pick-up spheres are 32 m apart and
+    both are taken on one visit (SPEC 19.10.6, `RR_SIMVER` 48; FLT's room
+    made by sharing its one-record events, W1 idle 1 -> 7).
 - **Q114 A pod in OPEN SPACE is not listed** (an interception's drop, an
   abort): no jump goes back to a point that is no POI, so it is lost when
   you jump away, as before. Most kills happen there. List it under the
   nearest POI instead, or as built? (SPEC 19.10.5.)
+  - **ANSWERED, NO CHANGE** (the owner, 2026-12-08): as built. (Since Q111
+    its loot records are freed when the area is left: SPEC 19.10.6.)
 
 ## Earning credits (2026-12-08, `RR_ABI` 95 and 96)
 
@@ -847,6 +868,9 @@ flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
   the CGA build. The study's figure was 9-12KB packed (an estimate, not a
   build; the pixel format differs from the planar VGA build's, so it is not
   expected under about 7KB). (docs/reports/REGULUS-MCGA-2026-12-08.md.)
+- **The report's question 3, a Model 25 at its standard 512KB.**
+  **ANSWERED, NO CHANGE** (the owner, 2026-12-08): *"no"* - a 512KB Model
+  25 need not run the game; the ceiling stays the 640KB machine's.
 
 ## The keymap (2026-12-08)
 
@@ -916,6 +940,13 @@ these were its hard choices. **All ten ANSWERED AND BUILT (the owner,
   strip, SCR on the map's foot (REGULUS-SPEC 19.12.2). Still open: the
   options' F2-F6 notes there, and a save's on the galaxy map, the dock
   screen and the viewfinder, which show when the flight is back.
+  - **ANSWERED AND BUILT for the saves** (the owner, 2026-12-08): *"if the
+    text bar is visible then it should show if it is not too expensive in
+    code size."* All three have a text line, so a save's note (F10, F9, NO
+    RUN) shows there: the galaxy map's foot line, the dock screen's and the
+    viewfinder's message slot under the view - SCR +58 bytes for the three,
+    about 19 a screen (REGULUS-SPEC 19.12.3). The options' F2-F6 notes are
+    not held notes and still show when the flight is back.
 - **Q171 F1 from the maps and the dock screen goes back to the flight
   first.** STN's screens open the pages in place (the hold, the station,
   where H always worked); SCR's screens leave to SYSTEM and open the

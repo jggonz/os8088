@@ -257,22 +257,41 @@ nv_dstn:
 .x:
     ret
 
-; nv_msaid - THE SYSTEM MAP, a frame: a save SHL made on it (F10, F9 -
-; REGULUS-SPEC 19.12.2; the link's RRSL_NHOLD as it rises - SHL's held note)
-; said on the map's foot line in place of its keys, until the map is left.
-; The galaxy's map leaves it to the flight's message line
+; nv_msaid - THE SCREENS' FRAME (MAP, DOCK, PANEL): a save SHL made on one
+; (F10, F9 - REGULUS-SPEC 19.12.2; the link's RRSL_NHOLD as it rises - SHL's
+; held note) said in the screen's own text line until it is left: the system
+; map's foot line in place of its keys, the GALAXY map's foot line (GM_FOOT),
+; the dock screen's and the viewfinder's MESSAGE SLOT under the view in
+; place of their hint (Q170: "if the text bar is visible then it should
+; show"). The note is copied into nv_gtb (each screen's writer reads DS)
 nv_msaid:
-    cmp byte [nv_gal], 0
-    jne .x
     mov es, [rr_ctx + RRC_SCENE]
     mov al, [es:RRSL + RRSL_NHOLD]  ; (as it RISES: the hold stays the
     xchg al, [nv_msd]               ; flight's, for its message line)
     cmp al, [nv_msd]
     jae .x
+    push ds
+    push es
+    pop ds
+    pop es
+    mov si, RRSI + RRSI_NOTET
+    mov di, nv_gtb
+    mov cx, RRSI_NOTEN
+    cld
+    rep movsb
+    mov [es:di], cl             ; (its NUL)
+    push es
+    pop ds
+    mov si, nv_gtb
+    cmp byte [nv_rep + NVR_MODE], RRMO_MAP
+    jne nv_msg                  ; DOCK, PANEL: the message slot, centred
+    cmp byte [nv_gal], 0
+    jne .gal
     mov cx, 40
     call nv_lset0
-    mov es, [rr_ctx + RRC_SCENE]
-    mov si, RRSI + RRSI_NOTET
+    push ds
+    pop es
+    mov si, nv_gtb
     mov cx, RRSI_NOTEN
     xor dx, dx
     call nv_gstr
@@ -282,6 +301,12 @@ nv_msaid:
     mov bx, [G(RRG_SH)]
     sub bx, 9
     jmp nv_tline
+.gal:
+    mov word [nv_gcp], 0        ; (the whole line: no cache)
+    mov al, GM_FOOT
+    call nv_gline
+    mov al, NVC_HOT
+    jmp nv_gtext
 .x:
     ret
 
@@ -1064,6 +1089,7 @@ nv_fmap:
     cmp byte [nv_mst], 0
     jne .x
     mov byte [nv_mst], 1
+    mov byte [nv_msd], 0        ; (drawn whole - M, G: a held note said again)
     cmp byte [nv_gal], 0        ; THE GALAXY's map (G5)
     je .sy
     jmp nv_gopen

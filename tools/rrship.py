@@ -2698,16 +2698,24 @@ def work_flight(cls_name, seed, ticks=600, out=None):
 
 
 def here_sweep(run, groups):
-    """HERE follows the pod (19.10): every LIVE | POD | HERE record whose
-    group has no pod thing standing (`groups`, the tloots of the area's
-    TK_POD things) loses HERE - the area was left or the pod was lost; the
-    record outlives it (the dead drops). -> the new saved part."""
+    """HERE follows the pod (19.10): every LIVE | POD record whose group has
+    no pod thing standing (`groups`, the tloots of the area's TK_POD things)
+    loses HERE when the system's list (run_pods, pods_list) still names its
+    group - the area was left, the pod waits to be put back - and is FREED
+    (all four bytes 0) when it does not (19.10.5, the owner on Q111: "if you
+    can't see the pod it doesn't need records?"): its entry was dropped (a
+    seventh pod, the fence, displaced), a lane emptied the list, or it lay in
+    open space, which is never listed. -> the new saved part."""
     b = bytearray(run)
     lo = run3_at('run_loot')
+    listed = {e[0] for e in pods_list(run)}
     for k in range(LOOT_N):
         f = b[lo + 4 * k + 3]
-        if f & (LF_LIVE | LF_POD | LF_HERE) == LF_LIVE | LF_POD | LF_HERE and f >> LF_GSH not in groups:
-            b[lo + 4 * k + 3] = f & ~LF_HERE & 0xFF
+        if f & (LF_LIVE | LF_POD) == LF_LIVE | LF_POD and f >> LF_GSH not in groups:
+            if f >> LF_GSH in listed:
+                b[lo + 4 * k + 3] = f & ~LF_HERE & 0xFF
+            else:
+                b[lo + 4 * k:lo + 4 * k + 4] = bytes(4)
     return bytes(b)
 
 
