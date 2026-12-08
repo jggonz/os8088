@@ -280,6 +280,11 @@ st_pline:
 .c:
     jcxz .ce
     mov al, [es:si]
+    shl al, 1                   ; bit 7: a controls list's KEY cell
+    jnc .c0                     ; (19.13.1) - the label role, chosen with
+    mov byte [st_ta + di], AT_LAB   ; the character: one pass
+.c0:
+    shr al, 1
     mov [st_tb + di], al
     inc si
     inc di

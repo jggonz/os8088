@@ -263,7 +263,8 @@ def load_topic(name):
             if kn not in kinds:
                 bad("topic %s has no kind %r (%s)" % (name, kn, ", ".join(kinds)))
             cur = dict(kind=kinds.index(kn) + 1, kname=kn, id=int(i), title="", sub="",
-                       paras=[""], opts=[], pic=PIC_NONE, picid=0, lists={}, forced={})
+                       paras=[""], opts=[], pic=PIC_NONE, picid=0, lists={}, forced={},
+                       keys={})
             if not 0 <= cur["id"] < 256:
                 bad("an id is a byte")
             if any((e["kind"], e["id"]) == (cur["kind"], cur["id"]) for e in t["entries"]):
@@ -335,6 +336,7 @@ def load_topic(name):
                                  % (path, e["kname"], e["id"], t["widths"][0], lines))
             e["paras"][k] = " ".join(lines)
             e["forced"][k] = [len(x) for x in lines]
+            e["keys"][k] = list_keys(items)
             if len(e["paras"][k]) > MAXPTEXT:
                 raise SystemExit("%s: entry %s %d: a list past %d" % (path, e["kname"], e["id"], MAXPTEXT))
     for e in t["entries"]:
@@ -353,13 +355,34 @@ def list_lines(items):
     return [k.ljust(kw) + w for k, w in items]
 
 
+def list_keys(items):
+    """-> the cells of a list's paragraph that are KEYS (19.13.1, the
+    owner's colour for control lists): every non-blank character of an
+    item's keys, at its place in " ".join(list_lines(items)); stored with
+    bit 7 set, drawn in the label role"""
+    kw = max(len(k) for k, _ in items) + 2
+    out, at = set(), 0
+    for ks, w in items:
+        out |= {at + i for i, c in enumerate(ks) if c != " "}
+        at += kw + len(w) + 1
+    return out
+
+
+def para_bytes(p, keys):
+    b = bytearray(p.encode())
+    for i in keys:
+        assert 32 < b[i] < 96, "a key cell outside the glyph set"
+        b[i] |= 0x80
+    return bytes(b)
+
+
 def topic_entry(e, widths):
     if "raw" in e:                      # (a conversation's NODE: rrtalk's)
         return e["raw"]
     b = bytearray([e["pic"], e["picid"]]) + e["title"].encode() + b"\0" + e["sub"].encode() + b"\0"
     b.append(len(e["paras"]))
     for k, p in enumerate(e["paras"]):
-        b += p.encode() + b"\0"
+        b += para_bytes(p, e.get("keys", {}).get(k, ())) + b"\0"
         for w in widths:
             ls = e.get("forced", {}).get(k) or wrap(p, w)
             assert len(ls) < 256 and all(k <= w for k in ls)
@@ -408,9 +431,12 @@ def unpack_topic(b):
         sub, at = z(at)
         npara = b[at]
         at += 1
-        paras = []
+        paras, keys = [], []
         for _ in range(npara):
-            text, at = z(at)
+            e0 = b.index(0, at)                     # (bit 7: a KEY cell)
+            raw = b[at:e0]
+            keys.append({i for i, c in enumerate(raw) if c & 0x80})
+            text, at = bytes(c & 0x7F for c in raw).decode(), e0 + 1
             forms = []
             for _w in (wn, ww):
                 cnt = b[at]
@@ -429,7 +455,8 @@ def unpack_topic(b):
             lab, at2 = z(at + 1)
             opts.append((lab, b[at2]))
             at = at2 + 1
-        ents[(kind, i)] = dict(pic=pic, picid=picid, title=title, sub=sub, paras=paras, opts=opts)
+        ents[(kind, i)] = dict(pic=pic, picid=picid, title=title, sub=sub, paras=paras, opts=opts,
+                               keys=keys)
     return dict(id=tid, widths=(wn, ww), entries=ents)
 
 
@@ -509,6 +536,11 @@ def topic_selfcheck():
             g = u["entries"][(e["kind"], e["id"])]
             assert g["title"] == e["title"] and g["sub"] == e["sub"], (name, e["kname"], e["id"])
             assert [p[0] for p in g["paras"]] == e["paras"]
+            assert g["keys"] == [set(e["keys"].get(k, ())) for k in range(len(e["paras"]))]
+            for k, items in e["lists"].items():     # (a list's lines start
+                for ln, (ks, _w) in zip(lines_of(e["paras"][k], e["forced"][k]),
+                                        items):     # with their items' keys)
+                    assert ln.startswith(ks)
             assert [o for o, _ in g["opts"]] == [o for o, _ in e["opts"]]
             for p in g["paras"]:
                 for f in (1, 2):

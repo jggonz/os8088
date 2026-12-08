@@ -553,8 +553,10 @@ nv_mover:
     mov byte [nv_pxor], 0
     jmp nv_gcoff
 
-; nv_mrow - AL = a POI: its line of the list (its name; '>' the choice, '+'
-; here)
+; nv_mrow - AL = a POI: its line of the list (17.12.1: '+' here; a STATION
+; '-' before its name - it belongs to the planet above it; a gate's '>' is
+; its name's; THE CHOICE the whole row inverse, SINK on SPAP: legible on a
+; 1bpp adapter, and no '>' to read as a gate's)
 nv_mrow:
     mov [nv_mrw], al
     call nv_gcoff
@@ -573,23 +575,26 @@ nv_mrow:
     jne .h
     mov al, '+'
 .h:
-    cmp bl, [nv_mcho]
-    jne .p
-    mov al, '>'
-.p:
     xor cx, cx
     call nv_gput
+    mov dx, 1
+    mov bl, [nv_mrw]
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    cmp byte [es:SYP + bx + 5], NVK_STATION
+    jne .p
+    mov al, '-'                 ; (a station: one cell in)
+    mov cx, dx
+    call nv_gput
+    inc dx
+.p:
     push ds
     pop es
     mov si, nv_nbuf
     mov cx, 12
-    mov dx, 1
     call nv_gstr
     mov byte [nv_link2], NVC_LAB
-    mov al, [nv_mrw]
-    cmp al, [nv_mcho]
-    jne .c
-    mov byte [nv_link2], NVC_VAL
 .c:
     mov es, [rr_ctx + RRC_STATE]    ; (F1, 17.12.1) A RUN'S: the place's
     test byte [es:NV + NVB_FLAGS], NVF_FUEL ; subspace COST in cells 10-11
@@ -629,6 +634,11 @@ nv_mrow:
     mov byte [nv_link2], NVC_HOT
 .e:
     mov al, [nv_mrw]
+    cmp al, [nv_mcho]           ; THE CHOICE: inverse, the row put once
+    jne .e1
+    mov byte [nv_link2], NVC_SINK
+    mov byte [nv_lpap], NVC_SPAP
+.e1:
     xor ah, ah
     mul byte [nv_mpt]
     add ax, [nv_ml0]

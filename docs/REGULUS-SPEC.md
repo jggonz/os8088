@@ -12281,7 +12281,13 @@ screen black, then the system from above - the zones whose danger is not 0
 as dotted circles (a disc, a ring's two edges; a lane is left out), the
 POIs by kind (the sun a star, a planet a block, a nebula a ring, a local
 POI a hollow square), where you are a cross - beside a list of the POIs
-(`+` here, `>` the choice) and, for the choice, its range in thousands of
+(`+` here; the choice the whole row INVERSE, `NVC_SINK` on `NVC_SPAP`, the
+pair a chosen option already wears, so it reads on a 1bpp adapter too;
+a station `-` before its name - it belongs to the planet above it, and
+the record keeps it there: `rrgal.attempt` writes each planet followed by
+its station - while a gate's `>` is its NAME's, "the lane to"; the owner,
+2026-12-08: the choice's old `>` cursor read as a gate's. There are no
+MOON POIs: `MOON SYSTEM` is a planet's backdrop FORM, 17.1.1) and, for the choice, its range in thousands of
 km, the jump's time and the RISK of an interception on the way: the product
 of the misses at its decision points (`rrnav.risk_pct`), worked out by
 NAV's own `nv_stop`, `nv_jpos` and `nv_zone` on a copy of the block that is
@@ -17086,7 +17092,20 @@ keys and two blanks (`rrtext.list_lines`); it is stored as any paragraph
 is - the lines joined by one blank, each form's length list the items'
 lengths (a list never rewraps, and every item fits the NARROW width or the
 build stops) - so the guest walk that draws a paragraph draws a list, the
-gaps inside a line kept, and **no guest byte knows lists exist**.
+gaps inside a line kept. **The keys' column in its own colour** (the
+owner, 2026-12-08: "yes to the color for control lists"): every non-blank
+character of an item's KEYS is stored with bit 7 set (the glyph set is
+20h-5Fh, so bit 7 is free in a topic's text, and the break - the one
+space after a line - is never marked), and `st_pline` puts such a cell
+with bit 7 cleared in `AT_LAB`, the title's and every panel label's role,
+where the rest of a body line is `AT_VAL`: light magenta on VGA/EGA, cyan
+on CGA's colour page, and on a 1bpp adapter the same white as the words -
+no inverse and no grey, the aligned column being the distinction there.
+One pass: the attribute is chosen with the character, so the row is
+written once by `st_tput` as before. `rrtext.unpack_topic` returns the
+text clean and each paragraph's marked cells (`keys`), and
+`rrship.page_rows(..., attrs=True)` the rows' label cells, the reference
+for the colour.
 **Measured sizes** (first draft): TUTOR 1,303 bytes (1,076 packed), STORY
 702 (577), SHIPS 2,872 (2,107), STATION 550 (495); each under
 `TOPIC_MAX` 8,704. On the disk: `REGULUS.O88` 164,460 -> 168,911 bytes
