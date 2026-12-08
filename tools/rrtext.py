@@ -6,6 +6,8 @@ library only.
 
     python3 tools/rrtext.py --emit DIR      DIR/rrtext.bin (the part) and
                                             DIR/rrtext.inc (NAV's equates)
+    python3 tools/rrtext.py --emit DIR --part text|topics   one half only
+                                            (the Makefile's two rules)
     python3 tools/rrtext.py --selfcheck     parse, limits, pack, unpack, compare
 
 THE PART (little-endian, offsets from its start; it lies at MODELS:0):
@@ -490,11 +492,11 @@ def emit_topics(outdir):
          "RRK_N equ %d" % len(TOPICS), "RRK_WIN equ %d" % TOPIC_WIN,
          "RRK_ROOM equ %d" % TOPIC_ROOM, "RRK_MAX equ %d" % TOPIC_MAX,
          "RRK_HEAD equ %d" % TOPIC_HEAD]
-    sizes, at = [], 0
+    sizes, at, parts = [], 0, []
     for name in TOPIC_ORDER:
         tid, kinds = TOPICS[name]
         b = topic_bytes(name)
-        open(os.path.join(outdir, "rrtopic%d.bin" % tid), "wb").write(b)
+        parts.append(("rrtopic%d.bin" % tid, b))
         t = unpack_topic(b)
         L += ["RRK_%s equ %d" % (name, tid), "RRK_%s_SIZE equ %d" % (name, len(b)),
               "RRK_%s_WN equ %d" % (name, t["widths"][0]), "RRK_%s_WW equ %d" % (name, t["widths"][1])]
@@ -506,9 +508,13 @@ def emit_topics(outdir):
     L += ["RRK_O_%s equ %d" % (k, i) for i, k in enumerate(TOPIC_OUTCOMES)]
     import rrtalk                                        # THE CONVERSATIONS'
     L += rrtalk.emit_inc()                               # (REGULUS-SPEC 20)
-    open(os.path.join(outdir, "rrtalkd.inc"), "w").write("\n".join(rrtalk.emit_data()) + "\n")
     L.append("RRK_NRL equ %d" % NR_LINES)
+    # rrtopic.inc FIRST: it is the Makefile's one real target of this set and
+    # the parts and rrtalkd.inc an empty rule on it, so they must be newer
     open(os.path.join(outdir, "rrtopic.inc"), "w").write("\n".join(L) + "\n")
+    for fn, b in parts:
+        open(os.path.join(outdir, fn), "wb").write(b)
+    open(os.path.join(outdir, "rrtalkd.inc"), "w").write("\n".join(rrtalk.emit_data()) + "\n")
     return sizes
 
 
@@ -954,6 +960,10 @@ def selfcheck():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--emit", metavar="DIR")
+    # which half --emit writes: the Makefile has ONE rule per half, so that
+    # under -j no file is ever written by two recipes at once (the race that
+    # truncated rrtopic.inc while rrshl.bin assembled: RRTK_RATE undefined)
+    ap.add_argument("--part", choices=("text", "topics", "all"), default="all")
     ap.add_argument("--selfcheck", action="store_true")
     ap.add_argument("--topic", metavar="NAME")
     a = ap.parse_args()
@@ -971,8 +981,10 @@ def main():
     if a.selfcheck:
         selfcheck()
     if a.emit:
-        print("rrtext: %d bytes -> %s" % (emit(a.emit), a.emit))
-        print("rrtext: topics %s bytes -> %s" % (emit_topics(a.emit), a.emit))
+        if a.part != "topics":
+            print("rrtext: %d bytes -> %s" % (emit(a.emit), a.emit))
+        if a.part != "text":
+            print("rrtext: topics %s bytes -> %s" % (emit_topics(a.emit), a.emit))
 
 
 if __name__ == "__main__":

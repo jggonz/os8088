@@ -5822,6 +5822,49 @@ st_mentry:
     jnz .c
     ret
 
+; st_hput1 - a unit of [st_fitem] into the hold AS A PURCHASE LANDS
+; (rrship.market_take; a talk's give, REGULUS-SPEC 20.13.1, puts its units
+; through this same code): a WEAPON WITH A RACK (19.18.11) an ARMOURY
+; instance carrying its first rack free, anything else bare onto
+; st_hfind's cell (st_mask the class's) -> CF=1 no room (no cell, or no
+; free entry for the instance): nothing changed. ES = STATE, clobbers AX
+; BX CX SI
+st_hput1:
+    mov al, [st_fitem]
+    call st_hfind
+    jc .x
+    push bx
+    call st_mrack               ; A WEAPON WITH A RACK: its rounds an
+    jnz .b1                     ; instance's
+    mov al, [st_fitem]
+    jmp short .b0
+.b1:
+    push ax
+    call st_afree               ; (ES = STATE)
+    pop si
+    jc .f
+    mov cl, al
+    mov ah, RRARM_SIZE
+    mul ah
+    xchg ax, si
+    mov [es:RRST_RUN + RRRN_ARMOURY + si + RRARM_ROUNDS], ax
+    mov al, [st_fwid]
+    mov [es:RRST_RUN + RRRN_ARMOURY + si], al
+    mov word [es:RRST_RUN + RRRN_ARMOURY + si + 1], 0
+    mov al, cl
+    add al, STN_NIARM
+.b0:
+    mov es, [rr_ctx + RRC_STATE]
+    pop bx
+    mov [es:RRST_RUN + RRRN_HOLD + bx], al
+    inc byte [es:RRST_RUN + RRRN_HOLD + bx + 1]
+    clc
+.x:
+    ret
+.f:
+    pop bx
+    ret
+
 ; st_mrack - [st_fitem] a market's item: ZF=1 not a weapon with a rack;
 ; else AX = its first rack's rounds (rrship.first_rack), [st_fwid] the
 ; weapon. Clobbers BX SI
@@ -5904,33 +5947,8 @@ st_kmkt:
     call st_mentry
     cmp byte [st_eok], 0
     je .x
-    mov al, [st_fitem]          ; BOUGHT: the bank, a unit into the hold
-    call st_hfind
-    mov es, [rr_ctx + RRC_STATE]
-    push bx
-    call st_mrack               ; A WEAPON WITH A RACK (19.18.11): its first
-    jnz .b1                     ; rack free, carried as an instance's
-    mov al, [st_fitem]          ; rounds
-    jmp short .b0
-.b1:
-    push ax
-    call st_afree
-    mov cl, al
-    mov ah, RRARM_SIZE
-    mul ah
-    mov si, ax
-    pop ax
-    mov [es:RRST_RUN + RRRN_ARMOURY + si + RRARM_ROUNDS], ax
-    mov al, [st_fwid]
-    mov [es:RRST_RUN + RRRN_ARMOURY + si], al
-    mov word [es:RRST_RUN + RRRN_ARMOURY + si + 1], 0
-    mov al, cl
-    add al, STN_NIARM
-.b0:
-    pop bx
-    mov [es:RRST_RUN + RRRN_HOLD + bx], al
-    inc byte [es:RRST_RUN + RRRN_HOLD + bx + 1]
-    mov ax, [st_enew]
+    call st_hput1               ; BOUGHT: a unit into the hold (st_mentry
+    mov ax, [st_enew]           ; proved its room), the bank
     mov [es:RRST_RUN + RRRN_CREDITS], ax
     mov ax, [st_enew + 2]
     mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
@@ -10165,7 +10183,8 @@ st_tskip    equ st_tdone + 1
 st_twhy     equ st_tskip + 1
 st_tattr    equ st_twhy + 1
 st_top      equ st_tattr + 1
-st_tv0      equ st_top + 1      ; dw V0, V1, the column, the title, the first
+st_tleft    equ st_top + 1      ; db a give's unit LEFT BEHIND (20.13.1)
+st_tv0      equ st_tleft + 1    ; dw V0, V1, the column, the title, the first
 st_tv1      equ st_tv0 + 2      ;   choice, cells shown, the tick now, at the
 st_tx0      equ st_tv1 + 2      ;   node, the cells due
 st_tttl     equ st_tx0 + 2

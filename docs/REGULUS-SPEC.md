@@ -7264,7 +7264,9 @@ first save, 1.9 s, a disk write the voices are keyed off for (`rr_hush`,
 14.2), which stands. A module or a part READ from the disk (`rr_cread`,
 `rr_assld`) now keys the voices off first too, as a file transfer did.
 
-**NEW RUN's first save is LOADING's** (`RR_ABI` 50; the owner: *"For the
+**NEW RUN's first save is LOADING's** *(retired by 18.22.1, `RR_ABI` 104:
+NEW RUN makes no save at its start, so no view is held and `RRDF_VHOLD` is
+gone)* (`RR_ABI` 50; the owner: *"For the
 initial 'Run Saved' - can this happen during 'Loading' so it isn't as
 jarring a pause? Right now everything draws, then it just pauses."*). It
 was written in the third flying frame, after the world was on the glass.
@@ -15559,6 +15561,116 @@ block's node is REGULUS, `run_from` the last lane's start and JUMPS 8,
 the win saved and paid as before. The row's guest time per adapter is
 about 45 s of host with the eight lanes in it.
 
+#### 18.22.1 The launch is the first save, and CONTINUE resumes where it was saved (`RR_ABI` 104, `RR_SIMVER` 45, REGULUS.SAV v7)
+
+The owner (2026-12-08), on Q31: *"Keep the save - its a 'you left a thing'
+interaction point that makes sense to the user. However, it does mean we
+can take out the 'run started' save - because they have to exit the station
+on a run start, and that saves."* On Q34: *"they should be at the same
+system coords they saved at (though exact position inside the area doesn't
+matter). I kept getting shunted to 'Anchor' - not every system needs an
+'Anchor' and that is a free teleport we don't want to give them."* The
+references are `rrgal.new_run` (the flags), `rrship.new_run` / `new_slot`
+(the block once set up, the record the first save writes),
+`rrgal.run_place`, `put_place`, `lane_place`, `continue_place`,
+`continue_run` and `rrnav.nav_resume`, `first_local`.
+
+**No save at a run's start.** NAV's NEW RUN (`rg_newrun`) writes
+`run_flags` = `RUNF_ALIVE | RUNF_SAVE | RUNF_FRESH` (1, 4, 32). SHL's first
+frame of the run (`sh_runtk`, the block's `RUNF_FRESH`) makes the run's
+SET-UP - `sh_nset`: the ship into the block (`sh_ship`: its reserves and
+tanks), DOCKED at the home system's first station (`sh_dock1`), the pilot,
+bank, cargo and arrival's step (`sh_mload`, `sh_nrun3`) - everything 19.7's
+NEW RUN save did, and NO WRITE. `RUNF_SAVE` stands: the run's FIRST save,
+whichever it is, is `RRRQ_NEW` with the slot's META (the tutorial marked,
+the class and background remembered) and clears it; every later one is
+`RRRQ_SAVE` as before. Both flags live in the RUN block in STATE, so a
+return door between the seed page's Enter and the set-up loses neither -
+which is what `RRDF_VHOLD` and SHL's `sh_rnq` did, and both are RETIRED,
+with the spine's held view and its `LOADING...` (19.7's 50 amendment,
+17's *NEW RUN's first save is LOADING's*): nothing is written, so nothing
+is held. CONTINUE (`rg_cont`) clears both flags: a record never carries
+them.
+
+**Every path a new run takes passes the station.** The run starts docked
+SH_DKWAIT flying frames after its set-up (`sh_dockgo` on the DOCK byte
+`sh_dock1` wrote); the home system always has a station (`rrgal.generate`
+step 3 makes the first one; every home of 1,075 galaxies sampled has one),
+so the DOCK byte is never 0 for a new run. In the station nothing ticks and
+nothing saves; its way out is LEAVE, which launches and saves (STN's
+`RRSL_SAVE`, Q31: kept). Inside the SH_DKWAIT frames before the dock, F10,
+a map's F10 and Esc are each a save and so the first one (`RRRQ_NEW`).
+What is NOT saved: a run whose player quits the game from the station
+before ever leaving it - the slot stays as it was (EMPTY, or its last
+ended run), which is the owner's rule.
+
+**`run_place`** (8 bytes at 324 of the RUN block, saved): db NAV's HERE
+(0FFh open space), db 0, dw x 3 its P. SHL's `sh_ship` writes it at every
+save from NAV's block (`FNV_HERE`, `FNV_P`) - except in a LANE, where
+NAV's HERE is 0FFh: NAV writes the place's HERE as the GATE the lane was
+entered at, at the lane's entry (`rrlane.inc`), and `sh_ship` leaves it, so
+a save in a lane resumes at that gate in the system the lane leaves (the
+run's node, 18.22).
+
+**CONTINUE** (`nv_reinit` with `RRSNF_CONT`; `rrnav.nav_resume`): the
+saved HERE when it is a POI of the record - the POI's own place (P = P0 =
+Ps = its position), a body pinned and near as `nav_init` pins one - else
+OPEN SPACE at the saved P, nothing pinned (a HERE past the record's POIs,
+a hostile file, is open space too). Saved docked, the docked start follows
+as before (the DOCK byte; the place is that station). **Why it was
+ANCHOR**: `nv_reinit` put every flight, CONTINUE included, at the record's
+FIRST CL_LOCAL POI - always a station in a generated system (the home's
+first, or a node's first) - and the owner's system's first station was an
+ANCHOR. `ANCHOR` is one of the sixteen STATION_WORDS a station's name is
+made of (`rrgal.STATION_WORDS[5]`, model `M_SPINDLE` by the word, 18.4.1):
+nothing else in the generator, NAV or the save reads it; no mechanism of
+its own exists to remove.
+
+**The local object at a flight's FIRST TICK** (`RR_SIMVER` 45; NAV's
+`nv_lfirst`, `rrnav.first_local`, nav_tick step 6): FLT's setup puts a
+station `ARRIVE_HU` ahead whatever HERE is; NAV's first tick makes it
+HERE's - a CL_LOCAL POI's kind, model, bump and facing (`nv_lobj`, now
+shared by the arrival, the launch and the lane's arrival, which each had a
+copy), none at a body or in open space (`nv_lnone`: the 15 bytes and the
+facing zeroed). A NEW RUN's first station now carries its own prop model
+from the first tick (it was `FMDL_STATION` until the launch). The host's
+start states (`new_flight`) already had HERE's local object, so no
+recording's ticks moved; `RR_SIMVER` moved for the rule and the event
+(19.10.5), and the shipped recordings were re-recorded.
+
+**The slot record v7** (`SL_VER`, `RRRS_V` 7): the RUN part is the saved
+part's 362 bytes (276 before): `run_stns` 72 (19.18.10), `run_tflags`
+276, `run_hooks` 278, `run_armoury` 284, `run_place` 324, `run_pods` 332
+(19.10.5), `run_nodes` 362; the block is 1,962 bytes (`run_lane` 874,
+`run_stage` 890, `run_work` 1,402, `RRST_DSTAT` 1,914). The slot is 512
+bytes whatever the part: 96 + 362 = 458, 52 bytes of reserve left, and
+REGULUS.SAV stays 4,608 bytes - nine sectors, none added. Version 6 is
+refused as BAD (nothing is shipped).
+
+**Bytes** (rrbudget, against `613eb835a`): SHL +25 image (33,467 ->
+33,492; bss -1, `sh_rnq` gone), the spine -70 image (12,366 -> 12,296; bss
+-1: the held view's code and `rr_vhmsg`), NAV +30 (23,127 -> 23,157:
+`nv_lobj` took back the two copies), STATE's RUN block +86 (FLT's scratch
+from 8,352 to 8,432; STATE 9,802 -> 9,882 of 10,240). 19.10.5 has the
+pods' bytes.
+
+**Measured** (MartyPC, `regulus-run-save`, 360KB disks, `rr_rwrite` to
+`RRSV_RUN`'s return): LEAVE's save, now NEW RUN's first and the session's
+first write (the whole 4,608-byte file), **1.78 s** on the CGA and **1.79
+s** on the Hercules and the VGA - 2 reads (5 sectors), 5 writes (12
+sectors), 3 seeks - where it used to be the launch's later, in-place save
+(19.7.2: 0.53-0.69 s) and NEW RUN's under `LOADING...` was this one. The
+run's start writes nothing.
+
+**Rows.** `regulus-run-save` (NEW RUN docked writes nothing - the file
+NONE, nine EMPTY - LEAVE's write is the session's first, timed; the record
+LIVE in flight at the home station; CONTINUE at the lane's far GATE where
+F10 and Esc saved, the local object a gate, not the first station),
+`regulus-dock` (step 0 and the save on LEAVE: the first, the place),
+`regulus-run-new` (the KITE's NEW RUN through the composer's return door:
+docked, `RUNF_FRESH` done, `RUNF_SAVE` owed), `regulusmega` 10b (docked
+after the door).
+
 ### 18.23 Owed after G6: the gates' bearing and facing, the song, kern_mega, NAV's refusal
 
 Written as built (2026-12-06), on top of G6 (657594009). Five owed items;
@@ -16379,6 +16491,12 @@ none of them.
 
 ### 19.7 The save file v3: nine slots (replaces 18.22's file)
 
+*Amended (`RR_ABI` 104, 18.22.1):* the slot record is **version 7**: the
+RUN part is the saved part's **362** bytes (36 stations' records, the
+place, the system's pods); version 6 is refused as BAD. NEW RUN writes
+NOTHING at its start: the run's first save - the launch's - is `RRRQ_NEW`
+(below, *NEW RUN's save*, superseded there).
+
 *Amended (`RR_ABI` 88, 19.18.11):* **version 5**: the ARMOURY's entries
 grew to 5 bytes (their ROUNDS), the saved part to **276** bytes
 (`run_nodes` 276) and the block to 1,876 (`run_lane` 788, `run_stage`
@@ -16531,7 +16649,9 @@ quits; no key for 20 s the demo. **The title's C and N are retired**;
 Enter is no longer SETUP (every row that went title -> SETUP presses Down
 first). A slot change resets the choice to the first.
 
-**NEW RUN's save.** The slot needs the RUN block NAV makes at the run's
+**NEW RUN's save.** *(Superseded by 18.22.1, `RR_ABI` 104: the run's
+first frame makes the SET-UP and writes nothing; the slot is written
+`RRRQ_NEW` by the run's first save, the launch's.)* The slot needs the RUN block NAV makes at the run's
 door, so the slot is written in the run's FIRST SYSTEM FRAMES: SHL's
 `sh_rnq` (set by the seed page's Enter, armed again at every flying mode's entry until it is made: a map opened in the first frames does not lose it) becomes the save F10 makes
 (`SAVING RUN`, two frames, `RUN SAVED`) as `RRRQ_NEW` with the slot's META
@@ -17192,7 +17312,8 @@ same pod and the pick-up.
   console form's time or when the pod is gone.
 - **Saved.** A pod is a thing of the block and is not saved; its loot
   records are the RUN block's (`run_loot`, saved). No pod is put back on a
-  return (Q7: Phase 5).
+  return (Q7: Phase 5). *(Superseded by 19.10.5, `RR_ABI` 104: the
+  system's pods are listed, saved, and put back on a return.)*
 - **What it costs**: 19.10.2.
 
 #### 19.10.2 What the pods cost (measured, MartyPC, 2026-12-07)
@@ -17250,6 +17371,78 @@ left behind stays there until the fence (14.5 km) or a jump. **The tow**
 is the pick-up as built (19.10.1): fly into it under the docking speed and
 it goes into the hold - `CARGO TAKEN`, or `HOLD FULL` once a visit with the
 pod left where it is (and still on the radar).
+
+#### 19.10.5 The system's pods: one list, the pod found again (`RR_ABI` 104, `RR_SIMVER` 45)
+
+The owner (2026-12-08), on Q66: *"Can we easily persist it just while they
+are in the current system? Aka, one list of pods, limited total count?"*
+Until now a pod was a thing of the area and went with it (19.10.1: *No pod
+is put back on a return*). `rrship.pods_sync`, `pods_list`, `pods_clear`,
+`pods_out` and `rrsim.pod_back` are normative.
+
+**The list** (`run_pods`, 30 bytes at 332 of the RUN block, SAVED):
+`POD_LIST_N` 6 entries of 5 bytes - db `tloot` (0: free; an eject's GROUP
+1..15, a kill's or a work's `LOOT_KILL | tier`), db the POI it lies at |
+`PODF_IN` 80h, db `tsrc`, dw `tseed` - the thing's own three bytes, so what
+it holds (`pod_stacks`: an eject's group's loot records, a kill's
+`kill_cargo` of its seed, tier and model) is what it held. Entries fill
+from the first in the order they were made; a seventh drops the OLDEST
+(the first; the rest move up). `PODF_IN`: the pod STANDS (a `TK_POD`
+thing in the area the ship is in); an entry without it waits for the ship
+to come back. Six is a system's worth: an area holds at most two things
+(`TH_N`), and a run seldom leaves pods in more than three places.
+
+**SCR keeps it** (`nv_plist` in `rrpod.inc`, outside the tick, every
+SYSTEM frame of a run while the link holds no request FLT has not taken,
+before the breach and HERE's sweep):
+
+1. an IN entry whose POI is not NAV's HERE goes OUT (the area was left);
+   and with HERE a POI:
+2. an IN entry of HERE whose pod no longer stands is DROPPED (taken, lost
+   to the fence, displaced);
+3. a standing pod: the entry of HERE naming it (tloot, tseed, tsrc) is IN;
+   none - a NEW entry, IN, at the end;
+4. a thing EMPTY: the first OUT entry of HERE is IN and PUT BACK - the
+   link's **`RRSL_PODB`** (26, 4 bytes: db tloot, dw tseed, db tsrc;
+   `RRSL_SIZE` 30) - and an eject's group's LIVE | POD loot records get
+   HERE again (so a later eject there joins that pod, 19.10). One a frame;
+   the rest of SCR's pods work waits a frame (the request pending).
+
+**FLT puts it back** (`fl_pblink` at the end of a tick, after the
+pick-up's and the eject's requests): `rrsim.pod_back` - the pod in
+`thing_new`'s thing (the first empty; SCR asks only while one is) where an
+eject's is born, `POD_BACK` behind the ship, trad `POD_RAD`, `MDL_POD`, and
+the three bytes - recorded as **`EVT_PODBACK`** (15, 4 bytes; the ring's
+(0, 15 | tloot), (0, tseed), (0, tsrc), which SHL's F9 writes as (0, 15, 4,
+tloot, tseed, tsrc)). The scanner, S's scan and the pick-up read the thing
+and the run's records as they read a fresh pod, so a pod put back is
+scanned and taken exactly as one never left.
+
+**Not listed**: a pod in OPEN SPACE (HERE 0FFh - an interception's drop, an
+abort): no jump goes back to a point that is no POI, so it is lost with
+the area as before. **Cleared**: a LANE empties the list (NAV, at the
+lane's entry: the system is left). **CONTINUE** marks every entry OUT
+(`rg_cont`: no thing stands yet), and the place it resumes at (18.22.1)
+puts its pods back in the first frames. **Saved**: the list is in the
+saved part, so the cheapest honest answer is to keep it - 30 bytes of a
+slot record with room - and a pod left beside a station is still there
+after a CONTINUE. **The loot records** of an eject's pod are unchanged:
+they stay LIVE while their pod is listed or not (19.10.1's dead drops); a
+list's dropped entry or a lane leaves them LIVE and unreachable (Q111).
+
+**Bytes** (against `613eb835a`): SCR +382 (`nv_plist` with `nv_plsame`
+and `nv_pldel`; slot M3's idle 405 -> 23), FLT +69 (`fl_pblink`,
+`fl_podset` split out of `fl_podborn`; W1's idle 84 -> 15, the slot
+unchanged at 25 KB); SHL's F9 writer's case and NAV's lane-clear are in
+18.22.1's SHL and NAV figures; SCENE +4 (the link). The 360KB disk: 248 -> 249 of 354
+clusters.
+
+**Rows.** `t_regulus_podlist` (unicorn: SCR's `nv_plist` against
+`pods_sync` on 3,000 random lists, one pod's life, the oldest dropped; red:
+step 1 cut to one entry), `regulus-pod` (1a: the eject's pod left at the
+station by a map jump, gone at the other POI, PUT BACK on the return, F9's
+`EVT_PODBACK` replayed by `rrnav.play_system`; every later step - the
+scanner, S, the pick-up - on the pod put back).
 
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 
@@ -18658,6 +18851,18 @@ WREN once or twice and an ATLAS about once; the home's first station
 (15) and the refineries are where to fill up. Subspace fuel stays
 UNLIMITED (the plan has no subspace stock; F2's TANKER is its scarcity).
 
+*Amended (`RR_ABI` 104, REGULUS.SAV v7; the owner, 2026-12-08, on Q85 and
+Q104: "Lets double to 24, or if its only a few bytes, 36 since we're going
+to have to add a good chunk of things (like comets, rock fields, etc)"):*
+**36 records, 72 bytes** at 204 - `run_tflags`, `run_hooks` and
+`run_armoury` moved up 48 (276, 278, 284). 36 records are 48 bytes more
+than 12 and the save's slot record had 138 bytes of reserve, so 36 fit
+without the file growing (REGULUS.SAV stays nine 512-byte slots, 4,608
+bytes); 24 would have saved 24 of them for nothing. The accessors and
+`rrstnrec.inc` read `RRSTR_N`; nothing else moved. A thirteenth to
+thirty-sixth station or worked place is now remembered; the 37th drops the
+oldest as before.
+
 **The stations' run records** (`run_stns`, `RRRN_STNS`: 24 bytes at 204 of
 the RUN block, the reserved `run_hooks`' first bytes - no layout moved, no
 save version): what the run remembers of a station it has dealt with,
@@ -19041,7 +19246,7 @@ read); the ART's icons the same 704 bytes (the data group 20,592 ->
 20,619, the new art packing 27 bytes worse); `REGULUS.O88` 212 of 354
 clusters on a 360KB disk, unchanged.
 
-## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103)
+## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105)
 
 The owner, 2026-12-07: *"Stations and hailing/discussions: When approaching
 a station, they should hail you (for the first docking only, redocks can
@@ -19189,7 +19394,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `ifflag` / `ifnot` | 03h / 04h | f | a talk flag set / clear | built |
 | `ifsvc` | 05h | s | the speaking station offers every bit | built |
 | `has` | 06h | r, v | the run holds v of RESOURCE r (20.13; the code reserved as `ifitem`) | built (`RR_ABI` 103) |
-| `ifroom` | 07h | n | n cells free (`HOLD FULL`) | RESERVED |
+| `room` | 07h | r, v | the hold takes v more of item r now (20.13.1; the code reserved as `ifroom`, `HOLD FULL`) | built (`RR_ABI` 105) |
 | `iffuel` | 08h | n | n lanes of jump fuel | RESERVED (the fuel wave) |
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
 | `takecr` / `givecr` | 20h / 21h | v | credits - v (floor 0) / + v (to 9,999,999) | built |
@@ -19368,10 +19573,10 @@ engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
    an `EVT_TALK` value (20.9).
 6. **What the reserved ops are FOR** (their codes are taken now so that no
    talk written today has to be recompiled when they land):
-   - **traders and the stranded ship** (REGULUS-PLAN row 22): `ifroom`,
-     and the RESOURCES of 20.13 (`need`, `has`, `take`, `give` - built for
-     trade goods and credits; a weapon is an INSTANCE with its rounds,
-     19.18.11, never a resource), `iffuel`, `takefuel`, `givefuel` (the
+   - **traders and the stranded ship** (REGULUS-PLAN row 22): the
+     RESOURCES of 20.13 (`need`, `has`, `take`, `give`, `room` - built for
+     trade goods, credits and, since `RR_ABI` 105, weapons, parts and
+     utilities: 20.13.1), `iffuel`, `takefuel`, `givefuel` (the
      distress ship that buys fuel and does not move until it has: jump fuel
      is also the reserved RESOURCE `JFUEL`, 20.13 - the fuel wave takes
      whichever form it likes and retires the other);
@@ -19483,14 +19688,15 @@ resource in a shipped talk, and a label whose grey (below) passes 23 cells.
 
 | id | resource | name in a talk | the guest |
 |---|---|---|---|
-| 1 .. 239 | an ITEM by its `rrship.ITEMS` id (stable; later phases append) | its item name: `SCRAP`, `ORE`, `FOOD`, `MEDICINE`, `MACHINES`, `LUXURIES`, `ROCK` | built: TRADE GOODS only - EFFECTS and CRATE (the background's, a mission's) are never spent in a talk, and a weapon, utility or part is a thing, not a quantity; a later wave widens the list when a talk needs it |
+| 1 .. 239 | an ITEM by its `rrship.ITEMS` id (stable; later phases append) | its item name, a space written `_`: the TRADE GOODS `SCRAP`, `ORE`, `FOOD`, `MEDICINE`, `MACHINES`, `LUXURIES`, `ROCK`; since `RR_ABI` 105 the THINGS (20.13.1) - every PART (`PLANT_MK2`, `QUICK_DRV`, `PLATING`, `SHIELD_MK2`), WEAPON (`FLINT` .. `LODESTONE`) and UTILITY (`MANTLE` .. `MASTHEAD`) the hold can carry | built. EFFECTS and CRATE (the background's, a mission's) are never a resource: a mission's own cargo is the mission's |
 | 240 .. 247 | (the ARMOURY's instances, 19.18.11: never a resource) | - | - |
 | 248 .. 253 | the run's own quantities, free | - | - |
 | 254 `R_JFUEL` | jump fuel, lanes | `JFUEL` | RESERVED (the fuel wave: `--check` refuses it shipped; the reference plays it) |
 | 255 `R_CR` | the run's credits (`RRRN_CREDITS`) | `CR` | built |
 
-An item amount is a whole number 1 .. 999 (a hold holds 320 units at
-most); a CR amount 1 .. 65,533 or `$0` / `$1` (V0, V1).
+A trade good's amount is a whole number 1 .. 999 (a hold holds 320
+units at most), a THING's 1 .. 8 (a thing stacks 1, and the armoury has 8
+entries); a CR amount 1 .. 65,533 or `$0` / `$1` (V0, V1).
 
 **The bytes**: the three are 20.5's reserved codes, renamed and given their
 operands - `has` 06h (was `ifitem`), `take` 29h (`takeitem`), `give` 2Ah
@@ -19501,15 +19707,16 @@ bytes of a choice.
 `hold_take`, `hold_put`):
 
 - `has r v`: CR - the credits >= v; an item - its units in EVERY cell of
-  the hold >= v (an instance, 240 + n, is never the item);
+  the hold >= v (since `RR_ABI` 105 an instance, 240 + n, counts as its
+  armoury entry's bare item: 20.13.1);
 - `take r v`: CR - the credits less v (it passed `has`); an item - v units
   out of the hold, the LAST cell first (`hold_put` tops up in index order,
   so the part stack is the last: full stacks stay full), a cell taken to
   0 EMPTY;
 - `give r v`: CR - to `CR_MAX`; an item - into the hold as `hold_put` puts
   it (the class's cells, a breached one not, a stack topped up first), the
-  units that do not fit LOST - write an `ifroom` first (still reserved)
-  when that matters.
+  units that do not fit LEFT BEHIND, and SAID (20.13.1) - write a
+  `room` first when that matters.
 
 An item's take or give changes the hold's mass, so STN raises
 `RRSL_PSTAT` (FLT's `EVT_PSTAT`, as `takecargo` does); credits and the hold
@@ -19564,6 +19771,111 @@ dispatch 8 -, `st_thave` 50, `st_tneed` 86); the reasons' strings -14
 limit moved: `FEED THEM (NEED 3 FOOD)` is the 23 cells a label has.
 Nothing here is kernel-dependent: a package module and host tools, the
 same on kern_mega.
+
+#### 20.13.1 THINGS as resources: what a mission GRANTS (`RR_ABI` 105)
+
+The owner, 2026-12-08, on whether weapons, parts and utilities should be
+resources too: *"Yes, moreso for grants, that will be how missions end
+up giving them."* So every PART, WEAPON and UTILITY of `rrship.ITEMS`
+(ids 10 .. 47 today) is a RESOURCE by its item name, a space written `_`
+in the source (`give PLANT_MK2 1`; the grey and the row say `PLANT MK2`).
+GIVE is the direction that matters - a mission's reward - and `has`,
+`take` and `need` are built as well, because the honest answer for them
+is cheap:
+
+**What counts** (normative `rrship.hold_units`): the THING UNFITTED IN THE
+HOLD - a bare cell of it, or an INSTANCE (240 + n, 19.18.11) whose armoury
+entry's bare item it is (`rrship.arm_base`). A MOUNTED weapon, a FITTED
+part or utility is the ship, not cargo: never counted, never taken. So a
+talk can ask for "the plating you are carrying", never for the plating
+you fly in.
+
+**Take** (normative `rrship.hold_take`): v units, the LAST cell first, as
+a trade good's; a thing stacks 1, so a cell is taken whole, and an
+INSTANCE's armoury entry is freed with it (`ARM_EMPTY`: its upgrades and
+its rounds go with the thing - the requirement is the thing, and the
+player chose to hand it over; open: whether a talk should prefer a bare
+one over an upgraded one).
+
+**Give - where a granted thing LANDS** (normative `rrship.hold_give`;
+PROVISIONAL until the missions wave says otherwise): exactly where a
+BOUGHT one lands (`rrship.market_take`, 19.18.11), a unit at a time: a
+WEAPON WITH A RACK (`rrship.first_rack`: LURCHER, THRESHER, FOWLER,
+WARDEN, STARLING, ROOK, PALL, LODESTONE) becomes an INSTANCE carrying its
+first rack - a free armoury entry `(weapon, 0, 0, rack)` and the cell
+`hold_put` gives item 240 + n - and anything else goes in bare as
+`hold_put` puts it. The hold is the only store: nothing is fitted by a
+talk, and OUTFIT (19.18.6) fits it later as it fits a purchase. The guest
+puts a talk's unit and a market's unit through ONE routine, `st_hput1`
+(the market's code, moved), so the two cannot drift.
+
+**A GIVE THAT DOES NOT FIT IS SAID, NEVER SILENT** (normative
+`rrtalk.act`'s `left`). A unit with no room - no usable cell will take it,
+or a rack weapon with no free armoury entry - is LEFT BEHIND, with every
+unit after it of that give; what fitted stays given. When any unit of a
+choice's gives was left, the node the choice goes to is drawn with
+**`LEFT BEHIND: NO ROOM`** in the talk's foot strip (20 cells, the strip's
+width) in place of the keys, until a key - as a refused choice's reason
+is (20.4). A choice that ENDS the talk has no next node to say it on, so
+`rrtalk --check` refuses, in a choice that ends the talk (to `END`, or by
+`dock`, `fight`, `leave`), an item `give` without a `room` of the same
+resource and at least its amount among its conditions, and more than one
+item `give` - with the room tested first the units fit, and nothing is
+lost unsaid. Credits are clamped at `CR_MAX` as `givecr`'s are (20.5):
+9,999,999 is not a cap a talk meets.
+
+**`room r v`** (07h, `db op, db r, dw v`: the code reserved as `ifroom`,
+re-operanded; normative `rrship.hold_room`): a CONDITION - the hold takes
+v more units of item r NOW: over the usable cells (the class's, a breached
+one not), an EMPTY cell's stack plus a cell of r's room to its stack; for
+a rack weapon at most the free armoury entries. Greyed, it reads the
+listed reason `HOLD FULL` (the market's own words for the same fact).
+`room` names an item only (`--check` refuses `room CR`). So a mission's
+pay reads:
+
+    choice TAKE THE LURCHER : room LURCHER 1; give LURCHER 1; leave -> END
+    choice LEAVE IT -> END
+
+or, where leaving it behind is a fair outcome, a bare `give` before a
+node that will say so.
+
+**Which resources are give-only**: none. Every item resource supports
+`has`, `take`, `need`, `give` and `room`; CR supports all but `room`;
+JFUEL stays RESERVED (20.13's table) whatever the op.
+
+**The guest** (`apps/regulus/rrtalk.inc`, STN): `st_tbase` (a cell's bare
+item: an instance's through `st_item`'s `[st_ibase]`) under `st_thave`
+and `st_tgood`'s take, which frees an instance's entry; `st_tgood`'s give
+a loop of `st_hput1`; `st_troom` (the room); `st_tmask` (the class's
+cells into `st_mask`, shared by give and room); `st_tleft` (one bss byte:
+a unit was left) read by `st_ttake` after the next node is drawn.
+
+**Checks**: `rrtalk --selfcheck` (a thing granted, as an instance and
+bare; left behind on a full hold and a full armoury; taken with its
+instance's entry freed; `room`; red arms on the names, the amounts, `room
+CR` and the ending give without its room); `t_regulus_talk`;
+`t_regulus_stn` (`has`, `take`, `give` and `room` of every resource kind
+over random holds, armouries, classes and breaches, the assembled STN
+equal to the reference, the left byte included, over 400 cases, with
+four red arms: an instance counted as itself, a taken instance's entry
+kept, the overflow unsaid, `room` blind to the armoury); the row
+`regulus-feast`'s third part (`tests/regulusfeast.py`, MartyPC, CGA,
+Hercules, VGA: FEED THEM's eight op bytes rewritten in the loaded topic to
+`give LURCHER 2; give PLATING 9` with three cells free - two LURCHER
+instances with their first racks and one PLATING land as `hold_give`
+says, eight are LEFT BEHIND and FED's foot says so until a key; red with
+`st_ttake` not reading `st_tleft`).
+
+**Bytes** (spans, this tree, against `RR_ABI` 103's): STN's talk engine
+2,514 -> 2,690 bytes (+176: `st_troom` 86, `st_tmask` 35 - the class
+mask, moved out of `st_tgood` -, `st_tbase` 15, `st_ttake` +18, `st_tcond`
++12, `st_thave` +11, `st_tgood` -1); `LEFT BEHIND: NO ROOM` 21; the
+market's buy +7 (`st_hput1` 76, `st_kmkt` -69: the code moved, a CF
+added); one bss byte (`st_tleft`). STN's image 37,465 -> 37,669 (+204,
+measured before `RR_ABI` 104's faction areas merged; 37,687 with them);
+`REGULUS.O88` 265,918 bytes packed with them. The listed reasons are unchanged
+(`HOLD FULL` was `ifroom`'s). Nothing here is kernel-dependent: a package
+module and host tools, the same on kern_mega.
 
 ## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3, `RR_ABI` 104)
 

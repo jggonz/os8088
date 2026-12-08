@@ -23,6 +23,8 @@
 SCP_LOOT    equ RRST_RUN + RRRN_LOOT
 SCP_HOLD    equ RRST_RUN + RRRN_HOLD
 SCP_SHIP    equ RRST_RUN + RRRN_SHIP
+SCP_PODS    equ RRST_RUN + RRRN_PODS
+SCP_PEND    equ SCP_PODS + RRPOD_N * RRPOD_ENT
 
 ; nv_pods - every SYSTEM frame (sc_frame). Clobbers everything but DS
 nv_pods:
@@ -35,13 +37,192 @@ nv_pods:
     or al, [es:RRSL + RRSL_PICK]
     or al, [es:RRSL + RRSL_PSTAT]
     or al, [es:RRSL + RRSL_SALV]
+    or al, [es:RRSL + RRSL_PODB]
     pop es
     jnz .x                      ; (a request FLT's tick has not yet taken)
+    call nv_plist               ; (RR_ABI 104) the system's pods
+    jc .x                       ; (one put back: the rest a frame later)
     call nv_breach
     jc .x                       ; (a section lost: the rest a frame later)
     call nv_psweep
     jmp nv_ptake                ; (SALVAGE is the key's: nv_ksalv, 12.10.10)
 .x:
+    ret
+
+; nv_plist - THE SYSTEM'S PODS (RR_ABI 104, REGULUS-SPEC 19.10.5; rrship.
+; pods_sync is normative): the RUN block's list follows the area's pods -
+; 1. an IN entry not of HERE goes OUT (the area was left); with HERE a POI,
+; 2. an IN entry whose pod stands no more is dropped (the rest move up),
+; 3. a standing pod's entry of HERE is IN - none, a new one at the end (the
+; list full: the oldest dropped first), 4. a thing empty, the first OUT entry
+; of HERE is IN and PUT BACK (the link's RRSL_PODB; an eject's group's loot
+; records HERE again). ES = STATE. CF=1: one put back. Clobbers AX BX CX DX
+; SI DI
+nv_plist:
+    mov dl, [es:NV + NVB_HERE]
+    mov di, SCP_PODS
+    mov cx, RRPOD_N
+.o:
+    mov al, [es:di + 1]
+    test al, RRPODF_IN
+    jz .on
+    and al, RRPODF_POI
+    cmp al, dl
+    je .on
+    and byte [es:di + 1], ~RRPODF_IN & 0FFh
+.on:
+    add di, RRPOD_ENT
+    loop .o
+    cmp dl, RRPODF_POI
+    ja .no                      ; (open space: never listed)
+    mov di, SCP_PODS            ; 2.
+.d:
+    cmp byte [es:di], 0
+    je .d9
+    test byte [es:di + 1], RRPODF_IN
+    jz .dn
+    mov si, FS_thing
+.dt:
+    cmp byte [es:si + FST_tkind], FTK_POD
+    jne .dt1
+    call nv_plsame
+    je .dn                      ; (it stands)
+.dt1:
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .dt
+    call nv_pldel
+    jmp short .d
+.dn:
+    add di, RRPOD_ENT
+    cmp di, SCP_PEND
+    jb .d
+.d9:
+    mov si, FS_thing            ; 3.
+.t:
+    cmp byte [es:si + FST_tkind], FTK_POD
+    jne .tn
+    mov di, SCP_PODS
+.te:
+    cmp byte [es:di], 0
+    je .tnew
+    mov al, [es:di + 1]
+    and al, RRPODF_POI
+    cmp al, dl
+    jne .te1
+    call nv_plsame
+    je .tin
+.te1:
+    add di, RRPOD_ENT
+    cmp di, SCP_PEND
+    jb .te
+    mov di, SCP_PODS            ; full: the oldest dropped
+    call nv_pldel
+    mov di, SCP_PEND - RRPOD_ENT
+.tnew:
+    mov al, [es:si + FST_tloot]
+    mov ah, dl
+    mov [es:di], ax
+    mov al, [es:si + FST_tsrc]
+    mov [es:di + 2], al
+    mov ax, [es:si + FST_tseed]
+    mov [es:di + 3], ax
+.tin:
+    or byte [es:di + 1], RRPODF_IN
+.tn:
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .t
+    mov si, FS_thing            ; 4.
+.e:
+    cmp byte [es:si + FST_tkind], 0
+    je .re
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .e
+.no:
+    clc
+    ret
+.re:
+    mov di, SCP_PODS
+.r:
+    cmp byte [es:di], 0
+    je .no
+    cmp [es:di + 1], dl         ; (of HERE and OUT)
+    je .rq
+    add di, RRPOD_ENT
+    cmp di, SCP_PEND
+    jb .r
+    jmp short .no
+.rq:
+    or byte [es:di + 1], RRPODF_IN
+    mov al, [es:di]
+    mov ah, [es:di + 2]
+    mov bx, [es:di + 3]
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_PODB], al
+    mov [es:RRSL + RRSL_PODB + 1], bx
+    mov [es:RRSL + RRSL_PODB + 3], ah
+    pop es
+    test al, RL_LOOTKILL
+    jnz .rx
+    xor bx, bx                  ; an eject's: its group's records HERE
+.g:
+    mov ah, [es:SCP_LOOT + bx + 3]
+    mov ch, ah
+    and ch, RRLF_LIVE | RRLF_POD
+    cmp ch, RRLF_LIVE | RRLF_POD
+    jne .gn
+    mov cl, 4
+    shr ah, cl
+    cmp ah, al
+    jne .gn
+    or byte [es:SCP_LOOT + bx + 3], RRLF_HERE
+.gn:
+    add bx, 4
+    cmp bx, 16 * 4
+    jb .g
+.rx:
+    stc
+    ret
+
+; nv_plsame - ES:SI -> a thing, ES:DI -> a list entry: ZF=1 when the entry
+; names it (tloot, tsrc, tseed). Clobbers AX
+nv_plsame:
+    mov al, [es:si + FST_tloot]
+    cmp al, [es:di]
+    jne .x
+    mov al, [es:si + FST_tsrc]
+    cmp al, [es:di + 2]
+    jne .x
+    mov ax, [es:si + FST_tseed]
+    cmp ax, [es:di + 3]
+.x:
+    ret
+
+; nv_pldel - ES:DI -> a list entry: dropped, the rest moved up, the last
+; zeroed. Keeps CX DX SI DI; clobbers AX
+nv_pldel:
+    push cx
+    push si
+    push di
+    push ds
+    push es
+    pop ds
+    mov si, di
+    add si, RRPOD_ENT
+    mov cx, SCP_PEND
+    sub cx, si
+    cld
+    rep movsb
+    mov cx, RRPOD_ENT
+    xor al, al
+    rep stosb
+    pop ds
+    pop di
+    pop si
+    pop cx
     ret
 
 ; nv_ksalv - R, THE SALVAGE KEY (RR_ABI 96, REGULUS-SPEC 12.10.10; the owner:
