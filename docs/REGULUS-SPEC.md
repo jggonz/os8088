@@ -7011,14 +7011,24 @@ strip, `vid_hld`) and the viewfinder (the simulation paused) own the slot
 and show none. The enemy's LOCK (`RRSXW_LOCK`, the readout's `LKD!`) is
 not on the line (REGULUS-OPEN-QUESTIONS Q3's leftovers).
 
-Bytes: VIDH 9,233 -> 9,273, VIDC 8,712 -> 8,752, VP 9,162 -> 9,202 (+40
+**WARN and LOCK stay under the scan.** The urgent pass already skipped its
+last `RP_NUNDER` while the form is up, but the ROUND ROBIN still visited
+them - harmless while a change of either closed the form, and the first
+missile with the scan up drew `MSL!` over the scan's foot (the clips
+caught it). The round robin now passes them over as well while
+`vid_cown` is set; their caches keep the old key, so the form's close
+(`vid_cons`: the urgent ones looked at again at once) draws what changed.
+
+Bytes: VIDH 9,233 -> 9,292, VIDC 8,712 -> 8,771, VP 9,162 -> 9,221 (+59
 each: the 20-byte text and its table word, the warning's test moved into
 `vid_dunote` with a carry out, where the derive's short doors to `vid_dcm`
-keep their reach); +1 byte of bss. `reguluscockpit`'s `scan_fight`
+keep their reach, and the round robin's skip, 19); +1 byte of bss. `reguluscockpit`'s `scan_fight`
 (threat_leg) holds it on CGA, Hercules and mode 0Dh: your lock lost and
 taken again and an enemy missile put 15 km out with the compact scan up -
-the scan stays, the line reads the warning on every page and then what it
-read before; `regulusnavkeys`' Skirmish scan accepts a close only with a
+the scan stays, its block's pixels unchanged on every page, the line reads
+the warning on every page and then what it read before (on CGA a station's
+hail, `KRAG C:ANSWER`); with SCR's old rule built back the leg goes red at
+the lock (the scan closed: `(0, 2, 1)`); `regulusnavkeys`' Skirmish scan accepts a close only with a
 hit's flash standing.
 
 ### 13.4 The glyphs
