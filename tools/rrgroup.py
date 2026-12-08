@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rrgroup.py - Regulus Run's GROUP parts (docs/REGULUS-SPEC.md 7.6, RR_ABI 87).
+"""rrgroup.py - Regulus Run's GROUP parts (REGULUS-SPEC 7.6, RR_ABI 87).
 
     python3 tools/rrgroup.py -o build/rrgf.rrg --fmt lz4 MEMBER...
     python3 tools/rrgroup.py --list build/rrgf.rrg
