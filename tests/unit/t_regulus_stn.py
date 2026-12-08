@@ -873,7 +873,7 @@ def _refuel(s, c, form, rnd):
         f = (' ' * ((RS.FOOT_W - len(f)) // 2) + f).ljust(RS.FOOT_W)
         good &= check(s.foot() == f, "%s %s: the foot %r" % (tag, what, s.foot()))
         new = RS.refuel_entry(v, st, cur, ja, sa)[2]
-        pn = s.panel(11)[0].strip()
+        pn = s.panel(10)[0].strip()       # (19.14.5: CR>NEW, the bank, NEW)
         good &= check(pn == ('' if new is None else '%d' % new), "%s %s: NEW %r, rrship %r" % (tag, what, pn, new))
         return good
     ok &= page("open")
@@ -947,7 +947,7 @@ def outfit(s, c, form, rnd):
         good &= check(s.foot() == f, "%s %s: the foot %r, rrship %r" % (tag, what, s.foot(), f))
         sl = RS.slot_list(v, True)[cur]
         new = RS.outfit_entry(v, st, sl, RS.outfit_sel(v, st, sl, fcur))[2] if fcur is not None else None
-        pn = s.panel(11)[0].strip()
+        pn = s.panel(10)[0].strip()       # (19.14.5: CR>NEW, the bank, NEW)
         good &= check(pn == ('' if new is None else '%d' % new), "%s %s: NEW %r, rrship %r" % (tag, what, pn, new))
         return good
 
@@ -1057,7 +1057,7 @@ def market(s, c, form, rnd):
                       % (tag, what, s.b("st_picon", 1)[0], ic))
         good &= check(s.foot().strip() == RS.MKT_FOOT, "%s %s: the foot %r" % (tag, what, s.foot()))
         new = RS.market_entry(v, st, cur)[2]
-        pn = s.panel(11)[0].strip()
+        pn = s.panel(10)[0].strip()       # (19.14.5: CR>NEW, the bank, NEW)
         good &= check(pn == ('' if new is None else '%d' % new), "%s %s: NEW %r, rrship %r" % (tag, what, pn, new))
         return good
 

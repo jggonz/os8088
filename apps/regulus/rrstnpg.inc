@@ -48,10 +48,9 @@ st_pgo0:                        ; (the page kept: a new geometry)
     mov bx, [st_ly]             ; the view in cells and text rows: the
     mov ax, [bx + LT_TN]        ; title's cells, the detail line's row + 1
     mov [st_pcells], ax
-    mov ax, [bx + LT_DY]
+    mov ax, [bx + LT_VH]        ; (the view's whole height)
     mov cl, 3
     shr ax, cl
-    inc ax
     mov [st_prows], ax
     mov di, st_plen             ; EVERY row whole: its length the width
     mov cx, ST_PROWS

@@ -1038,12 +1038,12 @@ st_pgeo:
     push ax
     mov cl, 3
     shl ax, cl
-    add ax, 8 - 2
-    mov [st_xy], ax
     mov bx, [st_ly]
-    mov cx, [bx + LT_DY]
-    dec cx
-    sub cx, ax
+    add ax, [bx + LT_Y0]
+    sub ax, 2
+    mov [st_xy], ax
+    mov cx, [bx + LT_RY1]       ; (19.14.5: to the rows' end, the rule's
+    sub cx, ax                  ; blank row and the rule kept)
     mov [st_xh], cx
     mov ax, [bx + LT_RX]
     mov cl, 3
@@ -1204,10 +1204,7 @@ st_poprow:
     mov [st_t3], ax
     mov ax, [st_t4]
     call st_panl
-    mov ax, [st_t3]
-    mov cl, 3
-    shl ax, cl
-    add ax, 8
+    call st_rowy
     mov [st_ry], ax
     pop cx
     push cx

@@ -64,6 +64,7 @@ st_init:
     mov bx, 'ST'
     RR_SVC RRSV_TRACE
     mov byte [st_lmode], 0FFh   ; (no screen drawn yet)
+    mov byte [st_sh1], 0
     clc
     retf
 
@@ -120,8 +121,24 @@ LT_MX   equ 24      ; the cockpit's foot strip (SCR's message slot), view px
 LT_MY   equ 26
 LT_XM   equ 28      ; an outline's x in half pixels: x 2 (x 4 on Hercules)
 LT_OUT  equ 30      ; the class record's outline word
-st_lylo:    dw 8, 15, 64, 192, 120, 68, 12, 185, 104, 120, 24, 32, STN_MSGX0, STN_MSGY0, 2, STNC_OUT0
-st_lyh:     dw 14, 25, 112, 336, 200, 120, 24, 320, 160, 200, 42, 56, STN_MSGX1, STN_MSGY1, 4, STNC_OUT1
+LT_TY   equ 32      ; (19.14.5) BREATHING ROOM: the title's row (a blank row
+LT_TR   equ 34      ; over it), the title's rule (0FFFFh none), the text
+LT_Y0   equ 36      ; rows' first y (panel and right part), the detail
+LT_DR   equ 38      ; line's rule (0FFFFh none), the gutter's top and height,
+LT_G0   equ 40      ; the list's GAP rows over the detail panel (the rule's
+LT_GH   equ 42      ; row, 19.18.13; PARTS' too), the view's height
+LT_LG   equ 44
+LT_VH   equ 46
+LT_BK   equ 48      ; -> the blank strips (st_rules: x0, x1, y, h; 0FFFFh ends)
+st_lylo:    dw 8, 14, 64, 192, 115, 68, 11, 185, 104, 118, 24, 32, STN_MSGX0, STN_MSGY0, 2, STNC_OUT0
+            dw 1, 9, 11, 116, 9, 108, 1, 128, st_bklo
+st_lyh:     dw 14, 24, 112, 336, 190, 120, 24, 320, 160, 196, 42, 56, STN_MSGX1, STN_MSGY1, 4, STNC_OUT1
+            dw 2, 11, 14, 192, 11, 182, 1, 208, st_bkh
+st_bklo:    dw 0, 256, 0, 1,  0, 256, 10, 1,  0, 64, 123, 5,  64, 256, 115, 1
+            dw 64, 256, 117, 1,  64, 256, 126, 2,  64, 66, 11, 104,  67, 72, 11, 104, 0FFFFh
+st_bkh:     dw 0, 448, 0, 2,  0, 448, 10, 1,  0, 448, 12, 2,  0, 112, 206, 2
+            dw 112, 448, 190, 2,  112, 448, 193, 3,  112, 448, 204, 4
+            dw 112, 114, 14, 176,  115, 120, 14, 176, 0FFFFh
 
 ; =============================================================================
 ; FRAME
@@ -887,7 +904,7 @@ st_move:
     call st_detail
     cmp byte [st_scr], 0
     je .c
-    mov al, 11                  ; (SELL: NEW is the sale's)
+    mov al, ST_PNEW                 ; (SELL: NEW is the sale's)
     call st_pline1
 .c:
     jmp st_copyall
@@ -1082,7 +1099,7 @@ st_kstn:
     mov al, [st_sel]            ; NEW and the detail line
     call st_pline1
 .redo:
-    mov al, 11
+    mov al, ST_PNEW
     call st_pline1
     call st_detail
     call st_foot
@@ -1663,6 +1680,7 @@ st_run1:
     shl ax, 1
     add ax, RR_GLYPH_OFF
     mov si, ax
+    call st_gsh
  %if %1 == 2
     xor bh, bh
  %endif
@@ -1730,6 +1748,32 @@ st_run1:
     pop di
     jmp .n
 %endmacro
+
+; st_gsh - ES:SI -> a glyph in TABLES: with [st_sh1] (the panel's lines,
+; 19.14.5) ES:SI -> its copy a pixel right (its eighth column is blank), so
+; the view's left frame has a blank column beside the first. Keeps all but
+; ES SI
+st_gsh:
+    mov es, [rr_ctx + RRC_TABLES]
+    cmp byte [st_sh1], 0
+    je .x
+    push ax
+    push bx
+    xor bx, bx
+.l:
+    mov al, [es:si + bx]
+    shr al, 1
+    mov [st_gsb + bx], al
+    inc bx
+    cmp bl, 8
+    jb .l
+    pop bx
+    pop ax
+    push ds
+    pop es
+    mov si, st_gsb
+.x:
+    ret
 
 st_tc1:
     ST_TLOOP 1
@@ -2052,12 +2096,12 @@ st_pline1:
     shl bx, 1
     cmp byte [st_scr], 0
     jne .stn
-    cmp bl, 15 * 2
+    cmp bl, ST_PNL * 2
     jae .put
     call [st_fl + bx]
     jmp short .put
 .stn:
-    cmp bl, 15 * 2
+    cmp bl, ST_PNL * 2
     jae .put
     call [st_sl + bx]
 .put:
@@ -2075,10 +2119,14 @@ st_pline1:
     pop ax
     mov bx, 8
     mul bx
-    add ax, 8
+    mov bx, [st_ly]
+    add ax, [bx + LT_Y0]
     mov bx, ax
     xor ax, ax
-    jmp st_tput
+    mov byte [st_sh1], 1        ; (19.14.5: a pixel in from the view's
+    call st_tput                ; left frame)
+    mov byte [st_sh1], 0
+    ret
 
 ; st_compose - [st_lab] and [st_val] into st_tb/st_ta, the panel's width
 st_compose:
@@ -2385,7 +2433,10 @@ st_count:
 ; the station's lines (rrship.stn_panel): the menu, CR and the bank, NEW and
 ; the bank after the choice, HULL, the two tanks
 st_sl:  dw st_m, st_m, st_m, st_m, st_m, st_m, st_m, st_m
-        dw st_s8, st_f10, st_s10, st_s11, st_s13, st_s14, st_s15
+        dw st_s8, st_f10, st_s11, st_s13, st_s14, st_s15
+ST_PNEW equ 10                  ; (the NEW line)
+ST_PNL  equ 14                  ; (19.14.5) the panel's lines: CR and NEW share
+                                ; a label line, CR>NEW, the bank and NEW under it
 st_m:                           ; AL = the entry: greyed when it is not live
     mov bl, al                  ; (st_ent: a fact)
     xor bh, bh
@@ -2415,10 +2466,7 @@ st_m:                           ; AL = the entry: greyed when it is not live
 st_nop:
     ret
 st_s8:
-    mov word [st_lab], st_s_cr
-    ret
-st_s10:
-    mov word [st_lab], st_s_new
+    mov word [st_lab], st_s_crnw
     ret
 st_s11:                         ; NEW: the bank after the choice, or blank
     call st_new
@@ -4074,11 +4122,22 @@ st_fsel:
 ; row (0FFh none)
 st_fwin:
     mov byte [st_fofs], 0
+    mov byte [st_sofs], 0
     mov byte [st_fpos], 0FFh
+    cmp byte [st_pg], PG_OUTFIT ; (19.14.5) OUTFIT's SLOTS scroll: the
+    jne .s0                     ; cursor's in the list's last row at most
+    call st_llr
+    dec ax
+    mov cl, al
+    mov al, [st_pcur]
+    sub al, cl
+    jbe .s0
+    mov [st_sofs], al
+.s0:
     mov byte [st_mofs], 0       ; (19.18.13) THE MARKET's window: the list
     cmp byte [st_pg], PG_MARKET ; over the panel, its cursor's row in its
     jne .f                      ; last place at most (rrship.market_page)
-    call st_lrq
+    call st_llr
     sub al, 2
     mov cl, al
     mov al, [st_mcur]
@@ -4094,7 +4153,7 @@ st_fwin:
     call st_fsel
     mov [st_fpos], al
     push ax
-    call st_lrq                 ; R: the rows the form has - the list's, the
+    call st_llr                 ; R: the rows the form has - the list's, the
     sub al, 2                   ; cursor's slot's row above them (19.18.13)
     mov cl, al
     pop ax
@@ -4679,9 +4738,8 @@ st_slmove:
     xchg al, [st_pcur]
     cmp byte [st_pg], PG_OUTFIT
     jne .f
-    push ax
-    call st_frows
-    pop ax
+    call st_frows               ; (19.14.5: the slots' window may move -
+    jmp st_orows                ; every row, through its cache)
 .f:
     xor ah, ah
     mov [st_t3], ax
@@ -4692,6 +4750,62 @@ st_slmove:
     call st_prow
     call st_frow0
     jmp short st_orows
+
+; st_more - a list's row (19.14.5): AL = its entry, AH = the window's
+; first entry, DL = the entries -> '+' in its first cell, if blank, when the
+; list goes on past it: the window's first row with entries above, its last
+; with entries below (rrship.list_more)
+st_more:
+    cmp byte [st_tb], ' '
+    jne .x
+    cmp word [st_t3], 1
+    jne .b
+    or ah, ah
+    jnz .p
+.b:
+    push ax
+    call st_llr
+    dec ax
+    cmp ax, [st_t3]
+    pop ax
+    jne .x
+    inc ax
+    cmp al, dl
+    jae .x
+.p:
+    mov byte [st_tb], '+'
+.x:
+    ret
+
+; st_smore - OUTFIT's slot row [st_t3]: '+' in its last cell, if blank, when
+; the slots go on past it (above the first row, below the last) -> AL = 0
+st_smore:
+    mov bx, [st_ly]
+    mov bx, [bx + LT_DN]
+    sub bx, 2
+    cmp byte [st_tb + bx], ' '
+    jne .x
+    mov al, [st_t3]
+    or al, al
+    jnz .b
+    cmp byte [st_sofs], 0
+    jne .p
+.b:
+    push bx
+    call st_llr
+    pop bx
+    dec ax
+    cmp ax, [st_t3]
+    jne .x
+    add al, [st_sofs]
+    inc ax
+    cmp al, [st_nsl]
+    jae .x
+.p:
+    mov byte [st_tb + bx], '+'
+.x:
+    xor al, al
+    ret
 
 ; st_frow0 - st_orows from the first row after the slots
 st_frow0:
@@ -4719,7 +4833,7 @@ st_orows:
     call st_foot
     cmp byte [st_scr], 0
     je .x
-    mov al, 11
+    mov al, ST_PNEW
     call st_pline1
 .x:
     jmp st_copyall
@@ -4733,12 +4847,22 @@ st_opline:
     jb .l
     jmp st_panl
 .l:
+    call st_lgap                ; (19.14.5: the gap's row, blank - the rule's)
+    jc .lg
+    xor al, al
+    ret
+.lg:
     mov ax, [st_t3]
     cmp byte [st_foc], FOC_FORM ; the SLOTS (the slots' focus, the menu's);
     je .fm                      ; in the form, the cursor's slot at row 0
-    cmp al, [st_nsl]            ; and the form's window under it
-    jb st_slline
-    jmp .x
+    add al, [st_sofs]           ; and the form's window under it (the
+    cmp al, [st_nsl]            ; slots' own window, 19.14.5)
+    jae .x
+    push word [st_t3]
+    mov [st_t3], ax
+    call st_slline
+    pop word [st_t3]
+    jmp st_smore
 .fm:
     or al, al
     jnz .f1
@@ -4881,6 +5005,10 @@ st_opline:
     mov si, st_db
 .rr:
     call st_rput
+    mov al, [st_fri]
+    mov ah, [st_fofs]
+    mov dl, [st_frn]
+    call st_more
     mov al, [st_fri]            ; THE CURSOR's row: '>', the name inverted
     cmp al, [st_fpos]
     jne .x
@@ -5938,6 +6066,11 @@ st_mline:
     jb .l
     jmp st_panl
 .l:
+    call st_lgap                ; (19.14.5: the gap's row, blank - the rule's)
+    jc .lg
+    xor al, al
+    ret
+.lg:
     mov ax, [st_t3]
     or ax, ax
     jnz .r
@@ -5970,6 +6103,10 @@ st_mline:
     call st_dnumw
     mov si, st_db
     call st_rput
+    mov al, [st_fri]
+    mov ah, [st_mofs]
+    mov dl, [st_stkn]
+    call st_more
     mov al, [st_fri]
     cmp al, [st_mcur]
     jne .x
@@ -6423,7 +6560,7 @@ st_sell:
     call st_title
     mov al, 9
     call st_pline1
-    mov al, 11
+    mov al, ST_PNEW
     call st_pline1
     call st_detail
     jmp st_copyall
@@ -6631,50 +6768,75 @@ st_title:
     mov al, AT_LAB
     call st_tat
 .n:
-    mov word [st_th], 7         ; (its row 7 is the strip's rule: st_rules)
-    mov bx, [st_ly]
-    mov cx, [bx + LT_TN]
+    mov bx, [st_ly]             ; (19.14.5: a blank row over it, its rule
+    mov cx, [bx + LT_TN]        ; a row clear under it)
+    mov bx, [bx + LT_TY]
     xor ax, ax
-    xor bx, bx
     mov si, st_ctit
-    call st_tput
-    mov word [st_th], 8
-    ret
+    jmp st_tput
 
 ; st_rules - THE FRAME's hairlines, put once at the open and never over
 ; (the rows beside them put 7 pixel rows, the grid and the pages leave
 ; their columns): the GUTTER between the panel and the right part, the
 ; rule over the detail line, the tab strip's rule (its row 7)
 st_rules:
+    mov byte [st_role], R_BG    ; (19.14.5) THE BLANK ROWS round the rules
+    mov si, [st_ly]             ; and the text (a page may have been there)
+    mov si, [si + LT_BK]
+.bk:
+    lodsw
+    inc ax
+    jz .bx
+    dec ax
+    xchg ax, cx
+    lodsw
+    xchg ax, cx
+    push word [si]
+    push word [si + 2]
+    add si, 4
+    pop dx
+    pop bx
+    push si
+    call st_span
+    pop si
+    jmp short .bk
+.bx:
     mov byte [st_role], R_FRM
     mov si, [st_ly]
     mov ax, [si + LT_RX]
     add ax, 2
     mov cx, ax
     inc cx
-    mov bx, 8
-    mov dx, [si + LT_DY]
-    sub dx, 9
+    mov bx, [si + LT_G0]
+    mov dx, [si + LT_GH]
     call st_span
-    mov si, [st_ly]
+    mov si, [st_ly]             ; (19.14.5: each rule a row of its own, a
+    mov bx, [si + LT_DR]        ; blank row either side)
+    inc bx
+    jz .t
+    dec bx
     mov ax, [si + LT_RX]
     add ax, 2
     mov cx, [si + LT_RX]
     add cx, [si + LT_RW]
-    mov bx, [si + LT_DY]
-    dec bx
     mov dx, 1
     call st_span
+.t:
     mov byte [st_role], R_LAB
     mov si, [st_ly]
+    mov bx, [si + LT_TR]
+    inc bx
+    jz .x
+    dec bx
     mov cx, [si + LT_TN]
     shl cx, 1
     shl cx, 1
     shl cx, 1
     xor ax, ax
-    mov bx, 7
     mov dx, 1
     jmp st_span
+.x:
+    ret
 
 ; or the station's choice (rrship.inv_detail, inv_eject_ask, stn_detail)
 st_detail:
@@ -7068,9 +7230,9 @@ st_right:
     add ax, 3
     mov cx, ax
     add cx, 5
-    mov bx, 8
-    mov dx, [si + LT_DY]
-    sub dx, 9
+    mov bx, [si + LT_Y0]
+    mov dx, [si + LT_RY1]
+    sub dx, bx
     mov byte [st_role], R_BG
     call st_span
     push ds                     ; (its rows' cache: nothing shown)
@@ -7093,8 +7255,8 @@ st_right:
     inc word [st_t3]
     jmp short .l
 .x:
-    call st_lrq                 ; (19.18.13) the rule over the panel
-    jc .x1
+    call st_llr                 ; (19.18.13) the rule over the panel, in
+    jc .x1                      ; the gap's row
     mov bl, al
     jmp st_prulen
 .x1:
@@ -7183,8 +7345,8 @@ st_pgw:
 
 st_nbr:                         ; -> AX = the right part's text rows
     mov bx, [st_ly]
-    mov ax, [bx + LT_DY]
-    sub ax, 8
+    mov ax, [bx + LT_RY1]
+    sub ax, [bx + LT_Y0]
     mov cl, 3
     shr ax, cl
     ret
@@ -7212,31 +7374,8 @@ st_prow:
     cmp al, 2
     je .x
     push ax
-    mov ax, [st_t3]
-    mov cl, 3
-    shl ax, cl
-    add ax, 8
-    mov [st_ry], ax
-    call st_nbr
-    dec ax
-    cmp ax, [st_t3]
-    je .r7
-    call st_lrq                 ; (19.18.13) the list's last row over the
-    jc .pp                      ; panel's rule
-    dec ax
-    cmp ax, [st_t3]
-    je .r7
-    jmp short .h
-.pp:
-    cmp byte [st_pg], PG_PARTS
-    jne .h
-    mov al, [st_nsl]
-    dec ax
-    cmp al, [st_t3]
-    jne .h
-.r7:
-    mov word [st_th], 7
-.h:
+    call st_rowy                ; (19.14.5: no row over a rule - each rule
+    mov [st_ry], ax             ; a row of its own)
     pop ax
     or al, al
     jnz .bar
@@ -7381,8 +7520,10 @@ st_bar:
 ; st_prule - PARTS' hairline under the slots (row 7 of the last slot's)
 st_prule:
     mov bl, [st_nsl]
-st_prulen:                      ; (BL rows: the market's and OUTFIT's list)
-    mov si, [st_ly]
+st_prulen:                      ; (BL: the GAP row - the market's and
+    mov si, [st_ly]             ; OUTFIT's list's last + 1, PARTS' slots'
+    cmp word [si + LT_LG], 0    ; - the rule across its middle, 19.14.5;
+    je .x                       ; none without a gap)
     mov ax, [si + LT_RX]
     add ax, 8
     mov cx, [si + LT_RX]
@@ -7391,10 +7532,43 @@ st_prulen:                      ; (BL rows: the market's and OUTFIT's list)
     shl bx, 1
     shl bx, 1
     shl bx, 1
-    add bx, 7
+    add bx, [si + LT_Y0]
+    add bx, 3
     mov dx, 1
     mov byte [st_role], R_FRM
     jmp st_span
+.x:
+    ret
+
+; st_rowy - [st_t3], a right part's row -> AX = its y (19.14.5)
+st_rowy:
+    mov ax, [st_t3]
+st_rowya:
+    mov cl, 3
+    shl ax, cl
+    mov bx, [st_ly]
+    add ax, [bx + LT_Y0]
+    ret
+
+; st_llr -> AX = the LIST's rows over the detail panel (the panel's first
+; row less the gap: 19.14.5)
+st_llr:
+    call st_lrq
+    pushf
+    push bx
+    mov bx, [st_ly]
+    sub ax, [bx + LT_LG]
+    pop bx
+    popf
+    ret
+
+; st_lgap - CF=0: [st_t3] (under the panel's first row) is the list's GAP
+st_lgap:
+    push ax
+    call st_llr
+    cmp [st_t3], ax
+    pop ax
+    ret
 
 ; st_lput - st_db at the row's first cell; st_rput - DS:SI at its last
 st_lput:
@@ -7574,6 +7748,20 @@ st_ppline:
     jae .p
     jmp st_slline
 .p:
+    mov bx, [st_ly]             ; (19.14.5: the gap under the slots, the
+    cmp word [bx + LT_LG], 0    ; rule's row; the pane a row down)
+    je .q
+    cmp al, [st_nsl]
+    jne .g
+    xor al, al
+    ret
+.g:
+    push word [st_t3]
+    dec word [st_t3]
+    call st_pane
+    pop word [st_t3]
+    ret
+.q:
     jmp st_pane
 
 ; st_ppart - a fitted part's line: DX its effect (0 MASS, 1 PLANT, 2
@@ -7714,7 +7902,9 @@ st_outl:
     mov [st_bh], ax
     mov ax, [st_t5]
     sub ax, [st_t6]
-    add ax, 24
+    mov bx, [st_ly]
+    add ax, [bx + LT_Y0]        ; (two rows under the text's first)
+    add ax, 16
     mov [st_by], ax
     mov bx, [st_ly]
     mov ax, [bx + LT_RX]
@@ -8016,19 +8206,17 @@ st_grid:
     add cx, [bx + LT_RW]
     mov [st_rx1], cx
     add ax, 3                   ; (the gutter's: st_rules)
-    mov bx, 8
     mov si, [st_ly]
+    mov bx, [si + LT_Y0]
     mov dx, [si + LT_AY]
     sub dx, bx
-    mov dl, dl
     mov byte [st_role], R_BG
     call st_span                ; above the area
     mov si, [st_ly]
     mov bx, [si + LT_AY]
     add bx, [si + LT_AH]
     mov dx, [si + LT_RY1]
-    sub dx, bx
-    dec dx                      ; (the rule over the detail line's row)
+    sub dx, bx                  ; (to the rows' end: 19.14.5)
     mov ax, [si + LT_RX]
     add ax, 3
     mov cx, [st_rx1]
@@ -9920,8 +10108,8 @@ st_s_trn:   db 'TRN', 0
 st_s_run:   db 'RUN', 0
 st_s_jumps: db 'JUMPS', 0
 st_s_kills: db 'KILLS', 0
+st_s_crnw:  db 'CR>NEW', 0
 st_s_cr:    db 'CR', 0
-st_s_new:   db 'NEW', 0
 st_s_hull:  db 'HULL', 0
 st_s_tabs:  db ' HOLD  SHIP  PARTS', 0
 st_s_stn:   db ' STATION', 0
@@ -10400,7 +10588,10 @@ st_xw       equ st_xc + 2       ;   covers on CGA (one page: 57 rows of the
 st_xh       equ st_xw + 2       ;   right part's 24 columns, 2 bytes each)
 st_xb       equ st_xh + 2
 st_cpop     equ st_xb + 2
-ST_PSVSZ    equ 57 * 24 * 2
+ST_PSVSZ    equ 58 * 24 * 2     ; (19.14.5: 58 rows, the detail's rule kept)
 st_psv      equ st_cpop + STN_PANR * 41 * 2
-ST_BSS      equ st_psv + ST_PSVSZ - rr_image_end
+st_sh1      equ st_psv + ST_PSVSZ ; db 1: a run's glyphs a pixel right (st_gsh)
+st_gsb      equ st_sh1 + 1      ; 8: that glyph
+st_sofs     equ st_gsb + 8      ; db OUTFIT's slots' window (19.14.5)
+ST_BSS      equ st_sofs + 1 - rr_image_end
     RR_MODULE_END ST_BSS

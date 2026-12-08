@@ -2026,8 +2026,9 @@ def run_choices(why, rec):
 
 VIEW_TEXT = {'lo': dict(panel=8, title=32, detail=24),
              'herc': dict(panel=14, title=56, detail=42)}
-PANEL_LINES = {'lo': 15, 'herc': 25}    # the panel's text rows (the view's
-                        # rows under the title: 128 / 8 - 1, 208 / 8 - 1)
+PANEL_LINES = {'lo': 14, 'herc': 24}    # the panel's text rows (REGULUS-SPEC
+                        # 19.14.5: from y 11 / 14 under the title's rule, a
+                        # blank row over the view's foot)
 # THE PAGES (REGULUS-SPEC 19.13.1; Wave H7: rrstnpg.inc, NORMATIVE for the
 # rows): the TUTORIAL (TUTOR, its PAGE entries) and the BACKSTORY talk (STORY,
 # TALK id = background << 4 | step) in the whole view - row 0 ' ' and the
@@ -3056,7 +3057,10 @@ def inv_first(mask):
     return next(i for i in range(CELLS) if mask >> i & 1)
 
 
-BODY_ROWS = {'lo': 14, 'herc': 24}     # the right part's text rows (y 8 to the detail line)
+BODY_ROWS = {'lo': 13, 'herc': 22}     # the right part's text rows (19.14.5: y 11 / 14
+                                        # to the detail line's rule, a blank row each side)
+LIST_GAP = 1                            # (19.14.5) a blank row between a list and the
+                                        # detail panel (PARTS' slots and pane too): the rule's
 
 
 def body_w(form):
@@ -3222,7 +3226,7 @@ def parts_page(v, form='lo', cur=0):
     mounts and utilities by name, the upgrades), the cursor's label
     inverted, then the PANE for the cursor's slot - in flight READ-ONLY."""
     sls = slot_list(v)
-    L = [slot_row(v, x, form) for x in sls] + slot_pane(v, sls[cur], form)
+    L = [slot_row(v, x, form) for x in sls] + [''] * LIST_GAP + slot_pane(v, sls[cur], form)
     L += [''] * (BODY_ROWS[form] - len(L))
     return [t[:body_w(form)].ljust(body_w(form)) for t in L[:BODY_ROWS[form]]]
 
@@ -3898,8 +3902,8 @@ def stn_panel(v, st, sel, form='lo', cell=None):
         L.append(_line(name, '', 'L', w, inv=-2 if k == sel else -1,
                        grey=not stn_entry(v, st, k)[0]))
     new = stn_entry(v, st, sel, cell)[2]
-    L += [_line('CR', '', 'L', w), _line('', '%d' % v['credits'], w=w),
-          _line('NEW', '', 'L', w), _line('', '' if new is None else '%d' % new, w=w),
+    L += [_line('CR>NEW', '', 'L', w), _line('', '%d' % v['credits'], w=w),
+          _line('', '' if new is None else '%d' % new, w=w),
           _line('HULL', '%d' % sh['hull'], w=w),
           _line('JMP', '%d' % sh['jfuel'], w=w),
           _line('SUB', '%d' % sh['sfuel'], w=w)]
@@ -4363,8 +4367,14 @@ def outfit_page(v, st, form='lo', cur=0, fcur=None):
     sl = sls[cur]
     LR = LIST_ROWS[form]                # (19.18.13) the list over the panel:
     if fcur is None:                    # the slots; in the form, the cursor's
-        out = [(slot_row(v, x, form), (0, 7) if k == cur else None) for k, x in enumerate(sls)]
-        F = []                          # slot and its form under it
+        so = max(0, cur - (LR - 1))     # (19.14.5: the slots' window)
+        out = []                        # slot and its form under it
+        for r, k in enumerate(range(so, min(len(sls), so + LR))):
+            t = slot_row(v, sls[k], form)
+            if t[-1:] == ' ' and ((r == 0 and so > 0) or (r == LR - 1 and k + 1 < len(sls))):
+                t = t[:-1] + '+'
+            out.append((t, (0, 7) if k == cur else None))
+        F = []
     else:
         out = [(slot_row(v, sl, form), (0, 7))]
         F = outfit_rows(v, st, sl)
@@ -4397,10 +4407,12 @@ def outfit_page(v, st, form='lo', cur=0, fcur=None):
             tag = ''.join(UP_LABEL[u >> 4] + '%d' % (u & 3) for u in _inst_ups(v, it)
                           if u and 0 < u >> 4 < 13)
             t = _lr(' %-10s%s' % (x['name'], tag), '%d' % fit_fee(v, st, it), w)
+        if kind not in (O_HEADUP, O_HEADFIT, O_NONE):
+            t = list_more(t, len(out), o + i, o, len(F), LR)
         if mark:
             t = '>' + t[1:]
         out.append((t, (1, 11) if mark else None))
-    out += [('', None)] * (LR - len(out))
+    out += [('', None)] * (LR + LIST_GAP - len(out))
     out += [(t, None) for t in outfit_panel(v, st, form, cur, fcur)[1]]
     return [(t[:w].ljust(w), inv) for t, inv in out]
 
@@ -4500,8 +4512,9 @@ def market_page(v, st, form='lo', cur=0):
     o = max(0, cur - (R - 1))           # scrolled so the cursor's row shows)
     for k, it in enumerate(st['stock'][o:o + R], o):
         t = _lr(' %s' % ITEMS[it]['name'], '%d' % item_price(st, it), w)
+        t = list_more(t, len(out), k, o, len(st['stock']), LIST_ROWS[form])
         out.append((('>' + t[1:]) if k == cur else t, (1, 11) if k == cur else None))
-    out += [('', None)] * (LIST_ROWS[form] - len(out))
+    out += [('', None)] * (LIST_ROWS[form] + LIST_GAP - len(out))
     out += [(t, None) for t in market_panel(v, st, form, cur)[1]]
     return [(t[:w].ljust(w), inv) for t, inv in out]
 
@@ -4527,7 +4540,17 @@ MKT_FOOT = 'ENTER:BUY ESC:MENU'
 # ---------------------------------------------------------------------------
 
 PANEL_ROWS = 7
-LIST_ROWS = {f: BODY_ROWS[f] - PANEL_ROWS for f in BODY_ROWS}     # 7 / 17
+LIST_ROWS = {f: BODY_ROWS[f] - PANEL_ROWS - LIST_GAP for f in BODY_ROWS}     # 5 / 14
+
+
+def list_more(t, row, i, o, n, R):
+    """(19.14.5) A list's row `row` of R (the first a header's, row 0) for
+    entry i of n, its window from o: '+' in its blank first cell where the
+    list goes on past it - the window's first row with entries above, its
+    last with entries below (STN's st_more)."""
+    if t[:1] == ' ' and ((row == 1 and o > 0) or (row == R - 1 and i + 1 < n)):
+        return '+' + t[1:]
+    return t
 ICON_CELLS = 3          # the icon's 16 pixels and a cell before the name
 FX_WORDS = {(False, FX_HEAT): 'OVERHEATS', (False, FX_DRAW): 'CHARGED SHOT',
             (False, FX_ARC): 'AIMS ITSELF', (False, FX_NOVA): 'HITS ALL AROUND',

@@ -19094,6 +19094,81 @@ The owner: *"Underlines did not seem to help a ton, they don't read
 great"* - taken out the same day, the bytes recovered. On Hercules a
 label and a value are still drawn alike.
 
+#### 19.14.5 Breathing room on the station's screens (the owner, 2026-12-08)
+
+*"Breathing room first: rules/frames get their own pixel row with at
+least 1 blank row between them and any glyph, and the left frame gets a
+blank column before the first glyph column."* The HOLD's and the
+STATION's screens drew every rule in a text row's blank eighth row - the
+tab strip's under the title, the one over the detail line, the one
+between a list and its detail panel (19.18.13), PARTS' under the slots -
+so each rule had glyphs on the row above it, and the title's glyphs
+started on the view's frame. Now each rule is a row of its own with a
+blank row (at least) either side, and the text grid moves under it. The
+layout's new fields (`st_lylo`, `st_lyh`, view pixels; 320 x 200 / 720 x
+348):
+
+| | 320-wide (CGA, EGA, VGA) | Hercules |
+|---|---|---|
+| title row `LT_TY` (a blank row over it) | 1 | 2 |
+| title's rule `LT_TR` | 9 | 11 |
+| text rows from `LT_Y0` (panel and right part) | 11 | 14 |
+| panel lines `LT_PN` | 14 (was 15) | 24 (was 25) |
+| right part's rows (`LT_RY1`: to 115 / 190) | 13 (was 14) | 22 (was 24) |
+| the grid area `LT_AY` | 11 (its 104 rows: 11..114) | 24 |
+| the detail line's rule `LT_DR`, the line `LT_DY` | 116, 118 | 192, 196 |
+| the gutter `LT_G0`, height `LT_GH` (rule to rule) | 9, 108 | 11, 182 |
+
+**The panel's lines are a pixel in** from the view's left frame: the
+panel's runs put each glyph a pixel right (`st_gsh`, `st_sh1`: the
+font's eighth column is blank, so nothing is lost), its last column at
+x 63, two blank columns before the gutter at 66.
+
+**Nothing is dropped; what gives:** on the 320-wide cards fifteen panel
+lines do not fit under a title with a blank row above it (15 x 8 - 1 +
+the title's 8 + two blank rows = 129 of 128 rows), so the station's
+panel's `CR` and `NEW` share one label line, **`CR>NEW`**, with the bank
+and the bank after the choice under it (`ST_PNEW` = 10). The HOLD's panel
+had three blank lines. The right part gives up a row, and a LIST gives
+up the rest: a list and the detail panel (19.18.13) have a GAP row
+between them (`LT_LG`, `rrship.LIST_GAP`) with the rule across its middle
+(y + 3), so `LIST_ROWS` is **5** on the 320-wide cards (was 7) and 14 on
+Hercules (17); PARTS' pane starts a row under its slots for the same
+rule. Every list that can now pass its rows SCROLLS and SAYS SO: BUY's
+stock and OUTFIT's form already scrolled; **OUTFIT's slots** (six on a
+two-utility class) now do too (`st_sofs`, the cursor's slot at the
+window's last row at most; a slot move redraws every row through its
+cache), and a list's row carries **`+`** in its first (blank) cell when
+the list goes on past it - the window's first row with entries above,
+its last with entries below (`st_more`, `rrship.list_more`; a slot row,
+whose first cell is its label, in its last cell, `st_smore`). The SHIP
+tab's picture has a row less (`(rows - 6) x 8`: 56 pixel rows, 128 on Hercules). The
+detail panel keeps its seven lines; the popup (19.18.14) keeps its rows
+and its buffer grows a row (58 x 24 x 2). The pages (19.13.1) are the
+whole view as before (`LT_VH`).
+
+`rrship` is NORMATIVE for every line (`PANEL_LINES`, `BODY_ROWS`,
+`LIST_GAP`, `stn_panel`, `market_page`, `outfit_page`, `parts_page`);
+`t_regulus_stn` compares the guest's caches with it, line for line.
+The blank rows round the rules are painted once at the open from a
+list a layout (`LT_BK`, `st_bklo`/`st_bkh`): a page (the talk, the
+tutorial) may have been there, and nothing else writes them. STN +484
+bytes of image (the strips' lists 128, the layouts' new fields, `st_gsh`,
+`st_more`/`st_smore`, the gap's row and the slots' window), +59 of bss
+(the popup's row, `st_sh1`, `st_gsb`, `st_sofs`): 49,145 of its 48 KB
+slot. **The talk's page is not moved**: its name sits on row 0, against
+the view's top edge - a blank row over it is a row of every talk's
+pages (rrtalk's `TOP`, the pagination), left for the owner's choice of
+station layout.
+
+**Built as OPTION A, with an option B beside it (the owner: "show me
+options").** B is the same code with the layouts' data and two
+`rrship` constants changed (`LIST_GAP` 0, Hercules' `BODY_ROWS` 23): NO
+rules but the gutter - the title's rule and the detail line's go, the
+blank rows stay (320-wide: text from y 9, the detail line at 120; a
+list keeps **6** rows over the panel, so OUTFIT's six slots fit without
+scrolling; Hercules: text from 12, 23 rows, a list 16).
+
 ### 19.15 Currency and names
 
 **CROWNS** are the currency OUTSIDE a run (the owner: "Crowns is perfect,
