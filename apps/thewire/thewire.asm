@@ -216,12 +216,14 @@ WR_LNH      equ 10              ; a description line's pitch: an 8-row face
                                 ; and two of air, which is what gets five of
                                 ; them under the buttons on a VGA
 WR_STATN    equ 48              ; the status cell: 48 cells of 8 = the 384
-WR_STATB    equ 58              ; ...and wr_sline's BYTES, which are more:
+WR_STATB    equ 62              ; ...and wr_sline's BYTES, which are more:
                                 ; wr_statbuild COMPOSES and only then pads or
                                 ; cuts to WR_STATN, and its longest
                                 ; composition is 57 and a NUL - `Adding `, an
                                 ; 18-cell title, `255 of 255 files`, then
-                                ; ` 1024K of 1024K` (SPEC.md 92.15.3). At 49 a
+                                ; ` 1024K of 1024K` (SPEC.md 92.15.3) - and 61
+                                ; since a big catalog's archive may count to
+                                ; ` 16384K of 16384K` (92.16.3). At 49 a
                                 ; long title on a big transfer ran into
                                 ; wr_omsg, the very string being shown, and
                                 ; the next repaint read its own tail back as
@@ -264,6 +266,11 @@ WS_FAIL     equ 8
 WK_CAT      equ 0
 WK_PIC      equ 1
 WK_FILE     equ 2
+WK_IDX      equ 4               ; the INDEX, /wire/wire.idx, and...
+WK_XCAT     equ 5               ; ...one of the catalogs it lists (92.16).
+                                ; Both are claimed at the header pause from
+                                ; Content-Length, and the ORDER IS LOAD-
+                                ; BEARING: `kind >= WK_IDX` is both of them
 WK_ARC      equ 3               ; an ARCHIVE (92.13): one stream, a folder
                                 ; tree, and the FIRST body this package reads
                                 ; that may be over 64KB - which is why
@@ -934,8 +941,14 @@ wr_ddet:
     jmp short .btns
 
 .rec:
+    cmp byte [wr_sel], 0xFF
+    jne .prog
+    call wr_dtitle                      ; --- a HEADING: its title and its
+    jmp short .desc                     ; description, and no facts (92.16.4)
+.prog:
     call wr_dpic                        ; --- the picture, when the pane can
     call wr_dinfo                       ; hold one, then the facts, then the
+.desc:
     call wr_ddesc                       ; five pre-wrapped lines
 .btns:
     call wr_dbtns
@@ -1063,15 +1076,7 @@ wr_dpic:
 ; -----------------------------------------------------------------------------
 wr_dinfo:
     call wr_sv                          ; AX..DI and ES, given back by the ret
-    call wr_selrec
-    mov di, wr_line                     ; --- the title
-    push si
-    add si, WC_TITLE
-    mov cx, 24
-    call wr_sputn
-    pop si
-    call wr_dlinep
-
+    call wr_dtitle
     mov di, wr_line                     ; --- '8088/8086     15K'
     mov bl, [es:si+WC_TIER]
     and bl, 3
@@ -1110,6 +1115,18 @@ wr_dinfo:
     call wr_dlinep
 .out:
     ret
+
+; --- wr_dtitle - the selected row's title at the pen; out ES:SI = the row ---
+; CX and DI are spent; a heading's detail pane is this and its description
+wr_dtitle:
+    call wr_selrec
+    mov di, wr_line
+    push si
+    add si, WC_TITLE
+    mov cx, 24
+    call wr_sputn
+    pop si
+    ; ...falls into wr_dlinep
 
 ; --- wr_dlinep - end wr_line at DI, draw it at the pen, and move the pen down -
 ; One of wr_dinfo's three lines; SI is preserved, which is the record there.
@@ -1346,10 +1363,17 @@ wr_statbuild:                           ; (no BX: nothing below touches it,
     je .none
     mov si, wr_s_avail
     call wr_sput
-    mov ax, [wr_n]
+    xor ax, ax                          ; EVERY LISTED CATALOG'S records
+    mov si, wr_cn                       ; (92.16.4), and the index's entries
+    mov cx, WR_IDX                      ; are not programs
+.sum:
+    add ax, [si]
+    inc si
+    inc si
+    loop .sum
     call wr_snum
     mov si, wr_s_progs
-    cmp word [wr_n], 1
+    cmp ax, 1
     jne .plural
     mov si, wr_s_prog1
 .plural:
@@ -1490,21 +1514,39 @@ wr_kfig:                                ; (no BX, for wr_statbuild's reason)
 ; THE CATALOG
 ; =============================================================================
 
-; --- wr_recs - ES:SI = record AX's base --------------------------------------
-; in:  AX = a record index below [wr_n]; out ES:SI, AX preserved
-; WIRE_CATMAX bounds [wr_n] at 63, so WIRE_HDR + WIRE_REC*i cannot leave 16
-; bits - which is the reason that ceiling is a reader's rule and not only the
-; claim's size (SPEC.md 92.2).
+; --- wr_recs - ES:SI = row AX's base ----------------------------------------
+; in:  AX = an id, catalog << 8 | record; out ES:SI, AX preserved
+; A record is WIRE_HDR + WIRE_REC*r in its own slot's claim; record 0xFF is
+; catalog c's HEADING, which is index entry c-1 - laid out on a record's
+; offsets (SPEC.md 92.16.2), so every painter reads it as one. WIRE_CATMAX
+; bounds catalog.bin at 63 records and WIRE_XCATMAX an extra catalog at 127,
+; so the offset cannot leave 16 bits - which is the reason those ceilings are
+; a reader's rule and not only a claim's size (SPEC.md 92.2).
 wr_recs:
     push ax
-    push cx
-    mov es, [wr_catseg]
-    mov cl, 8
-    shl ax, cl
-    add ax, WIRE_HDR
+    push bx
+    mov bl, ah
+    mov bh, 0
+    shl bx, 1
+    cmp al, 0xFF
+    jne .r
+    mov bl, 2 * WR_IDX                  ; a heading: the index, entry c-1
+    mov al, ah
+    dec ax
+.r:
+    mov ah, al
+    mov al, WIRE_HDR
     mov si, ax
-    pop cx
+    mov es, [wr_cseg + bx]
+    pop bx
     pop ax
+    ret
+
+; --- wr_slot - BX = 2 * [wr_xcur], the slot's word offset --------------------
+wr_slot:
+    mov bl, [wr_xcur]
+    mov bh, 0
+    shl bx, 1
     ret
 
 ; --- wr_selrec - ES:SI = the SELECTED record's base --------------------------
@@ -1520,11 +1562,15 @@ wr_selrec:
     ret
 
 ; --- wr_walk - THE ONE SCAN behind wr_nth, wr_count and wr_vispos ------------
-; in:  DI = stop at this VISIBLE index, DX = stop at this RECORD; 0xFFFF in
+; in:  DI = stop at this VISIBLE index, DX = stop at this ID; 0xFFFF in
 ;      either is "never"
-; out: CF = 0 stopped: BX = the record, CX = its visible index
-;      CF = 1 ran off the end: CX = how many records the filter shows
+; out: CF = 0 stopped: BX = the id, CX = its visible index
+;      CF = 1 ran off the end: CX = how many rows the filter shows
 ;      AX, SI, ES preserved; BX and CX are the answer
+;
+; THE LIST'S ORDER (SPEC.md 92.16.4): each extra catalog's HEADING and, once
+; it is open, its records, then catalog.bin's records - headings first so
+; every catalog is on the first screen. A heading is never filtered.
 ;
 ; A LINEAR SCAN AND NOT AN INDEX ARRAY, deliberately: 63 records is 63 byte
 ; compares, twelve rows of that is 756, and the array it replaces would be 255
@@ -1533,40 +1579,70 @@ wr_selrec:
 ;
 ; The filter: 0 is All, and filter f shows tier <= f-1 - that is, a record is
 ; HIDDEN when its tier is >= f. The tier byte is walked by pointer, 256 bytes
-; a record, rather than re-derived through wr_recs per record; WIRE_CATMAX
-; bounds [wr_n] at 63, so the pointer cannot leave the claim's 16 bits.
+; a record, rather than re-derived through wr_recs per record.
 wr_walk:
     push ax
     push si
     push es
-    mov es, [wr_catseg]
-    mov si, WIRE_HDR + WC_TIER
     mov ah, [wr_filter]
-    xor bx, bx
     xor cx, cx
-.l:
-    cmp bx, [wr_n]
-    jae .end
-    or ah, ah
-    jz .shown
-    cmp [es:si], ah
-    jae .next                           ; tier >= filter: the filter hides it
-.shown:
-    cmp bx, dx                          ; `je` on an equal compare leaves CF = 0,
-    je .out                             ; which is the answer
-    cmp cx, di
-    je .out
-    inc cx
-.next:
-    inc bx
-    add si, WIRE_REC
-    jmp short .l
-.end:
-    stc
+    mov bh, 1                           ; BH = the catalog
+.ext:
+    cmp bh, [wr_xn]
+    ja .base
+    call .one
+    jnc .out
+    inc bh
+    jmp short .ext
+.base:
+    mov bh, 0                           ; ...and catalog.bin last
+    call .one
 .out:
     pop es
     pop si
     pop ax
+    ret
+.one:                                   ; catalog BH: CF = 0 stopped
+    mov bl, 0xFF
+    or bh, bh
+    jz .recs
+    call .vis                           ; its heading
+    jnc .ret
+.recs:
+    push bx
+    mov bl, bh
+    mov bh, 0
+    shl bx, 1
+    mov es, [wr_cseg + bx]
+    mov al, [wr_cn + bx]                ; <= 127 (WIRE_XCATMAX)
+    pop bx
+    mov bl, 0
+    mov si, WIRE_HDR + WC_TIER
+.rl:
+    cmp bl, al
+    jae .rend
+    or ah, ah
+    jz .sh
+    cmp [es:si], ah
+    jae .nx                             ; tier >= filter: the filter hides it
+.sh:
+    call .vis
+    jnc .ret
+.nx:
+    inc bl
+    add si, WIRE_REC
+    jmp short .rl
+.rend:
+    stc
+.ret:
+    ret
+.vis:                                   ; row BX is shown: CF = 0 it is the one
+    cmp bx, dx                          ; `je` on an equal compare leaves CF = 0,
+    je .ret                             ; which is the answer
+    cmp cx, di
+    je .ret
+    inc cx
+    stc
     ret
 
 ; --- wr_nth - the AXth record the filter shows -------------------------------
@@ -1613,9 +1689,15 @@ wr_wpop:                                ; the three share ONE epilogue: `pop`
     ret
 
 ; -----------------------------------------------------------------------------
-; wr_catck - is what arrived a catalog? (SPEC.md 92.2)
-; in:  the claim is [wr_catseg], [wr_catlen] bytes of it filled
-; out: CF = 1 refused, and NOTHING was stored: [wr_n] stays 0
+; wr_catck - is what arrived a catalog? (SPEC.md 92.2) Or the index? (92.16)
+; in:  [wr_xcur] = the slot, whose claim holds [wr_catlen] bytes
+; out: CF = 1 refused, and NOTHING was stored: the slot's count stays 0
+;
+; ONE CHECK FOR THREE FILES. The index is a catalog's header with 'WIDX' and
+; at most WIDX_NMAX entries, and nothing of an entry is trusted that a
+; painter reads through a hostile-safe copy, so it stops at the header; an
+; extra catalog is catalog.bin's format with its own WIRE_*MAX (wr_arcmaxh);
+; only catalog.bin's date is the About card's.
 ;
 ; EVERY FIELD, BEFORE ONE BYTE IS DRAWN. A refusal is an ordinary path: the
 ; window stays usable and the status cell says `Catalog not understood`, which
@@ -1625,15 +1707,23 @@ wr_wpop:                                ; the three share ONE epilogue: `pop`
 wr_catck:
     call wr_sv                          ; AX..DI and ES, given back by the ret
     push bp
-    mov es, [wr_catseg]
+    call wr_slot
+    mov es, [wr_cseg + bx]
     mov ax, [wr_catlen]
     cmp ax, WIRE_HDR
     jb .no
-    cmp ax, WIRE_CATMAX
-    ja .no
-    cmp word [es:WC_MAGIC], 'WI'        ; 'WIRE', as two words
+    cmp ax, WIRE_XCATMAX                ; catalog.bin's claim is WIRE_CATMAX
+    ja .no                              ; and the transfer stops there
+    mov ax, 'RE'
+    mov dx, WIRE_NMAX
+    cmp bl, 2 * WR_IDX
+    jne .mag
+    mov ax, 'DX'                        ; the index
+    mov dx, WIDX_NMAX
+.mag:
+    cmp word [es:WC_MAGIC], 'WI'        ; 'WIRE' or 'WIDX', as two words
     jne .no
-    cmp word [es:WC_MAGIC+2], 'RE'
+    cmp [es:WC_MAGIC+2], ax
     jne .no
     cmp word [es:WC_VER], ((WIRE_REC / 16) << 8) | WIRE_VER
     jne .no                             ; the version AND the record size, one
@@ -1646,7 +1736,7 @@ wr_catck:
     mov cx, [es:WC_N]
     or cx, cx
     jz .no
-    cmp cx, WIRE_NMAX
+    cmp cx, dx
     ja .no
     xor ax, ax                          ; the record array must END inside the
     mov ah, cl                          ; file: N * 256, and N <= 255 (so CH is
@@ -1670,7 +1760,12 @@ wr_catck:
     cmp ax, [wr_catlen]
     ja .no
 .sok:
-    mov [wr_n], cx                      ; ...and only now is it a catalog
+    call wr_slot
+    mov [wr_cn + bx], cx                ; ...and only now is it a catalog
+    cmp bl, 2 * WR_IDX
+    je .yes                             ; the index: its entries are headings
+    or bl, bl
+    jnz .nodate                         ; only catalog.bin dates the card
     mov si, WC_DATE                     ; the About card names WHICH catalog
     mov di, wr_abdate + WR_ABDATEO      ; is on the glass rather than which
     mov cx, 8                           ; build is under it
@@ -1684,10 +1779,14 @@ wr_catck:
     inc di
     loop .date
 .nodate:
-    mov cx, [wr_n]
+    mov al, [wr_xcur]
+    call wr_arcmaxh
+    xchg ax, dx                         ; DX = this catalog's archive bound
+    mov cx, [wr_cn + bx]
     xor bx, bx                          ; --- every record's own fields
 .rec:
-    mov ax, bx
+    mov al, bl
+    mov ah, [wr_xcur]
     call wr_recs                        ; (CX kept)
     test byte [es:si+WC_FLAGS], WF_ARC
     jnz .arcrec                         ; an ARCHIVE is bounded differently and
@@ -1719,10 +1818,12 @@ wr_catck:
 .nextrec:
     inc bx
     loop .rec
+.yes:
     clc
     jmp short .out
 .no:
-    mov word [wr_n], 0
+    call wr_slot
+    mov word [wr_cn + bx], 0
     stc
 .out:
     pop bp
@@ -1747,8 +1848,8 @@ wr_catck:
     cmp byte [es:si+WC_NSIDE], 0
     jne .no
     mov ax, [es:si+WC_SIZE+2]
-    cmp ax, WIRE_ARCMAX >> 16
-    jae .no                             ; ...and WIRE_ARCMAX is the first size
+    cmp ax, dx
+    jae .no                             ; ...and WIRE_*MAX is the first size
     or ax, [es:si+WC_SIZE]              ; refused, so one compare does it
     jz .no                              ; a dword zero is no file at all
     mov ax, [es:si+WC_TOTAL]
@@ -1761,7 +1862,12 @@ wr_side:
     push ax
     push cx
     push dx
-    mov es, [wr_catseg]
+    push bx
+    mov bl, [wr_sel+1]                  ; THE TABLE OF THE CATALOG THE RECORD
+    mov bh, 0                           ; CAME FROM: WC_SIDE0 indexes its own
+    shl bx, 1                           ; file's (SPEC.md 92.16.3)
+    mov es, [wr_cseg + bx]
+    pop bx
     mov cx, WIRE_SC
     mul cx                              ; AX = index * 16; the table is at most
     add ax, [es:WC_SCOFF]               ; WIRE_CATMAX along, so DX is 0 by
@@ -1769,6 +1875,28 @@ wr_side:
     pop dx
     pop cx
     pop ax
+    ret
+
+; --- wr_arcmaxh - AL = a slot: AX = its archive bound, WIRE_*MAX >> 16 ------
+; WIRE_BIGMAX when its index entry carries WXC_BIG, WIRE_ARCMAX otherwise -
+; and always for catalog.bin, which every old reader reads (92.16.1). An
+; extra catalog's slot is only ever filled with the index here
+wr_arcmaxh:
+    push bx
+    push es
+    mov bh, al
+    mov ax, WIRE_ARCMAX >> 16
+    or bh, bh
+    jz .out
+    dec bh
+    mov bl, WIRE_HDR + WX_CAPS          ; index entry c-1's caps byte
+    mov es, [wr_cseg + 2 * WR_IDX]
+    test byte [es:bx], WXC_BIG
+    jz .out
+    mov ax, WIRE_BIGMAX >> 16
+.out:
+    pop es
+    pop bx
     ret
 
 ; =============================================================================
@@ -1805,8 +1933,8 @@ wr_may:
     jne .busy                           ; a chain between transfers is busy too
     cmp word [wr_n], 0
     je .nocat
-    cmp word [wr_sel], 0xFFFF
-    je .nosel
+    cmp byte [wr_sel], 0xFF             ; nothing, OR A HEADING: a catalog is
+    je .nosel                           ; not a program (SPEC.md 92.16.4)
     call wr_selrec
     mov ax, [es:si+WC_PKGFMT]           ; --- IS IT FOR THIS os8088 AT ALL?
     cmp ah, WIRE_LEVEL                  ; (SPEC.md 92.2) AH = the oldest Wire
@@ -2349,13 +2477,16 @@ wr_oncmd:
 ; pass stores nothing.
 ; -----------------------------------------------------------------------------
 wr_onclose:
-    push ax
-    inc byte [wr_gen]
-    mov byte [wr_state], WS_IDLE
-    call wr_hclose
-    pop ax
+    call wr_halt
     clc
     ret
+
+; --- wr_halt - whatever is in flight stops here, and its socket goes back ---
+; The generation first, so a pass inside a driver call stores nothing after
+wr_halt:
+    inc byte [wr_gen]
+    mov byte [wr_state], WS_IDLE
+    jmp wr_hclose
 
 ; --- wr_about - the WC_ABOUT handler (SPEC.md 12.2, 20.5.1) -----------
 wr_about:
@@ -2679,18 +2810,40 @@ wr_fetchnext:
 wr_abandon:
     push ax
     call wr_opend                       ; an archive's one bar (wr_arcbase)
-    cmp byte [wr_state], WS_PAUSE       ; **A PAUSED WORKER IS STILL IN FLIGHT**
-    jne .st                             ; and the predicate reads that as a
-    inc byte [wr_gen]                   ; range: an archive abandoned at an
-    call wr_hclose                      ; entry boundary would otherwise leave
-    mov byte [wr_state], WS_FAIL        ; both buttons greyed with `A transfer
-.st:                                    ; is already running` for the life of
-                                        ; the window, and the socket held with
-                                        ; them
+    call wr_unpause
     mov byte [wr_job], WJ_NONE
     call wr_freefile
     call wr_dend
     pop ax
+    ret
+
+; --- wr_unpause - a worker parked in WS_PAUSE is stopped, socket and all ----
+; **A PAUSED WORKER IS STILL IN FLIGHT** and the predicate reads that as a
+; range: an archive abandoned at an entry boundary - or a catalog at its
+; header pause (92.16.4) - would otherwise leave both buttons greyed with `A
+; transfer is already running` for the life of the window, and the socket
+; held with them. Every register kept
+wr_unpause:
+    cmp byte [wr_state], WS_PAUSE
+    jne .r
+    inc byte [wr_gen]
+    call wr_hclose
+    mov byte [wr_state], WS_FAIL
+.r:
+    ret
+
+; --- wr_xfree - give slot BX/2's claim back, and its count ------------------
+; in:  BX = 2 * slot. Every register kept
+wr_xfree:
+    push dx
+    xor dx, dx
+    mov [wr_cn + bx], dx
+    xchg dx, [wr_cseg + bx]
+    or dx, dx
+    jz .n
+    call OSAPI_MEM_FREE
+.n:
+    pop dx
     ret
 
 ; --- wr_opend - an archive's OSAPI_FS_OP ends (SPEC.md 12.8.10) -------------
@@ -2736,15 +2889,16 @@ wr_freefile:
     ret
 
 ; -----------------------------------------------------------------------------
-; wr_reloc - THE CATALOG AND THE TRANSFER CLAIM MOVE (SPEC.md 66, NO-PINNING)
+; wr_reloc - THE CATALOGS AND THE TRANSFER CLAIM MOVE (SPEC.md 66, NO-PINNING)
 ; in:  BX = where a claim WAS, DX = where it is; a relocation proc's rules
 ;      (SPEC.md 66.3): no claim, no draw, no file, no yield
 ;
-; THREE WORDS NAME OUR TWO CLAIMS, and they are all of them: [wr_catseg] the
-; catalog, [wr_fseg] the transfer claim, and [wr_dseg], the worker's copy of
-; whichever of the two a transfer is filling (a picture's is our own DS and
-; never matches). Every reader loads its segment from one of these at each
-; use - wr_recs, wr_walk and wr_side on the catalog, wr_take, wr_ostore and
+; TEN WORDS NAME OUR CLAIMS, and they are all of them: the eight catalog
+; slots of [wr_cseg] - catalog.bin, the index's six catalogs and the index
+; itself (SPEC.md 92.16) - [wr_fseg] the transfer claim, and [wr_dseg], the
+; worker's copy of whichever one a transfer is filling (a picture's is our own
+; DS and never matches). Every reader loads its segment from one of these at
+; each use - wr_recs, wr_walk and wr_side on a catalog, wr_take, wr_ostore and
 ; wr_lzb on the destination - and the worker parks only in OSAPI_TASK_ALIVE
 ; at the top of its loop, between two passes that each re-read [wr_dseg]; a
 ; RUNNING worker pins every claim of ours (SPEC.md 66.3.1). What holds a
@@ -2752,9 +2906,14 @@ wr_freefile:
 ; those pin the transfer claim themselves (wr_fpin).
 ; -----------------------------------------------------------------------------
 wr_reloc:
-    mov si, wr_catseg
+    mov si, wr_cseg                     ; EVERY CATALOG SLOT AND THE INDEX
+    mov cx, WR_IDX + 1                  ; (SPEC.md 92.16.4 step 8)...
+.l:
     call .one
-    mov si, wr_fseg
+    inc si
+    inc si
+    loop .l
+    mov si, wr_fseg                     ; ...and the two below
     call .one
     mov si, wr_dseg
 .one:
@@ -2814,7 +2973,16 @@ wr_chaindone:
 ; -----------------------------------------------------------------------------
 wr_refresh:
     call wr_sv                          ; AX..DI and ES, given back by the ret
+    call wr_halt                        ; nothing in flight may land in a claim
+                                        ; given back below
+    mov bx, 2 * WR_IDX                  ; EVERY EXTRA CATALOG AND THE INDEX GO
+.xf:                                    ; (SPEC.md 92.16.4 step 7): the next
+    call wr_xfree                       ; index may list other ones
+    dec bx
+    dec bx
+    jnz .xf
     xor ax, ax
+    mov [wr_xcur], al                   ; catalog.bin's slot, for wr_catck
     mov [wr_job], al                    ; WJ_NONE
     call wr_freefile                    ; (AX kept)
     mov [wr_n], ax
@@ -2878,14 +3046,24 @@ wr_picwant:
     jne .out
     cmp byte [wr_job], WJ_NONE
     jne .out                            ; a chain owns the socket
-    mov al, [wr_state]
-    cmp al, WS_OPEN
+    mov ax, [wr_sel]
+    mov bl, [wr_state]
+    cmp bl, WS_OPEN
     jb .free
-    cmp al, WS_DONE
-    jb .out                             ; in flight: the picture can wait, and
-.free:                                  ; a selection change bumps the
-    cmp word [wr_sel], 0xFFFF           ; generation anyway
-    je .out
+    cmp bl, WS_DONE
+    jae .free
+    cmp al, 0xFF                        ; in flight: the picture can wait - and
+    jne .out                            ; a HEADING supersedes a picture, as
+    cmp byte [wr_kind], WK_PIC          ; the user asked for it, but not a
+    jne .out                            ; catalog: selecting it again retries
+.free:
+    cmp al, 0xFF
+    jne .rec
+    cmp ah, al
+    je .out                             ; nothing selected
+    jmp wr_xopen                        ; A HEADING OPENS ITS CATALOG, and
+                                        ; nothing before this does (92.16.4)
+.rec:
     call wr_selrec
     test byte [es:si+WC_FLAGS], WF_PIC
     jz .out
@@ -2897,6 +3075,63 @@ wr_picwant:
     mov dx, WK_PIC
     call wr_start
 .out:
+    ret
+
+; --- wr_xopen - heading AH was selected: fetch its catalog (SPEC.md 92.16.4) -
+; Reached from wr_picwant by a jump, so its ret is that routine's, and only
+; when nothing but a picture is in flight
+wr_xopen:
+    mov bl, ah
+    mov bh, 0
+    shl bx, 1
+    cmp word [wr_cn + bx], 0
+    jne .out                            ; listed already
+    call wr_selrec                      ; ES:SI = its index entry
+    cmp byte [es:si + WX_LEVEL], WIRE_LEVEL
+    ja .newer
+    mov [wr_xcur], ah
+    xor ax, ax                          ; NO DESTINATION YET: the claim is
+    xor bx, bx                          ; sized from Content-Length at the
+    xor cx, cx                          ; header pause (wr_xclaim)
+    mov dx, WK_XCAT
+    jmp wr_start
+.newer:
+    mov word [wr_msg], wr_r_wire
+    jmp wr_dstat
+.out:
+    ret
+
+; --- wr_xclaim - the WW_HDR pause of the index or an extra catalog ----------
+; in:  the UI task, NO LOCK; [wr_clen] is 1..WIRE_XCATMAX (wr_hdrdone)
+; out: CF = 1 and [wr_msg] said; CF = 0 and the worker is back in WS_BODY
+;
+; THE CLAIM IS THE BODY'S SIZE (92.16.4): the worker may not claim (SPEC.md
+; 20.6 rule 7), so it parked at the end of the headers exactly as an
+; archive parks at the end of its own (92.14), and the destination is
+; written here before WS_BODY lets it go on
+wr_xclaim:
+    call wr_sv                          ; AX..DI and ES, given back by the ret
+    mov ax, [wr_clen]
+    add ax, 15                          ; <= 32,783: no carry
+    mov cl, 4
+    shr ax, cl
+    xor cx, cx
+    mov bl, MEMP_CLAIM
+    call OSAPI_MEM_P
+    jc .nomem
+    call wr_slot
+    mov [wr_cseg + bx], dx
+    mov [wr_dseg], dx
+    mov ax, wr_reloc                    ; ...and it MOVES (wr_reloc)
+    call OSAPI_MEM_MOVABLE
+    mov ax, [wr_clen]
+    mov [wr_dmax], ax
+    mov byte [wr_state], WS_BODY        ; LAST: the worker may run from here
+    clc
+    ret
+.nomem:
+    mov word [wr_msg], wr_s_nomem
+    stc
     ret
 
 ; =============================================================================
@@ -2943,9 +3178,14 @@ wr_onwake:
     je .cat
     cmp al, WK_PIC
     je .pic
+    cmp al, WK_IDX
+    jae .xdone
     jmp .file
 .failed:
-    cmp byte [wr_wkind], WK_PIC
+    mov al, [wr_wkind]
+    cmp al, WK_IDX
+    jae .xfail
+    cmp al, WK_PIC
     jne .wfail
     call wr_lockarm
     mov byte [wr_picok], 0              ; a picture that did not arrive is not
@@ -2962,9 +3202,16 @@ wr_onwake:
     mov dx, [wr_catseg]                 ; last granule is idle until a Refresh
     mov bl, MEMP_REGROW                 ; asks for it back. A shrink is in
     call OSAPI_MEM_P                    ; place, always, so DX does not move;
-    jc .catok                           ; (refused: AX is the REQUEST, and the
+    jc .idx                             ; (refused: AX is the REQUEST, and the
     mov [wr_catpara], ax                ; claim holds what it did) AX is what
-    jmp short .catok                    ; it holds now (50.3.7)
+.idx:                                   ; it holds now (50.3.7)
+    mov byte [wr_xcur], WR_IDX          ; --- THEN THE INDEX (SPEC.md 92.16.4
+    xor ax, ax                          ; step 2), sized at its header pause
+    xor bx, bx
+    xor cx, cx
+    mov dx, WK_IDX
+    call wr_start
+    jmp short .catok
 .catbad:
     mov word [wr_msg], wr_s_badcat
 .catok:
@@ -2979,7 +3226,30 @@ wr_onwake:
     call wr_ddet
     jmp .unl
 
+.xdone:
+    call wr_catck                       ; --- the index or an extra catalog
+    jnc .xok                            ; (92.16.4)
+    mov word [wr_msg], wr_s_badcat
+.xfail:
+    call wr_unpause
+    call wr_slot
+    call wr_xfree
+    cmp bl, 2 * WR_IDX
+    jne .xok
+    mov word [wr_msg], 0                ; A FAILED INDEX IS QUIET: the window
+    mov byte [wr_state], WS_DONE        ; is catalog.bin alone, as before
+.xok:
+    call wr_lockarm
+    call wr_dall
+    jmp .unl
+
 .ahdr:
+    cmp byte [wr_wkind], WK_IDX
+    jb .arch
+    call wr_xclaim                      ; --- the index's or a catalog's claim
+    jc .xfail
+    jmp .out
+.arch:
     call wr_arcbase                     ; --- the ONE claim, sized from the
     jc .wfail                           ; header, and `home` made and entered
     call wr_lockarm                     ; (92.14). NO LOCK for either: a claim
@@ -3525,10 +3795,16 @@ wr_rowy     equ os88_image_end + 38
 wr_rowrec   equ os88_image_end + 40
 wr_selrow   equ os88_image_end + 42
 
-wr_catseg   equ os88_image_end + 44     ; word: the 16KB catalog claim
-wr_catlen   equ os88_image_end + 46
-wr_n        equ os88_image_end + 48     ; word: records, 0 = no catalog
-wr_sel      equ os88_image_end + 50     ; word: the selected RECORD, 0xFFFF
+wr_xcur     equ os88_image_end + 44     ; byte: the catalog slot a transfer
+                                        ; is filling, or wr_catck is checking
+                                        ; (0 catalog.bin, 1..6, WR_IDX)
+                                        ; +45 is free
+wr_catlen   equ os88_image_end + 46     ; word: what that transfer delivered
+wr_abmax    equ os88_image_end + 48     ; word: the archive in hand's entry
+                                        ; bound, WIRE_*MAX >> 16 (wr_arcstart)
+wr_sel      equ os88_image_end + 50     ; word: the selected ROW'S ID - catalog
+                                        ; << 8 | record, record 0xFF its
+                                        ; heading, 0xFFFF nothing (92.16.4)
 wr_top      equ os88_image_end + 52     ; word: the first visible row
 wr_reqn     equ os88_image_end + 54
 wr_chain    equ os88_image_end + 56     ; word: which file of the set
@@ -3750,4 +4026,17 @@ wr_apmax    equ os88_image_end + WR_B7 + 60         ; word: a big entry's
                                                     ; append wants the size on
                                                     ; a cluster boundary
                                                     ; (SPEC.md 92.13.1, #381)
-WR_BSS      equ WR_B7 + 62
+; --- THE CATALOGS (SPEC.md 92.16): ONE SLOT EACH, two words apart by 16 ----
+; Slot 0 is catalog.bin, 1..WR_NX the index's catalogs, WR_IDX the index. A
+; slot's claim is [wr_cseg + 2*slot] and its record count [wr_cn + 2*slot],
+; zero for a claim not here; wr_reloc walks the eight segment words.
+WR_NX       equ WIDX_NMAX
+WR_IDX      equ WR_NX + 1
+WR_B8       equ WR_B7 + 62
+wr_cseg     equ os88_image_end + WR_B8              ; 8 words
+wr_catseg   equ os88_image_end + WR_B8              ; ...slot 0, the 16KB claim
+wr_cn       equ os88_image_end + WR_B8 + 16         ; 8 words
+wr_n        equ os88_image_end + WR_B8 + 16         ; ...slot 0: catalog.bin's
+                                                    ; records, 0 = no catalog
+wr_xn       equ os88_image_end + WR_B8 + 16 + 2 * WR_IDX ; the index's entries
+WR_BSS      equ WR_B8 + 32

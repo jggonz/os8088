@@ -110,7 +110,7 @@ WIRE_NMAX   equ 255             ; the format's ceiling. WIRE_CATMAX is the
                                 ; with no sidecar table at all - and it is
                                 ; what keeps WIRE_HDR + WIRE_REC*i inside 16
                                 ; bits, which the reader's addressing needs
-WIRE_LEVEL  equ 9               ; what THIS reader installs (SPEC.md 92.2):
+WIRE_LEVEL  equ 10              ; what THIS reader installs (SPEC.md 92.2):
                                 ; 1 = plain records and version 1 archives,
                                 ; 2 = version 2 archives too (92.13.1), 3 =
                                 ; a package that far-calls a cell at or past
@@ -125,10 +125,35 @@ WIRE_LEVEL  equ 9               ; what THIS reader installs (SPEC.md 92.2):
                                 ; SPEC.md 39.16.4.3) too (92.2's cell fence: the level is
                                 ; this kernel's API table generation, and
                                 ; tools/os88wire.py's WIRE_CELL_LEVELS is
-                                ; where it is cut). A record whose WC_NEEDW
+                                ; where it is cut), 10 = the index and its
+                                ; extra catalogs, and an archive up to
+                                ; WIRE_BIGMAX in one that allows it (92.16) -
+                                ; a CAPABILITY level, as 2 was, so no cell
+                                ; row is cut at it. A record whose WC_NEEDW
                                 ; is higher is greyed
 WIRE_SCMAX  equ 32              ; sidecars per record (8 before SPEC.md 92.2's
                                 ; v1.0.20261002.1 note; nothing is sized by it)
+
+; --- more than one catalog (SPEC.md 92.16) -----------------------------------
+; /wire/wire.idx lists further catalogs, /wire/<STEM>.CAT, that only a reader
+; from level 10 fetches. catalog.bin is untouched by any of it, and both
+; writers refuse to make one a level-9 reader would refuse (92.16.1).
+WIDX_NMAX   equ 6               ; index entries: one CGA list of headings, so
+                                ; every catalog is on the smallest window's
+                                ; first screen (92.16.2)
+WX_CAPS     equ 35              ; an index entry's byte: what its catalog's
+WXC_BIG     equ 1               ; records may do - bit 0, an archive up to
+                                ; WIRE_BIGMAX
+WX_LEVEL    equ 253             ; ...and the oldest Wire that can READ it
+WIRE_XCATMAX equ 32768          ; an extra catalog's ceiling, and its claim is
+                                ; sized from Content-Length: what opening ONE
+                                ; catalog may ask of a 256KB XT, 127 records.
+                                ; A set that outgrows it is a second catalog
+WIRE_BIGMAX equ 0x1000000       ; 16 MB, THE FIRST SIZE REFUSED, in a WXC_BIG
+                                ; catalog only: RD_MAXKB, the largest store a
+                                ; tree is run from (62.9.10), and what keeps
+                                ; WC_NEEDKB's word and the status cell's
+                                ; `NNNNNK of MMMMMK` in their fields
 
 ; --- the picture (SPEC.md 92.3) ----------------------------------------------
 WIRE_PICW   equ 128

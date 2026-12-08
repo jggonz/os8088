@@ -117,6 +117,11 @@ wr_pathbuild:
     je .cat
     cmp al, WK_PIC
     je .pic
+    cmp al, WK_IDX
+    je .idx
+    mov bx, wr_x_cat                    ; /wire/<STEM>.CAT, the selected
+    cmp al, WK_XCAT                     ; heading's (92.16.3)
+    je .stem
     mov si, wr_p_pkg                    ; /wire/pkg/<NAME>
     call wr_sput
     mov si, wr_fname
@@ -124,14 +129,19 @@ wr_pathbuild:
 .cat:
     mov si, wr_f_cat                    ; /wire/catalog.bin
     jmp short .last
+.idx:
+    mov si, wr_f_idx                    ; /wire/wire.idx
+    jmp short .last
 .pic:
     mov si, wr_p_pic                    ; /wire/pic/<STEM>.PIC
     call wr_sput
+    mov bx, wr_x_pic
+.stem:
     call wr_selrec
     add si, WC_STEM
     mov cx, 8
     call wr_stemcopy
-    mov si, wr_x_pic
+    mov si, bx
 .last:
     jmp wr_sput                         ; ...which writes the NUL; its ret is
                                         ; ours, and lands in wr_rs
@@ -462,9 +472,9 @@ wr_take:
     cmp byte [wr_state], WS_BODY
     je .body
     call wr_hdrb
-    cmp byte [wr_state], WS_FAIL
-    je .done
-    jmp short .next
+    cmp byte [wr_state], WS_BODY        ; WS_FAIL, or the HEADER PAUSE of the
+    ja .done                            ; index and a catalog (92.16.4): the
+    jmp short .next                     ; body waits in wr_rxb for its claim
 .body:
     cmp byte [wr_kind], WK_ARC
     je .arc
@@ -726,6 +736,14 @@ wr_hdrdone:
     jne .toobig                         ; so a body needing more than 16 bits
                                         ; is over the ceiling by inspection
     mov ax, [wr_clen]
+    cmp byte [wr_kind], WK_IDX
+    jb .flat
+    cmp ax, WIRE_XCATMAX                ; THE INDEX AND AN EXTRA CATALOG HAVE NO
+    ja .toobig                          ; CLAIM YET (92.16.4): the UI task makes
+    mov byte [wr_apw], WW_HDR           ; one of this length at the archive's
+    mov byte [wr_state], WS_PAUSE       ; header pause, and the rest of the
+    jmp short .out                      ; chunk waits in wr_rxb
+.flat:
     cmp ax, [wr_dmax]
     ja .toobig
     cmp byte [wr_kind], WK_CAT

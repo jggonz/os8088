@@ -2538,7 +2538,13 @@ FAST = [
         "reading on top of that: 92.13 pins its compression BY ITS DECODER, "
         "so the tool's encoder, the tool's reference decoder and a decoder "
         "written here from the paragraph alone must all agree - and the "
-        "8088's resumable unpacker will be a fourth"),
+        "8088's resumable unpacker will be a fourth. THE CATALOGS half "
+        "(SPEC.md 92.16.7): a set with a `big` catalog packs and verifies, "
+        "a level-9 wr_catck transcribed here from 92.2 accepts its "
+        "catalog.bin and refuses the extra .CAT, every pack refusal and "
+        "seven deliberate corruptions of wire.idx/.CAT/catalog.bin fail "
+        "--verify; red with pack_all's old-reader call and the level-10 "
+        "derivation removed"),
     Row("lmpack", "soak", py("tests/unit/t_lmpack.py"), 10.0,
         "WEAVE-SPEC 11.1's byte-identity gate, host-side: LOOM's five "
         "SHIPPING compilers built with the host cc, packing every demo, "
@@ -3340,7 +3346,7 @@ FULL = [
         "out of build/hello.o88, build/mines.o88, a tier-3 WF_DISK entry and "
         "a WF_ARC one whose .WPK the test packs with --archive, and the "
         "machine fetches it because `make thewiretest`'s "
-        "SYSTEM/APPDATA/WIRE.CFG says to. Nineteen assertions: the catalog is "
+        "SYSTEM/APPDATA/WIRE.CFG says to. Twenty assertions: the catalog is "
         "understood, the host saw the request it expected, the list is the "
         "catalog, the 8088/8086 filter cuts four rows to three, the predicate "
         "greys Load Program on a WF_DISK record and NOT Add to Disk, the "
@@ -3395,7 +3401,16 @@ FULL = [
         "ETHER.DRV cannot be hosted on it at all (SPEC.md 72.9). It builds "
         "its own two disks, and it DELETES them first - QEMU mounts B: "
         "writable and the write assertion would otherwise find last run's "
-        "files already there",
+        "files already there. ASSERTION 20 (SPEC.md 92.16.7) is the other "
+        "catalogs: /wire/wire.idx is a 404 until then (so everything above "
+        "is the list catalog.bin alone, and 2b checks it was asked for), "
+        "then an index of two catalogs lists two HEADINGS first and fetches "
+        "neither; the level-11 one refuses with `Needs a newer Wire`, the "
+        "other fetches /wire/XTRA.CAT and nothing else, Load Program runs "
+        "its XHELLO, Add to Disk writes its HUGE - a 1,054,600-byte archive "
+        "past WIRE_ARCMAX, allowed only by the entry's WXC_BIG - to B: and "
+        "the host reads it back; a 404 again and a Refresh drop the headings "
+        "and the claim",
         needs=("qemu",), serial=True, wants=("build/hello.o88", "build/mines.o88", "build/mseg.o88", "build/thewire360.img", "build/thewiredata.img"),
         locks=("port:8092",)),
     Row("thewirexms", "soak", py("tests/thewire.py", "--xms"), 60.0,

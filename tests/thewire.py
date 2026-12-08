@@ -23,7 +23,7 @@ be run side by side; a bound port is a gate reading the other one's answers.
 the machine asks the host for it and every byte under test is a byte this file
 chose.
 
-NINETEEN ASSERTIONS.
+TWENTY ASSERTIONS.
 
 1. THE CATALOG ARRIVES AND IS UNDERSTOOD. `wr_n` is 5, `wr_state` is WS_DONE
    and `wr_nodrv` is 0 - which is the whole stack under it (ARP, a handshake,
@@ -152,6 +152,27 @@ NINETEEN ASSERTIONS.
    faulted. tests/pkgrun.py holds the byte-level half (the region IS the
    unpacked image) on MartyPC; this is the user's path to it. LAST, because
    a kernel that gets it wrong takes the machine with it.
+
+20. THE OTHER CATALOGS (SPEC.md 92.16). Until here the host answers
+   `/wire/wire.idx` with a 404, so every assertion above is also the proof
+   that a failed index leaves catalog.bin alone (92.16.4 step 2) - and
+   assertion 1 checks the machine asked for it. Then the host starts serving
+   an index of two catalogs, XTRA (caps `big`) and FUTURE (whose entry says
+   level 11, one past this Wire), and a Refresh lists both HEADINGS above
+   catalog.bin's records without fetching either `.CAT`. Selecting FUTURE says
+   `Needs a newer Wire - update the system disk` and fetches nothing;
+   selecting XTRA fetches `/wire/XTRA.CAT` and no other file, and its two
+   records appear under its heading - XHELLO, a plain package, and HUGE, a
+   version 2 archive of 1.1MB, past the WIRE_ARCMAX no catalog.bin may
+   carry. Load Program on XHELLO opens HELLO's window, so a record out of an
+   extra catalog is fetched from /wire/pkg/ like any other; Add to Disk on
+   HUGE writes its tree to B:, compared byte for byte on the host after
+   `quit` - the reader bounding that archive by WIRE_BIGMAX because XTRA's
+   entry says so, where catalog.bin's are bounded by WIRE_ARCMAX. (Not run
+   from RAM: the store assertion 10 mounted is reused and never resized,
+   92.14 step 2, so it has no room for a second tree that size.) Then the index
+   goes back to a 404 and a Refresh drops the headings and every extra
+   catalog with them, which is where assertion 19 finds the list it knows.
 
 **THE LAUNCH IS THE DESKTOP ZONE** (SPEC.md 26.7). `ETHER.DRV` registers it,
 so the ethertest-shaped disk that already asks for the driver has the icon on
@@ -286,6 +307,31 @@ SIDECAR = "MINES.O88"                   # what BIGONE's second file is called
                                         # in /wire/pkg/ and on the disk
 XSIDE = {"WIRESC%02d.DAT" % j: (b"sidecar %02d " % j) * (20 + 7 * j)
          for j in range(1, 11)}         # BIGONE's other ten, distinct bytes
+# THE OTHER CATALOGS (SPEC.md 92.16, assertion 20): served only from that
+# assertion on. XTRA is a `big` catalog - an archive in it may pass
+# WIRE_ARCMAX - and FUTURE's entry is poked to the level after this Wire's
+XCATS = [
+    {"key": "xtra", "title": "Extra programs", "caps": ["big"], "new": True,
+     "description": "A catalog the old Wires never see."},
+    {"key": "future", "title": "From the future", "caps": [],
+     "description": "Needs a Wire newer than this one."},
+]
+XENTRIES = [
+    {"stem": "XHELLO", "title": "Hello, again", "kind": 0, "tier": 0,
+     "catalog": "xtra", "files": ["hello.o88"],
+     "description": "A package out of XTRA.CAT."},
+    {"stem": "HUGE", "title": "A huge tree", "kind": 0, "tier": 0,
+     "catalog": "xtra", "archive": {"file": "HUGE.WPK"},
+     "description": "Past 1MB, in one stream."},
+    {"stem": "FHELLO", "title": "Never listed", "kind": 0, "tier": 0,
+     "catalog": "future", "files": ["hello.o88"],
+     "description": "Its catalog is refused."},
+]
+HUGE_HOME = "HUGE"
+HUGE_SIZE = 1050000                     # one stored entry: with MSEG.O88 the
+                                        # archive is past WIRE_ARCMAX
+                                        # (0x100000), and the tree still fits
+                                        # what B: has left after 7, 9 and 13
 PICX, PICY = 208, 21                    # WR_PICX and the picture's y in the
                                         # detail pane, both content-relative
 
@@ -477,7 +523,8 @@ def bss_offsets():
                                         dict(consts)))
             except Exception:
                 pass
-    for want in ("wr_n", "wr_state", "wr_nodrv", "wr_filter", "wr_sel",
+    for want in ("wr_n", "wr_xn", "wr_cn", "wr_cseg", "wr_state",
+                 "wr_nodrv", "wr_filter", "wr_sel",
                  "wr_grey", "wr_ox", "wr_oy", "wr_sb", "wr_catseg",
                  "wr_adone", "wr_an", "wr_aph", "wr_ramjob", "wr_msg",
                  "wr_fseg", "wr_rlen", "wr_catpara"):
@@ -1013,6 +1060,25 @@ def main():
                  % len(wpk))
     for name, data in XSIDE.items():    # the packer sizes them out of pkgdir
         open(os.path.join(pkgdir, name.lower()), "wb").write(data)
+    # HUGE (assertion 20): one incompressible entry the writer stores, so the
+    # .WPK is past WIRE_ARCMAX and only a `big` catalog may carry it
+    hsrc = os.path.join(tmp, "huge")
+    os.makedirs(os.path.join(hsrc, "DATA"))
+    hbuf, x = bytearray(), 0x1616
+    while len(hbuf) < HUGE_SIZE:
+        x = (x * 1103515245 + 12345) & 0xFFFFFFFF
+        hbuf.append((x >> 16) & 0xFF)
+    open(os.path.join(hsrc, "DATA", "HUGE.BIN"), "wb").write(hbuf)
+    open(os.path.join(hsrc, ARC_PROG), "wb").write(
+        open(os88build.at("build/mseg.o88"), "rb").read())
+    hugetree = {"DATA/HUGE.BIN": bytes(hbuf),
+                ARC_PROG: open(os88build.at("build/mseg.o88"), "rb").read()}
+    hwpk = os88wire.archive(hsrc, home=HUGE_HOME, program=ARC_PROG, big=True)
+    if len(hwpk) < os88wire.WIRE_ARCMAX:
+        sys.exit("thewire: HUGE.WPK is %d bytes and has to be past "
+                 "WIRE_ARCMAX for assertion 20 to mean anything" % len(hwpk))
+    open(os.path.join(pkgdir, "HUGE.WPK"), "wb").write(hwpk)
+    del hbuf
     try:
         hello0 = open(os88build.at("build/hello.o88"), "rb").read()
         oldhello = hello0[:2] + bytes([hello0[2] - 1]) + hello0[3:]
@@ -1023,8 +1089,18 @@ def main():
         try:
             cat = bytearray(os88wire.pack(json.load(open(man)), pkgdir,
                                           pics))
+            # ...and the same entries again WITH the other catalogs: the
+            # catalog.bin out of that must be the same bytes (SPEC.md
+            # 92.16.1 - adding a catalog changes nothing an old Wire reads)
+            xman = dict(FIXTURE, catalogs=XCATS,
+                        entries=FIXTURE["entries"] + XENTRIES)
+            xset = os88wire.pack_all(xman, pkgdir, pics)
         finally:
             os.remove(oldpath)
+        if xset["catalog.bin"] != bytes(cat):
+            sys.exit("thewire: catalog.bin packed with the other catalogs "
+                     "differs from the one packed without them - SPEC.md "
+                     "92.16.1 says adding one changes no byte of it")
     except os88wire.Refused as e:
         sys.exit("thewire: the fixture will not pack: %s" % e)
     # THE TWO POKES (see FIXTURE): NEWHELLO claims the next format, OLDHELLO
@@ -1036,6 +1112,14 @@ def main():
     cat[os88wire.WIRE_HDR + OLD_ROW * os88wire.WIRE_REC
         + os88wire.WC_PKGFMT] = 0
     cat = bytes(cat)
+    # FUTURE's entry claims the level after this Wire's: the writer refuses
+    # to say that (it is the bytes of a release that does not exist yet), so
+    # it is poked, as NEWHELLO's format is
+    widx = bytearray(xset["wire.idx"])
+    widx[os88wire.WIRE_HDR + 1 * os88wire.WIRE_REC + os88wire.WX_LEVEL] = \
+        os88wire.WIRE_LEVEL + 1
+    widx = bytes(widx)
+    xcat = xset["XTRA.CAT"]
     hello = open(os88build.at("build/hello.o88"), "rb").read()
     mines = open(os88build.at("build/mines.o88"), "rb").read()
     served = {"/wire/catalog.bin": cat,
@@ -1047,7 +1131,13 @@ def main():
               **{"/wire/pkg/" + n: d for n, d in XSIDE.items()},
               "/wire/pkg/%s.WPK" % ARC_STEM: wpk,
               "/wire/pkg/%s.WPK" % BIG_STEM: bwpk,
-              "/wire/pic/HELLO.PIC": pic}
+              "/wire/pic/HELLO.PIC": pic,
+              # assertion 20's, ready but not yet in the map the server
+              # answers from: /wire/wire.idx is a 404 until then
+              "/wire/pkg/XHELLO.O88": hello,
+              "/wire/pkg/HUGE.WPK": hwpk,
+              "/wire/XTRA.CAT": xcat,
+              "/wire/FUTURE.CAT": xset["FUTURE.CAT"]}
     srv = Server(served)
     srv.start()
     say("http server on 10.0.2.2:%d, catalog %d bytes, %d records"
@@ -1134,8 +1224,22 @@ def main():
             return u16(b(name, 2))
 
         # --- 1: the catalog arrives and is understood -----------------------
-        os88qemu.acted(m, lambda: w("wr_n") or b("wr_state")[0] == WS_FAIL,
-                       secs=40, what="the catalog", poll=0.5)
+        def asked_for(path, since=0):
+            return any(r.startswith(b"GET %s HTTP/1.0\r\n" % path.encode())
+                       for r in srv.asked[since:])
+
+        def index_done(since=0):
+            """catalog.bin landed, the index was ASKED FOR after it and has
+            answered - a 404 ends quietly in WS_DONE (SPEC.md 92.16.4) - and
+            no transfer is in flight. Waiting on [wr_n] alone stopped in the
+            middle of the index fetch, which reads as the catalog's state"""
+            return (w("wr_n") and asked_for("/wire/wire.idx", since)
+                    and b("wr_state")[0] in (WS_DONE, WS_FAIL)
+                    and b("wr_job")[0] == 0)
+
+        os88qemu.acted(m, lambda: index_done()
+                       or b("wr_state")[0] == WS_FAIL,
+                       secs=40, what="the catalog and the index", poll=0.5)
         state, n = b("wr_state")[0], w("wr_n")
         say("wr_state = %d, wr_n = %d, wr_nodrv = %d, wr_catseg = %04X"
             % (state, n, b("wr_nodrv")[0], w("wr_catseg")))
@@ -1171,6 +1275,15 @@ def main():
                 no("no Host: header in the request")
             if b"User-Agent: os8088 Wire 1.0" not in first:
                 no("no User-Agent: the Wire identifies itself (SPEC.md 92.4)")
+        # --- 2b: ...then the index, whose 404 changes nothing (92.16.4) ----
+        second = srv.asked[1] if len(srv.asked) > 1 else b""
+        say("then: %r, wr_xn = %d" % (second.split(b"\r\n")[0], w("wr_xn")))
+        if not second.startswith(b"GET /wire/wire.idx HTTP/1.0\r\n"):
+            no("the second request is %r and SPEC.md 92.16.4 asks for "
+               "/wire/wire.idx straight after catalog.bin"
+               % second.split(b"\r\n")[0])
+        if w("wr_xn"):
+            no("the index was a 404 and wr_xn is %d" % w("wr_xn"))
 
         # --- 3: the list is the catalog -------------------------------------
         # [wr_sb+8] is the scroll block's `total`, which the painter fills from
@@ -1216,7 +1329,7 @@ def main():
             os88qemu.acted(m, lambda: u16(m.read(S("menu_sel"), 2)) == 0,
                            secs=10, what="Refresh highlighted", poll=0.05)
             mo.run("up")
-            os88qemu.acted(m, lambda: len(srv.asked) > nasked
+            os88qemu.acted(m, lambda: index_done(nasked)
                            and w("wr_n") == NREC
                            and b("wr_state")[0] == WS_DONE,
                            secs=40, what="the refreshed catalog", poll=0.5)
@@ -1985,6 +2098,10 @@ def main():
                "Wire reads the header it downloaded and refuses before "
                "writing it" % cell())
 
+        # --- 20: THE OTHER CATALOGS (SPEC.md 92.16) -----------------------
+        catalogs(m, mo, srv, widx, w, b, shown, refresh, raise_wire,
+                 settled, press, cell, shot, no, len(hwpk), save_to_b)
+
         # --- 19: LOAD PROGRAM ON A PACKED PACKAGE (SPEC.md 21.5.1.2) -------
         if not mines[3] & 0x18:
             no("build/mines.o88 is not compressed (flags %02X) - a PKGZ= "
@@ -2124,6 +2241,29 @@ def main():
             say("%s/%s: %d bytes, byte-identical to what was packed"
                 % (BIG_HOME, rel, len(want)))
 
+    # --- assertion 20's other half: the tree past WIRE_ARCMAX --------------
+    got_huge = {}
+    for k, v in got.items():
+        parts = k.split("/")
+        if HUGE_HOME in parts:
+            got_huge["/".join(parts[parts.index(HUGE_HOME) + 1:])] = v
+    say("%s/ on B: holds %r" % (HUGE_HOME, sorted(got_huge)))
+    for rel, want in sorted(hugetree.items()):
+        blob = got_huge.get(rel.upper())
+        if blob is None:
+            no("%s/%s is nowhere on B: - the chain of a %d-byte archive out "
+               "of XTRA.CAT did not write it (SPEC.md 92.16.3)"
+               % (HUGE_HOME, rel, len(hwpk)))
+        elif blob != want:
+            first = next((i for i in range(min(len(blob), len(want)))
+                          if blob[i] != want[i]), min(len(blob), len(want)))
+            no("%s/%s is %d bytes on B: and the source is %d; they first "
+               "differ at byte %d" % (HUGE_HOME, rel, len(blob), len(want),
+                                      first))
+        else:
+            say("%s/%s: %d bytes, byte-identical to what was packed"
+                % (HUGE_HOME, rel, len(want)))
+
     # --- assertion 16's other half: OLDHELLO is on no disk ----------------
     if any(k.split("/")[-1] == "OLDHELLO.O88" for k in got):
         no("OLDHELLO.O88 is on B: - Add to Disk wrote a package this "
@@ -2133,6 +2273,158 @@ def main():
 
     say("thewire: %s" % ("FAILED" if fails else "ok"))
     return 1 if fails else 0
+
+
+def catalogs(m, mo, srv, widx, w, b, shown, refresh, raise_wire, settled,
+             press, cell, shot, no, hugelen, save_to_b):
+    """Assertion 20 (SPEC.md 92.16): headings, a lazy .CAT, a level fence."""
+    ox, oy = w("wr_ox"), w("wr_oy")
+
+    def click_row(row, want):
+        raise_wire()
+        mo.click(ox + 40, oy + 19 + row * 16 + 8)
+        ok = os88qemu.acted(m, lambda: w("wr_sel") == want, secs=4,
+                            what="[wr_sel] = %04X" % want)
+        os88qemu.ui_done(m, S, cap=1.0)
+        return ok
+
+    def asked_since(n):
+        return [r.split(b"\r\n")[0].decode("latin1", "replace")
+                for r in srv.asked[n:]]
+
+    srv.files["/wire/wire.idx"] = widx  # the server reads its map per GET
+    raise_wire()
+    n0 = len(srv.asked)
+    refresh()
+    os88qemu.acted(m, lambda: w("wr_xn") == 2, secs=10, what="[wr_xn] = 2")
+    os88qemu.ui_done(m, S, cap=1.0)
+    shot("20-headings")
+    got = asked_since(n0)
+    say("index served: wr_xn = %d, the list shows %d, the host was asked %r"
+        % (w("wr_xn"), shown(), got))
+    if w("wr_xn") != 2:
+        no("the index lists two catalogs and wr_xn is %d" % w("wr_xn"))
+    if shown() != NREC + 2:
+        no("the list shows %d rows and should be catalog.bin's %d plus two "
+           "HEADINGS - no .CAT is fetched until its heading is selected "
+           "(SPEC.md 92.16.4)" % (shown(), NREC))
+    if any(".CAT " in g for g in got):
+        no("a Refresh fetched a .CAT on its own (%r): extra catalogs are "
+           "fetched when the user opens one, and not before" % got)
+    if w("wr_n") != NREC:
+        no("catalog.bin's count is %d beside the index" % w("wr_n"))
+
+    # --- FUTURE: level 11, refused before anything is fetched --------------
+    # its heading is row 1 while XTRA is shut: H(XTRA), H(FUTURE), catalog.bin
+    n1 = len(srv.asked)
+    if click_row(1, 0x02FF):
+        os88qemu.pace(m, 1.0)
+        shot("20-future")
+        say("FUTURE: the status cell says %r, asked %r"
+            % (cell(), asked_since(n1)))
+        if cell() != b"Needs a newer Wire - update the system disk":
+            no("selecting a catalog whose entry says level %d says %r"
+               % (os88wire.WIRE_LEVEL + 1, cell()))
+        if len(srv.asked) != n1:
+            no("selecting the level-%d catalog fetched %r - the level is "
+               "checked BEFORE the fetch" % (os88wire.WIRE_LEVEL + 1,
+                                             asked_since(n1)))
+    else:
+        no("clicking FUTURE's heading left wr_sel = %04X" % w("wr_sel"))
+
+    # --- XTRA: opened, fetched once, listed under its heading --------------
+    n2 = len(srv.asked)
+    if not click_row(0, 0x01FF):
+        no("clicking XTRA's heading left wr_sel = %04X" % w("wr_sel"))
+        return
+    xcn = lambda: u16(b("wr_cn", 4), 2)                     # noqa: E731
+    os88qemu.acted(m, lambda: xcn() == 2 and b("wr_state")[0] == WS_DONE,
+                   secs=20, what="XTRA.CAT")
+    os88qemu.ui_done(m, S, cap=1.0)
+    shot("20-xtra")
+    got = asked_since(n2)
+    say("XTRA: %d records, the list shows %d, the host was asked %r, "
+        "the claim %04X" % (xcn(), shown(), got, u16(b("wr_cseg", 4), 2)))
+    if got != ["GET /wire/XTRA.CAT HTTP/1.0"]:
+        no("opening XTRA asked the host for %r and SPEC.md 92.16.4 asks for "
+           "/wire/XTRA.CAT and nothing else" % got)
+    if xcn() != 2:
+        no("XTRA.CAT holds two records and the Wire counts %d - wr_catck "
+           "refused it? The second is %d bytes, past WIRE_ARCMAX, which only "
+           "WXC_BIG allows (wr_arcmaxh)" % (xcn(), hugelen))
+    if shown() != NREC + 4:
+        no("with XTRA open the list shows %d and should show %d"
+           % (shown(), NREC + 4))
+    claim = u16(b("wr_cseg", 4), 2)
+    if claim and claims(m).get(claim, (0, 0))[1] == 0:
+        no("XTRA's claim %04X is not declared movable (MC_RLOC = 0)" % claim)
+
+    # --- a record out of XTRA, run ------------------------------------------
+    # rows now: H(XTRA) 0, XHELLO 1, HUGE 2, H(FUTURE) 3, catalog.bin 4..
+    if not click_row(1, 0x0100):
+        no("clicking XHELLO's row left wr_sel = %04X" % w("wr_sel"))
+        return
+    settled()
+    if b("wr_grey")[0] & 1:
+        no("Load Program is greyed on XHELLO (wr_grey = %d)"
+           % b("wr_grey")[0])
+    before = dispcp.win_list(m, S)
+    n3 = len(srv.asked)
+    press("wr_ra")
+    os88qemu.pace(m, 0.5)
+    os88qemu.acted(m, lambda: (b("wr_job")[0] == 0
+                               and b("wr_state")[0] in (WS_DONE, WS_FAIL)),
+                   secs=30, what="XHELLO's Load Program")
+    os88qemu.acted(m, lambda: len(dispcp.win_list(m, S)) > len(before),
+                   secs=15, what="XHELLO's window")
+    os88qemu.ui_done(m, S, cap=1.0)
+    shot("20-loaded")
+    after = dispcp.win_list(m, S)
+    ttl = win_title(m, after[-1]) if len(after) > len(before) else None
+    got = asked_since(n3)
+    say("XHELLO Load: window %r, the status cell says %r, asked %r"
+        % (ttl, cell(), got))
+    if "GET /wire/pkg/XHELLO.O88 HTTP/1.0" not in got:
+        no("Load Program on XHELLO never asked for /wire/pkg/XHELLO.O88 - a "
+           "record out of an extra catalog is fetched from /wire/pkg/ like "
+           "any other")
+    if (ttl or "").upper() != "HELLO":
+        no("Load Program on XHELLO opened %r and should open HELLO (the "
+           "status cell says %r)" % (ttl, cell()))
+
+    # --- ...and the one no catalog.bin may carry, added to B: --------------
+    # HUGE.WPK is past WIRE_ARCMAX: XTRA's entry carries WXC_BIG, so
+    # wr_aentck bounds it by WIRE_BIGMAX (wr_abmax). Its bytes are compared
+    # on the host after `quit`, with the other trees
+    if not click_row(2, 0x0101):
+        no("clicking HUGE's row left wr_sel = %04X" % w("wr_sel"))
+        return
+    settled()
+    say("HUGE: wr_grey = %d, %d bytes on the wire" % (b("wr_grey")[0],
+                                                      hugelen))
+    if b("wr_grey")[0] & 2:
+        no("Add to Disk is greyed on HUGE (wr_grey = %d)" % b("wr_grey")[0])
+    if not save_to_b("20-huge", dispcp.win_list(m, S)):
+        no("HUGE's chain ended in WS_FAIL: wr_msg = %04X - wr_s_badarc is "
+           "the reader bounding an archive of %d bytes by WIRE_ARCMAX where "
+           "its catalog's WXC_BIG says WIRE_BIGMAX (wr_arcmaxh, wr_aentck)"
+           % (w("wr_msg"), hugelen))
+
+    # --- the index goes away again: so do the headings ---------------------
+    del srv.files["/wire/wire.idx"]
+    raise_wire()
+    refresh()
+    os88qemu.ui_done(m, S, cap=1.0)
+    say("index 404 again: wr_xn = %d, the list shows %d, XTRA's claim %04X"
+        % (w("wr_xn"), shown(), u16(b("wr_cseg", 4), 2)))
+    if w("wr_xn") or shown() != NREC:
+        no("a Refresh whose index is a 404 left wr_xn = %d and %d rows - the "
+           "extra catalogs are given back with the old index (SPEC.md "
+           "92.16.4) and catalog.bin's %d rows are the list"
+           % (w("wr_xn"), shown(), NREC))
+    if u16(b("wr_cseg", 4), 2):
+        no("XTRA's claim %04X is still held after a Refresh dropped it"
+           % u16(b("wr_cseg", 4), 2))
 
 
 def have_pkg_run():

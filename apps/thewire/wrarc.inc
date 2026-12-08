@@ -274,8 +274,9 @@ wr_aentck:
 .big:
     cmp byte [wr_ehdr + WA_METHOD], WAM_STORED
     jne .no                         ; --- 92.13.1: STORED, stored = unpacked,
-    cmp bx, WIRE_ARCMAX >> 16       ; below WIRE_ARCMAX - and past the claim,
-    jae .no                         ; which is how it got here
+    cmp bx, [wr_abmax]              ; below WIRE_*MAX - and past the claim,
+    jae .no                         ; which is how it got here. The bound is
+                                    ; the catalog's (wr_arcstart, 92.16.3)
     cmp ax, [wr_ehdr + WA_STORED]
     jne .no
     cmp bx, [wr_ehdr + WA_STORED + 2]
@@ -495,6 +496,9 @@ wr_lzb:
 ; -----------------------------------------------------------------------------
 wr_arcstart:
     call wr_sv                          ; AX..DI and ES, given back by the ret
+    mov al, [wr_sel+1]              ; the entry bound wr_aentck holds a big
+    call wr_arcmaxh                 ; entry to: the record's CATALOG decides
+    mov [wr_abmax], ax              ; it (SPEC.md 92.16.3)
     mov di, wr_fname                ; /wire/pkg/<STEM>.WPK
     mov si, wr_x_wpk
     call wr_stemput

@@ -69,6 +69,27 @@ says so. That is advice only; you can still try it.
 On a CGA screen there is no room for the picture, so the description is shown
 without it.
 
+## More lists: the other catalogs
+
+Some programs are too big for the main list, which every version of The Wire
+reads. They are kept in separate lists, and each list appears as a
+**heading** at the top of the program list, with a stack-of-cards icon - for
+example **Big programs**, where DOOM is.
+
+A heading's programs are not fetched until you want them. Select the
+heading - click it, or move to it with the arrow keys - and the right side
+shows what the list is while The Wire fetches it. Its programs then appear under the heading, and you
+use them exactly like any others. The bottom line counts every program
+listed so far.
+
+If a list was made for a newer Wire, selecting its heading says **Needs a
+newer Wire - update the system disk** and fetches nothing. **File > Refresh**
+fetches the main list again and closes every heading; open one again to
+fetch its programs.
+
+Both buttons stay greyed while a heading is selected, since a heading is not
+a program.
+
 ## Choosing what to show
 
 The **Show:** row along the top narrows the list to programs that suit a
@@ -126,7 +147,7 @@ work, and clicking one anyway shows the reason on the bottom line:
 
 | Message | Means |
 |---|---|
-| Select a program first | Nothing is selected |
+| Select a program first | Nothing is selected, or a heading is |
 | The catalog is not loaded | The list could not be fetched |
 | A transfer is already running | Wait for the current fetch to finish |
 | Available as a floppy from os8088.com | This one comes only as a whole disk image from the website |

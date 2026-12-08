@@ -184998,7 +184998,7 @@ WC_PKGFMT with ITS OWN `PKG_FMT`, which needs nothing from the kernel: a
 running package's format IS the kernel's, or the loader would not have
 started it (§20.2.0). Higher greys both buttons with `Needs a newer os8088 -
 update the system disk`, lower with `Made for an older os8088`; a WC_NEEDW
-above `WIRE_LEVEL` (9) greys them with `Needs a newer Wire - update the
+above `WIRE_LEVEL` (10 since 92.16) greys them with `Needs a newer Wire - update the
 system disk`. 0 in either is a catalog from before the bytes and is not
 judged. **Every Wire released before these bytes reads none of them** - the
 reader never looked past +252 - so the bytes protect machines from the
@@ -186227,6 +186227,226 @@ title 1,532 -> 1,478; the worker's loop over 512 body bytes 201,097 ->
 - **`wr_catck` checks the version and the record size as one word**, the
   record-size byte being the one after the version (asserted at assembly).
   `wr_arcwrite` lost a `clc` its own `jc` had already made true.
+
+### 92.16 More than one catalog - `wire.idx` and the extra catalogs
+
+Two of 92.2's limits became binding at the same time. **`catalog.bin` was
+full**: `WIRE_CATMAX` is 16,384 bytes because the reader claims that much
+before it knows `Content-Length`, and the site's catalog was 16,064 bytes in
+62 records, room for one more. **And one program could not be listed at
+all**: every Wire in the field refuses the WHOLE catalog when one archive
+record is at or past `WIRE_ARCMAX` (1MB, `wr_catck`'s `.arcrec`), and DOOM
+(141) is DOOM.O88, DOOM32.BIN and the shareware DOOM1.WAD, 4.6MB in one tree.
+Neither limit can move in `catalog.bin` itself, because the readers that
+enforce them are already on people's system disks.
+
+So **`catalog.bin` stays exactly what it is**, and an INDEX names further
+catalogs that only a Wire from this section on fetches.
+
+#### 92.16.1 The old-reader rule
+
+`catalog.bin` keeps format version 1, keeps being updated - records added,
+changed, retired - and is the one catalog every Wire reads. **Both writers
+REFUSE to produce a `catalog.bin` that a Wire released before this section
+would refuse**, which is `wr_catck` as it shipped at level 9, rule for rule:
+at most `WIRE_CATMAX` bytes; the magic, the version and record size, the
+header size; `N` 1..255 and the record array and sidecar table inside the
+file; on a plain record at most `WIRE_SCMAX` sidecars, a non-zero `WC_SIZE`
+that fits 16 bits and `WIRE_FILEMAX`, a `WC_TOTAL` not under it, a sidecar
+span inside the table; on a `WF_ARC` record no sidecars, a non-zero `WC_SIZE`
+**below `WIRE_ARCMAX`** and a non-zero `WC_TOTAL`. `tools/os88wire.py`'s
+`old_reader()` is that model and the website's writer carries its own
+(`old_reader_refusal`); `pack` runs it on what it is about to write and
+`--verify` runs it on what was published. A record the old reader would
+merely GREY - a `WC_NEEDW` of 10, say - is not a refusal: greying is the old
+reader working.
+
+#### 92.16.2 The index - `wire.idx`, format version 1
+
+`/wire/wire.idx`. **A catalog's header and a catalog record's shape, with
+its own magic**, so the reader checks it with `wr_catck` and draws an entry
+with the row and pane painters it already has: an index entry puts its stem,
+title, flags, icon and description at a record's offsets.
+
+```
+HEADER, 32 bytes
+ +0   4   'WIDX'
+ +4   1   format version, 1
+ +5   1   entry size in 16-byte units, 16 (= 256)
+ +6   2   entry count M, 1..WIDX_NMAX = 6
+ +8   2   header size, 32
+ +10  4   zero (a catalog's sidecar table words; an index has none)
+ +14  8   date 'YYYYMMDD'
+ +22  10  zero
+
+ENTRY j, 256 bytes at 32 + 256*j
+ +0   8   stem, as a record's: the catalog is /wire/<STEM>.CAT
+ +8   24  title (<= 23 chars): the heading row and the detail pane
+ +32  2   zero
+ +34  1   flags: WF_NEW only, every other bit zero
+ +35  1   WX_CAPS: what the catalog's records may do that catalog.bin's
+          may not
+          bit 0  WXC_BIG   a WF_ARC record may be up to WIRE_BIGMAX
+ +36  12  zero
+ +48  64  icon, as a record's: the heading row's
+ +112 140 description, 5 lines x 28, pre-wrapped, as a record's
+ +252 1   zero
+ +253 1   WX_LEVEL: the oldest Wire that can READ the catalog - 10 for
+          every catalog this section describes
+ +254 2   zero
+```
+
+**The catalogs are COMPLEMENTARY**: no stem appears in two of them,
+`catalog.bin` included, and both writers and the verifier refuse one that
+does. The union is the library; the index is how a reader learns where the
+rest of it is.
+
+**`WIDX_NMAX` is 6, one CGA list**: the reader lists the headings first
+(92.16.4), and six is the rows a CGA window shows (92.6), so every catalog
+is on the first screen of the smallest window. It costs four bytes of bss a
+catalog. An index past it is refused, which is quiet (92.16.4).
+
+**`WX_LEVEL` and `WX_CAPS` are how a catalog is added by publishing data
+alone.** A media catalog of wallpapers needs nothing a level-10 Wire lacks:
+its records are plain records and archives, so its entry says level 10, no
+caps, and the next Refresh lists it. A catalog that needs a reader feature
+not yet written - a new record kind the machine must act on - names the
+level that feature ships in, and an older Wire shows its heading and says
+`Needs a newer Wire - update the system disk` instead of opening it. A cap
+bit is introduced WITH a level, so a reader trusts the level and ignores a
+cap bit it does not know.
+
+#### 92.16.3 An extra catalog - `<STEM>.CAT`
+
+**Format version 1 exactly** (92.2), its own header, records and sidecar
+table: `WC_SIDE0` indexes the table in the SAME file, so a record knows its
+sidecars only together with the catalog it came from. Two bounds differ
+from `catalog.bin`'s, and only these two:
+
+- **At most `WIRE_XCATMAX` = 32,768 bytes.** The claim is sized from
+  `Content-Length` (92.16.4) rather than made at the ceiling first, so a
+  one-record catalog costs a granule; the cap bounds what opening ONE
+  catalog may ask of a 256KB XT's heap (32KB is 127 records with no
+  sidecars) and keeps every record offset inside one segment with room. It
+  costs the library no reach: a set that outgrows it is published as a
+  second catalog, which is what the index is for.
+- **A `WF_ARC` record in a catalog whose entry carries `WXC_BIG` may be up
+  to `WIRE_BIGMAX` = 16MB**, the first size refused - for `WC_SIZE` and for
+  each version 2 entry (92.13.1). 16MB is `RD_MAXKB`, the largest RAM disk
+  store a tree can be run from (62.9.10), and keeps `WC_NEEDKB` (a word of
+  KB) and the status cell's `NNNK of MMMK` (`WR_STATB`) inside their
+  fields. Everywhere else `WIRE_ARCMAX` stands, and a `catalog.bin` record
+  past it is 92.16.1's refusal.
+
+**A record past `WIRE_ARCMAX` is level 10** (`WC_NEEDW`, 92.2): both writers
+derive it, as they derive 2 for a version 2 archive, and `--verify` holds
+the byte to it.
+
+#### 92.16.4 What the reader does
+
+1. **`catalog.bin` first, exactly as before** (92.2): the 16KB claim, the
+   check, the shrink. Nothing about it waits for the index.
+2. **Then `wire.idx`**, once `catalog.bin` is accepted - `WK_IDX`. The claim
+   is made **at the end of the reply's headers, from `Content-Length`**: the
+   worker may not claim (20.6 rule 7), so `wr_hdrdone` parks it in
+   `WS_PAUSE` with `WW_HDR` - the archive's header pause (92.14), the same
+   wake and the same handler arm - and the UI task claims the paragraphs,
+   declares the claim movable, points the transfer at it and puts the
+   worker back in `WS_BODY`. A length past `WIRE_XCATMAX` is refused before
+   the pause. **A failed index is QUIET**: a 404, a refused check, no
+   memory - the claim goes back, the status cell says what it said before
+   (`Available on the Wire: N programs`) and the list is `catalog.bin`
+   alone, as on every Wire before this one.
+3. **The list shows one HEADING row per index entry, FIRST**, then
+   `catalog.bin`'s records. A heading is drawn as a record row is - its
+   icon, 13 cells of its title, `NEW` - by the same painter out of the
+   index claim. First, and not after the records, so that the catalogs are
+   on the first screen whichever adapter the window is on. The tier filter
+   never hides a heading.
+4. **Selecting a heading OPENS its catalog, and nothing before that does**
+   (`WK_XCAT`). A 256KB XT that never selects one pays the index's claim
+   and nothing more. The fetch is the index's: `/wire/<STEM>.CAT`, a claim
+   sized from `Content-Length` at the header pause, `wr_catck` with this
+   catalog's bounds. Accepted, its records are listed under its heading and
+   `Available on the Wire: N programs` counts them in. Refused, or failed,
+   the claim goes back and the status cell says why - the user asked for
+   this one. Selecting the heading again after another row retries. An
+   entry whose `WX_LEVEL` is above `WIRE_LEVEL` is not fetched: the status
+   cell says `Needs a newer Wire - update the system disk`.
+5. **A heading is not a program.** The detail pane shows its title and its
+   description, and the predicate (92.7) answers `Select a program first`
+   for both buttons, so both grey and a click says so.
+6. **A selection is a CATALOG and a RECORD.** `[wr_sel]`, `[wr_rowrec]`
+   and every id the walk hands out are `catalog << 8 | record`, the record
+   byte 0FFh meaning the heading itself - so catalog 0, `catalog.bin`,
+   keeps the ids it always had and `0FFFFh` is still "nothing".
+   `wr_recs` takes the id and returns the record out of THAT catalog's
+   claim, `wr_side` reads the sidecar table of the catalog the record came
+   from, and the archive's entry bound (`wr_aentck`) and `wr_catck`'s
+   record bound both ask `wr_arcmaxh` which `WIRE_*MAX` that catalog has.
+   No record index reaches 0FFh: `WIRE_XCATMAX` bounds a catalog at 127.
+7. **Refresh drops every extra catalog and the index**, gives their claims
+   back, and starts again from step 1.
+8. **Every claim moves** (92.5.1): `wr_reloc` walks the eight slot words -
+   `catalog.bin`, the six extras, the index - then the transfer claim and the
+   worker's destination, ten words in all.
+
+#### 92.16.5 Levels
+
+`WIRE_LEVEL` is **10** in `wcat.inc`, `tools/os88wire.py` and the site's
+`tools/wire.py`, raised together (`t_wire` compares the first two; the site's
+writer refuses a `needs_wire` above its own). **Level 10 is a CAPABILITY
+level, as 2 was** (92.13.1): a Wire that reads the index and an archive up to
+`WIRE_BIGMAX` in a catalog that allows it. No cell row is cut for it, so
+`WIRE_CELL_LEVELS` and `WIRE_TABLE_END` stand, and the next row the cell
+fence needs is level 11. Every `WX_LEVEL` today is 10, and a level-9 Wire
+never fetches the index, so the byte protects the releases after this one.
+
+#### 92.16.6 The writers and the verifier
+
+Both writers take one manifest. A top-level `"catalogs"` list describes the
+extra catalogs - `key` (lowercase; its uppercase is the stem), `title`,
+`description`, optional `new` and `caps` (`["big"]` for `WXC_BIG`) - and an
+entry names its catalog with `"catalog": "<key>"`; no key is `catalog.bin`.
+`tools/os88wire.py --pack` writes `catalog.bin` to `--out` and, when there
+are catalogs, `wire.idx` and each `<STEM>.CAT` beside it; the site's
+`tools/wire.py` writes them under `public/wire/`. Each writer refuses:
+92.16.1's old-reader failure in `catalog.bin`, an entry naming a catalog the
+list does not, a stem in two catalogs, a catalog with no records, more than
+`WIDX_NMAX` catalogs, an extra catalog past `WIRE_XCATMAX`, and an archive
+past `WIRE_BIGMAX` (or past `WIRE_ARCMAX` outside a `big` catalog).
+
+`--verify wire.idx [--pkgdir DIR]` checks the index, then every
+`<STEM>.CAT` it lists from beside it with that catalog's bounds, then
+`catalog.bin` beside it with 92.16.1's model, and the complementary rule
+across all of them. `--verify catalog.bin` runs the old-reader model too.
+
+The heading icon is the writer's: both use a generic catalog icon (a stack
+of cards) unless the manifest names a package to borrow one from, and the
+verifier checks only that it draws something (92.2's generic rule).
+
+#### 92.16.7 The tests
+
+| row | tier | what |
+|---|---|---|
+| `wire` (`tests/unit/t_wire.py`, catalogs) | soak | a manifest with a `big` catalog packs to `catalog.bin`, `wire.idx` and `BIG.CAT`, and `--verify wire.idx --pkgdir` passes. **The old-reader fixture** is a level-9 `wr_catck` transcribed from 92.2 here and not from the tool: it accepts the `catalog.bin` and refuses `BIG.CAT`, `old_reader()` agrees both ways, and the `catalog.bin` is byte for byte the one the same entries made with no catalogs. `pack` refuses a stem in two catalogs, an unknown key, the big archive back in `catalog.bin`, a big archive in a catalog without `big`, a seventh catalog, an empty one, and `pack()` (catalog.bin only) on a manifest that has catalogs; with the archive bound stubbed out, `old_reader()` alone still refuses. `--verify` fails each deliberate corruption of the good set: a duplicated index stem, an entry naming a missing `.CAT`, a `.CAT` past `WIRE_XCATMAX`, a big record whose `WC_NEEDW` is not 10, an entry at level 9, a big catalog whose entry lost `WXC_BIG`, and a `catalog.bin` the old reader refuses. The mirror pins the six new constants. RED with `pack_all`'s old-reader call and the level-10 derivation removed: four checks fail |
+| `thewire`, `thewirexms` (`tests/thewire.py`, assertions 2b and 20) | soak | until assertion 20 the host answers `/wire/wire.idx` with a 404: the machine asks for it straight after `catalog.bin` (2b), `wr_xn` stays 0 and every earlier assertion is the list `catalog.bin` alone. Then the index is served - XTRA (`big`) and FUTURE (its entry poked to level 11) - and after File > Refresh the list is two HEADINGS above `catalog.bin`'s rows and no `.CAT` was fetched. FUTURE's heading says `Needs a newer Wire - update the system disk` and fetches nothing; XTRA's fetches `/wire/XTRA.CAT` and nothing else into a movable claim, and its two records are listed under it. Load Program on its XHELLO (a plain package) opens HELLO's window, and Add to Disk on HUGE - a version 2 archive of 1,054,600 bytes, past `WIRE_ARCMAX`, bounded by `WIRE_BIGMAX` only because XTRA's entry says `big` - writes its tree to B:, read back byte for byte on the host after `quit`. It is not run from RAM: the store assertion 10 mounted is reused and never resized (92.14 step 2), so a second tree that size has no room in it on either row. The index back to a 404 and a Refresh drop the headings, the catalog and its claim, which is where assertion 19 finds the list. The fixture's `catalog.bin` packed WITH the catalogs must equal the one packed without them, or the row refuses to start |
+
+#### 92.16.8 What it costs
+
+| | before | after |
+|---|---|---|
+| `THEWIRE.O88` image | 11,761 | **12,278** (+517; the 12,288 ceiling of 92.11, 10 to spare) |
+| bss | 2,816 | **2,848** (+32: seven more slot segments and counts, `wr_xcur`, `wr_abmax`) |
+| `THEWIRE.O88`, the file (lzb) | 8,648 | **9,065** (+417) |
+| clusters on the 360KB and 720KB system disks (1KB) | 9 | 9 |
+| clusters on the 1.2MB and 1.44MB system disks (512 bytes) | 17 | 18 |
+| kernel | | unchanged: no kernel byte, no new API cell |
+| heap | `catalog.bin`'s claim | + the index's claim (one granule today) + one claim per catalog the user opens, each its `Content-Length` |
+
+The image is 10 bytes under the ceiling, so the next Wire feature starts with
+a size pass. The 9,216 that keeps the file at nine 1KB clusters has 151 to
+spare.
 
 ## 93. DOT DELIRIUM — a maze chase, sized from the surface (`apps/dotdel/`)
 
