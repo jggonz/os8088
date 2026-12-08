@@ -1,0 +1,65 @@
+# dropvan.rrm - DROPVAN: THE ORG's civilian delivery van (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: proto DROPVAN | delivery van: a steel box, a sloped glass cab, the Org's billboard on the roof
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# The knockoff: the collective's last-mile courier - a box van with the
+# outlet's own billboard on its roof, so it reads as BIGBOX's little one.
+# Reads as a BRICK WITH A WEDGE NOSE: the small box is taller than it is
+# wide, the cab slopes straight down to the bumper (no point, no fins),
+# and the red/yellow A-frame sign sits on the roof. Civil: slow and square.
+model dropvan
+
+level near
+hull box
+vm bu 5 5 3
+vm bd 5 -4 3
+vm ru 5 5 -11
+vm rd 5 -4 -11
+auto steel
+paint dark bu.r bu.l ru.r ru.l
+paint glow ru.r ru.l rd.r rd.l
+paint night bd.r bd.l rd.r rd.l
+
+hull cab
+vm cu 4 2 3
+vm cd 4 -4 3
+vm cf 4 -4 10
+auto red
+paint glass cu.r cu.l cf.r cf.l
+paint night cd.r cd.l cf.r cf.l
+
+hull sign
+vm sf 4 5 0
+vm sk 4 5 -5
+vm st 4 9 -2
+auto red
+paint glow sf.r sf.l st.r st.l
+
+level mid
+hull box
+vm bu 5 5 3
+vm bd 5 -4 3
+vm ru 5 5 -11
+vm rd 5 -4 -11
+auto steel
+paint dark bu.r bu.l ru.r ru.l
+paint glow ru.r ru.l rd.r rd.l
+paint night bd.r bd.l rd.r rd.l
+
+hull cab
+vm cu 4 2 3
+vm cd 4 -4 3
+vm cf 4 -4 10
+auto red
+paint glass cu.r cu.l cf.r cf.l
+paint night cd.r cd.l cf.r cf.l
+
+level far
+hull body
+vm fu 5 5 8
+vm fd 5 -4 10
+vm ru 5 5 -11
+vm rd 5 -4 -11
+auto steel
+paint red fu.r fu.l ru.r ru.l
+paint glass fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l

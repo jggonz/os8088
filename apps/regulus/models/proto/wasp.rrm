@@ -1,0 +1,75 @@
+# wasp.rrm - WASP: slot 6 option (b), the rogue drones' mother ship (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: proto WASP | drone mother: a striped yellow-and-black abdomen with a sting, a red-eyed head, two raised wings
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# The knockoff: the machine uprising's hive - the killer-robot swarm drawn
+# as the thing that spawns it. Reads as an INSECT: a fat six-sided
+# abdomen tapering to a long sting, its panels alternating hazard yellow
+# (`glow`) and black (`night`); a small steel head with a red eye for a
+# nose (the PICKET's eye, so it reads as their mother); two flat
+# glass-cyan wings standing up and out in a V. No crew, no glass canopy.
+model wasp
+
+level near
+hull head
+v eye 0 0 13
+vm hs 3 3 4
+v hb 0 -3 4
+auto steel
+paint red eye hs.r hs.l
+paint red eye hs.l hb
+paint red eye hs.r hb
+
+hull belly
+v a1 0 5 -3
+vm a2 5 2 -3
+vm a3 5 -3 -3
+v a4 0 -6 -3
+v af 0 0 3
+v st 0 -2 -15
+auto glow
+paint night af a1 a2.r
+paint night af a3.r a4
+paint night af a2.l a3.l
+paint night st a1 a2.l
+paint night st a2.r a3.r
+paint night st a3.l a4
+
+hull wing.r
+v w1.r 1 5 1
+v w2.r 13 12 -2
+v w3.r 8 9 -9
+f beam w1.r w3.r w2.r
+f beam w1.r w2.r w3.r
+hullm wing.l
+
+level mid
+hull belly
+v a1 0 5 -3
+vm a2 5 0 -3
+v a4 0 -6 -3
+v af 0 0 6
+v st 0 -2 -15
+auto glow
+paint night af a1 a2.r
+paint night af a2.l a4
+paint night st a1 a2.l
+paint night st a2.r a4
+paint red af a1 a2.l
+
+hull wing.r
+v w1.r 1 5 1
+v w2.r 13 12 -2
+v w3.r 8 9 -9
+f beam w1.r w3.r w2.r
+f beam w1.r w2.r w3.r
+hullm wing.l
+
+level far
+hull body
+v eye 0 0 10
+vm w 12 11 -3
+v st 0 -2 -15
+v bot 0 -6 -3
+auto glow
+paint red eye w.r w.l
+paint night eye bot w.r
