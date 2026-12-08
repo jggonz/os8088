@@ -160,11 +160,16 @@ of time."*). This replaces 4.3's fixed slot budgets, its 448KB ceiling,
   STATE's size is derived since arms A0 (10KB).
 - **Every module is resident in its own slot, and there is no module
   cache** (`RR_ABI` 70, SPEC 7.4): VID or its alternates, R3D's four
-  builds, FLT, SND, SHL, NAV and SCR (PIN since 49), and STN in M4 - the
-  slot the cockpit composer is read into at a door, so a run's entry reads
-  STN back right after composing, under the same LOADING (kern_big; on
-  kern_mega the first I is a return door). Slot M1 also holds, at a door,
-  the base a DELTA is built from (SPEC 7.5).
+  builds, FLT, SND, SHL, NAV, SCR and STN. **Since `RR_ABI` 87 (SPEC 7.6)
+  what every machine loads is TWO parts** - the flight half (FLT, NAV, SCR,
+  the panel TEXT, the ART) and the shell half (SHL, SND, STN, the PROPS,
+  the topics) - each ONE read into the top of its block of slots; the
+  cockpit composer has a home of its own (+18KB), so STN is never
+  displaced and a run's entry reads nothing but its save. MEASURED on the
+  5150's three adapters: the first door 30-31 -> 26-27 reads at the same
+  ~16 s (it reads STN now), a run's entry 6.9 / 8.9 / 8.7 -> **4.0 / 6.1 /
+  6.0 s** (CGA / Hercules / VGA, a WREN), the launch claim 283 -> 297KB.
+  Slot M1 also holds, at a door, the base a DELTA is built from (SPEC 7.5).
 - **The gate fails only at a real limit** (a 64KB segment, the ceiling),
   and WATCHES anything past 40KB of a segment so a split can be planned;
   R3D's slot W2 is past that line since the speed pass, which the owner
@@ -1473,6 +1478,7 @@ owner has NOT decided yet is
 | A lane of 6-9 s with a clean entrance and exit | "16 is probably too long. Lets say 6-9 seconds"; "stop spawning new squares (so they 'fly out' at the end)"; "make the squares start appearing far away at first, then fly through. Aka, a clean 'entrance' and 'exit'" | SPEC 18.25.2, 18.25.5 | built |
 | No taunt at a system's door | "Upon entering a system, a Taunt is shown before anything else" (the report) | SPEC 18.25.3 | built |
 | The tick cap stays 4 (the game slows near a gate rather than skipping) | "Its still fine as it is, probably." | diary (the gate frame measured) | `RR_TICKCAP` 4, SPEC 6.2 |
+| Run entry: neither time nor memory as asked - everything but the renderer and the cockpit art as ONE part, or two (open question Q2, 2026-12-08) | "I have what I think is a better disk structure to solve many problems. Right now we do, if I'm counting my bars on game load right, ~14 individual disk reads. We always load everything except the individual renderer type and the cockpit art, so we can store the rest as one 'part' on disk. Or two parts (if FPS only needs half our ram, see below). Inventory isn't some special consideration is it? It can load along with everything else." And: "my guess is we're going to need to free and reload that 'everything part' - or the 'half of everything part' at least." | REGULUS-OPEN-QUESTIONS Q2 | `RR_ABI` 87, SPEC 7.6: the flight half and the shell half, a read each; the composer's home; the reload seam (7.6.3) |
 | Models turned to their eye line, optimised as far as it goes; the cost is accepted pending the owner | "optimize as much as possible" (1.5k in mind); a 1KB table approved, then measured slower and not built | SPEC 11.3.4 | built at 3.75k an object (2.9k average) |
 | ONE big item per area | *(relayed)* | this table | the rule today is NAV's "one large thing" out of combat (nav plan 6.5); not yet written into the SPEC |
 | Future first-person combat lifted from Wire Arena, as its own module with its own memory set | *(relayed)* | this table | not planned yet |

@@ -34,8 +34,13 @@ claim against the ceiling - and FAILS only at a REAL limit:
     the spine's (REGULUS-SPEC 3);
   * a module SHARES its slot with another module that is not one of its
     alternates (REGULUS-SPEC 7.4: every module is RESIDENT in its slot since
-    RR_ABI 70, when the module cache went; only the cockpit composer may
-    share a slot, a KEEP module's);
+    RR_ABI 70, when the module cache went; the cockpit composer has a home
+    of its own since RR_ABI 87, RR_CK_KB);
+  * THE GROUPS (REGULUS-SPEC 7.6, RR_ABI 87; --group, GROUPS, CARVE): a
+    group's modules are not the directory's rows naming its part, its slots
+    not a run of the carve's rows in the block's order, its bytes past one
+    READ_AT, or a module's expansion down the block would overtake its own
+    stream at the worst sector slack;
   * THE ART / THE PROPS are not the files their tools write, or do not fit
     their segments with the loader's room;
   * THE RENDERER DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): an RRMC_DELTA row
@@ -64,6 +69,16 @@ ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
 SPINE_ASM = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
 FLT_ASM = os.path.join(ROOT, "apps", "regulus", "rrflt.asm")
 SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2", "M3", "M4")
+# THE CARVE'S ORDER (RR_ABI 87, REGULUS-SPEC 7.6): the slots' rows as the
+# spine's part table lays them - each GROUP's slots a BLOCK of rows that lie
+# together, the group read into the block's top and expanded down it. The
+# spine's rr_srow (slot -> row) must say the same; GROUPS is the table that
+# says which module is in which half - move a module here and in rr_mdir.
+CARVE = ("V", "W2", "X1", "X2", "W1", "M2", "M3", "M1", "S", "M4")
+GROUPS = (("the flight half", ("W1", "M2", "M3")),
+          ("the shell half", ("M1", "S", "M4")))
+GROUP_MAX = 0xFE00 - 511        # a group is ONE OSAPI_FILE_READ_AT: its bytes
+                                # and the worst head slack in whole sectors
 CK_BSS = 2304          # rrckp.asm's bss past its image (the row table, the hashes; %error there)
 SEG_NAMES = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 SEG64 = 65536                   # a segment: the one REAL limit of a slot, a
@@ -148,6 +163,14 @@ def bases(dparts):
     return {rrdelta.base_id(d) for d in dparts.values()}
 
 
+def grouped(k):
+    """{module id} the spine's directory reads with a GROUP (RRMC_GRP)."""
+    try:
+        return {mid for mid, _s, cls in src_mdir(k) if cls & k["RRMC_GRP"]}
+    except (OSError, ValueError, KeyError):
+        return set()
+
+
 def layout(paths, k, cockpits=(), dparts=None):
     """The DERIVED slot table: {slot name: (KB, [(module, need)])}. A slot
     is its largest occupant's need rounded up to the next KB - the carve's
@@ -160,24 +183,31 @@ def layout(paths, k, cockpits=(), dparts=None):
     occ = {s: [] for s in SLOT_NAMES}
     dparts = dparts or {}
     heads = {}
+    grp = grouped(k)
     for p in paths:
         h = header(p)
         if h and h[3] < len(SLOT_NAMES):
             heads[h[1]] = h
-            n = need(h[5], h[6], k)
-            if h[0] in dparts:
-                n = max(n, len(dparts[h[0]]) + k["RR_LOAD_ROOM"])
+            if h[1] in grp:             # a GROUP's module (7.6): expanded
+                n = h[5] + h[6]         # into its slot from the group's read
+                if h[0] in dparts:      # in the block's top - no loader room
+                    n = max(n, len(dparts[h[0]]))
+            else:
+                n = need(h[5], h[6], k)
+                if h[0] in dparts:
+                    n = max(n, len(dparts[h[0]]) + k["RR_LOAD_ROOM"])
             occ[SLOT_NAMES[h[3]]].append((h[0], n))
     if dparts and "RR_DSLOT" in k:
         for b in sorted(bases(dparts)):
             if b in heads:
                 occ[SLOT_NAMES[k["RR_DSLOT"]]].append(
                     ("base " + heads[b][0], heads[b][5] + k["RR_LOAD_ROOM"]))
-    for p in cockpits or ():
-        n = os.path.getsize(p)
-        occ["M4"].append((os.path.basename(p)[:-4], n + max(CK_BSS, k["RR_LOAD_ROOM"])))
-    return {s: (max([1] + [(n + 1023) // 1024 for _m, n in occ[s]]), occ[s])
-            for s in SLOT_NAMES}
+    out = {s: (max([1] + [(n + 1023) // 1024 for _m, n in occ[s]]), occ[s])
+           for s in SLOT_NAMES}
+    ck = [(os.path.basename(p)[:-4], os.path.getsize(p)
+           + max(CK_BSS, k["RR_LOAD_ROOM"])) for p in cockpits or ()]
+    out["CK"] = (max([1] + [(n + 1023) // 1024 for _m, n in ck]), ck)
+    return out
 
 
 def src_mdir(k, path=SPINE_ASM):
@@ -244,6 +274,9 @@ def emit(path, paths, k, cockpits=(), dparts=None):
         who = ", ".join("%s %d" % (m, n) for m, n in occ) or "no module"
         lines.append("RRS_%s_KB%s equ %d ; %s" % (s, " " * (4 - len(s)), kb,
                                                   who))
+    lines.append("RR_CK_KB equ %d ; THE COMPOSER'S HOME (13.2.1, RR_ABI 87): "
+                 "%s" % (lay["CK"][0], ", ".join("%s %d" % (m, n) for m, n in
+                                                lay["CK"][1]) or "none"))
     skb, why = state_kb(k, os.path.dirname(path))
     if skb is None:
         raise SystemExit("rrbudget: " + why)
@@ -260,7 +293,7 @@ def emit(path, paths, k, cockpits=(), dparts=None):
     return lay
 
 
-def module(path, k):
+def module(path, k, grp=()):
     """(row, problems) for one module binary."""
     h = header(path)
     if h is None:
@@ -282,7 +315,7 @@ def module(path, k):
     if not 16 + 2 * nverbs <= ctx <= image:
         bad.append("%s: its context block (offset %d) is outside its image"
                    % (name, ctx))
-    used = need(image, bss, k)
+    used = image + bss if mid in grp else need(image, bss, k)
     if used > SEG64:
         bad.append("%s: %d bytes (image %d and %s) no longer fit one 64KB "
                    "segment - split it (docs/plans/REGULUS-PLAN.md 4.7)"
@@ -422,7 +455,7 @@ def delta_check(k, dirs, paths, dparts):
     import rrdelta
     out, bad = [], []
     D, ALT = k["RRMC_DELTA"], k["RRMC_ALT"]
-    PINC = k["RRMC_KEEP"]
+    GRP = k["RRMC_GRP"]
     byid = {}
     for p in paths:
         h = header(p)
@@ -461,10 +494,11 @@ def delta_check(k, dirs, paths, dparts):
                            "directory - the door would read that module twice "
                            "(the base is read into it, REGULUS-SPEC 7.5)"
                            % (name, SLOT_NAMES[k["RR_DSLOT"]]))
-        elif bcls & (PINC | ALT) or at[bid] > i:
+        elif bcls & ALT or at[bid] > i or (cls & GRP) != (bcls & GRP) or \
+                (cls & GRP and dirs[at[bid]][2] != _row):
             bad.append("%s: its base %s lives in another slot, so it must be "
-                       "a PIN module with no alternate, earlier in the "
-                       "directory (resident when the delta is read)"
+                       "a module with no alternate, earlier in the directory "
+                       "and in the same GROUP (expanded before it, 7.6)"
                        % (name, byid[bid][0]))
         try:
             ok = rrdelta.apply(dparts[name], byid[bid][1]) == byid[mid][1]
@@ -491,26 +525,22 @@ def delta_check(k, dirs, paths, dparts):
 
 def slot_check(k, dirs, images, names):
     """-> (lines to print, failures). Every module is RESIDENT in its slot
-    (REGULUS-SPEC 7.4; RR_ABI 70, the module cache gone): a slot it shares
-    with anything but its own alternates would overwrite it at a mode change
-    and turn the next load into a return door. Only the cockpit composer -
-    not a module - shares one, a KEEP module's (13.2.1). `images`: {id:
-    image bytes} of the modules handed to this run; `names`: {id: name}."""
+    (REGULUS-SPEC 7.4): a slot it shares with anything but its own
+    alternates would overwrite it at a mode change and turn the next load
+    into a return door. Since RR_ABI 87 NOTHING else shares one: the cockpit
+    composer has a home of its own (13.2.1). `images`: {id: image bytes} of
+    the modules handed to this run; `names`: {id: name}."""
     out, bad = [], []
     rows = [(mid, slot, cls) for mid, slot, _row, cls in dirs
             if mid in images]
-    keep = []
     for mid, slot, cls in rows:
-        if cls & ~(k["RRMC_KEEP"] | k["RRMC_ALT"] | k["RRMC_DELTA"]):
-            bad.append("%s: class %02X - not PIN or KEEP (RRMC_FRESH went "
-                       "with the module cache, RR_ABI 70)" % (names[mid], cls))
-        if cls & k["RRMC_KEEP"]:
-            keep.append("%s in %s" % (names[mid], SLOT_NAMES[slot]))
-            if slot != k["RRS_M4"]:
-                bad.append("the KEEP module %s is in slot %s: KEEP is the "
-                           "class of the module whose slot the cockpit "
-                           "composer shares, M4 (REGULUS-SPEC 7.4, 13.2.1)"
-                           % (names[mid], SLOT_NAMES[slot]))
+        if cls & ~(k["RRMC_GRP"] | k["RRMC_ALT"] | k["RRMC_DELTA"]):
+            bad.append("%s: class %02X - not PIN, a group's or an alternate "
+                       "(RRMC_KEEP went with the composer's home, RR_ABI 87)"
+                       % (names[mid], cls))
+        if cls & k["RRMC_GRP"] and cls & k["RRMC_ALT"]:
+            bad.append("%s: an alternate in a group - the alternates are this "
+                       "machine's own parts (7.6)" % names[mid])
         for m2, s2, c2 in rows:
             if s2 == slot and m2 != mid and not (cls & c2 & k["RRMC_ALT"]):
                 bad.append("the module %s shares slot %s with %s, which is "
@@ -519,9 +549,105 @@ def slot_check(k, dirs, images, names):
                            "the other a slot of its own"
                            % (names[mid], SLOT_NAMES[slot], names[m2]))
     out.append("rrbudget: no module cache (RR_ABI 70): every module resident "
-               "in its own slot; %s, the cockpit composer's slot too (a "
-               "composer read displaces it: a run's entry reads it back, "
-               "7.4)" % (", ".join(keep) or "no KEEP module"))
+               "in its own slot; the cockpit composer in a home of its own "
+               "(RR_ABI 87: STN never displaced)")
+    return out, bad
+
+
+def group_check(k, dirs, lay, gpaths, gen):
+    """-> (lines, failures) for THE GROUPS (REGULUS-SPEC 7.6). Each group's
+    modules are exactly the directory's rows naming its part, in the order
+    of its BLOCK (CARVE: its slots lie together); its bytes fit one read in
+    the block's top; and every module, expanded down the block in the
+    group's order, ENDS at or before the end of its own stream - the stream
+    placed as the spine places it with the worst sector slack (its end up
+    to 511 bytes below the block's) - so no expansion overtakes a stream not
+    yet read (SPEC.md 20.13.7, op_into's rule for a run of slots)."""
+    import rrgroup
+    out, bad = [], []
+    kb = {s: lay[s][0] for s in SLOT_NAMES}
+    for gi, (label, block) in enumerate(GROUPS):
+        if gi >= len(gpaths):
+            bad.append("--group: %s not handed to the gate" % label)
+            continue
+        b = open(gpaths[gi], "rb").read()
+        try:
+            ents = rrgroup.parse(b)
+        except ValueError:
+            bad.append("%s: not a group" % gpaths[gi])
+            continue
+        grows = sorted({r for _m, _s, r, c in dirs if c & k["RRMC_GRP"]})
+        row = grows[gi] if gi < len(grows) else -1
+        want = [(mid, slot) for mid, slot, r, cls in dirs if r == row]
+        got = [(e[6], e[1]) for e in ents if e[0] == 0]
+        if sorted(want) != sorted(got):
+            bad.append("%s: its modules %s are not the directory's rows "
+                       "naming part %d %s" % (label, got, row, want))
+        order = [SLOT_NAMES[sl] for _m, sl in got]
+        if order != [x for x in block if x in order] or set(order) != set(block):
+            bad.append("%s: its modules' slots %s are not its block %s, in "
+                       "its order" % (label, order, block))
+        ci = [CARVE.index(x) for x in block]
+        if ci != list(range(ci[0], ci[0] + len(ci))):
+            bad.append("%s: its block %s is not a run of the carve's rows %s"
+                       % (label, block, CARVE))
+        if any(e[0] == 0 for e in ents[:-1]) and any(
+                e[0] for e in ents[[e[0] for e in ents].index(0):]):
+            bad.append("%s: a data member after a module - the data go first "
+                       "(their segments are outside the block)" % label)
+        bbytes = sum(kb[x] * 1024 for x in block)
+        if len(b) > GROUP_MAX:
+            bad.append("%s: %d bytes - over one READ_AT's %d: move a member to "
+                       "the other half (GROUPS, rr_mdir) or split a third"
+                       % (label, len(b), GROUP_MAX))
+        if len(b) + 511 > bbytes:
+            bad.append("%s: %d bytes and the slack do not fit its block's %d"
+                       % (label, len(b), bbytes))
+        start = {}
+        at = 0
+        for x in block:
+            start[x] = at
+            at += kb[x] * 1024
+        gend = bbytes - 511             # the group's end, at the worst slack
+        lo = None
+        for e in ents:
+            kind, dest, off, ln, packed, soff, mid = e
+            send = gend - len(b) + soff + packed
+            if kind == 0:
+                sl = SLOT_NAMES[dest] if dest < len(SLOT_NAMES) else "?"
+                if sl not in start:
+                    continue            # (reported above: not its block)
+                oend = start[sl] + ln
+                if oend > send:
+                    bad.append("%s: module 0x%02X's expansion ends at %d of "
+                               "the block, past its stream's end %d - it would "
+                               "overtake its own stream" % (label, mid, oend,
+                                                             send))
+                if ln > kb[sl] * 1024:
+                    bad.append("%s: module 0x%02X's %d bytes pass slot %s"
+                               % (label, mid, ln, sl))
+                if lo is not None and start[sl] < lo:
+                    bad.append("%s: module 0x%02X expands below one before it"
+                               % (label, mid))
+                lo = start[sl]
+            else:
+                t = chr(kind)
+                cap = {"A": k["RR_GLYPH_OFF"], "T": k["RRK_WIN"]
+                       if "RRK_WIN" in k else k["RR_TEXT_MAX"],
+                       "P": k["RRP_KB"] * 1024}.get(t)
+                if t == "K":
+                    tb = topics_kb(gen)[1]
+                    if off * 16 + ln > tb:
+                        bad.append("%s: topic %d passes the store's %d bytes"
+                                   % (label, mid, tb))
+                elif cap is not None and ln > cap:
+                    bad.append("%s: the %s member's %d bytes pass its %d"
+                               % (label, t, ln, cap))
+        out.append("rrbudget: group %d, %s: %d bytes in one read into the "
+                   "top of its block %s (%d bytes): %s" % (
+                       gi, label, len(b), "+".join(block), bbytes,
+                       ", ".join(("0x%02X" % e[6] if e[0] == 0 else chr(e[0]))
+                                 + " %d->%d" % (e[3], e[4]) for e in ents)))
     return out, bad
 
 
@@ -538,6 +664,8 @@ def main():
                     help="the spine was assembled with -DRR_DEBUG (DBG in)")
     ap.add_argument("--delta", action="append",
                     help="a build's delta part (tools/rrdelta.py, 7.5)")
+    ap.add_argument("--group", action="append",
+                    help="a GROUP part, in GROUPS' order (tools/rrgroup.py, 7.6)")
     ap.add_argument("modules", nargs="*", help="module binaries")
     a = ap.parse_args()
     k = equs()
@@ -564,7 +692,11 @@ def main():
             dirs = mdir(sb, k)
             want = [lay[s][0] for s in SLOT_NAMES]
             cv = carve(sb)
-            got = cv[:len(SLOT_NAMES)]
+            got = [cv[CARVE.index(s)] for s in SLOT_NAMES]
+            if a.cockpit and cv[-1] != lay["CK"][0]:
+                bad.append("the spine was assembled with a composer's home of "
+                           "%d KB and the composers need %d - a stale "
+                           "rrlayout.inc" % (cv[-1], lay["CK"][0]))
             if [(d[0], d[1], d[3]) for d in dirs] != src_mdir(k):
                 bad.append("the spine's assembled module directory is not "
                            "its source's rr_mdir")
@@ -580,7 +712,7 @@ def main():
                            "(REGULUS-SPEC 2: `make regulus` derives it)"
                            % (got, want))
     for p in a.modules:
-        r, b = module(p, k)
+        r, b = module(p, k, grouped(k))
         bad += b
         if r:
             rows.append(r)
@@ -644,6 +776,11 @@ def main():
         for line in lines:
             print(line)
         bad += b
+        if a.group or any(d[3] & k["RRMC_GRP"] for d in dirs):
+            lines, b = group_check(k, dirs, lay, a.group or [], gen)
+            for line in lines:
+                print(line)
+            bad += b
         if any(d[3] & k["RRMC_DELTA"] for d in dirs) or dparts:
             lines, b = delta_check(k, dirs, a.modules, dparts)
             for line in lines:
@@ -660,10 +797,8 @@ def main():
             bad.append("the ART: %d bytes runs into the glyphs at %d of "
                        "TABLES (REGULUS-SPEC 13.4)" % (len(a_b),
                                                        k["RR_GLYPH_OFF"]))
-        if len(a_b) + k["RR_LOAD_ROOM"] > cap:
-            bad.append("the ART: %d bytes leaves the loader less than %d of "
-                       "TABLES (the segment is its read buffer; "
-                       "REGULUS-SPEC 13.5)" % (len(a_b), k["RR_LOAD_ROOM"]))
+        if len(a_b) > cap:
+            bad.append("the ART: %d bytes pass TABLES' %d" % (len(a_b), cap))
     if pr is not None:
         cap = k["RRP_KB"] * 1024
         n = pr[k["RRP_COUNT"]] if len(pr) > 8 else 0
@@ -671,18 +806,16 @@ def main():
                                       * i + k["RRPD_LEN"])[0]
                    for i in range(n)), default=0)
         print("rrbudget: the PROPS %d bytes (%d props, the largest %d of the "
-              "guest slot's %d), into MODELS' %d at %d with the loader's %d"
-              % (len(pr), n, big, k["RRP_GUEST"], cap, k["RRP_OFF"],
-                 k["RR_LOAD_ROOM"]))
+              "guest slot's %d), into MODELS' %d at %d"
+              % (len(pr), n, big, k["RRP_GUEST"], cap, k["RRP_OFF"]))
         if pr[:4] != b"RRP\x01" or len(pr) < 8 or struct.unpack_from(
                 "<H", pr, k["RRP_SIZE"])[0] != len(pr) or \
                 pr[k["RRP_ID0"]] != k["RRP_FIRST"]:
             bad.append("%s: not the PROPS (no 'RRP', 1, RRP_SIZE is not its "
                        "length, or the first id is not RRP_FIRST)" % a.props)
-        if len(pr) + k["RR_LOAD_ROOM"] > cap:
-            bad.append("the PROPS: %d bytes leaves the loader less than %d of "
-                       "MODELS' %d above RRP_OFF (REGULUS-SPEC 11.6)"
-                       % (len(pr), k["RR_LOAD_ROOM"], cap))
+        if len(pr) > cap:
+            bad.append("the PROPS: %d bytes pass MODELS' %d above RRP_OFF "
+                       "(REGULUS-SPEC 11.6)" % (len(pr), cap))
         if big > k["RRP_GUEST"]:
             bad.append("the PROPS: a %d-byte model, over R3D's %d-byte guest "
                        "slot" % (big, k["RRP_GUEST"]))
@@ -690,25 +823,26 @@ def main():
             bad.append("RRP_OFF + RRP_KB is not the art buffer's start")
     for ck in a.cockpit or ():
         b = open(ck, "rb").read()
-        room = k["RRS_M4_KB"] * 1024
-        print("rrbudget: the cockpit composer %s: %d bytes and its bss into slot M4's "
+        room = lay["CK"][0] * 1024
+        print("rrbudget: the cockpit composer %s: %d bytes and its bss into its home's "
               "%d at the door, with the loader's %d" % (os.path.basename(ck), len(b), room,
                                                       k["RR_LOAD_ROOM"]))
         if b[:2] != b"RR" or b[3] != 1 or b[4] | b[5] << 8 != len(b):
             bad.append("%s: not a cockpit composer ('RR', letter, 1, its size)" % ck)
         if len(b) + max(k["RR_LOAD_ROOM"], CK_BSS) > room:
-            bad.append("%s: %d bytes and the loader's room or its bss pass slot M4's %d"
+            bad.append("%s: %d bytes and the loader's room or its bss pass its home's %d"
                        % (ck, len(b), room))
     kb = sum(lay[s][0] for s in SLOT_NAMES)
     skb = sum(k["RR_%s_KB" % s] for s in SEG_NAMES)
     tkb, tbytes = topics_kb(gen)
+    ckkb = lay["CK"][0]
     spkb = (sum(sp) + 1023) // 1024 if sp else 0
-    tot = kb + skb + tkb + spkb
+    tot = kb + skb + tkb + ckkb + spkb
     print("rrbudget: launch claim %d KB (slots %d, shared segments %d, "
-          "topic store %d) + the spine %d = %d KB of the ceiling %d "
-          "(%d - read-ahead %d - margin %d): headroom %d KB"
-          % (kb + skb + tkb, kb, skb, tkb, spkb, tot, CEILING_KB, FREE_KB,
-             READAHEAD_KB, MARGIN_KB, CEILING_KB - tot))
+          "topic store %d, the composer's home %d) + the spine %d = %d KB of "
+          "the ceiling %d (%d - read-ahead %d - margin %d): headroom %d KB"
+          % (kb + skb + tkb + ckkb, kb, skb, tkb, ckkb, spkb, tot, CEILING_KB,
+             FREE_KB, READAHEAD_KB, MARGIN_KB, CEILING_KB - tot))
     if tbytes > TOPIC_WATCH:
         watch.append("the topic store is %d bytes, past %d: revisit holding the "
                      "topics in RAM (REGULUS-SHIPS-PLAN Q14)" % (tbytes, TOPIC_WATCH))
