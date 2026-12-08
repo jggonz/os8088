@@ -10245,6 +10245,7 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
 %include "rrderive.inc"
 %include "rrstnpg.inc"
 %include "rrstnpan.inc"         ; THE DETAIL PANEL (REGULUS-SPEC 19.18.13)
+%include "rrintel.inc"          ; INTEL: learn's place and grant (REGULUS-SPEC 21.15)
 %include "rrtalk.inc"           ; THE CONVERSATIONS' engine (REGULUS-SPEC 20)
 %if (stn_items - st_pnames) != 7 * STN_NCLASS
  %error "rrstn: a name of 7 a class in FS_PNAMES, the tables' classes"

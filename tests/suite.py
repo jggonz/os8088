@@ -4183,6 +4183,17 @@ SOAK = [
         "same galaxies; INIT and one TICK with RRSNF_RUN make the run once "
         "(rg_runok). Red arm: rg_tdelta doctored in the image must diverge",
         needs=("nasm", "unicorn")),
+    Row("regulus-intel", "soak", py("tests/unit/t_regulus_intel.py"), 2.0,
+        "REGULUS-SPEC 21.15: INTEL as ASSEMBLED, under unicorn's 8086, the "
+        "modules' own code called by label: STN's in_pick, in_grant and "
+        "st_tlearn's word equal rrgal.intel_pick, intel_grant and rrtalk's "
+        "said for every WHERE and KINDS at random places, visited sets and "
+        "intel bytes (6 galaxies); NAV's fa_stamp writes rrship.market_key "
+        "for every node; SCR's in_market and in_top equal key_prices and "
+        "intel_goods; NAV's in_resolve stamps the pending nodes and restores "
+        "HERE's record byte for byte. Red arms: the draw's LCG, a good's "
+        "value, the key's shift and the restore, each doctored, must diverge",
+        needs=("nasm", "unicorn")),
     Row("regulus-save-exact", "soak", py("tests/unit/t_regulus_save.py"), 60.0,
         "REGULUS-SPEC 18.22 and 19.7 (Waves G7, H1): the SAVE SLOTS as "
         "ASSEMBLED, under unicorn's 8086, against tools/rrship.py and "

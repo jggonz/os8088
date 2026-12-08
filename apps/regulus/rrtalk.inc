@@ -459,7 +459,7 @@ st_texpn:
     inc si
     or al, al
     jz .x
-    cmp al, RRTK_V1
+    cmp al, RRTK_PLACE          ; (RRTK_SVC, 4, is a paragraph's alone)
     ja .ch
     push dx                     ; A TOKEN: its string, then on
     push si
@@ -484,11 +484,14 @@ st_texpn:
 .x:
     ret
 
-; st_ttok - AL = a token -> DS:SI its string: the speaker's name, or V0 /
-; V1 in decimal
+; st_ttok - AL = a token -> DS:SI its string: the speaker's name, V0 /
+; V1 in decimal, or (21.15.3) {PLACE}: the node the last `learn` named
 st_ttok:
     mov si, st_tname
     cmp al, RRTK_NAME
+    je .x
+    mov si, in_place
+    cmp al, RRTK_PLACE
     je .x
     push di
     mov bx, st_tv0
@@ -855,7 +858,8 @@ st_ttake:
     ret
 .act:
     mov byte [st_tleft], 0      ; (20.13.1: 1 a give's units left behind;
-                                ; 20.13.2: 2 an upgrade at its max)
+                                ; 20.13.2: 2 an upgrade at its max; 21.15.3:
+                                ; 4 a learn's word in st_s_tlrn)
 .a:
     mov al, [es:si]             ; THE ACTIONS
     or al, al
@@ -879,6 +883,9 @@ st_ttake:
     jnz .wf
     mov si, st_s_tmax
     test al, 2
+    jnz .wf
+    mov si, st_s_tlrn           ; (21.15.3) A LEARN, SAID: CHART: NAME, or
+    test al, 4                  ; NOTHING NEW (st_tlearn)
     jnz .wf
     ret
 .end:
@@ -1003,6 +1010,13 @@ st_tcond:
     jne .c6
     jmp st_tcanup
 .c6:
+    cmp al, RRTO_CANLEARN       ; (21.15.3) CANLEARN K W: a node lacking a
+    jne .c7                     ; kind of BL where BH names it
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, bh
+    mov ah, bl
+    jmp in_pick                 ; (CF=1: none - NOTHING NEW)
+.c7:
     cmp al, RRTO_IFSVC
     jne .ok
     test [st_tsvn], bl
@@ -1158,6 +1172,10 @@ st_tact:
     call st_pstat
     jmp short .ok
 .a9:
+    cmp al, RRTO_LEARN          ; (21.15.3) LEARN K W
+    jne .a10
+    jmp st_tlearn
+.a10:
     mov ah, RRTE_FIGHT
     cmp al, RRTO_FIGHT
     je .e
@@ -1169,6 +1187,64 @@ st_tact:
     stc
     ret
 .ok:
+    clc
+    ret
+
+; st_tlearn - (21.15.3) LEARN: BL = the kinds, BH = WHERE, ES = STATE. The
+; node they name (in_pick) granted them (in_grant: NAV resolves it, 21.15.5);
+; the word for the foot in st_s_tlrn - CHART: NAME (STATS in the kinds),
+; PRICES: NAME, SITES: NAME, or NOTHING NEW - and st_tleft 4. CF=0
+st_tlearn:
+    mov al, bh
+    mov ah, bl
+    push bx
+    call in_pick
+    pop bx
+    mov si, st_s_tnew
+    jc .say
+    mov ah, bl
+    push bx
+    call in_grant
+    pop bx
+    mov si, st_s_tsaid          ; the word: the first kind's
+.k:
+    test bl, 1
+    jnz .say
+    shr bl, 1
+.s:
+    lodsb                       ; (the next word)
+    or al, al
+    jnz .s
+    cmp si, st_s_tlrn
+    jb .k
+    mov si, st_s_tnew
+.say:
+    mov di, st_s_tlrn
+.c:
+    lodsb
+    or al, al
+    jz .p
+    mov [di], al
+    inc di
+    jmp short .c
+.p:
+    cmp si, st_s_tsaid + 1      ; (NOTHING NEW: the word alone)
+    jb .z
+    cmp si, st_s_tlrn           ; (past SITES' NUL: st_s_tlrn itself)
+    ja .z
+    mov si, in_place
+.n:
+    lodsb
+    or al, al
+    jz .z
+    cmp di, st_s_tlrn + 20
+    jae .z
+    mov [di], al
+    inc di
+    jmp short .n
+.z:
+    mov byte [di], 0
+    or byte [st_tleft], 4
     clc
     ret
 
@@ -1578,3 +1654,6 @@ st_tgreet:
 st_s_ftk:   db 'ARROWS ENTER ESC', 0
 st_s_tleft: db 'SHIP FULL: SOME LEFT', 0 ; (20.13.1: a give that did not fit)
 st_s_tmax:  db 'UPGRADE AT ITS MAX', 0 ; (20.13.2: an upgrade with no grade left)
+st_s_tnew:  db 'NOTHING NEW', 0        ; (21.15.3: a learn that named no node)
+st_s_tsaid: db 'CHART: ', 0, 'PRICES: ', 0, 'SITES: ', 0 ; (21.15.3, by kind)
+st_s_tlrn:  times 21 db 0               ; ...the word made: 20 cells at most

@@ -21965,7 +21965,7 @@ line).
 #### 21.15.3 HOW YOU LEARN: the talk ops (normative `rrtalk.OPS`, `cond`, `act`)
 
     choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
-    choice BUY A CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
+    choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
 
 | op | code | operands | does |
 |---|---|---|---|
@@ -22091,8 +22091,15 @@ bits, and NAV does the work at its next safe tick**:
    derived tables are invalidated exactly as an ARRIVAL invalidates them
    (`NP_TAG`, `NP_BTAG`, `NP_HAS`: the generator's work area is theirs,
    18.14). `RRSL_INTEL` cleared.
-3. CONTINUE (`nv_reinit` in a run) sets `RRSL_INTEL`: a save made between
-   a grant and its resolution resolves at the first tick.
+   **One byte of HERE is not the generator's**: a POI's byte 15 in
+   `RRST_SYS` is `fu_stamp`'s SOLD-lanes mark (19.18.10), written after
+   generation. `in_resolve` copies HERE's sixteen into `in_b15` (NAV bss)
+   before the first `rg_node` and puts them back after the last - 16
+   bytes, where a whole-record copy would be 512.
+3. CONTINUE (`nv_reinit` in a run) sets NAV's own `in_due` (bss, one
+   byte) rather than the link's byte: a save made between a grant and its
+   resolution resolves at the first tick, and a run with nothing pending
+   pays one scan of 32 intel bytes there, once.
 
 **When it happens, in play**: a grant at a station (docked) resolves at
 the LAUNCH's first flight tick; a grant in a hail or a parley (mode HOLD)
@@ -22113,6 +22120,12 @@ order, the YARD bits from its `fa_yard`, VALID) - so HERE, every visited
 node and every resolved node have a key, at every place 21.14 stamps
 (NEW RUN's home, every arrival, every launch).
 
+**A defect it found, fixed here**: `fa_yard` (21.14) tested the zero flag
+of its loop's last `inc` rather than the comparison, so it never saw a
+yard - no player-visible effect until now (the facts do not show a yard);
+the key's yard bits made it visible, and the fix is a `cmp si, 5` after
+the loop.
+
 #### 21.15.6 The galaxy map (SCR, `rrgmap.inc`; amends 21.11, 21.11.2)
 
 **The node's MARK** (`nv_gnodes`), in order: REGULUS the star; VISITED
@@ -22130,7 +22143,8 @@ against the plus's bar and stem.
 `HEARD  n LANES AWAY  m HOPS TO REGULUS` - so a node beyond reach says WHY
 it is known in the line that says how far it is.
 
-**THE INTEL PAGE** (`I` on the map; `I` again the scan page): lines 1 to
+**THE INTEL PAGE** (`I` on the map - `RRKY_HOLD`'s key, which the map
+did not use; `I` again the scan page): lines 1 to
 3 of the selection are:
 
 | line | words |
@@ -22155,7 +22169,7 @@ value) and a column (the goods from cell 7). The widest is 37 cells
   -> NEWS`: the dockmaster's rumour of a neighbour, in the faction's
   voice, `{PLACE}` its name; greyed `NOTHING NEW` when every neighbour is
   known.
-- **A CHART** - the same RE-HAIL's `BUY A CHART : need CR 60; canlearn
+- **A CHART** - the same RE-HAIL's `BUY CHART : need CR 60; canlearn
   stats+prices near 2; learn stats+prices near 2 -> CHART`: a node within
   two lanes, its facts and its prices, for 60 CR. (There is no clean
   place in the station's MENU for a purchase that is neither a service
@@ -22181,6 +22195,39 @@ simulation, the generator and the galaxy are untouched).
 - The beacon's grant (21.15.7) is proposed: SCR's `nv_kscan` on a BEACON
   POI, `in_grant` with `stats near 1`, its NOTE `CHART: <NAME>`.
 - `fuel` as a place waits for the DEPOT guarantee (21.13).
+
+#### 21.15.10 Built: bytes, the checks, the rows
+
+**Built** (this commit): the model, the bytes, `learn` and `canlearn`
+with every relation but `fuel`, the two RE-HAIL choices, NAV's
+resolution and the key, the map's X, `HEARD` and the INTEL page's lines 1
+and 2. **Not built**: everything 21.15.9 lists (the SITES half, the
+beacon, `fuel`).
+
+| module | image | bss | what |
+|---|---|---|---|
+| NAV (M2) | +297 | +19 (`fa_key` 2, `in_b15` 16, `in_due` 1) | `fa_kput`, the key in `fa_stamp`, `in_resolve`, `fa_yard`'s fix |
+| SCR (M3) | +980 | +1 (`nv_gpage`) | the X, `HEARD`, the intel page, `I`, `rrintel.inc` under `IN_MARKET` + `IN_NOLEARN` (the prices, no grant) |
+| STN (M4) | +861 | (its scratch, in the module) | `rrintel.inc` (the pick, the grant, `{PLACE}`), `st_tlearn`, the said word |
+
+STN's slot is the tight one: image + bss 50,021 of the slot's 49KB, idle
+**155** (WATCH, as before). The launch claim does not move (the slots'
+sizes are unchanged): 378 KB, headroom 76 KB. STATE's idle is 21.15.2's
+134. `REGULUS360.IMG` keeps 84 free clusters of 354.
+
+**Checks**: `rrgal`'s `intel_*` and `rrtalk`'s intel group in their
+selfchecks (eight more of `rrtalk`'s red arms, each a talk `--check` must
+refuse: `near 8`, an unknown kind, an unknown place, a kind with no place,
+an unknown faction, a learn that ends the talk, a SITE kind shipped,
+`fuel`); **`regulus-intel`**
+(`tests/unit/t_regulus_intel.py`, soak, ~2 s: the guest's `in_pick` and
+`in_grant` against `rrgal.intel_pick` and `intel_grant` over many
+galaxies, places and run states, STN's `st_tlearn` word, NAV's `fa_stamp`
+keys against `rrship.market_key`, SCR's `in_market` and `in_top` against
+`key_prices` and `intel_goods`, and `in_resolve`'s stamp with HERE's byte
+15 restored - with four red arms, each a doctored image byte that must go red:
+`in_draw`'s LCG constant, MEDICINE's value 121, `fa_kput`'s shift gone,
+`in_resolve`'s restore of byte 15 gone). `regulus-gal-mapx` and `regulus-gal-map` pin the new foot.
 
 ## 22. SITES: encounter locations and high-value points of interest (`RR_ABI` 112, `GENVER` 8, REGULUS.SAV v9; normative: `tools/rrsite.py`)
 
