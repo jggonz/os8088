@@ -1079,9 +1079,9 @@
   "sources": [
    "apps/roboches"
   ],
-  "stamped": "bdb011f08",
+  "stamped": "2c4de1865",
   "strings": "e933e9dc3be2e22c",
-  "why": "first page: RobotChess, its robots and voices, the control panel, both menus and every key, checked against apps/roboches"
+  "why": "XT speed after #465: walk frames ~0.1 s, a battle ~6 s"
  },
  "ROBOMONO_F88": {
   "sources": [],
@@ -1125,9 +1125,9 @@
   "sources": [
    "drivers/saver"
   ],
-  "stamped": "2acce44da",
+  "stamped": "2c4de1865",
   "strings": "f78a3f5162dc626e",
-  "why": "Added optional 16-colour planar SYSTEM/COFFEE.VGA sprite sheet for Flying Coffee"
+  "why": "Wide Control Panel's Theme page labels the button Settings... in a Screen Saver group (cpw_thm.inc)"
  },
  "SCRIBE_O88": {
   "sources": [
@@ -1432,9 +1432,9 @@
    "kernel/vidext.inc",
    "kernel/ctrl.inc"
   ],
-  "stamped": "47f959cc6",
+  "stamped": "2c4de1865",
   "strings": "a425ab9eab9331fd",
-  "why": "Added that the 360 KB system disk does not carry VESA.DRV (SPEC.md 24.3.1.6); the rest was unchanged."
+  "why": "Load attaches at run time without switching the desktop (SPEC 120.14/120.21), checked on 86Box ET4000AX"
  },
  "VIDEO_O88": {
   "sources": [
