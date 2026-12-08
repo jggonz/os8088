@@ -441,6 +441,16 @@ from building it:
 - **Q65 The breach note cannot say what was lost**: the message line has
   20 cells, so it reads `HULL BREACH`; the HOLD tab shows the `DMG` cell.
   A second note, or fine? (SPEC 19.5.1.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08; `RR_ABI` 103): *"Flash
+    breach, then flash what was lost longer?"* `HULL BREACH` for 40 ticks,
+    then `4 ORE LOST` (or `EMPTY SECTION LOST`, `2 SECTIONS LOST`) for 220
+    (SPEC 19.5.2). The lengths are Q120.
+- **Q120 The breach's two notes' lengths**: `HULL BREACH` 40 ticks (about
+  1.1 s), then what it lost 220 (about 6 s); every other note stays 110
+  (3 s). Chosen as first values, not measured on anybody's eyes; and the
+  missile warning still covers both (a loss that runs out under it is not
+  seen). Longer, shorter, or should the loss wait for the warning to go?
+  (SPEC 19.5.2, 13.3.5.)
 - **Q66 A pod does not come back** when you return to its area (its loot
   record survives for Phase 5's dead drops). Recommended: as built. (SHIPS
   Q7; SPEC 19.10.1.)
@@ -647,6 +657,6 @@ from building it:
 memory, cockpit and HUD, fuel, pods, flight and weapons, stations, memory);
 flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 9 (Q29-Q37); fuel 10 (Q38-Q44, Q84-Q86); cockpit and HUD 4 (Q45-Q48); inventory 2
-(Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 4
-(Q64-Q67); memory and disk 3 (Q68-Q70); tests, performance and hardware
-13 (Q71-Q83); earning credits, scans and stations 21 (Q87-Q107; Q89-Q96 answered). **107 in all.**
+(Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 5
+(Q64-Q67, Q120; Q65 answered); memory and disk 3 (Q68-Q70); tests, performance and hardware
+13 (Q71-Q83); earning credits, scans and stations 21 (Q87-Q107; Q89-Q96 answered). **108 in all.**

@@ -7757,7 +7757,8 @@ scan up, in the line's own colour. The readout's own `MSL!` (WARN) and
 7. `ENERGY LOW`, `TARGET SHIELDS DOWN`, `TARGET RUNNING`, `CONTACT FADING`.
 
 A note that runs out while the warning stands is not seen (its 24 frames
-pass under it); a COMM line keeps its own clock. **The line comes back
+pass under it); a COMM line keeps its own clock. (A breach's two notes,
+HULL BREACH and what it lost, 19.5.2, are both item 3.) **The line comes back
 without a redraw of anything else**: `TS_MSG` is keyed by its message (the
 NOTE's and a COMM's by their serials too), so when the warning goes, the key
 is the covered line's again and `vid_text` draws the cells that differ.
@@ -16050,8 +16051,8 @@ marked in the ship record's `hdmg` and `brk` counts the thresholds taken.
 publishes a hull below a threshold (in a run only; Skirmish has no hold):
 SCR changes the hold and the ship record, writes the derived block through
 `RRSL_PSTAT`, and FLT records `EVT_PSTAT` (19.8), so a recording replays
-the mass change without the hold. The NOTE says `HULL BREACH - 4 ORE
-LOST`; the inventory draws a breached cell as a checker hatch with `DMG`.
+the mass change without the hold. The NOTE says `HULL BREACH`, then `4 ORE
+LOST` (19.5.2); the inventory draws a breached cell as a checker hatch with `DMG`.
 
 **Repair** (`rrship.repair`): the station's REPAIR buys hull points at
 `REPAIR_HULL_CR` 2 credits each, as many as the credits buy, then, once
@@ -16067,8 +16068,8 @@ credits** - which is what makes armour (19.2) worth flying.
 holds no request FLT has not taken: a section lost empties its cell, sets
 its `hdmg` bit and counts in `brk`; any lost - `RRSL_PSTAT` 2 (FLT re-derives
 the load with `rd_derive` and records `EVT_PSTAT`) and NAV's note 13 `HULL
-BREACH` (the 20-cell line has no room for `- 4 ORE LOST`; the inventory
-shows the `DMG` cell). A breached section is chosen among the usable
+BREACH` (the 20-cell line has no room for `- 4 ORE LOST`: since 19.5.2 the
+loss is a second note after it; the inventory shows the `DMG` cell). A breached section is chosen among the usable
 unbreached cells, empty or not (Q3's recommendation). The tick is unchanged:
 `RR_SIMVER` stays 33 - the recording carries the `EVT_PSTAT`.
 `tests/regulus/breach-wren-gunship-s1.rrc` (`rrship.breach_flight`: a laden
@@ -16076,6 +16077,54 @@ WREN in a fight the passive bot loses; an empty section at the first
 threshold, the ORE's at the second) and its red arm (`BREACH_RULE` off: the
 flight differs); the row `regulus-pod`'s second half pokes the hull under
 each threshold on three adapters. SCR +~230 bytes.
+
+#### 19.5.2 What the breach lost, said after it (`RR_ABI` 103, Q65, 2026-12-08)
+
+The owner (Q65, *"the breach note cannot say what was lost"*): *"Flash
+breach, then flash what was lost longer?"* So the message line says **two
+notes in turn**: `HULL BREACH` for `rrnav.NOTE_BREACH_T` **40 ticks**
+(about 1.1 s), then **what it lost** for `NOTE_LOST_T` **220 ticks** (about
+6 s) - against every other refusal's and event's `NOTE_T` 110 (3 s). The
+loss is `rrship.breach_note` of `breach_run`'s list:
+
+- one section with a stack: **`4 ORE LOST`** - the count and the item's
+  3-letter LABEL (the pod scan's word, 17.12.3; an upgraded instance its
+  bare item's), at most `10 MED LOST`;
+- one empty section: **`EMPTY SECTION LOST`**;
+- both thresholds in one frame (a hit that takes the hull past two
+  thirds and one third at once): **`2 SECTIONS LOST`**.
+
+**Who makes it.** SCR's `nv_breach` keeps the lost cell's word
+(`nv_brloss`) and counts the sections (`nv_brlost`); `nv_brnote` writes the
+text, NUL-ended, into the link's new **`RRSL_LOSS`** (20 bytes at 26,
+`RRSL_SIZE` 26 -> 46: SCR holds the labels, `rl_ilab`, and NAV does not),
+beside `NVRF_BREACH` as before. NAV's line gives each timed note its
+length (`NV_NOTEBT`, `NV_NOTELT`, `NV_NOTET`), and when nothing timed
+stands - HULL BREACH run out, or anything that took the line from it run
+out too - and no save note holds it, says the link's text as a refusal of
+its own, **`NVRF_LOST`** (21, silent: the cues stop at 7), and writes a 0
+at `RRSL_LOSS`'s first byte: said once. A fresh flight's INIT clears the
+link (SCR, as for every request), so a loss never outlives its flight.
+
+**The priorities** are 13.3.5's and are unchanged: both notes are the mode
+module's NOTE (its item 3) - the missile warning and a utility note still
+cover them, and a note that runs out under the warning is not seen (the
+loss included). Within NAV, a newer refusal replaces either phase; the
+loss still waits its turn behind it, because it is taken from the link
+only when nothing timed stands. Q120 asks whether 40 and 220 are right.
+
+**Bytes**: NAV's image 23,176 (+49: the three lengths, the link's read and
+its copy; `NVRF_LOST`'s empty text one), SCR's 21,560 (+146:
+`nv_brnote` and its three words, `nv_breach` keeping the word) and its bss
++2 (`nv_brloss`; the text is made in `nv_dbuf`, a draw's row scratch);
+slots M2 and M3 unchanged at 23KB each. Checked by `t_regulus_drop`
+(`nv_brnote` against `rrship.breach_note` for every item and count, an
+empty section and two; red arm: the labels blanked) and the row
+`regulus-pod`, whose breach half now waits for the loss on the line and
+times both phases against `NOTE_BREACH_T` and `NOTE_LOST_T` (20 ticks'
+slack) on CGA, a lone Hercules and the XT's VGA - measured 38-51 and
+215-230 ticks (2026-12-08). A note's END is its serial gone
+(`RRSI_NOTE` 0: NAV's `nv_nclr` leaves the text), not its text changed.
 
 ### 19.6 The RUN block v3 and the ship record v3 (amends 18.17, 18.22)
 

@@ -2605,6 +2605,19 @@ def breach_run(run, hull, hull_max):
     return bytes(b), lost
 
 
+def breach_note(lost, arm=None):
+    """THE LOSS on the message line after HULL BREACH (19.5.2, Q65): what a
+    frame's breach lost - '4 ORE LOST' (the count and the item's label, an
+    instance's bare one), 'EMPTY SECTION LOST', or '2 SECTIONS LOST' when one
+    frame took both thresholds. `lost` is breach_run's list; None if empty."""
+    if not lost:
+        return None
+    if len(lost) > 1:
+        return '%d SECTIONS LOST' % len(lost)
+    _, it, n = lost[0]
+    return '%d %s LOST' % (n, item(it, arm)['label']) if it else 'EMPTY SECTION LOST'
+
+
 BREACH_RULE = True      # (the red arm's switch: no section lost)
 
 

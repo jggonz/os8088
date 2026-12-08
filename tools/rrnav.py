@@ -2207,6 +2207,12 @@ RF_SALVAGED = 18                # a debris field's load into the hold (RR_SIMVER
 RF_TEXT += ['SCRAP SALVAGED']   # REGULUS-SPEC 12.10.9): SCR's; HOLD FULL its refusal
 RF_NOSALV, RF_MINED = 19, 20    # (RR_ABI 96, 12.10.10) the SALVAGE KEY with nothing
 RF_TEXT += ['NOTHING TO SALVAGE', 'ROCK MINED']     # to work; a belt's take
+RF_LOST = 21                    # THE LOSS after HULL BREACH (19.5.2, Q65): its text
+RF_TEXT += ['']                 # is the link's RRSL_LOSS, SCR's (rrship.breach_note)
+# how long a note stays, in ticks (36.4 a second): a refusal's or an event's
+# NOTE_T; a breach's HULL BREACH briefly, then what it lost for longer (the
+# owner: "Flash breach, then flash what was lost longer?" - first values, Q120)
+NOTE_T, NOTE_BREACH_T, NOTE_LOST_T = 110, 40, 220
 # THE SALVAGE KEY's OFFER on the message line (NAV's FRAME, 12.10.10): a
 # debris field with a load to take, else here's wreck or belt not worked
 # this run (rrship.work_take) - the key, then what it does
@@ -3381,6 +3387,7 @@ def emit_tick():
           ('NVRF_CONTACT', RF_CONTACT), ('NVRF_TAKEN', RF_TAKEN),
           ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH), ('NVRF_NOHELP', RF_NOHELP),
           ('NVRF_SALVAGED', RF_SALVAGED), ('NVRF_NOSALV', RF_NOSALV), ('NVRF_MINED', RF_MINED),
+          ('NVRF_LOST', RF_LOST), ('NV_NOTEBT', NOTE_BREACH_T), ('NV_NOTELT', NOTE_LOST_T),
           ('NV_IA_SALVAGE', IA_SALVAGE),
           ('NVRF_NOJFUEL', RF_NOJFUEL),
           ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),

@@ -562,8 +562,10 @@ def breach(m, p, tag):
     put just under two thirds, then just under one third, of its maximum
     (a paused write): each time SCR loses ONE SECTION - the hold and the
     ship record become rrship.breach_run's, the note HULL BREACH, FLT's
-    block re-derived (RRSL_PSTAT taken) - and the inventory draws the cell
-    as DMG (the shots)."""
+    block re-derived (RRSL_PSTAT taken) - then (19.5.2, Q65) WHAT IT LOST,
+    rrship.breach_note, NOTE_BREACH_T ticks after the breach and for
+    NOTE_LOST_T (20 ticks' slack each: the harness sees the breach a few
+    polls late), and the inventory draws the cell as DMG (the shots)."""
     hmax = struct.unpack("<H", rd(m, p, "STATE", Q["FS_pstat"] + Q["FSS_hull_max"], 2))[0]
     for k, t in enumerate(R.BREACH_AT):
         hull = ((hmax * t) >> 8) - 1
@@ -580,6 +582,7 @@ def breach(m, p, tag):
         except M.MartyError as e:
             check(False, "%s: breach %d: %s" % (tag, k + 1, e.args[0][:60]))
             return
+        t0 = p.ticks()
         p.wait_ticks(2)
         exp, lost = R.breach_run(run0, hull, hmax)
         got = run_part(m, p)
@@ -590,6 +593,37 @@ def breach(m, p, tag):
               % (tag, k + 1, hull, hmax, hold_of(got)[:11], got[sh + 18],
                  got[sh + 20:sh + 24].hex(), RG.note(m, p), hold_of(exp)[:11], lost))
         shot(m, tag, "6-breach%d" % (k + 1))
+        # 19.5.2 (Q65): HULL BREACH for NOTE_BREACH_T ticks, then WHAT IT LOST
+        # (rrship.breach_note) for NOTE_LOST_T, then the line is NAV's again
+        loss = (R.breach_note(lost, R.armoury_of(exp)) or "").encode()
+        ph = {}
+
+        def said(want, gone=False):
+            # (the line says the text while RRSI_NOTE holds a serial: NAV's
+            # note off leaves the text and zeroes the serial, nv_nclr)
+            def f(mm):
+                sc = p.block()["segs"]["SCENE"] << 4
+                on = mm.read(sc + K["RRSI"] + K["RRSI_NOTE"], 1)[0]
+                t = RG.note(mm, p).split(b"\0")[0] if on else b""
+                if (t != want) if gone else (t == want):
+                    ph["t"] = p.ticks()
+                    return True
+                return False
+            return f
+        try:
+            M.until(m, said(loss), "the loss %r" % loss, guest=8.0)
+            t1 = ph["t"]
+            p.wait_ticks(6)             # (the line drawn: VID's round robin)
+            shot(m, tag, "6b-lost%d" % (k + 1))
+            M.until(m, said(loss, True), "the loss's end", guest=12.0)
+            t2 = ph["t"]
+        except M.MartyError as e:
+            check(False, "%s: breach %d: %s (the note %r)" % (tag, k + 1, e.args[0][:60], RG.note(m, p)))
+            return
+        nb, nl = t1 - t0, t2 - t1
+        check(abs(nb - N.NOTE_BREACH_T) <= 20 and abs(nl - N.NOTE_LOST_T) <= 20,
+              "%s: breach %d: HULL BREACH %d ticks (want %d), %r %d (want %d)"
+              % (tag, k + 1, nb, N.NOTE_BREACH_T, loss, nl, N.NOTE_LOST_T))
         NK.key(p, "KeyI", "I: the inventory, the breached section")
         p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "the HOLD", 20.0)
         p.wait_ticks(8)
@@ -597,8 +631,8 @@ def breach(m, p, tag):
         NK.key(p, "KeyI", "I: close")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
         p.wait_ticks(4)
-        print("reguluspod: %s: breach %d at hull %d of %d: lost %r, HULL BREACH" % (
-            tag, k + 1, hull, hmax, lost), flush=True)
+        print("reguluspod: %s: breach %d at hull %d of %d: lost %r, HULL BREACH %d ticks, "
+              "then %r %d" % (tag, k + 1, hull, hmax, lost, nb, loss, nl), flush=True)
 
 
 def main():

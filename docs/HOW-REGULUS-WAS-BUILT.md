@@ -5858,6 +5858,23 @@ place that says what the popup's key is. `t_regulus_stn` now opens a
 third of its 1,440 popups with Enter and closes a third with it; with the
 reference changed and STN not, it went red on 2,112 checks, as it should.
 
+**The breach says what it took.** Q65 had stood since the breach was
+built: the message line is 20 cells, so it said `HULL BREACH` and the
+player had to open the hold to find the `DMG` cell. The owner: *"Flash
+breach, then flash what was lost longer?"* The line now says `HULL BREACH`
+for 40 ticks, then `4 ORE LOST` - or `EMPTY SECTION LOST`, or `2 SECTIONS
+LOST` when one hit took both thresholds - for 220. The split fell out of
+who knows what: SCR applies the breach and holds the items' labels (the
+pod scan's `rl_ilab`); NAV owns the line and does not. So SCR writes the
+words into the link (`RRSL_LOSS`, 20 bytes of SCENE's idle 486) and NAV
+says them as a refusal of its own once nothing timed stands - which also
+means a newer refusal that takes the line during HULL BREACH delays the
+loss rather than losing it. The line's priority order (13.3.5) did not
+move: both notes are the mode module's. NAV's NOTE scratch in STATE was
+full to its last byte (`NP_MK + 48` is exactly `RRNP_MAX`), which is why
+the words went to SCENE and not beside `NP_TXT`. +49 bytes of NAV, +146 of
+SCR; neither slot moved. The 40 and 220 are guesses written down as Q120.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

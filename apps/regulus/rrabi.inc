@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 102         ; the spine refuses a module built with another
+RR_ABI          equ 103         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -353,6 +353,9 @@ RR_ABI          equ 102         ; the spine refuses a module built with another
                                 ; (REGULUS-SPEC 19.11.3): RRSV_TENTRY (26,
                                 ; RRSV_COUNT 27), SHIPS' kind SCAN, the TEXT
                                 ; part without TK_SHIP, a ship's FACTION live
+                                ; 103: WHAT A BREACH LOST (REGULUS-SPEC 19.5.2,
+                                ; Q65): the link's RRSL_LOSS (RRSL_SIZE 46),
+                                ; NAV's note NVRF_LOST after HULL BREACH
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -837,7 +840,13 @@ RRSL_SALV       equ 25          ; db A SALVAGE (RR_ABI 95, REGULUS-SPEC 12.10.9)
                                 ; FLT's link takes it (EVT_SALVAGE) and writes 0;
                                 ; RR_ABI 96 (12.10.10): 80h the LOCAL OBJECT
                                 ; worked (a wreck, a belt), | 1 with a pod
-RRSL_SIZE       equ 26
+RRSL_LOSS       equ 26          ; 20 bytes: WHAT A BREACH LOST (RR_ABI 103,
+                                ; REGULUS-SPEC 19.5.2, rrship.breach_note),
+                                ; NUL-ended - SCR's nv_breach writes it beside
+                                ; HULL BREACH, NAV's message line says it once
+                                ; that note has run out and writes a 0 at its
+                                ; first byte; 0 there: nothing to say
+RRSL_SIZE       equ 46
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
