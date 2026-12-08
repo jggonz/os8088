@@ -468,6 +468,19 @@ def main():
     check(killed, "red arm: without the kill's pod %d recordings part from the "
           "reference (%s)" % (len(killed), ", ".join(killed[:4])),
           "no recording kills an enemy whose field rolled cargo")
+    # --- EVERY KILL A LOAD (RR_SIMVER 47, 12.10.10.2; the owner's Q181) -------
+    one = []
+    rrsim.ONE_RULE = False
+    try:
+        for path in RECS:
+            if not PJUMPNAME.match(os.path.basename(path)) and \
+                    not play_any(open(path, "rb").read())[0]:
+                one.append(os.path.basename(path))
+    finally:
+        rrsim.ONE_RULE = True
+    check(one, "red arm: a missed salvage draw leaving NO load (RR_SIMVER 46's empty "
+          "field) parts %d recordings from the reference (%s)" % (len(one), ", ".join(one[:4])),
+          "no recording kills an enemy whose salvage draw missed")
 
     # --- THE BREACH (H-S21): two sections lost, the cargo's with them ------
     brs = [p for p in RECS if BREACHNAME.match(os.path.basename(p))]

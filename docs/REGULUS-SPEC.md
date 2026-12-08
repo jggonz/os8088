@@ -6223,7 +6223,7 @@ change), each `FST_SIZE` 20 bytes:
 | offset | field | |
 |---|---|---|
 | 0 | db `tkind` | `TK_NONE` 0, `TK_FIELD` 1 (a debris field); reserved: `TK_POD` 2 (a towable cargo pod), `TK_WRECK` 3; `TK_WORK` 4 (`RR_SIMVER` 40, 12.10.10: a wreck's or a belt's salvage animation, nothing else) |
-| 1 | db `tflags` | `TF_SALV` 1 has salvage, `TF_CARGO` 2 has a cargo pod (both rolled at the kill), `TF_IN` 4 the player is inside it (phase 0's measure); bits 3-7 reserved (`TF_TOWED`, later) |
+| 1 | db `tflags` | `TF_SALV` 1 has salvage (since `RR_SIMVER` 47 every kill's field: 12.10.10.2), `TF_CARGO` 2 has a cargo pod (rolled at the kill), `TF_IN` 4 the player is inside it (phase 0's measure); bits 3-7 reserved (`TF_TOWED`, later) |
 | 2 | db `tsrc` | what made it: the dead ship's `RRMDL_*` |
 | 3 | db `tage` | ticks since it was born, to 255 |
 | 4 | dw `tseed` | its pieces' cosmetic seed: the block's seed after the loot draws (no draw of its own) |
@@ -6281,10 +6281,12 @@ step 0, where a finished fight's tick ages them):
   (the block is zeroed) - **unless it is EMPTY** (`RR_SIMVER` 46,
   12.10.10.1): a thing that is no pod, with neither `TF_SALV` nor
   `TF_ANIM`, aged `EXPL_T` (48) or more, is DROPPED, on every tick
-  whatever the phase, before the animation's step. A kill whose roll gave
-  no salvage leaves its explosion and then nothing; a field whose last load
+  whatever the phase, before the animation's step. A field whose last load
   was taken, and a `TK_WORK`, go the tick after the animation ends (until
-  `RR_SIMVER` 46 the same tick, by the animation's step).
+  `RR_SIMVER` 46 the same tick, by the animation's step). *Until
+  `RR_SIMVER` 47 a kill whose roll gave no salvage left its explosion and
+  then nothing; since 47 no kill's field is born empty (12.10.10.2), so the
+  rule meets only exhausted fields and `TK_WORK`s.*
 - **No collision**: flying into a field touches nothing and pushes nothing;
   `TF_IN` is published (12.10.5) for a later hazard rule (the salvage key
   reads the field's REACH since `RR_SIMVER` 46, 12.10.10.1, not `TF_IN`).
@@ -6294,7 +6296,9 @@ step 0, where a finished fight's tick ages them):
 At the kill, ONE DRAW A DECISION (the sim's rule): `draw < SALV_CH[model]`
 sets `TF_SALV`, then `draw < CARGO_CH[model]` sets `TF_CARGO` - fighter 160
 and 32, gunship 224 and 64, raider 192 and 128 of 256 (raiders carry
-cargo): first numbers, not a balance pass. What the salvage IS and which
+cargo): first numbers, not a balance pass. **Since `RR_SIMVER` 47
+(12.10.10.2) every field has `TF_SALV`, and the first draw decides the
+WHOLE field against ONE load: `SALV_CH` is 32, 203 and 149.** What the salvage IS and which
 commodity a pod carries are NOT rolled here: they are the RUN block's loot
 record's (12.10.4), resolved when the player salvages, from the run's own
 generator - so the simulation's stream carries exactly two draws a kill
@@ -7148,7 +7152,8 @@ visually shows it, there should be an action you can take on it."*
   pieces, no scanner contact, no `DEBRIS` in the well. A kill's pod (its
   `TF_CARGO`) is a thing of its own and stays. A field whose last load is
   taken goes when that load's animation ends, as it did. So a field that
-  can be seen has a load in it.
+  can be seen has a load in it. *Since `RR_SIMVER` 47 (12.10.10.2, the owner's
+  Q181) no kill's field is born empty: a missed draw is ONE load.*
 - **THE REACH** (`rrship.salv_reach`, `nv_fsalvq`): a field's load is in
   reach while `trange < trad << 4 + tage >> FD_DRIFT` - the radius its
   pieces are drawn with, a byte (`trad` at most 12: 192 + 63; rrsim's emit
@@ -7189,6 +7194,64 @@ fighter's field or the edge of one.
 NAV **+83** (24,232 -> 24,315: the three refusals' texts 52, `nv_fsalvq`'s
 reach and reasons, the line's order), SCR **+95** (23,786 -> 23,881:
 `nv_fsalvq` shared, R's reasons). No slot grew.
+
+##### 12.10.10.2 EVERY KILL A LOAD; A KILL ENDS ITS PILOT'S HAIL (`RR_SIMVER` 47, BUILT 2026-12-08)
+
+The owner (2026-12-08), answering Q181: *"Empty kills: let's always give
+at least one (that way they never get nothing for the effort)."* And Q182:
+*"Yes killing them clears a hail lol. They are not there to hail."* (Q180,
+the reach: as built; Q183, a standing `SLOW DOWN` hint: no.)
+
+- **EVERY KILL LEAVES A LOAD** (`rrsim.field_born`, FLT's `fl_field`): the
+  field is born with `TF_SALV` whatever the draw. The salvage draw (still
+  the first of the kill's two; the stream is unchanged) decides how much:
+  `draw < SALV_CH[profile]` the WHOLE field - `salv_loads` loads, 12.10.9 -
+  else ONE load: its `TF_LOADS` (the loads TAKEN) is born
+  `salv_loads - 1`, from the field's final `trad` and `tseed`, so the next
+  load is its last (the take, the scan's LOADS and SCRAP and the last-load
+  test read it unchanged; the one load's units are load k = `salv_loads -
+  1`'s, `tseed`'s bit 11 + k). FLT: `fl_sloads` (`(salv_loads - 1) << 3`,
+  shared with `fl_slink`'s last-load test), the draw's carry kept in DH
+  (`cmc; sbb dh, dh`) and `and`ed in once `trad` and `tseed` are written.
+  12.10.10.1's empty-field drop is kept: it now meets an exhausted field
+  and a `TK_WORK`, and a field that can be seen still has a load in it.
+- **The chances**, re-set so a kill pays about what it did when a miss paid
+  nothing (`rrship.py earn`, tier 0, no bonus): `SALV_CH` 160, 224, 192 ->
+  **32, 203, 149** (fighter, gunship, raider). SCRAP a kill: fighter 2.34 ->
+  **2.66** (one load is 2.5 alone, so no chance gets a fighter back to its
+  old mean: +14%, 14.1 -> 15.9 CR at a station), gunship 7.66 -> **7.66**
+  (45.9 -> 46.0 CR), raider 4.69 -> **4.69** (28.1 CR). CR a kill with the
+  pod: 30.7 -> **32.6**, 82.2, 99.4 (unchanged). First numbers; balance
+  later.
+- **A KILL ENDS ITS PILOT'S HAIL** (SCR's `nv_hupd`; cosmetic, no tick reads
+  it): in a `SYSTEM` frame whose packet's events (`RRSX_FEV`, every tick's
+  since the last packet, ORed) hold `EV_E_DEAD`, a PIRATE hail
+  (`RRT_TK_PIRATE`: the pilot in contact) - raised or still pending - is
+  dropped (`nv_hdrop`: the line's `<NAME> C:ANSWER` goes with it, and C
+  afterwards answers as with no hail), and a CONSOLE form showing that
+  hail (`HAIL_TAKEN` opened by C in combat, the simulation running) is
+  shut. A station's hail stands (`RRT_TK_HAIL`). `JUMP` frames are skipped
+  (their packet is the last one's). **What a kill mid-parley can be**: the
+  TALK (mode `HOLD`) and the viewfinder (mode `PANEL`) stop the
+  simulation, and C's mode request is carried out between frames before
+  the next tick, so no kill lands while a talk is open or pending; a
+  parleying pilot shot dead while his hail stands loses it (he engages at
+  the first hit, 20.8); C on his hail after a hit, in combat, is the
+  console form, which the kill now shuts.
+
+**Tests**: `t_regulus_sim` (every recording regenerated for `RR_SIMVER` 47;
+red: `ONE_RULE` off, a missed draw leaving no load, parts recordings from the
+reference), `t_regulus_salv`, `t_regulus_drop`; `regulus-salvage` 0b (a
+fighter spawned with KRAG flying it, hailing; killed by the player's fire:
+the hail gone, the field's flags `field_born`'s exactly for the seed the
+guest's draws left, its loads taken by R until it is consumed);
+`reguluspod`'s kill asserts the field's salvage, and `reguluscockpit`'s
+kill no longer pokes `TF_SALV` (both poked it under `RR_SIMVER` 46).
+
+**Bytes** (`rrbudget` image, against `359f053ad`): FLT **+9** (25,074 ->
+25,083; `fl_sloads` +20 shared, `fl_slink` -17, `fl_field` +6; W1 idle 10 ->
+**1**, no slot grew), SCR **+40** (24,087 -> 24,127: the kill's hail drop;
+idle 750 -> 710), NAV, STN, SHL 0.
 
 ### 12.11 `RR_SIMVER` 13: a prop's own bump, and the ring (Wave N7)
 
@@ -12356,7 +12419,8 @@ interception) plays the INTERCEPTION sting at once and raises the pirate's
 hail (`KRAG_HAIL`) 1 s later. A raised hail is the HAIL sting and the
 message line `<NAME> C:ANSWER` (NAV's note, over the offer and the
 selection, under a refusal); it stands 15 s, or until answered, or until a
-spool begins. A hail with a pilot shows the pilot's portrait - THE PILOT STORE's
+spool begins, or - a pirate's - until its pilot is killed (`RR_SIMVER` 47,
+12.10.10.2). A hail with a pilot shows the pilot's portrait - THE PILOT STORE's
 (21.8; `RR_ABI` 101), the small one DOUBLED: side 1 the target's pilot
 (`RRSX_TPILOT`), side 0 the own (`RRA_LARGE` retired) - with its mouth
 talking (`talka`, `talkb`, 4 frames each) while the

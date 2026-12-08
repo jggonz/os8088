@@ -385,10 +385,9 @@ def debris(m, p, tag, ck):
         pass
     finally:
         m.key("Space", down=False, up=True)
-    sz = Q["FST_SIZE"]              # (RR_SIMVER 46, 12.10.10.1: a field with no
-    M.heap_read(m, lambda mm: mm.write(stl + Q["FS_thing"] + 1, bytes([  # salvage
-        mm.read(stl + Q["FS_thing"] + 1, 1)[0] | S.TF_SALV])),  # goes with its
-        "the field's salvage")      # explosion: the scan is of one that stays)
+    sz = Q["FST_SIZE"]
+    check(any(t["kind"] == S.TK_FIELD and t["flags"] & S.TF_SALV for t in things(m, p)), "%s: the kill's field has no salvage "
+          "(RR_SIMVER 47: every kill a load): %r" % (tag, things(m, p)))
     p.wait_ticks(10)
     for n, t in enumerate(things(m, p)):
         if t["kind"] == S.TK_POD:
