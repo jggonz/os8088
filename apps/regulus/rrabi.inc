@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 88          ; the spine refuses a module built with another
+RR_ABI          equ 91          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -293,6 +293,11 @@ RR_ABI          equ 88          ; the spine refuses a module built with another
                                 ; 5 bytes (dw rounds), the RUN block's saved
                                 ; part 276, REGULUS.SAV v5 (RRRS_V); OUTFIT's
                                 ; SELL and REMOVE; a bought weapon's first rack
+                                ; (89, 90 other waves') 91: A GROUP IS ANY
+                                ; SIZE (REGULUS-SPEC 7.6.6): the group part
+                                ; 'RG', 2 - a dword length, a stream's offset
+                                ; 24 bits (RRGE_SOFFH) - its row OP_BIG, read
+                                ; in as many READ_ATs as it needs
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
