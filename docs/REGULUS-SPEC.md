@@ -18602,6 +18602,15 @@ It works on:
 - not the SHIP tab (no cursor) nor the station's menu, market or OUTFIT
   (they have the panel already): D does nothing there.
 
+**Enter opens it too** on the inventory's HOLD and PARTS tabs, in flight and
+docked (the owner, 2026-12-08: *"enter on an item in the hold should show
+it. You don't need a keyhint for that."*) - and with the popup up, Enter
+there closes it as D does. On the station's SELL grid Enter SELLS, as it
+always has (with the popup up it closes it and sells). `rrship.pop_opens`
+is the rule (`POP_ENTER`, the tabs); STN's `st_popk` answers it for D and
+Enter both, 11 bytes of STN's image (37,124 -> 37,135). No key line names
+Enter: the key lines below are unchanged.
+
 **The panel** is 19.18.13's, word for word (`item_panel`, ctx `'inv'`: the
 rounds as a hold cell's, the last line `IN THE HOLD n`; in flight a good
 says its VALUE and no station's prices). **D or Esc closes it**; ANY OTHER

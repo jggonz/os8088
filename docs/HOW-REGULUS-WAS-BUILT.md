@@ -5844,6 +5844,20 @@ DIE."). The OWN well showed VANCE throughout: the look's run took card 0,
 and a card poked mid-run does not show, because VID reads the own pilot at
 its INIT - written down in SPEC 21.8 as the one known limit.
 
+## Four small asks: Enter shows it, the breach says what, X2 retired, the disks ship (2026-12-08)
+
+**Enter on a hold item shows it.** The owner: *"enter on an item in the
+hold should show it. You don't need a keyhint for that."* D had opened the
+inventory's popup (19.18.14) since it was built; Enter did nothing on the
+HOLD and PARTS tabs, which is where a hand reaches first. Now Enter opens
+it there, in flight and docked, and closes it as D does. On the station's
+SELL grid Enter already sold, and still does. The reference got the rule
+first (`rrship.pop_opens`); STN answers it in one 11-byte routine
+(`st_popk`) that both the open and the popup's close ask, so there is one
+place that says what the popup's key is. `t_regulus_stn` now opens a
+third of its 1,440 popups with Enter and closes a third with it; with the
+reference changed and STN not, it went red on 2,112 checks, as it should.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

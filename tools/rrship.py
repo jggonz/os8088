@@ -4279,6 +4279,18 @@ def market_panel(v, st, form='lo', cur=0):
 # it, any other key closes it and does what it does
 POP_KEY = 'D'
 POP_FOOT = 'D OR ESC:CLOSE'
+# ENTER opens it too on the inventory's HOLD and PARTS tabs, in flight and
+# docked (the owner, 2026-12-08: "enter on an item in the hold should show
+# it. You don't need a keyhint for that"), and closes it there; on the
+# station's SELL grid Enter SELLS, as before. No key line says it.
+POP_ENTER = (0, 2)
+
+
+def pop_opens(key, station=False, tab=0):
+    """True when `key` ('D', 'ENTER', ...) opens the popup - and, with it
+    up, closes it and does nothing else: D anywhere the popup works, Enter
+    on the inventory's POP_ENTER tabs (`station` = the station's SELL grid)."""
+    return key == POP_KEY or (key == 'ENTER' and not station and tab in POP_ENTER)
 
 
 def inv_popup(v, form='lo', tab=0, cell=None, cur=0, st=None):
