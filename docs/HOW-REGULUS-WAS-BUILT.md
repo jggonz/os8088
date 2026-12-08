@@ -5747,6 +5747,62 @@ Pictures: `build/regulus-proto/backdrops-ingame/` (every kind and
 variant, FULL and FAST, captured off MartyPC by `RREXACT_SHOTS` on CGA, a
 lone Hercules and VGA).
 
+## Every pilot its own face and voice (`RR_ABI` 101, `RR_SIMVER` 43, 2026-12-08)
+
+The factions wave left one thing standing: every enemy wore KRAG's face
+and spoke KRAG's lines. This round built THE PILOT STORE (SPEC 21.8), let
+the pick reach every pilot, and let every faction parley.
+
+**The store did not go where the plan put it.** The plan had VID copy the
+own and the target pilot's asset into the ART's two sides at each arrival.
+Measured, VID's slot had 250 bytes free and the ART 671; a copy routine in
+three VIDs and two portraits' worth of ART would have spent both. So the
+store stays where it lands - TABLES past the ART and the glyphs, at 8KB -
+and every reader POINTS into it by pilot id: a directory of 19 words, id 0
+the blank portrait, so "nobody" needs no code. VID's whole change is a
+nine-instruction `vid_psel`; 89 bytes in each VID, 155 left in the slot.
+
+**One adapter's store, three on the disk.** The three stores are members
+of the data group, which the door already reads in one go. A member's id
+is the VID that adapter loads, and the spine's decoder skips a member
+whose id is not `rr_vid` - eight bytes - so a CGA machine expands 6,560
+bytes and a VGA 14,862, into a TABLES row sized for the largest. The
+launch claim pays the 15KB on every machine; the disk pays 19KB packed.
+
+**The lines followed the faces.** The comm table used to name a POOL; now
+a candidate names a trigger CELL and each pilot has a VOICE, a row of
+twelve pool pointers. The table is one for everybody and the voices are
+data: eighteen of them out of the factions plan, VANCE's the old player
+set, and the ship's COMPUTER its own.
+
+**What the build's gate did not ask.** `rrface`'s check already decodes
+every frame out of TABLES; the new row, `t_regulus_pilots`, asks the
+questions it does not: whether the store a VID KEEPS is its own adapter's,
+whether any pilot is SILENT on a trigger its side is asked for (a candidate
+in an empty pool says nothing, and no gate would notice), whether the pick
+meets both of every faction's pilots, and whether every faction parleys.
+Each has a red arm; dropping one player pilot's KILL lines from comms.txt
+turned it red with the gate still green.
+
+**The pick.** By the row's ship parity, a faction with no gunship row
+never met its second pilot. Now a bit of the seed as the interception's
+third decision left it picks, so no draw moves and a replay holds it.
+It was bit 6 - bit 7 is the parley's odds - until the merge with the
+faction ships, whose LADDER picks the HULL by that same bit 6: pilot and
+hull would have come in fixed pairs (each faction's first pilot always in
+its first hull). So the pilot took bit 5 (`rrfac.PICK_BIT`), and all four
+pairs come up. Every recording's pilot byte moved, so `RR_SIMVER` 43 (42
+was the ships') and all remade.
+
+**Looked at** (MartyPC, CGA, Hercules and the XT's VGA; screens in
+`build/regulus-proto/factions-ingame/`): two stations' hails (MERIDIAN,
+THE FEDS), and two interceptions - 2-FOR-1 of THE ORG and OLD MAW of THE
+KLANG - each pilot's face in the parley box and in the TGT well, and each
+speaking its own START line ("YOU QUALIFY! ACT NOW", "EAT FIRST. THEN
+DIE."). The OWN well showed VANCE throughout: the look's run took card 0,
+and a card poked mid-run does not show, because VID reads the own pilot at
+its INIT - written down in SPEC 21.8 as the one known limit.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

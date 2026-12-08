@@ -1,14 +1,16 @@
 # Regulus Run: factions and pilots - a proposal
 
 Status: **APPROVED (the owner, 2026-12-08) and PARTLY BUILT** - REGULUS-SPEC
-21 is the contract for what was built. Built (`RR_ABI` 98, `RR_SIMVER` 41,
+21 is the contract for what was built. Built (`RR_ABI` 101, `RR_SIMVER` 43,
 `GENVER` 3, `GALVER` 2): the faction table (`tools/rrfac.py`), the six
 station talks and six parleys in the game (topics HAILS and PARLEY, the
-hail by the station's hash, the re-hail by faction), the 18 pilots' ids and
-names, the pilot picked by faction and row, the sixteen new portraits
-(`tools/rrfacegen.py`), BRAKA's card, six sectors. NOT built: the pilot
-store and per-pilot lines in the cockpit (F2/F3's in-game half, SPEC 21.8),
-the areas and second faction (F4/F5, prepared in SPEC 21.5), the met talks'
+hail by the station's hash, the re-hail by faction), every faction's
+fighters and raiders parleying, the 18 pilots' ids and names, the pilot
+picked by faction and the seed (both of a faction's met), the sixteen new
+portraits (`tools/rrfacegen.py`), THE PILOT STORE - each pilot's own face
+and lines in the cockpit, the hail and the conversation box, the player's
+by the run's card (SPEC 21.8) - BRAKA's card, six sectors. NOT built: the
+areas and second faction (F4/F5, prepared in SPEC 21.5), the met talks'
 `unlock` (F6, drafted). The wave table (5.7) marks each. The owner's
 answers to section 7 are under it.
 
@@ -1191,9 +1193,9 @@ an app or game in waves*). Verification names the rows; the soak union and
 |---|---|---|
 | **F0 the contract** (DONE) | REGULUS-SPEC 21 written; `rrfac.py` with the six rows; the ids renumbered; this plan's open questions answered | `rrfac.py --selfcheck`; `checkdocs` |
 | **F1 the words** (DONE: two topics, HAILS and PARLEY - one outgrew the window; the re-hail is a talk node, not a template) | the six station talks and six parleys in `talks/`, `rrtalk.py`'s `start` key; the FACTION topic (or STORY grown: 6.2); `HAIL_TEMPLATE` per faction; `FACTION_WORDS` | `rrtalk.py --check` (every page, every width, every entry); `t_regulus_text`; one look at a hail on CGA, Hercules and VGA |
-| **F2 the pilots' lines** (NOT BUILT: needs the pilot store, SPEC 21.8) | `comms.txt` per pilot (18 pools), RAIDER/MILITARY retired, the GENERIC fallback; `rrface` COMM table by pilot | `rrface.py --selfcheck`; `regulus-run-new`'s comm watch |
-| **F3 the portraits** (HALF: the sixteen faces and the sheets; the store and `vid_ptsel` by id not built, SPEC 21.8) | sixteen `.face` files (KRAG and VANCE exist), the ART's pilot table and its store (6.3), `vid_ptsel` by id, the OWN well by the run's pilot | `rrface.py --selfcheck`; `reguluscockpit` on all three adapters; a portrait contact sheet for the owner |
-| **F4 the system** (PART: `pilot_for` by faction and row, stations' models; areas and contested zones PREPARED, SPEC 21.5) | `GENVER`: stations, areas, CONTESTED zones, tables by ladder; `pilot_for` by row; parley by faction; the map's outlines | `rrgal.py --selfcheck` (every proof of 18.8 over the seed sweep); `regulus-gal-map`; the parley recordings re-made (`RR_SIMVER`) |
+| **F2 the pilots' lines** (DONE, `RR_ABI` 101: a voice per pilot and the COMPUTER's, the comm table by trigger cell, SPEC 21.8) | `comms.txt` per pilot (18 pools), RAIDER/MILITARY retired, the GENERIC fallback; `rrface` COMM table by pilot | `rrface.py --selfcheck`; `regulus-run-new`'s comm watch |
+| **F3 the portraits** (DONE, `RR_ABI` 101: the sixteen faces, THE PILOT STORE per adapter in TABLES, `vid_ptsel` by id, the OWN well by the run's card, NAV's and STN's boxes by id, SPEC 21.8) | sixteen `.face` files (KRAG and VANCE exist), the ART's pilot table and its store (6.3), `vid_ptsel` by id, the OWN well by the run's pilot | `rrface.py --selfcheck`; `reguluscockpit` on all three adapters; a portrait contact sheet for the owner |
+| **F4 the system** (PART: `pilot_for` by faction and the seed, `RR_SIMVER` 43; parley by faction, every faction's; stations' models; areas and contested zones PREPARED, SPEC 21.5) | `GENVER`: stations, areas, CONTESTED zones, tables by ladder; `pilot_for` by row; parley by faction; the map's outlines | `rrgal.py --selfcheck` (every proof of 18.8 over the seed sweep); `regulus-gal-map`; the parley recordings re-made (`RR_SIMVER`) |
 | **F5 the galaxy** (PART: six sectors, one a faction; the second faction PREPARED, SPEC 21.5) | the node byte (holder, second), the ORG's spread, the KLANG borders; the map line `TIER n FACTION` | `rrgal.py` galaxy sweep; `regulus-gal-map` |
 | **F6 the player pilots** (DONE but the meetings: drafts, `unlock` reserved) | `rrship.PILOTS`' new cards, BRAKA, the met talks drafted (their `unlock` op reserved) | `rrnewrun.py --check`; `regulus-newrun` |
 

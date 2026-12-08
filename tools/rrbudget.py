@@ -409,6 +409,16 @@ def topics_kb(gen):
     return (b + 1023) // 1024, b
 
 
+def pstore_kb(gen):
+    """THE PILOT STORE (REGULUS-SPEC 21.8): rrface.py --store's rrpstore.inc
+    -> (KB, bytes of the largest adapter's); 0 before it exists."""
+    f = os.path.join(gen, "rrpstore.inc")
+    if not os.path.exists(f):
+        return 0, 0
+    m = re.search(r"^RR_PSTORE_KB equ (\d+) ; (\d+) bytes", open(f).read(), re.M)
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+
 def carve(b):
     """The spine's part table's KB per row, as ASSEMBLED."""
     sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -726,7 +736,14 @@ def group_check(k, dirs, lay, gpaths, gen):
                 cap = {"A": k["RR_GLYPH_OFF"], "T": k["RRK_WIN"]
                        if "RRK_WIN" in k else k["RR_TEXT_MAX"],
                        "P": k["RRP_KB"] * 1024}.get(t)
-                if t == "K":
+                if t == "F":
+                    pkb = pstore_kb(gen)[0]
+                    if off * 16 != k["RRF_OFF"] or ln > pkb * 1024 or \
+                            k["RRF_OFF"] + ln > 65536:
+                        bad.append("%s: a pilot store of %d bytes at %d passes "
+                                   "TABLES' RR_PSTORE_KB %d past RRF_OFF %d"
+                                   % (label, ln, off * 16, pkb, k["RRF_OFF"]))
+                elif t == "K":
                     tb = topics_kb(gen)[1]
                     if off * 16 + ln > tb:
                         bad.append("%s: topic %d passes the store's %d bytes"
@@ -948,6 +965,10 @@ def main():
                        % (ck, len(b), room))
     kb = sum(lay[s][0] for s in SLOT_NAMES)
     skb = sum(k["RR_%s_KB" % s] for s in SEG_NAMES)
+    pkb, pbytes = pstore_kb(gen)
+    skb += pkb                          # (TABLES carries THE PILOT STORE, 21.8)
+    print("rrbudget: THE PILOT STORE %d bytes (the largest adapter's) in TABLES' %d KB "
+          "past RRF_OFF %d (REGULUS-SPEC 21.8)" % (pbytes, pkb, k["RRF_OFF"]))
     tkb, tbytes = topics_kb(gen)
     ckkb = lay["CK"][0]
     spkb = (sum(sp) + 1023) // 1024 if sp else 0
