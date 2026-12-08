@@ -24369,6 +24369,15 @@ $(BUILD)/doomhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/doom.o88 
 	@python3 tools/os88disk.py --verify-hdd $@
 	@echo "doomhdd: $@ - boot with: qemu-system-i386 -m 16 -drive file=$@,format=raw,if=ide -boot c"
 
+# The engine's corresponding source (GPLv2), which a release that ships
+# doomhdd.img carries beside it as PROGRAMS/DOOM/DOOMSRC.ZIP: the pinned
+# doomgeneric commit setup-doom.sh fetched, exactly as `git archive` writes
+# it, so the same commit packs to the same bytes. The os8088 side of DOOM is
+# apps/doom/ in this repository.
+$(BUILD)/doomsrc.zip: $(BUILD)/doom32.bin
+	git -C $(BUILD)/doom-src archive --format=zip --prefix=doomgeneric/ -o $(abspath $@) HEAD
+doomhdd: $(BUILD)/doomsrc.zip
+
 .PHONY: doom doomhdd
 # ==== END DOOM ====
 

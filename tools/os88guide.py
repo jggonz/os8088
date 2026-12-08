@@ -199,7 +199,7 @@ def load_mkzip():
 
 def geo_of(path, name):
     """The geometry, off the image when it exists and off the name when not."""
-    if name.endswith(".iso") or "usb" in name:
+    if name.endswith(".iso") or "usb" in name or "hdd" in name:
         return "hdd"
     if os.path.exists(path):
         with open(path, "rb") as f:
