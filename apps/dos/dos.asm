@@ -215,8 +215,14 @@ DOS_MWINW   equ 15                  ; `Run in a window`, in cells (96.32.2.4)
 DVW_DEFKB   equ 128                 ; ...a window's, when the user set none
 DVW_STEPKB  equ 16                  ; ...and the step an AUTOMATIC limit grows
                                     ; in, to fit its program (96.54.2.1)
+DVW_HEADKB  equ 32                  ; ...and the headroom on top of it for a
+                                    ; header whose MAXALLOC says ALL (96.54.2.2):
+                                    ; the least whole step WordPerfect 5.1 runs in
 %if DVW_STEPKB & (DVW_STEPKB - 1) || DVW_STEPKB > 128 || DVW_DEFKB % DVW_STEPKB
  %error "dvw_regrow rounds with `and al, -DVW_STEPKB`: a power of two, a divisor of DVW_DEFKB"
+%endif
+%if DVW_HEADKB % DVW_STEPKB || DVW_HEADKB > 127
+ %error "DVW_HEADKB is added as an imm8 before dvw_regrow's rounding: a multiple of DVW_STEPKB under 128"
 %endif
 %else
  %define DOS_ACAP dos_memkb

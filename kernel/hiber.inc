@@ -4906,7 +4906,10 @@ cpu 8086
 ; did nothing and every hooked body would draw into a text screen. So the
 ; driver is asked which mode it runs (VXV_INFO twice: the running record,
 ; then its VBE number) and the BIOS which mode the card IS in (4F03h);
-; 004Fh and the same number in bits 0-13 is success. Anything else is
+; 004Fh and the same number in bits 0-13 is success. A native card (VXV_INFO
+; 0FFh's AX = 0, SPEC.md 120.28.2) is asked by its record's method tag: S3's
+; 4F02h modes the same 4F03h, an AH=00h mode AH=0Fh for that number, Tseng's
+; 10F0h and Video 7's 6F05h only that AH=0Fh is not text. Anything else is
 ; hbm_vxoff. On kern_mega both int 10h's are reflected and nothing is
 ; re-armed: VXV_PM's selectors are the image's own LDT and GDT
 ;---------------------------------------------------------------------------
@@ -4932,12 +4935,17 @@ hbm_vxchk:
     cmp byte [vid_kind], VID_VESA   ; for the card to refuse
     jne .ret
 .ask:
-    mov cl, 0xFF                ; the card: CH = the running record's index
+    mov cl, 0xFF                ; the card: AX = VBE ver (0 native), CH = running
     call .info
     jc hbm_vxoff
-    mov cl, ch                  ; ...and that record: DI = its VBE number
-    call .info
+    push ax
+    mov cl, ch                  ; ...and that record: DI = its VBE number (or
+    call .info                  ; native: the driver's method tag high, the
+    pop ax                      ; BIOS mode low - svgabank.inc's VX_M_*)
     jc hbm_vxoff
+    or ax, ax                   ; native SVGA (SPEC.md 120.28.2)
+    jz .nat
+.vbe:
     push bp
     mov ax, 0x4F03              ; the mode the card is in, BX
     int 0x10
@@ -4948,6 +4956,26 @@ hbm_vxchk:
     and bx, 0x3FFF              ; bits 0-13, the mode; 14/15: the LFB and
                                 ; no-clear flags
     jnz hbm_vxoff
+    ret
+.nat:
+    mov ax, di
+    dec ah                      ; tags 01h..03h: S3's 4F02h modes, on a VBE
+    cmp ah, 3                   ; 1.0/1.1 BIOS - whose 4F03h answers exactly
+    jb .vbe
+    push bp
+    mov ah, 0x0F                ; the BIOS's current mode -> AL
+    int 0x10
+    pop bp
+    and al, 0x7F                ; (bit 7: the no-clear flag)
+    mov dx, di
+    and dh, 0x30                ; 00h, 30h, 31h, 40h: a plain AH=00h set, so
+    jpe .exact                  ; the BIOS's mode IS the record's number.
+    cmp al, 0x03                ; Tseng's 10F0h (10h/11h) and Video 7's 6F05h
+    je hbm_vxoff                ; (20h) have no exact query here: left text
+    ret                         ; mode is the test (mode lost across hibernate)
+.exact:
+    cmp al, dl
+    jne hbm_vxoff
 %endif
 .ret:
     ret

@@ -12,8 +12,8 @@
   "version": 13
  },
  "VX_ABI_VER": {
-  "fingerprint": "cff82afaef92521313eef9a96811930d1d78ebf5bb77b3eedeab62f7028d02cc",
-  "version": 8
+  "fingerprint": "c21ea8619f1670562417afc00b2b9d079224f73a66bb750ee30f60bfec6a39b2",
+  "version": 9
  },
  "XM_ABI_VER": {
   "fingerprint": "114f77439b31382fb16b939b64cda26da58be28cebac546af3f9223102db339b",
@@ -2911,6 +2911,20 @@
    "guard": "DRV_VER",
    "reason": "merge main (#453-#456) into elendilon: SEG_FLAT32/SEG_CALL32 (main's #456) appended after the branch's additive SDK changes; nothing moved, no bump",
    "to": 14
+  },
+  {
+   "fingerprint": "785b77e4d32be73435da34ba4c761a9b9bb40f01afc0b082b6c5a5c8b4d7d046",
+   "from": 8,
+   "guard": "VX_ABI_VER",
+   "reason": "SPEC.md 120.28 / 120.10: VX_ABI_VER 8 -> 9. A 15bpp record's class byte moved from VXC_D16 to VXC_D15 (bit 5), and VXV_INFO(0FFh) gained AX = 0 = a native SVGA card with no VBE (DI = its chip name). Both change what an existing record or answer MEANS, 120.10's own case for a step: an old CTRL.DRV/CPWIDE.DRV would apply a 15bpp row as 256 colours and an old HIBER.DRV would 4F03h a card with no VBE and drop every wake to the VGA. The step makes an old/new kernel-image pair a refused attach and a VGA desktop. (The PR's earlier 8 -> 8 'additive' entry is withdrawn.) The VX_LEAVE selector of the same step is the 9 -> 9 entry after this one (funded by kernel size pass 24)",
+   "to": 9
+  },
+  {
+   "fingerprint": "c21ea8619f1670562417afc00b2b9d079224f73a66bb750ee30f60bfec6a39b2",
+   "from": 9,
+   "guard": "VX_ABI_VER",
+   "reason": "SPEC.md 120.28.2 / 120.3: VX_LEAVE = 18 (vid_cga_equip's hook before every colour BIOS mode set while the image is attached, and kern_mega's FSXF_REAL bracket drop): a native OTI-077 or WD90C3x at 15/16bpp puts its SC11487 DAC back out of HiColor. VX_BK moves 18 -> 19 and VX_NSEL 19 -> 20. Inside the unshipped VX_ABI_VER 8 -> 9 step above, so no further bump: no image or kernel built at 9 has shipped, and an 8 pair is already refused on the attach's AH compare",
+   "to": 9
   }
  ]
 }
