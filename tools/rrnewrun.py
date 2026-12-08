@@ -592,6 +592,125 @@ def page(st):
 
 
 # =====================================================================
+# THE KEYS (the owner's, 2026-12-08: "Tab can switch, enter to act is
+# good"): press(st, key) -> the state after it - the guest's sh_nkey is held
+# to this. Keys: up down left right tab enter esc s, '0'..'F' (debug: the
+# seed on the hub). -> (state, leave): leave None, 'title' or 'run'
+# =====================================================================
+HUB_MOVE = {"up": (0, 1, 0, 1, 2), "down": (2, 3, 4, 4, 4),
+            "left": (0, 0, 2, 2, 4), "right": (1, 1, 3, 3, 4)}
+PAGE_N = {P_SHIPS: S.CLASS_N, P_PILOT: S.PILOT_N}
+
+
+def msg_need(m, i):
+    return "NEED %d MORE CROWNS" % (S.CATALOGUE[i]["price"] - m["pts"])
+
+
+def page_entries(p):
+    return S.cat_page(KIND_OF[p]) if p in KIND_OF else []
+
+
+def open_page(st, p):
+    """a page opens: its cursor where the page says (SHIPS the run's class,
+    PILOT the run's pilot, a list its first entry, the hub START RUN)"""
+    st["page"] = p
+    st["ask"] = False
+    if p == P_SHIPS:
+        st["cur"] = st["cls"]
+    elif p == P_PILOT:
+        st["cur"] = st["pil"]
+    elif p == P_HUB:
+        st["seq"] = False
+        st["hcur"] = 4
+    else:
+        st["cur"] = 0
+    return st
+
+
+def on_page(st, p):
+    """Tab (and Enter's take): the walk's next page, or the hub once it is reached"""
+    return open_page(st, walk_next(st, p) if st["seq"] else P_HUB)
+
+
+def press(st, key):
+    st = dict(st, picks=list(st["picks"]), meta=dict(st["meta"]))
+    st["msg"] = None
+    p, m = st["page"], st["meta"]
+    if p == P_HUB:
+        if key == "esc":
+            return st, "title"
+        if key in HUB_MOVE:
+            st["hcur"] = HUB_MOVE[key][st["hcur"]]
+        elif key == "enter" and st["hcur"] < 4:
+            open_page(st, (P_SHIPS, P_PILOT, P_PERKS, P_UPG)[st["hcur"]])
+        elif key in ("enter", "s") and (key == "s" or st["hcur"] == 4):
+            if can_start(st)[0]:
+                return st, "run"
+        elif st["debug"] and len(key) == 1 and key in "0123456789ABCDEF":
+            st["seed"] = (st["seed"] << 4 | int(key, 16)) & 0xFFFF
+        return st, None
+    if st["ask"]:                       # the buy question: Enter buys, Esc not
+        if key == "enter":
+            i = page_entries(p)[st["cur"]]
+            st["meta"], _w = S.cat_buy(m, i)
+            st["msg"] = "%s BOUGHT. %d CROWNS LEFT" % (S.CATALOGUE[i]["name"], st["meta"]["pts"])
+            st["ask"] = False
+        elif key == "esc":
+            st["ask"] = False
+        return st, None
+    if key == "esc":
+        if not st["seq"]:
+            return open_page(st, P_HUB), None
+        if p == SEQ[0]:
+            return st, "title"
+        return open_page(st, SEQ[SEQ.index(p) - 1]), None
+    if key == "tab":
+        return on_page(st, p), None
+    n = PAGE_N.get(p) or len(page_entries(p))
+    step = {P_PILOT: {"left": -1, "right": 1}}.get(p, {"up": -1, "down": 1})
+    if key in step:
+        st["cur"] = max(0, min(n - 1, st["cur"] + step[key]))
+        if p == P_SHIPS:
+            st["cls"] = S.CATALOGUE[page_entries(p)[st["cur"]]]["arg"]
+        return st, None
+    if key != "enter":
+        return st, None
+    if p == P_PILOT:
+        if S.pilot_met(m, st["cur"]):
+            st["pil"] = st["cur"]
+            return on_page(st, p), None
+        return st, None
+    i = page_entries(p)[st["cur"]]
+    own, opn, dear = entry_state(st, i)
+    if p == P_SHIPS and (own or st["debug"]):
+        return on_page(st, p), None
+    if p == P_PERKS and own:
+        k = S.PERK_IDS.index(i) + 1
+        if k in st["picks"]:
+            st["picks"].remove(k)
+        elif len(st["picks"]) < S.meta_pslots(m):
+            st["picks"].append(k)
+        else:
+            st["msg"] = "NO FREE PERK SLOT"
+        return st, None
+    if own:
+        st["msg"] = "ALREADY OWNED"
+    elif not opn:
+        st["msg"] = "FIRST BUY %s" % S.CATALOGUE[S.CATALOGUE[i]["pre_i"]]["name"]
+    elif dear:
+        st["msg"] = msg_need(m, i)
+    else:
+        st["ask"] = True
+    return st, None
+
+
+def first(meta, cls=0, pil=0, seed=0x2A17, debug=False):
+    """NEW RUN chosen on the title: SHIPS, the slot's last class and pilot"""
+    st = state(meta, cls=cls, pil=pil, seed=seed, debug=debug)
+    return open_page(st, P_SHIPS)
+
+
+# =====================================================================
 # THE PICTURE
 # =====================================================================
 LAY = {"lo": dict(W=320, H=200, cw=8, ch=8, x0=0, y0=0, view=(32, 8, 256, 128), sx=1),
@@ -719,19 +838,23 @@ def render(ad, pg, tick=40):
         return F[o] if 32 <= o < 128 else F[ord("?")]
 
     def cell(x0, y0, rows8, ink, pap, grey, sx, h, ramp=None):
+        """a glyph cell as SHL's sh_run draws it (rrtitle.render_page's
+        rule): a TALL row (h not a multiple of 8) its glyph's last row
+        repeated, a greyed row the 55h / AAh checkerboard BY GLYPH ROW, the
+        title's ramp by glyph row (a Hercules greys rows 5-7)"""
         for yy in range(h):
-            gr = min(yy, 7) if h > 8 and sx <= 2 and ramp is None else yy * 8 // h
+            gr = min(yy, 7) if h % 8 else yy * 8 // h
             bits = rows8[gr]
             ik = ink if ramp is None else ramp[gr]
-            gy = grey or (ramp is not None and ad == "herc" and gr >= 5)
+            gy = grey or (ramp is not None and ad == "herc" and TT.RAMP_HERC[gr])
+            row = []
             for b in range(8):
-                on = bits >> (7 - b) & 1
-                for k in range(sx):
-                    xx = x0 + b * sx + k
-                    v = on
-                    if gy and on:
-                        v = 1 if ((xx + y0 + yy) % 2 == 0) else 0
-                    img[y0 + yy][xx] = (ik if v else pap) if ad != "herc" else (1 if (ik if v else pap) else 0)
+                row += [bits >> (7 - b) & 1] * sx
+            if gy:
+                pat = 0x55 if gr % 2 == 0 else 0xAA
+                row = [v & (pat >> (7 - (k % 8)) & 1) for k, v in enumerate(row)]
+            for k, v in enumerate(row):
+                img[y0 + yy][x0 + k] = (ik if v else pap) if ad != "herc" else (1 if (ik if v else pap) else 0)
 
     # the cells
     for (r, c), (ch, at) in pg.cells.items():
@@ -845,11 +968,75 @@ def check():
     return True
 
 
+# =====================================================================
+# THE GUEST'S DATA (build/rrgen/rrnewrun.inc, SHL's RRNEWRUN_DATA): the
+# words the pages show that are not SHL's own literals, the icons by entry,
+# the ship views' sub-windows by card. A ship's three lines are the SHIPS
+# topic's (sh_nrprep), not copied here.
+# =====================================================================
+def emit(outdir):
+    L = ["; rrnewrun.inc - GENERATED by tools/rrnewrun.py --emit (REGULUS-SPEC 15.10). DO NOT EDIT.",
+         "NR_COLS equ %d" % COLS, "NR_ROWS equ %d" % ROWS,
+         "NR_DHUB equ %d" % SHIP_DIST["hub"], "NR_DSHIPS equ %d" % SHIP_DIST["ships"],
+         "%macro RRNEWRUN_DATA 0"]
+    strs = []
+
+    def sref(t):
+        strs.append(t)
+        return "nr_s%d" % (len(strs) - 1)
+
+    def block(lines):
+        lab = "nr_s%d" % len(strs)
+        for ln in lines:
+            strs.append(ln)
+        strs.append("")
+        return lab
+    L.append("nr_cname: dw " + ", ".join(sref(e["name"]) for e in S.CATALOGUE))
+    L.append("nr_cdesc: dw " + ", ".join(block([x for x in e["desc"] if x][:3]) if e["kind"] != S.CK_SHIP
+                                        else "0" for e in S.CATALOGUE))
+    import rrtitle as TTL
+    own = {n: i for i, (n, _g) in enumerate(TTL.OWN + TTL.nr_own())}
+    L.append("nr_cicon: db " + ", ".join(
+        "%d" % (own["S%d_0" % e["arg"]] if e["kind"] == S.CK_SHIP else own["I_%s0" % e["icon"].upper()])
+        for e in S.CATALOGUE))
+    L.append("nr_role: dw " + ", ".join(sref(c["role"]) for c in S.CLASSES))
+    L.append("nr_pname: dw " + ", ".join(sref(q["name"]) for q in S.PILOTS))
+    L.append("nr_ptitle: dw " + ", ".join(sref(q["title"]) for q in S.PILOTS))
+    L.append("nr_pstart: dw " + ", ".join(sref(start_words(k)) for k in range(S.PILOT_N)))
+    L.append("nr_pstory: dw " + ", ".join(block(pilot_story(k, 36)[:3]) for k in range(S.PILOT_N)))
+    L.append("nr_pbrief: dw " + ", ".join(block(pilot_brief(k)) for k in range(S.PILOT_N)))
+    L.append("nr_pn6: db " + ", ".join("'%s'" % q["name"].center(6) for q in S.PILOTS))
+    psl = {e["arg"]: i for i, e in enumerate(S.CATALOGUE) if e["op"] == S.OP_PSLOT}
+    L[1:1] = ["NR_PSL2 equ %d" % psl[2], "NR_PSL3 equ %d" % psl[3]]
+    assert all(len(q["name"].center(6)) == 6 for q in S.PILOTS)
+    L.append("nr_pport: db " + ", ".join("%d" % ("VKS".index("V" if k == 0 else "K" if k == 1 else "S"))
+                                        for k in range(S.PILOT_N)))
+    # the sub-windows (RRSNX_SUBX..H): CGA, mode 0Dh, Hercules; hub, ships
+    sub = []
+    for ad in ("cga", "vga", "herc"):
+        for key in ("hub", "ships"):
+            sub += list(sub_rect(ad, key)[1])
+    L.append("nr_sub: db " + ", ".join("%d" % v for v in sub))
+    for k, t in enumerate(strs):
+        assert all(32 <= ord(c) < 96 for c in t), t
+        L.append("nr_s%d: db %s0" % (k, ("'%s', " % t.replace("'", "', 39, '")) if t else ""))
+    L.append("%endmacro")
+    os.makedirs(outdir, exist_ok=True)
+    path = os.path.join(outdir, "rrnewrun.inc")
+    data = "\n".join(L) + "\n"
+    if not os.path.exists(path) or open(path).read() != data:
+        open(path, "w").write(data)
+    print("rrnewrun: %s" % path)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--emit")
     a = ap.parse_args()
     ok = check() if a.check else True
+    if a.emit:
+        emit(a.emit)
     sys.exit(0 if ok else 1)
 
 
