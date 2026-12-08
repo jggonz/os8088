@@ -1438,6 +1438,7 @@ vx_int10:
     push word [vx_ofl]
     popf
     int 0x10                    ; (a BIOS keeps DS)
+    mov [vx_rbp], bp            ; the BP it answered (ATI's AH=12h query)
     cli
     mov ss, [vx_oss]
     mov sp, [vx_osp]
@@ -3207,7 +3208,7 @@ vx_stktop   dw vx_rowbuf + 2048 ; ...whose top: the bounce while attach
 ; scroll's bounce, whose top is the stack the probe's int 10h calls hop onto
 ; (1,662 bytes of it): the bounce holds nothing until a mode is set.
 ; =============================================================================
-VX_STK      equ 3680            ; attach-only code (VBE probe + all 9 SVGA
+VX_STK      equ 3812            ; attach-only code (VBE probe + all 9 SVGA
                                 ; families in svgaprob.inc), zeroed after attach
                                 ; to become the int 10h stack (SPEC.md 120.28)
 vx_once:
@@ -3422,8 +3423,9 @@ vx_stkend:
 vx_oss      dw 0                ; vx_int10's banked SS:SP and FLAGS
 vx_osp      dw 0
 vx_ofl      dw 0
+vx_rbp      dw 0                ; the BIOS's BP from vx_int10's hop
 %ifdef PKG_MEGA
-vx_dsel     dw 0                ; OUR data segment, banked by vx_prim on every
+vx_dsel    dw 0                ; OUR data segment, banked by vx_prim on every
                                 ; entry: a body whose DS is the window or the
                                 ; kernel stores through it, never through CS
 %endif

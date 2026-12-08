@@ -602,6 +602,9 @@ vx_svga_setmode:
     add dx, 4
     mov al, 0xA0
     out dx, al
+    mov dx, 0x03BF              ; and 3BFh back to the kernel's 01h (no
+    mov al, 0x01                ; Hercules page 1 at B8000h); 3CDh/3CBh
+    out dx, al                  ; bank without the KEY
     jmp short .pdone
 
 .p_wd:

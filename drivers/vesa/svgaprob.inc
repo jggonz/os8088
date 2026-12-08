@@ -60,6 +60,7 @@ vx_ident:
     dec dx
     mov al, bh
     out dx, al
+    and bl, 0xFC                ; bits 1..0 are the revision
     cmp bl, 0x88
     jb .not_cl
     cmp bl, 0xBC
@@ -196,6 +197,30 @@ vx_ident:
     repe cmpsb
     ret
 
+.s3_t35:                        ; DX = CRTC index port. ZF=1: CR35's bits 3..0
+    mov al, 0x35                ; took Fh and then 0; CR35 put back as found.
+    out dx, al                  ; Clobbers AX, SI
+    inc dx
+    in al, dx
+    mov ah, al                  ; AH = CR35 as found
+    or al, 0x0F
+    out dx, al
+    in al, dx
+    mov si, ax                  ; SI = as found : after Fh
+    mov al, ah
+    and al, 0xF0
+    out dx, al
+    in al, dx                   ; after 0
+    xor ax, si                  ; AL = the bits that followed both writes
+    xchg ax, si
+    mov al, ah
+    out dx, al                  ; CR35 as found
+    dec dx
+    mov ax, si
+    and al, 0x0F
+    cmp al, 0x0F
+    ret
+
     ; --- 4. S3 86C911..Vision968 (CR38=48h, CR39=A5h, CR30 chip ID) ----------
 .try_s3:
     mov dx, [vx_crtp]
@@ -230,6 +255,19 @@ vx_ident:
     in al, dx
     mov ah, al                  ; AH = CR2D
     dec dx
+    ; Lock test: CR35 bits 3..0 take writes with CR38 = 48h and not with 00h
+    ; (a VGA whose CRTC aliases 38h/30h/35h onto its own takes them both)
+    push ax
+    call .s3_t35
+    jne .s3_nolk
+    mov ax, 0x0038
+    out dx, ax
+    call .s3_t35
+    jne .s3_lkok
+.s3_nolk:
+    xor bl, bl                  ; no S3 lock: CR30 names no S3
+.s3_lkok:
+    pop ax
     ; Restore CR39, CR38, CR index
     push ax
     mov al, 0x39
@@ -449,10 +487,12 @@ vx_ident:
     ; --- 7. Trident TVGA / TGUI (SR0B chip ID + SR0E bit-1 inversion) --------
     mov dx, VX_SR_IX
     in al, dx
-    mov ch, al                  ; saved SR index
+    mov ah, al                  ; AH = saved SR index
     mov al, VX_SR_VER
     out dx, al
     inc dx
+    in al, dx                   ; AL = SR0B as found (SR03 where 3 bits decode)
+    push ax                     ; (the scan below spends CX)
     xor al, al
     out dx, al                  ; write -> old mode
     in al, dx                   ; read -> new mode + chip ID
@@ -461,7 +501,7 @@ vx_ident:
     mov cx, vx_tvids_n
     cld
     repne scasb
-    jne .tv_rst_idx
+    jne .tv_rst
     dec dx
     mov al, VX_SR_PAGE
     out dx, al
@@ -475,11 +515,12 @@ vx_ident:
     mov al, cl
     xor al, 2                   ; restore original SR0E value
     out dx, al
-    dec dx
-    mov al, ch
-    out dx, al
     test bh, 2
-    jz .not_tv
+    jz .tv_rst
+    pop ax                      ; a Trident (left in new mode): the index
+    dec dx
+    mov al, ah
+    out dx, al
     mov byte [vx_chip], VX_CH_TRIDENT
     mov byte [vx_sub], 0        ; < 33h: SR0E banking (8900B/C, 9000B)
     cmp bl, 0x33
@@ -487,11 +528,14 @@ vx_ident:
     mov byte [vx_sub], 1        ; >= 33h: 3D8h port (8900CL/D, TGUI)
 .ret_ok:
     ret
-.tv_rst_idx:
+.tv_rst:                        ; not a Trident: SR0B, then the index, as found
+    pop bx                      ; BL = SR0B, BH = the index
     dec dx
-    mov al, ch
+    mov ah, bl
+    mov al, VX_SR_VER
+    out dx, ax
+    mov al, bh
     out dx, al
-.not_tv:
 
     ; --- 8. Realtek RTG3105 / RTG3106 (CR1A=40h/80h, GR0C.2, 3D6h/3D7h R/W) --
     mov dx, [vx_crtp]
@@ -555,16 +599,9 @@ vx_ident:
     ret
 .not_rt:
 
-    ; --- 9. Tseng ET3000 / ET4000AX / ET4000W32 (KEY, 3CDh R/W) --------------
-    mov dx, 0x03BF
-    mov al, 0x03
-    out dx, al
-    mov dx, [vx_crtp]
-    add dx, 4                   ; 3D8h/3B8h
-    mov al, 0xA0
-    out dx, al
-    mov dx, 0x03CD
-    in al, dx
+    ; --- 9. Tseng ET3000 / ET4000AX / ET4000W32 (3CDh R/W, then KEY) --------
+    mov dx, 0x03CD              ; no KEY for 3CDh: nothing reaches 3BFh or
+    in al, dx                   ; 3D8h until it has answered like a Tseng's
     mov bl, al                  ; saved 3CDh
     mov al, 0x55
     out dx, al
@@ -580,6 +617,13 @@ vx_ident:
     out dx, al                  ; restore 3CDh
     or bh, bh
     jnz .not_ts
+    mov dx, 0x03BF              ; KEY for 3CBh, CR33 and Attr 16h; 3BFh goes
+    mov al, 0x03                ; back to 01h on every exit (.ts_lock)
+    out dx, al
+    mov dx, [vx_crtp]
+    add dx, 4                   ; 3D8h/3B8h
+    mov al, 0xA0
+    out dx, al
     ; Confirmed Tseng! Distinguish W32 vs ET4000AX vs ET3000:
     ; Check W32: 3CBh bits 0,4 R/W AND 217Ah=ECh -> 217Bh != FFh
     mov dx, 0x03CB
@@ -616,7 +660,7 @@ vx_ident:
     je .ts_not_w32
     mov byte [vx_chip], VX_CH_TSENG
     mov byte [vx_sub], 2        ; ET4000/W32 / i / p
-    ret
+    jmp .ts_lock
 .ts_not_w32:
     ; Check ET4000AX vs ET3000: CR33 low nibble R/W on ET4000AX, FFh on ET3000
     mov dx, [vx_crtp]
@@ -648,9 +692,11 @@ vx_ident:
     or bh, bh
     jnz .ts_et3
     mov byte [vx_sub], 1        ; ET4000AX (ISA / MCA)
-    ret
+    jmp short .ts_lock
 .ts_et3:
     ; Verify ET3000 via Attr 16h R/W so stray 3CDh cannot false-positive
+    pushf
+    cli                         ; one flip-flop: no ISR between index and data
     mov dx, [vx_crtp]
     add dx, 6                   ; 3DAh/3BAh resets Attr flip-flop
     in al, dx
@@ -686,12 +732,17 @@ vx_ident:
     out dx, al
     mov al, cl
     out dx, al                  ; restore Attr 16h
+    popf
     cmp bh, 0x10
     je .ts_et3_ok
     mov byte [vx_chip], 0       ; not ET3000
-    ret
+    jmp short .ts_lock
 .ts_et3_ok:
     mov byte [vx_sub], 0        ; ET3000
+.ts_lock:
+    mov dx, 0x03BF              ; 3BFh as the kernel keeps it: 01h, the
+    mov al, 0x01                ; Hercules' page 1 off B8000h (vidsel.inc)
+    out dx, al
     ret
 .not_ts:
 
@@ -716,6 +767,8 @@ vx_tvids_n  equ $ - vx_tvids
 ; clobbers: ax, bx, dx
 ; -----------------------------------------------------------------------------
 vx_dac_probe:
+    pushf
+    cli                         ; the 4-read count: no ISR inside it
     mov dx, 0x03C8
     in al, dx                   ; reset hidden-reg state to 0
     mov dl, 0xC6
@@ -742,6 +795,7 @@ vx_dac_probe:
     mov bh, al
     mov al, bl
     out dx, al                  ; restore original PEL mask
+    popf
     or bh, bh
     jz .plain
     clc                         ; PEL mask untouched -> HiColor RAMDAC!
@@ -756,19 +810,20 @@ vx_dac_probe:
 ; clobbers: ax, cx, dx, si, di (BX preserved)
 ; -----------------------------------------------------------------------------
 vx_addmode:
+    ; bytes per scan line = X * (bpp == 8 ? 1 : 2)
+    mov si, bx
+    cmp cl, 8
+    je vx_addpitch
+    add si, si
+; vx_addpitch - vx_addmode with the pitch given: SI = bytes per scan line
+vx_addpitch:
     cmp byte [vx_nmodes], VX_NMODES
     jae .skip
     push ax
     push bx
     push dx
     push cx
-    ; bytes per scan line = X * (bpp == 8 ? 1 : 2)
-    mov ax, bx
-    cmp cl, 8
-    je .bpsl_ok
-    add ax, ax
-.bpsl_ok:
-    mov si, ax                  ; SI = BPSL
+    mov ax, si                  ; SI = BPSL
     mul dx                      ; DX:AX = total framebuffer bytes
     add ax, 0xFFFF
     adc dx, 0                   ; DX = 64KB blocks needed
@@ -837,6 +892,17 @@ vx_addmode:
 ; -----------------------------------------------------------------------------
 vx_svga_attach:
     mov byte [vx_nmodes], 0
+    mov ax, 0x1A00              ; a VGA first (BL or BH = 07h/08h): the probes
+    call vx_int10               ; write 3C4h..3DEh, 3BFh and 3D8h, which on an
+    cmp al, 0x1A                ; MCGA, CGA, EGA or Hercules are other things
+    jne .done
+    sub bl, 7
+    sub bh, 7
+    cmp bl, 2
+    jb .vga
+    cmp bh, 2
+    jae .done
+.vga:
     call vx_ident
     mov al, [vx_chip]
     or al, al
@@ -858,8 +924,8 @@ vx_svga_attach:
 vx_sa_cirrus:
     mov word [vx_bkw], vx_clw
     mov word [vx_chipname], vx_nm_cirrus
-    cmp byte [vx_sub], 0x88     ; GD5401: 256KB, no 8bpp SVGA modes
-    je .cl_end
+    ; [vx_sub] = CR27 & FCh: 88h GD5420 (86Box's GD5401/5402/5420 read 88h,
+    ; 89h, 8Ah), 8Ch GD5422 .. BCh GD5480. A 256KB GD5401 fits no mode below
     ; VRAM from SR0F & 98h (requires SR06=12h)
     mov dx, VX_SR_IX
     mov ax, VX_SR_UNLK
@@ -897,13 +963,13 @@ vx_sa_cirrus:
     mov dx, 600
     mov cl, 8
     call vx_addmode
-    cmp byte [vx_sub], 0x8A     ; GD5402 stops at 800x600x8
-    jb .cl_end
-    mov ax, 0x0060              ; 1024x768x8
+    mov ax, 0x0060              ; 1024x768x8 (1MB: never a 512KB GD5402)
     mov bx, 1024
     mov dx, 768
     mov cl, 8
     call vx_addmode
+    cmp byte [vx_sub], 0x8C     ; GD5420 and older: no 15/16bpp
+    jb .cl_end
     mov ax, 0x0066              ; 640x480x15
     mov bx, 640
     mov dx, 480
@@ -999,6 +1065,24 @@ vx_sa_s3:
     mov word [vx_chipname], vx_nm_s3
     mov word [vx_bkw], vx_s3_911w
     mov dx, [vx_crtp]
+    in al, dx
+    push ax                     ; the CRTC index, CR38 and CR39 as found, for
+    mov al, 0x38                ; .s3_end (.p_s3 unlocks again per mode set)
+    out dx, al
+    inc dx
+    in al, dx
+    mov ah, al
+    mov al, 0x38
+    push ax
+    dec dx
+    mov al, 0x39
+    out dx, al
+    inc dx
+    in al, dx
+    mov ah, al
+    mov al, 0x39
+    push ax
+    dec dx
     mov ax, 0x4838
     out dx, ax
     mov ax, 0xA539
@@ -1064,11 +1148,29 @@ vx_sa_s3:
     mov bx, [si+2]              ; X
     mov dx, [si+4]              ; Y
     mov cl, [si+6]              ; bpp
-    call vx_addmode
+    mov di, [vx_minfo+MI_BPSL]  ; the BIOS's pitch (VBE 1.0 has it, at 10h),
+    cmp di, VX_BPSLMAX          ; with vx_offer's two checks
+    ja .s3_next
+    mov si, bx
+    cmp cl, 8
+    je .s3_row
+    add si, si                  ; SI = the bytes a row needs
+.s3_row:
+    cmp di, si
+    jb .s3_next
+    mov si, di
+    call vx_addpitch
 .s3_next:
     pop si
     jmp short .s3_loop
 .s3_end:
+    mov dx, [vx_crtp]           ; CR39, CR38 and the index as found
+    pop ax
+    out dx, ax
+    pop ax
+    out dx, ax
+    pop ax
+    out dx, al
     ret
 
 ; --- 4. Tseng ET3000 / ET4000AX (ISA & MCA) / ET4000W32i VLB (no VBE) --------
@@ -1445,8 +1547,9 @@ vx_sa_ati:
     mov ah, 0x12
     mov bx, 0x5506
     mov bp, 0xFFFF
-    int 0x10
-    mov si, bp
+    mov [vx_rbp], bp            ; (no hop, no copy: refused)
+    call vx_int10               ; on our own stack; it keeps BP, so the
+    mov si, [vx_rbp]            ; BIOS's answer is the copy its hop took
     pop bp
     pop es
     pop dx
