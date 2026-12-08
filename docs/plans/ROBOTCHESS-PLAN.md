@@ -1,0 +1,58 @@
+# RobotChess — delivery plan
+
+Animated black-and-white vector art BattleChess for os8088.
+
+RobotChess (`apps/roboches/`, `ROBOCHES.O88`) brings Battle Chess-style
+animated robot duels to the 4.77 MHz IBM PC/XT and every os8088 display
+adapter — VGA, EGA, CGA and Hercules — in both windowed and full screen modes,
+with a dedicated inverted colour option for monochrome screens. The binding
+contract is SPEC.md §142. No game state or API slot belongs in the kernel.
+
+## Delivery stories
+
+Each wave builds cleanly under `cpu 8086 -w+error` and is verified before the
+next wave begins. The build diary is
+[HOW-ROBOTCHESS-WAS-BUILT.md](../HOW-ROBOTCHESS-WAS-BUILT.md).
+
+- [x] **Foundation:** isolated worktree (`feat/robotchess`), SPEC.md §142
+  contract, delivery plan and diary scaffold.
+- [x] **Chess Engine & AI:** full FIDE legal move generator (check, pin,
+  castling, en passant, promotion, checkmate/stalemate/draw, undo) and
+  iterative alpha-beta AI (Scout / Tactician / Overlord + 2P + AI-vs-AI Demo)
+  in pure 8086 assembly (`rcboard.inc`, `rcai.inc`).
+- [x] **Vector Engine & Robot Battle Art:** 1bpp band rasterizer (`rcvec.inc`)
+  with fast clipped lines, filled polygons, hatching, starbursts, lightning
+  bolts, bit-level monochrome inversion, and 6 distinct articulated vector
+  robot models + 6 distinct multi-phase capture attack animations
+  (`rcrobots.inc`).
+- [x] **3D Board, Windowed & Full Screen Shell:** 3D perspective chessboard,
+  aspect-aware layout across VGA/EGA/Hercules/CGA, zoomed Vector Battle Stage,
+  tactical HUD, `OSAPI_FULLSCREEN` + `Alt+Enter`/`F` toggle, mouse & keyboard
+  play, `Invert Monochrome` (`I`) with `os88data.inc` persistence, sound cues,
+  and movable/restartable worker (`rcdraw.inc`, `roboches.asm`).
+- [x] **Build, Packaging & Disks:** Makefile targets (`roboches`,
+  `robochesdisk` across 360 KB / 720 KB / 1.2 MB / 1.44 MB), regenerated
+  `docs/INDEX.md`, and clean asm/movable/text/stack/mega static gate checks.
+- [ ] **Remaining Verification:** capture zoomed Vector Battle Stage cinematics,
+  EGA (640×350×16) boot screenshots, and run full `make` / `make test-full`
+  before final merge.
+
+## Architectural decisions
+
+1. **Pure 8086 assembly, zero kernel footprint.** Building as a standalone
+   native `.O88` requires no SmallerC compiler, runs fast on a 4.77 MHz 8088,
+   and runs the exact same binary on `kern_big`, `kern_small` and `kern_mega`.
+2. **One 1bpp band buffer (5,120 bytes) + `OSAPI_GFX_BLIT1`.** Every vector
+   primitive writes into an offscreen 640×64 horizontal band in BSS and commits
+   once per band — zero flicker, single pixel write, and true 1bpp bit
+   inversion on Hercules/CGA monochrome displays where `OSAPI_GFX_BLIT1_PEN`
+   is ignored.
+3. **`OSAPI_FULLSCREEN` (§11.2) for full screen.** Gives crisp native
+   full-resolution vectors (640×480 VGA, 640×350 EGA, 720×348 Hercules,
+   640×200 CGA) with mouse cursor, keyboard events and clean `Esc`/`F`/
+   `Alt+Enter` return on every adapter.
+4. **Zoomed Vector Battle Stage on captures.** Preserves board readability at
+   normal piece scale while delivering unmistakable, multi-phase animated robot
+   attack moves (Laser Cutter Zap, Siege Cannon Salvo, Rocket Lance Charge,
+   Tesla Lightning Strike, Orbital Beam & Blade, Seismic Hammer Smash) at
+   heroic vector scale even on 200-line CGA.

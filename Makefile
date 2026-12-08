@@ -18806,7 +18806,7 @@ APPS_GAMES := $(BUILD)/wireball.o88 $(BUILD)/wireflet.o88 $(BUILD)/arkanoid.o88 
               $(BUILD)/mines.o88 $(BUILD)/skies.o88 $(BUILD)/dotdel.o88 \
               $(BUILD)/missile.o88 $(BUILD)/solitair.o88 $(BUILD)/tamegram.o88 \
               $(BUILD)/pxstein.o88 $(BUILD)/gorillas.o88 \
-              $(DM_SHIP) $(BUILD)/isotron.o88
+              $(DM_SHIP) $(BUILD)/isotron.o88 $(BUILD)/roboches.o88
 
 # PIXELSTEIN 3D IS NOT ON apps360.img (SPEC.md 97.9, 24.6.1's dated
 # decision, taken 2026-09-13): that geometry sat at 313 of 354 clusters and
@@ -18852,7 +18852,7 @@ APPS_GAMES := $(BUILD)/wireball.o88 $(BUILD)/wireflet.o88 $(BUILD)/arkanoid.o88 
 # parts of the one file. games360.img carries it with the other games.
 APPS_GAMES_360 := $(filter-out $(BUILD)/pxstein.o88 $(BUILD)/gorillas.o88 \
                     $(BUILD)/dotdel.o88 $(DM_SHIP) $(BUILD)/isotron.o88 \
-                    $(BUILD)/wireflet.o88 $(BUILD)/missile.o88,$(APPS_GAMES))
+                    $(BUILD)/wireflet.o88 $(BUILD)/missile.o88 $(BUILD)/roboches.o88,$(APPS_GAMES))
 
 # The CORE PACKAGES (SPEC.md 24.3) are a SECOND copy on the system disk and
 # never a move, so the two lists above are unchanged and still carry every
@@ -20977,7 +20977,7 @@ imager:
 COMBO_DROP := $(BUILD)/artful.o88 $(BUILD)/texpad.o88 \
               $(BUILD)/tracker.o88 \
               $(BUILD)/sheet.o88 $(BUILD)/chart.o88 \
-              $(BUILD)/pxstein.o88 $(DM_SHIP) $(BUILD)/isotron.o88 \
+              $(BUILD)/pxstein.o88 $(DM_SHIP) $(BUILD)/isotron.o88 $(BUILD)/roboches.o88 \
               $(BUILD)/wirechat.o88 $(BUILD)/xtmp3.o88 $(BUILD)/waverack.o88
 COMBO_TOOLS := $(filter-out $(COMBO_DROP),$(APPS_TOOLS))
 COMBO_GAMES := $(filter-out $(COMBO_DROP),$(APPS_GAMES))
@@ -24355,3 +24355,38 @@ $(BUILD)/doomhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/doom.o88 
 
 .PHONY: doom doomhdd
 # ==== END DOOM ====
+
+# ==== ROBOTCHESS (SPEC.md 142) ====
+# Native 8086 animated black-and-white vector BattleChess. Ships through
+# APPS_GAMES; `robochesdisk` builds a standalone floppy in all four geometries.
+.PHONY: roboches robochesdisk
+$(BUILD)/roboches.bin: apps/roboches/roboches.asm apps/roboches/rcboard.inc \
+                       apps/roboches/rcai.inc apps/roboches/rcvec.inc \
+                       apps/roboches/rcrobots.inc apps/roboches/rcdraw.inc \
+                       apps/os88api.inc apps/os88gfx.inc apps/os88ui.inc \
+                       apps/os88data.inc | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/roboches/ -o $@ $<
+
+$(BUILD)/roboches.o88: $(BUILD)/roboches.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $< -o $@
+
+#> [Applications] roboches :: RobotChess animated vector BattleChess (ROBOCHES.O88, SPEC.md 142)
+roboches: $(BUILD)/roboches.o88
+
+ROBOCHES_DISKFILES := $(BUILD)/roboches.o88 apps/roboches/README.md
+$(BUILD)/roboches.img: $(ROBOCHES_DISKFILES) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 $(ROBOCHES_DISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+$(BUILD)/roboches720.img: $(ROBOCHES_DISKFILES) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 720 $(ROBOCHES_DISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+$(BUILD)/roboches120.img: $(ROBOCHES_DISKFILES) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1200 $(ROBOCHES_DISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+$(BUILD)/roboches360.img: $(ROBOCHES_DISKFILES) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(ROBOCHES_DISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+
+#> [Applications] robochesdisk :: standalone RobotChess floppies (1.44MB / 720KB / 1.2MB / 360KB)
+robochesdisk: $(BUILD)/roboches.img $(BUILD)/roboches720.img $(BUILD)/roboches120.img $(BUILD)/roboches360.img
+# ==== END ROBOTCHESS ====

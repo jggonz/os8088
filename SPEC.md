@@ -271796,3 +271796,83 @@ which one.
 - **Mouse**: relative motion and buttons via `OSAPI_MOUSE_REL` + `OSAPI_MOUSE` inside fullscreen mode (and when captured in windowed mode) fed as `ev_mouse` events.
 - **Menu bar**: `Game` (`Full Screen / Windowed` `Alt+Enter`, `Open WAD...`, `Pause`, `Quit`) and `Help` (`Controls`, `About DOOM...`).
 
+## 142. ROBOTCHESS — Animated Vector BattleChess (`apps/roboches/`, `ROBOCHES.O88`)
+
+Native 8086 black-and-white vector BattleChess package (`apps/roboches/roboches.asm`,
+built as `ROBOCHES.O88`). No kernel memory or new API slot is allocated; the
+same shipped binary runs on `kern_big`, `kern_small` and `kern_mega` across
+VGA (640×480), EGA (640×350), Hercules (720×348) and CGA (640×200).
+
+### 142.1 Display geometry, vector band renderer and monochrome inversion
+
+- **Single 1bpp vector pipeline (`apps/roboches/rcvec.inc`).** All board
+  surfaces, perspective grid lines, hatched dark squares, articulated robots,
+  weapon beams and battle effects compose into a private 1bpp horizontal band
+  buffer (up to 640 pixels wide × 64 rows high, 5,120 bytes in BSS) and commit
+  in horizontal bands via `OSAPI_GFX_BLIT1` (§5.4.2). Every pixel is written
+  once per band commit; there is no erase-then-redraw flash.
+- **Adapter-aware geometry and aspect ratio.** Content dimensions are read from
+  `OSAPI_WM_GEOM` on every paint and resize; pixel aspect comes from
+  `OSAPI_WM_DISPLAY` and `gfxe_aspect` (§5.12.10), so the 3D-projected
+  trapezoid chessboard and robots stay proportioned on VGA (1:1), EGA/Hercules
+  (~1.37:1) and CGA (~2.4:1). `OSAPI_WM_PREFER` supplies per-adapter default
+  window sizes fitting cleanly inside the usable desktop above the dock.
+- **Windowed and Full Screen modes (§11.2, §11.2.1.1).** RobotChess launches
+  windowed with a standard menu bar (`Game`, `View`, `Players`, `Help`).
+  `View > Full Screen`, `F` or `Alt+Enter` (`OS88_ALTENTER_ARM` +
+  `KEY_ALTENTER`) toggles `OSAPI_FULLSCREEN` (`AL = 1 / 0`), expanding the
+  vector arena and tactical HUD to the full adapter surface on VGA, EGA,
+  Hercules and CGA; `Esc` (with no piece selected), `F` or `Alt+Enter` returns
+  to windowed mode cleanly.
+- **Inverted colour option for monochrome screens.** On 1bpp monochrome
+  displays (`DH == 1`: Hercules, CGA, MCGA) — and also available as dark-vector
+  polarity on colour displays — `View > Invert Monochrome` (hotkey `I`) flips
+  the band's polarity before `OSAPI_GFX_BLIT1` (wordwise `not` across the band
+  rows, because `OSAPI_GFX_BLIT1_PEN` is not read on 1bpp adapters) and swaps
+  HUD `CBLACK`/`CWHITE` fills and opaque `OSAPI_FONT_RUN` colours. The
+  preference is persisted in `SYSTEM\APPDATA\ROBOCHES.CFG` via `os88data.inc`.
+
+### 142.2 Animated vector robots and distinct capture attacks
+
+Each of the six chess piece types is a distinct articulated vector robot drawn
+with contrasting silhouette fills (white chassis with dark wireframe for White;
+dark solid/hatched chassis with crisp inverted ribs and visor for Black) so
+both sides read clearly over light and dark squares:
+
+| Piece | Robot class | Board walk / idle | Distinct capture attack (Battle Stage) |
+|---|---|---|---|
+| Pawn | Sentry Bot | Reciprocating stride + blinking antenna | **Laser Cutter Zap** — arm raises, sizzling jagged electric/laser arc slices target |
+| Rook | Fortress Mech | Heavy tread roll + turret sway | **Siege Cannon Salvo** — recoiling twin shoulder barrels fire rocket streaks + starburst blast |
+| Knight | Strider Mech | Parabolic jet-boosted leap over squares | **Rocket Lance Charge** — jet-plume aerial dive with extended plasma lance thrust |
+| Bishop | Arc Priest | Hovering gyro-ring bob + crackling coils | **Tesla Lightning Strike** — overhead twin-coil static halo unleashes forked jagged lightning |
+| Queen | Sovereign Mech | Gliding sweep + pulsing wing fins | **Orbital Beam & Blade** — rotating targeting reticle locks on, twin slash + vertical orbital beam |
+| King | Overlord Mech | Commanding stride + pulsing chest core | **Seismic Hammer Smash** — giant vector war-scepter swings down with radiating shockwave rings |
+
+Regular moves animate the robot travelling smoothly from source to destination
+on the 3D board with articulated limb motion. Captures (when `Battle Cinematics`
+is enabled, default on) open a framed zoomed-in Vector Battle Stage displaying
+both combatants at heroic scale executing the attacker's multi-phase signature
+attack with synchronized PC speaker / sound-layer cues (`OSAPI_SND_TONE`),
+followed by vector shard breakup and victory stance. Pressing `Space`, `Enter`
+or clicking skips the active cinematic immediately.
+
+### 142.3 Chess rules, AI and controls
+
+- **Full FIDE rules (`apps/roboches/rcboard.inc`):** legal move generation with
+  check/pin validation, castling (`O-O`, `O-O-O`), en passant, pawn promotion
+  (inline `Q/R/B/N` picker for human players, auto-Queen for AI), check,
+  checkmate, stalemate, 50-move rule and insufficient-material draw, plus
+  multi-ply undo (`U`).
+- **AI engine (`apps/roboches/rcai.inc`):** 16-bit integer negamax with
+  alpha-beta pruning, MVV-LVA capture ordering and piece-square tables across
+  three levels (`Scout` depth 1, `Tactician` depth 2, `Overlord` depth 3), plus
+  `1 Player (White)`, `1 Player (Black)`, `2 Players` and `Robot Demo` (AI vs
+  AI) modes. Search runs inside the restartable worker (`OS88_REGION_MOVABLE`,
+  `OS88_WORKER_RESTARTABLE`, `OS88_STACK_256`), keeping the UI responsive on a
+  4.77 MHz XT.
+- **Controls:** mouse click to select/move/dismiss cinematics; arrow keys +
+  `Enter`/`Space` keyboard cursor; `F` / `Alt+Enter` fullscreen; `I` invert
+  monochrome; `U` undo; `N` new game; `B` toggle battle cinematics; `S` toggle
+  sound; `Esc` deselect or exit fullscreen.
+
+

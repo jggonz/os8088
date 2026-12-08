@@ -1,0 +1,1710 @@
+; =============================================================================
+; os8088 - apps/roboches/roboches.asm
+;
+; RobotChess (SPEC.md 142) — Animated Black-and-White Vector BattleChess.
+;
+; Six distinct articulated robot classes (Sentry Bot, Fortress Mech, Strider
+; Mech, Arc Priest, Sovereign Mech, Overlord Mech), each with its own animated
+; multi-phase vector capture attack inside a zoomed Battle Stage. Works on
+; VGA (640x480), EGA (640x350), Hercules (720x348) and CGA (640x200) in both
+; windowed and full screen (OSAPI_FULLSCREEN) modes, with true 1bpp inverted
+; colour support for monochrome screens.
+; =============================================================================
+
+%include "os88api.inc"
+
+    OS88_HEADER 'RobotChess', rc_entry, 1, OS88_STACK_256 | OS88_HIGH | OS88_HIGHMEM
+
+; --- embedded 16x16 desktop icon (SPEC.md 20.2, flags bit 0) -----------------
+; Crowned robot chess helm silhouette with visor slit and broad shoulders.
+    OS88_ICON16
+    ; 16 mask rows (white underlay)
+    dw 0x0180                       ; .......##.......
+    dw 0x07E0                       ; .....######.....
+    dw 0x0180                       ; .......##.......
+    dw 0x0FF0                       ; ....########....
+    dw 0x1FF8                       ; ...##########...
+    dw 0x1FF8                       ; ...##########...
+    dw 0x1FF8                       ; ...##########...
+    dw 0x0FF0                       ; ....########....
+    dw 0x3FFC                       ; ..############..
+    dw 0x7FFE                       ; .##############.
+    dw 0x7FFE                       ; .##############.
+    dw 0x3FFC                       ; ..############..
+    dw 0x1FF8                       ; ...##########...
+    dw 0x3FFC                       ; ..############..
+    dw 0x7FFE                       ; .##############.
+    dw 0x0000                       ; ................
+    ; 16 data rows (black pixels)
+    dw 0x0180
+    dw 0x07E0
+    dw 0x0180
+    dw 0x0FF0
+    dw 0x1818
+    dw 0x13C8                       ; visor bar
+    dw 0x1818
+    dw 0x0FF0
+    dw 0x3C3C
+    dw 0x67E6
+    dw 0x6426
+    dw 0x3FFC
+    dw 0x1998
+    dw 0x381C
+    dw 0x7FFE
+    dw 0x0000
+
+; =============================================================================
+; ENTRY POINT
+; =============================================================================
+
+rc_entry:
+    push si
+    push dx
+    push cx
+
+    ; Arm Alt+Enter hotkey tracking (SPEC.md 11.2.1.1)
+    OS88_ALTENTER_ARM
+
+    ; Create our desktop window
+    mov si, rc_tpl
+    call OSAPI_WM_CREATE
+    jc .out
+    mov [rc_win], bx
+
+    ; Declare our package region movable (SPEC.md 66.6.1)
+    OS88_REGION_MOVABLE
+
+    ; Per-adapter preferred outer window dimensions (VGA/EGA, Hercules, CGA)
+    mov si, rc_pref
+    call OSAPI_WM_PREFER
+    mov cx, 320
+    mov dx, 152
+    call OSAPI_WM_MINSIZE
+
+    ; Default game & view settings
+    mov byte [rc_players], 0        ; 0 = 1P vs AI, 1 = 2 Players, 2 = Demo AI
+    mov byte [rc_human_side], SIDE_WHITE
+    mov byte [rc_diff], 1           ; Tactician (depth 2 alpha-beta)
+    mov byte [rc_cinematics], 1     ; Battle cinematics ON
+    mov byte [rc_sound], 1          ; Sound ON
+    mov byte [rc_invert], 0         ; Normal polarity (I toggles Invert Mono)
+    mov byte [rc_fs], 0
+    mov byte [rc_sel_sq], 0FFh
+    mov word [rc_sel_sq_w], 0FFFFh
+    mov byte [rc_cur_sq], 52        ; e2 initial keyboard cursor
+    mov byte [rc_cur_on], 0
+    mov byte [rc_mode], MODE_IDLE
+
+    ; Load persisted settings (invert, cinematics, sound, diff) if present
+    call rc_cfg_load
+
+    ; Seed RNG off system clock ticks for varied robot AI games
+    call OSAPI_GET_TICKS
+    call OSAPI_SRAND
+
+    ; Reset chess board and generate opening legal moves
+    call rc_board_init
+    call rc_update_status
+
+    ; Sync dynamic menu labels and attach menu bar
+    call rc_sync_menus
+    mov bx, [rc_win]
+    mov si, rc_menus
+    call OSAPI_MENU_SET
+    clc
+.out:
+    pop cx
+    pop dx
+    pop si
+    ret
+
+; =============================================================================
+; WINDOW CALLBACKS (gfx lock HELD, ES = KERNEL_SEG)
+; =============================================================================
+
+; -----------------------------------------------------------------------------
+; rc_paint - W_PAINT: BX = window ptr, ES = KERNEL_SEG
+; -----------------------------------------------------------------------------
+rc_paint:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+
+    ; Spawn restartable animation/AI worker on first paint (SPEC.md 20.6)
+    cmp byte [rc_wspawned], 0
+    jne .w_ok
+    mov byte [rc_wspawned], 1
+    mov bx, [rc_win]
+    mov ax, rc_worker
+    call OSAPI_TASK_SPAWN
+.w_ok:
+    mov bx, [rc_win]
+    call rc_layout
+    call rc_sync_menus              ; update mono/color invert menu label
+    call rc_render_board_all
+    call rc_draw_hud
+
+    ; Draw About card on top if currently open
+    cmp byte [rc_abon], 0
+    je .no_ab
+    mov bx, [rc_win]
+    mov si, rc_ablines
+    call os88ui_about_d
+.no_ab:
+    ; Restore resize grow box when windowed
+    cmp byte [rc_fs], 0
+    jne .done
+    mov bx, [rc_win]
+    call OSAPI_WM_GROW
+.done:
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_onresize - W_ONRESIZE: SI = window ptr
+; -----------------------------------------------------------------------------
+rc_onresize:
+    push bx
+    mov bx, si
+    call rc_layout
+    pop bx
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_redraw_two_sq - fast dirty-band redraw covering old sq AL and [rc_cur_sq]
+rc_redraw_two_sq:
+    push ax
+    push bx
+    push dx
+    push si
+    call rc_sq_center               ; DX = old by
+    mov si, dx
+    mov al, [rc_cur_sq]
+    call rc_sq_center               ; DX = new by
+    mov ax, si
+    cmp ax, dx
+    jle .ord
+    xchg ax, dx
+.ord:
+    sub ax, [rcr_sy]
+    sub ax, 14
+    add dx, 14
+    mov bx, [rc_win]
+    call OSAPI_WM_CLIP_SET
+    jc .out
+    call rc_render_board_range
+    call OSAPI_WM_CLIP_CLEAR
+.out:
+    pop si
+    pop dx
+    pop bx
+    pop ax
+    ret
+
+; rc_repaint_now - self-initiated full repaint from callbacks (gfx lock held)
+; -----------------------------------------------------------------------------
+rc_repaint_now:
+    push ax
+    push bx
+    mov bx, [rc_win]
+    call OSAPI_WM_CLIP_SET
+    jc .out
+    call rc_render_board_all
+    call rc_draw_hud
+    cmp byte [rc_fs], 0
+    jne .clr
+    call OSAPI_WM_GROW
+.clr:
+    call OSAPI_WM_CLIP_CLEAR
+.out:
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_onclick - W_ONCLICK: CX = screen_x, DX = screen_y, SI = window ptr
+; -----------------------------------------------------------------------------
+rc_onclick:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+
+    call rc_abdismiss
+    jc .out                         ; click spent dismissing About card
+
+    ; Clicking during a Battle cinematic skips it immediately
+    cmp byte [rc_mode], MODE_BATTLE
+    jne .not_bat
+    call rc_finish_battle
+    call rc_repaint_now
+    jmp .out
+.not_bat:
+    ; Clicking during a promotion prompt selects Queen (or press Q/R/B/N)
+    cmp byte [rc_mode], MODE_PROMO
+    jne .not_prm
+    mov al, MVF_PROMO_Q
+    call rc_apply_promo
+    jmp .out
+.not_prm:
+    ; Ignore board clicks while walking, AI thinking, or game over
+    cmp byte [rc_mode], MODE_IDLE
+    jne .out
+    call rc_is_ai_turn
+    jc .out
+    cmp byte [rc_status], ST_CHECK
+    ja .out
+
+    ; Hide keyboard cursor when using mouse
+    mov byte [rc_cur_on], 0
+
+    mov ax, cx
+    call rc_hit_square              ; AL = clicked square 0..63
+    jc .deselect
+    call rc_click_square
+    jmp short .out
+
+.deselect:
+    cmp byte [rc_sel_sq], 0FFh
+    je .out
+    mov byte [rc_sel_sq], 0FFh
+    mov word [rc_sel_sq_w], 0FFFFh
+    call rc_repaint_now
+
+.out:
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_onkey - W_ONKEY: AL = ascii, AH = scancode, SI = window ptr
+; -----------------------------------------------------------------------------
+rc_onkey:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+
+    call rc_abdismiss
+    jc .out
+
+    ; Alt+Enter toggles Full Screen (SPEC.md 11.2.1.1)
+    cmp ax, KEY_ALTENTER
+    jne .not_ae
+    call rc_fs_toggle
+    jmp .out
+.not_ae:
+
+    ; Promotion choice keys Q / R / B / N when MODE_PROMO is active
+    cmp byte [rc_mode], MODE_PROMO
+    jne .not_promo
+    mov bl, al
+    or bl, 20h                      ; lowercase
+    cmp bl, 'q'
+    je .pq
+    cmp bl, 'r'
+    je .pr
+    cmp bl, 'b'
+    je .pb
+    cmp bl, 'n'
+    je .pn
+    cmp al, 27                      ; Esc cancels promotion
+    jne .out
+    mov byte [rc_mode], MODE_IDLE
+    call rc_repaint_now
+    jmp .out
+.pq:
+    mov al, MVF_PROMO_Q
+    call rc_apply_promo
+    jmp .out
+.pr:
+    mov al, MVF_PROMO_R
+    call rc_apply_promo
+    jmp .out
+.pb:
+    mov al, MVF_PROMO_B
+    call rc_apply_promo
+    jmp .out
+.pn:
+    mov al, MVF_PROMO_N
+    call rc_apply_promo
+    jmp .out
+
+.not_promo:
+    ; Space or Enter skips an active Battle cinematic
+    cmp byte [rc_mode], MODE_BATTLE
+    jne .not_bskip
+    cmp al, ' '
+    je .do_bskip
+    cmp al, 13
+    jne .chk_global
+.do_bskip:
+    call rc_finish_battle
+    call rc_repaint_now
+    jmp .out
+.not_bskip:
+
+.chk_global:
+    ; Global hotkeys (case-insensitive)
+    mov bl, al
+    or bl, 20h
+    cmp bl, 'f'
+    je .k_fs
+    cmp bl, 'i'
+    je .k_inv
+    cmp bl, 'u'
+    je .k_undo
+    cmp bl, 'n'
+    je .k_new
+    cmp bl, 'b'
+    je .k_cin
+    cmp bl, 's'
+    je .k_snd
+    cmp al, 27                      ; Esc
+    je .k_esc
+
+    ; Arrow keys & Enter/Space for keyboard play
+    cmp ah, KSC_UP
+    je .k_up
+    cmp ah, KSC_DOWN
+    je .k_down
+    cmp ah, KSC_LEFT
+    je .k_left
+    cmp ah, KSC_RIGHT
+    je .k_right
+    cmp al, 13
+    je .k_act
+    cmp al, ' '
+    je .k_act
+    jmp .out
+
+.k_fs:
+    call rc_fs_toggle
+    jmp .out
+.k_inv:
+    call rc_toggle_invert
+    jmp .out
+.k_undo:
+    call rc_do_undo
+    jmp .out
+.k_new:
+    call rc_new_game
+    jmp .out
+.k_cin:
+    xor byte [rc_cinematics], 1
+    call rc_sync_menus
+    call rc_cfg_save
+    call rc_repaint_now
+    jmp .out
+.k_snd:
+    xor byte [rc_sound], 1
+    call rc_sync_menus
+    call rc_cfg_save
+    jmp .out
+.k_esc:
+    cmp byte [rc_sel_sq], 0FFh
+    je .esc_fs
+    mov byte [rc_sel_sq], 0FFh
+    mov word [rc_sel_sq_w], 0FFFFh
+    call rc_repaint_now
+    jmp .out
+.esc_fs:
+    cmp byte [rc_fs], 0
+    je .out
+    call rc_fs_exit
+    jmp .out
+
+.k_up:
+    mov al, [rc_cur_sq]
+    mov byte [rc_cur_on], 1
+    cmp al, 8
+    jb .cur_draw
+    sub byte [rc_cur_sq], 8
+    jmp short .cur_draw
+.k_down:
+    mov al, [rc_cur_sq]
+    mov byte [rc_cur_on], 1
+    cmp al, 56
+    jae .cur_draw
+    add byte [rc_cur_sq], 8
+    jmp short .cur_draw
+.k_left:
+    mov al, [rc_cur_sq]
+    mov byte [rc_cur_on], 1
+    mov bl, al
+    and bl, 7
+    jz .cur_draw
+    dec byte [rc_cur_sq]
+    jmp short .cur_draw
+.k_right:
+    mov al, [rc_cur_sq]
+    mov byte [rc_cur_on], 1
+    mov bl, al
+    and bl, 7
+    cmp bl, 7
+    jae .cur_draw
+    inc byte [rc_cur_sq]
+.cur_draw:
+    ; Fast dirty-band cursor update (AL = old sq, [rc_cur_sq] = new sq)
+    call rc_redraw_two_sq
+    jmp .out
+
+.k_act:
+    cmp byte [rc_mode], MODE_IDLE
+    jne .out
+    call rc_is_ai_turn
+    jc .out
+    cmp byte [rc_status], ST_CHECK
+    ja .out
+    mov byte [rc_cur_on], 1
+    mov al, [rc_cur_sq]
+    call rc_click_square
+
+.out:
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_oncmd - AM_ONCMD: AL = item index, AH = menu index (0=Game, 1=View)
+; -----------------------------------------------------------------------------
+rc_oncmd:
+    push ax
+    push bx
+    call rc_abdismiss
+
+    cmp ah, 0
+    jne .view_menu
+    ; --- Game Menu ---
+    cmp al, 0                       ; New Game
+    je .c_new
+    cmp al, 1                       ; Undo Move
+    je .c_undo
+    cmp al, 3                       ; 1P as White
+    je .c_1pw
+    cmp al, 4                       ; 1P as Black
+    je .c_1pb
+    cmp al, 5                       ; 2 Players
+    je .c_2p
+    cmp al, 6                       ; Robot Demo (AI vs AI)
+    je .c_demo
+    cmp al, 8                       ; Scout (Easy)
+    je .c_d0
+    cmp al, 9                       ; Tactician (Normal)
+    je .c_d1
+    cmp al, 10                      ; Overlord (Hard)
+    je .c_d2
+    jmp .out
+
+.c_new:
+    call rc_new_game
+    jmp .out
+.c_undo:
+    call rc_do_undo
+    jmp .out
+.c_1pw:
+    mov byte [rc_players], 0
+    mov byte [rc_human_side], SIDE_WHITE
+    call rc_new_game
+    jmp .out
+.c_1pb:
+    mov byte [rc_players], 0
+    mov byte [rc_human_side], SIDE_BLACK
+    call rc_new_game
+    jmp .out
+.c_2p:
+    mov byte [rc_players], 1
+    call rc_new_game
+    jmp short .out
+.c_demo:
+    mov byte [rc_players], 2
+    call rc_new_game
+    jmp short .out
+.c_d0:
+    mov byte [rc_diff], 0
+    call rc_cfg_save
+    call rc_sync_menus
+    call rc_repaint_now
+    jmp short .out
+.c_d1:
+    mov byte [rc_diff], 1
+    call rc_cfg_save
+    call rc_sync_menus
+    call rc_repaint_now
+    jmp short .out
+.c_d2:
+    mov byte [rc_diff], 2
+    call rc_cfg_save
+    call rc_sync_menus
+    call rc_repaint_now
+    jmp short .out
+
+.view_menu:
+    cmp ah, 1
+    jne .out
+    cmp al, 0                       ; Full Screen
+    je .c_fs
+    cmp al, 1                       ; Invert Monochrome / Colors
+    je .c_inv
+    cmp al, 2                       ; Battle Cinematics
+    je .c_cin
+    cmp al, 3                       ; Sound
+    je .c_snd
+    jmp short .out
+.c_fs:
+    call rc_fs_toggle
+    jmp short .out
+.c_inv:
+    call rc_toggle_invert
+    jmp short .out
+.c_cin:
+    xor byte [rc_cinematics], 1
+    call rc_sync_menus
+    call rc_cfg_save
+    call rc_repaint_now
+    jmp short .out
+.c_snd:
+    xor byte [rc_sound], 1
+    call rc_sync_menus
+    call rc_cfg_save
+.out:
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_about / rc_abdismiss - standard About card (os88ui.inc)
+; -----------------------------------------------------------------------------
+rc_about:
+    push bx
+    push si
+    mov byte [rc_abon], 1
+    mov bx, si
+    mov si, rc_ablines
+    call os88ui_about
+    pop si
+    pop bx
+    ret
+
+; out: CF = 1 if About card was open and dismissed, CF = 0 if it was closed
+rc_abdismiss:
+    cmp byte [rc_abon], 0
+    je .no
+    mov byte [rc_abon], 0
+    call rc_repaint_now
+    stc
+    ret
+.no:
+    clc
+    ret
+
+; =============================================================================
+; FULL SCREEN & INVERT MONOCHROME CONTROLS
+; =============================================================================
+
+rc_fs_toggle:
+    cmp byte [rc_fs], 0
+    jne rc_fs_exit
+rc_fs_enter:
+    push ax
+    push bx
+    cmp byte [rc_fs], 0
+    jne .out
+    mov byte [rc_fs], 1
+    mov al, 1
+    mov bx, [rc_win]
+    call OSAPI_FULLSCREEN
+    jnc .out
+    mov byte [rc_fs], 0
+.out:
+    pop bx
+    pop ax
+    ret
+
+rc_fs_exit:
+    push ax
+    push bx
+    cmp byte [rc_fs], 0
+    je .out
+    mov byte [rc_fs], 0
+    mov al, 0
+    mov bx, [rc_win]
+    call OSAPI_FULLSCREEN
+.out:
+    pop bx
+    pop ax
+    ret
+
+rc_toggle_invert:
+    xor byte [rc_invert], 1
+    call rc_sync_menus
+    call rc_cfg_save
+    call rc_repaint_now
+    ret
+
+; Sync dynamic toggle labels in the View menu
+rc_sync_menus:
+    push ax
+    ; Full Screen label
+    mov ax, rc_mi_fs_on
+    cmp byte [rc_fs], 0
+    je .fs_l
+    mov ax, rc_mi_fs_off
+.fs_l:
+    mov [rc_m_view_items + 0], ax
+
+    ; Invert label: explicitly names Monochrome on 1bpp screens (Hercules/CGA)
+    cmp byte [rc_vid_bpp], 1
+    jne .inv_col
+    mov ax, rc_mi_invm_off
+    cmp byte [rc_invert], 0
+    je .inv_set
+    mov ax, rc_mi_invm_on
+    jmp short .inv_set
+.inv_col:
+    mov ax, rc_mi_inv_off
+    cmp byte [rc_invert], 0
+    je .inv_set
+    mov ax, rc_mi_inv_on
+.inv_set:
+    mov [rc_m_view_items + 2], ax
+
+    ; Cinematics label
+    mov ax, rc_mi_cin_on
+    cmp byte [rc_cinematics], 0
+    jne .cin_s
+    mov ax, rc_mi_cin_off
+.cin_s:
+    mov [rc_m_view_items + 4], ax
+
+    ; Sound label
+    mov ax, rc_mi_snd_on
+    cmp byte [rc_sound], 0
+    jne .snd_s
+    mov ax, rc_mi_snd_off
+.snd_s:
+    mov [rc_m_view_items + 6], ax
+    pop ax
+    ret
+
+; =============================================================================
+; GAMEPLAY FLOW, SELECTION, WALK & BATTLE STATE MACHINE
+; =============================================================================
+
+; rc_is_ai_turn - out CF = 1 if AI controls [rc_turn]
+rc_is_ai_turn:
+    cmp byte [rc_players], 1
+    je .human
+    cmp byte [rc_players], 2
+    je .ai
+    mov al, [rc_turn]
+    cmp al, [rc_human_side]
+    je .human
+.ai:
+    stc
+    ret
+.human:
+    clc
+    ret
+
+rc_new_game:
+    mov byte [rc_mode], MODE_IDLE
+    mov byte [rc_ai_active], 0
+    mov byte [rc_sel_sq], 0FFh
+    mov word [rc_sel_sq_w], 0FFFFh
+    call rc_board_init
+    call rc_update_status
+    call rc_repaint_now
+    ret
+
+rc_do_undo:
+    mov byte [rc_mode], MODE_IDLE
+    mov byte [rc_ai_active], 0
+    mov byte [rc_sel_sq], 0FFh
+    mov word [rc_sel_sq_w], 0FFFFh
+    call rc_undo_ply
+    jc .out
+    ; In 1P mode, if undoing put us on the AI's turn, undo one more ply back to human!
+    cmp byte [rc_players], 0
+    jne .ok
+    call rc_is_ai_turn
+    jnc .ok
+    call rc_undo_ply
+.ok:
+    call rc_repaint_now
+.out:
+    ret
+
+; rc_click_square - handle human selection / move on square AL (0..63)
+rc_click_square:
+    push ax
+    push bx
+    push cx
+    push si
+
+    mov bl, al                      ; BL = clicked square
+    ; If a square is already selected, check if (sel -> bl) is a legal move
+    cmp byte [rc_sel_sq], 0FFh
+    je .try_select
+
+    mov cx, [rc_ui_mcnt]
+    test cx, cx
+    jz .try_select
+    mov si, rc_ui_moves
+.find_mv:
+    mov al, [si + MV_FROM]
+    cmp al, [rc_sel_sq]
+    jne .fm_nx
+    cmp [si + MV_TO], bl
+    je .found_mv
+.fm_nx:
+    add si, MV_SZ
+    loop .find_mv
+    jmp short .try_select
+
+.found_mv:
+    ; If this is a pawn promotion move, ask the human for Q/R/B/N!
+    test byte [si + MV_FLAGS], MVF_PROMO_M
+    jz .launch_mv
+    mov al, [si + MV_FROM]
+    mov [rc_prm_from], al
+    mov al, [si + MV_TO]
+    mov [rc_prm_to], al
+    mov byte [rc_mode], MODE_PROMO
+    call rc_repaint_now
+    jmp short .out
+
+.launch_mv:
+    mov byte [rc_sel_sq], 0FFh
+    mov word [rc_sel_sq_w], 0FFFFh
+    call rc_begin_move
+    jmp short .out
+
+.try_select:
+    ; Select if square holds a friendly piece of [rc_turn]
+    xor bh, bh
+    mov al, [rc_sq + bx]
+    test al, al
+    jz .clr_sel
+    and al, SIDE_MASK
+    cmp al, [rc_turn]
+    jne .clr_sel
+    mov [rc_sel_sq], bl
+    mov [rc_sel_sq_w], bx
+    mov ax, 880
+    mov cx, 1
+    call rc_tone
+    call rc_repaint_now
+    jmp short .out
+
+.clr_sel:
+    cmp byte [rc_sel_sq], 0FFh
+    je .out
+    mov byte [rc_sel_sq], 0FFh
+    mov word [rc_sel_sq_w], 0FFFFh
+    call rc_repaint_now
+.out:
+    pop si
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_apply_promo - finish a pending human promotion with flag AL (MVF_PROMO_*)
+rc_apply_promo:
+    push bx
+    push cx
+    push si
+    mov bl, al
+    mov cx, [rc_ui_mcnt]
+    mov si, rc_ui_moves
+.lp:
+    mov al, [si + MV_FROM]
+    cmp al, [rc_prm_from]
+    jne .nx
+    mov al, [si + MV_TO]
+    cmp al, [rc_prm_to]
+    jne .nx
+    mov al, [si + MV_FLAGS]
+    and al, MVF_PROMO_M
+    cmp al, bl
+    je .go
+.nx:
+    add si, MV_SZ
+    loop .lp
+    mov byte [rc_mode], MODE_IDLE
+    jmp short .out
+.go:
+    mov byte [rc_sel_sq], 0FFh
+    mov word [rc_sel_sq_w], 0FFFFh
+    call rc_begin_move
+.out:
+    pop si
+    pop cx
+    pop bx
+    ret
+
+; -----------------------------------------------------------------------------
+; rc_begin_move - start animated board walk for move at DS:SI
+; -----------------------------------------------------------------------------
+rc_begin_move:
+    push ax
+    push bx
+    push dx
+
+    ; Copy pending move into rc_pend_mv
+    mov ax, [si]
+    mov [rc_pend_mv], ax
+    mov ax, [si + 2]
+    mov [rc_pend_mv + 2], ax
+
+    mov bl, [si + MV_FROM]
+    xor bh, bh
+    mov [rc_wk_from_w], bx
+    mov al, [rc_sq + bx]
+    mov [rc_wk_pc], al
+
+    ; Compute start & end canvas coordinates & scales
+    mov al, bl
+    call rc_sq_center
+    mov [rc_wk_x0], ax
+    mov [rc_wk_y0], dx
+    mov ax, [rcr_sx]
+    mov [rc_wk_sx0], ax
+    mov ax, [rcr_sy]
+    mov [rc_wk_sy0], ax
+
+    mov al, [si + MV_TO]
+    call rc_sq_center
+    mov [rc_wk_x1], ax
+    mov [rc_wk_y1], dx
+    mov ax, [rcr_sx]
+    mov [rc_wk_sx1], ax
+    mov ax, [rcr_sy]
+    mov [rc_wk_sy1], ax
+
+    ; Face in horizontal direction of travel
+    mov word [rc_wk_dir], 1
+    mov ax, [rc_wk_x1]
+    cmp ax, [rc_wk_x0]
+    jge .dir_ok
+    mov word [rc_wk_dir], -1
+.dir_ok:
+    mov byte [rc_wk_frm], 0
+    call rc_walk_interp
+    mov byte [rc_mode], MODE_WALK
+
+    mov ax, 330
+    mov cx, 1
+    call rc_tone
+
+    pop dx
+    pop bx
+    pop ax
+    ret
+
+; rc_walk_interp - interpolate walking piece position & depth row for [rc_wk_frm]
+rc_walk_interp:
+    push ax
+    push bx
+    push cx
+    push dx
+
+    mov bl, [rc_wk_frm]
+    xor bh, bh                      ; t = 0..8
+
+    ; x = x0 + (x1 - x0) * t / 8
+    mov ax, [rc_wk_x1]
+    sub ax, [rc_wk_x0]
+    imul bx
+    sar ax, 1
+    sar ax, 1
+    sar ax, 1
+    add ax, [rc_wk_x0]
+    mov [rc_wk_x], ax
+
+    ; y = y0 + (y1 - y0) * t / 8
+    mov ax, [rc_wk_y1]
+    sub ax, [rc_wk_y0]
+    imul bx
+    sar ax, 1
+    sar ax, 1
+    sar ax, 1
+    add ax, [rc_wk_y0]
+    mov [rc_wk_y], ax
+
+    ; Knight leaps high in a parabolic rocket arc over pieces!
+    mov cl, [rc_wk_pc]
+    and cl, TYPE_MASK
+    cmp cl, PC_KNIGHT
+    jne .no_arc
+    ; arc = (16 - (t-4)^2) * sy0 / 24
+    mov ax, bx
+    sub ax, 4
+    imul ax
+    mov cx, 16
+    sub cx, ax
+    mov ax, [rc_wk_sy0]
+    mul cx
+    mov cl, 4
+    shr ax, cl
+    sub [rc_wk_y], ax
+.no_arc:
+
+    ; Interpolate scale sx, sy
+    mov ax, [rc_wk_sx1]
+    sub ax, [rc_wk_sx0]
+    imul bx
+    sar ax, 1
+    sar ax, 1
+    sar ax, 1
+    add ax, [rc_wk_sx0]
+    mov [rc_wk_sx], ax
+
+    mov ax, [rc_wk_sy1]
+    sub ax, [rc_wk_sy0]
+    imul bx
+    sar ax, 1
+    sar ax, 1
+    sar ax, 1
+    add ax, [rc_wk_sy0]
+    mov [rc_wk_sy], ax
+
+    ; Depth sort row = max(from_row, to_row) so walking robot never clips behind
+    mov al, [rc_pend_mv + MV_FROM]
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    mov ah, [rc_pend_mv + MV_TO]
+    shr ah, 1
+    shr ah, 1
+    shr ah, 1
+    cmp al, ah
+    jae .rk_ok
+    mov al, ah
+.rk_ok:
+    mov [rc_wk_row], al
+
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; rc_walk_done - called when board walk finishes; starts Battle Stage or commits
+rc_walk_done:
+    push ax
+    push bx
+    push si
+
+    ; Is this a capture with Battle Cinematics enabled?
+    test byte [rc_pend_mv + MV_FLAGS], MVF_CAP
+    jz .just_commit
+    cmp byte [rc_cinematics], 0
+    je .just_commit
+
+    ; Identify attacker & defender piece bytes
+    mov al, [rc_wk_pc]
+    mov [rc_bat_atk], al
+    mov bl, [rc_pend_mv + MV_TO]
+    xor bh, bh
+    mov al, [rc_sq + bx]
+    test byte [rc_pend_mv + MV_FLAGS], MVF_EP
+    jz .def_ok
+    mov al, [rc_turn]
+    xor al, SIDE_MASK
+    or al, PC_PAWN
+.def_ok:
+    mov [rc_bat_def], al
+    mov byte [rc_bat_frm], 0
+    mov byte [rc_mode], MODE_BATTLE
+    jmp short .out
+
+.just_commit:
+    call rc_commit_pending
+.out:
+    pop si
+    pop bx
+    pop ax
+    ret
+
+rc_finish_battle:
+    call rc_commit_pending
+    ret
+
+; Commit [rc_pend_mv] to board, reset mode to IDLE, trigger check/mate sound
+rc_commit_pending:
+    push ax
+    push cx
+    push si
+    mov byte [rc_mode], MODE_IDLE
+    mov si, rc_pend_mv
+    call rc_commit_move
+    ; Play check/mate/move audio cue
+    mov al, [rc_status]
+    cmp al, ST_MATE
+    je .sfx_mate
+    cmp al, ST_CHECK
+    je .sfx_chk
+    jmp short .out
+.sfx_chk:
+    mov ax, 740
+    mov cx, 3
+    call rc_tone
+    jmp short .out
+.sfx_mate:
+    mov ax, 523
+    mov cx, 4
+    call rc_tone
+.out:
+    pop si
+    pop cx
+    pop ax
+    ret
+
+; =============================================================================
+; WORKER TASK (OS88_WORKER_RESTARTABLE, drives animations & AI ticks!)
+; =============================================================================
+
+rc_worker:
+    OS88_WORKER_RESTARTABLE rc_worker
+
+.loop:
+    mov bx, [rc_win]
+    call OSAPI_TASK_ALIVE           ; exits cleanly on window close; parks on compact
+
+    mov ax, 2                       ; ~110ms per tick (~9 FPS crisp animation)
+    call OSAPI_TASK_SLEEP
+
+    ; Pause animations while About card is displayed
+    cmp byte [rc_abon], 0
+    jne .loop
+
+    ; --- Branch 1: Board Walk Animation ---
+    cmp byte [rc_mode], MODE_WALK
+    jne .not_walk
+    inc byte [rc_wk_frm]
+    cmp byte [rc_wk_frm], RC_WALK_FRAMES
+    jbe .wk_draw
+    call rc_walk_done
+    call rc_worker_redraw_all
+    jmp short .loop
+.wk_draw:
+    call rc_walk_interp
+    call rc_worker_redraw_walk
+    jmp short .loop
+
+    ; --- Branch 2: Zoomed Vector Battle Stage ---
+.not_walk:
+    cmp byte [rc_mode], MODE_BATTLE
+    jne .not_bat
+    call rc_battle_sfx
+    inc byte [rc_bat_frm]
+    cmp byte [rc_bat_frm], RC_BAT_FRAMES
+    jb .bt_draw
+    call rc_finish_battle
+    call rc_worker_redraw_all
+    jmp short .loop
+.bt_draw:
+    call rc_worker_redraw_battle
+    jmp short .loop
+
+    ; --- Branch 3: Idle / AI Thinking ---
+.not_bat:
+    cmp byte [rc_mode], MODE_IDLE
+    jne .loop
+
+    cmp byte [rc_status], ST_CHECK
+    ja .loop                        ; game over
+
+    call rc_is_ai_turn
+    jnc .human_idle
+
+    ; AI's turn!
+    cmp byte [rc_ai_active], 0
+    jne .ai_cont
+    call rc_ai_start
+    cmp byte [rc_ai_active], 0
+    je .loop
+    call rc_worker_redraw_hud
+.ai_cont:
+    call rc_ai_step
+    jnc .loop                       ; more root moves to evaluate next tick
+    mov si, rc_ai_best
+    call rc_begin_move
+    call rc_worker_redraw_all
+    jmp .loop
+
+.human_idle:
+    ; Subtle idle animation pulse (blinking antenna / hover bob on selected robot)
+    inc byte [rc_idle_cnt]
+    test byte [rc_idle_cnt], 3
+    jnz .loop
+    inc byte [rc_idle_ph]
+    cmp byte [rc_sel_sq], 0FFh
+    je .loop
+    mov bx, [rc_win]
+    call OSAPI_WM_OBSCURED
+    jc .loop
+    call rc_worker_redraw_sel
+    jmp .loop
+
+; Worker redraw helpers (acquire lock, check obscured, arm clip, draw, unlock)
+rc_worker_redraw_all:
+    push ax
+    push bx
+    call OSAPI_GFX_LOCK
+    mov bx, [rc_win]
+    call OSAPI_WM_CLIP_SET
+    jc .unlk
+    call rc_render_board_all
+    call rc_draw_hud
+    cmp byte [rc_fs], 0
+    jne .clr
+    call OSAPI_WM_GROW
+.clr:
+    call OSAPI_WM_CLIP_CLEAR
+.unlk:
+    call OSAPI_GFX_UNLOCK
+    pop bx
+    pop ax
+    ret
+
+rc_worker_redraw_walk:
+    push ax
+    push bx
+    push dx
+    call OSAPI_GFX_LOCK
+    mov bx, [rc_win]
+    call OSAPI_WM_CLIP_SET
+    jc .unlk
+    ; Dirty Y span covering both endpoints of the walk + knight jump arc!
+    mov ax, [rc_wk_y0]
+    mov dx, [rc_wk_y1]
+    cmp ax, dx
+    jle .yo
+    xchg ax, dx
+.yo:
+    sub ax, [rc_wk_sy0]
+    sub ax, 36
+    add dx, 8
+    call rc_render_board_range
+    call OSAPI_WM_CLIP_CLEAR
+.unlk:
+    call OSAPI_GFX_UNLOCK
+    pop dx
+    pop bx
+    pop ax
+    ret
+
+rc_worker_redraw_battle:
+    push ax
+    push bx
+    push dx
+    call OSAPI_GFX_LOCK
+    mov bx, [rc_win]
+    call OSAPI_WM_CLIP_SET
+    jc .unlk
+    ; Only redraw bands overlapping the Vector Battle Stage!
+    mov ax, [rc_bat_y0]
+    mov dx, ax
+    add dx, [rc_bat_h]
+    call rc_render_board_range
+    call rc_draw_hud
+    call OSAPI_WM_CLIP_CLEAR
+.unlk:
+    call OSAPI_GFX_UNLOCK
+    pop dx
+    pop bx
+    pop ax
+    ret
+
+rc_worker_redraw_sel:
+    push ax
+    push bx
+    push dx
+    call OSAPI_GFX_LOCK
+    mov bx, [rc_win]
+    call OSAPI_WM_CLIP_SET
+    jc .unlk
+    mov al, [rc_sel_sq]
+    cmp al, 64
+    jae .clr
+    call rc_sq_center
+    mov ax, dx
+    sub ax, [rcr_sy]
+    sub ax, 8
+    add dx, 8
+    call rc_render_board_range
+.clr:
+    call OSAPI_WM_CLIP_CLEAR
+.unlk:
+    call OSAPI_GFX_UNLOCK
+    pop dx
+    pop bx
+    pop ax
+    ret
+
+rc_worker_redraw_hud:
+    push bx
+    call OSAPI_GFX_LOCK
+    mov bx, [rc_win]
+    call OSAPI_WM_CLIP_SET
+    jc .unlk
+    call rc_draw_hud
+    call OSAPI_WM_CLIP_CLEAR
+.unlk:
+    call OSAPI_GFX_UNLOCK
+    pop bx
+    ret
+
+; =============================================================================
+; SOUND EFFECTS & PERSISTENT SETTINGS (SYSTEM\APPDATA\ROBOCHES.CFG)
+; =============================================================================
+
+; rc_tone - play finite tone if [rc_sound] != 0 (AX=freq Hz, CX=ticks)
+rc_tone:
+    cmp byte [rc_sound], 0
+    je .ret
+    push ax
+    push dx
+    mov dl, 40h                     ; normal game priority
+    call OSAPI_SND_TONE
+    pop dx
+    pop ax
+.ret:
+    ret
+
+; Synchronized distinct per-robot battle sound cues
+rc_battle_sfx:
+    push ax
+    push bx
+    push cx
+    mov al, [rc_bat_frm]
+    cmp al, 6
+    je .atk_cue
+    cmp al, 12
+    je .hit_cue
+    cmp al, 17
+    je .shat_cue
+    jmp short .out
+.atk_cue:
+    mov bl, [rc_bat_atk]
+    and bl, TYPE_MASK
+    xor bh, bh
+    shl bx, 1
+    mov ax, [rc_sfx_atk + bx]
+    mov cx, 2
+    call rc_tone
+    jmp short .out
+.hit_cue:
+    mov ax, 220
+    mov cx, 2
+    call rc_tone
+    jmp short .out
+.shat_cue:
+    mov ax, 130
+    mov cx, 3
+    call rc_tone
+.out:
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+rc_sfx_atk:
+    dw 440, 1200, 520, 1500, 140, 980, 110
+
+; Persistent settings record (8 bytes: 'R','C',1,invert,cinematics,sound,diff,0)
+rc_cfg_load:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push es
+    push ds
+    pop es
+    mov si, rc_cfg_name
+    mov bx, rc_cfg_buf
+    xor dx, dx
+    mov cx, 8
+    call od_read
+    jc .out
+    cmp word [rc_cfg_buf], 'CR'     ; 'R','C' little-endian
+    jne .out
+    cmp byte [rc_cfg_buf + 2], 1
+    jne .out
+    mov al, [rc_cfg_buf + 3]
+    and al, 1
+    mov [rc_invert], al
+    mov al, [rc_cfg_buf + 4]
+    and al, 1
+    mov [rc_cinematics], al
+    mov al, [rc_cfg_buf + 5]
+    and al, 1
+    mov [rc_sound], al
+    mov al, [rc_cfg_buf + 6]
+    cmp al, 2
+    ja .out
+    mov [rc_diff], al
+.out:
+    pop es
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+rc_cfg_save:
+    push ax
+    push bx
+    push cx
+    push si
+    push di
+    push es
+    mov word [rc_cfg_buf], 'CR'
+    mov byte [rc_cfg_buf + 2], 1
+    mov al, [rc_invert]
+    mov [rc_cfg_buf + 3], al
+    mov al, [rc_cinematics]
+    mov [rc_cfg_buf + 4], al
+    mov al, [rc_sound]
+    mov [rc_cfg_buf + 5], al
+    mov al, [rc_diff]
+    mov [rc_cfg_buf + 6], al
+    mov byte [rc_cfg_buf + 7], 0
+    push ds
+    pop es
+    mov si, rc_cfg_name
+    mov bx, rc_cfg_buf
+    mov cx, 8
+    mov di, rc_cfg_st
+    call od_write
+    pop es
+    pop di
+    pop si
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; =============================================================================
+; MODULE INCLUDES
+; =============================================================================
+
+%include "rcboard.inc"
+%include "rcai.inc"
+%include "rcvec.inc"
+%include "rcrobots.inc"
+%include "rcdraw.inc"
+
+; =============================================================================
+; TABLES, MENUS & SHARED SDK INCLUDES
+; =============================================================================
+
+rc_tpl:
+    dw 48, 24, 512, 320
+    dw rc_ttl, rc_cls
+
+    OS88_CLASS rc_cls, WF_SIZABLE | WF_OWNBG | WF_1BPP, \
+               PAINT, rc_paint, ONKEY, rc_onkey, ONCLICK, rc_onclick, \
+               ABOUT, rc_about, ONRESIZE, rc_onresize
+
+    ; Preferred frame sizes: VGA/EGA (512x304), Hercules (560x300), CGA (496x170)
+    OS88_PREFER rc_pref, 512, 304, 560, 300, 496, 170
+
+    OS88_MENUSET rc_menus, rc_name, rc_oncmd
+        OS88_MENU rc_m_game_t, rc_m_game_items, RC_MG_N
+        OS88_MENU rc_m_view_t, rc_m_view_items, RC_MV_N
+    OS88_MENUSET_END rc_menus
+
+rc_name:       db 'RobotChess', 0
+rc_ttl:        db 'RobotChess', 0
+rc_cfg_name:   db 'ROBOCHES.CFG', 0
+
+rc_m_game_t:   db 'Game', 0
+rc_m_game_items:
+    dw rc_mi_new, rc_mi_undo, rc_mi_sep
+    dw rc_mi_1pw, rc_mi_1pb, rc_mi_2p, rc_mi_demo, rc_mi_sep
+    dw rc_mi_d0, rc_mi_d1, rc_mi_d2
+RC_MG_N equ ($ - rc_m_game_items) / 2
+
+rc_mi_new:     db 'New Game       N', 0
+rc_mi_undo:    db 'Undo Move      U', 0
+rc_mi_sep:     db MENU_DIS, '----------------', 0
+rc_mi_1pw:     db '1P vs AI (White)', 0
+rc_mi_1pb:     db '1P vs AI (Black)', 0
+rc_mi_2p:      db '2 Players', 0
+rc_mi_demo:    db 'Robot Demo', 0
+rc_mi_d0:      db 'Level: Scout', 0
+rc_mi_d1:      db 'Level: Tactician', 0
+rc_mi_d2:      db 'Level: Overlord', 0
+
+rc_m_view_t:   db 'View', 0
+rc_m_view_items:
+    dw rc_mi_fs_on, rc_mi_invm_off, rc_mi_cin_on, rc_mi_snd_on
+RC_MV_N equ ($ - rc_m_view_items) / 2
+
+rc_mi_fs_on:   db 'Full Screen    F', 0
+rc_mi_fs_off:  db 'Windowed       F', 0
+rc_mi_invm_off:db 'Invert Mono: Off', 0
+rc_mi_invm_on: db 'Invert Mono: On ', 0
+rc_mi_inv_off: db 'Invert: Off    I', 0
+rc_mi_inv_on:  db 'Invert: On     I', 0
+rc_mi_cin_on:  db 'Battles: On    B', 0
+rc_mi_cin_off: db 'Battles: Off   B', 0
+rc_mi_snd_on:  db 'Sound: On      S', 0
+rc_mi_snd_off: db 'Sound: Off     S', 0
+
+rc_ablines:
+    dw rc_ab1, rc_ab2, rc_ab3, rc_ab4, rc_ab5, rc_ab6, rc_ab7, 0
+rc_ab1: db 'RobotChess', 0
+rc_ab2: db 0
+rc_ab3: db 'Animated black-and-white vector BattleChess.', 0
+rc_ab4: db 'Six robot classes with distinct capture attacks.', 0
+rc_ab5: db 'Mouse or Arrows+Enter to move. U undo, N new.', 0
+rc_ab6: db 'F / Alt+Enter: full screen. I: invert monochrome.', 0
+rc_ab7: db 'Space/Click skips active battle cinematics.', 0
+
+; Shared SDK includes (at the end of code, before BSS)
+%define GFXE_ASPECT
+%include "os88gfx.inc"
+
+%define OS88UI_ABOUT
+%define OS88UI_NOBTN
+%include "os88ui.inc"
+
+%include "os88data.inc"
+
+; =============================================================================
+; BSS (zeroed by loader after os88_image_end, SPEC.md 20.5)
+; =============================================================================
+%assign RC_BSS 0
+%macro RC_WORD 1
+%1 equ os88_image_end + RC_BSS
+%assign RC_BSS RC_BSS + 2
+%endmacro
+%macro RC_BYTE 1
+%1 equ os88_image_end + RC_BSS
+%assign RC_BSS RC_BSS + 1
+%endmacro
+%macro RC_BUF 2
+%1 equ os88_image_end + RC_BSS
+%assign RC_BSS RC_BSS + (%2)
+%endmacro
+
+; Window, mode & settings
+RC_WORD rc_win
+RC_WORD rc_cx0
+RC_WORD rc_cy0
+RC_WORD rc_cw
+RC_WORD rc_ch
+RC_WORD rc_bx0
+RC_WORD rc_bw
+RC_WORD rc_bh
+RC_WORD rc_hud_x
+RC_WORD rc_hud_w
+RC_WORD rc_aspect_q8
+RC_WORD rc_top_y
+RC_WORD rc_bot_y
+RC_WORD rc_plinth
+RC_WORD rc_mid_x
+RC_WORD rc_top_hw
+RC_WORD rc_bot_hw
+RC_BUF  rc_ry, 18                   ; 9 rank Y words
+RC_BUF  rc_rhw, 18                  ; 9 rank half-width words
+
+RC_BYTE rc_vid_kind
+RC_BYTE rc_vid_bpp
+RC_BYTE rc_fs
+RC_BYTE rc_invert
+RC_BYTE rc_cinematics
+RC_BYTE rc_sound
+RC_BYTE rc_players
+RC_BYTE rc_human_side
+RC_BYTE rc_diff
+RC_BYTE rc_mode
+RC_BYTE rc_abon
+RC_BYTE rc_wspawned
+RC_BYTE rc_hud_ink
+RC_BYTE rc_hud_pap
+RC_BYTE rc_cfg_st
+RC_BUF  rc_cfg_buf, 8
+
+; Selection, cursor & idle animation
+RC_BYTE rc_sel_sq
+RC_WORD rc_sel_sq_w
+RC_BYTE rc_cur_sq
+RC_BYTE rc_cur_on
+RC_BYTE rc_idle_cnt
+RC_BYTE rc_idle_ph
+RC_BYTE rc_prm_from
+RC_BYTE rc_prm_to
+
+; Walk & Battle animation state
+RC_BUF  rc_pend_mv, MV_SZ
+RC_WORD rc_wk_from_w
+RC_WORD rc_wk_x0
+RC_WORD rc_wk_y0
+RC_WORD rc_wk_x1
+RC_WORD rc_wk_y1
+RC_WORD rc_wk_sx0
+RC_WORD rc_wk_sy0
+RC_WORD rc_wk_sx1
+RC_WORD rc_wk_sy1
+RC_WORD rc_wk_x
+RC_WORD rc_wk_y
+RC_WORD rc_wk_sx
+RC_WORD rc_wk_sy
+RC_WORD rc_wk_dir
+RC_BYTE rc_wk_pc
+RC_BYTE rc_wk_frm
+RC_BYTE rc_wk_row
+
+RC_WORD rc_bat_x0
+RC_WORD rc_bat_y0
+RC_WORD rc_bat_w
+RC_WORD rc_bat_h
+RC_WORD rc_bt_x1
+RC_WORD rc_bt_y1
+RC_WORD rc_bt_x2
+RC_WORD rc_bt_y2
+RC_WORD rc_bt_fy
+RC_WORD rc_bt_midx
+RC_WORD rc_bt_ax
+RC_WORD rc_bt_dx
+RC_WORD rc_bt_by
+RC_WORD rc_bt_def_by
+RC_WORD rc_bt_ty
+RC_BYTE rc_bat_atk
+RC_BYTE rc_bat_def
+RC_BYTE rc_bat_frm
+
+; Vector renderer state (rcvec.inc)
+RC_WORD rcv_sx0
+RC_WORD rcv_sy0
+RC_WORD rcv_w
+RC_WORD rcv_h
+RC_WORD rcv_y0
+RC_WORD rcv_y1
+RC_WORD rcv_paper
+RC_WORD rcv_lsy
+RC_WORD rcv_le1
+RC_WORD rcv_le2
+RC_WORD rcv_ty1
+RC_WORD rcv_ty2
+RC_WORD rcv_tx1l
+RC_WORD rcv_tx1r
+RC_WORD rcv_tx2l
+RC_WORD rcv_tx2r
+RC_WORD rcv_th
+RC_WORD rcv_ccx
+RC_WORD rcv_ccy
+RC_WORD rcv_crx
+RC_WORD rcv_cry
+RC_WORD rcv_bx1
+RC_WORD rcv_by1
+RC_WORD rcv_bx2
+RC_WORD rcv_by2
+RC_WORD rcv_bseed
+RC_WORD rcv_bamp
+RC_WORD rcv_px
+RC_WORD rcv_py
+RC_BYTE rcv_ink
+RC_BYTE rcv_pat
+RC_BYTE rcv_rmask
+
+; Robot renderer state (rcrobots.inc)
+RC_WORD rcr_cx
+RC_WORD rcr_by
+RC_WORD rcr_sx
+RC_WORD rcr_sy
+RC_WORD rcr_dir
+RC_BYTE rcr_side
+RC_BYTE rcr_type
+RC_BYTE rcr_anim
+RC_BYTE rcr_pose
+RC_BYTE rcr_sway
+RC_BYTE rcr_fill_ink
+RC_BYTE rcr_line_ink
+RC_BYTE rcr_vis_ink
+RC_BYTE rcr_acc_ink
+RC_BYTE rcr_ext_ink
+RC_BYTE rcr_p0
+RC_BYTE rcr_p1
+RC_BYTE rcr_p2
+RC_BYTE rcr_p3
+RC_BYTE rcr_p4
+RC_BYTE rcr_p5
+
+; Chess engine state (rcboard.inc)
+RC_BUF  rc_sq, 64
+RC_BYTE rc_turn
+RC_BYTE rc_castle
+RC_BYTE rc_ep
+RC_BYTE rc_halfmove
+RC_WORD rc_fullmove
+RC_BYTE rc_wking
+RC_BYTE rc_bking
+RC_BYTE rc_status
+RC_BYTE rc_last_from
+RC_BYTE rc_last_to
+RC_WORD rc_hist_n
+RC_BUF  rc_wcap, 8
+RC_BUF  rc_bcap, 8
+RC_BYTE rc_log_n
+RC_BUF  rc_log, RC_LOG_MAX * RC_LOG_STR
+RC_BUF  rc_cap_buf, 16
+RC_WORD rc_gen_buf
+RC_WORD rc_gen_cnt
+RC_BYTE rc_gen_from
+RC_BYTE rc_gen_fr
+RC_BYTE rc_gen_fc
+RC_BUF  rc_cand, MV_SZ
+RC_BUF  rc_tmp_undo, UN_SZ
+RC_WORD rc_ui_mcnt
+RC_BUF  rc_ui_moves, RC_MAX_MOVES * MV_SZ
+RC_BUF  rc_hist, RC_MAX_HIST * UN_SZ
+
+; AI state (rcai.inc)
+RC_BYTE rc_ai_active
+RC_BYTE rc_ai_depth
+RC_BYTE rc_ai_ply
+RC_WORD rc_ai_rcnt
+RC_WORD rc_ai_ridx
+RC_WORD rc_ai_best_sc
+RC_WORD rc_ai_alpha
+RC_BUF  rc_ai_best, MV_SZ
+RC_BUF  rc_ai_frm, AI_MAX_PLY * AIF_SZ
+RC_BUF  rc_ai_undo, AI_MAX_PLY * UN_SZ
+RC_BUF  rc_ai_moves, AI_MAX_PLY * RC_MAX_MOVES * MV_SZ
+
+; Offscreen 1bpp horizontal band buffer (640 x 64 = 5,120 bytes)
+RC_BUF  rc_band, RCV_BAND_SZ
+
+    OS88_BSS RC_BSS
+    OS88_IMAGE_END

@@ -412,6 +412,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | REDLINE | `apps/redline/redline.asm` | §103 | yes |
 | RLAPPLY | `apps/rlapply/rlapply.asm` | §103.6.5 | yes |
 | RUNCPM | `apps/runcpm/runcpm.asm` | §74 | yes |
+| RobotChess | `apps/roboches/roboches.asm` | §142 | yes |
 | SCRIBE | `apps/scribe/scload.asm` | §95 | no |
 | SCRIBE | `apps/scribe/scribe.asm` | §95 | no |
 | SHEET | `apps/sheet/sheet.asm` | §81 | yes |
@@ -591,6 +592,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 139 | INPUTCHK — Input Check, a keyboard and mouse diagnostic (`apps/inputchk/`) |
 | 140 | XMASTREE — Christmas Tree Decorator (`apps/xmastree/`, `XMASTREE.O88`, `XMASCGA.O88`) |
 | 141 | DOOM — 32-bit protected-mode DOOM for `kern_mega` on 386+ (`apps/doom/`, `DOOM.O88`) |
+| 142 | ROBOTCHESS — Animated Vector BattleChess (`apps/roboches/`, `ROBOCHES.O88`) |
 
 ## docs/
 
