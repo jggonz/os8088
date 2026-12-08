@@ -4775,7 +4775,10 @@ SOAK = [
     Row("regulus-salvage", "soak", py("tests/regulussalv.py"), 90.0,
         "REGULUS-SPEC 12.10.9, 12.10.10, 19.18.12 (RR_ABI 96, RR_SIMVER 40): the "
         "SALVAGE KEY, WRECKS, BELTS and the RECYCLING YARD on the 5150's CGA, its "
-        "lone Hercules and the XT's VGA - a NEW RUN left docked, a gunship's "
+        "lone Hercules and the XT's VGA - a NEW RUN left docked; (RR_SIMVER 46, "
+        "12.10.10.1) a fighter's field 200 m off: TOO FAR TO SALVAGE, 80 m off "
+        "(inside its drawn radius, outside the old trad << 4): R:SALVAGE DEBRIS "
+        "and R's load (RED: NOTHING TO SALVAGE), an empty field gone at EXPL_T; a gunship's "
         "salvage field put 50 m ahead, the ship stopped: the line R:SALVAGE DEBRIS "
         "and nothing taken without the key (RED: the automatic salvage); R: SCR's "
         "load (rrship.salvage_take: SCRAP stacked, SCRAP SALVAGED), the animation's "

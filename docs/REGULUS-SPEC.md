@@ -6260,10 +6260,16 @@ step 0, where a finished fight's tick ages them):
   and back (drawn to 12 km, kept to 14.5 km), through the encounter
   dissolving in a SYSTEM flight (12.8: `despawn` does not touch the
   table), until the fence, a jump, a newer field over it, or a new setup
-  (the block is zeroed).
+  (the block is zeroed) - **unless it is EMPTY** (`RR_SIMVER` 46,
+  12.10.10.1): a thing that is no pod, with neither `TF_SALV` nor
+  `TF_ANIM`, aged `EXPL_T` (48) or more, is DROPPED, on every tick
+  whatever the phase, before the animation's step. A kill whose roll gave
+  no salvage leaves its explosion and then nothing; a field whose last load
+  was taken, and a `TK_WORK`, go the tick after the animation ends (until
+  `RR_SIMVER` 46 the same tick, by the animation's step).
 - **No collision**: flying into a field touches nothing and pushes nothing;
-  `TF_IN` is published (12.10.5) for the SALVAGE interaction and a later
-  hazard rule.
+  `TF_IN` is published (12.10.5) for a later hazard rule (the salvage key
+  reads the field's REACH since `RR_SIMVER` 46, 12.10.10.1, not `TF_IN`).
 
 #### 12.10.2 The loot roll (built now: two bits)
 
@@ -7013,7 +7019,11 @@ runs. What R does, in order:
    overlay off: 17.10's offer, unchanged) - not WORKED this run
    (`nv_pworked`): its TAKE (`nv_kwork`, below).
 4. Else `NOTHING TO SALVAGE` (`RF_NOSALV` 19) - with nothing in reach, a
-   place worked already, or in contact.
+   place worked already, or in contact. *Amended by 12.10.10.1
+   (`RR_SIMVER` 46): step 2's "inside it" is the field's drawn REACH, not
+   `TF_IN`, and a field with salvage that refuses says why - `TOO FAR TO
+   SALVAGE`, `TOO FAST TO SALVAGE`, `ENEMY NEAR` (nothing while a load's
+   animation runs); the offer comes before a hail.*
 
 **The offer on the message line** (NAV's FRAME, cosmetic: no tick reads
 it): after a raised hail, `R:SALVAGE DEBRIS` (`rrnav.OFFER_FIELD`, the note
@@ -7095,6 +7105,72 @@ refusals' words), SCR +258 image and +3 bss (19,996 + 1,691 -> 20,254 +
 fix found on the way - `st_mword` wrote `THRESHER 240` over its `GUN`
 label, now the name alone past ten cells, as the lo form's label), SHL +1,
 the spine +1; VID, R3D, SND 0. The 360KB disk: 208/354 clusters, unchanged.
+
+##### 12.10.10.1 WHAT A PLAYER MEETS: THE REACH, THE REASONS, NO EMPTY FIELDS (`RR_SIMVER` 46, BUILT 2026-12-08)
+
+The owner (2026-12-08), playing: *"Did something break Debris salvage? R
+says nothing to salvage, even though I'm in front of a debris field - and
+no note for a key to press."* His screenshot: stopped, the target well
+`DEBRIS RNG 0.08KM`, pieces all round the crosshair, `NOTHING TO SALVAGE`.
+**Not a regression** - played on the emulator at the tree he had, the
+rule did exactly what 12.10.10 said - but three things a player cannot see
+made it fail: (1) a kill's field rolls its salvage (12.10.2: a fighter's
+160 in 256, so 3 kills in 8 leave a field with nothing in it) and an empty
+field looked and targeted exactly as a full one; (2) "inside it" was
+`TF_IN`, `trange < trad << 4` - 64 m for a fighter's field - while the
+field is DRAWN with `trad << 4 + tage >> FD_DRIFT` (12.10.7), 95 m once its
+pieces have drifted: at 80 m a player is among the pieces and outside the
+rule; (3) after a kill the dead pilot's hail stood on the line for up to
+15 s, and the offer came only after a hail. Then the owner's rule: *"If it
+visually shows it, there should be an action you can take on it."*
+
+- **NO EMPTY FIELD** (the sim, `rrsim.things_tick`, FLT's `fl_things`;
+  12.10.1's *Persists*): a field with no salvage is dropped when its
+  explosion ends (`tage` reaches `EXPL_T`, 1.3 s) - the burst plays, then no
+  pieces, no scanner contact, no `DEBRIS` in the well. A kill's pod (its
+  `TF_CARGO`) is a thing of its own and stays. A field whose last load is
+  taken goes when that load's animation ends, as it did. So a field that
+  can be seen has a load in it.
+- **THE REACH** (`rrship.salv_reach`, `nv_fsalvq`): a field's load is in
+  reach while `trange < trad << 4 + tage >> FD_DRIFT` - the radius its
+  pieces are drawn with, a byte (`trad` at most 12: 192 + 63; rrsim's emit
+  asserts it). As a player feels it: a fighter's field 64 m round its
+  centre at the kill growing to **95 m** in 7 s, a raider's 80 to 111 m, a
+  gunship's 96 to **127 m**; the range readout (`RNG`, the field's centre)
+  reads 0.09 KM at a fighter's edge. Out of contact and under the docking
+  speed (`DOCK_SPEED`, the same as a pod's pick-up and a station's
+  approach) as before. `TF_IN` stays the tick's (a pod's pick-up, 19.10).
+- **THE REASONS** (`rrship.salv_pick`, `nv_fsalvq`, SCR's `nv_ksalv`):
+  the first field with salvage decides. R in contact: `ENEMY NEAR`
+  (`RF_SENEMY` 25); outside its reach: `TOO FAR TO SALVAGE` (`RF_SFAR` 24 -
+  unless a second field decides); inside it at or over the docking speed:
+  `TOO FAST TO SALVAGE` (`RF_SFAST` 23); inside it with a load's animation
+  running: nothing (no note, no tone); a full hold: `HOLD FULL` (the take's,
+  unchanged). No field with salvage, no wreck or belt on offer: `NOTHING TO
+  SALVAGE`. A wreck or a belt on offer is still taken when the field
+  refuses (step 3 of 12.10.10).
+- **THE OFFER BEFORE A HAIL** (NAV's line): `R:SALVAGE DEBRIS` while R
+  would take a load now comes BEFORE a raised hail (a hail stands 15 s, and
+  after a kill it is the dead pilot's); the hail is answered by C as
+  before and comes back when the offer goes. A wreck's or a belt's offer
+  stays after the hail.
+
+**Tests**: `t_regulus_salv` (each reason against `salv_pick`; the reach at
+its edge for every radius and three ages; red: the reach without the drift),
+`t_regulus_sim` (`EMPTY_RULE`'s red arm on the salvage recording; every
+recording regenerated for `RR_SIMVER` 46), `regulus-salvage` step 0 (a
+fighter's field 200 m off: no offer, `TOO FAR TO SALVAGE`; 80 m off: the
+offer and a load - red on the old rule; an empty field gone at `EXPL_T` -
+red on the old tick). **Why `regulus-salvage` passed while the feature was
+unusable**: it put a GUNSHIP's field (the widest, 96 m) WITH salvage 50 m
+off - the one case that always works - and never met an empty roll, a
+fighter's field or the edge of one.
+
+**Bytes** (`rrbudget` image, against `9283f2780`): FLT **+5** (25,069 ->
+25,074; the empty drop +11, `trad << 4` as one shift -6; idle 15 -> 10),
+NAV **+83** (24,232 -> 24,315: the three refusals' texts 52, `nv_fsalvq`'s
+reach and reasons, the line's order), SCR **+95** (23,786 -> 23,881:
+`nv_fsalvq` shared, R's reasons). No slot grew.
 
 ### 12.11 `RR_SIMVER` 13: a prop's own bump, and the ring (Wave N7)
 

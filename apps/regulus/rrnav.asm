@@ -4174,20 +4174,15 @@ nv_note:
     mov ax, 0040h               ; IN A LANE: LANE TO <node> (G6)
     cmp byte [NV + NVB_MODE], NM_LANE
     je .c
-    xor ax, ax                  ; what it should show now: a HAIL (N6;
-    push es                     ; raised by the screens, the link: 17.21)...
-    mov es, [es:rr_ctx + RRC_SCENE]
+    call nv_fsalvq              ; what it should show now: (12.10.10.1) THE
+    mov ax, 0050h               ; SALVAGE KEY's offer, a debris field's load
+    jnc .c                      ; (R:SALVAGE DEBRIS) - before a hail, which
+    mov al, 30h                 ; stands 15 s and after a kill is the dead
+    push es                     ; pilot's; a HAIL (N6; raised by the
+    mov es, [es:rr_ctx + RRC_SCENE] ; screens, the link: 17.21)...
     cmp byte [es:RRSL + RRSL_HSAID], 0
     pop es
-    je .k1
-    mov ax, 0030h
-    jmp short .c
-.k1:
-    call nv_fsalvq              ; (12.10.10) THE SALVAGE KEY's offer: a debris
-    jc .k2                      ; field's load (R:SALVAGE DEBRIS)...
-    mov ax, 0050h
-    jmp short .c
-.k2:
+    jne .c
     test byte [NV + NVB_FLAGS], NVF_OFFER
     jz .s
     mov al, [NV + NVB_HERE]

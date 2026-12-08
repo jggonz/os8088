@@ -385,8 +385,11 @@ def debris(m, p, tag, ck):
         pass
     finally:
         m.key("Space", down=False, up=True)
+    sz = Q["FST_SIZE"]              # (RR_SIMVER 46, 12.10.10.1: a field with no
+    M.heap_read(m, lambda mm: mm.write(stl + Q["FS_thing"] + 1, bytes([  # salvage
+        mm.read(stl + Q["FS_thing"] + 1, 1)[0] | S.TF_SALV])),  # goes with its
+        "the field's salvage")      # explosion: the scan is of one that stays)
     p.wait_ticks(10)
-    sz = Q["FST_SIZE"]
     for n, t in enumerate(things(m, p)):
         if t["kind"] == S.TK_POD:
             M.heap_read(m, lambda mm, n=n: mm.write(stl + Q["FS_thing"] + n * sz, bytes(sz)),
