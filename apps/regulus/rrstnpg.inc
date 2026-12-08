@@ -351,7 +351,7 @@ st_pbcol:
     ret
 
 ; st_pbox - THE SPEAKER'S BOX at the band (st_pnew: bit 0 the side, bit 2 a
-; portrait): a PORTRAIT - the ART's (13.5) base and frame 0's eyes and
+; portrait): a PORTRAIT - THE PILOT STORE's (21.8) base and frame 0's eyes and
 ; mouth, put once, the box black round it - or, with no art yet, a FRAMED
 ; PLACEHOLDER with a ? in it (the dockmaster's: it takes art later)
 st_pbox:
@@ -371,19 +371,34 @@ st_pbox:
     mov [st_bh0], ax
     test byte [st_pnew], 4
     jz .ph
+    mov al, RRPL_KRAG           ; THE PILOT (REGULUS-SPEC 21.8): side 1 a
+    test byte [st_pnew], 1      ; pilot speaker's own (RRTB_SID), else KRAG;
+    jz .own                     ; side 0 the run's card, else VANCE
+    cmp byte [st_tspk], RRTS_PILOT
+    jne .id
+    mov al, [st_tsid]
+    jmp short .id
+.own:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, RRPL_VANCE
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .id
+    mov ah, [es:RRST_RUN + RRRN_BG]
+    cmp ah, RRPL_NCARD
+    jae .id
+    add al, ah
+.id:
+    cmp al, RRPL_N
+    jbe .k
+    mov al, RRPL_KRAG
+.k:
     mov es, [rr_ctx + RRC_TABLES]
-    cmp word [es:0], 'RR'       ; (no ART: the placeholder)
+    cmp word [es:RRF_OFF], 'RR' ; (no PILOT STORE: the placeholder)
     jne .ph
-    mov bl, [st_fmt]            ; 1, 2, 4 -> the ART's adapter 0, 1, 2
-    shr bl, 1
+    mov bl, al
     xor bh, bh
     shl bx, 1
-    shl bx, 1
-    mov al, [st_pnew]
-    and ax, 1
-    shl ax, 1
-    add bx, ax
-    mov si, [es:RRA_DIR + bx]
+    mov si, [es:RRF_OFF + RRF_DIR + bx]
     mov [st_fa], si
     mov al, [es:si + RRFA_NB]   ; the face's pixels across: bytes x 8, or
     xor ah, ah                  ; x 4 on the CGA

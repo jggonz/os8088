@@ -9,8 +9,9 @@
 # upper case, digits and  ! " # $ % & ' ( ) * + , - . / : ; < = > ? @ [ ] ^ _
 # Tone: terse, pulpy space opera; no profanity; no real-world names or slang.
 #
-# FORMAT: "voice NAME" opens a pool; then one line each: TRIGGER, two or
-# more spaces, the text. Triggers are from the SPEAKER's side:
+# FORMAT: "voice NAME" opens a pilot's line set (NAME rrfac's: every pilot
+# has one, REGULUS-SPEC 21.8) or the ship's COMPUTER's; then one line each:
+# TRIGGER, two or more spaces, the text. Triggers are from the SPEAKER's side:
 #   START        the fight begins          TOOK_HIT     the speaker was hit hard
 #   GAVE_HIT     the speaker hit hard      MY_SHIELDS   the speaker's shields fell
 #   YOUR_SHIELDS the other's shields fell  MISSILE      the speaker fired a missile
@@ -19,9 +20,10 @@
 #   KILL         the speaker won           DEATH        the speaker's last words
 #
 # THE RULES (a PROPOSAL, not an implementation):
-#  1. Pools: a line is drawn from the speaker PILOT's own pool first, then its
-#     FACTION's (raider, military, ...), then a generic pool; COMPUTER is the
-#     player's ship and speaks only events, never banter, with no portrait.
+#  1. Pools: a line is drawn from the pool of the PILOT in the speaker's
+#     well (the own pilot's, the target's: REGULUS-SPEC 21.8 - every pilot
+#     covers its side's triggers, so no faction or generic pool); COMPUTER is
+#     the player's ship and speaks only events, never banter, no portrait.
 #  2. Status beats chatter: the result and the warnings (TARGET DESTROYED,
 #     HULL CRITICAL, SHIELDS DOWN ...) own the line; a comm line shows only
 #     when none is due and a new one cuts it off - except KILL and DEATH,
@@ -35,8 +37,65 @@
 #     long fight is not a monologue; the seed is the flight's own, so a
 #     recording replays the same lines (REGULUS-SPEC: replays are exact).
 
-voice RAIDER
-# the raiders: KRAG and his kind - greedy, loud, cowardly when it turns
+# THE ENEMY PILOTS (REGULUS-FACTIONS-PLAN 3): two a faction, ids 1..12
+
+voice 2-FOR-1
+START         YOU QUALIFY! ACT NOW
+START         LIMITED TIME OFFER!
+TOOK_HIT      OW! RETURNS DESK!
+GAVE_HIT      THAT'S 10% OFF HULL
+MY_SHIELDS    SHIELDS NOT INCLUDED
+YOUR_SHIELDS  UPGRADE YOUR SHIELD?
+MISSILE       FREE GIFT INBOUND!
+FLARE_OK      COUPON EXPIRED!
+FLEE          STORE CLOSING!
+KILL          YOU'VE BEEN SAVED!
+KILL          THANKS FOR SHOPPING
+DEATH         2-FOR-1... 1-FOR-0
+
+voice QUOTA
+START         LET'S CIRCLE BACK.
+START         THIS IS A SYNERGY.
+TOOK_HIT      I'LL FILE A TICKET.
+GAVE_HIT      NUMBERS ARE UP.
+MY_SHIELDS    BUDGET CUTS.
+YOUR_SHIELDS  RIGHTSIZING YOU.
+MISSILE       ACTION ITEM: YOU.
+FLARE_OK      NOT MY DEPARTMENT.
+FLEE          TAKING MY LUNCH.
+KILL          QUOTA MET.
+KILL          THAT'S Q3 SORTED.
+DEATH         FINALLY. A BREAK.
+
+voice TOLLIVER
+START         I. WILL. FINE. YOU.
+START         CAPTAIN'S LOG: FINES
+TOOK_HIT      MY... BEAUTIFUL SHIP
+GAVE_HIT      THAT'S A CITATION!
+MY_SHIELDS    SHIELDS... FAILING!
+YOUR_SHIELDS  SHIELDS... REVOKED!
+MISSILE       FIRE THE... SUMMONS!
+FLARE_OK      NOT... TODAY!
+FLEE          TACTICAL... EXIT!
+KILL          CASE... CLOSED.
+KILL          FINE... PAID.
+DEATH         TELL MY... LAWYER...
+
+voice SPORK
+START         FINING YOU: LOGICAL
+START         YOU ARE ILLOGICAL.
+TOOK_HIT      FASCINATING. OW.
+GAVE_HIT      AS CALCULATED.
+MY_SHIELDS    SHIELDS AT 0. NOTED.
+YOUR_SHIELDS  YOUR ODDS: POOR.
+MISSILE       LAUNCHING. LOGICAL.
+FLARE_OK      PREDICTABLE.
+FLEE          RETREAT IS REASON.
+KILL          THE FINE IS FINAL.
+KILL          LIVE LONG AND PAY.
+DEATH         I HAVE... FEELINGS
+
+voice KRAG
 START         NICE SHIP. MINE NOW.
 START         CUT ENGINES, GRUB.
 TOOK_HIT      MY PAINT! YOU'LL PAY
@@ -46,32 +105,114 @@ GAVE_HIT      OPEN WIDE!
 MY_SHIELDS    WHO NEEDS SHIELDS?
 YOUR_SHIELDS  NAKED AS A BABY NOW
 MISSILE       HAVE A PRESENT!
-INCOMING      SHAKE IT! SHAKE IT!
 FLARE_OK      HAH! MISSED ME!
 FLEE          THIS AIN'T OVER!
 KILL          SALVAGE IS MINE.
 KILL          SCRAP. GRAB THE LOOT
 DEATH         NOT LIKE THIS--!
 
-voice MILITARY
-# a disciplined patrol: clipped, by the book, never personal
-START         HEAVE TO AND COMPLY.
-START         WEAPONS FREE.
-TOOK_HIT      HULL BREACH. HOLDING
-GAVE_HIT      TARGET STRUCK.
-GAVE_HIT      SOLID HIT. PRESS ON.
-MY_SHIELDS    SHIELDS FAILING.
-YOUR_SHIELDS  HIS SHIELDS ARE DOWN
-MISSILE       TRACKER AWAY.
-INCOMING      EVADING. DECOYS UP.
-FLARE_OK      DECOY EFFECTIVE.
-FLEE          DISENGAGING.
-THEY_FLEE     LET HIM RUN. LOG IT.
-KILL          TARGET NEUTRALIZED.
-DEATH         FOR THE DIRECTORATE!
+voice DUCHESS
+START         STAND, DELIVER, DEAR
+START         YOUR PURSE, DARLING.
+TOOK_HIT      HOW DREADFULLY RUDE
+GAVE_HIT      DO FORGIVE ME.
+MY_SHIELDS    MY SHIELDS! MY HAIR!
+YOUR_SHIELDS  OH, YOU'RE EXPOSED.
+MISSILE       A LITTLE GIFT, PET.
+FLARE_OK      MISSED, POOR LAMB.
+FLEE          I MUST DASH! MWAH!
+KILL          SPLENDID. LOOT IT.
+KILL          UNION RATES APPLY.
+DEATH         DIE... FABULOUS...
 
-voice PILOT
-# the player's own pilot: VANCE - dry, quick, a little cocky
+voice DOZER
+START         YOU'RE A HAZARD.
+START         HARD HATS ON, CREW.
+TOOK_HIT      FILE AN INCIDENT.
+GAVE_HIT      THAT'S PRODUCTIVITY
+MY_SHIELDS    SHIELDS? NOT BUDGET
+YOUR_SHIELDS  CRACK IT OPEN!
+MISSILE       FIRE IN THE HOLE!
+FLARE_OK      ROCK SOLID.
+FLEE          END OF SHIFT!
+KILL          DAYS SINCE: ZERO.
+KILL          HAUL IT TO SCRAP.
+DEATH         TELL 'EM... OVERTIME
+
+voice TEMP
+START         IS THIS MY JOB NOW?
+START         UM. HALT? PLEASE?
+TOOK_HIT      NOBODY TRAINED ME!
+GAVE_HIT      SORRY! WAS THAT OK?
+MY_SHIELDS    WHICH BUTTON IS...
+YOUR_SHIELDS  IS THAT GOOD?
+MISSILE       OOPS. MISSILE.
+FLARE_OK      IT WORKED?!
+FLEE          I QUIT! I QUIT!
+KILL          DO I GET A BADGE?
+KILL          WAIT TILL MUM HEARS
+DEATH         IT'S MY THIRD DAY!
+
+voice WAYBILL
+START         I FORESAW YOU.
+START         THE CARGO MUST FLOW.
+TOOK_HIT      UNFORESEEN.
+GAVE_HIT      AS WAS WRITTEN.
+MY_SHIELDS    THE VEIL THINS.
+YOUR_SHIELDS  YOUR FUTURE IS BRIEF
+MISSILE       YOUR PARCEL ARRIVES.
+FLARE_OK      IT WAS NOT YOUR ETA
+FLEE          I SEE AN EXIT.
+KILL          DELIVERED. SIGNED.
+KILL          RETURN TO SENDER.
+DEATH         I DID NOT SEE THIS
+
+voice RUSH
+START         OUTTA MY LANE!
+START         NO TIME, NO TIME!
+TOOK_HIT      I'M ON A DEADLINE!
+GAVE_HIT      EXPRESS DELIVERY!
+MY_SHIELDS    SHIELDS? NO TIME!
+YOUR_SHIELDS  MARKED FRAGILE!
+MISSILE       NEXT-DAY MISSILE!
+FLARE_OK      MISSED THE DROP!
+FLEE          GOTTA RUN!
+KILL          PACKAGE DROPPED.
+KILL          ON TIME. FOR ONCE.
+DEATH         TELL 'EM IT'S LATE
+
+voice THROGG
+START         THROGG SINGS OF YOU!
+START         TODAY WE DUEL!
+TOOK_HIT      A WORTHY STING!
+GAVE_HIT      FEEL THROGG'S VERSE!
+MY_SHIELDS    SHIELDS ARE COWARDLY
+YOUR_SHIELDS  NOW FACE ME BARE!
+MISSILE       A STANZA OF FIRE!
+FLARE_OK      YOUR VERSE MISSED!
+FLEE          A TACTICAL ENCORE!
+KILL          A GOOD DAY TO WIN!
+KILL          I SHALL WRITE AN ODE
+DEATH         REVIEW ME KINDLY...
+
+voice OLD MAW
+START         EAT FIRST. THEN DIE.
+START         SIT UP STRAIGHT!
+TOOK_HIT      IN MY DAY WE DODGED
+GAVE_HIT      THAT'S FOR SASSING!
+MY_SHIELDS    SHIELDS ARE SOFT.
+YOUR_SHIELDS  LOOK AT YOU. SO THIN
+MISSILE       CATCH, DEARIE!
+FLARE_OK      NICE TRY, PUP.
+FLEE          MY HIP! ANOTHER DAY!
+KILL          NOW CALL YOUR MOTHER
+KILL          TOO SKINNY ANYWAY.
+DEATH         TELL THE CLAN... EAT
+
+# THE PLAYER PILOTS (REGULUS-FACTIONS-PLAN 4): ids 13..18, VANCE first
+
+voice VANCE
+# the player's own pilot: dry, quick, a little cocky
 START         HERE WE GO.
 START         COME AND GET IT.
 TOOK_HIT      OOF! THAT ONE HURT.
@@ -84,6 +225,66 @@ THEY_FLEE     YEAH, YOU RUN!
 KILL          THAT'S A KILL.
 KILL          SCRATCH ONE.
 DEATH         EJECTING--!
+
+voice ODA
+START         LOOKS LIKE SALVAGE.
+START         YOU'LL STRIP NICELY.
+TOOK_HIT      THAT'S MY RESALE!
+GAVE_HIT      PRICED AND TAGGED.
+YOUR_SHIELDS  SHELL'S CRACKED!
+FLARE_OK      NICE TRY, SCRAP.
+THEY_FLEE     RUN. I'LL WAIT.
+KILL          SALVAGE RIGHTS!
+KILL          I'LL TAKE THE PIPES.
+DEATH         DON'T SELL MY BITS!
+
+voice MOREL
+START         STEADY. STEADY.
+START         I'VE FLOWN WORSE.
+TOOK_HIT      HULL'S OLD. SO AM I.
+GAVE_HIT      RIGHT ON THE LINE.
+YOUR_SHIELDS  SHIELDS ARE GONE.
+FLARE_OK      OLDEST TRICK.
+THEY_FLEE     MIND THE LANE, KID.
+KILL          CLEARED THE LANE.
+KILL          LOG IT AND MOVE.
+DEATH         NEVER RAN DRY...
+
+voice TALIA
+START         WEAPONS HOT.
+START         NOT MY FLEET NOW.
+TOOK_HIT      DAMAGE REPORT! OH.
+GAVE_HIT      ON TARGET.
+YOUR_SHIELDS  THEIR SHIELDS FELL.
+FLARE_OK      DECOY TOOK IT.
+THEY_FLEE     NO PURSUIT. LOG IT.
+KILL          NO FINE FOR THAT.
+KILL          TARGET DOWN.
+DEATH         NOT... GOING BACK...
+
+voice ISKRA
+START         NOT ON MY CHARTS.
+START         YOU'RE OFF THE MAP.
+TOOK_HIT      THAT LEFT A MARK.
+GAVE_HIT      X MARKS THE SPOT.
+YOUR_SHIELDS  BORDERS ARE OPEN.
+FLARE_OK      WRONG HEADING.
+THEY_FLEE     I'LL CHART YOUR RUN.
+KILL          ERASED FROM THE MAP
+KILL          HERE BE NOTHING.
+DEATH         REGULUS... WAS...
+
+voice BRAKA
+START         SORRY. WE FIGHT NOW.
+START         FORGIVE MY BLADE.
+TOOK_HIT      I DESERVED THAT.
+GAVE_HIT      PARDON ME!
+YOUR_SHIELDS  SORRY, NO SHIELDS!
+FLARE_OK      EXCUSE ME, MISSILE.
+THEY_FLEE     GO WITH HONOUR!
+KILL          THANK YOU. GOODBYE.
+KILL          I'LL SEND A CARD.
+DEATH         MY APOLOGIES...
 
 voice COMPUTER
 # the player's ship: flat, no portrait, events only (rule 1)

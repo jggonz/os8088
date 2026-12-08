@@ -28,6 +28,8 @@ VVAR vid_a2, 1                  ; ...and the other page is live too
 VVAR vid_adue, 2                ; the faces' clock: the next tick anything moves
 VVAR vid_atk, 2                 ; the tick vid_anim last ran
 VVAR vid_ast, 4                 ; each side's portrait in TABLES (own, target)
+VVAR vid_vdir, 6                ; ...and each speaker's VOICE (own, target, the
+                                ; COMPUTER's): the ART's, by pilot (21.8)
 VVAR vid_apx, 4                 ; ...its card byte x
 VVAR vid_apy, 4                 ; ...its screen row
 VVAR vid_psh, 8                 ; [page][side][eyes, mouth]: the overlay shown

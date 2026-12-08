@@ -2299,8 +2299,10 @@ nv_t_jump:
 .lq:
     mov [NV + NVB_SPAWN + 1], al
     mov al, [si + 3]
-    cmp byte [si + 1], NV_PARFAC    ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
-    jne .pa                         ; 20.8: rrnav.parley): the faction's rows
+    mov ah, [si + 1]                ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
+    sub ah, NV_PARFAC0              ; 20.8: rrnav.parley; RR_ABI 101, 21.3:
+    cmp ah, NV_PARFAC1 - NV_PARFAC0 ; every faction's): the factions' rows
+    ja .pa
     mov cl, [si + 2]                ; in NV_PARROWS hail before they fight
     mov ah, 1
     shl ah, cl
@@ -2347,16 +2349,17 @@ nv_t_jump:
     sub cx, bx
     sub cx, ax
     mov [NV + NVB_SPAWN + 8], cx
-    mov bl, [si + 1]            ; WHO FLIES IT (RR_SIMVER 24, 17.8; 41,
+    mov bl, [si + 1]            ; WHO FLIES IT (RR_SIMVER 24, 17.8; 43,
     cmp bl, NV_NFAC             ; REGULUS-SPEC 21.2): rrnav.pilot_for - the
-    jb .pf                      ; faction's two, by the row's ship's low
-    xor bl, bl                  ; bit (past the table: NOBODY's)
-.pf:
+    jb .pf                      ; faction's two, by the seed's bit 5 as
+    xor bl, bl                  ; decision 3 left it (bit 6 is the ladder's
+.pf:                            ; hull; past the table: NOBODY's)
     xor bh, bh
     shl bx, 1
-    mov al, [si + 2]
-    and al, 1
-    or bl, al
+    test byte [FS_seed], 20h
+    jz .pk
+    inc bx
+.pk:
     push es
     mov es, [NP_OWN]            ; (the table: ours; DS is STATE)
     mov al, [es:nv_pilots + bx]

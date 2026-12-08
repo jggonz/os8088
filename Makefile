@@ -23728,7 +23728,7 @@ RRDELTAS := $(RRDELTA:%=$(BUILD)/%.rrd)
 # rule's line below, a row in GROUPS and rr_gdir, and RR_NGRP.
 # $(RRALTS) - the alternates and DBG - stay a part each, this machine's own.
 RRALTS := rrvidc rrvp rrvid rr3dc rr3dp rr3dk rr3dh $(if $(RRDEBUG),rrdbg)
-RRGD_MEMS = $(RRTEXT) $(RRART) $(RRPROPS) $(RRTOPICS)
+RRGD_MEMS = $(RRTEXT) $(RRART) $(RRPSTORE) $(RRPROPS) $(RRTOPICS)
 RRGF_MEMS = $(BUILD)/rrflt.bin $(BUILD)/rrnav.bin $(BUILD)/rrscr.rrd
 RRGS_MEMS = $(BUILD)/rrshl.bin $(BUILD)/rrsnd.bin $(BUILD)/rrstn.bin
 RRGROUPS := $(BUILD)/rrgd.rrg $(BUILD)/rrgf.rrg $(BUILD)/rrgs.rrg
@@ -23758,9 +23758,9 @@ RRCKBINS := $(BUILD)/rrckl.bin $(BUILD)/rrckh.bin
 RRMODELS := $(addprefix apps/regulus/models/,fighter.rrm gunship.rrm raider.rrm station.rrm props/pod.rrm)
 RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrmodels.inc
 regulus: $(BUILD)/regulus.o88
-$(RRGEN)/rrlayout.inc: $(RRMODBINS) $(RRDELTAS) $(RRCKBINS) $(RRGEN)/rrtopic.inc tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
+$(RRGEN)/rrlayout.inc: $(RRMODBINS) $(RRDELTAS) $(RRCKBINS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrpstore.inc tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
 	python3 tools/rrbudget.py --emit $@ $(if $(RRDEBUG),--debug) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(RRMODBINS)
-$(BUILD)/regulus.bin: apps/regulus/regulus.asm $(RRGEN)/rrlayout.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRDBGSTAMP) | $(BUILD)
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm $(RRGEN)/rrlayout.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRDBGSTAMP) | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(RRDEBUG),-DRR_DEBUG) -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
@@ -23853,10 +23853,16 @@ $(RRGEN)/rrmodels.inc: $(RRMODELS) tools/rrmodel.py tools/rrtables.py | $(BUILD)
 # module - the package's LAST part, read into TABLES by the spine at the door
 # (rr_artld). Generated from the pilots' art and comms.txt by tools/rrface.py,
 # never committed
+# THE PILOT STORE (REGULUS-SPEC 21.8) is the same invocation's: every pilot's
+# portrait, one store an adapter (rrfst0 Hercules, 1 CGA, 2 mode 0Dh), the
+# data group's 'F' members, and rrpstore.inc its size for the spine's carve
+# (the os88net.lz idiom: one invocation writes them all)
 RRART := $(RRGEN)/rrart.bin
-$(RRART): tools/rrface.py tools/rricons.py tools/rrnrart.py tools/rrtables.py apps/regulus/art/comms.txt $(wildcard apps/regulus/art/pilots/*.face) | $(BUILD)
+RRPSTORE := $(RRGEN)/rrfst0.bin $(RRGEN)/rrfst1.bin $(RRGEN)/rrfst2.bin
+$(RRART): tools/rrface.py tools/rrfac.py tools/rricons.py tools/rrnrart.py tools/rrtables.py apps/regulus/art/comms.txt $(wildcard apps/regulus/art/pilots/*.face) | $(BUILD)
 	@mkdir -p $(RRGEN)
-	python3 tools/rrface.py --art $@
+	python3 tools/rrface.py --art $@ --store $(RRGEN)
+$(RRPSTORE) $(RRGEN)/rrpstore.inc: $(RRART) ;
 # THE PANEL TEXT (REGULUS-SPEC 17.12, Wave N6): the scans and hails out of
 # apps/regulus/art/scantext.txt, the package's last part, read into MODELS by
 # the spine at the door (rr_artld); its labels and equates are NAV's include

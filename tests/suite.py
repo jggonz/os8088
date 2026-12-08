@@ -3991,7 +3991,10 @@ SOAK = [
         "order and a run past the base refused here and by `rrdelta.py "
         "--check`, a doctored delta and a late delta refused by rrbudget",
         needs=("nasm",)),
-    Row("t_regulus_sim", "soak", py("tests/unit/t_regulus_sim.py"), 11.0,
+    # (2026-12-08, the pilot store's merge onto the ships: measured 105 s
+    # wall / 104 CPU s on a 4-core box at load 3-5; it had crept to its 74
+    # CPU-second kill at 11 declared - the recordings and the ladders grew)
+    Row("t_regulus_sim", "soak", py("tests/unit/t_regulus_sim.py"), 105.0,
         "REGULUS-SPEC 12.2, 15.3: tools/rrsim.py (the NORMATIVE tick FLT "
         "copies) passes its selfcheck, gives the same flight byte for byte "
         "from the same seed and a different one from another, replays every "
@@ -4030,6 +4033,16 @@ SOAK = [
         "last choice), the services paragraph from the record, the build's "
         "STORY part equal to the reference; red arms: a shifted op code "
         "read as another, a dropped condition lets a broke player pay"),
+    Row("t_regulus_pilots", "soak", py("tests/unit/t_regulus_pilots.py"), 1.0,
+        "REGULUS-SPEC 21.8, 21.2, 21.3 (RR_ABI 101, RR_SIMVER 43): the PILOTS "
+        "in the game, past the build's own art_check - the data group's "
+        "three 'F' members each the store of the adapter its VID id serves, "
+        "into TABLES at RRF_OFF; every pilot's voice covering every trigger "
+        "the comm table asks of its side, no two alike; NAV's emitted pick "
+        "(the seed's bit 5) meeting both of every faction's pilots, and independent of the ladder's hull (bit 6) - all four pairs met; the "
+        "parley every faction's with a talk of its own; red arms: stores' "
+        "ids swapped, a silent KILL pool, a pair made one pilot, a pick bit "
+        "that never varies, the parley cut back to the pirates"),
     Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 3.0,
         "REGULUS-SPEC 11: rrrender.py and rrmodel.py selfchecks, then a "
         "second reader over every shipped model's three levels - convex "
@@ -4090,7 +4103,9 @@ SOAK = [
         "streak flag; departures, arrivals, aborts and interceptions all "
         "seen. Red arm in the row: nv_cosq doctored by 40 must diverge",
         needs=("nasm", "unicorn")),
-    Row("t_regulus_drop", "soak", py("tests/unit/t_regulus_drop.py"), 12.0,
+    # (2026-12-08, the same merge: measured 81 s wall / 81 CPU s, past its
+    # 78 CPU-second kill at 12 declared - 22 hulls x 8 tiers since the ladders)
+    Row("t_regulus_drop", "soak", py("tests/unit/t_regulus_drop.py"), 81.0,
         "REGULUS-SPEC 19.10.3 (A5): SCR's KILL POD DROP - the assembled "
         "rrscr.bin's nv_kcargo under unicorn's 8086 against rrship.kill_cargo "
         "for every hull row, tier and a sweep of seeds (the dead ship's "

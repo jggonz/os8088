@@ -7514,6 +7514,11 @@ module may - SHL's NEW RUN catalogue icons are five of the same pictures
 `sh_run` draws glyphs). `rrface.py`'s second reader holds the table to
 `rricons.py`. No ART (a failed read): `RRA_ICONS` unread, a blank put.
 
+**The ART since `RR_ABI` 101** (21.8): the portraits moved out of it into
+THE PILOT STORE, per adapter, in TABLES past `RRF_OFF`; the ART keeps the
+BLANKs, the blank portraits, the comm table, the VOICES (a pool set per
+pilot id and the COMPUTER's, `RRA_VOICE`) and the icons - 7,413 bytes.
+
 **A failed read fails nothing.** `rr_artld` answers no error: a part that
 could not be read or expanded leaves TABLES without its mark, the cockpit
 has empty portrait wells and no comms and runs as before (the option's
@@ -7781,9 +7786,12 @@ VIDH 10,358 bytes of image, 14,558 with its bss: **88.9% of its slot**
 
 **Since `RR_SIMVER` 41 (21.2)**: the ids are `tools/rrfac.py`'s eighteen
 (1..12 the factions' enemy pilots, 13..18 the player's), and
-`rrnav.pilot_for(faction, ship)` picks by the row's faction and its ship's
-low bit. The ART is still VANCE and KRAG: every enemy wears KRAG's face
-until the pilot store (21.8).
+`rrnav.pilot_for(faction, seed)` picks by the row's faction and the seed's
+bit 5 (`RR_SIMVER` 43). **Since `RR_ABI` 101 the art route below is
+BUILT** as THE PILOT STORE (21.8): `vid_ptsel` indexes the store's
+directory by `[vid_ptg]` (0 the blank portrait, past `RRPL_N` KRAG), the
+target speaker's lines are the pilot's VOICE, and the OWN well is the
+run's card. The paragraphs below are the contract as this wave wrote it.
 
 **The TGT well shows a PILOT, by id.** FLT's FRAME publishes
 `RRSX_TPILOT` (RRSX byte 21, the spare): the present enemy's pilot (12.8.1,
@@ -11353,10 +11361,10 @@ interception) plays the INTERCEPTION sting at once and raises the pirate's
 hail (`KRAG_HAIL`) 1 s later. A raised hail is the HAIL sting and the
 message line `<NAME> C:ANSWER` (NAV's note, over the offer and the
 selection, under a refusal); it stands 15 s, or until answered, or until a
-spool begins. A hail with a pilot shows the pilot's portrait - the ART's
-`RRA_LARGE` record for the adapter and side when it has one, drawn 1:1,
-else the small one DOUBLED (none is drawn yet: every `RRA_LARGE` entry is
-0) - with its mouth talking (`talka`, `talkb`, 4 frames each) while the
+spool begins. A hail with a pilot shows the pilot's portrait - THE PILOT STORE's
+(21.8; `RR_ABI` 101), the small one DOUBLED: side 1 the target's pilot
+(`RRSX_TPILOT`), side 0 the own (`RRA_LARGE` retired) - with its mouth
+talking (`talka`, `talkb`, 4 frames each) while the
 text comes in as a TELETYPE (3 characters a frame, its options after it;
 Enter shows all of it at once); a station's hail shows the station's
 model turning. A scan appears at once.
@@ -11377,12 +11385,12 @@ panel and 8x8 for titles and the message slot. Colours by role (`nv_colh`,
 `nv_colc`, `nv_colp`): labels cyan, values white, the title black on cyan,
 the chosen option black on white, a risk in magenta (CGA) or orange.
 
-**Large portraits** are DOUBLED from the small faces for now. The asset
-format and the draw path let a purpose-drawn one replace a doubled one
-per pilot with no engine change: the ART's header has a `RRA_LARGE`
-directory, 6 words by [adapter][side], 0 absent (13.5); `nv_face` asks for
-"the large portrait of side n", draws a present one 1:1 and doubles the
-small one otherwise, and never knows which it got.
+**Large portraits** are DOUBLED from the small faces. Until `RR_ABI` 101
+the ART's header had a `RRA_LARGE` directory, 6 words by [adapter][side],
+for a purpose-drawn one, and none was ever drawn; with the pilot store
+(21.8) `nv_face` reads the store's small portrait by pilot id and doubles
+it, and `RRA_LARGE` is retired (0). A large portrait now would be a second
+directory in the store, by id.
 
 **How a pixel is written** (PERFORMANCE rule 2): a line of text is built
 as a 1-bit mask in NAV's bss and put opaque, its blank cells with it - a
@@ -16159,7 +16167,8 @@ KESTREL's). The ladder turns the slot into a class from:
 - one bit of the seed: two candidates a cell, the second when bit 6 of the
   generator's low byte, as decision 3 left it, is set.
 
-PARLEY (20.8) reads bit 7 of the same byte. There is no fresh draw, so
+PARLEY (20.8) reads bit 7 of the same byte, and the PILOT (21.2) bit 5
+(`RR_SIMVER` 43), so hull, pilot and parley are three independent bits. There is no fresh draw, so
 every interception's three draws stand and a replay holds the pick.
 Faction 0, a faction past the table and a slot past 2 keep the row's ship.
 NAV's table is faction 1..6 x band x slot x pick, **108 bytes**, and the
@@ -18259,6 +18268,8 @@ exists for the station's stock - no second table.
 **Since `RR_ABI` 98 (21.3)**: the talk is the PILOT's faction's parley
 (`PAR<f>`, topic PARLEY); `PIRATE` is SCALLYWAGS' `PARSCW`, its choices
 as below.
+**Since `RR_ABI` 101 (`RR_SIMVER` 43, 21.3)**: `PARLEY` is every faction's
+fighter and raider rows, not the pirates' alone.
 
 **The rule** (normative `rrnav.parley`): an interception whose spawn is in
 `PARLEY` - a table of ship rows by faction - PARLEYS SOMETIMES (the owner:
@@ -18271,7 +18282,7 @@ used only its high byte (an LCG mod 2^16's low byte is a sequence of its
 own), so a replay holds the choice. Flat by tier for now; the odds are one
 number in the one table. *No existing recording's ticks moved* (none
 crossed a pirate interception), so `RR_SIMVER` stays 38;
-`pjump-parley-s13` and `pjump-fight-s8` (`rrnav.parley_jump`) are a
+`pjump-parley-s13` and `pjump-fight-s7` (`rrnav.parley_jump`) are a
 recording each way, `t_regulus_navmod` holds the guest's spawn record each
 way, and both carry a red arm (the chance forced the other way). **The simulation**
 (`rrsim.take_spawn`, `decide`): a parley spawn's AI is **`AI_HOLD`** (6)
@@ -18416,12 +18427,12 @@ adapters - the demand by tier, the greyed choices equal to `rrtalk.page`,
 PAY's credits less V0 and the raider gone (`leave`), NO DEAL's engage and
 one fight counted.
 
-## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 98, `RR_SIMVER` 41, `GENVER` 3, `GALVER` 2)
+## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2)
 
 The design is `docs/plans/REGULUS-FACTIONS-PLAN.md` (waves F0-F6), approved
 by the owner on 2026-12-08: *"The factions sound great; good style! Klang
-is fine."* This section is the contract for what is BUILT (21.1-21.4, 21.6,
-21.7) and what is PREPARED but not built (21.5, 21.8). Comedy lives in the
+is fine."* This section is the contract for what is BUILT (21.1-21.4, 21.6-21.8) and what is
+PREPARED but not built (21.5). Comedy lives in the
 factions' WORDS (the talks, the lines, the re-hails); the mechanics are
 plain.
 
@@ -18457,7 +18468,7 @@ table (2 allied .. -2 war); nothing reads it yet (standing, 21.5).
 models. Every galaxy and every generated system moved: the recordings were
 remade (`RR_SIMVER` 41).
 
-### 21.2 The pilots (`RR_SIMVER` 41)
+### 21.2 The pilots (`RR_SIMVER` 43)
 
 Eighteen, ids by `rrfac.PILOTS` - 1..12 the ENEMY pilots, two a faction;
 13..18 the PLAYER's (VANCE and the five NEW RUN cards):
@@ -18478,26 +18489,31 @@ Eighteen, ids by `rrfac.PILOTS` - 1..12 the ENEMY pilots, two a faction;
 RUN card and its QUIVER, and its index (card 1), so a save's `bg_unlocked`
 bits keep naming the same cards. The cards' stories are the plan's 4.
 
-**THE PICK** (normative `rrnav.pilot_for(faction, ship)` = `rrfac.pilot_for`):
-an interceptor's pilot is its encounter row's FACTION's, the row's SHIP's
-low bit choosing which of the two (fighters and raiders the first, gunships
-the second); NOBODY, or a faction past the table, flies SCALLYWAGS'. No
-draw: the pick is what the row says, so the stream of draws is unchanged
-and only the spawn record's byte 10 moves. NAV's `nv_icpt` reads it from
+**THE PICK** (normative `rrnav.pilot_for(faction, seed)` = `rrfac.pilot_for`;
+`RR_SIMVER` 43): an interceptor's pilot is its encounter row's FACTION's,
+**bit 5 of the generator's word as the interception's decision 3 (where)
+left it** (`rrfac.PICK_BIT`) choosing which of the two; NOBODY, or a
+faction past the table, flies SCALLYWAGS'. No draw: the bit is the
+recorded seed's, as the parley's odds are its bit 7 (20.8) and the
+ladder's HULL its bit 6 (19.9.4), so the three are independent and a
+replay holds them. (Built as bit 6, before the ladders landed on the same
+bit: pilot and hull would have come in fixed pairs - a faction's first
+pilot always in its first hull - so the pilot moved to bit 5;
+`t_regulus_pilots` holds all four pairs in every two-hull cell.) Until 41 the row's SHIP's low bit
+chose - fighters and raiders the first, gunships the second - and a
+faction with no gunship row never met its second pilot; now every row of
+every faction meets both, about half each. NAV's `nv_icpt` reads it from
 `nv_pilots` (14 bytes, generated: `NV_PILOTS`, out of the module's own
-segment - DS is STATE there). The interception's hail line names the pilot
+segment - DS is STATE there), the seed's byte tested for 20h. The interception's hail line names the pilot
 (`nv_pnames`, `NV_PNAMES`: the eighteen names, where `'KRAG'` stood).
 `rrsim.PILOT_NAMES` is the table's; a Skirmish still flies KRAG.
 
 **THE PORTRAITS**: sixteen new `.face` files beside KRAG's and VANCE's,
-written by `tools/rrfacegen.py` (21.6). **What the cockpit shows is
-unchanged by this wave**: the ART still packs VANCE (own) and KRAG (target)
-and `vid_ptsel` maps every id to the target side, so every enemy wears
-KRAG's face in the well and speaks KRAG's pools. The PILOT STORE that puts
-each pilot's own face and lines in the well is 21.8 - designed and sized,
-not built.
+written by `tools/rrfacegen.py` (21.6). **Since `RR_ABI` 101 each pilot
+wears its own face and speaks its own lines** in the cockpit's wells, NAV's
+hail box and STN's conversation box: THE PILOT STORE, 21.8.
 
-### 21.3 The talks by faction (`RR_ABI` 98)
+### 21.3 The talks by faction (`RR_ABI` 98; every faction parleys, `RR_ABI` 101)
 
 The station's hail and the parley are FACTION talks
 (`apps/regulus/art/talks/hails.txt`, `parley.txt`; the words the plan's
@@ -18524,10 +18540,15 @@ stations talk as SCALLYWAGS (`rrfac.talk_tables`).
 
 **A parley** (`PAR<f>`): SCR's `nv_tkpir` opens
 `rrtk_fpar[rrtk_pfac[pilot]]` - the PILOT's faction's parley, so a Klang
-never asks for credits. Which interceptions parley at all is still
-`rrnav.PARLEY` (SCALLYWAGS' fighter and raider rows, about half: 20.8); the
-other factions' parleys are written and reachable the day their rows join
-it. THE KLANG's parley is feast-or-duel in WORDS (its choices are the ops
+never asks for credits. Which interceptions parley at all is
+`rrnav.PARLEY` - **since `RR_ABI` 101 (`RR_SIMVER` 43) every faction's
+fighter and raider rows** (1..6, rows 0 and 2; about half of them, the
+seed's bit 7: 20.8), each to its own `PAR<f>`. Every parley's choices are
+ops the guest has (`ifcr`, `takecr`, `ifcargo`, `takecargo`, `leave`,
+`fight`), so nothing new was needed to reach them. NAV's `nv_icpt` tests a
+RUN of factions sharing their rows (`NV_PARFAC0`..`NV_PARFAC1`,
+`NV_PARROWS`; `rrnav.py emit` asserts the table has that shape) rather than
+one. THE KLANG's parley is feast-or-duel in WORDS (its choices are the ops
 that exist: `fight`, `leave`); a feast that heals or a duel with stakes
 needs ops that do not exist yet.
 
@@ -18614,21 +18635,98 @@ segment of store (the offsets become segment:offset, `RRI_TOK` a word).
 The topic WINDOW stays the per-topic bound, so a topic is split by subject
 before it reaches 8,704 (as HAILS and PARLEY were).
 
-### 21.8 The PILOT STORE - designed, sized, not built
+### 21.8 The PILOT STORE (`RR_ABI` 101)
 
-What puts each pilot's own face and lines in the cockpit (13.5.2's *"art
-route"*, the plan's 6.3): a part per ADAPTER of 18 portraits (RFA assets)
-and their line sets, read whole at the first door into an `OP_ZERO` row of
-the launch claim for the run (no disk read in play); VID copies the OWN and
-the TARGET pilot's asset and pools into the ART's two sides in TABLES at
-the mode set and when a new pilot arrives (13.5.2's one event).
-**Measured** (rrface's assets, all 18): **14,088 bytes VGA, 6,391 CGA,
-9,338 Hercules** (the plan estimated 15,120 / 6,624 / 10,480). Not built in
-this wave: the part, the row, the copy in three VIDs and the per-pilot
-pools are a change to the spine, VID and rrface's ART layout that was not
-started rather than half done.
+What puts each pilot's own face and lines on the screen (13.5.2's *"art
+route"*, the plan's 6.3). Built as designed in its essentials, with one
+change of shape: the portraits are not COPIED into the ART's sides - the
+store stays where it lands and everything that draws a portrait points
+into it by id.
+
+**THE STORE** (`tools/rrface.py --store`, one file per adapter,
+`build/rrgen/rrfst<k>.bin`): `'RRF', 1`, a word of its bytes, a byte the
+adapter (0 Hercules, 1 CGA, 2 mode 0Dh), a byte the ids (`RRPL_N` + 1 =
+19), then a DIRECTORY of 19 words - an RFA (13.5's portrait asset) by
+pilot id, as an ABSOLUTE TABLES offset - then the 18 assets. Id 0, nobody,
+points at the ART's BLANK PORTRAIT for that adapter (`RRA_BLANKP`), so
+"nobody" is an entry like any other. Bytes: **9,769 Hercules, 6,560 CGA,
+14,862 mode 0Dh** (the assets alone 9,338 / 6,391 / 14,088, as measured
+before; the plan estimated 10,480 / 6,624 / 15,120).
+
+**WHERE IT LIVES**: TABLES past the ART and the glyphs, at `RRF_OFF` =
+`RR_TABLES_KB` x 1024 = 8192. The carve's TABLES row is `RR_TABLES_KB +
+RR_PSTORE_KB` - the second number GENERATED (`rrpstore.inc`, the largest
+adapter's store rounded up to a KB: **15**), so TABLES is 23KB and the
+launch claim grows by 15KB, whatever the adapter. No disk read in play: the
+three stores are members of the DATA GROUP (7.6, kind `'F'`, `rrgroup.py`),
+destination TABLES at `RRF_OFF`, and a member's ID is the VID module its
+adapter loads (`RRM_VID` Hercules, `RRM_VIDC` CGA, `RRM_VP` mode 0Dh); the
+spine's group decoder EXPANDS ONLY THE ONE whose id is `[rr_vid]` and skips
+the other two (eight bytes of the spine). `rrbudget` holds the offset to
+`RRF_OFF`, the store to `RR_PSTORE_KB` and to 64KB.
+
+**THE VOICES** (the ART, `RR_ABI` 101): the portraits left the ART - its
+`RRA_DIR` and `RRA_LARGE` are retired (0) - and the comm pools are BY
+VOICE: `RRA_VOICE` (offset 46; the header is 48 bytes) is an index of 20
+words, a voice per pilot id 0..18 and the ship's COMPUTER's last
+(`RRA_VCOMP`, 38); a voice is 12 words, a pool pointer per trigger in
+`rrface.TRIGGERS`' order; id 0's every cell is the empty pool. A comm
+candidate (13.5's table) now names a trigger CELL (`2 x` its index), not a
+pool, so the table is one for every pilot. `comms.txt` has a `voice` per
+pilot - eighteen, the factions plan's lines, VANCE the old player set -
+and COMPUTER. The ART: **7,413 bytes** (7,009 before), under the glyphs at
+7,680.
+
+**WHO DRAWS FROM IT**: VID's `vid_psel` (AL a pilot id, DI the side x 2)
+sets the side's asset (`vid_ast`) from the store's directory and its voice
+(`vid_vdir`, three words: own, target, COMPUTER) from the index - an id
+past `RRPL_N` reads as KRAG's. `vid_ptsel` is it for the target side, on
+every pilot change (13.5.2's one event); `vid_pinit`, at the mode set, for
+the OWN side: a run's card (`RRPL_VANCE + RRRN_BG`; NEW RUN's pending card
+`RRST_NPIL` while its NEW is pending and not a CONTINUE's), else VANCE.
+`vid_comm` takes the speaker's voice and the candidate's cell. NAV's hail
+box (`nv_face`) and STN's conversation box (`st_pbox`) read the store by id
+too: side 1 the target's pilot (NAV `RRSX_TPILOT`; STN the talk's speaker
+id when the speaker is a pilot), KRAG when there is none; side 0 the own,
+as VID's. A STATION speaker's node with a portrait box shows KRAG's face on
+side 1, as it did before (the ART's target side was KRAG's); a station's
+hail nodes draw the dockmaster's placeholder box instead. Every reader
+checks the store's mark first (`RRF_OFF`'s `'RR'`), so a failed group read
+leaves the wells blank and the boxes their placeholder, as 13.5's failed
+ART read does.
+
+**One known limit**: VID reads the own pilot at its INIT, so a card that
+changes during play (nothing does yet) would show at the next door.
 
 ### 21.9 As built: bytes and checks
+
+**`RR_ABI` 101, `RR_SIMVER` 43 (the pilot store, the pick by seed, the
+parley for all)**: `REGULUS.O88` 218,119 -> **238,151 bytes** (+20,032: the
+three stores packed 6,669 + 4,536 + 8,208, the ART +404 unpacked); the
+360KB disk 217 -> 236 of 354 clusters. Images: VIDH 9,491 -> 9,580, VIDC
+8,970 -> 9,059, VP 9,428 -> 9,517 (+89 each, and +6 of bss, `vid_vdir`:
+`vid_psel`, the own pilot's choice, the voice's cell; slot V's idle 250 ->
+155 bytes on VIDH); NAV 22,037 -> 22,046 (+9, the parley's range, the
+seed's bit); SCR 20,576 -> 20,610 (+34, `nv_face` by id); STN 36,311 ->
+36,349 (+38, `st_pbox` by id); the spine 12,243 -> 12,260 (+17, the
+group's `'F'` skip). TABLES 8 -> 23KB; the launch claim 347 -> 362KB of
+454 (headroom 107 -> 92KB); the data group 25,609 -> 45,516 bytes, still
+one read (18,997 to a second). Checks: `rrface --selfcheck` (every pilot's
+every frame decoding out of TABLES as the door leaves it, per adapter; 215
+lines in 19 voices), `t_regulus_pilots` (new: the `'F'` members against
+the VIDs, every voice covering its side's triggers, the pick reaching both
+of every faction's pilots, the parley every faction's - five red arms),
+`t_regulus_budget` (TABLES' row with the store's KB), the recordings
+remade (`pjump-fight-s8` is now `pjump-fight-s7`: with every faction's
+fighters parleying, the first fighting seed moved). The figures above are
+against the factions' tree, as built (as 99/42). **Merged onto the faction
+ships** (their `RR_ABI` 99, `RR_SIMVER` 42; this work renumbered 101/43,
+100 reserved): `REGULUS.O88` 244,679 bytes, the 360KB disk 242 of 354
+clusters, the launch claim 378KB of 454 (headroom 76KB), slot V's idle on
+VIDH 78 bytes; the pilot pick moved from bit 6 to bit 5 so that it does
+not follow the ladder's hull (21.2).
+
+**Before (`RR_ABI` 98):**
 
 `REGULUS.O88` 214,471 bytes (209,431 before: +5,040 - the two topics'
 words and the tables, the names, the code). The topic store 13,584 bytes
