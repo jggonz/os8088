@@ -184,7 +184,7 @@ def one(ad, SH):
         wk = Walk(m, p, ad, fnt, st, ad + "-A")
         wk.look("00 SHIPS")
         leave = wk.keys("down", "enter", "up", "tab", "right", "enter", "left", "enter",
-                        "up", "right", "enter", "down", "enter", "esc", "left", "enter",
+                        "up", "right", "enter", "down", "enter", "esc", "up", "enter",
                         "esc", "esc")
         check(leave == "title", "%s A: Esc on the hub leaves for the title" % ad)
         p.wait_ticks(12)
