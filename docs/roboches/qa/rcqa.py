@@ -64,6 +64,14 @@ class RC:
             self.m.advance(frames=frames)
         raise SystemExit("rcqa: timed out waiting on guest state")
 
+    def settled(self, name, want):
+        """Wait for a setting to reach `want`, then for the UI to go idle.
+        ui.still alone can return before the click is even delivered, and a
+        read then pauses the guest mid-repaint (board done, panel not)."""
+        self.run_until(lambda: self.rd(name) == want)
+        self.m.run()
+        self.ui.still()
+
     def key(self, name):
         self.m.run()                    # a pkg_read leaves the guest paused
         self.ui.press(name)
@@ -169,23 +177,19 @@ def main():
         x, y = button_xy(rc, 4)
         ui.m.run()
         ui.mo.click(x, y)
-        ui.still()
-        if rc.rd("rc_invert") != 1:
-            raise SystemExit("rcqa: the INV button did not invert")
+        rc.settled("rc_invert", 1)
         rc.shot("inverted")
         ui.m.run()
         ui.mo.click(x, y)
-        ui.still()
+        rc.settled("rc_invert", 0)
 
         # full screen via F, then back with Esc
         rc.key("KeyF")
-        ui.still()
+        rc.settled("rc_fs", 1)
         rc.shot("fullscreen")
-        if rc.rd("rc_fs") != 1:
-            raise SystemExit("rcqa: F did not enter full screen")
         rc.key("Escape")
-        ui.m.run()
-        ui.still()
+        rc.settled("rc_fs", 0)
+        rc.shot("windowed")
     print("rcqa: %s OK" % tag)
 
 
