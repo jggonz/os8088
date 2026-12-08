@@ -403,7 +403,7 @@ def emit_topics(outdir):
     L += ["RRK_O_%s equ %d" % (k, i) for i, k in enumerate(TOPIC_OUTCOMES)]
     import rrtalk                                        # THE CONVERSATIONS'
     L += rrtalk.emit_inc()                               # (REGULUS-SPEC 20)
-    open(os.path.join(outdir, "rrtalk.inc"), "w").write("\n".join(rrtalk.emit_data()) + "\n")
+    open(os.path.join(outdir, "rrtalkd.inc"), "w").write("\n".join(rrtalk.emit_data()) + "\n")
     L.append("RRK_NRL equ %d" % NR_LINES)
     open(os.path.join(outdir, "rrtopic.inc"), "w").write("\n".join(L) + "\n")
     return sizes

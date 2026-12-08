@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 82          ; the spine refuses a module built with another
+RR_ABI          equ 85          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -275,6 +275,12 @@ RR_ABI          equ 82          ; the spine refuses a module built with another
                                 ; 19.18.9): RRV_V_HELD in the HOLD and STATION
                                 ; rows, STN writing the player's RRSI / RRSX
                                 ; cells from the ship record (st_hud)
+                                ; (83, 84 other waves') 85: CONVERSATIONS
+                                ; (REGULUS-SPEC 20): STATE's talk block
+                                ; RRST_TALK, RRST_PGREQ 2 a talk, the RUN
+                                ; block's talk flags RRRN_TFLAGS, the STORY
+                                ; topic's NODE entries; the link's RRSL_TALK
+                                ; and EVT_TALK (RR_SIMVER 37)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1663,7 +1669,8 @@ RRST_FIGHTS     equ 1038        ; dw fights begun since INIT: SPAWNS - a
 RRST_RESTART    equ 1040        ; db ticks until a finished fight restarts
 RRST_PGREQ      equ 1044        ; db STN's PAGES asked (RR_ABI 76, 19.13.1):
                                 ;   1 the tutorial - SCR's H writes it, STN's
-                                ;   next open takes it (0). In STATE, not the
+                                ;   next open takes it (0); 2 a TALK, the talk
+                                ;   block RRST_TALK (RR_ABI 85). In STATE, not the
                                 ;   link: a Skirmish's first H is a door, and
                                 ;   the link (SCENE) does not outlive one
 RRST_NPIL       equ 1045        ; db NEW RUN's PILOT (RR_ABI 78, 18.22): SHL
@@ -1671,6 +1678,22 @@ RRST_NPIL       equ 1045        ; db NEW RUN's PILOT (RR_ABI 78, 18.22): SHL
                                 ;   it (sh_nrun3). In STATE, not SHL's bss: a
                                 ;   return door between the two (the composer
                                 ;   wanted with STN in M4) INITs SHL again
+RRST_TALK       equ 1046        ; 8: THE TALK BLOCK (RR_ABI 85, REGULUS-SPEC
+                                ;   20.6) - a talk asked with RRST_PGREQ 2 (in
+                                ;   STATE: it outlives a door), and how it ended
+RRTB_NODE       equ 0           ;   db the node to open (RRTK_<talk>)
+RRTB_SPK        equ 1           ;   db the speaker: RRTS_*
+RRTB_SID        equ 2           ;   db its id: a station's POI, a pilot
+RRTB_OUT        equ 3           ;   db its end (STN writes it): RRTO_* below
+RRTB_V0         equ 4           ;   dw V0 ({0}, $0)
+RRTB_V1         equ 6           ;   dw V1
+RRTS_NONE       equ 0
+RRTS_STN        equ 1
+RRTS_PILOT      equ 2
+RRTE_NONE       equ 0           ; RRTB_OUT: ended with no outcome (END, Esc)
+RRTE_DOCK       equ 1
+RRTE_FIGHT      equ 2
+RRTE_LEAVE      equ 3
 RRST_SETUPS     equ 1042        ; dw flights SET UP since INIT (fl_setup, any
                                 ;   kind: RR_ABI 43) - NAV's segment epoch
                                 ;   (RRLN_SETUPS); RRST_FIGHTS was it before
@@ -1769,6 +1792,10 @@ RRRN_HOLD       equ 72          ; 64: 32 cells x (db item, db count)
 RRRN_PERKS      equ 136         ; 4 (reserved, 0)
 RRRN_LOOT       equ 140         ; 64: 16 x (db node, item, count, flags)
 RRRN_HOOKS      equ 204         ; 32
+RRRN_TFLAGS     equ 220         ; dw THE TALK FLAGS (RR_ABI 85, REGULUS-SPEC
+                                ;   20.5): bytes 16-17 of run_hooks (the fuel
+                                ;   wave's run_stns takes 204-227's first 24),
+                                ;   saved with the run; a talk's set/clear
 RRRN_ARMOURY    equ 236         ; 24: 8 x (db weapon or part id, db db its two
                                 ; upgrades) - an UPGRADED INSTANCE in the hold,
                                 ; items 240..247 (REGULUS-SPEC 12.7.5, A4)

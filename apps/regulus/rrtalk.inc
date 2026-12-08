@@ -1,0 +1,1056 @@
+; =============================================================================
+; os8088 - apps/regulus/rrtalk.inc - THE CONVERSATION ENGINE (REGULUS-SPEC 20):
+; a talk's NODES out of the STORY topic (tools/rrtalk.py compiles them from
+; apps/regulus/art/talks/*.txt), a page each in the cockpit's view - the
+; speaker's box, the name row, the text TYPED OUT at RRTK_RATE characters a
+; simulation tick, then one to four CHOICES whose OPS are conditions (a
+; failing one greys the choice, with its reason) then actions. Included by
+; rrstn.asm: STN's pages' third kind (PGK_TALK), beside the tutorial.
+; tools/rrtalk.py's page() and play() are NORMATIVE: the rows, the typing's
+; order and every op's meaning.
+;
+; THE RULE (20.4): an opening puts every row whole as paper (st_pgo); a step
+; to the next node puts each row over the cells it held (st_plen: a row's
+; END cell) as paper, the box when its side changes; the typing then puts
+; only the cells newly shown, a run a frame on each line it reaches; the
+; choices once when the text is out, and two rows when the arrows move.
+; =============================================================================
+
+ST_TLN      equ 24              ; a node's text lines at most (Hercules' rows)
+
+; st_tbg - the run's BACKSTORY talk: its node (rrtk_bgtalk by the run's
+; background), nobody's name. Keeps AX
+st_tbg:
+    push ax
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [es:RRST_RUN + RRRN_BG]
+    cmp bl, RRTK_NBG
+    jb .b
+    xor bl, bl
+.b:
+    xor bh, bh
+    mov al, [rrtk_bgtalk + bx]
+    mov [st_tnode], al
+    mov word [st_tspk], 0       ; (and st_tsid)
+    mov word [st_tv0], 0
+    mov word [st_tv1], 0
+    pop ax
+    ret
+
+; st_tstate - a talk asked in STATE (RRST_PGREQ 2): its node, speaker and
+; values out of the talk block. Keeps AX
+st_tstate:
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [es:RRST_TALK + RRTB_NODE]
+    mov [st_tnode], bl
+    mov bx, [es:RRST_TALK + RRTB_SPK]
+    mov [st_tspk], bx
+    mov bx, [es:RRST_TALK + RRTB_V0]
+    mov [st_tv0], bx
+    mov bx, [es:RRST_TALK + RRTB_V1]
+    mov [st_tv1], bx
+    mov byte [es:RRST_TALK + RRTB_OUT], RRTE_NONE
+    ret
+
+; st_topen - the talk's first node (st_pgo's, every row as paper): the
+; speaker's NAME and the services (a station: its record, st_srec), then
+; the node drawn
+st_topen:
+    mov byte [st_tname], 0
+    mov al, [st_svc]
+    mov [st_tsvn], al
+    mov al, [st_tspk]
+    cmp al, RRTS_STN
+    jne .p
+    mov es, [rr_ctx + RRC_SCENE] ; A STATION: its record, from its POI
+    mov al, [st_tsid]
+    inc ax
+    mov [es:RRSL + RRSL_STN], al
+    mov byte [st_scr], 1
+    call st_srec
+    mov byte [st_scr], ST_PAGES
+    mov al, [st_svc]
+    mov [st_tsvn], al
+    mov si, st_sname + 1
+    jmp short .cp
+.p:
+    cmp al, RRTS_PILOT          ; A PILOT: rrtk_pnames by id (past the
+    jne .d                      ; table: the first)
+    mov si, rrtk_pnames
+    mov cl, [st_tsid]
+    dec cl
+    cmp cl, RRTK_NPIL
+    jb .n
+    xor cl, cl
+.n:
+    or cl, cl
+    jz .cp
+.z:
+    lodsb
+    or al, al
+    jnz .z
+    dec cl
+    jnz .z
+.cp:
+    push ds
+    pop es
+    mov di, st_tname
+    mov cx, 9
+    cld
+.c:
+    lodsb
+    stosb
+    or al, al
+    loopnz .c
+    mov byte [st_tname + 8], 0
+.d:
+;   (falls into st_tdraw)
+
+; st_tdraw - THE NODE [st_tnode]: found in the window's STORY topic, its
+; lines listed, its rows put over what they held, the box, the foot; the
+; typing from nothing. A node not found ends the talk
+st_tdraw:
+    mov ax, 0101h               ; (the form: Hercules the wide lines)
+    cmp word [G(RRG_SH)], 300
+    jb .w
+    mov ax, 0202h
+.w:
+    mov [st_pwide], ah
+    xor ah, ah
+    mov [st_pind], ax
+    mov al, RRK_STORY
+    xor dl, dl
+    RR_SVC RRSV_TOPIC
+    jc .gone
+    mov es, [rr_ctx + RRC_MODELS] ; THE ENTRY: (kind 1, id the node)
+    mov si, RRK_WIN + RRK_HEAD
+    mov cl, [es:RRK_WIN + 6]
+    xor ch, ch
+    mov al, [st_tnode]
+    jcxz .gone
+.f:
+    cmp byte [es:si], 1
+    jne .fn
+    cmp [es:si + 1], al
+    je .got
+.fn:
+    add si, 4
+    loop .f
+.gone:
+    xor al, al                  ; (no words: the talk ends, nothing done)
+    jmp st_tfin
+.got:
+    mov si, [es:si + 2]
+    add si, RRK_WIN
+    mov al, [es:si]             ; THE BOX: 0FFh none, a portrait (3) on its
+    xor ah, ah                  ; side, else the placeholder at the right
+    cmp al, RRTK_PNONE
+    je .bx
+    mov ah, 3
+    cmp al, 3
+    jne .bx
+    mov ah, [es:si + 1]
+    and ah, 1
+    or ah, 4
+.bx:
+    mov [st_pnew], ah
+    mov ax, [st_pind]           ; THE COLUMN: past a box on the left (the
+    cmp byte [st_pnew], 4       ; indent, the box, the indent), else the
+    jne .x0                     ; indent
+    shl ax, 1
+    add ax, ST_PBW0
+    cmp byte [st_pwide], 2
+    jb .x0
+    add ax, ST_PBW1 - ST_PBW0
+.x0:
+    mov [st_tx0], ax
+    add si, 2
+    mov [st_tttl], si           ; the TITLE...
+    call .z
+    call .z                     ; ...past it and the sub
+    mov cl, [es:si]             ; THE LINES: row, length (0FFh a service's
+    inc si                      ; line: the pointer its name), the text
+    mov byte [st_tnl], 0
+    mov di, st_tlin
+    mov bx, 2                   ; (the first text row; BH: no blank before
+                                ; the first paragraph)
+.para:
+    or cl, cl
+    jz .ch
+    dec cl
+    add bl, bh
+    mov bh, 1
+    push cx
+    cmp word [es:si], RRTK_SVC  ; (04h and its NUL: a little-endian word)
+    jne .txt
+    mov dx, si                  ; THE SERVICES: a line a service offered
+    mov si, rrtk_svcs
+    mov ah, 1
+.sv:
+    test [st_tsvn], ah
+    jnz .s1
+    call .add
+    mov [di - 2], si
+    mov byte [di - 3], 0FFh
+.s1:
+    push ax
+.s2:
+    lodsb                       ; (DS: past this name)
+    or al, al
+    jnz .s2
+    pop ax
+    shl ah, 1
+    cmp ah, 64
+    jb .sv
+    mov si, dx
+    add si, 2
+    call .skl
+    call .skl
+    pop cx
+    jmp short .para
+.txt:
+    mov dx, si                  ; DX = the text
+    call .z
+    cmp byte [st_pwide], 2      ; the narrow list, or the wide one
+    jb .l0
+    call .skl
+.l0:
+    mov ch, [es:si]
+    inc si
+.ln:
+    or ch, ch
+    jz .le
+    dec ch
+    call .add
+    mov al, [es:si]
+    mov [di - 3], al
+    mov [di - 2], dx
+    inc si
+    xor ah, ah
+    add dx, ax
+    push bx
+    mov bx, dx
+    cmp byte [es:bx], ' '
+    pop bx
+    jne .ln
+    inc dx
+    jmp short .ln
+.le:
+    cmp byte [st_pwide], 2
+    jae .lx
+    call .skl                   ; (narrow: past the wide list too)
+.lx:
+    pop cx
+    jmp .para
+.ch:
+    inc bl                      ; THE CHOICES: a blank row, then a row each
+    mov [st_tcrow], bl
+    mov al, [es:si]
+    mov [st_tnch], al
+    inc si
+    mov [st_tch0], si
+    mov byte [st_tgrey], 0      ; the greyed: a choice whose condition fails
+    xor cx, cx
+.gr:
+    mov al, [st_tnch]
+    and al, 7
+    cmp cl, al
+    jae .rows
+    push cx
+    mov al, cl
+    call st_tchp
+    call st_tpast
+    call st_tconds
+    pop cx
+    jnc .g1
+    mov al, 1
+    shl al, cl
+    or [st_tgrey], al
+.g1:
+    inc cx
+    jmp short .gr
+.add:                           ; a line at row BL: DI -> its 4 bytes
+    cmp byte [st_tnl], ST_TLN
+    jae .a1
+    inc byte [st_tnl]
+    mov [di], bl
+    add di, 4
+.a1:
+    inc bl
+    ret
+.z:                             ; ES:SI past a NUL-ended string
+    inc si
+    cmp byte [es:si - 1], 0
+    jne .z
+    ret
+.skl:                           ; ES:SI past a line list
+    mov al, [es:si]
+    xor ah, ah
+    add si, ax
+    inc si
+    ret
+.rows:
+    mov word [st_t3], 0         ; THE ROWS: each put over what it held
+.row:
+    mov bx, [st_t3]
+    cmp bx, [st_prows]
+    jb .r0
+    jmp .box
+.r0:
+    mov cx, [st_pcells]
+    mov al, AT_VAL
+    call st_tclr
+    or bx, bx
+    jnz .r1
+    mov es, [rr_ctx + RRC_MODELS] ; row 0: THE TITLE (AT_LAB), the
+    mov si, [st_tttl]           ; speaker's name for RRTK_NAME
+    mov di, 1
+    mov cx, [st_pcells]
+    mov al, AT_LAB
+    call st_texp
+    mov ax, di
+    mov bx, [st_t3]
+    mov cl, [st_plen + bx]
+    mov [st_plen + bx], al
+    xor ch, ch
+    cmp cx, ax
+    jae .t1
+    mov cx, ax
+.t1:
+    xor ax, ax
+    jmp .put
+.r1:
+    mov al, [st_pnew]           ; THE BAND (rows 2 .. 2 + the box's), when
+    cmp al, [st_pside]          ; the side changed: paper round the box
+    je .same
+    or al, al
+    jz .whole
+    mov dx, ST_PBH0 + 2
+    cmp byte [st_pwide], 2
+    jb .r4
+    mov dx, ST_PBH1 + 2
+.r4:
+    cmp bx, 2
+    jb .whole
+    cmp bx, dx
+    jae .whole
+    call st_pbcol               ; AX = its first cell, DX past its last
+    push dx
+    mov cx, ax
+    mov bx, [st_t3]
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    push bx
+    xor ax, ax
+    xor si, si
+    call st_tput                ; left of the box
+    pop bx
+    pop ax
+    mov cx, [st_pcells]
+    sub cx, ax
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    xor si, si
+    call st_tput                ; right of it
+    jmp short .nul
+.whole:                         ; (the side changed: from cell 0)
+    xor ax, ax
+    mov bx, [st_t3]
+    mov cl, [st_plen + bx]
+    xor ch, ch
+    jmp short .put
+.same:                          ; (the same side: the text column on)
+    mov ax, [st_tx0]
+    mov cl, [st_plen + bx]
+    xor ch, ch
+    sub cx, ax
+    jbe .nul
+.put:                           ; AX = the first cell, CX cells
+    jcxz .nul
+    mov bx, [st_t3]
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    xor si, si
+    call st_tput
+.nul:
+    mov bx, [st_t3]
+    or bx, bx
+    jz .nx
+    mov byte [st_plen + bx], 0
+.nx:
+    inc word [st_t3]
+    jmp .row
+.box:
+    mov al, [st_pnew]           ; THE BOX, when the side changed
+    cmp al, [st_pside]
+    je .foot
+    mov [st_pside], al
+    or al, al
+    jz .foot
+    call st_pbox
+.foot:
+    xor ax, ax                  ; THE TYPING from nothing
+    mov [st_tcl], al
+    mov [st_tcc], al
+    mov [st_tsel], al
+    mov [st_tdone], al
+    mov [st_tskip], al
+    mov [st_tsh], ax
+    mov ax, [st_tnow]
+    mov [st_tt0], ax
+;   (falls into st_tfoot)
+
+; st_tfoot - THE KEYS in the cockpit's foot strip: ENTER:ON ESC:SKIP for a
+; talk Esc ends, ARROWS ENTER ESC otherwise
+st_tfoot:
+    mov byte [st_twhy], 0
+    mov si, st_s_fpsk
+    test byte [st_tnch], RRTK_EEND
+    jnz .f
+    mov si, st_s_ftk
+.f:
+st_tfoot1:
+    push si
+    mov cx, 20
+    mov al, AT_VAL
+    call st_tclr
+    pop si
+    jmp st_foot1
+
+; st_texp - ES:SI a NUL-ended stored text (its tokens expanded) into st_tb
+; at cell DI, to CX at most, attribute AL -> DI past it, SI past the NUL.
+; DX = a byte count limit (0FFFFh: to the NUL)
+st_texp:
+    mov dx, 0FFFFh
+st_texpn:
+    mov [st_tattr], al
+.l:
+    or dx, dx
+    jz .x
+    dec dx
+    mov al, [es:si]
+    inc si
+    or al, al
+    jz .x
+    cmp al, RRTK_V1
+    ja .ch
+    push dx                     ; A TOKEN: its string, then on
+    push si
+    push es
+    push cx
+    call st_ttok
+    pop cx
+    mov al, [st_tattr]
+    call st_tat
+    pop es
+    pop si
+    pop dx
+    jmp short .l
+.ch:
+    cmp di, cx
+    jae .l
+    mov [st_tb + di], al
+    mov ah, [st_tattr]
+    mov [st_ta + di], ah
+    inc di
+    jmp short .l
+.x:
+    ret
+
+; st_ttok - AL = a token -> DS:SI its string: the speaker's name, or V0 /
+; V1 in decimal
+st_ttok:
+    mov si, st_tname
+    cmp al, RRTK_NAME
+    je .x
+    push di
+    mov bx, st_tv0
+    cmp al, RRTK_V0
+    je .v
+    mov bx, st_tv1
+.v:
+    mov ax, [bx]
+    call st_d16
+    pop di
+.x:
+    ret
+
+; st_tline - AL = a line of the node -> st_tb from cell 0 its cells (the
+; tokens expanded; a service's name), AX = how many, BX = its text row
+st_tline:
+    mov cx, [st_pcells]
+    push ax
+    mov al, AT_VAL
+    call st_tclr
+    pop ax
+    xor ah, ah
+    mov bx, ax
+    shl bx, 1
+    shl bx, 1
+    mov dl, [st_tlin + bx + 1]
+    mov si, [st_tlin + bx + 2]
+    mov bl, [st_tlin + bx]
+    push bx
+    xor di, di
+    mov cx, [st_pcells]
+    mov al, AT_VAL
+    cmp dl, 0FFh
+    jne .t
+    call st_tat                 ; (a service: DS:SI its name)
+    jmp short .r
+.t:
+    xor dh, dh
+    mov es, [rr_ctx + RRC_MODELS]
+    call st_texpn
+.r:
+    mov ax, di
+    pop bx
+    xor bh, bh
+    ret
+
+; st_ttype - THE TYPING, every frame of a talk (st_frame): the characters
+; due by now (RRTK_RATE a tick since the node was drawn; all of them after
+; Enter) put as runs of the cells newly shown, line by line; the choices
+; when the text is out
+st_ttype:
+    cmp byte [st_tdone], 0
+    jne .x
+    mov ax, 0FFFFh
+    cmp byte [st_tskip], 0
+    jne .tg
+    mov ax, [st_tnow]
+    sub ax, [st_tt0]
+%if RRTK_RATE > 1
+    mov cx, RRTK_RATE
+    mul cx
+%endif
+.tg:
+    mov [st_ttg], ax
+.l:
+    mov al, [st_tcl]
+    cmp al, [st_tnl]
+    jae .done
+    mov ax, [st_ttg]
+    cmp ax, [st_tsh]
+    jbe .x
+    mov al, [st_tcl]
+    call st_tline               ; AX = the line's cells, BX = its row
+    mov cl, [st_tcc]
+    xor ch, ch
+    sub ax, cx
+    jbe .nl
+    mov dx, [st_ttg]
+    sub dx, [st_tsh]
+    cmp ax, dx
+    jbe .k
+    mov ax, dx
+.k:
+    push bx                     ; THE RUN: cells tcc .. tcc + AX of the line,
+    push ax                     ; moved to the start of st_tb and put at the
+    push ds                     ; column + tcc
+    pop es
+    mov si, st_tb
+    add si, cx
+    mov di, st_tb
+    push cx
+    mov cx, ax
+    cld
+    rep movsb
+    pop cx
+    mov si, st_ta
+    add si, cx
+    mov di, st_ta
+    mov cx, ax
+    rep movsb
+    pop cx                      ; CX = the run's cells
+    pop bx
+    add [st_tsh], cx
+    mov al, [st_tcc]
+    xor ah, ah
+    add [st_tcc], cl
+    add ax, [st_tx0]
+    push bx
+    mov dl, al
+    add dl, cl
+    mov [st_plen + bx], dl      ; (the row's end on the card)
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    xor si, si
+    call st_tput
+    pop bx
+    jmp .l
+.nl:
+    inc byte [st_tcl]
+    mov byte [st_tcc], 0
+    jmp .l
+.done:
+    mov byte [st_tdone], 1      ; THE CHOICES, once
+    xor cx, cx
+.c:
+    mov al, [st_tnch]
+    and al, 7
+    cmp cl, al
+    jae .x
+    push cx
+    mov al, cl
+    call st_tch1
+    pop cx
+    inc cx
+    jmp short .c
+.x:
+    ret
+
+; st_tchp - AL = a choice -> ES:SI its LABEL (MODELS)
+st_tchp:
+    mov es, [rr_ctx + RRC_MODELS]
+    mov si, [st_tch0]
+    mov cl, al
+.l:
+    or cl, cl
+    jz .x
+    call .z                     ; past the label...
+    call st_tskops              ; ...its ops and its next
+    inc si
+    dec cl
+    jmp short .l
+.x:
+    ret
+.z:
+st_tpast:                       ; ES:SI past a NUL-ended string
+    inc si
+    cmp byte [es:si - 1], 0
+    jne st_tpast
+    ret
+
+; st_tskops - ES:SI at a choice's OPS -> SI at its 0 (the next follows)
+st_tskops:
+.l:
+    mov al, [es:si]
+    or al, al
+    jz .x
+    call st_topnd
+    jmp short .l
+.x:
+    inc si
+    ret
+
+; st_topnd - ES:SI at an op -> SI past it and its operands (rrtk_olen)
+st_topnd:
+    mov bl, [es:si]
+    inc si
+    cmp bl, RRTK_NOPS
+    ja .x
+    xor bh, bh
+    mov bl, [rrtk_olen + bx - 1]
+    add si, bx
+.x:
+    ret
+
+; st_tch1 - AL = a choice: its row put - '>' on the chosen one, the label
+; (AT_TTL chosen, AT_VAL else, A_GREY when its condition fails) - over what
+; the row held
+st_tch1:
+    push ax
+    mov cx, [st_pcells]
+    mov al, AT_VAL
+    call st_tclr
+    pop ax
+    push ax
+    mov ah, AT_VAL
+    cmp al, [st_tsel]
+    jne .s
+    mov byte [st_tb], '>'
+    mov ah, AT_TTL
+.s:
+    mov cl, al
+    mov al, 1
+    shl al, cl
+    test [st_tgrey], al
+    jz .g
+    or ah, A_GREY
+.g:
+    pop bx
+    push bx
+    push ax
+    mov al, bl
+    call st_tchp
+    pop ax
+    mov al, ah
+    mov di, 2
+    mov cx, [st_pcells]
+    call st_texp
+    pop bx                      ; the row: the first choice's + the choice
+    add bl, [st_tcrow]
+    xor bh, bh
+    mov ax, [st_tx0]
+    add ax, di                  ; (its end on the card)
+    mov cl, [st_plen + bx]
+    mov [st_plen + bx], al
+    xor ch, ch
+    sub cx, [st_tx0]
+    ja .c
+    xor cx, cx
+.c:
+    cmp cx, di
+    jae .p
+    mov cx, di
+.p:
+    mov ax, [st_tx0]
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    xor si, si
+    jmp st_tput
+
+; st_ktalk - AX = a key in a talk: Esc (the end, or the last choice),
+; Enter (the rest of the text, or the choice), Up and Down (the choice)
+st_ktalk:
+    cmp byte [st_twhy], 0       ; (a reason in the foot: the keys again)
+    je .k
+    push ax
+    call st_tfoot
+    pop ax
+.k:
+    cmp al, 27
+    jne .e
+    test byte [st_tnch], RRTK_EEND
+    jz .last
+    xor al, al
+    jmp st_tfin
+.last:
+    mov al, [st_tnch]
+    and al, 7
+    dec ax
+    jmp short st_ttake
+.e:
+    cmp al, 0Dh
+    jne .a
+    cmp byte [st_tdone], 0
+    jne .tk
+    mov byte [st_tskip], 1
+    jmp st_ttype
+.tk:
+    mov al, [st_tsel]
+    jmp short st_ttake
+.a:
+    cmp byte [st_tdone], 0
+    je .x
+    call st_arrow
+    mov ah, [st_tsel]
+    cmp al, 'u'
+    jne .d
+    or ah, ah
+    jz .x
+    dec ah
+    jmp short .mv
+.d:
+    cmp al, 'd'
+    jne .x
+    inc ah
+    mov al, [st_tnch]
+    and al, 7
+    cmp ah, al
+    jae .x
+.mv:
+    mov al, [st_tsel]           ; the old row and the new
+    mov [st_tsel], ah
+    call st_tch1
+    mov al, [st_tsel]
+    jmp st_tch1
+.x:
+    ret
+
+; st_ttake - AL = a choice TAKEN: its conditions (one failing: its REASON
+; in the foot, nothing done), its actions in order (one that ENDS: the talk
+; ends with its outcome), then its next node or END
+st_ttake:
+    call st_tchp
+    call st_tpast
+    call st_tconds
+    jnc .act
+    xor ah, ah                  ; THE REASON: rrtk_whys' AL'th
+    mov si, rrtk_whys
+.w:
+    or al, al
+    jz .wf
+.w1:
+    cmp byte [si], 0
+    je .w2
+    inc si
+    jmp short .w1
+.w2:
+    inc si
+    dec al
+    jmp short .w
+.wf:
+    call st_tfoot1
+    mov byte [st_twhy], 1
+    ret
+.act:
+    mov al, [es:si]             ; THE ACTIONS
+    or al, al
+    jz .nx
+    push si
+    call st_tact
+    pop si
+    jc st_tfin                  ; (AL the outcome)
+    mov es, [rr_ctx + RRC_MODELS]
+    call st_topnd
+    jmp short .act
+.nx:
+    mov al, [es:si + 1]         ; THE NEXT: END, or the node
+    cmp al, RRTK_END
+    je .end
+    mov [st_tnode], al
+    jmp st_tdraw
+.end:
+    xor al, al
+;   (falls into st_tfin)
+
+; st_tfin - THE TALK ENDS, AL = its outcome (RRTE_*): the talk block's
+; RRTB_OUT; DOCK the station screen (the station greeted), FIGHT and LEAVE
+; the simulation's EVT_TALK through the link (RRSL_TALK); then back where
+; the talk was opened (st_pend)
+st_tfin:
+    mov es, [rr_ctx + RRC_STATE]
+    mov [es:RRST_TALK + RRTB_OUT], al
+    cmp al, RRTE_DOCK
+    jne .ev
+    mov byte [st_pin], 0        ; THE DOCK: the station screen, from its
+    mov es, [rr_ctx + RRC_SCENE] ; POI (the talk's speaker)
+    mov al, [st_tsid]
+    inc ax
+    mov [es:RRSL + RRSL_STN], al
+    mov byte [es:RRSL + RRSL_HOLD], 2
+    call st_fback               ; (the foot strip the cockpit's again)
+    mov byte [st_gone], 1
+    mov al, RRMO_STATION
+    RR_SVC RRSV_MODEREQ
+    ret
+.ev:
+    jmp st_pend
+
+; st_tconds - ES:SI at a choice's OPS: its CONDITIONS tested -> CF=0 all
+; pass, SI at the first action (or the 0); CF=1 one fails, AL = its reason
+; (rrtk_whys' index)
+st_tconds:
+.l:
+    mov al, [es:si]
+    or al, al
+    jz .ok
+    cmp al, 20h
+    jae .ok
+    mov [st_top], al
+    mov bx, [es:si + 1]         ; (the operand, a word or a byte)
+    push si
+    call st_tcond
+    pop si
+    jc .f
+    call st_topnd
+    jmp short .l
+.f:
+    mov bl, [st_top]
+    xor bh, bh
+    mov al, [rrtk_why + bx - 1]
+    stc
+    ret
+.ok:
+    clc
+    ret
+
+; st_tcond - AL = a condition, BX = its operand (a word, or BL a byte) ->
+; CF=1 it fails. A reserved one passes (rrtalk.py --check refuses it)
+st_tcond:
+    mov es, [rr_ctx + RRC_STATE]
+    cmp al, RRTO_IFCR
+    jne .c2
+    call st_tval                ; credits >= v
+    cmp word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+    jne .ok
+    cmp [es:RRST_RUN + RRRN_CREDITS], ax
+    ret                         ; (CF: below)
+.c2:
+    cmp al, RRTO_IFCARGO
+    jne .c3
+    call st_tcargo
+    cmc
+    ret
+.c3:
+    cmp al, RRTO_IFFLAG
+    jne .c4
+    call st_tflag
+    jz .no
+    jmp short .ok
+.c4:
+    cmp al, RRTO_IFNOT
+    jne .c5
+    call st_tflag
+    jnz .no
+    jmp short .ok
+.c5:
+    cmp al, RRTO_IFSVC
+    jne .ok
+    test [st_tsvn], bl
+    jnz .no
+.ok:
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; st_tval - BX = an amount operand -> AX (V0, V1 for their codes)
+st_tval:
+    mov ax, bx
+    cmp ax, RRTK_VV0
+    jne .1
+    mov ax, [st_tv0]
+.1:
+    cmp ax, RRTK_VV1
+    jne .x
+    mov ax, [st_tv1]
+.x:
+    ret
+
+; st_tflag - BL = a flag -> ZF=1 clear, AX its bit, ES = STATE
+st_tflag:
+    mov es, [rr_ctx + RRC_STATE]
+    mov cl, bl
+    mov ax, 1
+    shl ax, cl
+    test [es:RRST_RUN + RRRN_TFLAGS], ax
+    ret
+
+; st_tcargo - CF=1 the hold holds something (a cell's item and count)
+st_tcargo:
+    mov es, [rr_ctx + RRC_STATE]
+    xor bx, bx
+.l:
+    cmp word [es:RRST_RUN + RRRN_HOLD + bx], 0
+    stc
+    jne .x
+    add bx, 2
+    cmp bx, 64
+    jb .l
+    clc
+.x:
+    ret
+
+; st_tact - ES:SI at an ACTION (MODELS) -> CF=1 it ENDS the talk, AL the
+; outcome; CF=0 done. Clobbers all but DS
+st_tact:
+    mov al, [es:si]
+    mov bx, [es:si + 1]
+    mov es, [rr_ctx + RRC_STATE]
+    cmp al, RRTO_TAKECR
+    jne .a2
+    call st_tval                ; credits - v, at 0 at least
+    sub [es:RRST_RUN + RRRN_CREDITS], ax
+    sbb word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+    jnc .ok0
+    mov word [es:RRST_RUN + RRRN_CREDITS], 0
+    mov word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+.ok0:
+    clc
+    ret
+.a2:
+    cmp al, RRTO_GIVECR
+    jne .a3
+    call st_tval                ; credits + v, at STN_CRMAX at most
+    add ax, [es:RRST_RUN + RRRN_CREDITS]
+    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    adc dx, 0
+    cmp dx, STN_CRMAX >> 16
+    jb .g1
+    ja .gc
+    cmp ax, STN_CRMAX & 0FFFFh
+    jbe .g1
+.gc:
+    mov ax, STN_CRMAX & 0FFFFh
+    mov dx, STN_CRMAX >> 16
+.g1:
+    mov [es:RRST_RUN + RRRN_CREDITS], ax
+    mov [es:RRST_RUN + RRRN_CREDITS + 2], dx
+    jmp short .ok0
+.a3:
+    cmp al, RRTO_TAKECARGO
+    jne .a4
+    xor bx, bx                  ; THE HOLD EMPTIED: every cell, an upgraded
+.h:                             ; instance's armoury entry freed (st_sell's)
+    mov al, [es:RRST_RUN + RRRN_HOLD + bx]
+    mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
+    sub al, STN_NIARM
+    cmp al, STN_NARMN
+    jae .h1
+    push bx
+    mov bl, 3
+    mul bl
+    mov bx, ax
+    mov byte [es:RRST_RUN + RRRN_ARMOURY + bx], 0
+    mov word [es:RRST_RUN + RRRN_ARMOURY + bx + 1], 0
+    pop bx
+.h1:
+    add bx, 2
+    cmp bx, 64
+    jb .h
+    call st_pstat               ; (the load: FLT's EVT_PSTAT)
+    jmp short .ok
+.a4:
+    cmp al, RRTO_SET
+    jne .a5
+    call st_tflag
+    or [es:RRST_RUN + RRRN_TFLAGS], ax
+    jmp short .ok
+.a5:
+    cmp al, RRTO_CLEAR
+    jne .a6
+    call st_tflag
+    not ax
+    and [es:RRST_RUN + RRRN_TFLAGS], ax
+    jmp short .ok
+.a6:
+    cmp al, RRTO_GREET
+    jne .a7
+    jmp st_tgreet
+.a7:
+    cmp al, RRTO_DOCK
+    jne .a8
+    call st_tgreet
+    mov al, RRTE_DOCK
+    stc
+    ret
+.a8:
+    mov ah, RRTE_FIGHT
+    cmp al, RRTO_FIGHT
+    je .e
+    mov ah, RRTE_LEAVE
+    cmp al, RRTO_LEAVE
+    jne .ok
+.e:
+    mov al, ah
+    stc
+    ret
+.ok:
+    clc
+    ret
+
+; st_tgreet - the speaking station GREETED: its entry in the run's station
+; table (RRFS_GREET), made if need be. CF=0
+st_tgreet:
+    clc
+    ret
+
+st_s_ftk:   db 'ARROWS ENTER ESC', 0

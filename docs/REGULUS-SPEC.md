@@ -15025,6 +15025,14 @@ the `RRRN_*` of the same values - no STN code changes.
 
 #### 19.13.1 THE ARRIVAL'S PAGES: the tutorial and the backstory talk (as built, Wave H7's screen half, `RR_ABI` 76)
 
+*Amended by 20 (`RR_ABI` 85):* the BACKSTORY TALK is a CONVERSATION now -
+talk `STORY<background>` on STN's conversation engine (`rrtalk.inc`,
+`PGK_TALK` 2), its words in the STORY topic's NODE entries, TYPED out, the
+speaker's box beside the text rather than above it (20.4; the band below
+is gone), its rows `rrtalk.page`'s. The arrival, T and the link's
+`RRSL_HOLD` 4 open it as before; Esc still skips it (`esc end`). What
+follows describes the tutorial as built and the talk as it was.
+
 *Amends the row 13 `PAGES` of the table above, which is not built:* the
 pages are a **third screen of STN's two rows** (`st_scr` 2, `ST_PAGES`;
 `apps/regulus/rrstnpg.inc`) - HOLD from the flight and the hold, STATION
@@ -16145,7 +16153,7 @@ mode `HOLD` (paused, `CKPT`: the cockpit stands, the close is STN's cheap
 close, 19.13) exactly as H's tutorial does.
 
 **THE REQUEST is in STATE** (it outlives a door; 7.4's rule):
-`RRST_PGREQ` 3 (a TALK; 1 the tutorial as before) and **the TALK BLOCK**,
+`RRST_PGREQ` 2 (a TALK, `PGK_TALK`; 1 the tutorial as before) and **the TALK BLOCK**,
 `RRST_TALK` (1046, 8 bytes):
 
 | offset | what |
@@ -16169,7 +16177,7 @@ the fuel wave's - `rrstnrec.inc`'s `sr_find`/`sr_make`, `rrship.stnrec_*`)
 carries **`RRFS_GREET`** (40h): the station has hailed you. SCR's `nv_dstn`
 (the dock offer's Enter, through mode DOCK, and the old hail's REQUEST
 DOCKING) asks `sr_find` (node, POI): GREETED -> the STATION screen as
-before; not -> `RRST_PGREQ` 3, the talk block (`STNHAIL`, a station, its
+before; not -> `RRST_PGREQ` 2, the talk block (`STNHAIL`, a station, its
 POI) and mode HOLD. The talk's `dock` op marks the station GREETED
 (`sr_make`, `or RRFS_GREET`), sets the link's `RRSL_STN` and `RRSL_HOLD` 2
 and asks mode STATION: the station screen opens (and the arrival's pages
@@ -16229,7 +16237,7 @@ engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
    guest has no code for.
 2. `python3 tools/rrtalk.py --show NAME` prints its pages in both forms;
    `--play NAME 1 2 esc` plays it on the reference.
-3. Open it: from SCR, as `nv_tkopen` does - `RRST_PGREQ` 3 and the talk
+3. Open it: from SCR, as `nv_tkopen` does - `RRST_PGREQ` 2 and the talk
    block, naming the start (`RRTK_<NAME>`, generated in `rrtopic.inc`) and
    the speaker, V0/V1 for its numbers, then mode HOLD.
 4. Costs: about 24 bytes of structure a node plus its words; a talk of five
@@ -16238,3 +16246,39 @@ engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
 5. A new OP: a row in `rrtalk.OPS` (reserved until the guest has it), its
    `cond`/`act`, its code in `rrtalk.inc`, and if it moves the simulation
    an `EVT_TALK` value (20.9).
+
+### 20.11 As built: the engine and the backstory (`RR_ABI` 85)
+
+**STN** `apps/regulus/rrtalk.inc` (included after `rrstnpg.inc`) and its
+data `build/rrgen/rrtalkd.inc` (generated: the backgrounds' starts, the
+ops' operand lengths, the reasons, the services' and pilots' names):
+`st_topen` (the speaker's name and services, then the node), `st_tdraw`
+(the node found in the window's STORY topic by (1, id), its lines listed -
+`st_tlin`, 24 x (row, length, text) - the rows put over what they held, the
+box when its side changed, the foot, the typing from nothing),
+`st_ttype` (every frame from `st_frame`: the cells due, as runs),
+`st_ktalk`, `st_ttake`, `st_tconds`/`st_tcond`, `st_tact`, `st_tfin`. The
+tutorial keeps `st_pdraw` (its band and box code, the talk's, moved into the
+engine); `st_close`'s foot-strip half is `st_fback`, which a DOCK uses too.
+`RRST_PGREQ` 2 and the talk block are taken in `st_frame` beside the
+tutorial's 1 (`st_tstate`); the backstory's start is `st_tbg`
+(`rrtk_bgtalk` by `run_bg`).
+
+**Bytes**: STN 28,327 -> 30,555 of image (+2,228) and 6,553 -> 6,693 of
+bss (+140: the line list 96, the name 10, the state 34); slot M4 35 -> 37KB
+(derived, rrbudget). The STORY topic 702 -> 1,632 bytes (the three talks,
+14 nodes; the store 5KB unchanged in RR_TOPICS_KB's rounding).
+
+**Measured** (`regulus-arrival`, MartyPC 4.77 MHz, WREN, the backstory):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| a talk's step (Enter: the next node's rows as paper, the box, the foot) | 390,052 cycles, 81.7 ms | 521,975, 109.4 ms | 336,402, 70.5 ms |
+| a TYPING frame (one or two cells put) | 14,039, 2.9 ms | 22,547, 4.7 ms | 14,015, 2.9 ms |
+| the tutorial's page step, for scale | 678,701, 142.2 ms | 532,984, 111.7 ms | 523,858, 109.8 ms |
+
+`regulus-arrival` holds each typed node: every `st_tput` from the key until
+the text and the choices are out laid on a canvas of the view's text rows,
+equal to `rrtalk.page` row for row (the box's cells aside), and every row's
+end on the card (`st_plen`) equal to its length.
+
