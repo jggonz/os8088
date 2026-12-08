@@ -2871,6 +2871,9 @@ vid_s_pod:  db 'POD    '
 vid_names:  db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'STATION'
             db 'WREN   ', 'PILGRIM', 'ATLAS  ', 'LANTERN', 'MAGPIE '
             db 'CUTTER ', 'PICKET ', 'FRIGATE'  ; (RRP_SHIP0 up, RR_ABI 58)
+            db 'BIGBOX ', 'PROWLER', 'WARDEN ', 'JALOPY ', 'TALON  '
+            db 'DROPVAN', 'MATTOCK', 'SKIP   ', 'JERRYCN', 'LINER  '
+            db 'BULKER '                ; (11.6.2, RR_ABI 96)
 %if ($ - vid_names) != (RRMDL_COUNT + RRP_NSHIP) * 7
  %error "vid_names: one 7-cell name per RRMDL_* and per ship hull"
 %endif

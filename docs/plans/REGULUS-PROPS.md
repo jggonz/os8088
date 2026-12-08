@@ -307,3 +307,27 @@ catalogue's rule and proved by the same compiler. Judged there as flyable
 classes, the `corvette` and `freighter` props were replaced (the corvette
 reads as a warship, the freighter is smaller on the lattice than the
 Mastiff); both stay props.
+
+## 10. The faction hulls (2026-12-08, REGULUS-SPEC 11.6.2)
+
+Section 9's sentence that `rrmodel.py props` does not pack the ships has
+been out of date since `RR_ABI` 58 (they are props 30-37). Eleven more
+followed from `models/proto/` on 2026-12-08, as props 38-48:
+
+| id | prop | class | bytes | flown as |
+|---|---|---|---|---|
+| 38 | bigbox | ship | 567 | THE ORG heavy (enemy row, REGULUS-SPEC 19.9.3) |
+| 39 | prowler | ship | 626 | LANE GUARD patrol |
+| 40 | warden | ship | 675 | LANE GUARD heavy |
+| 41 | jalopy | ship | 663 | PIRATES heavy |
+| 42 | talon | ship | 665 | THE KLANG fighter |
+| 43 | dropvan | ship (civil) | 607 | THE ORG traffic: reserved, not spawned |
+| 44 | mattock | ship (civil) | 568 | GORSE CO traffic: reserved |
+| 45 | skip | ship (civil) | 577 | GORSE CO traffic: reserved |
+| 46 | jerrycan | ship (civil) | 513 | GORSE CO traffic: reserved |
+| 47 | liner | ship (civil) | 602 | MERIDIAN traffic: reserved |
+| 48 | bulker | ship (civil) | 607 | MERIDIAN traffic: reserved |
+
+The PROPS part is now 19,869 bytes in `RRP_KB` 23 (2,147 spare for the
+next wave's props), and it ends with the livery table of REGULUS-SPEC
+11.6.3: one model, a faction's trim. `wasp` stays in `models/proto/`.

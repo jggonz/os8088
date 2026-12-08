@@ -1,5 +1,5 @@
-# skip.rrm - SKIP: GORSE CO's ore hauler (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
-# ship: proto SKIP | ore hauler: an open green bucket heaped with grey ore, pushed by a little tug
+# skip.rrm - SKIP: GORSE CO's ore hauler (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: civil SKIP | ore hauler: an open green bucket heaped with grey ore, pushed by a little tug
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: the space trucker's rig is a dump-truck skip with an engine
 # - a builder's skip, flying. Reads as a BUCKET: an upside-down frustum,

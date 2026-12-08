@@ -1,5 +1,5 @@
-# dropvan.rrm - DROPVAN: THE ORG's civilian delivery van (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
-# ship: proto DROPVAN | delivery van: a steel box, a sloped glass cab, the Org's billboard on the roof
+# dropvan.rrm - DROPVAN: THE ORG's civilian delivery van (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: civil DROPVAN | courier: a steel box, a sloped glass cab, a red-and-yellow sensor mast on the roof
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: the collective's last-mile courier - a box van with the
 # outlet's own billboard on its roof, so it reads as BIGBOX's little one.

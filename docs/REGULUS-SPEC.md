@@ -77,7 +77,7 @@ launch the game asks the kernel for no memory. Rows, in order:
 | 11 | SCENE | 2 | `RRSEG_SCENE` |
 | 12 | COMPOSE | 16 | `RRSEG_COMPOSE` |
 | 13 | TABLES | 8 | `RRSEG_TABLES` |
-| 14 | MODELS | 37 | `RRSEG_MODELS` |
+| 14 | MODELS | 45 (37 until `RR_ABI` 96, 11.6.2) | `RRSEG_MODELS` |
 | 15..21 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 22 in a debug package (16). (Row 15 was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49) | - | - |
 | next two | THE GROUPS (7.6, `RR_ABI` 87), `OP_SEG, OP_LAZY \| OP_SELF`, PLAIN: the flight half (FLT, NAV, SCR as a delta against NAV, the TEXT, the ART) and the shell half (SHL, SND, STN, the PROPS, the four TOPICS), a read each. (Until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
 | next two | the cockpit composers (13.2.1), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into THE COMPOSER'S HOME at the door | - | - |
@@ -3784,6 +3784,134 @@ and the scan text has CUTTER, PICKET and FRIGATE (`rrtext.SHIPS` by
 model id). A civil hull has no scan entry: S on one answers NO REPLY.
 
 **What each costs in flight** is 19.9.1's table.
+
+### 11.6.2 The faction hulls (`RR_ABI` 96, 2026-12-08)
+
+Eleven of [REGULUS-FACTION-SHIPS](plans/REGULUS-FACTION-SHIPS.md)'s twelve
+prototypes leave `models/proto/` for `models/ships/` and become props
+**38 to 48** (`rrmodel.PROP_IDS`), after the eight of 11.6.1; `wasp`
+stays a prototype, not wired. The `# ship:` line says what each is for:
+
+| id | hull | for | bytes | near F/V/E |
+|---|---|---|---|---|
+| 38 | `bigbox` | THE ORG, heavy carrier | 567 | |
+| 39 | `prowler` | LANE GUARD, patrol | 626 | |
+| 40 | `warden` | LANE GUARD, heavy | 675 | |
+| 41 | `jalopy` | PIRATES, heavy | 663 | 21/19/32 |
+| 42 | `talon` | THE KLANG, fighter | 665 | |
+| 43 | `dropvan` | THE ORG, civil courier | 607 | |
+| 44 | `mattock` | GORSE CO, civil miner | 568 | |
+| 45 | `skip` | GORSE CO, civil hauler | 577 | |
+| 46 | `jerrycan` | GORSE CO, civil tanker | 513 | |
+| 47 | `liner` | MERIDIAN, civil passenger | 602 | |
+| 48 | `bulker` | MERIDIAN, civil freight | 607 | |
+
+6,670 bytes of blobs and 88 of directory. Their text is the game's register,
+not the prototypes' jokes: the names stand, the hangar-door signs and the
+like are gone. `jalopy` took a second look pass at its near level only (a
+keel and a larger cab; its middle and far levels are at their face budgets).
+Their bumps are `rrsim.MODEL_BUMP` 38-48, which no local object reads (NAV's
+`MDL_MAX` stays 29: a ship is never a POI). `RRP_NSHIP` 8 -> **19**, and VID's
+`vid_names` has a 7-cell name for each (+77 bytes of VID).
+
+**Memory.** The PROPS part is **19,869 bytes** (12,086 packed; was 13,062 /
+8,374): 11 blobs, 11 directory rows and 11.6.3's 49-byte livery trailer.
+`RRP_KB` 15 -> **23**: 19,869 + the loader's 1,536 in 23,552 leaves 2,147
+spare, which is room for the 4-5 prop models a sibling wave has asked for,
+sized on purpose rather than left to the rung. MODELS (`RR_MODELS_KB`)
+37 -> **45** KB (46,080), so the launch claim is **325 KB, was 317**, and
+claim + spine **343 KB, was 335**, with
+111 KB of headroom under the 454 ceiling (`rrbudget.py`). The 360 KB disk
+takes 212 of 354 clusters (was 208).
+
+**The enemy table, the ladders and the civil hulls' encounter hook** that
+fly these are 19.9.3 and 19.9.4.
+
+### 11.6.3 The livery: one model, several factions (`RR_ABI` 96)
+
+A **livery** is a material map applied to a hull when R3D converts it into
+its guest slot, so a fighter flown by PIRATES and a fighter flown by MERIDIAN
+are one model in two paint jobs, at no cost per frame.
+
+**The table is data in the PROPS part**, a trailer after the last blob:
+`count` liveries of `RRL_SIZE` (8) bytes each, `RRL_PAIRS` (4) pairs of
+(from material, to material), an unused pair `FF FF`, then `db count`
+(`rrmodel.livery_trailer`, `LIVERIES`; 6 x 8 + 1 = 49 bytes). A livery k
+(1..count) is the faction id it was drawn for: 1 MERIDIAN, 2 GORSE CO,
+3 PIRATES, 4 LANE GUARD, 5 THE ORG, 6 THE KLANG (5 and 6 provisional until
+the factions plan numbers them; renumbering moves the rows, not the
+mechanism). 0 is AS AUTHORED. A k past the count is the identity, as 0.
+`hull` is never a target, so the body stays the body and the trim is
+what changes:
+
+| livery | maps |
+|---|---|
+| 1 MERIDIAN | red->glow, violet->glow, green->glow, dark->steel |
+| 2 GORSE CO | red->glow, violet->green, glass->glow |
+| 3 PIRATES | violet->red, green->red, steel->dark, glass->dust |
+| 4 LANE GUARD | red->violet, green->violet, dust->steel |
+| 5 THE ORG | red->green, violet->green, steel->dark, glass->glow |
+| 6 THE KLANG | violet->red, green->red, steel->red, glass->dark |
+
+**Where it is carried.** Bits 2-5 of an object's `RRSO_LEVEL` byte are
+`RRSOL_LIV` (3Ch, shift `RRSOL_LSH` 2). They share the byte with
+`RRSOL_BIG`'s growth, and a grown object takes no livery: ship-class props
+are never grown (11.6), and `rrrender.pack_scene` asserts the pair never
+meets.
+
+**What R3D does** (`r3_xform`, `r3_gload`, `r3_convlevel`):
+- A PROP (id past `RRMDL_COUNT`) loads through the guest slot as in 11.6.
+  The slot is keyed by **(id, livery)**: `r3_gid` and `r3_gliv`. The same
+  hull in a new livery is a reload, and a held one costs a compare.
+- R3D's OWN ships 0..2 (fighter, gunship, raider) with a non-zero livery
+  are copied out of `r3_mdl`'s own blob into the guest slot (the blob's
+  length is the gap to the next; an assembly-time `%if` proves every gap
+  fits `RRP_GUEST`) and drawn from there. With livery 0 they draw from
+  their own blob exactly as before. If there is no PROPS part, the load
+  refuses and they draw as authored. The station and the pod take no
+  livery.
+- The map is built once per load: `r3_lmap` (16 bytes, the identity,
+  then the trailer's pairs) and `r3_lmon`. `r3_convlevel` rewrites each
+  face's material through it as it converts the face, which is the only
+  pass that already touches every face. A copy that is converted is never
+  re-converted, so the map is applied once per load.
+- Cost: **+191 bytes of image in rr3dh, rr3dc and rr3dp, +197 in rr3dk,
+  +19 of bss in each** (W2's rr3dk has 46 bytes idle after it). Cycles:
+  nothing per frame. A load in a livery adds a table walk (at most 4
+  pairs) and one `xlat`-shaped lookup per face to the conversion of 11.6,
+  which is already 60-75k cycles, once per arrival or spawn.
+
+**What each adapter shows**
+(`python3 tools/rrfactionart.py liveries --out DIR`; one sheet per adapter):
+- **VGA:** each material is its own ramp, so all six read at a glance.
+- **CGA:** each livery is a different texture of the four colours.
+  `red` is solid magenta, `glow` magenta-on-white dither, `violet` a
+  magenta-cyan dither and `green` a cyan dither. MERIDIAN, GORSE, LANE
+  GUARD and THE ORG are told apart by trim texture. PIRATES and THE KLANG
+  both go solid magenta and differ only in the steel and glass parts.
+- **Hercules:** a material is a TEXTURE (`INK_HERC`). Only `glow`
+  (horizontal lines) and `dust`/`steel` change the look clearly, so
+  MERIDIAN and GORSE read as lined trim and THE ORG as lighter trim.
+  PIRATES, LANE GUARD and THE KLANG are close to authored. On Hercules the
+  faction is told by name (VID's target line, the scan), not by the paint.
+  This is a stated limit, not a defect.
+
+**Proved**:
+- `rrrender.py --selfcheck` (5b) round-trips the bits and checks that a
+  livery changes ink only where a mapped material is present, never on
+  the station, and that a livery past the table is the identity.
+- `t_regulus_model` reads the trailer a second way, the R3D way, and
+  checks it against `livery_map`. It also checks `RRL_PAIRS` and that
+  `hull` is never a target, with a red arm (count off by one).
+- `rrexact.py MACHINE ADAPTER livery` draws 13 scenes with the guest-load
+  count checked per scene: a prop in three liveries, held, and a livery
+  of 0; jalopy and talon; fighter in a livery, held, and plain; gunship;
+  the station; a livery past the table; bigbox with a flash. On
+  2026-12-08 it was ALL OK, 0 bytes different, with every load count right,
+  on all four cores: `cga` (os8088_5150_cga_gla), `planar16`
+  (os8088_xt_vga), `hercpage` (os8088_5150_herc_gla) and `herc`
+  (`RRPRIMARY=herc` on os8088_5150_both_gla). The glass check passed too
+  where the mode has one.
 
 ## 12. The simulation (FLT) and STATE
 

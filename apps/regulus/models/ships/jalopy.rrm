@@ -1,5 +1,7 @@
-# jalopy.rrm - JALOPY: the pirates' kit-bashed smuggler (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
-# ship: proto JALOPY | smuggler: a patched flat disc, two forward prongs, a cockpit tube bolted to one side
+# jalopy.rrm - JALOPY: the pirates' kit-bashed smuggler (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: enemy JALOPY | smuggler: a patched flat disc with a dropped keel, two forward prongs, a cockpit tube bolted to one side
+# Second pass (2026-12-08, the promotion): the stern drops 2 under the rim
+# (a keel side-on, not a sliver) and the cab is half again its size.
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: the famous fastest hunk of junk - a flat lens with a slot
 # between two prongs and its cockpit stuck out on the starboard side. Reads
@@ -12,7 +14,7 @@ model jalopy
 level near
 hull disc
 vm s 11 0 -1
-vm sb 6 0 -11
+vm sb 6 -2 -11
 vm sf 6 0 8
 v sa 0 5 -2
 auto dark
@@ -33,10 +35,10 @@ paint steel p1.r p2.r p4.r
 hullm prong.l
 
 hull cab
-v c1 11 2 -2
-v c2 11 -1 -2
-v c3 14 0 -4
-v c4 12 0 6
+v c1 11 3 -3
+v c2 11 -2 -3
+v c3 15 0 -5
+v c4 12 0 7
 auto red
 paint glass c1 c3 c4
 

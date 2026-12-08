@@ -1,12 +1,12 @@
-# bigbox.rrm - BIGBOX: THE ORG's heavy (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
-# ship: proto BIGBOX | the flying outlet: a dark cube under a red billboard, a glowing shop door
+# bigbox.rrm - BIGBOX: THE ORG's heavy (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: enemy BIGBOX | heavy carrier: a dark armoured cube under a red sensor mast, a lit hangar door
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: an assimilating collective's cube - as a big-box store.
 # Reads as a CUBE WITH A SIGN: the only hull that is a box on every axis.
 # A dark cube (dark sides, steel roof, so the faces differ in tone on
 # Hercules), a tall red billboard standing on its roof at the front - red
 # against the roof, the one CGA colour that is not white - and a glowing
-# door block on the nose ("OPEN 25 HRS"). From behind: a cube with a sign
+# door block on the nose. From behind: a cube with a sign
 # on top. Never pointed: nothing else flying is a cube.
 model bigbox
 

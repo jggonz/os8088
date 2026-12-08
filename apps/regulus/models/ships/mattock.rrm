@@ -1,5 +1,5 @@
-# mattock.rrm - MATTOCK: GORSE CO's mining tug (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
-# ship: proto MATTOCK | mining tug: a big square drill bit on a green cab, a fat engine block behind
+# mattock.rrm - MATTOCK: GORSE CO's mining tug (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: civil MATTOCK | mining tug: a big square drill bit on a green cab, a fat engine block behind
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: the mole machine / tunnelling rig of every B-movie - a
 # drill with a ship behind it. Reads as a DRILL: a long square pyramid

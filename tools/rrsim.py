@@ -1066,7 +1066,12 @@ MODEL_BUMP = {16: 230, 17: LB_RING | 370, 18: 260, 19: 260, 20: 230, 21: 300,
               29: 140,
               # the ship hulls (rrmodel SHIP_FIRST up, REGULUS-SPEC 11.6.1):
               # wren, pilgrim, atlas, lantern, magpie, cutter, picket, frigate
-              30: 260, 31: 350, 32: 350, 33: 300, 34: 320, 35: 350, 36: 280, 37: 370}
+              30: 260, 31: 350, 32: 350, 33: 300, 34: 320, 35: 350, 36: 280, 37: 370,
+              # the faction hulls (REGULUS-SPEC 11.6.2): bigbox, prowler,
+              # warden, jalopy, talon, dropvan, mattock, skip, jerrycan,
+              # liner, bulker - rrmodel.prop_bump of each radius
+              38: 300, 39: 280, 40: 340, 41: 280, 42: 320, 43: 250, 44: 300,
+              45: 320, 46: 280, 47: 280, 48: 300}
 MODEL_BUMP0 = 16        # the first prop id (rrmodel.PROP_FIRST)
 # the lanegate's frame in hu (its lattice x 300/17: aperture +-9, rim +-14,
 # depth +-4 about the way through, its model x axis - lanegate.rrm)

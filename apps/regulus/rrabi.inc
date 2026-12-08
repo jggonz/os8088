@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 95          ; the spine refuses a module built with another
+RR_ABI          equ 96          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -313,6 +313,14 @@ RR_ABI          equ 95          ; the spine refuses a module built with another
                                 ; SALVAGE - the link's RRSL_SALV, EVT_SALVAGE
                                 ; (RR_SIMVER 39); a POD on the scanner
                                 ; (RRSIF_POD); the RECYCLING YARD
+                                ; 96: THE FACTION HULLS AND LIVERIES
+                                ; (REGULUS-SPEC 11.6.2, 11.6.3, 19.9.3):
+                                ; prop ids 38-48, RRP_NSHIP 19, RRP_KB 23
+                                ; and RR_MODELS_KB 45, the PROPS part's
+                                ; LIVERY trailer, RRSOL_LIV (an object's
+                                ; livery in RRSO_LEVEL bits 2-5), VID's and
+                                ; SHL's names; RR_SIMVER 40 (the enemy
+                                ; table, the ladders, FS_elivery)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -398,7 +406,7 @@ RR_NSEG         equ 5
                                 ; module may depend on it.
 RR_SCENE_KB     equ 2           ; INTERIOR RESERVED: defined with the
 RR_TABLES_KB    equ 8           ; simulation (Wave 1+), in this file, by the
-RR_MODELS_KB    equ 37          ; agents that own those modules. (SCENE is
+RR_MODELS_KB    equ 45          ; agents that own those modules. (SCENE is
 RR_COMPOSE_KB   equ 16          ; defined below: REGULUS-SPEC 11)
 
 ; TABLES holds THE ART (REGULUS-SPEC 13.5): the portraits and the comms'
@@ -478,6 +486,10 @@ RRSOL_BIG       equ 0x80        ;   a LARGE object (a station close up): its
                                 ;   * g): x1.25 is g = 8 (REGULUS-SPEC 17.9).
                                 ;   R3D reads it only under RRSF_NAVX
 RRSOL_GROW      equ 0x7C        ;   g, 0..31 (bits 2-6), with RRSOL_BIG only
+RRSOL_LIV       equ 0x3C        ;   WITHOUT RRSOL_BIG: the object's LIVERY
+RRSOL_LSH       equ 2           ;   (RR_ABI 96, 11.6.3), 1..15 (0 as authored)
+                                ;   in bits 2-5 - a prop's, or R3D's own
+                                ;   ships 0..2 drawn through the guest slot
 RRSOL_PERSP     equ 0x40        ;   WITHOUT RRSOL_BIG: TRUE PERSPECTIVE, every
                                 ;   vertex placed and projected on its own,
                                 ;   clipped by a near plane and the view's
@@ -820,10 +832,13 @@ RRMDL_OWN       equ 5           ; R3D's own models, the guest's index after
 ; SLOT (RRP_GUEST bytes of its bss) and converts it there, once an id.
 RRP_FIRST       equ 16          ; the first prop id (ids 0..15 are R3D's own)
 RRP_SHIP0       equ 30          ; (RR_ABI 58) the SHIP HULLS' first id
-RRP_NSHIP       equ 8           ; ...wren pilgrim atlas lantern magpie cutter
-                                ; picket frigate (rrmodel.PROP_IDS, 11.6.1)
+RRP_NSHIP       equ 19          ; ...wren pilgrim atlas lantern magpie cutter
+                                ; picket frigate (rrmodel.PROP_IDS, 11.6.1),
+                                ; then (RR_ABI 96, 11.6.2) bigbox prowler
+                                ; warden jalopy talon dropvan mattock skip
+                                ; jerrycan liner bulker
 RRP_OFF         equ 17408       ; (16384 until RR_ABI 58) MODELS: the part's first byte
-RRP_KB          equ 15          ; ...its room to MODELS' end, the loader's
+RRP_KB          equ 23          ; ...its room to MODELS' end, the loader's
                                 ; RR_LOAD_ROOM included
 ; THE COCKPIT'S ART BUFFER (REGULUS-SPEC 13.2.1, RR_ABI 41): past the PROPS'
 ; room, the picked ship's cockpit as VID's art stream - db the key (80h | the
@@ -861,6 +876,16 @@ RRPC_GATE       equ 1
 RRPC_ROCK       equ 2
 RRPC_SHIP       equ 3
 RRPC_SMALL      equ 4
+; THE LIVERIES (RR_ABI 96, REGULUS-SPEC 11.6.3): the part's TRAILER - its
+; last byte RRP_NLIV liveries, before it RRP_NLIV records of RRL_PAIRS x
+; (db from material, db to material; 0FFh 0FFh unused), livery 1 first.
+; R3D applies livery k's pairs to a model's faces as it converts it into the
+; guest slot; an object names its livery in RRSO_LEVEL (RRSOL_LIV)
+RRL_PAIRS       equ 4
+RRL_SIZE        equ 8           ; (RRL_PAIRS x 2)
+%if RRL_SIZE != RRL_PAIRS * 2
+ %error "RRL_SIZE"
+%endif
 
 ; --- SCENE's INSTRUMENT block (REGULUS-SPEC 13.1) ----------------------------
 ; The simulation's FRAME copies its values here every frame, raw: VID turns

@@ -142,6 +142,28 @@ as an enemy, once the classes fly as enemies). Judged off their sheets
   ATLAS gets its own hull (`atlas.rrm`, radius 20, full lattice width).
   The prop stays what it was: civil traffic.
 
+## 2.1 The faction hulls beside these (2026-12-08)
+
+Eleven more hulls joined `models/ships/` from the faction prototypes
+([REGULUS-FACTION-SHIPS](REGULUS-FACTION-SHIPS.md)), as props 38-48
+(REGULUS-SPEC 11.6.2):
+
+| hull | faction | role | flown |
+|---|---|---|---|
+| bigbox | THE ORG | heavy carrier | enemy |
+| prowler | LANE GUARD | patrol interceptor | enemy |
+| warden | LANE GUARD | heavy | enemy |
+| jalopy | PIRATES | heavy | enemy |
+| talon | THE KLANG | fighter | enemy |
+| dropvan | THE ORG | courier | civil (reserved) |
+| mattock, skip, jerrycan | GORSE CO | miner, hauler, tanker | civil (reserved) |
+| liner, bulker | MERIDIAN | passenger, freight | civil (reserved) |
+
+None is a flyable class, so they carry no hold outline. `rrshipart`'s
+proofs and pictures still cover this document's eight;
+`tools/rrfactionart.py` covers the eleven (and draws every hull in every
+livery, REGULUS-SPEC 11.6.3).
+
 ## 3. The hold outlines and masks
 
 `tools/rrshipart.py outline` turns each class's near level into its plan
