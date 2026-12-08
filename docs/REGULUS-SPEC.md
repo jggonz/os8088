@@ -5540,7 +5540,7 @@ change), each `FST_SIZE` 20 bytes:
 
 | offset | field | |
 |---|---|---|
-| 0 | db `tkind` | `TK_NONE` 0, `TK_FIELD` 1 (a debris field); reserved: `TK_POD` 2 (a towable cargo pod), `TK_WRECK` 3 |
+| 0 | db `tkind` | `TK_NONE` 0, `TK_FIELD` 1 (a debris field); reserved: `TK_POD` 2 (a towable cargo pod), `TK_WRECK` 3; `TK_WORK` 4 (`RR_SIMVER` 40, 12.10.10: a wreck's or a belt's salvage animation, nothing else) |
 | 1 | db `tflags` | `TF_SALV` 1 has salvage, `TF_CARGO` 2 has a cargo pod (both rolled at the kill), `TF_IN` 4 the player is inside it (phase 0's measure); bits 3-7 reserved (`TF_TOWED`, later) |
 | 2 | db `tsrc` | what made it: the dead ship's `RRMDL_*` |
 | 3 | db `tage` | ticks since it was born, to 255 |
@@ -6241,13 +6241,11 @@ FRAME) and `rrship.salv_due`, `salvage_units`, `salvage_bonus` and
 `rrship.salvage_flight`'s recording - a WREN slowed to a stop inside a
 gunship's field, its three loads and the field consumed.
 
-**Automatic, as the pick-up** (not a key): SCR salvages a field the frame
-the pod's conditions hold - inside it, under the docking speed, out of
-contact - so "get near debris" is the whole gesture, as "fly into it" is
-for a pod (the owner's "tow it into the cargo hold"), and the coming key
-rework has one key fewer to place. Slowing to docking speed inside 64-96 m
-of a wreck's centre is deliberate enough: nobody does it by accident in a
-fight, and contact stops it.
+**A KEY since `RR_ABI` 96** (12.10.10; the owner: *"Salvage should be a
+key"*): R takes a load while the pod's conditions hold - inside the field,
+under the docking speed, out of contact - and the message line offers it
+(`R:SALVAGE DEBRIS`). As first built (`RR_ABI` 95) it was AUTOMATIC, as the
+pick-up is: SCR took a load the frame the conditions held.
 
 - **The field's LOADS** (12.10.1's `tflags` bits 3-4, `TF_LOADS`, the
   loads TAKEN): `salv_loads` = 1, +1 for a radius of 10 or more (a gunship's
@@ -6268,9 +6266,10 @@ fight, and contact stops it.
   taken: 2 or 3 by the field's radius, +1 on the bit), times `(256 + the
   SALVAGE BONUS) / 256`, rounded; into the hold by `hold_put` - topping up a
   SCRAP stack first (stack 10), then empty cells - WHOLE or not at all. A
-  load that does not fit says `HOLD FULL` once a field a visit (a latch,
-  `nv_salvl`) and leaves the field as it was; one that fits says `SCRAP
-  SALVAGED` (NAV's refusal 18, no tone).
+  load that does not fit says `HOLD FULL` and leaves the field as it was
+  (a key press each: the once-a-visit latch `nv_salvl` of the automatic
+  first build is gone); one that fits says `SCRAP SALVAGED` (NAV's refusal
+  18, no tone).
 - **The SALVAGE BONUS** (`rrship.util_terms`, ONE table): the class's
   `salvage` (MAGPIE 128, everyone else 0) and 64 a fitted GLEANER (a
   utility slot's 0 is the class's stock one - MAGPIE's stock is GLEANER, so
@@ -6291,11 +6290,10 @@ fight, and contact stops it.
   Salvage happens out of contact, so in practice the crosshair's two and
   the four pieces are all there is.
 
-**What is not built**: a WRECK or a BELT POI's `IA_SALVAGE` offer (17.10:
-`SALVAGE NOT YET AVAILABLE`) - salvage there needs the run to remember a
-wreck worked (a POI's record, so it cannot be farmed by leaving and
-coming back); the loot record's PARTS, WEAPON and MODULE classes (12.10.4) -
-a field yields SCRAP alone; a sound cue (`EV2_FIELD`'s idea).
+**What is not built**: the loot record's PARTS, WEAPON and MODULE classes
+(12.10.4) - a field yields SCRAP alone; a sound cue (`EV2_FIELD`'s idea).
+(A WRECK's and a BELT's `IA_SALVAGE`, listed here until `RR_ABI` 96, is
+12.10.10.)
 
 **Bytes and cycles** (against `69fa98d25`): FLT +429 (the link 69, the
 tick's step 24, `fl_fsalv` 263, the pod contact 30, the guard), SCR +287
@@ -6317,6 +6315,122 @@ D does not have: 12.10.7's ~15-24k near is inside V's figures). The tick:
 nothing measurable (a test and a decrement every 8th tick). Not measured:
 Hercules and VGA. Shorter pieces (`SALV_TAIL`) or fewer (`SALV_NP`) are the
 levers if the owner wants it cheaper (Q87).
+
+#### 12.10.10 THE SALVAGE KEY, WRECKS SALVAGED AND BELTS MINED (`RR_ABI` 96, `RR_SIMVER` 40, BUILT 2026-12-08)
+
+The owner (2026-12-08): *"Salvage should be a key"*; *"Salvage: Can apply to
+wrecks, with a chance of a pod spawn after salvaging a wreck. Asteroids can
+mine instead of salvage - just means you get some sort of rock cargo to
+sell, instead of scrap."* The reference is `rrship.work_take` (the take,
+outside the tick), `work_key`, `work_units`, `work_pod`, `rrsim.work` (the
+event) and `rrnav.offer_text` (the line); `tests/regulus/work-wren-s3.rrc`
+is `rrship.work_flight`'s recording - a WREN stopped beside a wreck whose
+key leaves a pod, R pressed: the animation played and gone, the pod
+standing.
+
+**The key is R** (`rrship.SALV_KEY`, `rrtext.TYPED['SALVAGE']`: *R for
+recover*). Typed, SCR's (`nv_ksys` -> `nv_ksalv`, `rrpod.inc`), in `SYSTEM`
+only: one row of the typed keys' table (17.5, 19.12) for the key rework to
+move. R is on the 5150's 83-key keyboard, is no flight key (Q, E, A, Z, X,
+F, B held; U, V the utilities), and no typed key of `SYSTEM` (S, C, M, G, I,
+H, P, Esc, F10); SHL's R (a seed's roll) is a SETUP page's, where no flight
+runs. What R does, in order:
+
+1. Outside a run: `NO HOLD` (`RF_NOHOLD`). While the link holds a request
+   FLT's tick has not taken (`RRSL_POD`, `PICK`, `PSTAT`, `SALV`): nothing -
+   the press is lost, as a frame's work is a tick behind (rare: a pick-up
+   on the same frame).
+2. A DEBRIS FIELD with a load to take (`nv_fsalvq`, shared source in
+   `rrnavm.inc`: `rrship.salv_due` - salvage left, the ship inside it, no
+   load's animation running, under the docking speed, out of contact): its
+   LOAD, exactly 12.10.9's.
+3. Else here's WRECK or BELT on offer - `NVF_OFFER` with an `IA_SALVAGE`
+   POI (inside `DOCK_HU`, 300 m, under `DOCK_SPEED`, out of contact, the
+   overlay off: 17.10's offer, unchanged) - not WORKED this run
+   (`nv_pworked`): its TAKE (`nv_kwork`, below).
+4. Else `NOTHING TO SALVAGE` (`RF_NOSALV` 19) - with nothing in reach, a
+   place worked already, or in contact.
+
+**The offer on the message line** (NAV's FRAME, cosmetic: no tick reads
+it): after a raised hail, `R:SALVAGE DEBRIS` (`rrnav.OFFER_FIELD`, the note
+key 0050h) while step 2 would take a load - it goes while a load's
+animation runs and comes back for the next; else 17.10's offer of here's
+action, which for `IA_SALVAGE` reads `R:SALVAGE <NAME>` at a wreck and
+`R:MINE <NAME>` at a belt (`rrnav.offer_text`) - and NOTHING once the place
+is WORKED (the selection's line, as with no offer). Enter takes nothing at
+a wreck or a belt now: `IA_SALVAGE`'s row in `rrnav.INTERACTIONS` has no
+screen and no handler (it opened the placeholder `SALVAGE NOT YET
+AVAILABLE` screen), so a recorded flight's Enter there changes nothing.
+
+**THE TAKE** (`rrship.work_take`, SCR's `nv_kwork`):
+
+- **The place's KEY**: `rrgal.mix(the system record's seed, the POI)` -
+  `seed ^ POI x 40503`, three LCG steps, the stations' own draw's first
+  step (19.18.10) - so it is the same place's every visit, in every module,
+  with no draw and nothing stored.
+- **Units**: `WORK_BASE[kind]` + the key's bits 8-9: a WRECK 4-7 SCRAP, times
+  `(256 + the SALVAGE BONUS) / 256` rounded (12.10.9's: MAGPIE, GLEANER); a
+  BELT 6-9 ROCK, no bonus (GLEANER and MAGPIE salvage; mining is not
+  salvage - Q93).
+- **Into the hold WHOLE** by `hold_put` (topping up a stack, then empty
+  cells); a take that does not fit says `HOLD FULL` and changes nothing.
+- **WORKED**: the place's RUN RECORD (19.18.10's stations' table, keyed by
+  node and POI) gets `RRFS_WORKED` (the record's spare bit, `RRFS_SPARE`:
+  a place's own once-only bit, which a station's `setplace` would use) -
+  made if it had none, the table full the OLDEST record dropped. **ONCE A
+  RUN**, across saves, lanes and re-entering the system; 12 records are
+  shared with the stations (Q94). It is the cheapest honest persistence:
+  no byte of the RUN block moved, no save version, and a place is not
+  farmed by leaving and coming back (a system's record is regenerated at
+  every arrival, so a bit there would be once a VISIT).
+- **The link**: `RRSL_SALV` `SALV_LOCAL` (80h), `| WORK_POD` (1) at a WRECK
+  whose key's bits 12-13 are 0 - **one wreck in four leaves a POD** (Q92) -
+  and `RRSL_PSTAT` 2 (the cargo's load re-derived); the note `SCRAP
+  SALVAGED` (18) or `ROCK MINED` (`RF_MINED` 20).
+
+**The event** (`RR_SIMVER` 40): FLT's link (`fl_slink`) records
+`EVT_SALVAGE` with the byte as it is (0, 14 | 81h << 8); `rrsim.work()`:
+
+- a **`TK_WORK` thing** (4) in `thing_new`'s place (the first empty, else
+  over the oldest: `field_born`'s rule, FLT's `fl_thnew`, now shared by
+  `fl_field` and `fl_podborn`), every byte 0 but `tflags` `SALV_ANIM << 5`
+  and `tseed` the block's seed. It is ONLY the animation: `things_tick`
+  steps it every 8th tick and drops it at its end (no `TF_SALV`), and
+  FRAME draws 12.10.9's four pieces into the hatch for it (`fx_salv`,
+  `fl_fthings`) and nothing else - no field, no contact, no blip (the local
+  object stays the contact: 13.5.1).
+- with `WORK_POD`, a **cargo POD**: `pod_born(LOOT_KILL, the seed)` -
+  60 m behind the ship as an eject's (the wreck's centre is inside its
+  bump), the area's one pod of its group, holding what a tier-0 kill's pod
+  holds (`rrship.kill_cargo(tseed, LOOT_KILL, 0)`: tsrc 0, so 1 time in 8
+  a fighter's weapon, else a stack of cargo) - picked up as any pod
+  (19.10). `pod_born` takes the seed as a new argument (an eject's 0).
+
+**ROCK** (`rrship.ITEMS` 9, `I_ROCK`; `RCK`, mass 2, stack 10, value 5, ORE's
+icon - the art has no spare one): a TRADE GOOD (`I_GOODS` is now 9, so a
+pirate's `takecargo` takes it, 20.5), sold at any market at 75% of its
+price (19.18.7: 3 CR a unit at tier 0); a yard's 150% is SCRAP's alone
+(19.18.12). Its value is under SCRAP's (8): ORE (30) is the refined good a
+market stocks, ROCK what any ship that stops at a belt takes. Inserting it
+at 9 moved every part's, weapon's and utility's ITEM id up one
+(`STN_IW0` 13, `STN_IU0` 30; the tables are generated, and nothing is
+shipped, so no reader of the old ids).
+
+**The numbers** (`python3 tools/rrship.py earn`, tier 0): a WRECK 5.5 SCRAP
+(GLEANER 7.0, MAGPIE 9.8), 33 CR at a station, 49.5 at a yard, and a pod 1 in
+4 (~134 CR); a BELT 7.5 ROCK, 22.5 CR - once a run each, against a lane's
+50 CR. First numbers (Q92-Q95).
+
+**Bytes** (`rrbudget`, image + bss, against `f45b8852a`): FLT +8 (23,985 ->
+23,993; `fl_thnew` shared by three, `fl_slink`'s work 30, `fl_fthings` 6,
+the item mass +1), NAV +211 (21,621 -> 21,832: the field offer and the
+worked test, `nv_fsalvq` and `nv_pworked`, the line's texts and two
+refusals' words), SCR +258 image and +3 bss (19,996 + 1,691 -> 20,254 +
+1,694: R, the take, the two shared routines; the latch's byte gone), STN
++45 (32,829 -> 32,874: the ROCK item's row 21, and 24 for a Hercules panel
+fix found on the way - `st_mword` wrote `THRESHER 240` over its `GUN`
+label, now the name alone past ten cells, as the lo form's label), SHL +1,
+the spine +1; VID, R3D, SND 0. The 360KB disk: 208/354 clusters, unchanged.
 
 ### 12.11 `RR_SIMVER` 13: a prop's own bump, and the ring (Wave N7)
 
@@ -9495,7 +9609,8 @@ key queue (6.2); they change no simulation state and are in no recording.
 | F | held, bit 11 | a flare | FLT |
 | **N** | held, bit 12 | Subspace Navigation on and off | NAV's tick, on the press |
 | **J** | held, bit 13 | engage the drive; in a jump, abort | NAV's tick, on the press |
-| **Enter** | held, bit 14 | the interaction on offer (the overlay off: 17.10) | NAV's tick, on the press |
+| **Enter** | held, bit 14 | the interaction on offer (the overlay off: 17.10); not a wreck's or a belt's since `RR_ABI` 96 (R's: 12.10.10) | NAV's tick, on the press |
+| **R** | typed | SALVAGE (`RR_ABI` 96, 12.10.10): a debris field's load, else here's wreck salvaged or belt mined; the line offers it | SCR |
 | **M** | typed | the system map (out of contact; NAV OFFLINE in it), and back; on the map **J** or **Enter** engages its choice (17.12.1) | SCR (17.21) |
 | **S** | typed | SCAN (17.12.2, the owner's S rule): a COMPACT scan up by itself (a POI's) - the FULL scan in the VIEWFINDER over it; in contact with none up - the enemy's COMPACT scan (the right block), and the next S its FULL scan; out of contact with none up - the selection's FULL scan; in the viewfinder: closes it, and a compact scan that stood under it is the panel again | NAV |
 | **C** | typed | answer the raised hail; with none, hail here's station - the panel (17.12); a hail's console form or the viewfinder: closes it | NAV |
@@ -10751,7 +10866,8 @@ While a row's condition holds, no enemy is in contact and the OVERLAY IS
 OFF (Wave N6, the owner: with the overlay on the selection has the message
 line, and Enter takes no offer), `NVF_OFFER` is set and the message line
 shows `ENTER: DOCK HIGHDOCK`. Enter (bit 14, a
-press) takes it. In Phase 2 every handler is one stub: the mode becomes
+press) takes it. (`IA_SALVAGE`, a wreck's or a belt's, is the SALVAGE KEY's
+since `RR_ABI` 96: `R:SALVAGE <NAME>`, `R:MINE <NAME>`, no screen - 12.10.10.) In Phase 2 every handler is one stub: the mode becomes
 `DOCK`, NAV draws a placeholder screen in the view (17.12.1: the POI's
 name, kind and faction, the interaction's own text), and Enter or Esc
 there leaves - the simulation is to put the ship `LAUNCH_HU` (1 km) from
@@ -11364,17 +11480,26 @@ keys of the TEXT part (19 and 20):
   more than a WREN for the same field.
 
 It is a READING of the field's own bytes (`trad`, `tseed`, `tflags`) and
-the ship record: it takes nothing and changes nothing, and salvage itself
-(12.10.9: SCR's `nv_salv`, FLT's link) is not touched - `nv_flive` carries
-its own copy of the bonus and the load's arithmetic, held to the reference
-by `t_regulus_drop` under unicorn for every class, fit, radius, seed and
-loads taken. If salvage's rules move, `field_scan` follows
-`salvage_units`/`salv_loads` and that test says where SCR's copy is stale.
+the ship record: it takes nothing and changes nothing. It uses R's OWN
+arithmetic (12.10.10's `nv_sbonus`, and `nv_sload` - a field's load k,
+split out of `nv_salv` so that R and the scan share it), so LOADS and SCRAP
+are what R gives press by press (`rrship.field_scan` builds on
+`salv_loads` and `salvage_units`, which `salvage_take` uses);
+`t_regulus_drop` holds `nv_flive` to the reference under unicorn for every
+class, fit, radius, seed and loads taken, `t_regulus_salv` R's loads.
+
+**What is HERE, for S and for R** (12.10.10): both read `NVB_HERE`. R's
+order is a field you are INSIDE (`nv_fsalvq`) before here's wreck or belt
+on offer; S's (out of nav mode) is here's POI before a field (Q92's
+"nothing else there"). So at a worked wreck with a fresh kill's field
+around you, R salvages the field while S shows the wreck - the same
+"here", ranked for what each key is for (Q107 asks whether a field should
+beat a BODY that is here).
 S puts the scan away; it closes after `NVP_CTIME` (8 s) or when the field is
 gone (consumed, fenced, a jump) - the pod's rules, with the kind the scan
 was opened on (`nv_podk`).
 
-**THE LOCAL SCAN'S RANGE** (`rrnav.here_range`, SCR's `nv_mtext`): for the
+**THE LOCAL SCAN'S RANGE** (`rrnav.here_range`, SCR's `nv_hrng`): for the
 POI that is `HERE` the RANGE field is the REAL distance, not the thousands of
 km every other POI shows (17.12.3's `0K KM`):
 
@@ -11390,16 +11515,18 @@ The RANGE is worked out when the form opens, as every live field is (a
 POI's thousands of km do not tick either); the cockpit's RNG is the live
 one.
 
-**Costs** (`rrbudget`, against `f397766e1`): SCR 20,164 -> 20,545 bytes of
-image (**+381**: `nv_flive` 150, its copy of the bonus `nv_fbon` 66,
-`nv_hrng` 83, the labels `LOADS` and `SCRAP` 12, the thing finder made
-kind-blind 14, the S rule's nav-mode arm, `nv_live`'s two calls, the kind
-tests and `nv_rngz`'s su the rest) and 1,723 -> 1,730 of bss (+7:
-`nv_podk`, `nv_rsu`, `nv_fbm`, `nv_fsc`); SCR's slot now has 253 bytes
-idle (was 641). The TEXT part 5,254 -> 5,339 (+85: the `DEBRIS`
-entry and its index row). FLT, NAV, VID, STN 0; no `RR_ABI` step (the TEXT
+**Costs** (`rrbudget`, against `fd27cf376`, the salvage rework merged):
+SCR 20,424 -> 20,727 bytes of image (**+303**: the debris scan, the range
+formatter, the labels `LOADS` and `SCRAP`, the thing finder made
+kind-blind, the S rule's nav-mode arm, `nv_live`'s two calls, the kind
+tests and `nv_rngz`'s su; the bonus and the load's arithmetic are R's,
+shared - the first build's private copy, 66 bytes and more, is gone) and
+1,726 -> 1,733 of bss (+7: `nv_podk`, `nv_rsu`, `nv_fbm`, `nv_fsc`). SCR's
+slot (M3, 22KB) now has **68 bytes idle** (was 378): it fits, with little
+left. The TEXT part 5,254 -> 5,339 (+85: the `DEBRIS` entry and its index
+row). FLT, NAV, VID, STN 0; no `RR_ABI` step (the TEXT
 part's format is unchanged - a kind and two field keys more, read by SCR
-alone). The 360KB disk 211 -> 212 of 354 clusters. Cycles: an S, once; the
+alone). The 360KB disk 212 of 354 clusters, unchanged. Cycles: an S, once; the
 debris scan's open adds at most three loads' arithmetic (a MUL each).
 Checked by `t_regulus_drop` (`nv_flive` against `rrship.field_lines` for
 every class, four fits, three radii, seven seeds and every loads count,
@@ -16000,6 +16127,7 @@ landing kept and clears it. SHL's NEW RUN pages use it (15.10).
 | Up, Down, Enter, Esc | `STATION` | the menu; Esc = LAUNCH | - |
 | F10 | `HOLD`, `STATION` | save on the way out (`RRSL_SAVE`, 18.22) | - |
 | S | `SYSTEM`, a pod near and no POI selected | the pod's scan (19.10) | S is the scan already |
+| R | `SYSTEM`, a run, out of contact | SALVAGE: a field's load, a wreck's SCRAP, a belt's ROCK (12.10.10) | free (SHL's R rolls a seed on a SETUP page, where nothing flies) |
 | Shift+F10 | everywhere | the debugger; turns debug mode on for the session | as today |
 
 Flight's held letters stay Q, E, A, Z, X, F; the typed ones N, J, M, S, C,
@@ -17090,7 +17218,7 @@ save version): what the run remembers of a station it has dealt with,
 
 | byte | bits |
 |---|---|
-| 0 | `RRFS_LIVE` 80h (in use; 0 a free record), `RRFS_GREET` 40h (the station has HAILED the player: the first docking's greeting, the conversation's bit), `RRFS_SPARE` 20h (free), the node 0..31 (`RRFS_NODE` 1Fh) |
+| 0 | `RRFS_LIVE` 80h (in use; 0 a free record), `RRFS_GREET` 40h (the station has HAILED the player: the first docking's greeting, the conversation's bit), `RRFS_SPARE` 20h (a PLACE's own once-only bit: `RRFS_WORKED`, a wreck salvaged or a belt mined this run - `RR_ABI` 96, 12.10.10; a station's `setplace`, reserved), the node 0..31 (`RRFS_NODE` 1Fh) |
 | 1 | the POI << 4, the jump-fuel LANES SOLD (0..15; a part lane bought takes a whole lane) |
 
 Full, a new station's record drops the OLDEST (the first, the rest moved
@@ -17213,7 +17341,8 @@ the entry's stride.
 
 The owner: *"Sell it to a station. Sell it for more to a recycling yard."*
 SCRAP sold at any station's market at 75% of its price, as every good does
-(19.18.7) - 6 CR a unit at tier 0 (its value 8). **A RECYCLING YARD** is a
+(19.18.7) - 6 CR a unit at tier 0 (its value 8). (ROCK, a belt's, since
+`RR_ABI` 96: the same rule, 3 CR, and no yard's rate - 12.10.10.) **A RECYCLING YARD** is a
 station whose name is the word `YARDS` (`rrgal.STATION_WORDS`' ninth, the
 works' model `M_REFINERY`; `rrship.is_yard`): no draw, no new byte and no
 `GENVER` - every module that knows a station's name knows whether it is a

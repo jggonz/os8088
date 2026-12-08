@@ -3928,9 +3928,16 @@ nv_note:
     mov ax, 0030h
     jmp short .c
 .k1:
+    call nv_fsalvq              ; (12.10.10) THE SALVAGE KEY's offer: a debris
+    jc .k2                      ; field's load (R:SALVAGE DEBRIS)...
+    mov ax, 0050h
+    jmp short .c
+.k2:
     test byte [NV + NVB_FLAGS], NVF_OFFER
     jz .s
     mov al, [NV + NVB_HERE]
+    call nv_pworked             ; ...here's, but not a place worked this run
+    jc .s
     mov ah, 2
     jmp short .c
 .s:
@@ -4021,6 +4028,11 @@ nv_ntext:
     mov si, nv_s_icpt
     jmp nv_scopy
 .r:
+    cmp ax, 0050h               ; (12.10.10) a debris field's load on offer
+    jne .r0
+    mov si, nv_s_rdeb
+    jmp nv_scopy
+.r0:
     or ah, ah
     jnz .o
     mov si, nv_rftext           ; RF_* n: the n'th of the list
@@ -4029,15 +4041,26 @@ nv_ntext:
 .o:
     cmp ah, 2
     jne .sel
-    mov si, nv_s_enter          ; ENTER:<prompt> <name>
-    call nv_scopy
     push ax
     xor bh, bh
     mov bl, al
     call nv_poi
     mov al, [si + 12]
+    mov dl, [si + 5]            ; (its kind: a belt is MINED)
+    mov si, nv_s_enter          ; ENTER:<prompt> <name> - or the SALVAGE
+    cmp al, NV_IA_SALVAGE       ; KEY's (12.10.10): R:SALVAGE <name>, a
+    jne .o1                     ; belt's R:MINE <name>
+    mov si, nv_s_rkey
+    cmp dl, NVK_BELT
+    jne .o1
+    call nv_scopy
+    mov si, nv_s_mine
+    jmp short .o2
+.o1:
+    call nv_scopy
     mov si, nv_prompt
     call nv_snth
+.o2:
     call nv_scopy
     mov byte [di], ' '
     inc di
@@ -4235,6 +4258,9 @@ nv_s_icpt:  db 'INTERCEPTED', 0
 nv_s_answ:  db ' C:ANSWER', 0
 nv_s_krag:  db 'KRAG', 0
 nv_s_enter: db 'ENTER:', 0
+nv_s_rkey:  db 'R:', 0          ; (12.10.10: rrship.SALV_KEY, rrnav.offer_text)
+nv_s_mine:  db 'MINE', 0
+nv_s_rdeb:  db 'R:SALVAGE DEBRIS', 0    ; (rrnav.OFFER_FIELD)
 NV_JDUST    equ 12              ; a jump's dust
 NV_BIGG_MONO    equ 4           ; the station's growth at the dock: x1.125 on
 NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card

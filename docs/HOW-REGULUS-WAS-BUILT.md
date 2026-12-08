@@ -5350,6 +5350,97 @@ the first run; the shots showed the CGA's 15-cell title bar cutting `SCAN
 DEBRIS FIELD` to `SCAN DEBRIS FI`, so the entry is `DEBRIS` (the TGT
 well's word for a field) and the CGA leg ran once more, green.
 
+
+**Merged with salvage by key** (the same day). The salvage rework landed
+first, with R's own `nv_sbonus`, so the scan's private copy of the bonus
+went and the load's arithmetic was split out of `nv_salv` as `nv_sload`,
+which R and the scan now share - the debris scan says what R gives by
+construction, not by a test alone. Against the merged tip (`fd27cf376`)
+SCR is +303 bytes of image and +7 of bss, leaving its slot 68 bytes idle;
+the disk stays at 212 clusters. R and S read the same HERE but rank it
+differently (R: a field you are inside first; S: here's POI first) - SPEC
+17.12.5 writes that down, Q107 asks about the planet case.
+
+## Salvage by key, wrecks salvaged and belts mined (`RR_ABI` 96, `RR_SIMVER` 40, 2026-12-08)
+
+The owner answered Q89 and widened the job: *"Salvage should be a key"*,
+and *"Salvage: Can apply to wrecks, with a chance of a pod spawn after
+salvaging a wreck. Asteroids can mine instead of salvage - just means you
+get some sort of rock cargo to sell, instead of scrap."* What was there: a
+debris field's loads taken AUTOMATICALLY the frame the ship slowed inside
+it; wrecks and belts carrying `IA_SALVAGE` and an Enter that opened the
+placeholder `SALVAGE NOT YET AVAILABLE` screen.
+
+**What was decided, and why.** *The key is R* ("recover"): free on the
+83-key keyboard, no flight key and no typed key of `SYSTEM`, one row of the
+typed keys' table for the coming rework to move; SHL's R (a seed's roll)
+lives on a SETUP page where nothing flies. One press takes one load - a
+gunship's field is three presses, and the line offers the next as soon as
+the animation ends. *The line says what R would do*: `R:SALVAGE DEBRIS`,
+`R:SALVAGE <WRECK>`, `R:MINE <BELT>`; Enter takes nothing at a wreck any
+more. *A wreck or a belt is worked ONCE A RUN* - the persistence question
+had three answers: a bit in the system record (lost at every arrival, so
+farmable by a lane and back), new bytes in the RUN block (a save version),
+or the stations' run records (19.18.10), which are keyed by node and POI
+and had a spare bit nobody used. The third costs no byte of the save and
+was taken; its limit (12 records shared with the stations) is Q94. *Every
+number is the place's KEY*, `rrgal.mix(system seed, POI)` - the stations'
+own first step - so no draw and nothing stored. *The animation needed a
+thing*: 12.10.9's pieces belong to a field thing, and a wreck is a NAV
+place, not a thing, so the event's new form (`SALV_LOCAL`) makes a
+`TK_WORK` thing that is ONLY the animation and is dropped at its end; the
+pod, when the key leaves one, is an eject's pod with a kill pod's contents
+(`LOOT_KILL`, the block's seed), so SCR's pick-up needed nothing new.
+*ROCK* is a new trade good under SCRAP's value: ORE already existed at 30,
+and a belt paying ORE would have made stopping at a belt worth four
+wrecks. Inserting it at item 9 moved every part's, weapon's and utility's
+item id up one - nothing is shipped, the tables are generated, and the two
+hand-written bases (`STN_IW0`, `STN_IU0`) were the only casualties, caught
+by `emit_load`'s own assertion.
+
+**Built.** The reference first: `rrsim.work`, `thing_new`, `pod_born`'s
+seed, `frame_things`' work thing; `rrship.work_take`, `work_key`,
+`work_units`, `work_pod`, `work_flight` (the new recording
+`work-wren-s3.rrc`) and `earn_places`; `rrnav.offer_text`; every recording
+regenerated for `RR_SIMVER` 40. Then FLT (`fl_thnew`, now shared by the
+field, the pod and the work - which paid for most of FLT's own growth:
+FLT had 75 bytes left in its slot), NAV's line (`nv_fsalvq`, `nv_pworked`,
+shared source in `rrnavm.inc` with SCR), SCR's R (`nv_ksalv`, `nv_kwork`,
+`nv_salv` without its latch).
+
+**Found on the way, not ours, fixed because the row went red**: the
+station's inventory panel on HERCULES wrote a THRESHER with a full rack
+(`THRESHER 240`) over its own `GUN` label - the name and rounds are 12
+cells in a 10-cell field. The lo form already fell back to the label; the
+Hercules form now falls back to the name (STN's `st_mword`, 16 bytes). And
+the reference's panel title and speed line counted an UPGRADED INSTANCE in
+the hold as weighing nothing (`hold_mass` without the armoury), where the
+guest counted it right. Neither had a case in `t_regulus_stn` until the new
+item shifted its random fixture.
+
+**Measured**: bytes in SPEC 12.10.10 (FLT +8, NAV +211, SCR +258 and +3 of
+bss, STN +45, SHL +1, the spine +1); the disk 208/354 clusters at 360KB,
+unchanged. **Tested**: `make` (the fast tier), `checkdocs`,
+`t_regulus_sim` (the new recording and its red arm), `t_regulus_salv`
+(rewritten for R: 2,016 field cases and 720 wreck and belt cases against
+the reference, three red arms), `t_regulus_ship`, `_stn`, `_save`, `_nav`,
+`_navmod`, `_text`, `_budget`, `_talk`; the row `regulus-salvage`, extended
+for the key, a wreck, a belt and ROCK sold, on CGA, a lone Hercules and
+VGA - five runs to green, each re-run after a harness fix (below), the last
+for the pictures; its screenshots are the look (76 s for all three).
+
+**What the row taught.** The first emulator pass went red for the
+harness's reasons, not the game's: the RUN block's saved part carries the
+run's clock, so "nothing changed without the key" has to compare the HOLD;
+a station's raised hail outranks the offer for its 15 s; and the message
+line is redrawn by VID's round robin, about a second behind the text NAV
+writes, so the animation is checked from the press and the note captured as
+it is said. Worth knowing for the owner's test: **the line lags**, so after
+a take `R:SALVAGE <NAME>` can still show for a moment while the pieces fly.
+The belt in the row is a POI of the record poked into a belt (and the local
+object poked 250 m ahead), so its picture shows the home system's wreck
+model, not an asteroid.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
