@@ -2062,7 +2062,7 @@ RR_MOD_BSS equ (%1)
 ; Keeps all but SI and the flags
 %macro RR_JROW 0
     jmp short %%go
-%%row: times STNC_SIZE db 0
+%%row: times 48 db 0            ; (STNC_SIZE: forward, so the room fixed)
 %%go:
     push ax
     push cx
@@ -2072,7 +2072,7 @@ RR_MOD_BSS equ (%1)
     push ds
     pop es
     mov di, %%row
-    mov cx, STNC_SIZE
+    mov cx, STNC_SIZE * (1 / (STNC_SIZE <= 48)) ; (a longer row: an error)
     cld
     rep movsb
     mov es, [rr_ctx + RRC_STATE]
