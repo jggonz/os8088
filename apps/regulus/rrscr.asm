@@ -504,5 +504,17 @@ nv_fseg     equ nv_fsc + 2          ; dw the flow's segment (nv_fat: SCENE, or
 nv_msy      equ nv_fseg + 2         ; dw the map's short scan: its next line's row
 nv_brloss   equ nv_msy + 2          ; dw the section a breach lost: item, count
 nv_gtl      equ nv_brloss + 2       ; dw nv_gtb's length (nv_gtext's runs)
-SC_BSS      equ nv_gtl + 2 - rr_image_end
+; THE GALAXY MAP's lines (21.11.2): nv_gtext's
+nv_gink     equ nv_gtl + 2          ; db the line's ink (AL)
+nv_gry      equ nv_gink + 1         ; dw its row
+nv_gbar     equ nv_gry + 2          ; dw the head's bar: its end (cells, then
+                                    ; bytes); 7FFFh none
+nv_gcp      equ nv_gbar + 2         ; dw the line's cache (0: none, the whole)
+nv_gb0      equ nv_gcp + 2          ; dw, dw: the bytes drawn [b0, b1)
+nv_gb1      equ nv_gb0 + 2
+nv_gnme     equ nv_gb1 + 2          ; dw the head's NAME ends (cells; 0 none)
+nv_gcache   equ nv_gnme + 2         ; 5 x NV_GCL: the info lines as drawn -
+NV_GCC      equ 63                  ; 63 cells (nv_gtb's, the head's pad in
+NV_GCL      equ NV_GCC + 1          ; them) and the ink (' ': a cleared page)
+SC_BSS      equ nv_gcache + 5 * NV_GCL - rr_image_end
     RR_MODULE_END SC_BSS

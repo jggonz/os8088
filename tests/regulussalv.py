@@ -10,8 +10,12 @@ A NEW RUN (2A17, the WREN), the home station LEFT; then:
      AFTER A KILL - a fighter's field 200 m off: no offer, R says TOO FAR TO
      SALVAGE; 80 m off, among its drawn pieces and outside the old rule's
      radius: R:SALVAGE DEBRIS and R's load (RED: NOTHING TO SALVAGE, no
-     offer); a field that rolled no salvage gone at the end of its
-     explosion (RED: it stood as a target with nothing in it);
+     offer);
+  0b. (RR_SIMVER 47: the owner's Q181, Q182) A REAL KILL of a fighter whose
+     pilot hailed: the hail goes with him (RED: KRAG C:ANSWER stood 15 s);
+     the field has salvage whatever the draw - exactly field_born's flags,
+     the WHOLE field or ONE load (RED: a miss left none and the field went
+     with its explosion) - and R takes its loads until it is consumed;
 
   1. a gunship's DEBRIS FIELD with salvage put 50 m ahead and the ship
      stopped (one paused write - the harness's, not the game's: a kill's
@@ -197,21 +201,131 @@ def edge_leg(m, p, tag):
                 "the one-load field consumed", guest=10.0)
     except M.MartyError:
         check(False, "%s: the field's last load taken, the field stands: %r" % (tag, things(m, p)))
-    put_thing(m, p, 0, a_kill_field(0, 160, tage=20))
-    p.wait_ticks(4)
-    check(things(m, p)[0]["kind"] == S.TK_FIELD, "%s: an empty field in its explosion went "
-          "early: %r" % (tag, things(m, p)))
-    try:
-        M.until(m, lambda mm: not any(t["kind"] for t in things(mm, p)),
-                "the empty field gone at EXPL_T", guest=5.0)
-    except M.MartyError:
-        check(False, "%s: a field that rolled no salvage stands past its explosion: %r"
-              % (tag, things(m, p)))
-    shot(m, tag, "0d-empty-gone")
     RG.state_poke(m, p, K["RRST_RUN"] + R.run3_at("run_hold"), bytes(R.hold_bytes(RPOD.hold_of(run0))))
     p.wait_ticks(N_NOTE_T())
     print("regulussalv: %s: a fighter's field 80 m off offered and salvaged (%d SCRAP), 200 m "
-          "off TOO FAR TO SALVAGE, an empty one gone with its explosion" % (tag, u), flush=True)
+          "off TOO FAR TO SALVAGE" % (tag, u), flush=True)
+    kill_leg(m, p, tag)
+
+
+def lcg_back(s):
+    """rrsim draw()'s LCG one step back: the seed before s."""
+    return ((s - 13849) * pow(25173, -1, 0x10000)) & 0xFFFF
+
+
+def kill_leg(m, p, tag):
+    """0b. (RR_SIMVER 47, 12.10.10.2; the owner's Q181 and Q182) A REAL
+    KILL. A fighter spawned 450 m ahead with KRAG flying it, pinned at hull
+    1: its hail raised (KRAG C:ANSWER); the player's fire kills it, and
+    (a) THE HAIL GOES with it - the line no longer offers C:ANSWER (RED: it
+    stood its 15 s); (b) its field has SALVAGE whatever the draw - flags
+    exactly field_born's for the seed the guest's draws left (tseed, the
+    LCG stepped back: the salvage draw), the WHOLE field or ONE load (RED:
+    a missed draw left no TF_SALV and the field went with its explosion);
+    (c) put 80 m ahead, R takes its loads until it is CONSUMED, as many as
+    rrsim.salv_loads less those born "taken"."""
+    import rrtext
+    stl = p.block()["segs"]["STATE"] << 4
+    hka = (p.block()["segs"]["SCENE"] << 4) + K["RRSL"] + K["RRSL_HK"]
+
+    def hk(mm):                     # THE HAIL HELD (SCR's link: kind, entry,
+        return bytes(mm.read(hka, 3))   # raised) - the note's text is not
+                                        # cleared when its key moves on
+    o = K["RRST_NAV"] + S.nvb()["SPAWN"]
+    M.heap_read(m, lambda mm: mm.write(
+        stl + o, struct.pack(S.SPAWN_FMT, 1, 0, 0, 0, 0, 0, 900, S.PILOT_KRAG)),
+        "the spawn record")
+    M.until(m, lambda mm: mm.read(stl + S.offs_of("flags"), 1)[0] & S.SF_ENEMY,
+            "the spawn taken", guest=10.0)
+
+    def pin(mm):
+        fl = mm.read(stl + S.offs_of("flags"), 1)[0]
+        mm.write(stl + S.offs_of("flags"), bytes([fl | S.SF_FROZEN]))
+        mm.write(stl + S.offs_of("espeed"), struct.pack("<hh", 0, 0))
+        mm.write(stl + S.offs_of("E"), struct.pack("<3h", 0, 0, 0))
+        mm.write(stl + S.offs_of("eshield"), struct.pack("<HH", 0, 1))
+        mm.write(stl + Q["FS_pspeed"], struct.pack("<h", 0))
+    M.heap_read(m, pin, "the enemy pinned")
+    name = S.PILOT_NAMES[S.PILOT_KRAG].encode()
+    try:
+        M.until(m, lambda mm: hk(mm)[0] == rrtext.TK_PIRATE and hk(mm)[2]
+                and RG.note(mm, p).startswith(name + b" C:ANSWER"), "the pilot's hail",
+                guest=10.0)
+    except M.MartyError:
+        pass
+    hail = RG.note(m, p).rstrip(b"\0")
+    hailed = check(hk(m)[0] == rrtext.TK_PIRATE and hk(m)[2] and hail == name + b" C:ANSWER",
+                   "%s: the fighter's pilot raised no hail: held %r, the line %r"
+                   % (tag, hk(m), hail))
+    shot(m, tag, "0d-hail")
+    m.key("Space", down=True, up=False)
+    try:
+        M.until(m, lambda mm: mm.read(stl + S.offs_of("thing"), 1)[0] == S.TK_FIELD,
+                "the kill: a field", guest=30.0)
+    except M.MartyError:
+        pass
+    finally:
+        m.key("Space", down=False, up=True)
+    raw = bytes(m.read(stl + Q["FS_thing"], Q["FST_SIZE"]))
+    if not check(raw[Q["FST_tkind"]] == S.TK_FIELD, "%s: the fighter killed: no field (%r)"
+                 % (tag, things(m, p))):
+        return
+    th = S.Rec(S.THING)
+    th.trad = raw[Q["FST_trad"]]
+    th.tseed = struct.unpack_from("<H", raw, Q["FST_tseed"])[0]
+    whole = (lcg_back(th.tseed) >> 8) < S.SALV_CH[0]
+    want = S.TF_SALV | (S.TF_CARGO if th.tseed >> 8 < S.CARGO_CH[0] else 0) | \
+        (0 if whole else (S.salv_loads(th) - 1) << 3)
+    got = raw[Q["FST_tflags"]] & ~(S.TF_IN | S.TF_ANIM) & 0xFF
+    check(got == want and th.trad == S.FIELD_RAD[0],
+          "%s: the kill's field: flags %02Xh trad %d (want field_born's %02Xh for tseed "
+          "%04Xh: the %s, trad %d)" % (tag, got, th.trad, want, th.tseed,
+                                       "WHOLE field" if whole else "ONE load", S.FIELD_RAD[0]))
+    p.wait_ticks(8)
+    if hailed:
+        check(hk(m) == bytes(3), "%s: the pilot killed, his hail (%r) stands: held %r"
+              % (tag, hail, hk(m)))
+    shot(m, tag, "0e-killed")
+    try:
+        M.until(m, lambda mm: not mm.read(stl + S.offs_of("flags"), 1)[0] & S.SF_ENEMY,
+                "the encounter over", guest=10.0)
+    except M.MartyError:
+        pass
+    n_loads = S.salv_loads(th) - ((want & S.TF_LOADS) >> 3)
+    sz = Q["FST_SIZE"]
+    for n, t in enumerate(things(m, p)):
+        if t["kind"] == S.TK_POD:
+            M.heap_read(m, lambda mm, n=n: mm.write(stl + Q["FS_thing"] + n * sz, bytes(sz)),
+                        "the kill's pod away")
+    M.heap_read(m, lambda mm: (
+        mm.write(stl + Q["FS_thing"] + Q["FST_T"], b"".join(
+            struct.pack("<i", v << 8)[:3] for v in (0, 0, 160))),
+        mm.write(stl + Q["FS_pspeed"], struct.pack("<h", 0))), "the field 80 m ahead")
+    took = 0
+    for k in range(4):
+        if not any(t["kind"] == S.TK_FIELD for t in things(m, p)):
+            break
+        if not offer(m, p, b"R:SALVAGE DEBRIS", tag, guest=10.0):
+            break
+        press_r(m, p, tag, "R: the kill's load %d" % (k + 1))
+        try:
+            M.until(m, lambda mm: things(mm, p)[0]["flags"] & S.TF_ANIM, "the load", guest=5.0)
+        except M.MartyError:
+            break
+        took += 1
+        try:
+            M.until(m, lambda mm: not things(mm, p)[0]["flags"] & S.TF_ANIM
+                    or things(mm, p)[0]["kind"] != S.TK_FIELD, "its animation", guest=10.0)
+        except M.MartyError:
+            break
+        p.wait_ticks(3)
+    check(took == n_loads and not any(t["kind"] == S.TK_FIELD for t in things(m, p)),
+          "%s: the kill's field: %d loads taken, things %r (want %d and the field consumed)"
+          % (tag, took, things(m, p), n_loads))
+    shot(m, tag, "0f-kill-consumed")
+    print("regulussalv: %s: a fighter killed - its pilot's hail (%r) gone, its field the %s "
+          "(flags %02Xh), %d load(s) taken and the field consumed"
+          % (tag, hail, "WHOLE field" if whole else "ONE load", got, took), flush=True)
 
 
 def N_NOTE_T():

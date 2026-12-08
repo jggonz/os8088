@@ -4110,7 +4110,7 @@ SOAK = [
         "differing from FULL; GENVER 5's forms over 512 systems through "
         "bd_fields. Red: a ringed giant drawn at 1.6x leaves its box; a "
         "record with the DYSON form written in is seen"),
-    Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 112.0,
+    Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 125.0,
         "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
         "build) run under unicorn's 8086 with a spine of the row's own "
         "(RRC_SVC: SETINP, MODEREQ, KEY, TONE), against rrnav.nav_tick and "
@@ -4120,12 +4120,13 @@ SOAK = [
         "byte, every frame the backdrop, RRSF_NAVX, the markers and the "
         "streak flag; departures, arrivals, aborts and interceptions all "
         "seen. 11.7.2 (2026-12-08): FAST BACKDROPS on, every backdrop's "
-        "RRSF_FACET rrnav.arrived_full's (HERE's out of contact FULL), the "
-        "arrived body in a poked contact FAST, and no enemy ever present "
-        "with here set. Red arms in the row: nv_cosq doctored by 40 must "
-        "diverge; the reference drawing every body FULL, or the arrived one "
-        "FULL in contact, and the module with nv_full's contact test gone, "
-        "each part",
+        "RRSF_FACET rrnav.arrived_full's (the SUBJECT - here, else a jump's "
+        "destination - FULL out of contact; FAST at an interception's "
+        "drop-out), the arrived body in a poked contact FAST, and no enemy "
+        "ever present with here set. Red arms in the row: nv_cosq doctored "
+        "by 40 must diverge; the reference drawing every body FULL, the "
+        "subject FULL in contact, or a jump's destination FAST, and the "
+        "module with nv_full's contact test gone, each part",
         needs=("nasm", "unicorn")),
     # (2026-12-08, the same merge: measured 81 s wall / 81 CPU s, past its
     # 78 CPU-second kill at 12 declared - 22 hulls x 8 tiers since the ladders)
@@ -4453,8 +4454,9 @@ SOAK = [
         "is `rrgal.py emit` byte for byte (the "
         "forms in byte 15); S on every form POI reads rrgal's panel and "
         "its KIND word (BLACK HOLE, MOON SYSTEM...); the map's J to the first "
-        "form planet: RRSC_BD's kind is the form, variant 0, a night; the "
-        "arrival shot. THE JAM (21.10): the star's byte 15 poked a PULSAR's "
+        "form planet: RRSC_BD's kind is the form, variant 0, a night, drawn "
+        "FULL under the 8088's FAST BACKDROPS (11.7.2: RRSF_FACET clear, "
+        "the record's RRO_FACET 1); the arrival shot. THE JAM (21.10): the star's byte 15 poked a PULSAR's "
         "for one X - no panel, the note SCAN JAMMED: PULSAR - then put back. "
         "Red: the gates loop leaving by `jae .zones` (forms never drawn) "
         "fails it at the record's byte 31; nv_jammed comparing with 0FFh "
@@ -4778,7 +4780,11 @@ SOAK = [
         "lone Hercules and the XT's VGA - a NEW RUN left docked; (RR_SIMVER 46, "
         "12.10.10.1) a fighter's field 200 m off: TOO FAR TO SALVAGE, 80 m off "
         "(inside its drawn radius, outside the old trad << 4): R:SALVAGE DEBRIS "
-        "and R's load (RED: NOTHING TO SALVAGE), an empty field gone at EXPL_T; a gunship's "
+        "and R's load (RED: NOTHING TO SALVAGE); (RR_SIMVER 47) a fighter KILLED whose "
+        "pilot hailed: the hail gone with him (RED: KRAG C:ANSWER stood), its field "
+        "field_born's flags for the guest's draws - salvage whatever the draw, the "
+        "WHOLE field or ONE load (RED: a miss left none) - and R takes its loads "
+        "until it is consumed; a gunship's "
         "salvage field put 50 m ahead, the ship stopped: the line R:SALVAGE DEBRIS "
         "and nothing taken without the key (RED: the automatic salvage); R: SCR's "
         "load (rrship.salvage_take: SCRAP stacked, SCRAP SALVAGED), the animation's "

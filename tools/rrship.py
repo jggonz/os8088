@@ -5808,8 +5808,9 @@ def table():
 def earn_table(tier=0, step=37):
     """THE FIRST WAYS TO EARN, priced (REGULUS-SPEC 19.18.12; `rrship.py
     earn`): per KILL of each hostile hull, over its field's seeds (every
-    step-th of 65536), the chance its field holds salvage (rrsim SALV_CH),
-    the SCRAP its loads give (salvage_units, salv_loads) with no bonus,
+    step-th of 65536), the chance its field holds its WHOLE salvage (rrsim
+    SALV_CH; else ONE load, RR_SIMVER 47: every kill leaves one), the SCRAP
+    a kill gives on average (salvage_units, salv_loads) with no bonus,
     GLEANER's (WREN fitted, 64) and MAGPIE's own (128 + its stock GLEANER),
     what that scrap sells for at a station (sell_price at the tier's level,
     no variation) and at a RECYCLING YARD, and the chance and the value of
@@ -5829,18 +5830,21 @@ def earn_table(tier=0, step=37):
         trad = S.FIELD_RAD[md]
         seeds = range(0, 0x10000, step)
         scrap = {}
+        pw = S.SALV_CH[md] / 256
         for who, b in (('none', 0), ('gleaner', 64), ('magpie', 192)):
             tot = 0
             for ts in seeds:
                 th = S.Rec(S.THING)
                 th.trad, th.tseed = trad, ts
-                tot += sum(salvage_units(trad, ts, k, b) for k in range(S.salv_loads(th)))
+                n = S.salv_loads(th)
+                tot += pw * sum(salvage_units(trad, ts, k, b) for k in range(n)) + \
+                    (1 - pw) * salvage_units(trad, ts, n - 1, b)
             scrap[who] = tot / len(seeds)
         pod = 0
         for ts in seeds:
             it, n = kill_cargo(ts, LOOT_KILL | tier, es['model'])
             pod += n * unit(st, it)
-        rows.append(dict(hull=nm, p_salv=S.SALV_CH[md] / 256, scrap=scrap,
+        rows.append(dict(hull=nm, p_salv=pw, scrap=scrap,
                          cr_stn=scrap['none'] * unit(st, I_SCRAP), cr_yard=scrap['none'] * unit(yd, I_SCRAP),
                          cr_magpie_yard=scrap['magpie'] * unit(yd, I_SCRAP),
                          p_pod=S.CARGO_CH[md] / 256, cr_pod=pod / len(seeds)))
@@ -5903,10 +5907,10 @@ def main():
         print('THE FIRST WAYS TO EARN at danger tier %d (level %d%%): SCRAP sells for %d CR a '
               'unit at a station, %d at a RECYCLING YARD' % (tier, STN_NUM['level'][tier], us, uy))
         print('%-8s %6s %6s %6s %6s %7s %7s %7s %6s %7s %8s' % (
-            'hull', 'P salv', 'scrap', '+GLN', 'MAGPIE', 'CR stn', 'CR yard', 'MAG yd',
+            'hull', 'P full', 'scrap', '+GLN', 'MAGPIE', 'CR stn', 'CR yard', 'MAG yd',
             'P pod', 'CR pod', 'CR/kill'))
-        for r in rows:
-            ek = r['p_salv'] * r['cr_stn'] + r['p_pod'] * r['cr_pod']
+        for r in rows:              # (RR_SIMVER 47: scrap is a KILL's - every
+            ek = r['cr_stn'] + r['p_pod'] * r['cr_pod']     # kill a load)
             print('%-8s %5.0f%% %6.1f %6.1f %6.1f %7.1f %7.1f %7.1f %5.0f%% %7.1f %8.1f' % (
                 r['hull'], 100 * r['p_salv'], r['scrap']['none'], r['scrap']['gleaner'],
                 r['scrap']['magpie'], r['cr_stn'], r['cr_yard'], r['cr_magpie_yard'],

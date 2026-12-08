@@ -714,15 +714,28 @@ def forms_one(tag, machine, seed=FORMSEED):
                      struct.unpack("b", b[K["RRSB_NIGHTY"]:K["RRSB_NIGHTY"] + 1])[0]), flush=True)
         # THE DEFAULT BY PROCESSOR (5.3, 2026-12-08): MartyPC is an 8088
         # (OSAPI_CPU_INFO's CPU_8086) and the game disk has no REGULUS.CFG,
-        # so the door made FAST BACKDROPS ON - the record's byte and the
-        # packet's RRSF_FACET, which picks the template's FAST ops
+        # so the door made FAST BACKDROPS ON - the record's byte. THE SUBJECT
+        # FULL (11.7.2, the owner's "zoom in as full"): the jump's DESTINATION
+        # is drawn FULL all the same, no enemy present - the packet's
+        # RRSF_FACET CLEAR while its form is the backdrop. (Polled: NAV writes
+        # the head with the option's flag and clears it a few instructions
+        # later, so one read can land between the two)
         o = p.spine_read(K["RR_OPT_OFF"], K["RRO_SIZE"])
-        fl = m.read((sc << 4) + K["RRSC_FLAGS"], 1)[0]
-        check(o[K["RRO_FACET"]] == 1 and o[K["RRO_DEFS"]] == 0 and fl & K["RRSF_FACET"],
-              "%s: an 8088 with no options file: RRO_FACET %d (want 1), RRO_DEFS %d, the "
-              "packet's RRSF_FACET %s (flags %02X, mode %d) - FAST BACKDROPS is the "
-              "8088-class default (5.3)" % (tag, o[K["RRO_FACET"]], o[K["RRO_DEFS"]],
-                                            bool(fl & K["RRSF_FACET"]), fl, p.block()["mode"]))
+
+        def zoom(mm):
+            h_ = bytes(mm.read((sc << 4), 1)) + bytes(mm.read((sc << 4) + K["RRSC_BD"], 1))
+            box["fl"] = h_[0]
+            return h_[1] == form and not h_[0] & K["RRSF_FACET"]
+        try:
+            M.until(m, zoom, "the destination FULL", guest=10.0)
+        except M.MartyError:
+            pass
+        fl = box.get("fl", 0xFF)
+        check(o[K["RRO_FACET"]] == 1 and o[K["RRO_DEFS"]] == 0 and not fl & K["RRSF_FACET"],
+              "%s: an 8088 with no options file: RRO_FACET %d (want 1), RRO_DEFS %d; the "
+              "jump's destination drawn FULL: the packet's RRSF_FACET %s (want clear: "
+              "11.7.2; flags %02X, mode %d)" % (tag, o[K["RRO_FACET"]], o[K["RRO_DEFS"]],
+                                               bool(fl & K["RRSF_FACET"]), fl, p.block()["mode"]))
         # ...and INTERLACE ON on every adapter (5.3, the same day's later
         # default): the record's byte and the packet's RRSF_ILACE
         check(o[K["RRO_ILACE"]] == 1 and fl & K["RRSF_ILACE"],

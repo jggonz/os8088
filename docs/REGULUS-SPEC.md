@@ -636,7 +636,7 @@ frame nothing.
 | 2 `RRO_SOUND` | sound | 0 off (every voice keyed off, SND silent), 1 on | SND (`sn_optap`, 14.3) |
 | 3 `RRO_MUSIC` | the songs | 0 off, 1 on | SND (`sn_optap`) |
 | 4 `RRO_NOFACE` | the portraits' animation and the comms (13.5) | 0 ON (an older file's byte: its 0 changes nothing), 1 off | VID, VP (`vid_optap`) |
-| 5 `RRO_FACET` | FAST BACKDROPS (`RR_ABI` 100; `FAST NEBULA` before it): a NEBULA's blobs with fewer sides, an N-gon of 8/12/16 sides from ry 24/48 rather than 10/24 (`DISC_NRY_FACET`), and every TEMPLATE kind (11.7) drawn from its FAST ops rather than its FULL ones; a planet and a sun never (their limbs are the look) | 0 off (an older file's byte: its 0 changes nothing), 1 on | FLT (`fl_optap`: `RRSF_FACET` in the packet's flags), NAV (`nv_pkflg`: the JUMP's and the LANE's packets, which NAV writes whole - until 2026-12-08 they carried `RRSF_ILACE` and not `RRSF_FACET`, so a jump's destination disc was drawn FULL on an 8088; `nv_full`: the ARRIVED body's backdrop out of contact is FULL whatever the option, 11.7.2), R3D (`r3_bddrawil`: patches `r3_dverts`'s two limits round the disc of a kind `r3_fckind` opts in; `r3_tpl` picks the op mask `TPL_FAST` for `TPL_FULL`), SHL's options page and in flight its F4 (`FAST BACKDROPS`, `sh_otab`) |
+| 5 `RRO_FACET` | FAST BACKDROPS (`RR_ABI` 100; `FAST NEBULA` before it): a NEBULA's blobs with fewer sides, an N-gon of 8/12/16 sides from ry 24/48 rather than 10/24 (`DISC_NRY_FACET`), and every TEMPLATE kind (11.7) drawn from its FAST ops rather than its FULL ones; a planet and a sun never (their limbs are the look) | 0 off (an older file's byte: its 0 changes nothing), 1 on | FLT (`fl_optap`: `RRSF_FACET` in the packet's flags), NAV (`nv_pkflg`: the JUMP's and the LANE's packets, which NAV writes whole - until 2026-12-08 they carried `RRSF_ILACE` and not `RRSF_FACET`, so a jump's destination disc was drawn FULL on an 8088; `nv_full`: the SUBJECT's backdrop - the arrived body, a jump's destination - out of contact is FULL whatever the option, 11.7.2), R3D (`r3_bddrawil`: patches `r3_dverts`'s two limits round the disc of a kind `r3_fckind` opts in; `r3_tpl` picks the op mask `TPL_FAST` for `TPL_FULL`), SHL's options page and in flight its F4 (`FAST BACKDROPS`, `sh_otab`) |
 | 6..7 | room for more options | 0 | - |
 | 8 `RRO_GEN` | bumped by every `RRSV_OPTSET` and `RRMB_OPT` | | a host, to see a change land |
 | 9 `RRO_DIRTY` | changed since the file was read or written | | the spine, after the bracket |
@@ -4341,29 +4341,44 @@ A FAST POLY is convex like any other (11.7's table), which is why the
 ringed giant is two polygons and not one silhouette: the hull of a
 planet and its ring's tips is a lens.
 
-#### 11.7.2 The ARRIVED body is drawn FULL (2026-12-08)
+#### 11.7.2 The SUBJECT is drawn FULL: the arrived body, and the jump's zoom (2026-12-08)
 
 The owner: *"For planets/locations with a 'fast' prop mode: when they
 are the primary location (as in, we flew to the planet, got there, thus
-cannot be in a fight) they can use their high detail mode."*
+cannot be in a fight) they can use their high detail mode."* And the
+same day, on the jump: *"Zoom in as full, switches to low on
+interception seems best I think. The only time we can't afford it is
+with a ship and it."*
 
-**The rule.** In a SYSTEM frame (17.9), the backdrop of the POI the
-player is AT - NAV's `here`, the body jumped to and arrived at (17.8), a
-sun, a planet or a nebula - is drawn in its FULL form when NO ENEMY IS
-PRESENT (`SF_ENEMY` clear), whatever FAST BACKDROPS says. Every other
-backdrop - another body in the same sky, the galaxy (17.1.3), a jump's
-destination disc and its drop-out after an interception or an abort -
-keeps the option's form. A plain sun or planet is the same either way
-(11.7: FAST never touches them); the forms (17.1.1) and a nebula's blobs
-are what change.
+**The rule.** A frame's backdrop of the SUBJECT is drawn in its FULL
+form when NO ENEMY IS PRESENT (`SF_ENEMY` clear), whatever FAST
+BACKDROPS says. The subject is NAV's `here` - the body jumped to and
+arrived at (17.8), a sun, a planet or a nebula - and, while `here` is
+FFh, the DESTINATION (`dest`): in a JUMP the disc it zooms in on, in its
+drop-out, and in the open space an abort or an interception left, where
+that body is pinned where the jump drew it (17.4). So the zoom is FULL
+from the frame the destination becomes a disc through the arrival, with
+no FAST->FULL switch at the drop-out; an INTERCEPTION drops it to FAST
+the frame the enemy is present (its drop-out, and every frame of the
+fight), and it comes back FULL when the fight is over. Every other
+backdrop - another body in the same sky, the galaxy (17.1.3) - keeps the
+option's form. A plain sun or planet is the same either way (11.7: FAST
+never touches them); the forms (17.1.1) and a nebula's blobs are what
+change. **A LANE** (18.20, the tunnel between systems) draws no backdrop
+at all - its packet is the tunnel's squares - so it has no subject to
+draw; its arrival is at a gate, a local thing (below).
 
-**Where it lives: NAV, the producer** (`nv_full`, `rrnav.arrived_full`).
-A packet carries ONE backdrop (`RRSC_BD`), so `RRSF_FACET` is already
-that one body's flag: FLT's FRAME sets it from the option (`fl_optap`)
-and NAV's SYSTEM frame, which picks the body and knows `here` and the
-contact, CLEARS it when it writes HERE's backdrop out of contact - at
-the pick (`nv_fsys`'s `.pw`) and at an arrival's drop-out (the pinned
-body, `nv_dpin`, which is `here` on an arrival). R3D and `rrrender` are
+**Where it lives: NAV, the producer, in ONE routine** (`nv_full`,
+`rrnav.arrived_full`). A packet carries ONE backdrop (`RRSC_BD`), so
+`RRSF_FACET` is already that one body's flag. It is SET from the option
+by whoever writes the packet's head - FLT's FRAME (`fl_optap`) for a
+SYSTEM frame, NAV's `nv_pkflg` for the JUMP's and the LANE's packets,
+which NAV writes whole - and `nv_full` alone CLEARS it, given the POI
+the frame is about to draw: the subject and no enemy => FULL. Its three
+calls are the SYSTEM frame's pick (`nv_fsys`'s `.pw`), its drop-out disc
+(the pinned body, `nv_dpin`: `here`, else the destination - the subject
+by the same rule) and the JUMP's destination disc (`nv_fjump`, before
+`nv_ddisc`). R3D and `rrrender` are
 untouched: they draw what the flag says, as `rrexact`'s `TP toggle`
 scenes already prove frame to frame. No packet byte moved and no module
 interface changed: `RR_ABI` stays. Cosmetic - no tick reads the flag and
@@ -4392,11 +4407,14 @@ template is how it looks from anywhere ELSE. A model's detail is its
 range LOD (`FL_LOD0`/`FL_LOD1`, 12.4) and the dock's growth (17.9's
 `RRSOL_BIG`); FAST BACKDROPS touches neither, so nothing changes there.
 
-**What it costs.** NAV: `nv_full` 20 bytes and two calls, 6: **26 bytes**
-of `rrnav.bin` (23,845 -> 23,871), nothing elsewhere. A frame: two
-compares, a test and an AND, under 0.1k cycles. The PICTURE's price is
-the FULL form's over the FAST one's, paid only while parked at the
-arrived body with it in view (6.5.1's rasters at `T_TYP`, thousands of
+**What it costs.** NAV: `nv_full` 31 bytes and three calls, 9: **40
+bytes** of `rrnav.bin` (the arrived body's 26, 23,845 -> 23,871 on that
+tree; the jump's zoom 14 more, 24,341 -> 24,355 on this one), nothing
+elsewhere. A frame: three compares, a test and an AND, under 0.1k
+cycles. The PICTURE's price is the FULL form's over the FAST one's, paid
+only while the subject is in view with no enemy: parked at the arrived
+body, and in a jump's zoom (17.9.5's scene B, "the growing disc", is
+that frame for a plain planet; a form's zoom is not measured) (6.5.1's rasters at `T_TYP`, thousands of
 cycles a frame that drew the kind, mean / worst 10%, FULL against FAST
 after 11.7.1's pass):
 
@@ -6205,7 +6223,7 @@ change), each `FST_SIZE` 20 bytes:
 | offset | field | |
 |---|---|---|
 | 0 | db `tkind` | `TK_NONE` 0, `TK_FIELD` 1 (a debris field); reserved: `TK_POD` 2 (a towable cargo pod), `TK_WRECK` 3; `TK_WORK` 4 (`RR_SIMVER` 40, 12.10.10: a wreck's or a belt's salvage animation, nothing else) |
-| 1 | db `tflags` | `TF_SALV` 1 has salvage, `TF_CARGO` 2 has a cargo pod (both rolled at the kill), `TF_IN` 4 the player is inside it (phase 0's measure); bits 3-7 reserved (`TF_TOWED`, later) |
+| 1 | db `tflags` | `TF_SALV` 1 has salvage (since `RR_SIMVER` 47 every kill's field: 12.10.10.2), `TF_CARGO` 2 has a cargo pod (rolled at the kill), `TF_IN` 4 the player is inside it (phase 0's measure); bits 3-7 reserved (`TF_TOWED`, later) |
 | 2 | db `tsrc` | what made it: the dead ship's `RRMDL_*` |
 | 3 | db `tage` | ticks since it was born, to 255 |
 | 4 | dw `tseed` | its pieces' cosmetic seed: the block's seed after the loot draws (no draw of its own) |
@@ -6263,10 +6281,12 @@ step 0, where a finished fight's tick ages them):
   (the block is zeroed) - **unless it is EMPTY** (`RR_SIMVER` 46,
   12.10.10.1): a thing that is no pod, with neither `TF_SALV` nor
   `TF_ANIM`, aged `EXPL_T` (48) or more, is DROPPED, on every tick
-  whatever the phase, before the animation's step. A kill whose roll gave
-  no salvage leaves its explosion and then nothing; a field whose last load
+  whatever the phase, before the animation's step. A field whose last load
   was taken, and a `TK_WORK`, go the tick after the animation ends (until
-  `RR_SIMVER` 46 the same tick, by the animation's step).
+  `RR_SIMVER` 46 the same tick, by the animation's step). *Until
+  `RR_SIMVER` 47 a kill whose roll gave no salvage left its explosion and
+  then nothing; since 47 no kill's field is born empty (12.10.10.2), so the
+  rule meets only exhausted fields and `TK_WORK`s.*
 - **No collision**: flying into a field touches nothing and pushes nothing;
   `TF_IN` is published (12.10.5) for a later hazard rule (the salvage key
   reads the field's REACH since `RR_SIMVER` 46, 12.10.10.1, not `TF_IN`).
@@ -6276,7 +6296,9 @@ step 0, where a finished fight's tick ages them):
 At the kill, ONE DRAW A DECISION (the sim's rule): `draw < SALV_CH[model]`
 sets `TF_SALV`, then `draw < CARGO_CH[model]` sets `TF_CARGO` - fighter 160
 and 32, gunship 224 and 64, raider 192 and 128 of 256 (raiders carry
-cargo): first numbers, not a balance pass. What the salvage IS and which
+cargo): first numbers, not a balance pass. **Since `RR_SIMVER` 47
+(12.10.10.2) every field has `TF_SALV`, and the first draw decides the
+WHOLE field against ONE load: `SALV_CH` is 32, 203 and 149.** What the salvage IS and which
 commodity a pod carries are NOT rolled here: they are the RUN block's loot
 record's (12.10.4), resolved when the player salvages, from the run's own
 generator - so the simulation's stream carries exactly two draws a kill
@@ -7130,7 +7152,8 @@ visually shows it, there should be an action you can take on it."*
   pieces, no scanner contact, no `DEBRIS` in the well. A kill's pod (its
   `TF_CARGO`) is a thing of its own and stays. A field whose last load is
   taken goes when that load's animation ends, as it did. So a field that
-  can be seen has a load in it.
+  can be seen has a load in it. *Since `RR_SIMVER` 47 (12.10.10.2, the owner's
+  Q181) no kill's field is born empty: a missed draw is ONE load.*
 - **THE REACH** (`rrship.salv_reach`, `nv_fsalvq`): a field's load is in
   reach while `trange < trad << 4 + tage >> FD_DRIFT` - the radius its
   pieces are drawn with, a byte (`trad` at most 12: 192 + 63; rrsim's emit
@@ -7171,6 +7194,64 @@ fighter's field or the edge of one.
 NAV **+83** (24,232 -> 24,315: the three refusals' texts 52, `nv_fsalvq`'s
 reach and reasons, the line's order), SCR **+95** (23,786 -> 23,881:
 `nv_fsalvq` shared, R's reasons). No slot grew.
+
+##### 12.10.10.2 EVERY KILL A LOAD; A KILL ENDS ITS PILOT'S HAIL (`RR_SIMVER` 47, BUILT 2026-12-08)
+
+The owner (2026-12-08), answering Q181: *"Empty kills: let's always give
+at least one (that way they never get nothing for the effort)."* And Q182:
+*"Yes killing them clears a hail lol. They are not there to hail."* (Q180,
+the reach: as built; Q183, a standing `SLOW DOWN` hint: no.)
+
+- **EVERY KILL LEAVES A LOAD** (`rrsim.field_born`, FLT's `fl_field`): the
+  field is born with `TF_SALV` whatever the draw. The salvage draw (still
+  the first of the kill's two; the stream is unchanged) decides how much:
+  `draw < SALV_CH[profile]` the WHOLE field - `salv_loads` loads, 12.10.9 -
+  else ONE load: its `TF_LOADS` (the loads TAKEN) is born
+  `salv_loads - 1`, from the field's final `trad` and `tseed`, so the next
+  load is its last (the take, the scan's LOADS and SCRAP and the last-load
+  test read it unchanged; the one load's units are load k = `salv_loads -
+  1`'s, `tseed`'s bit 11 + k). FLT: `fl_sloads` (`(salv_loads - 1) << 3`,
+  shared with `fl_slink`'s last-load test), the draw's carry kept in DH
+  (`cmc; sbb dh, dh`) and `and`ed in once `trad` and `tseed` are written.
+  12.10.10.1's empty-field drop is kept: it now meets an exhausted field
+  and a `TK_WORK`, and a field that can be seen still has a load in it.
+- **The chances**, re-set so a kill pays about what it did when a miss paid
+  nothing (`rrship.py earn`, tier 0, no bonus): `SALV_CH` 160, 224, 192 ->
+  **32, 203, 149** (fighter, gunship, raider). SCRAP a kill: fighter 2.34 ->
+  **2.66** (one load is 2.5 alone, so no chance gets a fighter back to its
+  old mean: +14%, 14.1 -> 15.9 CR at a station), gunship 7.66 -> **7.66**
+  (45.9 -> 46.0 CR), raider 4.69 -> **4.69** (28.1 CR). CR a kill with the
+  pod: 30.7 -> **32.6**, 82.2, 99.4 (unchanged). First numbers; balance
+  later.
+- **A KILL ENDS ITS PILOT'S HAIL** (SCR's `nv_hupd`; cosmetic, no tick reads
+  it): in a `SYSTEM` frame whose packet's events (`RRSX_FEV`, every tick's
+  since the last packet, ORed) hold `EV_E_DEAD`, a PIRATE hail
+  (`RRT_TK_PIRATE`: the pilot in contact) - raised or still pending - is
+  dropped (`nv_hdrop`: the line's `<NAME> C:ANSWER` goes with it, and C
+  afterwards answers as with no hail), and a CONSOLE form showing that
+  hail (`HAIL_TAKEN` opened by C in combat, the simulation running) is
+  shut. A station's hail stands (`RRT_TK_HAIL`). `JUMP` frames are skipped
+  (their packet is the last one's). **What a kill mid-parley can be**: the
+  TALK (mode `HOLD`) and the viewfinder (mode `PANEL`) stop the
+  simulation, and C's mode request is carried out between frames before
+  the next tick, so no kill lands while a talk is open or pending; a
+  parleying pilot shot dead while his hail stands loses it (he engages at
+  the first hit, 20.8); C on his hail after a hit, in combat, is the
+  console form, which the kill now shuts.
+
+**Tests**: `t_regulus_sim` (every recording regenerated for `RR_SIMVER` 47;
+red: `ONE_RULE` off, a missed draw leaving no load, parts recordings from the
+reference), `t_regulus_salv`, `t_regulus_drop`; `regulus-salvage` 0b (a
+fighter spawned with KRAG flying it, hailing; killed by the player's fire:
+the hail gone, the field's flags `field_born`'s exactly for the seed the
+guest's draws left, its loads taken by R until it is consumed);
+`reguluspod`'s kill asserts the field's salvage, and `reguluscockpit`'s
+kill no longer pokes `TF_SALV` (both poked it under `RR_SIMVER` 46).
+
+**Bytes** (`rrbudget` image, against `359f053ad`): FLT **+9** (25,074 ->
+25,083; `fl_sloads` +20 shared, `fl_slink` -17, `fl_field` +6; W1 idle 10 ->
+**1**, no slot grew), SCR **+40** (24,087 -> 24,127: the kill's hail drop;
+idle 750 -> 710), NAV, STN, SHL 0.
 
 ### 12.11 `RR_SIMVER` 13: a prop's own bump, and the ring (Wave N7)
 
@@ -10558,9 +10639,10 @@ pseudo-light (0, 0, 16384), so a star's form keeps one steady angle as
 the view turns. The body's material ink is not read: a template carries
 its own inks.
 
-**Its detail at an arrival** (11.7.2): while you are AT the body, out of
-contact, its form is drawn FULL even under FAST BACKDROPS; from
-anywhere else, and in a jump, the option's form.
+**Its detail as the subject** (11.7.2): while a jump zooms in on the
+body and while you are AT it, out of contact, its form is drawn FULL
+even under FAST BACKDROPS; from anywhere else, and with an enemy
+present, the option's form.
 
 **The panel** (17.12, 18.9): the scan's KIND field is `{KIND}`, the
 sixteenth substitution code: word list 7, `rrgal.KIND_WORDS` - `STAR`,
@@ -12337,7 +12419,8 @@ interception) plays the INTERCEPTION sting at once and raises the pirate's
 hail (`KRAG_HAIL`) 1 s later. A raised hail is the HAIL sting and the
 message line `<NAME> C:ANSWER` (NAV's note, over the offer and the
 selection, under a refusal); it stands 15 s, or until answered, or until a
-spool begins. A hail with a pilot shows the pilot's portrait - THE PILOT STORE's
+spool begins, or - a pirate's - until its pilot is killed (`RR_SIMVER` 47,
+12.10.10.2). A hail with a pilot shows the pilot's portrait - THE PILOT STORE's
 (21.8; `RR_ABI` 101), the small one DOUBLED: side 1 the target's pilot
 (`RRSX_TPILOT`), side 0 the own (`RRA_LARGE` retired) - with its mouth
 talking (`talka`, `talkb`, 4 frames each) while the
@@ -21313,7 +21396,7 @@ moved to line 5, `GM_FOOT`):
 | line | scanned (here, or in reach, or visited) | unscanned |
 |---|---|---|
 | 0 | `> NAME  DANGER d  PRIMARY[  ALSO SEC1[, SEC2]]` | `> UNSCANNED  n LANES AWAY` (`REGULUS` for the goal) |
-| 1 | `STATIONS lo[-hi]  FUEL SOLD f%  SALVAGE s%` (21.14: `FUEL f%` until `RR_ABI` 110) | `NO SCAN: BEYOND YOUR SCANNERS` (`THE GOAL`) |
+| 1 | `STATIONS lo[-hi]  FUEL SOLD f%  SALVAGE s%` (21.14: `FUEL f%` until `RR_ABI` 110; since 21.11.2 lines 1 to 3 in COLUMNS) | `NO SCAN: BEYOND YOUR SCANNERS` (`THE GOAL`) |
 | 2 | `REPAIR r%  REARM r%  OUTFIT o%  MARKET m%` | (blank) |
 | 3 | `NEBULA n%  PULSAR p%  ROCK FIELD k%` | (blank) |
 | 4 | `YOU ARE HERE`, `LANE L  s S`, or `[VISITED  ]n LANES AWAY` - then `m HOPS TO REGULUS` and, in a run with the tanks counting and the tank short of the way, `  SHORT OF FUEL` (21.14; `  JUMP FUEL c/h` until `RR_ABI` 110) | `m HOPS TO REGULUS` and the fuel |
@@ -21354,7 +21437,8 @@ bytes, emitted, so the guest holds the same numbers.)
 
 **The guest** (SCR, `rrgmap.inc`): the stat lines are `SCAN_TPL`'s
 templates, emitted as `nv_gstpl` - a byte 1..11 a value of the scan's
-vector (`rrgal.scan_values`, SCR's `nv_gsv`), 10h the stations' span -
+vector (`rrgal.scan_values`, SCR's `nv_gsv`), 10h the stations' span, 1Fh
+`c` spaces to cell `c` (`SCAN_COL`, the columns of 21.11.2) -
 expanded by `nv_ginfo` and by `rrgal.scan_lines` alike, so the words exist
 once. The fuel class is recomputed from the node record (`nv_gffac`). The
 widest line is 62 cells (`nv_gtb` holds 63 and its NUL): CGA's and VGA's
@@ -21362,9 +21446,10 @@ small font fits 80 in the line, Hercules' 8x8 font 64.
 
 **The redraw**: a selection step is the XOR square twice and the five
 info lines (five opaque `nv_gtext` lines, was three) - the map is never
-redrawn. Rows: CGA/VGA the lines at 143, 150 .. 171 (pitch 7), the foot
-at 178, to row 184 of 200; Hercules 282, 293 .. 326 (pitch 11), the foot
-at 337, to row 345 of 348.
+redrawn - and since 21.11.2 only the bytes of a line whose cells changed.
+Rows: CGA/VGA the lines at 143, 151 .. 175 (pitch 8, was 7: 21.11.2), the
+foot at 183, to row 189 of 200; Hercules 282, 293 .. 326 (pitch 11), the
+foot at 337, to row 345 of 348.
 
 **What a scan never tells**: which station offers what (the dock does),
 standing (21.5), or the system's own draw of anything above.
@@ -21377,8 +21462,9 @@ is drawn LABELS `NVC_LAB` (cyan on VGA and EGA, CGA's cyan) and VALUES
 22%`, `1-3`, `20/30`, the hex seed `2A17`) or one appended as a value with
 bit 7 set on each character (`nv_gcatv`: a system's NAME, a faction's, and
 every digit of the seed, so `ABCD` is one too); every other word is a
-label. A line passed `NVC_HOT` (the route's JUMP FUEL short, 18.20.1) is
-the warning's whole, as before. `nv_gtext` marks the words in `nv_gtb`
+label. A line passed `NVC_HOT` (the route's SHORT OF FUEL, 18.20.1, 21.14) is
+the warning's whole, as before; the head's NAME is `NVC_HOT` too, the
+selection's colour (21.11.2). `nv_gtext` marks the words in `nv_gtb`
 (bit 7 on a value's characters, off on a label's; `nv_gput` drops it),
 builds the line's mask once as before, and puts it as RUNS of whole bytes
 of one class - a byte of the small font is two cells, and takes its
@@ -21391,6 +21477,101 @@ lines' WORDS are unchanged (`rrgal.node_info`, `t_regulus_galmap`). A
 1bpp adapter lights both roles alike: its lines are as they were. Cost:
 SCR +232 bytes of image and 2 of bss (`nv_gtl`), so slot M3 is derived at
 25KB (was 24).
+
+#### 21.11.2 The layout: columns, the head, room, and a step's repaint (the owner, 2026-12-08)
+
+The owner chose, out of three prototypes (a table, lists, an inverse
+head): *"Inverse head (or maybe colored?) Plus columns."*
+
+**COLUMNS.** The three stat lines are a TABLE: each label starts at a
+fixed cell and each value at a fixed cell, so a column's values line up
+down the lines (`rrgal.SCAN_TPL`'s `SCAN_COL`):
+
+    STATIONS 2     FUEL SOLD NO    SALVAGE    YES
+    REPAIR   YES   REARM     YES   OUTFIT     YES   MARKET YES
+    NEBULA   YES   PULSAR    NO    ROCK FIELD NO
+
+Labels at cells 0, 15, 31, 48; values at 9, 25, 42, 55 (the widest stat
+line 59 cells). Rule B's runs (21.11.1) are the columns' colours as they
+stand - a column's label a cyan run, its value a white one, the padding
+blank bytes that join either - so there is no second mechanism: on a
+1bpp card, where both roles are one ink, the alignment alone carries the
+table.
+
+**THE HEAD** (line 0, `nv_gln`'s ink `NVC_SINK`):
+
+- on a COLOUR card (CGA, EGA, VGA) the selected system's NAME is drawn in
+  the selection's colour `NVC_HOT` - the colour of the map's selection
+  square (`nv_gsover`) - and the rest of the line is rule B's. The NAME is
+  the cells before `nv_gnme`, set by `nv_ginfo` where it appends the name;
+  an unscanned node's head has no name (`UNSCANNED`, `REGULUS` labels);
+- on a 1bpp card (Hercules) the head is an INVERSE bar (`NVC_SINK` on
+  `NVC_SPAP`), as wide as its text and one cell (a marked space, 0A0h, is
+  appended so the bar's end is in the line's cache), from the margin's
+  byte; its rows are the pitch's less one, its glyphs a row down
+  (`nv_lr0` 1), so a blank row stands above the glyphs inside the bar and
+  one under it outside;
+- built `RR_GHEADINV` (a define, off in the shipped build) the colour
+  cards draw the inverse bar too - kept so the owner can switch; the
+  coloured head was judged the better read on 320 x 200, where the 4-pixel
+  font in inverse is thin.
+
+**ROOM** (the owner's breathing-room rule): every line starts one byte in
+(the margin: 8 pixels, `nv_gtext`'s `nv_px`), so no glyph touches the screen's left
+edge or the bar's; on 320 x 200 the info lines' pitch is 8 (was 7): the
+small font's 5-row glyphs have 3 blank rows between lines, and the foot
+ends at row 189 of 200. Hercules' pitch stays 11 (8x8 glyphs, 3 blank
+rows); its bar has 1 blank row above the glyphs and 2 under. What does
+not fit on 320 x 200: the map's lowest node symbols (a ring is 4 rows
+under its node) can reach row 142, the info lines start at 143 - no
+blank row is guaranteed there.
+
+**HERCULES' DOTS**: on Hercules every map symbol's dot is two pixels wide
+(`nv_gdots` puts its right neighbour too) - the map's x2 left each symbol
+a scatter of single dots on tall pixels; the selection's corners are now
+dashes. `nv_pset` calls double there (a step's XOR: 24 -> 48).
+
+**A STEP'S REPAINT** (`nv_gtext` with `nv_gcp`): each of the five info
+lines has a CACHE (`nv_gcache`, `NV_GCL` 64 bytes: `NV_GCC` 63 cells as
+last drawn, bit 7 marks included, and the ink; `nv_gopen` clears them to
+spaces, the ink a space too: a cleared page). Before a glyph is built
+`nv_gtext` compares the new line's cells with the cache (updating it):
+no cell changed and the same ink - nothing is drawn; else only the bytes
+from the first changed cell to the last are built and put (`nv_gb0`,
+`nv_gb1`), still as rule B's runs, still one pass; another ink (`SHORT OF
+FUEL`'s) redraws the whole line. Both pages are still written, as every
+SCR screen writes them (`nv_put`).
+
+Measured once (MartyPC, a 4.77 MHz 8088, galaxy 2A17 at NOMAR, node 2
+VISITED with its facts; a Tab onto every node, from `nv_kgal`'s `call
+nv_gstep` to its return), before -> after:
+
+(Before: the tree of 21.14, `RR_ABI` 110, the same galaxy and keys.
+Hercules' worst grows by its doubled dots.)
+
+| card | worst step | mean step |
+|---|---|---|
+| VGA | 301 ms -> 294 ms | 150 ms -> 71 ms |
+| Hercules | 209 ms -> 225 ms | 122 ms -> 67 ms |
+| CGA | 211 ms -> 210 ms | 119 ms -> 57 ms |
+
+The worst step is onto a scanned node from an unscanned one: every line
+changes, so every byte is still drawn; what it costs is the puts (on VGA
+~61%: a run is an `nv_put` on both pages) and the glyphs (~17%). Steps
+between nodes alike - scanned to scanned, a column's values - redraw only
+the values that moved.
+
+**Bytes**: SCR 24,087 -> 24,501 image (+414), bss 1,787 -> 2,120
+(+333: the caches 320, the line's state 13); slot M3 stays 26 KB, idle
+750 -> 3. **Checks**: `t_regulus_galmap` - the columns are in
+`node_info`'s words (red arm: a reference without them), and THE LINES'
+GLASS: `nv_gtext` real and `nv_put` a recording `ret`, on both layouts as
+a colour card and as a 1bpp card (and with an empty tank, `SHORT OF
+FUEL`'s ink in and out), after every selection step each cell of the five
+lines (character, ink, paper) equals a fresh draw on a cleared page; the
+head's name in `NVC_HOT` on colour, the bar its text and a cell wide on
+1bpp. Red arms: the cache's compare doctored to see no change; the name's
+class gone.
 
 ### 21.12 As built: bytes, versions and checks (`GENVER` 6, `GALVER` 3, `RR_ABI` 104)
 

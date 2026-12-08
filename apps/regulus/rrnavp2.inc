@@ -1009,6 +1009,19 @@ nv_hupd:
     mov ax, NVP_PDELAY
     call nv_hset
 .h2:
+    cmp byte [nv_rep + NVR_MODE], RRMO_SYSTEM   ; A KILL ENDS ITS PILOT'S
+    jne .h4                     ; HAIL (the owner, Q182: "They are not there
+    mov es, [rr_ctx + RRC_SCENE] ; to hail"): the packet's every tick's
+    test word [es:RRSX + RRSX_FEV], FEV_E_DEAD  ; events (a SYSTEM frame's
+    jz .h4                      ; own; JUMP's is the last one's) - the
+    cmp byte [nv_hk], RRT_TK_PIRATE ; pilot's hail, raised or pending, is
+    jne .h5                     ; dropped (the line, C:ANSWER), and a
+    call nv_hdrop               ; console form of it shut; a station's
+.h5:                            ; stands
+    cmp byte [nv_pkind], RRT_TK_PIRATE
+    jne .h4
+    call nv_cclose
+.h4:
     cmp byte [nv_hk], 0
     je .x
     mov es, [rr_ctx + RRC_STATE]

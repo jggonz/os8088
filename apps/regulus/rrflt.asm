@@ -986,19 +986,9 @@ fl_slink:
     and al, ~(FTF_LOADS | FTF_ANIM) & 0FFh
     or al, ah
     or al, FSALV_ANIM << 5
-    mov cl, 3                       ; ...and the last load clears TF_SALV:
-    shr ah, cl                      ; salv_loads = 1 + (trad >= 10) + tseed's
-    mov cl, 1                       ; bit 14
-    cmp byte [si + FST_trad], 10
-    jb .l1
-    inc cx
-.l1:
-    test byte [si + FST_tseed + 1], 40h
-    jz .l2
-    inc cx
-.l2:
-    cmp ah, cl
-    jb .l3
+    call fl_sloads                  ; ...and the last load clears TF_SALV:
+    cmp ah, cl                      ; k << 3 past (salv_loads - 1) << 3
+    jbe .l3
     and al, ~FTF_SALV & 0FFh
 .l3:
     mov [si + FST_tflags], al
@@ -2554,9 +2544,25 @@ fl_tdrop:
     pop si
     ret
 
+; fl_sloads - SI -> a field: CL = (rrsim salv_loads - 1) << 3, TF_LOADS'
+; place - (trad >= 10) + tseed's bit 14. Keeps everything else
+fl_sloads:
+    mov cl, 0
+    cmp byte [si + FST_trad], 10
+    jb .a
+    mov cl, 8
+.a:
+    test byte [si + FST_tseed + 1], 40h
+    jz .b
+    add cl, 8
+.b:
+    ret
+
 ; fl_field - rrsim field_born(): the dead enemy's debris FIELD, into the
 ; first empty thing or over the oldest; the loot rolled, one draw a
-; decision. Keeps AX; clobbers BX, CX, DX, SI, DI.
+; decision: EVERY field has salvage (RR_SIMVER 47), the draw its WHOLE
+; salvage, else ONE load (TF_LOADS preset to salv_loads - 1, fl_sloads, once
+; trad and tseed are in). Keeps AX; clobbers BX, CX, DX, SI, DI.
 fl_field:
     push ax
     call fl_thnew                   ; (its every byte 0: tage too)
@@ -2567,12 +2573,11 @@ fl_field:
 .m:
     xor bh, bh
     mov byte [si + FST_tkind], FTK_FIELD
-    xor dl, dl
+    mov dl, FTF_SALV
     call fl_draw
-    cmp al, [es:fs_salv + bx]
-    jae .s
-    or dl, FTF_SALV
-.s:
+    cmp al, [es:fs_salv + bx]       ; under it: the WHOLE field (DH 0),
+    cmc                             ; else ONE load (DH 0FFh)
+    sbb dh, dh
     call fl_draw
     cmp al, [es:fs_cargo + bx]
     jae .c
@@ -2595,6 +2600,9 @@ fl_field:
     mov [si + FST_T + 8], al
     mov al, [es:fs_frad + bx]
     mov [si + FST_trad], al
+    call fl_sloads                  ; (RR_SIMVER 47) ONE load: the others
+    and cl, dh                      ; "taken"
+    or [si + FST_tflags], cl
     mov byte [si + FST_tloot], 0FFh
     mov ax, [FS_range]
     mov [si + FST_trange], ax

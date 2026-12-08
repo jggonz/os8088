@@ -6444,6 +6444,54 @@ before any test was changed.
 
 Bytes: none. No module, version or recording moved.
 
+## "They never get nothing": every kill a load, and a dead pilot stops hailing (`RR_SIMVER` 47, 2026-12-08)
+
+The owner answered the four questions the salvage fix left. Q181, the
+choice made last round (an empty roll leaves no field at all): *"Empty
+kills: let's always give at least one (that way they never get nothing
+for the effort)."* Q182: *"Yes killing them clears a hail lol. They are
+not there to hail."* Q180 (the reach) stays as built, and Q183 (a standing
+`SLOW DOWN TO SALVAGE` hint) is a no.
+
+**Every kill a load, without a new byte of state.** The field's `TF_LOADS`
+counts the loads TAKEN, and the take, the scan's LOADS and SCRAP and FLT's
+last-load test all read that count. So a "one-load" field is simply born
+with all but one of its loads already counted: `TF_LOADS = salv_loads - 1`.
+Nothing that reads the field had to learn anything. The kill's salvage draw
+is still the first of its two draws, so the generator's stream did not
+move; it now decides the WHOLE field against ONE load.
+
+FLT had ten bytes free. The preset needs `salv_loads`, which `fl_slink`
+already worked out inline for its last-load test, so that became a
+subroutine (`fl_sloads`, returning the count already shifted into
+`TF_LOADS`' place) and `fl_slink` got 17 bytes shorter. The draw's answer
+rides to the end of `fl_field` in DH as a mask (`cmc; sbb dh, dh`), and one
+`and` applies it once `trad` and `tseed` are in. FLT +9; one byte idle in
+W1, and no slot grew.
+
+**The money.** With every kill paying at least one load, the old chances
+would have paid 40% more scrap for a fighter. The chances were re-set so a
+kill pays what it did when a miss paid nothing: a gunship and a raider
+exactly (203 and 149 of 256). A fighter cannot get back to its old mean
+because one load alone is more than it used to average, so its chance went
+to 32 (1 in 8 a whole field), +14% scrap (`rrship.py earn`: 32.6 CR a kill
+with the pod, from 30.7).
+
+**The hail.** SCR already sees every tick's events in the packet
+(`RRSX_FEV`, ORed between frames, as SHL's kill count reads it). In a
+SYSTEM frame with `EV_E_DEAD` in it, a pirate's hail (raised or pending) is
+dropped, and a console form showing it is shut. A station's hail is left
+alone. A kill cannot land while a parley talk is open: that mode and the
+viewfinder stop the tick, and C's mode change happens before the next one.
+
+**Tested**: every recording regenerated, and a new red arm (`ONE_RULE`
+off) parts recordings from the reference. `regulus-salvage` gained a real
+kill: a fighter flown by KRAG, hailing, shot down; the hail gone, the
+field's flags exactly what `field_born` gives for the seed the guest's own
+draws left (the LCG stepped back one draw), and R taking its loads until
+the field is consumed. `reguluscockpit` and `reguluspod` stopped poking
+`TF_SALV` into their kills' fields.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

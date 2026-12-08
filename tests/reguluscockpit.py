@@ -546,11 +546,6 @@ def kill_ahead(m, p, tag, where, before=None):
     finally:
         m.key("Space", down=False, up=True)
     th = m.read(stl + S.offs_of("thing"), 1)[0]
-    if th == S.TK_FIELD:            # (RR_SIMVER 46, REGULUS-SPEC 12.10.10.1: a
-        def salv(mm):               # field that rolled no salvage goes with its
-            o = stl + S.offs_of("thing") + 1    # explosion; this row is about
-            mm.write(o, bytes([mm.read(o, 1)[0] | S.TF_SALV]))  # the contact,
-        M.heap_read(m, salv, "the field's salvage")                # not the roll)
     return check(th == S.TK_FIELD, "%s: %s: the pinned gunship (hull 1) under the "
                  "player's fire and no debris field (thing 0 kind %d)" % (tag, where, th))
 

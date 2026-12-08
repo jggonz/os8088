@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 46          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 47          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -499,6 +499,12 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    whose roll gave no salvage leaves its burst and
                         #    no field; a field's last load (and a TK_WORK)
                         #    goes the tick after its animation ends
+                        # 47: EVERY KILL LEAVES A LOAD (the owner,
+                        #    2026-12-08, Q181: "let's always give at least
+                        #    one"): field_born sets TF_SALV on every field;
+                        #    the salvage draw (SALV_CH, now 32/203/149)
+                        #    decides the WHOLE field (salv_loads) against
+                        #    ONE load - its TF_LOADS preset to salv_loads - 1
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1167,8 +1173,14 @@ SALV_ANIM = 7                   # the steps a load's animation starts with: one
 SALV_RULE = True                # (red arms' switch: a load takes nothing)
 EMPTY_RULE = True               # (RR_SIMVER 46; the red arm's switch: an
                                 # empty field stays, as before)
+ONE_RULE = True                 # (RR_SIMVER 47; the red arm's switch: a
+                                # missed salvage draw leaves no load, as 46)
 FIELD_RAD = [8, 12, 10]         # 128, 192, 160 hu (64 to 96 m)
-SALV_CH = [160, 224, 192]       # a draw under it: the field has salvage
+SALV_CH = [32, 203, 149]        # a draw under it: the field's WHOLE salvage
+                                # (salv_loads), else ONE load (RR_SIMVER 47;
+                                # every field has salvage - the chances keep
+                                # a gunship's and a raider's scrap a kill as
+                                # it was at 224 and 192 when a miss was none)
 CARGO_CH = [32, 64, 128]        # ...and under this, a cargo pod (raiders
                                 # carry)
 NM_JUMP = 2                     # rrnav NM_JUMP: the NAV block's mode byte
@@ -2931,9 +2943,9 @@ def things_tick(st, ph):
     mode, byte 0, NM_JUMP: NAV ticks first and set it at the departure)
     clears them all - a thing does not cross a jump. Else each live thing
     ages (tage + 1, to 255); one that is no POD, with neither TF_SALV nor
-    TF_ANIM, aged EXPL_T or more, is DROPPED (RR_SIMVER 46: an empty field
-    after its explosion, an exhausted one or a TK_WORK the tick after its
-    animation's end - whatever the phase); and unless ph is -1 (step 0: a finished fight,
+    TF_ANIM, aged EXPL_T or more, is DROPPED (RR_SIMVER 46: an exhausted
+    field or a TK_WORK the tick after its animation's end, whatever the
+    phase - since RR_SIMVER 47 no field is born empty); and unless ph is -1 (step 0: a finished fight,
     frozen or dissolving - it ages and nothing moves) it moves with the
     player's speed (T.z -= pspeed: it is still in the world, as L), and on
     phase 0 it is measured: trange = rlen(T ints); at or past FENCE it is
@@ -3046,9 +3058,12 @@ def field_born(st):
     FIELD where it died - into the first empty thing, else over the OLDEST
     (the greatest tage, the first of equals): T = P (all 24 bits), tsrc its
     model, trad by it, tage 0, trange = range, tloot 0FFh, tmodel 0FFh -
-    and its LOOT is rolled, ONE DRAW A DECISION: draw < SALV_CH[model] sets
-    TF_SALV, then draw < CARGO_CH[model] sets TF_CARGO. tseed is the seed
-    after those draws (no draw of its own). -> EV2_FIELD."""
+    and its LOOT is rolled, ONE DRAW A DECISION: EVERY field has salvage
+    (TF_SALV; RR_SIMVER 47, the owner's Q181: a kill never leaves nothing),
+    and draw < SALV_CH[model] gives it its WHOLE salvage (salv_loads), else
+    ONE load - its loads taken (TF_LOADS) preset to salv_loads - 1, from the
+    field's final trad and tseed; then draw < CARGO_CH[model] sets TF_CARGO.
+    tseed is the seed after those draws (no draw of its own). -> EV2_FIELD."""
     n = 0
     while n < TH_N and st.thing[n].tkind:
         n += 1
@@ -3061,7 +3076,8 @@ def field_born(st):
     md = st.estat.profile               # (RR_SIMVER 26: by the PROFILE
     md = md if md < len(FIELD_RAD) else 0   # byte - the model was, 0..2)
     th.tkind = TK_FIELD
-    th.tflags = (TF_SALV if draw(st) < SALV_CH[md] else 0) | \
+    whole = draw(st) < SALV_CH[md]
+    th.tflags = (TF_SALV if whole or ONE_RULE else 0) | \
         (TF_CARGO if draw(st) < CARGO_CH[md] else 0)
     th.tsrc = st.estat.model
     th.tage = 0
@@ -3072,6 +3088,9 @@ def field_born(st):
     th.trange = st.range
     th.tmodel = 0xFF
     C(mem=24, alu=24)
+    if not whole and ONE_RULE:          # (RR_SIMVER 47) ONE load: the field's
+        th.tflags |= (salv_loads(th) - 1) << 3  # last, its others "taken"
+        C(mem=3, alu=8)
     if th.tflags & TF_CARGO:
         kill_pod(st, th)
     return EV2_FIELD

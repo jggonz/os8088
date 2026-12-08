@@ -596,6 +596,7 @@ from building it:
   contact. Wider (say +32 m, so "beside it" counts), or as built?
   *Recommend: as built - what you see is what you can take, and R now says
   TOO FAR TO SALVAGE outside it.*
+  - **ANSWERED** (the owner, 2026-12-08): as built; no change.
 - **Q181 An empty kill leaves NO field** (the owner's rule, *"If it visually
   shows it, there should be an action you can take on it"*: built as
   option (a)): the explosion plays and the pieces go with it, so 3 fighter
@@ -603,15 +604,26 @@ from building it:
   economy is unchanged. The other choice was (b): every field at least one
   load (the roll then one load or more), which pays more for kills. (a) as
   built, or (b)?
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"Empty kills: let's
+    always give at least one (that way they never get nothing for the
+    effort)."* - (b): every kill's field has a load; the draw decides the
+    whole field against ONE load, the chances re-set to 32/203/149 so a
+    kill pays about what it did (a fighter +14%) (`RR_SIMVER` 47, SPEC
+    12.10.10.2).
 - **Q182 The dead pilot's hail.** After a kill, the pilot's `C:ANSWER`
   stands on the line for the rest of its 15 s (`KRAG C:ANSWER` over the
   wreck he left). The salvage offer now comes before a hail, so it is no
   longer hidden; should a kill also drop its pilot's hail? (Comms, 20.x; not
   changed here.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"Yes killing them
+    clears a hail lol. They are not there to hail."* - the kill drops the
+    pilot's hail, raised or pending, and shuts a console form showing it;
+    a station's hail stands (SPEC 12.10.10.2).
 - **Q183 Say it before R?** The line offers `R:SALVAGE DEBRIS` only when R
   would take; too fast or too far, it says nothing until R is pressed (then
   TOO FAST/TOO FAR TO SALVAGE). A standing hint (`SLOW DOWN TO SALVAGE`
   inside a field at speed) would cost NAV ~30 bytes. Wanted?
+  - **ANSWERED** (the owner, 2026-12-08): no standing hint; no change.
 
 ## The station's detail panel (2026-12-08, `RR_ABI` 96)
 

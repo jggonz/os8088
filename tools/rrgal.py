@@ -2532,9 +2532,16 @@ def scan_fuel(t, c):
 # a byte 1..11 is a value of scan_values' vector, in decimal (k: index k-1);
 # SCAN_SPAN the stations' span, 'lo' or 'lo-hi'
 SCAN_SPAN = 0x10
-SCAN_TPL = ('STATIONS \x10  FUEL SOLD \x0b%  SALVAGE \x0a%',
-            'REPAIR \x03%  REARM \x04%  OUTFIT \x05%  MARKET \x06%',
-            'NEBULA \x07%  PULSAR \x08%  ROCK FIELD \x09%')
+# (PROTO 1) SCAN_COL c: spaces to cell c - the lines a TABLE, each column's
+# labels and values aligned down the three lines
+SCAN_COL = 0x1F
+_C = lambda c: '\x1f' + chr(c)
+SCAN_TPL = ('STATIONS' + _C(9) + '\x10' + _C(15) + 'FUEL SOLD' + _C(25) + '\x0b%'
+            + _C(31) + 'SALVAGE' + _C(42) + '\x0a%',
+            'REPAIR' + _C(9) + '\x03%' + _C(15) + 'REARM' + _C(25) + '\x04%'
+            + _C(31) + 'OUTFIT' + _C(42) + '\x05%' + _C(48) + 'MARKET' + _C(55) + '\x06%',
+            'NEBULA' + _C(9) + '\x07%' + _C(15) + 'PULSAR' + _C(25) + '\x08%'
+            + _C(31) + 'ROCK FIELD' + _C(42) + '\x09%')
 
 
 # (21.14) THE FACTS in the same vector: a value FACT_OUT.. is a WORD, and the
@@ -2570,13 +2577,19 @@ def scan_lines(g, i, fact=None):
     out = []
     for t in SCAN_TPL:
         o = ''
-        skip = False
+        skip = col = False
         for ch in t:
             c = ord(ch)
+            if col:
+                o = o.ljust(c)
+                col = False
+                continue
             if skip:
                 skip = False
                 continue
-            if c == SCAN_SPAN:
+            if c == SCAN_COL:
+                col = True
+            elif c == SCAN_SPAN:
                 o += '%d' % v[0] if v[0] == v[1] else '%d-%d' % (v[0], v[1])
             elif c < 32:
                 if v[c - 1] >= FACT_OUT:
