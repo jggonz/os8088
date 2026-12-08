@@ -1590,8 +1590,9 @@ sh_wsrs:
     mov dl, 0
     jmp short .e
 .w:
-    mov ax, bx
-    sub ax, di
+    mov al, bl
+    mov cx, di
+    sub al, cl
     mov [SH_SRL + di], al
     mov al, ah                      ; (AH = ink | paper << 4)
     mov cl, 4
@@ -1621,8 +1622,8 @@ sh_wsrs:
     inc dh
 .k1:
     push bx
-    and ax, 0Fh
-    xchg ax, bx
+    mov bl, al
+    and bx, 0Fh
     add bx, [sh_cmap]
     mov al, [bx]
     pop bx
