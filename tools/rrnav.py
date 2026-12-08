@@ -100,6 +100,16 @@ ZSH = 5
 K_SUN, K_PLANET, K_NEBULA, K_STATION, K_GATE, K_BELT, K_BEACON, K_WRECK = range(1, 9)
 KIND_NAMES = ['-', 'SUN', 'PLANET', 'NEBULA', 'STATION', 'GATE', 'BELT', 'BEACON', 'WRECK']
 BODIES = (K_SUN, K_PLANET, K_NEBULA)            # on the sphere; the rest are local objects
+# A body's FORM (REGULUS-SPEC 17.1.1, GENVER 3): byte 15 of its POI record, 0
+# for the plain sun or planet, else the RRBD_ TEMPLATE kind (11.7) its
+# backdrop is drawn as. The kind stays K_SUN or K_PLANET - its tangent, its
+# rule, its glare and the jump all a sun's or a planet's - and only the
+# picture and the panel's text change. A star's forms are drawn at its
+# flare (2 t: the rule's own angle), a planet's at t.
+import rrbdtpl as BT    # noqa: E402
+FORMS_SUN = tuple(BT.KIND_ID[k] for k in ("binary", "pulsar", "blackhole"))
+FORMS_PLANET = tuple(BT.KIND_ID[k] for k in ("ringed", "moons", "shattered"))
+FORM_DYSON = BT.KIND_ID["dyson"]    # never generated: Regulus' own (17.1.1)
 IA_NONE, IA_DOCK, IA_LAND, IA_GATE, IA_SCAN, IA_SALVAGE = range(6)
 IA_PROMPT = ['', 'DOCK', 'LAND', 'ENTER GATE', 'SCAN', 'SALVAGE']
 POI_BYTES, SYS_HEAD, ZONE_BYTES, ENC_BYTES, NAME_BYTES = 16, 16, 8, 16, 8
@@ -109,11 +119,11 @@ Z_DISC, Z_RING, Z_LANE = 0, 1, 2
 
 
 def poi(name, kind, x, y, z, r=0, mat='steel', shade=5, ia=IA_NONE, parent=None,
-        faction=0, model=0, aux=0):
+        faction=0, model=0, aux=0, form=0):
     assert -16000 <= x <= 16000 and -16000 <= y <= 16000 and -127 <= z <= 127, name
     assert len(name) <= NAME_BYTES
     return dict(name=name, kind=kind, x=x, y=y, z=z, r=r, mat=mat, shade=shade, ia=ia,
-                parent=parent, faction=faction, model=model, aux=aux)
+                parent=parent, faction=faction, model=model, aux=aux, form=form)
 
 
 # The sample system. AUTHORED here; a generated system (Phase 3) is the same
@@ -169,7 +179,8 @@ def system_bytes(sy):
         ink = T.ink(T.MAT[p['mat']], p['shade']) if p['kind'] in BODIES else p['model']
         b += struct.pack('<hhbBHBBBBBBBB', p['x'], p['y'], p['z'], p['kind'], p['r'], ink,
                          p['aux'], p['faction'], zone_of(sy, (p['x'], p['y']))[0] & 0xFF,
-                         p['ia'], 0xFF if p['parent'] is None else p['parent'], i, 0)
+                         p['ia'], 0xFF if p['parent'] is None else p['parent'], i,
+                         p.get('form', 0))
     assert len(b) == SYS_HEAD + POI_BYTES * len(sy['pois'])
     for z in sy['zones']:
         s = z['shape']
@@ -813,6 +824,14 @@ def backdrop_of(sy, item, W, sun_d=None):
         return {"kind": "nebula", "blobs": neb_blobs(v, to_view(W, Uw), to_view(W, Vw))}
     bd = {"kind": "sun" if item['kind'] == K_SUN else "planet", "dir": v, "radius": item['t'],
           "mat": T.MAT[p['mat']], "shade": p['shade']}
+    if p.get('form'):                       # a FORM (17.1.1): its template
+        bd["kind"] = BT.KINDS[p['form'] - BT.KIND_FIRST]
+        if item['kind'] == K_SUN:
+            bd["radius"] = item['t'] << 1
+        L = to_player(W, sun_d) if sun_d and item['kind'] != K_SUN else to_player(W, [0, 0, 16384])
+        bd["night"] = [max(-127, min(127, (-L[0]) >> 7)), max(-127, min(127, L[1] >> 7))]
+        bd["variant"] = 0
+        return bd
     if item['kind'] == K_PLANET:
         L = to_player(W, sun_d) if sun_d else [57 << 7, -95 << 7, 0]
         nx, ny = (-L[0]) >> 7, L[1] >> 7
@@ -2975,9 +2994,12 @@ def bd_fields(sy, poi, d, t, W, light, d_true=None):
                         b[c] = b[c] - e_ if sh & 0x80 else b[c] + e_
             out[8 + 10 * k] = struct.pack('<hhhHB', *b, r, S.MAT_IDS[mat] * 8 + shade)
         return out
-    out[0] = bytes([1 if p['kind'] == K_SUN else 2, 1])
+    form = p.get('form', 0)
+    if form and p['kind'] == K_SUN:
+        t <<= 1                     # (a star's form: at its flare)
+    out[0] = bytes([form or (1 if p['kind'] == K_SUN else 2), 1])
     out[8] = struct.pack('<hhhHB', *v, t, ink)
-    if p['kind'] == K_PLANET:
+    if p['kind'] == K_PLANET or form:
         nx, ny, ph = 57, 95, 0
         # THE LIGHT AT THE PLANET (2026-12-06, the owner: "pick a method and
         # keep them from flashing between phases"): the light's direction
@@ -2991,6 +3013,8 @@ def bd_fields(sy, poi, d, t, W, light, d_true=None):
             lp = sy['pois'][sy['light']]
             light = unit14([lp['x'] - p['x'], lp['y'] - p['y'],
                             (lp['z'] << ZSH) - (p['z'] << ZSH)])
+        if light is None and form:  # a FORM with no light at it (none, or it
+            light = [0, 0, 16384]   # IS the light): the system's pole turns it
         if light is not None:
             dp = d_true if d_true is not None else d    # (the TRUE eye line:
             s = dot14(light, dp)                        # the same at the last
@@ -3001,7 +3025,7 @@ def bd_fields(sy, poi, d, t, W, light, d_true=None):
             ax, ay = night_vec(L, to_view(W, dp), s)
             if abs(ax) + abs(ay) >= 8:
                 nx, ny = max(-127, min(127, ax)), max(-127, min(127, ay))
-        out[2] = struct.pack('<bbBb', nx, ny, T.ink(T.MAT['night'], 1), ph)
+        out[2] = struct.pack('<bbBb', nx, ny, 0 if form else T.ink(T.MAT['night'], 1), ph)
     return out
 
 

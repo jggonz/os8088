@@ -3225,6 +3225,15 @@ nv_bdw:
     je .k
     mov ah, RRBD_PLANET
 .k:
+    mov si, [NP_U]              ; a FORM (17.1.1, GENVER 3): its template
+    mov al, [si + 15]           ; kind - a star's drawn at its flare, 2 t
+    or al, al
+    jz .k1
+    cmp ah, RRBD_SUN
+    mov ah, al
+    jne .k1
+    shl word [NP_W1], 1
+.k1:
     mov [es:RRSC_BD + RRSB_KIND], ah
     mov byte [es:RRSC_BD + RRSB_NBLOB], 1
     mov di, RRSC_BD + RRSB_BLOB
@@ -3238,15 +3247,29 @@ nv_bdw:
     mov [es:di + RRSD_RADIUS], ax
     mov al, [NP_W3 + 1]
     mov [es:di + RRSD_INK], al
-    cmp byte [NP_W3], NVK_PLANET
-    jne .x
-    mov byte [es:RRSC_BD + RRSB_NIGHTINK], NV_INKNIGHT
+    mov al, [es:RRSC_BD + RRSB_KIND]
+    cmp al, RRBD_SUN
+    je .x
+    mov ah, NV_INKNIGHT         ; a planet's night ink; a form's RRSB_VARIANT
+    cmp al, RRBD_PLANET
+    je .ni
+    mov ah, 0
+.ni:
+    mov [es:RRSC_BD + RRSB_NIGHTINK], ah
     mov word [es:RRSC_BD + RRSB_NIGHTX], 95 << 8 | 57   ; (no light)
     mov byte [es:RRSC_BD + RRSB_PHASE], 0
     mov bl, [SY + 6]            ; a light (the table has it: not HERE)?
     xor bh, bh
     cmp byte [NP_HAS + bx], 0
     jne .lt
+.pz:
+    cmp byte [es:RRSC_BD + RRSB_KIND], RRBD_PLANET
+    je .x                       ; A FORM with no light at it (none, or it IS
+    xor ax, ax                  ; the light): the system's pole turns it
+    mov [NP_V], ax
+    mov [NP_V + 2], ax
+    mov word [NP_V + 4], 16384
+    jmp short .lt2
 .x:
     ret
 .lt:
@@ -3270,7 +3293,8 @@ nv_bdw:
     mov [NP_V + 4], dx
     mov si, NP_V
     call nv_unit
-    jc .x                       ; (the light at the planet: none to have)
+    jc .pz                      ; (the light at the planet: none to have)
+.lt2:
     mov si, [NP_U]              ; THE EYE LINE the phase is taken along
     mov bx, NV + NVB_P          ; (rrnav.eye_dir, eye_at): the planet's
     cmp byte [NV + NVB_MODE], NM_JUMP   ; TRUE direction from P - for a
@@ -4245,6 +4269,10 @@ NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
  %error "rrlane: the coroutine's bytes reach rg_node's"
 %endif
 %include "rrgent.inc"           ; the generator's rule set 0 (rrgal.py --emit)
+; (rrgen.inc's 10b (18.4.1): the FORMS' kinds, GENVER 3)
+%if RG_FORMS_SUN + 2 != RRBD_BLACKHOLE || RG_FORMS_PL + 1 != RRBD_MOONS || RG_FORM_PL2 != RRBD_SHATTERED
+ %error "rrgal's FORMS: a star's three in a row, a planet's two and a third"
+%endif
 %include "rrgeom.inc"
 %include "rrtexteq.inc"         ; (the TEXT part's kinds: the hail's - 17.21)
 

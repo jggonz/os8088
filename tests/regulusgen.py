@@ -538,6 +538,126 @@ def use(tag, machine, seed=0x1234):
               "%s: slots occupied after the bracket: %s" % (tag, d["slots"]))
 
 
+# THE FORMS (REGULUS-SPEC 17.1.1, GENVER 3; the row `regulus-forms`): SYS
+# 10A0h, tier 1 - its star a PULSAR, planets SHATTERED, MOON SYSTEM and
+# SHATTERED (rrgal; asserted below, so a moved table says so here)
+FORMSEED = 0x10A0
+
+
+def forms_one(tag, machine, seed=FORMSEED):
+    """SYS `seed` by keys: the record byte for byte (every POI's byte 15, its
+    FORM, the generator's 18.4.1 step 10b); S on every POI with a form - the panel's
+    KIND the form's (NAV's KIND code, list 7) and the rest rrgal's; then the
+    map's jump to the first planet with a form, and the destination's disc
+    drawn as its TEMPLATE: RRSC_BD's kind the form, RRSB_VARIANT 0."""
+    sy = G.generate(G.context(seed))
+    forms = [i for i, q in enumerate(sy["pois"]) if q.get("form")]
+    fk = [sy["pois"][i]["kind"] for i in forms]
+    if not check(N.K_SUN in fk and N.K_PLANET in fk, "%s: SYS %04X has forms %r: want a "
+                 "star's and a planet's (rrgal moved: pick another FORMSEED)" % (tag, seed, forms)):
+        return
+    hi = home(seed)[0]
+    with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = rrprobe.Probe(m, w)
+        ui.still()
+        ui.press("Enter", done=False)
+        p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
+        p.wait_ticks(9)
+        NK.key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")
+        NK.key(p, "Enter", "TITLE -> SETUP")
+        p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
+        NK.key(p, "ArrowDown", "the ENEMY row")
+        NK.key(p, "ArrowDown", "the AREA row")
+        for _ in range(2):
+            NK.key(p, "ArrowRight", "the area choice")
+        for c in "%04X" % seed:
+            NK.key(p, ("Digit" + c) if c.isdigit() else ("Key" + c), "a hex digit")
+        NK.key(p, "Enter", "SETUP -> fly SYS %04X" % seed)
+        if fly(m, p, tag, seed, None) is None:
+            return
+        RF.shot(m, tag, "f0-home")
+        M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0 and NK.nav_now(mm, p).mode
+                == N.NM_AREA, "the drive to charge", guest=20.0)
+        npoi = len(sy["pois"])
+        nv = NK.hold(m, p, "KeyN", lambda v: v.flags & N.NVF_OVERLAY, "N: the overlay")
+        for i in forms:
+            for _ in range(npoi + 2):
+                if nv.sel == i:
+                    break
+                b = nv.sel
+                nv = NK.hold(m, p, "Tab", lambda v, b=b: v.sel != b, "Tab to step on")
+            if not check(nv.sel == i, "%s: Tab never reached %s" % (tag, sy["pois"][i]["name"])):
+                continue
+            NK.key(p, "KeyS", "S: a deep scan")
+            p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the deep scan", 10.0)
+            p.wait_ticks(10)
+            now = NK.nav_now(m, p).sel
+            if check(now == i, "%s: S scanned %d, not the form %d" % (tag, now, i)):
+                if panel_is(m, p, tag, sy, i, False, "the FORM's scan"):
+                    want = G.KIND_WORDS[sy["pois"][i]["form"] - N.BT.KIND_FIRST + 2]
+                    check(any(v == want for _, v in panel(m, p)[2]),
+                          "%s: %s's panel has no KIND %s" % (tag, sy["pois"][i]["name"], want))
+            RF.shot(m, tag, "f1-scan-%d" % i)
+            NK.key(p, "Escape", "Esc: the scan down")
+            p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+            nv = NK.nav_now(m, p)
+            if not nv.flags & N.NVF_OVERLAY:
+                nv = NK.hold(m, p, "KeyN", lambda v: v.flags & N.NVF_OVERLAY, "N again")
+        # the map's jump to the first planet with a form: its disc a TEMPLATE
+        dest = next(i for i in forms if sy["pois"][i]["kind"] == N.K_PLANET)
+        form = sy["pois"][dest]["form"]
+        nv = NK.nav_now(m, p)
+        here = nv.here
+        sel = nv.sel if nv.sel != 0xFF else (here if here != 0xFF else 0)
+        downs, j = 0, sel
+        while j != dest:
+            j = (j + 1) % npoi
+            if j != here:
+                downs += 1
+        NK.key(p, "KeyM", "M: the map")
+        p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 20.0)
+        p.wait_ticks(4)
+        for _ in range(downs):
+            NK.key(p, "ArrowDown", "Down: the map's choice")
+        p.wait_ticks(4)
+        NK.key(p, "KeyJ" if tag == "cga" else "Enter", "engage from the map")
+        p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_JUMP"]), "back to flight", 20.0)
+        M.until(m, lambda mm: NK.nav_now(mm, p).mode in (N.NM_SPOOL, N.NM_JUMP, N.NM_DROP),
+                "the map's J to spool", guest=10.0)
+        check(NK.nav_now(m, p).dest == dest, "%s: the map's J bound for %d, not the form %d"
+              % (tag, NK.nav_now(m, p).dest, dest))
+        sc = p.block()["segs"]["SCENE"]
+        box = {}
+
+        def drawn(mm):
+            b = bytes(mm.read((sc << 4) + K["RRSC_BD"], 8))
+            box["b"] = b
+            return b[K["RRSB_KIND"]] == form
+        try:
+            M.until(m, drawn, "the destination's disc a %s" % G.KIND_WORDS[form - 2], guest=120.0)
+        except M.MartyError:
+            pass
+        b = box.get("b", b"\0" * 8)
+        if check(b[K["RRSB_KIND"]] == form and b[K["RRSB_VARIANT"]] == 0
+                 and (b[K["RRSB_NIGHTX"]], b[K["RRSB_NIGHTY"]]) != (0, 0),
+                 "%s: the jump to %s drew RRSC_BD %s (want kind %d, variant 0, a night)"
+                 % (tag, sy["pois"][dest]["name"], b.hex(), form)):
+            print("regulusgen: %s: the jump to %s drew its form %d (%s), night %d,%d"
+                  % (tag, sy["pois"][dest]["name"], form, G.KIND_WORDS[form - 2],
+                     struct.unpack("b", b[K["RRSB_NIGHTX"]:K["RRSB_NIGHTX"] + 1])[0],
+                     struct.unpack("b", b[K["RRSB_NIGHTY"]:K["RRSB_NIGHTY"] + 1])[0]), flush=True)
+        p.wait_ticks(6)
+        RF.shot(m, tag, "f2-jump-%d" % dest)
+        M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the jump to end", guest=120.0)
+        p.wait_ticks(10)
+        RF.shot(m, tag, "f3-arrived-%d" % dest)
+
+
 def gen_map_jump(m, p, tag, sy):
     """M, Down to a POI that is neither the selection nor here, J (Enter on
     VGA), the jump to its end; F9; FLIGHT00.RRC replayed by
@@ -2912,6 +3032,19 @@ def main():
             print("regulusgen: %d FAILED" % len(FAILS))
             sys.exit(1)
         print("regulusgen: map ok (%s)" % ", ".join(only))
+        return
+    if args and args[0] == "forms":     # the row regulus-forms (17.1.1)
+        only = args[1:] or [t for t, _ in MACHINES]
+        for tag, machine in MACHINES:
+            if tag in only:
+                try:
+                    forms_one(tag, machine)
+                except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
+                    check(False, "%s: %s" % (tag, e))
+        if FAILS:
+            print("regulusgen: %d FAILED" % len(FAILS))
+            sys.exit(1)
+        print("regulusgen: forms ok (%s)" % ", ".join(only))
         return
     if args and args[0] == "use":       # the row regulus-gen-replay
         only = args[1:] or [t for t, _ in USE]

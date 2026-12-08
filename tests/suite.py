@@ -4079,6 +4079,15 @@ SOAK = [
         "selfcheck's 8 groups at 16 seeds/8 galaxies; emit = system_bytes "
         "with 18.3's head; determinism; red arms: tunnel past the nesting "
         "limit and a doubled-pair name refused"),
+    Row("t_regulus_bdtpl", "soak", py("tests/unit/t_regulus_bdtpl.py"), 1.0,
+        "REGULUS-SPEC 11.7, 17.1.1: tools/rrbdtpl.py, the backdrop "
+        "TEMPLATE source - its selfcheck (a corner pushed outside the unit "
+        "circle fails it); the "
+        "op lists equal rrtables.inc's; every kind and variant at every "
+        "night, FULL and FAST on three adapters, inside its box and FAST "
+        "differing from FULL; GENVER 3's forms over 512 systems through "
+        "bd_fields. Red: a ringed giant drawn at 1.6x leaves its box; a "
+        "record with the DYSON form written in is seen"),
     Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 21.0,
         "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
         "build) run under unicorn's 8086 with a spine of the row's own "
@@ -4387,6 +4396,16 @@ SOAK = [
         "counter at rg_gen and its return); 1234 typed back, measured too; "
         "the row and the seed kept in SETUP; every slot empty after. Red: "
         "SHL's Enter without RRSNF_GEN fails it (KESTREL flies)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-forms", "soak", py("tests/regulusgen.py", "forms"), 90.0,
+        "REGULUS-SPEC 17.1.1, 18.4 step 7b, by KEYS on CGA, Hercules and "
+        "VGA in SYS 10A0h: RRST_SYS is `rrgal.py emit` byte for byte (the "
+        "forms in byte 15); S on every form POI reads rrgal's panel and "
+        "its KIND word (RINGED GIANT, PULSAR...); the map's J to the first "
+        "form planet: RRSC_BD's kind is the form, variant 0, a night; the "
+        "arrival shot. Red: the gates loop leaving by `jae .zones` (forms "
+        "never drawn) fails it at the record's byte 31",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gen-replay", "soak", py("tests/regulusgen.py", "use"), 45.0,

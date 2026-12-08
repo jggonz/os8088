@@ -1577,6 +1577,18 @@ nv_texp:
     div cx
     jmp short .dec
 .u14:
+    cmp bl, 16                  ; KIND (GENVER 3): list 7 [a FORM's RRBD_
+    jne .u14k                   ; kind - RRBD_TPL0 + 2, else the kind - 1]
+    mov bh, 7
+    mov al, [nv_xp + 15]
+    sub al, RRBD_TPL0 - 2
+    jc .u14j
+    jmp .wd
+.u14j:
+    mov al, [nv_xp + 5]
+    dec al
+    jmp .wd
+.u14k:
     cmp bl, 15                  ; FUEL (F1): list 6 [the station stocks
     jne .u15                    ; jump fuel] - fu_stock
     call nv_xfuel

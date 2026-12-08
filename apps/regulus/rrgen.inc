@@ -991,7 +991,7 @@ rg_attempt:
     xor bx, bx
 .g1:
     cmp bl, [RG_NG]
-    jae .zones
+    jae .forms
     push bx
     mov si, bx
     mov cl, 3
@@ -1003,6 +1003,47 @@ rg_attempt:
     pop bx
     inc bx
     jmp short .g1
+    ; 10b. THE FORMS (GENVER 3, 17.1.1, 18.4.1; rrgal.attempt 7b): in record order,
+    ; the star and every planet - chance(xstar / xplanet), then which of
+    ; three (the forms' kinds RRBD_ in a row: a planet's third apart).
+    ; Byte 15 of every POI written: its form or 0
+.forms:
+    xor bx, bx
+.fm:
+    cmp bl, [RG_N]
+    jae .zones
+    call nv_poi
+    mov byte [si + 15], 0
+    mov di, [RG_TIERP]
+    mov cl, [es:di + RGT_XSTAR]
+    mov ah, RG_FORMS_SUN
+    cmp byte [si + 5], RGK_SUN
+    je .fd
+    mov cl, [es:di + RGT_XPLANET]
+    mov ah, RG_FORMS_PL
+    cmp byte [si + 5], RGK_PLANET
+    jne .fn
+.fd:
+    push ax
+    call rg_chance
+    pop ax
+    jnc .fn
+    push ax
+    mov cl, 3
+    call rg_rng                 ; AL = which: 0..2
+    pop dx
+    add al, dh
+    cmp dh, RG_FORMS_PL         ; (a planet's third: RG_FORM_PL2)
+    jne .fw
+    cmp al, RG_FORMS_PL + 2
+    jne .fw
+    mov al, RG_FORM_PL2
+.fw:
+    call nv_poi
+    mov [si + 15], al
+.fn:
+    inc bx
+    jmp short .fm
     ; 10. the zones, first match
 .zones:
     mov al, [RG_N]

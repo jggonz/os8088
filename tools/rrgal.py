@@ -41,12 +41,15 @@ from rrnav import C, priced    # noqa: E402
 
 T, R, S = N.T, N.R, N.S
 
-GENVER = 2              # the generator's version: byte 9 of the record head
+GENVER = 3              # the generator's version: byte 9 of the record head
 #                         (0 = authored). A recording names it; a change to
 #                         any table or step below that moves a byte of any
 #                         seed's record is a new GENVER. 2 (2026-12-06): a
 #                         station's model by its word and faction, a belt's
 #                         the one rock under the station's cost (18.7).
+#                         3 (2026-12-08): a body's FORM (17.1.1), drawn
+#                         after the gates - a star's and a planet's
+#                         template kind, byte 15 of the POI.
 RULESET = 0             # the rule set (extension point): 0 = "what exists
 #                         today". The story work adds rule sets as data.
 
@@ -119,24 +122,26 @@ SUN_SHADE = (5, 7)
 # replaces rows, it does not change the code that reads them.
 #   planets lo..hi, stations lo..hi, odds (of 256) of a belt, a nebula, a
 #   beacon, a wreck; dangers: open space, the belt ring, the gate lane, a
-#   station's patrol disc, the inner disc; the encounter rows' tier shift
+#   station's patrol disc, the inner disc; the encounter rows' tier shift;
+#   the odds (of 256) of a FORM (17.1.1, GENVER 3) for the star and for each
+#   planet - which of the three, one more draw, even odds
 TIERS = [
     dict(pl=(3, 4), st=(2, 3), belt=160, neb=96, beacon=192, wreck=32,
-         d_open=10, d_ring=64, d_lane=32, d_patrol=0, d_inner=4, shift=0),
+         d_open=10, d_ring=64, d_lane=32, d_patrol=0, d_inner=4, shift=0, xstar=20, xplanet=40),
     dict(pl=(3, 5), st=(2, 3), belt=192, neb=128, beacon=160, wreck=64,
-         d_open=18, d_ring=90, d_lane=48, d_patrol=0, d_inner=6, shift=1),
+         d_open=18, d_ring=90, d_lane=48, d_patrol=0, d_inner=6, shift=1, xstar=24, xplanet=48),
     dict(pl=(2, 5), st=(1, 3), belt=192, neb=128, beacon=128, wreck=96,
-         d_open=24, d_ring=100, d_lane=56, d_patrol=4, d_inner=8, shift=2),
+         d_open=24, d_ring=100, d_lane=56, d_patrol=4, d_inner=8, shift=2, xstar=32, xplanet=56),
     dict(pl=(2, 5), st=(1, 2), belt=208, neb=144, beacon=96, wreck=128,
-         d_open=30, d_ring=112, d_lane=64, d_patrol=8, d_inner=10, shift=3),
+         d_open=30, d_ring=112, d_lane=64, d_patrol=8, d_inner=10, shift=3, xstar=40, xplanet=64),
     dict(pl=(2, 4), st=(1, 2), belt=224, neb=160, beacon=64, wreck=160,
-         d_open=36, d_ring=124, d_lane=72, d_patrol=12, d_inner=14, shift=4),
+         d_open=36, d_ring=124, d_lane=72, d_patrol=12, d_inner=14, shift=4, xstar=48, xplanet=72),
     dict(pl=(2, 4), st=(1, 2), belt=224, neb=176, beacon=64, wreck=192,
-         d_open=44, d_ring=136, d_lane=84, d_patrol=16, d_inner=18, shift=5),
+         d_open=44, d_ring=136, d_lane=84, d_patrol=16, d_inner=18, shift=5, xstar=56, xplanet=80),
     dict(pl=(1, 4), st=(1, 1), belt=240, neb=192, beacon=32, wreck=208,
-         d_open=52, d_ring=148, d_lane=96, d_patrol=24, d_inner=24, shift=6),
+         d_open=52, d_ring=148, d_lane=96, d_patrol=24, d_inner=24, shift=6, xstar=64, xplanet=88),
     dict(pl=(1, 3), st=(1, 1), belt=240, neb=208, beacon=32, wreck=224,
-         d_open=60, d_ring=160, d_lane=108, d_patrol=32, d_inner=32, shift=7),
+         d_open=60, d_ring=160, d_lane=108, d_patrol=32, d_inner=32, shift=7, xstar=72, xplanet=96),
 ]
 
 # ENCOUNTER TABLES: KESTREL's three as the base rows (open, belt, lane);
@@ -517,6 +522,16 @@ def attempt(st, ctx, minimal=False):
         taken.add(gname)
         pois.append(poi(gname, N.K_GATE, x, y, st.span(0, 60) - 30, ia=N.IA_GATE,
                         model=KIND_MODEL[N.K_GATE][0]))
+    # --- 7b. THE FORMS (GENVER 3, 17.1.1): in record order, the star and
+    #     every planet - chance(xstar / xplanet), then which of three. After
+    #     the gates (REGULUS-SPEC 18.4.1 step 10b), so a seed's places,
+    #     names and models are GENVER 2's. FORM_DYSON is never drawn: the
+    #     hook for Regulus' own record (rrnav).
+    for p in pois:
+        if p['kind'] in (N.K_SUN, N.K_PLANET):
+            sunk = p['kind'] == N.K_SUN
+            if st.chance(tier['xstar'] if sunk else tier['xplanet']):
+                p['form'] = (N.FORMS_SUN if sunk else N.FORMS_PLANET)[st.range(3)]
     # --- 8. zones, FIRST MATCH: the home patrol, the belt ring, the gate
     #     lane, the other stations' patrols, the inner disc
     home = next(i for i, p in enumerate(pois) if p['kind'] == N.K_STATION)
@@ -615,25 +630,26 @@ TF_GEN = [('orbit', 'ORBIT'), ('size', 'SIZE'), ('leadsto', 'LEADS TO'), ('trans
           ('planets', 'PLANETS'), ('fuel', 'FUEL')]     # (FUEL: F1, a station's stock)
 for _k, (_n, _l) in enumerate(TF_GEN):
     TF[_n] = 13 + _k
-# substitution codes: a byte 01h..0Eh inside a template's string (no glyph is
+# substitution codes: a byte 01h..10h inside a template's string (no glyph is
 # under 20h, 13.4) is replaced by the value; the order is the code
 SUBS = ['NAME', 'STAR', 'PARENT', 'FACTION', 'BAND', 'SIZE', 'DEST', 'SECS', 'HUE', 'CLS', 'NPL',
-        'NGATE', 'SPAN', 'AGE', 'FUEL']     # (FUEL, F1: list 6 by rrship.station_jstock)
+        'NGATE', 'SPAN', 'AGE', 'FUEL', 'KIND']    # (FUEL, F1: list 6 by rrship.station_jstock;
+#                                             KIND, GENVER 3: list 7, a body's FORM)
 SUB = {k: i + 1 for i, k in enumerate(SUBS)}
 
 # kind -> [(fields [(TF key, value)], paragraph)]: the TITLE is always {NAME}
 # (an authored entry's title is its POI's name). Fields are in TF order.
 TEMPLATES = {
-    N.K_SUN: [([('kind', 'STAR'), ('cls', '{CLS}'), ('planets', '{NPL}')],
+    N.K_SUN: [([('kind', '{KIND}'), ('cls', '{CLS}'), ('planets', '{NPL}')],
                '{NAME} BURNS {HUE}. EVERY WORLD IN ITS LIGHT IS ON THE SURVEY, AND NONE OF THEM IS '
                'WORTH THE TRIP.'),
-              ([('kind', 'STAR'), ('cls', '{CLS}'), ('planets', '{NPL}')],
+              ([('kind', '{KIND}'), ('cls', '{CLS}'), ('planets', '{NPL}')],
                'THE STAR BURNS {HUE}. THE LANE CHARTS NAME IT {NAME}; THE CREWS WHO WORK HERE DO NOT '
                'CALL IT ANYTHING.')],
-    N.K_PLANET: [([('kind', 'PLANET'), ('orbit', '{BAND} BAND'), ('size', '{SIZE}')],
+    N.K_PLANET: [([('kind', '{KIND}'), ('orbit', '{BAND} BAND'), ('size', '{SIZE}')],
                   '{NAME} IS A {SIZE} WORLD IN THE {BAND} BAND OF {STAR}. NOTHING ON THE SURVEY SAYS '
                   'ANYONE LIVES THERE.'),
-                 ([('kind', 'PLANET'), ('orbit', '{BAND} BAND'), ('size', '{SIZE}')],
+                 ([('kind', '{KIND}'), ('orbit', '{BAND} BAND'), ('size', '{SIZE}')],
                   '{STAR} SETS ON {NAME} EVERY FEW HOURS, AND NOBODY HAS WRITTEN DOWN WHY.')],
     N.K_STATION: [([('kind', 'STATION'), ('faction', '{FACTION}'), ('orbit', '{PARENT}'),
                     ('fuel', '{FUEL}')],
@@ -655,6 +671,7 @@ TEMPLATES = {
     N.K_WRECK: [([('kind', 'WRECK'), ('threat', 'UNKNOWN')],
                  'SOMETHING KILLED THIS SHIP A LONG WAY FROM {PARENT}. WHATEVER DID IT MAY STILL BE NEAR.')],
 }
+
 # A GENERATED STATION'S HAIL (G3, as built: REGULUS-SPEC 18.9). KESTREL's
 # hails are authored by POI (rrtext TK_HAIL); a generated station has none,
 # so its hail is this template, expanded like a scan's: a comm's ENTRY (no
@@ -675,7 +692,14 @@ SIZE_WORDS = ['SMALL', 'MIDDLING', 'GIANT']
 FACTION_WORDS = ['NOBODY'] + N.FACTIONS[1:]
 DEST_NONE = ['THE DARK']        # a gate with no lane (SETUP's systems)
 FUEL_WORDS = ['SUB ONLY', 'JUMP + SUB']     # (F1, 12.2) a station's FUEL: jump fuel stocked?
-WORD_LISTS = [HUES, CLASSES, BAND_NAMES, SIZE_WORDS, FACTION_WORDS, DEST_NONE, FUEL_WORDS]
+# KIND (GENVER 3, 17.1.1): a star's and a planet's, then a FORM's by its
+# RRBD_ kind less RRBD_TPL0 - 2 (only the six a generator draws)
+KIND_WORDS = ['STAR', 'PLANET', 'RINGED GIANT', 'MOON SYSTEM', 'BINARY STAR', 'PULSAR',
+              'BLACK HOLE', 'SHATTERED']
+assert all(KIND_WORDS[f - N.BT.KIND_FIRST + 2] == N.BT.KIND_NAMES[N.BT.KINDS[f - N.BT.KIND_FIRST]]
+           .replace(' PLANET', '') for f in N.FORMS_SUN + N.FORMS_PLANET)
+WORD_LISTS = [HUES, CLASSES, BAND_NAMES, SIZE_WORDS, FACTION_WORDS, DEST_NONE, FUEL_WORDS,
+              KIND_WORDS]
 SECS_NONE = 5                   # a gate with no lane: the transit it shows
 BAND_SLACK = 400                # su: a POI's band for the text is the first whose range +-this holds it
 
@@ -755,7 +779,9 @@ def sub_values(sy, i, dest=None, secs=None, home=False, sold=0):
                 NPL=str(sum(1 for q in sy['pois'] if q['kind'] == N.K_PLANET)),
                 NGATE=str(sum(1 for q in sy['pois'] if q['kind'] == N.K_GATE)),
                 SPAN=str(p['r'] // 10), AGE=str(40 + (h & 127)),
-                FUEL=FUEL_WORDS[_fuel_of(sy, i, home, sold)])
+                FUEL=FUEL_WORDS[_fuel_of(sy, i, home, sold)],
+                KIND=KIND_WORDS[p['form'] - N.BT.KIND_FIRST + 2 if p.get('form') else
+                                0 if p['kind'] == N.K_SUN else 1])
 
 
 def _fuel_of(sy, i, home, sold=0):
@@ -2852,13 +2878,13 @@ def parse_record(rec):
     at = 16
     nm_at = 16 + 16 * npoi + 8 * nz + 16 * ne
     for i in range(npoi):
-        x, y, z, kind, r, ink, aux, f, _z, ia, par, _n, _ = struct.unpack_from('<hhbBHBBBBBBBB', rec, at)
+        x, y, z, kind, r, ink, aux, f, _z, ia, par, _n, form = struct.unpack_from('<hhbBHBBBBBBBB', rec, at)
         name = rec[nm_at + 8 * i:nm_at + 8 * i + 8].rstrip(b'\0').decode()
         body = kind in N.BODIES
         mat, sh = inv[ink] if body else ('steel', 5)
         pois.append(N.poi(name, kind, x, y, z, r=r, mat=mat, shade=sh, ia=ia,
                           parent=None if par == 0xFF else par, faction=f,
-                          model=0 if body else ink, aux=aux))
+                          model=0 if body else ink, aux=aux, form=form))
         at += 16
     zones = []
     for _ in range(nz):
@@ -3126,15 +3152,20 @@ def emit_tables(outdir):
         eq('RG_NW%s' % nm, len(lst))
     # TIERS: 14 bytes a row
     TCOLS = ['pl0', 'pl1', 'st0', 'st1', 'belt', 'neb', 'beacon', 'wreck', 'd_open', 'd_ring',
-             'd_lane', 'd_patrol', 'd_inner', 'shift']
+             'd_lane', 'd_patrol', 'd_inner', 'shift', 'xstar', 'xplanet']
     for k, c in enumerate(TCOLS):
         eq('RGT_%s' % c.upper(), k)
     eq('RGT_SIZE', len(TCOLS))
     rows = []
     for t in TIERS:
         rows += [t['pl'][0], t['pl'][1], t['st'][0], t['st'][1], t['belt'], t['neb'], t['beacon'],
-                 t['wreck'], t['d_open'], t['d_ring'], t['d_lane'], t['d_patrol'], t['d_inner'], t['shift']]
-    db('rg_tiers', rows, 14)
+                 t['wreck'], t['d_open'], t['d_ring'], t['d_lane'], t['d_patrol'], t['d_inner'], t['shift'],
+                 t['xstar'], t['xplanet']]
+    db('rg_tiers', rows, len(TCOLS))
+    eq('RG_FORMS_SUN', N.FORMS_SUN[0], 'a star\'s forms: this kind and the two after')
+    eq('RG_FORMS_PL', N.FORMS_PLANET[0], 'a planet\'s: this, +1 and FORM_PL2')
+    eq('RG_FORM_PL2', N.FORMS_PLANET[2])
+
     L.append('rg_bands:')
     for lo, hi in BANDS:
         L.append('    dw %d, %d' % (lo, hi))
