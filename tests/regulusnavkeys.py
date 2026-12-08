@@ -862,7 +862,7 @@ def skirmish_scan(m, p, tag):
                 raise
 
 
-TRIES = 6       # a scan closed by a threat is tried again, this many times
+TRIES = 6       # a scan closed by a HIT is tried again, this many times
 
 
 def frames3(m, p, scene):
@@ -900,8 +900,10 @@ def scan_up(m, p, tag, scene, m3):
         return False
     sit = scene(K["RRSP"] + K["RRSP_SIT"], 1)[0]
     txt = scene(K["RRSP"] + K["RRSP_TEXT"], K["RRSP_MAXTEXT"])
-    # THE NEXT THREAT closes it (17.12): an enemy's lock, missile or hit can
-    # land in these frames - then it was a threat, and S scans again. The
+    # THE NEXT HIT closes it (17.12.2; a lock or a missile no longer does,
+    # Q3's B3, 2026-12-08): a hit can land in these frames - then the flash
+    # stands, and S scans again; a close with only a lock or a warning
+    # standing is the old rule back, and fails. The
     # three frames are counted at the frame loop's END by a breakpoint, not
     # polled: a poll on the host's clock let anything from 3 to a dozen
     # frames pass under load, and the longer window let a threat in far more
@@ -911,16 +913,16 @@ def scan_up(m, p, tag, scene, m3):
         cons, x = frames3(m, p, scene)
         if cons == 1:
             break
-        if not check(k < TRIES - 1 and (x[K["RRSX_PFLASH"]] or x[K["RRSX_WARN"]]
-                                        or x[K["RRSX_PLOCK"]]),
+        if not check(k < TRIES - 1 and x[K["RRSX_PFLASH"]],
                      "%s: a Skirmish's scan closed within 3 frames, %s"
-                     % (tag, "%d times, by a threat each time" % TRIES
-                        if k == TRIES - 1 else "with no threat "
-                        "standing (flash %d, warn %d, lock %d)"
+                     % (tag, "%d times, by a hit each time" % TRIES
+                        if k == TRIES - 1 else "with no hit's flash "
+                        "standing (flash %d, warn %d, lock %d: a lock and a "
+                        "missile close it no longer)"
                         % (x[K["RRSX_PFLASH"]], x[K["RRSX_WARN"]],
                            x[K["RRSX_PLOCK"]]))):
             return False
-        key(p, "KeyS", "S: the scan again, after a threat closed it")
+        key(p, "KeyS", "S: the scan again, after a hit closed it")
         M.until(m, lambda mm: scene(K["RRSI"] + K["RRSI_CONS"], 1)[0] == 1,
                 "the console form again", guest=15.0)
     d = p.block()

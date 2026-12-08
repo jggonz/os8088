@@ -4571,10 +4571,11 @@ The dots are lines: they share `RRSC_MAXLINE` 8 with the crosshair (2), the
 bolts and the beams, after the beams and before the explosions - **no packet
 field moved and R3D is unchanged**.
 
-**How they look**: a dot is drawn in the player's beam ink, which on CGA
-and Hercules is the beam's white - a 2-pixel dash much like a star; on VGA
-cyan (`rrsim INK_PB`). A distinct gun ink is a one-constant change if the
-owner's look pass asks for it.
+**How they look**: *amended by 12.7.10.3 (2026-12-08)* - CYAN STREAKS on
+CGA, white streaks on Hercules, cyan 2-pixel dots on mode 0Dh. Until then a
+dot was drawn in the player's beam ink, which on CGA and Hercules is the
+beam's white - a 2-pixel dash much like a star; on VGA cyan (`rrsim
+INK_PB`).
 
 **Why four, and lines rather than marks** (plan 9.5, Q-W4; the owner's 10 #4
 "four dots unless a look pass says otherwise"): a 2-pixel line is one piece
@@ -4641,6 +4642,63 @@ The plan's own hook (9.3: "ATLAS WARDEN alone: 8, 36 s / 0 | 0 / 0 |
 escapes") is reproduced by the built rule: the arc wins the small fight
 fast and the 240-round rack runs out against anything bigger. THISTLE (A3u)
 is the rest of the ATLAS's answer, as 9.3 found.
+
+#### 12.7.10.3 The tracers' look (the owner's Q6, 2026-12-08)
+
+The owner, from videos of the options recorded on MartyPC at real speed:
+*"Cyan plus streak on CGA, streak on Hercules looks best, if that is
+performant enough."* FRAME only (`rrsim.frame_dots`, FLT's `fl_fdots`): no
+tick, no block byte, no packet field - `RR_SIMVER` 37 and `RR_ABI` 88 stand,
+the recordings are unchanged.
+
+- **The ink.** Every dot and both sprays (FOWLER's burst, THISTLE's) are
+  drawn in `INK_DOT` = beam, shade 1 (`rrtables.INK_TRACER`, FLT's
+  `FL_INKDOT`). Its CGA DOT colour is pinned to pure CYAN (1) - the cyan
+  role's dither gives a line WHITE, which is why the beams are white there -
+  and on mode 0Dh and Hercules it is exactly shade 0's (cyan; lit). No line,
+  mark or field used shade 1 before, and a FACE fills through `INK_CGA`, not
+  the DOT table, so nothing else changed colour. **The player's beam lines
+  keep shade 0**: white on CGA as before.
+- **The streak** (CGA and Hercules: a card whose `RRG_FMT` is not
+  planar16). A dot at H walking from mount M to target T is the LINE from
+  `H - ((T - M) SAR 3)` to H on each axis - back along its travel, an eighth
+  of the path long (10-40 pixels at the views' sizes), no divide; a vector
+  of 0, 0 is the 2-pixel dot. A spray's five dots share one vector, the
+  spray centre's (M the lower edge's centre). One line each, as the dot
+  was: `RRSC_MAXLINE` 8 is untouched.
+- **Mode 0Dh keeps its dots** (the owner asked for no change there). One
+  code path for every adapter would be 8 bytes smaller and measured
+  **+5.8k cycles a frame** slower on VGA (THRESHER, below), so the rule was
+  "only if smaller AND no slower" and it is not: `fl_fdots` tests
+  `RRG_FMT`, and `frame_publish(..., fmt=)` is the reference's switch
+  (`regulusframe` passes the guest's format).
+
+**What it costs** (MartyPC, `rrbench run`, the planet scene, 129 analysed
+frames of 2 ticks, the fitted CORSAIR against the gunship; mean cycles a
+frame, after less before; a run-to-run noise of about +-1.5k on the whole
+frame - mode 0Dh, whose pixels did not change, reads +1.4k):
+
+| adapter, fit | FRAME | R3D lines | whole frame |
+|---|---|---|---|
+| CGA, THRESHER | +274 | +5,843 | **+12,379 (3.4%)** of 367,218 |
+| CGA, FOWLER | -3 | +1,590 | +3,668 |
+| Hercules, THRESHER | +544 | +8,404 | **+11,231 (2.8%)** of 403,773 |
+| Hercules, FOWLER | -194 | +2,481 | +3,704 |
+| mode 0Dh, THRESHER | +564 | -56 | +1,446 (dots: noise and the vector's arithmetic) |
+| mode 0Dh, FOWLER | +80 | -170 | +1,218 |
+
+On CGA the rest of the whole-frame delta beyond FRAME and the lines is the
+streaks' erase (+1.2k) and the one-page present copying their larger boxes
+(+3.6k). **A shorter streak, a SIXTEENTH of the path** (`SAR 4`, 4 bytes
+more), was measured as the cheaper variant: CGA THRESHER +8,010 (2.2%),
+Hercules +7,449 (1.8%). Built: the eighth, as asked; the sixteenth is the
+owner's to take (REGULUS-OPEN-QUESTIONS Q6).
+
+Bytes: FLT 23,184 -> 23,236 (+52: the vector in `.pt` 24, the streak and
+the format test in `.dot` 28); `rrtables` a table entry; 0 bytes of
+scratch (`SC_tdx`, `SC_tdy` are the enemy beam's clip words, done with by
+then). `regulusframe` adds two red arms, `TRACER_STREAK` and `TRACER_INK`;
+on mode 0Dh (its look leg) the streak arm must NOT part.
 
 ### 12.7.11 ARMS A3: HEAT, DRAW, NOVA, PAIR, EMP, TRUE, the racks' refill (`RR_SIMVER` 30, `RR_ABI` 67)
 
@@ -6756,6 +6814,51 @@ toward the enemy when it was inside `tnear` (hit), else the crosshair.
 `regulusframe` takes each of the four rules out (`HEAT_ONE`,
 `THISTLE_SPRAY`, `LAMP_RULE`, `UNOTE_RULE`) on the same block and must see
 the frame differ.
+
+### 13.3.5 The missile warning in the message line (Q3's B3, 2026-12-08)
+
+The owner: *"B3 will help make a missile more noticeable everywhere."* While
+an enemy missile is chasing you (`RRSX_WARN`'s `RRSXW_MSL`, a LIVE RRSX),
+the MESSAGE LINE (`TS_MSG`, the 20 cells under the view: `rrship.msg_slot`)
+reads **`MSL! MISSILE ON YOU`** (`vid_m16`, `VID_MWARN`), with or without a
+scan up, in the line's own colour. The readout's own `MSL!` (WARN) and
+`LOCK` keep working where no form covers them.
+
+**The line's priority** (`vid_derive`, highest first):
+
+1. the MISSILE WARNING, while it is true;
+2. a UTILITY NOTE while FLT's FRAME holds it (24 frames, 13.3.4);
+3. the mode module's NOTE (`RRSI_NOTE`, 15.5): NAV's notes and refusals,
+   a station's hail prompt, `RUN SAVED`, ...;
+4. a priority COMM line (13.5: the patched door before the results);
+5. the results (`TARGET DESTROYED`, `SHIP DESTROYED`, `TARGET JUMPED OUT`,
+   `CONTACT BROKEN`), then `HULL CRITICAL`, `SHIELDS DOWN`;
+6. a COMM line (taunts, hails: the door after them);
+7. `ENERGY LOW`, `TARGET SHIELDS DOWN`, `TARGET RUNNING`, `CONTACT FADING`.
+
+A note that runs out while the warning stands is not seen (its 24 frames
+pass under it); a COMM line keeps its own clock. **The line comes back
+without a redraw of anything else**: `TS_MSG` is keyed by its message (the
+NOTE's and a COMM's by their serials too), so when the warning goes, the key
+is the covered line's again and `vid_text` draws the cells that differ.
+**One draw a change, in its frame**: `vid_dunote` keys the note AND the
+warning bit (`vid_unk`, now a word) and aims the round robin at the line
+when either moves (`vid_aim`), so the warning is drawn in the frame that
+first sees it and the old line in the frame that sees it gone. No blinking
+(it would need a timer and a draw a half-second). A held view (STN's foot
+strip, `vid_hld`) and the viewfinder (the simulation paused) own the slot
+and show none. The enemy's LOCK (`RRSXW_LOCK`, the readout's `LKD!`) is
+not on the line (REGULUS-OPEN-QUESTIONS Q3's leftovers).
+
+Bytes: VIDH 9,233 -> 9,273, VIDC 8,712 -> 8,752, VP 9,162 -> 9,202 (+40
+each: the 20-byte text and its table word, the warning's test moved into
+`vid_dunote` with a carry out, where the derive's short doors to `vid_dcm`
+keep their reach); +1 byte of bss. `reguluscockpit`'s `scan_fight`
+(threat_leg) holds it on CGA, Hercules and mode 0Dh: your lock lost and
+taken again and an enemy missile put 15 km out with the compact scan up -
+the scan stays, the line reads the warning on every page and then what it
+read before; `regulusnavkeys`' Skirmish scan accepts a close only with a
+hit's flash standing.
 
 ### 13.4 The glyphs
 
@@ -10247,7 +10350,7 @@ row, never a test in code):
 | situation | form | flags |
 |---|---|---|
 | `RRPS_POI` 1: the overlay is on and the crosshair is over a POI - its info | CONSOLE | |
-| `RRPS_SCAN_FIGHT` 2: a scan during combat - the enemy's class, pilot, hull, shield, weapons, cargo | CONSOLE | closes itself after 8 s, or at the next threat event |
+| `RRPS_SCAN_FIGHT` 2: a scan during combat - the enemy's class, pilot, hull, shield, weapons, cargo | CONSOLE | closes itself after 8 s, or at the next hit (17.12.2: a lock or a missile no longer, 2026-12-08) |
 | `RRPS_SCAN_DEEP` 3: a deep scan out of combat | VIEWFINDER | pauses |
 | `RRPS_HAIL_STN` 4: hailing a station | VIEWFINDER | pauses |
 | `RRPS_HAIL_TAKEN` 5: a hail the player ACCEPTED (C) - a pirate offering to be paid to go away | VIEWFINDER | pauses; may end in a CHOICE |
@@ -10475,9 +10578,23 @@ rows 152-192), a defect of `LY_MY`'s class. `LY_CL` is gone.
 urgent pass (`RP_NUNDER` 2): the urgent order is HIT, ROUTE, WARN, LOCK
 (`rrpanel.blocks_last` sorts by `in_block` - the instrument's first pixel in
 the box - and asserts it, so a field the art adds to the block is counted
-out with it). A fight's form still closes at the next threat (a lock, a
-missile, a hit): the mock-ups' Form B, the readout row live under a
-four-line form, is not built.
+out with it). *Amended 2026-12-08 (Q3, design B3):* **a fight's form closes
+at a new HIT, after 8 s, with the contact gone, or by S / Esc** - no longer
+at a lock or a missile. The owner: *"B3 will help make a missile more
+noticeable everywhere, so lets do that. For their own lock - they can take
+the scan down to see that. With the scan up they are reading about them,
+knowingly covering their own panel."* So the scan stays up through YOUR
+lock (LOCK, under the form, is simply covered: S or Esc shows it - it is
+duplicated nowhere), through the ENEMY'S lock (the readout's `LKD!`, under
+the form too) and through an incoming missile, whose warning is the
+MESSAGE LINE's, with or without a scan up (13.3.5). SCR's `nv_threat` is
+the hit's flash alone (SCR 19,510 -> 19,498 bytes). What still closes the
+fight's compact scan: a hit (`RRSX_PFLASH` rising: a new one, not one
+standing at the open), 8 s (`NVP_CTIME`, from the open or the full scan's
+return), the contact gone (`NVF_CONTACT`; a Skirmish's enemy gone), a mode
+set (a jump, a dock outcome, F10), S (to the full scan) and Esc. The
+mock-ups' Form B variants (a shorter form, the warning in the title or the
+foot) were not chosen and are not built.
 
 **What it shows.** A POI's: its fields, live RANGE and DANGER first, then
 the paragraph, to what fits. A SHIP's (`nv_fsel`, `NVP_FSHIP`): HULL and
@@ -11238,7 +11355,7 @@ load it asked for) and its first `FLIGHT` frame takes it: with the enemy
 in contact (`FSF_ENEMY`) the enemy's CLASS entry (`RRT_TK_SHIP`, the
 packet's model) opens in the CONSOLE form as `SCAN_FIGHT`, the same form
 and text a SYSTEM fight's S shows; with the form up, S puts it down. The
-form then lives as in a system (`nv_cupd`): 8 s, the next threat, the
+form then lives as in a system (`nv_cupd`): 8 s, the next hit (17.12.2: no longer a lock or a missile), the
 enemy gone. Esc stays SHL's (the Skirmish's own Esc, to SETUP). SCR stays
 in M3 after that - a SYSTEM's rows name it anyway - and a second S is no
 load: **a module already in its slot is no request** (`RRSV_MODREQ`,

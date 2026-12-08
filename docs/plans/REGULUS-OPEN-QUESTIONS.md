@@ -84,6 +84,17 @@ These change what gets built next. The rest can wait for the play test.
     prototype art if we are changing the way anything looks and not just
     behavior, though."* Build the behaviour; anything that LOOKS different
     goes to the owner as prototype art first.
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08, from the mock-ups'
+    design B3): *"B3 will help make a missile more noticeable everywhere, so
+    lets do that. For their own lock - they can take the scan down to see
+    that. With the scan up they are reading about them, knowingly covering
+    their own panel."* A lock (either side's) or a missile no longer closes
+    the fight's compact scan; a hit, 8 s, the contact gone, S and Esc still
+    do. `MSL! MISSILE ON YOU` is the message line's while a missile chases
+    you, over every other line, scan or no scan (SPEC 17.12.2, 13.3.5).
+    **Left open:** the ENEMY'S lock (the readout's `LKD!`) is covered by the
+    scan too and is not on the message line - should it be (below the
+    missile)? And should a hit still close the fight's scan?
 - **Q4 Fuel: is a stranded WREN too common?** With today's numbers a WREN
   with the starter 500 CR and NO income is STRANDED in **143 of 300**
   galaxies on the way to REGULUS (the bot; 31 inside its first three
@@ -113,6 +124,18 @@ These change what gets built next. The rest can wait for the play test.
     options; the game isn't really in a state I can acquire these naturally
     to test."* The options are being recorded as videos for him to choose
     from.
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08, from the videos):
+    *"Cyan plus streak on CGA, streak on Hercules looks best, if that is
+    performant enough."* Built (SPEC 12.7.10.3): the tracer ink cyan on CGA
+    (the beams stay white), a streak an eighth of the path long on CGA and
+    Hercules, mode 0Dh's cyan dots kept; four dots, as before. **Performant
+    enough?** Measured with THRESHER, a whole frame costs **+12.4k cycles
+    (3.4%) on CGA** and **+11.2k (2.8%) on Hercules** (FOWLER +3.7k both),
+    over the 10k line set for it. **Left open:** (a) take the cheaper
+    SIXTEENTH-of-the-path streak (+8.0k / +7.4k, measured), or keep the
+    eighth? (b) one tracer look on VGA too (a streak there costs +5.8k a
+    frame and saves 8 bytes; today VGA keeps its dots)? (c) enemy guns as
+    tracers walking toward you, instead of today's beam line (not built)?
 - **Q7 A weapon fitted at a station arrives with an EMPTY rack.**
   *ANSWERED (the owner, 2026-12-08), built (`RR_ABI` 88):* a weapon's
   ammunition is ATTACHED to it - bought with its first rack free, kept

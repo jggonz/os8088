@@ -4894,6 +4894,42 @@ cylinder a part ends in read again for the next - and the remaining excess
 is the alternates and the composer, read apart because a machine loads one
 of each.
 
+## Tracers that streak, and a scan that stays up (2026-12-08)
+
+**The user stories.** The owner, play-testing: the guns' dots look like
+stars on CGA and Hercules (Q6), and a missile lock closes the scan he is
+reading in a fight (Q3). He asked for videos and mock-ups rather than
+words, and chose from them: *"Cyan plus streak on CGA, streak on Hercules
+looks best, if that is performant enough"*, and for the scan design B3 -
+*"B3 will help make a missile more noticeable everywhere ... For their own
+lock - they can take the scan down to see that."*
+
+**Decisions.** The tracer ink is a NEW ink, not a new colour for the beams:
+beam shade 1 is cyan on every adapter, and only its CGA dot colour is
+pinned (the cyan role dithers, and a dithered role's line is drawn in its
+lighter colour, white). The beams keep shade 0, white on CGA, so the
+owner's "only the dots" needed no question back. The streak is written
+straight into `fl_fdots` (the vector `(target - mount) SAR 3` computed
+beside the walk's own product) rather than through the experiment's
+helper: +52 bytes. VGA keeps its dots: a single code path was 8 bytes
+smaller and 5.8k cycles a frame slower there, and the rule given was
+"smaller AND no slower". For the scan, the close rule shrank to the one
+threat left (a hit), and the warning became the message line's TOP
+priority, keyed into the same change detector the utility note already
+had, so the line it covers comes back by its cache key without a redraw.
+
+**A discovery.** VID's message priority chain has patched short jumps
+("doors") into `vid_dcm`; eight more bytes inside the chain put them out
+of reach and the build said so. The warning's test went into the note's
+helper with a carry out instead - which made the chain SHORTER than it was.
+
+**Measured, not guessed** (MartyPC, rrbench, THRESHER): the eighth-of-the-
+path streak costs +12.4k cycles a frame on CGA and +11.2k on Hercules -
+over the 10k the owner's "if performant enough" was given as - and a
+sixteenth +8.0k / +7.4k. Both are in front of him (Q6); the eighth is
+built. Clips of the final look and of a missile warning with the scan up
+are in the session's `options/final/` folder.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

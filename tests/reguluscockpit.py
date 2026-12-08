@@ -446,6 +446,8 @@ class Cockpit(object):
         self.i_scan = next(n for n, i in enumerate(inst) if i["type"] == RP.IT_SCAN)
         self.i_sys = next(n for n, i in enumerate(inst)
                           if i["type"] in txt and i["src"] == RP.TS_SYS)
+        self.i_msg = next(n for n, i in enumerate(inst)
+                          if i["type"] in txt and i["src"] == RP.TS_MSG)
         self.sets = [lst_imm(vidlst, "vid_ic")] + (
             [lst_imm(vidlst, "vid_ic2")] if npg > 1 else [])
         self.m, self.p = m, p
@@ -470,6 +472,7 @@ class Cockpit(object):
                     name=c(self.i_name, RPC_TEXT, 8).decode("latin-1"),
                     rng=c(self.i_rng, RPC_TEXT, 6).decode("latin-1"),
                     sys=c(self.i_sys, RPC_TEXT, RP.TEXTLEN[RP.TS_SYS]).decode("latin-1"),
+                    msg=c(self.i_msg, RPC_TEXT, RP.TEXTLEN[RP.TS_MSG]).decode("latin-1"),
                     dot=struct.unpack("<HH", c(self.i_scan, RPC_D, 4))))
         finally:
             m.breakpoints([])
@@ -546,7 +549,7 @@ def kill_ahead(m, p, tag, where, before=None):
                  "player's fire and no debris field (thing 0 kind %d)" % (tag, where, th))
 
 
-def scan_fight(m, p, tag, adapter, npg):
+def scan_fight(m, p, tag, adapter, npg, ck):
     """THE S RULE IN A FIGHT (REGULUS-SPEC 17.12; the owner: "first S if the
     smaller panel is autodrawn... second S if the first S brings up the
     smaller scan"), the gunship pinned in contact: the FIRST S opens the
@@ -556,7 +559,16 @@ def scan_fight(m, p, tag, adapter, npg):
     closes it - SYSTEM, the compact scan the panel again, NO MODE SET (the
     geometry's generation as it was) and on every page, six frame ends, the
     right block as the compact scan drew it (the Hercules' PWR was replayed
-    over it by the follower page, 2026-12-07); Esc puts it away."""
+    over it by the follower page, 2026-12-07); Esc puts it away.
+
+    THE LOCK AND THE MISSILE WITH IT UP (17.12.2, 13.3.5; Q3, the owner
+    2026-12-08: B3): with the compact scan open, the player's own lock lost
+    (the alt's rounds 0) and taken again, and an enemy missile put in a free
+    bolt slot 15 km out and then taken away - the scan STAYS (RRSI_CONS 1,
+    SCAN_FIGHT, CONSOLE) through both, the message line reads MSL! MISSILE
+    ON YOU on every page while the warning stands and what it read before
+    once it is gone. Red arm: the old rule (nv_threat with the lock and the
+    warning bits) closes the scan at the lock."""
     import regulusnavkeys as NK
     import rrtext as TX
     sl = p.block()["segs"]["SCENE"] << 4
@@ -581,8 +593,9 @@ def scan_fight(m, p, tag, adapter, npg):
           "%s: the first S in contact: (cons, situation, form) %r, the entry's keys %r - "
           "want the COMPACT scan (1, SCAN_FIGHT, CONSOLE) with HULL, SHIELD and WEAPONS"
           % (tag, c[:3], sorted(keys)))
-    form = [card.pixels(pg, bx, by, bw, bh) for pg in range(npg)] if card else None
     shot = os.environ.get("RFSHOTS")
+    threat_leg(m, p, tag, ck, shot)
+    form = [card.pixels(pg, bx, by, bw, bh) for pg in range(npg)] if card else None
     key(p, "KeyS")
     p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the full scan (PANEL)", 20.0)
     p.wait_ticks(10)
@@ -622,6 +635,80 @@ def scan_fight(m, p, tag, adapter, npg):
     print("reguluscockpit: %s: S in a fight - the compact scan (the right block), S: "
           "the full scan over it, S: back with no mode set, the block untouched on "
           "%d page(s), Esc: away" % (tag, npg), flush=True)
+
+
+def threat_leg(m, p, tag, ck, shot):
+    """scan_fight's LOCK and MISSILE with the compact scan up (B3)."""
+    stl = p.block()["segs"]["STATE"] << 4
+    sl = p.block()["segs"]["SCENE"] << 4
+    pa = stl + S.offs_of("pammo") + 1
+
+    def sx(off):
+        return m.read(sl + K["RRSX"] + off, 1)[0]
+
+    def up(what):
+        c = NKpanel(m, p)
+        return check(c[:3] == (1, K["RRPS_SCAN_FIGHT"], K["RRPF_CONSOLE"]),
+                     "%s: %s with the compact scan up: (cons, situation, form) %r - "
+                     "the scan must STAY (17.12.2: a lock or a missile closes it no "
+                     "longer)" % (tag, what, c[:3]))
+    rounds = m.read(pa, 1)[0]
+    if not check(rounds and sx(K["RRSX_LOCK"]) == 2,
+                 "%s: no lock to lose before the threat leg (alt rounds %d, RRSX_LOCK "
+                 "%d)" % (tag, rounds, sx(K["RRSX_LOCK"]))):
+        return
+    # YOUR OWN LOCK: lost (no alt rounds: player_seek's plock 0), then taken
+    # again with the scan up - the old rule's NEW threat (PLOCK 0 -> not 0)
+    M.heap_read(m, lambda mm: mm.write(pa, bytes([0])), "the alt's rounds")
+    M.until(m, lambda mm: mm.read(sl + K["RRSX"] + K["RRSX_PLOCK"], 1)[0] == 0,
+            "the lock lost", guest=10.0)
+    p.wait_ticks(4)
+    M.heap_read(m, lambda mm: mm.write(pa, bytes([rounds])), "the alt's rounds back")
+    M.until(m, lambda mm: mm.read(sl + K["RRSX"] + K["RRSX_LOCK"], 1)[0] == 2,
+            "the lock taken again", guest=10.0)
+    p.wait_ticks(4)
+    if not up("your own lock taken"):
+        return
+    # THE MISSILE: an enemy missile in a free slot, 15 km out on the axis
+    # behind you (no hit for hundreds of ticks), then its life 0
+    st, _, _, pg = ck.read(2)
+    msg0 = [q["msg"] for q in pg]
+    slot = next((n for n in range(S.MAX_BOLTS) if not st.bolt[n].life), None)
+    if not check(slot is not None, "%s: no free bolt slot for the missile" % tag):
+        return
+    bo = stl + S.offs_of("bolt") + slot * S._size(S.BOLT)
+    rec = (bytes(6) + struct.pack("<i", -30000 * 256)[:3]        # pos (p24 x 3)
+           + struct.pack("<3hBBBH", 0, 0, 0, 200, S.FK_ENEMY | S.FK_MSL, 1, 0))
+    assert len(rec) == S._size(S.BOLT)
+    M.heap_read(m, lambda mm: mm.write(bo, rec), "the missile")
+    want = "MSL! MISSILE ON YOU".center(RP.TEXTLEN[RP.TS_MSG])
+    st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: all(
+        q["msg"] == want for q in pg), tries=12)
+    if shot:
+        wd, ht, data = m.fbuf(0)
+        M.write_png_rgb(os.path.join(shot, "%s-scan-fight-missile.png" % tag), wd, ht, data)
+    check(sx(K["RRSX_WARN"]) & K["RRSXW_MSL"] and all(q["msg"] == want for q in pg),
+          "%s: an enemy missile with the scan up: RRSX_WARN %02X, the message line "
+          "%r by page (want %r on every page, 13.3.5)" % (
+              tag, sx(K["RRSX_WARN"]), [q["msg"] for q in pg], want))
+    if not up("an enemy missile"):
+        return
+    M.heap_read(m, lambda mm: mm.write(bo + 15, bytes([0])), "the missile gone")
+    st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: [q["msg"] for q in pg]
+                                  == msg0, tries=12)
+    check(not sx(K["RRSX_WARN"]) & K["RRSXW_MSL"] and [q["msg"] for q in pg] == msg0,
+          "%s: the missile gone: RRSX_WARN %02X, the message line %r by page (want "
+          "what it read before, %r)" % (tag, sx(K["RRSX_WARN"]),
+                                         [q["msg"] for q in pg], msg0))
+    if up("the missile gone"):
+        print("reguluscockpit: %s: the compact scan stood through your lock and an "
+              "enemy missile; the message line read %r and then %r again"
+              % (tag, want.strip(), msg0[0].strip()), flush=True)
+
+
+def NKpanel(m, p):
+    import regulusnavkeys as NK
+    return NK.panel(m, p)
 
 
 def contact_leg(tag, machine, adapter, vidlst, npg):
@@ -674,7 +761,7 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
                   "%s: an enemy in contact at HIGHDOCK (flags %02X): the strip reads %r by "
                   "page (want the system alone, centred: %r)" % (
                       tag, fl, [q["sys"] for q in pg], want))
-            scan_fight(m, p, tag, adapter, npg)
+            scan_fight(m, p, tag, adapter, npg, ck)
         if kill_ahead(m, p, tag, "at HIGHDOCK", both):
             st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: all(
                 q["name"] == stn and q["rng"] == km_text(rng) for q in pg))
