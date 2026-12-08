@@ -348,6 +348,11 @@ st_dock:
     mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]
     cmp al, [es:RRST_SCEN + RRSN_PLAYER]
     jne .d
+    push es                     ; THE RECORD AHEAD (RRSL_REFIT at the dock:
+    mov es, [rr_ctx + RRC_SCENE] ; NEW RUN's set-up, sh_nset - its perks'
+    cmp byte [es:RRSL + RRSL_REFIT], 0  ; hull and tank, 18.22.1): kept, and
+    pop es                      ; LEAVE applies it to the flight
+    jne .t
     mov si, RRST_RUN + RRRN_SHIP
     mov ax, [es:FS_phull]
     mov [es:si + RRSH_HULL], ax

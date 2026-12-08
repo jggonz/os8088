@@ -565,16 +565,8 @@ nv_flane:
     shr ax, 1
     sub ax, 2
     mov [NP_W1], ax
-    push es                         ; THE PACKET (nv_fjump's head)
-    mov es, [es:rr_ctx + RRC_SDS]
-    mov al, [es:RR_OPT_OFF + RRO_ILACE]
-    pop es
+    call nv_pkflg               ; THE PACKET (nv_fjump's head)
     mov es, [es:rr_ctx + RRC_SCENE]
-    mov ah, RRSF_EXT | RRSF_NAVX
-    or al, al
-    jz .f
-    or ah, RRSF_ILACE
-.f:
     mov [es:RRSC_FLAGS], ah
     inc word [es:RRSC_SEQ]
     mov word [es:RRSC_LIGHT], NV_LIGHT0

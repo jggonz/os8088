@@ -4442,9 +4442,10 @@ SOAK = [
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-forms", "soak", py("tests/regulusgen.py", "forms"), 90.0,
         "REGULUS-SPEC 17.1.1, 18.4 step 7b, by KEYS on CGA, Hercules and "
-        "VGA in SYS 10A0h: RRST_SYS is `rrgal.py emit` byte for byte (the "
+        "VGA in SYS 10C2h (not a PULSAR's: 21.10 jams its scans): RRST_SYS "
+        "is `rrgal.py emit` byte for byte (the "
         "forms in byte 15); S on every form POI reads rrgal's panel and "
-        "its KIND word (RINGED GIANT, PULSAR...); the map's J to the first "
+        "its KIND word (BLACK HOLE, MOON SYSTEM...); the map's J to the first "
         "form planet: RRSC_BD's kind is the form, variant 0, a night; the "
         "arrival shot. Red: the gates loop leaving by `jae .zones` (forms "
         "never drawn) fails it at the record's byte 31",

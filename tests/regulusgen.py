@@ -539,9 +539,13 @@ def use(tag, machine, seed=0x1234):
 
 
 # THE FORMS (REGULUS-SPEC 17.1.1, GENVER 5; the row `regulus-forms`): SYS
-# 10A0h, tier 1 - its star a PULSAR, planets SHATTERED, MOON SYSTEM and
-# SHATTERED (rrgal; asserted below, so a moved table says so here)
-FORMSEED = 0x10A0
+# 10C2h, tier 1 - its star a BLACK HOLE, planets MOON SYSTEM and SHATTERED,
+# a COMET (rrgal, GENVER 7; asserted below, so a moved table says so here).
+# It was 10A0h, whose star is a PULSAR: since 21.10 (GENVER 6) a pulsar's
+# system JAMS every scan (nv_jammed, RF_SCANJAM), so S there opens no panel
+# at all and the row timed out on its first form - the seed moved, not the
+# check, and an unjammed system is now asserted below too.
+FORMSEED = 0x10C2
 
 
 def forms_one(tag, machine, seed=FORMSEED):
@@ -555,6 +559,9 @@ def forms_one(tag, machine, seed=FORMSEED):
     fk = [sy["pois"][i]["kind"] for i in forms]
     if not check(N.K_SUN in fk and N.K_PLANET in fk, "%s: SYS %04X has forms %r: want a "
                  "star's and a planet's (rrgal moved: pick another FORMSEED)" % (tag, seed, forms)):
+        return
+    if not check(not G.scans_jammed(sy), "%s: SYS %04X's star is a PULSAR: its scans are "
+                 "JAMMED (21.10; pick another FORMSEED)" % (tag, seed)):
         return
     hi = home(seed)[0]
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
@@ -614,11 +621,10 @@ def forms_one(tag, machine, seed=FORMSEED):
         nv = NK.nav_now(m, p)
         here = nv.here
         sel = nv.sel if nv.sel != 0xFF else (here if here != 0xFF else 0)
-        downs, j = 0, sel
-        while j != dest:
-            j = (j + 1) % npoi
-            if j != here:
-                downs += 1
+        # the map lists EVERY POI, here's too (nv_kmap's Down: the next
+        # index, wrapping); this counted round here, which 10A0h's walk never
+        # crossed and 10C2h's does (HALLOW -> ROGAR passes DEPOT)
+        downs = (dest - sel) % npoi
         NK.key(p, "KeyM", "M: the map")
         p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 20.0)
         p.wait_ticks(4)
@@ -659,8 +665,9 @@ def forms_one(tag, machine, seed=FORMSEED):
         fl = m.read((sc << 4) + K["RRSC_FLAGS"], 1)[0]
         check(o[K["RRO_FACET"]] == 1 and o[K["RRO_DEFS"]] == 0 and fl & K["RRSF_FACET"],
               "%s: an 8088 with no options file: RRO_FACET %d (want 1), RRO_DEFS %d, the "
-              "packet's RRSF_FACET %s - FAST BACKDROPS is the 8088-class default (5.3)"
-              % (tag, o[K["RRO_FACET"]], o[K["RRO_DEFS"]], bool(fl & K["RRSF_FACET"])))
+              "packet's RRSF_FACET %s (flags %02X, mode %d) - FAST BACKDROPS is the "
+              "8088-class default (5.3)" % (tag, o[K["RRO_FACET"]], o[K["RRO_DEFS"]],
+                                            bool(fl & K["RRSF_FACET"]), fl, p.block()["mode"]))
         # ...and INTERLACE ON on every adapter (5.3, the same day's later
         # default): the record's byte and the packet's RRSF_ILACE
         check(o[K["RRO_ILACE"]] == 1 and fl & K["RRSF_ILACE"],
@@ -1062,7 +1069,23 @@ def lane_one(tag, machine):
         for k in range(3):
             p.wait_ticks(40)
             nb = g["nodes"][node]["nb"]
+            # THE TANK IS REAL (F1, 18.20.1): WREN's jump tank holds three
+            # lanes (rrship.jtank_of 30, LANE_FUEL 10), so the third arrival
+            # is on an EMPTY tank, and a system that stocks no jump fuel
+            # there STRANDS the run - RESULT, the title's music. Since GENVER
+            # 7's fuel odds 2A17's BELON (ARDEKOS's first unseen neighbour)
+            # stocks none, and this row timed out in RESULT: it is about
+            # lanes, so the lane that empties the tank goes where jump fuel
+            # is stocked (the third: back to the home node, NOMAR) -
+            # regulus-fuel is the stranding's row.
+
+            def stocks(j):
+                return R.sys_stocks(G.system_bytes(G.generate(G.node_context(g, j))),
+                                    j == g["home"])
             to = next((j for j in nb if j not in seen), nb[0])
+            if R.jtank_of(0, 0) - (k + 1) * R.LANE_FUEL < R.LANE_FUEL and not stocks(to):
+                to = next((j for j in nb if j not in seen and stocks(j)),
+                          next((j for j in nb if stocks(j)), to))
             ln = G.lane_len(g, node, to)
             scene = p.block()["segs"]["SCENE"]
             m.write(m.lin(scene, K["RRSL"] + K["RRSL_LANE"]), bytes([to + 1]))
