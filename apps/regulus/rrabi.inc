@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 99          ; the spine refuses a module built with another
+RR_ABI          equ 101         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -328,13 +328,23 @@ RR_ABI          equ 99          ; the spine refuses a module built with another
                                 ; stations' hails and the parleys by faction
                                 ; (rrtopic.inc's RRTK_FTABLES), eighteen pilots
                                 ; (RR_SIMVER 41)
-                                ; 99: THE PILOT STORE (REGULUS-SPEC 21.8): every
+                                ; 99 (built as 96): THE FACTION HULLS AND LIVERIES
+                                ; (REGULUS-SPEC 11.6.2, 11.6.3, 19.9.3):
+                                ; prop ids 38-48, RRP_NSHIP 19, RRP_KB 23
+                                ; and RR_MODELS_KB 45, the PROPS part's
+                                ; LIVERY trailer, RRSOL_LIV (an object's
+                                ; livery in RRSO_LEVEL bits 2-5), VID's and
+                                ; SHL's names; RR_SIMVER 42 (the enemy
+                                ; table, the ladders, FS_elivery)
+                                ; (100: reserved - the backdrops, merging next)
+                                ; 101 (built as 99): THE PILOT STORE (REGULUS-
+                                ; SPEC 21.8): every
                                 ; pilot's portrait in TABLES past RRF_OFF (the
                                 ; data group's 'F' member, this machine's
                                 ; adapter's), RRA_DIR retired; the VOICES
                                 ; (RRA_VOICE): a comm candidate names a cell of
                                 ; its speaker's pilot's voice; the pick by the
-                                ; seed (RR_SIMVER 42), the parley for every
+                                ; seed's bit 5 (RR_SIMVER 43), the parley for every
                                 ; faction's fighter and raider rows
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
@@ -421,7 +431,7 @@ RR_NSEG         equ 5
                                 ; module may depend on it.
 RR_SCENE_KB     equ 2           ; INTERIOR RESERVED: defined with the
 RR_TABLES_KB    equ 8           ; simulation (Wave 1+), in this file, by the
-RR_MODELS_KB    equ 37          ; agents that own those modules. (SCENE is
+RR_MODELS_KB    equ 45          ; agents that own those modules. (SCENE is
 RR_COMPOSE_KB   equ 16          ; defined below: REGULUS-SPEC 11)
 
 ; TABLES holds THE ART (REGULUS-SPEC 13.5): the portraits and the comms'
@@ -434,7 +444,7 @@ RRA_SIZE        equ 4           ; dw its bytes (0: 'RRA', db 1)
 RRA_COMM        equ 6           ; dw the comm table: RRA_NCOMM x dw, a list
 RRA_DIR         equ 8           ; 6 x dw, RETIRED (0): a portrait by [adapter
                                 ;   0 Hercules, 1 CGA, 2 mode 0Dh][side] until
-                                ;   RR_ABI 99 - THE PILOT STORE holds them all
+                                ;   RR_ABI 101 - THE PILOT STORE holds them all
                                 ;   now, by pilot id (RRF_*, REGULUS-SPEC 21.8)
 RRA_BLANK       equ 20          ; 3 x dw by adapter: a base's bytes of a dark
                                 ;   panel, a well with the portraits OFF
@@ -448,7 +458,7 @@ RRA_LARGE       equ 32          ; 6 x dw by [adapter][side]: a LARGE portrait's
 RRA_ICONS       equ 44          ; dw the ITEM ICONS (RR_ABI 96, REGULUS-SPEC
                                 ;   19.18.13): 32 bytes an icon, by an item's
                                 ;   glyph byte (tools/rricons.py), 0 absent
-RRA_VOICE       equ 46          ; dw THE VOICES (RR_ABI 99, REGULUS-SPEC 21.8):
+RRA_VOICE       equ 46          ; dw THE VOICES (RR_ABI 101, REGULUS-SPEC 21.8):
                                 ;   a dw a pilot id 0..RRPL_N - its voice, 0
                                 ;   nobody's (every cell the empty pool) - then
                                 ;   the ship's COMPUTER's (RRA_VCOMP). A voice:
@@ -461,7 +471,7 @@ RRA_VCOMP       equ 38          ; (the COMPUTER's: the index's last)
 RRA_HEAD        equ 48
 RRA_ICONB       equ 32          ; (an icon's bytes: 16 rows of two)
 RRA_NCOMM       equ 11          ; the lists: 0 a fight's START, then RRCM_*
-; THE PILOT STORE (RR_ABI 99, REGULUS-SPEC 21.8): every pilot's portrait, for
+; THE PILOT STORE (RR_ABI 101, REGULUS-SPEC 21.8): every pilot's portrait, for
 ; THIS machine's adapter, in TABLES past its first RR_TABLES_KB (the ART and
 ; the glyphs) - the data group's 'F' member whose id is the door's VID
 ; (rr_vid), read with the ART at the door, so no disk read in play. Its RFAs'
@@ -530,6 +540,10 @@ RRSOL_BIG       equ 0x80        ;   a LARGE object (a station close up): its
                                 ;   * g): x1.25 is g = 8 (REGULUS-SPEC 17.9).
                                 ;   R3D reads it only under RRSF_NAVX
 RRSOL_GROW      equ 0x7C        ;   g, 0..31 (bits 2-6), with RRSOL_BIG only
+RRSOL_LIV       equ 0x3C        ;   WITHOUT RRSOL_BIG: the object's LIVERY
+RRSOL_LSH       equ 2           ;   (RR_ABI 99, 11.6.3), 1..15 (0 as authored)
+                                ;   in bits 2-5 - a prop's, or R3D's own
+                                ;   ships 0..2 drawn through the guest slot
 RRSOL_PERSP     equ 0x40        ;   WITHOUT RRSOL_BIG: TRUE PERSPECTIVE, every
                                 ;   vertex placed and projected on its own,
                                 ;   clipped by a near plane and the view's
@@ -874,10 +888,13 @@ RRMDL_OWN       equ 5           ; R3D's own models, the guest's index after
 ; SLOT (RRP_GUEST bytes of its bss) and converts it there, once an id.
 RRP_FIRST       equ 16          ; the first prop id (ids 0..15 are R3D's own)
 RRP_SHIP0       equ 30          ; (RR_ABI 58) the SHIP HULLS' first id
-RRP_NSHIP       equ 8           ; ...wren pilgrim atlas lantern magpie cutter
-                                ; picket frigate (rrmodel.PROP_IDS, 11.6.1)
+RRP_NSHIP       equ 19          ; ...wren pilgrim atlas lantern magpie cutter
+                                ; picket frigate (rrmodel.PROP_IDS, 11.6.1),
+                                ; then (RR_ABI 99, 11.6.2) bigbox prowler
+                                ; warden jalopy talon dropvan mattock skip
+                                ; jerrycan liner bulker
 RRP_OFF         equ 17408       ; (16384 until RR_ABI 58) MODELS: the part's first byte
-RRP_KB          equ 15          ; ...its room to MODELS' end, the loader's
+RRP_KB          equ 23          ; ...its room to MODELS' end, the loader's
                                 ; RR_LOAD_ROOM included
 ; THE COCKPIT'S ART BUFFER (REGULUS-SPEC 13.2.1, RR_ABI 41): past the PROPS'
 ; room, the picked ship's cockpit as VID's art stream - db the key (80h | the
@@ -915,6 +932,18 @@ RRPC_GATE       equ 1
 RRPC_ROCK       equ 2
 RRPC_SHIP       equ 3
 RRPC_SMALL      equ 4
+; THE LIVERIES (RR_ABI 99, REGULUS-SPEC 11.6.3): the part's TRAILER - its
+; last byte RRP_NLIV liveries, before it RRP_NLIV records of RRL_PAIRS x
+; (db from material, db to material; 0FFh 0FFh unused), livery 1 first.
+; R3D applies livery k's pairs to a model's faces as it converts it into the
+; guest slot; an object names its livery in RRSO_LEVEL (RRSOL_LIV)
+RRL_PAIRS       equ 4
+RRL_COUNT       equ 6           ; the liveries the part carries (SETUP's L
+                                ; cycles 0..this; t_regulus_model holds it)
+RRL_SIZE        equ 8           ; (RRL_PAIRS x 2)
+%if RRL_SIZE != RRL_PAIRS * 2
+ %error "RRL_SIZE"
+%endif
 
 ; --- SCENE's INSTRUMENT block (REGULUS-SPEC 13.1) ----------------------------
 ; The simulation's FRAME copies its values here every frame, raw: VID turns

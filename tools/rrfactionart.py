@@ -10,9 +10,13 @@ ships (docs/plans/REGULUS-FACTION-SHIPS.md).
     python3 tools/rrfactionart.py turn --out DIR [NAME ...]     rrprops' turntables (3 adapters)
     python3 tools/rrfactionart.py turnaround --out DIR [NAME ...]  rrshipart's turnaround sheet
     python3 tools/rrfactionart.py packed               what the PROPS part would grow by, packed
+    python3 tools/rrfactionart.py liveries --out DIR [NAME ...]  each hull in every livery
+                                                       (REGULUS-SPEC 11.6.3), a sheet an adapter
 
-Host side, standard library only. NOTHING HERE IS WIRED INTO THE GAME:
-proto/ is outside models/ (held equal to RRMDL_*), outside models/props/
+Host side, standard library only. PROMOTED (2026-12-08, REGULUS-SPEC
+11.6.2): eleven of the twelve now live in models/ships/ and are props 38-48;
+`wasp` alone stays in proto/, not wired. What follows was true of all twelve
+before the promotion and is still true of proto/: proto/ is outside models/ (held equal to RRMDL_*), outside models/props/
 (packed whole by `rrmodel.py props`) and outside models/ships/ (whose
 files PROP_IDS names one by one), so `make regulus` and its gates never
 see these files. The models are drawn and costed by exactly the tools the
@@ -41,17 +45,17 @@ ADNAME = {"cga": "CGA", "herc": "HERC", "planar16": "VGA"}
 
 # the prototypes, in the plan's order: (model, faction slot, role)
 PROTOS = [
-    ("bigbox",  "ORG",        "heavy: the flying outlet"),
-    ("dropvan", "ORG",        "civil: delivery van"),
-    ("prowler", "LANE GUARD", "interceptor: light bar"),
-    ("warden",  "LANE GUARD", "heavy: saucer and nacelles"),
-    ("jalopy",  "PIRATE",     "smuggler: kit-bashed disc"),
+    ("bigbox",  "THE ORG",    "heavy: the flying outlet"),
+    ("dropvan", "THE ORG",    "civil: delivery van"),
+    ("prowler", "THE FEDS",   "interceptor: light bar"),
+    ("warden",  "THE FEDS",   "heavy: saucer and nacelles"),
+    ("jalopy",  "SCALLYWAGS", "smuggler: kit-bashed disc"),
     ("mattock", "GORSE CO",   "civil: mining tug"),
     ("skip",    "GORSE CO",   "civil: ore hauler"),
     ("jerrycan", "GORSE CO",   "civil: fuel tanker"),
     ("liner",   "MERIDIAN",   "civil: cruise liner"),
     ("bulker",  "MERIDIAN",   "civil: bulk trader"),
-    ("talon",   "SLOT 6A",    "warrior: bird of prey"),
+    ("talon",   "THE KLANG",  "warrior: bird of prey"),
     ("wasp",    "SLOT 6B",    "drone mother"),
 ]
 NAMES = [p[0] for p in PROTOS]
@@ -137,16 +141,52 @@ def lineup(names, adapter, out, r=2000):
     return p
 
 
+def liveries(names, adapter, out, r=2000):
+    """REGULUS-SPEC 11.6.3: a row a hull, a column a livery (0 as authored,
+    then rrmodel.LIVERY_FACTIONS'), the near level at 1 km, one pose - the
+    picture of what r3_gload's material map makes of each hull."""
+    import rrrender as R
+    cols = [0] + list(range(1, len(RM.LIVERY_FACTIONS) + 1))
+    cw, ch = (112, 64) if adapter == "herc" else (64, 44)
+    tiles = {}
+    for n in names:
+        for k in cols:
+            sc = {"objects": [{"model": n, "livery": k, "level": 0, "centre": (0, 0, r),
+                               "basis": R.euler_basis(150, 14, 0), "range": r}],
+                  "light": R.DEFAULT_LIGHT}
+            tiles[(n, k)] = S._crop(R.render(sc, adapter), cw, ch, 2, adapter)
+    tw = max(t[1] for t in tiles.values())
+    th = max(t[2] for t in tiles.values())
+    gap, left, top = 3, 120, 40
+    W = left + len(cols) * (tw + gap) + 8
+    H = top + len(names) * (th + gap) + 8
+    cv = P.blank(W, H, S.BG)
+    P.text(cv, 4, 4, "%s  LIVERIES  AT 1 KM" % ADNAME[adapter], 2, (255, 220, 120))
+    for ci, k in enumerate(cols):
+        P.text(cv, left + ci * (tw + gap), 22, "AUTHORED" if not k else
+               RM.LIVERY_FACTIONS[k - 1][:10], 2)
+    for i, n in enumerate(names):
+        y = top + i * (th + gap)
+        P.text(cv, 4, y + th // 2 - 6, n, 3)
+        for ci, k in enumerate(cols):
+            rows, w, h = tiles[(n, k)]
+            P.paste(cv, rows, left + ci * (tw + gap), y)
+    p = os.path.join(out, "liveries_%s.png" % ADNAME[adapter].lower())
+    P.write_png(p, W, H, [bytes(rw) for rw in cv])
+    return p
+
+
 def packed():
     """The PROPS part as `rrmodel.py props` builds it, and the same part with
-    the prototypes appended as ids 38 up, each packed as the Makefile packs
-    the part (PKGZ's lz4, tools/os88lz.py if present)."""
+    the prototypes NOT yet in it (since 11.6.2, `wasp`) appended, each packed
+    as the Makefile packs the part (PKGZ's lz4, tools/os88lz.py if present)."""
     part, info = RM.props_part(bumps={i: RM.prop_bump(20) for i in RM.PROP_IDS})
-    extra = b"".join(RM.model_bytes(model(n)) for n in NAMES)
-    grown = part + extra + b"\0" * (RM.PROP_ROW * len(NAMES))
+    left = [n for n in NAMES if n not in RM.PROP_IDS.values()]
+    extra = b"".join(RM.model_bytes(model(n)) for n in left)
+    grown = part + extra + b"\0" * (RM.PROP_ROW * len(left))
     out = ["PROPS part today: %d bytes raw (%d models)" % (len(part), len(info)),
            "prototypes: %d bytes of blobs + %d of directory rows = %d raw"
-           % (len(extra), RM.PROP_ROW * len(NAMES), len(extra) + RM.PROP_ROW * len(NAMES))]
+           % (len(extra), RM.PROP_ROW * len(left), len(extra) + RM.PROP_ROW * len(left))]
     try:
         import os88lz as LZ
         a, b = len(LZ.lz4_compress(part)), len(LZ.lz4_compress(grown))
@@ -160,7 +200,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--selfcheck", action="store_true")
     ap.add_argument("cmd", nargs="?", choices=("report", "lineup", "sheets", "turn",
-                                               "turnaround", "packed"))
+                                               "turnaround", "packed", "liveries"))
     ap.add_argument("names", nargs="*")
     ap.add_argument("--out", default=".")
     ap.add_argument("--adapter", action="append")
@@ -176,7 +216,7 @@ def main():
         print("rrfactionart: selfcheck ok (%d prototypes proved, in the guest slot, at or under "
               "the %s's cost on 3 adapters)" % (len(names), BAR))
         return 0
-    if a.cmd in ("lineup", "sheets", "turn", "turnaround"):
+    if a.cmd in ("lineup", "sheets", "turn", "turnaround", "liveries"):
         os.makedirs(a.out, exist_ok=True)
     if a.cmd == "report":
         print(S.report(names if a.names else NAMES + EXISTING))
@@ -191,6 +231,11 @@ def main():
     elif a.cmd == "turnaround":
         for n in names:
             print("wrote", S.turnaround(n, a.out, ads))
+    elif a.cmd == "liveries":
+        for ad in ads:
+            print("wrote", liveries(a.names or ["fighter", "gunship", "raider", "cutter",
+                                                 "picket", "frigate", "wren", "atlas",
+                                                 "prowler", "bigbox", "talon"], ad, a.out))
     elif a.cmd == "packed":
         print(packed())
     return 0

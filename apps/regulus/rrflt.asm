@@ -328,7 +328,9 @@ fl_init:
     jb .p
     xor al, al
 .p:
-    cmp ah, FS_NSHIP
+    mov bl, ah                      ; (RR_SIMVER 42: RRSN_ENEMY's bits 5-7
+    and bl, 1Fh                     ; a LIVERY, 11.6.3; the row below them)
+    cmp bl, FS_NSHIP
     jb .d
     xor ah, ah
 .d:
@@ -429,7 +431,7 @@ fl_setup:
     mov cx, FARRIVE_HU
     call fl_rlen
     mov [es:FS_lrange], ax
-    jmp short .ar0
+    jmp .ar0
 .sk:                                ; a Skirmish: the NAV block zeroed, then
     mov di, FSIM_NAV                ; the enemy through the SPAWN PATH - a
     xor ax, ax                      ; spawn record of SETUP's choices and
@@ -459,6 +461,7 @@ fl_setup:
     mov [es:FSIM_NAV + FSIM_SPAWN + 6], ax  ; y = ((d & 15) - 8) * 40
     mov word [es:FSIM_NAV + FSIM_SPAWN + 8], 4000
     mov al, [fl_sp + 1]
+    and al, 1Fh                     ; (the row; bits 5-7 its livery)
     mov ah, FSS_SIZE                ; the enemy preset's AI profile
     mul ah
     mov si, ax
@@ -466,6 +469,14 @@ fl_setup:
     mov al, 1                       ; db 1 pending, db ship, db profile
     mov [es:FSIM_NAV + FSIM_SPAWN], al
     mov al, [fl_sp + 1]
+    mov dl, al                      ; A LIVERY (RR_SIMVER 42, 11.6.3): the
+    mov cl, 5                       ; ship byte's FSPAWN_LIV and the livery
+    shr dl, cl                      ; as the faction (rrsim new_state's
+    jz .nl                          ; 'row@livery')
+    and al, 1Fh
+    or al, FSPAWN_LIV
+    mov [es:FSIM_NAV + FSIM_SPAWN + 3], dl
+.nl:
     mov [es:FSIM_NAV + FSIM_SPAWN + 1], ax
     mov byte [es:FSIM_NAV + FSIM_SPAWN + FSPAWN_PILOT], FPILOT_SKIRMISH
     push ds
@@ -4389,24 +4400,16 @@ fl_tspawn:
     mov byte [FSIM_NAV + FSIM_SPAWN], 0
     cld
     mov al, [FSIM_NAV + FSIM_SPAWN + 1]
-    cmp al, 3                       ; THE CLASS (RR_SIMVER 26, rrsim
-    jae .c                          ; enemy_class): a row's fighter, gunship
-    mov ah, [FSIM_NAV + FSIM_SPAWN + 3] ; or raider PROMOTED by its faction
-    mov bl, ah                      ; and the node's tier - fs_eup's (from
-    and bx, (1 << FSPAWN_TSH) - 1   ; tier, class) at faction x 3 + ship;
-    cmp bl, FUP_NFAC                ; no draw
-    jae .c
-    mov dl, bl
-    shl bl, 1
-    add bl, dl
-    add bl, al
-    shl bx, 1
-    mov cl, FSPAWN_TSH
-    shr ah, cl
-    cmp ah, [es:fs_eup + bx]
-    jb .c
-    mov al, [es:fs_eup + bx + 1]
+    xor ah, ah                      ; THE CLASS (RR_SIMVER 42, rrsim
+    or al, al                       ; enemy_class): the ship byte is the
+    jns .c                          ; class NAV's ladder picked; its bit 7
+    and al, ~FSPAWN_LIV & 0FFh      ; (FSPAWN_LIV) its faction's LIVERY,
+    mov ah, [FSIM_NAV + FSIM_SPAWN + 3] ; the faction byte's low four bits,
+    and ah, 15                      ; kept as RRSOL_LIV's bits (11.6.3)
+    shl ah, 1
+    shl ah, 1
 .c:
+    mov [FS_elivery], ah
     cmp al, FS_NSHIP
     jb .s
     xor al, al
@@ -5553,6 +5556,7 @@ fl_frame:
     mov al, [si + FST_tsrc]
     mov dx, [si + FST_trange]
     mov di, FS_X
+    mov ch, [FS_elivery]            ; (RR_SIMVER 42: its paint, 11.6.3)
     jmp short .o0
 .en:
     test byte [FS_flags], FSF_ENEMY
@@ -5566,6 +5570,7 @@ fl_frame:
     mov al, [FS_estat + FSS_model]
     mov dx, [FS_range]
     mov di, FS_X
+    mov ch, [FS_elivery]
     jmp short .o0
 .pod:                               ; THE POD (RR_SIMVER 33, 19.10): no enemy
     mov si, FS_thing                ; object and no hull shown - the first
@@ -5584,6 +5589,7 @@ fl_frame:
     lea bx, [si + FST_T]
     mov al, [si + FST_tmodel]
     mov di, FS_WX
+    mov ch, 0                       ; (a pod: as authored)
 .o0:
     mov byte [es:RRSC_NOBJ], 1
     mov [es:RRSC_OBJ + RRSO_MODEL], al
@@ -5597,6 +5603,7 @@ fl_frame:
     jb .lv
     inc cl
 .lv:
+    or cl, ch                       ; | the livery (RRSOL_LIV)
     mov [es:RRSC_OBJ + RRSO_LEVEL], cl
     ; view space is y DOWN and so is a compiled model's own frame
     ; (tools/rrmodel.py): centre (x, -y, z); the model's axes in view

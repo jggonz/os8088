@@ -77,7 +77,7 @@ launch the game asks the kernel for no memory. Rows, in order:
 | 11 | SCENE | 2 | `RRSEG_SCENE` |
 | 12 | COMPOSE | 16 | `RRSEG_COMPOSE` |
 | 13 | TABLES | 8 | `RRSEG_TABLES` |
-| 14 | MODELS | 37 | `RRSEG_MODELS` |
+| 14 | MODELS | 45 (37 until `RR_ABI` 99, 11.6.2) | `RRSEG_MODELS` |
 | 15..21 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 22 in a debug package (16). (Row 15 was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49) | - | - |
 | next two | THE GROUPS (7.6, `RR_ABI` 87), `OP_SEG, OP_LAZY \| OP_SELF`, PLAIN: the flight half (FLT, NAV, SCR as a delta against NAV, the TEXT, the ART) and the shell half (SHL, SND, STN, the PROPS, the four TOPICS), a read each. (Until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
 | next two | the cockpit composers (13.2.1), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into THE COMPOSER'S HOME at the door | - | - |
@@ -3785,6 +3785,134 @@ model id). A civil hull has no scan entry: S on one answers NO REPLY.
 
 **What each costs in flight** is 19.9.1's table.
 
+### 11.6.2 The faction hulls (`RR_ABI` 99, 2026-12-08)
+
+Eleven of [REGULUS-FACTION-SHIPS](plans/REGULUS-FACTION-SHIPS.md)'s twelve
+prototypes leave `models/proto/` for `models/ships/` and become props
+**38 to 48** (`rrmodel.PROP_IDS`), after the eight of 11.6.1; `wasp`
+stays a prototype, not wired. The `# ship:` line says what each is for:
+
+| id | hull | for | bytes | near F/V/E |
+|---|---|---|---|---|
+| 38 | `bigbox` | THE ORG, heavy carrier | 567 | |
+| 39 | `prowler` | THE FEEDERATION, patrol | 626 | |
+| 40 | `warden` | THE FEEDERATION, heavy | 675 | |
+| 41 | `jalopy` | SCALLYWAGS LOCAL 9, heavy | 663 | 21/19/32 |
+| 42 | `talon` | THE KLANG, fighter | 665 | |
+| 43 | `dropvan` | THE ORG, civil courier | 607 | |
+| 44 | `mattock` | GORSE CO, civil miner | 568 | |
+| 45 | `skip` | GORSE CO, civil hauler | 577 | |
+| 46 | `jerrycan` | GORSE CO, civil tanker | 513 | |
+| 47 | `liner` | THE MERIDIAN GUILD, civil passenger | 602 | |
+| 48 | `bulker` | THE MERIDIAN GUILD, civil freight | 607 | |
+
+6,670 bytes of blobs and 88 of directory. Their text is the game's register,
+not the prototypes' jokes: the names stand, the hangar-door signs and the
+like are gone. `jalopy` took a second look pass at its near level only (a
+keel and a larger cab; its middle and far levels are at their face budgets).
+Their bumps are `rrsim.MODEL_BUMP` 38-48, which no local object reads (NAV's
+`MDL_MAX` stays 29: a ship is never a POI). `RRP_NSHIP` 8 -> **19**, and VID's
+`vid_names` has a 7-cell name for each (+77 bytes of VID).
+
+**Memory.** The PROPS part is **19,869 bytes** (12,086 packed; was 13,062 /
+8,374): 11 blobs, 11 directory rows and 11.6.3's 49-byte livery trailer.
+`RRP_KB` 15 -> **23**: 19,869 + the loader's 1,536 in 23,552 leaves 2,147
+spare, which is room for the 4-5 prop models a sibling wave has asked for,
+sized on purpose rather than left to the rung. MODELS (`RR_MODELS_KB`)
+37 -> **45** KB (46,080), so the launch claim is **325 KB, was 317**, and
+claim + spine **343 KB, was 335**, with
+111 KB of headroom under the 454 ceiling (`rrbudget.py`). The 360 KB disk
+takes 212 of 354 clusters (was 208).
+
+**The enemy table, the ladders and the civil hulls' encounter hook** that
+fly these are 19.9.3 and 19.9.4.
+
+### 11.6.3 The livery: one model, several factions (`RR_ABI` 99)
+
+A **livery** is a material map applied to a hull when R3D converts it into
+its guest slot, so a fighter flown by SCALLYWAGS LOCAL 9 and a fighter flown by MERIDIAN
+are one model in two paint jobs, at no cost per frame.
+
+**The table is data in the PROPS part**, a trailer after the last blob:
+`count` liveries of `RRL_SIZE` (8) bytes each, `RRL_PAIRS` (4) pairs of
+(from material, to material), an unused pair `FF FF`, then `db count`
+(`rrmodel.livery_trailer`, `LIVERIES`; 6 x 8 + 1 = 49 bytes). A livery k
+(1..count) is the faction id it was drawn for: 1 THE MERIDIAN GUILD, 2 GORSE CO,
+3 SCALLYWAGS LOCAL 9, 4 THE FEEDERATION, 5 THE ORG, 6 THE KLANG (5 and 6 provisional until
+the factions plan numbers them; renumbering moves the rows, not the
+mechanism). 0 is AS AUTHORED. A k past the count is the identity, as 0.
+`hull` is never a target, so the body stays the body and the trim is
+what changes:
+
+| livery | maps |
+|---|---|
+| 1 THE MERIDIAN GUILD | red->glow, violet->glow, green->glow, dark->steel |
+| 2 GORSE CO | red->glow, violet->green, glass->glow |
+| 3 SCALLYWAGS LOCAL 9 | violet->red, green->red, steel->dark, glass->dust |
+| 4 THE FEEDERATION | red->violet, green->violet, dust->steel |
+| 5 THE ORG | red->green, violet->green, steel->dark, glass->glow |
+| 6 THE KLANG | violet->red, green->red, steel->red, glass->dark |
+
+**Where it is carried.** Bits 2-5 of an object's `RRSO_LEVEL` byte are
+`RRSOL_LIV` (3Ch, shift `RRSOL_LSH` 2). They share the byte with
+`RRSOL_BIG`'s growth, and a grown object takes no livery: ship-class props
+are never grown (11.6), and `rrrender.pack_scene` asserts the pair never
+meets.
+
+**What R3D does** (`r3_xform`, `r3_gload`, `r3_convlevel`):
+- A PROP (id past `RRMDL_COUNT`) loads through the guest slot as in 11.6.
+  The slot is keyed by **(id, livery)**: `r3_gid` and `r3_gliv`. The same
+  hull in a new livery is a reload, and a held one costs a compare.
+- R3D's OWN ships 0..2 (fighter, gunship, raider) with a non-zero livery
+  are copied out of `r3_mdl`'s own blob into the guest slot (the blob's
+  length is the gap to the next; an assembly-time `%if` proves every gap
+  fits `RRP_GUEST`) and drawn from there. With livery 0 they draw from
+  their own blob exactly as before. If there is no PROPS part, the load
+  refuses and they draw as authored. The station and the pod take no
+  livery.
+- The map is built once per load: `r3_lmap` (16 bytes, the identity,
+  then the trailer's pairs) and `r3_lmon`. `r3_convlevel` rewrites each
+  face's material through it as it converts the face, which is the only
+  pass that already touches every face. A copy that is converted is never
+  re-converted, so the map is applied once per load.
+- Cost: **+191 bytes of image in rr3dh, rr3dc and rr3dp, +197 in rr3dk,
+  +19 of bss in each** (W2's rr3dk has 46 bytes idle after it). Cycles:
+  nothing per frame. A load in a livery adds a table walk (at most 4
+  pairs) and one `xlat`-shaped lookup per face to the conversion of 11.6,
+  which is already 60-75k cycles, once per arrival or spawn.
+
+**What each adapter shows**
+(`python3 tools/rrfactionart.py liveries --out DIR`; one sheet per adapter):
+- **VGA:** each material is its own ramp, so all six read at a glance.
+- **CGA:** each livery is a different texture of the four colours.
+  `red` is solid magenta, `glow` magenta-on-white dither, `violet` a
+  magenta-cyan dither and `green` a cyan dither. THE MERIDIAN GUILD, GORSE, THE
+  FEEDERATION and THE ORG are told apart by trim texture. SCALLYWAGS LOCAL 9 and THE KLANG
+  both go solid magenta and differ only in the steel and glass parts.
+- **Hercules:** a material is a TEXTURE (`INK_HERC`). Only `glow`
+  (horizontal lines) and `dust`/`steel` change the look clearly, so
+  THE MERIDIAN GUILD and GORSE read as lined trim and THE ORG as lighter trim.
+  SCALLYWAGS LOCAL 9, THE FEEDERATION and THE KLANG are close to authored. On Hercules the
+  faction is told by name (VID's target line, the scan), not by the paint.
+  This is a stated limit, not a defect.
+
+**Proved**:
+- `rrrender.py --selfcheck` (5b) round-trips the bits and checks that a
+  livery changes ink only where a mapped material is present, never on
+  the station, and that a livery past the table is the identity.
+- `t_regulus_model` reads the trailer a second way, the R3D way, and
+  checks it against `livery_map`. It also checks `RRL_PAIRS` and that
+  `hull` is never a target, with a red arm (count off by one).
+- `rrexact.py MACHINE ADAPTER livery` draws 13 scenes with the guest-load
+  count checked per scene: a prop in three liveries, held, and a livery
+  of 0; jalopy and talon; fighter in a livery, held, and plain; gunship;
+  the station; a livery past the table; bigbox with a flash. On
+  2026-12-08 it was ALL OK, 0 bytes different, with every load count right,
+  on all four cores: `cga` (os8088_5150_cga_gla), `planar16`
+  (os8088_xt_vga), `hercpage` (os8088_5150_herc_gla) and `herc`
+  (`RRPRIMARY=herc` on os8088_5150_both_gla). The glass check passed too
+  where the mode has one.
+
 ## 12. The simulation (FLT) and STATE
 
 ### 12.1 The input word
@@ -7386,7 +7514,7 @@ module may - SHL's NEW RUN catalogue icons are five of the same pictures
 `sh_run` draws glyphs). `rrface.py`'s second reader holds the table to
 `rricons.py`. No ART (a failed read): `RRA_ICONS` unread, a blank put.
 
-**The ART since `RR_ABI` 99** (21.8): the portraits moved out of it into
+**The ART since `RR_ABI` 101** (21.8): the portraits moved out of it into
 THE PILOT STORE, per adapter, in TABLES past `RRF_OFF`; the ART keeps the
 BLANKs, the blank portraits, the comm table, the VOICES (a pool set per
 pilot id and the COMPUTER's, `RRA_VOICE`) and the icons - 7,413 bytes.
@@ -7659,7 +7787,7 @@ VIDH 10,358 bytes of image, 14,558 with its bss: **88.9% of its slot**
 **Since `RR_SIMVER` 41 (21.2)**: the ids are `tools/rrfac.py`'s eighteen
 (1..12 the factions' enemy pilots, 13..18 the player's), and
 `rrnav.pilot_for(faction, seed)` picks by the row's faction and the seed's
-bit 6 (`RR_SIMVER` 42). **Since `RR_ABI` 99 the art route below is
+bit 5 (`RR_SIMVER` 43). **Since `RR_ABI` 101 the art route below is
 BUILT** as THE PILOT STORE (21.8): `vid_ptsel` indexes the store's
 directory by `[vid_ptg]` (0 the blank portrait, past `RRPL_N` KRAG), the
 target speaker's lines are the pilot's VOICE, and the OWN well is the
@@ -9055,6 +9183,24 @@ TALL row builds only the glyph rows it shows. The pixels are `sh_run0`'s,
 cell for cell. `sh_mo` (512 bytes) is the old `sh_goff`, `sh_mrow`,
 `sh_crow`, `sh_bcA` and `sh_bcB`, which are never in use at once.
 
+*Amended 15.10 (2026-12-08, the faster opens)*: `SH_MOS` is 90 (`sh_mo`
+720 bytes; `sh_mrmx` CGA 45, 1bpp 90, mode 0Dh 45); a blank (`' '`) is
+its paper with no glyph read, a cell the same as the last (character and
+attribute) a copy - a stretch of them one overlapping `rep movsw` a glyph
+row - and the conversion by XLAT, with plain loops for an ungreyed glyph
+on black. **Mode 0Dh in colour no longer writes four planes**:
+`sh_mrun` keeps the glyph's own byte (greyed) a cell, `sh_wsrs` cuts the
+run into STRETCHES of one colour pair (the map's byte, ink | paper << 4 -
+a blank joins any stretch of its paper, a stretch of blanks takes the
+colours after it) with each stretch's Set/Reset (the planes ink and paper
+both light, FFh, or both leave dark), its enable and its map mask made
+once a run, and `sh_wsr` writes each stretch ONCE for all four planes
+through the Set/Reset - the planes only the paper lights (its complement)
+by a second write of the byte inverted - then the graphics controller and
+the sequencer at rest. A coloured scanline is now one write a byte (two
+under a paper the ink lacks), so the window in which it is between two
+colours is a byte's, not four planes'. `sh_wp4` is gone.
+
 **A run of ONE attribute stays `sh_run0`'s**, by measurement: with every
 stretch through `sh_mrun` the title opened in 386 ms on CGA but OPTIONS'
 long lines cost 291 ms (272) and its keys 3-7% more, and mode 0Dh's keys
@@ -9217,16 +9363,29 @@ purchase - it is already in the spine's image - only the early write.
 whole for every key (`nr_compose`) and shown through ONE row-table page
 (`sh_pg_nr`: the 24 grid rows, the hub's heading, the foot bar;
 `SH_NLINE` 26), so a key draws only the cells that changed. The page is
-**FULL** (`SHPF_FULL`): no view frame, the screen black but its rows, and a
-grid row (`SHK_GRID`) opens as 40 blank cells in its cache, so only the
-cells that are not blank are drawn. The rows sit on the model's grid
+**FULL** (`SHPF_FULL`): no view frame, the screen black but its rows - and
+a grid row's rows are its own (`SHK_GRID`: `sh_pplace` gives its cache
+`SHC_G` `SH_NO`, so `sh_band` writes nothing beside or under it and passes
+a run of them without a search). **A grid row opens FRESH** (2026-12-08, the
+faster opens below): its first `sh_line` on a page (its cache not drawn,
+`sh_lgrid` kept 1) draws EVERY cell - its blanks, and the ship window's
+`SHA_SKIP` cells as blanks in slot 0, black as the opening's black under
+them was - in as few several-colour runs as `sh_mok` allows: one a row, 40
+cells, `SH_MOS` 90. On Hercules that run takes the row's MARGINS too (the 5
+bytes either side of the 640-pixel grid): `sh_mo`'s glyph rows padded black
+there and the walk started that many bytes to the left (`sh_wml`,
+`sh_wmr`, from `sh_line`'s `.run`), so a scanline is one write; a margin no
+run took (a tile or a RAMP cell at the row's end - none today) is filled at
+`.done`. Nothing on the card is written twice. The rows sit on the model's grid
 through four layout words (`L_NY0` row 0's y, `L_NP` the pitch, `L_NS` the
 scale, `L_NX` the first cell): a cell is 8 x 8 on the 320 x 200 cards; on
 Hercules **16 x 13 at (40, 8)** - the glyph twice across, its last row
 repeated below (`SH_TALL`), so one design serves the three adapters.
 **The panels' horizontal edges are LINES** (the owner: *"lines are
-fine, that is what these are, should be the same visually"*): before a grid
-row's runs (`sh_nedge`, from `sh_line`), each run of changed `NH` cells
+fine, that is what these are, should be the same visually"*) once a page is
+open: before a grid row's runs when its cache holds the row (`sh_nedge`,
+from `sh_line`; an opening's FRESH row draws them as glyph cells in its
+one run), each run of changed `NH` cells
 whose old cells were blank or `NH` is one scanline at the glyph's row 3 in
 the ink (`sh_fink`: `sh_fill`'s ground the attribute's ink, mode 0Dh the
 ink's planes) and goes into the cache as drawn; the pixels are the glyph's.
@@ -9236,7 +9395,7 @@ outlines (lines and side cells) and labels.
 1bpp card a row at scale 2 is drawn as runs of mixed attributes, each glyph
 row's nibbles doubled through `sh_dbl` (the greyed checkerboard applied
 after the doubling, as `sh_run0` does), at most `sh_mrmx / 2` cells a run
-(`sh_mrmr`, per row).
+(`sh_mrmr`, per row: 45, so a grid row's 40 are one run).
 
 **The ship in view** is R3D's, in a SUB-WINDOW of the title's unchanged
 view (17.9): the hub's cells 10-17 x rows 3-8, SHIPS' 22-33 x rows 3-10;
@@ -9269,7 +9428,9 @@ STARTER PURSE's and NEST EGG's credits, each picked utility perk fitted
 `rrstn.asm`; the level is fenced at 4).
 
 **Measured** (`tools/rrshlbench.py`, `RRSHLSTEPS=newrun`, MartyPC, a fresh
-slot; the owner's target *"0.3-0.8 is better than 1-1.8"*): **not met on Hercules or VGA yet**.
+slot; the owner's target *"0.3-0.8 is better than 1-1.8"*): the table
+below is the first build's; **the opens made faster** after it put SHIPS
+inside 0.8 s on all three cards (PILOT and the HUB on Hercules still 0.86-1.08 s).
 
 | step (2026-12-08, the edges as lines and the highlighted outline in) | CGA | Hercules | VGA (mode 0Dh) |
 |---|---|---|---|
@@ -9305,6 +9466,85 @@ for 2-across glyph rows (512 bytes of SHL's RAM, Hercules only; it saves the
 nibble split, about a third of a glyph row's conversion - some 0.15-0.2 s of
 Hercules' open by the profile, so it would not reach 0.8 s alone), and fewer,
 longer runs: the open's real cost is per RUN and per glyph row converted.
+
+**The opens made faster** (2026-12-08; the owner: *"If we can get faster
+without costing a ton of space/ram/etc, then yes, run it; else, it can
+live like it is"* - a bounded attempt: SHIPS at least ~25% faster on
+Hercules and VGA for at most ~600 bytes of image and ~256 of bss, pixel for
+pixel). **The profile first** (breakpoints on every routine of the page
+mechanism, MartyPC's cycle counter, SHIPS opening from the title): Hercules
+1,139 ms = the black of both pages 248 ms (the band's O(n^2) search of the
+rows included), 26 several-colour and 44 single-attribute runs 836 ms
+(a scanline's write ~3,000 cycles with its walk and the sound's poll, the
+glyph rows' conversion ~300 cycles a row a cell), `sh_nedge`'s scan of 23
+rows 69 ms, NEW RUN's composing (`nr_compose`, before the page) 49 ms;
+VGA 984 ms = the black 82 ms (cheap: one write a byte for every plane)
+and the runs 847 ms - mode 0Dh's several-colour runs converted and wrote
+FOUR planes a byte (`sh_wp4`, ~3,450 cycles a scanline of 20 cells) and its
+single-attribute runs up to four plane groups (`sh_wpg`, ~1,660 a scanline
+of 4 cells). What was built, in the order tried (each measured):
+
+1. *Grid rows drawn whole, blanks too, in one run a row* (the FRESH row
+   above): no black under them, `sh_pgrid` gone, `SH_MOS` 64 -> 80 (90 with
+   the margins). Alone it was SLOWER (Hercules 1,171, VGA 1,199): a blank
+   was converted like a glyph and VGA's runs wrote four planes a byte.
+2. *`sh_mrun` cheaper per cell*: a blank no glyph, a repeated cell a copy
+   (418 of SHIPS' 928 Hercules cells), then a stretch of them one `rep
+   movsw` a glyph row; XLAT and plain loops. Hercules 992.
+3. *Mode 0Dh through the Set/Reset* (15.9.7, amended): VGA 1,218 -> 734,
+   then the stretches made once a run (not each scanline) and the writer
+   tightened: 699.
+4. *Hercules' margins in the rows' writes* (`sh_mo` padded, one write a
+   scanline): the band's 26 x 2 side fills of 13 scanlines were ~150 ms,
+   one pass pairing left and right ~70, in the rows ~20.
+5. *The band passes a run of grid rows without its search* (~25 ms on
+   every card); the ship window's SKIP cells blank in the row's run (one run
+   a row on SHIPS, not three and a fill); the fresh scan counted with
+   LODSB; `sh_fill` polls the sound every 8th scanline.
+
+Tried and taken back: the margins written by a second writer (`sh_wputm`,
+83 bytes) and `sh_wput0`'s margin test on every scanline (+270 cycles a
+scanline on every page's keys); one `sh_poll` subroutine for `sh_wput0`
+too (+35-77 cycles a scanline: PILOT's keys 1.5% slower) - `sh_fill` and
+`sh_wsr` call it, `sh_wput0` keeps its own; a generic page loop for
+`sh_wsr` by `call dx` (VGA +52 ms); sparing `sh_pplace` the composing of a
+grid row (25 bytes for ~5 ms).
+
+| step (2026-12-08; ms of SHL's FRAME, before -> after) | CGA | Hercules | VGA (mode 0Dh) |
+|---|---|---|---|
+| **SHIPS opens** (from the title) | 748 -> **567** (-24%) | 1,140 -> **794** (-30%) | 984 -> **678** (-31%) |
+| PILOT opens | 747 -> 616 | 1,276 -> 1,077 | 1,110 -> 870 |
+| HUB opens / again (Esc) | 734-738 -> 597-602 | 1,129-1,134 -> 862-866 | 1,058-1,062 -> 766-771 |
+| PERKS opens | 702 -> 523 | 1,063 -> 751 | 865 -> 622 |
+| UPGRADES opens | 737 -> 543 | 1,130 -> 770 | 998 -> 630 |
+| Esc to the title | 473 -> 441 | 734 -> 705 | 678 -> 571 |
+| SHIPS Up/Down | 306-308 -> 304-306 | 394-396 -> 383 | 359-370 -> 326-330 |
+| PILOT Left/Right | 326-328 -> 326-330 | 438-441 -> 428-429 | 438-453 -> 407 |
+| PERKS / UPGRADES Down | 192-195 -> 192 | 238-247 -> 237-241 | 207-217 -> 196-200 |
+| HUB arrow | 191.7 -> 193.5 | 224.4 -> 228.1 | 193.6 -> 195.4 |
+
+The other pages (`RRSHLSTEPS=pages`, `=title`, before -> after): TITLE
+opens 418 -> 387 / 587 -> 561 / 627 -> 520 (VGA's title rows through the
+Set/Reset); OPTIONS 274 -> 267 / 425 -> 420 / 256 -> 251; SETUP 289 -> 283
+/ 464 -> 451 / 277 -> 270; RESULT 196 -> 192 / 357 -> 350 / 187 -> 181;
+every key on them within the bench's scatter (+-1-3 ms both ways: a CGA or
+Hercules write waits on the card, so a run's cycles move with where the
+raster is; a profile of OPTIONS' Down finds 0.4 K cycles of real work added,
+the fresh-row tests in `sh_line`). A HUB arrow is 1-2% slower, the same
+scatter and those tests. Every open is still one frame drawing; transient
+pixels outside the view at a cursor step 0 (CGA, Hercules) and 0-32 (VGA),
+at an open 0 on CGA and Hercules but the hub's 182-328, VGA 0-96 but the
+hub's 720-858 (the page drawn over the last, row by row, across the frames
+it takes); the glass settles in 36-64 frames. **Where Hercules' 0.79 s
+goes now**: writing the screen ~300 ms (312 scanlines of 90 bytes on two
+pages, at ~18 cycles a byte the card's - the floor while both pages are
+written), the conversion ~290 ms, `nr_compose` 49, the rows' composing
+and scanning ~70. **Bytes**: SHL image 32,181 -> **32,813** (+632:
+`sh_wsr`/`sh_wsrs` +311, `sh_mrun` +229, `sh_line` +228, the band +54, less
+`sh_wp4`, `sh_pgrid` and `sh_mcol`'s planes, -194), bss 14,896 ->
+**15,116** (+220: `sh_mo` 512 -> 720 for `SH_MOS` 90, the margins' and the
+run's words); slot M1 still **47 KB**, 199 bytes idle (1,051 before).
+`RR_ABI` unchanged.
 
 **Rows**: `regulus-newrun` (A: a fresh slot's walk and the hub; B: a
 KILLED slot with 1,250 CROWNS - a class bought through the question, JUMP
@@ -11122,7 +11362,7 @@ hail (`KRAG_HAIL`) 1 s later. A raised hail is the HAIL sting and the
 message line `<NAME> C:ANSWER` (NAV's note, over the offer and the
 selection, under a refusal); it stands 15 s, or until answered, or until a
 spool begins. A hail with a pilot shows the pilot's portrait - THE PILOT STORE's
-(21.8; `RR_ABI` 99), the small one DOUBLED: side 1 the target's pilot
+(21.8; `RR_ABI` 101), the small one DOUBLED: side 1 the target's pilot
 (`RRSX_TPILOT`), side 0 the own (`RRA_LARGE` retired) - with its mouth
 talking (`talka`, `talkb`, 4 frames each) while the
 text comes in as a TELETYPE (3 characters a frame, its options after it;
@@ -11145,7 +11385,7 @@ panel and 8x8 for titles and the message slot. Colours by role (`nv_colh`,
 `nv_colc`, `nv_colp`): labels cyan, values white, the title black on cyan,
 the chosen option black on white, a risk in magenta (CGA) or orange.
 
-**Large portraits** are DOUBLED from the small faces. Until `RR_ABI` 99
+**Large portraits** are DOUBLED from the small faces. Until `RR_ABI` 101
 the ART's header had a `RRA_LARGE` directory, 6 words by [adapter][side],
 for a purpose-drawn one, and none was ever drawn; with the pilot store
 (21.8) `nv_face` reads the store's small portrait by pilot id and doubles
@@ -11337,7 +11577,8 @@ scan waited for none.
 **THE S RULE NOW** (out of contact, no console form up; the rows above for
 a fight, a Skirmish, the viewfinder and a form up are unchanged):
 
-1. **THE POD the scanner shows** - thing 0, else thing 1, of kind `TK_POD`:
+1. *(Amended by 17.12.5, Q93: in nav mode the selection comes first, the
+   pod only with none.)* **THE POD the scanner shows** - thing 0, else thing 1, of kind `TK_POD`:
    FLT's contact rule's own pick (13.5.1), in either mode. Its COMPACT scan
    (`CARGO POD`, the console form, the right block). **No range gate**: a
    pod is fenced at 14.5 km and scanning a ship has none (17.12.2), so the
@@ -11457,6 +11698,94 @@ less than a frame's noise (+-4k single frames either way). So the second
 dot costs about **1k cycles a frame on CGA - 0.2% of a fight's frame** -
 and about 7k in the worst tenth. Not measured: Hercules and VGA (VP lays
 four planes, so its boxes cost about four times CGA's).
+
+#### 17.12.5 The owner's answers: nav mode keeps its S, a debris field's scan, the local scan's true range (2026-12-08)
+
+The owner on the questions 17.12.3 and 17.12.4 left (Q92-Q96):
+
+- **Q93**: *"nav is a chosen mode, so it has precedent"* - **in nav mode S
+  scans the SELECTION** (its full scan), as before 17.12.3; the pod the
+  scanner shows comes first only OUT of nav mode, and in nav mode only with
+  no selection (the rule before 17.12.3). 17.12.3's rule 1 is amended so.
+- **Q92**: *"if nothing else is there, yes"* - **a DEBRIS FIELD's scan**.
+- **Q95**: *"Show the actual distance"* - **the local scan's RANGE is the
+  real distance**.
+- **Q94** (the listed value) and **Q96** (no other second dots): no change.
+
+**THE S RULE, out of contact with no form up, as it stands now** (a fight,
+a Skirmish, the viewfinder and a form up: 17.12.2, unchanged):
+
+| mode | S scans |
+|---|---|
+| nav mode (the overlay on) | the SELECTION's full scan; with none, the pod the scanner shows; with neither, `NO DESTINATION` |
+| out of nav mode | the POD the scanner shows; else, in an area, the LOCAL thing (`HERE`, compact, a second S its full scan); else a DEBRIS FIELD (thing 0, else thing 1, `TK_FIELD`: its compact scan); else the selection's full scan; else `NO DESTINATION` |
+
+**THE DEBRIS FIELD'S SCAN** (`rrship.field_scan`, SCR's `nv_flive`): the
+TEXT part's built-in entry (`TK_FIELD` 7, id 0) **`DEBRIS`** (the TGT well's word for a field; `DEBRIS FIELD` overran the CGA title bar's 15 cells) - its
+paragraph *"THE WRECKAGE OF A SHIP. WHAT IS LEFT OF IT CAN BE SALVAGED FOR
+SCRAP."* - in the console form, like a pod's, with two LIVE fields, new
+keys of the TEXT part (19 and 20):
+
+- **`LOADS`**: the loads left - `rrsim.salv_loads` less the loads taken
+  (`TF_LOADS`), 0 once `TF_SALV` is clear;
+- **`SCRAP`**: the SCRAP those loads will give this ship - the sum of
+  `rrship.salvage_units` over the loads left, with the ship's salvage bonus
+  (`salvage_bonus`: the class's and a fitted GLEANER's), so a MAGPIE sees
+  more than a WREN for the same field.
+
+It is a READING of the field's own bytes (`trad`, `tseed`, `tflags`) and
+the ship record: it takes nothing and changes nothing. It uses R's OWN
+arithmetic (12.10.10's `nv_sbonus`, and `nv_sload` - a field's load k,
+split out of `nv_salv` so that R and the scan share it), so LOADS and SCRAP
+are what R gives press by press (`rrship.field_scan` builds on
+`salv_loads` and `salvage_units`, which `salvage_take` uses);
+`t_regulus_drop` holds `nv_flive` to the reference under unicorn for every
+class, fit, radius, seed and loads taken, `t_regulus_salv` R's loads.
+
+**What is HERE, for S and for R** (12.10.10): both read `NVB_HERE`. R's
+order is a field you are INSIDE (`nv_fsalvq`) before here's wreck or belt
+on offer; S's (out of nav mode) is here's POI before a field (Q92's
+"nothing else there"). So at a worked wreck with a fresh kill's field
+around you, R salvages the field while S shows the wreck - the same
+"here", ranked for what each key is for (Q107 asks whether a field should
+beat a BODY that is here).
+S puts the scan away; it closes after `NVP_CTIME` (8 s) or when the field is
+gone (consumed, fenced, a jump) - the pod's rules, with the kind the scan
+was opened on (`nv_podk`).
+
+**THE LOCAL SCAN'S RANGE** (`rrnav.here_range`, SCR's `nv_hrng`): for the
+POI that is `HERE` the RANGE field is the REAL distance, not the thousands of
+km every other POI shows (17.12.3's `0K KM`):
+
+- with a LOCAL OBJECT (`FS_lkind` set: a station, gate, belt, beacon or
+  wreck - `HERE` is that object) its true range `FS_lrange` (hu, 0.5 m) in
+  metres under 1 km - **`120M`** - and in kilometres with one decimal from
+  1 km - **`2.3KM`** (to 32.7 km, the range word's reach);
+- with none (`HERE` a body: a planet, a sun, a nebula) its distance in the
+  NAV grid's units, `su` x 100 km - **`300KM`** - the grid's own resolution
+  (a body is HERE under `L_HERE`, 4 su).
+
+The RANGE is worked out when the form opens, as every live field is (a
+POI's thousands of km do not tick either); the cockpit's RNG is the live
+one.
+
+**Costs** (`rrbudget`, against `fd27cf376`, the salvage rework merged):
+SCR 20,424 -> 20,727 bytes of image (**+303**: the debris scan, the range
+formatter, the labels `LOADS` and `SCRAP`, the thing finder made
+kind-blind, the S rule's nav-mode arm, `nv_live`'s two calls, the kind
+tests and `nv_rngz`'s su; the bonus and the load's arithmetic are R's,
+shared - the first build's private copy, 66 bytes and more, is gone) and
+1,726 -> 1,733 of bss (+7: `nv_podk`, `nv_rsu`, `nv_fbm`, `nv_fsc`). SCR's
+slot (M3, 22KB) now has **68 bytes idle** (was 378): it fits, with little
+left. The TEXT part 5,254 -> 5,339 (+85: the `DEBRIS` entry and its index
+row). FLT, NAV, VID, STN 0; no `RR_ABI` step (the TEXT
+part's format is unchanged - a kind and two field keys more, read by SCR
+alone). The 360KB disk 212 of 354 clusters, unchanged. Cycles: an S, once; the
+debris scan's open adds at most three loads' arithmetic (a MUL each).
+Checked by `t_regulus_drop` (`nv_flive` against `rrship.field_lines` for
+every class, four fits, three radii, seven seeds and every loads count,
+red with `rl_csalv` zeroed; `nv_hrng` against `rrnav.here_range`) and
+`regulus-pod` (its legs 2b, 4b and 7) on CGA, a lone Hercules and mode 0Dh.
 
 #### 17.12.1 The map and the dock screen (Wave N6)
 
@@ -15640,7 +15969,9 @@ the first three rows are), from which FLT's and SHL's presets are built;
 `rrsim.EWEAPON` is the host's copy, held equal by rrship's selfcheck. At tier 7
 a frigate is hull and shield 637, armour 96 and a 31-point bolt.
 
-**The promotion** (`rrsim.ENEMY_UP`, `enemy_class`; FLT's `fl_tspawn`
+**The promotion** (RETIRED by `RR_SIMVER` 42: the ladders of 19.9.4
+replace it, and the record's ship byte is now the class; what follows is
+how 26 to 39 worked) (`rrsim.ENEMY_UP`, `enemy_class`; FLT's `fl_tspawn`
 and `fs_eup`): an encounter row still names fighter, gunship or raider;
 when the spawn is TAKEN, the record's faction and tier promote it - no
 draw, so an interception's three draws and every recording below the
@@ -15750,6 +16081,166 @@ play test. Measured on the host (the bot's CORSAIR, seed 1, 6,000 ticks):
 the fighter at tier 2 and 5 lost (57 and 76 s), the raider at 3 and 6
 escaped, the picket at 4 lost; the gunship at 4 and 5 and the frigate at 5,
 pressing MANTLE about eight times, outlasted 6,000 ticks.
+
+### 19.9.3 Twenty-two rows: every hull flies (`RR_SIMVER` 42, `RR_ABI` 99)
+
+**EVERY NUMBER HERE IS INVENTED**, for the owner's play test. The faction
+hulls' numbers are REGULUS-FACTION-SHIPS 3's. The classes' rows are new
+here.
+
+`rrsim.SHIP_NAMES` grows to 22 rows. **0-15 are ENEMIES** (`ENEMY_N` 16:
+SETUP's ENEMY row offers all sixteen, `FS_NENEMY`; SHL's `sh_names` names
+them). **16-21 are CIVIL** (`CIVIL_FIRST`). Rows 6-10, the eight flyable
+classes' own hulls that are not R3D's, were civil rows nothing spawned
+under 26-39. They now fly as enemies. KITE, CORSAIR and MASTIFF were
+already rows 2, 0 and 1.
+
+| row | hull (model) | speed | accel | turn (duty) | shield | hull | armour | mounts | flares | hit r | AI |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 6 wren | 30 | 2900 | 44 | `EE` | 150 | 140 | 16 | beam 5 / missile x2 | 2 | 20 | 0 |
+| 7 pilgrim | 31 | 2500 | 30 | `B6` | 220 | 220 | 40 | bolt 19 / missile x2 | 3 | 26 | 1 |
+| 8 atlas | 32 | 1800 | 18 | `92` | 260 | 340 | 72 | bolt 22 / missile x3 | 4 | 32 | 1 |
+| 9 lantern | 33 | 3700 | 60 | `EE` | 120 | 100 | 12 | beam 5 / bolt 14 | 4 | 18 | 2 |
+| 10 magpie | 34 | 3000 | 40 | `B6` | 170 | 180 | 32 | beam 4 / missile x2 | 3 | 24 | 2 |
+| 11 bigbox | 38 | 1500 | 16 | `92` | 380 | 420 | 48 | bolt 20 / missile x3 | 4 | 30 | 1 |
+| 12 prowler | 39 | 3700 | 64 | `FF` | 200 | 140 | 16 | beam 6 / bolt 14 | 2 | 18 | 0 |
+| 13 warden | 40 | 1900 | 22 | `92` | 400 | 360 | 40 | bolt 22 / missile x3 | 4 | 30 | 1 |
+| 14 jalopy | 41 | 3500 | 60 | `EE` | 170 | 200 | 16 | bolt 16 / missile x2 | 4 | 22 | 2 |
+| 15 talon | 42 | 3300 | 52 | `EE` | 220 | 200 | 24 | bolt 18 / missile x2 | 2 | 24 | 0 |
+| 16 dropvan | 43 | 2600 | 32 | `B6` | 120 | 140 | 8 | beam 2 / bolt 14 | 1 | 22 | civil |
+| 17 mattock | 44 | 2200 | 28 | `B6` | 160 | 300 | 48 | beam 8 (the drill) / bolt 14 | 1 | 22 | civil |
+| 18 skip | 45 | 1800 | 18 | `92` | 140 | 280 | 32 | beam 2 / bolt 14 | 0 | 26 | civil |
+| 19 jerrycan | 46 | 2000 | 20 | `92` | 160 | 220 | 16 | beam 2 / bolt 14 | 2 | 24 | civil |
+| 20 liner | 47 | 2400 | 24 | `92` | 300 | 260 | 8 | beam 2 / bolt 14 | 3 | 26 | civil |
+| 21 bulker | 48 | 1400 | 14 | `92` | 220 | 400 | 24 | beam 2 / bolt 14 | 2 | 30 | civil |
+
+The mounts are FLINT, SAKER and LURCHER again, tuned as rows 0-5's are
+(`rrship.ENEMY_FITS`; `rrsim.EWEAPON` gains `fbeam`, `gbolt`, `rbolt`,
+`bolt18`, `bolt20` and `dbeam`, held equal by rrship's selfcheck). A civil
+row is `rrsim._civil`: the raider's AI profile (it flees below half hull),
+a trader's beam and a light bolt. The plan's unarmed civilians ("- / -")
+keep that pair, because the engine has no empty mount. **By tier**
+(`ENEMY_TIERS`, 19.9.2's style):
+
+| row | from tier | mount | becomes |
+|---|---|---|---|
+| wren | 3 | gun | VIGIL |
+| pilgrim | 4 | alt | ROOK (dmg 64, rack 2) |
+| atlas | 5 | gun | THRESHER |
+| lantern | 4 | alt | PALL (rack 1) |
+| magpie | 5 | alt | STARLING |
+| bigbox | 4 | alt | ROOK (rack 3) |
+| prowler | 3 / 5 | gun / alt | VIGIL / STARLING |
+| warden | 5 / 6 | alt / gun | ROOK (rack 3) / THRESHER |
+| jalopy | 4 / 6 | gun / alt | VIGIL / PALL |
+| talon | 3 / 6 | gun / alt | SERPENTINE (cool 24) / STARLING |
+
+MANTLE (`ENEMY_UTIL`) goes on the ATLAS from tier 4, the bigbox from 5 and
+the warden from 4. A civil row has no tier rows.
+
+**Memory.** FLT +745 bytes of image: the eleven presets are 528, and the
+fit-by-tier table's new rows and the code are the rest. `fs_eup`'s 30 bytes
+and its code are gone. W1 24 -> **25 KB**. SHL +568 bytes (its copy of the
+presets, and ten names). Both slots are derived, so the launch claim moves
+with them (19.9.4).
+
+### 19.9.4 The ladders, the livery and the civil hook (`RR_SIMVER` 42)
+
+**The spawn record's ship byte is the CLASS.** ENEMY_UP is gone (19.9.1).
+Its bit 7, `SPAWN_LIV` (`FSPAWN_LIV`), says the class flies in its
+faction's LIVERY (11.6.3). The livery is the faction byte's low four bits
+(`rrsim.enemy_class`). FLT's `fl_tspawn` keeps it in the block as
+**`elivery`**, the last byte of the block (`FSIM_SIZE` 385 -> **386**),
+already shifted to `RRSOL_LIV`'s bits. It is set at every spawn, and a
+despawn does NOT clear it: the killed hull keeps its paint, and the guest
+slot keeps its copy. FRAME ORs it into object 0's `RRSO_LEVEL` for the
+enemy and its hull, and a pod gets 0 (`rrsim.frame_objects` gives the
+object its `livery`). The cost is two instructions a frame.
+
+**THE LADDERS** (`rrnav.LADDER`, `pick_enemy`; NAV's `nv_ladder` in
+`nv_icpt`). An encounter row's ship byte is now its **SLOT**: 0 light,
+1 heavy, 2 fast. Every table authors profile = slot (`rrgal.ENC_BASE`,
+KESTREL's). The ladder turns the slot into a class from:
+- the row's faction;
+- the node's danger tier BAND: 0-2, 3-4 or 5-7 (`LADDER_BANDS`,
+  `NV_LADB1`/`NV_LADB2`);
+- one bit of the seed: two candidates a cell, the second when bit 6 of the
+  generator's low byte, as decision 3 left it, is set.
+
+PARLEY (20.8) reads bit 7 of the same byte, and the PILOT (21.2) bit 5
+(`RR_SIMVER` 43), so hull, pilot and parley are three independent bits. There is no fresh draw, so
+every interception's three draws stand and a replay holds the pick.
+Faction 0, a faction past the table and a slot past 2 keep the row's ship.
+NAV's table is faction 1..6 x band x slot x pick, **108 bytes**, and the
+code is 69: **NAV +177 bytes**. PARLEY stays keyed by the slot, and the AI
+profile stays the row's. `+` marks a candidate in its faction's livery:
+
+| faction | band | light | heavy | fast |
+|---|---|---|---|---|
+| 1 THE MERIDIAN GUILD | 0-2 | lantern+, fighter+ | pilgrim+, gunship+ | lantern+, raider+ |
+| | 3-4 | lantern+, wren+ | pilgrim+, atlas+ | lantern+, magpie+ |
+| | 5-7 | lantern+, fighter+ | atlas+, gunship+ | magpie+, lantern+ |
+| 2 GORSE CO | 0-2 | wren+, fighter+ | pilgrim+, gunship+ | wren+, raider+ |
+| | 3-4 | wren+, magpie+ | pilgrim+, gunship+ | magpie+, raider+ |
+| | 5-7 | magpie+, wren+ | atlas+, gunship+ | magpie+, raider+ |
+| 3 SCALLYWAGS LOCAL 9 | 0-2 | fighter+, cutter | gunship+, magpie+ | raider+, raider+ |
+| | 3-4 | cutter, jalopy | jalopy, gunship+ | raider+, lantern+ |
+| | 5-7 | cutter, jalopy | jalopy, gunship+ | magpie+, raider+ |
+| 4 THE FEEDERATION | 0-2 | prowler, picket | gunship+, prowler | picket, prowler |
+| | 3-4 | prowler, picket | frigate, frigate | picket, prowler |
+| | 5-7 | prowler, picket | warden, frigate | prowler, picket |
+| 5 THE ORG | 0-2 | fighter+, fighter+ | gunship+, fighter+ | raider+, fighter+ |
+| | 3-4 | fighter+, lantern+ | bigbox, gunship+ | lantern+, raider+ |
+| | 5-7 | fighter+, lantern+ | bigbox, bigbox | lantern+, raider+ |
+| 6 THE KLANG | 0-2 | talon, talon | gunship+, talon | talon, raider+ |
+| | 3-4 | talon, talon | talon, gunship+ | talon, talon |
+| | 5-7 | talon, talon | gunship+, talon | talon, talon |
+
+A faction's OWN hull (cutter, picket, frigate, bigbox, prowler, warden,
+jalopy, talon) is authored in its colours and never takes a livery
+(`t_regulus_ship` holds this). The shared hulls take the faction's paint.
+**Today only SCALLYWAGS LOCAL 9 and THE FEEDERATION appear in an encounter table**
+(KESTREL's and `rrgal.ENC_BASE`). So THE MERIDIAN GUILD, GORSE CO, THE ORG and THE KLANG
+ladders are data waiting for the generator to name those factions. Ids 5
+and 6 are PROVISIONAL until the factions plan numbers them.
+
+**A Skirmish** names a livery too: RRSN_ENEMY's bits 0-4 are the row and
+bits 5-7 the livery (`rrsim.enemy_byte`, `new_state`'s `'row@k'`). FLT's
+setup writes `FSPAWN_LIV` and the faction byte = k. **SETUP's L**, on the
+ENEMY row, cycles the livery 0..`RRL_COUNT`. The livery's digit shows in
+the value's eighth cell, and the preview turns in it (`sh_scenel`). This is
+SHL +79 bytes and one byte of bss (`sh_liv`). A recording's head carries
+the same byte.
+
+**THE CIVIL HOOK** (the encounters phase: RESERVED, not built). A row at
+or past `CIVIL_FIRST` is civil, and that is the flag. Nothing spawns one:
+no ladder names one (`t_regulus_ship`). The traffic each faction would fly
+is `rrnav.CIVIL_TRAFFIC`: THE ORG dropvan; GORSE CO mattock, skip and
+jerrycan; THE MERIDIAN GUILD liner and bulker. It is data only, read by no tick.
+What a civilian does when met is REGULUS-FACTION-SHIPS 2's behaviour
+table. Building it owes, at least:
+- an encounter kind beside the interception, traffic met at a POI, which is
+  a PROP LOCAL OBJECT beside a PROP SHIP: the **second guest slot** of
+  11.6.1 is owed first;
+- a civil profile that hails, trades or flees, rather than the raider's;
+- the consequences (a crime on the board, a faction's anger) in the run
+  record.
+
+**The second guest slot, costed (not built).** About 1,024 bytes of bss and
+about 150 bytes of code in each of the four R3D builds: a second `r3_gid`,
+`r3_gliv` and `r3_hfp` row, and the choice of slot in `r3_xform`. rr3dk
+has 46 bytes idle in W2 today, so the slot grows to 43 KB, and the launch
+claim grows 1 KB. No encounter needs it until the civil traffic above.
+
+**Measured** (host, `make regulus`): claim + spine 343 -> **345 KB**
+(W1 +1, M1 +1), headroom 109 KB. The shell half's group is 57,657 bytes
+packed: still one read, past `rrbudget`'s WATCH line of 57,344.
+`regulus360.img` 213 of 354 clusters.
+
+**What changed in recordings:** all 48 `tests/regulus/*.rrc` were
+re-recorded (`t_regulus_sim.regenerate`). Their headers carry 42. The
+SYSTEM, GEN, LANE, FUEL and parley jumps' interceptions now go through the
+ladder. The attract demo (`fighter-gunship-s7`) is one of them.
 
 ### 19.10 The pod
 
@@ -16425,7 +16916,9 @@ poked apart from the fitted ship, and holds them equal. The routing is the
 live block's (one of three fixed states, as the cockpit's own field shows
 it). **The foot strip's key line** is `rrship.foot`: `E:EJECT TAB I:CLOSE`
 on the HOLD tab only, `TAB I:CLOSE` on SHIP and PARTS (nothing to eject
-there), the station's own two lines in the station.
+there), the station's own two lines in the station. *(Since 19.18.14:
+`D:INFO E:EJECT I:OUT` on HOLD, `D:INFO TAB I:CLOSE` on PARTS, `ENTER:SELL
+D:INFO` on SELL's grid, `D OR ESC:CLOSE` while the popup is up.)*
 
 #### 19.14.1 The tabs as built (the owner's "recommended set", 2026-12-07)
 
@@ -17350,16 +17843,18 @@ its box). The first two lines start 3 cells in: the ICON's place.
 | 0 | name - form and size (`BEAM M`) | name - mode (`PASSIVE`) | name - `TRADE GOOD` (`MISSION CARGO`, `KEEPSAKE`, `SHIP PART`) |
 | 1 | `SPEED 582M/S` or `INSTANT HIT` - `MASS 4T` | `LARGE HULLS`, `USED ONCE`, `INERT` or nothing - `MASS 3T` | `MASS 2T` - `STACK 10` |
 | 2 | `DAMAGE 18` - `RATE 1.5/S` | what it does (`UTIL_DESC`) | what it is (`GOOD_DESC`) |
-| 3 | `RANGE 2.5KM` - `NRG 20/SHOT` or `NO NRG` | ...its second line | `VALUE 30CR` - `HERE 32CR` (this station's price) |
-| 4 | the rounds: `RACK 3` - `1ST RACK FREE` (for sale), `CARRIES 5` or `ARRIVES EMPTY` (a hold's), `RACK 2/3` - `RSV 9` (fitted); `ON ENERGY: NO ROUNDS` | - | `STATION PAYS 24CR` (a yard's SCRAP its own) |
-| 5 | its FX's words (`OVERHEATS: A GAUGE`, `AIMS ITSELF`, `TWO AT A PRESS`, `NO FLARE DECOYS IT`, ...) or `LARGE HULLS ONLY` | - | - |
+| 3 | `RANGE 2.5KM` - `NRG 20/SHOT` or `NO NRG` | ...its second line | `VALUE 30CR` - `HERE 32CR` (this station's price; in flight `VALUE` alone) |
+| 4 | the rounds: `RACK 3` - `1ST RACK FREE` (for sale), `CARRIES 5` or `ARRIVES EMPTY` (a hold's), `RACK 2/3` - `RSV 9` (fitted); `ON ENERGY: NO ROUNDS` | - | `STATION PAYS 24CR` (a yard's SCRAP its own; in flight nothing) |
+| 5 | its FX's words (`OVERHEATS`, `CHARGED SHOT`, `AIMS ITSELF`, `HITS ALL AROUND`, `FIRES A BURST`, `TWO AT A PRESS`, `DRAINS SHIELDS`, `IGNORES FLARES`) or `LARGE HULLS ONLY`, then `DPS 9.1` at the right (2026-12-08, the owner: *"Dps would be nice if there is room"*) | - | - |
 | 6 | `IN THE HOLD n` (for sale); a FIT row's COMPARISON `NOW FLINT - DMG 2 2.6/S` (the label for a name too long, `NOW: NOTHING FITTED`); fitted, `UPGRADES RT2 PW1` or `NO UPGRADES` | `IN THE HOLD n`; a FIT row's `NOW <name> - <mode>`; fitted nothing | `IN THE HOLD n` |
 
 A weapon's numbers are its ENGINE RECORD with its upgrades (`rrsim`'s
 `WEAPON22`, `weapon_rec`; STN's `rd_wup`, the derive's own): damage `dmg`;
 rate `364 / cool` tenths a second (a tick is 1/36.41 s); range `range x 64
 / 100` tenths of a km (`range` x 128 hu, a hu half a metre); speed `speed x
-3641 / 200` m/s, 0 an instant hit (a beam, a gun); energy a shot. The
+3641 / 200` m/s, 0 an instant hit (a beam, a gun); energy a shot; DAMAGE
+A SECOND `dmg x 364 / cool` tenths (`rrship.wdps`, 65535 at most: the
+guest's word). The
 rounds are the item's rack (`stn_wrack`) or a fitted mount's own
 (`st_mfit`). An empty slot's panel is `NO WEAPON FITTED` / `NO UTILITY
 FITTED`; a part's (SHIELD, PLANT) is its name and the slot, then the PARTS
@@ -17369,7 +17864,8 @@ stack, value and prices with no change here, its description if
 `GOOD_DESC` has one, and the unknown icon if its glyph has no picture.
 
 **The icons** (`tools/rricons.py`, 16 x 16, 1-bit): an item's `glyph` byte
-(19.4) is its icon's number - the goods' 1-8 (SCRAP .. CRATE), 9 a part, a
+(19.4) is its icon's number - the goods' 1-8 (SCRAP .. CRATE; ROCK, item 9
+since `RR_ABI` 97, ORE's), 9 a part, a
 weapon its FORM's (beam, gun, bolt, missile, flak), a utility its own where
 NEW RUN's catalogue has its picture (`rrnrart.ICONS`: MANTLE, HAUBERK's
 shield, QUIVER's flare, SQUIRE's aim, PANNIER's hold; THISTLE the flak) or
@@ -17423,6 +17919,101 @@ panel's words 287, the utilities' and goods' lines and the FX words 889 in
 half's group 57,300 -> 59,816 bytes packed (4,697 short of a second read,
 `rrbudget`'s WATCH); the ART 6,303 -> 7,009 (the data group 20,059 ->
 20,592). `REGULUS.O88` on a 360KB disk 208 -> 211 clusters of 354.
+
+**The art pass** (2026-12-08, the owner: *"As long as they are decent it
+will work. An art pass that doesn't make things bigger wouldn't hurt"*):
+the seventeen drawn icons redrawn at the same 16 x 16 and the same 704
+bytes, each good reading as itself - SCRAP a heap of bent metal, ORE a
+rock with flecks, FOOD an apple, MEDICINE a medical case with its cross,
+MACHINES a gear, LUXURIES a cut gem, EFFECTS a suitcase, CRATE a braced
+crate; a part a spanner; the weapons a ray gun, twin barrels, a plasma
+bolt, a missile, a flak burst; the generic utility a chip. NEW RUN's five
+are unchanged (one source). **What the hold's cells draw** is unchanged
+and was never an icon: an item's 3-letter LABEL over its count (19.14);
+before this panel no item icon had been drawn anywhere.
+
+#### 19.18.14 THE INVENTORY'S POPUP: D, what is this? (`RR_ABI` 97, BUILT 2026-12-08)
+
+The owner: *"We probably need a way to view stats in inv mode. Maybe a key
+to overlay stats in a 'popup'? That benefits looting too. 'I looted this,
+what is it?'"* `rrship.inv_popup` is NORMATIVE (`POP_KEY`, `POP_FOOT`,
+the feet's lines); `t_regulus_stn` holds every popup on every cell and
+slot of its forty cases, both forms, to it - and every close to the card's
+bytes as they were before the open, with a red arm that skips the put back.
+
+**The key: D** (for DETAILS: on the 83-key keyboard, and free on every
+page it works on - STN reads the keys while its screen is up, and its
+inventory takes arrows, E, H, I, Tab and Esc, its station menu H and T).
+It works on:
+
+- the inventory's **HOLD** tab, in flight and docked: the cursor's cell - a
+  bare item, or an instance as its bare item with its upgrades and rounds;
+  nothing for an empty or breached cell, or an instance whose ARMOURY
+  entry names nothing;
+- the station's **SELL** grid (the cells' focus): the same, with this
+  station's price and what it pays for a good;
+- the inventory's **PARTS** tab: what the cursor's slot holds - the weapon
+  fitted (its rack and reserve, its upgrades), the utility, a part's pane
+  (SHIELD, PLANT, DRIVE, ARMOUR), or `NO WEAPON FITTED`;
+- not the SHIP tab (no cursor) nor the station's menu, market or OUTFIT
+  (they have the panel already): D does nothing there.
+
+**The panel** is 19.18.13's, word for word (`item_panel`, ctx `'inv'`: the
+rounds as a hold cell's, the last line `IN THE HOLD n`; in flight a good
+says its VALUE and no station's prices). **D or Esc closes it**; ANY OTHER
+KEY closes it and then does what it does (an arrow moves the cursor, Tab
+changes tab, I closes the inventory) - so a cursor move with the popup up
+closes it rather than redrawing the cells under it (one key, no pixel
+drawn twice). **The key line** (the foot strip) says `D:INFO E:EJECT I:OUT`
+on HOLD, `D:INFO TAB I:CLOSE` on PARTS, `ENTER:SELL D:INFO` on SELL's grid
+(Esc to the menu as before, unsaid), and `D OR ESC:CLOSE` while the popup
+is up.
+
+**Where it goes**: over the right part's last seven text rows (the same
+rows as the market's panel), with a frame - a line across its top two
+pixel rows above the panel's first text row and down its left, paper round
+it - from the gutter's right to the view's edge; the rule over the detail
+line is left as it is (the last row draws 7 pixel rows). The cursor's cell
+may be under it.
+
+**Putting back what it covered** - no page, cell or hull row is drawn again:
+the rectangle (whole card columns, 57 pixel rows: the right part's 24
+columns on the 320-pixel screens, 42 on Hercules) is SAVED before the popup
+is drawn and PUT BACK when it closes (`st_rxfer`, the foot strip's save
+made general). On a card with two pages (Hercules, mode 0Dh) it is saved
+to the OTHER page at the same offsets - the view there is R3D's to make
+afresh at the close anyway (19.14.3), so it costs no RAM; on CGA (one page)
+to `st_psv`, 2,736 bytes of STN's bss. Every pixel is written once each
+way. The screenshots after a close are pixel-identical to the ones before
+the open on all three adapters.
+
+**Where the words live** (the owner: *"given we'd like to view them from
+inv in general stations probably isn't the place for them"*): STN IS the
+in-flight inventory (mode HOLD's screen, 19.14) as well as the station's,
+so the panel's code and words stay in STN - one copy reaches both. Moving
+the words (the utilities', goods' and FX lines, 889 bytes) out as DATA
+into TABLES beside the icons does not fit: TABLES has 671 bytes free.
+
+**Measured** (MartyPC, `st_key`'s entry to its return, ms at 4.77 MHz; a
+WREN with LONGSHANKS, ROCK, MANTLE, MEDICINE, SAKER and FOOD):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| D: the popup open (HOLD) | 129.5 - 149.3 | 140.1 - 154.0 | 132.6 - 148.6 |
+| D or Esc: its close | 26.4 - 28.5 | 28.1 - 29.9 | 49.5 - 53.4 |
+| an arrow with the popup up (its close and the move) | 70.8 | 74.7 | 94.8 |
+| (an arrow without it) | 42.2 | 46.7 | 42.3 |
+| PARTS' popup open / close | 142.4 / 26.8 | 148.3 / 28.9 | 141.1 / 49.7 |
+| SELL's popup open / close | 137.6 / 26.4 | 146.2 / 28.1 | 139.3 / 49.5 |
+
+**Bytes** (against the merged tree at `fd27cf376`): STN's image 36,169 ->
+36,944 (+775: the popup, the general save, DPS, the in-flight goods'
+lines, the keys' lines), bss 6,857 -> 10,178 (+3,321: CGA's save 2,736,
+the popup's text cache 574, its state 11); slot M4 43 -> 47 KB; the shell
+half's group 59,858 -> 60,422 bytes packed (4,091 short of a second
+read); the ART's icons the same 704 bytes (the data group 20,592 ->
+20,619, the new art packing 27 bytes worse); `REGULUS.O88` 212 of 354
+clusters on a 360KB disk, unchanged.
 
 ## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38)
 
@@ -17673,7 +18264,7 @@ exists for the station's stock - no second table.
 **Since `RR_ABI` 98 (21.3)**: the talk is the PILOT's faction's parley
 (`PAR<f>`, topic PARLEY); `PIRATE` is SCALLYWAGS' `PARSCW`, its choices
 as below.
-**Since `RR_ABI` 99 (`RR_SIMVER` 42, 21.3)**: `PARLEY` is every faction's
+**Since `RR_ABI` 101 (`RR_SIMVER` 43, 21.3)**: `PARLEY` is every faction's
 fighter and raider rows, not the pirates' alone.
 
 **The rule** (normative `rrnav.parley`): an interception whose spawn is in
@@ -17832,7 +18423,7 @@ adapters - the demand by tier, the greyed choices equal to `rrtalk.page`,
 PAY's credits less V0 and the raider gone (`leave`), NO DEAL's engage and
 one fight counted.
 
-## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 99, `RR_SIMVER` 42, `GENVER` 3, `GALVER` 2)
+## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2)
 
 The design is `docs/plans/REGULUS-FACTIONS-PLAN.md` (waves F0-F6), approved
 by the owner on 2026-12-08: *"The factions sound great; good style! Klang
@@ -17873,7 +18464,7 @@ table (2 allied .. -2 war); nothing reads it yet (standing, 21.5).
 models. Every galaxy and every generated system moved: the recordings were
 remade (`RR_SIMVER` 41).
 
-### 21.2 The pilots (`RR_SIMVER` 42)
+### 21.2 The pilots (`RR_SIMVER` 43)
 
 Eighteen, ids by `rrfac.PILOTS` - 1..12 the ENEMY pilots, two a faction;
 13..18 the PLAYER's (VANCE and the five NEW RUN cards):
@@ -17895,26 +18486,30 @@ RUN card and its QUIVER, and its index (card 1), so a save's `bg_unlocked`
 bits keep naming the same cards. The cards' stories are the plan's 4.
 
 **THE PICK** (normative `rrnav.pilot_for(faction, seed)` = `rrfac.pilot_for`;
-`RR_SIMVER` 42): an interceptor's pilot is its encounter row's FACTION's,
-**bit 6 of the generator's word as the interception's decision 3 (where)
+`RR_SIMVER` 43): an interceptor's pilot is its encounter row's FACTION's,
+**bit 5 of the generator's word as the interception's decision 3 (where)
 left it** (`rrfac.PICK_BIT`) choosing which of the two; NOBODY, or a
 faction past the table, flies SCALLYWAGS'. No draw: the bit is the
-recorded seed's, as the parley's odds are its bit 7 (20.8), so the two are
-independent and a replay holds both. Until 41 the row's SHIP's low bit
+recorded seed's, as the parley's odds are its bit 7 (20.8) and the
+ladder's HULL its bit 6 (19.9.4), so the three are independent and a
+replay holds them. (Built as bit 6, before the ladders landed on the same
+bit: pilot and hull would have come in fixed pairs - a faction's first
+pilot always in its first hull - so the pilot moved to bit 5;
+`t_regulus_pilots` holds all four pairs in every two-hull cell.) Until 41 the row's SHIP's low bit
 chose - fighters and raiders the first, gunships the second - and a
 faction with no gunship row never met its second pilot; now every row of
 every faction meets both, about half each. NAV's `nv_icpt` reads it from
 `nv_pilots` (14 bytes, generated: `NV_PILOTS`, out of the module's own
-segment - DS is STATE there), the seed's byte rotated twice for the bit. The interception's hail line names the pilot
+segment - DS is STATE there), the seed's byte tested for 20h. The interception's hail line names the pilot
 (`nv_pnames`, `NV_PNAMES`: the eighteen names, where `'KRAG'` stood).
 `rrsim.PILOT_NAMES` is the table's; a Skirmish still flies KRAG.
 
 **THE PORTRAITS**: sixteen new `.face` files beside KRAG's and VANCE's,
-written by `tools/rrfacegen.py` (21.6). **Since `RR_ABI` 99 each pilot
+written by `tools/rrfacegen.py` (21.6). **Since `RR_ABI` 101 each pilot
 wears its own face and speaks its own lines** in the cockpit's wells, NAV's
 hail box and STN's conversation box: THE PILOT STORE, 21.8.
 
-### 21.3 The talks by faction (`RR_ABI` 98; every faction parleys, `RR_ABI` 99)
+### 21.3 The talks by faction (`RR_ABI` 98; every faction parleys, `RR_ABI` 101)
 
 The station's hail and the parley are FACTION talks
 (`apps/regulus/art/talks/hails.txt`, `parley.txt`; the words the plan's
@@ -17942,7 +18537,7 @@ stations talk as SCALLYWAGS (`rrfac.talk_tables`).
 **A parley** (`PAR<f>`): SCR's `nv_tkpir` opens
 `rrtk_fpar[rrtk_pfac[pilot]]` - the PILOT's faction's parley, so a Klang
 never asks for credits. Which interceptions parley at all is
-`rrnav.PARLEY` - **since `RR_ABI` 99 (`RR_SIMVER` 42) every faction's
+`rrnav.PARLEY` - **since `RR_ABI` 101 (`RR_SIMVER` 43) every faction's
 fighter and raider rows** (1..6, rows 0 and 2; about half of them, the
 seed's bit 7: 20.8), each to its own `PAR<f>`. Every parley's choices are
 ops the guest has (`ifcr`, `takecr`, `ifcargo`, `takecargo`, `leave`,
@@ -18036,7 +18631,7 @@ segment of store (the offsets become segment:offset, `RRI_TOK` a word).
 The topic WINDOW stays the per-topic bound, so a topic is split by subject
 before it reaches 8,704 (as HAILS and PARLEY were).
 
-### 21.8 The PILOT STORE (`RR_ABI` 99)
+### 21.8 The PILOT STORE (`RR_ABI` 101)
 
 What puts each pilot's own face and lines on the screen (13.5.2's *"art
 route"*, the plan's 6.3). Built as designed in its essentials, with one
@@ -18066,7 +18661,7 @@ spine's group decoder EXPANDS ONLY THE ONE whose id is `[rr_vid]` and skips
 the other two (eight bytes of the spine). `rrbudget` holds the offset to
 `RRF_OFF`, the store to `RR_PSTORE_KB` and to 64KB.
 
-**THE VOICES** (the ART, `RR_ABI` 99): the portraits left the ART - its
+**THE VOICES** (the ART, `RR_ABI` 101): the portraits left the ART - its
 `RRA_DIR` and `RRA_LARGE` are retired (0) - and the comm pools are BY
 VOICE: `RRA_VOICE` (offset 46; the header is 48 bytes) is an index of 20
 words, a voice per pilot id 0..18 and the ship's COMPUTER's last
@@ -18101,7 +18696,7 @@ changes during play (nothing does yet) would show at the next door.
 
 ### 21.9 As built: bytes and checks
 
-**`RR_ABI` 99, `RR_SIMVER` 42 (the pilot store, the pick by seed, the
+**`RR_ABI` 101, `RR_SIMVER` 43 (the pilot store, the pick by seed, the
 parley for all)**: `REGULUS.O88` 218,119 -> **238,151 bytes** (+20,032: the
 three stores packed 6,669 + 4,536 + 8,208, the ART +404 unpacked); the
 360KB disk 217 -> 236 of 354 clusters. Images: VIDH 9,491 -> 9,580, VIDC
@@ -18118,8 +18713,14 @@ lines in 19 voices), `t_regulus_pilots` (new: the `'F'` members against
 the VIDs, every voice covering its side's triggers, the pick reaching both
 of every faction's pilots, the parley every faction's - five red arms),
 `t_regulus_budget` (TABLES' row with the store's KB), the recordings
-remade at 42 (`pjump-fight-s8` is now `pjump-fight-s7`: with every
-faction's fighters parleying, the first fighting seed moved).
+remade (`pjump-fight-s8` is now `pjump-fight-s7`: with every faction's
+fighters parleying, the first fighting seed moved). The figures above are
+against the factions' tree, as built (as 99/42). **Merged onto the faction
+ships** (their `RR_ABI` 99, `RR_SIMVER` 42; this work renumbered 101/43,
+100 reserved): `REGULUS.O88` 244,679 bytes, the 360KB disk 242 of 354
+clusters, the launch claim 378KB of 454 (headroom 76KB), slot V's idle on
+VIDH 78 bytes; the pilot pick moved from bit 6 to bit 5 so that it does
+not follow the ladder's hull (21.2).
 
 **Before (`RR_ABI` 98):**
 

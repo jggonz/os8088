@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """t_regulus_pilots - Regulus Run's PILOTS in the game (docs/REGULUS-SPEC.md
-21.8, 21.2, 21.3; RR_ABI 99, RR_SIMVER 42): what the build's own gate
+21.8, 21.2, 21.3; RR_ABI 101, RR_SIMVER 43): what the build's own gate
 (rrface.art_check: every frame decodes, every voice reads back as written)
 does not ask.
 
@@ -17,12 +17,15 @@ Host only, off what `make regulus` left in build/:
     well falls silent on a candidate; and no two pilots share a line set;
   * THE PICK reaches every pilot: NAV's emitted table (nv_pilots, read out
     of build/rrgen/rrnav.inc) under the guest's rule - the faction's pair,
-    the seed's bit 6 - meets both of each faction's enemy pilots over the
-    seed's low byte, and they are rrfac's pilots of that faction;
+    the seed's bit 5 - meets both of each faction's enemy pilots over the
+    seed's low byte, and they are rrfac's pilots of that faction; and the
+    pilot is INDEPENDENT of the hull the faction ladder picks (rrnav
+    pick_enemy, the seed's bit 6): wherever a ladder cell offers two
+    hulls, all four (pilot, hull) pairs come up;
   * THE PARLEY is every faction's: the emitted NV_PARFAC0..NV_PARFAC1 run
     is factions 1..6, and each has a parley talk of its own (rrfac's par,
     no fallback to the pirates');
-  * RED ARMS: the stores' ids swapped, a voice's DEATH lines dropped, a
+  * RED ARMS: the pilot picked by the hull's bit, the stores' ids swapped, a voice's DEATH lines dropped, a
     faction's pair made one pilot twice, the parley run cut to the pirates
     - each is seen.
 """
@@ -103,10 +106,26 @@ def voice_faults(c):
 def pick_faults(table):
     bad = []
     for f in range(1, rrfac.F_N):
-        met = {table[f * 2 + ((s >> 6) & 1)] for s in range(256)}
+        met = {table[f * 2 + ((s >> 5) & 1)] for s in range(256)}
         theirs = {i for i in rrfac.ENEMY if rrfac.PILOTS[i]["fac"] == f}
         if met != theirs:
             bad.append("faction %d meets %r, its pilots are %r" % (f, sorted(met), sorted(theirs)))
+    return bad
+
+
+def pair_faults(pilot_for, pick_enemy):
+    """(pilot, hull) over the seed's low byte, every faction, band and slot
+    whose ladder cell offers two hulls: all four pairs, or they correlate."""
+    bad = []
+    for f in range(1, rrfac.F_N):
+        for tier in range(8):
+            for slot in range(3):
+                pairs = {(pilot_for(f, s), pick_enemy(f, tier, slot, s)) for s in range(256)}
+                pil = {a for a, _b in pairs}
+                hul = {b for _a, b in pairs}
+                if len(pairs) != len(pil) * len(hul):
+                    bad.append("faction %d tier %d slot %d: pilot and hull pair up %r"
+                               % (f, tier, slot, sorted(pairs)))
     return bad
 
 
@@ -138,8 +157,12 @@ src = open(nav).read()
 m = re.search(r"^nv_pilots: db ([0-9, ]+)", src, re.M)
 table = [int(x) for x in m.group(1).split(",")] if m else []
 eq(len(table), rrfac.F_N * 2, "nv_pilots: two a faction")
-eq(pick_faults(table), [], "THE PICK by the seed's bit 6 reaches both of every "
-   "faction's pilots", "REGULUS-SPEC 21.2, RR_SIMVER 42")
+eq(pick_faults(table), [], "THE PICK by the seed's bit 5 reaches both of every "
+   "faction's pilots", "REGULUS-SPEC 21.2, RR_SIMVER 43")
+import rrnav as NV                                          # noqa: E402
+eq(pair_faults(NV.pilot_for, NV.pick_enemy), [], "the pilot is independent of the "
+   "ladder's hull: every (pilot, hull) pair of every two-hull cell comes up",
+   "REGULUS-SPEC 21.2: the hull is bit 6, the pilot bit 5")
 f0 = int(re.search(r"^NV_PARFAC0\s+equ (\d+)", src, re.M).group(1))
 f1 = int(re.search(r"^NV_PARFAC1\s+equ (\d+)", src, re.M).group(1))
 eq(parley_faults(f0, f1), [], "THE PARLEY: every faction, each its own talk",
@@ -164,4 +187,6 @@ t3 = [table[f * 2] for f in range(rrfac.F_N) for _k in (0, 1)]
 check(pick_faults(t3), "red arm: the pick by a bit that never varies (the old row "
       "parity on fighter rows) is seen")
 check(parley_faults(3, 3), "red arm: the parley cut back to the pirates is seen")
+check(pair_faults(lambda f, s: NV.pilot_for(f, ((s >> 1) & 0x20)), NV.pick_enemy),
+      "red arm: a pilot picked by the hull's bit (6) pairs pilot and hull, seen")
 done("t_regulus_pilots")

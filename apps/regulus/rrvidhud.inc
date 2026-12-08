@@ -2988,6 +2988,9 @@ vid_s_pod:  db 'POD    '
 vid_names:  db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'STATION'
             db 'WREN   ', 'PILGRIM', 'ATLAS  ', 'LANTERN', 'MAGPIE '
             db 'CUTTER ', 'PICKET ', 'FRIGATE'  ; (RRP_SHIP0 up, RR_ABI 58)
+            db 'BIGBOX ', 'PROWLER', 'WARDEN ', 'JALOPY ', 'TALON  '
+            db 'DROPVAN', 'MATTOCK', 'SKIP   ', 'JERRYCN', 'LINER  '
+            db 'BULKER '                ; (11.6.2, RR_ABI 99)
 %if ($ - vid_names) != (RRMDL_COUNT + RRP_NSHIP) * 7
  %error "vid_names: one 7-cell name per RRMDL_* and per ship hull"
 %endif
@@ -3186,7 +3189,7 @@ vid_pinit:
     mov [vid_apx + 2], ax
     cmp byte [vid_artok], 0
     je .x
-    mov es, [rr_ctx + RRC_STATE]    ; THE OWN PILOT (RR_ABI 99, 21.8): a RUN's
+    mov es, [rr_ctx + RRC_STATE]    ; THE OWN PILOT (RR_ABI 101, 21.8): a RUN's
     mov al, RRPL_VANCE              ; card (RRRN_BG; NEW RUN's, RRST_NPIL, while
     mov ah, [es:RRST_SCEN + RRSN_FLAGS] ; its NEW is pending and not a
     test ah, RRSNF_RUN              ; CONTINUE's), else VANCE

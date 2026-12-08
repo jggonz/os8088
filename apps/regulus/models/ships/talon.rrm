@@ -1,5 +1,5 @@
-# talon.rrm - TALON: slot 6 option (a), the honour-bound warriors' warship (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
-# ship: proto TALON | bird of prey: a beaked head on a long neck, wings swept forward and down to talon tips
+# talon.rrm - TALON: slot 6 option (a), the honour-bound warriors' warship (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: enemy TALON | bird of prey: a beaked head on a long neck, wings swept forward and down to talon tips
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: the warrior race's raptor-shaped warship - a head on a
 # neck, and wings that droop like a stooping hawk. Reads as a BIRD: from

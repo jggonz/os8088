@@ -1,9 +1,9 @@
-# jerrycan.rrm - JERRYCAN: GORSE CO's fuel tanker (prototype; docs/plans/REGULUS-FACTION-SHIPS.md; WEAPONS-PLAN 12.2).
-# ship: proto JERRYCAN | fuel tanker: one long six-sided tank with red hazard flanks, a stubby cab
+# jerrycan.rrm - JERRYCAN: GORSE CO's fuel tanker (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md; WEAPONS-PLAN 12.2).
+# ship: civil JERRYCAN | fuel tanker: one long six-sided tank with red hazard flanks, a stubby cab
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: the road tanker - and the sci-fi hauler that is all tank
 # and no ship. Reads as a TUBE: the hull is one long hexagonal prism (the
-# roundest thing flying), its upper flanks red (FLAMMABLE) between a light
+# roundest thing flying), its upper flanks red between a light
 # top and steel lower flanks, so the faces alternate red and light on CGA
 # and step in tone on Hercules; a sloped glass cab low on the nose, the
 # whole stern one glowing hexagon. Civil: slow, fat, no fins.

@@ -874,8 +874,10 @@ def run_start_terms(cls, bg, meta, picks):
 
 ENEMIES = S.SHIP_NAMES[:S.ENEMY_N]     # rrsim.ENEMY_SHIPS' enemy rows, in
                         # RRSN_ENEMY order: today's three, then (RR_SIMVER 26)
-                        # CUTTER, PICKET and FRIGATE on their own hulls; the
-                        # civil rows after them are rrsim's, not enemies
+                        # CUTTER, PICKET and FRIGATE on their own hulls, then
+                        # (RR_SIMVER 42, REGULUS-SPEC 19.9.3) the five classes'
+                        # hulls and the five faction hulls; the civil rows
+                        # after them are rrsim's, not enemies
 TIER_MAX = 7            # rrgal.TIERS' last
 
 
@@ -887,6 +889,9 @@ TIER_MAX = 7            # rrgal.TIERS' last
 _EBEAM = dict(dmg=5, cool=9, energy=8, area=S.EBEAM_AREA)
 _EMSL = dict(dmg=32, cool=120, speed=22)
 _ELBOLT = (W_SAKER, dict(dmg=14, cool=30, energy=22, range=36, speed=38, life=120), None)  # light
+_EFBEAM = (W_FLINT, dict(_EBEAM, range=22), None)                       # the fighter's
+_EGBOLT = (W_SAKER, dict(dmg=19, cool=21), None)                        # the gunship's
+_ERBOLT = (W_SAKER, dict(dmg=16, cool=32, energy=26, range=36, speed=38, life=120), None)  # raider's
 ENEMY_FITS = [
     [(W_FLINT, dict(_EBEAM, range=22), None), (W_LURCHER, _EMSL, 2)],             # fighter
     [(W_SAKER, dict(dmg=19, cool=21), None), (W_LURCHER, _EMSL, 2)],               # gunship
@@ -898,9 +903,22 @@ ENEMY_FITS = [
     [(W_FLINT, dict(_EBEAM, dmg=6, range=22), None), (W_LURCHER, _EMSL, 2)],      # cutter
     [(W_FLINT, dict(_EBEAM, dmg=4, cool=7, energy=6, range=20), None), _ELBOLT],   # picket
     [(W_SAKER, dict(dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # frigate
-] + [[(W_FLINT, dict(area=S.EBEAM_AREA), None), alt]                               # civil:
-     for alt in ((W_LURCHER, _EMSL, 2), _ELBOLT, _ELBOLT, _ELBOLT, (W_LURCHER, _EMSL, 2))]
-assert len(ENEMY_FITS) == len(S.SHIP_NAMES)     # wren pilgrim atlas lantern magpie
+    # RR_SIMVER 42 (REGULUS-SPEC 19.9.3): the classes' hulls as ENEMIES, then
+    # the faction hulls - the same three weapons, tuned as the rows above;
+    # EVERY NUMBER INVENTED for the owner's play test
+    [_EFBEAM, (W_LURCHER, _EMSL, 2)],                                              # wren
+    [_EGBOLT, (W_LURCHER, _EMSL, 2)],                                              # pilgrim
+    [(W_SAKER, dict(dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # atlas
+    [_EFBEAM, _ELBOLT],                                                            # lantern
+    [(W_FLINT, dict(_EBEAM, dmg=4, cool=7, energy=6, range=20), None), (W_LURCHER, _EMSL, 2)],  # magpie
+    [(W_SAKER, dict(dmg=20, cool=21), None), (W_LURCHER, _EMSL, 3)],               # bigbox
+    [(W_FLINT, dict(_EBEAM, dmg=6, range=22), None), _ELBOLT],                     # prowler
+    [(W_SAKER, dict(dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # warden
+    [_ERBOLT, (W_LURCHER, _EMSL, 2)],                                              # jalopy
+    [(W_SAKER, dict(dmg=18, cool=21), None), (W_LURCHER, _EMSL, 2)],               # talon
+] + [[(W_FLINT, dict(area=S.EBEAM_AREA, **({'dmg': 8} if c == 'mattock' else {})), None),
+      _ELBOLT] for c in S.SHIP_NAMES[S.CIVIL_FIRST:]]                              # civil
+assert len(ENEMY_FITS) == len(S.SHIP_NAMES)
 
 
 # THE ENEMIES BY TIER (A5, RR_SIMVER 36; REGULUS-SPEC 19.9.2; plan 3.3, 4.4,
@@ -923,13 +941,27 @@ ENEMY_TIERS = [
     ((4, 0, _ETIER_VGL), (6, 1, _ETIER_STL)),                                    # cutter
     ((4, 0, (W_WARDEN, None, None)),),                                           # picket
     ((5, 1, (W_ROOK, dict(dmg=64), 3)), (6, 0, _ETIER_THR)),                      # frigate
-] + [()] * 5                                                                     # civil
+    # RR_SIMVER 42 (19.9.3; REGULUS-FACTION-SHIPS 3's for the faction hulls):
+    # INVENTED
+    ((3, 0, _ETIER_VGL),),                                                       # wren
+    ((4, 1, (W_ROOK, dict(dmg=64), 2)),),                                         # pilgrim
+    ((5, 0, _ETIER_THR),),                                                       # atlas
+    ((4, 1, (W_PALL, None, 1)),),                                                # lantern
+    ((5, 1, _ETIER_STL),),                                                       # magpie
+    ((4, 1, (W_ROOK, dict(dmg=64), 3)),),                                         # bigbox
+    ((3, 0, _ETIER_VGL), (5, 1, _ETIER_STL)),                                    # prowler
+    ((5, 1, (W_ROOK, dict(dmg=64), 3)), (6, 0, _ETIER_THR)),                      # warden
+    ((4, 0, _ETIER_VGL), (6, 1, (W_PALL, None, 1))),                             # jalopy
+    ((3, 0, (W_SERPENTINE, dict(cool=24), None)), (6, 1, _ETIER_STL)),           # talon
+] + [()] * (len(S.SHIP_NAMES) - S.CIVIL_FIRST)                                   # civil
 assert len(ENEMY_TIERS) == len(S.SHIP_NAMES)
 # THE ENEMY'S ONE ACTIVE UTILITY (A5; plan 9.4's two bytes, 9.8's "one active
 # utility each"): (from tier, tick kind) - MANTLE on the two heavy hulls,
 # pressed by the AI under a quarter of its shields (rrsim.enemy_util). Which
 # rows carry it is INVENTED (the plan names none)
-ENEMY_UTIL = {1: (4, UT_MANTLE), 5: (3, UT_MANTLE)}
+ENEMY_UTIL = {1: (4, UT_MANTLE), 5: (3, UT_MANTLE),
+              # RR_SIMVER 42 (19.9.3): the ATLAS, the bigbox and the warden
+              8: (4, UT_MANTLE), 11: (5, UT_MANTLE), 13: (4, UT_MANTLE)}
 # what the enemy's fire path reads (plan 6.4): a beam's HEAT or ARC (GUN
 # rounds are a beam's), a missile's PAIR or EMP - no DRAW, NOVA, BURST, TRUE
 ENEMY_FX = {S.WK_BEAM: (0, S.WK_FX_HEAT, S.WK_FX_ARC), S.WK_BOLT: (0,),
@@ -1971,17 +2003,20 @@ TAB_AT = ((1, 5), (7, 11), (13, 18))    # ...each tab's cells [a, b)
 STN_MENU = ('BUY', 'SELL', 'REPAIR', 'REARM', 'REFUEL', 'OUTFIT', 'MISSIONS', 'LEAVE')
 M_BUY, M_SELL, M_REPAIR, M_REARM, M_REFUEL, M_OUTFIT, M_MISSIONS, M_LEAVE = range(8)
 STN_FOOT = 'ENTER:CHOOSE ESC:OUT'       # the cockpit's foot strip, 20 cells
-INV_FOOT = 'E:EJECT TAB I:CLOSE'
-SELL_FOOT = 'ENTER:SELL ESC:MENU'
+INV_FOOT = 'D:INFO E:EJECT I:OUT'      # (19.18.14: D, the item's popup)
+SELL_FOOT = 'ENTER:SELL D:INFO'
 TAB_FOOT = 'TAB I:CLOSE'                # SHIP: nothing to eject
-PARTS_FOOT = 'ARROWS TAB I:CLOSE'       # PARTS: the arrows pick a slot
+PARTS_FOOT = 'D:INFO TAB I:CLOSE'       # PARTS: the arrows pick a slot
 FOOT_W = 20
 
 
-def foot(station=False, focus=False, tab=0):
+def foot(station=False, focus=False, tab=0, pop=False):
     """The cockpit's foot strip while STN is up: its key line, centred in
-    FOOT_W cells - E:EJECT on the inventory's HOLD tab only."""
+    FOOT_W cells - E:EJECT on the inventory's HOLD tab only; the popup's
+    own while it is up (19.18.14)."""
     t = (SELL_FOOT if focus else STN_FOOT) if station else (INV_FOOT, TAB_FOOT, PARTS_FOOT)[tab]
+    if pop:
+        t = POP_FOOT
     a = (FOOT_W - len(t)) // 2
     return (' ' * a + t).ljust(FOOT_W)
 
@@ -2394,6 +2429,25 @@ def salvage_take(run, thing):
         return bytes(run), SV_FULL, n
     b[hb:hb + 2 * CELLS] = hold_bytes(h2)
     return bytes(b), SV_TAKEN, n
+
+
+def field_scan(run, thing):
+    """S on a debris FIELD (REGULUS-SPEC 17.12.5; SCR's nv_flive): -> (the
+    LOADS left, the SCRAP they will give this ship) - rrsim.salv_loads less
+    the loads taken, each by salvage_units with the run's salvage bonus; a
+    field with no salvage left (TF_SALV clear) (0, 0). A reading: nothing
+    is taken."""
+    if thing.tkind != S.TK_FIELD or not thing.tflags & S.TF_SALV:
+        return 0, 0
+    k0 = (thing.tflags & S.TF_LOADS) >> 3
+    n = S.salv_loads(thing)
+    b = salvage_bonus(run)
+    return max(0, n - k0), sum(salvage_units(thing.trad, thing.tseed, k, b) for k in range(k0, n))
+
+
+def field_lines(run, thing):
+    """The debris scan's LIVE fields' text: [LOADS, SCRAP] (17.12.5)."""
+    return ['%d' % v for v in field_scan(run, thing)]
 
 
 # WRECKS AND BELTS (RR_ABI 96, RR_SIMVER 40, REGULUS-SPEC 12.10.10; the
@@ -4009,11 +4063,11 @@ MKT_FOOT = 'ENTER:BUY ESC:MENU'
 PANEL_ROWS = 7
 LIST_ROWS = {f: BODY_ROWS[f] - PANEL_ROWS for f in BODY_ROWS}     # 7 / 17
 ICON_CELLS = 3          # the icon's 16 pixels and a cell before the name
-FX_WORDS = {(False, FX_HEAT): 'OVERHEATS: A GAUGE', (False, FX_DRAW): 'HOLD TO DRAW, LOOSE',
-            (False, FX_ARC): 'AIMS ITSELF', (False, FX_NOVA): 'HITS ALL IN RANGE',
+FX_WORDS = {(False, FX_HEAT): 'OVERHEATS', (False, FX_DRAW): 'CHARGED SHOT',
+            (False, FX_ARC): 'AIMS ITSELF', (False, FX_NOVA): 'HITS ALL AROUND',
             (False, FX_BURST): 'FIRES A BURST',
-            (True, FX_PAIR): 'TWO AT A PRESS', (True, FX_EMP): 'DRAINS SHIELDS, NRG',
-            (True, FX_TRUE): 'NO FLARE DECOYS IT'}
+            (True, FX_PAIR): 'TWO AT A PRESS', (True, FX_EMP): 'DRAINS SHIELDS',
+            (True, FX_TRUE): 'IGNORES FLARES'}     # (short: DPS shares their line)
 UF_WORD = ((UF_LARGE, 'LARGE HULLS'), (UF_ONCE, 'USED ONCE'), (UF_LATER, 'INERT'))
 GOOD_WORD = ((ITF_MISSION, 'MISSION CARGO'), (ITF_KEEP, 'KEEPSAKE'), (ITF_PART, 'SHIP PART'))
 
@@ -4047,7 +4101,8 @@ UTIL_DESC = {
 # what a good is, a line (an item with none says nothing)
 GOOD_DESC = {I_SCRAP: 'SALVAGED METAL', I_ORE: 'RAW METAL ORE', I_FOOD: 'RATIONS AND STAPLES',
              I_MEDICINE: 'DRUGS AND KITS', I_MACHINES: 'TOOLS AND MACHINERY',
-             I_LUXURIES: 'FINE GOODS', I_EFFECTS: 'YOUR OWN BELONGINGS', I_CRATE: 'SEALED: DELIVER IT'}
+             I_LUXURIES: 'FINE GOODS', I_EFFECTS: 'YOUR OWN BELONGINGS', I_CRATE: 'SEALED: DELIVER IT',
+             I_ROCK: 'RAW ROCK FROM A BELT'}
 
 
 def item_icon(it, arm=None):
@@ -4064,6 +4119,14 @@ def wstats(wid, ups=(0, 0)):
     a range unit 128 hu, a hu half a metre."""
     w = weapon_rec(wid, ups)
     return w['dmg'], 364 // w['cool'], w['range'] * 64 // 100, w['speed'] * 3641 // 200, w['energy']
+
+
+def wdps(wid, ups=(0, 0)):
+    """DAMAGE A SECOND in tenths (the owner: "Dps would be nice if there is
+    room"): damage x 364 / cool - a hit's damage at the rate - at most
+    65535 (the guest's word)."""
+    w = weapon_rec(wid, ups)
+    return min(65535, w['dmg'] * 364 // w['cool'])
 
 
 def _tenths(v):
@@ -4092,7 +4155,10 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
     `ups` and `rnd` its rounds) -> (icon, PANEL_ROWS lines). ctx: 'market'
     (a unit for sale: its FIRST RACK free), 'hold' (a cell OUTFIT can fit:
     `now` the slot's thing or None - the last line the comparison),
-    'fitted' (what slot `sl` holds: its rack and reserve, its upgrades)."""
+    'fitted' (what slot `sl` holds: its rack and reserve, its upgrades),
+    'inv' (a hold cell in the inventory's popup, 19.18.14: as 'hold', the
+    last line its count). `st` None: no station (in flight) - a good's
+    price here and what a station pays are not said."""
     w = body_w(form)
     x = ITEMS[it]
     pad = ' ' * ICON_CELLS
@@ -4115,13 +4181,14 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
             L.append('ON ENERGY: NO ROUNDS')
         elif ctx == 'market':
             L.append(_pl('RACK %d' % rack, '1ST RACK FREE', w))
-        elif ctx == 'hold':
+        elif ctx in ('hold', 'inv'):
             L.append(_pl('RACK %d' % rack, 'CARRIES %d' % rnd if rnd else 'ARRIVES EMPTY', w))
         else:
             sh = v['ship']
             L.append(_pl('RACK %d/%d' % (sh['ammo'][sl], rack), 'RSV %d' % sh['rsv'][sl], w))
         fx = (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
-        L.append(FX_WORDS.get((r['form'] == WT_MSL, fx), 'LARGE HULLS ONLY' if r['flags'] & WF_LARGE else ''))
+        L.append(_pl(FX_WORDS.get((r['form'] == WT_MSL, fx), 'LARGE HULLS ONLY' if r['flags'] & WF_LARGE else ''),
+                     'DPS %s' % _tenths(wdps(wid, ups)), w))
         if ctx == 'fitted':
             t = _ups_tag(ups)
             last = ('UPGRADES ' + t) if t else 'NO UPGRADES'
@@ -4140,8 +4207,8 @@ def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=Non
         L.append(_pl(pad + x['name'], kw, w))
         L.append(_pl(pad + 'MASS %dT' % x['mass'], 'STACK %d' % x['stack'], w))
         L.append(GOOD_DESC.get(it, ''))
-        L.append(_pl('VALUE %dCR' % x['value'], 'HERE %dCR' % item_price(st, it), w))
-        L.append('STATION PAYS %dCR' % sell_price(st, it))
+        L.append(_pl('VALUE %dCR' % x['value'], 'HERE %dCR' % item_price(st, it) if st else '', w))
+        L.append('STATION PAYS %dCR' % sell_price(st, it) if st else '')
         L.append('')
     if ctx == 'hold':
         if now is None:
@@ -4176,7 +4243,7 @@ def thing_panel(v, st, sl, form='lo'):
     """The panel of what slot `sl` holds (OUTFIT's slots, its SELL, REMOVE
     and UPGRADES rows): a part's, the thing's (ctx 'fitted'), or an empty
     slot's word and the blank icon."""
-    if sl in (SL_SHIELD, SL_PLANT):
+    if sl >= SL_SHIELD:                 # (DRIVE, ARMOUR too: the PARTS tab's popup)
         return part_panel(v, sl, form)
     th = slot_thing(v, sl)
     w = body_w(form)
@@ -4203,6 +4270,31 @@ def outfit_panel(v, st, form='lo', cur=0, fcur=None):
 
 def market_panel(v, st, form='lo', cur=0):
     return item_panel(v, st, st['stock'][cur], form, 'market')
+
+
+# THE INVENTORY'S POPUP (19.18.14, the owner: "Maybe a key to overlay stats
+# in a 'popup'? That benefits looting too. 'I looted this, what is it?'"): D
+# on the HOLD tab (in flight, docked, and the station's SELL grid) or the
+# PARTS tab opens THE SAME PANEL over the page's lower rows; D or Esc closes
+# it, any other key closes it and does what it does
+POP_KEY = 'D'
+POP_FOOT = 'D OR ESC:CLOSE'
+
+
+def inv_popup(v, form='lo', tab=0, cell=None, cur=0, st=None):
+    """-> (icon, PANEL_ROWS lines) or None (nothing to show: an empty or
+    breached cell, the SHIP tab). `st` the station (SELL's prices) or None."""
+    if tab == 0:
+        it, _ = v['hold'][cell]
+        if not it or v['ship']['hdmg'] >> cell & 1:
+            return None
+        x = item(it, v.get('arm'))
+        if it >= I_ARMOURY and 'base' not in x:
+            return None
+        return item_panel(v, st, x.get('base', it), form, 'inv', _inst_ups(v, it), x.get('rounds', 0))
+    if tab == 2:
+        return thing_panel(v, st, slot_list(v)[cur], form)
+    return None
 
 
 # STN's generated data (rrstn.inc): a class record, then the outlines

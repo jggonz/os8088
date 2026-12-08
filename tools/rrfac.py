@@ -131,7 +131,7 @@ def pilot_id(name):
     return [p and p['name'] for p in PILOTS].index(name)
 
 
-# A faction's two enemy pilots (the plan 5.3; RR_SIMVER 42: the
+# A faction's two enemy pilots (the plan 5.3; RR_SIMVER 43: the
 # interception's SEED picks which, not the row), faction 0 the pirates'.
 def faction_pilots(f):
     if f == 0 or f >= F_N:
@@ -139,11 +139,12 @@ def faction_pilots(f):
     return [i for i in ENEMY if PILOTS[i]['fac'] == f]
 
 
-PICK_BIT = 6            # the seed's bit that picks (bit 7 is the parley's odds)
+PICK_BIT = 5            # the seed's bit that picks (bit 7 is the parley's odds,
+                        # bit 6 the ladder's hull, rrnav.pick_enemy: not those)
 
 
 def pilot_for(faction, seed):
-    """THE PICK (rrnav.pilot_for, NAV's nv_icpt; RR_SIMVER 42): faction and
+    """THE PICK (rrnav.pilot_for, NAV's nv_icpt; RR_SIMVER 43): faction and
     the generator's word as the interception's decision 3 left it -> a
     pilot id, the word's bit PICK_BIT picking which of the faction's two,
     so every row of every faction reaches both (the row's ship parity

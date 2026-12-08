@@ -329,6 +329,8 @@ def poses():
         out = [o for o in out if o[0] == "blank" or o[0].startswith("FD")]
     if only == "props":
         out = [o for o in out if o[0] == "blank" or o[0].startswith("PR")]
+    if only == "livery":            # (props' liveries alone, 11.6.3: quick)
+        out = [out[0]] + [o for o in props_scenes() if o[0].startswith("PR liv")]
     if only in (None, "keep"):      # THE KEEP RULE (REGULUS-SPEC 11.3.5)
         kps = keep_scenes()
         if only is None:            # (after NAV's sub-window the glass is the panel's)
@@ -734,6 +736,28 @@ def props_scenes():
                                  "light": L, "GL": 0}))
     out.append(("PR persp beside", {"objects": [ring((-3000, 0, 500), (64, 0, 0))], "light": L, "GL": 0}))
     out.append(("PR persp gone", dict(R.ship_scene("raider", 900, P[2], 0), GL=0)))
+    # THE LIVERIES (REGULUS-SPEC 11.6.3, RR_ABI 99): a prop hull in a
+    # faction's livery, held, in another livery (a reload), as authored; one
+    # of R3D's own ships liveried through the guest slot, held, then plain
+    # (its own blob: no load); the station refuses one; a livery past the
+    # trailer draws as authored (still a load); a liveried hull's flash
+    def liv(nm, k, rng, pose, gl, **kw):
+        sc = R.ship_scene(nm, rng, P[pose], 0, (20, -10))
+        sc["objects"][0]["livery"] = k
+        return dict(sc, GL=gl, **kw)
+    out.append(("PR liv prowler 4", liv("prowler", 4, 400, 1, 1)))
+    out.append(("PR liv prowler 4 held", liv("prowler", 4, 600, 2, 0)))
+    out.append(("PR liv prowler 2", liv("prowler", 2, 400, 3, 1)))
+    out.append(("PR liv prowler 0", liv("prowler", 0, 400, 1, 1)))
+    out.append(("PR liv jalopy 6", liv("jalopy", 6, 450, 0, 1)))
+    out.append(("PR liv talon 3", liv("talon", 3, 450, 4, 1)))
+    out.append(("PR liv fighter 3", liv("fighter", 3, 400, 1, 1)))
+    out.append(("PR liv fighter 3 held", liv("fighter", 3, 900, 2, 0)))
+    out.append(("PR liv fighter plain", liv("fighter", 0, 400, 1, 0)))
+    out.append(("PR liv gunship 5", liv("gunship", 5, 500, 3, 1)))
+    out.append(("PR liv station 1", liv("station", 1, 900, 1, 0)))
+    out.append(("PR liv frigate past", liv("frigate", 15, 500, 2, 1)))
+    out.append(("PR liv bigbox 5 flash", liv("bigbox", 5, 500, 0, 1, flash=[2, 0])))
     # (before the sub-window: after it the glass is the panel's, 17.9)
     ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
     sw, sh = (176, 120) if g["fmt"] == "1bpp" else (96, 72)
