@@ -4648,6 +4648,21 @@ def selfcheck():
     # its tier's shop holds; every unit at least 1; REARM and REFUEL fill to
     # the full and no further, and spend only what the bank holds
     import rrgal as G_
+    # SALVAGE and the RECYCLING YARD (RR_SIMVER 39; 12.10.9, 19.18.12)
+    check([salvage_units(r, 0, 0, 0) for r in (8, 10, 12)] == [2, 2, 3]
+          and salvage_units(12, 1 << SALV_BIT0, 0, 0) == 4
+          and salvage_units(12, 0, 0, 128) == 5 and salvage_units(12, 0, 0, 64) == 4,
+          'a load: 2, 2, 3 by radius, +1 on its bit, x 1.5 MAGPIE, x 1.25 GLEANER')
+    check(salvage_bonus(new_run(MAGPIE, 0, 1)[1]) == 192 and salvage_bonus(new_run(WREN, 0, 1)[1]) == 0,
+          'the salvage bonus: MAGPIE 128 + its stock GLEANER 64, WREN none')
+    for sd in range(0, 0x10000, 8191):
+        y, o = station_rec(sd, 3, 2, name='YARDS'), station_rec(sd, 3, 2, name='DEPOT')
+        check(y['yard'] and not o['yard'] and not y['svc'] & SVC_MARKET,
+              'a YARDS station is a recycling yard with a market')
+        check(sell_price(y, I_SCRAP) == sell_price(o, I_SCRAP) * STN_NUM['yard'] // 100
+              and sell_price(y, I_ORE) == sell_price(o, I_ORE),
+              'a yard pays %d%% for scrap and the ordinary price for the rest' % STN_NUM['yard'])
+    check(not station_rec(1, NO_POI, 0, name='YARDS')['yard'], 'the record of no POI is no yard')
     for sd in range(0, 0x10000, 4099):
         for t in range(TIER_MAX + 1):
             a = station_rec(sd, 3, t)
@@ -4793,6 +4808,48 @@ def table():
             bin(c['mask']).count('1'), c['unlock']))
 
 
+def earn_table(tier=0, step=37):
+    """THE FIRST WAYS TO EARN, priced (REGULUS-SPEC 19.18.12; `rrship.py
+    earn`): per KILL of each hostile hull, over its field's seeds (every
+    step-th of 65536), the chance its field holds salvage (rrsim SALV_CH),
+    the SCRAP its loads give (salvage_units, salv_loads) with no bonus,
+    GLEANER's (WREN fitted, 64) and MAGPIE's own (128 + its stock GLEANER),
+    what that scrap sells for at a station (sell_price at the tier's level,
+    no variation) and at a RECYCLING YARD, and the chance and the value of
+    the kill's POD (kill_cargo, sold at a station). -> [dict]."""
+    lvl = STN_NUM['level'][tier]
+    st = dict(seed=0, level=lvl, yard=False)
+    yd = dict(st, yard=True)
+
+    def unit(s_, it):                   # (no variation: the level alone)
+        x = ITEMS[it]
+        p = max(1, x['value'] * lvl // 100) * STN_NUM['sell'] // 100
+        return p * STN_NUM['yard'] // 100 if it == I_SCRAP and s_['yard'] else p
+    rows = []
+    for e, nm in enumerate(S.SHIP_NAMES[:6]):
+        es = S.ENEMY_SHIPS[nm]
+        md = es['profile'] if es['profile'] < len(S.FIELD_RAD) else 0
+        trad = S.FIELD_RAD[md]
+        seeds = range(0, 0x10000, step)
+        scrap = {}
+        for who, b in (('none', 0), ('gleaner', 64), ('magpie', 192)):
+            tot = 0
+            for ts in seeds:
+                th = S.Rec(S.THING)
+                th.trad, th.tseed = trad, ts
+                tot += sum(salvage_units(trad, ts, k, b) for k in range(S.salv_loads(th)))
+            scrap[who] = tot / len(seeds)
+        pod = 0
+        for ts in seeds:
+            it, n = kill_cargo(ts, LOOT_KILL | tier, es['model'])
+            pod += n * unit(st, it)
+        rows.append(dict(hull=nm, p_salv=S.SALV_CH[md] / 256, scrap=scrap,
+                         cr_stn=scrap['none'] * unit(st, I_SCRAP), cr_yard=scrap['none'] * unit(yd, I_SCRAP),
+                         cr_magpie_yard=scrap['magpie'] * unit(yd, I_SCRAP),
+                         p_pod=S.CARGO_CH[md] / 256, cr_pod=pod / len(seeds)))
+    return rows, unit(st, I_SCRAP), unit(yd, I_SCRAP)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--selfcheck', action='store_true')
@@ -4820,6 +4877,24 @@ def main():
         emit(a.args[0])
     elif a.cmd == 'emit-fence':
         emit_fence(a.args[0])
+    elif a.cmd == 'earn':           # (RR_SIMVER 39) salvage and pods, priced
+        tier = int(a.args[0]) if a.args else 0
+        rows, us, uy = earn_table(tier)
+        print('THE FIRST WAYS TO EARN at danger tier %d (level %d%%): SCRAP sells for %d CR a '
+              'unit at a station, %d at a RECYCLING YARD' % (tier, STN_NUM['level'][tier], us, uy))
+        print('%-8s %6s %6s %6s %6s %7s %7s %7s %6s %7s %8s' % (
+            'hull', 'P salv', 'scrap', '+GLN', 'MAGPIE', 'CR stn', 'CR yard', 'MAG yd',
+            'P pod', 'CR pod', 'CR/kill'))
+        for r in rows:
+            ek = r['p_salv'] * r['cr_stn'] + r['p_pod'] * r['cr_pod']
+            print('%-8s %5.0f%% %6.1f %6.1f %6.1f %7.1f %7.1f %7.1f %5.0f%% %7.1f %8.1f' % (
+                r['hull'], 100 * r['p_salv'], r['scrap']['none'], r['scrap']['gleaner'],
+                r['scrap']['magpie'], r['cr_stn'], r['cr_yard'], r['cr_magpie_yard'],
+                100 * r['p_pod'], r['cr_pod'], ek))
+        print('against: a lane %d CR (%d jump fuel at %d), a unit of subspace fuel %d CR, a hull '
+              'point %d CR, a breached section %d CR' % (
+                  LANE_FUEL * FUEL['price_j'], LANE_FUEL, FUEL['price_j'], FUEL['price_s'],
+                  STN_NUM['repair_hull'], STN_NUM['repair_cell']))
     elif a.cmd == 'stn':
         n = emit_stn(a.args[0])
         print('rrship: rrstn.inc, the outlines %d bytes' % n)
