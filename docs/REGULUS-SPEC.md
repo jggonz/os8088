@@ -16755,3 +16755,34 @@ the text and the choices are out laid on a canvas of the view's text rows,
 equal to `rrtalk.page` row for row (the box's cells aside), and every row's
 end on the card (`st_plen`) equal to its length.
 
+### 20.12 As built: the parley, and the merge with the rounds (`RR_ABI` 90, `RR_SIMVER` 38)
+
+**The parley** (20.8): NAV's `nv_t_jump` ORs `SPAWN_PARLEY` into the spawn
+record from `NV_PARFAC`/`NV_PARROWS` (generated from `rrnav.PARLEY`; about
+17 bytes); FLT's `fl_tspawn` takes it to `FAI_HOLD` and leaves the fight
+uncounted, `fd_hold` (45 bytes) holds and counts down, `fl_tlink` /
+`fl_talk` (79) record and apply `EVT_TALK`, the recall skips a hold - FLT
+about +150; SCR's `nv_tkpir` and the demand table (`nv_demand`, 16) +81.
+The fight count (`RRST_FIGHTS`) moves at the ENGAGE, so VID's START line
+(13.5.2's comms, which watch the count) is spoken when combat is engaged.
+
+**The merge with SELL and REMOVE** (19.18.11): the ARMOURY entry is 5 bytes,
+so `takecargo` frees an instance's entry through STN's own `st_afrm`
+rather than a write of its own, and the reference is
+`rrship.hold_surrender`. `RRRN_TFLAGS` stays at 228; the hooks 230-235;
+the armoury 236-275; `RRRN_NODES` 276.
+
+**Bytes** (this tree): STN 32,630 of image (the talk engine's +2,228 of
+20.11 inside it); the STORY topic 1,632 of the topic store's 5,541 bytes
+in four topics (rrbudget's 6KB claim; its WATCH at 12KB); the groups
+(rrbudget): the data 20,059 bytes packed, headroom 44,454; the flight half
+49,975, headroom 14,538; the shell half 49,141, headroom 15,372;
+`REGULUS.O88` 199,959 bytes packed.
+
+**Measured** (`regulus-talk`, MartyPC 4.77 MHz): C to the station hail's
+first typed frame **185.3 ms CGA, 354.8 Hercules, 164.4 VGA** (884,624 /
+1,693,548 / 784,610 cycles); the pirate's PAY and NO DEAL held on all three
+adapters - the demand by tier, the greyed choices equal to `rrtalk.page`,
+PAY's credits less V0 and the raider gone (`leave`), NO DEAL's engage and
+one fight counted.
+
