@@ -6406,6 +6406,44 @@ failed five ways.
 Bytes: FLT +5, NAV +83, SCR +95. Every recording regenerated
 (`RR_SIMVER` 46). Questions Q180-Q183.
 
+## Four red rows after the keymap: three stale tests and an interception (2026-12-08)
+
+A pass on the tip after the keymap and the salvage fix had four red rows.
+None of them was a game bug. Each failure was checked against the game
+before any test was changed.
+
+- **`regulus-salvage`, `regulus-hold`: one Enter sold nothing.** Since
+  19.12.2, Enter on SELL's grid opens the item's popup and a second Enter
+  sells it. STN does that (`st_kstn` .c1, `st_key`'s popup branch), and so
+  does `rrship.pop_opens`. Both rows still sold with one Enter. That left
+  the popup up, the next keys only closed it, and the station menu was
+  never reached again: credits 500 -> 500, `SYSTEM after LEAVE` never
+  came, and OUTFIT's rows read as `FF` bytes. Both rows now press Enter,
+  check that the popup is up (`st_popu`) and that nothing has been sold
+  yet, then press Enter again. The hold's row asks `rrship.inv_popup`
+  whether the cell has anything to show, because a stack with nothing to
+  show sells on the first Enter. `regulushold.Lst` could not resolve
+  `st_popu` until it also read `rrtalk.inc`, because `ST_TLN` sizes
+  `st_tlin` and every bss name after it.
+- **`regulus-dock`: Esc in flight now asks first.** Esc in a run's flight
+  pauses and shows `LEAVE? Y/N`. The row pressed Esc and waited for the
+  title. It now checks for the paused question and answers Y.
+- **`regulus-forms`: an INTERCEPTION, not a key race.** The row now prints
+  NAV's state when it fails. I ran the VGA leg until it failed: 1 run in 5.
+  The failed run had NAV in AREA in open space (`here` FFh), `jt` 128/219,
+  the note `INTERCEPTED` and a combat mode. Every decision point on the
+  jump from DEPOT to ROGAR draws from `FS_seed` against 10C2h's zone
+  dangers (48, 12). The seed has stepped once for every tick before the J,
+  so the result depends on when the host's keys land. That is why the
+  failure moved between adapters. The engage itself is clean: NAV's `keys`
+  show the map's one synthetic J rise (`2000h` ORed in, Enter masked), then
+  nothing. A key still held does not rise a second time, so it cannot
+  abort the jump. The row now uses `calm()` to set every danger to 0
+  before the jump, as the gate rows do. Interceptions belong to
+  `regulusnavkeys`' row.
+
+Bytes: none. No module, version or recording moved.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

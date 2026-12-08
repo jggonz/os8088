@@ -35,9 +35,10 @@ A NEW RUN (2A17, the WREN), the home station LEFT; then:
      run record). A BELT (another POI): R:MINE <NAME>, R: ROCK MINED, the
      hold work_take's (ROCK, no bonus);
   4. SELLING: the hold's first cell SCRAP 10 (a poke), STATION opened on
-     the home station (the debug mailbox), SELL, Enter: the credits up by
-     10 x rrship.sell_price there; then the cell ROCK 10 (a poke), Enter:
-     10 x ROCK's price; LEAVE; the station's name made YARDS in the system
+     the home station (the debug mailbox), SELL, Enter: the item's popup
+     and nothing sold, Enter again: the credits up by 10 x
+     rrship.sell_price there (19.12.2); then the cell ROCK 10 (a poke),
+     Enter, Enter: 10 x ROCK's price; LEAVE; the station's name made YARDS in the system
      record (a poke), STATION again: STN's st_yard, the title's RECYCLER,
      and SELL pays 10 x the YARD's price for SCRAP - STN_NUM['yard']% of
      the ordinary - and ROCK's ordinary price.
@@ -498,6 +499,7 @@ def one(tag, machine):
         # 4. SELLING at the home station, then at a YARD
         lst = RH.Lst()
         sel = lst.bss("st_sel")
+        popu = lst.bss("st_popu")
         yard_at = stn_addr("st_yard")
         sold = []
         for yard in (False, True):
@@ -540,8 +542,10 @@ def one(tag, machine):
             p.wait_ticks(6)
             shot(m, tag, "5-%s-sell" % ("yard" if yard else "station"))
             cr0 = struct.unpack_from("<I", RG.run_block(m, p), R.run3_at("run_credits"))[0]
-            NK.key(p, "Enter", "sell the SCRAP")
-            p.wait_ticks(6)
+            # (Moved by the keymap, REGULUS-SPEC 19.12.2: on SELL's grid
+            # Enter opens the item's POPUP - its value on the glass - and
+            # with it up a second Enter SELLS; one Enter sells nothing.)
+            sell_two(m, p, tag, seg, popu, "the SCRAP", cr0)
             cr1 = struct.unpack_from("<I", RG.run_block(m, p), R.run3_at("run_credits"))[0]
             unit = R.sell_price(stn, R.I_SCRAP)
             sold.append(unit)
@@ -551,8 +555,7 @@ def one(tag, machine):
             NK.key(p, "ArrowRight", "the ROCK's cell")      # ROCK: the market's
             p.wait_ticks(4)
             shot(m, tag, "6r-%s-rock" % ("yard" if yard else "station"))
-            NK.key(p, "Enter", "sell the ROCK")
-            p.wait_ticks(6)
+            sell_two(m, p, tag, seg, popu, "the ROCK", cr1)
             cr2 = struct.unpack_from("<I", RG.run_block(m, p), R.run3_at("run_credits"))[0]
             ur = R.sell_price(stn, R.I_ROCK)
             check(cr2 - cr1 == 10 * ur and ur == R.sell_price(dict(stn, yard=False), R.I_ROCK),
@@ -569,6 +572,22 @@ def one(tag, machine):
                   tag, sold, R.STN_NUM["yard"]))
         print("regulussalv: %s: SCRAP sold at %d CR a unit at the station, %d at the YARD; "
               "ROCK at its ordinary price at both" % (tag, *sold), flush=True)
+
+
+def sell_two(m, p, tag, seg, popu, what, cr):
+    """SELL's grid, the cursor on a stack (REGULUS-SPEC 19.12.2): Enter
+    opens the item's popup and sells nothing; with it up Enter sells"""
+    NK.key(p, "Enter", "%s: the popup" % what)
+    p.wait_ticks(6)
+    up = m.read((seg << 4) + popu, 1)[0]
+    c = struct.unpack_from("<I", RG.run_block(m, p), R.run3_at("run_credits"))[0]
+    check(up != 0 and c == cr, "%s: SELL's Enter on %s: the popup %d, credits %d -> %d "
+          "(want the popup up, nothing sold yet)" % (tag, what, up, cr, c))
+    shot(m, tag, "5p-popup-%s" % what.split()[-1].lower())
+    NK.key(p, "Enter", "sell %s" % what)
+    p.wait_ticks(6)
+    up = m.read((seg << 4) + popu, 1)[0]
+    check(up == 0, "%s: SELL's second Enter on %s left the popup %d up" % (tag, what, up))
 
 
 def main():

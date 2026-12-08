@@ -411,8 +411,14 @@ def one(tag, machine):
         check(got == want, "%s: after the buy and LEAVE FLT's block %s, derive_ship %s"
               % (tag, got.hex(), want.hex()))
         RF.shot(m, tag, "d5-launched")
-        # 3. Esc, CONTINUE
-        NK.key(p, "Escape", "Esc: save and the title")
+        # 3. Esc, CONTINUE. (Moved by the keymap, REGULUS-SPEC 19.12.2: Esc in
+        # a run's flight no longer saves and leaves at once - it PAUSES the
+        # flight and asks LEAVE? Y/N; Y is yes: the run saved, the title.)
+        d = RG.leave_q(p, "Esc: LEAVE?")
+        check(d["paused"] and d["mode"] == K["RRMO_SYSTEM"],
+              "%s: Esc in the run's flight: mode %d, paused %r (want SYSTEM, LEAVE? up)"
+              % (tag, d["mode"], d["paused"]))
+        NK.key(p, "KeyY", "LEAVE? Y: save and the title")
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
         p.wait_ticks(6)
         NK.key(p, "Enter", "CONTINUE")
