@@ -273,7 +273,7 @@ def boot_card(name, spec, vsyms, shots_dir, mega=False, a_img=None):
         bx.click(2, gap_ms=150)
         bx.cmd("step 8000")
         # Drag window title bar toward bottom-right across bank boundaries
-        bx.to(180, 60)
+        bx.to(180, 88)                  # the Disk window's title bar
         bx.cmd("step 200")
         bx.mouse(0, 0, 1)
         bx.cmd("step 200")
@@ -291,6 +291,16 @@ def boot_card(name, spec, vsyms, shots_dir, mega=False, a_img=None):
         diff = sum(1 for a, b in zip(im1, im2) if a != b) // 3
         if diff < 500:
             return False, "drag/open changed too few pixels (%d)" % diff, st
+        # ...and BELOW the first bank: a dead bank register lands every write
+        # in bank 0, the top 65536 / (w * bytes) rows, and the count above
+        # alone passed with vx_et4w made a bare `ret`. The Disk window opens
+        # at y 82..280 and the drag takes it lower, past bank 0 at every mode
+        row0 = 65536 // (w * (2 if st.get("vx_depth", 8) > 8 else 1)) + 1
+        low = sum(1 for a, b in zip(im1[row0 * w * 3:], im2[row0 * w * 3:])
+                  if a != b) // 3
+        if low < 500:
+            return False, ("drag changed too few pixels below the first bank "
+                           "(%d of %d)" % (low, diff)), st
         faults = os88box.faults(bx.name) if mega else []
         if faults:
             return False, "CPU faults in kern_mega: %r" % (faults[:5],), st
