@@ -292,6 +292,13 @@ rr_fly:
     inc ax
 .o1:
     mov [rr_opt + RRO_ILACE], al
+    call OSAPI_CPU_INFO         ; AL = the tier: FAST BACKDROPS on an
+    cmp al, CPU_8086            ; 8088-class machine (8088/8086/V20/V30),
+    mov al, 0                   ; FULL on a 286 or later (5.3)
+    jne .o2
+    inc ax
+.o2:
+    mov [rr_opt + RRO_FACET], al
 .od:
     call rr_sndprobe            ; what sound there is (RRSV_SNDINFO's answer)
     mov word [rr_swseg], 0FFFFh ; no wake word until SND's INIT names one

@@ -626,11 +626,26 @@ options replays the same with any others (`rrsim.py play` has no notion of
 them).
 
 **The defaults**, with no file: the image's - interlace off, 16 particles,
-the nebula's full sides (`RRO_FACET` 0, on every adapter), sound and music on, `RRO_DEFS` 1 - and the door, once, makes **the
-interlace ON when the machine draws 1bpp** (the R3D build is `RRM_R3D`:
-Hercules) and clears `RRO_DEFS`. A default is not a change: it marks
-nothing for the file. A file, once written, holds the player's choice for
-every adapter the game later meets.
+FULL backdrops (`RRO_FACET` 0), sound and music on, `RRO_DEFS` 1 - and the
+door, once, makes **the interlace ON when the machine draws 1bpp** (the R3D
+build is `RRM_R3D`: Hercules) and **FAST BACKDROPS ON when the processor is
+8088-class** (2026-12-08, no `RR_ABI` step: the record's layout is
+unchanged; the owner's *"fast the default for 8088 class and then the full
+forms for 286+"*) - `OSAPI_CPU_INFO`
+answers AL = `CPU_8086` (tier 0: an 8088, an 8086, a V20 or V30, which set
+`CPU_F_NEC` in AH and stay tier 0); `CPU_286` and `CPU_386` keep FULL, and so
+does every kern_mega machine, which is 286 or later - and clears `RRO_DEFS`.
+The tier is the API's only processor answer; it says nothing of the clock,
+so a fast 8086 (an 8 MHz Turbo XT) gets FAST too, and its player turns F4
+off. A default is not a change: it marks nothing for the file. A file, once
+written, holds the player's choice for every adapter and processor the game
+later meets - **including a file written before this default**: its
+`RRO_FACET` byte is 0 whether the player chose FULL or never touched F4, the
+file cannot tell the two apart, and the door applies no default once a file
+is read, so an 8088 that already has a `REGULUS.CFG` keeps FULL until its
+player presses F4 (or deletes the file). No file version is spent on it: a
+version bump would re-default EVERY option of such a file, the player's
+interlace and sound choices with it.
 
 **The file** is `SYSTEM\APPDATA\REGULUS.CFG` on the instance's own volume
 (SPEC.md 19.9), through `apps/os88data.inc` - Clear Skies' shape
@@ -8919,7 +8934,7 @@ graphics options and have no key.
 | - | `RRO_SOUND`: SOUND | OFF, ON | ON |
 | - | `RRO_MUSIC`: MUSIC | OFF, ON | ON |
 | F3 | `RRO_NOFACE`: PORTRAITS, COMMS (13.5) - the two portraits and the taunts; OFF, each well is a dark panel, drawn once when the option changes | ON, OFF (0 is ON) | ON |
-| F4 | `RRO_FACET`: FAST BACKDROPS - a nebula's blobs with fewer sides, a template kind's FAST ops (5.3, 11.7) | OFF, ON | OFF |
+| F4 | `RRO_FACET`: FAST BACKDROPS - a nebula's blobs with fewer sides, a template kind's FAST ops (5.3, 11.7) | OFF, ON | ON on an 8088-class processor (`CPU_8086`), OFF on a 286 or later (5.3) |
 | F5-F8 | free: the next graphics options | | |
 
 **In flight** (`FLIGHT`) an option's F key flips it through `RRSV_OPTSET`

@@ -651,6 +651,16 @@ def forms_one(tag, machine, seed=FORMSEED):
                   % (tag, sy["pois"][dest]["name"], form, G.KIND_WORDS[(form & 15) + G.KIND_FORM0],
                      struct.unpack("b", b[K["RRSB_NIGHTX"]:K["RRSB_NIGHTX"] + 1])[0],
                      struct.unpack("b", b[K["RRSB_NIGHTY"]:K["RRSB_NIGHTY"] + 1])[0]), flush=True)
+        # THE DEFAULT BY PROCESSOR (5.3, 2026-12-08): MartyPC is an 8088
+        # (OSAPI_CPU_INFO's CPU_8086) and the game disk has no REGULUS.CFG,
+        # so the door made FAST BACKDROPS ON - the record's byte and the
+        # packet's RRSF_FACET, which picks the template's FAST ops
+        o = p.spine_read(K["RR_OPT_OFF"], K["RRO_SIZE"])
+        fl = m.read((sc << 4) + K["RRSC_FLAGS"], 1)[0]
+        check(o[K["RRO_FACET"]] == 1 and o[K["RRO_DEFS"]] == 0 and fl & K["RRSF_FACET"],
+              "%s: an 8088 with no options file: RRO_FACET %d (want 1), RRO_DEFS %d, the "
+              "packet's RRSF_FACET %s - FAST BACKDROPS is the 8088-class default (5.3)"
+              % (tag, o[K["RRO_FACET"]], o[K["RRO_DEFS"]], bool(fl & K["RRSF_FACET"])))
         p.wait_ticks(6)
         RF.shot(m, tag, "f2-jump-%d" % dest)
         M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the jump to end", guest=120.0)
