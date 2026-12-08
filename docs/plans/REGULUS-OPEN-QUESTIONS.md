@@ -44,15 +44,10 @@ below, one line each; the entries further down carry the detail).
 - Q82 locked playback, the debug script file and `RRBENCH.TXT` - still wanted, or drop?
 - Q83 the memorial screen - fold it into the Crown Store's design?
 - Q86 REFUEL's page steps (a lane, 5 units, F fills both, opens filled) - keep?
-- Q100 OUTFIT's layout: the slot's stats under the slots, its upgrade prices only after Enter - to ask again.
 - Q108 faction 0's stations talk as SCALLYWAGS - a neutral voice, or no station without a faction?
 - Q109 the pilot pick (by the interception's seed since `RR_SIMVER` 43) - fine, or by tier?
 - Q130 the cockpit lost after a return door (fixed): was any kern_big run outside a test reaching it?
 - Q131 rule 3 and FLT's `cs:` reads: amend "nothing through CS" to forbid only writes, or take the reads out?
-- Q171 F1 on the maps and the dock screen goes back to the flight first - make the map a return place for the pages?
-- Q172 F1 in a TALK does nothing - leave it, or open the tutorial and come back?
-- Q173 PAUSE in a fight - allowed, or refused (NOT IN A FIGHT)?
-- Q174 typed keys by scancode are positional on a non-QWERTY keyboard - acceptable?
 
 *Performance accepted for now, each waiting on your word:* Q47 the
 cockpit composer's time; Q48 the shared gauge's lag on two-page adapters;
@@ -797,7 +792,7 @@ from building it:
   - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"Dps would be nice if
     there is room."* `DPS n.n` (damage x the rate) at the right of a
     weapon's sixth line, beside its FX word (the words shortened to fit).
-- **Q100 OUTFIT's layout. OPEN, to ask again:** the owner did not follow
+- **Q100 OUTFIT's layout. ANSWERED (2026-12-08), no change:** *"you don't see prices until you go to the screen you can actually upgrade/sell them in? That is fine and good."* Asked first as: the owner did not follow
   the question; OUTFIT stays as built. What changed, shown: before, the
   slots had the FORM of the cursor's slot under them (its SELL, REMOVE,
   UPGRADES rows, read-only until Enter); now the slots have the DETAIL
@@ -1094,20 +1089,20 @@ OPEN - no answer of the owner's to them is written down anywhere.
     viewfinder's message slot under the view - SCR +58 bytes for the three,
     about 19 a screen (REGULUS-SPEC 19.12.3). The options' F2-F6 notes are
     not held notes and still show when the flight is back.
-- **Q171 F1 from the maps and the dock screen goes back to the flight
+- **Q171 ANSWERED (2026-12-08): *"Ok" - as built.* F1 from the maps and the dock screen goes back to the flight
   first.** STN's screens open the pages in place (the hold, the station,
   where H always worked); SCR's screens leave to SYSTEM and open the
   tutorial from there, so the map is not where you come back to. Opening
   the pages over the map would need the map to be a return place for
   STN's pages (a mode the pages go back to); worth it?
-- **Q172 F1 in a TALK does nothing.** A talk is STN's pages mode; H means
+- **Q172 ANSWERED (2026-12-08): *"Yes, fine" - as built.* F1 in a TALK does nothing.** A talk is STN's pages mode; H means
   nothing in a talk, so neither does F1. Leave it, or have F1 open the
   tutorial and come back to the talk?
-- **Q173 PAUSE in a fight.** Pausing stops everything, so it is also a
+- **Q173 ANSWERED (2026-12-08): *"Yes, its a single player game, this is fine" - pause stays allowed in a fight.* PAUSE in a fight.** Pausing stops everything, so it is also a
   "think about it" key mid-fight. Fine for a roguelite on a 4.77 MHz
   machine, or should a fight refuse it (NOT IN A FIGHT) the way the map
   is refused?
-- **Q174 Typed keys by scancode are POSITIONAL.** On a keyboard whose
+- **Q174 ANSWERED (2026-12-08): *"Probably fine" - as built.* Typed keys by scancode are POSITIONAL.** On a keyboard whose
   letters are not QWERTY (an AZERTY XT, a Dvorak remap in the BIOS) the
   typed keys now sit where the held keys always did (W A S D by place),
   not on the letters printed on the keys; the tutorial names the US
@@ -1137,7 +1132,7 @@ OPEN - no answer of the owner's to them is written down anywhere.
 | Memory and disk | Q68-Q70, Q121, Q184 | 5 | 3 | 0 | 1 (Q184 a reminder) |
 | Tests, performance and hardware | Q71-Q83, Q130, Q131 | 15 | 0 | 0 | 15 |
 | MCGA | Q150, Q151 | 2 | 1 | 1 (Q150) | 0 |
-| The keymap | Q160-Q174 | 15 | 11 | 0 | 4 |
+| The keymap | Q160-Q174 | 15 | 15 | 0 | 0 |
 | **all** | | **146** | **57** | **4** | **84 + the reminder** |
 
 **146 entries in all: 145 questions and one reminder.** The numbers are
