@@ -148,6 +148,11 @@ These change what gets built next. The rest can wait for the play test.
     eighth? (b) one tracer look on VGA too (a streak there costs +5.8k a
     frame and saves 8 bytes; today VGA keeps its dots)? (c) enemy guns as
     tracers walking toward you, instead of today's beam line (not built)?
+  - **The owner on the leftovers** (2026-12-08): (a) *"Show me the 16th in
+    a video please"* - built behind an assembly switch (`FL_STREAK16`, the
+    eighth stays the default), clips recorded; (c) *"Cost it; probably
+    yes."* - built behind a switch (`FL_ETRACE`), costed and recorded; he
+    decides. (b) not answered.
 - **Q7 A weapon fitted at a station arrives with an EMPTY rack.**
   *ANSWERED (the owner, 2026-12-08), built (`RR_ABI` 88):* a weapon's
   ammunition is ATTACHED to it - bought with its first rack free, kept
