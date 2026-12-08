@@ -38,6 +38,10 @@ SHR_T       equ 8                   ; dw a NUL-ended string, or a routine
 SHR_SIZE    equ 10
 SHK_FN      equ 1                   ; SHR_T writes the line (sh_lrow's contract)
 SHK_SEL     equ 2                   ; the selected item: SHA_SEL, "< " " >"
+SHK_GRID    equ 8                   ; (15.10) a FULL page's grid row: drawn as if
+                                    ; it were blank cells in slot 0 (the
+                                    ; opening blacked them), so only the cells
+                                    ; that are not are drawn
 SHK_BAR     equ 4                   ; (15.9) the row's BAND - its scanlines either
                                     ; side of its cells - is its attribute's
                                     ; paper, not black: a bar the width of
@@ -52,6 +56,9 @@ SH_TALL     equ 80h
 ; Hercules', a VGA's, an EGA's); on mode 0Dh the colours are written plane
 ; by plane (sh_wpg). Its view frame is slot SHP_FRAME's ink
 SHPF_MAP    equ 1
+SHPF_FULL   equ 2                   ; (15.10) the whole screen the page's: no
+                                    ; view, no frame - the screen black but
+                                    ; its rows' (the grid rows' blank)
 SHP_FRAME   equ 8
 ; an ATTRIBUTE: ink | paper x SHA_PAP | SHA_DIM (greyed, 18.22) | SHA_SKIP (a
 ; cell that is not the line's: the setup's bars)
@@ -66,7 +73,8 @@ SHA_SKIP    equ 80h
 SHA_SEL     equ C_HI * SHA_PAP      ; black on cyan
 SH_LMAX     equ 64                  ; glyphs a line (the widest: SETUP's bar lines
                                     ; on Hercules, 59 - their bars SHA_SKIP)
-SH_NLINE    equ 16                  ; rows a page (15.9: the title's fifteen)
+SH_NLINE    equ 26                  ; rows a page (15.10: NEW RUN's 24 grid
+                                    ; rows, its heading and foot bar)
 ; a row's CACHE: what the card shows of it
 SHC_N       equ 0                   ; db glyphs (0: nothing)
 SHC_V       equ 1                   ; db drawn
@@ -103,15 +111,27 @@ SHC_SIZE    equ SHC_A + SH_LMAX
 ; sh_popen - SI -> a page: it opens. Round the view black but for its rows'
 ; rectangles, the view's frame, then every row (each pixel written once)
 sh_popen:
+    test byte [si + 2], SHPF_FULL   ; (15.10: a full page blacks them all)
+    jnz .f
     push si                         ; (15.9) the last page's rows INSIDE the
     call sh_pgone                   ; view (the title's plate) go with it
     pop si
+.f:
     mov [sh_page], si
     call sh_geom
     mov si, [sh_page]               ; (15.9) its colour map, if it has one
     mov al, [si + 2]
     call sh_pmap
     call sh_pplace
+    mov si, [sh_page]
+    test byte [si + 2], SHPF_FULL
+    jz .v
+    xor ax, ax                      ; (15.10) A FULL PAGE: the screen black
+    mov dx, [G(RRG_SH)]             ; but its rows' (the grid rows none yet:
+    call sh_band                    ; theirs is black), then the grid rows'
+    call sh_pgrid                   ; caches its blanks, drawn
+    jmp sh_pdraw
+.v:
     mov ax, [G(RRG_VY)]             ; above the frame
     dec ax
     xchg ax, dx
@@ -178,6 +198,37 @@ sh_pdraw:
 .x:
     ret
 
+; sh_pgrid - (15.10) a full page opened: every grid row's cache NR_COLS
+; blank cells in slot 0, drawn - what the opening's black left there
+sh_pgrid:
+    mov si, [sh_page]
+    add si, 3
+    mov bx, sh_cache
+    push ds
+    pop es
+    cld
+.l:
+    cmp byte [si + SHR_Y], SH_NO
+    je .x
+    test byte [si + SHR_K], SHK_GRID
+    jz .n
+    mov byte [bx + SHC_N], NR_COLS
+    mov byte [bx + SHC_V], 1
+    lea di, [bx + SHC_C]
+    mov al, ' '
+    mov cx, NR_COLS
+    rep stosb
+    lea di, [bx + SHC_A]
+    xor al, al
+    mov cx, NR_COLS
+    rep stosb
+.n:
+    add si, SHR_SIZE
+    add bx, SHC_SIZE
+    jmp short .l
+.x:
+    ret
+
 ; sh_pgone - (15.9) a page opens: the rows of the one on the card that lie
 ; INSIDE the view - art R3D never erases, nothing under it in COMPOSE -
 ; blacked on every page, unless the geometry changed (the view is then
@@ -193,10 +244,17 @@ sh_pgone:
     jae .x
     cmp byte [bx + SHC_V], 0
     je .n
-    mov ax, [bx + SHC_Y]
+    mov al, [bx + SHC_S + 1]        ; a row that OVERLAPS the view: its end
+    call sh_rh                      ; below the view's top...
+    add ax, [bx + SHC_Y]
+    cmp ax, [G(RRG_VY)]
+    jbe .n
+    mov ax, [bx + SHC_Y]            ; ...and its top above the view's end
     sub ax, [G(RRG_VY)]
+    jl .in
     cmp ax, [G(RRG_VH)]
     jae .n
+.in:
     mov ax, [bx + SHC_Y]
     mov dx, [bx + SHC_X]
     push bx
@@ -230,6 +288,8 @@ sh_pplace:
     mov al, [si + SHR_A]
 .g:
     mov [bx + SHC_G], al
+    mov al, [si + SHR_K]
+    mov [sh_pk], al
     push si
     push bx
     mov bx, si
@@ -239,6 +299,10 @@ sh_pplace:
     mov byte [bx + SHC_V], 0
     jc .n
     mov al, [sh_ln]
+    test byte [sh_pk], SHK_GRID     ; (15.10: none for the band)
+    jz .gn
+    xor al, al
+.gn:
     mov [bx + SHC_N], al
     mov ax, [sh_ly]
     mov [bx + SHC_Y], ax
@@ -364,6 +428,12 @@ sh_lrow:
     call sh_lfld
 .s:
     mov [sh_lsc], ax
+    mov ah, [sh_mrmx]               ; (15.10) a several-colour run's most
+    cmp al, 2                       ; cells at this scale: half at 2 across
+    jne .sm
+    shr ah, 1
+.sm:
+    mov [sh_mrmr], ah
     mov al, [bx + SHR_A]
     mov byte [sh_lon], 0
     test byte [bx + SHR_K], SHK_SEL
@@ -593,7 +663,7 @@ sh_line:
     jnc .run
     sub si, dx
     xchg ax, si
-    cmp al, [sh_mrmx]
+    cmp al, [sh_mrmr]
     xchg ax, si
     jae .run
     mov si, cx
@@ -609,7 +679,7 @@ sh_line:
     jae .mr
     mov ax, cx
     sub ax, dx
-    cmp al, [sh_mrmx]
+    cmp al, [sh_mrmr]
     jae .mr
     mov si, cx
     mov al, [sh_la + si]
@@ -671,7 +741,14 @@ sh_line:
 ; every register
 sh_mok:
     cmp byte [sh_lsc], 1
+    je .s1
+    cmp byte [sh_lsc], 2            ; (15.10) or 2 across on a 1bpp card
     jne .n
+    cmp byte [sh_bpc], 1
+    jne .n
+    cmp byte [sh_pmapd], 2
+    je .n
+.s1:
     test al, SHA_SKIP | SHA_RAMP
     jnz .n
     test al, SHA_OWN
@@ -1194,8 +1271,11 @@ sh_mrun:
     add di, SH_MOS
     loop .cg
     add word [sh_mdi], 2
-    jmp short .nx
+    jmp .nx
 .h:                                 ; 1bpp: (glyph AND X) XOR P
+    cmp byte [sh_lsc], 2
+    je .h2
+.h1:
     mov al, [es:si]
     inc si
     and al, dl
@@ -1204,8 +1284,39 @@ sh_mrun:
     xor al, bh
     mov [di], al
     add di, SH_MOS
-    loop .h
+    loop .h1
     inc word [sh_mdi]
+    jmp .nx
+.h2:                                ; (15.10) twice across: each nibble
+    push bp                         ; doubled (sh_dbl), two bytes
+    mov bp, bx
+.h2l:
+    mov al, [es:si]
+    inc si
+    mov bl, al
+    and bx, 0F0h
+    shr bx, 1
+    shr bx, 1
+    shr bx, 1
+    shr bx, 1
+    mov ah, [sh_dbl + bx]
+    and al, 0Fh
+    mov bl, al
+    mov al, [sh_dbl + bx]
+    xchg al, ah                     ; (AL the left byte)
+    and al, dl                      ; (GREYED after the doubling, as sh_run0)
+    and ah, dl
+    xor dl, dh
+    mov bx, bp
+    and al, bl
+    and ah, bl
+    xor al, bh
+    xor ah, bh
+    mov [di], ax
+    add di, SH_MOS
+    loop .h2l
+    pop bp
+    add word [sh_mdi], 2
     jmp short .nx
 .p:                                 ; mode 0Dh: a byte a plane, X and P each
     mov al, [es:si]
@@ -1248,7 +1359,10 @@ sh_mrun:
     cmp byte [sh_pmapd], 2
     je .pw
     cmp byte [sh_bpc], 1
-    je .wl
+    jne .w2
+    cmp byte [sh_lsc], 2            ; (1bpp twice across: two a cell)
+    jne .wl
+.w2:
     shl cx, 1
 .wl:
     call sh_wput

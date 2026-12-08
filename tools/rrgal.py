@@ -1169,7 +1169,7 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_bg', 1, 'the background (rrship.BACKGROUNDS)'),
     ('run_intro', 1, 'the arrival: 0 done, 1 the tutorial due, 2 the story due'),
     ('run_hold', 64, 'the HOLD: 32 cells x (db item, db count), cell row x 8 + col'),
-    ('run_perks', 4, 'reserved: four perk ids (Phase 6), 0'),
+    ('run_perks', 4, 'the picked perks (rrship PERK_IDS index + 1, 0 none) x 3, the jump tank level (planned: REGULUS-SPEC 15.10 redesign; 0 today)'),
     ('run_loot', 64, 'loot records: 16 x (db node, db item, db count, db flags) - a pod\'s contents'),
     ('run_stns', 24, 'THE STATIONS\' RUN RECORDS (19.18.10): 12 x (db flags | node, db poi << 4 | '
                      'jump-fuel lanes sold) - rrship.stnrec_get, stnrec_put'),

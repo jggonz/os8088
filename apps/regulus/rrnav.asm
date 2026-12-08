@@ -252,6 +252,7 @@ nv_tanks:
     xor bh, bh
     shl bx, 1
     mov ax, [es:nv_ftank + bx]  ; AL = the jump tank, AH = the subspace's
+    RR_JTANK [RN + RRRN_PERKS + 3] ; (15.10) + the CROWNS level's 10 each
     mov [NV + NVB_JCAP], ax     ; (and NVB_SCAP)
     shr bx, 1
     cmp byte [RN + RRRN_SHIP + RRSH_SET], 1

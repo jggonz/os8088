@@ -645,22 +645,22 @@ RTYPED = ("KeyC", "Digit0", "KeyD", "KeyE")
 
 
 def nr_pages(m, p, what, cls=0):
-    """NEW RUN by keys through its pages (REGULUS-SPEC 15.10, Wave H5): DEBUG
-    mode on (RRO_DEBUG poked into the spine's options, so the seed page keeps
-    SHL's seed - 2A17 from its INIT, or the last typed - and takes typed
-    digits), Enter on the title's NEW RUN, then Enter through the EXCHANGE,
-    the SHIP (WREN, unlocked - or `cls` Rights on: a locked class, which
-    debug mode takes, RUNF_DEBUG), the PILOT (VANCE) and the PERKS: on the
-    seed page, where Enter starts the run"""
+    """NEW RUN by keys (REGULUS-SPEC 15.10): DEBUG mode on (RRO_DEBUG poked
+    into the spine's options, so the hub keeps SHL's seed - 2A17 from its
+    INIT, or the last typed - and debug mode takes any class), Enter on the
+    title's NEW RUN: SHIPS with the cursor on the slot's class (a fresh
+    slot's WREN), `cls` Downs (the cursor is the run's class), Tab to PILOT,
+    Tab to the HUB (a fresh slot's walk skips UPGRADES and PERKS: nothing
+    affordable, no perk owned), the cursor on START RUN: the caller's Enter
+    starts the run"""
     sp = p.block()["spine"]
     M.heap_read(m, lambda mm: mm.write((sp << 4) + K["RR_OPT_OFF"] + K["RRO_DEBUG"], b"\x01"),
                 "RRO_DEBUG")
     NK.key(p, "Enter", what)
-    for step in ("the EXCHANGE", "the SHIP", "the PILOT", "the PERKS"):
-        if step == "the SHIP":
-            for _ in range(cls):
-                NK.key(p, "ArrowRight", "NEW RUN: the next class")
-        NK.key(p, "Enter", "NEW RUN: past %s" % step)
+    for _ in range(cls):
+        NK.key(p, "ArrowDown", "NEW RUN: the next class")
+    NK.key(p, "Tab", "NEW RUN: SHIPS -> PILOT")
+    NK.key(p, "Tab", "NEW RUN: PILOT -> the hub")
 
 
 def intro_past(m, p):

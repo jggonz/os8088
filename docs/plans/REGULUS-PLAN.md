@@ -66,14 +66,18 @@ words (`Needs kern_big or mega`):
   ABANDON RUN) and QUICK SKIRMISH; 1-9 pick a slot, D deletes one, O is
   the options page, and after 20 s the attract demo plays a recorded
   Skirmish fight in the cockpit.
-- **NEW RUN's five pages** (SPEC 15.10, Wave H5): the Crown Exchange (a
-  stub), the ship (turning in the view, locked classes shown with their
-  price), the pilot (VANCE, and a card waiting for art), the perks (a
-  stub) and the galaxy seed (typed only in debug mode); Esc steps back. A
-  run starts with the pilot, 500 credits and full tanks, DOCKED at the home
-  station, its first save made under `LOADING...`. **The owner has asked
-  for these screens to be redesigned** (16.1: a New Run hub, a Crown Store
-  with items, a pilot picker, a perk select): prototypes are in progress.
+- **NEW RUN's pages and the hub** (SPEC 15.10, `RR_ABI` 92, the owner's
+  approved storyboard of 2026-12-08): SHIPS, PILOT, UPGRADES, PERKS - the
+  first walk skipping UPGRADES and PERKS when there is nothing to buy or
+  fit - then the HUB with START RUN. Each page both BUYS for CROWNS (a
+  question first; written with the run's first save, or at Esc to the
+  title through `RRRQ_META`) and PICKS for this run; the ship turns in an
+  R3D sub-window. The catalogue's perks and upgrades are placeholders; the
+  jump tank's level is real in flight (NAV, STN). A run starts with the
+  pilot, his credits, the purse and perks picked, DOCKED at the home
+  station. Opens measure 0.70-0.74 s CGA, 0.85-1.05 s VGA, 1.11-1.30 s
+  Hercules against the owner's 0.3-0.8 s: CGA meets it, the other two
+  do not yet (SPEC 15.10 names the levers left).
 - **Nine save slots** (SPEC 19.6, 19.7): `SYSTEM\APPDATA\REGULUS.SAV`, one
   pilot a slot with its own META and its own run (the fitted ship record
   v4, credits, the hold, the loot records, the ARMOURY). Written on F10, on
@@ -125,7 +129,7 @@ words (`Needs kern_big or mega`):
   debug package (`make regulusdebug`, SPEC 16).
 
 **In progress** (on branches, not at `9fba4e30b`): the New Run screens'
-redesign (prototypes), and the owner's bug *"Buying Sub fuel doesn't
+faster opening on Hercules and VGA (SPEC 15.10), and the owner's bug *"Buying Sub fuel doesn't
 refill the meter bar until I exit the station"*.
 
 ### Each phase's real state
@@ -1525,9 +1529,16 @@ owner has NOT decided yet is
 | The New Run screens: Hub B; Crown Store B with the text kept inside its boxes, and the hub's "crowns" renamed "Upgrades"; Pilot A; perks and ship select combined with the store's pages (perks get checkmarks, a fitting section in the right panel), each both "buy for crowns" and "pick for this run"; SEQUENTIAL - start at the first screen, work through, drop at the Hub, with a way to start once everything needed is picked | "Hub B gives the most detail ... Lets go with that."; "Crown store - B ... keep the text inside its boxes ... rename the hub's 'crowns' to 'Upgrades'."; "For pilot - A."; "Perks/Ship select - we can combine this with the crown store's pages, with perks getting checkmarks and a fitting section in the right panel ... the ships/perks/upgrades screens are both 'buy them for crowns' and 'pick them for this run'."; "Sequential is fine probably. Start them at first screen, work through, drop them at the Hub - with a way to start the game if all options needed are picked." | *Open work* row 25; SPEC 15.10 | IN PROGRESS (the New Run agent's) |
 | Pilots are unlocked by missions or by meeting them in runs; the framework now, the content later | "Unlocked by missions/meeting them in runs. We'll get there later, just need the framework now." | this table; SPEC 13.5.2 | framework IN PROGRESS with the New Run screens |
 | KRAG: decided later | "decide later ... once we have factions/more pilots" | this table | as built |
-| The store's ship tiles: about 2-4KB in all, by how fast they render | "2-4kb total? Depends on how fast they render I think." | this table | IN PROGRESS with the New Run screens |
+| The store's ship tiles: about 2-4KB in all, by how fast they render | "2-4kb total? Depends on how fast they render I think." | this table | proposed: host-made 1bpp silhouettes, 384 bytes for the eight (a Hercules list lies outside R3D's view), `tools/rrnrart.py` |
+| The New Run storyboards approved (hub B, the combined SHIPS / UPGRADES / PERKS pages, pilot A) | "Hub and screens look good." | `tools/rrnewrun.py` (the host model), the storyboards of 2026-12-08 | IN PROGRESS: the guest (SHL) not built yet |
+| The walk's order: SHIPS, PILOT, UPGRADES, PERKS, then the hub | "Order is ok I think." | `rrnewrun.SEQ` | IN PROGRESS |
+| The walk skips UPGRADES when nothing on it is affordable, and PERKS when no perk is owned (and none affordable); both stay reachable from the hub | "Upgrades/Perks - we can skip them if they don't have enough crowns to buy anything on the screen, and if they don't have any perk unlocked to pick for their slot (aka the first run, maybe two)." | `rrnewrun.walk_next` | IN PROGRESS |
+| SHIPS: the cursor on an OWNED ship selects it (Tab away takes it); on an unowned ship nothing is selected yet, and the hub greys START RUN with the reason | "If they can tab off the screen, then the cursor on an owned ship can select it; or on an unowned ship, they haven't selected one yet." | `rrnewrun.ships_pick` | IN PROGRESS |
+| Tab moves between the pages, Enter acts on the item | "Tab can switch, enter to act is good." | `rrnewrun` (the foot bars) | IN PROGRESS |
+| The pages open faster: 0.3-0.8 s, the faster drawing tried first (edges as fills, blank cells not drawn, the multi-colour run) | "Speed optimization for opening would be good; 0.3-0.8 is better than 1-1.8. So faster drawing as the first try." | the storyboards' NOTES (predictions 1.0-1.8 s as drawn) | IN PROGRESS |
+| Hercules keeps the 40-column grid with every character drawn twice as wide | "The shots look fine" | `rrnewrun.LAY` | IN PROGRESS |
+| Purchases are written to the disk when the run starts, not at each purchase | "When the run starts" | this table | IN PROGRESS: a purchase changes META in memory; NEW RUN's first save writes it (RRRQ_NEW); Esc back to the title with a purchase made writes the slot's META once there, so a purchase is neither lost nor counted twice (META holds the totals, not the changes) |
 | The first-person mode: text mode kept, as little dropped as possible, and re-planned later | "Wire Arena's text mode is how it gets its performance. It - and two dozen rounds of optimization on it - would be brought over and benefited from. 130kb ram is better than I was thinking - so we'll need to drop less than I was thinking we would. And yes, drop as little as we can will be the way to go."; "Remember we still have missions (non-fps, in game ones)/trade/system and galaxy scanning/pilots/factions/etc to go. I would not be surprised if that took up most of the current slack in ram and disk. So we'll replan, and see if fps at all is still viable, when we get closer" | docs/reports/REGULUS-FPS-MEMORY-2026-12-08.md | not planned; revisit after missions, trade, scanning, pilots and factions |
-| The New Run flow approved | "Hub and screens look good." Order ok; UPGRADES and PERKS skipped on the walk when nothing is affordable and no perk is owned; the cursor on an owned ship selects it; "Tab can switch, enter to act is good"; faster drawing first; purchases written "When the run starts" | SPEC 15.10 | build in progress |
 | OUTFIT gets SELL and REMOVE; ammunition is attached to the weapon | "We need the ability to sell/remove them. This can be a top level item ... Sell/Remove can be above Upgrades. Remove is a small charge just like installing one is ... ammo can be 'attached' to a weapon. Buying/selling one sells its ammo as well. Removing one puts it in the cargo bay. Then there is no gaming the system." | SPEC 19.18 | SPEC 19.18.11 (`RR_ABI` 88, REGULUS.SAV v5) |
 | The per-station run record holds 12 stations | "this is fine, no one will go back that far (and if they do, its ok for it to have restocked)" | SPEC 19.18 | built |
 | A part may be ANY size: the generic part loader must not carry a 64KB limit (2026-12-08, after the shell half hit one read's 64,513 bytes and the data became a group of their own, SPEC 7.6.5) | "Parts should be able to be any size. Not that this seems to matter here; but the generic part loader shouldn't have that limitation." | SPEC 7.6.6 | `RR_ABI` 91: a group read in as many READ_ATs as it takes, its row `OP_BIG`; a WATCH (not a failure) counts its reads |

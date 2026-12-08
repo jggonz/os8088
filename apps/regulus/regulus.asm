@@ -3257,6 +3257,8 @@ rr_sv_run:
     je .del
     cmp al, RRRQ_CONT
     je .cont
+    cmp al, RRRQ_META
+    je .meta
     cmp al, RRRQ_ABANDON
     ja .bad
     mov [rr_sop], al
@@ -3275,6 +3277,7 @@ rr_sv_run:
     inc ax
     mov [si + RRRS_META + RRMS_UNLOCKED], ax
     mov [si + RRRS_META + RRMS_BGUNL], ax
+    mov [si + RRRS_META + RRMS_PERKS], al   ; (one perk slot: 15.10)
 .k:
     cmp byte [rr_sop], RRRQ_SAVE
     je .pack
@@ -3358,7 +3361,32 @@ rr_sv_run:
     mov bl, [rr_sslot]
     xor bh, bh
     mov [rr_sdir + RRSAV_SW - 1 + bx], al
-    jmp short rr_swrite
+    jmp rr_swrite
+.meta:                          ; (15.10) META: the caller's into a record
+    call rr_sptr                ; the fence kept, its sum again; DL bit 0:
+    cmp byte [rr_sdir + RRSAV_SW + bx], RRSW_OK ; written, else memory only
+    jne .bad
+    push ds
+    pop es
+    lea di, [si + RRRS_META]
+    push si
+    mov si, [bp - 6]            ; (the caller's DI and ES)
+    mov cx, RRMS_SIZE / 2
+    push ds
+    mov ds, [bp - 4]
+    rep movsw
+    pop ds
+    pop si
+    call rr_ssum
+    mov [si + RRRS_SUM], ax
+    test byte [bp - 10], 1
+    jz .mx
+    mov al, RRSW_OK
+    jmp .mark
+.mx:
+    xor ax, ax
+    clc
+    ret
 .del:                           ; DEL: the slot zeroed (its META with it)
     call rr_sptr
     push ds

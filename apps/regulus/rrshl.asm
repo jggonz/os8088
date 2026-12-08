@@ -48,6 +48,7 @@
 %include "rrsim.inc"                ; GENERATED: the block's map, the presets
 %include "rrshipf.inc"              ; GENERATED: the classes (the slot box's names)
 %include "rrtitle.inc"              ; GENERATED: the front screen's (15.9)
+%include "rrnewrun.inc"             ; GENERATED: NEW RUN's words (15.10)
 %include "rrtopic.inc"              ; GENERATED: the topics (19.11): SHIPS
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
@@ -415,6 +416,15 @@ sh_tview:
     mov di, RRSC_DUSTX
     mov cx, 4
     rep movsw
+    cmp byte [sh_nnavx], 0          ; (15.10) back from NEW RUN's pages: the
+    je .x                           ; first packet ends R3D's sub-window -
+    mov byte [sh_nnavx], 0          ; the whole view again, black (17.9)
+    or byte [es:RRSC_FLAGS], RRSF_NAVX
+    xor ax, ax
+    mov [es:RRSNX + RRSNX_NMARK], ax
+    mov [es:RRSNX + RRSNX_SUBX], ax
+    mov [es:RRSNX + RRSNX_SUBW], ax
+.x:
     ret
 
 ; sh_tkey - AX = a key on the title. CF=1 when it leaves the screen
@@ -1189,6 +1199,7 @@ sh_mload:
     inc ax
     mov [sh_meta + RRMS_UNLOCKED], ax
     mov [sh_meta + RRMS_BGUNL], ax
+    mov [sh_meta + RRMS_PERKS], al  ; (one perk slot: 15.10)
 .x:
     ret
 
@@ -2045,9 +2056,114 @@ sh_nrun3:
     loop .c
     mov al, [es:RRST_SCEN + RRSN_PLAYER]
     call sh_nlocked
-    jnc .x
+    jnc sh_nperk
     or byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_DEBUG
-.x:
+;   (falls into sh_nperk)
+
+; sh_nperk - (15.10) NEW RUN's store in its first save (rrship.run_start_terms,
+; new_run): the STARTER PURSE's and each picked perk's credits, each picked
+; UTILITY perk fitted in the first slot the class leaves free that takes it
+; (its hull and flares added), the jump tank FULL at the CROWNS level,
+; run_perks the picks (STATE's RRST_NPICK, 3 bits each) and the level.
+; ES = STATE, sh_meta the slot's. Clobbers AX BX CX DX SI
+sh_nperk:
+    mov ax, [es:RRST_NPICK]         ; the picks into run_perks[0..2]
+    mov cx, 3
+    xor si, si
+.u:
+    mov bl, al
+    and bl, 7
+    mov [es:RRST_RUN + RRRN_PERKS + si], bl
+    push cx
+    mov cl, 3
+    shr ax, cl
+    pop cx
+    inc si
+    loop .u
+    call nr_jtank                   ; run_perks[3] the tank's level
+    mov [es:RRST_RUN + RRRN_PERKS + 3], al
+    mov ah, 10                      ; the jump tank full: the class's + 10 a
+    mul ah                          ; level (rrship.jtank_of)
+    mov bl, [es:RRST_SCEN + RRSN_PLAYER]
+    xor bh, bh
+    mov dl, [nr_jcap + bx]
+    add al, dl
+    jnc .j
+    mov al, 255
+.j:
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], al
+    test byte [sh_meta + RRMS_STORE + 1], RRSHP_UPFPURSE
+    jz .p
+    add word [es:RRST_RUN + RRRN_CREDITS], RRSHP_PURSE
+    adc word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+.p:
+    xor si, si                      ; each pick
+.k:
+    mov al, [es:RRST_RUN + RRRN_PERKS + si]
+    or al, al
+    jz .n
+    cmp al, RRCK_PERKSN
+    ja .n
+    add al, RRCK_PERKS0 - 1
+    call nr_ent
+    mov al, [bx + RRCE_OP]
+    cmp al, RROP_CREDITS
+    jne .ut
+    mov ax, [bx + RRCE_FIT]         ; (a credits entry's amount)
+    add [es:RRST_RUN + RRRN_CREDITS], ax
+    adc word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+    jmp short .n
+.ut:
+    cmp al, RROP_UTIL
+    jne .n
+    mov dx, [bx + RRCE_FIT]         ; the slots that take it: class x 2 + k
+    mov cl, [es:RRST_SCEN + RRSN_PLAYER]
+    shl cl, 1
+    shr dx, cl
+    mov al, [bx + RRCE_ARG]
+    mov bl, [es:RRST_SCEN + RRSN_PLAYER]
+    xor bh, bh
+    shl bx, 1                       ; BX -> the class's stock utilities
+    xor cx, cx                      ; CX = k
+.f:
+    cmp byte [rrshp_cutil + bx], 0  ; free: no stock, nothing fitted, takes it
+    jne .fn
+    push bx
+    mov bx, cx
+    cmp byte [es:RRST_RUN + RRRN_SHIP + RRSH_UTIL + bx], 0
+    pop bx
+    jne .fn
+    test dl, 1
+    jz .fn
+    push bx                         ; fitted: its hull and flares
+    mov bx, cx
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_UTIL + bx], al
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov al, [rrshp_uterm + bx]
+    xor ah, ah
+    add [es:RRST_RUN + RRRN_SHIP + RRSH_HULL], ax
+    jnc .h
+    mov word [es:RRST_RUN + RRRN_SHIP + RRSH_HULL], 0FFFFh
+.h:
+    mov al, [rrshp_uterm + bx + 1]
+    add [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], al
+    jnc .fl
+    mov byte [es:RRST_RUN + RRRN_SHIP + RRSH_FLARES], 255
+.fl:
+    pop bx
+    jmp short .n
+.fn:
+    shr dx, 1
+    inc bx
+    inc cx
+    cmp cx, 2
+    jb .f
+.n:
+    inc si
+    cmp si, 3
+    jb .k
     ret
 
 ; sh_rsmsg - RRSV_RUN's answer (CF, AX) -> SI -> its words: RUN SAVED, RUN
@@ -2663,178 +2779,11 @@ sh_oval:
 .x:
     ret
 
-; --- NEW RUN (REGULUS-SPEC 15.10, Wave H5): the title's pages ---------------
-; Enter on NEW RUN. FIVE STEPS on ONE row-table page (so a step changes only
-; the cells that differ, 15.8): the CROWN EXCHANGE (a stub), the SHIP (the
-; eight classes, Left and Right; a locked one says so with its price), the
-; PILOT (the pilots, and one honest placeholder card), the PERKS (a stub),
-; the GALAXY seed (rolled off the tick counter; typed 0-F only in DEBUG
-; mode, RRO_DEBUG, where it is not rolled). Enter goes on, Esc steps back
-; one, Esc on the first is the title. The words are the SHIPS topic's, out
-; of MODELS' topic window (19.11), copied at each step (sh_nrprep). The view
-; turns the chosen class with its plate, as the title's (15.9).
-SHN_STORE   equ 0
-SHN_SHIP    equ 1
-SHN_PILOT   equ 2
-SHN_PERKS   equ 3
-SHN_SEED    equ 4
+; --- NEW RUN (REGULUS-SPEC 15.10): rrshlnr.inc; the run, the words ----------
+SHN_SHIP    equ 1                   ; (a SHIPS topic kind - 1: 1 a class,
+SHN_PILOT   equ 2                   ; 2 a pilot)
 SHN_TMAX    equ 36                  ; a title's or sub's characters (rrtext.py)
 SHN_LMAX    equ 60                  ; a line's (the wide form's 58, and a NUL)
-sh_newrun:
-    cmp byte [sh_ent], 0
-    jne .on
-    mov byte [sh_ent], 1
-    call sh_note0
-    xor ax, ax
-    mov [sh_ngen], al
-    mov [sh_nrp], al
-    mov [sh_nmsg], ax
-    call sh_mload                   ; the slot's META: CROWNS, the unlocks,
-    mov al, [sh_meta + RRMS_LCLASS] ; the last run's class and pilot
-    cmp al, RRSHP_CLASSES
-    jae .c0
-    call sh_nlocked
-    jnc .c1
-.c0:
-    xor al, al
-.c1:
-    mov [sh_ncls], al
-    mov [sh_tcls], al
-    mov al, [sh_meta + RRMS_LBG]
-    cmp al, RRSHP_BGS
-    jb .p1
-    xor al, al
-.p1:
-    mov [sh_npil], al
-    mov es, [rr_ctx + RRC_SDS]      ; DEBUG mode (19.12, H-S11)
-    mov al, [es:RR_OPT_OFF + RRO_DEBUG]
-    mov [sh_ndbg], al
-    or al, al
-    jnz .sd                         ; (debug: the seed as it was, typed)
-    mov al, 'R'                     ; the seed ROLLED off the tick counter
-    mov bx, sh_rseed                ; (sh_hexkey's R)
-    call sh_hexkey
-.sd:
-    mov bx, RRK_SHIPS_WN            ; the text's width by the card's form
-    cmp word [G(RRG_SH)], 300
-    jb .w
-    mov bx, RRK_SHIPS_WW
-.w:
-    mov [sh_nrw], bl
-    call sh_nrprep
-    mov si, sh_pg_nr
-    call sh_popen
-    mov byte [sh_vredo], 1          ; (the plate waits for R3D, as the title's)
-    jmp .sc
-.on:
-    cmp byte [sh_vredo], 0          ; (15.9.1) the plate inside the view
-    je .k
-    inc byte [sh_vredo]
-    cmp byte [sh_vredo], 4
-    jb .k
-    mov byte [sh_vredo], 0
-    call sh_pdraw
-.k:
-    mov ax, [sh_key]
-    or ax, ax
-    jz .sc
-    cmp byte [sh_ngen], 0
-    jne .sc                         ; (GENERATING...: the run is on its way)
-    mov word [sh_nmsg], 0           ; a message goes with the next key
-    call sh_nkey
-    jc .x                           ; (the title, or the run)
-    call sh_pdraw                   ; the cells the key changed
-.sc:
-    mov bl, [sh_tcls]               ; the chosen class turning, the plate
-    xor bh, bh
-    mov al, [sh_cmdl + bx]
-    call sh_scene
-    jmp sh_tview
-.x:
-    ret
-
-; sh_nkey - AX = a key on the NEW RUN pages. CF=1 when they are left
-sh_nkey:
-    cmp al, K_ESC
-    jne .lr
-    cmp byte [sh_nrp], 0
-    jne .back
-    mov word [sh_ent], 0            ; the title, drawn whole
-    mov ax, [sh_now]
-    mov [sh_idle], ax
-    stc
-    ret
-.back:
-    dec byte [sh_nrp]
-    jmp sh_nrprep
-.lr:
-    mov dl, 1
-    cmp ah, S_RIGHT
-    je .lr2
-    mov dl, -1
-    cmp ah, S_LEFT
-    jne .en
-.lr2:
-    mov bl, RRSHP_CLASSES           ; the ship: the eight in turn
-    mov si, sh_ncls
-    cmp byte [sh_nrp], SHN_SHIP
-    je .cyc
-    mov bl, RRSHP_BGS + 1           ; the pilot: the pilots and the card
-    mov si, sh_npil                 ; that waits for more
-    cmp byte [sh_nrp], SHN_PILOT
-    jne .no
-.cyc:
-    mov al, [si]
-    add al, dl
-    jns .c1
-    mov al, bl
-    dec al
-.c1:
-    cmp al, bl
-    jb .c2
-    xor al, al
-.c2:
-    mov [si], al
-    mov al, [sh_ncls]
-    mov [sh_tcls], al
-    jmp sh_nrprep
-.en:
-    cmp al, K_ENTER
-    jne .hex
-    mov bl, [sh_nrp]
-    cmp bl, SHN_SEED
-    je sh_ngo
-    cmp bl, SHN_SHIP
-    jne .e1
-    mov al, [sh_ncls]
-    call sh_nlocked
-    jnc .on                         ; (unlocked: on)
-    cmp byte [sh_ndbg], 0
-    jne .on                         ; (debug mode takes it: RUNF_DEBUG)
-    mov word [sh_nmsg], sh_s_nlock  ; THE EXCHANGE UNLOCKS IT
-    clc
-    ret
-.e1:
-    cmp bl, SHN_PILOT
-    jne .on
-    cmp byte [sh_npil], RRSHP_BGS
-    jb .on
-    mov word [sh_nmsg], sh_s_nnop   ; NO PILOT HERE YET
-    clc
-    ret
-.on:
-    inc byte [sh_nrp]
-    jmp sh_nrprep
-.hex:
-    cmp byte [sh_nrp], SHN_SEED     ; the seed typed: debug mode only
-    jne .no
-    cmp byte [sh_ndbg], 0
-    je .no
-    mov bx, sh_rseed
-    call sh_hexkey
-.no:
-    clc
-    ret
 
 ; sh_ngo - THE RUN (18.17, H-S10): as SYS (18.10) with RRSNF_RUN and the
 ; class chosen; the pilot kept for NEW RUN's save (sh_flight) in STATE's
@@ -2848,6 +2797,14 @@ sh_ngo:
     mov [es:RRST_SCEN + RRSN_PLAYER], al
     mov al, [sh_npil]               ; (the pilot in STATE: a return door
     mov [es:RRST_NPIL], al          ; before the save INITs SHL - RR_ABI 78)
+    mov ax, [sh_npk + 1]            ; (15.10) and the perks picked: 3 bits
+    mov cl, 3                       ; each, the first lowest
+    shl ah, cl
+    or al, ah
+    xor ah, ah
+    shl ax, cl
+    or al, [sh_npk]
+    mov [es:RRST_NPICK], ax
     mov byte [sh_dkq], SH_DKWAIT    ; (and then docked)
     mov byte [sh_rnq], 1            ; the slot's save owed - made in the
     push es                         ; system's FIRST frame, the view held
@@ -2876,13 +2833,14 @@ sh_nlocked:
     pop bx
     ret
 
-; sh_nrprep - the step's entry of the SHIPS topic (kind = the step + 1: a
-; class's by sh_ncls, a pilot's by sh_npil) copied out of MODELS' topic
-; window into sh_nrt (the title), sh_nrs (the sub) and sh_nrl (its first
-; RRK_NRL lines in the card's form) - all empty when the window holds no
-; SHIPS (the store could not read it: the pages go without their words).
+; sh_nrprep - AH = a kind of the SHIPS topic (SHN_SHIP + 1: a class, SHN_PILOT
+; + 1: a pilot), AL = its id: the entry copied out of MODELS' topic window
+; into sh_nrt (the title), sh_nrs (the sub) and sh_nrl (its first RRK_NRL
+; lines in the NARROW form, rrnewrun's) - all empty when the window holds no
+; SHIPS (the store could not read it: the page goes without its words).
 ; CF=0. Clobbers everything but DS
 sh_nrprep:
+    push ax
     push ds
     pop es
     mov di, sh_nrt
@@ -2893,18 +2851,8 @@ sh_nrprep:
     mov al, RRK_SHIPS
     xor dl, dl
     RR_SVC RRSV_TOPIC               ; (a copy out of the store if need be)
-    jc .x
-    mov ah, [sh_nrp]                ; the kind and the id looked for
-    inc ah
-    xor al, al
-    cmp ah, SHN_SHIP + 1
-    jne .k1
-    mov al, [sh_ncls]
-.k1:
-    cmp ah, SHN_PILOT + 1
-    jne .k2
-    mov al, [sh_npil]
-.k2:
+    pop ax
+    jc .x0
     mov es, [rr_ctx + RRC_MODELS]
     mov si, RRK_WIN + RRK_HEAD
     mov cl, [es:RRK_WIN + 6]
@@ -2943,13 +2891,6 @@ sh_nrprep:
     jmp short .z
 .ze:
     inc si                          ; SI -> the narrow list
-    cmp word [G(RRG_SH)], 300
-    jb .form
-    mov al, [es:si]                 ; (Hercules: the wide list after it)
-    xor ah, ah
-    add si, ax
-    inc si
-.form:
     mov cl, [es:si]                 ; CL = its lines
     inc si
     xor ch, ch
@@ -2987,9 +2928,7 @@ sh_nrprep:
     dec cx
     jmp short .ln
 .pe:
-    cmp word [G(RRG_SH)], 300       ; past the paragraph's other list
-    jae .pw
-    mov al, [es:si]
+    mov al, [es:si]                 ; past the paragraph's wide list
     xor ah, ah
     add si, ax
     inc si
@@ -3018,183 +2957,6 @@ sh_ncpz:
 .e:
     mov byte [di], 0
     ret
-
-; sh_f_nrhd - the step's heading where the title's is, a crown each side
-sh_f_nrhd:
-    mov ax, TT_CROWN << 8 | SHA_OWN
-    call sh_lput1
-    mov ax, ' ' << 8
-    call sh_lput1
-    mov bl, [sh_nrp]
-    xor bh, bh
-    shl bx, 1
-    mov si, [sh_nhds + bx]
-    mov al, TS_VAL | SHA_RAMP
-    call sh_lstr
-    mov ax, ' ' << 8
-    call sh_lput1
-    mov ax, TT_CROWN << 8 | SHA_OWN
-    jmp sh_lput1
-
-; sh_f_nrrow - a card row SHR_I (0..3): the portrait's column (the pilot
-; page's: the pilot's tiles, or NO PILOT's frame for the card that waits;
-; blank elsewhere), a blank, then the line - row 0 the step's header, rows
-; 1..3 the entry's lines - padded to the form's width (sh_nrw)
-sh_f_nrrow:
-    mov bl, [bx + SHR_I]
-    xor bh, bh
-    push bx
-    mov si, [sh_lay]
-    mov cx, [si + L_TPC]
-    xor dx, dx
-.p:
-    mov ax, ' ' << 8
-    cmp byte [sh_nrp], SHN_PILOT
-    jne .pw
-    cmp byte [sh_npil], RRSHP_BGS
-    jae .q
-    mov al, cl                      ; the pilot's tile: 81h + row x cells
-    mul bl                          ; + cell (rrtitle's portrait: every
-    add al, dl                      ; pilot's own art slots in here)
-    add al, TT_PORT
-    mov ah, al
-    mov al, SHA_OWN
-    jmp short .pw
-.q:
-    call sh_nopil
-.pw:
-    call sh_lput1
-    inc dx
-    cmp dx, cx
-    jb .p
-    mov ax, ' ' << 8
-    call sh_lput1
-    pop bx
-    push di                         ; (the line's first cell: the pad)
-    or bl, bl
-    jnz .body
-    call sh_nhead
-    jmp short .pad
-.body:
-    dec bx
-    mov al, SHN_LMAX
-    mul bl
-    add ax, sh_nrl
-    xchg si, ax
-    mov al, TS_VAL
-    call sh_lstr
-.pad:
-    pop ax
-    mov cx, di
-    sub cx, ax                      ; CX = the line's cells so far
-    mov al, [sh_nrw]
-    xor ah, ah
-    sub ax, cx
-    jbe .x
-    xchg cx, ax
-    xor al, al
-    jmp sh_lsp
-.x:
-    ret
-
-; sh_nhead - the step's header line (row 0)
-sh_nhead:
-    mov bl, [sh_nrp]
-    cmp bl, SHN_STORE
-    jne .h1
-    mov ax, TG_COIN << 8 | TS_COIN | SHA_OWN    ; the coin and the CROWNS
-    call sh_lput1
-    mov ax, ' ' << 8
-    call sh_lput1
-    mov ax, [sh_meta + RRMS_PTS]
-    call sh_ndec
-    jmp short .sub
-.h1:
-    cmp bl, SHN_SEED
-    jne .h2
-    mov si, sh_nrt                  ; GALAXY 2A17
-    mov al, TS_LAB
-    call sh_lstr
-    mov ax, ' ' << 8
-    call sh_lput1
-    push di
-    mov di, sh_tbuf
-    mov dx, [sh_rseed]
-    call sh_hex4
-    pop di
-    mov si, sh_tbuf
-    mov cx, 4
-    mov al, TS_VAL
-    jmp sh_lstrn
-.h2:
-    mov si, sh_nrt                  ; the name...
-    mov al, TS_NAME
-    call sh_lstr
-    cmp bl, SHN_SHIP
-    jne .sub
-    mov al, [sh_ncls]
-    call sh_nlocked
-    jnc .sub
-    mov ax, ' ' << 8                ; ...or LOCKED  400 CROWNS
-    call sh_lput1
-    call sh_lput1
-    mov si, sh_s_nlk
-    mov al, TS_VAL
-    call sh_lstr
-    mov bl, [sh_ncls]
-    xor bh, bh
-    shl bx, 1
-    mov ax, [rrshp_unlock + bx]
-    call sh_ndec
-    mov si, sh_s_ncr
-    mov al, TS_LAB
-    jmp sh_lstr
-.sub:
-    cmp byte [sh_nrs], 0
-    je .x
-    mov ax, ' ' << 8
-    call sh_lput1
-    call sh_lput1
-    mov si, sh_nrs
-    mov al, TS_LAB
-    jmp sh_lstr
-.x:
-    ret
-
-; sh_ndec - AX in decimal, TS_VAL, onto the line at DI
-sh_ndec:
-    push di
-    push ds
-    pop es
-    mov di, sh_tbuf
-    call sh_dec
-    mov cx, di
-    sub cx, sh_tbuf
-    pop di
-    mov si, sh_tbuf
-    mov al, TS_VAL
-    jmp sh_lstrn
-
-; sh_f_nrfoot - the FOOT BAR: GENERATING..., a message (sh_nmsg), or the
-; step's keys
-sh_f_nrfoot:
-    mov si, sh_s_tgen
-    cmp byte [sh_ngen], 0
-    jne .go
-    mov si, [sh_nmsg]
-    or si, si
-    jnz .go
-    mov bl, [sh_nrp]
-    xor bh, bh
-    shl bx, 1
-    mov si, [sh_nfts + bx]
-    cmp byte [sh_nrp], SHN_SEED
-    jne .go
-    cmp byte [sh_ndbg], 0
-    je .go
-    mov si, sh_s_nf4d
-.go:
-    jmp sh_f_thint.go
 
 ; sh_dec - AX in decimal at ES:DI, no leading zero. Clobbers AX BX CX DX
 sh_dec:
@@ -4083,6 +3845,7 @@ sh_bar:
     ret
 
 %include "rrshlpg.inc"
+%include "rrshlnr.inc"             ; NEW RUN's pages (15.10)
 %define RD_REPONLY                  ; (rrderive.inc's rd_reprieve alone, and
 %include "rrdtab.inc"               ; the derivation's tables it reads)
 %include "rrderive.inc"
@@ -4133,6 +3896,11 @@ L_PX        equ 76                  ; ...its first cell
 L_FN        equ 78                  ; the FOOT BAR's cells (its band its paper)
 L_TPC       equ 80                  ; the portrait's cells
 L_TWC       equ 82                  ; the card's cells, side to side
+L_NY0       equ 84                  ; (15.10) NEW RUN's grid: row 0's y...
+L_NP        equ 86                  ; ...db the rows' pitch...
+L_NS        equ 88                  ; ...a cell's scale (Hercules: 2 across,
+L_NX        equ 90                  ; TALL 13)... the first cell...
+L_NHY       equ 92                  ; ...and the hub's heading's y
 sh_lcga:                            ; 320x200: below the view, rows 138..199
     dw 139, 0202h, 177, 192
     dw 139, 148, 166, 8, 2, 21, 11, 191, 0FFFFh ; (2 + 17 + 2 + 17 + 2 cells)
@@ -4143,6 +3911,7 @@ sh_lcga:                            ; 320x200: below the view, rows 138..199
     dw 158, 8                       ; (four rows 158..189, the hint 191)
     dw 1, 157, 190, (SH_TALL + 1) << 8 | 1, 0101h ; (15.9: the card 157..190,
     dw 9, 18, 8, 4, 40, 3, 20       ; the title 139..154 - two blank rows
+    dw 0, 8, 0101h, 0, 0            ; (15.10: the grid 8 x 8 from 0, 0)
                                     ; either side - the plate at the view's
                                     ; top left, a blank row, the foot bar
                                     ; 192..199)
@@ -4156,6 +3925,7 @@ sh_lherc:                           ; 720x348: rows 226..347
     dw 273, 11                      ; (four TALL rows 273..316, the foot 320)
     dw 24, 272, 317, (SH_TALL + 1) << 8 | 1, (SH_TALL + 11) << 8 | 1
     dw 20, 30, 8, 17, 64, 6, 23
+    dw 8, 13, (SH_TALL + 13) << 8 | 2, 5, 8 ; (15.10: 16 x 13 from 40, 8)
 
 ; THE PAGES (rrshlpg.inc, REGULUS-SPEC 15.8): dw the selection's byte, then
 ; a row each - y, pitch, its multiple, kind, attribute, scale, first cell,
@@ -4200,41 +3970,19 @@ sh_pg_setup:
     SHROW L_B0,  L_BP, 1, SHK_FN, C_TEXT, SH_NO, L_BX0, 1, sh_f_bars
     SHROW L_B0,  L_BP, 2, SHK_FN, C_TEXT, SH_NO, L_BX0, 2, sh_f_bars
     SHEND
-sh_pg_nr:                           ; NEW RUN's five steps (15.10): Layout A
-    SHPAGE sh_nosel, SHPF_MAP       ; with the step's heading, four card rows
-    SHROW L_TY,  SH_NO, 0, SHK_FN, 0, L_THS, SH_NO, 0, sh_f_nrhd
+sh_pg_nr:                           ; NEW RUN's pages (15.10): the whole
+    SHPAGE sh_nosel, SHPF_MAP | SHPF_FULL   ; screen, a row a grid row
 %assign shi 0
-%rep 4
-    SHROW L_T0,  L_TP, shi, SHK_FN, 0, L_TTS, L_TCX, shi, sh_f_nrrow
+%rep NR_ROWS
+    SHROW L_NY0, L_NP, shi, SHK_FN | SHK_GRID, 0, L_NS, L_NX, shi, sh_f_ngrid
  %assign shi shi + 1
 %endrep
-    SHROW L_HY,  SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_nrfoot
-    SHROW L_PNY, SH_NO, 0, SHK_FN, 0, SH_NO, L_PX, 0, sh_f_pname  ; (the plate)
-%assign shi 0
-%rep SHT_NBAR
-    SHROW L_PB0, L_PBP, shi, SHK_FN, 0, SH_NO, L_PX, shi, sh_f_pbar
- %assign shi shi + 1
-%endrep
+    SHROW L_NHY, SH_NO, 0, SHK_FN, 0, L_THS, SH_NO, 0, sh_f_nhead
+    SHROW L_HY,  SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_nfoot
     SHEND
 %if RRK_NRL != 3
- %error "sh_pg_nr: three body rows (rrtext.py NR_LINES)"
+ %error "sh_pg_nr: a ship's three lines (rrtext.py NR_LINES)"
 %endif
-sh_nhds:    dw sh_s_nh0, sh_s_nh1, sh_s_nh2, sh_s_nh3, sh_s_nh4
-sh_nfts:    dw sh_s_nf0, sh_s_nf1, sh_s_nf2, sh_s_nf0, sh_s_nf4
-sh_s_nh0:   db 'THE EXCHANGE', 0    ; the steps' headings (centred: a shorter
-sh_s_nh1:   db 'YOUR SHIP', 0       ; one blacks the ends the longer left,
-sh_s_nh2:   db 'YOUR PILOT', 0      ; sh_line's .ends)
-sh_s_nh3:   db 'PERKS', 0
-sh_s_nh4:   db 'THE GALAXY', 0
-sh_s_nf0:   db '|ENTER| ON  |ESC| BACK', 0
-sh_s_nf1:   db '|< >| SHIP  |ENTER| TAKE  |ESC| BACK', 0
-sh_s_nf2:   db '|< >| PILOT  |ENTER| TAKE  |ESC| BACK', 0
-sh_s_nf4:   db '|ENTER| LAUNCH  |ESC| BACK', 0
-sh_s_nf4d:  db '|0-F| SEED  |ENTER| LAUNCH  |ESC| BACK', 0
-sh_s_nlock: db 'THE EXCHANGE UNLOCKS IT', 0
-sh_s_nnop:  db 'NO PILOT HERE YET', 0
-sh_s_nlk:   db 'LOCKED ', 0
-sh_s_ncr:   db ' CROWNS', 0
 sh_pg_res:                          ; a fight's RESULT
     SHPAGE sh_nosel
     SHROW L_RY,  SH_NO, 0, SHK_FN, 0,      L_RHS, SH_NO, 0, sh_f_rhead
@@ -4377,6 +4125,8 @@ sh_zero:    times SH_BUFN db 0
     RRSHP_RSV                       ; ...and their stock reserves (RR_ABI 53)
     RRSHP_NEWRUN                    ; ...the unlocks' prices, a pilot's credits
                                     ; and cargo by class (RR_ABI 56, 15.10)
+    RRSHP_CATALOGUE                 ; the store's catalogue, the pilots (15.10)
+    RRNEWRUN_DATA                   ; GENERATED (rrnewrun.py): their words
     RRTITLE_DATA                    ; GENERATED (rrtitle.py, 15.9): the title's
                                     ; colour maps, ramps, glyphs, tiles, the
                                     ; classes' bars, roles and models, its planet
@@ -4475,11 +4225,35 @@ SV sh_clk, 2                        ; the tick counter at SHL's last frame
 SV sh_rres, 1                       ; a fight's RESULT: its result 0..4
 SV sh_tgen, 1                       ; the title's hint: GENERATING...
 SV sh_ngen, 1                       ; NEW RUN's foot bar: GENERATING...
-SV sh_nrp, 1                        ; NEW RUN's step (SHN_*, 15.10)
+SV sh_nst, 0                        ; NEW RUN's pages (15.10, rrshlnr.inc)
+SV sh_npg, 1                        ; ...the page (NP_*)
+SV sh_ncur, 1                       ; ...its cursor
+SV sh_nhc, 1                        ; ...the hub's (0..4, rrnewrun HUB_MOVE)
+SV sh_nseq, 1                       ; ...1 on the first walk
+SV sh_nask, 1                       ; ...1: the buy question asked
+SV sh_npk, 4                        ; ...the perks picked (number + 1), 0 ends
+SV sh_ndirty, 1                     ; ...1: a purchase since the pages opened
+SV sh_nopen, 1                      ; ...1: the page opens at the next show
+SV sh_nfresh, 1                     ; ...1: R3D's window afresh (nr_scene)
+SH_NSTN     equ 12                  ; (sh_newrun clears those)
+SV sh_nsub, 1                       ; ...the window R3D was last given
+SV sh_nnavx, 1                      ; ...1: the title's next packet ends it
+SV sh_nent, 1                       ; ...the entry under the cursor
+SV sh_nrr, 1                        ; ...nr_row's row, entry, state
+SV sh_nre, 1
+SV sh_nrs2, 1
+SV sh_nst2, 1
+SV sh_nbe, 1                        ; ...nr_box's edge
+SV sh_nsc, 2                        ; ...a list row's state cells
+SV sh_nl2, 2                        ; ...and its second line
+SV sh_nmb, 44                       ; ...a message's words
+SV sh_nwhy, 44                      ; ...START RUN's reason
+SV sh_nfb, 56                       ; ...the foot bar's
+SV sh_grid, NR_ROWS * NR_ROWB       ; ...THE GRID: a row's characters, then
+                                    ; their attributes
 SV sh_ncls, 1                       ; ...the class chosen
 SV sh_npil, 1                       ; ...the pilot (RRSHP_BGS: the empty card)
 SV sh_ndbg, 1                       ; ...debug mode as the pages opened
-SV sh_nrw, 1                        ; ...the card's text width (the form's)
 SV sh_nrn, 1                        ; ...lines copied (sh_nrprep)
 SV sh_nmsg, 2                       ; ...a message on the foot bar, or 0
 SV sh_nrt, SHN_TMAX + 1             ; ...the entry's title,
@@ -4487,6 +4261,7 @@ SV sh_nrs, SHN_TMAX + 1             ; its sub (sh_nrt + SHN_TMAX + 1)
 SV sh_nrl, SHN_LMAX * RRK_NRL       ; and its lines (sh_nrprep clears all three)
 ; THE PAGES (rrshlpg.inc, 15.8)
 SV sh_page, 2                       ; the page on the card...
+SV sh_pk, 1                         ; ...sh_pplace's row's kind
 SV sh_psel, 2                       ; ...its selection's byte
 SV sh_pend, 2                       ; ...its last row's cache + 1
 SV sh_by, 2                         ; sh_band's scanline...
@@ -4541,6 +4316,7 @@ SV sh_mlat, 1                       ; A RUN OF SEVERAL COLOURS (15.9.7): the
 SV sh_mcur, 8                       ; last attribute and its colours...
 SV sh_mnr, 1                        ; ...the glyph rows it shows...
 SV sh_mrmx, 1                       ; ...its most cells (by card: sh_pmap)...
+SV sh_mrmr, 1                       ; ...and at the row's scale (15.10)
 SV sh_mdi, 2                        ; ...the cell's first byte in sh_mo...
 SV sh_mn, 2                         ; ...the cells left
 SV sh_mo, 8 * SH_MOS                ; ...its card bytes, a glyph row each SH_MOS;

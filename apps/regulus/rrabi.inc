@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 92          ; the spine refuses a module built with another
+RR_ABI          equ 93          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -304,6 +304,10 @@ RR_ABI          equ 92          ; the spine refuses a module built with another
                                 ; block's talk flags RRRN_TFLAGS, the STORY
                                 ; topic's NODE entries; the link's RRSL_TALK
                                 ; and EVT_TALK (RR_SIMVER 38)
+                                ; 93 (built as 89, then 92): NEW RUN'S PAGES (REGULUS-SPEC 15.10;
+                                ; built as 89 on its branch): RRRQ_META,
+                                ; REGULUS.SAV v6 (store, perk slots,
+                                ; run_perks), RRST_NPICK, SHPF_FULL pages
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1342,6 +1346,13 @@ RRRQ_NEW        equ 5           ;   ES:DI -> the new pilot's META: as END
                                 ;   (the slot's first LIVE write)
 RRRQ_ABANDON    equ 6           ;   ES:DI -> META: as END, state ABANDONED,
                                 ;   the record's node name kept
+RRRQ_META       equ 7           ;   (RR_ABI 92, 15.10) ES:DI -> the slot's
+                                ;   META: copied into its record (one the
+                                ;   fence kept: else CF=1), the record's sum
+                                ;   made again; DL bit 0: written (else in
+                                ;   memory only - NEW RUN's first save, or
+                                ;   the pages' Esc, writes it). The record's
+                                ;   run is untouched
 RRCUE_NODEST    equ 1           ; RRSV_SNDCUE's cues: NAV's REFUSALS by their
 RRCUE_JAMMED    equ 2           ;   own number (rrnav.py RF_*, 17.6) - NO
 RRCUE_CHARGING  equ 3           ;   DESTINATION, DRIVE JAMMED, DRIVE CHARGING,
@@ -1529,7 +1540,9 @@ RRSS_FILE       equ RRSS_N * 512    ; REGULUS.SAV, exactly
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 5           ;   (4: RR_ABI 53, the ship record v4; 5: RR_ABI 88, the ARMOURY's rounds; older are never read)
+RRRS_V          equ 6           ;   (6: RR_ABI 92, NEW RUN's store: META's perk slots 1 at birth, the
+                                ;   jump tank level and upgrades in store[0..1], run_perks)
+                                ;   (4: RR_ABI 53, the ship record v4; 5: RR_ABI 88, the ARMOURY's rounds; older are never read)
 RRRS_SLOT       equ 5           ; db its slot, 1..9 (its place in the file)
 RRRS_STATE      equ 6           ; db RRS_*
 RRS_LIVE        equ 1           ;   a run to continue
@@ -1726,6 +1739,20 @@ RRTE_NONE       equ 0           ; RRTB_OUT: ended with no outcome (END, Esc)
 RRTE_DOCK       equ 1
 RRTE_FIGHT      equ 2
 RRTE_LEAVE      equ 3
+RRST_NPICK      equ 1054        ; dw NEW RUN's PERKS picked (RR_ABI 92,
+                                ;   15.10): three of 3 bits, the first lowest
+                                ;   (a perk's number + 1, 0 none) - SHL writes
+                                ;   it at START RUN, the first save reads it
+                                ;   (sh_nrun3), across a return door as
+                                ;   RRST_NPIL is
+%if RRST_NPICK < RRST_NPIL + 1 || RRST_NPICK + 2 > 1056
+ %error "rrabi: RRST_NPICK overlaps"
+%endif
+%ifdef RRST_TALK
+ %if RRST_TALK + 8 > RRST_NPICK && RRST_TALK < RRST_NPICK + 2
+  %error "rrabi: RRST_NPICK overlaps RRST_TALK"
+ %endif
+%endif
 RRST_SETUPS     equ 1042        ; dw flights SET UP since INIT (fl_setup, any
                                 ;   kind: RR_ABI 43) - NAV's segment epoch
                                 ;   (RRLN_SETUPS); RRST_FIGHTS was it before
@@ -1821,7 +1848,10 @@ RRRN_CREDITS    equ 66          ; dd the run's bank (at most 9,999,999)
 RRRN_BG         equ 70          ; db the background
 RRRN_INTRO      equ 71          ; db 0 done, 1 the tutorial due, 2 the story
 RRRN_HOLD       equ 72          ; 64: 32 cells x (db item, db count)
-RRRN_PERKS      equ 136         ; 4 (reserved, 0)
+RRRN_PERKS      equ 136         ; 4 (RR_ABI 92, 15.10): the PERKS picked
+                                ;   (3, a perk's number + 1, 0 none), then
+                                ;   the JUMP TANK's CROWNS level (0..4:
+                                ;   RR_JTANK)
 RRRN_LOOT       equ 140         ; 64: 16 x (db node, item, count, flags)
 RRRN_STNS       equ 204         ; 24: THE STATIONS' RUN RECORDS (RR_ABI 83,
                                 ; REGULUS-SPEC 19.18.10; rrstnrec.inc): 12 x
@@ -2042,6 +2072,58 @@ RR_MOD_BSS equ (%1)
     RR_SVC RRSV_SNDPOLL
     pop ax
 %%no:
+%endmacro
+
+; RR_JTANK - (REGULUS-SPEC 15.10, rrship.jtank_of) AL = a class's jump tank:
+; + 10 a CROWNS level, the level the byte %1 (the run's run_perks[3]; at most
+; 4, a hostile byte fenced), at most 255. Clobbers DX
+%macro RR_JTANK 1
+    mov dl, %1
+    cmp dl, 4
+    jbe %%l
+    mov dl, 4
+%%l:
+    mov dh, dl
+    shl dl, 1
+    shl dl, 1
+    add dl, dh
+    shl dl, 1
+    add al, dl
+    jnc %%x
+    mov al, 255
+%%x:
+%endmacro
+
+; RR_JROW - (15.10) STN's class row: SI -> its row of stn_classes ->
+; SI -> a copy of it whose STNC_JTANK is the run's (RR_JTANK) - the row
+; kept in the code (one row, made at every station's open: the table itself
+; is never written, so a station opened twice adds the level once).
+; Keeps all but SI and the flags
+%macro RR_JROW 0
+    jmp short %%go               ; STKBALANCE-OK: over the row's room, nothing pushed
+%%row: times 48 db 0            ; (STNC_SIZE: forward, so the room fixed)
+%%go:
+    push ax
+    push cx
+    push dx
+    push di
+    push es
+    push ds
+    pop es
+    mov di, %%row
+    mov cx, STNC_SIZE * (1 / (STNC_SIZE <= 48)) ; (a longer row: an error)
+    cld
+    rep movsb
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [%%row + STNC_JTANK]
+    RR_JTANK [es:RRST_RUN + RRRN_PERKS + 3]
+    mov [%%row + STNC_JTANK], al
+    mov si, %%row
+    pop es
+    pop di
+    pop dx
+    pop cx
+    pop ax
 %endmacro
 
 %endif
