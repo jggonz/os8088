@@ -4886,7 +4886,8 @@ STN and NAV, the salvage wave, the map). No tick reads them.
 
 **Keys** (for now, plan 10.5; the key rework is coming): SHL's U and V set
 the link's **`RRSL_UTIL`** (bit 0, bit 1; `RRSL_SIZE` 24), which FLT's link
-takes at the end of a tick (`fl_ulink`); B is the spine's `rr_keys` row for
+takes at the end of a tick (`fl_ulink`) - *then `RRSL_TALK` (24, `RRSL_SIZE`
+25, 20.8: a conversation's outcome, FLT's `fl_tlink`)*; B is the spine's `rr_keys` row for
 `RRIN_BURN` (rrtext names it). The HUD's lamps (`RRSX_UTIL`: `MNT`, `JAM`,
 `BRN`, `THS`, `RPV`) and the NOTEs (`MANTLE UP`, `JAMMER ON`, `THEY TURN TO
 FIGHT`, ...) are A4's (`RR_ABI` 79, 13.3.4).
@@ -10729,6 +10730,8 @@ INIT reads nothing it already has: the record at `RRST_SYS` is valid (its
 
 *Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* events 5 `EVT_ROUTE`, 6 `EVT_PSTAT`, 7 `EVT_LAUNCH`, 8 `EVT_POD`, 9 `EVT_PICK` (19.8).
 
+*Amended by 20.8 (`RR_SIMVER` 38):* event 13 `EVT_TALK` (1 byte: 1 ENGAGE, 2 LEAVE) - a conversation's outcome that moves the simulation, through the link's `RRSL_TALK` and FLT's ring (20.9).
+
 Nothing old is kept: the demo recording and the tests' are regenerated.
 
 Built in Wave N2: `rrsim.record`, `parse_rrc` and `play` are the format
@@ -16534,6 +16537,12 @@ next key.
 Operands: `v` an amount (dw; 0FFFFh = V0, 0FFFEh = V1, written `$0`, `$1`),
 `f` a talk flag (0..15), `s` a service mask (`RRSS_*`), `b` a byte.
 
+**An op's bytes** are its code (1) and its operands: `v` 2, `f`, `s`, `b`,
+`n`, `item`, `id`, `percent`, `node`, `thing`, `faction`, `delta` 1 each -
+so `ifcr $0` is 3 bytes, `ifcargo` 1, `set 3` 2, `takeitem 5 2` 3. A
+choice's op list ends with db 0. The CONDITIONS are 01h-1Fh and the
+ACTIONS 20h-; the guest tells them apart by that one compare.
+
 | op | code | operands | does | the guest |
 |---|---|---|---|---|
 | `ifcr` | 01h | v | credits >= v | built |
@@ -16545,7 +16554,7 @@ Operands: `v` an amount (dw; 0FFFFh = V0, 0FFFEh = V1, written `$0`, `$1`),
 | `iffuel` | 08h | n | n lanes of jump fuel | RESERVED (the fuel wave) |
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
 | `takecr` / `givecr` | 20h / 21h | v | credits - v (floor 0) / + v (to 9,999,999) | built |
-| `takecargo` | 22h | - | the hold emptied (to the speaker) | built |
+| `takecargo` | 22h | - | the hold emptied (to the speaker); an INSTANCE in it (240 + n) frees its ARMOURY entry, its upgrades and ROUNDS going with it (19.18.11: STN's `st_afrm`, `rrship.hold_surrender`) | built |
 | `set` / `clear` | 23h / 24h | f | a talk flag | built |
 | `greet` | 25h | - | the station has greeted you (`RRFS_GREET`) | built |
 | `dock` | 26h | - | GREET, then the STATION screen: ENDS | built |
@@ -16692,6 +16701,24 @@ engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
 5. A new OP: a row in `rrtalk.OPS` (reserved until the guest has it), its
    `cond`/`act`, its code in `rrtalk.inc`, and if it moves the simulation
    an `EVT_TALK` value (20.9).
+6. **What the reserved ops are FOR** (their codes are taken now so that no
+   talk written today has to be recompiled when they land):
+   - **traders and the stranded ship** (REGULUS-PLAN row 22): `ifitem`,
+     `ifroom`, `takeitem`, `giveitem` (an item through `rrship`'s hold and
+     armoury accessors - a weapon is an INSTANCE with its rounds, 19.18.11,
+     never a bare cell write), `iffuel`, `takefuel`, `givefuel` (the
+     distress ship that buys fuel and does not move until it has);
+   - **missions**: `mission`, `mstep`, `note`, `spawn` (a pod to collect),
+     `ifplace`, `setplace` (a station's own once-only bit, `RRFS_SPARE`);
+   - **factions** (Phase 4b): `rep` (a standing moved by a delta);
+   - **repairs and chance**: `repair`, `branch` (the RECORDED stream's
+     draw, an event - 20.9).
+   A talk can name a reserved op in a file the build does not ship (a
+   draft): `--check` refuses it only in a shipped one.
+7. **Hails yield the message line.** A talk runs in mode HOLD - paused,
+   so no missile flies while one is open; the viewfinder's hail that
+   ANNOUNCES it in flight is SCR's (17.12) and a missile warning owns the
+   message line over it while one is true (the tracers wave's rule).
 
 ### 20.11 As built: the engine and the backstory (`RR_ABI` 90, built as 85)
 
