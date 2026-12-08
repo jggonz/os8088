@@ -109,7 +109,7 @@ nv_lylo:                        ; 320 x 200: CGA and mode 0Dh
     dw 6, 24, 12, 72, 10
     dw NV_CRX_LO, NV_CRY_LO, NV_CRW_LO, NV_CRH_LO
     dw NV_MSGX_LO, NV_MSGY_LO, 4, 24        ; (the message slot: rrship.msg_slot)
-    dw 208, 176, 26, 391, 309               ; (the list 14 cells: 21.5's letter)
+    dw 224, 176, 28, 421, 333               ; (the list 12 cells: 17.12.1)
 %if nv_lylo - nv_lyh != LY_MKY + 2
  %error "nv_lyh: a word per LY_* offset"
 %endif
@@ -135,6 +135,7 @@ nv_s_mfoot: db 'ARROWS:SELECT  J,ENTER:ENGAGE  M:BACK', 0
 nv_s_rng:   db 'RNG ', 0
 nv_s_mnone: db 'NO SCAN RETURN', 0
 nv_s_mjam:  db 'SCAN JAMMED: PULSAR', 0      ; (21.10, the short scan's: the refusal's words)
+nv_s_held:  db 'HELD BY', 0                  ; (21.5, the short scan's: who holds the place)
 nv_s_jmp:   db 'JMP ', 0
 nv_s_risk:  db 'RISK ', 0
 nv_s_low:   db 'LOW', 0

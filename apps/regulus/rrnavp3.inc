@@ -556,9 +556,8 @@ nv_mover:
 ; nv_mrow - AL = a POI: its line of the list (17.12.1: '+' here; a STATION
 ; '-' before its name - it belongs to the planet above it; a gate's '>' is
 ; its name's; THE CHOICE the whole row inverse, SINK on SPAP: legible on a
-; 1bpp adapter, and no '>' to read as a gate's; cell 13 the letter of the
-; faction holding the place, 21.5, a blank after the cost, the list 14
-; cells wide on every card)
+; 1bpp adapter, and no '>' to read as a gate's; who holds the place is the
+; short scan's HELD BY line, 21.5, not a letter here)
 nv_mrow:
     mov [nv_mrw], al
     call nv_gcoff
@@ -596,16 +595,6 @@ nv_mrow:
     mov si, nv_nbuf
     mov cx, 12
     call nv_gstr
-    mov es, [rr_ctx + RRC_STATE]    ; (21.5) cell 12: the faction holding the
-    mov bl, [nv_mrw]                ; place - POI byte 10, a station's owner,
-    mov bh, 0                       ; anything else its AREA's - as a letter
-    mov cl, 4                       ; (rrnav.map_row_fac)
-    shl bx, cl
-    mov bl, [es:SYP + bx + 10]
-    and bx, 7
-    mov al, [nv_finit + bx]         ; (past a station's '-' and its name,
-    mov cx, 13                      ; 2-9, the run's cost, 10-11, a blank)
-    call nv_gput
     mov byte [nv_link2], NVC_LAB
 .c:
     mov es, [rr_ctx + RRC_STATE]    ; (F1, 17.12.1) A RUN'S: the place's
@@ -647,7 +636,7 @@ nv_mrow:
 .e:
     mov al, [nv_mrw]
     cmp al, [nv_mcho]           ; THE CHOICE: inverse, the row put once -
-    jne .e2                     ; on the WARNING's paper when the tank is
+    jne .e1                     ; on the WARNING's paper when the tank is
     mov ah, NVC_SPAP            ; short of it (the warning wins: 17.12.1)
     cmp byte [nv_link2], NVC_HOT
     jne .e0
@@ -655,13 +644,6 @@ nv_mrow:
 .e0:
     mov [nv_lpap], ah
     mov byte [nv_link2], NVC_SINK
-    jmp short .e1
-.e2:
-    cmp byte [nv_link2], NVC_HOT    ; A SHORT ROW: the warning's ink up to the
-    jne .e1                         ; letter, the letter the label's (21.5)
-    mov byte [nv_link1], NVC_HOT
-    mov byte [nv_link2], NVC_LAB
-    mov word [nv_lsplit], 13
 .e1:
     xor ah, ah
     mul byte [nv_mpt]
@@ -788,6 +770,7 @@ nv_mscan:
     mov si, nv_nbuf
     mov al, NVC_VAL
     call .ln
+    call nv_mheld               ; (21.5) WHO HOLDS IT, in words
     call nv_jammed              ; (21.10) A PULSAR'S SYSTEM: no scan -
     jnz .scan                   ; SCANS JAMMED: PULSAR, the rest paper
     mov si, nv_s_mjam
@@ -800,6 +783,7 @@ nv_mscan:
     jc .none
     add si, 2                   ; (past pic, picid: the title)
     call nv_fat
+    mov word [nv_fseen], 1 << RRT_F_FACTION ; (HELD BY said it: no FACTION)
     mov byte [nv_fstop], 1      ; (the fields alone: the short scan)
     xor ax, ax
     mov [nv_fsel], ax           ; (every key - FACTION too: HOOK, the
@@ -839,6 +823,7 @@ nv_mscan:
     mov cx, 30
     mov dx, 1
     call nv_gstr
+.lp:                            ; (the mask built: put, the next line)
     mov si, [nv_ly]
     mov ax, [si + LY_MAPL]
     mov bx, [nv_msy]
@@ -856,6 +841,50 @@ nv_mscan:
     shr cx, 1
     mov si, [nv_ly]
     sub cx, [si + LY_MAPL]
+    ret
+
+; nv_mheld - (21.5) the short scan's HELD BY line, under the name: the
+; faction holding the choice - POI byte 10, a station's owner, anything else
+; its AREA's - in words, a field's shape (the label's ink to LY_LW, the
+; name the value's); NOBODY no line. The entry's own FACTION field is not
+; shown after it (nv_mscan: nv_fseen)
+nv_mheld:
+    cmp word [nv_bn], 0
+    je .x
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [nv_mcho]
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    mov al, [es:SYP + bx + 10]
+    or al, al
+    jz .x
+    cmp al, NV_NFAC
+    jae .x
+    push ax
+    call nv_mscan.lw
+    call nv_lset
+    push ds
+    pop es
+    mov si, nv_s_held
+    mov cx, 8
+    mov dx, 1
+    call nv_gstr
+    mov si, [nv_ly]
+    mov dx, [si + LY_LW]        ; (the value's cell; the split in bytes)
+    mov ax, dx
+    cmp byte [nv_lfont], 0
+    je .l8
+    shr ax, 1
+.l8:
+    mov [nv_lsplit], ax
+    pop ax
+    mov si, nv_fname
+    call nv_snthe
+    mov cx, 12
+    call nv_gstr
+    jmp nv_mscan.lp
+.x:
     ret
 
 ; nv_mcost - BL = a POI (DS = ours): AL = the subspace cost of a jump to it

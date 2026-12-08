@@ -12648,37 +12648,33 @@ reads SCENE's `RRSP_TEXT` everywhere else). A POI with no entry shows
 works in a system with a pulsar; built, 21.10): `nv_mscan` asks
 `nv_jammed` after the name and, jammed, puts one line, `SCAN JAMMED:
 PULSAR` (the refusal's words, `NVC_HOT`), in place of the fields, the rest
-paper. **A POI's own faction** (21.5: POI byte 10, its AREA's for a
-non-station) comes through as the entry's `FACTION` field with no code of
-its own.
+paper. **WHO HOLDS THE PLACE, in words** (21.5; the owner, 2026-12-08):
+under the name, before the jam's line or the fields, `nv_mheld` puts
+`HELD BY` and the faction's name - POI byte 10, a station's owner,
+anything else its AREA's, so a planet, a belt or a gate in THE ORG's
+area reads `HELD BY THE ORG` as its station does - in a field's shape
+(the label's ink to `LY_LW`, the name the value's, one `nv_tline` of two
+puts); NOBODY, no line. `HELD BY` rather than `FACTION`: the line says
+what the faction is to the place. The entry's own `FACTION` field (a
+station's, 18.9) is then not shown again: `nv_mscan` marks the key seen
+(`nv_fseen`) when the flow starts. Who holds the SYSTEM is the galaxy
+map's line 0 (21.11); the system map's title is left to the galaxy-map
+work, which owns that line.
 
-**The list's faction letter** (`GENVER` 6, 21.5): cell 13 of each list row -
-after a station's `-` (cell 1), the name (cells 2-9), the run's
-subspace cost (10-11) and a blank - is the
-letter of the faction holding the place, POI byte 10 through
-`rrnav.FACTION_LETTERS` (` MGSFOK`: MERIDIAN, GORSE CO, SCALLYWAGS, THE
-FEDS, THE ORG, THE KLANG; NOBODY a space; `nv_finit`, `rrnav.map_row_fac`).
-One glyph in the row's own line mask, so the row is still one put - no
-primitive more, and a letter reads the same on a 1bpp adapter as on VGA.
-**The letter is CELL 13, after a blank, and the row fourteen cells on
-every card** (2026-12-08): the 320-wide layout's list began at byte 28,
-twelve cells, so the letter lay past the row's mask and drew a scanline
-lower at the row's cell 0 (`MTAVELON`, the HERE `+` hidden); and on
-Hercules, beside the cost, `4` and THE ORG's `O` read `40`. Now cell 12 is
-always blank, the plot is 208 pixels wide (`LY_MAPW`, was 224), the list
-at byte 26 (`LY_MAPL`, 14 cells), the scale `LY_MKX`/`LY_MKY` 391/309
-(was 421/333, the same fraction of the narrower plot both ways).
-Hercules' list is 29 cells and unchanged. The letter is in the LABEL ink
-(`NVC_LAB`, rule B): a row in the warning's ink (short of fuel, F1) is
-put in two, the warning's up to cell 13 (`nv_lsplit`) and the letter the
-label's; the choice's inverse row stays one colour. The letters have no
-legend on the map: the galaxy map's line 0 names the system's factions
-(21.11) and a station's short scan its `FACTION` (17.12.1.1).
-`t_regulus_galmap` holds cell 12 equal to `map_row_fac` over three
-galaxies' systems (red arm: every row the primary's), on BOTH layouts at
-their real widths, 320 and 720, cell 12 blank and no glyph of a row past
-the row's cells (red arm: the 320 list at byte 27, thirteen cells; the
-letter at cell 12 fails it too).
+**The list's faction letter: built and withdrawn (2026-12-08).** `GENVER`
+6 put the holder's letter in each list row (` MGSFOK`; at cell 9, then
+cell 13 after a blank with the 320-wide plot narrowed to 208 pixels to
+make the room). The owner, looking at it: "S/F/O etc in the system view
+is too busy to read, and I have no clue what it is trying to tell me."
+It is gone on every card: a row is HERE's `+`, a station's `-`, the
+name (cells 2-9) and a run's cost (10-11), the 320-wide list twelve
+cells again at byte 28 and the plot 224 pixels (`LY_MAPW`, `LY_MAPL`
+28, the scale 421/333), Hercules' 29 cells unchanged; a short row is one
+ink again. `t_regulus_galmap` holds, on both layouts at their real
+widths, that no row puts a glyph past cell 11 or past the row (red arm:
+the 320 list at byte 31, nine cells), and that `nv_mheld` puts
+`rrnav.map_held` over three galaxies' POIs - at least four holders seen
+(red arm: every POI the system's primary).
 
 **Drawn once a change** (15.8): on the map's open and on each Up/Down,
 after the info - every line of the block to the foot put once over what it
@@ -20974,10 +20970,8 @@ still unwinnable for a WREN by construction; the fix that lets fuel be
 rare again is a GUARANTEE rather than odds - the generator marks a DEPOT
 on the shortest route every three lanes whose first station always
 stocks (a node bit, `fu_stock`'s and `st_srec`'s first-station rule, the
-scan's 100%). The 320-wide list has no room for the letter (the short
-scan's `FACTION` and the hail carry it there) and nothing anywhere
-explains `M G S F O K` - a legend on the map's foot, or the letter only
-where a SECONDARY holds the place. HERE's and VISITED's galaxy lines show
+scan's 100%). (The list's letter is withdrawn - 17.12.1.1: the short
+scan's `HELD BY` line names the holder in words.) HERE's and VISITED's galaxy lines show
 the forecast (`PULSAR 3%` in a pulsar's system, `STATIONS 2-3` where two
 are known); and the scan's `FUEL n%` sits a line above `JUMP FUEL c/h`
 with another meaning (`FUEL SOLD` would part them). On Hercules MartyPC's

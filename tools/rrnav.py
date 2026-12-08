@@ -1467,7 +1467,7 @@ def system_map(sy, adapter, at=None, sel=None):
     col = MAP_COL[adapter]
     k = 1 if adapter == 'cga' else 2
     tk = 1 if adapter == 'cga' else 2
-    mw, mh = sw - (112 if adapter == 'cga' else 240), sh - 14 * k   # (LY_MAPW 208 / 480)
+    mw, mh = sw - (96 if adapter == 'cga' else 240), sh - 14 * k    # (LY_MAPW 224 / 480)
     cx, cy = mw // 2, 8 * k + mh // 2
     sc_x = (mw // 2 - 6) / 16500.0
     sc_y = (mh // 2 - 4) / 16500.0
@@ -1537,10 +1537,8 @@ def system_map(sy, adapter, at=None, sel=None):
             cv.line(x, y - 4 * k, x, y - 2 * k, col['w'])
             cv.line(x, y + 2 * k, x, y + 4 * k, col['w'])
         c = col['w'] if i in (sel, at) else col['a']
-        cv.text(lx, ly, (('+' if i == at else ' ') + ('-' if kd == K_STATION else '')
-                + p['name']).ljust(13)[:13] + map_row_fac(sy, i), c, tk)
-        # (the choice: the guest's inverse row, 17.12.1; cell 13 the faction's
-        # letter after a blank, 21.5 - the list fourteen cells on every card)
+        cv.text(lx, ly, ('+' if i == at else ' ') + ('-' if kd == K_STATION else '')
+                + p['name'], c, tk)      # (the choice: the guest's inverse row, 17.12.1)
         ly += 7 * tk
     ly += 3 * tk
     if sel is not None and at is not None:
@@ -2884,16 +2882,16 @@ def place_cost(st, sy, i):
     return _SH.sub_cost(stop_point(sy, nv.P, i)[1])
 
 
-# (21.5) the system map's list: a row's cell 13 (of 14 on every card, a blank before it) is the faction holding the
-# place (POI byte 10: a station's owner, anything else its AREA's) as one
-# letter - NOBODY a space; THE FEDS, THE ORG, THE KLANG by their second word
-FACTION_LETTERS = ' MGSFOK'
-assert len(FACTION_LETTERS) == len(FACTIONS)
-
-
-def map_row_fac(sy, i):
-    """The list row's faction letter for POI i (17.12.1, 21.5)."""
-    return (FACTION_LETTERS + ' ')[sy['pois'][i].get('faction', 0) & 7]
+# (21.5) WHO HOLDS A PLACE, on the system map: the short scan's line under
+# the name, HELD BY and the faction's name (POI byte 10: a station's owner,
+# anything else its AREA's); NOBODY no line. The entry's own FACTION field
+# is not shown after it. (The list's one-letter column, 2026-12-08, was
+# withdrawn: "too busy to read, and I have no clue what it is trying to tell
+# me" - the owner.)
+def map_held(sy, i):
+    """The short scan's HELD BY line for POI i, or None (17.12.1.1, 21.5)."""
+    f = sy['pois'][i].get('faction', 0)
+    return 'HELD BY ' + FACTIONS[f] if 0 < f < len(FACTIONS) else None
 
 
 def map_row_fuel(st, sy, i):
@@ -3520,7 +3518,6 @@ def emit_tick():
     # the MASTHEAD's id)
     import rrgal as _G
     L.append('%ifdef NV_GSCAN')
-    L.append("nv_finit: db '%s '    ; (21.5) a list row's faction letter (7: none)" % FACTION_LETTERS)
     L.append('NV_GSMAX           equ %d' % _G.SCAN_REACH_MAX)
     L.append('NV_GSPAN           equ %d' % _G.SCAN_SPAN)
     L.append('NV_GUMAST          equ %d' % _SH.U_MASTHEAD)

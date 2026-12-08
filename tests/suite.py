@@ -4262,10 +4262,11 @@ SOAK = [
         "gate_dock_text; the expander's gates in a run carry the far node and "
         "the lane's seconds and the defaults out of one; EVT_LANE replays on "
         "the host; nv_jammed equals rrgal.scans_jammed (the PULSAR, 21.10) and "
-        "the system map's list row's cell 9 rrnav.map_row_fac (21.5). Red arms: "
+        "the system map's list puts no faction letter and the short scan's "
+        "HELD BY line is rrnav.map_held (21.5). Red arms: "
         "the arrow score's doubled across, lane_secs' divisor and nv_gring's "
-        "`inc ax` doctored, a one-lane reach, the jam on another form and every "
-        "row the primary's must diverge",
+        "`inc ax` doctored, a one-lane reach, the jam on another form, a list "
+        "too narrow and every holder the primary must diverge",
         needs=("nasm", "unicorn")),
     Row("regulus-run-new", "soak", py("tests/regulusgen.py", "run"), 40.0,
         "REGULUS-SPEC 18.17, 18.18, by KEYS on CGA, Hercules and VGA: the "
