@@ -70,13 +70,14 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))     # (rrdelta, os88parts)
 ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
 SPINE_ASM = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
 FLT_ASM = os.path.join(ROOT, "apps", "regulus", "rrflt.asm")
-SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "X2", "M2", "M3", "M4")
+SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4")    # (X2,
+# REC's, never built: retired at RR_ABI 104 - M2 M3 M4 are slots 6 7 8)
 # THE CARVE'S ORDER (RR_ABI 87, REGULUS-SPEC 7.6): the slots' rows as the
 # spine's part table lays them - each GROUP's slots a BLOCK of rows that lie
 # together, the group read into the block's top and expanded down it. The
 # spine's rr_srow (slot -> row) must say the same; GROUPS is the table that
 # says which module is in which half - move a module here and in rr_mdir.
-CARVE = ("V", "W2", "X1", "X2", "W1", "M2", "M3", "M1", "S", "M4")
+CARVE = ("V", "W2", "X1", "W1", "M2", "M3", "M1", "S", "M4")
 # A row a group, in the part table's order (the file's, and the door's
 # reads': regulus.asm rr_gdir, the Makefile's RRGROUPS): its label, the
 # slots whose MODULES it carries (its BLOCK), and the block its one read

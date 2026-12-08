@@ -7,7 +7,7 @@
 ; the game that ever calls the kernel:
 ;
 ;   * the identity: the header, the window, every callback (SPEC.md 20.12.5)
-;   * the launch claim: ten module SLOTS, five shared DATA segments and the
+;   * the launch claim: nine module SLOTS, five shared DATA segments and the
 ;     topic store, all OP_ZERO parts of one carve, granted or refused before
 ;     a sector is read
 ;   * the module manager: a lazy part read into its slot (os88pinto.inc) AT THE
@@ -101,7 +101,7 @@ RR_TEXT_MAX     equ 7168                    ; MODELS' bytes the TEXT may use (wi
                                             ; the loader's room: rrtext.py's MAXSIZE)
 
 %macro RR_TAP 1                 ; a tap: a not-taken branch with nobody home
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG | RRDF_REC
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
     jz %%no
     mov ax, %1                  ; (AH = 0: no stage)
     call rr_tap
@@ -563,7 +563,7 @@ rr_run:
     or al, al
     jz .nt
     inc byte [rr_tapn]
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG | RRDF_REC
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
     jz .nt
     mov si, [rr_lp]             ; AH = the stage just run: slot << 4 | verb
     mov ah, [si - 2]
@@ -648,14 +648,14 @@ rr_hush:
     pop bp
     ret
 
-; rr_tap - AL = an RRT_*, AH = the stage (or 0): X1's and X2's tap verbs,
-; when they are home. X1's is TIMED (REGULUS-SPEC 9): it is handed the PIT
+; rr_tap - AL = an RRT_*, AH = the stage (or 0): X1's tap verb, when it is
+; home. X1's is TIMED (REGULUS-SPEC 9): it is handed the PIT
 ; counts since its previous call returned, less the sound service's (SI low,
 ; DI high) and the sound service's (CX), and its own time goes to RRI_TDBG
 rr_tap:
     mov [rr_tapv], ax
     test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
-    jz .rec
+    jz .x
     call rr_clock
     mov [rr_tnow], ax
     mov [rr_tnow + 2], dx
@@ -678,13 +678,6 @@ rr_tap:
     sbb dx, [rr_tnow + 2]
     add [rr_info + RRI_TDBG], ax
     adc [rr_info + RRI_TDBG + 2], dx
-.rec:
-    test byte [rr_dbg + RRDB_FLAGS], RRDF_REC
-    jz .x
-    mov ax, [rr_tapv]
-    mov dx, [rr_dbg + RRDB_TICKS]
-    mov bx, RRS_X2 | (RRV_X2_TAP << 8)
-    call rr_mcall
 .x:
     ret
 
@@ -2694,15 +2687,11 @@ rr_dbgsync:
     cmp si, RR_NSLOT
     jb .l
     mov al, [rr_dbg + RRDB_FLAGS]
-    and al, ~(RRDF_DBG | RRDF_REC) & 0xFF
+    and al, ~RRDF_DBG & 0xFF
     cmp byte [rr_slnv + RRS_X1 * 2 + 1], 0
     je .nd
     or al, RRDF_DBG
 .nd:
-    cmp byte [rr_slnv + RRS_X2 * 2 + 1], 0
-    je .nr
-    or al, RRDF_REC
-.nr:
     mov [rr_dbg + RRDB_FLAGS], al
     ret
 
@@ -4108,13 +4097,13 @@ rr_fsxl:    db FSXL_DRV, DRVC_SOUND, FSXL_END   ; the bracket's list, FM held
 rr_zero:    dw 0                ; the wake word when there is none
 rr_opie:    db RRE_READ, RRE_FIT, RRE_READ, RRE_STREAM  ; by OPI_E_* - 1
 rr_slotkb:
-    db RRS_V_KB, RRS_W1_KB, RRS_W2_KB, RRS_M1_KB, RRS_S_KB, RRS_X1_KB, RRS_X2_KB
+    db RRS_V_KB, RRS_W1_KB, RRS_W2_KB, RRS_M1_KB, RRS_S_KB, RRS_X1_KB
     db RRS_M2_KB, RRS_M3_KB, RRS_M4_KB
 %if ($ - rr_slotkb) != RR_NSLOT
  %error "rr_slotkb: a size per slot"
 %endif
 rr_srow:                        ; by slot: its CARVE ROW (7.6: the flight
-    db 0, 4, 1, 7, 8, 2, 3, 5, 6, 9 ; half's W1 M2 M3, the shell half's M1 S M4,
+    db 0, 3, 1, 6, 7, 2, 4, 5, 8    ; half's W1 M2 M3, the shell half's M1 S M4,
                                 ; each a block of rows that lie together)
 rr_kslot:   db RRS_M1 * 2 + 1, RRS_M3 * 2 + 1, RRS_M4 * 2 + 1 ; the key queue's
                                 ; owner: rr_slnv's offset of its id, M1, M3, M4
@@ -4287,13 +4276,22 @@ rr_modetop:                     ; by mode row: its TOPIC (RRTP_*, 19.11)
 %if ($ - rr_modetop) != RR_NMODE
  %error "rr_modetop: a byte per RRMO_*"
 %endif
+; A row's occupants are RR_NSLOT bytes BY SLOT NUMBER (V W1 W2 M1 S X1 M2 M3
+; M4 - RR_ABI 104 took X2's out of the middle: RR_OCC fails the assembly on
+; a row of the wrong length)
+%macro RR_OCC 1
+ %if ($ - %1) != RR_NSLOT
+  %error "a mode row's occupants: one byte a slot, RR_NSLOT of them"
+ %endif
+%endmacro
 %macro RR_ALL 0                 ; the occupants of a SKIRMISH's rows: what a
-    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0, 0, 0 ; flight
-%endmacro                       ; needs, in every row - never NAV (M2, M3, M4
-                                ; as they are)
+%%o: db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0, 0 ; flight
+    RR_OCC %%o                  ; needs, in every row - never NAV (M2, M3, M4
+%endmacro                       ; as they are)
 %macro RR_ALLN 0                ; ...and of a SYSTEM's: the same, NAV and its
-    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, RRM_NAV, RRM_SCR, 0
-%endmacro                       ; screens (REGULUS-SPEC 17.21); M4 as it is
+%%o: db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, RRM_NAV, RRM_SCR, 0
+    RR_OCC %%o                  ; screens (REGULUS-SPEC 17.21); M4 as it is
+%endmacro
 rr_mtitle:                      ; the title and the setup: SHL hands R3D a
 rr_msetup:                      ; ship to turn and draws its own screen
     RR_ALL
@@ -4366,8 +4364,9 @@ rr_mdock:                       ; screens draw the card themselves; nothing
     db RRS_M3, RRV_M_FRAME
     db 0FFh
 rr_mhold:                       ; THE HOLD AND THE STATION (REGULUS-SPEC 19.13):
-    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, RRM_NAV, RRM_SCR
+    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, RRM_NAV, RRM_SCR
     db RRM_STN                  ; STN's screens in the view; nothing ticks and
+    RR_OCC rr_mhold
     db 0FFh                     ; nothing else draws - a dialog's pause (the
     db RRS_M4, RRV_M_FRAME      ; owner) - and the keys are STN's (KEYM4)
     db RRS_V, RRV_V_HELD        ; ...and the COCKPIT kept true round them: a
@@ -4408,28 +4407,27 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 1  slot W2
       OS88_PART OP_SEG, OP_ZERO, RRS_X1_KB          ; 2  slot X1
-      OS88_PART OP_SEG, OP_ZERO, RRS_X2_KB          ; 3  slot X2
-      OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 4  slot W1 - THE FLIGHT
-      OS88_PART OP_SEG, OP_ZERO, RRS_M2_KB          ; 5  slot M2   HALF'S BLOCK
-      OS88_PART OP_SEG, OP_ZERO, RRS_M3_KB          ; 6  slot M3   (7.6)
-      OS88_PART OP_SEG, OP_ZERO, RRS_M1_KB          ; 7  slot M1 - THE SHELL
-      OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 8  slot S    HALF'S
-      OS88_PART OP_SEG, OP_ZERO, RRS_M4_KB          ; 9  slot M4   BLOCK
-      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 10 STATE
-      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 11 SCENE
-      OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 12 COMPOSE
-      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB + RR_PSTORE_KB ; 13 TABLES (and
+      OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 3  slot W1 - THE FLIGHT
+      OS88_PART OP_SEG, OP_ZERO, RRS_M2_KB          ; 4  slot M2   HALF'S BLOCK
+      OS88_PART OP_SEG, OP_ZERO, RRS_M3_KB          ; 5  slot M3   (7.6)
+      OS88_PART OP_SEG, OP_ZERO, RRS_M1_KB          ; 6  slot M1 - THE SHELL
+      OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 7  slot S    HALF'S
+      OS88_PART OP_SEG, OP_ZERO, RRS_M4_KB          ; 8  slot M4   BLOCK
+      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 9  STATE
+      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 10 SCENE
+      OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 11 COMPOSE
+      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB + RR_PSTORE_KB ; 12 TABLES (and
                                                     ; THE PILOT STORE, 21.8)
-      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 14 MODELS
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrvidc.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrvp.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrvid.bin (a BASE)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rr3dc.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rr3dp.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rr3dk.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rr3dh.bin (a BASE)
+      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 13 MODELS
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rrvidc.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrvp.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrvid.bin (a BASE)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rr3dc.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rr3dp.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rr3dk.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rr3dh.bin (a BASE)
 %ifdef RR_DEBUG
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rrdbg.bin (DEBUG)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rrdbg.bin (DEBUG)
 %endif
 %rep RR_NGRP                                        ; THE GROUPS (7.6, rrgroup.py):
       OS88_PART OP_SEG, OP_LAZY | OP_SELF | OP_BIG  ; the DATA, the flight half,

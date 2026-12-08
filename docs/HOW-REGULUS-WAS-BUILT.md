@@ -5875,6 +5875,28 @@ full to its last byte (`NP_MK + 48` is exactly `RRNP_MAX`), which is why
 the words went to SCENE and not beside `NP_TXT`. +49 bytes of NAV, +146 of
 SCR; neither slot moved. The 40 and 220 are guesses written down as Q120.
 
+**Slot X2 retired.** X2 had been reserved since the first slot table for
+`REC`, a black-box recorder module that never needed to exist: the black
+box became FLT's ring and SHL's F9. It cost `OP_ZERO`'s least, a
+kilobyte of the launch claim, and the owner: *"unused 1kb is 1kb back - so
+worth doing."* The earlier note had warned that retiring it "renumbers
+slots M2-M4 in every tool", and that turned out to be the cheap way, not
+the expensive one: every module names its slot as `RRS_*`, every tool
+names slots by `SLOT_NAMES`, and every spine table is sized by
+`RR_NSLOT`, so moving M2, M3 and M4 down a number touched four lists of
+names and one row map (`rr_srow`). Keeping the numbers would have left a
+hole that every slot loop steps over forever. The debug block kept its
+later fields where they were (`RRDB_SLOTID` 48 -> 46, three bytes spare),
+so a host tool reading an old offset table is wrong only about the slot
+ids. One list was positional and nothing checked it: each mode row
+names its occupants as one byte a slot, by number, so with X2 gone every
+row's NAV, SCR and STN landed one slot late - the host tests all passed,
+and the first boot hung entering a run (STN never loaded into M4). The
+look caught it; a reverted build confirmed it; `RR_OCC` now fails the
+assembly on a row of the wrong length. The claim 367 -> 366KB; the spine
+56 bytes smaller (the X2 tap's call, and a byte a mode row). With the two jobs before it, `REGULUS.O88` is 249 of a 360KB
+disk's 354 clusters (248 before them: 250,823 -> 250,983 bytes).
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

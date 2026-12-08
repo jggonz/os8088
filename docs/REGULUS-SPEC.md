@@ -55,7 +55,7 @@ slot X1: section 16), which is loaded only when it is asked for, and
 ## 2. Memory: slots and budgets
 
 Everything is granted **once, at launch**, as the parts standard's carve
-(SPEC.md 20.12): ten slots and five shared segments (and the topic store,
+(SPEC.md 20.12): nine slots (ten until `RR_ABI` 104) and five shared segments (and the topic store,
 19.11.2, the table's last row; the module cache's rows until `RR_ABI` 70),
 every one an `OP_ZERO` row of the spine's part table, so launch
 reads no part and a refusal costs no disk and is said in a toast. After
@@ -66,30 +66,53 @@ launch the game asks the kernel for no memory. Rows, in order:
 | 0 | slot **V** - `VID` (and its alternates VP, VIDC) | derived | `RRS_V` |
 | 1 | slot **W2** - world renderer (`R3D`, four builds) | derived | `RRS_W2` |
 | 2 | slot **X1** - `DBG`, in a DEBUG package only (16; 1KB, `OP_ZERO`'s least, in a release one) | derived | `RRS_X1` |
-| 3 | slot **X2** - `REC` (not built: 1KB, `OP_ZERO`'s least) | derived | `RRS_X2` |
-| 4 | slot **W1** - world simulation (`FLT`) - THE FLIGHT HALF's block (7.6) | derived | `RRS_W1` |
-| 5 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
-| 6 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
-| 7 | slot **M1** - mode module (`SHL`); at a door, the scratch a DELTA's base is read into (7.5) - THE SHELL HALF's block (7.6) | derived | `RRS_M1` |
-| 8 | slot **S** - `SND` | derived | `RRS_S` |
-| 9 | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
-| 10 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
-| 11 | SCENE | 2 | `RRSEG_SCENE` |
-| 12 | COMPOSE | 16 | `RRSEG_COMPOSE` |
-| 13 | TABLES | 8 | `RRSEG_TABLES` |
-| 14 | MODELS | 45 (37 until `RR_ABI` 99, 11.6.2) | `RRSEG_MODELS` |
-| 15..21 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 22 in a debug package (16). (Row 15 was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49) | - | - |
+| 3 | slot **W1** - world simulation (`FLT`) - THE FLIGHT HALF's block (7.6) | derived | `RRS_W1` |
+| 4 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
+| 5 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
+| 6 | slot **M1** - mode module (`SHL`); at a door, the scratch a DELTA's base is read into (7.5) - THE SHELL HALF's block (7.6) | derived | `RRS_M1` |
+| 7 | slot **S** - `SND` | derived | `RRS_S` |
+| 8 | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
+| 9 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
+| 10 | SCENE | 2 | `RRSEG_SCENE` |
+| 11 | COMPOSE | 16 | `RRSEG_COMPOSE` |
+| 12 | TABLES | 8 | `RRSEG_TABLES` |
+| 13 | MODELS | 45 (37 until `RR_ABI` 99, 11.6.2) | `RRSEG_MODELS` |
+| 14..20 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 21 in a debug package (16). (The first was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49) | - | - |
 | next two | THE GROUPS (7.6, `RR_ABI` 87), `OP_SEG, OP_LAZY \| OP_SELF`, PLAIN: the flight half (FLT, NAV, SCR as a delta against NAV, the TEXT, the ART) and the shell half (SHL, SND, STN, the PROPS, the four TOPICS), a read each. (Until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
 | next two | the cockpit composers (13.2.1), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into THE COMPOSER'S HOME at the door | - | - |
 | next | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
 | last | THE COMPOSER'S HOME (13.2.1, `RR_ABI` 87), `OP_SEG, OP_ZERO`: the larger composer and its bss | derived | `RR_CK_KB` |
 
-Slots M2, M3 and M4 are the last slots (numbers 7, 8 and 9) so that no
-other slot's number moved when each arrived; the shared segments follow the
+Slots M2, M3 and M4 are the last slots (numbers 6, 7 and 8; 7, 8 and 9
+until `RR_ABI` 104, below) so that no other slot's number moved when each
+arrived; the shared segments follow the
 slots in the part table (and moved a row each time: no module names a row).
 **Since `RR_ABI` 87 a slot's ROW is not its number**: the carve lays each
 group's slots side by side (7.6: W1 M2 M3, then M1 S M4), and the spine's
 `rr_srow` maps a slot to its row (`rrbudget.py`'s `CARVE`).
+
+**`RR_ABI` 104: slot X2 RETIRED** (Q69; the owner: *"unused 1kb is 1kb
+back - so worth doing."*). X2 was reserved at `RR_ABI` 1 for `REC`, a
+black-box recorder module; it was never built (the black box is FLT's ring
+and SHL's F9, 15.4) and cost `OP_ZERO`'s least, 1KB, of the launch claim
+for nothing. The slot, its carve row, `RRM_REC` (module id 7, now unused),
+`RRV_X2_TAP`, `RRDF_REC` (flag 4, now unused) and the spine's call of X2's
+tap are gone. **M2, M3 and M4 keep their NAMES and move down a number**
+(7, 8, 9 -> 6, 7, 8; `RR_NSLOT` 10 -> 9): a module carries its slot as
+`RRS_*`, the tools name slots by `SLOT_NAMES` and `CARVE`, and the debug
+block by `RR_NSLOT`, so renumbering is the change that leaves nothing
+behind it - keeping the numbers would have left a hole every slot table
+and loop would have to step over. The carve's rows after X1 move up one
+(the shared segments 9..13, the alternates from 14), and the debug block's
+`RRDB_SLOTID` moves 48 -> 46 with 55..57 spare, so nothing after the arrays
+moves (section 9). MEASURED, `make regulus`, the same tree before and
+after: **the launch claim 367 -> 366KB and claim + spine 385 -> 384KB of
+the 454KB ceiling, 70KB of headroom**; the spine's image 12,366 -> 12,310
+bytes (-56: the X2 tap's call and its flag, 47; a byte of each of the nine
+mode rows' occupants - a row names its modules BY SLOT NUMBER, `RR_NSLOT`
+bytes, and `RR_OCC` now fails the assembly on a row of the wrong length)
+and its bss 5,397 -> 5,387 (-10:
+the slot arrays a slot shorter). A debug package (`make regulusdebug`): 369KB.
 
 **`RR_ABI` 87** (7.6, 13.2.1): the launch claim **283 -> 297KB** and claim +
 spine **300 -> 314KB of the 454KB ceiling**, 140KB of headroom (MEASURED,
@@ -134,7 +157,8 @@ of time."* So no number in the layout is a budget somebody keeps:
   is the carve's own unit (an `OP_ZERO` row is whole KB), so the margin is
   the rounding and nothing more - 0 to 1,023 bytes, and an edit that
   crosses no KB line does not even reassemble the spine. A slot no module
-  is built for (X2) is 1KB, `OP_ZERO`'s least. `tools/rrbudget.py --emit`
+  is built for (X1 in a release package; X2 until it was retired, `RR_ABI`
+  104) is 1KB, `OP_ZERO`'s least. `tools/rrbudget.py --emit`
   reads the modules' headers and writes `build/rrgen/rrlayout.inc`
   (`RRS_*_KB`), only when it changes; **only the spine includes it**. No
   module may depend on its own slot's size (rule: a module reaches nothing
@@ -173,7 +197,7 @@ growth (220KB of them at `RR_ABI` 31, every one 30-40% idle; the re-tunes of
 
 ### 2.2 The table, and the memory map (`make regulus`, `RR_ABI` 34)
 
-*The tables below are `RR_ABI` 34's. Since then 11.3.3's true perspective
+*The tables below are `RR_ABI` 34's (slot X2 was retired at `RR_ABI` 104). Since then 11.3.3's true perspective
 grew R3D and `RR_ABI` 36 made it resident (7.4): today `make regulus`
 prints slot W2 35KB (R3DK 35,647 bytes, the largest), slots 140KB, the
 cache 38 + 1KB, and **a launch claim of 243KB + the spine's 10 = 253KB of
@@ -453,7 +477,7 @@ whichever module occupies the slot answers them.
 | S | `RRV_S_HUSH` 5 | - | every voice keyed off now: a gap the spine cannot service through follows (section 14.2) |
 | W1 | `RRV_W1_OPTS` 6 | - | the options record changed: apply it (5.4) |
 | S | `RRV_S_OPTS` 6 | - | the same, SND's |
-| X1, X2 | `RRV_X1_TAP`, `RRV_X2_TAP` 4 | AL = an `RRT_*`, AH = the stage (section 9) | - |
+| X1 | `RRV_X1_TAP` 4 | AL = an `RRT_*`, AH = the stage (section 9) | - |
 
 Every verb the frame loop calls also receives **DX = the tick counter (low
 word) and CX = the frame counter (low word)**.
@@ -2238,7 +2262,7 @@ slack (the group's end up to 511 bytes below the block's), holds the
 block's rows together in the carve (`CARVE`, the spine's `rr_srow`), the
 group's modules to the directory's rows that name its part, and its bytes
 to its block (until `RR_ABI` 91 to one read as well, 64,513 bytes: 7.6.6
-lifted that). **The carve's slot rows are reordered for it** (V, W2, X1, X2, then
+lifted that). **The carve's slot rows are reordered for it** (V, W2, X1 - and X2 until `RR_ABI` 104 - then
 W1 M2 M3, then M1 S M4): slot NUMBERS are unchanged (modules carry theirs),
 `rr_segs` maps a slot to its row through `rr_srow`.
 
@@ -2740,12 +2764,12 @@ window with no symbol map.
 | offset | field |
 |---|---|
 | 0 | db `'RRDB'` |
-| 4 `RRDB_ABI`, 5 `RRDB_MODE`, 6 `RRDB_FLAGS`, 7 `RRDB_ERR` | db; flags are `RRDF_BRACKET` 1, `RRDF_DBG` 2, `RRDF_REC` 4, `RRDF_PM` 8, `RRDF_HOST` 16, `RRDF_RESUME` 32 (a return door's loads: 7.4); the error is the last `RRE_*` |
+| 4 `RRDB_ABI`, 5 `RRDB_MODE`, 6 `RRDB_FLAGS`, 7 `RRDB_ERR` | db; flags are `RRDF_BRACKET` 1, `RRDF_DBG` 2, 4 unused (`RRDF_REC` until `RR_ABI` 104), `RRDF_PM` 8, `RRDF_HOST` 16, `RRDF_RESUME` 32 (a return door's loads: 7.4); the error is the last `RRE_*` |
 | 8 `RRDB_TICKS`, 12 `RRDB_FRAMES` | dd, since the bracket began |
 | 16 `RRDB_SPINE` | dw the spine's data segment |
 | 18 `RRDB_SEGS` | 5 x dw: STATE, SCENE, COMPOSE, TABLES, MODELS |
-| 28 `RRDB_SLOTSEG` | `RR_NSLOT` (10) x dw: a slot's data segment, 0 when empty |
-| 48 `RRDB_SLOTID` | 10 x db: its occupant's id |
+| 28 `RRDB_SLOTSEG` | `RR_NSLOT` (9) x dw: a slot's data segment, 0 when empty |
+| 46 `RRDB_SLOTID` | 9 x db: its occupant's id; 55..57 spare (`RR_ABI` 104: slot X2 retired, nothing after it moved) |
 | 58 `RRDB_FSXM` | db the mode, FFh outside the bracket |
 | 59 `RRDB_CROSS`, 60 `RRDB_NTICK` | db: crossings and ticks of the last frame |
 | 61 `RRDB_NMOD` | db rows of the module directory |
@@ -2757,7 +2781,8 @@ window with no symbol map.
 | 82 `RRDB_MDIR` | dw the module directory's offset (7.1) |
 
 (`RR_ABI` 17 renumbered everything from `RRDB_SLOTID` on for the ninth
-slot and `RR_ABI` 39 for the tenth; `rrabi.inc` fails the assembly when the
+slot and `RR_ABI` 39 for the tenth; `RR_ABI` 104 moved `RRDB_SLOTID` back
+two for the ninth again and left the rest; `rrabi.inc` fails the assembly when the
 arrays overlap the fields after them. Host tools read the offsets from
 `rrabi.inc`, never a number.)
 
@@ -2767,11 +2792,11 @@ sound service point has not yet taken (section 14.2). The hook adds to it;
 the service point zeroes it; a module reads it (`RR_SNDPOLL`) and never
 writes it.
 
-**Taps.** While slot X1 or X2 is occupied the loop calls their tap verb with
+**Taps.** While slot X1 is occupied the loop calls its tap verb with
 AL = `RRT_TICK_IN` 0, `RRT_TICK_OUT` 1, `RRT_STAGE` + i (2..) after the i'th
 frame stage, `RRT_FRAME_END` 15, and AH = the stage just run, `slot << 4 |
-verb`, after a stage (0 for the other taps). With both empty a tap is a test
-and a not-taken branch.
+verb`, after a stage (0 for the other taps). With X1 empty a tap is a test
+and a not-taken branch. (Slot X2's tap went with the slot, `RR_ABI` 104.)
 
 **The clock.** While X1 is occupied the spine TIMES the loop for it. The rate
 hook counts its periods into a word of its own, and `rr_clock` makes a 32-bit
@@ -8870,7 +8895,7 @@ spine mode requests.
 | 9 | `PANEL` | - | `M3.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.PRESENT` | `KEYS`, `KEYM3` | `system`, not restarted (`combat` mid-fight) |
 
 **Occupants.** Rows 0-4 (a Skirmish's) name VID, FLT, R3D, SHL and SND and
-leave slots X1, X2, M2 and M3 as they are: a Skirmish never names NAV or
+leave slots X1, M2 and M3 as they are: a Skirmish never names NAV or
 its screens, so it never loads them and never runs a stage of them. Rows
 5-9 (a system's) name the same five, NAV in slot M2 and its screens (SCR,
 17.21) in slot M3. Every row names every module a flight
@@ -9950,7 +9975,7 @@ its mode: `HERC`, `CGA`, and for mode 0Dh `VGA` (`RRGF_VGA`) or `EGA`.
 | 2, 3 | THE STAGES, in thousands of 4.77 MHz cycles a frame (PIT counts x 4), over the window: `SIM` (every tick of the frame), each FRAME stage by name (`W1F`, `W2D`, `V.P`, `M1F`, `V.H`: slot and verb), `SND` (the service point), `SPN` (the spine, the requests and the WAIT for a rate period: a machine with time to spare shows it here) |
 | 4 | the last checkpoint: `CRC` and the tick it is of, the checkpoints so far, the boundary crossings of the last frame, and DBG's own share of the window (`RRI_TDBG`) |
 | 5 | the black box (12.3): records used of 1,024, ticks recorded, `T0`, checkpoints in the segment, `F` full and `M` a mid-fight segment |
-| 6 | the slots: each occupant's image + bss in KB (`-` empty); X2 is left out (REC is not built, and eight slots do not fit 40 cells) |
+| 6 | the slots: each occupant's image + bss in KB (`-` empty); X1 (DBG itself) and M4 are left out (nine slots do not fit 40 cells) |
 
 ### 16.2 What it reads
 
