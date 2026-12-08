@@ -556,8 +556,9 @@ nv_mover:
 ; nv_mrow - AL = a POI: its line of the list (17.12.1: '+' here; a STATION
 ; '-' before its name - it belongs to the planet above it; a gate's '>' is
 ; its name's; THE CHOICE the whole row inverse, SINK on SPAP: legible on a
-; 1bpp adapter, and no '>' to read as a gate's; cell 12 the letter of the
-; faction holding the place, 21.5)
+; 1bpp adapter, and no '>' to read as a gate's; cell 13 the letter of the
+; faction holding the place, 21.5, a blank after the cost, the list 14
+; cells wide on every card)
 nv_mrow:
     mov [nv_mrw], al
     call nv_gcoff
@@ -603,7 +604,7 @@ nv_mrow:
     mov bl, [es:SYP + bx + 10]
     and bx, 7
     mov al, [nv_finit + bx]         ; (past a station's '-' and its name,
-    mov cx, 12                      ; 2-9, and the run's cost, 10-11)
+    mov cx, 13                      ; 2-9, the run's cost, 10-11, a blank)
     call nv_gput
     mov byte [nv_link2], NVC_LAB
 .c:
@@ -646,7 +647,7 @@ nv_mrow:
 .e:
     mov al, [nv_mrw]
     cmp al, [nv_mcho]           ; THE CHOICE: inverse, the row put once -
-    jne .e1                     ; on the WARNING's paper when the tank is
+    jne .e2                     ; on the WARNING's paper when the tank is
     mov ah, NVC_SPAP            ; short of it (the warning wins: 17.12.1)
     cmp byte [nv_link2], NVC_HOT
     jne .e0
@@ -654,6 +655,13 @@ nv_mrow:
 .e0:
     mov [nv_lpap], ah
     mov byte [nv_link2], NVC_SINK
+    jmp short .e1
+.e2:
+    cmp byte [nv_link2], NVC_HOT    ; A SHORT ROW: the warning's ink up to the
+    jne .e1                         ; letter, the letter the label's (21.5)
+    mov byte [nv_link1], NVC_HOT
+    mov byte [nv_link2], NVC_LAB
+    mov word [nv_lsplit], 13
 .e1:
     xor ah, ah
     mul byte [nv_mpt]

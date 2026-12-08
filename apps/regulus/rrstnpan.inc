@@ -354,9 +354,57 @@ st_panl:
 .g:
     call st_pgood
 .x:
+    cmp word [st_t3], 0         ; (19.18.13.1) past its name's line, the
+    je .x0                      ; line's words: a value's white, a label's
+    call st_pwords              ; the label's
+.x0:
     pop ax
     add [st_t3], ax
     xor al, al
+    ret
+
+; st_pwords - st_tb/st_ta's line: every word of AT_VAL cells that holds no
+; digit made AT_LAB (rule B: DAMAGE 2, RANGE 1.2KM, ON ENERGY: NO ROUNDS)
+st_pwords:
+    mov bx, [st_ly]
+    mov cx, [bx + LT_DN]
+    xor si, si
+.w:
+    cmp si, cx
+    jae .x
+    cmp byte [st_tb + si], ' '
+    jne .s
+    inc si
+    jmp short .w
+.s:
+    mov di, si
+    xor ah, ah
+.c:
+    cmp si, cx
+    jae .e
+    mov al, [st_tb + si]
+    cmp al, ' '
+    je .e
+    sub al, '0'
+    cmp al, 10
+    jae .n
+    inc ah
+.n:
+    inc si
+    jmp short .c
+.e:
+    or ah, ah
+    jnz .w
+.m:
+    cmp byte [st_ta + di], AT_VAL
+    jne .k
+    mov byte [st_ta + di], AT_LAB
+.k:
+    inc di
+    cmp di, si
+    jb .m
+    jmp short .w
+.x:
     ret
 
 ; st_pname - SI = an item's record: its name (10 at most) at cell STN_ICC

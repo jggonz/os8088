@@ -319,11 +319,22 @@ nv_gcats:                       ; SI -> a NUL-ended string of ours: appended
     push ds
     pop es
     jmp nv_scat
-nv_gcatn:                       ; AL = a node: its name appended
+nv_gcatn:                       ; AL = a node: its name appended, a value
     mov es, [rr_ctx + RRC_STATE]
     call nv_gname
     mov si, nv_nbuf
-    jmp short nv_gcats
+nv_gcatv:                       ; SI -> ours: appended as a VALUE (bit 7 on
+    push di                     ; every character: nv_gtext)
+    call nv_gcats
+    pop si
+.l:
+    cmp si, di
+    jae .x
+    or byte [si], 80h
+    inc si
+    jmp short .l
+.x:
+    ret
 nv_gcatd:                       ; AX: in decimal, appended (and the NUL)
     call nv_sdec
     mov byte [di], 0
@@ -342,23 +353,135 @@ nv_gnby:                        ; AL = a node, AH = a byte of its record ->
     ret
 
 ; nv_gtext - nv_gtb, the layout's font, one opaque line nv_gw bytes wide at
-; byte 0 of row BX, ink role AL
+; byte 0 of row BX. AL NVC_HOT: the whole line the warning's; else (21.11.1)
+; its LABELS NVC_LAB and its VALUES NVC_VAL - a value a word holding a
+; digit, or one appended with bit 7 set (nv_gcatv: a name, a faction) - the
+; line put as runs of whole bytes, each in its colour, so still one pass
 nv_gtext:
     push bx
     push ax
     mov cx, [nv_gw]
-    call nv_lset
+    call nv_lset                ; (link1 NVC_LAB, link2 NVC_VAL)
     pop ax
+    cmp al, NVC_HOT
+    jne .k
+    mov [nv_link1], al
     mov [nv_link2], al
+.k:
+    mov si, nv_gtb              ; THE WORDS: bit 7 on every character of a
+.w:                             ; value, off on a label's
+    lodsb
+    cmp al, ' '
+    je .w
+    jb .wd                      ; (the NUL)
+    lea di, [si - 1]
+    xor ah, ah
+.wc:
+    cmp al, '0'
+    jb .wn
+    cmp al, '9' + 1
+    jb .wv
+    test al, 80h
+    jz .wn
+.wv:
+    mov ah, 80h
+.wn:
+    lodsb
+    cmp al, ' '
+    ja .wc
+    dec si
+.wm:
+    and byte [di], 7Fh
+    or [di], ah
+    inc di
+    cmp di, si
+    jb .wm
+    jmp short .w
+.wd:
+    dec si
+    sub si, nv_gtb
+    mov [nv_gtl], si
     push ds
     pop es
     mov si, nv_gtb
     mov cx, 80
     xor dx, dx
-    call nv_gstr
+    call nv_gstr                ; (nv_gput drops bit 7)
     pop bx
-    xor ax, ax
-    jmp nv_tline
+    xor ax, ax                  ; THE RUNS (nv_tline's put, a run at a time)
+    mov [nv_px], ax
+    mov [nv_py], bx
+    mov ax, [nv_lpt]
+    mov [nv_ph], ax
+    mov ax, [nv_lw]
+    mov [nv_psst], ax
+    mov word [nv_psrc], nv_lmask
+    mov al, [nv_lpap]
+    mov [nv_ppap], al
+    xor bx, bx                  ; BX the byte, DI the run's first, DL its
+    xor di, di                  ; class (0 a label, 80h a value, 1 none yet)
+    mov dl, 1
+.rb:
+    cmp bx, [nv_lw]
+    jae .fl
+    call .bk
+    cmp al, 1
+    je .nb                      ; (a blank byte joins either)
+    cmp dl, 1
+    je .tk
+    cmp al, dl
+    je .nb
+    push ax
+    call .fl
+    pop ax
+.tk:
+    mov dl, al
+.nb:
+    inc bx
+    jmp short .rb
+.fl:                            ; the run [DI, BX) put in its class's ink
+    mov cx, bx
+    sub cx, di
+    jz .x
+    mov [nv_pw], cx
+    mov al, [nv_link1]
+    or dl, dl
+    jns .f1
+    mov al, [nv_link2]
+.f1:
+    mov [nv_pink], al
+    push bx
+    push dx
+    push cx
+    call nv_put
+    pop cx
+    pop dx
+    pop bx
+    add [nv_px], cx
+    add [nv_psrc], cx
+    mov di, bx
+.x:
+    ret
+.bk:                            ; BX a byte -> AL its class: its cell's, or
+    mov si, bx                  ; in the small font its two cells' (a blank
+    cmp byte [nv_lfont], 0      ; cell none)
+    je .ck
+    shl si, 1
+    call .ck
+    cmp al, 1
+    jne .x
+    inc si
+.ck:
+    mov al, 1
+    cmp si, [nv_gtl]
+    jae .x
+    mov al, [nv_gtb + si]
+    cmp al, ' '
+    mov al, 1
+    je .x
+    mov al, [nv_gtb + si]
+    and al, 80h
+    ret
 
 ; nv_gdots - SI -> pixel offsets (db dx, dy; 80h ends), each doubled on
 ; Hercules (nv_gk), round AX, BX: nv_pset each
@@ -663,6 +786,7 @@ nv_gtop:
     jbe .d
     add al, 7
 .d:
+    or al, 80h                  ; (a value even when all letters: ABCD)
     mov [di], al
     inc di
     pop cx
@@ -968,7 +1092,7 @@ nv_ginfo:
     pop ax
     mov si, nv_fname
     call nv_gnth
-    jmp nv_gcats
+    jmp nv_gcatv
 .dec:                           ; AL: in decimal at DI
     xor ah, ah
     jmp nv_sdec

@@ -109,7 +109,7 @@ nv_lylo:                        ; 320 x 200: CGA and mode 0Dh
     dw 6, 24, 12, 72, 10
     dw NV_CRX_LO, NV_CRY_LO, NV_CRW_LO, NV_CRH_LO
     dw NV_MSGX_LO, NV_MSGY_LO, 4, 24        ; (the message slot: rrship.msg_slot)
-    dw 224, 176, 28, 421, 333
+    dw 208, 176, 26, 391, 309               ; (the list 14 cells: 21.5's letter)
 %if nv_lylo - nv_lyh != LY_MKY + 2
  %error "nv_lyh: a word per LY_* offset"
 %endif
@@ -559,6 +559,7 @@ nv_gput:
     push si
     push cx
     push dx
+    and al, 7Fh                 ; (bit 7: nv_gtext's value mark)
     cmp al, 96
     jb .u
     sub al, 32

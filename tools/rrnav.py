@@ -1467,7 +1467,7 @@ def system_map(sy, adapter, at=None, sel=None):
     col = MAP_COL[adapter]
     k = 1 if adapter == 'cga' else 2
     tk = 1 if adapter == 'cga' else 2
-    mw, mh = sw - (96 if adapter == 'cga' else 240), sh - 14 * k
+    mw, mh = sw - (112 if adapter == 'cga' else 240), sh - 14 * k   # (LY_MAPW 208 / 480)
     cx, cy = mw // 2, 8 * k + mh // 2
     sc_x = (mw // 2 - 6) / 16500.0
     sc_y = (mh // 2 - 4) / 16500.0
@@ -1537,8 +1537,10 @@ def system_map(sy, adapter, at=None, sel=None):
             cv.line(x, y - 4 * k, x, y - 2 * k, col['w'])
             cv.line(x, y + 2 * k, x, y + 4 * k, col['w'])
         c = col['w'] if i in (sel, at) else col['a']
-        cv.text(lx, ly, ('+' if i == at else ' ') + ('-' if kd == K_STATION else '')
-                + p['name'], c, tk)      # (the choice: the guest's inverse row, 17.12.1)
+        cv.text(lx, ly, (('+' if i == at else ' ') + ('-' if kd == K_STATION else '')
+                + p['name']).ljust(13)[:13] + map_row_fac(sy, i), c, tk)
+        # (the choice: the guest's inverse row, 17.12.1; cell 13 the faction's
+        # letter after a blank, 21.5 - the list fourteen cells on every card)
         ly += 7 * tk
     ly += 3 * tk
     if sel is not None and at is not None:
@@ -2871,7 +2873,7 @@ def place_cost(st, sy, i):
     return _SH.sub_cost(stop_point(sy, nv.P, i)[1])
 
 
-# (21.5) the system map's list: a row's cell 9 is the faction holding the
+# (21.5) the system map's list: a row's cell 13 (of 14 on every card, a blank before it) is the faction holding the
 # place (POI byte 10: a station's owner, anything else its AREA's) as one
 # letter - NOBODY a space; THE FEDS, THE ORG, THE KLANG by their second word
 FACTION_LETTERS = ' MGSFOK'

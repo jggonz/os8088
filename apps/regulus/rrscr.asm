@@ -485,5 +485,6 @@ nv_fsc      equ nv_fbm + 2          ; dw the SCRAP to expect (nv_flive)
 nv_fseg     equ nv_fsc + 2          ; dw the flow's segment (nv_fat: SCENE, or
                                     ; MODELS for the map's short scan)
 nv_msy      equ nv_fseg + 2         ; dw the map's short scan: its next line's row
-SC_BSS      equ nv_msy + 2 - rr_image_end
+nv_gtl      equ nv_msy + 2          ; dw nv_gtb's length (nv_gtext's runs)
+SC_BSS      equ nv_gtl + 2 - rr_image_end
     RR_MODULE_END SC_BSS

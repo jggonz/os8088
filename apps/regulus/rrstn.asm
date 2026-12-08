@@ -1666,6 +1666,9 @@ st_run1:
  %rep 8
   %if %1 == 1
     mov al, [es:si + st_r]
+   %if st_r == 7
+    or al, [st_tul]             ; (a 1bpp LABEL's underline, 19.14.4)
+   %endif
     and al, dl
     xor al, dh
     mov [di + st_r * ST_TSTR], al
@@ -1739,6 +1742,7 @@ st_tatt:
     push ax
     push bx
     mov [st_tla], ah
+    mov byte [st_tul], 0
     mov bx, [st_cols]
     mov al, ah
     and al, 0Fh
@@ -1771,6 +1775,9 @@ st_tatt:
     jmp short .x
 .h:
     xor dl, dh                  ; 1bpp: AND ink XOR paper, XOR paper
+    cmp byte [st_tla], AT_LAB   ; (19.14.4) a LABEL underlined: the one
+    jne .x                      ; thing on a 1bpp card that tells it from
+    mov byte [st_tul], 0FFh     ; a value, drawn in the same pass
     jmp short .x
 .c:
     mov al, 55h                 ; CGA: the colours a whole byte of them
@@ -7018,6 +7025,80 @@ st_right:
     ret
 
 
+; st_pgw - (19.18.13.1, rule B) a page row's LABELS: of st_tb/st_ta's
+; AT_VAL words the first, and any holding no digit whose next word starts
+; with one (GUN FLINT; ALT LURCHER MSL2; PLANT 4 BAL DRV 3.6S; RUN 0003 J
+; 0 K 0), made AT_LAB
+st_pgw:
+    mov bx, [st_ly]
+    mov cx, [bx + LT_DN]
+    xor si, si
+    mov dl, 1
+.l:
+    call .wd
+    jz .x
+    push di
+    push si
+    push ax
+    mov bl, 0                   ; BL 1: the next word STARTS with a digit
+    call .wd
+    jz .nw
+    mov al, [st_tb + di]
+    sub al, '0'
+    cmp al, 10
+    jae .nw
+    inc bx
+.nw:
+    pop ax
+    pop si
+    pop di
+    or dl, dl
+    mov dl, 0
+    jnz .m
+    or ah, ah
+    jnz .l
+    or bl, bl
+    jz .l
+.m:
+    cmp byte [st_ta + di], AT_VAL
+    jne .k
+    mov byte [st_ta + di], AT_LAB
+.k:
+    inc di
+    cmp di, si
+    jb .m
+    jmp short .l
+.wd:                            ; from SI: DI the next word, SI past it, AH
+    cmp si, cx                  ; its digits; ZF=1 no word
+    jae .z
+    cmp byte [st_tb + si], ' '
+    jne .b
+    inc si
+    jmp short .wd
+.b:
+    mov di, si
+    xor ah, ah
+.c:
+    cmp si, cx
+    jae .e
+    mov al, [st_tb + si]
+    cmp al, ' '
+    je .e
+    sub al, '0'
+    cmp al, 10
+    jae .n
+    inc ah
+.n:
+    inc si
+    jmp short .c
+.e:
+    cmp di, si                  ; (ZF=0)
+    ret
+.z:
+    cmp si, si
+.x:
+    ret
+
 st_nbr:                         ; -> AX = the right part's text rows
     mov bx, [st_ly]
     mov ax, [bx + LT_DY]
@@ -7031,6 +7112,21 @@ st_nbr:                         ; -> AX = the right part's text rows
 ; pixel rows over a rule (the last, and PARTS' last slot)
 st_prow:
     call st_pgline
+    or al, al                   ; (19.18.13.1) a SHIP, PARTS or OUTFIT row
+    jnz .t0                     ; of text above the panel: its labels
+    mov ah, [st_pg]
+    dec ah
+    cmp ah, PG_OUTFIT
+    jae .t0
+    call st_lrq
+    jc .t1
+    cmp [st_t3], ax
+    jae .t2
+.t1:
+    call st_pgw
+.t2:
+    xor al, al
+.t0:
     cmp al, 2
     je .x
     push ax
@@ -10223,5 +10319,7 @@ st_xb       equ st_xh + 2
 st_cpop     equ st_xb + 2
 ST_PSVSZ    equ 57 * 24 * 2
 st_psv      equ st_cpop + STN_PANR * 41 * 2
-ST_BSS      equ st_psv + ST_PSVSZ - rr_image_end
+st_tul      equ st_psv + ST_PSVSZ ; db (19.14.4) 0FFh: the cell's 8th row a
+                                ;   LABEL's underline (1bpp), else 0
+ST_BSS      equ st_tul + 1 - rr_image_end
     RR_MODULE_END ST_BSS

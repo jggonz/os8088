@@ -141,7 +141,8 @@ class Map(T.Scr):
 
     def _text(self, uc, addr, size, ud):
         b = bytes(uc.mem_read((T.MOD << 4) + self.cell["nv_gtb"], 80))
-        self.lines.append(b[:b.index(0)].decode("latin-1"))
+        b = bytes(c & 0x7F for c in b[:b.index(0)])     # (bit 7: nv_gcatv's
+        self.lines.append(b.decode("latin-1"))          # value mark, 21.11.1)
 
     def near(self, name, ax=0, dx=0):
         mu = self.mu
@@ -329,23 +330,45 @@ def ring(scr, seeds):
     return bad, n
 
 
-def rows(scr, seeds):
-    """(21.5) the system map's list rows: cell 12 is rrnav.map_row_fac, the
-    faction of the place, over every POI of every node -> (what differs,
-    rows, letters seen)"""
-    geo = (T.MOD << 4) + scr.ctx + K["RRC_GEOM"] + K["RRG_SW"]    # (the CGA screen:
-    keep = bytes(scr.mu.mem_read(geo, 4))                           # the list's width,
-    ly = struct.unpack("<H", scr.mu.mem_read((T.MOD << 4) + scr.lyat, 2))[0]   # by the
-    mapl = struct.unpack("<H", scr.mu.mem_read((T.MOD << 4) + ly + 62, 2))[0]  # layout's
-    scr.mu.mem_write(geo, struct.pack("<HH", (mapl + 16) * 8, 348 if mapl > 40 else 200))
+def rows(scr, seeds, lst, redl=None):
+    """(21.5) the system map's list rows ON BOTH LAYOUTS at their real
+    screen widths (320: CGA, EGA, VGA; 720: Hercules): cell 13 is
+    rrnav.map_row_fac, the faction of the place, over every POI of every
+    node, cell 12 blank, and every glyph the row puts - the letter too - lies inside the
+    row (SW / 8 - LY_MAPL cells: the mask has no more). REDL: the 320
+    layout's LY_MAPL poked to it first (a red arm) -> (what differs, rows,
+    letters seen)"""
+    geo = (T.MOD << 4) + scr.ctx + K["RRC_GEOM"] + K["RRG_SW"]
+    keep = bytes(scr.mu.mem_read(geo, 4))
+    lyat = (T.MOD << 4) + scr.lyat
+    keepl = bytes(scr.mu.mem_read(lyat, 2))
+    bad, n, seen = [], 0, set()
     try:
-        return _rows(scr, seeds)
+        for name, w, h in (("nv_lylo", 320, 200), ("nv_lyh", 720, 348)):
+            ly = lst.label(name)
+            ml = (T.MOD << 4) + ly + 62
+            keepm = bytes(scr.mu.mem_read(ml, 2))
+            if redl is not None and w == 320:
+                scr.mu.mem_write(ml, struct.pack("<H", redl))
+            try:
+                scr.mu.mem_write(lyat, struct.pack("<H", ly))
+                scr.mu.mem_write(geo, struct.pack("<HH", w, h))
+                mapl = struct.unpack("<H", scr.mu.mem_read(ml, 2))[0]
+                b, k = _rows(scr, seeds, w // 8 - mapl, seen, "%d wide" % w)
+            finally:
+                scr.mu.mem_write(ml, keepm)
+            bad += b
+            n += k
+            if bad:
+                break
     finally:
         scr.mu.mem_write(geo, keep)
+        scr.mu.mem_write(lyat, keepl)
+    return bad, n, seen
 
 
-def _rows(scr, seeds):
-    bad, n, seen = [], 0, set()
+def _rows(scr, seeds, cells, seen, tag):
+    bad, n = [], 0
     for seed in seeds:
         g, blk, _ = G.new_run(seed)
         for at in range(len(g["nodes"])):
@@ -353,14 +376,17 @@ def _rows(scr, seeds):
             for i in range(len(sy["pois"])):
                 scr.puts = []
                 scr.near("nv_mrow", ax=i)
-                got = [chr(c) for x, c in scr.puts if x == 12]
+                got = [chr(c) for x, c in scr.puts if x == 13]
+                out = [x for x, c in scr.puts if x >= cells]
+                out += [12 for x, c in scr.puts if x == 12 and c != 32]  # (the blank)
                 want = N.map_row_fac(sy, i)
                 n += 1
                 seen.add(want)
-                if got != [want]:
-                    bad.append("seed %04X node %d POI %d: cell 12 %r, rrnav %r" % (seed, at, i, got, want))
-                    return bad, n, seen
-    return bad, n, seen
+                if got != [want] or out:
+                    bad.append("%s, seed %04X node %d POI %d: cell 13 %r, rrnav %r; cells past "
+                               "the row's %d: %r" % (tag, seed, at, i, got, want, cells, out))
+                    return bad, n
+    return bad, n
 
 
 def jam(scr):
@@ -496,14 +522,18 @@ def main():
           "if not, the reach compares nothing")
     rs = Map2(img, text, lst)       # (its own machine: the list's line buffers
     rs.call(K["RRV_INIT"])          # are the screen's, not this harness's)
-    wb, wn, seen = rows(rs, seeds[:3])
-    check(not wb and len(seen - {" "}) >= 4, "the system map's list: cell 12 of every row is "
-          "rrnav.map_row_fac, the faction holding the place (%d rows, letters %s)"
-          % (wn, "".join(sorted(seen))), "REGULUS-SPEC 21.5: " + "; ".join(wb[:1]))
+    wb, wn, seen = rows(rs, seeds[:3], lst)
+    check(not wb and len(seen - {" "}) >= 4, "the system map's list, 320 and 720 wide: cell 13 "
+          "of every row is rrnav.map_row_fac, the faction holding the place, cell 12 blank, and "
+          "no glyph lies past the row (%d rows, letters %s)" % (wn, "".join(sorted(seen))),
+          "REGULUS-SPEC 21.5: " + "; ".join(wb[:1]))
+    wb, _, _ = rows(rs, seeds[:1], lst, redl=27)    # RED ARM (the fit): the
+    check(wb, "RED ARM: the 320 list a cell narrower (LY_MAPL 27, thirteen cells) puts the "
+          "letter past the row", "if not, the fit compares nothing")
     keep = N.map_row_fac            # RED ARM: a reference that names the
     N.map_row_fac = lambda sy_, i_: N.FACTION_LETTERS[sy_["faction"]]   # primary
     try:
-        wb, _, _ = rows(rs, seeds[:3])
+        wb, _, _ = rows(rs, seeds[:3], lst)
     finally:
         N.map_row_fac = keep
     check(wb, "RED ARM: a list naming the system's primary for every row parts from the guest",

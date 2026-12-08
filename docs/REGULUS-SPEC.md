@@ -12516,8 +12516,8 @@ built: the ship is where it was.
 The system map's list column ends, under the choice's RNG / JMP / RISK, in
 **the choice's short scan**: SCR's `nv_mscan`, `rrnavp3.inc`. From the row
 after RISK (`nv_ml0 + (POIs + 4) x nv_mpt`) to the foot, in the layout's
-text font (the small 4 x 6 font on the 320-wide cards - 24 cells across
-the column's 12 bytes - and the 8x8 on Hercules, 29 cells, 10 rows a line,
+text font (the small 4 x 6 font on the 320-wide cards - 28 cells across
+the column's 14 bytes - and the 8x8 on Hercules, 29 cells, 10 rows a line,
 `LY_PT`): a line of **the POI's name**, then **its scan's FIELDS** exactly
 as the compact scan lays them (`nv_fbox`'s flow, the flow stopped at the
 fields: `nv_fstop` 1) - `KIND` (a sky body's FORM: RINGED GIANT, MOON
@@ -12538,16 +12538,33 @@ paper. **A POI's own faction** (21.5: POI byte 10, its AREA's for a
 non-station) comes through as the entry's `FACTION` field with no code of
 its own.
 
-**The list's faction letter** (`GENVER` 6, 21.5): cell 12 of each list row -
-after a station's `-` (cell 1), the name (cells 2-9) and the run's
-subspace cost (10-11) - is the
+**The list's faction letter** (`GENVER` 6, 21.5): cell 13 of each list row -
+after a station's `-` (cell 1), the name (cells 2-9), the run's
+subspace cost (10-11) and a blank - is the
 letter of the faction holding the place, POI byte 10 through
 `rrnav.FACTION_LETTERS` (` MGSFOK`: MERIDIAN, GORSE CO, SCALLYWAGS, THE
 FEDS, THE ORG, THE KLANG; NOBODY a space; `nv_finit`, `rrnav.map_row_fac`).
 One glyph in the row's own line mask, so the row is still one put - no
 primitive more, and a letter reads the same on a 1bpp adapter as on VGA.
+**The letter is CELL 13, after a blank, and the row fourteen cells on
+every card** (2026-12-08): the 320-wide layout's list began at byte 28,
+twelve cells, so the letter lay past the row's mask and drew a scanline
+lower at the row's cell 0 (`MTAVELON`, the HERE `+` hidden); and on
+Hercules, beside the cost, `4` and THE ORG's `O` read `40`. Now cell 12 is
+always blank, the plot is 208 pixels wide (`LY_MAPW`, was 224), the list
+at byte 26 (`LY_MAPL`, 14 cells), the scale `LY_MKX`/`LY_MKY` 391/309
+(was 421/333, the same fraction of the narrower plot both ways).
+Hercules' list is 29 cells and unchanged. The letter is in the LABEL ink
+(`NVC_LAB`, rule B): a row in the warning's ink (short of fuel, F1) is
+put in two, the warning's up to cell 13 (`nv_lsplit`) and the letter the
+label's; the choice's inverse row stays one colour. The letters have no
+legend on the map: the galaxy map's line 0 names the system's factions
+(21.11) and a station's short scan its `FACTION` (17.12.1.1).
 `t_regulus_galmap` holds cell 12 equal to `map_row_fac` over three
-galaxies' systems (red arm: every row the primary's).
+galaxies' systems (red arm: every row the primary's), on BOTH layouts at
+their real widths, 320 and 720, cell 12 blank and no glyph of a row past
+the row's cells (red arm: the 320 list at byte 27, thirteen cells; the
+letter at cell 12 fails it too).
 
 **Drawn once a change** (15.8): on the map's open and on each Up/Down,
 after the info - every line of the block to the foot put once over what it
@@ -18403,6 +18420,23 @@ page copy -950), bss 6,298 -> 6,175. Slot M4 (STN's need,
 image + bss) 20 -> 22 KB and the module cache's one row 14 -> 16 KB
 (`rrbudget`): the launch claim +4 KB, headroom 175 KB. No `RR_ABI` change.
 
+#### 19.14.4 A label on a 1bpp card: underlined (proposed and built 2026-12-08, the owner may veto)
+
+On Hercules every role is lit, so a LABEL (`AT_LAB`) and a VALUE (`AT_VAL`)
+looked the same - the cyan/white of rule B has no 1bpp form. STN's text
+now UNDERLINES a label's cells on a 1bpp card: `st_tatt` sets `st_tul`
+0FFh for `AT_LAB` on `RRF_1BPP` (0 for anything else, and always on CGA
+and mode 0Dh), and the cell loop ORs it into the glyph's eighth row (the
+font's blank one) before the attribute's AND/XOR - inside the one pass
+(19.14.3), no put more, inverted with the cell when the paper is lit.
+Spaces are not underlined, so it reads as a rule under each label word.
+Every STN page has it: the station menu's items, OUTFIT's and PARTS'
+slot names, the panel's words (19.18.13.1), the inventory's ship panel.
+Cost: STN +21 bytes of image and 1 of bss. Alternatives weighed and not
+built: inverse heading bars (STN pages have no headings to carry them),
+a 4 x 6 font for labels (a second glyph path in the cell loop, ~200
+bytes), a checker grey (refused: 15.8's checker means GREYED).
+
 ### 19.15 Currency and names
 
 **CROWNS** are the currency OUTSIDE a run (the owner: "Crowns is perfect,
@@ -19162,6 +19196,26 @@ bolt, a missile, a flak burst; the generic utility a chip. NEW RUN's five
 are unchanged (one source). **What the hold's cells draw** is unchanged
 and was never an icon: an item's 3-letter LABEL over its count (19.14);
 before this panel no item icon had been drawn anywhere.
+
+#### 19.18.13.1 The panel's and the pages' words in colour (the owner's rule B, 2026-12-08)
+
+A line of STN's text was one attribute, `AT_VAL` white, whatever it said.
+Now its WORDS are told apart after the line is made, before it is put
+(the cache compares attributes too, so a changed colour redraws its cells
+and nothing else): **the detail panel** (`st_panl`, from its second line
+on: the first is the item's name and form, a value) - every `AT_VAL` word
+holding no digit becomes `AT_LAB` (`st_pwords`): `DAMAGE 2  RATE 2.6/S`,
+`RANGE 1.2KM  NRG 9/SHOT`, `ON ENERGY: NO ROUNDS`, `NO UPGRADES` - the
+numbers white, the words cyan. **The SHIP, PARTS and OUTFIT pages' rows
+above the panel** (`st_pgw`, from `st_prow`): the row's FIRST `AT_VAL`
+word, and any word holding no digit whose next word STARTS with a digit,
+become labels (`GUN FLINT`, `ALT LURCHER  MSL2`, `SHIELD STOCK`, `PLANT 4 BAL  DRV 3.6S`, `ARMOUR 10%
+FLR 4`, `RUN 0003  J 0  K 0`) - a slot's name or a stat's key cyan, what
+fills it white. A chosen row (`AT_SEL`), a greyed one and the bars are
+untouched. The market's and the hold's lists are untouched (an item's
+name IS its value there). On Hercules both are lit alike, and a label is
+underlined (19.14.4). Cost: STN +235 bytes of image (37,687 -> 37,943
+with 19.14.4's 21; slot M4 idle 5 bytes).
 
 #### 19.18.14 THE INVENTORY'S POPUP: D, what is this? (`RR_ABI` 97, BUILT 2026-12-08)
 
@@ -20392,6 +20446,29 @@ at 337, to row 345 of 348.
 
 **What a scan never tells**: which station offers what (the dock does),
 standing (21.5), or the system's own draw of anything above.
+
+#### 21.11.1 The lines in colour (the owner's rule B, 2026-12-08)
+
+Every line of the galaxy map - the top, the five info lines, the foot -
+is drawn LABELS `NVC_LAB` (cyan on VGA and EGA, CGA's cyan) and VALUES
+`NVC_VAL` (white): a VALUE is a word holding a digit (`DANGER 3`, `FUEL
+22%`, `1-3`, `20/30`, the hex seed `2A17`) or one appended as a value with
+bit 7 set on each character (`nv_gcatv`: a system's NAME, a faction's, and
+every digit of the seed, so `ABCD` is one too); every other word is a
+label. A line passed `NVC_HOT` (the route's JUMP FUEL short, 18.20.1) is
+the warning's whole, as before. `nv_gtext` marks the words in `nv_gtb`
+(bit 7 on a value's characters, off on a label's; `nv_gput` drops it),
+builds the line's mask once as before, and puts it as RUNS of whole bytes
+of one class - a byte of the small font is two cells, and takes its
+non-blank cell's class (a word boundary is always a blank, so no byte
+holds both) - each run one `nv_put` in its ink on the line's paper. Still
+one pass: every pixel of the line written once. A line costs a put per
+run - at most nine on the widest stat line, against one before - and the
+CGA's nibble table is rebuilt at each change of ink (`nv_cgak`). The
+lines' WORDS are unchanged (`rrgal.node_info`, `t_regulus_galmap`). A
+1bpp adapter lights both roles alike: its lines are as they were. Cost:
+SCR +232 bytes of image and 2 of bss (`nv_gtl`), so slot M3 is derived at
+25KB (was 24).
 
 ### 21.12 As built: bytes, versions and checks (`GENVER` 6, `GALVER` 3, `RR_ABI` 104)
 
