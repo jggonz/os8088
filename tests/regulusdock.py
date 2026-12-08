@@ -309,6 +309,41 @@ def one(tag, machine):
               "%s: SOLD OUT: the page's row %r, lanes sold %d, the pips %r (want SOLD OUT, 15, "
               "%d filled)" % (tag, row2, R.fsold_get(tb, node, home), [x["jump"] for x in pg], lanes))
         stn_key(p, "Escape", "the menu")
+        # A WEAPON'S ROUNDS ARE ITS OWN (RR_ABI 88, 19.18.11): OUTFIT, the
+        # ALT's stock LURCHER REMOVED to the hold - an instance carrying its
+        # rack and reserve, the mount empty, the cockpit's AMMO following -
+        # then FITTED back: the same rounds, the rack first
+        sh0 = R.run_ship(RG.run_block(m, p))
+        rounds = sh0["ammo"][1] + sh0["rsv"][1]
+        to_entry(m, p, seg, sel, R.M_OUTFIT, "OUTFIT")
+        stn_key(p, "Enter", "OUTFIT's slots")
+        stn_key(p, "ArrowDown", "the ALT")
+        stn_key(p, "Enter", "its form")
+        stn_key(p, "ArrowDown", "REMOVE")
+        RF.shot(m, tag, "w1-remove-row")
+        stn_key(p, "Enter", "REMOVE: to the hold")
+        rb = RG.run_block(m, p)
+        sh1, arm = R.run_ship(rb), R.armoury_of(rb)
+        hold = R.hold_of(rb[R.run3_at("run_hold"):R.run3_at("run_hold") + 2 * R.CELLS])
+        inst = [arm[it - R.I_ARMOURY] for it, n in hold if it >= R.I_ARMOURY]
+        pg = hud.until(lambda pg: b"M-" in pg["ammo"] or b"M0" in pg["ammo"], 20)
+        RF.shot(m, tag, "w2-removed")
+        check(sh1["parts"][1] == R.W_EMPTY and (R.W_LURCHER, 0, 0, rounds) in inst,
+              "%s: REMOVE: the ALT %02X, the instances %r (want empty, LURCHER with %d rounds)"
+              % (tag, sh1["parts"][1], inst, rounds))
+        stn_key(p, "Enter", "FIT it back")
+        rb = RG.run_block(m, p)
+        sh2 = R.run_ship(rb)
+        rk = R.WEAPONS[R.W_LURCHER]["rack"]
+        want = (R.W_LURCHER, min(rounds, rk), rounds - min(rounds, rk))
+        pg = hud.until(lambda pg: (b"M%d" % min(9, want[1])) in pg["ammo"], 20)
+        RF.shot(m, tag, "w3-fitted-back")
+        check((sh2["parts"][1], sh2["ammo"][1], sh2["rsv"][1]) == want
+              and all((b"M%d" % min(9, want[1])) in x["ammo"] for x in pg),
+              "%s: FIT back: the ALT %r, the cockpit's AMMO %r (want %r)"
+              % (tag, (sh2["parts"][1], sh2["ammo"][1], sh2["rsv"][1]), [x["ammo"] for x in pg], want))
+        stn_key(p, "Escape", "the slots")
+        stn_key(p, "Escape", "the menu")
         rb = RG.run_block(m, p)
         check(struct.unpack_from("<H", rb, G.run_at("run_ship") + 2)[0] == hmax
               and struct.unpack_from("<I", rb, R.run3_at("run_credits"))[0] < cr0,

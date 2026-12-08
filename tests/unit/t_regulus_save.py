@@ -722,7 +722,7 @@ def flt_ship(img, S):
             rec[8], rec[9], rec[10] = r.randrange(6), r.randrange(6), r.randrange(8)
             rec[11] = r.randrange(4)             # the routing (H1), 3 not one
             rec += bytes(R.SHIP_SIZE - 16)
-            hold, arm = bytes(2 * R.CELLS), bytes(3 * R.ARMOURY_N)
+            hold, arm = bytes(2 * R.CELLS), bytes(R.ARM_SIZE * R.ARMOURY_N)
             if k % 3:                            # THE DERIVED SHIP (RR_ABI 72): a
                 for n in (0, 1):                 # fit, upgrades good and hostile,
                     ok = [w for w in range(1, R.W_N) if R.mount_ok(cls, n, w)]
@@ -740,12 +740,12 @@ def flt_ship(img, S):
                     [(0, 0), (0, 0), (r.randrange(1, R.ITEM_N), r.randrange(1, 11)),
                      (R.I_ARMOURY + r.randrange(R.ARMOURY_N), 1), (r.randrange(256), r.randrange(256))]))
                 arm = bytes(r.choice([0, r.randrange(1, R.W_N), 0x80 + r.randrange(R.PART_N), r.randrange(256)])
-                            if j % 3 == 0 else r.randrange(256) for j in range(3 * R.ARMOURY_N))
+                            if j % R.ARM_SIZE == 0 else r.randrange(256) for j in range(R.ARM_SIZE * R.ARMOURY_N))
             for flags in (full, full & ~K["RRSNF_CONT"], full & ~K["RRSNF_SYS"]):
                 blk = bytearray(SAVED)
                 blk[G.run_at("run_ship"):G.run_at("run_ship") + R.SHIP_SIZE] = rec
                 blk[R.run3_at("run_hold"):R.run3_at("run_hold") + 2 * R.CELLS] = hold
-                blk[R.run3_at("run_armoury"):R.run3_at("run_armoury") + 3 * R.ARMOURY_N] = arm
+                blk[R.run3_at("run_armoury"):R.run3_at("run_armoury") + R.ARM_SIZE * R.ARMOURY_N] = arm
                 fl.wr(STATE, 0, fresh)
                 fl.wr(STATE, RUN, blk)
                 fl.wr(STATE, K["RRST_SCEN"] + K["RRSN_FLAGS"], bytes([flags]))

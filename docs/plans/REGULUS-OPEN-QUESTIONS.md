@@ -119,10 +119,12 @@ These change what gets built next. The rest can wait for the play test.
     options; the game isn't really in a state I can acquire these naturally
     to test."* The options are being recorded as videos for him to choose
     from.
-- **Q7 A weapon fitted at a station arrives with an EMPTY rack.** The
-  armoury records the weapon, not its rounds, so you must REARM after a
-  fit. REARM it automatically on the fit (charging the rounds)? (SPEC
-  19.18.6.)
+- **Q7 A weapon fitted at a station arrives with an EMPTY rack.**
+  *ANSWERED (the owner, 2026-12-08), built (`RR_ABI` 88):* a weapon's
+  ammunition is ATTACHED to it - bought with its first rack free, kept
+  when it is removed to the hold, brought back when it is fitted, sold
+  with it; OUTFIT can SELL or REMOVE what a slot holds. A looted weapon
+  still arrives empty (REARM). (SPEC 19.18.11.)
   - **ANSWERED** (the owner, 2026-12-08): *"Buying a weapon should include
     its first set of ammo (no extra charge)"*. To build: a weapon bought or
     fitted arrives with a FULL rack, at no charge for the rounds.

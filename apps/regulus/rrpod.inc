@@ -618,9 +618,10 @@ nv_ibare:
     jb .z
     cmp al, RL_ARMN
     jae .z
-    mov bl, al
+    mov bl, al                  ; (an entry: RRARM_SIZE bytes)
     xor bh, bh
-    add bl, al
+    shl bl, 1
+    shl bl, 1
     add bl, al
     mov al, [es:SCP_LOOT - RRRN_LOOT + RRRN_ARMOURY + bx]
     test al, RL_ARMPART

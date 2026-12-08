@@ -548,11 +548,14 @@ GLYPH_PART = 9          # the part's icon: weapons and utilities share it
                         # until the art has theirs (wave A4)
 # AN UPGRADED INSTANCE (plan 12.3; REGULUS-SPEC 12.7.5): a weapon or part
 # taken off WITH its upgrades sits in the hold as item 240 + n, n an entry
-# of the RUN block's ARMOURY (run_armoury: 8 x (db id, db db upgrades));
+# of the RUN block's ARMOURY (run_armoury: 8 x (db id, db db upgrades, dw
+# ROUNDS: RR_ABI 88, the weapon's rack and reserve carried with it, 19.18.11));
 # the entry's id is a WEAPONS id, or 128 + a PARTS id. A bare one is its
 # ITEMS row. Wave A4 writes them; the fence admits none before it
 I_ARMOURY, ARMOURY_N = 240, 8
 ARM_PART = 0x80
+ARM_SIZE = 5            # an entry's bytes: id, two upgrades, a word of rounds
+ARM_EMPTY = (0, 0, 0, 0)
 
 ITEMS = [
     None,                                                                       # 0 empty
@@ -599,16 +602,22 @@ def item(it, arm=None):
     for, 12.7.5), 'inst' the entry. An instance with no entry is EMPTY's."""
     if it < I_ARMOURY:
         return ITEMS[it]
-    e = (arm or [(0, 0, 0)] * ARMOURY_N)[it - I_ARMOURY]
+    e = (arm or [ARM_EMPTY] * ARMOURY_N)[it - I_ARMOURY]
     b = arm_base(e)
     if not b:
-        return dict(name='?', label='???', mass=0, stack=1, flags=0, glyph=0, value=0, part=0, inst=e)
-    return dict(ITEMS[b], stack=1, value=ITEMS[b]['value'] + up_value(e[1:]) // 2, inst=e, base=b)
+        return dict(name='?', label='???', mass=0, stack=1, flags=0, glyph=0, value=0, part=0, inst=e,
+                    rounds=0)
+    return dict(ITEMS[b], stack=1, value=ITEMS[b]['value'] + up_value(e[1:3]) // 2, inst=e, base=b,
+                rounds=e[3])
 
 
 def armoury_of(run):
     a = run3_at('run_armoury')
-    return [tuple(run[a + 3 * n:a + 3 * n + 3]) for n in range(ARMOURY_N)]
+    return [struct.unpack_from('<BBBH', run, a + ARM_SIZE * n) for n in range(ARMOURY_N)]
+
+
+def armoury_bytes(arm):
+    return b''.join(struct.pack('<BBBH', *e) for e in arm)
 
 
 def part_item(pid):
@@ -1503,12 +1512,12 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 6                      # 4: RR_ABI 53 - the ship record v4, the ARMOURY
+SL_VER = 6                      # 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10)
 SL_SIZE = 512
 SLOTS = 9
 SAVE_SIZE = SLOTS * SL_SIZE     # REGULUS.SAV, exactly
 SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 510
-RUN_SAVED = 260                 # the RUN block's saved part (228 before RR_ABI 53)
+RUN_SAVED = 276                 # the RUN block's saved part (228 before RR_ABI 53, 260 before 85)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
 # for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's, refused
@@ -3224,7 +3233,7 @@ def stn_take(v, st, sel, cell=None):
             v.update(credits=cr, hold=h)
             if it >= I_ARMOURY:
                 v['arm'] = list(v['arm'])
-                v['arm'][it - I_ARMOURY] = (0, 0, 0)
+                v['arm'][it - I_ARMOURY] = ARM_EMPTY
     return v
 
 
@@ -3246,7 +3255,8 @@ def stn_title(v, st, form='lo'):
 # two), then what the hold holds that FITS it, each with its fee.
 # ---------------------------------------------------------------------------
 
-O_HEADUP, O_HEADFIT, O_UP, O_FIT, O_NONE = range(5)
+O_HEADUP, O_HEADFIT, O_UP, O_FIT, O_NONE, O_SELL, O_REMOVE = range(7)
+O_PICK = (O_UP, O_FIT, O_SELL, O_REMOVE)    # the form's selectable rows
 
 
 def _ups_of(v, sl):
@@ -3290,6 +3300,8 @@ def outfit_rows(v, st, sl):
     O_UP rows (data the stat), O_HEADFIT and its O_FIT rows (data the
     cell), O_NONE (nothing in the hold fits)."""
     L = []
+    if slot_thing(v, sl) is not None:   # (RR_ABI 88, 19.18.11: what is fitted)
+        L += [(O_SELL, 0), (O_REMOVE, 0)]
     stats, _ = _ups_of(v, sl)
     if stats:
         L += [(O_HEADUP, 0)] + [(O_UP, x) for x in stats]
@@ -3301,7 +3313,7 @@ def outfit_rows(v, st, sl):
 
 def _inst_ups(v, it):
     x = item(it, v.get('arm'))
-    return up_clean(SL_GUN, x['inst'][1:]) if 'inst' in x else (0, 0)
+    return up_clean(SL_GUN, x['inst'][1:3]) if 'inst' in x else (0, 0)
 
 
 def _fit_value(v, it):
@@ -3319,12 +3331,87 @@ def up_price(st, g):
     return price(st, STN_NUM['upg'] * (2 * g - 1))
 
 
+def slot_thing(v, sl):
+    """What a weapon mount or a utility slot holds, as an item would be in
+    the hold (19.18.11) -> (bare item, upgrades, rounds) or None (empty, or
+    not such a slot). A mount's ROUNDS are its rack and its reserve; a
+    STOCK fit is its weapon with the class's stock upgrades."""
+    if sl in (SL_GUN, SL_ALT):
+        f = mount_now(v, sl)
+        if f is None:
+            return None
+        sh = v['ship']
+        return weapon_item(f[0]), tuple(slot_ups(v, sl)), sh['ammo'][sl] + sh['rsv'][sl]
+    if sl in (SL_UT1, SL_UT2):
+        u = util_now(v, sl - SL_UT1)
+        return (util_item(u), (0, 0), 0) if u else None
+    return None
+
+
+def thing_price(st, th):
+    """What a station pays for a slot's thing: an instance's price (its bare
+    value and half its upgrades', 12.7.5) at the sell rate. Its ROUNDS go
+    with it unpaid: the first rack is free, so paying for rounds would let
+    a weapon bought here be sold back for more (a LURCHER: 300 with 180 of
+    rounds)."""
+    b, ups, _ = th
+    return item_price(st, b, ITEMS[b]['value'] + up_value(ups) // 2) * STN_NUM['sell'] // 100
+
+
+def thing_fee(th):
+    """REMOVE's fee: a fit's (10% of the value, upgrades whole, 25 at least)."""
+    b, ups, _ = th
+    return max(STN_NUM['swap_min'], (ITEMS[b]['value'] + up_value(ups)) * STN_NUM['swap_pct'] // 100)
+
+
+def thing_put(v, th):
+    """The thing into the hold's first usable empty cell - an INSTANCE (the
+    first free ARMOURY entry) when it has upgrades or rounds, else bare -
+    -> (v, the cell's (item, count)) with v's hold and armoury new."""
+    b, ups, r = th
+    v = dict(v, arm=list(v.get('arm') or [ARM_EMPTY] * ARMOURY_N))
+    it = b
+    if any(ups) or r:
+        n = arm_free(v)
+        v['arm'][n] = (ITEMS[b]['part'] if ITEMS[b]['flags'] & ITF_WEAPON else ARM_PART | ITEMS[b]['part'],
+                       ups[0], ups[1], r)
+        it = I_ARMOURY + n
+    return v, (it, 1)
+
+
+def slot_clear(sh, sl):
+    """A slot emptied: a mount's weapon, upgrades, rack and reserve; a
+    utility slot's utility."""
+    if sl in (SL_GUN, SL_ALT):
+        sh['parts'][sl] = W_EMPTY
+        sh['upg'][2 * sl:2 * sl + 2] = [0, 0]
+        sh['ammo'][sl] = 0
+        sh['rsv'][sl] = 0
+    else:
+        sh['util'][sl - SL_UT1] = U_EMPTY
+
+
 def outfit_entry(v, st, sl, row):
     """A form row -> (live, the detail line's text, NEW or None). Greyed
     with a fact: AT ITS MAX, NEED nCR, the fit rules (mount_ok, util_ok,
     gauge_ok), ARMOURY FULL."""
     kind, d = row
     cr = v['credits']
+    if kind == O_SELL:
+        if st['svc'] & SVC_MARKET:
+            return False, 'NO MARKET HERE', None
+        p = thing_price(st, slot_thing(v, sl))
+        return True, 'SELL FOR %dCR' % p, min(CR_MAX, cr + p)
+    if kind == O_REMOVE:
+        th = slot_thing(v, sl)
+        fee = thing_fee(th)
+        if cr < fee:
+            return False, 'NEED %dCR' % fee, None
+        if hold_put(v['hold'], CLASSES[v['cls']]['mask'], v['ship']['hdmg'], I_ARMOURY, 1)[1]:
+            return False, 'HOLD FULL', None
+        if (any(th[1]) or th[2]) and arm_free(v) is None:
+            return False, 'ARMOURY FULL', None
+        return True, 'TO THE HOLD FOR %dCR' % fee, cr - fee
     if kind == O_UP:
         _, ups = _ups_of(v, sl)
         nm = up_words(sl, d << 4)[1]
@@ -3352,7 +3439,8 @@ def outfit_entry(v, st, sl, row):
         if not gauge_ok(k, [(wid, (0, 0), None), other]):
             return False, 'ONE GAUGE WEAPON ONLY', None
         old = mount_now(v, sl)
-        need_arm = old is not None and any(slot_ups(v, sl))
+        th = slot_thing(v, sl)
+        need_arm = old is not None and (any(th[1]) or th[2])    # (its rounds too: 85)
         oldname = WEAPONS[old[0]]['name'] if old else None
     else:
         u = x['part']
@@ -3364,30 +3452,42 @@ def outfit_entry(v, st, sl, row):
     fee = fit_fee(v, st, it)
     if cr < fee:
         return False, 'NEED %dCR' % fee, None
-    if need_arm:
-        arm = list(v.get('arm') or [(0, 0, 0)] * ARMOURY_N)
-        free = [n for n in range(ARMOURY_N) if not arm[n][0] or it == I_ARMOURY + n]
-        if not free:
-            return False, 'ARMOURY FULL', None
+    if need_arm and arm_free(v, it) is None:
+        return False, 'ARMOURY FULL', None
     return True, ('%s TO THE HOLD' % oldname) if oldname else 'FIT FOR %dCR' % fee, cr - fee
 
 
 def outfit_take(v, st, sl, row):
-    """Enter on a LIVE form row -> the run view after it. An UPGRADE: a
-    grade bought onto the slot's weapon or part (a STOCK mount becomes its
-    weapon, the stock's upgrades kept, its own rack from then on), a stat
-    it has raised, a new one in the first free byte. A FIT: the cell's
-    weapon or utility onto the slot for the fee; what was there goes into
-    THAT cell (one in, one out: a swap never meets a full hold) - bare, or
-    with its upgrades an UPGRADED INSTANCE in the first free ARMOURY entry;
-    an instance fitted frees its entry; a weapon fitted has an empty rack
-    and reserve (REARM fills them)."""
+    """Enter on a LIVE form row -> the run view after it. SELL (19.18.11):
+    the slot's thing sold from the slot (thing_price; its rounds go with
+    it), the slot empty. REMOVE: the thing into the hold for a fit's fee -
+    an INSTANCE with its upgrades and ROUNDS (rack and reserve), or bare -
+    the slot empty. An UPGRADE: a grade bought onto the slot's weapon or
+    part (a STOCK mount becomes its weapon, the stock's upgrades kept, its
+    own rack from then on), a stat it has raised, a new one in the first
+    free byte. A FIT: the cell's weapon or utility onto the slot for the
+    fee; what was there goes into THAT cell (one in, one out: a swap never
+    meets a full hold) - bare, or with upgrades or rounds an INSTANCE in the
+    first free ARMOURY entry; an instance fitted frees its entry and brings
+    its ROUNDS: the rack filled first (to the fit's rack), the rest the
+    reserve. A bare weapon has none (REARM fills it)."""
     if not outfit_entry(v, st, sl, row)[0]:
         return v
     kind, d = row
     sh = dict(v['ship'], parts=list(v['ship']['parts']), upg=list(v['ship']['upg']),
               util=list(v['ship']['util']), ammo=list(v['ship']['ammo']), rsv=list(v['ship']['rsv']))
-    v = dict(v, ship=sh, hold=list(v['hold']), arm=list(v.get('arm') or [(0, 0, 0)] * ARMOURY_N))
+    v = dict(v, ship=sh, hold=list(v['hold']), arm=list(v.get('arm') or [ARM_EMPTY] * ARMOURY_N))
+    if kind == O_SELL:
+        v['credits'] = min(CR_MAX, v['credits'] + thing_price(st, slot_thing(v, sl)))
+        slot_clear(sh, sl)
+        return v
+    if kind == O_REMOVE:
+        th = slot_thing(v, sl)
+        v['credits'] -= thing_fee(th)
+        v, put = thing_put(v, th)
+        v['hold'] = hold_put(v['hold'], CLASSES[v['cls']]['mask'], sh['hdmg'], put[0], 1)[0]
+        slot_clear(v['ship'], sl)
+        return v
     if kind == O_UP:
         cu = slot_ups(v, sl)
         g = _grade(cu, d)
@@ -3407,30 +3507,23 @@ def outfit_take(v, st, sl, row):
     it = v['hold'][d][0]
     v['credits'] -= fit_fee(v, st, it)
     x = item(it, v['arm'])
+    rounds = x.get('rounds', 0)
+    th = slot_thing(v, sl)
     if it >= I_ARMOURY:
-        v['arm'][it - I_ARMOURY] = (0, 0, 0)
+        v['arm'][it - I_ARMOURY] = ARM_EMPTY
+    put = (0, 0)
+    if th is not None:
+        v, put = thing_put(v, th)
+        sh = v['ship']
     if sl in (SL_GUN, SL_ALT):
-        old = mount_now(v, sl)
-        ou = slot_ups(v, sl)
-        nups = up_clean(SL_GUN, x['inst'][1:]) if 'inst' in x else (0, 0)
-        if old is None:
-            put = (0, 0)
-        elif any(ou):
-            n = next(n for n in range(ARMOURY_N) if not v['arm'][n][0])
-            v['arm'][n] = (old[0], ou[0], ou[1])
-            put = (I_ARMOURY + n, 1)
-        else:
-            put = (weapon_item(old[0]), 1)
+        nups = up_clean(SL_GUN, x['inst'][1:3]) if 'inst' in x else (0, 0)
         sh['parts'][sl] = x['part']
         sh['upg'][2 * sl:2 * sl + 2] = list(nups)
-        sh['ammo'][sl] = 0
-        sh['rsv'][sl] = 0
-
+        f = mount_now(v, sl)
+        sh['ammo'][sl] = min(rounds, f[2])     # (the rack first, the rest
+        sh['rsv'][sl] = rounds - sh['ammo'][sl]     # its reserve)
     else:
-        k = sl - SL_UT1
-        old = util_now(v, k)
-        put = (util_item(old), 1) if old else (0, 0)
-        sh['util'][k] = x['part']
+        sh['util'][sl - SL_UT1] = x['part']
     v['hold'][d] = put
     return v
 
@@ -3447,7 +3540,7 @@ def outfit_page(v, st, form='lo', cur=0, fcur=None):
     sl = sls[cur]
     F = outfit_rows(v, st, sl)
     R = BODY_ROWS[form] - len(sls)
-    sel = [i for i, r in enumerate(F) if r[0] in (O_UP, O_FIT)]
+    sel = [i for i, r in enumerate(F) if r[0] in O_PICK]
     o = 0
     if fcur is not None and sel:
         o = max(0, sel[fcur] - (R - 1))
@@ -3460,6 +3553,10 @@ def outfit_page(v, st, form='lo', cur=0, fcur=None):
             t = _lr('FIT FROM THE HOLD', 'FEE', w)
         elif kind == O_NONE:
             t = ' NOTHING TO FIT'
+        elif kind == O_SELL:
+            t = _lr(' SELL', 'NONE' if st['svc'] & SVC_MARKET else '%d' % thing_price(st, slot_thing(v, sl)), w)
+        elif kind == O_REMOVE:
+            t = _lr(' REMOVE', '%d' % thing_fee(slot_thing(v, sl)), w)
         elif kind == O_UP:
             _, nm, cap = up_words(sl, d << 4)
             g = _grade(ups, d)
@@ -3481,28 +3578,29 @@ def outfit_page(v, st, form='lo', cur=0, fcur=None):
 def outfit_sel(v, st, sl, fcur):
     """The form's fcur-th selectable row."""
     F = outfit_rows(v, st, sl)
-    return [r for r in F if r[0] in (O_UP, O_FIT)][fcur]
+    return [r for r in F if r[0] in O_PICK][fcur]
 
 
 def outfit_detail(v, st, form='lo', cur=0, fcur=None):
     w = VIEW_TEXT[form]['detail']
     sl = slot_list(v, True)[cur]
     if fcur is None:
-        n = sum(1 for r in outfit_rows(v, st, sl) if r[0] in (O_UP, O_FIT))
+        n = sum(1 for r in outfit_rows(v, st, sl) if r[0] in O_PICK)
         t = 'ENTER: PICK' if n else 'NOTHING HERE TO BUY'
     else:
         t = outfit_entry(v, st, sl, outfit_sel(v, st, sl, fcur))[1]
     return (' ' + t)[:w].ljust(w)
 
 
-OUT_FOOT = ('ENTER:PICK ESC:MENU', 'ENTER:BUY ESC:BACK', 'ENTER:FIT ESC:BACK')
+OUT_FOOT = ('ENTER:PICK ESC:MENU', 'ENTER:BUY ESC:BACK', 'ENTER:FIT ESC:BACK',
+            'ENTER:SELL ESC:BACK', 'ENTER:TAKE ESC:BACK')
 
 
 def outfit_foot(v, st, cur=0, fcur=None):
     if fcur is None:
         t = OUT_FOOT[0]
     else:
-        t = OUT_FOOT[1 if outfit_sel(v, st, slot_list(v, True)[cur], fcur)[0] == O_UP else 2]
+        t = OUT_FOOT[{O_UP: 1, O_FIT: 2, O_SELL: 3, O_REMOVE: 4}[outfit_sel(v, st, slot_list(v, True)[cur], fcur)[0]]]
     a = (FOOT_W - len(t)) // 2
     return (' ' * a + t).ljust(FOOT_W)
 
@@ -3516,8 +3614,24 @@ def outfit_foot(v, st, cur=0, fcur=None):
 # ---------------------------------------------------------------------------
 
 
+def first_rack(it):
+    """A market's weapon comes with its FIRST RACK (the owner, 2026-12-08:
+    "Buying a weapon should include its first set of ammo (no extra
+    charge)"): the rounds it carries, its own rack; 0 for anything else."""
+    x = ITEMS[it]
+    return WEAPONS[x['part']]['rack'] if x['flags'] & ITF_WEAPON else 0
+
+
+def arm_free(v, own=None):
+    """The first free ARMOURY entry (`own`, an instance's item, counts as
+    free: its entry is about to be), or None."""
+    arm = v.get('arm') or [ARM_EMPTY] * ARMOURY_N
+    return next((n for n in range(ARMOURY_N) if not arm[n][0] or own == I_ARMOURY + n), None)
+
+
 def market_entry(v, st, k):
-    """The market's k-th row (st['stock'][k]) -> (live, the line, NEW)."""
+    """The market's k-th row (st['stock'][k]) -> (live, the line, NEW). A
+    weapon with a rack needs an ARMOURY entry for its rounds."""
     it = st['stock'][k]
     pr = item_price(st, it)
     if v['credits'] < pr:
@@ -3525,6 +3639,8 @@ def market_entry(v, st, k):
     _, left = hold_put(v['hold'], CLASSES[v['cls']]['mask'], v['ship']['hdmg'], it, 1)
     if left:
         return False, 'HOLD FULL', None
+    if first_rack(it) and arm_free(v) is None:
+        return False, 'ARMOURY FULL', None
     return True, 'BUY 1 %s %dCR' % (ITEMS[it]['name'], pr), v['credits'] - pr
 
 
@@ -3533,8 +3649,15 @@ def market_take(v, st, k):
     if not market_entry(v, st, k)[0]:
         return v
     it = st['stock'][k]
-    h, _ = hold_put(v['hold'], CLASSES[v['cls']]['mask'], v['ship']['hdmg'], it, 1)
-    return dict(v, hold=h, credits=v['credits'] - item_price(st, it))
+    v = dict(v, credits=v['credits'] - item_price(st, it))
+    r = first_rack(it)
+    if r:                               # (its rounds: an instance)
+        n = arm_free(v)
+        v['arm'] = list(v.get('arm') or [ARM_EMPTY] * ARMOURY_N)
+        v['arm'][n] = (ITEMS[it]['part'], 0, 0, r)
+        it = I_ARMOURY + n
+    v['hold'] = hold_put(v['hold'], CLASSES[v['cls']]['mask'], v['ship']['hdmg'], it, 1)[0]
+    return v
 
 
 def market_page(v, st, form='lo', cur=0):
@@ -4326,9 +4449,9 @@ def selfcheck():
     d['util'], d['upg'], d['jfuel'], d['sfuel'] = [U_MANTLE, U_EMPTY], [0x11, 0x71, 0, 0, 0x12, 0, 0x13, 0], 30, 40
     d['hdmg'], d['brk'], d['route'] = 0x41, 1, 2
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
-    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 260 and G.run_at('run_nodes', 2) == 138
+    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 276 and G.run_at('run_nodes', 2) == 138
           and G.run_at('run_armoury') == 236 and SL_RUN + RUN_SAVED <= SL_SUM,
-          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 260 (RR_ABI 53)')
+          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 276 (RR_ABI 88)')
     # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves
     # what 11.2 says; a reserve is the stock fit's; a fresh ship's record
     # names the stock (0) - SHL's first save writes the reserves
@@ -4411,6 +4534,38 @@ def selfcheck():
             check(a == 0 or FUEL['jamt'][tr] <= a <= FUEL['jamt'][tr] + 3, 'a stock past its tier')
             check(station_jamt(sd, 2, tr, model=G_.M_REFINERY) >= FUEL['jamt'][tr] + FUEL['jref'],
                   'a refinery\'s stock')
+    # 13c. A WEAPON'S ROUNDS ARE ITS OWN (19.18.11): REMOVE puts the ALT's
+    # LURCHER into the hold as an instance with its rack and reserve; FIT
+    # brings them back, the rack first; SELL then rebuy gives the market's
+    # first rack only - never more rounds than went in
+    st = station_rec(1, 0, 0, home=True)
+    run = bytearray(new_run(CORSAIR, 0, 0x1234)[1][:RUN_SAVED])
+    v = run_view(bytes(run))
+    v['credits'] = 5000
+    v['ship'] = dict(v['ship'], ammo=[0, 2], rsv=[0, 7])
+    w = outfit_take(v, st, SL_ALT, (O_REMOVE, 0))
+    cell = next(i for i, c_ in enumerate(w['hold']) if c_[0] >= I_ARMOURY)
+    e = w['arm'][w['hold'][cell][0] - I_ARMOURY]
+    check(e == (W_LURCHER, 0, 0, 9) and w['ship']['parts'][SL_ALT] == W_EMPTY
+          and w['credits'] == 5000 - thing_fee((weapon_item(W_LURCHER), (0, 0), 0)),
+          'REMOVE: the instance %r keeps the rounds, the fee' % (e,))
+    w2 = outfit_take(w, st, SL_ALT, (O_FIT, cell))
+    check(w2['ship']['ammo'][SL_ALT] == WEAPONS[W_LURCHER]['rack'] and
+          w2['ship']['ammo'][SL_ALT] + w2['ship']['rsv'][SL_ALT] == 9 and w2['hold'][cell] == (0, 0),
+          'FIT: the rounds back, the rack first: %r %r' % (w2['ship']['ammo'], w2['ship']['rsv']))
+    w3 = outfit_take(w2, st, SL_ALT, (O_SELL, 0))
+    k_ = st['stock'].index(weapon_item(W_LURCHER)) if weapon_item(W_LURCHER) in st['stock'] else None
+    check(w3['ship']['parts'][SL_ALT] == W_EMPTY and w3['credits'] > w2['credits'], 'SELL from the slot')
+    if k_ is not None:
+        w4 = market_take(w3, st, k_)
+        n_ = next(c_[0] for c_ in w4['hold'] if c_[0] >= I_ARMOURY)
+        check(w4['arm'][n_ - I_ARMOURY][3] == WEAPONS[W_LURCHER]['rack'] and w4['credits'] < w2['credits'],
+              'a rebuy: the first rack only, and dearer than the sale paid')
+    full = dict(v, hold=[(I_SCRAP, 10) if usable(CLASSES[CORSAIR]['mask'], 0, i) else (0, 0)
+                         for i in range(CELLS)])
+    check(outfit_entry(full, st, SL_ALT, (O_REMOVE, 0))[1] == 'HOLD FULL'
+          and outfit_entry(dict(v, credits=3), st, SL_ALT, (O_REMOVE, 0))[1].startswith('NEED'),
+          'REMOVE refused: HOLD FULL, NEED')
     # 14. OUTFIT (19.18.5): every weapon a mount takes is the fence's (its
     # fit mask, the spine's rrshp_fwfit) exactly when it is not an AUTO; a
     # fit swaps one in, one out, the fee and the bank; an upgraded weapon
@@ -4431,12 +4586,12 @@ def selfcheck():
         cell = next(i for i, c_ in enumerate(h) if c_[0] == weapon_item(W_LONGSHANKS))
         w = outfit_take(v, st, SL_GUN, (O_FIT, cell))
         check(w['ship']['parts'][PS_GUN] == W_LONGSHANKS and w['hold'][cell] == (I_ARMOURY, 1)
-              and w['arm'][0] == (W_FLINT, up(UP_RATE, 2), 0)
+              and w['arm'][0] == (W_FLINT, up(UP_RATE, 2), 0, 0)
               and w['credits'] == 99999 - fit_fee(v, st, weapon_item(W_LONGSHANKS)),
               'a fit: the swap, the instance, the fee')
         b = bytearray(run)
         a = run3_at('run_armoury')
-        b[a:a + 3] = bytes(w['arm'][0])
+        b[a:a + ARM_SIZE] = armoury_bytes(w['arm'][:1])
         hb = run3_at('run_hold')
         b[hb:hb + 2 * CELLS] = hold_bytes(w['hold'])
         m_ = dict(meta_new(), unlocked=0xFF)
