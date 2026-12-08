@@ -795,11 +795,15 @@ sh_line:
     mov byte [sh_lgrid], 0
     ret
 .mf:                                ; BX cells from DX, the row's height: black
+    or bx, bx
+    jz .mz
     mov al, [sh_lsc + 1]
     call sh_rh
     xchg ax, cx
     mov ax, [sh_ly]
     jmp sh_fill
+.mz:
+    ret
 .mb:                                ; AX cells -> card bytes
     cmp byte [sh_bpc], 1
     je .mbx
@@ -1444,6 +1448,18 @@ sh_mrun:
 .h:                                 ; 1bpp: (glyph AND X) XOR P
     cmp byte [sh_lsc], 2
     je .h2
+    cmp dx, 00FFh                   ; (not greyed, X FFh, P 0 - mode 0Dh's
+    jne .h1                         ; always - the glyph's own bytes)
+    cmp bx, dx
+    jne .h1
+.h1f:
+    mov al, [es:si]
+    inc si
+    mov [di], al
+    add di, SH_MOS
+    dec ch
+    jnz .h1f
+    jmp short .n1
 .h1:
     mov al, [es:si]
     inc si
@@ -1464,6 +1480,24 @@ sh_mrun:
     push bp
     xchg ax, bp
     mov bx, sh_dbl
+    cmp dx, 00FFh                   ; (not greyed, X FFh, P 0: the doubling
+    jne .h2l                        ; alone)
+    or bp, bp
+    jnz .h2l
+.h2f:
+    mov al, [es:si]
+    inc si
+    mov ah, al
+    and al, 0Fh
+    xlat
+    xchg al, ah
+    shr al, cl
+    xlat
+    mov [di], ax
+    add di, SH_MOS
+    dec ch
+    jnz .h2f
+    jmp short .h2x
 .h2l:
     mov al, [es:si]
     inc si
@@ -1481,6 +1515,7 @@ sh_mrun:
     add di, SH_MOS
     dec ch
     jnz .h2l
+.h2x:
     pop bp
     add word [sh_mdi], 2
     jmp short .nx
