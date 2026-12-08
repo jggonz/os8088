@@ -1387,6 +1387,11 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_facts', 48, 'THE FACTS of the systems seen (RR_ABI 110, REGULUS-SPEC 21.14): 32 x db SUPPLY '
                       '(stations, jump fuel, services) then 16 x db two HAZARD nibbles - rrship.node_facts, '
                       'facts_get, facts_put; NAV stamps them'),
+    ('run_sites', 80, 'THE SITES contract\'s table (REGULUS-SPEC 22.4): reserved, zero, until its code lands'),
+    ('run_intel', 32, 'INTEL (RR_ABI 113, REGULUS-SPEC 21.15): a byte a node - IN_STATS 1, IN_PRICES 2, '
+                      'IN_SITES 4, IN_PEND 80h (NAV owes its generation)'),
+    ('run_mkey', 64, 'THE MARKET KEYS (21.15.4): a dw a node - its stations\' POIs (three nibbles), '
+                     'the YARD bits 12-14, VALID 8000h - rrship.market_key; NAV stamps them with the facts'),
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),
 ]
@@ -1452,6 +1457,8 @@ def new_run(gseed):
         b[fa:fa + SH_.FACTS_BYTES] = SH_.facts_put(b[fa:fa + SH_.FACTS_BYTES], g['home'],
                                                    SH_.node_facts(rec, bytes(SH_.STNREC_BYTES),
                                                                   g['home'], True))
+        mk = run_at('run_mkey') + 2 * g['home']     # (RR_ABI 113, 21.15.4) its KEY
+        struct.pack_into('<H', b, mk, SH_.market_key(rec))
     return g, bytes(b), rec
 
 
@@ -3477,15 +3484,17 @@ def selfcheck(nseeds=200, ngal=64):
     # bytes and the ARMOURY): the head's 26 bytes where they were, the saved
     # part 276 (RR_ABI 88: the ARMOURY's rounds), the whole 1,876 under RUN_MAX
     # (RR_ABI 104: the stations' records 36, the place and the system's pods - the saved part 362)
-    # (RR_ABI 110: the facts of the systems seen, 48 - the saved part 410)
-    assert run_layout(3)[1] == 2010 <= RUN_MAX
+    # (RR_ABI 110: the facts of the systems seen, 48 - the saved part 410; RR_ABI 113:
+    # the sites 80, the intel 32, the market keys 64 - the saved part 586)
+    assert run_layout(3)[1] == 2186 <= RUN_MAX
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_stns', 'run_tflags', 'run_armoury',
-                                   'run_place', 'run_pods', 'run_facts', 'run_nodes', 'run_lane',
+                                   'run_place', 'run_pods', 'run_facts', 'run_sites', 'run_intel',
+                                   'run_mkey', 'run_nodes', 'run_lane',
                                    'run_dstat')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284, 324, 332,
-                                                     362, 410, 922, 1962]
+                                                     362, 410, 490, 522, 586, 1098, 2138]
     g, blk, rec = new_run(GAL_SEEDS[0])
-    assert len(blk) == run_at(RUN_KEPT) == 922 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
+    assert len(blk) == run_at(RUN_KEPT) == 1098 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1
     # 9. the save (19.7, the slot file rrship's): a run saved in a slot loads
     #    back; any one byte changed refuses that slot alone; death pays once;

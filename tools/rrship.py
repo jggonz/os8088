@@ -1679,12 +1679,12 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 8                      # 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
-SL_SIZE = 512
+SL_VER = 10                     # 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_SIZE = 1024                  # (512 until RR_ABI 113)
 SLOTS = 9
 SAVE_SIZE = SLOTS * SL_SIZE     # REGULUS.SAV, exactly
-SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 510
-RUN_SAVED = 410                 # the RUN block's saved part (362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
+SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 1022
+RUN_SAVED = 586                 # the RUN block's saved part (410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
 # for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's, refused
@@ -3617,6 +3617,92 @@ def facts_put(tbl, node, f):
     sh = 4 * (node & 1)
     t[k] = (t[k] & ~(15 << sh) & 0xFF) | f[1] << sh
     return bytes(t)
+
+
+# THE MARKET KEY (REGULUS-SPEC 21.15.4, RR_ABI 113): WHERE a node's markets
+# are, two bytes a node in run_mkey - every price follows from the galaxy
+# seed, the node, its tier and these (station_rec, item_price): bits 0-3,
+# 4-7, 8-11 the record's first three stations' POIs in record order (0 none:
+# POI 0 is the star), bits 12-14 that station a YARD, bit 15 VALID. NAV's
+# fa_stamp writes it with the facts.
+MK_VALID = 0x8000
+
+
+def market_key(sysb):
+    """The SYSTEM RECORD's market key (fa_stamp's)."""
+    import rrnav as N
+    npoi, nzone, nenc = sysb[3], sysb[4], sysb[5]
+    key, k = MK_VALID, 0
+    for p in range(npoi):
+        if sysb[16 + 16 * p + 5] != N.K_STATION or k == 3:
+            continue
+        nb = 16 + 16 * npoi + 8 * nzone + 16 * nenc + 8 * p
+        key |= p << (4 * k)
+        if is_yard(sysb[nb:nb + 8].split(b'\0')[0]):
+            key |= 0x1000 << k
+        k += 1
+    return key
+
+
+def key_stations(gseed, node, tier, key, home):
+    """The station records a VALID key names (their market, stock and
+    prices: station_rec with the system seed rrgal.mix(gseed, node), the
+    node's tier; `home` - the node is the run's home: its first station
+    has everything). Jump fuel is not the key's (no model, faction or odds)."""
+    import rrgal as G_
+    seed = G_.mix(gseed & 0xFFFF, node)
+    out = []
+    for k in range(3):
+        p = (key >> (4 * k)) & 15
+        if p:
+            out.append(station_rec(seed, p, tier, home=home and not k,
+                                   name='YARDS' if key & (0x1000 << k) else 'STATION'))
+    return out
+
+
+def key_prices(gseed, node, tier, key, home):
+    """-> {good: (ask, bid)} over the five STN_GOODS: the LOWEST ask among
+    the node's markets that stock it (None: none does) and the HIGHEST bid
+    among its markets (None: no market). {} without a valid key or market."""
+    if not key & MK_VALID:
+        return {}
+    out = {}
+    for st in key_stations(gseed, node, tier, key, home):
+        if st['svc'] & SVC_MARKET:
+            continue
+        for it in STN_GOODS:
+            a, b = out.get(it, (None, None))
+            if it in st['stock']:
+                pr = item_price(st, it)
+                a = pr if a is None else min(a, pr)
+            sp = sell_price(st, it)
+            b = sp if b is None else max(b, sp)
+            out[it] = (a, b)
+    return out
+
+
+def intel_goods(prices):
+    """THE INTEL PAGE's two lines (21.15.6): -> (pays, sells), each up to
+    two (good, CR): the goods it PAYS most for against their value (bid x
+    the other's value, the greater first; equal: the lower id first) and
+    the goods it SELLS cheapest against their value (stocked ones, the
+    lesser first)."""
+    val = {it: ITEMS[it]['value'] for it in STN_GOODS}
+    bids = [(it, b) for it, (a, b) in sorted(prices.items()) if b is not None]
+    asks = [(it, a) for it, (a, b) in sorted(prices.items()) if a is not None]
+
+    def top(lst, better):
+        out = []
+        for it, v in lst:                       # insertion in id order: two kept
+            k = len(out)
+            while k and better(it, v, *out[k - 1]):
+                k -= 1
+            out.insert(k, (it, v))
+            del out[2:]
+        return out
+    pays = top(bids, lambda i, v, j, w: v * val[j] > w * val[i])
+    sells = top(asks, lambda i, v, j, w: v * val[j] < w * val[i])
+    return pays, sells
 
 
 def with_link(st, svc):
@@ -5606,15 +5692,15 @@ def selfcheck():
             check(off % clus == 0 and off <= (n - 1) * SL_SIZE and off + cnt >= n * SL_SIZE
                   and off + cnt <= SAVE_SIZE and (cnt % 512 == 0 or off + cnt == SAVE_SIZE),
                   'write_window(%d, %d) = %d, %d' % (n, clus, off, cnt))
-    check(write_window(2, 1024) == (0, 1024) and write_window(9, 1024) == (4096, 512), 'the 360KB windows')
+    check(write_window(2, 1024) == (1024, 1024) and write_window(9, 1024) == (8192, 1024), 'the 360KB windows')
     # 11. the ship record v3 round trip and today's layout untouched
     d = ship_fresh(MASTIFF, [W_THRESHER, W_EMPTY, 1, 0, 3, 0])
     d['util'], d['upg'], d['jfuel'], d['sfuel'] = [U_MANTLE, U_EMPTY], [0x11, 0x71, 0, 0, 0x12, 0, 0x13, 0], 30, 40
     d['hdmg'], d['brk'], d['route'] = 0x41, 1, 2
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
-    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 410 and G.run_at('run_nodes', 2) == 138
+    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 586 and G.run_at('run_nodes', 2) == 138
           and G.run_at('run_armoury') == 284 and SL_RUN + RUN_SAVED <= SL_SUM,
-          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 410 (RR_ABI 110)')
+          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 586 (RR_ABI 113)')
     # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves
     # what 11.2 says; a reserve is the stock fit's; a fresh ship's record
     # names the stock (0) - SHL's first save writes the reserves
