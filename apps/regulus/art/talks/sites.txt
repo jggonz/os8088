@@ -1,0 +1,119 @@
+# Regulus Run - THE SITES' TALKS (REGULUS-SPEC 22.10): a site of a talking
+# kind, reached (a jump's ARRIVAL at its POI), opens its talk once - SCR's
+# nv_sitet, speaker NONE, topic STORY - and the site is SPENT.
+#
+# FIRST DRAFT (2026-12-08): placeholder words in the game's voice; the owner
+# writes the real ones. One talk a kind, rrsite.TALK_OF's names:
+#
+#  SITECON  DISCUSSION  a CONTACT beacon: somebody wants a word
+#  SITEDIS  DISTRESS    a distress call: help, for a reward or for nothing
+#  SITEFUE  FUEL CACHE  jump fuel left in a dump (`give JFUEL n`, 22.10)
+#  SITESTA  STASH       a smugglers' cache: take it, or leave it
+#  SITEDEP  DEPOT       a faction depot's stores, sold cheap
+#  SITECIV  CIVILIAN    civil traffic's chatter (the hail of the traffic)
+#
+# Limits (rrtalk --check): a page 16 rows narrow / 26 Hercules, a label 23
+# cells, the glyphs ASCII 32-95.
+
+talk SITECON
+esc last
+
+node HELLO
+who none
+title A CONTACT
+text A BEACON BLINKS A GREETING. A VOICE COMES ON THE LINE: "PSST. YOU. YES,
+text YOU WITH THE SHIP. I KNOW A THING ABOUT THE LANES EAST OF HERE."
+choice WHAT THING? -> TIP
+choice NOT INTERESTED -> END
+
+node TIP
+who none
+title A CONTACT
+text "THE STATIONS PAY BETTER FOR WHAT THEY CANNOT MAKE. THAT'S IT. THAT'S
+text THE TIP. TWENTY YEARS OUT HERE AND THAT'S ALL I'VE GOT."
+choice THANKS, I GUESS : givecr 25 -> END
+
+talk SITEDIS
+esc last
+
+node CALL
+who none
+title DISTRESS CALL
+text MAYDAY, MAYDAY. LIFE SUPPORT FAILING. WE NEED MEDICINE OR WE NEED A
+text MIRACLE, AND WE'VE BEEN TOLD MIRACLES ARE BACKORDERED.
+choice HELP : need MEDICINE 2; givecr 300 -> SAVED
+choice SEND CREDITS : ifcr 50; takecr 50 -> THANKS
+choice CAN'T HELP -> END
+
+node SAVED
+who none
+title DISTRESS CALL
+text YOU SAVED US! HERE - EVERYTHING IN THE PURSER'S DRAWER. IT'S MOSTLY
+text CREDITS AND ONE VERY CONFUSED HAMSTER. KEEP THE CREDITS.
+choice YOU'RE WELCOME -> END
+
+node THANKS
+who none
+title DISTRESS CALL
+text IT WON'T FIX THE AIR, BUT IT'LL BUY A NICE CANDLE. BLESS YOU, PILOT.
+choice GOOD LUCK -> END
+
+talk SITEFUE
+esc last
+
+node DUMP
+who none
+title FUEL CACHE
+text AN OLD SURVEY DUMP, STILL PRESSURIZED. THE GAUGES SAY JUMP FUEL. THE
+text LABEL SAYS "DO NOT TAKE". THE LABEL IS VERY OLD.
+choice SIPHON IT : give JFUEL 2 -> FULL
+choice LEAVE IT -> END
+
+node FULL
+who none
+title FUEL CACHE
+text THE TANK GURGLES HAPPILY. TWO LANES OF JUMP FUEL, FREE.
+choice MOVE ON -> END
+
+talk SITESTA
+esc last
+
+node CACHE
+who none
+title SMUGGLERS CACHE
+text A CRATE TETHERED TO A ROCK, PAINTED WITH A SKULL AND THE WORDS "NOT
+text SMUGGLED GOODS". THE SCALLYWAGS WILL WANT IT BACK.
+choice CRACK IT OPEN : room LUXURIES 2; give LUXURIES 2 -> TAKEN
+choice LEAVE IT BE -> END
+
+node TAKEN
+who none
+title SMUGGLERS CACHE
+text LUXURIES. THE GOOD KIND. YOU HEAR A DISTANT, ANGRY PIRATE NOISE.
+choice MOVE ON -> END
+
+talk SITEDEP
+esc last
+
+node DEPOT
+who none
+title FACTION DEPOT
+text AN AUTOMATED DEPOT. "SURPLUS STORES. HONOUR SYSTEM. INSERT CREDITS."
+choice BUY FOOD, 40 CR : ifcr 40; room FOOD 4; takecr 40; give FOOD 4 -> BOUGHT
+choice JUST LOOKING -> END
+
+node BOUGHT
+who none
+title FACTION DEPOT
+text THE DEPOT DISPENSES FOUR CRATES AND A RECEIPT NOBODY WILL EVER READ.
+choice MOVE ON -> END
+
+talk SITECIV
+esc last
+
+node CHAT
+who none
+title CIVIL TRAFFIC
+text "THIS IS THE FREIGHTER MILDRED. WE'RE NOT LOOKING FOR TROUBLE, AND WE
+text DEFINITELY DON'T HAVE ANY CARGO. SAFE FLYING, STRANGER."
+choice SAFE FLYING -> END

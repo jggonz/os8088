@@ -268,6 +268,10 @@ sc_frame:
 %include "rrpod.inc"
 %include "rrfuel.inc"              ; jump fuel's stock (F1, 18.20.1; NAV's too)
 %include "rrstnrec.inc"            ; the stations' run records (19.18.10)
+%define SI_SCR
+%include "rrsitet.inc"              ; the sites' words (rrsite.py --emit, 22)
+SI_TALKS                            ; ...and their talks (rrtopic.inc's nodes)
+%include "rrscrs.inc"               ; the sites' map, scan and talks (22)
 
 ; THE REPORT BLOCK (rrnavq.inc's NVR_*): at the image's end, zeroed by the
 ; loader, for a host - the screens' FRAMEs, their keys, the mode; then the bss
@@ -519,5 +523,7 @@ nv_gnme     equ nv_gb1 + 2          ; dw the head's NAME ends (cells; 0 none)
 nv_gcache   equ nv_gnme + 2         ; 5 x NV_GCL: the info lines as drawn -
 NV_GCC      equ 63                  ; 63 cells (nv_gtb's, the head's pad in
 NV_GCL      equ NV_GCC + 1          ; them) and the ink (' ': a cleared page)
-SC_BSS      equ nv_gcache + 5 * NV_GCL - rr_image_end
+nv_msk      equ nv_gcache + 5 * NV_GCL  ; db (22.3) the short scan's site byte
+nv_lsite    equ nv_msk + 1          ; db HERE as nv_sitet last saw it
+SC_BSS      equ nv_lsite + 1 - rr_image_end
     RR_MODULE_END SC_BSS

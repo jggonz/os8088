@@ -1679,12 +1679,12 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 8                      # 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
-SL_SIZE = 512
+SL_VER = 9                      # 9: RR_ABI 112 - THE SITES (run_sites, 80 bytes; REGULUS-SPEC 22.4), the slot 1024 bytes; 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_SIZE = 1024                  # (SL_VER 9, 22.4: 512 until then) the RUN part may hold 926 bytes
 SLOTS = 9
 SAVE_SIZE = SLOTS * SL_SIZE     # REGULUS.SAV, exactly
-SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 510
-RUN_SAVED = 410                 # the RUN block's saved part (362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
+SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, SL_SIZE - 2
+RUN_SAVED = 490                 # the RUN block's saved part (410 before RR_ABI 112, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
 # for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's, refused
@@ -3576,6 +3576,8 @@ def node_facts(sysb, tbl, node, home=False):
     for p in range(npoi):
         q = 16 + 16 * p
         k = sysb[q + 5]
+        if k not in N.BODIES and sysb[q + 9] & 15:
+            continue                    # (22.3) a SITE is no fact of the system's
         if k == N.K_STATION:
             nst += 1
             nb = 16 + 16 * npoi + 8 * nzone + 16 * nenc + 8 * p
@@ -5606,13 +5608,13 @@ def selfcheck():
             check(off % clus == 0 and off <= (n - 1) * SL_SIZE and off + cnt >= n * SL_SIZE
                   and off + cnt <= SAVE_SIZE and (cnt % 512 == 0 or off + cnt == SAVE_SIZE),
                   'write_window(%d, %d) = %d, %d' % (n, clus, off, cnt))
-    check(write_window(2, 1024) == (0, 1024) and write_window(9, 1024) == (4096, 512), 'the 360KB windows')
+    check(write_window(2, 1024) == (1024, 1024) and write_window(9, 1024) == (8192, 1024), 'the 360KB windows')
     # 11. the ship record v3 round trip and today's layout untouched
     d = ship_fresh(MASTIFF, [W_THRESHER, W_EMPTY, 1, 0, 3, 0])
     d['util'], d['upg'], d['jfuel'], d['sfuel'] = [U_MANTLE, U_EMPTY], [0x11, 0x71, 0, 0, 0x12, 0, 0x13, 0], 30, 40
     d['hdmg'], d['brk'], d['route'] = 0x41, 1, 2
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
-    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 410 and G.run_at('run_nodes', 2) == 138
+    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 490 and G.run_at('run_nodes', 2) == 138
           and G.run_at('run_armoury') == 284 and SL_RUN + RUN_SAVED <= SL_SUM,
           'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 410 (RR_ABI 110)')
     # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves

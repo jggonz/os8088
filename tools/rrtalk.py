@@ -181,12 +181,14 @@ assert len(BYCODE) == len(OPS), "two ops share a code"
 # background's and a mission's) are never a resource.
 import rrship as _RS    # noqa: E402
 R_CR, R_JFUEL = 0xFF, 0xFE
+JF_LANE = 10            # a lane of jump fuel in tank units (rrstn STN_LANEF)
 THINGS = _RS.ITF_PART | _RS.ITF_WEAPON | _RS.ITF_UTIL
 RES = {it["name"].replace(" ", "_"): (i, True) for i, it in enumerate(_RS.ITEMS)
        if it and (_RS.is_goods(i) or it["flags"] & THINGS)
        and not it["flags"] & (_RS.ITF_MISSION | _RS.ITF_KEEP)}
 RES["CR"] = (R_CR, True)                # the run's credits (RRRN_CREDITS)
-RES["JFUEL"] = (R_JFUEL, False)         # RESERVED: jump fuel in lanes (the fuel wave)
+RES["JFUEL"] = (R_JFUEL, False)         # jump fuel in LANES: `give JFUEL n` the guest's
+                                        # (REGULUS-SPEC 22.10, RR_ABI 112), has/take RESERVED
 RESNAME = {i: (n if i >= R_JFUEL else _RS.ITEMS[i]["name"]) for n, (i, _) in RES.items()}
 RES_MAXN = 999                          # a trade good's amount (a hold holds 320 at most)
 THING_MAXN = 8                          # a thing's: stack 1, an armoury of 8 (20.13.1)
@@ -657,8 +659,8 @@ def act(c, name, vals):
         n = amount(c, vals[1])
         if vals[0] == R_CR:
             c["credits"] = min(CR_MAX, c["credits"] + n)
-        elif vals[0] == R_JFUEL:
-            c["jfuel"] = c.get("jfuel", 0) + n
+        elif vals[0] == R_JFUEL:                # (22.10) lanes, to the tank's capacity
+            c["jfuel"] = min(c.get("jcap", 255), c.get("jfuel", 0) + n * JF_LANE)
         else:
             n, fit = fitmode(vals)
             if fit:                             # (20.13.1) INSTALL: a free slot first
@@ -883,7 +885,8 @@ def check(talks=None, quiet=False, drafts=False):
                         bad.append("%s.%s: take %s without its has (write need)" % (
                             t["name"], nd["name"], RESNAME[v[0]]))
                     if n in ("has", "take", "give", "room") and v[0] >= R_JFUEL \
-                            and not RES[RESNAME[v[0]]][1] and not drafts:
+                            and not RES[RESNAME[v[0]]][1] and not drafts \
+                            and not (n == "give" and v[0] == R_JFUEL):   # (REGULUS-SPEC 22.10)
                         bad.append("%s.%s: resource %s is RESERVED (no guest code)" % (
                             t["name"], nd["name"], RESNAME[v[0]]))
                 gives = [v for n, v in c["ops"] if n == "give" and v[0] < R_JFUEL]

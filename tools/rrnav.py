@@ -203,7 +203,8 @@ def system_bytes(sy):
     for i, p in enumerate(sy['pois']):
         ink = T.ink(T.MAT[p['mat']], p['shade']) if p['kind'] in BODIES else p['model']
         b += struct.pack('<hhbBHBBBBBBBB', p['x'], p['y'], p['z'], p['kind'], p['r'], ink,
-                         p['aux'], p['faction'], zone_of(sy, (p['x'], p['y']))[0] & 0xFF,
+                         p['aux'], p['faction'],
+                         p['sid'] if p.get('sid') is not None else zone_of(sy, (p['x'], p['y']))[0] & 0xFF,
                          p['ia'], 0xFF if p['parent'] is None else p['parent'], i,
                          p.get('form', 0))
     assert len(b) == SYS_HEAD + POI_BYTES * len(sy['pois'])

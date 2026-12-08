@@ -332,6 +332,10 @@ nv_larrive:
     mov [NV + NVB_CHARGE], al
     mov byte [NV + NVB_GRACE], 0
     mov byte [es:nv_req], RRMO_SYSTEM
+    mov dl, [NP_W3]             ; (22.9) THE SITES known there into the
+    call si_enter               ; record, before the sky (its scratch is NP's)
+    mov al, [NV + NVB_HERE]
+    mov [RN_LANE + RRLN_SHERE], al
     ; the derived tables are another system's (and the generator's scratch):
     ; none valid, and the SUN's sky for the drop-out's frames (its disc)
     xor ax, ax

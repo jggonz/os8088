@@ -72,7 +72,8 @@
 ;             written by you afterwards). out CF=0 AX=0, or CF=1 AX = FERR_*.
 ;   od_write_at (OD_WRITE_AT) SI = name, ES:BX = the WHOLE file's image, CX
 ;             = its length (>= 512), AX = the changed record's offset (512
-;             bytes there; DX is ignored: the file is under 64KB), DI = the
+;             bytes there, or OD_RECLEN's; DX is ignored: the file is under
+;             64KB), DI = the
 ;             state byte. out as od_write.
 ; Both preserve every register except their outputs, and leave the instance
 ; standing where it stood - including on every refusal. UI-task context only,
@@ -374,6 +375,9 @@ od_write:
 ;      offset in it, DI = this file's state byte in DS
 ; out: CF=0 AX=0, or CF=1 AX = FERR_*
 ; -----------------------------------------------------------------------------
+%ifndef OD_RECLEN
+ %define OD_RECLEN 512              ; the record's bytes (`%define OD_RECLEN n`
+%endif                              ; before the include: Regulus Run's 1024)
 od_write_at:
     push bx
     push cx
@@ -389,7 +393,7 @@ od_write_at:
     mov dx, [od_wcb]                ; DX = the cluster's bytes (a power of 2)
     dec dx
     mov bp, ax                      ; BP = the end: the record's, rounded UP...
-    add bp, 512
+    add bp, OD_RECLEN
     add bp, dx
     not dx
     and ax, dx                      ; ...the offset rounded DOWN

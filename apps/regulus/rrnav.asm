@@ -80,7 +80,9 @@ nv_enter:
 ; record (rrgal.py emit); 1, AX = a galaxy seed -> NEW RUN: the RUN block and
 ; the home system (rrgal.py newrun); 2, DL = a node of the galaxy in the block
 ; -> RRST_SYS is its system (rrgal.node_context); 3, CONTINUE on the block's
-; saved part as it stands (18.22, rrgal.continue_run). CF=0. The spine never calls
+; saved part as it stands (18.22, rrgal.continue_run); 4, DL = a node -> its
+; SITES into RRST_SYS (si_enter, REGULUS-SPEC 22.9); 5, si_tick as a run's
+; tick starts it (22.9, 22.10). CF=0. The spine never calls
 ; it; a host (tests/unit/t_regulus_genmod.py, a MartyPC session) does, on a
 ; NAV with no flight it cares about
 nv_test:
@@ -97,10 +99,19 @@ nv_test:
 .n:
     cmp dh, 3
     je .c
+    ja .s
     call rg_node
     jmp short .x
 .c:
     call rg_cont                ; 3: CONTINUE on the block as it stands (18.22)
+    jmp short .x
+.s:
+    cmp dh, 4                   ; 4: DL = a node - its SITES into RRST_SYS
+    jne .t                      ; (si_enter, 22.9); 5: si_tick (22.9, 22.10)
+    call si_enter
+    jmp short .x
+.t:
+    call si_tick
 .x:
     clc
     retf
@@ -306,6 +317,7 @@ nv_tanks:
 %include "rrfuel.inc"              ; jump fuel's stock (F1, 18.20.1; shared with SCR)
 %include "rrstnrec.inc"            ; the stations' run records (19.18.10)
 %include "rrfacts.inc"             ; the facts of a system seen (21.14)
+%include "rrsite.inc"              ; the sites (REGULUS-SPEC 22, RR_ABI 112)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE
@@ -1292,6 +1304,7 @@ nv_tick:
     call fa_stamp               ; dock leaves them (what was bought there)
 .nl:
     call nv_lpre                ; 0 a run's: the segment, a gate's choice
+    call si_tick                ; ...and its sites (22.9, 22.10)
     ; 1 the keys
     mov al, [es:nv_inp + 1]
     and al, NV_KEYS
@@ -4554,6 +4567,8 @@ nv_ladder:  NV_LADDER           ; THE LADDERS (19.9.4, rrnav.ladder_bytes)
  %error "rrlane: the coroutine's bytes reach rg_node's"
 %endif
 %include "rrgent.inc"           ; the generator's rule set 0 (rrgal.py --emit)
+%define SI_NAV
+%include "rrsitet.inc"          ; the sites' tables (rrsite.py --emit, 22)
 ; (rrgen.inc's 10b (18.4.1): the FORMS' kinds, GENVER 5)
 %if RG_FORMS_SUN + 2 != RRBD_BLACKHOLE || RG_FORMS_PL + 1 != RRBD_MOONS || RG_FORM_PL2 != RRBD_SHATTERED
  %error "rrgal's FORMS: a star's three in a row, a planet's two and a third"

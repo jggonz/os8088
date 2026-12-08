@@ -4183,6 +4183,17 @@ SOAK = [
         "same galaxies; INIT and one TICK with RRSNF_RUN make the run once "
         "(rg_runok). Red arm: rg_tdelta doctored in the image must diverge",
         needs=("nasm", "unicorn")),
+    Row("regulus-site-exact", "soak", py("tests/unit/t_regulus_site.py"), 13.0,
+        "REGULUS-SPEC 22: NAV's SITES (rrsite.inc) in the ASSEMBLED rrnav.bin "
+        "under unicorn's 8086, through SELFTEST's selector (DH 4 a node's "
+        "entry, 5 si_tick): rrsite.py's selfcheck; 6 galaxies' NEW RUN (the "
+        "site table in the block, the home record with its sites) and the "
+        "ENTRY at every node with mixed states and run-time records - "
+        "RRST_SYS, the table and RRLN_SANCH equal rrsite.enter; the "
+        "DISCOVERY at an anchor equal rrsite.found, the segment LOST, a "
+        "second tick changing nothing; the ARRIVAL at a FIGHT site spawning "
+        "and SPENT, at the others VISITED. Red arm: si_w doctored must diverge",
+        needs=("nasm", "unicorn")),
     Row("regulus-save-exact", "soak", py("tests/unit/t_regulus_save.py"), 60.0,
         "REGULUS-SPEC 18.22 and 19.7 (Waves G7, H1): the SAVE SLOTS as "
         "ASSEMBLED, under unicorn's 8086, against tools/rrship.py and "

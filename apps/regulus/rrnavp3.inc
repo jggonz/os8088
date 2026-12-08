@@ -837,7 +837,16 @@ nv_mscan:
     mov si, nv_nbuf
     mov al, NVC_VAL
     call .ln
+    call nv_msit1               ; (22.3) A SITE: SITE: <ITS WORD> ...
+    pushf
     call nv_mheld               ; (21.5) WHO HOLDS IT, in words
+    popf
+    jnc .nst
+    call nv_msit2               ; ... its THREAT, SPENT; the rest paper
+    mov byte [nv_fstg], 3
+    mov byte [nv_fstop], 1
+    jmp short .rest
+.nst:
     call nv_jammed              ; (21.10) A PULSAR'S SYSTEM: no scan -
     jnz .scan                   ; SCANS JAMMED: PULSAR, the rest paper
     mov si, nv_s_mjam
@@ -1253,6 +1262,9 @@ nv_fmap:
     mov cl, 4
     shl si, cl
     mov al, [es:SYP + si + 5]
+    mov dl, [es:SYP + si + 9]
+    call nv_msitg               ; (22.3) a SITE: its own marker, SI, AH
+    jnc .pg
     mov si, nv_g_sun
     mov ah, NVC_VAL
     cmp al, NVK_SUN

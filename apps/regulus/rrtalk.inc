@@ -1065,6 +1065,8 @@ st_tact:
     cmp al, RRTO_GIVE
     jne .a1
 .rs:
+    cmp bl, RRTK_RJFUEL         ; (22.10) JUMP FUEL in lanes: give's alone
+    je st_tjfuel
     cmp bl, RRTK_RCR
     jne st_tgood
     mov bx, dx
@@ -1557,6 +1559,34 @@ st_tneed:
     stosb
     loop .cp1
 .cx:
+    ret
+
+; st_tjfuel - (REGULUS-SPEC 22.10, RR_ABI 112) AL = TAKE or GIVE, DX = the
+; amount word: `give JFUEL n` - n lanes (STN_LANEF units each) into the jump
+; tank, to its capacity: NAV's live tank and the ship record's alike, and,
+; out of the tick, the segment's recording LOST (17.14). A take: nothing
+; (RESERVED; tools/rrtalk.py refuses it in a shipped talk). CF=0
+st_tjfuel:
+    cmp al, RRTO_GIVE
+    jne .x
+    mov bx, dx
+    call st_tval
+    mov cl, STN_LANEF
+    mul cl                      ; (AH:AL: n < 26 in any shipped talk)
+    or ah, ah
+    jnz .cap
+    add al, [es:RRST_NAV + FNV_JFUEL]
+    jc .cap
+    cmp al, [es:RRST_NAV + FNV_JCAP]
+    jbe .p
+.cap:
+    mov al, [es:RRST_NAV + FNV_JCAP]
+.p:
+    mov [es:RRST_NAV + FNV_JFUEL], al
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], al
+    or byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
+.x:
+    clc
     ret
 
 ; st_tgreet - the speaking station GREETED: its entry in the run's station

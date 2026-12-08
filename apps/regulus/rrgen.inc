@@ -613,14 +613,14 @@ rg_attempt:
     cmp byte [RG_MIN], 0
     je .cap
     mov word [RG_NPL], 0102h    ; (planets 2, stations 1)
-.cap:                           ; the record's cap: 16 - 1 - gates
+.cap:                           ; the record's cap: RG_MAXPOI - 1 - gates
     mov al, [RG_NPL]
     add al, [RG_NST]
     add al, [RG_BELT]
     add al, [RG_NEB]
     add al, [RG_BCN]
     add al, [RG_WRK]
-    mov ah, 15
+    mov ah, RG_MAXPOI - 1       ; (GENVER 8: two POIs kept for SITES, 22.3)
     sub ah, [RG_NG]
     cmp al, ah
     jbe .bands

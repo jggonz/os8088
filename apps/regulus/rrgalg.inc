@@ -92,7 +92,14 @@ rg_newrun:
     mov dl, [G_HOME]
     call rg_node                ; the home system, then its FACTS (21.14)
     mov al, [RN + RRRN_GAL + 1]
-    jmp fa_stamp
+    call fa_stamp
+    jmp rg_cent
+
+; rg_cent - the node RRRN_NODE's SITES into RRST_SYS (22.9: si_enter) at
+; NEW RUN and CONTINUE
+rg_cent:
+    mov dl, [RN + RRRN_NODE]
+    jmp si_enter
 
 ; rg_node - DL = a node of the galaxy in the block: its system (rrgal.
 ; node_context) into RRST_SYS. Clobbers everything but DS, ES, BP
@@ -349,7 +356,8 @@ rg_cont:
     mov dl, [G_HOME]
     mov [RN + RRRN_NODE], dl
 .n:
-    jmp rg_node
+    call rg_node
+    jmp rg_cent
 .made:
     mov dl, [RN + RRRN_NODE]
     cmp word [SY], 'RS'
@@ -371,7 +379,8 @@ rg_cont:
     jne .gen
     ret
 .gen:
-    jmp rg_node
+    call rg_node
+    jmp rg_cent
 
 ; --- the helpers --------------------------------------------------------------
 ; g_fill - DI -> CX words of DS: AX. Clobbers CX DI

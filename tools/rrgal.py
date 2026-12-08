@@ -41,7 +41,7 @@ from rrnav import C, priced    # noqa: E402
 
 T, R, S = N.T, N.R, N.S
 
-GENVER = 7              # the generator's version: byte 9 of the record head
+GENVER = 8              # the generator's version: byte 9 of the record head
 #                         (0 = authored). A recording names it; a change to
 #                         any table or step below that moves a byte of any
 #                         seed's record is a new GENVER. 2 (2026-12-06): a
@@ -67,6 +67,8 @@ GENVER = 7              # the generator's version: byte 9 of the record head
 #                         raised - under 6's the starter WREN (a 3-lane
 #                         tank) could reach REGULUS in 22% of galaxies
 #                         even flying the best route; now 91%
+#                         8 (2026-12-08, REGULUS-SPEC 22.3): the record's
+#                         cap 14, so two SITES always fit (MAX_POI_GEN)
 RULESET = 0             # the rule set (extension point): 0 = "what exists
 #                         today". The story work adds rule sets as data.
 
@@ -268,7 +270,7 @@ NEB_WORDS = ['THE VEIL', 'SHROUD', 'THE MIST', 'THE FOG', 'THE HAZE', 'PALL', 'G
 WRECK_WORDS = ['HULK', 'WRECK', 'DERELICT', 'CARCASS']
 COMET_WORDS = ['WANDERER', 'LANTERN', 'THE TAIL', 'ICEFALL', 'LONGSHOT', 'SEVERN', 'KELDA', 'HALLOW']
 
-MAX_POI_GEN = 16                # rrnav.MAX_POI
+MAX_POI_GEN = 14                # rrnav.MAX_POI less SITE_ROOM: two SITES always fit (22.3)
 MAX_ZONE_GEN = 6
 MAX_TRIES = 8                   # attempts before the fallback layout
 
@@ -1387,6 +1389,9 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_facts', 48, 'THE FACTS of the systems seen (RR_ABI 110, REGULUS-SPEC 21.14): 32 x db SUPPLY '
                       '(stations, jump fuel, services) then 16 x db two HAZARD nibbles - rrship.node_facts, '
                       'facts_get, facts_put; NAV stamps them'),
+    ('run_sites', 80, 'THE SITES (RR_ABI 112, REGULUS-SPEC 22.4): 32 x db the generated sites\' states '
+                      '(2 bits a site), then 8 x (db node, db kind | state << 6, db faction, db payload, '
+                      'dw seed) the run-time sites - tools/rrsite.py'),
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),
 ]
@@ -1452,7 +1457,16 @@ def new_run(gseed):
         b[fa:fa + SH_.FACTS_BYTES] = SH_.facts_put(b[fa:fa + SH_.FACTS_BYTES], g['home'],
                                                    SH_.node_facts(rec, bytes(SH_.STNREC_BYTES),
                                                                   g['home'], True))
+        rec, b, _anc = site_enter(b, rec, g['home'])     # (RR_ABI 112, 22.9) the home's SITES
     return g, bytes(b), rec
+
+
+def site_enter(blk, rec, node):
+    """(REGULUS-SPEC 22.9) a system ENTERED: its loud sites known, its known
+    sites appended to the record -> (record, block, anchors)."""
+    import rrsite
+    rec, blk2, anc = rrsite.enter(blk, rec, node)
+    return rec, bytearray(blk2), anc
 
 
 # =====================================================================
@@ -1523,7 +1537,9 @@ def continue_run(rec):
     cb = galaxy_bytes(g)
     b[run_at('run_nodes'):run_at('run_nodes') + 8 * n] = cb[:8 * n]
     b[run_at('run_names'):run_at('run_names') + 8 * n] = cb[8 * n:]
-    return g, bytes(b), system_bytes(generate(node_context(g, b[run_at('run_node')])))
+    rec = system_bytes(generate(node_context(g, b[run_at('run_node')])))
+    rec, b, _anc = site_enter(b, rec, b[run_at('run_node')])  # (22.9) the sites known
+    return g, bytes(b), rec
 
 
 def run_place(blk):
@@ -1933,9 +1949,10 @@ class Run(object):
     then FLT's) -> (word flown, NavEv); events[] the recording's."""
 
     def __init__(self, gseed, ship='CORSAIR', seed=1, jfuel=None, sfuel=None):  # (SETUP's default class)
-        self.g = galaxy(gseed)
+        self.g, self.blk, rec0 = new_run(gseed)          # (22.9) the home with its sites
+        self.blk = bytearray(self.blk)
         self.node = self.g['home']
-        self.sy = generate(node_context(self.g, self.node))
+        self.sy = parse_record(rec0)
         self.st = N.new_flight(self.sy, ship, seed)
         import rrship as SH_    # (F1) a run's flight: the tanks COUNT, full
         N.fuel_set(self.st, SH_.CLASS_NAMES.index(ship.upper()), jfuel, sfuel, home=self.g['home'])
@@ -1957,6 +1974,7 @@ class Run(object):
             return False                # neighbour only - never here itself)
         ln = lane_len(self.g, self.node, node)
         self.rec = system_bytes(generate(node_context(self.g, node)))
+        self.rec, self.blk, self.anchors = site_enter(self.blk, self.rec, node)   # (22.9)
         self.event([(S.EVT_LANE, bytes([node, ln]))])
         self.lanes.append((self.node, node, ln, len(self.words)))
         self.dest = node
@@ -3285,13 +3303,15 @@ def parse_record(rec):
     at = 16
     nm_at = 16 + 16 * npoi + 8 * nz + 16 * ne
     for i in range(npoi):
-        x, y, z, kind, r, ink, aux, f, _z, ia, par, _n, form = struct.unpack_from('<hhbBHBBBBBBBB', rec, at)
+        x, y, z, kind, r, ink, aux, f, zb, ia, par, _n, form = struct.unpack_from('<hhbBHBBBBBBBB', rec, at)
         name = rec[nm_at + 8 * i:nm_at + 8 * i + 8].rstrip(b'\0').decode()
         body = kind in N.BODIES
         mat, sh = inv[ink] if body else ('steel', 5)
         pois.append(N.poi(name, kind, x, y, z, r=r, mat=mat, shade=sh, ia=ia,
                           parent=None if par == 0xFF else par, faction=f,
                           model=0 if body else ink, aux=aux, form=form))
+        if not body and aux & 15:           # (22.3) a SITE: byte 11 its id
+            pois[-1]['sid'] = zb
         at += 16
     zones = []
     for _ in range(nz):
@@ -3478,14 +3498,15 @@ def selfcheck(nseeds=200, ngal=64):
     # part 276 (RR_ABI 88: the ARMOURY's rounds), the whole 1,876 under RUN_MAX
     # (RR_ABI 104: the stations' records 36, the place and the system's pods - the saved part 362)
     # (RR_ABI 110: the facts of the systems seen, 48 - the saved part 410)
-    assert run_layout(3)[1] == 2010 <= RUN_MAX
+    # (RR_ABI 112: the SITES, 80 - the saved part 490)
+    assert run_layout(3)[1] == 2090 <= RUN_MAX
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_stns', 'run_tflags', 'run_armoury',
-                                   'run_place', 'run_pods', 'run_facts', 'run_nodes', 'run_lane',
+                                   'run_place', 'run_pods', 'run_facts', 'run_sites', 'run_nodes', 'run_lane',
                                    'run_dstat')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284, 324, 332,
-                                                     362, 410, 922, 1962]
+                                                     362, 410, 490, 1002, 2042]
     g, blk, rec = new_run(GAL_SEEDS[0])
-    assert len(blk) == run_at(RUN_KEPT) == 922 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
+    assert len(blk) == run_at(RUN_KEPT) == 1002 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1
     # 9. the save (19.7, the slot file rrship's): a run saved in a slot loads
     #    back; any one byte changed refuses that slot alone; death pays once;

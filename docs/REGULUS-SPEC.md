@@ -21950,14 +21950,14 @@ name at the end of the names:
 | +10 | its faction (22.5) |
 | **+11** | **the SITE ID**: bit 7 a RUN-TIME record (bits 0-6 its index in the table), else a GENERATED site (bits 0-6 its index k in the node's list). It held the zone, which nothing reads (the guest derives zones) |
 | +12 | `IA_SALVAGE` for SALVAGE, MINE, DERELICT, RICH ROCK; else `IA_NONE` |
-| +13 | its ANCHOR POI (22.6) as the parent |
+| +13 | 0FFh, no parent (a site is not a body's moon: its anchor is used to PLACE it, 22.6, and a hidden one's is held in the lane block, 22.9) |
 | +14 | its own index (the name's) |
 | +15 | the form: a DERELICT's `FORM_DERELICT | v << 4`, a RICH ROCK's `FORM_ROCKS`, else 0 |
 
 Its NAME is the list name; a name already in the record (a station's
 DEPOT, a wreck's DERELICT) takes `2` as its last letter. `rrsite.site_poi`
-is the bytes; NAV's `si_put` (`rrsite.inc`) the guest's; `rrsite.append`
-and `si_add` put one into a record (the zones, tables and names moved up
+is the bytes; NAV's `si_append` (`rrsite.inc`) builds the guest's and
+puts it into the record, as `rrsite.append` does (the zones, tables and names moved up
 16 bytes, the name written last, byte 3 counted).
 
 **Capacity**: a record holds 16 POIs (17.2). The generator now stops at
@@ -21967,6 +21967,26 @@ fit**; a site past 16 is not shown this visit (it stays KNOWN). A node
 GENERATES at most **3** sites (22.5), one of a kind; the run holds at most
 **8** run-time sites (22.4).
 
+**On the system map** (SCR, `apps/regulus/rrscrs.inc`; BUILT): a site's
+row is its POI's, so it lists, selects, Tabs and jumps like any local POI,
+under its LIST NAME (22.2) - no letter code. Its MARKER is its own: a
+5 x 5 diamond (`nv_g_site`) on the map's plot where the POI lies, a
+pixel of room round it against its neighbours, in rule B's roles - `HOT` for a FIGHT,
+`LAB` once SPENT, `VAL` for the rest (`nv_msitg`). The map's SHORT SCAN of
+a selected site reads, in place of a body's lines:
+
+```
+SITE: <scan word>           VAL   (22.2's scan word, e.g. SITE: DISTRESS CALL)
+HELD BY <faction>                 (21.5's line, unchanged)
+THREAT: <NONE|LOW|UNKNOWN|HIGH>   VAL, HOT for HIGH (si_kthr by kind)
+  - or, once SPENT, the word SPENT in LAB in that line's place (a spent
+    site threatens nothing, and CGA's 200 lines hold no fifth line)
+```
+
+then the paper rule and the rest of the scan as for a POI (`nv_msit1`,
+`nv_msit2`, called from `nv_mscan`). A HIDDEN site is in no record, so
+neither the list nor the scan can show it.
+
 ### 22.4 The run's SITE TABLE (`RRRN_SITES`, 80 bytes, SAVED; BUILT)
 
 In the RUN block's saved part, after `RRRN_FACTS` (every `RRRN_*` after it
@@ -21975,8 +21995,9 @@ In the RUN block's saved part, after `RRRN_FACTS` (every `RRRN_*` after it
 ```
 +0   32 x db   the GENERATED sites' states, a byte a node: site k's state in
                bits 2k..2k+1 (k = 0..3; a node generates at most 3)
-+32  8 x 6     the RUN-TIME sites: db node (0FFh free), db kind | state << 6,
-               db faction, db payload, dw seed
++32  8 x 6     the RUN-TIME sites: db node, db kind | state << 6,
+               db faction, db payload, dw seed - FREE when its kind (bits
+               0-5 of +1) is 0, so a zeroed run block is an empty table
 ```
 
 **A state** is two bits: **0 HIDDEN** (the run does not know it), **1
@@ -21989,7 +22010,10 @@ record grows **512 -> 1024 bytes** (the file 4,608 -> 9,216), its RUN
 part 410 -> 490 bytes of the 926 it may now hold (`RRRS_SUM` at 1022).
 **The 436 bytes past `RRRN_SITES`' end are the KNOWLEDGE work's** (the
 intel section) and nothing else's until it claims them. Old saves are
-refused (the fence, as at every version).
+refused (the fence, as at every version). The spine's slot pointer and
+write multiply by 1024, and `apps/os88data.inc`'s `od_write_at` takes the
+record's length from `OD_RECLEN` (default 512, so every other package
+assembles byte for byte as before; REGULUS defines it `RRRS_SIZE`).
 
 ### 22.5 Generation (BUILT; normative `rrsite.node_sites`)
 
@@ -22030,19 +22054,19 @@ is one. The anchor is ALSO how a quiet site is found (22.9).
 ### 22.7 Who makes a site
 
 - **GENERATION** (22.5): every node, at NEW RUN, all HIDDEN.
-- **AT RUN TIME** (BUILT: the service; CONTRACT: its first caller beyond
-  the talk op): `rrsite.add(run, node, kind, faction, payload, seed)` /
-  the guest's `si_new` (shared source `rrsite.inc`, any module) takes the
-  first free record, state KNOWN (a mission tells you where), and refuses
-  (CF=1) a full table or a node already holding an unspent site of that
-  kind. When the node is HERE it also asks NAV to show it now (22.8's
-  `RRSL_SITE`).
+- **AT RUN TIME** (BUILT: the reference `rrsite.add(run, node, kind,
+  faction, payload, seed)`, and the guest's READING of a run-time record
+  everywhere - entry, discovery, arrival, the map; CONTRACT: the guest's
+  `si_new`, owed with its first caller, a mission): takes the first free
+  record, state KNOWN (a mission tells you where), and refuses (CF=1) a
+  full table or a node already holding an unspent site of that kind. When
+  the node is HERE it also asks NAV to show it now (22.8's `RRSL_SITE`).
 - **THE TALK OP `site`** (37h; `site KIND NODE`: db kind, db node -
   0FEh HERE, else a node index; CONTRACT: built when the first mission
   talk uses it - the reference plays it, `--check` refuses it shipped
   until then).
 
-### 22.8 The three services the KNOWLEDGE work calls (BUILT, shared source `apps/regulus/rrsite.inc`)
+### 22.8 The three services the KNOWLEDGE work calls (reference BUILT in `tools/rrsite.py`; guest: see below)
 
 | service | in | out | what |
 |---|---|---|---|
@@ -22051,13 +22075,31 @@ is one. The anchor is ALSO how a quiet site is found (22.9).
 | `si_new` | AL node, AH kind, DL faction, DH payload, BX seed | AH the id, CF=1 refused | 22.7 |
 
 They read the node record from `RRRN_NODES` and the galaxy seed from the
-RUN block, so they work in any module with STATE; they touch nothing else.
-The host's `rrsite.list_sites`, `learn`, `add` are their reference.
+RUN block, so they need only STATE; they touch nothing else. The host's
+`rrsite.list_sites`, `learn`, `add` are their reference and are BUILT.
 
-**`RRSL_SITE`** (the link, 2 bytes: db the request - 1 SHOW, 2 the CIVIL
-spawn, 3 the FIGHT spawn - db the site's POI or id; NAV's next TICK takes
-it - the POI appended or the spawn written, and the segment LOST, 22.11).
-A site learned in ANOTHER node waits for the entry to it.
+**In the guest, as built**: the generator (`si_gen`), the state reader and
+writer (`si_sget`, `si_sput`) and the record walk are in
+`apps/regulus/rrsite.inc`, and today only NAV (slot M2) includes it,
+because its scratch is NAV's derived area (`NP + 80 .. NP + 168`). So
+`si_list`, `si_learn` and `si_new` are **CONTRACT** in the guest: the
+knowledge work builds them in the module that calls them, either by
+including `rrsite.inc` with its own scratch equates (the generator is 180
+lines, about 420 bytes, and pure: node record and galaxy seed in, `SI_GL`
+out) or by a NAV door. What IS built for it is the state table itself
+(22.4: writing a generated site's two bits KNOWN is a plain `or` on
+`RRRN_SITES + node`, as SCR's arrival does for SPENT) and the SHOW below.
+
+**`RRSL_SITE`** (the SCENE link, 2 bytes at `RRSL_SITE` 50, `RRSL_SIZE`
+52: db the request, db the site id). BUILT: **request 1, `RRSIQ_SHOW`** -
+NAV's next tick (`si_tick`, before anything else) appends the site with
+that id to the current record if its state is KNOWN or VISITED and it is
+not there yet, then marks the segment LOST (22.11). The link is cleared
+when taken, whatever it held. The spawn requests the first draft named
+here (CIVIL, FIGHT) are not on the link: the FIGHT spawn is written by
+NAV itself (22.10) and the CIVIL ship is CONTRACT (22.13). A site learned
+in ANOTHER node needs nothing: its state is in the table and the entry to
+that node shows it.
 
 ### 22.9 Discovery: how a site in THIS system becomes known without intel (BUILT)
 
@@ -22066,43 +22108,70 @@ A site learned in ANOTHER node waits for the entry to it.
 - **QUIET** sites are found by **going to their ANCHOR**: when the ship
   ARRIVES at a POI (a drop-out ends with it HERE), every HIDDEN site of
   this system anchored there is KNOWN, appended to the map and NOTED
-  (`SITE FOUND`). Your sensors at a planet see what is in its orbit.
-  Cheap: SCR compares HERE with at most three anchors a frame, NAV writes
-  them at entry (`RRST_SANCH`, STATE: 3 x db id, db anchor).
-- **INTEL** (the knowledge work): `si_learn`.
+  Your sensors at a planet see what is in its orbit. Cheap and inside
+  the tick: NAV's `si_tick` compares HERE with the last HERE it saw
+  (`RRLN_SHERE`, the lane block's byte 14) and only on a change walks at
+  most three ANCHORS, which the entry wrote (`RRLN_SANCH`, the lane block's
+  bytes 8-13: 3 x db id, db anchor POI; 0FFh an empty pair). A found
+  site's pair is emptied. The map shows it at once; no note is written
+  (a `SITE FOUND` note is CONTRACT, with the missions' notes).
+- **INTEL** (the knowledge work): `si_learn` (22.8).
 
 A site shows on the system map as soon as it is KNOWN; HIDDEN sites are in
 no record, so no Tab, map or scan can find them.
 
-**The entry** (NAV): at a lane's ARRIVAL (`nv_larrive`, before
-`EVT_SYSREC`, so the recording carries the record with them), at NEW RUN
-and at CONTINUE (before the segment begins): LOUD sites HIDDEN -> KNOWN,
-then every KNOWN or VISITED site appended in id order, the anchors of the
-hidden ones written. A SPENT site is not appended.
+**The entry** (NAV's `si_enter`, DL the node): at a lane's ARRIVAL
+(`nv_larrive`, right after the record is generated and before the derived
+tables are reset and `EVT_SYSREC` is written, so the recording carries the
+record with them; `RRLN_SHERE` is then set to the arrival's HERE so the
+drop-out point is not taken for an arrival), at NEW RUN (`rg_newrun`, after
+`fa_stamp`) and at CONTINUE (both of `rg_cont`'s paths, before the segment
+begins): LOUD sites HIDDEN -> KNOWN, then every KNOWN or VISITED site
+appended, generated ones in id order and then the run-time ones, the
+anchors of the hidden ones written to `RRLN_SANCH`. A SPENT site is not
+appended; a site that finds no place (22.6) or no room (22.3) is not shown
+this visit and keeps its state.
 
 ### 22.10 Arrival: the hooks, one honest payload each (BUILT unless marked)
 
-**Arriving** is SCR's test, outside the tick, each SYSTEM frame of a run:
-HERE is a site POI, NAV's mode is `NM_AREA`, out of contact, its site byte
-not SPENT and its state not VISITED. SCR marks it VISITED and fires:
+**Arriving** at a site is a jump's ARRIVAL at its POI: HERE changes to a
+site POI whose site byte is not SPENT. Two places see it, each once per
+change of HERE:
 
-| kind | payload | spent when |
+- **NAV, inside the tick** (`si_tick`, at a run's tick start after
+  `nv_lpre`, so it replays): the site's state raised to VISITED, and a
+  FIGHT's hostiles spawned there and then (`si_fight`, below), the site
+  SPENT (the table and the POI's `SIF_SPENT`).
+- **SCR, outside the tick** (`nv_sitet`, called first in `nv_hupd`, every
+  SYSTEM and JUMP frame): when NAV's mode is `NM_AREA` and the kind has a
+  talk (`si_ktalk`), the talk is opened (`nv_tkopen`: STORY topic, speaker
+  `RRTS_NONE`), and the site is SPENT at once - the table's two bits and
+  the POI's flag - so leaving the talk by Esc does not reopen it.
+
+| kind | payload, as built | spent when |
 |---|---|---|
-| CIVILIAN | `RRSL_SITE` asks NAV for the CIVIL spawn: the faction's traffic hull (`rrnav.CIVIL_TRAFFIC`, the seed's pick; a faction with none THE MERIDIAN GUILD's liner), `SPAWN_PARLEY` - it holds and fires nothing | at the spawn |
-| DISCUSSION | the talk `SITECON` (STORY topic), speaker nobody | the talk ends |
-| FIGHT | `RRSL_SITE` asks NAV for the FIGHT spawn: 19.9.4's ladder, the site's faction, slot `seed & 3` (3 -> 0), no parley | at the spawn (you went to it) |
-| SALVAGE, MINE, DERELICT, RICH ROCK | nothing on arrival: the offer is the POI's (`IA_SALVAGE`), R takes it - a DERELICT's take always leaves a pod, a RICH ROCK's units are doubled | at the take |
-| DISTRESS, FUEL CACHE, STASH, DEPOT | their talks `SITEDIS`, `SITEFUE`, `SITESTA`, `SITEDEP` (STORY topic) | the talk ends |
+| CIVILIAN | the talk `SITECIV` (traffic's chatter, a hail). The civil SHIP is **CONTRACT** (22.13) | the talk opens |
+| DISCUSSION | the talk `SITECON` (a tip, `givecr 25`) | the talk opens |
+| FIGHT | `si_fight` writes NAV's SPAWN RECORD (`NVB_SPAWN`) as an interception's (19.9.4): the site's holder (0: the record's faction), the node's danger tier, the LADDER's hull for slot 1 (its pick and the pilot's by the sim's seed, as an interception's), a fighter's profile, `ENEMY_HU` dead ahead, no parley; the frame says INTERCEPTED; FLT takes it at its next live tick | at the arrival (you went to it) |
+| SALVAGE, MINE, DERELICT, RICH ROCK | nothing on arrival but VISITED: the POI carries `IA_SALVAGE` and R takes it through the existing salvage (12.10.10) - a WRECK's take for SALVAGE and DERELICT, the BELT's MINE take for MINE and RICH ROCK. The derelict's pod and the rich rock's doubled units are **CONTRACT** (22.13) | **not spent** (CONTRACT): the salvage key's WORKED mark is per visit and by POI index, so the take is once per visit, and a VISITED site is shown again at the next entry |
+| DISTRESS | the talk `SITEDIS` (`need MEDICINE 2; givecr 300`, or `takecr 50`) | the talk opens |
+| FUEL CACHE | the talk `SITEFUE`: `give JFUEL 2` (below) | the talk opens |
+| STASH | the talk `SITESTA`: `room LUXURIES 2; give LUXURIES 2` | the talk opens |
+| DEPOT | the talk `SITEDEP`: `ifcr 40; room FOOD 4; takecr 40; give FOOD 4` | the talk opens |
 
-A spent site's POI stays for the visit with `SITEF_SPENT` (the short
-scan's `SPENT`) and is not appended again. **The talks are placeholders in
-the game's voice** - the missions' wave writes the real ones; what is
-pinned is that a site's talk is a talk by id, opened with speaker 0.
+A spent site's POI stays for the visit with `SIF_SPENT` (the short scan's
+`SPENT`, the marker in `LAB`) and is not appended again. **The talks are
+placeholders in the game's voice** (`apps/regulus/art/talks/sites.txt`) -
+the missions' wave writes the real ones; what is pinned is that a site's
+talk is a talk by id, opened with nobody speaking.
 
 **`give JFUEL n`** (20.13's reserved `R_JFUEL`, 254): BUILT by this
-section for the FUEL CACHE - n LANES (1..3), into the jump tank to its
-capacity, the ship record's and NAV's. STN writes NAV's block outside a
-tick: LOST (22.11). `takefuel`/`givefuel` stay reserved.
+section for the FUEL CACHE - n LANES, `n x JF_LANE` (10) units into
+NAV's jump tank (`FNV_JFUEL`) capped at its capacity (`FNV_JCAP`), the
+result copied to the ship record's `RRSH_JFUEL` (STN's `st_tjfuel`;
+`rrtalk.py`'s `act` is the reference and `--check` allows `give JFUEL`
+alone among the reserved goods). STN writes NAV's block outside a tick:
+LOST (22.11). `takefuel`/`givefuel` stay reserved.
 
 ### 22.11 The recording (determinism)
 
@@ -22112,23 +22181,101 @@ OUTSIDE a recorded path - a site appended mid-system (found, learned,
 made), a site's spawn, a talk's jump fuel - and **marks the segment
 LOST** (`RRSRF_FULL | RRSRF_LOST`: F9 saves nothing until the next fresh
 segment, at most 255 ticks, 18.25.4), the rule a second lane in a segment
-already follows. These are rare, player-made moments; no event id is spent
-on them. A later wave that wants them replayed writes `EVT_SITE`.
+already follows. That holds for NAV's own part too (`si_tick`'s discovery,
+VISITED and FIGHT spawn run inside the tick but read and write the RUN
+block, which no recording carries). These are rare, player-made moments;
+no event id is spent on them. A later wave that wants them replayed writes `EVT_SITE`.
 
 ### 22.12 Checks, bytes and the census
 
-(Filled in by the build: the checks, the census over 30 galaxies, the
-bytes per module, the limits raised.)
+**The census** (`python3 tools/rrsite.py census`, 30 galaxies, 837
+nodes, the PROVISIONAL odds of 22.5): **1,284 sites, 1.53 a system**;
+HIGH VALUE 461 (36%); FUEL CACHES 69 (2.3 a galaxy - jump fuel stays
+rare, as the owner asked); LOUD (known on entry) about 40%.
+
+| kind | count | | kind | count |
+|---|---|---|---|---|
+| TRAFFIC (civilian) | 190 | | DISTRESS | 104 |
+| CONTACT (discussion) | 144 | | DERELICT | 81 |
+| HOSTILES (fight) | 202 | | FUELDUMP | 69 |
+| WRECKAGE (salvage) | 151 | | STASH | 79 |
+| ORE SEAM (mine) | 136 | | STORES (depot) | 76 |
+| | | | RICHVEIN | 52 |
+
+By danger tier (nodes; nodes with 0/1/2/3 sites; then the kinds in id
+order TRAFFIC CONTACT HOSTILES WRECKAGE ORE DISTRESS DERELICT FUEL STASH
+STORES RICH):
+
+| tier | nodes | 0/1/2/3 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 136 | 10/84/42/0 | 39 | 19 | 16 | 25 | 13 | 14 | 8 | 8 | 8 | 9 | 9 |
+| 1 | 105 | 15/61/29/0 | 22 | 18 | 11 | 13 | 13 | 8 | 2 | 9 | 10 | 8 | 5 |
+| 2 | 73 | 10/38/25/0 | 15 | 11 | 12 | 9 | 13 | 3 | 6 | 7 | 2 | 6 | 4 |
+| 3 | 95 | 7/32/35/21 | 27 | 18 | 18 | 19 | 22 | 8 | 8 | 12 | 15 | 9 | 9 |
+| 4 | 108 | 5/38/52/13 | 30 | 29 | 23 | 16 | 18 | 16 | 12 | 9 | 10 | 10 | 8 |
+| 5 | 62 | 0/22/33/7 | 9 | 12 | 23 | 13 | 12 | 8 | 13 | 6 | 6 | 5 | 2 |
+| 6 | 113 | 0/34/62/17 | 23 | 13 | 48 | 26 | 24 | 24 | 20 | 7 | 13 | 9 | 2 |
+| 7 | 145 | 0/69/52/24 | 25 | 24 | 51 | 30 | 21 | 23 | 12 | 11 | 15 | 20 | 13 |
+
+**The checks.** `tools/rrsite.py --selfcheck` (the table, the append,
+the discovery); `rrgal.py`, `rrship.py` and `rrtalk.py`'s own selfchecks
+and `--check` (the 2,090-byte saved block, the v9 slot, `give JFUEL`).
+The row **`regulus-site-exact`** (soak, `tests/unit/t_regulus_site.py`,
+unicorn's 8086 on the ASSEMBLED `rrnav.bin` through SELFTEST's doors DH 4
+`si_enter` and DH 5 `si_tick`): 6 galaxies' NEW RUN and the ENTRY at all
+172 nodes with mixed states and run-time records equal `rrsite.enter`
+(the record, the table, `RRLN_SANCH`); 38 discoveries equal
+`rrsite.found`, the segment LOST, a second tick at the same HERE
+changing nothing; every FIGHT arrival spawns and is SPENT, every other
+arrival VISITED with nothing spawned. Its red arm doctors the kinds'
+weights in the image and watches the entry differ. Three recordings
+moved with `GENVER` 8 and were remade by their own generators
+(`gen-1234-s11`, `fuel-0005-s1`, `lane-2a17-s1`: `t_regulus_sim`'s
+`regenerate`); they replay.
+
+**The bytes** (against the tree before this section, both built):
+
+| what | before | after | |
+|---|---|---|---|
+| NAV `rrnav.bin` (M2) | 24,355 | 26,721 | +2,366: `rrsite.inc`'s code 2,046 (`si_gen` 393 of it), its tables 259, the hooks; slot M2 24 -> **27 KB** |
+| SCR `rrscr.bin` (M3) | 24,630 + 2,120 bss | 25,225 + 2,122 | +595 (`rrscrs.inc`, the words, `nv_sitet`); M3 stays 27 KB, idle 898 -> 301 |
+| STN `rrstn.bin` (M4) | 38,907 | 38,966 | +59 (`st_tjfuel`) |
+| the spine | 13,330 + 5,402 | 13,334 + 10,010 | the save file's buffer 4,608 -> 9,216 |
+| STATE | 9,930 used | 10,010 | +80, the site table; idle 230 |
+| the topic store | 17,440 | 19,312 | +1,872, the six site talks |
+| group 1 (flight half) | 59,697 packed | 62,124 | 2,389 short of a second read (was 4,816) |
+| group 2 (shell half) | 63,060 | 63,119 | 1,394 short |
+| the LAUNCH CLAIM | 393 KB | 402 KB | of the 454 KB ceiling: **headroom 61 -> 52 KB** |
+| `REGULUS.O88` | 269,822 | 273,710 | `regulus360.img` **267 -> 271 of 354 clusters** |
+
+**The costs.** Per FRAME: SCR's `nv_sitet` is two compares when HERE has
+not changed (under 20 instructions); the map's marker test (`nv_msitg`)
+is a handful per POI on a map frame. Per TICK: `si_tick` with HERE
+unchanged is **at most 35 instructions** (measured through the door, the
+door's own included). Per ENTRY (a lane's arrival, NEW RUN, CONTINUE):
+`si_enter` **mean 2,193, worst 7,211 instructions** over 172 nodes -
+PREDICTED at well under 10% of the system generator's 71-205 ms it
+follows, not measured on the 8088. A discovery or a site's arrival
+costs one append (at most one entry's share) and the derived tables'
+rebuild the lane's arrival already pays.
 
 ### 22.13 Contract-only, for the waves after
 
-- Missions placing a site with `site` (37h) and reading a site's state.
-- The second civil ship ("1-2"): the simulation has ONE enemy object;
-  two ships need the second guest slot (19.9.4) and a second enemy.
+- Missions placing a site with `site` (37h) and reading a site's state;
+  the guest's `si_new`, `si_list`, `si_learn` (22.8).
+- **The civil SHIP** (22.10's CIVILIAN): a non-firing traffic hull spawned
+  at the site needs a spawn flag FLT honours (holding, never firing) - a
+  rule change, so an `RR_SIMVER` of its own; and the second ship ("1-2")
+  the second guest slot (19.9.4) and a second enemy. Today the CIVILIAN
+  site is its hail only.
+- SALVAGE, MINE, DERELICT and RICH ROCK made SPENT at the take, the
+  derelict's guaranteed pod and the rich rock's doubled units (22.10):
+  each a change inside the salvage take (FLT's), so an `RR_SIMVER`.
+- A `SITE FOUND` note at a discovery (22.9).
 - A site's own S scan entry (S on a site reads its POI kind's template:
   `BEACON`, `WRECK`); the map's short scan says what it is (22.3).
 - `EVT_SITE` (22.11), if replays of those moments are wanted.
-- The derelict's RARE PART table (today: the take's pod, as a kill's).
+- The derelict's RARE PART table (today: the WRECK's take).
 - Hazard odds (nebula, pulsar) in generation: they are the record's, and
   generation is the node's (22.5); the missions' balance pass decides.
 

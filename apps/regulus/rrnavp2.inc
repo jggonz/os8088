@@ -968,6 +968,7 @@ nv_cupd:
 
 ; nv_hupd - every SYSTEM and JUMP frame
 nv_hupd:
+    call nv_sitet               ; (22.10) a site's talk, arrived at
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:NV + NVB_HERE]  ; ARRIVED somewhere: a station's hail
     cmp al, [nv_lhere]

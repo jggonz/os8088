@@ -28,6 +28,11 @@ fa_stamp:
     jae .w
     call nv_poi                 ; SI -> POI BX
     mov al, [si + 5]
+    cmp al, NVK_NEBULA          ; (22.3) a SITE is no fact of the system's:
+    jbe .b                      ; a local POI with a site kind in byte 9
+    test byte [si + 9], 15
+    jnz .n
+.b:
     cmp al, NVK_STATION
     jne .k
     inc byte [es:fa_acc]        ; A STATION: counted

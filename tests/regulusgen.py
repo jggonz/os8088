@@ -2109,7 +2109,7 @@ def selected(p):
 
 
 def rrec(p, n=None):
-    """-> (the slot's RRSW_*, its 512 bytes): the SELECTED slot's by default"""
+    """-> (the slot's RRSW_*, its R.SL_SIZE bytes): the SELECTED slot's by default"""
     n = selected(p) if n is None else n
     _fw, sw, img = sav(p)
     return sw[n - 1], img[(n - 1) * R.SL_SIZE:n * R.SL_SIZE]
@@ -2992,7 +2992,7 @@ def slots_one(tag, machine, fence=False):
         fw, sw, img = sav(p)
         check(why == R.SW_OK and R.load_slot(rec3, 3)[1]["state"] == R.SS_LIVE
               and [k for k in range(9) if sw[k] != R.SW_EMPTY] == [2]
-              and not any(img[:2 * 512] + img[3 * 512:]),
+              and not any(img[:2 * R.SL_SIZE] + img[3 * R.SL_SIZE:]),
               "%s: Esc: slot 3 LIVE and the other eight EMPTY (the slots %r)" % (tag, sw))
         box_is(m, p, SH, tag, "slot 3 LIVE")
         RF.shot(m, tag, "h1-2-live3")
@@ -3145,8 +3145,8 @@ def slots_doctored(tag, machine, img, good):
             w = ui.open("REGULUS.O88")
             p = door(ui, m, w)
             fw, sw, im = sav(p)
-            check(fw == K["RRRW_OK"] and sw == ref and not any(im[4 * 512:5 * 512])
-                  and im[2 * 512:3 * 512] == good[2 * 512:3 * 512],
+            check(fw == K["RRRW_OK"] and sw == ref and not any(im[4 * R.SL_SIZE:5 * R.SL_SIZE])
+                  and im[2 * R.SL_SIZE:3 * R.SL_SIZE] == good[2 * R.SL_SIZE:3 * R.SL_SIZE],
                   "%s: the fence: slots %r (rrship %r; slot 5 zeroed, slot 3 kept)"
                   % (tag, sw, ref))
             box_is(m, p, SH, tag, "a doctored slot 5 (SLOT DAMAGED)")
