@@ -421,7 +421,7 @@ def system(m, p, tag):
     # THE RETURN DOOR mid-flight: M4 out of its slot and STN out of the
     # cache (RR_ABI 49: NAV is resident; STN is the one KEEP module)
     # (RR_ABI 70: STN is RESIDENT in M4 only when something read it there -
-    # a RUN's entry, rr_ckstn, or its own load; the cockpit composer shares
+    # a RUN's entry (rr_ckstn, until RR_ABI 87), or its own load; the composer shared
     # the slot and DISPLACES it, rr_ckld, which a host-set SYSTEM flight on
     # CGA and Hercules has just read. RRMB_EVICT answers 0 when STN was
     # resident and RRE_NOMOD when it was not (REGULUS-SPEC 9): either way the

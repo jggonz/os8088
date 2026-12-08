@@ -50,13 +50,17 @@ These change what gets built next. The rest can wait for the play test.
   upgrade or utility, subspace capacity, a REPRIEVE at the start, galaxy
   scan +1, the WREN's own improvements. Which go in the first store, and
   which perks exist? (SPEC 15.10; WEAPONS-PLAN 12.4.)
-- **Q2 Run entry: time or memory.** Starting a run takes about **6.2 / 8.4
-  / 7.7 s** (CGA / Hercules / VGA, a WREN), because the inventory module
-  is read back off the disk under `LOADING...` after the cockpit is
-  composed - which saves 24KB of RAM. The alternative weighed: give the
-  composer a home of its own, saving 13KB instead of 24 and costing **no
-  time** (about 1.5-1.9 s off the entry). Which? (SPEC 7.4, 13.2.1; the
-  diary, *The module cache goes*.)
+- **Q2 Run entry: time or memory. ANSWERED (2026-12-08), BUILT (`RR_ABI`
+  87).** The owner: *"I have what I think is a better disk structure to
+  solve many problems ... We always load everything except the individual
+  renderer type and the cockpit art, so we can store the rest as one 'part'
+  on disk. Or two parts ... Inventory isn't some special consideration is
+  it? It can load along with everything else."* Built as two parts, the
+  flight half and the shell half, a read each (SPEC 7.6), the composer in
+  a home of its own (SPEC 13.2.1): a run's entry **4.0 / 6.1 / 6.0 s**
+  (CGA / Hercules / VGA, a WREN; it was 6.9 / 8.9 / 8.7 on the same
+  harness), the first door 26-27 reads where it made 30-31, the launch
+  claim +14KB (297KB). (SPEC 7.4, 7.6, 13.2.1; the diary, *Two parts*.)
 - **Q3 Combat Form B for the small scan.** In a fight a lock or a missile
   warning CLOSES the small scan today. Build the four-line Form B that
   leaves the readout row live, so the scan stays up? (SPEC 17.12.2; SHIPS

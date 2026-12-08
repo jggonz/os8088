@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 82          ; the spine refuses a module built with another
+RR_ABI          equ 87          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -124,7 +124,7 @@ RR_ABI          equ 82          ; the spine refuses a module built with another
                                 ; the link's RRSL_ROUTE..RRSL_PICK (SIZE 20),
                                 ; RRSX_ROUTE (RRSX_SIZE 20), RRST_DSTAT
                                 ; 39: Wave H4's first half -
-                                ; slot M4 and STN (RRM_STN, RRMC_KEEP), the
+                                ; slot M4 and STN (RRM_STN, RRMC_KEEP until 87), the
                                 ; mode rows HOLD and STATION, RRMF_KEYM4 and a
                                 ; third place in the key queue, the debug
                                 ; block's tenth slot (RRDB_* from SLOTID on
@@ -275,6 +275,13 @@ RR_ABI          equ 82          ; the spine refuses a module built with another
                                 ; 19.18.9): RRV_V_HELD in the HOLD and STATION
                                 ; rows, STN writing the player's RRSI / RRSX
                                 ; cells from the ship record (st_hud)
+                                ; (83-86 other waves') 87: THE GROUPS
+                                ; (REGULUS-SPEC 7.6): FLT, NAV, SCR and SHL,
+                                ; SND, STN read as two GROUP parts, a read
+                                ; each (RRMC_GRP; RRMC_KEEP retired), the
+                                ; carve's slot rows reordered into the two
+                                ; blocks, the cockpit composer in a home of
+                                ; its own (STN never displaced, rr_ckstn gone)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -312,6 +319,8 @@ RRM_VIDC        equ 17          ; slot V   VID's CGA build (rrvid.asm -DVIDB_CGA
 RRM_SCR         equ 18          ; slot M3  NAV's SCREENS: the panel's two forms,
                                 ;          the hails, the map and the dock
                                 ;          screen (REGULUS-SPEC 17.21)
+RRM_CK          equ 0FEh        ; (no module: the cockpit composer's home, a
+                                ;  name for RRMB_EVICT alone - RR_ABI 87)
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
 ; A slot is a fixed region of the launch claim (an OP_ZERO part of the spine's
@@ -399,14 +408,14 @@ RRMC_PIN        equ 0           ; every bracket of this machine runs it:
                                 ; RESIDENT in its slot from the first door to
                                 ; the window's close, NEVER cached (RR_ABI 34:
                                 ; its INIT must take the image its EXIT left)
-RRMC_KEEP       equ 1           ; RESIDENT in its slot like a PIN module
-                                ; (the same rule: INIT takes the image its EXIT
-                                ; left), but the slot is SHARED with the cockpit
-                                ; composer (STN's M4, 13.2.1): the door's fill
-                                ; does not read it - its load does, at a door,
-                                ; and a load inside the bracket of one the
-                                ; composer displaced is the RETURN DOOR. The
-                                ; host may forget its image (RRMB_EVICT)
+RRMC_GRP        equ 1           ; | (RR_ABI 87) its part is its GROUP's
+                                ; (REGULUS-SPEC 7.6): the row's part is the
+                                ; group, read whole at a door with the other
+                                ; modules of its half and their data. PIN in
+                                ; every other way (RRMC_KEEP, STN's while the
+                                ; cockpit composer shared its slot, retired).
+                                ; The host may forget its image (RRMB_EVICT):
+                                ; the next door reads its group
 RRMC_ALT        equ 0x80        ; | one of its slot's ALTERNATES: a machine
                                 ; loads ONE of them, the door's pick (rr_alt)
 RRMC_DELTA      equ 0x40        ; | (RR_ABI 49, an alternate) its part is a
@@ -1587,7 +1596,10 @@ RRMB_OPT        equ 8           ; ARG0 = an option (RRO_*), ARG1 = its value:
 RRMB_EVICT      equ 9           ; ARG0 = a module id: its RESIDENT image
                                 ; forgotten (a test's way to a miss; the cache
                                 ; until RR_ABI 70) -> RES0 = 0, or RRE_NOMOD:
-                                ; not resident, or a PIN module
+                                ; not resident, or not a GROUP's (an
+                                ; alternate). ARG0 = RRM_CK: the cockpit
+                                ; composer's home forgotten (RR_ABI 87) - the
+                                ; next ship's composition is a return door
 RRMB_DBG0       equ 16          ; the first command that is DBG's
 RRMB_DBG_INFO   equ 16          ; -> RES0 = DBG's version, RES1 = fuzz left
 RRMB_DBG_FUZZ   equ 17          ; ARG0 = a seed, ARG1 = ticks: every tick's

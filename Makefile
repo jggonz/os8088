@@ -23714,7 +23714,20 @@ RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # $(RRPARTMODS) is what is stitched, in $(RRMODS)' order.
 RRDELTA := rrvidc rrvp rr3dc rr3dp rr3dk rrscr
 RRDELTAS := $(RRDELTA:%=$(BUILD)/%.rrd)
-RRPARTMODS := $(foreach m,$(RRMODS),$(BUILD)/$(m).$(if $(filter $(m),$(RRDELTA)),rrd,bin))
+# THE GROUPS (REGULUS-SPEC 7.6, RR_ABI 87; the owner: "we always load
+# everything except the individual renderer type and the cockpit art, so we
+# can store the rest as one 'part' on disk. Or two parts"): the modules every
+# machine loads, and the data, are TWO parts - the flight half and the shell
+# half - each tools/rrgroup.py's members behind a table, read by ONE
+# OSAPI_FILE_READ_AT into the top of its block of slots. A module's half is
+# rrbudget.py's GROUPS and regulus.asm's rr_mdir; its line here; the data go
+# where they balance the two (each half is one read of at most 64,513 bytes).
+# $(RRALTS) - the alternates and DBG - stay a part each, this machine's own.
+RRALTS := rrvidc rrvp rrvid rr3dc rr3dp rr3dk rr3dh $(if $(RRDEBUG),rrdbg)
+RRGF_MEMS = $(BUILD)/rrflt.bin $(BUILD)/rrnav.bin $(BUILD)/rrscr.rrd $(RRTEXT) $(RRART)
+RRGS_MEMS = $(BUILD)/rrshl.bin $(BUILD)/rrsnd.bin $(BUILD)/rrstn.bin $(RRPROPS) $(RRTOPICS)
+RRGROUPS := $(BUILD)/rrgf.rrg $(BUILD)/rrgs.rrg
+RRPARTMODS := $(foreach m,$(RRALTS),$(BUILD)/$(m).$(if $(filter $(m),$(RRDELTA)),rrd,bin))
 $(BUILD)/rr3dc.rrd $(BUILD)/rr3dp.rrd $(BUILD)/rr3dk.rrd: $(BUILD)/%.rrd: $(BUILD)/%.bin $(BUILD)/rr3dh.bin tools/rrdelta.py
 	python3 tools/rrdelta.py $(word 2,$^) $< -o $@
 $(BUILD)/rrvidc.rrd $(BUILD)/rrvp.rrd: $(BUILD)/%.rrd: $(BUILD)/%.bin $(BUILD)/rrvid.bin tools/rrdelta.py
@@ -23877,9 +23890,13 @@ $(RRGEN)/rrstn.inc: tools/rrship.py tools/rrshipart.py tools/rrsim.py tools/rrpa
 # its Hercules (12.27 -> 9.68) for 15.7KB more on a disk with 228KB free.
 # A COMPRESS=lzb kernel reads no LZ4: there the parts stay LZB.
 RRPARTZ := $(if $(filter lzb,$(COMPRESS)),lzb,lz4)
-$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRTOPICS) tools/rrbudget.py tools/rrdelta.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
-	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(RRMODBINS)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRTOPICS)) --part-compress $(RRPARTZ)
+$(BUILD)/rrgf.rrg: $(BUILD)/rrflt.bin $(BUILD)/rrnav.bin $(BUILD)/rrscr.rrd $(RRTEXT) $(RRART) tools/rrgroup.py apps/regulus/rrabi.inc $(RRGEN)/rrtopic.inc $(PKGZSTAMP)
+	python3 tools/rrgroup.py --fmt $(RRPARTZ) --gen $(RRGEN) -o $@ $(RRGF_MEMS)
+$(BUILD)/rrgs.rrg: $(BUILD)/rrshl.bin $(BUILD)/rrsnd.bin $(BUILD)/rrstn.bin $(RRPROPS) $(RRTOPICS) tools/rrgroup.py apps/regulus/rrabi.inc $(RRGEN)/rrtopic.inc $(PKGZSTAMP)
+	python3 tools/rrgroup.py --fmt $(RRPARTZ) --gen $(RRGEN) -o $@ $(RRGS_MEMS)
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRTOPICS) $(RRGROUPS) tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
+	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(addprefix --group ,$(RRGROUPS)) $(RRMODBINS)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(RRGROUPS) $(RRCKBINS)) --part-compress $(RRPARTZ)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
 $(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<

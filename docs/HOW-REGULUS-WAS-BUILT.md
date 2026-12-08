@@ -4776,6 +4776,59 @@ cargo), green on all three adapters; `t_regulus_stn` holds every cell to
 arms. **Cost**: STN +319 bytes (slot M4 to 35KB), VIDH +128, VP +115,
 VIDC +40.
 
+## Two parts: everything the game always loads, a read each (`RR_ABI` 87, 2026-12-08)
+
+**The story.** The owner, counting the bars the menu bar draws while the
+game loads (one per file read), answered the open question about the run's
+entry - time or memory - with neither: *"We always load everything except
+the individual renderer type and the cockpit art, so we can store the rest
+as one 'part' on disk. Or two parts (if FPS only needs half our ram) ...
+Inventory isn't some special consideration is it? It can load along with
+everything else."*
+
+**What was built** (SPEC 7.6). The modules every machine loads and the
+data are two GROUP parts: the flight half (FLT, NAV, SCR, the panel text,
+the portraits) and the shell half (SHL, SND, STN, the props, the four
+topics). Each is one plain part holding a stream a member, read by ONE
+`OSAPI_FILE_READ_AT` into the top of the run of slots its own modules live
+in - the carve's slot rows were reordered so each half's slots lie
+together - and expanded member by member DOWN that run, each stream
+ending at or past where its module ends: the in-place rule the kernel's
+own decompressor is built on (SPEC.md 20.13.7), applied to a run of slots.
+`tools/rrbudget.py` proves it every build at the worst sector slack, so no
+staging buffer and no claim was needed. The cockpit composer got a home of
+its own, as the alternative measured at `RR_ABI` 70 had it: STN is never
+displaced, and `rr_ckstn` (the run's entry reading STN back) is gone.
+
+**Decisions.** Two halves, not one part: one READ_AT moves at most 64KB, the
+two together are 114KB, and the line between them is the one a mode on
+foot would free (the flight's simulation, system and screens) - `rr_gread`
+is the seam it would call. The data members live in the shared segments,
+outside both runs of slots, so they go where they balance the two reads.
+The renderer and video alternates stay a part each (the owner's "the
+individual renderer type"), and so do the composers. NAV and SCR in one
+LZ4 stream was measured (628 bytes smaller than NAV plus SCR's delta) and
+not taken: a stream expands into one place, and NAV and SCR are two slots.
+
+**Measured** (MartyPC, the 360KB disks, one run each, the old package
+against the new on one system disk). The first door makes 26-27 reads where
+it made 30-31 - while reading STN too, 39-45 sectors more - and takes the
+same ~16 s; a run's entry is 2.7-2.8 s shorter on every adapter (a WREN 6.85
+-> 4.02 s on CGA, 8.87 -> 6.08 on Hercules, 8.68 -> 5.95 on VGA; a PILGRIM
+6.83 -> 4.35, 9.35 -> 6.55, 9.20 -> 6.47); the first I and a later door read
+nothing, as before. The bars: 7 at a CGA or VGA first door where there were
+17. The cost: the launch claim 283 -> 297KB (the composer's 18KB home, 4KB
+of loader room the grouped modules no longer need), the spine +434 bytes,
+the disk unchanged at 194 clusters.
+
+**A discovery.** "A handful of reads" is not what a 360KB disk can give: a
+BIOS call reads at most one cylinder (18 sectors) and stops at a 64KB DMA
+page, so the 335 sectors the first door now moves are 19 calls at the very
+least. What grouping removed is the call each PART boundary cost - the
+cylinder a part ends in read again for the next - and the remaining excess
+is the alternates and the composer, read apart because a machine loads one
+of each.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
