@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 101         ; the spine refuses a module built with another
+RR_ABI          equ 102         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -349,6 +349,10 @@ RR_ABI          equ 101         ; the spine refuses a module built with another
                                 ; its speaker's pilot's voice; the pick by the
                                 ; seed's bit 5 (RR_SIMVER 43), the parley for every
                                 ; faction's fighter and raider rows
+                                ; 102: THE SHIPS' SCANS OUT OF THE STORE
+                                ; (REGULUS-SPEC 19.11.3): RRSV_TENTRY (26,
+                                ; RRSV_COUNT 27), SHIPS' kind SCAN, the TEXT
+                                ; part without TK_SHIP, a ship's FACTION live
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1455,7 +1459,13 @@ RRSV_TOPIC      equ 25          ; AL = a TOPIC (RRK_*): CF=0 the window holds
                                 ;   is asked, which reads it (REGULUS-SPEC
                                 ;   19.11.2, RR_ABI 56). AL = 0: AX = the
                                 ;   landing kept, cleared (the caller's INIT)
-RRSV_COUNT      equ 26
+RRSV_TENTRY     equ 26          ; AL = a TOPIC (RRK_*), BL = a kind, BH = an
+                                ;   id, ES:DI -> a room of CX bytes: CF=0 CX =
+                                ;   the entry's bytes, copied there out of THE
+                                ;   STORE (no read, any bracket); CF=1 the store
+                                ;   has no such topic or entry, or it is longer
+                                ;   than the room (REGULUS-SPEC 19.11.3, RR_ABI 102)
+RRSV_COUNT      equ 27
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,

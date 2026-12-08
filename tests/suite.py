@@ -4015,14 +4015,23 @@ SOAK = [
         "every third single-bit flip refused slot by slot; rrsim.py's "
         "selfcheck whole in LAYOUT 22 (today's ships fly alike in both "
         "layouts); red arm: a derivation without the load factor is seen"),
-    Row("t_regulus_text", "soak", py("tests/unit/t_regulus_text.py"), 2.0,
+    # (2026-12-08, RR_ABI 102's ships' scans: measured 29 s on a loaded
+    # 4-core box - a private tree and unicorn runs of the spine and SCR)
+    Row("t_regulus_text", "soak", py("tests/unit/t_regulus_text.py"), 30.0,
         "REGULUS-SPEC 19.11 (Wave H3): the TEXT TOPICS' host reference - "
         "rrtext.py's selfcheck (four topics packed, read back by the guest's "
         "walk, both wrap widths inside their widths, every class, page and "
         "background present), the key names out of the spine's rr_keys, the "
         "build's topic parts equal to the reference; red arms: a corrupted "
         "length list refused, a key moved in rr_keys moves the words, a wrap "
-        "past its width seen"),
+        "past its width seen. 19.11.3 (RR_ABI 102): every hull's SHIPS SCAN "
+        "entry its scantext block with no FACTION, none in the TEXT part; "
+        "the spine's rr_sv_tentry, SCR's nv_tfind and nv_live as assembled "
+        "under unicorn (every topic entry byte for byte and its refusals; "
+        "the call's registers; the live FACTION for every livery and "
+        "pilot); red arms: a pack keeping `faction`, the spine's `add si, "
+        "bx` gone, nv_live one shift short",
+        needs=("nasm", "unicorn")),
     Row("t_regulus_talk", "soak", py("tests/unit/t_regulus_talk.py"), 2.0,
         "REGULUS-SPEC 20: the CONVERSATIONS' host reference - rrtalk.py's "
         "--check (every graph walked, no dead end, every op the guest's, "

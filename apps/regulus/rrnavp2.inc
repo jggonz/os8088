@@ -295,6 +295,31 @@ nv_live:
     cmp byte [nv_pkind], RRT_TK_SHIP
     jne .x
     mov es, [rr_ctx + RRC_STATE]
+    test byte [es:FS_flags], FSF_ENEMY  ; THE FACTION FLYING IT (RR_ABI 102,
+    jz .ct                      ; 19.11.3): its LIVERY's when it flies one
+    mov al, [es:FS_elivery]     ; (11.6.3, bits 2-5), else its PILOT's
+    shr al, 1                   ; (rrtk_pfac, 21.2), else no line
+    shr al, 1
+    jnz .fn
+    mov bl, [es:FS_epilot]
+    cmp bl, RRTK_NPID
+    jae .ct
+    xor bh, bh
+    mov al, [rrtk_pfac + bx]
+.fn:
+    or al, al
+    jz .ct
+    cmp al, NV_NFAC
+    jae .ct
+    mov byte [di], RRT_F_FACTION
+    inc di
+    push es
+    push ds
+    pop es
+    mov si, nv_fname
+    call nv_fdock.nth           ; (the name, its NUL; DI past it)
+    pop es
+.ct:
     test byte [es:NV + NVB_FLAGS], NVF_CONTACT
     jz .x
     mov si, RRSI + RRSI_EHULL
