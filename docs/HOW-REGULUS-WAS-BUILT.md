@@ -4968,7 +4968,7 @@ and delta units (with red checks for a group WATCH and a data group read
 after its host), and the rows `regulusmods`, `regulusmega` and
 `regulus-topic` once each.
 
-## NEW RUN's pages, built (2026-12-08, `RR_ABI` 92)
+## NEW RUN's pages, built (2026-12-08, `RR_ABI` 93)
 
 **The story.** The owner approved a storyboard - SHIPS, PILOT, UPGRADES,
 PERKS, then a HUB with START RUN - drawn by a host model,
