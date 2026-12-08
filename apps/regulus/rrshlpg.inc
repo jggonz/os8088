@@ -252,8 +252,12 @@ sh_pplace:
     je .x
     xor al, al                      ; (15.9) a bar: its band its paper
     test byte [si + SHR_K], SHK_BAR
-    jz .g
+    jz .g0
     mov al, [si + SHR_A]
+.g0:
+    test byte [si + SHR_K], SHK_GRID    ; (15.10) a grid row: its own (its
+    jz .g                           ; margins drawn with it, sh_line)
+    mov al, SH_NO
 .g:
     mov [bx + SHC_G], al
     push si
@@ -332,7 +336,9 @@ sh_band:
     mov cx, ax
     sub cx, [sh_by]                 ; CX = its rows here
     push ax                         ; (the end)
-    mov al, [bx + SHC_G]            ; (15.9: a bar's band is its paper)
+    mov al, [bx + SHC_G]            ; (15.9: a bar's band is its paper;
+    cmp al, SH_NO                   ; 15.10: a grid row's its own)
+    je .c2
     call sh_fground
     mov al, [bx + SHC_S]            ; its cells: n x the scale across
     mul byte [bx + SHC_N]
@@ -589,9 +595,19 @@ sh_line:
     cmp byte [sh_lgrid], 0          ; (15.10) a NEW RUN grid row: its panel
     je .r0                          ; edges' runs as lines first (a cache
     cmp byte [sh_lall], 0           ; that holds the row, only) - or, every
-    jne .r0                         ; cell (a page opened), sh_lgrid stays 1:
+    jne .rf                         ; cell (a page opened), sh_lgrid stays 1:
     mov byte [sh_lgrid], 0          ; the row FRESH, below
     call sh_nedge
+    jmp short .r0
+.rf:                                ; FRESH: the cells either side of it its
+    mov ax, [sh_lx]                 ; too - the first run's and the last's
+    mov [sh_mml], ax                ; (sh_wml, sh_wmr), else filled at .done
+    mov al, [sh_lsc]
+    mul byte [sh_ln]
+    add ax, [sh_lx]
+    neg ax
+    add ax, [sh_cells]
+    mov [sh_mmr], ax
 .r0:
     mov bx, [sh_ce]
     xor cx, cx                      ; CX = the glyph
@@ -706,6 +722,27 @@ sh_line:
 .mr:
     mov al, SHA_SKIP                ; (sh_run: each cell's attribute its own)
 .run:
+    cmp byte [sh_lgrid], 0          ; (FRESH: a run of several colours from
+    je .rn                          ; the first glyph, or to the last, takes
+    cmp al, SHA_SKIP                ; the margin with it)
+    jne .rn
+    push ax
+    or dx, dx
+    jnz .ra
+    xor ax, ax
+    xchg ax, [sh_mml]
+    call .mb
+    mov [sh_wml], ax
+.ra:
+    cmp cl, [sh_ln]
+    jne .rb
+    xor ax, ax
+    xchg ax, [sh_mmr]
+    call .mb
+    mov [sh_wmr], ax
+.rb:
+    pop ax
+.rn:
     push cx
     sub cx, dx                      ; CX glyphs from DX
     mov si, dx
@@ -717,11 +754,26 @@ sh_line:
     xchg ax, dx                     ; DX = its first cell
     mov ax, [sh_ly]
     call sh_run
+    xor ax, ax
+    mov [sh_wml], ax
+    mov [sh_wmr], ax
     pop cx
     mov bx, [sh_ce]
     jmp .scan
 .done:                              ; the cache is the line now
+    cmp byte [sh_lgrid], 0          ; (FRESH: a margin no run took, filled)
+    je .dn
     mov byte [sh_lgrid], 0
+    push bx
+    mov bx, [sh_mml]
+    xor dx, dx
+    call .mf
+    mov bx, [sh_mmr]
+    mov dx, [sh_cells]
+    sub dx, bx
+    call .mf
+    pop bx
+.dn:
     mov al, [sh_ln]
     mov [bx + SHC_N], al
     mov byte [bx + SHC_V], 1
@@ -748,6 +800,18 @@ sh_line:
     ret
 .gx:
     mov byte [sh_lgrid], 0
+    ret
+.mf:                                ; BX cells from DX, the row's height: black
+    mov al, [sh_lsc + 1]
+    call sh_rh
+    xchg ax, cx
+    mov ax, [sh_ly]
+    jmp sh_fill
+.mb:                                ; AX cells -> card bytes
+    cmp byte [sh_bpc], 1
+    je .mbx
+    shl ax, 1
+.mbx:
     ret
 .skip:                              ; SKIP: not the line's - but FRESH (the
     cmp byte [sh_lgrid], 0          ; ship's window, 15.10) black, as the
@@ -876,10 +940,23 @@ sh_wput0:
     mov di, [sh_wdi]
     push si
     push cx
+    mov cx, [sh_wml]                ; (15.10: a grid row's margins black,
+    jcxz .c0                        ; sh_line)
+    sub di, cx
+    xor al, al
+    rep stosb
+.c0:
+    pop cx
+    push cx
     shr cx, 1
     rep movsw
     adc cx, cx
     rep movsb
+    mov cx, [sh_wmr]
+    jcxz .c1
+    xor al, al
+    rep stosb
+.c1:
     pop cx
     pop si
 .x:
