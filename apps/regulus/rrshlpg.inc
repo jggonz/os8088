@@ -746,22 +746,19 @@ sh_line:
     je .rn                          ; the first glyph, or to the last, takes
     cmp al, SHA_SKIP                ; the margin with it)
     jne .rn
-    push ax
     or dx, dx
     jnz .ra
-    xor ax, ax
-    xchg ax, [sh_mml]
+    xor bx, bx
+    xchg bx, [sh_mml]
     call .mb
-    mov [sh_wml], ax
+    mov [sh_wml], bx
 .ra:
     cmp cl, [sh_ln]
-    jne .rb
-    xor ax, ax
-    xchg ax, [sh_mmr]
+    jne .rn
+    xor bx, bx
+    xchg bx, [sh_mmr]
     call .mb
-    mov [sh_wmr], ax
-.rb:
-    pop ax
+    mov [sh_wmr], bx
 .rn:
     push cx
     sub cx, dx                      ; CX glyphs from DX
@@ -818,19 +815,15 @@ sh_line:
     rep movsb
     ret
 .mf:                                ; BX cells from DX, the row's height: black
-    or bx, bx
-    jz .mz
     mov al, [sh_lsc + 1]
     call sh_rh
     xchg ax, cx
     mov ax, [sh_ly]
     jmp sh_fill
-.mz:
-    ret
-.mb:                                ; AX cells -> card bytes
+.mb:                                ; BX cells -> card bytes
     cmp byte [sh_bpc], 1
     je .mbx
-    shl ax, 1
+    shl bx, 1
 .mbx:
     ret
 .skip:                              ; SKIP: not the line's - but FRESH, in
@@ -1723,8 +1716,7 @@ sh_wsrs:
     mov [SH_SRC + di], dl           ; ~(~I & P): every plane but the
                                     ; complement's (0Fh: none)
     xor al, ah
-    not al
-    and al, 0Fh
+    xor al, 0Fh
     mov [SH_SRE + di], al           ; ~(I ^ P): the planes it sets
     jmp short .s
 .x:
