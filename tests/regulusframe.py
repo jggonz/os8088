@@ -79,6 +79,12 @@ FIGHTS = (("MASTIFF", "raider", 3, None, 1),
           ("wren.x.x.mnt", "gunship", 1, None, 0, "mantle"),  # COURSER's and
                                                     # the jammer's lamps, the
                                                     # NOTES - the bot's U and V)
+          ("corsair.thr", "raider", 4, None, 0, "etier6"),  # (12.7.10.4:
+                                                    # a tier-6 raider's
+                                                    # THRESHER at you, yours
+                                                    # at it - the enemy's
+                                                    # tracers in the shared
+                                                    # four slots)
           ("CORSAIR", "gunship", 7, WEAKEN, 6))     # a FITTED block poked)
                                 # (RR_SIMVER 23: the player a CLASS)
 ROUTE_AT = 90                   # a frame: P's press in the link (RRSL_ROUTE),
@@ -207,13 +213,14 @@ POKE_AT = 30                    # (A4) a frame: a "jam" fight's raider hurt to
                                 # a third (it flees, the bot jams it), a
                                 # "mantle" fight's shields 0 (the bot's MANTLE)
 ARMS = ("HEAT_ONE", "THISTLE_SPRAY", "LAMP_RULE", "UNOTE_RULE",   # (A4's red
-        "TRACER_STREAK", "TRACER_INK")  # arms: frame_publish with each rule
+        "TRACER_STREAK", "TRACER_INK",  # arms: frame_publish with each rule
+        "ETRACE", "EDOT_AFTER")
                                 # out, on the same block, must part from the
                                 # guest's; the tracers' two, 12.7.10.3: the
                                 # streak's only off mode 0Dh, which keeps dots)
 
 
-def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, mode=None):
+def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
     """One fight in lockstep; -> frames compared (or None on a difference).
     A FITTED player (rrsim.player_fit, RR_SIMVER 28) flies its class's
     scenario with the fit's stat block and racks poked into both blocks
@@ -298,8 +305,17 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, mode=None):
                 ref.pammo = [ref.pstat.w[0].ammo, ref.pstat.w[1].ammo]
                 ref.putil = S.putil_of(S.player_utils(pl))     # (A4: its utilities)
                 m.write(state << 4, S.pack(ref))
-            if mode and f == POKE_AT:   # (A4) both blocks alike
-                if mode == "jam":
+            if mode and mode[0] == "etier6" and f == 0:     # (12.7.10.4) the
+                import rrship                   # enemy at TIER 6, as the spawn
+                row = S.SHIP_NAMES.index(en)    # makes it (rrsim spawn_enemy):
+                d = dict(S.ENEMY_SHIPS[en], w=rrship.enemy_trecs(row, 6))  # its
+                S.set_stat(ref.estat, S.enemy_tier(d, 6))   # gun, both blocks
+                ref.eammo = [ref.estat.w[0].ammo, ref.estat.w[1].ammo]
+                ref.eenergy = ref.estat.energy_max
+                ref.eutil, ref.etier = rrship.enemy_util(row, 6), 6
+                m.write(state << 4, S.pack(ref))
+            if mode and mode[0] in ("jam", "mantle") and f == POKE_AT:  # (A4)
+                if mode[0] == "jam":
                     ref.ehull = ref.estat.hull_max // 3
                 else:
                     ref.pshield = 0
@@ -378,6 +394,10 @@ def note(seen, ref, fev, fev2, out, fs):
         add("gun dots")             # (RR_SIMVER 28: a GUN's tracers)
     if fs.burst != 0xFF:
         add("a burst")
+    if any(d[0] != 0xFF and d[1] & 4 for d in fs.dots):
+        add("enemy tracers")        # (12.7.10.4)
+        if any(d[0] != 0xFF and not d[1] & 4 for d in fs.dots):
+            add("both sides' tracers")
     for k in (0, 4):                # (A4, RR_ABI 79) the lamps and notes
         lm = (sx["util"] >> k) & 15
         if lm & 7:
@@ -403,7 +423,8 @@ WANT = ("player beam miss", "player beam hit", "player locked",
         "gauge DRW", "gauge HOT", "gauge HOT locked",
         "lamp THS", "lamp JAM", "lamp JAM lit", "lamp BRN", "lamp BRN lit", "lamp MNT",
         "note MANTLE UP", "note JAMMER ON", "note THEY TURN TO FIGHT", "thistle spray",
-        "a heat beam's one line") + tuple("_arm " + a for a in ARMS)
+        "a heat beam's one line", "enemy tracers", "both sides' tracers"
+        ) + tuple("_arm " + a for a in ARMS)
 
 
 def one(tag, machine):

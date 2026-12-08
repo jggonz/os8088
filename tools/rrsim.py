@@ -5203,20 +5203,22 @@ FL_BURSTT = 4
 # streak on CGA, streak on Hercules looks best"): every dot is drawn in
 # INK_DOT (rrtables INK_TRACER: cyan on CGA where the beams' ink is white;
 # the beams' own cyan on mode 0Dh, lit on Hercules) and, on a card that is
-# not planar16, as a STREAK - a line from the dot back along its travel, an
-# eighth of the path long: head - ((target - mount) SAR 3) on each axis (a
+# not planar16, as a STREAK - a line from the dot back along its travel, a
+# SIXTEENTH of the path long (12.7.10.4, the owner: "The 16th is cheaper
+# right? They look just fine."): head - ((target - mount) SAR 4) (a
 # spray's five dots one vector, the spray centre's). A vector of 0, 0 - and
 # mode 0Dh, where the owner kept the dots - is the 2-pixel dot
 RRF_1BPP, RRF_2BPP, RRF_PLANAR16 = 1, 2, 4      # rrabi.inc RRG_FMT
-FL_STREAK = 3                   # the streak: the path SAR 3
+FL_STREAK = 4                   # the streak: the path SAR 4
 TRACER_STREAK = True            # (red arms' switches: regulusframe)
 TRACER_INK = True
-# THE ENEMY'S TRACERS (12.7.10.4: COSTED for the owner, NOT shipped - FLT's
-# FL_ETRACE switch, off): an enemy whose beams are all GUNS draws no beam
-# line; each EV_E_BEAM is a dot in the same FL_DOTN slots (flags bit 2),
-# walking from the enemy on the view to the bottom centre (a hit) or its
-# side's lower corner (a miss), in INK_EDOT, a streak as the player's are
-ETRACE = False
+# THE ENEMY'S TRACERS (12.7.10.4, the owner: "Yes"): an enemy whose beams
+# are all GUNS draws no beam line; each EV_E_BEAM is a dot in the same
+# FL_DOTN slots (flags bit 2), taken AFTER the player's new ones, walking
+# from the enemy on the view to the bottom centre (a hit) or its side's
+# lower corner (a miss), in INK_EDOT, a streak as the player's are
+ETRACE = True                   # (red arms' switches: regulusframe)
+EDOT_AFTER = True
 INK_EDOT = 3 * 8 + 3            # red, shade 3: CGA magenta, VGA red, lit on Hercules
 FL_BEAMFAR = 4096              # hu: how far a missed enemy beam is drawn
 FL_ZN = 16                      # ...or to the plane z = 16, coming at you
@@ -5690,6 +5692,7 @@ def frame_dots(st, fev, fs, g, add, fmt=RRF_2BPP):
             fs.burst = 0                        # enemy when it was hit
             fs.bhit = 2 if st.flags & SF_ENEMY and st.range < uterms()['tnear'] else 0
         fs.tprev = t
+    nnew = 0
     if fev & EV_P_BEAM:
         for n, w in enumerate(st.pstat.w):
             if (wk(w) != WK_BEAM or not w.kind & WK_GUN
@@ -5698,11 +5701,21 @@ def frame_dots(st, fev, fs, g, add, fmt=RRF_2BPP):
             if (w.kind & WK_FXMASK) >> WK_FXSH == WK_FX_BURST:
                 fs.burst, fs.bhit = 0, hit
             else:
+                nnew += 1
                 fs.dots[fs.dnext] = [0, fs.dside | hit]
                 fs.dnext = (fs.dnext + 1) & (FL_DOTN - 1)
                 fs.dside ^= 1
     if ETRACE and fev & EV_E_BEAM and egun_only(st):
-        fs.dots[fs.dnext] = [0, fs.dside | (2 if fev & EV_E_BEAM_HIT else 0) | 4]
+        d = [0, (2 if fev & EV_E_BEAM_HIT else 0) | 4]
+        if EDOT_AFTER:
+            d[1] |= fs.dside
+            fs.dots[fs.dnext] = d
+        else:                   # (the red arm: the enemy's FIRST, the
+            n = (fs.dnext - nnew) & (FL_DOTN - 1)       # player's after it)
+            for j in range(nnew, 0, -1):
+                fs.dots[(n + j) & (FL_DOTN - 1)] = fs.dots[(n + j - 1) & (FL_DOTN - 1)]
+            d[1] |= fs.dside ^ (nnew & 1)
+            fs.dots[n] = d
         fs.dnext = (fs.dnext + 1) & (FL_DOTN - 1)
         fs.dside ^= 1
     if fs.burst == 0xFF and all(d[0] == 0xFF for d in fs.dots):
