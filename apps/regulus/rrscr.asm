@@ -138,6 +138,11 @@ sc_frame:
     mov [nv_mst], al
     mov [nv_dst], al
     mov [nv_darm], al
+    cmp bl, RRMO_MAP            ; (the map's foot answers a save made ON it:
+    jne .k0                     ; a note held from the flight is not one -
+    mov es, [rr_ctx + RRC_SCENE] ; 19.12.2)
+    mov [es:RRSL + RRSL_NHOLD], al
+    mov [nv_msd], al
 .k0:
     mov byte [nv_kany], 0
     mov es, [rr_ctx + RRC_SDS]  ; PAUSED (REGULUS-SPEC 19.12.2): no key is
@@ -196,6 +201,7 @@ sc_frame:
     cmp bl, RRMO_MAP
     jne .f1
     call nv_fmap
+    call nv_msaid
     jmp short .x
 .f1:
     cmp bl, RRMO_DOCK
@@ -267,8 +273,9 @@ nv_now      equ nv_rep + NVR_SIZE   ; dw the frame's tick counter
 nv_lmode    equ nv_now + 2          ; db the mode at the last FRAME
 nv_kany     equ nv_lmode + 1        ; db a key this frame
 nv_khp      equ nv_kany + 1         ; db F1 on a screen: the help owed (19.12.2)
+nv_msd      equ nv_khp + 1          ; db the link's RRSL_NHOLD last frame (nv_msaid)
 ; THE SCREENS' bss (N6: rrnavp*.inc)
-nv_fmt      equ nv_khp + 1
+nv_fmt      equ nv_msd + 1
 nv_cpb      equ nv_fmt + 1
 nv_bsh      equ nv_cpb + 1
 nv_pink     equ nv_bsh + 1

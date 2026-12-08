@@ -873,12 +873,13 @@ these were its hard choices. **All ten ANSWERED AND BUILT (the owner,
 
 **New, from building it (2026-12-08):**
 
-- **Q170 The screens' F keys say nothing on the screen.** F2-F6, F9 and F10
-  in a map, the viewfinder, the hold or a station act at once, but their
-  answer is the cockpit's NOTE - `INTERLACE ON`, `RUN SAVED` - which no
-  screen draws, so it shows when the flight is back. F6 is heard, F10 is
-  a disk's noise. Worth a line on each screen (each owner its own, ~20-40
-  bytes each), or is the NOTE on return enough?
+- **Q170 The screens' F keys say nothing on the screen.** PART BUILT
+  (the coordinator, 2026-12-08: *"at least F10 must answer on the station,
+  hold and map screens"*): a SAVE (F10, F9) made in the hold, the station,
+  the pages or the system map now says its NOTE there - STN on the foot
+  strip, SCR on the map's foot (REGULUS-SPEC 19.12.2). Still open: the
+  options' F2-F6 notes there, and a save's on the galaxy map, the dock
+  screen and the viewfinder, which show when the flight is back.
 - **Q171 F1 from the maps and the dock screen goes back to the flight
   first.** STN's screens open the pages in place (the hold, the station,
   where H always worked); SCR's screens leave to SYSTEM and open the

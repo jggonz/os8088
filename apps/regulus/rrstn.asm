@@ -166,7 +166,10 @@ st_frame:
 .op1:
     mov [st_lmode], bl
     mov [st_gen], al
-    xor al, al
+    mov es, [rr_ctx + RRC_SCENE] ; (the foot answers a save made in THIS
+    xor al, al                  ; screen, never one held from the flight:
+    mov [es:RRSL + RRSL_NHOLD], al ; st_nsaid, 19.12.2)
+    mov [st_nsd], al
     cmp bl, RRMO_STATION
     jne .s
     inc ax
@@ -228,6 +231,7 @@ st_frame:
     jne .ty
     mov byte [st_arm], 1
 .ty:
+    call st_nsaid
     cmp byte [st_scr], ST_PAGES ; A TALK: its typing, every frame
     jne .x
     cmp byte [st_pgk], PGK_TALK
@@ -349,6 +353,11 @@ st_dock:
     mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]
     cmp al, [es:RRST_SCEN + RRSN_PLAYER]
     jne .d
+    push es                     ; THE RECORD AHEAD (RRSL_REFIT at the dock:
+    mov es, [rr_ctx + RRC_SCENE] ; NEW RUN's set-up, sh_nset - its perks'
+    cmp byte [es:RRSL + RRSL_REFIT], 0  ; hull and tank, 18.22.1): kept, and
+    pop es                      ; LEAVE applies it to the flight
+    jne .t
     mov si, RRST_RUN + RRRN_SHIP
     mov ax, [es:FS_phull]
     mov [es:si + RRSH_HULL], ax
@@ -6999,14 +7008,17 @@ st_foot:
     mov si, st_s_ftake
 .f:
 st_foot1:                       ; (SI: the keys' line, centred)
+    mov al, AT_VAL
+st_foota:                       ; (...in attribute AL)
+    push ax
     push si
     call st_slen
     pop si
+    pop ax
     mov di, 20
     sub di, cx
     shr di, 1
     mov cx, 20
-    mov al, AT_VAL
     call st_tat
     mov bx, [st_ly]
     mov ax, [bx + LT_MX]
@@ -7014,6 +7026,39 @@ st_foot1:                       ; (SI: the keys' line, centred)
     mov cx, 20
     mov si, st_cfoot
     jmp st_tput
+
+; st_nsaid - a save SHL made while this screen is up (F10, F9: REGULUS-SPEC
+; 19.12.2 - the link's RRSL_NHOLD as it rises, raised by its held note)
+; said on the foot strip, in the note's words; the key line is back with the
+; next key that redraws the foot
+st_nsaid:
+    cmp byte [st_gone], 0
+    jne .x
+    mov bx, [rr_ctx + RRC_SCENE]
+    mov es, bx
+    mov al, [es:RRSL + RRSL_NHOLD]  ; (as it RISES: the hold stays the
+    xchg al, [st_nsd]               ; flight's, for its message line)
+    cmp al, [st_nsd]
+    jae .x
+    push ds
+    pop es
+    push ds
+    mov ds, bx
+    mov si, RRSI + RRSI_NOTET
+    mov di, st_db
+    mov cx, RRSI_NOTEN
+    cld
+    rep movsb
+    pop ds
+    mov [di], cl
+    mov cx, 20
+    mov al, AT_VAL
+    call st_tclr
+    mov si, st_db
+    mov al, AT_LAB              ; (the label's colour: the screen's answer)
+    jmp st_foota
+.x:
+    ret
 
 ; =============================================================================
 ; THE RIGHT THREE QUARTERS: the hold (the outline, its cells) or a tab's page
@@ -10040,7 +10085,8 @@ st_scr      equ st_gen + 1
 st_arm      equ st_scr + 1
 st_kany     equ st_arm + 1
 st_gone     equ st_kany + 1
-st_tab      equ st_gone + 1
+st_nsd      equ st_gone + 1     ; db the link's RRSL_NHOLD last frame (st_nsaid)
+st_tab      equ st_nsd + 1
 st_cur      equ st_tab + 1
 st_ask      equ st_cur + 1
 st_sel      equ st_ask + 1

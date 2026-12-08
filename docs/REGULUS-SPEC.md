@@ -636,7 +636,7 @@ frame nothing.
 | 2 `RRO_SOUND` | sound | 0 off (every voice keyed off, SND silent), 1 on | SND (`sn_optap`, 14.3) |
 | 3 `RRO_MUSIC` | the songs | 0 off, 1 on | SND (`sn_optap`) |
 | 4 `RRO_NOFACE` | the portraits' animation and the comms (13.5) | 0 ON (an older file's byte: its 0 changes nothing), 1 off | VID, VP (`vid_optap`) |
-| 5 `RRO_FACET` | FAST BACKDROPS (`RR_ABI` 100; `FAST NEBULA` before it): a NEBULA's blobs with fewer sides, an N-gon of 8/12/16 sides from ry 24/48 rather than 10/24 (`DISC_NRY_FACET`), and every TEMPLATE kind (11.7) drawn from its FAST ops rather than its FULL ones; a planet and a sun never (their limbs are the look) | 0 off (an older file's byte: its 0 changes nothing), 1 on | FLT (`fl_optap`: `RRSF_FACET` in the packet's flags), R3D (`r3_bddrawil`: patches `r3_dverts`'s two limits round the disc of a kind `r3_fckind` opts in; `r3_tpl` picks the op mask `TPL_FAST` for `TPL_FULL`), SHL's options page and in flight its F4 (`FAST BACKDROPS`, `sh_otab`) |
+| 5 `RRO_FACET` | FAST BACKDROPS (`RR_ABI` 100; `FAST NEBULA` before it): a NEBULA's blobs with fewer sides, an N-gon of 8/12/16 sides from ry 24/48 rather than 10/24 (`DISC_NRY_FACET`), and every TEMPLATE kind (11.7) drawn from its FAST ops rather than its FULL ones; a planet and a sun never (their limbs are the look) | 0 off (an older file's byte: its 0 changes nothing), 1 on | FLT (`fl_optap`: `RRSF_FACET` in the packet's flags), NAV (`nv_pkflg`: the JUMP's and the LANE's packets, which NAV writes whole - until 2026-12-08 they carried `RRSF_ILACE` and not `RRSF_FACET`, so a jump's destination disc was drawn FULL on an 8088), R3D (`r3_bddrawil`: patches `r3_dverts`'s two limits round the disc of a kind `r3_fckind` opts in; `r3_tpl` picks the op mask `TPL_FAST` for `TPL_FULL`), SHL's options page and in flight its F4 (`FAST BACKDROPS`, `sh_otab`) |
 | 6..7 | room for more options | 0 | - |
 | 8 `RRO_GEN` | bumped by every `RRSV_OPTSET` and `RRMB_OPT` | | a host, to see a change land |
 | 9 `RRO_DIRTY` | changed since the file was read or written | | the spine, after the bracket |
@@ -15713,7 +15713,21 @@ frame of the run (`sh_runtk`, the block's `RUNF_FRESH`) makes the run's
 SET-UP - `sh_nset`: the ship into the block (`sh_ship`: its reserves and
 tanks), DOCKED at the home system's first station (`sh_dock1`), the pilot,
 bank, cargo and arrival's step (`sh_mload`, `sh_nrun3`) - everything 19.7's
-NEW RUN save did, and NO WRITE. `RUNF_SAVE` stands: the run's FIRST save,
+NEW RUN save did, and NO WRITE. **The flight is behind that set-up** (2026-12-08):
+FLT and NAV set up the flight on the mode set's tick, before SHL's first
+frame, from no ship record - so the NEW RUN picks that `sh_nperk` puts in
+the record (a utility perk's hull and flares, the CROWNS jump tank) were
+not in the flight, and the dock (`st_dock` brings the record up to the
+flight) wrote the class's bare hull and tank back over them: a MASTIFF with
+HAUBERK and JUMP TANK III flew and saved hull 240 and 40 lanes' fuel, not
+280 and 70. `sh_nset` now ends by making NAV's jump tank the record's
+(`FNV_JCAP` and `FNV_JFUEL`, in the block and in the segment's start state
+`RRST_RSTART` - no tick has moved either, so a replay of the segment starts
+where the guest did) and raising the link's `RRSL_REFIT`: `st_dock` keeps a
+record that is ahead of the flight, and LEAVE applies it as it applies a
+station's fit (`st_leave`: the derived ship, the values, `EVT_PSTAT` and
+`EVT_REFIT` in the ring), so the launch's save writes `rrship.new_run`'s
+ship. Cost: SHL +28 image bytes, STN +17. `RUNF_SAVE` stands: the run's FIRST save,
 whichever it is, is `RRRQ_NEW` with the slot's META (the tutorial marked,
 the class and background remembered) and clears it; every later one is
 `RRRQ_SAVE` as before. Both flags live in the RUN block in STATE, so a
@@ -18069,8 +18083,9 @@ queue from M1's own place (6.2: every mode slot sees every key once; the
 owner still empties it) and takes:
 
 - **F2-F6** - the option flipped and its NOTE written (shown when the
-  flight is back; the screens draw no message line);
-- **F9** - the flight's recording saved (`sh_save`), its answer the NOTE;
+  flight is back);
+- **F9** - the flight's recording saved (`sh_save`), its answer the NOTE,
+  HELD (below);
 - **F10** - **the RUN saved in place** (`sh_rsave`, the routine SAVE NOW's
   countdown ends in): the ship, where it is, and - at a station - DOCKED
   (`RRRN_DOCK`, so CONTINUE opens the station again). The screen stays
@@ -18079,8 +18094,24 @@ owner still empties it) and takes:
   says `NO RUN`. Docked, THE RECORD IS AHEAD OF THE FLIGHT (19.18.6), so
   `sh_ship` copies FLT's hull, shield, energy, racks, flares and routing
   into the record only while `RRRN_DOCK` is 0; the place it writes either
-  way. Its answer is the NOTE, held, on the message line when the flight
-  is back.
+  way - which also covers F10 in the docked start's first flying frames
+  (`RRRN_DOCK` is set by NEW RUN's set-up, so the perks' hull, flares and
+  tank in the record are never overwritten by FLT's bare class before
+  LEAVE applies them).
+
+**A save made in a screen ANSWERS ON THAT SCREEN.** SHL's answer is the
+NOTE, HELD (`RRSL_NHOLD` 1, `sh_nhold`). The screens draw no message line
+of their own, so each owner watches the link's `RRSL_NHOLD` RISE while it
+is up (`st_nsd`, `nv_msd`: last frame's value) and says the note in its
+own place: STN on the cockpit's foot strip, in the label colour, until a
+key redraws the key line (the hold, the station, the pages); SCR on the
+system map's foot line, until the map is left (`nv_msaid`). Entering
+either screen clears `RRSL_NHOLD`, so a note held from the flight is never
+taken for a save made there. The hold stays raised, so back in the flight
+the message line holds `RUN SAVED` for its time: SHL's flight keeps a held
+note through its re-entry when the way back set the video mode afresh. The
+galaxy map, the dock screen and the viewfinder leave it to the flight's
+message line.
 
 Until this, F10 on the map and on the dock screen went back to `SYSTEM`
 and saved there (SCR's `RRSL_SAVE`); that path is gone - the save is
@@ -18119,18 +18150,22 @@ feet; `t_regulus_stn` drives both.
 *Cost (2026-12-08, the build):* the spine +38 bytes of image (`RRSV_PAUSE`
 and its table word, the loop's and `rr_sndpt`'s tests, `rr_setmode`'s
 clear, three rows' `M1.TICK`), 0 of bss. SHL +139 of image (33,675 ->
-33,814: `sh_skeys`, `sh_rsnow`/`sh_rsave`'s split, the pause and LEAVE?,
+33,814, then 33,842 with the merged NEW RUN fix's +28: `sh_skeys`, `sh_rsnow`/`sh_rsave`'s split, the pause and LEAVE?,
 `sh_yes`, `sh_ship`'s docked test, a held note kept through the flight's
 re-entry, three strings; less the hub's S and second foot) and +1 of bss
 (`sh_lvq`): M1 idle 362 -> 222. SCR -7 (23,600
 -> 23,593: the help owed and the pause test, less F10's path and the
-letter tests) and +1 of bss (`nv_khp`): M3 idle 215 -> 221. STN +11
-(38,336 -> 38,347: SELL's Enter through the popup, less the letter tests):
-M4 idle 636 -> 625. FLT, NAV, VID, R3D, SND 0 (W1 idle 15).
+letter tests) and +1 of bss (`nv_khp`); then +89 and +1 of bss
+(`nv_msd`) for the map's answer (`nv_msaid`, the entry's clear): 23,682,
+M3 idle 215 -> 131. STN +91 (38,336 -> 38,444 with the merged fix's +17:
+SELL's Enter through the popup, the foot's answer `st_nsaid`, less the
+letter tests) and +1 of bss (`st_nsd`): M4 idle 636 -> 527. M1 idle at
+the merged tip: 194. FLT, NAV, VID, R3D, SND 0 (W1 idle 15).
 The tutorial's two new lines (1/2, PAUSE) are +39 bytes of THE TOPIC
 STORE (17,342 -> 17,381), which crosses a KB: the launch claim reads 371 KB
 + the spine 19 = 390 KB (was 389), headroom 64 KB. The shell group packs
-62,426 bytes (was 62,319): 2,087 to a second read.
+62,519 bytes at the merged tip (was 62,319): 1,994 to a second read.
+`regulus360.img` 265 of 354 clusters.
 
 ### 19.13 Modes, the slot M4, the link (amends 2, 15.1, 17.21)
 
