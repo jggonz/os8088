@@ -21,7 +21,15 @@ Host only, no build:
     `rrship.py emit-fence` writes it, assembled by nasm, is arms_bytes()
     byte for byte - the engine record of every weapon is rrsim's WEAPON22
     packing of its row - and a row changed in the table moves the bytes
-    (its red arm).
+    (its red arm);
+  * THE ENEMY TABLE AND THE LADDERS (RR_SIMVER 42, REGULUS-SPEC 19.9.3,
+    19.9.4): rows 0..15 enemies and 16..21 civil, each row's model its hull's
+    prop id (rrmodel.PROP_IDS by name, R3D's own for 0..2); every ladder
+    candidate an ENEMY row, a faction's own hull never in a livery, faction 0
+    and a slot past 2 the row's ship; a spawn record's SPAWN_LIV taken to the
+    block's elivery and FRAME's object 0 (rrsim.frame_objects) - its RED ARM
+    the reference without the livery bit, and the table's (a model id one off)
+    seen.
 """
 import tempfile
 import os
@@ -34,6 +42,57 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from harness import check, eq, done                         # noqa: E402
 import rrship as R                                          # noqa: E402
+import rrsim as S                                           # noqa: E402
+import rrnav as N                                           # noqa: E402
+import rrmodel as M                                         # noqa: E402
+
+OWN_HULLS = ("cutter", "picket", "frigate", "bigbox", "prowler", "warden", "jalopy", "talon")
+
+
+def table_ok(ships):
+    """-> the rows of rrsim's ENEMY_SHIPS (by SHIP_NAMES) whose model is not
+    its hull's id"""
+    ids = {v: k for k, v in M.PROP_IDS.items()}
+    own = {"fighter": 0, "gunship": 1, "raider": 2}
+    return [n for n in S.SHIP_NAMES if ships[n]["model"] != own.get(n, ids.get(n))]
+
+
+def enemy_table():
+    eq(S.ENEMY_N, 16, "rows 0..15 are enemies")
+    eq(S.SHIP_NAMES[S.CIVIL_FIRST:], ["dropvan", "mattock", "skip", "jerrycan", "liner",
+                                      "bulker"], "rows 16..21 are the civil hulls")
+    eq(table_ok(S.ENEMY_SHIPS), [], "every row flies its own hull's model")
+    red = dict(S.ENEMY_SHIPS, talon=dict(S.ENEMY_SHIPS["talon"], model=41))
+    eq(table_ok(red), ["talon"], "red arm: a row with its model one off is seen")
+    cands = [(f, b, c, r) for f, bands in N.LADDER.items() for b, cells in enumerate(bands)
+             for c, pair in enumerate(cells) for r in pair]
+    check(all(r & 0x7F < S.ENEMY_N for *_, r in cands), "every ladder candidate is an enemy row")
+    bad = [(f, S.SHIP_NAMES[r & 0x7F]) for f, b, c, r in cands
+           if r & S.SPAWN_LIV and S.SHIP_NAMES[r & 0x7F] in OWN_HULLS]
+    eq(bad, [], "a faction's own hull is never in a livery (11.6.3)")
+    eq([N.pick_enemy(0, 5, sl, 0x40) for sl in range(3)], [0, 1, 2],
+       "faction 0 keeps the row's ship")
+    eq(N.pick_enemy(3, 4, 3, 0), 3, "a slot past 2 keeps the row's ship")
+    eq(N.pick_enemy(4, 6, 1, 0x00), S.SHIP_NAMES.index("warden"),
+       "THE FEEDERATION's heavy at tier 6, pick 0: the warden")
+    eq(N.pick_enemy(3, 0, 0, 0x00), S.SHIP_NAMES.index("fighter") | S.SPAWN_LIV,
+       "SCALLYWAGS LOCAL 9's light at tier 0, pick 0: a fighter in their livery")
+    eq(len(N.ladder_bytes()), N.LADDER_NFAC * 18, "NAV's table: 18 bytes a faction")
+    # the spawn: SPAWN_LIV -> elivery -> FRAME's object 0
+    st = S.new_state("corsair", "gunship@3", 5)
+    eq(st.elivery, 3 << 2, "a Skirmish's 'gunship@3' flies livery 3 (the block's RRSOL_LIV bits)")
+    o0 = S.frame_objects(st, 0, S.FrameState())["objs"][0]
+    eq((o0["model"], o0.get("livery")), (1, 3), "FRAME's object 0: the gunship in livery 3")
+    st2 = S.new_state("corsair", "gunship", 5)
+    eq(st2.elivery, 0, "a Skirmish's plain 'gunship' is as authored")
+    keep = S.enemy_class
+    S.enemy_class = lambda ship, fac: (ship & 0x7F, 0)
+    try:
+        st3 = S.new_state("corsair", "gunship@3", 5)
+    finally:
+        S.enemy_class = keep
+    check(S.pack(st3) != S.pack(st), "red arm: without the livery bit the block differs")
+    eq(S.enemy_byte("talon.t4@6"), 15 | 6 << 5, "RRSN_ENEMY: the row, the livery in bits 5-7")
 
 
 def run(tool, *args, env=None):
@@ -82,6 +141,7 @@ def main():
         finally:
             R.WEAPONS[R.W_SAKER]['rec'] = keep
         check(rc == 0 and got2 != got, "red arm: a row changed in the table moves the guest's bytes")
+    enemy_table()
     done("t_regulus_ship")
 
 

@@ -874,8 +874,10 @@ def run_start_terms(cls, bg, meta, picks):
 
 ENEMIES = S.SHIP_NAMES[:S.ENEMY_N]     # rrsim.ENEMY_SHIPS' enemy rows, in
                         # RRSN_ENEMY order: today's three, then (RR_SIMVER 26)
-                        # CUTTER, PICKET and FRIGATE on their own hulls; the
-                        # civil rows after them are rrsim's, not enemies
+                        # CUTTER, PICKET and FRIGATE on their own hulls, then
+                        # (RR_SIMVER 42, REGULUS-SPEC 19.9.3) the five classes'
+                        # hulls and the five faction hulls; the civil rows
+                        # after them are rrsim's, not enemies
 TIER_MAX = 7            # rrgal.TIERS' last
 
 
@@ -887,6 +889,9 @@ TIER_MAX = 7            # rrgal.TIERS' last
 _EBEAM = dict(dmg=5, cool=9, energy=8, area=S.EBEAM_AREA)
 _EMSL = dict(dmg=32, cool=120, speed=22)
 _ELBOLT = (W_SAKER, dict(dmg=14, cool=30, energy=22, range=36, speed=38, life=120), None)  # light
+_EFBEAM = (W_FLINT, dict(_EBEAM, range=22), None)                       # the fighter's
+_EGBOLT = (W_SAKER, dict(dmg=19, cool=21), None)                        # the gunship's
+_ERBOLT = (W_SAKER, dict(dmg=16, cool=32, energy=26, range=36, speed=38, life=120), None)  # raider's
 ENEMY_FITS = [
     [(W_FLINT, dict(_EBEAM, range=22), None), (W_LURCHER, _EMSL, 2)],             # fighter
     [(W_SAKER, dict(dmg=19, cool=21), None), (W_LURCHER, _EMSL, 2)],               # gunship
@@ -898,9 +903,22 @@ ENEMY_FITS = [
     [(W_FLINT, dict(_EBEAM, dmg=6, range=22), None), (W_LURCHER, _EMSL, 2)],      # cutter
     [(W_FLINT, dict(_EBEAM, dmg=4, cool=7, energy=6, range=20), None), _ELBOLT],   # picket
     [(W_SAKER, dict(dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # frigate
-] + [[(W_FLINT, dict(area=S.EBEAM_AREA), None), alt]                               # civil:
-     for alt in ((W_LURCHER, _EMSL, 2), _ELBOLT, _ELBOLT, _ELBOLT, (W_LURCHER, _EMSL, 2))]
-assert len(ENEMY_FITS) == len(S.SHIP_NAMES)     # wren pilgrim atlas lantern magpie
+    # RR_SIMVER 42 (REGULUS-SPEC 19.9.3): the classes' hulls as ENEMIES, then
+    # the faction hulls - the same three weapons, tuned as the rows above;
+    # EVERY NUMBER INVENTED for the owner's play test
+    [_EFBEAM, (W_LURCHER, _EMSL, 2)],                                              # wren
+    [_EGBOLT, (W_LURCHER, _EMSL, 2)],                                              # pilgrim
+    [(W_SAKER, dict(dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # atlas
+    [_EFBEAM, _ELBOLT],                                                            # lantern
+    [(W_FLINT, dict(_EBEAM, dmg=4, cool=7, energy=6, range=20), None), (W_LURCHER, _EMSL, 2)],  # magpie
+    [(W_SAKER, dict(dmg=20, cool=21), None), (W_LURCHER, _EMSL, 3)],               # bigbox
+    [(W_FLINT, dict(_EBEAM, dmg=6, range=22), None), _ELBOLT],                     # prowler
+    [(W_SAKER, dict(dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # warden
+    [_ERBOLT, (W_LURCHER, _EMSL, 2)],                                              # jalopy
+    [(W_SAKER, dict(dmg=18, cool=21), None), (W_LURCHER, _EMSL, 2)],               # talon
+] + [[(W_FLINT, dict(area=S.EBEAM_AREA, **({'dmg': 8} if c == 'mattock' else {})), None),
+      _ELBOLT] for c in S.SHIP_NAMES[S.CIVIL_FIRST:]]                              # civil
+assert len(ENEMY_FITS) == len(S.SHIP_NAMES)
 
 
 # THE ENEMIES BY TIER (A5, RR_SIMVER 36; REGULUS-SPEC 19.9.2; plan 3.3, 4.4,
@@ -923,13 +941,27 @@ ENEMY_TIERS = [
     ((4, 0, _ETIER_VGL), (6, 1, _ETIER_STL)),                                    # cutter
     ((4, 0, (W_WARDEN, None, None)),),                                           # picket
     ((5, 1, (W_ROOK, dict(dmg=64), 3)), (6, 0, _ETIER_THR)),                      # frigate
-] + [()] * 5                                                                     # civil
+    # RR_SIMVER 42 (19.9.3; REGULUS-FACTION-SHIPS 3's for the faction hulls):
+    # INVENTED
+    ((3, 0, _ETIER_VGL),),                                                       # wren
+    ((4, 1, (W_ROOK, dict(dmg=64), 2)),),                                         # pilgrim
+    ((5, 0, _ETIER_THR),),                                                       # atlas
+    ((4, 1, (W_PALL, None, 1)),),                                                # lantern
+    ((5, 1, _ETIER_STL),),                                                       # magpie
+    ((4, 1, (W_ROOK, dict(dmg=64), 3)),),                                         # bigbox
+    ((3, 0, _ETIER_VGL), (5, 1, _ETIER_STL)),                                    # prowler
+    ((5, 1, (W_ROOK, dict(dmg=64), 3)), (6, 0, _ETIER_THR)),                      # warden
+    ((4, 0, _ETIER_VGL), (6, 1, (W_PALL, None, 1))),                             # jalopy
+    ((3, 0, (W_SERPENTINE, dict(cool=24), None)), (6, 1, _ETIER_STL)),           # talon
+] + [()] * (len(S.SHIP_NAMES) - S.CIVIL_FIRST)                                   # civil
 assert len(ENEMY_TIERS) == len(S.SHIP_NAMES)
 # THE ENEMY'S ONE ACTIVE UTILITY (A5; plan 9.4's two bytes, 9.8's "one active
 # utility each"): (from tier, tick kind) - MANTLE on the two heavy hulls,
 # pressed by the AI under a quarter of its shields (rrsim.enemy_util). Which
 # rows carry it is INVENTED (the plan names none)
-ENEMY_UTIL = {1: (4, UT_MANTLE), 5: (3, UT_MANTLE)}
+ENEMY_UTIL = {1: (4, UT_MANTLE), 5: (3, UT_MANTLE),
+              # RR_SIMVER 42 (19.9.3): the ATLAS, the bigbox and the warden
+              8: (4, UT_MANTLE), 11: (5, UT_MANTLE), 13: (4, UT_MANTLE)}
 # what the enemy's fire path reads (plan 6.4): a beam's HEAT or ARC (GUN
 # rounds are a beam's), a missile's PAIR or EMP - no DRAW, NOVA, BURST, TRUE
 ENEMY_FX = {S.WK_BEAM: (0, S.WK_FX_HEAT, S.WK_FX_ARC), S.WK_BOLT: (0,),

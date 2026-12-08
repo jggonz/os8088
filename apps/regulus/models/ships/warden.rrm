@@ -1,8 +1,8 @@
-# warden.rrm - WARDEN: the LANE GUARD's heavy cruiser (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
-# ship: proto WARDEN | saucer-and-nacelles cruiser: a low hex saucer, a keel hull, two raised nacelles
+# warden.rrm - WARDEN: the LANE GUARD's heavy cruiser (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: enemy WARDEN | saucer-and-nacelles cruiser: a low hex saucer, a keel hull, two raised nacelles
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: the federation explorer, re-badged as the toll authority's
-# flagship ("to boldly ticket"). Reads as a SAUCER ON A STALK: a wide flat
+# flagship. Reads as a SAUCER ON A STALK: a wide flat
 # hexagonal saucer forward and high, a narrow keel hull below and behind
 # it, and two thin nacelles raised out at the stern on their own pylons,
 # red-tipped, glowing behind. From the side a disc over a wedge with two

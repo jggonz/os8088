@@ -1323,8 +1323,13 @@ def main():
     red(img, lst, "a weapon bought without its first rack", r"mov \[es:RRST_RUN \+ RRRN_ARMOURY \+ si \+ RRARM_ROUNDS\], ax",
         "st_kmkt", lambda b: b"\x90" * len(b),
         lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs)])
+    def lv3(s):                         # (wider: the bar bites only on a counted,
+        r = random.Random(5)            # non-empty subspace tank, and 16 leaves
+        for c in (cs * 3)[:48]:         # can draw none - RR_SIMVER 42's STATE
+            outfit(s, c, "lo", r)       # byte moved the stream and they did)
+            leave(s, "lo", r)
     red(img, lst, "the docked cockpit's subspace bar", r"mov ah, 255", "st_hud",
-        lambda b: b[:-1] + bytes([254]), lv)
+        lambda b: b[:-1] + bytes([254]), lv3)
     # THE DETAIL PANEL (19.18.13): a weapon's rate, a good's price here and
     # the market's window each made wrong, and the rows must say so
     red(img, lst, "the panel's rate of fire", r"mov ax, 364", "st_wrate",

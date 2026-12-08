@@ -1,5 +1,5 @@
-# bulker.rrm - BULKER: MERIDIAN's bulk trader (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
-# ship: proto BULKER | bulk trader: one enormous red container, a tiny glass cab, an engine bar
+# bulker.rrm - BULKER: MERIDIAN's bulk trader (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: civil BULKER | bulk trader: one enormous red container, a tiny glass cab, an engine bar
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: the space trucker's rig where the cargo IS the ship - one
 # container the size of a station module, a cab the size of a pod stuck

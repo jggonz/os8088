@@ -2259,7 +2259,44 @@ nv_t_jump:
     mov [NP_W2], al
     mov si, [NP_W1]
     mov byte [NV + NVB_SPAWN], 1    ; THE SPAWN RECORD: ship, profile, faction
-    mov al, [si + 2]
+    mov al, [SY + 13]           ; RR_SIMVER 23 (19.9): the node's danger
+    cmp al, FTIER_MAX           ; TIER - the system record's byte 13 (0 for
+    jbe .tr                     ; KESTREL), to 7 - in the faction byte's top
+    mov al, FTIER_MAX           ; bits; FLT's fl_tspawn scales the enemy
+.tr:
+    mov ch, al                  ; (CH: the tier, to the faction byte below)
+    mov al, [si + 2]            ; THE LADDER (RR_SIMVER 42, 19.9.4: rrnav
+    mov bl, [si + 1]            ; pick_enemy): the row's SLOT and faction ->
+    dec bl                      ; the class, by the tier's band and the
+    cmp bl, NV_LADNFAC          ; seed's low byte's bit 6 - SPAWN_LIV with
+    jae .lq                     ; it for the faction's livery; faction 0,
+    cmp al, 3                   ; one past the table or a slot past 2: the
+    jae .lq                     ; row's ship as it is
+    xor bh, bh
+    cmp ch, NV_LADB1
+    jb .lb
+    inc bh
+    cmp ch, NV_LADB2
+    jb .lb
+    inc bh
+.lb:
+    mov dl, bl                  ; ((faction - 1) x 3 + band) x 6
+    shl bl, 1                   ; + slot x 2 + the pick
+    add bl, dl
+    add bl, bh
+    shl bl, 1
+    mov dl, bl
+    shl bl, 1
+    add bl, dl
+    shl al, 1
+    add bl, al
+    test byte [FS_seed], 40h
+    jz .l0
+    inc bx
+.l0:
+    xor bh, bh
+    mov al, [es:nv_ladder + bx]
+.lq:
     mov [NV + NVB_SPAWN + 1], al
     mov al, [si + 3]
     cmp byte [si + 1], NV_PARFAC    ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
@@ -2274,11 +2311,7 @@ nv_t_jump:
     or al, FSPAWN_PARLEY
 .pa:
     mov [NV + NVB_SPAWN + 2], al
-    mov al, [SY + 13]           ; RR_SIMVER 23 (19.9): the node's danger
-    cmp al, FTIER_MAX           ; TIER - the system record's byte 13 (0 for
-    jbe .tr                     ; KESTREL), to 7 - in the faction byte's top
-    mov al, FTIER_MAX           ; bits; FLT's fl_tspawn scales the enemy
-.tr:
+    mov al, ch                  ; the tier, the faction byte's top bits
     mov cl, FSPAWN_TSH
     shl al, cl
     or al, [si + 1]
@@ -4294,6 +4327,7 @@ NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
 
 ; --- data: the tables, the pack (rrnav.py emit), R3D's geometry ----------------
 %include "rrnav.inc"
+nv_ladder:  NV_LADDER           ; THE LADDERS (19.9.4, rrnav.ladder_bytes)
 %if RW_STK + RW_MAX > G_BEST + 432
  %error "rrlane: the coroutine's bytes reach rg_node's"
 %endif

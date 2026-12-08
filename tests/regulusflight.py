@@ -62,9 +62,12 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
      The SYSTEM leg's spawned gunship comes at tier 3 (FLT's fl_tier).
      THE NEW HULLS (RR_SIMVER 26, REGULUS-SPEC 19.9): the PILGRIM fights a
      CUTTER, the ATLAS a FRIGATE and the MAGPIE a PICKET, each named by the
-     record; the CORSAIR's record names a PIRATE FIGHTER at tier 3 and FLT
-     PROMOTES it to a CUTTER (fs_eup, no draw) - its red arm is the
-     reference without the promotion, and the leg checks the class flown.
+     record. RR_SIMVER 42 (REGULUS-SPEC 19.9.4): a pending spawn record
+     whose ship byte is the CLASS NAV's ladder picked - a jalopy, a warden,
+     and three in a faction's LIVERY (SPAWN_LIV: a pirate fighter, a KLANG
+     talon, a MERIDIAN GUILD lantern) - is taken by FLT's own tick (fl_tspawn) to
+     the class and the block's elivery; red arms: the reference reading the
+     ship byte as a slot (ENEMY_UP's days), and without the livery.
   3d. THE ARMS (RR_SIMVER 27, REGULUS-SPEC 12.7.9, wave A1): FITTED players
      (rrsim.player_fit) - a CORSAIR with LONGSHANKS, a MASTIFF with
      SERPENTINE, an ATLAS with ROOK on its heavy alt - loaded as starts with
@@ -647,11 +650,14 @@ def pods(m, p, tag, seg, sseg, ref, fs, area):
 PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
 CLASSES = ((0, 1, 21, 1), (1, 1, 27, 2), (2, 1, 23, 3), (3, 0, 24, 4),
            (4, 3, 27, 3), (5, 5, 26, 4), (6, 1, 28, 1), (7, 4, 31, 2))
-# THE PROMOTION (3c, RR_SIMVER 26): (class, the record's ship, faction,
-# tier, the class FLT must spawn) - every ENEMY_UP row at its threshold, one
-# a tier under it and one of a faction with no row
-PROMOTE = ((2, 0, 3, 3, "cutter"), (0, 0, 4, 2, "picket"), (3, 1, 4, 3, "frigate"),
-           (1, 1, 4, 2, "gunship"), (4, 0, 1, 7, "fighter"))
+# THE CLASS AND THE LIVERY (3c, RR_SIMVER 42; ENEMY_UP's promotion until
+# 39): (class, the record's ship byte, faction, tier, the class FLT must
+# spawn, its livery) - two faction hulls as they are, three shared hulls in
+# a faction's paint (one R3D's own, two props)
+_LV = I.SPAWN_LIV
+PROMOTE = ((2, 14, 3, 3, "jalopy", 0), (3, 13, 4, 6, "warden", 0),
+           (0, 0 | _LV, 3, 2, "fighter", 3), (1, 15 | _LV, 6, 4, "talon", 6),
+           (4, 9 | _LV, 1, 7, "lantern", 1))
 CSCRIPT = ((I.IN_FIRE1 | I.IN_FIRE2, 40, None),
            (I.IN_FIRE1 | I.IN_FIRE2, 40, ("route", 1)),
            (I.IN_PITCH_UP | I.IN_FIRE2 | I.IN_FIRE1, 30, ("cargo", 160)),
@@ -775,22 +781,25 @@ def classes(m, p, tag):
 
 
 def promotions(m, p, tag):
-    """3c's promotion (RR_SIMVER 26): a start with the spawn record PENDING
-    (a row's ship, a faction, a tier), loaded, and the guest's own first tick
-    takes it (fl_tspawn, fs_eup) - the blocks equal rrsim's after 1 and 40
-    ticks, and the enemy flies the class ENEMY_UP names. Red arm: the
-    reference without the table spawns another block."""
+    """3c's spawn by class (RR_SIMVER 42): a start with the spawn record
+    PENDING (the ladder's class, maybe SPAWN_LIV, a faction, a tier), loaded,
+    and the guest's own first tick takes it (fl_tspawn) - the blocks, elivery
+    in them, equal rrsim's after 1 and 40 ticks, and the enemy flies the class
+    and livery the record names. Red arms: the reference reading the ship
+    byte as ENEMY_UP's slot, and the reference without the livery, each
+    spawn another block."""
     import rrship
     mailbox(p, K["RRMB_HOST"], 1)
     if p.block()["mode"] != K["RRMO_FLIGHT"]:
         p.mode("FLIGHT")
     d, _ = state_block(m, p)
     seg = d["segs"]["STATE"]
-    for k, en, fac, tier, want_nm in PROMOTE:
-        what = "%s: promotion: %s, a %s row of faction %d at tier %d" % (
-            tag, rrship.CLASS_NAMES[k], I.SHIP_NAMES[en], fac, tier)
+    for k, sb, fac, tier, want_nm, liv in PROMOTE:
+        en = sb & 0x7F
+        what = "%s: spawn: %s v a %s of faction %d at tier %d, livery %d" % (
+            tag, rrship.CLASS_NAMES[k], I.SHIP_NAMES[en], fac, tier, liv)
         st0 = I.new_state(k, I.SHIP_NAMES[en], 31 + k)
-        I.spawn_record(st0, en, I.ENEMY_SHIPS[I.SHIP_NAMES[en]]["profile"],
+        I.spawn_record(st0, sb, I.ENEMY_SHIPS[I.SHIP_NAMES[en]]["profile"],
                        (300, -200, 2600), fac, tier)
         scen = bytes([k, en]) + struct.pack("<H", 31 + k) + \
             bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_LOAD"]])
@@ -810,20 +819,25 @@ def promotions(m, p, tag):
                 break
         if not ok:
             continue
-        check(ref.estat.model == I.ENEMY_SHIPS[want_nm]["model"] and ref.flags & I.SF_ENEMY,
-              "%s: the reference spawned model %d, not the %s" % (what, ref.estat.model, want_nm))
-        if want_nm != I.SHIP_NAMES[en]:
-            keep = I.ENEMY_UP           # RED ARM: no table, another ship
-            I.ENEMY_UP = {}
+        check(ref.estat.model == I.ENEMY_SHIPS[want_nm]["model"] and ref.flags & I.SF_ENEMY
+              and ref.elivery == liv << 2,
+              "%s: the reference spawned model %d livery %d, not the %s in %d" % (
+                  what, ref.estat.model, ref.elivery >> 2, want_nm, liv))
+        keep = I.enemy_class            # RED ARMS: the ship byte as a slot
+        arms = [("the ship byte as ENEMY_UP's slot", lambda s, f: (s % 3, 0))]
+        if liv:
+            arms.append(("the livery", lambda s, f: (keep(s, f)[0], 0)))
+        for nm, fn in arms:
+            I.enemy_class = fn
             try:
                 red = st0.copy()
                 I.tick(red, 0)
             finally:
-                I.ENEMY_UP = keep
+                I.enemy_class = keep
             one = st0.copy()
             I.tick(one, 0)
             check(I.pack(red) != I.pack(one), "%s: red arm: the reference "
-                  "without ENEMY_UP spawns the same block" % what)
+                  "without %s spawns the same block" % (what, nm))
         print("regulusflight: %s: the guest spawned the %s, 40 ticks equal" % (what, want_nm),
               flush=True)
     mailbox(p, K["RRMB_HOST"], 0)
