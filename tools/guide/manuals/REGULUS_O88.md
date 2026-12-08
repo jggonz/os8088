@@ -1,0 +1,37 @@
+# Regulus Run
+
+Regulus Run is a 3D space roguelite for the IBM PC and XT. You fly a small
+ship from system to system across a galaxy, trading, fighting, salvaging
+and jumping through lanegates, and a run lasts until your ship is lost or
+you reach Regulus. It plays full screen on a Hercules, CGA, EGA or VGA
+display.
+
+## Starting Regulus Run
+
+Regulus Run has a disk of its own. Double-click `REGULUS.O88` at the top of
+that disk. Its window shows a picture of the game: press Enter, click the
+picture, or choose **Fly** on the **Game** menu to take the game full
+screen.
+
+The front screen lists nine save slots, picked with the keys 1 to 9. Choose
+**NEW RUN** (or **CONTINUE** on a slot with a run in progress) to fly a run,
+or **QUICK SKIRMISH** for a single fight. O opens the options, D deletes a
+slot, and Esc goes back to the game's window on the desktop.
+
+## In a run
+
+Press F1 in flight for the help pages, which teach the controls. W and S
+set the throttle, the arrow keys steer, and Space fires. F8 or P pauses the
+game. F10 saves the run where you are. Esc asks `LEAVE?` first, and a
+second Esc saves and leaves for the front screen.
+
+## Files
+
+The save slots and the options are kept in `SYSTEM\APPDATA` on the disk the
+game was started from, as `REGULUS.SAV` and `REGULUS.CFG`. F9 saves a
+recording of the flight beside the game, as `FLIGHT00.RRC` and onwards.
+
+## Good to know
+
+- It needs kern_big or kern_mega, and says so on the 128KB machine's system.
+- It is made for a machine with 640KB of memory.

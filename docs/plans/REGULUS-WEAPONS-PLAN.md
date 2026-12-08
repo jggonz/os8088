@@ -1,5 +1,14 @@
 # REGULUS RUN - weapons and utilities: two menus, mounts and slots, upgrades and the balance frame
 
+**Status re-synced 2026-12-08 (`7bd0f1d6f`, `RR_ABI` 111, `RR_SIMVER`
+48):** unchanged in what is built and not, with three moves since: the
+keymap put the utilities on **1 and 2** (U and V before) and the routing on
+**Z** (P before; REGULUS-SPEC 19.12.2); the guns' tracers became a
+sixteenth-of-the-path STREAK and the enemy's guns tracers too (Q6, Q26;
+SPEC 12.7.10.3-12.7.10.4); and salvage exists (`RR_ABI` 95-97), so
+GLEANER's bonus has its reader (SPEC 12.10.9) - the other passives'
+readers are still not built. Q36 (GLEANER in the shops) is open.
+
 **Status (late 2026-12-07, `9fba4e30b`, `RR_SIMVER` 36, `RR_ABI` 81): the
 owner has PICKED (sections 9-12) and the waves before shops are BUILT -
 A0, A1, A2, A3, A3u, A4's STN half and flight half, A5 and fuel F1
