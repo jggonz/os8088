@@ -8754,6 +8754,24 @@ TALL row builds only the glyph rows it shows. The pixels are `sh_run0`'s,
 cell for cell. `sh_mo` (512 bytes) is the old `sh_goff`, `sh_mrow`,
 `sh_crow`, `sh_bcA` and `sh_bcB`, which are never in use at once.
 
+*Amended 15.10 (2026-12-08, the faster opens)*: `SH_MOS` is 90 (`sh_mo`
+720 bytes; `sh_mrmx` CGA 45, 1bpp 90, mode 0Dh 45); a blank (`' '`) is
+its paper with no glyph read, a cell the same as the last (character and
+attribute) a copy - a stretch of them one overlapping `rep movsw` a glyph
+row - and the conversion by XLAT, with plain loops for an ungreyed glyph
+on black. **Mode 0Dh in colour no longer writes four planes**:
+`sh_mrun` keeps the glyph's own byte (greyed) a cell, `sh_wsrs` cuts the
+run into STRETCHES of one colour pair (the map's byte, ink | paper << 4 -
+a blank joins any stretch of its paper, a stretch of blanks takes the
+colours after it) with each stretch's Set/Reset (the planes ink and paper
+both light, FFh, or both leave dark), its enable and its map mask made
+once a run, and `sh_wsr` writes each stretch ONCE for all four planes
+through the Set/Reset - the planes only the paper lights (its complement)
+by a second write of the byte inverted - then the graphics controller and
+the sequencer at rest. A coloured scanline is now one write a byte (two
+under a paper the ink lacks), so the window in which it is between two
+colours is a byte's, not four planes'. `sh_wp4` is gone.
+
 **A run of ONE attribute stays `sh_run0`'s**, by measurement: with every
 stretch through `sh_mrun` the title opened in 386 ms on CGA but OPTIONS'
 long lines cost 291 ms (272) and its keys 3-7% more, and mode 0Dh's keys
@@ -8916,16 +8934,29 @@ purchase - it is already in the spine's image - only the early write.
 whole for every key (`nr_compose`) and shown through ONE row-table page
 (`sh_pg_nr`: the 24 grid rows, the hub's heading, the foot bar;
 `SH_NLINE` 26), so a key draws only the cells that changed. The page is
-**FULL** (`SHPF_FULL`): no view frame, the screen black but its rows, and a
-grid row (`SHK_GRID`) opens as 40 blank cells in its cache, so only the
-cells that are not blank are drawn. The rows sit on the model's grid
+**FULL** (`SHPF_FULL`): no view frame, the screen black but its rows - and
+a grid row's rows are its own (`SHK_GRID`: `sh_pplace` gives its cache
+`SHC_G` `SH_NO`, so `sh_band` writes nothing beside or under it and passes
+a run of them without a search). **A grid row opens FRESH** (2026-12-08, the
+faster opens below): its first `sh_line` on a page (its cache not drawn,
+`sh_lgrid` kept 1) draws EVERY cell - its blanks, and the ship window's
+`SHA_SKIP` cells as blanks in slot 0, black as the opening's black under
+them was - in as few several-colour runs as `sh_mok` allows: one a row, 40
+cells, `SH_MOS` 90. On Hercules that run takes the row's MARGINS too (the 5
+bytes either side of the 640-pixel grid): `sh_mo`'s glyph rows padded black
+there and the walk started that many bytes to the left (`sh_wml`,
+`sh_wmr`, from `sh_line`'s `.run`), so a scanline is one write; a margin no
+run took (a tile or a RAMP cell at the row's end - none today) is filled at
+`.done`. Nothing on the card is written twice. The rows sit on the model's grid
 through four layout words (`L_NY0` row 0's y, `L_NP` the pitch, `L_NS` the
 scale, `L_NX` the first cell): a cell is 8 x 8 on the 320 x 200 cards; on
 Hercules **16 x 13 at (40, 8)** - the glyph twice across, its last row
 repeated below (`SH_TALL`), so one design serves the three adapters.
 **The panels' horizontal edges are LINES** (the owner: *"lines are
-fine, that is what these are, should be the same visually"*): before a grid
-row's runs (`sh_nedge`, from `sh_line`), each run of changed `NH` cells
+fine, that is what these are, should be the same visually"*) once a page is
+open: before a grid row's runs when its cache holds the row (`sh_nedge`,
+from `sh_line`; an opening's FRESH row draws them as glyph cells in its
+one run), each run of changed `NH` cells
 whose old cells were blank or `NH` is one scanline at the glyph's row 3 in
 the ink (`sh_fink`: `sh_fill`'s ground the attribute's ink, mode 0Dh the
 ink's planes) and goes into the cache as drawn; the pixels are the glyph's.
@@ -8935,7 +8966,7 @@ outlines (lines and side cells) and labels.
 1bpp card a row at scale 2 is drawn as runs of mixed attributes, each glyph
 row's nibbles doubled through `sh_dbl` (the greyed checkerboard applied
 after the doubling, as `sh_run0` does), at most `sh_mrmx / 2` cells a run
-(`sh_mrmr`, per row).
+(`sh_mrmr`, per row: 45, so a grid row's 40 are one run).
 
 **The ship in view** is R3D's, in a SUB-WINDOW of the title's unchanged
 view (17.9): the hub's cells 10-17 x rows 3-8, SHIPS' 22-33 x rows 3-10;
@@ -8968,7 +8999,9 @@ STARTER PURSE's and NEST EGG's credits, each picked utility perk fitted
 `rrstn.asm`; the level is fenced at 4).
 
 **Measured** (`tools/rrshlbench.py`, `RRSHLSTEPS=newrun`, MartyPC, a fresh
-slot; the owner's target *"0.3-0.8 is better than 1-1.8"*): **not met on Hercules or VGA yet**.
+slot; the owner's target *"0.3-0.8 is better than 1-1.8"*): the table
+below is the first build's; **the opens made faster** after it put SHIPS
+inside 0.8 s on all three cards (PILOT and the HUB on Hercules still 0.86-1.08 s).
 
 | step (2026-12-08, the edges as lines and the highlighted outline in) | CGA | Hercules | VGA (mode 0Dh) |
 |---|---|---|---|
@@ -9004,6 +9037,85 @@ for 2-across glyph rows (512 bytes of SHL's RAM, Hercules only; it saves the
 nibble split, about a third of a glyph row's conversion - some 0.15-0.2 s of
 Hercules' open by the profile, so it would not reach 0.8 s alone), and fewer,
 longer runs: the open's real cost is per RUN and per glyph row converted.
+
+**The opens made faster** (2026-12-08; the owner: *"If we can get faster
+without costing a ton of space/ram/etc, then yes, run it; else, it can
+live like it is"* - a bounded attempt: SHIPS at least ~25% faster on
+Hercules and VGA for at most ~600 bytes of image and ~256 of bss, pixel for
+pixel). **The profile first** (breakpoints on every routine of the page
+mechanism, MartyPC's cycle counter, SHIPS opening from the title): Hercules
+1,139 ms = the black of both pages 248 ms (the band's O(n^2) search of the
+rows included), 26 several-colour and 44 single-attribute runs 836 ms
+(a scanline's write ~3,000 cycles with its walk and the sound's poll, the
+glyph rows' conversion ~300 cycles a row a cell), `sh_nedge`'s scan of 23
+rows 69 ms, NEW RUN's composing (`nr_compose`, before the page) 49 ms;
+VGA 984 ms = the black 82 ms (cheap: one write a byte for every plane)
+and the runs 847 ms - mode 0Dh's several-colour runs converted and wrote
+FOUR planes a byte (`sh_wp4`, ~3,450 cycles a scanline of 20 cells) and its
+single-attribute runs up to four plane groups (`sh_wpg`, ~1,660 a scanline
+of 4 cells). What was built, in the order tried (each measured):
+
+1. *Grid rows drawn whole, blanks too, in one run a row* (the FRESH row
+   above): no black under them, `sh_pgrid` gone, `SH_MOS` 64 -> 80 (90 with
+   the margins). Alone it was SLOWER (Hercules 1,171, VGA 1,199): a blank
+   was converted like a glyph and VGA's runs wrote four planes a byte.
+2. *`sh_mrun` cheaper per cell*: a blank no glyph, a repeated cell a copy
+   (418 of SHIPS' 928 Hercules cells), then a stretch of them one `rep
+   movsw` a glyph row; XLAT and plain loops. Hercules 992.
+3. *Mode 0Dh through the Set/Reset* (15.9.7, amended): VGA 1,218 -> 734,
+   then the stretches made once a run (not each scanline) and the writer
+   tightened: 699.
+4. *Hercules' margins in the rows' writes* (`sh_mo` padded, one write a
+   scanline): the band's 26 x 2 side fills of 13 scanlines were ~150 ms,
+   one pass pairing left and right ~70, in the rows ~20.
+5. *The band passes a run of grid rows without its search* (~25 ms on
+   every card); the ship window's SKIP cells blank in the row's run (one run
+   a row on SHIPS, not three and a fill); the fresh scan counted with
+   LODSB; `sh_fill` polls the sound every 8th scanline.
+
+Tried and taken back: the margins written by a second writer (`sh_wputm`,
+83 bytes) and `sh_wput0`'s margin test on every scanline (+270 cycles a
+scanline on every page's keys); one `sh_poll` subroutine for `sh_wput0`
+too (+35-77 cycles a scanline: PILOT's keys 1.5% slower) - `sh_fill` and
+`sh_wsr` call it, `sh_wput0` keeps its own; a generic page loop for
+`sh_wsr` by `call dx` (VGA +52 ms); sparing `sh_pplace` the composing of a
+grid row (25 bytes for ~5 ms).
+
+| step (2026-12-08; ms of SHL's FRAME, before -> after) | CGA | Hercules | VGA (mode 0Dh) |
+|---|---|---|---|
+| **SHIPS opens** (from the title) | 748 -> **567** (-24%) | 1,140 -> **794** (-30%) | 984 -> **678** (-31%) |
+| PILOT opens | 747 -> 616 | 1,276 -> 1,077 | 1,110 -> 870 |
+| HUB opens / again (Esc) | 734-738 -> 597-602 | 1,129-1,134 -> 862-866 | 1,058-1,062 -> 766-771 |
+| PERKS opens | 702 -> 523 | 1,063 -> 751 | 865 -> 622 |
+| UPGRADES opens | 737 -> 543 | 1,130 -> 770 | 998 -> 630 |
+| Esc to the title | 473 -> 441 | 734 -> 705 | 678 -> 571 |
+| SHIPS Up/Down | 306-308 -> 304-306 | 394-396 -> 383 | 359-370 -> 326-330 |
+| PILOT Left/Right | 326-328 -> 326-330 | 438-441 -> 428-429 | 438-453 -> 407 |
+| PERKS / UPGRADES Down | 192-195 -> 192 | 238-247 -> 237-241 | 207-217 -> 196-200 |
+| HUB arrow | 191.7 -> 193.5 | 224.4 -> 228.1 | 193.6 -> 195.4 |
+
+The other pages (`RRSHLSTEPS=pages`, `=title`, before -> after): TITLE
+opens 418 -> 387 / 587 -> 561 / 627 -> 520 (VGA's title rows through the
+Set/Reset); OPTIONS 274 -> 267 / 425 -> 420 / 256 -> 251; SETUP 289 -> 283
+/ 464 -> 451 / 277 -> 270; RESULT 196 -> 192 / 357 -> 350 / 187 -> 181;
+every key on them within the bench's scatter (+-1-3 ms both ways: a CGA or
+Hercules write waits on the card, so a run's cycles move with where the
+raster is; a profile of OPTIONS' Down finds 0.4 K cycles of real work added,
+the fresh-row tests in `sh_line`). A HUB arrow is 1-2% slower, the same
+scatter and those tests. Every open is still one frame drawing; transient
+pixels outside the view at a cursor step 0 (CGA, Hercules) and 0-32 (VGA),
+at an open 0 on CGA and Hercules but the hub's 182-328, VGA 0-96 but the
+hub's 720-858 (the page drawn over the last, row by row, across the frames
+it takes); the glass settles in 36-64 frames. **Where Hercules' 0.79 s
+goes now**: writing the screen ~300 ms (312 scanlines of 90 bytes on two
+pages, at ~18 cycles a byte the card's - the floor while both pages are
+written), the conversion ~290 ms, `nr_compose` 49, the rows' composing
+and scanning ~70. **Bytes**: SHL image 32,181 -> **32,813** (+632:
+`sh_wsr`/`sh_wsrs` +311, `sh_mrun` +229, `sh_line` +228, the band +54, less
+`sh_wp4`, `sh_pgrid` and `sh_mcol`'s planes, -194), bss 14,896 ->
+**15,116** (+220: `sh_mo` 512 -> 720 for `SH_MOS` 90, the margins' and the
+run's words); slot M1 still **47 KB**, 199 bytes idle (1,051 before).
+`RR_ABI` unchanged.
 
 **Rows**: `regulus-newrun` (A: a fresh slot's walk and the hub; B: a
 KILLED slot with 1,250 CROWNS - a class bought through the question, JUMP
