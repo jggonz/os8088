@@ -153,6 +153,14 @@ ARCRELIMG     := $(BUILD)/arcrel.img
 ARCRELIMG120  := $(BUILD)/arcrel120.img
 ARCRELIMG720  := $(BUILD)/arcrel720.img
 ARCRELIMG360  := $(BUILD)/arcrel360.img
+# ...and REGULUS RUN's own disk in all four (docs/REGULUS-SPEC.md 10, Q70; the
+# owner, 2026-12-08: "We won't merge until we're done (to integration), so it
+# can be 'shipped' now"): REGULUS.O88 alone - `regulusdisk`'s images, so a
+# plain `make` builds the game. Not in the Setup catalog nor the release zip yet
+REGULUSIMG    := $(BUILD)/regulus.img
+REGULUSIMG120 := $(BUILD)/regulus120.img
+REGULUSIMG720 := $(BUILD)/regulus720.img
+REGULUSIMG360 := $(BUILD)/regulus360.img
 
 # Dedicated INSTALL boot floppies (SPEC.md 117.11.1).
 SETUPIMG      := $(BUILD)/setup.img
@@ -180,6 +188,7 @@ SHIPIMGS := $(IMG) $(IMG120) $(IMG720) $(IMG360) \
             $(SMALLIMG360) $(SMALLIMG720) \
             $(WIN16IMG) $(WIN16IMG120) $(WIN16IMG720) $(WIN16IMG360) \
             $(ARCRELIMG) $(ARCRELIMG120) $(ARCRELIMG720) $(ARCRELIMG360) \
+            $(REGULUSIMG) $(REGULUSIMG120) $(REGULUSIMG720) $(REGULUSIMG360) \
             $(DEBUGIMGS) $(SETUPIMGS)
 
 # ...and each of them SIGNS IN A SLOT OF ITS OWN (SPEC.md 18.8.2.2): os88disk.py
@@ -20821,12 +20830,13 @@ LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(COFFEEVGA) $(BUILD)/record
                $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES) \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
                $(WRDEMOWAVS) \
-               $(PX_SAMPLES)
+               $(PX_SAMPLES) $(BUILD)/regulus.o88
 # PiXEL's whole gallery rides the live volume in PICTURES/ (SPEC.md 106.7):
 # the everything sets carry the 360KB selection, which $(ALLAPPSARGS) does not
 # name, so the ten pictures are here once and not twice.
 LIVEPKGARGS := $(addprefix APPS:,$(BUILD)/recorder.o88 $(BUILD)/hello.o88) \
                $(addprefix BYTEOPLY:,$(BUILD)/byteoply.o88) \
+               $(addprefix REGULUS:,$(BUILD)/regulus.o88) \
                $(addprefix PRINTWRK:,$(BUILD)/printwrk.o88) \
                $(addprefix XMASTREE:,$(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES)) \
                $(TWOBLIVEARGS) \
@@ -23684,8 +23694,9 @@ wireballtest: wireballdisk $(IMG)
 # only at a real limit (a 64KB segment, the ceiling), an ABI that differs
 # from the spine's, a stale layout and a module that calls the kernel.
 #
-# ON DEMAND: not in `all`, on no shipped disk. The game lives on a disk of its
-# own, in the four geometries (overall plan 13).
+# SHIPPED since 2026-12-08 (Q70): its disk of its own, in the four geometries
+# (overall plan 13), is a $(SHIPIMGS) member (REGULUSIMG*), so `all` builds it;
+# REGULUS.O88 rides the live media too ($(LIVEPKGARGS), REGULUS-SPEC 10).
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 #> [Applications] regulusdebug :: Regulus Run's DEBUG package (RRDEBUG=1: DBG in) in its own tree, build/rrdebug/regulus720.img

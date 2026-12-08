@@ -5897,6 +5897,22 @@ assembly on a row of the wrong length. The claim 367 -> 366KB; the spine
 56 bytes smaller (the X2 tap's call, and a byte a mode row). With the two jobs before it, `REGULUS.O88` is 249 of a 360KB
 disk's 354 clusters (248 before them: 250,823 -> 250,983 bytes).
 
+**The disks ship.** Q70 asked whether the game should join the shipped
+image set or stay an on-demand disk until the merge; the owner: *"We
+won't merge until we're done (to integration), so it can be 'shipped'
+now."* The Makefile change is four variables and a line of `$(SHIPIMGS)`.
+What it pulled in was the instructive part, because each gate that walks
+"every shipped image" holds its own list and two of them hold a rule:
+`t_retired` refused the build while `regulus` was still `local` in
+`apps/RETIRED.txt` ("putting it back on a disk means deleting its line,
+not adding a disk"), and `t_livefull` then refused it because a shipped
+package must be on the live media, whose premise is completeness. So
+REGULUS.O88 rides the live volume in `REGULUS/`, as Byteopoly does. The
+Setup catalog, the release zip and the everything floppies were left for
+the integration merge (Q121): they are lists a person approves, and the
+gate did not ask for them. A cold `make` is about 40 s longer (the whole
+Regulus build, serial); a warm one is unchanged.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

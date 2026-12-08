@@ -2851,8 +2851,25 @@ return door when there is one), and the same from a shell.
 `make regulus` assembles the spine and each module separately, runs
 `tools/rrbudget.py`, and stitches `build/regulus.o88` with
 `tools/os88pkg.py --part`, compressed. `make regulusdisk` puts it on a disk
-of its own in the four geometries (`build/regulus{,720,120,360}.img`). The
-package is on demand: it is not in `all` and on no shipped disk.
+of its own in the four geometries (`build/regulus{,720,120,360}.img`).
+
+**The disks SHIP** (Q70, the owner, 2026-12-08: *"We won't merge until
+we're done (to integration), so it can be 'shipped' now."*): the four
+images are `$(SHIPIMGS)` members (`REGULUSIMG*`), so a plain `make` builds
+the game and every gate that walks the shipped images walks them
+(`t_image`, `t_diskverify`, `t_noovl`, `t_retired`, `t_stik`, `t_volsig`;
+`t_canary` and `t_blobruns` are about bootable volumes and do not list a
+data disk), `regulus` is off `apps/RETIRED.txt` (it was `local`), and
+`REGULUS.O88` rides the LIVE media in `REGULUS/` (`$(LIVEPKGARGS)`,
+Byteopoly's precedent, SPEC.md 80.6 - `t_livefull` requires every shipped
+package there). **Not yet**: the everything floppies (`$(ALLAPPSARGS)`,
+priced a cluster at a time by `os88allapps.py`: 245KB more is a budget
+decision of its own, not tried - Q121), the Setup catalog (SPEC.md
+117.11) and the release zip's inventory - the installer's and the
+release's lists are the integration merge's to write (CLAUDE.md, *Keep the
+installer current*). The cost: about 40 s of serial build on a cold tree
+(`make regulus regulusdisk` from nothing, measured), none on a warm one;
+the fast tier walks four more data images.
 
 ## 11. SCENE and the renderer (R3D)
 

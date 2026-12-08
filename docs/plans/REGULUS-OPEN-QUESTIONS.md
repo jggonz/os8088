@@ -608,6 +608,16 @@ from building it:
     names and are slots 6, 7 and 8; the launch claim 367 -> 366KB (SPEC 2).
 - **Q70 Does `REGULUS.O88` join the shipped image set** (`$(SHIPIMGS)`),
   or stay an on-demand disk until the merge? (REGULUS-PLAN 13.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"We won't merge until
+    we're done (to integration), so it can be 'shipped' now."* The four
+    `regulus*.img` are `$(SHIPIMGS)` members, `REGULUS.O88` rides the live
+    media and is off `apps/RETIRED.txt`; the Setup catalog, the release zip
+    and the everything floppies are not touched (SPEC 10, Q121).
+- **Q121 The rest of shipping**: Regulus Run is on its own disks and the
+  live media, but not on the everything floppies (`$(ALLAPPSARGS)`, a
+  245KB package against their cluster budgets), in the Setup catalog or in
+  the release zip's inventory. Which of them, and when - at the
+  integration merge? (SPEC 10; CLAUDE.md, *Keep the installer current*.)
 
 ## Tests, performance and hardware
 
@@ -661,5 +671,5 @@ memory, cockpit and HUD, fuel, pods, flight and weapons, stations, memory);
 flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 9 (Q29-Q37); fuel 10 (Q38-Q44, Q84-Q86); cockpit and HUD 4 (Q45-Q48); inventory 2
 (Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 5
-(Q64-Q67, Q120; Q65 answered); memory and disk 3 (Q68-Q70; Q69 answered); tests, performance and hardware
-13 (Q71-Q83); earning credits, scans and stations 21 (Q87-Q107; Q89-Q96 answered). **108 in all.**
+(Q64-Q67, Q120; Q65 answered); memory and disk 4 (Q68-Q70, Q121; Q69, Q70 answered); tests, performance and hardware
+13 (Q71-Q83); earning credits, scans and stations 21 (Q87-Q107; Q89-Q96 answered). **109 in all.**
