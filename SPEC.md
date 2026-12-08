@@ -205509,7 +205509,8 @@ the 128 KB cap actually produced, so the file window off the arena's top
 **rounded up to `DVW_STEPKB` = 16 KB**, the arena is freed, and `dos_run`
 sizes again from `.floor` - the posted compaction and its wake included,
 which skip the line that resets the cap to `DVW_DEFKB`, so a raise outlives
-the pass it posted. WordPerfect's window is **144 KB**.
+the pass it posted. WordPerfect 4.1's window was **144 KB**; a header whose
+MAXALLOC is FFFFh gets 32 KB of headroom on top since §96.54.2.2.
 
 **It is DOS's own rule, and it stops where DOS stops.** `e_minalloc` is what
 a program says it cannot load without; `e_maxalloc` (almost always `FFFFh`)
@@ -205578,6 +205579,62 @@ its trailing blank for the cell, so the row is no wider than it was: the
 five-wide field pads with blanks anyway. It is not
 shown when the machine itself has 128 KB or less, the machine being the
 figure then.
+
+##### 96.54.2.2 A header that says "all" gets headroom: WordPerfect 5.1
+
+**The field report** (an IBM 5155 Portable with a NEC V20, WordPerfect 5.1
+from `C:\DOS\WP51`): the first launch said *"Not enough RAM"*, the second
+*"WP.EXE ended, exit code 000"* and nothing else. Reproduced on MartyPC
+(`os8088_xt_hdd` and its V20 twin `os8088_xt_hdd_v20`, the user's own copy of
+WordPerfect): in the window, under an Automatic limit, WordPerfect loads,
+shows *"Insufficient memory to run WordPerfect"* for a second, clears its own
+screen and exits with code 0. It never opens `WP.FIL` and never calls
+`AH=48h` or `4Ah`: it sizes itself from the top-of-memory word at PSP:0002.
+
+**Its header understates it.** `WP.EXE` (228,352 bytes, EXEPACKed) asks
+`e_minalloc` = 1C25h paragraphs (112.6 KB) past a 222.2 KB image - about 335
+KB with the PSP - and `e_maxalloc` = FFFFh. WordPerfect itself refuses below
+about 361 KB from its PSP to the top of its block, and that is WordPerfect's
+rule and not this DOS's: under a real MS-DOS 6.22 (QEMU, a TSR leaving a
+measured amount free) it refuses with 360 KB free and runs with 366 KB, the
+same edge os8088 measures in a window (a block of 359.5 KB refuses, 363.5 KB
+runs; the full screen ran it at 375 KB). A real DOS hides the gap because an
+FFFFh header gets the largest free block. §96.54.2.1's raise granted the
+minimum rounded up to a step - **352 KB**, a block of 343.5 KB - so in a
+window WordPerfect 5.1 refused on every machine. The same exit, silent, is
+what a real DOS shows with too little free: WordPerfect clears the screen
+before it exits, so there is no message for this DOS to keep.
+
+**So the raise carries headroom when the header says "all".** `dvw_regrow`
+reads `e_maxalloc` from the sector it already has, and when it is FFFFh adds
+**`DVW_HEADKB` = 32 KB** before the rounding: WordPerfect 5.1's window is
+**384 KB**, a block of 375.5 KB. 32 is the least whole number of steps that
+holds it - one step more (368 KB, a block of 359.5 KB) was measured refusing.
+It is a margin and not a measurement of every program, as the step itself is:
+a program that wants more than its header plus 32 KB is still one to size by
+hand, and the field still takes a number.
+
+It changes nothing else §96.54.2.1 says. A program whose header names a
+MAXALLOC gets exactly the minimum, as before. The raise is a CAP and not a
+claim: `dos_run` claims the smaller of the cap and what the heap gives, so a
+machine with less than the raised figure but more than the minimum still
+runs the program - the headroom never turns a run into a refusal, and a
+machine with less than the minimum says *"Not enough RAM"*, as it did. The
+window's cost is the headroom itself, 32 KB more of the heap held for the
+run, which a second window (`tests/doswtwo.py`) does not feel: its programs
+are smaller than 128 KB and are never raised.
+
+`tests/dostrap/dwhead.asm` is the fixture - MINALLOC past 128 KB, MAXALLOC
+FFFFh, and a program that refuses unless its block holds 24 KB more than its
+header asked, which is under the headroom and over one step's slack - and
+`doswgrow`'s leg 3 runs it from the window's prompt: red without the add
+(`DWHEAD INSUFFICIENT`), green with it. Leg 2's bound on `DWBIG`'s cap carries
+the headroom too, its header being FFFFh.
+
+**Cost**, measured: the windowed part (`doswp.bin`) **+10 bytes**, a `cmp`
+of the header word, a `jne` and an `add`; nothing resident, nothing in the
+core or the kernel. `DOS.O88` on the system disk +10 bytes packed, the
+one-image `dos.o88` +18.
 
 #### 96.54.3 What a window costs a running program, and the exchange as copies
 

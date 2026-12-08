@@ -12027,9 +12027,15 @@ SOAK = [
         "unticked - and no + left on the glass either, the row being one "
         "opaque run); Run puts it on its worker with the cap raised to a 16 KB "
         "step and its block holding image and MINALLOC; a typed 128 shows "
-        "128KB and refuses it DER_FIT, as before. Red with dos_run's call to "
-        "dvw_regrow taken out (leg 2 refused DER_FIT) and with dos_mem_row's "
-        "`sbb dl, dl` made `xor` (leg 1, no +). Measured 19s on MartyPC",
+        "128KB and refuses it DER_FIT, as before. A MAXALLOC = FFFFh header gets "
+        "DVW_HEADKB's 32 KB of headroom on the raise (SPEC.md 96.54.2.2): "
+        "tests/dostrap/dwhead.asm, WordPerfect 5.1's shape - it refuses itself "
+        "unless its block holds 24 KB past its header, as WP 5.1 does ~27 KB "
+        "past its own - typed at the window's prompt runs (leg 3). Red with "
+        "dos_run's call to dvw_regrow taken out (leg 2 refused DER_FIT), with "
+        "dos_mem_row's `sbb dl, dl` made `xor` (leg 1, no +) and with "
+        "dvw_regrow's `add ax, DVW_HEADKB` taken out (leg 2's cap a headroom "
+        "short, leg 3 DWHEAD INSUFFICIENT). Measured 19s on MartyPC",
         needs=("marty",), serial=True, wants=("build/os8088-360.img",)),
     Row("doswpart", "soak", py("tests/doswpart.py"), 60.0,
         "THE WINDOWED DOS LAYER IS A PART, AND ITS CLAIM'S WHOLE LIFE "
