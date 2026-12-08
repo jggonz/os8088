@@ -567,8 +567,10 @@ def scan_fight(m, p, tag, adapter, npg, ck):
     bolt slot 15 km out and then taken away - the scan STAYS (RRSI_CONS 1,
     SCAN_FIGHT, CONSOLE) through both, the message line reads MSL! MISSILE
     ON YOU on every page while the warning stands and what it read before
-    once it is gone. Red arm: the old rule (nv_threat with the lock and the
-    warning bits) closes the scan at the lock."""
+    once it is gone; and a HIT (an enemy bolt put 60 hu ahead) - the scan
+    stays (the owner, 2026-12-08: no threat closes it). Red arms: the
+    first rule (any threat closes it) fails at the lock, B3's (only a hit
+    closes it) at the hit."""
     import regulusnavkeys as NK
     import rrtext as TX
     sl = p.block()["segs"]["SCENE"] << 4
@@ -656,8 +658,8 @@ def threat_leg(m, p, tag, ck, shot):
         c = NKpanel(m, p)
         return check(c[:3] == (1, K["RRPS_SCAN_FIGHT"], K["RRPF_CONSOLE"]),
                      "%s: %s with the compact scan up: (cons, situation, form) %r - "
-                     "the scan must STAY (17.12.2: a lock or a missile closes it no "
-                     "longer)" % (tag, what, c[:3]))
+                     "the scan must STAY (17.12.2: no threat - a lock, a missile, a hit - closes it "
+                     "any more)" % (tag, what, c[:3]))
     rounds = m.read(pa, 1)[0]
     if not check(rounds and sx(K["RRSX_LOCK"]) == 2,
                  "%s: no lock to lose before the threat leg (alt rounds %d, RRSX_LOCK "
@@ -706,9 +708,22 @@ def threat_leg(m, p, tag, ck, shot):
           "%s: the missile gone: RRSX_WARN %02X, the message line %r by page (want "
           "what it read before, %r)" % (tag, sx(K["RRSX_WARN"]),
                                          [q["msg"] for q in pg], msg0))
-    if up("the missile gone"):
-        print("reguluscockpit: %s: the compact scan stood through your lock and an "
-              "enemy missile; the message line read %r and then %r again"
+    if not up("the missile gone"):
+        return
+    # A HIT (the owner, 2026-12-08: a hit closes it no longer either): an
+    # enemy bolt 60 hu ahead, coming at you, 1 damage - the cockpit's flash
+    ps = stl + S.offs_of("pshield")
+    sh0 = struct.unpack("<H", bytes(m.read(ps, 2)))[0]
+    rec = (bytes(6) + struct.pack("<i", 60 * 256)[:3]
+           + struct.pack("<3hBBBH", 0, 0, -20 * 256, 40, S.FK_ENEMY, 1, 0))
+    M.heap_read(m, lambda mm: mm.write(bo, rec), "the enemy's bolt")
+    M.until(m, lambda mm: mm.read(sl + K["RRSX"] + K["RRSX_PFLASH"], 1)[0]
+            or struct.unpack("<H", bytes(mm.read(ps, 2)))[0] != sh0,
+            "the hit", guest=10.0)
+    p.wait_ticks(8)
+    if up("a hit"):
+        print("reguluscockpit: %s: the compact scan stood through your lock, an "
+              "enemy missile and a hit; the message line read %r and then %r again"
               % (tag, want.strip(), msg0[0].strip()), flush=True)
 
 

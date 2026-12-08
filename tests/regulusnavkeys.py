@@ -862,9 +862,6 @@ def skirmish_scan(m, p, tag):
                 raise
 
 
-TRIES = 6       # a scan closed by a HIT is tried again, this many times
-
-
 def frames3(m, p, scene):
     """Three whole frames on from now, counted at the frame loop's end (the
     breakpoint whole() uses): (RRSI_CONS, RRSX up to the lock) as the third
@@ -900,31 +897,15 @@ def scan_up(m, p, tag, scene, m3):
         return False
     sit = scene(K["RRSP"] + K["RRSP_SIT"], 1)[0]
     txt = scene(K["RRSP"] + K["RRSP_TEXT"], K["RRSP_MAXTEXT"])
-    # THE NEXT HIT closes it (17.12.2; a lock or a missile no longer does,
-    # Q3's B3, 2026-12-08): a hit can land in these frames - then the flash
-    # stands, and S scans again; a close with only a lock or a warning
-    # standing is the old rule back, and fails. The
-    # three frames are counted at the frame loop's END by a breakpoint, not
-    # polled: a poll on the host's clock let anything from 3 to a dozen
-    # frames pass under load, and the longer window let a threat in far more
-    # often - "closed within 3 frames, three times" was that, a fight's
-    # threats, on a loaded box (the form closed by a threat every time)
-    for k in range(TRIES):
-        cons, x = frames3(m, p, scene)
-        if cons == 1:
-            break
-        if not check(k < TRIES - 1 and x[K["RRSX_PFLASH"]],
-                     "%s: a Skirmish's scan closed within 3 frames, %s"
-                     % (tag, "%d times, by a hit each time" % TRIES
-                        if k == TRIES - 1 else "with no hit's flash "
-                        "standing (flash %d, warn %d, lock %d: a lock and a "
-                        "missile close it no longer)"
-                        % (x[K["RRSX_PFLASH"]], x[K["RRSX_WARN"]],
-                           x[K["RRSX_PLOCK"]]))):
-            return False
-        key(p, "KeyS", "S: the scan again, after a hit closed it")
-        M.until(m, lambda mm: scene(K["RRSI"] + K["RRSI_CONS"], 1)[0] == 1,
-                "the console form again", guest=15.0)
+    # NOTHING the fight does closes it (17.12.2; the owner 2026-12-08: not a
+    # lock, a missile or a hit - only 8 s, the enemy gone, S, Esc): three
+    # whole frames counted at the frame loop's END by a breakpoint, and the
+    # form must still be up
+    cons, x = frames3(m, p, scene)
+    if not check(cons == 1, "%s: a Skirmish's scan closed within 3 frames "
+                 "(flash %d, warn %d, lock %d): no threat closes it any more"
+                 % (tag, x[K["RRSX_PFLASH"]], x[K["RRSX_WARN"]], x[K["RRSX_PLOCK"]])):
+        return False
     d = p.block()
     RF.shot(m, tag, "k0-skirmish-scan")
     ok = check(m3 == 0 and d["slots"]["M3"][1] == K["RRM_SCR"]

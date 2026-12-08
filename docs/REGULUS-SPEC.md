@@ -4861,6 +4861,47 @@ scratch (`SC_tdx`, `SC_tdy` are the enemy beam's clip words, done with by
 then). `regulusframe` adds two red arms, `TRACER_STREAK` and `TRACER_INK`;
 on mode 0Dh (its look leg) the streak arm must NOT part.
 
+#### 12.7.10.4 Two looks built to be shown, OFF (the owner, 2026-12-08)
+
+The owner on 12.7.10.3's two leftovers: *"Show me the 16th in a video
+please"* and, on enemy guns as tracers, *"Cost it; probably yes."* Both are
+FLT assembly switches, **off in the shipped game** (FLT byte-identical,
+23,397 on the tree of 2026-12-08); rrsim's reference stays the shipped
+build's (`ETRACE` False), so a switch build is no `regulusframe` subject.
+
+- **`FL_STREAK16` 1**: the streak `SAR 4`, a sixteenth of the path (+4
+  bytes). Measured at 12.7.10.3: CGA +8.0k, Hercules +7.4k a frame against
+  the eighth's +12.4k / +11.2k.
+- **`FL_ETRACE` 1** (`rrsim.ETRACE`, `egun_only`, FLT `fl_egun`; +155
+  bytes): an enemy whose beams are ALL guns (a tier-6 raider's THRESHER,
+  a frigate's) draws no beam line; each `EV_E_BEAM` is a dot in the SAME
+  four slots as the player's (flags bit 2: the slots are the newest four
+  tracers of either side, so a both-sides gunfight evicts a dot a slot
+  sooner; one line each, inside `RRSC_MAXLINE` 8 as before), walking from
+  the enemy on the view to the bottom centre (a hit) or its side's lower
+  corner (a miss), `(a >> 1) + 1` quarters of the way, in `INK_EDOT` = red
+  shade 3 - MAGENTA on CGA (the palette's red: hostile, unlike the player's
+  cyan), red on mode 0Dh, lit on Hercules - a streak on CGA and Hercules as
+  the player's are. Not drawn while the enemy is off the view. A mixed fit
+  (a gun and a beam) keeps today's line.
+
+**What ETRACE costs** (rrbench, planet scene, a tier-6 raider FIRING its
+THRESHER at you - `RRBEFIRE=1`, its AI live, posed facing you - and the
+CORSAIR's THRESHER firing too; mean cycles a frame, against today's beam
+line; the noise is about +-1.5k):
+
+| adapter | FRAME | R3D lines | whole frame |
+|---|---|---|---|
+| CGA | +2,726 | +2,662 | +2,880 |
+| Hercules | +3,026 | +1,106 | +2,341 |
+| mode 0Dh | +2,825 | -8 | +1,574 |
+
+The packets confirm it: the base drew 58 enemy beam lines in the 177
+frames, ETRACE 231 enemy dot lines and none. FRAME's part is the walk for
+the extra dots; R3D's lines a little more for several short streaks than
+for one long line. Clips: `{c,h,v}-enemy-tracers.mp4` beside today's
+`{c,h,v}-enemy-beamline.mp4` (the session's `options/final/`).
+
 ### 12.7.11 ARMS A3: HEAT, DRAW, NOVA, PAIR, EMP, TRUE, the racks' refill (`RR_SIMVER` 30, `RR_ABI` 67)
 
 **The block grows by `pheat`** (db x 2, appended after `epilot`: 377 bytes
@@ -7010,7 +7051,8 @@ first sees it and the old line in the frame that sees it gone. No blinking
 (it would need a timer and a draw a half-second). A held view (STN's foot
 strip, `vid_hld`) and the viewfinder (the simulation paused) own the slot
 and show none. The enemy's LOCK (`RRSXW_LOCK`, the readout's `LKD!`) is
-not on the line (REGULUS-OPEN-QUESTIONS Q3's leftovers).
+not on the line, by the owner's word (2026-12-08): *"No, they can close
+the scan to get more data back."*
 
 **WARN and LOCK stay under the scan.** The urgent pass already skipped its
 last `RP_NUNDER` while the form is up, but the ROUND ROBIN still visited
@@ -7025,12 +7067,14 @@ each: the 20-byte text and its table word, the warning's test moved into
 `vid_dunote` with a carry out, where the derive's short doors to `vid_dcm`
 keep their reach, and the round robin's skip, 19); +1 byte of bss. `reguluscockpit`'s `scan_fight`
 (threat_leg) holds it on CGA, Hercules and mode 0Dh: your lock lost and
-taken again and an enemy missile put 15 km out with the compact scan up -
+taken again, an enemy missile put 15 km out and an enemy bolt that hits,
+with the compact scan up -
 the scan stays, its block's pixels unchanged on every page, the line reads
 the warning on every page and then what it read before (on CGA a station's
-hail, `KRAG C:ANSWER`); with SCR's old rule built back the leg goes red at
-the lock (the scan closed: `(0, 2, 1)`); `regulusnavkeys`' Skirmish scan accepts a close only with a
-hit's flash standing.
+hail, `KRAG C:ANSWER`), and the scan stands through the hit; with SCR's
+first rule built back the leg goes red at the lock (the scan closed: `(0,
+2, 1)`), with B3's (a hit closes it) at the hit; `regulusnavkeys`' Skirmish scan accepts no close at all in its three
+frames.
 
 ### 13.4 The glyphs
 
@@ -10600,7 +10644,7 @@ row, never a test in code):
 | situation | form | flags |
 |---|---|---|
 | `RRPS_POI` 1: the overlay is on and the crosshair is over a POI - its info | CONSOLE | |
-| `RRPS_SCAN_FIGHT` 2: a scan during combat - the enemy's class, pilot, hull, shield, weapons, cargo | CONSOLE | closes itself after 8 s, or at the next hit (17.12.2: a lock or a missile no longer, 2026-12-08) |
+| `RRPS_SCAN_FIGHT` 2: a scan during combat - the enemy's class, pilot, hull, shield, weapons, cargo | CONSOLE | closes itself after 8 s or with the contact gone (17.12.2: no lock, missile or hit closes it, 2026-12-08) |
 | `RRPS_SCAN_DEEP` 3: a deep scan out of combat | VIEWFINDER | pauses |
 | `RRPS_HAIL_STN` 4: hailing a station | VIEWFINDER | pauses |
 | `RRPS_HAIL_TAKEN` 5: a hail the player ACCEPTED (C) - a pirate offering to be paid to go away | VIEWFINDER | pauses; may end in a CHOICE |
@@ -10837,11 +10881,15 @@ knowingly covering their own panel."* So the scan stays up through YOUR
 lock (LOCK, under the form, is simply covered: S or Esc shows it - it is
 duplicated nowhere), through the ENEMY'S lock (the readout's `LKD!`, under
 the form too) and through an incoming missile, whose warning is the
-MESSAGE LINE's, with or without a scan up (13.3.5). SCR's `nv_threat` is
-the hit's flash alone (SCR 19,510 -> 19,498 bytes). What still closes the
-fight's compact scan: a hit (`RRSX_PFLASH` rising: a new one, not one
-standing at the open), 8 s (`NVP_CTIME`, from the open or the full scan's
-return), the contact gone (`NVF_CONTACT`; a Skirmish's enemy gone), a mode
+MESSAGE LINE's, with or without a scan up (13.3.5). *Amended again the same
+day:* **a hit no longer closes it either** - the owner, asked whether it
+should: *"No"*; and on the enemy's lock on the message line: *"No, they
+can close the scan to get more data back."* So NO threat closes the
+fight's compact scan: SCR's `nv_threat` and its standing-threat byte
+`nv_pthr` are gone (SCR 19,510 -> 19,498 at B3, then 19,756 -> 19,709 on
+the tree of 2026-12-08). What closes it: 8 s (`NVP_CTIME`, from the open or
+the full scan's return - KEPT: it is not a threat, and the owner may
+object), the contact gone (`NVF_CONTACT`; a Skirmish's enemy gone), a mode
 set (a jump, a dock outcome, F10), S (to the full scan) and Esc. The
 mock-ups' Form B variants (a shorter form, the warning in the title or the
 foot) were not chosen and are not built.
@@ -11607,7 +11655,7 @@ load it asked for) and its first `FLIGHT` frame takes it: with the enemy
 in contact (`FSF_ENEMY`) the enemy's CLASS entry (`RRT_TK_SHIP`, the
 packet's model) opens in the CONSOLE form as `SCAN_FIGHT`, the same form
 and text a SYSTEM fight's S shows; with the form up, S puts it down. The
-form then lives as in a system (`nv_cupd`): 8 s, the next hit (17.12.2: no longer a lock or a missile), the
+form then lives as in a system (`nv_cupd`): 8 s (17.12.2: no threat closes it), the
 enemy gone. Esc stays SHL's (the Skirmish's own Esc, to SETUP). SCR stays
 in M3 after that - a SYSTEM's rows name it anyway - and a second S is no
 load: **a module already in its slot is no request** (`RRSV_MODREQ`,

@@ -101,6 +101,12 @@ These change what gets built next. The rest can wait for the play test.
     **Left open:** the ENEMY'S lock (the readout's `LKD!`) is covered by the
     scan too and is not on the message line - should it be (below the
     missile)? And should a hit still close the fight's scan?
+  - **The leftovers ANSWERED AND BUILT** (the owner, 2026-12-08): the
+    enemy's lock on the message line - *"No, they can close the scan to get
+    more data back."*; should a hit still close the fight's scan - *"No"*.
+    No threat closes it now; it closes after 8 s (kept - not a threat; the
+    owner may object), with the contact gone, at a mode set, by S or Esc
+    (SPEC 17.12.2).
 - **Q4 Fuel: is a stranded WREN too common?** With today's numbers a WREN
   with the starter 500 CR and NO income is STRANDED in **143 of 300**
   galaxies on the way to REGULUS (the bot; 31 inside its first three
@@ -142,6 +148,11 @@ These change what gets built next. The rest can wait for the play test.
     eighth? (b) one tracer look on VGA too (a streak there costs +5.8k a
     frame and saves 8 bytes; today VGA keeps its dots)? (c) enemy guns as
     tracers walking toward you, instead of today's beam line (not built)?
+  - **The owner on the leftovers** (2026-12-08): (a) *"Show me the 16th in
+    a video please"* - built behind an assembly switch (`FL_STREAK16`, the
+    eighth stays the default), clips recorded; (c) *"Cost it; probably
+    yes."* - built behind a switch (`FL_ETRACE`), costed and recorded; he
+    decides. (b) not answered.
 - **Q7 A weapon fitted at a station arrives with an EMPTY rack.**
   *ANSWERED (the owner, 2026-12-08), built (`RR_ABI` 88):* a weapon's
   ammunition is ATTACHED to it - bought with its first rack free, kept

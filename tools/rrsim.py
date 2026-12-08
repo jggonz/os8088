@@ -5211,6 +5211,13 @@ RRF_1BPP, RRF_2BPP, RRF_PLANAR16 = 1, 2, 4      # rrabi.inc RRG_FMT
 FL_STREAK = 3                   # the streak: the path SAR 3
 TRACER_STREAK = True            # (red arms' switches: regulusframe)
 TRACER_INK = True
+# THE ENEMY'S TRACERS (12.7.10.4: COSTED for the owner, NOT shipped - FLT's
+# FL_ETRACE switch, off): an enemy whose beams are all GUNS draws no beam
+# line; each EV_E_BEAM is a dot in the same FL_DOTN slots (flags bit 2),
+# walking from the enemy on the view to the bottom centre (a hit) or its
+# side's lower corner (a miss), in INK_EDOT, a streak as the player's are
+ETRACE = False
+INK_EDOT = 3 * 8 + 3            # red, shade 3: CGA magenta, VGA red, lit on Hercules
 FL_BEAMFAR = 4096              # hu: how far a missed enemy beam is drawn
 FL_ZN = 16                      # ...or to the plane z = 16, coming at you
 INK_X, INK_PB, INK_EB, INK_FL = 0 * 8 + 7, 10 * 8 + 0, 4 * 8 + 0, 8 * 8 + 7
@@ -5648,6 +5655,12 @@ class FrameState:
         self.unote = self.unoten = 0    # ...the utility NOTE, frames it is held
 
 
+def egun_only(st):
+    """The enemy's beams are all GUNS (and it has one): ETRACE's dots."""
+    bm = [w for w in st.estat.w if wk(w) == WK_BEAM]
+    return bool(bm) and all(w.kind & WK_GUN for w in bm)
+
+
 def frame_dots(st, fev, fs, g, add, fmt=RRF_2BPP):
     """THE GUNS' DOTS (RR_SIMVER 28): age the live dots and the burst, take
     the shots fired since the last packet, draw them (add: the lines) - each
@@ -5656,7 +5669,7 @@ def frame_dots(st, fev, fs, g, add, fmt=RRF_2BPP):
     ink = INK_DOT if TRACER_INK else INK_PB
     streak = TRACER_STREAK and fmt != RRF_PLANAR16
 
-    def dot(x, y, vx, vy):
+    def dot(x, y, vx, vy, ink=ink):
         sx, sy = (vx >> FL_STREAK, vy >> FL_STREAK) if streak else (0, 0)
         if sx or sy:
             add([x - sx, y - sy, x, y], ink)
@@ -5688,6 +5701,10 @@ def frame_dots(st, fev, fs, g, add, fmt=RRF_2BPP):
                 fs.dots[fs.dnext] = [0, fs.dside | hit]
                 fs.dnext = (fs.dnext + 1) & (FL_DOTN - 1)
                 fs.dside ^= 1
+    if ETRACE and fev & EV_E_BEAM and egun_only(st):
+        fs.dots[fs.dnext] = [0, fs.dside | (2 if fev & EV_E_BEAM_HIT else 0) | 4]
+        fs.dnext = (fs.dnext + 1) & (FL_DOTN - 1)
+        fs.dside ^= 1
     if fs.burst == 0xFF and all(d[0] == 0xFF for d in fs.dots):
         return
     e = frame_proj(st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8, g) \
@@ -5697,6 +5714,15 @@ def frame_dots(st, fev, fs, g, add, fmt=RRF_2BPP):
         return e if h and e else (vw >> 1, vh >> 1)
     for a, f in fs.dots:
         if a == 0xFF:
+            continue
+        if f & 4:               # (ETRACE) the enemy's: from it, at you
+            if e is None:
+                continue
+            tx = vw >> 1 if f & 2 else (vw >> 2 if not f & 1 else vw - (vw >> 2))
+            ty, k = vh - 1, (a >> 1) + 1
+            x = e[0] + (w16((tx - e[0]) * k) >> 2)
+            y = e[1] + (w16((ty - e[1]) * k) >> 2)
+            dot(x, y, tx - e[0], ty - e[1], INK_EDOT)
             continue
         mx = vw >> 2 if not f & 1 else vw - (vw >> 2)
         tx, ty = target(f & 2)
@@ -5888,7 +5914,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False, fmt=RRF_2BPP):
                 else:
                     add([vw >> 2, vh - 1] + t, INK_PB)
                     add([vw - (vw >> 2), vh - 1] + t, INK_PB)
-            if fev & EV_E_BEAM and e:
+            if fev & EV_E_BEAM and e and not (ETRACE and egun_only(st)):
                 if fev & EV_E_BEAM_HIT:
                     t = [x0, vh - 1]
                 else:

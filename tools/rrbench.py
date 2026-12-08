@@ -535,7 +535,24 @@ def run(machine, tag, area, nfr=240):
                     m.write(stl + FS["E"], struct.pack("<3h", 0, 0, 0))
                     fl = m.read(stl + FS["flags"], 1)[0]
                     m.write(stl + FS["flags"], bytes([fl | 1]))
-                et = int(os.environ.get("RRBETIER", "0"))
+                    if os.environ.get("RRBEFIRE"):
+                        # (12.7.10.4) the enemy FIRES: turned to face you, its
+                        # AI live in ATTACK, its energy and racks kept full
+                        n_ = math.sqrt(sum(c * c for c in P)) or 1.0
+                        Zf = [-c / n_ for c in P]
+                        Xf = [Zf[2], 0.0, -Zf[0]]
+                        nx = math.sqrt(Xf[0] ** 2 + Xf[2] ** 2) or 1.0
+                        Xf = [c / nx for c in Xf]
+                        Yf = [Zf[1] * Xf[2] - Zf[2] * Xf[1], Zf[2] * Xf[0] - Zf[0] * Xf[2],
+                              Zf[0] * Xf[1] - Zf[1] * Xf[0]]
+                        q_ = [int(round(c * 16384)) for c in Xf + Yf + Zf]
+                        m.write(stl + FS["X"], struct.pack("<9h", *q_))
+                        m.write(stl + FS["flags"], bytes([fl & 0xFE]))
+                        m.write(stl + FS["ai"], bytes([S.AI_ATTACK, 200]))
+                        em_ = struct.unpack("<H", bytes(m.read(stl + FS["estat"] + FSS["energy_max"], 2)))[0]
+                        m.write(stl + FS["eenergy"], struct.pack("<H", em_))
+                        m.write(stl + FS["eammo"], bytes([200, 0]))
+                et =int(os.environ.get("RRBETIER", "0"))
                 if et and f == 0:       # (A5: the enemy at a danger TIER - its
                     import rrship       # fit by tier, the tier rule, its utility)
                     row = int(os.environ.get("RRBENEMY", "1"))
