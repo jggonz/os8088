@@ -100,5 +100,6 @@ RobotChess remembers Invert, Battles, Sound and the level in
 
 ## Good to know
 
-- On a 4.77 MHz PC each walk takes several seconds and a full battle a
-  couple of minutes. Skip a battle with **Space**, or turn battles off.
+- On a 4.77 MHz PC a robot's walk runs at about ten frames a second and a
+  battle takes about six seconds. Skip a battle with **Space**, or turn
+  battles off.
