@@ -2836,7 +2836,7 @@ rr_optset:
 ; -----------------------------------------------------------------------------
 ; THE OPTIONS FILE (REGULUS-SPEC 5.3): SYSTEM\APPDATA\REGULUS.CFG on the
 ; instance's own volume (SPEC.md 19.9, apps/os88data.inc - Clear Skies' shape,
-; apps/skies/csset.inc): 'RRO', 1 and the RRO_NOPT option bytes. Read once in
+; apps/skies/csset.inc): 'RRO', 2 and the RRO_NOPT option bytes. Read once in
 ; the entry proc; written after the bracket returns when RRSV_OPTSET changed
 ; one, never inside it (a real-mode bracket on kern_mega has no file write).
 ; A file of another size or magic leaves the defaults standing; a value out
@@ -4096,7 +4096,7 @@ TOASTSTR rr_t_rbad, 'Game not saved'
 TOASTSTR rr_t_rnoap, 'No SYSTEM\APPDATA folder'
 
 rr_ofile:   db 'REGULUS.CFG', 0 ; the options (rr_oload, rr_osave)
-rr_omagic:  db 'RRO', 1
+rr_omagic:  db 'RRO', 2         ; version 2: a version-1 file predates the 8088 FAST default (5.3)
 rr_oip:     db 0                ; os88data.inc's in-place stamp, REGULUS.CFG
 rr_rfile:   db 'REGULUS.SAV', 0 ; the save slots (rr_rload, RRSV_RUN: 19.7)
 rr_rip:     db 0                ; ...its in-place stamp

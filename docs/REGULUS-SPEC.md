@@ -639,17 +639,22 @@ The tier is the API's only processor answer; it says nothing of the clock,
 so a fast 8086 (an 8 MHz Turbo XT) gets FAST too, and its player turns F4
 off. A default is not a change: it marks nothing for the file. A file, once
 written, holds the player's choice for every adapter and processor the game
-later meets - **including a file written before this default**: its
-`RRO_FACET` byte is 0 whether the player chose FULL or never touched F4, the
-file cannot tell the two apart, and the door applies no default once a file
-is read, so an 8088 that already has a `REGULUS.CFG` keeps FULL until its
-player presses F4 (or deletes the file). No file version is spent on it: a
-version bump would re-default EVERY option of such a file, the player's
-interlace and sound choices with it.
+later meets - so an 8088 that presses F4 to FULL keeps FULL. **A file
+written before this default is NOT one**: its `RRO_FACET` byte is 0 whether
+the player chose FULL or never touched F4, so the file VERSION moved to
+`'RRO', 2` (2026-12-08, the owner's *"it's in development, versions don't
+matter yet"*) and a version-1 file is refused like any other of the wrong
+magic - the defaults stand, this default with them, until the player's
+next option change writes a version-2 file. What that costs the player of
+an older build is every option at once: the interlace, the dust, sound,
+music, the portraits and the selected save slot (19.7: slot 1 again) come
+back as the defaults; the slots themselves (`REGULUS.SAV`) are untouched.
+The bump is one byte of the image (`rr_omagic`'s fourth) and no
+instruction; `RR_ABI` does not move, the record's layout being unchanged.
 
 **The file** is `SYSTEM\APPDATA\REGULUS.CFG` on the instance's own volume
 (SPEC.md 19.9), through `apps/os88data.inc` - Clear Skies' shape
-(`apps/skies/csset.inc`, SPEC.md 88.13.9): 12 bytes, `'RRO', 1` and the
+(`apps/skies/csset.inc`, SPEC.md 88.13.9): 12 bytes, `'RRO', 2` and the
 eight option bytes. **Read once, in the entry proc** (`rr_oload`): a file of
 another size or magic leaves the defaults standing, a value over 1 is
 clamped to 1, and a good file clears `RRO_DEFS`. **Written after
