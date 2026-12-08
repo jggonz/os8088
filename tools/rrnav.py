@@ -730,6 +730,22 @@ PILOT_TABLE = {}                # faction -> pilot id; absent: PILOT_DEFAULT
 PILOT_DEFAULT = S.PILOT_KRAG
 
 
+# THE PARLEY (RR_SIMVER 38, REGULUS-SPEC 20.8): an interception whose row is
+# here - by faction, the encounter row's ship (before ENEMY_UP's promotion) -
+# opens with a HAIL: the spawn record's profile byte gets SPAWN_PARLEY and the
+# enemy holds (rrsim AI_HOLD) until the talk ends or its patience runs out. No
+# draw: the table reads what the interception drew. Today the PIRATES'
+# fighter and raider rows; the LANE GUARD and the gunships fight at once.
+PARLEY = {3: (0, 2)}            # faction -> the ship rows that parley
+DEMAND = (150, 200, 300, 400, 600, 800, 1100, 1500)    # V0: the demand by tier
+
+
+def parley(faction, ship):
+    """-> SPAWN_PARLEY when an interceptor of `faction`'s row `ship` hails
+    first, else 0"""
+    return S.SPAWN_PARLEY if ship in PARLEY.get(faction & S.SPAWN_FMASK, ()) else 0
+
+
 def pilot_for(faction, tier):
     """-> the pilot id (1..) an interceptor of `faction` at `tier` flies."""
     assert 0 <= tier <= S.TIER_MAX
@@ -1870,6 +1886,13 @@ def emit(outdir):
     assert not PILOT_TABLE, 'pilot_for grew a table: NAV\'s nv_icpt writes one id'
     lines.append('NV_PILOT0           equ %d        ; pilot_for: every faction and tier'
                  % PILOT_DEFAULT)
+    assert len(PARLEY) == 1, 'PARLEY grew: NAV\'s nv_icpt tests one faction'
+    (pf, prows), = PARLEY.items()
+    lines.append('NV_PARFAC           equ %d        ; PARLEY: the faction' % pf)
+    lines.append('NV_PARROWS          equ %d        ; ...its rows, a bit a ship row'
+                 % sum(1 << r for r in prows))
+    for t, v in enumerate(DEMAND):
+        lines.append('NV_DEMAND%d          equ %d        ; DEMAND: tier %d\'s' % (t, v, t))
     for i, k in enumerate(KIND_NAMES[1:], 1):
         lines.append('NVK_%-15s equ %d' % (k.replace(' ', '_'), i))
     lines.append('nv_kclass_bytes     equ %d' % len(KIND_CLASS))
@@ -2394,8 +2417,8 @@ def nav_tick(st, sy, inp):
                 # RR_SIMVER 23 (REGULUS-SPEC 19.9): the node's danger TIER,
                 # the system record's byte 13 (0 for KESTREL), rides with it
                 tier = min(S.TIER_MAX, sy.get('tier', 0))
-                S.spawn_record(st, row[2], row[3], intercept_spawn(r3), row[1],
-                               tier, pilot_for(row[1], tier))
+                S.spawn_record(st, row[2], row[3] | parley(row[1], row[2]),
+                               intercept_spawn(r3), row[1], tier, pilot_for(row[1], tier))
                 drop = e
         if drop:                        # OUT OF SUBSPACE - an arrival, an
             nv.flags = nv.flags & ~NVF_OVERLAY  # interception, an abort:

@@ -791,6 +791,7 @@ fl_tick:
 fl_link:
     call fl_reload
     call fl_ulink
+    call fl_tlink
     call fl_plink
     push es
     mov es, [es:rr_ctx + RRC_SCENE]
@@ -1033,6 +1034,50 @@ fl_ulink:
     inc bx
     cmp bx, 2
     jb .k
+    ret
+
+; fl_tlink - A TALK'S OUTCOME (RR_SIMVER 38, REGULUS-SPEC 20.8): the link's
+; RRSL_TALK (STN's: TALK_ENGAGE, TALK_LEAVE) recorded as EVT_TALK, (0, 13 |
+; v << 8), and applied (rrsim talk_event). DS = STATE, ES = ours. Clobbers
+; AX BX CX DX SI
+fl_tlink:
+    push es
+    mov es, [es:rr_ctx + RRC_SCENE]
+    xor al, al
+    xchg al, [es:RRSL + RRSL_TALK]
+    pop es
+    or al, al
+    jz fl_talk.x
+    push ax
+    mov bl, 1
+    call fl_evroom
+    pop ax
+    jc fl_talk
+    push ax
+    mov dl, FEVT_TALK
+    mov dh, al
+    call fl_evput
+    pop ax
+;   (falls into fl_talk)
+
+; fl_talk - rrsim talk_event: AL = TALK_*. An enemy present: ENGAGE ends a
+; hold (AI_APPROACH); LEAVE sends it away (AI_FLEE, LEAVE_T: it spools)
+fl_talk:
+    test byte [FS_flags], FSF_ENEMY
+    jz .x
+    cmp al, FTALK_ENGAGE
+    jne .l
+    cmp byte [FS_ai], FAI_HOLD
+    jne .x
+    mov byte [FS_ai], FAI_APPROACH
+    inc word [RRST_FIGHTS]          ; (the fight begins: START)
+    ret
+.l:
+    cmp al, FTALK_LEAVE
+    jne .x
+    mov byte [FS_ai], FAI_FLEE
+    mov byte [FS_ai_timer], FLEAVE_T
+.x:
     ret
 
 ; fl_upress - rrsim util_press: BX = the slot. MANTLE ready, with its energy:
@@ -4287,6 +4332,7 @@ fl_tspawn:
     add ax, fs_eship0
     mov si, ax
     mov bl, [FSIM_NAV + FSIM_SPAWN + 2]
+    and bl, ~FSPAWN_PARLEY & 0FFh   ; (RR_SIMVER 38: bit 7 the PARLEY's)
     push ds
     push es
     push ds
@@ -4342,6 +4388,11 @@ fl_tspawn:
     mov [FS_side], al
     mov [FS_ai], al                 ; FAI_APPROACH
     mov [FS_far_timer], ax
+    test byte [FSIM_NAV + FSIM_SPAWN + 2], FSPAWN_PARLEY ; THE PARLEY (RR_SIMVER
+    jz .np                          ; 38, REGULUS-SPEC 20.8): it holds, hails
+    mov byte [FS_ai], FAI_HOLD
+    mov byte [FS_ai_timer], FPARLEY_T
+.np:
     mov di, FS_P                    ; P = place << 8: the fractions 0
     mov si, FSIM_NAV + FSIM_SPAWN + 4
     mov cx, 3
@@ -4387,7 +4438,10 @@ fl_tspawn:
     mov al, [FSIM_NAV + FSIM_SPAWN + FSPAWN_PILOT]  ; WHO FLIES IT (RR_SIMVER
     mov [FS_epilot], al             ; 24, 12.8.1): the record's pilot, kept
     or byte [FS_flags], FSF_ENEMY   ; while it is present
+    cmp byte [FS_ai], FAI_HOLD      ; (a PARLEY's fight begins when its hold
+    je .x                           ; ends: START means combat engaged, 20.8)
     inc word [RRST_FIGHTS]          ; A FIGHT BEGUN: a spawn, and only a spawn
+.x:
     ret                             ; (12.8.1) - a Skirmish's, an interception's
 
 ; fl_despawn - rrsim despawn(): no enemy and none of its slots. DS = STATE
@@ -4524,7 +4578,7 @@ fl_decide:
     shl bx, 1
     jmp [es:fd_tab + bx]
 fd_tab:                             ; by AI state (AI_APPROACH .. AI_FLEE)
-    dw fd_approach, fd_attack, fd_break, fd_circle, fd_evade, fd_flee
+    dw fd_approach, fd_attack, fd_break, fd_circle, fd_evade, fd_flee, fd_hold
 
 fd_slow:                            ; -> AX = speed_max >> 2
     mov ax, [FS_estat + FSS_speed_max]
@@ -4799,6 +4853,24 @@ fd_evade:
 .x:
     jmp short fd_end
 
+fd_hold:                            ; (RR_SIMVER 38) THE PARLEY: at you, to a
+    call fd_steerl                  ; stop inside HOLD_HU, nothing fired (not
+    mov ax, [FS_estat + FSS_speed_max] ; FIRING); its patience out, or hit:
+    cmp word [SC_r], FHOLD_HU       ; it engages
+    jae .w
+    xor ax, ax
+.w:
+    mov [FS_ewant], ax
+    dec byte [FS_ai_timer]
+    jz .e
+    mov al, [FS_hit_age]
+    cmp al, [FS_prof + FSP_hit_mem]
+    jae fd_end
+.e:
+    mov byte [SC_ai], FAI_APPROACH
+    inc word [RRST_FIGHTS]          ; (the fight begins: START)
+    jmp fd_end
+
 fd_flee:
     mov ax, [SC_lx]
     neg ax
@@ -4824,6 +4896,8 @@ fd_end:                             ; recalled when it strays too far
     cmp al, FAI_FLEE
     je .s
     cmp al, FAI_APPROACH
+    je .s
+    cmp al, FAI_HOLD                ; (nor a parley's hold)
     je .s
     mov al, [FS_prof + FSP_recall_r]
     xor ah, ah

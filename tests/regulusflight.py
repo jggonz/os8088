@@ -525,7 +525,54 @@ def system(m, p, tag):
           "pose no longer exercises it" % (tag, seen))
     print("regulusflight: %s: the arbiter, packet for packet: %s" % (
         tag, "".join("-BL"[a] for a in seen)), flush=True)
+    parley(m, p, tag, seg, d["segs"]["SCENE"], ref, fs, area)
     mailbox(p, K["RRMB_HOST"], 0)
+
+
+PARLEY = struct.pack(I.SPAWN_FMT, 1, 2, I.ENEMY_SHIPS["raider"]["profile"] | I.SPAWN_PARLEY,
+                     3, *rrnav.intercept_spawn(0x37), rrnav.pilot_for(3, 0))
+
+
+def parley(m, p, tag, seg, sseg, ref, fs, area):
+    """THE PARLEY (RR_SIMVER 38, REGULUS-SPEC 20.8): a pirate raider's spawn
+    record with SPAWN_PARLEY - FLT's fl_tspawn sets it HOLDING (AI_HOLD) and
+    begins no fight (RRST_FIGHTS still); 240 ticks stepped equal to rrsim,
+    nothing fired; then the link's RRSL_TALK 2 (a talk's LEAVE: EVT_TALK,
+    taken at the END of the step's first tick) - it spools and jumps away,
+    the blocks equal every step. RED: the reference without SPAWN_PARLEY
+    parts at the first step."""
+    fights = struct.unpack("<H", bytes(m.read((seg << 4) + K["RRST_FIGHTS"], 2)))[0]
+    _poke(m, seg, K["RRST_NAV"] + NVB["SPAWN"], PARLEY)
+    ref.nav[NVB["SPAWN"]:NVB["SPAWN"] + I.SPAWN_N] = PARLEY
+    red = ref.copy()
+    red.nav[NVB["SPAWN"] + 2] &= 0x7F
+    rrnav.spine_step(red, rrnav.KESTREL, 0, 2)
+    if not steps(m, p, ref, ((0, 2),), tag, "the parley's spawn", None, fs, area):
+        return False
+    check(I.pack(red) != I.pack(ref), "%s: red arm: the spawn without SPAWN_PARLEY "
+          "flies the same - the parley is untested" % tag)
+    if not steps(m, p, ref, ((0, 60),) * 4, tag, "the parley's hold", None, fs, area):
+        return False
+    f1 = struct.unpack("<H", bytes(m.read((seg << 4) + K["RRST_FIGHTS"], 2)))[0]
+    ok = check(ref.ai == I.AI_HOLD and ref.flags & I.SF_ENEMY and f1 == fights
+               and not any(b.life and b.flags & I.FK_ENEMY for b in ref.bolt),
+               "%s: the parley: AI %s, fights %d -> %d, enemy rounds %d (want HOLD, no "
+               "fight begun, none)" % (tag, I.AI_NAMES[ref.ai], fights, f1,
+                                       sum(1 for b in ref.bolt if b.life and b.flags & I.FK_ENEMY)))
+    shot(m, tag, "5-parley")
+    _poke(m, sseg, K["RRSL"] + K["RRSL_TALK"], bytes([I.TALK_LEAVE]))
+    mailbox(p, K["RRMB_STEP"], 0, 1, guest=60.0)
+    rrnav.spine_step(ref, rrnav.KESTREL, 0, 1)
+    I.apply_event(ref, I.EVT_TALK, bytes([I.TALK_LEAVE]))
+    rrsim.frame_objects(ref, area, fs)
+    if not steps(m, p, ref, ((0, 20),) * 6, tag, "the parley's LEAVE", None, fs, area):
+        return False
+    ok = check(not ref.flags & I.SF_ENEMY, "%s: LEAVE: the pirate still there (AI %s)"
+               % (tag, I.AI_NAMES[ref.ai])) and ok
+    if ok:
+        print("regulusflight: %s: THE PARLEY: held 242 ticks equal, nothing fired, no "
+              "fight begun; LEAVE by the link, gone - the blocks equal rrsim's" % tag, flush=True)
+    return ok
 
 
 def pods(m, p, tag, seg, sseg, ref, fs, area):

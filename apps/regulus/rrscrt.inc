@@ -66,6 +66,8 @@ nv_tkstn:
 ; station's hail not yet answered is the talk -> CF=0 opened; CF=1 the
 ; viewfinder's, as before
 nv_ktalk:
+    cmp bl, RRT_TK_PIRATE
+    je nv_tkpir
     cmp bl, RRT_TK_HAIL
     jne .no
     push bx
@@ -76,3 +78,39 @@ nv_ktalk:
 .no:
     stc
     ret
+
+; nv_tkpir - C on a pirate's hail: in a run, the enemy HOLDING (a parley:
+; FLT's block, rrsim AI_HOLD) - its talk PIRATE (20.8), its pilot speaking,
+; V0 its DEMAND by the node's danger tier -> CF=0 opened; CF=1 the
+; viewfinder's, as before (a fight already on)
+nv_tkpir:
+    push bx
+    push dx
+    call nv_grun
+    pop dx
+    pop bx
+    jc .x
+    test byte [es:FS_flags], FSF_ENEMY
+    jz .no
+    cmp byte [es:FS_ai], FAI_HOLD
+    jne .no
+    mov bl, [es:RRST_SYS + 13]  ; THE DEMAND: by the tier (rrnav.DEMAND)
+    cmp bl, 7
+    jbe .t
+    mov bl, 7
+.t:
+    xor bh, bh
+    shl bx, 1
+    mov dx, [nv_demand + bx]
+    mov bl, [es:FS_epilot]
+    mov al, RRTK_PIRATE
+    mov ah, RRTS_PILOT
+    call nv_tkopen
+    clc
+.x:
+    ret
+.no:
+    stc
+    ret
+nv_demand:  dw NV_DEMAND0, NV_DEMAND1, NV_DEMAND2, NV_DEMAND3
+            dw NV_DEMAND4, NV_DEMAND5, NV_DEMAND6, NV_DEMAND7

@@ -63,6 +63,10 @@ PODNAME = re.compile(r"^pod-([a-z]+)-s(\d+)\.rrc$")    # THE PODS (H6, RR_SIMVER
 BREACHNAME = re.compile(r"^breach-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")  # THE BREACH
 #   (H-S21, REGULUS-SPEC 19.5): rrship.breach_flight - a laden run's ship
 #   in a fight, a section lost at each threshold, its EVT_PSTAT
+PARLEYNAME = re.compile(r"^parley-([a-z]+)-([a-z]+)-s(\d+)-(wait|leave|engage)\.rrc$")  # THE
+#   PARLEY (RR_SIMVER 38, REGULUS-SPEC 20.8): rrsim.system_fight with a parley
+#   spawn - it holds and hails; EVT_TALK LEAVE (paid off) or ENGAGE (refused)
+#   300 ticks after the spawn, or nothing (its patience runs out)
 SYS_TICKS = 5000
 DEMO = "fighter-gunship-s7.rrc"
 
@@ -127,6 +131,14 @@ def regenerate(path):
     if m:
         import rrgal
         return rrgal.run_lanes(int(m.group(1), 16), 3, seed=int(m.group(2)), quiet=True).record()
+    m = PARLEYNAME.match(os.path.basename(path))
+    if m:
+        v = {"wait": 0, "leave": rrsim.TALK_LEAVE, "engage": rrsim.TALK_ENGAGE}[m.group(4)]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "p.rrc")
+            rrsim.system_fight(m.group(1), m.group(2), int(m.group(3)), 2400, out=out,
+                               parley=(300, v))
+            return open(out, "rb").read()
     m = SYSNAME.match(os.path.basename(path))
     if m:
         with tempfile.TemporaryDirectory() as tmp:

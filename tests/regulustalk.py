@@ -21,6 +21,7 @@ TALKSHOTS=dir keeps the screens; the costs are printed (cycles, ms).
     python3 tests/regulustalk.py [--only cga|herc|vga]
 """
 import os
+import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -198,6 +199,93 @@ def one(tag, machine, form, lst):
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after Esc, Esc", 20.0)
         print("regulustalk: %s: the station's hail typed, its choices, DOCK greeted, the "
               "redock's viewfinder, JUST PASSING" % tag, flush=True)
+        # 3. THE PIRATE'S HAIL (20.8): a parley spawn, C, PAY / NO DEAL
+        pirate(m, p, lst, tag, form, cells, nrows, pay=True)
+        pirate(m, p, lst, tag, form, cells, nrows, pay=False)
+
+
+def u16(b):
+    return struct.unpack("<H", bytes(b))[0]
+
+
+def pirate(m, p, lst, tag, form, cells, nrows, pay):
+    """a PIRATES' raider spawned with SPAWN_PARLEY (as rrnav.parley's table
+    makes it): it HOLDS (FLT's block AI_HOLD, no fight begun); its hail
+    raised, C: STN's talk PIRATE, KRAG speaking, V0 the DEMAND by the node's
+    tier, the DEMAND node typed equal to rrtalk.page, the greyed choices
+    rrtalk's. PAY: the credits less V0, CLOSE CHANNEL: SYSTEM, the outcome
+    LEAVE, the pirate jumps away (no enemy). NO DEAL, WEAPONS FREE: the
+    outcome FIGHT, it engages (no longer HOLD) and its fight is counted
+    then (START means combat engaged)"""
+    import rrsim as S
+    import rrnav as NV
+    what = "PAY" if pay else "NO DEAL"
+    rec = struct.pack(S.SPAWN_FMT, 1, 2, S.ENEMY_SHIPS["raider"]["profile"] | NV.parley(3, 2),
+                      3, *NV.intercept_spawn(0x37), NV.pilot_for(3, 0))
+
+    def fights():
+        return u16(RG.state_read(m, p, K["RRST_FIGHTS"], 2))
+    f0 = fights()
+    RG.state_poke(m, p, K["RRST_NAV"] + S.nvb()["SPAWN"], rec)
+    p.wait_ticks(150)                   # (the contact, the hail 1 s after it)
+    ai = RG.state_read(m, p, S.offs_of("ai"), 1)[0]
+    check(ai == S.AI_HOLD and fights() == f0, "%s: %s: the parley spawn: AI %d, fights %d -> %d "
+          "(want HOLD, none begun)" % (tag, what, ai, f0, fights()))
+    cr0 = struct.unpack_from("<I", RG.run_block(m, p), 66)[0]
+    rows, n = RA.typed(m, p, lst, lambda: m.key("KeyC"), cells, nrows)
+    if not check(p.block()["mode"] == K["RRMO_HOLD"] and
+                 stn(m, p, lst, "st_tnode")[0] == TK.START("PIRATE"),
+                 "%s: %s: C on the pirate's hail: mode %d, node %d (want HOLD, %d)"
+                 % (tag, what, p.block()["mode"], stn(m, p, lst, "st_tnode")[0], TK.START("PIRATE"))):
+        return
+    v0 = u16(stn(m, p, lst, "st_tv0", 2))
+    tier = min(7, RG.state_read(m, p, K["RRST_SYS"] + 13, 1)[0])
+    check(v0 == NV.DEMAND[tier], "%s: %s: the demand %d (rrnav.DEMAND[%d] %d)"
+          % (tag, what, v0, tier, NV.DEMAND[tier]))
+    nd = TK.topic_nodes()[TK.START("PIRATE")]
+    ctx = TK.ctx_new(name="KRAG", v=[v0, 0], credits=cr0)
+    want, side, _l, chs = TK.page(nd, form, ctx)
+    x0, x1 = TK.box_cells(form, side)
+    for r in range(TK.TOP, TK.TOP + TK.FORMS[form]["bh"]):
+        rows[r][x0:x1] = [" "] * (x1 - x0)
+    got = {r: "".join(c).rstrip() for r, c in enumerate(rows)}
+    for r, w in enumerate(want):
+        check(got.get(r, "") == w, "%s: %s: DEMAND row %d %r (rrtalk %r)" % (tag, what, r, got.get(r), w))
+    greys = stn(m, p, lst, "st_tgrey")[0]
+    wantg = sum(1 << k for k, c in enumerate(chs) if c[3])
+    check(greys == wantg, "%s: %s: greyed %02X (rrtalk %02X: %r)" % (tag, what, greys, wantg,
+                                                                      [c[3] for c in chs]))
+    RA.shot(m, tag, "p0-demand" if pay else "p2-demand")
+    if pay:
+        NK.key(p, "Enter", "Enter: PAY")
+        p.wait_ticks(80)
+        RA.shot(m, tag, "p1-paid")
+        NK.key(p, "Enter", "Enter: CLOSE CHANNEL")
+    else:
+        NK.key(p, "ArrowDown", "Down")
+        NK.key(p, "ArrowDown", "Down: NO DEAL")
+        p.wait_ticks(4)
+        NK.key(p, "Enter", "Enter: NO DEAL")
+        p.wait_ticks(30)
+        RA.shot(m, tag, "p3-refused")
+        NK.key(p, "Enter", "Enter: WEAPONS FREE")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the pirate's talk", 20.0)
+    out = RG.state_read(m, p, TALK + 3, 1)[0]
+    cr1 = struct.unpack_from("<I", RG.run_block(m, p), 66)[0]
+    p.wait_ticks(150)
+    enemy = RG.state_read(m, p, S.offs_of("flags"), 1)[0] & S.SF_ENEMY
+    ai = RG.state_read(m, p, S.offs_of("ai"), 1)[0]
+    if pay:
+        check(out == 3 and cr1 == cr0 - v0 and not enemy,
+              "%s: PAY: outcome %d, credits %d -> %d, enemy %s (want LEAVE, less %d, gone)"
+              % (tag, out, cr0, cr1, bool(enemy), v0))
+    else:
+        check(out == 2 and cr1 == cr0 and enemy and ai != S.AI_HOLD and fights() == f0 + 1,
+              "%s: NO DEAL: outcome %d, credits %d -> %d, enemy %s, AI %d, fights %d -> %d "
+              "(want FIGHT, the same, there, engaged, one begun)"
+              % (tag, out, cr0, cr1, bool(enemy), ai, f0, fights()))
+    RA.shot(m, tag, "p4-after-pay" if pay else "p5-fight")
+    print("regulustalk: %s: the pirate's hail, %s" % (tag, what), flush=True)
 
 
 def main():

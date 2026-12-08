@@ -841,6 +841,12 @@ st_tfin:
     RR_SVC RRSV_MODEREQ
     ret
 .ev:
+    cmp al, RRTE_FIGHT          ; FIGHT, LEAVE: the simulation's EVT_TALK
+    jb .bk                      ; (FLT's link: RRSL_TALK, TALK_ENGAGE 1,
+    dec ax                      ; TALK_LEAVE 2 - REGULUS-SPEC 20.8)
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_TALK], al
+.bk:
     jmp st_pend
 
 ; st_tconds - ES:SI at a choice's OPS: its CONDITIONS tested -> CF=0 all

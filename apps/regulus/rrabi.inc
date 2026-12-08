@@ -732,7 +732,11 @@ RRSL_REFIT      equ 22          ; db 1: STN changed the SHIP RECORD while
 RRSL_UTIL       equ 23          ; db the UTILITY keys pressed (RR_ABI 69, 12.7.12):
                                 ; bit 0 U (slot 0), bit 1 V (slot 1) - SHL sets,
                                 ; FLT's link takes them (EVT_UTIL) and writes 0
-RRSL_SIZE       equ 24
+RRSL_TALK       equ 24          ; db A TALK'S OUTCOME for the simulation (RR_ABI
+                                ; 90, REGULUS-SPEC 20.8): rrsim TALK_ENGAGE 1,
+                                ; TALK_LEAVE 2 - STN's st_tfin sets, FLT's link
+                                ; takes it (EVT_TALK) and writes 0
+RRSL_SIZE       equ 25
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024

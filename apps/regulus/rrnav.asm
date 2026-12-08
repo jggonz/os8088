@@ -2261,6 +2261,15 @@ nv_t_jump:
     mov al, [si + 2]
     mov [NV + NVB_SPAWN + 1], al
     mov al, [si + 3]
+    cmp byte [si + 1], NV_PARFAC    ; THE PARLEY (RR_SIMVER 38, REGULUS-SPEC
+    jne .pa                         ; 20.8: rrnav.parley): the faction's rows
+    mov cl, [si + 2]                ; in NV_PARROWS hail before they fight
+    mov ah, 1
+    shl ah, cl
+    test ah, NV_PARROWS
+    jz .pa
+    or al, FSPAWN_PARLEY
+.pa:
     mov [NV + NVB_SPAWN + 2], al
     mov al, [SY + 13]           ; RR_SIMVER 23 (19.9): the node's danger
     cmp al, FTIER_MAX           ; TIER - the system record's byte 13 (0 for
