@@ -3014,7 +3014,7 @@ rr_scheck:
     jne .nos
     push si
     sub al, RRSHP_IARM
-    mov bl, 3
+    mov bl, RRARM_SIZE
     mul bl
     mov si, ax
     add si, di

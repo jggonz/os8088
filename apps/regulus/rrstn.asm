@@ -1230,10 +1230,12 @@ st_item:
     xor cl, cl                  ; CL = the bare item (0: nothing known)
     cmp al, STN_NARMN
     jae .b
-    mov ah, 3
+    mov ah, RRARM_SIZE
     mul ah
     mov si, ax
     mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_ARMOURY + si + RRARM_ROUNDS]
+    mov [st_irnd], ax           ; (its ROUNDS: RR_ABI 85)
     mov al, [es:RRST_RUN + RRRN_ARMOURY + si]
     mov dx, [es:RRST_RUN + RRRN_ARMOURY + si + 1]
     test al, STN_NARMPART
@@ -3228,6 +3230,8 @@ O_HEADFIT   equ 1
 O_UP        equ 2
 O_FIT       equ 3
 O_NONE      equ 4
+O_SELL      equ 5               ; (RR_ABI 88, 19.18.11) what is fitted, sold
+O_REMOVE    equ 6               ;   ...or taken to the hold
 ST_FRMAX    equ 48              ; a form's rows at most: two heads, twelve
                                 ; stats, a cell each, NOTHING TO FIT
 PG_GRID     equ 0               ; the right part's page (st_pg)
@@ -3666,6 +3670,14 @@ st_frows:
     mov [st_fsn], al
     call st_fslot
     mov [st_fcode], al
+    call st_thing               ; SELL and REMOVE, what is fitted (19.18.11)
+    jc .t0
+    mov ax, O_SELL
+    call .add
+    mov ax, O_REMOVE
+    call .add
+.t0:
+    mov al, [st_fcode]
     call st_ustats
     cmp byte [st_usn], 0
     je .f
@@ -3722,15 +3734,197 @@ st_frows:
     shl bx, 1
     mov [st_fr + bx], ax
     inc byte [st_frn]
-    cmp al, O_UP
-    je .a0
-    cmp al, O_FIT
+    call st_opick
     jne .a1
 .a0:
     inc byte [st_fsn]
 .a1:
     pop bx
 .x:
+    ret
+
+; st_opick - AL = a form row's kind: ZF=1 a row the cursor takes (O_UP,
+; O_FIT, O_SELL, O_REMOVE)
+st_opick:
+    cmp al, O_UP
+    je .x
+    cmp al, O_FIT
+    je .x
+    cmp al, O_SELL
+    je .x
+    cmp al, O_REMOVE
+.x:
+    ret
+
+; st_thing - AL = a slot: CF=1 nothing fitted (or not a mount or utility
+; slot); else its THING as an item would be in the hold (rrship.slot_thing):
+; [st_thit] the bare item, [st_thup] the upgrades, [st_thrnd] the rounds (a
+; mount's rack and its reserve). Clobbers AX BX CX DX SI ES
+st_thing:
+    xor dx, dx
+    mov [st_thrnd], dx
+    cmp al, SL_ALT
+    ja .u
+    mov cl, al
+    push cx
+    call st_slups               ; (st_mfit: the weapon, the cleaned bytes)
+    pop cx
+    jc .x
+    mov [st_thup], dx
+    mov al, [st_mwid]
+    add al, STN_NIW0
+    mov [st_thit], al
+    mov bl, cl
+    xor bh, bh
+    mov al, [es:SHIP + RRSH_AMMO + bx]
+    xor ah, ah
+    shl bx, 1
+    add ax, [es:SHIP + RRSH_RSV + bx]
+    mov [st_thrnd], ax
+    clc
+    ret
+.u:
+    cmp al, SL_UT2
+    ja .no
+    sub al, SL_UT1
+    call st_ufit
+    or al, al
+    jz .no
+    add al, STN_NIU0
+    mov [st_thit], al
+    mov word [st_thup], 0
+    clc
+    ret
+.no:
+    stc
+.x:
+    ret
+
+; st_thval -> AX = the thing's bare value, DX its upgrades' worth (whole).
+; Clobbers BX CX SI
+st_thval:
+    mov bl, [st_thit]
+    call st_item
+    mov dx, [st_thup]
+    call st_upval
+    xchg ax, dx
+    mov ax, [si + 18]
+    ret
+
+; st_thprice -> AX = what this station pays for the thing (rrship
+; thing_price): its price here at the instance's value, the sell rate.
+; Its rounds go unpaid (the first rack is free)
+st_thprice:
+    call st_thval
+    shr dx, 1
+    add ax, dx
+    mov bl, [st_thit]
+    call st_iprice
+    mov dx, STN_NSELL
+    mul dx
+    mov cx, 100
+    div cx
+    ret
+
+; st_thfee -> AX = REMOVE's fee: a fit's (rrship.thing_fee)
+st_thfee:
+    call st_thval
+    add ax, dx
+st_fee10:                       ; AX = a value -> its fit's fee: 10%, 25 at least
+    mov cx, STN_NSWPCT
+    mul cx
+    mov cx, 100
+    div cx
+    cmp ax, STN_NSWMIN
+    jae .x
+    mov ax, STN_NSWMIN
+.x:
+    ret
+
+; st_thput -> AX = the thing as a hold cell's (item, 1): an INSTANCE in the
+; first free ARMOURY entry when it has upgrades or rounds (rrship
+; thing_put), else bare. ES = STATE. Clobbers BX CX DX SI
+st_thput:
+    mov al, [st_thit]
+    mov dx, [st_thup]
+    or dx, [st_thrnd]
+    jz .b
+    call st_afree
+    mov cl, al
+    mov ah, RRARM_SIZE
+    mul ah
+    mov si, ax
+    mov bl, [st_thit]
+    call st_item                ; (the weapon: its part byte)
+    mov al, [si + 17]
+    mov si, ax
+    and si, 0FFh
+    push ax
+    mov al, cl
+    mov ah, RRARM_SIZE
+    mul ah
+    mov si, ax
+    pop ax
+    mov [es:RRST_RUN + RRRN_ARMOURY + si], al
+    mov ax, [st_thup]
+    mov [es:RRST_RUN + RRRN_ARMOURY + si + 1], ax
+    mov ax, [st_thrnd]
+    mov [es:RRST_RUN + RRRN_ARMOURY + si + RRARM_ROUNDS], ax
+    mov al, cl
+    add al, STN_NIARM
+.b:
+    mov ah, 1
+    ret
+
+; st_slclr - AL = a slot: emptied (rrship.slot_clear) - a mount's weapon,
+; upgrades, rack and reserve; a utility slot's utility. ES = STATE
+st_slclr:
+    xor ah, ah
+    mov bx, ax
+    cmp al, SL_ALT
+    ja .u
+    mov byte [es:SHIP + RRSH_PARTS + bx], RRW_EMPTY
+    mov byte [es:SHIP + RRSH_AMMO + bx], 0
+    shl bx, 1
+    xor ax, ax
+    mov [es:SHIP + RRSH_UPG + bx], ax
+    mov [es:SHIP + RRSH_RSV + bx], ax
+    ret
+.u:
+    mov byte [es:SHIP + RRSH_UTIL + bx - SL_UT1], 0FFh
+    ret
+
+; st_afrm - AL = an instance's entry: freed. ES = STATE. Clobbers AX BX
+st_afrm:
+    mov bl, RRARM_SIZE
+    mul bl
+    mov bx, ax
+    xor ax, ax
+    mov [es:RRST_RUN + RRRN_ARMOURY + bx], al
+    mov [es:RRST_RUN + RRRN_ARMOURY + bx + 1], ax
+    mov [es:RRST_RUN + RRRN_ARMOURY + bx + RRARM_ROUNDS], ax
+    ret
+
+; st_hempty -> CF=1 the hold has no usable empty cell
+st_hempty:
+    xor cx, cx
+.l:
+    mov al, cl
+    call st_inmask
+    jnc .n
+    mov al, cl
+    call st_cellat
+    jc .n                       ; (a breached cell)
+    or al, al
+    jz .y
+.n:
+    inc cx
+    cmp cx, 32
+    jb .l
+    stc
+    ret
+.y:
+    clc
     ret
 
 ; st_fslot -> AL = the slot under OUTFIT's (and PARTS') cursor
@@ -3749,9 +3943,10 @@ st_fsel:
     mov bx, si
     shl bx, 1
     mov bx, [st_fr + bx]
-    cmp bl, O_UP
-    je .s
-    cmp bl, O_FIT
+    push ax
+    mov al, bl
+    call st_opick
+    pop ax
     jne .n
 .s:
     or cl, cl
@@ -3803,7 +3998,81 @@ st_fentry:
     je .up
     cmp bl, O_FIT
     je .fit
+    cmp bl, O_SELL
+    je .sel
+    cmp bl, O_REMOVE
+    jne .w0
+    jmp .rem
+.w0:
     jmp .w
+.sel:                           ; SELL (19.18.11): the thing's price here,
+    mov si, st_s_nomkt          ; the bank after it (no market: the fact)
+    test byte [st_svc], RRSS_MARKET
+    jz .s1
+    jmp .tw
+.s1:
+    mov al, [st_fcode]
+    call st_thing
+    call st_thprice
+    mov [st_ffee], ax
+    mov si, st_s_sellf
+    call st_dcat
+    mov ax, [st_ffee]
+    call st_dnumw
+    mov si, st_s_cr2
+    call st_dcat
+    mov byte [st_eok], 1
+    mov byte [st_enw], 1
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_CREDITS]
+    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    add ax, [st_ffee]
+    adc dx, 0
+    cmp dx, STN_CRMAX >> 16
+    jb .s2
+    ja .s3
+    cmp ax, STN_CRMAX & 0FFFFh
+    jbe .s2
+.s3:
+    mov ax, STN_CRMAX & 0FFFFh
+    mov dx, STN_CRMAX >> 16
+.s2:
+    mov [st_enew], ax
+    mov [st_enew + 2], dx
+    jmp .w
+.rem:                           ; REMOVE: the fee, a usable empty cell, an
+    mov al, [st_fcode]          ; ARMOURY entry when it has upgrades or rounds
+    call st_thing
+    call st_thfee
+    mov [st_ffee], ax
+    call .pay
+    jnc .r1
+    mov si, st_s_need
+    call st_dcat
+    mov ax, [st_ffee]
+    call st_dnumw
+    mov si, st_s_cr2
+    jmp .tw
+.r1:
+    call st_hempty
+    mov si, st_s_hfull
+    jnc .r2
+    jmp .tw
+.r2:
+    mov ax, [st_thup]
+    or ax, [st_thrnd]
+    jz .r3
+    call st_afree
+    mov si, st_s_armfull
+    jnc .r3
+    jmp .tw
+.r3:
+    mov si, st_s_remf
+    call st_dcat
+    mov ax, [st_ffee]
+    call st_dnumw
+    mov si, st_s_cr2
+    jmp .tl
 .up:
     mov al, [st_fcode]          ; an UPGRADE: its grade, its price
     call st_slups
@@ -3853,12 +4122,15 @@ st_fentry:
     call st_item
     mov al, [si + 17]
     mov [st_fwid], al
-    mov ax, [st_iups]           ; (an instance's upgrades; 0 a bare one's)
+    mov ax, [st_iups]           ; (an instance's upgrades and ROUNDS; 0 a
+    mov dx, [st_irnd]           ; bare one's)
     cmp byte [st_fitem], STN_NIARM
     jae .f0
     xor ax, ax
+    xor dx, dx
 .f0:
     mov [st_fups], ax
+    mov [st_frnd], dx
     mov ax, [si + 18]           ; ITS VALUE: the bare item's, an instance's
     cmp byte [st_fitem], STN_NIARM ; with its upgrades whole
     jb .f1
@@ -3916,9 +4188,10 @@ st_fentry:
     jmp .tw
 .m3:
     mov al, [st_fcode]          ; the old one: its name, an entry if it
-    call st_slups               ; has upgrades
+    call st_thing               ; has upgrades or rounds (RR_ABI 88)
     jc .free
-    or dx, dx
+    mov ax, [st_thup]
+    or ax, [st_thrnd]
     jz .m4
     mov byte [st_t2], 1
 .m4:
@@ -4081,7 +4354,7 @@ st_afree:
 .l:
     cmp byte [es:si], 0
     je .x
-    add si, 3
+    add si, RRARM_SIZE
     inc ax
     cmp al, STN_NARMN
     jb .l
@@ -4101,6 +4374,24 @@ st_ftake:
     mov [es:RRST_RUN + RRRN_CREDITS], ax
     mov ax, [st_enew + 2]
     mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
+    cmp byte [st_frw], O_SELL   ; SELL, REMOVE (19.18.11): the bank is NEW;
+    jb .nsr                     ; REMOVE's thing into the hold; the slot
+    mov al, [st_fcode]          ; emptied
+    call st_thing
+    cmp byte [st_frw], O_SELL
+    je .sr
+    call st_thput
+    push ax
+    call st_hempty
+    pop ax
+    shl cx, 1
+    mov bx, cx
+    mov [es:RRST_RUN + RRRN_HOLD + bx], ax
+.sr:
+    mov al, [st_fcode]
+    call st_slclr
+    jmp .done
+.nsr:
     cmp byte [st_frw], O_UP
     jne .fit
     mov al, [st_fcode]          ; AN UPGRADE: a STOCK mount becomes its
@@ -4154,71 +4445,47 @@ st_ftake:
     cmp al, [st_frw + 1]
     ret
 .fit:
-    mov bl, [st_fitem]            ; A FIT: the new one's entry freed (its
-    cmp bl, STN_NIARM           ; upgrades read already: st_fups)
+    mov al, [st_fitem]          ; A FIT: the new one's entry freed (its
+    sub al, STN_NIARM           ; upgrades and rounds read already)
     jb .f0
-    sub bl, STN_NIARM
-    mov al, 3
-    mul bl
-    mov si, ax
-    mov byte [es:RRST_RUN + RRRN_ARMOURY + si], 0
-    mov word [es:RRST_RUN + RRRN_ARMOURY + si + 1], 0
+    call st_afrm
 .f0:
-    xor ax, ax                  ; AX = what goes into the cell
-    cmp byte [st_fcode], SL_ALT
-    ja .fu
-    mov al, [st_fcode]          ; a MOUNT's old one: bare, or with its
-    call st_slups               ; upgrades an instance
+    mov al, [st_fcode]          ; THE OLD ONE into the cell: an instance
+    call st_thing               ; with its upgrades or rounds, else bare
     mov ax, 0
-    jc .f2
-    mov bl, [st_mwid]
-    or dx, dx
-    jnz .f1
-    mov al, bl
-    add al, STN_NIW0
-    mov ah, 1
-    jmp short .f2
+    jc .f1
+    call st_thput
 .f1:
-    push bx
-    push dx
-    call st_afree
-    mov ah, 3
-    mov cl, al
-    mul ah
-    mov si, ax
-    pop dx
-    pop bx
-    mov [es:RRST_RUN + RRRN_ARMOURY + si], bl
-    mov [es:RRST_RUN + RRRN_ARMOURY + si + 1], dx
-    mov al, cl
-    add al, STN_NIARM
-    mov ah, 1
-.f2:
+    push ax
     mov bl, [st_fcode]
     xor bh, bh
     mov cl, [st_fwid]
+    cmp bl, SL_ALT
+    ja .fu
     mov [es:SHIP + RRSH_PARTS + bx], cl
-    mov byte [es:SHIP + RRSH_AMMO + bx], 0
     shl bx, 1
     mov dx, [st_fups]
     mov [es:SHIP + RRSH_UPG + bx], dx
-    mov word [es:SHIP + RRSH_RSV + bx], 0
-    jmp short .put
-.fu:
-    mov al, [st_fcode]          ; a UTILITY's old one: bare
-    sub al, SL_UT1
-    push ax
-    call st_ufit
+    mov al, [st_fcode]          ; ITS ROUNDS: the rack first (to the fit's),
+    call st_mfit                ; the rest its reserve
+    mov al, ah
     xor ah, ah
-    or al, al
-    jz .u1
-    add al, STN_NIU0
-    mov ah, 1
-.u1:
-    pop bx
+    mov dx, [st_frnd]
+    cmp dx, ax
+    jae .f2
+    mov ax, dx
+.f2:
+    sub dx, ax
+    mov bl, [st_fcode]
     xor bh, bh
-    mov cl, [st_fwid]
-    mov [es:SHIP + RRSH_UTIL + bx], cl
+    mov [es:SHIP + RRSH_AMMO + bx], al
+    shl bx, 1
+    mov [es:SHIP + RRSH_RSV + bx], dx
+    jmp short .f3
+.fu:
+    mov [es:SHIP + RRSH_UTIL + bx - SL_UT1], cl
+.f3:
+    pop ax
 .put:
     mov bl, [st_frw + 1]
     xor bh, bh
@@ -4330,11 +4597,36 @@ st_opline:
     jmp .x
 .h3:
     cmp bl, O_NONE
-    jne .r
+    jne .h4
     mov si, st_s_nofit
     call st_dcat
     call st_lput
     jmp .x
+.h4:
+    cmp bl, O_SELL              ; ' SELL' and the price (NONE: no market),
+    jb .r                       ; ' REMOVE' and the fee (19.18.11)
+    mov si, st_s_osell
+    je .h5
+    mov si, st_s_orem
+.h5:
+    call st_dsp
+    call st_dcat
+    call st_lput
+    call st_dclr
+    mov al, [st_fcode]
+    call st_thing
+    cmp byte [st_frw], O_SELL
+    jne .h6
+    mov si, st_s_none
+    test byte [st_svc], RRSS_MARKET
+    jnz .rr
+    call st_thprice
+    jmp short .h7
+.h6:
+    call st_thfee
+.h7:
+    call st_dnumw
+    jmp .rd
 .r:
     call st_dsp
     cmp bl, O_UP
@@ -5321,6 +5613,12 @@ st_mentry:
     call st_hfind
     mov si, st_s_hfull
     jc .t
+    call st_mrack               ; (its first rack: an ARMOURY entry, 88)
+    jz .r0
+    call st_afree
+    mov si, st_s_armfull
+    jc .t
+.r0:
     mov si, st_s_buy1
     call st_dcat
     mov bl, [st_fitem]
@@ -5353,6 +5651,23 @@ st_mentry:
     inc di
     or al, al
     jnz .c
+    ret
+
+; st_mrack - [st_fitem] a market's item: ZF=1 not a weapon with a rack;
+; else AX = its first rack's rounds (rrship.first_rack), [st_fwid] the
+; weapon. Clobbers BX SI
+st_mrack:
+    mov bl, [st_fitem]
+    call st_item
+    xor ax, ax
+    test byte [si + 15], STN_NITFW
+    jz .x
+    mov bl, [si + 17]
+    mov [st_fwid], bl
+    xor bh, bh
+    mov al, [stn_wrack + bx]
+    or ax, ax
+.x:
     ret
 
 ; st_mline - BUY's row [st_t3] (rrship.market_page): FOR SALE and CR, then
@@ -5417,7 +5732,27 @@ st_kmkt:
     mov al, [st_fitem]          ; BOUGHT: the bank, a unit into the hold
     call st_hfind
     mov es, [rr_ctx + RRC_STATE]
-    mov al, [st_fitem]
+    push bx
+    call st_mrack               ; A WEAPON WITH A RACK (19.18.11): its first
+    jnz .b1                     ; rack free, carried as an instance's
+    mov al, [st_fitem]          ; rounds
+    jmp short .b0
+.b1:
+    push ax
+    call st_afree
+    mov cl, al
+    mov ah, RRARM_SIZE
+    mul ah
+    mov si, ax
+    pop ax
+    mov [es:RRST_RUN + RRRN_ARMOURY + si + RRARM_ROUNDS], ax
+    mov al, [st_fwid]
+    mov [es:RRST_RUN + RRRN_ARMOURY + si], al
+    mov word [es:RRST_RUN + RRRN_ARMOURY + si + 1], 0
+    mov al, cl
+    add al, STN_NIARM
+.b0:
+    pop bx
     mov [es:RRST_RUN + RRRN_HOLD + bx], al
     inc byte [es:RRST_RUN + RRRN_HOLD + bx + 1]
     mov ax, [st_enew]
@@ -5839,11 +6174,7 @@ st_sell:
     sub al, STN_NIARM           ; (an UPGRADED INSTANCE: its entry freed)
     cmp al, STN_NARMN
     jae .p
-    mov bl, 3
-    mul bl
-    mov bx, ax
-    mov byte [es:RRST_RUN + RRRN_ARMOURY + bx], 0
-    mov word [es:RRST_RUN + RRRN_ARMOURY + bx + 1], 0
+    call st_afrm
 .p:
     call st_pstat
     mov al, [st_cur]
@@ -6405,6 +6736,12 @@ st_foot:
     cmp bl, O_UP
     je .f
     mov si, st_s_ffit
+    cmp bl, O_FIT
+    je .f
+    mov si, st_s_fsel2
+    cmp bl, O_SELL
+    je .f
+    mov si, st_s_ftake
 .f:
 st_foot1:                       ; (SI: the keys' line, centred)
     push si
@@ -9242,6 +9579,12 @@ st_s_nobuy: db 'NOTHING HERE TO BUY', 0
 st_s_fpick: db 'ENTER:PICK ESC:MENU', 0
 st_s_fbuy:  db 'ENTER:BUY ESC:BACK', 0
 st_s_ffit:  db 'ENTER:FIT ESC:BACK', 0
+st_s_fsel2: db 'ENTER:SELL ESC:BACK', 0
+st_s_ftake: db 'ENTER:TAKE ESC:BACK', 0
+st_s_osell: db 'SELL', 0
+st_s_orem:  db 'REMOVE', 0
+st_s_sellf: db 'SELL FOR ', 0
+st_s_remf:  db 'TO THE HOLD FOR ', 0
 st_s_dout:  db 'ENTER: FIT AND UPGRADE', 0
 st_s_nosale: db 'NOTHING FOR SALE', 0
 st_s_dmkt:  db 'ENTER: SEE THE MARKET', 0
@@ -9579,5 +9922,10 @@ st_jrem     equ st_jamt + 1     ; db ...left: the run's lanes bought here taken 
 st_fcu      equ st_jrem + 1     ; db REFUEL's page: the cursor's tank (0 JUMP, 1 SUB)
 st_fja      equ st_fcu + 1      ; db ...the jump fuel chosen, units
 st_fsa      equ st_fja + 1      ; db ...the subspace fuel chosen, units
-ST_BSS      equ st_fsa + 1 - rr_image_end
+st_irnd     equ st_fsa + 1      ; dw an instance's ROUNDS (st_item; RR_ABI 88)
+st_frnd     equ st_irnd + 2     ; dw a fit's: the rounds it brings (0 bare)
+st_thit     equ st_frnd + 2     ; db A SLOT'S THING (st_thing): its bare item,
+st_thup     equ st_thit + 1     ; dw   its upgrades,
+st_thrnd    equ st_thup + 2     ; dw   its rounds (a mount's rack and reserve)
+ST_BSS      equ st_thrnd + 2 - rr_image_end
     RR_MODULE_END ST_BSS
