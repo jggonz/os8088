@@ -553,8 +553,11 @@ nv_mover:
     mov byte [nv_pxor], 0
     jmp nv_gcoff
 
-; nv_mrow - AL = a POI: its line of the list (its name; '>' the choice, '+'
-; here; cell 9 its faction's letter, 21.5)
+; nv_mrow - AL = a POI: its line of the list (17.12.1: '+' here; a STATION
+; '-' before its name - it belongs to the planet above it; a gate's '>' is
+; its name's; THE CHOICE the whole row inverse, SINK on SPAP: legible on a
+; 1bpp adapter, and no '>' to read as a gate's; cell 12 the letter of the
+; faction holding the place, 21.5)
 nv_mrow:
     mov [nv_mrw], al
     call nv_gcoff
@@ -573,33 +576,36 @@ nv_mrow:
     jne .h
     mov al, '+'
 .h:
-    cmp bl, [nv_mcho]
-    jne .p
-    mov al, '>'
-.p:
     xor cx, cx
     call nv_gput
+    mov dx, 1
+    mov bl, [nv_mrw]
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    cmp byte [es:SYP + bx + 5], NVK_STATION
+    jne .p
+    mov al, '-'                 ; (a station: one cell in)
+    mov cx, dx
+    call nv_gput
+    inc dx
+.p:
     push ds
     pop es
     mov si, nv_nbuf
     mov cx, 12
-    mov dx, 1
     call nv_gstr
-    mov es, [rr_ctx + RRC_STATE]    ; (21.5) cell 9: the faction holding the
+    mov es, [rr_ctx + RRC_STATE]    ; (21.5) cell 12: the faction holding the
     mov bl, [nv_mrw]                ; place - POI byte 10, a station's owner,
     mov bh, 0                       ; anything else its AREA's - as a letter
     mov cl, 4                       ; (rrnav.map_row_fac)
     shl bx, cl
     mov bl, [es:SYP + bx + 10]
     and bx, 7
-    mov al, [nv_finit + bx]
-    mov cx, 9
+    mov al, [nv_finit + bx]         ; (past a station's '-' and its name,
+    mov cx, 12                      ; 2-9, and the run's cost, 10-11)
     call nv_gput
     mov byte [nv_link2], NVC_LAB
-    mov al, [nv_mrw]
-    cmp al, [nv_mcho]
-    jne .c
-    mov byte [nv_link2], NVC_VAL
 .c:
     mov es, [rr_ctx + RRC_STATE]    ; (F1, 17.12.1) A RUN'S: the place's
     test byte [es:NV + NVB_FLAGS], NVF_FUEL ; subspace COST in cells 10-11
@@ -639,6 +645,11 @@ nv_mrow:
     mov byte [nv_link2], NVC_HOT
 .e:
     mov al, [nv_mrw]
+    cmp al, [nv_mcho]           ; THE CHOICE: inverse, the row put once
+    jne .e1
+    mov byte [nv_link2], NVC_SINK
+    mov byte [nv_lpap], NVC_SPAP
+.e1:
     xor ah, ah
     mul byte [nv_mpt]
     add ax, [nv_ml0]

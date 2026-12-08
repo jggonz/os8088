@@ -1537,7 +1537,8 @@ def system_map(sy, adapter, at=None, sel=None):
             cv.line(x, y - 4 * k, x, y - 2 * k, col['w'])
             cv.line(x, y + 2 * k, x, y + 4 * k, col['w'])
         c = col['w'] if i in (sel, at) else col['a']
-        cv.text(lx, ly, ('>' if i == sel else '+' if i == at else ' ') + p['name'], c, tk)
+        cv.text(lx, ly, ('+' if i == at else ' ') + ('-' if kd == K_STATION else '')
+                + p['name'], c, tk)      # (the choice: the guest's inverse row, 17.12.1)
         ly += 7 * tk
     ly += 3 * tk
     if sel is not None and at is not None:

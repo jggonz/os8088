@@ -330,7 +330,7 @@ def ring(scr, seeds):
 
 
 def rows(scr, seeds):
-    """(21.5) the system map's list rows: cell 9 is rrnav.map_row_fac, the
+    """(21.5) the system map's list rows: cell 12 is rrnav.map_row_fac, the
     faction of the place, over every POI of every node -> (what differs,
     rows, letters seen)"""
     geo = (T.MOD << 4) + scr.ctx + K["RRC_GEOM"] + K["RRG_SW"]    # (the CGA screen:
@@ -353,12 +353,12 @@ def _rows(scr, seeds):
             for i in range(len(sy["pois"])):
                 scr.puts = []
                 scr.near("nv_mrow", ax=i)
-                got = [chr(c) for x, c in scr.puts if x == 9]
+                got = [chr(c) for x, c in scr.puts if x == 12]
                 want = N.map_row_fac(sy, i)
                 n += 1
                 seen.add(want)
                 if got != [want]:
-                    bad.append("seed %04X node %d POI %d: cell 9 %r, rrnav %r" % (seed, at, i, got, want))
+                    bad.append("seed %04X node %d POI %d: cell 12 %r, rrnav %r" % (seed, at, i, got, want))
                     return bad, n, seen
     return bad, n, seen
 
@@ -497,7 +497,7 @@ def main():
     rs = Map2(img, text, lst)       # (its own machine: the list's line buffers
     rs.call(K["RRV_INIT"])          # are the screen's, not this harness's)
     wb, wn, seen = rows(rs, seeds[:3])
-    check(not wb and len(seen - {" "}) >= 4, "the system map's list: cell 9 of every row is "
+    check(not wb and len(seen - {" "}) >= 4, "the system map's list: cell 12 of every row is "
           "rrnav.map_row_fac, the faction holding the place (%d rows, letters %s)"
           % (wn, "".join(sorted(seen))), "REGULUS-SPEC 21.5: " + "; ".join(wb[:1]))
     keep = N.map_row_fac            # RED ARM: a reference that names the

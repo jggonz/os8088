@@ -1231,6 +1231,73 @@ def cargo(s, rnd):
     return n
 
 
+def requirement(s, rnd):
+    """A TALK'S REQUIREMENT (REGULUS-SPEC 20.13): `has`, `take` and `give`
+    on the guest (st_tconds, st_tact) equal rrtalk's has / rrship.hold_take
+    / hold_put over random holds, credits, ships and breaches - met, unmet,
+    consumed, granted; the grey's words (st_tneed) are rrtalk.need_text's"""
+    from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_EFLAGS, UC_X86_REG_AX
+    import rrtalk as TK
+    hold = K["RRST_RUN"] + K["RRRN_HOLD"]
+    cr = K["RRST_RUN"] + K["RRRN_CREDITS"]
+    ship = K["RRST_RUN3"] + K["RRR3_SHIP"]
+    goods = [i for n, (i, g) in TK.RES.items() if g and i != TK.R_CR]
+    pool = goods + [RS.weapon_item(1), RS.I_ARMOURY, RS.I_EFFECTS]
+    n, met = 0, 0
+    for k in range(300):
+        cls = rnd.randrange(RS.CLASS_N)
+        mask = RS.CLASSES[cls]["mask"]
+        hdmg = rnd.choice((0, 0, rnd.getrandbits(32) & mask))
+        h = RS.hold_empty()
+        for c in range(RS.CELLS):
+            if mask >> c & 1 and rnd.random() < 0.5:
+                it = rnd.choice(pool)
+                h[c] = (it, rnd.randrange(1, (RS.ITEMS[it]["stack"] if it < RS.I_ARMOURY else 1) + 1))
+        credits = rnd.choice((0, 5, 299, 300, 70000, 9999999))
+        r = rnd.choice(goods + [TK.R_CR])
+        amt = rnd.randrange(1, 12) if r != TK.R_CR else rnd.choice((1, 300, 301, 65000))
+        s.poke(hold, RS.hold_bytes(h))
+        s.poke(cr, struct.pack("<I", credits))
+        s.poke(ship + K["RRS3_CLASS"], bytes([cls]))
+        s.poke(ship + K["RRS3_HDMG"], struct.pack("<I", hdmg))
+        ctx = TK.ctx_new(credits=credits, hold=list(h), mask=mask, hdmg=hdmg)
+        op = bytes([TK.OPS["has"][0], r]) + struct.pack("<H", amt)
+        s.mu.mem_write(0x500, op + bytes([0, 0]))
+        s.mu.reg_write(UC_X86_REG_SI, 0x500)
+        s.near("st_tconds")
+        fails = bool(s.mu.reg_read(UC_X86_REG_EFLAGS) & 1)
+        want = not TK.cond(ctx, "has", [r, amt])
+        eq(fails, want, "has %s %d on %r, %d CR: greyed %s" % (TK.RESNAME[r], amt, h, credits, want))
+        if fails:
+            eq(s.mu.reg_read(UC_X86_REG_AX) & 0xFF, 0xFF, "a requirement's reason is MADE (0FFh)")
+            s.mu.reg_write(UC_X86_REG_SI, 0x500)
+            s.near("st_tneed")
+            si = s.mu.reg_read(UC_X86_REG_SI)
+            got = bytes(s.mu.mem_read((MOD << 4) + si, 24)).split(b"\0")[0].decode()
+            eq(got, " (%s)" % TK.need_text(ctx, [r, amt]), "the grey's words")
+        else:                                       # met: TAKE spends them
+            met += 1
+            s.mu.mem_write(0x500, bytes([TK.OPS["take"][0]]) + op[1:] + b"\0")
+            s.mu.reg_write(UC_X86_REG_SI, 0x500)
+            s.near("st_tact")
+            TK.act(ctx, "take", [r, amt])
+            eq(RS.hold_of(s.state(hold, 2 * RS.CELLS)), TK._cells(ctx),
+               "take %s %d from %r: rrship.hold_take" % (TK.RESNAME[r], amt, h))
+            eq(struct.unpack("<I", s.state(cr, 4))[0], ctx["credits"], "take: the credits")
+        h2 = RS.hold_of(s.state(hold, 2 * RS.CELLS))     # GIVE: credits, the room
+        ctx = TK.ctx_new(credits=struct.unpack("<I", s.state(cr, 4))[0], hold=h2, mask=mask, hdmg=hdmg)
+        s.mu.mem_write(0x500, bytes([TK.OPS["give"][0]]) + op[1:] + b"\0")
+        s.mu.reg_write(UC_X86_REG_SI, 0x500)
+        s.near("st_tact")
+        TK.act(ctx, "give", [r, amt])
+        eq(RS.hold_of(s.state(hold, 2 * RS.CELLS)), TK._cells(ctx),
+           "give %s %d into %r (class %d, breached %x): rrship.hold_put" % (TK.RESNAME[r], amt, h2, cls, hdmg))
+        eq(struct.unpack("<I", s.state(cr, 4))[0], ctx["credits"], "give: the credits, to CR_MAX")
+        n += 1
+    check(min(met, n - met) >= 40, "the requirement met %d times of %d, unmet the rest" % (met, n))
+    return n
+
+
 def main():
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
     lst = Lst()
@@ -1252,6 +1319,8 @@ def main():
         if form == "lo":
             nrec = records(s, rnd)
             cargo(s, random.Random(0xCA60))
+            nreq = requirement(s, random.Random(0x20D3))
+            check(nreq == 300, "the requirement's cases")
         for c in cs:
             inventory(s, c, form)
             station(s, c, form, rnd=rnd)

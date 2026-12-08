@@ -965,6 +965,38 @@ and (last bullet) what has been run:
   takes them afresh before every bracket now - the kind of fault only
   kern_mega's protected mode shows. Not run: a protected-mode bracket,
   86Box's 286, a floppy.
+- **Phases 2 to 4a in BOTH kinds of bracket, run on Bochs (2026-12-08,
+  `RR_ABI` 102)**: `regulusmega`'s whole session - title, setup, a skirmish
+  (VP flipping, the portraits), F9, `SYSTEM` by keys, the jump, the miss and
+  the RETURN DOOR into the HOLD with STN in M4 and the link standing, NEW
+  RUN through the composer's return door docked at its STATION, a lane, the
+  run saved deferred to `REGULUS.SAV`, the window closed, no fault - in a
+  REAL-mode bracket (the row) and in a PROTECTED-mode one (a test build
+  whose door asks `FSXF_RATE` alone, `RRMEGA_PM=1`: `RRD_HSEG` two
+  selectors, `1084` and `125C`). Two defects came out of it - one by
+  reading the spine for the audit, one on the glass - both fixed in the
+  spine at no `.text` byte:
+  - **LOADING... on a Hercules's page 1** (`rr_ckon`, `rr_ckmsg`) was
+    `FSI_SEG` + 800h, a sum, which under a protected-mode bracket names
+    another descriptor: a `#GP` at best, 32KB cleared through somebody
+    else's at worst. It is asked of
+    `rr_segat` now (`RRSV_SEGAT`'s arithmetic: the one window, aimed at the
+    base VID's own page 1 holds; refused, the sum) and kept in `rr_ckp1`,
+    a word (+1 byte of bss). Not run: Bochs has no Hercules and 86Box's
+    mr286 brackets are real-mode, where the answer is the old sum.
+  - **A return door into an `RRMF_CKPT` mode** (the HOLD here; a panel, a
+    jump, a lane, a station alike) set the video with VID's CX = its
+    `RRMF_VSET`, 0, so no cockpit was drawn - and the `VSET` mode left to
+    after it sets no video mode (`RRMF_CKPT`'s rule), so the cockpit stayed
+    black until the next full mode set. On every kernel; kern_mega's row is
+    where it showed, its shot after `I` all black under the view. The door's
+    mode set gives VID `RRMF_VSET | RRMF_CKPT`, and `regulusmega` 9 counts
+    the lit pixels under the view (0 before, question Q130).
+  Not run: Hercules, CGA or EGA under kern_mega for these phases (86Box's
+  mr286 ran Phase 1 only), a 286 with 640KB alone, the speaker in a
+  real-mode bracket (silent by design). No `PKG_MEGA` arm is needed: the
+  shipped package is correct in both brackets and carries no kern_mega-only
+  code but the parts standard's `OSAPI_SEG` asks.
 
 ### 6.4 What a frame costs (measured once, at the integration)
 
@@ -12281,7 +12313,13 @@ screen black, then the system from above - the zones whose danger is not 0
 as dotted circles (a disc, a ring's two edges; a lane is left out), the
 POIs by kind (the sun a star, a planet a block, a nebula a ring, a local
 POI a hollow square), where you are a cross - beside a list of the POIs
-(`+` here, `>` the choice) and, for the choice, its range in thousands of
+(`+` here; the choice the whole row INVERSE, `NVC_SINK` on `NVC_SPAP`, the
+pair a chosen option already wears, so it reads on a 1bpp adapter too;
+a station `-` before its name - it belongs to the planet above it, and
+the record keeps it there: `rrgal.attempt` writes each planet followed by
+its station - while a gate's `>` is its NAME's, "the lane to"; the owner,
+2026-12-08: the choice's old `>` cursor read as a gate's. There are no
+MOON POIs: `MOON SYSTEM` is a planet's backdrop FORM, 17.1.1) and, for the choice, its range in thousands of
 km, the jump's time and the RISK of an interception on the way: the product
 of the misses at its decision points (`rrnav.risk_pct`), worked out by
 NAV's own `nv_stop`, `nv_jpos` and `nv_zone` on a copy of the block that is
@@ -12335,14 +12373,15 @@ paper. **A POI's own faction** (21.5: POI byte 10, its AREA's for a
 non-station) comes through as the entry's `FACTION` field with no code of
 its own.
 
-**The list's faction letter** (`GENVER` 6, 21.5): cell 9 of each list row -
-between the name (cells 1-8) and the run's subspace cost (10-11) - is the
+**The list's faction letter** (`GENVER` 6, 21.5): cell 12 of each list row -
+after a station's `-` (cell 1), the name (cells 2-9) and the run's
+subspace cost (10-11) - is the
 letter of the faction holding the place, POI byte 10 through
 `rrnav.FACTION_LETTERS` (` MGSFOK`: MERIDIAN, GORSE CO, SCALLYWAGS, THE
 FEDS, THE ORG, THE KLANG; NOBODY a space; `nv_finit`, `rrnav.map_row_fac`).
 One glyph in the row's own line mask, so the row is still one put - no
 primitive more, and a letter reads the same on a 1bpp adapter as on VGA.
-`t_regulus_galmap` holds cell 9 equal to `map_row_fac` over three
+`t_regulus_galmap` holds cell 12 equal to `map_row_fac` over three
 galaxies' systems (red arm: every row the primary's).
 
 **Drawn once a change** (15.8): on the map's open and on each Up/Down,
@@ -17100,7 +17139,20 @@ keys and two blanks (`rrtext.list_lines`); it is stored as any paragraph
 is - the lines joined by one blank, each form's length list the items'
 lengths (a list never rewraps, and every item fits the NARROW width or the
 build stops) - so the guest walk that draws a paragraph draws a list, the
-gaps inside a line kept, and **no guest byte knows lists exist**.
+gaps inside a line kept. **The keys' column in its own colour** (the
+owner, 2026-12-08: "yes to the color for control lists"): every non-blank
+character of an item's KEYS is stored with bit 7 set (the glyph set is
+20h-5Fh, so bit 7 is free in a topic's text, and the break - the one
+space after a line - is never marked), and `st_pline` puts such a cell
+with bit 7 cleared in `AT_LAB`, the title's and every panel label's role,
+where the rest of a body line is `AT_VAL`: light magenta on VGA/EGA, cyan
+on CGA's colour page, and on a 1bpp adapter the same white as the words -
+no inverse and no grey, the aligned column being the distinction there.
+One pass: the attribute is chosen with the character, so the row is
+written once by `st_tput` as before. `rrtext.unpack_topic` returns the
+text clean and each paragraph's marked cells (`keys`), and
+`rrship.page_rows(..., attrs=True)` the rows' label cells, the reference
+for the colour.
 **Measured sizes** (first draft): TUTOR 1,303 bytes (1,076 packed), STORY
 702 (577), SHIPS 2,872 (2,107), STATION 550 (495); each under
 `TOPIC_MAX` 8,704. On the disk: `REGULUS.O88` 164,460 -> 168,911 bytes
@@ -18812,7 +18864,7 @@ read); the ART's icons the same 704 bytes (the data group 20,592 ->
 20,619, the new art packing 27 bytes worse); `REGULUS.O88` 212 of 354
 clusters on a 360KB disk, unchanged.
 
-## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38)
+## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103)
 
 The owner, 2026-12-07: *"Stations and hailing/discussions: When approaching
 a station, they should hail you (for the first docking only, redocks can
@@ -18870,7 +18922,9 @@ The SOURCE is `rrtalk.py`'s docstring: `talk NAME`, `esc end|last`, `node
 NAME`, `who station|pilot|player|none`, `title`, `text`, `para`,
 `services`, and `choice LABEL [: OP ARGS; ...] -> NODE|END`. Tokens: `{NAME}`
 the speaker's name, `{0}` and `{1}` the opener's two VALUES (V0, V1: a
-demand, a price), and every key name `rrtext.keys()` knows.
+demand, a price), and every key name `rrtext.keys()` knows. A choice's
+REQUIREMENT is the op `need RES N` (20.13): `choice FEED THEM : need FOOD 3
+-> FED`.
 
 **A NODE ENTRY** (STORY topic, kind 1 `RRK_STORY_NODE`, id = the node's
 number, every talk's nodes numbered in file order; the head is every topic
@@ -18935,17 +18989,19 @@ the last node's text stood under the new paper - once, at a step.
 **The foot strip** (the cockpit's, 20 cells): `ENTER:ON  ESC:SKIP` for a
 talk whose Esc ends it, `ARROWS ENTER ESC` otherwise; a greyed choice's
 Enter puts its REASON there (`NOT ENOUGH CREDITS`, `NO CARGO ABOARD`,
-`NOT OFFERED HERE`, `NOT NOW` - `rrtalk.REASON`, by condition) until the
-next key.
+`NOT OFFERED HERE`, `NOT NOW` - `rrtalk.REASON`, by condition; a
+requirement's is MADE, `NEED 3 FOOD`, 20.13) until the next key. A choice
+greyed by a requirement also says why IN ITS ROW: `FEED THEM (NEED 3 FOOD)`.
 
 ### 20.5 The ops (normative: `rrtalk.OPS`, `cond`, `act`)
 
 Operands: `v` an amount (dw; 0FFFFh = V0, 0FFFEh = V1, written `$0`, `$1`),
-`f` a talk flag (0..15), `s` a service mask (`RRSS_*`), `b` a byte.
+`f` a talk flag (0..15), `s` a service mask (`RRSS_*`), `b` a byte, `r` a
+RESOURCE (a byte, written by name: 20.13).
 
 **An op's bytes** are its code (1) and its operands: `v` 2, `f`, `s`, `b`,
 `n`, `item`, `id`, `percent`, `node`, `thing`, `faction`, `delta` 1 each -
-so `ifcr $0` is 3 bytes, `ifcargo` 1, `set 3` 2, `takeitem 5 2` 3. A
+so `ifcr $0` is 3 bytes, `ifcargo` 1, `set 3` 2, `has FOOD 3` 4 (`r` 1, `v` 2). A
 choice's op list ends with db 0. The CONDITIONS are 01h-1Fh and the
 ACTIONS 20h-; the guest tells them apart by that one compare.
 
@@ -18955,7 +19011,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `ifcargo` | 02h | - | the hold holds TRADE GOODS (items 1-8: scrap to crates; a weapon, a utility, a part or an instance is not cargo - `rrship.hold_goods`) | built |
 | `ifflag` / `ifnot` | 03h / 04h | f | a talk flag set / clear | built |
 | `ifsvc` | 05h | s | the speaking station offers every bit | built |
-| `ifitem` | 06h | item, n | the hold holds n of item | RESERVED |
+| `has` | 06h | r, v | the run holds v of RESOURCE r (20.13; the code reserved as `ifitem`) | built (`RR_ABI` 103) |
 | `ifroom` | 07h | n | n cells free (`HOLD FULL`) | RESERVED |
 | `iffuel` | 08h | n | n lanes of jump fuel | RESERVED (the fuel wave) |
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
@@ -18966,7 +19022,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `dock` | 26h | - | GREET, then the STATION screen: ENDS | built |
 | `fight` | 27h | - | the speaker ENGAGES (`EVT_TALK` 1): ENDS | built |
 | `leave` | 28h | - | the speaker jumps away (`EVT_TALK` 2): ENDS | built |
-| `takeitem` / `giveitem` | 29h / 2Ah | item, n | the hold (`ifroom` before a give) | RESERVED |
+| `take` / `give` | 29h / 2Ah | r, v | v of RESOURCE r spent / granted (20.13; the codes reserved as `takeitem` / `giveitem`) | built (`RR_ABI` 103) |
 | `takefuel` / `givefuel` | 2Bh / 2Ch | n | jump fuel - the distress ship's sale | RESERVED (F2) |
 | `setplace` | 2Dh | - | this station's flag | RESERVED |
 | `note` | 2Eh | id | a note line by id | RESERVED |
@@ -19135,11 +19191,13 @@ engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
    an `EVT_TALK` value (20.9).
 6. **What the reserved ops are FOR** (their codes are taken now so that no
    talk written today has to be recompiled when they land):
-   - **traders and the stranded ship** (REGULUS-PLAN row 22): `ifitem`,
-     `ifroom`, `takeitem`, `giveitem` (an item through `rrship`'s hold and
-     armoury accessors - a weapon is an INSTANCE with its rounds, 19.18.11,
-     never a bare cell write), `iffuel`, `takefuel`, `givefuel` (the
-     distress ship that buys fuel and does not move until it has);
+   - **traders and the stranded ship** (REGULUS-PLAN row 22): `ifroom`,
+     and the RESOURCES of 20.13 (`need`, `has`, `take`, `give` - built for
+     trade goods and credits; a weapon is an INSTANCE with its rounds,
+     19.18.11, never a resource), `iffuel`, `takefuel`, `givefuel` (the
+     distress ship that buys fuel and does not move until it has: jump fuel
+     is also the reserved RESOURCE `JFUEL`, 20.13 - the fuel wave takes
+     whichever form it likes and retires the other);
    - **missions**: `mission`, `mstep`, `note`, `spawn` (a pod to collect),
      `ifplace`, `setplace` (a station's own once-only bit, `RRFS_SPARE`);
    - **factions** (Phase 4b): `rep` (a standing moved by a delta);
@@ -19223,7 +19281,114 @@ adapters - the demand by tier, the greyed choices equal to `rrtalk.page`,
 PAY's credits less V0 and the raider gone (`leave`), NO DEAL's engage and
 one fight counted.
 
-## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3)
+### 20.13 A choice's REQUIREMENT: N of a RESOURCE (`RR_ABI` 103)
+
+The owner, 2026-12-08, on the Klang's parley: *"This is duel, or give them
+food from your cargo bay? That is a cute idea, and being able to
+generically require an encounter/discussion to require a specific resource
+is useful in general, so build it generic."* So a choice may NEED N of a
+RESOURCE: greyed with the fact until the run holds them, spending them when
+taken. Its first user is THE KLANG's FEED THEM (21.3).
+
+**The source** (normative `rrtalk.parse_ops`): among a choice's ops,
+`need RES N` is `has RES N` with its conditions and `take RES N` the first
+of its actions (needs, like conditions, are written before any action):
+
+    choice FEED THEM : need FOOD 3 -> FED
+
+`has`, `take` and `give RES N` may be written bare too: `give` is the
+opposite, an outcome that GRANTS (a mission's pay, a trader's goods).
+`--check` refuses a `take` with no `has` of the same resource and amount
+(write `need`), an unknown resource, an amount out of range, a reserved
+resource in a shipped talk, and a label whose grey (below) passes 23 cells.
+
+**THE RESOURCE** is one byte - the id space (`rrtalk.RES`):
+
+| id | resource | name in a talk | the guest |
+|---|---|---|---|
+| 1 .. 239 | an ITEM by its `rrship.ITEMS` id (stable; later phases append) | its item name: `SCRAP`, `ORE`, `FOOD`, `MEDICINE`, `MACHINES`, `LUXURIES`, `ROCK` | built: TRADE GOODS only - EFFECTS and CRATE (the background's, a mission's) are never spent in a talk, and a weapon, utility or part is a thing, not a quantity; a later wave widens the list when a talk needs it |
+| 240 .. 247 | (the ARMOURY's instances, 19.18.11: never a resource) | - | - |
+| 248 .. 253 | the run's own quantities, free | - | - |
+| 254 `R_JFUEL` | jump fuel, lanes | `JFUEL` | RESERVED (the fuel wave: `--check` refuses it shipped; the reference plays it) |
+| 255 `R_CR` | the run's credits (`RRRN_CREDITS`) | `CR` | built |
+
+An item amount is a whole number 1 .. 999 (a hold holds 320 units at
+most); a CR amount 1 .. 65,533 or `$0` / `$1` (V0, V1).
+
+**The bytes**: the three are 20.5's reserved codes, renamed and given their
+operands - `has` 06h (was `ifitem`), `take` 29h (`takeitem`), `give` 2Ah
+(`giveitem`) - each `db op, db r, dw v`: 4 bytes. So `need FOOD 3` is 8
+bytes of a choice.
+
+**The semantics** (normative `rrtalk.have`, `cond`, `act`; `rrship.hold_units`,
+`hold_take`, `hold_put`):
+
+- `has r v`: CR - the credits >= v; an item - its units in EVERY cell of
+  the hold >= v (an instance, 240 + n, is never the item);
+- `take r v`: CR - the credits less v (it passed `has`); an item - v units
+  out of the hold, the LAST cell first (`hold_put` tops up in index order,
+  so the part stack is the last: full stacks stay full), a cell taken to
+  0 EMPTY;
+- `give r v`: CR - to `CR_MAX`; an item - into the hold as `hold_put` puts
+  it (the class's cells, a breached one not, a stack topped up first), the
+  units that do not fit LOST - write an `ifroom` first (still reserved)
+  when that matters.
+
+An item's take or give changes the hold's mass, so STN raises
+`RRSL_PSTAT` (FLT's `EVT_PSTAT`, as `takecargo` does); credits and the hold
+are RUN-block edits like a purchase (20.9): no event, saved with the run.
+
+**THE GREY** (normative `rrtalk.greyed`, `page`): a choice whose first
+failing condition is a `has` is greyed with a MADE reason, `NEED n RES` (n
+expanded, RES the name above), and says so in its ROW - `FEED THEM (NEED 3
+FOOD)` - and in the foot strip when Enter is pressed on it, as 20.4's
+reasons are. It is not hidden and not selectable: Enter on it does nothing
+but say why. `ifcr` keeps its fixed `NOT ENOUGH CREDITS` (the PAY labels
+already state the price), and every grey keeps the adapter's look (A_GREY:
+the checker on 1bpp, 39.4). Looked at (`regulus-feast`'s screens): an
+unselected greyed row reads on Hercules and CGA; the CHOSEN greyed row - a
+checkered glyph on the inverse bar - is hard to read on both, as every
+greyed choice's has been since 20.4; the foot strip's `NEED 3 FOOD` is
+plain. A legible chosen-grey is STN's text path's question, not this
+section's (open).
+
+**The guest** (`apps/regulus/rrtalk.inc`, STN): `st_tcond`'s `has` (and
+`ifcr`, now `has CR` by the same code), `st_thave` (a resource's amount,
+DX:AX), `st_tact`'s `take`/`give` (CR through `takecr`/`givecr`'s bodies:
+the codes sit one fixed distance apart, asserted), `st_tgood` (a trade
+good's take and give: the class's mask for `st_hfind`, which a talk in
+flight never set), `st_tneed` (the grey's words into `st_fwb`: no form is
+open in a talk), and `st_tch1`/`st_ttake` putting them in the row and the
+foot. `rrtk_why` reads 0FFh (`RRTK_WMADE`) for `has`: a reason made, not
+listed.
+
+**FOOD, today** - no resource was added: FOOD is item 3 of the hold since
+19.4 (`FOD`, 1 t, stacks of 10, 25 CR). A run gets it from the DRIFTER
+background's start (4 FOOD), a MARKET that stocks it (`STN_GOODS`, at the
+station's goods odds), and a wreck's salvage (`KILL_ITEMS`: 2 of its 8
+draws, 1 to 4 units). FEED THEM asks 3.
+
+**Checks**: `rrtalk --selfcheck` (the feast met, unmet and consumed, the
+greyed row, `give` to `CR_MAX` and the room, seven red arms on the source
+and the check); `t_regulus_talk` (PARKLA played on holds with and without
+FOOD; a red arm dropping the requirement); `t_regulus_stn` (`has`, `take`,
+`give` and the grey's words on the assembled STN equal to the reference
+over 300 random holds, credits, classes and breaches, both met and unmet);
+the row `regulus-feast` (`tests/regulusfeast.py`, MartyPC, CGA, Hercules,
+VGA: the feast met and eaten, unmet and refused with its reason, the rows
+equal to `rrtalk.page`).
+
+**Bytes** (spans, this tree): STN's talk engine 2,167 -> 2,514 bytes
+(+347: `st_tch1` +39, `st_ttake` +14, `st_tconds` +4, `st_tcond` +8,
+`st_tact` +25, `st_tgood` 121 - of which the item GIVE 64 and its
+dispatch 8 -, `st_thave` 50, `st_tneed` 86); the reasons' strings -14
+(`YOU HAVE NONE`, `ifitem`'s, retired); STN's image 37,124 -> 37,457
+(+333); `REGULUS.O88` 251,143 bytes packed. THE KLANG's PARLEY talk 572 -> 550 bytes (a node fewer). No text
+limit moved: `FEED THEM (NEED 3 FOOD)` is the 23 cells a label has.
+Nothing here is kernel-dependent: a package module and host tools, the
+same on kern_mega.
+
+## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3, `RR_ABI` 104)
 
 The design is `docs/plans/REGULUS-FACTIONS-PLAN.md` (waves F0-F6), approved
 by the owner on 2026-12-08: *"The factions sound great; good style! Klang
@@ -19348,12 +19513,18 @@ never asks for credits. Which interceptions parley at all is
 fighter and raider rows** (1..6, rows 0 and 2; about half of them, the
 seed's bit 7: 20.8), each to its own `PAR<f>`. Every parley's choices are
 ops the guest has (`ifcr`, `takecr`, `ifcargo`, `takecargo`, `leave`,
-`fight`), so nothing new was needed to reach them. NAV's `nv_icpt` tests a
+`fight`; since `RR_ABI` 103 THE KLANG's feast is a requirement, 20.13), so
+nothing new was needed to reach them. NAV's `nv_icpt` tests a
 (since `RR_SIMVER` 44 the resolved, 19.9.4) RUN of factions sharing their rows (`NV_PARFAC0`..`NV_PARFAC1`,
 `NV_PARROWS`; `rrnav.py emit` asserts the table has that shape) rather than
-one. THE KLANG's parley is feast-or-duel in WORDS (its choices are the ops
-that exist: `fight`, `leave`); a feast that heals or a duel with stakes
-needs ops that do not exist yet.
+one. THE KLANG's parley is feast-or-duel (the owner, 2026-12-08: *"This is
+duel, or give them food from your cargo bay? ... build it generic"*):
+ACCEPT THE DUEL (`fight`), FEED THEM (`need FOOD 3`, then `leave` - greyed
+`FEED THEM (NEED 3 FOOD)` with fewer than three FOOD aboard), OFFER CREDITS
+(an insult, then `fight`). Until `RR_ABI` 103 the feast took the whole
+hold's trade goods (`ifcargo; takecargo`). The duel is the ordinary
+engage; a duel with stakes, or a feast that heals, needs ops that do not
+exist yet.
 
 The tables (`RRTK_FTABLES`, generated into `rrtopic.inc`, instantiated in
 SCR): `rrtk_fstn` and `rrtk_fpar` a byte a faction, `rrtk_pfac` a byte a
@@ -19733,9 +19904,9 @@ at 337, to row 345 of 348.
 **What a scan never tells**: which station offers what (the dock does),
 standing (21.5), or the system's own draw of anything above.
 
-### 21.12 As built: bytes, versions and checks (`GENVER` 6, `GALVER` 3, `RR_ABI` 103)
+### 21.12 As built: bytes, versions and checks (`GENVER` 6, `GALVER` 3, `RR_ABI` 104)
 
-Against the tree it was merged onto (`RR_ABI` 102): **NAV 23,127 ->
+Against the tree it was merged onto (`RR_ABI` 103): **NAV 23,127 ->
 23,769 bytes** (+642: the node roll in `g_fin`, the areas' zones and
 tables, `rg_zfac` 61, the nebula's and the rock field's passes, the
 system's fuel odds in `fu_stock`; slot M2 23 -> 24KB, idle 308 -> 690
@@ -19752,7 +19923,7 @@ cells against `nv_gtb`'s 63 and Hercules' 64.
 
 **Versions**: `GENVER` 5 -> 6 (every generated system moved), `GALVER` 2
 -> 3 (every galaxy's nodes moved; the save's fence refuses a run saved
-under 2), `RR_ABI` 102 -> 103 (`RRST_SYS` byte 15 and POI byte 10 change
+under 2), `RR_ABI` 103 -> 104 (`RRST_SYS` byte 15 and POI byte 10 change
 meaning across modules - STN reads byte 15). `RR_SIMVER` stays 44: the
 tick is unchanged; the three recordings of generated systems
 (`fuel-0003-s1`, `gen-1234-s11`, `lane-2a17-s1`) were remade with

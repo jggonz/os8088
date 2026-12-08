@@ -1393,6 +1393,27 @@ def hold_goods(h):
     return any(n and is_goods(i) for i, n in h)
 
 
+def hold_units(h, it):
+    """(REGULUS-SPEC 20.13, a talk's `has`) units of the BARE item `it` in
+    the hold, every cell counted (an instance, 240 + n, is never `it`)"""
+    return sum(n for i, n in h if i == it)
+
+
+def hold_take(h, it, n):
+    """(REGULUS-SPEC 20.13, a talk's `take`) n units of item `it` out of the
+    hold, the LAST cell first (hold_put tops up in index order, so the part
+    stack is the last one: the full stacks stay full); a cell taken to 0 is
+    EMPTY. Short of n, every unit there is taken. -> the hold. The guest's
+    st_tact"""
+    h = list(h)
+    for c in range(len(h) - 1, -1, -1):
+        if n and h[c][0] == it and h[c][1]:
+            k = min(n, h[c][1])
+            h[c] = (it, h[c][1] - k) if h[c][1] > k else (0, 0)
+            n -= k
+    return h
+
+
 def hold_mass(h, arm=None):
     return sum(n * item(i, arm)['mass'] for i, n in h if i)
 
@@ -1945,12 +1966,13 @@ INTRO_KEYS = {1: 'help', 2: 'talk'}     # the RUN block's run_intro: what a
                                         # station's arrival opens first
 
 
-def page_rows(kind, n, bg=0, form='lo'):
+def page_rows(kind, n, bg=0, form='lo', attrs=False):
     """-> (rows, nn, box): the page's text rows as the card shows them (each
     a string, trailing blanks dropped: STN's st_plen is its length), the
     group's pages, and the box (None, or (side, portrait?) - side 0 the
     left, the player's; a portrait when the entry's pic is a face, else the
-    framed placeholder at the right)"""
+    framed placeholder at the right). attrs: a fourth, each row's cells in
+    the LABEL role (the title's, a controls list's keys: 19.13.1)"""
     import rrtext as T
     if kind == 'talk':                  # THE BACKSTORY on the CONVERSATION
         import rrtalk                   # engine (REGULUS-SPEC 20): step n is
@@ -1979,25 +2001,34 @@ def page_rows(kind, n, bg=0, form='lo'):
     cells = VIEW_TEXT[form]['title']
     rows = [''] * PAGE_ROWS[form]
     box = None
+    labs = [set() for _ in rows]
     if e is None:
-        return rows, len(ids), box
+        return (rows, len(ids), box, labs) if attrs else (rows, len(ids), box)
     top = PAGE_TOP[form] if kind == 'help' else 0
     rows[top] = (' ' + e['title'])[:cells]
+    labs[top] = set(range(1, len(rows[top])))
     body = top + 2
     if kind == 'talk':
         box = (e['picid'] & 1, True) if e['pic'] == T.PIC_FACE else (1, False)
         body = 2 + PAGE_BOX[form][1] + 1
-    lines = []
+    lines, lk = [], []
     for k, p in enumerate(e['paras']):
         if k:
             lines.append('')
-        lines += [(' ' * ind + ln) if ln else '' for ln in p[2 if wide else 1]]
+            lk.append(set())
+        at = 0                              # (the paragraph's cells: a KEY
+        for ln in p[2 if wide else 1]:      # cell's place, at the indent)
+            lines.append((' ' * ind + ln) if ln else '')
+            lk.append({c - at + ind for c in e['keys'][k] if at <= c < at + len(ln)})
+            at += len(ln) + 1
     if e['opts']:
         lines += ['', (' ' * ind + '> ' + e['opts'][0][0])[:cells - 1]]
+        lk += [set(), set()]
     for k, ln in enumerate(lines):
         if body + k < len(rows):
             rows[body + k] = ln
-    return rows, len(ids), box
+            labs[body + k] = lk[k]
+    return (rows, len(ids), box, labs) if attrs else (rows, len(ids), box)
 
 
 KIND_WORD = {S.WK_NONE: '', S.WK_BEAM: 'BEAM', S.WK_BOLT: 'BOLT', S.WK_MSL: 'MSL'}  # by ENGINE
