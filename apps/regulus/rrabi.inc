@@ -319,7 +319,7 @@ RRM_VIDC        equ 17          ; slot V   VID's CGA build (rrvid.asm -DVIDB_CGA
 RRM_SCR         equ 18          ; slot M3  NAV's SCREENS: the panel's two forms,
                                 ;          the hails, the map and the dock
                                 ;          screen (REGULUS-SPEC 17.21)
-RRM_CK          equ 0FEh        ; (no module: the cockpit composer's home, a
+RRM_CK          equ 0xFE        ; (no module: the cockpit composer's home, a
                                 ;  name for RRMB_EVICT alone - RR_ABI 87)
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
