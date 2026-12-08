@@ -12814,12 +12814,16 @@ at the same tick.
 **STRANDED** (the owner: "jump fuel game over when none available"): at a
 lane's ARRIVAL (`nv_strand`, after the record is in place) NAV tests, purely
 - the tanks counting, the jump tank short of a lane, and **no station of the
-system arrived in stocks jump fuel** (`rrship.sys_stocks`: each station's
-`station_jstock` - `rrgal.mix(seed, poi)`, four of the station record's
+system arrived in still HAS jump fuel** (`rrship.sys_stocks`: each station's
+STOCK, `station_jamt` - `rrgal.mix(seed, poi)`, four of the station record's
 draws skipped and the fifth under its tier's `jstock` odds, or a
-REFINERY; never a pirate's - and the home node's first station always;
-the guest's `fu_sys` / `fu_stock`, `apps/regulus/rrfuel.inc`, SOURCE shared
-by NAV and SCR). Credits do not enter it (a stocking station sells to a
+REFINERY; never a pirate's; the home node's first station `jhome` lanes -
+past the lanes the run has BOUGHT there; the guest's `fu_sys` / `fu_stock`,
+`apps/regulus/rrfuel.inc`, SOURCE shared by NAV and SCR). *`RR_SIMVER` 37
+(19.18.10): the lanes bought are read off the RECORD - each station POI's
+byte 15, which NAV STAMPS from the run's station records at the arrival
+(`fu_stamp`, `rrship.record_sold`) before the test - so F9's `EVT_SYSREC`
+carries them and a replay strands exactly where the guest did.* Credits do not enter it (a stocking station sells to a
 player who can sell cargo there). Stranded, NAV sets `NVF_STRAND`; SHL's
 next SYSTEM frame (`sh_runtk`) ends the run: RESULT with `sh_rend` 3, the
 head `STRANDED`, the first summary line `NO JUMP FUEL AT <node>  JUMPS n`
@@ -12837,7 +12841,10 @@ LAST LANE YOUR TANK HOLDS.` when the lane leaves less than a lane, or
 `YOU HAVE NOT THE JUMP FUEL: THE RING WILL NOT TAKE YOU.` (`gate_fuel_text`,
 `nv_dfuel`). A STATION's scan (18.9) has a `FUEL` field, `JUMP + SUB` or
 `SUB ONLY` (substitution 15, word list 6: `rrgal.FUEL_WORDS`; SCR's
-`nv_xfuel`). The cockpit's pips say `!` with one lane or none (13.3.2).
+`nv_xfuel`) - since `RR_ABI` 83 `JUMP + SUB` only while the station still
+HAS jump fuel (its stock past what the run bought there, 19.18.10), so a
+station sold out reads `SUB ONLY`. The gate's page reads the tank alone and
+is unchanged: the far system's stock is F2's map line. The cockpit's pips say `!` with one lane or none (13.3.2).
 
 **Not built (F2's, after shops)**: a known destination's stock on the map
 (`NO JUMP FUEL THERE` - a system's stock is known once visited or scanned),
@@ -15734,9 +15741,9 @@ breached sections in index order (19.5, at the station's units); **REARM**
 reserve, then the flares to the class's count - a rack's full is its
 fit's (a stock fit's own rack, plan 10.3), a reserve's is `reserve()` of
 it (`racks` plus the MAGAZINE grades), a mount on energy or empty buys
-nothing, a round costs its weapon's `rnd`; **REFUEL** (`refuel_list`) the
-JUMP tank where the station stocks it, then the SUBSPACE tank, to the
-class's `JTANK` and `STANK`. They write the SHIP RECORD (`RRSH_AMMO`,
+nothing, a round costs its weapon's `rnd`; **REFUEL** - since `RR_ABI` 83
+a PAGE of its own (19.18.10): how much of each fuel, chosen, the jump fuel
+up to the station's STOCK left - to the class's `JTANK` and `STANK`. They write the SHIP RECORD (`RRSH_AMMO`,
 `RRSH_RSV`, `RRSH_FLARES`, `RRSH_JFUEL`, `RRSH_SFUEL`) and the credits, and
 set the link's **`RRSL_REFIT`** (byte 22). (F1, `RR_ABI` 77) The record's
 tanks are the flight's: `st_dock` copies NAV's block's tanks into it at the
@@ -15972,7 +15979,91 @@ ends of the key, before LEAVE. Bytes: STN +319 (st_hud 230 and its lamp
 table 16; slot M4 crosses to 35KB), VIDH +128, VP +115, VIDC +40, the
 spine +2, VID's bss +1.
 
-## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 85, `RR_SIMVER` 37)
+#### 19.18.10 REFUEL's page, jump fuel's STOCK and the stations' run records (`RR_ABI` 83, `RR_SIMVER` 37)
+
+The owner (2026-12-07): *"Refuel: We'll need the ability to select how
+much of each fuel; that can be a sub screen of Refuel. Also, stock -
+stations will need to sell out of jump fuel, and spawn with limited stock
+amounts (per station, not per system). We can store that as cheaply as
+possible."* `rrship.py` is normative (`station_jamt`, `refuel_lim`,
+`refuel_fill`, `refuel_key`, `refuel_entry`, `refuel_take`, `refuel_page`,
+`stnrec_get` / `stnrec_put`, `record_sold`, `sys_stocks`).
+
+**The stock.** A station that stocks jump fuel (19.18.1's fifth draw) holds
+`FUEL['jamt'][tier]` + 0..3 LANES - the same draw's LCG state, bits 6-7: no
+new draw, no `GENVER` - a REFINERY `jref` (6) more, the home's first
+station `jhome` (15), at most `jmax` (15, a nibble):
+
+| tier | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| an ordinary station, lanes | 5-8 | 5-8 | 4-7 | 4-7 | 3-6 | 3-6 | 2-5 | 2-5 |
+| a refinery, lanes | 11-14 | 11-14 | 10-13 | 10-13 | 9-12 | 9-12 | 8-11 | 8-11 |
+
+A WREN's tank is 3 lanes and an ATLAS's 8, so an ordinary station fills a
+WREN once or twice and an ATLAS about once; the home's first station
+(15) and the refineries are where to fill up. Subspace fuel stays
+UNLIMITED (the plan has no subspace stock; F2's TANKER is its scarcity).
+
+**The stations' run records** (`run_stns`, `RRRN_STNS`: 24 bytes at 204 of
+the RUN block, the reserved `run_hooks`' first bytes - no layout moved, no
+save version): what the run remembers of a station it has dealt with,
+`RRSTR_N` = 12 records of two bytes, filled from the first:
+
+| byte | bits |
+|---|---|
+| 0 | `RRFS_LIVE` 80h (in use; 0 a free record), `RRFS_GREET` 40h (the station has HAILED the player: the first docking's greeting, the conversation's bit), `RRFS_SPARE` 20h (free), the node 0..31 (`RRFS_NODE` 1Fh) |
+| 1 | the POI << 4, the jump-fuel LANES SOLD (0..15; a part lane bought takes a whole lane) |
+
+Full, a new station's record drops the OLDEST (the first, the rest moved
+up): that station has its stock back, and would hail again - twelve
+stations is a long run's worth of dealing. The accessors are
+`rrship.stnrec_get` / `stnrec_put` (and `fsold_get`, `fsold_add`,
+`greeted`, `greet`) and the guest's shared `apps/regulus/rrstnrec.inc`
+(`sr_find`, `sr_make`; ES = STATE), %included by NAV, SCR and STN.
+
+**REFUEL's page** (STN, `PG_FUEL`, `FOC_FUEL`): Enter on a live REFUEL puts
+it on the right (the market's mechanism): `FUEL` / `CR`; ` JUMP held/tank`
+and `+n` chosen; `  5CR STOCK 60` (the unit, the stock LEFT in units), or
+`SOLD OUT`, or `NO JUMP FUEL HERE`; ` SUB held/tank` and `+n`; its unit;
+` TOTAL n`. It opens FILLED (`refuel_fill`: as much jump fuel as the bank
+buys, then subspace - REFUEL ALL's order, so Enter at once is the old
+purchase); Up / Down the tank (`>` and its name inverted), Left / Right its
+amount a step (a lane; 5 units of subspace), within 0..its maximum (the
+tank's room; for jump fuel also the stock left); F both filled again.
+The detail line is the cursor's tank's FACT (`NO JUMP FUEL HERE`, `TANK
+FULL`, `SOLD OUT`), else `NOTHING CHOSEN`, `NEED nCR` or `BUY FOR nCR`; NEW
+the bank after. Enter buys both amounts when the bank pays the total
+(`refuel_take`): the record's tanks, the bank, the station's lanes sold
+(`sr_make`), `RRSL_REFIT`, the cockpit's cells (19.18.9), and the page
+refilled. Esc back to the menu. The menu's REFUEL entry greys `NO FUEL
+HERE`, `TANKS FULL`, `NO JUMP FUEL HERE` / `SOLD OUT` (the jump tank short
+and nothing to choose), `NO CREDITS`; live, `ENTER: CHOOSE THE FUEL`.
+
+**STRANDED** reads the stock (18.20.1, `RR_SIMVER` 37): at a lane's
+arrival NAV stamps each station POI's byte 15 with the lanes the run has
+bought there (`fu_stamp`), then `fu_sys` asks whether any station's stock
+is past it. The STATION's scan reads `SUB ONLY` for a station sold out
+(SCR's `nv_xfuel`, from the run's records directly).
+
+**Measured** (MartyPC, `regulus-dock`, a WREN at the home's first station,
+`st_key`'s entry to its return): the page's open **205 / 398 / 185 ms**
+(CGA / Hercules / VGA), a step (Left) **58 / 110 / 58 ms**, a purchase
+**101 / 172 / 99 ms** (the cockpit's cells and the panel with it).
+
+**The economy** (`rrgal.economy_table`, 300 galaxies, the starter 500 CR,
+the bot flying toward REGULUS): with the stock limited the rows move by at
+most a few runs - WREN 111 / 143 / 46 (REGULUS / stranded / sub-stuck),
+KITE 81 / 132 / 83, CORSAIR 152 / 81 / 65 as before; PILGRIM 254 -> 257
+reaching REGULUS, ATLAS 284 -> 288. The bot never comes back to a station
+and its 500 CR buys less than one ordinary station's stock, so on this
+policy the bank decides before the stock does; the stock bites a run that
+earns and lingers.
+
+**Bytes**: STN +1,227 (the page, the stock, the records; slot M4 to
+36KB), NAV +198 (the stamp, the stock, the records' reader, the 8-byte
+`nv_jamt`), SCR +209 (the same shared source, the FUEL line's read).
+
+## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 85, `RR_SIMVER` 38)
 
 The owner, 2026-12-07: *"Stations and hailing/discussions: When approaching
 a station, they should hail you (for the first docking only, redocks can
@@ -16185,11 +16276,25 @@ and asks mode STATION: the station screen opens (and the arrival's pages
 when owed, 19.13.1) with no flight frame between. JUST PASSING ends the
 talk: back to the flight, not greeted, so the next approach hails again.
 
+**Docking is greeting**: STN's `st_dock` (every STATION screen opened in a
+run) marks its station GREETED too - NEW RUN's home, a CONTINUE's, a dock
+by any route - so the home station does not hail the run that starts there,
+and `rrship.greet` is the reference's (`t_regulus_stn` holds the table after
+each open). C at a GREETED station opens the viewfinder's hail as before
+(17.12); a greeted station raises no hail on arrival (`nv_hupd`).
+
+**As built** (`apps/regulus/rrscrt.inc`, SCR: `nv_tkopen`, `nv_greeted`,
+`nv_tkstn`, `nv_ktalk`; `nv_dstn` and `nv_kcomm` call them; STN's
+`st_tgreet` and `st_dock`): SCR +294 bytes, STN +152 (the greet). Measured
+(`regulus-talk`, MartyPC, the home station's bit cleared): C to the hail's
+first page **186 ms CGA, 357 Hercules, 171 VGA** (887,872 / 1,705,652 /
+814,210 cycles: the mode HOLD, STN's open, the station record, the page).
+
 When the station table is full the oldest entry goes (the fuel wave's
 rule): that station hails again. "First" costs ONE BIT of a table that
 exists for the station's stock - no second table.
 
-### 20.8 The pirate's hail: PARLEY, and START means combat engaged (`RR_SIMVER` 37)
+### 20.8 The pirate's hail: PARLEY, and START means combat engaged (`RR_SIMVER` 38)
 
 **The rule** (normative `rrnav.parley`): an interception whose spawn is in
 `PARLEY` - a table of ship rows by faction - PARLEYS: NAV sets bit 7 of the

@@ -948,6 +948,10 @@ st_first:
 
 ; the station's keys: the menu, or (SELL) the cells
 st_kstn:
+    cmp byte [st_foc], FOC_FUEL
+    jne .kf
+    jmp st_kfuel
+.kf:
     cmp byte [st_foc], FOC_MKT
     jne .k1
     jmp st_kmkt
@@ -1061,11 +1065,17 @@ st_kstn:
     jmp st_repair
 .e3:
     cmp al, M_REARM
-    je .e4
-    cmp al, M_REFUEL
-    jne .e7
-.e4:
+    jne .e6
     jmp st_service
+.e6:
+    cmp al, M_REFUEL            ; REFUEL: its page (19.18.10), the amounts
+    jne .e7                     ; filled, the cursor on JUMP
+    mov byte [st_pg], PG_FUEL
+    mov byte [st_foc], FOC_FUEL
+    mov byte [st_fcu], 0
+    call st_ffill
+    call st_right
+    jmp st_orows
 .e7:
     cmp al, M_LEAVE
     jne .x
@@ -2379,6 +2389,11 @@ st_pop:
 ; service's, a SELL of the cursor's stack); CF=1 none (rrship.stn_entry)
 st_new:
     mov al, [st_sel]
+    cmp byte [st_foc], FOC_FUEL ; REFUEL's: the choice's
+    jne .f
+    call st_fuentry
+    jmp short .n
+.f:
     cmp byte [st_foc], FOC_MKT  ; BUY's: its row's
     jne .o
     call st_mentry
@@ -2601,6 +2616,34 @@ st_srec:
     or bl, RRSS_JFUEL
 .j4:
     mov [st_rsvc], bl
+    xor al, al                  ; THE STOCK (19.18.10, rrship.station_jamt):
+    test bl, RRSS_JFUEL         ; the home's first station STN_JHOME lanes;
+    jnz .ja                     ; else the fifth state's bits 6-7 on the
+    mov al, STN_JHOME           ; tier's, a refinery STN_JREF more
+    cmp byte [st_shome], 0
+    jne .ja
+    mov al, [st_sd]
+    mov cl, 6
+    shr al, cl
+    add al, [stn_jamt + si]
+    cmp byte [st_smod], STN_NMREFINERY
+    jne .jm
+    add al, STN_JREF
+.jm:
+    cmp al, STN_JMAX
+    jbe .ja
+    mov al, STN_JMAX
+.ja:
+    mov [st_jamt], al
+    call st_fsfind              ; ...less what the run has bought here
+    jc .jr
+    mov ah, [es:di + 1]
+    and ah, 0Fh
+    sub al, ah
+    jae .jr
+    xor al, al
+.jr:
+    mov [st_jrem], al
     mov byte [st_stkn], 0       ; THE MARKET'S STOCK: the goods, a draw each
     xor si, si
 .g:
@@ -2837,7 +2880,7 @@ st_ent:
     jc .why
     call st_rdo
     mov si, st_s_drep
-    jmp short .newn
+    jmp .newn
 .arm:
     cmp al, M_REARM
     jne .fuel
@@ -2849,26 +2892,42 @@ st_ent:
     mov di, st_s_darm
     jmp short .list
 .fuel:
-    cmp al, M_REFUEL
+    cmp al, M_REFUEL            ; (19.18.10: Enter opens its page)
     jne .out
     mov si, st_s_nofuel
     test byte [st_svc], RRSS_REFUEL
     jnz .why
-    call st_flist
-    mov si, st_s_tfull          ; nothing to buy: TANKS FULL, or the jump
-    test byte [st_svc], RRSS_JFUEL ; tank short where none is stocked
+    call st_flim
+    mov cx, 0FFFFh              ; the cheapest unit still wanted
+    or al, al
+    jz .f0
+    mov cx, [st_ujf]
+.f0:
+    or ah, ah
     jz .f1
-    mov es, [rr_ctx + RRC_STATE]
-    mov bx, [st_cls]
+    cmp cx, [st_usf]
+    jbe .f1
+    mov cx, [st_usf]
+.f1:
+    or ax, ax
+    jnz .f3
+    mov si, st_s_tfull          ; nothing to choose: TANKS FULL, or the jump
+    mov es, [rr_ctx + RRC_STATE] ; tank short where none is stocked or it
+    mov bx, [st_cls]            ; is sold out
     mov al, [es:SHIP + RRSH_JFUEL]
     cmp al, [bx + STNC_JTANK]
-    jae .f1
+    jae .why
     mov si, st_s_nojf
-.f1:
-    mov di, st_s_dfuel
     test byte [st_svc], RRSS_JFUEL
-    jz .list
-    mov di, st_s_dsub
+    jnz .why
+    mov si, st_s_sold
+    jmp .why
+.f3:
+    mov si, st_s_nocr
+    call st_canpay
+    jc .why
+    mov si, st_s_dfch
+    jmp .live
 .list:
     cmp byte [st_pln], 0        ; nothing to buy: SI's fact
     je .why
@@ -3026,34 +3085,6 @@ st_rlist:
     and ah, 3
     add al, ah
 .m:
-    ret
-
-; st_flist - REFUEL's purchases (rrship.refuel_list): the jump tank where
-; it is stocked, then the subspace tank
-st_flist:
-    mov byte [st_pln], 0
-    mov es, [rr_ctx + RRC_STATE]
-    mov si, [st_cls]
-    test byte [st_svc], RRSS_JFUEL
-    jnz .s
-    mov bl, [si + STNC_JTANK]
-    sub bl, [es:SHIP + RRSH_JFUEL]
-    jbe .s
-    xor bh, bh
-    mov cx, [st_ujf]
-    mov di, SHIP + RRSH_JFUEL
-    mov al, 1
-    call st_plput
-.s:
-    mov bl, [si + STNC_STANK]
-    sub bl, [es:SHIP + RRSH_SFUEL]
-    jbe .x
-    xor bh, bh
-    mov cx, [st_usf]
-    mov di, SHIP + RRSH_SFUEL
-    mov al, 1
-    jmp st_plput
-.x:
     ret
 
 ; st_mfit - AL = a mount (0 GUN, 1 ALT) -> CF=1 none fitted; else AL = the
@@ -4778,6 +4809,403 @@ st_kout:
     ret
 
 ; =============================================================================
+; REFUEL'S PAGE AND THE STOCK (REGULUS-SPEC 19.18.10; rrship.refuel_lim,
+; refuel_fill, refuel_key, refuel_entry, refuel_take, refuel_page,
+; fsold_get, fsold_add - NORMATIVE): how much of each fuel, chosen; the
+; station's jump fuel sells out, and stays sold out for the run
+; =============================================================================
+PG_FUEL     equ 5
+FOC_FUEL    equ 6
+
+%include "rrstnrec.inc"        ; sr_find, sr_make (shared: NAV, SCR)
+
+; st_fsfind - this station's RUN RECORD (rrstnrec.inc; the run's node,
+; st_spoi): CF=0 ES:DI -> it; CF=1 none, or no run. ES = STATE. Keeps AX
+st_fsfind:
+    push ax
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    stc
+    jz .x
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    mov ah, [st_spoi]
+    call sr_find
+.x:
+    pop ax
+    ret
+
+; st_fsadd - AL = lanes of stock taken (rrship.fsold_add): this station's
+; record's lanes sold up by them (at most 15), the record made if it had
+; none (sr_make: the table full, the oldest dropped). Only in a run
+st_fsadd:
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    mov dl, al
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    mov ah, [st_spoi]
+    call sr_make
+    mov al, [es:di + 1]
+    mov ah, al
+    and ah, 0F0h
+    and al, 0Fh
+    add al, dl
+    cmp al, 15
+    jbe .p
+    mov al, 15
+.p:
+    or al, ah
+    mov [es:di + 1], al
+.x:
+    ret
+
+; st_flim -> AL = the JUMP fuel the page lets be chosen (the tank's room up
+; to the stock left, st_jrem lanes; none where it stocks none), AH = the
+; SUBSPACE tank's room (rrship.refuel_lim). Clobbers BX ES
+st_flim:
+    mov es, [rr_ctx + RRC_STATE]
+    mov bx, [st_cls]
+    mov ah, [bx + STNC_STANK]
+    sub ah, [es:SHIP + RRSH_SFUEL]
+    jae .s
+    xor ah, ah
+.s:
+    xor al, al
+    test byte [st_svc], RRSS_JFUEL
+    jnz .x
+    mov al, [bx + STNC_JTANK]
+    sub al, [es:SHIP + RRSH_JFUEL]
+    jae .j
+    xor al, al
+.j:
+    push ax
+    mov al, [st_jrem]
+    mov bl, STN_LANEF
+    mul bl
+    mov bx, ax
+    pop ax
+    or bh, bh
+    jnz .x
+    cmp al, bl
+    jbe .x
+    mov al, bl
+.x:
+    ret
+
+; st_ffill - the amounts filled (rrship.refuel_fill): as much JUMP fuel as
+; the bank buys, then SUBSPACE with what is left
+st_ffill:
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_CREDITS]
+    mov [st_rcr], ax
+    mov ax, [es:RRST_RUN + RRRN_CREDITS + 2]
+    mov [st_rcr + 2], ax
+    call st_flim
+    push ax
+    xor ah, ah
+    mov bx, ax
+    mov cx, [st_ujf]
+    call st_afford
+    mov [st_fja], bl
+    pop ax
+    mov bl, ah
+    xor bh, bh
+    mov cx, [st_usf]
+    call st_afford
+    mov [st_fsa], bl
+    ret
+
+; st_ftot -> AX = the choice's price
+st_ftot:
+    mov al, [st_fja]
+    xor ah, ah
+    mul word [st_ujf]
+    push ax
+    mov al, [st_fsa]
+    xor ah, ah
+    mul word [st_usf]
+    pop dx
+    add ax, dx
+    ret
+
+; st_fuentry - the page's line (rrship.refuel_entry) -> [st_eok], its text
+; in st_fwb, NEW: the cursor's tank's FACT, else the choice's
+st_fuentry:
+    xor ax, ax
+    mov [st_eok], al
+    mov [st_enf], al
+    mov [st_enw], al
+    mov word [st_ewhy], st_fwb
+    mov byte [st_db], 0
+    call st_flim
+    mov es, [rr_ctx + RRC_STATE]
+    cmp byte [st_fcu], 0
+    jne .s
+    mov si, st_s_nojf
+    test byte [st_svc], RRSS_JFUEL
+    jnz .t
+    mov bx, [st_cls]
+    mov dl, [es:SHIP + RRSH_JFUEL]
+    mov si, st_s_tank1
+    cmp dl, [bx + STNC_JTANK]
+    jae .t
+    mov si, st_s_sold
+    cmp byte [st_jrem], 0
+    je .t
+    jmp short .c
+.s:
+    mov si, st_s_tank1
+    or ah, ah
+    jz .t
+.c:
+    call st_ftot
+    mov si, st_s_nochs
+    or ax, ax
+    jz .t
+    mov [st_ffee], ax
+    mov cx, ax
+    call st_canpay
+    jnc .r
+    mov si, st_s_need
+    call st_dcat
+    mov ax, [st_ffee]
+    call st_dnumw
+    mov si, st_s_cr2
+    jmp short .t
+.r:
+    mov si, st_s_buyf
+    call st_dcat
+    mov ax, [st_ffee]
+    call st_dnumw
+    mov si, st_s_cr2
+    call st_dcat
+    mov byte [st_eok], 1
+    mov byte [st_enw], 1
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_CREDITS]
+    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    sub ax, [st_ffee]
+    sbb dx, 0
+    mov [st_enew], ax
+    mov [st_enew + 2], dx
+    jmp short .w
+.t:
+    call st_dcat
+.w:
+    mov si, st_db
+    mov di, st_fwb
+.cp:
+    lodsb
+    mov [di], al
+    inc di
+    or al, al
+    jnz .cp
+    ret
+
+; st_fuline - REFUEL's row [st_t3] (rrship.refuel_page): FUEL and CR; JUMP
+; held / tank and the amount; its unit and the stock (or the fact); SUB and
+; its amount; its unit; TOTAL - the cursor's tank marked
+st_fuline:
+    mov ax, [st_t3]
+    or ax, ax
+    jnz .r1
+    mov si, st_s_fuel
+    call st_dcat
+    call st_lput
+    mov si, st_s_cr2
+    call st_rput
+    jmp .x
+.r1:
+    mov es, [rr_ctx + RRC_STATE]
+    mov bx, [st_cls]
+    cmp al, 1
+    jne .r2
+    mov si, st_s_jump           ; ' JUMP jf/jt', '+ja'
+    mov al, [es:SHIP + RRSH_JFUEL]
+    mov ah, [bx + STNC_JTANK]
+    mov dl, [st_fja]
+    jmp short .tank
+.r2:
+    cmp al, 3
+    jne .r3
+    mov si, st_s_fsub           ; ' SUB sf/st', '+sa'
+    mov al, [es:SHIP + RRSH_SFUEL]
+    mov ah, [bx + STNC_STANK]
+    mov dl, [st_fsa]
+.tank:
+    push dx
+    push ax
+    call st_dcat
+    pop ax
+    push ax
+    call st_dnum
+    mov al, '/'
+    call st_dch
+    pop ax
+    mov al, ah
+    call st_dnum
+    call st_lput
+    call st_dclr
+    mov al, '+'
+    call st_dch
+    pop ax
+    call st_dnum
+    mov si, st_db
+    call st_rput
+    mov al, [st_t3]             ; the cursor's tank: '>' and its name
+    shr al, 1                   ; inverted (rows 1, 3: tanks 0, 1)
+    cmp al, [st_fcu]
+    jne .x
+    mov byte [st_tb], '>'
+    mov bx, 4
+.cu:
+    mov byte [st_ta + bx], AT_SEL
+    dec bx
+    jnz .cu
+    jmp short .x
+.r3:
+    cmp al, 2
+    jne .r4
+    mov si, st_s_nojf2          ; the jump fuel's unit and stock, or the fact
+    test byte [st_svc], RRSS_JFUEL
+    jnz .lp
+    mov ax, [st_ujf]
+    call .unit
+    mov si, st_s_crso
+    mov al, [st_jrem]
+    or al, al
+    jz .lp
+    mov si, st_s_fstk
+    call st_dcat
+    mov al, [st_jrem]
+    mov bl, STN_LANEF
+    mul bl
+    call st_dnumw
+    jmp short .lq
+.r4:
+    cmp al, 4
+    jne .r6
+    mov ax, [st_usf]            ; the subspace fuel's unit
+    call .unit
+    mov si, st_s_cr2
+.lp:
+    call st_dcat
+.lq:
+    call st_lput
+    jmp short .x
+.r6:
+    cmp al, 6
+    jne .x
+    mov si, st_s_total
+    call st_dcat
+    call st_lput
+    call st_dclr
+    call st_ftot
+    call st_dnumw
+    mov si, st_db
+    call st_rput
+.x:
+    xor al, al
+    ret
+.unit:                          ; '  ' and AX
+    push ax
+    call st_dsp
+    call st_dsp
+    pop ax
+    jmp st_dnumw
+
+; st_kfuel - REFUEL's keys: Up, Down the tank; Left, Right its amount a
+; step (a lane; STN_SSTEP); F both filled; Enter buys when the bank pays
+; the total; Esc to the menu
+st_kfuel:
+    cmp al, 27
+    jne .e
+    mov byte [st_foc], 0
+    jmp st_orows
+.e:
+    cmp al, 0Dh
+    jne .k
+    call st_ftot
+    or ax, ax
+    jz .x
+    mov cx, ax
+    mov [st_ffee], ax
+    call st_canpay
+    jc .x
+    mov es, [rr_ctx + RRC_STATE]  ; BOUGHT: the bank, the tanks, the stock
+    sub [es:RRST_RUN + RRRN_CREDITS], cx
+    sbb word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+    mov al, [st_fja]
+    add [es:SHIP + RRSH_JFUEL], al
+    mov al, [st_fsa]
+    add [es:SHIP + RRSH_SFUEL], al
+    mov al, [st_fja]            ; a part lane takes a whole lane of stock
+    add al, STN_LANEF - 1
+    xor ah, ah
+    mov bl, STN_LANEF
+    div bl
+    or al, al
+    jz .b
+    sub [st_jrem], al
+    call st_fsadd
+.b:
+    call st_ffill
+    call st_refit
+    jmp st_orows
+.k:
+    push ax
+    and al, 0DFh
+    cmp al, 'F'
+    pop ax
+    jne .a
+    call st_ffill
+    jmp st_orows
+.a:
+    call st_arrow
+    or al, al
+    jz .x
+    cmp al, 'u'
+    jne .d
+    mov byte [st_fcu], 0
+    jmp st_orows
+.d:
+    cmp al, 'd'
+    jne .lr
+    mov byte [st_fcu], 1
+    jmp st_orows
+.lr:
+    push ax
+    call st_flim                ; AL, AH: the two maxima
+    pop dx
+    mov bx, st_fja
+    mov cl, STN_LANEF
+    cmp byte [st_fcu], 0
+    je .m
+    inc bx
+    mov al, ah
+    mov cl, STN_SSTEP
+.m:
+    mov ah, [bx]
+    cmp dl, 'r'
+    je .up
+    sub ah, cl
+    jae .w
+    xor ah, ah
+    jmp short .w
+.up:
+    add ah, cl
+    jc .top
+    cmp ah, al
+    jbe .w
+.top:
+    mov ah, al
+.w:
+    mov [bx], ah
+    jmp st_orows
+.x:
+    ret
+
+; =============================================================================
 ; THE MARKET (REGULUS-SPEC 19.18.7; rrship.item_price, sell_price,
 ; market_entry, market_take, market_page - NORMATIVE): BUY a unit from the
 ; station's stock at its price into the hold; SELL at what the station pays
@@ -5769,10 +6197,16 @@ st_detail:
     call st_dcat
     jmp .put
 .stn:
-    mov al, [st_sel]            ; SELL on a cell: its line; BUY's, OUTFIT's;
-    cmp byte [st_foc], FOC_MKT  ; else the entry's (st_ent: a fact, or a
-    jne .so                     ; price)
+    mov al, [st_sel]            ; SELL on a cell: its line; BUY's, OUTFIT's,
+    cmp byte [st_foc], FOC_FUEL ; REFUEL's; else the entry's (st_ent: a
+    jne .sm                     ; fact, or a price)
+    call st_fuentry
+    jmp short .smw
+.sm:
+    cmp byte [st_foc], FOC_MKT
+    jne .so
     call st_mentry
+.smw:
     mov word [st_db], ' '
     mov si, st_fwb
     jmp .why
@@ -5986,6 +6420,9 @@ st_foot:
     mov si, st_s_fmkt
     cmp byte [st_foc], FOC_MKT
     je .f
+    mov si, st_s_ffuel
+    cmp byte [st_foc], FOC_FUEL
+    je .f
     mov si, st_s_fpick
     cmp byte [st_foc], FOC_SLOT
     je .f
@@ -6052,7 +6489,7 @@ st_right:
     jmp short .l
 .x:
     cmp byte [st_pg], PG_MARKET
-    je .m
+    jae .m                      ; (and PG_FUEL: no rule)
     cmp byte [st_pg], PG_SHIP
     jne st_prule
     jmp st_outl
@@ -6277,8 +6714,12 @@ st_pgline:
     jmp st_opline
 .mk:
     cmp byte [st_pg], PG_MARKET
-    jne .ship
+    jne .fu
     jmp st_mline
+.fu:
+    cmp byte [st_pg], PG_FUEL
+    jne .ship
+    jmp st_fuline
 .ship:
     call st_fit
     call st_nbr
@@ -8843,8 +9284,19 @@ st_s_rfull: db 'RACKS FULL', 0
 st_s_tfull: db 'TANKS FULL', 0
 st_s_nojf:  db 'NO JUMP FUEL HERE', 0
 st_s_darm:  db 'REARM ALL ', 0
-st_s_dfuel: db 'REFUEL ALL ', 0
-st_s_dsub:  db 'SUB ONLY ', 0
+st_s_dfch:  db 'ENTER: CHOOSE THE FUEL', 0
+st_s_sold:  db 'SOLD OUT', 0
+st_s_tank1: db 'TANK FULL', 0
+st_s_nochs: db 'NOTHING CHOSEN', 0
+st_s_buyf:  db 'BUY FOR ', 0
+st_s_ffuel: db 'ENTER:BUY F:FILL', 0
+st_s_fuel:  db 'FUEL', 0
+st_s_jump:  db ' JUMP ', 0
+st_s_fsub:  db ' SUB ', 0
+st_s_fstk:  db 'CR STOCK ', 0
+st_s_crso:  db 'CR SOLD OUT', 0
+st_s_nojf2: db '  NO JUMP FUEL HERE', 0
+st_s_total: db ' TOTAL', 0
 st_s_jmp:   db 'JMP', 0
 st_s_sub:   db 'SUB', 0
 st_s_phull: db 'HULL    ', 0
@@ -8873,7 +9325,6 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
 %include "rrderive.inc"
 %include "rrstnpg.inc"
 %include "rrtalk.inc"           ; THE CONVERSATIONS' engine (REGULUS-SPEC 20)
-%include "rrstnrec.inc"         ; the run's station table (the GREET bit)
 %if (stn_items - st_pnames) != 7 * STN_NCLASS
  %error "rrstn: a name of 7 a class in FS_PNAMES, the tables' classes"
 %endif
@@ -9151,7 +9602,12 @@ st_plen     equ st_fy1 + 2      ; ST_PROWS: each text row's length on the card
 st_gkeep    equ st_plen + ST_PROWS ; db st_geo's page chosen (until a new open)
 st_live     equ st_gkeep + 1    ; db 1: st_dock brought the record up to the
                                 ;   flight - st_hud's cells are the record's
-st_tnode    equ st_live + 1     ; db THE TALK (rrtalk.inc): the node, the
+st_jamt     equ st_live + 1     ; db THE STATION'S JUMP FUEL STOCK, lanes (19.18.10)
+st_jrem     equ st_jamt + 1     ; db ...left: the run's lanes bought here taken off
+st_fcu      equ st_jrem + 1     ; db REFUEL's page: the cursor's tank (0 JUMP, 1 SUB)
+st_fja      equ st_fcu + 1      ; db ...the jump fuel chosen, units
+st_fsa      equ st_fja + 1      ; db ...the subspace fuel chosen, units
+st_tnode    equ st_fsa + 1      ; db THE TALK (rrtalk.inc): the node, the
 st_tspk     equ st_tnode + 1    ;   speaker and its id (one word), the
 st_tsid     equ st_tspk + 1     ;   services NOT offered, the lines, the
 st_tsvn     equ st_tsid + 1     ;   choices' first row and count, greyed,

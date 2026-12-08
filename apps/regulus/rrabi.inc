@@ -275,12 +275,18 @@ RR_ABI          equ 85          ; the spine refuses a module built with another
                                 ; 19.18.9): RRV_V_HELD in the HOLD and STATION
                                 ; rows, STN writing the player's RRSI / RRSX
                                 ; cells from the ship record (st_hud)
-                                ; (83, 84 other waves') 85: CONVERSATIONS
+                                ; 83: REFUEL's page and jump fuel's STOCK
+                                ; (REGULUS-SPEC 19.18.10): RRRN_STNS (the
+                                ; reserved hooks' first 24 bytes), a station
+                                ; POI's byte 15 the lanes sold at the
+                                ; arrival (NAV's stamp; RR_SIMVER 37); the
+                                ; stations' run records RRRN_STNS (RRFS_*)
+                                ; (84 another wave's) 85: CONVERSATIONS
                                 ; (REGULUS-SPEC 20): STATE's talk block
                                 ; RRST_TALK, RRST_PGREQ 2 a talk, the RUN
                                 ; block's talk flags RRRN_TFLAGS, the STORY
                                 ; topic's NODE entries; the link's RRSL_TALK
-                                ; and EVT_TALK (RR_SIMVER 37)
+                                ; and EVT_TALK (RR_SIMVER 38)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1791,11 +1797,19 @@ RRRN_INTRO      equ 71          ; db 0 done, 1 the tutorial due, 2 the story
 RRRN_HOLD       equ 72          ; 64: 32 cells x (db item, db count)
 RRRN_PERKS      equ 136         ; 4 (reserved, 0)
 RRRN_LOOT       equ 140         ; 64: 16 x (db node, item, count, flags)
-RRRN_HOOKS      equ 204         ; 32
+RRRN_STNS       equ 204         ; 24: THE STATIONS' RUN RECORDS (RR_ABI 83,
+                                ; REGULUS-SPEC 19.18.10; rrstnrec.inc): 12 x
+                                ; (db flags | node, db poi << 4 | jump-fuel
+                                ; lanes sold), filled from the first
+RRSTR_N         equ 12
+RRFS_LIVE       equ 80h         ; a record's flags: in use,
+RRFS_GREET      equ 40h         ;   the station has hailed the player,
+RRFS_SPARE      equ 20h         ;   free for a later per-station fact;
+RRFS_NODE       equ 1Fh         ;   the node, 0..31
 RRRN_TFLAGS     equ 228         ; dw THE TALK FLAGS (RR_ABI 85, REGULUS-SPEC
-                                ;   20.5): bytes 24-25 of run_hooks (the fuel
-                                ;   wave's run_stns takes its first 24, 204-227),
+                                ;   20.5): the reserved hooks' first two bytes,
                                 ;   saved with the run; a talk's set/clear
+RRRN_HOOKS      equ 230         ; 6 (reserved)
 RRRN_ARMOURY    equ 236         ; 24: 8 x (db weapon or part id, db db its two
                                 ; upgrades) - an UPGRADED INSTANCE in the hold,
                                 ; items 240..247 (REGULUS-SPEC 12.7.5, A4)

@@ -738,10 +738,11 @@ def poi_band(p):
                 len(BANDS) - 1)
 
 
-def sub_values(sy, i, dest=None, secs=None, home=False):
+def sub_values(sy, i, dest=None, secs=None, home=False, sold=0):
     """The fifteen substitutions for POI i, as strings (NAV's
     expander works each out when it meets its code). `home`: the record is
-    a run's home node's (its first station stocks everything: FUEL)."""
+    a run's home node's (its first station stocks everything: FUEL);
+    `sold`: the lanes the run has bought at this station (19.18.10)."""
     p = sy['pois'][i]
     h = mix(sy['seed'], i + 1)                  # this POI's hash
     h0 = mix(sy['seed'], 1)                     # the star's: its hue and class
@@ -754,17 +755,19 @@ def sub_values(sy, i, dest=None, secs=None, home=False):
                 NPL=str(sum(1 for q in sy['pois'] if q['kind'] == N.K_PLANET)),
                 NGATE=str(sum(1 for q in sy['pois'] if q['kind'] == N.K_GATE)),
                 SPAN=str(p['r'] // 10), AGE=str(40 + (h & 127)),
-                FUEL=FUEL_WORDS[_fuel_of(sy, i, home)])
+                FUEL=FUEL_WORDS[_fuel_of(sy, i, home, sold)])
 
 
-def _fuel_of(sy, i, home):
-    """(F1) 1 when POI i (a station) stocks jump fuel: rrship.station_jstock,
-    the home's first station always."""
+def _fuel_of(sy, i, home, sold=0):
+    """(F1) 1 when POI i (a station) still HAS jump fuel: its stock
+    (rrship.station_jamt; the home's first station's jhome) past the
+    lanes the run has bought there (19.18.10) - a station sold out reads
+    SUB ONLY."""
     import rrship as SH_
     p = sy['pois'][i]
     first = next((k for k, q in enumerate(sy['pois']) if q['kind'] == N.K_STATION), None)
-    return int(SH_.station_jstock(sy['seed'], i, sy.get('tier', 0), p.get('model', 0),
-                                  p.get('faction', 0), home and i == first))
+    return int(SH_.station_jamt(sy['seed'], i, sy.get('tier', 0), p.get('model', 0),
+                                p.get('faction', 0), home and i == first) > sold)
 
 
 def template_for(sy, i):
@@ -1168,7 +1171,10 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_hold', 64, 'the HOLD: 32 cells x (db item, db count), cell row x 8 + col'),
     ('run_perks', 4, 'reserved: four perk ids (Phase 6), 0'),
     ('run_loot', 64, 'loot records: 16 x (db node, db item, db count, db flags) - a pod\'s contents'),
-    ('run_hooks', 32, 'reserved: factions, missions (Phases 4b-5)'),
+    ('run_stns', 24, 'THE STATIONS\' RUN RECORDS (19.18.10): 12 x (db flags | node, db poi << 4 | '
+                     'jump-fuel lanes sold) - rrship.stnrec_get, stnrec_put'),
+    ('run_tflags', 2, 'THE TALK FLAGS (RR_ABI 85, REGULUS-SPEC 20.5): a bit a flag, a talk\'s set/clear'),
+    ('run_hooks', 6, 'reserved: factions, missions (Phases 4b-5)'),
     ('run_armoury', 24, 'the ARMOURY (RR_ABI 53, REGULUS-SPEC 12.7.5): 8 x (db weapon or part id, '
                         'db db its upgrades) - an upgraded instance in the hold, items 240..247'),
 ] + RUN_LAYOUT[15:] + [
@@ -1749,7 +1755,7 @@ def run_lanes(gseed=0x2A17, nlanes=3, seed=1, gap=150, quiet=False):
     return r
 
 
-def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus'):
+def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus', limited=True):
     """THE FUEL ECONOMY of one galaxy, on the host (F1; the owner's first
     balance question): a ship of class `cls` with `credits` (and cargo it
     could sell for `cargo_cr`) leaves home and flies toward REGULUS by the
@@ -1760,7 +1766,10 @@ def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus'):
     rrship.sub_cost of the line (no detours, no fights, no income: a BOT,
     NOT A PERSON); at a station it buys the jump tank full (at the
     station's price level) and the subspace tank full, as far as the
-    credits go. A leg past the subspace tank is taken only to a station
+    credits go - and, `limited` (19.18.10), as far as the station's STOCK
+    goes: what it bought is the run's station records (rrship.fsold_add,
+    twelve, the oldest dropped), so a station sells out and a system
+    whose stations are all sold out strands as one with none. A leg past the subspace tank is taken only to a station
     (the interim guard), else the run is SUB-STUCK. -> dict(lanes, end:
     'regulus' | 'stranded' | 'broke' | 'substuck', spent, systems)"""
     import rrship as SH_
@@ -1770,9 +1779,12 @@ def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus'):
     cr = credits + cargo_cr
     lanes, spent, seen = 0, 0, {at}
     dist = hops(g, g['regulus'])
+    tbl = bytes(SH_.STNREC_BYTES)
     while True:
         sy = generate(node_context(g, at))
         rec = system_bytes(sy)
+        if limited:
+            rec = SH_.record_sold(rec, tbl, at)
         pois = sy['pois']
         home = at == g['home']
         if at == g['regulus'] and policy == 'regulus':
@@ -1792,10 +1804,13 @@ def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus'):
         else:
             start = gates[prev]
         out = gates[nxt]
-        stocking = [i for i, p in enumerate(pois) if p['kind'] == N.K_STATION and
-                    SH_.station_jstock(sy['seed'], i, sy.get('tier', 0), p['model'], p['faction'],
-                                       home and i == next(k for k, q in enumerate(pois)
-                                                          if q['kind'] == N.K_STATION))]
+        first = next((k for k, q in enumerate(pois) if q['kind'] == N.K_STATION), None)
+
+        def jleft(i):
+            a = SH_.station_jamt(sy['seed'], i, sy.get('tier', 0), pois[i]['model'],
+                                 pois[i]['faction'], home and i == first)
+            return max(0, a - SH_.fsold_get(tbl, at, i)) if limited else (99 if a else 0)
+        stocking = [i for i, p in enumerate(pois) if p['kind'] == N.K_STATION and jleft(i)]
         stations = [i for i, p in enumerate(pois) if p['kind'] == N.K_STATION]
 
         def leg(a, b):
@@ -1815,10 +1830,12 @@ def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus'):
                                  pois[here]['faction'], home and here == stations[0])
             if not st['svc'] & SH_.SVC_JFUEL:
                 pj = SH_.price(st, SH_.FUEL['price_j'])
-                buy = min(SH_.jtank_of(cls) - jf, cr // pj)
+                buy = min(SH_.jtank_of(cls) - jf, cr // pj, jleft(here) * SH_.LANE_FUEL)
                 jf += buy
                 cr -= buy * pj
                 spent += buy * pj
+                if limited and buy:
+                    tbl = SH_.fsold_add(tbl, at, here, -(-buy // SH_.LANE_FUEL))
             ps = SH_.price(st, SH_.FUEL['price_s'])
             buy = min(SH_.stank_of(cls) - sf, cr // ps)
             sf += buy
@@ -1837,14 +1854,14 @@ def fuel_economy(gseed, cls=0, credits=500, cargo_cr=0, policy='regulus'):
         seen.add(at)
 
 
-def economy_table(seeds=300, classes=(0,), credits=500, policy='regulus'):
+def economy_table(seeds=300, classes=(0,), credits=500, policy='regulus', limited=True):
     """fuel_economy over galaxies 1..seeds -> rows per class: the lanes
     flown before fuel decides the run (mean, median, 10th and 90th
     percentiles), how the runs ended, and the credits spent on fuel."""
     import rrship as SH_
     rows = []
     for k in classes:
-        rs = [fuel_economy(s, k, credits, policy=policy) for s in range(1, seeds + 1)]
+        rs = [fuel_economy(s, k, credits, policy=policy, limited=limited) for s in range(1, seeds + 1)]
         ls = sorted(r['lanes'] for r in rs)
         ends = {}
         for r in rs:
@@ -3027,7 +3044,7 @@ def selfcheck(nseeds=200, ngal=64):
     # part 260, the whole 1,860 under RUN_MAX
     assert run_layout(3)[1] == 1860 <= RUN_MAX
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
-                                   'run_perks', 'run_loot', 'run_hooks', 'run_armoury', 'run_nodes',
+                                   'run_perks', 'run_loot', 'run_stns', 'run_armoury', 'run_nodes',
                                    'run_lane', 'run_dstat')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 236,
                                                                  260, 772, 1812]
     g, blk, rec = new_run(GAL_SEEDS[0])

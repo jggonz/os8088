@@ -23,8 +23,14 @@ THE COCKPIT WHILE DOCKED (REGULUS-SPEC 19.18.9, RR_ABI 82; the owner's
 in 1 the flares and both tanks are drawn down too, and after each of
 REPAIR, REARM and REFUEL - the station screen still up - VID's instrument
 caches on EVERY page show the purchase (the HULL bar full, the flares'
-digit, every JMP pip filled, the SUB bar full, the credits); in 2 the BUY's
-unit is in the status strip's cargo count before LEAVE.
+digit, the JMP pips, the SUB bar full, the credits); in 2 the BUY's unit is
+in the status strip's cargo count before LEAVE.
+
+REFUEL'S PAGE AND THE STOCK (REGULUS-SPEC 19.18.10, RR_ABI 83): in 1 the
+home's first station has 13 of its 15 lanes sold (the run's station
+record): the page opens filled (two lanes, the sub tank), Left makes it a
+PART purchase (a lane), the gauges follow; F and Enter take the last lane -
+SOLD OUT on the page, the record's 15.
 
 RFSHOTS=dir keeps the screens.
 
@@ -214,6 +220,10 @@ def one(tag, machine):
         RG.state_poke(m, p, K["RRST_RUN"] + R.run3_at("run_credits"),   # (the bank
                       struct.pack("<I", 20000))     # for every service and the BUY)
         RG.state_poke(m, p, K["RRST_RUN"] + G.run_at("run_ship") + 2, struct.pack("<H", 60))
+        node = RG.state_read(m, p, K["RRST_RUN"] + G.run_at("run_node"), 1)[0]
+        tb = RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_STNS"], R.STNREC_BYTES)
+        RG.state_poke(m, p, K["RRST_RUN"] + K["RRRN_STNS"],    # (19.18.10: 13 of the
+                      R.stnrec_put(tb, node, home, sold=13))   # home's 15 lanes sold)
         cr0 = struct.unpack_from("<I", RG.run_block(m, p), R.run3_at("run_credits"))[0]
         sc = p.block()["segs"]["SCENE"] << 4
         m.write(sc + K["RRSL"] + K["RRSL_HOLD"], b"\x02")
@@ -244,21 +254,61 @@ def one(tag, machine):
         check(all((b"F" + fd) in x["ammo"] for x in pg),
               "%s: REARM, docked: the cockpit's AMMO %r (want F%s)"
               % (tag, [x["ammo"] for x in pg], fd.decode()))
+        # REFUEL's PAGE (RR_ABI 83, 19.18.10): the home's first station's
+        # stock with 13 of its 15 lanes sold (the run's station record):
+        # the page opens filled (two lanes, the sub tank), Left takes a lane
+        # off - a PART purchase - the gauges follow; then F and Enter take
+        # the last lane: SOLD OUT, the record's 15
         to_entry(m, p, seg, sel, R.M_REFUEL, "REFUEL")
-        stn_key(p, "Enter", "REFUEL")
-        lanes = jcap // R.LANE_FUEL
+        stx = RH.Stn(m, p, lst, "herc" if tag == "herc" else "lo")   # (its costs:
+        ke, kr = lst.label("st_key"), lst.after_call("st_key", "st_frame")  # 19.14.3's way)
+
+        def cost(code, what):
+            c = stx.cycles_of(ke, kr, lambda: m.key(code))
+            p.wait_ticks(2)
+            print("regulusdock: %-4s REFUEL's %-10s %8d cycles %6.1f ms" % (tag, what, c, c / 4772.727),
+                  flush=True)
+        cost("Enter", "page open")
+        fu = lambda n: m.read((seg << 4) + lst.bss(n), 1)[0]   # noqa: E731
+        RF.shot(m, tag, "r1-refuel-page")
+        check((fu("st_foc"), fu("st_fja"), fu("st_fsa"), fu("st_jrem")) == (6, 20, 35, 2),
+              "%s: REFUEL's page: focus, jump, sub chosen, lanes left %r (want 6, 20, 35, 2)"
+              % (tag, (fu("st_foc"), fu("st_fja"), fu("st_fsa"), fu("st_jrem"))))
+        cost("ArrowLeft", "step")
+        RF.shot(m, tag, "r2-partial-chosen")
+        cost("Enter", "buy")
         cr = struct.unpack_from("<I", RG.run_block(m, p), R.run3_at("run_credits"))[0]
-        pg = hud.until(lambda pg: pg["jump"].count(bytes([RP.RP_PIPF])) == lanes
+        pg = hud.until(lambda pg: pg["jump"].count(bytes([RP.RP_PIPF])) == 2
                        and pg["sub"] == hud.full("sub") and str(cr).encode() in pg["cred"])
-        RF.shot(m, tag, "h3-refuelled")
-        check(all(x["jump"].count(bytes([RP.RP_PIPF])) == lanes and x["sub"] == hud.full("sub")
+        RF.shot(m, tag, "r3-partial-bought")
+        sh = R.run_ship(RG.run_block(m, p))
+        tb = RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_STNS"], R.STNREC_BYTES)
+        check((sh["jfuel"], sh["sfuel"], R.fsold_get(tb, node, home), fu("st_jrem")) == (20, 40, 14, 1),
+              "%s: a part REFUEL: the record's tanks %d/%d, the station's lanes sold %d, left %d "
+              "(want 20/40, 14, 1)" % (tag, sh["jfuel"], sh["sfuel"], R.fsold_get(tb, node, home),
+                                       fu("st_jrem")))
+        check(all(x["jump"].count(bytes([RP.RP_PIPF])) == 2 and x["sub"] == hud.full("sub")
                   for x in pg),
-              "%s: REFUEL, docked: the cockpit's JMP pips %r, SUB bar %r px (want %d filled, %d "
-              "px: before LEAVE)" % (tag, [x["jump"] for x in pg], [x["sub"] for x in pg],
-                                     lanes, hud.full("sub")))
+              "%s: a part REFUEL, docked: the cockpit's JMP pips %r, SUB bar %r px (want 2 filled, "
+              "%d px: before LEAVE)" % (tag, [x["jump"] for x in pg], [x["sub"] for x in pg],
+                                        hud.full("sub")))
         check(all(str(cr).encode() in x["cred"] for x in pg),
               "%s: the services, docked: the cockpit's credits %r (want %d)"
               % (tag, [x["cred"] for x in pg], cr))
+        stn_key(p, "KeyF", "F: fill")
+        stn_key(p, "Enter", "the last lane")
+        lanes = jcap // R.LANE_FUEL
+        pg = hud.until(lambda pg: pg["jump"].count(bytes([RP.RP_PIPF])) == lanes)
+        p.wait_ticks(2)
+        RF.shot(m, tag, "r4-sold-out")
+        W = R.body_w("herc" if tag == "herc" else "lo")
+        row2 = bytes(m.read((seg << 4) + lst.bss("st_cpg") + 2 * W * 2, W)).decode("latin-1")
+        tb = RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_STNS"], R.STNREC_BYTES)
+        check("SOLD OUT" in row2 and R.fsold_get(tb, node, home) == 15 and fu("st_jrem") == 0
+              and all(x["jump"].count(bytes([RP.RP_PIPF])) == lanes for x in pg),
+              "%s: SOLD OUT: the page's row %r, lanes sold %d, the pips %r (want SOLD OUT, 15, "
+              "%d filled)" % (tag, row2, R.fsold_get(tb, node, home), [x["jump"] for x in pg], lanes))
+        stn_key(p, "Escape", "the menu")
         rb = RG.run_block(m, p)
         check(struct.unpack_from("<H", rb, G.run_at("run_ship") + 2)[0] == hmax
               and struct.unpack_from("<I", rb, R.run3_at("run_credits"))[0] < cr0,

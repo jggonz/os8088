@@ -4604,6 +4604,20 @@ SOAK = [
         "cards",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-talk", "soak", py("tests/regulustalk.py"), 600.0,
+        "REGULUS-SPEC 20.7: THE STATION'S FIRST-DOCKING HAIL on CGA, a lone "
+        "Hercules and VGA, a real NEW RUN: the home station greeted by the "
+        "docked start; LEAVE, its greet bit cleared, C: mode HOLD and STN's "
+        "talk STNHAIL, each node typed - every put laid on a canvas equal to "
+        "rrtalk.page with the guest's own name and services - WHAT DO YOU "
+        "OFFER (the services from the record), REQUEST DOCKING, DOCK: mode "
+        "STATION, the outcome DOCK, the station greeted; LEAVE and C: the "
+        "viewfinder's hail (a greeted station); JUST PASSING: SYSTEM, the "
+        "view whole on every page (regulushold.ViewWatch), not greeted; mode "
+        "DOCK at a station not greeted (nv_dstn): the hail. Prints C's open. "
+        "Red: nv_tkstn answering 'greeted' leaves C on the viewfinder",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-arrival", "soak", py("tests/regulusarrival.py"), 420.0,
         "REGULUS-SPEC 19.13.1 (Wave H7's screen half, REGULUS-SHIPS-PLAN "
         "H-S24, H-S25): STN's ARRIVAL PAGES on CGA, a lone Hercules and VGA. "

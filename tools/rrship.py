@@ -456,6 +456,15 @@ FUEL = dict(
     # (88%, 69%, 50%, 31%); the home's first station and a REFINERY always,
     # a pirate's never (STN_NUM's `pirate`). Every station sells subspace
     jstock=(224, 224, 176, 176, 128, 128, 80, 80),
+    # ...and HOW MUCH (the owner, 2026-12-07: "stations will need to sell out
+    # of jump fuel, and spawn with limited stock amounts (per station, not
+    # per system)"): a stocking station holds jamt[tier] + 0..3 LANES (the
+    # stocking draw's state, bits 6-7: no new draw), a REFINERY jref more,
+    # the home's first station jhome; at most jmax (a nibble). What is SOLD
+    # is the run's (run_stns, 19.18.10)
+    jamt=(5, 5, 4, 4, 3, 3, 2, 2),
+    jref=6, jhome=15, jmax=15,
+    sstep=5,            # REFUEL's page: subspace fuel a Left / Right (jump: a lane)
 )
 LANE_FUEL = FUEL['lane']    # (the names the code has used since A0)
 JTANK = FUEL['jtank']
@@ -2537,8 +2546,14 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION')
     stock += [weapon_item(w) for w in ws] + [util_item(u) for u in us]
     if svc & SVC_MARKET:
         stock = []
+    jamt = station_jamt(seed, poi, tier, model, faction, home) if jump else 0
     return dict(seed=stseed, poi=poi, tier=tier, svc=svc, level=N_['level'][tier], stock=stock,
-                name=name)
+                name=name, jamt=jamt, jrem=jamt)
+
+
+def with_sold(st, sold):
+    """The record with the run's lanes SOLD here (fsold_get): jrem left."""
+    return dict(st, jrem=max(0, st.get('jamt', 0) - sold))
 
 
 def sys_station(sysb, spoi, node, home):
@@ -2560,25 +2575,122 @@ def sys_station(sysb, spoi, node, home):
     return station_rec(seed, p, tier, sysb[q + 8], sysb[q + 10], node == home and p == st_[0], name)
 
 
-def station_jstock(seed, poi, tier, model=0, faction=0, home=False):
-    """Does the station at POI `poi` stock JUMP fuel (station_rec's fifth
-    draw, its rule alone - the guest's fu_stock, shared by NAV and SCR,
-    REGULUS-SPEC 18.20.1)? Four draws skipped, the fifth under the tier's
-    odds or a REFINERY; never a pirate's; the home's first station always."""
+def station_jamt(seed, poi, tier, model=0, faction=0, home=False):
+    """The station's JUMP FUEL STOCK in LANES (19.18.10; the guest's fu_stock,
+    shared by NAV and SCR, and STN's st_srec), 0: it stocks none. Its
+    fifth draw decides (station_rec's: four skipped, under the tier's odds
+    or a REFINERY; never a pirate's), and the same LCG state's bits 6-7
+    the amount: jamt[tier] + 0..3, a refinery jref more, at most jmax. The
+    home's first station: jhome."""
     import rrgal as G_
     if home:
-        return True
+        return FUEL['jhome']
     sd = G_.mix(seed & 0xFFFF, poi)
     for _ in range(5):
         sd, d = _lcg(sd)
-    return (d < FUEL['jstock'][min(tier, TIER_MAX)] or model == G_.M_REFINERY) \
-        and faction != STN_NUM['pirate']
+    t = min(tier, TIER_MAX)
+    ref = model == G_.M_REFINERY
+    if not (d < FUEL['jstock'][t] or ref) or faction == STN_NUM['pirate']:
+        return 0
+    return min(FUEL['jmax'], FUEL['jamt'][t] + ((sd >> 6) & 3) + (FUEL['jref'] if ref else 0))
+
+
+def station_jstock(seed, poi, tier, model=0, faction=0, home=False):
+    """Does the station at POI `poi` stock JUMP fuel at all (station_jamt
+    not 0)? (18.20.1; whether any is LEFT is the sold table's.)"""
+    return station_jamt(seed, poi, tier, model, faction, home) > 0
+
+
+# THE STATIONS' RUN RECORDS (19.18.10): what the run remembers of each
+# station it has dealt with - the jump fuel it has BOUGHT there (so a
+# station sells out and stays sold out) and whether it has HAILED the
+# player (RRFS_GREET: the first docking's greeting, the conversation's
+# bit) - in run_stns, 24 bytes of the RUN block (the reserved run_hooks'
+# first part: no layout moved). STNREC_N entries of two bytes, filled from
+# the first: db flags | node (RRFS_LIVE in use, RRFS_GREET, RRFS_SPARE free,
+# the node 0..31 in RRFS_NODE), db poi << 4 | jump-fuel lanes sold (a part
+# lane bought takes a whole lane of stock). Full, a new station's record
+# drops the OLDEST (the first, the rest moved up): that station has its
+# stock back, and hails again.
+STNREC_N = 12
+STNREC_BYTES = 2 * STNREC_N
+RRFS_LIVE, RRFS_GREET, RRFS_SPARE, RRFS_NODE = 0x80, 0x40, 0x20, 0x1F
+
+
+def _stnrec_at(tbl, node, poi):
+    assert 0 <= node <= RRFS_NODE and 0 <= poi < 16
+    for k in range(STNREC_N):
+        if tbl[2 * k] & RRFS_LIVE and tbl[2 * k] & RRFS_NODE == node and tbl[2 * k + 1] >> 4 == poi:
+            return k
+    return None
+
+
+def stnrec_get(tbl, node, poi):
+    """A station's run record -> (flags, lanes sold): (0, 0) with none."""
+    k = _stnrec_at(tbl, node, poi)
+    if k is None:
+        return 0, 0
+    return tbl[2 * k] & ~RRFS_NODE & 0xFF, tbl[2 * k + 1] & 15
+
+
+def stnrec_put(tbl, node, poi, flags=None, sold=None):
+    """The table with the station's record made (if new: LIVE, nothing sold;
+    full, the oldest dropped) and `flags` (RRFS_GREET, RRFS_SPARE: LIVE is
+    kept) and `sold` (lanes, at most 15) set where given -> bytes."""
+    t = bytearray(tbl)
+    k = _stnrec_at(t, node, poi)
+    if k is None:
+        k = next((k for k in range(STNREC_N) if not t[2 * k] & RRFS_LIVE), None)
+        if k is None:
+            t = t[2:] + bytes(2)
+            k = STNREC_N - 1
+        t[2 * k], t[2 * k + 1] = RRFS_LIVE | node, poi << 4
+    if flags is not None:
+        t[2 * k] = RRFS_LIVE | (flags & (RRFS_GREET | RRFS_SPARE)) | node
+    if sold is not None:
+        t[2 * k + 1] = poi << 4 | min(15, sold)
+    return bytes(t)
+
+
+def fsold_get(tbl, node, poi):
+    """Lanes of jump fuel the run has bought at (node, poi): 0 with no record."""
+    return stnrec_get(tbl, node, poi)[1]
+
+
+def fsold_add(tbl, node, poi, lanes):
+    """The table after `lanes` more were bought at (node, poi)."""
+    return stnrec_put(tbl, node, poi, sold=fsold_get(tbl, node, poi) + lanes)
+
+
+def greeted(tbl, node, poi):
+    """Has the station hailed the player this run (RRFS_GREET)?"""
+    return bool(stnrec_get(tbl, node, poi)[0] & RRFS_GREET)
+
+
+def greet(tbl, node, poi):
+    """The table with the station marked as having hailed the player."""
+    return stnrec_put(tbl, node, poi, flags=stnrec_get(tbl, node, poi)[0] | RRFS_GREET)
+
+
+def record_sold(sysb, tbl, node):
+    """THE ARRIVAL's stamp (NAV, nv_fsold): each station POI's byte 15 the
+    lanes the run has bought there (the sold table, for the system
+    arrived in) - the record the STRANDED test reads, and the one F9's
+    EVT_SYSREC carries, so a replay reads what the guest did."""
+    import rrnav as N
+    b = bytearray(sysb)
+    for i in range(b[3]):
+        q = 16 + 16 * i
+        if b[q + 5] == N.K_STATION:
+            b[q + 15] = fsold_get(tbl, node, i)
+    return bytes(b)
 
 
 def sys_stocks(sysb, home=False):
-    """Does any station of this SYSTEM RECORD (rrnav system_bytes) stock jump
-    fuel? `home`: the record is the run's home node's (its first station
-    always stocks). The STRANDED test's other half (18.20.1)."""
+    """Does a station of this SYSTEM RECORD (rrnav system_bytes) still HAVE
+    jump fuel - its stock past the lanes sold there (its POI's byte 15,
+    record_sold's)? `home`: the record is the run's home node's (its first
+    station's stock is jhome). The STRANDED test's other half (18.20.1)."""
     import rrnav as N
     npoi = sysb[3]
     seed = struct.unpack_from('<H', sysb, 10)[0]
@@ -2586,7 +2698,7 @@ def sys_stocks(sysb, home=False):
     st_ = [i for i in range(npoi) if sysb[16 + 16 * i + 5] == N.K_STATION]
     for p in st_:
         q = 16 + 16 * p
-        if station_jstock(seed, p, tier, sysb[q + 8], sysb[q + 10], home and p == st_[0]):
+        if station_jamt(seed, p, tier, sysb[q + 8], sysb[q + 10], home and p == st_[0]) > sysb[q + 15]:
             return True
     return False
 
@@ -2684,17 +2796,115 @@ def _buy(v, st, lst):
     return cr, sh
 
 
-def refuel_list(v, st):
-    """REFUEL's purchases (19.18): the JUMP tank (where the station stocks
-    it), then the SUBSPACE tank - (field, need, base unit). The tanks are
-    the class's jtank and stank (WEAPONS-PLAN 12.2), the record's jfuel and
-    sfuel what is in them (F1 spends them)."""
+def refuel_lim(v, st):
+    """REFUEL's page (19.18.10): -> (jmax, smax, the jump unit, the sub
+    unit) - the most of each the page lets be chosen: the JUMP tank's room
+    up to the station's stock LEFT (jrem lanes; none where it stocks none),
+    the SUBSPACE tank's room. The tanks are the class's jtank and stank."""
     sh, c = v['ship'], CLASSES[v['cls']]
+    jm = 0 if st['svc'] & SVC_JFUEL else min(max(0, c['jtank'] - sh['jfuel']),
+                                             st.get('jrem', 0) * LANE_FUEL)
+    return (jm, max(0, c['stank'] - sh['sfuel']), price(st, STN_NUM['jfuel']),
+            price(st, STN_NUM['sfuel']))
+
+
+def refuel_fill(v, st):
+    """The amounts the page opens with, and F's: as much JUMP fuel as the
+    bank buys, then as much SUBSPACE fuel as is left - REFUEL ALL's
+    order. -> (ja, sa) in units."""
+    jm, sm, uj, us = refuel_lim(v, st)
+    ja = afford(v['credits'], jm, uj)
+    return ja, afford(v['credits'] - ja * uj, sm, us)
+
+
+def refuel_key(v, st, cur, ja, sa, key):
+    """A key on the page: 'u' / 'd' the row (0 JUMP, 1 SUB), 'l' / 'r' its
+    amount a step (a lane, sstep) within 0..its max, 'f' both filled
+    (refuel_fill). -> (cur, ja, sa)."""
+    jm, sm, _, _ = refuel_lim(v, st)
+    if key in ('u', 'd'):
+        return (0 if key == 'u' else 1), ja, sa
+    if key == 'f':
+        return (cur,) + refuel_fill(v, st)
+    if key in ('l', 'r'):
+        if cur == 0:
+            ja = min(jm, ja + LANE_FUEL) if key == 'r' else max(0, ja - LANE_FUEL)
+        else:
+            sa = min(sm, sa + FUEL['sstep']) if key == 'r' else max(0, sa - FUEL['sstep'])
+    return cur, ja, sa
+
+
+def refuel_entry(v, st, cur, ja, sa):
+    """-> (live, the detail line, NEW): the cursor's row's FACT first (NO
+    JUMP FUEL HERE, SOLD OUT, TANK FULL), else the choice's: NOTHING
+    CHOSEN, NEED nCR (past the bank), BUY FOR nCR and the bank after."""
+    sh, c = v['ship'], CLASSES[v['cls']]
+    jm, sm, uj, us = refuel_lim(v, st)
+    tot = ja * uj + sa * us
+    if cur == 0:
+        if st['svc'] & SVC_JFUEL:
+            return False, 'NO JUMP FUEL HERE', None
+        if sh['jfuel'] >= c['jtank']:
+            return False, 'TANK FULL', None
+        if not st.get('jrem', 0):
+            return False, 'SOLD OUT', None
+    elif not sm:
+        return False, 'TANK FULL', None
+    if not tot:
+        return False, 'NOTHING CHOSEN', None
+    if tot > v['credits']:
+        return False, 'NEED %dCR' % tot, None
+    return True, 'BUY FOR %dCR' % tot, v['credits'] - tot
+
+
+def refuel_take(v, st, ja, sa):
+    """Enter on the page: both amounts bought when the bank pays the total
+    (whatever the cursor's row says) -> (the view, the lanes of STOCK
+    taken: a part lane a whole one)."""
+    _, _, uj, us = refuel_lim(v, st)
+    tot = ja * uj + sa * us
+    if not tot or tot > v['credits']:
+        return v, 0
+    sh = dict(v['ship'], jfuel=v['ship']['jfuel'] + ja, sfuel=v['ship']['sfuel'] + sa)
+    return dict(v, ship=sh, credits=v['credits'] - tot), -(-ja // LANE_FUEL)
+
+
+def refuel_page(v, st, form='lo', cur=0, ja=0, sa=0):
+    """REFUEL's page: FUEL and CR; JUMP held/tank and the amount chosen,
+    its unit and the stock left (or the fact); SUB the same; TOTAL. The
+    cursor's tank '>' and its name inverted. -> [(text, inv)]."""
+    w = body_w(form)
+    sh, c = v['ship'], CLASSES[v['cls']]
+    jm, sm, uj, us = refuel_lim(v, st)
+    if st['svc'] & SVC_JFUEL:
+        jl = '  NO JUMP FUEL HERE'
+    elif not st.get('jrem', 0):
+        jl = '  %dCR SOLD OUT' % uj
+    else:
+        jl = '  %dCR STOCK %d' % (uj, st['jrem'] * LANE_FUEL)
+    rows = [(_lr('FUEL', 'CR', w), None),
+            (_lr(' JUMP %d/%d' % (sh['jfuel'], c['jtank']), '+%d' % ja, w), 0),
+            (_lr(jl, '', w), None),
+            (_lr(' SUB %d/%d' % (sh['sfuel'], c['stank']), '+%d' % sa, w), 1),
+            (_lr('  %dCR' % us, '', w), None),
+            ('', None),
+            (_lr(' TOTAL', '%d' % (ja * uj + sa * us), w), None)]
     out = []
-    if not st['svc'] & SVC_JFUEL:
-        out.append(('jfuel', max(0, c['jtank'] - sh['jfuel']), STN_NUM['jfuel']))
-    out.append(('sfuel', max(0, c['stank'] - sh['sfuel']), STN_NUM['sfuel']))
-    return out
+    for t, r in rows:
+        if r is not None and r == cur:
+            out.append(('>' + t[1:], (1, 5)))
+        else:
+            out.append((t, None))
+    out += [('', None)] * (BODY_ROWS[form] - len(out))
+    return [(t[:w].ljust(w), inv) for t, inv in out]
+
+
+def refuel_detail(v, st, form='lo', cur=0, ja=0, sa=0):
+    w = VIEW_TEXT[form]['detail']
+    return (' ' + refuel_entry(v, st, cur, ja, sa)[1])[:w].ljust(w)
+
+
+REF_FOOT = 'ENTER:BUY F:FILL'
 
 
 def _cost(lst, st):
@@ -2749,18 +2959,17 @@ def stn_entry(v, st, k, cell=None):
         if cr < cheap:
             return False, 'NO CREDITS', None
         return True, 'REARM ALL %dCR' % c, _buy(v, st, rearm_list(v))[0]
-    if k == M_REFUEL:
+    if k == M_REFUEL:                   # (19.18.10: Enter opens its page)
         if svc & SVC_REFUEL:
             return False, 'NO FUEL HERE', None
-        c, cheap = _cost(refuel_list(v, st), st)
-        if not c:
-            if svc & SVC_JFUEL and sh['jfuel'] < CLASSES[v['cls']]['jtank']:
-                return False, 'NO JUMP FUEL HERE', None
+        jm, sm, uj, us = refuel_lim(v, st)
+        if not jm and not sm:
+            if sh['jfuel'] < CLASSES[v['cls']]['jtank']:
+                return False, 'NO JUMP FUEL HERE' if svc & SVC_JFUEL else 'SOLD OUT', None
             return False, 'TANKS FULL', None
-        if cr < cheap:
+        if cr < min(u for m, u in ((jm, uj), (sm, us)) if m):
             return False, 'NO CREDITS', None
-        return (True, ('SUB ONLY %dCR' if svc & SVC_JFUEL else 'REFUEL ALL %dCR') % c,
-                _buy(v, st, refuel_list(v, st))[0])
+        return True, 'ENTER: CHOOSE THE FUEL', None
     if k == M_OUTFIT:
         if svc & SVC_OUTFIT:
             return False, 'NO OUTFITTER HERE', None
@@ -2812,9 +3021,8 @@ def stn_take(v, st, sel, cell=None):
     elif sel == M_REARM:
         cr, sh = _buy(v, st, rearm_list(v))
         v.update(credits=cr, ship=sh)
-    elif sel == M_REFUEL:
-        cr, sh = _buy(v, st, refuel_list(v, st))
-        v.update(credits=cr, ship=sh)
+    elif sel == M_REFUEL:               # (its page: refuel_take)
+        pass
     elif sel == M_SELL and cell is not None:
         it = v['hold'][cell][0]
         cr, h, ok = sell(v['credits'], v['hold'], cell, st, v.get('arm'))
@@ -3023,6 +3231,7 @@ def outfit_take(v, st, sl, row):
         sh['upg'][2 * sl:2 * sl + 2] = list(nups)
         sh['ammo'][sl] = 0
         sh['rsv'][sl] = 0
+
     else:
         k = sl - SL_UT1
         old = util_now(v, k)
@@ -3216,7 +3425,8 @@ def emit_stn(outdir):
          'STN_NCLASS equ %d' % CLASS_N, 'STN_NITEM equ %d' % ITEM_N, 'STN_NPART equ %d' % PART_N,
          'STN_ITEMSZ equ %d' % ITEM_SIZE, 'STNC_SIZE equ %d' % STNC_SIZE, 'STNP_SIZE equ %d' % STNP_SIZE,
          'STN_CRMAX equ %d' % CR_MAX, 'STN_ARMMAX equ %d' % S.ARMOUR_MAX, 'STN_FMIN equ %d' % F_MIN,
-         'STN_LOADSH equ %d' % LOAD_SH, 'STN_TURNMIN equ %d' % TURN_MIN, 'STN_LANEF equ %d' % LANE_FUEL,
+         'STN_LOADSH equ %d' % LOAD_SH, 'STN_TURNMIN equ %d' % TURN_MIN, 'STN_LANEF equ %d' % LANE_FUEL, 'STN_JHOME equ %d' % FUEL['jhome'], 'STN_JREF equ %d' % FUEL['jref'],
+         'STN_JMAX equ %d' % FUEL['jmax'], 'STN_SSTEP equ %d' % FUEL['sstep'], 
          'STN_RHULL equ %d' % REPAIR_HULL_CR, 'STN_RCELL equ %d' % REPAIR_CELL_CR,
          'STN_BRK0 equ %d' % BREACH_AT[0], 'STN_BRK1 equ %d' % BREACH_AT[1],
          'STN_PODSTK equ %d' % POD_STACKS, 'ITF_MISSION equ %d' % ITF_MISSION, 'ITF_KEEP equ %d' % ITF_KEEP, 'ITF_PART equ %d' % ITF_PART]
@@ -3287,6 +3497,7 @@ def emit_stn(outdir):
         L.append('STN_N%s equ %d' % (nm, val))
     L.append('stn_level: db %s' % ', '.join(str(x) for x in STN_NUM['level']))
     L.append('stn_jstock: db %s' % ', '.join(str(x) for x in STN_NUM['jstock']))
+    L.append('stn_jamt: db %s' % ', '.join(str(x) for x in FUEL['jamt']))   # (19.18.10)
     L.append('stn_goods: db %s' % ', '.join(str(x) for x in STN_GOODS))
     L.append('stn_wrack: db %s' % ', '.join(str(0 if w is None else w['rack']) for w in WEAPONS))
     # OUTFIT (19.18.5): the upgrades' words, the stats each weapon takes
@@ -3943,9 +4154,34 @@ def selfcheck():
         w = stn_take(dict(v, credits=CR_MAX), st, M_REARM)['ship']
         check(not _cost(rearm_list(dict(v, ship=w)), st)[0] or st['svc'] & SVC_REARM,
               'REARM left a rack short with the bank full')
-        w = stn_take(dict(v, credits=CR_MAX), st, M_REFUEL)['ship']
+        vf = dict(v, credits=CR_MAX)
+        w = refuel_take(vf, st, *refuel_fill(vf, st))[0]['ship']
         check(st['svc'] & SVC_REFUEL or (w['sfuel'] == c['stank'] and
-              (w['jfuel'] == c['jtank'] or st['svc'] & SVC_JFUEL)), 'REFUEL left a tank short')
+              (w['jfuel'] == min(c['jtank'], sh['jfuel'] + st['jrem'] * LANE_FUEL)
+               or st['svc'] & SVC_JFUEL)), 'REFUEL left a tank short')
+        sold = rnd.randint(0, 15)
+        stx = with_sold(st, sold)
+        ja, sa = refuel_fill(v, stx)
+        w, lanes = refuel_take(v, stx, ja, sa)
+        check(0 <= w['credits'] <= v['credits'] and lanes <= stx['jrem']
+              and w['ship']['jfuel'] <= c['jtank'] and w['ship']['sfuel'] <= c['stank'],
+              'REFUEL bought past the bank, the stock or a tank')
+    # 13b. THE SOLD TABLE (19.18.10): a station's lanes sold read back; full,
+    # the oldest entry goes; a stock is the record's draw (a refinery more)
+    t = bytes(STNREC_BYTES)
+    for n in range(STNREC_N + 3):
+        t = fsold_add(t, n, n % 16, 2)
+        t = fsold_add(t, n, n % 16, 1)
+    t = greet(t, 5, 5)
+    check(fsold_get(t, 0, 0) == 0 and fsold_get(t, STNREC_N + 2, (STNREC_N + 2) % 16) == 3
+          and fsold_get(t, 5, 5) == 3 and greeted(t, 5, 5) and not greeted(t, 6, 6)
+          and len(t) == STNREC_BYTES, 'the stations\' run records')
+    for sd in range(0, 0x10000, 997):
+        for tr in range(8):
+            a = station_jamt(sd, 2, tr)
+            check(a == 0 or FUEL['jamt'][tr] <= a <= FUEL['jamt'][tr] + 3, 'a stock past its tier')
+            check(station_jamt(sd, 2, tr, model=G_.M_REFINERY) >= FUEL['jamt'][tr] + FUEL['jref'],
+                  'a refinery\'s stock')
     # 14. OUTFIT (19.18.5): every weapon a mount takes is the fence's (its
     # fit mask, the spine's rrshp_fwfit) exactly when it is not an AUTO; a
     # fit swaps one in, one out, the fee and the bank; an upgraded weapon

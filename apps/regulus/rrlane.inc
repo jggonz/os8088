@@ -387,13 +387,16 @@ nv_larrive:
     jmp nv_ring0
 
 ; nv_strand - THE STRANDED TEST at the arrival (rrnav.stranded, 18.20.1):
-; the tanks counting, the jump tank short of a lane, and no station of the
-; system arrived in stocking jump fuel (fu_sys; the home node's first
-; always): NVF_STRAND, by which SHL's next frame ends the run. Clobbers AX
-; BX CX DX SI
+; the tanks counting, the record STAMPED with the lanes the run has bought
+; at each station (fu_stamp, 19.18.10: RR_SIMVER 37), the jump tank short of
+; a lane, and no station of the system arrived in still HAS jump fuel
+; (fu_sys; the home node's first station's stock NV_JHOME): NVF_STRAND, by
+; which SHL's next frame ends the run. Clobbers AX BX CX DX SI
 nv_strand:
     test byte [NV + NVB_FLAGS], NVF_FUEL
     jz .x
+    mov al, [NV + NVB_LANE]
+    call fu_stamp
     cmp byte [NV + NVB_JFUEL], NV_LANE_FUEL
     jae .x
     xor dl, dl
