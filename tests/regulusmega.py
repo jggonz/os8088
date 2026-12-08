@@ -19,17 +19,19 @@ the kernel's fault log (os88bochs faults: a kern_mega #GP or #SS):
       slot M2, resident (no part read), at HIGHDOCK; N held: the
       overlay; Tab round to MERIDIAN; J held: the spool, mode JUMP, and the
       ARRIVAL - mode SYSTEM, NAV here MERIDIAN, no enemy;
-   9. A MISS: M4 emptied and STN not resident there (RR_ABI 70: no module
-      cache - the first door read the cockpit composer into STN's slot, so
-      RRMB_EVICT STN answers RRE_NOMOD; were STN resident, it is evicted),
-      the HOLD asked for - THE RETURN DOOR: out of the bracket and back in,
-      REAL mode again, ONE part read, STN in M4, and the LINK as it stood
+   9. A MISS: M4 emptied and STN evicted (RR_ABI 87: STN resident since
+      the first door, read with the shell half - RRMB_EVICT answers 0; were
+      it not resident, RRE_NOMOD), the HOLD asked for - THE RETURN DOOR: out
+      of the bracket and back in, REAL mode again, ONE part read (the shell
+      half), STN in M4, and the LINK as it stood
       (RRSL_STN, poked REFINERY's, still there: RR_ABI 78); I back to
       SYSTEM, and the flight CONTINUED (the sim tick past the one before,
       still at MERIDIAN);
   10. Esc, Esc, Esc: out of the bracket; a second door reads no part;
       10b. in it, A LANE: NEW RUN 2A17 - through the composer's RETURN
-      DOOR (STN in M4 since 9), its first save made after it and the run
+      DOOR (its home forgotten by RRMB_EVICT RRM_CK first: since RR_ABI 87
+      the composer stays home, so the door is the test's), its first save
+      made after it and the run
       DOCKED (RR_ABI 78) - a gate's choice poked, the mode LANE, the
       arrival with the destination's record, Esc to the title;
   11. the window closed, no fault anywhere; F9's FLIGHT00.RRC copied off
@@ -275,18 +277,20 @@ def main():
         for _ in range(4):              # rolled; Enter through the EXCHANGE,
             box.key("Return")           # the SHIP, the PILOT, the PERKS -
             gsleep(1)                   # REGULUS-SPEC 15.10)
-        # NEW RUN ACROSS A RETURN DOOR (REGULUS-SPEC 7.4, 18.22): step 9 left
-        # STN in M4 and the Skirmish's CORSAIR in the art buffer, so NEW
-        # RUN's WREN wants the composer, which a real-mode bracket cannot
-        # read - rr_ckpose leaves by the return door, and SHL is INITed
+        # NEW RUN ACROSS A RETURN DOOR (REGULUS-SPEC 7.4, 18.22): the
+        # composer's home forgotten (RRMB_EVICT RRM_CK) and the Skirmish's
+        # CORSAIR in the art buffer, so NEW RUN's WREN wants the composer,
+        # which a real-mode bracket cannot read - rr_ckpose leaves by the
+        # return door, and SHL is INITed
         # again on the way back in. NEW RUN's pending first save must come
         # through it (RRDF_VHOLD rebuilt under RRDF_RESUME, the pilot in
         # STATE's RRST_NPIL): the door taken, then RRDF_VHOLD clear in the
         # bracket after it. Red before RR_ABI 78: SHL's sh_rnq came back 0,
         # the save was never made and LOADING... held the view for ever
-        b0 = blk() or {}
-        m4 = (b0.get("sres") or [0] * NS)[K["RRS_M4"]]
-        doors0 = b0.get("doors", 0)
+        mbox(K["RRMB_EVICT"], K["RRM_CK"])  # (RR_ABI 87: the composer stays
+        b0 = blk() or {}                    # home - forget it, so the run's
+        m4 = (b0.get("sres") or [0] * NS)[K["RRS_M4"]]  # cockpit asks the
+        doors0 = b0.get("doors", 0)         # return door for it)
         box.key("Return")
         try:
             box.until(lambda: (lambda b: b and b.get("doors", 0) > doors0

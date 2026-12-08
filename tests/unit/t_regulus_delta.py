@@ -99,11 +99,13 @@ def main():
           "R3DH, VIDC, VP at least)" % len(deltas),
           "no delta rows makes every check below vacuous")
     at = {x[0]: i for i, x in enumerate(dirs)}
-    PINC = K["RRMC_KEEP"]
+    G = K["RRMC_GRP"]
+    mid_of = {x[2]: x[0] for x in dirs}
 
-    def base_of(row):
+    def base_of(row, mid=None):
         """the base's (index, id, row, class), named by the part's trailer"""
-        pb = TB.part_bytes(raw, rows[row])
+        pb = TB.mod_bytes(raw, rows, row, mid if mid is not None
+                          else mid_of[row])
         bid = struct.unpack_from("<H", pb, len(pb) - 4)[0]
         if bid not in at:
             return (None, bid, None, 0)
@@ -111,13 +113,14 @@ def main():
     dslot = K["RRS_M1"]
     occ = [i for i, x in enumerate(dirs) if x[1] == dslot]
     cbase = len(SLOTS) + len(TB.SEGS)
-    kb = [r["zkb"] for r in rows[:len(SLOTS)]]
+    sr = TB.srow(os.path.join(d, "regulus.lst"), spine)
+    kb = [rows[sr[i]]["zkb"] for i in range(len(SLOTS))]
     saved = 0
     for i, (mid, slot, row, cls) in enumerate(deltas and dirs):
         if not cls & D:
             continue
         name = bins.get(mid, ("0x%02X" % mid,))[0]
-        bi, bid, brow, bcls = base_of(row)
+        bi, bid, brow, bcls = base_of(row, mid)
         if not check(bi is not None and not bcls & D and bid != mid,
                      "%s: its base (module %d) is a whole module of the "
                      "directory" % (name, bid)):
@@ -130,17 +133,18 @@ def main():
                   "in the directory" % name, "the base is read into M1: a "
                   "delta after SHL would read SHL twice at every first door")
         else:
-            check(not bcls & (PINC | K["RRMC_ALT"]) and bi < i,
-                  "%s: its base %s is PIN, no alternate, and earlier in the "
-                  "directory (resident when it is read)" % (
+            check(not bcls & K["RRMC_ALT"] and bi < i and
+                  (cls & G) == (bcls & G) and (not cls & G or brow == row),
+                  "%s: its base %s is no alternate, earlier in the directory "
+                  "and in its GROUP (expanded before it, 7.6)" % (
                       name, bins.get(bid, ("?",))[0]))
-            got = runs_of(TB.part_bytes(raw, rows[row]))
+            got = runs_of(TB.mod_bytes(raw, rows, row, mid))
             cend = TB.u16(bins[bid][1], K["RRH_CTX"]) + K["RRC_SIZE"]
             check(got and all(b >= cend for _t, b, _n in got[1]),
                   "%s: no run over its resident base's header and context "
                   "block (below %d: the spine writes them)" % (name, cend))
-        part = TB.part_bytes(raw, rows[row])
-        base = TB.part_bytes(raw, rows[brow])
+        part = TB.mod_bytes(raw, rows, row, mid)
+        base = TB.mod_bytes(raw, rows, brow, bid)
         if not check(mid in bins and bid in bins, "%s and its base are built "
                      "modules" % name):
             continue
@@ -153,21 +157,24 @@ def main():
            "guest walks it, is the built module byte for byte" % name,
            "the slot would hold another image than the one that was built")
         cap = kb[slot] * 1024
-        check(len(part) + K["RR_LOAD_ROOM"] <= cap, "%s: slot %s (%d) holds "
-              "the delta part %d and the loader's room" % (name, SLOTS[slot],
-                                                           cap, len(part)))
-        check(len(base) + K["RR_LOAD_ROOM"] <= kb[dslot] * 1024,
-              "%s's base: slot M1 (%d) holds it, %d, and the loader's room"
-              % (name, kb[dslot] * 1024, len(base)))
-        saved += rows[row]["zkb"]
+        room = 0 if cls & G else K["RR_LOAD_ROOM"]
+        check(len(part) + room <= cap, "%s: slot %s (%d) holds the delta part "
+              "%d and the loader's room %d" % (name, SLOTS[slot], cap,
+                                               len(part), room))
+        if bslot == slot:
+            check(len(base) + K["RR_LOAD_ROOM"] <= kb[dslot] * 1024,
+                  "%s's base: slot M1 (%d) holds it, %d, and the loader's room"
+                  % (name, kb[dslot] * 1024, len(base)))
+        zp = TB.mod_packed(raw, rows, row, mid)
+        saved += zp
         print("t_regulus_delta: %-7s against %-6s: part %6d bytes, %5d packed"
-              % (name, bins[bid][0], len(part), rows[row]["zkb"]))
+              % (name, bins[bid][0], len(part), zp))
     # --- the tool, again: deterministic -----------------------------------
     with tempfile.TemporaryDirectory() as tmp:
         tool = os.path.join(ROOT, "tools", "rrdelta.py")
         for mid, slot, row, cls in deltas:
             name = bins[mid][0]
-            bname = bins[base_of(row)[1]][0]
+            bname = bins[base_of(row, mid)[1]][0]
             out = os.path.join(tmp, name + ".rrd")
             r = subprocess.run([sys.executable, tool,
                                 os.path.join(d, bname + ".bin"),
@@ -176,13 +183,13 @@ def main():
             eq(r.returncode, 0, "rrdelta.py rebuilds %s's delta" % name,
                r.stdout + r.stderr)
             if r.returncode == 0:
-                eq(open(out, "rb").read(), TB.part_bytes(raw, rows[row]),
+                eq(open(out, "rb").read(), TB.mod_bytes(raw, rows, row, mid),
                    "rrdelta.py is deterministic: %s's delta again is the part "
                    "that was stitched" % name)
         # --- red arms ------------------------------------------------------
         mid, slot, row, cls = deltas[0]
-        name, good = bins[mid][0], TB.part_bytes(raw, rows[row])
-        base = bins[base_of(row)[1]][1]
+        name, good = bins[mid][0], TB.mod_bytes(raw, rows, row, mid)
+        base = bins[base_of(row, mid)[1]][1]
         L, runs = runs_of(good)
         flip = bytearray(good)
         flip[runs[0][0]] ^= 1
@@ -200,7 +207,7 @@ def main():
             p = os.path.join(tmp, "bad.rrd")
             open(p, "wb").write(bad)
             r = subprocess.run([sys.executable, tool, "--check", p,
-                                os.path.join(d, bins[base_of(row)[1]][0] + ".bin"),
+                                os.path.join(d, bins[base_of(row, mid)[1]][0] + ".bin"),
                                 os.path.join(d, name + ".bin")],
                                capture_output=True, text=True)
             check(r.returncode != 0, "rrdelta.py --check refuses %s's delta "
@@ -209,7 +216,7 @@ def main():
         kk = rrbudget.equs()
         rrbudget.equs(rrbudget.SPINE_ASM, kk)
         paths = [os.path.join(d, n + ".bin") for n, _b in bins.values()]
-        dparts = {bins[m][0]: TB.part_bytes(raw, rows[r])
+        dparts = {bins[m][0]: TB.mod_bytes(raw, rows, r, m)
                   for m, _s, r, _c in deltas}
         _o, bad = rrbudget.delta_check(kk, dirs, paths, dparts)
         eq(bad, [], "rrbudget.delta_check passes the tree's deltas")
@@ -219,7 +226,7 @@ def main():
               "doctored delta (%s)" % bad)
         dparts[name] = good
         late = [x for x in dirs if x != deltas[0]] + [deltas[0]]
-        assert dirs[base_of(deltas[0][2])[0]][1] == deltas[0][1]
+        assert dirs[base_of(deltas[0][2], deltas[0][0])[0]][1] == deltas[0][1]
         _o, bad = rrbudget.delta_check(kk, late, paths, dparts)
         check(any("twice" in b for b in bad), "rrbudget refuses a delta "
               "after M1's occupant (%s)" % bad)
