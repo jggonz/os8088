@@ -242,7 +242,6 @@ sh_pgone:
 ; sh_pplace - every row's place, scale and length into its cache, as not
 ; drawn (sh_band reads the rectangles; sh_line draws every cell)
 sh_pplace:
-    mov byte [sh_lplc], 1
     mov si, [sh_page]
     lodsw
     mov [sh_psel], ax
@@ -284,7 +283,6 @@ sh_pplace:
     jmp short .l
 .x:
     mov [sh_pend], bx               ; (the cache's last entry + 1)
-    mov byte [sh_lplc], 0
     ret
 
 ; sh_band - rows AX..DX-1, the whole width: black, but for the rows'
@@ -448,13 +446,6 @@ sh_lrow:
     call sh_lstr
     jmp short .n
 .fn:
-    cmp byte [sh_lplc], 0           ; (15.10: sh_pplace wants a grid row's
-    je .f1                          ; place only - its cells are NR_COLS)
-    test byte [bx + SHR_K], SHK_GRID
-    jz .f1
-    add di, NR_COLS
-    jmp short .n
-.f1:
     call [bx + SHR_T]
 .n:
     pop bx
@@ -958,39 +949,6 @@ sh_wput0:
 .x:
     ret
 
-; sh_wputm - (15.10) sh_wput with a FRESH grid row's margins (sh_line):
-; [sh_wml] bytes black before the walk, [sh_wmr] after the bytes, every page
-sh_wputm:
-    RR_SNDPOLL                      ; (a scanline: the sound keeps time, 14.2)
-    mov es, [G(RRG_VSEG)]
-    call .cp
-    mov ax, [G(RRG_VSEG1)]
-    or ax, ax
-    jz .x
-    mov es, ax
-    call .cp
-.x:
-    jmp sh_wnext
-.cp:
-    mov di, [sh_wdi]
-    push si
-    push cx
-    push cx
-    mov cx, [sh_wml]
-    sub di, cx
-    xor al, al
-    rep stosb
-    pop cx
-    shr cx, 1
-    rep movsw
-    adc cx, cx
-    rep movsb
-    mov cx, [sh_wmr]
-    rep stosb
-    pop cx
-    pop si
-    ret
-
 ; sh_fill - AX = the first scanline, CX = scanlines, DX = the first cell, BX
 ; = cells (> 0 to do anything): black, on every page. Clobbers AX CX DX SI DI
 sh_fill:
@@ -1337,8 +1295,9 @@ sh_run0:
 ; glyph at all. The pixels are sh_run0's, cell for cell. Clobbers every
 ; register but DS
 ; =============================================================================
-SH_MOS      equ 80                  ; sh_mo: a glyph row's card bytes (15.10: a
-                                    ; grid row's 40 cells at once)
+SH_MOS      equ 90                  ; sh_mo: a glyph row's card bytes (15.10: a
+                                    ; grid row's 40 cells at once, its margins
+                                    ; either side on Hercules)
 sh_mrun:
     add [sh_ncell], cx              ; (the counters a host reads: 15.8)
     inc word [sh_nrun]
@@ -1361,14 +1320,33 @@ sh_mrun:
     mov ah, al
 .nr:
     mov [sh_mnr], ah
-    mov word [sh_mdi], sh_mo        ; the cell's first card byte there
-    mov ax, sh_wput                 ; (15.10: a grid row's margins with it,
-    mov bx, [sh_wml]                ; sh_wputm)
-    or bx, [sh_wmr]
-    jz .wp
-    mov ax, sh_wputm
-.wp:
-    mov [sh_wpr], ax
+    mov ax, [sh_wml]                ; (15.10) a FRESH grid row's margins
+    sub [sh_wdi], ax                ; (sh_line): the walk that many bytes to
+    add ax, sh_mo                   ; the left, and sh_mo's rows black there
+    mov [sh_mdi], ax                ; and after the cells - one write
+    mov ax, [sh_wml]
+    or ax, [sh_wmr]
+    jz .cell
+    call .bpc
+    xchg ax, bx
+    mul word [sh_rn]
+    xchg ax, bx                     ; BX = the cells' bytes
+    push ds
+    pop es
+    xor ax, ax
+    mov di, sh_mo
+    mov dl, 8
+.pz:
+    push di
+    mov cx, [sh_wml]
+    rep stosb
+    add di, bx
+    mov cx, [sh_wmr]
+    rep stosb
+    pop di
+    add di, SH_MOS
+    dec dl
+    jnz .pz
 .cell:
     push si
     mov bl, [si + SH_LMAX]          ; BL = its attribute, AL its character
@@ -1542,11 +1520,14 @@ sh_mrun:
     cmp byte [sh_bpc], 1
     jne .w2
     cmp byte [sh_lsc], 2            ; (1bpp twice across: two a cell)
-    jne .wl
+    jne .w1
 .w2:
     shl cx, 1
+.w1:
+    add cx, [sh_wml]                ; (the margins, 0 but FRESH)
+    add cx, [sh_wmr]
 .wl:
-    call [sh_wpr]
+    call sh_wput
     dec dl
     jnz .wl
     jmp short .nrow
@@ -1611,14 +1592,7 @@ sh_mrun:
     push ds
     pop es
     mov di, [sh_mdi]
-    mov bx, 1                       ; BX = card bytes a cell
-    cmp byte [sh_bpc], 1
-    jne .r2
-    cmp byte [sh_lsc], 2
-    jne .r1
-.r2:
-    inc bx
-.r1:
+    call .bpc
     mov cl, [sh_mnr]
     xor ch, ch
 .rr:
@@ -1642,6 +1616,16 @@ sh_mrun:
     mul bl
     add [sh_mdi], ax
     jmp .nx
+.bpc:                               ; BX = card bytes a cell
+    mov bx, 1
+    cmp byte [sh_bpc], 1
+    jne .bp2
+    cmp byte [sh_lsc], 2
+    jne .bp1
+.bp2:
+    inc bx
+.bp1:
+    ret
 
 ; sh_mcol - BL = an attribute: its colours into sh_mcur as sh_mrun takes
 ; them - CGA its nibble table (sh_cgatab), 1bpp X and P, mode 0Dh in colour
