@@ -263,6 +263,9 @@ sc_frame:
 %include "rrnavp2.inc"
 %include "rrnavp3.inc"
 %include "rrgmap.inc"
+%define IN_MARKET
+%define IN_NOLEARN
+%include "rrintel.inc"            ; INTEL's markets (REGULUS-SPEC 21.15.4)
 %include "rrscri.inc"
 %include "rrscrt.inc"              ; IN A RUN a hail is a talk (REGULUS-SPEC 20)
 %include "rrpod.inc"
@@ -519,5 +522,6 @@ nv_gnme     equ nv_gb1 + 2          ; dw the head's NAME ends (cells; 0 none)
 nv_gcache   equ nv_gnme + 2         ; 5 x NV_GCL: the info lines as drawn -
 NV_GCC      equ 63                  ; 63 cells (nv_gtb's, the head's pad in
 NV_GCL      equ NV_GCC + 1          ; them) and the ink (' ': a cleared page)
-SC_BSS      equ nv_gcache + 5 * NV_GCL - rr_image_end
+nv_gpage    equ nv_gcache + 5 * NV_GCL  ; db 1: the map's INTEL page (21.15.6)
+SC_BSS      equ nv_gpage + 1 - rr_image_end
     RR_MODULE_END SC_BSS

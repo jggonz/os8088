@@ -1,0 +1,420 @@
+#!/usr/bin/env python3
+"""t_regulus_intel - Regulus Run's INTEL (REGULUS-SPEC 21.15 in
+docs/REGULUS-SPEC.md) as ASSEMBLED equals its reference, on an 8086
+emulated by unicorn (the row `regulus-intel`).
+
+Host only, no MartyPC: the built modules' own code, called by label off
+their listings (build/rrstn.lst, rrscr.lst, rrnav.lst), on galaxies made by
+rrgal.new_run and poked into STATE's RUN block:
+
+  * STN's in_pick (rrintel.inc: `learn`/`canlearn`'s place) equals
+    rrgal.intel_pick for every WHERE (route, near 1..4, faction 1..6,
+    goal, here, fuel) and KINDS (stats, prices, both) at random places,
+    visited sets and intel bytes - the node or none, and the DRAW;
+  * STN's in_grant equals rrgal.intel_grant: the intel byte, IN_PEND and
+    the link's RRSL_INTEL; {PLACE} the node's name;
+  * NAV's fa_stamp writes rrship.market_key for every node of the galaxy
+    (door 2's system, then the stamp);
+  * SCR's in_market and in_top equal rrship.key_prices and intel_goods
+    (the INTEL page's PAYS and SELLS) for every keyed node;
+  * NAV's in_resolve: the pending nodes stamped (their keys), IN_PEND and
+    the link cleared, HERE's record (with its stamped byte 15s) restored
+    byte for byte, the derived tables invalidated;
+  * RED ARMS: the draw's LCG constant, a good's value, the key's POI and
+    the resolution's restore, each doctored in the image, must differ.
+
+    python3 tests/unit/t_regulus_intel.py [--seeds N]
+"""
+import os
+import random
+import re
+import struct
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from harness import check, done                             # noqa: E402
+import os88build                                            # noqa: E402
+import rrgal as G                                           # noqa: E402
+import rrship as R                                          # noqa: E402
+import rrtalk as T                                          # noqa: E402
+import rrprobe                                              # noqa: E402
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR  # noqa: E402
+from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_DS,  # noqa: E402
+                               UC_X86_REG_DX, UC_X86_REG_ES, UC_X86_REG_FLAGS,
+                               UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS)
+
+K = rrprobe.K
+MOD, STATE, SCENE, SPINE, STK = 0x1000, 0x3000, 0x5000, 0x6000, 0x7000
+RET = 0xFFF0
+RUN = K["RRST_RUN"]
+SYS = K["RRST_SYS"]
+KEPT = G.run_at(G.RUN_KEPT)
+SEEDS = 6
+NPRIV = K["RRST_NPRIV"]                 # rrnavq.inc: NP = RRST_NPRIV, NP_TAG 0, NP_BTAG 8
+
+
+def labels(lst):
+    """name -> offset, every label in a listing"""
+    out = {}
+    L = open(lst).read().split("\n")
+    for k, ln in enumerate(L):
+        m = re.search(r"\s([a-z_][a-z_0-9]*):(\s|$)", ln)
+        if not m or ";" in ln[:m.start()] or "'" in ln[:m.start()]:
+            continue
+        for j in range(k, min(k + 8, len(L))):
+            a = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", L[j])
+            if a:
+                out.setdefault(m.group(1), int(a.group(1), 16))
+                break
+    return out
+
+
+def equ_at(lst, name):
+    """a bss equate's offset, off an instruction that names it alone: the
+    bracketed address in its bytes (`mov byte [st_tleft], 0`: C606[1FB5]00)"""
+    for ln in open(lst):
+        if re.search(r"\[%s\]" % re.escape(name), ln.split(";")[0]):
+            m = re.search(r"\[([0-9A-F]{4})\]", ln)
+            if m:
+                return int(m.group(1)[2:] + m.group(1)[:2], 16)
+    raise SystemExit("t_regulus_intel: no [%s] in %s" % (name, lst))
+
+
+class Mod(object):
+    """a module's image in unicorn: near calls by label, DS = ours or STATE"""
+    def __init__(self, name, patch=None):
+        img = bytearray(open(os88build.at("build/%s.bin" % name), "rb").read())
+        self.L = labels(os88build.at("build/%s.lst" % name))
+        if name == "rrstn":
+            self.L["st_tleft"] = equ_at(os88build.at("build/rrstn.lst"), "st_tleft")
+        for lab, delta, b in (patch or ()):
+            img[self.L[lab] + delta:self.L[lab] + delta + len(b)] = b
+        self.img = bytes(img)
+        self.mu = mu = Uc(UC_ARCH_X86, UC_MODE_16)
+        mu.mem_map(0, 1 << 20)
+        bss = struct.unpack_from("<H", img, K["RRH_BSS"])[0]
+        mu.mem_write(MOD << 4, bytes(img) + bytes(bss + 64))
+        ctx = struct.unpack_from("<H", img, K["RRH_CTX"])[0]
+        self.verbs = [struct.unpack_from("<H", img, K["RRH_VERBS"] + 2 * v)[0]
+                      for v in range(img[K["RRH_NVERBS"]])]
+        c = (MOD << 4) + ctx
+        mu.mem_write(c, struct.pack("<HHHHHHHH", STATE, SCENE, 0, 0, 0, 0, SPINE, SPINE))
+        g = bytearray(K["RRG_SIZE"])
+        g[K["RRG_MODE"]], g[K["RRG_FMT"]] = 4, 2
+        for n, v in (("RRG_VW", 256), ("RRG_VH", 128), ("RRG_FX", 256), ("RRG_FY", 213),
+                     ("RRG_SH", 200), ("RRG_SW", 320)):
+            struct.pack_into("<H", g, K[n], v)
+        mu.mem_write(c + K["RRC_GEOM"], bytes(g))
+        mu.mem_write(SPINE << 4, bytes([0xCD, 0x80, 0xCA, 0x02, 0x00]))
+        mu.mem_write((SPINE << 4) + 0x10, bytes([0x90]))
+        mu.hook_add(UC_HOOK_INTR, lambda uc, n, ud: uc.reg_write(UC_X86_REG_AX, 0))
+
+    def near(self, lab, ax=0, dx=0, ds_state=False):
+        """-> (AX, CF)"""
+        mu = self.mu
+        mu.reg_write(UC_X86_REG_SS, STK)
+        mu.reg_write(UC_X86_REG_SP, RET - 2)
+        mu.mem_write((STK << 4) + RET - 2, struct.pack("<H", RET))
+        for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, STATE if ds_state else MOD),
+                     (UC_X86_REG_ES, MOD if ds_state else STATE),
+                     (UC_X86_REG_AX, ax), (UC_X86_REG_DX, dx), (UC_X86_REG_FLAGS, 2)):
+            mu.reg_write(r, v)
+        off = self.L[lab]
+        mu.reg_write(UC_X86_REG_IP, off)
+        mu.emu_start((MOD << 4) + off, (MOD << 4) + RET, count=50000000)
+        return mu.reg_read(UC_X86_REG_AX), mu.reg_read(UC_X86_REG_FLAGS) & 1
+
+    def near_keep(self, lab):
+        """a near call with the registers as they stand (DS ours, ES STATE)"""
+        mu = self.mu
+        mu.reg_write(UC_X86_REG_SS, STK)
+        mu.reg_write(UC_X86_REG_SP, RET - 2)
+        mu.mem_write((STK << 4) + RET - 2, struct.pack("<H", RET))
+        for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, MOD), (UC_X86_REG_ES, STATE)):
+            mu.reg_write(r, v)
+        mu.emu_start((MOD << 4) + self.L[lab], (MOD << 4) + RET, count=50000000)
+
+    def verb(self, v, ax=0, dx=0):
+        mu = self.mu
+        mu.reg_write(UC_X86_REG_SS, STK)
+        mu.reg_write(UC_X86_REG_SP, 0xFFF0 - 4)
+        mu.mem_write((STK << 4) + 0xFFF0 - 4, struct.pack("<HH", 0x10, SPINE))
+        for r, val in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, MOD), (UC_X86_REG_ES, 0),
+                       (UC_X86_REG_AX, ax), (UC_X86_REG_DX, dx),
+                       (UC_X86_REG_IP, self.verbs[v])):
+            mu.reg_write(r, val)
+        mu.emu_start((MOD << 4) + self.verbs[v], (SPINE << 4) + 0x10, count=50000000)
+
+    def st(self, off, n):
+        return bytes(self.mu.mem_read((STATE << 4) + off, n))
+
+    def poke(self, off, b):
+        self.mu.mem_write((STATE << 4) + off, bytes(b))
+
+    def mine(self, lab, n):
+        return bytes(self.mu.mem_read((MOD << 4) + self.L[lab], n))
+
+
+def seedlist(n):
+    out = [0x2A17, 0xC0DE, 0x0001]
+    s = 7
+    while len(out) < n:
+        out.append((s * 2654435761 >> 9) & 0xFFFF)
+        s += 1
+    return out
+
+
+def put_run(m, blk, here, visited, intel):
+    m.poke(RUN, blk)
+    m.poke(RUN + K["RRRN_NODE"], [here])
+    v = 0
+    for n in visited:
+        v |= 1 << n
+    m.poke(RUN + K["RRRN_VISITED"], struct.pack("<I", v))
+    m.poke(RUN + K["RRRN_INTEL"], bytes(intel))
+
+
+WHERES = ["route", "goal", "here", "fuel"] + ["near %d" % k for k in (1, 2, 3, 4)] + \
+    ["faction %s" % f for f in G.IN_FACWORDS]
+
+
+def picks(stn, seeds, rnd):
+    """STN's in_pick and in_grant against rrgal's -> (bad, cases)"""
+    bad, n = [], 0
+    scene = (SCENE << 4) + K["RRSL"] + K["RRSL_INTEL"]
+    for gs in seeds:
+        g, blk, _ = G.new_run(gs)
+        nn = len(g["nodes"])
+        for _ in range(12):
+            here = rnd.randrange(nn)
+            visited = {here} | {i for i in range(nn) if rnd.random() < 0.2}
+            intel = [rnd.choice((0, 0, 0, 1, 2, 3)) for _ in range(32)]
+            for w in WHERES:
+                where = G.intel_where(w)
+                for kinds in (1, 2, 3):
+                    put_run(stn, blk, here, visited, intel)
+                    ax, cf = stn.near("in_pick", ax=kinds << 8 | where)
+                    want = G.intel_pick(g, gs, here, where, kinds, visited, list(intel))
+                    got = None if cf else ax & 0xFF
+                    n += 1
+                    if got != want:
+                        bad.append("%04X here %d %s kinds %d: guest %s rrgal %s"
+                                   % (gs, here, w, kinds, got, want))
+                    put_run(stn, blk, here, visited, intel)     # THE WORD SAID
+                    stn.mu.mem_write((MOD << 4) + stn.L["st_tleft"], b"\0")
+                    from unicorn.x86_const import UC_X86_REG_BX
+                    stn.mu.reg_write(UC_X86_REG_BX, where << 8 | kinds)
+                    stn.near_keep("st_tlearn")
+                    said = stn.mine("st_s_tlrn", 21).split(b"\0")[0].decode()
+                    ws = T.NOTHING if want is None else next(
+                        w for b, w in T.INTEL_SAID if kinds & b) + g["nodes"][want]["name"]
+                    if said != ws[:20] or not stn.mine("st_tleft", 1)[0] & 4:
+                        bad.append("%04X %s kinds %d: said %r, rrtalk %r" % (gs, w, kinds, said, ws))
+                    if want is None or len(bad) > 3:
+                        continue
+                    put_run(stn, blk, here, visited, intel)
+                    stn.mu.mem_write(scene, b"\0")      # THE GRANT
+                    stn.near("in_grant", ax=kinds << 8 | want)
+                    wi = list(intel)
+                    pend = G.intel_grant(want, kinds, here, visited, wi)
+                    gi = list(stn.st(RUN + K["RRRN_INTEL"], 32))
+                    link = stn.mu.mem_read(scene, 1)[0]
+                    place = stn.mine("in_place", 9).split(b"\0")[0].decode()
+                    if gi != wi or link != int(pend) or place != g["nodes"][want]["name"][:8]:
+                        bad.append("%04X grant %d kinds %d: intel %s / %s, link %d / %d, %r" % (
+                            gs, want, kinds, gi[want], wi[want], link, pend, place))
+            if len(bad) > 3:
+                return bad, n
+    return bad, n
+
+
+def node_sys(g, i):
+    return G.system_bytes(G.generate(G.node_context(g, i)))
+
+
+def keys(nav, seeds):
+    """NAV's fa_stamp's market key against rrship.market_key -> (bad, nodes,
+    {seed: (g, blk, keys)})"""
+    bad, n, out = [], 0, {}
+    for gs in seeds:
+        nav.verb(K["RRV_SELFTEST"], gs, 1 << 8)          # NEW RUN: the block
+        g, blk, _ = G.new_run(gs)
+        ks = []
+        for i in range(len(g["nodes"])):
+            nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | i)
+            nav.near("fa_stamp", ax=i, ds_state=True)
+            got = struct.unpack("<H", nav.st(RUN + K["RRRN_MKEY"] + 2 * i, 2))[0]
+            want = R.market_key(node_sys(g, i))
+            ks.append(want)
+            n += 1
+            if got != want and len(bad) < 4:
+                bad.append("%04X node %d: key guest %04X rrship %04X" % (gs, i, got, want))
+        out[gs] = (g, blk, ks)
+    return bad, n, out
+
+
+def markets(scr, made):
+    """SCR's in_market and in_top against rrship.key_prices, intel_goods"""
+    bad, n = [], 0
+    for gs, (g, blk, ks) in made.items():
+        scr.poke(RUN, blk)
+        for i, k in enumerate(ks):
+            scr.poke(RUN + K["RRRN_MKEY"] + 2 * i, struct.pack("<H", k))
+        for i, k in enumerate(ks):
+            ax, cf = scr.near("in_market", ax=i)
+            tier = g["nodes"][i]["tier"]
+            want = R.key_prices(gs, i, tier, k, i == g["home"])
+            if cf:
+                got = None
+            elif not scr.mine("in_mkt", 1)[0]:
+                got = {}
+            else:
+                a = struct.unpack("<5H", scr.mine("in_ask", 10))
+                b = struct.unpack("<5H", scr.mine("in_bid", 10))
+                got = {it: (a[j] or None, b[j] or None) for j, it in enumerate(R.STN_GOODS)}
+            n += 1
+            wantv = want if k & R.MK_VALID else None
+            if got != wantv:
+                bad.append("%04X node %d key %04X: guest %r rrship %r" % (gs, i, k, got, wantv))
+                continue
+            if not got:
+                continue
+            tops = []
+            for lab, pays in (("in_bid", 1), ("in_ask", 0)):
+                scr.mu.reg_write(UC_X86_REG_DX, 0)
+                si = scr.L[lab]
+                scr.mu.reg_write(UC_X86_REG_AX, pays)
+                # in_top: SI = the prices, AL = PAYS
+                from unicorn.x86_const import UC_X86_REG_SI
+                mu = scr.mu
+                mu.reg_write(UC_X86_REG_SS, STK)
+                mu.reg_write(UC_X86_REG_SP, RET - 2)
+                mu.mem_write((STK << 4) + RET - 2, struct.pack("<H", RET))
+                for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, MOD), (UC_X86_REG_ES, STATE),
+                             (UC_X86_REG_AX, pays), (UC_X86_REG_SI, si)):
+                    mu.reg_write(r, v)
+                mu.emu_start((MOD << 4) + scr.L["in_top"], (MOD << 4) + RET, count=1000000)
+                t = [x for x in scr.mine("in_t0", 2) if x != 0xFF]
+                arr = struct.unpack("<5H", scr.mine(lab, 10))
+                tops.append([(R.STN_GOODS[j], arr[j]) for j in t])
+            pays, sells = R.intel_goods(want)
+            if tops != [pays, sells]:
+                bad.append("%04X node %d: tops guest %r rrship %r" % (gs, i, tops, [pays, sells]))
+            if len(bad) > 3:
+                return bad, n
+    return bad, n
+
+
+def resolve(nav, made, rnd):
+    """NAV's in_resolve -> bad"""
+    bad = []
+    scene = (SCENE << 4) + K["RRSL"] + K["RRSL_INTEL"]
+    for gs, (g, blk, ks) in list(made.items())[:3]:
+        nav.verb(K["RRV_SELFTEST"], gs, 1 << 8)          # NEW RUN: home's system
+        here = g["home"]
+        sy0 = bytearray(nav.st(SYS, 512))
+        for p in range(sy0[3]):                         # (a station's sold lanes:
+            if sy0[16 + 16 * p + 5] == 4:               # byte 15, stamped after)
+                sy0[16 + 16 * p + 15] = 1 + p
+        nav.poke(SYS, sy0)
+        pend = sorted(rnd.sample([i for i in range(len(g["nodes"])) if i != here], 3))
+        intel = [0] * 32
+        for i in pend:
+            intel[i] = 0x81
+        nav.poke(RUN + K["RRRN_INTEL"], bytes(intel))
+        nav.poke(RUN + K["RRRN_MKEY"], bytes(64))
+        nav.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [K["RRSNF_RUN"] | K["RRSNF_SYS"]])
+        nav.poke(NPRIV, b"NP\0\0\0\0\0\0\0\0")
+        nav.mu.mem_write(scene, b"\1")
+        nav.near("in_resolve", ds_state=True)
+        gi = list(nav.st(RUN + K["RRRN_INTEL"], 32))
+        gk = struct.unpack("<32H", nav.st(RUN + K["RRRN_MKEY"], 64))
+        sy = nav.st(SYS, 512)
+        why = []
+        if any(gi[i] != 1 for i in pend):
+            why.append("IN_PEND not cleared")
+        if any(gk[i] != ks[i] for i in pend) or any(gk[i] for i in range(32) if i not in pend):
+            why.append("keys %r, want %r" % ([hex(gk[i]) for i in pend], [hex(ks[i]) for i in pend]))
+        if sy != bytes(sy0):
+            k = next(j for j in range(512) if sy[j] != sy0[j])
+            why.append("HERE's record not restored (byte %d)" % k)
+        if nav.st(NPRIV, 2) != b"\0\0" or nav.mu.mem_read(scene, 1)[0]:
+            why.append("the tables or the link not cleared")
+        if why:
+            bad.append("%04X: %s" % (gs, "; ".join(why)))
+    return bad
+
+
+def main():
+    nseeds = SEEDS
+    if "--seeds" in sys.argv:
+        nseeds = int(sys.argv[sys.argv.index("--seeds") + 1])
+    t0 = time.time()
+    seeds = seedlist(nseeds)
+    rnd = random.Random(2115)
+    check(K["RRRN_INTEL"] == G.run_at("run_intel") and K["RRRN_MKEY"] == G.run_at("run_mkey")
+          and K["RRIN_PEND"] == G.IN_PEND and K["RRMK_VALID"] == R.MK_VALID,
+          "RRRN_INTEL, RRRN_MKEY, RRIN_*, RRMK_VALID are rrgal's and rrship's",
+          "REGULUS-SPEC 21.15.2")
+    src = open(os.path.join(ROOT, "apps", "regulus", "rrintel.inc")).read()
+    vals = [int(x) for x in re.search(r"in_gval:\s+dw ([\d, ]+)", src).group(1).split(",")]
+    lv = [int(x) for x in re.search(r"in_level:\s+db ([\d, ]+)", src).group(1).split(",")]
+    eq = dict(re.findall(r"^(IN_\w+)\s+equ (\d+)", src, re.M))
+    check(vals == [R.ITEMS[i]["value"] for i in R.STN_GOODS] and lv == list(R.STN_NUM["level"])
+          and int(eq["IN_LVSELL"]) == R.STN_NUM["sell"] and int(eq["IN_VARY"]) == R.STN_NUM["vary"]
+          and int(eq["IN_ODMKT"]) == R.STN_NUM["odds_market"]
+          and int(eq["IN_ODGOODS"]) == R.STN_NUM["goods"] and int(eq["IN_IG0"]) == R.STN_GOODS[0],
+          "rrintel.inc's market tables are rrship's (values, levels, sell, vary, odds)",
+          "REGULUS-SPEC 21.15.4: a table copied into the include has drifted")
+    stn = Mod("rrstn")
+    bad, n = picks(stn, seeds, rnd)
+    check(not bad, "%d galaxies, %d cases: STN's in_pick and in_grant equal rrgal.intel_pick, "
+          "intel_grant (every WHERE, every KINDS)" % (len(seeds), n), "21.15.3: " + "; ".join(bad))
+    nav = Mod("rrnav")
+    nav.verb(K["RRV_INIT"])
+    bad, n, made = keys(nav, seeds)
+    check(not bad, "%d nodes: NAV's fa_stamp writes rrship.market_key" % n, "21.15.4: " + "; ".join(bad))
+    scr = Mod("rrscr")
+    bad, n = markets(scr, made)
+    check(not bad, "%d keyed nodes: SCR's in_market and in_top equal rrship.key_prices and "
+          "intel_goods" % n, "21.15.4, 21.15.6: " + "; ".join(bad))
+    bad = resolve(nav, made, rnd)
+    check(not bad, "NAV's in_resolve: pending nodes stamped, IN_PEND and the link cleared, HERE's "
+          "record restored, the tables invalidated", "21.15.5: " + "; ".join(bad))
+    # RED ARMS: each doctored in the image, the comparison must fail
+    lst = labels(os88build.at("build/rrstn.lst"))
+    img = open(os88build.at("build/rrstn.bin"), "rb").read()
+    i = img.index(struct.pack("<H", 13849), lst["in_draw"])
+    red = Mod("rrstn", patch=[("in_draw", i - lst["in_draw"], struct.pack("<H", 13851))])
+    rb, _ = picks(red, seeds[:2], random.Random(2115))
+    check(bool(rb), "RED ARM: in_draw's LCG constant doctored, the picks differ",
+          "the draw is not tested - the row cannot fail")
+    sl = labels(os88build.at("build/rrscr.lst"))
+    red = Mod("rrscr", patch=[("in_gval", 4, struct.pack("<H", 121))])
+    rb, _ = markets(red, dict(list(made.items())[:2]))
+    check(bool(rb), "RED ARM: MEDICINE's value in in_gval 121, the markets differ",
+          "the prices are not tested - the row cannot fail")
+    nl = labels(os88build.at("build/rrnav.lst"))
+    nimg = open(os88build.at("build/rrnav.bin"), "rb").read()
+    j = nimg.index(b"\xD3\xE0", nl["fa_kput"])         # shl ax, cl: the POI's nibble
+    red = Mod("rrnav", patch=[("fa_kput", j - nl["fa_kput"], b"\x90\x90")])
+    red.verb(K["RRV_INIT"])
+    rb, _, _ = keys(red, seeds[:1])
+    check(bool(rb), "RED ARM: fa_kput's shift gone, the keys differ",
+          "the market key is not tested - the row cannot fail")
+    j = nimg.index(b"\x88\x44\x0F", nl["in_resolve"])  # mov [si + 15], al: the restore
+    red = Mod("rrnav", patch=[("in_resolve", j - nl["in_resolve"], b"\x90\x90\x90")])
+    red.verb(K["RRV_INIT"])
+    rb = resolve(red, made, random.Random(2115))
+    check(bool(rb), "RED ARM: in_resolve's restore of byte 15 gone, HERE's record differs",
+          "the restore is not tested - the row cannot fail")
+    print("t_regulus_intel: %d galaxies in %.1f s" % (len(seeds), time.time() - t0))
+    done("regulus-intel")
+
+
+if __name__ == "__main__":
+    main()

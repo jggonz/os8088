@@ -1387,6 +1387,11 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_facts', 48, 'THE FACTS of the systems seen (RR_ABI 110, REGULUS-SPEC 21.14): 32 x db SUPPLY '
                       '(stations, jump fuel, services) then 16 x db two HAZARD nibbles - rrship.node_facts, '
                       'facts_get, facts_put; NAV stamps them'),
+    ('run_sites', 80, 'THE SITES contract\'s table (REGULUS-SPEC 22.4): reserved, zero, until its code lands'),
+    ('run_intel', 32, 'INTEL (RR_ABI 113, REGULUS-SPEC 21.15): a byte a node - IN_STATS 1, IN_PRICES 2, '
+                      'IN_SITES 4, IN_PEND 80h (NAV owes its generation)'),
+    ('run_mkey', 64, 'THE MARKET KEYS (21.15.4): a dw a node - its stations\' POIs (three nibbles), '
+                     'the YARD bits 12-14, VALID 8000h - rrship.market_key; NAV stamps them with the facts'),
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),
 ]
@@ -1452,6 +1457,8 @@ def new_run(gseed):
         b[fa:fa + SH_.FACTS_BYTES] = SH_.facts_put(b[fa:fa + SH_.FACTS_BYTES], g['home'],
                                                    SH_.node_facts(rec, bytes(SH_.STNREC_BYTES),
                                                                   g['home'], True))
+        mk = run_at('run_mkey') + 2 * g['home']     # (RR_ABI 113, 21.15.4) its KEY
+        struct.pack_into('<H', b, mk, SH_.market_key(rec))
     return g, bytes(b), rec
 
 
@@ -2475,6 +2482,126 @@ def scanned(g, visited, at, reach=FOG_SCAN_LANES):
     return set(visited) | {i for i, n in d.items() if n <= reach}
 
 
+# INTEL (REGULUS-SPEC 21.15): what the run has been TOLD of a node. A talk
+# names a place as a RELATION to here (WHERE, one byte rel << 5 | arg) and
+# the kinds it grants (KINDS); these are the reference the guest's
+# rrintel.inc equals (t_regulus_intel).
+IN_STATS, IN_PRICES, IN_SITES, IN_ALLS, IN_PEND = 1, 2, 4, 8, 0x80
+IN_KINDS = {'stats': IN_STATS, 'prices': IN_PRICES, 'site': IN_SITES, 'sites': IN_SITES | IN_ALLS}
+IN_ROUTE, IN_NEAR, IN_FACTION, IN_GOAL, IN_HERE, IN_FUEL = range(6)
+IN_RELS = {'route': IN_ROUTE, 'near': IN_NEAR, 'faction': IN_FACTION, 'goal': IN_GOAL,
+           'here': IN_HERE, 'fuel': IN_FUEL}
+IN_FACWORDS = {'MERIDIAN': 1, 'GORSE': 2, 'SCALLYWAGS': 3, 'FEDS': 4, 'ORG': 5, 'KLANG': 6}
+
+
+def intel_where(words):
+    """A talk's WHERE (`near 2`, `faction GORSE`, `route` ...) -> its byte;
+    ValueError for one it does not know."""
+    w = words.split()
+    if not w or w[0] not in IN_RELS:
+        raise ValueError('a place it does not know: %r' % words)
+    rel = IN_RELS[w[0]]
+    if rel == IN_NEAR:
+        if len(w) != 2 or not w[1].isdigit() or not 1 <= int(w[1]) <= 7:
+            raise ValueError('near takes 1..7 lanes: %r' % words)
+        return rel << 5 | int(w[1])
+    if rel == IN_FACTION:
+        if len(w) != 2 or w[1] not in IN_FACWORDS:
+            raise ValueError('faction takes one of %s: %r' % (' '.join(IN_FACWORDS), words))
+        return rel << 5 | IN_FACWORDS[w[1]]
+    if len(w) != 1:
+        raise ValueError('%s takes nothing: %r' % (w[0], words))
+    return rel << 5
+
+
+def intel_kinds(words):
+    """`stats+prices` -> its KINDS byte; ValueError for a kind it does not know."""
+    k = 0
+    for t in words.split('+'):
+        if t not in IN_KINDS:
+            raise ValueError('a kind it does not know: %r' % t)
+        k |= IN_KINDS[t]
+    return k
+
+
+def intel_lacks(node, kinds, here, visited, intel, hidden=None):
+    """THE RUN LACKS a kind of KINDS at node: STATS / PRICES when the node is
+    not here, not visited and its bit is clear; SITE(S) when `hidden` (a
+    callable: node -> the count of its sites in state HIDDEN, the sites
+    contract's si_list) says one is hidden."""
+    seen = node == here or node in visited
+    if kinds & IN_STATS and not seen and not intel[node] & IN_STATS:
+        return True
+    if kinds & IN_PRICES and not seen and not intel[node] & IN_PRICES:
+        return True
+    if kinds & IN_SITES and hidden is not None and hidden(node):
+        return True
+    return False
+
+
+def intel_route(g, here):
+    """The shortest route here -> REGULUS, here excluded: each step the
+    LOWEST-numbered neighbour one hop nearer REGULUS."""
+    d = hops(g, g['regulus'])
+    out, at = [], here
+    while at != g['regulus']:
+        at = min(v for v in g['nodes'][at]['nb'] if d[v] == d[at] - 1)
+        out.append(at)
+    return out
+
+
+def intel_draw(gseed, here, where):
+    """THE DRAW's byte: one LCG step of mix(gseed, here << 8 | where), high."""
+    s = mix(gseed & 0xFFFF, here << 8 | where)
+    return ((s * 25173 + 13849) & 0xFFFF) >> 8
+
+
+def intel_cands(g, here, where, kinds, visited, intel, hidden=None):
+    """-> (the candidates in the order the pick reads them, how: 'first',
+    'draw')"""
+    rel, arg = where >> 5, where & 31
+    lack = lambda n: intel_lacks(n, kinds, here, visited, intel, hidden)
+    nn = len(g['nodes'])
+    if rel == IN_ROUTE:
+        return [n for n in intel_route(g, here) if lack(n)], 'first'
+    if rel == IN_NEAR:
+        d = hops(g, here)
+        return [n for n in range(nn) if 1 <= d.get(n, 99) <= arg and lack(n)], 'draw'
+    if rel == IN_FACTION:
+        d = hops(g, here)
+        c = [n for n in range(nn) if n != here and g['nodes'][n]['faction'] == arg and lack(n)]
+        if c:
+            m = min(d[n] for n in c)
+            c = [n for n in c if d[n] == m]
+        return c, 'draw'
+    if rel == IN_GOAL:
+        return [n for n in (g['regulus'],) if lack(n)], 'first'
+    if rel == IN_HERE:
+        return [n for n in (here,) if lack(n)], 'first'
+    return [], 'first'                  # (fuel: reserved)
+
+
+def intel_pick(g, gseed, here, where, kinds, visited, intel, hidden=None):
+    """THE PLACE a `learn`/`canlearn` resolves to: a node, or None."""
+    c, how = intel_cands(g, here, where, kinds, visited, intel, hidden)
+    if not c:
+        return None
+    if how == 'first':
+        return c[0]
+    return c[(intel_draw(gseed, here, where) * len(c)) >> 8]
+
+
+def intel_grant(node, kinds, here, visited, intel):
+    """THE GRANT (in_grant): the kinds' bits (SITES' 8 is a talk's only),
+    IN_PEND for STATS or PRICES on a node neither here nor visited. ->
+    True when NAV owes it a generation (RRSL_INTEL)."""
+    intel[node] |= kinds & (IN_STATS | IN_PRICES | IN_SITES)
+    if kinds & (IN_STATS | IN_PRICES) and node != here and node not in visited:
+        intel[node] |= IN_PEND
+        return True
+    return False
+
+
 # THE GALAXY SCAN (REGULUS-SPEC 21.11): what a scanned node's lines say -
 # its primary and secondaries, its DANGER (the tier the node rolled, 1..8),
 # and CHANCES, every one worked out from the generator's own odds for that
@@ -2627,7 +2754,7 @@ GM_INFO = 5             # the info lines under the map (21.11; 3 until GALVER 3)
 GM_SHORT = '  SHORT OF FUEL'     # (21.14) the way's line when the tank is short
 
 
-def node_info(g, visited, at, sel, jfuel=None, reach=FOG_SCAN_LANES, facts=None):
+def node_info(g, visited, at, sel, jfuel=None, reach=FOG_SCAN_LANES, facts=None, intel=None):
     """The GM_INFO info lines for the selection (REGULUS-SPEC 18.12, 21.11):
     the head (name, DANGER, the factions), the three stat lines, the way
     there. `jfuel`: a run's jump tank (the tanks counting, F1): the last
@@ -2635,35 +2762,46 @@ def node_info(g, visited, at, sel, jfuel=None, reach=FOG_SCAN_LANES, facts=None)
     route (route_fuel) - drawn in the warning ink (18.20.1, 21.14; the top
     line says how many lanes the tank holds, gmap_top). `reach`: the
     scanner's (scan_reach). `facts`: the run's run_facts (21.14) - HERE and
-    a VISITED node with a record show what is there, not the forecast."""
-    out = _node_info(g, visited, at, sel, reach, facts)
+    a VISITED node with a record show what is there, not the forecast.
+    `intel` (21.15.6): the run's intel bytes - a HEARD node (IN_STATS,
+    stamped) takes the scanned lines with its facts, its way 'HEARD  '."""
+    out = _node_info(g, visited, at, sel, reach, facts, intel)
     rf = None if jfuel is None else route_fuel(g, at, sel, jfuel)
     if rf is not None and rf[1]:
         out[4] += GM_SHORT
     return out
 
 
-def node_fact(visited, at, sel, facts=None):
+def heard(intel, sel):
+    """(21.15.1) sel is HEARD: IN_STATS, stamped (IN_PEND clear)"""
+    return intel is not None and intel[sel] & (IN_STATS | IN_PEND) == IN_STATS
+
+
+def node_fact(visited, at, sel, facts=None, intel=None):
     """(21.14) The facts the scan shows for sel, or None (the forecast): HERE
-    and a VISITED node, when the run has a record of it."""
-    if facts is None or (sel != at and sel not in visited):
+    and a VISITED node, when the run has a record of it - and (21.15.6) a
+    HEARD one."""
+    if facts is None or (sel != at and sel not in visited and not heard(intel, sel)):
         return None
     import rrship as SH_
     return SH_.facts_get(facts, sel)
 
 
-def _node_info(g, visited, at, sel, reach=FOG_SCAN_LANES, facts=None):
+def _node_info(g, visited, at, sel, reach=FOG_SCAN_LANES, facts=None, intel=None):
     sc = scanned(g, visited, at, reach)
+    if heard(intel, sel):
+        sc = sc | {sel}
     L = next((l for a, b, l in g['lanes'] if {a, b} == {at, sel}), None)
     away = hops(g, at)[sel]
     toreg = hops(g, sel)[g['regulus']]
-    fa = node_fact(visited, at, sel, facts)
+    fa = node_fact(visited, at, sel, facts, intel)
     if sel == at:
         return [scan_head(g, sel)] + scan_lines(g, sel, fa) + ['YOU ARE HERE  %d HOPS TO REGULUS' % toreg]
     if sel in sc:
         last = (('LANE %d  %d S  %d HOPS TO REGULUS' % (L, lane_secs(L), toreg)) if L else
-                ('%s%d LANES AWAY  %d HOPS TO REGULUS' % ('VISITED  ' if sel in visited else '',
-                                                         away, toreg)))
+                ('%s%d LANES AWAY  %d HOPS TO REGULUS' % (
+                    'VISITED  ' if sel in visited else 'HEARD  ' if heard(intel, sel) else '',
+                    away, toreg)))
         return [scan_head(g, sel)] + scan_lines(g, sel, fa) + [last]
     nm = 'REGULUS' if sel == g['regulus'] else 'UNSCANNED'
     return ['> %s  %d LANES AWAY' % (nm, away),
@@ -2688,13 +2826,35 @@ def gmap_top(g, at, jumps, jfuel=None):
     return t
 
 
-GMAP_FOOT = 'ARROWS LOOK  M SYSTEM  G BACK'
+GMAP_FOOT = 'ARROWS LOOK  I INTEL  M SYSTEM  G BACK'
+GMAP_FOOTI = 'ARROWS LOOK  I SCAN   M SYSTEM  G BACK'     # (21.15.6: the INTEL page's)
 
 
-def gmap_foot():
-    """The map's foot. (Until the gates led to their own systems, 18.25, a
-    gate's CHOOSING form had 'ARROWS PICK  ENTER GO  ESC STAY'.)"""
-    return GMAP_FOOT
+def gmap_foot(page=0):
+    """The map's foot: the scan page's, or (page 1, 21.15.6) the INTEL
+    page's - the same length. (Until the gates led to their own systems,
+    18.25, a gate's CHOOSING form had 'ARROWS PICK  ENTER GO  ESC STAY'.)"""
+    return GMAP_FOOTI if page else GMAP_FOOT
+
+
+def intel_lines(g, gseed, visited, at, sel, intel, keys):
+    """(21.15.6) THE INTEL PAGE's lines 1 to 3 for sel: PAYS / SELLS from
+    the node's market key (rrship.key_prices, intel_goods) when its PRICES
+    are the run's (here, visited, IN_PRICES) - else 'PRICES NOT KNOWN', or
+    'NO MARKET'; line 3 the SITES contract's (blank until its code lands).
+    `keys`: the run's run_mkey, a word a node."""
+    import rrship as SH_
+    known = sel == at or sel in visited or (intel is not None and intel[sel] & IN_PRICES)
+    k = keys[sel] if keys is not None else 0
+    if not known or not k & SH_.MK_VALID:
+        return ['PRICES NOT KNOWN', '', '']
+    pr = SH_.key_prices(gseed, sel, g['nodes'][sel]['tier'], k, sel == g['home'])
+    if not pr:
+        return ['NO MARKET', '', '']
+    pays, sells = SH_.intel_goods(pr)
+    nm = {it: SH_.ITEMS[it]['name'] for it in SH_.STN_GOODS}
+    return ['PAYS   ' + ''.join('%s %d  ' % (nm[i], v) for i, v in pays),
+            'SELLS  ' + ''.join('%s %d  ' % (nm[i], v) for i, v in sells), '']
 
 
 def gmap_step(g, at, sel, key):
@@ -3477,15 +3637,17 @@ def selfcheck(nseeds=200, ngal=64):
     # bytes and the ARMOURY): the head's 26 bytes where they were, the saved
     # part 276 (RR_ABI 88: the ARMOURY's rounds), the whole 1,876 under RUN_MAX
     # (RR_ABI 104: the stations' records 36, the place and the system's pods - the saved part 362)
-    # (RR_ABI 110: the facts of the systems seen, 48 - the saved part 410)
-    assert run_layout(3)[1] == 2010 <= RUN_MAX
+    # (RR_ABI 110: the facts of the systems seen, 48 - the saved part 410; RR_ABI 113:
+    # the sites 80, the intel 32, the market keys 64 - the saved part 586)
+    assert run_layout(3)[1] == 2186 <= RUN_MAX
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_stns', 'run_tflags', 'run_armoury',
-                                   'run_place', 'run_pods', 'run_facts', 'run_nodes', 'run_lane',
+                                   'run_place', 'run_pods', 'run_facts', 'run_sites', 'run_intel',
+                                   'run_mkey', 'run_nodes', 'run_lane',
                                    'run_dstat')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284, 324, 332,
-                                                     362, 410, 922, 1962]
+                                                     362, 410, 490, 522, 586, 1098, 2138]
     g, blk, rec = new_run(GAL_SEEDS[0])
-    assert len(blk) == run_at(RUN_KEPT) == 922 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
+    assert len(blk) == run_at(RUN_KEPT) == 1098 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1
     # 9. the save (19.7, the slot file rrship's): a run saved in a slot loads
     #    back; any one byte changed refuses that slot alone; death pays once;

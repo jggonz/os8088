@@ -7622,7 +7622,16 @@ credits: seven digits, then `12.5M`), `TS_SYS` (the system record's name,
 right while `RRDF_FPS` (F7, the spine, off the key map's press; F7 because
 an IBM 83-key keyboard has no F11 or F12, and the F12 binding is gone) - the
 metal under its cells saved before its first draw and put back when it goes
-off (`vid_fpsio`, every page).
+off (`vid_fpsio`, every page). **The flag turning is news to the HUD**
+(2026-12-08): `vid_hud` keeps the flag as its last pass saw it
+(`vid_fpsf`) and a change starts the round robin round (`vid_clean` 0), as
+a new block does. Before, the flag was in nothing the idle pass compared,
+so the readout went up - and the metal came back - only when the
+frame-rate window (73 ticks) next produced a NEW value: 30 to 150 ticks of
+a stale `FPS` box on the cockpit after F7, the `regulusckart` row red one
+run in five. Now 2 to 8 ticks (MartyPC, all three cards; the row presses
+F7 25 ticks into a window and wants 20 at most). VID, VIDC and VP +20
+bytes of image each (`vid_hud`'s span), +1 of bss.
 
 **Measured** (part 1's tree; MartyPC 5150 CGA, 5150 lone Hercules and the
 XT's VGA, all 4.77 MHz; disk and bytes from the build):
@@ -19333,6 +19342,23 @@ detail panel keeps its seven lines; the popup (19.18.14) keeps its rows
 and its buffer grows a row (58 x 24 x 2). The pages (19.13.1) are the
 whole view as before (`LT_VH`).
 
+**The talk's NAME** (the owner, of option A: *"'Dockmaster Orrin' is
+still directly against the top line"*): a talk's or a hail's row 0 is put
+at view y 1 (Hercules 2) - `st_pwide`, the form byte `st_tdraw` already
+sets - so a blank pixel row (two) parts its glyphs from the view's top
+frame as the station's title's does (`LT_TY`); its first cell is blank, so
+a column (Hercules a cell) parts it from the left frame. The text grid
+under it does not move (row 2 is still the first text row, `rrtalk.TOP`),
+so no talk's pagination changes: the name's blank eighth row and the
+strip under it leave 7 (Hercules 6) blank rows between it and the box or
+the text. Row 1 is blank in every node, so the opening paints it as two
+paper strips (`st_span`) round the name instead of a text row over it,
+and a step re-puts only row 0. STN +67 bytes of image (`st_tdraw`'s span
+694 -> 761); the derived slot M4 grows from 48 to 49 KB (49,212 of
+50,176) and the launch claim with it, 375 KB, 60 KB of headroom.
+`regulus-talk`, `regulus-feast` and `regulus-arrival` read the name put's
+y (`regulusarrival.name_clear`).
+
 `rrship` is NORMATIVE for every line (`PANEL_LINES`, `BODY_ROWS`,
 `LIST_GAP`, `stn_panel`, `market_page`, `outfit_page`, `parts_page`);
 `t_regulus_stn` compares the guest's caches with it, line for line.
@@ -20324,8 +20350,8 @@ text rows of 32 cells, `herc` 26 of 56.
 
 | row | what |
 |---|---|
-| 0 | ` ` and the TITLE (`AT_LAB`) |
-| 1 | blank |
+| 0 | ` ` and the TITLE (`AT_LAB`) - the speaker's name - put at view y **1** (Hercules **2**), not 0 (19.14.5: `rrtalk.NAME_Y`, `st_pwide`) |
+| 1 | blank: at the OPENING two paper strips, y 0 .. `NAME_Y` - 1 over the name and y 8 + `NAME_Y` .. 15 under it, never an `st_tput` (each pixel once) |
 | 2 .. | the TEXT's lines in the TEXT COLUMN, a blank row between paragraphs; then a blank and the CHOICES, `> LABEL` on the chosen one (`AT_TTL`), `  LABEL` on the others, a greyed one `A_GREY` |
 | the box | the SPEAKER'S BOX at rows 2 .. 2 + 4 (Hercules 6): 4 x 4 cells (8 x 6), at the LEFT (cells 1-4; Hercules 2-9) for the player, the RIGHT (27-30; 46-53) for a station or a pilot, none for `who none` |
 
@@ -21970,7 +21996,7 @@ line).
 #### 21.15.3 HOW YOU LEARN: the talk ops (normative `rrtalk.OPS`, `cond`, `act`)
 
     choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
-    choice BUY A CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
+    choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
 
 | op | code | operands | does |
 |---|---|---|---|
@@ -22096,8 +22122,15 @@ bits, and NAV does the work at its next safe tick**:
    derived tables are invalidated exactly as an ARRIVAL invalidates them
    (`NP_TAG`, `NP_BTAG`, `NP_HAS`: the generator's work area is theirs,
    18.14). `RRSL_INTEL` cleared.
-3. CONTINUE (`nv_reinit` in a run) sets `RRSL_INTEL`: a save made between
-   a grant and its resolution resolves at the first tick.
+   **One byte of HERE is not the generator's**: a POI's byte 15 in
+   `RRST_SYS` is `fu_stamp`'s SOLD-lanes mark (19.18.10), written after
+   generation. `in_resolve` copies HERE's sixteen into `in_b15` (NAV bss)
+   before the first `rg_node` and puts them back after the last - 16
+   bytes, where a whole-record copy would be 512.
+3. CONTINUE (`nv_reinit` in a run) sets NAV's own `in_due` (bss, one
+   byte) rather than the link's byte: a save made between a grant and its
+   resolution resolves at the first tick, and a run with nothing pending
+   pays one scan of 32 intel bytes there, once.
 
 **When it happens, in play**: a grant at a station (docked) resolves at
 the LAUNCH's first flight tick; a grant in a hail or a parley (mode HOLD)
@@ -22118,6 +22151,12 @@ order, the YARD bits from its `fa_yard`, VALID) - so HERE, every visited
 node and every resolved node have a key, at every place 21.14 stamps
 (NEW RUN's home, every arrival, every launch).
 
+**A defect it found, fixed here**: `fa_yard` (21.14) tested the zero flag
+of its loop's last `inc` rather than the comparison, so it never saw a
+yard - no player-visible effect until now (the facts do not show a yard);
+the key's yard bits made it visible, and the fix is a `cmp si, 5` after
+the loop.
+
 #### 21.15.6 The galaxy map (SCR, `rrgmap.inc`; amends 21.11, 21.11.2)
 
 **The node's MARK** (`nv_gnodes`), in order: REGULUS the star; VISITED
@@ -22135,7 +22174,8 @@ against the plus's bar and stem.
 `HEARD  n LANES AWAY  m HOPS TO REGULUS` - so a node beyond reach says WHY
 it is known in the line that says how far it is.
 
-**THE INTEL PAGE** (`I` on the map; `I` again the scan page): lines 1 to
+**THE INTEL PAGE** (`I` on the map - `RRKY_HOLD`'s key, which the map
+did not use; `I` again the scan page): lines 1 to
 3 of the selection are:
 
 | line | words |
@@ -22160,7 +22200,7 @@ value) and a column (the goods from cell 7). The widest is 37 cells
   -> NEWS`: the dockmaster's rumour of a neighbour, in the faction's
   voice, `{PLACE}` its name; greyed `NOTHING NEW` when every neighbour is
   known.
-- **A CHART** - the same RE-HAIL's `BUY A CHART : need CR 60; canlearn
+- **A CHART** - the same RE-HAIL's `BUY CHART : need CR 60; canlearn
   stats+prices near 2; learn stats+prices near 2 -> CHART`: a node within
   two lanes, its facts and its prices, for 60 CR. (There is no clean
   place in the station's MENU for a purchase that is neither a service
@@ -22186,6 +22226,40 @@ simulation, the generator and the galaxy are untouched).
 - The beacon's grant (21.15.7) is proposed: SCR's `nv_kscan` on a BEACON
   POI, `in_grant` with `stats near 1`, its NOTE `CHART: <NAME>`.
 - `fuel` as a place waits for the DEPOT guarantee (21.13).
+
+#### 21.15.10 Built: bytes, the checks, the rows
+
+**Built** (this commit): the model, the bytes, `learn` and `canlearn`
+with every relation but `fuel`, the two RE-HAIL choices, NAV's
+resolution and the key, the map's X, `HEARD` and the INTEL page's lines 1
+and 2. **Not built**: everything 21.15.9 lists (the SITES half, the
+beacon, `fuel`).
+
+| module | image | bss | what |
+|---|---|---|---|
+| NAV (M2) | +297 | +19 (`fa_key` 2, `in_b15` 16, `in_due` 1) | `fa_kput`, the key in `fa_stamp`, `in_resolve`, `fa_yard`'s fix |
+| SCR (M3) | +980 | +1 (`nv_gpage`) | the X, `HEARD`, the intel page, `I`, `rrintel.inc` under `IN_MARKET` + `IN_NOLEARN` (the prices, no grant) |
+| STN (M4) | +861 | (its scratch, in the module) | `rrintel.inc` (the pick, the grant, `{PLACE}`), `st_tlearn`, the said word |
+
+STN's slot is the tight one: image + bss 50,088 of the slot's 49KB, idle
+**88** with the merged talk work beside it (WATCH, as before: the next
+STN feature is its split, overall plan 4.7). The launch claim does not move (the slots'
+sizes are unchanged): 378 KB, headroom 76 KB. STATE's idle is 21.15.2's
+134. `REGULUS360.IMG` keeps 84 free clusters of 354.
+
+**Checks**: `rrgal`'s `intel_*` and `rrtalk`'s intel group in their
+selfchecks (eight more of `rrtalk`'s red arms, each a talk `--check` must
+refuse: `near 8`, an unknown kind, an unknown place, a kind with no place,
+an unknown faction, a learn that ends the talk, a SITE kind shipped,
+`fuel`); **`regulus-intel`**
+(`tests/unit/t_regulus_intel.py`, soak, ~2 s: the guest's `in_pick` and
+`in_grant` against `rrgal.intel_pick` and `intel_grant` over many
+galaxies, places and run states, STN's `st_tlearn` word, NAV's `fa_stamp`
+keys against `rrship.market_key`, SCR's `in_market` and `in_top` against
+`key_prices` and `intel_goods`, and `in_resolve`'s stamp with HERE's byte
+15 restored - with four red arms, each a doctored image byte that must go red:
+`in_draw`'s LCG constant, MEDICINE's value 121, `fa_kput`'s shift gone,
+`in_resolve`'s restore of byte 15 gone). `regulus-gal-mapx` and `regulus-gal-map` pin the new foot.
 
 ## 22. SITES: encounter locations and high-value points of interest (`RR_ABI` 112, `GENVER` 8, REGULUS.SAV v9; normative: `tools/rrsite.py`)
 

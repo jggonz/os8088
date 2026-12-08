@@ -14,6 +14,7 @@
 ; into RRRN_FACTS. Clobbers AX BX CX DX SI DI
 fa_stamp:
     mov dh, al
+    mov word [es:fa_key], RRMK_VALID    ; (21.15.4) the market key
     xor ax, ax
     mov [es:fa_acc], ax         ; supply (stations, services), hazards
     mov [es:fa_acc + 2], al     ; jump fuel: 1 stocked, 2 still has some
@@ -30,7 +31,8 @@ fa_stamp:
     mov al, [si + 5]
     cmp al, NVK_STATION
     jne .k
-    inc byte [es:fa_acc]        ; A STATION: counted
+    inc byte [es:fa_acc]        ; A STATION: counted, keyed (21.15.4)
+    call fa_kput
     call fu_stock               ; its jump fuel (keeps BX CX DX SI)
     or al, al
     jz .sv
@@ -138,6 +140,135 @@ fa_stamp:
 .lo:
     and [RRST_RUN + RRRN_FACTS + RRFA_HAZ + bx], ah
     or [RRST_RUN + RRRN_FACTS + RRFA_HAZ + bx], al
+    mov bl, dh                  ; (21.15.4) THE MARKET KEY
+    xor bh, bh
+    shl bx, 1
+    mov ax, [es:fa_key]
+    mov [RRST_RUN + RRRN_MKEY + bx], ax
+    ret
+
+; fa_kput - BX = a station's POI, fa_acc's low nibble its count (1..): the
+; first three into fa_key (rrship.market_key) - the POI at 4 x (count - 1),
+; a YARD's bit 12 + count - 1. Keeps all
+fa_kput:
+    push ax
+    push cx
+    push si
+    push di
+    mov cl, [es:fa_acc]
+    and cl, 0Fh
+    cmp cl, 3
+    ja .x
+    dec cl
+    mov ch, cl                  ; CH = k
+    shl cl, 1
+    shl cl, 1
+    mov ax, bx
+    shl ax, cl
+    or [es:fa_key], ax
+    call fa_yard                ; (keeps BX CX DX)
+    jne .x
+    mov ax, 1000h
+    mov cl, ch
+    shl ax, cl
+    or [es:fa_key], ax
+.x:
+    pop di
+    pop si
+    pop cx
+    pop ax
+    ret
+
+; in_resolve - (REGULUS-SPEC 21.15.5) THE INTEL a grant left owed: at a
+; TICK of a run's SYSTEM flight, no lane under way (RRLN_GEN 0), no area
+; build running (NP_BTAG), the link's RRSL_INTEL set - each node with
+; IN_PEND made (rg_node into RRST_SYS) and stamped (fa_stamp: its facts and
+; its market key), IN_PEND cleared; then HERE made again (RRST_SYS is a pure
+; function of the node: made again IS restored) and the derived tables
+; invalidated as an ARRIVAL invalidates them (the generator's work area is
+; theirs, 18.14). DS = STATE, ES = ours; keeps ES DS BP
+in_resolve:
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    cmp byte [RRST_RUN + RRRN_LANE + RRLN_GEN], 0
+    jne .x
+    cmp word [NP_BTAG], 'AB'
+    je .x
+    xor al, al
+    xchg al, [es:in_due]
+    push es
+    mov es, [es:rr_ctx + RRC_SCENE]
+    xchg al, [es:RRSL + RRSL_INTEL]
+    or al, [es:RRSL + RRSL_INTEL]
+    mov byte [es:RRSL + RRSL_INTEL], 0
+    pop es
+    or al, al
+    jz .x
+    mov cl, [SY + 3]            ; HERE's record as the visit left it: its
+    xor ch, ch                  ; POIs' byte 15 (fu_stamp's sold lanes, the
+    xor bx, bx                  ; one byte stamped after it was made) aside
+.s:
+    cmp bx, cx
+    jae .s1
+    cmp bl, 16
+    jae .s1
+    call nv_poi
+    mov al, [si + 15]
+    mov [es:in_b15 + bx], al
+    inc bx
+    jmp short .s
+.s1:
+    xor dx, dx                  ; DL = the node, DH = 1: one was made
+.n:
+    cmp dl, [RRST_RUN + RRRN_GAL]
+    jae .h
+    mov bl, dl
+    xor bh, bh
+    test byte [RRST_RUN + RRRN_INTEL + bx], RRIN_PEND
+    jz .nn
+    and byte [RRST_RUN + RRRN_INTEL + bx], ~RRIN_PEND & 0FFh
+    push dx
+    call rg_node
+    pop dx
+    push dx
+    mov al, dl
+    call fa_stamp
+    pop dx
+    mov dh, 1
+.nn:
+    inc dl
+    jmp short .n
+.h:
+    or dh, dh
+    jz .x
+    mov dl, [RRST_RUN + RRRN_NODE]  ; HERE again, its byte 15s back
+    call rg_node
+    mov cl, [SY + 3]
+    xor ch, ch
+    xor bx, bx
+.r:
+    cmp bx, cx
+    jae .r1
+    cmp bl, 16
+    jae .r1
+    call nv_poi
+    mov al, [es:in_b15 + bx]
+    mov [si + 15], al
+    inc bx
+    jmp short .r
+.r1:
+    xor ax, ax                  ; (as rrlane.inc's arrival)
+    mov [NP_TAG], ax
+    mov [NP_BTAG], ax
+    push es
+    push ds
+    pop es
+    mov di, NP_HAS
+    mov cx, 8
+    cld
+    rep stosw
+    pop es
+.x:
     ret
 
 ; fa_lcg - AX = an LCG state: its next (25173 x + 13849). Keeps all else
@@ -179,6 +310,7 @@ fa_yard:
     inc di
     inc si
     loop .c
-.x:
+    cmp si, 5                   ; (all five: ZF=1 - the last INC's flags are
+.x:                             ; not the match's; a mismatch's CMP's are)
     pop cx
     ret

@@ -507,6 +507,13 @@ vid_hud:
     mov [vid_ft0], dx
     mov [vid_ff0], cx
 .nf:
+    mov al, [es:RR_DBG_OFF + RRDB_FLAGS]    ; F7 TURNED (RRDF_FPS): the round
+    and al, RRDF_FPS                ; robin goes round now - the readout up or
+    cmp al, [vid_fpsf]              ; the metal back within a few passes, not
+    je .ff                          ; at the frame-rate window's next new
+    mov [vid_fpsf], al              ; value (up to two windows, 146 ticks:
+    mov byte [vid_clean], 0         ; 13.2.1)
+.ff:
     push ds                         ; SCENE's block against our copy
     pop es
     mov si, RRSI

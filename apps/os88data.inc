@@ -368,8 +368,12 @@ od_write:
     ret
 
 %ifdef OD_WRITE_AT
+%ifndef OD_REC
+%define OD_REC 512
+%endif
 ; -----------------------------------------------------------------------------
-; od_write_at - one 512-byte record of a whole-file image written in place
+; od_write_at - one OD_REC-byte record (512 unless the includer defines
+; OD_REC) of a whole-file image written in place
 ; in:  SI = name, ES:BX = the file's image, CX = its length, AX = the record's
 ;      offset in it, DI = this file's state byte in DS
 ; out: CF=0 AX=0, or CF=1 AX = FERR_*
@@ -389,7 +393,7 @@ od_write_at:
     mov dx, [od_wcb]                ; DX = the cluster's bytes (a power of 2)
     dec dx
     mov bp, ax                      ; BP = the end: the record's, rounded UP...
-    add bp, 512
+    add bp, OD_REC
     add bp, dx
     not dx
     and ax, dx                      ; ...the offset rounded DOWN

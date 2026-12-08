@@ -39,7 +39,13 @@ nv_s_greg:  db 'REGULUS', 0
 nv_s_gunsc: db 'UNSCANNED', 0
 nv_s_ggoal: db 'THE GOAL', 0
 nv_s_gnosc: db 'NO SCAN: BEYOND YOUR SCANNERS', 0
-nv_s_gflk:  db 'ARROWS LOOK  M SYSTEM  G BACK', 0
+nv_s_gflk:  db 'ARROWS LOOK  I INTEL  M SYSTEM  G BACK', 0  ; (21.15.6: the
+nv_s_gfli:  db 'ARROWS LOOK  I SCAN   M SYSTEM  G BACK', 0  ; same length)
+nv_s_ghrd:  db 'HEARD  ', 0         ; (21.15.6) the way's line: told of it
+nv_s_gpays: db 'PAYS   ', 0         ; (21.15.6) THE INTEL PAGE's words
+nv_s_gsell: db 'SELLS  ', 0
+nv_s_gnomk: db 'NO MARKET', 0
+nv_s_gnokn: db 'PRICES NOT KNOWN', 0
 nv_s_gffor: db '  FUEL FOR ', 0      ; (21.14) the top line: the tank in lanes
 nv_s_glns:  db ' LANES', 0
 nv_s_gshort: db '  SHORT OF FUEL', 0 ; (21.14) the way's line, the tank short
@@ -47,6 +53,7 @@ nv_s_gfw:   db 'OUT', 0, 'YES', 0, 'NO', 0  ; (21.14) a FACT's words
 nv_g_star:  db -3,0, -2,0, -1,0, 0,0, 1,0, 2,0, 3,0, 0,-3, 0,-2, 0,-1, 0,1, 0,2, 0,3
             db -2,-2, 2,-2, -2,2, 2,2, -1,-1, 1,-1, -1,1, 1,1, 80h
 nv_g_pls:   db -1,0, 0,0, 1,0, 0,-1, 0,1, 80h
+nv_g_hrd:   db -1,-1, 1,-1, 0,0, -1,1, 1,1, 80h    ; (21.15.6) HEARD: an X
 nv_g_ring:  db -4,0, 4,0, 0,-4, 0,4, -3,-3, 3,-3, -3,3, 3,3, -4,-2, 4,-2, -4,2, 4,2
             db -2,-4, 2,-4, -2,4, 2,4, 80h
 
@@ -165,6 +172,44 @@ nv_gscan:
     cmc                         ; reach < lanes - so inverted)
     pop bx
     pop ax
+    ret
+.y:
+    stc
+    ret
+
+; nv_gheard - AL = a node, ES = STATE -> CF=1: HEARD (21.15.1: its intel
+; byte's IN_STATS, stamped - IN_PEND clear). Keeps all
+nv_gheard:
+    push ax
+    push bx
+    mov bl, al
+    xor bh, bh
+    mov al, [es:GM_RUN + RRRN_INTEL + bx]
+    and al, RRIN_STATS | RRIN_PEND
+    cmp al, RRIN_STATS
+    pop bx
+    pop ax
+    je .y
+    clc
+    ret
+.y:
+    stc
+    ret
+
+; nv_gprk - AL = a node, ES = STATE -> CF=1: its PRICES are the run's
+; (21.15.1: HERE, VISITED, or IN_PRICES). Keeps all
+nv_gprk:
+    cmp al, [nv_gat]
+    je .y
+    call nv_gvis
+    jnz .y
+    push bx
+    mov bl, al
+    xor bh, bh
+    test byte [es:GM_RUN + RRRN_INTEL + bx], RRIN_PRICES
+    pop bx
+    jnz .y
+    clc
     ret
 .y:
     stc
@@ -868,6 +913,9 @@ nv_gnodes:
     mov dl, NVC_VAL
     call nv_gvis
     jnz .d
+    mov si, nv_g_hrd            ; (21.15.6) heard: an X
+    call nv_gheard
+    jc .d
     mov si, nv_g_loc            ; scanned: hollow
     call nv_gscan
     jc .d
@@ -1009,6 +1057,9 @@ nv_ginfo:
     je .sc
     mov es, [rr_ctx + RRC_STATE]
     call nv_gscan
+    jc .sc0
+    call nv_gheard              ; (21.15.6) HEARD: the scanned path, facts
+.sc0:
     push ds
     pop es
     jc .sc
@@ -1033,6 +1084,11 @@ nv_ginfo:
     mov ax, NVC_SINK << 8       ; (the head, 21.11.2)
     call nv_gln                 ; line 0
     pop si
+    cmp byte [nv_gpage], 0      ; (21.15.6) the INTEL page: its three lines,
+    je .us                      ; then the way's line as this page has it
+    call .ipl
+    jmp .hp
+.us:
     call nv_gcats
     mov ax, (NVC_VAL << 8) | 1
     call nv_gln
@@ -1131,6 +1187,11 @@ nv_ginfo:
 .t:
     call nv_gfact               ; (21.14) HERE or VISITED: what is there
     call nv_gl0
+    cmp byte [nv_gpage], 0      ; (21.15.6) the INTEL page: its three lines
+    je .st
+    call .ipl
+    jmp .l4
+.st:
     mov byte [nv_gi], 0         ; THE THREE STAT LINES: nv_gstpl expanded
 .tl:
     mov al, [nv_gi]
@@ -1194,6 +1255,7 @@ nv_ginfo:
     call nv_gln                 ; lines 1, 2, 3
     cmp byte [nv_gi], 3
     jb .tl
+.l4:
     mov al, [nv_gsel]           ; LINE 4: here, a lane, or how far
     cmp al, [nv_gat]
     jne .o
@@ -1213,11 +1275,18 @@ nv_ginfo:
     je .ln
     inc bx
     loop .nb
-    call nv_gvis                ; [VISITED  ]n LANES AWAY  m HOPS TO REGULUS
+    mov si, nv_s_gvis           ; [VISITED  |HEARD  ]n LANES AWAY  m HOPS
+    call nv_gvis                ; TO REGULUS (21.15.6: HEARD says why it
+    jnz .vh                     ; is known)
+    mov si, nv_s_ghrd
+    call nv_gheard
+    jc .vh
+    xor si, si
+.vh:
     push ds
     pop es
+    or si, si
     jz .nv
-    mov si, nv_s_gvis
     call nv_scat
 .nv:
     mov ax, [nv_gaway]
@@ -1276,6 +1345,88 @@ nv_ginfo:
     mov ah, al
     mov al, 4
     jmp nv_gln
+.ipl:                           ; (21.15.6) THE INTEL PAGE: lines 1 to 3
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [nv_gsel]
+    mov si, nv_s_gnokn          ; PRICES NOT KNOWN: not the run's, no key
+    call nv_gprk
+    jnc .ipw
+    call in_market
+    mov si, nv_s_gnokn
+    jc .ipw
+    mov si, nv_s_gnomk          ; NO MARKET
+    cmp byte [in_mkt], 0
+    je .ipw
+    call nv_gl0
+    mov si, nv_s_gpays          ; PAYS   g p  g p (the bids)
+    call nv_scat
+    mov si, in_bid
+    mov al, 1
+    call .ipg
+    mov ax, (NVC_VAL << 8) | 1
+    call nv_gln
+    mov si, nv_s_gsell          ; SELLS  g p  g p (the asks)
+    call nv_scat
+    mov si, in_ask
+    xor al, al
+    call .ipg
+    mov ax, (NVC_VAL << 8) | 2
+    call nv_gln
+    jmp short .ip3
+.ipw:
+    call nv_gl0
+    call nv_scat
+    mov ax, (NVC_VAL << 8) | 1
+    call nv_gln
+    mov ax, (NVC_VAL << 8) | 2
+    call nv_gln
+.ip3:
+    mov ax, (NVC_VAL << 8) | 3  ; (line 3: the SITES contract's, 21.15.9)
+    call nv_gln
+    ret
+.ipg:                           ; SI = in_bid / in_ask, AL = PAYS 1: the two
+    push si                     ; goods (in_top), each name and price a value
+    push di
+    call in_top
+    pop di
+    pop si
+    mov al, [in_t0]
+    call .ip1
+    mov al, [in_t1]
+.ip1:
+    cmp al, 0FFh
+    je .ipx
+    push si
+    push ax
+    mov si, in_gnames
+    call nv_gnth
+    call nv_gcatv
+    mov byte [di], ' '
+    inc di
+    pop ax
+    pop si
+    xor ah, ah
+    mov bx, ax
+    shl bx, 1
+    mov ax, [si + bx]
+    push si
+    push di
+    call nv_gcatd
+    pop si
+.ipv:
+    cmp si, di
+    jae .ipz
+    or byte [si], 80h
+    inc si
+    jmp short .ipv
+.ipz:
+    pop si
+    push si
+    mov si, nv_s_g2sp
+    call nv_gcats
+    pop si
+.ipx:
+    ret
 .fac:                           ; SI -> ours, AL = a faction: SI's string
     push ax                     ; and the faction's word appended
     call nv_gcats
@@ -1297,7 +1448,9 @@ nv_gfact:
     cmp al, [nv_gat]
     je .y
     call nv_gvis
-    jz .x
+    jnz .y
+    call nv_gheard              ; (21.15.6) HEARD: its facts, as visited
+    jnc .x
 .y:
     mov bl, al
     xor bh, bh
@@ -1385,6 +1538,7 @@ nv_gnth:
 ; hops from here, where the selection starts (rrgal.gmap_start); page 0
 ; drawn alone and copied to page 1; the selection
 nv_gopen:
+    mov byte [nv_gpage], 0      ; (21.15.6) the scan page first
     mov ax, 0                   ; THE LAYOUT (18.19): CGA, mode 0Dh 320 x 200
     mov bx, 4
     mov cx, 11
@@ -1475,17 +1629,25 @@ nv_gopen:
     call nv_glabs
     call nv_gnodes
     call nv_ginfo
+    call nv_gfoot
+    call nv_scopy               ; (clears nv_p1x)
+    jmp nv_gsover
+
+; nv_gfoot - the map's foot: its keys, the page's (21.15.6)
+nv_gfoot:
     push ds
     pop es
     mov di, nv_gtb
     mov si, nv_s_gflk
+    cmp byte [nv_gpage], 0
+    je .s
+    mov si, nv_s_gfli
+.s:
     call nv_scat
     mov al, GM_FOOT
     call nv_gline
     mov al, NVC_LAB
-    call nv_gtext
-    call nv_scopy               ; (clears nv_p1x)
-    jmp nv_gsover
+    jmp nv_gtext
 
 ; nv_gstep - DH = a key (0 Right, 1 Left, 2 Down, 3 Up, 4 Tab) -> AL = the
 ; new selection (rrgal.gmap_step): the candidates are every node
@@ -1577,6 +1739,12 @@ nv_kgal:
     je .stay
     cmp ah, RRKY_GALAXY
     je .stay
+    cmp ah, RRKY_HOLD           ; (21.15.6) I: the INTEL page, I again the
+    jne .ni                     ; scan - its three lines (the cache) and the
+    xor byte [nv_gpage], 1      ; foot
+    call nv_ginfo
+    jmp nv_gfoot
+.ni:
     cmp ah, RRKY_MAP
     jne .mv
     mov byte [nv_gal], 0        ; the system map, whole, this frame
