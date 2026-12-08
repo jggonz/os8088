@@ -83,19 +83,21 @@ in_hops:
     ret
 
 ; in_lacks - BL = a node, [in_k] the kinds -> CF=1 the run LACKS one of
-; them there: STATS or PRICES on a node not HERE, not VISITED, its bit clear
-; (SITE(S): the sites contract's, 21.15.9 - none lacked until rrsite.inc).
-; Keeps all
+; them there: STATS or PRICES on a node not HERE, not VISITED, its bit clear;
+; SITE(S) a site of the node HIDDEN (in_shid, 22.14); IN_ROOM (a talk's
+; `site`, alone) ROOM there for a site of [in_sk] (in_room). Keeps all
 in_lacks:
     push ax
     push bx
     push cx
     xor bh, bh
     mov al, [in_k]
+    test al, RRIN_ROOM
+    jnz .room
     and al, RRIN_STATS | RRIN_PRICES
-    jz .no
+    jz .si
     cmp bl, [es:RRST_RUN + RRRN_NODE]
-    je .no
+    je .si
     mov cl, bl
     and cl, 7
     mov ah, 1
@@ -105,11 +107,20 @@ in_lacks:
     shr bl, cl
     test [es:RRST_RUN + RRRN_VISITED + bx], ah
     pop bx
-    jnz .no
+    jnz .si
     mov ah, [es:RRST_RUN + RRRN_INTEL + bx]
     not ah
     test al, ah
+    jnz .y
+.si:
+    test byte [in_k], RRIN_SITES
     jz .no
+    call in_shid
+    jmp short .x
+.room:
+    call in_room
+    jmp short .x
+.y:
     stc
     jmp short .x
 .no:
@@ -288,6 +299,13 @@ in_minre:
 in_draw:
     mov ah, [es:RRST_RUN + RRRN_NODE]
     mov al, [in_w]
+    call in_hash
+    mov al, ah
+    ret
+
+; in_hash - AX = b -> AX = one LCG step of rrgal.mix(gseed, b): the draw's
+; word, and (22.14) a talk-made site's SEED (rrsite.site_seed). Clobbers DX
+in_hash:
     mov dx, 40503
     mul dx
     xor ax, [es:RRST_RUN + RRRN_GSEED]
@@ -299,16 +317,17 @@ in_draw:
     add ax, 13849
     loop .l
     pop cx
-    mov al, ah
     ret
 
 ; in_grant - AL = a node, AH = KINDS: granted (rrgal.intel_grant) - the
 ; kinds' bits in its intel byte; STATS or PRICES on a node neither HERE nor
 ; VISITED: IN_PEND too, and the link's RRSL_INTEL, NAV's to resolve
-; (21.15.5). in_place its name. Clobbers AX BX CX
+; (21.15.5); SITE(S): in_slearn (22.14). in_place its name. Clobbers AX BX
+; CX DX SI
 in_grant:
     mov bl, al
     xor bh, bh
+    mov dl, ah                  ; DL = the kinds
     push ax
     and ah, RRIN_STATS | RRIN_PRICES | RRIN_SITES
     or [es:RRST_RUN + RRRN_INTEL + bx], ah
@@ -333,7 +352,14 @@ in_grant:
     mov byte [es:RRSL + RRSL_INTEL], 1
     pop es
 .nm:
-    push si                     ; {PLACE}: its name (8 cells, NUL-ended)
+    mov ah, dl
+    test ah, RRIN_SITES         ; (22.14) SITE(S): one, or every, hidden site
+    jz in_name                  ; there KNOWN (in_slearn)
+    call in_slearn
+; in_name - BX = a node: {PLACE}, in_place its name (8 cells, NUL-ended).
+; Clobbers AX CX
+in_name:
+    push si
     push di
     mov si, bx
     mov cl, 3
@@ -349,6 +375,290 @@ in_grant:
     mov byte [in_place + 8], 0
     pop di
     pop si
+    ret
+%endif
+
+; =============================================================================
+; THE SITES of any node (REGULUS-SPEC 22.14): the generated ones out of the
+; DIGEST NAV keeps (RRRN_SDIG: si_dig), the run-time ones out of the table -
+; rrsite.list_sites' order - and, for a module that grants (STN's talk), the
+; learn, the room and the new site (rrsite.learn_kinds, room, add)
+; =============================================================================
+
+; in_sent - BL = a node, CL = n -> CF=0 its n'th site (generated, then run-
+; time): AL its id (k, or 80h | the record), AH its kind, DL its state (0
+; HIDDEN .. 3 SPENT); CF=1 none. Keeps BX CX SI DI
+in_sent:
+    push bx
+    push cx
+    push si
+    xor bh, bh
+    mov si, bx
+    shl si, 1
+    mov dx, [es:RRST_RUN + RRRN_SDIG + si]
+    xor ax, ax
+.g:
+    mov ah, dl                  ; site k's kind (0: past the last)
+    and ah, 15
+    jz .r
+    or cl, cl
+    jz .gs
+    dec cl
+    inc ax
+    push cx
+    mov cl, 4
+    shr dx, cl
+    pop cx
+    jmp short .g
+.gs:
+    mov dl, [es:RRST_RUN + RRRN_SITES + bx]
+    mov cl, al                  ; its two bits
+    shl cl, 1
+    shr dl, cl
+    and dl, 3
+    jmp short .y
+.r:
+    xor ax, ax                  ; THE RUN-TIME RECORDS of the node
+    mov si, RRST_RUN + RRRN_SITES + RRSI_RT
+.rl:
+    mov ah, [es:si + 1]
+    and ah, 15
+    jz .rn
+    cmp [es:si], bl
+    jne .rn
+    or cl, cl
+    jz .rf
+    dec cl
+.rn:
+    add si, SI_RTB
+    inc ax
+    cmp al, SI_RTN
+    jb .rl
+    stc
+    jmp short .x
+.rf:
+    mov dl, [es:si + 1]
+    rol dl, 1
+    rol dl, 1
+    and dl, 3
+    or al, SI_RT
+.y:
+    clc
+.x:
+    pop si
+    pop cx
+    pop bx
+    ret
+
+%ifndef IN_NOLEARN
+; in_shid - BL = a node -> CF=1 a site of it is HIDDEN (rrsite.hidden).
+; Keeps all
+in_shid:
+    push ax
+    push cx
+    push dx
+    xor cl, cl
+.l:
+    call in_sent
+    jc .no
+    inc cx
+    or dl, dl
+    jnz .l
+    stc
+    jmp short .x
+.no:
+    clc
+.x:
+    pop dx
+    pop cx
+    pop ax
+    ret
+
+; in_room - BL = a node, [in_sk] a kind -> CF=1 ROOM there for a site of it
+; (rrsite.room): no unspent site of the kind, and a free run-time record.
+; Keeps all
+in_room:
+    push ax
+    push cx
+    push dx
+    push si
+    mov ch, [in_sk]
+    and ch, 15
+    xor cl, cl
+.l:
+    call in_sent
+    jc .f
+    inc cl
+    cmp ah, ch
+    jne .l
+    cmp dl, SI_SPENT
+    jne .no
+    jmp short .l
+.f:
+    call in_sfree               ; (CF=1: none free)
+    cmc
+    jmp short .x
+.no:
+    clc
+.x:
+    pop si
+    pop dx
+    pop cx
+    pop ax
+    ret
+
+; in_sfree - -> CF=0 SI -> the first free run-time record (ES), AL its
+; index; CF=1 the table full. Clobbers AL SI
+in_sfree:
+    xor al, al
+    mov si, RRST_RUN + RRRN_SITES + RRSI_RT
+.l:
+    test byte [es:si + 1], 15
+    jz .y
+    add si, SI_RTB
+    inc ax
+    cmp al, SI_RTN
+    jb .l
+    stc
+    ret
+.y:
+    clc
+    ret
+
+; in_slearn - BX = a node, AH = KINDS (SITE 4, + 8 SITES: all): ONE hidden
+; site - the first HIGH-VALUE one in id order, else the first - or EVERY
+; hidden one KNOWN (rrsite.learn_kinds); in_sn how many, in_skd the first's
+; kind; at HERE the link's RRSL_SITE (NAV shows them). Keeps BX
+in_slearn:
+    mov byte [in_sn], 0
+    mov ch, ah                  ; CH = the kinds
+    mov byte [in_s1], 0FFh      ; in_s1 = the one: the first hidden's n,
+    xor cl, cl                  ; then the first hidden HIGH VALUE's | 80h
+.f:
+    call in_sent
+    jc .one
+    or dl, dl
+    jnz .fn
+    test ch, RRIN_ALLS          ; SITES: every one
+    jz .f1
+    call .mk
+    jmp short .fn
+.f1:
+    cmp byte [in_s1], 0FFh
+    jne .f2
+    mov [in_s1], cl
+.f2:
+    cmp ah, SI_HVFIRST
+    jb .fn
+    test byte [in_s1], 80h      ; (a high value one seen already)
+    jnz .fn
+    mov [in_s1], cl
+    or byte [in_s1], 80h
+.fn:
+    inc cl
+    jmp short .f
+.one:
+    test ch, RRIN_ALLS
+    jnz .h
+    mov cl, [in_s1]
+    cmp cl, 0FFh
+    je .h
+    and cl, 7Fh
+    call in_sent
+    call .mk
+.h:
+    cmp byte [in_sn], 0         ; HERE: NAV shows them (22.8)
+    je .x
+    cmp bl, [es:RRST_RUN + RRRN_NODE]
+    je in_shere
+.x:
+    ret
+.mk:                            ; AL = an id, AH its kind: KNOWN, counted
+    inc byte [in_sn]
+    cmp byte [in_sn], 1
+    jne .m1
+    mov [in_skd], ah
+.m1:
+    push cx
+    test al, SI_RT
+    jnz .mr
+    mov cl, al                  ; generated: 01b at bits 2k (it was 00b)
+    shl cl, 1
+    mov al, 1
+    shl al, cl
+    or [es:RRST_RUN + RRRN_SITES + bx], al
+    pop cx
+    ret
+.mr:
+    and ax, 7                   ; a record: its state 1
+    mov cl, SI_RTB
+    mul cl
+    mov si, ax
+    or byte [es:RRST_RUN + RRRN_SITES + RRSI_RT + 1 + si], 40h
+    pop cx
+    ret
+
+; in_shere - the link's RRSL_SITE: NAV's next tick shows HERE's known sites
+; (22.8). Keeps all
+in_shere:
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov word [es:RRSL + RRSL_SITE], RRSIQ_SHOW
+    pop es
+    ret
+
+; in_spick - AL = WHERE, AH = a SITE KIND byte (kind | 80h known) -> as
+; in_pick: the node with ROOM for it (22.14: a talk's cansite / site)
+in_spick:
+    mov [in_sk], ah
+    mov ah, RRIN_ROOM
+    jmp in_pick
+
+; in_snew - AL = a node with room, [in_sk] the kind (| 80h KNOWN): the SITE
+; made (rrsite.add: the first free record; its holder a STASH's SCALLYWAGS,
+; else the node's primary; its seed in_hash(node << 8 | kind)), KNOWN or
+; HIDDEN; in_place its name; KNOWN: in_sn 1, in_skd it, and at HERE the
+; link's RRSL_SITE. Clobbers AX BX CX DX SI
+in_snew:
+    mov bl, al
+    xor bh, bh
+    mov byte [in_sn], 0
+    call in_sfree
+    jc .x
+    mov [es:si], bl             ; db node
+    mov al, [in_sk]
+    mov ah, al
+    and al, 15
+    mov [in_skd], al
+    test ah, 80h
+    jz .h
+    or al, SI_KNOWN << 6
+    inc byte [in_sn]
+.h:
+    mov [es:si + 1], al         ; db kind | state << 6
+    and al, 15
+    mov ah, SI_FSCW             ; db the holder
+    cmp al, SI_STASH
+    je .f
+    push bx
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    mov ah, [es:RRST_RUN + RRRN_NODES + 3 + bx]
+    pop bx
+    and ah, 7
+.f:
+    mov [es:si + 2], ah
+    mov byte [es:si + 3], 0     ; db the payload (the kind's own)
+    mov ah, bl                  ; dw the seed
+    call in_hash
+    mov [es:si + 4], ax
+    call in_name
+    cmp byte [in_sn], 0
+    je .x
+    cmp bl, [es:RRST_RUN + RRRN_NODE]
+    je in_shere
+.x:
     ret
 %endif
 
@@ -518,6 +828,126 @@ in_market:
     clc
     ret
 
+%ifdef IN_BEACON
+; in_bcn - (21.15.9, 22.14; rrgal.beacon_read) BH = a POI of RRST_SYS that S
+; scans: a BEACON (not a site's) of a run's system, read the first time this
+; run (RRIN_BEACON in HERE's intel byte), grants `stats near 1` - HERE's
+; neighbours lacking STATS in node order, THE DRAW's pick (rrgal.
+; intel_pick), granted as in_grant does (IN_PEND, the link's RRSL_INTEL) -
+; and says it on NAV's line (the link's RRSL_LOSS: CHART: NAME). Keeps all
+in_bcn:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    mov bl, bh
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    cmp byte [es:SYP + bx + 5], NVK_BEACON
+    jne .x
+    test byte [es:SYP + bx + 9], 15     ; (a site's beacon: its own)
+    jnz .x
+    mov bl, [es:RRST_RUN + RRRN_NODE]
+    xor bh, bh
+    test byte [es:RRST_RUN + RRRN_INTEL + bx], RRIN_BEACON
+    jnz .x
+    or byte [es:RRST_RUN + RRRN_INTEL + bx], RRIN_BEACON
+    mov si, bx
+    mov cl, 3
+    shl si, cl                  ; SI = HERE's node record
+    xor cx, cx                  ; CX = candidates, DL = the node
+    xor dx, dx
+.n:
+    cmp dl, [es:RRST_RUN + RRRN_GAL]
+    jae .c
+    xor bx, bx
+.nb:
+    cmp [es:RRST_RUN + RRRN_NODES + 4 + si + bx], dl
+    je .is
+    inc bx
+    cmp bl, 4
+    jb .nb
+    jmp short .nn
+.is:
+    mov bl, dl                  ; a neighbour: not VISITED, no STATS?
+    test byte [es:RRST_RUN + RRRN_INTEL + bx], RRIN_STATS
+    jnz .nn
+    mov al, 1
+    push cx
+    mov cl, dl
+    and cl, 7
+    shl al, cl
+    mov cl, 3
+    shr bl, cl
+    pop cx
+    test [es:RRST_RUN + RRRN_VISITED + bx], al
+    jnz .nn
+    mov bx, cx
+    mov [in_scnt + bx], dl
+    inc cx
+.nn:
+    inc dx
+    jmp short .n
+.c:
+    jcxz .x
+    mov ax, [es:RRST_RUN + RRRN_GSEED]  ; THE DRAW: mix(gseed, here << 8
+    mov bh, [es:RRST_RUN + RRRN_NODE]   ; | near 1), one step, its high
+    mov bl, IN_RNEAR << 5 | 1           ; byte; candidate (d x n) >> 8
+    call in_mix
+    call in_lcg
+    mov al, ah
+    mul cl
+    mov bl, ah
+    xor bh, bh
+    mov bl, [in_scnt + bx]
+    or byte [es:RRST_RUN + RRRN_INTEL + bx], RRIN_STATS | RRIN_PEND
+    mov cl, 3
+    shl bx, cl
+    lea si, [bx + RRST_RUN + RRRN_NAMES]
+    mov cx, es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_INTEL], 1
+    mov di, RRSL + RRSL_LOSS    ; NAV's line: CHART: NAME
+    push si
+    mov si, in_s_chart
+.w:
+    lodsb
+    stosb
+    or al, al
+    jnz .w
+    dec di
+    pop si
+    push ds
+    mov ds, cx
+    mov cx, 8
+.m:
+    lodsb
+    or al, al
+    jz .m1
+    stosb
+    loop .m
+.m1:
+    pop ds
+    mov byte [es:di], 0
+.x:
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+in_s_chart: db 'CHART: ', 0
+%endif
+
 ; in_gprice - DI = a good (0..4), [in_stseed], [in_lvl] -> DX = its ask:
 ; value x (level + var) / 100, at least 1 (rrship.item_price). Keeps AX
 ; BX CX SI DI
@@ -627,6 +1057,10 @@ in_w:       db 0
 in_rel:     db 0
 in_arg:     db 0
 in_min:     db 0
+in_sk:      db 0                ; (22.14) a talk's site: its kind | 80h known
+in_sn:      db 0                ; ...sites learned or made, and the first's
+in_skd:     db 0                ; kind (the foot's word)
+in_s1:      db 0                ; (in_slearn's the one)
 %endif
 %ifdef IN_MARKET
 in_node:    db 0
@@ -640,4 +1074,6 @@ in_sseed:   dw 0
 in_stseed:  dw 0
 in_ask:     times IN_NGOODS dw 0
 in_bid:     times IN_NGOODS dw 0
+in_scnt:    times 12 db 0       ; (22.14) the INTEL page's sites by kind; the
+                                ; beacon's candidates
 %endif

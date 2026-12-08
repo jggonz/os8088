@@ -1039,12 +1039,17 @@ st_tcond:
     jne .c6
     jmp st_tcanup
 .c6:
+    mov cx, in_pick
     cmp al, RRTO_CANLEARN       ; (21.15.3) CANLEARN K W: a node lacking a
-    jne .c7                     ; kind of BL where BH names it
+    je .cl                      ; kind of BL where BH names it; (22.14)
+    mov cx, in_spick            ; CANSITE S W: one with ROOM for a site of
+    cmp al, RRTO_CANSITE        ; kind BL
+    jne .c7
+.cl:
     mov es, [rr_ctx + RRC_STATE]
     mov al, bh
     mov ah, bl
-    jmp in_pick                 ; (CF=1: none - NOTHING NEW)
+    jmp cx                      ; (CF=1: none - NOTHING NEW, NO ROOM THERE)
 .c7:
     cmp al, RRTO_IFSVC
     jne .ok
@@ -1160,7 +1165,7 @@ st_tact:
     cmp bx, 64
     jb .h
     call st_pstat               ; (the load: FLT's EVT_PSTAT)
-    jmp short .ok
+    jmp .ok
 .a4:
     cmp al, RRTO_SET
     jne .a5
@@ -1204,8 +1209,12 @@ st_tact:
     jmp short .ok
 .a9:
     cmp al, RRTO_LEARN          ; (21.15.3) LEARN K W
-    jne .a10
+    jne .a9s
     jmp st_tlearn
+.a9s:
+    cmp al, RRTO_SITE           ; (22.14) SITE S W
+    jne .a10
+    jmp st_tsite
 .a10:
     mov ah, RRTE_FIGHT
     cmp al, RRTO_FIGHT
@@ -1237,6 +1246,8 @@ st_tlearn:
     push bx
     call in_grant
     pop bx
+    test bl, RRIN_STATS | RRIN_PRICES
+    jz st_tsword                ; (22.14) SITE(S) alone: NAME: WORD
     mov si, st_s_tsaid          ; the word: the first kind's
 .k:
     test bl, 1
@@ -1246,7 +1257,7 @@ st_tlearn:
     lodsb                       ; (the next word)
     or al, al
     jnz .s
-    cmp si, st_s_tlrn
+    cmp si, st_s_tsits
     jb .k
     mov si, st_s_tnew
 .say:
@@ -1261,7 +1272,7 @@ st_tlearn:
 .p:
     cmp si, st_s_tsaid + 1      ; (NOTHING NEW: the word alone)
     jb .z
-    cmp si, st_s_tlrn           ; (past SITES' NUL: st_s_tlrn itself)
+    cmp si, st_s_tsits          ; (past PRICES' NUL: st_s_tsits itself)
     ja .z
     mov si, in_place
 .n:
@@ -1277,6 +1288,70 @@ st_tlearn:
     mov byte [di], 0
     or byte [st_tleft], 4
     clc
+    ret
+
+; st_tsite - (22.14) SITE: BL = a SITE KIND byte (kind | 80h known), BH =
+; WHERE, ES = STATE. The node with ROOM (in_spick) gets the site (in_snew);
+; KNOWN, it is said: NAME: WORD (st_tsword). CF=0
+st_tsite:
+    mov al, bh
+    mov ah, bl
+    call in_spick
+    jc .x
+    call in_snew
+    cmp byte [in_sn], 0
+    jne st_tsword
+.x:
+    clc
+    ret
+
+; st_tsword - (22.14) the foot's word for sites learned or made at {PLACE}
+; (rrsite.said): NAME: WORD for one (in_skd's, si_iwords), NAME: n SITES for
+; several; st_tleft 4. CF=0
+st_tsword:
+    mov di, st_s_tlrn
+    mov si, in_place
+    call .cp
+    mov word [di], ': '
+    inc di
+    inc di
+    mov al, [in_sn]
+    cmp al, 1
+    jne .m
+    mov si, si_iwords           ; the kind's word
+    mov cl, [in_skd]
+.w:
+    dec cl
+    jz .wc
+.w1:
+    lodsb
+    or al, al
+    jnz .w1
+    jmp short .w
+.wc:
+    call .cp
+    jmp st_tlearn.z
+.m:
+    cmp al, 10                  ; n SITES (n <= 11)
+    jb .m1
+    mov byte [di], '1'
+    inc di
+    sub al, 10
+.m1:
+    add al, '0'
+    mov [di], al
+    inc di
+    mov si, st_s_tsits
+    call .cp
+    jmp st_tlearn.z
+.cp:
+    lodsb
+    or al, al
+    jz .r
+    mov [di], al
+    inc di
+    jmp short .cp
+.r:
     ret
 
 ; st_tgood - (20.13) AL = TAKE or GIVE, BL = an item, DX = units, ES =
@@ -1714,5 +1789,6 @@ st_s_ftk:   db 'ARROWS ENTER ESC', 0
 st_s_tleft: db 'SHIP FULL: SOME LEFT', 0 ; (20.13.1: a give that did not fit)
 st_s_tmax:  db 'UPGRADE AT ITS MAX', 0 ; (20.13.2: an upgrade with no grade left)
 st_s_tnew:  db 'NOTHING NEW', 0        ; (21.15.3: a learn that named no node)
-st_s_tsaid: db 'CHART: ', 0, 'PRICES: ', 0, 'SITES: ', 0 ; (21.15.3, by kind)
+st_s_tsaid: db 'CHART: ', 0, 'PRICES: ', 0 ; (21.15.3, by kind; SITE(S): st_tsword)
+st_s_tsits: db ' SITES', 0          ; (22.14: NAME: n SITES)
 st_s_tlrn:  times 21 db 0               ; ...the word made: 20 cells at most

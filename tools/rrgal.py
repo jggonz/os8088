@@ -1398,6 +1398,9 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                      'the YARD bits 12-14, VALID 8000h - rrship.market_key; NAV stamps them with the facts'),
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),
+    ('run_sdig', 64, 'THE SITES\' DIGEST (RR_ABI 115, REGULUS-SPEC 22.14): a dw a node, its generated sites\' '
+                     'kinds (site k in bits 4k..4k+3) - rrsite.digest; NAV writes it at NEW RUN and CONTINUE, '
+                     'unsaved'),
 ]
 RUN_V = 3                       # 3: RUN_LAYOUT_V3, the guest's since Wave H1 (RR_ABI 40);
                                 # 2: the G7 block, kept for the selfcheck's history
@@ -2504,6 +2507,8 @@ def scanned(g, visited, at, reach=FOG_SCAN_LANES):
 # the kinds it grants (KINDS); these are the reference the guest's
 # rrintel.inc equals (t_regulus_intel).
 IN_STATS, IN_PRICES, IN_SITES, IN_ALLS, IN_PEND = 1, 2, 4, 8, 0x80
+IN_ROOM = 0x10                  # (22.14) a talk's `site`/`cansite`: the node has ROOM (never stored)
+IN_BEACON = 0x40                # (21.15.9) the node's BEACON was read (S on it): its chart given
 IN_KINDS = {'stats': IN_STATS, 'prices': IN_PRICES, 'site': IN_SITES, 'sites': IN_SITES | IN_ALLS}
 IN_ROUTE, IN_NEAR, IN_FACTION, IN_GOAL, IN_HERE, IN_FUEL = range(6)
 IN_RELS = {'route': IN_ROUTE, 'near': IN_NEAR, 'faction': IN_FACTION, 'goal': IN_GOAL,
@@ -2545,7 +2550,10 @@ def intel_lacks(node, kinds, here, visited, intel, hidden=None):
     """THE RUN LACKS a kind of KINDS at node: STATS / PRICES when the node is
     not here, not visited and its bit is clear; SITE(S) when `hidden` (a
     callable: node -> the count of its sites in state HIDDEN, the sites
-    contract's si_list) says one is hidden."""
+    contract's si_list) says one is hidden. IN_ROOM (22.14, a talk's `site`):
+    `hidden` is the ROOM callable instead (node -> rrsite.room), alone."""
+    if kinds & IN_ROOM:
+        return bool(hidden(node))
     seen = node == here or node in visited
     if kinds & IN_STATS and not seen and not intel[node] & IN_STATS:
         return True
@@ -2854,24 +2862,42 @@ def gmap_foot(page=0):
     return GMAP_FOOTI if page else GMAP_FOOT
 
 
-def intel_lines(g, gseed, visited, at, sel, intel, keys):
+def intel_lines(g, gseed, visited, at, sel, intel, keys, run=None):
     """(21.15.6) THE INTEL PAGE's lines 1 to 3 for sel: PAYS / SELLS from
     the node's market key (rrship.key_prices, intel_goods) when its PRICES
     are the run's (here, visited, IN_PRICES) - else 'PRICES NOT KNOWN', or
-    'NO MARKET'; line 3 the SITES contract's (blank until its code lands).
+    'NO MARKET'; line 3 the node's KNOWN sites in words (rrsite.known_words,
+    22.14) from `run`, the RUN block (blank without one).
     `keys`: the run's run_mkey, a word a node."""
     import rrship as SH_
+    l3 = ''
+    if run is not None:
+        import rrsite
+        l3 = rrsite.known_words(run, sel)
     known = sel == at or sel in visited or (intel is not None and intel[sel] & IN_PRICES)
     k = keys[sel] if keys is not None else 0
     if not known or not k & SH_.MK_VALID:
-        return ['PRICES NOT KNOWN', '', '']
+        return ['PRICES NOT KNOWN', '', l3]
     pr = SH_.key_prices(gseed, sel, g['nodes'][sel]['tier'], k, sel == g['home'])
     if not pr:
-        return ['NO MARKET', '', '']
+        return ['NO MARKET', '', l3]
     pays, sells = SH_.intel_goods(pr)
     nm = {it: SH_.ITEMS[it]['name'] for it in SH_.STN_GOODS}
     return ['PAYS   ' + ''.join('%s %d  ' % (nm[i], v) for i, v in pays),
-            'SELLS  ' + ''.join('%s %d  ' % (nm[i], v) for i, v in sells), '']
+            'SELLS  ' + ''.join('%s %d  ' % (nm[i], v) for i, v in sells), l3]
+
+
+def beacon_read(g, gseed, here, visited, intel):
+    """(21.15.9, 22.14) S on a system's BEACON (not a site's, not jammed):
+    once a node (IN_BEACON in here's intel byte), `stats near 1` granted ->
+    (the node charted or None, NAV owes a generation)"""
+    if intel[here] & IN_BEACON:
+        return None, False
+    intel[here] |= IN_BEACON
+    n = intel_pick(g, gseed, here, IN_NEAR << 5 | 1, IN_STATS, visited, intel)
+    if n is None:
+        return None, False
+    return n, intel_grant(n, IN_STATS, here, visited, intel)
 
 
 def gmap_step(g, at, sel, key):
@@ -3658,13 +3684,14 @@ def selfcheck(nseeds=200, ngal=64):
     # (RR_ABI 104: the stations' records 36, the place and the system's pods - the saved part 362)
     # (RR_ABI 110: the facts of the systems seen, 48 - the saved part 410; RR_ABI 113:
     # the sites 80, the intel 32, the market keys 64 - the saved part 586)
-    assert run_layout(3)[1] == 2186 <= RUN_MAX
+    assert run_layout(3)[1] == 2250 <= RUN_MAX     # (RR_ABI 115: the sites' digest, 64)
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_stns', 'run_tflags', 'run_armoury',
                                    'run_place', 'run_pods', 'run_facts', 'run_sites', 'run_intel',
                                    'run_mkey', 'run_nodes', 'run_lane',
-                                   'run_dstat')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284, 324, 332,
-                                                     362, 410, 490, 522, 586, 1098, 2138]
+                                   'run_dstat', 'run_sdig')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284,
+                                                                 324, 332, 362, 410, 490, 522, 586, 1098,
+                                                                 2138, 2186]
     # (RR_ABI 114: the SITES built in the table at 410)
     g, blk, rec = new_run(GAL_SEEDS[0])
     assert len(blk) == run_at(RUN_KEPT) == 1098 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']

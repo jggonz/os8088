@@ -263,16 +263,19 @@ sc_frame:
 %include "rrnavp2.inc"
 %include "rrnavp3.inc"
 %include "rrgmap.inc"
+%define SI_SCR
+%define SI_WORDS
+%include "rrsitet.inc"              ; the sites' words (rrsite.py --emit, 22)
 %define IN_MARKET
 %define IN_NOLEARN
-%include "rrintel.inc"            ; INTEL's markets (REGULUS-SPEC 21.15.4)
+%define IN_BEACON
+%include "rrintel.inc"            ; INTEL's markets (REGULUS-SPEC 21.15.4), the
+                                  ; sites (22.14), the beacon (21.15.9)
 %include "rrscri.inc"
 %include "rrscrt.inc"              ; IN A RUN a hail is a talk (REGULUS-SPEC 20)
 %include "rrpod.inc"
 %include "rrfuel.inc"              ; jump fuel's stock (F1, 18.20.1; NAV's too)
 %include "rrstnrec.inc"            ; the stations' run records (19.18.10)
-%define SI_SCR
-%include "rrsitet.inc"              ; the sites' words (rrsite.py --emit, 22)
 SI_TALKS                            ; ...and their talks (rrtopic.inc's nodes)
 %include "rrscrs.inc"               ; the sites' map, scan and talks (22)
 

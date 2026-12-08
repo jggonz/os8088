@@ -46,6 +46,8 @@ nv_s_gpays: db 'PAYS   ', 0         ; (21.15.6) THE INTEL PAGE's words
 nv_s_gsell: db 'SELLS  ', 0
 nv_s_gnomk: db 'NO MARKET', 0
 nv_s_gnokn: db 'PRICES NOT KNOWN', 0
+nv_s_gsits: db 'SITES  ', 0         ; (22.14) line 3: the KNOWN sites, in words
+nv_s_gnone: db 'NONE KNOWN', 0
 nv_s_gffor: db '  FUEL FOR ', 0      ; (21.14) the top line: the tank in lanes
 nv_s_glns:  db ' LANES', 0
 nv_s_gshort: db '  SHORT OF FUEL', 0 ; (21.14) the way's line, the tank short
@@ -1380,8 +1382,77 @@ nv_ginfo:
     call nv_gln
     mov ax, (NVC_VAL << 8) | 2
     call nv_gln
-.ip3:
-    mov ax, (NVC_VAL << 8) | 3  ; (line 3: the SITES contract's, 21.15.9)
+.ip3:                           ; (22.14) line 3: SITES  FUEL DUMP  2 HOSTILES
+    call nv_gl0                 ; - the selection's KNOWN and VISITED sites
+    mov si, nv_s_gsits          ; counted by kind (in_sent: the digest and
+    call nv_scat                ; the table), each kind's word a value, a
+    mov bx, in_scnt             ; count before it when more than one, as
+    mov cx, 6                   ; many as the line holds (rrsite.known_words)
+.icz:
+    mov word [bx], 0
+    inc bx
+    inc bx
+    loop .icz
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [nv_gsel]
+    xor cl, cl
+.ic:
+    call in_sent
+    jc .id
+    inc cx
+    dec dl                      ; (KNOWN 1, VISITED 2)
+    cmp dl, 1
+    ja .ic
+    mov al, ah
+    cbw
+    mov si, ax
+    inc byte [in_scnt + si]
+    jmp short .ic
+.id:
+    mov bx, 1                   ; BX = the kind
+    xor dx, dx                  ; DX = kinds put
+.ie:
+    mov al, [in_scnt + bx]
+    or al, al
+    jz .in
+    mov cx, di
+    sub cx, nv_gtb
+    cmp cx, 48
+    ja .iz
+    inc dx
+    push bx
+    push dx
+    cmp al, 1
+    jbe .iw
+    xor ah, ah
+    call nv_gcatd
+    mov byte [di], ' '
+    inc di
+.iw:
+    pop dx
+    pop bx
+    push bx
+    push dx
+    mov al, bl
+    dec ax
+    mov si, si_iwords
+    call nv_gnth
+    call nv_gcatv
+    mov si, nv_s_g2sp
+    call nv_gcats
+    pop dx
+    pop bx
+.in:
+    inc bx
+    cmp bx, SI_NKIND
+    jbe .ie
+.iz:
+    or dx, dx
+    jnz .il
+    mov si, nv_s_gnone
+    call nv_gcats
+.il:
+    mov ax, (NVC_VAL << 8) | 3
     call nv_gln
     ret
 .ipg:                           ; SI = in_bid / in_ask, AL = PAYS 1: the two

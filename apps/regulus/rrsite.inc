@@ -235,6 +235,45 @@ si_gen:
     stc
     ret
 
+; si_dig - (22.14) THE DIGEST (RRRN_SDIG, rrsite.digest): every node's
+; generated sites' kinds, site k's in bits 4k..4k+3 - so STN's talk and SCR's
+; map list a node's sites without the generator (rrintel.inc's in_sent). At
+; NEW RUN and CONTINUE (rg_cent). Clobbers all but DS ES BP
+si_dig:
+    xor dl, dl
+.n:
+    xor ax, ax                  ; (past the galaxy: 0, a block reused)
+    cmp dl, [RN + RRRN_GAL]
+    jae .p
+    push dx
+    call si_gen
+    pop dx
+    xor ax, ax
+    mov cl, [SI_GN]             ; the last first: AX = AX << 4 | kind
+    xor ch, ch
+    mov si, cx
+    shl si, 1
+    shl si, 1
+    jcxz .p
+.k:
+    sub si, 4
+    push cx
+    mov cl, 4
+    shl ax, cl
+    pop cx
+    or al, [SI_GL + si]
+    loop .k
+.p:
+    mov bl, dl
+    xor bh, bh
+    shl bx, 1
+    mov [RN + RRRN_SDIG + bx], ax
+    inc dx
+    cmp dl, 32
+    jb .n
+.x:
+    ret
+
 ; si_sget - DL = a node, AL = a site's id -> AL = its state. Clobbers BX CX
 si_sget:
     test al, SI_RT
@@ -742,16 +781,33 @@ si_tick:
     cmp al, 0FFh
     je .x
     jmp short .disc
-; (22.8) A SITE SHOWN out of the tick (the link's RRSL_SITE): appended when
-; it is KNOWN or VISITED and not in the record yet
+; (22.8, 22.14) SITES SHOWN out of the tick (the link's RRSL_SITE): every
+; site of HERE's node KNOWN or VISITED and not in the record yet, appended -
+; the ids 0..2 and the run-time 80h..87h tried in turn (si_find refuses one
+; there is not)
 .show:
     push es
     mov es, [es:rr_ctx + RRC_SCENE]
-    mov ax, [es:RRSL + RRSL_SITE]
+    mov al, [es:RRSL + RRSL_SITE]
     mov word [es:RRSL + RRSL_SITE], 0
     pop es
     cmp al, RRSIQ_SHOW
     jne .sx
+    mov byte [SI_TST], 0
+    xor ah, ah
+.sl:
+    push ax
+    call .sh1
+    pop ax
+    inc ah
+    cmp ah, SI_GENMAX
+    jne .s2
+    mov ah, SI_RT
+.s2:
+    cmp ah, SI_RT + SI_RTN
+    jb .sl
+    jmp .e
+.sh1:                           ; AH = an id
     mov [SI_ID], ah
     xor bx, bx
 .sp:                            ; (in the record already: nothing)
@@ -778,7 +834,7 @@ si_tick:
     call si_find
     jc .sx
     call si_append
-    jmp .ch
+    mov byte [SI_TST], 1
 .sx:
     ret
 .disc:

@@ -96,8 +96,9 @@ rg_newrun:
     jmp rg_cent
 
 ; rg_cent - the node RRRN_NODE's SITES into RRST_SYS (22.9: si_enter) at
-; NEW RUN and CONTINUE
+; NEW RUN and CONTINUE, the sites' DIGEST first (22.14: si_dig)
 rg_cent:
+    call si_dig
     mov dl, [RN + RRRN_NODE]
     jmp si_enter
 

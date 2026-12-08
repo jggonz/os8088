@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 114         ; the spine refuses a module built with another
+RR_ABI          equ 115         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -408,6 +408,11 @@ RR_ABI          equ 114         ; the spine refuses a module built with another
                                 ; table at RRRN_SITES in use (RRRS_V 11), the
                                 ; link's RRSL_SITE (RRSIQ_SHOW), the lane's
                                 ; RRLN_SANCH and RRLN_SHERE, POI bytes 9 and 11
+                                ; 115: INTEL x SITES (REGULUS-SPEC 22.14): the
+                                ; RUN block's RRRN_SDIG (the sites' DIGEST, 64,
+                                ; unsaved; RRRN_SIZE 2250), RRSIQ_SHOW shows
+                                ; EVERY known site of HERE's not in the record
+                                ; (the id byte reserved), RRIN_BEACON
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -906,12 +911,13 @@ RRSL_LOSS       equ 30          ; 20 bytes: WHAT A BREACH LOST (RR_ABI 106,
                                 ; HULL BREACH, NAV's message line says it once
                                 ; that note has run out and writes a 0 at its
                                 ; first byte; 0 there: nothing to say
-RRSL_SITE       equ 50          ; 2: A SITE SHOWN (RR_ABI 114, REGULUS-SPEC
-                                ; 22.8): db RRSIQ_SHOW (0 none), db the site's
-                                ; id - one of HERE's node made KNOWN out of
-                                ; the tick (si_learn: the intel's); NAV's next
-                                ; TICK appends it to RRST_SYS, writes 0, and
-                                ; the segment is LOST
+RRSL_SITE       equ 50          ; 2: SITES SHOWN (RR_ABI 114, REGULUS-SPEC
+                                ; 22.8; 115: 22.14): db RRSIQ_SHOW (0 none), db
+                                ; 0 (reserved) - a site of HERE's node made
+                                ; KNOWN, or made, out of the tick (rrintel's
+                                ; in_slearn, in_snew); NAV's next TICK appends
+                                ; EVERY known or visited site of HERE not in
+                                ; RRST_SYS, writes 0, and the segment is LOST
 RRSIQ_SHOW      equ 1
 RRSL_INTEL      equ 52          ; db 1: an INTEL grant is pending (REGULUS-SPEC
                                 ; 21.15.5) - rrintel.inc's in_grant writes it,
@@ -2150,6 +2156,9 @@ RRIN_STATS      equ 1           ;   its FACTS shown as a visited node's
 RRIN_PRICES     equ 2           ;   its markets' prices (RRRN_MKEY)
 RRIN_SITES      equ 4           ;   intel has named a site there (22.8's states)
 RRIN_ALLS       equ 8           ;   (a talk's kinds only: every site, not one)
+RRIN_ROOM       equ 10h         ;   (a talk's site/cansite only, 22.14: ROOM)
+RRIN_BEACON     equ 40h         ;   its BEACON was read (21.15.9, 22.14: S on
+                                ;   it gave its chart, once a run)
 RRIN_PEND       equ 80h         ;   NAV owes it a generation (in_resolve)
 RRRN_MKEY       equ 522         ; 64: THE MARKET KEYS (21.15.4): a dw a node -
                                 ; bits 0-3, 4-7, 8-11 its stations' POIs (0
@@ -2190,7 +2199,15 @@ RRRN_DSTAT      equ 2138        ; 48: a DERIVED stat block (RR_ABI 38,
                                 ; RUN block's last field (48 since RR_SIMVER
                                 ; 25: the weapon record's split, 12.7.2)
 RRST_DSTAT      equ RRST_RUN + RRRN_DSTAT
-RRRN_SIZE       equ 2186
+RRRN_SDIG       equ 2186        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
+                                ; SPEC 22.14; rrsite.digest): a dw a node, its
+                                ; GENERATED sites' kinds (site k in bits
+                                ; 4k..4k+3, 0 past the last). NAV's si_dig
+                                ; writes it at NEW RUN and CONTINUE (rg_cent);
+                                ; rrintel.inc's in_sent reads it, so a module
+                                ; without the generator lists any node's
+                                ; sites. Unsaved
+RRRN_SIZE       equ 2250
 RRST_PRIV       equ (RRST_RUN + RRRN_SIZE + 15) & ~15  ; FLT's private
                                 ; scratch, from the RUN block's end to
                                 ; STATE's (RR_ABI 53: DERIVED - the RUN block

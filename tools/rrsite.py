@@ -55,6 +55,16 @@ THREAT = {K_CIVILIAN: 'NONE', K_DISCUSSION: 'LOW', K_FIGHT: 'HIGH', K_SALVAGE: '
           K_MINE: 'LOW', K_DISTRESS: 'UNKNOWN', K_DERELICT: 'UNKNOWN', K_FUEL: 'LOW',
           K_STASH: 'UNKNOWN', K_DEPOT: 'NONE', K_RICH: 'LOW'}
 THREAT_WORDS = ['NONE', 'LOW', 'UNKNOWN', 'HIGH']
+# a kind IN WORDS (the joining of INTEL and SITES, 21.15.6, 22.14): the list
+# name with its space - the galaxy map's INTEL page line 3 and the talk's
+# foot (`KIKELYR: FUEL DUMP`); 9 cells at most
+WORDS = {K_CIVILIAN: 'TRAFFIC', K_DISCUSSION: 'CONTACT', K_FIGHT: 'HOSTILES',
+         K_SALVAGE: 'WRECKAGE', K_MINE: 'ORE SEAM', K_DISTRESS: 'DISTRESS',
+         K_DERELICT: 'DERELICT', K_FUEL: 'FUEL DUMP', K_STASH: 'STASH', K_DEPOT: 'STORES',
+         K_RICH: 'RICH VEIN'}
+assert sorted(WORDS) == sorted(KINDS) and max(len(w) for w in WORDS.values()) <= 9
+# a kind as a talk writes it (`site FUEL_CACHE near 2`): its name, '_' for a space
+TALKNAMES = {v[0].replace(' ', '_'): k for k, v in KINDS.items()}
 # the kinds whose arrival opens a TALK (22.10): their talks, STORY topic
 TALK_OF = {K_DISCUSSION: 'SITECON', K_DISTRESS: 'SITEDIS', K_FUEL: 'SITEFUE',
            K_STASH: 'SITESTA', K_DEPOT: 'SITEDEP', K_CIVILIAN: 'SITECIV'}
@@ -220,19 +230,101 @@ def learn(run, node, sid):
     return True
 
 
-def add(run, node, kind, faction, payload, seed):
-    """si_new (22.7): -> the id, or None (the table full, or the node holds an
-    unspent site of that kind)."""
+def room(run, node, kind):
+    """(22.14) the run can take a site of `kind` at node: a free run-time
+    record, and no unspent site of that kind there (si_new's refusals)."""
     if any(s[1] == kind and s[2] != ST_SPENT for s in list_sites(run, node)):
+        return False
+    o = _toff() + GEN_BYTES
+    return any(not run[o + i * RT_BYTES + 1] & 15 for i in range(RT_N))
+
+
+def add(run, node, kind, faction, payload, seed, state=ST_KNOWN):
+    """si_new (22.7): -> the id, or None (the table full, or the node holds an
+    unspent site of that kind). `state` KNOWN, or HIDDEN (a talk's `site`
+    without `known`, 22.14)."""
+    if not room(run, node, kind):
         return None
     o = _toff() + GEN_BYTES
     for i in range(RT_N):
         a = o + i * RT_BYTES
         if not run[a + 1] & 15:
-            struct.pack_into('<BBBBH', run, a, node, kind | ST_KNOWN << 6, faction, payload,
+            struct.pack_into('<BBBBH', run, a, node, kind | state << 6, faction, payload,
                              seed & 0xFFFF)
             return SITE_RUNTIME | i
     return None
+
+
+def hidden(run, node):
+    """(21.15.3) the node's sites in state HIDDEN, counted (a SITE kind lacks)"""
+    return sum(1 for s in list_sites(run, node) if s[2] == ST_HIDDEN)
+
+
+def learn_kinds(run, node, alls):
+    """(21.15.3, 22.14) `learn site` / `learn sites` at node: ONE hidden site
+    - the first HIGH-VALUE one in id order, else the first - or EVERY hidden
+    one, made KNOWN -> [(id, kind)] learned, in id order."""
+    hid = [s for s in list_sites(run, node) if s[2] == ST_HIDDEN]
+    if not alls:
+        hv = [s for s in hid if s[1] >= HV_FIRST]
+        hid = (hv or hid)[:1]
+    for s in hid:
+        state_put(run, node, s[0], ST_KNOWN)
+    return [(s[0], s[1]) for s in hid]
+
+
+def said(place, learned):
+    """(22.14) the talk's foot for sites learned or made at `place`:
+    `KIKELYR: FUEL DUMP`, or `KIKELYR: 2 SITES` (20 cells)"""
+    if len(learned) == 1:
+        return (place + ': ' + WORDS[learned[0][1]])[:20]
+    return (place + ': %d SITES' % len(learned))[:20]
+
+
+def site_seed(gseed, node, kind):
+    """(22.14) a talk-made site's SEED: one LCG step of mix(gseed, node << 8
+    | kind) - the intel draw's hash, the whole word"""
+    s = _gal().mix(gseed & 0xFFFF, node << 8 | kind)
+    return (s * 25173 + 13849) & 0xFFFF
+
+
+def site_faction(run, node, kind):
+    """(22.14) a talk-made site's holder: a STASH the SCALLYWAGS', else the
+    node's primary"""
+    return F_SCW if kind == K_STASH else node_of(run, node)['primary']
+
+
+# THE DIGEST (RRRN_SDIG, 22.14): a word a node, its generated sites' kinds
+# (site k's in bits 4k..4k+3, 0 past the last) - NAV's si_dig writes it at
+# NEW RUN and CONTINUE, so a module without the generator (STN's talk, SCR's
+# map) can list any node's sites
+def node_digest(run, node):
+    w = 0
+    for s in reversed(gen_sites(run, node)):
+        w = w << 4 | s['kind']
+    return w
+
+
+def digest(run, n=None):
+    n = run[_gal().run_at('run_gal')] if n is None else n
+    return [node_digest(run, i) for i in range(n)] + [0] * (32 - n)
+
+
+def known_words(run, node, cap=48):
+    """(21.15.6, 22.14) the INTEL page's line 3: the node's KNOWN and
+    VISITED sites by kind in kind order, a count before a kind held more
+    than once, as many as the line holds (an entry begun at most at cell
+    `cap`) -> the line"""
+    from collections import Counter
+    c = Counter(s[1] for s in list_sites(run, node) if s[2] in (ST_KNOWN, ST_VISITED))
+    t = 'SITES  '
+    if not c:
+        return t + 'NONE KNOWN'
+    for k in sorted(c):
+        if len(t) > cap:
+            break
+        t += ('%d ' % c[k] if c[k] > 1 else '') + WORDS[k] + '  '
+    return t
 
 
 # ---------------------------------------------------------------- the record
@@ -486,6 +578,11 @@ def emit(d):
     L.append('si_knames:')
     for k in KINDS:
         L.append('            db %s' % _str8(KINDS[k][1]))
+    L.append('%endif')
+    L.append('%ifdef SI_WORDS')
+    L.append('si_iwords:                  ; (22.14) a kind in words, NUL-ended, by kind')
+    for k in KINDS:
+        L.append("            db '%s', 0" % WORDS[k])
     L.append('%endif')
     L.append('%ifdef SI_SCR')
     L.append('si_swords:                  ; the short scan\'s SITE word, NUL-ended, by kind')

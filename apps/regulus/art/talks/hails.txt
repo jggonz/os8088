@@ -11,7 +11,8 @@
 #          C on the hail of a station already greeted this run: it also
 #          sells what the dockmaster knows (REGULUS-SPEC 21.15.7) - NEWS a
 #          neighbour's facts, free; CHART a node within two lanes, facts
-#          and prices, 60 CR; {PLACE} the node named. OFFER, CLEARED, BYE
+#          and prices and (22.14) a hidden SITE there, the first HIGH-VALUE
+#          one, 60 CR; {PLACE} the node named. OFFER, CLEARED, BYE
 #          shared.
 #          The REFUSED node waits for `ifrep` (drafts/refused.txt).
 #  PAR<f>  THE PARLEY (20.8): an interceptor of the faction that holds and
@@ -66,7 +67,7 @@ who station
 text {NAME} CONTROL. WELCOME BACK, VALUED MEMBER. YOUR POINTS HAVE EXPIRED. DOCKING IS OPEN AND SO ARE WE, ALWAYS.
 choice REQUEST DOCKING : dock -> END
 choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
-choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
+choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -97,7 +98,7 @@ choice LEAVE -> END
 
 node CHART
 who station
-text ONE CHART OF {PLACE}, PRICES INCLUDED. NON-REFUNDABLE. YOUR PURCHASE HAS BEEN SHARED WITH {PLACE}.
+text ONE CHART OF {PLACE}, PRICES INCLUDED, ANYTHING WORTH A DETOUR CIRCLED. NON-REFUNDABLE. YOUR PURCHASE HAS BEEN SHARED WITH {PLACE}.
 choice REQUEST DOCKING : dock -> END
 choice SOMETHING ELSE -> REHAIL
 choice LEAVE -> END
@@ -139,7 +140,7 @@ who station
 text {NAME} TOLLHOUSE. RETURNING VESSEL ON FILE. YOUR FILE IS ALSO ON FILE. CLEARANCE IS OPEN; THE FEES ARE POSTED.
 choice REQUEST DOCKING : dock -> END
 choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
-choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
+choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -170,7 +171,7 @@ choice LEAVE -> END
 
 node CHART
 who station
-text CHART OF {PLACE}, MARKET RATES APPENDED. CERTIFIED, STAMPED, STAMPED AGAIN. DO NOT FOLD.
+text CHART OF {PLACE}, MARKET RATES APPENDED, SITES OF NOTE ANNOTATED. CERTIFIED, STAMPED, STAMPED AGAIN. DO NOT FOLD.
 choice REQUEST DOCKING : dock -> END
 choice SOMETHING ELSE -> REHAIL
 choice LEAVE -> END
@@ -212,7 +213,7 @@ who station
 text {NAME}. OH, IT'S YOU. FINE. COME IN, WIPE YOUR FEET, DON'T TOUCH THE LOOT.
 choice REQUEST DOCKING : dock -> END
 choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
-choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
+choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -243,7 +244,7 @@ choice LEAVE -> END
 
 node CHART
 who station
-text A CHART OF {PLACE}. PRICES AND ALL. WE DIDN'T DRAW IT. NOBODY ASK WHO DID.
+text A CHART OF {PLACE}. PRICES AND ALL, AND AN X WHERE THE GOOD STUFF IS. WE DIDN'T DRAW IT. NOBODY ASK WHO DID.
 choice REQUEST DOCKING : dock -> END
 choice SOMETHING ELSE -> REHAIL
 choice LEAVE -> END
@@ -285,7 +286,7 @@ who station
 text {NAME} DISPATCH. PAD OPEN. DAYS WITHOUT AN INCIDENT: STILL 0.
 choice REQUEST DOCKING : dock -> END
 choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
-choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
+choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -316,7 +317,7 @@ choice LEAVE -> END
 
 node CHART
 who station
-text SURVEY CHART, {PLACE}, PRICES ATTACHED. NO RETURNS ONCE THE SEAL IS BROKEN. THERE IS NO SEAL.
+text SURVEY CHART, {PLACE}, PRICES ATTACHED, ANYTHING ODD FLAGGED. NO RETURNS ONCE THE SEAL IS BROKEN. THERE IS NO SEAL.
 choice REQUEST DOCKING : dock -> END
 choice SOMETHING ELSE -> REHAIL
 choice LEAVE -> END
@@ -358,7 +359,7 @@ who station
 text {NAME}. THE GUILD KNEW YOU WOULD RETURN. IT ALWAYS KNOWS. A BERTH IS OPEN; THE CARGO MUST FLOW.
 choice REQUEST DOCKING : dock -> END
 choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
-choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
+choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -389,7 +390,7 @@ choice LEAVE -> END
 
 node CHART
 who station
-text THE GUILD'S CHART OF {PLACE}, ITS MARKET WITH IT. THE CARGO MUST FLOW, AND SO MUST THE FEE.
+text THE GUILD'S CHART OF {PLACE}, ITS MARKET WITH IT, ITS SECRETS MARKED. THE CARGO MUST FLOW, AND SO MUST THE FEE.
 choice REQUEST DOCKING : dock -> END
 choice SOMETHING ELSE -> REHAIL
 choice LEAVE -> END
@@ -431,7 +432,7 @@ who station
 text {NAME}! THE STRANGER RETURNS! WE SAVED YOU SOME MEAT. DO NOT ASK WHAT KIND.
 choice REQUEST DOCKING : dock -> END
 choice ANY NEWS? : canlearn stats near 1; learn stats near 1 -> NEWS
-choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
+choice BUY CHART : need CR 60; canlearn stats+prices+site near 2; learn stats+prices+site near 2 -> CHART
 choice LEAVE -> END
 
 node OFFER
@@ -462,7 +463,7 @@ choice LEAVE -> END
 
 node CHART
 who station
-text A CHART OF {PLACE}, ON A HIDE. THE PRICES ARE IN BLOOD. ALSO IN INK. READ THE INK.
+text A CHART OF {PLACE}, ON A HIDE. THE PRICES ARE IN BLOOD. THE PRIZE IS CIRCLED. ALSO IN INK. READ THE INK.
 choice REQUEST DOCKING : dock -> END
 choice SOMETHING ELSE -> REHAIL
 choice LEAVE -> END
