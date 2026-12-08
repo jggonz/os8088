@@ -362,6 +362,15 @@ sh_title:
 .on:
     cmp byte [sh_vredo], 0          ; (15.9.1) THE PLATE, inside the view, is
     je .k                           ; drawn once R3D has drawn EVERY page with
+    cmp byte [sh_vwait], 0          ; (15.10: back from NEW RUN's pages, the
+    je .vc                          ; packet that ended R3D's sub-window and
+    mov es, [rr_ctx + RRC_SCENE]    ; two more DRAWN first - R3D blacks the
+    mov ax, [es:RRSC_DRAWN]         ; other page's view a draw later, over a
+    sub ax, [sh_vseq]               ; plate drawn by frames alone: 4-8 pixels
+    cmp ax, 2                       ; of it, measured, on VGA and Hercules)
+    jl .k
+    mov byte [sh_vwait], 0
+.vc:
     inc byte [sh_vredo]             ; this page's packet (its dust kept out of
     cmp byte [sh_vredo], 4          ; the plate): the frames this one published
     jb .k                           ; and the next. A page's last frame before
@@ -424,6 +433,9 @@ sh_tview:
     mov [es:RRSNX + RRSNX_NMARK], ax
     mov [es:RRSNX + RRSNX_SUBX], ax
     mov [es:RRSNX + RRSNX_SUBW], ax
+    mov ax, [es:RRSC_SEQ]           ; (the plate waits for it drawn and two
+    mov [sh_vseq], ax               ; more: sh_title's .on)
+    mov byte [sh_vwait], 1
 .x:
     ret
 
@@ -4238,6 +4250,8 @@ SV sh_nfresh, 1                     ; ...1: R3D's window afresh (nr_scene)
 SH_NSTN     equ 12                  ; (sh_newrun clears those)
 SV sh_nsub, 1                       ; ...the window R3D was last given
 SV sh_nnavx, 1                      ; ...1: the title's next packet ends it
+SV sh_vseq, 2                      ; ...its packet's SEQ (15.10)...
+SV sh_vwait, 1                     ; ...1: the title's plate waits for it
 SV sh_nent, 1                       ; ...the entry under the cursor
 SV sh_nrr, 1                        ; ...nr_row's row, entry, state
 SV sh_nre, 1
