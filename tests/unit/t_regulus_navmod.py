@@ -27,7 +27,7 @@ RRSV_KEY no key, RRSV_TONE counted), and calls the verbs as the spine does:
   * per adapter geometry (CGA's view and Hercules', RRG_FMT 2 and 1), two
     seeds each; the session must have DEPARTED, ARRIVED or ABORTED and been
     INTERCEPTED somewhere, and drawn markers, or it compared too little;
-  * THE LADDERS (RR_SIMVER 40, REGULUS-SPEC 19.9.4): sessions with KESTREL's
+  * THE LADDERS (RR_SIMVER 42, REGULUS-SPEC 19.9.4): sessions with KESTREL's
     record at danger tiers 0, 3 and 6 (its byte 13 poked, the reference's
     `tier` the same), so each band's cells are taken - the guest's spawn
     record (the class, SPAWN_LIV) equal to rrnav.pick_enemy's, several
@@ -244,7 +244,7 @@ def parley_kind(st):
     chance, the seed's low byte under PARLEY_ODDS)"""
     o = S.nvb()["SPAWN"]
     prof, fac = st.nav[o + 2], st.nav[o + 3] & S.SPAWN_FMASK
-    slot = prof & ~S.SPAWN_PARLEY & 0xFF    # (RR_SIMVER 40: the ship byte is the
+    slot = prof & ~S.SPAWN_PARLEY & 0xFF    # (RR_SIMVER 42: the ship byte is the
     if slot not in N.PARLEY.get(fac, ()):   # ladder's class; every table's rows
         return None                         # author profile = slot, rrgal ENC_BASE)
     return bool(prof & S.SPAWN_PARLEY)
@@ -460,7 +460,7 @@ def main():
         N.PARLEY_ODDS = odds
     check(r is not None, "red arm: the reference without the chance (PARLEY_ODDS "
           "255) parts from the guest", "the parley's chance is untested")
-    # THE LADDERS (RR_SIMVER 40, 19.9.4): KESTREL's record at three tiers,
+    # THE LADDERS (RR_SIMVER 42, 19.9.4): KESTREL's record at three tiers,
     # one a band, two sessions each - every interception's class and livery
     # NAV's (the blocks compared every tick); RED: the other candidate
     global SY

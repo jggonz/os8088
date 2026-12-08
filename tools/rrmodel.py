@@ -98,6 +98,7 @@ from math import gcd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rrtables as T  # noqa: E402
+import rrfac as F  # noqa: E402
 
 LEVELS = ("near", "mid", "far")
 BUDGET = {"near": (24, 20), "mid": (12, 20), "far": (6, 20)}    # faces, verts
@@ -816,32 +817,32 @@ assert sorted(PROP_IDS) == list(range(PROP_FIRST, PROP_FIRST + len(PROP_IDS)))
 # THE LIVERIES (REGULUS-SPEC 11.6.3): one hull, several factions - a
 # livery is a few (from, to) MATERIAL pairs applied to a model's faces when
 # R3D converts it into its guest slot (r3_gload, at a load: nothing a
-# frame). Livery k (1..) is LIVERY_FACTIONS[k - 1]'s, so a spawn's livery
-# is its faction id (rrnav.FACTIONS: today's four, then THE ORG and THE
-# KLANG, ids provisional until the factions' renumbering, FACTIONS-PLAN
-# 5.1); 0 is the hull as authored. Each is at most LIV_PAIRS pairs; the
+# frame). Livery k (1..) is faction k's - tools/rrfac.py's ids, THE
+# faction table - so a spawn's livery is its faction id, and
+# LIVERY_FACTIONS is rrfac's words in id order; 0 is the hull as authored. Each is at most LIV_PAIRS pairs; the
 # PROPS part carries them as a TRAILER (props_part). Chosen per adapter
 # (REGULUS-SPEC 11.6.3's table, `rrmodel.py liveries`): never `hull`
 # (CGA's white), red/violet/green kept apart in tone for Hercules.
 LIV_PAIRS = 4
-LIVERY_FACTIONS = ("MERIDIAN", "GORSE CO", "PIRATES", "LANE GUARD", "THE ORG", "THE KLANG")
 LIVERIES = {
     # saffron and gold on steel: the trims to the engines' glow, the dark
     # panels to steel
-    "MERIDIAN": (("red", "glow"), ("violet", "glow"), ("green", "glow"), ("dark", "steel")),
+    F.F_MER: (("red", "glow"), ("violet", "glow"), ("green", "glow"), ("dark", "steel")),
     # hazard yellow and company green: red and the glass to glow (on
     # Hercules the glow's scanlines read as a hazard stripe), violet to green
-    "GORSE CO": (("red", "glow"), ("violet", "green"), ("glass", "glow")),
+    F.F_GOR: (("red", "glow"), ("violet", "green"), ("glass", "glow")),
     # rust and bone: violet and green to red, steel to dark, glass to dust
-    "PIRATES": (("violet", "red"), ("green", "red"), ("steel", "dark"), ("glass", "dust")),
+    F.F_SCW: (("violet", "red"), ("green", "red"), ("steel", "dark"), ("glass", "dust")),
     # the toll authority's violet: red and green to violet, dust to steel
-    "LANE GUARD": (("red", "violet"), ("green", "violet"), ("dust", "steel")),
+    F.F_FED: (("red", "violet"), ("green", "violet"), ("dust", "steel")),
     # green on black, the price-tag orange: red and violet to green, steel
     # to dark, glass to glow
-    "THE ORG": (("red", "green"), ("violet", "green"), ("steel", "dark"), ("glass", "glow")),
+    F.F_ORG: (("red", "green"), ("violet", "green"), ("steel", "dark"), ("glass", "glow")),
     # blood red and dark leather: every trim and the steel to red, glass dark
-    "THE KLANG": (("violet", "red"), ("green", "red"), ("steel", "red"), ("glass", "dark")),
+    F.F_KLA: (("violet", "red"), ("green", "red"), ("steel", "red"), ("glass", "dark")),
 }
+assert sorted(LIVERIES) == list(range(1, F.F_N)), "a livery a faction, rrfac's ids"
+LIVERY_FACTIONS = tuple(F.FACTIONS[i]['word'] for i in range(1, F.F_N))
 
 
 def livery_map(k):
@@ -849,7 +850,7 @@ def livery_map(k):
     0 or a livery past the table is the identity (R3D draws it as authored)."""
     mp = list(range(T.NMAT))
     if 0 < k <= len(LIVERY_FACTIONS):
-        for a, b in LIVERIES[LIVERY_FACTIONS[k - 1]]:
+        for a, b in LIVERIES[k]:
             mp[T.MAT[a]] = T.MAT[b]
     return mp
 
@@ -858,7 +859,7 @@ def livery_trailer():
     """The PROPS part's trailer: LIV_PAIRS x (db from, db to) a livery, unused
     pairs 0FFh 0FFh, in livery order, then db the count (the part's last byte)."""
     b = bytearray()
-    for f in LIVERY_FACTIONS:
+    for f in range(1, len(LIVERY_FACTIONS) + 1):
         pr = LIVERIES[f]
         assert len(pr) <= LIV_PAIRS and len({a for a, _ in pr}) == len(pr), f
         for a, c in pr:

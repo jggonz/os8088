@@ -153,7 +153,11 @@ KESTREL = dict(
         [(96, 4, 0, 0), (32, 3, 2, 2), (128, 4, 1, 1), (0, 0, 0, 0)],      # lane: gunships
     ],
 )
-FACTIONS = ['-', 'MERIDIAN', 'GORSE CO', 'PIRATES', 'LANE GUARD']
+# THE FACTIONS' WORDS by id (REGULUS-SPEC 21: tools/rrfac.py is the one
+# table) - the panel's FACTION field and the galaxy map's line (nv_fname).
+# Id 0 shows '-'.
+import rrfac as _F  # noqa: E402
+FACTIONS = ['-'] + _F.WORDS[1:]
 
 
 def system_bytes(sy):
@@ -724,10 +728,11 @@ def jump_step(j, sy, draw):
 # run's generator picks who flies it from its FACTION (the enemy table row's
 # faction byte) and the node's danger TIER, without a draw - the pick is
 # what the table says, so adding pilots changes no recording's ticks, only
-# the spawn record's byte 10. Today the table is one row: every faction and
-# tier is KRAG. A later wave makes it PILOT_TABLE[faction][tier band].
-PILOT_TABLE = {}                # faction -> pilot id; absent: PILOT_DEFAULT
-PILOT_DEFAULT = S.PILOT_KRAG
+# the spawn record's byte 10. RR_SIMVER 41 (REGULUS-SPEC 21.2): the
+# faction's two enemy pilots (tools/rrfac.py), the encounter row's SHIP's
+# low bit picking which - fighters and raiders the first, gunships the
+# second; a faction past the table (or NOBODY) flies SCALLYWAGS'.
+PILOT_TABLE = _F.PILOT_TABLE    # [faction * 2 + (ship & 1)] -> pilot id
 
 
 # THE PARLEY (RR_SIMVER 38, REGULUS-SPEC 20.8): an interception whose row is
@@ -756,15 +761,16 @@ def parley(faction, ship, seed=0):
     return S.SPAWN_PARLEY if (seed & 0xFF) < PARLEY_ODDS else 0
 
 
-def pilot_for(faction, tier):
-    """-> the pilot id (1..) an interceptor of `faction` at `tier` flies."""
-    assert 0 <= tier <= S.TIER_MAX
-    return PILOT_TABLE.get(faction & S.SPAWN_FMASK, PILOT_DEFAULT)
+def pilot_for(faction, ship):
+    """-> the pilot id (1..) an interceptor of `faction`'s encounter row
+    `ship` (its RRMDL row, before ENEMY_UP) flies: rrfac.pilot_for"""
+    f = faction & S.SPAWN_FMASK
+    return PILOT_TABLE[(f if f < _F.F_N else 0) * 2 + (ship & 1)]
 
 
-# THE LADDERS (RR_SIMVER 40, REGULUS-SPEC 19.9.4): WHAT an interceptor is.
+# THE LADDERS (RR_SIMVER 42, REGULUS-SPEC 19.9.4): WHAT an interceptor is.
 # An encounter row names a faction and a SLOT - 0 light, 1 heavy, 2 fast (the
-# row's ship byte, which named the fighter, gunship or raider until 39) - and
+# row's ship byte, which named the fighter, gunship or raider until 41) - and
 # the ladder turns it into a CLASS by the faction, the node's danger tier BAND
 # (LADDER_BANDS: 0-2, 3-4, 5-7) and one bit of the seed: two candidates a
 # cell, the second when bit 6 of the generator's low byte, as decision 3
@@ -773,10 +779,10 @@ def pilot_for(faction, tier):
 # faction's paint: the spawn record's ship byte gets SPAWN_LIV and FLT
 # takes the livery from the faction byte. Faction 0, a faction past the
 # table and a slot past 2 keep the row's ship as it is. Every encounter
-# table authors profile = slot (KESTREL's, rrgal.ENC_BASE), and today only
-# PIRATES and LANE GUARD name rows. The cells are INVENTED (the owner's play test), and
-# ids 5 and 6 (THE ORG, THE KLANG) are provisional until the factions plan
-# numbers them - no generated system names them yet. This replaces ENEMY_UP.
+# table authors profile = slot (KESTREL's, rrgal.ENC_BASE). The factions
+# are tools/rrfac.py's ids - THE faction table - so a ladder is keyed by
+# rrfac's F_*; the cells are INVENTED (the owner's play test). This
+# replaces ENEMY_UP.
 _L = S.SPAWN_LIV
 _N = {n: i for i, n in enumerate(S.SHIP_NAMES)}
 
@@ -788,39 +794,41 @@ def _c(*names):
 
 LADDER_BANDS = (3, 5)           # tier < 3 band 0, < 5 band 1, else band 2
 LADDER = {   # faction -> [band] -> (light, heavy, fast), each two candidates
-    1: (  # MERIDIAN: its classes' hulls, in its paint
+    _F.F_MER: (  # THE MERIDIAN GUILD: its classes' hulls, in its paint
         (_c('lantern+', 'fighter+'), _c('pilgrim+', 'gunship+'), _c('lantern+', 'raider+')),
         (_c('lantern+', 'wren+'), _c('pilgrim+', 'atlas+'), _c('lantern+', 'magpie+')),
         (_c('lantern+', 'fighter+'), _c('atlas+', 'gunship+'), _c('magpie+', 'lantern+'))),
-    2: (  # GORSE CO: the company's work hulls armed
+    _F.F_GOR: (  # GORSE CO: the company's work hulls armed
         (_c('wren+', 'fighter+'), _c('pilgrim+', 'gunship+'), _c('wren+', 'raider+')),
         (_c('wren+', 'magpie+'), _c('pilgrim+', 'gunship+'), _c('magpie+', 'raider+')),
         (_c('magpie+', 'wren+'), _c('atlas+', 'gunship+'), _c('magpie+', 'raider+'))),
-    3: (  # PIRATES: knockoffs, then the cutter and the jalopy
+    _F.F_SCW: (  # SCALLYWAGS LOCAL 9: knockoffs, then the cutter and the jalopy
         (_c('fighter+', 'cutter'), _c('gunship+', 'magpie+'), _c('raider+', 'raider+')),
         (_c('cutter', 'jalopy'), _c('jalopy', 'gunship+'), _c('raider+', 'lantern+')),
         (_c('cutter', 'jalopy'), _c('jalopy', 'gunship+'), _c('magpie+', 'raider+'))),
-    4: (  # LANE GUARD: the prowler and the picket, the frigate, the warden
+    _F.F_FED: (  # THE FEEDERATION: the prowler and the picket, the frigate, the warden
         (_c('prowler', 'picket'), _c('gunship+', 'prowler'), _c('picket', 'prowler')),
         (_c('prowler', 'picket'), _c('frigate', 'frigate'), _c('picket', 'prowler')),
         (_c('prowler', 'picket'), _c('warden', 'frigate'), _c('prowler', 'picket'))),
-    5: (  # THE ORG (provisional id): escorts, then the bigbox
+    _F.F_ORG: (  # THE ORG: escorts, then the bigbox
         (_c('fighter+', 'fighter+'), _c('gunship+', 'fighter+'), _c('raider+', 'fighter+')),
         (_c('fighter+', 'lantern+'), _c('bigbox', 'gunship+'), _c('lantern+', 'raider+')),
         (_c('fighter+', 'lantern+'), _c('bigbox', 'bigbox'), _c('lantern+', 'raider+'))),
-    6: (  # THE KLANG (provisional id): talons, a gunship in its paint
+    _F.F_KLA: (  # THE KLANG: talons, a gunship in its paint
         (_c('talon', 'talon'), _c('gunship+', 'talon'), _c('talon', 'raider+')),
         (_c('talon', 'talon'), _c('talon', 'gunship+'), _c('talon', 'talon')),
         (_c('talon', 'talon'), _c('gunship+', 'talon'), _c('talon', 'talon'))),
 }
 LADDER_NFAC = max(LADDER)       # factions 1..LADDER_NFAC, every one present
+assert LADDER_NFAC == _F.F_N - 1, "a ladder for every rrfac faction"
 assert sorted(LADDER) == list(range(1, LADDER_NFAC + 1))
 assert all(len(b) == 3 and all(len(c) == 3 and all(len(p) == 2 for p in c) for c in b)
            for b in LADDER.values())
 assert all(r & 0x7F < S.ENEMY_N for b in LADDER.values() for c in b for p in c for r in p)
 # CIVIL TRAFFIC (reserved, NOT built: 19.9.4's encounters phase) - who a
 # faction's traffic would be; nothing reads this yet but the selfcheck
-CIVIL_TRAFFIC = {5: ('dropvan',), 2: ('mattock', 'skip', 'jerrycan'), 1: ('liner', 'bulker')}
+CIVIL_TRAFFIC = {_F.F_ORG: ('dropvan',), _F.F_GOR: ('mattock', 'skip', 'jerrycan'),
+                 _F.F_MER: ('liner', 'bulker')}
 assert all(S.SHIP_NAMES.index(n) >= S.CIVIL_FIRST for v in CIVIL_TRAFFIC.values() for n in v)
 
 
@@ -1904,7 +1912,9 @@ INTERACTIONS = [
     (IC_AT_BODY, 0, 0, 'LAND', 1, IH_DOCK),
     (IC_NEAR_OBJ, DOCK_HU // 16, DOCK_SPEED // 16, 'ENTER GATE', 1, IH_DOCK),
     (IC_ALWAYS, 0, 0, 'SCAN', 0, IH_NONE),
-    (IC_NEAR_OBJ, DOCK_HU // 16, DOCK_SPEED // 16, 'SALVAGE', 1, IH_DOCK),
+    # (RR_ABI 96, 12.10.10) a WRECK's or a BELT's offer is the SALVAGE KEY's,
+    # SCR's (rrship.work_take): Enter takes nothing there, no screen opens
+    (IC_NEAR_OBJ, DOCK_HU // 16, DOCK_SPEED // 16, 'SALVAGE', 0, IH_NONE),
 ]
 assert len(INTERACTIONS) == len(IA_PROMPT)
 
@@ -1976,9 +1986,17 @@ def emit(outdir):
     for name, at, sz in lay:
         lines.append('NVB_%-15s equ %-8d ; %d bytes' % (name.upper(), at, sz))
     lines.append('NVB_SIZE            equ %d' % total)
-    assert not PILOT_TABLE, 'pilot_for grew a table: NAV\'s nv_icpt writes one id'
-    lines.append('NV_PILOT0           equ %d        ; pilot_for: every faction and tier'
-                 % PILOT_DEFAULT)
+    assert all(pilot_for(f, k) == _F.pilot_for(f, k) for f in range(_F.F_N) for k in range(4))
+    lines.append('NV_NFAC             equ %d        ; pilot_for: the factions (rrfac)' % _F.F_N)
+    lines.append('%macro NV_PILOTS 0')
+    lines.append('nv_pilots: db ' + ', '.join(str(p) for p in PILOT_TABLE)
+                 + '  ; pilot_for: by faction, then the ship low bit')
+    lines.append('%endmacro')
+    names = [_F.PILOTS[i]['name'] for i in range(1, _F.P_N + 1)]
+    lines.append('NV_NPNAME           equ %d        ; the pilots (rrfac), ids 1..' % len(names))
+    lines.append('%macro NV_PNAMES 0')
+    lines.append('nv_pnames: db ' + ', '.join("'%s', 0" % n for n in names))
+    lines.append('%endmacro')
     assert len(PARLEY) == 1, 'PARLEY grew: NAV\'s nv_icpt tests one faction'
     (pf, prows), = PARLEY.items()
     lines.append('NV_PARFAC           equ %d        ; PARLEY: the faction' % pf)
@@ -1987,7 +2005,7 @@ def emit(outdir):
     assert 0 < PARLEY_ODDS <= 255
     lines.append('NV_PARODDS          equ %d        ; ...when the seed\'s low byte is under this'
                  % PARLEY_ODDS)
-    # THE LADDERS (RR_SIMVER 40, 19.9.4): nv_icpt's table and its bands
+    # THE LADDERS (RR_SIMVER 42, 19.9.4): nv_icpt's table and its bands
     lines.append('NV_LADNFAC          equ %d        ; LADDER: factions 1..this' % LADDER_NFAC)
     lines.append('NV_LADB1            equ %d        ; ...band 1 from this tier' % LADDER_BANDS[0])
     lines.append('NV_LADB2            equ %d        ; ...band 2 from this tier' % LADDER_BANDS[1])
@@ -2109,6 +2127,23 @@ RF_NOJFUEL, RF_NOSFUEL, RF_SDRY = 15, 16, 17   # F1 (17.8.1, 18.20.1): a lane wi
 RF_TEXT += ['NO JUMP FUEL', 'NO SUB FUEL', 'SUB FUEL EMPTY']
 RF_SALVAGED = 18                # a debris field's load into the hold (RR_SIMVER 39,
 RF_TEXT += ['SCRAP SALVAGED']   # REGULUS-SPEC 12.10.9): SCR's; HOLD FULL its refusal
+RF_NOSALV, RF_MINED = 19, 20    # (RR_ABI 96, 12.10.10) the SALVAGE KEY with nothing
+RF_TEXT += ['NOTHING TO SALVAGE', 'ROCK MINED']     # to work; a belt's take
+# THE SALVAGE KEY's OFFER on the message line (NAV's FRAME, 12.10.10): a
+# debris field with a load to take, else here's wreck or belt not worked
+# this run (rrship.work_take) - the key, then what it does
+OFFER_FIELD = 'R:SALVAGE DEBRIS'
+
+
+def offer_text(p):
+    """The message line's OFFER for POI p (17.10; 12.10.10): a wreck's
+    'R:SALVAGE NAME', a belt's 'R:MINE NAME', else 'ENTER:PROMPT NAME' - 20
+    cells at most."""
+    if p['ia'] == IA_SALVAGE:
+        t = 'R:%s %s' % ('MINE' if p['kind'] == K_BELT else 'SALVAGE', p['name'])
+    else:
+        t = 'ENTER:%s %s' % (IA_PROMPT[p['ia']], p['name'])
+    return t[:20]
 assert all(len(t) <= 20 for t in RF_TEXT) and len(RF_TEXT) <= 0x20   # (NAV's note keys: a refusal's is its number, under INTERCEPTED's 0020h)
 RF_NOCHART = 8                  # the galaxy map's (G5, REGULUS-SPEC 18.19): G outside a
 #                                 run; a lane chosen at a gate (G6 flies it)
@@ -2522,7 +2557,7 @@ def nav_tick(st, sy, inp):
                 tier = min(S.TIER_MAX, sy.get('tier', 0))
                 S.spawn_record(st, pick_enemy(row[1], tier, row[2], st.seed),
                                row[3] | parley(row[1], row[2], st.seed),
-                               intercept_spawn(r3), row[1], tier, pilot_for(row[1], tier))
+                               intercept_spawn(r3), row[1], tier, pilot_for(row[1], row[2]))
                 drop = e
         if drop:                        # OUT OF SUBSPACE - an arrival, an
             nv.flags = nv.flags & ~NVF_OVERLAY  # interception, an abort:
@@ -2876,7 +2911,7 @@ def parley_jump(want, ticks=900, sy=None):
                 hit = ev.event[0]
                 if hit != 'intercept':
                     break
-                row = ev.event[2]               # (RR_SIMVER 40: the row's
+                row = ev.event[2]               # (RR_SIMVER 42: the row's
                 prof, fac = st.nav[o + 2], row[1]   # SLOT, before the ladder)
                 if row[2] not in PARLEY.get(fac, ()) or bool(prof & S.SPAWN_PARLEY) != want:
                     hit = 'other'
@@ -3198,7 +3233,8 @@ def emit_tick():
           ('NVRF_NOCHART', RF_NOCHART), ('NVRF_NOHOLD', RF_NOHOLD),
           ('NVRF_CONTACT', RF_CONTACT), ('NVRF_TAKEN', RF_TAKEN),
           ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH), ('NVRF_NOHELP', RF_NOHELP),
-          ('NVRF_SALVAGED', RF_SALVAGED),
+          ('NVRF_SALVAGED', RF_SALVAGED), ('NVRF_NOSALV', RF_NOSALV), ('NVRF_MINED', RF_MINED),
+          ('NV_IA_SALVAGE', IA_SALVAGE),
           ('NVRF_NOJFUEL', RF_NOJFUEL),
           ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),
           ('NVF_STRAND', NVF_STRAND), ('NV_LANE_FUEL', LANE_FUEL), ('NV_JREF', _SH.FUEL['jref']), ('NV_JHOME', _SH.FUEL['jhome']),

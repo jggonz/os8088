@@ -328,7 +328,7 @@ fl_init:
     jb .p
     xor al, al
 .p:
-    mov bl, ah                      ; (RR_SIMVER 40: RRSN_ENEMY's bits 5-7
+    mov bl, ah                      ; (RR_SIMVER 42: RRSN_ENEMY's bits 5-7
     and bl, 1Fh                     ; a LIVERY, 11.6.3; the row below them)
     cmp bl, FS_NSHIP
     jb .d
@@ -469,7 +469,7 @@ fl_setup:
     mov al, 1                       ; db 1 pending, db ship, db profile
     mov [es:FSIM_NAV + FSIM_SPAWN], al
     mov al, [fl_sp + 1]
-    mov dl, al                      ; A LIVERY (RR_SIMVER 40, 11.6.3): the
+    mov dl, al                      ; A LIVERY (RR_SIMVER 42, 11.6.3): the
     mov cl, 5                       ; ship byte's FSPAWN_LIV and the livery
     shr dl, cl                      ; as the faction (rrsim new_state's
     jz .nl                          ; 'row@livery')
@@ -941,6 +941,7 @@ fl_plink:
     or ah, ah
     jz .x
     mov dh, ah
+    xor bx, bx                      ; (an eject's pod: tseed 0)
     call fl_podborn
     mov bl, 1
     call fl_evroom
@@ -953,14 +954,18 @@ fl_plink:
 ; fl_slink - A SALVAGE (RR_SIMVER 39, REGULUS-SPEC 12.10.9): the link's
 ; RRSL_SALV (SCR's: a debris FIELD thing + 1 a load was taken from) - rrsim
 ; salvage(): its loads taken + 1, its animation SALV_ANIM steps, the last
-; load clears TF_SALV - EVT_SALVAGE (0, 14 | n << 8). DS = STATE, ES = ours.
-; Clobbers AX BX CX DX SI
+; load clears TF_SALV - EVT_SALVAGE (0, 14 | n << 8). (RR_SIMVER 40, 12.10.10)
+; SALV_LOCAL | WORK_POD: the LOCAL OBJECT worked - rrsim work(): a TK_WORK
+; thing animates, and a pod (LOOT_KILL, the seed) - EVT_SALVAGE (0, 14 | b <<
+; 8). DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
 fl_slink:
     push es
     mov es, [es:rr_ctx + RRC_SCENE]
     xor al, al
     xchg al, [es:RRSL + RRSL_SALV]
     pop es
+    cmp al, FSALV_LOCAL
+    jae .wk
     dec al                          ; (none: 0FFh)
     cmp al, FTH_N
     jae .x
@@ -996,18 +1001,33 @@ fl_slink:
     and al, ~FTF_SALV & 0FFh
 .l3:
     mov [si + FST_tflags], al
+.ev:
     mov bl, 1
     call fl_evroom
     jc .x
     mov dl, FEVT_SALVAGE
     jmp fl_evput
+.wk:                                ; rrsim work(): the animation's thing
+    mov dh, al
+    call fl_thnew
+    mov byte [si + FST_tkind], FTK_WORK
+    mov byte [si + FST_tflags], FSALV_ANIM << 5
+    mov bx, [FS_seed]
+    mov [si + FST_tseed], bx
+    test dh, FWORK_POD              ; ...and its POD: pod_born(LOOT_KILL,
+    jz .ev                          ; the seed)
+    push dx
+    mov dh, FLOOT_KILL
+    call fl_podborn
+    pop dx
+    jmp short .ev
 .x:
     ret
 
-; fl_podborn - rrsim pod_born(DH = the group): nothing when a TK_POD thing
-; of that group stands (ONE POD AN AREA); else a TK_POD POD_BACK behind the
-; ship in the first empty thing, else over the oldest (fl_field's rule).
-; Keeps DX; clobbers AX BX CX SI DI
+; fl_podborn - rrsim pod_born(DH = the group, BX = its tseed): nothing when
+; a TK_POD thing of that group stands (ONE POD AN AREA); else a TK_POD
+; POD_BACK behind the ship in fl_thnew's thing. Keeps BX DX; clobbers AX CX
+; SI DI
 fl_podborn:
     mov si, FS_thing
 .s:
@@ -1019,6 +1039,22 @@ fl_podborn:
     add si, FST_SIZE
     cmp si, FS_thing + FTH_N * FST_SIZE
     jb .s
+    call fl_thnew
+    mov [si + FST_tseed], bx
+    mov byte [si + FST_tkind], FTK_POD
+    mov word [si + FST_T + 6], -(FPOD_BACK << 8) & 0FFFFh    ; T.z = -POD_BACK
+    mov byte [si + FST_T + 8], 0FFh                         ; << 8, s24
+    mov byte [si + FST_trad], FPOD_RAD
+    mov [si + FST_tloot], dh
+    mov byte [si + FST_tmodel], FMDL_POD
+    mov word [si + FST_trange], FPOD_TRANGE
+.x:
+    ret
+
+; fl_thnew - rrsim thing_new(): SI -> the thing a new one goes in, every byte
+; 0 - the first empty, else over the OLDEST (the first of equals). Keeps BX
+; DX; clobbers AX CX DI
+fl_thnew:
     mov si, FS_thing
 .f:
     cmp byte [si + FST_tkind], 0
@@ -1047,14 +1083,6 @@ fl_podborn:
     cld
     rep stosw
     pop es
-    mov byte [si + FST_tkind], FTK_POD
-    mov word [si + FST_T + 6], -(FPOD_BACK << 8) & 0FFFFh    ; T.z = -POD_BACK
-    mov byte [si + FST_T + 8], 0FFh                         ; << 8, s24
-    mov byte [si + FST_trad], FPOD_RAD
-    mov [si + FST_tloot], dh
-    mov byte [si + FST_tmodel], FMDL_POD
-    mov word [si + FST_trange], FPOD_TRANGE
-.x:
     ret
 
 ; fl_derive - THE FLIGHT'S RE-DERIVE (RR_ABI 73, after SCR's pick-up or a
@@ -2492,25 +2520,7 @@ fl_tdrop:
 ; decision. Keeps AX; clobbers BX, CX, DX, SI, DI.
 fl_field:
     push ax
-    mov si, FS_thing
-.f:
-    cmp byte [si + FST_tkind], 0
-    je .got
-    add si, FST_SIZE
-    cmp si, FS_thing + FTH_N * FST_SIZE
-    jb .f
-    mov si, FS_thing                ; full: the oldest, the first of equals
-    mov di, si
-.o:
-    add di, FST_SIZE
-    cmp di, FS_thing + FTH_N * FST_SIZE
-    jae .got
-    mov al, [di + FST_tage]
-    cmp al, [si + FST_tage]
-    jbe .o
-    mov si, di
-    jmp short .o
-.got:
+    call fl_thnew                   ; (its every byte 0: tage too)
     mov bl, [FS_estat + FSS_profile] ; (RR_SIMVER 26: the field and its
     cmp bl, FS_NPROF                ; loot by the dead ship's PROFILE byte,
     jb .m                           ; so a hull of the PROPS reads its own
@@ -2532,7 +2542,6 @@ fl_field:
     mov [si + FST_tflags], dl
     mov al, [FS_estat + FSS_model]
     mov [si + FST_tsrc], al
-    mov byte [si + FST_tage], 0
     mov ax, [FS_seed]
     mov [si + FST_tseed], ax
     mov ax, [FS_P]
@@ -4391,7 +4400,7 @@ fl_tspawn:
     mov byte [FSIM_NAV + FSIM_SPAWN], 0
     cld
     mov al, [FSIM_NAV + FSIM_SPAWN + 1]
-    xor ah, ah                      ; THE CLASS (RR_SIMVER 40, rrsim
+    xor ah, ah                      ; THE CLASS (RR_SIMVER 42, rrsim
     or al, al                       ; enemy_class): the ship byte is the
     jns .c                          ; class NAV's ladder picked; its bit 7
     and al, ~FSPAWN_LIV & 0FFh      ; (FSPAWN_LIV) its faction's LIVERY,
@@ -5547,7 +5556,7 @@ fl_frame:
     mov al, [si + FST_tsrc]
     mov dx, [si + FST_trange]
     mov di, FS_X
-    mov ch, [FS_elivery]            ; (RR_SIMVER 40: its paint, 11.6.3)
+    mov ch, [FS_elivery]            ; (RR_SIMVER 42: its paint, 11.6.3)
     jmp short .o0
 .en:
     test byte [FS_flags], FSF_ENEMY
@@ -7539,6 +7548,8 @@ fl_fthings:
 .l:
     cmp byte [si + FST_tkind], 0
     je .pd
+    cmp byte [si + FST_tkind], FTK_WORK ; (RR_SIMVER 40) a wreck's or a
+    je .an                          ; belt's: the salvage's pieces alone
     cmp byte [si + FST_tkind], FTK_FIELD
     jne .n
     push si
@@ -7560,6 +7571,7 @@ fl_fthings:
     call fl_fdfield
 .nx:
     pop si
+.an:
     test byte [si + FST_tflags], FTF_ANIM   ; (RR_SIMVER 39) a salvage's
     jz .n                           ; pieces into the hatch
     push si

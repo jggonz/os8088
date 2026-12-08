@@ -22,7 +22,7 @@ Host only, no build:
     byte for byte - the engine record of every weapon is rrsim's WEAPON22
     packing of its row - and a row changed in the table moves the bytes
     (its red arm);
-  * THE ENEMY TABLE AND THE LADDERS (RR_SIMVER 40, REGULUS-SPEC 19.9.3,
+  * THE ENEMY TABLE AND THE LADDERS (RR_SIMVER 42, REGULUS-SPEC 19.9.3,
     19.9.4): rows 0..15 enemies and 16..21 civil, each row's model its hull's
     prop id (rrmodel.PROP_IDS by name, R3D's own for 0..2); every ladder
     candidate an ENEMY row, a faction's own hull never in a livery, faction 0
@@ -74,9 +74,9 @@ def enemy_table():
        "faction 0 keeps the row's ship")
     eq(N.pick_enemy(3, 4, 3, 0), 3, "a slot past 2 keeps the row's ship")
     eq(N.pick_enemy(4, 6, 1, 0x00), S.SHIP_NAMES.index("warden"),
-       "LANE GUARD's heavy at tier 6, pick 0: the warden")
+       "THE FEEDERATION's heavy at tier 6, pick 0: the warden")
     eq(N.pick_enemy(3, 0, 0, 0x00), S.SHIP_NAMES.index("fighter") | S.SPAWN_LIV,
-       "PIRATES' light at tier 0, pick 0: a fighter in their livery")
+       "SCALLYWAGS LOCAL 9's light at tier 0, pick 0: a fighter in their livery")
     eq(len(N.ladder_bytes()), N.LADDER_NFAC * 18, "NAV's table: 18 bytes a faction")
     # the spawn: SPAWN_LIV -> elivery -> FRAME's object 0
     st = S.new_state("corsair", "gunship@3", 5)

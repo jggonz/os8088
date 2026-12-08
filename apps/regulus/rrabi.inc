@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 96          ; the spine refuses a module built with another
+RR_ABI          equ 99          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -313,13 +313,28 @@ RR_ABI          equ 96          ; the spine refuses a module built with another
                                 ; SALVAGE - the link's RRSL_SALV, EVT_SALVAGE
                                 ; (RR_SIMVER 39); a POD on the scanner
                                 ; (RRSIF_POD); the RECYCLING YARD
-                                ; 96: THE FACTION HULLS AND LIVERIES
+                                ; 96: THE STATION'S DETAIL PANEL (REGULUS-SPEC
+                                ; 19.18.13): the ART's RRA_ICONS, the items'
+                                ; 16 x 16 icons (rricons.py) in TABLES
+                                ; 97 (built as 96): SALVAGE BY KEY, WRECKS AND BELTS
+                                ; (REGULUS-SPEC 12.10.10): R works a field,
+                                ; a wreck (SCRAP) or a belt (ROCK, item 9:
+                                ; the parts' items one on); RRSL_SALV 80h |
+                                ; 1 (a pod) the local object worked
+                                ; (RR_SIMVER 40: TK_WORK); RRFS_WORKED
+                                ; 98 (built as 96, then 97): THE FACTIONS (REGULUS-SPEC 21): a talk's
+                                ; TOPIC is its speaker's (none STORY, a station
+                                ; HAILS, a pilot PARLEY - STN's st_ttop), the
+                                ; stations' hails and the parleys by faction
+                                ; (rrtopic.inc's RRTK_FTABLES), eighteen pilots
+                                ; (RR_SIMVER 41)
+                                ; 99 (built as 96): THE FACTION HULLS AND LIVERIES
                                 ; (REGULUS-SPEC 11.6.2, 11.6.3, 19.9.3):
                                 ; prop ids 38-48, RRP_NSHIP 19, RRP_KB 23
                                 ; and RR_MODELS_KB 45, the PROPS part's
                                 ; LIVERY trailer, RRSOL_LIV (an object's
                                 ; livery in RRSO_LEVEL bits 2-5), VID's and
-                                ; SHL's names; RR_SIMVER 40 (the enemy
+                                ; SHL's names; RR_SIMVER 42 (the enemy
                                 ; table, the ladders, FS_elivery)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
@@ -427,6 +442,10 @@ RRA_BLANKP      equ 26          ; 3 x dw by adapter: the BLANK PORTRAIT, an RFA
                                 ;   (the target's well with no target: N6)
 RRA_LARGE       equ 32          ; 6 x dw by [adapter][side]: a LARGE portrait's
                                 ;   RFA, 0 absent - double the small (17.12)
+RRA_ICONS       equ 44          ; dw the ITEM ICONS (RR_ABI 96, REGULUS-SPEC
+                                ;   19.18.13): 32 bytes an icon, by an item's
+                                ;   glyph byte (tools/rricons.py), 0 absent
+RRA_ICONB       equ 32          ; (an icon's bytes: 16 rows of two)
 RRA_NCOMM       equ 11          ; the lists: 0 a fight's START, then RRCM_*
 RRFA_NB         equ 0           ; a portrait: db its base's bytes a row,
 RRFA_H          equ 1           ;   db rows, db planes (1, 4), db overlays,
@@ -487,7 +506,7 @@ RRSOL_BIG       equ 0x80        ;   a LARGE object (a station close up): its
                                 ;   R3D reads it only under RRSF_NAVX
 RRSOL_GROW      equ 0x7C        ;   g, 0..31 (bits 2-6), with RRSOL_BIG only
 RRSOL_LIV       equ 0x3C        ;   WITHOUT RRSOL_BIG: the object's LIVERY
-RRSOL_LSH       equ 2           ;   (RR_ABI 96, 11.6.3), 1..15 (0 as authored)
+RRSOL_LSH       equ 2           ;   (RR_ABI 99, 11.6.3), 1..15 (0 as authored)
                                 ;   in bits 2-5 - a prop's, or R3D's own
                                 ;   ships 0..2 drawn through the guest slot
 RRSOL_PERSP     equ 0x40        ;   WITHOUT RRSOL_BIG: TRUE PERSPECTIVE, every
@@ -770,7 +789,9 @@ RRSL_TALK       equ 24          ; db A TALK'S OUTCOME for the simulation (RR_ABI
 RRSL_SALV       equ 25          ; db A SALVAGE (RR_ABI 95, REGULUS-SPEC 12.10.9):
                                 ; the debris FIELD thing + 1 a load was taken
                                 ; from into the hold - SCR's (rrpod.inc) sets,
-                                ; FLT's link takes it (EVT_SALVAGE) and writes 0
+                                ; FLT's link takes it (EVT_SALVAGE) and writes 0;
+                                ; RR_ABI 96 (12.10.10): 80h the LOCAL OBJECT
+                                ; worked (a wreck, a belt), | 1 with a pod
 RRSL_SIZE       equ 26
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
@@ -834,7 +855,7 @@ RRP_FIRST       equ 16          ; the first prop id (ids 0..15 are R3D's own)
 RRP_SHIP0       equ 30          ; (RR_ABI 58) the SHIP HULLS' first id
 RRP_NSHIP       equ 19          ; ...wren pilgrim atlas lantern magpie cutter
                                 ; picket frigate (rrmodel.PROP_IDS, 11.6.1),
-                                ; then (RR_ABI 96, 11.6.2) bigbox prowler
+                                ; then (RR_ABI 99, 11.6.2) bigbox prowler
                                 ; warden jalopy talon dropvan mattock skip
                                 ; jerrycan liner bulker
 RRP_OFF         equ 17408       ; (16384 until RR_ABI 58) MODELS: the part's first byte
@@ -876,7 +897,7 @@ RRPC_GATE       equ 1
 RRPC_ROCK       equ 2
 RRPC_SHIP       equ 3
 RRPC_SMALL      equ 4
-; THE LIVERIES (RR_ABI 96, REGULUS-SPEC 11.6.3): the part's TRAILER - its
+; THE LIVERIES (RR_ABI 99, REGULUS-SPEC 11.6.3): the part's TRAILER - its
 ; last byte RRP_NLIV liveries, before it RRP_NLIV records of RRL_PAIRS x
 ; (db from material, db to material; 0FFh 0FFh unused), livery 1 first.
 ; R3D applies livery k's pairs to a model's faces as it converts it into the
@@ -1899,7 +1920,8 @@ RRRN_STNS       equ 204         ; 24: THE STATIONS' RUN RECORDS (RR_ABI 83,
 RRSTR_N         equ 12
 RRFS_LIVE       equ 80h         ; a record's flags: in use,
 RRFS_GREET      equ 40h         ;   the station has hailed the player,
-RRFS_SPARE      equ 20h         ;   free for a later per-station fact;
+RRFS_SPARE      equ 20h         ;   the place's own once-only bit:
+RRFS_WORKED     equ RRFS_SPARE  ;   a WRECK or BELT worked (RR_ABI 96, 12.10.10);
 RRFS_NODE       equ 1Fh         ;   the node, 0..31
 RRRN_TFLAGS     equ 228         ; dw THE TALK FLAGS (RR_ABI 90, REGULUS-SPEC
                                 ;   20.5): the reserved hooks' first two bytes,
@@ -2020,7 +2042,8 @@ RRMF_KEYM4      equ 32          ; the key queue's owner is slot M4 (STN: the
 ; --- the PANEL's situations (REGULUS-SPEC 17.12): which FORM a situation
 ; uses is a table of the panel's module (situation -> form), never a test
 RRPS_POI        equ 1           ; the overlay is on and the crosshair is over
-                                ; a POI: its info - CONSOLE
+                                ; a POI: its info - CONSOLE; or, out of nav
+                                ; mode, S on the LOCAL thing (HERE, 17.12.3)
 RRPS_SCAN_FIGHT equ 2           ; a scan in combat (the enemy) - CONSOLE
 RRPS_SCAN_DEEP  equ 3           ; a deep scan out of combat - VIEWFINDER
 RRPS_HAIL_STN   equ 4           ; hailing a station - VIEWFINDER

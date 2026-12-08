@@ -1176,7 +1176,7 @@ r3_xform:
     mov [r3_po], si
     mov bl, [si + RRSO_MODEL]
     mov al, [si + RRSO_LEVEL]
-    and al, RRSOL_LIV               ; its LIVERY (RR_ABI 96, 11.6.3)
+    and al, RRSOL_LIV               ; its LIVERY (RR_ABI 99, 11.6.3)
     cmp bl, RRMDL_OWN
     jb .own
     call r3_gload                   ; a PROP: the guest slot (11.6)

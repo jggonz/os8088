@@ -21,20 +21,20 @@
 # worked out where you are - so rrtext.py drops those four keys; the lines
 # stay for the prototype's pictures.
 # A comm is a HAIL: `comm <POI>_HAIL` a station's (its POI by name), `comm
-# KRAG_HAIL` the pirates'. `pilot` names whose doubled portrait talks beside
+# KRAG_HAIL` the Scallywags' (REGULUS-SPEC 21: the factions' words). `pilot` names whose doubled portrait talks beside
 # it (KRAG: the target well's art; none, or a station: its model turns).
 # `option LABEL -> OUTCOME` (at most four) are its CHOICES; an outcome is
 # CLOSE, DOCK (the docking screen) or PAY (not built: a note).
 
 scan HIGHDOCK
 kind      STATION
-faction   MERIDIAN
+faction   MERIDIAN GUILD
 range     12.4 KM
 danger    LOW
 services  REPAIR, FUEL, MISSILES, MARKET, BAR
-desc      MERIDIAN'S ORBITAL PORT AND THE ONLY YARD IN KESTREL. PATROLS
-desc      LAUNCH FROM HER RING EVERY WATCH, SO RAIDERS GIVE HER A WIDE
-desc      BERTH. DOCKING FEES ARE STEEP.
+desc      THE MERIDIAN GUILD'S ORBITAL PORT AND THE ONLY YARD IN KESTREL.
+desc      THE GUILD KNOWS EVERY SHIP THAT DOCKS, AND WHAT IT CARRIES, AND
+desc      WHAT IT WILL PAY.
 
 scan REFINERY
 kind      STATION
@@ -42,8 +42,8 @@ faction   GORSE CO
 range     31.0 KM
 danger    MODERATE
 services  FUEL, ORE MARKET
-desc      A GAS REFINERY HUNG OVER GORSE ON THREE CABLES. THE COMPANY
-desc      PAYS WELL FOR ESCORTS AND ASKS NO QUESTIONS.
+desc      A GAS REFINERY HUNG OVER GORSE ON THREE CABLES, TWO OF THEM
+desc      INSPECTED. GORSE CO PAYS WELL FOR ESCORTS AND ASKS NO QUESTIONS.
 
 scan ASH
 kind      PLANET
@@ -56,7 +56,7 @@ desc      SURVEY BEACONS STILL CALL FROM ITS NIGHT SIDE.
 
 scan MERIDIAN
 kind      PLANET
-faction   MERIDIAN
+faction   MERIDIAN GUILD
 range     18,900 KM
 danger    LOW
 services  LAND: PORT CITY, SHIPYARD
@@ -65,7 +65,7 @@ desc      CITY, ONE PORT, AND A NAVY THAT THINKS IT OWNS THE SYSTEM.
 
 scan BEACON 7
 kind      BEACON
-faction   LANE GUARD
+faction   THE FEDS
 range     260 KM
 danger    MODERATE
 services  NAV FIX
@@ -91,7 +91,7 @@ kind      BELT
 faction   NONE
 services  SALVAGE
 desc      A WIDE RING OF ICE AND SLAG. PROSPECTORS WORK IT IN PAIRS, AND
-desc      THE REAVERS WORK THE PROSPECTORS.
+desc      THE SCALLYWAGS WORK THE PROSPECTORS.
 
 scan THE VEIL
 kind      NEBULA
@@ -102,10 +102,10 @@ desc      IN THERE, WHICH IS EXACTLY WHY SOME SHIPS GO.
 
 scan LANEGATE
 kind      GATE
-faction   LANE GUARD
+faction   THE FEDS
 services  GATE TRANSIT - LICENCE CHECKED
-desc      THE JUMP GATE OUT OF KESTREL. THE GUARD SCANS EVERY HULL THAT
-desc      COMES THROUGH AND REMEMBERS THE ONES THAT RAN.
+desc      THE JUMP GATE OUT OF KESTREL. THE FEDS SCAN EVERY HULL THAT
+desc      COMES THROUGH, AND BILL IT.
 
 scan CINDER
 kind      PLANET
@@ -116,7 +116,7 @@ desc      LIVE IN THE CRATER WALLS AND SELL WATER AT A FORTUNE.
 
 ship GUNSHIP
 class     GUNSHIP, HEAVY
-faction   PIRATES
+faction   SCALLYWAGS
 pilot     KRAG
 hull      260
 shield    260
@@ -128,7 +128,7 @@ desc      YOU: KEEP TURNING AND MAKE IT CHASE.
 
 ship FIGHTER
 class     FIGHTER, LIGHT
-faction   LANE GUARD
+faction   THE FEDS
 pilot     UNKNOWN
 hull      160
 shield    200
@@ -140,7 +140,7 @@ desc      FLARE AND MEET IT HEAD ON.
 
 ship RAIDER
 class     RAIDER, LIGHT
-faction   PIRATES
+faction   SCALLYWAGS
 pilot     UNKNOWN
 hull      130
 shield    150
@@ -152,7 +152,7 @@ desc      IT IS HURT.
 
 ship CUTTER
 class     CUTTER, MEDIUM
-faction   PIRATES
+faction   SCALLYWAGS
 pilot     UNKNOWN
 hull      170
 shield    180
@@ -165,7 +165,7 @@ desc      YOUR TAIL.
 
 ship PICKET
 class     PICKET, DRONE
-faction   LANE GUARD
+faction   THE FEDS
 pilot     NONE: AUTOMATED
 hull      110
 shield    240
@@ -178,43 +178,43 @@ desc      DOWN, THEN HIT IT HARD.
 
 ship FRIGATE
 class     FRIGATE, HEAVY
-faction   LANE GUARD
+faction   THE FEDS
 pilot     UNKNOWN
 hull      340
 shield    340
 weapons   HEAVY BOLT GUN, 3 MISSILES, 4 FLARES
 speed     155 M/S
 threat    SEVERE
-desc      THE LANE GUARD'S PATROL FRIGATE: A LONG SPINE, SWEPT WINGS
+desc      THE FEEDERATION'S PATROL FRIGATE: A LONG SPINE, SWEPT WINGS
 desc      AND THE THICKEST ARMOUR FLYING. OUTRUN IT IF YOU CAN.
 
 comm KRAG_HAIL
 pilot     KRAG
-from      KRAG, ASH REAVERS
-say       THIS IS KRAG OF THE ASH REAVERS. YOU ARE IN MY LANE NOW, PILOT.
-say       PAY THE TOLL, FIVE HUNDRED, AND YOU FLY HOME IN ONE PIECE.
-say       REFUSE, AND I TAKE IT OFF YOUR WRECK.
+from      KRAG, SCALLYWAGS LOCAL 9
+say       THIS IS KRAG, SHOP STEWARD OF SCALLYWAGS LOCAL 9. THIS IS A UNION
+say       LANE, PILOT. THE TOLL IS FIVE HUNDRED, PER THE AGREEMENT. REFUSE
+say       AND I FILE A GRIEVANCE. WITH GUNS.
 option    PAY 500 CR -> PAY
 option    REFUSE -> CLOSE
 
 comm HIGHDOCK_HAIL
 from      HIGHDOCK CONTROL
-say       HIGHDOCK CONTROL TO INBOUND FIGHTER. YOU ARE CLEARED TO RING
-say       THREE. MATCH OUR SPIN, KEEP UNDER FIFTY, AND DO NOT ARM ANYTHING
-say       INSIDE TEN KILOMETRES.
+say       HIGHDOCK CONTROL, FOR THE MERIDIAN GUILD. THE GUILD SAW YOU
+say       COMING. THE GUILD SEES EVERYTHING. RING THREE IS YOURS: MATCH OUR
+say       SPIN AND ARM NOTHING INSIDE TEN KM. THE CARGO MUST FLOW.
 option    REQUEST DOCKING -> DOCK
 option    LEAVE -> CLOSE
 
 comm REFINERY_HAIL
-from      REFINERY TRAFFIC
-say       REFINERY TRAFFIC. THE CABLES ARE LIVE, PILOT: COME IN SLOW ALONG
-say       THE NORTH SPAR OR DO NOT COME IN AT ALL. ESCORT WORK IS POSTED AT
-say       THE PIT BOSS'S DESK.
+from      REFINERY DISPATCH
+say       REFINERY DISPATCH, GORSE CO. THE CABLES ARE LIVE: COME IN SLOW
+say       ALONG THE NORTH SPAR. DAYS WITHOUT AN INCIDENT: 0. PLEASE DO NOT
+say       BE THE INCIDENT.
 option    REQUEST DOCKING -> DOCK
 option    LEAVE -> CLOSE
 
 comm KRAG_FLEE
 pilot     KRAG
-from      KRAG, ASH REAVERS
-say       ALL RIGHT, ALL RIGHT! YOU WIN THIS ONE. BUT THE REAVERS HAVE
-say       LONG MEMORIES, PILOT, AND THE LANES ARE NARROW.
+from      KRAG, SCALLYWAGS LOCAL 9
+say       ALL RIGHT, ALL RIGHT! I AM CALLING A BREAK: FIFTEEN MINUTES, PER
+say       THE CONTRACT. BUT LOCAL 9 HAS A LONG MEMORY, PILOT.

@@ -62,10 +62,10 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
      The SYSTEM leg's spawned gunship comes at tier 3 (FLT's fl_tier).
      THE NEW HULLS (RR_SIMVER 26, REGULUS-SPEC 19.9): the PILGRIM fights a
      CUTTER, the ATLAS a FRIGATE and the MAGPIE a PICKET, each named by the
-     record. RR_SIMVER 40 (REGULUS-SPEC 19.9.4): a pending spawn record
+     record. RR_SIMVER 42 (REGULUS-SPEC 19.9.4): a pending spawn record
      whose ship byte is the CLASS NAV's ladder picked - a jalopy, a warden,
      and three in a faction's LIVERY (SPAWN_LIV: a pirate fighter, a KLANG
-     talon, a MERIDIAN lantern) - is taken by FLT's own tick (fl_tspawn) to
+     talon, a MERIDIAN GUILD lantern) - is taken by FLT's own tick (fl_tspawn) to
      the class and the block's elivery; red arms: the reference reading the
      ship byte as a slot (ENEMY_UP's days), and without the livery.
   3d. THE ARMS (RR_SIMVER 27, REGULUS-SPEC 12.7.9, wave A1): FITTED players
@@ -650,7 +650,7 @@ def pods(m, p, tag, seg, sseg, ref, fs, area):
 PIERCE = 64                     # (3c: the MASTIFF's enemy's mounts)
 CLASSES = ((0, 1, 21, 1), (1, 1, 27, 2), (2, 1, 23, 3), (3, 0, 24, 4),
            (4, 3, 27, 3), (5, 5, 26, 4), (6, 1, 28, 1), (7, 4, 31, 2))
-# THE CLASS AND THE LIVERY (3c, RR_SIMVER 40; ENEMY_UP's promotion until
+# THE CLASS AND THE LIVERY (3c, RR_SIMVER 42; ENEMY_UP's promotion until
 # 39): (class, the record's ship byte, faction, tier, the class FLT must
 # spawn, its livery) - two faction hulls as they are, three shared hulls in
 # a faction's paint (one R3D's own, two props)
@@ -781,7 +781,7 @@ def classes(m, p, tag):
 
 
 def promotions(m, p, tag):
-    """3c's spawn by class (RR_SIMVER 40): a start with the spawn record
+    """3c's spawn by class (RR_SIMVER 42): a start with the spawn record
     PENDING (the ladder's class, maybe SPAWN_LIV, a faction, a tier), loaded,
     and the guest's own first tick takes it (fl_tspawn) - the blocks, elivery
     in them, equal rrsim's after 1 and 40 ticks, and the enemy flies the class

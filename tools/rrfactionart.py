@@ -45,17 +45,17 @@ ADNAME = {"cga": "CGA", "herc": "HERC", "planar16": "VGA"}
 
 # the prototypes, in the plan's order: (model, faction slot, role)
 PROTOS = [
-    ("bigbox",  "ORG",        "heavy: the flying outlet"),
-    ("dropvan", "ORG",        "civil: delivery van"),
-    ("prowler", "LANE GUARD", "interceptor: light bar"),
-    ("warden",  "LANE GUARD", "heavy: saucer and nacelles"),
-    ("jalopy",  "PIRATE",     "smuggler: kit-bashed disc"),
+    ("bigbox",  "THE ORG",    "heavy: the flying outlet"),
+    ("dropvan", "THE ORG",    "civil: delivery van"),
+    ("prowler", "THE FEDS",   "interceptor: light bar"),
+    ("warden",  "THE FEDS",   "heavy: saucer and nacelles"),
+    ("jalopy",  "SCALLYWAGS", "smuggler: kit-bashed disc"),
     ("mattock", "GORSE CO",   "civil: mining tug"),
     ("skip",    "GORSE CO",   "civil: ore hauler"),
     ("jerrycan", "GORSE CO",   "civil: fuel tanker"),
     ("liner",   "MERIDIAN",   "civil: cruise liner"),
     ("bulker",  "MERIDIAN",   "civil: bulk trader"),
-    ("talon",   "SLOT 6A",    "warrior: bird of prey"),
+    ("talon",   "THE KLANG",  "warrior: bird of prey"),
     ("wasp",    "SLOT 6B",    "drone mother"),
 ]
 NAMES = [p[0] for p in PROTOS]

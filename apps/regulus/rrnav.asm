@@ -2265,7 +2265,7 @@ nv_t_jump:
     mov al, FTIER_MAX           ; bits; FLT's fl_tspawn scales the enemy
 .tr:
     mov ch, al                  ; (CH: the tier, to the faction byte below)
-    mov al, [si + 2]            ; THE LADDER (RR_SIMVER 40, 19.9.4: rrnav
+    mov al, [si + 2]            ; THE LADDER (RR_SIMVER 42, 19.9.4: rrnav
     mov bl, [si + 1]            ; pick_enemy): the row's SLOT and faction ->
     dec bl                      ; the class, by the tier's band and the
     cmp bl, NV_LADNFAC          ; seed's low byte's bit 6 - SPAWN_LIV with
@@ -2347,8 +2347,21 @@ nv_t_jump:
     sub cx, bx
     sub cx, ax
     mov [NV + NVB_SPAWN + 8], cx
-    mov byte [NV + NVB_SPAWN + FSPAWN_PILOT], NV_PILOT0 ; WHO FLIES IT (RR_SIMVER
-    ; 24, 17.8): rrnav.pilot_for(faction, tier) - one pilot for every row today
+    mov bl, [si + 1]            ; WHO FLIES IT (RR_SIMVER 24, 17.8; 41,
+    cmp bl, NV_NFAC             ; REGULUS-SPEC 21.2): rrnav.pilot_for - the
+    jb .pf                      ; faction's two, by the row's ship's low
+    xor bl, bl                  ; bit (past the table: NOBODY's)
+.pf:
+    xor bh, bh
+    shl bx, 1
+    mov al, [si + 2]
+    and al, 1
+    or bl, al
+    push es
+    mov es, [NP_OWN]            ; (the table: ours; DS is STATE)
+    mov al, [es:nv_pilots + bx]
+    pop es
+    mov [NV + NVB_SPAWN + FSPAWN_PILOT], al
     mov byte [NP_EVT], 1        ; (the frame says INTERCEPTED)
     mov byte [NV + NVB_GRACE], NV_SEG_GRACE ; a fight is never followed at
     ; once by another (RR_SIMVER 14: not after an arrival);
@@ -3961,9 +3974,16 @@ nv_note:
     mov ax, 0030h
     jmp short .c
 .k1:
+    call nv_fsalvq              ; (12.10.10) THE SALVAGE KEY's offer: a debris
+    jc .k2                      ; field's load (R:SALVAGE DEBRIS)...
+    mov ax, 0050h
+    jmp short .c
+.k2:
     test byte [NV + NVB_FLAGS], NVF_OFFER
     jz .s
     mov al, [NV + NVB_HERE]
+    call nv_pworked             ; ...here's, but not a place worked this run
+    jc .s
     mov ah, 2
     jmp short .c
 .s:
@@ -4033,7 +4053,21 @@ nv_ntext:
     mov es, [NP_OWN]
     cmp bl, RRT_TK_PIRATE
     jne .hs
-    mov si, nv_s_krag
+    mov cl, [FS_epilot]         ; ITS PILOT's name (21.2: nv_pnames by id,
+    xor ch, ch                  ; past the table the first)
+    dec cl
+    cmp cl, NV_NPNAME
+    jb .hp
+    xor cl, cl
+.hp:
+    mov si, nv_pnames
+    jcxz .hc
+.hn:
+    cmp byte [es:si], 0
+    lea si, [si + 1]
+    jne .hn
+    loop .hn
+.hc:
     call nv_scopy
     jmp short .ha
 .hs:
@@ -4054,6 +4088,11 @@ nv_ntext:
     mov si, nv_s_icpt
     jmp nv_scopy
 .r:
+    cmp ax, 0050h               ; (12.10.10) a debris field's load on offer
+    jne .r0
+    mov si, nv_s_rdeb
+    jmp nv_scopy
+.r0:
     or ah, ah
     jnz .o
     mov si, nv_rftext           ; RF_* n: the n'th of the list
@@ -4062,15 +4101,26 @@ nv_ntext:
 .o:
     cmp ah, 2
     jne .sel
-    mov si, nv_s_enter          ; ENTER:<prompt> <name>
-    call nv_scopy
     push ax
     xor bh, bh
     mov bl, al
     call nv_poi
     mov al, [si + 12]
+    mov dl, [si + 5]            ; (its kind: a belt is MINED)
+    mov si, nv_s_enter          ; ENTER:<prompt> <name> - or the SALVAGE
+    cmp al, NV_IA_SALVAGE       ; KEY's (12.10.10): R:SALVAGE <name>, a
+    jne .o1                     ; belt's R:MINE <name>
+    mov si, nv_s_rkey
+    cmp dl, NVK_BELT
+    jne .o1
+    call nv_scopy
+    mov si, nv_s_mine
+    jmp short .o2
+.o1:
+    call nv_scopy
     mov si, nv_prompt
     call nv_snth
+.o2:
     call nv_scopy
     mov byte [di], ' '
     inc di
@@ -4266,9 +4316,11 @@ nv_nclr:
 
 nv_s_icpt:  db 'INTERCEPTED', 0
 nv_s_answ:  db ' C:ANSWER', 0
-nv_s_krag:  db 'KRAG', 0
 nv_s_enter: db 'ENTER:', 0
-NV_JDUST   equ 12              ; a jump's dust
+nv_s_rkey:  db 'R:', 0          ; (12.10.10: rrship.SALV_KEY, rrnav.offer_text)
+nv_s_mine:  db 'MINE', 0
+nv_s_rdeb:  db 'R:SALVAGE DEBRIS', 0    ; (rrnav.OFFER_FIELD)
+NV_JDUST    equ 12              ; a jump's dust
 NV_BIGG_MONO    equ 4           ; the station's growth at the dock: x1.125 on
 NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
 
@@ -4281,6 +4333,11 @@ nv_ladder:  NV_LADDER           ; THE LADDERS (19.9.4, rrnav.ladder_bytes)
 %include "rrgent.inc"           ; the generator's rule set 0 (rrgal.py --emit)
 %include "rrgeom.inc"
 %include "rrtexteq.inc"         ; (the TEXT part's kinds: the hail's - 17.21)
+NV_PNAMES                       ; (rrnav.inc: the pilots' names, 21.2)
+NV_PILOTS                       ; (...and who flies an interceptor)
+%if G_CEN + 4 * RG_GSECTORS > GW + 512
+ %error "rrgalg: the sectors' centres pass run_work"
+%endif
 
 nv_rep      equ rr_image_end
 nv_inp      equ nv_rep + NVR_SIZE   ; dw the tick's input word

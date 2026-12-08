@@ -317,16 +317,16 @@ followed from `models/proto/` on 2026-12-08, as props 38-48:
 | id | prop | class | bytes | flown as |
 |---|---|---|---|---|
 | 38 | bigbox | ship | 567 | THE ORG heavy (enemy row, REGULUS-SPEC 19.9.3) |
-| 39 | prowler | ship | 626 | LANE GUARD patrol |
-| 40 | warden | ship | 675 | LANE GUARD heavy |
-| 41 | jalopy | ship | 663 | PIRATES heavy |
+| 39 | prowler | ship | 626 | THE FEEDERATION patrol |
+| 40 | warden | ship | 675 | THE FEEDERATION heavy |
+| 41 | jalopy | ship | 663 | SCALLYWAGS LOCAL 9 heavy |
 | 42 | talon | ship | 665 | THE KLANG fighter |
 | 43 | dropvan | ship (civil) | 607 | THE ORG traffic: reserved, not spawned |
 | 44 | mattock | ship (civil) | 568 | GORSE CO traffic: reserved |
 | 45 | skip | ship (civil) | 577 | GORSE CO traffic: reserved |
 | 46 | jerrycan | ship (civil) | 513 | GORSE CO traffic: reserved |
-| 47 | liner | ship (civil) | 602 | MERIDIAN traffic: reserved |
-| 48 | bulker | ship (civil) | 607 | MERIDIAN traffic: reserved |
+| 47 | liner | ship (civil) | 602 | THE MERIDIAN GUILD traffic: reserved |
+| 48 | bulker | ship (civil) | 607 | THE MERIDIAN GUILD traffic: reserved |
 
 The PROPS part is now 19,869 bytes in `RRP_KB` 23 (2,147 spare for the
 next wave's props), and it ends with the livery table of REGULUS-SPEC

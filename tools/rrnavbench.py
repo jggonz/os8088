@@ -144,6 +144,9 @@ def plan(seed=SEED, sy=SY):
 #      6.5 bad scene's pose, shot at, its hull kept up
 #   F  the kill (hull 1, the player's fire) and the debris field near, the
 #      planet behind it, swinging
+#   P  (RRPODF=1, 17.12.4) E again with a CARGO POD beside the fight: the
+#      scanner's second dot - its cost is P less RRPODF=0's P, the same
+#      frames with no pod (H, V: RRPOD, RRSALV)
 #   G  (prepared here: the overlay on, Tab to REFINERY, a station) the
 #      VIEWFINDER, S - mode PANEL, no tick, so rrbench runs it FREE, not
 #      stepped: the station's model turning
@@ -175,6 +178,15 @@ def _pod_poke(st):
     st.thing[n].T = [40 << 8, 0, 300 << 8]
     st.thing[n].trange = S.rlen(40, 0, 300)
     st.pspeed = 0
+
+
+def _podf_poke(st):
+    """P's poke (17.12.4): a pod (group 1) 200 m off to the left and ahead,
+    in a fight - not drawn (the enemy is object 0), the scanner's second
+    dot; the ship's speed left as E had it."""
+    n = S.pod_born(st, 1)
+    st.thing[n].T = [-200 << 8, 0, 300 << 8]
+    st.thing[n].trange = S.rlen(-200, 0, 300)
 
 
 def _pod_clear(st):
@@ -328,6 +340,12 @@ def scenes(seed=SEED, sy=SY):
             why.append("E: the spawn not taken")
         swing("E", 80, extra=lambda k: FIRE | (S.IN_FIRE2 if k & 4 else 0),
               poke=_pose_poke, half=5)
+        if os.environ.get("RRPODF"):    # P (17.12.4): E's fight again with a
+            pf = os.environ["RRPODF"] != "0"    # CARGO POD beside it - the
+            step(0, "P", _podf_poke if pf else None)    # scanner's second dot;
+            swing("P", 80, extra=lambda k: FIRE | (S.IN_FIRE2 if k & 4 else 0),
+                  poke=_pose_poke, half=5)  # its cost: RRPODF=1's P less
+            step(0, "P.end", _pod_clear)    # RRPODF=0's (the same frames, no pod)
         # F: the kill, the field near with the planet behind it
         killed = False
         for k in range(120):

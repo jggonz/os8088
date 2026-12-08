@@ -321,7 +321,7 @@ def main():
           == K["RR_MODELS_KB"] * 1024,      # (then the art buffer, 13.2.1)
           "the PROPS part (%d bytes) fits MODELS above RRP_OFF with the "
           "loader's room" % len(part))
-    # THE LIVERIES (REGULUS-SPEC 11.6.3, RR_ABI 96): the trailer read the
+    # THE LIVERIES (REGULUS-SPEC 11.6.3, RR_ABI 99): the trailer read the
     # way R3D reads it - the part's last byte the count, the records before
     # it - each livery's pairs to materials, never to `hull` (CGA's white)
     def read_liv(b):

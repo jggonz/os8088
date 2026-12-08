@@ -151,13 +151,13 @@ Eleven more hulls joined `models/ships/` from the faction prototypes
 | hull | faction | role | flown |
 |---|---|---|---|
 | bigbox | THE ORG | heavy carrier | enemy |
-| prowler | LANE GUARD | patrol interceptor | enemy |
-| warden | LANE GUARD | heavy | enemy |
-| jalopy | PIRATES | heavy | enemy |
+| prowler | THE FEEDERATION | patrol interceptor | enemy |
+| warden | THE FEEDERATION | heavy | enemy |
+| jalopy | SCALLYWAGS LOCAL 9 | heavy | enemy |
 | talon | THE KLANG | fighter | enemy |
 | dropvan | THE ORG | courier | civil (reserved) |
 | mattock, skip, jerrycan | GORSE CO | miner, hauler, tanker | civil (reserved) |
-| liner, bulker | MERIDIAN | passenger, freight | civil (reserved) |
+| liner, bulker | THE MERIDIAN GUILD | passenger, freight | civil (reserved) |
 
 None is a flyable class, so they carry no hold outline. `rrshipart`'s
 proofs and pictures still cover this document's eight;

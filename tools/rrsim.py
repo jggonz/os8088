@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 40          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 42          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -446,7 +446,20 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    tick); an exhausted field is consumed when
                         #    its animation ends; FRAME draws the pieces
                         #    flying into the hatch (fx_salv)
-                        # 40: THE ENEMY TABLE AND THE LADDERS (REGULUS-SPEC
+                        # 40: SALVAGE BY KEY, WRECKS AND BELTS (REGULUS-SPEC
+                        #    12.10.10): EVT_SALVAGE's byte SALV_LOCAL | WORK_POD
+                        #    - the LOCAL OBJECT worked (a wreck salvaged, a belt
+                        #    mined): a TK_WORK thing (4) carries the animation
+                        #    and is dropped at its end (work); WORK_POD a pod
+                        #    too, LOOT_KILL, its tseed the block's seed
+                        #    (pod_born's new seed). No draw
+                        # 41 (built as 40): THE FACTIONS' PILOTS (REGULUS-SPEC 21.2): an
+                        #    interceptor's pilot (the spawn record's byte
+                        #    10) is its faction's - rrnav.pilot_for(faction,
+                        #    ship), two a faction, the row's ship's low bit;
+                        #    the galaxy's six sectors (rrgal GALVER 2,
+                        #    GENVER 3)
+                        # 42 (built as 40): THE ENEMY TABLE AND THE LADDERS (REGULUS-SPEC
                         #    19.9.3, 19.9.4): 22 rows - the classes' hulls
                         #    and the faction hulls fly as enemies (0..15),
                         #    six civil rows (16..21); ENEMY_UP retired: the
@@ -698,8 +711,9 @@ BOLT = [('pos', 'p24', 3), ('vel', 's16', 3), ('life', 'u8'),
                                 # missile decoyed, bits 4-5 its flare's slot
         ('dmg', 'u8'),
         ('aux', 'u16')]         # a missile: its steer's scale q (msl_aim)
-THING = [('tkind', 'u8'),       # TK_*: 0 none, 1 a debris FIELD (later
-                                # 2 a cargo POD, 3 a WRECK)
+THING = [('tkind', 'u8'),       # TK_*: 0 none, 1 a debris FIELD, 2 a cargo
+                                # POD, (3 a WRECK: reserved), 4 a WORK's
+                                # animation (RR_SIMVER 40)
          ('tflags', 'u8'),      # TF_*: SALV, CARGO (rolled at the kill),
                                 # IN (the player inside it, phase 0)
          ('tsrc', 'u8'),        # what made it: the dead ship's RRMDL_*
@@ -1104,6 +1118,10 @@ LOCAL_DRAW_HU = 24000   # rrnav LOCAL_DRAW_HU: with an enemy, drawn inside 12 km
 # debris field's first numbers - by the dead ship's model (RRMDL_* 0 fighter,
 # 1 gunship, 2 raider): its radius (16 hu) and its loot chances (/256 a draw)
 TK_NONE, TK_FIELD, TK_POD, TK_WRECK = 0, 1, 2, 3
+TK_WORK = 4                     # (RR_SIMVER 40, 12.10.10) the local object WORKED:
+                                # a thing that is only a salvage's animation
+SALV_LOCAL, WORK_POD = 0x80, 0x01   # EVT_SALVAGE's byte for it (a field's is its
+                                # index), and its bit: a cargo pod too
 TF_SALV, TF_CARGO, TF_IN = 0x01, 0x02, 0x04
 TF_LOADS = 0x18                 # (RR_SIMVER 39, 12.10.9) a field's LOADS TAKEN, 0..3
 TF_ANIM = 0xE0                  # ...its SALVAGE ANIMATION, steps left (0 none)
@@ -1343,7 +1361,7 @@ EWEAPON = {
     'msl': EMISSILE,                                            # LURCHER, rack 2
     'msl3': dict(EMISSILE, ammo=3),                             # LURCHER, rack 3
     'tbeam': dict(_ER[0], dmg=2, cool=14, energy=9),            # FLINT: a trader's
-    # (RR_SIMVER 40, REGULUS-SPEC 19.9.3) the rows 6-21 add these
+    # (RR_SIMVER 42, REGULUS-SPEC 19.9.3) the rows 6-21 add these
     'fbeam': _EF[0],                                            # FLINT: the fighter's
     'gbolt': _EG[0],                                            # SAKER: the gunship's
     'rbolt': _ER[1],                                            # SAKER: the raider's
@@ -1373,7 +1391,7 @@ ENEMY_SHIPS.update({
 
 
 def _row(base, model, speed, accel, duty, shield, hull, armour, hit, flares, profile, w):
-    """A row of the enemy table (RR_SIMVER 40, REGULUS-SPEC 19.9.3) over a
+    """A row of the enemy table (RR_SIMVER 42, REGULUS-SPEC 19.9.3) over a
     base row's turn and plant: EVERY NUMBER INVENTED, for the owner's play
     test. The turn rate is the duty's (SHL's bar only), the reverse a
     quarter of the speed."""
@@ -1392,7 +1410,7 @@ def _civil(model, speed, accel, duty, shield, hull, armour, hit, flares, gun=Non
 
 E = EWEAPON
 ENEMY_SHIPS.update({
-    # rows 6-10 (RR_SIMVER 40): the flyable classes' own hulls FLY AS ENEMIES
+    # rows 6-10 (RR_SIMVER 42): the flyable classes' own hulls FLY AS ENEMIES
     # (they were civil rows nothing spawned); KITE, CORSAIR and MASTIFF are
     # rows 2, 0 and 1
     'wren': _row('raider', 30, 2900, 44, 0xEE, 150, 140, 16, 20, 2, 0, [E['fbeam'], E['msl']]),
@@ -1426,7 +1444,7 @@ HOST_SHIPS = SHIP_NAMES[:3]     # SHIPS' three host presets (a player's)
 ENEMY_N = 16            # rows 0..15 are enemies (SETUP's ENEMY row); 16 up CIVIL
 CIVIL_FIRST = ENEMY_N   # (19.9.4: the civil flag is the row, >= this)
 
-# THE CLASS OF AN INTERCEPTOR (RR_SIMVER 40; ENEMY_UP's promotion until 39):
+# THE CLASS OF AN INTERCEPTOR (RR_SIMVER 42; ENEMY_UP's promotion until 41):
 # the spawn record's ship byte IS the class - NAV's ladder picked it
 # (rrnav.pick_enemy, REGULUS-SPEC 19.9.4) - and its bit 7, SPAWN_LIV, says it
 # flies in its FACTION's livery (11.6.3): the faction byte's low bits, to
@@ -1576,14 +1594,16 @@ def _new_player(player, seed):
 # THE PILOTS (REGULUS-SPEC 12.8.1, 13.5.2; RR_SIMVER 24): who flies a ship -
 # a portrait and a set of lines, looked up BY ID in the ART's pilot table. 0
 # is NOBODY: no enemy, the TGT well dark. The run's generator picks an
-# interceptor's pilot from its faction and tier (rrnav.pilot_for); a
-# Skirmish flies PILOT_SKIRMISH. Today one enemy pilot exists, KRAG; an id
-# past the ART's table reads as its first entry (VID's lookup), never as
-# nobody.
+# interceptor's pilot from its faction and its row's ship (rrnav.pilot_for,
+# RR_SIMVER 40); a Skirmish flies PILOT_SKIRMISH. The ids are
+# tools/rrfac.py's (REGULUS-SPEC 21.2: twelve enemy pilots, six the
+# player's); an id past the table reads as its first entry (VID's lookup),
+# never as nobody.
+import rrfac as _RF      # noqa: E402
 PILOT_NONE = 0
-PILOT_KRAG = 1
+PILOT_KRAG = _RF.P_KRAG
 PILOT_SKIRMISH = PILOT_KRAG
-PILOT_NAMES = {PILOT_KRAG: 'KRAG'}
+PILOT_NAMES = {i: _RF.PILOTS[i]['name'] for i in range(1, _RF.P_N + 1)}
 
 
 def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH, livery=0):
@@ -1620,7 +1640,7 @@ def spawn_enemy(st, ship, profile, pos, tier=0, pilot=PILOT_SKIRMISH, livery=0):
     st.far_timer = 0
     st.range = rlen(pos[0], pos[1], pos[2])
     st.epilot = pilot & 0xFF            # (RR_SIMVER 24) who flies it
-    if LAYOUT == 22:                    # (RR_SIMVER 40) its paint, RRSOL_LIV's
+    if LAYOUT == 22:                    # (RR_SIMVER 42) its paint, RRSOL_LIV's
         st.elivery = (livery & 15) << 2  # bits (11.6.3): 0 as authored
     if LAYOUT == 22:                    # (RR_SIMVER 36, A5) cold mounts, its
         import rrship                   # utility by tier, the tier kept
@@ -1649,7 +1669,7 @@ def spawn_record(st, ship, profile, pos, faction=0, tier=0, pilot=PILOT_SKIRMISH
 
 
 def enemy_class(ship, fac):
-    """(RR_SIMVER 40) a spawn record's ship and faction byte -> (the class,
+    """(RR_SIMVER 42) a spawn record's ship and faction byte -> (the class,
     its livery 0..15): the ship byte's low seven bits, and with SPAWN_LIV
     the faction's low four bits (19.9.4)."""
     C(mem=1, alu=6)
@@ -1717,7 +1737,7 @@ def new_empty(player='fighter', seed=1):
 
 def enemy_byte(enemy):
     """A Skirmish's RRSN_ENEMY byte (and a recording head's): the row, and a
-    livery ('row@3') in bits 5-7 (RR_SIMVER 40, 11.6.3). A tier is not in it."""
+    livery ('row@3') in bits 5-7 (RR_SIMVER 42, 11.6.3). A tier is not in it."""
     name, _, liv = enemy.partition('@')
     liv = int(liv or 0)
     assert 0 <= liv < 8
@@ -1732,7 +1752,7 @@ def new_state(player='fighter', enemy='gunship', seed=1):
     d = draw(st)                              # draw 0: the lateral offset
     pos = ((d - 128) * 12, ((d & 15) - 8) * 40, 4000)
     tier = liv = 0
-    if '@' in enemy:                          # (RR_SIMVER 40) 'fighter@3': in
+    if '@' in enemy:                          # (RR_SIMVER 42) 'fighter@3': in
         enemy, liv = enemy.split('@')         # livery 3 (11.6.3), as SETUP's
         liv = int(liv)                        # RRSN_ENEMY bits 5-7 (FLT)
     if '.t' in enemy:                         # (RR_SIMVER 36, A5) 'fighter.t3':
@@ -2939,6 +2959,43 @@ def salvage(st, n):
     C(mem=4, alu=10)
 
 
+def thing_new(st):
+    """The thing a new one goes in (field_born's and pod_born's rule): the
+    first empty, else over the OLDEST (the greatest tage, the first of
+    equals) -> its index."""
+    n = 0
+    while n < TH_N and st.thing[n].tkind:
+        n += 1
+    if n == TH_N:
+        n = 0
+        for i in range(1, TH_N):
+            if st.thing[i].tage > st.thing[n].tage:
+                n = i
+    return n
+
+
+def work(st, b):
+    """EVT_SALVAGE with SALV_LOCAL (RR_SIMVER 40, REGULUS-SPEC 12.10.10): the
+    LOCAL OBJECT was WORKED - a wreck salvaged or a belt mined, by SCR outside
+    the tick. A TK_WORK thing (thing_new's place, every byte 0 but: tflags
+    SALV_ANIM << 5, tseed the block's seed) is the salvage's animation:
+    things_tick steps it and drops it at its end (no TF_SALV), FRAME draws it
+    as a field's (fx_salv). With WORK_POD a cargo POD too: pod_born(LOOT_KILL,
+    the same seed) - behind the ship as an eject's, holding what a tier-0
+    kill's pod holds (rrship.kill_cargo of that seed). No draw."""
+    if not SALV_RULE:
+        return
+    n = thing_new(st)
+    th = Rec(THING)
+    th.tkind = TK_WORK
+    th.tflags = SALV_ANIM << 5
+    th.tseed = st.seed
+    st.thing[n] = th
+    C(mem=14, alu=8)
+    if b & WORK_POD:
+        pod_born(st, LOOT_KILL, st.seed)
+
+
 def field_born(st):
     """Step 14, the kill (RR_SIMVER 10): the dead enemy leaves a debris
     FIELD where it died - into the first empty thing, else over the OLDEST
@@ -3723,14 +3780,15 @@ POD_DRAW = 8000         # hu: FRAME draws a pod as object 0 inside 4 km
 POD_RULE = True         # (red arms' switch: no kill pod, a pod an eject)
 
 
-def pod_born(st, group):
+def pod_born(st, group, seed=0):
     """EVT_POD (19.10, RR_SIMVER 33): THE AREA'S POD for loot GROUP `group`
     (1..15: STN's eject, rrship.eject_request) - ONE POD AN AREA: when a
     TK_POD thing with tloot == group stands, nothing changes. Else a TK_POD
     thing POD_BACK behind the player, into the first empty thing, else over
     the OLDEST (field_born's rule): T = (0, 0, -POD_BACK), tsrc 0, trad
-    POD_RAD, tage 0, tseed 0, tloot the group, tmodel MDL_POD, trange
-    rlen(T). No draw. -> the thing's index."""
+    POD_RAD, tage 0, tseed `seed` (0 an eject's; a WORK's, RR_SIMVER 40:
+    the block's seed), tloot the group, tmodel MDL_POD, trange rlen(T). No
+    draw. -> the thing's index."""
     for n in range(TH_N):
         if st.thing[n].tkind == TK_POD and st.thing[n].tloot == group & 0xFF and POD_RULE:
             return n
@@ -3744,6 +3802,7 @@ def pod_born(st, group):
                 n = i
     th = Rec(THING)
     th.tkind = TK_POD
+    th.tseed = seed
     th.T = [0, 0, (-POD_BACK) << 8]
     th.trad = POD_RAD
     th.tloot = group & 0xFF
@@ -3859,6 +3918,8 @@ def apply_event(st, eid, data):
         pod_born(st, data[0])
     elif eid == EVT_PICK and len(data) == 1 and data[0] < TH_N and st.thing[data[0]].tkind == TK_POD:
         thing_drop(st, data[0])
+    elif eid == EVT_SALVAGE and len(data) == 1 and data[0] & SALV_LOCAL and LAYOUT == 22:
+        work(st, data[0])
     elif eid == EVT_SALVAGE and len(data) == 1 and data[0] < TH_N and LAYOUT == 22:
         salvage(st, data[0])
     elif eid in EVENT_HOOKS:
@@ -4826,6 +4887,22 @@ def layout_selfcheck(n=1200):
         if len(lines) != SALV_NP or any(not (0 <= v < 160) for ln in lines for v in ln[0::2]) \
                 or any(not (0 <= v < 100) for ln in lines for v in ln[1::2]):
             bad.append('fx_salv: %d pieces, every end on the view: %r' % (len(lines), lines))
+        # A WORK (RR_SIMVER 40, 12.10.10): the local object salvaged or mined -
+        # a TK_WORK thing animates and is gone at its end; WORK_POD a pod too,
+        # LOOT_KILL, the block's seed; RED ARM: SALV_RULE off makes nothing
+        wk = new_system('fighter', 3)
+        apply_event(wk, EVT_SALVAGE, bytes([SALV_LOCAL | WORK_POD]))
+        if (wk.thing[0].tkind, wk.thing[0].tflags >> 5, wk.thing[0].tseed) != (TK_WORK, SALV_ANIM, wk.seed) \
+                or (wk.thing[1].tkind, wk.thing[1].tloot, wk.thing[1].tseed) != (TK_POD, LOOT_KILL, wk.seed):
+            bad.append('work: a TK_WORK thing and its pod (LOOT_KILL, the seed)')
+        lines = []
+        frame_things(wk, FrameState(), 0, (160, 100, 100, 100), lambda ln, ink: lines.append(ln), [])
+        if len(lines) != SALV_NP:
+            bad.append('work: FRAME draws its %d pieces (%d)' % (SALV_NP, len(lines)))
+        for _ in range(8 * SALV_ANIM + 8):
+            tick(wk, 0)
+        if wk.thing[0].tkind != TK_POD or wk.thing[1].tkind:
+            bad.append('work: the animation thing must be gone at its end, the pod kept')
         # THE PODS (RR_SIMVER 33, 19.10): ONE POD AN AREA - a second EVT_POD
         # of the group makes nothing, another group's a second pod; a kill's
         # pod only into an EMPTY thing; FRAME draws the pod as object 0
@@ -5143,7 +5220,7 @@ def frame_objects(st, area, fs):
                      "basis": [[X[0], w16(-X[1]), X[2]], [w16(-Y[0]), Y[1], w16(-Y[2])],
                                [Z[0], w16(-Z[1]), Z[2]]],
                      "range": r})
-        if LAYOUT == 22 and st.elivery:     # (RR_SIMVER 40, 11.6.3) its
+        if LAYOUT == 22 and st.elivery:     # (RR_SIMVER 42, 11.6.3) its
             objs[-1]["livery"] = st.elivery >> 2    # faction's paint, the
     else:                                   # killed hull's too
         # THE POD (RR_SIMVER 33, 19.10): with no enemy object and no hull
@@ -5790,6 +5867,9 @@ def frame_things(st, fs, fev, g, add, marks, fields=None):
     for th in st.thing:
         if not th.tkind:
             break
+        if th.tkind == TK_WORK and th.tflags & TF_ANIM:
+            fx_salv(st, th, g, add)     # (RR_SIMVER 40) a wreck's, a belt's
+            continue
         if th.tkind != TK_FIELD:
             continue
         c = [th.T[0] >> 8, th.T[1] >> 8, th.T[2] >> 8]
@@ -6214,7 +6294,8 @@ def emit(outdir):
               'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
               'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE',
               'SPAWN_PARLEY', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE',
-              'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV'):
+              'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV',
+              'TK_WORK', 'SALV_LOCAL', 'WORK_POD'):
         L.append('F%s equ %d' % (k, globals()[k]))
     L.append('FPOD_TRANGE equ %d' % rlen(0, 0, POD_BACK))   # (RR_SIMVER 33)
     for i, (x, y) in enumerate(SALV_SRC):   # (RR_SIMVER 39) a salvage's starts
@@ -6304,7 +6385,7 @@ def emit(outdir):
     L += area_emit()
     L.append('FS_NSHIP equ %d' % len(SHIP_NAMES))      # the ENEMY's presets
     L.append('FS_NENEMY equ %d' % ENEMY_N)              # ...SETUP's ENEMY row's
-    L.append('FSPAWN_LIV equ %d' % SPAWN_LIV)           # (RR_SIMVER 40, 19.9.4)
+    L.append('FSPAWN_LIV equ %d' % SPAWN_LIV)           # (RR_SIMVER 42, 19.9.4)
     L.append('FS_NPSHIP equ %d' % len(players))         # the PLAYER's (classes)
     L.append('FS_NPROF equ %d' % len(PROFILES))
     os.makedirs(outdir, exist_ok=True)

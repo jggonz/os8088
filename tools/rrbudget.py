@@ -382,8 +382,20 @@ def spine(path, k):
     return (image, bss), bad
 
 
-TOPIC_WATCH = 12 * 1024    # the manager's line (2026-12-07): past it the
-                           # topics-in-RAM choice is revisited (SHIPS-PLAN Q14)
+# THE TOPIC STORE'S CEILING (REGULUS-SPEC 21.7; the owner, 2026-12-08: "We're
+# going to have a lot of text. The 14kb is made up" - the 12KB WATCH that
+# stood here was invented, not derived). What really binds the store: it is
+# ONE segment the spine addresses by a word offset a topic (rr_tsoff), so at
+# most 64KB; RRI_TOK is a byte, a bit a topic, so at most 8 topics; each
+# topic is copied whole into MODELS' window (RRK_MAX) when it is open. The
+# launch claim's headroom binds after those (111KB at RR_ABI 96). The WATCH
+# is three quarters of the segment: the point to build the next step - the
+# store kept PACKED (the group's LZ4 bytes, unpacked into the window as it
+# is copied: no disk read in play, ~1.6x the words a byte) - before it is
+# needed, not when it is.
+TOPIC_SEG = 65536          # the store's hard ceiling: one segment, word offsets
+TOPIC_NMAX = 8             # ...and RRI_TOK's bits
+TOPIC_WATCH = TOPIC_SEG * 3 // 4
 
 
 def topics_kb(gen):
@@ -945,9 +957,18 @@ def main():
           "the ceiling %d (%d - read-ahead %d - margin %d): headroom %d KB"
           % (kb + skb + tkb + ckkb, kb, skb, tkb, ckkb, spkb, tot, CEILING_KB,
              FREE_KB, READAHEAD_KB, MARGIN_KB, CEILING_KB - tot))
-    if tbytes > TOPIC_WATCH:
-        watch.append("the topic store is %d bytes, past %d: revisit holding the "
-                     "topics in RAM (REGULUS-SHIPS-PLAN Q14)" % (tbytes, TOPIC_WATCH))
+    ntop = int(k.get("RRK_N", 0)) if "RRK_N" in k else len(re.findall(
+        r"^RRK_T\d+_OFF equ", open(os.path.join(gen, "rrtopic.inc")).read(), re.M)) \
+        if os.path.exists(os.path.join(gen, "rrtopic.inc")) else 0
+    print("rrbudget: the topic store %d bytes in %d topics, of its ceiling %d bytes and %d "
+          "topics (one segment; RRI_TOK) - %d bytes to it (REGULUS-SPEC 21.7)"
+          % (tbytes, ntop, TOPIC_SEG, TOPIC_NMAX, TOPIC_SEG - tbytes))
+    if tbytes > TOPIC_SEG or ntop > TOPIC_NMAX:
+        bad.append("the topic store: %d bytes in %d topics passes one segment or "
+                   "RRI_TOK's %d bits (REGULUS-SPEC 21.7)" % (tbytes, ntop, TOPIC_NMAX))
+    elif tbytes > TOPIC_WATCH:
+        watch.append("the topic store is %d bytes, past three quarters of its "
+                     "segment: build the packed store (REGULUS-SPEC 21.7)" % tbytes)
     if "RR_RAHW" in k and k["RR_RAHW"] != RAH_CHUNKS:
         bad.append("the spine commands %d read-ahead chunks at its door "
                    "(RR_RAHW) and the ceiling keeps room for %d (RAH_CHUNKS, "

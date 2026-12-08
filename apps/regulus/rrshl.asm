@@ -1286,7 +1286,7 @@ sh_setup:
     jmp short .redraw
 .k2:
     cmp byte [sh_row], 1            ; the ENEMY row: L its LIVERY (RR_SIMVER
-    jne .k2a                        ; 40, REGULUS-SPEC 11.6.3), 0 as authored
+    jne .k2a                        ; 42, REGULUS-SPEC 11.6.3), 0 as authored
     mov al, [sh_key]                ; to RRL_COUNT, RRSN_ENEMY's bits 5-7
     and al, 0DFh
     cmp al, 'L'
@@ -4102,7 +4102,7 @@ sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
 sh_s_enemy: db 'ENEMY '
 sh_s_area:  db 'AREA  '
 sh_names:   db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'CUTTER ', 'PICKET ', 'FRIGATE'
-            db 'WREN   ', 'PILGRIM', 'ATLAS  ', 'LANTERN', 'MAGPIE ' ; (RR_SIMVER 40,
+            db 'WREN   ', 'PILGRIM', 'ATLAS  ', 'LANTERN', 'MAGPIE ' ; (RR_SIMVER 42,
             db 'BIGBOX ', 'PROWLER', 'WARDEN ', 'JALOPY ', 'TALON  ' ; 19.9.3)
 %if ($ - sh_names) != FS_NENEMY * 7
  %error "sh_names: one 7-cell name per enemy row (rrsim ENEMY_N)"

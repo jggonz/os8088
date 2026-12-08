@@ -112,6 +112,8 @@ def equs(img):
     src = ""
     for gen in ("build/rrgen/rrstn.inc", "build/rrgen/rrarms.inc"):   # (STN's
         src += open(os88build.at(gen)).read() + "\n"     # generated constants)
+    for inc in ("rrtalk.inc", "rrstnpan.inc"):      # (ST_TLN, the panel's PX_*)
+        src += open(os.path.join(ROOT, "apps", "regulus", inc)).read() + "\n"
     for ln in (src + open(SRC).read()).split("\n"):
         m = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", ln)
         if m:
@@ -863,6 +865,9 @@ def outfit(s, c, form, rnd):
             want = [inv is not None and inv[0] <= i < inv[1] for i in range(W)]
             if [a == sel_a for a in ga] != want:
                 return check(False, "%s %s: row %d's cursor %r, rrship %r" % (tag, what, r, list(ga), inv))
+        ic = RS.outfit_panel(v, st, form, cur, fcur)[0]     # (19.18.13: the panel's icon)
+        good &= check(s.b("st_picon", 1)[0] == ic, "%s %s: the panel's icon %d, rrship %d"
+                      % (tag, what, s.b("st_picon", 1)[0], ic))
         d = RS.outfit_detail(v, st, form, cur, fcur)
         good &= check(s.detail() == d, "%s %s: the line %r, rrship %r" % (tag, what, s.detail(), d))
         f = RS.outfit_foot(v, st, cur, fcur)
@@ -974,6 +979,9 @@ def market(s, c, form, rnd):
                 return check(False, "%s %s: row %d's cursor" % (tag, what, r))
         good = check(s.detail() == RS.market_detail(v, st, form, cur), "%s %s: the line %r, rrship %r"
                      % (tag, what, s.detail(), RS.market_detail(v, st, form, cur)))
+        ic = RS.market_panel(v, st, form, cur)[0]           # (19.18.13: the panel's icon)
+        good &= check(s.b("st_picon", 1)[0] == ic, "%s %s: the panel's icon %d, rrship %d"
+                      % (tag, what, s.b("st_picon", 1)[0], ic))
         good &= check(s.foot().strip() == RS.MKT_FOOT, "%s %s: the foot %r" % (tag, what, s.foot()))
         new = RS.market_entry(v, st, cur)[2]
         pn = s.panel(11)[0].strip()
@@ -1259,11 +1267,22 @@ def main():
         lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs)])
     def lv3(s):                         # (wider: the bar bites only on a counted,
         r = random.Random(5)            # non-empty subspace tank, and 16 leaves
-        for c in (cs * 3)[:48]:         # can draw none - RR_SIMVER 40's STATE
+        for c in (cs * 3)[:48]:         # can draw none - RR_SIMVER 42's STATE
             outfit(s, c, "lo", r)       # byte moved the stream and they did)
             leave(s, "lo", r)
     red(img, lst, "the docked cockpit's subspace bar", r"mov ah, 255", "st_hud",
         lambda b: b[:-1] + bytes([254]), lv3)
+    # THE DETAIL PANEL (19.18.13): a weapon's rate, a good's price here and
+    # the market's window each made wrong, and the rows must say so
+    red(img, lst, "the panel's rate of fire", r"mov ax, 364", "st_wrate",
+        lambda b: b[:-2] + bytes([b[-2] + 40, b[-1]]),
+        lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs[:12])])
+    red(img, lst, "the panel's comparison", r"mov al, \[st_wrec \+ FSW_dmg\]", "st_plast",
+        lambda b: b[:-2] + bytes([(b[-2] + 1) & 0xFF, b[-1]]),
+        lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
+    red(img, lst, "the market's window", r"add al, \[st_mofs\]", "st_mline",
+        lambda b: b"\x90" * len(b),
+        lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs[:12])])
     done("t_regulus_stn")
 
 

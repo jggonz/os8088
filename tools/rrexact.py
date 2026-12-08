@@ -736,7 +736,7 @@ def props_scenes():
                                  "light": L, "GL": 0}))
     out.append(("PR persp beside", {"objects": [ring((-3000, 0, 500), (64, 0, 0))], "light": L, "GL": 0}))
     out.append(("PR persp gone", dict(R.ship_scene("raider", 900, P[2], 0), GL=0)))
-    # THE LIVERIES (REGULUS-SPEC 11.6.3, RR_ABI 96): a prop hull in a
+    # THE LIVERIES (REGULUS-SPEC 11.6.3, RR_ABI 99): a prop hull in a
     # faction's livery, held, in another livery (a reload), as authored; one
     # of R3D's own ships liveried through the guest slot, held, then plain
     # (its own blob: no load); the station refuses one; a livery past the

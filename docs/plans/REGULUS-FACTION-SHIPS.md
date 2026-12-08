@@ -1,12 +1,12 @@
 # Regulus Run faction ships: prototype hulls for the owner to pick from
 
-Status: **WIRED (2026-12-08, `RR_ABI` 96, `RR_SIMVER` 40)** - eleven of
+Status: **WIRED (2026-12-08, `RR_ABI` 99, `RR_SIMVER` 42)** - eleven of
 the hulls are props 38-48 in the PROPS part (SPEC 11.6.2), every hull is
 a row of the enemy table, each faction picks its hulls from a ladder by
 tier, and a shared hull spawns in its faction's livery (SPEC 11.6.3,
 19.9.3, 19.9.4). The sections below are the PROPOSAL as it was written
 before the wiring and are kept as the record; where a number differs the
-SPEC is the authority. Still open: the ladders of MERIDIAN, GORSE CO, THE
+SPEC is the authority. Still open: the ladders of THE MERIDIAN GUILD, GORSE CO, THE
 ORG and THE KLANG are unreachable until an encounter table names those
 factions, the civil rows have no traffic hook, and the scan text has no
 entries for the new military hulls. Original status: PROTOTYPES -
