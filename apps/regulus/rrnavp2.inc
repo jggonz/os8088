@@ -219,8 +219,6 @@ nv_hrest:
     mov byte [nv_pform], RRPF_CONSOLE
     mov ax, [nv_now]            ; (a fight's 8 s again, from here)
     mov [nv_pt0], ax
-    call nv_threat
-    mov [nv_pthr], al
     mov al, [nv_pser]
     mov [es:RRSP + RRSP_SERIAL], al
     mov byte [es:RRSP + RRSP_FORM], RRPF_CONSOLE
@@ -372,27 +370,10 @@ nv_copen:
     call nv_cdraw
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSI + RRSI_CONS], 1
-    call nv_threat              ; (the threats standing at the open are not
-    mov [nv_pthr], al           ; the NEXT one: nv_cupd)
     mov ax, [nv_now]
     mov [nv_pt0], ax
     mov al, [G(RRG_GEN)]
     mov [nv_pgen], al
-    ret
-
-; nv_threat - AL = the threat that still CLOSES a fight's compact scan: a
-; hit's flash, 4 (PFLASH counts frames down: a bit, not the count). A LOCK -
-; the enemy's or your own - and a MISSILE no longer close it (REGULUS-SPEC
-; 17.12.2; Q3, the owner 2026-12-08, design B3): the missile warning is the
-; message line's (VID, 13.3.5), and your own LOCK, under the scan, is S or
-; Esc away. ES = SCENE
-nv_threat:
-    mov es, [rr_ctx + RRC_SCENE]
-    xor al, al
-    cmp byte [es:RRSX + RRSX_PFLASH], 0
-    je .f
-    mov al, 4
-.f:
     ret
 
 ; nv_cclose - a CONSOLE form down: the blocks' pixels back (unless a mode
@@ -650,8 +631,8 @@ nv_ptitle:
 ; nv_cupd - every SYSTEM and JUMP frame: the console form's life. Down when
 ; its row is not SYSTEM's, at a mode set, and by its situation: a POI's when
 ; the overlay is no longer in effect or the crosshair has left it (COS_KEEP),
-; a fight's at a HIT (a lock or a missile no longer: nv_threat), after 8 s
-; or with the contact gone. Up, a POI's, when the overlay is in effect and the
+; a fight's after 8 s or with the contact gone - NO threat closes it, not a
+; lock, a missile or a hit (REGULUS-SPEC 17.12.2; the owner 2026-12-08). Up, a POI's, when the overlay is in effect and the
 ; crosshair is on the selection (COS_PICK) and it was not put away by hand
 nv_cupd:
     mov es, [rr_ctx + RRC_STATE]
@@ -696,12 +677,6 @@ nv_cupd:
     jl .cl
     ret
 .fight:
-    call nv_threat              ; THE NEXT HIT closes it - a bit that was
-    mov ah, al                  ; not standing at the last frame (a flash
-    xchg ah, [nv_pthr]          ; standing when S was pressed does not)
-    not ah
-    and al, ah
-    jnz .cl
     mov ax, [nv_now]
     sub ax, [nv_pt0]
     cmp ax, NVP_CTIME
@@ -981,7 +956,7 @@ nv_kscan:
 ; nv_skir - a SKIRMISH's frame (mode FLIGHT, RR_ABI 19): SHL's S, left in
 ; the link (RRSL_SSCAN), opens the enemy's class in the CONSOLE form - the
 ; text a SYSTEM fight's S shows (SCAN_FIGHT) - or puts it down; then the
-; form's life as in a system (nv_cupd: 8 s, a hit, the enemy gone)
+; form's life as in a system (nv_cupd: 8 s, the enemy gone)
 nv_skir:
     mov es, [rr_ctx + RRC_SCENE]
     xor al, al

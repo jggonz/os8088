@@ -101,6 +101,12 @@ These change what gets built next. The rest can wait for the play test.
     **Left open:** the ENEMY'S lock (the readout's `LKD!`) is covered by the
     scan too and is not on the message line - should it be (below the
     missile)? And should a hit still close the fight's scan?
+  - **The leftovers ANSWERED AND BUILT** (the owner, 2026-12-08): the
+    enemy's lock on the message line - *"No, they can close the scan to get
+    more data back."*; should a hit still close the fight's scan - *"No"*.
+    No threat closes it now; it closes after 8 s (kept - not a threat; the
+    owner may object), with the contact gone, at a mode set, by S or Esc
+    (SPEC 17.12.2).
 - **Q4 Fuel: is a stranded WREN too common?** With today's numbers a WREN
   with the starter 500 CR and NO income is STRANDED in **143 of 300**
   galaxies on the way to REGULUS (the bot; 31 inside its first three

@@ -396,8 +396,7 @@ nv_cgak     equ nv_lmask + 768       ; dw nv_cgat's colours (nv_ik, nv_pp)
 nv_mrect    equ nv_cgak + 2         ; 4 dw: the message slot's box
 nv_pdws     equ nv_mrect + 8        ; db the POI the crosshair dwells on
 nv_pdw0     equ nv_pdws + 1         ; dw ...since this tick
-nv_pthr     equ nv_pdw0 + 2         ; db the threats standing (nv_cupd)
-nv_xk       equ nv_pthr + 1         ; THE EXPANDER (18.9): db the kind asked
+nv_xk       equ nv_pdw0 + 2         ; THE EXPANDER (18.9): db the kind asked
 nv_xi       equ nv_xk + 1           ; db the POI
 nv_xp       equ nv_xi + 1           ; 16 bytes: its record
 nv_xname    equ nv_xp + 16          ; 9: its name, NUL-ended
