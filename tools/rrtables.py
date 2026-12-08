@@ -497,6 +497,16 @@ def ink(mat, shade):
     return mat * 8 + shade
 
 
+# THE GUNS' TRACER INK (REGULUS-SPEC 12.7.10.3, the owner 2026-12-08: "Cyan
+# plus streak on CGA"): beam, shade 1 - cyan on mode 0Dh and lit on Hercules
+# like shade 0, the beams' - whose CGA dot is pinned to the pure CYAN (1)
+# where the cyan role's dither would give a line white. No line, mark or
+# field used shade 1 before (the beams and NAV's marks are shade 0, the
+# galaxy's lanes 2), and a FACE fills through INK_CGA, not this table
+INK_TRACER = ink(MAT["beam"], 1)
+DOT_CGA[INK_TRACER] = 1
+
+
 # =====================================================================
 # Adapter geometry records (COMBAT-PLAN 3.1). Data, not code: D3 tunes them.
 # =====================================================================

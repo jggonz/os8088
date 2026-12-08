@@ -97,6 +97,8 @@ FL_INKX     equ 0 * 8 + 7           ; the crosshair: hull, shade 7 (white)
 ; CGA red's is colour 2 - the wings' magenta - so a shot takes an ink whose
 ; dot is WHITE on CGA and lit on Hercules, and keeps a hue of its own on VGA:
 FL_INKPB    equ 10 * 8 + 0          ; the player's bolts and beam: beam (cyan)
+FL_INKDOT   equ 10 * 8 + 1          ; the guns' tracers: beam, shade 1 (rrsim
+                                    ; INK_DOT: CYAN on CGA too, 12.7.10.3)
 FL_INKEB    equ 4 * 8 + 0           ; the enemy's: glow (orange)
 FL_GUNX     equ 24                  ; a drawn player bolt's mount: half-metres
 FL_GUNY     equ 16                  ; to a side, and below the eye
@@ -206,6 +208,8 @@ SCV SC_epj, 2                       ; ...1: it projects
 SCV SC_F, 6                         ; a missed enemy beam's far point
 SCV SC_cdx, 2                       ; ...the clip: the step to it
 SCV SC_cdy, 2
+SC_tdx      equ SC_cdx              ; the tracers' streak (fl_fdots, after the
+SC_tdy      equ SC_cdy              ; enemy beam's clip is done with these)
 SCV SC_bn, 2                        ; ...the nearest edge's fraction n / d
 SCV SC_bd, 2
 SCV SC_mk, 8                        ; a mark's head and tail
@@ -6944,8 +6948,9 @@ fl_gun:
 ; fl_fdots - rrsim frame_dots (RR_SIMVER 28): age the dots and the burst by
 ; the ticks since the last packet, take the GUN shots fired since then (the
 ; events say a beam fired, the mount's cool within those ticks of its
-; record's), draw them as 2-pixel lines. DI -> the next line (ES = SCENE);
-; keeps DI's walk
+; record's), draw them: a STREAK back along the travel an eighth of the path
+; long (12.7.10.3), or on a planar16 card (mode 0Dh) a 2-pixel line, in
+; FL_INKDOT. DI -> the next line (ES = SCENE); keeps DI's walk
 fl_fdots:
     push bp                         ; (BP: dt below)
     call .b0
@@ -7147,10 +7152,15 @@ fl_fdots:
 .pt:                                ; AL = k (1..4), DX = the origin's x (its
     push si                         ; y the view's last row) -> AX, BX = the
     cbw                             ; origin + ((target - it) x k) SAR 2, and
-    mov cx, ax                      ; CX = k
-    mov si, dx
+    mov cx, ax                      ; CX = k; SC_tdx, SC_tdy = the streak,
+    mov si, dx                      ; (target - origin) SAR 3
     mov ax, [SC_tx]
     sub ax, si
+    mov dx, ax
+    sar dx, 1
+    sar dx, 1
+    sar dx, 1
+    mov [SC_tdx], dx
     imul cx
     sar ax, 1
     sar ax, 1
@@ -7159,6 +7169,11 @@ fl_fdots:
     dec bx
     mov ax, [SC_ty]
     sub ax, bx
+    mov dx, ax
+    sar dx, 1
+    sar dx, 1
+    sar dx, 1
+    mov [SC_tdy], dx
     imul cx
     sar ax, 1
     sar ax, 1
@@ -7166,13 +7181,22 @@ fl_fdots:
     mov ax, si
     pop si
     ret
-.dot:                               ; a dot at AX, BX: a 2-pixel line
-    push cx
-    mov cx, ax
-    inc cx
-    mov [SC_tx], cx
-    mov [SC_ty], bx
-    mov cx, FL_INKPB
+.dot:                               ; a dot at AX, BX: the streak, a line
+    push cx                         ; from it less (SC_tdx, SC_tdy) to it -
+    mov [SC_tx], ax                 ; or with no streak (mode 0Dh, or a
+    mov [SC_ty], bx                 ; vector of 0, 0) a 2-pixel line
+    test byte [cs:G(RRG_FMT)], RRF_PLANAR16
+    jnz .d1
+    sub ax, [SC_tdx]
+    sub bx, [SC_tdy]
+    cmp ax, [SC_tx]
+    jne .d2
+    cmp bx, [SC_ty]
+    jne .d2
+.d1:
+    inc word [SC_tx]
+.d2:
+    mov cx, FL_INKDOT
     call fl_bline
     pop cx
     ret
