@@ -335,12 +335,29 @@ sh_band:
     jbe .c1
     mov ax, [sh_by1]
 .c1:
+    cmp byte [bx + SHC_G], SH_NO    ; (15.10) a grid row: its band its own -
+    jne .cv                         ; and the next row's, if it follows on,
+    lea dx, [bx + SHC_SIZE]         ; without a search
+    cmp dx, [sh_pend]
+    jae .gl
+    mov bx, dx
+    cmp byte [bx + SHC_G], SH_NO
+    jne .gl
+    cmp ax, [bx + SHC_Y]
+    jne .gl
+    mov [sh_by], ax
+    xchg ax, dx
+    mov al, [bx + SHC_S + 1]
+    call sh_rh
+    add ax, dx
+    jmp short .cover
+.gl:
+    jmp .l
+.cv:
     mov cx, ax
     sub cx, [sh_by]                 ; CX = its rows here
     push ax                         ; (the end)
-    mov al, [bx + SHC_G]            ; (15.9: a bar's band is its paper;
-    cmp al, SH_NO                   ; 15.10: a grid row's its own)
-    je .c2
+    mov al, [bx + SHC_G]            ; (15.9: a bar's band is its paper)
     call sh_fground
     mov al, [bx + SHC_S]            ; its cells: n x the scale across
     mul byte [bx + SHC_N]
