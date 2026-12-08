@@ -220,7 +220,7 @@ def main():
           "reached dry, NO JUMP FUEL - REGULUS-SPEC 17.8.1, 18.20.1)",
           "the fuel rules are replayed by none else")
     import rrgal
-    _, seen = rrgal.run_fuel(3, 1)
+    _, seen = rrgal.run_fuel(5, 1)
     check(seen.get('strand') and seen.get('nosub') and seen.get('dry') and seen.get('arrive')
           and seen.get('sfuel') == 0 and seen.get('nojump'),
           "the fuel run meets every rule: %r" % seen, "rrgal.run_fuel")
@@ -230,7 +230,7 @@ def main():
                 keep = rrgal.N.stranded
                 rrgal.N.stranded = lambda nv, b, h: False
             try:
-                _, s2 = rrgal.run_fuel(3, 1, red=red)
+                _, s2 = rrgal.run_fuel(5, 1, red=red)
             finally:
                 if red == 'strand':
                     rrgal.N.stranded = keep
