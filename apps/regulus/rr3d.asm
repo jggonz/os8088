@@ -268,51 +268,113 @@ r3_init:
     jb .m
     jmp short r3_ok
 
-; r3_gload - BL = a model id past R3D's own: a PROP (REGULUS-SPEC 11.6).
-; In the GUEST SLOT already (r3_gid): BL = RRMDL_OWN, the guest's index.
-; Else its blob is COPIED out of MODELS - the PROPS part the spine read there
-; at the door (RRP_OFF: its 'RRP', 1 mark, its directory by id) - into
-; r3_guest, and CONVERTED there exactly as INIT converts R3D's own (one
-; r3_convlevel a level, its hull words the guest's row of r3_hfp): once an
-; id, on the first frame that names it (an area's first, a scan's first).
+; r3_gload - BL = a model id past R3D's own: a PROP (REGULUS-SPEC 11.6) -
+; or R3D's own ship 0..2 drawn in a LIVERY (11.6.3); AL = the object's
+; livery bits (RRSOL_LIV: livery << RRSOL_LSH, 0 as authored).
+; In the GUEST SLOT already (r3_gid and r3_gliv): BL = RRMDL_OWN, the guest's
+; index. Else its blob is COPIED out of MODELS - the PROPS part the spine
+; read there at the door (RRP_OFF: its 'RRP', 1 mark, its directory by id) -
+; or out of R3D's own image (a built-in, already converted) into r3_guest,
+; and CONVERTED there exactly as INIT converts R3D's own (one r3_convlevel a
+; level, its hull words the guest's row of r3_hfp; a built-in's copy is
+; walked, not converted again), the livery's material pairs (the part's
+; trailer) applied to every face as it goes: once an id and livery, on the
+; first frame that names them (an area's first, a scan's first).
 ; Then the object draws by the paths every model takes. CF=1: no such prop
 ; (no part, an id past its directory, a blob over the slot or not a model)
 ; and nothing is drawn. The copy is DS and ES from the context block and
 ; this module's own DS - legal in either kind of bracket (6.3). SI, DI kept;
 ; AX, BX, CX, DX clobbered
 r3_gload:
+    cmp bl, RRMDL_OWN               ; (a built-in's slot id: 80h | its id -
+    jae .p                          ; never a prop's, never 0 none)
+    or bl, 80h
+.p:
     cmp bl, [r3_gid]
+    jne .ld
+    cmp al, [r3_gliv]
     je .held
+.ld:
     push si
     push di
     push es
+    mov [r3_gnew], bl
+    mov [r3_glnew], al
     mov es, [rr_ctx + RRC_MODELS]
     cmp word [es:RRP_OFF], 'RR'
     jne .no
     cmp word [es:RRP_OFF + 2], 'P' | 1 << 8
     jne .no
+    mov byte [r3_lmon], 0           ; THE LIVERY (11.6.3): AL's pairs into
+    shr al, 1                       ; r3_lmap, r3_convlevel's map - the
+    shr al, 1                       ; trailer's livery AL (1..), its record
+    jz .nl                          ; AL - 1; past the trailer: as authored
+    mov si, [es:RRP_OFF + RRP_SIZE]
+    dec si                          ; SI -> the count (the part's last byte)
+    mov ah, [es:RRP_OFF + si]
+    sub ah, al
+    jb .nl
+    inc ah                          ; records from ours to the count's
+    push ax
+    mov al, RRL_SIZE
+    mul ah
+    sub si, ax                      ; SI -> our record
+    pop ax
+    xor bx, bx
+.li:
+    mov [r3_lmap + bx], bl          ; the identity...
+    inc bx
+    cmp bl, 16
+    jb .li
+    mov cx, RRL_PAIRS
+.lp:
+    mov bl, [es:RRP_OFF + si]       ; ...and the pairs (0FFh: unused)
+    mov al, [es:RRP_OFF + si + 1]
+    cmp bl, 16
+    jae .ln
+    mov [r3_lmap + bx], al
+.ln:
+    inc si
+    inc si
+    loop .lp
+    inc byte [r3_lmon]
+.nl:
+    mov bl, [r3_gnew]
+    cmp bl, 80h
+    jb .pr
+    and bx, 7Fh                     ; A BUILT-IN (11.6.3): its converted blob,
+    shl bx, 1                       ; the gap to the next its length
+    mov si, [r3_mdl + bx]
+    mov cx, [r3_mdl + bx + 2]
+    sub cx, si
+    push ds
+    pop es                          ; (ES = DS = ours: the copy below swaps)
+    mov byte [r3_cvon], 0           ; (walked, its materials mapped)
+    jmp short .cp
+.pr:
     mov al, bl
     sub al, [es:RRP_OFF + RRP_ID0]
     jb .no
     cmp al, [es:RRP_OFF + RRP_COUNT]
     jae .no
-    mov [r3_gnew], bl
     mov bl, RRPD_SIZE
     mul bl
     xchg ax, bx                     ; BX = its directory row
     mov cx, [es:bx + RRP_OFF + RRP_DIR + RRPD_LEN]
-    cmp cx, RRP_GUEST
-    ja .no
     mov si, [es:bx + RRP_OFF + RRP_DIR + RRPD_OFF]
     add si, RRP_OFF
     jc .no
+    mov byte [r3_cvon], 1           ; (a fresh copy: converted)
+.cp:
+    cmp cx, RRP_GUEST
+    ja .no
     mov byte [r3_gid], 0            ; (the slot is overwritten: a load that
     push ds                         ; fails past here holds nothing - an id
                                     ; the directory refuses, as the empty
                                     ; object's 0FFh, leaves the slot alone)
     push ds
     push es
-    pop ds                          ; DS = MODELS
+    pop ds                          ; DS = MODELS (or ours)
     pop es                          ; ES = ours
     mov di, r3_guest
     mov dx, cx
@@ -336,7 +398,6 @@ r3_gload:
     cmp si, 6
     jb .lc
     mov di, r3_hfp + 8 * 3 * RRMDL_OWN
-    mov byte [r3_cvon], 1           ; (a fresh copy: converted)
     xor si, si
 .lv:
     mov [r3_li], si
@@ -350,7 +411,10 @@ r3_gload:
     jb .lv
     mov al, [r3_gnew]
     mov [r3_gid], al
+    mov al, [r3_glnew]
+    mov [r3_gliv], al
     inc word [r3_gloads]            ; (counted: a host reads how often)
+    mov byte [r3_lmon], 0
     pop di
     pop si
 .held:
@@ -360,6 +424,7 @@ r3_gload:
 .no:
     pop es
 .no1:
+    mov byte [r3_lmon], 0
     pop di
     pop si
     stc
@@ -440,6 +505,15 @@ r3_convlevel:
     inc ax
     loop .h
     pop bx
+    cmp byte [r3_lmon], 0           ; a LIVERY (r3_gload, 11.6.3): the
+    je .nl                          ; face's material through r3_lmap
+    push bx
+    mov bl, [si]
+    and bx, 0Fh
+    mov al, [r3_lmap + bx]
+    mov [si], al
+    pop bx
+.nl:
     cmp byte [r3_cvon], 0
     jne .cv
     mov cl, [si + 1]                ; (converted: past it)
@@ -476,7 +550,7 @@ r3_convlevel:
     inc si
     loop .i
     inc dh
-    jmp short .f
+    jmp .f
 .x:
     add di, 8
     ret
@@ -1101,12 +1175,26 @@ r3_xform:
     mov si, ax
     mov [r3_po], si
     mov bl, [si + RRSO_MODEL]
+    mov al, [si + RRSO_LEVEL]
+    and al, RRSOL_LIV               ; its LIVERY (RR_ABI 99, 11.6.3)
     cmp bl, RRMDL_OWN
-    jb .mok
+    jb .own
     call r3_gload                   ; a PROP: the guest slot (11.6)
     jc .cull
+    jmp short .mok
+.own:
+    or al, al                       ; one of R3D's own ships in a livery:
+    jz .mok                         ; through the guest slot - or, with no
+    cmp bl, RRMDL_STATION           ; part to map it by, as authored
+    jae .mok
+    push bx
+    call r3_gload
+    pop ax
+    jnc .mok
+    xchg ax, bx
 .mok:
     mov al, [si + RRSO_LEVEL]
+    and al, ~RRSOL_LIV & 0FFh
     mov ah, 0
     cmp al, 3
     jb .lvk
@@ -7474,6 +7562,9 @@ r3_ppat:                            ; every R3PLOT's two immediates (the
 %include "rrinks.inc"
 %include "rrgeom.inc"
 %include "rrmodels.inc"             ; GENERATED: tools/rrmodel.py build --emit
+%if rrmdl_gunship - rrmdl_fighter > RRP_GUEST || rrmdl_raider - rrmdl_gunship > RRP_GUEST || rrmdl_station - rrmdl_raider > RRP_GUEST || rrmdl_gunship < rrmdl_fighter || rrmdl_raider < rrmdl_gunship || rrmdl_station < rrmdl_raider
+ %error "r3_gload: a built-in ship's blob is the gap to the next (rrmodels.inc's order) and fits the guest slot"
+%endif
 
 ; THE SITES R3D PATCHES IN ITS OWN IMAGE, as assembled (r3_exit): GENERATED
 ; by tools/rrsites.py out of the first pass's listing and image, R3_SITES
@@ -7681,6 +7772,10 @@ R3VAR r3_ilc, 1                     ; this frame's backdrop box is interlaced
 R3VAR r3_hfp, 8 * 3 * (RRMDL_OWN + 1)   ; ...and the guest's (11.6)
 R3VAR r3_gid, 1                     ; the PROP in the guest slot, 0 none
 R3VAR r3_gnew, 1                    ; (the one being loaded)
+R3VAR r3_gliv, 1                    ; ...its LIVERY bits (11.6.3, RRSOL_LIV)
+R3VAR r3_glnew, 1                   ; (the one being loaded)
+R3VAR r3_lmon, 1                    ; r3_convlevel maps materials (a livery)
+R3VAR r3_lmap, 16                   ; ...by this map, material -> material
 R3VAR r3_gloads, 2                  ; guest loads since this load (a count)
 R3VAR r3_guest, RRP_GUEST           ; THE GUEST SLOT: a prop's converted blob
 R3VAR r3_fink, 24                   ; each face's ink this object (0FFh: hidden)

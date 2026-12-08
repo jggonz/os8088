@@ -1004,7 +1004,7 @@ rg_attempt:
     pop bx
     inc bx
     jmp short .g1
-    ; 10b. THE FORMS (GENVER 3, 17.1.1, 18.4.1; rrgal.attempt 7b): in record order,
+    ; 10b. THE FORMS (GENVER 5, 17.1.1, 18.4.1; rrgal.attempt 7b): in record order,
     ; the star and every planet - chance(xstar / xplanet), then which of
     ; three (the forms' kinds RRBD_ in a row: a planet's third apart); a
     ; belt chance(xbelt), a ROCK FIELD; a wreck chance(xwreck), a DERELICT

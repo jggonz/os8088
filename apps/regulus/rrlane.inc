@@ -291,10 +291,7 @@ nv_larrive:
     mov [FS_lkind], al
     mov bl, al
     mov al, [si + 8]
-    cmp al, NV_MDLMAX
-    jbe .md
-    mov al, FMDL_STATION
-.md:
+    call nv_lmdl
     mov [FS_lmodel], al
     sub al, NV_MBUMP0
     jb .kb

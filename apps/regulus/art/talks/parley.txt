@@ -1,0 +1,191 @@
+# Regulus Run - THE FACTIONS' PARLEYS (REGULUS-SPEC 21.3; the owner
+# approved the words 2026-12-08: "The factions sound great; good style!").
+# Topic PARLEY (rrtalk's `topic` key: its own node numbers, its own part of
+# the topic store). Per faction (tools/rrfac.py's ids and talk names):
+#
+#  STN<f>  THE STATION'S HAIL (20.7): the first docking at a station of the
+#          faction this run. Three openers, HAIL1..HAIL3 - SCR's nv_tkstn
+#          opens HAIL<1 + (the POI's hash >> 8) mod 3>, the scan templates'
+#          hash (rrgal.mix(sysseed, poi + 1)); `start` names the other two
+#          entries so --check walks from each. REHAIL (the fourth node) is
+#          C on the hail of a station already greeted this run. OFFER,
+#          CLEARED, BYE shared.
+#          The REFUSED node waits for `ifrep` (drafts/refused.txt).
+#  PAR<f>  THE PARLEY (20.8): an interceptor of the faction that holds and
+#          hails - {NAME} its PILOT's, {0} the DEMAND by tier. Which rows
+#          parley is rrnav.PARLEY's (today SCALLYWAGS' alone); the talk is
+#          the pilot's faction's (rrfac.PILOT_FAC), so a Klang never asks
+#          for credits.
+#
+# Comedy lives here, in the words. Limits (rrtalk --check): a page 16 rows
+# narrow / 26 Hercules, a label 23 cells, the glyphs ASCII 32-95.
+
+topic PARLEY
+
+talk PARORG
+
+node OFFER
+who pilot
+text {NAME} OF THE ORG. CONGRATULATIONS! YOU ARE PRE-SELECTED FOR PLATINUM MEMBERSHIP.
+para
+text ONE EASY PAYMENT OF {0} CREDITS. RESISTANCE VOIDS THE WARRANTY.
+choice JOIN FOR {0} CR : ifcr $0; takecr $0 -> JOINED
+choice UNSUBSCRIBE -> REFUSED
+
+node JOINED
+who pilot
+text WELCOME, VALUED MEMBER! YOUR CARD WILL ARRIVE IN SIX TO EIGHT LIGHT YEARS.
+choice CLOSE CHANNEL : leave -> END
+
+node REFUSED
+who pilot
+text YOUR CALL IS IMPORTANT TO US. PLEASE HOLD... FOR WEAPONS.
+choice WEAPONS FREE : fight -> END
+
+talk PARFED
+
+node FINE
+who pilot
+text THIS IS {NAME}, FEEDERATION LANE PATROL. YOU ARE IN VIOLATION OF REGULATION 47-B: EXISTING WITHOUT A PERMIT.
+para
+text THE FINE IS {0} CREDITS.
+choice PAY {0} CR : ifcr $0; takecr $0 -> PAID
+choice IMPOUND MY CARGO : ifcargo -> IMPOUND
+choice CONTEST IT -> APPEAL
+
+node PAID
+who pilot
+text PAYMENT LOGGED. HAVE A REGULATED DAY.
+choice CLOSE CHANNEL : leave -> END
+
+node IMPOUND
+who pilot
+text OPEN YOUR HOLD FOR IMPOUNDING. YOU MAY APPLY FOR ITS RETURN ON FORM 6. FORM 6 IS ALSO IMPOUNDED.
+choice OPEN THE HOLD : ifcargo; takecargo -> TAKEN
+choice CONTEST IT -> APPEAL
+
+node TAKEN
+who pilot
+text CARGO IMPOUNDED. YOU ARE FREE TO GO. FREE IS A FIGURE OF SPEECH.
+choice CLOSE CHANNEL : leave -> END
+
+node APPEAL
+who pilot
+text APPEAL RECEIVED. APPEAL DENIED. ENFORCEMENT WILL NOW BEGIN.
+choice WEAPONS FREE : fight -> END
+
+talk PARSCW
+
+node DEMAND
+who pilot
+text {NAME}, SCALLYWAGS LOCAL 9. THIS LANE'S UNION TERRITORY, AND PASSAGE IS {0} CREDITS.
+para
+text PAY UP OR WE TAKE IT OFF YOUR WRECK. UNION RATES.
+choice PAY {0} CR : ifcr $0; takecr $0 -> PAID
+choice HAND OVER CARGO : ifcargo -> CARGO
+choice NO DEAL -> REFUSED
+
+node PAID
+who pilot
+text PLEASURE. THE LANE'S YOURS. DON'T LET US SEE YOU TWICE.
+choice CLOSE CHANNEL : leave -> END
+
+node CARGO
+who pilot
+text OPEN YOUR HOLD AND KEEP YOUR HANDS OFF THE TRIGGER. WE TAKE THE LOT.
+choice OPEN THE HOLD : ifcargo; takecargo -> TAKEN
+choice NO DEAL -> REFUSED
+
+node TAKEN
+who pilot
+text LOVELY DOING BUSINESS. FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+node REFUSED
+who pilot
+text YOUR FUNERAL. STRIKE'S OVER, LADS!
+choice WEAPONS FREE : fight -> END
+
+talk PARGOR
+
+node INSPECT
+who pilot
+text {NAME}, GORSE CO SECURITY. RANDOM SAFETY INSPECTION. HOLD STILL AND DO NOT LICK ANYTHING.
+para
+text THE INSPECTION FEE IS {0} CREDITS.
+choice PAY {0} CR : ifcr $0; takecr $0 -> PASSED
+choice SHOW THE HOLD : ifcargo -> HOLD
+choice REFUSE -> HAZARD
+
+node PASSED
+who pilot
+text INSPECTION PASSED. YOUR STICKER IS IN THE POST.
+choice CLOSE CHANNEL : leave -> END
+
+node HOLD
+who pilot
+text THIS CARGO IS A HAZARD. WE WILL CONFISCATE IT FOR YOUR SAFETY.
+choice HAND IT OVER : ifcargo; takecargo -> TAKEN
+choice REFUSE -> HAZARD
+
+node TAKEN
+who pilot
+text CONFISCATED. SAFETY IS OUR NUMBER ONE PRODUCT.
+choice CLOSE CHANNEL : leave -> END
+
+node HAZARD
+who pilot
+text NONCOMPLIANCE NOTED. YOU ARE NOW THE INCIDENT.
+choice WEAPONS FREE : fight -> END
+
+talk PARMER
+
+node ROUTE
+who pilot
+text THE CARGO MUST FLOW, AND YOU ARE IN ITS WAY. I AM {NAME}, GUILD ESCORT.
+para
+text A ROUTING FEE OF {0} CREDITS WILL UNBLOCK YOUR DESTINY.
+choice PAY {0} CR : ifcr $0; takecr $0 -> PAID
+choice I WILL NOT MOVE -> REFUSED
+
+node PAID
+who pilot
+text THE FLOW IS RESTORED. YOUR RECEIPT WAS FORESEEN.
+choice CLOSE CHANNEL : leave -> END
+
+node REFUSED
+who pilot
+text THEN YOU WILL BE REROUTED. FORCIBLY.
+choice WEAPONS FREE : fight -> END
+
+talk PARKLA
+
+node CHALLENGE
+who pilot
+text I AM {NAME} OF THE KLANG! YOUR SHIP OFFENDS MY EYES. WE DUEL!
+para
+text UNLESS... YOU HAVE SNACKS.
+choice ACCEPT THE DUEL -> DUEL
+choice OFFER A FEAST : ifcargo -> FEAST
+choice OFFER CREDITS -> INSULT
+
+node FEAST
+who pilot
+text A FEAST! YOU HAVE HONOUR AFTER ALL. OPEN YOUR HOLD; WE EAT EVERYTHING. EVEN THE CRATES.
+choice OPEN THE HOLD : ifcargo; takecargo -> FED
+choice ACCEPT THE DUEL -> DUEL
+
+node FED
+who pilot
+text WE WILL SING OF YOUR PANTRY! GO IN GLORY, FULL OF NOTHING.
+choice CLOSE CHANNEL : leave -> END
+
+node INSULT
+who pilot
+text COIN?! YOU OFFER A WARRIOR COIN?! NOW IT IS PERSONAL.
+choice WEAPONS FREE : fight -> END
+
+node DUEL
+who pilot
+text HAH! TODAY IS A GOOD DAY TO DIE! YOURS, SPECIFICALLY.
+choice WEAPONS FREE : fight -> END

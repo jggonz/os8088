@@ -538,7 +538,7 @@ def use(tag, machine, seed=0x1234):
               "%s: slots occupied after the bracket: %s" % (tag, d["slots"]))
 
 
-# THE FORMS (REGULUS-SPEC 17.1.1, GENVER 3; the row `regulus-forms`): SYS
+# THE FORMS (REGULUS-SPEC 17.1.1, GENVER 5; the row `regulus-forms`): SYS
 # 10A0h, tier 1 - its star a PULSAR, planets SHATTERED, MOON SYSTEM and
 # SHATTERED (rrgal; asserted below, so a moved table says so here)
 FORMSEED = 0x10A0
@@ -599,7 +599,7 @@ def forms_one(tag, machine, seed=FORMSEED):
             now = NK.nav_now(m, p).sel
             if check(now == i, "%s: S scanned %d, not the form %d" % (tag, now, i)):
                 if panel_is(m, p, tag, sy, i, False, "the FORM's scan"):
-                    want = G.KIND_WORDS[sy["pois"][i]["form"] - N.BT.KIND_FIRST + 2]
+                    want = G.KIND_WORDS[G.kind_word(sy["pois"][i])]
                     check(any(v == want for _, v in panel(m, p)[2]),
                           "%s: %s's panel has no KIND %s" % (tag, sy["pois"][i]["name"], want))
             RF.shot(m, tag, "f1-scan-%d" % i)
@@ -639,7 +639,7 @@ def forms_one(tag, machine, seed=FORMSEED):
             box["b"] = b
             return b[K["RRSB_KIND"]] == form
         try:
-            M.until(m, drawn, "the destination's disc a %s" % G.KIND_WORDS[form - 2], guest=120.0)
+            M.until(m, drawn, "the destination's disc a %s" % G.KIND_WORDS[(form & 15) + G.KIND_FORM0], guest=120.0)
         except M.MartyError:
             pass
         b = box.get("b", b"\0" * 8)
@@ -648,7 +648,7 @@ def forms_one(tag, machine, seed=FORMSEED):
                  "%s: the jump to %s drew RRSC_BD %s (want kind %d, variant 0, a night)"
                  % (tag, sy["pois"][dest]["name"], b.hex(), form)):
             print("regulusgen: %s: the jump to %s drew its form %d (%s), night %d,%d"
-                  % (tag, sy["pois"][dest]["name"], form, G.KIND_WORDS[form - 2],
+                  % (tag, sy["pois"][dest]["name"], form, G.KIND_WORDS[(form & 15) + G.KIND_FORM0],
                      struct.unpack("b", b[K["RRSB_NIGHTX"]:K["RRSB_NIGHTX"] + 1])[0],
                      struct.unpack("b", b[K["RRSB_NIGHTY"]:K["RRSB_NIGHTY"] + 1])[0]), flush=True)
         p.wait_ticks(6)

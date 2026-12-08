@@ -1,0 +1,64 @@
+# dwarship.rrm - a derelict warship (docs/plans/REGULUS-PROPS.md, REGULUS-SPEC 17.1.2).
+# prop: rock DERELICT none | derelict warship: a long gutted hull, its prow broken off beside it
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a warship that lost: a long dark hull with a red stripe on its
+# back, cut square where the prow should be, the dead engine face steel
+# (no glow), and the broken prow drifting below and ahead, turned. Bigger
+# than the wreck and one piece more legible: the hull's outline is a
+# warship's, the corvette's length.
+model dwarship
+
+level near
+hull body
+vm ru 5 4 -14
+vm rd 5 -4 -14
+vm fu 4 3 4
+vm fd 4 -4 4
+auto dark
+paint red ru.r ru.l fu.r fu.l
+paint steel ru.r ru.l rd.r rd.l
+paint hull fu.r fu.l fd.r fd.l
+
+hull prow
+v p1 -3 -9 7
+v p2 4 -7 8
+v p3 1 -11 9
+v p4 0 -6 15
+auto dark
+paint red p1 p2 p4
+paint steel p1 p3 p2
+
+hull tower
+v t1 -1 4 -8
+v t2 2 4 -8
+v t3 2 4 -3
+v t4 -1 4 -3
+v t5 0 8 -6
+auto steel
+paint dark t1 t5 t2
+
+level mid
+hull body
+vm ru 5 4 -14
+vm rd 5 -4 -14
+vm fu 4 3 4
+vm fd 4 -4 4
+auto dark
+paint red ru.r ru.l fu.r fu.l
+paint steel ru.r ru.l rd.r rd.l
+
+hull prow
+v p1 -3 -9 7
+v p2 4 -7 8
+v p3 1 -11 9
+v p4 0 -6 15
+auto dark
+paint red p1 p2 p4
+
+level far
+hull body
+vm ru 5 3 -14
+vm rd 5 -4 -14
+v fn 0 0 4
+auto dark
+paint red ru.r ru.l fn

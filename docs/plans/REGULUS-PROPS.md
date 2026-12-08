@@ -74,6 +74,10 @@ station at the dock. A ship is judged against the built-in ships at 1 km.
 | 27 | lancer | ship | - | guard | second fighter: flat delta, a hump, canted red fins | 3/11/12 | 3/9/11 | 1/6/5 | 22 | 390 | 476 | 77/100 | 98/132 | 77/100 |
 | 28 | corvette | ship | - | guard | long hull, hammerhead prow, two nacelles | 4/18/20 | 2/10/12 | 1/5/6 | 18 | 320 | 604 | 95/134 | 119/173 | 95/134 |
 | 29 | pod | small | - | civil | cargo pod: a small box with a hazard band | 3/14/16 | 2/10/12 | 1/6/8 | 8 | 140 | 559 | 73/82 | 89/102 | 73/82 |
+| 49 | comet | rock | COMET | none | a comet's nucleus: pale lumpy ice, dark crust (REGULUS-SPEC 17.1.2) | 1/18/11 | 1/12/8 | 1/6/5 | 12 | 210 | 528 | 124/147 | 167/201 | 124/147 |
+| 50 | dwarship | rock | WRECK (DERELICT 0) | none | derelict warship: a long gutted hull, its prow broken off beside it | 3/15/17 | 2/10/12 | 1/5/5 | 17 | 300 | 537 | 94/127 | 122/172 | 94/127 |
+| 51 | dfreight | rock | WRECK (DERELICT 1) | none | derelict freighter: the container block cold and canted, a loose container, the cab apart (the cab is near-level only: the PROPS part's room) | 3/17/17 | 1/8/8 | 1/5/5 | 17 | 300 | 512 | 113/140 | 148/188 | 113/140 |
+| 52 | dsection | rock | WRECK (DERELICT 2) | none | derelict station section: a torn six-sided drum on a truss stub | 2/14/20 | 1/8/12 | 1/5/6 | 16 | 280 | 513 | 94/114 | 122/162 | 94/114 |
 
 All fourteen props come to **8,042 bytes**; the PROPS part, with its
 header and directory, 8,162 (5,535 packed), read into MODELS' last 12KB.
@@ -281,6 +285,18 @@ Who draws which prop (REGULUS-SPEC 18.7, `rrgal.KIND_MODEL`,
 | 27 | lancer | - | - | **nothing** (the enemies are R3D's three built-in ships) |
 | 28 | corvette | - | - | **nothing** |
 | 29 | pod | - | - | **nothing**: the cargo pod of REGULUS-SPEC 12.10.4 is specified, not built |
+| 49 | comet | - | every COMET (GENVER 5, REGULUS-SPEC 17.1.2) | - |
+| 50 | dwarship | - | a WRECK drawn a DERELICT of variant 0 (`rrgal.DERELICT_MODEL`) | - |
+| 51 | dfreight | - | a DERELICT of variant 1 | - |
+| 52 | dsection | - | a DERELICT of variant 2 | - |
+
+Ids 49-52 (`RR_ABI` 100, 2026-12-08) are PROPS again after the ship
+hulls (`rrmodel.SHIP_END` 49): the local models of 17.1.2's sky things,
+seen as a backdrop from afar and as one of these up close. Each is judged
+against the built-in station at 150 m (CGA 134/161, Hercules 189/230, VGA
+143/173 thousand cycles, mean/worst) and is under it on all three; NAV
+draws a model of 16-29 or 49-52 and the station for any other id
+(`nv_lmdl`, `rrnav.local_model`).
 
 R3D's own station (3) stays HIGHDOCK's and a generated HIGHDOCK's. Over
 4,000 generated systems the stations come out hub 1,708, spindle 1,714,
@@ -307,3 +323,27 @@ catalogue's rule and proved by the same compiler. Judged there as flyable
 classes, the `corvette` and `freighter` props were replaced (the corvette
 reads as a warship, the freighter is smaller on the lattice than the
 Mastiff); both stay props.
+
+## 10. The faction hulls (2026-12-08, REGULUS-SPEC 11.6.2)
+
+Section 9's sentence that `rrmodel.py props` does not pack the ships has
+been out of date since `RR_ABI` 58 (they are props 30-37). Eleven more
+followed from `models/proto/` on 2026-12-08, as props 38-48:
+
+| id | prop | class | bytes | flown as |
+|---|---|---|---|---|
+| 38 | bigbox | ship | 567 | THE ORG heavy (enemy row, REGULUS-SPEC 19.9.3) |
+| 39 | prowler | ship | 626 | THE FEEDERATION patrol |
+| 40 | warden | ship | 675 | THE FEEDERATION heavy |
+| 41 | jalopy | ship | 663 | SCALLYWAGS LOCAL 9 heavy |
+| 42 | talon | ship | 665 | THE KLANG fighter |
+| 43 | dropvan | ship (civil) | 607 | THE ORG traffic: reserved, not spawned |
+| 44 | mattock | ship (civil) | 568 | GORSE CO traffic: reserved |
+| 45 | skip | ship (civil) | 577 | GORSE CO traffic: reserved |
+| 46 | jerrycan | ship (civil) | 513 | GORSE CO traffic: reserved |
+| 47 | liner | ship (civil) | 602 | THE MERIDIAN GUILD traffic: reserved |
+| 48 | bulker | ship (civil) | 607 | THE MERIDIAN GUILD traffic: reserved |
+
+The PROPS part is now 19,869 bytes in `RRP_KB` 23 (2,147 spare for the
+next wave's props), and it ends with the livery table of REGULUS-SPEC
+11.6.3: one model, a faction's trim. `wasp` stays in `models/proto/`.

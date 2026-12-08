@@ -1,0 +1,9 @@
+# Regulus Run - the PARLEY topic (REGULUS-SPEC 19.11, 20, 21): THE FACTIONS'
+# CONVERSATIONS. Every entry is a NODE compiled by tools/rrtalk.py out of
+# the `topic PARLEY` talks under apps/regulus/art/talks/ (talks/parley.txt:
+# a parley a faction) - this file only names the topic
+# and its two widths, the talk page's text column (rrtalk.WIDTHS), as
+# story.txt does for STORY.
+
+topic PARLEY
+width 25 42

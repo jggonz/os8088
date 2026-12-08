@@ -104,6 +104,7 @@ sh_init:
     mov byte [sh_mode], 0FFh
     mov byte [sh_gen], 0
     mov word [sh_pl], 1 << 8 | 2    ; a CORSAIR against a gunship...
+    mov byte [sh_liv], 0            ; ...as authored (11.6.3)...
     mov byte [sh_ar], FA_DEFAULT    ; ...in the default area
     mov word [sh_gseed], 1234h      ; SYS's seed (18.10: kept, not saved)
     mov word [sh_rseed], 2A17h      ; NEW RUN's galaxy seed (18.17: the same)
@@ -1284,6 +1285,21 @@ sh_setup:
     mov [sh_row], al
     jmp short .redraw
 .k2:
+    cmp byte [sh_row], 1            ; the ENEMY row: L its LIVERY (RR_SIMVER
+    jne .k2a                        ; 42, REGULUS-SPEC 11.6.3), 0 as authored
+    mov al, [sh_key]                ; to RRL_COUNT, RRSN_ENEMY's bits 5-7
+    and al, 0DFh
+    cmp al, 'L'
+    jne .k2b
+    mov al, [sh_liv]
+    inc ax
+    cmp al, RRL_COUNT + 1
+    jb .lv
+    xor al, al
+.lv:
+    mov [sh_liv], al
+    jmp short .redraw
+.k2a:
     cmp byte [sh_row], 2            ; the AREA row on SYS: a typed hex digit
     jne .k2b                        ; or R (18.10)
     cmp byte [sh_ar], FA_NPUBLIC + 1
@@ -1328,7 +1344,14 @@ sh_setup:
 .sc:
     call sh_sel                     ; SI -> the selected ship's preset
     mov al, [si + FSS_model]
-    jmp sh_scene
+    mov ah, 0
+    cmp byte [sh_row], 1            ; (the enemy's: in its livery)
+    jb .sl
+    mov ah, [sh_liv]
+    shl ah, 1
+    shl ah, 1
+.sl:
+    jmp sh_scenel
 .fly:                               ; THE FIGHT: the scenario, a fresh seed
     call sh_scen0                   ; off the tick counter, and FLT's next
     mov al, [sh_ar]                 ; tick sets it up (RRSNF_NEW)
@@ -1356,6 +1379,10 @@ sh_setup:
 sh_scen0:
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [sh_pl]
+    mov dl, [sh_liv]                ; (RRSN_ENEMY's bits 5-7: the livery)
+    mov cl, 5
+    shl dl, cl
+    or ah, dl
     mov [es:RRST_SCEN + RRSN_PLAYER], ax
     mov ax, [sh_now]
     or ax, ax
@@ -1464,6 +1491,13 @@ sh_f_ship:
     mov cx, 7                       ; a value's field is 8 cells (18.10)
     rep movsb
     mov al, ' '
+    cmp bl, 1                       ; (the ENEMY's eighth: its livery's
+    jne .sp                         ; digit, 11.6.3)
+    or al, [sh_liv]
+    cmp al, ' '
+    je .sp
+    add al, '0' - ' '
+.sp:
     stosb
 .n8:
     pop di
@@ -3604,12 +3638,14 @@ sh_crcc:
 ; sh_scene - AL = the model. Yaw by the tick counter, then a fixed tilt that
 ; shows its back: X = (c, s st, -s ct), Y = (0, ct, st), Z = (s, -c st, c ct)
 sh_scene:
+    mov ah, 0                       ; (sh_scenel: AH = its RRSO_LEVEL - a
+sh_scenel:                          ; livery's RRSOL_LIV bits, 11.6.3)
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSC_FLAGS], RRSF_EXT
     mov byte [es:RRSC_NOBJ], 1
     inc word [es:RRSC_SEQ]
     mov [es:RRSC_OBJ + RRSO_MODEL], al
-    mov byte [es:RRSC_OBJ + RRSO_LEVEL], 0
+    mov [es:RRSC_OBJ + RRSO_LEVEL], ah
     xor ax, ax
     mov [es:RRSC_OBJ + RRSO_CENTRE], ax
     mov [es:RRSC_OBJ + RRSO_CENTRE + 2], ax
@@ -4066,6 +4102,8 @@ sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
 sh_s_enemy: db 'ENEMY '
 sh_s_area:  db 'AREA  '
 sh_names:   db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'CUTTER ', 'PICKET ', 'FRIGATE'
+            db 'WREN   ', 'PILGRIM', 'ATLAS  ', 'LANTERN', 'MAGPIE ' ; (RR_SIMVER 42,
+            db 'BIGBOX ', 'PROWLER', 'WARDEN ', 'JALOPY ', 'TALON  ' ; 19.9.3)
 %if ($ - sh_names) != FS_NENEMY * 7
  %error "sh_names: one 7-cell name per enemy row (rrsim ENEMY_N)"
 %endif
@@ -4191,6 +4229,7 @@ SV sh_en, 1                         ; ...and the enemy's (sh_pl + 1)
 SV sh_ar, 1                         ; ...and the area (sh_pl + 2)
 SV sh_gseed, 2                      ; SYS's seed (18.10)
 SV sh_rseed, 2                      ; NEW RUN's galaxy seed (18.17)
+SV sh_liv, 1                        ; SETUP's enemy's LIVERY (11.6.3), 0..RRL_COUNT
 SV sh_row, 1
 SV sh_bi, 1
 SV sh_ps, 2
@@ -4276,7 +4315,6 @@ SV sh_nrs, SHN_TMAX + 1             ; its sub (sh_nrt + SHN_TMAX + 1)
 SV sh_nrl, SHN_LMAX * RRK_NRL       ; and its lines (sh_nrprep clears all three)
 ; THE PAGES (rrshlpg.inc, 15.8)
 SV sh_page, 2                       ; the page on the card...
-SV sh_pk, 1                         ; ...sh_pplace's row's kind
 SV sh_psel, 2                       ; ...its selection's byte
 SV sh_pend, 2                       ; ...its last row's cache + 1
 SV sh_by, 2                         ; sh_band's scanline...
@@ -4327,6 +4365,13 @@ SV sh_rn, 2                         ; ...its glyphs...
 SV sh_rmb, 2                        ; ...its mask bytes a scanline...
 SV sh_rr, 2                         ; ...the glyph row
 SV sh_rdim, 1                       ; ...its attribute
+SV sh_mat, 2                        ; (15.10) sh_mrun: its attributes (sh_wsr)...
+SV sh_mwn, 2                        ; (15.10) sh_mrun: a scanline's card bytes
+SV sh_mml, 2                        ; (15.10) a FRESH grid row's margins, cells...
+SV sh_mmr, 2
+SV sh_wml, 2                        ; ...and card bytes, the run's that takes them
+SV sh_wmr, 2
+SV sh_mlch, 1                       ; (15.10) sh_mrun: the last cell's character
 SV sh_mlat, 1                       ; A RUN OF SEVERAL COLOURS (15.9.7): the
 SV sh_mcur, 8                       ; last attribute and its colours...
 SV sh_mnr, 1                        ; ...the glyph rows it shows...

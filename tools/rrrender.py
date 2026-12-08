@@ -381,8 +381,35 @@ def mesh_turn(B, tx, ty, rx16):
         assert all(-32768 <= k < 32768 for k in out[-1]), (B, tx, ty, out)
     return out
 
+LIV_OWN = 3            # R3D's own ships 0..2 take a livery (r3_xform; 11.6.3)
+
+
+def livery_of(obj):
+    """THE LIVERY (REGULUS-SPEC 11.6.3): an object's material map, or None
+    (as authored) - a prop's, or R3D's own ship's (RRMDL 0..2, drawn through
+    the guest slot); r3_gload maps the faces as it converts the copy."""
+    k = obj.get("livery", 0)
+    if not k:
+        return None
+    mo = obj["model"]
+    assert not isinstance(mo, dict), "a liveried object names its model"
+    mid = mo if isinstance(mo, int) else model_id(mo)
+    if LIV_OWN <= mid < len(MODEL_IDS):
+        return None
+    return RM.livery_map(k)
+
+
 def mesh_transform(obj, g):
     """-> dict with screen vertices, or None if culled. Exact integer rules."""
+    t = _mesh_transform(obj, g)
+    if t is not None:
+        lm = livery_of(obj)
+        if lm:
+            t["lmap"] = lm
+    return t
+
+
+def _mesh_transform(obj, g):
     m = model(obj["model"])
     L = m["levels"][obj.get("level", 0)]
     if obj.get("persp"):
@@ -673,6 +700,7 @@ def draw_mesh(fr, t, flash=False):
     4 (cn . v0) < 0, v0 its first corner - the eye's line to the face in
     1/4 lattice - and is drawn as persp_poly makes it."""
     L, sv, zt, lo = t["L"], t["sv"], t["zt"], t["lo"]
+    lm = t.get("lmap")                  # a LIVERY (11.6.3): the face's material
     per = "persp" in t
     pb = None
     bits = 0
@@ -700,7 +728,8 @@ def draw_mesh(fr, t, flash=False):
                       max(pb[3], max(rs))]
             if pts:
                 n0 = len(fr.raw) if fr.raw is not None else 0
-                polygon(fr, pts, FLASH_INK if flash else T.ink(f["mat"], shade))
+                polygon(fr, pts, FLASH_INK if flash else
+                        T.ink(lm[f["mat"]] if lm else f["mat"], shade))
                 if per and fr.raw is not None:      # R3D's margins (PERSP_XM)
                     assert all(x0 >= x1 or (x0 >= -PERSP_XM and x1 <= fr.w + PERSP_XM)
                                for _, x0, x1 in fr.raw[n0:]), "PERSP_XM"
@@ -2295,9 +2324,11 @@ def pack_scene(scene, flags=1, seq=0):
             continue
         mid = o["model"] if isinstance(o["model"], int) else model_id(o["model"])
         b[p + K["RRSO_MODEL"]] = mid
+        assert not (o.get("big") and o.get("livery")), "a livery rides without RRSOL_BIG"
+        assert 0 <= o.get("livery", 0) < 16
         b[p + K["RRSO_LEVEL"]] = o.get("level", 0) | (
             K["RRSOL_BIG"] | (o.get("grow", 0) << K["RRSOL_GSH"]) if o.get("big") else
-            K["RRSOL_PERSP"] if o.get("persp") else 0)
+            (K["RRSOL_PERSP"] if o.get("persp") else 0) | o.get("livery", 0) << K["RRSOL_LSH"])
         struct.pack_into("<3h", b, p + K["RRSO_CENTRE"], *o["centre"])
         struct.pack_into("<9h", b, p + K["RRSO_BASIS"], *[c for ax in o["basis"] for c in ax])
         struct.pack_into("<H", b, p + K["RRSO_RANGE"], o["range"])
@@ -2390,6 +2421,7 @@ def unpack_scene(b):
             "model": model_name(b[p + K["RRSO_MODEL"]]), "level": lv & K["RRSOL_LEV"],
             "big": bool(lv & K["RRSOL_BIG"]), "grow": (lv & K["RRSOL_GROW"]) >> K["RRSOL_GSH"],
             "persp": not lv & K["RRSOL_BIG"] and bool(lv & K["RRSOL_PERSP"]),
+            "livery": 0 if lv & K["RRSOL_BIG"] else (lv & K["RRSOL_LIV"]) >> K["RRSOL_LSH"],
             "centre": list(struct.unpack_from("<3h", b, p + K["RRSO_CENTRE"])),
             "basis": [list(bs[0:3]), list(bs[3:6]), list(bs[6:9])],
             "range": struct.unpack_from("<H", b, p + K["RRSO_RANGE"])[0]})
@@ -2694,6 +2726,23 @@ def selfcheck():
         assert u["objects"][0]["model"] == nm
     assert model_name(16 + len(RM.PROP_IDS)) is None and model_name(len(MODEL_IDS)) is None
     assert unpack_scene(pack_scene(ship_scene(16 + len(RM.PROP_IDS), 900, SHEET_POSES[1])))[0]["objects"] == [None]
+    # 5b. A LIVERY (11.6.3) round-trips in RRSO_LEVEL's bits 2-5 and changes
+    # the inks of a prop's and a built-in ship's faces it maps, not the
+    # station's (R3D's own 3 and 4 take none) - and not the polygons
+    for nm, k in (("prowler", 4), ("fighter", 5), ("frigate", 6), ("prowler", 0)):
+        sc = ship_scene(nm, 900, SHEET_POSES[1], 0)
+        sc["objects"][0]["livery"] = k
+        u = unpack_scene(pack_scene(sc))[0]
+        assert u["objects"][0]["livery"] == k, (nm, k)
+        a = render(dict(ship_scene(nm, 900, SHEET_POSES[1], 0)), "planar16")
+        b = render(u, "planar16")
+        mats = {f["mat"] for L in model(nm)["levels"] for f in L["faces"]}
+        moved = any(RM.livery_map(k)[m] != m for m in mats)
+        assert (a.buf != b.buf) == moved, (nm, k, moved)
+    sc = ship_scene("station", 900, SHEET_POSES[1], 0)
+    sc["objects"][0]["livery"] = 1
+    assert render(sc, "cga").buf == render(ship_scene("station", 900, SHEET_POSES[1], 0), "cga").buf
+    assert RM.livery_map(len(RM.LIVERY_FACTIONS) + 1) == list(range(T.NMAT))
     sc = ship_scene("raider", 1234, SHEET_POSES[2], 1, (40, -30))
     sc["objects"].append(dict(sc["objects"][0], model="station", range=4000, centre=(5, 6, 4000)))
     sc["backdrop"] = {"kind": "planet", "dir": [100, -200, 16000], "radius": 600, "mat": 2,

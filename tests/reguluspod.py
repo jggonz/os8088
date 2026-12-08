@@ -16,15 +16,36 @@ station LEFT; then:
      style (bit 14 of its display key); after the pick-up (4) the contact
      is the station again and the dot the enemy-style one;
   2. the pod put 350 m AHEAD and the ship stopped (one paused write - the
-     harness's, not the game's), no POI selected: FRAME draws it as object 0
-     (RRMDL_POD), the glass shot;
-  3. S: the console form's CARGO POD scan, its CARGO line '4 FOD  4T'
-     (rrship.pod_lines); S again puts it away;
+     harness's, not the game's) and a POI SELECTED, out of nav mode: FRAME
+     draws it as object 0 (RRMDL_POD), the glass shot;
+  3. S (17.12.3: the pod the scanner shows comes first - before 2026-12-08 S
+     scanned the SELECTION's full scan here, and the pod only with none):
+     the console form's CARGO POD scan, its CARGO line with its value,
+     '4 FOD  4T  100CR' (rrship.pod_lines); S again puts it away;
   4. the ship eased forward under the docking speed: SCR's PICK-UP - the
      note CARGO TAKEN, the stack back in the hold (rrship.pod_take), the
      record freed, the thing gone;
+  2b. NAV MODE KEEPS ITS S (17.12.5, Q93): the overlay on with the pod
+     there and a selection - S is the SELECTION's full scan (mode PANEL,
+     SCAN_DEEP, not CARGO POD); S closes it, N puts the overlay away;
+  4b. S OUT OF NAV MODE beside the station, the pod taken (17.12.3): the
+     LOCAL thing's COMPACT scan - the situation POI, the console form, the
+     POI that is HERE, its title the station's name (before: the
+     selection's full scan), its RANGE the REAL distance (17.12.5:
+     rrnav.here_range of the local object's range, metres or km - within
+     the ship's drift of FS_lrange read after); a second S its FULL scan
+     (mode PANEL); S back to the compact; Esc puts it away;
   5. RED: a second visit while the hold cannot take the stack (the hold
-     filled by a poke) says HOLD FULL and leaves the pod.
+     filled by a poke) says HOLD FULL and leaves the pod;
+  6. TWO DOTS (17.12.4): that pod still there, a gunship spawned in contact
+     and pinned - VID's scanner on every page holds the enemy's dot (RPC_D)
+     AND the pod's (RPC_E, the pod's style: bit 14); the pod taken away by a
+     poke, the second dot goes (0FFFFh) and the enemy's stays;
+  7. THE DEBRIS FIELD's scan (17.12.5, Q92): that gunship killed (hull 1,
+     the player's fire), any pod of the kill poked away and HERE poked to
+     none (a field with nothing else there is a drop-out's: one paused
+     write) - S is the field's compact scan, DEBRIS, its LOADS and
+     SCRAP rrship.field_lines of the field and the run.
 
 The breach (19.5, H-S21) is reguluspod's second half (`breach`).
 
@@ -77,6 +98,9 @@ def eqs():
 
 
 Q = eqs()
+import rrnav as N                                           # noqa: E402
+F_RANGE, F_LOADS, F_SCRAP = (int(re.search(r"^RRT_F_%s equ (\d+)" % k, open(os88build.at(
+    "build/rrgen/rrtext.inc")).read(), re.M).group(1)) for k in ("RANGE", "LOADS", "SCRAP"))
 
 
 def shot(m, tag, name):
@@ -116,18 +140,232 @@ def loot_of(run):
     return [tuple(run[lo + 4 * k:lo + 4 * k + 4]) for k in range(R.LOOT_N)]
 
 
-def pod_ahead(m, p, n, z):
-    """The pod `n` put z hu ahead, the ship stopped, no POI selected - one
-    paused write."""
+def pod_ahead(m, p, n, z, sel=None):
+    """The pod `n` put z hu ahead, the ship stopped - one paused write;
+    sel: a POI written as the selection too."""
     st = p.block()["segs"]["STATE"] << 4
     t = st + Q["FS_thing"] + n * Q["FST_SIZE"]
     m.pause()
     try:
         m.write(st + Q["FS_pspeed"], struct.pack("<h", 0))
         m.write(t + Q["FST_T"], bytes([0, 0, 0, 0, 0, 0]) + struct.pack("<i", z << 8)[:3])
-        m.write(st + K["RRST_NAV"] + S.nvb()["SEL"], b"\xff")
+        if sel is not None:
+            m.write(st + K["RRST_NAV"] + S.nvb()["SEL"], bytes([sel]))
     finally:
         m.run()
+
+
+def panel(m, p):
+    """SCENE's panel record: (form, situation, the text's first 200 bytes)."""
+    sp = rd(m, p, "SCENE", K["RRSP"], K["RRSP_TEXT"] + 200)
+    return sp[K["RRSP_FORM"]], sp[K["RRSP_SIT"]], sp[K["RRSP_TEXT"]:]
+
+
+def cons(m, p):
+    """RRSI_CONS: 1 while a console form holds the right block (17.12.2)."""
+    return rd(m, p, "SCENE", K["RRSI"] + K["RRSI_CONS"], 1)[0]
+
+
+def local_scan(m, p, tag, ck):
+    """4b (17.12.3): S out of nav mode beside the station - the LOCAL
+    thing's compact scan, a second S its full scan, S back, Esc down."""
+    nv = NK.nav_now(m, p)
+    if not check(not nv.flags & NK.N.NVF_OVERLAY and nv.mode == NK.N.NM_AREA
+                 and nv.here != 0xFF and nv.sel != nv.here,
+                 "%s: before the local scan: overlay %d, mode %d, here %d, sel %d (want out "
+                 "of nav mode in an area with a HERE)" % (
+                     tag, nv.flags & NK.N.NVF_OVERLAY, nv.mode, nv.here, nv.sel)):
+        return
+    _, _, _, pg = ck.read(2)
+    name = pg[0]["name"].strip().encode()
+    NK.key(p, "KeyS", "S: the local thing's scan")
+    p.wait_ticks(8)
+    fm, sit, txt = panel(m, p)
+    check(fm == K["RRPF_CONSOLE"] and sit == K["RRPS_POI"] and txt.startswith(name + b"\0"),
+          "%s: S out of nav mode: form %d situation %d text %r (want CONSOLE, POI, %r - the "
+          "station that is HERE)" % (tag, fm, sit, txt[:24], name))
+    # its RANGE: the real distance (17.12.5)
+    lr = struct.unpack("<H", rd(m, p, "STATE", Q["FS_lrange"], 2))[0]
+    mm = re.search(rb"%c([0-9.]+)(M|KM)\0" % F_RANGE, txt)
+    got = None if not mm else (float(mm.group(1)) * (1000 if mm.group(2) == b"KM" else 1))
+    check(got is not None and abs(got - (lr >> 1)) <= 120
+          and mm.group(0)[1:-1].decode() == N.metres_text(int(got)) if got is not None else False,
+          "%s: the local scan's RANGE %r (want the real distance, about %s - rrnav.here_range "
+          "of FS_lrange %d)" % (tag, mm and mm.group(0), N.here_range(1, lr, 0), lr))
+    shot(m, tag, "4b-local-scan")
+    NK.key(p, "KeyS", "S: its full scan")
+    p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the full scan (PANEL)", 20.0)
+    p.wait_ticks(4)
+    fm, sit, txt = panel(m, p)
+    check(sit == K["RRPS_SCAN_DEEP"] and txt.startswith(name + b"\0"),
+          "%s: the second S: situation %d text %r (want SCAN_DEEP, %r)" % (
+              tag, sit, txt[:24], name))
+    shot(m, tag, "4c-local-full")
+    NK.key(p, "KeyS", "S: the full scan closed")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+    p.wait_ticks(6)
+    fm, sit, txt = panel(m, p)
+    check(fm == K["RRPF_CONSOLE"] and sit == K["RRPS_POI"] and cons(m, p),
+          "%s: back from the full scan: form %d situation %d CONS %d (want the compact "
+          "again)" % (tag, fm, sit, cons(m, p)))
+    NK.key(p, "Escape", "Esc: the compact down")
+    p.wait_ticks(6)
+    check(not cons(m, p), "%s: Esc: RRSI_CONS %d (want 0: the compact down)" % (
+        tag, cons(m, p)))
+    print("reguluspod: %s: S out of nav mode scans the LOCAL thing (%s): compact, full, "
+          "compact, down" % (tag, name.decode()), flush=True)
+
+
+RPC_E = 14                                  # (rrvidhud.inc: the scanner's second dot)
+
+
+def dots(ck):
+    """At frame ends: every page's scanner dots - (D, D2, E, E2)."""
+    m, p = ck.m, ck.p
+    m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": RC.frame_end()}])
+    try:
+        for _ in range(3):
+            if m.stopped():
+                m.run()
+            M.until(m, lambda mm: mm.stopped(), "the frame loop's end", guest=20.0)
+        vseg = p.block()["slots"]["V"][0] << 4
+        out = []
+        for base in ck.sets:
+            a = vseg + base + ck.i_scan * RC.RP_CACHE
+            out.append(struct.unpack("<HH", bytes(m.read(a + RC.RPC_D, 4)))
+                       + struct.unpack("<HH", bytes(m.read(a + RPC_E, 4))))
+    finally:
+        m.breakpoints([])
+        m.run()
+    return out
+
+
+def nav_s(m, p, tag, other):
+    """2b (17.12.5, Q93): nav mode with the pod there - S scans the
+    SELECTION (its full scan), not the pod."""
+    NK.hold(m, p, "KeyN", lambda v: v.flags & NK.N.NVF_OVERLAY, "N: the overlay on")
+    NK.key(p, "KeyS", "S in nav mode")
+    p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the selection's full scan", 20.0)
+    p.wait_ticks(4)
+    _, sit, txt = panel(m, p)
+    check(sit == K["RRPS_SCAN_DEEP"] and not txt.startswith(b"CARGO POD"),
+          "%s: S in nav mode with a pod there: situation %d text %r (want the "
+          "selection's SCAN_DEEP, not the pod)" % (tag, sit, txt[:24]))
+    shot(m, tag, "2b-nav-selection")
+    NK.key(p, "KeyS", "S: closed")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+    p.wait_ticks(4)
+    NK.hold(m, p, "KeyN", lambda v: not v.flags & NK.N.NVF_OVERLAY, "N: the overlay off")
+    if cons(m, p):                  # (a POI's form the dwell put up: away)
+        NK.key(p, "Escape", "Esc")
+        p.wait_ticks(4)
+    nv = NK.nav_now(m, p)
+    if nv.sel != other:
+        pod_ahead(m, p, [n for n, t in enumerate(things(m, p))
+                         if t["kind"] == S.TK_POD][0], 700, sel=other)
+    print("reguluspod: %s: in nav mode S scans the selection, the pod there or not" % tag,
+          flush=True)
+
+
+def debris(m, p, tag, ck):
+    """7 (17.12.5, Q92): the pinned gunship killed - its field, nothing else
+    there: S is the DEBRIS FIELD's scan."""
+    stl = p.block()["segs"]["STATE"] << 4
+    M.heap_read(m, lambda mm: mm.write(stl + S.offs_of("eshield"), struct.pack("<HH", 0, 1)),
+                "the enemy's hull 1")
+    m.key("Space", down=True, up=False)
+    try:
+        M.until(m, lambda mm: mm.read(stl + S.offs_of("thing"), 1)[0] == S.TK_FIELD
+                and not mm.read(stl + S.offs_of("flags"), 1)[0] & S.SF_ENEMY,
+                "the kill: a field", guest=30.0)
+    except M.MartyError:
+        pass
+    finally:
+        m.key("Space", down=False, up=True)
+    p.wait_ticks(10)
+    sz = Q["FST_SIZE"]
+    for n, t in enumerate(things(m, p)):
+        if t["kind"] == S.TK_POD:
+            M.heap_read(m, lambda mm, n=n: mm.write(stl + Q["FS_thing"] + n * sz, bytes(sz)),
+                        "the kill's pod away")
+    M.heap_read(m, lambda mm: mm.write(stl + K["RRST_NAV"] + S.nvb()["HERE"], b"\xff"),
+                "HERE none")
+    p.wait_ticks(4)
+    if cons(m, p):
+        NK.key(p, "Escape", "Esc")
+        p.wait_ticks(4)
+    NK.key(p, "KeyS", "S: the debris field")
+    p.wait_ticks(8)
+    fm, sit, txt = panel(m, p)
+    raw = bytes(m.read(stl + Q["FS_thing"], sz))
+    th = S.unpack_into(S.Rec(S.THING), S.THING, raw)
+    run = run_part(m, p)
+    want = R.field_lines(run, th)
+    ok = (fm == K["RRPF_CONSOLE"] and txt.startswith(b"DEBRIS\0")
+          and (b"%c%s\0" % (F_LOADS, want[0].encode())) in txt
+          and (b"%c%s\0" % (F_SCRAP, want[1].encode())) in txt)
+    check(th.tkind == S.TK_FIELD and ok,
+          "%s: S with only a field there: form %d text %r (want DEBRIS, LOADS %s, SCRAP "
+          "%s; thing 0 kind %d)" % (tag, fm, txt[:60], want[0], want[1], th.tkind))
+    shot(m, tag, "7-debris-scan")
+    print("reguluspod: %s: S with only a debris field there: DEBRIS, LOADS %s, SCRAP %s"
+          % (tag, want[0], want[1]), flush=True)
+
+
+def two_dots(m, p, tag, ck):
+    """6 (17.12.4): a pod and a pinned gunship in contact - two dots. The
+    pod is put ahead, left and up of the ship, so its dot and the enemy's
+    (dead ahead, the scope's centre) stand apart."""
+    stl = p.block()["segs"]["STATE"] << 4
+    pods = [n for n, t in enumerate(things(m, p)) if t["kind"] == S.TK_POD]
+    if pods:
+        t = stl + Q["FS_thing"] + pods[0] * Q["FST_SIZE"] + Q["FST_T"]
+        M.heap_read(m, lambda mm: mm.write(t, b"".join(
+            struct.pack("<i", v << 8)[:3] for v in (-500, 250, 400))), "the pod placed")
+    o = K["RRST_NAV"] + S.nvb()["SPAWN"]
+    M.heap_read(m, lambda mm: mm.write(
+        stl + o, struct.pack(S.SPAWN_FMT, 1, 1, 0, 0, 0, 0, 900, S.PILOT_KRAG)),
+        "the spawn record")
+    M.until(m, lambda mm: mm.read(stl + S.offs_of("flags"), 1)[0] & S.SF_ENEMY,
+            "the spawn taken", guest=10.0)
+
+    def pin(mm):
+        fl = mm.read(stl + S.offs_of("flags"), 1)[0]
+        mm.write(stl + S.offs_of("flags"), bytes([fl | S.SF_FROZEN]))
+        mm.write(stl + S.offs_of("espeed"), struct.pack("<hh", 0, 0))
+        mm.write(stl + S.offs_of("E"), struct.pack("<3h", 0, 0, 0))
+        mm.write(stl + Q["FS_pspeed"], struct.pack("<h", 0))
+    M.heap_read(m, pin, "the enemy pinned")
+    p.wait_ticks(20)
+    pods = [n for n, t in enumerate(things(m, p)) if t["kind"] == S.TK_POD]
+    dd = []
+    for _ in range(30):
+        dd = dots(ck)
+        if all(d[0] != 0xFFFF and d[2] != 0xFFFF and d[3] & 0x4000 and not d[1] & 0x4000
+               for d in dd):
+            break
+    check(pods and all(d[0] != 0xFFFF and d[2] != 0xFFFF and d[3] & 0x4000
+                       and not d[1] & 0x4000 for d in dd),
+          "%s: TWO DOTS in a fight with a pod: things %r, the dots by page %r (want the "
+          "enemy's at RPC_D and the pod's - bit 14 - at RPC_E, on every page)" % (
+              tag, things(m, p), dd))
+    shot(m, tag, "6-two-dots")
+    print("reguluspod: %s: in a fight the scanner shows the enemy AND the pod: %r" % (
+        tag, dd), flush=True)
+    if not pods:
+        return
+    sz = Q["FST_SIZE"]
+    M.heap_read(m, lambda mm: mm.write(stl + Q["FS_thing"] + pods[0] * sz, bytes(sz)),
+                "the pod taken away")
+    p.wait_ticks(4)
+    for _ in range(30):
+        dd = dots(ck)
+        if all(d[2] == 0xFFFF and d[0] != 0xFFFF for d in dd):
+            break
+    check(all(d[2] == 0xFFFF and d[0] != 0xFFFF and not d[1] & 0x4000 for d in dd),
+          "%s: the pod gone in the fight: the dots by page %r (want the enemy's alone)" % (
+              tag, dd))
+    shot(m, tag, "6-one-dot")
 
 
 def radar(m, p, tag, want_pod, ck):
@@ -211,21 +449,31 @@ def one(tag, machine):
         shot(m, tag, "1b-pod-radar")
         print("reguluspod: %s: the pod on the scanner: POD, RNG %s, its own blip" % (
             tag, RC.km_text(rng)), flush=True)
-        # 2. the pod in view
-        pod_ahead(m, p, n, 700)
+        # 2. the pod in view - a POI selected, out of nav mode (17.12.3)
+        nv = NK.nav_now(m, p)
+        other = 1 if nv.here == 0 else 0
+        pod_ahead(m, p, n, 700, sel=other)
         p.wait_ticks(10)
         sc = rd(m, p, "SCENE", 0, 64)
         obj0 = sc[K["RRSC_OBJ"] + K["RRSO_MODEL"]]
         check(sc[K["RRSC_NOBJ"]] >= 1 and obj0 == K["RRMDL_POD"],
               "%s: FRAME's object 0 is model %d (want RRMDL_POD %d)" % (tag, obj0, K["RRMDL_POD"]))
         shot(m, tag, "2-pod-ahead")
-        # 3. S: the pod's scan
+        # 2b. nav mode keeps its S: the selection (17.12.5)
+        nav_s(m, p, tag, other)
+        # 3. S: the pod's scan - before the selection's (17.12.3)
+        nv = NK.nav_now(m, p)
+        check(nv.sel == other and not nv.flags & NK.N.NVF_OVERLAY,
+              "%s: before S: the selection %d (want %d), overlay %d (want off)" % (
+                  tag, nv.sel, other, nv.flags & NK.N.NVF_OVERLAY))
         NK.key(p, "KeyS", "S: scan the pod")
         p.wait_ticks(8)
-        txt = rd(m, p, "SCENE", K["RRSP"] + K["RRSP_TEXT"], 200)
+        fm, sit, txt = panel(m, p)
         want = R.pod_lines(run1, 1, 0)
-        check(txt.startswith(b"CARGO POD\0") and want[0].encode() in txt,
-              "%s: S's scan: %r (want CARGO POD, %r)" % (tag, txt[:40], want))
+        check(fm == K["RRPF_CONSOLE"] and txt.startswith(b"CARGO POD\0")
+              and all(w.encode() + b"\0" in txt for w in want) and "CR" in want[0],
+              "%s: S's scan: form %d, %r (want CONSOLE, CARGO POD, %r)" % (
+                  tag, fm, txt[:60], want))
         shot(m, tag, "3-pod-scan")
         NK.key(p, "KeyS", "S: put it away")
         p.wait_ticks(4)
@@ -258,6 +506,8 @@ def one(tag, machine):
         radar(m, p, tag, False, ck)
         print("reguluspod: %s: the pod scanned (%s) and taken: CARGO TAKEN, the hold "
               "rrship.pod_take's" % (tag, want[0]), flush=True)
+        # 4b. S out of nav mode: the local thing (17.12.3)
+        local_scan(m, p, tag, ck)
         # 5. RED: the hold that cannot take it - HOLD FULL, the pod stays
         NK.key(p, "KeyI", "I: the inventory")
         p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "the HOLD", 20.0)
@@ -301,6 +551,10 @@ def one(tag, machine):
                   flush=True)
         if os.environ.get("POD_BREACH", "1") == "1":
             breach(m, p, tag)
+        # 6. two dots: the second eject's pod and a gunship in contact (17.12.4)
+        two_dots(m, p, tag, ck)
+        # 7. the debris field's scan (17.12.5)
+        debris(m, p, tag, ck)
 
 
 def breach(m, p, tag):

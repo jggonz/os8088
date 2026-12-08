@@ -1,0 +1,70 @@
+# dsection.rrm - a derelict station section (docs/plans/REGULUS-PROPS.md, REGULUS-SPEC 17.1.2).
+# prop: rock DERELICT none | derelict station section: a torn habitat drum on a truss stub
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as part of something bigger: a six-sided drum, its steel skin
+# banded red, its one torn end open dark (the break), a square truss stub
+# out of the other end ending in nothing. Bigger than a ship, smaller than
+# a station: a piece of one.
+model dsection
+
+level near
+hull drum
+v d1 -7 0 -6
+v d2 -4 6 -6
+v d3 4 6 -6
+v d4 7 0 -6
+v d5 4 -6 -6
+v d6 -4 -6 -6
+v e1 -7 0 6
+v e2 -4 6 6
+v e3 4 6 6
+v e4 7 0 6
+v e5 4 -6 6
+v e6 -4 -6 6
+auto steel
+paint red d2 d3 e3 e2
+paint red d5 d6 e6 e5
+paint dark e1 e2 e3 e4 e5 e6
+paint hull d1 d6 d5 d4 d3 d2
+
+hull truss
+v s1 -2 -2 -6
+v s2 2 -2 -6
+v s3 2 2 -6
+v s4 -2 2 -6
+v s5 -1 -1 -15
+v s6 1 -1 -15
+v s7 1 1 -15
+v s8 -1 1 -15
+auto dark
+paint steel s4 s3 s7 s8
+paint steel s1 s5 s6 s2
+
+level mid
+hull drum
+v d1 -7 0 -6
+v d2 -4 6 -6
+v d3 4 6 -6
+v d4 7 0 -6
+v d5 4 -6 -6
+v d6 -4 -6 -6
+v e1 -7 0 6
+v e2 -4 6 6
+v e3 4 6 6
+v e4 7 0 6
+v e5 4 -6 6
+v e6 -4 -6 6
+auto steel
+paint red d2 d3 e3 e2
+paint dark e1 e2 e3 e4 e5 e6
+
+level far
+hull drum
+v d2 -4 6 -6
+v d4 7 0 -6
+v d6 -4 -6 -6
+v e2 -4 6 6
+v e4 7 0 6
+v e6 -4 -6 6
+auto steel
+paint dark e2 e4 e6

@@ -175,6 +175,7 @@ st_frame:
     mov byte [st_gone], 0
     mov byte [st_fsvd], 0       ; (the foot strip on the card is the cockpit's)
     mov byte [st_gkeep], 0      ; (and the page on the glass chosen afresh)
+    mov byte [st_popu], 0        ; (no popup up: 19.18.14)
     mov byte [st_pin], 0
     xor ah, ah                  ; THE PAGES asked from the flight: the
     xchg ah, [st_preq]          ; link's RRSL_HOLD 3 the tutorial, 4 the talk,
@@ -529,22 +530,34 @@ st_leave:
     ret
 
 ; st_fxfer - THE FOOT STRIP (SCR's message slot, 20 cells x 8 rows, outside
-; the view) between page 0 and st_fsv: AL 0 saved, 1 put back. Mode 0Dh a
-; plane at a time (the read map; the map mask)
+; the view) between page 0 and st_fsv: AL 0 saved, 1 put back (st_rxfer)
 st_fxfer:
-    mov [st_t0], al
     mov bx, [st_ly]
-    mov ax, [bx + LT_MY]
-    add ax, [st_vy]
-    push ax
-    call st_crow
-    pop ax
+    mov cx, [bx + LT_MY]
+    mov [st_xy], cx
     mov cx, [bx + LT_MX]
     shr cx, 1
     shr cx, 1
     shr cx, 1
+    mov [st_xc], cx
+    mov word [st_xw], 20
+    mov word [st_xh], 8
+    mov word [st_xb], st_fsv
+; st_rxfer - A RECTANGLE of whole card columns between page 0 and a buffer:
+; [st_xy] its first row (view), [st_xc] its first column (view x / 8),
+; [st_xw] columns, [st_xh] rows, [st_xb] the buffer (DS) - 0: the card's
+; OTHER page (st_pg1) at the same offsets (19.18.14's popup); AL 0 saved, 1
+; put back. Mode 0Dh a plane at a time (the read map; the map mask)
+st_rxfer:
+    mov [st_t0], al
+    mov ax, [st_xy]
+    add ax, [st_vy]
+    push ax
+    call st_crow
+    pop ax
+    mov cx, [st_xc]
     add cx, [st_vxc]
-    mov dx, 20                  ; bytes a row: 20 (1bpp, a plane), 40 (CGA)
+    mov dx, [st_xw]             ; bytes a row: a column's (1bpp, a plane), two (CGA)
     cmp byte [st_cpb], 1
     je .o
     shl cx, 1
@@ -554,7 +567,7 @@ st_fxfer:
     mov [st_t1], di             ; the first row's card offset
     and ax, [st_bmask]
     mov [st_t2], ax             ; its bank
-    mov si, st_fsv
+    mov si, [st_xb]
     mov cx, 1                   ; planes
     cmp byte [st_fmt], RRF_PLANAR16
     jne .pl
@@ -582,11 +595,13 @@ st_fxfer:
     mov di, [st_t1]
     mov bx, [st_bmask]
     sub bx, [st_t2]
-    mov bp, 8
+    mov bp, [st_xh]
 .r:
     push di
     mov cx, dx
     push ds
+    cmp word [st_xb], 0
+    je .pg
     cmp byte [st_t0], 0
     jne .put
     push ds                     ; saved: card -> st_fsv
@@ -603,6 +618,22 @@ st_fxfer:
     cld
     rep movsb
     pop ds
+    jmp short .nx
+.pg:
+    push si                     ; THE OTHER PAGE: page 0 -> page 1 (saved),
+    mov si, di                  ; page 1 -> page 0 (put back)
+    mov ax, [st_pg0]
+    mov es, [st_pg1]
+    cmp byte [st_t0], 0
+    je .g
+    mov ax, [st_pg1]
+    mov es, [st_pg0]
+.g:
+    mov ds, ax
+    cld
+    rep movsb
+    pop si
+    pop ds
 .nx:
     pop di
     add di, 2000h
@@ -614,7 +645,10 @@ st_fxfer:
     dec bp
     jnz .r
     pop cx
-    loop .pl
+    dec cx
+    jz .pz
+    jmp .pl
+.pz:
     cmp byte [st_fmt], RRF_PLANAR16
     jne .x
     mov dx, 3C4h                ; at rest: every plane, read map 0
@@ -682,13 +716,35 @@ st_key:
     jne .q
     jmp st_kpg
 .q:
+    cmp byte [st_popu], 0        ; (19.18.14) THE POPUP up: any key takes it
+    je .q1                      ; away; D and Esc do nothing else
+    push ax
+    call st_popclose
+    pop ax
+    cmp al, 27
+    je .k
+    push ax
+    and al, 0DFh
+    cmp al, 'D'
+    pop ax
+    je .k
+.q1:
     cmp byte [st_ask], 0        ; an eject's question is modal
     je .n
     jmp st_kask
 .n:
+    push ax                     ; D: the popup (st_popopen says where)
+    and al, 0DFh
+    cmp al, 'D'
+    pop ax
+    jne .n1
+    jmp st_popopen
+.n1:
     cmp byte [st_scr], 0
     je st_kinv
     jmp st_kstn
+.k:
+    ret
 
 ; st_arrow - AX = a key -> AL = 'u', 'd', 'l', 'r' or 0
 st_arrow:
@@ -3570,7 +3626,7 @@ st_mkind:
 
 ; st_mword - AL = a mount: the panel's word for it onto st_vb (rrship
 ; mount_word): lo its LABEL and its rack's rounds (if both fit five), the
-; Hercules its NAME and the rounds; NONE for an empty mount
+; Hercules its NAME and the rounds (if both fit ten); NONE for an empty mount
 st_mword:
     mov [st_t2], al
     mov byte [st_db], 0
@@ -3590,8 +3646,17 @@ st_mword:
     call st_dcatn
     cmp byte [st_t1], 0
     je .v
+    mov si, st_db
+    call st_slen
+    push cx                     ; (the name's length)
     call st_dsp
     call .n
+    mov si, st_db
+    call st_slen
+    pop bx
+    cmp cx, 10                  ; the name alone past the field's ten cells
+    jbe .v                      ; (THRESHER 240 wrote over GUN's label)
+    mov byte [st_db + bx], 0
     jmp short .v
 .lo:
     add si, RRWR_LABEL
@@ -3997,6 +4062,18 @@ st_fsel:
 st_fwin:
     mov byte [st_fofs], 0
     mov byte [st_fpos], 0FFh
+    mov byte [st_mofs], 0       ; (19.18.13) THE MARKET's window: the list
+    cmp byte [st_pg], PG_MARKET ; over the panel, its cursor's row in its
+    jne .f                      ; last place at most (rrship.market_page)
+    call st_lrq
+    sub al, 2
+    mov cl, al
+    mov al, [st_mcur]
+    sub al, cl
+    jbe .x
+    mov [st_mofs], al
+    jmp short .x
+.f:
     cmp byte [st_foc], FOC_FORM
     jne .x
     cmp byte [st_fsn], 0
@@ -4004,16 +4081,15 @@ st_fwin:
     call st_fsel
     mov [st_fpos], al
     push ax
-    call st_nbr
-    sub al, [st_nsl]            ; R: the rows the form has
-    dec ax
+    call st_lrq                 ; R: the rows the form has - the list's, the
+    sub al, 2                   ; cursor's slot's row above them (19.18.13)
     mov cl, al
     pop ax
     sub al, cl
     jbe .x
     mov [st_fofs], al
 .x:
-    ret
+    jmp st_psubj                ; (the panel's subject: rrstnpan.inc)
 
 ; st_fentry - BX = a form row (BL kind, BH data) of the cursor's slot
 ; (rrship.outfit_entry) -> [st_eok], its line in st_fwb ([st_ewhy]), NEW
@@ -4597,10 +4673,28 @@ st_orows:
 ; a slot (the cursor's label inverted), or the form's row in the window
 ; (the cursor's marked '>' and its name inverted)
 st_opline:
+    call st_lrq                 ; (19.18.13) the PANEL's rows under the list
+    cmp [st_t3], ax
+    jb .l
+    jmp st_panl
+.l:
     mov ax, [st_t3]
-    cmp al, [st_nsl]
+    cmp byte [st_foc], FOC_FORM ; the SLOTS (the slots' focus, the menu's);
+    je .fm                      ; in the form, the cursor's slot at row 0
+    cmp al, [st_nsl]            ; and the form's window under it
     jb st_slline
-    sub al, [st_nsl]
+    jmp .x
+.fm:
+    or al, al
+    jnz .f1
+    mov al, [st_pcur]
+    push word [st_t3]
+    mov [st_t3], ax
+    call st_slline
+    pop word [st_t3]
+    ret
+.f1:
+    dec ax
     add al, [st_fofs]
     cmp al, [st_frn]
     jae .x
@@ -5101,8 +5195,8 @@ st_kout:
 .fm:
     mov [st_fcur], ah
 .redo:
-    call st_frow0               ; (the slots' rows are as they were)
-    jmp st_orows
+    jmp st_orows                ; (19.18.13: the form's first row is the
+                                ; cursor's slot's, every row through its cache)
 .x:
     ret
 
@@ -5741,6 +5835,11 @@ st_mrack:
 ; st_mline - BUY's row [st_t3] (rrship.market_page): FOR SALE and CR, then
 ; an item and its price, the cursor's marked
 st_mline:
+    call st_lrq                 ; (19.18.13) the PANEL's rows under the list
+    cmp [st_t3], ax
+    jb .l
+    jmp st_panl
+.l:
     mov ax, [st_t3]
     or ax, ax
     jnz .r
@@ -5752,6 +5851,7 @@ st_mline:
     jmp short .x
 .r:
     dec ax
+    add al, [st_mofs]           ; (the list's window)
     cmp al, [st_stkn]
     jae .x
     mov [st_fri], al
@@ -6781,6 +6881,9 @@ st_foot:
     mov cx, 20
     mov al, AT_VAL
     call st_tclr
+    mov si, st_s_fpop           ; (19.18.14: the popup's own)
+    cmp byte [st_popu], 0
+    jne .f
     mov si, st_s_finv
     cmp byte [st_scr], 0
     jne .s
@@ -6863,6 +6966,7 @@ st_right:
     mov ax, 0FFFFh
     cld
     rep stosw
+    mov byte [st_picon], 0FFh   ; (and no panel's icon)
     call st_fwin
     call st_nbr
     mov [st_t4], ax
@@ -6875,8 +6979,13 @@ st_right:
     inc word [st_t3]
     jmp short .l
 .x:
+    call st_lrq                 ; (19.18.13) the rule over the panel
+    jc .x1
+    mov bl, al
+    jmp st_prulen
+.x1:
     cmp byte [st_pg], PG_MARKET
-    jae .m                      ; (and PG_FUEL: no rule)
+    jae .m                      ; (PG_FUEL: no rule)
     cmp byte [st_pg], PG_SHIP
     jne st_prule
     jmp st_outl
@@ -6909,10 +7018,15 @@ st_prow:
     dec ax
     cmp ax, [st_t3]
     je .r7
+    call st_lrq                 ; (19.18.13) the list's last row over the
+    jc .pp                      ; panel's rule
+    dec ax
+    cmp ax, [st_t3]
+    je .r7
+    jmp short .h
+.pp:
     cmp byte [st_pg], PG_PARTS
-    jb .h
-    cmp byte [st_pg], PG_OUTFIT
-    ja .h
+    jne .h
     mov al, [st_nsl]
     dec ax
     cmp al, [st_t3]
@@ -6931,6 +7045,20 @@ st_prow:
     mul word [st_t3]
     add ax, st_cpg
     mov si, ax
+    call st_lrq                 ; THE PANEL's first two rows: the icon's
+    jc .t                       ; cells never drawn as text (st_pcell), the
+    mov dx, [st_t3]             ; icon put after the first (st_picput)
+    sub dx, ax
+    jb .t
+    cmp dx, 1
+    ja .t
+    mov bx, [st_ly]
+    mov cx, [bx + LT_DN]
+    dec cx
+    push si
+    call st_pcell
+    pop si
+.t:
     mov bx, [st_ly]
     mov ax, [bx + LT_RX]
     add ax, 8
@@ -6938,6 +7066,11 @@ st_prow:
     dec cx
     mov bx, [st_ry]
     call st_tput
+    call st_lrq
+    jc .z
+    cmp ax, [st_t3]
+    jne .z
+    call st_picput
     jmp short .z
 .bar:
     call st_bar
@@ -7044,12 +7177,13 @@ st_bar:
 
 ; st_prule - PARTS' hairline under the slots (row 7 of the last slot's)
 st_prule:
-    mov bx, [st_ly]
-    mov ax, [bx + LT_RX]
-    add ax, 8
-    mov cx, [bx + LT_RX]
-    add cx, [bx + LT_RW]
     mov bl, [st_nsl]
+st_prulen:                      ; (BL rows: the market's and OUTFIT's list)
+    mov si, [st_ly]
+    mov ax, [si + LT_RX]
+    add ax, 8
+    mov cx, [si + LT_RX]
+    add cx, [si + LT_RW]
     xor bh, bh
     shl bx, 1
     shl bx, 1
@@ -9612,11 +9746,11 @@ st_s_drep:  db 'REPAIR ALL ', 0
 st_s_dleave: db 'ENTER: LEAVE THE DOCK', 0
 st_s_nfs:   db 'NOT FOR SALE', 0
 st_s_sell:  db 'SELL ', 0
-st_s_finv:  db 'E:EJECT '
+st_s_finv:  db 'D:INFO E:EJECT I:OUT', 0
+st_s_fpar:  db 'D:INFO '
 st_s_ftab:  db 'TAB I:CLOSE', 0
-st_s_fpar:  db 'ARROWS TAB I:CLOSE', 0
 st_s_fstn:  db 'ENTER:CHOOSE ESC:OUT', 0
-st_s_fsell: db 'ENTER:SELL ESC:MENU', 0
+st_s_fsell: db 'ENTER:SELL D:INFO', 0
 st_mnames:  dw st_m0, st_m1, st_m2, st_m3, st_m7, st_m4, st_m5, st_m6
 st_m0:      db 'BUY', 0
 st_m1:      db 'SELL', 0
@@ -9719,6 +9853,7 @@ st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
 %include "rrdtab.inc"
 %include "rrderive.inc"
 %include "rrstnpg.inc"
+%include "rrstnpan.inc"         ; THE DETAIL PANEL (REGULUS-SPEC 19.18.13)
 %include "rrtalk.inc"           ; THE CONVERSATIONS' engine (REGULUS-SPEC 20)
 %if (stn_items - st_pnames) != 7 * STN_NCLASS
  %error "rrstn: a name of 7 a class in FS_PNAMES, the tables' classes"
@@ -10037,5 +10172,30 @@ st_yard     equ st_tname + 10   ; db 1: a RECYCLING YARD (19.18.12)
 st_tlin     equ st_yard + 1     ; ST_TLN x (db row, db length, dw the text)
 st_jrow     equ st_tlin + 4 * ST_TLN ; STNC_SIZE: the class row with the run's jump
                                 ;   tank (RR_JROW; bss, never the image: 7.4)
-ST_BSS      equ st_jrow + 48 - rr_image_end
+st_pit      equ st_jrow + 48    ; db THE DETAIL PANEL (rrstnpan.inc, 19.18.13):
+st_pctx     equ st_pit + 1      ;   its item (bare), PX_*, the upgrades, the
+st_pups     equ st_pctx + 1     ;   rounds, the slot; a FIT row's slot's thing
+st_prnd     equ st_pups + 2     ;   and its upgrades; the icon wanted and the
+st_psl      equ st_prnd + 2     ;   one on the card (0FFh none); a weapon's id
+st_pnow     equ st_psl + 1      ;   and rack; a line's left half's cells; the
+st_pnup     equ st_pnow + 1     ;   market's window; the engine record with
+st_pic      equ st_pnup + 2     ;   its upgrades; a right half kept
+st_picon    equ st_pic + 1
+st_pwid     equ st_picon + 1
+st_prack    equ st_pwid + 1
+st_pll      equ st_prack + 1
+st_mofs     equ st_pll + 2
+st_wrec     equ st_mofs + 1
+st_pdb      equ st_wrec + RRW_RECSZ
+st_picb     equ st_pdb + 24     ; 16 x STN_ICC: the icon, out of TABLES
+st_popu      equ st_picb + 16 * STN_ICC ; db THE POPUP (19.18.14): 1 up; its
+st_xy       equ st_popu + 1      ;   rectangle (st_rxfer's: row, column, columns,
+st_xc       equ st_xy + 2       ;   rows, buffer); its lines' cache; what it
+st_xw       equ st_xc + 2       ;   covers on CGA (one page: 57 rows of the
+st_xh       equ st_xw + 2       ;   right part's 24 columns, 2 bytes each)
+st_xb       equ st_xh + 2
+st_cpop     equ st_xb + 2
+ST_PSVSZ    equ 57 * 24 * 2
+st_psv      equ st_cpop + STN_PANR * 41 * 2
+ST_BSS      equ st_psv + ST_PSVSZ - rr_image_end
     RR_MODULE_END ST_BSS

@@ -314,7 +314,7 @@ def tiles(ad):
     return out
 
 
-NR_PORTS = ("V", "K", "S")      # NEW RUN's portraits: VANCE, KRAG (not met), the shared one
+NR_PORTS = ("V", "K", "S")      # NEW RUN's portraits: VANCE, card 1 (BRAKA, not met), the shared one
 
 
 def nr_tiles(ad):

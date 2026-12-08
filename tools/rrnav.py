@@ -184,7 +184,11 @@ KESTREL = dict(
         [(96, 4, 0, 0), (32, 3, 2, 2), (128, 4, 1, 1), (0, 0, 0, 0)],      # lane: gunships
     ],
 )
-FACTIONS = ['-', 'MERIDIAN', 'GORSE CO', 'PIRATES', 'LANE GUARD']
+# THE FACTIONS' WORDS by id (REGULUS-SPEC 21: tools/rrfac.py is the one
+# table) - the panel's FACTION field and the galaxy map's line (nv_fname).
+# Id 0 shows '-'.
+import rrfac as _F  # noqa: E402
+FACTIONS = ['-'] + _F.WORDS[1:]
 
 
 def system_bytes(sy):
@@ -412,7 +416,7 @@ AREA_ITEMS = 4
 # The area build's whole cost, summed over the drop-out's steps (17.11): one
 # bound for KESTREL and for every generated system (REGULUS-SPEC 18.8.2 (a)).
 # No tick pays it: the worst single step is under 10k cycles. 240k since
-# GENVER 4's local forms (18.8.2 (c)): each formed local a candidate.
+# GENVER 5's local forms (18.8.2 (c)): each formed local a candidate.
 AREA_CYC_MAX = 240000
 
 
@@ -759,14 +763,15 @@ def jump_step(j, sy, draw):
 # run's generator picks who flies it from its FACTION (the enemy table row's
 # faction byte) and the node's danger TIER, without a draw - the pick is
 # what the table says, so adding pilots changes no recording's ticks, only
-# the spawn record's byte 10. Today the table is one row: every faction and
-# tier is KRAG. A later wave makes it PILOT_TABLE[faction][tier band].
-PILOT_TABLE = {}                # faction -> pilot id; absent: PILOT_DEFAULT
-PILOT_DEFAULT = S.PILOT_KRAG
+# the spawn record's byte 10. RR_SIMVER 41 (REGULUS-SPEC 21.2): the
+# faction's two enemy pilots (tools/rrfac.py), the encounter row's SHIP's
+# low bit picking which - fighters and raiders the first, gunships the
+# second; a faction past the table (or NOBODY) flies SCALLYWAGS'.
+PILOT_TABLE = _F.PILOT_TABLE    # [faction * 2 + (ship & 1)] -> pilot id
 
 
 # THE PARLEY (RR_SIMVER 38, REGULUS-SPEC 20.8): an interception whose row is
-# here - by faction, the encounter row's ship (before ENEMY_UP's promotion) -
+# here - by faction, the encounter row's SLOT (before the ladder's pick) -
 # opens with a HAIL: the spawn record's profile byte gets SPAWN_PARLEY and the
 # enemy holds (rrsim AI_HOLD) until the talk ends or its patience runs out. No
 # draw: the table reads what the interception drew. Today the PIRATES'
@@ -791,10 +796,96 @@ def parley(faction, ship, seed=0):
     return S.SPAWN_PARLEY if (seed & 0xFF) < PARLEY_ODDS else 0
 
 
-def pilot_for(faction, tier):
-    """-> the pilot id (1..) an interceptor of `faction` at `tier` flies."""
-    assert 0 <= tier <= S.TIER_MAX
-    return PILOT_TABLE.get(faction & S.SPAWN_FMASK, PILOT_DEFAULT)
+def pilot_for(faction, ship):
+    """-> the pilot id (1..) an interceptor of `faction`'s encounter row
+    `ship` (its RRMDL row, before ENEMY_UP) flies: rrfac.pilot_for"""
+    f = faction & S.SPAWN_FMASK
+    return PILOT_TABLE[(f if f < _F.F_N else 0) * 2 + (ship & 1)]
+
+
+# THE LADDERS (RR_SIMVER 42, REGULUS-SPEC 19.9.4): WHAT an interceptor is.
+# An encounter row names a faction and a SLOT - 0 light, 1 heavy, 2 fast (the
+# row's ship byte, which named the fighter, gunship or raider until 41) - and
+# the ladder turns it into a CLASS by the faction, the node's danger tier BAND
+# (LADDER_BANDS: 0-2, 3-4, 5-7) and one bit of the seed: two candidates a
+# cell, the second when bit 6 of the generator's low byte, as decision 3
+# left it, is set (PARLEY reads bit 7 of the same byte; no fresh draw, so a
+# replay holds it). A candidate in a LIVERY (11.6.3) is flown in its
+# faction's paint: the spawn record's ship byte gets SPAWN_LIV and FLT
+# takes the livery from the faction byte. Faction 0, a faction past the
+# table and a slot past 2 keep the row's ship as it is. Every encounter
+# table authors profile = slot (KESTREL's, rrgal.ENC_BASE). The factions
+# are tools/rrfac.py's ids - THE faction table - so a ladder is keyed by
+# rrfac's F_*; the cells are INVENTED (the owner's play test). This
+# replaces ENEMY_UP.
+_L = S.SPAWN_LIV
+_N = {n: i for i, n in enumerate(S.SHIP_NAMES)}
+
+
+def _c(*names):
+    """A cell's two candidates: a name, '+' after it for its livery."""
+    return tuple(_N[n.rstrip('+')] | (_L if n.endswith('+') else 0) for n in names)
+
+
+LADDER_BANDS = (3, 5)           # tier < 3 band 0, < 5 band 1, else band 2
+LADDER = {   # faction -> [band] -> (light, heavy, fast), each two candidates
+    _F.F_MER: (  # THE MERIDIAN GUILD: its classes' hulls, in its paint
+        (_c('lantern+', 'fighter+'), _c('pilgrim+', 'gunship+'), _c('lantern+', 'raider+')),
+        (_c('lantern+', 'wren+'), _c('pilgrim+', 'atlas+'), _c('lantern+', 'magpie+')),
+        (_c('lantern+', 'fighter+'), _c('atlas+', 'gunship+'), _c('magpie+', 'lantern+'))),
+    _F.F_GOR: (  # GORSE CO: the company's work hulls armed
+        (_c('wren+', 'fighter+'), _c('pilgrim+', 'gunship+'), _c('wren+', 'raider+')),
+        (_c('wren+', 'magpie+'), _c('pilgrim+', 'gunship+'), _c('magpie+', 'raider+')),
+        (_c('magpie+', 'wren+'), _c('atlas+', 'gunship+'), _c('magpie+', 'raider+'))),
+    _F.F_SCW: (  # SCALLYWAGS LOCAL 9: knockoffs, then the cutter and the jalopy
+        (_c('fighter+', 'cutter'), _c('gunship+', 'magpie+'), _c('raider+', 'raider+')),
+        (_c('cutter', 'jalopy'), _c('jalopy', 'gunship+'), _c('raider+', 'lantern+')),
+        (_c('cutter', 'jalopy'), _c('jalopy', 'gunship+'), _c('magpie+', 'raider+'))),
+    _F.F_FED: (  # THE FEEDERATION: the prowler and the picket, the frigate, the warden
+        (_c('prowler', 'picket'), _c('gunship+', 'prowler'), _c('picket', 'prowler')),
+        (_c('prowler', 'picket'), _c('frigate', 'frigate'), _c('picket', 'prowler')),
+        (_c('prowler', 'picket'), _c('warden', 'frigate'), _c('prowler', 'picket'))),
+    _F.F_ORG: (  # THE ORG: escorts, then the bigbox
+        (_c('fighter+', 'fighter+'), _c('gunship+', 'fighter+'), _c('raider+', 'fighter+')),
+        (_c('fighter+', 'lantern+'), _c('bigbox', 'gunship+'), _c('lantern+', 'raider+')),
+        (_c('fighter+', 'lantern+'), _c('bigbox', 'bigbox'), _c('lantern+', 'raider+'))),
+    _F.F_KLA: (  # THE KLANG: talons, a gunship in its paint
+        (_c('talon', 'talon'), _c('gunship+', 'talon'), _c('talon', 'raider+')),
+        (_c('talon', 'talon'), _c('talon', 'gunship+'), _c('talon', 'talon')),
+        (_c('talon', 'talon'), _c('gunship+', 'talon'), _c('talon', 'talon'))),
+}
+LADDER_NFAC = max(LADDER)       # factions 1..LADDER_NFAC, every one present
+assert LADDER_NFAC == _F.F_N - 1, "a ladder for every rrfac faction"
+assert sorted(LADDER) == list(range(1, LADDER_NFAC + 1))
+assert all(len(b) == 3 and all(len(c) == 3 and all(len(p) == 2 for p in c) for c in b)
+           for b in LADDER.values())
+assert all(r & 0x7F < S.ENEMY_N for b in LADDER.values() for c in b for p in c for r in p)
+# CIVIL TRAFFIC (reserved, NOT built: 19.9.4's encounters phase) - who a
+# faction's traffic would be; nothing reads this yet but the selfcheck
+CIVIL_TRAFFIC = {_F.F_ORG: ('dropvan',), _F.F_GOR: ('mattock', 'skip', 'jerrycan'),
+                 _F.F_MER: ('liner', 'bulker')}
+assert all(S.SHIP_NAMES.index(n) >= S.CIVIL_FIRST for v in CIVIL_TRAFFIC.values() for n in v)
+
+
+def ladder_band(tier):
+    return 0 if tier < LADDER_BANDS[0] else 1 if tier < LADDER_BANDS[1] else 2
+
+
+def pick_enemy(faction, tier, slot, seed):
+    """-> the spawn record's ship byte for an interceptor of `faction` in
+    encounter slot `slot` at danger `tier`, `seed` the generator's word as
+    decision 3 left it: the ladder's class (| SPAWN_LIV for its faction's
+    livery), or the slot itself where no ladder applies."""
+    f = faction & S.SPAWN_FMASK
+    if f not in LADDER or slot > 2:
+        return slot
+    return LADDER[f][ladder_band(tier)][slot][(seed >> 6) & 1]
+
+
+def ladder_bytes():
+    """NAV's table (nv_ladder): faction 1.. x band x slot x pick, a byte each."""
+    return bytes(LADDER[f][b][c][p] for f in range(1, LADDER_NFAC + 1)
+                 for b in range(3) for c in range(3) for p in range(2))
 
 
 def intercept_spawn(r3):
@@ -1870,7 +1961,9 @@ INTERACTIONS = [
     (IC_AT_BODY, 0, 0, 'LAND', 1, IH_DOCK),
     (IC_NEAR_OBJ, DOCK_HU // 16, DOCK_SPEED // 16, 'ENTER GATE', 1, IH_DOCK),
     (IC_ALWAYS, 0, 0, 'SCAN', 0, IH_NONE),
-    (IC_NEAR_OBJ, DOCK_HU // 16, DOCK_SPEED // 16, 'SALVAGE', 1, IH_DOCK),
+    # (RR_ABI 96, 12.10.10) a WRECK's or a BELT's offer is the SALVAGE KEY's,
+    # SCR's (rrship.work_take): Enter takes nothing there, no screen opens
+    (IC_NEAR_OBJ, DOCK_HU // 16, DOCK_SPEED // 16, 'SALVAGE', 0, IH_NONE),
 ]
 assert len(INTERACTIONS) == len(IA_PROMPT)
 
@@ -1942,9 +2035,17 @@ def emit(outdir):
     for name, at, sz in lay:
         lines.append('NVB_%-15s equ %-8d ; %d bytes' % (name.upper(), at, sz))
     lines.append('NVB_SIZE            equ %d' % total)
-    assert not PILOT_TABLE, 'pilot_for grew a table: NAV\'s nv_icpt writes one id'
-    lines.append('NV_PILOT0           equ %d        ; pilot_for: every faction and tier'
-                 % PILOT_DEFAULT)
+    assert all(pilot_for(f, k) == _F.pilot_for(f, k) for f in range(_F.F_N) for k in range(4))
+    lines.append('NV_NFAC             equ %d        ; pilot_for: the factions (rrfac)' % _F.F_N)
+    lines.append('%macro NV_PILOTS 0')
+    lines.append('nv_pilots: db ' + ', '.join(str(p) for p in PILOT_TABLE)
+                 + '  ; pilot_for: by faction, then the ship low bit')
+    lines.append('%endmacro')
+    names = [_F.PILOTS[i]['name'] for i in range(1, _F.P_N + 1)]
+    lines.append('NV_NPNAME           equ %d        ; the pilots (rrfac), ids 1..' % len(names))
+    lines.append('%macro NV_PNAMES 0')
+    lines.append('nv_pnames: db ' + ', '.join("'%s', 0" % n for n in names))
+    lines.append('%endmacro')
     assert len(PARLEY) == 1, 'PARLEY grew: NAV\'s nv_icpt tests one faction'
     (pf, prows), = PARLEY.items()
     lines.append('NV_PARFAC           equ %d        ; PARLEY: the faction' % pf)
@@ -1953,6 +2054,11 @@ def emit(outdir):
     assert 0 < PARLEY_ODDS <= 255
     lines.append('NV_PARODDS          equ %d        ; ...when the seed\'s low byte is under this'
                  % PARLEY_ODDS)
+    # THE LADDERS (RR_SIMVER 42, 19.9.4): nv_icpt's table and its bands
+    lines.append('NV_LADNFAC          equ %d        ; LADDER: factions 1..this' % LADDER_NFAC)
+    lines.append('NV_LADB1            equ %d        ; ...band 1 from this tier' % LADDER_BANDS[0])
+    lines.append('NV_LADB2            equ %d        ; ...band 2 from this tier' % LADDER_BANDS[1])
+    lines.append('%define NV_LADDER db ' + ', '.join(str(v) for v in ladder_bytes()))
     for t, v in enumerate(DEMAND):
         lines.append('NV_DEMAND%d          equ %d        ; DEMAND: tier %d\'s' % (t, v, t))
     for i, k in enumerate(KIND_NAMES[1:], 1):
@@ -2070,6 +2176,23 @@ RF_NOJFUEL, RF_NOSFUEL, RF_SDRY = 15, 16, 17   # F1 (17.8.1, 18.20.1): a lane wi
 RF_TEXT += ['NO JUMP FUEL', 'NO SUB FUEL', 'SUB FUEL EMPTY']
 RF_SALVAGED = 18                # a debris field's load into the hold (RR_SIMVER 39,
 RF_TEXT += ['SCRAP SALVAGED']   # REGULUS-SPEC 12.10.9): SCR's; HOLD FULL its refusal
+RF_NOSALV, RF_MINED = 19, 20    # (RR_ABI 96, 12.10.10) the SALVAGE KEY with nothing
+RF_TEXT += ['NOTHING TO SALVAGE', 'ROCK MINED']     # to work; a belt's take
+# THE SALVAGE KEY's OFFER on the message line (NAV's FRAME, 12.10.10): a
+# debris field with a load to take, else here's wreck or belt not worked
+# this run (rrship.work_take) - the key, then what it does
+OFFER_FIELD = 'R:SALVAGE DEBRIS'
+
+
+def offer_text(p):
+    """The message line's OFFER for POI p (17.10; 12.10.10): a wreck's
+    'R:SALVAGE NAME', a belt's 'R:MINE NAME', else 'ENTER:PROMPT NAME' - 20
+    cells at most."""
+    if p['ia'] == IA_SALVAGE:
+        t = 'R:%s %s' % ('MINE' if p['kind'] == K_BELT else 'SALVAGE', p['name'])
+    else:
+        t = 'ENTER:%s %s' % (IA_PROMPT[p['ia']], p['name'])
+    return t[:20]
 assert all(len(t) <= 20 for t in RF_TEXT) and len(RF_TEXT) <= 0x20   # (NAV's note keys: a refusal's is its number, under INTERCEPTED's 0020h)
 RF_NOCHART = 8                  # the galaxy map's (G5, REGULUS-SPEC 18.19): G outside a
 #                                 run; a lane chosen at a gate (G6 flies it)
@@ -2080,8 +2203,14 @@ assert len(IA_TEXT) == len(IA_PROMPT) and all(len(t) <= 30 for t in IA_TEXT)
 # the mode rows NAV asks the spine for (rrabi.inc RRMO_*)
 MO_SYSTEM, MO_JUMP, MO_DOCK, MO_LANE = 5, 6, 8, 10
 MDL_MAX = 29            # the highest model id drawn: R3D's own 0..3 and the PROPS
-#                         16..29 (rrmodel.PROP_IDS; Wave N7, REGULUS-SPEC 11.6).
-#                         An id over it is drawn as the station
+#                         16..29 (rrmodel.PROP_IDS; Wave N7, REGULUS-SPEC 11.6),
+MDL_LATE, MDL_LAST = 49, 52     # and the sky's local things' (17.1.2) past the
+#                         hulls. Any other id (a hull) is drawn as the station
+
+
+def local_model(m):
+    """A POI's model as NAV draws it (nv_lmdl): a prop, else the station."""
+    return m if m <= MDL_MAX or MDL_LATE <= m <= MDL_LAST else S.MDL_STATION
 
 
 class NavView:
@@ -2220,6 +2349,20 @@ def local_facing(p, gen):
     return (0, 0) if u is None else (u[0], u[1])
 
 
+def metres_text(m):
+    """A real distance in metres as a scan's RANGE shows it (17.12.5): under
+    1 km '120M', from 1 km kilometres with one decimal '2.3KM' (truncated)."""
+    return '%dM' % m if m < 1000 else '%d.%dKM' % (m // 1000, m % 1000 // 100)
+
+
+def here_range(lkind, lrange, su):
+    """THE LOCAL SCAN's RANGE (REGULUS-SPEC 17.12.5; SCR's nv_live): the POI
+    that is HERE at its REAL distance - with a local object (lkind) its true
+    range (hu, 0.5 m: metres_text), else (a body) the NAV grid's distance,
+    su x 100 km ('300KM')."""
+    return metres_text(lrange >> 1) if lkind else '%dKM' % (su * 100)
+
+
 def local_object(st, p, W=None, P0=None, Ps=None, gen=False):
     """Arrival at a CL_LOCAL POI: the simulation's local object (12.8) - its
     kind, its model, its bump radius and range, ARRIVE_HU along the jump's
@@ -2229,7 +2372,7 @@ def local_object(st, p, W=None, P0=None, Ps=None, gen=False):
     dead ahead with no line."""
     S_ = S
     st.lkind = p['kind']
-    st.lmodel = p['model'] if p['model'] <= MDL_MAX else S_.MDL_STATION
+    st.lmodel = local_model(p['model'])
     st.lbump = S_.local_bump(p['kind'], st.lmodel)       # (RR_SIMVER 13)
     st.lfc, st.lfs = local_facing(p, gen)                # (RR_SIMVER 19)
     st.L = [0, 0, ARRIVE_HU << 8]
@@ -2481,8 +2624,9 @@ def nav_tick(st, sy, inp):
                 # RR_SIMVER 23 (REGULUS-SPEC 19.9): the node's danger TIER,
                 # the system record's byte 13 (0 for KESTREL), rides with it
                 tier = min(S.TIER_MAX, sy.get('tier', 0))
-                S.spawn_record(st, row[2], row[3] | parley(row[1], row[2], st.seed),
-                               intercept_spawn(r3), row[1], tier, pilot_for(row[1], tier))
+                S.spawn_record(st, pick_enemy(row[1], tier, row[2], st.seed),
+                               row[3] | parley(row[1], row[2], st.seed),
+                               intercept_spawn(r3), row[1], tier, pilot_for(row[1], row[2]))
                 drop = e
         if drop:                        # OUT OF SUBSPACE - an arrival, an
             nv.flags = nv.flags & ~NVF_OVERLAY  # interception, an abort:
@@ -2836,8 +2980,9 @@ def parley_jump(want, ticks=900, sy=None):
                 hit = ev.event[0]
                 if hit != 'intercept':
                     break
-                ship, prof, fac = st.nav[o + 1], st.nav[o + 2], st.nav[o + 3] & S.SPAWN_FMASK
-                if ship not in PARLEY.get(fac, ()) or bool(prof & S.SPAWN_PARLEY) != want:
+                row = ev.event[2]               # (RR_SIMVER 42: the row's
+                prof, fac = st.nav[o + 2], row[1]   # SLOT, before the ladder)
+                if row[2] not in PARLEY.get(fac, ()) or bool(prof & S.SPAWN_PARLEY) != want:
                     hit = 'other'
                     break
         if hit == 'intercept':
@@ -2869,7 +3014,7 @@ def new_flight(sy, player='CORSAIR', seed=1):    # (SETUP's default class, RR_SI
     nav = nav_init(sy)
     p = sy['pois'][NavView(nav).here]
     st = S.new_system(player, seed, kind=p['kind'],
-                      model=p['model'] if p['model'] <= MDL_MAX else S.MDL_STATION,
+                      model=local_model(p['model']),
                       nav=nav)
     return st
 
@@ -3205,7 +3350,8 @@ def emit_tick():
           ('NVRF_NOCHART', RF_NOCHART), ('NVRF_NOHOLD', RF_NOHOLD),
           ('NVRF_CONTACT', RF_CONTACT), ('NVRF_TAKEN', RF_TAKEN),
           ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH), ('NVRF_NOHELP', RF_NOHELP),
-          ('NVRF_SALVAGED', RF_SALVAGED),
+          ('NVRF_SALVAGED', RF_SALVAGED), ('NVRF_NOSALV', RF_NOSALV), ('NVRF_MINED', RF_MINED),
+          ('NV_IA_SALVAGE', IA_SALVAGE),
           ('NVRF_NOJFUEL', RF_NOJFUEL),
           ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),
           ('NVF_STRAND', NVF_STRAND), ('NV_LANE_FUEL', LANE_FUEL), ('NV_JREF', _SH.FUEL['jref']), ('NV_JHOME', _SH.FUEL['jhome']),
@@ -3214,7 +3360,7 @@ def emit_tick():
           ('NV_NCLASS', _SH.CLASS_N), ('NV_MREFINERY', __import__('rrgal').M_REFINERY),
           ('NV_FPIRATE', _SH.STN_NUM['pirate']),
           ('NV_CONE10', CONE10), ('NV_FA_ZMIN', FA_ZMIN), ('NV_ZMIN', R.Z_MIN),
-          ('NV_MDLMAX', MDL_MAX), ('NV_LRANGE0', S.rlen(0, 0, ARRIVE_HU)),
+          ('NV_MDLMAX', MDL_MAX), ('NV_MDLLATE', MDL_LATE), ('NV_MDLLAST', MDL_LAST), ('NV_LRANGE0', S.rlen(0, 0, ARRIVE_HU)),
           ('NV_LAUNCH_HUN', (-LAUNCH_HU) & 0xFFFF), ('NV_LRANGEL', S.rlen(0, 0, LAUNCH_HU)),
           ('NV_MAXPOI', MAX_POI), ('NV_ITEMSZ', 10), ('NV_SYSBYTES', len(system_bytes(KESTREL))),
           ('NV_INKMARK', INK_MARK), ('NV_INKSEL', INK_SEL), ('NV_INKGLARE', INK_GLARE),
@@ -3250,7 +3396,7 @@ def emit_tick():
     rows('nv_ease', EASE)
     rows('nv_lbump', [S.LOCAL_BUMP.get(k, 0) for k in range(len(KIND_NAMES))])
     L.append('NV_MBUMP0          equ %d' % S.MODEL_BUMP0)   # a prop's bump, by
-    rows('nv_mbump', [S.MODEL_BUMP[m] for m in range(S.MODEL_BUMP0, MDL_MAX + 1)])  # model
+    rows('nv_mbump', [S.MODEL_BUMP[m] for m in range(S.MODEL_BUMP0, MDL_LAST + 1)])  # model
     rows('nv_kclass', [KIND_CLASS.get(k, CL_LOCAL) for k in range(len(KIND_NAMES))], 'db')
     ia = []
     for cond, rng, spd, prompt, scr, hd in INTERACTIONS:

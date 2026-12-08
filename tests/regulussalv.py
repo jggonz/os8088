@@ -1,29 +1,39 @@
 #!/usr/bin/env python3
-"""regulussalv - Regulus Run's SALVAGE and the RECYCLING YARD by a real run
-(the row `regulus-salvage`; REGULUS-SPEC 12.10.9 and 19.18.12; RR_ABI
-95, RR_SIMVER 39) on the emulated 5150's CGA, its lone Hercules and the
-XT's VGA, the game on its own clock.
+"""regulussalv - Regulus Run's SALVAGE KEY, WRECKS, BELTS and the RECYCLING
+YARD by a real run (the row `regulus-salvage`; REGULUS-SPEC 12.10.9,
+12.10.10 and 19.18.12; RR_ABI 96, RR_SIMVER 40) on the emulated 5150's CGA,
+its lone Hercules and the XT's VGA, the game on its own clock.
 
 A NEW RUN (2A17, the WREN), the home station LEFT; then:
 
   1. a gunship's DEBRIS FIELD with salvage put 50 m ahead and the ship
      stopped (one paused write - the harness's, not the game's: a kill's
-     field is a draw away from holding salvage): SCR's SALVAGE - the note
-     SCRAP SALVAGED, the hold rrship.salvage_take's (SCRAP stacked), the
-     field's load counted and its ANIMATION running; while it runs, the
-     packet's salvage lines (ink INK_SALV) at frame ends equal rrsim.fx_salv
-     for the state FLT drew from (SALV_SHOTS=dir keeps every second frame:
-     the clip);
-  2. the field's next loads, one an animation, and the field CONSUMED at the
-     last one's end; the hold the three loads' (11 SCRAP);
-  3. RED: a second field with the hold filled (a poke) says HOLD FULL, and
-     the field and its loads stay;
+     field is a draw away from holding salvage): the line offers R:SALVAGE
+     DEBRIS and NOTHING is taken until R (RED: the automatic salvage of
+     RR_ABI 95 would have); R: SCR's SALVAGE - the note SCRAP SALVAGED, the
+     hold rrship.salvage_take's (SCRAP stacked), the field's load counted
+     and its ANIMATION running; while it runs, the packet's salvage lines
+     (ink INK_SALV) at frame ends equal rrsim.fx_salv for the state FLT drew
+     from (SALV_SHOTS=dir keeps every second frame: the clip);
+  2. the field's next loads, R each time the line offers one again, and the
+     field CONSUMED at the last one's end; the hold the three loads' (11
+     SCRAP);
+  3. RED: a second field with the hold filled (a poke): R says HOLD FULL,
+     and the field and its loads stay;
+  3b. A WRECK (a POI of the record made a wreck, HERE, the local object
+     250 m ahead - pokes): the line R:SALVAGE <NAME>, R: the hold
+     rrship.work_take's (SCRAP), SCRAP SALVAGED, the TK_WORK thing's pieces
+     equal to rrsim.fx_salv, its POD when the place's key leaves one; R
+     again: NOTHING TO SALVAGE and the offer gone (the place WORKED in its
+     run record). A BELT (another POI): R:MINE <NAME>, R: ROCK MINED, the
+     hold work_take's (ROCK, no bonus);
   4. SELLING: the hold's first cell SCRAP 10 (a poke), STATION opened on
      the home station (the debug mailbox), SELL, Enter: the credits up by
-     10 x rrship.sell_price there; LEAVE; the station's name made YARDS in
-     the system record (a poke), STATION again: STN's st_yard, the title's
-     RECYCLER, and SELL pays 10 x the YARD's price - STN_NUM['yard']% of
-     the ordinary.
+     10 x rrship.sell_price there; then the cell ROCK 10 (a poke), Enter:
+     10 x ROCK's price; LEAVE; the station's name made YARDS in the system
+     record (a poke), STATION again: STN's st_yard, the title's RECYCLER,
+     and SELL pays 10 x the YARD's price for SCRAP - STN_NUM['yard']% of
+     the ordinary - and ROCK's ordinary price.
 
     python3 tests/regulussalv.py [cga|herc|vga ...]   (SALV_SHOTS=DIR: the shots)
 """
@@ -70,7 +80,11 @@ def shot(m, tag, name):
     d = os.environ.get("SALV_SHOTS")
     if d:
         os.makedirs(d, exist_ok=True)
-        wd, ht, data = m.fbuf(0)
+        m.pause()                       # (the guest waits for the picture)
+        try:
+            wd, ht, data = m.fbuf(0)
+        finally:
+            m.run()
         M.write_png_rgb(os.path.join(d, "%s-%s.png" % (tag, name)), wd, ht, data)
 
 
@@ -116,7 +130,7 @@ def at_frame_end(m, p, frames=1):
     return S.unpack_into(S.Rec(S.STATE), S.STATE, raw), sc
 
 
-def anim_check(m, p, tag, g, frames=10, clip=None):
+def anim_check(m, p, tag, g, frames=10, clip=None, name="clip"):
     """While a load's animation runs: the packet's INK_SALV lines equal
     rrsim.fx_salv's at each frame end. -> frames compared with pieces."""
     seen = 0
@@ -128,7 +142,7 @@ def anim_check(m, p, tag, g, frames=10, clip=None):
         got = [ln[:4] for ln in gl if ln[4] == S.INK_SALV]
         want = []
         for th in st.thing:
-            if th.tkind == S.TK_FIELD and th.tflags & S.TF_ANIM:
+            if th.tkind in (S.TK_FIELD, S.TK_WORK) and th.tflags & S.TF_ANIM:
                 S.fx_salv(st, th, g, lambda ln, ink: want.append(ln))
         room = 8 - sum(1 for ln in gl if ln[4] != S.INK_SALV)
         if not check(got == want[:room], "%s: the salvage's pieces at frame %d (tick %d): %r, "
@@ -136,7 +150,7 @@ def anim_check(m, p, tag, g, frames=10, clip=None):
             return seen
         seen += bool(want)
         if clip is not None and k % 2 == 0:
-            shot(m, tag, "clip-%03d" % clip[0])
+            shot(m, tag, "%s-%03d" % (name, clip[0]))
             clip[0] += 1
     return seen
 
@@ -155,6 +169,109 @@ def stn_addr(name):
 
 def things(m, p):
     return RPOD.things(m, p)
+
+
+def press_r(m, p, tag, what):
+    NK.key(p, "KeyR", what)
+
+
+def offer(m, p, text, tag, guest=25.0):
+    """The line reads `text` - after a station's raised hail, which comes
+    first and stands 15 s (NVP_HLIFE)"""
+    try:
+        M.until(m, lambda mm: RG.note(mm, p).rstrip(b"\0").startswith(text), text.decode(),
+                guest=guest)
+    except M.MartyError:
+        pass
+    return check(RG.note(m, p).rstrip(b"\0").startswith(text),
+                 "%s: the line %r (want %r)" % (tag, RG.note(m, p), text))
+
+
+def place(m, p, tag, kind, poi):
+    """POI `poi` of the system record made a `kind` (IA_SALVAGE), HERE, and
+    the local object put 250 m ahead with no bump, the ship stopped - pokes."""
+    import rrnav as N
+    sy = K["RRST_SYS"] + 16 + 16 * poi
+    RG.state_poke(m, p, sy + 5, bytes([kind]))
+    RG.state_poke(m, p, sy + 12, bytes([N.IA_SALVAGE]))
+    st = p.block()["segs"]["STATE"] << 4
+    m.pause()
+    try:
+        m.write(st + Q["FS_pspeed"], struct.pack("<h", 0))
+        m.write(st + Q["FS_L"], bytes([0, 0, 0, 0, 0, 0, 0, 500 & 0xFF, 500 >> 8]))
+        m.write(st + Q["FS_lbump"], struct.pack("<H", 0))
+        m.write(st + K["RRST_NAV"] + S.nvb()["HERE"], bytes([poi]))
+        m.write(st + K["RRST_NAV"] + S.nvb()["SEL"], b"\xff")
+    finally:
+        m.run()
+
+
+def work_leg(m, p, tag, g):
+    """3b: a WRECK salvaged, its pod; a BELT mined."""
+    import rrnav as N
+    sy = bytes(RG.state_read(m, p, K["RRST_SYS"], 512))
+    seed, npoi = struct.unpack_from("<H", sy, 10)[0], sy[3]
+    hs = R.first_station(sy)
+    cand = [j for j in range(npoi) if j != hs]
+    wk = next((j for j in cand if R.work_pod(N.K_WRECK, R.work_key(seed, j))), cand[0])
+    bl = next(j for j in cand if j != wk)
+    nb = 16 + 16 * npoi + 8 * sy[4] + 16 * sy[5]
+    for kind, j, word, note, it in ((N.K_WRECK, wk, b"SALVAGE", b"SCRAP SALVAGED", R.I_SCRAP),
+                                    (N.K_BELT, bl, b"MINE", b"ROCK MINED", R.I_ROCK)):
+        name = sy[nb + 8 * j:nb + 8 * j + 8].split(b"\0")[0]
+        place(m, p, tag, kind, j)
+        if not offer(m, p, b"R:" + word + b" " + name, tag):
+            shot(m, tag, "7-%s-no-offer" % word.decode().lower())
+            return
+        p.wait_ticks(12)
+        shot(m, tag, "7-%s-offer" % word.decode().lower())
+        run0 = RPOD.run_part(m, p)
+        pods0 = sum(1 for t in things(m, p) if t["kind"] == S.TK_POD)
+        want, how, u, pod = R.work_take(run0, kind, seed, j)
+        press_r(m, p, tag, "R: %s" % word.decode())
+        try:
+            M.until(m, lambda mm: note in RG.note(mm, p), note.decode(), guest=5.0)
+        except M.MartyError:
+            pass
+        said = RG.note(m, p)
+        seen = anim_check(m, p, tag, g, 10, [0], "8-%s-taken" % word.decode().lower())
+        check(seen >= 3, "%s: %s: the animation drew in only %d frames" % (tag, word, seen))
+        run1 = RPOD.run_part(m, p)
+        th = things(m, p)
+        check(how == R.SV_TAKEN and RPOD.hold_of(run1) == RPOD.hold_of(want)
+              and note in said,
+              "%s: %s: hold %r (want %r: %d %s), note %r" % (
+                  tag, word, RPOD.hold_of(run1)[:8], RPOD.hold_of(want)[:8], u,
+                  R.ITEMS[it]["name"], said))
+        check(sum(1 for t in th if t["kind"] == S.TK_POD) - pods0 == int(pod),
+              "%s: %s: things %r (want %s)" % (tag, word, th, "a POD" if pod else "no pod"))
+        p.wait_ticks(64)
+        th = things(m, p)
+        check(not any(t["kind"] == S.TK_WORK for t in th),
+              "%s: %s: the animation's thing still there: %r" % (tag, word, th))
+        press_r(m, p, tag, "R again")
+        p.wait_ticks(4)
+        h2 = RPOD.hold_of(RPOD.run_part(m, p))
+        check(h2 == RPOD.hold_of(run1) and b"NOTHING TO SALVAGE" in RG.note(m, p),
+              "%s: %s again: note %r, the hold changed %r (want NOTHING TO SALVAGE)" % (
+                  tag, word, RG.note(m, p), h2 != RPOD.hold_of(run1)))
+        p.wait_ticks(80)
+        check(not RG.note(m, p).startswith(b"R:"), "%s: %s worked, the line still offers: %r"
+              % (tag, word, RG.note(m, p)))
+        if kind == N.K_BELT:                    # the ROCK in the hold (I)
+            NK.key(p, "KeyI", "the inventory")
+            p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD", 20.0)
+            p.wait_ticks(8)
+            shot(m, tag, "9-hold-rock")
+            NK.key(p, "KeyI", "back")
+            p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+            p.wait_ticks(4)
+        print("regulussalv: %s: %s %s: %d %s, %s; again NOTHING TO SALVAGE" % (
+            tag, word.decode(), name.decode(), u, R.ITEMS[it]["name"],
+            "a pod" if pod else "no pod"), flush=True)
+    st = p.block()["segs"]["STATE"] << 4          # (HERE the station again)
+    m.write(st + K["RRST_NAV"] + S.nvb()["HERE"], bytes([hs]))
+    RG.state_poke(m, p, K["RRST_RUN"] + R.run3_at("run_hold"), bytes(2 * R.CELLS))
 
 
 def one(tag, machine):
@@ -176,29 +293,40 @@ def one(tag, machine):
             return
         p.wait_ticks(8)
         g, _ = RFR.geometry(m, p)
-        # 1. the first load
+        # 1. the first load: offered, nothing taken without the key, then R
         run0 = RPOD.run_part(m, p)
         put_field(m, p, 0)
+        offer(m, p, b"R:SALVAGE DEBRIS", tag)
+        p.wait_ticks(12)            # (VID draws the line's cells over frames)
+        shot(m, tag, "0-offer")
+        p.wait_ticks(30)
+        check(RPOD.hold_of(RPOD.run_part(m, p)) == RPOD.hold_of(run0),
+              "%s: salvage taken with no key" % tag)
+        press_r(m, p, tag, "R: salvage")
         try:
-            M.until(m, lambda mm: RPOD.run_part(mm, p) != run0, "the first load", guest=20.0)
+            M.until(m, lambda mm: b"SCRAP SALVAGED" in RG.note(mm, p), "SCRAP SALVAGED", guest=5.0)
+        except M.MartyError:
+            pass
+        said = RG.note(m, p)        # (a timed note: the line offers the next load after it)
+        clip = [0]
+        seen = anim_check(m, p, tag, g, 12, clip)
+        try:
+            M.until(m, lambda mm: RPOD.hold_of(RPOD.run_part(mm, p)) != RPOD.hold_of(run0),
+                    "the first load", guest=20.0)
         except M.MartyError as e:
             check(False, "%s: no salvage: %s - things %r, note %r, the link SALV %r" % (
                 tag, e.args[0][:40], things(m, p), RG.note(m, p),
                 RPOD.rd(m, p, "SCENE", K["RRSL"] + K["RRSL_SALV"], 1)))
             shot(m, tag, "1-not-salvaged")
             return
-        p.wait_ticks(1)
         exp, how, u = R.salvage_take(run0, a_field(S.TF_SALV | S.TF_IN))
         run1 = RPOD.run_part(m, p)
         th = things(m, p)
         check(how == R.SV_TAKEN and RPOD.hold_of(run1) == RPOD.hold_of(exp)
-              and b"SCRAP SALVAGED" in RG.note(m, p)
-              and th[0]["kind"] == S.TK_FIELD and (th[0]["flags"] & S.TF_LOADS) >> 3 == 1,
+              and b"SCRAP SALVAGED" in said
+              and (th[0]["kind"] != S.TK_FIELD or (th[0]["flags"] & S.TF_LOADS) >> 3 == 1),
               "%s: the first load (%d SCRAP): hold %r (want %r), note %r, the field %r" % (
-                  tag, u, RPOD.hold_of(run1)[:8], RPOD.hold_of(exp)[:8], RG.note(m, p), th[0]))
-        shot(m, tag, "1-salvaging")
-        clip = [0]
-        seen = anim_check(m, p, tag, g, 12, clip)
+                  tag, u, RPOD.hold_of(run1)[:8], RPOD.hold_of(exp)[:8], said, th[0]))
         check(seen >= 3, "%s: the animation drew in only %d frames" % (tag, seen))
         print("regulussalv: %s: a load of %d SCRAP, SCRAP SALVAGED, the animation equal to "
               "rrsim.fx_salv in %d frames" % (tag, u, seen), flush=True)
@@ -211,6 +339,9 @@ def one(tag, machine):
                 clip[0] += 1
                 if not st.thing[0].tkind:
                     break
+        for _ in range(S.salv_loads(a_field()) - 1):      # R as the line offers
+            offer(m, p, b"R:SALVAGE DEBRIS", tag, guest=20.0)
+            press_r(m, p, tag, "R: the next load")
         try:
             M.until(m, lambda mm: not any(t["kind"] for t in things(mm, p)),
                     "the field consumed", guest=30.0)
@@ -240,6 +371,8 @@ def one(tag, machine):
             full += bytes([it, c])
         RG.state_poke(m, p, K["RRST_RUN"] + R.run3_at("run_hold"), bytes(full))
         put_field(m, p, 0)
+        offer(m, p, b"R:SALVAGE DEBRIS", tag)
+        press_r(m, p, tag, "R: a full hold")
         try:
             M.until(m, lambda mm: b"HOLD FULL" in RG.note(mm, p), "HOLD FULL", guest=10.0)
         except M.MartyError:
@@ -251,6 +384,11 @@ def one(tag, machine):
               "%s: a full hold: note %r, the field %r (want HOLD FULL, the field untouched)"
               % (tag, RG.note(m, p), th[0]))
         shot(m, tag, "3-hold-full")
+        RG.state_poke(m, p, K["RRST_RUN"] + R.run3_at("run_hold"), bytes(2 * R.CELLS))
+        st_ = p.block()["segs"]["STATE"] << 4      # (the field gone: a clean area)
+        m.write(st_ + Q["FS_thing"], bytes(Q["FST_SIZE"] * 2))
+        # 3b. A WRECK salvaged, a BELT mined
+        work_leg(m, p, tag, g)
         # 4. SELLING at the home station, then at a YARD
         lst = RH.Lst()
         sel = lst.bss("st_sel")
@@ -266,7 +404,9 @@ def one(tag, machine):
                 RG.state_poke(m, p, K["RRST_SYS"] + nb, bytes(sy[nb:nb + 8]))
             hb = bytearray(RG.state_read(m, p, K["RRST_RUN"] + R.run3_at("run_hold"), 2 * R.CELLS))
             c0 = R.inv_first(mask)
+            c1 = R.inv_step(mask, c0, "right")
             hb[2 * c0:2 * c0 + 2] = bytes([R.I_SCRAP, 10])
+            hb[2 * c1:2 * c1 + 2] = bytes([R.I_ROCK, 10])
             RG.state_poke(m, p, K["RRST_RUN"] + R.run3_at("run_hold"), bytes(hb))
             sc = p.block()["segs"]["SCENE"] << 4
             m.write(sc + K["RRSL"] + K["RRSL_HOLD"], b"\x02")
@@ -302,6 +442,17 @@ def one(tag, machine):
             check(cr1 - cr0 == 10 * unit, "%s: SELL 10 SCRAP at %s: credits %d -> %d (want +%d, "
                   "%d a unit)" % (tag, stn["name"], cr0, cr1, 10 * unit, unit))
             shot(m, tag, "6-%s-sold" % ("yard" if yard else "station"))
+            NK.key(p, "ArrowRight", "the ROCK's cell")      # ROCK: the market's
+            p.wait_ticks(4)
+            shot(m, tag, "6r-%s-rock" % ("yard" if yard else "station"))
+            NK.key(p, "Enter", "sell the ROCK")
+            p.wait_ticks(6)
+            cr2 = struct.unpack_from("<I", RG.run_block(m, p), R.run3_at("run_credits"))[0]
+            ur = R.sell_price(stn, R.I_ROCK)
+            check(cr2 - cr1 == 10 * ur and ur == R.sell_price(dict(stn, yard=False), R.I_ROCK),
+                  "%s: SELL 10 ROCK at %s: credits %d -> %d (want +%d, %d a unit, no yard's rate)"
+                  % (tag, stn["name"], cr1, cr2, 10 * ur, ur))
+            shot(m, tag, "6r-%s-sold" % ("yard" if yard else "station"))
             NK.key(p, "Escape", "the menu")
             p.wait_ticks(4)
             NK.key(p, "Escape", "LEAVE")
@@ -310,8 +461,8 @@ def one(tag, machine):
         check(len(sold) == 2 and sold[1] == sold[0] * R.STN_NUM["yard"] // 100,
               "%s: the yard's unit %r against the station's (want %d%%)" % (
                   tag, sold, R.STN_NUM["yard"]))
-        print("regulussalv: %s: SCRAP sold at %d CR a unit at the station, %d at the YARD"
-              % (tag, *sold), flush=True)
+        print("regulussalv: %s: SCRAP sold at %d CR a unit at the station, %d at the YARD; "
+              "ROCK at its ordinary price at both" % (tag, *sold), flush=True)
 
 
 def main():

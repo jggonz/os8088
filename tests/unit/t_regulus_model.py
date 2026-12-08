@@ -251,8 +251,8 @@ def main():
        "models/props/ and models/ships/ hold exactly rrmodel.PROP_IDS's props",
        "a prop with no id ships nowhere; an id with no file is a hole")
     eq(sorted(snames), sorted(rrmodel.PROP_IDS[i] for i in rrmodel.PROP_IDS
-                              if i >= rrmodel.SHIP_FIRST),
-       "the ship hulls are the ids from SHIP_FIRST", "REGULUS-SPEC 11.6.1")
+                              if rrmodel.is_ship(i)),
+       "the ship hulls are the ids SHIP_FIRST .. SHIP_END - 1", "REGULUS-SPEC 11.6.1, 17.1.2")
     props = {}
     for n in pnames + snames:
         props[n] = rrmodel.compile_file(rrmodel.prop_path(n))
@@ -321,6 +321,33 @@ def main():
           == K["RR_MODELS_KB"] * 1024,      # (then the art buffer, 13.2.1)
           "the PROPS part (%d bytes) fits MODELS above RRP_OFF with the "
           "loader's room" % len(part))
+    # THE LIVERIES (REGULUS-SPEC 11.6.3, RR_ABI 99): the trailer read the
+    # way R3D reads it - the part's last byte the count, the records before
+    # it - each livery's pairs to materials, never to `hull` (CGA's white)
+    def read_liv(b):
+        n = b[-1]
+        recs = []
+        for k in range(1, n + 1):
+            o = len(b) - 1 - (n - k + 1) * K["RRL_SIZE"]
+            mp = list(range(16))
+            for q in range(K["RRL_PAIRS"]):
+                a, c = b[o + 2 * q], b[o + 2 * q + 1]
+                if a < 16:
+                    mp[a] = c
+            recs.append(mp[:rrmodel.T.NMAT])
+        return recs
+    livs = read_liv(part)
+    eq(len(livs), len(rrmodel.LIVERY_FACTIONS), "the PROPS part: a livery a faction")
+    eq(K["RRL_PAIRS"], rrmodel.LIV_PAIRS, "rrabi.inc's RRL_PAIRS is rrmodel's LIV_PAIRS")
+    eq(K["RRL_COUNT"], len(livs), "rrabi.inc's RRL_COUNT (SETUP's L) is the part's count")
+    for k, mp in enumerate(livs, 1):
+        eq(mp, rrmodel.livery_map(k), "livery %d (%s) read back as R3D reads it"
+           % (k, rrmodel.LIVERY_FACTIONS[k - 1]), "REGULUS-SPEC 11.6.3")
+        check(all(c < rrmodel.T.NMAT and (c == m or c != rrmodel.T.MAT["hull"])
+                  for m, c in enumerate(mp)), "livery %d maps to materials, never to hull" % k)
+    br = bytearray(part)
+    br[-1] -= 1                         # red arm: the count off by one moves
+    check(read_liv(bytes(br))[0] != livs[0], "red: a livery count off by one is read wrong")
     built_p = open(os.path.join(t.dir, "rrgen", "rrprops.bin"), "rb").read()
     eq(built_p, part, "the build's rrprops.bin is the part rrmodel makes now",
        "R3D's guest would draw a prop this row did not prove")

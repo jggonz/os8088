@@ -6,6 +6,17 @@ ship's weapon at its tier's odds, SCEPTRE at tier 5 up, else the cargo - for
 every hull row, every tier and a sweep of seeds, on an 8086 emulated by
 unicorn (host only). Red arm: rl_kdrop zeroed in the image, and the guest
 must part from the reference.
+
+And the POD SCAN's line (REGULUS-SPEC 17.12.3): nv_pline equals
+rrship.pod_lines' text - '4 FOD  4T  100CR', the count, the label, the mass
+and the value - for every item and every count up to its stack. Red arm:
+rl_ival zeroed.
+
+And THE DEBRIS FIELD's scan and the LOCAL scan's RANGE (17.12.5): nv_flive
+equals rrship.field_lines (LOADS left, SCRAP to expect) for every class,
+four utility fits, three radii, every loads-taken count and a seed sweep,
+a field with no salvage left too (red arm: rl_csalv zeroed); nv_hrng equals
+rrnav.here_range for a local object's range sweep and a body's su.
 """
 import os
 import re
@@ -21,7 +32,8 @@ import rrsim as S                                           # noqa: E402
 try:
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
     from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CS,
-                                   UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_IP,
+                                   UC_X86_REG_DI, UC_X86_REG_DS, UC_X86_REG_ES,
+                                   UC_X86_REG_IP,
                                    UC_X86_REG_SP, UC_X86_REG_SS)
 except ImportError:
     print("t_regulus_drop: SKIP (no unicorn)")
@@ -45,17 +57,120 @@ def label(name):
     raise KeyError(name)
 
 
-def run(img, at, ax, bx):
+def run(img, at, ax, bx, di=0, regs=False):
     uc = Uc(UC_ARCH_X86, UC_MODE_16)
     uc.mem_map(0, 0x100000)
     uc.mem_write(SEG << 4, img)
     uc.mem_write((STK << 4) + 0xFFFE - 2, struct.pack("<H", 0xFFF0))     # the return
     for r, v in ((UC_X86_REG_CS, SEG), (UC_X86_REG_DS, SEG), (UC_X86_REG_ES, SEG),
                  (UC_X86_REG_SS, STK), (UC_X86_REG_SP, 0xFFFE - 2), (UC_X86_REG_AX, ax),
-                 (UC_X86_REG_BX, bx)):
+                 (UC_X86_REG_BX, bx), (UC_X86_REG_DI, di)):
         uc.reg_write(r, v)
     uc.emu_start((SEG << 4) + at, (SEG << 4) + 0xFFF0, count=4000)
+    if regs:
+        return bytes(uc.mem_read((SEG << 4) + di, 32))
     return uc.reg_read(UC_X86_REG_AX)
+
+
+OUT = 0xF000
+F_LOADS, F_SCRAP = (int(re.search(r"^RRT_F_%s equ (\d+)" % k, open(os.path.join(
+    ROOT, "build", "rrgen", "rrtext.inc")).read(), re.M).group(1)) for k in ("LOADS", "SCRAP"))
+F_CARGO = int(re.search(r"^RRT_F_CARGO equ (\d+)", open(os.path.join(
+    ROOT, "build", "rrgen", "rrtext.inc")).read(), re.M).group(1))
+
+
+def lines(img, at):
+    """nv_pline for every item (a bare one) and count against
+    rrship.pod_lines' format: -> the mismatches."""
+    bad = []
+    for it in range(1, R.ITEM_N):
+        x = R.ITEMS[it]
+        if x is None:
+            continue
+        for n in range(1, x['stack'] + 1):
+            out = run(img, at, (n << 8) | it, 0, OUT, True)
+            want = b"%c%d %s  %dT  %dCR\0" % (F_CARGO, n, x['label'].encode(), n * x['mass'],
+                                             n * R.pod_value(it))
+            if not out.startswith(want):
+                bad.append((it, n, out[:len(want)], want))
+    return bad
+
+
+STATE, STK2 = 0x3000, 0x9000
+GEN = os.path.join(ROOT, "build", "rrgen")
+
+
+def equs(*files):
+    q = {}
+    for f in files:
+        for ln in open(f, errors="replace"):
+            m = re.match(r"^\s*(\w+)\s+equ\s+(0x[0-9A-Fa-f]+|\d+)\b", ln)
+            if m:
+                q.setdefault(m.group(1), int(m.group(2), 0))
+    return q
+
+
+def bss(name):
+    """An address SCR's listing assembled into an instruction naming it."""
+    for ln in open(LST, errors="replace"):
+        m = re.match(r"\s*\d+ [0-9A-F]{8} [0-9A-F]+\[([0-9A-F]{4})\]", ln)
+        if m and re.search(r"\[(es:)?%s\]" % re.escape(name), ln):
+            v = m.group(1)
+            return int(v[2:] + v[:2], 16)
+    raise KeyError(name)
+
+
+def run_state(img, at, state, ds_poke=()):
+    """A routine with STATE (rr_ctx's) = `state` (offset -> bytes), DI = OUT
+    -> the bytes at OUT."""
+    uc = Uc(UC_ARCH_X86, UC_MODE_16)
+    uc.mem_map(0, 0x100000)
+    uc.mem_write(SEG << 4, img)
+    ctx = bss("rr_ctx + RRC_STATE")
+    uc.mem_write((SEG << 4) + ctx, struct.pack("<H", STATE))
+    for off, b in ds_poke:
+        uc.mem_write((SEG << 4) + off, b)
+    for off, b in state:
+        uc.mem_write((STATE << 4) + off, b)
+    uc.mem_write((STK2 << 4) + 0xFFFE - 2, struct.pack("<H", 0xFFF0))
+    for r, v in ((UC_X86_REG_CS, SEG), (UC_X86_REG_DS, SEG), (UC_X86_REG_ES, STATE),
+                 (UC_X86_REG_SS, STK2), (UC_X86_REG_SP, 0xFFFE - 2), (UC_X86_REG_DI, OUT)):
+        uc.reg_write(r, v)
+    uc.emu_start((SEG << 4) + at, (SEG << 4) + 0xFFF0, count=200000)
+    return bytes(uc.mem_read((SEG << 4) + OUT, 32))
+
+
+def fields(img, at, Q, quick=False):
+    """nv_flive against rrship.field_lines -> the mismatches."""
+    bad = []
+    for cls in range(R.CLASS_N):
+        if quick and cls not in (0, 7):
+            continue
+        for ut in (None, (0, R.U_GLEANER), (R.U_EMPTY, 0), (R.U_GLEANER, R.U_GLEANER)):
+            _, run_, _ = R.new_run(cls, 0, 0x2A17)
+            b = bytearray(run_[:R.RUN_SAVED])
+            if ut is not None:
+                sh = R.run3_at("run_ship")
+                b[sh + 24], b[sh + 25] = ut
+            run_ = bytes(b)
+            for trad in (8, 10, 12):
+                for ts in (0, 0x0800, 0x1000, 0x4000, 0x7800, 0xFFFF, 0x5A35):
+                    for k in range(4):
+                        for salv in (S.TF_SALV, 0):
+                            th = S.Rec(S.THING)
+                            th.tkind, th.trad, th.tseed = S.TK_FIELD, trad, ts
+                            th.tflags = salv | (k << 3)
+                            t = bytearray(Q["FST_SIZE"])
+                            t[Q["FST_tkind"]], t[Q["FST_tflags"]] = th.tkind, th.tflags
+                            t[Q["FST_trad"]] = trad
+                            struct.pack_into("<H", t, Q["FST_tseed"], ts)
+                            out = run_state(img, at, [(Q["RRST_RUN"], run_), (Q["FS_thing"], bytes(t))],
+                                            [(bss("nv_podi"), b"\0")])
+                            ld, sc = R.field_lines(run_, th)
+                            want = b"%c%s\0%c%s\0" % (F_LOADS, ld.encode(), F_SCRAP, sc.encode())
+                            if not out.startswith(want):
+                                bad.append((cls, ut, trad, hex(ts), k, salv, out[:len(want)], want))
+    return bad
 
 
 def sweep(img, at):
@@ -89,12 +204,55 @@ def main():
         img[kd + k] = 0
     if not sweep(bytes(img), at):
         FAILS.append("red arm: with rl_kdrop zeroed the guest still equals the reference")
+    img = bytearray(open(BIN, "rb").read())        # THE POD SCAN's line (17.12.3)
+    pl = label("nv_pline")
+    bad = lines(bytes(img), pl)
+    if bad:
+        FAILS.append("SCR's pod scan line differs from rrship.pod_lines: %d cases, the first %r"
+                     % (len(bad), bad[:2]))
+    iv = label("rl_ival")
+    for k in range(2 * R.ITEM_N):                   # RED ARM: the values zeroed
+        img[iv + k] = 0
+    if not lines(bytes(img), pl):
+        FAILS.append("red arm: with rl_ival zeroed the pod scan's line still equals the reference")
+    # THE DEBRIS FIELD's scan and the LOCAL scan's RANGE (17.12.5)
+    import rrprobe
+    import rrnav as N
+    Q = dict(rrprobe.K)
+    Q.update(equs(os.path.join(GEN, "rrsimeq.inc")))
+    img = bytearray(open(BIN, "rb").read())
+    fl = label("nv_flive")
+    bad = fields(bytes(img), fl, Q)
+    if bad:
+        FAILS.append("SCR's debris scan differs from rrship.field_lines: %d cases, the first %r"
+                     % (len(bad), bad[:2]))
+    red = bytearray(img)
+    cs = label("rl_csalv")
+    for k in range(R.CLASS_N):                      # RED ARM: MAGPIE's bonus gone
+        red[cs + k] = 0
+    if not fields(bytes(red), fl, Q, True):
+        FAILS.append("red arm: with rl_csalv zeroed the debris scan still equals the reference")
+    hr, nh = label("nv_hrng"), 0
+    for lk in (0, 1):
+        for v in (list(range(0, 2400, 7)) + [1998, 1999, 2000, 2001, 2199, 2200, 65535, 30000]
+                  if lk else range(0, 8)):
+            st = [(Q["FS_lkind"], bytes([lk]))]
+            if lk:
+                st.append((Q["FS_lrange"], struct.pack("<H", v)))
+            out = run_state(bytes(img), hr, st, [] if lk else [(bss("nv_rsu"), struct.pack("<H", v))])
+            want = N.here_range(lk, v if lk else 0, 0 if lk else v).encode() + b"\0"
+            nh += 1
+            if not out.startswith(want):
+                FAILS.append("nv_hrng (lkind %d, %d): %r (want %r)" % (lk, v, out[:len(want)], want))
+                break
     for f in FAILS:
         print("t_regulus_drop: FAIL " + f)
     if FAILS:
         sys.exit(1)
     print("t_regulus_drop: ok - SCR's nv_kcargo equals rrship.kill_cargo for %d hulls x 8 "
-          "tiers, its red arm parts" % len(R._MODEL_ROW))
+          "tiers, nv_pline equals rrship.pod_lines for every item and count, nv_flive "
+          "rrship.field_lines and nv_hrng rrnav.here_range; the red arms part"
+          % len(R._MODEL_ROW))
 
 
 if __name__ == "__main__":

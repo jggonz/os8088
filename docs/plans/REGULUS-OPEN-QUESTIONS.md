@@ -390,10 +390,11 @@ These change what gets built next. The rest can wait for the play test.
     edges as lines made no difference (CGA 0.70-0.75 s, VGA 0.87-1.11 s,
     Hercules 1.06-1.28 s an open); what is left is per-run and per-glyph-row
     cost (SPEC 15.10).
-- **Q54 The topics kept in RAM**: the four text topics are held in a 5KB
-  store (a warning past 12KB) so a page never has to leave the game to
-  read words. Decided provisionally by the manager; keep? (SHIPS Q14; SPEC
-  19.11.2.)
+- ~~**Q54 The topics kept in RAM**~~ - ANSWERED (the owner, 2026-12-08):
+  kept in RAM, no disk read in normal play - *"We're going to have a lot
+  of text. The 14kb is made up."* The invented 12KB warning is gone; the
+  store's real ceiling (one segment, 8 topics) and the next step (a packed
+  store) are SPEC 21.7.
 - **Q55 What turns on the title**: the selected slot's class (an empty
   slot's WREN). Recommended was the slot's unlocked classes in turn. Keep
   the built form? (SHIPS Q5; SPEC 15.9.)
@@ -418,6 +419,20 @@ These change what gets built next. The rest can wait for the play test.
 - **Q63 The demo inside the title's view**: recorded as an option "we may
   do or not". Still wanted? (SPEC 15.9.4.)
 
+## Factions and pilots (2026-12-08, `RR_ABI` 98)
+
+The factions plan's twelve questions are answered (its section 7). Open
+from building it:
+
+- **Q108 Faction 0's stations talk as SCALLYWAGS** (NOBODY has no talk of
+  its own). A neutral voice, or no station without a faction? (SPEC 21.3.)
+- **Q109 The pilot pick is by the row's SHIP's low bit**: fighters and
+  raiders fly the first pilot, gunships the second. Fine, or by tier? (SPEC
+  21.2.)
+- **Q110 Only SCALLYWAGS' rows parley** (`rrnav.PARLEY`): the other five
+  parleys are written but no interception reaches them. Which factions
+  hail before fighting, and how often? (SPEC 21.3; plan Q9.)
+
 ## Pods and breach
 
 - **Q64 A near pod is expensive on CGA**: 134k cycles a frame (28 ms) with
@@ -433,7 +448,7 @@ These change what gets built next. The rest can wait for the play test.
   empty or not. Built as recommended (the alternative: only filled cells).
   (SHIPS Q3; SPEC 19.5.1.)
 
-## Earning credits (2026-12-08, `RR_ABI` 95)
+## Earning credits (2026-12-08, `RR_ABI` 95 and 96)
 
 - **Q87 Salvage's first numbers**: a load is 2 or 3 SCRAP by the field's
   size (+1 on a seed bit), times 1.25 with GLEANER, 1.5 for a MAGPIE
@@ -448,14 +463,127 @@ These change what gets built next. The rest can wait for the play test.
   rate, or as built? (SPEC 19.18.12.)
 - **Q89 Salvage is automatic** (slow down inside a field, out of contact:
   as the pod's pick-up) rather than a key. A key instead (the rework's),
-  or as built? (SPEC 12.10.9.)
+  or as built? (SPEC 12.10.9.) *ANSWERED 2026-12-08 (the owner: "Salvage
+  should be a key"): R, built (`RR_ABI` 96, SPEC 12.10.10) - the line
+  offers it (`R:SALVAGE DEBRIS`, `R:SALVAGE <WRECK>`, `R:MINE <BELT>`), a
+  press a load.*
 - **Q90 The pod beats the station on the scanner** (it is the one contact
   lost if it is left): after an eject beside a station RNG is the pod's
   until it is taken. As built, or the station first? (SPEC 13.5.1.)
+  - **ANSWERED** (the owner, 2026-12-08): *"pod first is fine"* - as built,
+    and S now follows the same order (17.12.3).
 - **Q91 A pod on the scanner during a fight**: not built (one dot is the
   enemy's); a second dot is about 150 bytes in each of the three cockpit
   builds. Wanted? (SPEC 13.5.1.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"We could use this in a
+    rescue mission. Pick up an escape pod while in a fight. Might be worth
+    450b? Try it, see if it doesn't kill performance."* Built as one
+    scanner with two masks (SPEC 17.12.4): VIDH +118 bytes of image and +25
+    of bss, VIDC +118 / +25, VP +126 / +25 - 362 of image across the three,
+    under the 450 asked; the frame cost in 17.12.4.1.
+- **Q92 A debris field has no scan.** S out of nav mode scans a pod, else
+  the POI you are at; a wreck's field (the scanner's contact after the
+  station) is passed over - there is no DEBRIS entry. Want one (its loads
+  left, the SCRAP to expect), or is RNG and the salvage enough? (SPEC
+  17.12.3.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"if nothing else is
+    there, yes"* - out of nav mode, with no pod and no local POI, S scans
+    the field: `DEBRIS FIELD`, its LOADS left and the SCRAP to expect
+    (SPEC 17.12.5).
+- **Q93 In nav mode a pod comes before the selection too**: with the
+  overlay on and no POI form up, S scans the pod the scanner shows rather
+  than the selection's full scan (the crosshair dwell still brings a POI's
+  form up, and S on it is its full scan). Or should nav mode keep S for the
+  selection? (SPEC 17.12.3.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"nav is a chosen mode,
+    so it has precedent"* - in nav mode S scans the selection again; the pod
+    first only out of nav mode (SPEC 17.12.5).
+- **Q94 The pod scan's value is the LISTED value** (`4 FOD  4T  100CR`: 4 x
+  FOOD's 25), not what a station pays (75% by default, more for scrap at a
+  yard), and an upgraded weapon shows its bare value. The listed value, a
+  "sells for about" figure, or no value? (SPEC 17.12.3.)
+  - **ANSWERED** (the owner, 2026-12-08): the base (listed) value is fine;
+    no change.
+- **Q95 The local scan's RANGE reads `0K KM`** for the POI you are at (its
+  range is in thousands of km). Show the station's true range in km there
+  instead (the RNG readout's), or drop the line for HERE? (SPEC 17.12.3.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"Show the actual
+    distance"* - `120M` under 1 km, `2.3KM` from 1 km, a body's `300KM`
+    (SPEC 17.12.5).
+- **Q96 What else is a second dot in a fight?** Only a cargo pod is. A
+  debris field (the wreck you just made) or the station you are fighting
+  beside could use the same mechanism at no new bytes for the drawing - a
+  few for the choice. Wanted, and in which order? (SPEC 17.12.4.)
+  - **ANSWERED** (the owner, 2026-12-08): no other second dots; no change.
 
+## The station's detail panel (2026-12-08, `RR_ABI` 96)
+
+- **Q97 SELL has no panel yet. ANSWERED (2026-12-08):** *"We probably need
+  a way to view stats in inv mode. Maybe a key to overlay stats in a
+  'popup'? That benefits looting too. 'I looted this, what is it?'"* BUILT:
+  **D** opens the same panel as a popup on the inventory's HOLD and PARTS
+  tabs (in flight and docked) and on the station's SELL grid; D or Esc
+  closes it, any other key closes it and acts. (SPEC 19.18.14.)
+- **Q98 The icons. ANSWERED:** *"As long as they are decent it will work.
+  An art pass that doesn't make things bigger wouldn't hurt. I thought
+  everything that went into a cargo bay already had an icon."* An art pass
+  was made at the same size (16 x 16, 22 icons, 704 bytes). What the hold
+  drew before, plainly: each hold cell shows its item's 3-LETTER LABEL
+  (`ORE`, `SKR`, `MNT`...) over its count - letters, never a picture; no
+  item icon existed before the panel (19.4's glyph byte named one nobody
+  drew). The cells are unchanged; the icons are the panel's and the
+  popup's. (SPEC 19.18.13.)
+- **Q99 The panel's words and numbers. ANSWERED:** *"Dps would be nice if
+  there is room."* BUILT: `DPS n.n` (damage x the rate) at the right of a
+  weapon's sixth line, beside its FX word (the words shortened to fit).
+  (SPEC 19.18.13.)
+- **Q100 OUTFIT's layout. OPEN, to ask again:** the owner did not follow
+  the question; OUTFIT stays as built. What changed, shown: before, the
+  slots had the FORM of the cursor's slot under them (its SELL, REMOVE,
+  UPGRADES rows, read-only until Enter); now the slots have the DETAIL
+  PANEL under them instead (what the slot holds, its stats), and the form
+  appears only after Enter. Two screenshots show it side by side
+  (the stnpanel2 look, `q100-outfit-before-top-after-bottom.png`). Is
+  seeing the slot's stats worth not seeing its upgrade prices until Enter?
+- **Q101 What it costs. ANSWERED (where the text lives):** *"given we'd
+  like to view them from inv in general stations probably isn't the place
+  for them."* STN IS what draws the in-flight inventory (mode HOLD is STN's
+  screen, 19.14), so the words and the panel code stay in STN: one copy
+  serves the station pages and the inventory. TABLES (where the icons are)
+  has 671 bytes free and the words are 889, so they do not fit there.
+  (SPEC 19.18.14.)
+- **Q102 A wreck's pod, 1 in 4** (`RR_ABI` 96): a salvaged wreck leaves a
+  cargo pod when its place key's bits 12-13 are 0 - one wreck in four,
+  fixed by the place (the same wreck always does or never does). The pod
+  is a tier-0 kill pod's (a stack of cargo, 1 in 8 a fighter's weapon),
+  60 m behind the ship as an eject's. Another chance, better contents (by
+  the danger tier?), or as built? (SPEC 12.10.10.)
+- **Q103 A wreck's and a belt's yield**: a wreck 4-7 SCRAP (times the
+  salvage bonus: MAGPIE, GLEANER), a belt 6-9 ROCK (no bonus - GLEANER is
+  salvage gear, mining is not salvage). About 33 CR a wreck at a station
+  (50 at a yard) and 22 CR a belt, once a run each. More, the bonus on
+  mining too, or as built? (`python3 tools/rrship.py earn`.)
+- **Q104 Once a run, in 12 records shared with the stations**: a worked
+  wreck or belt is remembered in the stations' run records (node and POI,
+  the record's spare bit), which hold 12; a thirteenth place drops the
+  oldest record - a station then re-stocks its jump fuel and hails again,
+  or a wreck can be worked again. A bigger table (a save version), a
+  separate one, or as built? (SPEC 12.10.10, 19.18.10.)
+- **Q105 ROCK** (item 9, `RCK`): mass 2, stack 10, value 5 (3 CR a unit at a
+  station; SCRAP is 8, ORE 30); ORE's icon, no yard's rate. A different
+  name or icon, a better price, a buyer that pays more (a refinery, as a
+  yard does for scrap), or as built? (SPEC 12.10.10.)
+- **Q106 The key is R** (for recover; the rework will move it): R is no
+  flight key and no other typed key in SYSTEM. And R works one field load
+  a press (a gunship's field is three presses), a wreck or a belt one
+  press. A press for the whole field instead? (SPEC 12.10.10, 17.5.)
+
+- **Q107 A planet you are at hides a wreck from S.** Out of nav mode the
+  POI that is HERE comes before a debris field (17.12.5: "if nothing else
+  is there"), so after a kill beside a planet S scans the planet, not the
+  wreck. Should a field beat a BODY that is HERE (a planet, a sun, a
+  nebula) and give way only to a station-like local object? (SPEC
+  17.12.5.)
 ## Memory and disk
 
 - **Q68 The whole game on one 360KB disk** is the goal (decided); it is
@@ -521,4 +649,4 @@ flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 9 (Q29-Q37); fuel 10 (Q38-Q44, Q84-Q86); cockpit and HUD 4 (Q45-Q48); inventory 2
 (Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 4
 (Q64-Q67); memory and disk 3 (Q68-Q70); tests, performance and hardware
-13 (Q71-Q83). **86 in all.**
+13 (Q71-Q83); earning credits, scans and stations 21 (Q87-Q107; Q89-Q96 answered). **107 in all.**

@@ -1,7 +1,16 @@
 # Regulus Run faction ships: prototype hulls for the owner to pick from
 
-Status: **PROTOTYPES - authored, proved, costed and pictured on
-2026-12-08; NOT wired into the game.** The owner: *"And finally, new
+Status: **WIRED (2026-12-08, `RR_ABI` 99, `RR_SIMVER` 42)** - eleven of
+the hulls are props 38-48 in the PROPS part (SPEC 11.6.2), every hull is
+a row of the enemy table, each faction picks its hulls from a ladder by
+tier, and a shared hull spawns in its faction's livery (SPEC 11.6.3,
+19.9.3, 19.9.4). The sections below are the PROPOSAL as it was written
+before the wiring and are kept as the record; where a number differs the
+SPEC is the authority. Still open: the ladders of THE MERIDIAN GUILD, GORSE CO, THE
+ORG and THE KLANG are unreachable until an encounter table names those
+factions, the civil rows have no traffic hook, and the scan text has no
+entries for the new military hulls. Original status: PROTOTYPES -
+authored, proved, costed and pictured on 2026-12-08. The owner: *"And finally, new
 enemy/encounter ships. Each faction needs at least 1 ship unique to it, and
 then some other ships that they favor from our existing ship pool. Some
 factions should have civilian ships, which we don't have many (purpose

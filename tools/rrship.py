@@ -41,6 +41,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rrsim as S       # noqa: E402
+import rricons as IC    # noqa: E402
 
 # ---------------------------------------------------------------------------
 # names and units
@@ -362,7 +363,8 @@ SENSOR_STD = 0          # `sensor`: the scout's reach - 0 today's map; 1 a
                         # lanes out on the galaxy map. CONSUMED by the map's
                         # wave (not built: REGULUS-SHIPS-PLAN 3.6)
 SALVAGE_STD = 0         # `salvage`: /256 added to a salvage's yield (MAGPIE
-                        # +50%). CONSUMED when salvage into SCRAP is built
+                        # +50%): a field's load and a wreck's SCRAP (12.10.9,
+                        # 12.10.10), not a belt's ROCK
 
 CLASSES = [
     dict(name='WREN', role='STARTER', model=MDL_HULL['WREN'],
@@ -545,8 +547,13 @@ ITF_PART = 0x08         # a ship PART (its `part` id)
 ITF_WEAPON = 0x10       # a WEAPON, bare (its `part` byte the WEAPONS id; RR_ABI 53)
 ITF_UTIL = 0x20         # a UTILITY (its `part` byte the UTILITIES id)
 ITEM_SIZE = 20
-GLYPH_PART = 9          # the part's icon: weapons and utilities share it
-                        # until the art has theirs (wave A4)
+GLYPH_PART = 9          # the part's icon (rricons.ORDER's 'part'); a weapon's
+                        # is its FORM's, a utility's its own or the generic
+                        # one (19.18.13: the station's detail panel draws them)
+assert IC.ICON['part'] == GLYPH_PART and IC.ORDER[1:9] == ['scrap', 'ore', 'food', 'medicine', 'machines',
+                                                           'luxuries', 'effects', 'crate']
+UTIL_ICON = {'MANTLE': 'mantle', 'HAUBERK': 'shield', 'QUIVER': 'flare', 'SQUIRE': 'aim', 'PANNIER': 'hold',
+             'THISTLE': 'flak'}     # (NEW RUN's perks' own pictures: rrnrart.ICONS)
 # AN UPGRADED INSTANCE (plan 12.3; REGULUS-SPEC 12.7.5): a weapon or part
 # taken off WITH its upgrades sits in the hold as item 240 + n, n an entry
 # of the RUN block's ARMOURY (run_armoury: 8 x (db id, db db upgrades, dw
@@ -568,17 +575,21 @@ ITEMS = [
     dict(name='LUXURIES', label='LUX', mass=1, stack=5, flags=0, glyph=6, value=200),
     dict(name='EFFECTS', label='EFX', mass=1, stack=1, flags=ITF_KEEP, glyph=7, value=0),
     dict(name='CRATE', label='MSN', mass=2, stack=1, flags=ITF_MISSION, glyph=8, value=0),
+    # (RR_ABI 96, REGULUS-SPEC 12.10.10) a BELT MINED: raw rock, ORE's icon
+    # (no spare one), heavy and cheap - under SCRAP's value: ORE is the
+    # refined good a market stocks, ROCK what a belt gives anyone who stops
+    dict(name='ROCK', label='RCK', mass=2, stack=10, flags=0, glyph=2, value=5),
 ] + [dict(name=p['name'], label=lbl, mass=p['mass'], stack=1, flags=ITF_PART, glyph=GLYPH_PART,
           value=p['value'], part=i)
      for i, (p, lbl) in enumerate(zip(PARTS, (None, 'PL2', 'DRV', 'PLT', 'SH2'))) if p
      ] + [dict(name=r['name'], label=r['label'], mass=r['mass'], stack=1, flags=ITF_WEAPON,
-               glyph=GLYPH_PART, value=r['value'], part=i)
+               glyph=IC.ICON_WFORM + r['form'], value=r['value'], part=i)
           for i, r in enumerate(WEAPONS) if r and r['form'] != WT_AUTO
           ] + [dict(name=u['name'], label=u['label'], mass=u['mass'], stack=1, flags=ITF_UTIL,
-                    glyph=GLYPH_PART, value=u['value'], part=i)
+                    glyph=IC.ICON[UTIL_ICON.get(u['name'], 'util')], value=u['value'], part=i)
                for i, u in enumerate(UTILITIES) if u]
 ITEM_N = len(ITEMS)
-I_SCRAP, I_ORE, I_FOOD, I_MEDICINE, I_MACHINES, I_LUXURIES, I_EFFECTS, I_CRATE = range(1, 9)
+I_SCRAP, I_ORE, I_FOOD, I_MEDICINE, I_MACHINES, I_LUXURIES, I_EFFECTS, I_CRATE, I_ROCK = range(1, 10)
 assert ITEM_N <= I_ARMOURY
 
 
@@ -794,25 +805,30 @@ def meta_pslots(meta):
     return max(1, min(PERK_SLOTS_MAX, meta['perk_slots']))
 
 
-# THE PILOTS (placeholders but VANCE): a pilot is "met in a run" - META's
-# bg_unlocked bit (the owner: "Unlocked by missions/meeting them in runs.
-# We'll get there later, just need the framework now"); nobody is sold for
-# CROWNS. `bg` the BACKGROUND a pilot flies (credits and cargo), `op`/`arg`
-# the starting difference shown; `art` rrface's portrait or None (the
-# shared silhouette). KRAG as a player pilot: the owner's "decide later".
+# THE PILOTS: a pilot is "met in a run" - META's bg_unlocked bit (the
+# owner: "Unlocked by missions/meeting them in runs. We'll get there later,
+# just need the framework now"); nobody is sold for CROWNS. `bg` the
+# BACKGROUND a pilot flies (credits and cargo), `op`/`arg` the starting
+# difference shown; `art` rrface's portrait or None (the shared
+# silhouette). REGULUS-SPEC 21.2 (the owner, 2026-12-08: "KRAG is enemy
+# only"): BRAKA, the Klang exile, takes his card and its QUIVER - and its
+# place, bit 1, so a save's unlocked bits keep meaning the same cards. Each
+# player pilot leans to a faction (tools/rrfac.py: ids 13..18 by name).
 def _pl(name, title, op, arg, story, art=None, bg=None):
     return dict(name=name, title=title, op=op, arg=arg, story=story, art=art, bg=bg)
 
 
 PILOTS = [
     _pl('VANCE', 'DRIFTER - OWED', OP_CREDITS, 500, None, art='VANCE', bg=0),
-    _pl('KRAG', 'RAIDER - TURNED', OP_UTIL, U_QUIVER, ('A RAIDER WHO WANTS OUT. WHETHER', 'HE FLIES FOR YOU IS NOT DECIDED.')),
-    _pl('ODA', 'SALVAGE HAND', OP_CREDITS, 200, ('SHE KNOWS WHAT A WRECK IS WORTH', 'AND WHO WILL PAY FOR IT.')),
-    _pl('MOREL', 'LANE PILOT', OP_JTANK, 1, ('TWENTY YEARS ON THE LANES. HE', 'NEVER RUNS DRY.')),
-    _pl('TALIA', 'DESERTER', OP_UTIL, U_MANTLE, ('SHE LEFT THE FLEET WITH ITS', 'SHIELD GEAR. THEY WANT IT BACK.')),
-    _pl('ISKRA', 'CARTOGRAPHER', OP_NONE, 0, ('SHE HAS SEEN REGULUS. SHE WILL', 'NOT SAY HOW.')),
+    _pl('BRAKA', 'KLANG EXILE', OP_UTIL, U_QUIVER, ('EXILED FOR SAYING SORRY. SHE', 'SAYS IT EVERY SHOT.')),
+    _pl('ODA', 'SALVAGE HAND', OP_CREDITS, 200, ('EX-GORSE CO. SHE CAN PRICE A', 'WRECK BY ITS SMELL.')),
+    _pl('MOREL', 'LANE PILOT', OP_JTANK, 1, ('EX-GUILD. HE SAW HIS DEATH IN', 'THE COFFEE, AND QUIT.')),
+    _pl('TALIA', 'DESERTER', OP_UTIL, U_MANTLE, ('SHE DESERTED THE FEDS. HER', 'FINE IS STILL GROWING.')),
+    _pl('ISKRA', 'CARTOGRAPHER', OP_NONE, 0, ('SHE ESCAPED THE ORG WITH ITS', 'MAP TO REGULUS.')),
 ]
 PILOT_N = len(PILOTS)
+import rrfac as _RF      # noqa: E402
+assert sorted(p['name'] for p in PILOTS) == sorted(_RF.PILOTS[i]['name'] for i in range(_RF.P_PLAYER0, _RF.P_N + 1))
 assert PILOTS[0]['bg'] == 0 and PILOTS[0]['arg'] == BACKGROUNDS[0]['credits']
 assert PILOT_N <= 16, "META bg_unlocked is a word"
 
@@ -858,8 +874,10 @@ def run_start_terms(cls, bg, meta, picks):
 
 ENEMIES = S.SHIP_NAMES[:S.ENEMY_N]     # rrsim.ENEMY_SHIPS' enemy rows, in
                         # RRSN_ENEMY order: today's three, then (RR_SIMVER 26)
-                        # CUTTER, PICKET and FRIGATE on their own hulls; the
-                        # civil rows after them are rrsim's, not enemies
+                        # CUTTER, PICKET and FRIGATE on their own hulls, then
+                        # (RR_SIMVER 42, REGULUS-SPEC 19.9.3) the five classes'
+                        # hulls and the five faction hulls; the civil rows
+                        # after them are rrsim's, not enemies
 TIER_MAX = 7            # rrgal.TIERS' last
 
 
@@ -871,6 +889,9 @@ TIER_MAX = 7            # rrgal.TIERS' last
 _EBEAM = dict(dmg=5, cool=9, energy=8, area=S.EBEAM_AREA)
 _EMSL = dict(dmg=32, cool=120, speed=22)
 _ELBOLT = (W_SAKER, dict(dmg=14, cool=30, energy=22, range=36, speed=38, life=120), None)  # light
+_EFBEAM = (W_FLINT, dict(_EBEAM, range=22), None)                       # the fighter's
+_EGBOLT = (W_SAKER, dict(dmg=19, cool=21), None)                        # the gunship's
+_ERBOLT = (W_SAKER, dict(dmg=16, cool=32, energy=26, range=36, speed=38, life=120), None)  # raider's
 ENEMY_FITS = [
     [(W_FLINT, dict(_EBEAM, range=22), None), (W_LURCHER, _EMSL, 2)],             # fighter
     [(W_SAKER, dict(dmg=19, cool=21), None), (W_LURCHER, _EMSL, 2)],               # gunship
@@ -882,9 +903,22 @@ ENEMY_FITS = [
     [(W_FLINT, dict(_EBEAM, dmg=6, range=22), None), (W_LURCHER, _EMSL, 2)],      # cutter
     [(W_FLINT, dict(_EBEAM, dmg=4, cool=7, energy=6, range=20), None), _ELBOLT],   # picket
     [(W_SAKER, dict(dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # frigate
-] + [[(W_FLINT, dict(area=S.EBEAM_AREA), None), alt]                               # civil:
-     for alt in ((W_LURCHER, _EMSL, 2), _ELBOLT, _ELBOLT, _ELBOLT, (W_LURCHER, _EMSL, 2))]
-assert len(ENEMY_FITS) == len(S.SHIP_NAMES)     # wren pilgrim atlas lantern magpie
+    # RR_SIMVER 42 (REGULUS-SPEC 19.9.3): the classes' hulls as ENEMIES, then
+    # the faction hulls - the same three weapons, tuned as the rows above;
+    # EVERY NUMBER INVENTED for the owner's play test
+    [_EFBEAM, (W_LURCHER, _EMSL, 2)],                                              # wren
+    [_EGBOLT, (W_LURCHER, _EMSL, 2)],                                              # pilgrim
+    [(W_SAKER, dict(dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # atlas
+    [_EFBEAM, _ELBOLT],                                                            # lantern
+    [(W_FLINT, dict(_EBEAM, dmg=4, cool=7, energy=6, range=20), None), (W_LURCHER, _EMSL, 2)],  # magpie
+    [(W_SAKER, dict(dmg=20, cool=21), None), (W_LURCHER, _EMSL, 3)],               # bigbox
+    [(W_FLINT, dict(_EBEAM, dmg=6, range=22), None), _ELBOLT],                     # prowler
+    [(W_SAKER, dict(dmg=22, cool=20), None), (W_LURCHER, _EMSL, 3)],               # warden
+    [_ERBOLT, (W_LURCHER, _EMSL, 2)],                                              # jalopy
+    [(W_SAKER, dict(dmg=18, cool=21), None), (W_LURCHER, _EMSL, 2)],               # talon
+] + [[(W_FLINT, dict(area=S.EBEAM_AREA, **({'dmg': 8} if c == 'mattock' else {})), None),
+      _ELBOLT] for c in S.SHIP_NAMES[S.CIVIL_FIRST:]]                              # civil
+assert len(ENEMY_FITS) == len(S.SHIP_NAMES)
 
 
 # THE ENEMIES BY TIER (A5, RR_SIMVER 36; REGULUS-SPEC 19.9.2; plan 3.3, 4.4,
@@ -907,13 +941,27 @@ ENEMY_TIERS = [
     ((4, 0, _ETIER_VGL), (6, 1, _ETIER_STL)),                                    # cutter
     ((4, 0, (W_WARDEN, None, None)),),                                           # picket
     ((5, 1, (W_ROOK, dict(dmg=64), 3)), (6, 0, _ETIER_THR)),                      # frigate
-] + [()] * 5                                                                     # civil
+    # RR_SIMVER 42 (19.9.3; REGULUS-FACTION-SHIPS 3's for the faction hulls):
+    # INVENTED
+    ((3, 0, _ETIER_VGL),),                                                       # wren
+    ((4, 1, (W_ROOK, dict(dmg=64), 2)),),                                         # pilgrim
+    ((5, 0, _ETIER_THR),),                                                       # atlas
+    ((4, 1, (W_PALL, None, 1)),),                                                # lantern
+    ((5, 1, _ETIER_STL),),                                                       # magpie
+    ((4, 1, (W_ROOK, dict(dmg=64), 3)),),                                         # bigbox
+    ((3, 0, _ETIER_VGL), (5, 1, _ETIER_STL)),                                    # prowler
+    ((5, 1, (W_ROOK, dict(dmg=64), 3)), (6, 0, _ETIER_THR)),                      # warden
+    ((4, 0, _ETIER_VGL), (6, 1, (W_PALL, None, 1))),                             # jalopy
+    ((3, 0, (W_SERPENTINE, dict(cool=24), None)), (6, 1, _ETIER_STL)),           # talon
+] + [()] * (len(S.SHIP_NAMES) - S.CIVIL_FIRST)                                   # civil
 assert len(ENEMY_TIERS) == len(S.SHIP_NAMES)
 # THE ENEMY'S ONE ACTIVE UTILITY (A5; plan 9.4's two bytes, 9.8's "one active
 # utility each"): (from tier, tick kind) - MANTLE on the two heavy hulls,
 # pressed by the AI under a quarter of its shields (rrsim.enemy_util). Which
 # rows carry it is INVENTED (the plan names none)
-ENEMY_UTIL = {1: (4, UT_MANTLE), 5: (3, UT_MANTLE)}
+ENEMY_UTIL = {1: (4, UT_MANTLE), 5: (3, UT_MANTLE),
+              # RR_SIMVER 42 (19.9.3): the ATLAS, the bigbox and the warden
+              8: (4, UT_MANTLE), 11: (5, UT_MANTLE), 13: (4, UT_MANTLE)}
 # what the enemy's fire path reads (plan 6.4): a beam's HEAT or ARC (GUN
 # rounds are a beam's), a missile's PAIR or EMP - no DRAW, NOVA, BURST, TRUE
 ENEMY_FX = {S.WK_BEAM: (0, S.WK_FX_HEAT, S.WK_FX_ARC), S.WK_BOLT: (0,),
@@ -1322,7 +1370,7 @@ def hold_of(b):
     return [(b[2 * i], b[2 * i + 1]) for i in range(CELLS)]
 
 
-I_GOODS = I_CRATE      # TRADE GOODS are items 1 .. I_GOODS (scrap to crates)
+I_GOODS = I_ROCK       # TRADE GOODS are items 1 .. I_GOODS (scrap to rock)
 
 
 def is_goods(i):
@@ -1955,17 +2003,20 @@ TAB_AT = ((1, 5), (7, 11), (13, 18))    # ...each tab's cells [a, b)
 STN_MENU = ('BUY', 'SELL', 'REPAIR', 'REARM', 'REFUEL', 'OUTFIT', 'MISSIONS', 'LEAVE')
 M_BUY, M_SELL, M_REPAIR, M_REARM, M_REFUEL, M_OUTFIT, M_MISSIONS, M_LEAVE = range(8)
 STN_FOOT = 'ENTER:CHOOSE ESC:OUT'       # the cockpit's foot strip, 20 cells
-INV_FOOT = 'E:EJECT TAB I:CLOSE'
-SELL_FOOT = 'ENTER:SELL ESC:MENU'
+INV_FOOT = 'D:INFO E:EJECT I:OUT'      # (19.18.14: D, the item's popup)
+SELL_FOOT = 'ENTER:SELL D:INFO'
 TAB_FOOT = 'TAB I:CLOSE'                # SHIP: nothing to eject
-PARTS_FOOT = 'ARROWS TAB I:CLOSE'       # PARTS: the arrows pick a slot
+PARTS_FOOT = 'D:INFO TAB I:CLOSE'       # PARTS: the arrows pick a slot
 FOOT_W = 20
 
 
-def foot(station=False, focus=False, tab=0):
+def foot(station=False, focus=False, tab=0, pop=False):
     """The cockpit's foot strip while STN is up: its key line, centred in
-    FOOT_W cells - E:EJECT on the inventory's HOLD tab only."""
+    FOOT_W cells - E:EJECT on the inventory's HOLD tab only; the popup's
+    own while it is up (19.18.14)."""
     t = (SELL_FOOT if focus else STN_FOOT) if station else (INV_FOOT, TAB_FOOT, PARTS_FOOT)[tab]
+    if pop:
+        t = POP_FOOT
     a = (FOOT_W - len(t)) // 2
     return (' ' * a + t).ljust(FOOT_W)
 
@@ -2033,7 +2084,7 @@ def inv_panel(v, form='lo'):
     sh, k = v['ship'], v['cls']
     c = CLASSES[k]
     d, mass = fit_view(k, sh['parts'], sh['upg'])
-    cargo = hold_mass(v['hold'])
+    cargo = hold_mass(v['hold'], v.get('arm'))
     spd, trn = load_pcts(k, sh['parts'], cargo)
     gun, alt = d['w']
     pwr = w - 3
@@ -2084,8 +2135,9 @@ def mount_word(v, n, form='lo'):
         return 'NONE'
     r = WEAPONS[f[0]]
     k = v['ship']['ammo'][n]
-    if form == 'herc':
-        return r['name'] + (' %d' % k if f[2] else '')
+    if form == 'herc':                  # (the name alone past the field's 10
+        t = r['name'] + (' %d' % k if f[2] else '')     # cells: THRESHER 240)
+        return t if len(t) <= 10 else r['name']
     t = r['label'] + ('%d' % k if f[2] else '')
     return t if len(t) <= 5 else r['label']
 
@@ -2110,7 +2162,7 @@ def inv_title(v, tab=0, form='lo', station=False):
     left = ' STATION' if station else ' HOLD  SHIP  PARTS'
     right = ''
     if station or tab == 0:     # the HOLD's load (the cockpit strip's CGO
-        right = '%d/%d %dT ' % (used, cap, hold_mass(v['hold']))  # will be fuel)
+        right = '%d/%d %dT ' % (used, cap, hold_mass(v['hold'], v.get('arm')))  # will be fuel)
     return left + right.rjust(w - len(left)), None if station else TAB_AT[tab]
 
 
@@ -2223,7 +2275,6 @@ def eject_request(run, i, node):
 # draw: a pure function of the block.
 LOOT_KILL = 0x80
 KILL_ITEMS = (I_ORE, I_FOOD, I_MEDICINE, I_ORE, I_MACHINES, I_FOOD, I_LUXURIES, I_SCRAP)
-POD_SCAN_HU = 4000      # S scans the nearest pod inside 2 km (19.10)
 PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
 
 
@@ -2380,6 +2431,116 @@ def salvage_take(run, thing):
     return bytes(b), SV_TAKEN, n
 
 
+def field_scan(run, thing):
+    """S on a debris FIELD (REGULUS-SPEC 17.12.5; SCR's nv_flive): -> (the
+    LOADS left, the SCRAP they will give this ship) - rrsim.salv_loads less
+    the loads taken, each by salvage_units with the run's salvage bonus; a
+    field with no salvage left (TF_SALV clear) (0, 0). A reading: nothing
+    is taken."""
+    if thing.tkind != S.TK_FIELD or not thing.tflags & S.TF_SALV:
+        return 0, 0
+    k0 = (thing.tflags & S.TF_LOADS) >> 3
+    n = S.salv_loads(thing)
+    b = salvage_bonus(run)
+    return max(0, n - k0), sum(salvage_units(thing.trad, thing.tseed, k, b) for k in range(k0, n))
+
+
+def field_lines(run, thing):
+    """The debris scan's LIVE fields' text: [LOADS, SCRAP] (17.12.5)."""
+    return ['%d' % v for v in field_scan(run, thing)]
+
+
+# WRECKS AND BELTS (RR_ABI 96, RR_SIMVER 40, REGULUS-SPEC 12.10.10; the
+# owner, 2026-12-08: "Salvage: Can apply to wrecks, with a chance of a pod
+# spawn after salvaging a wreck. Asteroids can mine instead of salvage - just
+# means you get some sort of rock cargo to sell, instead of scrap"). SCR's,
+# on the SALVAGE KEY (SALV_KEY), at here's WRECK or BELT while NAV offers it
+# (IA_SALVAGE: inside 300 m, under the docking speed, out of contact): ONE
+# take a place a run - its run record's RRFS_WORKED (the stations' table,
+# keyed by node and POI) - of WORK_BASE[kind] + 0..3 units, SCRAP times the
+# salvage bonus at a wreck, ROCK at a belt (no bonus: GLEANER is salvage
+# gear); a wreck's take leaves a cargo POD 1 time in 4. Every number of it is
+# the place's KEY, rrgal.mix(the system's seed, the POI) - no draw.
+SALV_KEY = 'R'          # the key (typed; SCR's nv_ksys): R for Recover
+N_K_BELT, N_K_WRECK = 6, 8      # rrnav K_BELT, K_WRECK (rrnav imports this module)
+WORK_BASE = {N_K_WRECK: 4, N_K_BELT: 6}     # a take's units, + key bits 8-9
+WORK_ITEM = {N_K_WRECK: I_SCRAP, N_K_BELT: I_ROCK}
+WORK_POD_SH, WORK_POD_MASK = 12, 3          # a wreck's pod: key bits 12-13 all 0
+SV_DONE = 4             # a work's answer: the place already worked this run
+WORK_SEED, WORK_POI = 0x0102, 1     # work_flight's place: its key leaves a pod
+
+
+def work_key(sysseed, poi):
+    """A place's KEY: rrgal.mix(the system record's seed, the POI index)."""
+    import rrgal as G_
+    return G_.mix(sysseed & 0xFFFF, poi)
+
+
+def work_units(kind, key, bonus):
+    """A take's units: WORK_BASE[kind] + key bits 8-9; a WRECK's SCRAP times
+    (256 + the salvage bonus) / 256 rounded, a BELT's ROCK as it is."""
+    u = WORK_BASE[kind] + ((key >> 8) & 3)
+    return (u * (256 + bonus) + 128) >> 8 if kind == N_K_WRECK else u
+
+
+def work_pod(kind, key):
+    """Whether a take leaves a cargo POD: a WRECK's, 1 time in 4."""
+    return kind == N_K_WRECK and not (key >> WORK_POD_SH) & WORK_POD_MASK
+
+
+def work_take(run, kind, sysseed, poi):
+    """THE SALVAGE KEY at a wreck or a belt (12.10.10; SCR's nv_kwork): -> (the
+    new saved part, SV_TAKEN | SV_FULL | SV_DONE, units, pod). TAKEN: the
+    units into the hold by hold_put, WHOLE, and the place's run record
+    WORKED (stnrec_put: made if it had none, the table full the oldest
+    dropped); FULL: nothing changes (HOLD FULL); DONE: worked already."""
+    b = bytearray(run)
+    node = b[run3_at('run_node')]
+    at = run3_at('run_stns')
+    tbl = bytes(b[at:at + STNREC_BYTES])
+    fl = stnrec_get(tbl, node, poi)[0]
+    if fl & RRFS_WORKED:
+        return bytes(run), SV_DONE, 0, False
+    key = work_key(sysseed, poi)
+    n = work_units(kind, key, salvage_bonus(run) if kind == N_K_WRECK else 0)
+    sh = run3_at('run_ship')
+    cls, hdmg = b[sh + 1], struct.unpack_from('<I', b, sh + 20)[0]
+    mask = CLASSES[cls]['mask'] if cls < CLASS_N else 0
+    hb = run3_at('run_hold')
+    h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(CELLS)]
+    h2, left = hold_put(h, mask, hdmg, WORK_ITEM[kind], n)
+    if left:
+        return bytes(run), SV_FULL, n, False
+    b[hb:hb + 2 * CELLS] = hold_bytes(h2)
+    b[at:at + STNREC_BYTES] = stnrec_put(tbl, node, poi, flags=fl | RRFS_WORKED)
+    return bytes(b), SV_TAKEN, n, work_pod(kind, key)
+
+
+def work_flight(cls_name, seed, ticks=600, out=None):
+    """THE WORK RECORDING (RR_SIMVER 40, tests/regulus/work-CLASS-sN.rrc): a
+    run's ship slows to a stop beside a WRECK (the local object, as SCR
+    sees it: WORK_SEED's system, POI WORK_POI) and presses the SALVAGE KEY:
+    work_take (SCRAP into the hold, the place WORKED), then EVT_SALVAGE
+    SALV_LOCAL | WORK_POD and EVT_PSTAT - the animation thing, the pod. A
+    second press is SV_DONE: nothing. -> (data, the final state, the run,
+    units, pod)."""
+    cls = CLASS_NAMES.index(cls_name.upper())
+    _, run, _ = new_run(cls, 0, 0x2A17)
+    st = S.new_system(cls_name.upper(), seed)
+    start = st.copy()
+    inputs = (SALV_SEQ + [0] * ticks)[:ticks]
+    events = {2: [(S.EVT_PSTAT, rederive(run))]}
+    run, how, units, pod = work_take(run, N_K_WRECK, WORK_SEED, WORK_POI)
+    assert how == SV_TAKEN and pod, (how, pod)
+    assert work_take(run, N_K_WRECK, WORK_SEED, WORK_POI)[1] == SV_DONE
+    events[60] = [(S.EVT_SALVAGE, bytes([S.SALV_LOCAL | S.WORK_POD])), (S.EVT_PSTAT, rederive(run))]
+    data, fin = S.record(start, inputs, S.player_index(cls_name.upper()) << 8 | 0xFF, events=events)
+    if out:
+        with open(out, 'wb') as f:
+            f.write(data)
+    return data, fin, run, units, pod
+
+
 def here_sweep(run, groups):
     """HERE follows the pod (19.10): every LIVE | POD | HERE record whose
     group has no pod thing standing (`groups`, the tloots of the area's
@@ -2394,10 +2555,20 @@ def here_sweep(run, groups):
     return bytes(b)
 
 
+def pod_value(it, arm=None):
+    """A pod scan's VALUE of one unit (17.12.3): the item's listed value -
+    an UPGRADED INSTANCE's its BARE item's (the upgrades are not on the
+    scan), an instance with no entry 0."""
+    x = item(it, arm)
+    return ITEMS[x['base']]['value'] if 'base' in x else x['value']
+
+
 def pod_lines(run, tloot, tseed, arm=None, tsrc=None):
-    """S on a pod (19.10): the scan's CARGO fields, a line a stack:
-    '4 ORE  8T' - the count, the label, the stack's mass in tonnes."""
-    return ['%d %s  %dT' % (n, item(it, arm)['label'], n * item(it, arm)['mass'])
+    """S on a pod (19.10, 17.12.3): the scan's CARGO fields, a line a stack:
+    '4 ORE  8T  120CR' - the count, the label, the stack's mass in tonnes
+    and its value (count x pod_value)."""
+    return ['%d %s  %dT  %dCR' % (n, item(it, arm)['label'], n * item(it, arm)['mass'],
+                                  n * pod_value(it, arm))
             for _, it, n in pod_stacks(run, tloot, tseed, tsrc)]
 
 
@@ -2843,7 +3014,7 @@ SVC_REPAIR, SVC_REARM, SVC_REFUEL, SVC_JFUEL, SVC_OUTFIT, SVC_MARKET = 1, 2, 4, 
 STN_GOODS = (I_ORE, I_FOOD, I_MEDICINE, I_MACHINES, I_LUXURIES)   # a market's goods
 STOCK_N = len(STN_GOODS) + 4    # a market's rows at most: the goods, two weapons, two utilities
 NO_POI = 0xFF                   # a station record with no POI (no station in the record)
-STN_IW0, STN_IU0 = 12, 29       # weapon w's ITEM is STN_IW0 + w, utility u's STN_IU0 + u
+STN_IW0, STN_IU0 = 13, 30       # weapon w's ITEM is STN_IW0 + w, utility u's STN_IU0 + u
 
 
 def _lcg(sd):
@@ -2984,6 +3155,8 @@ def station_jstock(seed, poi, tier, model=0, faction=0, home=False):
 STNREC_N = 12
 STNREC_BYTES = 2 * STNREC_N
 RRFS_LIVE, RRFS_GREET, RRFS_SPARE, RRFS_NODE = 0x80, 0x40, 0x20, 0x1F
+RRFS_WORKED = RRFS_SPARE        # (RR_ABI 96, 12.10.10) a PLACE's once-only bit:
+                                # a WRECK's or a BELT's record - worked this run
 
 
 def _stnrec_at(tbl, node, poi):
@@ -3428,7 +3601,7 @@ def stn_title(v, st, form='lo'):
     c = CLASSES[v['cls']]
     used, cap = hold_counts(v['hold'], c['mask'], v['ship']['hdmg'])
     left = ' ' + st['name'] + (' RECYCLER' if st.get('yard') else '')   # (19.18.12)
-    right = '%d/%d %dT ' % (used, cap, hold_mass(v['hold']))
+    right = '%d/%d %dT ' % (used, cap, hold_mass(v['hold'], v.get('arm')))
     return left + right.rjust(w - len(left))
 
 
@@ -3721,10 +3894,15 @@ def outfit_page(v, st, form='lo', cur=0, fcur=None):
     with inv the inverted cells (a, b) or None."""
     w = body_w(form)
     sls = slot_list(v, True)
-    out = [(slot_row(v, x, form), (0, 7) if k == cur else None) for k, x in enumerate(sls)]
     sl = sls[cur]
-    F = outfit_rows(v, st, sl)
-    R = BODY_ROWS[form] - len(sls)
+    LR = LIST_ROWS[form]                # (19.18.13) the list over the panel:
+    if fcur is None:                    # the slots; in the form, the cursor's
+        out = [(slot_row(v, x, form), (0, 7) if k == cur else None) for k, x in enumerate(sls)]
+        F = []                          # slot and its form under it
+    else:
+        out = [(slot_row(v, sl, form), (0, 7))]
+        F = outfit_rows(v, st, sl)
+    R = LR - len(out)
     sel = [i for i, r in enumerate(F) if r[0] in O_PICK]
     o = 0
     if fcur is not None and sel:
@@ -3756,7 +3934,8 @@ def outfit_page(v, st, form='lo', cur=0, fcur=None):
         if mark:
             t = '>' + t[1:]
         out.append((t, (1, 11) if mark else None))
-    out += [('', None)] * (BODY_ROWS[form] - len(out))
+    out += [('', None)] * (LR - len(out))
+    out += [(t, None) for t in outfit_panel(v, st, form, cur, fcur)[1]]
     return [(t[:w].ljust(w), inv) for t, inv in out]
 
 
@@ -3851,10 +4030,13 @@ def market_page(v, st, form='lo', cur=0):
     inverted. -> [(text, inv)]."""
     w = body_w(form)
     out = [(_lr('FOR SALE', 'CR', w), None)]
-    for k, it in enumerate(st['stock']):
+    R = LIST_ROWS[form] - 1             # (19.18.13: the list over the panel,
+    o = max(0, cur - (R - 1))           # scrolled so the cursor's row shows)
+    for k, it in enumerate(st['stock'][o:o + R], o):
         t = _lr(' %s' % ITEMS[it]['name'], '%d' % item_price(st, it), w)
         out.append((('>' + t[1:]) if k == cur else t, (1, 11) if k == cur else None))
-    out += [('', None)] * (BODY_ROWS[form] - len(out))
+    out += [('', None)] * (LIST_ROWS[form] - len(out))
+    out += [(t, None) for t in market_panel(v, st, form, cur)[1]]
     return [(t[:w].ljust(w), inv) for t, inv in out]
 
 
@@ -3864,6 +4046,255 @@ def market_detail(v, st, form='lo', cur=0):
 
 
 MKT_FOOT = 'ENTER:BUY ESC:MENU'
+
+
+# ---------------------------------------------------------------------------
+# THE DETAIL PANEL (REGULUS-SPEC 19.18.13, the owner 2026-12-08: "the bottom
+# half of that screen show what the item/items stats are, with its already
+# existing icon? I never know what weapon/utility/etc I'm looking at"). The
+# market's and OUTFIT's pages are a LIST (the first LIST_ROWS rows) over a
+# PANEL of PANEL_ROWS for the row under the cursor: its ICON (rricons.py,
+# the item's glyph byte) in the panel's first two rows' first ICON_CELLS
+# cells, then its stats in words. Every number is the table's (WEAPONS'
+# engine record with the instance's or the slot's upgrades: weapon_rec), so
+# a row added to a table shows with nothing added here.
+# ---------------------------------------------------------------------------
+
+PANEL_ROWS = 7
+LIST_ROWS = {f: BODY_ROWS[f] - PANEL_ROWS for f in BODY_ROWS}     # 7 / 17
+ICON_CELLS = 3          # the icon's 16 pixels and a cell before the name
+FX_WORDS = {(False, FX_HEAT): 'OVERHEATS', (False, FX_DRAW): 'CHARGED SHOT',
+            (False, FX_ARC): 'AIMS ITSELF', (False, FX_NOVA): 'HITS ALL AROUND',
+            (False, FX_BURST): 'FIRES A BURST',
+            (True, FX_PAIR): 'TWO AT A PRESS', (True, FX_EMP): 'DRAINS SHIELDS',
+            (True, FX_TRUE): 'IGNORES FLARES'}     # (short: DPS shares their line)
+UF_WORD = ((UF_LARGE, 'LARGE HULLS'), (UF_ONCE, 'USED ONCE'), (UF_LATER, 'INERT'))
+GOOD_WORD = ((ITF_MISSION, 'MISSION CARGO'), (ITF_KEEP, 'KEEPSAKE'), (ITF_PART, 'SHIP PART'))
+
+
+def _ut(u, k):
+    return UTILITIES[u]['terms'][k]
+
+
+# what a utility does, two lines of at most 23 cells (the 320-pixel page's
+# width), the numbers its terms' (12.7.6) - first words, the owner's to edit
+UTIL_DESC = {
+    U_MANTLE: ('SHIELD +%d ON A KEY' % _ut(U_MANTLE, 'shield'),
+               'COSTS %d NRG, %dS REST' % (_ut(U_MANTLE, 'energy'), (_ut(U_MANTLE, 'cool') * 10 + 182) // 364)),
+    U_PORTCULLIS: ('JAMS A RUNNER IN %dKM' % (_ut(U_PORTCULLIS, 'reach') // 2000), 'YOUR OWN DRIVE JAMMED'),
+    U_GLEANER: ('MORE SALVAGE OUT OF', 'WRECKS AND FIELDS'),
+    U_PANNIER: ('%d MORE HOLD CELLS' % _ut(U_PANNIER, 'cells'), ''),
+    U_PRIESTHOLE: ('A HIDDEN COMPARTMENT', ''),
+    U_WARHORN: ('MORE FIGHTS FIND YOU', 'THE ODDS X%d/%d' % _ut(U_WARHORN, 'odds')),
+    U_HUSH: ('FEWER FIGHTS FIND YOU', 'THE ODDS X%d/%d' % _ut(U_HUSH, 'odds')),
+    U_HAUBERK: ('HULL +%d' % _ut(U_HAUBERK, 'hull'), 'HEAVY PLATE'),
+    U_GOVERNOR: ('POWER ROUTED FURTHER', ''),
+    U_COURSER: ('SPEED X%d/%d WHILE HELD' % _ut(U_COURSER, 'speed'), '%d NRG A TICK' % _ut(U_COURSER, 'energy')),
+    U_FETCH: ('A DECOY FOR MISSILES', 'LAUNCHED BY ITSELF'),
+    U_QUIVER: ('FLARES +%d' % _ut(U_QUIVER, 'flares'), ''),
+    U_THISTLE: ('FLAK: SHOOTS DOWN', 'MISSILES CLOSE IN'),
+    U_TUSK: ('A RAM: %d DAMAGE' % _ut(U_TUSK, 'ram'), 'TO WHAT YOU HIT'),
+    U_SQUIRE: ('BEAMS AIM WIDER', 'TARGET AREA +%d' % _ut(U_SQUIRE, 'area')),
+    U_REPRIEVE: ('LIVES THROUGH ONE', 'KILLING BLOW, THEN GONE'),
+    U_MASTHEAD: ('A LONGER SENSOR REACH', ''),
+}
+# what a good is, a line (an item with none says nothing)
+GOOD_DESC = {I_SCRAP: 'SALVAGED METAL', I_ORE: 'RAW METAL ORE', I_FOOD: 'RATIONS AND STAPLES',
+             I_MEDICINE: 'DRUGS AND KITS', I_MACHINES: 'TOOLS AND MACHINERY',
+             I_LUXURIES: 'FINE GOODS', I_EFFECTS: 'YOUR OWN BELONGINGS', I_CRATE: 'SEALED: DELIVER IT',
+             I_ROCK: 'RAW ROCK FROM A BELT'}
+
+
+def item_icon(it, arm=None):
+    """An item's icon number: its glyph byte, past the table ICON_UNKNOWN."""
+    import rricons
+    g = item(it, arm)['glyph']
+    return g if g < rricons.ICON_N else rricons.ICON_UNKNOWN
+
+
+def wstats(wid, ups=(0, 0)):
+    """A weapon's numbers as the panel says them: (damage, rate in tenths a
+    second, range in tenths of a km, speed m/s (0 instant), energy a shot)
+    - the engine record with its upgrades (weapon_rec), a tick 1/36.41 s,
+    a range unit 128 hu, a hu half a metre."""
+    w = weapon_rec(wid, ups)
+    return w['dmg'], 364 // w['cool'], w['range'] * 64 // 100, w['speed'] * 3641 // 200, w['energy']
+
+
+def wdps(wid, ups=(0, 0)):
+    """DAMAGE A SECOND in tenths (the owner: "Dps would be nice if there is
+    room"): damage x 364 / cool - a hit's damage at the rate - at most
+    65535 (the guest's word)."""
+    w = weapon_rec(wid, ups)
+    return min(65535, w['dmg'] * 364 // w['cool'])
+
+
+def _tenths(v):
+    return '%d.%d' % (v // 10, v % 10)
+
+
+def _pl(left, right, w):
+    """A panel line: `left` at the left, `right` at the right with a cell
+    between at least - or, with no room for both, `left` alone."""
+    if not right or len(left) + len(right) >= w:
+        return left[:w]
+    return _lr(left, right, w)
+
+
+def hold_count(v, it):
+    """Units in the hold of an item (an instance counted as its bare item)."""
+    return sum(n for i, n in v['hold'] if i and item(i, v.get('arm')).get('base', i) == it)
+
+
+def _ups_tag(ups):
+    return ' '.join(UP_LABEL[u >> 4] + '%d' % (u & 3) for u in ups if u and 0 < u >> 4 < 13)
+
+
+def item_panel(v, st, it, form='lo', ctx='market', ups=(0, 0), rnd=None, now=None, sl=None):
+    """THE PANEL for item `it` (bare; an instance as its bare item with
+    `ups` and `rnd` its rounds) -> (icon, PANEL_ROWS lines). ctx: 'market'
+    (a unit for sale: its FIRST RACK free), 'hold' (a cell OUTFIT can fit:
+    `now` the slot's thing or None - the last line the comparison),
+    'fitted' (what slot `sl` holds: its rack and reserve, its upgrades),
+    'inv' (a hold cell in the inventory's popup, 19.18.14: as 'hold', the
+    last line its count). `st` None: no station (in flight) - a good's
+    price here and what a station pays are not said."""
+    w = body_w(form)
+    x = ITEMS[it]
+    pad = ' ' * ICON_CELLS
+    L = []
+    last = _pl('IN THE HOLD', '%d' % hold_count(v, it), w)
+    if x['flags'] & ITF_WEAPON:
+        wid = x['part']
+        r = WEAPONS[wid]
+        d, rt, rg, sp, en = wstats(wid, ups)
+        L.append(_pl(pad + r['name'], WT_NAMES[r['form']] + ' ' + SZ_NAMES[r['size']], w))
+        L.append(_pl(pad + ('SPEED %dM/S' % sp if sp else 'INSTANT HIT'), 'MASS %dT' % x['mass'], w))
+        L.append(_pl('DAMAGE %d' % d, 'RATE %s/S' % _tenths(rt), w))
+        L.append(_pl('RANGE %sKM' % _tenths(rg), 'NRG %d/SHOT' % en if en else 'NO NRG', w))
+        if ctx == 'fitted':
+            f = mount_now(v, sl)
+            rack = f[2]
+        else:
+            rack = r['rack']
+        if not rack:
+            L.append('ON ENERGY: NO ROUNDS')
+        elif ctx == 'market':
+            L.append(_pl('RACK %d' % rack, '1ST RACK FREE', w))
+        elif ctx in ('hold', 'inv'):
+            L.append(_pl('RACK %d' % rack, 'CARRIES %d' % rnd if rnd else 'ARRIVES EMPTY', w))
+        else:
+            sh = v['ship']
+            L.append(_pl('RACK %d/%d' % (sh['ammo'][sl], rack), 'RSV %d' % sh['rsv'][sl], w))
+        fx = (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
+        L.append(_pl(FX_WORDS.get((r['form'] == WT_MSL, fx), 'LARGE HULLS ONLY' if r['flags'] & WF_LARGE else ''),
+                     'DPS %s' % _tenths(wdps(wid, ups)), w))
+        if ctx == 'fitted':
+            t = _ups_tag(ups)
+            last = ('UPGRADES ' + t) if t else 'NO UPGRADES'
+    elif x['flags'] & ITF_UTIL:
+        u = x['part']
+        q = UTILITIES[u]
+        L.append(_pl(pad + q['name'], UM_NAMES[q['mode']], w))
+        fw = next((t for f_, t in UF_WORD if q['flags'] & f_), '')
+        L.append(_pl(pad + fw, 'MASS %dT' % x['mass'], w))
+        L += list(UTIL_DESC.get(u, ('', '')))
+        L += ['', '']
+        if ctx == 'fitted':
+            last = ''
+    else:
+        kw = next((t for f_, t in GOOD_WORD if x['flags'] & f_), 'TRADE GOOD')
+        L.append(_pl(pad + x['name'], kw, w))
+        L.append(_pl(pad + 'MASS %dT' % x['mass'], 'STACK %d' % x['stack'], w))
+        L.append(GOOD_DESC.get(it, ''))
+        L.append(_pl('VALUE %dCR' % x['value'], 'HERE %dCR' % item_price(st, it) if st else '', w))
+        L.append('STATION PAYS %dCR' % sell_price(st, it) if st else '')
+        L.append('')
+    if ctx == 'hold':
+        if now is None:
+            last = 'NOW: NOTHING FITTED'
+        else:
+            nx = ITEMS[now[0]]
+            if nx['flags'] & ITF_WEAPON:
+                d, rt, _, _, _ = wstats(nx['part'], now[1])
+                rgt = 'DMG %d %s/S' % (d, _tenths(rt))
+            else:
+                rgt = UM_NAMES[UTILITIES[nx['part']]['mode']]
+            nm = nx['name'] if len(nx['name']) + len(rgt) + 5 <= w else nx['label']
+            last = _pl('NOW ' + nm, rgt, w)
+    L.append(last)
+    assert len(L) == PANEL_ROWS and all(len(t) <= w for t in L), L
+    return item_icon(it), [t.ljust(w) for t in L]
+
+
+def part_panel(v, sl, form='lo'):
+    """OUTFIT's panel for the SHIELD or PLANT slot: the part's (or STOCK's)
+    name and the slot, then the PARTS tab's pane (slot_pane) from its MASS."""
+    import rricons
+    w = body_w(form)
+    p = slot_pane(v, sl, form)
+    pad = ' ' * ICON_CELLS
+    L = [_pl(pad + p[0], SL_LABEL[sl], w), pad + p[1]] + p[2:]
+    L = (L + [''] * PANEL_ROWS)[:PANEL_ROWS]
+    return rricons.ICON['part'], [t[:w].ljust(w) for t in L]
+
+
+def thing_panel(v, st, sl, form='lo'):
+    """The panel of what slot `sl` holds (OUTFIT's slots, its SELL, REMOVE
+    and UPGRADES rows): a part's, the thing's (ctx 'fitted'), or an empty
+    slot's word and the blank icon."""
+    if sl >= SL_SHIELD:                 # (DRIVE, ARMOUR too: the PARTS tab's popup)
+        return part_panel(v, sl, form)
+    th = slot_thing(v, sl)
+    w = body_w(form)
+    if th is None:
+        t = 'NO WEAPON FITTED' if sl in (SL_GUN, SL_ALT) else 'NO UTILITY FITTED'
+        return 0, [(' ' * ICON_CELLS + t).ljust(w)] + [' ' * w] * (PANEL_ROWS - 1)
+    return item_panel(v, st, th[0], form, 'fitted', th[1], th[2], sl=sl)
+
+
+def outfit_panel(v, st, form='lo', cur=0, fcur=None):
+    """OUTFIT's panel: the slot's thing (the slots' focus, and the form's
+    SELL, REMOVE and UPGRADES rows), or a FIT row's hold cell with what the
+    slot holds now on its last line."""
+    sl = slot_list(v, True)[cur]
+    if fcur is not None:
+        kind, d = outfit_sel(v, st, sl, fcur)
+        if kind == O_FIT:
+            it = v['hold'][d][0]
+            x = item(it, v.get('arm'))
+            return item_panel(v, st, x.get('base', it), form, 'hold', _inst_ups(v, it), x.get('rounds', 0),
+                              now=slot_thing(v, sl))
+    return thing_panel(v, st, sl, form)
+
+
+def market_panel(v, st, form='lo', cur=0):
+    return item_panel(v, st, st['stock'][cur], form, 'market')
+
+
+# THE INVENTORY'S POPUP (19.18.14, the owner: "Maybe a key to overlay stats
+# in a 'popup'? That benefits looting too. 'I looted this, what is it?'"): D
+# on the HOLD tab (in flight, docked, and the station's SELL grid) or the
+# PARTS tab opens THE SAME PANEL over the page's lower rows; D or Esc closes
+# it, any other key closes it and does what it does
+POP_KEY = 'D'
+POP_FOOT = 'D OR ESC:CLOSE'
+
+
+def inv_popup(v, form='lo', tab=0, cell=None, cur=0, st=None):
+    """-> (icon, PANEL_ROWS lines) or None (nothing to show: an empty or
+    breached cell, the SHIP tab). `st` the station (SELL's prices) or None."""
+    if tab == 0:
+        it, _ = v['hold'][cell]
+        if not it or v['ship']['hdmg'] >> cell & 1:
+            return None
+        x = item(it, v.get('arm'))
+        if it >= I_ARMOURY and 'base' not in x:
+            return None
+        return item_panel(v, st, x.get('base', it), form, 'inv', _inst_ups(v, it), x.get('rounds', 0))
+    if tab == 2:
+        return thing_panel(v, st, slot_list(v)[cur], form)
+    return None
 
 
 # STN's generated data (rrstn.inc): a class record, then the outlines
@@ -4022,6 +4453,25 @@ def emit_stn(outdir):
     for k, (x, y) in enumerate(msg_slot(f) for f in ('lo', 'herc')):
         L.append('STN_MSGX%d equ %d' % (k, x))
         L.append('STN_MSGY%d equ %d' % (k, y))
+    # THE DETAIL PANEL (19.18.13): the icons' count (the icons are the ART's,
+    # RRA_ICONS: TABLES, rrface.py), a utility's two lines, a good's line, a
+    # weapon's FX word - the words as NUL-ended strings, each table a word an
+    # entry (0: none)
+    L += ['STN_NICON equ %d' % IC.ICON_N, 'STN_ICUNK equ %d' % IC.ICON_UNKNOWN,
+          'STN_ICPART equ %d' % IC.ICON['part'], 'STN_PANR equ %d' % PANEL_ROWS, 'STN_ICC equ %d' % ICON_CELLS]
+    assert all(len(t) <= body_w('lo') for d in UTIL_DESC.values() for t in d)
+    L.append('stn_udesc: dw %s' % ', '.join('stn_ud%d' % u if u in UTIL_DESC else '0' for u in range(U_N)))
+    for u, (a, b) in sorted(UTIL_DESC.items()):
+        L.append("stn_ud%d: db '%s', 0, '%s', 0" % (u, a, b) if b else "stn_ud%d: db '%s', 0, 0" % (u, a))
+    L.append('STN_NGDESC equ %d' % (max(GOOD_DESC) + 1))     # (items past it: no line)
+    L.append('stn_gdesc: dw %s' % ', '.join('stn_gd%d' % i if i in GOOD_DESC else '0'
+                                            for i in range(max(GOOD_DESC) + 1)))
+    for i, t in sorted(GOOD_DESC.items()):
+        L.append("stn_gd%d: db '%s', 0" % (i, t))
+    L.append('stn_fxw: dw %s' % ', '.join('stn_fx%d' % (8 * m + f) if (bool(m), f) in FX_WORDS else '0'
+                                          for m in (0, 1) for f in range(8)))
+    for (m, f), t in sorted(FX_WORDS.items()):
+        L.append("stn_fx%d: db '%s', 0" % (8 * m + f, t))
     os.makedirs(outdir, exist_ok=True)
     with open(os.path.join(outdir, 'rrstn.inc'), 'w') as f:
         f.write('\n'.join(L) + '\n')
@@ -4187,11 +4637,13 @@ def emit_load(outdir):
          'RL_NITEM equ %d' % ITEM_N, 'RL_IARM equ %d' % I_ARMOURY, 'RL_ARMN equ %d' % ARMOURY_N,
          'RL_ARMPART equ %d' % ARM_PART, 'RL_NW equ %d' % W_N, 'RL_NPART equ %d' % PART_N,
          'RL_NCLASS equ %d' % CLASS_N, 'RL_LOOTKILL equ %d' % LOOT_KILL,
-         'RL_PODSCAN equ %d' % POD_SCAN_HU, 'RL_IW0 equ %d' % STN_IW0,
+         'RL_IW0 equ %d' % STN_IW0,
          'RL_IP0 equ %d' % (part_item(1) - 1),
          'RL_BRK0 equ %d' % BREACH_AT[0], 'RL_BRK1 equ %d' % BREACH_AT[1],
          'rl_imass: db %s' % ', '.join(str(0 if it is None else it['mass']) for it in ITEMS),
          'rl_istack: db %s' % ', '.join(str(0 if it is None else it['stack']) for it in ITEMS),
+         # (17.12.3) a pod scan's value of a unit, by the bare item
+         'rl_ival: dw %s' % ', '.join(str(0 if it is None else it['value']) for it in ITEMS),
          'rl_kitem: db %s' % ', '.join(str(i) for i in KILL_ITEMS),
          'RL_DROPCH0 equ %d' % DROP_CH0, 'RL_SCPTIER equ %d' % SCEPTRE_TIER,
          'RL_SCEPTRE equ %d' % W_SCEPTRE, 'RL_NMODEL equ %d' % (max(_MODEL_ROW) + 1),
@@ -4207,6 +4659,11 @@ def emit_load(outdir):
          'RL_GLEANER equ %d' % U_GLEANER, 'RL_GLNB equ %d' % UTILITIES[U_GLEANER]['terms']['salvage'],
          'RL_UEMPTY equ %d' % U_EMPTY, 'RL_SALVSH equ %d' % SALV_SH, 'RL_SALVB0 equ %d' % SALV_BIT0,
          'RL_ISCRAP equ %d' % I_SCRAP,
+         # (RR_ABI 96, 12.10.10) WRECKS AND BELTS: a take's base, ROCK, the
+         # link's byte and a wreck's pod in the key's high byte
+         'RL_WKWRECK equ %d' % WORK_BASE[N_K_WRECK], 'RL_WKBELT equ %d' % WORK_BASE[N_K_BELT],
+         'RL_IROCK equ %d' % I_ROCK, 'RL_SLOCAL equ %d' % S.SALV_LOCAL, 'RL_WPOD equ %d' % S.WORK_POD,
+         'RL_WPODM equ %d' % (WORK_POD_MASK << (WORK_POD_SH - 8)),
          'rl_ilab: db %s' % ', '.join(', '.join(str(c) for c in ('   ' if it is None else it['label']).encode())
                                      for it in ITEMS)]
     assert all(weapon_item(w) == STN_IW0 + w for w in range(1, W_N) if WEAPONS[w]['form'] != WT_AUTO)
@@ -4677,8 +5134,26 @@ def selfcheck():
         check(y['yard'] and not o['yard'] and not y['svc'] & SVC_MARKET,
               'a YARDS station is a recycling yard with a market')
         check(sell_price(y, I_SCRAP) == sell_price(o, I_SCRAP) * STN_NUM['yard'] // 100
-              and sell_price(y, I_ORE) == sell_price(o, I_ORE),
+              and sell_price(y, I_ORE) == sell_price(o, I_ORE) and sell_price(y, I_ROCK) == sell_price(o, I_ROCK),
               'a yard pays %d%% for scrap and the ordinary price for the rest' % STN_NUM['yard'])
+    # WRECKS AND BELTS (RR_ABI 96, 12.10.10): one take a place a run, SCRAP at a
+    # wreck (the bonus), ROCK at a belt (none), a wreck's pod 1 time in 4
+    import rrnav as N_
+    check((N_K_BELT, N_K_WRECK) == (N_.K_BELT, N_.K_WRECK) and ITEMS[I_ROCK]['value'] < ITEMS[I_SCRAP]['value']
+          and is_goods(I_ROCK), 'the kinds are rrnav\'s; ROCK is a good under SCRAP\'s value')
+    wk = [work_key(sd, p_) for sd in range(0, 0x10000, 97) for p_ in range(16)]
+    pods = sum(work_pod(N_K_WRECK, k_) for k_ in wk) / len(wk)
+    check(0.2 < pods < 0.3 and not any(work_pod(N_K_BELT, k_) for k_ in wk), 'a wreck\'s pod 1 in 4 (%.3f)' % pods)
+    for cls_ in (WREN, MAGPIE):
+        r0 = new_run(cls_, 0, 0x2A17)[1]
+        r1, how1, u1, _ = work_take(r0, N_K_WRECK, 0x1234, 5)
+        r2, how2, _, _ = work_take(r1, N_K_WRECK, 0x1234, 5)
+        r3, how3, u3, pd3 = work_take(r1, N_K_BELT, 0x1234, 6)
+        k5 = work_key(0x1234, 5)
+        check(how1 == SV_TAKEN and u1 == work_units(N_K_WRECK, k5, salvage_bonus(r0)) and how2 == SV_DONE
+              and r2 == r1 and how3 == SV_TAKEN and u3 == WORK_BASE[N_K_BELT] + (work_key(0x1234, 6) >> 8 & 3)
+              and not pd3 and sum(n_ for i_, n_ in hold_of(r3[run3_at('run_hold'):]) if i_ == I_ROCK) == u3,
+              'work_take: a wreck once (the bonus), a belt\'s ROCK (none), worked recorded')
     check(not station_rec(1, NO_POI, 0, name='YARDS')['yard'], 'the record of no POI is no yard')
     for sd in range(0, 0x10000, 4099):
         for t in range(TIER_MAX + 1):
@@ -4867,6 +5342,29 @@ def earn_table(tier=0, step=37):
     return rows, unit(st, I_SCRAP), unit(yd, I_SCRAP)
 
 
+def earn_places(tier=0):
+    """A WRECK's and a BELT's take, priced (12.10.10; `rrship.py earn`): over
+    every place key, the units (a wreck's with no bonus, GLEANER's and
+    MAGPIE's), their CR at a station and a yard, the pod's chance and its CR
+    (a tier-0 kill pod's, tsrc 0). -> {kind: dict}."""
+    lvl = STN_NUM['level'][tier]
+
+    def unit(it, yard=False):
+        p = max(1, ITEMS[it]['value'] * lvl // 100) * STN_NUM['sell'] // 100
+        return p * STN_NUM['yard'] // 100 if it == I_SCRAP and yard else p
+    keys = range(0, 0x10000, 37)
+    out = {}
+    for kind in (N_K_WRECK, N_K_BELT):
+        it = WORK_ITEM[kind]
+        u = {w: sum(work_units(kind, k, b) for k in keys) / len(keys)
+             for w, b in (('none', 0), ('gleaner', 64), ('magpie', 192))}
+        pk = [k for k in keys if work_pod(kind, k)]
+        pod = sum(n * unit(i) for i, n in (kill_cargo(k, LOOT_KILL, 0) for k in pk)) / max(1, len(pk))
+        out[kind] = dict(item=ITEMS[it]['name'], units=u, cr_stn=u['none'] * unit(it),
+                         cr_yard=u['none'] * unit(it, True), p_pod=len(pk) / len(keys), cr_pod=pod)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--selfcheck', action='store_true')
@@ -4908,6 +5406,12 @@ def main():
                 r['hull'], 100 * r['p_salv'], r['scrap']['none'], r['scrap']['gleaner'],
                 r['scrap']['magpie'], r['cr_stn'], r['cr_yard'], r['cr_magpie_yard'],
                 100 * r['p_pod'], r['cr_pod'], ek))
+        for kind, r in sorted(earn_places(tier).items()):
+            print('%-8s %s %4.1f (+GLN %4.1f, MAGPIE %4.1f), %5.1f CR at a station, %5.1f at a yard; '
+                  'a pod %2.0f%% (%5.1f CR); once a run' % (
+                      'WRECK' if kind == N_K_WRECK else 'BELT', r['item'], r['units']['none'],
+                      r['units']['gleaner'], r['units']['magpie'], r['cr_stn'], r['cr_yard'],
+                      100 * r['p_pod'], r['cr_pod']))
         print('against: a lane %d CR (%d jump fuel at %d), a unit of subspace fuel %d CR, a hull '
               'point %d CR, a breached section %d CR' % (
                   LANE_FUEL * FUEL['price_j'], LANE_FUEL, FUEL['price_j'], FUEL['price_s'],

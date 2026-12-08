@@ -1,8 +1,8 @@
-# liner.rrm - LINER: MERIDIAN's cruise liner (prototype; docs/plans/REGULUS-FACTION-SHIPS.md).
-# ship: proto LINER | cruise liner: a boat hull with a raked bow, a long glass deckhouse, one red funnel
+# liner.rrm - LINER: MERIDIAN's cruise liner (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md).
+# ship: civil LINER | passenger liner: a long hull with a raked bow, a glass deckhouse, one red exhaust stack
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: the love-boat cruise ship that somebody launched into
-# orbit, funnel and all ("all-you-can-eat, all the way to the rim").
+# orbit.
 # Reads as a SHIP SHIP: a sea-going hull - flat deck, raked prow, keel -
 # under one long deckhouse whose sides are glass (the window rows), and a
 # raked red funnel on top aft. The only hull with a funnel and the only

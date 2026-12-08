@@ -1,6 +1,6 @@
 # Regulus Run: new backdrop kinds - the pick list
 
-**Status: PARTLY BUILT (2026-12-08, `RR_ABI` 96, `GENVER` 3).** The
+**Status: BUILT (2026-12-08, `RR_ABI` 100, `GENVER` 5); the six dear FAST kinds' cuts proposed, not applied.** The
 owner picked eleven: *"Ringed giant, moon system, binary star, pulsar,
 black hole, comet (with model when you jump there), spiral galaxy (prop
 only; not an in system destination), rockfield (with model when you jump
@@ -14,9 +14,9 @@ straight swarm, not the budget joke. Where each stands:
 |---|---|---|
 | ringed giant, moon system, shattered planet | yes (REGULUS-SPEC 11.7) | yes: a PLANET's FORM, generated (17.1.1, 18.4.1 step 10b), jumpable as the planet |
 | binary star, pulsar, black hole | yes | yes: the STAR's FORM, generated, jumpable as the star |
-| spiral galaxy | yes | no: decoration only by the owner's word, and no generator rule places decoration yet (bench area 11) |
-| comet, rock field | yes (the backdrop from afar) | **no**: each wants a LOCAL MODEL when you jump there - a local kind seen as a backdrop from afar is a mechanism NAV does not have (a local kind is a square from afar, 17.1), and the `.rrm` props are not made. Bench area 11 |
-| derelict (warship, freighter, station) | yes, three variants | **no**, as the comet (bench area 12) |
+| spiral galaxy | yes | yes, as DECORATION: the sun's aux byte (17.1.3), drawn in an area with nothing else in view and apart from every item by the area's rule; never a POI |
+| comet, rock field | yes (the backdrop from afar) | yes (17.1.2): a COMET is a new local kind (9) with the nucleus prop `comet` (49); a BELT may be a ROCK FIELD (the belt's rock up close). A formed local is an area candidate as a planet is |
+| derelict (warship, freighter, station) | yes, three variants | yes (17.1.2): a WRECK may be a DERELICT, its variant's hulk up close - props `dwarship` 50, `dfreight` 51, `dsection` 52 |
 | dyson swarm | yes | never generated: `FORM_DYSON` is the hook for REGULUS' own record (17.1.1); bench area 13 is the way to see it |
 
 F4 is **FAST BACKDROPS** (5.3). The measured costs are REGULUS-SPEC

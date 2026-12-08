@@ -82,20 +82,27 @@ TEXTFILE = os.path.join(ROOT, "apps", "regulus", "art", "scantext.txt")
 MAGIC = b"RRT\x01"
 TK_POI, TK_SHIP, TK_HAIL, TK_PIRATE, TK_TPL = 1, 2, 3, 4, 5   # 5: 18.9's
 TK_POD = 6              # a CARGO POD's scan (RR_ABI 73, 19.10): id 0, one entry
+TK_FIELD = 7            # a DEBRIS FIELD's scan (17.12.5): id 0, one entry
 # field keys, in the order a panel shows them; LIVE ones NAV makes (the
 # labels: rrtext.inc's nv_tlab, by key)
 FIELDS = ["kind", "faction", "class", "pilot", "services", "weapons", "speed",
           "threat", "range", "danger", "hull", "shield",
           "orbit", "size", "leadsto", "transit", "planets",    # 13-17: 18.9's
-          "cargo"]                                              # 18: a pod's stacks
+          "cargo",                                              # 18: a pod's stacks
+          "loads", "scrap"]                                     # 19-20: a field's (17.12.5)
 LABELS = ["KIND", "FACTION", "CLASS", "PILOT", "SERVICES", "WEAPONS", "SPEED",
           "THREAT", "RANGE", "DANGER", "HULL", "SHIELD",
-          "ORBIT", "SIZE", "LEADS TO", "TRANSIT", "PLANETS", "CARGO"]
-LIVE = ("range", "danger", "hull", "shield", "cargo")
+          "ORBIT", "SIZE", "LEADS TO", "TRANSIT", "PLANETS", "CARGO",
+          "LOADS", "SCRAP"]
+LIVE = ("range", "danger", "hull", "shield", "cargo", "loads", "scrap")
 # THE POD's scan (H6, REGULUS-SPEC 19.10): built in, not in scantext.txt (the
 # prototype's file); its CARGO lines are LIVE - SCR makes one a stack
 POD_ENTRY = dict(type="pod", name="CARGO POD", fields=[], opts=[], pilot=None,
                  para="A SEALED CARGO POD. FLY INTO IT SLOWLY TO TAKE IT INTO THE HOLD.")
+# THE DEBRIS FIELD's scan (17.12.5): built in as the pod's; its LOADS and
+# SCRAP are LIVE (SCR's nv_flive, rrship.field_scan)
+FIELD_ENTRY = dict(type="field", name="DEBRIS", fields=[], opts=[], pilot=None,
+                   para="THE WRECKAGE OF A SHIP. WHAT IS LEFT OF IT CAN BE SALVAGED FOR SCRAP.")
 TF = {k: i + 1 for i, k in enumerate(FIELDS)}
 OUTCOMES = ["CLOSE", "DOCK", "PAY"]
 SHIPS = {"FIGHTER": 0, "GUNSHIP": 1, "RAIDER": 2,     # RRMDL_*, and (RR_ABI
@@ -118,7 +125,11 @@ TOPIC_MAGIC = b"RRK\x01"
 TOPIC_HEAD = 12
 TOPICS = {"TUTOR": (1, ["PAGE"]), "STORY": (2, ["NODE"]),  # NODE: rrtalk.py's          # id, kinds
           "SHIPS": (3, ["STORE", "CLASS", "PILOT", "PERKS", "SEED"]),
-          "STATION": (4, ["GREET", "STUB"])}
+          "STATION": (4, ["GREET", "STUB"]),
+          "HAILS": (5, ["NODE"]), "PARLEY": (6, ["NODE"])}     # NODE: rrtalk.py's (REGULUS-SPEC 21.3:
+                                        # the stations' hails; the parleys -
+                                        # two topics, one outgrew 8704 bytes)
+TALK_TOPICS = ("STORY", "HAILS", "PARLEY")      # the topics whose entries are talks' NODES
 TOPIC_ORDER = sorted(TOPICS, key=lambda t: TOPICS[t][0])           # the parts'
 TOPIC_OUTCOMES = ["CLOSE", "NEXT"]
 TOPIC_WIN = 6144        # MODELS: the window's first byte (the console form's
@@ -139,7 +150,8 @@ HELD = {"PITCH": ("PITCH_DN", "PITCH_UP"), "YAW": ("YAW_L", "YAW_R"),
         "FIRE1": ("FIRE1",), "FIRE2": ("FIRE2",), "NEXT": ("NEXT",),
         "FLARE": ("FLARE",), "NAV": ("NAV",), "JUMP": ("JUMP",), "ACT": ("ACT",)}
 TYPED = {"MAP": "M", "SCAN": "S", "HAIL": "C", "ROUTE": "P", "HOLD": "I",
-         "HELP": "H", "TALK": "T", "SAVE": "F10", "QUIT": "ESC", "DEBUG": "SHIFT+F10"}
+         "HELP": "H", "TALK": "T", "SAVE": "F10", "QUIT": "ESC", "DEBUG": "SHIFT+F10",
+         "SALVAGE": "R"}        # (RR_ABI 96: rrship.SALV_KEY, 12.10.10)
 
 
 def spine_keys(path=SPINE):
@@ -269,11 +281,12 @@ def load_topic(name):
             bad("no key %r" % key)
     if t["widths"] is None:
         raise SystemExit("%s: no width line" % path)
-    if name == "STORY":                 # THE CONVERSATIONS (REGULUS-SPEC 20):
+    if name in TALK_TOPICS:             # THE CONVERSATIONS (REGULUS-SPEC 20):
         import rrtalk                   # every NODE, out of art/talks/, wrapped
         if t["widths"] != rrtalk.WIDTHS:    # to the talk page's text column
             raise SystemExit("%s: width %d %d (the talk page's column)" % ((path,) + rrtalk.WIDTHS))
-        t["entries"] += rrtalk.entries()
+        assert rrtalk.TOPIC_IDS[name] == TOPICS[name][0]
+        t["entries"] += rrtalk.entries(topic=name)
     for e in t["entries"]:
         if not e["title"] and "raw" not in e:
             raise SystemExit("%s: entry %s %d has no title" % (path, e["kname"], e["id"]))
@@ -342,7 +355,7 @@ def unpack_topic(b):
                 at += 1 + cnt
             paras.append((text, forms[0], forms[1]))
         opts = []
-        if tid == TOPICS["STORY"][0]:   # a NODE's choices: rrtalk.read_node's
+        if tid in [TOPICS[x][0] for x in TALK_TOPICS]:   # a NODE's choices: rrtalk.read_node's
             import rrtalk
             nd = rrtalk.read_node(b, off)
             opts = [(lab.decode("latin-1"), nxt) for lab, _, nxt in nd["choices"]]
@@ -438,8 +451,9 @@ def topic_selfcheck():
                 for f in (1, 2):
                     assert all(len(x) <= t["widths"][f - 1] for x in p[f])
                     assert " ".join(x for x in p[f]) == p[0], (name, e["id"])
-        bt = b.decode("latin-1")
-        assert "{" not in bt, name
+        for g in u["entries"].values():         # (every token compiled: the
+            assert "{" not in g["title"] + "".join(p[0] for p in g["paras"]), name
+            # texts only - the index's offsets are binary, and one is 7Bh)
         if name == "STORY":
             import rrtalk
             rrtalk.check(quiet=True)
@@ -517,6 +531,8 @@ def ident(e, sy=N.KESTREL):
         return TK_SHIP, SHIPS[e["name"]]
     if e["type"] == "pod":
         return TK_POD, 0
+    if e["type"] == "field":
+        return TK_FIELD, 0
     if e["name"] == "KRAG_HAIL":
         return TK_PIRATE, 0
     if e["name"].endswith("_HAIL"):
@@ -545,7 +561,7 @@ def entry(e):
 def pack(entries, templates=True):
     """The part: the authored entries, then (REGULUS-SPEC 18.9, G3) the
     generator's templates and word lists, rrgal.template_rows, as they are"""
-    idx = [(ident(e), entry(e)) for e in list(entries) + [POD_ENTRY] if ident(e) is not None]
+    idx = [(ident(e), entry(e)) for e in list(entries) + [POD_ENTRY, FIELD_ENTRY] if ident(e) is not None]
     if templates:
         import rrgal
         idx += [((k, i), b) for k, i, b in rrgal.template_rows()]
@@ -600,7 +616,7 @@ def emit(outdir):
     L = ["; rrtext.inc - GENERATED by tools/rrtext.py --emit. REGULUS-SPEC 17.12.",
          "RRT_TK_POI equ %d" % TK_POI, "RRT_TK_SHIP equ %d" % TK_SHIP,
          "RRT_TK_HAIL equ %d" % TK_HAIL, "RRT_TK_PIRATE equ %d" % TK_PIRATE,
-         "RRT_TK_POD equ %d" % TK_POD,
+         "RRT_TK_POD equ %d" % TK_POD, "RRT_TK_FIELD equ %d" % TK_FIELD,
          "RRT_SIZE equ %d" % len(b), "RRT_MAX equ %d" % MAXSIZE]
     import rrgal                        # THE EXPANDER's (REGULUS-SPEC 18.9)
     L += ["RRT_TK_TPL equ %d" % TK_TPL, "RRT_TPL_HAIL equ %d" % rrgal.TPL_HAIL_ID,
@@ -651,6 +667,7 @@ def selfcheck():
     assert {i for (k, i) in u if k == TK_SHIP} == set(SHIPS.values())
     assert (TK_PIRATE, 0) in u
     assert u[(TK_POD, 0)]["title"] == "CARGO POD" and not u[(TK_POD, 0)]["fields"]
+    assert u[(TK_FIELD, 0)]["title"] == "DEBRIS" and not u[(TK_FIELD, 0)]["fields"]
     print("rrtext selfcheck: %d entries, %d bytes (of %d), every POI and ship class" % (n, len(b), MAXSIZE))
     tot = topic_selfcheck()
     print("rrtext selfcheck: %d topics, %d bytes unpacked (each under %d), every class, "

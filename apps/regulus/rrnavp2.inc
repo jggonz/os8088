@@ -241,9 +241,13 @@ nv_live:
     pop es
     mov di, nv_lvb
     cmp byte [nv_pkind], RRT_TK_POD ; a POD's CARGO lines (rrpod.inc)
-    jne .np
+    jb .np
+    ja .fd
     call nv_plive
-    jmp short .x
+    jmp .x
+.fd:
+    call nv_flive               ; a debris FIELD's LOADS, SCRAP (17.12.5)
+    jmp .x
 .np:
     cmp byte [nv_pkind], RRT_TK_POI
     jne .sh
@@ -261,9 +265,19 @@ nv_live:
     push dx
     mov byte [di], RRT_F_RANGE
     inc di
+    mov es, [rr_ctx + RRC_STATE]
+    mov dl, [nv_ppoi]           ; THE POI THAT IS HERE: its REAL distance
+    cmp dl, [es:NV + NVB_HERE]  ; (17.12.5, rrnav.here_range)
+    push ds
+    pop es
+    jne .rk
+    call nv_hrng
+    jmp short .rd
+.rk:
     call nv_sdec
     mov si, nv_s_kkm
     call .cp
+.rd:
     pop dx
     mov byte [di], RRT_F_DANGER
     inc di
@@ -337,6 +351,7 @@ nv_rngz:
     mov si, NP_V
     call nv_sq3
     call nv_isqrt
+    mov [es:nv_rsu], ax         ; (the su: a HERE body's range, 17.12.5)
     xor dx, dx
     mov bx, 10
     div bx
@@ -566,8 +581,8 @@ nv_cdraw:
     call nv_cells
     dec cx
     mov si, nv_s_cfsk           ; (a Skirmish's, a pod's: S closes it)
-    cmp byte [nv_pkind], RRT_TK_POD
-    je .f
+    cmp byte [nv_pkind], RRT_TK_POD ; (and a field's)
+    jae .f
     cmp byte [nv_rep + NVR_MODE], RRMO_FLIGHT
     je .f
     mov si, nv_s_cfoot
@@ -618,8 +633,8 @@ nv_ptitle:
     cmp byte [nv_pkind], 0      ; (the dock screen's: kind 0)
     je .t
     mov si, nv_s_scan
-    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's: a SCAN)
-    je .t
+    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's, a field's: a SCAN)
+    jae .t
     cmp byte [nv_pkind], RRT_TK_HAIL
     jb .t
     mov si, nv_s_comm
@@ -652,10 +667,10 @@ nv_cupd:
     cmp al, RRMO_SYSTEM
     jne .cl
 .fl:
-    cmp byte [nv_pkind], RRT_TK_POD ; A POD's scan: its time, or the pod
-    jne .fl1                    ; gone (taken, fenced, a jump)
     mov ax, [nv_now]
     sub ax, [nv_pt0]
+    cmp byte [nv_pkind], RRT_TK_POD ; A POD's or a FIELD's scan: its time,
+    jb .fl1                     ; or the thing gone (taken, fenced, a jump)
     cmp ax, NVP_CTIME
     jae .cl
     mov es, [rr_ctx + RRC_STATE]
@@ -663,12 +678,20 @@ nv_cupd:
     mov ah, FST_SIZE
     mul ah
     mov si, ax
-    cmp byte [es:FS_thing + si + FST_tkind], FTK_POD
+    mov al, [nv_podk]
+    cmp [es:FS_thing + si + FST_tkind], al
     jne .cl
     ret
 .fl1:
     cmp byte [nv_psit], RRPS_POI
     jne .fight
+    mov cl, [nv_ppoi]           ; THE LOCAL THING's scan (17.12.3: HERE is
+    cmp cl, [es:NV + NVB_HERE]  ; never the selection): its time alone
+    jne .fl2
+    cmp ax, NVP_CTIME
+    jae .cl
+    ret
+.fl2:
     call .over
     jc .cl
     cmp bl, [nv_ppoi]
@@ -833,7 +856,7 @@ nv_sting:
     ret
 
 ; =============================================================================
-; THE KEYS (17.5): S, C, M, Esc in SYSTEM; the screens' own
+; THE KEYS (17.5): S, C, M, I, H, R, G, Esc in SYSTEM; the screens' own
 ; =============================================================================
 
 ; nv_ksys - AX = a key in SYSTEM
@@ -859,6 +882,8 @@ nv_ksys:
     je nv_kinv
     cmp al, 'H'                 ; H: the tutorial pages (19.12; rrscri.inc)
     je nv_khelp
+    cmp al, 'R'                 ; R: THE SALVAGE KEY (12.10.10; rrpod.inc)
+    je nv_ksalv
     mov ah, 0                   ; M: the system map, G: the galaxy's (18.19)
     cmp al, 'M'
     je .m
@@ -893,14 +918,17 @@ nv_refuse2:
     mov [es:NP_RF], al
     ret
 
-; nv_kscan - S: a fight's console form up: down. In contact: the enemy's
-; class, in the situation SCAN_FIGHT; else the selection's DEEP scan
-; (SCAN_DEEP) - a POI's console form up or not
+; nv_kscan - S (THE S RULE, REGULUS-SPEC 17.12.2, 17.12.3): a fight's
+; console form up: its FULL scan; a pod's or a hail's: down. In contact: the
+; enemy's class, in the situation SCAN_FIGHT. Out of contact: a POI's compact
+; scan up - that POI's DEEP scan (SCAN_DEEP); else THE POD the scanner shows
+; (its compact scan); else in nav mode the selection's DEEP scan, and out of
+; it, in an area, the LOCAL thing's (HERE's) COMPACT scan (the situation POI)
 nv_kscan:
     cmp byte [nv_pform], RRPF_CONSOLE
     jne .o
-    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's scan: S puts it away)
-    je .c
+    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's, a field's scan: S puts it
+    jae .c                          ; away)
     cmp byte [nv_psit], RRPS_POI    ; (a POI's compact scan: S is its FULL
     je .o                           ; scan - the compact stands under it)
     cmp byte [nv_psit], RRPS_SCAN_FIGHT
@@ -910,7 +938,7 @@ nv_kscan:
     mov bl, RRT_TK_SHIP         ; one standing under it
     mov dl, 0FFh
     mov ah, RRPS_SCAN_DEEP
-    jmp short .op
+    jmp .op
 .c:
     mov al, [nv_ppoi]
     mov [nv_pdis], al
@@ -926,11 +954,36 @@ nv_kscan:
     mov ah, RRPS_SCAN_FIGHT
     jmp short .op
 .deep:
-    mov bh, [es:NV + NVB_SEL]
+    mov bh, [nv_ppoi]
+    cmp byte [nv_pform], RRPF_CONSOLE   ; (a POI's compact up: its full scan)
+    je .dp
+    test byte [es:NV + NVB_FLAGS], NVF_OVERLAY
+    jz .out
+    mov bh, [es:NV + NVB_SEL]   ; NAV MODE (17.12.5, Q93): the selection;
+    cmp bh, 0FFh                ; with none, the pod
+    jne .dp
+    call nv_podnear
+    jnc .op
+    jmp short .none
+.out:
+    call nv_podnear             ; OUT OF NAV MODE: THE POD the scanner shows
+    jnc .op                     ; (17.12.3)
+    cmp byte [es:NV + NVB_MODE], NM_AREA
+    jne .fld
+    mov dl, [es:NV + NVB_HERE]  ; ...the LOCAL thing's compact scan (a POI
+    cmp dl, 0FFh                ; form whose POI is HERE: nv_cupd's 8 s,
+    je .fld                     ; not the overlay's)
+    mov bh, dl
+    mov bl, RRT_TK_POI
+    mov ah, RRPS_POI
+    jmp short .op
+.fld:
+    call nv_fldnear             ; ...a DEBRIS FIELD (17.12.5)
+    jnc .op
+    mov bh, [es:NV + NVB_SEL]   ; ...the selection's full scan
     cmp bh, 0FFh
     jne .dp
-    call nv_podnear             ; no selection: a POD inside 2 km (19.10)
-    jnc .op
+.none:
     mov al, NVRF_NODEST
     jmp nv_refuse2
 .dp:
@@ -987,8 +1040,8 @@ nv_kcomm:
     jne .o
     cmp byte [nv_pkind], RRT_TK_HAIL
     jb .o
-    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's scan is no hail)
-    je .o
+    cmp byte [nv_pkind], RRT_TK_POD ; (a pod's, a field's scan is no hail)
+    jae .o
     jmp nv_cclose
 .o:
     cmp byte [nv_hsaid], 0
@@ -1444,9 +1497,7 @@ nv_vmodel:
     shl bx, cl
     mov al, [es:SYP + bx + 8]
     pop es
-    cmp al, NV_MDLMAX
-    jbe .m2
-    mov al, RRMDL_STATION
+    call nv_lmdl
 .m2:
     mov [es:RRSC_OBJ + RRSO_MODEL], al
     xor ax, ax

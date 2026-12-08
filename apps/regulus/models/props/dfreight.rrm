@@ -1,0 +1,64 @@
+# dfreight.rrm - a derelict freighter (docs/plans/REGULUS-PROPS.md, REGULUS-SPEC 17.1.2).
+# prop: rock DERELICT none | derelict freighter: a container block broken from its cab, a loose container
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a hauler that came apart: the big steel container block of the
+# freighter, cold (no glow) and canted, a container drifting off its top,
+# and the glass cab alone ahead of it, dark. The freighter's boxes say
+# "trading ship"; the gaps between them say it is dead. The cab is drawn at
+# the near level only: dropping it from mid keeps the PROPS part inside
+# RRP_KB with the loader's RR_LOAD_ROOM (t_regulus_model).
+model dfreight
+
+level near
+hull block
+v b1 -7 -6 -13
+v b2 7 -5 -14
+v b3 7 5 -12
+v b4 -7 6 -11
+v b5 -6 -6 -1
+v b6 8 -5 -2
+v b7 8 5 0
+v b8 -6 6 1
+auto steel
+paint dark b1 b2 b6 b5
+paint red b4 b3 b7 b8
+
+hull crate
+v k1 -3 8 -6
+v k2 3 9 -7
+v k3 4 13 -4
+v k4 -2 12 -3
+v k5 -1 11 -10
+auto red
+paint dark k1 k5 k2
+
+hull cab
+v c1 -3 -3 9
+v c2 3 -2 10
+v c3 0 3 9
+v c4 1 -1 15
+auto glass
+paint dark c1 c2 c4
+
+level mid
+hull block
+v b1 -7 -6 -13
+v b2 7 -5 -14
+v b3 7 5 -12
+v b4 -7 6 -11
+v b5 -6 -6 -1
+v b6 8 -5 -2
+v b7 8 5 0
+v b8 -6 6 1
+auto steel
+paint red b4 b3 b7 b8
+
+level far
+hull block
+v b1 -7 -6 -13
+v b2 7 -5 -14
+v b3 7 5 -12
+v b5 -6 -6 -1
+v b7 8 5 0
+auto steel
+paint red b3 b7 b5

@@ -98,6 +98,7 @@ from math import gcd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rrtables as T  # noqa: E402
+import rrfac as F  # noqa: E402
 
 LEVELS = ("near", "mid", "far")
 BUDGET = {"near": (24, 20), "mid": (12, 20), "far": (6, 20)}    # faces, verts
@@ -796,8 +797,23 @@ PROP_IDS = {16: "rock1", 17: "lanegate", 18: "beacon", 19: "rock2", 20: "rock3",
             # apps/regulus/models/ships/ (REGULUS-SHIPS-ART), ids 30 up -
             # the player classes' own hulls, then the three enemy-only ones
             30: "wren", 31: "pilgrim", 32: "atlas", 33: "lantern", 34: "magpie",
-            35: "cutter", 36: "picket", 37: "frigate"}
-SHIP_FIRST = 30         # ...from here the files are models/ships/'s, not props/'s
+            35: "cutter", 36: "picket", 37: "frigate",
+            # THE FACTION HULLS (REGULUS-SPEC 11.6.2): REGULUS-FACTION-SHIPS'
+            # eleven, promoted from models/proto/ - military, then civil
+            38: "bigbox", 39: "prowler", 40: "warden", 41: "jalopy", 42: "talon",
+            43: "dropvan", 44: "mattock", 45: "skip", 46: "jerrycan", 47: "liner",
+            48: "bulker",
+            # THE SKY'S LOCAL THINGS (REGULUS-SPEC 17.1.2, RR_ABI 100): props
+            # again, past the hulls - a comet's nucleus, then the three
+            # derelicts by a wreck's variant (rrgal.DERELICT_MODEL)
+            49: "comet", 50: "dwarship", 51: "dfreight", 52: "dsection"}
+SHIP_FIRST = 30         # ...from here the files are models/ships/'s, not props/'s,
+SHIP_END = 49           # ...to here: props/'s again (17.1.2)
+
+
+def is_ship(i):
+    """A prop id that is a ship hull (models/ships/)."""
+    return SHIP_FIRST <= i < SHIP_END
 PROP_CLASSES = ("station", "gate", "rock", "ship", "small")    # RRPC_* 0..4
 PROP_GUEST = 1024       # R3D's guest slot (RRP_GUEST): a blob's bytes at most
 PROP_HDR = 8            # 'RRP', 1, dw size, db count, db first id
@@ -808,10 +824,65 @@ SHIP_DIR = os.path.join(os.path.dirname(PROP_DIR), "ships")
 assert sorted(PROP_IDS) == list(range(PROP_FIRST, PROP_FIRST + len(PROP_IDS)))
 
 
+# THE LIVERIES (REGULUS-SPEC 11.6.3): one hull, several factions - a
+# livery is a few (from, to) MATERIAL pairs applied to a model's faces when
+# R3D converts it into its guest slot (r3_gload, at a load: nothing a
+# frame). Livery k (1..) is faction k's - tools/rrfac.py's ids, THE
+# faction table - so a spawn's livery is its faction id, and
+# LIVERY_FACTIONS is rrfac's words in id order; 0 is the hull as authored. Each is at most LIV_PAIRS pairs; the
+# PROPS part carries them as a TRAILER (props_part). Chosen per adapter
+# (REGULUS-SPEC 11.6.3's table, `rrmodel.py liveries`): never `hull`
+# (CGA's white), red/violet/green kept apart in tone for Hercules.
+LIV_PAIRS = 4
+LIVERIES = {
+    # saffron and gold on steel: the trims to the engines' glow, the dark
+    # panels to steel
+    F.F_MER: (("red", "glow"), ("violet", "glow"), ("green", "glow"), ("dark", "steel")),
+    # hazard yellow and company green: red and the glass to glow (on
+    # Hercules the glow's scanlines read as a hazard stripe), violet to green
+    F.F_GOR: (("red", "glow"), ("violet", "green"), ("glass", "glow")),
+    # rust and bone: violet and green to red, steel to dark, glass to dust
+    F.F_SCW: (("violet", "red"), ("green", "red"), ("steel", "dark"), ("glass", "dust")),
+    # the toll authority's violet: red and green to violet, dust to steel
+    F.F_FED: (("red", "violet"), ("green", "violet"), ("dust", "steel")),
+    # green on black, the price-tag orange: red and violet to green, steel
+    # to dark, glass to glow
+    F.F_ORG: (("red", "green"), ("violet", "green"), ("steel", "dark"), ("glass", "glow")),
+    # blood red and dark leather: every trim and the steel to red, glass dark
+    F.F_KLA: (("violet", "red"), ("green", "red"), ("steel", "red"), ("glass", "dark")),
+}
+assert sorted(LIVERIES) == list(range(1, F.F_N)), "a livery a faction, rrfac's ids"
+LIVERY_FACTIONS = tuple(F.FACTIONS[i]['word'] for i in range(1, F.F_N))
+
+
+def livery_map(k):
+    """Livery k -> the material map (a list of NMAT) R3D's conversion applies:
+    0 or a livery past the table is the identity (R3D draws it as authored)."""
+    mp = list(range(T.NMAT))
+    if 0 < k <= len(LIVERY_FACTIONS):
+        for a, b in LIVERIES[k]:
+            mp[T.MAT[a]] = T.MAT[b]
+    return mp
+
+
+def livery_trailer():
+    """The PROPS part's trailer: LIV_PAIRS x (db from, db to) a livery, unused
+    pairs 0FFh 0FFh, in livery order, then db the count (the part's last byte)."""
+    b = bytearray()
+    for f in range(1, len(LIVERY_FACTIONS) + 1):
+        pr = LIVERIES[f]
+        assert len(pr) <= LIV_PAIRS and len({a for a, _ in pr}) == len(pr), f
+        for a, c in pr:
+            assert a != c and c != "hull", (f, a, c)
+            b += bytes((T.MAT[a], T.MAT[c]))
+        b += b"\xff\xff" * (LIV_PAIRS - len(pr))
+    return bytes(b) + bytes((len(LIVERY_FACTIONS),))
+
+
 def prop_path(name):
     """A prop's source: models/ships/ for a ship hull (SHIP_FIRST up), else
     models/props/."""
-    ships = [PROP_IDS[i] for i in PROP_IDS if i >= SHIP_FIRST]
+    ships = [PROP_IDS[i] for i in PROP_IDS if is_ship(i)]
     return os.path.join(SHIP_DIR if name in ships else PROP_DIR, name + ".rrm")
 
 
@@ -844,7 +915,7 @@ def props_part(prop_dir=PROP_DIR, bumps=None):
         import rrsim
         bumps = rrsim.MODEL_BUMP
     found = sorted(fn[:-4] for fn in os.listdir(prop_dir) if fn.endswith(".rrm"))
-    want = sorted(PROP_IDS[i] for i in PROP_IDS if i < SHIP_FIRST)
+    want = sorted(PROP_IDS[i] for i in PROP_IDS if not is_ship(i))
     if found != want:
         raise ModelError("props: %s holds %s, PROP_IDS names %s"
                          % (prop_dir, found, want))
@@ -852,7 +923,7 @@ def props_part(prop_dir=PROP_DIR, bumps=None):
     rows, blobs, info = [], [], []
     off = PROP_HDR + PROP_ROW * len(ids)
     for i in ids:
-        path = os.path.join(prop_dir, PROP_IDS[i] + ".rrm") if i < SHIP_FIRST \
+        path = os.path.join(prop_dir, PROP_IDS[i] + ".rrm") if not is_ship(i) \
             else prop_path(PROP_IDS[i])
         m = compile_file(path)
         b = model_bytes(m)
@@ -865,9 +936,10 @@ def props_part(prop_dir=PROP_DIR, bumps=None):
         blobs.append(b)
         info.append((i, PROP_IDS[i], PROP_CLASSES[c], m["radius"], bump, len(b), off))
         off += len(b)
-    head = b"RRP\x01" + struct.pack("<HBB", off, len(ids), PROP_FIRST)
-    part = head + b"".join(rows) + b"".join(blobs)
-    assert len(part) == off
+    liv = livery_trailer()
+    head = b"RRP\x01" + struct.pack("<HBB", off + len(liv), len(ids), PROP_FIRST)
+    part = head + b"".join(rows) + b"".join(blobs) + liv
+    assert len(part) == off + len(liv)
     return part, info
 
 

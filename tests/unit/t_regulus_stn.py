@@ -70,7 +70,7 @@ SRC = os.path.join(ROOT, "apps", "regulus", "rrstn.asm")
 STUBS = ("st_blit", "st_hrow", "st_rcopy")
 KEYS = {"up": 0x4800, "down": 0x5000, "left": 0x4B00, "right": 0x4D00,
         "esc": 0x011B, "enter": 0x1C0D, "tab": 0x0F09, "e": 0x1265, "y": 0x1579, "n": 0x316E,
-        "f": 0x2166}
+        "f": 0x2166, "d": 0x2064}
 R = dict(BG=0, LAB=1, VAL=2, WARN=5, HOT=7, GREY=9)
 
 
@@ -112,6 +112,8 @@ def equs(img):
     src = ""
     for gen in ("build/rrgen/rrstn.inc", "build/rrgen/rrarms.inc"):   # (STN's
         src += open(os88build.at(gen)).read() + "\n"     # generated constants)
+    for inc in ("rrtalk.inc", "rrstnpan.inc"):      # (ST_TLN, the panel's PX_*)
+        src += open(os.path.join(ROOT, "apps", "regulus", inc)).read() + "\n"
     for ln in (src + open(SRC).read()).split("\n"):
         m = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", ln)
         if m:
@@ -478,9 +480,12 @@ def inventory(s, c, form):
                     "%s: after the eject %r" % (tag, s.detail()))
         vv = view(run)
         ok &= cmp_panel(s, RS.inv_panel(vv, form), "%s: the panel after ejecting %d" % (tag, i))
-    # N takes a question back
+    # THE POPUP (19.18.14): D on every cell - the panel as rrship.inv_popup
+    # says, the foot's own line, and D again puts back EVERY BYTE it covered
     s.poke(K["RRST_RUN3"], r3)
     v = view(r3)
+    ok &= popups(s, v, form, tag, [i for i in range(RS.CELLS) if mask >> i & 1], 0)
+    # N takes a question back
     st = [i for i in range(RS.CELLS) if h[i][0] and RS.usable(mask, hd, i)]
     if st:
         s.setb("st_cur", st[0])
@@ -555,6 +560,10 @@ def tabs(s, c, form):
                 ok &= check((r == cur) == all(a_ == sel for a_ in ta),
                             "%s %s: PARTS' row %d with the cursor on %d: %r"
                             % (form, RS.CLASS_NAMES[k], r, cur, ta))
+    s.setb("st_tab", 2)                 # (19.18.14) PARTS' popup, every slot
+    s.setb("st_pg", 2)
+    s.near("st_foot")
+    ok &= popups(s, v, form, "%s %s PARTS" % (form, RS.CLASS_NAMES[k]), list(range(nsl)), 2)
     s.setb("st_tab", 2)                 # the arrows move PARTS' cursor, and
     s.setb("st_pg", 2)
     s.setb("st_pcur", 0)                # stop at the ends
@@ -562,6 +571,49 @@ def tabs(s, c, form):
         s.key(key)
         ok &= check(s.b("st_pcur", 1)[0] == want_c, "%s: PARTS' cursor after %s: %d, want %d"
                     % (form, key, s.b("st_pcur", 1)[0], want_c))
+    return ok
+
+
+POPUPS = [0, 0]
+
+
+def card(s):
+    """Both pages' bytes (CGA's one, a lone Hercules' two)."""
+    return bytes(s.mu.mem_read(CARD << 4, 0x10000))
+
+
+def popups(s, v, form, tag, where, tab, st=None):
+    """THE INVENTORY'S POPUP (19.18.14) on each of `where` (cells on the HOLD
+    tab or SELL's grid, slots on PARTS): D opens rrship.inv_popup's panel or
+    nothing, the icon it says, the popup's foot; D, or Esc, closes it with the
+    card's page 0 as it was before, byte for byte."""
+    ok = True
+    W = RS.body_w(form)
+    vs = 0 if form == "herc" else 0x800 * 16    # (page 0: RRG_VSEG)
+    for n, i in enumerate(where):
+        s.setb("st_cur" if tab == 0 else "st_pcur", i)
+        want = RS.inv_popup(v, form, tab, cell=i if tab == 0 else None, cur=i, st=st)
+        before = card(s)
+        f0 = s.foot()
+        s.key("d")
+        up = s.b("st_popu", 1)[0]
+        if want is None:
+            ok &= check(up == 0 and card(s) == before, "%s: D on %d opened a popup for nothing" % (tag, i))
+            continue
+        POPUPS[0] += 1
+        rows = [s.row("st_cpop", W, r)[0] for r in range(RS.PANEL_ROWS)]
+        ok &= check(up == 1 and rows == want[1], "%s: D on %d: the popup %r, rrship %r" % (tag, i, rows, want[1]))
+        ok &= check(s.b("st_picon", 1)[0] == want[0], "%s: D on %d: the icon %d, rrship %d"
+                    % (tag, i, s.b("st_picon", 1)[0], want[0]))
+        ok &= check(s.foot() == RS.foot(pop=True), "%s: the popup's foot %r" % (tag, s.foot()))
+        s.key("esc" if n & 1 else "d")
+        after = card(s)
+        bad = [a for a in range(len(before)) if before[a] != after[a] and (form == "herc" or a >= vs)]
+        bad = [a for a in bad if form != "herc" or a < 0x8000]
+        ok &= check(s.b("st_popu", 1)[0] == 0 and not bad and s.foot() == f0,
+                    "%s: the popup's close on %d left %d bytes of the card changed (first %r), the foot %r"
+                    % (tag, i, len(bad), bad[:1], s.foot()))
+        POPUPS[1] += not bad
     return ok
 
 
@@ -669,6 +721,12 @@ def station(s, c, form, svc=0, rnd=None):
         ok &= check(s.detail() == RS.stn_detail(v, st, sel, None, form),
                     "%s: entry %d's line %r, rrship %r" % (tag, sel, s.detail(),
                                                          RS.stn_detail(v, st, sel, None, form)))
+    # (19.18.14) THE POPUP on SELL's grid: the goods' prices are this station's
+    s.setb("st_foc", 1)
+    s.near("st_foot")
+    msk = RS.CLASSES[k]['mask']
+    ok &= popups(s, v, form, tag + " SELL", [i for i in range(RS.CELLS) if msk >> i & 1], 0, st=st)
+    s.setb("st_foc", 0)
     # ENTER on every entry in turn (a greyed one changes nothing): the RUN
     # block is rrship.stn_take's, the link's RRSL_REFIT set by a purchase
     for sel in (RS.M_MISSIONS, RS.M_REPAIR, RS.M_REARM):
@@ -863,6 +921,9 @@ def outfit(s, c, form, rnd):
             want = [inv is not None and inv[0] <= i < inv[1] for i in range(W)]
             if [a == sel_a for a in ga] != want:
                 return check(False, "%s %s: row %d's cursor %r, rrship %r" % (tag, what, r, list(ga), inv))
+        ic = RS.outfit_panel(v, st, form, cur, fcur)[0]     # (19.18.13: the panel's icon)
+        good &= check(s.b("st_picon", 1)[0] == ic, "%s %s: the panel's icon %d, rrship %d"
+                      % (tag, what, s.b("st_picon", 1)[0], ic))
         d = RS.outfit_detail(v, st, form, cur, fcur)
         good &= check(s.detail() == d, "%s %s: the line %r, rrship %r" % (tag, what, s.detail(), d))
         f = RS.outfit_foot(v, st, cur, fcur)
@@ -974,6 +1035,9 @@ def market(s, c, form, rnd):
                 return check(False, "%s %s: row %d's cursor" % (tag, what, r))
         good = check(s.detail() == RS.market_detail(v, st, form, cur), "%s %s: the line %r, rrship %r"
                      % (tag, what, s.detail(), RS.market_detail(v, st, form, cur)))
+        ic = RS.market_panel(v, st, form, cur)[0]           # (19.18.13: the panel's icon)
+        good &= check(s.b("st_picon", 1)[0] == ic, "%s %s: the panel's icon %d, rrship %d"
+                      % (tag, what, s.b("st_picon", 1)[0], ic))
         good &= check(s.foot().strip() == RS.MKT_FOOT, "%s %s: the foot %r" % (tag, what, s.foot()))
         new = RS.market_entry(v, st, cur)[2]
         pn = s.panel(11)[0].strip()
@@ -1218,6 +1282,8 @@ def main():
           "OUTFIT's SELL, REMOVE and a fit with rounds too rarely taken to say anything")
     print("t_regulus_stn: REFUEL's page %d times, %d purchases, %d with jump fuel's stock taken"
           % tuple(REFUELS))
+    print("t_regulus_stn: the inventory's popup %d times, %d closes put back every byte" % tuple(POPUPS))
+    check(POPUPS[0] > 50, "the popup opened too rarely to say anything")
     check(REFUELS[1] > 20 and REFUELS[2] > 10, "REFUEL's page bought too little to say anything")
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
@@ -1257,8 +1323,26 @@ def main():
     red(img, lst, "a weapon bought without its first rack", r"mov \[es:RRST_RUN \+ RRRN_ARMOURY \+ si \+ RRARM_ROUNDS\], ax",
         "st_kmkt", lambda b: b"\x90" * len(b),
         lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs)])
+    def lv3(s):                         # (wider: the bar bites only on a counted,
+        r = random.Random(5)            # non-empty subspace tank, and 16 leaves
+        for c in (cs * 3)[:48]:         # can draw none - RR_SIMVER 42's STATE
+            outfit(s, c, "lo", r)       # byte moved the stream and they did)
+            leave(s, "lo", r)
     red(img, lst, "the docked cockpit's subspace bar", r"mov ah, 255", "st_hud",
-        lambda b: b[:-1] + bytes([254]), lv)
+        lambda b: b[:-1] + bytes([254]), lv3)
+    # THE DETAIL PANEL (19.18.13): a weapon's rate, a good's price here and
+    # the market's window each made wrong, and the rows must say so
+    red(img, lst, "the panel's rate of fire", r"mov ax, 364", "st_wrate",
+        lambda b: b[:-2] + bytes([b[-2] + 40, b[-1]]),
+        lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs[:12])])
+    red(img, lst, "the panel's comparison", r"mov al, \[st_wrec \+ FSW_dmg\]", "st_plast",
+        lambda b: b[:-2] + bytes([(b[-2] + 1) & 0xFF, b[-1]]),
+        lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
+    red(img, lst, "the popup's put back", r"mov al, 1", "st_popclose",
+        lambda b: b[:-1] + bytes([0]), lambda s: [inventory(s, c, "lo") for c in cs[:6]])
+    red(img, lst, "the market's window", r"add al, \[st_mofs\]", "st_mline",
+        lambda b: b"\x90" * len(b),
+        lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs[:12])])
     done("t_regulus_stn")
 
 

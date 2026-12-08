@@ -41,15 +41,22 @@ from rrnav import C, priced    # noqa: E402
 
 T, R, S = N.T, N.R, N.S
 
-GENVER = 3              # the generator's version: byte 9 of the record head
+GENVER = 5              # the generator's version: byte 9 of the record head
 #                         (0 = authored). A recording names it; a change to
 #                         any table or step below that moves a byte of any
 #                         seed's record is a new GENVER. 2 (2026-12-06): a
 #                         station's model by its word and faction, a belt's
 #                         the one rock under the station's cost (18.7).
-#                         3 (2026-12-08): a body's FORM (17.1.1), drawn
-#                         after the gates - a star's and a planet's
-#                         template kind, byte 15 of the POI.
+#                         3 (2026-12-08, REGULUS-SPEC 21): the six factions -
+#                         THE ORG builds megastores (M_HUB), THE KLANG mead
+#                         halls (M_BASTION), as the Feds' tollhouses
+#                         4 (2026-12-08): the ships work's - an encounter
+#                         row's faction 0 is the system's holder.
+#                         5 (2026-12-08, built as 3, then 4): a body's FORM (17.1.1),
+#                         drawn after the gates - a star's and a planet's
+#                         template kind, byte 15 of the POI; a belt's ROCK
+#                         FIELD, a wreck's DERELICT, a COMET and the
+#                         system's DECORATION (17.1.2, 17.1.3)
 RULESET = 0             # the rule set (extension point): 0 = "what exists
 #                         today". The story work adds rule sets as data.
 
@@ -123,7 +130,7 @@ SUN_SHADE = (5, 7)
 #   planets lo..hi, stations lo..hi, odds (of 256) of a belt, a nebula, a
 #   beacon, a wreck; dangers: open space, the belt ring, the gate lane, a
 #   station's patrol disc, the inner disc; the encounter rows' tier shift;
-#   the odds (of 256) of a FORM (17.1.1, GENVER 3) for the star and for each
+#   the odds (of 256) of a FORM (17.1.1, GENVER 5) for the star and for each
 #   planet - which of the three, one more draw, even odds; the odds of a
 #   belt's ROCK FIELD and a wreck's DERELICT form, of a COMET (17.1.2) and
 #   of the DECORATION (17.1.3) - placeholders, by tier only
@@ -195,9 +202,10 @@ STATION_MODEL = (M_STATION, M_REFINERY, M_BASTION, M_REFINERY,     # HIGHDOCK RE
                  M_REFINERY, M_HUB, M_BASTION, M_SPINDLE,          # YARDS MARKET BASTION LOCKSIDE
                  M_SPINDLE, M_BASTION, M_BASTION, M_HUB)           # TERMINUS WATCH HOLDFAST COURT
 # a faction that builds ONE kind of station, whatever the word (0: by the
-# word): by faction 0..4 ('-', MERIDIAN, GORSE CO, PIRATES, LANE GUARD) -
-# the LANE GUARD builds forts
-FACTION_STATION = (0, 0, 0, 0, M_BASTION)
+# word): by faction id (tools/rrfac.py, REGULUS-SPEC 21) - the Feds'
+# tollhouses and the Klang's mead halls are forts, the Org's megastores hubs
+import rrfac as F      # noqa: E402
+FACTION_STATION = tuple(f['station'] for f in F.FACTIONS)
 PICK_EXEMPT = (17,)             # the lanegate: the only gate model there is
 
 # NAMES (the owner, 2026-12-06: "Generated is fine, if they come out half
@@ -538,7 +546,7 @@ def attempt(st, ctx, minimal=False):
         taken.add(gname)
         pois.append(poi(gname, N.K_GATE, x, y, st.span(0, 60) - 30, ia=N.IA_GATE,
                         model=KIND_MODEL[N.K_GATE][0]))
-    # --- 7b. THE FORMS (GENVER 3, 17.1.1): in record order, the star and
+    # --- 7b. THE FORMS (GENVER 5, 17.1.1): in record order, the star and
     #     every planet - chance(xstar / xplanet), then which of three. After
     #     the gates (REGULUS-SPEC 18.4.1 step 10b), so a seed's places,
     #     names and models are GENVER 2's. FORM_DYSON is never drawn: the
@@ -658,7 +666,9 @@ def gen_cost(ctx):
 
 TK_TPL = 5                      # the TEXT part's index kind (rrtext TK_* 1..4 exist)
 TPL_WORDS_ID = 0                # (TK_TPL, 0): the word lists
-TPL_HAIL_ID = 1                 # (TK_TPL, 1): a generated station's HAIL (G3)
+TPL_HAIL_ID = 1                 # (TK_TPL, 1): a generated station's HAIL (G3):
+                                # outside a run (in one, the station's RE-HAIL
+                                # is its faction's talk, REGULUS-SPEC 21.3)
 # field keys (rrtext.FIELDS 1..12, and five appended for the generator:
 # rrtext's FIELDS and LABELS grow by these, in this order, at G3)
 TF = dict(kind=1, faction=2, cls=3, services=5, threat=8)
@@ -670,7 +680,7 @@ for _k, (_n, _l) in enumerate(TF_GEN):
 # under 20h, 13.4) is replaced by the value; the order is the code
 SUBS = ['NAME', 'STAR', 'PARENT', 'FACTION', 'BAND', 'SIZE', 'DEST', 'SECS', 'HUE', 'CLS', 'NPL',
         'NGATE', 'SPAN', 'AGE', 'FUEL', 'KIND']    # (FUEL, F1: list 6 by rrship.station_jstock;
-#                                             KIND, GENVER 3: list 7, a body's FORM)
+#                                             KIND, GENVER 5: list 7, a form or a kind)
 SUB = {k: i + 1 for i, k in enumerate(SUBS)}
 
 # kind -> [(fields [(TF key, value)], paragraph)]: the TITLE is always {NAME}
@@ -692,8 +702,8 @@ TEMPLATES = {
                    '{NAME} HANGS OFF {PARENT}. {FACTION} RUN THE LOCKS AND CHARGE FOR THE AIR.'),
                   ([('kind', 'STATION'), ('faction', '{FACTION}'), ('orbit', '{PARENT}'),
                     ('fuel', '{FUEL}')],
-                   'A {FACTION} STATION OVER {PARENT}. THE DOCKMASTER WANTS YOUR NAME, YOUR CARGO AND '
-                   'YOUR PATIENCE.')],
+                   '{NAME} OVER {PARENT}: A STATION OF {FACTION}. THE DOCKMASTER WANTS YOUR NAME, YOUR '
+                   'CARGO AND YOUR PATIENCE.')],
     N.K_GATE: [([('kind', 'LANEGATE'), ('leadsto', '{DEST}'), ('transit', '{SECS} S')],
                 'THE GATE HOLDS A LANE OPEN TOWARD {DEST}. WHAT IS ON THE FAR SIDE IS NOT ON ANY CHART '
                 'YOU OWN.')],
@@ -707,7 +717,7 @@ TEMPLATES = {
     N.K_WRECK: [([('kind', '{KIND}'), ('threat', 'UNKNOWN')],
                  'SOMETHING KILLED THIS SHIP A LONG WAY FROM {PARENT}. WHATEVER DID IT MAY STILL BE NEAR.')],
     N.K_COMET: [([('kind', 'COMET'), ('threat', 'LOW')],
-                 '{NAME} IS ICE AND DUST ON A LONG ORBIT OF {STAR}. ITS TAIL POINTS AWAY FROM THE LIGHT.')],
+                 'ICE AND DUST ON A LONG ORBIT OF {STAR}. ITS TAIL POINTS AWAY FROM THE LIGHT.')],
 }
 
 # A GENERATED STATION'S HAIL (G3, as built: REGULUS-SPEC 18.9). KESTREL's
@@ -727,19 +737,20 @@ HUES = ['YELLOW', 'ORANGE', 'RED', 'WHITE', 'BLUE-WHITE', 'DULL ORANGE']
 CLASSES = ['G', 'K', 'M', 'F', 'A', 'K']
 BAND_NAMES = ['INNER', 'NEAR', 'MIDDLE', 'OUTER', 'FAR']
 SIZE_WORDS = ['SMALL', 'MIDDLING', 'GIANT']
-FACTION_WORDS = ['NOBODY'] + N.FACTIONS[1:]
+FACTION_WORDS = list(F.WORDS)       # rrfac: 'NOBODY' at 0
 DEST_NONE = ['THE DARK']        # a gate with no lane (SETUP's systems)
 FUEL_WORDS = ['SUB ONLY', 'JUMP + SUB']     # (F1, 12.2) a station's FUEL: jump fuel stocked?
-# KIND (GENVER 3, 17.1.1, 17.1.2): every kind's by kind - 1, then a FORM's
+# KIND (GENVER 5, 17.1.1, 17.1.2): every kind's by kind - 1, then a FORM's
 # by its RRBD_ kind + 5 (4 .. 13: every form a generator draws, and the
-# galaxy between, which none does)
+# galaxy between, which none does). Two are empty, being never asked for:
+# a COMET always has its form, and the galaxy is no POI
 KIND_WORDS = ['STAR', 'PLANET', 'NEBULA', 'STATION', 'LANEGATE', 'BELT', 'BEACON', 'WRECK',
-              'COMET', 'RINGED GIANT', 'MOON SYSTEM', 'BINARY STAR', 'PULSAR', 'BLACK HOLE',
-              'SHATTERED', 'GALAXY', 'COMET', 'ROCK FIELD', 'DERELICT']
+              '', 'RINGED GIANT', 'MOON SYSTEM', 'BINARY STAR', 'PULSAR', 'BLACK HOLE',
+              'SHATTERED', '', 'COMET', 'ROCK FIELD', 'DERELICT']
 KIND_FORM0 = 5                  # a form's word: KIND_WORDS[(form & 15) + 5]
 assert len(KIND_WORDS) == len(N.KIND_NAMES) - 1 + N.FORM_DERELICT - N.BT.KIND_FIRST + 1
-assert all(KIND_WORDS[f + KIND_FORM0] == N.BT.KIND_NAMES[N.BT.KINDS[f - N.BT.KIND_FIRST]]
-           .replace(' PLANET', '').replace('SPIRAL ', '')
+assert all(KIND_WORDS[f + KIND_FORM0] in ('', N.BT.KIND_NAMES[N.BT.KINDS[f - N.BT.KIND_FIRST]]
+                                          .replace(' PLANET', '').replace('SPIRAL ', ''))
            for f in range(N.BT.KIND_FIRST, N.FORM_DERELICT + 1))
 
 
@@ -926,14 +937,17 @@ def panel_text(sy, i, dest=None, secs=None):
 # THE GALAXY (stage 2): a seeded graph of nodes, each a system's context
 # =====================================================================
 
-GALVER = 1
+GALVER = 2              # 2 (REGULUS-SPEC 21): six sectors, a faction each
 G_COLS, G_ROWS, G_CELL = 8, 4, 32      # map units: 256 x 128
 G_LANE_MAX = 60                         # map units: the longest extra lane
 G_EXTRA = 96                            # odds of 256 an extra lane is tried
 G_DEG = 4                               # gates in a system, at most
 G_MINHOPS = 7
-G_SECTORS = 4
-SECTOR_FACTIONS = (1, 2, 4, 3)          # placeholders: MERIDIAN, GORSE CO, LANE GUARD, PIRATES
+G_SECTORS = 6
+SECTOR_FACTIONS = (1, 2, 4, 3, 5, 6)    # (rrfac) a sector's HOLDER: MERIDIAN, GORSE CO,
+                                        # THE FEDS, SCALLYWAGS, THE ORG, THE KLANG - every
+                                        # faction holds one sector (REGULUS-SPEC 21.4;
+                                        # the second faction and the areas: 21.5)
 
 
 LANE_T0, LANE_T1 = 218, 328     # a lane's transit, ticks: 6 s and 9 s (36.41 a
@@ -2959,8 +2973,8 @@ def parse_record(rec):
     return sy
 
 
-TEXT_PART_NOW = 3769            # the TEXT part less the templates (REGULUS-SPEC
-#                                 17.13; 5,316 with GENVER 3's 1,547, 2026-12-08)
+TEXT_PART_NOW = 3900            # the TEXT part less the templates (REGULUS-SPEC
+#                                 17.13; 5,629 with GENVER 5's 1,729, 2026-12-08)
 TEXT_PART_MAX = 5632            # ...its ceiling: rrtext's MAXSIZE
 
 # THE OWNER'S DECISIONS (REGULUS-GALAXY-PLAN 13) and the plan's numbers,
@@ -3241,7 +3255,7 @@ def emit_tables(outdir):
     db('rg_kmodel', [v for k in (N.K_STATION, N.K_GATE, N.K_BELT, N.K_BEACON, N.K_WRECK)
                      for v in KIND_MODEL[k]], 4)
     assert len(STATION_MODEL) == len(STATION_WORDS) and len(FACTION_STATION) == len(N.FACTIONS)
-    db('rg_dermdl', DERELICT_MODEL)         # GENVER 4: a derelict's hulk by its variant
+    db('rg_dermdl', DERELICT_MODEL)         # GENVER 5: a derelict's hulk by its variant
     db('rg_stmdl', STATION_MODEL)           # GENVER 2: a station's model by its word
     db('rg_facst', FACTION_STATION)         # ...or by its faction (0: by the word)
     assert (N.K_STATION, N.K_GATE, N.K_BELT, N.K_BEACON, N.K_WRECK) == (4, 5, 6, 7, 8)
@@ -3280,7 +3294,7 @@ def emit_tables(outdir):
     eq('RG_GMINHOPS', G_MINHOPS)
     eq('RG_GSECTORS', G_SECTORS)
     eq('RG_GATE_SEP', GATE_SEP)
-    assert G_COLS * G_ROWS == 32 and G_ROWS == 4 and G_CELL == 32 and G_SECTORS == 4
+    assert G_COLS * G_ROWS == 32 and G_ROWS == 4 and G_CELL == 32 and G_SECTORS <= 7   # (rrgalg G_CEN)
     db('rg_secfac', SECTOR_FACTIONS)
     L.append("rg_sreg:    db 'REGULUS', 0")
     L.append("rg_sgate:   db 'LANEGATE'")

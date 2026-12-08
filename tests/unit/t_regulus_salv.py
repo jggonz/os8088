@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""t_regulus_salv - Regulus Run's SALVAGE as SCR takes it (RR_SIMVER 39,
-REGULUS-SPEC 12.10.9): the assembled module's nv_salv (build's rrscr.bin,
-apps/regulus/rrpod.inc) on an 8086 emulated by unicorn (host only), against
-rrship.salv_due and rrship.salvage_take - for every class, with no GLEANER,
-one in a slot and (where the class has it) its stock one emptied, each of a
-field's three loads, a field of each radius, a tseed sweep; the hold and the
-link's RRSL_SALV / RRSL_PSTAT / the note (SCRAP SALVAGED) after it. The
-refusals: a FULL hold says HOLD FULL and changes nothing (and once: the
-latch); too fast, in contact, outside the field, its animation running, or
-no salvage left - nothing. Red arms: rl_csalv zeroed (MAGPIE's bonus gone)
-and RL_GLNB's add skipped must part from the reference.
+"""t_regulus_salv - Regulus Run's SALVAGE KEY as SCR takes it (RR_SIMVER 39
+and 40, REGULUS-SPEC 12.10.9, 12.10.10): the assembled module's nv_ksalv (R:
+build's rrscr.bin, apps/regulus/rrpod.inc) on an 8086 emulated by unicorn
+(host only), against rrship.salv_due and rrship.salvage_take - for every
+class, with no GLEANER, one in a slot and (where the class has it) its stock
+one emptied, each of a field's three loads, a field of each radius, a tseed
+sweep; the hold and the link's RRSL_SALV / RRSL_PSTAT / the note (SCRAP
+SALVAGED) after it - and against rrship.work_take at a WRECK and a BELT on
+offer (SCRAP with the bonus, ROCK without; the place WORKED in its run
+record; RRSL_SALV SALV_LOCAL | WORK_POD by the place's key; SCRAP SALVAGED,
+ROCK MINED), for every class and a sweep of system seeds and POIs; a worked
+place says NOTHING TO SALVAGE and changes nothing. The refusals: a FULL
+hold says HOLD FULL and changes nothing; too fast, in contact, outside the
+field, its animation running, no salvage left, nothing on offer - nothing
+(NOTHING TO SALVAGE); outside a run NO HOLD. Red arms: rl_csalv zeroed
+(MAGPIE's bonus gone) and RL_GLNB's add skipped must part from the
+reference, and so must RL_WKBELT made the wreck's base.
 """
 import os
 import re
@@ -80,24 +86,35 @@ def bss(name):
     raise KeyError(name)
 
 
-def run(img, at, run_part, thing, speed, contact, latch=0):
-    """nv_salv with STATE holding the RUN block's saved part, thing 0 and the
-    speed; -> (the run part after, RRSL_SALV, RRSL_PSTAT, the note, latch)."""
+def run(img, at, run_part, thing, speed, contact, place=None, inrun=True):
+    """nv_ksalv (R) with STATE holding the RUN block's saved part, thing 0 and
+    the speed, and `place` (kind, system seed, POI): here, on offer, its
+    record in the system record; -> (the run part after, RRSL_SALV,
+    RRSL_PSTAT, the note)."""
     uc = Uc(UC_ARCH_X86, UC_MODE_16)
     uc.mem_map(0, 0x100000)
     uc.mem_write(SEG << 4, img)
     ctx = bss("rr_ctx + RRC_SCENE") - 2
     uc.mem_write((SEG << 4) + ctx, struct.pack("<HH", STATE, SCENE))
-    uc.mem_write((SEG << 4) + bss("nv_salvl"), bytes([latch]))
     st = STATE << 4
     uc.mem_write(st + Q["RRST_RUN"], run_part)
+    uc.mem_write(st + Q["RRST_SCEN"] + Q["RRSN_FLAGS"], bytes([Q["RRSNF_RUN"] if inrun else 0]))
+    if place is not None:
+        kind, seed, poi = place
+        sy = Q["RRST_SYS"]
+        uc.mem_write(st + sy + 10, struct.pack("<H", seed))
+        uc.mem_write(st + sy + 16 + 16 * poi + 5, bytes([kind]))
+        uc.mem_write(st + sy + 16 + 16 * poi + 12, bytes([N.IA_SALVAGE]))
+        uc.mem_write(st + Q["RRST_NAV"] + Q["NVB_HERE"], bytes([poi]))
     t = bytearray(Q["FST_SIZE"])
-    t[Q["FST_tkind"]], t[Q["FST_tflags"]], t[Q["FST_trad"]] = thing.tkind, thing.tflags, thing.trad
-    struct.pack_into("<H", t, Q["FST_tseed"], thing.tseed)
+    if thing is not None:
+        t[Q["FST_tkind"]], t[Q["FST_tflags"]], t[Q["FST_trad"]] = thing.tkind, thing.tflags, thing.trad
+        struct.pack_into("<H", t, Q["FST_tseed"], thing.tseed)
     uc.mem_write(st + Q["FS_thing"], bytes(t))
     uc.mem_write(st + Q["FS_pspeed"], struct.pack("<h", speed))
     nv = Q["RRST_NAV"] + Q["NVB_FLAGS"]
-    uc.mem_write(st + nv, bytes([Q["NVF_CONTACT"] if contact else 0]))
+    uc.mem_write(st + nv, bytes([(Q["NVF_CONTACT"] if contact else 0)
+                                 | (Q["NVF_OFFER"] if place is not None else 0)]))
     uc.mem_write((STK << 4) + 0xFFFE - 2, struct.pack("<H", 0xFFF0))
     for r, v in ((UC_X86_REG_CS, SEG), (UC_X86_REG_DS, SEG), (UC_X86_REG_ES, STATE),
                  (UC_X86_REG_SS, STK), (UC_X86_REG_SP, 0xFFFE - 2)):
@@ -108,7 +125,7 @@ def run(img, at, run_part, thing, speed, contact, latch=0):
     sv = uc.mem_read((SCENE << 4) + lk + Q["RRSL_SALV"], 1)[0]
     ps = uc.mem_read((SCENE << 4) + lk + Q["RRSL_PSTAT"], 1)[0]
     note = uc.mem_read(st + NP_RF, 1)[0]
-    return out, sv, ps, note, uc.mem_read((SEG << 4) + bss("nv_salvl"), 1)[0]
+    return out, sv, ps, note
 
 
 def a_run(cls, util=None, fill=None):
@@ -145,7 +162,7 @@ def sweep(img, at, quick=False):
                     for ts in (0, 0x0800, 0x1000, 0x2000, 0x3800, 0xFFFF, 0x5A35):
                         th = field(trad, ts, k)
                         want, how, u = R.salvage_take(run_, th)
-                        got, sv, ps, _, _ = run(img, at, run_, th, 300, False)
+                        got, sv, ps, _ = run(img, at, run_, th, 300, False)
                         n += 1
                         ok = (got == want and sv == 1 and ps == 2) if how == R.SV_TAKEN \
                             else (got == run_ and sv == 0)
@@ -154,16 +171,47 @@ def sweep(img, at, quick=False):
     return bad, n
 
 
+def sweep_work(img, at, quick=False):
+    """R at a WRECK and a BELT on offer, against rrship.work_take: every
+    class (quick: two), three fits, a sweep of system seeds and POIs; then R
+    again at the same place: NOTHING TO SALVAGE, nothing changes."""
+    bad, n = [], 0
+    for cls in range(R.CLASS_N):
+        if quick and cls not in (0, 7):
+            continue
+        for ut in (None, (0, R.U_GLEANER), (R.U_EMPTY, 0)):
+            run_ = a_run(cls, ut)
+            for kind in (N.K_WRECK, N.K_BELT):
+                for seed in (0, 0x0102, 0x2A17, 0x8001, 0xFFFF):
+                    for poi in (1, 5, 15):
+                        want, how, u, pod = R.work_take(run_, kind, seed, poi)
+                        got, sv, ps, note = run(img, at, run_, None, 0, False, (kind, seed, poi))
+                        n += 1
+                        wsv = S.SALV_LOCAL | (S.WORK_POD if pod else 0)
+                        wnote = N.RF_MINED if kind == N.K_BELT else N.RF_SALVAGED
+                        if not (how == R.SV_TAKEN and got == want and sv == wsv and ps == 2 and note == wnote):
+                            bad.append((R.CLASSES[cls]["name"], ut, kind, hex(seed), poi, u, pod, sv, note))
+                            continue
+                        got2, sv2, ps2, note2 = run(img, at, got, None, 0, False, (kind, seed, poi))
+                        if got2 != got or sv2 or ps2 or note2 != N.RF_NOSALV:
+                            bad.append(("again", R.CLASSES[cls]["name"], kind, hex(seed), poi, note2))
+    return bad, n
+
+
 def main():
     if not os.path.exists(BIN):
         print("t_regulus_salv: SKIP (no build/rrscr.bin)")
         return
     img = bytearray(open(BIN, "rb").read())
-    at = label("nv_salv")
+    at = label("nv_ksalv")
     bad, n = sweep(bytes(img), at)
     if bad:
         FAILS.append("SCR's salvage differs from rrship.salvage_take: %d of %d, the first %r"
                      % (len(bad), n, bad[:3]))
+    bad, nw = sweep_work(bytes(img), at)
+    if bad:
+        FAILS.append("SCR's wreck/belt differs from rrship.work_take: %d of %d, the first %r"
+                     % (len(bad), nw, bad[:3]))
     # the refusals: nothing moves
     run_ = a_run(0)
     for why, th, sp, ct in (("too fast", field(12, 0, 0), N.DOCK_SPEED, False),
@@ -173,18 +221,26 @@ def main():
                             ("its animation running", field(12, 0, 0, S.TF_SALV | S.TF_IN | 0x20), 0, False),
                             ("no salvage left", field(12, 0, 0, S.TF_IN), 0, False)):
         dueref = R.salv_due(th, sp, ct)
-        got, sv, ps, _, _ = run(bytes(img), at, run_, th, sp, ct)
-        if dueref or got != run_ or sv or ps:
-            FAILS.append("%s: the guest salvaged (RRSL_SALV %d, PSTAT %d; reference due %r)"
-                         % (why, sv, ps, dueref))
-    # a FULL hold: HOLD FULL, nothing changes, once (the latch)
+        got, sv, ps, note = run(bytes(img), at, run_, th, sp, ct)
+        if dueref or got != run_ or sv or ps or note != N.RF_NOSALV:
+            FAILS.append("%s: the guest salvaged (RRSL_SALV %d, PSTAT %d, note %d; reference due %r)"
+                         % (why, sv, ps, note, dueref))
+    got, sv, ps, note = run(bytes(img), at, run_, field(12, 0, 0), 0, False, inrun=False)
+    if got != run_ or sv or ps or note != N.RF_NOHOLD:
+        FAILS.append("outside a run: want NO HOLD and nothing (note %d)" % note)
+    # a FULL hold: HOLD FULL, nothing changes - a field, a wreck, a belt
     full = a_run(0, fill=True)
     th = field(12, 0, 0)
     want, how, _ = R.salvage_take(full, th)
-    got, sv, ps, _, latch = run(bytes(img), at, full, th, 0, False)
-    if how != R.SV_FULL or got != full or sv or ps or latch != 1:
-        FAILS.append("a full hold: how %r, changed %r, RRSL_SALV %d, PSTAT %d, latch %d "
-                     "(want SV_FULL, nothing, latch 1)" % (how, got != full, sv, ps, latch))
+    got, sv, ps, note = run(bytes(img), at, full, th, 0, False)
+    if how != R.SV_FULL or got != full or sv or ps or note != N.RF_HOLDFULL:
+        FAILS.append("a full hold: how %r, changed %r, RRSL_SALV %d, PSTAT %d, note %d "
+                     "(want SV_FULL, nothing, HOLD FULL)" % (how, got != full, sv, ps, note))
+    for kind in (N.K_WRECK, N.K_BELT):
+        how = R.work_take(full, kind, 0x2A17, 3)[1]
+        got, sv, ps, note = run(bytes(img), at, full, None, 0, False, (kind, 0x2A17, 3))
+        if how != R.SV_FULL or got != full or sv or ps or note != N.RF_HOLDFULL:
+            FAILS.append("a full hold at kind %d: how %r, changed %r, note %d" % (kind, how, got != full, note))
     # RED ARMS: MAGPIE's class bonus gone; GLEANER's add skipped
     red = bytearray(img)
     cs = label("rl_csalv")
@@ -206,13 +262,24 @@ def main():
         FAILS.append("the red arm found %d `add dx, RL_GLNB` (want 1)" % hit)
     if not sweep(bytes(red), at, True)[0]:
         FAILS.append("red arm: with GLEANER's add skipped the guest still equals the reference")
+    red = bytearray(img)    # `add al, RL_WKWRECK` -> RL_WKBELT: the wreck's base
+    hit = 0
+    for ln in lst:
+        m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F]+)\s+(<\d+>)?\s*add al, RL_WKWRECK", ln)
+        if m:
+            off, code = int(m.group(1), 16), bytes.fromhex(m.group(2))
+            red[off + len(code) - 1] = R.WORK_BASE[N.K_BELT]
+            hit += 1
+    if hit != 1 or not sweep_work(bytes(red), at, True)[0]:
+        FAILS.append("red arm: a wreck's base made the belt's must part (%d found)" % hit)
     for f in FAILS:
         print("t_regulus_salv: FAIL " + f)
     if FAILS:
         sys.exit(1)
-    print("t_regulus_salv: ok - SCR's nv_salv equals rrship.salvage_take in %d cases "
-          "(8 classes, four fits, three radii, three loads, seven seeds); the refusals "
-          "and a full hold change nothing; both red arms part" % n)
+    print("t_regulus_salv: ok - SCR's R equals rrship.salvage_take in %d cases "
+          "(8 classes, four fits, three radii, three loads, seven seeds) and rrship.work_take "
+          "at a wreck and a belt in %d (then NOTHING TO SALVAGE); the refusals and a full "
+          "hold change nothing; the three red arms part" % (n, nw))
 
 
 if __name__ == "__main__":

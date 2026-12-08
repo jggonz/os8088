@@ -4085,7 +4085,7 @@ SOAK = [
         "circle fails it); the "
         "op lists equal rrtables.inc's; every kind and variant at every "
         "night, FULL and FAST on three adapters, inside its box and FAST "
-        "differing from FULL; GENVER 3's forms over 512 systems through "
+        "differing from FULL; GENVER 5's forms over 512 systems through "
         "bd_fields. Red: a ringed giant drawn at 1.6x leaves its box; a "
         "record with the DYSON form written in is seen"),
     Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 21.0,
@@ -4107,12 +4107,16 @@ SOAK = [
         "rl_kdrop zeroed must diverge",
         wants=("build/rrscr.bin",), needs=("unicorn",)),
     Row("t_regulus_salv", "soak", py("tests/unit/t_regulus_salv.py"), 41.0,
-        "REGULUS-SPEC 12.10.9 (RR_SIMVER 39): SCR's SALVAGE - the assembled "
-        "rrscr.bin's nv_salv under unicorn's 8086 against rrship.salvage_take for "
-        "every class, four fits (GLEANER in a slot, the stock one emptied, two), "
-        "three radii, three loads and seven seeds; the refusals (too fast, in "
-        "contact, outside, animating, no salvage) and a full hold (HOLD FULL, the "
-        "latch) change nothing. Red arms: rl_csalv zeroed, GLEANER's add skipped",
+        "REGULUS-SPEC 12.10.9, 12.10.10 (RR_SIMVER 40, RR_ABI 96): SCR's SALVAGE "
+        "KEY - the assembled rrscr.bin's nv_ksalv (R) under unicorn's 8086 against "
+        "rrship.salvage_take for every class, four fits (GLEANER in a slot, the "
+        "stock one emptied, two), three radii, three loads and seven seeds, and "
+        "against rrship.work_take at a WRECK and a BELT on offer (SCRAP with the "
+        "bonus, ROCK without, the place WORKED, a wreck's pod by its key; again: "
+        "NOTHING TO SALVAGE); the refusals (too fast, in contact, outside, "
+        "animating, no salvage, outside a run) and a full hold (HOLD FULL) change "
+        "nothing. Red arms: rl_csalv zeroed, GLEANER's add skipped, a wreck's "
+        "base made a belt's",
         wants=("build/rrscr.bin",), needs=("unicorn",)),
     Row("regulus-gen-exact", "soak", py("tests/unit/t_regulus_genmod.py"), 20.0,
         "REGULUS-SPEC 18.3, 18.4: NAV's SYSTEM GENERATOR (rrgen.inc) in the "
@@ -4635,11 +4639,11 @@ SOAK = [
         "REGULUS-SPEC 20.7: THE STATION'S FIRST-DOCKING HAIL on CGA, a lone "
         "Hercules and VGA, a real NEW RUN: the home station greeted by the "
         "docked start; LEAVE, its greet bit cleared, C: mode HOLD and STN's "
-        "talk STNHAIL, each node typed - every put laid on a canvas equal to "
+        "talk - the station's faction's, the hail its hash picks (21.3) - each node typed - every put laid on a canvas equal to "
         "rrtalk.page with the guest's own name and services - WHAT DO YOU "
         "OFFER (the services from the record), REQUEST DOCKING, DOCK: mode "
         "STATION, the outcome DOCK, the station greeted; LEAVE and C: the "
-        "viewfinder's hail (a greeted station); JUST PASSING: SYSTEM, the "
+        "faction's RE-HAIL (a greeted station, 21.3); JUST PASSING: SYSTEM, the "
         "view whole on every page (regulushold.ViewWatch), not greeted; mode "
         "DOCK at a station not greeted (nv_dstn): the hail. Prints C's open. "
         "Red: nv_tkstn answering 'greeted' leaves C on the viewfinder",
@@ -4676,19 +4680,31 @@ SOAK = [
         "and its record stay; then the BREACH (19.5). RR_ABI 95 (13.5.1): THE POD "
         "ON THE SCANNER - beside the home station the contact is the pod (NOTGT|"
         "FIELD|POD, RANGE its trange), VID's TGT well 'POD' and the dot in the "
-        "pod's own style on every page, the station's again after the pick-up",
+        "pod's own style on every page, the station's again after the pick-up. "
+        "17.12.3 (2026-12-08): S with a selection standing scans the POD (red on "
+        "the old rule: the selection's full scan), its line with the value; S out "
+        "of nav mode scans the LOCAL thing (compact, S full, S back, Esc). "
+        "17.12.4: a gunship pinned beside the pod - two dots in VID's scanner "
+        "cache on every page, one once the pod is gone. 17.12.5: nav mode's S is the "
+        "selection's (the pod there); the local scan's RANGE the real distance "
+        "(rrnav.here_range); the gunship killed, HERE poked to none: S is the "
+        "DEBRIS FIELD's scan, LOADS and SCRAP rrship.field_lines",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-salvage", "soak", py("tests/regulussalv.py"), 420.0,
-        "REGULUS-SPEC 12.10.9, 19.18.12 (RR_ABI 95, RR_SIMVER 39): SALVAGE and the "
-        "RECYCLING YARD on the 5150's CGA, its lone Hercules and the XT's VGA - a "
-        "NEW RUN left docked, a gunship's salvage field put 50 m ahead, the ship "
-        "stopped: SCR's load (rrship.salvage_take: SCRAP stacked, SCRAP SALVAGED), "
-        "the animation's lines equal to rrsim.fx_salv at frame ends, three loads "
-        "and the field consumed; RED: a full hold says HOLD FULL and the field "
-        "stays; SELL 10 SCRAP at the home station and, its name made YARDS, at a "
-        "yard: STN's st_yard, the credits rrship.sell_price's, the yard's unit "
-        "STN_NUM['yard']% of the station's",
+    Row("regulus-salvage", "soak", py("tests/regulussalv.py"), 90.0,
+        "REGULUS-SPEC 12.10.9, 12.10.10, 19.18.12 (RR_ABI 96, RR_SIMVER 40): the "
+        "SALVAGE KEY, WRECKS, BELTS and the RECYCLING YARD on the 5150's CGA, its "
+        "lone Hercules and the XT's VGA - a NEW RUN left docked, a gunship's "
+        "salvage field put 50 m ahead, the ship stopped: the line R:SALVAGE DEBRIS "
+        "and nothing taken without the key (RED: the automatic salvage); R: SCR's "
+        "load (rrship.salvage_take: SCRAP stacked, SCRAP SALVAGED), the animation's "
+        "lines equal to rrsim.fx_salv at frame ends, three loads by R and the field "
+        "consumed; RED: a full hold says HOLD FULL and the field stays; a WRECK "
+        "(R:SALVAGE <NAME>, rrship.work_take's SCRAP, the TK_WORK animation, its "
+        "pod) and a BELT (R:MINE <NAME>, ROCK MINED), each then NOTHING TO SALVAGE "
+        "and no offer; SELL 10 SCRAP and 10 ROCK at the home station and, its name "
+        "made YARDS, at a yard: STN's st_yard, the credits rrship.sell_price's, the "
+        "yard's SCRAP STN_NUM['yard']% of the station's, ROCK's the same",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-hold-exact", "soak", py("tests/unit/t_regulus_stn.py"), 30.0,
