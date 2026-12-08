@@ -6582,6 +6582,47 @@ the pods together, by reading the code, not by a run), and the look on
 Hercules and VGA (the paths are the ones the hints and the galaxy's lines
 already use there).
 
+## F7 that took a window, and a name a row off the frame (2026-12-08)
+
+**The red row nobody broke.** A scoped soak of the 39 Regulus rows on
+d0a36fac7 had `regulusckart` red on the VGA: F7 off, and eighty ticks
+later the FPS digits still stood on page 0. The tip after it was green four
+times running, which said FLAKE rather than FIX. The old tree, run twelve
+more times with the strip dumped, failed twice, and polling every ten ticks
+showed why: the digits went 30 to 40 ticks after the press, and in a
+failing run 120 and more. R3D drew a new packet every frame, so it was not
+the flip. It was VID's HUD: its idle pass compares the SCENE block and the
+frame-rate value, and F7's flag (`RRDF_FPS`, in the spine's debug block)
+was in neither, so the readout's instrument was looked at only when the
+73-tick frame-rate window next produced a NEW value - two windows when the
+rate held. A player saw a stale FPS box on the cockpit for up to eight
+seconds. A game bug, and a timing one: whether the row met it depended on
+where the press fell in the window. `vid_hud` now keeps the flag as its
+last pass saw it and a change sends the round robin round: 2 to 8 ticks on
+all three cards (+20 bytes in VID, VIDC and VP). The row now presses F7 25
+ticks into a window, after the window's own round, and wants 20: the old
+game fails it on every run, the new one passes at 2 to 8.
+
+**The other two red rows** (`regulus-newrun` on CGA, `regulus-title` on
+Hercules) had already been put right by the models (the entry above): the
+game draws what 15.8.6 says - NEW RUN's foot unpadded at 192 on CGA, where
+its 24 rows leave no room, padded everywhere else - and both rows go red
+again with the old models put back.
+
+**The talk's name.** Option A gave the station's title a blank row under
+the view's frame; the talk's name still sat on row 0, against it ("'Dockmaster
+Orrin' is still directly against the top line"). The name is now put at
+view y 1 (Hercules 2) - `st_pwide`, already the form byte - and the blank
+row 1 under it is painted at the opening as two paper strips round the
+name, so no pixel is written twice and nothing else moves: the text still
+starts at row 2, so no talk's pagination changed and `rrtalk --check` is
+as it was. STN +67 bytes; its slot, derived, went from 48 to 49 KB.
+Pictures before and after on CGA, VGA and Hercules (a backstory talk, a
+station's hail) were taken from `regulus-arrival` and `regulus-talk`.
+**Tested**: `regulusckart`, `regulus-newrun`, `regulus-title`,
+`regulus-talk`, `regulus-feast`, `regulus-arrival` green; the three talk
+rows now read the y of the name's put and fail with the old STN.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

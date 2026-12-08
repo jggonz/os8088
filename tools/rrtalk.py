@@ -226,6 +226,8 @@ TOPIC_IDS = {"STORY": 2, "HAILS": 5, "PARLEY": 6}      # rrtext.TOPICS' ids (ass
 FORMS = {"lo": dict(rows=16, cells=32, ind=1, bw=4, bh=4),
          "herc": dict(rows=26, cells=56, ind=2, bw=8, bh=6)}
 TOP = 2                 # the first text row (row 0 the name, row 1 blank)
+NAME_Y = {"lo": 1, "herc": 2}   # (19.14.5) row 0, the NAME, at these view pixel rows:
+                                # a blank row (two) over it under the top frame
 
 
 def text_width(form):

@@ -92,6 +92,8 @@ def node_is(m, p, lst, tag, rows, node, form, what, ctx):
     ok = True
     for r, w in enumerate(want):
         ok &= check(got.get(r, "") == w, "%s: %s: row %d %r (rrtalk %r)" % (tag, what, r, got.get(r), w))
+    ok &= check(RA.NAME_YS == {TK.NAME_Y[form]}, "%s: %s: the name put at view y %s (want %d)"
+                % (tag, what, sorted(RA.NAME_YS), TK.NAME_Y[form]))   # (19.14.5)
     greys = stn(m, p, lst, "st_tgrey")[0]
     wantg = sum(1 << k for k, c in enumerate(chs) if c[3])
     ok &= check(greys == wantg, "%s: %s: greyed %02X (rrtalk %02X)" % (tag, what, greys, wantg))
