@@ -5301,6 +5301,55 @@ on the glass's caches, screenshots of the market, OUTFIT's slots, SELL,
 REMOVE and FIT rows. Not run: `regulus-hold` (the owner's rule: only the
 rows a change adds or changes), which holds these pages on MartyPC too.
 
+## The owner's answers on scans: nav mode's S, a debris scan, the real range (2026-12-08)
+
+The owner answered the five questions the scans left (Q92-Q96): a debris
+field's scan *"if nothing else is there, yes"*; on the pod coming first in
+nav mode too, *"nav is a chosen mode, so it has precedent"*; the listed
+value is fine; for the local scan's `0K KM`, *"Show the actual distance"*;
+and no other second dots.
+
+**Decided.** *Nav mode keeps its S*: the overlay is a choice the player
+made, so with it on S is the selection's full scan again (the pod only with
+no selection, the rule before the scans' first round); out of nav mode the
+order is the pod, the local thing, then a debris field, then the
+selection. *The debris scan is a reading*: another agent is turning salvage
+into a key as this is written, so SCR's new `nv_flive` reads the field's
+own bytes and the ship record and changes nothing - and it carries its own
+copy of the salvage bonus and the load's arithmetic rather than reaching
+into `nv_salv`, so the two pieces of work cannot collide in one routine.
+The copy is held to the reference (`rrship.field_scan`, built on
+`salv_loads` and `salvage_units`) by a unicorn sweep, so when salvage's
+rules move the test says where the scan went stale. *The real range* is
+the local object's own range word, in metres under a kilometre and in
+kilometres with one decimal above; a planet or a sun that is HERE has no
+such word, so it shows the NAV grid's distance in its own 100 km steps.
+
+**Built.** References first (`rrship.field_scan`, `field_lines`;
+`rrnav.metres_text`, `here_range`; the TEXT part's `DEBRIS` entry
+and its `LOADS` and `SCRAP` keys in `rrtext.py`), then SCR: the S rule's two
+arms, the thing finder made kind-blind (`nv_thnear` behind `nv_podnear`
+and `nv_fldnear`), `nv_flive`, `nv_fbon`, `nv_hrng`, and the pod's close
+rule following the kind a scan was opened on.
+
+**Measured.** SCR +381 bytes of image and +7 of bss (its slot 253 bytes
+idle, was 641), the TEXT part +85, the 360KB disk 211 -> 212 clusters; no
+other module and no `RR_ABI` step. SPEC 17.12.5 has the breakdown.
+
+**Tested.** Host: `make`, `checkdocs`, `rrtext --selfcheck`, and
+`t_regulus_drop` - now also `nv_flive` against `field_lines` (every class,
+four fits, three radii, seven seeds, every loads count, red with the
+class bonus zeroed) and `nv_hrng` against `here_range`. The row
+`regulus-pod`, changed, once on CGA, a lone Hercules and mode 0Dh: nav
+mode's S with the pod there opens the selection's full scan; the local
+scan's RANGE is the station's real distance; and after the leg's gunship
+is killed, with its pod poked away and HERE poked to none (a field with
+nothing else there is what an interception leaves), S is the debris
+field's scan with the reference's numbers. It passed on all three at
+the first run; the shots showed the CGA's 15-cell title bar cutting `SCAN
+DEBRIS FIELD` to `SCAN DEBRIS FI`, so the entry is `DEBRIS` (the TGT
+well's word for a field) and the CGA leg ran once more, green.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

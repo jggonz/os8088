@@ -600,29 +600,194 @@ nv_hput:
     ret
 
 ; nv_podnear - S out of contact: THE POD THE SCANNER SHOWS (17.12.3) - thing
-; 0, else thing 1, a TK_POD: FLT's contact rule's pick (13.5.1), at any range
-; -> CF=0, nv_podi its index, and nv_popen's arguments (BL = RRT_TK_POD, BH 0,
-; DL 0FFh, AH = RRPS_SCAN_FIGHT: the console form); CF=1 none. ES = STATE.
-; Clobbers AX BX CX
+; 0, else thing 1, a TK_POD: FLT's contact rule's pick (13.5.1), at any range.
+; nv_fldnear - a DEBRIS FIELD the same way (17.12.5). Each -> CF=0, nv_podi
+; its index, nv_podk its kind, and nv_popen's arguments (BL = RRT_TK_POD or
+; RRT_TK_FIELD, BH 0, DL 0FFh, AH = RRPS_SCAN_FIGHT: the console form); CF=1
+; none. ES = STATE. Clobbers AX BX CX
 %if FTH_N != 2
- %error "nv_podnear looks at things 0 and 1: FLT's contact rule's two"
+ %error "nv_thnear looks at things 0 and 1: FLT's contact rule's two"
 %endif
 nv_podnear:
+    mov al, FTK_POD
+    mov bl, RRT_TK_POD
+    jmp short nv_thnear
+nv_fldnear:
+    mov al, FTK_FIELD
+    mov bl, RRT_TK_FIELD
+nv_thnear:
     xor cx, cx
-    cmp byte [es:FS_thing + FST_tkind], FTK_POD
+    cmp [es:FS_thing + FST_tkind], al
     je .y
     inc cx
-    cmp byte [es:FS_thing + FST_SIZE + FST_tkind], FTK_POD
+    cmp [es:FS_thing + FST_SIZE + FST_tkind], al
     jne .no
 .y:
     mov [nv_podi], cl
-    mov bx, RRT_TK_POD          ; (BH 0: the one CARGO POD entry)
+    mov [nv_podk], al
+    xor bh, bh                  ; (BH 0: the one entry of its kind)
     mov dl, 0FFh
     mov ah, RRPS_SCAN_FIGHT
     clc
     ret
 .no:
     stc
+    ret
+
+; nv_hrng - THE POI THAT IS HERE at its REAL distance (17.12.5,
+; rrnav.here_range), at DI (ours), NUL-ended: a local object's true range in
+; metres under 1 km ('120M'), from 1 km in km with one decimal ('2.3KM'); a
+; body's NAV distance, su x 100 km ('300KM'). Clobbers AX BX CX DX ES
+nv_hrng:
+    mov es, [rr_ctx + RRC_STATE]
+    cmp byte [es:FS_lkind], 0
+    je .body
+    mov ax, [es:FS_lrange]
+    shr ax, 1                   ; metres
+    cmp ax, 1000
+    jb .m
+    xor dx, dx
+    mov bx, 1000
+    div bx                      ; AX = km, DX = the metres over
+    push dx
+    call nv_sdec
+    mov byte [di], '.'
+    inc di
+    pop ax
+    mov bl, 100
+    div bl                      ; AL = the tenths
+    add al, '0'
+    mov [di], al
+    inc di
+.k:
+    mov word [di], 'KM'
+    mov byte [di + 2], 0
+    add di, 3
+    ret
+.m:
+    call nv_sdec
+    mov word [di], 'M'          ; 'M', 0
+    inc di
+    inc di
+    ret
+.body:
+    mov ax, [nv_rsu]
+    mov bx, 100
+    mul bx
+    call nv_sdec
+    jmp short .k
+
+; nv_flive - a DEBRIS FIELD's LIVE fields (17.12.5, rrship.field_scan) at DI
+; (ours), DS = ours: LOADS - rrsim.salv_loads less the loads taken (0 with
+; no salvage left) - and SCRAP, the sum of those loads' rrship.salvage_units
+; with the ship's bonus. A READING: salvage (nv_salv) is left alone and this
+; is its arithmetic's copy, held to the reference by t_regulus_drop.
+; Clobbers AX BX CX DX SI ES; DI advanced
+nv_flive:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [nv_podi]
+    mov ah, FST_SIZE
+    mul ah
+    mov si, ax
+    add si, FS_thing
+    xor ax, ax
+    mov [nv_fsc], ax
+    test byte [es:si + FST_tflags], FTF_SALV
+    jz .w
+    mov dl, 1                   ; DL = the field's loads (rrsim.salv_loads)
+    cmp byte [es:si + FST_trad], 10
+    jb .a
+    inc dx
+.a:
+    test byte [es:si + FST_tseed + 1], 40h
+    jz .b
+    inc dx
+.b:
+    mov dh, [es:si + FST_tflags]
+    and dh, FTF_LOADS
+    mov cl, 3
+    shr dh, cl                  ; DH = the loads taken
+    mov al, dl
+    sub al, dh
+    jae .p
+    xor al, al
+.p:
+    push ax                     ; (the loads left)
+    push dx
+    call nv_fbon
+    pop dx
+.l:
+    cmp dh, dl
+    jae .e
+    mov cl, dh                  ; load k: (trad >> SALV_SH) + tseed's bit
+    add cl, RL_SALVB0           ; SALV_BIT0 + k, x (256 + the bonus) / 256
+    mov bx, [es:si + FST_tseed]
+    shr bx, cl
+    and bx, 1
+    mov al, [es:si + FST_trad]
+    mov cl, RL_SALVSH
+    shr al, cl
+    xor ah, ah
+    add ax, bx
+    push dx
+    mul word [nv_fbm]
+    add ax, 128
+    mov al, ah                  ; (under 256)
+    xor ah, ah
+    add [nv_fsc], ax
+    pop dx
+    inc dh
+    jmp short .l
+.e:
+    pop ax
+.w:
+    mov byte [di], RRT_F_LOADS
+    inc di
+    xor ah, ah
+    call nv_sdec
+    mov word [di], RRT_F_SCRAP << 8 ; NUL, SCRAP's key
+    inc di
+    inc di
+    mov ax, [nv_fsc]
+    call nv_sdec
+    mov byte [di], 0
+    inc di
+    ret
+
+; nv_fbon - [nv_fbm] = 256 + the ship's SALVAGE BONUS (rrship.salvage_bonus:
+; the class's, and 64 a GLEANER - a slot's 0 the class's stock utility), to
+; 255; nv_salv's own arithmetic, copied so that salvage is left alone. ES =
+; STATE. Clobbers AX BX DX
+nv_fbon:
+    push di
+    mov bl, [es:SCP_SHIP + RRSH_CLASS]
+    xor bh, bh
+    xor dx, dx
+    cmp bl, RL_NCLASS
+    jae .b2
+    mov dl, [rl_csalv + bx]
+    shl bx, 1
+    xor di, di
+.b:
+    mov al, [es:SCP_SHIP + RRSH_UTIL + di]
+    or al, al
+    jnz .b1
+    mov al, [rl_cutil + bx + di]
+.b1:
+    cmp al, RL_GLEANER
+    jne .b0
+    add dx, RL_GLNB
+.b0:
+    inc di
+    cmp di, 2
+    jb .b
+    cmp dx, 255
+    jbe .b2
+    mov dx, 255
+.b2:
+    inc dh
+    mov [nv_fbm], dx
+    pop di
     ret
 
 ; nv_plive - the pod's CARGO lines (rrship.pod_lines) as LIVE fields at DI

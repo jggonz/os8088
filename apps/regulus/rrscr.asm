@@ -472,5 +472,9 @@ nv_hit      equ nv_hpass + 1        ; db, db: the item, the count left
 nv_pmsk     equ nv_hit + 2          ; dd the usable cells
 nv_brlost   equ nv_pmsk + 4         ; db a section lost this frame (nv_breach)
 nv_salvl    equ nv_brlost + 1       ; db the field (thing + 1) that said HOLD FULL
-SC_BSS      equ nv_salvl + 1 - rr_image_end
+nv_podk     equ nv_salvl + 1        ; db the thing kind a scan shows (17.12.5)
+nv_rsu      equ nv_podk + 1         ; dw nv_rngz's range in su
+nv_fbm      equ nv_rsu + 2          ; dw 256 + the salvage bonus (nv_flive)
+nv_fsc      equ nv_fbm + 2          ; dw the SCRAP to expect (nv_flive)
+SC_BSS      equ nv_fsc + 2 - rr_image_end
     RR_MODULE_END SC_BSS

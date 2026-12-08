@@ -2385,6 +2385,25 @@ def salvage_take(run, thing):
     return bytes(b), SV_TAKEN, n
 
 
+def field_scan(run, thing):
+    """S on a debris FIELD (REGULUS-SPEC 17.12.5; SCR's nv_flive): -> (the
+    LOADS left, the SCRAP they will give this ship) - rrsim.salv_loads less
+    the loads taken, each by salvage_units with the run's salvage bonus; a
+    field with no salvage left (TF_SALV clear) (0, 0). A reading: nothing
+    is taken."""
+    if thing.tkind != S.TK_FIELD or not thing.tflags & S.TF_SALV:
+        return 0, 0
+    k0 = (thing.tflags & S.TF_LOADS) >> 3
+    n = S.salv_loads(thing)
+    b = salvage_bonus(run)
+    return max(0, n - k0), sum(salvage_units(thing.trad, thing.tseed, k, b) for k in range(k0, n))
+
+
+def field_lines(run, thing):
+    """The debris scan's LIVE fields' text: [LOADS, SCRAP] (17.12.5)."""
+    return ['%d' % v for v in field_scan(run, thing)]
+
+
 def here_sweep(run, groups):
     """HERE follows the pod (19.10): every LIVE | POD | HERE record whose
     group has no pod thing standing (`groups`, the tloots of the area's

@@ -4662,7 +4662,10 @@ SOAK = [
         "the old rule: the selection's full scan), its line with the value; S out "
         "of nav mode scans the LOCAL thing (compact, S full, S back, Esc). "
         "17.12.4: a gunship pinned beside the pod - two dots in VID's scanner "
-        "cache on every page, one once the pod is gone",
+        "cache on every page, one once the pod is gone. 17.12.5: nav mode's S is the "
+        "selection's (the pod there); the local scan's RANGE the real distance "
+        "(rrnav.here_range); the gunship killed, HERE poked to none: S is the "
+        "DEBRIS FIELD's scan, LOADS and SCRAP rrship.field_lines",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-salvage", "soak", py("tests/regulussalv.py"), 420.0,

@@ -468,22 +468,35 @@ These change what gets built next. The rest can wait for the play test.
   station) is passed over - there is no DEBRIS entry. Want one (its loads
   left, the SCRAP to expect), or is RNG and the salvage enough? (SPEC
   17.12.3.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"if nothing else is
+    there, yes"* - out of nav mode, with no pod and no local POI, S scans
+    the field: `DEBRIS FIELD`, its LOADS left and the SCRAP to expect
+    (SPEC 17.12.5).
 - **Q93 In nav mode a pod comes before the selection too**: with the
   overlay on and no POI form up, S scans the pod the scanner shows rather
   than the selection's full scan (the crosshair dwell still brings a POI's
   form up, and S on it is its full scan). Or should nav mode keep S for the
   selection? (SPEC 17.12.3.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"nav is a chosen mode,
+    so it has precedent"* - in nav mode S scans the selection again; the pod
+    first only out of nav mode (SPEC 17.12.5).
 - **Q94 The pod scan's value is the LISTED value** (`4 FOD  4T  100CR`: 4 x
   FOOD's 25), not what a station pays (75% by default, more for scrap at a
   yard), and an upgraded weapon shows its bare value. The listed value, a
   "sells for about" figure, or no value? (SPEC 17.12.3.)
+  - **ANSWERED** (the owner, 2026-12-08): the base (listed) value is fine;
+    no change.
 - **Q95 The local scan's RANGE reads `0K KM`** for the POI you are at (its
   range is in thousands of km). Show the station's true range in km there
   instead (the RNG readout's), or drop the line for HERE? (SPEC 17.12.3.)
+  - **ANSWERED AND BUILT** (the owner, 2026-12-08): *"Show the actual
+    distance"* - `120M` under 1 km, `2.3KM` from 1 km, a body's `300KM`
+    (SPEC 17.12.5).
 - **Q96 What else is a second dot in a fight?** Only a cargo pod is. A
   debris field (the wreck you just made) or the station you are fighting
   beside could use the same mechanism at no new bytes for the drawing - a
   few for the choice. Wanted, and in which order? (SPEC 17.12.4.)
+  - **ANSWERED** (the owner, 2026-12-08): no other second dots; no change.
 
 ## The station's detail panel (2026-12-08, `RR_ABI` 96)
 
@@ -580,5 +593,5 @@ flight and weapons 13 (Q9-Q21); enemies 7 (Q22-Q28); stations and economy
 9 (Q29-Q37); fuel 10 (Q38-Q44, Q84-Q86); cockpit and HUD 4 (Q45-Q48); inventory 2
 (Q49-Q50); title, new run and the arrival 13 (Q51-Q63); pods and breach 4
 (Q64-Q67); memory and disk 3 (Q68-Q70); tests, performance and hardware
-13 (Q71-Q83); earning credits and scans 10 (Q87-Q96, Q90 and Q91 answered).
+13 (Q71-Q83); earning credits and scans 10 (Q87-Q96, Q90-Q96 answered).
 **96 in all.**

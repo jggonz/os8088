@@ -11207,7 +11207,8 @@ scan waited for none.
 **THE S RULE NOW** (out of contact, no console form up; the rows above for
 a fight, a Skirmish, the viewfinder and a form up are unchanged):
 
-1. **THE POD the scanner shows** - thing 0, else thing 1, of kind `TK_POD`:
+1. *(Amended by 17.12.5, Q93: in nav mode the selection comes first, the
+   pod only with none.)* **THE POD the scanner shows** - thing 0, else thing 1, of kind `TK_POD`:
    FLT's contact rule's own pick (13.5.1), in either mode. Its COMPACT scan
    (`CARGO POD`, the console form, the right block). **No range gate**: a
    pod is fenced at 14.5 km and scanning a ship has none (17.12.2), so the
@@ -11327,6 +11328,83 @@ less than a frame's noise (+-4k single frames either way). So the second
 dot costs about **1k cycles a frame on CGA - 0.2% of a fight's frame** -
 and about 7k in the worst tenth. Not measured: Hercules and VGA (VP lays
 four planes, so its boxes cost about four times CGA's).
+
+#### 17.12.5 The owner's answers: nav mode keeps its S, a debris field's scan, the local scan's true range (2026-12-08)
+
+The owner on the questions 17.12.3 and 17.12.4 left (Q92-Q96):
+
+- **Q93**: *"nav is a chosen mode, so it has precedent"* - **in nav mode S
+  scans the SELECTION** (its full scan), as before 17.12.3; the pod the
+  scanner shows comes first only OUT of nav mode, and in nav mode only with
+  no selection (the rule before 17.12.3). 17.12.3's rule 1 is amended so.
+- **Q92**: *"if nothing else is there, yes"* - **a DEBRIS FIELD's scan**.
+- **Q95**: *"Show the actual distance"* - **the local scan's RANGE is the
+  real distance**.
+- **Q94** (the listed value) and **Q96** (no other second dots): no change.
+
+**THE S RULE, out of contact with no form up, as it stands now** (a fight,
+a Skirmish, the viewfinder and a form up: 17.12.2, unchanged):
+
+| mode | S scans |
+|---|---|
+| nav mode (the overlay on) | the SELECTION's full scan; with none, the pod the scanner shows; with neither, `NO DESTINATION` |
+| out of nav mode | the POD the scanner shows; else, in an area, the LOCAL thing (`HERE`, compact, a second S its full scan); else a DEBRIS FIELD (thing 0, else thing 1, `TK_FIELD`: its compact scan); else the selection's full scan; else `NO DESTINATION` |
+
+**THE DEBRIS FIELD'S SCAN** (`rrship.field_scan`, SCR's `nv_flive`): the
+TEXT part's built-in entry (`TK_FIELD` 7, id 0) **`DEBRIS`** (the TGT well's word for a field; `DEBRIS FIELD` overran the CGA title bar's 15 cells) - its
+paragraph *"THE WRECKAGE OF A SHIP. WHAT IS LEFT OF IT CAN BE SALVAGED FOR
+SCRAP."* - in the console form, like a pod's, with two LIVE fields, new
+keys of the TEXT part (19 and 20):
+
+- **`LOADS`**: the loads left - `rrsim.salv_loads` less the loads taken
+  (`TF_LOADS`), 0 once `TF_SALV` is clear;
+- **`SCRAP`**: the SCRAP those loads will give this ship - the sum of
+  `rrship.salvage_units` over the loads left, with the ship's salvage bonus
+  (`salvage_bonus`: the class's and a fitted GLEANER's), so a MAGPIE sees
+  more than a WREN for the same field.
+
+It is a READING of the field's own bytes (`trad`, `tseed`, `tflags`) and
+the ship record: it takes nothing and changes nothing, and salvage itself
+(12.10.9: SCR's `nv_salv`, FLT's link) is not touched - `nv_flive` carries
+its own copy of the bonus and the load's arithmetic, held to the reference
+by `t_regulus_drop` under unicorn for every class, fit, radius, seed and
+loads taken. If salvage's rules move, `field_scan` follows
+`salvage_units`/`salv_loads` and that test says where SCR's copy is stale.
+S puts the scan away; it closes after `NVP_CTIME` (8 s) or when the field is
+gone (consumed, fenced, a jump) - the pod's rules, with the kind the scan
+was opened on (`nv_podk`).
+
+**THE LOCAL SCAN'S RANGE** (`rrnav.here_range`, SCR's `nv_mtext`): for the
+POI that is `HERE` the RANGE field is the REAL distance, not the thousands of
+km every other POI shows (17.12.3's `0K KM`):
+
+- with a LOCAL OBJECT (`FS_lkind` set: a station, gate, belt, beacon or
+  wreck - `HERE` is that object) its true range `FS_lrange` (hu, 0.5 m) in
+  metres under 1 km - **`120M`** - and in kilometres with one decimal from
+  1 km - **`2.3KM`** (to 32.7 km, the range word's reach);
+- with none (`HERE` a body: a planet, a sun, a nebula) its distance in the
+  NAV grid's units, `su` x 100 km - **`300KM`** - the grid's own resolution
+  (a body is HERE under `L_HERE`, 4 su).
+
+The RANGE is worked out when the form opens, as every live field is (a
+POI's thousands of km do not tick either); the cockpit's RNG is the live
+one.
+
+**Costs** (`rrbudget`, against `f397766e1`): SCR 20,164 -> 20,545 bytes of
+image (**+381**: `nv_flive` 150, its copy of the bonus `nv_fbon` 66,
+`nv_hrng` 83, the labels `LOADS` and `SCRAP` 12, the thing finder made
+kind-blind 14, the S rule's nav-mode arm, `nv_live`'s two calls, the kind
+tests and `nv_rngz`'s su the rest) and 1,723 -> 1,730 of bss (+7:
+`nv_podk`, `nv_rsu`, `nv_fbm`, `nv_fsc`); SCR's slot now has 253 bytes
+idle (was 641). The TEXT part 5,254 -> 5,339 (+85: the `DEBRIS`
+entry and its index row). FLT, NAV, VID, STN 0; no `RR_ABI` step (the TEXT
+part's format is unchanged - a kind and two field keys more, read by SCR
+alone). The 360KB disk 211 -> 212 of 354 clusters. Cycles: an S, once; the
+debris scan's open adds at most three loads' arithmetic (a MUL each).
+Checked by `t_regulus_drop` (`nv_flive` against `rrship.field_lines` for
+every class, four fits, three radii, seven seeds and every loads count,
+red with `rl_csalv` zeroed; `nv_hrng` against `rrnav.here_range`) and
+`regulus-pod` (its legs 2b, 4b and 7) on CGA, a lone Hercules and mode 0Dh.
 
 #### 17.12.1 The map and the dock screen (Wave N6)
 
