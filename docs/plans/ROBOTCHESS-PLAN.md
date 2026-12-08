@@ -33,6 +33,19 @@ next wave begins. The build diary is
 - [x] **Build, Packaging & Disks:** Makefile targets (`roboches`,
   `robochesdisk` across 360 KB / 720 KB / 1.2 MB / 1.44 MB), regenerated
   `docs/INDEX.md`, and clean asm/movable/text/stack/mega static gate checks.
+- [x] **Hardware control panel:** raised black-and-white push buttons (UNDO,
+  NEW, ANIM, FULL, INV, SND), turn plate, robot portrait, LCD readouts and a
+  sunken move log, one band and one blit (SPEC.md §142.1.1). Verified on
+  MartyPC VGA (`docs/roboches/qa/rcqa.py`).
+- [x] **Disks:** off the full 1.44 MB/1.2 MB apps disks and `small360.img`, on
+  `games360.img`, the 720 KB apps disk, `small720.img` and its own floppies
+  (SPEC.md §142.4). `make` green.
+- [x] **Robot voices:** reusable `tools/os88speak.py` + `apps/os88speak.inc`
+  (SPEC.md §143), six eSpeak NG personalities, a 44 KB lazy bank part
+  (SPEC.md §142.5). The emulated speaker capture shows each line.
+- [ ] **XT animation speed:** walk frames about 2.6 s and battle frames about
+  5.6 s on a 4.77 MHz 8088 (MartyPC). These are pre-existing, and the owner's
+  decision is pending.
 - [ ] **Remaining Verification:** capture zoomed Vector Battle Stage cinematics,
   EGA (640×350×16) boot screenshots, and run full `make` / `make test-full`
   before final merge.
