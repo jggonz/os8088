@@ -658,8 +658,8 @@ def threat_leg(m, p, tag, ck, shot):
         c = NKpanel(m, p)
         return check(c[:3] == (1, K["RRPS_SCAN_FIGHT"], K["RRPF_CONSOLE"]),
                      "%s: %s with the compact scan up: (cons, situation, form) %r - "
-                     "the scan must STAY (17.12.2: a lock or a missile closes it no "
-                     "longer)" % (tag, what, c[:3]))
+                     "the scan must STAY (17.12.2: no threat - a lock, a missile, a hit - closes it "
+                     "any more)" % (tag, what, c[:3]))
     rounds = m.read(pa, 1)[0]
     if not check(rounds and sx(K["RRSX_LOCK"]) == 2,
                  "%s: no lock to lose before the threat leg (alt rounds %d, RRSX_LOCK "
