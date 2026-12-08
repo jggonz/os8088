@@ -290,8 +290,9 @@ UM_NAMES = ('PASSIVE', 'AUTO', 'ACTIVE', 'TOGGLE', 'HELD')
 (UT_NONE, UT_MANTLE, UT_PORTCULLIS, UT_COURSER, UT_FETCH, UT_THISTLE, UT_TUSK, UT_GOVERNOR,
  UT_REPRIEVE) = range(9)
 UF_LARGE = 0x01         # the large hulls only (THISTLE: PILGRIM and ATLAS)
-UF_LATER = 0x02         # not sold until its phase lands (GLEANER: salvage;
-                        # MASTHEAD: the galaxy map's scan) - fitted, it is inert
+UF_LATER = 0x02         # not sold until its phase lands (MASTHEAD: the galaxy
+                        # map's scan; GLEANER's, salvage, landed at RR_SIMVER 39)
+                        # - fitted, it is inert
 UF_ONCE = 0x04          # spent by its use (REPRIEVE: its slot goes EMPTY)
 UF_LOOT = 0x08          # never in a shop
 

@@ -1150,7 +1150,10 @@ debris salvaged into SCRAP; pods pulled INTO the hold, H6). The class field
 ADDS 64 (+25%) to it - additive, capped at 255 (+99%): a MAGPIE with a
 GLEANER is +75%, any other hull +25% - and doubles the pod pick-up reach
 (taken within 128 hu instead of `TF_IN`'s 64, SCR's test). Out of the tick
-(SCR). **Inert until salvage lands** (Q-U6). M, 5 t, 700 CR; MAGPIE's
+(SCR). **Inert until salvage lands** (Q-U6) - *it landed 2026-12-08 (SPEC
+12.10.9, `RR_ABI` 95): the +64 is read by SCR's load and GLEANER is sold;
+MAGPIE's stock GLEANER makes it 128 + 64 = 192 (+75%) and a second one 255.
+The doubled pick-up reach is NOT built (the pod's `TF_IN` stays 64 hu).* M, 5 t, 700 CR; MAGPIE's
 stock. Shop: `A LONG ARM AND A PATIENT CLAW.` / `WRECKS GIVE MORE TO THOSE
 WHO ASK.`
 
