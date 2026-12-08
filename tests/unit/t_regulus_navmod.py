@@ -231,10 +231,22 @@ def frame(h, ref, g, stats):
     return bad
 
 
-def intercept_seed(st0):
+def parley_kind(st):
+    """The spawn record NAV left: None when its row cannot parley
+    (rrnav.PARLEY), else whether it does (SPAWN_PARLEY: RR_SIMVER 39's
+    chance, the seed's low byte under PARLEY_ODDS)"""
+    o = S.nvb()["SPAWN"]
+    ship, prof, fac = st.nav[o + 1], st.nav[o + 2], st.nav[o + 3] & S.SPAWN_FMASK
+    if ship not in N.PARLEY.get(fac, ()):
+        return None
+    return bool(prof & S.SPAWN_PARLEY)
+
+
+def intercept_seed(st0, want=None):
     """A generator seed under which a J now is intercepted (the reference
-    decides; tests/regulusnav.py's find_seed), or None."""
-    for sd in range(1, 1000):
+    decides; tests/regulusnav.py's find_seed), or None. `want` True/False:
+    an interception by a row that can parley, and does / does not"""
+    for sd in range(1, 4000 if want is not None else 1000):
         st = S.unpack_start(S.pack_start(st0))
         st.seed = sd
         N.spine_step(st, SY, 0x2000, 1)
@@ -244,7 +256,7 @@ def intercept_seed(st0):
             if nv.mode == N.NM_AREA and k > 8:
                 return None                     # J refused: no seed helps
             if nv.mode == N.NM_DROP:
-                if nv.here == 0xFF:
+                if nv.here == 0xFF and (want is None or parley_kind(st) is want):
                     return sd
                 break
     return None
@@ -254,7 +266,7 @@ class Part(Exception):
     """The guest and the reference parted: (tick, what)."""
 
 
-def session(img, adapter, seed, ticks, stats, fuel=None):
+def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False):
     """A fuzzed session, then a directed tail (Tab to a planet and a
     station, J, the arrival uninterrupted) -> None, or (tick, what
     differed). `fuel`: (jump, subspace) - the tanks counting (F1), so the
@@ -289,6 +301,10 @@ def session(img, adapter, seed, ticks, stats, fuel=None):
                                           nvr.mode, nvg.sel, nvr.sel))
             if ev.event:
                 stats[ev.event[0]] = stats.get(ev.event[0], 0) + 1
+                if ev.event[0] == "intercept":
+                    k = {None: "no parley row", True: "parley",
+                         False: "straight to the fight"}[parley_kind(ref)]
+                    stats[k] = stats.get(k, 0) + 1
             if ev.refuse in (N.RF_NOSFUEL, N.RF_SDRY):
                 k = "refused" if ev.refuse == N.RF_NOSFUEL else "dry"
                 stats[k] = stats.get(k, 0) + 1
@@ -353,7 +369,9 @@ def session(img, adapter, seed, ticks, stats, fuel=None):
                 break
             step(0x0400, 1)
             step(0, 1)
-        sd = intercept_seed(ref)
+        sd = intercept_seed(ref, pwant)
+        if red:                         # (the red arm: the chance gone once
+            N.PARLEY_ODDS = 255         # the seed is chosen - main restores)
         if sd is not None:
             ref.seed = sd
             gst = get_sim(h)
@@ -410,6 +428,26 @@ def main():
               "a fuzz that never reached it compared less than it says")
     check(stats["markers"] > 1000 and stats["jump frames"] > 100,
           "the frames compared markers and jumps (%r)" % stats)
+    # THE PARLEY'S CHANCE (RR_SIMVER 39, REGULUS-SPEC 20.8): an interception
+    # by a pirate row that can parley, forced each way - the guest's spawn
+    # record (its SPAWN_PARLEY bit from the seed's low byte) equal to
+    # rrnav's; RED: the reference with the chance gone (PARLEY_ODDS 255,
+    # nearly always) parts from the guest on the one that fights at once
+    ps = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}
+    for want in (True, False):
+        r = session(img, "cga", 5, 1200, ps, pwant=want)
+        check(r is None, "the parley's chance, %s: NAV equal to rrnav"
+              % ("parley" if want else "straight to the fight"),
+              "REGULUS-SPEC 20.8: they part at tick %s: %s" % r if r else "")
+    check(ps.get("parley", 0) and ps.get("straight to the fight", 0),
+          "a pirate interception parleyed and one did not (%r)" % ps)
+    odds = N.PARLEY_ODDS
+    try:
+        r = session(img, "cga", 5, 1200, dict(ps), pwant=False, red=True)
+    finally:
+        N.PARLEY_ODDS = odds
+    check(r is not None, "red arm: the reference without the chance (PARLEY_ODDS "
+          "255) parts from the guest", "the parley's chance is untested")
     # FUEL (F1, 17.8.1): the tanks counting - the CORSAIR's, nearly dry, so
     # the J is refused past the tank, a jump to a station is let through and
     # runs dry (sub_dry's note), the fuel instruments and the SLOW state

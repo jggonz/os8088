@@ -5075,11 +5075,15 @@ simulation as an EVENT (`EVT_TALK`), so a recording replays a paid-off
 pirate jumping away; credits and the hold are run-block edits, as a
 purchase is. The fight is counted - and START spoken - at the engage.
 
-**A merge on the way.** The rounds wave made a weapon in the hold an
-instance with its ROUNDS (5-byte armoury entries) while the parley was in
-flight, so HAND OVER CARGO frees each instance through STN's own
-accessor (`st_afrm`) and the reference through `rrship.hold_surrender`,
-rather than a write of its own that the next layout change would break.
+**A merge on the way, and the owner's answers.** The rounds wave made a
+weapon in the hold an instance with its ROUNDS while the parley was in
+flight, and HAND OVER CARGO first freed each instance with it. The owner
+then answered: *"Only cargo"* - the talk now takes trade goods (items
+1-8) and leaves every weapon, utility and part where it is; *"only
+sometimes the hail"* - a parley is a chance, about half, read off the
+recorded seed's low byte rather than a new draw, so no recording moved;
+*"each interdiction is its own event"* - no memory of a paid pirate; and
+the demands wait for the economy pass.
 
 **Measured**: C to the station hail's first frame 185 ms CGA, 355
 Hercules, 164 VGA; a talk's step 71-109 ms and a typing frame 2.9-4.7 ms

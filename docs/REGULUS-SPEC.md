@@ -16833,7 +16833,7 @@ the last node's text stood under the new paper - once, at a step.
 
 **The foot strip** (the cockpit's, 20 cells): `ENTER:ON  ESC:SKIP` for a
 talk whose Esc ends it, `ARROWS ENTER ESC` otherwise; a greyed choice's
-Enter puts its REASON there (`NOT ENOUGH CREDITS`, `THE HOLD IS EMPTY`,
+Enter puts its REASON there (`NOT ENOUGH CREDITS`, `NO CARGO ABOARD`,
 `NOT OFFERED HERE`, `NOT NOW` - `rrtalk.REASON`, by condition) until the
 next key.
 
@@ -16851,7 +16851,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | op | code | operands | does | the guest |
 |---|---|---|---|---|
 | `ifcr` | 01h | v | credits >= v | built |
-| `ifcargo` | 02h | - | the hold holds something | built |
+| `ifcargo` | 02h | - | the hold holds TRADE GOODS (items 1-8: scrap to crates; a weapon, a utility, a part or an instance is not cargo - `rrship.hold_goods`) | built |
 | `ifflag` / `ifnot` | 03h / 04h | f | a talk flag set / clear | built |
 | `ifsvc` | 05h | s | the speaking station offers every bit | built |
 | `ifitem` | 06h | item, n | the hold holds n of item | RESERVED |
@@ -16859,7 +16859,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `iffuel` | 08h | n | n lanes of jump fuel | RESERVED (the fuel wave) |
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
 | `takecr` / `givecr` | 20h / 21h | v | credits - v (floor 0) / + v (to 9,999,999) | built |
-| `takecargo` | 22h | - | the hold emptied (to the speaker); an INSTANCE in it (240 + n) frees its ARMOURY entry, its upgrades and ROUNDS going with it (19.18.11: STN's `st_afrm`, `rrship.hold_surrender`) | built |
+| `takecargo` | 22h | - | the TRADE GOODS handed over: every cell of items 1-8 emptied; weapons, utilities, parts and instances stay, with their armoury entries (`rrship.hold_surrender`; the owner: *"Only cargo"*, no selection) | built |
 | `set` / `clear` | 23h / 24h | f | a talk flag | built |
 | `greet` | 25h | - | the station has greeted you (`RRFS_GREET`) | built |
 | `dock` | 26h | - | GREET, then the STATION screen: ENDS | built |
@@ -16951,9 +16951,19 @@ exists for the station's stock - no second table.
 ### 20.8 The pirate's hail: PARLEY, and START means combat engaged (`RR_SIMVER` 38)
 
 **The rule** (normative `rrnav.parley`): an interception whose spawn is in
-`PARLEY` - a table of ship rows by faction - PARLEYS: NAV sets bit 7 of the
-spawn record's PROFILE byte (`SPAWN_PARLEY` 80h), with no draw of its own
-(the table reads what the interception already drew). **The simulation**
+`PARLEY` - a table of ship rows by faction - PARLEYS SOMETIMES (the owner:
+*"only sometimes the hail and offer when interdicted by a pirate"*): when
+the generator's LOW byte, as the interception's decision 3 (where) left
+it, is under **`PARLEY_ODDS`** (128 of 256: about half; `NV_PARODDS`), NAV
+sets bit 7 of the spawn record's PROFILE byte (`SPAWN_PARLEY` 80h). There
+is no draw of its own: the seed is the recorded stream's, and decision 3
+used only its high byte (an LCG mod 2^16's low byte is a sequence of its
+own), so a replay holds the choice. Flat by tier for now; the odds are one
+number in the one table. *No existing recording's ticks moved* (none
+crossed a pirate interception), so `RR_SIMVER` stays 38;
+`pjump-parley-s13` and `pjump-fight-s8` (`rrnav.parley_jump`) are a
+recording each way, `t_regulus_navmod` holds the guest's spawn record each
+way, and both carry a red arm (the chance forced the other way). **The simulation**
 (`rrsim.take_spawn`, `decide`): a parley spawn's AI is **`AI_HOLD`** (6)
 with `ai_timer` = `PARLEY_T`: it steers at you, slows to a stop inside
 `HOLD_HU` and FIRES NOTHING; its patience counts down in `decide`'s phase,
@@ -16968,8 +16978,8 @@ link rule, as `RRSL_UTIL`'s).
 **The talk** (`PIRATE`): SCR raises the pirate's hail at contact as
 before; C (in a run, the enemy holding) opens it with V0 = the DEMAND by
 the node's danger tier (`rrnav.DEMAND`). PAY (`ifcr $0; takecr $0`) then
-CLOSE CHANNEL (`leave`); HAND OVER CARGO (greyed `THE HOLD IS EMPTY`
-without, `takecargo` then `leave`; the hold's weight goes to FLT as an
+CLOSE CHANNEL (`leave`); HAND OVER CARGO (greyed `NO CARGO ABOARD`
+without trade goods, `takecargo` - the goods only - then `leave`; the hold's weight goes to FLT as an
 eject's does, `RRSL_PSTAT`); NO DEAL then WEAPONS FREE (`fight`). Credits
 and the hold are RUN-BLOCK edits (as a purchase is: not events, saved with
 the run); only what moves the simulation is an event.
@@ -17071,11 +17081,16 @@ about +150; SCR's `nv_tkpir` and the demand table (`nv_demand`, 16) +81.
 The fight count (`RRST_FIGHTS`) moves at the ENGAGE, so VID's START line
 (13.5.2's comms, which watch the count) is spoken when combat is engaged.
 
-**The merge with SELL and REMOVE** (19.18.11): the ARMOURY entry is 5 bytes,
-so `takecargo` frees an instance's entry through STN's own `st_afrm`
-rather than a write of its own, and the reference is
-`rrship.hold_surrender`. `RRRN_TFLAGS` stays at 228; the hooks 230-235;
-the armoury 236-275; `RRRN_NODES` 276.
+**The owner's answers** (2026-12-08): the parley is a CHANCE (20.8); the
+DEMAND table stays as it is until the economy pass (*"probably too high"*);
+a paid pirate sets NO talk flag - *"each interdiction is its own event;
+they are not actually 'the same pirate'"* - so every parley asks again;
+and HAND OVER CARGO takes TRADE GOODS only (*"Only cargo"*): `takecargo`
+empties items 1-8 and leaves weapons, utilities, parts and instances with
+their armoury entries (`rrship.hold_surrender`, `hold_goods`;
+`t_regulus_stn` holds the guest's `st_tcargo` and `st_tact` to them).
+`RRRN_TFLAGS` stays at 228; the hooks 230-235; the armoury 236-275;
+`RRRN_NODES` 276.
 
 **Bytes** (this tree): STN 32,630 of image (the talk engine's +2,228 of
 20.11 inside it); the STORY topic 1,632 of the topic store's 5,541 bytes

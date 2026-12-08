@@ -53,7 +53,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from harness import check, done                             # noqa: E402
+from harness import check, eq, done                             # noqa: E402
 import os88build                                            # noqa: E402
 import rrprobe                                              # noqa: E402
 import rrship as RS                                         # noqa: E402
@@ -1130,6 +1130,43 @@ def red(img, lst, name, pat, after, new, fn):
     return ok
 
 
+def cargo(s, rnd):
+    """ONLY CARGO (REGULUS-SPEC 20.5; the owner, 2026-12-08): the talk's
+    `ifcargo` (st_tcargo) and `takecargo` (st_tact) on the guest equal
+    rrship.hold_goods / hold_surrender over random holds of goods, weapons,
+    utilities, parts and instances - a hold of only a weapon has no cargo,
+    goods and a weapon hand over the goods and keep the weapon"""
+    from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_EFLAGS
+    hold = K["RRST_RUN"] + K["RRRN_HOLD"]
+    arm = K["RRST_RUN"] + K["RRRN_ARMOURY"]
+    pool = [i for i in range(1, RS.ITEM_N) if RS.ITEMS[i]] + [RS.I_ARMOURY, RS.I_ARMOURY + 3]
+    gun = RS.weapon_item(1)
+    fixed = [[(gun, 1)], [(gun, 1), (RS.I_ORE, 5)], [(RS.I_ARMOURY, 1)], []]
+    n = 0
+    for k in range(60):
+        h = fixed[k] if k < len(fixed) else [(rnd.choice(pool), rnd.randrange(1, 4))
+                                             for _ in range(rnd.randrange(0, 8))]
+        cells = (h + [(0, 0)] * RS.CELLS)[:RS.CELLS]
+        rnd.shuffle(cells)
+        abytes = bytes(range(1, 1 + 5 * 8))
+        s.poke(hold, RS.hold_bytes(cells))
+        s.poke(arm, abytes)
+        s.near("st_tcargo")
+        got = bool(s.mu.reg_read(UC_X86_REG_EFLAGS) & 1)
+        eq(got, RS.hold_goods(cells), "st_tcargo on %r: the hold holds cargo %s"
+           % (h, RS.hold_goods(cells)))
+        s.mu.mem_write(0x500, bytes([0x22, 0, 0]))        # RRTO_TAKECARGO
+        s.mu.reg_write(UC_X86_REG_SI, 0x500)
+        s.near("st_tact")
+        eq(RS.hold_of(s.state(hold, 2 * RS.CELLS)), RS.hold_surrender(cells),
+           "st_tact takecargo on %r: the goods only (rrship.hold_surrender)" % (h,))
+        eq(s.state(arm, 40), abytes, "takecargo leaves the armoury alone (%r)" % (h,))
+        n += 1
+    check(not RS.hold_goods([(gun, 1)]) and RS.hold_surrender([(gun, 1), (RS.I_ORE, 5)])
+          == [(gun, 1), (0, 0)], "only a weapon: no cargo; goods and a weapon: the weapon kept")
+    return n
+
+
 def main():
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
     lst = Lst()
@@ -1150,6 +1187,7 @@ def main():
               % (form, (mx, my), RS.msg_slot(form)))
         if form == "lo":
             nrec = records(s, rnd)
+            cargo(s, random.Random(0xCA60))
         for c in cs:
             inventory(s, c, form)
             station(s, c, form, rnd=rnd)

@@ -97,7 +97,7 @@ RATE = 1                # the typing: characters a simulation tick (36.4 Hz:
 OPS = {
     # conditions
     "ifcr":     (0x01, "v", True),      # the run's credits >= v
-    "ifcargo":  (0x02, "", True),       # something in the hold
+    "ifcargo":  (0x02, "", True),       # trade goods in the hold (items 1-8)
     "ifflag":   (0x03, "f", True),      # a talk flag set
     "ifnot":    (0x04, "f", True),      # ...clear
     "ifsvc":    (0x05, "s", True),      # the speaking station offers every bit
@@ -109,7 +109,7 @@ OPS = {
     # actions
     "takecr":   (0x20, "v", True),      # credits - v (floor 0)
     "givecr":   (0x21, "v", True),      # credits + v (to CR_MAX)
-    "takecargo": (0x22, "", True),      # the hold emptied (to the speaker)
+    "takecargo": (0x22, "", True),      # the trade goods handed over
     "set":      (0x23, "f", True),      # a talk flag set
     "clear":    (0x24, "f", True),      # ...cleared
     "greet":    (0x25, "", True),       # the station has greeted you (its
@@ -133,7 +133,7 @@ OPS = {
 }
 BYCODE = {c: (n, k, g) for n, (c, k, g) in OPS.items()}
 ENDS = ("dock", "fight", "leave")       # an action that ends the talk
-REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "THE HOLD IS EMPTY",
+REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "ifflag": "NOT NOW", "ifnot": "NOT NOW", "ifsvc": "NOT OFFERED HERE",
           "ifitem": "YOU HAVE NONE", "ifroom": "HOLD FULL",
           "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE"}
@@ -454,8 +454,9 @@ def cond(c, name, vals):
     """a CONDITION -> True (passes)"""
     if name == "ifcr":
         return c["credits"] >= amount(c, vals[0])
-    if name == "ifcargo":
-        return any(n for _, n in c["hold"])
+    if name == "ifcargo":                   # TRADE GOODS (items 1 .. 8)
+        import rrship
+        return rrship.hold_goods(c["hold"])
     if name == "ifflag":
         return bool(c["flags"] >> vals[0] & 1)
     if name == "ifnot":
@@ -478,12 +479,9 @@ def act(c, name, vals):
         c["credits"] = max(0, c["credits"] - amount(c, vals[0]))
     elif name == "givecr":
         c["credits"] = min(CR_MAX, c["credits"] + amount(c, vals[0]))
-    elif name == "takecargo":                # (through rrship: an instance's
-        if "arm" in c:                      # armoury entry goes with it)
-            import rrship
-            c["hold"], c["arm"] = rrship.hold_surrender(c["hold"], c["arm"])
-        else:
-            c["hold"] = []
+    elif name == "takecargo":                # the TRADE GOODS only (rrship):
+        import rrship                       # weapons, utilities, parts stay
+        c["hold"] = [x for x in rrship.hold_surrender(c["hold"]) if x[0] or x[1]]
     elif name == "set":
         c["flags"] |= 1 << vals[0]
     elif name == "clear":
