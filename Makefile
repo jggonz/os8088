@@ -17175,13 +17175,16 @@ $(BUILD)/small360.img: KMODDIR := $(SMALLDIR)
 smallsub:
 	@$(MAKE) BUILD=$(SMALLDIR) KERN_SMALL=1 $(SMALLDIR)/boot360.bin $(SMALLDIR)/boot.bin
 
+# RobotChess (SPEC.md 142.4) is off kern_small's 360KB system disk: its 13
+# clusters took it to 357 of 354 (2026-12-07). small720 and games360 carry it.
+SMALLGAMES_360 = $(filter-out $(BUILD)/roboches.o88,$(SMALLGAMES))
 $(BUILD)/small360.img: $(SMALLDRIVERS) $(SMALLSYSAPPS) $(SMALLSTIKAPPS) $(SMALLPKGS) \
-                       $$(SMALLTOOLS) $$(SMALLGAMES) $$(SMALLDATA_360) \
+                       $$(SMALLTOOLS) $$(SMALLGAMES_360) $$(SMALLDATA_360) \
                        $(SYSDOC) tools/os88disk.py | smallsub
 	python3 tools/os88disk.py --fatcap 2 --kern-small -o $@ --size 360 \
 		--boot $(SMALLDIR)/boot360.bin --kernel $(SMALLDIR)/$(KERNNAME) \
 		$(SMALLDRIVERS) $(SMALLMODS) $(SMALLSYSAPPSARGS) $(SMALLSTIKARGS) \
-		$(SMALLAPPSARGS) $(addprefix GAMES:,$(SMALLGAMES)) \
+		$(SMALLAPPSARGS) $(addprefix GAMES:,$(SMALLGAMES_360)) \
 		$(addprefix MEDIA:,$(SMALLDATA_360)) \
 		$(SYSDOC) $(MEDIAFOLDER) $(APPDATAFOLDER)
 	@echo "small: $@ - kern_small on 360KB. Pair it with"
@@ -19553,6 +19556,13 @@ APPSARGS144 := $(filter-out $(APPDATAFOLDER),$(APPSARGS)) \
 # together, as the 720KB disk's are.
 APPS120 := $(filter-out $(BUILD)/xtmp3.o88,$(APPS))
 APPSARGS120 := $(filter-out APPS:$(BUILD)/xtmp3.o88,$(APPSARGS))
+# ROBOTCHESS (SPEC.md 142.4) IS NOT ON THE 1.44MB OR 1.2MB APPS DISK (24.6.1's
+# dated decision, 2026-12-07): with main at dff76b0dc they had no room for its
+# 25 / 13 clusters (2870 of 2847, 2386 of 2371). games360.img, the other
+# geometries' disks and `make robochesdisk` carry it.
+APPS120 := $(filter-out $(BUILD)/roboches.o88,$(APPS120))
+APPSARGS120 := $(filter-out GAMES:$(BUILD)/roboches.o88,$(APPSARGS120))
+APPSARGS144 := $(filter-out GAMES:$(BUILD)/roboches.o88,$(APPSARGS144))
 $(APPSIMG): $(APPS) $(XTMP3MP3) $(LOGOVID) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 $(APPSARGS144)
 

@@ -272088,3 +272088,16 @@ or clicking skips the active cinematic immediately.
   sound; `Esc` deselect or exit fullscreen.
 
 
+
+### 142.4 Disks
+
+`ROBOCHES.O88` packs to about 12.6 KB (25 clusters on a 1.44 MB disk, 13 on
+1.2 MB), so it never needs a multi-disk install. It rides `$(APPS_GAMES)`, so
+it is on `games360.img` (every game), the 720 KB apps disks and the live media.
+`make robochesdisk` builds its own floppy in all four geometries. It is **not**
+on the 1.44 MB or 1.2 MB apps disk (§24.6.1's dated decision, 2026-12-07): at
+main `dff76b0dc` those disks were within a few clusters of full (2,870 of 2,847
+and 2,386 of 2,371 with it added). The Makefile filters it from
+`$(APPSARGS144)` and `$(APPSARGS120)`. It is also off kern_small's 360 KB
+system disk (`small360.img`, 357 of 354 clusters with it). `small720.img`
+carries it.
