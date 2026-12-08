@@ -11,8 +11,8 @@ play each other.
 
 ## Starting RobotChess
 
-Double-click **ROBOCHES.O88**. It is in the GAMES folder of the apps disk,
-at the top of the 360 KB games disk, and on a disk of its own. It runs on VGA, EGA, CGA
+Double-click **ROBOCHES.O88**. It is at the top of the 360 KB games disk,
+and on a disk of its own. It runs on VGA, EGA, CGA
 and Hercules screens, and can fill the screen (**F**). The robots speak
 through the PC speaker. Speech needs about 44 KB of free memory; without it
 the game plays silently.

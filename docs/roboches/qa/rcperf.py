@@ -68,14 +68,18 @@ class Perf:
     def __init__(self, rc, labels, top_only, frames_dir=None):
         self.rc, self.m = rc, rc.m
         self.frames_dir = frames_dir
+        self.watch = []
+        self.dump = None
+        self.vga = False
         self.manifest = []
         self.lockf = self.m.sym("gfx_lock_flag")
         self.labels, self.top_only = labels, top_only
         self.hits = collections.Counter()
         self.phase_hits = {"walk": collections.Counter(),
-                           "battle": collections.Counter()}
+                           "battle": collections.Counter(),
+                           "end": collections.Counter()}
         self.seed = 12345
-        self.frames = {"walk": [], "battle": []}
+        self.frames = {"walk": [], "battle": [], "end": []}
 
     def step(self):
         """Run 15..45K cycles (pseudo-random), stop, return (cycles, flat_ip)."""
@@ -122,11 +126,23 @@ class Perf:
     def grab(self, tag, mode):
         """Save the board canvas as it is on screen now."""
         from PIL import Image
-        w, h, rgb = self.m.fbuf()
-        img = Image.frombytes("RGB", (w, h), rgb)
         x0, y0 = self.u16("rc_bx0"), self.u16("rc_cy0")
         bw, bh = self.u16("rc_bw"), self.u16("rc_bh")
-        img = img.crop((x0, y0, x0 + bw, y0 + bh))
+        if self.vga:
+            # VIDEO MEMORY, not `fbuf`: that is the card's last SCANOUT, so
+            # rows a blit wrote below the beam still show the frame before -
+            # a torn capture that differs run to run. Plane 0 is the board's
+            # 1bpp ink (BLIT1 pens white 15 / black 0) at 80 bytes a row (12h, 10h).
+            raw = self.m.planes(offset=y0 * 80, length=bh * 80, planes=(0,))[0]
+            img = Image.frombytes("1", (640, bh), bytes(raw)).convert("RGB")
+            img = img.crop((x0, 0, x0 + bw, bh))
+        else:
+            # A 1bpp card's video memory, for the same reason
+            w, h, rows = self.m.vram()
+            px = bytes(b"".join(bytes(rows[y][x0:x0 + bw])
+                                for y in range(y0, y0 + bh)))
+            img = Image.frombytes("L", (bw, bh), px).point(
+                lambda v: 255 if v else 0).convert("RGB")
         md5 = hashlib.md5(img.tobytes()).hexdigest()
         img.save(os.path.join(self.frames_dir, tag + ".png"))
         lo, hi = self.region(mode)
@@ -208,7 +224,20 @@ class Perf:
             else:
                 tag = "%s%s_final" % (a, b)
                 st["final"] = rc.rd("rc_turn") != turn
-            print("rcperf: t=%7.2fs %s" % (cyc / XT_HZ, tag))
+            extra = ""
+            for name in self.watch:
+                w2 = rc.rd(name, 2)
+                v = w2[0] | w2[1] << 8
+                extra += " %s=%d" % (name, v - 65536 if v & 0x8000 else v)
+            print("rcperf: t=%7.2fs %s%s" % (cyc / XT_HZ, tag, extra))
+            if self.dump and mode == MODE_WALK:
+                w2 = rc.rd("rc_cseg", 2); cseg = w2[0] | w2[1] << 8
+                w2 = rc.rd("rc_cstr", 2); cstr = w2[0] | w2[1] << 8
+                y0, y1, c0, c1 = self.dump
+                for y in range(y0, y1 + 1):
+                    row = m.read((cseg << 4) + y * cstr + c0, c1 - c0 + 1)
+                    print("cache %3d %s" % (y, "".join(
+                        format(bb, "08b") for bb in row).replace("0", "#").replace("1", ".")))
             self.grab(tag, mode)
 
         for attempt in range(3):
@@ -234,6 +263,7 @@ class Perf:
         tries, started = 1, False
         last, t_last = None, None
         locked, saved = False, set()
+        free = 0
         seg = os88marty.pkg_seg(self.m, rc.win)
         for _ in range(400000):
             cyc, ip = self.step()
@@ -241,6 +271,8 @@ class Perf:
             mode = rc.rd("rc_mode")
             fr = (mode, rc.rd("rc_wk_frm"), rc.rd("rc_bat_frm"))
             phase = {MODE_WALK: "walk", MODE_BATTLE: "battle"}.get(mode)
+            if phase is None and started:
+                phase = "end"           # the move's last redraw
             self.sample(ip, seg, phase)
             if fr != last:
                 if last is not None and last[0] in (MODE_WALK, MODE_BATTLE):
@@ -269,6 +301,13 @@ class Perf:
                 tries += 1
                 continue
             if mode == MODE_IDLE and rc.rd("rc_turn") != turn:
+                if self.m.read(self.lockf, 1)[0]:
+                    free = 0
+                    continue
+                free += 1
+                if free < 4:
+                    continue
+                self.frames["end"].append((cyc - t_last) / XT_HZ)
                 if self.frames_dir:
                     while not self.lock_free():
                         pass
@@ -296,11 +335,16 @@ def main():
                     help="instead of a game: time and profile N whole-window "
                          "repaints (the I key, twice per pair)")
     ap.add_argument("--frames", help="save every completed frame here")
+    ap.add_argument("--dump-cache", help="y0,y1,col0,col1: print those cache rows at every walk frame")
+    ap.add_argument("--watch", default="",
+                    help="comma-separated words to print at every saved frame")
+    ap.add_argument("--strict", action="store_true",
+                    help="--compare whole frames (two frame-exact builds)")
     ap.add_argument("--compare", nargs=2, metavar=("A", "B"),
                     help="diff two --frames directories and exit")
     a = ap.parse_args()
     if a.compare:
-        raise SystemExit(compare(*a.compare))
+        raise SystemExit(compare(*a.compare, strict=a.strict))
     if a.map:
         rcqa.MAP = a.map
     machine, boot, disk = rcqa.MACHINES[a.adapter]
@@ -323,6 +367,10 @@ def main():
         if a.frames:
             os.makedirs(a.frames, exist_ok=True)
         p = Perf(rc, labels, not a.locals, a.frames)
+        p.watch = [w for w in a.watch.split(",") if w]
+        p.vga = a.adapter in ("vga", "ega")   # planar, 80 bytes a row
+        if a.dump_cache:
+            p.dump = [int(v) for v in a.dump_cache.split(",")]
         if a.repaints:
             p.repaints(a.repaints)
         else:
@@ -342,7 +390,9 @@ def main():
     print("rcperf[%s]: battle %s" % (tag, stats(p.frames["battle"])))
     if "repaint" in p.frames:
         print("rcperf[%s]: repaint %s" % (tag, stats(p.frames["repaint"])))
-    for phase in ("walk", "battle", "repaint"):
+    if p.frames.get("end"):
+        print("rcperf[%s]: end    %s" % (tag, stats(p.frames["end"])))
+    for phase in ("walk", "battle", "end", "repaint"):
         if phase not in p.phase_hits:
             continue
         h = p.phase_hits[phase]
@@ -354,13 +404,15 @@ def main():
             print("  %5.1f%%  %s" % (100.0 * k / n, name))
 
 
-def compare(da, db):
+def compare(da, db, strict=False):
     """0 when B keeps A's quality. Per frame, the rows A's renderer repaints
     (its manifest's region) must be pixel-identical in B, and every other
     pixel must be unchanged from B's own previous frame of the same move: a
     renderer that leaves a stale pixel anywhere fails one or the other. The
     first walk frame's other rows are left out - they still show the
-    selection, drawn at whatever idle phase the two runs' timing gave it."""
+    selection, drawn at whatever idle phase the two runs' timing gave it.
+    `strict` (two -DRC_FREEZE_IDLE builds, rcbuild.sh) wants every frame
+    whole: nothing idles, and no robot depends on where a band falls."""
     from PIL import Image, ImageChops
 
     def load(d):
@@ -390,6 +442,8 @@ def compare(da, db):
         ia, ib = img(da, tag), img(db, tag)
         w, h = ia.size
         lo, hi = fa[tag]
+        if strict:                      # frame-exact builds: the whole board
+            lo, hi = 0, h - 1
         got = diff(ia, ib, (0, lo, w, hi + 1))
         if got:
             print("compare: %-22s DIFFERS in rows %d..%d at %s" % (tag, lo, hi, got))

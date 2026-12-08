@@ -19457,13 +19457,19 @@ APPSARGS := $(addprefix APPS:,$(APPS_TOOLS)) \
 # and put this disk 20 clusters over. The 720KB system disk carried it until
 # 2026-11-14, when 1.8 took it past that disk's room too (SYS720OMIT): no
 # primary 720KB disk carries it now, and The Wire fetches it.
+# ...AND ROBOTCHESS IS NOT ON IT (SPEC.md 142.4, 24.6.1's rule, dated
+# 2026-12-08): its XT speed pass (142.1.2) grew it by 2.7 KB, from 53 clusters
+# to 55, and put this disk at 714 of 713. more720.img had 1 cluster free.
+# games360.img, `make robochesdisk`'s 720KB floppy and the live media carry it,
+# as they do for the 1.44MB and 1.2MB geometries.
 APPS720 := $(filter-out $(BUILD)/pixel.o88 $(BUILD)/xtmp3.o88 $(BUILD)/waverack.o88 \
-             $(BUILD)/browser.o88 \
+             $(BUILD)/browser.o88 $(BUILD)/roboches.o88 \
              $(RDG_SHIP) $(RDG_DEMO) $(WA_SHIP),$(APPS))
 APPSARGS720 := $(filter-out $(MIDISONGARGS) $(LOGOVIDARG) \
                  APPS:$(BUILD)/pixel.o88 APPS:$(BUILD)/xtmp3.o88 \
                  APPS:$(BUILD)/waverack.o88 APPS:$(BUILD)/browser.o88 \
                  GAMES:$(RDG_SHIP) GAMES:$(WA_SHIP) MEDIA:$(RDG_DEMO) \
+                 GAMES:$(BUILD)/roboches.o88 \
                  $(addprefix GAMES:,$(DM_SHIP)),$(APPSARGS))
 # ...AND THE VIDEO SAMPLE GOES, which is 101 of this geometry's 713 clusters -
 # the single largest thing on the disk, bigger than SHEET and its chart module

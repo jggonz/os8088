@@ -16,6 +16,8 @@ MODE_PROMO  equ 3                   ; waiting for human promotion choice (Q/R/B/
 RC_WALK_FRAMES equ 8                ; frames per board walk animation
 RC_FAST_WALK equ 1                  ; [rc_fast]: a walk frame over the cache
 RC_FAST_BAT  equ 2                  ; [rc_fast]: a battle frame over the cache
+RC_FAST_RECT equ 3                  ; [rc_fast]: compose a rect into the cache only
+RC_FAST_COPY equ 4                  ; [rc_fast]: show the cache, copy and commit
 
 ; -----------------------------------------------------------------------------
 ; rc_layout - derive board canvas, 3D perspective grid, battle stage & HUD
@@ -545,9 +547,17 @@ rc_render_band:
     mov [rcv_cb0], ax
     mov ax, [rc_dcbn]
     mov [rcv_cbn], ax
+    mov al, [rc_fast]
+    cmp al, RC_FAST_RECT
+    jne .fast_show
+    call rc_layer_get               ; the bare board, then the scene's own
+    jmp .scene                      ; layers over it, as composing does
+.fast_show:
+    cmp al, RC_FAST_BAT
+    je .fast_bat
     call rc_cache_get
-    cmp byte [rc_fast], RC_FAST_WALK
-    jne .fast_bat
+    cmp al, RC_FAST_WALK
+    jne .commit                     ; RC_FAST_COPY: the cache as it is
     call rc_draw_walker
     mov ax, [rc_dx0]
     mov bx, [rc_dy0]
@@ -556,19 +566,30 @@ rc_render_band:
     call rc_draw_front
     jmp .commit
 .fast_bat:
-    ; The stage's background is cached with the scene on the first cached
-    ; frame of a battle; every later one draws only the fighters over it
+    ; The stage's background is kept on the first cached frame of a battle
+    ; (rc_stage_put); every later one copies it back and draws the fighters
     cmp byte [rc_stage_ok], 0
     jne .fb_fg
+    call rc_cache_get
     mov byte [rc_bt_bgonly], 1
     call rc_draw_battle
     mov byte [rc_bt_bgonly], 0
-    call rc_cache_put               ; the stage's columns only ([rcv_cb0])
+    call rc_stage_put
     mov byte [rc_stage_ok], 1
     call rc_draw_battle
-    mov byte [rc_stage_ok], 0       ; the frame's other bands draw theirs
+    mov byte [rc_stage_ok], 0       ; the frame's other bands keep theirs
     jmp .commit
 .fb_fg:
+    mov ax, [rc_dcb0]               ; columns wider than the stage's come
+    cmp ax, [rc_scb0]               ; from the scene
+    jne .fb_sc
+    mov ax, [rc_dcbn]
+    cmp ax, [rc_scbn]
+    je .fb_st
+.fb_sc:
+    call rc_cache_get
+.fb_st:
+    call rc_stage_get
     call rc_draw_battle
     jmp .commit
 
@@ -722,8 +743,24 @@ rc_render_band:
     inc cx
     call rcv_line
 
+    call rc_layer_put               ; the bare board, for rect composes
+
     ; 5. Draw square highlights (last move, selection, legal targets, kbd cursor)
+.scene:
     call rc_draw_highlights
+    cmp byte [rc_fast], RC_FAST_RECT
+    jne .all_pieces
+    ; A rect compose (SPEC.md 142.1.2): every robot whose box meets the rect,
+    ; back to front, into the cache; a later RC_FAST_COPY/WALK/BAT shows it
+    mov ax, [rc_dx0]
+    mov bx, [rc_dy0]
+    mov cx, [rc_dx1]
+    mov dx, [rc_dy1]
+    xor si, si
+    call rc_draw_boxed
+    call rc_cache_put
+    jmp .out
+.all_pieces:
 
     ; 6. Draw all pieces back-to-front (row 0 .. row 7) for true 3D occlusion!
     ;    A walking robot is left out here: this is the scene the cache keeps
@@ -773,7 +810,7 @@ rc_render_band:
     ; 9. Commit band (wordwise invert if [rc_invert]!=0, then single BLIT1!)
 .commit:
     call rcv_commit
-
+.out:
     pop bp
     pop di
     pop si
@@ -834,14 +871,25 @@ rc_draw_sq_piece:
     mov [rcr_by], dx
     pop ax
 
-    ; Quick Y band reject for this robot: covers [by - rcr_sy - 4 .. by + 2]
+    ; Band reject by the robot's whole box (rc_robot_box: by - sy*72/64 - 4
+    ; .. by + 6) - a crown or a foot past a band's edge is drawn in both
+    ; bands, so where the bands fall never changes a robot
     mov dx, [rcr_by]
-    add dx, 2
+    add dx, 6
     cmp dx, [rcv_y0]
     jl .out
+    push ax
+    push cx
+    mov ax, [rcr_sy]
+    mov cx, 72
+    mul cx
+    mov cl, 6
+    shr ax, cl
+    add ax, 4
     mov dx, [rcr_by]
-    sub dx, [rcr_sy]
-    sub dx, 4
+    sub dx, ax
+    pop cx
+    pop ax
     cmp dx, [rcv_y1]
     jg .out
 
@@ -852,10 +900,12 @@ rc_draw_sq_piece:
     mov word [rcr_dir], -1
 .dir_ok:
     mov byte [rcr_pose], POSE_IDLE
-    mov dl, [rc_idle_ph]
-    ; Selected piece animates livelier!
+    ; Only the selected robot idles (livelier); every other one is drawn
+    ; the same each time, so a rect compose never tears one at its edge
+    xor dl, dl
     cmp si, [rc_sel_sq_w]
     jne .anim_ok
+    mov dl, [rc_idle_ph]
     shl dl, 1
 .anim_ok:
     mov [rcr_anim], dl
@@ -871,6 +921,21 @@ rc_draw_sq_piece:
 ; preserves: AX, BX, CX, DX, SI, DI, BP, ES
 ; -----------------------------------------------------------------------------
 rc_draw_front:
+    push si
+    push ax
+    mov al, [rc_wk_row]
+    inc al
+    mov ah, 8
+    mul ah
+    mov si, ax                      ; first square of the next row
+    pop ax
+    call rc_draw_boxed
+    pop si
+    ret
+
+; rc_draw_boxed - every robot from square SI on (back to front) whose box
+; meets canvas rect AX=x0, BX=y0, CX=x1, DX=y1. Preserves every register.
+rc_draw_boxed:
     push ax
     push bx
     push cx
@@ -882,11 +947,6 @@ rc_draw_front:
     mov [rc_fr_y0], bx
     mov [rc_fr_x1], cx
     mov [rc_fr_y1], dx
-    mov al, [rc_wk_row]
-    inc al
-    mov ah, 8
-    mul ah
-    mov si, ax                      ; first square of the next row
 .lp:
     cmp si, 64
     jae .out
@@ -983,23 +1043,68 @@ rc_walker_bbox:
 ; -----------------------------------------------------------------------------
 rc_cache_put:
     cmp word [rc_cseg], 0
-    je .ret
+    je rc_xfer_ret
     push ax
     push bx
     push cx
     push dx
     push si
     push di
+    push bp
     push es
-    call rc_cache_row               ; DI = the band's first row in the cache
-    add di, [rcv_cb0]
     mov es, [rc_cseg]
+.go:
+    call rc_cache_row               ; DI = the band's first row, AX = stride
     mov si, rc_band
-    add si, [rcv_cb0]
-    mov dx, [rcv_h]
     mov bx, [rcv_cbn]
-    mov ax, [rc_cstr]
-    sub ax, bx                      ; cache bytes to the next row's columns
+    add si, [rcv_cb0]
+    add di, [rcv_cb0]
+    jmp short rc_put_core
+
+; rc_layer_put / rc_layer_get - the same over the bare-board layer: paper,
+; plinth, squares, grid and border, which only a new layout changes
+rc_layer_put:
+    cmp word [rc_cseg], 0
+    je rc_xfer_ret
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    mov ax, [rc_cseg]
+    add ax, [rc_lpara]
+    mov es, ax
+    jmp short rc_cache_put.go
+
+; rc_stage_put / rc_stage_get - the Battle Stage's own byte columns
+; ([rc_scb0], [rc_scbn] wide) of a band inside its rows, to and from the
+; stage buffer: its background kept apart, so the scene cache under the
+; stage survives the battle
+rc_stage_put:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    mov ax, [rc_cseg]
+    add ax, [rc_spara]
+    mov es, ax
+    call rc_stage_row               ; DI = row offset, AX = stride
+    mov si, rc_band
+    add si, [rc_scb0]
+    mov bx, ax
+    ; fall through
+; rc_put_core - [rcv_h] rows of BX bytes from band SI to ES:DI, stride AX;
+; pops what its callers pushed
+rc_put_core:
+    mov dx, [rcv_h]
+    sub ax, bx                      ; to the next row's columns
     cld
 .lp:
     mov cx, bx
@@ -1012,14 +1117,16 @@ rc_cache_put:
     add di, ax
     dec dx
     jnz .lp
+rc_xfer_pop:
     pop es
+    pop bp
     pop di
     pop si
     pop dx
     pop cx
     pop bx
     pop ax
-.ret:
+rc_xfer_ret:
     ret
 
 rc_cache_get:
@@ -1029,47 +1136,88 @@ rc_cache_get:
     push dx
     push si
     push di
-    push ds
+    push bp
     push es
-    call rc_cache_row               ; DI = the band's first row in the cache
-    add di, [rcv_cb0]
-    mov si, di                      ; SI = cache source
+    mov bp, [rc_cseg]
+.go:
+    call rc_cache_row               ; DI = the band's first row, AX = stride
+    mov si, di
     mov di, rc_band
+    mov bx, [rcv_cbn]
+    add si, [rcv_cb0]
     add di, [rcv_cb0]
-    mov ax, [rcv_cbn]
-    mov bx, [rc_cstr]
+    jmp short rc_get_core
+
+rc_layer_get:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    mov bp, [rc_cseg]
+    add bp, [rc_lpara]
+    jmp short rc_cache_get.go
+
+rc_stage_get:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    mov bp, [rc_cseg]
+    add bp, [rc_spara]
+    call rc_stage_row
+    mov si, di
+    mov di, rc_band
+    add di, [rc_scb0]
+    mov bx, ax
+    ; fall through
+; rc_get_core - [rcv_h] rows of BX bytes from BP:SI, stride AX, into band DI
+rc_get_core:
     mov dx, [rcv_h]
+    sub ax, bx
     push ds
     pop es                          ; ES = ours (the band)
-    mov ds, [rc_cseg]               ; DS = the cache: nothing below names ours
+    push ds
+    mov ds, bp                      ; DS = the buffer: nothing below names ours
     cld
 .lp:
-    mov cx, ax
+    mov cx, bx
     shr cx, 1
     rep movsw
     adc cx, cx
     rep movsb
-    sub si, ax
-    add si, bx
-    sub di, ax
+    add si, ax
+    sub di, bx
     add di, RCV_STRIDE
     dec dx
     jnz .lp
-    pop es
     pop ds
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp short rc_xfer_pop
 
-; rc_cache_row - DI = cache offset of canvas row [rcv_y0] (clobbers AX, DX)
+; rc_cache_row - DI = cache offset of canvas row [rcv_y0], AX = [rc_cstr]
+; (clobbers DX)
 rc_cache_row:
     mov ax, [rcv_y0]
     mul word [rc_cstr]
     mov di, ax
+    mov ax, [rc_cstr]
+    ret
+
+; rc_stage_row - DI = stage-buffer offset of canvas row [rcv_y0], AX =
+; [rc_scbn] (clobbers DX)
+rc_stage_row:
+    mov ax, [rcv_y0]
+    sub ax, [rc_bat_y0]
+    mul word [rc_scbn]
+    mov di, ax
+    mov ax, [rc_scbn]
     ret
 
 ; -----------------------------------------------------------------------------

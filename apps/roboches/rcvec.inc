@@ -17,8 +17,8 @@
 
 RCV_MAX_W   equ 640                 ; max band width in pixels (multiple of 8)
 RCV_STRIDE  equ 80                  ; bytes per band row (640 / 8)
-RCV_BAND_H  equ 64                  ; rows per horizontal band
-RCV_BAND_SZ equ RCV_STRIDE * RCV_BAND_H ; 5,120 bytes
+RCV_BAND_H  equ 216                 ; rows per band: a VGA Battle Stage (211) in one
+RCV_BAND_SZ equ RCV_STRIDE * RCV_BAND_H ; 17,280 bytes
 
 INK_BLACK   equ 0                   ; 0 bits (black vector ink / solid black)
 INK_WHITE   equ 1                   ; 1 bits (white silhouette / white ribs)
@@ -675,16 +675,16 @@ rcv_line:
     loop .ys_lp
     jmp short .done
 .ys_in:
-    cmp ax, [rcv_w]
-    jge .done
+    mov si, [rcv_w]
+    sub si, ax                      ; columns left on the canvas (before
+    jle .done                       ; rcv_addr puts the mask in AH)
+    push si
     call rcv_addr                   ; DI = byte, AH = bit mask; SI = rows left
     cmp cx, si                      ; one pixel per row: rows left bound it
     jbe .ys_cnt
     mov cx, si
 .ys_cnt:
-    mov si, [rcv_w]
-    sub si, ax
-    mov dx, si                      ; DX = columns left on the canvas
+    pop dx                          ; DX = columns left on the canvas
     mov al, ah
     mov ah, bl                      ; AH = pattern
     mov bl, al                      ; BL = mask
