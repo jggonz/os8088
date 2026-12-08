@@ -65,9 +65,14 @@ the resource-over-depth curves for charts; `--json` every run's whole summary.
 
 **Speed** (measured 2026-12-08 on the 4-core container, load 6-8 from other
 work): a fight on the tick costs 0.05-0.5 s (15-40k ticks/s); an exact-fight
-run 1.4-7 s, so about **30 runs a minute on 4 workers**. With the fight
-table warm a run is well under a second; a cold table pays 16 fights per new
-key, so the first batch of a new tree is the slow one. The table is cached
+run is about 2 s, so **640 runs took 333 s on 4 workers (about 115 a
+minute)**. With the fight table warm a run is well under a second, but a
+cold table pays 16 fights per new KEY and a batch over every class meets
+well over a thousand keys (the fit changes as a run buys and loads cargo,
+and every enemy hull, profile and tier is its own key) - so **for a one-off
+batch on a new tree `--exact-fights` is the faster AND the exact choice**;
+the table pays off on reuse (a `--sweep` over knobs that do not touch the
+fight, the same batch run again). The table is cached
 in `build/rrplay/fights.json`, keyed by a fingerprint of `rrsim.py`,
 `rrship.py` and `rrnav.py` - change the game and it refits itself; workers
 share new rows through `fights.json.jsonl` while a batch runs.
@@ -161,7 +166,43 @@ action kind there, a MISSION a new `Dock` menu entry and a field in the run.
 
 ## The first baseline (2026-12-08)
 
-See the bottom of this file's history: the numbers are in the commit that
-added it and in the report it was written for; run the batch again on the
-tree you have - the numbers move with every balance change, which is the
-point.
+**A STARTING LINE, not a verdict**: no missions, encounters, sites or
+trading depth exist yet, and the pilot is a script. The numbers move with
+every balance change, which is the point - run the batch again on the tree
+you have.
+
+`batch -n 40 --cls ALL --policy 'beeline careful' -j 4 --exact-fights`
+(seeds 1-40, 640 runs, 333 s), pilot `bot`:
+
+| ship | beeline win | careful win | careful: killed / stranded / broke |
+|---|---|---|---|
+| LANTERN | 87.5% | 87.5% | 12.5 / 0 / 0 |
+| PILGRIM | 85.0% | 80.0% | 20.0 / 0 / 0 |
+| MAGPIE | 50.0% | 82.5% | 17.5 / 0 / 0 |
+| CORSAIR | 70.0% | 77.5% | 15.0 / 7.5 / 0 |
+| KITE | 57.5% | 62.5% | 2.5 / 22.5 / 12.5 |
+| WREN | 22.5% | 42.5% | 32.5 / 20.0 / 5.0 |
+| ATLAS | 25.0% | 22.5% | 77.5 / 0 / 0 |
+| MASTIFF | 17.5% | 10.0% | 70.0 / 5.0 / 15.0 |
+
+Top losses over all 640: killed by THE FEDS picket 11.9%, THE KLANG talon
+8.1%, stranded (no jump fuel, none for sale) 7.0%, THE ORG bigbox 3.1%,
+broke 3.0%. About 7.9 interceptions a run. Deaths pile up in columns 4-6.
+Mean rearm spend 186 CR and repair 76 against 839 earned from sales; almost
+nothing gets bought (17 of 640 runs) - every upgrade the careful policy
+wanted was out of reach past its fuel reserve.
+
+**The WREN fuel picture** (seeds 1-100, careful):
+
+| who | win | stranded |
+|---|---|---|
+| perfect play (`reach`: any route, any stops, unlimited credits) | - | 8% of galaxies unwinnable (92 of 100) |
+| careful, `--omniscient` (true stock everywhere) | 46% | 6% |
+| careful, the map's knowledge (scan + forecast) | 41% | 23% |
+| careful, `--pilot average` | 7% | 20% |
+
+So the owner's "about 1 in 12 unwinnable on fuel" holds for perfect play
+(8%), and a player who reads only the map strands about three times as
+often - the gap is INFORMATION (which neighbour sells fuel), not skill.
+With human-ish hands the WREN is a 1-in-14 ship: KLANG talons and FEDS
+pickets kill an average pilot before fuel matters.

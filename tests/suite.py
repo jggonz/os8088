@@ -4044,7 +4044,7 @@ SOAK = [
         "read as another, a dropped condition lets a broke player pay"),
     # (2026-12-08: measured ~20 s wall on a loaded 4-core box: the selfcheck
     # three times and an 8-run batch twice, a table of two-sample fights)
-    Row("t_regulus_play", "soak", py("tests/unit/t_regulus_play.py"), 25.0,
+    Row("t_regulus_play", "soak", py("tests/unit/t_regulus_play.py"), 30.0,
         "docs/REGULUS-PLAYBOT.md: tools/rrplay.py, the host PLAYBOT - its "
         "selfcheck (a fight on rrsim's tick deterministic, the fitted table's "
         "odds what it holds, every parley way rrtalk.play's own with one "

@@ -1367,7 +1367,7 @@ def run_job(job):
 
 
 def batch(seeds, classes, policies, pilot='bot', omni=False, knobs=None, jobs=1, exact=False,
-          samples=16, cache=None, trace=False, jlevel=0):
+          samples=16, cache=None, trace=False, jlevel=0, progress=False):
     knobs = dict(knobs or {})
     work = [(s, c, p, pilot, omni, knobs, trace, jlevel) for p in policies for c in classes for s in seeds]
     t0 = time.time()
@@ -1380,7 +1380,10 @@ def batch(seeds, classes, policies, pilot='bot', omni=False, knobs=None, jobs=1,
     else:
         import multiprocessing as mp
         with mp.get_context('fork').Pool(jobs, _worker_init, (knobs, exact, samples, cache)) as pool:
-            out = pool.map(run_job, work, chunksize=1)
+            for k, x in enumerate(pool.imap(run_job, work, chunksize=1), 1):
+                out.append(x)
+                if progress and (k % max(1, len(work) // 10) == 0 or k == len(work)):
+                    sys.stderr.write('  rrplay: %d/%d runs, %.0f s\n' % (k, len(work), time.time() - t0))
         fm = FightModel(exact, samples, cache)
         fm._sync()
     for _, new in out:
@@ -1440,7 +1443,7 @@ def report(results, title='', wall=None):
         W('  %-10s ' % e + ' '.join('%5d' % x for x in cs))
     W('')
     W('RESOURCES ON ARRIVAL BY COLUMN (means over every arrival; hull as % of max)')
-    W('  col  arrivals    credits   jump  sub  hull%%  ammo  flares')
+    W('  col  arrivals    credits   jump  sub  hull%  ammo  flares')
     for col in range(8):
         a = [c for r in results for c in r['cols'] if c['col'] == col]
         if not a:
@@ -1788,7 +1791,7 @@ def main(argv=None):
                     100 - e('regulus') - e('killed') - e('stranded'), sum(r['lanes'] for r in rs) / m))
         return 0
     res, wall = batch(seeds, classes, pols, a.pilot, a.omniscient, knobs, a.j, a.exact_fights,
-                      a.samples, a.cache, a.trace, a.jlevel)
+                      a.samples, a.cache, a.trace, a.jlevel, progress=True)
     if a.trace:
         for r in res:
             print(trace_text(r))
