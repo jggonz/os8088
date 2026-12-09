@@ -1,0 +1,747 @@
+; =============================================================================
+; os8088 - apps/regulus/rrmsnc.inc - THE MISSIONS' SHARED CODE (REGULUS-SPEC
+; 24): the LOG (RRRN_MSN, 24.3), the one TIER RULE (ms_scale, 24.8), STANDING
+; (ms_stand, ms_rep, 24.10), the endings (ms_end, 24.7) and - MS_PLACE - the
+; pool's records, PLACEMENT (24.4) and acceptance. SHARED SOURCE, %included by
+; every module that reads or writes the log (TLK's ops, NAV's steps, STN's
+; eject and board, SCR's page): never a call across modules (3, rule 2).
+; tools/rrmsn.py is NORMATIVE; t_regulus_msn and regulus-msn-exact hold this
+; code to it.
+; DS = the including module (its scratch below), ES = STATE throughout. NAV
+; (DS = STATE) calls through MSCALL, which swaps them.
+; MS_PLACE: placement (in_hops, in_hash: rrhops.inc). MS_OWNDIST: in_dist is
+; ours (a module without rrintel.inc).
+; =============================================================================
+
+%include "rrmsngen.inc"         ; (rrmsn.py --emit: the constants, the rivals)
+%ifdef MS_PLACE
+%define MS_ADV                  ; (placement needs the log's advance)
+%endif
+
+; the HEADER and the STEP (24.2: 23.3's 16-byte frame)
+MD_STEPS    equ 1
+MD_FACS     equ 4
+MD_TIERS    equ 5
+MD_WEIGHT   equ 6
+MD_LIMIT    equ 7
+MD_SCOPE    equ 8
+MD_RIVAL    equ 9
+MS_KIND     equ 1
+MS_PLACES   equ 2
+MS_WHERE    equ 4
+MS_FLAGS    equ 5
+MS_MODEL    equ 6
+MS_SFAC     equ 9
+MS_V0       equ 12
+MS_V1       equ 14
+; the endings (ms_end's AH)
+MSX_DONE    equ 0
+MSX_FAIL    equ 1
+MSX_LAPSE   equ 2
+MSX_CANCEL  equ 3
+MSX_ABANDON equ 4
+; THE RUN'S RAM's head (23.14.3; rrenc.inc's EH_*)
+MSE_HEAD    equ RRCK_LHEAD
+MSE_STATE   equ RRCK_LHEAD + RRE_HSTATE
+MSE_NPOOL   equ RRCK_LHEAD + 8
+MSE_PTAB    equ RRCK_LHEAD + 10
+MSE_END     equ RRCK_LHEAD + 14
+MS_NEREC    equ RRST_NAV + 132 + 1  ; (NE_REC: rrnavq.inc, asserted there)
+
+%macro MSCALL 1                 ; NAV: DS = STATE, ES = ours -> the shared
+    push ds                     ; code's DS = ours, ES = STATE, and back
+    pop es                      ; (flags kept: CF is an answer)
+    mov ds, [es:NP_OWN]
+    call %1
+    push es
+    push ds
+    pop es
+    pop ds
+%endmacro
+
+; ms_ent - AL = a log slot -> BX its entry (ES:BX, STATE). Keeps all else
+ms_ent:
+    push ax
+    mov ah, ML_SIZE
+    mul ah
+    add ax, RRST_RUN + RRRN_MLOG
+    xchg ax, bx
+    pop ax
+    ret
+
+; ms_node - AL = a node -> SI its galaxy record (ES:SI, RRRN_NODES). Keeps
+; all else
+ms_node:
+    push ax
+    xor ah, ah
+    and al, 1Fh
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    add ax, RRST_RUN + RRRN_NODES
+    xchg ax, si
+    pop ax
+    ret
+
+; ms_tier - AL = a node -> CL its tier. Keeps all else
+ms_tier:
+    push si
+    call ms_node
+    mov cl, [es:si + 2]
+    and cl, 15
+    pop si
+    ret
+
+; ms_nfac - AL = a node -> AL its holder (a faction 1..6, 0 none). Keeps all
+; else
+ms_nfac:
+    push si
+    call ms_node
+    mov al, [es:si + 3]
+    and al, 7
+    pop si
+    ret
+
+; ms_end - AL = a slot, AH = an ending (MSX_*): THE ENDING (24.7) - the slot
+; freed, every I_MSN<slot> crate taken out of the hold (the SWEEP: RRSL_PSTAT,
+; FLT re-derives the load), DONE counted, FAILED and LAPSED said on NAV's
+; line (the link's RRSL_LOSS, as a breach's loss is). Keeps all
+ms_end:
+    push ax
+    push bx
+    push si
+    push di
+    call ms_ent
+    mov word [es:bx], 0
+    mov word [es:bx + 2], 0
+    mov word [es:bx + 4], 0
+    mov word [es:bx + 6], 0
+    mov word [es:bx + 8], 0
+    add al, MS_IMSN0            ; THE SWEEP
+    xor bx, bx
+    xor di, di
+.s:
+    cmp [es:RRST_RUN + RRRN_HOLD + bx], al
+    jne .sn
+    mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
+    inc di
+.sn:
+    add bx, 2
+    cmp bx, 64
+    jb .s
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    or di, di
+    jz .ld
+    mov byte [es:RRSL + RRSL_PSTAT], 2
+.ld:
+    mov si, ms_s_fail
+    cmp ah, MSX_FAIL
+    je .say
+    mov si, ms_s_lapse
+    cmp ah, MSX_LAPSE
+    jne .ns
+.say:
+    mov di, RRSL + RRSL_LOSS
+    cld
+.c:
+    lodsb
+    stosb
+    or al, al
+    jnz .c
+.ns:
+    pop es
+    cmp ah, MSX_DONE
+    jne .x
+    inc byte [es:RRST_RUN + RRRN_MDONE]
+    jnz .x
+    dec byte [es:RRST_RUN + RRRN_MDONE]
+.x:
+    pop di
+    pop si
+    pop bx
+    pop ax
+    ret
+
+%ifdef MS_ADV
+%include "rrhops.inc"
+
+; ms_ram - THE RUN'S RAM (RRSV_RUNRAM; the pool READY, 23.14.3) -> CF=0
+; [ms_rs] its segment; CF=1 none. Keeps all
+ms_ram:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    RR_SVC RRSV_RUNRAM
+    jc .x
+    cmp word [es:MSE_HEAD], 'EN'
+    jne .no
+    cmp byte [es:MSE_STATE], RRES_READY
+    jne .no
+    mov [ms_rs], es
+    clc
+    jmp short .x
+.no:
+    stc
+.x:
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; ms_load - AL = a pool index, DI = 16 bytes of ours -> the record copied
+; there, AX its set's offset in THE RUN'S RAM; CF=1 past the pool. Keeps all
+; else
+ms_load:
+    push bx
+    push cx
+    push si
+    push di
+    push es
+    mov es, [ms_rs]
+    xor ah, ah
+    cmp ax, [es:MSE_NPOOL]
+    jae .no
+    mov bl, 6
+    mul bl
+    add ax, [es:MSE_PTAB]
+    xchg ax, bx
+    mov si, [es:bx]
+    mov ax, [es:bx + 2]
+    push ds
+    push es
+    pop ds
+    pop es
+    mov cx, 8
+    cld
+    rep movsw
+    push ds
+    push es
+    pop ds
+    pop es
+    clc
+    jmp short .x
+.no:
+    stc
+.x:
+    pop es
+    pop di
+    pop si
+    pop cx
+    pop bx
+    ret
+
+%ifdef MS_PLACE
+; ms_free - -> CF=0 AL = the lowest FREE slot of the player's six (24.5: the
+; seventh is the endgame's); CF=1 the log is full. Clobbers BX
+ms_free:
+    xor al, al
+.l:
+    call ms_ent
+    cmp byte [es:bx + ML_SET], 0
+    je .y                       ; (CF=0)
+    inc ax
+    cmp al, ML_PLAYER
+    jb .l
+    stc
+.y:
+    ret
+
+; ms_scale - THE ONE TIER RULE (24.8, rrmsn.scale; the encounters' tier
+; scaling calls it too): AX = v, CL = a tier -> AX = v x (4 + tier) / 4, at
+; most 65,535. Clobbers DX
+ms_scale:
+    push bx
+    mov bl, cl
+    xor bh, bh
+    add bx, 4
+    mul bx
+    shr dx, 1
+    rcr ax, 1
+    shr dx, 1
+    rcr ax, 1
+    or dx, dx
+    jz .x
+    mov ax, 0FFFFh
+.x:
+    pop bx
+    ret
+
+; ms_stand - STANDING's one reader (24.10, rrmsn.stand): AL = a faction 1..6
+; -> AL its standing, signed (-16..15). Keeps all else
+ms_stand:
+    push bx
+    mov bl, al
+    xor bh, bh
+    mov al, [es:RRST_RUN + RRRN_STAND - 1 + bx]
+    pop bx
+    ret
+
+; ms_rep - `rep F D` (24.10, rrmsn.rep): AL = a faction 1..6, AH = a signed
+; delta -> its standing moved, clamped to MS_REPMIN..MS_REPMAX. Clobbers AX
+ms_rep:
+    push bx
+    push dx
+    mov bl, al
+    xor bh, bh
+    dec bx
+    cmp bl, 6
+    jae .x
+    mov al, ah
+    cbw
+    xchg ax, dx
+    mov al, [es:RRST_RUN + RRRN_STAND + bx]
+    cbw
+    add ax, dx
+    cmp ax, MS_REPMIN
+    jge .a
+    mov ax, MS_REPMIN
+.a:
+    cmp ax, MS_REPMAX
+    jle .b
+    mov ax, MS_REPMAX
+.b:
+    mov [es:RRST_RUN + RRRN_STAND + bx], al
+.x:
+    pop dx
+    pop bx
+    ret
+
+; ms_inlog - AL = a header's pool index -> CF=1 a slot holds it. Keeps all
+ms_inlog:
+    push ax
+    push bx
+    mov ah, al
+    xor al, al
+.l:
+    call ms_ent
+    cmp byte [es:bx + ML_SET], 0
+    je .n
+    cmp [es:bx + ML_HDR], ah
+    je .y
+.n:
+    inc ax
+    cmp al, ML_N
+    jb .l
+    clc
+    jmp short .x
+.y:
+    stc
+.x:
+    pop bx
+    pop ax
+    ret
+
+; ms_cand - BX = a node -> CF=1 a candidate of [ms_rel] (NEAR: 1..[ms_arg]
+; lanes from the origin; FACTION and RIVAL: held by [ms_arg], not the
+; origin), AH = 1 BACKWARD (deeper than the origin: 24.4.1). Keeps all but AX
+ms_cand:
+    mov al, [in_dist + bx]
+    cmp al, 0FFh
+    je .no
+    cmp byte [ms_rel], MW_NEAR
+    jne .f
+    or al, al
+    jz .no
+    cmp al, [ms_arg]
+    ja .no
+    jmp short .y
+.f:
+    cmp bl, [ms_org]
+    je .no
+    push si
+    mov al, bl
+    call ms_nfac
+    pop si
+    cmp al, [ms_arg]
+    jne .no
+.y:
+    push bx
+    mov al, [ms_dep + bx]
+    mov bl, [ms_org]
+    cmp al, [ms_dep + bx]
+    pop bx
+    mov ah, 0
+    jbe .w
+    inc ah
+.w:
+    stc
+    ret
+.no:
+    clc
+    ret
+
+; ms_place - THE NODE (24.4.1, rrmsn.place): [ms_stp] a step, [ms_hdr] its
+; header, [ms_org] the origin, [ms_giv] the giver's node, [ms_gfac] its
+; holder, DX the draw (DH d, DL d2) -> CF=0 AL = the node, AH = 1 BACKWARD;
+; CF=1 no candidate. in_dist the lanes from the origin, after. Clobbers BX
+; CX DX SI
+ms_place:
+    mov [ms_h], dx
+    mov al, [es:RRST_RUN + RRRN_GAL + 2]
+    call in_hops                ; THE DEPTHS: lanes to REGULUS
+    push es
+    push ds
+    pop es
+    mov si, in_dist
+    mov di, ms_dep
+    mov cx, 16
+    cld
+    rep movsw
+    pop es
+    mov al, [ms_org]
+    call in_hops
+    mov al, [ms_stp + MS_WHERE]
+    mov ah, al
+    and ah, 1Fh
+    mov cl, 5
+    shr al, cl
+    mov bl, [ms_org]
+    cmp al, MW_HERE
+    je .one
+    mov bl, [ms_giv]
+    cmp al, MW_GIVER
+    je .one
+    mov bl, [es:RRST_RUN + RRRN_GAL + 2]
+    cmp al, MW_GOAL
+    je .one
+    mov [ms_rel], al
+    cmp al, MW_RIVAL            ; THE RIVAL (24.4.2): the header's, or the
+    jne .f                      ; giver's holder's
+    mov ah, [ms_hdr + MD_RIVAL]
+    or ah, ah
+    jnz .f
+    mov bl, [ms_gfac]
+    xor bh, bh
+    mov ah, [ms_rivalt + bx]
+.f:
+    mov [ms_arg], ah
+    xor cx, cx                  ; CL forward, CH backward
+    xor bx, bx
+.c:
+    cmp bl, [es:RRST_RUN + RRRN_GAL]
+    jae .cd
+    call ms_cand
+    jnc .cn
+    inc cl
+    or ah, ah
+    jz .cn
+    dec cl
+    inc ch
+.cn:
+    inc bx
+    jmp short .c
+.cd:
+    or cx, cx
+    jz .none
+    xor al, al                  ; FORWARD, unless the draw is under BACK_P
+    or ch, ch                   ; and one is backward - or none is forward
+    jz .fw
+    cmp byte [ms_h + 1], MS_BACKP
+    jb .bk
+    or cl, cl
+    jnz .fw
+.bk:
+    inc ax
+    mov cl, ch
+.fw:
+    mov [ms_back], al
+    cmp byte [ms_rel], MW_NEAR
+    jne .nr
+    mov al, [ms_h]              ; NEAR: the (d2 x n) >> 8'th of the group
+    mul cl
+    mov cl, ah
+    xor bx, bx
+.k:
+    call ms_cand
+    jnc .kn
+    cmp ah, [ms_back]
+    jne .kn
+    or cl, cl
+    jz .got
+    dec cl
+.kn:
+    inc bx
+    jmp short .k
+.nr:
+    mov dx, 0FFFFh              ; FACTION, RIVAL: the nearest of the group,
+    xor bx, bx                  ; the lowest-numbered of a tie
+.m:
+    cmp bl, [es:RRST_RUN + RRRN_GAL]
+    jae .md
+    call ms_cand
+    jnc .mn
+    cmp ah, [ms_back]
+    jne .mn
+    mov al, [in_dist + bx]
+    cmp al, dl
+    jae .mn
+    mov dl, al
+    mov dh, bl
+.mn:
+    inc bx
+    jmp short .m
+.md:
+    mov bl, dh
+.got:
+    mov al, bl
+    mov ah, [ms_back]
+    clc
+    ret
+.one:
+    mov al, bl
+    xor ah, ah
+    clc
+    ret
+.none:
+    stc
+    ret
+
+%endif
+
+; ms_lanes - AL = the step's node (in_dist from its origin) -> AL its lanes
+; (24.7): IN-SYSTEM 0FEh; no limit 0FFh; else lanes + MD_LIMIT, 253 at most.
+; Clobbers BX
+ms_lanes:
+    mov ah, ML_INSYS
+    test byte [ms_hdr + MD_SCOPE], MSC_CROSS
+    jz .r
+    mov ah, ML_NOLIM
+    cmp byte [ms_hdr + MD_LIMIT], 0
+    je .r
+    mov bl, al
+    xor bh, bh
+    mov ah, [in_dist + bx]
+    add ah, [ms_hdr + MD_LIMIT]
+    jc .cap
+    cmp ah, 253
+    jbe .r
+.cap:
+    mov ah, 253
+.r:
+    mov al, ah
+.r0:
+    ret
+
+; ms_put - ES:BX an entry, AL = a step number, AH = its node, CL = the
+; ordinal; [ms_stp] the step: the step PLACED (24.4.4) - a DOCK resolved at
+; once (`giver dock` the giver's station; else 0FFh: a station of its node
+; whose holder is the step's faction, or any), ANY and SITE (M2: a site step
+; waits at ANY place of its classes, 24.4.5) marked; its lanes. Clobbers AX
+; CX DX
+ms_put:
+    mov [es:bx + ML_TNODE], ah
+    mov [es:bx + ML_TPOI], cl
+    mov ch, al
+    mov dl, [ms_stp + MS_FLAGS]
+    test dl, MF_ANY | MF_SITE
+    jz .d
+    or ch, MLS_ANY
+    test dl, MF_SITE
+    jz .d
+    or ch, MLS_SITE
+.d:
+    cmp byte [ms_stp + MS_KIND], MS_DOCK
+    jne .p
+    or ch, MLS_RES
+    mov byte [es:bx + ML_TPOI], 0FFh
+    cmp byte [ms_stp + MS_WHERE], MW_GIVER << 5 | 1
+    jne .p
+    mov al, [es:bx + ML_GPOI]
+    mov [es:bx + ML_TPOI], al
+.p:
+    mov [es:bx + ML_STATE], ch
+    mov al, ah
+    push bx
+    call ms_lanes
+    pop bx
+    mov [es:bx + ML_LANES], al
+    ret
+
+%ifdef MS_PLACE
+; ms_offer - AL = a header's pool index, [ms_org] the giver's node, DX the
+; draw -> THE OFFER (rrmsn.Run.offer): [ms_hdr], [ms_stp] its step 1, step
+; 1's node [ms_otn], its ordinal, BACKWARD, the PAY (24.8: scaled by the
+; giver's tier, x (28 + r) / 32, x BACK_MULT backward) and V1 scaled -> CF=1
+; step 1 has no place. Clobbers all but DS ES
+ms_offer:
+    mov [ms_pi], al
+    push dx
+    mov di, ms_hdr
+    call ms_load
+    mov [ms_soff], ax
+    mov al, [ms_pi]
+    inc ax
+    mov di, ms_stp
+    call ms_load
+    pop dx
+    jc .x
+    mov al, [ms_org]
+    mov [ms_giv], al
+    call ms_nfac
+    mov [ms_gfac], al
+    call ms_place
+    jc .x
+    mov [ms_otn], ax            ; (and ms_obk)
+    mov al, [ms_h]
+    and al, 15
+    mov [ms_oord], al
+    mov al, [ms_org]
+    call ms_tier
+    mov ax, [ms_hdr + 12]
+    call ms_scale
+    mov dl, [ms_h]              ; x (28 + r) / 32, r = d2 >> 5
+    mov dh, cl
+    mov cl, 5
+    shr dl, cl
+    mov cl, dh
+    add dl, MS_PAYR
+    xor dh, dh
+    mul dx
+    mov bx, 5
+.s:
+    shr dx, 1
+    rcr ax, 1
+    dec bx
+    jnz .s
+    or dx, dx
+    jnz .cap
+    cmp byte [ms_obk], 0
+    je .p
+    shl ax, 1                   ; (MS_BACKM 2)
+    jnc .p
+.cap:
+    mov ax, 0FFFFh
+.p:
+    mov [ms_opay], ax
+    mov ax, [ms_hdr + 14]
+    call ms_scale
+    mov [ms_ov1], ax
+    clc
+.x:
+    ret
+
+; ms_accept - AL = a free slot: the offer [ms_pi] / [ms_o*] TAKEN (24.3) -
+; the entry written (the set's id the check), step 1 placed. [ms_gpoi] the
+; giver's station (0FFh an encounter's). Clobbers all but DS ES
+ms_accept:
+    mov [ms_slot], al
+    call ms_ent
+    push es
+    mov es, [ms_rs]
+    mov si, [ms_soff]
+    mov al, [es:si + 1]
+    pop es
+    mov [es:bx + ML_SET], al
+    mov al, [ms_pi]
+    mov [es:bx + ML_HDR], al
+    mov al, [ms_org]
+    mov [es:bx + ML_GNODE], al
+    mov al, [ms_gpoi]
+    mov [es:bx + ML_GPOI], al
+    mov ax, [ms_opay]
+    mov [es:bx + ML_PAY], ax
+    mov al, [ms_org]
+    call in_hops
+    mov al, 1
+    mov ah, [ms_otn]
+    mov cl, [ms_oord]
+    jmp ms_put
+
+%endif
+
+; ms_adv - AL = a slot, CL = a step: that step PLACED (`mstep S`; NAV after
+; a KILL or GONE step, 24.6) from the last step's node on its own draw
+; (24.4.3); no candidate: HERE. NAV (MS_ADV alone) places no draw: a step
+; after a KILL or GONE step is `here` or `giver` (the pack's rule, 24.2) -
+; the ordinal still the draw's. Clobbers all but DS ES
+ms_adv:
+    call ms_ram                 ; (NAV asks with no RAM of its own yet)
+    jc ms_lanes.r0
+    mov [ms_slot], al
+    mov [ms_s], cl
+    call ms_ent
+    mov al, [es:bx + ML_HDR]
+    mov [ms_pi], al
+    mov di, ms_hdr
+    call ms_load
+    mov al, [ms_pi]
+    add al, [ms_s]
+    mov di, ms_stp
+    call ms_load
+    mov al, [es:bx + ML_TNODE]
+    mov [ms_org], al
+    mov al, [es:bx + ML_GNODE]
+    mov [ms_giv], al
+    call ms_nfac
+    mov [ms_gfac], al
+    mov ah, [ms_org]            ; w = origin << 8 | S << 3 | k, XOR 8000h
+    mov al, [ms_s]
+    mov cl, 3
+    shl al, cl
+    or al, [ms_slot]
+    xor ah, 80h
+    call in_hash
+    xchg ax, dx
+%ifdef MS_PLACE
+    push bx
+    call ms_place
+    pop bx
+    jnc .p
+    mov al, [ms_org]
+%else
+    mov [ms_h], dx
+    mov al, [ms_org]
+    call in_hops                ; (the lanes, from the origin)
+    mov al, [ms_org]
+    cmp byte [ms_stp + MS_WHERE], MW_GIVER << 5
+    jb .p
+    mov al, [ms_giv]
+%endif
+.p:
+    mov ah, al
+    mov al, [ms_s]
+    mov cl, [ms_h]
+    and cl, 15
+    jmp ms_put
+%endif
+
+ms_s_fail:  db 'MISSION FAILED', 0
+ms_s_lapse: db 'MISSION LAPSED', 0
+%ifdef MS_ADV
+MS_RIVALS                       ; ms_rivalt (rrmsngen.inc)
+ms_rs:      dw 0                ; THE RUN'S RAM's segment
+ms_hdr:     times 16 db 0       ; a header, a step: copies (ms_load)
+ms_stp:     times 16 db 0
+ms_h:       dw 0                ; the draw (d2, d)
+ms_pi:      db 0                ; the header's pool index
+ms_slot:    db 0
+ms_s:       db 0
+ms_org:     db 0                ; the origin, the giver's node and holder
+ms_giv:     db 0
+ms_gfac:    db 0
+%ifdef MS_OWNDIST
+in_dist:    times 32 db 0
+%endif
+%endif
+%ifdef MS_PLACE
+ms_dep:     times 32 db 0       ; the nodes' depths (lanes to REGULUS)
+ms_soff:    dw 0                ; the header's set (its offset in THE RUN'S RAM)
+ms_opay:    dw 0                ; THE OFFER: the pay, V1 scaled,
+ms_ov1:     dw 0
+ms_otn:     db 0                ;   step 1's node, BACKWARD, the ordinal
+ms_obk:     db 0
+ms_oord:    db 0
+ms_gpoi:    db 0FFh               ; the giver's station
+ms_rel:     db 0                ; ms_cand's relation and argument
+ms_arg:     db 0
+ms_back:    db 0
+%endif

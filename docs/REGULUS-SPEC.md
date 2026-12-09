@@ -3548,7 +3548,7 @@ R3D draws it (11.3.2):
 
 | offset | field |
 |---|---|
-| 420 `RRSC_FLASH` | db x 2, by object: frames left to draw the object in its FLASH ink (a hit on it, `FL_FLASHN` = 2 frames); 0 = lit as usual. The renderer's half is an ink swap, never a second draw |
+| 420 `RRSC_FLASH` | db x 2, by object: frames left to draw the object in its FLASH ink (a hit on it, `FL_FLASHN` = 2 frames); 0 = lit as usual. The renderer's half is an ink swap, never a second draw. A producer that is not FLT (SHL's `sh_scene`: the title, NEW RUN, RESULT) writes 0 here and in `RRSC_NMARK`: FLT's last value is otherwise left standing with nobody counting it down, and the title's ship stayed white after a demo that ended on a flash (the owner, 2026-12-09) |
 | 422 `RRSC_NMARK` | db marks, 0..4 |
 | 424 `RRSC_MARK` | 4 x `RRSM_SIZE` (10): dw `RRSM_X0`, `Y0` (the head), dw `X1`, `Y1` (a missile's tail two ticks back; a flare's point again), view pixels; db `RRSM_KIND` (`RRMK_MSL` 1, `RRMK_FLARE` 2, `RRMK_ENEMY` 80h), db `RRSM_INK` |
 | 464 `RRSC_NFIELD` | db debris fields, 0..`RRSC_MAXFIELD` (2); read only under `RRSF_FIELD` (`RR_ABI` 16) |
@@ -27112,26 +27112,29 @@ SCALLYWAGS, ORG -> MERIDIAN, KLANG -> ORG.
 **24.4.3 The draw** is a pure function, never a simulation stream
 (23.5.2): `h = in_hash(w)` (21.15.3's `mix(gseed, w)`), `d` its high byte,
 `d2` its low byte. `w` is, for a BOARD's row r: `node << 8 | poi` XOR
-`RRRN_JUMPS << 3` XOR r; for a talk's `mission N`: `node << 8 | HERE`
-XOR `RRRN_JUMPS << 3` XOR 7; for step S of slot k: `origin << 8 | S << 3
-| k` XOR 8000h. The ORDINAL (`ML_TPOI` before RESOLVED) is `d2 & 15`;
+`RRRN_JUMPS << 3` XOR r; for a talk's `canmsn N` / `mission N`: `HERE
+<< 8` XOR `RRRN_JUMPS << 3` XOR 7 (no POI: the same at every place of
+the node until a lane is crossed); for step S of slot k: `origin << 8 |
+S << 3 | k` XOR 8000h. The ORDINAL (`ML_TPOI` before RESOLVED) is `d2 & 15`;
 the pay's `r` is `d2 >> 5`. A BOARD row uses its hash twice: `hi(h)`
 picks the header (24.9), and `in_hash(h)` is the placement's `d`/`d2`
 (`rrmsn.Run.offer`), so which mission and where it goes are not one byte.
 
 **24.4.4 The place.** A step's POI exists only once its system is made,
-so a step on another node keeps its ordinal. NAV, on every run tick in a
-system (7 compares), resolves each entry whose `ML_TNODE` is the node and
-whose RESOLVED is clear:
-- **DOCK** steps are resolved at placement: the giver's POI for `giver
-  1`; else the station of the node's first station whose faction is the
-  step's (or the first station); never by the visited bit (a station is
-  not resolved by a talk);
-- **SITE** steps: the run-time site record made at placement (24.4.5); the
-  fire looks for its POI (site kind 12, its id) on arrival;
-- **every other step**: the candidates are the record's POIs whose class
-  is in the step's classes and whose WHERE YOU HAVE BEEN bit is clear;
-  the ordinal mod their count is the place; none: ANY.
+so a step on another node keeps its ordinal.
+- **DOCK** steps are RESOLVED at placement (`ms_put`): `ML_TPOI` the
+  giver's POI for `giver dock` (`ML_GPOI`: 0FFh when the giver was an
+  encounter's talk), else 0FFh - **any station of the node whose holder is
+  the step's `sfac`, or any station when `sfac` is 0** - matched by STN at
+  the dock (24.6, M4); never by the visited bit;
+- **SITE** steps: see 24.4.5 (M2: ANY, with SITE marked);
+- **every other step** is resolved by NAV the first time an entry is asked
+  for at the step's node (`ne_entry` -> `ne_mfind` -> `ne_mres`, at an
+  arrival or a jump's departure): the candidates are the system's POIs
+  whose class is in the step's classes and whose WHERE YOU HAVE BEEN bit is
+  clear; `ML_TPOI` mod their count is the place, RESOLVED set; none: ANY.
+  `rrmsn.py` has no resolution of its own (it is a function of the visited
+  bits at that moment); the rows hold the guest's against 23.5's rules.
 
 **24.4.5 MISSION SITES** (site kind 12, `SK_MSN`): a run-time site record
 (22.4) made by the placement: the step's node, the giver's faction, the
@@ -27141,6 +27144,11 @@ corvette 28, the lancer 27, the derelicts 50-52 outside a wreck's form).
 It is KNOWN at once (a mission says where) and RELEASED (its record freed)
 when its step moves on or its mission ends. No free record: step 1
 greys NO PLACE FOR IT; a mid-chain SITE step falls back to ANY.
+**NOT BUILT in M2 (a departure, recorded in the plan)**: kind 12 is not a
+site kind yet, so a SITE step is placed `MLS_ANY | MLS_SITE` and waits at
+ANY place of its classes - which is why m2's and m4's SITE steps carry
+places (a belt, a wreck or a planet; a sun, a planet or a nebula). The
+SITE bit is kept so the site wave can find them.
 
 ### 24.5 THE ENDGAME slot (CONTRACT, M6)
 
@@ -27150,13 +27158,18 @@ Slot 6 is reserved: no offer, `mission` or board takes it, and
 
 ### 24.6 Firing and completing a step (BUILT M2; `rrmsn.fire`, `end_talk`, `ship_gone`)
 
-**ARRIVE / SHORT.** `ne_entry` asks the log FIRST (a RESOLVED step of this
-node at this POI, its SITE's POI, or ANY) and answers the STEP's pool
-index - so the fire, the stand-off, the ship and the talk are 23.13's,
-unchanged. A step takes precedence over a PLACED record and the roll; one
-encounter an arrival, as before. The fire sets the place's bit as every
-fire does, `NE_MSN`, `NE_KILLS` and the entry's FIRED. The ship's faction
-is the record's `ER_SFAC`, 0FFh/0FEh resolved.
+**ARRIVE / SHORT.** `ne_entry` asks the log FIRST (`ne_mfind`: an entry
+on this node, not FIRED, not a DOCK, RESOLVED at this POI or ANY of its
+classes - in slot order) and answers the STEP's pool index, its slot in
+`NE_MPEND` (NE+30) - so the fire, the stand-off, the ship and the talk are
+23.13's, unchanged. A step takes precedence over a PLACED record and the
+roll; one encounter an arrival, as before. A SHORT step is `MS_KIND`
+1..127 (`ne_arm` reads it as a SHORT's stand-off). The fire sets the
+place's bit as every fire does, `NE_MSN`, `NE_KILLS` and the entry's
+FIRED. The ship's faction is the record's `ER_SFAC`, 0FFh/0FEh resolved
+(`ne_msfac`). SCR opens the step's talk with the link's `RRSL_MSN` the
+slot + 1; TLK takes it (`st_tmopen`) only while the entry is FIRED - a C
+again after the talk moved the step on opens it as a plain encounter's.
 
 **DOCK.** STN's dock at a station opens, before its menu (decision 5), the
 talk of the first entry whose step is a DOCK at this node and POI, as the
@@ -27168,11 +27181,14 @@ SHORT step with neither KILL nor GONE is **FAILED** (decision 7's backstop:
 its place is resolved and cannot be met again). KILL and GONE wait for the
 ship.
 
-**The ship gone** (NAV, `ne_check`: the fired step's `NES_SHIP` ends) -
-KILL: `RRRN_KILLS` moved since the fire -> the NEXT step (DONE if it was
-the last), else FAILED; GONE: the next step (DONE if the last). NAV places
-that step with no draw (`giver` or `here`: the pack's rule). Jumping away
-while a KILL step's ship lives is its ship gone, not killed: FAILED.
+**The ship gone** (NAV's `ne_mgone`, from `ne_check` when the fired
+step's `NES_SHIP` ends, and from a jump's or a lane's departure, which
+leave it behind) - only while the entry is still FIRED (its talk did not
+move it on) - KILL: `RRRN_KILLS` moved since the fire -> the NEXT step
+(DONE if it was the last), else FAILED; GONE: the next step (DONE if the
+last). NAV places that step with no placement draw (`giver` or `here`: the
+pack's rule; the ordinal is still 24.4.3's step draw). Jumping away while
+a KILL step's ship lives is its ship gone, not killed: FAILED.
 
 ### 24.7 Failure, lapse, cancel, abandon (BUILT M2, M3)
 
@@ -27243,16 +27259,21 @@ reader calls.
 
 | op | code | operands | kind | |
 |---|---|---|---|---|
-| `canmsn N` | 0Eh | b | C | a slot of 0-5 free (`LOG FULL`); mission N not in the log (`ALREADY TAKEN`, the reason of code 0Fh); its step 1 placeable (`NO PLACE FOR IT`, 10h's). N 0 the pending offer; N >= 1 the talk's set's Nth header |
+| `canmsn N` | 0Eh | b | C | a slot of 0-5 free (`LOG FULL`); its step 1 placeable (`NO PLACE FOR IT`, 10h's); mission N not in the log (`ALREADY TAKEN`, the reason of code 0Fh) - in that order. N 0 the pending offer (M4); N >= 1 the Nth header, in pool order, of the set the talk's encounter came out of (NE_REC's) |
 | `ifrep F N` | 0Ah | b, b | C | standing F >= N, signed (`NOT TRUSTED`; M4R) |
 | `rep F D` | 30h | b, b | E | standing F + D, clamped (M4R) |
-| `mission N` | 31h | b | E | the lowest free slot of 0-5 takes mission N: the entry written, step 1 placed (24.4), the talk's mission that slot, `{PLACE}` its node, `{0}` the pay, `{1}` the scaled V1 |
+| `mission N` | 31h | b | E | the lowest free slot of 0-5 takes mission N: the entry written (`ML_GPOI` 0FFh: an encounter's talk gives it), step 1 placed (24.4), the talk's mission that slot, `{PLACE}` its node, `{0}` the pay, `{1}` the scaled V1. A mission begun is the talk moving its mission: no talk-end FAILED (24.6) |
 | `mstep S` | 32h | b | E | the talk's mission: S 1..6 that step placed (`{PLACE}` its node); 0 (`done`) DONE; 0FFh (`fail`) FAILED (24.7) |
-| `branch P NODE` | 34h | b, b | E | 23.8's place-hash chance: when `hi(in_hash(HERE << 8 \| NODE)) < P` (HERE the run's node, NODE the target's id in its chunk; `rrtalk.branch_hash`) the talk goes on to NODE instead of the choice's own next. NODE is written by name and counts as an edge for the graph walk |
+| `branch P NODE` | 34h | b, b | E | 23.8's place-hash chance: when `hi(in_hash(HERE << 8 \| NODE)) < P` (HERE the run's node, NODE the target's id in its chunk; `rrtalk.branch_hash`) the talk goes on to NODE instead of the choice's own next - END included. NODE is written by name and counts as an edge for the graph walk |
 | MCARGO | resource 0FDh | | | the talk's mission's crate `I_MSN<slot>` for `has`/`need`/`room`/`give`/`take`; no mission: `has` false, `give`/`take` nothing; `give` sets CARGO |
 | `has`/`take JFUEL n` | | | | jump fuel in lanes, `JF_LANE` units a lane, as `give JFUEL` (22.10) |
 
 `rrtalk.py --check` refuses a `mission` with no `canmsn` in its choice.
+A STEP's talk opens with `{PLACE}` the step's node, `$0` the step's own V0
+scaled (24.8) or else the PAY, `$1` the step's V1 (else the header's)
+scaled by the giver's tier (`st_tmopen`). Built in M2: every op above
+(`ifrep` and `rep` are M4R's in meaning, their code is in), MCARGO and
+JFUEL's `has`/`take`.
 Codes 0Fh and 10h are `canmsn`'s other greys, never written as ops. Free
 codes after this: 11h-1Fh and 3Ah on.
 

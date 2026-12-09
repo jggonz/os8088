@@ -7378,6 +7378,70 @@ dock.
 checks), whose red arms were watched go red: with the KILL-successor rule
 disabled in the packer, the row fails on both the selfcheck and the set.
 
+## Missions, wave M2: the step engine (`RR_ABI` 138, 2026-12-09)
+
+**The story.** M1 wrote the rules down; M2 makes the guest obey them.
+A mission is a chain of steps, and every step has to be noticed by
+whichever module is running when it happens: TLK when a talk takes a
+mission or moves one on, NAV when the player arrives where a step waits or
+leaves a ship behind, STN when a crate is thrown out of the hold.
+
+**What plays now.** The MISSIONS set is in REGULUS.ENC and loads every
+run. Its one encounter - a MERIDIAN or ORG client who holds near a sun, a
+planet or a nebula - offers PREFERRED CLIENT through `canmsn 5` and
+`mission 5`: taking it fills a log slot and places step 1. Arriving where
+a step waits fires it as an encounter (its ship, its talk, its faction -
+the giver's or the rival's); a GONE or KILL step moves on when its ship
+does; a step talk that ends without an `mstep` fails the mission; crossing
+a lane fails an in-system mission and counts a cross-system one down to
+LAPSED; ejecting a mission crate (and answering Y twice) cancels it.
+"MISSION FAILED" and "MISSION LAPSED" are said on NAV's line the way a
+breach's loss is. What does NOT play yet: PREFERRED CLIENT's first step is
+a DOCK, and DOCK steps are M4's, so the one mission a player can take in
+M2 waits at the station until then.
+
+**Decisions.**
+- **One include, three appetites.** `rrmsnc.inc` is the missions' shared
+  source. TLK takes all of it (`MS_PLACE`: the board's placement, the
+  offer, acceptance); NAV takes the log's advance and the endings
+  (`MS_ADV`) - because the pack already promises that a step after a KILL
+  or GONE step is `here` or `giver`, NAV never draws a node and carries no
+  placement code; STN takes the endings alone. NAV runs with DS = STATE,
+  so it calls the shared code through `MSCALL`, which swaps the two
+  segment registers and back.
+- **The talk's set is the encounter's.** `canmsn N` counts headers in the
+  set that NE_REC (the fired record) came from - no new link byte.
+- **A step's talk is only a step's talk while it is FIRED.** A C pressed
+  again after the talk moved the step on would otherwise re-open it as the
+  NEW step's talk and fail it at the end.
+- **NAV resolves a step's place the first time it is asked**, from the
+  visited bits at that moment, instead of on every tick.
+- **SITE steps wait at ANY place of their classes** until kind-12 mission
+  sites are built - a departure, recorded in SPEC 24.4.5.
+
+**What was found.** The NAV half of the first `ms_adv` read its records
+through a segment nobody had fetched (`ms_rs` is TLK's habit, not NAV's)
+and left every advanced DOCK step unresolved with in-system lanes; the new
+exact row caught it on its first run and `ms_adv` now asks for THE RUN'S
+RAM itself. The model had its own bug: taking a mission in a talk counted
+as that talk ending its step without an `mstep`, which would have failed
+the mission at once - `mission` now counts as the talk moving its mission.
+
+**What it cost.** NAV +1,333 bytes (31,578), TLK +2,053 (16,165), STN
++304 (30,760), SCR +17; STATE unchanged; the launch claim 427 KB of 454
+(27 KB headroom, from 31); REGULUS.O88 241 of 354 clusters on the 360KB
+disk.
+
+**What was tested.** `make`, `make mega`, the selfchecks, `t_regulus_msn`,
+and the new host row `regulus-msn-exact`: TLK's and NAV's assembled code
+under unicorn against `rrmsn.py` - 580 offers over four galaxies (81
+backward), 264 steps accepted and advanced, every ending's sweep and line,
+80 lane crossings, ne_mgone on every KILL and GONE step killed and not, and
+the canmsn greys and `mission` on the talk's draw. Its red arms (BACK_P
+doctored, the lanes' slack subtracted) were watched go red. Nothing was
+flown in an emulator in this wave: the one mission a player can take
+waits on M4's DOCK.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

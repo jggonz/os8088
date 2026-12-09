@@ -91,7 +91,10 @@ NE_KILLS    equ NE + 28             ; dw RRRN_KILLS at that fire (24.6: KILL)
 NE_HDIR     equ NE + 30             ; 3 dw a HELD place's FORM direction (world: the
                                     ; nose at the fire, where it stood - 23.4.3)
 NE_HOLD     equ NE + 36             ; db the HELD place + 1 (0: none; ne_fire)
-NE_SIZE     equ 38
+NE_MPEND    equ NE + 38             ; db (REGULUS-SPEC 24.6) the entry's step: its
+                                    ; slot, 0FFh none (ne_entry, ne_mfind)
+NE_MPI      equ NE + 39             ; db (scratch: ne_mfind's step)
+NE_SIZE     equ 40
 NES_NONE    equ 0
 NES_ARMED   equ 1                   ; a SHORT waits on the jump to NE_POI
 NES_TALK    equ 2                   ; fired, no ship: SCR opens the talk at once

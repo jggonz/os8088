@@ -1,0 +1,108 @@
+# Regulus Run - ENCOUNTER SET 7, THE MINE (REGULUS-SPEC 23.6, 23.16): GORSE
+# CO's voice - safety first, incidents always, shifts, scrip and strikes.
+# {0} / {1} are the record's V0 / V1 scaled by the place's tier, a REWARD
+# nudged by the run's standing with GORSE CO (23.16.2).
+#
+# FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+
+talk GORDRILL
+esc last
+
+node DRILL
+who none
+title A LOST DRILL HEAD
+text A GORSE CO DRILL HEAD SPINS SLOWLY AMONG THE ROCKS, STILL WARM. ITS
+text TAG READS: PROPERTY OF GORSE CO. FINDERS ARE NOT KEEPERS. FINDERS
+text ARE EMPLOYEES.
+choice RETURN IT -> RETURN
+choice TAKE IT AS SCRAP : room SCRAP 2; give SCRAP 2 -> SCRAP
+choice LEAVE IT -> END
+
+node RETURN
+who none
+title A LOST DRILL HEAD
+text YOU CALL IT IN. GORSE CO PAYS A FINDER'S FEE OF {0} CREDITS AND
+text SENDS AN EMPLOYMENT CONTRACT. YOU DO NOT SIGN IT.
+choice ONWARD : givecr $0 -> END
+
+node SCRAP
+who none
+title A LOST DRILL HEAD
+text STOWED. CONGRATULATIONS ON YOUR NEW JOB.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk GORSAFE
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO SAFETY. YOU HAVE ENTERED A HARD HAT ZONE WITHOUT A
+text HARD HAT. YOUR SHIP COUNTS AS YOUR HEAD.
+para
+text THE FINE IS {0} CREDITS. OR YOU LEAVE THE ZONE. OR YOU BECOME THE
+text INCIDENT.
+choice PAY THE FINE, {0} : ifcr $0; takecr $0 -> PAID
+choice LEAVE THE ZONE -> LEFT
+choice I'M NOT AFRAID : fight -> END
+
+node PAID
+who pilot
+text PAID. DAYS WITHOUT AN INCIDENT: STILL 0, BUT NOT YOUR FAULT.
+choice CLOSE CHANNEL : leave -> END
+
+node LEFT
+who pilot
+text A WISE CHOICE. WISE CHOICES ARE WHY SOME OF US STILL HAVE ALL OUR
+text FINGERS.
+choice CLOSE CHANNEL : leave -> END
+
+talk GORSTRK
+
+node HAIL
+who pilot
+text {NAME} HERE, GORSE CO, SHIFT NINE. WE ARE ON STRIKE. THE STRIKE FUND
+text IS ORE. WE HAVE A LOT OF ORE.
+para
+text {1} TONNES FOR {0} CREDITS. DON'T TELL DISPATCH.
+choice BUY THE ORE, {0} : ifcr $0; room ORE $1; takecr $0; give ORE $1 -> SOLD
+choice SOLIDARITY, BUT NO : leave -> END
+
+node SOLD
+who pilot
+text SOLIDARITY! AND CREDITS! MOSTLY CREDITS. BACK TO THE PICKET.
+choice GOOD LUCK : leave -> END
+
+talk GORLOST
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO SURVEY. I HAVE BEEN SURVEYING THIS PLANET FOR SIX
+text WEEKS. TURNS OUT IT IS A DIFFERENT PLANET. THE RIGHT ONE IS NEAR HERE.
+para
+text ANY IDEA WHICH? I CAN PAY.
+choice POINT THE WAY -> HELPED
+choice NO IDEA : leave -> END
+
+node HELPED
+who pilot
+text THAT ONE! OF COURSE. I'LL PUT YOU DOWN AS A CONSULTANT. THE COMPANY
+text PAYS CONSULTANTS IN SCRIP. HERE ARE {0} CREDITS INSTEAD.
+choice THANKS : givecr $0; leave -> END
+
+talk GORTUSK
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO DEMOLITION. WE BOUGHT A RAM PLATE FOR A JOB, AND
+text THE JOB RAN INTO US FIRST. NOW THE PLATE IS SURPLUS. IT IS A TUSK.
+para
+text {0} CREDITS, OR FOUR CRATES OF MACHINES. THE DEPARTMENT IS NOT FUSSY.
+choice BUY IT, {0} CR : ifcr $0; room TUSK 1; takecr $0; give TUSK 1 -> SOLD
+choice SWAP : need MACHINES 4; room TUSK 1; take MACHINES 4; give TUSK 1 -> SOLD
+choice NO THANKS : leave -> END
+
+node SOLD
+who pilot
+text IT'S YOURS. MIND THE FRONT END. EVERYTHING ELSE WILL HAVE TO.
+choice CLOSE CHANNEL : leave -> END
