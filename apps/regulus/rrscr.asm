@@ -236,6 +236,7 @@ sc_frame:
     call nv_khelp
 .g0:
     call nv_gring
+    call nv_gas                 ; (RR_SIMVER 53) THE GAS CLOUD's talk
     call nv_pods                ; THE PODS (H6): HERE, the pick-up
 .g1:
     call nv_hupd                ; the hails, the console form (N6)

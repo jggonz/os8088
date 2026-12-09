@@ -11702,6 +11702,15 @@ all the same. The system map's list still gives the place's cost and its
 row the WARNING ink when the tank is short of it (`rrnav.map_row_fuel`; a
 station's too now: you cannot make it there either), and the SUB bar's
 reverse pattern stands while the selection is past the tank (13.3.2).
+**The words** (the owner: *"the color and notice saying you can't make it
+there"*; the coordinator's finding: the ink alone was the notice): with
+such a row the CHOICE, the map's info under the list (`nv_minfo`: RNG, JMP,
+RISK) reads `OUT OF REACH` in the warning ink in place of the JMP line
+(12 cells, the RNG line's: the panel's width on CGA and VGA). A station's tanks bought (REFUEL, the tanker's
+too) clear the SUB bar's reverse pattern on the held cockpit at once
+(`st_hud`: the record's tank above NAV's - `SLOW` stood for NAV's old
+tank, and LEAVE's `EVT_REFIT` comes after the save; until this it stayed
+red at 40/40 for the station screen and ~1.7 s past LEAVE).
 
 **The drop-out.** The tank reaching 0 short of the arrival - or a jump's
 first tick on an empty tank, so a J on an empty tank is the same - calls
@@ -11724,17 +11733,35 @@ the owner's to tune; *found in the weapons plan 12.2, 2026-12-07*):
 `r < drift` is DRIFT; else `r < drift + gas` the GAS CLOUD; else DISTRESS.
 
 - **DRIFT** - the jump dies where it is: a drop-out in open space (here
-  0FFh), `fstate` = `FE_ADRIFT` and `NVF_STRAND`; SHL's next frame ends the
-  run (`sh_runtk`: `NVF_STRAND` with `fstate` ADRIFT is `sh_rend` 4) -
+  0FFh), `fstate` = `FE_ADRIFT`, and first **A BEAT** (`RR_SIMVER` 52; the
+  coordinator's finding: RESULT drew over the cockpit 0.3 s after the
+  drop-out, no note, the old route line still up): the note `LOST IN
+  SUBSPACE` (`RF_ADRIFT`, 31 - RESULT's first line's words) and `ftime` =
+  `NOTE_T` (110 ticks, 3 s) counted by NAV's AREA ticks (`fuel_area`), a J
+  in it refused with that note (no second roll); at 0 `NVF_STRAND`, and
+  SHL's next frame ends the run (`sh_runtk`: `NVF_STRAND` with `fstate`
+  ADRIFT is `sh_rend` 4) -
   RESULT's head `ADRIFT`, the first summary line `LOST IN SUBSPACE  JUMPS
   n` (`rrgal.result_lines(adrift=True)`; the plan's "THE BEACON REACHED NO
   ONE" is past the line's 44 bytes - its shorter form chosen here), the run's
   flags `RRRNF_ADRIFT` (64), the slot in state **ADRIFT (7)** (`RRS_ADRIFT`:
   the spine's fence takes 1..7), paid as a death (18.22's award). The box
   reads `LAST RUN: ADRIFT`.
-- **GAS CLOUD** - the tank fills: `sfuel` = `scap`, and `s0` = `scap`,
-  `scost` = 0 so the rest of the jump spends nothing; the jump goes ON to
-  its destination; the note `GAS CLOUD-TANK FULL` (`RF_GAS`, 26).
+- **GAS CLOUD** (`RR_SIMVER` 53; the owner, 2026-12-09: *"That should drop
+  you out of subspace, and trigger a discussion. The only answer fills your
+  tank."*) - a drop-out in open space where the ship is (`JT_DROP`,
+  `SEG_GRACE`, as DISTRESS's), the note `GAS CLOUD` (`RF_GAS`, 26),
+  `fstate` = `FE_GAS` (6), the tank still 0; the jump does NOT go on.
+  SCR's SYSTEM frame opens the talk **`GAS`** (`nv_gas`, 20.6's encounter
+  talk from a drop-out; `apps/regulus/art/talks/void.txt`, topic STORY,
+  nobody speaking): two pages, a continue and the one answer `THANK THE
+  GAS`, whose op `fillsub` is `EVT_TALK` 3 - `sfuel` = `scap`, `fstate` 0
+  (FLT's `fl_talk`, `rrsim.talk_event`). Esc takes the last choice, so
+  every way out of it fills the tank. Until the answer `FE_GAS` stands and
+  does nothing in the AREA tick (no offer, no timer); a J on the empty
+  tank is refused `SUB FUEL EMPTY`. Until `RR_SIMVER` 53 the roll filled
+  the tank in the jump and the jump went on, with the note `GAS CLOUD-TANK
+  FULL`.
 - **DISTRESS** - a drop-out in open space where the ship is (the abort's:
   `JT_DROP`, the grace `SEG_GRACE`), the note `SUB FUEL EMPTY` (`RF_SDRY`,
   17), `fstate` = `FE_BEACON`.
@@ -11761,6 +11788,8 @@ is a jump on an empty tank, and rolls again.
   `TANKER_SVC` (every service but REFUEL and MARKET, and `RRSS_JFUEL`: no
   jump fuel), on the POI `STN_NNOPOI`'s seed; the name `TANKER`, no
   goods on sale (BUY greyed), REFUEL of subspace fuel at **`tanker_x` 3x**
+(its page opening with the cursor on SUB, not JUMP: the tanker sells no
+jump fuel)
   the station's unit (6 CR at level 100), and SELL paying **`tanker_sell`
   50%** of an item's value (a station's 75%): short of credits, the tanker
   takes hold cargo at half value. LEAVE launches nothing (the ship stays
@@ -11771,27 +11800,53 @@ is a jump on an empty tank, and rolls again.
   while the ship does: it LEAVES when the ship departs (17.8's departure
   clears the local object and `fstate`). Lost - past the `FENCE`, or a
   CONTINUE resumed without it - `FE_TANKED` with no `K_TANKER` local
-  object is `FE_BEACON` again.
+  object is `FE_BEACON` again. **Its NAME** (`RR_SIMVER` 52's tree): a
+  local object in open space is the tanker, so NAV's `nv_scanpos` writes
+  `TANKER` into `RRSX_LNAME` there - the TGT well and the cockpit header
+  (`SYSTEM - TANKER`) named the place the jump had left until then.
 - **THE PIRATE** - an interception at the beacon: `fstate` = `FE_PIRATE`
   and the spawn record written as the jump's interception writes it
   (17.8's decision 3: the place by one more draw; the ladder, the parley,
   the pilot by the seed), from the row `pirate_row` (SCALLYWAGS, slot 2 -
   the raider - profile 2), at the node's tier; `INTERCEPTED`; a drop-out
   where the ship is (`JT_DROP`, `SEG_GRACE`) for FLT's next tick to take the
-  spawn. **Killed** (FLT's last tick says `EV_E_DEAD`), it gives up its
-  FUEL: `pfuel` + `(draw x pfuel_n) >> 8` units - 10 to 20 - into the tank
-  (at most `scap`; fuel takes no hold cell), `fstate` 0, the note `FUEL
-  RECOVERED` (`RF_PFUEL`, 29); its debris field and pod are any kill's
-  (19.10). *The plan put the fuel in the POD; built, it is NAV's at the
-  kill (the owner's "drops cargo with a bit of fuel on death"): a pod is a
-  loot draw and its pick-up SCR's, outside the tick, and the tank is the
-  simulation's.* Not killed - the contact ended another way (it fled, a
-  parley let you go) with no spawn pending - `FE_PIRATE` is `FE_BEACON`
-  again.
+  spawn. **Killed** (FLT's last tick says `EV_E_DEAD`), it ALWAYS leaves a
+  **FUEL POD** (19.10.7; `RR_SIMVER` 52, the owner, 2026-12-09: *"Can that
+  drop in a pod?"*) holding `pfuel` + `(draw x pfuel_n) >> 8` units of SUB
+  FUEL - 10 to 20, the same draw as before - at its debris field's centre
+  (`rrsim.fuel_pod`), and `fstate` is 0. **The tank is unchanged until the
+  pod is TAKEN**, the normal way (19.10.1's pick-up: fly into it under the
+  docking speed, out of contact); the take's note is `FUEL RECOVERED`
+  (`RF_PFUEL`, 29: until `RR_SIMVER` 52 the kill's note, the fuel put in
+  the tank at the kill). No note at the kill: the pod is on the scanner
+  (19.10.4) and S reads `SUB FUEL 14` (19.10.7). The debris field is any
+  kill's; a cargo pod the field rolled (19.10.1) is REPLACED by the fuel
+  pod - its cargo is not given. **Reaching it**: the ship is out of sub
+  fuel but flies - the pod lies where the pirate died, a normal flight
+  away, and nothing ends or re-arms: `fstate` 0 is no event, so the
+  beacon's offer does not come back and no timer runs. **Left**: the pod
+  stands until it is taken, the ship flies it past the `FENCE`, or the
+  area is left - and the only way out on an empty tank is a J, a dry jump
+  that ROLLS AGAIN (above); a pod in open space is never listed (19.10.5),
+  so it is lost with the area, as is a run saved there and CONTINUEd.
+  Not killed - the contact ended another way (it fled, a parley let you
+  go) with no spawn pending - `FE_PIRATE` is `FE_BEACON` again.
+
+**A NOTE CUT OFF IS SAID AGAIN** (`RR_SIMVER` 52's tree, 17.6; NAV's
+`nv_note`). SHL clears the message line whenever a flying mode begins -
+SYSTEM to JUMP at the end of a spool, JUMP to SYSTEM at a drop-out - so
+`SUB FUEL TOO LOW` (posted at the J) lasted until the spool ended, 0.3 to
+0.7 s on VGA, and `SUB FUEL EMPTY` (posted in the jump's last frame) was
+never seen: the drop-out's mode change cleared it and the beacon's offer
+took the line. Now a timed note (a refusal's or INTERCEPTED, keys 1..20h)
+that the clear cut off is POSTED AGAIN, its whole time from that frame,
+unless the ticks since gave a newer one. Untimed lines (an offer, the
+route) are made again as before.
 
 **The state** (17.7: the NAV block, in the CRC and every start state):
 `fstate` (db, 129) - `FE_NONE` 0, `FE_BEACON` 1, `FE_TANKER` 2,
-`FE_TANKED` 3, `FE_PIRATE` 4, `FE_ADRIFT` 5 - and `ftime` (dw, 130). The
+`FE_TANKED` 3, `FE_PIRATE` 4, `FE_ADRIFT` 5, `FE_GAS` 6 (`RR_SIMVER` 53) -
+and `ftime` (dw, 130). The
 block is 132 bytes of `RRNV_MAX` 256. A departure (a jump's or a lane's,
 `nv_depart`) sets `fstate` 0. A CONTINUE (18.22.1) rebuilds the block
 with `fstate` 0: a run saved at the beacon resumes in open space on an
@@ -11808,8 +11863,10 @@ immediates.
 the tank starts, to a station or not, with its note - red: F1's refusal)
 and 18 (`fevent_proofs`: the roll's odds over every density and tier; each
 outcome reached by a seed; DISTRESS, the beacon, the tanker's arrival, its
-dock offer and its loss; the pirate's kill and its fuel, its escape; GAS's
-tank; DRIFT's `NVF_STRAND`; a departure clearing the event - red: the roll
+dock offer and its loss; the pirate's kill and its FUEL POD (the tank
+unchanged until EVT_PICK, then up by the pod's units; a full tank's take
+leaving the pod - 19.10.7), its escape; GAS's
+drop-out, `FE_GAS` standing, and `EVT_TALK` 3 filling the tank; DRIFT's `NVF_STRAND`; a departure clearing the event - red: the roll
 off); `t_regulus_navmod`'s fuel sessions (the module against the reference
 through a dry jump and its roll - red: the reference refusing past the
 tank, or making no roll); `rrgal.run_fuel` (the F1 recording, reworked:
@@ -11817,7 +11874,8 @@ the J past the tank starts and runs dry); four recordings
 `tests/regulus/fevt-<event>-s<seed>.rrc` (`rrgal.run_fevent`, replayed and
 regenerated by `t_regulus_sim`); the row `regulus-fuel-events`
 (`tests/regulusfevt.py`, MartyPC, three adapters: each event played end to
-end on a real run - the GAS CLOUD, the TANKER docked and refuelled at 3x,
+end on a real run - the GAS CLOUD's drop-out, its talk and the tank
+filled by its answer, the TANKER docked and refuelled at 3x,
 the PIRATE killed for its fuel, DRIFT to RESULT and the slot ADRIFT - red
 with `nv_sdry` made `clc; ret`).
 
@@ -13688,7 +13746,7 @@ INIT reads nothing it already has: the record at `RRST_SYS` is valid (its
 
 *Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* events 5 `EVT_ROUTE`, 6 `EVT_PSTAT`, 7 `EVT_LAUNCH`, 8 `EVT_POD`, 9 `EVT_PICK` (19.8).
 
-*Amended by 20.8 (`RR_SIMVER` 38):* event 13 `EVT_TALK` (1 byte: 1 ENGAGE, 2 LEAVE) - a conversation's outcome that moves the simulation, through the link's `RRSL_TALK` and FLT's ring (20.9).
+*Amended by 20.8 (`RR_SIMVER` 38):* event 13 `EVT_TALK` (1 byte: 1 ENGAGE, 2 LEAVE; `RR_SIMVER` 53: 3 FILL, the NAV block's sub tank to its capacity and `fstate` 0 - 17.8.2) - a conversation's outcome that moves the simulation, through the link's `RRSL_TALK` and FLT's ring (20.9).
 
 Nothing old is kept: the demo recording and the tests' are regenerated.
 
@@ -17264,9 +17322,121 @@ system`'s recordings fight beside the station; `reguluscockpit` pins a
 gunship), and a Skirmish's `RRSN_AREA` station is a backdrop scenario with
 no gates.
 
----
+### 18.26 THE REGULUS SYSTEM: the authored body and the node's gates (`GENVER` 9; normative: `rrnav.REGULUS_BODY`, `rrgal.attempt`'s Regulus arm, `rrgal.regulus_context`)
 
-## 19. Ships, the hold, credits and the save slots (Phase 4a)
+The design and its PROPOSED inventions are
+docs/plans/REGULUS-SYSTEM-PLAN.md. **Supersedes** 17.1.1's *"`FORM_DYSON`
+is never generated"* (it is generated for the Regulus context alone),
+18.10's row values, and 18.22's *"arriving there is a WIN"* (18.26.4).
+KESTREL leaves the game: it is a HOST FIXTURE of `rrnav.py` only (never
+emitted), the record NAV's proofs were written against.
+
+#### 18.26.1 The record
+
+The Regulus system is made by THE GENERATOR from a context whose
+`regulus` flag is set - a galaxy node's when the node is the galaxy's
+REGULUS (`rrgal.node_context`), or SETUP's REGULUS (18.26.5). Its
+`attempt` keeps step 0 (the standalone gates' chance) and step 9 (the gates:
+the lanes', or LANEGATE and maybe FARGATE) and their draws, and REPLACES
+the rest by the AUTHORED BODY, `rrnav.REGULUS_BODY` (NAV's pack, 17.13):
+
+- steps 1-8 (the star, the bands, the planets, stations, belt, beacon,
+  wreck, nebula): the body's POIs in its order, records 0 .. n-1, with
+  their names, forms, models, factions and parents as authored. No draw.
+- the gates (step 9) follow at n .. n + gates - 1, drawn exactly as a
+  generated system's are.
+- steps 10b and 10c (forms, a comet, the decoration): none. No draw.
+- steps 10 and 11 (zones and tables): the body's, as authored. A zone
+  names POIs below n only.
+- step 9b (every non-station POI's faction byte from its zone's table) and
+  the zone bytes: as for any record.
+- the head: byte 7 the body's open danger, 9 `GENVER`, 10-11 the context's
+  seed, 12 0 (the star names the system), 13 the tier, 14 the context's
+  faction, 15 the jump fuel odds (21.10).
+
+`check` runs on it as on any attempt; the body is laid out so it passes in
+every galaxy (`t_regulus_gal`: every Regulus node of 512 galaxies, first
+attempt). KEYSTONE and SPALL are children of the star (byte 13 = 0), which
+exempts them from the star's stand.
+
+**The body** (`rrnav.REGULUS_BODY`; x, y su, z x32):
+
+| # | name | kind, form | x, y, z | r | ink / model | faction | action | parent |
+|---|---|---|---|---|---|---|---|---|
+| 0 | REGULUS | SUN, `FORM_DYSON` | 0, 0, 0 | 250 | sun 6 | 0 | - | - |
+| 1 | KEYSTONE | STATION | -1900, 900, 6 | 0 | 3 (R3D's station) | 0 NOBODY | DOCK | 0 |
+| 2 | QUARRY | PLANET, SHATTERED | 5200, -4300, -8 | 60 | hull 3 | 0 | SCAN | - |
+| 3 | TAILINGS | BELT, ROCK FIELD | -3600, -6800, 0 | `ROCKS_R` | 19 (`rock2`) | 0 | SALVAGE | - |
+| 4 | LASTPORT | STATION | -9800, 2400, 4 | 0 | 22 (hub) | 5 THE ORG | DOCK | - |
+| 5 | WAYMARK | BEACON | -5600, 1300, 2 | 0 | 18 | 0 | SCAN | - |
+| 6 | SPALL | WRECK, DERELICT v2 | 2300, 1700, 10 | `DERELICT_R` | 52 (`dsection`) | 0 | SALVAGE | 0 |
+
+Zones, first match: LASTPORT disc 1,800 (danger 16, table 0); THE SWARM
+disc at the star 3,000 (40, table 2); THE ROAD lane LASTPORT-KEYSTONE half
+width 1,200 (56, table 0); TAILINGS ring 6,000-8,400 (120, table 1); open
+space 72, table 0. Tables (weight, faction, ladder slot, profile): 0 =
+112 ORG 0, 64 ORG 1, 48 FEDS 2, 32 FEDS 0; 1 = 96 SCW 0, 64 SCW 2, 64
+KLANG 1, 32 KLANG 0; 2 = 128 ORG 1, 64 ORG 2, 64 KLANG 2.
+
+#### 18.26.2 NAV (`rrgen.inc`, `rrgalg.inc`)
+
+`RG_REG` (a work-area byte) is the context's flag: `rg_node` sets it when
+the node is `run_gal`'s REGULUS; `rg_gen` clears it; `rg_genr` is
+`rg_gen` with it set (18.26.5). `rg_attempt` with it set copies the
+pack's body POIs and names, jumps to step 9, then copies the body's zones
+and tables after the gates and writes the head. GENVER is **9**: every
+record's byte 9 moved, and no other byte of any non-Regulus record.
+
+#### 18.26.3 The panel: an AUTHORED POI in a generated record
+
+**A record whose star (POI 0) carries `FORM_DYSON` is the Regulus
+record** - the generator writes that form for the Regulus context alone -
+and its first `NV_REGN` (7, emitted from `REGULUS_BODY`) POIs are
+AUTHORED. NAV's `nv_tfind` takes a POI's scan from the TEXT part's index
+(TK_POI, its index: `scantext.txt`'s authored entries, as KESTREL's were)
+when the record is GENVER 0, OR its star is the DYSON and the POI's index
+is under `NV_REGN`; a gate of Regulus, and every other generated POI, is
+expanded from its template (18.9). No head byte is spent. A station's HAIL is the template's or its faction's talk
+as before (no authored hail ships). `scantext.txt` holds the seven
+Regulus POIs' scans and no KESTREL entry.
+
+#### 18.26.4 The ending at the FINAL PLACE (interim, until the endgame mission)
+
+SHL's `sh_runtk`: a run's flying frame with `run_node` = `run_gal`'s
+REGULUS ends the run as WON (18.22's RESULT, unchanged) only when
+`FNV_MODE` is `NM_AREA` and `FNV_HERE` is `RG_FINAL` (1, KEYSTONE). Until
+then the run flies the Regulus system like any other: it saves, docks
+(LASTPORT), salvages and fights there. The fallback (the end at entry) is
+that comparison removed.
+
+#### 18.26.5 SETUP's two systems (amends 18.10)
+
+The AREA row is the **SYSTEM** row and has two values:
+
+| value | shows | Enter |
+|---|---|---|
+| 0 (the default) | `REGULUS` | `RRSNF_SET \| RRSNF_NEW \| RRSNF_SYS`, `RRSN_AREA` 0: NAV makes the standalone Regulus - context seed 5247h (`RG_REGSEED`), tier 7, faction 5 THE ORG, standalone gates |
+| 1 | the generated system's NAME | as 18.10: `\| RRSNF_GEN`, `RRSN_SYSSEED` = the seed |
+
+The five fight AREAS are not values any more (REGULUS-SYSTEM-PLAN 4: the
+owner's *"take out the other skirmish systems"*); FLT's AREAS table stays
+(the demo, the benchmark, the recordings, a test's poked Skirmish).
+
+**The name** is the system's star name: `rrgal.setup_name(seed)` =
+`make_name` on `Stream(seed)` after one draw (the standalone gates'
+`chance(64)`), longest 7 - exactly the name the record's star gets, so
+SETUP and the flight agree (1234h: `TERUS`). SHL makes it with the
+generator's own source (`apps/regulus/rrname.inc`, shared with NAV's
+`rrgen.inc`) and the name tables `rrgal.py --emit` writes
+(`build/rrgen/rrnamet.inc`). On that value the hint line shows the seed:
+`SEED 1234  |0-F R| SEED`.
+
+#### 18.26.6 Versions, bytes and checks
+
+`GENVER` 9. No `RR_SIMVER` (no tick moves: a Regulus record flies by 17's
+rules), no `RR_ABI` (no shared layout moves), no save version (a save holds
+the node, not the record). As built: 18.26.7.
+
 
 **Status (2026-12-07): CONTRACT, written in Wave H0 of
 [REGULUS-SHIPS-PLAN](plans/REGULUS-SHIPS-PLAN.md) before any guest code;
@@ -18923,6 +19093,89 @@ and +58 for the screens' notes (19.12.3), 24,541 -> 24,630, M3 idle
 listed OUT at HERE, put back one a frame 192 hu apart; flown through the
 first - taken, the ship never inside the second; the second taken on the
 same visit).
+
+#### 19.10.7 A fuel pod: sub fuel into the tank when taken (`RR_SIMVER` 52, `RR_ABI` 131, 2026-12-09)
+
+The owner (2026-12-09), of 17.8.2's pirate: *"Can that drop in a pod? How
+much does it cost for a pod to 'add subspace fuel to a tank when picked
+up'?"* - and fuel pods from other encounters later, so the mechanism is ANY
+pod's, the pirate its first user. `rrsim.pod_pick`, `fuel_pod` and
+`rrship.fuel_take`, `pod_lines` are normative.
+
+**What says "fuel".** A pod's `tloot` is already its contents handle: 0
+free (in the list), an eject's GROUP 1..15, a kill's or a work's `LOOT_KILL
+| tier` 80h..87h. **`LOOT_FUEL` 40h** is a FUEL POD - bit 6 alone, which
+neither form can carry - and its `tseed` is its UNITS of sub fuel (1..255,
+the high byte 0); `tsrc` 0. Nothing else changes: it is a `TK_POD` thing
+of the ordinary cargo pod's model (`MDL_POD`, trad `POD_RAD`), moved,
+fenced, cleared by a jump, listed at a POI and put back on a return
+(19.10.5: the list keeps the three bytes) as any pod. It holds no loot
+record and takes no hold cell, so the paths that read a GROUP's records
+find none for it (`nv_plist`'s put-back, `nv_psweep`, `here_sweep`). Any
+encounter may make one: a `TK_POD` with those two bytes, wherever it puts
+it (`pod_born(st, LOOT_FUEL, units)` behind the ship as an eject's,
+`fuel_pod` at a kill's field).
+
+**Scanned** (S, 17.12.3): the `CARGO POD` panel, its one CARGO line `SUB
+FUEL 14` - the units (`rrship.pod_lines`; SCR's `nv_plive`). The scanner's
+blip, `POD` and RNG are any pod's (19.10.4).
+
+**Taken** - SCR's pick-up rule unchanged (19.10.1: `TF_IN`, under
+`DOCK_SPEED`, out of contact, one answer a pod a visit), its answer by the
+TANK, not the hold (`rrship.fuel_take`): with `room` = `scap` - `sfuel`,
+
+| the tank | SCR | the note |
+|---|---|---|
+| full (`room` 0) | nothing asked; the pod stays | `SUB TANK FULL` (`RF_TFULL`, 30) |
+| room for all of it | `RRSL_PICK` (the thing + 1) | `FUEL RECOVERED` (`RF_PFUEL`, 29) |
+| room for part | `RRSL_PICK` | `SUB TANK FULL` |
+
+No `RRSL_PSTAT`: the hold is not touched. **The tank is the simulation's**
+(the NAV block, in the CRC), so the fuel goes in IN THE TICK, as the pick
+it rides: FLT's `fl_plink` taking `RRSL_PICK` on a fuel pod (`rrsim.
+pod_pick`, which `EVT_PICK`'s replay runs) puts `min(units, room)` into
+the tank and then, **THE REST STAYS IN THE POD**: `tseed` = what is left
+and the thing stays, or - none left - the thing is dropped as a cargo
+pod's is. `EVT_PICK` (0, 9 | n << 8) is recorded either way. *Chosen over
+"the rest is lost": the same bytes (`sub` on the pod's units leaves the
+rest and says which case it is), and a pod half-taken at a full tank is
+worth coming back to once a jump has spent some.* A pod whose units
+changed is, to the system's list, a pod gone and a new one (19.10.5's
+steps 2 and 3: its entry moves to the end). A fuel pod in a run whose
+tank does not count (`NVF_FUEL` clear) is never made; nothing guards it.
+
+**The pirate's** (17.8.2): `rrsim.fuel_pod(st, units)` in NAV's AREA tick
+the tick after the kill (FLT's step 14 bore the field that tick, `tage`
+0): the pod goes into the thing that is NOT that field - thing 0 when
+thing 1 is a `TK_FIELD` of `tage` 0, else thing 1 - every byte 0, then
+`TK_POD`, `T` and `trange` the field's, trad `POD_RAD`, `tloot`
+`LOOT_FUEL`, `tseed` the units, `tmodel` `MDL_POD`. So it is GUARANTEED
+(an ordinary kill's pod is a draw, and only into an empty thing): a cargo
+pod the field rolled is replaced, an empty thing filled, and whatever else
+stood there - an eject's pod, the only other thing open space can hold -
+is displaced (its records freed by 19.10.6's sweep).
+
+**Bytes** (module images, against `e077367f4`). *A pod that adds sub fuel
+to the tank when taken* - the mechanism, any pod's: **FLT +33** (`fl_plink`'s
+fuel case: the room, the rest left in the pod), **SCR +89** (`nv_ptake`'s
+answer by the tank; `nv_plive`'s `SUB FUEL n` line and its 10 bytes of text),
+**NAV +14** (the note `SUB TANK FULL`'s text) - **136 bytes**. *Making the
+pirate use it*: **NAV +39** net (`nv_farea` writes the pod at the field in
+place of the tank's sum and the kill's note). STN, SHL, R3D 0: the
+pod is the cargo pod's model.
+
+**Rows.** `rrnav.py --selfcheck` group 18 (`fevent_proofs`: the kill
+leaves a fuel pod of `pfuel..pfuel + pfuel_n - 1` units at the field, the
+tank unchanged; `EVT_PICK` puts it in; a tank 5 short takes 5 and leaves
+the rest in the pod; a full tank's pick changes nothing - red: `pod_pick`
+dropping a fuel pod as cargo), which also holds `rrsim.pod_pick`'s and
+`rrship.fuel_take`'s three cases; `t_regulus_drop` (SCR's `nv_plive` on a
+fuel pod against `rrship.pod_lines` for eight unit counts - red: tloot
+41h); `regulus-fuel-events` 3 (the
+pirate killed on MartyPC: a pod `LOOT_FUEL` stands, the tank 0 until the
+take, S's line `SUB FUEL n`, flown into - `FUEL RECOVERED`, the tank up
+by n, the pod gone; and a pod poked onto a FULL tank - `SUB TANK FULL`,
+the pod stays, the tank full).
 
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 
@@ -21881,6 +22134,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `branch` | 34h | percent, node | a branch on the RECORDED stream's draw | RESERVED |
 | `unlock` | 35h | pilot | a player pilot MET (21.6) | RESERVED |
 | `upgrade` | 36h | u | a grade of SHIP UPGRADE u granted as OUTFIT buys it, free; at its max nothing, said (20.13.2) | built (`RR_ABI` 109) |
+| `fillsub` | 39h | - | the SUB tank filled to its capacity, the fuel event over (`EVT_TALK` 3, `RRTE_FILL` 4: the GAS CLOUD's answer, 17.8.2): ENDS | built (`RR_ABI` 132, `RR_SIMVER` 53) |
 
 `rrtalk.py --check` REFUSES a reserved op in a shipped talk: the reference
 plays it, the guest has no code for it until its wave. `branch` must draw
@@ -21914,12 +22168,22 @@ close, 19.13) exactly as H's tutorial does.
 | 0 `RRTB_NODE` | db the node to open |
 | 1 `RRTB_SPK` | db the speaker: 0 nobody, 1 a STATION (id its POI), 2 a PILOT (id the pilot) |
 | 2 `RRTB_SID` | db its id |
-| 3 `RRTB_OUT` | db the outcome the talk ended with, for the opener and a host: 0 none, 1 dock, 2 fight, 3 leave (STN writes it at END) |
+| 3 `RRTB_OUT` | db the outcome the talk ended with, for the opener and a host: 0 none, 1 dock, 2 fight, 3 leave, 4 fill (`RR_ABI` 132; STN writes it at END) |
 | 4 `RRTB_V0`, 6 `RRTB_V1` | dw the two values (`{0}`, `{1}`, `$0`, `$1`) |
 
 **Openers**: STN's arrival (`run_intro` 2: `STORY<background>`) and T at a
 station (from 2: the station); SCR's station hail (20.7) and pirate hail
-(20.8), from 0: the flight. The speaker's NAME is the station record's
+(20.8), from 0: the flight; and (`RR_SIMVER` 53) **an ENCOUNTER TALK FROM A
+DROP-OUT**, the GAS CLOUD's (17.8.2) - the general shape for any talk a
+flight event opens with no key pressed: NAV leaves a STATE in its block at
+the drop-out (`fstate` `FE_GAS`), and SCR's SYSTEM frame (`nv_gas`, after
+the ring and before the pods) opens the talk while NAV is in an AREA, that
+state stands and no talk outcome is waiting on FLT's tick (`RRSL_TALK` 0 -
+or the frame between the talk's END and FLT's next tick would open it
+again). The answer that moves the simulation is an `EVT_TALK` as a
+parley's is, and its application CLEARS the state, which is what stops the
+opener. Nothing about the opening is in the recording: it is a screen, and
+the replay needs only the event. The speaker's NAME is the station record's
 (`st_srec` with the talk block's POI as `RRSL_STN`) or the pilot's
 (`rrtk_pname`, by pilot id); the SERVICES paragraph is the record's.
 
@@ -22014,7 +22278,7 @@ engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
 
 | outcome | how | replays |
 |---|---|---|
-| `fight`, `leave` | `EVT_TALK` through `RRSL_TALK` and FLT's ring | yes: the recording carries it |
+| `fight`, `leave`, `fillsub` | `EVT_TALK` through `RRSL_TALK` and FLT's ring | yes: the recording carries it |
 | `takecr`, `givecr`, `takecargo`, flags, `greet` | the RUN block, by STN (as the station's purchases) | the save carries them; a recording's flight does not need them |
 | the hold's weight after `takecargo` | `RRSL_PSTAT` -> `EVT_PSTAT` (19.13) | yes |
 | `dock` | a mode request | (no flight) |

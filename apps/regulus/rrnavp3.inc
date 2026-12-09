@@ -757,8 +757,26 @@ nv_minfo:
     call nv_sdec
     mov si, nv_s_kkm
     call nv_scat
-    mov al, 0
+    mov ax, NVC_VAL << 8 | 0
     call .ln
+    mov es, [rr_ctx + RRC_STATE]    ; (17.8.2) A RUN'S CHOICE PAST THE TANK:
+    test byte [es:NV + NVB_FLAGS], NVF_FUEL ; the JMP line reads OUT OF
+    jz .jm                          ; REACH in the warning ink (the row's
+    mov bl, [nv_mcho]               ; ink, 17.12.1, is the list's; this is
+    cmp bl, [es:NV + NVB_HERE]      ; the words - RNG's 12 cells at most)
+    je .jm
+    call nv_mcost
+    mov es, [rr_ctx + RRC_STATE]
+    cmp al, [es:NV + NVB_SFUEL]
+    jbe .jm
+    push ds
+    pop es
+    mov di, nv_tb
+    mov si, nv_s_slow
+    call nv_scat
+    mov ax, NVC_HOT << 8 | 1
+    jmp short .j1
+.jm:
     push ds
     pop es
     mov di, nv_tb               ; JMP n.n S
@@ -778,7 +796,8 @@ nv_minfo:
     stosw
     mov ax, 'S'
     stosw
-    mov al, 1
+    mov ax, NVC_VAL << 8 | 1
+.j1:
     call .ln
     push ds
     pop es
@@ -789,9 +808,10 @@ nv_minfo:
     call nv_sdec
     mov ax, '%'
     stosw
-    mov al, 2
-.ln:                            ; AL = the info line (0..2): nv_tb there
-    mov [nv_mil], al
+    mov ax, NVC_HOT << 8 | 2
+.ln:                            ; AL = the info line (0..2): nv_tb there,
+    mov [nv_mil], al            ; in the ink AH
+    push ax
     mov si, [nv_ly]
     mov cx, [G(RRG_SW)]
     shr cx, 1
@@ -806,11 +826,8 @@ nv_minfo:
     mov cx, 30
     xor dx, dx
     call nv_gstr
-    mov byte [nv_link2], NVC_VAL
-    cmp byte [nv_mil], 2
-    jne .l2
-    mov byte [nv_link2], NVC_HOT
-.l2:
+    pop ax
+    mov [nv_link2], ah
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:SY + 3]
     add al, [nv_mil]

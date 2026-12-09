@@ -300,6 +300,18 @@ def main():
         red[il + k] = 0x20
     if not brnotes(bytes(red), bn, Q):
         FAILS.append("red arm: with rl_ilab blanked the breach note still equals the reference")
+    pv, nf = label("nv_plive"), 0                   # (19.10.7) A FUEL POD's line
+    for units in (1, 9, 10, 14, 20, 99, 100, 255):
+        for tl in (S.LOOT_FUEL, S.LOOT_FUEL | 1):       # (| 1: the red arm - no fuel pod)
+            t = bytearray(Q["FST_SIZE"])
+            t[Q["FST_tkind"]], t[Q["FST_tloot"]] = S.TK_POD, tl
+            t[Q["FST_tseed"]] = units
+            out = run_state(bytes(img), pv, [(Q["FS_thing"], bytes(t))], [(bss("nv_podi"), b"\0")])
+            want = b"%c" % F_CARGO + R.pod_lines(b"", S.LOOT_FUEL, units)[0].encode() + b"\0"
+            if (tl == S.LOOT_FUEL) != out.startswith(want):
+                FAILS.append("nv_plive, a fuel pod of %d (tloot %02X): %r (want %s%r)"
+                             % (units, tl, out[:len(want)], "" if tl == S.LOOT_FUEL else "not ", want))
+            nf += 1
     hr, nh = label("nv_hrng"), 0
     for lk in (0, 1):
         for v in (list(range(0, 2400, 7)) + [1998, 1999, 2000, 2001, 2199, 2200, 65535, 30000]
@@ -319,8 +331,8 @@ def main():
         sys.exit(1)
     print("t_regulus_drop: ok - SCR's nv_kcargo equals rrship.kill_cargo for %d hulls x 8 "
           "tiers, nv_pline equals rrship.pod_lines for every item and count, nv_flive "
-          "rrship.field_lines, nv_hrng rrnav.here_range and nv_brnote rrship.breach_note; "
-          "the red arms part"
+          "rrship.field_lines, a fuel pod's nv_plive rrship.pod_lines, nv_hrng "
+          "rrnav.here_range and nv_brnote rrship.breach_note; the red arms part"
           % len(R._MODEL_ROW))
 
 

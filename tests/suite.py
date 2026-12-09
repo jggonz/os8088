@@ -4704,8 +4704,9 @@ SOAK = [
         "the XT's VGA - NEW RUN's record and NAV's block with the WREN's FULL tanks "
         "(NVF_FUEL, the home node), the cockpit's fuel instruments rrnav.fuel_inst's, "
         "a subspace jump spending rrship.sub_cost, a J past the tank STARTED (F2, "
-        "17.8.2: SUB FUEL TOO LOW and RRFU_SLOW), dry on the way and to a station on "
-        "one unit (the roll forced to the GAS CLOUD), REFUEL and "
+        "17.8.2: SUB FUEL TOO LOW, asserted on all three, and RRFU_SLOW), dry on the "
+        "way and to a station on one unit (the roll forced to the GAS CLOUD: since "
+        "RR_SIMVER 53 a drop-out whose talk's answer fills the tank), REFUEL and "
         "the launch putting the record's tanks into NAV's block, NO JUMP FUEL, and "
         "the last lane spent at its entry and STRANDED at the arrival: RESULT, the "
         "slot written STRANDED (6). Red, by hand: the lane refusal's jae made a "
@@ -4713,16 +4714,22 @@ SOAK = [
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-fuel-events", "soak", py("tests/regulusfevt.py"), 130.0,
-        "REGULUS-SPEC 17.8.2 (the fuel wave F2, RR_SIMVER 51, RR_ABI 128): the "
+        "REGULUS-SPEC 17.8.2, 19.10.7 (the fuel wave F2, RR_SIMVER 53, RR_ABI 132): the "
         "four OUT OF SUBSPACE FUEL events played end to end in a real run (NEW RUN "
         "0005) on the 5150's CGA, its lone Hercules and the XT's VGA, the roll's "
         "odds poked in NAV's nv_fdrift to reach each - a J on an empty tank STARTS "
-        "and runs dry; the GAS CLOUD fills the tank and the jump goes on; DISTRESS "
-        "drops out in open space with the beacon's offer, Enter lights it, the "
+        "and runs dry; the GAS CLOUD drops out and opens its TALK, whose answer fills "
+        "the tank; a jump on half its cost keeps SUB FUEL TOO LOW on the line into "
+        "JUMP and shows SUB FUEL EMPTY after its DISTRESS drop-out (notes a mode "
+        "change cut off are said again), then the beacon's offer, Enter lights it, the "
         "TANKER arrives in 10 s, docks (STN on RRSL_TANKER: the subspace unit 3x, "
-        "REFUEL charged at it, LEAVE launching nothing); the PIRATE spawns, is "
-        "killed for 10-20 units; DRIFT ends the run ADRIFT - RESULT's line, the "
-        "slot state 7. Red: RFRED=1 makes nv_sdry `clc; ret` - GAS and the tanker FAIL",
+        "REFUEL charged at it, LEAVE launching nothing); the PIRATE spawns and, "
+        "killed, leaves a FUEL POD of 10-20 units with the tank unchanged - a full "
+        "tank's take refused (SUB TANK FULL, the pod kept), an empty one's FUEL "
+        "RECOVERED and exactly the pod's units; DRIFT's beat (LOST IN SUBSPACE) "
+        "then the run ends ADRIFT - RESULT's line, the slot state 7. Red: RFRED="
+        "roll (nv_sdry `ret`: GAS and the tanker FAIL), pod (fl_plink blind to "
+        "LOOT_FUEL: the take FAILS), note (no note said again: both notes FAIL)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusexact", "soak", py("tests/regulusexact.py"), 95.0,

@@ -1863,6 +1863,11 @@ st_hud:
     jz .x
     mov bl, [es:RRSX + RRSX_FUELF]  ; THE TANKS (rrnav.fuel_inst)
     and bl, RRFU_SLOW
+    mov al, [si + RRSH_SFUEL]   ; (17.8.2) SUB FUEL BOUGHT - the tanker's
+    cmp al, [RRST_NAV + FNV_SFUEL]  ; REFUEL, a station's: SLOW stood for
+    jbe .sl                     ; NAV's old tank, and LEAVE's EVT_REFIT
+    xor bl, bl                  ; (after the save) is NAV's next word on it
+.sl:
     mov al, [si + RRSH_JFUEL]
     mov dl, [RRST_NAV + FNV_JCAP]
     call .m

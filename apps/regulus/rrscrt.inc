@@ -26,6 +26,28 @@ nv_tkopen:
     ret
 PGREQ_TALK  equ 2               ; (STN's PGK_TALK)
 
+; nv_gas - THE GAS CLOUD'S TALK (RR_SIMVER 53, 17.8.2): SYSTEM's frame, NAV
+; in an AREA with the fuel event FE_GAS (the roll's drop-out) and no talk
+; outcome waiting on FLT's tick - the talk GAS (topic STORY, nobody
+; speaking). Its one answer, FILLSUB, is EVT_TALK 3: the tank full, the
+; event over. An ENCOUNTER TALK FROM A DROP-OUT: a NAV state the drop-out
+; leaves, read by SCR's frame, which opens the talk as a hail's answer does
+nv_gas:
+    mov es, [rr_ctx + RRC_STATE]
+    cmp byte [es:NV + NVB_FSTATE], NVFE_GAS
+    jne .x
+    cmp byte [es:NV + NVB_MODE], NM_AREA
+    jne .x
+    mov es, [rr_ctx + RRC_SCENE]
+    cmp byte [es:RRSL + RRSL_TALK], 0
+    jne .x                      ; (answered: FLT's tick has not taken it)
+    mov ax, RRTK_GAS | RRTS_NONE << 8
+    xor bx, bx
+    xor dx, dx
+    jmp nv_tkopen
+.x:
+    ret
+
 ; nv_greeted - BL = a station's POI -> CF=1 it has hailed you this run (its
 ; entry's RRFS_GREET), or this is no run; CF=0 not yet. ES = STATE
 nv_greeted:

@@ -607,6 +607,8 @@ nv_brnote:
 nv_s_bempty: db 'EMPTY SECTION', 0
 nv_s_bsecs:  db ' SECTIONS', 0
 nv_s_blost:  db ' LOST', 0
+    db RRT_F_CARGO              ; (19.10.7) a fuel pod's scan line, its units after
+nv_s_sfuel:  db 'SUB FUEL '
 ; nv_pthing - AL = a loot group (or LOOT_KILL): CF=0 when a TK_POD thing
 ; with that tloot stands. ES = STATE. Clobbers SI
 nv_pthing:
@@ -690,6 +692,9 @@ nv_ptake:
     cmp ax, NV_DOCK_SPEED
     jae .x
     mov [nv_podl], dl
+    mov al, [es:si + FST_tloot]
+    cmp al, FLOOT_FUEL          ; (19.10.7) A FUEL POD: by the TANK
+    je .fuel                    ; (rrship.fuel_take)
     call nv_pmask
     mov word [nv_ptook], 0      ; (and nv_pleft)
     mov al, [es:si + FST_tloot]
@@ -758,6 +763,20 @@ nv_ptake:
     mov al, NVRF_HOLDFULL
 .note:
     jmp nv_refuse2
+.fuel:
+    mov ah, [es:NV + NVB_SCAP]  ; the room: none - SUB TANK FULL, the pod
+    sub ah, [es:NV + NVB_SFUEL] ; stays; all of it - FUEL RECOVERED; part -
+    mov al, NVRF_TFULL          ; SUB TANK FULL (FLT's pod_pick leaves the
+    jbe .note                   ; rest in the pod). The pick: no PSTAT
+    cmp ah, [es:si + FST_tseed]
+    jb .fp
+    mov al, NVRF_PFUEL
+.fp:
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_PICK], dl
+    pop es
+    jmp short .note
 .x:
     ret
 
@@ -1149,6 +1168,8 @@ nv_plive:
     cmp byte [es:si + FST_tkind], FTK_POD
     jne .x
     mov al, [es:si + FST_tloot]
+    cmp al, FLOOT_FUEL          ; (19.10.7) A FUEL POD: 'SUB FUEL 14'
+    je .f
     test al, RL_LOOTKILL        ; (A5: LOOT_KILL | the tier)
     jz .g
     mov bl, al
@@ -1156,6 +1177,21 @@ nv_plive:
     mov ax, [es:si + FST_tseed]
     call nv_kcargo
     jmp short nv_pline
+.f:
+    mov al, [es:si + FST_tseed]
+    mov si, nv_s_sfuel - 1      ; (its first byte RRT_F_CARGO)
+.fc:
+    mov ah, [si]
+    mov [di], ah
+    inc si
+    inc di
+    cmp si, nv_s_sfuel + 9
+    jb .fc
+    xor ah, ah
+    call nv_sdec
+    mov byte [di], 0
+    inc di
+    ret
 .g:
     mov dh, al
     xor bx, bx

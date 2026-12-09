@@ -1224,10 +1224,12 @@ st_kstn:
     jmp st_service
 .e6:
     cmp al, M_REFUEL            ; REFUEL: its page (19.18.10), the amounts
-    jne .e7                     ; filled, the cursor on JUMP
-    mov byte [st_pg], PG_FUEL
-    mov byte [st_foc], FOC_FUEL
-    mov byte [st_fcu], 0
+    jne .e7                     ; filled, the cursor on JUMP - on SUB at the
+    mov byte [st_pg], PG_FUEL   ; tanker (17.8.2: it sells no jump fuel;
+    mov byte [st_foc], FOC_FUEL ; st_tnk 0FFh)
+    mov al, [st_tnk]
+    and al, 1
+    mov [st_fcu], al
     call st_ffill
     call st_right
     jmp st_orows

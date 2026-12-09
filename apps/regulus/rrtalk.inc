@@ -942,9 +942,9 @@ st_tfin:
     mov al, RRPGB_DOCK
     jmp tl_back
 .ev:
-    cmp al, RRTE_FIGHT          ; FIGHT, LEAVE: the simulation's EVT_TALK
-    jb .bk                      ; (FLT's link: RRSL_TALK, TALK_ENGAGE 1,
-    dec ax                      ; TALK_LEAVE 2 - REGULUS-SPEC 20.8)
+    cmp al, RRTE_FIGHT          ; FIGHT, LEAVE, FILL: the simulation's
+    jb .bk                      ; EVT_TALK (FLT's link: RRSL_TALK, TALK_ENGAGE
+    dec ax                      ; 1, TALK_LEAVE 2 - 20.8; TALK_FILL 3, 17.8.2)
     mov es, [rr_ctx + RRC_SCENE]
     mov [es:RRSL + RRSL_TALK], al
 .bk:
@@ -1218,6 +1218,9 @@ st_tact:
 .a10:
     mov ah, RRTE_FIGHT
     cmp al, RRTO_FIGHT
+    je .e
+    mov ah, RRTE_FILL           ; (17.8.2) FILLSUB: the GAS CLOUD's answer,
+    cmp al, RRTO_FILLSUB        ; EVT_TALK 3 (st_tfin)
     je .e
     mov ah, RRTE_LEAVE
     cmp al, RRTO_LEAVE
