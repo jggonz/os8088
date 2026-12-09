@@ -510,9 +510,12 @@ RR_ABI          equ 137         ; the spine refuses a module built with another
                                 ; spine's read unpacks the first set's chunk
                                 ; there); RRK_ENC's open stages it in front
                                 ; 137: THE CGA STORE DERIVED (REGULUS-SPEC
-                                ; 21.8.2): no CGA pilot store shipped - CGA's
-                                ; kit reads mode 0Dh's (RRF_ADP 2) and VIDC's
-                                ; INIT makes the CGA's (1) out of it in place
+                                ; 21.8.2) - an OPTION, make RRCGAD=1, off as
+                                ; shipped (one number both arms: one package,
+                                ; one make): under it no CGA pilot store is
+                                ; shipped - CGA's kit reads mode 0Dh's
+                                ; (RRF_ADP 2) and VIDC's INIT makes the
+                                ; CGA's (1) out of it in place
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -659,10 +662,10 @@ RRA_NCOMM       equ 11          ; the lists: 0 a fight's START, then RRCM_*
 ; the glyphs) - the data group's 'F' member whose id is the door's VID
 ; (rr_vid), read with the ART at the door, so no disk read in play. Its RFAs'
 ; offsets are TABLES' own: a module reads a pilot's portrait at
-; [RRF_OFF + RRF_DIR + id * 2], id 0 nobody's the ART's BLANK PORTRAIT. A
-; CGA machine reads mode 0Dh's (RRF_ADP 2) and VIDC's INIT makes the CGA's
-; out of it in place before any module reads a portrait (RR_ABI 137,
-; REGULUS-SPEC 21.8.2: rrvid.asm's rrcgad.inc)
+; [RRF_OFF + RRF_DIR + id * 2], id 0 nobody's the ART's BLANK PORTRAIT.
+; Under make RRCGAD=1 (off as shipped) a CGA machine reads mode 0Dh's
+; (RRF_ADP 2) and VIDC's INIT makes the CGA's out of it in place before any
+; module reads a portrait (RR_ABI 137, REGULUS-SPEC 21.8.2: rrcgad.inc)
 RRF_OFF         equ RR_TABLES_KB * 1024
 RRF_SIZE        equ 4           ; 'RRF', db 1; dw its bytes
 RRF_ADP         equ 6           ; db the adapter (0 Hercules, 1 CGA, 2 0Dh)

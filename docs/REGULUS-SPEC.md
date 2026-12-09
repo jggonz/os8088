@@ -2521,23 +2521,26 @@ COMPOSER (13.2.1), each its own stream from a PARAGRAPH of the part (a
 member read alone is an `op_into` row: the composer's re-read, 7.6.3), in an
 order where every machine's members lie TOGETHER - **one read a door**:
 
-| # | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
-|---|---|---|---|---|---|---|---|---|---|
-| member | R3DH (`rr3dk`) delta | F0 | `ckh` | R3DP delta | VP delta | **F2** | `ckl` | R3DC delta | VIDC delta |
+| # | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| member | R3DH (`rr3dk`) delta | F0 | `ckh` | R3DP delta | VP delta | F2 | `ckl` | F1 | R3DC delta | VIDC delta |
 
 A lone Hercules reads 0-2, a Hercules beside a colour card 1-2 (its R3D and
-VID are the bases), a VGA or an EGA 3-6, a CGA 5-8 - **F2 for both** (since
-`RR_ABI` 137 the disk carries no CGA store, F1: VIDC derives it, 21.8.2). The table is the
+VID are the bases), a VGA or an EGA 3-6, a CGA 6-9. **As shipped.** Under
+the OPTION `make RRCGAD=1` (`RR_ABI` 137, 21.8.2; off as shipped) F1 is
+not a member: nine, and a CGA reads 5-8 - **F2 for both**, VIDC deriving
+the CGA's store out of it. The table is the
 spine's (`rrkits.inc`: `RR_KTAB`, a member's kind, id, bytes, its stream's
 and its paragraph; `RR_KRUN`, a machine's R3D id, its first member and their
 count), and `rrgroup.py kits` refuses an order in which a machine's members
 do not lie together (`kit_runs`, off `rrbudget.MACHINES` / `MACHINE_BLK`).
 **The pilot stores are members of their own between the kits that share
-them**, so a store two adapters need is one copy. That is how CGA's
-portraits came out of mode 0Dh's (F2, `RR_ABI` 137, 21.8.2) with no format
-change: F1 left `RRKIT_MEMS`, CGA's run became 5-8 (F2, `ckl`, R3DC, VIDC),
-and `rr_kread`'s store check (`id == rr_vid`) accepts F2's id on VIDC as
-well - the member's id is the VID it was keyed to, a byte of `kit_member`.
+them**, so a store two adapters need is one copy. That is how `RRCGAD=1`
+has CGA's portraits come out of mode 0Dh's (F2, `RR_ABI` 137, 21.8.2) with
+no format change: F1 leaves `RRKIT_MEMS`, CGA's run becomes 5-8 (F2, `ckl`,
+R3DC, VIDC), and `rr_kread`'s store check (`id == rr_vid`) accepts F2's id
+on VIDC as well (`%if RR_CGAD`) - the member's id is the VID it was keyed
+to, a byte of `kit_member`.
 
 **`RRZ`** (`make RRZ=lzb|lz4`, default `lzb`; a `COMPRESS=` kernel's own
 format wins, since it reads no other) is both parts' stream format,
@@ -2553,9 +2556,12 @@ format wins, since it reads no other) is both parts' stream format,
 | `REGULUS.O88` (`RR_ABI` 134, the groups: 276,895) | **236,143** | 266,911 |
 | the 360KB disk's clusters (of 354) | 274 -> **234** | 264 |
 
-**At `RR_ABI` 137** (the CGA store derived, 21.8.2; `RRZ=lzb`): THE KITS
-41,546 (nine members), the CGA's run 17,690 (it reads F2), `REGULUS.O88`
-**234,623**, the 360KB disk **233** clusters.
+**The option, `RRCGAD=1`** (the CGA store derived, 21.8.2; `RRZ=lzb`,
+measured on its own tree at `RR_ABI` 137): THE KITS 43,061 -> 41,546 (nine
+members), the CGA's run 12,469 -> 17,690 (it reads F2), `REGULUS.O88` 1,520
+bytes less (236,143 -> 234,623 then; 237,652 -> 236,116 on the tree that
+gated it, -1,536), the 360KB disk 234 -> 233 clusters. **Off as shipped**:
+the kits, the runs and the clusters are the table's above.
 
 **The part table** is the spine's rows, `OP_ZERO` carve, then the lazy
 rows: DBG's (a debug package's, 16), the everything part, the kits, the
@@ -8402,9 +8408,9 @@ since then this machine's home past `RRCK_LHEAD`. **AMENDED (`RR_ABI` 134,
 tree, the least. Since E3 the block carries THE RUN'S HEADROOM and the
 homes are VGA/EGA **49,904 (the least)**, Hercules + colour 51,184, CGA
 57,600, lone Hercules 65,424 (MEASURED); `RRSV_RUNRAM`'s BX is the
-least's bytes past the head, 49,888. **AMENDED (`RR_ABI` 137, 21.8.2)**: the
-CGA's home is 47,648 since its TABLES piece holds the mode 0Dh store it
-derives from - the least - and BX 47,632.
+least's bytes past the head, 49,888. **Under the option `RRCGAD=1`**
+(21.8.2, off as shipped) the CGA's home is 47,648 since its TABLES piece
+holds the mode 0Dh store it derives from - the least - and BX 47,632.
 
 **When the composer runs** (checked in the code, 2026-12-09). `rr_ckpose`
 is called by `rr_video` at every mode set and composes only when MODELS' art
@@ -9001,9 +9007,10 @@ module may - SHL's NEW RUN catalogue icons are five of the same pictures
 THE PILOT STORE, per adapter, in TABLES past `RRF_OFF`; the ART keeps the
 BLANKs, the blank portraits, the comm table, the VOICES (a pool set per
 pilot id and the COMPUTER's, `RRA_VOICE`) and the icons - 7,413 bytes.
-**Since `RR_ABI` 137** a CGA's portraits are DERIVED at the door from the
-mode 0Dh store (21.8.2): the disk carries two stores, not three, and the
-portraits a CGA draws are byte for byte the same.
+**Under the option `RRCGAD=1`** (`RR_ABI` 137, off as shipped) a CGA's
+portraits are DERIVED at the door from the mode 0Dh store (21.8.2): the
+disk carries two stores, not three, and the portraits a CGA draws are byte
+for byte the same.
 
 **A failed read fails nothing.** `rr_artld` answers no error: a part that
 could not be read or expanded leaves TABLES without its mark, the cockpit
@@ -23726,10 +23733,10 @@ before; the plan estimated 10,480 / 6,624 / 15,120).
 
 **WHERE IT LIVES** (since `RR_ABI` 125, 2.4): TABLES is the first piece of
 THE ADAPTER'S BLOCK, `RRF_OFF` + THIS adapter's store, so a Hercules carries
-9,769 bytes of it and not 14,862. **AMENDED (`RR_ABI` 137, 21.8.2)**: the
-disk ships no CGA store; a CGA reads mode 0Dh's and VIDC makes the CGA's out
-of it, so a CGA's TABLES piece is `RRF_OFF` + 14,862 too (the larger of the
-store it reads and the one it makes). A door after the window moved to another
+9,769 bytes of it and not 14,862. **Under the option `RRCGAD=1`** (21.8.2,
+off as shipped) the disk ships no CGA store; a CGA reads mode 0Dh's and
+VIDC makes the CGA's out of it, so a CGA's TABLES piece is `RRF_OFF` +
+14,862 too (the larger of the store it reads and the one it makes). A door after the window moved to another
 adapter's display RE-CUTS the block and reads THE DATA GROUP again
 (`rr_gok`), which expands the new adapter's store. **Until 125 nothing did**:
 the data group's `rr_gok` was set once and never cleared, so after such a
@@ -23863,10 +23870,33 @@ faction poked into the home station's record, the same on a second open,
 another face of the same faction under another seed, and the placeholder
 for NOBODY.
 
-#### 21.8.2 THE CGA DERIVATION (`RR_ABI` 137)
+#### 21.8.2 THE CGA DERIVATION (`RR_ABI` 137) - an OPTION, `make RRCGAD=1`, OFF as shipped
 
 The owner (2026-12-09), approving the plan's idea: *drop the CGA pilot store
-from the disk and derive it on CGA machines from the 16-colour one.* The CGA
+from the disk and derive it on CGA machines from the 16-colour one.* It was
+built, measured, and then GATED OFF the same day (the owner: *"Can we gate
+this change off? I'd like to keep it as an option, but since LZB came in
+with more room than estimated, and this is 2s instead of 1s, we can
+probably afford to not do it. But keep the code so we don't have to spend
+hours re-deriving it, and its just a switch to turn on."*). **As shipped**
+the disk carries F1, the CGA's kit run is 6-9 (7.6.1), VIDC is assembled
+without `rrcgad.inc` or its call and `rr_kread` keeps `id == rr_vid` alone:
+the shipped package is the pre-derivation one but for the `RR_ABI` byte.
+**`make RRCGAD=1`** builds everything below. The knob is ONE generated
+include, `build/rrgen/rrcgadsw.inc` (`%define RR_CGAD 0|1`, stamp-tracked):
+the spine and VIDC `%if` on it and `rrbudget.cgad()` reads it for
+`rrbudget.py` and `rrgroup.py`, so the kits, the block and the gate follow
+the knob together. **What the option costs and buys** (MEASURED, below):
+1,520 package bytes and a 360KB cluster less, for +1,739 resident on a
+CGA, `RR_RUNRAM_LEAST` 49,888 -> 47,632, and **1.167 s** of derivation at
+the CGA's first door (25.18 -> 27.20 s with F2's larger read). **Untried**:
+skipping an overlay byte equal to its base's (60% of the overlay bytes),
+the one lever left that is not more scratch. **`RR_ABI` stays 137 in both
+arms**: the spine, VIDC and the kits are one package built by one make, so
+no module of one arm meets a spine of the other; the number records that
+the contract has the option.
+
+The CGA
 art was always a function of the mode 0Dh art: the same pilot, the same
 pixels, a 2-bit ink a ROLE. So the kit run of a CGA reads F2 - the one copy
 VGA and EGA read (7.6.1) - and the CGA's store is MADE at the door, in the
@@ -23947,10 +23977,14 @@ pixels a step, two of the four plane fields' exchanges per pair of bytes),
 the flood's early stop, the base's ground taken as already of its role,
 and the stores as words.
 
-**THE PROOFS**: the host model is the build's (`cga_check`: the derivation
-is byte-identical to the CGA art's store, or the build stops). The guest's
+**THE PROOFS** - and they run in BOTH arms, which is what keeps the option
+honest while it is off: the host model is the build's (`cga_check`: the
+derivation is byte-identical to the CGA art's store, or the build stops,
+`RRCGAD` or not). The guest's
 is `tests/unit/t_regulus_cgad.py` (`t_regulus_cgad`): the ASSEMBLED
-`vid_cgad` run under unicorn's 8086 on the ART and F2 leaves `rrfst1.bin`
+`vid_cgad` (the run's build's under `RRCGAD=1`, else a private
+`os88build.tree("RRCGAD=1")`'s) run under unicorn's 8086 on the ART and F2
+leaves `rrfst1.bin`
 byte for byte, every frame of every pilot decodes to its CGA art, the ART
 is untouched, the host model agrees from VIDC's own side data, a second
 INIT does nothing; red arms - a role map's byte flipped, the ground seeded
@@ -26352,9 +26386,9 @@ homes, MEASURED on the merged tree:
 | CGA | 24,832 | 57,600 |
 | **VGA, EGA** | **17,136 (the least)** | **49,904 (the least)** |
 
-*(**AMENDED, `RR_ABI` 137** (21.8.2): CGA's home is 47,648 - the least -
-and `RR_RUNRAM_LEAST` 47,632: its TABLES piece holds the mode 0Dh pilot
-store its VIDC derives the CGA's from.)*
+*(**Under the option `RRCGAD=1`** (21.8.2, off as shipped): CGA's home is
+47,648 - the least - and `RR_RUNRAM_LEAST` 47,632: its TABLES piece holds
+the mode 0Dh pilot store its VIDC derives the CGA's from.)*
 
 `RRSV_RUNRAM` 30 answers **BX = the least machine's bytes past
 `RRCK_LHEAD`** (`RR_RUNRAM_LEAST`, 49,888, generated into `rrlayout.inc`),
