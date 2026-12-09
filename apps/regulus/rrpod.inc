@@ -763,11 +763,12 @@ nv_ptake:
 
 ; nv_kcargo - rrship.kill_cargo: AX = a kill pod's tseed, BL its tloot
 ; (LOOT_KILL | the tier), BH its tsrc (the hull's model) -> AL = the item, AH
-; = the count. A5's WEAPON DROP first (rrship.kill_drop: d = (tseed >> 5) &
-; 31 - SCEPTRE at tier 5 up when d is 31, else one of the dead row's two
-; weapons at its tier, mount tseed's bit 10, when d < 4 + ((tier + 1) >> 1)),
-; else KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) & 3) (a stack at most).
-; Clobbers BX CX
+; = the count. A5's DROP first (rrship.kill_drop: d = (tseed >> 5) & 31 -
+; SCEPTRE at tier 5 up when d is 31, else, when d < 4 + ((tier + 1) >> 1),
+; one thing the dead row carries at its tier - its two weapons and, from
+; its tier, its utility (rl_kutil, 19.10.3.1) - candidate (tseed >> 10) mod
+; their number), else KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) & 3) (a
+; stack at most). Clobbers BX CX
 nv_kcargo:
     push ax
     push dx
@@ -797,21 +798,35 @@ nv_kcargo:
     mov bl, [rl_kmodel + bx]    ; the hull's row
     cmp bl, 0FFh
     je .c
+    shl bx, 1                   ; (19.10.3.1) the things it carries: two
+    mov cx, [rl_kutil + bx]     ; weapons and, from CL's tier, CH's utility
+    shr bx, 1
+    mov dl, ah                  ; (DL: the tier)
+    mov al, dh                  ; candidate (tseed >> 10) mod their number
+    shr al, 1
+    shr al, 1
+    cmp ah, cl
+    mov cl, 2
+    jb .k
+    inc cx
+.k:
+    xor ah, ah
+    div cl
+    mov al, ch                  ; the utility's item
+    cmp ah, 2
+    je .i
     mov cl, 4                   ; rl_kdrop[row x 16 + tier x 2 + mount]
     shl bx, cl
-    mov cl, ah
+    mov cl, dl
     shl cl, 1
     add bl, cl
-    mov al, dh
-    shr al, 1
-    shr al, 1
-    and al, 1
-    add bl, al
+    add bl, ah
     mov al, [rl_kdrop + bx]
     or al, al
     jz .c
 .w:
     add al, RL_IW0              ; its item: one
+.i:
     mov ah, 1
     pop dx
     pop cx

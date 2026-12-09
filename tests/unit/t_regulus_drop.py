@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """t_regulus_drop - Regulus Run's KILL POD DROP as SCR holds it (A5,
 REGULUS-SPEC 19.10.3): the assembled module's nv_kcargo (build's
-rrscr.bin, apps/regulus/rrpod.inc) equals rrship.kill_cargo - the dead
-ship's weapon at its tier's odds, SCEPTRE at tier 5 up, else the cargo - for
-every hull row, every tier and a sweep of seeds, on an 8086 emulated by
-unicorn (host only). Red arm: rl_kdrop zeroed in the image, and the guest
-must part from the reference.
+rrscr.bin, apps/regulus/rrpod.inc) equals rrship.kill_cargo - one thing the
+dead ship carries at its tier's odds (its two weapons and, from the tier it
+is fitted, its utility: 19.10.3.1), SCEPTRE at tier 5 up, else the cargo -
+for every hull row, every tier and a sweep of seeds, on an 8086 emulated by
+unicorn (host only); the sweep must see a MANTLE dropped. Red arms:
+rl_kdrop zeroed in the image, rl_kutil's tiers made 0FFh (the utility never
+a candidate), and the reference without the utility (rrship.UTIL_DROP) -
+each must part.
 
 And the POD SCAN's line (REGULUS-SPEC 17.12.3): nv_pline equals
 rrship.pod_lines' text - '4 FOD  4T  100CR', the count, the label, the mass
@@ -211,7 +214,9 @@ def sweep(img, at):
     models = sorted(R._MODEL_ROW) + [7]             # (7: no hull's model - the cargo)
     for m in models:
         for tier in range(8):
-            for ts in list(range(0, 2048, 23)) + [31 << 5, (31 << 5) | 1024, 5 << 5]:
+            for ts in list(range(0, 2048, 23)) + list(range(2048, 65536, 251)) \
+                    + [31 << 5, (31 << 5) | 1024, 5 << 5, (2 << 10) | (1 << 5)]:   # (19.10.3.1: bits
+                # 10 up, the candidate - mod 3 where a utility is one)
                 it, n = R.kill_cargo(ts, R.LOOT_KILL | tier, m)
                 ax = run(img, at, ts, (m << 8) | R.LOOT_KILL | tier)
                 if (ax & 0xFF, ax >> 8) != (it, n):
@@ -232,6 +237,25 @@ def main():
     drops = sum(1 for ts in range(2048) if R.kill_drop(R._MODEL_ROW and 1, 5, ts))
     if not drops:
         FAILS.append("no pod drops a weapon: the sweep proves nothing")
+    # (19.10.3.1) THE UTILITY: the sweep met a MANTLE dropped, the guest's
+    # rl_kutil blinded and the reference's rule switched off each part
+    mi = R.util_item(R.U_MANTLE)
+    nm = sum(1 for m in R._MODEL_ROW for tier in range(8) for ts in range(0, 65536, 251)
+             if R.kill_cargo(ts, R.LOOT_KILL | tier, m)[0] == mi)
+    if not nm:
+        FAILS.append("no kill pod in the sweep holds a MANTLE: the utility's drop is untested")
+    red = bytearray(img)
+    ku = label("rl_kutil")
+    for k in range(len(S.SHIP_NAMES)):
+        red[ku + 2 * k] = 0xFF
+    if not sweep(bytes(red), at):
+        FAILS.append("red arm: with rl_kutil's tiers 0FFh the guest still equals the reference")
+    R.UTIL_DROP = False
+    try:
+        if not sweep(bytes(img), at):
+            FAILS.append("red arm: the reference with no utility drop still equals the guest")
+    finally:
+        R.UTIL_DROP = True
     kd = label("rl_kdrop")
     for k in range(len(S.SHIP_NAMES) * 16):         # RED ARM: the table zeroed
         img[kd + k] = 0
