@@ -1,6 +1,6 @@
 # Shared skills in Claude Code and Codex
 
-The ten skills in `.claude/skills/` are the maintained sources, including
+The eleven skills in `.claude/skills/` are the maintained sources, including
 their lessons, workflow scripts and release helpers. `.agents/skills/` contains
 relative symlinks to those same directories for Codex discovery. Edit the
 sources; when adding a skill, add its discovery link too.
@@ -86,7 +86,8 @@ of the workflow; do not maintain a second set of Codex prompts.
    `test-full` once after the final batch, as the repository brief requires.
    Report skips and unavailable capabilities explicitly.
 
-Invoking `port-to-os8088`, `native-game-port` or `review-fork-pr` authorizes the
+Invoking `port-to-os8088`, `native-game-port`, `review-fork-pr` or `optimize-pr`
+authorizes the
 multi-agent work those skills describe on either host. If the host has no
 delegation capability, report that before starting a required multi-agent
 stage; a single agent cannot claim an independent review of its own work.
@@ -101,6 +102,8 @@ Use this stage map to locate the control flow in the shared scripts:
 | `native-game-port/workflows/port.js` | Five scouts → architect → sequential implementation/review/fix/verify waves with one repair round → completeness critic → final gate → performance audit. |
 | `review-fork-pr/workflows/review.js` | One reviewer per unit → fresh adversary per unit with findings → aggregate confirmed, uncertain and refuted findings. |
 | `review-fork-pr/workflows/fix.js` | Sequential approved batches; each fixer verifies and commits its own explicit paths, never pushes; aggregate applied, declined and failed batches. |
+| `optimize-pr/workflows/scan.js` | One read-only scanner per lens → fresh adversary per lens with rows → aggregate confirmed, owner, uncertain and refuted rows; report missing lenses as incomplete. |
+| `optimize-pr/workflows/apply.js` | Sequential approved batches; each applier measures every row, reverts what did not pay, proves equivalence, gates and commits its own paths, never pushes; stop at a batch whose build is not clean. |
 
 Discovery and invocation policy follow the
 [Codex skills documentation](https://learn.chatgpt.com/docs/build-skills).
