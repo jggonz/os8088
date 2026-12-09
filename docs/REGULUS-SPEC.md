@@ -24671,3 +24671,495 @@ spine. REGULUS.O88 278446 bytes; the 360 KB disk 275 of 354 clusters.
 `regulusflight`, `regulus-talk`, `regulussong`, `regulus-salvage`,
 `regulus-arrival`, `regulusnav`, `regulusnavkeys`, `regulusframe`,
 `regulus-pod`, `regulus-lane`, `regulusmods`, `regulus-run-save`.
+
+## 23. ENCOUNTERS: the INTERCEPT, the EVENT and the text sets they speak from (CONTRACT ONLY, 2026-12-09; normative `tools/rrenc.py`; no guest code yet - docs/plans/REGULUS-ENCOUNTERS-PLAN.md builds it)
+
+The owner (2026-12-09), condensed: *an encounter is being pulled out of a
+jump - at a random or a predefined spot - and a preset hail or event
+happening. A ship at a planet is a defined spot near the planet, and the
+planet stays a normal background prop. On the FIRST arrival at a location
+with nothing to do, an arrival event about 80% of the time; about 10% at a
+gate (out of one or to one) and at a place that already has something to
+do. Text in 2-4 KB compressed chunks, one decompressed through a small
+buffer when it is needed; sets of encounters loaded at the run's start or
+CONTINUE - roll which sets, then where their encounters go; the text gets
+whatever RAM is left. Repeats will happen: no bits stored against them. An
+event may spawn a ship a set distance short of the place (not necessarily
+hostile) or at the place itself, its prop staying a background prop until
+the ship goes. One ship and one big item - never a ship and a planet, never
+a ship and a station. Per location, reusing the visited bit: once resolved
+it cannot be done again, whether you leave, fail or anything else. Missions
+will use encounters; the out-of-fuel events basically are encounters. About
+200 missions or encounters at about 2.5 dialogs each, on the one 360 KB disk
+if it can be. No comedy ships or props.*
+
+This section is a CONTRACT: every number in it is labelled **MEASURED**
+(off a build or `rrenc.py` over the playbot), **DERIVED** (arithmetic on
+measured numbers) or **ESTIMATED** (a guess with its reasoning). The counts
+behind it are docs/reports/REGULUS-ENCOUNTER-COUNTS-2026-12-09.md.
+
+### 23.1 The names
+
+| name | what it is | trigger(s) |
+|---|---|---|
+| **ENCOUNTER** | the umbrella: anything authored or generated that HAPPENS to the ship in a system, and the 16-byte RECORD that says what (23.3) | all |
+| **INTERCEPT** | an encounter en route: the jump is pulled out SHORT of where it was going | `ROUTE` (at random, by the zone roll, 17.8 - repeats) and `SHORT` (at a set point short of a place) |
+| **EVENT** | an encounter on ARRIVAL: the jump ends at the place and the encounter is there | `ARRIVE` |
+| (the fuel events) | the subspace tank's drop-out (17.8.2), already four records of this model | `DRY` |
+| (a mission step) | RESERVED: an encounter a mission places (`mstep`, 23.8) | `STEP` |
+
+**Alternatives for the owner** (one word each, none taken): for the
+umbrella **INCIDENT** or **HAIL** (HAIL is narrower: not every encounter
+talks); for the en-route kind **INTERDICTION** (the genre's word, and
+longer than the 8-character notes like); for the arrival kind
+**LANDFALL** or **ARRIVAL**. The code names are the trigger names
+(`TRIG_*`), so a rename is words on the screen and in this document,
+nothing else.
+
+**What an encounter is not**: a comedy ship or prop (the owner: none); a
+second big item beside a place (23.2); a thing remembered across runs (no
+bits against repeats, 23.10).
+
+### 23.2 The model in ten lines
+
+1. An ENCOUNTER is a 16-byte RECORD: a TRIGGER, the PLACE CLASSES it may
+   happen at, a FACTION mask and a TIER window, a WEIGHT, a SPAWN, and a
+   TALK (a chunk and a node in it).
+2. The TRIGGERS are `ROUTE` and `SHORT` (INTERCEPT), `ARRIVE` (EVENT),
+   `DRY` (the fuel drop-out) and `STEP` (reserved, missions).
+3. `SHORT` and `ARRIVE` happen ONCE A PLACE: a place whose WHERE YOU HAVE
+   BEEN bit (17.12.1.4) is set has none, and the encounter's firing sets it.
+4. At a system's ENTRY a table is built - a byte a POI, the encounter
+   waiting there - a pure function of (galaxy seed, node, POI, the loaded
+   pool): leaving and coming back rolls nothing new.
+5. The roll: about 80% (205/256) at a NOTHING-TO-DO place, about 10%
+   (26/256) at a gate, a gate arrived through, and a SOMETHING-TO-DO place.
+6. The SPAWN is NONE, ONE ship (FIGHT, HOLD, CIVIL, CIVIL-FIGHTS) or ONE
+   big ITEM - and an ITEM only in open space, because a place IS a big item.
+7. A ship AT a prop place holds the prop as a BACKGROUND prop (its form,
+   no collision, no local object) until the ship is gone; `SHORT` puts the
+   ship `stand` x 64 su short of the place with the place pinned (11.7.2).
+8. The TALK opens at the drop-out (`EF_ATONCE`) or at the hail (C, the
+   parley's key); its outcomes are the talk engine's ops (20.5), four of the
+   reserved ones built here (`spawn`, `note`, `branch`, the fuel trio).
+9. The TEXT lives in SETS in `REGULUS.ENC`: at NEW RUN and CONTINUE the
+   run's seed picks the sets that fit THE RUN'S RAM (13.2.2), reads them
+   packed, and places the PLACED records over the galaxy.
+10. A chunk (at most 8,704 bytes unpacked, 2-4.5 KB packed) is unpacked into
+    the topic window (19.11.5) only when its encounter fires.
+
+### 23.3 The ENCOUNTER RECORD (16 bytes; `rrenc.record_bytes`, `read_record`, `rec_ok`)
+
+| off | size | name | meaning |
+|---|---|---|---|
+| 0 | 1 | `ER_TRIG` | bits 0-2 the TRIGGER (`TRIG_ROUTE` 0, `SHORT` 1, `ARRIVE` 2, `DRY` 3, `STEP` 4); bit 3 `EF_PLACED` (placed at the run's start, 23.6.3, not drawn from the pool); bit 4 `EF_ATONCE` (the talk opens at the drop-out; else at the hail); bit 5 `EF_CORE` (a CORE record, 23.4: in NAV's image, not the pack); bits 6-7 0 |
+| 1 | 1 | `ER_STAND` | `SHORT`: the stand-off in units of `STAND_UNIT` 64 su (1..255); 0 otherwise |
+| 2 | 2 | `ER_PLACES` | the PLACE CLASSES, a bit a class: bits 0-8 the POI kinds 1-9 (SUN, PLANET, NEBULA, STATION, GATE, BELT, BEACON, WRECK, COMET: `rrnav.K_*` less 1), bit 9 a SITE (a POI whose byte 9 has a site kind, 22.3), bit 10 OPEN SPACE (`ROUTE`, `DRY` only) |
+| 4 | 1 | `ER_FACS` | the factions it may happen under (21.1: a bit a faction, 1..8); 0 = any, an unheld node included |
+| 5 | 1 | `ER_TIERS` | bits 0-3 the lowest danger tier, 4-7 the highest (17.2's record byte 13) |
+| 6 | 1 | `ER_WEIGHT` | the pick's weight, 1..255 |
+| 7 | 1 | `ER_SPAWN` | bits 0-2 the SPAWN (`SP_NONE` 0, `FIGHT` 1, `HOLD` 2, `CIVIL` 3, `CIVIL-FIGHTS` 4, `ITEM` 5); bits 3-4 the AI profile (17.8's 0-3); bits 5-7 0 |
+| 8 | 1 | `ER_SHIP` | the SHIP: a hull row (11.6.1's hull ids, the spawn record's byte) - or, for `SP_ITEM`, the local object's KIND (10 `K_TANKER`; the next free kinds for the next items) |
+| 9 | 1 | `ER_SFAC` | the ship's faction (21.1; 0 = the node's holder) |
+| 10 | 1 | `ER_CHUNK` | the set-relative chunk holding its talk (23.6.1) |
+| 11 | 1 | `ER_NODE` | the talk's first node in that chunk; **0FFh = no talk** |
+| 12 | 2 | `ER_V0` | the talk's first value (`RRST_TALK`'s V0, 20.6: a price, an amount); for a `DRY` record, the follow-on record (23.4) |
+| 14 | 2 | `ER_V1` | the second value; for a `DRY` record, the second follow-on |
+
+**The rules a record keeps** (`rec_ok`; the pack builder refuses the rest,
+and `t_regulus_enc` holds it red on a damaged record):
+
+- **ONE SHIP AND ONE BIG ITEM.** `SP_ITEM` with any place class is refused:
+  a place is already the big item, so an item at a place would be a ship
+  and a planet or a station by another name. An ITEM is an open-space
+  record's (`DRY`, `ROUTE`).
+- A `SHORT` or `ARRIVE` record has no OPEN bit (a place's event needs a
+  place); a `ROUTE` or `DRY` record has nothing but OPEN.
+- A record with no spawn and no talk is refused unless it is `DRY` (DRIFT
+  is exactly that: the drop-out is the event).
+- The weight is 1..255 and the tier window is ordered.
+
+The SHIP and the station never meet: a `SHORT` or `ARRIVE` record whose
+classes include STATION spawns at most a ship that comes OUT to the ship
+(23.4.2's background rule does not apply: a station is R3D's own model,
+11.6) - the owner's "never ship + station" is the ITEM rule, and a ship
+beside a station is today's case (17.8's decision 3 at a station's zone).
+
+### 23.4 What is built today, as records
+
+**23.4.1 CORE records.** The mechanisms already in NAV are CORE records
+(`EF_CORE`): 16 bytes each in NAV's own image, not read from the pack. The
+first wave that builds the record makes them the SAME code path as a
+pack's, so the fuel events and the interception are the model's first
+users, not exceptions to it:
+
+| today (where) | trigger | places | spawn | talk | the odds stay |
+|---|---|---|---|---|---|
+| THE INTERCEPTION (17.8 decision 3) | `ROUTE` | OPEN | FIGHT, the zone's row (21.4); the parley bit (profile bit 7, 17.8) is the record's profile | the PARLEY's (20.8: the pilot's topic, `RRTS_PILOT`) | 17.8's zone roll, every 64 ticks - REPEATS |
+| DRIFT (17.8.2) | `DRY` | OPEN | NONE | none (the note and the run's end are the event) | `rrship.FUEL` |
+| GAS CLOUD | `DRY` | OPEN | NONE | `EF_ATONCE`, a node of the ship's own (`RRTS_ENC`, 23.7); today a note only, so this is the first talk-from-drop-out | `rrship.FUEL` |
+| DISTRESS -> THE BEACON | `DRY` | OPEN | NONE | the offer `ENTER:LIGHT BEACON` (no talk yet); `ER_V0` = THE TANKER's record, `ER_V1` = THE PIRATE's | `rrship.FUEL`, then `tanker` - `tanker_tier` x tier |
+| THE TANKER | `DRY` | OPEN | ITEM, `ER_SHIP` 10 `K_TANKER` (the ONE big item; open space, so the rule holds) | none (its STN record is the talk, 17.8.2) | - |
+| THE PIRATE | `DRY` | OPEN | FIGHT, `pirate_row` | the parley's | - |
+
+**The odds and the order stay where they are.** A CORE record carries the
+mechanism (what spawns, what talks); `rrship.FUEL` and 17.8's zone table
+keep the numbers. Folding them into records changes no draw, so
+`RR_SIMVER` does not move for the fold itself (the plan's wave E4 proves it
+by replay: every recorded run in `tests/` plays to the same end).
+
+**23.4.2 SITES (22)** are not encounters: a site is a PLACE (class SITE),
+with its own content and its own SPENT (22.16). An encounter may happen AT
+a site like at any place, and a site's arrival civil ship (22.15) stays the
+site's.
+
+**23.4.3 THE EVENT AT A PLACE: where the ship is and what is drawn.**
+
+- **`ARRIVE`, no ship**: the jump ends as today (the place HERE, its local
+  object placed, 17.10); the talk opens at once (`EF_ATONCE`) or the hail
+  offer stands.
+- **`ARRIVE` with a ship, at a place whose model is R3D's own** (0-4: the
+  built-in station, the pod; 11.6): both are drawn; the ship is placed as
+  17.8's decision 3 places an interceptor, `ARRIVE_HU` (6,000 hu) off the
+  place, and nothing else changes.
+- **`ARRIVE` with a ship, at a PROP place** (props 16-29, 49-52; the guest
+  slot, 11.6): the place is **HELD**. While the encounter's ship is in the
+  area the place has NO local object (`nv_lmdl` answers none for it); it is
+  drawn as its FORM, the backdrop it already has from afar (17.1.2: a belt's
+  rocks, a wreck's derelict, a comet), or as its map square when it has no
+  form; no docking, no salvage key, no collision. **The guest slot holds the
+  ship.** When the ship is gone - killed, fled past `FENCE`, or a parley's
+  release with the spawn cleared - the place's local object is placed as an
+  arrival places it (17.10), and the guest slot loads the prop. This is
+  11.7.2's interception-at-a-gas-giant made general: `nv_full` draws the
+  SUBJECT full with no enemy and FAST in contact, so the pinned place is
+  the background the whole time.
+- **`SHORT`**: the jump to the place ends `stand` x 64 su short of it, on
+  the line to it, as 17.8's interception drop-out (`JT_DROP`, `SEG_GRACE`)
+  with the destination PINNED (`nv_dpin`, 11.7.2): the place is drawn as the
+  subject in the distance, the ship (if any) is spawned, and the talk opens.
+  A J from there resumes the jump; arriving is an ordinary arrival (the
+  event has fired - the bit is set - so the place rolls nothing).
+
+### 23.5 ARRIVAL EVENTS: the roll, the table and the bit (`rrenc.odds`, `arrival_roll`, `pick`, `entry_table`)
+
+**23.5.1 A place's class and its odds.** `place_class` is the POI's kind
+less 1, or SITE when its byte 9 has a site kind. **SOMETHING TO DO** on a
+first arrival: a STATION (dock), a GATE (the lane), a BELT or a WRECK (the
+salvage key), a BEACON (its read, 21.15), any SITE (its payload).
+**NOTHING TO DO**: a SUN, a PLANET, a NEBULA, a COMET (a scan is had from
+anywhere) - `PCM_NOTHING`. The odds, in 256ths:
+
+| the place | odds | |
+|---|---|---|
+| NOTHING TO DO | `ODDS_NOTHING` 205 | 80.1% |
+| SOMETHING TO DO | `ODDS_SOMETHING` 26 | 10.2% |
+| a GATE, or the gate a lane arrives THROUGH | `ODDS_GATE` 26 | 10.2% |
+
+A tunable is one equ each; the owner's numbers are the defaults.
+
+**23.5.2 The roll is a pure function.** `arrival_roll(gseed, node, poi)`
+is one `Stream(mix(mix(gseed, node), poi ^ ROLL_SALT 3A5Dh))` (`rrgal.Stream`
+and `mix`): its first draw against the odds; the PICK's two
+draws follow on the same stream (a 16-bit x scaled to the eligible
+weights' sum). Nothing about the run's history enters it, so leaving and
+coming back, CONTINUE, a replay and the host model all roll the same.
+**It is NOT NAV's simulation draw** (`nv_draw`): an arrival is decided
+before the arrival's tick, so it consumes nothing a recording replays
+(23.5.7).
+
+**23.5.3 The pick.** Among the loaded pool's records with trigger `SHORT`
+or `ARRIVE`, not `EF_PLACED`, whose place classes include the place's,
+whose faction mask admits the node's holder (or is 0) and whose tier window
+holds the node's tier: a weighted pick. No eligible record: no event (the
+roll's hit is wasted; the counts give how often - 0.0-0.7 a run at the
+budgets measured, 23.10).
+
+**23.5.4 THE EVENT TABLE.** At a system's ENTRY - the moments `si_enter`
+already uses (22.10): a lane's arrival, NEW RUN, CONTINUE - NAV builds a
+16-byte table in THE RUN'S RAM (23.6.4), a byte a POI: the pool index of
+the encounter waiting there, 0FFh none. In order:
+
+1. Every PLACED record whose node is this one takes the ordinal-th POI of
+   its classes (`ordinal mod count`), if that POI has no bit and no entry.
+2. Every other POI with no bit and no entry rolls (23.5.2) and picks
+   (23.5.3).
+3. **The entry place**: NEW RUN's home and CONTINUE's place get NONE (the
+   player did not arrive there; the bit is set by being HERE). The gate a
+   lane arrives THROUGH rolls with `ODDS_GATE` - and fires at once if hit,
+   because arriving through it IS the arrival.
+
+A set bit means no event: **resolved, or simply been to.** The table is
+rebuilt at every entry and never saved: a pure function of saved state.
+
+**23.5.5 The fire, and when the bit is set.**
+
+- `ARRIVE` fires at the arrival's tick (the drop-out that leaves the place
+  HERE); `SHORT` at its stand-off drop-out.
+- The FIRE sets the place's `RRRN_VMAP` bit (17.12.1.4) - at once, before
+  the talk opens or the ship spawns - and clears the table's entry. From
+  that tick the encounter is RESOLVED: leaving, failing, dying in it,
+  saving, a CONTINUE - none of them brings it back (the owner's rule). An
+  `ARRIVE` sets the bit the arrival would have set anyway; a `SHORT` sets
+  it early, while the place is still ahead.
+- **An abort before the fire resolves nothing**: a jump turned away (a J
+  elsewhere, an interception, a fuel drop-out) before the stand-off point
+  leaves the bit clear and the entry waiting.
+- An event at a place the player never reaches is never had. Missions
+  (`STEP`) will be the way to put one where the player must go.
+
+**23.5.6 Save and CONTINUE in the middle of an event.** The bit is in the
+RUN block's saved part, so it is saved. The LIVE state of the event (23.9:
+four bytes in NAV's block) is not: a CONTINUE resumes with the place
+resolved and the encounter gone - **an event in progress is FORFEITED** by
+a save, exactly as a contact's spawn is (17.8: a CONTINUE resumes out of
+contact). The owner's "once resolved it can't be redone, whether you leave,
+fail or anything else" makes that the rule, not a loss: there is no
+mid-event state to keep.
+
+**23.5.7 Determinism and the recording.** A fire is a run-block edit
+outside a recorded path, so it marks the segment LOST (22.11's rule, as a
+site's take does). No `RR_SIMVER` change and no event id in the recording:
+a replay that reaches the fire stops being a replay there, which is what
+22.11 already says for every such edit.
+
+**23.5.8 Which pool a place draws from.** One pool: the records of the
+sets loaded at the run's start, in load order (`pool_of`). There is no
+per-system or per-faction pool beyond the record's own masks; a faction's
+voice is a SET with a faction mask (23.6.2).
+
+### 23.6 THE TEXT SETS (`rrenc.pack_build`, `pack_read`, `roll_sets`, `place_records`, `ram_image`)
+
+**23.6.1 The pack `REGULUS.ENC`** (a file on the game's disk, `SYSTEM/`
+beside `REGULUS.O88`; never a part - parts are read with the package, and
+this is read a run):
+
+| off | size | |
+|---|---|---|
+| 0 | 4 | `RRE` 01h |
+| 4 | 2 | the SETS |
+| 6 | 2 | the KEY: CRC-16/CCITT (1021h, from FFFFh) over every byte from 16 |
+| 8 | 4 | the file's bytes |
+| 12 | 4 | 0 |
+| 16 | 8 x sets | the DIRECTORY: dd the set's offset, dw its bytes, db its tiers, db its factions |
+| | | the SETS, back to back |
+
+A SET:
+
+| off | size | |
+|---|---|---|
+| 0 | 8 | `E`, the set's id, records, chunks, tiers (lo \| hi << 4), factions, weight, flags (bit 0 `SF_CORE`: loaded first) |
+| 8 | 16 x records | the records (23.3), their `ER_CHUNK` set-relative |
+| | 4 x chunks | the CHUNK TABLE: dw packed bytes, dw unpacked bytes |
+| | | the chunks, LZB (19.11.5's coder, `tools/os88lz.py`), back to back |
+
+**A CHUNK** unpacked is an `RRK` topic exactly as the topic store holds one
+(19.11.5, `rrtext.pack_topic`: the 12-byte head, a 4-byte row a node, the
+node entries) with the id **`ENC_TOPIC` 0FEh** - no store topic has it - so
+the topic window serves it unchanged. A chunk is at most `RRK_MAX` 8,704
+bytes unpacked (the window's bound) and a talk lies wholly in one chunk.
+**The 2-4 KB of the owner's brief is the PACKED size**: at the window's
+bound a chunk packs to about 4.4 KB (ratio 0.502, MEASURED), and a builder
+may cut smaller (4 KB unpacked packs at 0.547).
+
+**The directory is also generated into NAV's image** (`rrenc.pack_dir`,
+8 bytes a set: 1.6 KB at 200 sets), so the run-start roll needs no read
+before it knows what to read.
+
+**23.6.2 The run-start roll** (`roll_sets`, at NEW RUN and at CONTINUE):
+`Stream(mix(gseed, ENC_SALT E7C3h))`. The CORE sets first (`SF_CORE`),
+then a weighted draw WITHOUT replacement among the sets this galaxy can
+use (a faction it holds, a tier it has), each taken while it fits the
+budget - THE RUN'S RAM less the head, the placements and the table - and
+skipped when it does not. A pure function of the galaxy seed: **CONTINUE
+loads the same sets** and needs to save nothing about them.
+
+**23.6.3 The placement** (`place_records`): every `EF_PLACED` record of the
+pool, in load order, on a node by one draw (its tier window, its faction
+mask against the node's holder; never home, never REGULUS) and an ORDINAL
+by a second, resolved to a POI of its classes at that node's entry
+(23.5.4). A record no node suits is not placed. Its stream is
+`mix(gseed, ENC_SALT ^ 5A5Ah)`: a pure function too.
+
+**23.6.4 THE RUN'S RAM, as the read leaves it** (13.2.2, `RRSV_RUNRAM` 30;
+`ram_image`):
+
+| off | size | |
+|---|---|---|
+| 0 | 16 | the head: `EN`, version 1, the sets loaded, dw the pack's KEY, dw the gseed, dw the bytes used, 6 x 0 |
+| 16 | n, even | the load list: a set id a byte |
+| | | the sets verbatim, back to back (head, records, chunk table, packed chunks) |
+| | 2 x placed | the placements (node, ordinal) |
+| | 16 | the EVENT TABLE (23.5.4) |
+| | 4 x records | the POOL TABLE: dw the record's offset, db its set's slot, db 0 - built after the read so a pool index is one lookup |
+
+**How much fits** (MEASURED off this tree's `rrbudget`, 2026-12-09):
+THE RUN'S RAM is the composer's home that the flight leaves free, per
+adapter - lone Hercules 32,848, Hercules + colour 18,608, CGA 25,280,
+**VGA/EGA 17,504 (the least)**. The budget is the least adapter's, so a run
+loads the same sets on every card: **17,488 bytes** (17,504 less the
+16-byte lender's head, `RRCK_LHEAD`). *13.2.2 calls 18,608 the least: the
+VGA/EGA block measures 17,504 on the merged tree (home 15,680 + slack
+1,824). The figure here is the measured one.*
+
+At about 5.6 KB a set (MEASURED, synthetic sets of 6 records of the
+shipped talks) that is **3 sets, 14-18 encounters, in memory at a time**
+(MEASURED: 14.0 loaded of a 20-encounter pack, 15.5 of 50, 17.5 of 100,
+17.3 of 200). The run's RAM is not there while a recording PLAYS (13.2.2:
+refused) and its AL is 0 after a re-cut; a played recording has no
+encounters, which 23.5.7 makes harmless.
+
+**23.6.5 The read: on which kernel and what it costs.** One new spine
+service, **`RRSV_ENCRD` 31**: the pack's extents for the load list into
+THE RUN'S RAM. File reads are not done inside a flight's FSX bracket on
+any kernel (6.3); so:
+
+- **kern_big**: the read happens where the title's reads happen - inside
+  the bracket at NEW RUN and CONTINUE, after a `LOADING` note on the
+  message line (the SAVE NOW pattern, 19.7.4: the note drawn, then the
+  call).
+- **kern_mega**: the run's start is in a real-mode bracket; the read goes
+  out through the RETURN DOOR as a save does (19.7.4), at 2.8-4.1 s of
+  door (MEASURED, 6.3) on top of the read.
+
+**The cost, PREDICTED** (the 5150 table's ~400 ms an int 13h call; no
+row has measured this read): the default budget, three sets about 17.5 KB,
+is about **8 calls, about 3.2 s** when the three sets lie apart in the
+file, about **5 calls, about 2.0 s** when they are one extent. A run with
+24 KB more (23.12's lever) is about 19 calls, 7.6 s scattered, 4.4 s
+contiguous. kern_mega adds the door. The builder can lay sets out so a
+galaxy's likely sets are adjacent; that is a builder's choice, not the
+contract's.
+
+**23.6.6 The decode.** **`RRSV_ENCTOP` 32**: a chunk of the live encounter
+unpacked out of THE RUN'S RAM into the topic window (`RRK_WIN` in MODELS,
+`RRK_MAX` 8,704), and `RRI_TOPIC` set to 0FEh with the chunk's key (set
+slot, chunk) beside it so a second open of the same chunk does not unpack
+again. **Cost**: LZB unpacks at 127-152 cycles a byte (MEASURED, 19.11.5),
+so a full chunk is about **232-277 ms** on the 5150 (DERIVED), paid once
+when the encounter fires. `RRSV_UNLZB` 29 is the coder; wave E3 checks it
+is correct with DS on THE RUN'S RAM's segment before reusing it as is.
+
+**23.6.7 What CONTINUE saves: nothing new.** The sets are a function of
+the gseed (re-rolled and re-read), the placements too, the table of the
+VMAP and the pool. Optionally the plan's wave E3 may keep the count loaded
+in a hook byte (`RRRN_HOOKS` 279, 5 bytes) as a check that the pack did
+not change between save and CONTINUE; the KEY in THE RUN'S RAM's head is
+the stronger check and costs no saved byte. A pack that changed between
+save and CONTINUE rolls different sets - harmless, because no state points
+into the pool across a save (23.5.6).
+
+### 23.7 The talk: who speaks and where the text is
+
+The talk block (`RRST_TALK` 1046, 8 bytes: NODE, SPK, SID, OUT, V0, V1,
+20.6) gains one meaning: **`RRTB_SPK` bit 7 `RRTS_ENC`** - the topic is
+the LIVE ENCOUNTER'S CHUNK (23.6.6), its node `ER_NODE`, V0 and V1 the
+record's. The speaker's low bits stay 20.6's (`RRTS_STN` 1, `RRTS_PILOT`
+2; a new 3 `RRTS_SHIP` for the ship's own voice - the GAS CLOUD, a beacon
+read). `st_ttop` (TLK) asks `RRSV_ENCTOP` when bit 7 is set and the store
+otherwise; nothing else in the engine changes.
+
+The opening: `EF_ATONCE` opens the talk at the fire; otherwise the offer
+`C:HAIL` stands, as the parley's does (17.8; `PARLEY_T`), and the ship
+holds (`AI_HOLD`) until it is answered or the contact ends.
+
+### 23.8 The talk ops (20.5 amended)
+
+The reserved ops are built where an encounter needs them; the rest stay
+reserved with their meaning pinned here.
+
+| op | code | operands | semantics |
+|---|---|---|---|
+| `spawn T` | 33h | thing (1) | T = 0: a POD (as a kill's, 19.10); T = 1: THE ENCOUNTER'S SHIP (its record's `ER_SPAWN`, `ER_SHIP`, `ER_SFAC`, profile), written as the spawn record (`NVB_SPAWN`, 11 bytes) through a new link byte `RRSL_ENC` (SCENE's RRSL, after `RRSL_PGB` 59: `RRSL_SIZE` 60 -> 62, with a pad) for NAV's next tick to take, as the PIRATE's is. A run-block edit: LOST (23.5.7) |
+| `note N` | 2Eh | id (1) | N below 80h: NAV's RF note N (the `RF_*` numbers, 17.8.2's among them); from 80h: the chunk's NOTE entry N - 80h (a kind-2 entry of the chunk, its text on the message line) |
+| `branch P NODE` | 34h | percent (1), node (1) | goes to NODE when `hash(gseed, node, poi) & 255 < P`, else on: a CHANCE that is a pure function of the place, NO draw of any stream (so the talk's path is the same every time the place is met - and it is met once). **This amends 20.5 and 20.9**, which reserved `branch` as a draw of the recorded stream; a talk is in a LOST segment anyway (23.5.7), so a draw would buy nothing |
+| `iffuel n` | 08h | n | a CONDITION, re-pinned from jump fuel to SUBSPACE fuel (17.8.1's `sfuel`): `sfuel` >= n |
+| `takefuel n` | 2Bh | n | `sfuel` -= min(n, `sfuel`) (re-pinned likewise) |
+| `givefuel n` | 2Ch | n | `sfuel` += n, at most `scap` - the GAS CLOUD's and a tanker ship's |
+| (jump fuel) | - | - | goes through the JFUEL RESOURCE and the ops already built (`has`, `take`, `give`, 20.13) - no new op; `rrtalk.py --check` keeps refusing an op until its wave builds it |
+| `ifplace`, `setplace` | 09h, 2Dh | - | stay RESERVED for missions (a mission's target place) |
+| `mission`, `mstep` | 31h, 32h | - | stay RESERVED; `mstep` will place a `STEP` record (23.1) |
+| `ifrep`, `rep`, `repair`, `unlock` | 0Ah, 30h, 2Fh, 35h | - | unchanged: reserved as 20.5 says |
+
+Free codes after this: 0Eh-1Fh and 39h on, as before.
+
+### 23.9 State: the bytes
+
+| where | bytes | what | saved |
+|---|---|---|---|
+| RUN block, `RRRN_VMAP` (586) | 0 new | the WHERE YOU HAVE BEEN words (17.12.1.4) ARE the resolution bits | yes, already |
+| NAV block 132..135 (of 256; 132 used today) | 4 | `ne_state` (0 none, 1 waiting at a stand-off, 2 fired - ship pending, 3 in contact, 4 talking), `ne_rec` (the pool index), `ne_poi`, `ne_flags` | no: forfeited (23.5.6) |
+| THE RUN'S RAM | 17,488 | 23.6.4 | no: rebuilt |
+| SCENE's RRSL | 2 | `RRSL_ENC` + pad (60 -> 62 of 2,048; SCENE has 452 idle) | no |
+| `RRRN_HOOKS` | 0 (1 optional) | 23.6.7 | - |
+
+**No `RR_ABI` step for the save; no new save version.** The NAV block, the
+link and the services are `RR_ABI` moves when they land (two services, a
+link field, the talk block's bit): the plan bumps it once per wave that
+adds any.
+
+### 23.10 Repeats (the owner: no bits stored)
+
+Nothing remembers an encounter across runs, and nothing in a run but the
+place's bit. The counts (MEASURED, 60 playbot runs, the report) say what
+that means:
+
+- The playbot (stations, gates, salvage) meets about **2.5-3 events a run**;
+  an EXPLORER who visits every place of every system it enters meets about
+  **40**. With 14-18 encounters in memory, an explorer sees the same
+  encounter again in a run about **76-83%** of the time; the playbot about
+  28-48%.
+- Across runs a pack of 200 encounters makes a new run's encounters
+  mostly unmet for the playbot (27% met in the 9 runs before), not for an
+  explorer (46%).
+- 80% of an explorer's events fall at NOTHING-TO-DO places: **author for
+  planets, suns, nebulae and comets first.**
+
+### 23.11 kern_mega
+
+Nothing here differs in kind on kern_mega: THE RUN'S RAM is the composer's
+home there too (a selector on the slot claim, 13.2.2), the decode is
+`RRSV_UNLZB` through it, and the read goes through the return door
+(23.6.5). The ops, the table and the bit are the simulation's and the
+same on every kernel. The plan names kern_mega's rows beside kern_big's.
+
+### 23.12 Budgets
+
+| what | figure | label |
+|---|---|---|
+| a record | 16 bytes | - |
+| a talk (the shipped 19, 97 nodes) | 710 bytes of entries on average; a site's 173-597 | MEASURED |
+| an encounter at 2.5 dialogs, packed, sets included | about 965 bytes | MEASURED (synthetic, the shipped talks) |
+| LZB ratio by chunk cap | 2 KB 0.620, 4 KB 0.547, 6 KB 0.521, 8,704 0.502 | MEASURED |
+| a set (6 records, about 2 chunks) | about 5.6 KB | MEASURED |
+| THE RUN'S RAM's budget | 17,488 bytes, 3 sets, 14-18 encounters | MEASURED |
+| the run-start read | about 2.0-3.2 s (kern_big), + 2.8-4.1 s door (kern_mega) | PREDICTED |
+| a chunk's decode | 232-277 ms at most | DERIVED |
+| NAV | +1.1-1.4 KB: the table, the roll, the pick, the fire, the hold, the placement, the CORE records, the directory (1.6 KB at 200 sets is extra) | ESTIMATED |
+| SCR | about +80 bytes (the held place's form, `C:HAIL`); M3 has 1 byte idle, so its slot grows 1 KB | ESTIMATED |
+| TLK | about +230 bytes (four ops, the topic switch); M5 has 79 idle, so +1 KB | ESTIMATED |
+| the spine | about +200 bytes (`RRSV_ENCRD`, `RRSV_ENCTOP`) | ESTIMATED |
+| the launch claim | 369 KB + 16 spine = 385 of 454, **69 KB headroom** (MEASURED); about +3 KB of slots | DERIVED |
+| group 1 (the flight half) | 64,417 packed, 96 short of a second read (MEASURED); NAV's growth takes it to a second read (~400 ms at the door, 7.6.6) | DERIVED |
+
+**Disk** (`regulus360.img` 280 of 354 clusters today, MEASURED; 1 KB
+clusters):
+
+| dialogs | encounters (2.5 each) | `REGULUS.ENC` | clusters | the 360 KB disk |
+|---|---|---|---|---|
+| 50 | 20 | 20,317 bytes | 20 | 300 of 354 - fits |
+| 200 | 80 | 78,106 bytes | 77 | 357 of 354 - **3 over**: fits only with the guest code's growth found elsewhere, or 190 dialogs |
+| 500 | 200 | 193,003 bytes | 189 | 469 of 354 - does not fit; a second disk |
+
+The owner's "about 200 missions/encounters x 2.5 dialogs" is the 500-dialog
+row: it does **not** fit the one 360 KB disk at today's talk size. It fits
+at about 180 encounters' worth of dialog of HALF today's length, or on a
+disk of its own (a `REGULUS.ENC` alone on `regulus360`'s twin, the media
+disk's pattern). The plan carries this as open question 1.
+
+**The levers on repeats** (23.10), in order of cost: a HEADROOM ROW for
+the pack in the launch claim (the 69 KB headroom: +24 KB is 42 encounters
+in memory instead of 17, MEASURED as repeats 0.57-0.63 for an explorer
+instead of 0.76-0.79); shorter dialogs; templated text (a node naming
+`{PLACE}` and the faction instead of a copy per place); placing sets so
+one extent holds a galaxy's likely sets.

@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""t_regulus_enc - Regulus Run's ENCOUNTERS (docs/REGULUS-SPEC.md 23): the
+host reference the guest's waves will be held to (tools/rrenc.py). No guest
+code exists yet; this row keeps the CONTRACT's model honest until it does.
+
+Host only:
+
+  * `rrenc.py --selfcheck` passes (the record's 16 bytes and its rules, the
+    place classes and odds, the roll a pure function at its odds, the pack
+    round-tripping, the set roll inside its budget, the entry table);
+  * the ARRIVAL ROLL cannot be re-rolled: over every place of 4 galaxies the
+    entry table built twice, and again after the run has been elsewhere, is
+    the same; a place whose WHERE YOU HAVE BEEN bit is set gets nothing, and
+    setting one bit changes no other place's entry;
+  * the RUN-START ROLL is the galaxy seed's alone (CONTINUE loads the same
+    sets) and every set it loads fits THE RUN'S RAM's least machine
+    (23.6.4: 17,488 bytes);
+  * every chunk of a synthetic pack unpacks to an 'RRK', 1 topic within the
+    topic window (RRK_MAX), whose node entries are the talks' own bytes;
+  * RED ARMS, watched go red: a roll that draws from a stream which moves
+    between calls (the run's own) re-rolls a place; a pack with a byte
+    changed is refused; a record placing an ITEM at a place is refused.
+"""
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from harness import check, eq, done                         # noqa: E402
+import rrenc as E                                           # noqa: E402
+import rrgal as G                                           # noqa: E402
+
+eq(E.selfcheck(), 0, "rrenc.py --selfcheck",
+   why="the record, the odds, the roll, the pack, the set roll and the entry table")
+
+RAW = E.synth_pack(60)
+PK, D = E.pack_dir(RAW)
+BUDGET = 17504 - 16
+
+
+def tables(gs, vis_of, roll=E.arrival_roll):
+    g = G.galaxy(gs)
+    order = E.roll_sets(gs, g, D, BUDGET)
+    pool = E.pool_of(PK, order)
+    placed = E.place_records(gs, g, pool)
+    out = {}
+    save = E.arrival_roll
+    E.arrival_roll = roll
+    try:
+        for nd in range(len(g["nodes"])):
+            _, pois = E.system_places(g, gs, nd)
+            out[nd] = E.entry_table(gs, nd, pois, g["nodes"][nd]["faction"], g["nodes"][nd]["tier"],
+                                    pool, placed, vis_of(nd))
+    finally:
+        E.arrival_roll = save
+    return order, pool, out
+
+
+for gs in (3, 11, 29, 40):
+    g = G.galaxy(gs)
+    o1, pool, t1 = tables(gs, lambda nd: 0)
+    o2, _, t2 = tables(gs, lambda nd: 0)
+    eq(o2, o1, "galaxy %d: the set roll twice" % gs, why="CONTINUE must load the same sets")
+    check(sum(D[i]["bytes"] for i in o1) <= BUDGET, "galaxy %d: the sets fit the run's RAM" % gs)
+    eq(t2, t1, "galaxy %d: every system's entry table twice" % gs,
+       why="a place's event is a pure function: leaving and coming back cannot re-roll it")
+    n_ev = sum(1 for t in t1.values() for x in t if x != 0xFF)
+    check(n_ev > 0, "galaxy %d: some places have an event (%d)" % (gs, n_ev))
+    # one bit set at every node: that place alone loses its event
+    t3 = tables(gs, lambda nd: 1 << 2)[2]
+    ok = all(t3[nd][2] == 0xFF and [x for k, x in enumerate(t3[nd]) if k != 2] ==
+             [x for k, x in enumerate(t1[nd]) if k != 2] for nd in t1)
+    check(ok, "galaxy %d: a place been to has no event, the rest unchanged" % gs)
+
+# chunks: topics in the window
+for s in PK["sets"]:
+    for p, rl in s["chunks"]:
+        u = E.unlzb(p, rl)
+        check(u[:4] == b"RRK\x01" and len(u) == rl <= E.RRK_MAX and u[7] == E.ENC_TOPIC,
+              "set %d: a chunk is an ENC topic in the window" % s["id"])
+        n = u[6]
+        offs = [struct.unpack_from("<BBH", u, 12 + 4 * k) for k in range(n)]
+        check(all(kind == 1 and i == k for k, (kind, i, _) in enumerate(offs)),
+              "set %d: the chunk's nodes are numbered from 0" % s["id"])
+
+# RED ARM 1: a roll whose stream moves between calls (the run's own stream,
+# not the place's) re-rolls a place: the entry tables differ
+_n = [0]
+
+
+def moving(gseed, node, poi_i, poi, through=False):
+    _n[0] += 1
+    st = G.Stream(G.mix(gseed, _n[0]))
+    return st.draw() < E.odds(poi, through), st
+
+
+a = tables(3, lambda nd: 0, moving)[2]
+b = tables(3, lambda nd: 0, moving)[2]
+check(a != b, "RED ARM: a roll from a moving stream re-rolls (the check above can fail)")
+
+# RED ARM 2: a pack with one byte changed is refused
+bad = bytearray(RAW)
+bad[len(bad) // 2] ^= 0x40
+try:
+    E.pack_read(bytes(bad))
+    check(False, "RED ARM: a damaged pack is refused")
+except ValueError:
+    check(True, "RED ARM: a damaged pack is refused")
+
+# RED ARM 3: ONE ship and ONE big item - an ITEM at a place is refused
+r = E.read_record(E.record_bytes(dict(trig=E.TRIG_ARRIVE, places=1 << 3, spawn=E.SP_ITEM, node=0)))
+check(not E.rec_ok(r), "RED ARM: an ITEM spawned at a place is refused")
+
+done("t_regulus_enc")
