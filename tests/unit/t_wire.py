@@ -76,9 +76,16 @@ S_FILEMAX = 64512
 S_SCMAX = 32                            # sidecars a record (8 before v1.0.20261002.1)
 S_DESCN, S_DESCW = 5, 28
 S_WF_DISK, S_WF_PIC, S_WF_NEW, S_WF_FLOPPY, S_WF_ARC = 1, 2, 4, 8, 16
-S_PKGFMT_OFF, S_NEEDW_OFF, S_LEVEL = 252, 253, 9   # WC_PKGFMT, WC_NEEDW, WIRE_LEVEL
+S_PKGFMT_OFF, S_NEEDW_OFF, S_LEVEL = 252, 253, 10  # WC_PKGFMT, WC_NEEDW, WIRE_LEVEL
 S_PKGFMT = 13                           # SPEC.md 20.2's format byte
 S_ARCMAX = 0x100000                 # WIRE_ARCMAX, the archive's own ceiling
+
+# --- SPEC.md 92.16, the same way ---------------------------------------------
+S_IMAGIC = b"WIDX"
+S_IDXMAX = 6                            # WIDX_NMAX
+S_XCAPS, S_XBIG, S_XLEVEL = 35, 1, 253  # WX_CAPS, WXC_BIG, WX_LEVEL
+S_XCATMAX = 32768                       # WIRE_XCATMAX
+S_BIGMAX = 0x1000000                    # WIRE_BIGMAX
 
 # --- SPEC.md 92.13, the same way ---------------------------------------------
 S_AMAGIC = b"WPAK"
@@ -165,7 +172,10 @@ CAT_PINS = (("WIRE_HDR", S_HDR), ("WIRE_REC", S_REC),
             ("WF_ARC", S_WF_ARC), ("WC_NEEDKB", 46),
             ("WC_PKGFMT", S_PKGFMT_OFF), ("WC_NEEDW", S_NEEDW_OFF),
             ("WIRE_LEVEL", S_LEVEL),
-            ("WIRE_ARCMAX", S_ARCMAX))
+            ("WIRE_ARCMAX", S_ARCMAX),
+            ("WIDX_NMAX", S_IDXMAX), ("WX_CAPS", S_XCAPS),
+            ("WXC_BIG", S_XBIG), ("WX_LEVEL", S_XLEVEL),
+            ("WIRE_XCATMAX", S_XCATMAX), ("WIRE_BIGMAX", S_BIGMAX))
 ARC_PINS = (("WARC_HDR", S_AHDR), ("WARC_ENT", S_AENT),
             ("WARC_SLOT", S_ASLOT), ("WARC_SLOTS", S_ASLOTS),
             ("WARC_DEPTH", S_ADEPTH), ("WARC_NMAX", S_ANMAX),
@@ -1790,12 +1800,251 @@ def fence(tmp, mod):
         mod.WIRE_TABLE_END = end
 
 
+# =============================================================================
+# 9. MORE THAN ONE CATALOG (SPEC.md 92.16)
+# =============================================================================
+def level9_reader(blob):
+    """THE OLD-READER FIXTURE: wr_catck as it shipped at level 9 (before
+    92.16), transcribed from the SPEC's rules and NOT from os88wire.py's
+    old_reader(), so the two readings check each other. Answers None for a
+    catalog that Wire accepts, or why it refuses it WHOLE."""
+    if not S_HDR <= len(blob) <= S_CATMAX:
+        return "length %d" % len(blob)
+    if blob[0:4] != S_MAGIC or blob[4] != S_VER or blob[5] != S_REC // 16:
+        return "header"
+    n, hsz, scoff, scn = struct.unpack_from("<HHHH", blob, 6)
+    if hsz != S_HDR or not 1 <= n <= 255 or S_HDR + n * S_REC > len(blob):
+        return "count"
+    if scn and scoff + scn * S_SC > len(blob):
+        return "sidecar table"
+    for i in range(n):
+        r = blob[S_HDR + i * S_REC:S_HDR + (i + 1) * S_REC]
+        side0, size, total = struct.unpack_from("<HII", r, 36)
+        if r[34] & S_WF_ARC:
+            if r[35] or not 0 < size < S_ARCMAX or not total:
+                return "record %d: archive of %d" % (i, size)
+        elif (r[35] > S_SCMAX or not 0 < size <= S_FILEMAX
+              or (total < 0x10000 and total < size) or side0 + r[35] > scn):
+            return "record %d: plain record" % i
+    return None
+
+
+def catalogs(tmp, mod):
+    """A set of catalogs packs, verifies, and fails every way it must.
+
+    The manifest puts HELLO and MINES in catalog.bin and one archive past
+    WIRE_ARCMAX in a `big` catalog - DOOM's shape, at a size a temp dir can
+    afford - so the one record the old readers cannot take is exactly the
+    one moved out of their way.
+    """
+    pub = os.path.join(tmp, "pkg")
+    out = os.path.join(tmp, "wire")
+    tree = os.path.join(tmp, "tree")
+    for d in (pub, out, tree):
+        os.makedirs(d)
+    for stem, src in (("HELLO", "hello.o88"), ("MINES", "mines.o88")):
+        open(os.path.join(pub, stem + ".O88"), "wb").write(
+            open(os.path.join(BUILD, src), "rb").read())
+    open(os.path.join(tree, "BIG.O88"), "wb").write(
+        open(os.path.join(BUILD, "hello.o88"), "rb").read())
+    open(os.path.join(tree, "BIG.DAT"), "wb").write(
+        bytes((i * 7919 >> 3) & 0xFF for i in range(1150000)))
+    try:
+        mod.archive(tree, "BIG", "BIG.O88")
+        check(False, "archive() refuses a tree past WIRE_ARCMAX without big",
+              "an archive no catalog.bin may carry has to say so")
+    except mod.Refused as e:
+        check("WIRE_ARCMAX" in str(e), "archive() refuses a tree past "
+              "WIRE_ARCMAX without big", got=str(e))
+    wpk = mod.archive(tree, "BIG", "BIG.O88", big=True)
+    open(os.path.join(pub, "BIG.WPK"), "wb").write(wpk)
+    check(len(wpk) >= S_ARCMAX, "the big archive is past WIRE_ARCMAX",
+          got=len(wpk))
+    check(bool(mod.arc_verify(wpk, "BIG.WPK")) and
+          not mod.arc_verify(wpk, "BIG.WPK", big=True),
+          "arc_verify bounds it by WIRE_ARCMAX, and by WIRE_BIGMAX with big",
+          got=(mod.arc_verify(wpk, "BIG.WPK"),
+               mod.arc_verify(wpk, "BIG.WPK", big=True)))
+
+    def manifest(**kw):
+        m = {"date": "20261208",
+             "catalogs": [{"key": "big", "title": "Large programs",
+                           "caps": ["big"], "new": True,
+                           "description": "Programs past 1MB. Select this "
+                                          "row to list them."}],
+             "entries": [
+                 {"stem": "HELLO", "title": "Hello", "files": ["HELLO.O88"],
+                  "description": "One window."},
+                 {"stem": "MINES", "title": "Minesweeper",
+                  "files": ["MINES.O88"], "kind": "game",
+                  "description": "The game."},
+                 {"stem": "BIG", "title": "Big one", "catalog": "big",
+                  "tier": 2, "archive": {"file": "BIG.WPK"},
+                  "description": "Past a megabyte."}]}
+        for k, v in kw.items():
+            v(m)
+        p = os.path.join(tmp, "m.json")
+        json.dump(m, open(p, "w"))
+        return p, m
+
+    man, m = manifest()
+    cat = os.path.join(out, "catalog.bin")
+    r = run("--pack", man, "--pkgdir", pub, "--out", cat)
+    check(r.returncode == 0, "--pack writes a set with a big catalog",
+          got=(r.stdout + r.stderr).strip(), want="exit 0")
+    if r.returncode:
+        return
+    names = sorted(os.listdir(out))
+    eq(names, ["BIG.CAT", "catalog.bin", "wire.idx"],
+       "--pack writes catalog.bin, wire.idx and BIG.CAT beside --out",
+       "the machine asks for /wire/wire.idx and /wire/<STEM>.CAT, so the "
+       "names are the format (SPEC.md 92.16.2, 92.16.3)")
+    for f in ("HELLO.O88", "MINES.O88", "BIG.WPK"):
+        open(os.path.join(out, f), "wb").write(
+            open(os.path.join(pub, f), "rb").read())
+    idx = os.path.join(out, "wire.idx")
+    r = run("--verify", idx, "--pkgdir", pub)
+    check(r.returncode == 0, "--verify wire.idx --pkgdir passes the set",
+          got=(r.stdout + r.stderr).strip(), want="exit 0")
+    r = run("--dump", idx)
+    check(r.returncode == 0 and "Large programs" in r.stdout
+          and "level 10" in r.stdout, "--dump lists the index",
+          got=r.stdout + r.stderr)
+
+    # --- the index, read with the SPEC's offsets -------------------------
+    ib = open(idx, "rb").read()
+    eq(ib[0:4], S_IMAGIC, "wire.idx starts 'WIDX'")
+    eq(struct.unpack_from("<H", ib, 6)[0], 1, "one entry")
+    eq(len(ib), S_HDR + S_REC, "a header and one 256-byte entry")
+    e = ib[S_HDR:S_HDR + S_REC]
+    eq(e[0:8], b"BIG     ", "the entry's stem names BIG.CAT")
+    eq(e[S_XCAPS], S_XBIG, "the big catalog carries WXC_BIG")
+    eq(e[S_XLEVEL], 10, "its level is 10")
+    check(e[34] & S_WF_NEW, "new: true is WF_NEW on the heading")
+    eq(e[48:112], mod.CATALOG_ICON, "the heading carries the catalog icon",
+       "a catalog must not look like one of its programs (92.16.2)")
+
+    # --- THE OLD-READER FIXTURE -------------------------------------------
+    cb = open(cat, "rb").read()
+    xb = open(os.path.join(out, "BIG.CAT"), "rb").read()
+    eq(level9_reader(cb), None, "a level-9 Wire accepts the catalog.bin",
+       "every machine in the field reads only this file, and one refusal "
+       "empties its whole library (SPEC.md 92.16.1)")
+    check(level9_reader(xb) is not None,
+          "...and would refuse BIG.CAT, which is why it is not catalog.bin",
+          got=level9_reader(xb))
+    eq(mod.old_reader(cb), [], "the tool's old_reader() agrees on "
+       "catalog.bin")
+    check(bool(mod.old_reader(xb)), "...and on BIG.CAT")
+    m2 = json.loads(json.dumps(m))
+    del m2["catalogs"]
+    m2["entries"] = [x for x in m2["entries"] if "catalog" not in x]
+    eq(cb, mod.pack(m2, pub, None), "catalog.bin is byte for byte what the "
+       "same entries made before 92.16",
+       "adding catalogs may not change one byte an old reader reads")
+    xr = xb[S_HDR:S_HDR + S_REC]
+    eq(struct.unpack_from("<I", xr, 38)[0], len(wpk), "BIG.CAT's WC_SIZE")
+    eq(xr[S_NEEDW_OFF], 10, "a record past WIRE_ARCMAX is level 10",
+       "the writer derives it (SPEC.md 92.16.3)")
+
+    # --- pack refuses ------------------------------------------------------
+    def refused(what, why, **kw):
+        p, mm = manifest(**kw)
+        try:
+            mod.pack_all(mm, pub, None)
+            check(False, "pack refuses %s" % what, why)
+        except mod.Refused as ex:
+            check(True, "pack refuses %s" % what, got=str(ex))
+            return str(ex)
+
+    refused("a stem in two catalogs", "the catalogs are complementary",
+            dup=lambda mm: mm["entries"].append(
+                dict(mm["entries"][0], catalog="big")))
+    refused("an entry naming a catalog the list does not", "a typo would "
+            "publish a record nothing lists",
+            k=lambda mm: mm["entries"][2].__setitem__("catalog", "media"))
+    why = refused("the big archive in catalog.bin", "every old Wire refuses "
+                  "the whole catalog for it",
+                  k=lambda mm: mm["entries"][2].pop("catalog"))
+    check(why and "WIRE_ARCMAX" in why, "...and says WIRE_ARCMAX", got=why)
+    refused("a big archive in a catalog without caps big", "WIRE_ARCMAX "
+            "stands everywhere WXC_BIG does not",
+            k=lambda mm: mm["catalogs"][0].__setitem__("caps", []))
+    refused("a seventh catalog", "WIDX_NMAX is one CGA list",
+            k=lambda mm: mm["catalogs"].extend(
+                dict(mm["catalogs"][0], key="c%d" % i) for i in range(6)))
+    refused("a catalog with no records", "a heading that opens nothing",
+            k=lambda mm: mm["catalogs"].append(
+                {"key": "empty", "title": "Empty", "description": "None."}))
+    try:
+        mod.pack(m, pub, None)
+        check(False, "pack() refuses a manifest with catalogs",
+              "it returns catalog.bin alone and would drop the rest")
+    except mod.Refused:
+        check(True, "pack() refuses a manifest with catalogs")
+
+    # --- the old-reader refusal inside pack, on its own -----------------
+    big = m["entries"][2]
+    real = mod.arc_verify
+    mod.arc_verify = lambda blob, name="x", big=False: []
+    try:
+        mm = json.loads(json.dumps(m))
+        mm["entries"][2].pop("catalog")
+        mod.pack_all(mm, pub, None)
+        check(False, "pack_all refuses a catalog.bin the level-9 Wire would",
+              "the archive bound is one check and old_reader() the other")
+    except mod.Refused as ex:
+        check("before SPEC.md 92.16" in str(ex), "pack_all refuses a "
+              "catalog.bin the level-9 Wire would, on old_reader() alone",
+              got=str(ex))
+    finally:
+        mod.arc_verify = real
+    del big
+
+    # --- --verify fails each deliberate corruption of the good set --------
+    good = {f: open(os.path.join(out, f), "rb").read() for f in names}
+
+    def corrupt(what, f, fn):
+        b = bytearray(good[f])
+        fn(b)
+        open(os.path.join(out, f), "wb").write(bytes(b))
+        r = run("--verify", idx, "--pkgdir", pub)
+        check(r.returncode != 0, "--verify wire.idx fails %s" % what,
+              got=(r.stdout + r.stderr).strip())
+        for g, gb in good.items():
+            open(os.path.join(out, g), "wb").write(gb)
+        return r.stdout + r.stderr
+
+    def two(b):                     # a second entry with the SAME stem
+        struct.pack_into("<H", b, 6, 2)
+        b += b[S_HDR:S_HDR + S_REC]
+    corrupt("an index with a duplicated stem", "wire.idx", two)
+    corrupt("an entry naming a missing .CAT", "wire.idx",
+            lambda b: b.__setitem__(slice(0, 8), b"NOPE    "))
+    corrupt("a .CAT past WIRE_XCATMAX", "BIG.CAT",
+            lambda b: b.extend(bytes(S_XCATMAX)))
+    corrupt("a big record whose WC_NEEDW is not 10", "BIG.CAT",
+            lambda b: b.__setitem__(S_HDR + S_NEEDW_OFF, 2))
+    corrupt("an entry whose level is 9", "wire.idx",
+            lambda b: b.__setitem__(S_HDR + S_XLEVEL, 9))
+    corrupt("a big catalog whose entry lost WXC_BIG", "wire.idx",
+            lambda b: b.__setitem__(S_HDR + S_XCAPS, 0))
+    said = corrupt("a catalog.bin the old reader refuses", "catalog.bin",
+                   lambda b: struct.pack_into("<I", b, S_HDR + 38, 70000))
+    check("level-9" in said, "...and names the level-9 reader", got=said)
+    # ...and an index stem that ALSO names a program in catalog.bin's list
+    # is not a collision: /wire/<STEM>.CAT and /wire/pkg/ are separate
+    r = run("--verify", idx, "--pkgdir", pub)
+    check(r.returncode == 0, "the good set verifies again after the "
+          "corruptions", got=(r.stdout + r.stderr).strip(), want="exit 0")
+
+
 def main():
     for f in ("hello.o88", "mines.o88"):
         if not os.path.exists(os.path.join(BUILD, f)):
             print("t_wire: no build/%s - run `make` first" % f)
             sys.exit(1)
-    mirror(WCAT, 25, CAT_PINS, "92.2")
+    mirror(WCAT, 31, CAT_PINS, "92.2")
     mirror(WARC, 18, ARC_PINS, "92.13")
     icons()
     mod = tool()
@@ -1812,6 +2061,8 @@ def main():
             archive_record(tmp, wpk, mod)
         archive_refusals(tmp, mod)
         fence(tmp, mod)
+    with tempfile.TemporaryDirectory() as tmp:
+        catalogs(tmp, mod)
     done("t_wire")
 
 

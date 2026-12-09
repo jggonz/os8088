@@ -1313,9 +1313,9 @@
   "sources": [
    "apps/thewire"
   ],
-  "stamped": "6709a3edc",
-  "strings": "08bd8dd65424abc1",
-  "why": "size pass vsp1: strings folded onto longer strings' tails and code moved; no text, key or menu a user reads changed"
+  "stamped": "ea6f3abb2",
+  "strings": "9114a4478265331b",
+  "why": "SPEC 92.16 other catalogs: headings, the lazy .CAT fetch, the level refusal on a heading and Refresh closing them - added a section and the heading case of 'Select a program first'"
  },
  "THMPAL_DRV": {
   "sources": [
