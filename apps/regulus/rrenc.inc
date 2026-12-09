@@ -455,9 +455,9 @@ ne_pool:
     mov ax, 1
     shl ax, cl
     or dx, ax
-    mov cl, [si + 3]
-    or cl, cl
-    jz .g0
+    mov cl, [si + 3]                ; (the holder: byte 3's low three bits -
+    and cl, 7                       ; secondaries and the fuel roll above,
+    jz .g0                          ; rrgal.galaxy_bytes)
     dec cl
     mov al, 1
     shl al, cl
@@ -742,7 +742,7 @@ ne_node:
     or ch, ch
     jz .t
     mov cl, [si + 3]
-    or cl, cl
+    and cl, 7                       ; (the holder's three bits, as at .gf)
     jz .n
     dec cl
     shr ch, cl

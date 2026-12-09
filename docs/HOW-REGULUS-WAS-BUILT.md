@@ -7379,6 +7379,88 @@ dock.
 checks), whose red arms were watched go red: with the KILL-successor rule
 disabled in the packer, the row fails on both the selfcheck and the set.
 
+## Encounters, wave E6 part B: the fifty (`RR_ABI` 139, 2026-12-09)
+
+**The ask.** *"Lets start by building out 50 different standalone
+encounters."* E1-E2 had shipped seven. Wave E6 adds forty-three, in eight
+sets, and changes no code: records in `tools/rrenc.py`, talks in
+`apps/regulus/art/encounters/`. Balance was explicitly not the goal, so
+every amount is a placeholder and the catalogue says so in its first line.
+
+**A set per voice.** Two sets roll in any space: SKIES (things that happen
+to you at a sun, a planet, a nebula or a comet) and DEBRIS (what the last
+ship left at a wreck, a beacon, a belt or a gate). Six belong to one
+faction each and roll only where it holds a node: THE GUILD (MERIDIAN -
+the cargo must flow, every kindness is invoiced), THE MINE (GORSE CO -
+safety first, an incident every shift), LOCAL 9 (the SCALLYWAGS as a
+union with tea breaks and dues), TOLLS (THE FEDS - forms, buoys,
+censuses), THE PROGRAMME (THE ORG - surveys, samples, recalls, upgrades)
+and THE HALL (THE KLANG - poets, duels, feasts). The set's own faction
+bit does the work, so a KLANG encounter cannot happen in GORSE space and
+no record has to say so.
+
+**Small rules found by breaking them.** A `topic PARLEY` line applies to
+every talk after it, so a file puts its no-ship events first and its
+ships after. `need FOOD 1` is a condition, not a transaction - the goods
+also need a `take`. A label is measured with its `(NEED n RES)` suffix
+and a `$`-amount counts as five digits, so several choices were cut
+shorter than they read on the page. `room` cannot name jump fuel. All of
+these are refused by `rrtalk.check` at build time, which is where they
+were met.
+
+**Numbering above the missions.** The missions wave had claimed set id 3
+for its MISSIONS set while this wave was being written, so the eight sets
+are ids 4-11. Merging it also put TLK - the talk engine - at 14,417
+bytes: the missions' 86 and part A's 77 together are 81 bytes past its
+14 KB slot. The slot was raised to 15 KB in the budget test, named as the
+owner's to accept or send back.
+
+**A bug the content found.** The first look on the glass forced ten
+encounters and none fired. The guest's pool held twenty-eight records, not
+fifty: of the six faction sets only THE HALL had loaded. Every set before
+this wave rolled in any galaxy, so NAV's reading of which factions a galaxy
+holds had never decided anything - and it read a node's faction byte whole,
+when the galaxy packs two other fields above the faction's three bits. Two
+bytes of NAV (`and cl, 7`, twice) put the guest back on the model, and the
+existing pool row, which compares the guest's memory with the model's byte
+for byte, was red without them on every seed.
+
+**Measured.** REGULUS.ENC 13,340 bytes (7,167 before the fifty);
+`regulus360.img` 245 of 354 clusters (236 before; 17,693 bytes and 252
+clusters once the missions' own set joined it; 17,752 and 253 once five
+talks traded in the five new goods); the run-start roll's
+largest load 12,292 of THE RUN'S RAM's 17,488 bytes. A host render of
+every page of every talk in both card forms at the narrowest and widest
+amounts found nothing off the card (`t_regulus_enc`, with a red arm that
+widens a page by one cell). On the glass, a new leg of the encounter row
+(`regulusenc.py --leg fifty`) forces ten of them in turn at the home
+system - every faction's voice and the factionless - on VGA, CGA and
+Hercules.
+
+**The tutorial on C (the owner's report, 2026-12-09).** On CGA, C on the
+Meridian survey tender's hail opened the TUTORIAL, and the flight after it
+was left wrong. The cause was not in the encounters. Missions M2 had made
+`st_tstate` - documented "keeps AX" - fall into its new `st_tmopen`, whose
+read-and-clear of the link's mission slot ends in `dec ax`: AL came back
+0FFh and AH one less, and those are exactly the page kind and the way back
+`rrtlk.asm` hands `st_pgo` next. A kind that is not a talk draws the pages
+as the tutorial; ENCSUN's arrival talk opened it too. Reproduced on
+MartyPC at seed 2A17 (DUNOS) before the fix: TLK's `st_pgk` 255, `st_pfrom`
+255. The second fault was the way back: 0FFh made `st_pend`'s hand-back
+`0 | RRPG_ARM`, which STN read as "open screen 0FEh" - a station screen
+left over the flight, the view never made afresh, the talk's pixels kept,
+the mode HOLD. Two pushes and a pop fix the first; `st_pend` now sends any
+way back that is not one of the three to the flight. The owner's dust
+trails themselves did not reproduce on MartyPC; what did - the talk's
+pixels kept, a stuck HOLD - is the same wrong close, and `regulus-event`
+now checks TLK's own page kind at each open, the view after the close
+and a held turn that must move the view without its lit units piling up.
+The pre-fix build turns the first red; the way back poked to 0FFh
+(`ENCPGRED=1`) turns the view checks red on the old `st_pend`. The trails
+check itself has not been seen red. t_regulus_enc also reads every
+shipped record's node back out of REGULUS.ENC and holds it to its own
+talk's first node.
+
 ## Missions, wave M2: the step engine (`RR_ABI` 138, 2026-12-09)
 
 **The story.** M1 wrote the rules down; M2 makes the guest obey them.
@@ -7518,24 +7600,26 @@ lends that descriptor (`ms_chunk`) and the talk's end puts it back
 own talk.
 
 **What was found.** Two things, both by the new rows on their first run.
-`st_tmopen` (M2) clobbers AX, and TLK's page request kept the kind and
+`st_tmopen` (M2) clobbered AX, and TLK's page request kept the kind and
 the where-back in AX across it: a talk asked from the station opened the
-TUTORIAL instead (the screen read `1 FLYING`). Hails had been surviving it
-by luck - their kind came out 0FFh, which happens to draw as a talk. Two
-bytes (`push ax` / `pop ax` round `st_tstate`) fix it for both. And the
-shipped missions give each faction exactly ONE mission, so a board is never
-more than a row on the real content and the board's two groups (row 1
-in-system, rows 2-3 cross-system) could not fail; `regulus-msn-exact` now
-also runs every galaxy with the headers' factions opened and one
-cross-system mission made in-system, and its red arm (rows 2-3 drawn from
-the in-system group) goes red there.
+TUTORIAL instead (the screen read `1 FLYING`). The owner had met the same
+fault from the other side the same day (C on an encounter opened the
+tutorial), and the fix that reached the branch first - `st_tmopen` keeping
+AX itself - is the one kept; this wave's own two bytes round its caller
+were dropped at the merge. And the shipped missions give each faction
+exactly ONE mission, so a board is never more than a row on the real
+content and the board's two groups (row 1 in-system, rows 2-3
+cross-system) could not fail; `regulus-msn-exact` now also runs every
+galaxy with the headers' factions opened and one cross-system mission made
+in-system, and its red arm (rows 2-3 drawn from the in-system group) goes
+red there.
 
-**What it cost.** TLK +1,204 (16,451 -> 17,655: `st_bget` 532, its data
+**What it cost.** TLK +1,202 (16,459 -> 17,661: `st_bget` 532, its data
 138, `ms_chunk` + `ms_eback` 132, `st_tmpend` 70, `ms_name` 69, `st_tbrd`
-67, ~194 in the tokens, the two ops and the DOCK step's open, the AX fix
-2) - slot M5 17 -> 18 KB. STN +358 (39,134 -> 39,492, slot M4 still 39).
-SCR +9 (`ms_name` shared with the log page). The launch claim 433 KB of
-454 (21 KB headroom); `regulus360.img` 252 of 354 clusters.
+67, ~194 in the tokens, the two ops and the DOCK step's open) - slot M5
+17 -> 18 KB. STN +358 (39,134 -> 39,492, slot M4 still 39). SCR +9
+(`ms_name` shared with the log page). The launch claim 432 KB of 454 (22
+KB headroom); `regulus360.img` 252 of 354 clusters.
 
 **What was tested.** `make`, `make mega`; `regulus-msn-exact` (the board
 held to `rrmsn.Run.board` over 320 boards with 391 offers, 212 of them

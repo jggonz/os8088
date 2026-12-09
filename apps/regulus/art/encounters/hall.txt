@@ -1,0 +1,100 @@
+# Regulus Run - ENCOUNTER SET 11, THE HALL (REGULUS-SPEC 23.6, 23.16,
+# 23.17): THE KLANG's voice - duels, sagas, trophies and the overwhelming
+# importance of lunch. Two events with nobody aboard (a saga on a beacon,
+# a trophy wreck), then ships that HOLD and hail. {0} / {1} are the
+# record's V0 / V1 scaled by the place's tier, a REWARD nudged by the run's
+# standing with the Klang (23.16.2).
+#
+# FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+
+talk KLAPOET
+esc last
+
+node SAGA
+who none
+title A KLANG SAGA
+text THE BEACON SINGS. IT IS A KLANG SAGA, FORTY VERSES LONG, ABOUT A
+text WARRIOR WHO ATE A WHOLE MOON. EVERY VERSE ENDS WITH DIRECTIONS.
+choice LISTEN TO IT ALL : canlearn stats near 2; learn stats near 2 -> HEARD
+choice SKIP TO THE END -> SKIP
+
+node HEARD
+who none
+title A KLANG SAGA
+text THE MOON WAS DELICIOUS. THE DIRECTIONS WERE TO THE SYSTEMS NEARBY,
+text AND THEY ARE NOW ON YOUR CHART.
+choice ONWARD -> END
+
+node SKIP
+who none
+title A KLANG SAGA
+text THE LAST VERSE: "AND THEN HE HAD PUDDING." SOMEHOW YOU FEEL YOU
+text MISSED SOMETHING.
+choice ONWARD -> END
+
+talk KLAWRECK
+esc last
+
+node WRECK
+who none
+title A KLANG TROPHY
+text THIS WRECK IS A KLANG TROPHY: SOMEBODY'S SHIP, BOLTED TO A ROCK AND
+text PAINTED WITH THE STORY OF ITS DEFEAT. A RACK OF MISSILES IS STILL
+text LOCKED IN ITS BAY.
+choice TAKE THE RACK : room QUIVER 1; give QUIVER 1 -> TAKEN
+choice READ THE STORY -> STORY
+choice LEAVE IT -> END
+
+node TAKEN
+who none
+title A KLANG TROPHY
+text THE RACK COMES FREE. THE PAINTED STORY NOW HAS A SAD LITTLE GAP IN
+text IT. SOMEBODY WILL ADD A VERSE ABOUT YOU.
+choice ONWARD -> END
+
+node STORY
+who none
+title A KLANG TROPHY
+text IT WAS A VERY SHORT FIGHT. THE PAINTING IS MUCH LONGER THAN THE FIGHT.
+choice TAKE THE RACK : room QUIVER 1; give QUIVER 1 -> TAKEN
+choice LEAVE IT -> END
+
+topic PARLEY
+
+talk KLADUEL
+
+node HAIL
+who pilot
+text I AM {NAME} OF THE KLANG! I HAVE NOT FOUGHT ANYONE SINCE BREAKFAST.
+text THIS IS A DISGRACE. WE DUEL NOW!
+para
+text UNLESS YOU HAVE A CRATE OF FOOD. FIGHTING ON A FULL STOMACH IS RUDE.
+choice FEED HIM : need FOOD 1; take FOOD 1 -> FED
+choice WE DUEL : fight -> END
+
+node FED
+who pilot
+text FOOD! WE EAT INSTEAD. THIS IS ALSO A KIND OF VICTORY. GO, AND KNOW
+text THAT {NAME} OF THE KLANG WAS FULL WHEN HE SPARED YOU.
+choice GO IN GLORY : leave -> END
+
+talk KLAFEAST
+
+node HAIL
+who pilot
+text {NAME} OF THE KLANG! WE FEAST TONIGHT AND THE HALL IS SHORT ONE
+text GUEST. A GUEST MUST BRING A GIFT. A GIFT IS FOOD.
+choice ACCEPT : need FOOD 2; take FOOD 2 -> FEAST
+choice I MUST GO -> GO
+
+node FEAST
+who pilot
+text THE FEAST WAS GLORIOUS! THREE SONGS WERE SUNG ABOUT YOUR FOOD. A
+text GUEST LEAVES WITH A GIFT: A LANE'S WORTH OF JUMP FUEL.
+choice A GREAT FEAST : give JFUEL 1; leave -> END
+
+node GO
+who pilot
+text THEN GO HUNGRY, LITTLE SHIP. THE HALL WILL SING OF YOU ANYWAY. IT
+text WILL BE A SHORT SONG.
+choice CLOSE CHANNEL : leave -> END

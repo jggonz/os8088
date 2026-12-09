@@ -144,9 +144,7 @@ tl_frame:
     jne .o
     test dl, RRPG_STATE
     jz .bg
-    push ax                     ; (st_tmopen clobbers AX: the kind and
-    call st_tstate              ; where back to kept - STATE's talk
-    pop ax                      ; block's talk)
+    call st_tstate              ; (STATE's talk block's talk)
     jmp short .o
 .bg:
     call st_tbg                 ; (the run's backstory)

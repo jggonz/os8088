@@ -1256,7 +1256,7 @@ places; comedy in the writing only.
   the board is TLK's BOARD talk, not an STN page). A take off the board,
   its log entry and crate, and a DOCK step's talk before the menu that
   pays and frees the slot are seen; a whole chain FLOWN (m3's hunt, m1's
-  ARRIVE) is NOT - held exact on the host only. TLK +1,204 (slot M5 18
+  ARRIVE) is NOT - held exact on the host only. TLK +1,202 (slot M5 18
   KB), STN +358, SCR +9.
 - [ ] M4R: standing moves prices, refuses docking (a fine reopens), gates
   TRUSTED offers

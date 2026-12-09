@@ -1,0 +1,86 @@
+# Regulus Run - ENCOUNTER SET 10, THE PROGRAMME (REGULUS-SPEC 23.6, 23.16,
+# 23.17): THE ORG's voice - valued members, loyalty programmes, free
+# samples with a cost, warranties voided by resistance. Their ships HOLD
+# and hail. {0} / {1} are the record's V0 / V1 scaled by the place's tier,
+# a REWARD nudged by the run's standing with the Org (23.16.2).
+#
+# FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+
+topic PARLEY
+
+talk ORGSURV
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, CUSTOMER EXPERIENCE. HOW WOULD YOU RATE YOUR
+text EXPERIENCE OF BEING STOPPED BY US TODAY?
+choice EXCELLENT -> RATED
+choice POOR -> POOR
+
+node POOR
+who pilot
+text "POOR" IS NOT AVAILABLE IN YOUR REGION. I HAVE SELECTED "EXCELLENT"
+text ON YOUR BEHALF.
+choice FINE -> RATED
+
+node RATED
+who pilot
+text THANK YOU, VALUED MEMBER! AS A REWARD FOR YOUR FEEDBACK, {0} CREDITS
+text HAVE BEEN LOADED ONTO YOUR ACCOUNT. TERMS APPLY. THE TERMS ARE KIND.
+choice THANK YOU : givecr $0; leave -> END
+
+talk ORGSAMP
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG! CONGRATULATIONS, YOU HAVE WON A FREE SAMPLE OF
+text OUR NEW LUXURY RANGE. ONE CRATE, NO OBLIGATION, NO CATCH.
+choice ACCEPT IT : room LUXURIES 1; give LUXURIES 1 -> CATCH
+choice NO THANKS : leave -> END
+
+node CATCH
+who pilot
+text ENJOY! WHILE YOU ARE HERE: {1} MORE CRATES FOR JUST {0} CREDITS. THIS
+text OFFER WILL NEVER BE REPEATED, UNTIL THE NEXT TIME.
+choice BUY THEM, {0} CR : ifcr $0; room LUXURIES $1; takecr $0; give LUXURIES $1 -> SOLD
+choice JUST THE SAMPLE : leave -> END
+
+node SOLD
+who pilot
+text A WISE INVESTMENT IN YOUR LIFESTYLE. YOUR CARD WILL BE DEBITED
+text AGAIN IF WE THINK OF A REASON.
+choice CLOSE CHANNEL : leave -> END
+
+talk ORGRECALL
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, PRODUCT SAFETY. A BATCH OF MACHINES SOLD IN THIS
+text SECTOR MAY BE SUBJECT TO SPONTANEOUS ENTHUSIASM. WE ARE RECALLING
+text ONE CRATE PER SHIP.
+para
+text HAND OVER A CRATE AND THE ORG REFUNDS {0} CREDITS.
+choice AGREE : need MACHINES 1; take MACHINES 1; givecr $0 -> REFUND
+choice I HAVE NONE : leave -> END
+
+node REFUND
+who pilot
+text THANK YOU. THE MACHINE WILL BE DESTROYED. OR RESOLD. THE ORG VALUES
+text BOTH OUTCOMES EQUALLY.
+choice CLOSE CHANNEL : leave -> END
+
+talk ORGUPG
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG, AFTERMARKET. YOUR SHIELD REGULATOR IS OUT OF
+text WARRANTY. A WARRANTY YOU NEVER HAD HAS EXPIRED. WE CAN FIX THAT.
+para
+text ONE GRADE UP, FITTED IN FLIGHT, {0} CREDITS.
+choice UPGRADE IT : ifcr $0; canup SHIELD_REGULATOR; takecr $0; upgrade SHIELD_REGULATOR -> DONE
+choice NO THANKS : leave -> END
+
+node DONE
+who pilot
+text FITTED. RESISTANCE NOW VOIDS A SLIGHTLY BETTER WARRANTY.
+choice CLOSE CHANNEL : leave -> END

@@ -31131,8 +31131,10 @@ instead of coming down:
 #### 12.8.10 `OSAPI_FS_OP` (a door cell)
 
 `DX:CX` = the bytes one operation of the caller's will move, READS AND
-WRITES BOTH COUNTED; `DX:CX` = 0 is its end. `CF = 1` refused in each of
-these cases:
+WRITES BOTH COUNTED; `DX:CX` = 0 is its end. **`DX` bit 15
+(`OSAPI_FS_FEED`, 8000h) is not a byte**: it lets the owner FEED the bar
+between phases and marks its `OSAPI_DECOMP`s to report (§12.8.12), and the
+bytes are the other 31 bits. `CF = 1` refused in each of these cases:
 
 - another owner holds the widget;
 - **the caller already has one open** - nesting is refused, so a library
@@ -31185,6 +31187,68 @@ nothing of what is under the cell. An older kernel reads AL = 2 as AL = 1 —
 the window is fullscreen and the widget is refused — so a package asks for
 the lend unconditionally. Cost: about 36 bytes of `.text` and one of `.bss`
 on each kernel.
+
+#### 12.8.12 …and its owner may FEED it between phases (`OSAPI_FS_FEED`)
+
+**kern_big, kern_emu and kern_mega** (`FPG_FEEDS`, beside `FPG_PARK`);
+kern_small refuses `OSAPI_FS_OP` as before and carries none of it. An
+operation (§12.8.8) counts what the KERNEL moves: a sector of a phase, a
+driver's `OSAPI_FS_PROG` inside one. Between two phases `[fpg_total]` is 0,
+so anything else the owner does there - a decode, a pass over what was
+read - is time on the glass with the bar standing still, and a report of
+it is thrown away. Regulus Run's door (REGULUS-SPEC 7.6.10) read its kit,
+its section A and THE IMAGE as one bar and then held it at 37% for 3.5 s
+and at 100% for 7.5 s while it expanded them.
+
+**`DX` bit 15 of `OSAPI_FS_OP`'s begin is `OSAPI_FS_FEED`.** The bytes are
+`DX:CX` with the bit taken off (31 bits); the bit sets `FPG_FEED` (bit 4 of
+`[fpg_on]`) beside `FPG_OP`, and every place that clears `FPG_OP` clears it
+too (the end, `fcp_opend`, the tear), so `FPG_FEED` never stands without an
+operation. With it:
+
+- **The owner's `OSAPI_FS_PROG` between phases counts.** `fpg_stepb`, finding
+  `[fpg_total]` 0 and `FPG_FEED` set, resumes the operation's scale through
+  `fpg_begin`'s owner path (§12.8.9: `inst_caller` against `[fpg_pown]`, and
+  every refusal of `fpg_arm`), steps it, and zeroes `[fpg_total]` again - so
+  nothing between phases but the feed itself is counted, and a report from
+  any other caller is dropped as before.
+- **`OSAPI_DECOMP` reports its SOURCE bytes** into that operation: every
+  `LZ_FEEDN` (4,096) bytes of stream and once more at the end, so a stream
+  reports exactly its packed length, header and raw tail included. The
+  cell's frame is marked at its build (`LZ_FED`, a bit of the format byte
+  no caller can set) and reports at `lz_at`; `fpg_lzfeed` answers `ZF` = 1
+  when no operation feeds, and the first report - the frame's first symbol,
+  a handful of bytes - then unmarks it, so an unfed decode keeps the
+  checkpoints it always had. Only a marked frame shortens its source
+  checkpoint to `LZ_FEEDN`. **Only the CELL is marked**, by its own far entry
+  (`lzf_decompc`): the loader's, the file layer's and the parts' decodes -
+  which run inside phases that already count their sectors, or report
+  through `CMZ_XPROG` - never feed, flag or no flag.
+- **The owner declares the decode in the total.** A source byte steps the
+  bar as much as a byte read (§12.8.1's unit), so `DX:CX` is the bytes read
+  plus the packed bytes decoded; a package that wants a decode to weigh more
+  or less than a read declares and reports its OWN passes (`OSAPI_FS_PROG`)
+  at its own rate. LZB decodes at about a sector's disk time per 512 packed
+  bytes on a 5150 (REGULUS-SPEC 7.6.10), so 1:1 is an even pace; LZ4 is
+  several times faster and paces ahead.
+- **It draws, under the owner's lock.** The feed is `fpg_stepb`'s contract:
+  the gfx lock already held. The owner feeds, and decodes, inside its own
+  hold; a feeding owner's decode outside one is the package's error, and is
+  not fenced (§1, packages are trusted).
+
+**Without the bit, nothing moves**: `FPG_FEED` is never set, `fpg_stepb`'s
+gate is the compare it was and its feed path one more not-taken branch, no
+decode frame is marked, and the disk copy, the formatter, Setup and a
+package launch step their bars exactly as before. **On a kernel before
+this**, the bit reads as 2GB more bytes: the scale saturates and the bar
+stands near 0 for the operation, which is advisory and harmless, so this is
+a contract added and not an ABI break (§20.2.0.1).
+
+**Cost**, by symbol span: kern_big and kern_emu `.text` +58 and `.cold`
++76; kern_mega `.text` +62, `.cold` +73 and `.mega` 0; kern_small 0. An
+unfed `OSAPI_DECOMP` pays about 850 cycles a call (one compare at the frame,
+one report at its first symbol); a fed one the bar's own stepping and
+drawing - THE IMAGE's 200KB LZB decode on a 5150, +1.1%.
 
 ### 12.9 The bar is one composition, and only what changed is drawn
 
@@ -54021,6 +54085,13 @@ dictionary does NOT change:
 It costs the kernel nothing: the precondition's `or di, di` / `jnz` (4 bytes)
 went, and the frame's two zero words take a `xor bp, bp` (2), so `.cold` is 2
 bytes SMALLER on every kernel.
+
+**Under an operation opened with `OSAPI_FS_FEED`, the cell reports its
+source to the bar** (§12.8.12): every 4,096 stream bytes and at the end, so
+the operation steps by exactly `AH:CX`, into the caller's operation only and
+only on kern_big, kern_emu and kern_mega. The cell has its own far entry
+(`lzf_decompc`) for that, so the kernel's own decodes never report; the
+registers, the output and the refusals are as above, flag or no flag.
 
 **The cell is in BOTH kernels and is never `%ifdef`'d** (§20.8 rule 4): a slot
 present in one build and absent in another is an ABI that depends on a knob.

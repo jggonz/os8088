@@ -2678,7 +2678,18 @@ MEMP_DMAPOOL  equ 0x40           ; + MEMP_CONV, CX = a head (not 0): a DMA
                                  ; not own is refused too. UI task (a
                                  ; callback or a wake, locked or not - the
                                  ; file calls' own rule). SPEC.md 12.8.10.
-                                 ; Every register kept
+                                 ; Every register kept. DX bit 15 is not a
+                                 ; byte: OSAPI_FS_FEED, below
+OSAPI_FS_FEED   equ 8000h        ; OR'd into OSAPI_FS_OP's DX at the begin
+                                 ; (SPEC.md 12.8.12, not kern_small): YOU may
+                                 ; FEED the bar between your transfers - your
+                                 ; OSAPI_FS_PROG counts there too, inside your
+                                 ; gfx-lock hold - and every OSAPI_DECOMP you
+                                 ; make reports its SOURCE bytes into it, so
+                                 ; declare the packed bytes you will decode in
+                                 ; DX:CX beside the bytes you will read. An
+                                 ; older kernel reads the bit as 2GB more:
+                                 ; the bar stands, nothing breaks
 
 %define OSAPI_VOL_CHECK     OS88_DOOR           ; CHECK, REPAIR OR DEFRAGMENT
                                  ; the FAT volume you stand on (SPEC.md

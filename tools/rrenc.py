@@ -534,7 +534,7 @@ E6_SETS = (
     dict(id=11, name='HALL', file='hall.txt', flags=0, weight=12, tlo=0, thi=7,
          facs=1 << (FAC_KLANG - 1), recs=FIFTY['HALL']),
 )
-E6_BUILT = 5      # (wave E6's batches: the sets shipped so far)
+E6_BUILT = 8      # (wave E6's batches: the sets shipped so far)
 SETS = SETS + E6_SETS[:E6_BUILT]
 
 
@@ -2017,9 +2017,85 @@ def show(gseed):
                                          x, TRIG_NAMES[pool[x]['trig']], SP_NAMES[pool[x]['spawn']])))
 
 
+
+def _goods():
+    """the trade goods' names: rrship's items with ITF_GOODS (19.18.16)"""
+    import rrship as RS
+    return tuple(i['name'] for i in RS.ITEMS if i and i['flags'] & RS.ITF_GOODS)
+
+
+GOODS_WORDS = _goods()
+
+
+def talk_outcomes(path):
+    """{talk: [outcome words]} out of a set file's choices' ops - what the
+    catalogue says each encounter can DO (credits, goods, fuel, intel, a
+    site, an item, an upgrade, a fight, a cost); none of them: flavour"""
+    out, cur = {}, None
+    for line in open(path):
+        w = line.split()
+        if not w or w[0].startswith('#'):
+            continue
+        if w[0] == 'talk':
+            cur = w[1]
+            out[cur] = []
+            continue
+        if w[0] != 'choice' or cur is None or ':' not in line:
+            continue
+        ops = line.split(':', 1)[1].split('->')[0]
+        for op in ops.split(';'):
+            a = op.split()
+            if not a:
+                continue
+            k = {'givecr': 'credits', 'takecr': 'cost: credits', 'learn': 'intel',
+                 'site': 'a site', 'upgrade': 'an upgrade', 'fight': 'a fight',
+                 'givefuel': 'subspace fuel', 'fillsub': 'subspace fuel',
+                 'takefuel': 'cost: subspace fuel'}.get(a[0])
+            if a[0] == 'give' and len(a) > 1:
+                k = ('jump fuel' if a[1] == 'JFUEL' else
+                     'goods: ' + a[1] if a[1] in GOODS_WORDS else
+                     None if a[1] == 'MCARGO' else 'item: ' + a[1])
+            elif a[0] == 'take' and len(a) > 1:
+                k = 'cost: ' + a[1].lower()
+            if k and k not in out[cur]:
+                out[cur].append(k)
+    return out
+
+
+def catalogue():
+    """the CATALOGUE (docs/plans/regulus-encounters/CATALOGUE.md): a row per
+    shipped pool record, set by set - GENERATED, `rrenc.py catalogue`"""
+    import rrfac as F
+    import rrsim as S
+    kinds = ('SUN', 'PLANET', 'NEBULA', 'STATION', 'GATE', 'BELT', 'BEACON', 'WRECK', 'COMET')
+    rows = ['| # | set | talk | faction | trigger | places | spawn | ship | V0 / V1 '
+            '(tier 0) | reward | outcomes |', '|---|---|---|---|---|---|---|---|---|---|---|']
+    n = 0
+    for sd in SETS:
+        if sd.get('msns'):                  # (24.14: the missions' set, not standalone)
+            continue
+        oc = talk_outcomes(os.path.join(ENCDIR, sd['file']))
+        for r in sd['recs']:
+            n += 1
+            fac = r.get('sfac', 0) or next((k + 1 for k in range(8) if sd['facs'] >> k & 1), 0)
+            pl = r.get('places', 0)
+            places = 'any' if pl == PCM_SHORT else ', '.join(
+                kinds[k].lower() for k in range(9) if pl >> k & 1)
+            sp = r.get('spawn', SP_NONE)
+            ship = '-' if sp == SP_NONE else (S.SHIP_NAMES[r['ship']] if r.get('ship') else
+                                              "the faction's")
+            trig = TRIG_NAMES[r['trig']] + (' (at once)' if r['flags'] & EF_ATONCE else '')
+            rew = '/'.join(x for b, x in ((REW_V0, 'V0'), (REW_V1, 'V1')) if r.get('rew', 0) & b)
+            rows.append('| %d | %s | `%s` | %s | %s | %s | %s | %s | %s / %s | %s | %s |' % (
+                n, sd['name'], r['talk'], F.FACTIONS[fac]['word'] if fac else '-', trig, places,
+                SP_NAMES[sp], ship, r.get('v0', 0), r.get('v1', 0), rew or '-',
+                ', '.join(oc.get(r['talk'], [])) or 'flavour'))
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('cmd', nargs='?', choices=('show', 'text', 'counts', 'pack', 'base', 'basetext'))
+    ap.add_argument('cmd', nargs='?', choices=('show', 'text', 'counts', 'pack', 'base', 'basetext', 'catalogue'))
     ap.add_argument('arg', nargs='?')
     ap.add_argument('--selfcheck', action='store_true')
     ap.add_argument('-n', type=int, default=60)
@@ -2040,6 +2116,8 @@ def main():
             open(path, 'wb').write(data)
         print('rrenc: %s: %d sets and the base, %d records, %d bytes' % (a.arg, len(SETS), sum(
             len(sd['recs']) for sd in SETS), len(raw)))
+    elif a.cmd == 'catalogue':
+        print('\n'.join(catalogue()))
     elif a.cmd == 'base':
         base_figures()
     elif a.cmd == 'basetext':

@@ -224,6 +224,7 @@ class Door(object):
         self.bt = btab_of(bytes(img), S["rr_btab"])
         self.bad, self.reads, self.decomps, self.refused = [], [], [], []
         self.ops = []                   # OSAPI_FS_OP's DX:CX, in order
+        self.feeds = []                 # OSAPI_FS_PROG's AX, in order
         mu.mem_write(GG_KSEG * 16 + 0x1D7, b"\x90")
         mu.mem_write(GG_KSEG * 16 + 0x22C, b"\x90")
         self.hooks()
@@ -307,6 +308,8 @@ class Door(object):
             fl = R(UC_X86_REG_FLAGS) & ~1
             if intno == 0x81 and idx == 0x2A:     # OSAPI_FS_OP: the bar
                 self.ops.append(R(UC_X86_REG_CX) | R(UC_X86_REG_DX) << 16)
+            elif intno == 0x81 and idx == 0x1B:   # OSAPI_FS_PROG: a feed
+                self.feeds.append(R(UC_X86_REG_AX))
             elif intno != 0x81 or idx != 0x59:
                 bad.append("a kernel call int %02X/%02X" % (intno, idx))
                 fl |= 1
@@ -376,6 +379,7 @@ class Door(object):
             mu.reg_write(rg[r], v)
         n0 = len(self.reads)
         self.decomps[:], self.refused[:], self.ops[:] = [], [], []
+        self.feeds[:] = []
         try:
             mu.emu_start((GG_MOD << 4) + self.S[label], (GG_MOD << 4) + RET,
                          count=80000000)
@@ -443,16 +447,26 @@ def runs(reads):
 
 
 def one_bar(g, rd):
-    """7.6.10: a door that reads opens ONE OSAPI_FS_OP, sized off the build to
-    the byte the door then reads; a door that reads nothing opens none"""
-    tot = sum(c for _b, c, _o in rd)
+    """7.6.10: a door that reads opens ONE OSAPI_FS_OP with OSAPI_FS_FEED
+    (SPEC.md 12.8.12), sized off the build to the byte: every sector it then
+    reads, every packed byte its OSAPI_DECOMPs expand (the kernel reports a
+    decode by its stream) AND every byte it feeds itself (OSAPI_FS_PROG, a
+    module's filter undone); a door that reads nothing opens none"""
+    tot = sum(c for _b, c, _o in rd) + sum(n for _ln, n in g.decomps) + \
+        sum(g.feeds)
     opened = [n for n in g.ops if n]
     if not rd:
         return [] if not opened else ["a door that read nothing opened a "
                                       "bar of %s" % opened]
-    if opened != [tot]:
-        return ["the door's bar was declared %s, and it read %d bytes"
-                % (opened, tot)]
+    if [n >> 31 for n in opened] != [1]:
+        return ["the door's bar was declared %s, not ONE with OSAPI_FS_FEED"
+                % ["%08X" % n for n in opened]]
+    if opened[0] & 0x7FFFFFFF != tot:
+        return ["the door's bar was declared %d bytes, and it read %d, "
+                "decoded %d and fed %d" % (opened[0] & 0x7FFFFFFF,
+                                           sum(c for _b, c, _o in rd),
+                                           sum(n for _ln, n in g.decomps),
+                                           sum(g.feeds))]
     return []
 
 

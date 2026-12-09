@@ -313,7 +313,7 @@ RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
                      "placement - owner-approved build, 2026-12-09); 17 -> "
                      "18 KB at RR_ABI 142 (missions M4, REGULUS-SPEC 24.9: "
                      "the station's BOARD is a TLK talk, so TLK draws it - "
-                     "17,655 bytes; missions, owner-approved build, "
+                     "17,661 bytes; missions, owner-approved build, "
                      "2026-12-09)"),
           "M6": (7, "the station core itself (REGULUS-SPEC 19.13.3)")}
 SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
@@ -323,7 +323,7 @@ MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
 STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "the ENCOUNTERS' talks (E1-E2's +2 KB) in REGULUS.ENC's chunks "
             "since E3 (23.14), not the store")
-TLK_BYTES = (17655, "the station core's own small tables (the hull's "
+TLK_BYTES = (17661, "the station core's own small tables (the hull's "
              "patterns, the grade squares, the lamps, F2's TANKER name) in STC "
              "read cs:, out of THE FRONT - TLK's image + bss (REGULUS-SPEC "
              "19.13.3, RR_ABI 126); +49 at RR_ABI 127 for PANNIER's two hold "
@@ -354,17 +354,18 @@ TLK_BYTES = (17655, "the station core's own small tables (the hull's "
              "its scratch ~140), rrhops.inc (in_hops 110, in_hash 26) and the "
              "ops (st_tmoff 118, st_tmopen 107, st_tmend 64, st_tmsn 51, "
              "st_tmstep 46, st_tcanm 38, st_tmld 29, st_tbranch 22, st_tmc "
-             "20, JFUEL's take) - 16,451, slot M5 17 KB; +1,204 at RR_ABI "
-             "142 (missions M4, REGULUS-SPEC 24.9, 24.6; owner-approved "
-             "build, 2026-12-09): THE BOARD in TLK - st_bget 532 (the "
-             "eligible list, the two groups, the weighted draw, ms_offer, "
-             "the labels), its data 138, ms_chunk 105 + ms_eback 27 (NAV's "
-             "chunk descriptor lent to the offer's talk and put back), "
-             "st_tmpend 70, ms_name 69, st_tbrd 67, and ~194 in the token "
-             "{B1}-{B3}, IFBOARD, BOARD and st_tmopen's DOCK step; +2 the "
-             "page request's AX kept across st_tstate (st_tmopen clobbered "
-             "the kind and where-back since RR_ABI 140) - 17,655, slot M5 "
-             "18 KB")
+             "20, JFUEL's take) - 16,451, slot M5 17 KB; +8 (the owner's "
+             "report, 2026-12-09: C on an encounter opened the TUTORIAL): "
+             "st_tmopen keeps AX (push/pop, 2) and st_pend sends a way back "
+             "that is none of the three to the flight (6) - 16,459; +1,202 "
+             "at RR_ABI 142 (missions M4, REGULUS-SPEC 24.9, 24.6; "
+             "owner-approved build, 2026-12-09): THE BOARD in TLK - st_bget "
+             "532 (the eligible list, the two groups, the weighted draw, "
+             "ms_offer, the labels), its data 138, ms_chunk 105 + ms_eback 27 "
+             "(NAV's chunk descriptor lent to the offer's talk and put "
+             "back), st_tmpend 70, ms_name 69, st_tbrd 67, and ~194 in the "
+             "tokens {B1}-{B3}, IFBOARD, BOARD and st_tmopen's DOCK step - "
+             "17,661, slot M5 18 KB")
 
 
 def shl_map(src, rrgen):

@@ -23704,7 +23704,6 @@ wireballtest: wireballdisk $(IMG)
 #> [Knobs] RRDEBUG=1 :: Regulus Run WITH its debugger DBG (slot X1, Shift+F10) - a debug package, never the shipped one (REGULUS-SPEC 16)
 #> [Knobs] RRGPAD=N :: Regulus Run's everything part padded to N bytes between its table and its streams - a TEST package whose section A passes 64KB, in a private tree (REGULUS-SPEC 7.6.9)
 #> [Knobs] RRZ=lzb|lz4 :: the format of Regulus Run's door streams - THE EVERYTHING PART and THE KITS (REGULUS-SPEC 7.6); lzb by default, forced to the kernel's by COMPRESS=
-#> [Knobs] RRTURNALL=1 :: Regulus Run turning EVERY held axis on a paid tick (one axis round robin as shipped) - a comparison build for the owner, its own tree, recordings do not replay (REGULUS-SPEC 12.5.1.3); off as shipped
 #> [Knobs] RRCGAD=1 :: Regulus Run's CGA pilot store DERIVED at INIT from mode 0Dh's instead of shipped - 1,520 package bytes less, +1,739 resident and ~1.2 s at the CGA door (REGULUS-SPEC 21.8.2); off as shipped
 #> [Applications] regulusguide :: Regulus Run's design guide, one self-contained HTML page of its ships, arms, factions and pilots read from the game's own tables and art: build/regulus-guide.html (tools/rrguidebook.py)
 .PHONY: regulus regulusdisk regulusdebug regulusguide
@@ -23777,20 +23776,6 @@ $(RRCGADSTAMP): | $(BUILD)
 $(BUILD)/rrgen/rrcgadsw.inc: $(RRCGADSTAMP)
 	@mkdir -p $(BUILD)/rrgen
 	@echo "%define RR_CGAD $(if $(RRCGAD),1,0)" > $@
-# THE TURN-EVERY-AXIS COMPARISON (REGULUS-SPEC 12.5.1.3) is a BUILD the
-# owner looks at, never the shipped package: RRTURNALL=1 turns every held
-# axis on a tick a turn is paid instead of one axis round robin - a
-# different simulation (its recordings do not replay), so build it into a
-# tree of its own (make BUILD=<dir> RRTURNALL=1 <dir>/regulus360.img).
-# Stamp-tracked; off, FLT assembles byte for byte as without it.
-RRTURNALL ?=
-RRTURNSTAMP := $(BUILD)/.rrturnall$(if $(RRTURNALL),-1)
-$(RRTURNSTAMP): | $(BUILD)
-	@rm -f $(BUILD)/.rrturnall $(BUILD)/.rrturnall-1
-	@touch $@
-$(BUILD)/rrgen/rrturnsw.inc: $(RRTURNSTAMP)
-	@mkdir -p $(BUILD)/rrgen
-	@echo "%define RR_TURNALL $(if $(RRTURNALL),1,0)" > $@
 RREV_BASES := $(BUILD)/rrvid.bin $(BUILD)/rr3dh.bin
 RREV_DATA = $(RRTEXT) $(RRART) $(RRPROPS) $(RRTOPS)
 RREV_MODS := $(foreach m,rrflt rrnav rrscr rrshl rrstn rrtlk rrstc rrsnd,$(BUILD)/$(m).bin)
@@ -23879,7 +23864,7 @@ $(BUILD)/rrckh.bin: apps/regulus/rrckp.asm $(RRGEN)/rrckh.inc apps/regulus/rrabi
 # constants, ATAB and the presets (tools/rrsim.py is normative; REGULUS-SPEC 12)
 # the pods' tables for SCR (RR_ABI 73, rrpod.inc): emitted with the fence
 $(RRGEN)/rrloadt.inc: $(RRGEN)/rrshipf.inc
-$(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc $(RRGEN)/rrshipf.inc apps/regulus/rrderive.inc $(RRGEN)/rrturnsw.inc
+$(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc $(RRGEN)/rrshipf.inc apps/regulus/rrderive.inc
 # NAV (REGULUS-SPEC 17.11): rrnav.py's tunables, the NAV block, the tick's
 # tables and the packed systems (`rrnav.py emit`), R3D's projection and the
 # simulation's offsets

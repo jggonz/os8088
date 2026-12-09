@@ -197,6 +197,11 @@ ALIAS = {
     # on a build with no themes (kern_small) is gfx_fill_gray itself, the
     # cell then naming that body. The SDK name says what it is FOR.
     "OSAPI_GFX_DESK":     "thm_desk",
+    # SPEC.md 12.8.12: the CELL has its own far entry beside lzf_decomp, so
+    # that its decodes - and only its - may feed an owner's progress bar; the
+    # kernel's far callers keep lzf_decomp. kern_small has no feed, and its
+    # cell is lzf_decomp itself (KERNEL_ALIAS)
+    "OSAPI_DECOMP":       "lzf_decompc",
     # Two cells, one routine, on purpose: the difference is the STUB, not the
     # body - 0x0448 goes through OSAPI_XSTUB and overwrites ES, 0x04A0 through
     # the ordinary SLOT and does not (SPEC.md 20.11.2).
@@ -330,7 +335,8 @@ KERNEL_NOP = {
 
 # ...and a routine a kernel names differently (ALIAS above, per kernel).
 KERNEL_ALIAS = {
-    "small": {"OSAPI_GFX_DESK": "gfx_fill_gray"},  # no themes: the ground IS
+    "small": {"OSAPI_GFX_DESK": "gfx_fill_gray",   # no themes: the ground IS
+              "OSAPI_DECOMP": "lzf_decomp"},       # (no feed, SPEC.md 12.8.12)
                                                    # gfx_fill_gray (ALIAS's note)
 }
 

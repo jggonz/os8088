@@ -3991,10 +3991,12 @@ SOAK = [
         "rrdelta.py deterministic; red arms: a flipped byte, runs out of "
         "order and a run past the base refused here and by `rrdelta.py "
         "--check`, a doctored delta and a late delta refused by rrbudget. "
-        "7.6.10: every door that reads opens ONE OSAPI_FS_OP, its total the "
-        "build's lengths to the byte the door then reads (red arm: the kit's "
-        "term dropped from rr_gbar), and a door with nothing to read opens "
-        "none",
+        "7.6.10: every door that reads opens ONE OSAPI_FS_OP with "
+        "OSAPI_FS_FEED (SPEC.md 12.8.12), its total the build's lengths to "
+        "the byte: the sectors the door then reads + the packed bytes its "
+        "OSAPI_DECOMPs expand + its own OSAPI_FS_PROG feeds (red arms: the "
+        "kit's term, or RREV_IE8's, dropped from rr_gbar), and a door with "
+        "nothing to read opens none",
         needs=("nasm",)),
     # (2026-12-08, the pilot store's merge onto the ships: measured 105 s
     # wall / 104 CPU s on a 4-core box at load 3-5; it had crept to its 74
@@ -4312,14 +4314,17 @@ SOAK = [
         needs=("nasm", "unicorn")),
     # (2026-12-09: measured 5.4 s wall on a 4-core box, the tree reused)
     Row("regulus-dturn", "soak", py("tests/unit/t_regulus_dturn.py"), 36.0,
-        "REGULUS-SPEC 12.5.1.1: the DUST TURN is what the ship is OWED. rrsim.DustTurn "
+        "REGULUS-SPEC 12.5.1 (RR_SIMVER 54) and 12.5.1.1: every held axis turns on the "
+        "same ticks (rrsim.turn_rule, Up+Left, every class: both axes or none), and the "
+        "DUST TURN is what the ship is OWED. rrsim.DustTurn "
         "over every class (one to three axes held 20,000 ticks: at most 1/16 from tick to "
-        "tick; n x s never past a whole step; random holds: published - paid IS the lag, "
+        "tick; s never past a half step; random holds: published - paid IS the lag, "
         "bounded); FLT's fl_sim in the ASSEMBLED rrflt.bin under unicorn's 8086 against "
-        "rrsim.tick and DustTurn tick by tick - the block equal (the simulation untouched) "
+        "rrsim.tick and DustTurn tick by tick - the block equal "
         "and SC_dpitch/yaw/roll equal - Up, Up+Left, Roll+Left, all three, every class's "
-        "random holds; Up+Left the same every tick. Red arm: the pitch sign's `xor dh, 3` "
-        "made a no-op must part guest and reference (DTURN_BIN/DTURN_ASM hold the "
+        "random holds; Up+Left the same every tick. Red arms: the pitch sign's `xor dh, 3` "
+        "made a no-op, and the turn loop's `cmp cl, 6` made 2 (pitch alone), must part "
+        "guest and reference (DTURN_BIN/DTURN_ASM hold the "
         "same-every-tick check to another tree: the one before fails it)",
         needs=("nasm", "unicorn")),
     Row("regulus-civil-exact", "soak", py("tests/unit/t_regulus_civil.py"), 6.0,
@@ -4981,7 +4986,14 @@ SOAK = [
         "then CONTINUE off the title, and the tender's talk's window is "
         "checked again. Red (ENCRED=1, every weight 0): the sun's talk and "
         "the tender FAIL; (ENCBASERED=1) THE BASE in the run's RAM blotted "
-        "before CONTINUE: the window after it FAILS. --machine for CGA and "
+        "before CONTINUE: the window after it FAILS. THE OWNER'S REPORT "
+        "(2026-12-09, CGA: C on the tender opened the TUTORIAL, the dust then "
+        "never erased): at both opens TLK's own page kind is the TALK going "
+        "back to the flight (red, seen: the build before st_tmopen kept AX - "
+        "kind 255, back to 255); after the close the view keeps none of the "
+        "talk's units and a held turn moves it with no trails (red, seen: "
+        "ENCPGRED=1 - the way back poked 0FFh - on the TLK before st_pend's "
+        "fence: the talk's pixels kept, mode HOLD). --machine for CGA and "
         "Hercules",
         needs=("marty", "nasm", "unicorn"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
@@ -4999,6 +5011,24 @@ SOAK = [
         "trader's talk's window THE BASE then the chunk, byte for byte. Red "
         "(ENCRED=1): the jump arrives at the beacon - FAIL; (ENCBASERED=1) "
         "THE BASE blotted: the window FAILS. --machine for CGA and Hercules",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-09: about 3 min wall on the XT's VGA, 4-core box, beside a
+    # unicorn row)
+    Row("regulus-enc-fifty", "soak", py("tests/regulusenc.py", "--leg", "fifty"), 200.0,
+        "REGULUS-SPEC 23.17 (ENCOUNTERS E6, THE FIFTY): a real NEW RUN 2A17 "
+        "on the XT's VGA, LEAVE, the zones calmed; ten of wave E6's records "
+        "FORCED in turn at the home system - each its weight alone in the "
+        "pool, its place's bit cleared, the tanks full: EVFLARE and FEDFORM "
+        "at the sun, EVPROBE and MERCOUR (SHORT, a MERIDIAN courier) at a "
+        "planet, GORLOST (a GORSE ship) and SCWTIP (SHORT, LOCAL 9), "
+        "ORGRECALL (an ORG ship) and EVSPILL (SHORT, at once), KLAPOET and "
+        "EVLOOP at the beacon - each opens on ITS record's node (a ship's "
+        "after its hail and C), the window its chunk, Esc ends it, the ship "
+        "goes, SYSTEM. Also the guest's set roll with the six FACTION sets "
+        "(23.17.3): a pool without them fails the premise. Red (ENCRED=1): "
+        "every weight 0 - nothing opens, every leg FAILS. --machine for CGA "
+        "and Hercules",
         needs=("marty", "nasm", "unicorn"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-dockface", "soak", py("tests/regulusdockface.py"), 90.0,
