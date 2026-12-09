@@ -17264,9 +17264,121 @@ system`'s recordings fight beside the station; `reguluscockpit` pins a
 gunship), and a Skirmish's `RRSN_AREA` station is a backdrop scenario with
 no gates.
 
----
+### 18.26 THE REGULUS SYSTEM: the authored body and the node's gates (`GENVER` 9; normative: `rrnav.REGULUS_BODY`, `rrgal.attempt`'s Regulus arm, `rrgal.regulus_context`)
 
-## 19. Ships, the hold, credits and the save slots (Phase 4a)
+The design and its PROPOSED inventions are
+docs/plans/REGULUS-SYSTEM-PLAN.md. **Supersedes** 17.1.1's *"`FORM_DYSON`
+is never generated"* (it is generated for the Regulus context alone),
+18.10's row values, and 18.22's *"arriving there is a WIN"* (18.26.4).
+KESTREL leaves the game: it is a HOST FIXTURE of `rrnav.py` only (never
+emitted), the record NAV's proofs were written against.
+
+#### 18.26.1 The record
+
+The Regulus system is made by THE GENERATOR from a context whose
+`regulus` flag is set - a galaxy node's when the node is the galaxy's
+REGULUS (`rrgal.node_context`), or SETUP's REGULUS (18.26.5). Its
+`attempt` keeps step 0 (the standalone gates' chance) and step 9 (the gates:
+the lanes', or LANEGATE and maybe FARGATE) and their draws, and REPLACES
+the rest by the AUTHORED BODY, `rrnav.REGULUS_BODY` (NAV's pack, 17.13):
+
+- steps 1-8 (the star, the bands, the planets, stations, belt, beacon,
+  wreck, nebula): the body's POIs in its order, records 0 .. n-1, with
+  their names, forms, models, factions and parents as authored. No draw.
+- the gates (step 9) follow at n .. n + gates - 1, drawn exactly as a
+  generated system's are.
+- steps 10b and 10c (forms, a comet, the decoration): none. No draw.
+- steps 10 and 11 (zones and tables): the body's, as authored. A zone
+  names POIs below n only.
+- step 9b (every non-station POI's faction byte from its zone's table) and
+  the zone bytes: as for any record.
+- the head: byte 7 the body's open danger, 9 `GENVER`, 10-11 the context's
+  seed, 12 0 (the star names the system), 13 the tier, 14 the context's
+  faction, 15 the jump fuel odds (21.10).
+
+`check` runs on it as on any attempt; the body is laid out so it passes in
+every galaxy (`t_regulus_gal`: every Regulus node of 512 galaxies, first
+attempt). KEYSTONE and SPALL are children of the star (byte 13 = 0), which
+exempts them from the star's stand.
+
+**The body** (`rrnav.REGULUS_BODY`; x, y su, z x32):
+
+| # | name | kind, form | x, y, z | r | ink / model | faction | action | parent |
+|---|---|---|---|---|---|---|---|---|
+| 0 | REGULUS | SUN, `FORM_DYSON` | 0, 0, 0 | 250 | sun 6 | 0 | - | - |
+| 1 | KEYSTONE | STATION | -1900, 900, 6 | 0 | 3 (R3D's station) | 0 NOBODY | DOCK | 0 |
+| 2 | QUARRY | PLANET, SHATTERED | 5200, -4300, -8 | 60 | hull 3 | 0 | SCAN | - |
+| 3 | TAILINGS | BELT, ROCK FIELD | -3600, -6800, 0 | `ROCKS_R` | 19 (`rock2`) | 0 | SALVAGE | - |
+| 4 | LASTPORT | STATION | -9800, 2400, 4 | 0 | 22 (hub) | 5 THE ORG | DOCK | - |
+| 5 | WAYMARK | BEACON | -5600, 1300, 2 | 0 | 18 | 0 | SCAN | - |
+| 6 | SPALL | WRECK, DERELICT v2 | 2300, 1700, 10 | `DERELICT_R` | 52 (`dsection`) | 0 | SALVAGE | 0 |
+
+Zones, first match: LASTPORT disc 1,800 (danger 16, table 0); THE SWARM
+disc at the star 3,000 (40, table 2); THE ROAD lane LASTPORT-KEYSTONE half
+width 1,200 (56, table 0); TAILINGS ring 6,000-8,400 (120, table 1); open
+space 72, table 0. Tables (weight, faction, ladder slot, profile): 0 =
+112 ORG 0, 64 ORG 1, 48 FEDS 2, 32 FEDS 0; 1 = 96 SCW 0, 64 SCW 2, 64
+KLANG 1, 32 KLANG 0; 2 = 128 ORG 1, 64 ORG 2, 64 KLANG 2.
+
+#### 18.26.2 NAV (`rrgen.inc`, `rrgalg.inc`)
+
+`RG_REG` (a work-area byte) is the context's flag: `rg_node` sets it when
+the node is `run_gal`'s REGULUS; `rg_gen` clears it; `rg_genr` is
+`rg_gen` with it set (18.26.5). `rg_attempt` with it set copies the
+pack's body POIs and names, jumps to step 9, then copies the body's zones
+and tables after the gates and writes the head. GENVER is **9**: every
+record's byte 9 moved, and no other byte of any non-Regulus record.
+
+#### 18.26.3 The panel: an AUTHORED POI in a generated record
+
+**A record whose star (POI 0) carries `FORM_DYSON` is the Regulus
+record** - the generator writes that form for the Regulus context alone -
+and its first `NV_REGN` (7, emitted from `REGULUS_BODY`) POIs are
+AUTHORED. NAV's `nv_tfind` takes a POI's scan from the TEXT part's index
+(TK_POI, its index: `scantext.txt`'s authored entries, as KESTREL's were)
+when the record is GENVER 0, OR its star is the DYSON and the POI's index
+is under `NV_REGN`; a gate of Regulus, and every other generated POI, is
+expanded from its template (18.9). No head byte is spent. A station's HAIL is the template's or its faction's talk
+as before (no authored hail ships). `scantext.txt` holds the seven
+Regulus POIs' scans and no KESTREL entry.
+
+#### 18.26.4 The ending at the FINAL PLACE (interim, until the endgame mission)
+
+SHL's `sh_runtk`: a run's flying frame with `run_node` = `run_gal`'s
+REGULUS ends the run as WON (18.22's RESULT, unchanged) only when
+`FNV_MODE` is `NM_AREA` and `FNV_HERE` is `RG_FINAL` (1, KEYSTONE). Until
+then the run flies the Regulus system like any other: it saves, docks
+(LASTPORT), salvages and fights there. The fallback (the end at entry) is
+that comparison removed.
+
+#### 18.26.5 SETUP's two systems (amends 18.10)
+
+The AREA row is the **SYSTEM** row and has two values:
+
+| value | shows | Enter |
+|---|---|---|
+| 0 (the default) | `REGULUS` | `RRSNF_SET \| RRSNF_NEW \| RRSNF_SYS`, `RRSN_AREA` 0: NAV makes the standalone Regulus - context seed 5247h (`RG_REGSEED`), tier 7, faction 5 THE ORG, standalone gates |
+| 1 | the generated system's NAME | as 18.10: `\| RRSNF_GEN`, `RRSN_SYSSEED` = the seed |
+
+The five fight AREAS are not values any more (REGULUS-SYSTEM-PLAN 4: the
+owner's *"take out the other skirmish systems"*); FLT's AREAS table stays
+(the demo, the benchmark, the recordings, a test's poked Skirmish).
+
+**The name** is the system's star name: `rrgal.setup_name(seed)` =
+`make_name` on `Stream(seed)` after one draw (the standalone gates'
+`chance(64)`), longest 7 - exactly the name the record's star gets, so
+SETUP and the flight agree (1234h: `TERUS`). SHL makes it with the
+generator's own source (`apps/regulus/rrname.inc`, shared with NAV's
+`rrgen.inc`) and the name tables `rrgal.py --emit` writes
+(`build/rrgen/rrnamet.inc`). On that value the hint line shows the seed:
+`SEED 1234  |0-F R| SEED`.
+
+#### 18.26.6 Versions, bytes and checks
+
+`GENVER` 9. No `RR_SIMVER` (no tick moves: a Regulus record flies by 17's
+rules), no `RR_ABI` (no shared layout moves), no save version (a save holds
+the node, not the record). As built: 18.26.7.
+
 
 **Status (2026-12-07): CONTRACT, written in Wave H0 of
 [REGULUS-SHIPS-PLAN](plans/REGULUS-SHIPS-PLAN.md) before any guest code;
