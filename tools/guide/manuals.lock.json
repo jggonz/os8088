@@ -1079,9 +1079,9 @@
   "sources": [
    "apps/roboches"
   ],
-  "stamped": "bdb011f08",
+  "stamped": "2c4de1865",
   "strings": "e933e9dc3be2e22c",
-  "why": "first page: RobotChess, its robots and voices, the control panel, both menus and every key, checked against apps/roboches"
+  "why": "XT speed after #465: walk frames ~0.1 s, a battle ~6 s"
  },
  "ROBOMONO_F88": {
   "sources": [],
@@ -1125,9 +1125,9 @@
   "sources": [
    "drivers/saver"
   ],
-  "stamped": "2acce44da",
+  "stamped": "2c4de1865",
   "strings": "f78a3f5162dc626e",
-  "why": "Added optional 16-colour planar SYSTEM/COFFEE.VGA sprite sheet for Flying Coffee"
+  "why": "Wide Control Panel's Theme page labels the button Settings... in a Screen Saver group (cpw_thm.inc)"
  },
  "SCRIBE_O88": {
   "sources": [
@@ -1432,17 +1432,17 @@
    "kernel/vidext.inc",
    "kernel/ctrl.inc"
   ],
-  "stamped": "47f959cc6",
+  "stamped": "4b2064392",
   "strings": "a425ab9eab9331fd",
-  "why": "Added that the 360 KB system disk does not carry VESA.DRV (SPEC.md 24.3.1.6); the rest was unchanged."
+  "why": "286 or better (the driver's own header: a 286 with VBE 1.2 qualifies), carried back from the web guide"
  },
  "VIDEO_O88": {
   "sources": [
    "apps/video"
   ],
-  "stamped": "5af7dfd33",
+  "stamped": "4b2064392",
   "strings": "d119b4b8c9a21824",
-  "why": "Read git diff 893382259 -- apps/video against the page: the only string change is five MCGA card lines (CGA colour/Mode X via 256 colours, the three refusals) MOVED from video.asm into the cold part vcold.inc with the copy and the 16bpp poster (120.23.1); no text, key or menu changed. The page's 256-colour/VESA paragraph and its Files paragraph (a copy on another screen, the card says why) still describe MCGA and depth play at the page's level; a cold part that will not load leaves the one-bit poster, below that level. Stamped unchanged"
+  "why": "captions match the captured shots (Sin City, Trackmania), carried back from the web guide"
  },
  "VMMOUSE_DRV": {
   "sources": [

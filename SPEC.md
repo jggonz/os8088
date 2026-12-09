@@ -185067,6 +185067,12 @@ cell), moves `WIRE_TABLE_END` to that kernel's `osapi_table_end`, and raises
 `WIRE_LEVEL` in `apps/thewire/wcat.inc` and in `tools/os88wire.py` together
 (`t_wire` compares the two). A level is cut per RELEASE and never per cell:
 two cells that first ship together are one row.
+A target `WIRE_CELL_SPAN` (0x0100) or more past `WIRE_TABLE_END` is not a
+cell at all and is left out of the scan: the scan reads every byte, and
+ordinary code can spell `9A lo hi 60 00`. The Browser's `mov di, br_lattr`
+followed by `mov cx, 60h` is `BF 9A FC B9 60 00`, a "call" to 0xB9FC that
+refused the v1.0.20261208 catalog. A package built for a newer kernel calls a
+cell just past the end, which is still refused.
 
 The level is declared in the manifest and **checked against the bytes**. The
 website's writer has no package decoder, so a record says `"needs_wire": 3`
@@ -222894,7 +222900,12 @@ that holds a `00-VIDS.TXT` - `herc/`, `cga/` and `vga/`, the owner's - as
   exception, the owner's (2026-11-16): the CGA disk leaves the Browser
   off**, and its `BROWSER.HTM` with it. Wire Arena and Browser 1.7 put the
   derived install 10 clusters past the ST11R volume, and the 5150 that
-  disk is for has no network card.
+  disk is for has no network card. **A second, the owner's (2026-12-08): it leaves
+  off what an 8088 with CGA cannot use** - `CDROM.DRV`, `COLDHMA.SYS`,
+  `XMEM.DRV`, `CPWIDE.DRV` and `VESA.DRV`, 24.3.1.6's list for the 360KB
+  system disk without `JOYSTICK.DRV`, since a 5150 can have a game port.
+  The derived install had grown 19 clusters past the volume; the five are
+  20.
 - **A shortcut on the desktop for the guide and every demo video**
   (2026-11-09, the owner's layout): `tools/os88deskcfg.py` writes a
   SYSTEM.CFG that is 26.8.6's trailer behind a settings head carrying ONE
