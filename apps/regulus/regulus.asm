@@ -5230,10 +5230,12 @@ rr_mflight:                     ; the fight: the simulation, the renderer,
     db RRS_V, RRV_V_PRESENT     ; it draws the hidden page, shown with the
     db RRS_M1, RRV_M_FRAME      ; frame, never the page just left - 8.3)
     db 0FFh
-rr_mresult:                     ; the result: the view frozen, SHL's text
-    RR_ALL
-    db 0FFh
+rr_mresult:                     ; the result: SHL's text, and its SCENE
+    RR_ALL                      ; in the view by the ending (REGULUS-SPEC
+    db 0FFh                     ; 18.22.2, RR_ABI 133: the title's row)
     db RRS_M1, RRV_M_FRAME
+    db RRS_W2, RRV_W2_DRAW
+    db RRS_V, RRV_V_PRESENT
     db 0FFh
 rr_mdemo:                       ; the attract demo: a fight whose inputs SHL
     RR_ALL                      ; plays from a recording (RRSV_SETINP)

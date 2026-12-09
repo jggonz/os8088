@@ -4,8 +4,9 @@
     python3 tools/rrbdtpl.py --selfcheck
     python3 tools/rrbdtpl.py --list            every kind: ops, bytes, extent
 
-THE ONE SOURCE OF TRUTH for the eleven template kinds the owner picked from
-docs/plans/REGULUS-BACKDROPS.md (2026-12-08): their OP LISTS are authored
+THE ONE SOURCE OF TRUTH for the template kinds - the eleven the owner picked
+from docs/plans/REGULUS-BACKDROPS.md (2026-12-08) and the dark JUMP GATE behind
+the STRANDED ending (2026-12-09, REGULUS-SPEC 18.22.2): their OP LISTS are authored
 here, compiled here to bytes, and BOTH readers take those bytes -
 tools/rrrender.py's interpreter (draw_template, normative for the pixels)
 and R3D's (rr3d.asm r3_tpl, through rrtables.py --emit's rr_bdt* tables).
@@ -32,7 +33,7 @@ then its operands; 0 ends the list:
                                   record's night (draw_planet, no phase)
     LINE  ink, a0, b0, a1, b1     a line in the ink's DOT colour (a DOT is a
                                   line of one point), never interlaced
-The kinds are RRBD_* 4..14 (rrabi.inc); a kind may have VARIANTS (the
+The kinds are RRBD_* 4..15 (rrabi.inc; 15 the JUMP GATE, RR_ABI 133); a kind may have VARIANTS (the
 derelict's three hulks), picked by RRSB_VARIANT.
 
 AUTHORING. The kinds below are written as the prototype drew them
@@ -72,13 +73,14 @@ NIGHT0 = (57, 95)      # the prototype's reference night
 
 # the kinds, RRBD_* (rrabi.inc: RRBD_TPL0 .. RRBD_TPLMAX)
 KINDS = ["ringed", "moons", "binary", "pulsar", "blackhole", "shattered",
-         "galaxy", "comet", "rocks", "derelict", "dyson"]
+         "galaxy", "comet", "rocks", "derelict", "dyson", "gate"]
 KIND_FIRST = 4
 KIND_ID = {k: KIND_FIRST + i for i, k in enumerate(KINDS)}
 KIND_NAMES = {"ringed": "RINGED GIANT", "moons": "MOON SYSTEM", "binary": "BINARY STAR",
               "pulsar": "PULSAR", "blackhole": "BLACK HOLE", "shattered": "SHATTERED PLANET",
               "galaxy": "SPIRAL GALAXY", "comet": "COMET", "rocks": "ROCK FIELD",
-              "derelict": "DERELICT", "dyson": "DYSON SWARM"}
+              "derelict": "DERELICT", "dyson": "DYSON SWARM",
+              "gate": "JUMP GATE"}
 
 
 def I(m, s):
@@ -353,6 +355,21 @@ def k_dyson(c):
     c.line(I("hull", 4), -0.98, -0.02, 0.98, 0.02, "F")
 
 
+def k_gate(c):
+    """JUMP GATE, DARK: a lane gate's ring seen from in front of it, a little
+    tilted, its plates parted where the emitters sit, the throat EMPTY - no
+    field, the stars through it - and four dim red lamps on the rim. The
+    STRANDED ending's (REGULUS-SPEC 18.22.2): never generated, a picture
+    behind the ship and nothing else; the owner: "an image really"."""
+    tilt = 0.20
+    c.band(I("steel", 4), 0, 0, 1.0, 0.86, tilt, 0.12, 2 * math.pi + 0.12, 0.17, 8, "F", gap=0.10)
+    c.band(I("steel", 4), 0, 0, 1.0, 0.86, tilt, 0.12, 2 * math.pi + 0.12, 0.17, 4, "S", gap=0.16)
+    cr, sr = math.cos(tilt), math.sin(tilt)
+    for t in (0.12, 0.12 + math.pi / 2, 0.12 + math.pi, 0.12 + 3 * math.pi / 2):
+        la, lb = 0.915 * math.cos(t), 0.79 * math.sin(t)
+        c.dot(I("red", 3), la * cr - lb * sr, la * sr + lb * cr, "F")
+
+
 # (kind, [variant drawers], the prototype's typical tangent, comet-style axis)
 AUTHORED = {
     "ringed": ([k_ringed], 700, False),
@@ -366,6 +383,7 @@ AUTHORED = {
     "rocks": ([k_rocks], 620, False),
     "derelict": ([k_derelict0, k_derelict1, k_derelict2], 620, False),
     "dyson": ([k_dyson], 600, False),
+    "gate": ([k_gate], 620, False),
 }
 
 
@@ -555,7 +573,7 @@ def selfcheck():
         fp, fn, fl = fast_load(b)
         assert fp <= FAST_MAXPOLY and fn <= FAST_MAXPTS and fl <= FAST_MAXLINE, \
             ("over the FAST budget", i, fp, fn, fl)
-    assert len(KINDS) == 11 and KIND_FIRST + len(KINDS) - 1 <= 15     # RRBD_SPHERE_MAX
+    assert len(KINDS) == 12 and KIND_FIRST + len(KINDS) - 1 <= 15     # RRBD_SPHERE_MAX
     print("rrbdtpl: selfcheck ok - %d kinds, %d templates, %d bytes of data"
           % (len(KINDS), len(TEMPLATES), data_bytes()))
 

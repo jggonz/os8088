@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 132         ; the spine refuses a module built with another
+RR_ABI          equ 133         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -487,6 +487,9 @@ RR_ABI          equ 132         ; the spine refuses a module built with another
                                 ; 132: THE GAS CLOUD A TALK (17.8.2): the talk
                                 ; op FILLSUB 39h, RRTE_FILL 4 (EVT_TALK 3),
                                 ; NAV's fstate FE_GAS 6
+                                ; 133: THE RESULT SCENES (REGULUS-SPEC
+                                ; 18.22.2): RRBD_GATE 15, a template kind
+                                ; (RRBD_TPLMAX 15); RESULT's mode row draws
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1086,7 +1089,7 @@ RRBD_NONE       equ 0
 RRBD_SUN        equ 1
 RRBD_PLANET     equ 2
 RRBD_NEBULA     equ 3
-RRBD_TPL0       equ 4           ; (RR_ABI 100) 4..14: the TEMPLATE kinds
+RRBD_TPL0       equ 4           ; (RR_ABI 100) 4..15: the TEMPLATE kinds
 RRBD_RINGED     equ 4           ;   (REGULUS-SPEC 11.7, tools/rrbdtpl.py):
 RRBD_MOONS      equ 5           ;   blob 0 places and scales an op list,
 RRBD_BINARY     equ 6           ;   RRSB_NIGHTX/Y turns it, RRSB_VARIANT
@@ -1098,7 +1101,9 @@ RRBD_COMET      equ 11
 RRBD_ROCKS      equ 12
 RRBD_DERELICT   equ 13          ;   three variants: warship, freighter, station
 RRBD_DYSON      equ 14          ;   (never generated: REGULUS's own)
-RRBD_TPLMAX     equ 14
+RRBD_GATE       equ 15          ;   (RR_ABI 133) a JUMP GATE, dark: never
+                                ;   generated, RESULT's STRANDED (18.22.2)
+RRBD_TPLMAX     equ 15
 RRBD_SPHERE_MAX equ 15          ; 4..15: more kinds drawn from the blob list
 RRBD_MODEL      equ 16          ; 16..: a MODEL as a backdrop (a background
                                 ; ship): reserved, none is drawn

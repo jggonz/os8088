@@ -110,6 +110,74 @@ def title_scene(cls, tick, adapter, planet=True, plate=True):
     return sc
 
 
+# --- RESULT's VIEW (REGULUS-SPEC 18.22.2): a scene by the ending alone -------
+# sh_rscene (rrshl.asm), bit for bit. The ENDING: a run's sh_rend 1..4
+# (KILLED, REGULUS, STRANDED, ADRIFT) as 0..3, else a fight's sh_rres 0..4
+# (FIGHT OVER, YOU WON, DESTROYED, ENEMY ESCAPED, CONTACT LOST) as 4..8
+RS_SHIP, RS_DRIFT, RS_WRECK, RS_DYSON, RS_GATE = range(5)
+RS_NAMES = ("SHIP", "DRIFT", "WRECK", "DYSON", "GATE")
+RESULT_SCENE = [RS_WRECK, RS_DYSON, RS_GATE, RS_DRIFT,
+                RS_SHIP, RS_SHIP, RS_WRECK, RS_SHIP, RS_SHIP]
+ENDINGS = ("KILLED", "REGULUS", "STRANDED", "ADRIFT",
+           "FIGHT OVER", "YOU WON", "DESTROYED", "ENEMY ESCAPED", "CONTACT LOST")
+RSF_WRECK, RSF_FIELD, RSF_DRIFT = 1, 2, 4      # the wreck, not the hull; the
+SCENE_FLAGS = [0, RSF_DRIFT, RSF_WRECK | RSF_FIELD | RSF_DRIFT, 0, 0]   # fields; adrift
+WRECK_MODEL = 21                # rrmodel's "wreck" (a prop: the guest slot)
+WRECK_DIST = 150                # half-metres: nearer than the title's ship
+ROLL_ANG = 24                   # the tilt about the view axis, 256ths of a turn
+ROLL_S, ROLL_C = SINT[ROLL_ANG], SINT[64 - ROLL_ANG]
+DUST_ROLL = 96                  # RRSC_ROLL a packet: the dust wheels, adrift
+# the templates' records: one for both layouts (inside Hercules' narrower
+# view: 0.556 across, 0.4 down in tangent)
+TPL_BD = {
+    RS_DYSON: dict(kind="dyson", dir=(0.25, -0.14, 1), radius=1050, night=(40, 120)),
+    RS_GATE: dict(kind="gate", dir=(0.0, -0.02, 1), radius=1500, night=(0, 127)),
+}
+# the wreck's two debris fields by layout: cx, cy, rx, ry, seed, n, tick
+# (SHL's clock), ink0, ink1, hot, roll (rrrender's field records)
+FIELD_HOT = 4 * 8 + 0           # rrsim INK_FD_HOT[3]: embers cooling
+FIELDS = {"lo": [(128, 64, 64, 42, 0x5A17, 16, FIELD_HOT), (196, 36, 30, 18, 0x2B3C, 10, 0xFF)],
+          "herc": [(224, 104, 112, 68, 0x5A17, 16, FIELD_HOT), (344, 58, 52, 30, 0x2B3C, 10, 0xFF)]}
+
+
+def result_index(rend, rres):
+    return rend - 1 if rend else 4 + rres
+
+
+def tpl_bd(sc):
+    d = TPL_BD[sc]
+    return {"kind": d["kind"], "dir": R.unit(d["dir"]), "radius": d["radius"],
+            "night": list(d["night"]), "variant": 0, "mat": "sun", "shade": 7}
+
+
+def result_scene(rend, rres, cls, tick, adapter):
+    """SHL's RESULT packet (sh_rscene) for a run's ending `rend` (0: a fight's,
+    `rres`), the player's class `cls`, at SHL's tick `tick`."""
+    sc_id = RESULT_SCENE[result_index(rend, rres)]
+    f = SCENE_FLAGS[sc_id]
+    ang = (tick >> 2 if f & RSF_DRIFT else tick >> 1) & 255
+    bs = basis(ang)
+    dist = SH_DIST
+    if f & RSF_DRIFT:
+        bs = [[(v[0] * ROLL_C >> 14) - (v[1] * ROLL_S >> 14),
+               (v[0] * ROLL_S >> 14) + (v[1] * ROLL_C >> 14), v[2]] for v in bs]
+    if f & RSF_WRECK:
+        dist = WRECK_DIST
+    sc = {"objects": [{"model": WRECK_MODEL if f & RSF_WRECK else class_model(cls), "level": 0,
+                       "centre": (0, 0, dist), "basis": bs, "range": dist}],
+          "light": LIGHT, "motion": {"move": 0, "roll": DUST_ROLL} if f & RSF_DRIFT else {"move": 3}}
+    if sc_id == RS_SHIP:
+        sc["backdrop"] = planet_bd(adapter)
+    elif sc_id in TPL_BD:
+        sc["backdrop"] = tpl_bd(sc_id)
+    if "backdrop" in sc:
+        sc["bdkeep"] = True             # (a template is never kept: 11.3.5)
+    if f & RSF_FIELD:
+        sc["fields"] = [[cx, cy, rx, ry, seed, n, (tick >> 1) & 255, 3 * 8 + 0, 0 * 8 + 4, hot, 0]
+                        for cx, cy, rx, ry, seed, n, hot in FIELDS[lay(adapter)]]
+    return sc
+
+
 def ship_boxes(adapter):
     """The ship's box (card bytes) for every model a class flies, a whole
     turn (every yaw step SHL makes): their union, and the planet's box."""
@@ -371,6 +439,11 @@ def emit(outdir):
     L.append('SHT_NCLASS equ %d' % SHIP.CLASS_N)
     L.append('SHT_NBAR equ %d' % len(STAT_BARS))
     L.append('SHT_KREC equ %d' % R.KEEP_REC)
+    for n, v in (("WRECK", WRECK_MODEL), ("WDIST", WRECK_DIST), ("ROLL_S", ROLL_S),
+                 ("ROLL_C", ROLL_C), ("DROLL", DUST_ROLL), ("F_WRECK", RSF_WRECK),
+                 ("F_FIELD", RSF_FIELD), ("F_DRIFT", RSF_DRIFT)):
+        L.append('SHR_%s equ %d' % (n, v))
+    assert R.model_name(WRECK_MODEL) == "wreck"
     L.append('%macro RRTITLE_DATA 0     ; (the data: where SHL puts it)')
 
     def db(label, data, per=16):
@@ -401,6 +474,19 @@ def emit(outdir):
         b = R.pack_scene({"backdrop": planet_bd("herc" if ad == "herc" else "cga")})
         db('sh_tbd%s' % ad, b[K["RRSC_BD"]:K["RRSC_BD"] + R.KEEP_REC])
         L.append('sh_tdx%s: dw %s' % (ad, ', '.join('%d' % v for v in PLATE[ad])))
+    # RESULT's view (18.22.2): the scene by ending, its flags, its records
+    db('sh_rsk', RESULT_SCENE)
+    db('sh_rsf', SCENE_FLAGS)
+    rbd = {RS_SHIP: ('sh_tbdlo', 'sh_tbdherc'), RS_DYSON: ('sh_rbddyson',) * 2,
+           RS_GATE: ('sh_rbdgate',) * 2}
+    L.append('sh_rbd: dw ' + ', '.join('%s, %s' % rbd.get(s, (0, 0)) for s in range(len(RS_NAMES))))
+    for s, n in ((RS_DYSON, 'dyson'), (RS_GATE, 'gate')):
+        b = R.pack_scene({"backdrop": tpl_bd(s)})
+        db('sh_rbd%s' % n, b[K["RRSC_BD"]:K["RRSC_BD"] + R.KEEP_REC])
+    for ad, tag in (("lo", "lo"), ("herc", "he")):
+        fb = R.pack_scene({"fields": [[cx, cy, rx, ry, seed, n, 0, 3 * 8 + 0, 0 * 8 + 4, hot, 0]
+                                      for cx, cy, rx, ry, seed, n, hot in FIELDS[ad]]})
+        db('sh_rfd%s' % tag, fb[K["RRSC_FIELD"]:K["RRSC_FIELD"] + 2 * K["RRSFD_SIZE"]])
     for ad, tag in (("cga", "c"), ("herc", "h"), ("vga", "p")):
         ts = tiles(ad)
         L.append('sh_t%s:' % tag)
