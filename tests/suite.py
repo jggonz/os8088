@@ -4696,7 +4696,7 @@ SOAK = [
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-fuel-events", "soak", py("tests/regulusfevt.py"), 130.0,
-        "REGULUS-SPEC 17.8.2 (the fuel wave F2, RR_SIMVER 50, RR_ABI 128): the "
+        "REGULUS-SPEC 17.8.2 (the fuel wave F2, RR_SIMVER 51, RR_ABI 128): the "
         "four OUT OF SUBSPACE FUEL events played end to end in a real run (NEW RUN "
         "0005) on the 5150's CGA, its lone Hercules and the XT's VGA, the roll's "
         "odds poked in NAV's nv_fdrift to reach each - a J on an empty tank STARTS "

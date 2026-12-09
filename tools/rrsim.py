@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 50          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 51          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -518,12 +518,16 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    damaging hit: FIGHTS -> AI_APPROACH, else
                         #    AI_FLEE with LEAVE_T); the racks refill beside
                         #    a civil ship (a COMBAT rule)
-                        # 50: OUT OF SUBSPACE FUEL (F2, REGULUS-SPEC 17.8.2):
+                        # 50: WARHORN AND HUSH (REGULUS-SPEC 12.7.12, 17.8):
+                        #    the NAV block's `odds` byte (rrnav.odds_byte,
+                        #    set with a run's tanks) scales each decision
+                        #    point's danger, x5/4 a WARHORN, x3/4 a HUSH
+                        # 51: OUT OF SUBSPACE FUEL (F2, REGULUS-SPEC 17.8.2):
                         #    a jump past the tank starts; the tank running
                         #    dry rolls DRIFT / GAS CLOUD / DISTRESS on NAV's
                         #    draw; the beacon, the tanker and the pirate in
-                        #    the AREA tick; the NAV block's fstate (128) and
-                        #    ftime (129) - 131 bytes, in the CRC and the start
+                        #    the AREA tick; the NAV block's fstate (129) and
+                        #    ftime (130) - 132 bytes, in the CRC and the start
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does

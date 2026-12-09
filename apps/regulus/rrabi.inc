@@ -467,7 +467,7 @@ RR_ABI          equ 128         ; the spine refuses a module built with another
                                 ; st_pnmask entry, the fence's masks a
                                 ; PANNIER's cells too, SCR's rl_cpmask
                                 ; 128: OUT OF SUBSPACE FUEL (F2, REGULUS-SPEC
-                                ; 17.8.2): the NAV block 131 bytes (fstate,
+                                ; 17.8.2): the NAV block 132 bytes (fstate,
                                 ; ftime), RRSL_TANKER (the link's RRSL_STN
                                 ; 0FFh: STN on THE TANKER), the slot state
                                 ; RRS_ADRIFT 7 and the run's RRRNF_ADRIFT 64

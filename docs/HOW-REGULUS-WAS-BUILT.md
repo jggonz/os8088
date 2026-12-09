@@ -6861,7 +6861,7 @@ unowned authored station keeps the `?`. No new art: TLK +100 bytes (a
 28-byte table and 72 of code). The new row `regulus-dockface` failed 12
 checks with the change reverted.
 
-## Out of subspace fuel: the four events (`RR_SIMVER` 50, `RR_ABI` 128, 2026-12-09 05:40)
+## Out of subspace fuel: the four events (`RR_SIMVER` 51, `RR_ABI` 128, 2026-12-09 05:40)
 
 The owner: *"The 'you can make it to a station and other places are
 refused' was a stopgap until we got the 4 fuel events in (places should
@@ -6903,18 +6903,21 @@ took 400 bytes off SCR and brought load group 1 back under one read.
 **Measured.** NAV 27,457 -> 28,066 bytes (its slot 27 -> 28 KB), SCR
 27,015 -> 26,615, STN +37, STC +63, SHL +66, on the tree before the branch
 was merged in. Group 1 64,214 -> 64,487 bytes packed, 26 short of a second
-read. Three merges of the branch came in on top of that. The first is the
+read. Four merges of the branch came in on top of that. The first is the
 station core's tables read through CS (RR_ABI 126). The tanker's name went
 the same way, and TLK's byte ratchet takes +1 for `st_tnk`. The second is
 the map's marks. Its NAV +29 and SCR +55 put group 1 at 64,517 bytes: two
 reads, by 4 bytes. SCR still assembled five tables only NAV names
 (`nv_ftank`, `nv_galt`, `nv_atan`, `nv_lbump`, `nv_mbump`: 302 bytes), and
 guarding them out brought it back to one read. The third took `RR_ABI` 127
-for PANNIER's hold cells, so the fuel wave's is 128. The final tree:
+for PANNIER's hold cells, so the fuel wave's is 128. The fourth took
+`RR_SIMVER` 50 and NAV block byte 128 for WARHORN and HUSH's `odds`. The
+fuel wave's step is 51, `fstate` and `ftime` move to 129 and 130 (a
+132-byte block), and the recordings were remade again. The final tree:
 
-- NAV 28,095 + 155, SCR 26,440 + 2,124 (its slot 29 -> 28 KB again);
+- NAV 28,170 + 155, SCR 26,468 + 2,124 (its slot 29 -> 28 KB again);
 - STN 30,454, TLK 14,257 of image + bss, STC 7,070, SHL 32,121;
-- group 1 64,284 bytes packed, one read, 229 short of a second;
+- group 1 64,360 bytes packed, one read, 153 short of a second;
 - the launch claim 393 KB of 454.
 
 Every
