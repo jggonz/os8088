@@ -73,6 +73,7 @@ import os88marty as M                                       # noqa: E402
 import os88ui                                               # noqa: E402
 import regulusflight as RF                                  # noqa: E402
 import regulusnavkeys as NK                                 # noqa: E402
+import rrenc as E                                           # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrnav as N                                           # noqa: E402
 import rrprobe                                              # noqa: E402
@@ -1746,6 +1747,30 @@ def calm(m, p, sy):
     for z in c["zones"]:
         z["danger"] = 0
     state_poke(m, p, K["RRST_SYS"], G.system_bytes(c))
+    enc_weights(m, p, 0)
+
+
+def enc_weights(m, p, w):
+    """(REGULUS-SPEC 23, E1-E2) every built-in ENCOUNTER record's weight -
+    ne_core in NAV's image, ER_WEIGHT (byte 6) of each 16-byte record - set
+    to `w` (an int, or a list a record): 0 is no encounter anywhere (the pick
+    finds no weight), so a row about something else meets no arrival event
+    and no SHORT intercept at the places it flies to. A poke of the loaded
+    image: a NAV loaded again (a dock's swap) has the shipped weights back.
+    -> the weights as they were"""
+    off = label_off("build/rrnav.lst", "ne_core")
+    seg = p.block()["slots"]["M2"][0]
+    n = len(E.CORE)
+    ws = list(w) if isinstance(w, (list, tuple)) else [w] * n
+    m.pause()
+    try:
+        base = (seg << 4) + off
+        old = [m.read(base + 16 * i + 6, 1)[0] for i in range(n)]
+        for i in range(n):
+            m.write(base + 16 * i + 6, bytes([ws[i]]))
+    finally:
+        m.run()
+    return old
 
 
 def fuel_full(m, sa):

@@ -292,7 +292,10 @@ SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
              "129: 10,043 -> 1,855 bytes of bss)")
 MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
-STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5)")
+STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+            "+2 KB at the ENCOUNTERS' E1-E2 (REGULUS-SPEC 23.13): their seven "
+            "talks live in the store (1,664 bytes packed) until E3 moves them "
+            "into REGULUS.ENC's chunks, when this falls back")
 TLK_BYTES = (14257, "the station core's own small tables (the hull's "
              "patterns, the grade squares, the lamps, F2's TANKER name) in STC "
              "read cs:, out of THE FRONT - TLK's image + bss (REGULUS-SPEC "

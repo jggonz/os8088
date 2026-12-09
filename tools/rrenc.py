@@ -137,9 +137,12 @@ def rec_ok(r):
 
 # ---------------------------------------------------------------- a place (23.5)
 def place_class(poi):
-    """a POI dict (rrgal's) or its 16 bytes -> its class bit index"""
+    """a POI dict (rrgal's) or its 16 bytes -> its class bit index. A SITE
+    is a POI past NEBULA whose byte 9 has a site kind (22.3: a body's byte 9
+    is its own - every guest test of a site asks the kind first; E1 found
+    the bytes form reading byte 9 alone)"""
     if isinstance(poi, (bytes, bytearray)):
-        return PC_SITE if poi[SITE_BYTE] & 15 else poi[5] - 1
+        return PC_SITE if poi[5] > N.K_NEBULA and poi[SITE_BYTE] & 15 else poi[5] - 1
     return PC_SITE if poi.get('site') else poi['kind'] - 1
 
 
@@ -225,8 +228,80 @@ def entry_table(gseed, node, pois, holder, tier, pool, placed, vis, entry=None, 
     return tab
 
 
+def poi_entry(gseed, node, i, poi, holder, tier, pool, vis, through=False):
+    """ONE POI's entry of the EVENT TABLE, computed when it is asked (23.5.4
+    as built in E1-E2: NAV's ne_entry). With no PLACED record in the pool it
+    is exactly entry_table(...)[i] for a POI the ship did not enter AT - the
+    selfcheck holds that - so NAV keeps no table until the pool is the run's
+    (E3). -> the pool index, or None"""
+    if i < 16 and (vis >> i) & 1:
+        return None
+    hit, st = arrival_roll(gseed, node, i, poi, through)
+    if not hit:
+        return None
+    return pick(pool, st, place_class(poi), holder, tier)
+
+
+# ---------------------------------------------------------------- THE BUILT-IN RECORDS (E1-E2)
+# 23.4.1's CORE records, the first authored ones: in NAV's image (apps/
+# regulus/rrenc.inc, ne_core - t_regulus_enc holds its bytes to these). Until
+# E3 they ARE the pool. Their talks are in the resident topic store (apps/
+# regulus/art/talks/encounters.txt): ER_CHUNK CHUNK_STORE says so, ER_NODE is
+# the talk's first node in its topic (rrtalk.number: a pilot's talk PARLEY's,
+# a talk nobody speaks STORY's - 20.6's speaker picks the topic). E3 makes the
+# chunk a set's and the node the chunk's; the record's shape does not change.
+CHUNK_STORE = 0xFF
+STAND_SHORT = 24        # SHORT's stand-off, x STAND_UNIT: 1,536 su short of the place
+FAC_MERIDIAN, FAC_GORSE, FAC_FEDS = 1, 2, 4     # rrfac.FACTIONS' ids
+PCM_SHORT = PCM_PLACES & ~(1 << (N.K_STATION - 1))  # a ship comes out short of any place
+#                                               # but a station (23.3: a station's own
+#                                               # traffic is 17.8's)
+CORE = (
+    # E1: EVENTS at the places with nothing to do (23.10: author for them first)
+    dict(talk='ENCSUN', trig=TRIG_ARRIVE, flags=EF_CORE | EF_ATONCE,
+         places=1 << (N.K_SUN - 1), weight=8),
+    dict(talk='ENCNEB', trig=TRIG_ARRIVE, flags=EF_CORE | EF_ATONCE,
+         places=1 << (N.K_NEBULA - 1), weight=8),
+    dict(talk='ENCCOM', trig=TRIG_ARRIVE, flags=EF_CORE | EF_ATONCE,
+         places=1 << (N.K_COMET - 1), weight=8),
+    dict(talk='ENCSURV', trig=TRIG_ARRIVE, flags=EF_CORE, places=1 << (N.K_PLANET - 1),
+         weight=8, spawn=SP_CIVFIGHT, sfac=FAC_MERIDIAN, v0=90),
+    # E2: INTERCEPTS - SHORT, one ship that holds or cruises and hails
+    dict(talk='ENCTRAD', trig=TRIG_SHORT, flags=EF_CORE, stand=STAND_SHORT, places=PCM_SHORT,
+         weight=6, spawn=SP_CIVIL, sfac=FAC_MERIDIAN, v0=150, v1=110),
+    dict(talk='ENCPATR', trig=TRIG_SHORT, flags=EF_CORE, stand=STAND_SHORT, places=PCM_SHORT,
+         facs=1 << (FAC_FEDS - 1), weight=12, spawn=SP_HOLD, sfac=FAC_FEDS, v0=40),
+    dict(talk='ENCPROS', trig=TRIG_SHORT, flags=EF_CORE, stand=STAND_SHORT,
+         places=(1 << (N.K_BELT - 1)) | (1 << (N.K_COMET - 1)) | (1 << (N.K_WRECK - 1)),
+         weight=8, spawn=SP_CIVFIGHT, sfac=FAC_GORSE, v0=60),
+)
+
+
+def core_pool(nodes=None):
+    """CORE as records (dicts read_record gives): each talk's first node
+    resolved through rrtalk's numbering (`nodes`: {talk: node} to skip it)"""
+    if nodes is None:
+        import rrtalk as R
+        ts = R.load()
+        ids = R.number(ts)
+        nodes = {t['name']: ids[(t['name'], t['nodes'][0]['name'])] for t in ts}
+    out = []
+    for c in CORE:
+        r = dict(trig=c['trig'], flags=c['flags'], stand=c.get('stand', 0), places=c['places'],
+                 facs=c.get('facs', 0), tlo=0, thi=7, weight=c['weight'], spawn=c.get('spawn', SP_NONE),
+                 prof=0, ship=0, sfac=c.get('sfac', 0), chunk=CHUNK_STORE, node=nodes[c['talk']],
+                 v0=c.get('v0', 0), v1=c.get('v1', 0))
+        assert rec_ok(r), c['talk']
+        out.append(r)
+    return out
+
+
+def core_bytes(nodes=None):
+    return b''.join(record_bytes(r) for r in core_pool(nodes))
+
+
 # ---------------------------------------------------------------- the set pack (23.6)
-ENC_TOPIC = 0xFE        # a chunk's topic id: no store topic has it (23.7)
+ENC_TOPIC = 0xFE       # a chunk's topic id: no store topic has it (23.7)
 
 
 def chunk_topic(talk_blobs):
@@ -839,6 +914,32 @@ def selfcheck():
         if x != 0xFF:
             rr_ = pool[x]
             chk((rr_['places'] >> place_class(pois[i])) & 1, 'a picked record suits its place')
+    # (E1-E2) ONE POI's entry, asked when needed, IS the table's entry - with
+    # the CORE pool (no placed record) and with the synthetic one less its
+    # placed records - at every POI, with and without bits, through or not
+    core = core_pool()
+    chk(len(core) == len(CORE) and all(rec_ok(r) for r in core), 'the CORE records keep the rules')
+    chk(len(core_bytes()) == REC_BYTES * len(CORE), 'the CORE table is 16 bytes a record')
+    pool2 = [r for r in pool if not r['flags'] & EF_PLACED]
+    fires = Counter()
+    for gs in (7, 0x2A17, 0xC0DE, 1):
+        g2 = G.galaxy(gs)
+        for nd in range(min(12, len(g2['nodes']))):
+            sy2, pois2 = system_places(g2, gs, nd)
+            h, t = g2['nodes'][nd]['faction'], g2['nodes'][nd]['tier']
+            for pl in (core, pool2):
+                for vis in (0, 0x5A5A):
+                    tab = entry_table(gs, nd, pois2, h, t, pl, [], vis)
+                    for i, p in enumerate(pois2):
+                        e = poi_entry(gs, nd, i, p, h, t, pl, vis)
+                        chk((0xFF if e is None else e) == tab[i], 'poi_entry is the table\'s entry')
+                        if pl is core and e is not None:
+                            fires[CLASS_NAMES[place_class(p)]] += 1
+                tt = entry_table(gs, nd, pois2, h, t, core, [], 0, entry=0, through=True)
+                e = poi_entry(gs, nd, 0, pois2[0], h, t, core, 0, through=True)
+                chk((0xFF if e is None else e) == tt[0], 'the gate arrived THROUGH')
+    chk(fires['PLANET'] > 0 and fires['SUN'] > 0 and fires['STATION'] == 0,
+        'CORE fires at planets and suns, never at a station (%s)' % dict(fires))
     # the shipped talks pack
     tf = text_figures(quiet=True)
     chk(tf['rows'][-1]['ratio'] < 0.6, 'the talks pack to under 60%% at a window-sized chunk')

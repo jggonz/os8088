@@ -974,6 +974,7 @@ nv_cupd:
 ; nv_hupd - every SYSTEM and JUMP frame
 nv_hupd:
     call nv_sitet               ; (22.10) a site's talk, arrived at
+    call ne_scr                 ; (23.7) an encounter's, fired with no ship
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:NV + NVB_HERE]  ; ARRIVED somewhere: a station's hail
     cmp al, [nv_lhere]
@@ -1286,6 +1287,8 @@ nv_kcomm:
     jae .o
     jmp nv_cclose
 .o:
+    call ne_tk                  ; (23.7) A LIVE ENCOUNTER'S SHIP: C is its talk
+    jnc .x
     cmp byte [nv_hsaid], 0
     je .stn
     mov bx, [nv_hk]
