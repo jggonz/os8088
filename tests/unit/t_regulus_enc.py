@@ -154,7 +154,8 @@ def fifty(sets):
     return recs, facs, bad
 
 
-n, facs, bad = fifty(E.SETS)
+STANDALONE = [sd for sd in E.SETS if not sd.get("msns")]    # (the MISSIONS set's
+n, facs, bad = fifty(STANDALONE)                            # own encounter is not one)
 eq(n, 50, "the shipped pool: fifty standalone encounters", why="wave E6's brief (23.17)")
 eq(sorted(facs), list(range(7)), "the fifty: every faction and the factionless")
 eq(bad, [], "the fifty: every page of every talk on the card, both forms, any amount")
@@ -165,7 +166,7 @@ for gs in (3, 11, 29, 40):
           "galaxy %d: the shipped sets' roll fits the run's RAM, the core sets loaded" % gs)
 # RED ARM 4: a set one record short is not fifty; a page one cell too wide
 # is refused (the render is a check, not a dump)
-short = [dict(sd, recs=sd["recs"][:-1]) if sd["id"] == 11 else sd for sd in E.SETS]
+short = [dict(sd, recs=sd["recs"][:-1]) if sd["id"] == 11 else sd for sd in STANDALONE]
 check(fifty(short)[0] != 50, "RED ARM: a set one record short is not the fifty")
 _page = R.page
 R.page = lambda *a, **k: ([x + "#" * 40 for x in _page(*a, **k)[0]],) + _page(*a, **k)[1:]

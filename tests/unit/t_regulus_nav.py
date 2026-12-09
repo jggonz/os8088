@@ -31,8 +31,9 @@ the target every guest comparison is made against. This row holds:
   * THE PACK AND THE EMIT (17.11): `unpack_systems(pack_systems)` gives
     the record back; and off a private-tree `make regulus`, `rrnav.py
     emit` NOW is byte-for-byte the tree's build/rrgen/rrnav.inc, and every
-    table it emits (nv_cosq, nv_atan, ..., nv_pack - the packed system)
-    is in the ASSEMBLED rrnav.bin, exactly once.
+    table it emits (nv_cosq, nv_atan, ..., nv_rbody - THE REGULUS BODY's
+    record, REGULUS-SPEC 18.26.1) is in the ASSEMBLED rrnav.bin, exactly
+    once.
 """
 import os
 import random
@@ -211,11 +212,11 @@ def pack_and_emit():
     k = now.index("%ifdef NV_GSCAN")
     blk = now[k:now.index("%endif", k)]
     scr_only = {n for n in tabs if ("\n%s:" % n) in blk}
-    check("nv_pack" in tabs and len(tabs) >= 8,
+    check("nv_rbody" in tabs and len(tabs) >= 8,
           "the emitted include has its tables (%s)" % sorted(tabs),
           "an empty parse makes the checks below vacuous")
-    eq(bytes(tabs.get("nv_pack", b"")), pk, "the emitted nv_pack is "
-       "pack_systems([KESTREL])")
+    eq(bytes(tabs.get("nv_rbody", b"")), N.system_bytes(N.REGULUS_BODY), "the emitted "
+       "nv_rbody is system_bytes(REGULUS_BODY) (18.26.1: the body, round the gates)")
     for name, data in sorted(tabs.items()):
         if name in scr_only:
             continue

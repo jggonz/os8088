@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""t_regulus_msnmod - Regulus Run's MISSIONS as ASSEMBLED (apps/regulus/
+rrmsnc.inc in build/rrtlk.bin and build/rrnav.bin) equal their reference,
+tools/rrmsn.py, on an 8086 emulated by unicorn (REGULUS-SPEC 24, wave M2;
+the row `regulus-msn-exact`).
+
+Host only, no MartyPC: the built modules' own code called by label off
+their listings (t_regulus_intel's harness), on galaxies rrgal.new_run makes
+poked into STATE's RUN block, and THE RUN'S RAM rrenc.ram_load's image of
+the shipped pack behind the spine's RRSV_RUNRAM:
+
+  * ms_scale is rrmsn.scale (the one tier rule, 24.8) at every tier;
+  * ms_offer (TLK) is rrmsn.Run.offer for every shipped header from every
+    node of SEEDS galaxies on random draws: step 1's node, BACKWARD, the
+    ordinal, the pay and the scaled V1 - or no place;
+  * ms_accept then ms_adv through every step (TLK's `mission` and `mstep`)
+    write the log's 10-byte entry as Run.accept and Run.advance do, the
+    lanes included;
+  * ms_end (every ending) frees the slot, SWEEPS the slot's crates out of
+    the hold, counts DONE and says FAILED / LAPSED in the link's RRSL_LOSS;
+  * NAV's ne_mlane (a lane crossed, through MSCALL) is Run.depart then
+    Run.arrive: IN-SYSTEM FAILED, the counted lanes down, LAPSED at 0;
+  * TLK's `canmsn N` (st_tcanm) and `mission N` (st_tmsn) - the Nth
+    header of NE_REC's set on the talk's draw - are Run.cond and Run.act:
+    the greys, the log entry, the talk's mission;
+  * NAV's ne_mgone advances a FIRED GONE step with no draw (its successor
+    `here`/`giver`) as Run.ship_gone does;
+  * RED ARMS: BACK_P's compare and ms_lanes' slack doctored in the image
+    must part the guest from the model.
+
+    python3 tests/unit/t_regulus_msnmod.py [--seeds N]
+"""
+import os
+import random
+import struct
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from harness import check, done                             # noqa: E402
+import os88build                                            # noqa: E402
+import rrenc as E                                           # noqa: E402
+import rrgal as G                                           # noqa: E402
+import rrmsn as M                                           # noqa: E402
+import t_regulus_intel as I                                 # noqa: E402
+from unicorn import UC_HOOK_CODE                            # noqa: E402
+from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CX, UC_X86_REG_DI,  # noqa: E402
+                               UC_X86_REG_EFLAGS, UC_X86_REG_ES)
+
+K = I.K
+RUN = K["RRST_RUN"]
+MLOG = RUN + K["RRRN_MLOG"]
+HOLD = RUN + K["RRRN_HOLD"]
+RAMSEG = 0x8000
+RAW = open(os88build.at("build/rrgen/regulus.enc"), "rb").read()
+
+
+def least():
+    import t_regulus_encmod as T
+    return T.least()
+
+
+def mod(name, patch=None):
+    """a module in unicorn, RRSV_RUNRAM answering THE RUN'S RAM at RAMSEG:16"""
+    m = I.Mod(name, patch)
+
+    def hook(uc, addr, size, ud):
+        if uc.reg_read(UC_X86_REG_AX) >> 8 == K["RRSV_RUNRAM"]:
+            uc.reg_write(UC_X86_REG_ES, RAMSEG)
+            uc.reg_write(UC_X86_REG_DI, 16)
+            uc.reg_write(UC_X86_REG_EFLAGS, uc.reg_read(UC_X86_REG_EFLAGS) & ~1)
+    m.mu.hook_add(UC_HOOK_CODE, hook, begin=I.SPINE << 4, end=I.SPINE << 4)
+    return m
+
+
+def setup(m, gs):
+    """NEW RUN on gs into STATE, THE RUN'S RAM loaded -> (galaxy, model Run)"""
+    g, blk, _ = G.new_run(gs)
+    m.poke(RUN, blk)
+    m.poke(MLOG, bytes(M.MSN_BYTES))
+    ld = E.ram_load(gs, g, RAW, least())
+    m.mu.mem_write((RAMSEG << 4) + E.RAM_BASE, ld["image"])
+    pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
+    return g, M.Run(g, gs, pool)
+
+
+def put(m, lab, b):
+    m.mu.mem_write((I.MOD << 4) + m.L[lab], bytes(b))
+
+
+def got_offer(m):
+    tn, bk, od = m.mine("ms_otn", 3)
+    pay, v1 = struct.unpack("<HH", m.mine("ms_opay", 4))
+    return dict(tnode=tn, back=bool(bk), ord=od, pay=pay, v1=v1)
+
+
+def offer(m, run, gs, pi, node, w):
+    """the guest's ms_offer of header pi given at node on draw word w"""
+    put(m, "ms_org", [node])
+    m.poke(RUN + K["RRRN_NODE"], [node])
+    _, cf = m.near("ms_offer", ax=pi, dx=M.in_hash(gs, w))
+    return None if cf else got_offer(m)
+
+
+def offers(m, seeds, rnd):
+    bad, n, nback = [], 0, 0
+    for gs in seeds:
+        g, run = setup(m, gs)
+        m.near("ms_ram")
+        for node in range(len(g["nodes"])):
+            tier = g["nodes"][node]["tier"]
+            for pi in run.headers():
+                w = rnd.randrange(65536)
+                want = run.offer(pi, node, 0, w, tier)
+                got = offer(m, run, gs, pi, node, w)
+                n += 1
+                if want is not None:
+                    want = {k: want[k] for k in ("tnode", "back", "ord", "pay", "v1")}
+                    nback += want["back"]
+                if got != want:
+                    bad.append("%04X node %d header %d w %04X: guest %r rrmsn %r"
+                               % (gs, node, pi, w, got, want))
+                    if len(bad) > 3:
+                        return bad, n, nback
+    return bad, n, nback
+
+
+def chains(m, seeds, rnd):
+    """accept every placeable header into the lowest free slot, then every
+    step in turn - the log entry after each, the guest's against the model's"""
+    bad, n = [], 0
+    for gs in seeds:
+        g, run = setup(m, gs)
+        m.near("ms_ram")
+        for node in rnd.sample(range(len(g["nodes"])), min(6, len(g["nodes"]))):
+            tier = g["nodes"][node]["tier"]
+            for pi in run.headers():
+                if M.free_slot(run.m) is None:
+                    run.m[:] = M.new_block()
+                    m.poke(MLOG, bytes(M.MSN_BYTES))
+                w = rnd.randrange(65536)
+                o = run.offer(pi, node, 0, w, tier)
+                if o is None:
+                    continue
+                offer(m, run, gs, pi, node, w)
+                k = M.free_slot(run.m)
+                run.accept(o, node, 0xFF)
+                put(m, "ms_gpoi", [0xFF])
+                m.near("ms_accept", ax=k)
+                for s in range(1, run.header(pi)["steps"] + 1):
+                    if s > 1:
+                        run.advance(k, s)
+                        m.mu.reg_write(UC_X86_REG_CX, s)
+                        m.near("ms_adv", ax=k)
+                    n += 1
+                    a, b = m.st(MLOG, M.MSN_BYTES), bytes(run.m)
+                    if a != b:
+                        e = k * M.ML_SIZE
+                        bad.append("%04X node %d header %d step %d slot %d: guest %s rrmsn %s" % (
+                            gs, node, pi, s, k, a[e:e + 10].hex(), b[e:e + 10].hex()))
+                        return bad, n
+    return bad, n
+
+
+def endings(m, gs):
+    bad = []
+    g, run = setup(m, gs)
+    m.near("ms_ram")
+    scene = (I.SCENE << 4) + K["RRSL"]
+    for how, ah in ((M.DONE, 0), (M.FAILED, 1), (M.LAPSED, 2), (M.CANCELLED, 3)):
+        for k in (0, 3, 6):
+            run.m[:] = bytes(range(1, 81))
+            run.m[M.O_MDONE] = 7
+            m.poke(MLOG, bytes(run.m))
+            hold = [(M.I_MSN0 + k, 1), (5, 3), (M.I_MSN0 + k, 1), (M.I_MSN0 + (k + 1) % 7, 1)]
+            hold += [(0, 0)] * (32 - len(hold))
+            m.poke(HOLD, b"".join(bytes(c) for c in hold))
+            m.mu.mem_write(scene, bytes(K["RRSL_SIZE"]))
+            ctx = dict(hold=list(hold))
+            run.said = []
+            run.end(k, how, ctx)
+            m.near("ms_end", ax=ah << 8 | k)
+            gh = m.st(HOLD, 64)
+            wh = b"".join(bytes(c) for c in ctx["hold"])
+            said = bytes(m.mu.mem_read(scene + K["RRSL_LOSS"], 20)).split(b"\0")[0].decode()
+            pst = m.mu.mem_read(scene + K["RRSL_PSTAT"], 1)[0]
+            if m.st(MLOG, 80) != bytes(run.m) or gh != wh or said != "".join(run.said) or pst != 2:
+                bad.append("%s slot %d: log %s, hold %s, said %r / %r, PSTAT %d" % (
+                    how, k, m.st(MLOG, 80) == bytes(run.m), gh == wh, said, run.said, pst))
+    return bad
+
+
+def lanes(nav, seeds, rnd):
+    bad, n = [], 0
+    nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
+    for gs in seeds:
+        g, run = setup(nav, gs)
+        for _ in range(20):
+            blk = M.new_block()
+            for k in range(M.LOG_N):
+                if rnd.random() < 0.6:
+                    b = k * M.ML_SIZE
+                    blk[b] = 3
+                    blk[b + M.ML_LANES] = rnd.choice((M.ML_INSYS, M.ML_NOLIM, 1, 2, 5, 253))
+            run.m[:] = blk
+            nav.poke(MLOG, bytes(blk))
+            run.depart()
+            run.arrive()
+            nav.near("ne_mlane", ds_state=True)
+            n += 1
+            if nav.st(MLOG, 80) != bytes(run.m):
+                bad.append("%04X: guest %s rrmsn %s" % (gs, nav.st(MLOG, 80)[:70].hex(),
+                                                        bytes(run.m)[:70].hex()))
+                return bad, n
+    return bad, n
+
+
+NE = K["RRST_NAV"] + 132
+
+
+def talks(m, seeds, rnd):
+    """TLK's `canmsn N` (st_tcanm: LOG FULL, NO PLACE FOR IT, ALREADY TAKEN)
+    and `mission N` (st_tmsn) - N the Nth header of the set the talk's
+    encounter came from (NE_REC's), on 24.4.3's talk draw - against
+    Run.cond and Run.act"""
+    import rrtalk as T
+    from unicorn.x86_const import UC_X86_REG_BX
+    bad, n, taken = [], 0, 0
+    for gs in seeds:
+        g, run = setup(m, gs)
+        m.near("ms_ram")
+        enc = next(i for i, r in enumerate(run.pool) if r["set"] == 3 and r["raw"][0] & 7 != 4
+                   and r["raw"][0] & 7 != 5)
+        m.poke(NE + 1, [enc])                                       # NE_REC
+        nh = sum(1 for pi in run.headers() if run.pool[pi]["set"] == 3)
+        for _ in range(24):
+            node = rnd.randrange(len(g["nodes"]))
+            jumps = rnd.randrange(300)
+            m.poke(RUN + K["RRRN_NODE"], [node])
+            m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", jumps))
+            nn = rnd.randrange(1, nh + 2)
+            c = dict(set=3, here=node, jumps=jumps, poi=0xFF)
+            want = run.cond(c, "canmsn", [nn])
+            why = None if want else c["msn_why"]
+            m.mu.reg_write(UC_X86_REG_BX, nn)
+            _, cf = m.near("st_tcanm")
+            got = None if not cf else T.REASONS[m.mine("st_tmwhy", 1)[0]]
+            n += 1
+            if got != why:
+                bad.append("%04X node %d N %d: guest %r rrmsn %r" % (gs, node, nn, got, why))
+                return bad, n, taken
+            if want:
+                run.act(c, "mission", [nn])
+                m.mu.reg_write(UC_X86_REG_BX, nn)
+                m.near("st_tmsn")
+                taken += 1
+                if m.st(MLOG, 80) != bytes(run.m) or m.mine("st_tmk", 1)[0] != run.talk_slot:
+                    bad.append("%04X node %d mission %d: guest %s rrmsn %s" % (
+                        gs, node, nn, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex()))
+                    return bad, n, taken
+    return bad, n, taken
+
+
+def gone(nav, seeds, rnd):
+    """a FIRED KILL or GONE step's ship gone (NAV's ne_mgone): killed and
+    not, against Run.ship_gone"""
+    bad, n = [], 0
+    for gs in seeds:
+        g, run = setup(nav, gs)
+        nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        for pi in run.headers():
+            h = run.header(pi)
+            for s in range(1, h["steps"] + 1):
+                if not run.step(pi, s)["mflags"] & (M.MF_KILL | M.MF_GONE):
+                    continue
+                for killed in (False, True):
+                    node = rnd.randrange(len(g["nodes"]))
+                    o = run.offer(pi, node, 0, rnd.randrange(65536), g["nodes"][node]["tier"])
+                    if o is None:
+                        continue
+                    run.m[:] = M.new_block()
+                    k = run.accept(o, node, 0xFF)
+                    if s > 1:
+                        run.advance(k, s)
+                    run.m[k * M.ML_SIZE + M.ML_STATE] |= M.MLS_FIRED
+                    nav.poke(MLOG, bytes(run.m))
+                    nav.poke(RUN + K["RRRN_KILLS"], struct.pack("<H", 40 + killed))
+                    nav.poke(NE + 28, struct.pack("<H", 40))            # NE_KILLS
+                    nav.poke(NE, [3])                                   # NES_SHIP
+                    nav.poke(NE + 27, [k])                              # NE_MSN
+                    run.ship_gone(k, killed)
+                    nav.near("ne_mgone", ds_state=True)
+                    n += 1
+                    if nav.st(MLOG, 80) != bytes(run.m) or nav.st(NE, 1)[0] or nav.st(NE + 27, 1)[0] != 255:
+                        bad.append("%04X header %d step %d killed %d: guest %s rrmsn %s" % (
+                            gs, pi, s, killed, nav.st(MLOG, 10).hex(), bytes(run.m)[:10].hex()))
+                        return bad, n
+    return bad, n
+
+
+def main():
+    nseeds = 4
+    if "--seeds" in sys.argv:
+        nseeds = int(sys.argv[sys.argv.index("--seeds") + 1])
+    t0 = time.time()
+    seeds = I.seedlist(nseeds)
+    check(K["RRRN_MLOG"] == G.run_at("run_msn") and K["RRSL_MSN"] > 0,
+          "RRRN_MLOG is rrgal's run_msn", "REGULUS-SPEC 24.3")
+    tlk = mod("rrtlk")
+    bad = []
+    for t in range(8):
+        for v in (0, 1, 3, 100, 333, 4000, 30000, 65535):
+            tlk.mu.reg_write(UC_X86_REG_CX, t)
+            ax, _ = tlk.near("ms_scale", ax=v)
+            if ax != M.scale(v, t):
+                bad.append("scale(%d, %d): %d / %d" % (v, t, ax, M.scale(v, t)))
+    check(not bad, "ms_scale is rrmsn.scale at every tier", "24.8: " + "; ".join(bad))
+    bad, n, nb = offers(tlk, seeds, random.Random(24))
+    check(not bad and nb, "%d offers over %d galaxies (%d BACKWARD): ms_offer is Run.offer - the "
+          "node, BACKWARD, the ordinal, the pay, V1" % (n, len(seeds), nb), "24.4, 24.8: " + "; ".join(bad))
+    bad, n = chains(tlk, seeds, random.Random(241))
+    check(not bad and n, "%d steps placed: ms_accept and ms_adv write the log as Run.accept and "
+          "Run.advance" % n, "24.3, 24.4: " + "; ".join(bad))
+    bad, n, nt = talks(tlk, seeds, random.Random(2411))
+    check(not bad and nt, "%d canmsn, %d missions taken: TLK's st_tcanm and st_tmsn are Run.cond "
+          "and Run.act (the greys, the talk's draw, the log)" % (n, nt), "24.11: " + "; ".join(bad))
+    bad = endings(tlk, seeds[0])
+    check(not bad, "ms_end: the slot freed, its crates swept, DONE counted, FAILED and LAPSED said",
+          "24.7: " + "; ".join(bad))
+    nav = mod("rrnav")
+    nav.verb(K["RRV_INIT"])
+    bad, n = lanes(nav, seeds, random.Random(247))
+    check(not bad, "%d crossings: NAV's ne_mlane is Run.depart + Run.arrive" % n,
+          "24.7: " + "; ".join(bad))
+    bad, n = gone(nav, seeds, random.Random(246))
+    check(not bad and n, "%d ships gone: NAV's ne_mgone is Run.ship_gone (KILL killed and not, "
+          "GONE), NES_NONE and NE_MSN cleared" % n, "24.6: " + "; ".join(bad))
+    # RED ARMS
+    L = I.labels(os88build.at("build/rrtlk.lst"))
+    img = open(os88build.at("build/rrtlk.bin"), "rb").read()
+    j = img.index(bytes([0x80, 0x3E]), L["ms_place"])      # cmp byte [ms_h + 1], MS_BACKP
+    while img[j + 4] != M.BACK_P:
+        j = img.index(bytes([0x80, 0x3E]), j + 1)
+    red = mod("rrtlk", patch=[("ms_place", j + 4 - L["ms_place"], bytes([200]))])
+    rb, _, _ = offers(red, seeds[:2], random.Random(24))
+    check(bool(rb), "RED ARM: BACK_P doctored to 200, the offers differ",
+          "the backward draw is not tested - the row cannot fail")
+    j = img.index(bytes([0x02, 0x26]), L["ms_lanes"])       # add ah, [ms_hdr + MD_LIMIT]
+    red = mod("rrtlk", patch=[("ms_lanes", j - L["ms_lanes"], bytes([0x2A]))])
+    rb, _ = chains(red, seeds[:2], random.Random(241))
+    check(bool(rb), "RED ARM: ms_lanes subtracts the slack, the log differs",
+          "the lanes are not tested - the row cannot fail")
+    print("t_regulus_msnmod: %d galaxies in %.1f s" % (len(seeds), time.time() - t0))
+    done("regulus-msn-exact")
+
+
+if __name__ == "__main__":
+    main()

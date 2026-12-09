@@ -171,7 +171,7 @@ def to_continue(m, p, tag):
 def topic_ids():
     """{RRTK_<talk>: node} - since E3 (REGULUS-SPEC 23.14) a talk's first node
     is its CHUNK's, the record's ER_NODE (rrenc.build_set), not the store's"""
-    return {"RRTK_" + c["talk"]: r["node"] for c, r in zip(E.CORE, E.core_pool())}
+    return {"RRTK_" + c["talk"]: r["node"] for c, r in zip(E.CORE, E.core_pool(ids=(1, 2)))}
 
 
 POOL = []
@@ -179,8 +179,10 @@ CORE_TALKS = {c["talk"] for c in E.CORE}
 
 
 def talk_of(r):
-    """a pool record's talk: its set's `k`-th record (rrenc.pool_of)"""
-    return next(sd for sd in E.SETS if sd["id"] == r["set"])["recs"][r["k"]]["talk"]
+    """a pool record's talk: its set's `k`-th record (rrenc.pool_of); None
+    past them (24.2: the MISSIONS set's headers and steps follow its own)"""
+    recs = next(sd for sd in E.SETS if sd["id"] == r["set"])["recs"]
+    return recs[r["k"]]["talk"] if r["k"] < len(recs) else None
 
 
 def premise(tag):

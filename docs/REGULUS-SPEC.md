@@ -3548,7 +3548,7 @@ R3D draws it (11.3.2):
 
 | offset | field |
 |---|---|
-| 420 `RRSC_FLASH` | db x 2, by object: frames left to draw the object in its FLASH ink (a hit on it, `FL_FLASHN` = 2 frames); 0 = lit as usual. The renderer's half is an ink swap, never a second draw |
+| 420 `RRSC_FLASH` | db x 2, by object: frames left to draw the object in its FLASH ink (a hit on it, `FL_FLASHN` = 2 frames); 0 = lit as usual. The renderer's half is an ink swap, never a second draw. A producer that is not FLT (SHL's `sh_scene`: the title, NEW RUN, RESULT) writes 0 here and in `RRSC_NMARK`: FLT's last value is otherwise left standing with nobody counting it down, and the title's ship stayed white after a demo that ended on a flash (the owner, 2026-12-09) |
 | 422 `RRSC_NMARK` | db marks, 0..4 |
 | 424 `RRSC_MARK` | 4 x `RRSM_SIZE` (10): dw `RRSM_X0`, `Y0` (the head), dw `X1`, `Y1` (a missile's tail two ticks back; a flare's point again), view pixels; db `RRSM_KIND` (`RRMK_MSL` 1, `RRMK_FLARE` 2, `RRMK_ENEMY` 80h), db `RRSM_INK` |
 | 464 `RRSC_NFIELD` | db debris fields, 0..`RRSC_MAXFIELD` (2); read only under `RRSF_FIELD` (`RR_ABI` 16) |
@@ -5573,7 +5573,8 @@ the sky. They are COSMETIC: nothing in the simulation reads them, so they
 are not in the block (`RR_SIMVER` 4) and no recording carries the area
 (`RRSN_AREA` is the scenario's, 12.3). `tools/rrsim.py`'s `AREAS`,
 `Orient` and `area_packet` are the rule, word for word, and `rrsim.py emit`
-writes FLT's table (`fa_tab`, `fa_neb`) and SHL's names (`fa_names`).
+writes FLT's table (`fa_tab`, `fa_neb`); SHL's area names (`fa_names`)
+went with SETUP's area row (18.26.5).
 
 - **The orientation.** `W`: the world's x, y and z axes in the player's
   frame, s2.14 - IN THE BLOCK since `RR_SIMVER` 8 (`WX`, `WY`, `WZ`; 12.8),
@@ -15358,6 +15359,9 @@ that the name is `'X'` and the stream's state in four hex digits.
 
 A sample, from seeds `s * 331 + 7`: SEVOMOR ELTIS ZADOR TAMAVOS ARLIS
 TRITEL DUSORUS SARIC ALMAR VELANA. **Seed 1234h's star is TERUS.**
+*Since `GENVER` 9 (18.26.2):* a standalone system is named by the node
+namer on its seed, so 1234h's star is **KATAKOS**; TERUS, and the measured
+rows below that name it, are `GENVER` 8's.
 
 The name generator costs about 150 bytes of code and 200 of tables.
 
@@ -15727,6 +15731,9 @@ where the text above says otherwise:
 
 - The row's values are the public areas, then KESTREL, then **`SYS
   1A2B`**: the generated system, with its seed in four hex digits.
+  *Superseded by 18.26.5 (`GENVER` 9): the row is `SYSTEM`, its values
+  REGULUS and the generated system's NAME; KESTREL and the public areas
+  are no values.*
   *As built (G2):* SHL's `sh_ar` is `FA_NPUBLIC + 1` on SYS; the seed is
   SHL's `sh_gseed`. KESTREL's attract demo shows a public area for the
   row's KESTREL and SYS alike (`FA_NPUBLIC`, as before).
@@ -17974,7 +17981,8 @@ The Regulus system is made by THE GENERATOR from a context whose
 REGULUS (`rrgal.node_context`), or SETUP's REGULUS (18.26.5). Its
 `attempt` keeps step 0 (the standalone gates' chance) and step 9 (the gates:
 the lanes', or LANEGATE and maybe FARGATE) and their draws, and REPLACES
-the rest by the AUTHORED BODY, `rrnav.REGULUS_BODY` (NAV's pack, 17.13):
+the rest by the AUTHORED BODY, `rrnav.REGULUS_BODY` (NAV's `nv_rbody`,
+its record as `system_bytes` writes it):
 
 - steps 1-8 (the star, the bands, the planets, stations, belt, beacon,
   wreck, nebula): the body's POIs in its order, records 0 .. n-1, with
@@ -18000,12 +18008,16 @@ exempts them from the star's stand.
 | # | name | kind, form | x, y, z | r | ink / model | faction | action | parent |
 |---|---|---|---|---|---|---|---|---|
 | 0 | REGULUS | SUN, `FORM_DYSON` | 0, 0, 0 | 250 | sun 6 | 0 | - | - |
-| 1 | KEYSTONE | STATION | -1900, 900, 6 | 0 | 3 (R3D's station) | 0 NOBODY | DOCK | 0 |
-| 2 | QUARRY | PLANET, SHATTERED | 5200, -4300, -8 | 60 | hull 3 | 0 | SCAN | - |
-| 3 | TAILINGS | BELT, ROCK FIELD | -3600, -6800, 0 | `ROCKS_R` | 19 (`rock2`) | 0 | SALVAGE | - |
-| 4 | LASTPORT | STATION | -9800, 2400, 4 | 0 | 22 (hub) | 5 THE ORG | DOCK | - |
-| 5 | WAYMARK | BEACON | -5600, 1300, 2 | 0 | 18 | 0 | SCAN | - |
+| 1 | LASTPORT | STATION | -9800, 2400, 4 | 0 | 22 (hub) | 5 THE ORG | DOCK | - |
+| 2 | WAYMARK | BEACON | -5600, 1300, 2 | 0 | 18 | 0 | SCAN | - |
+| 3 | KEYSTONE | STATION | -1900, 900, 6 | 0 | 3 (R3D's station) | 0 NOBODY | DOCK | 0 |
+| 4 | QUARRY | PLANET, SHATTERED | 5200, -4300, -8 | 60 | hull 3 | 0 | SCAN | - |
+| 5 | TAILINGS | BELT, ROCK FIELD | -3600, -6800, 0 | `ROCKS_R` | 19 (`rock2`) | 0 | SALVAGE | - |
 | 6 | SPALL | WRECK, DERELICT v2 | 2300, 1700, 10 | `DERELICT_R` | 52 (`dsection`) | 0 | SALVAGE | 0 |
+
+The ORDER is the road in: LASTPORT is the first CL_LOCAL POI, so a SETUP
+flight starts there (17.7's rule, unchanged), and KEYSTONE is record 3,
+`RG_FINAL`.
 
 Zones, first match: LASTPORT disc 1,800 (danger 16, table 0); THE SWARM
 disc at the star 3,000 (40, table 2); THE ROAD lane LASTPORT-KEYSTONE half
@@ -18016,31 +18028,47 @@ KLANG 1, 32 KLANG 0; 2 = 128 ORG 1, 64 ORG 2, 64 KLANG 2.
 
 #### 18.26.2 NAV (`rrgen.inc`, `rrgalg.inc`)
 
-`RG_REG` (a work-area byte) is the context's flag: `rg_node` sets it when
-the node is `run_gal`'s REGULUS; `rg_gen` clears it; `rg_genr` is
-`rg_gen` with it set (18.26.5). `rg_attempt` with it set copies the
-pack's body POIs and names, jumps to step 9, then copies the body's zones
-and tables after the gates and writes the head. GENVER is **9**: every
-record's byte 9 moved, and no other byte of any non-Regulus record.
+`RG_CTX` (the work area's context byte) is two bits: `RGX_GAL` (1) a
+galaxy node's gates and star name, `RGX_REG` (2) the Regulus body.
+`rg_node` sets `RGX_GAL`, and `RGX_REG` too when the node is the RUN
+block's REGULUS (`run_gal`'s third byte); `rg_gen` clears both; `rg_genr`
+is `rg_gen` with `RGX_REG` (18.26.5). `rg_attempt` with `RGX_REG` keeps
+step 0, copies `nv_rbody`'s POIs and names (`NV_REGN` of them), jumps to
+step 9, then copies the body's zones and tables after the gates and
+writes the head (the body's danger in byte 7).
+
+**GENVER 9 moves two things.** Every record's byte 9; and a STANDALONE
+record's star name (SETUP's generated system, 18.10): it is made as the
+galaxy names a node - `make_name` on its own stream, `Stream(seed ^
+4E4Dh)`, longest 7, nothing taken (`rrgal.setup_name`, `RG_NAME_XOR`) -
+and handed to the context, so the record's stream no longer draws the
+name and every standalone record from step 1 on is a new system. A galaxy
+node's record moves in byte 9 alone. 1234h is now `KATAKOS` (head `52 53
+01 0b 05 01 00 12 00 09 34 12 00 01 00 00`).
 
 #### 18.26.3 The panel: an AUTHORED POI in a generated record
 
 **A record whose star (POI 0) carries `FORM_DYSON` is the Regulus
 record** - the generator writes that form for the Regulus context alone -
 and its first `NV_REGN` (7, emitted from `REGULUS_BODY`) POIs are
-AUTHORED. NAV's `nv_tfind` takes a POI's scan from the TEXT part's index
-(TK_POI, its index: `scantext.txt`'s authored entries, as KESTREL's were)
-when the record is GENVER 0, OR its star is the DYSON and the POI's index
-is under `NV_REGN`; a gate of Regulus, and every other generated POI, is
-expanded from its template (18.9). No head byte is spent. A station's HAIL is the template's or its faction's talk
-as before (no authored hail ships). `scantext.txt` holds the seven
-Regulus POIs' scans and no KESTREL entry.
+AUTHORED. NAV's `nv_tfind` takes a POI's scan or a station's hail from the
+TEXT part's index (TK_POI or TK_HAIL, its index: `scantext.txt`'s authored
+entries, as KESTREL's were) when the record is GENVER 0, OR its star is
+the DYSON and the POI's index is under `NV_REGN` and a row exists; a gate
+of Regulus, a hail with no row, and every other generated POI is expanded
+from its template (18.9). No head byte is spent. `scantext.txt` holds the
+seven Regulus POIs' scans and two hails (LASTPORT's, KEYSTONE's), all
+PROPOSED words; KESTREL's blocks stay in it as the PROTOTYPE's fixture
+(`rrscanproto.py`) and `rrtext.py` packs none of them. The host's
+`nv_tfind` is `rrgal.entry_for` (`rrgal.authored`, else `expand`), which
+`panel_text`, `hail_text` and `t_regulus_galmap` read.
 
 #### 18.26.4 The ending at the FINAL PLACE (interim, until the endgame mission)
 
 SHL's `sh_runtk`: a run's flying frame with `run_node` = `run_gal`'s
 REGULUS ends the run as WON (18.22's RESULT, unchanged) only when
-`FNV_MODE` is `NM_AREA` and `FNV_HERE` is `RG_FINAL` (1, KEYSTONE). Until
+`FNV_MODE` is `NM_AREA` (`FNM_AREA`, rrsim.inc) and `FNV_HERE` is
+`RG_FINAL` (3, KEYSTONE; `RG_REGFIN` in `rrgalv.inc`, which SHL includes). Until
 then the run flies the Regulus system like any other: it saves, docks
 (LASTPORT), salvages and fights there. The fallback (the end at entry) is
 that comparison removed.
@@ -18058,20 +18086,72 @@ The five fight AREAS are not values any more (REGULUS-SYSTEM-PLAN 4: the
 owner's *"take out the other skirmish systems"*); FLT's AREAS table stays
 (the demo, the benchmark, the recordings, a test's poked Skirmish).
 
-**The name** is the system's star name: `rrgal.setup_name(seed)` =
-`make_name` on `Stream(seed)` after one draw (the standalone gates'
-`chance(64)`), longest 7 - exactly the name the record's star gets, so
-SETUP and the flight agree (1234h: `TERUS`). SHL makes it with the
-generator's own source (`apps/regulus/rrname.inc`, shared with NAV's
-`rrgen.inc`) and the name tables `rrgal.py --emit` writes
+**The name** is the system's star name, `rrgal.setup_name(seed)`: the
+galaxy's node namer on the seed (18.26.2), which the standalone context
+hands the generator, so SETUP and the flight agree by construction (1234h:
+`KATAKOS`). SHL makes it with the generator's own source
+(`apps/regulus/rrname.inc`, `%include`d by NAV's `rrgen.inc` and by SHL,
+which supplies its own `rg_draw`, `rg_chance` and an empty `rg_taken` /
+`rg_keep`) and the name tables `rrgal.py --emit` writes
 (`build/rrgen/rrnamet.inc`). On that value the hint line shows the seed:
-`SEED 1234  |0-F R| SEED`.
+`SEED 1234  |0-F R| SEED  |ENTER| FLY`. The row's label is `SYSTEM`; the
+ENEMY row stays and is inert in a SYSTEM flight (its encounters are the
+system's tables).
 
 #### 18.26.6 Versions, bytes and checks
 
 `GENVER` 9. No `RR_SIMVER` (no tick moves: a Regulus record flies by 17's
 rules), no `RR_ABI` (no shared layout moves), no save version (a save holds
 the node, not the record). As built: 18.26.7.
+
+#### 18.26.7 As built (2026-12-09)
+
+Measured on the build:
+
+| what | before | after |
+|---|---|---|
+| NAV (`rrnav.bin`) | 28,161 | 28,156 (`nv_rbody` in place of KESTREL's pack) |
+| SHL (`rrshl.bin`) | 32,156 | 32,929 (the node namer, its tables, the two-value row, the hint's seed) |
+| the TEXT part | 4,388 | 3,840 (KESTREL's scans and hails out, Regulus' in) |
+| `REGULUS.O88` | 283,390 | 284,286 (+896) |
+| `regulus360.img` | 280 of 354 clusters (by the file's size) | 281 of 354 |
+
+The standalone Regulus record is 288 bytes; a galaxy's Regulus node at
+most 360 (`t_regulus_gal`, 512 galaxies, every one on its first attempt).
+Slot M1 (SHL's image and bss) is held to 45 KB (`t_regulus_budget`).
+After the merge with the encounter waves and the everything part, SHL
+needed 46,233 bytes, 153 over. Two cuts take it to 46,073:
+- `fa_names` is no longer emitted (98 bytes; nothing reads it).
+- SHL assembles the namer with `RG_SETUP`: one name, nothing taken or
+  kept, and no `X` fallback. `t_regulus_gal` proves no SETUP seed of
+  the 65,536 needs the fallback. NAV's namer is unchanged.
+
+On that merged tree `REGULUS.O88` is 237,428 bytes, 235 of 354 clusters
+on `regulus360`.
+
+**Rows moved to REGULUS** (SETUP's default): `regulusnavkeys` (the
+Skirmish's S leg left with the skirmish systems; QUARRY for MERIDIAN,
+LASTPORT for HIGHDOCK; RRST_SYS's dangers poked to 0 until the fight,
+`calm`), `reguluscockpit` (its readout and lamp legs' Skirmish poked into
+RRST_SCEN - SETUP's CORSAIR against a gunship - and begun by `RRMB_MODE
+FLIGHT`), `regulussong`, `regulushold`, `regulusmods`,
+`regulusmega` (step 4's Skirmish by `RRMB_MODE FLIGHT`), `regulusnav` and
+`regulusflight` (host-stepped: `RRSNF_SYS` alone is REGULUS; regulusnav's
+legs 2 and 3 on seeds rrnav says arrive; regulusflight's own Skirmish
+by `RRMB_MODE FLIGHT`), `regulusgen` (Right once;
+1F8Dh, tier 1's five-attempt seed under `GENVER` 9, for F2F4h).
+**Not moved:** `tools/rrnavbench.py` and `regulusprops`, whose scenes are
+KESTREL's geometry (GORSE's night side, MERIDIAN, an authored gate's
+facing). The guest no longer flies KESTREL, so both fail until their
+scenes are remade in REGULUS - the open item of this section.
+
+**Two host corrections the move found.** `rrnav.new_flight` gave the
+setup's local object HERE's model; FLT's setup puts a plain station there
+(`FK_STATION | FMDL_STATION`) and NAV's first tick gives HERE's
+(`nv_lfirst`). It now writes the plain station, and the seven host-made
+recordings were remade (start blocks only). `rrnav.record_system` writes
+a generated record whole (`record_bytes`: `rrgal.system_bytes`, head and
+all), so `play_system` can regenerate it.
 
 
 **Status (2026-12-07): CONTRACT, written in Wave H0 of
@@ -26131,7 +26211,7 @@ Free codes after this: 0Eh-1Fh and 39h on, as before.
 | where | bytes | what | saved |
 |---|---|---|---|
 | RUN block, `RRRN_VMAP` (586) | 0 new | the WHERE YOU HAVE BEEN words (17.12.1.4) ARE the resolution bits | yes, already |
-| NAV block 132..167 (of 256; 132 used before; **AMENDED at E1, 23.13.2**: 16 bytes, not 4; **at 24.3**: 32, `NE_MSN` and `NE_KILLS`; **at 23.16.5**: 38, the held place's `NE_HDIR` and `NE_HOLD`) | 38 | `NE`: the state (0 none, 1 ARMED at a SHORT destination, 2 a TALK to open, 3 a SHIP's), the record, the POI, the trigger, the last HERE seen, the talk's node, V0, V1, and six bytes of the roll's scratch | no: forfeited (23.5.6); outside the checkpoint CRC (`rrsim.checksum` covers 132) |
+| NAV block 132..171 (of 256; 132 used before; **AMENDED at E1, 23.13.2**: 16 bytes, not 4; **at 24.3**: 32, `NE_MSN` and `NE_KILLS`; **at 23.16.5**: 38, the held place's `NE_HDIR` and `NE_HOLD`; **at 24.6**: 40, `NE_MPEND` and `NE_MPI`) | 40 | `NE`: the state (0 none, 1 ARMED at a SHORT destination, 2 a TALK to open, 3 a SHIP's), the record, the POI, the trigger, the last HERE seen, the talk's node, V0, V1, and six bytes of the roll's scratch | no: forfeited (23.5.6); outside the checkpoint CRC (`rrsim.checksum` covers 132) |
 | THE RUN'S RAM | 17,488 | 23.6.4 | no: rebuilt |
 | SCENE's RRSL | 2 | `RRSL_ENC` + pad (60 -> 62 of 2,048; SCENE has 452 idle) | no |
 | `RRRN_HOOKS` | 0 (1 optional) | 23.6.7 | - |
@@ -26881,7 +26961,9 @@ faction holds a node (`ER_FACS` 0 in its records, the SET's `facs` bit):
 
 With CORE (875), HAILS (964) and the base (1,901) REGULUS.ENC is **13,340
 bytes** (7,167 with E1-E2's sets alone at batch 1), and `regulus360.img`
-**245 of 354 clusters** (238 at batch 1; 236 before wave E6). THE RUN'S RAM
+**245 of 354 clusters** (238 at batch 1; 236 before wave E6) - both before
+missions M2 shipped its MISSIONS set (24.14) beside them: **17,693 bytes**
+and **252 of 354** with it. THE RUN'S RAM
 (23.6.4, 17,488): the run-start roll's largest load over galaxies 0-39 is
 **12,292 bytes** - the roll stops at the budget, so a later set only
 displaces, never overflows.
@@ -27083,26 +27165,29 @@ SCALLYWAGS, ORG -> MERIDIAN, KLANG -> ORG.
 **24.4.3 The draw** is a pure function, never a simulation stream
 (23.5.2): `h = in_hash(w)` (21.15.3's `mix(gseed, w)`), `d` its high byte,
 `d2` its low byte. `w` is, for a BOARD's row r: `node << 8 | poi` XOR
-`RRRN_JUMPS << 3` XOR r; for a talk's `mission N`: `node << 8 | HERE`
-XOR `RRRN_JUMPS << 3` XOR 7; for step S of slot k: `origin << 8 | S << 3
-| k` XOR 8000h. The ORDINAL (`ML_TPOI` before RESOLVED) is `d2 & 15`;
+`RRRN_JUMPS << 3` XOR r; for a talk's `canmsn N` / `mission N`: `HERE
+<< 8` XOR `RRRN_JUMPS << 3` XOR 7 (no POI: the same at every place of
+the node until a lane is crossed); for step S of slot k: `origin << 8 |
+S << 3 | k` XOR 8000h. The ORDINAL (`ML_TPOI` before RESOLVED) is `d2 & 15`;
 the pay's `r` is `d2 >> 5`. A BOARD row uses its hash twice: `hi(h)`
 picks the header (24.9), and `in_hash(h)` is the placement's `d`/`d2`
 (`rrmsn.Run.offer`), so which mission and where it goes are not one byte.
 
 **24.4.4 The place.** A step's POI exists only once its system is made,
-so a step on another node keeps its ordinal. NAV, on every run tick in a
-system (7 compares), resolves each entry whose `ML_TNODE` is the node and
-whose RESOLVED is clear:
-- **DOCK** steps are resolved at placement: the giver's POI for `giver
-  1`; else the station of the node's first station whose faction is the
-  step's (or the first station); never by the visited bit (a station is
-  not resolved by a talk);
-- **SITE** steps: the run-time site record made at placement (24.4.5); the
-  fire looks for its POI (site kind 12, its id) on arrival;
-- **every other step**: the candidates are the record's POIs whose class
-  is in the step's classes and whose WHERE YOU HAVE BEEN bit is clear;
-  the ordinal mod their count is the place; none: ANY.
+so a step on another node keeps its ordinal.
+- **DOCK** steps are RESOLVED at placement (`ms_put`): `ML_TPOI` the
+  giver's POI for `giver dock` (`ML_GPOI`: 0FFh when the giver was an
+  encounter's talk), else 0FFh - **any station of the node whose holder is
+  the step's `sfac`, or any station when `sfac` is 0** - matched by STN at
+  the dock (24.6, M4); never by the visited bit;
+- **SITE** steps: see 24.4.5 (M2: ANY, with SITE marked);
+- **every other step** is resolved by NAV the first time an entry is asked
+  for at the step's node (`ne_entry` -> `ne_mfind` -> `ne_mres`, at an
+  arrival or a jump's departure): the candidates are the system's POIs
+  whose class is in the step's classes and whose WHERE YOU HAVE BEEN bit is
+  clear; `ML_TPOI` mod their count is the place, RESOLVED set; none: ANY.
+  `rrmsn.py` has no resolution of its own (it is a function of the visited
+  bits at that moment); the rows hold the guest's against 23.5's rules.
 
 **24.4.5 MISSION SITES** (site kind 12, `SK_MSN`): a run-time site record
 (22.4) made by the placement: the step's node, the giver's faction, the
@@ -27112,6 +27197,11 @@ corvette 28, the lancer 27, the derelicts 50-52 outside a wreck's form).
 It is KNOWN at once (a mission says where) and RELEASED (its record freed)
 when its step moves on or its mission ends. No free record: step 1
 greys NO PLACE FOR IT; a mid-chain SITE step falls back to ANY.
+**NOT BUILT in M2 (a departure, recorded in the plan)**: kind 12 is not a
+site kind yet, so a SITE step is placed `MLS_ANY | MLS_SITE` and waits at
+ANY place of its classes - which is why m2's and m4's SITE steps carry
+places (a belt, a wreck or a planet; a sun, a planet or a nebula). The
+SITE bit is kept so the site wave can find them.
 
 ### 24.5 THE ENDGAME slot (CONTRACT, M6)
 
@@ -27121,13 +27211,18 @@ Slot 6 is reserved: no offer, `mission` or board takes it, and
 
 ### 24.6 Firing and completing a step (BUILT M2; `rrmsn.fire`, `end_talk`, `ship_gone`)
 
-**ARRIVE / SHORT.** `ne_entry` asks the log FIRST (a RESOLVED step of this
-node at this POI, its SITE's POI, or ANY) and answers the STEP's pool
-index - so the fire, the stand-off, the ship and the talk are 23.13's,
-unchanged. A step takes precedence over a PLACED record and the roll; one
-encounter an arrival, as before. The fire sets the place's bit as every
-fire does, `NE_MSN`, `NE_KILLS` and the entry's FIRED. The ship's faction
-is the record's `ER_SFAC`, 0FFh/0FEh resolved.
+**ARRIVE / SHORT.** `ne_entry` asks the log FIRST (`ne_mfind`: an entry
+on this node, not FIRED, not a DOCK, RESOLVED at this POI or ANY of its
+classes - in slot order) and answers the STEP's pool index, its slot in
+`NE_MPEND` (NE+30) - so the fire, the stand-off, the ship and the talk are
+23.13's, unchanged. A step takes precedence over a PLACED record and the
+roll; one encounter an arrival, as before. A SHORT step is `MS_KIND`
+1..127 (`ne_arm` reads it as a SHORT's stand-off). The fire sets the
+place's bit as every fire does, `NE_MSN`, `NE_KILLS` and the entry's
+FIRED. The ship's faction is the record's `ER_SFAC`, 0FFh/0FEh resolved
+(`ne_msfac`). SCR opens the step's talk with the link's `RRSL_MSN` the
+slot + 1; TLK takes it (`st_tmopen`) only while the entry is FIRED - a C
+again after the talk moved the step on opens it as a plain encounter's.
 
 **DOCK.** STN's dock at a station opens, before its menu (decision 5), the
 talk of the first entry whose step is a DOCK at this node and POI, as the
@@ -27139,11 +27234,14 @@ SHORT step with neither KILL nor GONE is **FAILED** (decision 7's backstop:
 its place is resolved and cannot be met again). KILL and GONE wait for the
 ship.
 
-**The ship gone** (NAV, `ne_check`: the fired step's `NES_SHIP` ends) -
-KILL: `RRRN_KILLS` moved since the fire -> the NEXT step (DONE if it was
-the last), else FAILED; GONE: the next step (DONE if the last). NAV places
-that step with no draw (`giver` or `here`: the pack's rule). Jumping away
-while a KILL step's ship lives is its ship gone, not killed: FAILED.
+**The ship gone** (NAV's `ne_mgone`, from `ne_check` when the fired
+step's `NES_SHIP` ends, and from a jump's or a lane's departure, which
+leave it behind) - only while the entry is still FIRED (its talk did not
+move it on) - KILL: `RRRN_KILLS` moved since the fire -> the NEXT step
+(DONE if it was the last), else FAILED; GONE: the next step (DONE if the
+last). NAV places that step with no placement draw (`giver` or `here`: the
+pack's rule; the ordinal is still 24.4.3's step draw). Jumping away while
+a KILL step's ship lives is its ship gone, not killed: FAILED.
 
 ### 24.7 Failure, lapse, cancel, abandon (BUILT M2, M3)
 
@@ -27214,16 +27312,21 @@ reader calls.
 
 | op | code | operands | kind | |
 |---|---|---|---|---|
-| `canmsn N` | 0Eh | b | C | a slot of 0-5 free (`LOG FULL`); mission N not in the log (`ALREADY TAKEN`, the reason of code 0Fh); its step 1 placeable (`NO PLACE FOR IT`, 10h's). N 0 the pending offer; N >= 1 the talk's set's Nth header |
+| `canmsn N` | 0Eh | b | C | a slot of 0-5 free (`LOG FULL`); its step 1 placeable (`NO PLACE FOR IT`, 10h's); mission N not in the log (`ALREADY TAKEN`, the reason of code 0Fh) - in that order. N 0 the pending offer (M4); N >= 1 the Nth header, in pool order, of the set the talk's encounter came out of (NE_REC's) |
 | `ifrep F N` | 0Ah | b, b | C | standing F >= N, signed (`NOT TRUSTED`; M4R) |
 | `rep F D` | 30h | b, b | E | standing F + D, clamped (M4R) |
-| `mission N` | 31h | b | E | the lowest free slot of 0-5 takes mission N: the entry written, step 1 placed (24.4), the talk's mission that slot, `{PLACE}` its node, `{0}` the pay, `{1}` the scaled V1 |
+| `mission N` | 31h | b | E | the lowest free slot of 0-5 takes mission N: the entry written (`ML_GPOI` 0FFh: an encounter's talk gives it), step 1 placed (24.4), the talk's mission that slot, `{PLACE}` its node, `{0}` the pay, `{1}` the scaled V1. A mission begun is the talk moving its mission: no talk-end FAILED (24.6) |
 | `mstep S` | 32h | b | E | the talk's mission: S 1..6 that step placed (`{PLACE}` its node); 0 (`done`) DONE; 0FFh (`fail`) FAILED (24.7) |
-| `branch P NODE` | 34h | b, b | E | 23.8's place-hash chance: when `hi(in_hash(HERE << 8 \| NODE)) < P` (HERE the run's node, NODE the target's id in its chunk; `rrtalk.branch_hash`) the talk goes on to NODE instead of the choice's own next. NODE is written by name and counts as an edge for the graph walk |
+| `branch P NODE` | 34h | b, b | E | 23.8's place-hash chance: when `hi(in_hash(HERE << 8 \| NODE)) < P` (HERE the run's node, NODE the target's id in its chunk; `rrtalk.branch_hash`) the talk goes on to NODE instead of the choice's own next - END included. NODE is written by name and counts as an edge for the graph walk |
 | MCARGO | resource 0FDh | | | the talk's mission's crate `I_MSN<slot>` for `has`/`need`/`room`/`give`/`take`; no mission: `has` false, `give`/`take` nothing; `give` sets CARGO |
 | `has`/`take JFUEL n` | | | | jump fuel in lanes, `JF_LANE` units a lane, as `give JFUEL` (22.10) |
 
 `rrtalk.py --check` refuses a `mission` with no `canmsn` in its choice.
+A STEP's talk opens with `{PLACE}` the step's node, `$0` the step's own V0
+scaled (24.8) or else the PAY, `$1` the step's V1 (else the header's)
+scaled by the giver's tier (`st_tmopen`). Built in M2: every op above
+(`ifrep` and `rep` are M4R's in meaning, their code is in), MCARGO and
+JFUEL's `has`/`take`.
 Codes 0Fh and 10h are `canmsn`'s other greys, never written as ops. Free
 codes after this: 11h-1Fh and 3Ah on.
 

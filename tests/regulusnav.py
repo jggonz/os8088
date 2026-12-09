@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """regulusnav - Regulus Run's NAVIGATION on the emulated 5150, CGA and
 Hercules: the guest's NAV and FLT stepped by the host beside
-rrnav.spine_step, block for block, through a whole session in KESTREL
+rrnav.spine_step, block for block, through a whole session in REGULUS (18.26)
 (docs/REGULUS-SPEC.md 17; docs/plans/REGULUS-NAV-PLAN.md 11.1's
 `regulus-nav-replay` and `regulus-nav-overlay`).
 
@@ -19,11 +19,13 @@ the option's otherwise) equals rrnav.nav_packet:
   1. N: the overlay on; THE REACH PROOF, LIVE - the nose put on each POI
      (W poked in both), a few ticks, and the POI has a square in the marker
      list and is selected (or its twin is: Tab steps between them);
-  2. Tab to GORSE, J: the spool, the jump (packets at its start and half
+  2. Tab to QUARRY, J: the spool, the jump (packets at its start and half
      way), the ARRIVAL at a planet (pinned within 110 of T_PLANET_NEAR);
-  3. Tab to REFINERY, J: an arrival at a STATION - the local object a
+  3. Tab to KEYSTONE, J: an arrival at a STATION - the local object a
      station inside ARRIVE_HU;
-  4. Tab to SHOALS with the generator's seed poked so a decision point
+     (2 and 3: the generator's seed poked, in both, to one rrnav says
+     ARRIVES - every jump in REGULUS crosses a zone, 18.26.1);
+  4. Tab to TAILINGS with the generator's seed poked so a decision point
      INTERCEPTS (rrnav decides which seed): the drop-out, the enemy, N
      refused, thrust away, J's LONG spool, the jump RESUMED, the arrival;
   5. Tab to LANEGATE, J, J again mid-jump: an ABORT into open space;
@@ -55,7 +57,7 @@ import rrsim as S                                           # noqa: E402
 from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
-SY = N.KESTREL
+SY = N.REGULUS          # RRSNF_SYS without GEN: THE REGULUS SYSTEM (18.26.5)
 NPR = K["RRST_NPRIV"]
 ADAPTERS = (("cga", "os8088_5150_cga_gla", 2), ("herc", "os8088_5150_herc_gla", 1))
 IN_TAB, IN_NAV, IN_JUMP, IN_THR = 0x0400, 0x1000, 0x2000, 0x0040
@@ -159,6 +161,13 @@ class Session(object):
         self.ref.WX, self.ref.WY, self.ref.WZ = [list(v) for v in W]
         self.poke(S.offs_of("WX"), struct.pack("<9h", *W[0], *W[1], *W[2]))
 
+    def calm(self):
+        """a seed under which the jump to the selection ARRIVES, poked in
+        both (before the cut: the recording starts at leg 4's poke)"""
+        sd = find_seed(self.ref, intercept=False)
+        self.ref.seed = sd
+        self.poke(S.offs_of("seed"), struct.pack("<H", sd))
+
     def tab_to(self, i):
         if not self.nv().flags & N.NVF_OVERLAY:     # out of subspace the
             self.step(IN_NAV, 1, "N")               # overlay is off (17.6,
@@ -253,9 +262,10 @@ def name(i):
     return SY["pois"][i]["name"]
 
 
-def find_seed(st0):
+def find_seed(st0, intercept=True):
     """A generator seed under which the jump to the selection is intercepted
-    (the reference decides)."""
+    (or, intercept False, ARRIVES: every jump in REGULUS crosses a zone,
+    18.26.1) - the reference decides."""
     for sd in range(1, 4000):
         st = S.unpack_start(S.pack_start(st0))
         st.seed = sd
@@ -264,7 +274,7 @@ def find_seed(st0):
             N.spine_step(st, SY, 0, 1)
             nv = N.NavView(st.nav)
             if nv.mode == N.NM_DROP:
-                if nv.here == 0xFF:
+                if (nv.here == 0xFF) == intercept:
                     return sd
                 break
     raise Fail("no seed intercepts the jump to POI %d" % N.NavView(st0.nav).sel)
@@ -304,8 +314,9 @@ def session(s, tag, shot):
                    % (direct + twins))
     say(tag, "the reach proof, live: %d POIs squared, %d selected directly, "
         "%d by a twin" % (direct + twins, direct, twins))
-    # 2 GORSE: a planet
+    # 2 QUARRY: a planet
     s.tab_to(4)
+    s.calm()
     s.step(IN_JUMP, 1, "J")
     if s.nv().mode != N.NM_SPOOL:
         raise Fail("J did not spool (NAV mode %d)" % s.nv().mode)
@@ -315,39 +326,40 @@ def session(s, tag, shot):
     s.packet("the jump begins")
     jn = s.nv().jn
     s.step(0, jn // 2, "half the jump")
-    s.packet("half way to GORSE")
+    s.packet("half way to QUARRY")
     shot("2-jump-half")
-    s.until(lambda: s.nv().mode != N.NM_JUMP, 0, jn, "the arrival at GORSE", 8)
+    s.until(lambda: s.nv().mode != N.NM_JUMP, 0, jn, "the arrival at QUARRY", 8)
     s.until(lambda: s.nv().mode == N.NM_AREA, 0, 40, "the drop-out", 2)
     nv = s.nv()
     it0 = nv.items()[0]
     if nv.here != 4 or it0["i"] != 4 or it0["t"] < N.T_PLANET_NEAR - 110:
-        raise Fail("at GORSE: here %d, first item %r" % (nv.here, it0))
+        raise Fail("at QUARRY: here %d, first item %r" % (nv.here, it0))
     s.step(0, 3)
     if s.mode() != K["RRMO_SYSTEM"]:
         raise Fail("arrived and the spine's mode is %d, not SYSTEM" % s.mode())
-    s.packet("at GORSE")
+    s.packet("at QUARRY")
     shot("3-at-gorse")
-    say(tag, "GORSE: a spool of %d ticks, a jump of %d, the planet pinned at "
+    say(tag, "QUARRY: a spool of %d ticks, a jump of %d, the planet pinned at "
         "t %d" % (n, jn, it0["t"]))
-    # 3 REFINERY: a station
+    # 3 KEYSTONE: a station
     s.step(0, N.CHARGE_T, "the drive charging")
-    s.tab_to(5)
+    s.tab_to(3)
+    s.calm()
     s.step(IN_JUMP, 1, "J")
     s.until(lambda: s.nv().mode == N.NM_JUMP, 0, 400, "the spool to end", 4)
-    s.until(lambda: s.nv().mode == N.NM_AREA, 0, 600, "the arrival at REFINERY", 8)
+    s.until(lambda: s.nv().mode == N.NM_AREA, 0, 600, "the arrival at KEYSTONE", 8)
     st = s.ref
-    if s.nv().here != 5 or st.lkind != N.K_STATION or st.L[2] >> 8 > N.ARRIVE_HU:
-        raise Fail("at REFINERY: here %d, the local object %d at %r"
+    if s.nv().here != 3 or st.lkind != N.K_STATION or st.L[2] >> 8 > N.ARRIVE_HU:
+        raise Fail("at KEYSTONE: here %d, the local object %d at %r"
                    % (s.nv().here, st.lkind, st.L))
     s.step(0, 3)
-    s.packet("at REFINERY")
+    s.packet("at KEYSTONE")
     shot("4-at-refinery")
-    say(tag, "REFINERY: the local object a station (model %d) %d hu ahead"
+    say(tag, "KEYSTONE: the local object a station (model %d) %d hu ahead"
         % (st.lmodel, st.L[2] >> 8))
-    # 4 SHOALS: an interception, forced by the seed
+    # 4 TAILINGS: an interception, forced by the seed
     s.step(0, N.CHARGE_T, "the drive charging")
-    s.tab_to(6)
+    s.tab_to(5)
     seed = find_seed(s.ref)
     s.ref.seed = seed
     s.poke(S.offs_of("seed"), struct.pack("<H", seed))
@@ -358,7 +370,7 @@ def session(s, tag, shot):
     s.step(0, 2)
     st = s.ref
     if not st.flags & S.SF_ENEMY or s.nv().here != 0xFF:
-        raise Fail("no interception on the way to SHOALS (flags %02X)" % st.flags)
+        raise Fail("no interception on the way to TAILINGS (flags %02X)" % st.flags)
     say(tag, "INTERCEPTED (seed %04X): a %s %d hu out"
         % (seed, next((n for n, d in S.ENEMY_SHIPS.items() if d['model'] == st.estat.model), st.estat.model), st.range))
     s.until(lambda: s.nv().mode == N.NM_AREA, 0, 40, "the drop-out", 2)
@@ -382,12 +394,12 @@ def session(s, tag, shot):
         raise Fail("the escape failed (NAV mode %d)" % s.nv().mode)
     say(tag, "ESCAPED: a long spool of %d ticks, the jump RESUMED (%d ticks)"
         % (nsp, s.nv().jn))
-    s.until(lambda: s.nv().mode == N.NM_AREA, 0, 700, "the arrival at SHOALS", 8)
-    if s.nv().here != 6:
-        raise Fail("not at SHOALS (here %d)" % s.nv().here)
+    s.until(lambda: s.nv().mode == N.NM_AREA, 0, 700, "the arrival at TAILINGS", 8)
+    if s.nv().here != 5:
+        raise Fail("not at TAILINGS (here %d)" % s.nv().here)
     # 5 LANEGATE, aborted
     s.step(0, N.CHARGE_T, "the drive charging")
-    s.tab_to(8)
+    s.tab_to(7)
     s.step(IN_JUMP, 1, "J")
     s.until(lambda: s.nv().mode == N.NM_JUMP, 0, 400, "the spool to end", 4)
     s.step(0, 100, "into the jump")
@@ -409,8 +421,8 @@ def session(s, tag, shot):
     if not ok:
         raise Fail("the .RRC does not replay: %s" % msg)
     h = S.parse_rrc(data)           # (raises unless it is format 2)
-    if h["sysrec"] != N.system_bytes(SY):
-        raise Fail("the recording's system record is not KESTREL's")
+    if h["sysrec"] != N.record_bytes(SY):
+        raise Fail("the recording's system record is not REGULUS'")
     bad = [(n, c, s.cks.get(t0 + 256 * (n + 1)))
            for n, c in enumerate(cks) if s.cks.get(t0 + 256 * (n + 1)) != c]
     if not cks or bad:

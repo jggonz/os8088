@@ -4141,7 +4141,7 @@ SOAK = [
         "proof (the control); six squares reach every POI, and with the twin "
         "cone shut reach_report refuses (red arm); pack_systems round-trips, "
         "`rrnav.py emit` now is a private-tree build's rrgen/rrnav.inc byte "
-        "for byte, and every table it emits (nv_pack the packed KESTREL) is "
+        "for byte, and every table it emits (nv_rbody: the REGULUS body) is "
         "in the assembled rrnav.bin",
         needs=("nasm",)),
     Row("t_regulus_gal", "soak", py("tests/unit/t_regulus_gal.py"), 9.0,
@@ -4250,10 +4250,10 @@ SOAK = [
         "emit` byte for byte; the refusal path's deepest seeds (5 attempts, "
         "the most any of 8 x 65,536 takes) and the FALLBACK layout (the "
         "limit lowered to 1 in image and reference alike); INIT and the "
-        "first TICK with RRSNF_GEN make SYS 1234 (TERUS) and with it clear "
-        "copy KESTREL (GENVER 0); SCR's TK_TPL EXPANDER through SCR's SELFTEST "
+        "first TICK with RRSNF_GEN make SYS 1234 (KATAKOS) and with it clear "
+        "make THE REGULUS SYSTEM (18.26); SCR's TK_TPL EXPANDER through SCR's SELFTEST "
         "verb, every scan and hail entry of 204 systems (2,711) equal to "
-        "`rrgal.py panel`'s, and KESTREL's authored entries still the index's. "
+        "`rrgal.py panel`'s, and REGULUS' authored entries the index's (its gates expanded). "
         "Red arms: TIERS' tier-1 planet count doctored in the image must "
         "diverge, and so must a doctored sun template",
         needs=("nasm", "unicorn")),
@@ -4328,6 +4328,19 @@ SOAK = [
         "intel_goods; NAV's in_resolve stamps the pending nodes and restores "
         "HERE's record byte for byte. Red arms: the draw's LCG, a good's "
         "value, the key's shift and the restore, each doctored, must diverge",
+        needs=("nasm", "unicorn")),
+    # (2026-12-09: measured 1.3 s wall on a 4-core box, the tree reused)
+    Row("regulus-msn-exact", "soak", py("tests/unit/t_regulus_msnmod.py"), 2.0,
+        "REGULUS-SPEC 24 (M2): the MISSIONS' shared code (rrmsnc.inc) as "
+        "ASSEMBLED in rrtlk.bin and rrnav.bin under unicorn's 8086, THE "
+        "RUN'S RAM rrenc.ram_load's image of the shipped pack: ms_scale at "
+        "every tier; ms_offer for every shipped header from every node of 4 "
+        "galaxies (the node, BACKWARD, the ordinal, the pay, V1); ms_accept "
+        "and ms_adv through every step (the log entry, the lanes); TLK's "
+        "canmsn greys and mission; ms_end's sweep, count and said line; "
+        "NAV's ne_mlane (in-system FAILED, lanes, LAPSED) and ne_mgone "
+        "(KILL killed and not, GONE) - each against tools/rrmsn.py. Red "
+        "arms: BACK_P's compare and ms_lanes' slack doctored must diverge",
         needs=("nasm", "unicorn")),
     Row("regulus-intel-sites", "soak", py("tests/unit/t_regulus_isite.py"), 3.0,
         "REGULUS-SPEC 22.14: INTEL x SITES as ASSEMBLED, under unicorn's 8086 "
@@ -4594,14 +4607,27 @@ SOAK = [
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gen-setup", "soak", py("tests/regulusgen.py"), 50.0,
         "REGULUS-SPEC 18.10, 18.3, by KEYS on CGA, Hercules and VGA: SETUP's "
-        "AREA row Right x2 to SYS (SHL's seed 1234h), Enter: RRST_SYS is "
-        "`rrgal.py emit 1234` (TERUS) byte for byte, NAV at the home "
-        "station, no enemy; Esc, R (a new seed), F 2 F 4 typed: F2F4h, "
+        "SYSTEM row Right to the generated system (SHL's seed 1234h), Enter: RRST_SYS is "
+        "`rrgal.py emit 1234` (KATAKOS) byte for byte, NAV at the home "
+        "station, no enemy; Esc, R (a new seed), 1 F 8 D typed: 1F8Dh, "
         "Enter: its record (5 attempts, tier 1's deepest) and the "
         "generation's CYCLES at the door, once on the way in (MartyPC's "
         "counter at rg_gen and its return); 1234 typed back, measured too; "
         "the row and the seed kept in SETUP; every slot empty after. Red: "
-        "SHL's Enter without RRSNF_GEN fails it (KESTREL flies)",
+        "SHL's Enter without RRSNF_GEN fails it (REGULUS flies)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-system", "soak", py("tests/regulussys.py"), 120.0,
+        "REGULUS-SPEC 18.26 (THE REGULUS SYSTEM), by KEYS on CGA, Hercules "
+        "and VGA: SETUP's SYSTEM row is REGULUS by default and has two values "
+        "(Right: the generated one, named KATAKOS for 1234h by SHL's rg_name "
+        "- rrgal.setup_name; Right again REGULUS); Enter: RRST_SYS is "
+        "rrnav.REGULUS byte for byte, NAV at LASTPORT; the star's deep scan "
+        "is its AUTHORED row; the map's J to the star draws RRSC_BD's DYSON "
+        "from the jump to the arrival, FULL there (shots far, mid, near); a "
+        "NEW RUN with its node poked to REGULUS is not over until NAV's HERE "
+        "is KEYSTONE (RG_FINAL), then RESULT REGULUS. Red: SETUP's old seven "
+        "values, KESTREL at INIT, no DYSON form, the end at the node's entry",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-forms", "soak", py("tests/regulusgen.py", "forms"), 90.0,
@@ -4621,7 +4647,7 @@ SOAK = [
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-gen-replay", "soak", py("tests/regulusgen.py", "use"), 45.0,
         "REGULUS-SPEC 18.9, 18.11, by KEYS on CGA and VGA in SYS 1234 "
-        "(TERUS): the home station's HAIL (C) and its DOCK, each panel's "
+        "(KATAKOS): the home station's HAIL (C) and its DOCK, each panel's "
         "title, fields, paragraph and options read off the guest equal to "
         "`rrgal.py panel` (SCR's TK_TPL expander); N, Tab round every POI, "
         "S's deep scan on four kinds equal to rrgal's; the map (M), Down, "
@@ -4635,7 +4661,7 @@ SOAK = [
     Row("regulusnav", "soak", py("tests/regulusnav.py"), 135.0,
         "REGULUS-SPEC 17: NAV and FLT on the 5150, CGA and Hercules, stepped "
         "by the host (RRMB_STEP) beside rrnav.spine_step through a whole "
-        "KESTREL session - the overlay and the reach proof live (the nose "
+        "REGULUS session (18.26; legs 2-3 on seeds rrnav says arrive) - the overlay and the reach proof live (the nose "
         "on each POI: its square and its selection), Tab, J, a spool, jumps "
         "and arrivals at a planet (pinned) and a station (the local object), "
         "a seeded interception, the long spool's escape and the resumed "
@@ -4652,16 +4678,15 @@ SOAK = [
         "the door; THE PAGES' REDRAW RULE (15.8: on OPTIONS an arrow draws "
         "its two rows' glyph cells and no more, a value its changed cell, "
         "an idle page none; SETUP's Down and Up their two rows and whose "
-        "bars - SHL's own cell counter); a Skirmish's S (17.21, RR_ABI 19: M3 empty, SCR loaded "
-        "on demand, the gunship's class in the console form, S down); "
-        "SETUP's area row to the SYSTEM, Enter (mode SYSTEM, NAV "
-        "in M2 at HIGHDOCK, no enemy); the SONG under every exit (14.3: "
+        "bars - SHL's own cell counter); "
+        "SETUP's SYSTEM row at REGULUS, Enter (mode SYSTEM, NAV "
+        "in M2 at LASTPORT, no enemy; its dangers poked to 0 until the fight); the SONG under every exit (14.3: "
         "the start, the hail's LEAVE, REQUEST DOCKING, the dock's Esc, an "
         "interception and its kill) and the CONTACT (13.5.1, RR_ABI 19: "
         "RNG the station's, counting down; the enemy's in a fight); the "
         "overlay OFF out of subspace (17.6, RR_SIMVER 12); N (the overlay flag), Tab round to "
-        "MERIDIAN one POI a press, J (NM_SPOOL, mode JUMP) and the ARRIVAL "
-        "(SYSTEM, here MERIDIAN, the planet pinned) - every assertion on "
+        "QUARRY one POI a press, J (NM_SPOOL, mode JUMP) and the ARRIVAL "
+        "(SYSTEM, here QUARRY, the planet pinned) - every assertion on "
         "the debug block and the NAV block read at a frame's end; Esc x3 "
         "out with every slot empty and the desktop back (CGA's raster; "
         "VGA's planes and registers - MartyPC's VGA raster stays 400 lines "
@@ -4818,7 +4843,7 @@ SOAK = [
         "module's eviction refused (FLT, NAV); SYSTEM by "
         "keys with NAV and SCR resident, no part read; the forced miss's "
         "RETURN DOOR reading ONE part, and back in SYSTEM the flight on "
-        "the game's own clock CONTINUED (tick on, still at HIGHDOCK); a "
+        "the game's own clock CONTINUED (tick on, still at LASTPORT); a "
         "later door reading nothing, "
         "each PIN module RESIDENT (RRI_CRES), its image at the bracket's entry "
         "(a breakpoint on rr_main) at the later door byte for byte the first "
@@ -5124,8 +5149,8 @@ SOAK = [
         "one stop until an odd frame step - the portraits on, the mailbox), "
         "keys held, F9, Shift+F10 loading nothing (no DBG in a release "
         "package); the R3DP and VP DELTAS rebuilt at the door (7.5); SYSTEM "
-        "BY KEYS (the area row, N, Tab to "
-        "MERIDIAN, J, the jump and the arrival); a miss (STN, not resident: RR_ABI 70) and the "
+        "BY KEYS (the SYSTEM row at REGULUS, its dangers poked to 0, N, Tab to "
+        "QUARRY, J, the jump and the arrival); a miss (STN, not resident: RR_ABI 70) and the "
         "RETURN DOOR back into a real-mode bracket with one part read, the link "
         "(RRSL_STN) standing through it (RR_ABI 78) and, "
         "I back to SYSTEM, the flight continued with the cockpit standing "

@@ -154,34 +154,24 @@ nv_reinit:
     jmp short .blk
 .ng:
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_GEN
-    jz .pk
+    mov bx, rg_gen
     mov ax, [RRST_SCEN + RRSN_SYSSEED]  ; A GENERATED SYSTEM (18.3): SETUP's
     mov dx, 1                   ; context, tier 1 and no faction (18.2)
+    jnz .ck
+    mov bx, rg_genr             ; else THE REGULUS SYSTEM (18.26.5): its
+    mov ax, RG_REGSEED          ; body, its seed, tier 7, THE ORG
+    mov dx, 7 | (5 << 8)
+.ck:
     cmp word [SY], 'RS'         ; (already made - INIT's, the TICK after it
     jne .g                      ; finds: the same seed, GENVER and context
     cmp byte [SY + 9], RG_GENVER    ; make the same bytes, so it is not
     jne .g                      ; made twice on the way in)
     cmp [SY + 10], ax
     jne .g
-    cmp [SY + 13], dx           ; (tier 1, faction 0)
+    cmp [SY + 13], dx           ; (the tier, the faction)
     je .blk
 .g:
-    call rg_gen
-    jmp short .blk
-.pk:
-    push ds                     ; the pack's first record (KESTREL) -> RRST_SYS
-    push es
-    push es
-    push ds
-    pop es
-    pop ds
-    mov si, nv_pack + 16 + 16   ; (head, one directory entry)
-    mov di, SY
-    mov cx, RRSY_MAX / 2
-    cld
-    rep movsw
-    pop es
-    pop ds
+    call bx
 .blk:
     mov di, NV                  ; the block zeroed
     push es
@@ -343,6 +333,9 @@ nv_tanks:
 %include "rrfacts.inc"             ; the facts of a system seen (21.14)
 %include "rrsite.inc"              ; the sites (REGULUS-SPEC 22, RR_ABI 114)
 %include "rrencdir.inc"            ; REGULUS.ENC's directory (rrenc.py, 23.14.2)
+%define MS_ADV                          ; the missions' log (REGULUS-SPEC 24):
+%define MS_OWNDIST                      ; its advance and its endings (MSCALL)
+%include "rrmsnc.inc"
 %include "rrenc.inc"               ; the encounters (REGULUS-SPEC 23, E1-E3)
 
 ; =============================================================================
