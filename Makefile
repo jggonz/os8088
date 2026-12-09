@@ -23746,7 +23746,7 @@ RRDELTAS := $(RRDELTA:%=$(BUILD)/%.rrd)
 # RRKIT_MEMS' order (rrbudget.py's MACHINES: each machine one read). Each
 # writes the include the spine assembles with (rrev.inc, rrkits.inc). No
 # CGA pilot store is a member: CGA's run reads mode 0Dh's (rrfst2) and VIDC
-# derives its own at INIT (REGULUS-SPEC 21.8.2, RR_ABI 136).
+# derives its own at INIT (REGULUS-SPEC 21.8.2, RR_ABI 137).
 # RRZ is their streams' format (lzb: 40KB less on the disk than lz4, at
 # LZB's decoding cost - 7.6.3); a COMPRESS=lz4 or lzb kernel reads only its
 # own, so COMPRESS= wins. $(RRPARTMODS) is DBG alone (a debug package's).
