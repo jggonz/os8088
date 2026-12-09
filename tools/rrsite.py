@@ -543,16 +543,23 @@ def provoked(run, flags, edisp):
 
 def visited(run, here):
     """17.12.1.4: NAV's si_tick's WHERE YOU HAVE BEEN at a run's tick (after
-    the civil fact) - rrnav.visit_tick on the block's run_vnode and run_vis
-    for its node and HERE -> run."""
+    the civil fact) - rrnav.visit_tick on the run's node's word of run_vmap
+    (RR_ABI 130: a dw a node, kept a run) and HERE -> run."""
     G = _gal()
     run = bytearray(run)
-    vo, wo = G.run_at('run_vnode'), G.run_at('run_vis')
-    vn, vis = N.visit_tick(run[G.run_at('run_node')], here, run[vo],
-                           struct.unpack_from('<H', run, wo)[0])
-    run[vo] = vn
-    struct.pack_into('<H', run, wo, vis)
+    wo = vmap_at(run[G.run_at('run_node')])
+    struct.pack_into('<H', run, wo, N.visit_tick(struct.unpack_from('<H', run, wo)[0], here))
     return bytes(run)
+
+
+def vmap_at(node):
+    """17.12.1.4: the offset in the RUN block of node's BEEN-AT word."""
+    return _gal().run_at('run_vmap') + 2 * (node & 0xFF)
+
+
+def vmap_word(run, node):
+    """17.12.1.4: node's BEEN-AT word (bit i, POI i was HERE this run)."""
+    return struct.unpack_from('<H', run, vmap_at(node))[0]
 
 
 def take_spent(run, rec, node, here):

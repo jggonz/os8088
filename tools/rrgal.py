@@ -1381,9 +1381,8 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_tflags', 2, 'THE TALK FLAGS (RR_ABI 85, REGULUS-SPEC 20.5): a bit a flag, a talk\'s set/clear'),
     ('run_civf', 1, 'THE CIVIL FACT (RR_ABI 116, REGULUS-SPEC 22.15.4): bit f - 1 the player damaged a '
                     'civil ship of faction f - rrsite.provoked; only rises'),
-    ('run_vnode', 1, 'WHERE YOU HAVE BEEN (REGULUS-SPEC 17.12.1.4): the node run_vis is for'),
-    ('run_vis', 2, 'WHERE YOU HAVE BEEN: bit i, POI i was HERE this visit - rrnav.visit_tick, map_mark'),
-    ('run_hooks', 2, 'reserved: factions, missions (Phases 4b-5)'),
+    ('run_hooks', 5, 'reserved: factions, missions (Phases 4b-5; 17.12.1.4\'s visit marks 279-281 '
+                     'until RR_ABI 130, run_vmap)'),
     ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '
                         'db db its upgrades, dw its ROUNDS) - an instance in the hold, items 240..247'),
     ('run_place', 8, 'WHERE IN THE SYSTEM (RR_ABI 104, REGULUS-SPEC 18.22.1): db NAV\'s HERE (0FFh open '
@@ -1400,6 +1399,8 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                       'IN_SITES 4, IN_PEND 80h (NAV owes its generation)'),
     ('run_mkey', 64, 'THE MARKET KEYS (21.15.4): a dw a node - its stations\' POIs (three nibbles), '
                      'the YARD bits 12-14, VALID 8000h - rrship.market_key; NAV stamps them with the facts'),
+    ('run_vmap', 64, 'WHERE YOU HAVE BEEN (RR_ABI 130, REGULUS-SPEC 17.12.1.4): a dw a node, bit i POI i '
+                     'was HERE this run - rrnav.visit_tick, rrsite.visited, map_mark; kept a run'),
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),
     ('run_sdig', 64, 'THE SITES\' DIGEST (RR_ABI 115, REGULUS-SPEC 22.14): a dw a node, its generated sites\' '
@@ -1483,9 +1484,9 @@ def site_enter(blk, rec, node):
 
 
 # =====================================================================
-# THE SAVE: SYSTEM\APPDATA\REGULUS.SAV, nine slots (REGULUS-SPEC 19.7,
-# Wave H1). The FILE is tools/rrship.py's (slot_bytes, load_save, run_end,
-# write_window); REGULUS.RUN (18.22's one record) is read by no one since
+# THE SAVE: SYSTEM\APPDATA\REGULUSn.SAV, ONE FILE A SLOT (REGULUS-SPEC
+# 19.7.4). The FILES are tools/rrship.py's (slot_bytes, load_save - a folder
+# {n: bytes} - run_end); REGULUS.RUN (18.22's one record) is read by no one since
 # H1 - nothing is shipped, so no reader is kept. What stays here is the RUN
 # block's half: the award, CONTINUE, the ship record, RESULT's lines.
 # =====================================================================
@@ -1511,7 +1512,8 @@ def meta_award(blk):
 def save_slot(data, n, blk, meta):
     """RRRQ_SAVE (and END, NEW) on slot n: the file's bytes with slot n
     written from a v3 RUN block (its state from run_flags, its name the
-    node's) and the slot's META. `data` the file as it was (None: none yet)."""
+    node's) and the slot's META. `data` the folder {n: bytes} as it was
+    (None: none yet) -> the folder with slot n's file written."""
     import rrship as R
     flags, = struct.unpack_from('<H', blk, run_at('run_flags', 3))
     state = (R.SS_LIVE if flags & RUNF_ALIVE else R.SS_WON if flags & RUNF_REGULUS else R.SS_KILLED)
@@ -1519,7 +1521,8 @@ def save_slot(data, n, blk, meta):
 
 
 def load_slots(data):
-    """The spine's read at the door: nine (why, record), rrship.load_save."""
+    """The spine's reads (19.7.4): nine (why, record), rrship.load_save of a
+    folder {n: bytes}."""
     import rrship as R
     return R.load_save(data)
 
@@ -3795,38 +3798,40 @@ def selfcheck(nseeds=200, ngal=64):
     # part 276 (RR_ABI 88: the ARMOURY's rounds), the whole 1,876 under RUN_MAX
     # (RR_ABI 104: the stations' records 36, the place and the system's pods - the saved part 362)
     # (RR_ABI 110: the facts of the systems seen, 48 - the saved part 410; RR_ABI 113:
-    # the sites 80, the intel 32, the market keys 64 - the saved part 586)
-    assert run_layout(3)[1] == 2250 <= RUN_MAX     # (RR_ABI 115: the sites' digest, 64)
+    # the sites 80, the intel 32, the market keys 64 - the saved part 586;
+    # RR_ABI 130: the BEEN-AT words 64 - 650)
+    assert run_layout(3)[1] == 2314 <= RUN_MAX     # (RR_ABI 115: the sites' digest, 64)
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_stns', 'run_tflags', 'run_armoury',
                                    'run_place', 'run_pods', 'run_facts', 'run_sites', 'run_intel',
-                                   'run_mkey', 'run_nodes', 'run_lane',
+                                   'run_mkey', 'run_vmap', 'run_nodes', 'run_lane',
                                    'run_dstat', 'run_sdig')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284,
-                                                                 324, 332, 362, 410, 490, 522, 586, 1098,
-                                                                 2138, 2186]
+                                                                 324, 332, 362, 410, 490, 522, 586, 650, 1162,
+                                                                 2202, 2250]
     # (RR_ABI 114: the SITES built in the table at 410)
     g, blk, rec = new_run(GAL_SEEDS[0])
-    assert len(blk) == run_at(RUN_KEPT) == 1098 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
+    assert len(blk) == run_at(RUN_KEPT) == 1162 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1
     # 9. the save (19.7, the slot file rrship's): a run saved in a slot loads
     #    back; any one byte changed refuses that slot alone; death pays once;
     #    CONTINUE regenerates the same run
     import rrship as R
     meta = R.meta_new()
-    f = save_slot(None, 3, blk[:R.RUN_SAVED] + bytes(len(blk) - R.RUN_SAVED), meta)
-    f = bytearray(f)
+    f = bytearray(save_slot(None, 3, blk[:R.RUN_SAVED] + bytes(len(blk) - R.RUN_SAVED), meta)[3])
     sh0 = run_at('run_ship')
-    f[2 * R.SL_SIZE + R.SL_RUN + sh0:2 * R.SL_SIZE + R.SL_RUN + sh0 + R.SHIP_SIZE] = R.ship_pack(R.ship_fresh(0))
-    struct.pack_into('<H', f, 2 * R.SL_SIZE + R.SL_SUM, R.rol_sum(f[2 * R.SL_SIZE:], R.SL_SUM))
-    sl = load_slots(bytes(f))
+    f[R.SL_RUN + sh0:R.SL_RUN + sh0 + R.SHIP_SIZE] = R.ship_pack(R.ship_fresh(0))
+    struct.pack_into('<H', f, R.SL_SUM, R.rol_sum(f, R.SL_SUM))
+    sl = load_slots({3: bytes(f)})
     assert [w for w, _ in sl] == [R.SW_EMPTY] * 2 + [R.SW_OK] + [R.SW_EMPTY] * 6, sl
     r = sl[2][1]
     assert r['state'] == RS_LIVE and continue_block(r)[:22] == blk[:22]
     assert continue_run(r)[2] == rec
-    for k in range(2 * R.SL_SIZE, 3 * R.SL_SIZE, 37):
+    for k in range(0, R.SL_SIZE, 37):
+        if k == 5:                  # (the slot byte: the file's, 19.7.4)
+            continue
         bad = bytearray(f)
         bad[k] ^= 0x10
-        assert [w for w, _ in load_slots(bytes(bad))] == [R.SW_EMPTY] * 2 + [R.SW_BAD] + [R.SW_EMPTY] * 6, k
+        assert [w for w, _ in load_slots({3: bytes(bad)})] == [R.SW_EMPTY] * 2 + [R.SW_BAD] + [R.SW_EMPTY] * 6, k
     e = R.run_end(r, R.SS_KILLED)
     w2, r2 = R.load_slot(e, 3)
     assert w2 == R.SW_OK and r2['meta']['deaths'] == 1 and continue_block(r2) is None

@@ -7,7 +7,7 @@ rrsim.py and GEN to rrgal.py.
     python3 tools/rrship.py --selfcheck        every proof below, red arms too
     python3 tools/rrship.py table              the classes, derived
     python3 tools/rrship.py derive KITE 40     one class's block with 40 t of cargo
-    python3 tools/rrship.py slots FILE         a REGULUS.SAV's nine slot boxes
+    python3 tools/rrship.py slots DIR          a SYSTEM/APPDATA's nine slot boxes
     python3 tools/rrship.py emit DIR           DIR/rrship.inc (never committed)
 
 What is here, each in one place:
@@ -26,10 +26,10 @@ What is here, each in one place:
               mask, hold_put, eject, the load factor
   breach      the hull's thresholds, the section lost (breach_pick)
   repair      credits for hull points and sections
-  the slots   REGULUS.SAV: nine 512-byte slot records, each fenced alone;
-              META per slot (CROWNS, unlocks); new_run, run_end, the box
-  the write   write_window(): the cluster-aligned span OSAPI_FILE_WRITE_AT
-              takes for one slot (SPEC.md 18.4.7)
+  the slots   ONE FILE A SLOT (REGULUS-SPEC 19.7.4): REGULUSn.SAV, a 1,024-
+              byte slot record each, fenced alone, no file for an empty
+              slot; a FOLDER is {n: bytes}; META per slot (CROWNS,
+              unlocks); new_run, run_end, the box
 
 Integers only, no dict order the guest could not reproduce (every table is
 a list in id order), nothing timed.
@@ -1756,12 +1756,12 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 11                     # 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_VER = 13                     # 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
 SL_SIZE = 1024                  # (512 until RR_ABI 113)
-SLOTS = 9
-SAVE_SIZE = SLOTS * SL_SIZE     # REGULUS.SAV, exactly
+SLOTS = 9                       # REGULUS1.SAV .. REGULUS9.SAV (19.7.4)
+SLOT_FILE = 'REGULUS%d.SAV'
 SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 1022
-RUN_SAVED = 586                 # the RUN block's saved part (410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
+RUN_SAVED = 650                 # the RUN block's saved part (586 before RR_ABI 130, 410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
 # for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's (the
@@ -1770,6 +1770,7 @@ SS_STRANDED, SS_ADRIFT = 6, 7
 SS_NAMES = ('EMPTY', 'LIVE', 'KILLED', 'WON', 'FRESH', 'ABANDONED', 'STRANDED', 'ADRIFT')
 SS_LAST = SS_ADRIFT             # the fence's highest state (F2, RR_ABI 128)
 SW_OK, SW_EMPTY, SW_BAD = 0, 1, 2   # a slot's `why`
+SW_FILE = 3                     # (19.7.4) the guest's: a file listed, not read
 RUNF_DEBUG = 8                  # run_flags: begun in debug mode (a locked class passes)
 RUNF_ALIVE, RUNF_REGULUS = 1, 2
 RUNF_STRANDED = 16             # (F1) the run ended STRANDED: no jump fuel (18.20.1)
@@ -1834,7 +1835,9 @@ def slot_bytes(n, state, meta, run=None, name=b''):
 
 def load_slot(b, n):
     """THE FENCE, one record (REGULUS-SPEC 19.7.2): -> (why, record or None).
-    All zero is EMPTY; anything refused is BAD and that slot's alone."""
+    All zero is EMPTY; anything refused is BAD and that slot's alone. The
+    record's slot byte is NOT compared with n (19.7.4: the slot is its
+    FILE's - a file copied from another slot's name is this slot)."""
     b = bytes(b)
     if len(b) != SL_SIZE:
         return SW_BAD, None
@@ -1843,7 +1846,7 @@ def load_slot(b, n):
     if b[:4] != SL_MAGIC:
         return SW_BAD, None
     ver, slot, state, _fl, size = struct.unpack_from('<BBBBH', b, 4)
-    if ver != SL_VER or slot != n or size != SL_SIZE or not SS_LIVE <= state <= SS_LAST:
+    if ver != SL_VER or size != SL_SIZE or not SS_LIVE <= state <= SS_LAST:
         return SW_BAD, None
     if struct.unpack_from('<H', b, SL_SUM)[0] != rol_sum(b, SL_SUM):
         return SW_BAD, None
@@ -1907,44 +1910,52 @@ def run_ok(run, meta, state):
     return True
 
 
-def save_bytes(slots):
-    """REGULUS.SAV from nine records (None: EMPTY, all zero)."""
-    return b''.join(bytes(SL_SIZE) if r is None else bytes(r) for r in slots)
+def slot_file(n):
+    """Slot n's file in SYSTEM\\APPDATA (REGULUS-SPEC 19.7.4)."""
+    return SLOT_FILE % n
 
 
-def load_save(data):
-    """-> nine (why, record) - each slot fenced alone. No file: nine EMPTY.
-    A file of the wrong length: nine BAD (no record can be located)."""
-    if data is None:
-        return [(SW_EMPTY, None)] * SLOTS
-    if len(data) != SAVE_SIZE:
-        return [(SW_BAD, None)] * SLOTS
-    return [load_slot(data[k * SL_SIZE:(k + 1) * SL_SIZE], k + 1) for k in range(SLOTS)]
+def load_file(b, n):
+    """One slot's FILE as the spine takes it (19.7.4): None (no file) EMPTY;
+    not 1,024 bytes BAD (refused unread, from the listing's size); all zero
+    BAD (an empty slot has no file); else load_slot's fence."""
+    if b is None:
+        return SW_EMPTY, None
+    b = bytes(b)
+    if len(b) != SL_SIZE or not any(b):
+        return SW_BAD, None
+    return load_slot(b, n)
 
 
-def delete_slot(data, n):
-    """D, Y: slot n zeroed (its META goes with it)."""
-    b = bytearray(data if data is not None else bytes(SAVE_SIZE))
-    b[(n - 1) * SL_SIZE:n * SL_SIZE] = bytes(SL_SIZE)
-    return bytes(b)
+def load_save(folder):
+    """-> nine (why, record), each slot's FILE fenced alone. `folder` is
+    {n: bytes} (None: no SYSTEM\\APPDATA - nine EMPTY)."""
+    folder = folder or {}
+    return [load_file(folder.get(k), k) for k in range(1, SLOTS + 1)]
 
 
-def put_slot(data, n, rec):
-    b = bytearray(data if data is not None else bytes(SAVE_SIZE))
-    b[(n - 1) * SL_SIZE:n * SL_SIZE] = rec
-    return bytes(b)
+def delete_slot(folder, n):
+    """D, Y: slot n's file deleted (its META goes with it)."""
+    f = dict(folder or {})
+    f.pop(n, None)
+    return f
 
 
-def write_window(n, cluster):
-    """The span the spine writes for slot n through OSAPI_FILE_WRITE_AT
-    (SPEC.md 18.4.7): the offset a multiple of the volume's CLUSTER, the
-    count a multiple of 512 or reaching the file's end - the clusters that
-    hold the slot, from the in-memory image of the whole file. -> (offset,
-    count)."""
-    lo = (n - 1) * SL_SIZE
-    off = lo // cluster * cluster
-    end = min(-(-(lo + SL_SIZE) // cluster) * cluster, SAVE_SIZE)
-    return off, end - off
+def put_slot(folder, n, rec):
+    """Slot n's file written whole."""
+    f = dict(folder or {})
+    f[n] = bytes(rec)
+    return f
+
+
+def folder_of(dirpath):
+    """{n: bytes} out of a host directory (a SYSTEM/APPDATA copied off a disk)."""
+    out = {}
+    for n in range(1, SLOTS + 1):
+        p = os.path.join(dirpath, slot_file(n))
+        if os.path.exists(p):
+            out[n] = open(p, 'rb').read()
+    return out
 
 # ---------------------------------------------------------------------------
 # NEW RUN, the run's end, the box (REGULUS-SPEC 19.6, 19.7)
@@ -5606,7 +5617,7 @@ def emit(outdir):
          'RRSHP_PARTS equ %d' % PART_N, 'RRSHP_LOADSH equ %d' % LOAD_SH, 'RRSHP_FMIN equ %d' % F_MIN,
          'RRSHP_TURNMIN equ %d' % TURN_MIN, 'RRSHP_BRK0 equ %d' % BREACH_AT[0],
          'RRSHP_BRK1 equ %d' % BREACH_AT[1], 'RRSHP_RHULL equ %d' % REPAIR_HULL_CR,
-         'RRSHP_RCELL equ %d' % REPAIR_CELL_CR, 'RRSHP_SAVE equ %d' % SAVE_SIZE,
+         'RRSHP_RCELL equ %d' % REPAIR_CELL_CR, 'RRSHP_SAVE equ %d' % SL_SIZE,
          "rrshp_s_cur: db '%s', 0" % CURRENCY]
     for k, c in enumerate(CLASSES):
         L.append('rrshp_stat%d: db %s' % (k, ', '.join(str(x) for x in derive(k))))
@@ -5869,11 +5880,12 @@ def selfcheck():
     # every single-bit flip of three records, in three positions, refused
     # alone
     for n in (1, 5, 9):
-        base = (n - 1) * SL_SIZE
         for bit in range(0, SL_SIZE * 8, 3):
-            d = bytearray(data)
-            d[base + bit // 8] ^= 1 << (bit & 7)
-            ws = [w for w, _ in load_save(bytes(d))]
+            if bit // 8 == 5:       # (the slot byte: not fenced, 19.7.4)
+                continue
+            d = bytearray(data[n])
+            d[bit // 8] ^= 1 << (bit & 7)
+            ws = [w for w, _ in load_save(put_slot(data, n, bytes(d)))]
             if ws[n - 1] != SW_BAD or any(w != SW_OK for k, w in enumerate(ws) if k != n - 1):
                 check(False, 'a flip at slot %d bit %d: %r' % (n, bit, ws))
                 break
@@ -5892,8 +5904,14 @@ def selfcheck():
     def unlock(b):
         b[SL_META + META_UNLOCKED] |= 1 << KITE
     check(doctored(unlock) == SW_OK, 'an unlocked KITE refused')
+    check(doctored(lambda b: (unlock(b), b.__setitem__(5, 3))) == SW_OK,
+          'a record copied to another slot\'s file refused (19.7.4: the slot is the file\'s)')
+    check(load_file(None, 3)[0] == SW_EMPTY and load_file(bytes(SL_SIZE), 3)[0] == SW_BAD
+          and load_file(recs[3] + b'\0', 3)[0] == SW_BAD and load_file(recs[3][:512], 3)[0] == SW_BAD
+          and load_file(recs[3], 3)[0] == SW_OK, 'the files: none EMPTY, zeros or a length BAD')
+    check(load_save(delete_slot(data, 4))[3][0] == SW_EMPTY and slot_file(7) == 'REGULUS7.SAV',
+          'a slot deleted is no file')
     for what, fn in (
-            ('slot not its position', lambda b: (unlock(b), b.__setitem__(5, 3))),
             ('routing 3', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_ship') + 11, 3))),
             ('class 6', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_ship') + 1, 6))),
             ('an item outside the mask', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_hold') + 2 * 3, I_ORE),
@@ -5923,22 +5941,14 @@ def selfcheck():
           and max(len(t) for t in box_lines(1, *e) + box_lines(1, *load_slot(recs[1], 1))) <= BOX_W,
           'the box: %r' % box_lines(1, *e))
     check(box_lines(4, SW_EMPTY, None)[1] == 'EMPTY' and box_lines(4, SW_BAD, None)[1] == 'SLOT DAMAGED', 'box')
-    # 10. the write window: cluster-aligned, holds the slot, inside the file
-    for clus in (512, 1024, 2048, 4096):
-        for n in range(1, SLOTS + 1):
-            off, cnt = write_window(n, clus)
-            check(off % clus == 0 and off <= (n - 1) * SL_SIZE and off + cnt >= n * SL_SIZE
-                  and off + cnt <= SAVE_SIZE and (cnt % 512 == 0 or off + cnt == SAVE_SIZE),
-                  'write_window(%d, %d) = %d, %d' % (n, clus, off, cnt))
-    check(write_window(2, 1024) == (1024, 1024) and write_window(9, 1024) == (8192, 1024), 'the 360KB windows')
     # 11. the ship record v3 round trip and today's layout untouched
     d = ship_fresh(MASTIFF, [W_THRESHER, W_EMPTY, 1, 0, 3, 0])
     d['util'], d['upg'], d['jfuel'], d['sfuel'] = [U_MANTLE, U_EMPTY], [0x11, 0x71, 0, 0, 0x12, 0, 0x13, 0], 30, 40
     d['hdmg'], d['brk'], d['route'] = 0x41, 1, 2
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
-    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 586 and G.run_at('run_nodes', 2) == 138
+    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 650 and G.run_at('run_nodes', 2) == 138
           and G.run_at('run_armoury') == 284 and SL_RUN + RUN_SAVED <= SL_SUM,
-          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 586 (RR_ABI 113)')
+          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 650 (RR_ABI 130)')
     # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves
     # what 11.2 says; a reserve is the stock fit's; a fresh ship's record
     # names the stock (0) - SHL's first save writes the reserves
@@ -6122,7 +6132,7 @@ def selfcheck():
     for b in bad:
         print('FAIL:', b)
     print('rrship selfcheck', 'OK' if not bad else 'FAILED', '(%d classes, %d items, %d parts, %d-cell lattice, '
-          'save %d bytes)' % (CLASS_N, ITEM_N, PART_N, CELLS, SAVE_SIZE))
+          'a slot file %d bytes)' % (CLASS_N, ITEM_N, PART_N, CELLS, SL_SIZE))
     return not bad
 
 
@@ -6226,7 +6236,7 @@ def main():
                 v = v[int(part)] if part.isdigit() else getattr(v, part)
             print(v)
     elif a.cmd == 'slots':
-        data = open(a.args[0], 'rb').read() if os.path.exists(a.args[0]) else None
+        data = folder_of(a.args[0]) if os.path.isdir(a.args[0]) else None
         for n, (why, rec) in enumerate(load_save(data), 1):
             print(' | '.join(box_lines(n, why, rec)))
     elif a.cmd == 'emit':

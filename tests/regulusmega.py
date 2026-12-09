@@ -742,25 +742,29 @@ def main():
             # 10b's Esc saved the run: kern_mega's DEFERRED write (18.22,
             # RRSV_DEFER in a real-mode bracket), off C: and through
             # rrgal's fence - LIVE, at the node the lane arrived at
-            # - the SLOT FILE (19.7): the whole file written at the exit, slot
-            # 2 (selected by its key) LIVE at the lane's end, the other
-            # eight EMPTY, and the selection kept in REGULUS.CFG
+            # - the SLOT FILES (19.7.4): REGULUS2.SAV written whole at the
+            # exit, LIVE at the lane's end, no other slot's file, and the
+            # selection kept in REGULUS.CFG
             import rrgal as G
             import rrship as RS
-            sv = os.path.join(out, "regulus.sav")
-            r = subprocess.run(["mcopy", "-o", "-i", img, "::SYSTEM/APPDATA/REGULUS.SAV",
-                                sv], env=env, capture_output=True, text=True)
-            sl = RS.load_save(open(sv, "rb").read() if r.returncode == 0 else None)
+            folder = {}
+            for n in range(1, RS.SLOTS + 1):
+                sv = os.path.join(out, "regulus%d.sav" % n)
+                r = subprocess.run(["mcopy", "-o", "-i", img, "::SYSTEM/APPDATA/"
+                                    + RS.slot_file(n), sv], env=env, capture_output=True,
+                                   text=True)
+                if r.returncode == 0:
+                    folder[n] = open(sv, "rb").read()
+            sl = RS.load_save(folder)
             why, rec = sl[1]
-            others = [w for k, (w, _) in enumerate(sl) if k != 1]
             want(why == RS.SW_OK and rec["state"] == RS.SS_LIVE
                  and rec["run"][G.run_at("run_node")] == LANE["to"]
-                 and others == [RS.SW_EMPTY] * 8,
-                 "11. 10b's Esc wrote REGULUS.SAV after the bracket: slot 2 by rrship's "
-                 "fence %s, state %s, node %s, the others %s (want OK, LIVE, %d, all "
-                 "EMPTY; %s)" % (why, rec and rec["state"],
-                                 rec and rec["run"][G.run_at("run_node")], others,
-                                 LANE["to"], r.stderr.strip()))
+                 and sorted(folder) == [2],
+                 "11. 10b's Esc wrote REGULUS2.SAV after the bracket: by rrship's fence "
+                 "%s, state %s, node %s, the slot files %r (want OK, LIVE, %d, slot 2's "
+                 "alone)" % (why, rec and rec["state"],
+                             rec and rec["run"][G.run_at("run_node")], sorted(folder),
+                             LANE["to"]))
             cf = os.path.join(out, "regulus.cfg")
             r = subprocess.run(["mcopy", "-o", "-i", img, "::SYSTEM/APPDATA/REGULUS.CFG",
                                 cf], env=env, capture_output=True, text=True)

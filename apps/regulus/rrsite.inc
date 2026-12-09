@@ -786,16 +786,14 @@ si_tick:
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
 .np:
     call .show
-    mov al, [RN + RRRN_NODE]        ; (17.12.1.4) WHERE YOU HAVE BEEN: a new
-    cmp al, [RN + RRRN_VNODE]       ; system's visit clears the marks, and
-    je .vn                          ; HERE's bit is set (0FFh, open space:
-    mov [RN + RRRN_VNODE], al       ; none). Not the simulation: nothing in
-    and word [RN + RRRN_VIS], 0     ; the tick reads it (RR_SIMVER stays)
-.vn:
-    mov cl, [NV + NVB_HERE]         ; (0FFh: a shift of 255, or 31 on a 286
-    mov ax, 1                       ; and up - the bit shifted out on every
-    shl ax, cl                      ; CPU, nothing set)
-    or [RN + RRRN_VIS], ax
+    mov bl, [RN + RRRN_NODE]        ; (17.12.1.4, RR_ABI 130) WHERE YOU HAVE
+    xor bh, bh                      ; BEEN: HERE's bit in the run's node's
+    shl bx, 1                       ; word (0FFh, open space: none). Kept a
+    mov cl, [NV + NVB_HERE]         ; run, nothing cleared. Not the
+    mov ax, 1                       ; simulation: nothing in the tick reads
+    shl ax, cl                      ; it (RR_SIMVER stays). (0FFh: a shift of
+    or [RN + RRRN_VMAP + bx], ax    ; 255, or 31 on a 286 and up - the bit
+                                    ; shifted out on every CPU, nothing set)
     mov al, cl
     cmp al, [RN_LANE + RRLN_SHERE]
     jne .h

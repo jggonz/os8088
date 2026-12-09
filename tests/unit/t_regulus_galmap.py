@@ -444,8 +444,10 @@ def _rows(scr, seeds, cells, lw, seen, tag):
 def marks(scr, seeds, lst):
     """(17.12.1.4) WHERE YOU HAVE BEEN: every list row's first cell is
     rrnav.map_mark - '+' HERE, the centred dot for a bit of the RUN block's
-    RRRN_VIS, else blank - in a run, and no dot out of one; on both
-    layouts -> (what differs, rows, dots)"""
+    word of the run's node in RRRN_VMAP (RR_ABI 130: every node's word a
+    different one, so a row read from another node's word differs), else
+    blank - in a run, and no dot out of one; on both layouts -> (what
+    differs, rows, dots)"""
     geo = (T.MOD << 4) + scr.ctx + K["RRC_GEOM"] + K["RRG_SW"]
     keep = bytes(scr.mu.mem_read(geo, 4))
     lyat = (T.MOD << 4) + scr.lyat
@@ -478,11 +480,12 @@ def _marks(scr, seeds):
             np_ = len(sy["pois"])
             for _ in range(3):
                 here = rnd.choice(list(range(np_)) + [0xFF])
-                vis = rnd.getrandbits(16)
+                vmap = bytes(rnd.getrandbits(8) for _ in range(64))
+                vis = struct.unpack_from("<H", vmap, 2 * at)[0]
                 for run in (True, False):
                     scr.poke(NV + NVB["FLAGS"], [N.NVF_FUEL if run else 0])
                     scr.poke(NV + NVB["HERE"], [here])
-                    scr.poke(RUN + K["RRRN_VIS"], struct.pack("<H", vis))
+                    scr.poke(RUN + K["RRRN_VMAP"], vmap)
                     for i in range(np_):
                         scr.puts = []
                         scr.near("nv_mrow", ax=i)
@@ -884,13 +887,13 @@ def main():
     # (17.12.1.4) WHERE YOU HAVE BEEN: the list's first cell, and the dot
     mb, mn, md = marks(rs, seeds[:3], lst)
     check(not mb and md > 20, "the system map's list: every row's first cell is rrnav.map_mark - "
-          "'+' HERE, the centred dot where RRRN_VIS has the POI's bit, blank else, and no dot "
-          "out of a run (%d rows, %d dots)" % (mn, md), "REGULUS-SPEC 17.12.1.4: " + "; ".join(mb[:1]))
+"'+' HERE, the centred dot where the run's node's word of RRRN_VMAP has the POI's bit, "
+          "blank else, and no dot out of a run (%d rows, %d dots)" % (mn, md), "REGULUS-SPEC 17.12.1.4: " + "; ".join(mb[:1]))
     gb = dotglyph(rs, lst)
     check(not gb, "nv_gput's code NV_GDOT draws the centred dot: Hercules' 8 x 8 rrnav.GDOT8, "
           "the small font's glyph 66 rrnav.GDOT_ROWS", "REGULUS-SPEC 17.12.1.4: " + "; ".join(gb))
     a = lst.label("nv_mrow")
-    k = img.find(bytes([0xB0, N.VIS_DOT]), a, a + 80)        # mov al, NV_GDOT
+    k = img.find(bytes([0xB0, N.VIS_DOT]), a, a + 120)       # mov al, NV_GDOT
     if check(k > 0, "nv_mrow's `mov al, NV_GDOT` is where the red arm looks",
              "the red arm would patch nothing"):
         red = bytearray(img)
@@ -900,6 +903,16 @@ def main():
         mb, _, _ = marks(rm, seeds[:1], lst)
         check(mb, "RED ARM: a list that never puts the dot parts from rrnav.map_mark",
               "if not, the marks compare nothing")
+    k = img.find(bytes([0x26, 0x8A, 0x1E]) + struct.pack("<H", RUN + K["RRRN_NODE"]), a, a + 120)
+    if check(k > 0, "nv_mrow's `mov bl, [es:RUN + RRRN_NODE]` is where the red arm looks",
+             "the red arm would patch nothing"):
+        red = bytearray(img)
+        red[k:k + 5] = b"\x30\xDB\x90\x90\x90"              # xor bl, bl: node 0's word
+        rm = Map2(bytes(red), text, lst)
+        rm.call(K["RRV_INIT"])
+        mb, _, _ = marks(rm, seeds[:1], lst)
+        check(mb, "RED ARM: the list reading node 0's word, not the run's node's, parts from "
+              "rrnav.map_mark", "if not, the node's word is checked by nothing")
     a = lst.label("nv_gput")
     k = img.find(bytes([0xB0, 66]), a, a + 24)             # mov al, NV_GDOTG
     if check(k > 0, "nv_gput's `mov al, NV_GDOTG` is where the red arm looks",

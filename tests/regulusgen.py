@@ -969,14 +969,14 @@ def fly_run(m, p, tag, gseed, cyc, docked=False, cls=0):
               % (tag, blk[at:at + 8].hex(), dk[at:at + 8].hex()))
         blk[at:at + n] = wb[at:at + n]
     # (17.12.1.4) WHERE YOU HAVE BEEN: a tick at the start's place has set
-    # its bit for this node (rrsite.visited) - or no tick has run yet
+    # its bit in this node's word (rrsite.visited) - or no tick has run yet
     import rrsite
-    vo = G.run_at("run_vnode")
-    vw = rrsite.visited(bytes(wb), R.first_station(got))[vo:vo + 3]
-    check(blk[vo:vo + 3] in (wb[vo:vo + 3], vw),
-          "%s: NEW RUN's marks %s (want %s: the start's place been at, or %s: no tick yet)"
-          % (tag, blk[vo:vo + 3].hex(), vw.hex(), wb[vo:vo + 3].hex()))
-    blk[vo:vo + 3] = wb[vo:vo + 3]
+    vo = G.run_at("run_vmap")
+    vw = rrsite.visited(bytes(wb), R.first_station(got))[vo:vo + 64]
+    check(blk[vo:vo + 64] in (wb[vo:vo + 64], vw),
+          "%s: NEW RUN's marks %s (want %s: the start's place been at, or zero: no tick yet)"
+          % (tag, blk[vo:vo + 64].hex(), vw.hex()))
+    blk[vo:vo + 64] = wb[vo:vo + 64]
     k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
     check(k is None, "%s: the RUN block after NEW RUN %04X differs from rrgal.new_run "
           "at byte %s (guest %s, rrgal %s)" % (tag, gseed, k,
@@ -2130,12 +2130,14 @@ def _maps():
 
 
 def sav(p):
-    """-> (the FILE's why, the nine slots' RRSW_*, the 4,608-byte image) out of
-    the spine's save directory (REGULUS-SPEC 19.7)"""
+    """-> (the folder's why, the nine slots' RRSW_*, CUR - the slot whose
+    record is held, 0 none - and that ONE 1,024-byte record) out of the
+    spine's save directory (REGULUS-SPEC 19.7.4: one file a slot, read on
+    demand)"""
     d = p.spine_read(K["RR_RUN_OFF"], K["RRSAV_SIZE"])
     at = struct.unpack_from("<H", d, K["RRSAV_IMG"])[0]
     return (d[K["RRSAV_WHY"]], list(d[K["RRSAV_SW"]:K["RRSAV_SW"] + R.SLOTS]),
-            p.spine_read(at, R.SAVE_SIZE))
+            d[K["RRSAV_CUR"]], p.spine_read(at, R.SL_SIZE))
 
 
 def selected(p):
@@ -2143,10 +2145,22 @@ def selected(p):
 
 
 def rrec(p, n=None):
-    """-> (the slot's RRSW_*, its R.SL_SIZE bytes): the SELECTED slot's by default"""
+    """-> (the slot's RRSW_*, its R.SL_SIZE bytes - the held record when the
+    slot is CUR, else zero): the SELECTED slot's by default"""
     n = selected(p) if n is None else n
-    _fw, sw, img = sav(p)
-    return sw[n - 1], img[(n - 1) * R.SL_SIZE:n * R.SL_SIZE]
+    _fw, sw, cur, rec = sav(p)
+    return sw[n - 1], rec if cur == n else bytes(R.SL_SIZE)
+
+
+def disk_slots(back):
+    """{n: bytes} - the slot FILES in SYSTEM\\APPDATA of a flushed image (19.7.4)"""
+    from arcimport import fat_cat
+    out = {}
+    for n in range(1, R.SLOTS + 1):
+        b = fat_cat(back, "SYSTEM/APPDATA/" + R.slot_file(n))
+        if b is not None:
+            out[n] = b
+    return out
 
 
 def new_meta(cls=0):
@@ -2198,9 +2212,9 @@ def box_is(m, p, SH, tag, what):
     the spine holds it"""
     import rrtitle as TT
     n = selected(p)
-    fw, sw, img = sav(p)
-    rec = img[(n - 1) * R.SL_SIZE:n * R.SL_SIZE]
-    w, r = R.load_slot(rec, n) if sw[n - 1] != R.SW_BAD else (R.SW_BAD, None)
+    fw, sw = sav(p)[:2]
+    rec = rrec(p, n)[1]
+    w, r = R.load_slot(rec, n) if sw[n - 1] == R.SW_OK else (sw[n - 1], None)
     lines = TT.licence_lines(n, w, r, fw)[0]
     want = [[(c if isinstance(c, int) else ord(c), a) for c, a in ln] for ln in lines]
     raw = shl_read(m, p, SH["sh_box"], 128)
@@ -2555,10 +2569,11 @@ def save_one(tag, machine, fence=False):
         ui.still()
         w = ui.open("REGULUS.O88")
         p = door(ui, m, w)
-        # 1. NO SAVE: slot 1 EMPTY, its first choice NEW RUN
-        fw, sw, _ = sav(p)
-        check(fw == K["RRRW_NONE"] and sw == [R.SW_EMPTY] * R.SLOTS,
-              "%s: a fresh disk: the file's why %d, the slots %r (want NONE, nine EMPTY)"
+        # 1. NO SAVE: slot 1 EMPTY, its first choice NEW RUN (19.7.4: the
+        # folder listed, no slot file in it)
+        fw, sw = sav(p)[:2]
+        check(fw == K["RRRW_OK"] and sw == [R.SW_EMPTY] * R.SLOTS,
+              "%s: a fresh disk: the folder's why %d, the slots %r (want OK, nine EMPTY)"
               % (tag, fw, sw))
         box_is(m, p, SH, tag, "a fresh disk")
         RF.shot(m, tag, "s0-title-nosave")
@@ -2580,16 +2595,16 @@ def save_one(tag, machine, fence=False):
             pass
         p.wait_ticks(4)
         intro_past(m, p)
-        fw, sw, _ = sav(p)
-        check(fw == K["RRRW_NONE"] and sw == [R.SW_EMPTY] * R.SLOTS
+        fw, sw = sav(p)[:2]
+        check(fw == K["RRRW_OK"] and sw == [R.SW_EMPTY] * R.SLOTS
               and p.block()["mode"] == K["RRMO_STATION"],
-              "%s: NEW RUN docked at home: the file's why %d, the slots %r, mode %d (want "
+              "%s: NEW RUN docked at home: the folder's why %d, the slots %r, mode %d (want "
               "NOTHING written yet - RR_ABI 104: the launch's save is the first)"
               % (tag, fw, sw, p.block()["mode"]))
         spine = p.block()["spine"]
         r = timed(m, spine, SP["rr_rwrite"], svc_back,
                   lambda: m.key("Escape"), "LEAVE's write")
-        cost(tag, "LEAVE's save, NEW RUN's first (the session's first: the whole file)", r)
+        cost(tag, "LEAVE's save, NEW RUN's first (slot 1's file made: the whole file)", r)
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
         try:
             M.until(m, lambda mm: b"RUN SAVED" in note(mm, p), "LEAVE's save", guest=8.0)
@@ -2669,10 +2684,11 @@ def save_one(tag, machine, fence=False):
             m.pause()
             m.flush(1, back)
             m.run()
-            disk = fat_cat(back, "SYSTEM/APPDATA/REGULUS.SAV")
-            img = sav(p)[2]
-            check(disk == img and disk[:R.SL_SIZE] == rec, "%s: SYSTEM\\APPDATA\\REGULUS.SAV "
-                  "on B: (%s bytes) is not the spine's image" % (
+            disk = fat_cat(back, "SYSTEM/APPDATA/REGULUS1.SAV")
+            check(disk == rec and disk_slots(back) == {1: rec}
+                  and fat_cat(back, "SYSTEM/APPDATA/REGULUS.SAV") is None,
+                  "%s: SYSTEM\\APPDATA\\REGULUS1.SAV on B: (%s bytes) is not the spine's "
+                  "record, or another slot file is there (19.7.4)" % (
                       tag, None if disk is None else len(disk)))
             check(fat_cat(back, "SYSTEM/APPDATA/REGULUS.RUN") is None,
                   "%s: a REGULUS.RUN was written (19.7: nothing reads or writes it)" % tag)
@@ -2854,9 +2870,10 @@ def save_one(tag, machine, fence=False):
 
 
 def doctored(tag, machine, img, good):
-    """THE FENCE on the guest: REGULUS.SAV with one META byte of slot 1
-    changed (the sum not made good) on a SCRATCH copy of B: -> slot 1 SLOT
-    DAMAGED, zero in memory, NEW RUN its first choice"""
+    """THE FENCE on the guest: REGULUS1.SAV with one META byte changed (the
+    sum not made good) on a SCRATCH copy of B: -> slot 1 read at the launch
+    (the selection) and SLOT DAMAGED, zero in memory, NEW RUN its first
+    choice"""
     from os88fat import Fat12
     import shutil
     import tempfile
@@ -2872,7 +2889,7 @@ def doctored(tag, machine, img, good):
         v.img[at + R.SL_META] ^= 0x40
         v.save()
         _, SH = _maps()
-        check(R.load_save(bytes(v.img[at:at + R.SAVE_SIZE]))[0][0] == R.SW_BAD,
+        check(R.load_file(bytes(v.img[at:at + R.SL_SIZE]), 1)[0] == R.SW_BAD,
               "%s: the fence: rrship does not refuse the doctored slot" % tag)
         with os88ui.boot(RF.SYSIMG, apps=bad, machine=machine, quick=True,
                          verbose=False) as ui:
@@ -2898,16 +2915,56 @@ def doctored(tag, machine, img, good):
 # a delete after its confirmation, a doctored slot refused alone
 # =============================================================================
 
-def slot_key(m, p, SH, tag, n):
-    """`n` typed on the title: the slot SELECTED with no disk call (the nine
-    records are the spine's, in memory) and its box drawn"""
+def slot_key(m, p, SH, tag, n, rest=None):
+    """`n` typed on the title: the slot SELECTED with no disk call (19.7.4: a
+    key reads nothing - the box says SLOT n and SAVED for a file not read)
+    and its box drawn. `rest` (SP, the cost's label): the slot is a FILE and
+    is RESTED on - its file read once, SH_TREST after the key, timed (the
+    breakpoint armed BEFORE the key: the rest is 0.33 s of the guest's) -
+    and then its record is CUR and the box its details"""
+    if rest is not None:
+        SP, what = rest
+        check(sav(p)[1][n - 1] == K["RRSW_FILE"], "%s: slot %d is not a FILE not read "
+              "before the rest (%d)" % (tag, n, sav(p)[1][n - 1]))
+        seg = p.block()["spine"]
+        back = after_call("build/regulus.lst", r"call \[rr_svtab \+ bx\]")
+        m.disk(reset=True)
+        m.breakpoints([{"type": "execseg", "seg": seg, "off": SP["rr_sload"]}])
+        r = None
+        try:
+            NK.key(p, "Digit%d" % n, "SLOT %d" % n)
+            M.until(m, lambda mm: mm.stopped(), "the rest's read to start", guest=30.0)
+            dk = m.disk()
+            check(not dk.get("reads") and not dk.get("writes"),
+                  "%s: selecting slot %d touched the disk before its rest: %r (19.7.4)"
+                  % (tag, n, {k: v for k, v in dk.items() if not isinstance(v, (list, dict))}))
+            m.disk(reset=True)
+            c0 = int(m.status()["cycles"])
+            m.breakpoints([{"type": "execseg", "seg": seg, "off": back}])
+            m.run()
+            M.until(m, lambda mm: mm.stopped(), "the rest's read to end", guest=30.0)
+            r = (int(m.status()["cycles"]) - c0, m.disk())
+        except M.MartyError as e:
+            check(False, "%s: the rest's read: %s" % (tag, e))
+        finally:
+            m.breakpoints([])
+            if m.stopped():
+                m.run()
+        cost(tag, what, r)
+        p.wait_ticks(3)
+        check(selected(p) == n, "%s: %d on the title selected slot %d" % (tag, n, selected(p)))
+        check(rrec(p, n)[0] == R.SW_OK and sav(p)[2] == n,
+              "%s: slot %d rested on: why %d, CUR %d (want its record read, OK)"
+              % (tag, n, rrec(p, n)[0], sav(p)[2]))
+        box_is(m, p, SH, tag, "slot %d rested on (read)" % n)
+        return
     m.disk(reset=True)
     NK.key(p, "Digit%d" % n, "SLOT %d" % n)
     p.wait_ticks(3)
     dk = m.disk()
     check(selected(p) == n, "%s: %d on the title selected slot %d" % (tag, n, selected(p)))
     check(not dk.get("reads") and not dk.get("writes"),
-          "%s: selecting slot %d touched the disk: %r (19.7: no disk read per key)"
+          "%s: selecting slot %d touched the disk: %r (19.7.4: no disk read per key)"
           % (tag, n, {k: v for k, v in dk.items() if not isinstance(v, (list, dict))}))
     box_is(m, p, SH, tag, "slot %d selected" % n)
 
@@ -2992,11 +3049,12 @@ def slots_one(tag, machine, fence=False):
         ui.still()
         w = ui.open("REGULUS.O88")
         p = door(ui, m, w)
-        # 1. a fresh disk: nine EMPTY slots, slot 1 selected
-        fw, sw, img = sav(p)
-        check(fw == K["RRRW_NONE"] and sw == [R.SW_EMPTY] * R.SLOTS and not any(img)
-              and selected(p) == 1, "%s: a fresh disk: the file %d, the slots %r, slot %d "
-              "(want NONE, nine EMPTY, slot 1)" % (tag, fw, sw, selected(p)))
+        # 1. a fresh disk: nine EMPTY slots (no slot file), slot 1 selected,
+        # nothing held
+        fw, sw, cur, rec = sav(p)
+        check(fw == K["RRRW_OK"] and sw == [R.SW_EMPTY] * R.SLOTS and cur == 0
+              and selected(p) == 1, "%s: a fresh disk: the folder %d, the slots %r, CUR %d, "
+              "slot %d (want OK, nine EMPTY, none, slot 1)" % (tag, fw, sw, cur, selected(p)))
         box_is(m, p, SH, tag, "a fresh disk")
         RF.shot(m, tag, "h1-0-fresh")
         # 2. D on an empty slot: SLOT 3 IS EMPTY; 3: slot 3, no disk
@@ -3005,10 +3063,10 @@ def slots_one(tag, machine, fence=False):
         p.wait_ticks(3)
         hint_is(m, p, SH, tag, "SLOT 3 IS EMPTY", "D on an empty slot")
         RF.shot(m, tag, "h1-1-empty3")
-        # 3. NEW RUN in slot 3 (the session's first write: the whole file);
-        # the save F10 makes, in place; Esc's, to the title: slot 3 LIVE
-        if not new_run_here(m, p, SH, tag, timed_as=(SP, "NEW RUN's save in slot 3 (the "
-                                                    "session's first: the whole file)")):
+        # 3. NEW RUN in slot 3 (its file made: the whole record); the save
+        # F10 makes, in place; Esc's, to the title: slot 3 LIVE
+        if not new_run_here(m, p, SH, tag, timed_as=(SP, "NEW RUN's save in slot 3 (its "
+                                                    "file made: OSAPI_FILE_WRITE)")):
             return
         meta = new_meta()
         p.wait_ticks(150)
@@ -3023,14 +3081,15 @@ def slots_one(tag, machine, fence=False):
         to_title(p)
         p.wait_ticks(3)
         why, rec3 = rrec(p, 3)
-        fw, sw, img = sav(p)
-        check(why == R.SW_OK and R.load_slot(rec3, 3)[1]["state"] == R.SS_LIVE
-              and [k for k in range(9) if sw[k] != R.SW_EMPTY] == [2]
-              and not any(img[:2 * R.SL_SIZE] + img[3 * R.SL_SIZE:]),
-              "%s: Esc: slot 3 LIVE and the other eight EMPTY (the slots %r)" % (tag, sw))
+        fw, sw, cur, _ = sav(p)
+        check(why == R.SW_OK and cur == 3 and R.load_slot(rec3, 3)[1]["state"] == R.SS_LIVE
+              and [k for k in range(9) if sw[k] != R.SW_EMPTY] == [2],
+              "%s: Esc: slot 3 LIVE (CUR %d) and the other eight EMPTY (the slots %r)"
+              % (tag, cur, sw))
         box_is(m, p, SH, tag, "slot 3 LIVE")
         RF.shot(m, tag, "h1-2-live3")
-        # 4. slot 5: NEW RUN there too - slot 3's bytes untouched
+        # 4. slot 5: NEW RUN there too - slot 3 a FILE now (its record given
+        # up: one record held), its file untouched (checked on the disk, 5)
         slot_key(m, p, SH, tag, 5)
         RF.shot(m, tag, "h1-3-empty5")
         if not new_run_here(m, p, SH, tag, gseed=0x2A17):
@@ -3038,14 +3097,14 @@ def slots_one(tag, machine, fence=False):
         p.wait_ticks(60)
         to_title(p)
         p.wait_ticks(3)
-        check(rrec(p, 3) == (R.SW_OK, rec3) and rrec(p, 5)[0] == R.SW_OK
-              and R.load_slot(rrec(p, 5)[1], 5)[0] == R.SW_OK,
-              "%s: slot 5's run: slot 3 %s, slot 5 %s (want slot 3 untouched, slot 5 a run)"
-              % (tag, "untouched" if rrec(p, 3) == (R.SW_OK, rec3) else "CHANGED",
-                 rrec(p, 5)[0]))
-        # 5. quit and launch again: the file is the image, the LOAD timed,
-        # slot 5 still selected (REGULUS.CFG's RRO_SLOT), both slots LIVE
-        img = sav(p)[2]
+        fw, sw, cur, rec5 = sav(p)
+        check(sw[2] == K["RRSW_FILE"] and sw[4] == R.SW_OK and cur == 5
+              and R.load_slot(rec5, 5)[0] == R.SW_OK,
+              "%s: slot 5's run: slot 3 %d, slot 5 %d, CUR %d (want slot 3 a FILE, slot 5 "
+              "its run held)" % (tag, sw[2], sw[4], cur))
+        # 5. quit and launch again: the FILES are the records, the LOAD timed
+        # (one directory pass, then slot 5's file: the selection, REGULUS.CFG's
+        # RRO_SLOT), slot 5 held, slot 3 a FILE
         spine = p.block()["spine"]
         NK.key(p, "Escape", "out")
         p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
@@ -3057,30 +3116,50 @@ def slots_one(tag, machine, fence=False):
             m.pause()
             m.flush(1, back)
             m.run()
-            disk = fat_cat(back, "SYSTEM/APPDATA/REGULUS.SAV")
+            files = disk_slots(back)
             cfg = fat_cat(back, "SYSTEM/APPDATA/REGULUS.CFG")
-            check(disk == img, "%s: REGULUS.SAV on B: (%s bytes) is not the spine's image"
-                  % (tag, None if disk is None else len(disk)))
+            check(files == {3: rec3, 5: rec5}
+                  and fat_cat(back, "SYSTEM/APPDATA/REGULUS.SAV") is None,
+                  "%s: the slot files on B: %r are not slot 3's and slot 5's records "
+                  "(19.7.4)" % (tag, dict((n, len(b)) for n, b in files.items())))
             check(cfg is not None and cfg[4 + K["RRO_SLOT"]] == 4,
                   "%s: REGULUS.CFG's RRO_SLOT %r (want 4: slot 5)" % (tag, cfg and cfg[4:]))
-            if fence and disk is not None:
-                slots_doctored(tag, machine, back, disk)
+            if fence and files.get(5) is not None:
+                slots_doctored(tag, machine, back, files[5], rec3)
         ui.close(w)
         ui.still()
         r = timed(m, spine, SP["rr_rload"], load_back,
                   lambda: ui.open("REGULUS.O88", expect=None), "the load")
-        cost(tag, "the load of REGULUS.SAV (the window opened)", r)
+        cost(tag, "the load (the window opened: the listing, slot 5's file)", r)
         w = ui.wait_window(rrprobe.TITLE)
         p = door(ui, m, w)
-        fw, sw, img2 = sav(p)
-        check(fw == K["RRRW_OK"] and img2 == img and selected(p) == 5
-              and [k for k in range(9) if sw[k] == R.SW_OK] == [2, 4],
-              "%s: launched again: the file %d, slots OK %r, slot %d selected (want the "
-              "image, slots 3 and 5, slot 5)" % (tag, fw, [k + 1 for k in range(9)
-                                                         if sw[k] == R.SW_OK], selected(p)))
+        fw, sw, cur, rec = sav(p)
+        check(fw == K["RRRW_OK"] and selected(p) == 5 and cur == 5 and rec == rec5
+              and sw[2] == K["RRSW_FILE"] and sw[4] == R.SW_OK
+              and [k for k in range(9) if sw[k] != R.SW_EMPTY] == [2, 4],
+              "%s: launched again: the folder %d, slots %r, CUR %d, slot %d selected (want "
+              "slot 5's record held, slot 3 a FILE)" % (tag, fw, sw, cur, selected(p)))
         box_is(m, p, SH, tag, "launched again, slot 5")
-        # 6. slot 3: CONTINUE, the run of slot 3 (not 5's)
-        slot_key(m, p, SH, tag, 3)
+        RF.shot(m, tag, "h1-3b-launched5")
+        # 6. slot 3: rested on - its file read, timed - then CONTINUE; slot 5
+        # a FILE again
+        slot_key(m, p, SH, tag, 3, rest=(SP, "the rest's read of slot 3 (one slot file)"))
+        RF.shot(m, tag, "h1-3c-rested3")
+        check(sav(p)[1][4] == K["RRSW_FILE"], "%s: slot 5 not a FILE once slot 3 is read"
+              % tag)
+        # ...and ENTER BEFORE THE REST on slot 5: read, the box shown, nothing
+        # done; the next Enter acts (back to 3 the same way: CONTINUE)
+        NK.key(p, "Digit5", "SLOT 5")
+        NK.key(p, "Enter", "Enter on slot 5 not read: its read")
+        p.wait_ticks(3)
+        check(p.block()["mode"] == K["RRMO_TITLE"] and sav(p)[2] == 5,
+              "%s: Enter on a slot not read: mode %d, CUR %d (want TITLE, slot 5 read)"
+              % (tag, p.block()["mode"], sav(p)[2]))
+        box_is(m, p, SH, tag, "Enter on slot 5 not read (read, nothing done)")
+        NK.key(p, "Digit3", "SLOT 3")
+        NK.key(p, "Enter", "Enter on slot 3 not read: its read")
+        p.wait_ticks(3)
+        check(rrec(p, 3) == (R.SW_OK, rec3), "%s: slot 3 read again is not its record" % tag)
         NK.key(p, "Enter", "CONTINUE (a live slot's first choice)")
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["slots"]["M2"][1] == K["RRM_NAV"],
                "CONTINUE's flight", 40.0)
@@ -3117,9 +3196,9 @@ def slots_one(tag, machine, fence=False):
         box_is(m, p, SH, tag, "after ABANDON (LAST RUN: ABANDONED, CROWNS)")
         title_new(m, p, SH, tag, "after ABANDON")
         RF.shot(m, tag, "h1-7-abandoned")
-        check(rrec(p, 5)[0] == R.SW_OK and R.load_slot(rrec(p, 5)[1], 5)[1]["state"]
-              == R.SS_LIVE, "%s: ABANDON in slot 3 moved slot 5" % tag)
-        # 8. D: the question, a key that is not Y keeps; D, Y deletes
+        check(sav(p)[1][4] == K["RRSW_FILE"], "%s: ABANDON in slot 3 moved slot 5" % tag)
+        # 8. D: the question, a key that is not Y keeps; D, Y deletes the
+        # FILE (OSAPI_FILE_DELETE)
         NK.key(p, "KeyD", "D: delete?")
         p.wait_ticks(3)
         hint_is(m, p, SH, tag, "DELETE SLOT 3?  Y DELETES  N KEEPS", "D's question")
@@ -3129,48 +3208,59 @@ def slots_one(tag, machine, fence=False):
         check(rrec(p, 3) == (R.SW_OK, rec), "%s: a key not Y deleted slot 3" % tag)
         NK.key(p, "KeyD", "D again")
         p.wait_ticks(3)
-        r = timed(m, p.block()["spine"], SP["rr_rwrite"], svc_back,
-                  lambda: m.key("KeyY"), "the delete's write")
-        cost(tag, "D, Y: slot 3 deleted (its cluster in place)", r)
+        r = timed(m, p.block()["spine"], SP["rr_sdel"], svc_back,
+                  lambda: m.key("KeyY"), "the delete")
+        cost(tag, "D, Y: slot 3's file deleted", r)
         p.wait_ticks(4)
-        why, rec = rrec(p, 3)
-        check(why == R.SW_EMPTY and not any(rec), "%s: D, Y: slot 3 why %d (want EMPTY, "
-              "zero)" % (tag, why))
+        fw, sw, cur, rec = sav(p)
+        check(sw[2] == R.SW_EMPTY and cur == 0 and not any(rec),
+              "%s: D, Y: slot 3 why %d, CUR %d (want EMPTY, nothing held, zero)"
+              % (tag, sw[2], cur))
         hint_is(m, p, SH, tag, "SLOT 3 DELETED", "the delete's answer")
         box_is(m, p, SH, tag, "slot 3 deleted (EMPTY)")
         RF.shot(m, tag, "h1-9-deleted")
-        check(rrec(p, 5)[0] == R.SW_OK, "%s: the delete of slot 3 moved slot 5" % tag)
+        check(sw[4] == K["RRSW_FILE"], "%s: the delete of slot 3 moved slot 5" % tag)
         NK.key(p, "Escape", "out")
         p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
+        ui.still()
+        with tempfile.TemporaryDirectory() as td:
+            back = os.path.join(td, "b.img")
+            m.pause()
+            m.flush(1, back)
+            m.run()
+            files = disk_slots(back)
+            check(sorted(files) == [5] and files[5] == rec5,
+                  "%s: after D, Y the slot files on B: are %r (want slot 5's alone: "
+                  "REGULUS3.SAV deleted)" % (tag, sorted(files)))
     if len(FAILS) == nf:
         print("regulusgen: %s: the save slots - nine EMPTY, NEW RUN in slots 3 and 5 "
-              "independent, the file and the selection kept across a launch, CONTINUE, "
-              "ABANDON paid, D and Y" % tag, flush=True)
+              "independent, their FILES and the selection kept across a launch, a slot "
+              "read on the rest and on Enter, CONTINUE, ABANDON paid, D and Y deleting "
+              "the file" % tag, flush=True)
 
 
-def slots_doctored(tag, machine, img, good):
-    """THE FENCE, a slot alone: REGULUS.SAV (slots 3 and 5 LIVE) with one
-    byte of slot 5's RUN part changed, the sum not made good, on a SCRATCH
-    copy of B: -> slot 5 SLOT DAMAGED (selected: the box says so), slot 3
-    loads and CONTINUEs"""
-    from os88fat import Fat12
+def slots_doctored(tag, machine, img, good, rec3):
+    """THE FENCE, a file alone: REGULUS5.SAV (slot 5, the selection) with one
+    byte of its RUN part changed, the sum not made good, on a SCRATCH copy of
+    B: -> slot 5 read at the launch and SLOT DAMAGED, slot 3 a FILE that a
+    rest reads and CONTINUEs; then REGULUS5.SAV deleted on the host (as the
+    desktop's file manager would) -> slot 5 EMPTY, the selection the
+    listing's first slot file, 3, read at the launch"""
     import shutil
+    import subprocess
     import tempfile
+    SP, SH = _maps()
     with tempfile.TemporaryDirectory() as td:
         bad = os.path.join(td, "bad.img")
         shutil.copy(img, bad)
-        v = Fat12(bad)
-        data = bytes(v.img)
-        at = data.find(good)
-        if not check(at > 0 and data.count(good) == 1, "%s: the fence: the file's bytes are "
-                     "not once on the scratch image" % tag):
-            return
-        v.img[at + 4 * R.SL_SIZE + R.SL_RUN + G.run_at("run_kills")] ^= 0x01
-        v.save()
-        _, SH = _maps()
-        ref = [w for w, _ in R.load_save(bytes(v.img[at:at + R.SAVE_SIZE]))]
-        check(ref[4] == R.SW_BAD and ref[2] == R.SW_OK,
-              "%s: the fence: rrship reads the doctored file %r" % (tag, ref))
+        b5 = bytearray(good)
+        b5[R.SL_RUN + G.run_at("run_kills")] ^= 0x01
+        f5 = os.path.join(td, "REGULUS5.SAV")
+        open(f5, "wb").write(bytes(b5))
+        subprocess.run(["mcopy", "-o", "-i", bad, f5, "::SYSTEM/APPDATA/REGULUS5.SAV"],
+                       check=True, capture_output=True)
+        check(R.load_file(bytes(b5), 5)[0] == R.SW_BAD,
+              "%s: the fence: rrship reads the doctored file" % tag)
         with os88ui.boot(RF.SYSIMG, apps=bad, machine=machine, quick=True,
                          verbose=False) as ui:
             m = ui.m
@@ -3178,17 +3268,39 @@ def slots_doctored(tag, machine, img, good):
             ui.still()
             w = ui.open("REGULUS.O88")
             p = door(ui, m, w)
-            fw, sw, im = sav(p)
-            check(fw == K["RRRW_OK"] and sw == ref and not any(im[4 * R.SL_SIZE:5 * R.SL_SIZE])
-                  and im[2 * R.SL_SIZE:3 * R.SL_SIZE] == good[2 * R.SL_SIZE:3 * R.SL_SIZE],
-                  "%s: the fence: slots %r (rrship %r; slot 5 zeroed, slot 3 kept)"
-                  % (tag, sw, ref))
+            fw, sw, cur, im = sav(p)
+            check(fw == K["RRRW_OK"] and selected(p) == 5 and sw[4] == R.SW_BAD
+                  and sw[2] == K["RRSW_FILE"] and cur == 0 and not any(im),
+                  "%s: the fence: slots %r, CUR %d (want slot 5 BAD and zeroed, slot 3 a "
+                  "FILE)" % (tag, sw, cur))
             box_is(m, p, SH, tag, "a doctored slot 5 (SLOT DAMAGED)")
             title_new(m, p, SH, tag, "a doctored slot")
             RF.shot(m, tag, "h1-10-damaged5")
-            slot_key(m, p, SH, tag, 3)
+            slot_key(m, p, SH, tag, 3, rest=(SP, "the rest's read of slot 3 beside a "
+                                                 "damaged slot 5"))
             check(shl_read(m, p, SH["sh_tlive"], 1)[0] == 1,
                   "%s: slot 3 beside a doctored slot 5 does not offer CONTINUE" % tag)
+            NK.key(p, "Escape", "out")
+            p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
+        gone = os.path.join(td, "gone.img")
+        shutil.copy(img, gone)
+        subprocess.run(["mdel", "-i", gone, "::SYSTEM/APPDATA/REGULUS5.SAV"],
+                       check=True, capture_output=True)
+        with os88ui.boot(RF.SYSIMG, apps=gone, machine=machine, quick=True,
+                         verbose=False) as ui:
+            m = ui.m
+            ui.open_drive("B")
+            ui.still()
+            w = ui.open("REGULUS.O88")
+            p = door(ui, m, w)
+            fw, sw, cur, im = sav(p)
+            check(fw == K["RRRW_OK"] and selected(p) == 3 and cur == 3 and im == rec3
+                  and [k for k in range(9) if sw[k] != R.SW_EMPTY] == [2],
+                  "%s: REGULUS5.SAV deleted off the desktop: slots %r, slot %d selected, CUR "
+                  "%d (want slot 5 EMPTY, slot 3 - the listing's first - read)"
+                  % (tag, sw, selected(p), cur))
+            box_is(m, p, SH, tag, "slot 5's file deleted by hand: slot 3 selected")
+            RF.shot(m, tag, "h1-11-file5-gone")
             NK.key(p, "Escape", "out")
             p.wait(lambda d: not d["bracket"], "out of the bracket", 30.0)
 

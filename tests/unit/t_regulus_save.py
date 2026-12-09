@@ -9,23 +9,25 @@ here with a `[map]` (the image must equal the tree's, byte for byte) so its
 routines can be entered NEAR:
 
   * THE SPINE (regulus.bin): the slot FENCE `rr_sfence` (`rr_scheck`,
-    `rr_ssum`) on each of the nine positions against `rrship.load_slot` -
-    good records of every state (LIVE of every class, locked ones in debug
-    mode, FRESH, KILLED, WON, ABANDONED; holds, parts, breached cells and
-    credits), EVERY single-bit flip of three of them (the fence must refuse
-    each one load_slot refuses and pass each one it passes; a refused
-    record zeroed, its RRSW_BAD in the directory), and the meaning fence's
-    refusals with the sum made good (a locked class, a cell outside the
-    mask, a count past the stack, routing 3, a part in the wrong slot,
-    credits, the background, the slot's position, version 2 - an OLD
-    record - and the GALVER/GENVER of another generator); `rr_rload`'s
-    answers for no file, a short one, a long one and a read error;
-    `rr_sv_run` SEL, SAVE, END, NEW, ABANDON, CONT and DEL on a selected
-    slot, run as a REAL-MODE BRACKET on kern_mega runs them (rr_dpm and
-    RRDF_BRACKET: the write deferred, so no file call) - the image against
-    `rrship.slot_bytes`/`run_end`/`delete_slot`, the neighbours untouched,
-    CONT's block against `continue_block`; and `rrship.write_window` - the
-    span od_write_at writes - against the include's own arithmetic, run;
+    `rr_ssum`) on slot files (19.7.4: one file a slot, ONE record held)
+    against `rrship.load_file` - good records of every state (LIVE of every
+    class, locked ones in debug mode, FRESH, KILLED, WON, ABANDONED; holds,
+    parts, breached cells and credits), EVERY single-bit flip of three of
+    them (the fence must refuse each one load_file refuses and pass each one
+    it passes; a refused record zeroed, its RRSW_BAD in the directory, a
+    kept one CUR), an all-zero file BAD, a copied file (another slot's byte)
+    kept, and the meaning fence's refusals with the sum made good (a locked
+    class, a cell outside the mask, a count past the stack, routing 3, a part
+    in the wrong slot, credits, the background, version 3 - an OLD record -
+    and the GALVER/GENVER of another generator); `rr_rload`'s ONE directory
+    pass and the selected slot's read alone (no folder, names that are not a
+    slot's, a short file, an unreadable one; REGULUS.CFG's slot or the
+    listing's first); `rr_sv_run` SEL, SAVE, END, NEW, ABANDON, LOAD, CONT
+    and DEL run as a REAL-MODE BRACKET on kern_mega runs them (rr_dpm and
+    RRDF_BRACKET: the write and the deletes kept, a LOAD and a SEL away
+    from a kept write taking the return door) and kern_big's way (in place:
+    a slot file's first write whole, later ones WRITE_AT, DEL a delete),
+    `rr_rflush` at the door; `rr_rwrite` -> od_write_at's per-file stamps;
     and `rr_sv_runram`, THE RUN'S RAM (13.2.2): refused outside a run,
     while a recording plays, before the run's cockpit is composed and with
     another adapter's; lent fresh then kept, and `rr_ckpose` then asking the
@@ -49,8 +51,10 @@ routines can be entered NEAR:
   * RED ARMS: `rr_rsum` with ROL made ROR must refuse a good record,
     `sh_award` with RRMT_SYS 11 must differ from meta_award, `sh_ship`
     writing SET 2 must differ from ship_record, and `fl_shipin` made a `ret`
-    must differ from ship_apply, and `rr_sv_runram` without its cockpit
-    check must lend too early - the row can fail.
+    must differ from ship_apply, `rr_sv_runram` without its cockpit
+    check must lend too early, rr_rload listing a 512-byte file as a slot's,
+    rr_rwrite with one stamp for nine files, and the record's slot byte
+    another's must each fail - the row can fail.
 
     python3 tests/unit/t_regulus_save.py [--seeds N]
 """
@@ -207,13 +211,22 @@ def img_of(sp):
     return struct.unpack("<H", sp.rd(MOD, SDIR + K["RRSAV_IMG"], 2))[0]
 
 
+def cur_of(sp):
+    return sp.rd(MOD, SDIR + K["RRSAV_CUR"], 1)[0]
+
+
 def spine_fence(sp, S, n, rec):
-    """the record at slot n of the image, rr_sfence on it -> (the guest's
-    RRSW_*, the record as the fence left it)"""
+    """`rec` as slot n's file read into the ONE record, rr_sfence on it ->
+    (the guest's RRSW_*, the record as the fence left it); a kept record is
+    CUR (19.7.4)"""
     img = img_of(sp)
-    sp.wr(MOD, img + (n - 1) * R.SL_SIZE, rec)
+    sp.wr(MOD, SDIR + K["RRSAV_CUR"], b"\x00")
+    sp.wr(MOD, img, rec)
     sp.call(S["rr_sfence"], cx=n)
-    return sp.rd(MOD, SDIR + K["RRSAV_SW"] + n - 1, 1)[0], sp.rd(MOD, img + (n - 1) * R.SL_SIZE, R.SL_SIZE)
+    got = sp.rd(MOD, SDIR + K["RRSAV_SW"] + n - 1, 1)[0]
+    if (got == K["RRSW_OK"]) != (cur_of(sp) == n):
+        got = 0xEE                      # (CUR not this slot's: a defect)
+    return got, sp.rd(MOD, img, R.SL_SIZE)
 
 
 def spine(img, S):
@@ -226,16 +239,16 @@ def spine(img, S):
         if want != R.SW_OK or got != K["RRSW_OK"] or after != rec:
             bad.append("a good record (slot %d, state %d) refused (rrship %d, guest %d)"
                        % (n, rec[6], want, got))
-    if not bad:                         # (an all-zero record: EMPTY)
-        got, _ = spine_fence(sp, S, 3, bytes(R.SL_SIZE))
-        if got != K["RRSW_EMPTY"]:
-            bad.append("an all-zero record is not EMPTY (%d)" % got)
+    if not bad:                         # (an all-zero FILE: BAD - an empty
+        got, _ = spine_fence(sp, S, 3, bytes(R.SL_SIZE))    # slot has none, 19.7.4)
+        if got != K["RRSW_BAD"] or R.load_file(bytes(R.SL_SIZE), 3)[0] != R.SW_BAD:
+            bad.append("an all-zero file is not BAD (%d)" % got)
     flips = 0
     for n, rec in (good[0], good[-1], good[-3]):
         for bit in range(R.SL_SIZE * 8):
             m = bytearray(rec)
             m[bit // 8] ^= 1 << (bit & 7)
-            want = R.load_slot(bytes(m), n)[0]
+            want = R.load_file(bytes(m), n)[0]
             got, after = spine_fence(sp, S, n, bytes(m))
             flips += 1
             if got != want or (got == K["RRSW_BAD"] and any(after)):
@@ -251,7 +264,6 @@ def spine(img, S):
     fields = (
         ("a locked class, no debug", lambda b: None),
         ("version 3 (an old record)", lambda b: (unlock(b), b.__setitem__(4, 3))),
-        ("the slot not its position", lambda b: (unlock(b), b.__setitem__(5, 3))),
         ("state 6", lambda b: (unlock(b), b.__setitem__(6, 6))),
         ("size", lambda b: (unlock(b), struct.pack_into("<H", b, 8, 511))),
         ("routing 3", lambda b: (unlock(b), b.__setitem__(sh + 11, 3))),
@@ -302,6 +314,11 @@ def spine(img, S):
     struct.pack_into("<H", m, R.SL_SUM, R.rol_sum(m, R.SL_SUM))
     if spine_fence(sp, S, n, bytes(m))[0] != K["RRSW_OK"]:
         bad.append("an unlocked KITE refused")
+    c = bytearray(m)                    # (19.7.4: the slot byte is the FILE's,
+    c[5] = 3                            # so a file copied to another slot's
+    struct.pack_into("<H", c, R.SL_SUM, R.rol_sum(c, R.SL_SUM))  # name loads)
+    if spine_fence(sp, S, n, bytes(c))[0] != K["RRSW_OK"] or R.load_file(bytes(c), n)[0] != R.SW_OK:
+        bad.append("a record with another slot's byte (a copied file) refused")
     m[sh + 12:sh + 14] = bytes([R.W_FLINT, R.W_EMPTY])  # (RR_ABI 53: an
     m[sh + 24:sh + 26] = bytes([R.U_MANTLE, R.U_EMPTY])  # explicit fit passes too)
     struct.pack_into("<H", m, R.SL_SUM, R.rol_sum(m, R.SL_SUM))
@@ -310,72 +327,123 @@ def spine(img, S):
     return bad, flips, len(good) + len(fields)
 
 
+def vmark(k):
+    """(17.12.1.4) a run_vmap to save: every node's word a different one"""
+    return bytes((k * 37 + i * 11 + 1) & 0xFF for i in range(64))
+
+
 def spine_svc(img, S):
-    """rr_sv_run on selected slots, deferred as in a real-mode bracket: the
-    image after each request against rrship"""
+    """rr_sv_run on selected slots, deferred as in a real-mode bracket on
+    kern_mega (19.7.4): ONE record (rr_srec, CUR's) after each request
+    against rrship's file for that slot, the directory, the kept write
+    (rr_rdue), the kept deletes (rr_ddue), LOAD and a SEL away from a kept
+    write taking the return door"""
     sp = Near(img)
     sp.wr(MOD, S["rr_segd"] + 2 * (K["RR_NSLOT"] + K["RRSEG_STATE"]), struct.pack("<H", STATE))
     sp.wr(MOD, S["rr_dpm"], b"\x01")
     sp.wr(MOD, S["rr_dbg"] + K["RRDB_FLAGS"], bytes([K["RRDF_BRACKET"]]))
     img_at = img_of(sp)
     bad = []
-    data = bytes(R.SAVE_SIZE)
-    sp.wr(MOD, img_at, data)
+    files = {}
     sp.wr(MOD, SDIR + K["RRSAV_SW"], bytes([K["RRSW_EMPTY"]] * 9))
     bp = 0xE000
+    FILE = K["RRSW_FILE"]
 
-    def req(op, slot=0, meta=None):
+    def req(op, slot=0, meta=None, keep=False):
         if meta is not None:
             sp.wr(CALLER, 0x100, R.meta_pack(meta))
         sp.wr(STK, bp - 6, struct.pack("<H", 0x100))        # the caller's DI
         sp.wr(STK, bp - 4, struct.pack("<H", CALLER))       # ...and ES
         sp.wr(STK, bp - 10, struct.pack("<H", slot))        # ...and DX
-        sp.wr(MOD, S["rr_rdue"], b"\x00")
+        if not keep:
+            sp.wr(MOD, S["rr_rdue"], b"\x00")
+        sp.wr(MOD, S["rr_redo"], b"\x00")
+        sp.wr(MOD, S["rr_quit"], b"\x00")
         return sp.call(S["rr_sv_run"], ax=K[op], bp=bp)
 
-    def image():
-        return sp.rd(MOD, img_at, R.SAVE_SIZE)
+    def rec():
+        return sp.rd(MOD, img_at, R.SL_SIZE)
 
     def sw():
         return list(sp.rd(MOD, SDIR + K["RRSAV_SW"], 9))
 
+    def door():
+        return sp.rd(MOD, S["rr_redo"], 1)[0], sp.rd(MOD, S["rr_quit"], 1)[0]
+
+    def ddue():
+        return struct.unpack("<H", sp.rd(MOD, S["rr_ddue"], 2))[0]
+
+    def read_at_door(n):
+        """the return door's read (rr_sdload -> rr_sload: rr_scur, the file
+        into the record, rr_sfence) - its od_read is spine_load's to test"""
+        sp.wr(MOD, S["rr_sldue"], b"\x00")
+        sp.call(S["rr_scur"])
+        sp.wr(MOD, img_at, files.get(n, bytes(R.SL_SIZE)))
+        sp.call(S["rr_sfence"], cx=n)
+
     for k, (n, cls) in enumerate(((3, 0), (5, 0), (9, 0), (1, 0))):
         ax, cf = req("RRRQ_SEL", n)
-        if cf or sp.rd(MOD, K["RR_OPT_OFF"] + K["RRO_SLOT"], 1)[0] != n - 1:
-            bad.append("SEL %d: not selected" % n)
+        if cf or sp.rd(MOD, K["RR_OPT_OFF"] + K["RRO_SLOT"], 1)[0] != n - 1 or door() != (0, 0):
+            bad.append("SEL %d: not selected (or a door with nothing kept)" % n)
             continue
         meta = R.meta_new()
         meta.update(mflags=R.MF_TUTOR, last_class=cls, last_bg=0)
         _, blk, _ = R.new_run(cls, 0, 0x2A17 + k)
         sp.wr(STATE, RUN, blk)
         ax, cf = req("RRRQ_NEW", meta=meta)
-        want = R.put_slot(data, n, R.slot_bytes(n, R.SS_LIVE, meta, blk, R.node_name(blk)))
-        if cf or ax != 0xFFFF or image() != want or sp.rd(MOD, S["rr_rdue"], 1) != b"\x01":
-            j = next((i for i in range(R.SAVE_SIZE) if image()[i] != want[i]), -1)
-            bad.append("NEW in slot %d: CF %d AX %04X, the image differs at %d" % (n, cf, ax, j))
+        want = R.slot_bytes(n, R.SS_LIVE, meta, blk, R.node_name(blk))
+        if cf or ax != 0xFFFF or rec() != want or sp.rd(MOD, S["rr_rdue"], 1) != b"\x01" \
+                or cur_of(sp) != n:
+            j = next((i for i in range(R.SL_SIZE) if rec()[i] != want[i]), -1)
+            bad.append("NEW in slot %d: CF %d AX %04X CUR %d, the record differs at %d"
+                       % (n, cf, ax, cur_of(sp), j))
             continue
-        data = want
+        files = R.put_slot(files, n, want)
         # SAVE: the block moved on (a node, a lane, the clock); META kept
         b2 = bytearray(blk)
         struct.pack_into("<IHH", b2, G.run_at("run_clock"), 999 + k, 3, 2)
+        vm = G.run_at("run_vmap")       # (RR_ABI 130, 17.12.1.4) the BEEN-AT
+        b2[vm:vm + 64] = vmark(k)       # words: in the saved part
         sp.wr(STATE, RUN, bytes(b2))
         ax, cf = req("RRRQ_SAVE")
-        want = G.save_slot(data, n, bytes(b2), meta)
-        if cf or image() != want:
-            bad.append("SAVE in slot %d: the image is not rrgal.save_slot's" % n)
-        data = want
-    if sw() != [0, 1, 0, 1, 0, 1, 1, 1, 0]:
-        bad.append("the directory after four NEW: %r" % sw())
+        want = G.save_slot(files, n, bytes(b2), meta)
+        if cf or rec() != want[n]:
+            bad.append("SAVE in slot %d: the record is not rrgal.save_slot's" % n)
+        files = want
+    if sw() != [0, 1, FILE, 1, FILE, 1, 1, 1, FILE]:
+        bad.append("the directory after four NEW (CUR slot 1): %r" % sw())
+    # A KEPT WRITE and a SEL away from it: the return door (its flush); SEL
+    # of CUR itself none
+    sp.wr(MOD, S["rr_rdue"], b"\x01")
+    req("RRRQ_SEL", 1, keep=True)
+    if door() != (0, 0):
+        bad.append("SEL of CUR with a write kept took the door")
+    req("RRRQ_SEL", 5, keep=True)
+    if door() != (1, 1):
+        bad.append("SEL of another slot with CUR's write kept did not take the return door")
+    # LOAD on slot 5 (a FILE): the return door, the read kept for it
+    ax, cf = req("RRRQ_LOAD")
+    if cf or ax != 0xFFFF or door() != (1, 1) or sp.rd(MOD, S["rr_sldue"], 1) != b"\x01":
+        bad.append("LOAD of a FILE in a real-mode bracket: CF %d AX %04X door %r - not kept for "
+                   "the return door" % (cf, ax, door()))
+    read_at_door(5)
+    if cur_of(sp) != 5 or sw()[4] != 0 or sw()[0] != FILE:
+        bad.append("the door's read of slot 5: CUR %d, %r" % (cur_of(sp), sw()))
+    ax, cf = req("RRRQ_LOAD")
+    if cf or ax != 0 or door() != (0, 0):
+        bad.append("LOAD of CUR again: CF %d AX %04X door %r (want nothing)" % (cf, ax, door()))
     # CONT on slot 5: its run into STATE, run_gal zero
-    req("RRRQ_SEL", 5)
     sp.wr(STATE, RUN, bytes(G.run_at("run_nodes")))
     ax, cf = req("RRRQ_CONT")
-    w, r = R.load_slot(data[4 * R.SL_SIZE:5 * R.SL_SIZE], 5)
+    w, r = R.load_slot(files.get(5, bytes(R.SL_SIZE)), 5)
     if r is None:
         return bad + ["slot 5 is not a LIVE record after NEW and SAVE"]
     if cf or w != R.SW_OK or sp.rd(STATE, RUN, G.run_at("run_nodes")) != G.continue_block(r) \
             or ax != struct.unpack_from("<H", r["run"], 4)[0]:
         bad.append("CONT on slot 5: the block is not continue_block's")
+    vm = G.run_at("run_vmap")
+    if sp.rd(STATE, RUN + vm, 64) != vmark(1):
+        bad.append("CONT on slot 5: WHERE YOU HAVE BEEN (run_vmap) not as it was SAVED")
     # END (a death) on slot 5: the META SHL works out (run_end's)
     want_rec = R.run_end(r, R.SS_KILLED)
     wr = R.load_slot(want_rec, 5)[1]
@@ -383,33 +451,51 @@ def spine_svc(img, S):
     sp.wr(STATE, RUN + G.run_at("run_names") + 8 * wr["run"][G.run_at("run_node")],
           wr["name"])                   # (the node's name in the cache, as NAV makes it)
     ax, cf = req("RRRQ_END", meta=wr["meta"])
-    got = image()[4 * R.SL_SIZE:5 * R.SL_SIZE]
-    if cf or got != want_rec:
+    if cf or rec() != want_rec:
         bad.append("END on slot 5: the record is not rrship.run_end's (KILLED)")
-    data = image()
-    # ABANDON on slot 3: CONT, ALIVE cleared, run_end's META; the name kept
+    files = R.put_slot(files, 5, rec())
+    # ABANDON on slot 3: read (the door), CONT, ALIVE cleared, run_end's META
     req("RRRQ_SEL", 3)
     ax, cf = req("RRRQ_CONT")
-    w, r = R.load_slot(data[2 * R.SL_SIZE:3 * R.SL_SIZE], 3)
-    if r is None:
+    if not cf:
+        bad.append("CONT on a slot not read (a FILE) was not refused")
+    req("RRRQ_LOAD")
+    read_at_door(3)
+    ax, cf = req("RRRQ_CONT")
+    w, r = R.load_slot(files.get(3, bytes(R.SL_SIZE)), 3)
+    if r is None or cf:
         return bad + ["slot 3 is not a LIVE record after NEW and SAVE"]
     want_rec = R.run_end(r, R.SS_ABANDONED)
     wr = R.load_slot(want_rec, 3)[1]
     sp.wr(STATE, RUN, wr["run"])
     sp.wr(STATE, RUN + G.run_at("run_gal"), bytes(4))  # (as CONT leaves it: NAV remakes)
     ax, cf = req("RRRQ_ABANDON", meta=wr["meta"])
-    if cf or image()[2 * R.SL_SIZE:3 * R.SL_SIZE] != want_rec or image()[:2 * R.SL_SIZE] != data[:2 * R.SL_SIZE] \
-            or image()[3 * R.SL_SIZE:] != data[3 * R.SL_SIZE:]:
-        bad.append("ABANDON on slot 3: not rrship.run_end's ABANDONED, or a neighbour moved")
-    data = image()
-    # DEL on slot 9: zeroed, EMPTY; CONT on it refused; SAVE needs a run's block
+    if cf or rec() != want_rec or sw()[4] != FILE:
+        bad.append("ABANDON on slot 3: not rrship.run_end's ABANDONED, or slot 5 not a FILE")
+    files = R.put_slot(files, 3, rec())
+    # DEL on slot 9 (not CUR): kept, a bit; CUR's record untouched
     req("RRRQ_SEL", 9)
+    keep = rec()
     ax, cf = req("RRRQ_DEL")
-    if cf or image() != R.delete_slot(data, 9) or sw()[8] != 1:
-        bad.append("DEL on slot 9: the image is not rrship.delete_slot's")
+    if cf or ax != 0xFFFF or ddue() != 1 << 9 or sw()[8] != 1 or rec() != keep or cur_of(sp) != 3:
+        bad.append("DEL on slot 9: AX %04X, rr_ddue %04X, %r, CUR %d" % (ax, ddue(), sw(), cur_of(sp)))
     ax, cf = req("RRRQ_CONT")
     if not cf:
         bad.append("CONT on an empty slot was not refused")
+    # NEW in slot 9 again in the same bracket: the kept delete is moot
+    meta = R.meta_new()
+    _, blk, _ = R.new_run(0, 0, 0x77)
+    sp.wr(STATE, RUN, blk)
+    ax, cf = req("RRRQ_NEW", meta=meta)
+    if cf or ddue() != 0 or cur_of(sp) != 9 or sw()[2] != FILE:
+        bad.append("NEW in slot 9 after its DEL: rr_ddue %04X CUR %d %r" % (ddue(), cur_of(sp), sw()))
+    # DEL on CUR (slot 9, its write kept): the record zeroed, CUR none, the write moot
+    sp.wr(MOD, S["rr_rdue"], b"\x01")
+    ax, cf = req("RRRQ_DEL", keep=True)
+    if cf or cur_of(sp) != 0 or any(rec()) or sp.rd(MOD, S["rr_rdue"], 1) != b"\x00" \
+            or ddue() != 1 << 9:
+        bad.append("DEL on CUR: CUR %d, the record %s, rr_rdue %r, rr_ddue %04X"
+                   % (cur_of(sp), "kept" if any(rec()) else "zero", sp.rd(MOD, S["rr_rdue"], 1), ddue()))
     ax, cf = req("RRRQ_SEL", 10)
     if not cf:
         bad.append("SEL 10 was not refused")
@@ -422,6 +508,7 @@ def spine_svc(img, S):
     if not cf:
         bad.append("SAVE of a block that is not a run's was not refused")
     return bad
+
 
 
 def spine_runram(img, S, cap):
@@ -489,145 +576,270 @@ def spine_runram(img, S, cap):
     return bad
 
 
-def spine_load(img, S):
-    """rr_rload AS ASSEMBLED, od_read's kernel call (int 81h FILE_READ) answered
-    here and od_enter / od_back stubbed: no file (nine EMPTY), a file of
-    4,608 bytes with good, empty and doctored slots (each fenced ALONE, a
-    refused one zeroed), a short file and a long one (FERR_BIG: nine BAD), a
-    read error (ERR: nine BAD) -> the directory and the image against
-    rrship.load_save"""
-    from unicorn import UC_HOOK_INTR
+class Disk(object):
+    """The kernel's file cells the save reaches, answered here on a FOLDER
+    {name: bytes} (SYSTEM\\APPDATA): od_read's FILE_READ (int 81h 57h),
+    FILE_WRITE (56h), FILE_WRITE_AT (5Eh), FILE_DELETE (58h), VOL_STAT (24h),
+    TOAST (18h), and OSAPI_FILE_FIND_SEQ (a far cell: KERNEL_SEG:0233h, a stub
+    there). od_enter / od_back stubbed: standing in the folder, or (folder
+    None) not. `order` the listing's order of names ("/NAME" a folder)"""
     FERR_NOENT, FERR_IO, FERR_BIG = 4, 2, 10
-    good = dict(slot_recs())                        # (one record a slot n)
-    data = bytearray(R.SAVE_SIZE)
-    for n, rec in good.items():
-        data[(n - 1) * R.SL_SIZE:n * R.SL_SIZE] = rec
-    bad1 = bytearray(data)
-    bad1[(9 - 1) * R.SL_SIZE + 300] ^= 4                  # slot 9 doctored
-    cases = [(None, "none"), (bytes(data), "good"), (bytes(bad1), "slot 9 doctored"),
-             (bytes(data[:4096]), "short"), (bytes(data) + b"\0", "long"), ("ERR", "error")]
-    bad = []
-    for file, what in cases:
-        sp = Near(img)
 
-        def intr(mu, intno, _u, file=file):
-            ip = mu.reg_read(UC_X86_REG_IP)
-            cs = mu.reg_read(UC_X86_REG_CS)
-            code = mu.mem_read((cs << 4) + ip, 1)[0]
-            fl = mu.reg_read(UC_X86_REG_FLAGS) & ~1
-            if code == 0x57:
-                es, bx = mu.reg_read(UC_X86_REG_ES), mu.reg_read(UC_X86_REG_BX)
-                cap = mu.reg_read(UC_X86_REG_CX) | mu.reg_read(UC_X86_REG_DX) << 16
-                if file is None or file == "ERR":
-                    mu.reg_write(UC_X86_REG_AX, FERR_NOENT if file is None else FERR_IO)
-                    fl |= 1
-                elif len(file) > cap:
-                    mu.reg_write(UC_X86_REG_AX, FERR_BIG)
-                    fl |= 1
-                else:
-                    mu.mem_write((es << 4) + bx, file)
-                    mu.reg_write(UC_X86_REG_AX, len(file))
-                    mu.reg_write(UC_X86_REG_DX, 0)
-            mu.reg_write(UC_X86_REG_IP, ip + 1)
-            mu.reg_write(UC_X86_REG_FLAGS, fl)
-        sp.mu.hook_add(UC_HOOK_INTR, intr)
-        sp.wr(MOD, S["od_enter"], b"\xF8\xC3")
+    def __init__(self, sp, S, folder, order=None, err=(), cluster=1024):
+        from unicorn import UC_HOOK_INTR
+        self.sp, self.folder, self.err, self.calls = sp, folder, set(err), []
+        self.order = order
+        self.cluster = cluster
+        sp.mu.hook_add(UC_HOOK_INTR, self.intr)
+        sp.wr(MOD, S["od_enter"], b"\xF8\xC3" if folder is not None else b"\xF9\xC3")
         sp.wr(MOD, S["od_back"], b"\xC3")
+        sp.wr(MOD, S["od_gen"], b"\x05")
         sp.wr(MOD, S["od_fresh"], b"\x01")             # (walked: a NOENT is true)
+        sp.wr(0x0060, 0x0233, b"\xCD\x81\xF0\xCB")  # FIND_SEQ: int 81h, F0h, retf
+
+    def name(self, mu):
+        ds, si = mu.reg_read(UC_X86_REG_DS), mu.reg_read(UC_X86_REG_SI)
+        return bytes(mu.mem_read((ds << 4) + si, 13)).split(b"\0")[0].decode("latin-1")
+
+    def intr(self, mu, intno, _u):
+        ip, cs = mu.reg_read(UC_X86_REG_IP), mu.reg_read(UC_X86_REG_CS)
+        code = mu.mem_read((cs << 4) + ip, 1)[0]
+        fl = mu.reg_read(UC_X86_REG_FLAGS) & ~1
+        r = dict((k, mu.reg_read(REG[k])) for k in ("ax", "bx", "cx", "dx", "es", "di"))
+        cf, nm = 0, None
+        f = self.folder if self.folder is not None else {}
+        if code in (0x57, 0x56, 0x5E, 0x58):
+            nm = self.name(mu)
+        if code == 0x57:                                    # FILE_READ
+            cap = r["cx"] | r["dx"] << 16
+            if nm in self.err:
+                cf, ax = 1, self.FERR_IO
+            elif nm not in f:
+                cf, ax = 1, self.FERR_NOENT
+            elif len(f[nm]) > cap:
+                cf, ax = 1, self.FERR_BIG
+            else:
+                mu.mem_write((r["es"] << 4) + r["bx"], f[nm])
+                ax = len(f[nm])
+                mu.reg_write(UC_X86_REG_DX, 0)
+            mu.reg_write(UC_X86_REG_AX, ax)
+        elif code == 0x56:                                  # FILE_WRITE (whole)
+            f[nm] = bytes(mu.mem_read((r["es"] << 4) + r["bx"], r["cx"]))
+            mu.reg_write(UC_X86_REG_AX, 0)
+        elif code == 0x5E:                                  # FILE_WRITE_AT
+            if nm not in f:
+                cf = 1
+                mu.reg_write(UC_X86_REG_AX, self.FERR_NOENT)
+            else:
+                b = bytearray(f[nm])
+                b[r["ax"]:r["ax"] + r["cx"]] = mu.mem_read((r["es"] << 4) + r["bx"], r["cx"])
+                f[nm] = bytes(b)
+                mu.reg_write(UC_X86_REG_AX, 0)
+        elif code == 0x58:                                  # FILE_DELETE
+            if nm in f:
+                del f[nm]
+                mu.reg_write(UC_X86_REG_AX, 0)
+            else:
+                cf = 1
+                mu.reg_write(UC_X86_REG_AX, self.FERR_NOENT)
+        elif code == 0x24:                                  # VOL_STAT
+            mu.reg_write(UC_X86_REG_AX, self.cluster // 512)
+        elif code == 0xF0:                                  # FILE_FIND_SEQ
+            order = self.order if self.order is not None else sorted(f)
+            names = [n for n in order if n in f or n.startswith("/")]
+            k = r["cx"]
+            if k >= len(names):
+                cf = 1
+                mu.reg_write(UC_X86_REG_AX, self.FERR_NOENT)
+            else:
+                n = names[k]
+                d = n.startswith("/")                       # ("/NAME": a folder)
+                ent = bytearray(24)
+                ent[:len(n.lstrip("/"))] = n.lstrip("/").encode()
+                struct.pack_into("<HHI", ent, 14, 2 if d else 0, 7, 0 if d else len(f[n]))
+                mu.mem_write((r["es"] << 4) + r["di"], bytes(ent))
+                mu.reg_write(UC_X86_REG_CX, k + 1)
+        self.calls.append((code, nm, r["ax"], r["cx"]))
+        mu.reg_write(UC_X86_REG_IP, ip + 1)
+        mu.reg_write(UC_X86_REG_FLAGS, fl | cf)
+
+    def codes(self):
+        return [c for c, _n, _a, _c in self.calls]
+
+
+def spine_load(img, S):
+    """rr_rload AS ASSEMBLED (19.7.4): ONE directory pass, then the SELECTED
+    slot's file read whole and fenced - REGULUS.CFG's slot when it has a
+    file, else the listing's first slot file; nothing read for a slot with no
+    file - against rrship.load_file; then, kern_big's way (in place, no
+    bracket deferral), RRRQ_LOAD of another slot, a SAVE writing its FILE
+    (a full write first, in place after), DEL deleting it, and rr_rflush
+    making a real-mode bracket's kept deletes and write at the door"""
+    good = dict((n, rec) for n, rec in slot_recs())
+    fn = R.slot_file
+    doct = bytearray(good[9])
+    doct[300] ^= 4
+    bad = []
+    cases = (
+        # (what, folder, order, the CFG's slot, unreadable names)
+        ("no SYSTEM\\APPDATA", None, None, 1, ()),
+        ("an empty folder", {}, None, 1, ()),
+        ("the CFG's slot 5 has a file", {fn(3): good[3], fn(5): good[5], fn(9): bytes(doct),
+                                         fn(8): good[8][:512], "REGULUS.CFG": b"RRO\3"},
+         [fn(3), "REGULUS.CFG", fn(9), "/" + fn(2), fn(5), fn(8)], 5, ()),
+        ("the CFG's slot 2 has none: the listing's first (a doctored 9)",
+         {fn(3): good[3], fn(9): bytes(doct), "REGULUS0.SAV": good[4], "REGULUSX.SAV": good[4]},
+         ["REGULUS0.SAV", "REGULUSX.SAV", fn(9), fn(3)], 2, ()),
+        ("the selected file unreadable", {fn(4): good[4]}, None, 4, (fn(4),)),
+        ("an all-zero file", {fn(6): bytes(R.SL_SIZE)}, None, 6, ()),
+        ("a copied file (the slot byte another's)", {fn(7): good[3]}, None, 1, ()),
+    )
+    for what, folder, order, cfg, err in cases:
+        sp = Near(img)
+        dk = Disk(sp, S, None if folder is None else dict(folder), order, err)
+        sp.wr(MOD, K["RR_OPT_OFF"] + K["RRO_SLOT"], bytes([cfg - 1]))
         im = img_of(sp)
-        sp.wr(MOD, im, bytes([0x55]) * R.SAVE_SIZE)     # (stale bytes: overwritten)
+        sp.wr(MOD, im, bytes([0x55]) * R.SL_SIZE)       # (stale bytes)
         try:
             sp.call(S["rr_rload"])
-        except (Exception, SystemExit) as e:    # (a red arm's broken stack may
-            bad.append("%s: the load ran off: %s" % (what, e))  # run off the code:
-            continue                            # Near.call reports a fault as
-                                                # SystemExit, not an Exception)
+        except (Exception, SystemExit) as e:
+            bad.append("%s: the load ran off: %s" % (what, e))
+            continue
         fwhy = sp.rd(MOD, SDIR + K["RRSAV_WHY"], 1)[0]
         sw = list(sp.rd(MOD, SDIR + K["RRSAV_SW"], 9))
-        got = sp.rd(MOD, im, R.SAVE_SIZE)
-        if file is None:
-            want_f, want_sw, want_img = 1, [R.SW_EMPTY] * 9, bytes(R.SAVE_SIZE)
-        elif file == "ERR" or len(file) != R.SAVE_SIZE:
-            want_f = 3 if file == "ERR" else 2
-            want_sw, want_img = [R.SW_BAD] * 9, bytes(R.SAVE_SIZE)
-        else:
-            ref = R.load_save(file)
-            want_f, want_sw = 0, [w for w, _ in ref]
-            want_img = b"".join(file[k * R.SL_SIZE:(k + 1) * R.SL_SIZE] if ref[k][0] != R.SW_BAD
-                                else bytes(R.SL_SIZE) for k in range(9))
-        if (fwhy, sw, got) != (want_f, want_sw, want_img):
-            bad.append("%s: the file's why %d, slots %r (want %d, %r)%s" % (
-                what, fwhy, sw, want_f, want_sw, "" if got == want_img else ", the image"))
+        sel = sp.rd(MOD, K["RR_OPT_OFF"] + K["RRO_SLOT"], 1)[0] + 1
+        # the reference: the listing (a name REGULUSn.SAV, a file), the selection, its read
+        names = [n for n in (order if order is not None else sorted(folder or {}))
+                 if not n.startswith("/")]
+        want_sw = [R.SW_EMPTY] * 9
+        first = 0
+        for nm in names:
+            m = re.match(r"^REGULUS([1-9])\.SAV$", nm)
+            if m:
+                k = int(m.group(1))
+                want_sw[k - 1] = K["RRSW_FILE"] if len(folder[nm]) == R.SL_SIZE else R.SW_BAD
+                if want_sw[k - 1] == K["RRSW_FILE"] and not first:
+                    first = k
+        want_sel = cfg if want_sw[cfg - 1] == K["RRSW_FILE"] or not first else first
+        reads = 0
+        want_cur, want_rec, want_f = 0, None, 0 if folder is not None else 1
+        if want_sw[want_sel - 1] == K["RRSW_FILE"]:
+            reads = 1
+            if fn(want_sel) in err:
+                want_sw[want_sel - 1], want_f = R.SW_BAD, 3
+            else:
+                w, r = R.load_file(folder[fn(want_sel)], want_sel)
+                want_sw[want_sel - 1] = w
+                if w == R.SW_OK:
+                    want_cur, want_rec = want_sel, folder[fn(want_sel)]
+        got_rec = sp.rd(MOD, im, R.SL_SIZE)
+        wrec = want_rec or (bytes(R.SL_SIZE) if reads else bytes([0x55]) * R.SL_SIZE)
+        got = (fwhy, sw, sel, cur_of(sp), dk.codes().count(0x57))
+        if got != (want_f, want_sw, want_sel, want_cur, reads) or got_rec != wrec:
+            bad.append("%s: why %d slots %r sel %d CUR %d reads %d (want %d %r %d %d %d)%s" % (
+                (what,) + got + (want_f, want_sw, want_sel, want_cur, reads)
+                + ("" if got_rec == wrec else ", the record",)))
+    # kern_big's way: LOAD, a SAVE's write, DEL - in place, nothing kept
+    sp = Near(img)
+    folder = {fn(3): good[3], fn(5): good[5]}
+    dk = Disk(sp, S, folder)
+    sp.wr(MOD, K["RR_OPT_OFF"] + K["RRO_SLOT"], bytes([4]))
+    sp.call(S["rr_rload"])
+    sp.wr(MOD, S["rr_segd"] + 2 * (K["RR_NSLOT"] + K["RRSEG_STATE"]), struct.pack("<H", STATE))
+    bp = 0xE000
+
+    def req(op, slot=0, meta=None):
+        if meta is not None:
+            sp.wr(CALLER, 0x100, R.meta_pack(meta))
+        sp.wr(STK, bp - 6, struct.pack("<H", 0x100))
+        sp.wr(STK, bp - 4, struct.pack("<H", CALLER))
+        sp.wr(STK, bp - 10, struct.pack("<H", slot))
+        del dk.calls[:]
+        return sp.call(S["rr_sv_run"], ax=K[op], bp=bp)
+    req("RRRQ_SEL", 3)
+    if dk.calls:
+        bad.append("SEL read or wrote: %r" % dk.calls)
+    ax, cf = req("RRRQ_LOAD")
+    if cf or ax != 1 or dk.codes() != [0x57] or cur_of(sp) != 3 \
+            or list(sp.rd(MOD, SDIR + K["RRSAV_SW"], 5)) != [1, 1, 0, 1, K["RRSW_FILE"]]:
+        bad.append("LOAD of slot 3: CF %d AX %d calls %r CUR %d" % (cf, ax, dk.calls, cur_of(sp)))
+    ax, cf = req("RRRQ_LOAD")
+    if cf or ax != 0 or dk.calls:
+        bad.append("LOAD of CUR again read: %r" % dk.calls)
+    w, r = R.load_slot(good[3], 3)
+    meta = r["meta"]
+    _, blk, _ = R.new_run(0, 0, 0x99)
+    sp.wr(STATE, RUN, blk)
+    req("RRRQ_SEL", 6)
+    ax, cf = req("RRRQ_NEW", meta=meta)                  # slot 6: no file - a full write
+    want = R.slot_bytes(6, R.SS_LIVE, meta, blk, R.node_name(blk))
+    if cf or ax != 0 or [c for c in dk.codes() if c != 0x24] != [0x56] or folder.get(fn(6)) != want:
+        bad.append("NEW in slot 6: CF %d AX %04X calls %r, the file %s" % (
+            cf, ax, dk.calls, "right" if folder.get(fn(6)) == want else "wrong"))
+    ax, cf = req("RRRQ_SAVE")                            # then in place
+    if cf or dk.codes() != [0x5E] or folder.get(fn(6)) != want:
+        bad.append("SAVE in slot 6 after its first write: calls %r (want one WRITE_AT)" % dk.calls)
+    req("RRRQ_SEL", 5)
+    ax, cf = req("RRRQ_DEL")
+    if cf or dk.codes() != [0x58] or fn(5) in folder:
+        bad.append("DEL of slot 5: CF %d calls %r" % (cf, dk.calls))
+    ax, cf = req("RRRQ_DEL")                             # (already gone: no error)
+    if cf:
+        bad.append("DEL of a slot with no file refused")
+    # rr_rflush: a real-mode bracket's kept deletes (3, and 9 - no file) and
+    # CUR's (6) write, in place
+    sp.wr(MOD, S["rr_ddue"], struct.pack("<H", 1 << 3 | 1 << 9))
+    sp.wr(MOD, S["rr_rdue"], b"\x01")
+    del dk.calls[:]
+    sp.call(S["rr_rflush"])
+    if [(c, n) for c, n, _a, _c in dk.calls if c in (0x58, 0x56, 0x5E)] \
+            != [(0x58, fn(9)), (0x58, fn(3)), (0x5E, fn(6))] \
+            or fn(3) in folder or folder.get(fn(6)) != want or dk.codes()[-1] != 0x18 \
+            or sp.rd(MOD, S["rr_ddue"], 3) != b"\0\0\0":
+        bad.append("rr_rflush: calls %r" % dk.calls)
     return bad
 
 
 def window_guest(img, S):
-    """od_write_at (apps/os88data.inc) AS ASSEMBLED, its kernel calls (int 81h,
-    the rare doors) answered here and od_enter / od_back stubbed: the
-    session's first write is the WHOLE file (OSAPI_FILE_WRITE) and asks the
-    cluster (OSAPI_VOL_STAT); every later one is ONE OSAPI_FILE_WRITE_AT
-    whose offset and count are rrship.write_window's, out of the image at
-    that offset, on 512-, 1,024-, 2,048- and 4,096-byte clusters; a stale
-    stamp, or a WRITE_AT refused, writes the whole file again"""
-    from unicorn import UC_HOOK_INTR
+    """rr_rwrite -> od_write_at (apps/os88data.inc) AS ASSEMBLED on a slot's
+    FILE (19.7.4): each file's first write of the session is the WHOLE record
+    (OSAPI_FILE_WRITE, then the cluster asked) under ITS OWN stamp, every later
+    one ONE OSAPI_FILE_WRITE_AT of the whole 1,024 bytes at 0, on 512- to
+    4,096-byte clusters; a stale stamp, or a WRITE_AT refused, writes it whole"""
     bad = []
     for cl in (512, 1024, 2048, 4096):
         sp = Near(img)
-        calls = []
-        refuse = [False]
-
-        def intr(mu, intno, _u):
-            ip, cs = mu.reg_read(UC_X86_REG_IP), mu.reg_read(UC_X86_REG_CS)
-            fl = mu.reg_read(UC_X86_REG_FLAGS)      # (unicorn: nothing pushed,
-            code = mu.mem_read((cs << 4) + ip, 1)[0]
-            r = [mu.reg_read(x) for x in (UC_X86_REG_AX, UC_X86_REG_BX, UC_X86_REG_CX,
-                                          UC_X86_REG_DX, UC_X86_REG_ES)]
-            cf = 0
-            if code == 0x24:                                # VOL_STAT
-                mu.reg_write(UC_X86_REG_AX, cl // 512)
-            elif code == 0x5E and refuse[0]:
-                cf = 1
-                mu.reg_write(UC_X86_REG_AX, K["FERR_NOENT"] if "FERR_NOENT" in K else 4)
-            else:
-                mu.reg_write(UC_X86_REG_AX, 0)
-            calls.append((code,) + tuple(r))
-            mu.reg_write(UC_X86_REG_IP, ip + 1)     # IP at the door's code byte)
-            mu.reg_write(UC_X86_REG_FLAGS, (fl & ~1) | cf)
-        sp.mu.hook_add(UC_HOOK_INTR, intr)
-        sp.wr(MOD, S["od_enter"], b"\xF8\xC3")              # clc, ret: standing there
-        sp.wr(MOD, S["od_back"], b"\xC3")
-        sp.wr(MOD, S["od_gen"], b"\x05")
-        sp.wr(MOD, S["od_fresh"], b"\x01")
-        stamp = S["rr_rip"]
-        sp.wr(MOD, stamp, b"\x00")
+        folder = {}
+        dk = Disk(sp, S, folder, cluster=cl)
         im = img_of(sp)
-
-        def write(n):
-            del calls[:]
-            sp.call(S["od_write_at"], ax=(n - 1) * R.SL_SIZE, bx=im, cx=R.SAVE_SIZE, si=S["rr_rfile"],
-                    di=stamp, es=MOD, dx=0x1234)
-            return list(calls)
-        c = write(4)                                        # the first: whole
-        if [x[0] for x in c] != [0x56, 0x24] or c[0][2] != im or c[0][3] != R.SAVE_SIZE:
-            bad.append("cluster %d: the first write %r (want FILE_WRITE of the whole file, "
-                       "then VOL_STAT)" % (cl, c))
-            continue
-        for n in range(1, 10):
-            c = write(n)
-            off, cnt = R.write_window(n, cl)
-            if len(c) != 1 or c[0][0] != 0x5E or (c[0][1], c[0][3], c[0][4]) != (off, cnt, 0) \
-                    or c[0][2] != im + off or c[0][5] != MOD:
-                bad.append("cluster %d slot %d: %r against rrship.write_window (%d, %d)"
-                           % (cl, n, c, off, cnt))
-        sp.wr(MOD, stamp, b"\x04")                          # a stale stamp
-        if [x[0] for x in write(2)] != [0x56, 0x24]:
-            bad.append("cluster %d: a stale stamp did not write the whole file" % cl)
-        refuse[0] = True                                    # WRITE_AT refused
-        c = write(7)
-        if [x[0] for x in c] != [0x5E, 0x56, 0x24] or c[1][2] != im or c[1][3] != R.SAVE_SIZE:
-            bad.append("cluster %d: a refused WRITE_AT did not fall back to the whole "
-                       "file: %r" % (cl, c))
+        seen = set()
+        for n in (4, 7, 4, 7):
+            sp.wr(MOD, im, R.slot_bytes(n, R.SS_FRESH, R.meta_new()))
+            sp.wr(MOD, S["rr_sslot"], bytes([n]))
+            del dk.calls[:]
+            sp.call(S["rr_rwrite"])
+            c = list(dk.calls)
+            if folder.get(R.slot_file(n)) != sp.rd(MOD, im, R.SL_SIZE):
+                bad.append("cluster %d slot %d: the file is not the record" % (cl, n))
+            want = [0x5E] if n in seen else [0x56, 0x24]
+            if [x[0] for x in c] != want or c[0][3] != R.SL_SIZE or (n in seen and c[0][2] != 0):
+                bad.append("cluster %d slot %d: calls %r (want %r)" % (cl, n, c, want))
+            seen.add(n)
+        sp.wr(MOD, S["rr_rip"] + 3, b"\x04")                 # slot 4: a stale stamp
+        sp.wr(MOD, S["rr_sslot"], b"\x04")
+        del dk.calls[:]
+        sp.call(S["rr_rwrite"])
+        if dk.codes()[:1] != [0x56]:
+            bad.append("cluster %d: a stale stamp did not write the file whole" % cl)
+        folder.pop(R.slot_file(7), None)                     # gone by hand: WRITE_AT
+        sp.wr(MOD, S["rr_sslot"], b"\x07")                   # refused, written whole
+        del dk.calls[:]
+        sp.call(S["rr_rwrite"])
+        if dk.codes()[:2] != [0x5E, 0x56] or R.slot_file(7) not in folder:
+            bad.append("cluster %d: a refused WRITE_AT did not write the file whole: %r"
+                       % (cl, dk.calls))
     return bad
+
 
 
 # --- SHL ---------------------------------------------------------------------
@@ -696,8 +908,9 @@ def shl_ship(img, S, n=64):
 
 
 def shl_box(img, S):
-    """sh_tbox: the SLOT box out of the spine's directory and image, for each
-    state, against rrship.box_lines (and sh_tlive against run_choices)"""
+    """sh_tbox: the SLOT box out of the spine's directory and its ONE record
+    (19.7.4), for each state - a FILE not read yet SAVED - against
+    rrtitle.licence_lines (and sh_tlive against run_choices)"""
     sh = Near(img)
     ctx = struct.unpack_from("<H", img, K["RRH_CTX"])[0]
     SDS = 0x5000
@@ -706,16 +919,17 @@ def shl_box(img, S):
     sh.wr(SDS, K["RR_RUN_OFF"] + K["RRSAV_IMG"], struct.pack("<H", IMG))
     bad = []
     cases = [(n, R.load_slot(rec, n)[0], rec) for n, rec in slot_recs()]
-    cases += [(6, R.SW_EMPTY, bytes(R.SL_SIZE)), (7, R.SW_BAD, bytes(R.SL_SIZE))]
+    cases += [(6, R.SW_EMPTY, bytes(R.SL_SIZE)), (7, R.SW_BAD, bytes(R.SL_SIZE)),
+              (8, K["RRSW_FILE"], slot_recs()[0][1])]   # (a FILE: the record not its)
     for n, why, rec in cases:
         for fwhy in ((0, 3) if why == R.SW_BAD else (0,)):
             sh.wr(SDS, K["RR_OPT_OFF"] + K["RRO_SLOT"], bytes([n - 1]))
             sh.wr(SDS, K["RR_RUN_OFF"] + K["RRSAV_WHY"], bytes([fwhy]))
             sh.wr(SDS, K["RR_RUN_OFF"] + K["RRSAV_SW"] + n - 1, bytes([why]))
-            sh.wr(SDS, IMG + (n - 1) * R.SL_SIZE, rec)
+            sh.wr(SDS, IMG, rec)
             sh.call(S["sh_tbox"])
             raw = sh.rd(MOD, S["sh_box"], 128)     # (15.9: the LICENCE CARD -
-            w, r = R.load_slot(rec, n) if why != R.SW_BAD else (R.SW_BAD, None)
+            w, r = R.load_slot(rec, n) if why == R.SW_OK else (why, None)
             lines, pilot, cls, wl, _nd = TT.licence_lines(n, w, r, fwhy)    # rrtitle's)
             got = [[(raw[k * 16 + j], raw[64 + k * 16 + j]) for j in range(TT.LIC_W)]
                    for k in range(4)]
@@ -958,13 +1172,24 @@ def main():
     blks = blocks(seeds)
     bad, flips, ngood = spine(spimg, SS)
     check(not bad, "the spine's slot fence (rr_sfence, rr_scheck, rr_ssum) equals "
-          "rrship.load_slot on %d records and refusals and %d single-bit flips, a refused "
-          "record zeroed alone" % (ngood, flips),
+          "rrship.load_file on %d records and refusals and %d single-bit flips, a refused "
+          "file zeroed, a kept one CUR, a copied file kept" % (ngood, flips),
           "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
     bad = spine_svc(spimg, SS)
-    check(not bad, "rr_sv_run SEL, NEW, SAVE, CONT, END, ABANDON and DEL on selected slots "
-          "(deferred, a real-mode bracket's) equal rrship's image, the neighbours untouched",
-          "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
+    check(not bad, "rr_sv_run SEL, NEW, SAVE, LOAD, CONT, END, ABANDON and DEL on selected "
+          "slots as kern_mega's real-mode bracket runs them: the ONE record equals rrship's file, "
+          "the write and the deletes kept, a LOAD and a SEL away from a kept write take the "
+          "return door; WHERE YOU HAVE BEEN (run_vmap, RR_ABI 130) saved and CONTINUEd",
+          "REGULUS-SPEC 19.7.4, 17.12.1.4: " + "; ".join(bad[:4]))
+    keep = R.RUN_SAVED                  # RED ARM: rrship's saved part as it was
+    R.RUN_SAVED = G.run_at("run_vmap")  # (586): the marks not in its record
+    try:
+        rb = spine_svc(spimg, SS)
+    finally:
+        R.RUN_SAVED = keep
+    check(any("SAVE" in q or "CONT" in q for q in rb), "RED ARM: a saved part ending before "
+          "run_vmap parts the spine's SAVE from rrship's record", "if not, the marks' save is "
+          "checked by nothing")
     ckkb = int(re.search(r"^    dw (?:\d+, ){6}(\d+)", open(os.path.join(
         gen, "rrlayout.inc")).read(), re.M).group(1))    # (a machine's home, 2.4)
     bad = spine_runram(spimg, SS, ckkb)
@@ -972,14 +1197,17 @@ def main():
           "recording plays and before its cockpit is composed, lent past RRCK_LHEAD in one (fresh, then kept), and the "
           "next composition takes the return door", "REGULUS-SPEC 13.2.2: " + "; ".join(bad[:4]))
     bad = spine_load(spimg, SS)
-    check(not bad, "rr_rload as assembled: no file, a good one, a doctored slot (refused "
-          "ALONE, zeroed), a short and a long file, a read error - the directory and the "
-          "image equal rrship.load_save's", "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
+    check(not bad, "rr_rload as assembled: ONE directory pass (no folder, an empty one, "
+          "names that are not a slot's, a folder, a short file), the selection (REGULUS.CFG's "
+          "slot with a file, else the listing's first) and ONLY its file read - good, doctored, "
+          "all zero, unreadable, copied; kern_big's LOAD, a slot's first write whole and later "
+          "in place, DEL, and rr_rflush's kept deletes and write",
+          "REGULUS-SPEC 19.7.4: " + "; ".join(bad[:4]))
     bad = window_guest(spimg, SS)
-    check(not bad, "od_write_at as assembled: the session's first write the whole file, "
-          "then ONE OSAPI_FILE_WRITE_AT a slot whose span is rrship.write_window's on 512- "
-          "to 4,096-byte clusters; a stale stamp or a refusal writes the whole file",
-          "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
+    check(not bad, "rr_rwrite -> od_write_at as assembled: each slot file's first write of "
+          "the session whole under its own stamp, then ONE OSAPI_FILE_WRITE_AT of 1,024 bytes "
+          "at 0, on 512- to 4,096-byte clusters; a stale stamp or a refusal writes it whole",
+          "REGULUS-SPEC 19.7.4: " + "; ".join(bad[:4]))
     bad, n = shl(shimg, SH, blks)
     check(not bad, "SHL's sh_award and sh_rlines equal meta_award and result_lines on %d "
           "blocks (the award's saturation and the clock's cap among them)" % n,
@@ -1037,28 +1265,28 @@ def main():
     rb, _, _ = spine(bytes(red), SS)
     check(bool(rb), "RED ARM: rr_scheck's class limit one more passes a class past the table",
           "the fence's class limit is not tested - the row cannot fail")
-    i = spimg.index(b"\x88\x0E", SS["rr_sv_run"])           # mov [rr_sslot], cl
-    red = bytearray(spimg)
-    red[i] = 0x90
-    red[i + 1:i + 4] = b"\x90\x90\x90"
+    i = spimg.index(b"\x8A\x26" + struct.pack("<H", SS["rr_sslot"]), SS["rr_sv_run"])
+    red = bytearray(spimg)                                  # mov ah, [rr_sslot]...
+    red[i + 2:i + 4] = struct.pack("<H", SS["rr_sdir"])     # ...another byte
     rb = spine_svc(bytes(red), SS)
-    check(bool(rb), "RED ARM: rr_sv_run not remembering its slot writes the wrong record",
-          "the slot's selection is not tested - the row cannot fail")
-    i = spimg.index(b"\x59\xC3", SS["rr_sfence"])            # pop cx, ret: CX kept
+    check(bool(rb), "RED ARM: rr_sv_run writing another slot's number into the record differs",
+          "the record's slot is not tested - the row cannot fail")
+    i = spimg.index(b"\x81\x3E" + struct.pack("<H", SS["od_find"] + 18) + b"\x00\x04",
+                    SS["rr_rload"])                         # cmp [size], 1024
     red = bytearray(spimg)
-    red[i] = 0x90
-    try:                                # (the unbalanced RET lands in the
-        rb = spine_load(bytes(red), SS)  # package header: its bytes run as
-    except (UcError, SystemExit) as e:  # code and may fault - the load broke
-        rb = ["the emulated load faulted: %s" % e]  # either way)
-    check(bool(rb), "RED ARM: rr_sfence not keeping CX (rr_rload's slot counter) fails the "
-          "load", "the load's walk over the nine slots is not tested - the row cannot fail")
-    i = spimg.index(b"\x81\xC5\x00\x04", SS["od_write_at"])  # add bp, 1024 (the end: OD_REC)
+    red[i + 5] = 0x02                                      # ...512
+    try:
+        rb = spine_load(bytes(red), SS)
+    except (UcError, SystemExit) as e:
+        rb = ["the emulated load faulted: %s" % e]
+    check(bool(rb), "RED ARM: rr_rload listing a file of 512 bytes as a slot's differs",
+          "the listing's size fence is not tested - the row cannot fail")
+    i = spimg.index(b"\x81\xE7\xFF\x00", SS["rr_rwrite"])  # and di, 0FFh: the slot's stamp
     red = bytearray(spimg)
-    red[i + 3] = 0x00                                      # add bp, 0
+    red[i + 2] = 0x00                                      # one stamp for all nine
     rb = window_guest(bytes(red), SS)
-    check(bool(rb), "RED ARM: od_write_at's end not past the record differs from write_window",
-          "the window is not tested - the row cannot fail")
+    check(bool(rb), "RED ARM: rr_rwrite with one stamp for every slot file writes in place "
+          "a file it never wrote", "the per-file stamp is not tested - the row cannot fail")
     j = shimg.index(b"\xB8" + struct.pack("<H", K["RRMT_SYS"]), SH["sh_award"])
     red = bytearray(shimg)
     red[j + 1] += 1

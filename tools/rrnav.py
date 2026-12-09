@@ -1554,14 +1554,13 @@ def map_mark(i, here, vis):
     return ord(' ')
 
 
-def visit_tick(node, here, vnode, vis):
-    """NAV's si_tick's marks, a tick: a node other than vnode starts the
-    word again; HERE's bit set (0FFh, open space: none) -> (vnode, vis)."""
-    if node != vnode:
-        vnode, vis = node, 0
+def visit_tick(vis, here):
+    """NAV's si_tick's marks, a tick: the run's node's word (run_vmap,
+    RR_ABI 130 - kept a run, nothing cleared) with HERE's bit set (0FFh,
+    open space: none) -> the word."""
     if here < 16:
         vis |= 1 << here
-    return vnode, vis
+    return vis
 
 
 def system_map(sy, adapter, at=None, sel=None, vis=0):

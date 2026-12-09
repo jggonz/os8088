@@ -640,10 +640,13 @@ nv_mrow:
 .v:
     test byte [es:NV + NVB_FLAGS], NVF_FUEL ; (17.12.1.4) WHERE YOU HAVE
     jz .h                       ; BEEN, a run's: bit i of the RUN block's
-    mov cl, bl                  ; word, a centred dot (rrnav.map_mark;
-    mov dx, 1                   ; POI i < 16)
-    shl dx, cl
-    test [es:RRST_RUN + RRRN_VIS], dx
+    mov cl, bl                  ; node's word (RRRN_VMAP, RR_ABI 130), a
+    mov dx, 1                   ; centred dot (rrnav.map_mark; POI i < 16).
+    shl dx, cl                  ; (BX: .h's way on reads nv_mrw again)
+    mov bl, [es:RRST_RUN + RRRN_NODE]
+    xor bh, bh
+    shl bx, 1
+    test [es:RRST_RUN + RRRN_VMAP + bx], dx
     jz .h
     mov al, NV_GDOT
 .h:

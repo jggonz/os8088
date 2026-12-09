@@ -49,6 +49,7 @@ import t_regulus_intel as I                                 # noqa: E402
 import os88build                                            # noqa: E402
 import rrsim as SIM                                         # noqa: E402
 import rrnav as N                                           # noqa: E402
+import rrship as R                                          # noqa: E402
 
 K = T.K
 SYS = K["RRST_SYS"]
@@ -271,21 +272,38 @@ def main():
         check(rb, "RED ARM: the fact not written parts THE CIVIL FACT", "if not, it is checked by nothing")
     # WHERE YOU HAVE BEEN (17.12.1.4): the marks at a run's tick
     vb, vn, va = visits(nav, V, seeds[0])
-    check(not vb and vn and 10 < va < vn, "WHERE YOU HAVE BEEN: %d ticks - run_vnode and run_vis "
-          "equal rrsite.visited (rrnav.visit_tick): HERE's bit set, none in open space, a new "
-          "system's visit (%d) starting the word again" % (vn, va), "REGULUS-SPEC 17.12.1.4: "
-          + "; ".join(vb))
-    print("t_regulus_site: WHERE YOU HAVE BEEN: %d ticks, %d of them a new system's visit" % (vn, va))
-    for what, pat, ln in (("the bit not set", bytes([0x09, 0x06]) + struct.pack("<H", RUN + K["RRRN_VIS"]), 4),
-                          ("the word not cleared", bytes([0x83, 0x26]) + struct.pack("<H", RUN + K["RRRN_VIS"]) + b"\x00", 5)):
+    check(not vb and vn and 10 < va < vn, "WHERE YOU HAVE BEEN: %d ticks - run_vmap equals "
+          "rrsite.visited (rrnav.visit_tick): HERE's bit set in the run's node's word, none in "
+          "open space, every other node's word kept (%d ticks at another node)" % (vn, va),
+          "REGULUS-SPEC 17.12.1.4: " + "; ".join(vb))
+    print("t_regulus_site: WHERE YOU HAVE BEEN: %d ticks, %d of them at another node" % (vn, va))
+    lb = leave_return(nav, V, seeds[0])
+    check(not lb, "WHERE YOU HAVE BEEN PER SYSTEM (RR_ABI 130): a place been at, the system left "
+          "by a lane and another's place been at, and back - the first system's mark still "
+          "there and only its own; and the same after the run is SAVED and CONTINUEd "
+          "(rrship.slot_bytes, load_slot)", "REGULUS-SPEC 17.12.1.4: " + "; ".join(lb))
+    keep = R.RUN_SAVED                  # RED ARM: the saved part as it was (586)
+    R.RUN_SAVED = G.run_at("run_vmap")
+    try:
+        lr = leave_return(nav, V, seeds[0])
+    finally:
+        R.RUN_SAVED = keep
+    check(any("CONTINUE" in q for q in lr), "RED ARM: a saved part that ends before run_vmap "
+          "(586, RR_ABI 129's) loses the marks at CONTINUE", "if not, the save is checked by nothing")
+    vm = RUN + K["RRRN_VMAP"]
+    for what, pat, ln, sub in (
+            ("the bit not set", bytes([0x09, 0x87]) + struct.pack("<H", vm), 4, b"\x90" * 4),
+            ("the node not the word's index (node 0's word, a word a run)",
+             bytes([0x8A, 0x1E]) + struct.pack("<H", RUN + K["RRRN_NODE"]), 4, b"\x30\xDB\x90\x90")):
         at = [i for i in range(len(img)) if img.startswith(pat, i)]
         if check(len(at) == 1, "si_tick's marks: %s is where the red arm looks" % what,
                  "no red arm (%d)" % len(at)):
             red = bytearray(img)
-            red[at[0]:at[0] + ln] = b"\x90" * ln
+            red[at[0]:at[0] + ln] = sub
             rn = T.Nav(bytes(red))
             rn.call(K["RRV_INIT"])
-            check(visits(rn, V, seeds[0])[0], "RED ARM: %s parts WHERE YOU HAVE BEEN" % what,
+            check(visits(rn, V, seeds[0])[0] and leave_return(rn, V, seeds[0]),
+                  "RED ARM: %s parts WHERE YOU HAVE BEEN, and the return's mark" % what,
                   "if not, the marks are checked by nothing")
     at = img.find(N.civil_bytes())
     if check(at > 0 and img.count(N.civil_bytes()) == 1, "nv_civil is in rrnav.bin once",
@@ -342,38 +360,86 @@ def provocations(nav, V, gs):
     return bad, n
 
 
+def _vtick(nav, V, run, here):
+    """one si_tick at the block `run` with HERE `here` (unchanged since the
+    last: no arrival) -> the RUN block's kept part after it"""
+    nav.poke(RUN, run)
+    nav.poke(NAVB + V["NVB_HERE"], [here])
+    nav.poke(SHERE, [here])
+    nav.poke(REC_FLAGS, [0])
+    nav.poke(SIM.offs_of("flags"), [SIM.SF_SYS])
+    nav.call(K["RRV_SELFTEST"], 0, 5 << 8)
+    return bytes(peek(nav, RUN, KEPT))
+
+
 def visits(nav, V, gs):
-    """(17.12.1.4) WHERE YOU HAVE BEEN: si_tick with HERE unchanged, the
-    block's run_vnode this node or another and run_vis any word, HERE a POI
-    or open space -> ([what differs], ticks, visits started again)"""
+    """(17.12.1.4, RR_ABI 130) WHERE YOU HAVE BEEN: si_tick with HERE
+    unchanged, the block's run_node this node or another, every node's
+    word of run_vmap random, HERE a POI or open space -> ([what differs],
+    ticks, ticks at another node)"""
     import random
     rnd = random.Random(gs)
-    bad, n, again = [], 0, 0
+    bad, n, other = [], 0, 0
     nav.call(K["RRV_SELFTEST"], gs, 1 << 8)
     blk = bytes(peek(nav, RUN, KEPT))
     node = blk[K["RRRN_NODE"]]
-    vo, wo = G.run_at("run_vnode"), G.run_at("run_vis")
+    vo = G.run_at("run_vmap")
     for _ in range(80):
         run = bytearray(blk)
-        run[vo] = rnd.choice([node, node, (node + 1 + rnd.randrange(31)) & 31])
-        struct.pack_into("<H", run, wo, rnd.getrandbits(16))
+        nd = rnd.choice([node, node, (node + 1 + rnd.randrange(31)) & 31])
+        run[K["RRRN_NODE"]] = nd
+        run[vo:vo + 64] = bytes(rnd.getrandbits(8) for _ in range(64))
         here = rnd.choice(list(range(16)) + [0xFF])
-        nav.poke(RUN, run)
-        nav.poke(NAVB + V["NVB_HERE"], [here])
-        nav.poke(SHERE, [here])
-        nav.poke(REC_FLAGS, [0])
-        nav.poke(SIM.offs_of("flags"), [SIM.SF_SYS])
-        nav.call(K["RRV_SELFTEST"], 0, 5 << 8)
+        got = _vtick(nav, V, run, here)
         want = S.visited(bytes(run), here)
-        got = peek(nav, RUN, KEPT)
         if got != want[:KEPT]:
-            bad.append("node %d, vnode %d, vis %04X, HERE %d: vnode %d vis %04X (want %d %04X)" % (
-                node, run[vo], struct.unpack_from("<H", run, wo)[0], here, got[vo],
-                struct.unpack_from("<H", got, wo)[0], want[vo], struct.unpack_from("<H", want, wo)[0]))
-            return bad, n, again
+            bad.append("node %d, HERE %d: run_vmap %s (want %s)" % (
+                nd, here, got[vo:vo + 64].hex(), want[vo:vo + 64].hex()))
+            return bad, n, other
         n += 1
-        again += run[vo] != node
-    return bad, n, again
+        other += nd != node
+    return bad, n, other
+
+
+def leave_return(nav, V, gs):
+    """(17.12.1.4, RR_ABI 130) a system's place been at, the system left
+    (run_node another: a lane's arrival), a place there been at, and back
+    (run_node the first again, open space): the first node's word has the
+    first place's bit alone, the second's the second's; then the block
+    SAVED in a slot record and CONTINUEd from it (rrship.slot_bytes,
+    load_slot), the marks are the same and rrnav.map_mark a dot -> [what
+    differs]"""
+    nav.call(K["RRV_SELFTEST"], gs, 1 << 8)
+    blk = bytearray(peek(nav, RUN, KEPT))
+    a = blk[K["RRRN_NODE"]]
+    b = (a + 7) & 31
+    vo = G.run_at("run_vmap")
+    blk[vo:vo + 64] = bytes(64)
+    pa, pb = 3, 5
+    run = _vtick(nav, V, bytes(blk), pa)            # at A's POI 3
+    run = bytearray(run)
+    run[K["RRRN_FROM"]], run[K["RRRN_NODE"]] = a, b # a lane to B
+    run = bytearray(_vtick(nav, V, bytes(run), pb))  # at B's POI 5
+    run[K["RRRN_FROM"]], run[K["RRRN_NODE"]] = b, a # and back to A
+    run = _vtick(nav, V, bytes(run), 0xFF)          # (open space: no bit)
+    wa, wb = S.vmap_word(run, a), S.vmap_word(run, b)
+    if (wa, wb) != (1 << pa, 1 << pb):
+        return ["back at node %d: its word %04X, node %d's %04X (want %04X, %04X)"
+                % (a, wa, b, wb, 1 << pa, 1 << pb)]
+    if N.map_mark(pa, 0xFF, wa) != N.VIS_DOT or N.map_mark(pb, 0xFF, wa) == N.VIS_DOT:
+        return ["back at node %d: map_mark not the dot at POI %d alone" % (a, pa)]
+    sv = bytearray(R.new_run(0, 0, 0x2A17)[1])     # (a pilot's LIVE run, whose
+    sv[K["RRRN_NODE"]] = a                          # record the fence keeps,
+    sv[vo:vo + 64] = run[vo:vo + 64]                # carrying NAV's marks)
+    rec = R.slot_bytes(2, R.SS_LIVE, R.meta_new(), run=bytes(sv))
+    why, got = R.load_slot(rec, 2)
+    if why != R.SW_OK:
+        return ["the saved record refused (%s)" % why]
+    cr = bytes(got["run"]) + bytes(KEPT - len(got["run"]))
+    if (S.vmap_word(cr, a), S.vmap_word(cr, b)) != (1 << pa, 1 << pb):
+        return ["after SAVE and CONTINUE: node %d's word %04X, node %d's %04X (want %04X, %04X)"
+                % (a, S.vmap_word(cr, a), b, S.vmap_word(cr, b), 1 << pa, 1 << pb)]
+    return []
 
 
 def arrivals(nav, V, seeds):
