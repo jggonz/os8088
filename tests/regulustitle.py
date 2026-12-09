@@ -237,8 +237,8 @@ def one(ad):
         p.wait_ticks(12)
         compare(m, p, ad, fnt, st, tag, "back from the demo")
         # nine records, each put into the spine as ITS slot's file read
-        # before its key (19.7.4: one record held, CUR; the other eight
-        # FILEs not read - so no rest reads, the selected slot being OK)
+        # before its key (19.7.4: one record held, CUR; the others FILEs
+        # not read - but the slot still selected OK, so no rest reads)
         img = nine_slots()
         d = p.spine_read(K["RR_RUN_OFF"], K["RRSAV_SIZE"])
         at = struct.unpack_from("<H", d, K["RRSAV_IMG"])[0]
@@ -246,13 +246,19 @@ def one(ad):
         recs = [S.load_file(img[k * S.SL_SIZE:(k + 1) * S.SL_SIZE], k + 1) for k in range(9)]
 
         def held(n):
-            sw = bytearray([K["RRSW_FILE"]] * 9)
-            sw[n - 1] = S.SW_OK
-            M.heap_read(m, lambda mm: (
-                mm.write((sp << 4) + at, img[(n - 1) * S.SL_SIZE:n * S.SL_SIZE]),
-                mm.write((sp << 4) + K["RR_RUN_OFF"] + K["RRSAV_CUR"], bytes([n])),
-                mm.write((sp << 4) + K["RR_RUN_OFF"] + K["RRSAV_SW"], bytes(sw))),
-                "slot %d's record" % n)
+            def put(mm):
+                # (the slot still SELECTED until the key is OK too: as a
+                # FILE its REST would read it from the disk over the record
+                # put here - a race with the key, lost now and then)
+                cur = bytes(mm.read((sp << 4) + K["RR_OPT_OFF"] + K["RRO_SLOT"], 1))[0]
+                sw = bytearray([K["RRSW_FILE"]] * 9)
+                sw[n - 1] = S.SW_OK
+                if cur < 9:
+                    sw[cur] = S.SW_OK
+                mm.write((sp << 4) + at, img[(n - 1) * S.SL_SIZE:n * S.SL_SIZE])
+                mm.write((sp << 4) + K["RR_RUN_OFF"] + K["RRSAV_CUR"], bytes([n]))
+                mm.write((sp << 4) + K["RR_RUN_OFF"] + K["RRSAV_SW"], bytes(sw))
+            M.heap_read(m, put, "slot %d's record" % n)
         for n in list(range(1, 10)) + [3]:
             held(n)
             key(p, "Digit%d" % n, "slot %d" % n)
