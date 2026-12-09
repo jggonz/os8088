@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "3505c11c89dfe4d07ce1721134bc91255d898d68742ea74db901e99413e6c33e",
+  "fingerprint": "fa304476debc75b94ed1e7f78b1fb3d64f3dfdd4814f7490295810d21d2a3d28",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "7c0e89262e1fbec385a5dc81b25d07b01132a68005553eed7193bf77f6f66ec8",
+  "fingerprint": "6521fb8096a870639107859fdaaaf962d0164c4211d612c7d0215052287c4cb0",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -3065,6 +3065,27 @@
    "guard": "DRV_VER",
    "reason": "merge elendilon (Bounce Bonanza's kernel and SDK changes: OSAPI_DECOMP's preset dictionary, 20.13.3) into the Regulus branch: additive on both sides, nothing built before stops running",
    "to": 14
+  },
+  {
+   "fingerprint": "b660e50d894728fc85f603c7e9698dd1deb7c8dde9387f436fb24e55d55363cd",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_FS_OP: DX bit 15 = OSAPI_FS_FEED (SPEC.md 12.8.12), a bit of a byte count no caller reaches (2GB); every package and driver built before sets none and runs unchanged, so no bump. OS88_FS_FEED in the C SDK",
+   "to": 13
+  },
+  {
+   "fingerprint": "fa304476debc75b94ed1e7f78b1fb3d64f3dfdd4814f7490295810d21d2a3d28",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_FS_OP: DX bit 15 = OSAPI_FS_FEED (SPEC.md 12.8.12), a bit of a byte count no caller reaches (2GB); every package and driver built before sets none and runs unchanged, so no bump. OS88_FS_FEED in the C SDK",
+   "to": 14
+  },
+  {
+   "fingerprint": "6521fb8096a870639107859fdaaaf962d0164c4211d612c7d0215052287c4cb0",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_FS_OP: DX bit 15 = OSAPI_FS_FEED (SPEC.md 12.8.12), a bit of a byte count no caller reaches (2GB); every package and driver built before sets none and runs unchanged, so no bump. OS88_FS_FEED in the C SDK",
+   "to": 13
   },
   {
    "fingerprint": "785b77e4d32be73435da34ba4c761a9b9bb40f01afc0b082b6c5a5c8b4d7d046",

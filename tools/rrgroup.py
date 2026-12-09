@@ -390,7 +390,13 @@ def every_inc(b, ioff):
             "RREV_IPK equ %d ; THE IMAGE's stream, bytes (at RREV_ALEN): the "
             "door's one bar\n; is sized off it before section A's table is "
             "read (7.6.10)\n"
-            % (ioff, len(es), ni, es[ii][4]))
+            "RREV_APK equ %d ; SECTION A's members' streams, bytes: what "
+            "their OSAPI_DECOMPs\n; report to that bar (7.6.10)\n"
+            "RREV_IE8 equ %d ; a sixteenth of every filtered module of THE "
+            "IMAGE: what rr_gread\n; feeds that bar as it undoes each one's "
+            "filter (7.6.10)\n"
+            % (ioff, len(es), ni, es[ii][4], sum(e[4] for e in es[:ii]),
+               sum(e[3] >> 4 for e in es[ii + 1:] if e[2] & 1)))
 
 
 def write_if(path, txt):

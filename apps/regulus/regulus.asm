@@ -2439,6 +2439,10 @@ rr_gread:
     test byte [bx + RRGE_X], RRGE_FE8
     jz .if
     LZ_UNE8                     ; its near-call filter undone (ES:0..DI)
+    mov ax, di                  ; ...a pass of about 15 cycles a byte: it
+    mov cl, 4                   ; FEEDS the door's bar a sixteenth of the
+    shr ax, cl                  ; module, about its time against a sector's
+    call OSAPI_FS_PROG          ; read (RREV_IE8, 7.6.10)
 .if:
     mov cx, di
     mov al, [bx + RRGE_ID]
@@ -2530,16 +2534,22 @@ rr_kplan:
     clc
     ret
 
-; rr_gbar - THE DOOR'S ONE BAR (REGULUS-SPEC 7.6.10; SPEC.md 12.8.8-12.8.10):
+; rr_gbar - THE DOOR'S ONE BAR (REGULUS-SPEC 7.6.10; SPEC.md 12.8.8-12.8.12):
 ; the reads rr_gread is about to make - the KIT's run when rr_gwk, SECTION
 ; A's when rr_gwa, THE IMAGE's always - summed in the WHOLE SECTORS each
-; moves (rr_gplan: what the kernel steps the bar by, a sector a unit) and
-; declared as ONE OSAPI_FS_OP, so every READ_AT of the door resumes one
-; scale and the bar only grows, empty to full. The lengths are the build's:
-; rr_krun / rr_ktab (rrkits.inc), RREV_ALEN and RREV_IPK (rrev.inc). Refused
-; (CF=1: advisory) each read is its own bar, as before. rr_gopend ends it,
-; before the bracket (rr_fly) and at a failed door. Clobbers AX, BX, CX, DX,
-; SI
+; moves (rr_gplan: what the kernel steps the bar by, a sector a unit), AND
+; the packed bytes every OSAPI_DECOMP after them expands (the kit's members'
+; RRKT_PACKED, RREV_APK, RREV_IPK: what the kernel reports a decode by,
+; under OSAPI_FS_FEED), declared as ONE OSAPI_FS_OP. So every READ_AT and
+; every expansion of the door steps one scale, a byte read and a packed byte
+; decoded alike (LZB's decode is about a sector's disk time a sector: 7.6.10),
+; and the bar only grows, empty to full. The lengths are the build's:
+; rr_krun / rr_ktab (rrkits.inc), RREV_ALEN, RREV_APK and RREV_IPK
+; (rrev.inc). Refused (CF=1: advisory) each read is its own bar, as before;
+; a kernel without the feed (SPEC.md 12.8.12) reads bit 15 as 2GB and the
+; bar stands near empty, equally advisory. rr_gopend ends it, before the
+; bracket (rr_fly) and at a failed door.
+; Clobbers AX, BX, CX, DX, SI
 rr_gbar:
     call rr_gopend              ; (none should be open: a door's own)
     xor ax, ax
@@ -2549,6 +2559,14 @@ rr_gbar:
     je .a
     call rr_kplan               ; the kit's run (rr_kread plans it again)
     jc .a
+    mov bx, [rr_gent]           ; ...its members' streams, each expanded
+    mov cl, [rr_gn]
+    xor ch, ch
+.kd:
+    mov ax, [bx + RRKT_PACKED]
+    call rr_gadd1
+    add bx, RRKT_SIZE
+    loop .kd
     mov al, RR_ROW_KIT
     call rr_gadd
 .a:
@@ -2561,6 +2579,8 @@ rr_gbar:
     mov word [rr_glen2 + 2], RREV_ALEN >> 16
     mov al, RR_ROW_EV
     call rr_gadd
+    mov ax, RREV_APK            ; ...and every member's stream expanded
+    call rr_gadd1
 .i:
     mov word [rr_goff], RREV_ALEN & 0FFFFh  ; THE IMAGE: its stream, after
     mov word [rr_goff + 2], RREV_ALEN >> 16 ; section A
@@ -2568,8 +2588,16 @@ rr_gbar:
     mov word [rr_glen2 + 2], RREV_IPK >> 16
     mov al, RR_ROW_EV
     call rr_gadd
+    mov ax, RREV_IPK & 0FFFFh   ; ...and expanded, and its modules'
+    call rr_gadd1               ; filters undone (RREV_IE8)
+    mov ax, RREV_IE8
+    call rr_gadd1
+%if RREV_IPK >> 16
+    add word [rr_gtot + 2], RREV_IPK >> 16
+%endif
     mov cx, [rr_gtot]
     mov dx, [rr_gtot + 2]
+    or dh, OSAPI_FS_FEED >> 8   ; ...the decodes FEED it (SPEC.md 12.8.12)
     call OSAPI_FS_OP            ; DX:CX = the door's bytes
     jc .x
     mov byte [rr_gop], 1        ; ours to end
@@ -2579,6 +2607,10 @@ rr_gadd:                        ; AL = the row: rr_gtot += the read's sectors
     call rr_gplan
     add [rr_gtot], dx
     adc [rr_gtot + 2], ax
+    ret
+rr_gadd1:                       ; AX: rr_gtot += AX bytes
+    add [rr_gtot], ax
+    adc word [rr_gtot + 2], 0
     ret
 
 ; rr_gopend - the door's bar's OSAPI_FS_OP ended, if rr_gbar opened one: the

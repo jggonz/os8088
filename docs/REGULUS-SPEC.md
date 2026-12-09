@@ -2646,10 +2646,12 @@ build's own lengths to the byte it then reads, so the kernel's widget fills
 from empty to full ONCE across the kit, section A and THE IMAGE, where it
 used to restart for every `OSAPI_FILE_READ_AT` (4 bars at a first door, one
 more a 64KB page crossed in real mode; the groups showed 7 on a CGA or a
-VGA, the module parts 17 before them). What it still cannot show is the
-EXPANSION between and after the reads: `OSAPI_DECOMP` reports nothing, and
-`OSAPI_FS_PROG` steps only a phase the kernel has armed - 7.6.10 says what
-that costs and the kernel change that would close it.
+VGA, the module parts 17 before them). The operation is opened with
+`OSAPI_FS_FEED` (SPEC.md 12.8.12), so the EXPANSION between and after the
+reads moves it too: the total is the read sectors plus every packed byte the
+door decodes, the kernel's `OSAPI_DECOMP` reports every stream's (the kit's
+members, section A's, THE IMAGE) as it goes, and the door feeds its own
+`LZ_UNE8` passes through `OSAPI_FS_PROG` (7.6.10).
 
 **kern_mega.** The module block is a run of the carve's rows in one claim,
 a SELECTOR on kern_mega: every chunk's buffer and every stream is a
@@ -3182,32 +3184,65 @@ are set. **It costs the spine** 168 bytes (image 15,502 -> 15,665, bss
 `rr_gopend`, `rr_gop`, `rr_gtot`); claim + spine 424 -> 425 KB of 454. No
 kernel byte.
 
-**What the existing API cannot do** - and so the bar cannot be paced evenly
-across the unpacks or weighted toward them:
+**What the existing API could not do** (the first cut above) - pace the
+bar across the unpacks: `OSAPI_DECOMP` never reported progress, and
+`OSAPI_FS_PROG` counted only while a phase was ARMED, so between two reads
+nothing moved. The owner approved the kernel change this section proposed,
+on the condition that it land near its estimate of about 80 bytes of
+`.text` and 35 of `.cold`; it is SPEC.md 12.8.12, `OSAPI_FS_FEED`.
 
-- `OSAPI_DECOMP` (`lzf_decomp`) never reports progress, and
-- `OSAPI_FS_PROG` counts only while a phase is ARMED (`[fpg_total]` != 0):
-  between two reads of an operation nothing is armed, so a package's own
-  report of decoded bytes is dropped.
+**The feed** (2026-12-09; no `RR_ABI` change). `rr_gbar` opens the
+operation with DX bit 15 set and a total WEIGHTED toward the decodes: the
+read sectors as before, PLUS every packed byte the door's `OSAPI_DECOMP`
+calls will expand (the kit's members' `RRKT_PACKED`, `RREV_APK` - section
+A's members' streams, emitted by `tools/rrgroup.py` - and `RREV_IPK`),
+PLUS `RREV_IE8`, a sixteenth of every `LZ_UNE8`-filtered module THE IMAGE
+carries. A packed byte decoded counts as a byte read: LZB's decode is about
+30 ms per 512 packed bytes on the 5150 against about 33 ms for a sector's
+read, so the two scales are one. The kernel's decoder reports the source it
+has consumed every 4,096 bytes and at its end; the door reports its own
+`LZ_UNE8` passes (about 15 cycles a byte) through `OSAPI_FS_PROG` as
+`len >> 4`. A kernel without the feed reads bit 15 as 2GB more bytes and the
+bar stands near empty for the door (SPEC.md 12.8.12): advisory, as a
+refusal is.
 
-The smallest kernel change that would close it (NOT made; the owner's to
-decide): an opt-in flag in `OSAPI_FS_OP`'s DX bits 12-15 (bit 15 "the
-operation's owner may feed it", bits 12-14 a decode weight in quarters)
-under which `OSAPI_FS_PROG` from the owner re-arms the operation's trough
-for the feed, and `lzf_decomp` reports every 2KB of source and at its end (a
-checkpoint in `lz_at` and one more PSI frame word). Opt-in because
-`compress.inc`'s own `OSAPI_FS_OP` plus its decoder's progress would
-otherwise count twice. About 80 bytes of `.text` and 35 of `.cold` on
-kern_big, kern_emu and kern_mega, none on kern_small (which refuses the
-cell), and `tools/abilock.py --update` without a bump (a contract
-clarified). LZB's decode weight is about 1:1 with the disk (about 30 ms per
-512 packed bytes against about 33 ms a sector on the 5150).
+**Measured** (MartyPC, the first door from the Pilots' launch to
+`[fsx_task]` set, sampled every 25 ms of guest time; base = the first
+cut):
 
-**Tested.** `t_regulus_delta` answers `OSAPI_FS_OP` in its guest and holds
-every door that reads to ONE declared operation equal to the bytes it then
-reads, and a door with nothing to read to none - every machine, an EVICT's
-miss, every re-cut, at two carves and with section A padded (its red arm:
-the kit's term dropped from `rr_gbar`).
+| | CGA (`os8088_5150_cga_gla`) | VGA (`os8088_xt_vga`) | Hercules (`os8088_5150_herc_gla`) |
+|---|---:|---:|---:|
+| units declared = stepped | 750 | 777 | 766 |
+| restarts | 0 | 0 | 0 |
+| the door, base -> fed | 26.07 -> 26.33 s | 27.40 -> 27.71 s | 26.35 -> 26.70 s |
+
+(The door's time moves 0.15-0.3 s with the disk's rotational phase
+whenever the compute between two reads changes, so these differ from the
+first cut's table by more than its own run did.) The pace on the CGA:
+
+| t (s) | 2.64 | 5.24 | 7.88 | 10.50 | 13.13 | 15.76 | 18.40 | 21.01 | 23.66 | 26.07 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| filled | 6% | 15% | 26% | 37% | 47% | 56% | 66% | 77% | 89% | 100% |
+
+The two flats are gone - 37% for 3.5 s and 100% for the last 7.5 s - and
+the bar is full 0.25 s before the bracket. Its longest pause is now about
+0.9 s (a seek, or a module set up between two decodes).
+
+**What it cost.** The kernel, by symbol span (`tools/os88rdiff.py`):
+kern_big and kern_emu `.text` +58, `.cold` +76; kern_mega `.text` +62,
+`.cold` +73, `.mega` 0 (135 in all its sections); kern_small 0 (no routine
+changed: the feed is under `FPG_FEEDS`, kern_big's). The decode itself:
+THE IMAGE's LZB stream 32.99 M cycles before, +0.01% through the cell with
+no flag, +1.1% fed (the bar's own stepping and drawing); lz4 +0.01% and
++3.7%. The spine +66 bytes (15,670 -> 15,736).
+
+**Tested.** `t_regulus_delta` answers `OSAPI_FS_OP`, `OSAPI_DECOMP` and
+`OSAPI_FS_PROG` in its guest and holds every door that reads to ONE
+declared operation with `OSAPI_FS_FEED` set, whose total is EXACTLY the
+bytes it then reads plus the packed bytes it decodes plus what it feeds,
+and a door with nothing to read to none - every machine, an EVICT's miss,
+every re-cut, at two carves and with section A padded (its red arms: the
+kit's term dropped from `rr_gbar`, and `RREV_IE8`'s).
 
 ## 8. Video
 
