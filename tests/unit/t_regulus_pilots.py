@@ -6,11 +6,14 @@ does not ask.
 
 Host only, off what `make regulus` left in build/:
 
-  * THE PILOT STORE ships to the right adapter: the data group (rrgd.rrg)
-    carries exactly three 'F' members, into TABLES at RRF_OFF, and the
-    member the spine's decoder keeps for a VID module (the id it compares
-    with rr_vid) is that module's adapter's store - VID the Hercules', VIDC
-    the CGA's, VP mode 0Dh's - byte for byte build/rrgen/rrfst<k>.bin;
+  * THE PILOT STORE ships to the right adapter: THE KITS (rrkit.rrg, its
+    table build/rrgen/rrkits.inc; REGULUS-SPEC 7.6, RR_ABI 135) carry
+    exactly three 'F' members, which the spine's rr_kread expands into
+    TABLES at RRF_OFF, and the member keyed to a VID module (the id it
+    compares with rr_vid) is that module's adapter's store - VID the
+    Hercules', VIDC the CGA's, VP mode 0Dh's - byte for byte
+    build/rrgen/rrfst<k>.bin; and every machine's kit RUN (its one read)
+    holds the store of the VID it loads;
   * EVERY PILOT SPEAKS: each voice covers every trigger the comm table
     (rrface.COMM_MAP) asks of its side - the twelve enemy pilots the
     target's, the six player pilots the own's, COMPUTER its own - so no
@@ -49,14 +52,42 @@ GEN = os.path.join(BUILD, "rrgen")
 K = rrgroup.equs()
 
 
-def unpack(b):
-    for fid in (os88lz.LZ4, os88lz.LZB):
-        try:
-            return [(e, os88lz.decompress(b[e[5]:e[5] + e[4]], fid, e[3]))
-                    for e in rrgroup.parse(b)]
-        except Exception:
+def unpack(b, inc):
+    """[(entry, bytes)] of THE KITS: an entry (kind, dest, X, len, packed,
+    offset, id) as rrgroup.parse shapes one - an 'F' member's dest and X
+    the spine's (rr_kread: TABLES, RRF_OFF) - and the runs [(R3D id,
+    first, count)]"""
+    src = open(inc, encoding="utf-8").read()
+    fid = int(re.search(r"^RRKIT_FMT equ (\d+)", src, re.M).group(1))
+    out = []
+    for kind, mid, ln, pk, para in re.findall(
+            r"db '(\w)', (\d+)\n\s+dw (\d+), (\d+), (\d+)", src):
+        mid, ln, pk, at = int(mid), int(ln), int(pk), int(para) * 16
+        dest, x = (K["RR_NSLOT"] + K["RRSEG_TABLES"], K["RRF_OFF"] // 16) \
+            if kind == "F" else (0, 0)
+        out.append(((ord(kind), dest, x, ln, pk, at, mid),
+                    os88lz.decompress(b[at:at + pk], fid, ln)))
+    runs = [tuple(int(v) for v in r) for r in re.findall(
+        r"^\s+db (\d+), (\d+), (\d+), 0 ;", src[src.index("RR_KRUN"):],
+        re.M)]
+    return out, runs
+
+
+def run_faults(members, runs):
+    """every machine's kit run holds the store of the VID it loads"""
+    import rrbudget
+    bad = []
+    for label, (vn, rn) in rrbudget.MACHINES:
+        r = [x for x in runs if x[0] == K[rn]]
+        if len(r) != 1:
+            bad.append("%s: %d kit runs" % (label, len(r)))
             continue
-    raise ValueError("the group unpacks in neither format")
+        _r, first, n = r[0]
+        fs = [e[6] for e, _b in members[first:first + n] if e[0] == ord("F")]
+        if fs != [K[vn]]:
+            bad.append("%s's kit run holds the stores %r, not %s's" % (
+                label, fs, vn))
+    return bad
 
 
 def store_faults(members, stores):
@@ -139,13 +170,17 @@ def parley_faults(f0, f1):
     return bad
 
 
-grp = os.path.join(BUILD, "rrgd.rrg")
+grp = os.path.join(BUILD, "rrkit.rrg")
+kinc = os.path.join(GEN, "rrkits.inc")
 nav = os.path.join(GEN, "rrnav.inc")
-if not check(os.path.exists(grp) and os.path.exists(nav),
-             "build/rrgd.rrg and build/rrgen/rrnav.inc exist", "run `make regulus` first"):
+if not check(os.path.exists(grp) and os.path.exists(kinc) and os.path.exists(nav),
+             "build/rrkit.rrg, build/rrgen/rrkits.inc and rrnav.inc exist",
+             "run `make regulus` first"):
     done("t_regulus_pilots")
 
-members = unpack(open(grp, "rb").read())
+members, kruns = unpack(open(grp, "rb").read(), kinc)
+eq(run_faults(members, kruns), [], "every machine's KIT run (one read at its "
+   "door) holds its VID's pilot store", "REGULUS-SPEC 7.6")
 stores = [open(os.path.join(GEN, "rrfst%d.bin" % k), "rb").read() for k in range(3)]
 eq(store_faults(members, stores), [], "THE PILOT STORE: one 'F' member a VID, into "
    "TABLES at RRF_OFF, each its adapter's store", "REGULUS-SPEC 21.8: the door keeps "
@@ -175,6 +210,8 @@ for e, b in members:
         e = e[:6] + ((K["RRM_VIDC"] if e[6] == K["RRM_VID"] else K["RRM_VID"]),)
     sw.append((e, b))
 check(store_faults(sw, stores), "red arm: two stores' VID ids swapped is seen")
+check(run_faults(sw, kruns), "red arm: a store keyed to another VID inside a "
+      "machine's kit run is seen")
 c2 = dict(c)
 v = RF.voice_of(rrfac.P_KRAG)
 c2[v] = [x for x in c[v] if x[0] != "KILL"]

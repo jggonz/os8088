@@ -260,6 +260,17 @@ unknowns**, **basis**.
 
 ### 2.A Missions: the engine (Phase 5; MUST)
 
+**The design (2026-12-09)**: [REGULUS-MISSIONS-PLAN.md](REGULUS-MISSIONS-PLAN.md)
+covers A1-A5, A7-A9 and the endgame's host. Its main points:
+- missions are records in the encounter sets;
+- a 10-byte log entry, with 6 slots plus 1 for the endgame;
+- 80 bytes appended to the RUN block, which takes STATE to 11 KB;
+- waves M1-M7.
+
+It also has five worked missions in
+[regulus-missions/](regulus-missions/), MEASURED at 5,092 bytes packed in
+all.
+
 **Today**:
 - No mission exists. The station's MISSIONS row is greyed
   (REGULUS-PLAN row 17).

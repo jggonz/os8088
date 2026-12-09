@@ -173,7 +173,7 @@ def scan_star(m, p, tag):
 
 def to_the_sphere(m, p, tag):
     """4: the map's J to the star - the DYSON drawn FAR, MID, NEAR"""
-    RG.calm(m, p, None)
+    NK.calm(m, p)                       # (a Skirmish: no run, no encounter pool)
     nv = NK.nav_now(m, p)
     npoi = len(N.REGULUS["pois"])
     sel = nv.sel if nv.sel != 0xFF else nv.here

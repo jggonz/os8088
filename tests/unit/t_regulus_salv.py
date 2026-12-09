@@ -10,7 +10,7 @@ SALVAGED) after it - and against rrship.work_take at a WRECK and a BELT on
 offer (SCRAP with the bonus, ROCK without; the place WORKED in its run
 record; RRSL_SALV SALV_LOCAL | WORK_POD by the place's key; SCRAP SALVAGED,
 ROCK MINED), for every class and a sweep of system seeds and POIs; a worked
-place says NOTHING TO SALVAGE and changes nothing. The refusals: a FULL
+place says NOTHING TO TAKE and changes nothing. The refusals: a FULL
 hold says HOLD FULL and changes nothing; too fast (TOO FAST TO SALVAGE), in
 contact (ENEMY NEAR), outside the field's reach (TOO FAR TO SALVAGE), its
 animation running (no note), no salvage left or nothing on offer (NOTHING TO
@@ -211,7 +211,7 @@ def sweep(img, at, quick=False):
 def sweep_work(img, at, quick=False):
     """R at a WRECK and a BELT on offer, against rrship.work_take: every
     class (quick: two), three fits, a sweep of system seeds and POIs; then R
-    again at the same place: NOTHING TO SALVAGE, nothing changes."""
+    again at the same place: NOTHING TO TAKE, nothing changes."""
     bad, n = [], 0
     for cls in range(R.CLASS_N):
         if quick and cls not in (0, 7):
@@ -244,7 +244,7 @@ def sweep_site(img, at, quick=False):
     ORE SEAM, DERELICT, RICH VEIN, a generated id and a run-time one: the
     hold as rrship.work_take, NO run record written, the site SPENT
     (rrsite.take_spent: the table's state, the POI's flag), the segment
-    LOST; then R again: NOTHING TO SALVAGE, nothing changes. -> (bad, n)"""
+    LOST; then R again: NOTHING TO TAKE, nothing changes. -> (bad, n)"""
     import rrgal as G
     import rrsite as SI
     bad, n = [], 0
@@ -399,9 +399,9 @@ def main():
         sys.exit(1)
     print("t_regulus_salv: ok - SCR's R equals rrship.salvage_take in %d cases "
           "(8 classes, five fits, three radii, three loads, seven seeds) and rrship.work_take "
-          "at a wreck and a belt in %d (then NOTHING TO SALVAGE); the refusals and a full "
+          "at a wreck and a belt in %d (then NOTHING TO TAKE); the refusals and a full "
           "hold change nothing, each with its reason; the reach at its edge; at a SITE (22.16) "
-          "the take SPENT and no run record in %d (then NOTHING TO SALVAGE); the six red arms "
+          "the take SPENT and no run record in %d (then NOTHING TO TAKE); the six red arms "
           "part" % (n, nw, ns))
 
 

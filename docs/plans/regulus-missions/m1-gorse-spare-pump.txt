@@ -1,0 +1,73 @@
+# Regulus Run - WORKED MISSION 1 (PROPOSED, NOT BUILT, NOT SHIPPED):
+# GORSE CO, "THE SPARE PUMP" - an IN-SYSTEM DELIVERY with MISSION CARGO.
+# The design is docs/plans/REGULUS-MISSIONS-PLAN.md; its 7 says how these
+# files are measured (tools/rrproto_missions.py). rrtalk's source format,
+# under the drafts rules, plus the PROPOSED ops of the plan's 6
+# (`canmsn`, `mission`, `mstep`, `rep`, the resource MCARGO).
+#
+# THE RECORDS (the plan's 4.2 and 4.3), in the set's record order:
+#   H  MISSION  type DELIVERY, given on a BOARD (STATION), GORSE CO's
+#               stations, tiers 0-7, weight 16, limit 3 lanes, in-system;
+#               name "THE SPARE PUMP"; offer talk MG1OFFER; V0 220 (pay)
+#   S1 STEP     ARRIVE, at once; WHERE here, classes PLANET (an unvisited
+#               one of this system); ship CIVIL, GORSE CO's own hull;
+#               talk MG1CREW; V0 0 (= the mission's pay)
+#
+# OUTCOMES
+#   deliver           220 CR x the tier's scale, GORSE CO +1      (DONE)
+#   sell it to them   the pay, and 60 CR more for the "fee"        (DONE)
+#   keep the pump     nothing; GORSE CO -1; the crate goes          (FAILED)
+#   eject the crate   CANCELLED (the eject's second question)
+#   3 lanes pass      LAPSED: the crate is taken out of the hold
+
+talk MG1OFFER
+
+node OFFER
+who station
+text {NAME} DISPATCH, GORSE CO. DAYS WITHOUT AN INCIDENT: 0. TODAY'S
+text INCIDENT IS A SURVEY CREW ON A PLANET HERE WHOSE PUMP HAS STOPPED.
+para
+text WE HAVE A SPARE. WE DO NOT HAVE A PILOT. {0} CREDITS TO RUN IT OUT.
+choice TAKE THE JOB : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHAT KIND OF PUMP? -> PUMP
+choice NOT TODAY -> END
+
+node PUMP
+who station
+text THE KIND THAT KEEPS THE AIR IN. THE CREW ARE FOND OF THE AIR. THEY
+text HAVE ASKED TWICE, POLITELY, AND ONCE NOT.
+choice TAKE THE JOB : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text CRATE'S ABOARD. THE CREW ARE AT {PLACE}. DO NOT DROP IT, DO NOT
+text SIT ON IT, AND IF IT HISSES, FLY FASTER.
+choice ON MY WAY -> END
+
+talk MG1CREW
+
+node HAIL
+who pilot
+text {NAME}, GORSE SURVEY. IS THAT OUR PUMP? TELL ME THAT IS OUR PUMP.
+text WE HAVE BEEN BREATHING IN SHIFTS.
+choice HERE'S YOUR PUMP : need MCARGO 1; mstep done; givecr $0; rep GORSE 1 -> PAID
+choice IT'LL COST YOU EXTRA : need MCARGO 1; mstep done; givecr $0; givecr 60; rep GORSE -1 -> GOUGED
+choice WHAT PUMP? : mstep fail; rep GORSE -1 -> KEPT
+
+node PAID
+who pilot
+text AIR! GLORIOUS, UNSHARED AIR. DISPATCH WIRED YOUR FEE. RESET THE
+text BOARD, SOMEBODY: DAYS WITHOUT AN INCIDENT, 1.
+choice BREATHE EASY : leave -> END
+
+node GOUGED
+who pilot
+text FINE. FINE! TAKE IT. I AM WRITING YOUR NAME ON THE INCIDENT BOARD,
+text WHICH IS ALSO THE COMPLAINTS BOARD.
+choice PLEASURE : leave -> END
+
+node KEPT
+who pilot
+text ...RIGHT. WELL. WE'LL HOLD OUR BREATH, THEN. WE'RE GOOD AT IT NOW.
+choice CLOSE CHANNEL : leave -> END

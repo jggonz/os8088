@@ -3304,12 +3304,6 @@ r3_clampa:
     ret
 
 ; =============================================================================
-; r3_dplot - this frame's dust, as r3_dstep recorded it: each byte becomes
-; old ^ ((old ^ dot) & pixel). ES = COMPOSE.
-; =============================================================================
-r3_dplot:
-
-; =============================================================================
 ; The backdrop (COMBAT-PLAN 4.11, rrrender's discs). r3_bdprep finds each
 ; blob's disc (r3_dgeom) and the backdrop's analytic box, slot 0, before the
 ; dust is plotted; r3_bddraw draws it.
@@ -6170,8 +6164,19 @@ r3_kpage:
 .x:
 %endif
     ret
+
+; =============================================================================
+; r3_dplot - this frame's dust, as r3_dstep recorded it: each byte becomes
+; old ^ ((old ^ dot) & pixel). ES = COMPOSE.
+; =============================================================================
+r3_dplot:                           ; (the label WITH its body: the
+                                    ; same-offset order moves whole units, 7.5.1)
 %if R3_P16
     jmp r3_dplotp
+..@r3_dpj:
+ %if ..@r3_dpj - r3_dplot < 2 || ..@r3_dpj - r3_dplot > 3
+  %error "r3_dplot is not its own body: the label moved without its JMP (7.5.1)"
+ %endif
 %else
     mov cl, [r3_ndc]
     xor ch, ch
@@ -6180,6 +6185,9 @@ r3_kpage:
     mov di, RRD_DUST                ; (and its entries of the list, which
 r3_dplot0:                          ; r3_dirty finishes; r3_fddraw's entry:
 .p:                                 ; CX records at SI, their entries at DI)
+ %if r3_dplot0 - r3_dplot != 15
+  %error "r3_dplot is not its own body: the label moved without its code (7.5.1)"
+ %endif
     lodsw                           ; AX = the offset
     mov bx, ax
     lodsw                           ; AL = the bits kept, AH = the colour
@@ -6834,7 +6842,10 @@ r3_putx:
 %include "rr3dp.inc"                ; a page's path: planar (REGULUS-SPEC 8.3)
 %endif                              ; and the Hercules card's (8.4)
 
-R3_NPLOT    equ R3NPLOT
+; (R3_NPLOT, r3_dpatch's count, is defined AT r3_ppat - the table it counts -
+; never here: the walks after r3_setgeom (R3UX/R3UY) plot too, and an equ
+; taken before them counted 0 of rr3dh/rr3dk/rr3dc's 8 sites, so r3_dpatch's
+; `loop` ran 65,536 times patching its whole segment - REGULUS-SPEC 7.5.1)
 
 ; =============================================================================
 ; r3_setgeom - the geometry record changed (or this is the first frame): pick
@@ -7694,12 +7705,18 @@ r3_lwalk:   dw r3_lw0, r3_lw1, r3_lw2, r3_lw3, r3_lu0, r3_lu1, r3_lu2, r3_lu3
 %endif
 
 %include "rr3dnav.inc"              ; THE NAV EXTENSION (REGULUS-SPEC 17.9)
+R3_NPLOT    equ R3NPLOT             ; (every R3PLOT is above: the end asserts it)
+%assign R3NPLOT_PP R3NPLOT
+%if R3NPLOT == 0
+ %error "R3_NPLOT is 0: r3_dpatch's loop would run 65,536 times"
+%endif
 r3_ppat:                            ; every R3PLOT's two immediates (the
 %assign k 0                         ; planar walks' too)
 %rep R3NPLOT
             dw ..@r3_pw %+ k - 2, ..@r3_ph %+ k - 2
  %assign k k + 1
 %endrep
+            times -(($ - r3_ppat) != R3_NPLOT * 4) db 0 ; r3_dpatch's count IS the table's rows
 r3_sites:
 %ifdef R3_SITES
 %include R3_SITES
@@ -8150,6 +8167,9 @@ R3VARF r3_lpC, R3_LMAXP * 4 * R3_NLE
 R3VARF r3_lnC, R3_NLE
 %endif
     R3FCLOSE
+%if R3NPLOT != R3NPLOT_PP
+ %error "an R3PLOT after r3_ppat: R3_NPLOT and the table miss its sites"
+%endif
 R3_SHN      equ R3_BSSN             ; the shared vars' bytes
 %assign R3_FGN R3_FG + 1
     RR_MODULE_END R3_B0 - R3_E + R3_SHN + R3_FH%[R3_FGN]

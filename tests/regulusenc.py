@@ -20,6 +20,7 @@ fails the premise rather than the feature.
      C opens ITS talk - the pilot's (RRTS_PILOT), RRTK_ENCSURV, V0 90;
      JUST PASSING then CLOSE CHANNEL: the outcome LEAVE, SYSTEM, the ship
      gone (it jumps out);
+  (E5) between 1 and 2: the run SAVED (Esc, Esc) and CONTINUED (Enter);
   3. J home and J back to the planet: NOTHING - no contact, no talk, the
      live state none (the bit: once a place, 23.5.5).
 
@@ -33,8 +34,15 @@ fails the premise rather than the feature.
      then CLOSE CHANNEL: LEAVE, the trader gone;
   2. J to the beacon again: it ARRIVES (HERE the beacon), nothing fires.
 
+THE BASE (E5, REGULUS-SPEC 23.15): at each talk's open the topic window is
+the talk's chunk byte for byte (unpacked against the base staged in front of
+it) and THE RUN'S RAM holds the base; the event leg SAVES and CONTINUES
+between the sun and the planet, so the tender's talk opens after CONTINUE.
+
 ENCRED=1 is the red arm: every encounter's weight left 0 (no record can be
-picked) - each leg's first check FAILS. ENCSHOTS=dir keeps the glass.
+picked) - each leg's first check FAILS. ENCBASERED=1 zeroes THE BASE in
+THE RUN'S RAM before the talk that is checked - its window check FAILS.
+ENCSHOTS=dir keeps the glass.
 
     python3 tests/regulusenc.py --leg event|hail [--machine os8088_xt_vga]
 """
@@ -83,6 +91,71 @@ def shot(m, tag, name):
         os.makedirs(d, exist_ok=True)
         wd, ht, data = m.fbuf(0)
         M.write_png_rgb(os.path.join(d, "%s-%s.png" % (tag, name)), wd, ht, data)
+
+
+BASE = {}
+
+
+def window(m, p, tag, talk, what):
+    """THE BASE (REGULUS-SPEC 23.15, wave E5): an open encounter talk's topic
+    window - MODELS at RRK_WIN, as rr_sv_enctop left it: the base copied in
+    front, the chunk unpacked behind it, moved down - is the talk's CHUNK
+    byte for byte (rrenc.chunk_of of the set's chunk holding `talk`), and
+    THE RUN'S RAM holds the base unpacked at its head's RRE_HBASE"""
+    if not BASE:
+        BASE["base"] = E.base_build()
+        for sd in E.SETS:
+            for ch in E.chunk_talks(E.set_talks(sd)):
+                for t in ch:
+                    BASE[t["name"]] = E.chunk_of(ch)
+    want = BASE[talk]
+    ck = RG.bss_off("build/regulus.lst", r"\[rr_ckds\]")
+    m.pause()
+    try:
+        seg = struct.unpack("<H", p.spine_read(ck, 2))[0]
+        bat = struct.unpack("<H", bytes(m.read((seg << 4) + 16 + K["RRE_HBASE"], 2)))[0]
+        base = bytes(m.read((seg << 4) + bat, E.BASE_BYTES)) if bat else b""
+        mseg = p.block()["segs"]["MODELS"]
+        got = bytes(m.read((mseg << 4) + E.RRK_WIN, len(want)))
+    finally:
+        m.run()
+    check(bat and base == BASE["base"], "%s: %s: THE RUN'S RAM's base at %d is %s rrenc.base_build's"
+          % (tag, what, bat, "" if base == BASE["base"] else "NOT"))
+    check(got == want, "%s: %s: the topic window is %s %s's chunk (%d bytes, unpacked against "
+          "the base; first difference at %s)" % (
+              tag, what, "" if got == want else "NOT", talk, len(want),
+              next((i for i in range(len(want)) if got[i] != want[i]), None)))
+    print("regulusenc: %s: %s: the window holds %s's chunk (%d bytes) behind THE BASE: %s"
+          % (tag, what, talk, len(want), got == want), flush=True)
+
+
+def base_red(m, p):
+    """ENCBASERED=1: THE BASE in THE RUN'S RAM zeroed (the read made it, the
+    open copies it): every chunk unpacks against nothing - the window checks
+    FAIL"""
+    ck = RG.bss_off("build/regulus.lst", r"\[rr_ckds\]")
+    m.pause()
+    try:
+        seg = struct.unpack("<H", p.spine_read(ck, 2))[0]
+        bat = struct.unpack("<H", bytes(m.read((seg << 4) + 16 + K["RRE_HBASE"], 2)))[0]
+        m.write((seg << 4) + bat, bytes(E.BASE_BYTES))
+    finally:
+        m.run()
+    print("regulusenc: ENCBASERED: THE BASE at %d zeroed" % bat, flush=True)
+
+
+def to_continue(m, p, tag):
+    """(E5) the run SAVED and CONTINUED: Esc, LEAVE? Esc (the save, the
+    TITLE), Enter (CONTINUE, the title's first choice) - back in SYSTEM, the
+    zones calmed again (CONTINUE makes the system again)"""
+    RG.to_title(p)
+    p.wait_ticks(6)
+    NK.key(p, "Enter", "CONTINUE")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"] and d["slots"]["M2"][1] == K["RRM_NAV"],
+           "CONTINUE's flight", 40.0)
+    p.wait_ticks(40)
+    RG.calm(m, p, None)
+    print("regulusenc: %s: CONTINUE" % tag, flush=True)
 
 
 def topic_ids():
@@ -218,6 +291,7 @@ def leg_event(m, p, tag, home, ent, red):
         pass
     p.wait_ticks(40)
     shot(m, tag, "e1-sun-talk")
+    window(m, p, tag, "ENCSUN", "the sun's talk")
     node, spk, _, v = talk_block(m, p)
     check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCSUN"] and spk == K["RRTS_ENC"]
           and vbit(m, p, home, 0) and ne_state(m, p) == NES_NONE,
@@ -229,6 +303,11 @@ def leg_event(m, p, tag, home, ent, red):
     shot(m, tag, "e1-sun-after")
     check(p.block()["mode"] == K["RRMO_SYSTEM"], "%s: the sun's talk ended in mode %d, not "
           "SYSTEM" % (tag, p.block()["mode"]))
+    # (E5) SAVE and CONTINUE: the next talk opens from THE RUN'S RAM as
+    # CONTINUE leaves it - its base too
+    to_continue(m, p, tag)
+    if os.environ.get("ENCBASERED"):
+        base_red(m, p)
     # 2. AN EVENT WITH A SHIP: the planet, the shipped weights
     if not red:
         RG.enc_weights(m, p, [c["weight"] for c in E.CORE])
@@ -250,6 +329,7 @@ def leg_event(m, p, tag, home, ent, red):
     holds(m, p, tag, "the survey tender")
     open_by_c(m, p, tag, "the survey tender")
     shot(m, tag, "e1-planet-talk")
+    window(m, p, tag, "ENCSURV", "the tender's talk, after CONTINUE")
     node, spk, _, v = talk_block(m, p)
     check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCSURV"]
           and spk == K["RRTS_PILOT"] | K["RRTS_ENC"] and v[0] == 90,
@@ -288,6 +368,8 @@ def leg_hail(m, p, tag, home, ent, red):
         return
     if not red:
         RG.enc_weights(m, p, [c["weight"] for c in E.CORE])
+    if os.environ.get("ENCBASERED"):
+        base_red(m, p)
     bc = tr[0]
     HA.jump1(m, p, tag, bc, npoi)
     line = hail_line(m, p)
@@ -308,6 +390,7 @@ def leg_hail(m, p, tag, home, ent, red):
     holds(m, p, tag, "the free trader")
     open_by_c(m, p, tag, "the free trader")
     shot(m, tag, "e2-trader-talk")
+    window(m, p, tag, "ENCTRAD", "the trader's talk")
     node, spk, _, v = talk_block(m, p)
     check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCTRAD"]
           and spk == K["RRTS_PILOT"] | K["RRTS_ENC"] and v == (150, 110),

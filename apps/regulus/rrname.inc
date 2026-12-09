@@ -10,6 +10,9 @@
 ; rg_taken (CF=1 when RG_NM's 8 bytes are a name already made; keeps BX),
 ; rg_keep (BL = an index: RG_NM is its name; keeps BX), and the cells
 ; RG_NM (16 bytes), RG_SEED (dw), RG_ML, RG_LEN, RG_K, RG_MIDF (db) in DS.
+; RG_SETUP defined (SHL's SETUP row): the one name made - nothing taken,
+; nothing kept (no rg_taken, no rg_keep), and no 'X' fallback and no RG_K,
+; its names proved never to need one (t_regulus_gal, every seed).
 ; The tables (build/rrgen/rrnamet.inc, rrgal.py --emit) are read through
 ; ES. Every routine keeps BX unless it says otherwise.
 ; =============================================================================
@@ -56,7 +59,9 @@ rg_dsyl:
 ; the index's name. Keeps BX
 rg_name:
     push bx
+%ifndef RG_SETUP
     mov byte [RG_K], RG_NAME_TRIES
+%endif
 .try:
     call rg_nclr
     mov cl, RG_NAME_MID
@@ -80,8 +85,10 @@ rg_name:
     mov [RG_LEN], al
     cmp al, [RG_ML]             ; too long
     ja .no
+%ifndef RG_SETUP
     call rg_taken               ; taken
     jc .no
+%endif
     xor bx, bx                  ; a BLOCK word anywhere
 .b:
     mov al, [RG_NM + bx]
@@ -133,8 +140,15 @@ rg_name:
     inc si
     loop .d
     pop bx
+%ifdef RG_SETUP
+    ret
+%else
     jmp rg_keep
+%endif
 .no:
+%ifdef RG_SETUP                 ; (SHL: SETUP's names never fall back -
+    jmp .try                    ; t_regulus_gal makes all 65,536 seeds'
+%else                           ; within RG_NAME_TRIES; no RG_K)
     dec byte [RG_K]
     jz .xx
     jmp .try
@@ -160,4 +174,5 @@ rg_name:
     loop .h
     pop bx
     jmp rg_keep
+%endif
 

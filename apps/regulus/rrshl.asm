@@ -45,7 +45,7 @@
         RR_VERB sh_frame            ; 5 RRV_M_FRAME
     RR_VERBS_END
 
-%define FSIM_NOAREAS                ; (the areas' names, not FLT's table)
+%define FSIM_NOAREAS                ; (the FA_ numbers, not FLT's table)
 %include "rrsim.inc"                ; GENERATED: the block's map, the presets
 %include "rrshipf.inc"              ; GENERATED: the classes (the slot box's names)
 %include "rrtitle.inc"              ; GENERATED: the front screen's (15.9)
@@ -1681,9 +1681,8 @@ sh_f_ship:
 ; blank-padded (REGULUS-SPEC 18.26.5): its star's, made as the galaxy names
 ; a node - rg_name (rrname.inc, NAV's own source) on the seed ^ RG_NAME_XOR,
 ; longest 7, nothing taken - so the row shows the name the flight will
-; have. Keeps BX. Clobbers AX CX DX SI
+; have. Clobbers AX BX CX DX SI (sh_f_ship's .n8 needs none of them)
 sh_sysname:
-    push bx
     push di
     mov ax, [sh_gseed]
     xor ax, RG_NAME_XOR
@@ -1702,10 +1701,9 @@ sh_sysname:
 .s:
     stosb
     loop .c
-    pop bx
     ret
-; the name maker's draw, odds and bookkeeping as SHL needs them (the name
-; is the only one made: nothing is taken, nothing kept; no sound to poll)
+; the name maker's draw and odds as SHL needs them (the name is the only
+; one made: nothing is taken, nothing kept - RG_SETUP; no sound to poll)
 rg_draw:
     mov ax, 25173
     mul word [RG_SEED]
@@ -1718,10 +1716,7 @@ rg_chance:
     call rg_draw
     cmp al, cl
     ret
-rg_taken:
-    clc
-rg_keep:
-    ret
+%define RG_SETUP                    ; (the one name: no rg_taken, no rg_keep, no fallback - t_regulus_gal)
 %include "rrname.inc"               ; rg_name, NAV's (REGULUS-SPEC 18.6)
 
 ; sh_hex4 - DX in four hex digits at ES:DI
@@ -4738,7 +4733,6 @@ SV RG_NM, 16                        ; rg_name's (rrname.inc): the name made,
 SV RG_SEED, 2                       ; its stream, its longest, its length, its
 SV RG_ML, 1                         ; tries left and its middle's flag
 SV RG_LEN, 1
-SV RG_K, 1
 SV RG_MIDF, 1
 SV sh_rseed, 2                      ; NEW RUN's galaxy seed (18.17)
 SV sh_liv, 1                        ; SETUP's enemy's LIVERY (11.6.3), 0..RRL_COUNT

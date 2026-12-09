@@ -2667,7 +2667,7 @@ def salv_pick(things, speed, contact):
     reach (trange < salv_reach), a load's animation running: 0 (nothing,
     no note), at or over the docking speed TOO FAST, else ITS LOAD; outside
     the reach, TOO FAR - unless a later field decides. No field with
-    salvage: NOTHING TO SALVAGE. -> (n, 0) the field to take, or (None,
+    salvage: NOTHING TO TAKE. -> (n, 0) the field to take, or (None,
     the refusal)."""
     import rrnav as N_
     why = N_.RF_NOSALV

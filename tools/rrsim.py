@@ -5587,8 +5587,10 @@ def frame_objects(st, area, fs):
 
 
 def area_emit():
-    """FLT's area table (fa_tab, FA_SIZE bytes an area), the nebula
-    templates (fa_neb, 5 bytes a blob) and SHL's names (fa_names)."""
+    """FLT's area table (fa_tab, FA_SIZE bytes an area) and the nebula
+    templates (fa_neb, 5 bytes a blob). SHL wants neither: its SETUP has no
+    area row since GENVER 9 (REGULUS-SPEC 18.26.5), so the names it showed
+    (fa_names) are not emitted."""
     L = ['FA_N equ %d' % len(AREAS), 'FA_NPUBLIC equ %d' % FA_NPUBLIC,
          'FA_DEFAULT equ %d' % FA_DEFAULT, 'FA_SIZE equ %d' % FA_SIZE,
          'FA_ITEMSZ equ %d' % FA_ITEMSZ, 'FA_ZMIN equ %d' % FA_ZMIN,
@@ -5596,7 +5598,7 @@ def area_emit():
          'FA_NEBULA equ %d' % FA_NEBULA, 'FA_STATION equ %d' % FA_STATION,
          'FA_TPL equ %d' % FA_TPL,
          'FA_NBLOB equ %d' % len(NEB_BLOBS[0]),
-         '%ifndef FSIM_NOAREAS               ; (SHL wants the names alone)', 'fa_tab:']
+         '%ifndef FSIM_NOAREAS               ; (SHL wants the numbers alone)', 'fa_tab:']
     assert all(sh & 0x7F in (0, 4, 5, 6) for b in NEB_BLOBS for row in b for sh in row[:2])
     for name, light, items in AREAS:
         assert len(name) == 7 and len(items) <= FA_ITEMS
@@ -5615,7 +5617,6 @@ def area_emit():
         for ush, vsh, r, mat, shade in blobs:
             L.append('    db %d, %d, %d, %d, %d' % (ush, vsh, r & 0xFF, r >> 8, MAT_IDS[mat] * 8 + shade))
     L.append('%endif')
-    L.append("fa_names: db %s" % ', '.join("'%s'" % n for n, _, _ in AREAS))
     return L
 
 

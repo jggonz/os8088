@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """t_regulus_encmod - Regulus Run's ENCOUNTERS as ASSEMBLED in NAV (apps/
 regulus/rrenc.inc in build/rrnav.bin) equal their reference, tools/rrenc.py,
-on an 8086 emulated by unicorn (REGULUS-SPEC 23, waves E1-E3; the row
+on an 8086 emulated by unicorn (REGULUS-SPEC 23, waves E1-E3 and E5; the row
 `regulus-enc-exact`).
 
 Host only, no MartyPC: the built module's own code called by label off its
@@ -29,10 +29,14 @@ SELFTEST door (DH 1, then DH 2 a node's system):
     inside it (the bit, the ship); an abort's drop-out disarms;
   * THE CHUNK (23.14.4): every fire leaves NE_CHK = rrenc.chunk_at's
     descriptor of the record's chunk in THE RUN'S RAM;
+  * THE BASE (E5, 23.15.2): the head's RRE_HBASE the place behind the sets,
+    the base unpacked there (the spine's read, played here as rr_encrd does
+    it), the pool table behind it - all inside the image compared above;
   * RED ARMS, watched go red: ROLL_SALT doctored in the image must part
     ne_entry from the model; the bit's test in ne_entry made a no-op must
     let a place been to fire again; ENC_SALT doctored must part THE RUN'S
-    RAM from ram_load's.
+    RAM from ram_load's; NAV's room for the base doctored away, and the read
+    not unpacking the base, each part THE RUN'S RAM from ram_load's.
 
     python3 tests/unit/t_regulus_encmod.py [--seeds N]
 """
@@ -96,6 +100,7 @@ def spine(m, ram_bytes):
     and BX `ram_bytes` - and RRSV_ENCRD, each list row's set copied out of the
     built pack, the head's state RRES_READ. Every other service: AX 0"""
     m.reads = 0
+    m.nobase = getattr(m, "nobase", False)
 
     def hook(uc, addr, size, ud):
         ah = uc.reg_read(UC_X86_REG_AX) >> 8
@@ -114,6 +119,16 @@ def spine(m, ram_bytes):
             for k in range(n):
                 at, ln, off = struct.unpack("<HHI", bytes(uc.mem_read(base + di + 16 + 8 * k, 8)))
                 uc.mem_write(base + at, RAW[off:off + ln])
+            # THE BASE (23.15.2), as rr_encrd: the first row's set's one chunk
+            # unpacked at the head's RRE_HBASE place (0: none)
+            bat = struct.unpack("<H", bytes(uc.mem_read(base + di + K["RRE_HBASE"], 2)))[0]
+            if bat and not m.nobase:
+                s0 = struct.unpack("<H", bytes(uc.mem_read(base + di + 16, 2)))[0]
+                pl, rl = struct.unpack("<HH", bytes(uc.mem_read(base + s0 + 8, 4)))
+                try:                    # (a red arm's first row is not the base
+                    uc.mem_write(base + bat, E.unlzb(bytes(uc.mem_read(base + s0 + 12, pl)), rl))
+                except ValueError:      # set: the spine writes garbage, the
+                    pass                # image parts all the same)
             uc.mem_write(base + di + K["RRE_HSTATE"], bytes([K["RRES_READ"]]))
         uc.reg_write(UC_X86_REG_EFLAGS, fl)
     m.mu.hook_add(UC_HOOK_CODE, hook, begin=I.SPINE << 4, end=I.SPINE << 4)
@@ -321,13 +336,15 @@ def main():
     check(not bad, "THE POOL: ne_pool's roll, read list and pool table are rrenc.ram_load's image "
           "byte for byte over %d galaxies at the least machine's %d bytes; one read a seed"
           % (len(seeds), lst), "REGULUS-SPEC 23.14.3: " + "; ".join(bad))
-    small = E.RAM_HEAD + E.enc_stage(E.pack_dir(RAW)[1]) + E.pack_dir(RAW)[1][0]["charge"]
+    dd = E.pack_dir(RAW)[1]
+    small = E.RAM_HEAD + E.enc_stage(dd) + dd[0]["charge"] + dd[1]["charge"]
     ms = I.Mod("rrnav")
     spine(ms, small)
     ms.verb(K["RRV_INIT"])
     bad = images(ms, seeds[:2], small)
-    check(not bad and pool_of(seeds[0], G.galaxy(seeds[0]), small)["order"] == [0],
-          "...and at a budget for the CORE set alone (%d bytes): CORE alone, as ram_load" % small,
+    check(not bad and pool_of(seeds[0], G.galaxy(seeds[0]), small)["order"] == [0, 1],
+          "...and at a budget for THE BASE and the CORE set alone (%d bytes): those alone, as "
+          "ram_load" % small,
           "REGULUS-SPEC 23.14.3: " + "; ".join(bad))
     bad, n, hits = entries(m, seeds)
     check(not bad and hits > 20, "ne_entry equals rrenc.poi_entry at %d asks (%d with a record) "
@@ -377,6 +394,26 @@ def main():
         red.verb(K["RRV_INIT"])
         check(images(red, seeds, lst), "RED ARM: the CORE sets not loaded first parts THE RUN'S "
               "RAM from ram_load", "if not, the sets' roll is checked by nothing")
+    # RED ARM 4 (E5, THE BASE, 23.15.2): NAV's room for the base doctored away
+    # (add dx, ENC_BASE: 81 C2 00 10, its 4096 a 0) - the pool table lands on
+    # the base: THE RUN'S RAM parts from ram_load's
+    pat = bytes([0x81, 0xC2, 0x00, 0x10])
+    at = [i for i in range(m.L["ne_pool"], m.L["ne_dirp"]) if img.startswith(pat, i)]
+    if check(len(at) == 1, "ne_pool's `add dx, ENC_BASE` is in rrnav.bin once", "no red arm (%d)"
+             % len(at)):
+        red = I.Mod("rrnav", patch=(("ne_pool", at[0] - m.L["ne_pool"] + 3, b"\x00"),))
+        spine(red, lst)
+        red.verb(K["RRV_INIT"])
+        check(images(red, seeds[:2], lst), "RED ARM: no room left for THE BASE parts THE RUN'S "
+              "RAM from ram_load", "if not, the base's place is checked by nothing")
+    # ...and the base's BYTES are in what images() compares: the spine's read
+    # not unpacking it parts the image too
+    red = I.Mod("rrnav")
+    red.nobase = True
+    spine(red, lst)
+    red.verb(K["RRV_INIT"])
+    check(images(red, seeds[:2], lst), "RED ARM: THE BASE not unpacked by the read parts THE "
+          "RUN'S RAM from ram_load", "if not, the base's bytes are checked by nothing")
     done("t_regulus_encmod")
 
 

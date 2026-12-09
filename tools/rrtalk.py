@@ -438,10 +438,11 @@ def parse_ops(s, where):
     return ops
 
 
-def load(path=None, drafts=False):
+def load(path=None, drafts=False, lines=None):
     """-> [talk dict(name, topic, esc, starts, nodes [dict(name, who, title,
     paras, choices)])] in file order (the files sorted); drafts: the
-    drafts/ directory's instead (never shipped)"""
+    drafts/ directory's instead (never shipped); `lines`: `path`'s source
+    already read (rrenc's library expansion, REGULUS-SPEC 23.15.4)"""
     d = DRAFTDIR if drafts else TALKDIR
     files = [path] if path else sorted(os.path.join(d, f) for f in os.listdir(d)
                                        if f.endswith(".txt"))
@@ -449,7 +450,7 @@ def load(path=None, drafts=False):
     for fn in files:
         cur = node = None
         topic = "STORY"
-        for n, raw in enumerate(open(fn), 1):
+        for n, raw in enumerate(open(fn) if lines is None else lines, 1):
             line = raw.rstrip("\n")
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
