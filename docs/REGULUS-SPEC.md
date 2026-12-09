@@ -5999,7 +5999,11 @@ weapon's FOCUS, itself capped at grade 2: +20 at most) are DERIVE terms
 WREN, PILGRIM and ATLAS), GLEANER's salvage (+64 to the class's, to 255),
 WARHORN's x5/4 and HUSH's x3/4 interception odds, PRIESTHOLE and MASTHEAD's
 sensor are `rrship.util_terms` - numbers for the waves that read them (A4's
-STN and NAV, the salvage wave, the map). No tick reads them.
+STN and NAV, the salvage wave, the map). No tick reads them. *Since then
+two have readers outside the tick:* GLEANER's salvage (the salvage wave,
+`RR_SIMVER` 39, 12.10.9: SCR's `rrpod.inc`) and MASTHEAD's sensor (the
+galaxy map's scan reach, 21.11: SCR's `rrgmap.inc`, `rrgal.scan_reach`) -
+MASTHEAD is still `UF_LATER`, never sold, so only its sale is withheld.
 
 **Keys** (for now, plan 10.5; the key rework is coming): SHL's U and V set
 the link's **`RRSL_UTIL`** (bit 0, bit 1; `RRSL_SIZE` 24), which FLT's link
@@ -10917,9 +10921,11 @@ that ticks calls into it (`jump_step` is the jump's step for it and for
 NAV equal to it tick for tick: the overlay, the selection, Tab, the spool and
 its autopilot, the jump, arrival, abort, interception and escape, the area
 built at every drop-out, NAV's packet (`rrnav.nav_packet`), the message
-line, SETUP's SYSTEM choice. **Not built**: the map and the dock screens
-(N6: the N1 stubs stand), the panel (17.12), NAV's sounds (N6), props and a
-second system (N7). Each subsection says which wave builds what it does not.
+line, SETUP's SYSTEM choice. *At N4 these were not built yet and are
+now (this paragraph is N4's state):* the map and the dock screen (N6,
+17.12.1, measured in 17.20), the panel (17.12), NAV's sounds (N6: its cues
+through SND's `RRSV_SNDCUE`), the props (N7, 11.6) and systems beyond
+KESTREL (GEN, section 18). Each subsection says which wave built what.
 
 ### 17.1 Units, and the two classes of thing
 
@@ -13573,10 +13579,11 @@ area; the system record's 512 bytes and 16 POIs.
   REVERSE; the owner's first-look items (the offer with the overlay off;
   nothing hops at a jump's ends). NAV's tones (DONE 2026-12-06, 14.3: a
   tone a refusal, the spool, its giving up, the speaker's departure and
-  a rate-limited selection tick, `RR_ABI` 21). NOT done: the dock's launch; a choice's outcome that
-  changes the run (and its event); the map's selection in a recording (an
-  event); NAV over 75% of its slot - the screens (8.9KB) should move to a
-  module of their own (X2 grown, or a split) before N7 adds to NAV.
+  a rate-limited selection tick, `RR_ABI` 21). NOT done at N6, and all
+  built since: the dock's launch (`RRSL_LAUNCH`, `rrnav.launch`, 17.10); a
+  choice's outcome that changes the run (a talk's outcome, 20.8); the
+  map's selection in a recording (`RR_SIMVER` 11, 17.14); NAV's screens
+  moved to a module of their own, SCR (17.21, `RR_ABI` 17).
 - **N7, the props** - BUILT (11.6, 12.11; `RR_ABI` 23, `RR_SIMVER` 13):
   the PROPS part read into MODELS at the door, R3D's guest slot in all
   four builds, the props' own bumps and the lanegate's ring, KESTREL's
@@ -13933,7 +13940,8 @@ hail answered in the viewfinder on the glass after this round's changes
 (it was, CGA, before the drop-out pin); paging (every KESTREL entry is one
 page); a recording made with F9 in a SYSTEM flight replayed by
 `rrnav.play_system` (the writer is built; no run saved one); the dock's
-launch (not built).
+launch (not built at N6; built since - `RRSL_LAUNCH`, `rrnav.launch`,
+17.10).
 
 Since then (2026-12-06): F9 in a SYSTEM flight writes the system record
 and `rrnav.play_system` replays it (`regulusnavkeys`, CGA leg, 17.14); a
@@ -17192,11 +17200,15 @@ part sits in the hold. Swapping parts is the station's **PARTS** screen (a
 tab, 19.14), read-only in this phase and live in Phase 4b; buying is 4b's
 MARKET. Six starter parts are in the table (proposed).
 
-*As built (H2):* `derive` makes the 46-byte block. On the guest the
-derivation is not built yet (H4/H5's `rrderive.inc`): FLT's presets
-`fs_pship0..7` are `rrship.derive_fields(k)` emitted by `rrsim.py emit`, and
-a cargo-laden block reaches FLT only by the link (`RRSL_PSTAT`, the block
-at `RRST_DSTAT`, 19.8) - proved with a poked mass in `regulusflight` 3c.
+*As built (H2):* `derive` makes the 46-byte block. *(H2's note said the
+guest's derivation was not built; it is, since `9fc080b6f` (RR_ABI 66):)*
+`rrderive.inc` derives the block on the guest out of the ship record and
+the hold, included by FLT (`rrflt.asm`, a CONTINUE's block), SHL (its
+REPRIEVE part alone, `RD_REPONLY`) and the station core STC (`rrstc.asm`).
+FLT's presets `fs_pship0..7` (`rrship.derive_fields(k)`, emitted by
+`rrsim.py emit`) are the STOCK blocks it starts from, and a cargo-laden
+block from STN still reaches FLT by the link (`RRSL_PSTAT`, the block at
+`RRST_DSTAT`, 19.8) - proved with a poked mass in `regulusflight` 3c.
 
 ### 19.4 The hold and the items
 
@@ -18025,13 +18037,14 @@ unchanged. The faction areas inside a system are 21.5's, not this.
   row's 0 as it is parts at the first interception). `t_regulus_ship`
   holds that `ENC_BASE` and the sectors reach every faction, red when the
   lane names THE FEDS again.
-- **The limit is the galaxy's, not the ladder's.** Sectors are nearest
-  to six seeded centres (rrgal step 4), and **71 of 586 galaxy seeds (12%)
-  leave a sector with no node**: in such a run that faction holds no
-  system, so its ladder is not flown (SCALLYWAGS is always reachable:
-  the open and the belt). Closing it is a `GALVER` step - a centre with no
-  node takes its nearest node from a sector of two or more - in rrgal and
-  in the guest's generator; it is not built here.
+- **The limit was the galaxy's, not the ladder's - and it is gone.** At
+  `GALVER` 2 sectors were nearest to six seeded centres (rrgal step 4), and
+  71 of 586 galaxy seeds (12%) left a sector with no node, so that
+  faction held no system and its ladder was not flown. `GALVER` 3 (21.5)
+  removed the sectors: every node rolls its own PRIMARY and 0..2
+  SECONDARY factions (`rrgal.py`, `GALVER`), so no faction is left out by
+  the geometry (the faction plan's 5.2 measured 30 galaxies), and the
+  `GALVER` step proposed here was not needed.
 - Cost: NAV +20 bytes (`rrnav.bin` 22,220 -> 22,240 against the pilot
   store's tree): the faction resolved once, the ladder's, the parley's
   and the pilot's reads of it (a disp16 where `[si + 1]` was), the
@@ -19214,7 +19227,10 @@ strip's save and the cheap close, and SHL's slot M1 had 34 bytes idle
 beside R3D's base; STN +2,125 bytes of image (25,820 -> 27,945) and +55 of
 bss, slot M4 32 -> 34KB (rrbudget, derived), the package 188 -> 189 of the
 360KB disk's 354 clusters with the sixth tutorial page; SCR +84, SHL +14.
-A module of their own would have duplicated that path.
+A module of their own would have duplicated that path. *(Superseded by
+the station split, `RR_ABI` 116, 19.13.2: the pages and the talks ARE a
+module of their own now, TLK in slot M5, and the shared path is one copy
+in the station core STC, slot M6, `RR_ABI` 124, 19.13.3.)*
 
 **The two kinds** (`st_pgk`): the TUTORIAL - the TUTOR topic's `PAGE`
 entries, six now (H-S24's five and `STATIONS`), and the BACKSTORY TALK -
@@ -19529,8 +19545,8 @@ In STN and TLK the front is bytes - the data, then part A as zeros; in
 STC the same lines are assembled into a NOBITS section, labels with no
 bytes. STN's own bss (the panel's, title's, detail's and grid's caches, the
 outline's points, the popup's) is **PART B**, after its image as before
-(`ST_PARTB`). The front is 0x0050..0x1053 (4,099 bytes of data) plus part
-A to 0x191C.
+(`ST_PARTB`). The front is 0x0050..0x1039 (4,073 bytes of data; 0x1053 and 4,099
+until RR_ABI 126) plus part A to 0x1902.
 
 - **Part A is zeroed by INIT** (`ST_AZERO`, STN's and TLK's): it is bss in
   all but place, and the spine's load zeroes only past the image (7.4: a
@@ -19542,7 +19558,7 @@ A to 0x191C.
   and equate at one value in all three, the front's bytes equal in STN
   and TLK (but the class records' outline words: 0 in TLK, 19.13.2), and
   every caller thunk landing on a jump-table `JMP` to the routine of its
-  own name. MEASURED: 335 labels, 82 thunks.
+  own name. MEASURED: 335 labels, 82 thunks (332 since RR_ABI 126).
 
 **The call.** A caller names a core routine as it did; the name is a
 THUNK (`rrstcx.inc`, 5 bytes), so no call site changed:
@@ -19585,16 +19601,24 @@ text putter as DS offsets, the layout records (`st_lylo`, `st_lyh`) hold
 pointers STN follows, and STN's own code reads the e16 tables, the
 station records and the armoury's. A table moved into STC would be read
 `cs:` in the core and still be needed at a DS offset by every caller that
-is handed a pointer - held twice again. **One table is read through CS**:
+is handed a pointer - held twice again. **What is read through CS**:
 `rrderive.inc`'s jump table (`RD_CSEG cs:`), code addresses inside STC
-itself. The core's own small tables (the colours, the hatch, the lamp,
-the grade squares: ~400 bytes) could move into STC under `cs:` and leave
-each caller; NOT done (4,099 bytes of front stay held twice for ~400).
+itself, and (RR_ABI 126) **the core's own small tables no pointer leaves**,
+at the end of `rrstc.asm`: the hull's patterns (`st_hpat`, 6 bytes, read
+once a screen by `st_geo`), the grade squares (`st_gsq`, 4) and the lamps
+(`st_ulamp`, 16). They left THE FRONT, so STN and TLK are each 26 bytes
+shorter and STC 31 longer (the five `cs:` prefixes): **21 bytes** net, all
+three resident together. The roles' colours (`st_col1`/`2`/`4`, 30 bytes)
+STAY: `st_geo` stores the chosen table's address in `st_cols`, and STN's
+own code reads it through DS. MEASURED against the ~400 bytes this
+paragraph once guessed: the four tables it named were 56 bytes, and only
+26 of them could move. The front is otherwise held twice as before.
 
 **The rules it is an exception to** (section 3, named there): rule 2, a
 module-to-module call - STN's and TLK's far call into STC, and only that;
-rule 3, the `cs:` read of `rrderive.inc`'s jump table in STC (a read of
-STC's own code segment: readable on kern_mega, access byte 9Ah); rule 5, a
+rule 3, the `cs:` reads of `rrderive.inc`'s jump table and of the core's
+own small tables in STC (reads of STC's own code segment: readable on
+kern_mega, access byte 9Ah); rule 5, a
 boundary in a loop - the row loops call the putter through the thunk. **No
 call is per glyph or per pixel**: the glyph and pixel loops are inside the
 core. The crossings, counted exactly in `t_regulus_stn`'s emulation (the
@@ -19656,7 +19680,7 @@ a slot's KB derived, 2.1):
 | `REGULUS.O88` | 286,030 bytes, `regulus360.img` 283 of 354 clusters | **281,518, 278 of 354** |
 
 Every module grew 4 bytes (the context block's `RRC_STC`). What is still
-held twice: the front's 4,099 bytes of data (STN's and TLK's) and 41
+held twice: the front's 4,099 bytes of data (4,073 since RR_ABI 126) and 41
 thunks and their pointers in TLK, of which it calls about 26 (~135 bytes).
 
 `RR_ABI` 124: `RRM_STC` 20, `RRS_M6` 10, `RR_NSLOT` 11, `RRC_STC`, the

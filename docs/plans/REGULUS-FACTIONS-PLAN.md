@@ -1105,10 +1105,12 @@ retired.
 > fighters, so where a secondary's area lies - always inside the
 > primary's system - either faction interdicts. Both open items below are
 > closed: no galaxy lacks a faction (30 galaxies measured), and the gate
-> lane is the FEDS' where present. The map's per-zone outlines and
-> `HELD BY` line are not built; the list rows carry the faction's letter
-> (REGULUS-SPEC 17.12.1) and POI byte 10 is the area's faction for any
-> reader. The text below is the proposal as written.
+> lane is the FEDS' where present. The map's per-zone outlines are not
+> built. The `HELD BY` line is (`98a4da099`, 2026-12-08): the short scan
+> says `HELD BY` and the faction's name in words (SCR's `nv_mheld`, POI
+> byte 10), and the list rows' faction letter was withdrawn at the owner's
+> word that it was too busy to read. The text below is the proposal as
+> written.
 
 The owner's *"present in generated systems, in overlapping areas"*, built
 from what the generator already makes (REGULUS-SPEC 18.4 step 8: up to 8
@@ -1151,7 +1153,9 @@ the faction (`GORSE YARDS`, `CONTESTED`); the panel's zone line gains
 `HELD BY {FACTION}`.
 
 **Open items for the area wave** (found 2026-12-08 by the faction ships'
-reach work, REGULUS-SPEC 19.9.4; not built):
+reach work, REGULUS-SPEC 19.9.4). *Both are CLOSED by `GALVER` 3 above:
+there are no sectors, and the gate lane is the FEDS' where present. Kept
+as written:*
 
 - **A sector with no system.** Sectors are nearest to six seeded centres
   (rrgal step 4), and **71 of 586 galaxy seeds (12%) leave a sector with

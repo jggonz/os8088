@@ -290,6 +290,9 @@ RAM_KB = {"M1": (44, "B1: the black box's buffer over NEW RUN's bss "
           "M6": (7, "the station core itself (REGULUS-SPEC 19.13.3)")}
 MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
 STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5)")
+TLK_BYTES = (14207, "the station core's own small tables (the hull's "
+             "patterns, the grade squares, the lamps) in STC read cs:, out of "
+             "THE FRONT - TLK's image + bss (REGULUS-SPEC 19.13.3, RR_ABI 126)")
 
 
 def shl_map(src, rrgen):
@@ -319,6 +322,12 @@ def tlk_kb(src, rrgen):
     """KB of slot M5 that rrtlk.asm's text (or a doctored copy's) needs:
     image + bss (a group member: no loader's room), None if it does not
     assemble"""
+    n = tlk_bytes(src, rrgen)
+    return None if n is None else -(-n // 1024)
+
+
+def tlk_bytes(src, rrgen):
+    """tlk_kb's image + bss in BYTES, None if it does not assemble"""
     with tempfile.TemporaryDirectory() as tmp:
         a = os.path.join(tmp, "rrtlk.asm")
         open(a, "w").write(src)
@@ -331,7 +340,7 @@ def tlk_kb(src, rrgen):
         if r.returncode:
             return None
         b = open(out, "rb").read()
-        return -(-(len(b) + u16(b, K["RRH_BSS"])) // 1024)
+        return len(b) + u16(b, K["RRH_BSS"])
 
 
 def b1_bad(syms):
@@ -850,8 +859,18 @@ def main():
     src = open(os.path.join(ROOT, "apps", "regulus", "rrtlk.asm")).read()
     eq(tlk_kb(src, rrgen), kb[SLOTS.index("M5")], "this row assembles TLK to the "
        "slot the build carved")
+    stc = open(os.path.join(ROOT, "apps", "regulus", "rrstc.asm")).read()
+    own = stc[stc.index("st_hpat:"):stc.index("RR_MODULE_END")]   # (the core's
     red = src.replace('%include "rrstcx.inc"', '%include "rrstnc.inc"\n%include "rrderive.inc"'
-                      '\nSTC_N equ 0\nstc_bind:\n    ret', 1)
+                      '\nSTC_N equ 0\nstc_bind:\n    ret\n' + own, 1)   # own tables, cs:)
+    tb = tlk_bytes(src, rrgen)
+    check(tb is not None and tb <= TLK_BYTES[0], "TLK needs %s bytes, at most %d"
+          % (tb, TLK_BYTES[0]), "a RAM saving came undone - " + TLK_BYTES[1])
+    redt = src.replace('%include "rrstcx.inc"', '%include "rrstcx.inc"\n'
+                       '    times 26 db 0', 1)          # (the three tables back)
+    rt = tlk_bytes(redt, rrgen)
+    check(redt != src and rt is not None and rt > TLK_BYTES[0], "TLK's byte "
+          "ratchet's red arm: 26 bytes back in TLK (%s) is past it" % rt)
     rk = tlk_kb(red, rrgen)
     check(red != src and rk is not None and rk > RAM_KB["M5"][0], "the station core's "
           "red arm: TLK with the core as source again (%s KB) is past the ratchet" % rk)
