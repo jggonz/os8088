@@ -4017,7 +4017,7 @@ sh_scenea:                          ; (DL = the yaw, 256ths: RESULT's, 18.22.2)
     mov [es:RRSC_BD + RRSB_KIND], ax    ; no backdrop (KIND, NBLOB)
     mov [es:RRSC_FLASH], ax         ; no hit flash, no marks: the flight's (the
     mov [es:RRSC_NMARK], al         ; demo's) last, which nobody counts down here
-    mov byte [es:RRSC_NLINE], 0
+    mov [es:RRSC_NLINE], al         ; (AL, not an immediate: 2 bytes of M1)
     mov byte [es:RRSC_NDUST], 16
     mov [es:RRSC_YAW], ax
     mov [es:RRSC_PITCH], ax
