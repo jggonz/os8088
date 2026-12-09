@@ -19529,8 +19529,8 @@ In STN and TLK the front is bytes - the data, then part A as zeros; in
 STC the same lines are assembled into a NOBITS section, labels with no
 bytes. STN's own bss (the panel's, title's, detail's and grid's caches, the
 outline's points, the popup's) is **PART B**, after its image as before
-(`ST_PARTB`). The front is 0x0050..0x1053 (4,099 bytes of data) plus part
-A to 0x191C.
+(`ST_PARTB`). The front is 0x0050..0x1039 (4,073 bytes of data; 0x1053 and 4,099
+until RR_ABI 126) plus part A to 0x1902.
 
 - **Part A is zeroed by INIT** (`ST_AZERO`, STN's and TLK's): it is bss in
   all but place, and the spine's load zeroes only past the image (7.4: a
@@ -19542,7 +19542,7 @@ A to 0x191C.
   and equate at one value in all three, the front's bytes equal in STN
   and TLK (but the class records' outline words: 0 in TLK, 19.13.2), and
   every caller thunk landing on a jump-table `JMP` to the routine of its
-  own name. MEASURED: 335 labels, 82 thunks.
+  own name. MEASURED: 335 labels, 82 thunks (332 since RR_ABI 126).
 
 **The call.** A caller names a core routine as it did; the name is a
 THUNK (`rrstcx.inc`, 5 bytes), so no call site changed:
@@ -19585,16 +19585,24 @@ text putter as DS offsets, the layout records (`st_lylo`, `st_lyh`) hold
 pointers STN follows, and STN's own code reads the e16 tables, the
 station records and the armoury's. A table moved into STC would be read
 `cs:` in the core and still be needed at a DS offset by every caller that
-is handed a pointer - held twice again. **One table is read through CS**:
+is handed a pointer - held twice again. **What is read through CS**:
 `rrderive.inc`'s jump table (`RD_CSEG cs:`), code addresses inside STC
-itself. The core's own small tables (the colours, the hatch, the lamp,
-the grade squares: ~400 bytes) could move into STC under `cs:` and leave
-each caller; NOT done (4,099 bytes of front stay held twice for ~400).
+itself, and (RR_ABI 126) **the core's own small tables no pointer leaves**,
+at the end of `rrstc.asm`: the hull's patterns (`st_hpat`, 6 bytes, read
+once a screen by `st_geo`), the grade squares (`st_gsq`, 4) and the lamps
+(`st_ulamp`, 16). They left THE FRONT, so STN and TLK are each 26 bytes
+shorter and STC 31 longer (the five `cs:` prefixes): **21 bytes** net, all
+three resident together. The roles' colours (`st_col1`/`2`/`4`, 30 bytes)
+STAY: `st_geo` stores the chosen table's address in `st_cols`, and STN's
+own code reads it through DS. MEASURED against the ~400 bytes this
+paragraph once guessed: the four tables it named were 56 bytes, and only
+26 of them could move. The front is otherwise held twice as before.
 
 **The rules it is an exception to** (section 3, named there): rule 2, a
 module-to-module call - STN's and TLK's far call into STC, and only that;
-rule 3, the `cs:` read of `rrderive.inc`'s jump table in STC (a read of
-STC's own code segment: readable on kern_mega, access byte 9Ah); rule 5, a
+rule 3, the `cs:` reads of `rrderive.inc`'s jump table and of the core's
+own small tables in STC (reads of STC's own code segment: readable on
+kern_mega, access byte 9Ah); rule 5, a
 boundary in a loop - the row loops call the putter through the thunk. **No
 call is per glyph or per pixel**: the glyph and pixel loops are inside the
 core. The crossings, counted exactly in `t_regulus_stn`'s emulation (the
@@ -19656,7 +19664,7 @@ a slot's KB derived, 2.1):
 | `REGULUS.O88` | 286,030 bytes, `regulus360.img` 283 of 354 clusters | **281,518, 278 of 354** |
 
 Every module grew 4 bytes (the context block's `RRC_STC`). What is still
-held twice: the front's 4,099 bytes of data (STN's and TLK's) and 41
+held twice: the front's 4,099 bytes of data (4,073 since RR_ABI 126) and 41
 thunks and their pointers in TLK, of which it calls about 26 (~135 bytes).
 
 `RR_ABI` 124: `RRM_STC` 20, `RRS_M6` 10, `RR_NSLOT` 11, `RRC_STC`, the
