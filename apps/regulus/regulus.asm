@@ -43,6 +43,9 @@
 %include "rrgalv.inc"             ; GALVER, GENVER (rrgal.py --emit: the fence)
 %include "rrshipf.inc"          ; the slot fence's limits (rrship.py emit-fence)
 %include "rrtopic.inc"          ; the TOPICS' equates (rrtext.py --emit, 19.11)
+%include "rrkits.inc"           ; THE KITS' table (rrgroup.py kits, 7.6)
+%include "rrev.inc"             ; THE EVERYTHING PART's sections (rrgroup.py every)
+%include "../kernel/lzfilt.inc" ; LZ_UNE8: THE IMAGE's modules' filter (7.6)
 %if RRK_WIN + RRK_ROOM > RRP_OFF
  %error "the topic window passes MODELS' PROPS (REGULUS-SPEC 11.6.4)"
 %endif
@@ -96,23 +99,18 @@ RR_NSROW        equ RR_NSLOT - 3            ; its words slot V's - REGULUS-SPEC
 RR_CROW_SEG     equ RR_ROW_SLOT + RR_NSROW  ; ...the shared segments' rows -
 RR_NCROW        equ RR_NSEG - 2             ; STATE, SCENE, MODELS (COMPOSE and
                                             ; TABLES the block's, 2.4)...
-RR_ROW_MOD      equ RR_CROW_SEG + RR_NCROW  ; ...then the lazy parts: the
-                                            ; ALTERNATES' (and DBG's), each a
-                                            ; part of its own (REGULUS-SPEC 7.1)
+RR_ROW_MOD      equ RR_CROW_SEG + RR_NCROW  ; ...then the lazy parts: DBG's
+                                            ; (a debug package's alone)...
 RR_ROW_SEG      equ RR_NSLOT                ; rr_segd's WORDS: a slot's by its
 RR_NWORD        equ RR_NSLOT + RR_NSEG      ; number, then the shared segments'
-%ifdef RR_DEBUG                             ; the modules' rows: DBG's the last
-RR_NMODP        equ 8                       ; of them, and only in a DEBUG
-%else                                       ; package (make RRDEBUG=1: the
-RR_NMODP        equ 7                       ; owner, 2026-12-07 - DBG is not
-%endif                                      ; a release feature, REGULUS-SPEC 16)
-RR_ROW_GRP      equ RR_ROW_MOD + RR_NMODP   ; ...THE GROUPS (7.6, RR_ABI 87): the
-RR_NGRP         equ 4                       ; data, the flight half, the shell
-                                            ; half, the pages - rr_gdir's rows
-                                            ; (%error there)
-RR_ROW_CKL      equ RR_ROW_GRP + RR_NGRP    ; ...the cockpit composers: the
-RR_ROW_CKH      equ RR_ROW_CKL + 1          ; CGA's and mode 0Dh's, Hercules' (13.2.1)
-RR_ROW_WT       equ RR_ROW_CKH + 1          ; ...THE WINDOW'S PICTURE, three
+%ifdef RR_DEBUG                             ; DBG's row, only in a DEBUG
+RR_NMODP        equ 1                       ; package (make RRDEBUG=1: the
+%else                                       ; owner, 2026-12-07 - DBG is not
+RR_NMODP        equ 0                       ; a release feature, REGULUS-SPEC 16)
+%endif
+RR_ROW_EV       equ RR_ROW_MOD + RR_NMODP   ; ...THE EVERYTHING PART and THE
+RR_ROW_KIT      equ RR_ROW_EV + 1           ; KITS (7.6, RR_ABI 135: rr_gread)...
+RR_ROW_WT       equ RR_ROW_KIT + 1          ; ...THE WINDOW'S PICTURE, three
 RR_NWT          equ 3                       ; (colour, mono tall, mono short:
                                             ; REGULUS-SPEC 15.11, rrwintitle.py)
 RR_ROW_TSTORE   equ RR_ROW_WT + RR_NWT      ; ...THE TOPIC STORE, scratch
@@ -701,8 +699,9 @@ rr_fly:
 .door:
     mov byte [rr_tfail], 0      ; (a topic this door cannot read: no loop)
     call rr_cfill               ; THE RESIDENT MODULES: the door's reads -
-    jc .bad                     ; the alternates, then THE GROUPS (7.6): the
-                                ; ART, TEXT, PROPS and THE TOPIC STORE with them
+    jc .bad                     ; this machine's KIT, THE EVERYTHING PART's
+                                ; section A (the bases, the ART, TEXT, PROPS,
+                                ; THE TOPIC STORE) and THE IMAGE (7.6)
     call rr_ckld                ; the cockpit composer (13.2.1), when wanted
     call rr_glyld               ; the glyphs, once, into TABLES (13.4)
     mov al, [rr_emode]
@@ -1572,8 +1571,8 @@ rr_segs:
 ; home to the block's end - as rr_btab's row for this machine says (rrbudget
 ; derives it: rrlayout.inc's RR_BTAB). A machine not the one the block was
 ; cut for (rr_bcutid: the first door, the window moved to another display)
-; is a RE-CUT: V and W2 hold nothing, the data group is had no more (this
-; adapter's pilot store, 21.8), COMPOSE is zeroed and the home holds no
+; is a RE-CUT: V and W2 hold nothing, the KIT is had no more (this
+; adapter's deltas, pilot store, 21.8, and composer: 7.6), COMPOSE is zeroed and the home holds no
 ; composer and no lend (13.2.2: RRSV_RUNRAM AL=0). CF=1: a piece refused
 ; (kern_mega: no LDT entry), RRDB_ERR = RRE_SEGS. Clobbers AX BX CX SI DI ES
 rr_bcut:
@@ -1626,7 +1625,8 @@ rr_bcut:
     mov [rr_bcutid], al         ; --- THE RE-CUT ---
     mov byte [rr_sres + RRS_V], 0
     mov byte [rr_sres + RRS_W2], 0
-    mov byte [rr_gok + 0], 0    ; the data group: this adapter's pilot store
+    mov byte [rr_kok], 0        ; this machine's KIT (7.6): its pilot store,
+                                ; its composer, its deltas
     mov cx, [si + RRB_K]
     sub cx, [si + RRB_C]        ; COMPOSE's paragraphs...
     shl cx, 1
@@ -1766,7 +1766,7 @@ rr_setmode:
     xchg al, [rr_twant]
     cmp al, [rr_info + RRI_TOPIC]
     je .tw2
-    call rr_tpcopy              ; (out of THE STORE: the shell group's, 7.6)
+    call rr_tpcopy              ; (out of THE STORE: section A's, 7.6)
 .tw2:
     pop es
     pop bp
@@ -1841,7 +1841,7 @@ rr_tpset:
     jnc .x
     test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET
     jnz .in
-    mov [rr_tfail], al          ; at a door: the shell group could not be read
+    mov [rr_tfail], al          ; at a door: section A could not be read
     jmp short .x                ; (its door said so: K5) - none this bracket
 .in:
     test ah, RRTP_SOFT
@@ -1979,25 +1979,11 @@ rr_mload:
     ret
 .door:
     mov si, [rr_ld_row]
-    test byte [si + 3], RRMC_GRP
-    jnz .grp
-    call rr_cread               ; into its slot, resident from now on
+    mov al, RRE_NOMOD           ; THE DOOR'S READS made every module of THE
+    test byte [si + 3], RRMC_GRP | RRMC_ALT ; IMAGE and both alternates
+    jnz .fail                   ; resident (rr_cfill, 7.6): a miss is none
+    call rr_cread               ; DBG: into its slot, resident from now on
     jc .fail
-    jmp short .got
-.grp:
-    mov al, [si + 2]            ; ITS GROUP (7.6): the whole of it read, this
-    sub al, RR_ROW_GRP          ; module with the rest of its half
-    call rr_gread
-    jc .fail
-    mov bl, [rr_ld_slot]
-    call rr_ldcap               ; ES = the slot again
-    mov bl, [rr_ld_slot]
-    xor bh, bh
-    mov al, RRE_NOMOD
-    mov ah, [rr_ld_id]
-    cmp [rr_sres + bx], ah      ; (the group held it: resident now)
-    jne .fail
-    mov cx, [es:RRH_IMAGE]
 .got:
     mov al, RRE_MAGIC
     cmp word [es:RRH_MAGIC], 'RR'
@@ -2092,23 +2078,18 @@ rr_ldcap:
 ; (rr_sres). Nothing here runs inside the bracket but the host's rr_cevid.
 ; -----------------------------------------------------------------------------
 
-; rr_cfill - at the door: every module this machine loads (rr_mine) that is
-; not resident in its slot (rr_sres: the first door, the window moved to a
-; display with other alternates, a failed load) read into it. First the
-; directory's rows that are a part of their own - the ALTERNATES (a delta's
-; base read into M1, RR_DSLOT, which forgets SHL) and DBG - in the
-; directory's order, the file's; then THE GROUPS (7.6), each read WHOLE when
-; one of its modules is not resident or its data were never had (rr_gok).
+; rr_cfill - at the door (REGULUS-SPEC 7.6): what this machine loads that is
+; not resident read and expanded - DBG's own part (a debug package's), then
+; THE DOOR'S READS (rr_gread): this machine's KIT, THE EVERYTHING PART's
+; section A and THE IMAGE, each when it is wanted.
 ; CF=1: a read failed, AL and RRDB_ERR = the RRE_*. Clobbers all but DS
 rr_cfill:
     mov si, rr_mdir
 .l:
     cmp byte [si], 0
-    je .grp
-    call rr_mine
-    jne .n                      ; another machine's alternate
-    test byte [si + 3], RRMC_GRP
-    jnz .n                      ; (read with its group, below)
+    je .ev
+    test byte [si + 3], RRMC_GRP | RRMC_ALT
+    jnz .n                      ; (the door's reads, below)
     mov bl, [si + 1]            ; resident in its slot already?
     xor bh, bh
     mov al, [si]
@@ -2121,228 +2102,565 @@ rr_cfill:
 .n:
     add si, RRMD_SIZE
     jmp short .l
-.grp:
-    xor ax, ax                  ; AL = the group
-.g:
-    push ax
-    call rr_gwant
-    pop ax
-    jz .gn
-    push ax
+.ev:
     call rr_gread
-    pop si                      ; (the group, kept in SI: AL is the answer)
-    jc .bad
-    mov ax, si
-.gn:
-    inc ax
-    cmp al, RR_NGRP
-    jb .g
-    clc
-    ret
+    jnc .x
 .bad:
     mov [rr_dbg + RRDB_ERR], al
     stc
+.x:
     ret
 
-; THE GROUPS (REGULUS-SPEC 7.6, RR_ABI 87; the owner, 2026-12-08: "we always
-; load everything except the individual renderer type and the cockpit art,
-; so we can store the rest as one 'part' on disk. Or two parts"). A group is
-; ONE plain part (tools/rrgroup.py): its members' streams behind a table.
-; It is read with ONE OSAPI_FILE_READ_AT into the TOP of its BLOCK - the run
-; of carve rows that are its modules' slots (rr_gdir; the carve lays them
-; next to each other, rr_srow) - and expanded member by member: the data
-; into their shared segments, then the modules DOWN the block, each stream
-; ending at or past its module's end (SPEC.md 20.13.7: never overtaken;
-; tools/rrbudget.py holds it with the worst sector slack). Nothing but the
-; block is touched, so a group can be read again - THE RELOAD SEAM (7.6.3):
-; a mode that took a half's slots for itself gives them back and calls
-; rr_gread for that half at its next door, the other half untouched.
-; THE DATA GROUP (7.6.4): the members that live in the shared segments - the
-; panel TEXT, the ART, the PROPS, the topics - a group of their own with no
-; module, read FIRST into the shell half's block, which no module holds yet
-; at that moment and which the shell half's own read then overwrites (its
-; modules forgotten by this read: the row's HOST). Its rr_gok is never
-; cleared again, so a later door - and the reload seam - never reads it.
-; A fourth group is a row here, RR_NGRP, rrbudget.py's GROUPS and the
-; Makefile's RRGROUPS.
-RRGD_SIZE   equ 6
-RRGD_FREE   equ 1               ; its last byte: no module - placed off a page
-rr_gdir:                        ; db its part row, db the block's first SLOT,
-                                ; dw the block's paragraphs, db the row whose
-                                ; MODULES the block holds (forgotten by the
-                                ; read), db RRGD_FREE for a group of none (its
-                                ; read placed off a DMA page, rr_gpage) or 0 -
-                                ; THE DATA, into the shell's:
-    db RR_ROW_GRP + 0, RRS_M1
-    dw (RRS_M1_KB + RRS_M4_KB) * 64
-    db RR_ROW_GRP + 2, RRGD_FREE
-    db RR_ROW_GRP + 1, RRS_W1   ; THE FLIGHT HALF: FLT, NAV, SCR
-    dw (RRS_W1_KB + RRS_M2_KB + RRS_M3_KB) * 64
-    db RR_ROW_GRP + 1, 0
-    db RR_ROW_GRP + 2, RRS_M1   ; THE SHELL HALF: SHL, STN
-    dw (RRS_M1_KB + RRS_M4_KB) * 64
-    db RR_ROW_GRP + 2, 0
-    db RR_ROW_GRP + 3, RRS_M5   ; THE PAGES' GROUP (7.6.7, RR_ABI 117): TLK,
-    dw (RRS_M5_KB + RRS_M6_KB + RRS_S_KB) * 64  ; STC (19.13.3) and SND -
-    db RR_ROW_GRP + 3, 0        ; SND's slot the block's last since RR_ABI 124:
-                                ; its idle room lets the last expansion end below
-                                ; its own stream's end (7.6.2)
-%if ($ - rr_gdir) != RR_NGRP * RRGD_SIZE
- %error "rr_gdir: a row a group (RR_NGRP)"
-%endif
-RRGH_VER    equ 2               ; the group's header (rrgroup.py): 'RG', 2, n,
-RRGH_N      equ 3               ; dd its bytes (RR_ABI 91: ANY size, 7.6.6)
-RRGH_LEN    equ 4
+; THE EVERYTHING PART AND THE KITS (REGULUS-SPEC 7.6, RR_ABI 135; the owner,
+; 2026-12-08: "we always load everything except the individual renderer
+; type and the cockpit art, so we can store the rest as one 'part' on
+; disk"). Two plain parts (tools/rrgroup.py), read into THE MODULE BLOCK -
+; the carve's rows W1..S, which lie together (rr_srow) - at a door:
+;
+;   THIS MACHINE'S KIT (rr_ktab, rr_krun: rrkits.inc) - its R3D delta, its
+;   VID delta, its pilot store and its composer, ONE run of the KITS part -
+;   read into the block's BOTTOM and expanded: the deltas into V and W2
+;   (waiting for their bases), the store into TABLES, the composer into its
+;   home. When the window's display has no kit's modules resident (the
+;   first door, a re-cut).
+;   SECTION A of THE EVERYTHING PART - the table, the BASES' streams and the
+;   DATA's - read into the block's TOP: a base expanded into its slot when
+;   this machine loads the base itself, else into the block's bottom (the
+;   kit's read is spent) as a delta's SCRATCH and added to the delta
+;   (rr_dapply); the data into their shared segments. With a kit, or when
+;   the data were never had (rr_dok).
+;   THE IMAGE - one stream of the whole block as the carve lays it - read
+;   into the block's top and expanded IN PLACE from W1's first byte (its
+;   stream ends at or past its last byte, SPEC.md 20.13.7: rrbudget holds
+;   it at the worst sector slack), each module's near-call filter undone
+;   (LZ_UNE8: the kernel undoes one only under 64KB of output). After
+;   section A (whose bytes it overwrites), or when a module of it is not
+;   resident (RRMB_EVICT's miss).
+;
+; THE BLOCK IS EVERY MODULE'S, so a door that reads anything into it re-lays
+; them all: every module EXITs first (rr_unload_all - the PIN rule, 7.4:
+; INIT takes a pristine image as it takes the image its EXIT left) and the
+; mode's loads INIT them again. No module's slot is any read's scratch but
+; at such a door: nothing reads one member out of THE IMAGE (7.6.3).
+RRGH_VER    equ 3               ; the part's header (rrgroup.py): 'RG', 3, n,
+RRGH_N      equ 3               ; dd its bytes
 RRGH_SIZE   equ 8
-RRGE_KIND   equ 0               ; an entry: db kind (0 a module, 'A' 'T' 'P' 'K' 'Z' 'F')
-RRGE_DEST   equ 1               ; db rr_segd's word (0FFh THE TOPIC STORE)
-RRGE_OFF    equ 2               ; dw paragraphs into it
-RRGE_LEN    equ 4               ; dw the member's bytes
-RRGE_PACKED equ 6               ; dw its stream's
-RRGE_SOFF   equ 8               ; dw the stream's offset in the group, bits 0-15
-RRGE_ID     equ 10              ; db the module's or the topic's id (an 'F': its VID)
-RRGE_SOFFH  equ 11              ; db ...and its bits 16-23 (RR_ABI 91)
+RRGE_KIND   equ 0               ; an entry: db kind (0 a module, 'B' a base,
+RRGE_DEST   equ 1               ; 'I' THE IMAGE, else a data letter), db
+RRGE_X      equ 2               ; rr_segd's word (0FFh THE TOPIC STORE), dw X
+RRGE_LEN    equ 4               ; (a data member's paragraph; a module's
+RRGE_PACKED equ 6               ; flags; THE IMAGE's bits 16-23 of its length
+RRGE_SOFF   equ 8               ; and its stream's), dw the bytes, the
+RRGE_ID     equ 10              ; stream's, the stream's offset (bits 0-15),
+RRGE_SOFFH  equ 11              ; db the id, the offset's bits 16-23
 RRGE_SIZE   equ 12
+RRGE_FE8    equ 1               ; a module's flag: near-call filtered
 RR_GCHUNK   equ 0FE00h          ; a READ_AT's most: whole sectors in a word
-RR_GMAX     equ 12              ; members a group may have (rr_gtab)
+RR_GMAX     equ RREV_NI         ; THE IMAGE's entry and its modules' (rr_gtab)
+RR_MBLK     equ (RRS_W1_KB + RRS_M2_KB + RRS_M3_KB + RRS_M1_KB + RRS_M4_KB + RRS_M5_KB + RRS_M6_KB + RRS_S_KB) * 64
+                                ; THE MODULE BLOCK's paragraphs (rrbudget's
+                                ; MBLOCK: the carve lays its rows together)
+RRKT_SIZE   equ 8               ; a kit member (RR_KTAB): db kind ('D' 'F'
+RRKT_ID     equ 1               ; 'C'), db its id (a delta's module, a
+RRKT_LEN    equ 2               ; store's VID, a composer's letter), dw its
+RRKT_PACKED equ 4               ; bytes, its stream's, its paragraph in the
+RRKT_PARA   equ 6               ; part
+rr_ktab:    RR_KTAB             ; (rrkits.inc, tools/rrgroup.py kits)
+rr_krun:    RR_KRUN             ; db a machine's R3D id, its first member,
+                                ; their count, 0
 
-; rr_gwant - AL = a group: ZF=0 when the door must read it - its data never
-; had (rr_gok), or a module of it not resident. Clobbers AX, BX, SI
-rr_gwant:
-    mov bl, al
-    xor bh, bh
-    cmp byte [rr_gok + bx], 0
-    je .yes
-    mov ah, al                  ; AH = its part row (group i is the part
-    add ah, RR_ROW_GRP          ; table's RR_ROW_GRP + i, rr_gdir's order)
-    mov si, rr_mdir
-.l:
+; rr_gread - THE DOOR'S READS (above): what is wanted read, expanded and
+; checked, every module of it RESIDENT (rr_sres). CF=1: AL = an RRE_*, and
+; nothing the reads touched resident (the kit to be read again). Clobbers
+; all but DS. (`.res` is where a host finds each module whole: ES:0 its
+; image, CX its bytes - tests/regulusmods.py's breakpoint.)
+rr_gread:
+    xor ax, ax                  ; AL: the kit wanted - none had, or V's or
+    cmp byte [rr_kok], 0        ; W2's alternate not resident
+    je .kw
+    mov bl, [rr_vid]
+    cmp [rr_sres + RRS_V], bl
+    jne .kw
+    mov bl, [rr_r3id]
+    cmp [rr_sres + RRS_W2], bl
+    je .k0
+.kw:
+    inc ax
+.k0:
+    mov ah, al                  ; AH: section A - with a kit (its bases), or
+    cmp byte [rr_dok], 0        ; the data never had
+    jne .a0
+    mov ah, 1
+.a0:
+    mov [rr_gwk], ax
+    or ah, ah
+    jnz .go                     ; (THE IMAGE after section A, always)
+    mov si, rr_mdir             ; ...or a module of it not resident
+.il:
     cmp byte [si], 0
-    je .x                       ; (ZF=1: nothing wanted)
-    cmp [si + 2], ah
-    jne .n
+    je .none
+    test byte [si + 3], RRMC_GRP
+    jz .in
     mov bl, [si + 1]
     xor bh, bh
     mov al, [si]
     cmp [rr_sres + bx], al
-    jne .yes
-.n:
+    jne .go
+.in:
     add si, RRMD_SIZE
-    jmp short .l
-.yes:
-    or al, 0FFh                 ; (ZF=0)
-.x:
+    jmp short .il
+.none:
+    clc
     ret
-
-; rr_gpage - AX = a read's paragraph in its block, CX = its paragraphs, BX
-; = the block's first slot (x2), on a group of NO module (RRGD_FREE - the
-; data, 7.6.5: nothing expands in its block, so its read may sit anywhere in
-; it): when the read at the block's top would cross a 64KB page - the
-; kernel then splits the transfer and bounces a sector (SPEC.md 2.1.1), two
-; int 13h calls more - AX lowered so the read ENDS at that page's start, if
-; it fits in one page and the block reaches down that far; otherwise (a
-; group past 64KB, 7.6.6) lowered to a 512-byte PHYSICAL boundary, so every
-; page it crosses falls on a sector of the read and rr_gread's chunks end
-; there. Real mode only (a segment is its address there: on kern_mega,
-; rr_dpm, the block is a selector and stays). Keeps BX, CX
-rr_gpage:
-    cmp byte [rr_dpm], 0
-    jne .x
-    push bx
-    mov dx, [rr_segd + bx]      ; DX = the block's paragraph
-    mov bx, dx
-    add bx, ax                  ; BX = the read's...
-    mov si, bx
-    add si, cx
-    dec si                      ; ...SI = its last
-    and si, 0F000h              ; (the last one's page)
-    mov di, bx
-    and di, 0F000h
-    cmp si, di
-    je .p                       ; inside one page
-    cmp cx, 1000h
-    ja .al                      ; (more than a page: it must cross one)
-    sub si, cx                  ; ending AT the page: its start
-    jb .al
-    cmp si, dx
-    jb .al                      ; below the block: aligned instead
-    sub si, dx
-    mov ax, si
-    jmp short .p
-.al:
-    and bx, 0FFE0h              ; its start on a 512-byte boundary
-    cmp bx, dx
-    jb .p                       ; below the block: kept at the top
-    sub bx, dx
-    mov ax, bx
-.p:
-    pop bx
-.x:
-    ret
-
-; rr_gforget - every module the block of the group whose row rr_gdp names
-; holds forgotten (the row's HOST: its own, or for the data the shell's):
-; not resident (its block is about to be, or was, overwritten). Keeps AX
-rr_gforget:
-    push ax
-    mov bx, [rr_gdp]
-    mov ah, [bx + 4]            ; the host's part row
-    mov si, rr_mdir
-.f:
+.go:
+    call rr_unload_all          ; THE BLOCK IS EVERY MODULE'S (above)
+    call rr_hush                ; a disk transfer: the voices off first (14.2)
+    mov si, rr_mdir             ; every module of THE IMAGE forgotten: its
+.fg:                            ; slot is about to be overwritten
     cmp byte [si], 0
-    je .x
-    cmp [si + 2], ah
-    jne .n
+    je .fk
+    test byte [si + 3], RRMC_GRP
+    jz .fn
     mov bl, [si + 1]
     xor bh, bh
     mov byte [rr_sres + bx], 0
-.n:
+.fn:
     add si, RRMD_SIZE
-    jmp short .f
-.x:
+    jmp short .fg
+.fk:
+    cmp byte [rr_gwk], 0
+    je .sa
+    call rr_kread               ; --- THIS MACHINE'S KIT ---
+    jc .no
+.sa:
+    cmp byte [rr_gwa], 0
+    je .im0
+    mov word [rr_goff], 0       ; --- SECTION A ---
+    mov word [rr_goff + 2], 0
+    mov word [rr_glen2], RREV_ALEN & 0FFFFh
+    mov word [rr_glen2 + 2], RREV_ALEN >> 16
+    mov ax, 0100h | RR_ROW_EV   ; (into the block's top)
+    call rr_grun
+    jc .no
+    mov es, [rr_gseg]
+    mov si, [rr_gslk]
+    cmp word [es:si], 'RG'
+    jne .bad
+    cmp byte [es:si + 2], RRGH_VER
+    jne .bad
+    cmp byte [es:si + RRGH_N], RREV_N
+    jne .bad
+    add si, RRGH_SIZE
+    mov [rr_gsa], si            ; (the table's first entry, in rr_gseg)
+    add si, (RREV_N - RREV_NI) * RRGE_SIZE
+    mov di, rr_gtab             ; THE IMAGE's entry and its modules', kept:
+    mov cx, RREV_NI * RRGE_SIZE ; its read overwrites the table
+    call rr_gcopy
+    mov byte [rr_gn], RREV_N - RREV_NI
+    mov byte [rr_gph], 'A'
+.ae:                            ; --- a member of section A ---
+    mov es, [rr_gseg]
+    mov si, [rr_gsa]
+    mov di, rr_gtmp
+    mov cx, RRGE_SIZE
+    call rr_gcopy
+    mov bx, rr_gtmp
+    mov ax, [bx + RRGE_SOFF]    ; its stream
+    mov dl, [bx + RRGE_SOFFH]
+    xor dh, dh
+    call rr_gsrcat
+    jc .bad
+    mov bx, rr_gtmp
+    cmp byte [bx + RRGE_KIND], 'B'
+    jne .ad
+    mov al, [bx + RRGE_DEST]    ; A BASE (7.5): its slot, V or W2
+    cmp al, RRS_V
+    je .bs
+    cmp al, RRS_W2
+    jne .bad
+.bs:
+    mov bl, al
+    xor bh, bh
+    mov al, [rr_alt + bx]
+    mov bx, rr_gtmp
+    cmp al, [bx + RRGE_ID]
+    je .bd                      ; this machine loads the base itself
+    mov si, rr_kdlv             ; ...or a delta of it waits in the slot
+    cmp byte [bx + RRGE_DEST], RRS_V
+    je .bw
+    mov si, rr_kdlw
+.bw:
+    cmp word [si], 0
+    je .anx                     ; (neither: another machine's base)
+    mov ax, [bx + RRGE_LEN]     ; THE SCRATCH: the block's bottom, below
+    add ax, 15                  ; section A's read
+    mov cl, 4
+    shr ax, cl
+    cmp ax, [rr_gpara]
+    ja .bad
+    mov es, [rr_segd + RRS_W1 * 2]
+    call rr_gdec
+    jc .bad
+    mov [rr_dbs], es
+    mov bx, rr_gtmp
+    mov bl, [bx + RRGE_DEST]
+    call rr_ldcap               ; ES = the delta's slot
+    mov si, rr_kdlv
+    mov bx, rr_gtmp
+    cmp byte [bx + RRGE_DEST], RRS_V
+    je .bv
+    mov si, rr_kdlw
+.bv:
+    xor cx, cx
+    xchg cx, [si]               ; CX = the delta part's bytes
+    call rr_dapply              ; CX = the module's
+    mov bx, rr_gtmp
+    mov al, [bx + RRGE_DEST]
+    xor ah, ah
+    mov bx, ax
+    mov al, [rr_alt + bx]       ; (the delta's id: the slot's alternate)
+    jmp .res
+.bd:
+    mov bl, [bx + RRGE_DEST]
+    call rr_ldcap               ; ES = the slot, DX its bytes
+    mov bx, rr_gtmp
+    cmp [bx + RRGE_LEN], dx
+    ja .bad
+    call rr_gdec
+    jc .bad
+    mov bx, rr_gtmp
+    mov cx, [bx + RRGE_LEN]
+    mov al, [bx + RRGE_ID]
+    mov bl, [bx + RRGE_DEST]
+    xor bh, bh
+    jmp .res
+.ad:                            ; THE DATA: into its segment
+    call rr_gdest
+    jc .bad
+    call rr_gdec
+    jc .bad
+    mov bx, rr_gtmp
+    mov al, [bx + RRGE_KIND]
+    mov cx, [bx + RRGE_LEN]     ; 'RR', its letter, 1, and its size
+    cmp word [es:0], 'RR'
+    jne .bad
+    cmp [es:2], al
+    jne .bad
+    cmp byte [es:3], 1
+    jne .bad
+    cmp [es:RRA_SIZE], cx
+    jne .bad
+    cmp al, 'Z'                 ; (a PACKED topic, 19.11.5)
+    je .tk
+    cmp al, 'K'
+    jne .anx
+.tk:
+    mov al, [bx + RRGE_ID]      ; a TOPIC: its id, and the store holds it
+    cmp [es:7], al
+    jne .bad
+    call rr_tbit
+    jc .bad
+    or [rr_tokb + bx], ch
+    mov al, [rr_tokb]           ; (RRI_TOK: ids 1-8, a host's)
+    mov [rr_info + RRI_TOK], al
+    inc byte [rr_info + RRI_TREAD]
+.anx:
+    add word [rr_gsa], RRGE_SIZE
+    dec byte [rr_gn]
+    jz .ax
+    jmp .ae
+.ax:
+    mov ax, [rr_kdlv]           ; a delta whose base never came: the part
+    or ax, [rr_kdlw]            ; is not this spine's
+    jnz .bad
+    mov byte [rr_dok], 1
+.im0:
+    mov bx, rr_gtab             ; --- THE IMAGE ---
+    cmp byte [bx + RRGE_KIND], 'I'
+    jne .bad
+    mov ax, [bx + RRGE_SOFF]
+    mov [rr_goff], ax
+    mov al, [bx + RRGE_SOFFH]
+    xor ah, ah
+    mov [rr_goff + 2], ax
+    mov ax, [bx + RRGE_PACKED]
+    mov [rr_glen2], ax
+    mov al, [bx + RRGE_X + 1]
+    xor ah, ah
+    mov [rr_glen2 + 2], ax
+    mov ax, 0100h | RR_ROW_EV   ; (into the block's top)
+    call rr_grun
+    jc .no
+    xor ax, ax
+    xor dx, dx
+    call rr_gsrcat              ; DS:SI its stream (the read's first byte)
+    jc .bad
+    mov bx, rr_gtab
+    mov es, [rr_segd + RRS_W1 * 2]  ; ES:0 THE MODULE BLOCK
+    xor di, di
+    mov cx, [bx + RRGE_PACKED]
+    mov dx, [bx + RRGE_LEN]
+    mov ax, [bx + RRGE_X]       ; AL the length's bits 16-23, AH the stream's
+    mov bl, al
+    xor bh, bh                  ; BX:DX = THE IMAGE's bytes, AH:CX its stream's
+    mov al, RRKIT_FMT | OSAPI_LZ_BIG
+    mov si, [rr_gsi]
+    push ds
+    mov ds, [rr_gsrc]
+    call OSAPI_DECOMP           ; expanded IN PLACE, down from W1:0
+    pop ds
+    jc .bad
+    mov word [rr_gent], rr_gtab + RRGE_SIZE
+    mov byte [rr_gn], RREV_NI - 1
+    mov byte [rr_gph], 'I'
+.ie:                            ; --- a module of THE IMAGE ---
+    mov bx, [rr_gent]
+    cmp byte [bx + RRGE_KIND], 0
+    jne .bad
+    mov al, [bx + RRGE_ID]
+    call rr_mfind               ; SI -> its row: RRMC_GRP, in its slot
+    jc .bad
+    test byte [si + 3], RRMC_GRP
+    jz .bad
+    mov al, [bx + RRGE_DEST]
+    cmp [si + 1], al
+    jne .bad
+    mov bl, al
+    call rr_ldcap               ; ES = the slot, DX its bytes
+    mov bx, [rr_gent]
+    mov di, [bx + RRGE_LEN]
+    cmp di, dx
+    ja .bad
+    test byte [bx + RRGE_X], RRGE_FE8
+    jz .if
+    LZ_UNE8                     ; its near-call filter undone (ES:0..DI)
+.if:
+    mov cx, di
+    mov al, [bx + RRGE_ID]
+    mov bl, [bx + RRGE_DEST]
+    xor bh, bh
+.res:                           ; (ES:0 the module, CX its bytes: a host's
+                                ; breakpoint here reads it whole)
+    mov [rr_sres + bx], al      ; RESIDENT from now on
+    cmp byte [rr_gph], 'I'
+    je .inx
+    jmp .anx
+.inx:
+    add word [rr_gent], RRGE_SIZE
+    dec byte [rr_gn]
+    jnz .ie
+    clc
+    ret
+.bad:
+    mov al, RRE_STREAM
+.no:
+    push ax
+    mov byte [rr_kok], 0        ; a failed door: nothing it touched held - the
+    mov byte [rr_sres + RRS_V], 0   ; kit read again, and THE IMAGE
+    mov byte [rr_sres + RRS_W2], 0
+    mov word [rr_kdlv], 0
+    mov word [rr_kdlw], 0
+    mov si, rr_mdir
+.nf:
+    cmp byte [si], 0
+    je .nx
+    test byte [si + 3], RRMC_GRP
+    jz .nn
+    mov bl, [si + 1]
+    xor bh, bh
+    mov byte [rr_sres + bx], 0
+.nn:
+    add si, RRMD_SIZE
+    jmp short .nf
+.nx:
     pop ax
+    stc
     ret
 
-; rr_gread - AL = a group: read WHOLE (above) and every module of it resident
-; (rr_sres), its data checked and marked (rr_gok, RRI_TOK). The rows' order
-; is the file's: the alternates, then the groups, so a door walks forwards.
-; CF=1: AL = an RRE_*, and the group's modules not resident. Clobbers all
-; but DS
-rr_gread:
-    mov [rr_gi], al
-    call rr_hush                ; a disk transfer: the voices off first (14.2)
-    mov bl, [rr_gi]
-    xor bh, bh
-    mov byte [rr_gok + bx], 0
-    mov al, RRGD_SIZE
-    mul bl
-    add ax, rr_gdir
-    mov [rr_gdp], ax
-    call rr_gforget
-    inc word [rr_info + RRI_CREAD]
-    mov bx, [rr_gdp]
+; rr_kread - THIS MACHINE'S KIT (above): its run (rr_krun, by rr_r3id) read
+; into the block's bottom and every member expanded - a delta into its slot
+; (its bytes in rr_kdlv / rr_kdlw: its base comes with section A), the
+; pilot store into TABLES at RRF_OFF, the composer into its home. CF=1: AL
+; = an RRE_*, the composer's home holding none. Clobbers all but DS
+rr_kread:
+    mov byte [rr_kok], 0
+    mov si, rr_krun
+    mov cx, RRKIT_NRUN
+    mov al, [rr_r3id]
+.f:
+    cmp [si], al
+    je .got
+    add si, 4
+    loop .f
+    mov al, RRE_NOMOD
+    stc
+    ret
+.got:
+    mov al, [si + 2]
+    mov [rr_gn], al             ; the run's members...
+    mov al, RRKT_SIZE
+    mul byte [si + 1]
+    add ax, rr_ktab
+    mov [rr_gent], ax           ; ...from the first
+    mov bx, ax
+    mov ax, [bx + RRKT_PARA]
+    mov [rr_kp0], ax            ; the run's paragraph in the part
+    mov al, RRKT_SIZE
+    mov cl, [si + 2]
+    dec cx
+    mul cl
+    add bx, ax                  ; BX -> the last member
+    mov ax, [bx + RRKT_PARA]
+    sub ax, [rr_kp0]
+    mov cl, 4
+    shl ax, cl                  ; (a run is under 64KB: rrbudget)
+    add ax, [bx + RRKT_PACKED]
+    mov [rr_glen2], ax          ; the run's bytes
+    mov word [rr_glen2 + 2], 0
+    mov ax, [rr_kp0]
+    mov dx, ax
+    shl ax, cl
+    mov cl, 12
+    shr dx, cl
+    mov [rr_goff], ax           ; ...and its offset in the part
+    mov [rr_goff + 2], dx
+    mov ax, RR_ROW_KIT          ; (into the block's bottom)
+    call rr_grun
+    jc .no
+    mov es, [rr_ckds]           ; the home: no composer until one is whole
+    mov word [es:0], 0
+.m:                             ; --- a member ---
+    mov bx, [rr_gent]
+    mov ax, [bx + RRKT_PARA]
+    sub ax, [rr_kp0]
+    mov cl, 4
+    shl ax, cl
+    xor dx, dx
+    call rr_gsrcat              ; its stream
+    jc .bad
+    mov bx, [rr_gent]
     mov al, [bx]
-    call op_row                 ; SI -> the group's part row
+    cmp al, 'D'
+    je .d
+    cmp al, 'F'
+    je .s
+    cmp al, 'C'
+    jne .bad
+    mov es, [rr_ckds]           ; THE COMPOSER: into its home
+    mov dx, [rr_bcapk]
+    jmp short .x
+.s:
+    mov al, [bx + RRKT_ID]      ; THE PILOT STORE: this machine's (its VID),
+    cmp al, [rr_vid]            ; into TABLES at RRF_OFF (21.8)
+    jne .bad
+    mov dx, [rr_segd + (RR_ROW_SEG + RRSEG_TABLES) * 2]
+    mov ax, RRF_OFF / 16
+    mov cx, [bx + RRKT_LEN]
+    add cx, 15
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    mov bl, SEG_SUB
+    call OSAPI_SEG              ; a DERIVED segment (6.3)
+    jc .bad
+    mov es, dx
+    mov dx, 0FFFFh - RRF_OFF
+    jmp short .x
+.d:
+    mov al, [bx + RRKT_ID]      ; A DELTA: this machine's alternate of its
+    call rr_mfind               ; slot (V or W2), into the slot
+    jc .bad
+    mov bl, [si + 1]
+    xor bh, bh
+    cmp al, [rr_alt + bx]
+    jne .bad
+    test byte [si + 3], RRMC_DELTA
+    jz .bad
+    mov byte [rr_sres + bx], 0
+    call rr_ldcap               ; ES = the slot, DX its bytes
+.x:
+    mov bx, [rr_gent]
+    cmp [bx + RRKT_LEN], dx
+    ja .bad
+    mov cx, [bx + RRKT_PACKED]
+    mov dx, [bx + RRKT_LEN]
+    call rr_gdec2
+    jc .bad
+    mov bx, [rr_gent]
+    mov al, [bx]
+    mov cx, [bx + RRKT_LEN]
+    cmp al, 'D'
+    jne .ck
+    mov si, rr_kdlv             ; the delta's bytes, until its base comes
+    mov ah, [bx + RRKT_ID]
+    cmp ah, [rr_vid]
+    je .dv
+    mov si, rr_kdlw
+.dv:
+    mov [si], cx
+    jmp short .nx
+.ck:
+    mov ah, 'F'                 ; a store's or a composer's head: 'RR', its
+    cmp al, 'C'                 ; letter, 1 and its size
+    jne .c2
+    mov ah, [bx + RRKT_ID]
+.c2:
+    cmp word [es:0], 'RR'
+    jne .bad
+    cmp [es:2], ah
+    jne .bad
+    cmp byte [es:3], 1
+    jne .bad
+    cmp [es:RRA_SIZE], cx
+    jne .bad
+.nx:
+    add word [rr_gent], RRKT_SIZE
+    dec byte [rr_gn]
+    jnz .m
+    mov byte [rr_kok], 1
+    clc
+    ret
+.bad:
+    mov es, [rr_ckds]
+    mov word [es:0], 0
+    mov al, RRE_STREAM
+.no:
+    stc
+    ret
+
+; rr_grun - a RUN of a part read into THE MODULE BLOCK, chunk by chunk:
+; AL = the part's row, AH = 0 into the block's bottom or 1 its top (the
+; read ENDING at the block's end), rr_goff its byte offset in the part, and
+; rr_glen2 its bytes (32 bits each). Out: rr_gseg the read's segment, the
+; run's first byte rr_gslk bytes into it; rr_gpara its paragraph in the
+; block (rr_gblk W1's segment). The block's start is a 512-byte boundary (a
+; claim's, and the carve's rows are whole KB), so in real mode every 64KB
+; DMA page the read crosses falls on a sector of it and a chunk ends there
+; (the kernel would split it and bounce a sector). CF=1: AL = RRE_SIZE or
+; RRE_READ. Clobbers all but DS
+rr_grun:
+    push ax
+    inc word [rr_info + RRI_CREAD]
+    call op_row                 ; SI -> the part's row
+    pop bx                      ; (BH: the top)
     mov ax, [si + OP_R_OFF]
     mov dx, ax
     mov cl, OP_GSH              ; `off` is in PARAGRAPHS (SPEC.md 20.12.2)
     shl ax, cl
     mov cl, 16 - OP_GSH
-    shr dx, cl                  ; DX:AX = the part's byte offset
+    shr dx, cl                  ; DX:AX = the part's byte offset...
+    add ax, [rr_goff]
+    adc dx, [rr_goff + 2]       ; ...and the run's
     mov cx, ax
     and cx, 511                 ; CX = the head slack...
     sub ax, cx                  ; ...and the read starts on its sector
     mov [rr_gslk], cx
     mov [rr_goff], ax
     mov [rr_goff + 2], dx
-    mov dx, [si + OP_R_LEN]     ; the group's own bytes: 20 bits (OP_BIG,
-    mov al, [si + OP_R_KIND]    ; SPEC.md 20.12.15: `len`'s bits 16-19 in
-    mov cl, 4                   ; the kind byte's 4-7) - ANY size (7.6.6)
-    shr al, cl
-    xor ah, ah
-    mov [rr_glen2], dx
-    mov [rr_glen2 + 2], ax
-    add dx, [rr_gslk]
+    mov dx, [rr_glen2]
+    mov ax, [rr_glen2 + 2]
+    add dx, cx
     adc ax, 0
     mov [rr_gend], dx           ; (the bytes that must arrive)
     mov [rr_gend + 2], ax
@@ -2358,23 +2676,18 @@ rr_gread:
     loop .sh
     or ax, ax                   ; (a 1MB read: no block is that big)
     jnz .fit
-    mov ax, dx                  ; AX = its paragraphs
-    mov bx, [rr_gdp]
-    mov cx, [bx + 2]            ; the block's
-    sub cx, ax                  ; the read's place: the block's TOP
-    jb .fit
-    xchg ax, cx                 ; AX = its paragraph, CX = its paragraphs
-    mov dl, [bx + 5]            ; (RRGD_FREE: a group of no module)
-    mov bl, [bx + 1]
-    xor bh, bh
-    shl bx, 1
-    test dl, RRGD_FREE
+    xor ax, ax                  ; the block's bottom...
+    or bh, bh
     jz .top
-    call rr_gpage               ; THE DATA: off a 64KB DMA page (7.6.5)
+    mov ax, RR_MBLK             ; ...or its top
+    sub ax, dx
+    jb .fit
 .top:
+    cmp dx, RR_MBLK
+    ja .fit
     mov [rr_gpara], ax
     mov [rr_gcur], ax
-    mov dx, [rr_segd + bx]      ; the block's first slot...
+    mov dx, [rr_segd + RRS_W1 * 2]  ; THE MODULE BLOCK's first slot
     mov [rr_gblk], dx
     xor cx, cx                  ; (64KB, or to the claim's end)
     mov bl, SEG_SUB
@@ -2384,7 +2697,7 @@ rr_gread:
     xor ax, ax
     mov [rr_gdone], ax
     mov [rr_gdone + 2], ax
-.rd:                            ; --- THE READ, a chunk at a time (7.6.6) ---
+.rd:                            ; --- THE READ, a chunk at a time ---
     mov cx, [rr_glen]           ; CX = what is left...
     mov dx, [rr_glen + 2]
     sub cx, [rr_gdone]
@@ -2458,37 +2771,49 @@ rr_gread:
     cmp ax, [rr_glen]
     jb .rd
 .rend:
-    mov ax, [rr_gdone + 2]      ; short of the group's end: the file ends
-    cmp ax, [rr_gend + 2]       ; before the group does
+    mov ax, [rr_gdone + 2]      ; short of the run's end: the file ends
+    cmp ax, [rr_gend + 2]       ; before the run does
     jb .rdx
-    ja .hd
+    ja .ok
     mov ax, [rr_gdone]
     cmp ax, [rr_gend]
     jb .rdx
-.hd:
-    mov es, [rr_gseg]
-    mov si, [rr_gslk]
-    cmp word [es:si], 'RG'
-    jne .bad
-    cmp byte [es:si + 2], RRGH_VER
-    jne .bad
-    mov cl, [es:si + RRGH_N]
-    cmp cl, RR_GMAX
-    ja .bad
-    or cl, cl
-    jz .bad
-    mov [rr_gn], cl
-    mov dx, [rr_glen2]
-    cmp [es:si + RRGH_LEN], dx
-    jne .bad
-    mov dx, [rr_glen2 + 2]
-    cmp [es:si + RRGH_LEN + 2], dx
-    jne .bad
-    add si, RRGH_SIZE           ; the table into the bss: the modules'
-    mov di, rr_gtab             ; expansion runs over the group's head
-    mov al, RRGE_SIZE
-    mul cl
+.ok:
+    clc
+    ret
+.fit:
+    mov al, RRE_SIZE
+    stc
+    ret
+.rdx:
+    mov al, RRE_READ
+    stc
+    ret
+
+; rr_gsrcat - DX:AX = a byte of the run rr_grun read: rr_gsrc:rr_gsi its
+; address (a segment derived at its paragraph, so a stream past the read's
+; first 64KB is one too). CF=1 refused. Clobbers AX, BX, CX, DX
+rr_gsrcat:
+    add ax, [rr_gslk]
+    adc dx, 0
     mov cx, ax
+    and cx, 15
+    mov [rr_gsi], cx
+    mov cx, 4
+.s:
+    shr dx, 1
+    rcr ax, 1
+    loop .s
+    add ax, [rr_gpara]
+    mov dx, [rr_gblk]
+    xor cx, cx
+    mov bl, SEG_SUB
+    call OSAPI_SEG
+    mov [rr_gsrc], dx
+    ret
+
+; rr_gcopy - CX bytes from ES:SI to DS:DI. Clobbers CX, SI, DI
+rr_gcopy:
     push ds
     push ds
     push es
@@ -2497,60 +2822,25 @@ rr_gread:
     cld
     rep movsb
     pop ds
-    mov word [rr_gent], rr_gtab
-.e:                             ; --- a member ---
-    mov bx, [rr_gent]
-    cmp byte [bx + RRGE_KIND], 'F'  ; THE PILOT STORE (21.8): one an adapter,
-    jne .ef                         ; this machine's alone (its id the VID the
-    mov al, [bx + RRGE_ID]          ; door loads); the others are not expanded
-    cmp al, [rr_vid]
-    je .ef
-    jmp .nx
-.ef:
-    mov ax, [bx + RRGE_SOFF]    ; ITS STREAM: DX:AX its byte in the read
-    mov dl, [bx + RRGE_SOFFH]
-    xor dh, dh
-    add ax, [rr_gslk]
-    adc dx, 0
-    mov cx, ax
-    add cx, [bx + RRGE_PACKED]
-    jc .far
-    or dx, dx
-    jnz .far
-    mov [rr_gsi], ax            ; inside the read's first 64KB: its segment
-    mov ax, [rr_gseg]
-    jmp short .src
-.far:                           ; past it (7.6.6): the block + the stream's
-    mov cx, ax                  ; paragraph, and the rest in SI
-    and cx, 15
-    mov [rr_gsi], cx
-    mov cx, 4
-.fs:
-    shr dx, 1
-    rcr ax, 1
-    loop .fs
-    add ax, [rr_gpara]
-    mov dx, [rr_gblk]
-    xor cx, cx
-    mov bl, SEG_SUB
-    call OSAPI_SEG
-    jc .bad
-    mov ax, dx
-    mov bx, [rr_gent]
-.src:
-    mov [rr_gsrc], ax
+    ret
+
+; rr_gdest - rr_gtmp a data member's entry: ES = its destination (a
+; DERIVED segment for one past its segment's start: the PROPS, the topics).
+; CF=1 refused. Clobbers AX, BX, CX, DX, SI
+rr_gdest:
+    mov bx, rr_gtmp
     mov al, [bx + RRGE_DEST]
     mov dx, [rr_tsseg]
     cmp al, 0FFh
     je .dg
     cmp al, RR_NWORD
-    jae .bad
+    jae .no
     xor ah, ah
     mov si, ax
     shl si, 1
     mov dx, [rr_segd + si]
 .dg:
-    mov ax, [bx + RRGE_OFF]
+    mov ax, [bx + RRGE_X]
     or ax, ax
     jz .d0
     mov cx, [bx + RRGE_LEN]     ; past its start: a DERIVED segment (6.3)
@@ -2561,102 +2851,39 @@ rr_gread:
     mov cx, si
     mov bl, SEG_SUB
     call OSAPI_SEG
-    jc .bad
-    mov bx, [rr_gent]
+    jc .no
 .d0:
     mov es, dx
-    mov si, [rr_gsi]
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; rr_gdec - rr_gtmp's stream (rr_gsrc:rr_gsi) expanded at ES:0 - its bytes
+; and its stream's under 64KB. rr_gdec2: CX = the stream's bytes, DX the
+; output's. CF=1 refused. Clobbers AX, BX, CX, DX, SI, DI
+rr_gdec:
+    mov bx, rr_gtmp
     mov cx, [bx + RRGE_PACKED]
     mov dx, [bx + RRGE_LEN]
-    mov al, [op_table + OP_T_FMT]
+rr_gdec2:
+    mov al, RRKIT_FMT
     xor bx, bx
     xor di, di
+    mov si, [rr_gsi]
     push ds
     mov ds, [rr_gsrc]
     call OSAPI_DECOMP           ; ES:0 = the member
     pop ds
-    jc .bad
-    mov bx, [rr_gent]
-    mov al, [bx + RRGE_KIND]
-    or al, al
-    jz .mod
-    mov cx, [bx + RRGE_LEN]     ; DATA: 'RR', its letter, 1, and its size
-    cmp word [es:0], 'RR'
-    jne .bad
-    cmp [es:2], al
-    jne .bad
-    cmp byte [es:3], 1
-    jne .bad
-    cmp [es:RRA_SIZE], cx
-    jne .bad
-    cmp al, 'Z'                 ; (a PACKED topic, 19.11.5)
-    je .tk
-    cmp al, 'K'
-    jne .nx
-.tk:
-    mov al, [bx + RRGE_ID]      ; a TOPIC: its id, and the store holds it
-    cmp [es:7], al
-    jne .bad
-    call rr_tbit
-    jc .bad
-    or [rr_tokb + bx], ch
-    mov al, [rr_tokb]           ; (RRI_TOK: ids 1-8, a host's)
-    mov [rr_info + RRI_TOK], al
-    inc byte [rr_info + RRI_TREAD]
-    jmp short .nx
-.mod:                           ; a MODULE: its directory's row and slot
-    mov cx, [bx + RRGE_LEN]
-    mov al, [bx + RRGE_ID]
-    call rr_mfind               ; SI -> its row
-    jc .bad
-    mov al, [bx + RRGE_DEST]
-    cmp [si + 1], al
-    jne .bad
-    mov ah, [rr_gi]
-    add ah, RR_ROW_GRP
-    cmp [si + 2], ah
-    jne .bad
-    test byte [si + 3], RRMC_DELTA
-    jz .res
-    call rr_dbase               ; a DELTA (7.5): its base RESIDENT (a module
-    jc .rdx                     ; of this group, expanded before it) and its
-    call rr_dapply              ; bytes added: CX = the module's
-    mov bx, [rr_gent]
-.res:                           ; (ES:0 the module, CX its bytes: a host's
-                                ; breakpoint here reads it whole)
-    mov al, [bx + RRGE_ID]
-    mov bl, [bx + RRGE_DEST]
-    xor bh, bh
-    mov [rr_sres + bx], al      ; RESIDENT from now on
-.nx:
-    add word [rr_gent], RRGE_SIZE
-    dec byte [rr_gn]
-    jz .ok
-    jmp .e
-.ok:
-    mov bl, [rr_gi]
-    xor bh, bh
-    mov byte [rr_gok + bx], 1
-    clc
-    ret
-.bad:
-    mov al, RRE_STREAM
-    jmp short .no
-.fit:
-    mov al, RRE_SIZE
-    jmp short .no
-.rdx:
-    mov al, RRE_READ
-.no:
-    call rr_gforget             ; a failed group: none of its modules held
-    stc
     ret
 
-; rr_assld - ES = a segment, AH = a part's letter, AL = its row, DX = the
-; room: the part read there with op_into unless the segment holds it ('RR',
-; the letter, 1, its size). A read that fails leaves no mark. Clobbers all
-; but DS
-rr_assld:
+; rr_ckrd - ES = the composer's home, AH = its letter, DX = the room: the
+; composer read there alone - ITS KIT MEMBER (RRKIT_CKH, RRKIT_CKL) as an
+; op_into row of its own at the member's paragraph - unless the home holds
+; it ('RR', the letter, 1, its size). A read that fails leaves no mark.
+; Clobbers all but DS
+rr_ckrd:
     cmp word [es:0], 'RR'
     jne .rd
     cmp byte [es:2], ah
@@ -2668,17 +2895,31 @@ rr_assld:
     push ax
     push dx
     call rr_hush                ; a disk transfer: the voices off first (14.2)
+    mov al, RR_ROW_KIT
+    call op_row                 ; SI -> the kits' row
     pop dx
     pop ax
     pop es
-    push dx
-    call op_row
+    mov bx, RRKIT_CKL * RRKT_SIZE
+    cmp ah, 'H'
+    jne .m
+    mov bx, RRKIT_CKH * RRKT_SIZE
+.m:
+    mov ax, [si + OP_R_OFF]
+    add ax, [rr_ktab + bx + RRKT_PARA]
+    mov [rr_ckrow + OP_R_OFF], ax
+    mov ax, [rr_ktab + bx + RRKT_LEN]
+    mov [rr_ckrow + OP_R_LEN], ax
+    mov ax, [rr_ktab + bx + RRKT_PACKED]
+    mov [rr_ckrow + OP_R_ZKB], ax
+    mov word [rr_ckrow + OP_R_KIND], OP_ASSET | (OP_COMP << 8)
+    inc word [rr_info + RRI_CREAD]
+    mov si, rr_ckrow
     mov di, op_name
-    mov al, [op_table + OP_T_FMT]
-    pop dx
+    mov al, RRKIT_FMT
     call op_into                ; CX = its bytes, at ES:0
     jc .no
-    cmp cx, [es:RRA_SIZE]       ; (the part's length is its own size word)
+    cmp cx, [es:RRA_SIZE]       ; (the member's length is its own size word)
     je .x
 .no:
     mov word [es:0], 0
@@ -2688,11 +2929,10 @@ rr_assld:
 ; THE COCKPIT COMPOSER (REGULUS-SPEC 13.2.1). The picked ship's cockpit is
 ; VID's art stream in MODELS' art buffer, composed by the run-entry part
 ; (rrckp.asm) at a mode set that wants a cockpit the buffer does not hold.
-; The part is read into ITS HOME (RR_ABI 87: the carve's last row, RR_ROW_CK,
-; sized for the larger composer and its bss) and far-called through the
-; home's own code segment (rr_ckcs). Until RR_ABI 87 it was read into slot M4
-; over STN, which a run's entry then read back (rr_ckstn, 3 reads): STN is
-; never displaced now (7.4).
+; The part is a member of this machine's KIT (7.6), expanded into ITS HOME
+; (a piece of THE ADAPTER'S BLOCK, 2.4) with the kit, and far-called through
+; the home's own code segment (rr_ckcs). A run's RAM lent the home since
+; (rr_sv_runram) reads it again ALONE (rr_ckrd).
 ; rr_ckld - at the door: this machine's composer read into its home when the
 ; art buffer is not this format's or the bracket asked (rr_ckreq), and the
 ; home does not hold it already. A failed read fails nothing: the cockpit is
@@ -2707,14 +2947,9 @@ rr_ckld:
     xchg bh, [rr_ckreq]
     or bl, bh
     jz .x                       ; this format's art, and nothing asked
-    mov al, RR_ROW_CKL
-    cmp ah, 'H'
-    jne .r
-    inc ax
-.r:
     mov es, [rr_ckds]
     mov dx, [rr_bcapk]          ; (the home: to the block's end, 2.4)
-    jmp rr_assld
+    jmp rr_ckrd
 .x:
     ret
 
@@ -3027,11 +3262,11 @@ rr_ckmh:
     dw 8 + 64 - 4, 40, (32 + 128 - RR_CKM_N * 4) / 8
 RR_CKMH_SZ  equ ($ - rr_ckmh) / 3
 
-; rr_cread - SI -> a directory row: its part read with op_into into its own
-; slot (a DELTA's base added, 7.5), and the slot marked as holding it
-; (rr_sres: RESIDENT, 7.4 - rr_mload checks the image as for any load).
-; CF=0: CX = the image's bytes at ES:0, ES = the slot. CF=1: AL = an RRE_*.
-; Clobbers everything but DS
+; rr_cread - SI -> a directory row with a part of its own (DBG, a debug
+; package's): its part read with op_into into its own slot, and the slot
+; marked as holding it (rr_sres: RESIDENT, 7.4 - rr_mload checks the image
+; as for any load). CF=0: CX = the image's bytes at ES:0, ES = the slot.
+; CF=1: AL = an RRE_*. Clobbers everything but DS
 rr_cread:
     mov [rr_ld_row], si
     mov bl, [si + 1]            ; the slot is about to be overwritten: it
@@ -3043,12 +3278,6 @@ rr_cread:
     call rr_ldcap
     call rr_into                ; CX = the part's bytes, at ES:0
     jc .er
-    mov si, [rr_ld_row]
-    test byte [si + 3], RRMC_DELTA
-    jz .st
-    call rr_dbase               ; a DELTA (7.5): its base, resident or read
-    jc .er                      ; into slot M1...
-    call rr_dapply              ; ...and its bytes added: CX = the module's
 .st:
     mov si, [rr_ld_row]         ; RESIDENT from now on
     mov bl, [si + 1]
@@ -3066,54 +3295,14 @@ rr_cread:
 ; THE DELTAS (REGULUS-SPEC 7.5, RR_ABI 49). An RRMC_DELTA row's part is
 ; tools/rrdelta.py's: [0, L) the module with every byte under an aligned run
 ; its own minus its BASE's (mod 256), then n runs of dw target offset, dw
-; base offset, dw length, then dw the base's id, dw L. The part is read into
-; the module's slot as any module's is; the base is RESIDENT in a slot of its
-; own (SCR's NAV, read first: the directory's order) or its part is read into
-; slot M1, RR_DSLOT (an alternate's base, the slot's other build: M1 is empty
-; at the first door - SHL comes after every alternate in the directory - and
-; at a later door that reads one, the window moved to another display, SHL
-; is read again after it). The runs never cover the base's header or context
-; block, which the spine writes. The slot then holds the module byte for
-; byte: nothing at draw time knows. rrbudget sizes M1 and holds the order.
-RR_DSLOT    equ RRS_M1
+; base offset, dw length, then dw the base's id, dw L. Since RR_ABI 135
+; (7.6) a delta is a member of its machine's KIT, expanded into its slot,
+; and its BASE - its slot's build that is no delta - a member of THE
+; EVERYTHING PART, expanded into THE MODULE BLOCK's bottom when section A is
+; read and added (rr_gread). The runs never cover the base's header or
+; context block, which the spine writes. The slot then holds the module byte
+; for byte: nothing at draw time knows.
 
-; rr_dbase - ES = the module's slot, CX = its delta part's bytes at ES:0:
-; rr_dbs = the base's segment - where it lives, or RR_DSLOT with its part
-; read there. ES, CX kept. CF=1 AX = an OPI_E_*. Clobbers the rest but DS
-rr_dbase:
-    push es
-    push cx
-    mov bx, cx
-    mov al, [es:bx - 4]         ; the base's id
-    call rr_mfind               ; SI -> its row
-    mov ax, OPI_E_ROW
-    jc .no
-    mov bl, [si + 1]
-    xor bh, bh
-    mov al, [si]
-    cmp [rr_sres + bx], al      ; resident where it lives (never the module's
-    jne .rd                     ; own slot: rr_cread cleared that one)
-    shl bx, 1
-    jmp short .ok
-.rd:
-    push si
-    mov al, RR_DSLOT            ; (at a door nothing is loaded there; an
-    call rr_munload             ; EXIT if a load ever reads in the bracket)
-    pop si
-    mov byte [rr_sres + RR_DSLOT], 0
-    mov bl, RR_DSLOT
-    call rr_ldcap               ; ES = the scratch, DX = its bytes
-    call rr_into
-    jc .no
-    mov bx, RR_DSLOT * 2
-.ok:
-    mov ax, [rr_segd + bx]
-    mov [rr_dbs], ax
-    clc
-.no:
-    pop cx
-    pop es
-    ret
 ; rr_into - SI -> a directory row, ES = a segment, DX = its bytes: the row's
 ; part read there (op_into), counted (RRI_CREAD). CF=1 AX = an OPI_E_*
 rr_into:
@@ -5246,42 +5435,37 @@ rr_mine:
     ret
 
 ; THE MODULE DIRECTORY: db id, slot, the part's row, its class (RRMC_PIN,
-; | RRMC_GRP for a module read with its GROUP - the row's part is the
-; group's, REGULUS-SPEC 7.6 - | RRMC_ALT for one of its slot's alternates).
-; Every one is RESIDENT in its slot and so must take, at INIT, the image its
-; EXIT left (7.4): `regulusmods` holds every one to that. A new module is a
-; line here and a member of its half (the Makefile's RRGF_MEMS/RRGS_MEMS,
-; rrbudget.py's GROUPS, its slot in rr_srow's block) - REGULUS-SPEC 7.3 is
-; the checklist. A new ALTERNATE is a part of its own: a row in the part
-; table below, $(RRALTS), and the door's line that picks it (rr_fly).
-; An RRMC_DELTA row's part is a delta against another module (REGULUS-SPEC
-; 7.5, rr_dbase): an alternate's against its slot's whole build (the BASE,
-; VID and R3D), read into slot M1 (RR_DSLOT) - so every alternate comes
-; BEFORE the groups (SHL's half is read after them, never twice) - and
-; each delta just before its base, so the reads walk the file forwards; SCR's
-; against NAV, expanded before it in the flight half. The order is
-; rrbudget.py's to hold.
+; | RRMC_GRP for a module of THE IMAGE - every machine's, REGULUS-SPEC 7.6 -
+; | RRMC_ALT for one of its slot's alternates, | RRMC_DELTA for an
+; alternate that is a delta against its slot's BASE, 7.5). Every one is
+; RESIDENT in its slot and so must take, at INIT, the image its EXIT left
+; (7.4): `regulusmods` holds every one to that. A new module is a line here
+; and a member of THE IMAGE (the Makefile's RREV_MODS, its slot in THE
+; MODULE BLOCK) - REGULUS-SPEC 7.3 is the checklist. A new ALTERNATE is a
+; delta in a KIT (the Makefile's RRKIT_MEMS, rrbudget.py's MACHINES) and the
+; door's line that picks it (rr_fly). The part rows: the alternates' deltas
+; THE KITS', the bases and THE IMAGE's modules THE EVERYTHING PART's.
 RRMD_SIZE   equ 4
 RRMC_ADEL   equ RRMC_PIN | RRMC_ALT | RRMC_DELTA
 rr_mdir:
-    db RRM_VIDC, RRS_V,  RR_ROW_MOD + 0,  RRMC_ADEL
-    db RRM_VP,   RRS_V,  RR_ROW_MOD + 1,  RRMC_ADEL
-    db RRM_VID,  RRS_V,  RR_ROW_MOD + 2,  RRMC_PIN | RRMC_ALT   ; the BASE
-    db RRM_R3DC, RRS_W2, RR_ROW_MOD + 3,  RRMC_ADEL
-    db RRM_R3DP, RRS_W2, RR_ROW_MOD + 4,  RRMC_ADEL
-    db RRM_R3DH, RRS_W2, RR_ROW_MOD + 5,  RRMC_ADEL
-    db RRM_R3D,  RRS_W2, RR_ROW_MOD + 6,  RRMC_PIN | RRMC_ALT   ; the BASE
+    db RRM_VIDC, RRS_V,  RR_ROW_KIT, RRMC_ADEL
+    db RRM_VP,   RRS_V,  RR_ROW_KIT, RRMC_ADEL
+    db RRM_VID,  RRS_V,  RR_ROW_EV,  RRMC_PIN | RRMC_ALT   ; the BASE
+    db RRM_R3DC, RRS_W2, RR_ROW_KIT, RRMC_ADEL
+    db RRM_R3DP, RRS_W2, RR_ROW_KIT, RRMC_ADEL
+    db RRM_R3DH, RRS_W2, RR_ROW_KIT, RRMC_ADEL
+    db RRM_R3D,  RRS_W2, RR_ROW_EV,  RRMC_PIN | RRMC_ALT   ; the BASE
 %ifdef RR_DEBUG
-    db RRM_DBG,  RRS_X1, RR_ROW_MOD + 7,  RRMC_PIN               ; a DEBUG build's
+    db RRM_DBG,  RRS_X1, RR_ROW_MOD, RRMC_PIN               ; a DEBUG build's
 %endif
-    db RRM_FLT,  RRS_W1, RR_ROW_GRP + 1, RRMC_GRP     ; THE FLIGHT HALF (7.6;
-    db RRM_NAV,  RRS_M2, RR_ROW_GRP + 1, RRMC_GRP     ; group 0 is the DATA,
-    db RRM_SCR,  RRS_M3, RR_ROW_GRP + 1, RRMC_GRP | RRMC_DELTA ; no module)
-    db RRM_SHL,  RRS_M1, RR_ROW_GRP + 2, RRMC_GRP     ; THE SHELL HALF
-    db RRM_STN,  RRS_M4, RR_ROW_GRP + 2, RRMC_GRP
-    db RRM_SND,  RRS_S,  RR_ROW_GRP + 3, RRMC_GRP     ; THE PAGES' GROUP
-    db RRM_TLK,  RRS_M5, RR_ROW_GRP + 3, RRMC_GRP     ; (7.6.7)
-    db RRM_STC,  RRS_M6, RR_ROW_GRP + 3, RRMC_GRP     ; (19.13.3)
+    db RRM_FLT,  RRS_W1, RR_ROW_EV,  RRMC_GRP      ; THE IMAGE (7.6), in
+    db RRM_NAV,  RRS_M2, RR_ROW_EV,  RRMC_GRP      ; THE MODULE BLOCK's
+    db RRM_SCR,  RRS_M3, RR_ROW_EV,  RRMC_GRP      ; order
+    db RRM_SHL,  RRS_M1, RR_ROW_EV,  RRMC_GRP
+    db RRM_STN,  RRS_M4, RR_ROW_EV,  RRMC_GRP
+    db RRM_TLK,  RRS_M5, RR_ROW_EV,  RRMC_GRP
+    db RRM_STC,  RRS_M6, RR_ROW_EV,  RRMC_GRP      ; (19.13.3)
+    db RRM_SND,  RRS_S,  RR_ROW_EV,  RRMC_GRP
 RR_NMOD     equ ($ - rr_mdir) / RRMD_SIZE
     db 0
 
@@ -5510,33 +5694,23 @@ rr_rlist_bank:
 %ifdef RR_DEBUG
       OS88_PART OP_SEG, OP_ZERO, RRS_X1_KB          ; 1  slot X1 (DBG's: a debug
 %endif                                              ;    package's alone, 2.1.2)
-      OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 2  slot W1 - THE FLIGHT
-      OS88_PART OP_SEG, OP_ZERO, RRS_M2_KB          ; 3  slot M2   HALF'S BLOCK
-      OS88_PART OP_SEG, OP_ZERO, RRS_M3_KB          ; 4  slot M3   (7.6)
-      OS88_PART OP_SEG, OP_ZERO, RRS_M1_KB          ; 5  slot M1 - THE SHELL
-      OS88_PART OP_SEG, OP_ZERO, RRS_M4_KB          ; 6  slot M4   HALF'S BLOCK
-      OS88_PART OP_SEG, OP_ZERO, RRS_M5_KB          ; 7  slot M5 - THE PAGES'
-      OS88_PART OP_SEG, OP_ZERO, RRS_M6_KB          ; 8  slot M6   GROUP'S BLOCK
-      OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 9  slot S    (7.6.7, 19.13.3)
+      OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 2  slot W1 - THE MODULE
+      OS88_PART OP_SEG, OP_ZERO, RRS_M2_KB          ; 3  slot M2   BLOCK (7.6):
+      OS88_PART OP_SEG, OP_ZERO, RRS_M3_KB          ; 4  slot M3   THE IMAGE's
+      OS88_PART OP_SEG, OP_ZERO, RRS_M1_KB          ; 5  slot M1   destination,
+      OS88_PART OP_SEG, OP_ZERO, RRS_M4_KB          ; 6  slot M4   its rows
+      OS88_PART OP_SEG, OP_ZERO, RRS_M5_KB          ; 7  slot M5   together
+      OS88_PART OP_SEG, OP_ZERO, RRS_M6_KB          ; 8  slot M6
+      OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 9  slot S
       OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 10 STATE
       OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 11 SCENE
       OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 12 MODELS
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrvidc.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrvp.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rrvid.bin (a BASE)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rr3dc.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rr3dp.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rr3dk.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rr3dh.bin (a BASE)
 %ifdef RR_DEBUG
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 23 build/rrdbg.bin (DEBUG)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; build/rrdbg.bin (DEBUG)
 %endif
-%rep RR_NGRP                                        ; THE GROUPS (7.6, rrgroup.py):
-      OS88_PART OP_SEG, OP_LAZY | OP_SELF | OP_BIG  ; the DATA, the flight half,
-%endrep                                             ; the shell half, the pages ($(RRGROUPS)),
-                                                    ; any size (OP_BIG, 7.6.6)
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, LO (rr_ckld)
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; the composer, Hercules
+      OS88_PART OP_SEG, OP_LAZY | OP_SELF | OP_BIG  ; THE EVERYTHING PART (7.6,
+                                                    ; rrgroup.py every)
+      OS88_PART OP_ASSET, OP_LAZY | OP_SELF | OP_BIG ; THE KITS (rrgroup.py kits)
 %rep RR_NWT                                         ; THE WINDOW'S PICTURE (15.11):
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; colour, mono tall, mono
 %endrep                                             ; short, read into a claim of
@@ -5626,27 +5800,35 @@ RRVAR rr_lpend, 1
 RRVAR rr_sres, RR_NSLOT         ; by slot: the module whose image it holds
                                 ; as its EXIT left it (7.4); 0 none (a host
                                 ; reads it through RRDB_SRES)
-RRVAR rr_dbs, 2                 ; rr_dbase: the delta's base's segment (7.5)
+RRVAR rr_dbs, 2                 ; rr_dapply: the delta's base's segment (7.5)
 RRVAR rr_want, 1                ; the module a load inside the bracket missed
-RRVAR rr_gi, 1                  ; rr_gread: the group,
-RRVAR rr_gn, 1                  ; ...its members left,
-RRVAR rr_gdp, 2                 ; ...its rr_gdir row,
-RRVAR rr_gent, 2                ; ...the member's entry (rr_gtab),
-RRVAR rr_gseg, 2                ; ...the read's segment, the block's top,
+RRVAR rr_gn, 1                  ; rr_gread (7.6): the entries left,
+RRVAR rr_gph, 1                 ; ...the section ('A', 'I'),
+RRVAR rr_gwk, 1                 ; ...the KIT wanted, SECTION A wanted
+RRVAR rr_gwa, 1                 ; (a word: rr_gwk's),
+RRVAR rr_gent, 2                ; ...the entry (rr_gtab, rr_ktab),
+RRVAR rr_gsa, 2                 ; ...section A's next, in rr_gseg,
+RRVAR rr_gseg, 2                ; ...the read's segment,
 RRVAR rr_gslk, 2                ; ...the head slack, the bytes to arrive, the
-RRVAR rr_gend, 4                ; read, the group's own (32 bits: 7.6.6),
+RRVAR rr_gend, 4                ; read, the run's own (32 bits),
 RRVAR rr_glen, 4
 RRVAR rr_glen2, 4
 RRVAR rr_goff, 4                ; ...the read's offset in the file,
-RRVAR rr_gblk, 2                ; ...the block's first slot, the read's
+RRVAR rr_gblk, 2                ; ...THE MODULE BLOCK's first slot, the read's
 RRVAR rr_gpara, 2               ; paragraph in it, the next chunk's, the
 RRVAR rr_gcur, 2                ; bytes read, this chunk's,
 RRVAR rr_gdone, 4
 RRVAR rr_gchk, 2
-RRVAR rr_gsrc, 2                ; ...and a member's stream, DS:SI
+RRVAR rr_gsrc, 2                ; ...and a stream, DS:SI
 RRVAR rr_gsi, 2
-RRVAR rr_gtab, RR_GMAX * RRGE_SIZE ; ...and its table, copied
-RRVAR rr_gok, RR_NGRP           ; by group: its data had (7.6)
+RRVAR rr_gtmp, RRGE_SIZE        ; ...section A's entry, copied,
+RRVAR rr_gtab, RR_GMAX * RRGE_SIZE ; ...THE IMAGE's and its modules', copied
+RRVAR rr_kp0, 2                 ; THE KIT: its run's first paragraph,
+RRVAR rr_kdlv, 2                ; ...a delta's bytes waiting in V for its
+RRVAR rr_kdlw, 2                ; base, in W2 (0 none)
+RRVAR rr_kok, 1                 ; this machine's KIT expanded (7.6)
+RRVAR rr_dok, 1                 ; THE EVERYTHING PART's data had (7.6)
+RRVAR rr_ckrow, OP_ROW          ; rr_ckrd: the composer's own row
 RRVAR rr_ckds, 2                ; THE COMPOSER'S HOME: data, code (13.2.1)
 RRVAR rr_ckcs, 2
 RRVAR rr_bcapv, 2               ; THE ADAPTER'S BLOCK as cut (2.4): slot

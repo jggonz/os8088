@@ -377,7 +377,7 @@ The report's checklist, as built:
 - [x] Guest: the spine's read unpacks the base once a run (`rr_encrd`
   +30 bytes), the open stages it (`rr_sv_enctop` +36); NAV leaves its room
   (`ne_pool` +5, the directory's row +12). TLK, SCR, MODELS: 0. `RR_ABI`
-  135; `RR_SIMVER` unchanged.
+  136 (135 went to the everything part, merged first); `RR_SIMVER` unchanged.
 - [x] Rows: `regulus-enc-exact` (the base's place and bytes in THE RUN'S
   RAM; two new red arms), `regulus-event` (the window is the chunk byte
   for byte; SAVE and CONTINUE between the sun and the planet, the tender's

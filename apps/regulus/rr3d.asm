@@ -3304,12 +3304,6 @@ r3_clampa:
     ret
 
 ; =============================================================================
-; r3_dplot - this frame's dust, as r3_dstep recorded it: each byte becomes
-; old ^ ((old ^ dot) & pixel). ES = COMPOSE.
-; =============================================================================
-r3_dplot:
-
-; =============================================================================
 ; The backdrop (COMBAT-PLAN 4.11, rrrender's discs). r3_bdprep finds each
 ; blob's disc (r3_dgeom) and the backdrop's analytic box, slot 0, before the
 ; dust is plotted; r3_bddraw draws it.
@@ -6170,8 +6164,19 @@ r3_kpage:
 .x:
 %endif
     ret
+
+; =============================================================================
+; r3_dplot - this frame's dust, as r3_dstep recorded it: each byte becomes
+; old ^ ((old ^ dot) & pixel). ES = COMPOSE.
+; =============================================================================
+r3_dplot:                           ; (the label WITH its body: the
+                                    ; same-offset order moves whole units, 7.5.1)
 %if R3_P16
     jmp r3_dplotp
+..@r3_dpj:
+ %if ..@r3_dpj - r3_dplot < 2 || ..@r3_dpj - r3_dplot > 3
+  %error "r3_dplot is not its own body: the label moved without its JMP (7.5.1)"
+ %endif
 %else
     mov cl, [r3_ndc]
     xor ch, ch
@@ -6180,6 +6185,9 @@ r3_kpage:
     mov di, RRD_DUST                ; (and its entries of the list, which
 r3_dplot0:                          ; r3_dirty finishes; r3_fddraw's entry:
 .p:                                 ; CX records at SI, their entries at DI)
+ %if r3_dplot0 - r3_dplot != 15
+  %error "r3_dplot is not its own body: the label moved without its code (7.5.1)"
+ %endif
     lodsw                           ; AX = the offset
     mov bx, ax
     lodsw                           ; AL = the bits kept, AH = the colour

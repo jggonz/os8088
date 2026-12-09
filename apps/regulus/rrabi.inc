@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 135         ; the spine refuses a module built with another
+RR_ABI          equ 136         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -496,7 +496,15 @@ RR_ABI          equ 135         ; the spine refuses a module built with another
                                 ; least machine's run's RAM, RRTS_ENC (a
                                 ; speaker's bit 7: the talk is a chunk's),
                                 ; RRNV_ECHK - the block 31KB longer (23.14.1)
-                                ; 135: THE BASE (REGULUS-SPEC 23.15, Wave
+                                ; 135: THE EVERYTHING PART AND THE KITS
+                                ; (REGULUS-SPEC 7.6): the groups, the
+                                ; alternates' parts and the composers' parts
+                                ; gone - THE IMAGE one stream of the module
+                                ; block, the bases and the data its section
+                                ; A, a machine's deltas, pilot store and
+                                ; composer its KIT; SCR no delta; RRMC_GRP a
+                                ; module of THE IMAGE
+                                ; 136: THE BASE (REGULUS-SPEC 23.15, Wave
                                 ; E5): THE RUN'S RAM's head word RRE_HBASE
                                 ; the base's place (RRE_BASE bytes, the
                                 ; spine's read unpacks the first set's chunk
@@ -672,21 +680,23 @@ RRMC_PIN        equ 0           ; every bracket of this machine runs it:
                                 ; RESIDENT in its slot from the first door to
                                 ; the window's close, NEVER cached (RR_ABI 34:
                                 ; its INIT must take the image its EXIT left)
-RRMC_GRP        equ 1           ; | (RR_ABI 87) its part is its GROUP's
-                                ; (REGULUS-SPEC 7.6): the row's part is the
-                                ; group, read whole at a door with the other
-                                ; modules of its half and their data. PIN in
+RRMC_GRP        equ 1           ; | (RR_ABI 87; 135) a module of THE IMAGE
+                                ; (REGULUS-SPEC 7.6): the row's part is THE
+                                ; EVERYTHING PART, whose one stream lays every
+                                ; such module in its slot at a door. PIN in
                                 ; every other way (RRMC_KEEP, STN's while the
                                 ; cockpit composer shared its slot, retired).
                                 ; The host may forget its image (RRMB_EVICT):
-                                ; the next door reads its group
+                                ; the next door reads THE IMAGE
 RRMC_ALT        equ 0x80        ; | one of its slot's ALTERNATES: a machine
                                 ; loads ONE of them, the door's pick (rr_alt)
 RRMC_DELTA      equ 0x40        ; | (RR_ABI 49, an alternate) its part is a
-                                ; DELTA against its slot's FIRST directory row,
-                                ; the BASE build (tools/rrdelta.py; REGULUS-SPEC
-                                ; 7.5): the base read into slot M1, this part
-                                ; into its slot, the runs added - the slot then
+                                ; DELTA against its slot's BASE build, the
+                                ; alternate that is none (tools/rrdelta.py;
+                                ; REGULUS-SPEC 7.5): this member of its KIT
+                                ; into its slot, the base out of THE
+                                ; EVERYTHING PART into the module block's
+                                ; bottom, the runs added (7.6) - the slot then
                                 ; holds the build byte for byte
 
 ; --- SCENE: the simulation -> renderer packet (REGULUS-SPEC 11) --------------

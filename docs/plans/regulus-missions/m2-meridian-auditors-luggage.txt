@@ -1,0 +1,142 @@
+# Regulus Run - WORKED MISSION 2 (PROPOSED, NOT BUILT, NOT SHIPPED):
+# THE MERIDIAN GUILD, "THE AUDITOR'S BAGS" - a CROSS-SYSTEM CHAIN of four
+# steps: a pickup at a MISSION SITE, an INTERCEPT by the giver's rival on
+# the way home, and a BRANCH (by choice, and by the place's chance).
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   H  MISSION  type CHAIN, BOARD (STATION), MERIDIAN's stations, tiers
+#               1-7, weight 12, limit 6 lanes, cross-system; name "THE
+#               AUDITOR'S BAGS"; offer MG2OFFER; V0 600 (pay), V1 250 (the
+#               reduced fee, step 4)
+#   S1 STEP     ARRIVE, at once; WHERE near 2; a MISSION SITE (kind 12), its
+#               model the derelict freighter (51, WRECK); no ship; talk
+#               MG2BARGE
+#   S2 STEP     ARRIVE, ANY (the first arrival at any place of its classes:
+#               the lane's own gate counts), at once; WHERE giver, classes
+#               GATE; ship HOLD (the parley's), the giver's RIVAL faction
+#               (SCALLYWAGS for MERIDIAN); flag GONE (its ship gone by any
+#               end: the next step); talk MG2LOCAL; V1 180 (the toll)
+#   S3 STEP     DOCK at the giver's own station; talk MG2HOME
+#   S4 STEP     DOCK at the giver's own station; talk MG2SORRY (the bags lost)
+#
+# OUTCOMES
+#   bags home (paid the toll, fought, or ran)  600 CR scaled, MER +1 (DONE)
+#   bags home, and the barge's chance, 102/256: + 1 LUXURIES found in it
+#   bags handed to the Local                   S4: 250 CR scaled, MER -1 (DONE)
+#   bags dropped at the barge                  FAILED, MER -1
+#   eject / 6 lanes pass                       CANCELLED / LAPSED
+
+talk MG2OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD. A GUILD BARGE BROKE DOWN NEAR {PLACE}
+text WITH AN AUDITOR'S BAGS ABOARD. THE AUDITOR GOT HOME. THE BAGS DID
+text NOT. {0} CREDITS FOR THE BAGS.
+choice FETCH THEM : canmsn 0; mission 0 -> TAKEN
+choice WHAT'S IN THEM? -> BAGS
+choice NOT FOR ME -> END
+
+node BAGS
+who station
+text RECEIPTS. EVERY RECEIPT THE GUILD HAS EVER ISSUED, IN ORDER. SOME
+text PEOPLE WOULD PAY A GREAT DEAL TO LOSE ONE. DO NOT LET THEM.
+choice FETCH THEM : canmsn 0; mission 0 -> TAKEN
+choice NOT FOR ME -> END
+
+node TAKEN
+who station
+text THE BARGE IS IN YOUR LOG. THE CARGO MUST FLOW, AND THEN FLOW BACK.
+choice ON MY WAY -> END
+
+talk MG2BARGE
+
+node BARGE
+who none
+title THE BARGE ASTERISK
+text THE BARGE TURNS SLOWLY, LIGHTS OUT, HATCH OPEN. THE BAGS ARE STRAPPED
+text IN THE HOLD: SIX OF THEM, ALL LABELLED "NOT THIS ONE".
+choice HAUL THEM ABOARD : room MCARGO 1; give MCARGO 1; mstep 2 -> ABOARD
+choice SEARCH THE HOLD : branch 102 FOUND -> EMPTY
+choice LEAVE THEM : mstep fail; rep MERIDIAN -1 -> LEFT
+
+node EMPTY
+who none
+title THE BARGE ASTERISK
+text NOTHING ELSE ABOARD BUT A NOTE: "GONE FOR HELP. DO NOT AUDIT."
+choice HAUL THE BAGS : room MCARGO 1; give MCARGO 1; mstep 2 -> ABOARD
+choice LEAVE THEM : mstep fail; rep MERIDIAN -1 -> LEFT
+
+node FOUND
+who none
+title THE BARGE ASTERISK
+text BEHIND A PANEL: A CASE OF FINE GOODS, NO RECEIPT. THE ONLY THING
+text ON THIS BARGE WITHOUT ONE.
+choice TAKE BOTH : room MCARGO 1; room LUXURIES 1; give MCARGO 1; give LUXURIES 1; mstep 2 -> ABOARD
+choice JUST THE BAGS : room MCARGO 1; give MCARGO 1; mstep 2 -> ABOARD
+choice LEAVE THEM : mstep fail; rep MERIDIAN -1 -> LEFT
+
+node ABOARD
+who none
+title THE BARGE ASTERISK
+text STOWED. SOMEWHERE A GUILD LEDGER TICKS A BOX. SOMEWHERE ELSE, A
+text RADIO CRACKLES WITH INTEREST.
+choice ONWARD -> END
+
+node LEFT
+who none
+title THE BARGE ASTERISK
+text THE BAGS STAY. THE GUILD WILL FORESEE YOUR EXCUSE.
+choice ONWARD -> END
+
+talk MG2LOCAL
+
+node HAIL
+who pilot
+text OI. {NAME}, SCALLYWAGS LOCAL 9. YOU'RE CARRYING SOMEBODY'S RECEIPTS.
+text RECEIPTS ARE EVIDENCE. EVIDENCE IS OUR BUSINESS. HAND THEM OVER.
+choice HAND THEM OVER : need MCARGO 1; mstep 4 -> GIVEN
+choice PAY THE TOLL, {1} CR : ifcr $1; takecr $1 -> PAID
+choice NO DEAL : fight -> END
+
+node GIVEN
+who pilot
+text LOVELY. THE GUILD CAN AUDIT OUR BACKSIDES. MIND HOW YOU GO.
+choice CLOSE CHANNEL : leave -> END
+
+node PAID
+who pilot
+text CREDITS. NO RECEIPT, OBVIOUSLY. KEEP YOUR BAGS AND FLY CAREFUL.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG2HOME
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD. THE GUILD FORESAW YOUR RETURN, WITHIN A
+text WINDOW OF EIGHT DAYS TO NEVER. YOU ARE INSIDE THE WINDOW.
+choice DELIVER THE BAGS : need MCARGO 1; mstep done; givecr $0; rep MERIDIAN 1 -> PAID
+choice NOT YET -> END
+
+node PAID
+who station
+text RECEIVED. YOUR FEE IS PAID, LESS THE FEE FOR PAYING YOUR FEE. THE
+text CARGO MUST FLOW.
+choice REQUEST DOCKING : dock -> END
+
+talk MG2SORRY
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD. THE GUILD FORESAW THAT YOU WOULD ARRIVE
+text WITHOUT THE BAGS. THE GUILD FORESEES MOST THINGS. IT IS TIRING.
+para
+text A FEE OF {1} CREDITS FOR THE ATTEMPT. THE AUDITOR SENDS NO REGARDS.
+choice ACCEPT IT : mstep done; givecr $1; rep MERIDIAN -1 -> DONE
+choice NOT YET -> END
+
+node DONE
+who station
+text NOTED. THE NOTE HAS BEEN NOTED.
+choice REQUEST DOCKING : dock -> END

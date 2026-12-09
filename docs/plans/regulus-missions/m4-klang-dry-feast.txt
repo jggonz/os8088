@@ -1,0 +1,96 @@
+# Regulus Run - WORKED MISSION 4 (PROPOSED, NOT BUILT, NOT SHIPPED):
+# THE KLANG, "THE DRY FEAST" - a FUEL RUN that PAYS IN JUMP FUEL, offered
+# only at a station that SELLS NO JUMP FUEL, with the choice of burning the
+# cargo yourself. See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   H  MISSION  type FUEL RUN, BOARD (STATION) with DRY (the station's
+#               services lack JUMP FUEL), THE KLANG's stations, tiers 0-7,
+#               weight 24, limit 4 lanes, cross-system; name "THE DRY
+#               FEAST"; offer MG4OFFER; V0 150 (pay), V1 2 (lanes of jump
+#               fuel, said in the words)
+#   S1 STEP     ARRIVE, at once; WHERE near 1; a MISSION SITE, its model the
+#               corvette (28, a prop no generator uses: a dead tanker); no
+#               ship; talk MG4TANK
+#   S2 STEP     DOCK at the giver's own station; talk MG4HALL
+#
+# OUTCOMES
+#   the cells delivered      2 lanes of JUMP FUEL + 150 CR scaled, KLANG +2 (DONE)
+#   the cells burned aboard  2 lanes of JUMP FUEL now; KLANG -2       (FAILED)
+#   the cells left           FAILED, KLANG -1
+#   eject / 4 lanes pass     CANCELLED / LAPSED
+#   (3 crates of 2 t: a WREN's six cells take them, the hold's mass is felt)
+
+talk MG4OFFER
+
+node OFFER
+who station
+text {NAME}! STRANGER, OUR TANKS ARE DRY, AND THE OVENS RUN ON THE
+text TANKS. NO FUEL, NO FEAST.
+para
+text OUR TANKER DIED NEAR {PLACE} WITH THREE FUEL CELLS. BRING THEM:
+text {1} LANES OF FUEL, AND {0} CR.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice WHY NOT GO YOURSELVES? -> WHY
+choice NOT NOW -> END
+
+node WHY
+who station
+text OUR SHIPS ARE ALSO DRY. ALSO THE CREW ARE ALREADY SEATED. YOU DO
+text NOT ASK A KLANG TO STAND UP BEFORE A FEAST.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice NOT NOW -> END
+
+node TAKEN
+who station
+text HAH! THE TANKER IS IN YOUR LOG. THREE CELLS, STRANGER. WE WILL COUNT.
+text WE CAN COUNT TO THREE. MOSTLY.
+choice I'LL BE BACK -> END
+
+talk MG4TANK
+
+node TANKER
+who none
+title THE TANKER GURGLE
+text THE TANKER DRIFTS, COLD AND QUIET. THREE FUEL CELLS STAND RACKED IN
+text ITS BAY, STILL FULL. ON EACH, IN CHALK: "FEAST".
+para
+text THEY WOULD FIT YOUR OWN TANKS. NOBODY WOULD KNOW.
+choice LOAD THE CELLS : room MCARGO 3; give MCARGO 3; mstep 2 -> LOADED
+choice FILL MY OWN TANKS : give JFUEL 2; mstep fail; rep KLANG -2 -> BURNED
+choice LEAVE THEM : mstep fail; rep KLANG -1 -> LEFT
+
+node LOADED
+who none
+title THE TANKER GURGLE
+text THREE CELLS ABOARD, HEAVY AS A PROMISE. THE SHIP SITS LOWER.
+choice ONWARD -> END
+
+node BURNED
+who none
+title THE TANKER GURGLE
+text YOUR TANKS DRINK THEM DRY. SOMEWHERE A HALL OF HUNGRY KLANG WILL
+text KNOW. THEY ALWAYS KNOW. IT IS THE GRAVY THAT TELLS THEM.
+choice ONWARD -> END
+
+node LEFT
+who none
+title THE TANKER GURGLE
+text YOU LEAVE THE CELLS WHERE THEY STAND. THE CHALK SAYS "FEAST" AT
+text NOBODY.
+choice ONWARD -> END
+
+talk MG4HALL
+
+node HAIL
+who station
+text {NAME}! THE STRANGER RETURNS, LOW IN THE WATER! DO WE SMELL FUEL?
+text WE SMELL FUEL.
+choice UNLOAD THE CELLS : need MCARGO 3; mstep done; give JFUEL 2; givecr $0; rep KLANG 2 -> FEAST
+choice NOT YET -> END
+
+node FEAST
+who station
+text THE OVENS ROAR! YOUR TANKS ARE FILLED FROM OUR FIRST CELL, AS
+text PROMISED. THE OTHER TWO ARE FOR THE MEAT. DO NOT ASK WHAT KIND.
+choice REQUEST DOCKING : dock -> END
