@@ -1099,9 +1099,9 @@
   "sources": [
    "apps/regulus"
   ],
-  "stamped": "864d6168a",
-  "strings": "66d64b33dbc65c62",
-  "why": "new short page: what the game is, how it starts, the front screen's keys, F1/W/S/arrows/Space/F8/P/F10/Esc in a run, the save, options and recording files - checked against REGULUS-SPEC 15.11, 19.7.1, docs/plans/REGULUS-KEYMAP.md 1 and regulus.asm's/rrshl.asm's strings; the full manual is owed before release (REGULUS-OPEN-QUESTIONS Q184)"
+  "stamped": "52247f51b",
+  "strings": "9fdf1493a15f6563",
+  "why": "Files: one save file a slot, REGULUS1-9.SAV, read on demand (REGULUS-SPEC 19.7.4)"
  },
  "RLAPPLY_O88": {
   "sources": [

@@ -15,7 +15,7 @@ glyphs, read out of TABLES). The states:
 
   1. a fresh disk: slot 1 EMPTY (NO PILOT's frame, WREN on the plate);
   2. D on it: the foot bar says SLOT 1 IS EMPTY; any key: the hint again;
-  3. nine records put into the spine's image (rrship.new_slot - a LIVE run
+  3. nine records, each put into the spine as its slot's file read (rrship.new_slot - a LIVE run
      of each of the eight classes in slots 1..8, slot 9 KILLED): each slot's
      key, the card with the portrait, the class and its role, the node and
      the lanes, the coin and the CROWNS, the plate the class's bars;
@@ -236,16 +236,25 @@ def one(ad):
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE after the demo", 30.0)
         p.wait_ticks(12)
         compare(m, p, ad, fnt, st, tag, "back from the demo")
-        # nine records into the spine's image (the title reads them there)
+        # nine records, each put into the spine as ITS slot's file read
+        # before its key (19.7.4: one record held, CUR; the other eight
+        # FILEs not read - so no rest reads, the selected slot being OK)
         img = nine_slots()
         d = p.spine_read(K["RR_RUN_OFF"], K["RRSAV_SIZE"])
         at = struct.unpack_from("<H", d, K["RRSAV_IMG"])[0]
         sp = p.block()["spine"]
-        M.heap_read(m, lambda mm: (mm.write((sp << 4) + at, img),
-                                   mm.write((sp << 4) + K["RR_RUN_OFF"] + K["RRSAV_SW"], bytes(9))),
-                    "the save image")
-        recs = S.load_save(img)
+        recs = [S.load_file(img[k * S.SL_SIZE:(k + 1) * S.SL_SIZE], k + 1) for k in range(9)]
+
+        def held(n):
+            sw = bytearray([K["RRSW_FILE"]] * 9)
+            sw[n - 1] = S.SW_OK
+            M.heap_read(m, lambda mm: (
+                mm.write((sp << 4) + at, img[(n - 1) * S.SL_SIZE:n * S.SL_SIZE]),
+                mm.write((sp << 4) + K["RR_RUN_OFF"] + K["RRSAV_CUR"], bytes([n])),
+                mm.write((sp << 4) + K["RR_RUN_OFF"] + K["RRSAV_SW"], bytes(sw))),
+                "slot %d's record" % n)
         for n in list(range(1, 10)) + [3]:
+            held(n)
             key(p, "Digit%d" % n, "slot %d" % n)
             why, rec = recs[n - 1]
             compare(m, p, ad, fnt, dict(n=n, why=why, rec=rec), tag,

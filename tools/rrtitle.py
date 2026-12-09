@@ -447,7 +447,8 @@ def licence_lines(n, why, rec, fwhy=0):
     """The LICENCE CARD's four lines (15.9; SHL's sh_tbox): each a list of
     (character, colour slot | SHA flags) of at most LIC_W cells, and the
     card's facts: (lines, pilot, cls, live, node). `why` rrship's SW_*,
-    `rec` load_slot's record, `fwhy` the file's (3: the read failed)."""
+    `rec` load_slot's record, `fwhy` the file's (3: the read failed);
+    SW_FILE a slot whose file is not read yet (19.7.4): SAVED."""
     A = lambda t, a: [(ch, a) for ch in t]          # noqa: E731
     L = [A("SLOT ", SLOT["LAB"]) + [(str(n), SLOT["LAB"])], [], [], []]
     pilot, cls, live, node = False, 0, False, b""
@@ -456,6 +457,8 @@ def licence_lines(n, why, rec, fwhy=0):
     elif why == SHIP.SW_EMPTY:
         L[1] = A("EMPTY", SLOT["VAL"])
         L[2] = A("NO PILOT", SLOT["LAB"] | SHA_DIM)
+    elif why == SHIP.SW_FILE:           # (19.7.4) a file, not read yet
+        L[1] = A("SAVED", SLOT["VAL"])
     else:
         pilot = True
         m, st = rec["meta"], rec["state"]

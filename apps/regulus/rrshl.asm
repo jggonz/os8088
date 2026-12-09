@@ -56,6 +56,7 @@
 %define G(x) (rr_ctx + RRC_GEOM + (x))
 SH_VER      equ 0x0001
 SH_IDLE     equ 728                 ; ticks on the title before the demo: 20 s
+SH_TREST    equ 12                  ; ticks a slot is rested on before its file is read: 0.33 s (19.7.4)
 SH_RESWAIT  equ 55                  ; ticks from a result to its screen: 1.5 s
 SH_NOTET    equ 110                 ; ticks a note stays up: 3 s
 SH_DEMOEND  equ 72                  ; ticks the demo runs on past its end
@@ -380,8 +381,8 @@ sh_geom:
 ; The selected save SLOT's box at the left of four lines and the two choices
 ; beside it - the run (CONTINUE or ABANDON RUN on a live slot, Left and Right
 ; flip them; NEW RUN otherwise) and QUICK SKIRMISH - chosen with Up, Down and
-; Enter as on the options page. 1-9 select a slot (no disk: the nine records
-; are the spine's, in memory), D deletes it after Y, O the options, Esc
+; Enter as on the options page. 1-9 select a slot (no disk; its file is read
+; once the selection RESTS, SH_TREST: 19.7.4), D deletes it after Y, O the options, Esc
 ; quits. The hint row is also the confirmation's and a message's
 sh_title:
     cmp byte [sh_cfg], 1            ; (the OPTIONS and NEW RUN pages are the
@@ -434,6 +435,14 @@ sh_title:
 .nk:
     mov ax, [sh_now]
     sub ax, [sh_idle]
+    cmp ax, SH_TREST                ; (19.7.4) THE REST: the selected slot's
+    jb .sc                          ; file read once the player stops on it
+    push ax
+    call sh_tload
+    pop ax
+    jz .dm
+    call sh_pdraw
+.dm:
     cmp ax, SH_IDLE
     jb .sc
     call sh_demo_go
@@ -545,6 +554,8 @@ sh_tkey:
 .en:
     cmp al, K_ENTER
     jne .x
+    call sh_tload                   ; (19.7.4) a slot not read: read, and the
+    jnz .x                          ; box shown - the NEXT Enter acts
     cmp byte [sh_tsel], 0
     je .run
     mov al, RRMO_SETUP              ; QUICK SKIRMISH: today's setup
@@ -648,9 +659,23 @@ sh_tdec:                            ; AX appended in decimal to sh_tm
     mov byte [di], 0
     ret
 
-%if RRRS_SIZE != 1024
- %error "sh_tbox and sh_mload multiply by 1024"
-%endif
+; sh_tload - (19.7.4) the selected slot, when it is a FILE not read: its
+; record asked of the spine (RRRQ_LOAD - now, or by the return door on
+; kern_mega) and the box made again. ZF=0 when it was asked, ZF=1 nothing
+; to read. Clobbers all but DS BP
+sh_tload:
+    call sh_tsw
+    cmp al, RRSW_FILE
+    je .rd
+    xor ax, ax                      ; (ZF=1)
+    ret
+.rd:
+    mov al, RRRQ_LOAD
+    RR_SVC RRSV_RUN
+    call sh_tbox
+    or sp, sp                       ; (ZF=0)
+    ret
+
 ; sh_tsw - AL = the selected slot's RRSW_*, ES = the spine's segment, BX =
 ; the slot less one
 sh_tsw:
@@ -682,12 +707,8 @@ sh_tbox:
     xor ax, ax
     mov [sh_tlive], al
     mov [sh_tpil], ax               ; (and sh_tcls: WREN)
-    mov ah, bl                      ; the record: the image + (slot - 1) x 1024
-    xor al, al
-    shl ax, 1
-    shl ax, 1
-    add ax, [es:RR_RUN_OFF + RRSAV_IMG]
-    xchg si, ax
+    mov si, [es:RR_RUN_OFF + RRSAV_IMG] ; the ONE record (CUR's: 19.7.4) -
+                                    ; read only when the slot is OK
     mov dh, [es:RR_RUN_OFF + RRSAV_WHY]
     push ds                         ; what the box needs, out of the spine
     push es
@@ -715,6 +736,9 @@ sh_tbox:
     mov si, sh_s_bdmg
     jmp short .l1
 .b1:
+    mov si, sh_s_bsaved             ; (19.7.4) a FILE not read yet: SAVED
+    cmp dl, RRSW_FILE
+    je .l1
     mov si, sh_s_bempty
     cmp dl, RRSW_EMPTY
     jne .pil
@@ -1324,13 +1348,8 @@ sh_abandon:
 sh_mload:
     call sh_tsw                     ; ES = the spine's, BX = the slot less one
     push ax
-    mov ah, bl
-    xor al, al
-    shl ax, 1
-    shl ax, 1                       ; (x RRRS_SIZE, 1024)
-    add ax, [es:RR_RUN_OFF + RRSAV_IMG]
-    add ax, RRRS_META
-    xchg si, ax
+    mov si, [es:RR_RUN_OFF + RRSAV_IMG] ; the ONE record (19.7.4)
+    add si, RRRS_META
     push ds
     push es
     push ds
@@ -4356,6 +4375,7 @@ sh_s_slot:  db 'SLOT ', 0           ; the box (rrship.box_lines)
 sh_s_bnread: db 'SAVE NOT READ', 0
 sh_s_bdmg:  db 'SLOT DAMAGED', 0
 sh_s_bempty: db 'EMPTY', 0
+sh_s_bsaved: db 'SAVED', 0
 sh_s_bnew:  db 'NEW PILOT', 0
 sh_s_blast: db 'LAST RUN: ', 0
 sh_s_babnd: db 'ABANDONED', 0

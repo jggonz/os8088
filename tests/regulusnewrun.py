@@ -16,7 +16,7 @@ tools/rrnewrun.py: press() the state after the key, render_px() its page
      skips UPGRADES and PERKS - nothing affordable, no perk owned - to the
      HUB), the hub's arrows, Enter on UPGRADES (a price too dear), Esc, on
      PERKS, Esc, Esc the TITLE.
-  B. a KILLED slot 1 put into the spine's image (1240 CROWNS, four classes,
+  B. a KILLED slot 1 put into the spine's record (19.7.4) (1240 CROWNS, four classes,
      three perks, two perk slots, the jump tank at 2, the purse): NEW RUN,
      a locked class bought (Enter asks, Esc no, Enter asks, Enter buys: the
      message, the CROWNS), Tab on through PILOT, UPGRADES (JUMP TANK III
@@ -152,24 +152,28 @@ def later_record():
 
 
 def put_records(m, p, recs):
+    """`recs` {n: record} - ONE of them (19.7.4: the spine holds one record)
+    - put into the spine as slot n's file read: the record, CUR n, its
+    RRSW_OK; the other eight EMPTY"""
+    (n, rec), = recs.items()
     d = p.spine_read(K["RR_RUN_OFF"], K["RRSAV_SIZE"])
     at = struct.unpack_from("<H", d, K["RRSAV_IMG"])[0]
     sp = p.block()["spine"]
-    img = bytearray()
-    sw = bytearray()
-    for n in range(1, 10):
-        r = recs.get(n)
-        img += r if r else bytes(S.SL_SIZE)
-        sw.append(0 if r else S.SW_EMPTY)
-    M.heap_read(m, lambda mm: (mm.write((sp << 4) + at, bytes(img)),
+    sw = bytearray([S.SW_EMPTY] * 9)
+    sw[n - 1] = S.SW_OK
+    M.heap_read(m, lambda mm: (mm.write((sp << 4) + at, bytes(rec)),
+                               mm.write((sp << 4) + K["RR_RUN_OFF"] + K["RRSAV_CUR"], bytes([n])),
                                mm.write((sp << 4) + K["RR_RUN_OFF"] + K["RRSAV_SW"], bytes(sw))),
-                "the save image")
+                "the save record")
 
 
 def slot_record(m, p, n):
+    """slot n's record as the spine holds it (zero unless it is CUR)"""
     d = p.spine_read(K["RR_RUN_OFF"], K["RRSAV_SIZE"])
     at = struct.unpack_from("<H", d, K["RRSAV_IMG"])[0]
-    return p.spine_read(at + (n - 1) * S.SL_SIZE, S.SL_SIZE)
+    if d[K["RRSAV_CUR"]] != n:
+        return bytes(S.SL_SIZE)
+    return p.spine_read(at, S.SL_SIZE)
 
 
 def one(ad, SH):

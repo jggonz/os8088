@@ -6861,6 +6861,34 @@ unowned authored station keeps the `?`. No new art: TLK +100 bytes (a
 28-byte table and 72 of code). The new row `regulus-dockface` failed 12
 checks with the change reverted.
 
+## One file a slot, read when it is wanted (`RR_ABI` 128, 2026-12-09)
+
+The owner: *"One file per slot seems the way to go ... This also lets them
+do file management on their slots as they wish"*, and then, of the title
+screen: *"we only need to load the slots on demand right? So if they say
+'I want slot 5', then we go load slot 5. Defaulting to the first slot in
+the dir listing?"* So `REGULUS.SAV`'s nine records became `REGULUS1.SAV`
+to `REGULUS9.SAV` (REGULUS-SPEC 19.7.4), an empty slot has no file, and
+the spine keeps ONE record where it kept nine: the launch lists the
+folder once and reads the selected slot's file; the title reads another
+slot's file only when the player stops on it for a third of a second, or
+presses Enter or D on it. Decisions on the way: the slot byte inside a
+record is no longer fenced, so a file copied to another slot's name loads
+as that slot; a slot not yet read says `SAVED` and its first Enter only
+reads it (the second acts on what the box now shows); on kern_mega, where
+a real-mode bracket has no file cells, the read goes out through the
+return door like the deferred write, and choosing another slot while a
+write is still owed takes the door first so that the one record is never
+overwritten before it is on the disk.
+
+Measured (19.7.5): the spine's bss 10,043 -> 1,855 bytes for +448 of code;
+the launch's load 1.1 s and two reads -> 0.55 s and one, whatever the
+number of saves; a save's first write of a session 10 calls -> 8; a slot
+file is one cluster on a 360KB disk where the old file took nine. The
+host row `regulus-save-exact` found one defect of the rewrite before any
+emulator did: the fence kept a slot's record but named CL - which the
+fence's own check had clobbered - as the slot held.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

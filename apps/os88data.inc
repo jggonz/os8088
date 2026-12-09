@@ -94,7 +94,8 @@
 ;
 ; A RECORD IN PLACE, by `%define OD_WRITE_AT` before the include: od_write_at
 ; writes the CLUSTER(S) holding one changed 512-byte record of a file held
-; whole in memory - Regulus Run's nine save slots (REGULUS-SPEC 19.7). It is
+; whole in memory - Regulus Run's save slots, a file each since REGULUS-SPEC
+; 19.7.4 (the record IS the file: offset 0, its length). It is
 ; od_write's in-place arm moved off offset 0: OSAPI_FILE_WRITE_AT wants the
 ; offset a multiple of the volume's CLUSTER (SPEC.md 18.4.7), so the span is
 ; the record's offset rounded down to the cluster, its end rounded up to the
@@ -104,6 +105,11 @@
 ; OSAPI_VOL_STAT is asked the cluster once, kept against the walk's
 ; generation. Off without the define: the other packages assemble
 ; byte-identical.
+;
+; A FILE DELETED, by `%define OD_DELETE` before the include: od_delete
+; removes a file in SYSTEM\APPDATA, a file already gone no error - Regulus
+; Run's save slots, one file a slot (REGULUS-SPEC 19.7.4). Off without the
+; define: the other packages assemble byte-identical.
 ;
 ; READ-ONLY, by `%define OD_READONLY` before the include (apps size pass 2b):
 ; od_write is not assembled, for a package that only ever reads its file
@@ -460,4 +466,49 @@ od_write_at:
 od_wcb:      dw 0               ; the volume's cluster, bytes...
 od_wcg:      db 0               ; ...asked under this walk (0: never)
 %endif                              ; OD_WRITE_AT
+
+%ifdef OD_DELETE
+; -----------------------------------------------------------------------------
+; od_delete - the file in SYSTEM\APPDATA deleted (Regulus Run's save slots,
+; REGULUS-SPEC 19.7.4: a slot is a file, D deletes it). A file that is not
+; there is no error - the folder, when we came by the bank, walked to first
+; (od_read's rule: a banked folder's NOENT is not trusted)
+; in:  SI = name
+; out: CF=0 AX=0 (deleted, or there was none), or CF=1 AX = FERR_* -
+;      FERR_NOENT when there is no SYSTEM\APPDATA here
+; -----------------------------------------------------------------------------
+od_delete:
+    call od_enter
+    jc .nofolder
+    call OSAPI_FILE_DELETE
+    jnc .ok
+    cmp ax, FERR_NOENT
+    jne .fail
+    cmp byte [od_fresh], 0
+    jne .ok                         ; walked here: there is none
+    push bx
+    push dx
+    call od_walk
+    pop dx
+    pop bx
+    jc .gone
+    call OSAPI_FILE_DELETE
+    jnc .ok
+    cmp ax, FERR_NOENT
+    je .ok
+.fail:
+    stc
+    jmp short .done
+.gone:
+    mov ax, FERR_NOENT
+    jmp short .fail
+.ok:
+    xor ax, ax                      ; (CF=0)
+.done:
+    call od_back                    ; flags kept
+    ret
+.nofolder:
+    mov ax, FERR_NOENT              ; (CF=1 from od_enter, which went back)
+    ret
+%endif                              ; OD_DELETE
 %endif                              ; OD_READONLY

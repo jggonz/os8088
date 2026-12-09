@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 127         ; the spine refuses a module built with another
+RR_ABI          equ 128         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -466,6 +466,10 @@ RR_ABI          equ 127         ; the spine refuses a module built with another
                                 ; the class record's STNC_PMASK, STC's
                                 ; st_pnmask entry, the fence's masks a
                                 ; PANNIER's cells too, SCR's rl_cpmask
+                                ; 128: ONE FILE A SLOT (REGULUS-SPEC 19.7.4):
+                                ; REGULUSn.SAV, ONE record in the spine - the
+                                ; directory's RRSAV_CUR, RRSW_FILE, RRRQ_LOAD,
+                                ; RRSAV_IMG the one record; RRRS_V 12
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1653,15 +1657,16 @@ RRSV_SNDCUE     equ 23          ; AL = a CUE (RRCUE_*): slot S is told one
                                 ;   never a sleep late (REGULUS-SPEC 14.3). No
                                 ;   slot S: nothing. COSMETIC: no state moves
 RRSV_RUN        equ 24          ; AL = an RRRQ_*, on the SELECTED slot
-                                ;   (RRO_SLOT) of REGULUS.SAV (REGULUS-SPEC
-                                ;   19.7): SAVE, END, NEW and ABANDON pack
-                                ;   STATE's RUN block into the slot's record
-                                ;   and write it (CF=0 AX 0 or RRSV_DEFER;
-                                ;   CF=1 AX FERR_*); CONT: a LIVE slot's run
-                                ;   into STATE (CF=0 AX = the galaxy seed;
-                                ;   CF=1 none); SEL: DL = the slot 1..9
-                                ;   selected, nothing written; DEL: the slot
-                                ;   zeroed and written
+                                ;   (RRO_SLOT), a file REGULUSn.SAV
+                                ;   (REGULUS-SPEC 19.7.4): SAVE, END, NEW and
+                                ;   ABANDON pack STATE's RUN block into the
+                                ;   slot's record and write its file (CF=0
+                                ;   AX 0 or RRSV_DEFER; CF=1 AX FERR_*);
+                                ;   CONT: a LIVE slot's run into STATE (CF=0
+                                ;   AX = the galaxy seed; CF=1 none, or not
+                                ;   read); SEL: DL = the slot 1..9 selected,
+                                ;   nothing read or written; DEL: its file
+                                ;   deleted; LOAD: its file read
 RRSV_TOPIC      equ 25          ; AL = a TOPIC (RRK_*): CF=0 the window holds
                                 ;   it; CF=1 not - and with DL a LANDING byte
                                 ;   (not 0) inside the bracket, THE RETURN DOOR
@@ -1713,6 +1718,11 @@ RRRQ_META       equ 7           ;   (RR_ABI 93, 15.10) ES:DI -> the slot's
                                 ;   memory only - NEW RUN's first save, or
                                 ;   the pages' Esc, writes it). The record's
                                 ;   run is untouched
+RRRQ_LOAD       equ 8           ;   (RR_ABI 128, 19.7.4) the slot's file read
+                                ;   and fenced when its RRSW_* is FILE: CF=0
+                                ;   AX 0 nothing read, 1 read (the box
+                                ;   changed), RRSV_DEFER the return door
+                                ;   reads it; CF=1 AX FERR_* the read failed
 RRCUE_NODEST    equ 1           ; RRSV_SNDCUE's cues: NAV's REFUSALS by their
 RRCUE_JAMMED    equ 2           ;   own number (rrnav.py RF_*, 17.6) - NO
 RRCUE_CHARGING  equ 3           ;   DESTINATION, DRIVE JAMMED, DRIVE CHARGING,
@@ -1879,31 +1889,35 @@ RRO_DEFS        equ 10          ; db 1: no file - the door sets the adapter's
                                 ;   defaults (5.3: by processor and adapter)
 RRO_SIZE        equ 12
 RRO_NUSED       equ 8
-; THE SAVE DIRECTORY (REGULUS-SPEC 19.7, RR_ABI 40): right after the
-; options record. REGULUS.SAV - nine 512-byte slot records - is held whole in
-; the spine's bss, read ONCE in the entry proc and each record FENCED alone
-; (tools/rrship.py load_save); this small record says where the image is and
-; what the fence made of each slot. Only the spine writes either (RRSV_RUN);
-; SHL and a host read them through the spine's segment (RRC_SDS)
+; THE SAVE DIRECTORY (REGULUS-SPEC 19.7.4, RR_ABI 128): right after the
+; options record. A slot is a FILE, SYSTEM\APPDATA\REGULUSn.SAV (one slot
+; record; no file: EMPTY); the spine LISTS the folder once at launch and
+; holds ONE record (CUR's), read on demand (RRRQ_LOAD) and FENCED
+; (tools/rrship.py load_slot). This small record says which slot that is,
+; where it is, and what is known of each slot. Only the spine writes either
+; (RRSV_RUN); SHL and a host read them through the spine's segment (RRC_SDS)
 RR_RUN_OFF      equ RR_OPT_OFF + RRO_SIZE
-RRSAV_WHY        equ 0           ; db the FILE: RRRW_*
-RRRW_OK         equ 0           ;   read, 4,608 bytes (each slot fenced alone)
-RRRW_NONE       equ 1           ;   no file: nine EMPTY slots
-RRRW_BAD        equ 2           ;   another length: nine refused
-RRRW_ERR        equ 3           ;   the read failed: nine refused
-RRSAV_IMG        equ 2           ; dw the file image's offset in the segment
+RRSAV_WHY        equ 0           ; db the FOLDER: RRRW_*
+RRRW_OK         equ 0           ;   listed
+RRRW_NONE       equ 1           ;   no SYSTEM\APPDATA: nine EMPTY slots
+RRRW_BAD        equ 2           ;   (unused since RR_ABI 128)
+RRRW_ERR        equ 3           ;   the last slot read FAILED ("SAVE NOT READ")
+RRSAV_CUR        equ 1           ; db the slot the record is (1..9), 0 none
+RRSAV_IMG        equ 2           ; dw the ONE record's offset in the segment
 RRSAV_SW         equ 4           ; db x 9: each slot's RRSW_*
-RRSW_OK         equ 0           ;   a record the fence kept
-RRSW_EMPTY      equ 1           ;   all zero: no pilot
-RRSW_BAD        equ 2           ;   refused ("SLOT DAMAGED"): zeroed in memory,
-                                ;   written over by its next use
+RRSW_OK         equ 0           ;   CUR's record, fenced and kept (CUR's alone)
+RRSW_EMPTY      equ 1           ;   no file: no pilot
+RRSW_BAD        equ 2           ;   its file refused ("SLOT DAMAGED"), or not
+                                ;   1,024 bytes: written over by its next save
+RRSW_FILE       equ 3           ;   a file of 1,024 bytes there, not read
 RRSAV_SIZE       equ 14
-RRSS_N          equ 9           ; slots
-RRSS_FILE       equ RRSS_N * 1024   ; REGULUS.SAV, exactly (512 a slot until RR_ABI 113)
+RRSS_N          equ 9           ; slots (REGULUS1.SAV .. REGULUS9.SAV)
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 11          ;   (11: RR_ABI 114, THE SITES built - the
+RRRS_V          equ 12          ;   (12: RR_ABI 128, ONE FILE A SLOT - the
+                                ;   slot byte its file's, not fenced)
+                                ;   (11: RR_ABI 114, THE SITES built - the
                                 ;   table at RRRN_SITES holds states and
                                 ;   run-time records, zero no longer meaning
                                 ;   "reserved")
@@ -1917,7 +1931,7 @@ RRRS_V          equ 11          ;   (11: RR_ABI 114, THE SITES built - the
                                 ;   (6: RR_ABI 93, NEW RUN's store: META's perk slots 1 at birth, the
                                 ;   jump tank level and upgrades in store[0..1], run_perks)
                                 ;   (4: RR_ABI 53, the ship record v4; 5: RR_ABI 88, the ARMOURY's rounds; older are never read)
-RRRS_SLOT       equ 5           ; db its slot, 1..9 (its place in the file)
+RRRS_SLOT       equ 5           ; db its slot, 1..9 (its file's: not fenced)
 RRRS_STATE      equ 6           ; db RRS_*
 RRS_LIVE        equ 1           ;   a run to continue
 RRS_KILLED      equ 2           ;   its last run ended in a death
@@ -1932,9 +1946,6 @@ RRRS_META       equ 32          ; 64: META, RRMS_*
 RRRS_RUN        equ 96          ; RRRN_NODES: the RUN block's saved part
 RRRS_SUM        equ 1022        ; dw s = rol(s, 1) + w over the 511 words
 RRRS_SIZE       equ 1024        ; (512 until RR_ABI 113)
-%if RRRS_SIZE * RRSS_N != RRSS_FILE
- %error "rrabi: REGULUS.SAV is nine slot records"
-%endif
 RRMS_PTS        equ 0           ; dw the CROWNS (saturating)
 RRMS_RUNS       equ 2           ; dw runs ended
 RRMS_DEATHS     equ 4

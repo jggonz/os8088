@@ -1483,9 +1483,9 @@ def site_enter(blk, rec, node):
 
 
 # =====================================================================
-# THE SAVE: SYSTEM\APPDATA\REGULUS.SAV, nine slots (REGULUS-SPEC 19.7,
-# Wave H1). The FILE is tools/rrship.py's (slot_bytes, load_save, run_end,
-# write_window); REGULUS.RUN (18.22's one record) is read by no one since
+# THE SAVE: SYSTEM\APPDATA\REGULUSn.SAV, ONE FILE A SLOT (REGULUS-SPEC
+# 19.7.4). The FILES are tools/rrship.py's (slot_bytes, load_save - a folder
+# {n: bytes} - run_end); REGULUS.RUN (18.22's one record) is read by no one since
 # H1 - nothing is shipped, so no reader is kept. What stays here is the RUN
 # block's half: the award, CONTINUE, the ship record, RESULT's lines.
 # =====================================================================
@@ -1511,7 +1511,8 @@ def meta_award(blk):
 def save_slot(data, n, blk, meta):
     """RRRQ_SAVE (and END, NEW) on slot n: the file's bytes with slot n
     written from a v3 RUN block (its state from run_flags, its name the
-    node's) and the slot's META. `data` the file as it was (None: none yet)."""
+    node's) and the slot's META. `data` the folder {n: bytes} as it was
+    (None: none yet) -> the folder with slot n's file written."""
     import rrship as R
     flags, = struct.unpack_from('<H', blk, run_at('run_flags', 3))
     state = (R.SS_LIVE if flags & RUNF_ALIVE else R.SS_WON if flags & RUNF_REGULUS else R.SS_KILLED)
@@ -1519,7 +1520,8 @@ def save_slot(data, n, blk, meta):
 
 
 def load_slots(data):
-    """The spine's read at the door: nine (why, record), rrship.load_save."""
+    """The spine's reads (19.7.4): nine (why, record), rrship.load_save of a
+    folder {n: bytes}."""
     import rrship as R
     return R.load_save(data)
 
@@ -3705,20 +3707,21 @@ def selfcheck(nseeds=200, ngal=64):
     #    CONTINUE regenerates the same run
     import rrship as R
     meta = R.meta_new()
-    f = save_slot(None, 3, blk[:R.RUN_SAVED] + bytes(len(blk) - R.RUN_SAVED), meta)
-    f = bytearray(f)
+    f = bytearray(save_slot(None, 3, blk[:R.RUN_SAVED] + bytes(len(blk) - R.RUN_SAVED), meta)[3])
     sh0 = run_at('run_ship')
-    f[2 * R.SL_SIZE + R.SL_RUN + sh0:2 * R.SL_SIZE + R.SL_RUN + sh0 + R.SHIP_SIZE] = R.ship_pack(R.ship_fresh(0))
-    struct.pack_into('<H', f, 2 * R.SL_SIZE + R.SL_SUM, R.rol_sum(f[2 * R.SL_SIZE:], R.SL_SUM))
-    sl = load_slots(bytes(f))
+    f[R.SL_RUN + sh0:R.SL_RUN + sh0 + R.SHIP_SIZE] = R.ship_pack(R.ship_fresh(0))
+    struct.pack_into('<H', f, R.SL_SUM, R.rol_sum(f, R.SL_SUM))
+    sl = load_slots({3: bytes(f)})
     assert [w for w, _ in sl] == [R.SW_EMPTY] * 2 + [R.SW_OK] + [R.SW_EMPTY] * 6, sl
     r = sl[2][1]
     assert r['state'] == RS_LIVE and continue_block(r)[:22] == blk[:22]
     assert continue_run(r)[2] == rec
-    for k in range(2 * R.SL_SIZE, 3 * R.SL_SIZE, 37):
+    for k in range(0, R.SL_SIZE, 37):
+        if k == 5:                  # (the slot byte: the file's, 19.7.4)
+            continue
         bad = bytearray(f)
         bad[k] ^= 0x10
-        assert [w for w, _ in load_slots(bytes(bad))] == [R.SW_EMPTY] * 2 + [R.SW_BAD] + [R.SW_EMPTY] * 6, k
+        assert [w for w, _ in load_slots({3: bytes(bad)})] == [R.SW_EMPTY] * 2 + [R.SW_BAD] + [R.SW_EMPTY] * 6, k
     e = R.run_end(r, R.SS_KILLED)
     w2, r2 = R.load_slot(e, 3)
     assert w2 == R.SW_OK and r2['meta']['deaths'] == 1 and continue_block(r2) is None

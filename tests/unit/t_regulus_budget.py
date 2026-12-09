@@ -288,6 +288,9 @@ RAM_KB = {"M1": (44, "B1: the black box's buffer over NEW RUN's bss "
           "M5": (14, "the station core ONE copy, far-called: TLK's "
                      "share out of its image (REGULUS-SPEC 19.13.3)"),
           "M6": (7, "the station core itself (REGULUS-SPEC 19.13.3)")}
+SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
+             "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
+             "128: 10,043 -> 1,855 bytes of bss)")
 MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
 STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5)")
 TLK_BYTES = (14256, "the station core's own small tables (the hull's "
@@ -849,6 +852,12 @@ def main():
         i = SLOTS.index(name)
         check(kb[i] <= most, "slot %s needs %d KB, at most %d" % (
             name, kb[i], most), "a RAM saving came undone - " + item)
+    sb = u16(spine, 10)
+    check(sb <= SPINE_BSS[0], "the spine's bss is %d bytes, at most %d" % (
+        sb, SPINE_BSS[0]), "a RAM saving came undone - " + SPINE_BSS[1])
+    nine = sb + 8 * K["RRRS_SIZE"]          # (the red arm: nine records again)
+    check(nine > SPINE_BSS[0], "C1's red arm: a spine holding nine slot "
+          "records (%d bytes of bss) is past the ratchet" % nine)
     rrgen = os.path.join(d, "rrgen")
     src = open(os.path.join(ROOT, "apps", "regulus", "rrshl.asm")).read()
     eq(b1_bad(shl_map(src, rrgen)), [], "B1: NEW RUN's block lies over the "

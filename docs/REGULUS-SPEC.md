@@ -17523,6 +17523,11 @@ none of them.
 
 ### 19.7 The save file v3: nine slots (replaces 18.22's file)
 
+*Superseded in its FILE and its MEMORY by 19.7.4 (`RR_ABI` 128, the
+owner 2026-12-09): one file a slot, `REGULUS1.SAV` .. `REGULUS9.SAV`, read
+on demand, ONE record in the spine. The slot RECORD below (its fields,
+META, the fence) stands but for the slot byte's rule (19.7.4).*
+
 *Amended (`RR_ABI` 106, 18.22.1):* the slot record is **version 7**: the
 RUN part is the saved part's **362** bytes (36 stations' records, the
 place, the system's pods); version 6 is refused as BAD. NEW RUN writes
@@ -17797,6 +17802,10 @@ screen by keys; `regulus-run-save` 18.22's whole run in slot 1;
 `regulusnavkeys` the title's cell counts (15.8); `regulusmega` kern_mega's
 deferred write in a real-mode bracket (19.7.3).
 
+*Superseded by 19.7.4 (`RR_ABI` 128): the image, the directory, the
+write and kern_mega's flush below are the one-file design's; the fence's
+rules stand.*
+
 #### 19.7.3 kern_mega (H1)
 
 `regulusmega` (Bochs, a REAL-MODE bracket) selects SLOT 2 by its key,
@@ -17806,6 +17815,166 @@ the other eight EMPTY, and `REGULUS.CFG`'s `RRO_SLOT` is 1: the
 selection, NEW RUN's save and Esc's save all deferred in one bracket and
 written as ONE whole file at its exit. **Passed** in H1's final pass
 (after the merges with H2 and STN): the bracket REAL mode, no fault.
+
+#### 19.7.4 ONE FILE A SLOT, read on demand (`RR_ABI` 128, the record v12; the RAM audit's C1)
+
+The owner (2026-12-09): *"One file per slot seems the way to go ... This
+also lets them do file management on their slots as they wish. Would it
+also save disk space, not reserving for a 'slot' with nothing in it"*, and
+*"For the title screen, we only need to load the slots on demand right? So
+if they say 'I want slot 5', then we go load slot 5. Defaulting to the
+first slot in the dir listing?"* This replaces 19.7's file, 19.7.2's image
+and directory and 19.7.3's flush; the RECORD and its fence stand.
+
+**The files.** Slot n is **`SYSTEM\APPDATA\REGULUSn.SAV`** (n 1..9, on the
+instance's own volume as before: SPEC.md 19.9), exactly **1,024 bytes**:
+19.7's slot record, unchanged in its fields. They sort together and read
+as the slot's number in the file manager. **An empty slot has NO file**;
+DELETE removes it (`OSAPI_FILE_DELETE`). `REGULUS.SAV` is neither read
+nor written (nothing is shipped; no disk carries one). The record's
+version is **12** (`RRRS_V`, `rrship.SL_VER`): v11's were records in the
+one file, refused as BAD.
+
+**The slot byte is the FILE's.** A record's slot byte (`RRRS_SLOT`) is
+written as its file's number but the fence no longer compares it: a file
+the user copied from `REGULUS3.SAV` to `REGULUS5.SAV` is slot 5, and its
+next save writes 5 in it. Every other rule of 19.7's fence stands, record
+for record; a file of another length, a version, a sum or a field it
+refuses is **`SLOT DAMAGED`**, never trusted, and written over by that
+slot's next save (a full write: it replaces the file).
+
+**What the spine holds** (`rr_srec`, its bss): **ONE slot record**, 1,024
+bytes, and the SAVE DIRECTORY at `RR_RUN_OFF` (14 bytes, `RRSAV_*`): db
+`WHY` (`RRRW_OK` the folder was listed, `RRRW_NONE` there is no
+`SYSTEM\APPDATA`: nine EMPTY, `RRRW_ERR` the last slot read failed), db
+**`CUR`** (the slot whose record `rr_srec` holds, 1..9, 0 none), dw `IMG`
+(`rr_srec`'s offset in the spine's segment: a host needs no symbol map),
+db x 9 each slot's **`RRSW_*`**: `OK` (0) its record is the one in
+memory, fenced and kept - only `CUR`'s can be; `EMPTY` (1) no file;
+`BAD` (2) its file was refused, or is not 1,024 bytes; **`FILE`** (3) a
+file of 1,024 bytes is there, not read. When `CUR` moves off a slot whose
+record was `OK`, that slot becomes `FILE`.
+
+**When the disk is touched** - nothing is read inside a run, ever:
+
+| when | what | the reads |
+|---|---|---|
+| the launch (the entry proc, outside every bracket) | ONE directory pass of `SYSTEM\APPDATA` (`OSAPI_FILE_FIND_SEQ`): each `REGULUSn.SAV` is `FILE` (or `BAD` if not 1,024 bytes); nothing is read for a slot with no file. The SELECTION is `REGULUS.CFG`'s `RRO_SLOT` when that slot has a file, else the **first slot file in the directory's order**, else the remembered slot. Then the selected slot's file is read whole, if it has one | the listing (the folder's sectors) + at most ONE 1,024-byte file |
+| the title: a slot picked (1-9) | nothing: the box shows `SLOT 5` and `SAVED` (below) | none |
+| the title: the selection has RESTED `SH_TREST` ticks (0.33 s) with its slot `FILE` | `RRRQ_LOAD`: that one file read whole and fenced into `rr_srec` (`CUR` that slot; `OK` or `BAD`; a file gone since the listing: `EMPTY`) | one file |
+| the title: Enter or D on a `FILE` slot before the rest | the same `RRRQ_LOAD`; Enter then only shows the box - the choice the player now sees (CONTINUE or NEW RUN) is taken by the next Enter | one file |
+| CONTINUE, ABANDON, NEW RUN | the slot is `CUR` already (the rest's read): nothing | none |
+| a save (LEAVE, F10, Esc, END, NEW, ABANDON) | `rr_srec` written to its slot's file whole: the session's first write of that file a full `OSAPI_FILE_WRITE` (it creates the file: the directory entry and the FAT), every later one `OSAPI_FILE_WRITE_AT` in place (`od_write_at`, a stamp a FILE: `rr_rip`, nine bytes) | none |
+| D, Y | `OSAPI_FILE_DELETE` of its file (`od_delete`, behind `%define OD_DELETE` in `apps/os88data.inc`: the five other includers byte-identical); a file already gone is no error; `rr_srec` zeroed when it was `CUR` | none |
+
+The listing is taken once a session: a file copied in, renamed or deleted
+by hand while the game runs is seen at the next launch (a `FILE` whose
+file has gone reads as `EMPTY` at its read; a save writes the file
+again). The rest is SHL's own clock (`sh_idle`, the demo's), so a player
+stepping through the slots with 1-9 makes no read until he stops.
+
+**The box while a slot is `FILE`** (not read yet): line 0 `SLOT 5` as
+always, line 1 **`SAVED`**, lines 2 and 3 blank; the choice row is NEW
+RUN's (Enter reads first, above). After the read the box is 19.7.1's.
+
+**`RRSV_RUN`** keeps its requests and adds **`RRRQ_LOAD`** (8): the
+SELECTED slot made `CUR` - CF=0 AX 0 nothing read (it was `CUR`, or has no
+file, or is `BAD`), AX 1 read now (the box changed), AX `RRSV_DEFER` the
+return door will read it (below); CF=1 AX `FERR_*` the read failed (its
+slot `BAD`, `WHY` `RRRW_ERR`: `SAVE NOT READ`). **CONT and META** want the
+slot `OK`; **SAVE, END, NEW and ABANDON** build the record in `rr_srec`
+(from zero with a new pilot's META when the slot is not `OK`, as before)
+and make it `CUR`; **DEL** as above; **SEL** sets `RRO_SLOT` only.
+
+**kern_mega** (a REAL-MODE bracket: no file cell). A write is KEPT
+(`RRSV_DEFER`, as before) and made at the bracket's exit - now the one
+file of `CUR` (`rr_rdue`); a delete is kept as a bit a slot (`rr_ddue`)
+and made at the exit too, before the write (a delete and a later save of
+the same slot in one bracket: the save clears the bit). **A read is the
+RETURN DOOR** (7.4): `RRRQ_LOAD` sets `rr_sldue`, answers `RRSV_DEFER`,
+and the bracket is left after the frame; the door makes the kept
+deletes and write (`rr_rflush`), reads the slot (`rr_sdload`) and
+resumes the TITLE, whose box then shows the slot. Because `rr_srec` holds
+ONE record, **a SEL of another slot while a write is kept also takes the
+door** (its flush), so a kept write is never of a record that has been
+replaced. A protected-mode bracket reads and writes in place as kern_big.
+
+**Bytes and costs**: 19.7.5 (measured).
+
+#### 19.7.5 What one file a slot cost and bought (measured, 2026-12-09)
+
+**Bytes** (the built images, against the tree before it): the spine
+**14,029 -> 14,477 image (+448)** and **10,043 -> 1,855 bss (-8,188)**:
+**7,740 bytes of resident spine less**. The bss is the nine-record image
+(9,216) given up for ONE record (1,024); against a design that kept a
+124-byte head of each slot beside the one record (2,140) the on-demand
+read saves **1,116 bytes more**. The code, by routine span: `rr_rload` 98
+-> 133 (the directory pass), `rr_sload` 101 (new: one file's read),
+`rr_sv_run` 433 -> 534 (LOAD, the door rule, DEL's kept bit), `rr_rflush`
+46 -> 86 (the kept deletes), `od_delete` 68 (new, behind `OD_DELETE`),
+`rr_scur` 28, `rr_sinrm` 25, `rr_szero` 21, `rr_sdload` 16, `rr_sname` 14,
+`rr_door` 11, `rr_sdbit` 10, `rr_sdel` 6 (new), `rr_rwrite` 17 -> 28 (a
+stamp a file), and less: `rr_swrite` 46 -> 30, `rr_sfence` 45 -> 32,
+`rr_sptr` 18 -> 13, `rr_scheck` 595 -> 587 (no slot test); `od_write_at`
+is unchanged (its window, at offset 0 and 1,024 bytes, is the file's
+cluster or two). SHL
+**32,055 -> 32,099 image (+44)**, bss unchanged: `sh_tload` 28 (new),
+`sh_title` 172 -> 187 (the rest), `sh_tkey` 236 -> 241, `sh_mload` 61 ->
+52 and `sh_tbox` 456 -> 455 (one record, no multiply). The launch claim
+393 -> **385 KB** of 454; no module, slot or group moved (the load group
+1 stays one read, 162 bytes short of a second).
+
+**Costs** (MartyPC, the 5150 with CGA - GLaBIOS - and 360KB disks: 1KB
+clusters; cycles of a 4.77 MHz 8088; FDC commands counted from outside,
+a read or a write one `int 13h` call, a seek inside one). The launch's
+load is `rr_rload` to its return on a FRESH boot (nothing cached); the
+title is the door's Enter to TITLE's first frame, polled:
+
+| saves on the disk | before: the load | after: the load | before / after: door to TITLE |
+|---|---|---|---|
+| 0 | 37 ms, no call (no file) | **6 ms**, no call (an empty listing) | 22.9 s / 22.7 s |
+| 1 | 1,089 ms, 2 reads (18 sectors: the 9KB file) | **553 ms, 1 read** (4 sectors) | 23.0 s / 22.7 s |
+| 3 | 1,100 ms, 2 reads (18) | **552 ms, 1 read** (4) | 22.9 s / 22.7 s |
+| 9 | 1,132 ms, 2 reads (18) | **552 ms, 1 read** (4) | 22.9 s / 22.7 s |
+
+The load no longer grows with the saves: the listing is one pass, and
+one file is read whatever the count. The door to TITLE is the modules'
+(38 reads, 471 sectors, both trees) and does not move.
+
+| on the title and in a run | before | after |
+|---|---|---|
+| a slot picked (1-9) | no call | **no call** (the row counts it) |
+| THE REST's read of one slot file (after a run: the kernel's caches cold) | - | **0.93-1.06 s**, 3 reads (7 sectors) |
+| a launch's read when the folder is cached (the window opened again) | - | 210 ms, 1 read (2 sectors) |
+| a save, the session's FIRST write of that file (F10 on a CONTINUEd slot) | 2,496 ms, 2 reads + 8 writes (23 sectors) = **10 calls** | 1,951 ms, 2 reads + 6 writes (7 sectors) = **8 calls** |
+| a save making a slot's file (NEW RUN in an empty slot, LEAVE) | (the whole file: as above) | 1,783 ms, 2 reads + 4 writes = **6 calls** |
+| a later save (F10, Esc, END, ABANDON) | 690 ms, 2 reads + 1 write = **3 calls** | 600-739 ms, 2 reads + 1 write = **3 calls** |
+| D, Y | (the slot zeroed in place) | 627 ms, 1 read + 3 writes = **4 calls** (the entry and the FAT) |
+
+**Where the first write pays**: `od_write_at`'s stamp is a session's, a
+FILE's (`rr_rip`), so each slot file's first save of a session is a FULL
+`OSAPI_FILE_WRITE` (its directory entry and FAT rewritten) - before, one
+full write paid for every slot for the session. It is still under
+today's first write (8 calls against 10, 1.95 s against 2.5 s); a player
+who saves into several slots in one session pays it once a slot.
+
+**The disk** (clusters of saves in `SYSTEM\APPDATA`; nothing is shipped
+there, on any image):
+
+| geometry (cluster) | before: 0 / 1 / 9 saves | after: 0 / 1 / 9 saves |
+|---|---|---|
+| 360KB, 720KB (1KB) | 0 / **9** / 9 | 0 / **1** / 9 |
+| 1.2MB, 1.44MB (512 bytes) | 0 / **18** / 18 | 0 / **2** / 18 |
+
+`SYSTEM\APPDATA` is a subdirectory, so it has no fixed entry limit (the
+root's 112 or 224 do not apply): nine slot files and `REGULUS.CFG` are
+ten 32-byte entries beside `.` and `..`, inside its first cluster.
+
+**kern_mega**: the deferred write (`rr_rdue`), the kept deletes
+(`rr_ddue`) and the return door's read (`rr_sldue`, `rr_sdload`) are
+held by `regulus-save-exact` (the requests run as the real-mode bracket
+runs them, and `rr_rflush` at the door) and by `regulus-mega` (an Esc's
+save in a real-mode bracket written as `REGULUS2.SAV` at the exit).
 
 
 ### 19.8 Events (amends 17.14)

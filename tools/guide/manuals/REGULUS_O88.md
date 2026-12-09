@@ -28,8 +28,12 @@ second Esc saves and leaves for the front screen.
 ## Files
 
 The save slots and the options are kept in `SYSTEM\APPDATA` on the disk the
-game was started from, as `REGULUS.SAV` and `REGULUS.CFG`. F9 saves a
-recording of the flight beside the game, as `FLIGHT00.RRC` and onwards.
+game was started from: one file a slot, `REGULUS1.SAV` to `REGULUS9.SAV`
+(1KB each; an empty slot has no file), and `REGULUS.CFG`. Deleting a slot
+deletes its file, and a slot file copied, moved or deleted in the file
+manager shows up as that slot at the next start. A slot's details are read
+when you stop on it on the front screen. F9 saves a recording of the flight
+beside the game, as `FLIGHT00.RRC` and onwards.
 
 ## Good to know
 
