@@ -728,30 +728,41 @@ def systems(rnd, n=24):
         SYSTEMS.append((b, [i for i, p in enumerate(sy['pois']) if p['kind'] == N.K_STATION]))
 
 
-def dock(s, sysb, spoi, node, home, svc):
+def dock(s, sysb, spoi, node, home, svc, stands=None):
     """The station STN opens on: the system record at RRST_SYS, the link's
-    RRSL_STN and RRSL_SVC, the run's node and home -> rrship's record."""
+    RRSL_STN and RRSL_SVC, the run's node and home -> rrship's record.
+    `stands` (REGULUS-SPEC 24.10, M4R): IN A RUN (RRSNF_RUN set) with these
+    six STANDING bytes - else the six 0 and the run flag left as it is"""
+    s.poke(K["RRST_RUN"] + K["RRRN_STAND"], bytes(stands or 6))  # (none: 0, so
+    if stands is not None:                     # a later run-flagged dock reads 0)
+        fl = s.state(K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0]
+        s.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl | K["RRSNF_RUN"]])
     s.poke(K["RRST_SYS"], bytes(sysb).ljust(512, b"\0"))
     s.poke(K["RRST_RUN"] + 6, bytes([node]))
     s.poke(K["RRST_RUN"] + K["RRRN_GAL"] + 1, bytes([home]))
     s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_STN"], bytes([spoi]))
     s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_SVC"], bytes([svc]))
-    return RS.with_link(RS.sys_station(sysb, spoi, node, home), svc)
+    return RS.with_link(RS.sys_station(sysb, spoi, node, home, stands), svc)
 
 
 def records(s, rnd):
     """THE STATION RECORD (st_srec) equals rrship.sys_station's - the
     services, the level and the units, the stock, the name - over generated
     systems: every station of each, the first (RRSL_STN 0), a POI that is
-    no station, the home's first station, and the link's own services."""
-    n = 0
+    no station, the home's first station, and the link's own services -
+    and (REGULUS-SPEC 24.10, M4R) most IN A RUN with random STANDING, the
+    level moved by the station's faction's"""
+    n = moved = 0
+    fl0 = s.state(K["RRST_SCEN"] + K["RRSN_FLAGS"], 1)[0]
     s.setb("st_scr", 1)
     for sysb, sts in SYSTEMS:
         for spoi in [0] + [i + 1 for i in sts] + [1]:
             for home in (0, 1):
                 svc = rnd.choice((0, 0, RS.SVC_REPAIR, RS.SVC_REFUEL | RS.SVC_REARM))
                 node = 5
-                st = dock(s, sysb, spoi, node, node if home else 9, svc)
+                stands = (None if rnd.random() < 0.3 else      # (24.10: in a run,
+                          [rnd.randrange(-16, 16) & 255 for _ in range(6)])  # standing)
+                st = dock(s, sysb, spoi, node, node if home else 9, svc, stands)
                 s.near("st_srec")
                 n_ = s.b("st_stkn", 1)[0]
                 got = dict(svc=s.b("st_svc", 1)[0], lvl=struct.unpack("<H", s.b("st_lvl", 2))[0],
@@ -763,9 +774,15 @@ def records(s, rnd):
                             jamt=st['jamt'],
                             units=[RS.price(st, RS.STN_NUM[k]) for k in
                                    ('repair_hull', 'repair_cell', 'flare', 'jfuel', 'sfuel')])
-                check(got == want, "the station record of system %04X, RRSL_STN %d, home %d: %r, rrship %r"
-                      % (struct.unpack_from("<H", sysb, 10)[0], spoi, home, got, want))
+                check(got == want, "the station record of system %04X, RRSL_STN %d, home %d, "
+                      "standing %r: %r, rrship %r" % (struct.unpack_from("<H", sysb, 10)[0], spoi,
+                                                      home, stands, got, want))
+                moved += stands is not None and st['level'] != RS.STN_NUM['level'][st['tier']]
                 n += 1
+    s.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [fl0])     # (the run flag as found)
+    dock(s, SYSTEMS[0][0], 0, 5, 9, 0)
+    check(moved > n // 4, "24.10: %d of %d station records with their level moved by "
+          "standing" % (moved, n))
     return n
 
 
@@ -1673,6 +1690,8 @@ def main():
     red(img, lst, "the jump fuel's odds (the system's, 21.10)", r"mov ah, \[es:RRST_SYS \+ 15\]",
         "st_srec", lambda b: b[:-2] + bytes([(b[-2] - 1) & 0xFF, b[-1]]),
         lambda s: records(s, random.Random(9)))
+    red(img, lst, "standing's price level (24.10: x (17 - s) / 16)", r"add ax, 16", "st_srec",
+        lambda b: b[:-1] + bytes([17]), lambda s: records(s, random.Random(9)))
     red(img, lst, "a station's price variation", r"mov ah, STN_NVARY \* 2 \+ 1", "st_iprice",
         lambda b: b[:-1] + bytes([b[-1] + 2]),
         lambda s: [market(s, c, "lo", random.Random(5)) for c in cs[::4]])

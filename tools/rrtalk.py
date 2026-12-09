@@ -196,10 +196,13 @@ OPS = {
     "learn":    (0x38, "kw", True),     # (21.15.3) the KINDS of the node WHERE
                                         # names granted, said in the foot
     "fillsub":  (0x39, "", True),
-    "board":    (0x3A, "b", True),      # (24.9, M4) offer N the pending offer,
-                                        # the talk on to its OFFER talk       # (17.8.2, RR_SIMVER 53) the SUB tank
+                                        # (17.8.2, RR_SIMVER 53) the SUB tank
                                         # filled (EVT_TALK 3: the GAS CLOUD's
                                         # answer); ends
+    "board":    (0x3A, "b", True),      # (24.9, M4) offer N the pending offer,
+                                        # the talk on to its OFFER talk
+    "unbar":    (0x3B, "", True),       # (24.10, M4R) the speaking station's
+                                        # faction's standing REP_BAR + 1 (the fine)
 }
 OPS["ifrep"] = (0x0A, "Fd", True)       # (24.10, M4R) standing F >= N (NOT TRUSTED)
 MSN_GREYS = {0x0F: "ALREADY TAKEN", 0x10: "NO PLACE FOR IT"}  # canmsn's other greys
@@ -860,7 +863,7 @@ def act(c, name, vals):
     elif name == "branch":                  # (24.11) the place's chance: NODE
         if branch_hash(c["gseed"], c["here"], vals[1]) < vals[0]:
             c["goto"] = vals[1]
-    elif name in ("mission", "mstep", "rep", "board") and c.get("msn") is not None:
+    elif name in ("mission", "mstep", "rep", "board", "unbar") and c.get("msn") is not None:
         c["msn"].act(c, name, vals)         # (24.11) the mission model's (rrmsn)
     else:                               # the reserved: the reference's own
         c.setdefault("reserved", []).append((name, vals))

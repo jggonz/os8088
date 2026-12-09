@@ -3602,11 +3602,24 @@ def with_sold(st, sold):
     return dict(st, jrem=max(0, st.get('jamt', 0) - sold))
 
 
-def sys_station(sysb, spoi, node, home):
+def sys_station(sysb, spoi, node, home, stands=None):
     """The station STN opens on, from the SYSTEM RECORD's bytes (rrnav
     system_bytes; the guest's RRST_SYS) and the link's RRSL_STN (the
     station's POI + 1; 0: the record's first station): -> station_rec. No
-    station there (or the link's POI not one): the record of NO_POI."""
+    station there (or the link's POI not one): the record of NO_POI.
+    `stands`: IN A RUN, the run's six STANDING bytes (REGULUS-SPEC 24.10,
+    M4R) - the price level moved by the station's faction's
+    (rrmsn.price_level)."""
+    st = _sys_station(sysb, spoi, node, home)
+    f = st.get('faction', 0)
+    if stands is not None and 1 <= f <= 6:
+        import rrmsn as M_
+        v = stands[f - 1]
+        st = dict(st, level=M_.price_level(st['level'], v - 256 if v & 0x80 else v))
+    return st
+
+
+def _sys_station(sysb, spoi, node, home):
     import rrnav as N
     npoi, nzone, nenc = sysb[3], sysb[4], sysb[5]
     seed = struct.unpack_from('<H', sysb, 10)[0]

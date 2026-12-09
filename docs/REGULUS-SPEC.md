@@ -26601,8 +26601,6 @@ reserved with their meaning pinned here.
 |---|---|---|---|
 | `spawn T` | 33h | thing (1) | T = 0: a POD (as a kill's, 19.10); T = 1: THE ENCOUNTER'S SHIP (its record's `ER_SPAWN`, `ER_SHIP`, `ER_SFAC`, profile), written as the spawn record (`NVB_SPAWN`, 11 bytes) through a new link byte `RRSL_ENC` (SCENE's RRSL, after `RRSL_PGB` 59: `RRSL_SIZE` 60 -> 62, with a pad) for NAV's next tick to take, as the PIRATE's is. A run-block edit: LOST (23.5.7) |
 | `note N` | 2Eh | id (1) | N below 80h: NAV's RF note N (the `RF_*` numbers, 17.8.2's among them); from 80h: the chunk's NOTE entry N - 80h (a kind-2 entry of the chunk, its text on the message line) |
-| `ifboard N` | 11h | b | C | (M4) the board has an offer N (1..3) (`NOTHING POSTED`) |
-| `board N` | 3Ah | b | E | (M4) offer N the pending offer, the talk on to its OFFER talk (24.9) |
 | `branch P NODE` | 34h | percent (1), node (1) | goes to NODE when `hash(gseed, node, poi) & 255 < P`, else on: a CHANCE that is a pure function of the place, NO draw of any stream (so the talk's path is the same every time the place is met - and it is met once). **This amends 20.5 and 20.9**, which reserved `branch` as a draw of the recorded stream; a talk is in a LOST segment anyway (23.5.7), so a draw would buy nothing |
 | `iffuel n` | 08h | n | a CONDITION, re-pinned from jump fuel to SUBSPACE fuel (17.8.1's `sfuel`): `sfuel` >= n |
 | `takefuel n` | 2Bh | n | `sfuel` -= min(n, `sfuel`) (re-pinned likewise) |
@@ -27734,16 +27732,33 @@ shows the same board, so a board cannot be rerolled by docking.
 ### 24.10 STANDING (BUILT M4R; `rrmsn.rep`, `price`, `dock_ok`)
 
 `RRRN_STAND[F-1]`, signed, clamped -16..+15, moved by `rep F D`. Read by:
-- **prices**: a station's market and services cost x (16 - s) / 16, s the
-  station's faction's standing / 4 (-4..+3: +25% .. -18.75%);
-- **docking**: a station whose faction stands at <= `REP_BAR` (-8)
-  REFUSES the dock: its hail offers a FINE of `FINE_CR` x (tier + 1)
-  credits that resets the standing to `REP_BAR + 1`. Only that faction's
-  stations refuse, and the fine always reopens them, so a run cannot
-  soft-lock;
+- **prices** (BUILT M4R, the station core's `st_srec`;
+  `rrmsn.price_level`, `rrship.sys_station(stands=)`): IN A RUN
+  (`RRSNF_RUN`) a station's price LEVEL (19.18, `st_lvl`) is taken x
+  (16 - s) / 16, s the station's faction's standing >> 2 (arithmetic:
+  -4..+3, so +25% .. -18.75%), before the services' units are priced - so
+  the units, the market and the fits all move together. Faction 0 (no
+  station, the tanker) and a faction past 6 are not moved;
+- **docking** (BUILT M4R, STN's `st_mbar`, ahead of a DOCK step's talk):
+  a station whose faction (1..6) stands at <= `REP_BAR` (-8) opens the
+  HAILS talk `BARRED` IN PLACE OF the menu, {0} the FINE, `FINE_CR` x
+  (the station's tier `st_tier` + 1) credits; its way back is the FLIGHT,
+  so ending it any other way (LEAVE, Esc) is LEAVE's launch. PAY THE FINE
+  is `ifcr $0; takecr $0; unbar`: `unbar` (3Bh, no operand) sets the
+  speaking station's faction's standing to `REP_BAR + 1` AND turns the
+  talk's way back to the STATION (TLK's `st_pfrom` 2), so node PAID's
+  REQUEST DOCKING is a plain `-> END` onto the menu - no `dock`, which
+  from STATION would ask the mode it is already in. The refused dock has
+  still passed `st_oprep` (the record, `st_dock`) exactly as a hail's
+  talk opened on arrival does. Only that faction's stations refuse, and
+  the fine always reopens them (the tanker never refuses), so a run
+  cannot soft-lock while it has the credits. Bytes (RR_ABI 143): the core
+  +46 (st_srec's level), STN +73 (`st_mbar`, `st_mboard.op` taking {0}
+  and the way back), TLK +31 (`unbar`), the topic store +112 (BARRED);
 - **`ifrep F N`** and the board's TRUSTED headers (`REP_TRUST` 4).
 `ms_stand` (AL = a faction -> AL its signed standing) is the one routine a
-reader calls.
+reader calls; the station core reads the byte itself (it carries no
+`rrmsnc.inc`).
 
 ### 24.11 The talk ops (BUILT M2; 20.5 and 23.8 AMENDED)
 
@@ -27756,6 +27771,7 @@ reader calls.
 | `mstep S` | 32h | b | E | the talk's mission: S 1..6 that step placed (`{PLACE}` its node); 0 (`done`) DONE; 0FFh (`fail`) FAILED (24.7) |
 | `ifboard N` | 11h | b | C | (M4) the board has an offer N (1..3) (`NOTHING POSTED`) |
 | `board N` | 3Ah | b | E | (M4) offer N the pending offer, the talk on to its OFFER talk (24.9) |
+| `unbar` | 3Bh | | E | (M4R) the speaking station's faction's standing set to `REP_BAR + 1` - the FINE's clearing (24.10); no station faction (0, past 6): nothing |
 | `branch P NODE` | 34h | b, b | E | 23.8's place-hash chance: when `hi(in_hash(HERE << 8 \| NODE)) < P` (HERE the run's node, NODE the target's id in its chunk; `rrtalk.branch_hash`) the talk goes on to NODE instead of the choice's own next - END included. NODE is written by name and counts as an edge for the graph walk |
 | MCARGO | resource 0FDh | | | the talk's mission's crate `I_MSN<slot>` for `has`/`need`/`room`/`give`/`take`; no mission: `has` false, `give`/`take` nothing; `give` sets CARGO |
 | `has`/`take JFUEL n` | | | | jump fuel in lanes, `JF_LANE` units a lane, as `give JFUEL` (22.10) |
@@ -27767,7 +27783,7 @@ scaled by the giver's tier (`st_tmopen`). Built in M2: every op above
 (`ifrep` and `rep` are M4R's in meaning, their code is in), MCARGO and
 JFUEL's `has`/`take`.
 Codes 0Fh and 10h are `canmsn`'s other greys, never written as ops. Free
-codes after this: 12h-1Fh and 3Bh on. **Tokens** (M4): `{B1}` `{B2}`
+codes after this: 12h-1Fh and 3Ch on. **Tokens** (M4): `{B1}` `{B2}`
 `{B3}` (6, 7, 8) the board's offers (24.9), 22 cells.
 
 ### 24.12 The hold (BUILT M1; 19.4 and 20.5 AMENDED)
@@ -27844,6 +27860,7 @@ last steps DOCKs at the giver; m3's hunt KILL; m4 DRY; each cross-system
 fields, the ops), 140 (M2: NE 40 bytes with `NE_MPEND`/`NE_MPI`; TLK's
 mission ops built) and 142 (M4: the BOARD talk, `ifboard`/`board`, the
 tokens `{B1}`-`{B3}`, STN's MISSIONS row live and its DOCK steps;
-`RRSL_MOFF` reserved); REGULUS.SAV v14. **`RR_SIMVER` does not move**: a step's
+`RRSL_MOFF` reserved) and 143 (M4R: standing's price level in the
+station core, STN's BARRED refusal, TLK's `unbar` 3Bh); REGULUS.SAV v14. **`RR_SIMVER` does not move**: a step's
 fire is an encounter's fire (23.5.7: a run-block edit that marks the
 segment LOST) and nothing in the tick reads the log.

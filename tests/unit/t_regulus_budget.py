@@ -315,15 +315,20 @@ RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
                      "the station's BOARD is a TLK talk, so TLK draws it - "
                      "17,661 bytes; missions, owner-approved build, "
                      "2026-12-09)"),
-          "M6": (7, "the station core itself (REGULUS-SPEC 19.13.3)")}
+          "M6": (8, "the station core itself (REGULUS-SPEC 19.13.3); 7 -> 8 KB "
+                 "at RR_ABI 143 (missions M4R, REGULUS-SPEC 24.10; owner-approved "
+                 "build, 2026-12-09): +46, st_srec's price level by the station "
+                 "faction's standing x (16 - s/4) / 16 - 7,213 bytes")}
 SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
              "129: 10,043 -> 1,855 bytes of bss)")
 MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
-STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+STORE_KB = (15,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "the ENCOUNTERS' talks (E1-E2's +2 KB) in REGULUS.ENC's chunks "
-            "since E3 (23.14), not the store")
-TLK_BYTES = (17661, "the station core's own small tables (the hull's "
+            "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
+            "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
+            "2026-12-09): +112, HAILS' BARRED talk - 14,432 bytes")
+TLK_BYTES = (17692, "the station core's own small tables (the hull's "
              "patterns, the grade squares, the lamps, F2's TANKER name) in STC "
              "read cs:, out of THE FRONT - TLK's image + bss (REGULUS-SPEC "
              "19.13.3, RR_ABI 126); +49 at RR_ABI 127 for PANNIER's two hold "
@@ -365,7 +370,10 @@ TLK_BYTES = (17661, "the station core's own small tables (the hull's "
              "(NAV's chunk descriptor lent to the offer's talk and put "
              "back), st_tmpend 70, ms_name 69, st_tbrd 67, and ~194 in the "
              "tokens {B1}-{B3}, IFBOARD, BOARD and st_tmopen's DOCK step - "
-             "17,661, slot M5 18 KB")
+             "17,661, slot M5 18 KB; +31 at RR_ABI 143 (missions M4R, "
+             "REGULUS-SPEC 24.10; owner-approved build, 2026-12-09): UNBAR "
+             "(the faction's standing at REP_BAR + 1, the way back the "
+             "station's) - 17,692")
 
 
 def shl_map(src, rrgen):

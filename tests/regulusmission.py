@@ -25,10 +25,15 @@ station:
      the re-hail's REQUEST DOCKING: the DOCK step's talk MG3CLAIM opens
      BEFORE the station menu (its node the step's); CLAIM THE BOUNTY: the
      slot freed, DONE 1, the credits + the pay, THE FEDS +1, SCALLYWAGS -1;
-     REQUEST DOCKING: the station menu.
+     REQUEST DOCKING: the station menu;
+  4. (M4R, 24.10) GORSE's standing REP_BAR: re-docking opens BARRED in place
+     of the menu with the fine; LEAVE launches; again, PAY: the fine taken,
+     the standing REP_BAR + 1; REQUEST DOCKING: the menu, prices x (16 -
+     s/4) / 16.
 
 MSNRED=1 is the red arm: slot 1 written at step 1 (the SHORT hunt, not the
-DOCK) - no talk opens on docking and step 3 FAILS. MSNSHOTS=dir keeps the
+DOCK) - no talk opens on docking and step 3 FAILS. MSNRED=2 is step 4's
+(REGULUS-SPEC 24.10, M4R): the standing written REP_BAR + 1 - no BARRED. MSNSHOTS=dir keeps the
 glass (build/regulus-proto/missions/ when unset).
 
     python3 tests/regulusmission.py [--only cga|herc|vga]
@@ -158,7 +163,7 @@ def open_board(m, p, lst, tag, form, run, cells, nrows, sel, shotn):
 
 
 def one(tag, machine, form, lst):
-    red = bool(os.environ.get("MSNRED"))
+    red = os.environ.get("MSNRED") == "1"
     SP, SH = RG._maps()
     g = G.galaxy(GSEED)
     run, names = model(g)
@@ -296,8 +301,86 @@ def one(tag, machine, form, lst):
               "%s: REQUEST DOCKING: mode %d, st_scr %d (want the station menu)"
               % (tag, p.block()["mode"], RA.stn(m, p, lst, "st_scr")[0]))
         shot(m, tag, "m7-menu")
-        print("regulusmission: %s: the board, {B1} taken, the DOCK talk before the menu, paid"
-              % tag, flush=True)
+        barred(m, p, lst, tag, cells, nrows)
+        print("regulusmission: %s: the board, {B1} taken, the DOCK talk before the menu, paid; "
+              "BARRED, refused, fined, docked" % tag, flush=True)
+
+
+def barred(m, p, lst, tag, cells, nrows):
+    """4. (REGULUS-SPEC 24.10, M4R) GORSE CO.'s standing written REP_BAR
+    (MSNRED=2: REP_BAR + 1, no refusal - the step FAILS): LEAVE, re-dock -
+    HAILS' BARRED opens IN PLACE OF the menu, {0} the fine FINE_CR x (tier
+    + 1); LEAVE launches (SYSTEM); re-dock, BARRED again; PAY: the credits
+    less the fine, the standing REP_BAR + 1; REQUEST DOCKING: the menu, the
+    price level x (16 - s/4) / 16 (rrship.price_level)"""
+    near = os.environ.get("MSNRED") == "2"
+    STAND = K["RRST_RUN"] + K["RRRN_STAND"] + GORSE - 1
+    RG.state_poke(m, p, STAND, bytes([(MS.REP_BAR + (1 if near else 0)) & 255]))
+    node = TK.START("BARRED")
+
+    def dock_barred(n):
+        NK.key(p, "Escape", "LEAVE")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+        p.wait_ticks(40)
+        RG.rehail_dock(m, p, tag)
+        try:
+            p.wait(lambda d: (d["mode"] == K["RRMO_STATION"] and RA.stn(m, p, lst, "st_scr")[0] != 1
+                              and RA.stn(m, p, lst, "st_tnode")[0] == node), "BARRED", 20.0)
+        except M.MartyError:
+            pass
+        rows, _n = RA.typed(m, p, lst, lambda: None, cells, nrows)
+        tier = RA.stn(m, p, lst, "st_tier")[0]
+        fine = MS.fine(tier)
+        v0 = struct.unpack("<H", RA.stn(m, p, lst, "st_tv0", 2))[0]
+        txt = " ".join(" ".join(card(rows).values()).split())
+        shot(m, tag, "m%d-barred" % n)
+        ok = check(RA.stn(m, p, lst, "st_scr")[0] != 1 and RA.stn(m, p, lst, "st_tnode")[0] == node
+                   and v0 == fine and ("%d CR" % fine) in txt,
+                   "%s: docking at standing %d: st_scr %d, node %d (want BARRED %d), {0} %d "
+                   "(want the fine %d), the page %r" % (tag, MS.REP_BAR + near,
+                                                        RA.stn(m, p, lst, "st_scr")[0],
+                                                        RA.stn(m, p, lst, "st_tnode")[0], node,
+                                                        v0, fine, txt))
+        return ok, fine, tier
+
+    ok, fine, tier = dock_barred(8)
+    if not ok:
+        return
+    NK.key(p, "ArrowDown", "to LEAVE")
+    p.wait_ticks(2)
+    NK.key(p, "Enter", "Enter: LEAVE")
+    try:
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "refused: the flight", 20.0)
+    except M.MartyError:
+        pass
+    check(p.block()["mode"] == K["RRMO_SYSTEM"], "%s: BARRED's LEAVE: mode %d (want SYSTEM, "
+          "launched)" % (tag, p.block()["mode"]))
+    p.wait_ticks(40)
+    RG.rehail_dock(m, p, tag)
+    p.wait(lambda d: (d["mode"] == K["RRMO_STATION"] and RA.stn(m, p, lst, "st_tnode")[0] == node),
+           "BARRED again", 20.0)
+    RA.typed(m, p, lst, lambda: None, cells, nrows)
+    cr0 = struct.unpack("<I", RG.state_read(m, p, CRED, 4))[0]
+    rows, _n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
+    shot(m, tag, "m9-fined")
+    cr = struct.unpack("<I", RG.state_read(m, p, CRED, 4))[0]
+    sb = RG.state_read(m, p, STAND, 1)[0]
+    check(cr == cr0 - fine and sb == (MS.REP_BAR + 1) & 255,
+          "%s: PAY THE FINE: credits %d (want %d - %d), standing %d (want %d)"
+          % (tag, cr, cr0, fine, sb - 256 if sb & 128 else sb, MS.REP_BAR + 1))
+    NK.key(p, "Enter", "Enter: REQUEST DOCKING")
+    try:
+        p.wait(lambda d: RA.stn(m, p, lst, "st_scr")[0] == 1, "the station menu", 20.0)
+    except M.MartyError:
+        pass
+    p.wait_ticks(6)
+    lvl = struct.unpack("<H", RA.stn(m, p, lst, "st_lvl", 2))[0]
+    want = MS.price_level(R.STN_NUM["level"][tier], MS.REP_BAR + 1)
+    check(p.block()["mode"] == K["RRMO_STATION"] and RA.stn(m, p, lst, "st_scr")[0] == 1
+          and lvl == want,
+          "%s: fined and docked: mode %d, st_scr %d (want the menu), the price level %d "
+          "(want %d)" % (tag, p.block()["mode"], RA.stn(m, p, lst, "st_scr")[0], lvl, want))
+    shot(m, tag, "m10-docked")
 
 
 def main():

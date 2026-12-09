@@ -1406,7 +1406,7 @@ st_tact:
     call st_tcanup              ; nothing, said (st_tleft 2)
     jnc .up
     or byte [st_tleft], 2
-    jmp short .ok
+    jmp .ok
 .up:
     call st_fup1
     mov es, [rr_ctx + RRC_STATE]    ; DOCKED: RRSL_REFIT (the LEAVE applies
@@ -1416,7 +1416,7 @@ st_tact:
     mov byte [es:RRSL + RRSL_REFIT], 1  ; maxima at once (EVT_PSTAT)
 .up1:
     call st_pstat
-    jmp short .ok
+    jmp .ok
 .a9:
     cmp al, RRTO_LEARN          ; (21.15.3) LEARN K W
     je st_tlearn
@@ -1431,11 +1431,22 @@ st_tact:
     cmp al, RRTO_BOARD          ; (24.9) BOARD N
     je st_tbrd
     cmp al, RRTO_REP            ; (24.10) REP F D
-    jne .a10
+    jne .a11
     mov al, bl
     mov ah, bh
     call ms_rep
-    jmp short .ok
+    jmp .ok
+.a11:
+    cmp al, RRTO_UNBAR          ; (24.10, M4R) UNBAR: the speaking station's
+    jne .a10                    ; faction at REP_BAR + 1 (the FINE paid), the
+    mov byte [st_pfrom], 2      ; way back the station's (st_mbar's: flight)
+    mov bl, [st_sfac]
+    xor bh, bh
+    dec bx
+    cmp bx, 6
+    jae .ok
+    mov byte [es:RRST_RUN + RRRN_STAND + bx], MS_REPBAR + 1
+    jmp .ok
 .a10:
     mov ah, RRTE_FIGHT
     cmp al, RRTO_FIGHT

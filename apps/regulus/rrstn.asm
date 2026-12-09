@@ -165,7 +165,9 @@ st_frame:
     call st_pgask
     jmp .x
 .o3:
-    call st_mdock               ; (24.6) a DOCK step's talk before the menu
+    call st_mbar                ; (24.10) docking refused below the bar, the
+    jc .x                       ; fine to pay; else (24.6) a DOCK step's talk
+    call st_mdock               ; before the menu
     jnc .o2
     jmp .x
 .o2:
@@ -290,21 +292,59 @@ st_intro:
 
 ; st_mboard - (24.9) MISSIONS: topic HAILS' BOARD talk, the station
 ; speaking, as a hail's talk opens (the talk block, RRPG_STATE), back to the
-; station when it ends. .op: AL = the node, AH = the speaker
+; station when it ends. .op: AL = the node, AH = the speaker, DX = {0}, CH =
+; the way back (st_pgask's AH)
 st_mboard:
     mov ax, RRTK_BOARD | RRTS_STN << 8
+.o2:
+    xor dx, dx
+    mov ch, 2
 .op:
     mov es, [rr_ctx + RRC_STATE]
     mov [es:RRST_TALK + RRTB_NODE], ax
     mov al, [st_spoi]
     mov [es:RRST_TALK + RRTB_SID], al
+    mov [es:RRST_TALK + RRTB_V0], dx
     xor ax, ax
     mov [es:RRST_TALK + RRTB_OUT], al
-    mov [es:RRST_TALK + RRTB_V0], ax
     mov [es:RRST_TALK + RRTB_V1], ax
-    mov ax, PGK_TALK | 2 << 8
+    mov al, PGK_TALK
+    mov ah, ch
     mov dl, RRPG_STATE
     jmp st_pgask
+
+; st_mbar - (24.10, M4R) DOCKING REFUSED: a station in a run (not the
+; tanker) whose faction (1..6) stands at MS_REPBAR or under opens HAILS'
+; BARRED talk in place of the menu, {0} the FINE (MS_FINE x (tier + 1)),
+; the way back the FLIGHT (a refusal launches; TLK's UNBAR turns it to the
+; station) -> CF=1 asked. Clobbers all but DS
+st_mbar:
+    cmp byte [st_tnk], 0
+    jne .no
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .no
+    mov bl, [st_sfac]
+    xor bh, bh
+    dec bx
+    cmp bx, 6
+    jae .no
+    cmp byte [es:RRST_RUN + RRRN_STAND + bx], MS_REPBAR
+    jg .no
+    mov al, [st_tier]
+    cbw
+    inc ax
+    mov dx, MS_FINE
+    mul dx
+    xchg ax, dx
+    mov ax, RRTK_BARRED | RRTS_STN << 8
+    xor ch, ch
+    call st_mboard.op
+    stc
+    ret
+.no:
+    clc
+    ret
 
 ; st_mdock - (24.6 DOCK, decision 5) A STATION'S DOCK in a run: the first
 ; log entry, in slot order, whose step is a DOCK (RESOLVED) on this node at
@@ -361,7 +401,7 @@ st_mdock:
     mov [es:RRSL + RRSL_MSN], al
     pop es
     mov ax, RRTK_END | (RRTS_STN | RRTS_ENC) << 8
-    call st_mboard.op
+    call st_mboard.o2
     stc
     ret
 

@@ -4899,7 +4899,7 @@ SOAK = [
         "MISSIONS 1/6)",
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
-    Row("regulus-mission", "soak", py("tests/regulusmission.py"), 135.0,
+    Row("regulus-mission", "soak", py("tests/regulusmission.py"), 155.0,
         "REGULUS-SPEC 24.9, 24.6 (missions wave M4): THE STATION'S BOARD "
         "and a DOCK step's talk on CGA, a lone Hercules and VGA, from NEW "
         "RUN docked: MISSIONS opens TLK's BOARD talk, its page typed equal "
@@ -4911,8 +4911,12 @@ SOAK = [
         "talk's end puts NAV's chunk descriptor back; a WANTED: 1 PIRATE "
         "entry at its DOCK step makes the re-dock open MG3CLAIM BEFORE the "
         "menu, CLAIM frees the slot, DONE +1, the pay, THE FEDS +1, "
-        "SCALLYWAGS -1, REQUEST DOCKING the menu. MSNRED=1 is the red arm "
-        "(the entry at its SHORT step: no talk on docking)",
+        "SCALLYWAGS -1, REQUEST DOCKING the menu; and (24.10, M4R) GORSE's "
+        "standing at REP_BAR opens HAILS' BARRED in place of the menu with "
+        "the fine, its LEAVE launches, PAY takes the fine and sets REP_BAR + "
+        "1, REQUEST DOCKING the menu at rrmsn.price_level's level. MSNRED=1 "
+        "is the red arm (the entry at its SHORT step: no talk on docking), "
+        "MSNRED=2 step 4's (the standing REP_BAR + 1: no BARRED)",
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
     Row("regulus-hold", "soak", py("tests/regulushold.py"), 480.0,

@@ -276,6 +276,12 @@ def price(p, s):
     return p * (16 - (s >> 2)) // 16
 
 
+def price_level(level, s):
+    """(24.10, M4R) a station's price LEVEL (19.18) at its faction's standing
+    s, in a run: x (16 - s >> 2) / 16 - st_srec's (the station core)"""
+    return level * (16 - (s >> 2)) // 16
+
+
 def dock_ok(s):
     return s > REP_BAR
 
@@ -545,6 +551,10 @@ class Run:
             c['board_go'] = o['hdr']
         elif name == 'rep':
             rep(self.m, vals[0], vals[1] - 256 if vals[1] & 0x80 else vals[1])
+        elif name == 'unbar':               # (24.10, M4R) the fine's clearing
+            f = c.get('sfac', 0)
+            if 1 <= f <= 6:
+                self.m[O_STAND + f - 1] = (REP_BAR + 1) & 255
         elif name == 'mission':
             o = self._resolve(c, vals[0])
             self.talk_slot = self.accept(o, c['here'], c.get('poi', 0xFF), c)

@@ -996,6 +996,23 @@ st_srec:
     mov si, ax
     mov al, [cs:stn_level + si]
     mov [st_lvl], ax
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .units                   ; (24.10, M4R) STANDING in a run: the level
+    mov bl, [st_sfac]           ; x (16 - s) / 16, s the station's faction's
+    xor bh, bh                  ; standing >> 2 (rrmsn.price_level)
+    dec bx
+    cmp bx, 6
+    jae .units
+    mov al, [es:RRST_RUN + RRRN_STAND + bx]
+    sar al, 1
+    sar al, 1
+    cbw
+    neg ax
+    add ax, 16
+    mul word [st_lvl]
+    mov cl, 4
+    shr ax, cl
+    mov [st_lvl], ax
 .units:                         ; the services' units at the level (price)
     mov al, [st_lsvc]
     mov [st_svc], al

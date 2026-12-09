@@ -1258,6 +1258,12 @@ places; comedy in the writing only.
   pays and frees the slot are seen; a whole chain FLOWN (m3's hunt, m1's
   ARRIVE) is NOT - held exact on the host only. TLK +1,202 (slot M5 18
   KB), STN +358, SCR +9.
-- [ ] M4R: standing moves prices, refuses docking (a fine reopens), gates
-  TRUSTED offers
+- [x] M4R: standing moves prices, refuses docking (a fine reopens), gates
+  TRUSTED offers. BUILT at RR_ABI 143 (SPEC 24.10 amended first: PAY's
+  `unbar` turns the talk's way back to the station, no `dock`). Prices
+  held exact on the host (`t_regulus_stn`, random standing in a run) and
+  the level read on the glass; BARRED, its LEAVE launch, the fine and the
+  docked menu SEEN on CGA, Hercules and VGA by `regulus-mission`. TRUSTED
+  rows and `ifrep` were built in M4 and M2. 150 bytes of code (core +46,
+  STN +73, TLK +31) and 112 of talk; launch headroom 20 KB.
 

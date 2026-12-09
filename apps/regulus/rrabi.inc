@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 142         ; the spine refuses a module built with another
+RR_ABI          equ 143         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -547,6 +547,11 @@ RR_ABI          equ 142         ; the spine refuses a module built with another
                                 ; {B1}-{B3}, IFBOARD 11h, BOARD 3Ah; STN's
                                 ; MISSIONS item opens it; a DOCK step's talk
                                 ; before the station menu (24.6)
+                                ; 143: STANDING (REGULUS-SPEC 24.10, Wave
+                                ; M4R): the core's st_srec prices by the
+                                ; station faction's standing; STN's st_mbar
+                                ; opens HAILS' BARRED in place of the menu
+                                ; at MS_REPBAR, {0} the fine; TLK's UNBAR 3Bh
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

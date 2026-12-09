@@ -499,3 +499,24 @@ choice {B1} : ifboard 1; board 1 -> END
 choice {B2} : ifboard 2; board 2 -> END
 choice {B3} : ifboard 3; board 3 -> END
 choice NOTHING FOR ME -> END
+
+# BARRED DOCKING REFUSED (REGULUS-SPEC 24.10, M4R): STN opens it IN PLACE
+#       OF the menu when the station's faction stands at REP_BAR or under.
+#       {0} the FINE (FINE_CR x (tier + 1)). Its way back is the FLIGHT -
+#       a refusal launches - until `unbar` turns it to the station: PAID's
+#       one choice then ends at the menu, docked.
+
+talk BARRED
+
+node BARRED
+who station
+text {NAME} CONTROL. YOUR RECORD WITH US IS TOO POOR TO BERTH.
+para
+text CLEAR IT WITH A FINE OF {0} CR AND WE OPEN THE DOOR.
+choice PAY {0} CR : ifcr $0; takecr $0; unbar -> PAID
+choice LEAVE -> END
+
+node PAID
+who station
+text FINE RECEIVED. YOUR RECORD IS CLEARED TO THE LINE. DOCK.
+choice REQUEST DOCKING -> END

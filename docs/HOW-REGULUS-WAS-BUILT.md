@@ -7639,6 +7639,59 @@ m1 in play; both are held exact on the host (`regulus-msn-exact`) and wait
 on a row that flies.
 
 
+## Missions, wave M4R: standing that bites (`RR_ABI` 143, 2026-12-09)
+
+**The story.** The six standing bytes had been moving since M2 - a bounty
+claimed raises THE FEDS and lowers the pirates - but nothing read them
+except `ifrep` and the board's TRUSTED rows. The owner's decision 4 gave
+them teeth, cheaply and last, with a stop line at ~600 bytes of code: a
+faction that likes you sells cheaper, one that hates you will not let you
+dock until you pay a fine.
+
+**The design.** Prices act on ONE number. The station record's price
+LEVEL (`st_lvl`, 19.18) already scales every unit, the market and the
+fits, so standing multiplies that level by (16 - s/4) / 16 in the
+station core's `st_srec` - +25% at the floor, -18.75% at the top - and
+everything downstream moves together with no second place to forget.
+The refusal reuses the board's machinery: STN's `st_mbar`, ahead of a DOCK
+step's talk, opens a HAILS talk `BARRED` in place of the menu with {0}
+the fine (100 x (tier + 1)), through the same `st_mboard.op` that now
+takes {0} and the way back. Its way back is the FLIGHT, so LEAVE (or Esc)
+launches. PAY is `ifcr $0; takecr $0; unbar`, and the one new op does two
+things: the faction's standing to one above the bar, and the talk's way
+back turned to the STATION - so PAID's REQUEST DOCKING is a plain END onto
+the menu. The SPEC first said `dock` there; reading `st_pgback` showed a
+`dock` from STATION asks for the mode it is already in, so 24.10 was
+amended to the way-back flip before the guest line was written.
+
+**What was found.** The host model's station-record row (`t_regulus_stn`)
+now docks most stations IN A RUN with random standing; its first run went
+red on REFUEL's page - not a guest fault but the harness: the run flag
+and six stale standing bytes leaked from the records into the next test.
+`dock()` now writes the six to 0 when none are given and leaves the run
+flag as found.
+
+**What it cost.** 150 bytes of code and 112 of talk: the station core +46
+(7,167 -> 7,213: slot M6 7 -> 8 KB), STN +73 (31,322 -> 31,395 image),
+TLK +31 (17,661 -> 17,692, slot M5 still 18 KB), the topic store +112
+(14,320 -> 14,432: 14 -> 15 KB). Those two rungs cost the launch claim 2
+KB: 434 KB of 454, **20 KB headroom** - at the plan's stop line, not under
+it. `REGULUS.O88` +282 bytes; `regulus360.img` 255 of 354 clusters,
+unchanged.
+
+**What was tested.** `make`, `make mega`; `t_regulus_stn` (214,207 checks:
+the record equal to `rrship.sys_station(stands=)` over generated systems,
+70% in a run with random standing; a new red arm - the core's `add ax, 16`
+made 17 - watched go red); `t_regulus_talk`, `t_regulus_msn`,
+`regulus-msn-exact`, `t_regulus_budget`, `rrtalk --selfcheck`; and
+`regulus-mission` grew step 4 on CGA, a lone Hercules and VGA (155 s for
+all three): GORSE's standing written -8, the re-dock opens BARRED over
+the cockpit with the fine, LEAVE launches, the next re-dock opens it
+again, PAY takes the 100 and leaves the standing at -7, REQUEST DOCKING
+reaches the menu at `rrmsn.price_level`'s level. Its red arm (MSNRED=2:
+the standing written -7) was watched go red.
+
+
 ## THE REGULUS SYSTEM, and the skirmish systems go (`GENVER` 9, 2026-12-09)
 
 The owner: *"Set an agent on designing the regulus system too. The end
