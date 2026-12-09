@@ -322,3 +322,29 @@ measurements to report are:
   64KB) is the alternative to merging the two modules; about 3KB by
   estimate. Held, with the merge and the RAM audit's C2, until the systems
   are finished.
+
+## Base text: prototyped (2026-12-09)
+
+The owner asked for a decision on the BASE text before authoring. The answer
+is a prototype, measured in
+[../reports/REGULUS-BASE-TEXT-2026-12-09.md](../reports/REGULUS-BASE-TEXT-2026-12-09.md):
+- a 33-encounter corpus in the owner's mix, plus six held out;
+- a library of stock lines, choices and shared pages;
+- `tools/rrproto_basetext.py`, which is not in `make`.
+
+All names and numbers in it are PROPOSED.
+
+**The recommendation:**
+- Build the **preset dictionary**: a 4 KB base in THE RUN'S RAM, staged in
+  front of a chunk in the topic window. It saves 21-29% of every encounter's
+  packed bytes. It costs no resident RAM and no TLK code, about 75 bytes of
+  spine and NAV, and about 16 ms a talk open.
+- Ship the **library as a build-time expansion** riding on the base.
+- Do **not** build phrase tokens or run-time shared nodes.
+
+**An encounter at the owner's mix** is 271 bytes packed (229 lone, 353 in a
+mission), or 200 with the base and library. So about 260 encounters fit
+regulus360's free space today, and about 340 with the base.
+
+**The wave that would build it** is PROPOSED as E5, ahead of authoring past
+the first 20 encounters. The report's last section is its checklist.

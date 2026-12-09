@@ -1,0 +1,207 @@
+# Regulus Run - THE BASE LIBRARY, first contents (PROPOSED, 2026-12-09).
+# NOT SHIPPED, NOT BUILT: the prototype's (tools/rrproto_basetext.py), for
+# docs/reports/REGULUS-BASE-TEXT-2026-12-09.md. Every key and every word here
+# is PROPOSED.
+#
+#   phrase KEY TEXT         a STOCK LINE: `{@KEY}` in a text or a label puts
+#                           it there; a paragraph that is `text @KEY` alone is
+#                           the line as a whole paragraph
+#   schoice KEY LABEL [: OPS]   a STOCK CHOICE: `choice @KEY -> NODE` in a talk
+#                           is its label and its ops, the author's target
+#   snode KEY               a SHARED NODE (a sub-talk's page): the node keys
+#                           follow (who, title, text, para, choice). `{%X}` a
+#                           text parameter, `-> %X` a target parameter, bound
+#                           by `use NODE KEY X=... ` in a talk; {NAME} {0} {1}
+#                           as anywhere
+#
+# Voices: MER the guild, GOR the mine, SCW the union pirates, FED the
+# tollhouse, ORG the rewards programme, KLA the mead hall.
+
+# ------------------------------------------------------------ stock labels
+phrase CLOSE CLOSE CHANNEL
+phrase SAFE SAFE TRAVELS
+phrase NOTHANKS NO THANKS
+phrase NODEAL NO DEAL
+phrase LEAVEIT LEAVE IT
+phrase ONWARD ONWARD
+phrase MORE TELL ME MORE
+phrase NOTINT NOT INTERESTED
+phrase GLORY GO IN GLORY
+phrase DOCK REQUEST DOCKING
+phrase THANKS THANKS
+
+# ------------------------------------------------------------ faction lines
+phrase MER.ID MERIDIAN GUILD
+phrase MER.FLOW THE CARGO MUST FLOW.
+phrase MER.SEES THE GUILD SEES ALL ROUTES.
+phrase MER.KNOWS THE GUILD ALWAYS KNOWS.
+phrase MER.FORESAW THE GUILD FORESAW
+phrase GOR.ID GORSE CO
+phrase GOR.ZERO DAYS WITHOUT AN INCIDENT: STILL 0.
+phrase GOR.INCIDENT YOU BECOME THE INCIDENT.
+phrase SCW.ID SCALLYWAGS LOCAL 9
+phrase SCW.RATES UNION RATES.
+phrase SCW.FLYSAFE FLY SAFE, NOW.
+phrase FED.ID FEEDERATION
+phrase FED.TRIP STAMPED AND FILED IN TRIPLICATE.
+phrase FED.DAY HAVE A REGULATED DAY.
+phrase FED.ENFORCE ENFORCEMENT WILL NOW BEGIN.
+phrase ORG.ID OF THE ORG.
+phrase ORG.DENIAL DENIAL IS POINTLESS.
+phrase ORG.WARRANTY RESISTANCE VOIDS THE WARRANTY.
+phrase KLA.ID OF THE KLANG!
+phrase KLA.SNACKS NO KLANG FIGHTS HUNGRY.
+phrase KLA.PANTRY WE WILL SING OF YOUR PANTRY.
+
+# ------------------------------------------------------------ openers
+phrase MER.HI {NAME}, MERIDIAN GUILD
+phrase GOR.HI {NAME}, GORSE CO
+phrase SCW.HI OI. {NAME}, SCALLYWAGS LOCAL 9.
+phrase FED.HI THIS IS {NAME}, FEEDERATION
+phrase ORG.HI {NAME} OF THE ORG.
+phrase KLA.HI I AM {NAME} OF THE KLANG!
+
+# ------------------------------------------------------------ stock choices
+schoice PAY0 PAY {0} CR : ifcr $0; takecr $0
+schoice PAY1 PAY {1} CR : ifcr $1; takecr $1
+schoice FIGHT NO DEAL : fight
+schoice CLOSELEAVE CLOSE CHANNEL : leave
+schoice SAFELEAVE SAFE TRAVELS : leave
+schoice NOTHANKSLEAVE NO THANKS : leave
+schoice GLORYLEAVE GO IN GLORY : leave
+schoice DOCKNOW REQUEST DOCKING : dock
+
+# ------------------------------------------------------------ shared nodes: a ship's farewell
+# (a pilot who leaves: the choice ends the talk with `leave`)
+snode MER.BYE
+who pilot
+text THE ROUTE PARTS. MAY YOUR HOLD STAY FULL AND YOUR SIGNATURE LEGIBLE.
+choice SAFE TRAVELS : leave -> END
+
+snode GOR.BYE
+who pilot
+text ROGER. KEEP OUT OF THE BLAST ZONE. DAYS WITHOUT AN INCIDENT: STILL 0.
+choice CLOSE CHANNEL : leave -> END
+
+snode SCW.BYE
+who pilot
+text SUIT YOURSELF. YOU NEVER SAW US. WE SAW YOU, THOUGH.
+choice CLOSE CHANNEL : leave -> END
+
+snode FED.BYE
+who pilot
+text NOTED. YOUR DEPARTURE IS STAMPED AND FILED IN TRIPLICATE. HAVE A
+text REGULATED DAY.
+choice CLOSE CHANNEL : leave -> END
+
+snode ORG.BYE
+who pilot
+text WE WILL REMEMBER YOU. WE REMEMBER EVERYONE. IT IS IN THE TERMS.
+choice CLOSE CHANNEL : leave -> END
+
+snode KLA.BYE
+who pilot
+text GO, THEN. THE SAGA WILL NOT MENTION YOU.
+choice GO IN GLORY : leave -> END
+
+# ------------------------------------------------------------ shared nodes: paid off
+snode MER.PAID
+who pilot
+text PAYMENT RECEIVED. AN INVOICE FOR THE RECEIPT WILL FOLLOW. THE CARGO
+text MUST FLOW.
+choice SAFE TRAVELS : leave -> END
+
+snode GOR.PAID
+who pilot
+text PAID. DAYS WITHOUT AN INCIDENT: STILL 0, BUT NOT YOUR FAULT.
+choice CLOSE CHANNEL : leave -> END
+
+snode SCW.PAID
+who pilot
+text PLEASURE DOING BUSINESS. UNION RATES, UNION SMILES. FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+snode FED.PAID
+who pilot
+text PAYMENT LOGGED, STAMPED AND FILED IN TRIPLICATE. HAVE A REGULATED DAY.
+choice CLOSE CHANNEL : leave -> END
+
+snode ORG.PAID
+who pilot
+text THANK YOU, VALUED MEMBER. YOUR PAYMENT HAS EARNED ZERO (0) POINTS.
+choice CLOSE CHANNEL : leave -> END
+
+snode KLA.PAID
+who pilot
+text HAH! YOU PAY LIKE A WARRIOR. GO IN GLORY, AND NEXT TIME BRING GRAVY.
+choice GO IN GLORY : leave -> END
+
+# ------------------------------------------------------------ shared nodes: refused (they fight)
+snode FED.REFUSED
+who pilot
+text NONCOMPLIANCE NOTED. ENFORCEMENT WILL NOW BEGIN.
+choice SO BE IT : fight -> END
+
+snode ORG.REFUSED
+who pilot
+text DENIAL IS POINTLESS. YOUR CALL IS IMPORTANT TO US. PLEASE HOLD... FOR
+text WEAPONS.
+choice SO BE IT : fight -> END
+
+# ------------------------------------------------------------ shared nodes: an event's after-page
+# (nobody speaks; the title is the event's, a TEXT parameter)
+snode EV.STOWED
+who none
+title {%TITLE}
+text STOWED. IT WILL SELL AT THE NEXT MARKET, OR RATTLE IN THE HOLD
+text FOREVER.
+choice ONWARD -> END
+
+# ------------------------------------------------------------ shared nodes: the mission frames (a station speaks)
+snode MER.MTAKEN
+who station
+text CONTRACT FILED. THE PLACE IS IN YOUR LOG. THE GUILD WILL KNOW WHEN
+text IT IS DONE. THE GUILD ALWAYS KNOWS.
+choice CLOSE CHANNEL -> END
+
+snode FED.MTAKEN
+who station
+text YOUR ACCEPTANCE IS LOGGED, STAMPED AND FILED. THE POSITION IS IN YOUR
+text LOG. FLY WITHIN THE LINES.
+choice CLOSE CHANNEL -> END
+
+snode KLA.MTAKEN
+who station
+text HAH! A HERO! THE PLACE IS IN YOUR LOG. GO IN GLORY, AND COME BACK
+text WITH A STORY WORTH A SONG.
+choice GO IN GLORY -> END
+
+snode MER.MDECL
+who station
+text THEN THE WORK WILL WAIT. IT IS VERY GOOD AT WAITING.
+choice CLOSE CHANNEL -> END
+
+snode FED.MDECL
+who station
+text NOTED. YOUR REFUSAL IS FILED IN TRIPLICATE. HAVE A REGULATED DAY.
+choice CLOSE CHANNEL -> END
+
+snode KLA.MDECL
+who station
+text THEN GO. WE WILL MANAGE WITHOUT YOU, LOUDLY.
+choice CLOSE CHANNEL -> END
+
+# the turn-in's thanks: docking offered or not
+snode MER.MPAID
+who station
+text YOUR FEE IS PAID, LESS THE FEE FOR PAYING YOUR FEE. THE GUILD THANKS
+text YOU. THE CARGO MUST FLOW.
+choice REQUEST DOCKING : dock -> END
+choice CLOSE CHANNEL -> END
+
+snode FED.MPAID
+who station
+text RECEIVED, STAMPED, STAMPED AGAIN. YOUR FEE IS PAID. HAVE A REGULATED
+text DAY.
+choice REQUEST CLEARANCE : dock -> END
+choice CLOSE CHANNEL -> END

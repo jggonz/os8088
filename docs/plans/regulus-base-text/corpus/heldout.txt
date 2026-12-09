@@ -1,0 +1,114 @@
+# Regulus Run - BASE TEXT PROTOTYPE, the HELD-OUT set (2026-12-09): six lone
+# encounters written AFTER the library (../library.txt) and the base were
+# fixed, as an author who has never looked at the library writes them. No
+# base was chosen from these words: they are the "new text" a base meets.
+# NOT SHIPPED, NOT BUILT (tools/rrproto_basetext.py).
+
+talk XHMERDOC
+
+node HAIL
+who pilot
+text {NAME}, MERIDIAN GUILD AUDITOR. YOUR LAST DOCKING FEE WAS PAID ONE
+text MINUTE LATE. THE GUILD NOTICED. THE GUILD NOTICES EVERYTHING.
+para
+text A LATE CHARGE OF {0} CREDITS SETTLES IT.
+choice PAY, {0} CR : ifcr $0; takecr $0 -> PAID
+choice IT WAS ON TIME -> ARGUE
+
+node ARGUE
+who pilot
+text THE GUILD'S CLOCK SAYS OTHERWISE, AND THE GUILD'S CLOCK IS NEVER WRONG.
+text IT WAS FORESEEN THAT YOU WOULD ARGUE. THE FEE IS NOW {1}.
+choice PAY, {1} CR : ifcr $1; takecr $1 -> PAID
+choice GOODBYE : leave -> END
+
+node PAID
+who pilot
+text YOUR ACCOUNT IS SETTLED. THE CARGO MUST FLOW, AND NOW IT CAN.
+choice SAFE TRAVELS : leave -> END
+
+talk XHGORDRILL
+
+node DRILL
+who none
+title A LOST DRILL HEAD
+text A GORSE CO DRILL HEAD SPINS SLOWLY IN THE DARK, STILL WARM, ITS TAG
+text READING: PROPERTY OF GORSE CO. FINDERS ARE NOT KEEPERS. FINDERS ARE
+text EMPLOYEES.
+choice TAKE IT AS SCRAP : room SCRAP 2; give SCRAP 2 -> TAKEN
+choice LEAVE IT -> END
+
+node TAKEN
+who none
+title A LOST DRILL HEAD
+text STOWED. CONGRATULATIONS ON YOUR NEW JOB.
+choice ONWARD -> END
+
+talk XHSCWSTRIKE
+
+node HAIL
+who pilot
+text OI. {NAME}, SCALLYWAGS LOCAL 9. WE'RE ON STRIKE, SO TODAY WE ARE NOT
+text ROBBING ANYONE. WE ARE COLLECTING FOR THE STRIKE FUND INSTEAD.
+para
+text GIVE WHAT YOU CAN. {0} CREDITS IS WHAT YOU CAN.
+choice DONATE {0} CR : ifcr $0; takecr $0 -> THANKS
+choice CROSS THE PICKET : fight -> END
+
+node THANKS
+who pilot
+text SOLIDARITY, MATE. WHEN THE STRIKE'S OVER WE'LL ROB YOU GENTLY.
+choice CLOSE CHANNEL : leave -> END
+
+talk XHFEDLOST
+
+node HAIL
+who pilot
+text THIS IS {NAME}, FEEDERATION LANE PATROL. WE ARE LOST. THIS IS NOT AN
+text ADMISSION. IT IS A REQUEST FOR DIRECTIONS, ON FORM 40.
+choice POINT THE WAY : canlearn stats near 1; learn stats near 1 -> THANKS
+choice NOT MY JOB : leave -> END
+
+node THANKS
+who pilot
+text YOUR ASSISTANCE IS LOGGED AND FILED. WE WERE NEVER LOST. HAVE A
+text REGULATED DAY.
+choice CLOSE CHANNEL : givecr $0; leave -> END
+
+talk XHORGCARD
+
+node HAIL
+who pilot
+text {NAME} OF THE ORG. OUR RECORDS SHOW YOU DO NOT HAVE A LOYALTY CARD.
+text THIS IS AN ERROR. ERRORS ARE CORRECTED.
+para
+text YOUR CARD COSTS {0} CREDITS. IT IS FREE.
+choice BUY THE CARD, {0} CR : ifcr $0; takecr $0 -> CARD
+choice NO THANK YOU -> NO
+
+node CARD
+who pilot
+text WELCOME, VALUED MEMBER. YOU ARE ONE OF US. ONE OF OUR CUSTOMERS.
+choice CLOSE CHANNEL : leave -> END
+
+node NO
+who pilot
+text DENIAL IS POINTLESS. RESISTANCE VOIDS THE WARRANTY. YOU HAVE NO
+text WARRANTY.
+choice FINE, BUY IT : ifcr $0; takecr $0 -> CARD
+choice STILL NO : fight -> END
+
+talk XHKLATROPHY
+
+node HAIL
+who pilot
+text I AM {NAME} OF THE KLANG! I HAVE SLAIN A SPACE WHALE AND I NEED
+text SOMEONE TO SEE ITS HEAD. YOU ARE SOMEONE. LOOK AT IT!
+choice IT IS MIGHTY -> MIGHTY
+choice IT IS SMALL : fight -> END
+
+node MIGHTY
+who pilot
+text IT IS! YOU HAVE GOOD EYES AND GOOD HONOUR! TAKE A TOOTH. ONE TOOTH
+text ONLY. IT IS A BIG TOOTH.
+choice GO IN GLORY : givecr $0; leave -> END
