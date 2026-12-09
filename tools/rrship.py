@@ -2475,6 +2475,7 @@ def eject_request(run, i, node):
 # field's tseed, and what it holds is kill_cargo(tseed) - no loot record, no
 # draw: a pure function of the block.
 LOOT_KILL = 0x80
+LOOT_FUEL = S.LOOT_FUEL     # (19.10.7) a FUEL POD: tseed its units of sub fuel
 KILL_ITEMS = (I_ORE, I_FOOD, I_MEDICINE, I_ORE, I_MACHINES, I_FOOD, I_LUXURIES, I_SCRAP)
 PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
 
@@ -2545,6 +2546,8 @@ def pod_stacks(run, tloot, tseed, tsrc=None):
     order."""
     if tloot & LOOT_KILL:               # (A5: LOOT_KILL | the tier)
         return [(None,) + kill_cargo(tseed, tloot, tsrc)]
+    if tloot == LOOT_FUEL:              # (19.10.7) fuel: no cargo, no record
+        return []
     lo = run3_at('run_loot')
     out = []
     for k in range(LOOT_N):
@@ -2584,6 +2587,20 @@ def pod_take(run, tloot, tseed, tsrc=None):
     for i in range(CELLS):
         b[hb + 2 * i], b[hb + 2 * i + 1] = h[i]
     return bytes(b), (PK_TAKEN if len(took) == len(stacks) else PK_PART), took
+
+
+def fuel_take(units, sfuel, scap):
+    """A FUEL POD's PICK-UP (19.10.7; SCR's nv_ptake, outside the tick): its
+    answer by the sub TANK - room = scap - sfuel. -> (RRSL_PICK asked, the
+    note): room 0 - nothing, SUB TANK FULL (the pod stays); room for all of
+    it - the pick, FUEL RECOVERED; for part - the pick, SUB TANK FULL (the
+    tick's rrsim.pod_pick leaves the rest in the pod). No RRSL_PSTAT: the
+    hold is not touched."""
+    import rrnav as N_
+    room = max(0, scap - sfuel)
+    if not room:
+        return False, N_.RF_TFULL
+    return True, (N_.RF_PFUEL if units <= room else N_.RF_TFULL)
 
 
 def pod_due(thing, speed, contact):
@@ -2924,7 +2941,10 @@ def pod_value(it, arm=None):
 def pod_lines(run, tloot, tseed, arm=None, tsrc=None):
     """S on a pod (19.10, 17.12.3): the scan's CARGO fields, a line a stack:
     '4 ORE  8T  120CR' - the count, the label, the stack's mass in tonnes
-    and its value (count x pod_value)."""
+    and its value (count x pod_value). A FUEL POD (19.10.7): its one line
+    'SUB FUEL 14', the units."""
+    if tloot == LOOT_FUEL:
+        return ['SUB FUEL %d' % (tseed & 0xFF)]
     return ['%d %s  %dT  %dCR' % (n, item(it, arm)['label'], n * item(it, arm)['mass'],
                                   n * pod_value(it, arm))
             for _, it, n in pod_stacks(run, tloot, tseed, tsrc)]

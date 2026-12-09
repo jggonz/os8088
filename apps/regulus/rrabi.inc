@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 128         ; the spine refuses a module built with another
+RR_ABI          equ 129         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -471,6 +471,10 @@ RR_ABI          equ 128         ; the spine refuses a module built with another
                                 ; ftime), RRSL_TANKER (the link's RRSL_STN
                                 ; 0FFh: STN on THE TANKER), the slot state
                                 ; RRS_ADRIFT 7 and the run's RRRNF_ADRIFT 64
+                                ; 129: A FUEL POD (REGULUS-SPEC 19.10.7): a
+                                ; pod's tloot LOOT_FUEL 40h, tseed its units,
+                                ; taken by FLT into NAV's sub tank; NAV's note
+                                ; RF_TFULL 30 (SUB TANK FULL)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

@@ -2271,7 +2271,12 @@ def fevent_try(gseed, event, seed):
     seen['roll'] = out
     if out == N.FO_DRIFT:
         nv = N.NavView(r.st.nav)
-        seen['adrift'] = nv.fstate == N.FE_ADRIFT and bool(nv.flags & N.NVF_STRAND)
+        beat = nv.fstate == N.FE_ADRIFT and not nv.flags & N.NVF_STRAND
+        for t in range(N.NOTE_T + 60):  # (RR_SIMVER 52) the beat, then the end
+            if nv.flags & N.NVF_STRAND:
+                break
+            r.step(0)
+        seen['adrift'] = beat and nv.fstate == N.FE_ADRIFT and bool(nv.flags & N.NVF_STRAND)
         seen['event'] = 'drift' if seen['adrift'] else None
         _fe_pad(r)
         return r, seen

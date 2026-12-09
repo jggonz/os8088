@@ -928,7 +928,21 @@ fl_plink:
     mov si, ax
     cmp byte [si + FST_tkind], FTK_POD
     jne .pod
+    cmp byte [si + FST_tloot], FLOOT_FUEL   ; (RR_SIMVER 52, 19.10.7) A FUEL
+    jne .dr                                 ; POD - rrsim pod_pick: min(units,
+    mov al, [RRST_NAV + FNV_SCAP]           ; room) into the sub tank, THE REST
+    mov ah, al                              ; STAYS in the pod (tseed)
+    sub al, [RRST_NAV + FNV_SFUEL]          ; (the room)
+    sub [si + FST_tseed], al
+    jbe .all                                ; (none left: dropped)
+    mov [RRST_NAV + FNV_SFUEL], ah          ; (full, the pod kept)
+    jmp short .ev
+.all:
+    add ah, [si + FST_tseed]                ; scap + (units - room) = sfuel + units
+    mov [RRST_NAV + FNV_SFUEL], ah
+.dr:
     call fl_tdrop
+.ev:
     mov dl, FEVT_PICK
     call fl_ev1
 .pod:

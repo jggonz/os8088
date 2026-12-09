@@ -11724,8 +11724,14 @@ the owner's to tune; *found in the weapons plan 12.2, 2026-12-07*):
 `r < drift` is DRIFT; else `r < drift + gas` the GAS CLOUD; else DISTRESS.
 
 - **DRIFT** - the jump dies where it is: a drop-out in open space (here
-  0FFh), `fstate` = `FE_ADRIFT` and `NVF_STRAND`; SHL's next frame ends the
-  run (`sh_runtk`: `NVF_STRAND` with `fstate` ADRIFT is `sh_rend` 4) -
+  0FFh), `fstate` = `FE_ADRIFT`, and first **A BEAT** (`RR_SIMVER` 52; the
+  coordinator's finding: RESULT drew over the cockpit 0.3 s after the
+  drop-out, no note, the old route line still up): the note `LOST IN
+  SUBSPACE` (`RF_ADRIFT`, 31 - RESULT's first line's words) and `ftime` =
+  `NOTE_T` (110 ticks, 3 s) counted by NAV's AREA ticks (`fuel_area`), a J
+  in it refused with that note (no second roll); at 0 `NVF_STRAND`, and
+  SHL's next frame ends the run (`sh_runtk`: `NVF_STRAND` with `fstate`
+  ADRIFT is `sh_rend` 4) -
   RESULT's head `ADRIFT`, the first summary line `LOST IN SUBSPACE  JUMPS
   n` (`rrgal.result_lines(adrift=True)`; the plan's "THE BEACON REACHED NO
   ONE" is past the line's 44 bytes - its shorter form chosen here), the run's
@@ -11771,23 +11777,48 @@ is a jump on an empty tank, and rolls again.
   while the ship does: it LEAVES when the ship departs (17.8's departure
   clears the local object and `fstate`). Lost - past the `FENCE`, or a
   CONTINUE resumed without it - `FE_TANKED` with no `K_TANKER` local
-  object is `FE_BEACON` again.
+  object is `FE_BEACON` again. **Its NAME** (`RR_SIMVER` 52's tree): a
+  local object in open space is the tanker, so NAV's `nv_scanpos` writes
+  `TANKER` into `RRSX_LNAME` there - the TGT well and the cockpit header
+  (`SYSTEM - TANKER`) named the place the jump had left until then.
 - **THE PIRATE** - an interception at the beacon: `fstate` = `FE_PIRATE`
   and the spawn record written as the jump's interception writes it
   (17.8's decision 3: the place by one more draw; the ladder, the parley,
   the pilot by the seed), from the row `pirate_row` (SCALLYWAGS, slot 2 -
   the raider - profile 2), at the node's tier; `INTERCEPTED`; a drop-out
   where the ship is (`JT_DROP`, `SEG_GRACE`) for FLT's next tick to take the
-  spawn. **Killed** (FLT's last tick says `EV_E_DEAD`), it gives up its
-  FUEL: `pfuel` + `(draw x pfuel_n) >> 8` units - 10 to 20 - into the tank
-  (at most `scap`; fuel takes no hold cell), `fstate` 0, the note `FUEL
-  RECOVERED` (`RF_PFUEL`, 29); its debris field and pod are any kill's
-  (19.10). *The plan put the fuel in the POD; built, it is NAV's at the
-  kill (the owner's "drops cargo with a bit of fuel on death"): a pod is a
-  loot draw and its pick-up SCR's, outside the tick, and the tank is the
-  simulation's.* Not killed - the contact ended another way (it fled, a
-  parley let you go) with no spawn pending - `FE_PIRATE` is `FE_BEACON`
-  again.
+  spawn. **Killed** (FLT's last tick says `EV_E_DEAD`), it ALWAYS leaves a
+  **FUEL POD** (19.10.7; `RR_SIMVER` 52, the owner, 2026-12-09: *"Can that
+  drop in a pod?"*) holding `pfuel` + `(draw x pfuel_n) >> 8` units of SUB
+  FUEL - 10 to 20, the same draw as before - at its debris field's centre
+  (`rrsim.fuel_pod`), and `fstate` is 0. **The tank is unchanged until the
+  pod is TAKEN**, the normal way (19.10.1's pick-up: fly into it under the
+  docking speed, out of contact); the take's note is `FUEL RECOVERED`
+  (`RF_PFUEL`, 29: until `RR_SIMVER` 52 the kill's note, the fuel put in
+  the tank at the kill). No note at the kill: the pod is on the scanner
+  (19.10.4) and S reads `SUB FUEL 14` (19.10.7). The debris field is any
+  kill's; a cargo pod the field rolled (19.10.1) is REPLACED by the fuel
+  pod - its cargo is not given. **Reaching it**: the ship is out of sub
+  fuel but flies - the pod lies where the pirate died, a normal flight
+  away, and nothing ends or re-arms: `fstate` 0 is no event, so the
+  beacon's offer does not come back and no timer runs. **Left**: the pod
+  stands until it is taken, the ship flies it past the `FENCE`, or the
+  area is left - and the only way out on an empty tank is a J, a dry jump
+  that ROLLS AGAIN (above); a pod in open space is never listed (19.10.5),
+  so it is lost with the area, as is a run saved there and CONTINUEd.
+  Not killed - the contact ended another way (it fled, a parley let you
+  go) with no spawn pending - `FE_PIRATE` is `FE_BEACON` again.
+
+**A NOTE CUT OFF IS SAID AGAIN** (`RR_SIMVER` 52's tree, 17.6; NAV's
+`nv_note`). SHL clears the message line whenever a flying mode begins -
+SYSTEM to JUMP at the end of a spool, JUMP to SYSTEM at a drop-out - so
+`SUB FUEL TOO LOW` (posted at the J) lasted until the spool ended, 0.3 to
+0.7 s on VGA, and `SUB FUEL EMPTY` (posted in the jump's last frame) was
+never seen: the drop-out's mode change cleared it and the beacon's offer
+took the line. Now a timed note (a refusal's or INTERCEPTED, keys 1..20h)
+that the clear cut off is POSTED AGAIN, its whole time from that frame,
+unless the ticks since gave a newer one. Untimed lines (an offer, the
+route) are made again as before.
 
 **The state** (17.7: the NAV block, in the CRC and every start state):
 `fstate` (db, 129) - `FE_NONE` 0, `FE_BEACON` 1, `FE_TANKER` 2,
@@ -11808,7 +11839,9 @@ immediates.
 the tank starts, to a station or not, with its note - red: F1's refusal)
 and 18 (`fevent_proofs`: the roll's odds over every density and tier; each
 outcome reached by a seed; DISTRESS, the beacon, the tanker's arrival, its
-dock offer and its loss; the pirate's kill and its fuel, its escape; GAS's
+dock offer and its loss; the pirate's kill and its FUEL POD (the tank
+unchanged until EVT_PICK, then up by the pod's units; a full tank's take
+leaving the pod - 19.10.7), its escape; GAS's
 tank; DRIFT's `NVF_STRAND`; a departure clearing the event - red: the roll
 off); `t_regulus_navmod`'s fuel sessions (the module against the reference
 through a dry jump and its roll - red: the reference refusing past the
@@ -18746,6 +18779,89 @@ and +58 for the screens' notes (19.12.3), 24,541 -> 24,630, M3 idle
 listed OUT at HERE, put back one a frame 192 hu apart; flown through the
 first - taken, the ship never inside the second; the second taken on the
 same visit).
+
+#### 19.10.7 A fuel pod: sub fuel into the tank when taken (`RR_SIMVER` 52, `RR_ABI` 129, 2026-12-09)
+
+The owner (2026-12-09), of 17.8.2's pirate: *"Can that drop in a pod? How
+much does it cost for a pod to 'add subspace fuel to a tank when picked
+up'?"* - and fuel pods from other encounters later, so the mechanism is ANY
+pod's, the pirate its first user. `rrsim.pod_pick`, `fuel_pod` and
+`rrship.fuel_take`, `pod_lines` are normative.
+
+**What says "fuel".** A pod's `tloot` is already its contents handle: 0
+free (in the list), an eject's GROUP 1..15, a kill's or a work's `LOOT_KILL
+| tier` 80h..87h. **`LOOT_FUEL` 40h** is a FUEL POD - bit 6 alone, which
+neither form can carry - and its `tseed` is its UNITS of sub fuel (1..255,
+the high byte 0); `tsrc` 0. Nothing else changes: it is a `TK_POD` thing
+of the ordinary cargo pod's model (`MDL_POD`, trad `POD_RAD`), moved,
+fenced, cleared by a jump, listed at a POI and put back on a return
+(19.10.5: the list keeps the three bytes) as any pod. It holds no loot
+record and takes no hold cell, so the paths that read a GROUP's records
+find none for it (`nv_plist`'s put-back, `nv_psweep`, `here_sweep`). Any
+encounter may make one: a `TK_POD` with those two bytes, wherever it puts
+it (`pod_born(st, LOOT_FUEL, units)` behind the ship as an eject's,
+`fuel_pod` at a kill's field).
+
+**Scanned** (S, 17.12.3): the `CARGO POD` panel, its one CARGO line `SUB
+FUEL 14` - the units (`rrship.pod_lines`; SCR's `nv_plive`). The scanner's
+blip, `POD` and RNG are any pod's (19.10.4).
+
+**Taken** - SCR's pick-up rule unchanged (19.10.1: `TF_IN`, under
+`DOCK_SPEED`, out of contact, one answer a pod a visit), its answer by the
+TANK, not the hold (`rrship.fuel_take`): with `room` = `scap` - `sfuel`,
+
+| the tank | SCR | the note |
+|---|---|---|
+| full (`room` 0) | nothing asked; the pod stays | `SUB TANK FULL` (`RF_TFULL`, 30) |
+| room for all of it | `RRSL_PICK` (the thing + 1) | `FUEL RECOVERED` (`RF_PFUEL`, 29) |
+| room for part | `RRSL_PICK` | `SUB TANK FULL` |
+
+No `RRSL_PSTAT`: the hold is not touched. **The tank is the simulation's**
+(the NAV block, in the CRC), so the fuel goes in IN THE TICK, as the pick
+it rides: FLT's `fl_plink` taking `RRSL_PICK` on a fuel pod (`rrsim.
+pod_pick`, which `EVT_PICK`'s replay runs) puts `min(units, room)` into
+the tank and then, **THE REST STAYS IN THE POD**: `tseed` = what is left
+and the thing stays, or - none left - the thing is dropped as a cargo
+pod's is. `EVT_PICK` (0, 9 | n << 8) is recorded either way. *Chosen over
+"the rest is lost": the same bytes (`sub` on the pod's units leaves the
+rest and says which case it is), and a pod half-taken at a full tank is
+worth coming back to once a jump has spent some.* A pod whose units
+changed is, to the system's list, a pod gone and a new one (19.10.5's
+steps 2 and 3: its entry moves to the end). A fuel pod in a run whose
+tank does not count (`NVF_FUEL` clear) is never made; nothing guards it.
+
+**The pirate's** (17.8.2): `rrsim.fuel_pod(st, units)` in NAV's AREA tick
+the tick after the kill (FLT's step 14 bore the field that tick, `tage`
+0): the pod goes into the thing that is NOT that field - thing 0 when
+thing 1 is a `TK_FIELD` of `tage` 0, else thing 1 - every byte 0, then
+`TK_POD`, `T` and `trange` the field's, trad `POD_RAD`, `tloot`
+`LOOT_FUEL`, `tseed` the units, `tmodel` `MDL_POD`. So it is GUARANTEED
+(an ordinary kill's pod is a draw, and only into an empty thing): a cargo
+pod the field rolled is replaced, an empty thing filled, and whatever else
+stood there - an eject's pod, the only other thing open space can hold -
+is displaced (its records freed by 19.10.6's sweep).
+
+**Bytes** (module images, against `e077367f4`). *A pod that adds sub fuel
+to the tank when taken* - the mechanism, any pod's: **FLT +33** (`fl_plink`'s
+fuel case: the room, the rest left in the pod), **SCR +89** (`nv_ptake`'s
+answer by the tank; `nv_plive`'s `SUB FUEL n` line and its 10 bytes of text),
+**NAV +14** (the note `SUB TANK FULL`'s text) - **136 bytes**. *Making the
+pirate use it*: **NAV +39** net (`nv_farea` writes the pod at the field in
+place of the tank's sum and the kill's note). STN, SHL, R3D 0: the
+pod is the cargo pod's model.
+
+**Rows.** `rrnav.py --selfcheck` group 18 (`fevent_proofs`: the kill
+leaves a fuel pod of `pfuel..pfuel + pfuel_n - 1` units at the field, the
+tank unchanged; `EVT_PICK` puts it in; a tank 5 short takes 5 and leaves
+the rest in the pod; a full tank's pick changes nothing - red: `pod_pick`
+dropping a fuel pod as cargo), which also holds `rrsim.pod_pick`'s and
+`rrship.fuel_take`'s three cases; `t_regulus_drop` (SCR's `nv_plive` on a
+fuel pod against `rrship.pod_lines` for eight unit counts - red: tloot
+41h); `regulus-fuel-events` 3 (the
+pirate killed on MartyPC: a pod `LOOT_FUEL` stands, the tank 0 until the
+take, S's line `SUB FUEL n`, flown into - `FUEL RECOVERED`, the tank up
+by n, the pod gone; and a pod poked onto a FULL tank - `SUB TANK FULL`,
+the pod stays, the tank full).
 
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 

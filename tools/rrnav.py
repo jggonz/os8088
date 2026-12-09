@@ -2349,7 +2349,12 @@ RF_TEXT += ['TOO FAST TO SALVAGE', 'TOO FAR TO SALVAGE', 'ENEMY NEAR']  # debris
 RF_GAS, RF_BEACON, RF_TANKER, RF_PFUEL = 26, 27, 28, 29    # (F2, 17.8.2) the fuel
 RF_TEXT += ['GAS CLOUD-TANK FULL', 'BEACON LIT', 'TANKER ARRIVED', 'FUEL RECOVERED']
 #                                 events' notes: the gas cloud, the beacon lit,
-#                                 the tanker's arrival, the pirate's fuel
+#                                 the tanker's arrival, a FUEL POD taken (SCR's;
+#                                 the pirate's kill's until RR_SIMVER 52)
+RF_TFULL = 30                   # (19.10.7) a fuel pod met by a full sub tank, or
+RF_TEXT += ['SUB TANK FULL']    # taken in part (the rest stays in the pod): SCR's
+RF_ADRIFT = 31                  # (RR_SIMVER 52, 17.8.2) DRIFT's beat before RESULT,
+RF_TEXT += ['LOST IN SUBSPACE'] # and a J refused in it (RESULT's first line's words)
 #                                 with a load left that it cannot take: why
 #                                 (rrship.salv_pick); HOLD FULL is the take's
 # how long a note stays, in TICKS (the simulation's, 1193182 / 32768 = 36.41 a
@@ -2764,7 +2769,9 @@ def nav_tick(st, sy, inp):
         go = False
         if rose & K_JUMP:
             sel = opt(nv.sel)
-            if sel is None:
+            if nv.fstate == FE_ADRIFT:      # (RR_SIMVER 52) adrift: no J (the
+                ev.refuse = RF_ADRIFT       # beat before the end)
+            elif sel is None:
                 ev.refuse = RF_NODEST
             elif nv.jam or (contact and st.range < ESCAPE_HU) or S.jammer_on(st):
                 ev.refuse = RF_JAMMED       # (RR_SIMVER 31: your own PORTCULLIS too)
@@ -3029,9 +3036,10 @@ def sub_dry(st, sy, nv, ev):
         nv.scost = 0
         ev.refuse = RF_GAS
         return None
-    if o == FO_DRIFT:
-        nv.fstate = FE_ADRIFT
-        nv.flags = nv.flags | NVF_STRAND
+    if o == FO_DRIFT:                   # (RR_SIMVER 52) a BEAT first: the note
+        nv.fstate = FE_ADRIFT           # LOST IN SUBSPACE for NOTE_T ticks of
+        nv.ftime = NOTE_T               # the AREA (fuel_area counts them),
+        ev.refuse = RF_ADRIFT           # then NVF_STRAND - SHL's end
     else:
         nv.fstate = FE_BEACON
     return ('dry', o)
@@ -3084,12 +3092,16 @@ def fuel_area(st, sy, nv, rose, contact, ev):
     tanker's dock offer is on (here is open space)"""
     fs = nv.fstate
     quiet = contact or nv.flags & NVF_OVERLAY   # (an offer's rule, 17.10)
+    if fs == FE_ADRIFT:                 # (RR_SIMVER 52) DRIFT's beat counted
+        nv.ftime = (nv.ftime - 1) & 0xFFFF
+        if not nv.ftime:
+            nv.flags = nv.flags | NVF_STRAND
+        return False
     if fs == FE_PIRATE:
-        if st.events & S.EV_E_DEAD:
-            F = _SH.FUEL
-            nv.sfuel = min(nv.scap, nv.sfuel + F['pfuel'] + ((S.draw(st) * F['pfuel_n']) >> 8))
+        if st.events & S.EV_E_DEAD:     # (RR_SIMVER 52, 19.10.7) its FUEL POD
+            F = _SH.FUEL                # at the field; the tank as it was
+            S.fuel_pod(st, F['pfuel'] + ((S.draw(st) * F['pfuel_n']) >> 8))
             nv.fstate = FE_NONE
-            ev.refuse = RF_PFUEL
         elif not contact and not st.nav[nav_off('spawn')]:
             nv.fstate = FE_BEACON
         return False
@@ -3767,7 +3779,7 @@ def emit_tick():
           ('NVRF_NOJFUEL', RF_NOJFUEL),
           ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),
           ('NVRF_GAS', RF_GAS), ('NVRF_BEACON', RF_BEACON), ('NVRF_TANKER', RF_TANKER),
-          ('NVRF_PFUEL', RF_PFUEL), ('NVFE_BEACON', FE_BEACON), ('NVFE_TANKER', FE_TANKER),
+          ('NVRF_PFUEL', RF_PFUEL), ('NVRF_TFULL', RF_TFULL), ('NVRF_ADRIFT', RF_ADRIFT), ('NVFE_BEACON', FE_BEACON), ('NVFE_TANKER', FE_TANKER),
           ('NVFE_TANKED', FE_TANKED), ('NVFE_PIRATE', FE_PIRATE), ('NVFE_ADRIFT', FE_ADRIFT),
           ('NVK_TANKER', K_TANKER), ('NV_NOTE_BEACON', NOTE_BEACON), ('NV_NOTE_DTANK', NOTE_DTANK),
           ('NV_FDRIFT_T', _SH.FUEL['drift_tier']), ('NV_FGAS', _SH.FUEL['gas']),
@@ -4266,7 +4278,10 @@ def fevent_proofs():
       d  DISTRESS: the drop-out in open space, the beacon on offer; Enter
          lights it - a TANKER (its count, its arrival ARRIVE_HU ahead, the
          dock offer near it and Enter's DOCK; lost, the beacon again) or a
-         PIRATE (the spawn; killed, 10-20 fuel; fled, the beacon again)
+         PIRATE (the spawn; killed, a FUEL POD of 10-20 units at its field,
+         the tank unchanged until EVT_PICK - all of it, or the rest left in
+         the pod at a full tank (19.10.7; red: the pod taken as cargo);
+         fled, the beacon again)
       e  red: the roll off - none of b, c, d is reached
       f  a departure clears the fuel event
     """
@@ -4285,7 +4300,14 @@ def fevent_proofs():
     # b
     st, evs = _fevent_fly(sy, FO_DRIFT)
     nv = NavView(st.nav)
-    assert nv.fstate == FE_ADRIFT and nv.flags & NVF_STRAND and nv.here == 0xFF, 'b'
+    assert nv.fstate == FE_ADRIFT and not nv.flags & NVF_STRAND and nv.here == 0xFF, 'b'
+    assert any(e.refuse == RF_ADRIFT for e in evs), 'b: LOST IN SUBSPACE'
+    _fe_ticks(st, sy, JT_DROP + 4)
+    assert nv.mode == NM_AREA and not nv.flags & NVF_STRAND, 'b: the beat'
+    evs = _fe_ticks(st, sy, 2, first=K_JUMP << 8)
+    assert evs[0].refuse == RF_ADRIFT and nv.mode == NM_AREA, 'b: a J in the beat'
+    _fe_ticks(st, sy, NOTE_T)
+    assert nv.flags & NVF_STRAND and nv.fstate == FE_ADRIFT, 'b: the beat over, no end'
     assert not any(e.event and e.event[0] == 'arrive' for e in evs), 'b: arrived'
     # c
     st, evs = _fevent_fly(sy, FO_GAS)
@@ -4349,9 +4371,41 @@ def fevent_proofs():
     assert NavView(fled.nav).fstate == FE_BEACON, 'd: fled, no beacon'
     p.ehull = 0
     evs = _fe_ticks(p, sy, 4)
-    assert any(e.refuse == RF_PFUEL for e in evs), 'd: no fuel at the kill'
-    assert F['pfuel'] <= pv.sfuel <= F['pfuel'] + F['pfuel_n'] - 1 and pv.fstate == FE_NONE, \
-        ('d: the pirate fuel', pv.sfuel)
+    # (RR_SIMVER 52, 19.10.7) the kill: a FUEL POD at the field, the tank as it was
+    assert pv.fstate == FE_NONE and pv.sfuel == 0, ('d: the kill', pv.fstate, pv.sfuel)
+    assert not any(e.refuse == RF_PFUEL for e in evs), 'd: a note at the kill'
+    fp = [n for n, th in enumerate(p.thing) if th.tkind == S.TK_POD and th.tloot == S.LOOT_FUEL]
+    fl = [th for th in p.thing if th.tkind == S.TK_FIELD]
+    assert len(fp) == 1 and fl, ('d: no fuel pod at the kill', [(th.tkind, th.tloot) for th in p.thing])
+    pod = p.thing[fp[0]]
+    units = pod.tseed
+    assert F['pfuel'] <= units <= F['pfuel'] + F['pfuel_n'] - 1 and pod.tmodel == S.MDL_POD \
+        and pod.trad == S.POD_RAD and pod.T == fl[0].T and pod.trange == fl[0].trange, \
+        ('d: the fuel pod', units)
+    assert _SH.pod_lines(b'', S.LOOT_FUEL, units) == ['SUB FUEL %d' % units], 'd: its scan line'
+    # the take: all of it (FUEL RECOVERED), in part (the rest stays), a full tank
+    assert _SH.fuel_take(units, 0, pv.scap) == (True, RF_PFUEL), 'd: fuel_take'
+    t = copy.deepcopy(p)
+    S.apply_event(t, S.EVT_PICK, bytes([fp[0]]))
+    tv = NavView(t.nav)
+    assert tv.sfuel == units and not any(th.tkind == S.TK_POD for th in t.thing), \
+        ('d: EVT_PICK', tv.sfuel, units)
+    S.FUEL_RULE = False                 # (red: the fuel pod taken as cargo)
+    try:
+        r = copy.deepcopy(p)
+        S.apply_event(r, S.EVT_PICK, bytes([fp[0]]))
+        assert NavView(r.nav).sfuel == 0, 'd: the red arm changed the tank'
+    finally:
+        S.FUEL_RULE = True
+    t = copy.deepcopy(p)
+    tv = NavView(t.nav)
+    tv.sfuel = tv.scap - 5
+    assert _SH.fuel_take(units, tv.sfuel, tv.scap) == (True, RF_TFULL), 'd: part'
+    S.apply_event(t, S.EVT_PICK, bytes([fp[0]]))
+    left = [th for th in t.thing if th.tkind == S.TK_POD and th.tloot == S.LOOT_FUEL]
+    assert tv.sfuel == tv.scap and len(left) == 1 and left[0].tseed == units - 5, \
+        ('d: the rest stays', tv.sfuel, [th.tseed for th in left])
+    assert _SH.fuel_take(left[0].tseed, tv.sfuel, tv.scap) == (False, RF_TFULL), 'd: full'
     # e: the roll off
     g = globals()
     g['FUEL_ROLL'] = False
