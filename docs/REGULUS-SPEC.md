@@ -4424,7 +4424,7 @@ The owner's pick from docs/plans/REGULUS-BACKDROPS.md (*"Ringed giant,
 moon system, binary star, pulsar, black hole, comet, spiral galaxy (prop
 only), rockfield, shattered planet, derelict (maybe 3 of these total,
 types), dyson (will be in regulus itself)"*; the tone straight, no comedy
-props). Eleven kinds, `RRBD_*` 4..14 under `RRBD_SPHERE_MAX`, every one
+props). Eleven kinds, `RRBD_*` 4..14 under `RRBD_SPHERE_MAX` (a twelfth, the JUMP GATE 15, since `RR_ABI` 133: below), every one
 drawn by ONE interpreter from an op list:
 
 | `RRSB_KIND` | kind | variants | FULL ops / FAST ops | bytes | `T_TYP` | who places it |
@@ -4440,9 +4440,19 @@ drawn by ONE interpreter from an op list:
 | 12 `RRBD_ROCKS` | ROCK FIELD | 1 | 15 / 4 | 184 | 620 | nobody yet (the bench's area 11) |
 | 13 `RRBD_DERELICT` | DERELICT: 0 a warship, 1 a freighter, 2 a station | 3 | 10/2, 12/3, 13/4 | 88, 103, 176 | 719 | nobody yet (the bench's area 12) |
 | 14 `RRBD_DYSON` | DYSON SWARM | 1 | 14 / 3 | 166 | 601 | NEVER generated: Regulus' own (17.1.1's `FORM_DYSON`; the bench's area 13) |
+| 15 `RRBD_GATE` | JUMP GATE, DARK (`RR_ABI` 133) | 1 | 12 / 4 | 157 | 630 | NEVER generated: RESULT's STRANDED scene (18.22.2), a picture behind the ship |
 
 1,513 bytes of data in all (the op lists and their two indexes; 1,623
 before 11.7.1's FAST pass).
+The twelfth kind, the dark JUMP GATE, came later (`RR_ABI` 133, 2026-12-09):
+the owner wanted STRANDED's gate *"drawn and stored cheaply, just like the
+planet on the title screen ... just an image really"*, so it is a template,
+not a prop (R3D's one guest slot holds the player's hull): +161 bytes of
+data (its op list 157, an entry in each index), 1,674 in all with
+11.7.1's lists, and `r3_fckind` a byte longer. Its FULL form is an
+octagonal ring of eight plates parted at the emitters and four dim red
+lamps, the throat EMPTY (no field: the gate is dead); its FAST form the
+ring as four plates.
 `T_TYP` is the tangent (4.12) a kind is drawn at in the tests and the
 bench - the prototype's typical size; a FORM is drawn at its body's own.
 
@@ -9519,7 +9529,7 @@ spine mode requests.
 | 0 | `TITLE` | - | `M1.FRAME`, `W2.DRAW`, `V.PRESENT` | `SPKMUS`, `KEYS` | `title` |
 | 1 | `SETUP` | - | the same | `SPKMUS`, `KEYS` | `title` |
 | 2 | `FLIGHT` | `W1.TICK` | `W1.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` | `combat`; its result: `victory` / `death` |
-| 3 | `RESULT` | - | `M1.FRAME` | `SPKMUS`, `KEYS` | `title` |
+| 3 | `RESULT` | - | `M1.FRAME`, `W2.DRAW`, `V.PRESENT` (since `RR_ABI` 133, 18.22.2: its SCENE; before it `M1.FRAME` alone, the last flight frame frozen in the view) | `SPKMUS`, `KEYS` | `title` |
 | 4 | `DEMO` | `M1.TICK`, `W1.TICK` | as `FLIGHT` | `KEYS`, `VSET` | `combat` |
 | 5 | `SYSTEM` | `M2.TICK`, `W1.TICK` | `W1.FRAME`, `M3.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` | `system`; from `JUMP`: `arrive` first; an enemy present: `combat` (14.3) |
 | 6 | `JUMP` | `M2.TICK` | `M3.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS` | `jump` |
@@ -16887,6 +16897,85 @@ F10 and Esc saved, the local object a gate, not the first station),
 `regulus-run-new` (the KITE's NEW RUN through the composer's return door:
 docked, `RUNF_FRESH` done, `RUNF_SAVE` owed), `regulusmega` 10b (docked
 after the door).
+
+#### 18.22.2 RESULT's VIEW: a scene by the ending (`RR_ABI` 133, 2026-12-09)
+
+The owner approved it: *the empty view box at the top of the RESULT screen
+shows a scene, drawn by the same pipeline the title uses for its turning
+ship*, the run's or the fight's lines below it as before. Until 133
+RESULT's mode row was `M1.FRAME` alone, so the box kept the flight's last
+frame, frozen. **The row is now the title's** (15.1: `M1.FRAME`,
+`W2.DRAW`, `V.PRESENT`): SHL writes a SCENE packet every frame
+(`sh_rscene`, from `sh_result`'s every frame) and R3D draws it. Every
+RESULT row is BELOW the view (the title at 144 on CGA and 0Dh, 240 on
+Hercules; the view ends at 136 and 216), so nothing of SHL's is drawn
+inside the box and nothing waits for it, as the title's plate does.
+
+**Keyed on the ENDING ALONE.** The scene is picked by `sh_rend` (a run's: 1
+KILLED, 2 REGULUS, 3 STRANDED, 4 ADRIFT) or, when that is 0, a fight's
+`sh_rres` (0 FIGHT OVER, 1 YOU WON, 2 DESTROYED, 3 ENEMY ESCAPED, 4
+CONTACT LOST) - one byte table `sh_rsk`, nine entries - and by the
+player's CLASS (`RRST_SCEN + RRSN_PLAYER`, the title's `sh_cmdl`) and
+SHL's clock. Nothing of the run, the galaxy, the system or REGULUS's own
+generated scene is read: a REGULUS ending is the template below however
+the system it ends in is made.
+
+| scene | endings | the packet |
+|---|---|---|
+| SHIP | FIGHT OVER, YOU WON, ENEMY ESCAPED, CONTACT LOST | the title's (`sh_scene`): the player's hull turning, a turn in 512 ticks, over the title's PLANET limb (the layout's record, `sh_tbdlo` / `sh_tbdherc`, `RRSF_BDKEEP`: drawn once a page, then kept, 11.3.5) |
+| DRIFT | ADRIFT | the hull at a TILT - the title's basis turned 24/256 of a turn about the view's axis (`SHR_ROLL_S`, `SHR_ROLL_C`) - turning at half the title's rate, and the dust WHEELING: `RRSC_MOVE` 0, `RRSC_ROLL` `SHR_DROLL` (96/65,536 of a turn a packet); no backdrop |
+| WRECK | KILLED, DESTROYED | NO player ship: the `wreck` prop (model 21) at `SHR_WDIST` (150 half-metres, nearer than the title's 270: it is a fragment), at DRIFT's tilt and turn and wheeling dust, inside two DEBRIS FIELDS (12.10.7, `RRSF_FIELD`): the larger round it with cooling EMBERS, a smaller cold one up and to the right, their records by layout (`sh_rfdlo`, `sh_rfdhe`) and their TICK SHL's clock (the shards tumble) |
+| DYSON | REGULUS | the hull turning, in front of the DYSON SWARM template (11.7, `RRBD_DYSON`) up and to the right of it |
+| GATE | STRANDED | the hull turning, framed by a DARK JUMP GATE behind it: the template `RRBD_GATE` (11.7) - a picture, not a prop |
+
+CONTACT LOST is the PLAYER escaping (`FRES_P_ESCAPED`): the ship lives, so
+it is a SHIP scene; DESTROYED (`FRES_LOST`) is the fight's death and the
+WRECK's. **No template is FAST**: RESULT never sets `RRSF_FACET` - the
+backdrop is the screen's subject and no enemy is present, 11.7.2's rule.
+The template records (`sh_rbddyson`, `sh_rbdgate`, `KEEP_REC` bytes each)
+serve both layouts: their extents are inside the narrower view's tangents
+(Hercules', 0.556 across, 0.4 down; the low layouts' 0.667 and 0.4).
+
+**Why a template for the gate, and not the lane gate's prop.** R3D has ONE
+guest slot for a prop's model (11.6), and five of the eight hulls are props,
+so a second prop beside the ship cannot be drawn; a second slot was
+refused. The owner's decision: the gate is *"drawn and stored cheaply, just
+like the planet on the title screen ... just an image really"*. A template
+costs R3D its op list and two index entries in each build (161 bytes) and
+runs on every adapter, and the slot stays the ship's.
+
+**The flight's view, ended.** `sh_result`'s first frame sets `sh_nnavx`,
+and the packet it writes ends any NAV SUB-WINDOW the flight left (17.9:
+`RRSF_NAVX` with no window, no marker; R3D blacks the whole view again when
+one was up), as the title's first packet after NEW RUN's pages does
+(15.10, `sh_nvend`, shared). Nothing else of the flight survives: the
+packet is SHL's whole - no streak, no mark, no field but its own - and R3D
+erases the flight's last frame by its own history, as at any scene change.
+
+**What it is not.** No tick reads the packet and no recording carries it:
+`RR_SIMVER` and every recording stand. `RR_ABI` 133 for the new kind
+(`RRBD_GATE` 15, `RRBD_TPLMAX` 15) and the mode row.
+
+**The host model** is `tools/rrtitle.py`'s `result_scene(end, cls, tick,
+adapter)` and its emitted tables (`RESULT_SCENE`, `SCENE_FLAGS`, the
+records); `tests/unit/t_regulus_rscene.py` (the row
+`regulus-result-scene`) holds SHL's `sh_rscene`, as assembled, to it byte
+for byte for every ending, class and layout.
+
+**What it cost, measured (symbol spans and `tools/rrbudget.py`).** SHL
++389 bytes: `sh_rscene` 255, `sh_result` 8, the tables 126 (`sh_rsk` 9,
+`sh_rsf` 5, `sh_rbd` 20, the DYSON and GATE records 18 each, the two field
+pairs 28 each); `sh_scene`'s span is unchanged at 225 (it gained a second
+entry, `sh_scenea`, and lost nothing). Slot M1 44KB -> 45KB (636 bytes
+idle), the launch claim 370KB -> 371KB, the spine +4 (the mode row). R3D
++162 bytes in each build (the gate's 157-byte op list and its kind-table
+entry): rr3dc 30,725 -> 30,887, rr3dh 31,205 -> 31,367, rr3dk 31,167 ->
+31,329, rr3dp 30,190 -> 30,352. The adapter's block stays 108KB; its slack
+on Hercules+colour, the tightest, 416 -> 256 bytes, so the gate stays a
+template and the packet-lines fallback was not needed. Spine-frame cycles on
+MartyPC (CGA / Hercules / VGA): SHIP 348,050 / 397,778 / 248,604; WRECK
+265,190 / 318,248 / 247,514; DYSON 566,844 / 636,473 / 507,202; GATE
+586,825 / 646,404 / 437,580; ADRIFT 246,622 / 247,517 / 198,900.
 
 ### 18.23 Owed after G6: the gates' bearing and facing, the song, kern_mega, NAV's refusal
 
