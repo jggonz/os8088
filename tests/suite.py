@@ -2045,6 +2045,22 @@ FAST = [
         "records XT guest cycles for computation, input and scope painting",
         needs=("marty", "nasm"), timeout=300, alone=True,
         wants=("build/breadxt-check360.img",)),
+    Row("pwdlgstk", "soak", py("tests/pwdlgstk.py"), 100.0,
+        "docs/PRINTWORKS-SPEC.md 2.1: PrintWorks' Ctrl+O chooser is SEEN "
+        "(its rect changes; it was repainted over from inside the key "
+        "callback, unclipped, so nothing could be opened or imported) and "
+        "is USED (CERT.PWX opens, STAR.SVG imports); and F5 + Sheet "
+        "Imposition on a fresh launch leaves 64 of task 0's 512 bytes "
+        "(it went through the canary: STACK OVERFLOW, a PWFONT.BIN fetch at "
+        "the bottom of a render painted inline under the click)",
+        needs=("marty", "nasm"), timeout=600,
+        wants=("build/printwrk360.img", "build/printwrk.bin")),
+    Row("pwdlgstkherc", "soak",
+        py("tests/pwdlgstk.py", "--machine", "os8088_5150_herc_gla"), 50.0,
+        "pwdlgstk on the 1bpp Hercules: the mono render is its own path "
+        "(450 of 512 before the fix) and the chooser overlaps less colour",
+        needs=("marty", "nasm"), timeout=600,
+        wants=("build/printwrk360.img", "build/printwrk.bin")),
     Row("breadxtcga", "soak", py("tests/breadxt.py", "--only", "cga"), 17.5,
         "SPEC.md 130: actual640x200 compact board/inspector/scope, pan, "
         "native322x128 minimum, value/help/diagnosis and owned-claim cleanup",

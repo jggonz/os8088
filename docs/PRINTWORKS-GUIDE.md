@@ -161,10 +161,19 @@ All timings below are **guest CPU milliseconds** computed directly from MartyPC
 |---|---:|---:|---|
 | Launch `PRINTWRK.O88` from 360K floppy B: to Project Chooser | 17.3 s | 16.5 s | Includes LZ4 unpack of resident + `PWCORE.BIN` + `PRINTWRK.OVL` |
 | Paint full `BIRTHDAY.PWX` editor (before strip-Y cull) | 51.7 s | — | Baseline before `_pw_glyph` / `_pw_bdr_tile` strip-Y early reject |
-| Paint full `BIRTHDAY.PWX` editor (**after strip-Y cull**) | **43.3 s** | **30.9 s** | **-16.2% faster on VGA** (`-8.4 s` saved per full repaint) |
-| Nudge object + repaint | 40.1 s | 27.6 s | Full canvas band redraw on 8088 |
-| Open Print Preview (Front + Inside side-by-side) | 36.2 s | 25.1 s | Renders two panels via shared `pw_render_sheet()` |
+| Create `BIRTHDAY.PWX` from the chooser: first editor paint | **36.0 s** | 26.5 s | 35.5 s before `pw_preload_parts()`, which now also brings in `PWFONT.BIN` here rather than under the Print Preview sheet (PRINTWORKS-SPEC 2.1) |
+| Nudge object + repaint | 31.1 s | — | Full canvas band redraw on 8088 |
+| Open Print Preview (Front + Inside side-by-side) | 29.5 s | — | Renders two panels via shared `pw_render_sheet()` |
+| Tick Sheet Imposition (four imposed panels) | 27.6 s | — | |
 | Full quarter-fold ESC/P print to `PRINT.PRN` on 360K floppy B: | 128.4 s | 116.0 s | 50,284 B (`ESC K` 60 DPI, 4 imposed panels, 28,766 ink bits) |
+
+The VGA paint, nudge, preview and sheet rows were re-measured on 2026-12-08
+(`os8088_xt_vga`, 360K disks, guest cycles from the key press to the UI going
+idle; the build before this table's fix gives 35.5 / 31.1 / 29.5 / 28.3 s).
+The earlier 43.3 / 40.1 / 36.2 s VGA figures predated the HD-strike and
+vector-art work and no longer match the code. The EGA paint figure is PR
+#454's 26.5 s; the EGA nudge and preview rows were not re-measured and are
+left blank rather than kept from the older build.
 
 ---
 
@@ -216,5 +225,5 @@ visually inspected:
 | **PWX-16** | Banded 1bpp Epson ESC/P spooler (60/120 DPI, Draft, 4 KB band) + hardware LPT1..3 SPP | [pw_print.c](../../apps/printwrk/pw_print.c), [pw_lpt.inc](../../apps/printwrk/pw_lpt.inc), [pw_draw.inc](../../apps/printwrk/pw_draw.inc) | Live 8088 guest `PRINT.PRN` decoded (`guest_escp_decoded.png`, 28,766 ink bits), `stkapps` clean |
 | **PWX-17** | Streaming portable PBM (`P4`) exporter + independent decoder oracle | [pw_print.c](../../apps/printwrk/pw_print.c), [pw_escp_decode.py](../../tools/pw_escp_decode.py) | `make printworkshost` (`birthday.pbm` exact ink match with `birthday.prn`, `labels.pbm`, `calendar.pbm`) |
 | **PWX-18** | 4 floppy geometries (1.44M/1.2M/720K/360K) + live USB/CD registration + 9 samples | [Makefile](../../Makefile), [t_image.py](../../tests/unit/t_image.py), [t_diskverify.py](../../tests/unit/t_diskverify.py) | `make printworksdisk`, `os88test.py fast` (`image`, `diskverify`, `livefull`, `pkgzrules`) |
-| **PWX-19** | 4.77 MHz XT performance measurement & strip-Y repaint optimization | [pw_draw.inc](../../apps/printwrk/pw_draw.inc), [pw_emu_qa.py](../../tools/pw_emu_qa.py) | Measured MartyPC cycle timings above (-16.2% full repaint speedup on VGA) |
+| **PWX-19** | 4.77 MHz XT performance measurement & strip-Y repaint optimization | [pw_draw.inc](../../apps/printwrk/pw_draw.inc), [pw_emu_qa.py](../../tools/pw_emu_qa.py) | Measured MartyPC cycle timings above (strip-Y cull: 51.7 s -> 43.3 s on VGA when introduced) |
 | **PWX-20** | Documentation, asset provenance, manual entry & verification report | [PRINTWORKS-SPEC.md](PRINTWORKS-SPEC.md), [PRINTWORKS-GUIDE.md](PRINTWORKS-GUIDE.md), [LICENSES.txt](../../apps/printwrk/art/LICENSES.txt), [PRINTWRK_O88.md](../../tools/guide/manuals/PRINTWRK_O88.md) | `os88test.py fast` (`docindex`, `checkdocs`, `guidelock`) |
