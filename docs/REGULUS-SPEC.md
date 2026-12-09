@@ -12636,7 +12636,15 @@ hail (`KRAG_HAIL`) 1 s later. A raised hail is the HAIL sting and the
 message line `<NAME> C:ANSWER` (NAV's note, over the offer and the
 selection, under a refusal); it stands 15 s, or until answered, or until a
 spool begins, or - a pirate's - until its pilot is killed (`RR_SIMVER` 47,
-12.10.10.2). A hail with a pilot shows the pilot's portrait - THE PILOT STORE's
+12.10.10.2). **"A spool begins" is NAV in `NM_SPOOL`, `NM_JUMP` or
+`NM_LANE` - never `NM_DROP`**: an in-system jump's ARRIVAL is the tick that
+writes HERE and it leaves NAV in `NM_DROP` (`nv_dropout`), as does an
+interception out of a jump, so a test of `mode >= NM_SPOOL` dropped the
+arrival's hail in the frame that set it, and from N6 until 2026-12-09 no
+station hailed a jump's arrival (the owner: *"I am not getting hailed
+approaching a station... I have to hail them"*); only the flight's start
+did. SCR's `nv_hupd` (SCR +4 bytes, 27,007 -> 27,011); the row
+`regulus-hail-arrival`. A hail with a pilot shows the pilot's portrait - THE PILOT STORE's
 (21.8; `RR_ABI` 101), the small one DOUBLED: side 1 the target's pilot
 (`RRSX_TPILOT`), side 0 the own (`RRA_LARGE` retired) - with its mouth
 talking (`talka`, `talkb`, 4 frames each) while the

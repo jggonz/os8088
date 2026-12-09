@@ -1031,8 +1031,12 @@ nv_hupd:
     cmp byte [nv_hk], 0
     je .x
     mov es, [rr_ctx + RRC_STATE]
-    cmp byte [es:NV + NVB_MODE], NM_SPOOL
-    jae nv_hdrop                ; (gone: the hail with you)
+    mov al, [es:NV + NVB_MODE]  ; (gone: the hail with you - a SPOOL, the
+    cmp al, NM_DROP             ; jump, a lane. NOT the DROP: an arrival is
+    je .h6                      ; NM_DROP the tick HERE changes, and its
+    cmp al, NM_SPOOL            ; hail was dropped the frame it was set -
+    jae nv_hdrop                ; no station hailed an in-system jump's
+.h6:                            ; arrival, 17.12)
     mov ax, [nv_now]
     sub ax, [nv_hdue]
     js .x

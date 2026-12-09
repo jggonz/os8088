@@ -4760,6 +4760,16 @@ SOAK = [
         "cards",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-hail-arrival", "soak", py("tests/regulushailarr.py"), 30.0,
+        "REGULUS-SPEC 17.12 (the hails): a real NEW RUN on the XT's VGA, LEAVE, "
+        "the map's J to the system's other station (never docked at): on the "
+        "jump's arrival its hail is raised - `<NAME> C:ANSWER` on the message "
+        "line, SCR's nv_hk its TK_HAIL, said - and J back to the docked "
+        "(greeted) home: none. Red before 2026-12-09's fix: nv_hupd dropped "
+        "the hail in the frame that set it, the arrival's NM_DROP being "
+        "`>= NM_SPOOL` (the owner: \"I have to hail them\")",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-talk", "soak", py("tests/regulustalk.py"), 600.0,
         "REGULUS-SPEC 20.7: THE STATION'S FIRST-DOCKING HAIL on CGA, a lone "
         "Hercules and VGA, a real NEW RUN: the home station greeted by the "
