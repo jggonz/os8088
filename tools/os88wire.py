@@ -102,7 +102,7 @@ WK_PROGRAM = 0
 WK_GAME = 1
 WK_UTILITY = 2
 WK_DOCUMENT = 3
-WK_UPDATE = 4
+WK_MEDIA = 4
 WK_SHARED = 5
 
 # --- what the reader will hold ------------------------------------------------
@@ -121,8 +121,10 @@ WIRE_SCMAX = 32
 # one at or past 0x0244 (OSAPI_WM_DORIGIN, SPEC.md 39.16.4.3) too, 10 = the
 # index and its extra catalogs, and an archive up to WIRE_BIGMAX in a catalog
 # whose entry allows it (SPEC.md 92.16) - a CAPABILITY level, as 2 was, so it
-# cuts no WIRE_CELL_LEVELS row: the next row the fence needs is level 11.
-WIRE_LEVEL = 10
+# cuts no WIRE_CELL_LEVELS row - 11 = an archive up to WIRE_HUGEMAX in a
+# catalog whose entry carries WXC_HUGE (92.16.9), a capability level too: the
+# next row the fence needs is level 12.
+WIRE_LEVEL = 11
 # THE CELL FENCE (SPEC.md 92.2): (first cell, level) rows. A record whose
 # package far-calls a cell at or past a row's cell needs that row's level.
 # Each row's cell is the table end of the OLDEST RELEASED kernel the level
@@ -194,19 +196,70 @@ IMAGIC = b"WIDX"
 WIDX_VER = 1
 # one CGA list of headings (92.16.2)
 WIDX_NMAX = 6
-# an index entry's caps byte, its bit 0 (an archive up to WIRE_BIGMAX), and
-# the oldest Wire that can READ the catalog
+# an index entry's caps byte, its bit 0 (an archive up to WIRE_BIGMAX), its
+# bit 1 WITH bit 0 (up to WIRE_HUGEMAX, 92.16.9), and the oldest Wire that can
+# READ the catalog
 WX_CAPS = 35
 WXC_BIG = 1
+WXC_HUGE = 2
 WX_LEVEL = 253
 # an extra catalog's ceiling (92.16.3)
 WIRE_XCATMAX = 32768
 # 16 MB, 0x1000000, the FIRST size refused, WXC_BIG only: RD_MAXKB, the
 # largest store a tree runs from
 WIRE_BIGMAX = 16777216
-# the WC_NEEDW of a record past WIRE_ARCMAX, and every catalog's WX_LEVEL today
+# the WC_NEEDW of a record past WIRE_ARCMAX, and the WX_LEVEL of a catalog
+# without WXC_HUGE
 WIRE_BIGLEVEL = 10
-CAPS = {"big": WXC_BIG}
+# 128 MB, 0x8000000, the FIRST size refused, WXC_HUGE (with WXC_BIG) only: a
+# tree that goes to a hard disk and nowhere else, since no RAM disk store
+# holds a stream of WIRE_BIGMAX or more (92.16.9)
+WIRE_HUGEMAX = 134217728
+# the WC_NEEDW of a record at or past WIRE_BIGMAX, and the WX_LEVEL of a
+# catalog with WXC_HUGE: a level-10 reader ignores a cap bit it does not know
+# (92.16.2), so the bit has to come with the level that reads it
+WIRE_HUGELEVEL = 11
+CAPS = {"big": WXC_BIG, "huge": WXC_HUGE}
+# WA_NEEDKB and WC_NEEDKB are words: a tree needing more SATURATES there. Only
+# a tree past WIRE_BIGMAX can, and the reader never asks a RAM disk for one
+NEEDKB_SAT = 0xFFFF
+
+
+def arc_bound(caps):
+    """An archive's first size refused in a catalog with these WX_CAPS - the
+    machine's wr_arcmaxh. A True/False `big` is WXC_BIG or nothing."""
+    caps = int(caps)
+    if caps & WXC_BIG and caps & WXC_HUGE:
+        return WIRE_HUGEMAX
+    return WIRE_BIGMAX if caps & WXC_BIG else WIRE_ARCMAX
+
+
+def bound_name(amax):
+    return {WIRE_HUGEMAX: "WIRE_HUGEMAX", WIRE_BIGMAX: "WIRE_BIGMAX"}.get(
+        amax, "WIRE_ARCMAX")
+
+
+def size_level(size):
+    """The Wire level an archive of this many bytes needs for its size
+    alone: 10 past WIRE_ARCMAX (92.16.3), 11 at or past WIRE_BIGMAX (92.16.9),
+    else None."""
+    if size >= WIRE_BIGMAX:
+        return WIRE_HUGELEVEL
+    if size >= WIRE_ARCMAX:
+        return WIRE_BIGLEVEL
+    return None
+
+
+def pjoin(pkgdir, name):
+    """`name` in a package directory - or in the first of several, joined
+    with os.pathsep, that has it. The site's video archives are built into a
+    scratch directory and never committed (92.16.9), so a release verifies
+    public/wire/pkg and that directory together."""
+    dirs = (pkgdir or "").split(os.pathsep)
+    for d in dirs:
+        if os.path.exists(os.path.join(d, name)):
+            return os.path.join(d, name)
+    return os.path.join(dirs[0], name)
 
 # --- the picture (SPEC.md 92.3) -----------------------------------------------
 WIRE_PICW = 128
@@ -259,7 +312,7 @@ WARC_LENMAX = 18
 MAGIC = b"WIRE"
 AMAGIC = b"WPAK"
 KINDS = {"program": WK_PROGRAM, "game": WK_GAME, "utility": WK_UTILITY,
-         "document": WK_DOCUMENT, "update": WK_UPDATE, "shared": WK_SHARED}
+         "document": WK_DOCUMENT, "media": WK_MEDIA, "shared": WK_SHARED}
 TIERS = ("8088/8086", "286", "386", "486+")
 
 
@@ -569,7 +622,7 @@ def pack_all(manifest, pkgdir, picdir, date=None):
     if cats:
         out["wire.idx"] = pack_index(cats, date, pkgdir)
         for c in cats:
-            big = "big" in (c.get("caps") or [])
+            big = caps_of(c)
             if not groups[c["key"]]:
                 raise Refused("catalog %r has no records" % c["key"])
             out[c["key"].upper() + ".CAT"] = _pack_cat(
@@ -578,10 +631,28 @@ def pack_all(manifest, pkgdir, picdir, date=None):
     return out
 
 
+def caps_of(c):
+    """A manifest catalog's WX_CAPS byte. "huge" without "big" is refused:
+    the reader tests WXC_HUGE only once WXC_BIG has lifted the bound."""
+    caps = 0
+    for cap in c.get("caps") or []:
+        if cap not in CAPS:
+            raise Refused("catalog %r has cap %r; %s"
+                          % (c.get("key"), cap, "/".join(CAPS)))
+        caps |= CAPS[cap]
+    if caps & WXC_HUGE and not caps & WXC_BIG:
+        raise Refused("catalog %r says caps huge without big - WXC_HUGE "
+                      "lifts WXC_BIG's bound, and a reader reads it only "
+                      "with WXC_BIG (SPEC.md 92.16.9)" % c.get("key"))
+    return caps
+
+
 def _pack_cat(entries, pkgdir, picdir, date, big=False, cap=WIRE_CATMAX,
               what="catalog.bin"):
     """One catalog's bytes (SPEC.md 92.2): catalog.bin, or an extra one,
-    whose archives may reach WIRE_BIGMAX when `big` (92.16.3)."""
+    whose archives may reach WIRE_BIGMAX when `big` - a WX_CAPS byte, or a
+    bool for WXC_BIG - has WXC_BIG, and WIRE_HUGEMAX when it has WXC_HUGE as
+    well (92.16.3, 92.16.9)."""
     if len(entries) > WIRE_NMAX:
         raise Refused("%d entries; the format holds %d" % (len(entries),
                                                            WIRE_NMAX))
@@ -630,7 +701,7 @@ def _pack_cat(entries, pkgdir, picdir, date, big=False, cap=WIRE_CATMAX,
                               "clear on every WF_ARC record (SPEC.md 92.2) - "
                               "the tree it unpacks IS its files on a disk")
             afile = arc.get("file") or (stem + ".WPK")
-            apath = os.path.join(pkgdir, afile)
+            apath = pjoin(pkgdir, afile)
             if not os.path.exists(apath):
                 raise Refused("%s names the archive %s and it is not in %s"
                               % (stem, afile, pkgdir))
@@ -655,12 +726,12 @@ def _pack_cat(entries, pkgdir, picdir, date, big=False, cap=WIRE_CATMAX,
             wc_pkgfmt = (pkg_fmt(aents[-1]["data"])
                          if ahdr["flags"] & WAH_PROGRAM else 0)
             wc_needw = 2 if ahdr["ver"] == WARC_VER2 else 1
-            if wc_size >= WIRE_ARCMAX:          # only in a big catalog, and
-                wc_needw = WIRE_BIGLEVEL        # a level-9 Wire never sees it
+            # only in a big (or huge) catalog, which an older Wire never opens
+            wc_needw = size_level(wc_size) or wc_needw
             scan = [x["data"] for x in aents if pkg_fmt(x["data"])]
             icon = arc_icon(ahdr, aents, afile)
             if arc.get("icon"):
-                ipath = os.path.join(pkgdir, arc["icon"])
+                ipath = pjoin(pkgdir, arc["icon"])
                 if not os.path.exists(ipath):
                     raise Refused("%s's archive names the icon file %s and it "
                                   "is not in %s" % (stem, arc["icon"], pkgdir))
@@ -672,7 +743,7 @@ def _pack_cat(entries, pkgdir, picdir, date, big=False, cap=WIRE_CATMAX,
                 raise Refused("%s names no files" % stem)
             blobs, sizes = [], []
             for f in files:
-                path = os.path.join(pkgdir, f)
+                path = pjoin(pkgdir, f)
                 if not os.path.exists(path):
                     raise Refused("%s names %s and it is not in %s"
                                   % (stem, f, pkgdir))
@@ -852,16 +923,15 @@ def pack_index(cats, date, pkgdir=None):
                 for ch in stem):
             raise Refused("catalog key %r: 1..8 of a-z 0-9 _ -, lowercase "
                           "(its uppercase is the file's stem)" % key)
-        caps = 0
-        for cap in c.get("caps") or []:
-            if cap not in CAPS:
-                raise Refused("catalog %r has cap %r; %s"
-                              % (key, cap, "/".join(CAPS)))
-            caps |= CAPS[cap]
-        level = c.get("level", WIRE_BIGLEVEL)
-        if not WIRE_BIGLEVEL <= level <= WIRE_LEVEL:
+        caps = caps_of(c)
+        floor = WIRE_HUGELEVEL if caps & WXC_HUGE else WIRE_BIGLEVEL
+        level = c.get("level", floor)
+        if not floor <= level <= WIRE_LEVEL:
             raise Refused("catalog %r says level %r and this writer knows "
-                          "%d..%d" % (key, level, WIRE_BIGLEVEL, WIRE_LEVEL))
+                          "%d..%d%s" % (key, level, floor, WIRE_LEVEL,
+                                        " - WXC_HUGE is a level-11 bit "
+                                        "(SPEC.md 92.16.9)"
+                                        if caps & WXC_HUGE else ""))
         r = bytearray(WIRE_REC)
         r[WC_STEM:WC_STEM + 8] = ascii_field(stem, 8, "%s's stem" % key,
                                              pad=b" ")
@@ -871,7 +941,7 @@ def pack_index(cats, date, pkgdir=None):
         r[WX_CAPS] = caps
         icon = CATALOG_ICON
         if c.get("icon"):
-            ip = os.path.join(pkgdir or "", c["icon"])
+            ip = pjoin(pkgdir, c["icon"])
             if not os.path.exists(ip):
                 raise Refused("catalog %r borrows the icon of %s and it is "
                               "not in %s" % (key, c["icon"], pkgdir))
@@ -955,8 +1025,8 @@ def verify(blob, pkgdir=None, extra=None):
     which the level-9 model must accept too (92.16.1) - or an extra catalog's
     WX_CAPS byte from its index entry (92.16.3)."""
     bad = []
-    big = extra is not None and bool(extra & WXC_BIG)
-    amax = WIRE_BIGMAX if big else WIRE_ARCMAX
+    big = 0 if extra is None else extra & (WXC_BIG | WXC_HUGE)
+    amax = arc_bound(big)
     cap = WIRE_CATMAX if extra is None else WIRE_XCATMAX
     # WITH --pkgdir THIS IS THE RELEASE'S CHECK, and the release is ALSO about
     # which kernel the packages are for: every published package must be
@@ -1151,8 +1221,7 @@ def verify(blob, pkgdir=None, extra=None):
             if size >= amax:
                 no("%s: the archive is %d bytes and %s is %d, which "
                    "is the FIRST size refused and not the last accepted"
-                   % (tag, size, "WIRE_BIGMAX" if big else "WIRE_ARCMAX",
-                      amax))
+                   % (tag, size, bound_name(amax), amax))
         elif size > WIRE_FILEMAX:
             no("%s: %d bytes, over WIRE_FILEMAX %d - the machine's wr_catck "
                "refuses the WHOLE catalog for one such record whatever its "
@@ -1164,10 +1233,18 @@ def verify(blob, pkgdir=None, extra=None):
             # 96 bytes of container per entry - so the packed file really can
             # be the larger of the two, and it is not a fault.
             no("%s: WC_TOTAL %d is under WC_SIZE %d" % (tag, total, size))
-        if arc and needkb < (total + 1023) // 1024:
+        if arc and needkb < min((total + 1023) // 1024, NEEDKB_SAT):
             no("%s: WC_NEEDKB is %d and %d unpacked bytes need at least %d KB "
                "- a RAM disk sized on it would fill before the tree landed"
                % (tag, needkb, total, (total + 1023) // 1024))
+        if arc and size_level(size) and rneedw < size_level(size):
+            # without --pkgdir too: the site verifies a catalog whose video
+            # archives are not in the repository (92.16.9)
+            no("%s: an archive of %d bytes and WC_NEEDW %d - past %s it is "
+               "level %d, or an older Wire offers a download it refuses "
+               "(SPEC.md 92.16.3, 92.16.9)"
+               % (tag, size, rneedw, "WIRE_BIGMAX" if size >= WIRE_BIGMAX
+                  else "WIRE_ARCMAX", size_level(size)))
         tot = size
         side_pkgs = []
         for j in range(nside):
@@ -1191,7 +1268,7 @@ def verify(blob, pkgdir=None, extra=None):
                 # exactly that. A size that disagrees with the published file
                 # is a transfer wr_hdrdone refuses AFTER the .O88 has already
                 # landed, which leaves half a program on somebody's disk.
-                sp = os.path.join(pkgdir, sname)
+                sp = pjoin(pkgdir, sname)
                 if not os.path.exists(sp):
                     no("%s: sidecar %s is not in %s" % (tag, sname, pkgdir))
                 elif os.path.getsize(sp) != sz:
@@ -1210,7 +1287,7 @@ def verify(blob, pkgdir=None, extra=None):
             # 92.2), and the three figures the record carries are all copies
             # of the archive header's - so the cross-check is against that
             # header rather than against the manifest that produced both.
-            path = os.path.join(pkgdir, stem + ".WPK")
+            path = pjoin(pkgdir, stem + ".WPK")
             if not os.path.exists(path):
                 no("%s: no %s.WPK in %s" % (tag, stem, pkgdir))
             else:
@@ -1238,8 +1315,9 @@ def verify(blob, pkgdir=None, extra=None):
                     pfmt = (pkg_fmt(aents[-1]["data"])
                             if ahdr["flags"] & WAH_PROGRAM else 0)
                     base = 2 if v2 else 1
-                    if size >= WIRE_ARCMAX:         # 92.16.3: past the old
-                        base = WIRE_BIGLEVEL        # bound is level 10
+                    # 92.16.3, 92.16.9: past the old bound is level 10, and
+                    # at or past WIRE_BIGMAX level 11
+                    base = size_level(size) or base
                     fmt_check(tag, rfmt, pfmt, rneedw,
                               fence_need(tag, base, rneedw,
                                          [x["data"] for x in aents
@@ -1258,8 +1336,8 @@ def verify(blob, pkgdir=None, extra=None):
                                if ahdr["flags"] & WAH_PROGRAM else None,
                                "the archive's program entry")
         elif pkgdir:
-            path = os.path.join(pkgdir, stem + ".O88")
-            alt = os.path.join(pkgdir, stem.lower() + ".o88")
+            path = pjoin(pkgdir, stem + ".O88")
+            alt = pjoin(pkgdir, stem.lower() + ".o88")
             path = path if os.path.exists(path) else alt
             if not os.path.exists(path):
                 no("%s: no %s.O88 in %s" % (tag, stem, pkgdir))
@@ -1342,12 +1420,20 @@ def verify_index(blob, where, pkgdir=None):
             no("%s: flag bits 0x%02X, and an entry carries WF_NEW only"
                % (tag, e[WC_FLAGS]))
         caps, level = e[WX_CAPS], e[WX_LEVEL]
-        if caps & ~WXC_BIG:
+        if caps & ~(WXC_BIG | WXC_HUGE):
             no("%s: caps 0x%02X - a cap bit comes WITH a level, and this "
-               "tool knows WXC_BIG" % (tag, caps))
-        if not WIRE_BIGLEVEL <= level <= WIRE_LEVEL:
-            no("%s: WX_LEVEL %d, and a catalog in the index is level %d..%d"
-               % (tag, level, WIRE_BIGLEVEL, WIRE_LEVEL))
+               "tool knows WXC_BIG and WXC_HUGE" % (tag, caps))
+        if caps & WXC_HUGE and not caps & WXC_BIG:
+            no("%s: WXC_HUGE without WXC_BIG, and the reader tests it only "
+               "once WXC_BIG has lifted the bound (SPEC.md 92.16.9)" % tag)
+        floor = WIRE_HUGELEVEL if caps & WXC_HUGE else WIRE_BIGLEVEL
+        if not floor <= level <= WIRE_LEVEL:
+            no("%s: WX_LEVEL %d, and a catalog %sin the index is level "
+               "%d..%d%s" % (tag, level, "with WXC_HUGE " if caps & WXC_HUGE
+                             else "", floor, WIRE_LEVEL,
+                             " - a level-10 Wire ignores the bit and would "
+                             "refuse the whole catalog (SPEC.md 92.16.9)"
+                             if caps & WXC_HUGE else ""))
         zero = (list(range(32, 34)) + list(range(36, 48))
                 + [252, 254, 255])
         if any(e[k] for k in zero):
@@ -1671,8 +1757,12 @@ def needkb_of(sizes):
     PER ENTRY and not over the total, because a RAM disk store <= 2MB has a
     1KB extent (SPEC.md 62.9.10) and every file rounds up on its own. A tree
     of sixty 100-byte files needs 60KB there and 6KB of bytes.
+
+    SATURATED at 0xFFFF, the word's top (92.16.9): only a tree past 64MB
+    reaches it, which is past WIRE_BIGMAX and so never asked of a RAM disk -
+    the reader refuses Load Program on it before WC_NEEDKB is read.
     """
-    return sum((n + 1023) // 1024 for n in sizes)
+    return min(sum((n + 1023) // 1024 for n in sizes), NEEDKB_SAT)
 
 
 # =============================================================================
@@ -1840,7 +1930,7 @@ def archive(srcdir, home=None, program=None, order=None, big=False):
     for e, b in zip(hdrs, bodies):
         out += e
         out += b
-    amax = WIRE_BIGMAX if bigcat else WIRE_ARCMAX
+    amax = arc_bound(bigcat)
     if len(out) >= amax:
         # The same bound `arc_verify` and the catalog's WC_SIZE check use, so
         # the writer never hands back an archive that cannot be published.
@@ -1850,7 +1940,7 @@ def archive(srcdir, home=None, program=None, order=None, big=False):
                       "before the body arrives, so this one has no path "
                       "through the machine (SPEC.md 92.2%s). Split the tree, "
                       "or curate it with --order"
-                      % (len(out), "WIRE_BIGMAX" if bigcat else "WIRE_ARCMAX",
+                      % (len(out), bound_name(amax),
                          amax, "" if bigcat else "; --big is for a catalog "
                          "whose index entry allows it, 92.16.3"))
     return bytes(out)
@@ -1974,12 +2064,15 @@ def arc_read(blob, name="the archive", decode=True):
 
 def arc_verify(blob, name="the archive", big=False):
     """[complaints]. Empty is a good archive. `big`: it is for a catalog
-    whose index entry carries WXC_BIG, bounded by WIRE_BIGMAX (92.16.3)."""
+    whose index entry carries WXC_BIG, bounded by WIRE_BIGMAX (92.16.3) - or
+    a WX_CAPS byte, WXC_HUGE with it bounding it by WIRE_HUGEMAX (92.16.9)."""
     if big:
-        if len(blob) >= WIRE_BIGMAX:
-            return ["%s: %d bytes and WIRE_BIGMAX is %d, the FIRST size "
-                    "refused (SPEC.md 92.16.3)"
-                    % (name, len(blob), WIRE_BIGMAX)]
+        amax = arc_bound(big)
+        if len(blob) >= amax:
+            return ["%s: %d bytes and %s is %d, the FIRST size "
+                    "refused (SPEC.md %s)"
+                    % (name, len(blob), bound_name(amax), amax,
+                       "92.16.9" if amax == WIRE_HUGEMAX else "92.16.3")]
     elif len(blob) >= WIRE_ARCMAX:
         # FIRST, and before the structure: the whole file is what the record's
         # WC_SIZE will claim and what Content-Length is checked against, so an
@@ -2211,11 +2304,13 @@ def cut(path, x0, y0):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--pack", metavar="MANIFEST.json")
-    ap.add_argument("--pkgdir", metavar="DIR",
+    ap.add_argument("--pkgdir", metavar="DIR", action="append",
                     help="with --pack, where the .o88 files and sidecars are, "
                          "under the names the manifest gives; with --verify, "
                          "the PUBLISHED /wire/pkg/ directory, where each one "
-                         "is named <STEM>.O88")
+                         "is named <STEM>.O88. Repeat it to search several, "
+                         "first match winning: the site's video archives are "
+                         "built outside public/ (SPEC.md 92.16.9)")
     ap.add_argument("--picdir", metavar="DIR",
                     help="where <STEM>.PIC files are; a stem with one gets "
                          "WF_PIC")
@@ -2247,10 +2342,19 @@ def main():
                     help="with --archive or --verify of a .WPK: it is for a "
                          "catalog whose index entry carries WXC_BIG, bounded "
                          "by WIRE_BIGMAX and not WIRE_ARCMAX (SPEC.md 92.16.3)")
+    ap.add_argument("--huge", action="store_true",
+                    help="with --big: the catalog's entry carries WXC_HUGE "
+                         "too, bounded by WIRE_HUGEMAX (SPEC.md 92.16.9)")
     ap.add_argument("--pic", metavar="IN.png")
     ap.add_argument("--crop", metavar="X,Y", default="0,0")
     ap.add_argument("-o", "--out", metavar="OUT")
     a = ap.parse_args()
+    if a.pkgdir:
+        a.pkgdir = os.pathsep.join(a.pkgdir)
+    if a.huge:
+        if not a.big:
+            ap.error("--huge lifts --big's bound; give both")
+        a.big = WXC_BIG | WXC_HUGE
 
     try:
         if a.pack:

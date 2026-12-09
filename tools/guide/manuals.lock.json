@@ -1313,9 +1313,9 @@
   "sources": [
    "apps/thewire"
   ],
-  "stamped": "ea6f3abb2",
+  "stamped": "d6623770f",
   "strings": "9114a4478265331b",
-  "why": "SPEC 92.16 other catalogs: headings, the lazy .CAT fetch, the level refusal on a heading and Refresh closing them - added a section and the heading case of 'Select a program first'"
+  "why": "Videos catalog (SPEC.md 92.16.9): the Videos heading, HGC titles, Add to Disk onto a hard disk, Load refused past 16MB"
  },
  "THMPAL_DRV": {
   "sources": [

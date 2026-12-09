@@ -73,35 +73,36 @@ wr_afeed:
     push di
     push es
     mov bl, [wr_aph]
-    cmp bl, WAP_ENT
-    je .ent
-    cmp bl, WAP_BODY
-    je .body
-    cmp bl, WAP_HDR
-    jne .bad                        ; WAP_END: a byte after the last entry
-    mov di, [wr_acnt]               ; --- the file header, 32 bytes
-    mov [wr_ahdr + di], al
+    cmp bl, WAP_BODY                ; the BODY first: it is every byte but
+    je .body                        ; the 96 a stored entry's headers cost
+    ja .bad                         ; WAP_END: a byte after the last entry
+    mov di, [wr_acnt]               ; --- A HEADER, ONE ACCUMULATOR FOR BOTH
+    or bl, bl                       ; (92.15.1's list, taken for 92.16.9):
+    mov bx, wr_ahdr                 ; the file's 32 bytes at WAP_HDR...
+    mov cx, WARC_HDR
+    jz .acc
+    mov bx, wr_ehdr                 ; ...or an entry's 64 at WAP_ENT, and CL
+    mov cl, WARC_ENT                ; is which from here on
+.acc:
+    mov [bx+di], al
     inc di
+    cmp di, cx
+    jb .keep
+    xor di, di                      ; complete: the next header starts at 0,
+.keep:                              ; and XOR's CF = 0 falls through the jb
     mov [wr_acnt], di
-    cmp di, WARC_HDR
     jb .out
+    cmp cl, WARC_ENT
+    je .entck
     call wr_ahdrck
     jc .bad
-    mov word [wr_acnt], 0
     mov byte [wr_aph], WAP_ENT
     mov byte [wr_apw], WW_HDR       ; ...and the UI task owes us the claim
     jmp .pause                      ; before the first entry byte is stored
 
-.ent:
-    mov di, [wr_acnt]               ; --- one entry header, 64 bytes
-    mov [wr_ehdr + di], al
-    inc di
-    mov [wr_acnt], di
-    cmp di, WARC_ENT
-    jb .out
+.entck:
     call wr_aentck                  ; ...checked, and the counters set up
     jc .bad
-    mov word [wr_acnt], 0
     mov byte [wr_aph], WAP_BODY
     cmp word [wr_asto], 0
     jne .out

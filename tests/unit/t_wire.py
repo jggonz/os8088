@@ -48,6 +48,7 @@ tool. No emulator, no disk image.
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -76,7 +77,7 @@ S_FILEMAX = 64512
 S_SCMAX = 32                            # sidecars a record (8 before v1.0.20261002.1)
 S_DESCN, S_DESCW = 5, 28
 S_WF_DISK, S_WF_PIC, S_WF_NEW, S_WF_FLOPPY, S_WF_ARC = 1, 2, 4, 8, 16
-S_PKGFMT_OFF, S_NEEDW_OFF, S_LEVEL = 252, 253, 10  # WC_PKGFMT, WC_NEEDW, WIRE_LEVEL
+S_PKGFMT_OFF, S_NEEDW_OFF, S_LEVEL = 252, 253, 11  # WC_PKGFMT, WC_NEEDW, WIRE_LEVEL
 S_PKGFMT = 13                           # SPEC.md 20.2's format byte
 S_ARCMAX = 0x100000                 # WIRE_ARCMAX, the archive's own ceiling
 
@@ -86,6 +87,11 @@ S_IDXMAX = 6                            # WIDX_NMAX
 S_XCAPS, S_XBIG, S_XLEVEL = 35, 1, 253  # WX_CAPS, WXC_BIG, WX_LEVEL
 S_XCATMAX = 32768                       # WIRE_XCATMAX
 S_BIGMAX = 0x1000000                    # WIRE_BIGMAX
+
+# --- SPEC.md 92.16.9, the same way -------------------------------------------
+S_XHUGE = 2                             # WXC_HUGE
+S_HUGEMAX = 0x8000000                   # WIRE_HUGEMAX, 128 MB
+S_MEDIA = 4                             # WK_MEDIA
 
 # --- SPEC.md 92.13, the same way ---------------------------------------------
 S_AMAGIC = b"WPAK"
@@ -175,7 +181,9 @@ CAT_PINS = (("WIRE_HDR", S_HDR), ("WIRE_REC", S_REC),
             ("WIRE_ARCMAX", S_ARCMAX),
             ("WIDX_NMAX", S_IDXMAX), ("WX_CAPS", S_XCAPS),
             ("WXC_BIG", S_XBIG), ("WX_LEVEL", S_XLEVEL),
-            ("WIRE_XCATMAX", S_XCATMAX), ("WIRE_BIGMAX", S_BIGMAX))
+            ("WIRE_XCATMAX", S_XCATMAX), ("WIRE_BIGMAX", S_BIGMAX),
+            ("WXC_HUGE", S_XHUGE), ("WIRE_HUGEMAX", S_HUGEMAX),
+            ("WK_MEDIA", S_MEDIA))
 ARC_PINS = (("WARC_HDR", S_AHDR), ("WARC_ENT", S_AENT),
             ("WARC_SLOT", S_ASLOT), ("WARC_SLOTS", S_ASLOTS),
             ("WARC_DEPTH", S_ADEPTH), ("WARC_NMAX", S_ANMAX),
@@ -2039,6 +2047,157 @@ def catalogs(tmp, mod):
           "corruptions", got=(r.stdout + r.stderr).strip(), want="exit 0")
 
 
+def level10_reader(entry, cat):
+    """What a level-10 Wire does with one index entry and its .CAT, from
+    SPEC.md 92.16.4 and 92.16.3 as they stood before 92.16.9: an entry above
+    level 10 is never fetched; otherwise the catalog is checked with WXC_BIG's
+    bound alone, the bit 92.16.9 adds being one it does not know. Returns
+    "not opened", "refused" or "listed"."""
+    if entry[S_XLEVEL] > 10:
+        return "not opened"
+    amax = S_BIGMAX if entry[S_XCAPS] & S_XBIG else S_ARCMAX
+    n = struct.unpack_from("<H", cat, 6)[0]
+    for i in range(n):
+        r = cat[S_HDR + i * S_REC:S_HDR + (i + 1) * S_REC]
+        if r[34] & S_WF_ARC and struct.unpack_from("<I", r, 38)[0] >= amax:
+            return "refused"
+    return "listed"
+
+
+def huge(tmp, mod):
+    """A `huge` catalog (SPEC.md 92.16.9): an archive past WIRE_BIGMAX, the
+    Videos catalog's shape - a home, a folder, the notes and a stored clip -
+    at the smallest size past the bound, packs at level 11, verifies, and a
+    level-10 Wire is kept away from it."""
+    pub = os.path.join(tmp, "hpkg")
+    out = os.path.join(tmp, "hwire")
+    arcs = os.path.join(tmp, "harc")       # the site's scratch directory
+    tree = os.path.join(tmp, "htree")
+    for d in (pub, out, arcs, os.path.join(tree, "CGA")):
+        os.makedirs(d)
+    open(os.path.join(pub, "HELLO.O88"), "wb").write(
+        open(os.path.join(BUILD, "hello.o88"), "rb").read())
+    open(os.path.join(tree, "CGA", "00-VIDS.TXT"), "wb").write(
+        b"CGA DEMO VIDEOS\n" * 64)
+    with open(os.path.join(tree, "CGA", "01-CLIP.V88"), "wb") as f:
+        f.truncate(S_BIGMAX)                # with the notes, past the bound
+    try:
+        mod.archive(tree, "VIDEOS", big=True)
+        check(False, "archive() refuses a tree past WIRE_BIGMAX with big alone",
+              "WIRE_BIGMAX stands everywhere WXC_HUGE does not")
+    except mod.Refused as e:
+        check("WIRE_BIGMAX" in str(e), "archive() refuses a tree past "
+              "WIRE_BIGMAX with big alone", got=str(e))
+    wpk = mod.archive(tree, "VIDEOS", big=S_XBIG | S_XHUGE)
+    open(os.path.join(arcs, "CCLIP.WPK"), "wb").write(wpk)
+    check(S_BIGMAX <= len(wpk) < S_HUGEMAX, "the huge archive is past "
+          "WIRE_BIGMAX", got=len(wpk))
+    eq(wpk[4], 2, "it is a version 2 archive: the clip is stored, in pieces")
+    check(bool(mod.arc_verify(wpk, "CCLIP.WPK", big=True)) and
+          not mod.arc_verify(wpk, "CCLIP.WPK", big=S_XBIG | S_XHUGE),
+          "arc_verify bounds it by WIRE_BIGMAX with big, WIRE_HUGEMAX with huge",
+          got=(mod.arc_verify(wpk, "CCLIP.WPK", big=True)[:1],
+               mod.arc_verify(wpk, "CCLIP.WPK", big=S_XBIG | S_XHUGE)))
+    eq(mod.needkb_of([70 << 20]), 0xFFFF, "need-KB saturates at the word's top",
+       "only a tree past WIRE_BIGMAX reaches it, and the reader never asks a "
+       "RAM disk for one (SPEC.md 92.16.9)")
+    eq(mod.arc_bound(S_XHUGE), S_ARCMAX, "huge without big is not a bound",
+       "wr_arcmaxh tests WXC_HUGE only once WXC_BIG has lifted the bound")
+
+    def manifest():
+        return {"date": "20261208",
+                "catalogs": [{"key": "videos", "title": "Videos",
+                              "caps": ["big", "huge"],
+                              "description": "Demo videos."}],
+                "entries": [
+                    {"stem": "HELLO", "title": "Hello", "files": ["HELLO.O88"],
+                     "description": "One window."},
+                    {"stem": "CCLIP", "title": "CGA Clip", "kind": "media",
+                     "catalog": "videos", "archive": {"file": "CCLIP.WPK"},
+                     "description": "A clip past 16MB."}]}
+    m = manifest()
+    p = os.path.join(tmp, "hm.json")
+    json.dump(m, open(p, "w"))
+    cat = os.path.join(out, "catalog.bin")
+    r = run("--pack", p, "--pkgdir", pub, "--pkgdir", arcs, "--out", cat)
+    check(r.returncode == 0, "--pack with two --pkgdir writes a huge catalog",
+          got=(r.stdout + r.stderr).strip(), want="exit 0")
+    if r.returncode:
+        return
+    idx = os.path.join(out, "wire.idx")
+    shutil.copy(os.path.join(pub, "HELLO.O88"), out)
+    r = run("--verify", idx, "--pkgdir", pub, "--pkgdir", arcs)
+    check(r.returncode == 0, "--verify wire.idx passes it with the archive in "
+          "a second --pkgdir", got=(r.stdout + r.stderr).strip(), want="exit 0")
+    r = run("--verify", idx, "--pkgdir", pub)
+    check(r.returncode != 0 and "CCLIP.WPK" in r.stdout + r.stderr,
+          "...and fails it without, naming the archive",
+          got=(r.stdout + r.stderr).strip())
+    ib = open(idx, "rb").read()
+    e = ib[S_HDR:S_HDR + S_REC]
+    eq(e[S_XCAPS], S_XBIG | S_XHUGE, "the entry carries WXC_BIG and WXC_HUGE")
+    eq(e[S_XLEVEL], 11, "a huge catalog is level 11",
+       "a cap bit comes WITH a level (SPEC.md 92.16.2)")
+    xb = open(os.path.join(out, "VIDEOS.CAT"), "rb").read()
+    xr = xb[S_HDR:S_HDR + S_REC]
+    eq(xr[S_NEEDW_OFF], 11, "a record past WIRE_BIGMAX is level 11")
+    eq(xr[32], S_MEDIA, "kind media is WK_MEDIA, 4")
+    check(xr[34] & S_WF_DISK, "a version 2 archive carries WF_DISK")
+    # --- the level-10 reader, transcribed from the SPEC -----------------
+    eq(level10_reader(e, xb), "not opened", "a level-10 Wire never fetches "
+       "VIDEOS.CAT", "its entry is level 11, and the heading says `Needs a "
+       "newer Wire` instead (92.16.4)")
+    e10 = bytearray(e)
+    e10[S_XLEVEL] = 10
+    eq(level10_reader(e10, xb), "refused", "...and at level 10 it would "
+       "refuse the WHOLE catalog", "it ignores WXC_HUGE and keeps WIRE_BIGMAX: "
+       "the level is what keeps it away (92.16.9)")
+
+    def refused(what, fn):
+        mm = manifest()
+        fn(mm)
+        try:
+            mod.pack_all(mm, pub + os.pathsep + arcs, None)
+            check(False, "pack refuses %s" % what)
+        except mod.Refused as ex:
+            check(True, "pack refuses %s" % what, got=str(ex))
+    refused("a huge archive in a catalog with big alone",
+            lambda mm: mm["catalogs"][0].__setitem__("caps", ["big"]))
+    refused("caps huge without big",
+            lambda mm: mm["catalogs"][0].__setitem__("caps", ["huge"]))
+    refused("a huge catalog declared at level 10",
+            lambda mm: mm["catalogs"][0].__setitem__("level", 10))
+
+    good = {f: open(os.path.join(out, f), "rb").read()
+            for f in ("wire.idx", "VIDEOS.CAT")}
+
+    def corrupt(what, f, fn):
+        b = bytearray(good[f])
+        fn(b)
+        open(os.path.join(out, f), "wb").write(bytes(b))
+        r = run("--verify", idx, "--pkgdir", pub, "--pkgdir", arcs)
+        check(r.returncode != 0, "--verify wire.idx fails %s" % what,
+              got=(r.stdout + r.stderr).strip())
+        open(os.path.join(out, f), "wb").write(good[f])
+    corrupt("a huge entry at level 10", "wire.idx",
+            lambda b: b.__setitem__(S_HDR + S_XLEVEL, 10))
+    corrupt("a huge catalog whose entry lost WXC_HUGE", "wire.idx",
+            lambda b: b.__setitem__(S_HDR + S_XCAPS, S_XBIG))
+    corrupt("WXC_HUGE without WXC_BIG", "wire.idx",
+            lambda b: b.__setitem__(S_HDR + S_XCAPS, S_XHUGE))
+    corrupt("a record past WIRE_BIGMAX at level 10", "VIDEOS.CAT",
+            lambda b: b.__setitem__(S_HDR + S_NEEDW_OFF, 10))
+    # without --pkgdir as well: the site verifies with no video present
+    b = bytearray(good["VIDEOS.CAT"])
+    b[S_HDR + S_NEEDW_OFF] = 10
+    open(os.path.join(out, "VIDEOS.CAT"), "wb").write(bytes(b))
+    r = run("--verify", idx)
+    check(r.returncode != 0 and "level 11" in r.stdout + r.stderr,
+          "--verify without --pkgdir still holds a huge record to level 11",
+          got=(r.stdout + r.stderr).strip())
+    open(os.path.join(out, "VIDEOS.CAT"), "wb").write(good["VIDEOS.CAT"])
+
+
 def main():
     for f in ("hello.o88", "mines.o88"):
         if not os.path.exists(os.path.join(BUILD, f)):
@@ -2063,6 +2222,8 @@ def main():
         fence(tmp, mod)
     with tempfile.TemporaryDirectory() as tmp:
         catalogs(tmp, mod)
+    with tempfile.TemporaryDirectory() as tmp:
+        huge(tmp, mod)
     done("t_wire")
 
 
