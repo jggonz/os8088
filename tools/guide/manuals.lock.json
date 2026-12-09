@@ -695,9 +695,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "3115efaf5",
-  "strings": "b42b536dde6a1175",
-  "why": "Release 20261209: OS88VER stamp; installer sources, drivers and disk names unchanged since 20261208 (RobotChess moved to games2-360, no installer prompt names it)"
+  "stamped": "6918773dd",
+  "strings": "0bfb5798c92fa732",
+  "why": "Release 20261210: SAVER.DRV grew three modes (#487); no disk, driver, package source or install step changed since 20261209 - INSTALL prompts, manual and mkzip inventory checked, kern_big/kern_mega/kern_emu Setup editions unchanged"
  },
  "INTRO_MID": {
   "sources": [],

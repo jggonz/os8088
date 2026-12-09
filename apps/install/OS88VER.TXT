@@ -1,5 +1,5 @@
-20261209
+20261210
+* Screen savers: Rain, Wind and Rain,
+  and Digital Rain
 * DOOM and RobotChess on Sound Blaster
 * DOOM and RobotChess run on a 486
-* The Wire: Videos and more catalogs
-* ESS mixer AuxB, MPU kept in DOS mode
