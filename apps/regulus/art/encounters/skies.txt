@@ -1,0 +1,193 @@
+# Regulus Run - ENCOUNTER SET 4, SKIES (REGULUS-SPEC 23.6, 23.16): ARRIVAL
+# EVENTS at the places with NOTHING TO DO - suns, planets, nebulae, comets
+# (80% of an explorer's events fall there, 23.10). No faction, no ship: each
+# opens at the drop-out and nobody speaks. tools/rrenc.py's SETS names this
+# file and the records that open each talk; {0} / {1} are the record's V0 /
+# V1, SCALED by the place's tier (23.16.1).
+#
+# FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET:
+# every amount is a placeholder (docs/plans/regulus-encounters/CATALOGUE.md).
+
+talk EVFLARE
+esc last
+
+node FLARE
+who none
+title SOLAR FLARE
+text THE STAR FLARES AS YOU DROP OUT. THE SHIELDS TAKE MOST OF IT. THE
+text CABIN LIGHTS FLICKER AND THE COFFEE GOES COLD.
+para
+text THE SCOOP COULD DRINK THE FLARE'S EDGE, IF YOU DARE THE HEAT.
+choice DRINK THE FLARE -> HOT
+choice FIND SHADE -> END
+
+node HOT
+who none
+title SOLAR FLARE
+text THE TANK GURGLES. THE HULL TICKS AS IT COOLS. THE COFFEE IS NOW
+text WARM AGAIN, WHICH IS SOMETHING.
+choice ONWARD : givefuel 6 -> END
+
+talk EVCORONA
+esc last
+
+node SKIM
+who none
+title THE CORONA
+text THE STAR'S CORONA RUNS THIN AND STRAIGHT HERE, LIKE A RIVER YOU COULD
+text DIP A CUP IN. THE SCOOP SAYS IT COULD FILL THE SUBSPACE TANK.
+para
+text THE SCOOP SAYS A LOT OF THINGS.
+choice SKIM THE CORONA : fillsub -> END
+choice NOT TODAY -> END
+
+talk EVPROBE
+esc last
+
+node PROBE
+who none
+title A SURVEY PROBE
+text A SURVEY PROBE HANGS IN ORBIT, ITS BATTERY NEARLY GONE. ITS LAST
+text PACKET IS STILL IN THE BUFFER: PRICES FROM THE MARKETS NEAR HERE.
+choice COPY THE PACKET : canlearn prices near 2; learn prices near 2 -> COPIED
+choice LET IT SLEEP -> END
+
+node COPIED
+who none
+title A SURVEY PROBE
+text PACKET COPIED. THE PROBE BLINKS ONCE, AS IF RELIEVED, AND SLEEPS.
+choice ONWARD -> END
+
+talk EVPOD
+esc last
+
+node POD
+who none
+title A LIFEPOD
+text A LIFEPOD TUMBLES IN ORBIT, BEACON ON. ITS ONE PASSENGER WAKES UP
+text ANNOYED. HE WOULD LIKE A LIFT TO ANYWHERE WITH A BAR.
+choice TAKE HIM ABOARD -> ABOARD
+choice LEAVE HIM -> COLD
+
+node ABOARD
+who none
+title A LIFEPOD
+text HE EATS YOUR LUNCH, CRITICISES YOUR FLYING AND PAYS {0} CREDITS FOR
+text THE LIFT. NOBODY ASKS WHY HE WAS IN A LIFEPOD. HE DOES NOT SAY.
+choice ONWARD : givecr $0 -> END
+
+node COLD
+who none
+title A LIFEPOD
+text HE WAVES. IT IS NOT A FRIENDLY WAVE. SOMEBODY ELSE WILL COME. THEY
+text USUALLY DO.
+choice ONWARD -> END
+
+talk EVRING
+esc last
+
+node RING
+who none
+title THE RING
+text THE PLANET'S RING IS MOSTLY ICE, AND SOME OF IT IS NOT. THE SCANNER
+text MARKS A DRIFT OF LOOSE ORE THAT NOBODY HAS CLAIMED.
+choice SCOOP THE ORE : room ORE $0; give ORE $0 -> TAKEN
+choice LEAVE IT -> END
+
+node TAKEN
+who none
+title THE RING
+text {0} TONNES OF ORE, AND ONLY A LITTLE ICE IN THE AIR FILTERS.
+choice ONWARD -> END
+
+talk EVGIANT
+esc last
+
+node GIANT
+who none
+title A GAS GIANT
+text THE GIANT'S UPPER CLOUDS ARE RICH ENOUGH TO RUN A SUBSPACE DRIVE ON.
+text THE DIVE IS SHORT. THE CLIMB BACK OUT IS LONGER.
+choice DIVE AND SCOOP : fillsub -> END
+choice ADMIRE THE VIEW -> END
+
+talk EVGHOST
+esc last
+
+node GHOST
+who none
+title A GHOST SIGNAL
+text A DISTRESS CALL LOOPS INSIDE THE NEBULA, THIRTY YEARS OLD BY ITS
+text DATE STAMP. NOBODY ANSWERED IT THEN. THE BEARING STILL POINTS SOMEWHERE.
+choice PLOT THE BEARING : cansite DERELICT near 2; site DERELICT near 2 known -> PLOTTED
+choice LET IT LOOP -> END
+
+node PLOTTED
+who none
+title A GHOST SIGNAL
+text THE LINES CROSS ON A SYSTEM NEARBY. WHATEVER CALLED IS STILL THERE.
+text IT WILL NOT BE CALLING ANY MORE.
+choice ONWARD -> END
+
+talk EVSTORM
+esc last
+
+node STORM
+who none
+title ION STORM
+text THE NEBULA IS THICK WITH AN ION STORM. THE INSTRUMENTS SING. THE
+text SUBSPACE COILS WANT TO BE ELSEWHERE.
+para
+text PUNCH THROUGH AND IT WILL COST FUEL. WAIT AND IT WILL COST TIME.
+choice PUNCH THROUGH : takefuel 4 -> SPENT
+choice WAIT IT OUT -> WAITED
+
+node SPENT
+who none
+title ION STORM
+text OUT, AND THE TANK IS LIGHTER. THE INSTRUMENTS STOP SINGING. ONE OF
+text THEM STARTS HUMMING INSTEAD.
+choice ONWARD -> END
+
+node WAITED
+who none
+title ION STORM
+text THE STORM PASSES IN ITS OWN TIME. YOU PLAY CARDS AGAINST THE
+text AUTOPILOT AND LOSE.
+choice ONWARD -> END
+
+talk EVTAIL
+esc last
+
+node TAIL
+who none
+title IN THE TAIL
+text SOMETHING METAL IS FROZEN INTO THE COMET'S HEAD: A SURVEY DRONE, LOST
+text YEARS AGO. ITS MEMORY MIGHT HAVE SURVIVED THE COLD.
+choice THAW THE MEMORY : canlearn sites near 2; learn sites near 2 -> READ
+choice LEAVE IT FROZEN -> END
+
+node READ
+who none
+title IN THE TAIL
+text THE DRONE REMEMBERS WHAT IT FOUND, AND NOTHING ELSE. NOT EVEN ITS
+text OWN NAME.
+choice ONWARD -> END
+
+talk EVHERMIT
+esc last
+
+node HERMIT
+who none
+title A VOICE ON THE COMET
+text A RADIO VOICE: "I LIVE ON THIS COMET. I LIKE IT. IT GOES PLACES."
+para
+text "I WOULD PAY {0} CREDITS FOR FOOD THAT IS NOT ICE."
+choice SELL FOOD : need FOOD 1; take FOOD 1; givecr $0 -> SOLD
+choice NONE TO SPARE -> END
+
+node SOLD
+who none
+title A VOICE ON THE COMET
+text "MARVELLOUS. NEXT TIME WE PASS THIS WAY, IN NINETY YEARS, BRING MORE."
+choice ONWARD -> END

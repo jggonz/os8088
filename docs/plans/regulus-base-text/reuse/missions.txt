@@ -23,7 +23,7 @@ text IN IT IS GUILD BUSINESS.
 para
 text FETCH IT, BRING IT BACK, DO NOT OPEN IT. THE FEE IS {0} CREDITS ON
 text DELIVERY. {@MER.FLOW}
-choice I'LL TAKE IT : mission 1 -> TAKEN
+choice I'LL TAKE IT : canmsn 1; mission 1 -> TAKEN
 choice WHAT'S IN IT? -> ASK
 choice NOT FOR ME -> BYE
 
@@ -31,7 +31,7 @@ node ASK
 who station
 text THE GUILD DOES NOT DISCUSS CONTENTS. THE CONTENTS DO NOT DISCUSS THE
 text GUILD. EVERYBODY IS HAPPIER THAT WAY.
-choice FINE, I'LL TAKE IT : mission 1 -> TAKEN
+choice FINE, I'LL TAKE IT : canmsn 1; mission 1 -> TAKEN
 choice NOT FOR ME -> BYE
 
 use TAKEN MER.MTAKEN
@@ -44,7 +44,7 @@ who none
 title A GUILD CARGO POD
 text THE POD HANGS WHERE THE BEACON SAID, GUILD SEALS INTACT. STENCILLED
 text ON THE SIDE: "DO NOT OPEN. THIS MEANS YOU. YES, YOU."
-choice HAUL IT ABOARD : mstep 1 1 -> ABOARD
+choice HAUL IT ABOARD : mstep 1 -> ABOARD
 choice OPEN IT -> OPEN
 
 node OPEN
@@ -52,7 +52,7 @@ who none
 title A GUILD CARGO POD
 text YOU OPEN IT. INSIDE IS A SECOND POD, SMALLER, STENCILLED: "WE SAID NOT
 text TO." YOU CLOSE IT AGAIN, QUICKLY.
-choice HAUL IT ABOARD : mstep 1 1 -> ABOARD
+choice HAUL IT ABOARD : mstep 1 -> ABOARD
 
 use ABOARD EV.STOWED TITLE=A_GUILD_CARGO_POD
 
@@ -62,7 +62,7 @@ node HAIL
 who pilot
 text {@SCW.HI} WORD IS YOU'RE CARRYING A GUILD POD. WORD IS ALWAYS RIGHT.
 text HAND IT OVER AND NOBODY GETS UNIONISED.
-choice HAND IT OVER : mstep 1 9 -> GIVEN
+choice HAND IT OVER : mstep done -> GIVEN
 choice PAY THEM OFF, {0} CR : ifcr $0; takecr $0 -> PAID
 choice @FIGHT -> END
 
@@ -79,7 +79,7 @@ node HAIL
 who station
 text {NAME} DISPATCH. {@MER.FORESAW} YOUR RETURN, WITHIN A WINDOW OF
 text EIGHT TO NEVER. YOU ARE INSIDE THE WINDOW.
-choice DELIVER THE POD : mstep 1 2; givecr $0 -> PAID
+choice DELIVER THE POD : mstep 2; givecr $0 -> PAID
 choice NOT YET -> END
 
 use PAID MER.MPAID
@@ -101,7 +101,7 @@ text A {@FED.ID} BEACON NEAR HERE HAS STOPPED BROADCASTING REGULATIONS.
 text SHIPS ARE ENJOYING IT.
 para
 text RESET IT. A FEE OF {0} CREDITS IS PAID ON FORM 77, IN TRIPLICATE.
-choice ACCEPT : mission 2 -> TAKEN
+choice ACCEPT : canmsn 2; mission 2 -> TAKEN
 choice DECLINE -> BYE
 
 use TAKEN FED.MTAKEN
@@ -115,7 +115,7 @@ title A SILENT BEACON
 text THE BEACON IS DARK. A PANEL READS: "IN CASE OF FAULT, SEE FORM 77."
 text FORM 77 IS INSIDE THE BEACON. THE BEACON IS LOCKED.
 choice KICK IT -> KICKED
-choice PATCH IT : has SCRAP 2; take SCRAP 2; mstep 2 1 -> FIXED
+choice PATCH IT : has SCRAP 2; take SCRAP 2; mstep 1 -> FIXED
 choice @LEAVEIT -> END
 
 node KICKED
@@ -123,7 +123,7 @@ who none
 title A SILENT BEACON
 text YOU NUDGE IT WITH THE HULL. IT WAKES, CLEARS ITS THROAT AND RECITES
 text REGULATION 1 OF 4,000. SOMEHOW THAT COUNTS.
-choice {@ONWARD} : mstep 2 1 -> END
+choice {@ONWARD} : mstep 1 -> END
 
 node FIXED
 who none
@@ -140,7 +140,7 @@ text {NAME} TOLLHOUSE. THE BEACON IS BROADCASTING. SHIPS ARE ONCE AGAIN
 text FLYING WITHIN THE LINES, GRUMBLING. GOOD WORK, CITIZEN.
 para
 text PLEASE COMPLETE FORM 77 TO RECEIVE YOUR FEE OF {0} CREDITS.
-choice FILL IN THE FORM : mstep 2 2; givecr $0 -> PAID
+choice FILL IN THE FORM : mstep 2; givecr $0 -> PAID
 choice FORGET THE FORM -> FORGET
 
 use PAID FED.MPAID
@@ -149,7 +149,7 @@ node FORGET
 who station
 text WITHOUT FORM 77 THERE IS NO FEE. WITHOUT A FEE THERE WAS NO JOB.
 text WITHOUT A JOB, WHO RESET THE BEACON? THIS WILL BE INVESTIGATED.
-choice FINE, THE FORM : mstep 2 2; givecr $0 -> PAID
+choice FINE, THE FORM : mstep 2; givecr $0 -> PAID
 choice @CLOSE -> END
 
 # ======================================================== M3 KLANG: THE LOST SONG
@@ -175,7 +175,7 @@ node WHERE
 who station
 text A COMET TWO LANES OUT. BRING HIM HOME AND YOU SIT AT THE HIGH TABLE,
 text WITH {0} CREDITS AND AS MUCH GRAVY AS YOU CAN LIFT.
-choice I WILL FIND HIM : mission 3 -> TAKEN
+choice I WILL FIND HIM : canmsn 3; mission 3 -> TAKEN
 choice NOT MY PROBLEM -> BYE
 
 use TAKEN KLA.MTAKEN
@@ -202,7 +202,7 @@ node MISSED
 who pilot
 text THEY MISS ME? THEY HAVE NO SONG WITHOUT ME! OF COURSE THEY MISS ME! I
 text WILL FOLLOW YOU HOME. DO NOT FLY TOO FAST, MY SHIP IS FULL OF DRUMS.
-choice LEAD THE WAY : mstep 3 1; leave -> END
+choice LEAD THE WAY : mstep 1; leave -> END
 
 talk XM3ORG
 
@@ -218,7 +218,7 @@ node PRICE
 who pilot
 text {0} CREDITS, TO YOU, FOR HIS SONG RIGHTS IN PERPETUITY. HE WILL
 text NEVER KNOW. HIS SONGS WILL BE IN EVERY LIFT IN THE GALAXY.
-choice SELL HIM OUT : givecr $0; mstep 3 9; leave -> END
+choice SELL HIM OUT : givecr $0; mstep done; leave -> END
 choice HE'S NOT FOR SALE -> REFUSE
 
 use REFUSE ORG.REFUSED
@@ -229,7 +229,7 @@ node HAIL
 who station
 text THE SKALD RETURNS! THE SKALD RETURNS! {NAME} OPENS ITS DOORS AND ITS
 text PANTRY! STRANGER, YOU ARE NOW A FRIEND OF THE KLANG!
-choice JOIN THE FEAST : mstep 3 2; givecr $0 -> FEAST
+choice JOIN THE FEAST : mstep 2; givecr $0 -> FEAST
 
 node FEAST
 who station

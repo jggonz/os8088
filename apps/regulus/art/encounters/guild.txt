@@ -1,0 +1,109 @@
+# Regulus Run - ENCOUNTER SET 6, THE GUILD (REGULUS-SPEC 23.6, 23.16): the
+# MERIDIAN GUILD's voice - the cargo must flow, everything was foreseen,
+# every kindness is invoiced. Ships that hail; {0} / {1} are the record's
+# V0 / V1 scaled by the place's tier, a REWARD nudged by the run's standing
+# with the guild (23.16.2).
+#
+# FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+
+topic PARLEY
+
+talk MERCOUR
+
+node HAIL
+who pilot
+text {NAME}, MERIDIAN GUILD COURIER. MY ROUTE WAS FORESEEN TO END AT A
+text FUEL DEPOT. THE DEPOT WAS NOT FORESEEN TO BE ON FIRE.
+para
+text I WILL PAY {0} CREDITS FOR TEN UNITS OF SUBSPACE FUEL.
+choice SELL 10 UNITS : iffuel 10; takefuel 10; givecr $0 -> PAID
+choice NONE TO SPARE : leave -> END
+
+node PAID
+who pilot
+text THE GUILD THANKS YOU. AN INVOICE FOR ITS THANKS WILL FOLLOW. THE
+text CARGO MUST FLOW.
+choice SAFE TRAVELS : leave -> END
+
+talk MERAUDIT
+
+node HAIL
+who pilot
+text {NAME}, MERIDIAN GUILD AUDITOR. YOUR LAST DOCKING FEE WAS PAID ONE
+text MINUTE LATE. THE GUILD NOTICED. THE GUILD NOTICES EVERYTHING.
+para
+text A LATE CHARGE OF {0} CREDITS SETTLES IT.
+choice PAY, {0} CR : ifcr $0; takecr $0 -> PAID
+choice IT WAS ON TIME -> ARGUE
+
+node ARGUE
+who pilot
+text THE GUILD'S CLOCK SAYS OTHERWISE, AND THE GUILD'S CLOCK IS NEVER
+text WRONG. IT WAS FORESEEN THAT YOU WOULD ARGUE. THE FEE IS NOW {1}.
+choice PAY, {1} CR : ifcr $1; takecr $1 -> PAID
+choice APPEAL -> APPEAL
+choice GOODBYE : leave -> END
+
+node APPEAL
+who pilot
+text YOUR APPEAL HAS BEEN HEARD, CONSIDERED AND FORESEEN. IT FAILS. THE
+text FEE IS STILL {1}. THE GUILD ADMIRES PERSISTENCE. IT DOES NOT REWARD
+text IT.
+choice PAY, {1} CR : ifcr $1; takecr $1 -> PAID
+choice GOODBYE : leave -> END
+
+node PAID
+who pilot
+text YOUR ACCOUNT IS SETTLED. THE CARGO MUST FLOW, AND NOW IT CAN.
+choice SAFE TRAVELS : leave -> END
+
+talk MERSEER
+
+node HAIL
+who pilot
+text {NAME}, GUILD ROUTE SEER. I HAVE READ THE LANES FOR YOU, UNASKED.
+text THE NEXT SYSTEMS HOLD PROFIT. OR PERIL. THE READING WAS SMUDGED.
+para
+text A CLEAN COPY IS {0} CREDITS.
+choice BUY IT, {0} CR : ifcr $0; canlearn prices near 1; takecr $0; learn prices near 1 -> READ
+choice I'LL RISK IT : leave -> END
+
+node READ
+who pilot
+text PROFIT. ALMOST CERTAINLY PROFIT. THE GUILD SEES ALL ROUTES. YOURS IS
+text NOW SLIGHTLY LESS INEFFICIENT.
+choice THANKS : leave -> END
+
+talk MERCRATE
+
+node HAIL
+who pilot
+text {NAME}, MERIDIAN GUILD FREIGHT. OUR MANIFEST SAYS ONE CRATE OF
+text MACHINES IS FOR YOU. WE DO NOT KNOW YOU. THE MANIFEST DOES.
+para
+text SIGN HERE, AND HERE, AND PAY {0} CREDITS.
+choice SIGN AND PAY {0} : ifcr $0; room MACHINES $1; takecr $0; give MACHINES $1 -> SIGNED
+choice NOT MY CRATE : leave -> END
+
+node SIGNED
+who pilot
+text DELIVERED. THE GUILD FORESAW THAT YOU WOULD SIGN. IT IS ALWAYS NICE
+text TO BE RIGHT.
+choice SAFE TRAVELS : leave -> END
+
+talk MERPURSE
+
+node HAIL
+who pilot
+text {NAME}, PURSER OF A GUILD LINER. AN INVENTORY ERROR HAS LEFT US ONE
+text GOVERNOR TOO MANY: A POWER ROUTER THAT SENDS EVERYTHING WHERE IT IS
+text SENT.
+para
+text THE GUILD MAY NOT KEEP AN ERROR. {0} CREDITS AND IT IS YOURS.
+choice BUY IT, {0} CR : ifcr $0; room GOVERNOR 1; takecr $0; give GOVERNOR 1 -> SOLD
+choice NO THANKS : leave -> END
+
+node SOLD
+who pilot
+text THE INVENTORY BALANCES. THE GUILD IS AT PEACE. FLY SAFE.
+choice SAFE TRAVELS : leave -> END

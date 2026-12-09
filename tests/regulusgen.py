@@ -1755,8 +1755,8 @@ def enc_weights(m, p, w):
     """(REGULUS-SPEC 23, E1-E3) every shipped ENCOUNTER record's weight - in
     the run's POOL since E3 (23.14.3): THE RUN'S RAM at the spine's
     [rr_ckds], its head's pool table, ER_WEIGHT (byte 6) of each 16-byte
-    record - set to `w` (an int, or a list a record in rrenc.core_pool's
-    order, the pool's when every set loads): 0 is no encounter anywhere (the
+    record - set to `w` (an int: every record the pool holds; or a list, a
+    record in the pool's order from its first, every record past it 0): 0 is no encounter anywhere (the
     pick finds no weight), so a row about something else meets no arrival
     event and no SHORT intercept at the places it flies to. NAV builds the
     pool at a run's first tick, so this waits for the head to be READY. The
@@ -1764,8 +1764,6 @@ def enc_weights(m, p, w):
     window moved to another display) or a NEW RUN loses it.
     -> the weights as they were"""
     ck = bss_off("build/regulus.lst", r"\[rr_ckds\]")
-    n = len(E.core_pool())
-    ws = list(w) if isinstance(w, (list, tuple)) else [w] * n
     for _ in range(60):
         m.pause()
         try:
@@ -1774,8 +1772,14 @@ def enc_weights(m, p, w):
             hd = bytes(m.read(base + 16, 16))
             if hd[:2] == b"EN" and hd[6] == K["RRES_READY"]:
                 np_, pt = struct.unpack_from("<HH", hd, 8)
+                # (an int: EVERY record of the pool - the fifty of 23.17, not
+                # only E1-E2's seven; a list: its records from the pool's
+                # first - CORE then HAILS, both SF_CORE - and EVERY record past
+                # it 0, so a leg about one record meets no other)
+                ws = list(w) + [0] * (np_ - len(w)) if isinstance(w, (list, tuple)) \
+                    else [w] * np_
                 recs = [struct.unpack("<H", bytes(m.read(base + pt + 6 * i, 2)))[0]
-                        for i in range(min(n, np_))]
+                        for i in range(np_)]
                 old = [m.read(base + r + 6, 1)[0] for r in recs]
                 for i, r in enumerate(recs):
                     m.write(base + r + 6, bytes([ws[i]]))

@@ -8,14 +8,16 @@ Host only, off what `make regulus` left in build/:
 
   * THE PILOT STORE ships to the right adapter: THE KITS (rrkit.rrg, its
     table build/rrgen/rrkits.inc; REGULUS-SPEC 7.6, RR_ABI 135) carry
-    exactly two 'F' members, which the spine's rr_kread expands into
-    TABLES at RRF_OFF, and the member keyed to a VID module (the id it
-    compares with rr_vid) is that module's adapter's store - VID the
-    Hercules', VP mode 0Dh's - byte for byte build/rrgen/rrfst<k>.bin.
-    Since RR_ABI 137 there are TWO: the CGA store is not on the disk, VIDC
-    derives it at INIT from mode 0Dh's (REGULUS-SPEC 21.8.2,
-    t_regulus_cgad), so rr_kread keeps the VP member on VIDC too; and
-    every machine's kit RUN (its one read) holds the store its VID reads;
+    an 'F' member a store, which the spine's rr_kread expands into TABLES
+    at RRF_OFF, and the member keyed to a VID module (the id it compares
+    with rr_vid) is that module's adapter's store - VID the Hercules',
+    VIDC the CGA's, VP mode 0Dh's - byte for byte build/rrgen/rrfst<k>.bin.
+    THE BUILD SAYS HOW MANY (rrbudget.cgad, off its rrgen/rrcgadsw.inc): as
+    shipped three; under make RRCGAD=1 two, the CGA store not on the disk
+    and VIDC deriving it at INIT from mode 0Dh's (REGULUS-SPEC 21.8.2,
+    t_regulus_cgad), rr_kread keeping the VP member on VIDC too. Either
+    way every machine's kit RUN (its one read) holds the store its VID
+    reads;
   * EVERY PILOT SPEAKS: each voice covers every trigger the comm table
     (rrface.COMM_MAP) asks of its side - the twelve enemy pilots the
     target's, the six player pilots the own's, COMPUTER its own - so no
@@ -75,9 +77,12 @@ def unpack(b, inc):
     return out, runs
 
 
-# the VID whose store a machine's kit run carries: VIDC derives its own out
-# of VP's (REGULUS-SPEC 21.8.2, RR_ABI 137)
-STORE_OF = {"RRM_VIDC": "RRM_VP"}
+# the build's arm (make RRCGAD=1: REGULUS-SPEC 21.8.2) and so the VID whose
+# store a machine's kit run carries - under it VIDC derives its own out of
+# VP's
+import rrbudget                                             # noqa: E402
+CGAD = rrbudget.cgad(GEN)
+STORE_OF = {"RRM_VIDC": "RRM_VP"} if CGAD else {}
 
 
 def run_faults(members, runs):
@@ -101,9 +106,11 @@ def store_faults(members, stores):
     """The 'F' members against the stores, by the VID id the spine keeps."""
     bad = []
     want = {K["RRM_VID"]: 0, K["RRM_VP"]: 2}
+    if not CGAD:
+        want[K["RRM_VIDC"]] = 1
     fs = [(e, b) for e, b in members if e[0] == ord("F")]
     if sorted(e[6] for e, _ in fs) != sorted(want):
-        bad.append("the 'F' members' ids %r, not VID's and VP's" % [e[6] for e, _ in fs])
+        bad.append("the 'F' members' ids %r, not %r" % ([e[6] for e, _ in fs], sorted(want)))
     for e, b in fs:
         if e[1] != K["RR_NSLOT"] + K["RRSEG_TABLES"] or e[2] * 16 != K["RRF_OFF"]:
             bad.append("store id %d lands at dest %d paragraph %d" % (e[6], e[1], e[2]))
