@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """t_regulus_enc - Regulus Run's ENCOUNTERS (docs/REGULUS-SPEC.md 23): the
-host reference the guest's waves will be held to (tools/rrenc.py). No guest
-code exists yet; this row keeps the CONTRACT's model honest until it does.
+host reference the guest is held to (tools/rrenc.py). This row keeps the
+CONTRACT's model honest on its own; t_regulus_encmod (regulus-enc-exact)
+holds NAV's assembled E1-E2 code to the same model.
 
 Host only:
 

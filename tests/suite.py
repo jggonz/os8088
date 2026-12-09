@@ -4045,8 +4045,8 @@ SOAK = [
         "read as another, a dropped condition lets a broke player pay"),
     # (2026-12-09: measured 2.4 s wall on a loaded 4-core box)
     Row("t_regulus_enc", "soak", py("tests/unit/t_regulus_enc.py"), 3.0,
-        "REGULUS-SPEC 23: the ENCOUNTERS' host reference (tools/rrenc.py, "
-        "no guest code yet) - its selfcheck; over 4 galaxies the arrival "
+        "REGULUS-SPEC 23: the ENCOUNTERS' host reference (tools/rrenc.py; "
+        "the guest is regulus-enc-exact's) - its selfcheck; over 4 galaxies the arrival "
         "roll's entry tables a pure function (built twice, equal), a place "
         "been to rolls nothing and leaves the rest alone, the run-start set "
         "roll the seed's alone and inside the run's RAM, every chunk an ENC "
@@ -4231,6 +4231,19 @@ SOAK = [
         "for byte as rrsite.arrive, and a provoked civil ship's RRRN_CIVF "
         "bit as rrsite.provoked; red arms: the CIVF `or` gone, nv_civil's "
         "hulls swapped",
+        needs=("nasm", "unicorn")),
+    # (2026-12-09: measured 4.5 s wall on a 4-core box, the tree reused)
+    Row("regulus-enc-exact", "soak", py("tests/unit/t_regulus_encmod.py"), 5.0,
+        "REGULUS-SPEC 23 (E1-E2): NAV's ENCOUNTERS (rrenc.inc) in the "
+        "ASSEMBLED rrnav.bin under unicorn's 8086 - the built-in table "
+        "ne_core byte for byte as rrenc.core_bytes; ne_entry against "
+        "rrenc.poi_entry at every node and POI with WHERE YOU HAVE BEEN "
+        "empty and patterned, through and not; ne_check firing an ARRIVAL "
+        "(state, the bit, the segment LOST, the spawn's profile and "
+        "faction) once, and not again after away-and-back; ne_arm arming "
+        "only a SHORT destination and ne_stand firing only inside the "
+        "stand-off. Red arms: ROLL_SALT doctored, and the bit's test "
+        "skipped, must diverge",
         needs=("nasm", "unicorn")),
     # (2026-12-09: measured 5.4 s wall on a 4-core box, the tree reused)
     Row("regulus-civil-exact", "soak", py("tests/unit/t_regulus_civil.py"), 6.0,
