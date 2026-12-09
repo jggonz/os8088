@@ -154,6 +154,16 @@ WIRE_CELL_LEVELS = ((0x023C, 8), (0x0244, 9))
 # OSAPI_WM_DORIGIN (SPEC.md 39.16.4.3) was appended at 0x0244, past the end
 # v1.0.20261120 released: the level-9 row, the same way.
 WIRE_TABLE_END = 0x0247
+# How far past WIRE_TABLE_END a scanned far call may land and still be read as
+# a CELL. The scan reads every byte, so code whose bytes merely spell `9A lo hi
+# 60 00` counts too: v1.0.20261208's Browser has `mov di, br_lattr` then
+# `mov cx, 60h` (BF 9A FC B9 60 00), a "call" to 0xB9FC, and --verify refused
+# it as newer than any level. No kernel has a cell anywhere near there: the
+# table grows a cell or two a release (3 bytes each since 0x0233), so a package
+# built for a newer kernel calls just past the end, and that is still refused.
+# A target this far past the end is data, and fences nothing. Move the end, not
+# this, when the table grows.
+WIRE_CELL_SPAN = 0x0100
 # ...and the DOOR's (SPEC.md 20.3.4): a rare cell is `int 81h` and an index
 # byte, and a kernel that has no word for an index REFUSES it - CF = 1, AX =
 # 1, the caller's registers kept - rather than jumping anywhere. So a package
@@ -356,8 +366,9 @@ def api_calls(blob):
     pieces = _pieces(blob)
     if pieces is None:
         return None
-    return {struct.unpack("<H", m.group(1))[0]
-            for piece in pieces for m in _FARCALL.finditer(piece)}
+    calls = {struct.unpack("<H", m.group(1))[0]
+             for piece in pieces for m in _FARCALL.finditer(piece)}
+    return {c for c in calls if c < WIRE_TABLE_END + WIRE_CELL_SPAN}
 
 
 _DOORCALL = re.compile(re.escape(bytes([0xCD, WIRE_DOOR_VEC])) + b"(.)", re.S)

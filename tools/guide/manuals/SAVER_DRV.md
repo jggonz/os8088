@@ -39,7 +39,9 @@ no pictures.
 
 ![The Theme page of the Control Panel, with the Screen Saver button.](shot:saver-drv-theme){right}
 
-Open the **Control Panel**, choose **Theme**, and click **Screen Saver**.
+Open the **Control Panel**, choose **Theme**, and click **Screen Saver**;
+on the wide Control Panel it is the **Settings...** button in the Screen
+Saver group.
 The settings open in a window of their own.
 
 ![The screen saver's settings window.](shot:saver-drv-settings){left}
