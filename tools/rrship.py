@@ -1756,12 +1756,12 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 12                     # 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_VER = 13                     # 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
 SL_SIZE = 1024                  # (512 until RR_ABI 113)
 SLOTS = 9                       # REGULUS1.SAV .. REGULUS9.SAV (19.7.4)
 SLOT_FILE = 'REGULUS%d.SAV'
 SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 1022
-RUN_SAVED = 586                 # the RUN block's saved part (410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
+RUN_SAVED = 650                 # the RUN block's saved part (586 before RR_ABI 130, 410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
 # for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's (the
@@ -5926,9 +5926,9 @@ def selfcheck():
     d['util'], d['upg'], d['jfuel'], d['sfuel'] = [U_MANTLE, U_EMPTY], [0x11, 0x71, 0, 0, 0x12, 0, 0x13, 0], 30, 40
     d['hdmg'], d['brk'], d['route'] = 0x41, 1, 2
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
-    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 586 and G.run_at('run_nodes', 2) == 138
+    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 650 and G.run_at('run_nodes', 2) == 138
           and G.run_at('run_armoury') == 284 and SL_RUN + RUN_SAVED <= SL_SUM,
-          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 586 (RR_ABI 113)')
+          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 650 (RR_ABI 130)')
     # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves
     # what 11.2 says; a reserve is the stock fit's; a fresh ship's record
     # names the stock (0) - SHL's first save writes the reserves

@@ -6889,6 +6889,24 @@ host row `regulus-save-exact` found one defect of the rewrite before any
 emulator did: the fence kept a slot's record but named CL - which the
 fence's own check had clobbered - as the slot held.
 
+## Where you have been, kept a run (`RR_ABI` 130, 2026-12-09)
+
+The map list's centred dot (17.12.1.4) first shipped as a VISIT's marks:
+one word and the node it was for, cleared by the next system's first tick,
+because the saved part had no 64 bytes to spare and the owner had said
+*"unless doing so is quite cheap"*. The owner then chose it: the marks
+persist per system. So the word became a word a node, `RRRN_VMAP`, 64
+bytes at the end of the RUN block's saved part (586 -> 650, the slot
+record v13, everything after it 64 up), and the visit's three bytes went
+back to the reserved hooks. It came out cheaper in code than the visit's
+form, as the first cut had predicted: with nothing to clear, NAV's tick is
+9 bytes SHORTER (the node indexes the word); SCR's row reads the node's
+word for 9 more. The 64 bytes cost no RAM the launch claims: STATE's slack
+took them (70 idle bytes -> 6). The host row `t_regulus_site` now plays a
+place been at, a lane out, a place there, a lane back, then a SAVE and a
+CONTINUE through `rrship`'s record, and its red arms are the saved part
+cut back to 586 and NAV writing node 0's word for every node.
+
 ## Out of subspace fuel: the four events (`RR_SIMVER` 51, `RR_ABI` 128, 2026-12-09 05:40)
 
 The owner: *"The 'you can make it to a station and other places are

@@ -327,6 +327,11 @@ def spine(img, S):
     return bad, flips, len(good) + len(fields)
 
 
+def vmark(k):
+    """(17.12.1.4) a run_vmap to save: every node's word a different one"""
+    return bytes((k * 37 + i * 11 + 1) & 0xFF for i in range(64))
+
+
 def spine_svc(img, S):
     """rr_sv_run on selected slots, deferred as in a real-mode bracket on
     kern_mega (19.7.4): ONE record (rr_srec, CUR's) after each request
@@ -397,6 +402,8 @@ def spine_svc(img, S):
         # SAVE: the block moved on (a node, a lane, the clock); META kept
         b2 = bytearray(blk)
         struct.pack_into("<IHH", b2, G.run_at("run_clock"), 999 + k, 3, 2)
+        vm = G.run_at("run_vmap")       # (RR_ABI 130, 17.12.1.4) the BEEN-AT
+        b2[vm:vm + 64] = vmark(k)       # words: in the saved part
         sp.wr(STATE, RUN, bytes(b2))
         ax, cf = req("RRRQ_SAVE")
         want = G.save_slot(files, n, bytes(b2), meta)
@@ -434,6 +441,9 @@ def spine_svc(img, S):
     if cf or w != R.SW_OK or sp.rd(STATE, RUN, G.run_at("run_nodes")) != G.continue_block(r) \
             or ax != struct.unpack_from("<H", r["run"], 4)[0]:
         bad.append("CONT on slot 5: the block is not continue_block's")
+    vm = G.run_at("run_vmap")
+    if sp.rd(STATE, RUN + vm, 64) != vmark(1):
+        bad.append("CONT on slot 5: WHERE YOU HAVE BEEN (run_vmap) not as it was SAVED")
     # END (a death) on slot 5: the META SHL works out (run_end's)
     want_rec = R.run_end(r, R.SS_KILLED)
     wr = R.load_slot(want_rec, 5)[1]
@@ -1169,7 +1179,17 @@ def main():
     check(not bad, "rr_sv_run SEL, NEW, SAVE, LOAD, CONT, END, ABANDON and DEL on selected "
           "slots as kern_mega's real-mode bracket runs them: the ONE record equals rrship's file, "
           "the write and the deletes kept, a LOAD and a SEL away from a kept write take the "
-          "return door", "REGULUS-SPEC 19.7.4: " + "; ".join(bad[:4]))
+          "return door; WHERE YOU HAVE BEEN (run_vmap, RR_ABI 130) saved and CONTINUEd",
+          "REGULUS-SPEC 19.7.4, 17.12.1.4: " + "; ".join(bad[:4]))
+    keep = R.RUN_SAVED                  # RED ARM: rrship's saved part as it was
+    R.RUN_SAVED = G.run_at("run_vmap")  # (586): the marks not in its record
+    try:
+        rb = spine_svc(spimg, SS)
+    finally:
+        R.RUN_SAVED = keep
+    check(any("SAVE" in q or "CONT" in q for q in rb), "RED ARM: a saved part ending before "
+          "run_vmap parts the spine's SAVE from rrship's record", "if not, the marks' save is "
+          "checked by nothing")
     ckkb = int(re.search(r"^    dw (?:\d+, ){6}(\d+)", open(os.path.join(
         gen, "rrlayout.inc")).read(), re.M).group(1))    # (a machine's home, 2.4)
     bad = spine_runram(spimg, SS, ckkb)

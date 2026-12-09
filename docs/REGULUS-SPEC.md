@@ -13590,37 +13590,37 @@ pixel at the middle of the 3 x 5, the `+`'s own centre, row 2 column 1).
 Every card draws it in the row's ink like the rest of the row: on the
 choice's inverse bar in `NVC_SINK`, so it reads on a 1bpp card.
 
-**The state: a word a system, SAVED.** The RUN block's reserved hooks
-(`RRRN_HOOKS`, 279) give up three bytes: **`RRRN_VNODE`** (279, db the
-node the marks are for) and **`RRRN_VIS`** (280, dw a bit a POI, bit i
-POI i; 16 POIs at most, 17.2). `RRRN_HOOKS` is 282, 2 bytes. No layout
-moves: `RR_ABI` and REGULUS.SAV's version stay.
+**The state: a word a NODE, SAVED (the owner, 2026-12-09: per system).**
+**`RRRN_VMAP`** (586, 64 bytes: a dw a node, 32 nodes, 17.2's most) is the
+last field of the RUN block's saved part: bit i of node n's word, POI i of
+system n was HERE at some tick of the run (16 POIs at most, 17.2). The saved
+part grows **586 -> 650**; `RRRN_NODES` and everything after it move up 64
+(`RRRN_SIZE` 2,250 -> 2,314, `RRST_PRIV` with it), the slot record's RUN
+part ends at 96 + 650 = 746 of its 1,022 summed bytes (the record stays
+1,024), so the record is **v13** (`RRRS_V`, `rrship.SL_VER`) and `RR_ABI`
+moves with it (130). The visit's form (`RRRN_VNODE` 279 and `RRRN_VIS`
+280, the first cut of this section) is retired: those three bytes go back
+to the reserved hooks, `RRRN_HOOKS` 279, 5 bytes, as before it.
 
-**Who writes it.** NAV's `si_tick` (22.10), at a run's every tick: when
-`RRRN_VNODE` is not the run's node the word is cleared and the node
-written (an entry by a lane, a NEW RUN's home); then HERE's bit is set
+**Who writes it.** NAV's `si_tick` (22.10), at a run's every tick: HERE's
+bit is set in the word of the run's node, `RRRN_VMAP + 2 x RRRN_NODE`
 (`HERE` 0FFh, open space, sets none: `1 << 255` on an 8088 and `1 << 31`
 on a 286 and up are both 0 in a word, so no test is spent on it;
-`rrsite.visited` is the tick's model). It is in the tick but it is not
-the simulation: nothing in the tick reads it, it is the RUN block's,
-which no recording carries (22.11) - **`RR_SIMVER` does not move** and no
-recording is remade. A replay sets the same bits anyway, being the same
-HEREs.
+`rrsite.visited` is the tick's model, `rrnav.visit_tick` its word). There
+is nothing to clear - the node indexes the word - so a lane leaves the
+marks where they were and a return finds them. It is in the tick but it
+is not the simulation: nothing in the tick reads it, it is the RUN
+block's, which no recording carries (22.11) - **`RR_SIMVER` does not
+move** and no recording is remade. A replay sets the same bits anyway,
+being the same HEREs. A NEW RUN's block is zero there (the saved part is
+built zeroed), so a new run has been nowhere.
 
-**What persists.** The marks live as long as the visit: across a dock and
-a launch, the pages, a mode change, and a SAVE and CONTINUE (the word is
-in the saved part, and `RRRN_VNODE` is the saved node, so CONTINUE keeps
-them); leaving the system by a lane clears them at the next system's
-first tick. **Per system, across leaving and returning, is NOT built**:
-it is a word a node, 32 x 2 = **64 bytes of the saved part**, which has
-no 64 bytes free - the RUN block's saved part would grow 586 -> 650
-(`RRRN_NODES` and everything after it move up 64, `RRST_PRIV` with them,
-REGULUS.SAV v12, `RR_ABI` with it), for about 10 bytes of NAV's code
-less than the visit's form (no clear: the node indexes the word). The
-owner decides; nothing here stands in its way (the bit's meaning and
-`map_mark` are the same, the word is found by node).
+**What persists.** The marks live as long as the RUN: across a dock and a
+launch, the pages, a mode change, a lane out and a lane back, and a SAVE
+and CONTINUE (the 64 bytes are in the saved part). A run's end leaves
+them in the finished block, which nothing reads (below).
 
-**Only in a run.** The list reads the word only with the NAV block's
+**Only in a run.** The list reads the run's node's word only with the NAV block's
 `NVF_FUEL` (a run's flight, 18.20.1); out of a run the RUN block is a
 finished run's, so no dot is drawn there and `map_mark` is given 0.
 
@@ -13629,6 +13629,14 @@ keeps 7 idle), SCR **+55** (27,015 to 27,070: the row's test 26, `nv_gput`'s
 two doors 18, the glyphs 11) and its delta against NAV the same +55
 (27,571 to 27,626). The flight half's group (FLT, NAV, SCR) packs to
 64,308, **+94**: still one read, 205 bytes short of a second (299 before).
+**Per system (`RR_ABI` 130, measured 2026-12-09):** NAV **-9** (28,170 to
+28,161: nothing to clear), SCR **+9** (26,538 to 26,547: the node's word
+found; its delta against NAV 27,100 to 27,109; slot M3 28,671 of 28,672).
+The group packs to 64,417, **+11**: one read, 96 short of a second. The
+64 bytes of the saved part come out of STATE's slack (idle 70 to 6: the
+RUN block ends at 8,778, FLT's scratch moves up 64 to 8,784 and ends at
+10,234 of STATE's 10,240), so
+the launch claim does not move; a slot file is still 1,024 bytes.
 
 ### 17.13 Data on the disk, and the disk out
 
@@ -24472,8 +24480,9 @@ A provoked civil ship is a fact a later wave reads (a mission's
 condition, a faction's standing, a bounty), so it is RECORDED, not
 interpreted: **`RRRN_CIVF`**, one byte of the RUN block at **278**, the
 first of the six reserved hooks, which are now 279-283 (`run_civf` 1 and
-`run_hooks` 5 in `rrgal`'s layout; since 17.12.1.4, 2026-12-09, 279-281
-are WHERE YOU HAVE BEEN's and the hooks 282-283). It is SAVED with the run. **Bit f - 1
+`run_hooks` 5 in `rrgal`'s layout; 17.12.1.4's first cut took 279-281 for
+a visit's marks and `RR_ABI` 130 gave them back, the marks a word a node
+at `RRRN_VMAP`). It is SAVED with the run. **Bit f - 1
 is set when the player has damaged a civil ship of faction f** (1..8,
 `rrfac`'s ids). It only rises. A zeroed block (NEW RUN, and every v11
 save, whose reserved byte was 0) means "never", so REGULUS.SAV stays
