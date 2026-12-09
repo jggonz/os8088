@@ -47,7 +47,7 @@ import rrprobe                                              # noqa: E402
 import rrtext as rrtextk                                    # noqa: E402
 from rrnav import priced                                    # noqa: E402
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR, UC_HOOK_CODE  # noqa: E402
-from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS,  # noqa: E402
+from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_EFLAGS,  # noqa: E402
                                UC_X86_REG_DS, UC_X86_REG_DX, UC_X86_REG_ES,
                                UC_X86_REG_IP, UC_X86_REG_SP, UC_X86_REG_SS)
 
@@ -77,10 +77,19 @@ class Nav(object):
         mu.mem_write(c + K["RRC_GEOM"], bytes(g))
         mu.mem_write(SPINE << 4, bytes([0xCD, 0x80, 0xCA, 0x02, 0x00]))
         mu.mem_write((SPINE << 4) + 0x10, bytes([0x90]))
-        mu.hook_add(UC_HOOK_INTR, lambda uc, n, ud: uc.reg_write(UC_X86_REG_AX, 0))
+        mu.hook_add(UC_HOOK_INTR, self._svc)
         self.n = 0
         self.counting = False
         mu.hook_add(UC_HOOK_CODE, self._count)
+
+    @staticmethod
+    def _svc(uc, n, ud):
+        """every service answers AX 0; RRSV_RUNRAM CF=1 - no RUN'S RAM here
+        (23.14.1), so NAV's encounters and the missions' log stand down
+        instead of writing through whatever ES the call left"""
+        if uc.reg_read(UC_X86_REG_AX) >> 8 == K["RRSV_RUNRAM"]:
+            uc.reg_write(UC_X86_REG_EFLAGS, uc.reg_read(UC_X86_REG_EFLAGS) | 1)
+        uc.reg_write(UC_X86_REG_AX, 0)
 
     def _count(self, uc, addr, size, ud):
         self.n += 1

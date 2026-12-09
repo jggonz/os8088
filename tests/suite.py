@@ -4882,6 +4882,21 @@ SOAK = [
         "the return door RESIDENT in X1 with its built image (PIN)",
         needs=("marty", "nasm"),
         wants=("build/os8088-360.img",)),
+    Row("regulus-mission-log", "soak", py("tests/regulusmsnlog.py"), 90.0,
+        "REGULUS-SPEC 24.13 (missions wave M3): THE LOG PAGE and the MARKS "
+        "on CGA, a lone Hercules and VGA, from a SYSTEM flight with two "
+        "accepted missions' log entries poked (one in-system with its "
+        "crate, one five lanes out): the page read back cell by cell "
+        "against TABLES' glyphs equals tools/rrmsn.py's log_rows - title, "
+        "each entry's three rows, the selection inverse, the keys row; Down "
+        "moves the inverse; Enter opens the galaxy map at the target with "
+        "the diamond round it; Del asks ABANDON? Y/N, Y frees the slot and "
+        "sweeps its crate; Esc returns where L came from; the system map "
+        "marks the target POI `!` and no other (none once abandoned); L "
+        "from the system map. MSNLOGRED=1 is the red arm (a slot left free: "
+        "MISSIONS 1/6)",
+        needs=("marty",),
+        wants=("build/os8088-360.img", "build/regulus360.img")),
     Row("regulus-hold", "soak", py("tests/regulushold.py"), 480.0,
         "REGULUS-SPEC 19.13, 19.14 (Wave H4's first half): STN's INVENTORY "
         "and STATION screens in the viewscreen by keys on CGA, a lone "

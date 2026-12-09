@@ -292,8 +292,8 @@ nv_msaid:
     mov si, nv_gtb
     cmp byte [nv_rep + NVR_MODE], RRMO_MAP
     jne nv_msg                  ; DOCK, PANEL: the message slot, centred
-    cmp byte [nv_gal], 0
-    jne .gal
+    cmp byte [nv_gal], 1        ; (the log page: the system map's row)
+    je .gal
     mov cx, 40
     call nv_lset0
     push ds
@@ -650,6 +650,18 @@ nv_mrow:
     jz .h
     mov al, NV_GDOT
 .h:
+    cmp al, '+'                 ; (24.13) A LOG TARGET here: `!` (HERE's +
+    je .h1                      ; wins; a run's)
+    test byte [es:NV + NVB_FLAGS], NVF_FUEL
+    jz .h1
+    push ax
+    mov al, [nv_mrw]
+    mov ah, [es:RRST_RUN + RRRN_NODE]
+    call nv_ltgt
+    pop ax
+    jnc .h1
+    mov al, '!'
+.h1:
     xor cx, cx
     call nv_gput
     mov dx, 1
@@ -1128,8 +1140,11 @@ nv_fmap:
     jne .x
     mov byte [nv_mst], 1
     mov byte [nv_msd], 0        ; (drawn whole - M, G: a held note said again)
-    cmp byte [nv_gal], 0        ; THE GALAXY's map (G5)
-    je .sy
+    cmp byte [nv_gal], 1        ; THE GALAXY's map (G5); 2 the LOG (24.13)
+    jb .sy
+    je .g
+    jmp nv_lopen
+.g:
     jmp nv_gopen
 .sy:
     mov es, [rr_ctx + RRC_STATE]
@@ -1344,8 +1359,13 @@ nv_fmap:
 
 ; nv_kmap - AX = a key on the map
 nv_kmap:
-    cmp byte [nv_gal], 0        ; (the galaxy's: its own keys, G5)
-    jne nv_kgal
+    cmp byte [nv_gal], 1        ; (the galaxy's: its own keys, G5; the log's)
+    jb .sm
+    je .gk
+    jmp nv_klog
+.gk:
+    jmp nv_kgal
+.sm:
     cmp al, 27
     je .back
     cmp ah, RRKY_MAP
@@ -1358,6 +1378,11 @@ nv_kmap:
     mov byte [nv_mst], 0
     ret
 .ng:
+    cmp ah, RRKY_LOG            ; L: the LOG page (24.13), Esc back here
+    jne .nl
+    xor al, al
+    jmp nv_lgo
+.nl:
     cmp ah, RRKY_ENGAGE
     je .jump
     cmp al, 13                  ; Enter engages too (17.12.1)

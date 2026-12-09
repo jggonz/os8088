@@ -10,12 +10,17 @@
 ; DS = the including module (its scratch below), ES = STATE throughout. NAV
 ; (DS = STATE) calls through MSCALL, which swaps them.
 ; MS_PLACE: placement (in_hops, in_hash: rrhops.inc). MS_OWNDIST: in_dist is
-; ours (a module without rrintel.inc).
+; ours (a module without rrintel.inc). MS_RAM alone: THE RUN'S RAM read
+; (ms_ram, ms_load) and nothing that advances the log (SCR's page).
+; MS_NOSAY: ms_end says nothing (a module that only cancels or abandons).
 ; =============================================================================
 
 %include "rrmsngen.inc"         ; (rrmsn.py --emit: the constants, the rivals)
 %ifdef MS_PLACE
 %define MS_ADV                  ; (placement needs the log's advance)
+%endif
+%ifdef MS_ADV
+%define MS_RAM                  ; (the advance reads the pool: ms_ram, ms_load)
 %endif
 
 ; the HEADER and the STEP (24.2: 23.3's 16-byte frame)
@@ -135,6 +140,7 @@ ms_end:
     jz .ld
     mov byte [es:RRSL + RRSL_PSTAT], 2
 .ld:
+%ifndef MS_NOSAY                ; (STN, SCR end only CANCELLED, ABANDONED)
     mov si, ms_s_fail
     cmp ah, MSX_FAIL
     je .say
@@ -150,6 +156,7 @@ ms_end:
     or al, al
     jnz .c
 .ns:
+%endif
     pop es
     cmp ah, MSX_DONE
     jne .x
@@ -165,7 +172,9 @@ ms_end:
 
 %ifdef MS_ADV
 %include "rrhops.inc"
+%endif
 
+%ifdef MS_RAM                   ; (SCR's log page: the names, 24.13)
 ; ms_ram - THE RUN'S RAM (RRSV_RUNRAM; the pool READY, 23.14.3) -> CF=0
 ; [ms_rs] its segment; CF=1 none. Keeps all
 ms_ram:
@@ -239,6 +248,9 @@ ms_load:
     pop bx
     ret
 
+%endif
+
+%ifdef MS_ADV
 %ifdef MS_PLACE
 ; ms_free - -> CF=0 AL = the lowest FREE slot of the player's six (24.5: the
 ; seventh is the endgame's); CF=1 the log is full. Clobbers BX
@@ -714,12 +726,16 @@ ms_adv:
     jmp ms_put
 %endif
 
+%ifndef MS_NOSAY
 ms_s_fail:  db 'MISSION FAILED', 0
 ms_s_lapse: db 'MISSION LAPSED', 0
-%ifdef MS_ADV
-MS_RIVALS                       ; ms_rivalt (rrmsngen.inc)
+%endif
+%ifdef MS_RAM
 ms_rs:      dw 0                ; THE RUN'S RAM's segment
 ms_hdr:     times 16 db 0       ; a header, a step: copies (ms_load)
+%endif
+%ifdef MS_ADV
+MS_RIVALS                       ; ms_rivalt (rrmsngen.inc)
 ms_stp:     times 16 db 0
 ms_h:       dw 0                ; the draw (d2, d)
 ms_pi:      db 0                ; the header's pool index

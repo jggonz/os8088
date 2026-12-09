@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""regulusmsnlog - Regulus Run's MISSIONS LOG PAGE and MARKS (REGULUS-SPEC
+24.13, wave M3; the row `regulus-mission-log`) played on the emulated XT -
+CGA, Hercules and VGA in turn (--machine: one). NEW RUN 2A17 docked at LOCKSIDE, LEAVE,
+the zones calmed; then the RUN block's log written as two accepted missions
+would leave it - slot 0 THE SPARE PUMP in this system (IN SYSTEM, its POI
+RESOLVED, a crate in the hold), slot 2 WANTED: 1 PIRATE two nodes on (5
+lanes, its place an ordinal). The glass is READ BACK: every 8 x 8 cell the
+page puts decoded against TABLES' own glyphs, its ground the row's commonest
+colour (the selection's inverse row reads the same), and compared with
+tools/rrmsn.py's log_rows:
+
+  1. L in flight: mode MAP, the page - `MISSIONS 2/6   DONE 0`, each
+     entry's three rows (the NAME and the giver's faction; `> VERB` and the
+     target node; the lanes and the pay), the first selected (inverse), the
+     keys row;
+  2. Down: the selection on the second entry - its rows inverse, the
+     first's not;
+  3. Enter: the GALAXY map, its selection the entry's target node, the
+     target ringed by the site's diamond (HOT pixels at its points);
+  4. L on the galaxy map: the page again; Up; Del: the keys row reads
+     `ABANDON? Y/N`; Y: slot 0 freed, its crate swept out of the hold, the
+     page `MISSIONS 1/6`;
+  5. Esc: back to the galaxy map (where L came from); Esc: SYSTEM; M: the
+     SYSTEM map - no POI marked `!` (slot 0's target abandoned); the log
+     written again: M - its target POI's row starts with `!`, no other;
+  6. L on the system map, Esc: the system map again.
+
+MSNLOGRED=1 is the red arm: slot 2's entry written with ML_SET 0 (free) -
+the page reads `MISSIONS 1/6` and step 1 FAILS. MSNSHOTS=dir keeps the
+glass (the row's own: build/regulus-proto/missions/ when unset).
+
+    python3 tests/regulusmsnlog.py [--machine os8088_xt_vga|..._cga_gla|..._herc_gla]
+
+Hercules is read off the card's page 0 (B0000), not the rendered frame:
+MartyPC's Hercules raster crops the left edge, and the page starts there.
+"""
+import os
+import re
+import struct
+import sys
+from collections import Counter
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.append(os.path.join(HERE, "unit"))
+import os88marty as M                                       # noqa: E402
+import os88ui                                               # noqa: E402
+import regulusgen as RG                                     # noqa: E402
+import regulusnavkeys as NK                                 # noqa: E402
+import rrenc as E                                           # noqa: E402
+import rrgal as G                                           # noqa: E402
+import rrmsn as MS                                          # noqa: E402
+import rrprobe                                              # noqa: E402
+import rrfac                                                # noqa: E402
+from os88fixture import need                                # noqa: E402
+
+K = rrprobe.K
+GSEED = 0x2A17
+MLOG = K["RRST_RUN"] + K["RRRN_MLOG"]
+HOLD = K["RRST_RUN"] + K["RRRN_HOLD"]
+FAILS = []
+SCR = "build/rrscr.lst"
+
+
+def check(cond, msg):
+    if not cond:
+        FAILS.append(msg)
+        print("regulusmsnlog: FAIL " + msg, flush=True)
+    return cond
+
+
+def shot(m, tag, name):
+    d = os.environ.get("MSNSHOTS") or os.path.join(ROOT, "build", "regulus-proto", "missions")
+    os.makedirs(d, exist_ok=True)
+    wd, ht, data = m.fbuf(0)
+    M.write_png_rgb(os.path.join(d, "%s-%s.png" % (tag, name)), wd, ht, data)
+
+
+def premise():
+    """the pool's MISSIONS headers (CORE sets load first: their indices are
+    the same at any machine's budget) -> {name: pool index}; the galaxy"""
+    g = G.galaxy(GSEED)
+    ld = E.ram_load(GSEED, g, open(os.path.join(ROOT, "build", "rrgen", "regulus.enc"),
+                                   "rb").read(), 49232)
+    hs = [pi for pi, r in enumerate(ld["pool"])
+          if r["set"] == E.MSN_SET["id"] and r["trig"] == E.TRIG_MISSION]
+    return g, {m["name"]: pi for m, pi in zip(E.MSNS, hs)}
+
+
+def log_bytes(entries):
+    b = bytearray(MS.ML_SIZE * MS.LOG_N)
+    for k, e in entries.items():
+        o = k * MS.ML_SIZE
+        b[o:o + 8] = bytes([e["set"], e["hdr"], e["state"], e["gnode"], e["gpoi"], e["tnode"],
+                            e["tpoi"], e["lanes"]])
+        struct.pack_into("<H", b, o + MS.ML_PAY, e["pay"])
+    return bytes(b)
+
+
+def want_rows(g, names, entries, hdr_type):
+    """rrmsn.log_rows' words for the entries, as the page puts them"""
+    out = []
+    for k in sorted(entries):
+        e = entries[k]
+        nm = next(n for n, pi in names.items() if pi == e["hdr"])
+        fac = rrfac.FACTIONS[g["nodes"][e["gnode"]]["faction"]]["word"]
+        lanes = {MS.ML_INSYS: "IN SYSTEM", MS.ML_NOLIM: "-"}.get(e["lanes"], "%d LANES"
+                                                                  % e["lanes"])
+        out.append(["%-16s %s" % (nm, fac),
+                    "> %s %s" % (MS.TYPES[hdr_type[nm]][0], g["nodes"][e["tnode"]]["name"]),
+                    "  %s  %d CR" % (lanes, e["pay"])])
+    return out
+
+
+LW = 40     # the page's rows: NV_LW cells from the left (rrscrm.inc)
+
+
+class Glass(object):
+    """the screen read back as 8 x 8 cells against TABLES' glyphs"""
+    def __init__(self, m, p):
+        self.m, self.p = m, p
+        tb = p.block()["segs"]["TABLES"] << 4
+        raw = bytes(m.read(tb + K["RR_GLYPH_OFF"], 512))
+        self.glyph = {raw[8 * i:8 * i + 8]: chr(32 + i) for i in range(64)}
+        seg = p.block()["slots"]["M3"][0]
+        ctx = RG.label_off(SCR, "rr_ctx")
+        geo = bytes(m.read((seg << 4) + ctx + K["RRC_GEOM"] + K["RRG_SW"], 4))
+        self.sw, self.sh = struct.unpack("<HH", geo)
+
+    def grab(self):
+        if self.sw == 720:
+            # HERCULES: the card's page 0 (B0000, four banks of 90-byte rows),
+            # not the rendered frame - MartyPC's Hercules raster crops the
+            # left edge, and the page's columns 0 and 1 would read as gone
+            self.vram = bytes(self.m.read(0xB0000, 0x8000))
+            return
+        self.vram = None
+        self.w, self.h, self.data = self.m.fbuf(0)
+        self.kx, self.ky = self.w // self.sw, self.h // self.sh
+
+    def px(self, x, y):
+        if self.vram is not None:
+            b = self.vram[(y & 3) * 0x2000 + (y >> 2) * 90 + (x >> 3)]
+            return b"\xff\xff\xff" if b & (0x80 >> (x & 7)) else b"\0\0\0"
+        o = 3 * ((y * self.ky) * self.w + x * self.kx)
+        return bytes(self.data[o:o + 3])
+
+    def row(self, r, y0=None, cols=None):
+        """the text of screen row r (pixel row y0 if given) -> (text, inverse)"""
+        y0 = 8 * r if y0 is None else y0
+        cols = cols or LW
+        paper = Counter(self.px(x, y) for y in range(y0, y0 + 8)
+                        for x in range(0, 8 * cols)).most_common(1)[0][0]
+        s = ""
+        for c in range(cols):
+            g = bytes(sum(0x80 >> i for i in range(8) if self.px(8 * c + i, y0 + j) != paper)
+                      for j in range(8))
+            s += self.glyph.get(g, "#")
+        return s.rstrip(), paper != b"\0\0\0"
+
+
+def scr(m, p, pat, n=1):
+    seg = p.block()["slots"]["M3"][0]
+    return bytes(m.read((seg << 4) + RG.bss_off(SCR, pat), n))
+
+
+def poke_log(m, p, entries, crate):
+    seg = p.block()["segs"]["STATE"]
+    m.pause()
+    try:
+        m.write((seg << 4) + MLOG, log_bytes(entries))
+        if crate:
+            hold = bytes(m.read((seg << 4) + HOLD, 64))
+            k = next(i for i in range(0, 64, 2) if hold[i] == 0)
+            m.write((seg << 4) + HOLD + k, bytes([MS.I_MSN0, 1]))
+    finally:
+        m.run()
+
+
+def page(gl, tag, what, nwant, rows, sel):
+    gl.grab()
+    title = gl.row(0)[0]
+    check(title == "MISSIONS %d/6   DONE 0" % nwant, "%s: %s: the title %r" % (tag, what, title))
+    for k, wr in enumerate(rows):
+        for j, want in enumerate(wr):
+            got, inv = gl.row(2 + 3 * k + j)
+            check(got == want and inv == (k == sel), "%s: %s: entry %d row %d reads %r%s "
+                  "(want %r%s)" % (tag, what, k, j, got, " INVERSE" if inv else "", want,
+                                   " INVERSE" if k == sel else ""))
+    keys = gl.row(gl.sh // 8 - 1)[0]
+    print("regulusmsnlog: %s: %s: %r / %s / %r" % (tag, what, title,
+                                                   [gl.row(2 + i)[0] for i in range(3 * len(rows))],
+                                                   keys), flush=True)
+    return keys
+
+
+def marks(m, p, gl, npoi):
+    """the system map's list: the rows whose name (at LY_MAPL, right of the
+    picture) is marked `!` - the picture's own dots never read as `!X`"""
+    gl.grab()
+    ml0 = struct.unpack("<H", scr(m, p, r"mov \[nv_ml0\], bx", 2))[0]
+    mpt = scr(m, p, r"mov \[nv_mpt\], al")[0]
+    out = []
+    for i in range(npoi):
+        y = ml0 + i * mpt + (1 if mpt > 8 else 0)
+        txt = "".join(gl.row(0, y0=y, cols=gl.sw // 8)[0])
+        if re.search(r"![A-Z0-9]", txt):
+            out.append(i)
+    return out
+
+
+ADAPTERS = ("os8088_5150_cga_gla", "os8088_5150_herc_gla", "os8088_xt_vga")
+
+
+def one(machine):
+    tag = "cga" if "cga" in machine else ("herc" if "herc" in machine else "vga")
+    red = bool(os.environ.get("MSNLOGRED"))
+    g, names = premise()
+    SP, SH = RG._maps()
+    with os88ui.boot(RG.RF.SYSIMG, apps=RG.RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = RG.door(ui, m, w)
+        if not RG.new_run_here(m, p, SH, tag, gseed=GSEED, docked=True):
+            sys.exit(1)
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "NEW RUN docked", 30.0)
+        p.wait_ticks(6)
+        RG.intro_past(m, p)
+        p.wait_ticks(4)
+        NK.key(p, "Escape", "LEAVE")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+        p.wait_ticks(40)
+        RG.calm(m, p, None)
+        home = RG.run_block(m, p)[K["RRRN_NODE"]]
+        npoi = RG.state_read(m, p, K["RRST_SYS"], 16)[3]
+        hops = G.hops(g, home) if hasattr(G, "hops") else None
+        far = next(n for n in range(len(g["nodes"])) if n != home and (
+            hops is None or hops[n] == 2))
+        tpoi = 1
+        e0 = dict(set=3, hdr=names["THE SPARE PUMP"], state=1 | MS.MLS_RES | MS.MLS_CARGO,
+                  gnode=home, gpoi=2, tnode=home, tpoi=tpoi, lanes=MS.ML_INSYS, pay=220)
+        e2 = dict(set=0 if red else 3, hdr=names["WANTED: 1 PIRATE"], state=1, gnode=home,
+                  gpoi=2, tnode=far, tpoi=3, lanes=5, pay=900)
+        ents = {0: e0, 2: e2}
+        poke_log(m, p, ents, crate=True)
+        types = {mm["name"]: MS.TYPE_IDS.get(mm["type"], 0) for mm in E.MSNS}
+        gl = Glass(m, p)
+        # 1. L in flight
+        NK.key(p, "KeyL", "L: the log page")
+        p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the log page", 20.0)
+        p.wait_ticks(10)
+        shot(m, tag, "log-1")
+        keys = page(gl, tag, "L in flight", 2, want_rows(g, names, {0: e0, 2: e2}, types), 0)
+        check(keys == "ENTER MAP  DEL ABANDON  ESC", "%s: the keys row %r" % (tag, keys))
+        # 2. Down
+        NK.key(p, "ArrowDown", "Down")
+        p.wait_ticks(6)
+        shot(m, tag, "log-2-down")
+        page(gl, tag, "Down", 2, want_rows(g, names, {0: e0, 2: e2}, types), 1)
+        # 3. Enter: the galaxy map at the target, ringed
+        NK.key(p, "Enter", "Enter: the galaxy map")
+        p.wait_ticks(30)
+        shot(m, tag, "log-3-galaxy")
+        gsel = scr(m, p, r"mov \[nv_gsel\], al")[0]
+        check(gsel == far, "%s: Enter: the galaxy map's selection %d (want the target %d)"
+              % (tag, gsel, far))
+        gl.grab()
+        gk = scr(m, p, r"mov \[nv_gk\], al")[0]
+        gox = struct.unpack("<H", scr(m, p, r"mov \[nv_gox\], bx", 2))[0]
+        goy = struct.unpack("<H", scr(m, p, r"mov \[nv_goy\], cx", 2))[0]
+        nd = RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_NODES"] + 8 * far, 2)
+        cx, cy = (nd[0] << gk) + gox, (nd[1] << gk) + goy
+        lit = sum(gl.px(cx + (dx << (gk + 1)), cy + (dy << (gk + 1))) != b"\0\0\0"
+                  for dx, dy in ((0, -2), (-1, -1), (1, -1), (-2, 0), (2, 0), (-1, 1), (1, 1),
+                                 (0, 2)))
+        check(lit == 8, "%s: the target node %d ringed: %d of the diamond's 8 points lit"
+              % (tag, far, lit))
+        # 4. L on the galaxy map; Up; Del; Y
+        NK.key(p, "KeyL", "L: the log page from the galaxy map")
+        p.wait_ticks(10)
+        NK.key(p, "ArrowUp", "Up")
+        p.wait_ticks(4)
+        NK.key(p, "Delete", "Del: abandon?")
+        p.wait_ticks(4)
+        gl.grab()
+        shot(m, tag, "log-4-ask")
+        ask = gl.row(gl.sh // 8 - 1)[0]
+        check(ask == "ABANDON? Y/N", "%s: Del: the keys row %r" % (tag, ask))
+        NK.key(p, "KeyY", "Y: abandon")
+        p.wait_ticks(10)
+        shot(m, tag, "log-5-abandoned")
+        page(gl, tag, "abandoned", 1, want_rows(g, names, {2: e2}, types), 0)
+        lg = RG.state_read(m, p, MLOG, MS.ML_SIZE)
+        hold = RG.state_read(m, p, HOLD, 64)
+        check(lg == bytes(MS.ML_SIZE) and MS.I_MSN0 not in hold[0::2],
+              "%s: Y: slot 0 %s, its crate %s (want freed, swept)"
+              % (tag, lg.hex(), "swept" if MS.I_MSN0 not in hold[0::2] else "STILL HELD"))
+        # 5. Esc, Esc; M: no mark; the log again; M: the mark
+        NK.key(p, "Escape", "Esc: back to the galaxy map")
+        p.wait_ticks(20)
+        check(scr(m, p, r"mov byte \[nv_gal\], 1")[0] == 1 and p.block()["mode"] == K["RRMO_MAP"],
+              "%s: Esc from the log: the galaxy map (where L came from)" % tag)
+        NK.key(p, "Escape", "Esc: SYSTEM")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        NK.key(p, "KeyM", "M: the system map")
+        p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the system map", 20.0)
+        p.wait_ticks(20)
+        got = marks(m, p, gl, npoi)
+        check(got == [], "%s: no target in this system: marked %r" % (tag, got))
+        NK.key(p, "Escape", "Esc: SYSTEM")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        poke_log(m, p, ents, crate=False)
+        NK.key(p, "KeyM", "M: the system map")
+        p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the system map", 20.0)
+        p.wait_ticks(20)
+        shot(m, tag, "log-6-sysmap")
+        got = marks(m, p, gl, npoi)
+        check(got == [tpoi], "%s: the system map marks %r with `!` (want POI %d alone)"
+              % (tag, got, tpoi))
+        # 6. L on the system map, Esc back
+        NK.key(p, "KeyL", "L: the log page from the system map")
+        p.wait_ticks(10)
+        gl.grab()
+        check(gl.row(0)[0].startswith("MISSIONS"), "%s: L on the system map: the page" % tag)
+        NK.key(p, "Escape", "Esc: back to the system map")
+        p.wait_ticks(20)
+        check(scr(m, p, r"mov byte \[nv_gal\], 1")[0] == 0 and p.block()["mode"] == K["RRMO_MAP"],
+              "%s: Esc: the system map again" % tag)
+
+
+def main():
+    need(RG.RF.SYSIMG)
+    need(RG.RF.GAMEIMG)
+    machines = ([sys.argv[sys.argv.index("--machine") + 1]] if "--machine" in sys.argv
+                else ADAPTERS)
+    for machine in machines:
+        one(machine)
+    if FAILS:
+        print("regulusmsnlog: %d FAILED" % len(FAILS))
+        sys.exit(1)
+    print("regulusmsnlog: OK - %s: the log page read back as rrmsn.log_rows, the selection "
+          "inverse, Enter at the target ringed, Del/Y abandoned and swept, `!` on the system "
+          "map" % ", ".join(m.split("_")[2] for m in machines))
+
+
+if __name__ == "__main__":
+    main()

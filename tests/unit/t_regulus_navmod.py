@@ -64,7 +64,7 @@ import rrnav as N                                           # noqa: E402
 import rrprobe                                              # noqa: E402
 import rrsim as S                                           # noqa: E402
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR  # noqa: E402
-from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_BX,  # noqa: E402
+from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_EFLAGS, UC_X86_REG_BX,  # noqa: E402
                                UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_DX,
                                UC_X86_REG_ES, UC_X86_REG_IP, UC_X86_REG_SP,
                                UC_X86_REG_SS)
@@ -124,6 +124,11 @@ class Host(object):
             uc.reg_write(UC_X86_REG_AX, 0)
         elif ah == K["RRSV_TONE"]:
             self.tones += 1
+        elif ah == K["RRSV_RUNRAM"]:    # (23.14.1) no RUN'S RAM here: CF=1, so
+            uc.reg_write(UC_X86_REG_EFLAGS,     # NAV's encounters and the
+                         uc.reg_read(UC_X86_REG_EFLAGS) | 1)    # missions' log
+            # (ne_pool, ms_ram) stand down instead of writing through
+            # whatever ES the call left
 
     def call(self, verb, ax=0, dx=0):
         mu = self.mu
