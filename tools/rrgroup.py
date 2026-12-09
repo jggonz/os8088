@@ -1,56 +1,81 @@
 #!/usr/bin/env python3
-"""rrgroup.py - Regulus Run's GROUP parts (REGULUS-SPEC 7.6, RR_ABI 87; any
-size since RR_ABI 91, 7.6.6).
+"""rrgroup.py - Regulus Run's two door parts: THE EVERYTHING PART and THE
+KITS (REGULUS-SPEC 7.6, RR_ABI 134).
 
-    python3 tools/rrgroup.py -o build/rrgf.rrg --fmt lz4 MEMBER...
-    python3 tools/rrgroup.py --list build/rrgf.rrg
-    python3 tools/rrgroup.py --pad-to N ...  # zeros between the table and
-                                             # the streams to N bytes (a TEST
-                                             # knob, `make RRGPAD=N`: never
-                                             # shipped)
+    python3 tools/rrgroup.py every -o build/rrev.rrg --fmt lzb \\
+        --layout build/rrgen/rrlayout.inc --emit build/rrgen/rrev.inc \\
+        --base VID.bin --base R3D.bin DATA... MODULE...
+    python3 tools/rrgroup.py kits -o build/rrkit.rrg --fmt lzb \\
+        --emit build/rrgen/rrkits.inc MEMBER...      # in the file's order
+    python3 tools/rrgroup.py --list build/rrev.rrg [--fmt lzb]
+    ... every --pad-to N                    # zeros between the table and the
+                                            # streams to N bytes (a TEST knob,
+                                            # `make RRGPAD=N`: never shipped)
 
-THE OWNER'S DISK STRUCTURE (2026-12-08, REGULUS-OPEN-QUESTIONS Q2): "We
-always load everything except the individual renderer type and the cockpit
-art, so we can store the rest as one 'part' on disk. Or two parts." A GROUP
-is one PLAIN part of REGULUS.O88 holding several members, each its own LZ4
-stream (os88lz.py, the near-call filter where it is shorter - the same
-streams os88pkg.py would have written for each as a part of its own), read
-by the spine - in as many OSAPI_FILE_READ_ATs as it needs, a group being
-any size (7.6.6) - into the top of the group's BLOCK -
-the run of carve rows that are its modules' slots - and expanded member by
-member: the data members into their shared segments first, then the modules
-DOWN the block in its order, each stream ending at or past where its module
-ends (SPEC.md 20.13.7: a stream packed above its destination is never
-overtaken - op_into's rule, for a run of slots). tools/rrbudget.py holds the
-block's order and that inequality for every member, with the worst-case
-sector slack.
+THE EVERYTHING PART is what every machine loads (the owner, 2026-12-08:
+"we always load everything except the individual renderer type and the
+cockpit art, so we can store the rest as one 'part' on disk"), in TWO
+SECTIONS a door reads in that order:
+
+  SECTION A - the header, the table, then a stream each for the BASES (VID's
+  and R3D's whole builds, 7.5: the alternates' deltas are added to them) and
+  the DATA (the panel TEXT, the ART, the PROPS, the topics - each its own
+  stream, near-call filter where it is shorter). Read into the top of the
+  module block; the bases expand into their slot (the machine's alternate IS
+  the base) or into the block's BOTTOM as scratch (a delta waits for it in
+  its slot), the data into their shared segments.
+  THE IMAGE - ONE stream of the module block W1 M2 M3 M1 M4 M5 M6 S exactly
+  as the carve lays it (each module at its slot's offset, ZEROS between: a
+  module's bss and its slot's idle room), each module near-call FILTERED
+  first where that makes its own stream shorter (the kernel undoes a filter
+  only for an output under 64KB, SPEC.md 20.13.9.4: the spine undoes these,
+  a module at a time - the entry's flag). Read into the top of the block
+  and expanded IN PLACE from W1's first byte (SPEC.md 20.13.7: a stream
+  ending at or above its output's end is never overtaken - rrbudget holds
+  it with the worst sector slack).
+
+THE KITS are what a machine loads ONE of: its R3D delta, its VID delta, its
+PILOT STORE and its cockpit composer, each its own stream, PARAGRAPH-aligned
+(a member read alone is an op_into row: the composer's re-read), in an
+order where every machine's members lie TOGETHER - one READ_AT a door:
+
+  3dk F0 ckh | 3dp vp F2 ckl F1 3dc vidc   (lone Hercules 0-2; Hercules +
+  colour 1-2; VGA/EGA 3-6; CGA 6-9)
+
+The pilot stores are members of their own between the kits that share
+them, so a store two adapters need is one copy (the follow-up that derives
+CGA's portraits from F2 moves F1 out and CGA's run becomes 5-8).
 
 A MEMBER is a file this tool recognises by its own first bytes:
 
-  module   'RRM1' (a module binary, or tools/rrdelta.py's delta part, whose
-           header bytes are the module's: 7.5) -> its slot, at offset 0
-  'A'      'RRA', 1: THE ART (13.5)      -> TABLES, offset 0
-  'T'      'RRT', 1: the panel TEXT      -> MODELS, offset 0
-  'P'      'RRP', 1: THE PROPS (11.6)    -> MODELS, RRP_OFF
-  'K'      'RRK', 1: a TOPIC (19.11)     -> THE TOPIC STORE, RRK_T<id>_OFF
-  'Z'      'RRZ', 1: a PACKED topic (19.11.5) -> the same place: the store
-           keeps it packed, the spine unpacks it into the window at its open
-  'F'      'RRF', 1: THE PILOT STORE of one adapter (21.8) -> TABLES, RRF_OFF;
-           its id the VID module that adapter loads (RRM_VID, RRM_VIDC,
-           RRM_VP): the door expands only the one whose id is its rr_vid
+  module   'RRM1' (a module binary; a DELTA part - tools/rrdelta.py's, whose
+           header bytes are the module's: 7.5 - is kind 'D' in a kit)
+  'A' 'T' 'P' 'K' 'Z'  the ART, the panel TEXT, the PROPS, a topic, a packed
+           topic -> TABLES 0, MODELS 0, MODELS RRP_OFF, THE TOPIC STORE
+  'F'      'RRF', 1: THE PILOT STORE of one adapter (21.8) -> TABLES,
+           RRF_OFF; its id the VID module that adapter loads
+  'C'      a cockpit composer ('RR', its letter 'H' or 'L', 1: rrckp.asm)
 
-THE FORMAT (little endian):
+THE EVERYTHING PART'S FORMAT (little endian):
 
-  +0   'RG', db 2, db n (members), dd the group's bytes
-  +8   n x 12: db kind (0 a module, else 'A' 'T' 'P' 'K' 'Z'), db dest (the
-       spine's rr_segd word: a slot 0..RR_NSLOT-1, RR_NSLOT + RRSEG_* a
-       shared segment; 0FFh THE TOPIC STORE), dw its offset there in
-       PARAGRAPHS, dw the member's bytes, dw its stream's bytes, dw the
-       stream's offset in the group's bits 0-15, db the member's id
-       (module RRM_*, topic RRK_*; 0), db the offset's bits 16-23
-  then (--pad-to's zeros, a test's) the streams, in the entries' order: the
-  data members first, then the modules in the order given (the block's).
-  Version 1 (RR_ABI 87-90) was a word of length and a word of offset.
+  +0   'RG', db 3, db n (entries), dd the part's bytes
+  +8   n x 12: db kind (0 a module, 'B' a base, 'I' THE IMAGE, else a data
+       letter), db dest (rr_segd's word: a slot, RR_NSLOT + RRSEG_* a shared
+       segment, 0FFh THE TOPIC STORE), dw X, dw the member's bytes (bits
+       0-15), dw its stream's (0-15), dw the stream's offset in the part
+       (0-15), db the module's, base's or topic's id, db the offset's bits
+       16-23. X is a data member's paragraph in its segment; a module's
+       FLAGS (bit 0: near-call filtered); THE IMAGE's length bits 16-23 (low
+       byte) and its stream's (high byte).
+  The entries: the bases, the data, THE IMAGE, then its modules in the
+  block's order (the spine copies THE IMAGE's entry and its modules' before
+  the image's read overwrites the table). A module entry's offset is its
+  slot's in the block (no stream of its own).
+  then (--pad-to's zeros) the streams: the bases', the data's, THE IMAGE.
+  Version 2 (RR_ABI 91-133) was the GROUPS', a stream a member.
+
+THE KITS' FORMAT: the members' streams, each from a paragraph; their table
+is the spine's (--emit writes rrkits.inc: RR_KTAB, RR_KRUN).
 """
 import argparse
 import os
@@ -64,16 +89,21 @@ import os88lz                   # noqa: E402
 
 GE_SIZE = 12
 GH_SIZE = 8
-VER = 2
+VER = 3
 STORE = 0xFF
-GMAX = 1 << 24                  # a stream's offset is 24 bits (and a group
-                                # that big is no block's anyway)
+GMAX = 1 << 24                  # a stream's offset is 24 bits
+FL_E8 = 1                       # a module entry's flag: near-call filtered
+BLOCK = ("W1", "M2", "M3", "M1", "M4", "M5", "M6", "S")   # THE MODULE BLOCK,
+                                # the carve's order (rrbudget.CARVE less X1)
 
 
 def equs():
     import rrbudget
-    k = rrbudget.equs()
-    return k
+    return rrbudget.equs()
+
+
+def fid_of(fmt):
+    return os88lz.LZ4 if fmt == "lz4" else os88lz.LZB
 
 
 def topic_offs(gen):
@@ -87,11 +117,28 @@ def topic_offs(gen):
     return out
 
 
+def slot_kb(layout):
+    """{slot name: KB} out of rrlayout.inc."""
+    out = {}
+    for line in open(layout, encoding="utf-8"):
+        m = re.match(r"^RRS_(\w+?)_KB\s+equ (\d+)", line)
+        if m:
+            out[m.group(1)] = int(m.group(2))
+    return out
+
+
+def block_offs(kb):
+    """{slot name: its byte offset in THE MODULE BLOCK}, and its bytes."""
+    at, out = 0, {}
+    for s in BLOCK:
+        out[s] = at
+        at += kb[s] * 1024
+    return out, at
+
+
 def member(path, k, toffs):
-    """(kind, dest, offset in paragraphs, id, bytes) of one member file."""
+    """(kind, dest, X, id, bytes) of one data member file."""
     b = open(path, "rb").read()
-    if b[:4] == b"RRM1":
-        return 0, b[6], 0, b[4], b
     if b[:2] != b"RR" or len(b) < 8 or b[3] != 1:
         raise SystemExit("rrgroup: %s is no member this tool knows" % path)
     t = chr(b[2])
@@ -104,11 +151,6 @@ def member(path, k, toffs):
         if k["RRP_OFF"] % 16:
             raise SystemExit("rrgroup: RRP_OFF is not a paragraph")
         return ord(t), seg + k["RRSEG_MODELS"], k["RRP_OFF"] // 16, 0, b
-    if t == "F":
-        vid = (k["RRM_VID"], k["RRM_VIDC"], k["RRM_VP"])[b[6]]
-        if k["RRF_OFF"] % 16:
-            raise SystemExit("rrgroup: RRF_OFF is not a paragraph")
-        return ord(t), seg + k["RRSEG_TABLES"], k["RRF_OFF"] // 16, vid, b
     if t in ("K", "Z"):
         tid = b[7]
         off = toffs.get(tid)
@@ -116,88 +158,286 @@ def member(path, k, toffs):
             raise SystemExit("rrgroup: topic %d has no paragraph in the store "
                              "(rrtopic.inc)" % tid)
         return ord(t), STORE, off // 16, tid, b
-    raise SystemExit("rrgroup: %s: an 'RR%s' record is no member" % (path, t))
+    raise SystemExit("rrgroup: %s: an 'RR%s' record is no member of the "
+                     "everything part" % (path, t))
 
 
-def build(paths, k, fmt, gen, pad=0):
-    fid = os88lz.LZ4 if fmt == "lz4" else os88lz.LZB
+def pack(b, fid, what):
+    z = os88lz.compress(b, fid, filt=True, tight=True)
+    if os88lz.decompress(z, fid, len(b)) != b:
+        raise SystemExit("rrgroup: %s did not round-trip" % what)
+    if os88lz.in_place_margin(b, fid, packed=z):
+        raise SystemExit("rrgroup: %s's stream wants an in-place margin" % what)
+    return z
+
+
+def image(mods, offs, fid):
+    """THE IMAGE: [(slot, id, flags, bytes)] and the block's bytes up to the
+    last module's end - each module filtered where its own stream is
+    shorter so."""
+    out, img = [], bytearray()
+    for s in BLOCK:
+        m = mods.get(s)
+        if m is None:
+            continue
+        mid, b = m
+        f = os88lz.bcj_encode(b)
+        fl = 0
+        if f != b and len(os88lz.compress(f, fid, tight=True)) < \
+                len(os88lz.compress(b, fid, tight=True)):
+            fl, b = FL_E8, f
+        if len(img) > offs[s]:
+            raise SystemExit("rrgroup: the module in slot %s starts inside "
+                             "the one before it" % s)
+        img += bytes(offs[s] - len(img)) + b
+        out.append((s, mid, fl, len(b)))
+    return out, bytes(img)
+
+
+def build_every(bases, datas, modpaths, k, fmt, gen, layout, pad=0):
+    fid = fid_of(fmt)
     toffs = topic_offs(gen)
-    ms = [member(p, k, toffs) + (p,) for p in paths]
-    ms = [m for m in ms if m[0]] + [m for m in ms if not m[0]]
-    n = len(ms)
+    kb = slot_kb(layout)
+    offs, _blk = block_offs(kb)
+    sidx = {s: k["RRS_" + s] for s in BLOCK}
+    ents = []                   # (kind, dest, X, len, id, bytes or None)
+    for p in bases:
+        b = open(p, "rb").read()
+        if b[:4] != b"RRM1":
+            raise SystemExit("rrgroup: --base %s is no module" % p)
+        ents.append((ord("B"), b[6], 0, b[4], b, p))
+    for p in datas:
+        kind, dest, x, mid, b = member(p, k, toffs)
+        ents.append((kind, dest, x, mid, b, p))
+    mods = {}
+    for p in modpaths:
+        b = open(p, "rb").read()
+        if b[:4] != b"RRM1":
+            raise SystemExit("rrgroup: %s is no module" % p)
+        name = [s for s in BLOCK if sidx[s] == b[6]]
+        if not name:
+            raise SystemExit("rrgroup: %s's slot %d is not in the module "
+                             "block" % (p, b[6]))
+        if name[0] in mods:
+            raise SystemExit("rrgroup: two modules for slot %s" % name[0])
+        mods[name[0]] = (b[4], b)
+    ms, img = image(mods, offs, fid)
+    zi = os88lz.compress(img, fid, tight=True)
+    if os88lz.decompress(zi, fid, len(img)) != img:
+        raise SystemExit("rrgroup: THE IMAGE did not round-trip")
+    if os88lz.in_place_margin(img, fid, packed=zi):
+        raise SystemExit("rrgroup: THE IMAGE's stream wants an in-place margin")
+    n = len(ents) + 1 + len(ms)
     at = GH_SIZE + GE_SIZE * n + pad
-    ents, streams = [], []
-    for kind, dest, off, mid, b, p in ms:
-        z = os88lz.compress(b, fid, filt=True, tight=True)
-        if os88lz.decompress(z, fid, len(b)) != b:
-            raise SystemExit("rrgroup: %s did not round-trip" % p)
-        if os88lz.in_place_margin(b, fid, packed=z):
-            raise SystemExit("rrgroup: %s's stream wants an in-place margin" % p)
-        ents.append(struct.pack("<BBHHHHBB", kind, dest, off, len(b), len(z),
-                                at & 0xFFFF, mid, at >> 16))
+    tab, streams = [], []
+    for kind, dest, x, mid, b, p in ents:
+        z = pack(b, fid, p)
+        tab.append(struct.pack("<BBHHHHBB", kind, dest, x, len(b), len(z),
+                               at & 0xFFFF, mid, at >> 16))
         streams.append(z)
         at += len(z)
-    total = at
+    ioff = at
+    tab.append(struct.pack("<BBHHHHBB", ord("I"), k["RRS_W1"],
+                           (len(img) >> 16) | (len(zi) >> 16) << 8,
+                           len(img) & 0xFFFF, len(zi) & 0xFFFF,
+                           at & 0xFFFF, 0, at >> 16))
+    for s, mid, fl, ln in ms:
+        tab.append(struct.pack("<BBHHHHBB", 0, sidx[s], fl, ln, 0,
+                               offs[s] & 0xFFFF, mid, offs[s] >> 16))
+    streams.append(zi)
+    total = at + len(zi)
     if total >= GMAX:
-        raise SystemExit("rrgroup: %d bytes - a stream's offset is 24 bits"
-                         % total)
+        raise SystemExit("rrgroup: %d bytes - an offset is 24 bits" % total)
     out = b"RG" + bytes([VER, n]) + struct.pack("<I", total) + \
-        b"".join(ents) + bytes(pad) + b"".join(streams)
+        b"".join(tab) + bytes(pad) + b"".join(streams)
     assert len(out) == total
-    return out
+    return out, ioff
 
 
 def parse(b):
-    """[(kind, dest, off, len, packed, soff, id)] of a group's bytes."""
+    """[(kind, dest, X, len, packed, soff, id)] of the everything part,
+    THE IMAGE's length and packed bytes whole (24 bits)."""
     if b[:3] != b"RG" + bytes([VER]):
-        raise ValueError("not a group")
+        raise ValueError("not the everything part (v%d)" % VER)
     n = b[3]
     out = []
     for i in range(n):
-        kind, dest, off, ln, pk, slo, mid, shi = struct.unpack_from(
+        kind, dest, x, ln, pk, slo, mid, shi = struct.unpack_from(
             "<BBHHHHBB", b, GH_SIZE + GE_SIZE * i)
-        out.append((kind, dest, off, ln, pk, slo | shi << 16, mid))
+        if kind == ord("I"):
+            ln |= (x & 0xFF) << 16
+            pk |= (x >> 8) << 16
+        out.append((kind, dest, x, ln, pk, slo | shi << 16, mid))
     return out
 
 
 def unpack(b, fmt):
-    """[(entry, bytes)] - each member expanded (the host's reading)."""
-    fid = os88lz.LZ4 if fmt == "lz4" else os88lz.LZB
-    return [(e, os88lz.decompress(b[e[5]:e[5] + e[4]], fid, e[3]))
-            for e in parse(b)]
+    """[(entry, bytes)] - every stream expanded (the host's reading); a
+    module entry's bytes are its image out of THE IMAGE, filter undone."""
+    fid = fid_of(fmt)
+    es = parse(b)
+    out, img = [], None
+    for e in es:
+        if e[0] == ord("I"):
+            img = os88lz.decompress(b[e[5]:e[5] + e[4]], fid, e[3])
+            out.append((e, img))
+        elif e[0] == 0:
+            m = img[e[5]:e[5] + e[3]]
+            out.append((e, os88lz.bcj_decode(m) if e[2] & FL_E8 else m))
+        else:
+            out.append((e, os88lz.decompress(b[e[5]:e[5] + e[4]], fid, e[3])))
+    return out
+
+
+# --- THE KITS ----------------------------------------------------------------
+def kit_member(path, k):
+    """(key, kind letter, id, bytes) of one kit member."""
+    b = open(path, "rb").read()
+    if b[:4] == b"RRM1":
+        return "D:%d" % b[4], "D", b[4], b
+    if b[:2] == b"RR" and len(b) > 6 and b[3] == 1 and chr(b[2]) == "F":
+        return "F:%d" % b[6], "F", (k["RRM_VID"], k["RRM_VIDC"],
+                                    k["RRM_VP"])[b[6]], b
+    if b[:2] == b"RR" and len(b) > 6 and b[3] == 1 and chr(b[2]) in "HL":
+        return "C:" + chr(b[2]), "C", b[2], b
+    raise SystemExit("rrgroup: %s is no kit member (a delta, a pilot store, "
+                     "a composer)" % path)
+
+
+def kit_runs(keys, k):
+    """[(label, R3D id, first, count)] - each machine's members, which must
+    lie together in the file (rrbudget.MACHINES, MACHINE_BLK)."""
+    import rrbudget
+    out = []
+    for label, (vn, rn) in rrbudget.MACHINES:
+        _c, letter, st = rrbudget.MACHINE_BLK[label]
+        want = {"F:%d" % st, "C:" + letter}
+        if k[vn] != k["RRM_VID"]:
+            want.add("D:%d" % k[vn])
+        if k[rn] != k["RRM_R3D"]:
+            want.add("D:%d" % k[rn])
+        at = [i for i, key in enumerate(keys) if key in want]
+        if len(at) != len(want):
+            raise SystemExit("rrgroup: kits: %s needs %s and the kits hold %s"
+                             % (label, sorted(want), keys))
+        if at[-1] - at[0] + 1 != len(at):
+            raise SystemExit("rrgroup: kits: %s's members do not lie together "
+                             "(%s) - one read a door" % (label, at))
+        out.append((label, k[rn], at[0], len(at)))
+    return out
+
+
+def build_kits(paths, k, fmt):
+    fid = fid_of(fmt)
+    ms = [kit_member(p, k) + (p,) for p in paths]
+    keys = [m[0] for m in ms]
+    runs = kit_runs(keys, k)
+    out, tab = bytearray(), []
+    for key, kind, mid, b, p in ms:
+        z = pack(b, fid, p)
+        out += bytes(-len(out) % 16)
+        tab.append((key, kind, mid, len(b), len(z), len(out) // 16, p))
+        out += z
+    if len(out) >= 0x100000:
+        raise SystemExit("rrgroup: kits: %d bytes - a member's paragraph is a "
+                         "word" % len(out))
+    return bytes(out), tab, runs
+
+
+def kits_inc(tab, runs, fmt):
+    lines = ["; GENERATED by tools/rrgroup.py kits: never edit, never commit.",
+             "; THE KITS (REGULUS-SPEC 7.6): a member each its own stream from "
+             "a paragraph of the",
+             "; part; a machine's members lie together and are ONE read.",
+             "RRKIT_FMT equ %d ; the door's streams' format (make RRZ=)"
+             % fid_of(fmt),
+             "RRKIT_N equ %d" % len(tab)]
+    for i, (key, kind, mid, ln, pk, para, p) in enumerate(tab):
+        if kind == "C":
+            lines.append("RRKIT_CK%s equ %d ; the composer '%s', alone "
+                         "(rr_ckld)" % (chr(mid), i, chr(mid)))
+    lines.append("%macro RR_KTAB 0 ; db kind, id; dw bytes, packed, "
+                 "paragraph")
+    for key, kind, mid, ln, pk, para, p in tab:
+        lines.append("    db '%s', %d\n    dw %d, %d, %d ; %s" % (
+            kind, mid, ln, pk, para, os.path.basename(p)))
+    lines.append("%endmacro")
+    lines.append("%macro RR_KRUN 0 ; db the machine's R3D id, its first "
+                 "member, their count, 0")
+    for label, rid, first, n in runs:
+        lines.append("    db %d, %d, %d, 0 ; %s" % (rid, first, n, label))
+    lines.append("%endmacro")
+    lines.append("RRKIT_NRUN equ %d" % len(runs))
+    return "\n".join(lines) + "\n"
+
+
+def every_inc(b, ioff):
+    es = parse(b)
+    ni = len(es) - [i for i, e in enumerate(es) if e[0] == ord("I")][0]
+    return ("; GENERATED by tools/rrgroup.py every: never edit, never commit.\n"
+            "; THE EVERYTHING PART (REGULUS-SPEC 7.6): SECTION A - the table, "
+            "the bases'\n; and the data's streams - is its first RREV_ALEN "
+            "bytes; THE IMAGE follows.\n"
+            "RREV_ALEN equ %d\nRREV_N equ %d\nRREV_NI equ %d ; THE IMAGE's "
+            "entry and its modules', the table's last\n"
+            % (ioff, len(es), ni))
+
+
+def write_if(path, txt):
+    """(always written: the part and its include are one make target)"""
+    open(path, "w", encoding="utf-8").write(txt)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("what", nargs="?", choices=("every", "kits"))
     ap.add_argument("-o", dest="out")
-    ap.add_argument("--fmt", default="lz4", choices=("lz4", "lzb"))
+    ap.add_argument("--fmt", default="lzb", choices=("lz4", "lzb"))
     ap.add_argument("--gen", default=os.path.join(ROOT, "build", "rrgen"))
+    ap.add_argument("--layout")
+    ap.add_argument("--emit")
+    ap.add_argument("--base", action="append", default=[])
     ap.add_argument("--list")
     ap.add_argument("--pad-to", type=int, default=0,
                     help="zeros between the table and the streams to make "
-                    "the group this many bytes (a TEST's group past 64KB: "
-                    "make RRGPAD=N, never shipped)")
+                    "the part this many bytes (a TEST's section A past "
+                    "64KB: make RRGPAD=N, never shipped)")
     ap.add_argument("members", nargs="*")
     a = ap.parse_args()
     k = equs()
     if a.list:
         b = open(a.list, "rb").read()
-        for e in parse(b):
-            print("kind %-3s dest %3d +%5d para  %6d -> %6d at %6d  id %d"
-                  % (chr(e[0]) if e[0] else "mod", e[1], e[2], e[3], e[4],
-                     e[5], e[6]))
+        for e, m in unpack(b, a.fmt):
+            print("kind %-3s dest %3d X %5d  %6d -> %6d at %6d  id %d" % (
+                chr(e[0]) if e[0] else "mod", e[1], e[2], e[3], e[4], e[5],
+                e[6]))
         return 0
-    out = build(a.members, k, a.fmt, a.gen)
+    if a.what == "kits":
+        out, tab, runs = build_kits(a.members, k, a.fmt)
+        open(a.out, "wb").write(out)
+        if a.emit:
+            write_if(a.emit, kits_inc(tab, runs, a.fmt))
+        print("rrgroup: %s: %d members, %d bytes; %s" % (
+            os.path.basename(a.out), len(tab), len(out), "; ".join(
+                "%s %d" % (lb, (tab[f + n - 1][5] * 16 + tab[f + n - 1][4])
+                           - tab[f][5] * 16) for lb, _r, f, n in runs)))
+        return 0
+    mods = [p for p in a.members if open(p, "rb").read(4) == b"RRM1"]
+    datas = [p for p in a.members if p not in mods]
+    out, ioff = build_every(a.base, datas, mods, k, a.fmt, a.gen, a.layout)
     if a.pad_to > len(out):
-        out = build(a.members, k, a.fmt, a.gen, a.pad_to - len(out))
-    for e, m in unpack(out, a.fmt):
-        pass                                    # (round trip, every member)
+        out, ioff = build_every(a.base, datas, mods, k, a.fmt, a.gen,
+                                a.layout, a.pad_to - len(out))
+    unpack(out, a.fmt)                          # (the round trip, every member)
     open(a.out, "wb").write(out)
-    print("rrgroup: %s: %d members, %d bytes (%s)" % (
-        os.path.basename(a.out), out[3], len(out),
-        ", ".join("%s%s %d->%d" % (chr(e[0]) if e[0] else "slot ", e[1] if
-                                   not e[0] else "", e[3], e[4])
-                  for e in parse(out))))
+    if a.emit:
+        write_if(a.emit, every_inc(out, ioff))
+    es = parse(out)
+    im = [e for e in es if e[0] == ord("I")][0]
+    print("rrgroup: %s: %d bytes - section A %d (%s), THE IMAGE %d -> %d" % (
+        os.path.basename(a.out), len(out), ioff,
+        ", ".join("%s %d->%d" % (chr(e[0]), e[3], e[4]) for e in es
+                  if e[0] not in (0, ord("I"))), im[3], im[4]))
     return 0
 
 

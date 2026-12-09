@@ -23702,7 +23702,8 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 #> [Applications] regulusdebug :: Regulus Run's DEBUG package (RRDEBUG=1: DBG in) in its own tree, build/rrdebug/regulus720.img
 #> [Knobs] RRDEBUG=1 :: Regulus Run WITH its debugger DBG (slot X1, Shift+F10) - a debug package, never the shipped one (REGULUS-SPEC 16)
-#> [Knobs] RRGPAD=N :: Regulus Run's data and shell groups padded to N bytes - a TEST package whose groups pass 64KB, in a private tree (REGULUS-SPEC 7.6.6)
+#> [Knobs] RRGPAD=N :: Regulus Run's everything part padded to N bytes between its table and its streams - a TEST package whose section A passes 64KB, in a private tree (REGULUS-SPEC 7.6.9)
+#> [Knobs] RRZ=lzb|lz4 :: the format of Regulus Run's door streams - THE EVERYTHING PART and THE KITS (REGULUS-SPEC 7.6); lzb by default, forced to the kernel's by COMPRESS=
 #> [Applications] regulusguide :: Regulus Run's design guide, one self-contained HTML page of its ships, arms, factions and pilots read from the game's own tables and art: build/regulus-guide.html (tools/rrguidebook.py)
 .PHONY: regulus regulusdisk regulusdebug regulusguide
 # THE GUIDE (the owner, 2026-12-09): a design reference, never shipped and
@@ -23729,36 +23730,41 @@ RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # source with another ships as tools/rrdelta.py's delta against it - the two
 # listings aligned line by line, the round trip proved byte for byte or the
 # build fails: R3D's and VID's builds that are not their slot's BASE (rr3dh,
-# rrvid) against it, SCR against NAV (17.21). A new build of R3D or VID is
-# one more name here, on its base's line (and its rr_mdir row RRMC_DELTA).
-# $(RRPARTMODS) is what is stitched, in $(RRMODS)' order.
-RRDELTA := rrvidc rrvp rr3dc rr3dp rr3dk rrscr
+# rrvid) against it. A new build of R3D or VID is one more name here, on its
+# base's line (its rr_mdir row RRMC_DELTA), and a member of a KIT below.
+# (SCR's delta against NAV went with the groups, RR_ABI 134: THE IMAGE is
+# one stream, and LZ finds NAV's bytes in SCR by itself.)
+RRDELTA := rrvidc rrvp rr3dc rr3dp rr3dk
 RRDELTAS := $(RRDELTA:%=$(BUILD)/%.rrd)
-# THE GROUPS (REGULUS-SPEC 7.6, RR_ABI 87; the owner: "we always load
-# everything except the individual renderer type and the cockpit art, so we
-# can store the rest as one 'part' on disk. Or two parts"): the modules every
-# machine loads, and the data, are GROUPS - THE DATA (7.6.4: the members
-# that live in the shared segments), the flight half, the shell half and
-# the pages (7.6.7, RR_ABI 117: SND and TLK) -
-# each tools/rrgroup.py's members behind a table, read by ONE
-# OSAPI_FILE_READ_AT into the top of a block of slots (each at most 64,513
-# bytes; rrbudget WATCHes past 56KB). A module's group is rrbudget.py's
-# GROUPS and regulus.asm's rr_mdir; its line here. A group more is a
-# <x>_MEMS line, a name in RRGROUPS (in GROUPS' order, the file's) and its
-# rule's line below, a row in GROUPS and rr_gdir, and RR_NGRP.
-# $(RRALTS) - the alternates and DBG - stay a part each, this machine's own.
-RRALTS := rrvidc rrvp rrvid rr3dc rr3dp rr3dk rr3dh $(if $(RRDEBUG),rrdbg)
-RRGD_MEMS = $(RRTEXT) $(RRART) $(RRPSTORE) $(RRPROPS) $(RRTOPS)
-RRGF_MEMS = $(BUILD)/rrflt.bin $(BUILD)/rrnav.bin $(BUILD)/rrscr.rrd
-RRGS_MEMS = $(BUILD)/rrshl.bin $(BUILD)/rrstn.bin
-RRGP_MEMS = $(BUILD)/rrtlk.bin $(BUILD)/rrstc.bin $(BUILD)/rrsnd.bin
-RRGROUPS := $(BUILD)/rrgd.rrg $(BUILD)/rrgf.rrg $(BUILD)/rrgs.rrg $(BUILD)/rrgp.rrg
-RRPARTMODS := $(foreach m,$(RRALTS),$(BUILD)/$(m).$(if $(filter $(m),$(RRDELTA)),rrd,bin))
+# THE DOOR'S TWO PARTS (REGULUS-SPEC 7.6, RR_ABI 134; the owner: "we always
+# load everything except the individual renderer type and the cockpit art,
+# so we can store the rest as one 'part' on disk"), tools/rrgroup.py's:
+# THE EVERYTHING PART - section A (the table, the BASES VID and R3D, the
+# DATA) and THE IMAGE, ONE stream of THE MODULE BLOCK (RREV_MODS in the
+# block's order, rrbudget.py's MBLOCK) - and THE KITS, a machine's R3D
+# delta, VID delta, pilot store and cockpit composer lying together, in
+# RRKIT_MEMS' order (rrbudget.py's MACHINES: each machine one read). Each
+# writes the include the spine assembles with (rrev.inc, rrkits.inc).
+# RRZ is their streams' format (lzb: 40KB less on the disk than lz4, at
+# LZB's decoding cost - 7.6.3); a COMPRESS=lz4 or lzb kernel reads only its
+# own, so COMPRESS= wins. $(RRPARTMODS) is DBG alone (a debug package's).
+RRZ ?= lzb
+RRZFMT := $(if $(filter lz4 lzb,$(COMPRESS)),$(COMPRESS),$(RRZ))
+ifeq ($(filter lz4 lzb,$(RRZFMT)),)
+$(error RRZ=$(RRZ) is not one of lz4, lzb)
+endif
+RRZSTAMP := $(BUILD)/.rrz-$(RRZFMT)
+$(RRZSTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrz-*
+	@touch $@
+RREV_BASES := $(BUILD)/rrvid.bin $(BUILD)/rr3dh.bin
+RREV_DATA = $(RRTEXT) $(RRART) $(RRPROPS) $(RRTOPS)
+RREV_MODS := $(foreach m,rrflt rrnav rrscr rrshl rrstn rrtlk rrstc rrsnd,$(BUILD)/$(m).bin)
+RRKIT_MEMS = $(BUILD)/rr3dk.rrd $(RRGEN)/rrfst0.bin $(BUILD)/rrckh.bin $(BUILD)/rr3dp.rrd $(BUILD)/rrvp.rrd $(RRGEN)/rrfst2.bin $(BUILD)/rrckl.bin $(RRGEN)/rrfst1.bin $(BUILD)/rr3dc.rrd $(BUILD)/rrvidc.rrd
+RRPARTMODS := $(if $(RRDEBUG),$(BUILD)/rrdbg.bin)
 $(BUILD)/rr3dc.rrd $(BUILD)/rr3dp.rrd $(BUILD)/rr3dk.rrd: $(BUILD)/%.rrd: $(BUILD)/%.bin $(BUILD)/rr3dh.bin tools/rrdelta.py
 	python3 tools/rrdelta.py $(word 2,$^) $< -o $@
 $(BUILD)/rrvidc.rrd $(BUILD)/rrvp.rrd: $(BUILD)/%.rrd: $(BUILD)/%.bin $(BUILD)/rrvid.bin tools/rrdelta.py
-	python3 tools/rrdelta.py $(word 2,$^) $< -o $@
-$(BUILD)/rrscr.rrd: $(BUILD)/rrscr.bin $(BUILD)/rrnav.bin tools/rrdelta.py
 	python3 tools/rrdelta.py $(word 2,$^) $< -o $@
 # R3D is ONE SOURCE BUILT ONCE A FORMAT (REGULUS-SPEC 11.5): rr3dh 1bpp
 # (Hercules, into COMPOSE), rr3dc 2bpp (CGA), rr3dp planar (VP's mode 0Dh),
@@ -23788,7 +23794,7 @@ RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGE
 regulus: $(BUILD)/regulus.o88
 $(RRGEN)/rrlayout.inc: $(RRMODBINS) $(BUILD)/rrstc.chk $(RRDELTAS) $(RRCKBINS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrpstore.inc tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
 	python3 tools/rrbudget.py --emit $@ $(if $(RRDEBUG),--debug) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(RRMODBINS)
-$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRDBGSTAMP) | $(BUILD)
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrkits.inc $(RRGEN)/rrev.inc kernel/lzfilt.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRDBGSTAMP) | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(RRDEBUG),-DRR_DEBUG) -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(RRMDEF_$*) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
@@ -23977,38 +23983,33 @@ $(BUILD)/rrstc.chk: $(BUILD)/rrstc.bin $(BUILD)/rrstn.bin $(BUILD)/rrtlk.bin too
 $(RRGEN)/rrstn.inc: tools/rrship.py tools/rricons.py tools/rrnrart.py tools/rrshipart.py tools/rrsim.py tools/rrpanel.py tools/rrtables.py $(wildcard apps/regulus/models/ships/*.rrm) | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrship.py stn $(RRGEN)
-# ITS PARTS ARE LZ4, its 8KB image LZB (REGULUS-SPEC 7, 2026-12-06): the
-# first door unpacks some 90KB of modules, art and text, and LZB's bit
-# decoder cost 2.25 s of it on the 5150's CGA (10.85 -> 8.60 s) and 2.6 s on
-# its Hercules (12.27 -> 9.68) for 15.7KB more on a disk with 228KB free.
-# A COMPRESS=lzb kernel reads no LZ4: there the parts stay LZB.
+# THE PARTS os88pkg PACKS ARE LZ4 - DBG's and the window pictures, since
+# RR_ABI 134; every part until then - its 8KB image LZB (REGULUS-SPEC 7,
+# 2026-12-06): the first door unpacked some 90KB of modules, art and text,
+# and LZB's bit decoder cost 2.25 s of it on the 5150's CGA (10.85 -> 8.60 s)
+# and 2.6 s on its Hercules (12.27 -> 9.68) for 15.7KB more on a disk with
+# 228KB free. THE DOOR'S STREAMS are RRZ's (above), and that measurement is
+# 7.6.3's prediction of what RRZ=lzb costs. A COMPRESS=lzb kernel reads no
+# LZ4: there the parts stay LZB.
 RRPARTZ := $(if $(filter lzb,$(COMPRESS)),lzb,lz4)
-$(BUILD)/rrgd.rrg: RRG_MEMS = $(RRGD_MEMS)
-$(BUILD)/rrgf.rrg: RRG_MEMS = $(RRGF_MEMS)
-$(BUILD)/rrgs.rrg: RRG_MEMS = $(RRGS_MEMS)
-$(BUILD)/rrgp.rrg: RRG_MEMS = $(RRGP_MEMS)
-$(BUILD)/rrgd.rrg: $(RRGD_MEMS)
-$(BUILD)/rrgf.rrg: $(RRGF_MEMS)
-$(BUILD)/rrgs.rrg: $(RRGS_MEMS)
-$(BUILD)/rrgp.rrg: $(RRGP_MEMS)
-$(RRGROUPS): tools/rrgroup.py apps/regulus/rrabi.inc $(RRGEN)/rrtopic.inc $(PKGZSTAMP) $(RRGPADSTAMP)
-	python3 tools/rrgroup.py --fmt $(RRPARTZ) --gen $(RRGEN) -o $@ $(RRG_MEMS) $(RRG_PAD)
-# A GROUP IS ANY SIZE (REGULUS-SPEC 7.6.6, RR_ABI 91), and RRGPAD=N is how a
-# test makes one past 64KB: the data and the shell half (the two that land in
-# the 93KB block M1+M4 since RR_ABI 117) padded with zeros to N bytes between their table
-# and their streams, so the spine's multi-read path and its streams past the
-# read's first 64KB really run. A TEST knob in a private tree
-# (`make BUILD=build/rrgpad RRGPAD=70000 build/rrgpad/regulus360.img`), never
+$(BUILD)/rrev.rrg $(RRGEN)/rrev.inc &: $(RREV_BASES) $(RREV_DATA) $(RREV_MODS) $(RRGEN)/rrlayout.inc tools/rrgroup.py tools/rrbudget.py tools/os88lz.py apps/regulus/rrabi.inc $(RRGEN)/rrtopic.inc $(RRZSTAMP) $(RRGPADSTAMP)
+	python3 tools/rrgroup.py every --fmt $(RRZFMT) --gen $(RRGEN) --layout $(RRGEN)/rrlayout.inc --emit $(RRGEN)/rrev.inc -o $(BUILD)/rrev.rrg $(addprefix --base ,$(RREV_BASES)) $(RREV_DATA) $(RREV_MODS) $(if $(RRGPAD),--pad-to $(RRGPAD))
+$(BUILD)/rrkit.rrg $(RRGEN)/rrkits.inc &: $(RRKIT_MEMS) tools/rrgroup.py tools/rrbudget.py tools/os88lz.py apps/regulus/rrabi.inc $(RRZSTAMP)
+	python3 tools/rrgroup.py kits --fmt $(RRZFMT) --emit $(RRGEN)/rrkits.inc -o $(BUILD)/rrkit.rrg $(RRKIT_MEMS)
+# RRGPAD=N is how a test makes THE EVERYTHING PART's section A pass 64KB
+# (REGULUS-SPEC 7.6.9): zeros between its table and its streams to N bytes,
+# so the spine's multi-chunk read and its streams past the read's first
+# 64KB really run. A TEST knob in a private tree
+# (`make BUILD=build/rrgpad RRGPAD=240000 build/rrgpad/regulus360.img`), never
 # the shipped package. Stamp-tracked.
 RRGPAD ?=
 RRGPADSTAMP := $(BUILD)/.rrgpad$(RRGPAD)
 $(RRGPADSTAMP): | $(BUILD)
 	@rm -f $(BUILD)/.rrgpad*
 	@touch $@
-$(BUILD)/rrgd.rrg $(BUILD)/rrgs.rrg: RRG_PAD = $(if $(RRGPAD),--pad-to $(RRGPAD))
-$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRTOPS) $(RRGROUPS) tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
-	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(addprefix --group ,$(RRGROUPS)) $(RRMODBINS)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(RRGROUPS) $(RRCKBINS) $(RRWTBINS)) --part-compress $(RRPARTZ)
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRTOPS) $(BUILD)/rrev.rrg $(BUILD)/rrkit.rrg tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
+	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) --every $(BUILD)/rrev.rrg --kits $(BUILD)/rrkit.rrg --fmt $(RRZFMT) $(RRMODBINS)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(BUILD)/rrev.rrg $(BUILD)/rrkit.rrg $(RRWTBINS)) --part-compress $(RRPARTZ)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
 $(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<

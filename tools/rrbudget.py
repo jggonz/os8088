@@ -36,22 +36,21 @@ claim against the ceiling - and FAILS only at a REAL limit:
     alternates (REGULUS-SPEC 7.4: every module is RESIDENT in its slot since
     RR_ABI 70, when the module cache went; the cockpit composer has a home
     of its own since RR_ABI 87, RR_CK_KB);
-  * THE GROUPS (REGULUS-SPEC 7.6, RR_ABI 87; --group, GROUPS, CARVE): a
-    group's modules are not the directory's rows naming its part, its slots
-    not a run of the carve's rows in the block's order, its bytes past one
-    READ_AT, or a module's expansion down the block would overtake its own
-    stream at the worst sector slack; a group of no module (THE DATA,
-    7.6.5) lands in a block a LATER group's read overwrites, and the
-    spine's rr_gdir says what GROUPS says;
+  * THE EVERYTHING PART and THE KITS (REGULUS-SPEC 7.6, RR_ABI 134;
+    --every, --kits): the part's modules are not the directory's RRMC_GRP
+    rows each at its slot's offset in THE MODULE BLOCK (CARVE's W1..S), its
+    bases not the slots' base rows, THE IMAGE's expansion in place would
+    overtake its stream at the worst sector slack, section A and the largest
+    base (expanded into the block's bottom as a delta's scratch) do not fit
+    the block together, or a machine's kit run does not fit the block's
+    first segment;
   * THE ART / THE PROPS are not the files their tools write, or do not fit
     their segments with the loader's room;
   * THE RENDERER DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): an RRMC_DELTA row
-    that is not an alternate, whose slot's first row (its BASE) is a delta,
-    whose part (`--delta`, tools/rrdelta.py's) does not rebuild its module
-    byte for byte from the base, or that comes AFTER the scratch slot's
-    (RR_DSLOT, M1) own occupant in the directory - which would read that
-    module twice at every first door. The scratch slot is sized for the
-    largest base (its image and the loader's room).
+    that is not an alternate, whose base (its slot's alternate that is no
+    delta, a member of the everything part) is a delta, or whose part
+    (`--delta`, tools/rrdelta.py's) does not rebuild its module byte for
+    byte from the base.
 
 and it WARNS - every build, in the table, not a line that scrolls away -
 when any one 64KB segment's worth (a module's image + bss, a shared segment,
@@ -75,10 +74,9 @@ SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M5", "M6")
 # M5, TLK's, slot 9 since RR_ABI 117, REGULUS-SPEC 19.13.2; M6, the station
 # core STC's, slot 10 since RR_ABI 124, 19.13.3)
 # THE CARVE'S ORDER (RR_ABI 87, REGULUS-SPEC 7.6): the slots' rows as the
-# spine's part table lays them - each GROUP's slots a BLOCK of rows that lie
-# together, the group read into the block's top and expanded down it. The
-# spine's rr_srow (slot -> row) must say the same; GROUPS is the table that
-# says which module is in which half - move a module here and in rr_mdir.
+# spine's part table lays them - the module slots one BLOCK of rows that lie
+# together (MBLOCK), THE IMAGE read into its top and expanded down it. The
+# spine's rr_srow (slot -> row) must say the same.
 CARVE = ("X1", "W1", "M2", "M3", "M1", "M4", "M5", "M6", "S")
 # (slots V and W2 have no row of their own since RR_ABI 125: they are pieces of
 # THE ADAPTER'S BLOCK, row 0 - REGULUS-SPEC 2.4, block() below)
@@ -90,35 +88,27 @@ BLOCK_SLOTS = ("V", "W2")
 def carve_order(k):
     """The carve's slot rows for this build: X1's only in a DEBUG package"""
     return CARVE if k.get("RR_DEBUG") else tuple(s for s in CARVE if s != "X1")
-# A row a group, in the part table's order (the file's, and the door's
-# reads': regulus.asm rr_gdir, the Makefile's RRGROUPS): its label, the
-# slots whose MODULES it carries (its BLOCK), and the block its one read
-# lands in - its own, or for a group with no module (THE DATA, 7.6.4) the
-# block of a LATER group, which the door has not read yet and whose own read
-# then overwrites it. A fourth group is a row here, one in rr_gdir and
-# rr_mdir, RR_NGRP and a name in RRGROUPS.
-GROUPS = (("the data", (), ("M1", "M4")),
-          ("the flight half", ("W1", "M2", "M3"), ("W1", "M2", "M3")),
-          ("the shell half", ("M1", "M4"), ("M1", "M4")),
-          ("the pages", ("M5", "M6", "S"), ("M5", "M6", "S")))   # (7.6.7, RR_ABI 117:
-# SND and TLK - the station's pages split off STN, SND with them so that the
-# shell half keeps room to grow in one read)
-GROUP_CHUNK = 0xFE00             # a group is ANY size (RR_ABI 91, 7.6.6):
-ONE_READ = GROUP_CHUNK - 511    # the spine reads it in OSAPI_FILE_READ_ATs of
-                                # at most this many whole sectors, and a group
-                                # of ONE_READ bytes or less is one of them at
-                                # the worst head slack. Each more is ~400 ms at
-                                # the door: a WATCH, never a failure - the
-                                # failure is the BLOCK (its bytes, the in-place
-                                # rule), which is memory and not arithmetic
-GROUP_WATCH = 56 * 1024         # past it a group WARNS that its second read is
-                                # near (and past ONE_READ, how many it takes)
+# THE MODULE BLOCK (REGULUS-SPEC 7.6, RR_ABI 134): the carve's module rows
+# W1..S, THE IMAGE's destination - every module every machine loads at its
+# slot's offset, the everything part read into the block's top and THE
+# IMAGE expanded in place down it (tools/rrgroup.py's BLOCK says the same).
+MBLOCK = ("W1", "M2", "M3", "M1", "M4", "M5", "M6", "S")
+GROUP_CHUNK = 0xFE00            # the spine's READ_AT: at most this many bytes
+                                # (whole sectors in a word), and a read past
+                                # a 64KB DMA page in real mode stops at it
+IMAGE_MARGIN = 512              # THE IMAGE's in-place proof (7.6): its end -
+                                # the block's last module's image - at least
+                                # this far below the block's end, where its
+                                # stream ends at the worst sector slack (511):
+                                # the block's last slot is sized for it
+DOOR_WATCH = 6                  # READ_ATs at a first door past which a WATCH
+                                # line says the door's reads are growing
 
 
 def group_reads(n):
-    """The OSAPI_FILE_READ_ATs a group of n bytes takes at the worst head
-    slack - one more for each 64KB DMA page the read crosses on a sector of
-    its own in real mode (where its block lies is the machine's, 7.6.6)."""
+    """The OSAPI_FILE_READ_ATs a read of n bytes takes at the worst head
+    slack - and one more for each 64KB DMA page it crosses in real mode
+    (where the block lies is the machine's: not counted here)."""
     secs = (n + 511 + 511) // 512
     return (secs * 512 + GROUP_CHUNK - 1) // GROUP_CHUNK
 
@@ -223,9 +213,13 @@ def bases(dparts):
 
 
 def grouped(k):
-    """{module id} the spine's directory reads with a GROUP (RRMC_GRP)."""
+    """{module id} the door expands straight into its slot - no loader's
+    room (REGULUS-SPEC 7.6, RR_ABI 134): THE IMAGE's modules (RRMC_GRP) and
+    every alternate (RRMC_ALT: a base out of the everything part, a delta
+    out of its kit)."""
     try:
-        return {mid for mid, _s, cls in src_mdir(k) if cls & k["RRMC_GRP"]}
+        return {mid for mid, _s, cls in src_mdir(k)
+                if cls & (k["RRMC_GRP"] | k["RRMC_ALT"])}
     except (OSError, ValueError, KeyError):
         return set()
 
@@ -233,36 +227,32 @@ def grouped(k):
 def layout(paths, k, cockpits=(), dparts=None):
     """The DERIVED slot table: {slot name: (KB, [(module, need)])}. A slot
     is its largest occupant's need rounded up to the next KB - the carve's
-    unit - and 1KB (OP_ZERO's least) when no module is built for it. The
-    cockpit composers (REGULUS-SPEC 13.2.1) are slot M4's occupants too:
-    the door reads one there, its image and its bss or the loader's room.
-    A DELTA build's read is its delta part and the loader's room; the
-    scratch slot (RR_DSLOT) holds every BASE build while a delta is
-    applied, its image and the loader's room (REGULUS-SPEC 7.5)."""
+    unit - and 1KB (OP_ZERO's least) when no module is built for it. A
+    module the door expands into its slot (grouped(): THE IMAGE's, the
+    alternates) needs its image and bss - and a DELTA build its delta part,
+    which its kit expands there before the base's bytes are added (7.5);
+    the block's LAST module its image and IMAGE_MARGIN (THE IMAGE's stream
+    ends past it, 7.6);
+    DBG, read by op_into, its image and the loader's room. The cockpit
+    composers' home (REGULUS-SPEC 13.2.1) holds the larger, its image and
+    its bss or the loader's room (rr_ckld reads it alone with op_into)."""
     occ = {s: [] for s in SLOT_NAMES}
     dparts = dparts or {}
-    heads = {}
     ids = {}
     grp = grouped(k)
     for p in paths:
         h = header(p)
         if h and h[3] < len(SLOT_NAMES):
-            heads[h[1]] = h
-            if h[1] in grp:             # a GROUP's module (7.6): expanded
-                n = h[5] + h[6]         # into its slot from the group's read
-                if h[0] in dparts:      # in the block's top - no loader room
+            if h[1] in grp:
+                n = h[5] + h[6]
+                if h[0] in dparts:
                     n = max(n, len(dparts[h[0]]))
+                if SLOT_NAMES[h[3]] == MBLOCK[-1]:
+                    n = max(n, h[5] + IMAGE_MARGIN)
             else:
                 n = need(h[5], h[6], k)
-                if h[0] in dparts:
-                    n = max(n, len(dparts[h[0]]) + k["RR_LOAD_ROOM"])
             occ[SLOT_NAMES[h[3]]].append((h[0], n))
             ids[h[1]] = n
-    if dparts and "RR_DSLOT" in k:
-        for b in sorted(bases(dparts)):
-            if b in heads:
-                occ[SLOT_NAMES[k["RR_DSLOT"]]].append(
-                    ("base " + heads[b][0], heads[b][5] + k["RR_LOAD_ROOM"]))
     out = {s: (max([1] + [(n + 1023) // 1024 for _m, n in occ[s]]), occ[s])
            for s in SLOT_NAMES}
     if "X1" not in carve_order(k):      # (a release package: X1 has no row,
@@ -593,24 +583,18 @@ def seg_use(k, art, props, gen=None):
 
 def delta_check(k, dirs, paths, dparts):
     """-> (lines, failures) for the deltas (REGULUS-SPEC 7.5). A delta's base
-    is the module its trailer names: in the delta's own slot (an alternate's
-    base, the slot's whole build), it is read into the scratch slot, so the
-    delta must come before that slot's occupant in the directory (or the door
-    reads it twice); in a slot of its own, it must be a PIN module that is
-    no alternate and comes earlier in the directory - resident when the
-    delta is read."""
+    is the module its trailer names: its own slot's BASE - the alternate of
+    that slot that is no delta, a member of the everything part (7.6) - and
+    applying the part to it rebuilds the module byte for byte."""
     import rrdelta
     out, bad = [], []
     D, ALT = k["RRMC_DELTA"], k["RRMC_ALT"]
-    GRP = k["RRMC_GRP"]
     byid = {}
     for p in paths:
         h = header(p)
         if h:
             byid[h[1]] = (h[0], h[8])
     at = {mid: i for i, (mid, _s, _r, _c) in enumerate(dirs)}
-    scr = [i for i, (mid, slot, _r, cls) in enumerate(dirs)
-           if slot == k["RR_DSLOT"]]
     named = []
     for i, (mid, slot, _row, cls) in enumerate(dirs):
         if not cls & D:
@@ -630,22 +614,9 @@ def delta_check(k, dirs, paths, dparts):
         if bcls & D:
             bad.append("%s: its base %s is a delta itself" % (name,
                                                             byid[bid][0]))
-        if slot == k["RR_DSLOT"]:
-            bad.append("%s: a delta in the scratch slot itself" % name)
-        if bslot == slot:
-            if not cls & bcls & ALT:
-                bad.append("%s: a delta against another occupant of its "
-                           "slot that is not one of its alternates" % name)
-            if scr and i > min(scr):
-                bad.append("%s: a delta after slot %s's own occupant in the "
-                           "directory - the door would read that module twice "
-                           "(the base is read into it, REGULUS-SPEC 7.5)"
-                           % (name, SLOT_NAMES[k["RR_DSLOT"]]))
-        elif bcls & ALT or at[bid] > i or (cls & GRP) != (bcls & GRP) or \
-                (cls & GRP and dirs[at[bid]][2] != _row):
-            bad.append("%s: its base %s lives in another slot, so it must be "
-                       "a module with no alternate, earlier in the directory "
-                       "and in the same GROUP (expanded before it, 7.6)"
+        if bslot != slot or not cls & bcls & ALT:
+            bad.append("%s: its base %s is not its own slot's base "
+                       "alternate (7.6: the bases are the everything part's)"
                        % (name, byid[bid][0]))
         try:
             ok = rrdelta.apply(dparts[name], byid[bid][1]) == byid[mid][1]
@@ -657,12 +628,10 @@ def delta_check(k, dirs, paths, dparts):
                        % (name, byid[bid][0], name))
         else:
             out.append("rrbudget: delta %-7s against %-7s: %6d bytes of part "
-                       "rebuild its %d byte for byte (%s)" % (
+                       "rebuild its %d byte for byte (the base expanded into "
+                       "the module block's bottom)" % (
                            name, byid[bid][0], len(dparts[name]),
-                           len(byid[mid][1]), "the base read into slot %s"
-                           % SLOT_NAMES[k["RR_DSLOT"]] if bslot == slot
-                           else "the base resident in slot %s"
-                           % SLOT_NAMES[bslot]))
+                           len(byid[mid][1])))
     for name in dparts:
         if name not in named:
             bad.append("--delta %s: no RRMC_DELTA row of the directory "
@@ -701,178 +670,179 @@ def slot_check(k, dirs, images, names):
     return out, bad
 
 
-def src_gdir(path=SPINE_ASM):
-    """rr_gdir as the spine's SOURCE writes it: [(group, the block's first
-    slot's name, the group whose modules the block holds)] - part rows as
-    offsets from RR_ROW_GRP, slots as RRS_<name>."""
-    src = open(path, encoding="utf-8").read()
-    at = src.index("\nrr_gdir:")
-    end = src.index("%if ($ - rr_gdir)", at)
-    rows = re.findall(r"db RR_ROW_GRP \+ (\d+), RRS_(\w+)[^\n]*\n"
-                      r"\s+dw [^\n]*\n\s+db RR_ROW_GRP \+ (\d+), "
-                      r"(?:0|RRGD_FREE)",
-                      src[at:end])
-    return [(int(a), b, int(c)) for a, b, c in rows]
+def kit_table(gen):
+    """THE KITS' table as rrkits.inc writes it: ([(kind, id, len, packed,
+    paragraph)], [(R3D id, first, count)], format) - or None."""
+    p = os.path.join(gen, "rrkits.inc")
+    if not os.path.exists(p):
+        return None
+    src = open(p, encoding="utf-8").read()
+    ents = [(a, int(b), int(c), int(d), int(e)) for a, b, c, d, e in
+            re.findall(r"db '(\w)', (\d+)\n\s+dw (\d+), (\d+), (\d+)", src)]
+    runs = [(int(a), int(b), int(c)) for a, b, c in
+            re.findall(r"^\s+db (\d+), (\d+), (\d+), 0 ;", src, re.M)]
+    fm = re.search(r"^RRKIT_FMT equ (\d+)", src, re.M)
+    return ents, runs, int(fm.group(1)) if fm else None
 
 
-def group_check(k, dirs, lay, gpaths, gen):
-    """-> (lines, failures) for THE GROUPS (REGULUS-SPEC 7.6). Each group's
-    modules are exactly the directory's rows naming its part, in the order
-    of its BLOCK (CARVE: its slots lie together); its bytes fit the block it
-    LANDS in, read into its top - in as many READ_ATs as it takes (7.6.6:
-    any size; past ONE_READ a WATCH says how many); a group with no module
-    (THE DATA, 7.6.5) lands in a LATER group's block, read before that
-    group's own;
-    the spine's rr_gdir says the same; and every module, expanded down the
-    block in the group's order, ENDS at or before the end of its own stream
-    - the stream placed as the spine places it with the worst sector slack
-    (its end up to 511 bytes below the block's) - so no expansion overtakes
-    a stream not yet read (SPEC.md 20.13.7, op_into's rule for a run of
-    slots). The proof is in BYTES of the block, whatever its size: the spine
-    reads the WHOLE group before it expands a member, so how many reads
-    brought it there cannot matter, and a block past 64KB is only a longer
-    run of slots. A line "WATCH ..." is the caller's to print with the other
-    warnings (GROUP_WATCH)."""
+def every_check(k, dirs, lay, every, kits, fmt, gen):
+    """-> (lines, failures) for THE EVERYTHING PART and THE KITS
+    (REGULUS-SPEC 7.6, RR_ABI 134). THE IMAGE's modules are exactly the
+    directory's RRMC_GRP rows, each at its slot's offset in THE MODULE BLOCK
+    (MBLOCK: its rows lie together in the carve); its bases exactly the
+    slots' base alternates; THE IMAGE, read into the block's top with the
+    worst sector slack (its stream ending up to 511 bytes below the block's
+    end), ends at or below its stream's end - expanded in place it never
+    overtakes a byte not yet read (SPEC.md 20.13.7); section A, read into
+    the block's top, leaves the block's bottom room for the largest base a
+    delta needs (its scratch); every machine's kit run, read into the
+    block's bottom, fits the block's first segment (one source segment).
+    The door's reads, a line a machine; a line "WATCH ..." is the caller's
+    to print with the other warnings (DOOR_WATCH)."""
     import rrgroup
     out, bad = [], []
     kb = {s: lay[s][0] for s in SLOT_NAMES}
-    if len(gpaths) != len(GROUPS):
-        bad.append("--group: %d handed to the gate, GROUPS has %d (the "
-                   "Makefile's RRGROUPS)" % (len(gpaths), len(GROUPS)))
-    grows = sorted({r for _m, _s, r, c in dirs if c & k["RRMC_GRP"]})
-    mg = [gi for gi, g in enumerate(GROUPS) if g[1]]
-    base = grows[0] - mg[0] if grows and mg else None
-    if base is None or [r - base for r in grows] != mg:
-        bad.append("the directory's group rows %s are not GROUPS' module "
-                   "groups %s, a part row a group in GROUPS' order"
-                   % (grows, mg))
+    if not every:
+        bad.append("--every: THE EVERYTHING PART not handed to the gate")
+        return out, bad
+    ci = [CARVE.index(x) for x in MBLOCK]
+    if ci != list(range(ci[0], ci[0] + len(ci))):
+        bad.append("THE MODULE BLOCK %s is not a run of the carve's rows %s"
+                   % (MBLOCK, CARVE))
+    if tuple(MBLOCK) != tuple(rrgroup.BLOCK):
+        bad.append("rrbudget's MBLOCK and rrgroup's BLOCK differ")
+    start, at = {}, 0
+    for x in MBLOCK:
+        start[x] = at
+        at += kb[x] * 1024
+    blk = at
+    b = open(every, "rb").read()
     try:
-        sg = src_gdir()
-    except (OSError, ValueError):
-        sg = []
-    want_g = []
-    for gi, (_l, _b, land) in enumerate(GROUPS):
-        host = [hi for hi, g in enumerate(GROUPS) if g[1] == land]
-        want_g.append((gi, land[0], host[0] if host else -1))
-    if sg != want_g:
-        bad.append("the spine's rr_gdir %s is not GROUPS %s (the group, its "
-                   "block's first slot, the group whose modules it holds)"
-                   % (sg, want_g))
-    for gi, (label, block, land) in enumerate(GROUPS):
-        if gi >= len(gpaths):
-            bad.append("--group: %s not handed to the gate" % label)
+        ents = rrgroup.parse(b)
+    except ValueError as e:
+        bad.append("%s: %s" % (every, e))
+        return out, bad
+    GRP, ALT, D = k["RRMC_GRP"], k["RRMC_ALT"], k["RRMC_DELTA"]
+    want = sorted((mid, slot) for mid, slot, _r, cls in dirs if cls & GRP)
+    got = sorted((e[6], e[1]) for e in ents if e[0] == 0)
+    if want != got:
+        bad.append("THE IMAGE's modules %s are not the directory's RRMC_GRP "
+                   "rows %s" % (got, want))
+    wantb = sorted((mid, slot) for mid, slot, _r, cls in dirs
+                   if cls & ALT and not cls & D)
+    gotb = sorted((e[6], e[1]) for e in ents if e[0] == ord("B"))
+    if wantb != gotb:
+        bad.append("the everything part's bases %s are not the directory's "
+                   "base alternates %s" % (gotb, wantb))
+    kinds = [e[0] for e in ents]
+    if ord("I") not in kinds:
+        bad.append("the everything part has no IMAGE")
+        return out, bad
+    ii = kinds.index(ord("I"))
+    if any(kd != 0 for kd in kinds[ii + 1:]) or 0 in kinds[:ii]:
+        bad.append("the everything part's table: THE IMAGE's entry and then "
+                   "its modules last (the spine copies them, RREV_NI)")
+    if len(kinds) - ii > k.get("RR_GMAX", 99):
+        bad.append("THE IMAGE's entry and its %d modules pass the spine's "
+                   "RR_GMAX %d" % (len(kinds) - ii - 1, k["RR_GMAX"]))
+    im = ents[ii]
+    ilen, ipk, ioff = im[3], im[4], im[5]
+    if im[1] != k["RRS_W1"]:
+        bad.append("THE IMAGE's destination is not slot W1, the block's first")
+    iend = 0
+    for kind, dest, x, ln, _pk, soff, mid in ents:
+        if kind:
             continue
-        b = open(gpaths[gi], "rb").read()
-        try:
-            ents = rrgroup.parse(b)
-        except ValueError:
-            bad.append("%s: not a group" % gpaths[gi])
+        sl = SLOT_NAMES[dest] if dest < len(SLOT_NAMES) else "?"
+        if sl not in start:
+            bad.append("module 0x%02X's slot %s is not in THE MODULE BLOCK"
+                       % (mid, sl))
             continue
-        row = base + gi if base is not None else -1
-        want = [(mid, slot) for mid, slot, r, cls in dirs if r == row]
-        got = [(e[6], e[1]) for e in ents if e[0] == 0]
-        if sorted(want) != sorted(got):
-            bad.append("%s: its modules %s are not the directory's rows "
-                       "naming part %d %s" % (label, got, row, want))
-        order = [SLOT_NAMES[sl] for _m, sl in got if sl < len(SLOT_NAMES)]
-        if order != [x for x in block if x in order] or \
-                set(order) != set(block):
-            bad.append("%s: its modules' slots %s are not its block %s, in "
-                       "its order" % (label, order, block))
-        ci = [CARVE.index(x) for x in land]
-        if ci != list(range(ci[0], ci[0] + len(ci))):
-            bad.append("%s: its block %s is not a run of the carve's rows %s"
-                       % (label, land, CARVE))
-        if block and tuple(land) != tuple(block):
-            bad.append("%s: a group with modules lands in its own block"
-                       % label)
-        if not block:
-            host = [hi for hi, g in enumerate(GROUPS) if g[1] == tuple(land)]
-            if not host or host[0] <= gi:
-                bad.append("%s: it lands in %s, which no LATER group's own "
-                           "read overwrites - the door would read it over "
-                           "resident modules (7.6.4: the data first)"
-                           % (label, "+".join(land)))
-        if any(e[0] == 0 for e in ents[:-1]) and any(
-                e[0] for e in ents[[e[0] for e in ents].index(0):]):
-            bad.append("%s: a data member after a module - the data go first "
-                       "(their segments are outside the block)" % label)
-        bbytes = sum(kb[x] * 1024 for x in land)
-        if len(b) + 511 > bbytes:
-            bad.append("%s: %d bytes and the slack do not fit its block's %d"
-                       % (label, len(b), bbytes))
-        start = {}
-        at = 0
-        for x in land:
-            start[x] = at
-            at += kb[x] * 1024
-        gend = bbytes - 511             # the group's end, at the worst slack
-        lo = None
-        for e in ents:
-            kind, dest, off, ln, packed, soff, mid = e
-            send = gend - len(b) + soff + packed
-            if kind == 0:
-                sl = SLOT_NAMES[dest] if dest < len(SLOT_NAMES) else "?"
-                if sl not in start:
-                    continue            # (reported above: not its block)
-                oend = start[sl] + ln
-                if oend > send:
-                    bad.append("%s: module 0x%02X's expansion ends at %d of "
-                               "the block, past its stream's end %d - it would "
-                               "overtake its own stream" % (label, mid, oend,
-                                                             send))
-                if ln > kb[sl] * 1024:
-                    bad.append("%s: module 0x%02X's %d bytes pass slot %s"
-                               % (label, mid, ln, sl))
-                if lo is not None and start[sl] < lo:
-                    bad.append("%s: module 0x%02X expands below one before it"
-                               % (label, mid))
-                lo = start[sl]
-            else:
-                t = chr(kind)
-                cap = {"A": k["RR_GLYPH_OFF"], "T": k["RRK_WIN"]
-                       if "RRK_WIN" in k else k["RR_TEXT_MAX"],
-                       "P": k["RRP_ROOM"]}.get(t)
-                if t == "F":
-                    pkb = pstore_kb(gen)[0]
-                    if off * 16 != k["RRF_OFF"] or ln > pkb * 1024 or \
-                            k["RRF_OFF"] + ln > 65536:
-                        bad.append("%s: a pilot store of %d bytes at %d passes "
-                                   "TABLES' RR_PSTORE_KB %d past RRF_OFF %d"
-                                   % (label, ln, off * 16, pkb, k["RRF_OFF"]))
-                elif t in ("K", "Z"):
-                    tb = topics_kb(gen)[1]
-                    if off * 16 + ln > tb:
-                        bad.append("%s: topic %d passes the store's %d bytes"
-                                   % (label, mid, tb))
-                elif cap is not None and ln > cap:
-                    bad.append("%s: the %s member's %d bytes pass its %d"
-                               % (label, t, ln, cap))
-        nr = group_reads(len(b))
-        out.append("rrbudget: group %d, %-16s %6d bytes, %d read%s, %6d to "
-                   "%s%s; %s %s (%d bytes): %s" % (
-                       gi, label + ":", len(b), nr, "s" if nr > 1 else "",
-                       nr * GROUP_CHUNK - 511 - len(b),
-                       "a second" if nr == 1 else "read %d" % (nr + 1),
-                       " WATCH" if len(b) > GROUP_WATCH else "",
-                       "into the top of" if block else
-                       "below a 64KB page (rr_gpage) in",
-                       "+".join(land), bbytes,
-                       ", ".join(("0x%02X" % e[6] if e[0] == 0 else chr(e[0]))
-                                 + " %d->%d" % (e[3], e[4]) for e in ents)))
-        if nr > 1:
-            out.append("WATCH group %d, %s: %d bytes packed - %d reads at the "
-                       "door (~400 ms each past the first, more where its "
-                       "block crosses a 64KB DMA page; 7.6.6): move a member "
-                       "to another group (GROUPS, rr_mdir, the Makefile) or "
-                       "add a group, if the door's time matters more"
-                       % (gi, label, len(b), nr))
-        elif len(b) > GROUP_WATCH:
-            out.append("WATCH group %d, %s: %d bytes packed, past %d - %d "
-                       "short of a SECOND read (~400 ms at the door; a group "
-                       "may be any size, 7.6.6): plan a member's move or a "
-                       "group more" % (gi, label, len(b), GROUP_WATCH,
-                                       ONE_READ - len(b)))
+        if soff != start[sl]:
+            bad.append("module 0x%02X at %d of THE IMAGE, its slot %s at %d"
+                       % (mid, soff, sl, start[sl]))
+        if ln > kb[sl] * 1024:
+            bad.append("module 0x%02X's %d bytes pass slot %s" % (mid, ln, sl))
+        iend = max(iend, soff + ln)
+    if iend != ilen:
+        bad.append("THE IMAGE is %d bytes and its last module ends at %d"
+                   % (ilen, iend))
+    sread = (ipk + 511 + 511) // 512 * 512      # its read, the worst slack
+    if ilen > blk - 511:
+        bad.append("THE IMAGE's %d bytes end past its stream's end at the "
+                   "worst sector slack (the block's %d less 511): expanded in "
+                   "place it would overtake its own stream" % (ilen, blk))
+    if sread > blk:
+        bad.append("THE IMAGE's stream, %d bytes, and its slack pass the "
+                   "block's %d" % (ipk, blk))
+    aread = (ioff + 511 + 511) // 512 * 512
+    dbase = {}
+    for mid, slot, _r, cls in dirs:
+        if cls & D:
+            dbase[slot] = 1
+    scratch = max([e[3] for e in ents if e[0] == ord("B") and e[1] in dbase]
+                  or [0])
+    if scratch + aread > blk:
+        bad.append("section A (%d bytes, read into the block's top) and the "
+                   "largest base a delta needs (%d, its scratch at the bottom) "
+                   "pass the block's %d" % (ioff, scratch, blk))
+    for kind, dest, x, ln, pk, soff, mid in ents:
+        if kind in (0, ord("I"), ord("B")):
+            continue
+        t = chr(kind)
+        cap = {"A": k["RR_GLYPH_OFF"], "T": k["RRK_WIN"]
+               if "RRK_WIN" in k else k["RR_TEXT_MAX"],
+               "P": k["RRP_ROOM"]}.get(t)
+        if t in ("K", "Z"):
+            tb = topics_kb(gen)[1]
+            if x * 16 + ln > tb:
+                bad.append("topic %d passes the store's %d bytes" % (mid, tb))
+        elif cap is not None and ln > cap:
+            bad.append("the %s member's %d bytes pass its %d" % (t, ln, cap))
+    out.append("rrbudget: THE EVERYTHING PART %d bytes (%s): section A %d - "
+               "%s; THE IMAGE %d -> %d into THE MODULE BLOCK %s, %d bytes "
+               "(in place: %d bytes to the worst slack)" % (
+                   len(b), fmt, ioff, ", ".join(
+                       ("base 0x%02X" % e[6] if e[0] == ord("B") else chr(e[0]))
+                       + " %d->%d" % (e[3], e[4]) for e in ents
+                       if e[0] not in (0, ord("I"))),
+                   ilen, ipk, "+".join(MBLOCK), blk, blk - 511 - ilen))
+    kt = kit_table(gen)
+    if kt is None or not kits:
+        bad.append("THE KITS: no rrkits.inc in %s, or --kits not handed to "
+                   "the gate" % gen)
+        return out, bad
+    kents, kruns, kfmt = kt
+    kb_ = open(kits, "rb").read()
+    if kfmt != rrgroup.fid_of(fmt):
+        bad.append("THE KITS' format %s is not the gate's %s" % (kfmt, fmt))
+    for i, (kind, mid, ln, pk, para_) in enumerate(kents):
+        if para_ * 16 + pk > len(kb_):
+            bad.append("kit member %d passes the kits' %d bytes" % (i, len(kb_)))
+        if kind == "F" and (k["RRF_OFF"] + ln > 65536 or
+                            ln > pstore_kb(gen)[0] * 1024):
+            bad.append("kit member %d: a pilot store of %d bytes passes "
+                       "TABLES' RR_PSTORE_KB past RRF_OFF" % (i, ln))
+    byr = {rid: (f, n) for rid, f, n in kruns}
+    for label, (vn, rn) in MACHINES:
+        if k[rn] not in byr:
+            bad.append("THE KITS: no run for %s" % label)
+            continue
+        f, n = byr[k[rn]]
+        e0, e1 = kents[f], kents[f + n - 1]
+        run = e1[4] * 16 + e1[3] - e0[4] * 16
+        rread = (run + 511 + 511) // 512 * 512
+        if rread > 65535 or rread > blk:
+            bad.append("THE KITS: %s's run, %d bytes, and its slack pass the "
+                       "block's first segment" % (label, run))
+        nr = group_reads(run) + group_reads(ioff) + group_reads(ipk)
+        out.append("rrbudget: door %-18s kit %6d + section A %6d + THE IMAGE "
+                   "%6d = %6d bytes in %d READ_ATs (+1 a 64KB DMA page "
+                   "crossed, real mode)" % (label + ":", run, ioff, ipk,
+                                            run + ioff + ipk, nr))
+        if nr > DOOR_WATCH:
+            out.append("WATCH the first door, %s: %d READ_ATs - the "
+                       "everything part has grown (7.6)" % (label, nr))
     return out, bad
 
 
@@ -889,8 +859,10 @@ def main():
                     help="the spine was assembled with -DRR_DEBUG (DBG in)")
     ap.add_argument("--delta", action="append",
                     help="a build's delta part (tools/rrdelta.py, 7.5)")
-    ap.add_argument("--group", action="append",
-                    help="a GROUP part, in GROUPS' order (tools/rrgroup.py, 7.6)")
+    ap.add_argument("--every", help="THE EVERYTHING PART (tools/rrgroup.py, 7.6)")
+    ap.add_argument("--kits", help="THE KITS (tools/rrgroup.py, 7.6)")
+    ap.add_argument("--fmt", default="lzb", choices=("lz4", "lzb"),
+                    help="their streams' format (make RRZ=)")
     ap.add_argument("modules", nargs="*", help="module binaries")
     a = ap.parse_args()
     k = equs()
@@ -960,12 +932,6 @@ def main():
                 print("rrbudget: %-4s %5s  %-8s 0x%02X %6d %6d %6d %6s"
                       % (s, "blk", name, mid, image, bss, used, "-"))
             continue
-        for who, n in lay[s][1]:
-            if who.startswith("base "):
-                print("rrbudget: %-4s %5d  %-8s %-5s %6s %6s %6d %6d - a "
-                      "delta's scratch: %s and the loader's room"
-                      % (s, kb, "(scratch)", "-", "-", "-", n, kb * 1024 - n,
-                         who[5:]))
         if not mine:
             print("rrbudget: %-4s %5d  %-8s" % (s, kb, "(none)"))
         for name, mid, _s, image, bss, used in mine:
@@ -1021,8 +987,8 @@ def main():
         for line in lines:
             print(line)
         bad += b
-        if a.group or any(d[3] & k["RRMC_GRP"] for d in dirs):
-            lines, b = group_check(k, dirs, lay, a.group or [], gen)
+        if a.every or any(d[3] & k["RRMC_GRP"] for d in dirs):
+            lines, b = every_check(k, dirs, lay, a.every, a.kits, a.fmt, gen)
             for line in lines:
                 if line.startswith("WATCH "):
                     watch.append(line[6:])
