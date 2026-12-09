@@ -13431,7 +13431,9 @@ moves: `RR_ABI` and REGULUS.SAV's version stay.
 **Who writes it.** NAV's `si_tick` (22.10), at a run's every tick: when
 `RRRN_VNODE` is not the run's node the word is cleared and the node
 written (an entry by a lane, a NEW RUN's home); then HERE's bit is set
-(`HERE` 0FFh, open space, sets none). It is in the tick but it is not
+(`HERE` 0FFh, open space, sets none: `1 << 255` on an 8088 and `1 << 31`
+on a 286 and up are both 0 in a word, so no test is spent on it;
+`rrsite.visited` is the tick's model). It is in the tick but it is not
 the simulation: nothing in the tick reads it, it is the RUN block's,
 which no recording carries (22.11) - **`RR_SIMVER` does not move** and no
 recording is remade. A replay sets the same bits anyway, being the same
@@ -13450,8 +13452,15 @@ less than the visit's form (no clear: the node indexes the word). The
 owner decides; nothing here stands in its way (the bit's meaning and
 `map_mark` are the same, the word is found by node).
 
-**Bytes**: NAV +N, SCR +N (filled in below); the flight half's group
-N bytes packed.
+**Only in a run.** The list reads the word only with the NAV block's
+`NVF_FUEL` (a run's flight, 18.20.1); out of a run the RUN block is a
+finished run's, so no dot is drawn there and `map_mark` is given 0.
+
+**Bytes** (measured, 2026-12-09): NAV **+29** (27,457 to 27,486; slot M2
+keeps 7 idle), SCR **+55** (27,015 to 27,070: the row's test 26, `nv_gput`'s
+two doors 18, the glyphs 11) and its delta against NAV the same +55
+(27,571 to 27,626). The flight half's group (FLT, NAV, SCR) packs to
+64,308, **+94**: still one read, 205 bytes short of a second (299 before).
 
 ### 17.13 Data on the disk, and the disk out
 
@@ -24018,7 +24027,8 @@ A provoked civil ship is a fact a later wave reads (a mission's
 condition, a faction's standing, a bounty), so it is RECORDED, not
 interpreted: **`RRRN_CIVF`**, one byte of the RUN block at **278**, the
 first of the six reserved hooks, which are now 279-283 (`run_civf` 1 and
-`run_hooks` 5 in `rrgal`'s layout). It is SAVED with the run. **Bit f - 1
+`run_hooks` 5 in `rrgal`'s layout; since 17.12.1.4, 2026-12-09, 279-281
+are WHERE YOU HAVE BEEN's and the hooks 282-283). It is SAVED with the run. **Bit f - 1
 is set when the player has damaged a civil ship of faction f** (1..8,
 `rrfac`'s ids). It only rises. A zeroed block (NEW RUN, and every v11
 save, whose reserved byte was 0) means "never", so REGULUS.SAV stays

@@ -2244,7 +2244,11 @@ RRRN_TFLAGS     equ 276         ; dw THE TALK FLAGS (RR_ABI 90, REGULUS-SPEC
 RRRN_CIVF       equ 278         ; db (RR_ABI 116, REGULUS-SPEC 22.15.4) bit
                                 ;   f - 1: the player DAMAGED a civil ship of
                                 ;   faction f (NAV's si_tick); only rises
-RRRN_HOOKS      equ 279         ; 5 (reserved)
+RRRN_VNODE      equ 279         ; db (REGULUS-SPEC 17.12.1.4) the node the
+                                ;   marks below are for (NAV's si_tick)
+RRRN_VIS        equ 280         ; dw WHERE YOU HAVE BEEN: bit i, POI i was
+                                ;   HERE this visit - the map's centred dot
+RRRN_HOOKS      equ 282         ; 2 (reserved)
 RRRN_ARMOURY    equ 284         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
                                 ; db its two upgrades, dw its ROUNDS: RR_ABI
                                 ; 85) - an INSTANCE in the hold, items

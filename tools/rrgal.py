@@ -1381,7 +1381,9 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_tflags', 2, 'THE TALK FLAGS (RR_ABI 85, REGULUS-SPEC 20.5): a bit a flag, a talk\'s set/clear'),
     ('run_civf', 1, 'THE CIVIL FACT (RR_ABI 116, REGULUS-SPEC 22.15.4): bit f - 1 the player damaged a '
                     'civil ship of faction f - rrsite.provoked; only rises'),
-    ('run_hooks', 5, 'reserved: factions, missions (Phases 4b-5)'),
+    ('run_vnode', 1, 'WHERE YOU HAVE BEEN (REGULUS-SPEC 17.12.1.4): the node run_vis is for'),
+    ('run_vis', 2, 'WHERE YOU HAVE BEEN: bit i, POI i was HERE this visit - rrnav.visit_tick, map_mark'),
+    ('run_hooks', 2, 'reserved: factions, missions (Phases 4b-5)'),
     ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '
                         'db db its upgrades, dw its ROUNDS) - an instance in the hold, items 240..247'),
     ('run_place', 8, 'WHERE IN THE SYSTEM (RR_ABI 104, REGULUS-SPEC 18.22.1): db NAV\'s HERE (0FFh open '

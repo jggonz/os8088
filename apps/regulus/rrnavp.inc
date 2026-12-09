@@ -565,6 +565,11 @@ nv_gput:
     push cx
     push dx
     and al, 7Fh                 ; (bit 7: nv_gtext's value mark)
+    cmp al, NV_GDOT             ; (17.12.1.4) the centred dot: glyph 66
+    jne .n
+    mov al, NV_GDOTG
+    jmp short .g
+.n:
     cmp al, 96
     jb .u
     sub al, 32
@@ -594,6 +599,12 @@ nv_gput:
     add si, RR_GLYPH_OFF        ; the glyphs: TABLES' (REGULUS-SPEC 13.4)
     push es
     mov es, [rr_ctx + RRC_TABLES]
+    cmp bl, NV_GDOTG            ; (the dot: SCR's own eight bytes)
+    jne .t8
+    push ds
+    pop es
+    mov si, nv_gdot8
+.t8:
     mov cx, 8
 .r8:
     mov al, [es:si]

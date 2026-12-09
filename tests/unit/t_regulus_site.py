@@ -269,6 +269,24 @@ def main():
         rn.call(K["RRV_INIT"])
         rb, _ = provocations(rn, V, seeds[0])
         check(rb, "RED ARM: the fact not written parts THE CIVIL FACT", "if not, it is checked by nothing")
+    # WHERE YOU HAVE BEEN (17.12.1.4): the marks at a run's tick
+    vb, vn, va = visits(nav, V, seeds[0])
+    check(not vb and vn and 10 < va < vn, "WHERE YOU HAVE BEEN: %d ticks - run_vnode and run_vis "
+          "equal rrsite.visited (rrnav.visit_tick): HERE's bit set, none in open space, a new "
+          "system's visit (%d) starting the word again" % (vn, va), "REGULUS-SPEC 17.12.1.4: "
+          + "; ".join(vb))
+    print("t_regulus_site: WHERE YOU HAVE BEEN: %d ticks, %d of them a new system's visit" % (vn, va))
+    for what, pat, ln in (("the bit not set", bytes([0x09, 0x06]) + struct.pack("<H", RUN + K["RRRN_VIS"]), 4),
+                          ("the word not cleared", bytes([0x83, 0x26]) + struct.pack("<H", RUN + K["RRRN_VIS"]) + b"\x00", 5)):
+        at = [i for i in range(len(img)) if img.startswith(pat, i)]
+        if check(len(at) == 1, "si_tick's marks: %s is where the red arm looks" % what,
+                 "no red arm (%d)" % len(at)):
+            red = bytearray(img)
+            red[at[0]:at[0] + ln] = b"\x90" * ln
+            rn = T.Nav(bytes(red))
+            rn.call(K["RRV_INIT"])
+            check(visits(rn, V, seeds[0])[0], "RED ARM: %s parts WHERE YOU HAVE BEEN" % what,
+                  "if not, the marks are checked by nothing")
     at = img.find(N.civil_bytes())
     if check(at > 0 and img.count(N.civil_bytes()) == 1, "nv_civil is in rrnav.bin once",
              "no red arm"):
@@ -311,6 +329,7 @@ def provocations(nav, V, gs):
             nav.poke(eo, [f | SIM.SPAWN_CIVIL])
             nav.call(K["RRV_SELFTEST"], 0, 5 << 8)
             want, wf, rec = S.provoked(bytes(run), flags, f | SIM.SPAWN_CIVIL)
+            want = S.visited(want, here)        # (17.12.1.4: the same tick's marks)
             got = peek(nav, RUN, KEPT)
             gf = peek(nav, fo, 1)[0]
             lost = peek(nav, REC_FLAGS, 1)[0] & K["RRSRF_LOST"]
@@ -321,6 +340,40 @@ def provocations(nav, V, gs):
                 return bad, n
             n += 1
     return bad, n
+
+
+def visits(nav, V, gs):
+    """(17.12.1.4) WHERE YOU HAVE BEEN: si_tick with HERE unchanged, the
+    block's run_vnode this node or another and run_vis any word, HERE a POI
+    or open space -> ([what differs], ticks, visits started again)"""
+    import random
+    rnd = random.Random(gs)
+    bad, n, again = [], 0, 0
+    nav.call(K["RRV_SELFTEST"], gs, 1 << 8)
+    blk = bytes(peek(nav, RUN, KEPT))
+    node = blk[K["RRRN_NODE"]]
+    vo, wo = G.run_at("run_vnode"), G.run_at("run_vis")
+    for _ in range(80):
+        run = bytearray(blk)
+        run[vo] = rnd.choice([node, node, (node + 1 + rnd.randrange(31)) & 31])
+        struct.pack_into("<H", run, wo, rnd.getrandbits(16))
+        here = rnd.choice(list(range(16)) + [0xFF])
+        nav.poke(RUN, run)
+        nav.poke(NAVB + V["NVB_HERE"], [here])
+        nav.poke(SHERE, [here])
+        nav.poke(REC_FLAGS, [0])
+        nav.poke(SIM.offs_of("flags"), [SIM.SF_SYS])
+        nav.call(K["RRV_SELFTEST"], 0, 5 << 8)
+        want = S.visited(bytes(run), here)
+        got = peek(nav, RUN, KEPT)
+        if got != want[:KEPT]:
+            bad.append("node %d, vnode %d, vis %04X, HERE %d: vnode %d vis %04X (want %d %04X)" % (
+                node, run[vo], struct.unpack_from("<H", run, wo)[0], here, got[vo],
+                struct.unpack_from("<H", got, wo)[0], want[vo], struct.unpack_from("<H", want, wo)[0]))
+            return bad, n, again
+        n += 1
+        again += run[vo] != node
+    return bad, n, again
 
 
 def arrivals(nav, V, seeds):
