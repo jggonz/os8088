@@ -31,8 +31,10 @@
 ;
 ; Every register and flag the routine returns comes back as it left them.
 ;
-; Calls INSIDE the core stay near. Nothing through CS but one table, the
-; derived ship's jump (rrderive.inc, RD_CSEG): the core's code selector is
+; Calls INSIDE the core stay near. Nothing through CS but the derived ship's
+; jump table (rrderive.inc, RD_CSEG) and the core's own small tables at the
+; end of this file (the hull's patterns, the grade squares, the lamps; RR_ABI
+; 126): the core's code selector is
 ; readable on kern_mega (an LDT code descriptor, 9Ah), and nothing writes
 ; through it. DS is never this module's own outside its four verbs.
 ; =============================================================================
@@ -79,5 +81,17 @@ sc_init:
 %include "rrstnc.inc"           ; THE CORE's code
 %define RD_CSEG cs:             ; (the derived ship's jump table: this segment's)
 %include "rrderive.inc"
+
+; THE CORE'S OWN TABLES (REGULUS-SPEC 19.13.3): read through CS, never handed
+; to a caller as a pointer - so held here once rather than in STN's and TLK's
+; FRONT both (the roles' colours stay there: st_cols is a pointer STN reads)
+st_hpat:    db 0AAh, 0, 0AAh, 055h, 0FFh, 0FFh  ; the hull's rows: 1bpp's 25%
+                                ; dots, CGA's checker, mode 0Dh's flat navy
+st_gsq:     db 0, 1, 4, 9       ; a grade, squared (st_upval)
+st_ulamp:                       ; a utility kind's lamp, its cooldown 0
+    db 0, RRUL_MNT, RRUL_JAM, RRUL_BRN, 0, RRUL_THS, 0, 0, RRUL_RPV
+    times 7 db 0
+st_s_tnk:   db ' TANKER', 0, 0  ; (F2, 17.8.2: the tanker's name, 9 bytes as
+                                ; the front's st_s_stn - st_srec copies it cs:)
 
     RR_MODULE_END 0

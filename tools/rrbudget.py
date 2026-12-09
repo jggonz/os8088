@@ -79,7 +79,10 @@ SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M5", "M6")
 # together, the group read into the block's top and expanded down it. The
 # spine's rr_srow (slot -> row) must say the same; GROUPS is the table that
 # says which module is in which half - move a module here and in rr_mdir.
-CARVE = ("V", "W2", "X1", "W1", "M2", "M3", "M1", "M4", "M5", "M6", "S")
+CARVE = ("X1", "W1", "M2", "M3", "M1", "M4", "M5", "M6", "S")
+# (slots V and W2 have no row of their own since RR_ABI 125: they are pieces of
+# THE ADAPTER'S BLOCK, row 0 - REGULUS-SPEC 2.4, block() below)
+BLOCK_SLOTS = ("V", "W2")
 # ...and a RELEASE package's (RR_ABI 121, REGULUS-SPEC 2.1.2): slot X1 is
 # DBG's alone, so it has no row - its words are slot V's, and 0 KB of it
 
@@ -122,6 +125,8 @@ def group_reads(n):
 
 CK_BSS = 2304          # rrckp.asm's bss past its image (the row table, the hashes; %error there)
 SEG_NAMES = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
+CARVE_SEGS = ("STATE", "SCENE", "MODELS")   # the shared ROWS (COMPOSE and
+                                # TABLES are pieces of the block, RR_ABI 125)
 SEG64 = 65536                   # a segment: the one REAL limit of a slot, a
                                 # shared segment, the spine
 # THE 64KB WATCH (the owner, 2026-12-07: no early FAIL line - "the warning
@@ -154,6 +159,19 @@ MACHINES = (("lone Hercules", ("RRM_VID", "RRM_R3DH")),
             ("Hercules + colour", ("RRM_VID", "RRM_R3D")),
             ("CGA", ("RRM_VIDC", "RRM_R3DC")),
             ("VGA, EGA", ("RRM_VP", "RRM_R3DP")))
+# ...and what THE ADAPTER'S BLOCK (REGULUS-SPEC 2.4, RR_ABI 125) needs to know
+# of each: does its R3D COMPOSE (R3_PG == 0: the frame and the lines' pieces
+# in COMPOSE - R3DC and R3D; the paged builds use its 256-byte header alone),
+# its cockpit composer's letter ('L' draws a RAM canvas in COMPOSE, 'H' on the
+# card: regulus.asm rr_ckfmt) and its pilot store (rrfst<n>.bin, 21.8: 0
+# Hercules, 1 CGA, 2 mode 0Dh - by its VID, the 'F' member's id)
+MACHINE_BLK = {"lone Hercules": (False, "H", 0),
+               "Hercules + colour": (True, "H", 0),
+               "CGA": (True, "L", 1),
+               "VGA, EGA": (False, "L", 2)}
+CK_CANVAS = 16000       # the 'L' composer's RAM canvas past RR_COMP_PIX
+                        # (rrckp.asm: CGA 80 x 200, mode 0Dh 2 x 40 x 200)
+COMP_HEAD = 256         # COMPOSE's header, every machine (RR_COMP_PIX)
 
 
 def equs(path=ABI_INC, out=None):
@@ -224,6 +242,7 @@ def layout(paths, k, cockpits=(), dparts=None):
     occ = {s: [] for s in SLOT_NAMES}
     dparts = dparts or {}
     heads = {}
+    ids = {}
     grp = grouped(k)
     for p in paths:
         h = header(p)
@@ -238,6 +257,7 @@ def layout(paths, k, cockpits=(), dparts=None):
                 if h[0] in dparts:
                     n = max(n, len(dparts[h[0]]) + k["RR_LOAD_ROOM"])
             occ[SLOT_NAMES[h[3]]].append((h[0], n))
+            ids[h[1]] = n
     if dparts and "RR_DSLOT" in k:
         for b in sorted(bases(dparts)):
             if b in heads:
@@ -250,6 +270,71 @@ def layout(paths, k, cockpits=(), dparts=None):
     ck = [(os.path.basename(p)[:-4], os.path.getsize(p)
            + max(CK_BSS, k["RR_LOAD_ROOM"])) for p in cockpits or ()]
     out["CK"] = (max([1] + [(n + 1023) // 1024 for _m, n in ck]), ck)
+    for s in BLOCK_SLOTS:               # (pieces of the block, 2.4: no row)
+        out[s] = (0, occ[s])
+    out["_ids"] = ids
+    ckl = {}
+    for p in cockpits or ():
+        b = open(p, "rb").read()
+        if len(b) > 2:
+            ckl[chr(b[2])] = len(b) + max(CK_BSS, k["RR_LOAD_ROOM"])
+    out["_ck"] = ckl
+    return out
+
+
+def para(n):
+    return (n + 15) // 16
+
+
+def block(lay, k, gen):
+    """THE ADAPTER'S BLOCK (REGULUS-SPEC 2.4, RR_ABI 125): -> (KB, rows),
+    a row a machine: (label, its R3D id, [(piece, paragraph at, paragraphs,
+    need bytes)], paragraphs of the sum). The pieces in their fixed order -
+    TABLES, V, W2, COMPOSE, the home - each this machine's need in whole
+    paragraphs; the block the largest sum rounded up to a KB. The home runs
+    from its paragraph to the block's end (its capacity in RR_BTAB)."""
+    ids, ckl = lay.get("_ids", {}), lay.get("_ck", {})
+    rows = []
+    for label, (vn, rn) in MACHINES:
+        comp, letter, st = MACHINE_BLK[label]
+        f = os.path.join(gen, "rrfst%d.bin" % st)
+        store = os.path.getsize(f) if os.path.exists(f) else 0
+        tab = max(k["RRF_OFF"] + store,
+                  k["RR_GLYPH_OFF"] + k["RR_GLYPH_BYTES"])
+        cmp_ = COMP_HEAD
+        if comp:
+            cmp_ = max(cmp_, k["RRD_LRECT"] + k["RRD_MAXLRECT"] * 4)
+        if letter == "L":
+            cmp_ = max(cmp_, k["RR_COMP_PIX"] + CK_CANVAS)
+        need = [("TABLES", tab), ("V", ids.get(k[vn], 0)),
+                ("W2", ids.get(k[rn], 0)), ("COMPOSE", cmp_),
+                ("home", ckl.get(letter, 0))]
+        at, pcs = 0, []
+        for name, n in need:
+            pcs.append((name, at, para(n), n))
+            at += para(n)
+        rows.append((label, k[rn], pcs, at))
+    kb = max([1] + [(at * 16 + 1023) // 1024 for _l, _i, _p, at in rows])
+    return kb, rows
+
+
+def btab(kb, rows):
+    """rrlayout.inc's RR_BTAB: a row a machine (regulus.asm rr_btab, RRB_*):
+    db its R3D id, 0; dw the paragraphs of V, W2, COMPOSE and the home; dw
+    the bytes of V, W2 and the home (the home's: to the block's end)."""
+    out = ["RR_BLK_KB equ %d ; THE ADAPTER'S BLOCK (REGULUS-SPEC 2.4): the "
+           "largest machine's pieces" % kb,
+           "RRB_N equ %d" % len(rows), "%macro RR_BTAB 0"]
+    end = kb * 64
+    for label, rid, pcs, at in rows:
+        p = {n: (a, sz) for n, a, sz, _b in pcs}
+        out.append("    db %d, 0 ; %s: slack %d bytes" % (rid, label,
+                                                          (end - at) * 16))
+        out.append("    dw %d, %d, %d, %d, %d, %d, %d" % (
+            p["V"][0], p["W2"][0], p["COMPOSE"][0], p["home"][0],
+            min(0xFFFF, p["V"][1] * 16), min(0xFFFF, p["W2"][1] * 16),
+            min(0xFFFF, (end - p["home"][0]) * 16)))
+    out.append("%endmacro")
     return out
 
 
@@ -317,9 +402,8 @@ def emit(path, paths, k, cockpits=(), dparts=None):
         who = ", ".join("%s %d" % (m, n) for m, n in occ) or "no module"
         lines.append("RRS_%s_KB%s equ %d ; %s" % (s, " " * (4 - len(s)), kb,
                                                   who))
-    lines.append("RR_CK_KB equ %d ; THE COMPOSER'S HOME (13.2.1, RR_ABI 87): "
-                 "%s" % (lay["CK"][0], ", ".join("%s %d" % (m, n) for m, n in
-                                                lay["CK"][1]) or "none"))
+    bkb, brows = block(lay, k, os.path.dirname(path))
+    lines += btab(bkb, brows)
     skb, why = state_kb(k, os.path.dirname(path))
     if skb is None:
         raise SystemExit("rrbudget: " + why)
@@ -823,6 +907,7 @@ def main():
                        "rrgen")         # (no spine: the tree's own build)
     skb, why = state_kb(k, gen)
     k["RR_STATE_KB"] = skb or 0
+    bkb, brows = block(lay, k, gen)
     rows, bad, watch = [], [], []
     dirs, sp = [], None
     if a.spine:
@@ -834,20 +919,26 @@ def main():
             want = [lay[s][0] for s in SLOT_NAMES]
             cv = carve(sb)
             order = carve_order(k)
-            got = [cv[order.index(s)] if s in order else 0 for s in SLOT_NAMES]
-            if a.cockpit and cv[-1] != lay["CK"][0]:
-                bad.append("the spine was assembled with a composer's home of "
-                           "%d KB and the composers need %d - a stale "
-                           "rrlayout.inc" % (cv[-1], lay["CK"][0]))
+            got = [cv[1 + order.index(s)] if s in order else 0
+                   for s in SLOT_NAMES]
+            if a.cockpit and cv[0] != bkb:
+                bad.append("the spine was assembled with THE ADAPTER'S BLOCK "
+                           "of %d KB and the machines need %d - a stale "
+                           "rrlayout.inc (REGULUS-SPEC 2.4)" % (cv[0], bkb))
+            src = open(os.path.join(gen, "rrlayout.inc")).read() \
+                if os.path.exists(os.path.join(gen, "rrlayout.inc")) else ""
+            if a.cockpit and "\n".join(btab(bkb, brows)) not in src:
+                bad.append("the spine's RR_BTAB is not these machines' cut - "
+                           "a stale rrlayout.inc (REGULUS-SPEC 2.4)")
             if [(d[0], d[1], d[3]) for d in dirs] != src_mdir(k):
                 bad.append("the spine's assembled module directory is not "
                            "its source's rr_mdir")
             if skb is None:
                 bad.append(why)
-            elif cv[len(order)] != skb:
+            elif cv[1 + len(order)] != skb:
                 bad.append("the spine was assembled with STATE %d KB and FLT's "
                            "scratch needs %d - a stale rrlayout.inc "
-                           "(REGULUS-SPEC 2.1)" % (cv[len(order)], skb))
+                           "(REGULUS-SPEC 2.1)" % (cv[1 + len(order)], skb))
             if got != want:
                 bad.append("the spine was assembled with slots of %s KB and "
                            "these modules need %s - a stale rrlayout.inc "
@@ -864,6 +955,11 @@ def main():
     for s in SLOT_NAMES:
         kb = lay[s][0]
         mine = [r for r in rows if r[2] == s]
+        if s in BLOCK_SLOTS:            # (a piece of the block: its machine's
+            for name, mid, _s, image, bss, used in mine:     # cut, 2.4)
+                print("rrbudget: %-4s %5s  %-8s 0x%02X %6d %6d %6d %6s"
+                      % (s, "blk", name, mid, image, bss, used, "-"))
+            continue
         for who, n in lay[s][1]:
             if who.startswith("base "):
                 print("rrbudget: %-4s %5d  %-8s %-5s %6s %6s %6d %6d - a "
@@ -897,6 +993,13 @@ def main():
     for s in SEG_NAMES:
         cap = k["RR_%s_KB" % s] * 1024
         used, what = use[s]
+        if s not in CARVE_SEGS:         # (a piece of the block, 2.4: its
+            print("rrbudget: %-7s %5s bytes: used %5d at most - %s, a piece of "
+                  "THE ADAPTER'S BLOCK" % (s, "-", used, what))
+            if used > cap:
+                bad.append("shared segment %s: %d bytes placed in its %d"
+                           % (s, used, cap))
+            continue
         w = cap > WATCH_KB * 1024
         if w:
             watch.append("shared segment %s: %d KB of its 64KB - plan to "
@@ -969,7 +1072,9 @@ def main():
             bad.append("RRP_OFF + RRP_ROOM is not the art buffer's start")
     for ck in a.cockpit or ():
         b = open(ck, "rb").read()
-        room = lay["CK"][0] * 1024
+        room = min([(bkb * 64 - dict((n, a_) for n, a_, _z, _b in pcs)["home"])
+                    * 16 for _l, _r, pcs, _at in brows
+                    if MACHINE_BLK[_l][1] == chr(b[2])] or [0])
         print("rrbudget: the cockpit composer %s: %d bytes and its bss into its home's "
               "%d at the door, with the loader's %d" % (os.path.basename(ck), len(b), room,
                                                       k["RR_LOAD_ROOM"]))
@@ -979,19 +1084,31 @@ def main():
             bad.append("%s: %d bytes and the loader's room or its bss pass its home's %d"
                        % (ck, len(b), room))
     kb = sum(lay[s][0] for s in SLOT_NAMES)
-    skb = sum(k["RR_%s_KB" % s] for s in SEG_NAMES)
+    skb = sum(k["RR_%s_KB" % s] for s in CARVE_SEGS)
     pkb, pbytes = pstore_kb(gen)
-    skb += pkb                          # (TABLES carries THE PILOT STORE, 21.8)
-    print("rrbudget: THE PILOT STORE %d bytes (the largest adapter's) in TABLES' %d KB "
-          "past RRF_OFF %d (REGULUS-SPEC 21.8)" % (pbytes, pkb, k["RRF_OFF"]))
+    print("rrbudget: THE PILOT STORE %d bytes (the largest adapter's; each "
+          "adapter's own in its TABLES piece) past RRF_OFF %d (REGULUS-SPEC "
+          "21.8)" % (pbytes, k["RRF_OFF"]))
+    # --- THE ADAPTER'S BLOCK (REGULUS-SPEC 2.4): every machine's cut -------
+    for label, _rid, pcs, at in brows:
+        print("rrbudget: block %-17s %s = %6d, slack %5d of %d" % (
+            label + ":", " ".join("%s %d" % (n, sz * 16) for n, _a, sz, _b
+                                  in pcs), at * 16, bkb * 1024 - at * 16,
+            bkb * 1024))
+        for n, _a, sz, need_b in pcs:
+            if need_b == 0 and ((n in BLOCK_SLOTS and lay[n][1]) or
+                                (n == "home" and a.cockpit)):
+                bad.append("block, %s: no %s built (a module, a composer or "
+                           "a pilot store this machine needs)" % (label, n))
+        if at * 16 > SEG64 * 4:
+            bad.append("block, %s: %d bytes" % (label, at * 16))
     tkb, tbytes = topics_kb(gen)
-    ckkb = lay["CK"][0]
     spkb = (sum(sp) + 1023) // 1024 if sp else 0
-    tot = kb + skb + tkb + ckkb + spkb
-    print("rrbudget: launch claim %d KB (slots %d, shared segments %d, "
-          "topic store %d, the composer's home %d) + the spine %d = %d KB of "
+    tot = kb + skb + tkb + bkb + spkb
+    print("rrbudget: launch claim %d KB (THE ADAPTER'S BLOCK %d, slots %d, "
+          "shared segments %d, topic store %d) + the spine %d = %d KB of "
           "the ceiling %d (%d - read-ahead %d - margin %d): headroom %d KB"
-          % (kb + skb + tkb + ckkb, kb, skb, tkb, ckkb, spkb, tot, CEILING_KB,
+          % (kb + skb + tkb + bkb, bkb, kb, skb, tkb, spkb, tot, CEILING_KB,
              FREE_KB, READAHEAD_KB, MARGIN_KB, CEILING_KB - tot))
     ntop = int(k.get("RRK_N", 0)) if "RRK_N" in k else len(re.findall(
         r"^RRK_T\d+_OFF equ", open(os.path.join(gen, "rrtopic.inc")).read(), re.M)) \

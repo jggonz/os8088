@@ -6665,6 +6665,256 @@ station's hail) were taken from `regulus-arrival` and `regulus-talk`.
 `regulus-talk`, `regulus-feast`, `regulus-arrival` green; the three talk
 rows now read the y of the name's put and fail with the old STN.
 
+## Catching the diary up (written 2026-12-09, from the commits)
+
+The entries below were written after the fact, on 2026-12-09, from the
+commit messages and REGULUS-SPEC, because the diary had stopped at
+2026-12-08 17:53 while the work went on (the audit
+`docs/reports/REGULUS-BUILT-AUDIT-2026-12-09.md`, section 7, noticed).
+Every number in them is a commit's or the SPEC's; none was measured again
+for this catch-up.
+
+## Faction areas, the galaxy scan, and what a visited system is (`GALVER` 3, `GENVER` 6, 2026-12-08)
+
+*Missed at the time; dated by its commits, `2234aa321` at 10:50 to
+`4f5d425bd` at 16:01.*
+
+**The sectors went.** The owner: *"a system is primarily one faction, but
+may have other factions in it."* Six sectors, a faction each, became a
+roll per galaxy node from its own stream: a PRIMARY (1 in 6 each), none,
+one or two SECONDARIES (1/8, 1/2, 3/8), a tier round its column (home and
+its neighbours never roll up, Regulus' approach never down) and a
+jump-fuel roll - `rrgal.node_roll` and NAV's `g_fin` byte for byte
+(`t_regulus_galmod`). A side effect closed an open item: at `GALVER` 2,
+71 of 586 galaxy seeds left a sector with no node, so a faction could hold
+no system at all; with no sectors there is nothing to leave empty.
+
+**Areas** (REGULUS-SPEC 21.5): a system's encounter tables are its
+factions' - the belt the first secondary's, the gate lane THE FEDS' where
+they are present, a station's patrol its station's, the rest the
+primary's - and a secondary's table carries a fourth row of the primary's
+fighters, so where areas meet either faction interdicts. POI byte 10 became
+the faction of the POI's area, which is what lets the short scan say
+`HELD BY` in words (`98a4da099`, after the owner found the list's faction
+letters *"too busy to read"*).
+
+**Features got effects** (21.10): until then no system form did anything
+but draw. A NEBULA raises every danger x1.5, a ROCK FIELD halves its belt's,
+a PULSAR jams scans (`nv_jammed`, one test, `SCANS JAMMED: PULSAR`). The
+other six forms are still pictures and text; the SPEC lists them as
+proposed.
+
+**The galaxy scan** (21.11): reach 1 lane, the LANTERN 2, a MASTHEAD +1;
+five lines - danger, primary and secondaries, the odds of stations, fuel
+and salvage, the services and the hazards as percentages worked out from
+the generator's odds, never read off the system. Then the owner's three
+decisions on it (21.14, `87c2840b2`): a VISITED node shows facts rather
+than forecasts, stamped by NAV into `RRRN_FACTS` (48 bytes of the saved
+run) at every arrival and launch, because regenerating would have cost
+71-205 ms a selection step in a module SCR cannot call; NAV +387 bytes,
+SCR +186. The map's layout was the owner's pick of three prototypes
+(*"Inverse head ... Plus columns"*): a table of fixed cells, and a 63-cell
+cache a line so a selection step repaints only changed bytes; SCR +414
+image, +333 bss.
+
+## INTEL and SITES, and the slot record grows (`RR_ABI` 112-115, 2026-12-08 evening)
+
+Two contracts were written first (`ccdeb04f4` SITES, section 22;
+`91a98dda5` INTEL, 21.15), built by two agents in parallel, and joined by a
+third.
+
+- **The room first** (`f5b7c8236`, `RR_ABI` 113): the slot record grew to
+  1,024 bytes so that the RUN block's saved part (586 bytes) could carry
+  the sites (80), the intel (32) and the market keys (64); `REGULUS.SAV` is
+  nine 1,024-byte records.
+- **INTEL** (`412861912`): what the run has LEARNED of systems it has not
+  seen. Talk ops `learn` / `canlearn` (stats, prices, a site; by route,
+  nearness, faction, the goal or here), every faction's re-hail gaining
+  `ANY NEWS?` and `BUY CHART`, a heard node's `X` and its `HEARD` way line
+  on the galaxy map, and an INTEL page (`I`). The shared source
+  `rrintel.inc` is the relation, the draw and the grant.
+- **SITES** (`6e70f9e7f`, `GENVER` 8, `RR_ABI` 112): encounter locations and
+  high-value points of interest, generated from the node alone
+  (`tools/rrsite.py` the reference, NAV's `rrsite.inc` equal byte for
+  byte), placed at anchors, found when flown to, and drawn as a diamond on
+  the system map with their own short scan; a FIGHT site spawns through
+  the ladder and a talking site opens its talk (six placeholder talks).
+  The generator stops at 14 POIs so that two sites always fit.
+- **The join** (`95d572046`, `RR_ABI` 115): NAV writes a 64-byte unsaved
+  digest of every node's site kinds, so that a talk and the map can name
+  any node's sites without the generator - `learn site`, `cansite`, the
+  INTEL page's sites line, a BEACON's grant and `BUY CHART`'s site. Its row
+  (`regulus-intel-sites`) found two real defects (`NAME :WORD`, a stale
+  digest past the galaxy). It also left the shell's load group 70 bytes
+  past one read at its door: two reads.
+
+## The playbot (2026-12-08 17:50)
+
+`tools/rrplay.py` (`9f7addcdc`, docs/REGULUS-PLAYBOT.md) plays whole runs,
+NEW RUN to Regulus, death or stranding, over the reference models: rrsim's
+tick (or a table fitted from it) for the fights, rrtalk's own rules for
+the talks, and a pluggable policy in the seat (`beeline`, `careful`). No
+game byte changed. The first baseline (`ffb1eb926`: 640 runs over 40 seeds
+and every class, 333 s) is in its document, and the tool says itself what
+it leaves out: it flies to no sites and buys no charts, so its stranding
+and credit numbers ignore the ways the game now has to find fuel and goods.
+
+## Civil ships, and sites spent at the take (`RR_SIMVER` 49, `RR_ABI` 116, 2026-12-09 00:31)
+
+`c52bc4beb`, REGULUS-SPEC 22.15 and 22.16. A TRAFFIC or CONTACT site's
+arrival spawns a real hull of the holder's faction as a CIVIL ship: it
+cruises, scans `THREAT NONE - CIVIL`, never fires, and is no combat for
+the music, the refill or the seeker. Fired on it is PROVOKED and, by hull,
+flees or fights back, and NAV records the faction's bit in `RRRN_CIVF` -
+which nothing reads yet (missions will). One ship at a site is what was
+built; the owner's *"1-2"* (a second guest slot), a civil hail on the
+message line and traffic away from sites were not. The take now SPENDS a
+site - R's take for the wreckage, derelict and veins, the take talk's flag
+for the fuel dump, stash and stores - and a spent site leaves the map, Tab
+and INTEL. Every recording was remade; three civil ones are new.
+
+## The station split, and the station core made one copy (`RR_ABI` 116-124, 2026-12-09 00:45-03:46)
+
+STN had grown to 50,898 bytes in slot M4 with 302 idle, and the shell's
+load group (SHL, SND, STN) was 64,583 bytes packed: two disk reads at the
+door. Three steps followed.
+
+1. **The split** (`6efd2fd3b`, 19.13.2): the pages and the talks, a screen
+   of their own entered at a few places, became a new module TLK in a new
+   slot M5. The code both needed stayed SOURCE, assembled into both. The
+   shell half came back to one read (52,061 bytes packed); the launch
+   claim rose 408 -> 423 KB, because the shared core was now in memory
+   twice.
+2. **The outlines STN's alone** (`dfb887b01`): only STN's ship screen draws
+   a class's outline, so TLK stopped carrying them - TLK 18,629 -> 18,043
+   bytes, slot M5 21 -> 20 KB. The commit measured the shared core inside
+   TLK at 10,688 bytes and found nothing more to fence.
+3. **STC** (`7b4b0786a`, 19.13.3): the core - row putter, items, fits,
+   hold, armoury, station record, derived ship - became ONE module in slot
+   M6, far-called by both through 41 five-byte thunks and run on the
+   caller's DS, with a shared FRONT of tables at one offset that
+   `tools/rrstcchk.py` holds together on every build. M4 44 -> 38 KB, M5
+   20 -> 14 KB, M6 +7 KB; the launch claim 382 -> 377 KB; REGULUS.O88
+   286,030 -> 281,518 bytes. The price, measured on MartyPC CGA: a
+   station's open +8.3 ms of 415 (+2%), a buy +11 ms of 140.
+
+## The RAM passes (`RR_ABI` 117-125, 2026-12-09 01:01-04:52)
+
+RAM, not disk, had become the tight resource. Each pass was a commit with
+its own ratchet in `t_regulus_budget` and a red arm:
+
+- **B1** (`555ab6e14`): the black box's F9 buffer (7,024 bytes, live from
+  F9 to its write) and NEW RUN's pages' block (2,352, live only while NEW
+  RUN is up) share bss - slot M1 49 -> 46 KB. Smaller than the audit's
+  6 KB on purpose: RESULT both takes F9 and redraws through its row cache,
+  so the caches cannot share.
+- **B3, the packed topic store** (`f20fef6c8`, 19.11.5): every topic but
+  SHIPS kept LZB-packed and unpacked into the window at its open by the
+  spine's 114-byte `rr_unlzb`. The codec was chosen on MartyPC 5150
+  cycles: LZB at 127-152 cycles a byte (HAILS, the largest, 216 ms against
+  the copy's 22), and 19% fewer bytes than LZ4; a dictionary and chunking
+  were measured and refused. The store 21,728 -> 13,952 bytes; the launch
+  claim 421 -> 414 KB.
+- **B4** (`940ec4cdb`): MODELS sized to what it holds, 45 -> 41 KB.
+- **B5** (`2a5b86dd1`): slot X1 (DBG) carved only in a debug package - the
+  1 KB a release had carved for nothing.
+- **B7** (`761bb77ab`): the attract demo kept packed (2,775 -> 768 bytes)
+  and unpacked by a new service, `RRSV_UNLZB`, into the black box's idle
+  buffer, about 75-90 ms on the 5150 inside the demo's own mode set; SHL
+  34,028 -> 32,061 bytes.
+- **C3a** (`f99f405ea`, 13.2.2): the composer's home (18,416 bytes) lent
+  to a run through `RRSV_RUNRAM`, after checking in the code that a run
+  composes its cockpit exactly once, at its entry. No module asks for it
+  yet.
+- **B2** (`30288e284`): slots V and W2, COMPOSE, TABLES and the composer's
+  home made one 108 KB carve row, cut per machine at the door from a table
+  `tools/rrbudget.py` derives; the launch claim 377 -> 369 KB. It fixed an
+  older bug on the way - a display move left the old adapter's pilot store
+  in TABLES - and `4e08ea788` fixed one of its own that `t_regulus_save`
+  caught (the lend's answer overwritten by the capacity's low byte).
+
+## A station that never hailed, and a beacon's wrong key (2026-12-09 04:01-04:14)
+
+The owner: *"I am not getting hailed approaching a station ... I have to
+hail them."* An in-system jump's arrival is the NAV tick that writes HERE,
+and that tick leaves NAV in `NM_DROP`; SCR's `nv_hupd` raised the hail on
+the HERE change and dropped it in the same frame because the mode was at
+least `NM_SPOOL` - and `NM_DROP` is 3. So from wave N6 (`3b4e0a077`) no
+station had hailed a jump's arrival. The drop now takes SPOOL, JUMP and
+LANE, never DROP (`3f26bea69`, SCR +4 bytes). A new row,
+`regulus-hail-arrival`, was red before the fix on VGA, CGA and Hercules.
+Its next leg caught the second report (`40eff06e4`): a beacon's offer said
+`ENTER:SCAN`, but Enter does nothing there and X scans; it reads
+`X:SCAN <NAME>` now (NAV +10 bytes, leaving load group 1 299 bytes short
+of a second read).
+
+## The dockmaster gets a face (2026-12-09 04:45)
+
+The owner: *"A Guild station is not showing any pilot art in the docking
+request dialog ... This is supposed to be 'pick a random pilot from that
+faction's art for this station'."* Every station speaker drew the framed
+`?`. Now (`12f3302b9`, 21.8.1) the box shows one of the faction's existing
+portraits from the pilot store, picked by the station's own seed, so that
+a station keeps its face all run and after CONTINUE while stations of one
+faction differ; the player's own card's face is passed over, and an
+unowned authored station keeps the `?`. No new art: TLK +100 bytes (a
+28-byte table and 72 of code). The new row `regulus-dockface` failed 12
+checks with the change reverted.
+
+## Out of subspace fuel: the four events (`RR_SIMVER` 50, `RR_ABI` 127, 2026-12-09 05:40)
+
+The owner: *"The 'you can make it to a station and other places are
+refused' was a stopgap until we got the 4 fuel events in (places should
+still show the color and notice saying you can't make it there, but the
+jump can be allowed to start, and then you drop out when you run out of
+fuel and get one of the events. We planned percentages for these when we
+designed this)."* The percentages were in the weapons plan 12.2 (the
+owner's decision of 2026-12-07) and nowhere in code: no branch carried an
+unmerged attempt, only `rrship.py`'s reserved `SS_ADRIFT`. SPEC 17.8.2 was
+written first, then the host model, then the assembly.
+
+**What it does.** A J past the tank starts, with the note SUB FUEL TOO LOW;
+the map row keeps its warning ink, a station's too. Where the tank runs dry
+the ONE roll is made, on NAV's own draw, so a recording replays it: DRIFT
+(48 / 20 / 8 of 256 by how many stations and gates the system has, 4 more a
+danger tier) ends the run ADRIFT, slot state 7; the GAS CLOUD (8) fills the
+tank and the jump goes on; DISTRESS (the rest) drops out in open space with
+the offer ENTER:LIGHT BEACON. Lit, a TANKER comes in ten seconds (192 of
+256, 12 fewer a tier) as the freighter prop, and docking opens the station
+screen on it - REFUEL at three times the price, SELL at half value, LEAVE
+launching nothing - or a PIRATE raider spawns, worth 10-20 units of fuel
+when killed.
+
+**Decisions.** The tanker is a local object and a station record on
+`RRSL_STN` 0FFh, not a new POI kind, so STN's own REFUEL and SELL pages
+serve it and `EVT_REFIT` carries what was bought: `EVT_FUEL` was never
+needed. The pirate's fuel goes into the tank at the kill, in NAV's tick,
+instead of into its pod (a pod is a loot draw picked up outside the tick).
+The guest's odds are six bytes of data, `nv_fdrift`, so a row can force an
+event.
+
+**Discoveries.** `nv_draw` clobbers DX: the first build held the roll's
+threshold in DL across the draw and rolled DRIFT on draws of 93 and 79
+against odds of 8. `t_regulus_navmod`'s fuel session, the module against
+the reference, caught it at tick 4600; the host model could not. SCR had
+assembled every one of NAV's note tables as well, unread: guarding them
+took 400 bytes off SCR and brought load group 1 back under one read.
+
+**Measured.** NAV 27,457 -> 28,066 bytes (its slot 27 -> 28 KB, the launch
+claim 377 -> 378 KB), SCR 27,015 -> 26,615, STN +37, STC +63, SHL +66.
+Group 1 64,214 -> 64,487 bytes packed, 26 short of a second read. Every
+recording was remade (52) and four `fevt-*` added. The new row
+`regulus-fuel-events` plays the GAS CLOUD, the tanker docked and refuelled,
+the pirate killed and DRIFT to RESULT on CGA, Hercules and VGA; with
+`nv_sdry` made `clc; ret` it goes red at once, watched on CGA: GAS and every
+tanker check FAIL and the guest then stops answering, so the pirate and
+DRIFT legs are never reached. The whole row is about two minutes for the
+three adapters. On Hercules the wreck held `SF_ENEMY` past fifteen guest
+seconds while the test's pin (`SF_FROZEN`) was still set, so the row now
+releases the pin after the kill. One thing the row does not
+assert: the GAS CLOUD's note was in the message cell on one run of three,
+so it is reported, not checked.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

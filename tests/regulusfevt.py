@@ -28,8 +28,9 @@ t_regulus_navmod holds the guest's roll equal to rrnav's:
      rrship.run_end(SS_ADRIFT) writes it.
 
 RFSHOTS=dir keeps the glass of every event. RFRED=1 is the red arm: NAV's
-nv_sdry made `clc; ret` in the guest (no roll: the jump flies on dry) - every
-leg FAILS (watched on CGA when this was written).
+nv_sdry made `clc; ret` in the guest (no roll: the jump flies on dry) - GAS and
+every tanker check FAIL and the guest then stops, so the pirate and DRIFT
+legs are never reached (watched on CGA when this was written).
 
     python3 tests/regulusfevt.py [--only cga|herc|vga]
 """
@@ -317,9 +318,21 @@ def one(tag, machine):
               "none, %d to %d)" % (tag, RG.note(m, p), nv.fstate, nv.sfuel, F["pfuel"],
                                    F["pfuel"] + F["pfuel_n"] - 1))
         shot(m, tag, "e3-pirate-killed")
-        # 4. DRIFT -> ADRIFT
-        M.until(m, lambda mm: not mm.read(stl(p) + S.offs_of("flags"), 1)[0] & S.SF_ENEMY,
-                "the encounter over", guest=15.0)
+        # 4. DRIFT -> ADRIFT.  The pin's SF_FROZEN is the test's, not the game's: let
+        # it go, so the wreck's own clock can end the encounter (on Hercules a
+        # frozen wreck held SF_ENEMY past fifteen guest seconds).
+        def unpin(mm):
+            fl = mm.read(a + S.offs_of("flags"), 1)[0]
+            mm.write(a + S.offs_of("flags"), bytes([fl & ~S.SF_FROZEN & 0xFF]))
+        M.heap_read(m, unpin, "the pin released")
+        try:
+            M.until(m, lambda mm: not mm.read(stl(p) + S.offs_of("flags"), 1)[0] & S.SF_ENEMY,
+                    "the encounter over", guest=30.0)
+        except M.MartyError:
+            fl = m.read(a + S.offs_of("flags"), 1)[0]
+            check(False, "%s: the encounter over: flags %02X thirty guest seconds after the "
+                  "kill (want SF_ENEMY clear)" % (tag, fl))
+            raise
         RFU.roll_force(m, p, drift=255 - R.FUEL["drift_tier"] * min(tier, S.TIER_MAX), gas=0)
         dry_jump(m, p, tag, sy, "DRIFT")
         try:

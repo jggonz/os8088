@@ -35,7 +35,7 @@ below, one line each; the entries further down carry the detail).
 - Q57 H and F1 are refused outside a run (the title included) - acceptable?
 - Q58 the tutorial's sixth page, STATIONS - keep?
 - Q59 Esc in the arrival's tutorial goes on to the talk - should it skip both?
-- Q60 the dockmaster has no portrait and the talk no closing words of yours - wanted?
+- Q60 the talk has no closing words of yours - wanted? (the dockmaster's portrait: built, SPEC 21.8.1)
 - Q61 every topic text is a first draft - rewrite them yourself, or review ours?
 - Q62 a player livery (KITE and CORSAIR wear the pirates' colours)?
 - Q63 the demo inside the title's view - still wanted?
@@ -570,6 +570,9 @@ compiled; all but Q1, Q4 and Q8 are answered now.
   then once a run). Should Esc skip both? (SPEC 19.13.1.)
 - **Q60 The dockmaster has no portrait** (a frame and a `?`) and the talk
   has no closing words of yours. Art and words wanted? (SPEC 19.13.1.)
+  **The portrait: ANSWERED and BUILT** (the owner, 2026-12-09: "pick a
+  random pilot from that faction's art for this station") - SPEC 21.8.1,
+  no new art; the closing words stay open.
 - **Q61 All topic text is a first draft** (ship descriptions, the tutorial,
   VANCE's talk, the station's words). Rewrite yourself, or review ours?
   (SPEC 19.11.1.)

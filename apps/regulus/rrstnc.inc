@@ -798,14 +798,19 @@ st_srec:
     push ds
     pop es
     mov si, st_s_stn
-    cmp byte [st_tnk], 0
-    je .nm
-    mov si, st_s_tnk
-.nm:
     mov di, st_sname
     mov cx, 9
     cld
+    cmp byte [st_tnk], 0
+    je .nm
+    push ds                     ; (F2) the TANKER's name: the core's own,
+    push cs                     ; read through CS (19.13.3)
+    pop ds
+    mov si, st_s_tnk
     rep movsb
+    pop ds
+.nm:
+    rep movsb                   ; (CX 0 after the tanker's)
     mov es, [rr_ctx + RRC_STATE]
 .seed:
     mov al, [st_spoi]           ; rrgal.mix(seed, poi): seed ^ poi x 40503,
@@ -1415,7 +1420,7 @@ st_upval:
 .v:
     and bx, 3
     push ax
-    mov al, [st_gsq + bx]
+    mov al, [cs:st_gsq + bx]
     xor ah, ah
     mov cx, STN_NUPVAL
     push dx
@@ -1742,7 +1747,7 @@ st_hud:
 .u:                             ; DL slot 0's low, slot 1's high
     mov bl, dh
     and bx, 0Fh
-    mov al, [bx + st_ulamp]
+    mov al, [cs:bx + st_ulamp]
     cmp bl, FUK_COURSER
     jne .u1
     mov bx, [es:FS_pspeed]      ; BRN: LIT over speed_max
@@ -1949,15 +1954,15 @@ st_geo:
     mov [st_fmt], al
     mov si, st_col1
     mov bx, 1
-    mov cx, [st_hpat]
+    mov cx, [cs:st_hpat]
     cmp al, RRF_1BPP
     je .c
     mov si, st_col4
-    mov cx, [st_hpat + 4]
+    mov cx, [cs:st_hpat + 4]
     cmp al, RRF_2BPP
     jne .c
     mov si, st_col2
-    mov cx, [st_hpat + 2]
+    mov cx, [cs:st_hpat + 2]
     inc bx
 .c:
     mov [st_cols], si

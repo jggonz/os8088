@@ -3,6 +3,9 @@
 ; (REGULUS-SPEC 19.13.3): the roles' colours, the hull's patterns, CGA's
 ; expansion tables, the two screen forms' layouts, the words the core puts -
 ; THE FRONT's first part (rrstcf.inc), at one offset in STN, TLK and the core.
+; The hull's patterns, the grade squares and the lamps are not here: no
+; pointer to them leaves the core, so they are the core's own, read `cs:`
+; (rrstc.asm's tail, REGULUS-SPEC 19.13.3).
 ; =============================================================================
 st_col1:    db ST_PAPER0, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh
 st_col2:    db ST_PAPER0, 1, 3, 1, 1, 2, 2, 3, 2, 1
@@ -10,8 +13,6 @@ st_col4:    db ST_PAPER0, 13, 15, 5, 13, 8, 10, 9, 8, 2
 %if ST_PAPER0 != 0
  %error "rrstn: st_hrow and st_hset take the paper's colour as 0"
 %endif
-st_hpat:    db 0AAh, 0, 0AAh, 055h, 0FFh, 0FFh  ; the hull's rows: 1bpp's 25%
-                                ; dots, CGA's checker, mode 0Dh's flat navy
 %define ST_E4(n) ((((n) >> 3) & 1) * 0C0h + (((n) >> 2) & 1) * 30h + (((n) >> 1) & 1) * 0Ch + ((n) & 1) * 3)
 st_e16l:                        ; CGA: a byte's 8 pixels -> two card bytes'
 %assign st_v 0                  ; masks (2 bits a pixel): the first byte by
@@ -34,13 +35,8 @@ st_bklo:    dw 0, 256, 0, 1,  0, 256, 10, 1,  0, 64, 123, 5,  64, 256, 115, 1
 st_bkh:     dw 0, 448, 0, 2,  0, 448, 10, 1,  0, 448, 12, 2,  0, 112, 206, 2
             dw 112, 448, 190, 2,  112, 448, 193, 3,  112, 448, 204, 4
             dw 112, 114, 14, 176,  115, 120, 14, 176, 0FFFFh
-st_gsq:     db 0, 1, 4, 9
-st_ulamp:                       ; a utility kind's lamp, its cooldown 0
-    db 0, RRUL_MNT, RRUL_JAM, RRUL_BRN, 0, RRUL_THS, 0, 0, RRUL_RPV
-    times 7 db 0
 st_s_cr:    db 'CR', 0
 st_s_stn:   db ' STATION', 0
-st_s_tnk:   db ' TANKER', 0, 0    ; (F2: the tanker's, 9 bytes as above)
 st_s_yards: db 'YARDS'          ; (19.18.12: the word, rrship.YARD_WORD)
 st_s_recy:  db ' RECYCLER', 0  ; (YARDS runs on into it: keep them together)
 st_s_mslalt: db 'MISSILES GO ON THE ALT', 0

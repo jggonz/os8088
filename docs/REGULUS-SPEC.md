@@ -66,27 +66,23 @@ launch the game asks the kernel for no memory. Rows, in order:
 
 | row | what | KB | constant |
 |---|---|---|---|
-| 0 | slot **V** - `VID` (and its alternates VP, VIDC) | derived | `RRS_V` |
-| 1 | slot **W2** - world renderer (`R3D`, four builds) | derived | `RRS_W2` |
-| 2 | slot **X1** - `DBG`, in a DEBUG package only (16; 1KB, `OP_ZERO`'s least, in a release one) | derived | `RRS_X1` |
-| 3 | slot **W1** - world simulation (`FLT`) - THE FLIGHT HALF's block (7.6) | derived | `RRS_W1` |
-| 4 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
-| 5 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
-| 6 | slot **M1** - mode module (`SHL`); at a door, the scratch a DELTA's base is read into (7.5) - THE SHELL HALF's block (7.6) | derived | `RRS_M1` |
-| 7 | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
-| 8 | slot **M5** - the pages and the talks (`TLK`, 19.13.2; `RR_ABI` 117) - THE PAGES' block (7.6.7) | derived | `RRS_M5` |
-| 9 | slot **M6** - THE STATION CORE (`STC`, 19.13.3; `RR_ABI` 124), far-called by STN and TLK | derived | `RRS_M6` |
-| 10 | slot **S** - `SND` (row 8 until `RR_ABI` 124) | derived | `RRS_S` |
-| 11 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
-| 12 | SCENE | 2 | `RRSEG_SCENE` |
-| 13 | COMPOSE | 16 | `RRSEG_COMPOSE` |
-| 14 | TABLES | 8 | `RRSEG_TABLES` |
-| 15 | MODELS | 45 (37 until `RR_ABI` 99, 11.6.2) | `RRSEG_MODELS` |
-| 16..22 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 23 in a debug package (16). (The first was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49. 14..20 until `RR_ABI` 117, 15..21 until 124) | - | - |
+| 0 | **THE ADAPTER'S BLOCK** (2.4, `RR_ABI` 125), `OP_SEG, OP_ZERO`: TABLES (8 + this adapter's pilot store, 21.8), slot **V** (`VID`, or its alternates VP, VIDC), slot **W2** (`R3D`, four builds), COMPOSE and THE COMPOSER'S HOME (13.2.1; in a run THE RUN'S RAM, 13.2.2), cut at the door per machine. (Until 125: rows of their own - V 0, W2 1, COMPOSE, TABLES and the home's last) | derived: 108 | `RR_BLK_KB`, `RRS_V`, `RRS_W2`, `RRSEG_COMPOSE`, `RRSEG_TABLES` |
+| 1 | slot **X1** - `DBG`, in a DEBUG package only (16; no row in a release one, 2.1.2) | derived | `RRS_X1` |
+| 1 (2 in a debug package) | slot **W1** - world simulation (`FLT`) - THE FLIGHT HALF's block (7.6) | derived | `RRS_W1` |
+| next | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
+| next | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
+| next | slot **M1** - mode module (`SHL`); at a door, the scratch a DELTA's base is read into (7.5) - THE SHELL HALF's block (7.6) | derived | `RRS_M1` |
+| next | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
+| next | slot **M5** - the pages and the talks (`TLK`, 19.13.2; `RR_ABI` 117) - THE PAGES' block (7.6.7) | derived | `RRS_M5` |
+| next | slot **M6** - THE STATION CORE (`STC`, 19.13.3; `RR_ABI` 124), far-called by STN and TLK | derived | `RRS_M6` |
+| next | slot **S** - `SND` | derived | `RRS_S` |
+| next | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
+| next | SCENE | 2 | `RRSEG_SCENE` |
+| next | MODELS | 41 (37 until `RR_ABI` 99, 45 until 120, 11.6.2) | `RRSEG_MODELS` |
+| next seven | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG after them in a debug package (16). (The first was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49) | - | - |
 | next four | THE GROUPS (7.6, `RR_ABI` 87), `OP_SEG, OP_LAZY \| OP_SELF`, PLAIN: the data group (7.6.5), the flight half (FLT, NAV, SCR as a delta against NAV, the TEXT, the ART), the shell half (SHL and STN; SND too until `RR_ABI` 117) and the pages (TLK, STC and SND, 7.6.7; STC since `RR_ABI` 124), a read each. (Until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
 | next two | the cockpit composers (13.2.1), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into THE COMPOSER'S HOME at the door | - | - |
-| next | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
-| last | THE COMPOSER'S HOME (13.2.1, `RR_ABI` 87), `OP_SEG, OP_ZERO`: the larger composer and its bss - and in a run, THE RUN'S RAM (13.2.2, `RR_ABI` 123) | derived | `RR_CK_KB` |
+| last | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
 
 Slots M2, M3 and M4 are the last slots (numbers 6, 7 and 8; 7, 8 and 9
 until `RR_ABI` 108, below) so that no other slot's number moved when each
@@ -327,7 +323,13 @@ block up to `run_nodes`; `.RRC` holds no STATE offset).
   arithmetic (`rrnavm.inc`, 845) and R3D's geometry (`rrgeom.inc`, 54) stay
   duplicated as code is (section 3, rule 5).
 
-### 2.2.1 COMPOSE per machine: weighed, NOT built (`RR_ABI` 34)
+### 2.2.1 COMPOSE per machine: weighed, NOT built (`RR_ABI` 34) - BUILT another way at `RR_ABI` 125 (2.4)
+
+**Superseded by 2.4**: COMPOSE is a piece of THE ADAPTER'S BLOCK, cut at the
+door to what this machine uses, so the 15KB idle on a VGA, an EGA and a lone
+Hercules is the other pieces' room - and the block is sized by the worst
+MACHINE, which is what made it a saving under the ceiling as well. The
+account below is the reasoning as it stood.
 
 COMPOSE's frame (`RR_COMP_PIX` 256 to `RRD_LRECT` + 1,020: about 15KB) is
 drawn only where R3D composes: CGA (R3DC) and a Hercules beside a colour
@@ -431,6 +433,101 @@ counted at its 16KB budget). NOT run: the game on the QEMU machine the free
 heap was measured on (a `SYSTEM.CFG` wanting the four drivers is a disk this
 tree has no tool to write); the door's `RRI_FREE` on MartyPC's machines is
 the map's last row.
+
+### 2.4 THE ADAPTER'S BLOCK: one row cut at the door (`RR_ABI` 125)
+
+The owner approved it (2026-12-09, the RAM audit's B2, *"full form"*). Five
+things in the claim depend on the ADAPTER, and four of them were sized for the
+worst adapter separately: slot V (VID, VP or VIDC), slot W2 (one of four R3D
+builds), COMPOSE (2.2.1), the pilot store (TABLES past `RRF_OFF`, 21.8) and
+the composer's home (13.2.1). No machine wants the worst of all five, but each
+row had to be. **Now they are ONE carve row, THE BLOCK** (`RR_ROW_BLK`, row
+0, `OP_SEG, OP_ZERO`, `RR_BLK_KB`). The spine cuts it into five PIECES at the
+door, once the adapter is known (`rr_bcut`, after `OSAPI_FSX_CAPS` and the
+alternates' pick). The order is fixed:
+
+| piece | at | bytes on this machine |
+|---|---|---|
+| TABLES | 0 | `RRF_OFF` (8,192: the ART, the glyphs) + THIS adapter's pilot store |
+| slot V | after it | this machine's V occupant's need (2.1: image + bss, or image + the loader's room; a delta's part + the room) |
+| slot W2 | after it | this machine's R3D build's need, the same way |
+| COMPOSE | after it | 256 (the dirty list's header, `RRD_HSEG`), or `RRD_LRECT` + 1,020 where R3D composes (CGA's R3DC, a Hercules beside colour's R3D), or `RR_COMP_PIX` + 16,000 where the 'L' composer draws its canvas there (CGA, mode 0Dh) - the largest that applies |
+| the composer's home | after it, to the block's END | at least this machine's composer and its bss or the loader's room (13.2.1) |
+
+Each piece is a whole number of PARAGRAPHS. `tools/rrbudget.py` derives the
+table per machine (`MACHINES`, with each one's composing R3D and composer
+letter) and writes it into `rrlayout.inc` as `RR_BTAB`: a row per machine,
+keyed by its R3D id (`rr_r3id`: one R3D build per machine, and VID follows
+from it), the pieces' paragraphs and the V, W2 and home capacities. The block
+is the largest machine's sum rounded up to a KB. The table is DERIVED like
+every slot (2.1): a bigger R3D grows its own machine's piece and, when that
+machine binds, the block. `make regulus` prints every machine's pieces and its
+SLACK (the block less its sum: what its home gets beyond the composer).
+
+**What the modules see does not change.** The pieces are handed out exactly
+as the rows were: `rr_segd`'s words for slots V and W2, COMPOSE and TABLES,
+`rr_segc`'s for V and W2, `rr_ckds` and `rr_ckcs` for the home. A piece is
+`op_sub` past the block's paragraph - on kern_mega an `OSAPI_SEG` `SEG_SUB`
+selector (`SEG_SUBC` and `OS88_CODESEL` for the code pieces), the same entry
+each time the same paragraph is asked, and every word is in `rr_rlist`, so a
+real-mode bracket carries their twins. TABLES is at the block's paragraph
+itself, so the ART and the glyphs never move. The shared rows left are
+STATE, SCENE and MODELS; `rr_srow` names the row of every `rr_segd` word (a
+slot's, then a shared segment's), 0FFh for a block's piece, which `rr_segs`
+skips and `rr_bcut` fills. `rr_slotkb`'s 0FFh is "the block's": `rr_ldcap`
+takes V's or W2's capacity from the cut (`rr_bcapv`, `rr_bcapw`).
+
+**THE RE-CUT.** The adapter can change between two doors (the window moved to
+another display: 6.1). A door whose machine is not the one the block was cut
+for (`rr_bcutid`) cuts it again, and everything in it is then forgotten:
+
+1. slots V and W2 hold no module (`rr_sres`), so this door reads them;
+2. THE DATA GROUP is not had (`rr_gok`), so this door reads it again and
+   expands THIS adapter's pilot store (21.8) - and that read forgets the shell
+   half, which the door then reads too (about 2 seconds more on an XT at that
+   door, the owner accepted);
+3. COMPOSE is zeroed (a dirty list of no rectangle);
+4. the home's first word is zeroed: no composer there (`rr_ckld` reads it
+   when the art wants it), and **no lend** - `RRSV_RUNRAM` answers AL=0, a
+   fresh home (13.2.2).
+
+The first door is a re-cut too (`rr_bcutid` starts 0). A door on the same
+machine recomputes the pieces' words (the carve may have MOVED, 66) and
+forgets nothing.
+
+**What it saves**, against five rows each sized for its worst machine: the
+block is the worst MACHINE's sum, not the sum of the worst pieces.
+
+### 2.4.1 Measured (`make regulus`, the same tree before and after, 2026-12-09)
+
+| machine | TABLES | V | W2 | COMPOSE | home | sum | slack in 108KB |
+|---|---|---|---|---|---|---|---|
+| lone Hercules | 17,968 | 14,320 | 45,184 | 256 | 18,192 | 95,920 | 14,672 |
+| Hercules + colour | 17,968 | 14,320 | 44,320 | 15,360 | 18,192 | **110,160** | **432** |
+| CGA | 14,752 | 12,896 | 41,376 | 16,256 | 15,680 | 100,960 | 9,632 |
+| VGA, EGA (mode 0Dh) | 23,056 | 13,632 | 40,112 | 16,256 | 15,680 | 108,736 | 1,856 |
+
+The five rows were V 14 + W2 45 + COMPOSE 16 + TABLES 23 + home 18 = 116KB;
+the block is **108KB**, bound by the Hercules beside a colour card. **The
+launch claim 377 -> 369KB, claim + spine 401 -> 393KB of the 454KB ceiling,
+headroom 53 -> 61KB** (a debug package's claim 373KB). The spine's image
+13,741 -> 14,028 bytes (+287: `rr_bcut`, `rr_bpair`, `rr_bsub`, the
+four-machine `rr_btab` of 64 bytes, `rr_srow` a word longer for the shared
+segments, less `rr_segs`' composer's-home lines) and its bss 10,036 ->
+10,043 (+7: the three capacities and the cut's id); REGULUS.O88 281,534 ->
+281,806 bytes, 278 -> 279 of the 360KB disk's 354 clusters. No group's
+bytes moved (the flight half still 299 short of a second read). The pieces'
+words go to the modules as before: no module changed.
+
+The door after the window moved to the other display, MEASURED on MartyPC's
+`os8088_5150_both_gla` (CGA -> the Hercules, MartyPC's guest cycles at 4.77
+MHz): **14.73 s and 14.78 s** of guest time over two runs (the first door
+on that machine, on the CGA, ~23.5 s). The re-cut read the data group (the
+Hercules' pilot store: its adapter byte 0 at `RRF_OFF` + 6 after it, 1
+before) and the shell half again. The tree before was not timed on that
+machine (its run did not reach the desktop in the harness), so the ~2 s the
+re-read adds is PREDICTED from the two groups' sizes, not measured against
+it.
 
 ## 3. The five rules a module lives by
 
@@ -5902,7 +5999,11 @@ weapon's FOCUS, itself capped at grade 2: +20 at most) are DERIVE terms
 WREN, PILGRIM and ATLAS), GLEANER's salvage (+64 to the class's, to 255),
 WARHORN's x5/4 and HUSH's x3/4 interception odds, PRIESTHOLE and MASTHEAD's
 sensor are `rrship.util_terms` - numbers for the waves that read them (A4's
-STN and NAV, the salvage wave, the map). No tick reads them.
+STN and NAV, the salvage wave, the map). No tick reads them. *Since then
+two have readers outside the tick:* GLEANER's salvage (the salvage wave,
+`RR_SIMVER` 39, 12.10.9: SCR's `rrpod.inc`) and MASTHEAD's sensor (the
+galaxy map's scan reach, 21.11: SCR's `rrgmap.inc`, `rrgal.scan_reach`) -
+MASTHEAD is still `UF_LATER`, never sold, so only its sale is withheld.
 
 **Keys** (for now, plan 10.5; the key rework is coming): SHL's U and V set
 the link's **`RRSL_UTIL`** (bit 0, bit 1; `RRSL_SIZE` 24), which FLT's link
@@ -7817,11 +7918,14 @@ the frame's edge, and the gauges gave it the two more), and the READOUT where th
 
 The owner (2026-12-08): *"We don't buy during a run"* - and missions and
 encounters are the bulk of what is still to come. The composer's home
-(13.2.1, `RR_CK_KB`: 18KB, 18,180 bytes of composer and bss used on a
-Hercules, 15,674 on the others) does its work at the start of a flight and
+(13.2.1: 18,180 bytes of composer and bss used on a Hercules, 15,674 on the
+others; since `RR_ABI` 125 the last piece of THE ADAPTER'S BLOCK, 2.4, from
+its paragraph to the block's end) does its work at the start of a flight and
 is dead weight for the rest of a run. It stays in the launch claim (the
 title, a demo and a SETUP flight compose with it) and is LENT, in a run, to
-the run's own work: **THE RUN'S RAM**, 18,416 bytes.
+the run's own work: **THE RUN'S RAM** - 18,416 bytes until `RR_ABI` 125;
+since then this machine's home past `RRCK_LHEAD` (2.4's table: 18,608 on a
+Hercules beside colour, the least, to 32,848 on a lone Hercules).
 
 **When the composer runs** (checked in the code, 2026-12-09). `rr_ckpose`
 is called by `rr_video` at every mode set and composes only when MODELS' art
@@ -7858,7 +7962,10 @@ real-mode bracket its twin, `rr_rlist`).
    asks at its INIT or at a screen's opening, never per cell or glyph.
 3. **AL = 0 means nothing is kept.** The lender's bytes are lost when the
    run ends, when a door read the composer back (an adapter change), and on
-   `RRMB_EVICT RRM_CK` (a test's). What must outlive that is in STATE or
+   `RRMB_EVICT RRM_CK` (a test's) - and at a door that RE-CUTS THE ADAPTER'S
+   BLOCK (2.4: the window on another adapter's display), which zeroes the
+   home's first word, so `RRSV_RUNRAM` answers AL=0 after it and the lender
+   starts again from STATE. What must outlive that is in STATE or
    the run's save; the run's RAM holds what can be MADE AGAIN from them - a
    mission's working tables, an encounter's script unpacked out of the
    store, a screen's cache. It is never saved and never read from disk in a
@@ -10814,9 +10921,11 @@ that ticks calls into it (`jump_step` is the jump's step for it and for
 NAV equal to it tick for tick: the overlay, the selection, Tab, the spool and
 its autopilot, the jump, arrival, abort, interception and escape, the area
 built at every drop-out, NAV's packet (`rrnav.nav_packet`), the message
-line, SETUP's SYSTEM choice. **Not built**: the map and the dock screens
-(N6: the N1 stubs stand), the panel (17.12), NAV's sounds (N6), props and a
-second system (N7). Each subsection says which wave builds what it does not.
+line, SETUP's SYSTEM choice. *At N4 these were not built yet and are
+now (this paragraph is N4's state):* the map and the dock screen (N6,
+17.12.1, measured in 17.20), the panel (17.12), NAV's sounds (N6: its cues
+through SND's `RRSV_SNDCUE`), the props (N7, 11.6) and systems beyond
+KESTREL (GEN, section 18). Each subsection says which wave built what.
 
 ### 17.1 Units, and the two classes of thing
 
@@ -11555,7 +11664,7 @@ sessions (the module against the reference, the instruments every frame,
 (`rrgal.run_fuel`, replayed by `t_regulus_sim`, red arms by rule); the
 row `regulus-fuel` (MartyPC, three adapters).
 
-### 17.8.2 Out of subspace fuel: the drop-out, the roll and its four events (the fuel wave F2, `RR_SIMVER` 50, `RR_ABI` 125; normative: `rrnav.sub_engage`, `sub_dry`, `fuel_roll`, `fuel_area`, `TANKER_SVC`; the odds `rrship.FUEL`)
+### 17.8.2 Out of subspace fuel: the drop-out, the roll and its four events (the fuel wave F2, `RR_SIMVER` 50, `RR_ABI` 127; normative: `rrnav.sub_engage`, `sub_dry`, `fuel_roll`, `fuel_area`, `TANKER_SVC`; the odds `rrship.FUEL`)
 
 The owner's design (the weapons plan 12.0 item 2 and 12.2; the owner,
 2026-12-09: *"The 'you can make it to a station and other places are
@@ -13611,10 +13720,11 @@ area; the system record's 512 bytes and 16 POIs.
   REVERSE; the owner's first-look items (the offer with the overlay off;
   nothing hops at a jump's ends). NAV's tones (DONE 2026-12-06, 14.3: a
   tone a refusal, the spool, its giving up, the speaker's departure and
-  a rate-limited selection tick, `RR_ABI` 21). NOT done: the dock's launch; a choice's outcome that
-  changes the run (and its event); the map's selection in a recording (an
-  event); NAV over 75% of its slot - the screens (8.9KB) should move to a
-  module of their own (X2 grown, or a split) before N7 adds to NAV.
+  a rate-limited selection tick, `RR_ABI` 21). NOT done at N6, and all
+  built since: the dock's launch (`RRSL_LAUNCH`, `rrnav.launch`, 17.10); a
+  choice's outcome that changes the run (a talk's outcome, 20.8); the
+  map's selection in a recording (`RR_SIMVER` 11, 17.14); NAV's screens
+  moved to a module of their own, SCR (17.21, `RR_ABI` 17).
 - **N7, the props** - BUILT (11.6, 12.11; `RR_ABI` 23, `RR_SIMVER` 13):
   the PROPS part read into MODELS at the door, R3D's guest slot in all
   four builds, the props' own bumps and the lanegate's ring, KESTREL's
@@ -13971,7 +14081,8 @@ hail answered in the viewfinder on the glass after this round's changes
 (it was, CGA, before the drop-out pin); paging (every KESTREL entry is one
 page); a recording made with F9 in a SYSTEM flight replayed by
 `rrnav.play_system` (the writer is built; no run saved one); the dock's
-launch (not built).
+launch (not built at N6; built since - `RRSL_LAUNCH`, `rrnav.launch`,
+17.10).
 
 Since then (2026-12-06): F9 in a SYSTEM flight writes the system record
 and `rrnav.play_system` replays it (`regulusnavkeys`, CGA leg, 17.14); a
@@ -17231,11 +17342,15 @@ part sits in the hold. Swapping parts is the station's **PARTS** screen (a
 tab, 19.14), read-only in this phase and live in Phase 4b; buying is 4b's
 MARKET. Six starter parts are in the table (proposed).
 
-*As built (H2):* `derive` makes the 46-byte block. On the guest the
-derivation is not built yet (H4/H5's `rrderive.inc`): FLT's presets
-`fs_pship0..7` are `rrship.derive_fields(k)` emitted by `rrsim.py emit`, and
-a cargo-laden block reaches FLT only by the link (`RRSL_PSTAT`, the block
-at `RRST_DSTAT`, 19.8) - proved with a poked mass in `regulusflight` 3c.
+*As built (H2):* `derive` makes the 46-byte block. *(H2's note said the
+guest's derivation was not built; it is, since `9fc080b6f` (RR_ABI 66):)*
+`rrderive.inc` derives the block on the guest out of the ship record and
+the hold, included by FLT (`rrflt.asm`, a CONTINUE's block), SHL (its
+REPRIEVE part alone, `RD_REPONLY`) and the station core STC (`rrstc.asm`).
+FLT's presets `fs_pship0..7` (`rrship.derive_fields(k)`, emitted by
+`rrsim.py emit`) are the STOCK blocks it starts from, and a cargo-laden
+block from STN still reaches FLT by the link (`RRSL_PSTAT`, the block at
+`RRST_DSTAT`, 19.8) - proved with a poked mass in `regulusflight` 3c.
 
 ### 19.4 The hold and the items
 
@@ -18065,13 +18180,14 @@ unchanged. The faction areas inside a system are 21.5's, not this.
   row's 0 as it is parts at the first interception). `t_regulus_ship`
   holds that `ENC_BASE` and the sectors reach every faction, red when the
   lane names THE FEDS again.
-- **The limit is the galaxy's, not the ladder's.** Sectors are nearest
-  to six seeded centres (rrgal step 4), and **71 of 586 galaxy seeds (12%)
-  leave a sector with no node**: in such a run that faction holds no
-  system, so its ladder is not flown (SCALLYWAGS is always reachable:
-  the open and the belt). Closing it is a `GALVER` step - a centre with no
-  node takes its nearest node from a sector of two or more - in rrgal and
-  in the guest's generator; it is not built here.
+- **The limit was the galaxy's, not the ladder's - and it is gone.** At
+  `GALVER` 2 sectors were nearest to six seeded centres (rrgal step 4), and
+  71 of 586 galaxy seeds (12%) left a sector with no node, so that
+  faction held no system and its ladder was not flown. `GALVER` 3 (21.5)
+  removed the sectors: every node rolls its own PRIMARY and 0..2
+  SECONDARY factions (`rrgal.py`, `GALVER`), so no faction is left out by
+  the geometry (the faction plan's 5.2 measured 30 galaxies), and the
+  `GALVER` step proposed here was not needed.
 - Cost: NAV +20 bytes (`rrnav.bin` 22,220 -> 22,240 against the pilot
   store's tree): the faction resolved once, the ladder's, the parley's
   and the pilot's reads of it (a disp16 where `[si + 1]` was), the
@@ -19254,7 +19370,10 @@ strip's save and the cheap close, and SHL's slot M1 had 34 bytes idle
 beside R3D's base; STN +2,125 bytes of image (25,820 -> 27,945) and +55 of
 bss, slot M4 32 -> 34KB (rrbudget, derived), the package 188 -> 189 of the
 360KB disk's 354 clusters with the sixth tutorial page; SCR +84, SHL +14.
-A module of their own would have duplicated that path.
+A module of their own would have duplicated that path. *(Superseded by
+the station split, `RR_ABI` 116, 19.13.2: the pages and the talks ARE a
+module of their own now, TLK in slot M5, and the shared path is one copy
+in the station core STC, slot M6, `RR_ABI` 124, 19.13.3.)*
 
 **The two kinds** (`st_pgk`): the TUTORIAL - the TUTOR topic's `PAGE`
 entries, six now (H-S24's five and `STATIONS`), and the BACKSTORY TALK -
@@ -19303,8 +19422,9 @@ round the box (two runs a row), the box black round its contents in four
 spans (`st_pring`) and then the contents once - **a portrait** is the
 ART's (13.5) own-side asset for this card, its base and frame 0's eyes and
 mouth put in the card's own format (`st_fbl`, plane by plane on mode 0Dh;
-centred on a byte), **the dockmaster** (no art yet) a 1-pixel frame and a
-`?` cell, which takes art later as a portrait entry (`pic face`).
+centred on a byte), **the dockmaster** a face from its station's faction
+(21.8.1) put the same way - and only at a station of no faction a 1-pixel
+frame and a `?` cell.
 
 **Keys**: Enter the next page (past the last: done), Right and Left page,
 Esc done (the talk: SKIP), H done (the tutorial). **Done** goes back where
@@ -19568,8 +19688,8 @@ In STN and TLK the front is bytes - the data, then part A as zeros; in
 STC the same lines are assembled into a NOBITS section, labels with no
 bytes. STN's own bss (the panel's, title's, detail's and grid's caches, the
 outline's points, the popup's) is **PART B**, after its image as before
-(`ST_PARTB`). The front is 0x0050..0x1053 (4,099 bytes of data) plus part
-A to 0x191C.
+(`ST_PARTB`). The front is 0x0050..0x1039 (4,073 bytes of data; 0x1053 and 4,099
+until RR_ABI 126) plus part A to 0x1902.
 
 - **Part A is zeroed by INIT** (`ST_AZERO`, STN's and TLK's): it is bss in
   all but place, and the spine's load zeroes only past the image (7.4: a
@@ -19581,7 +19701,7 @@ A to 0x191C.
   and equate at one value in all three, the front's bytes equal in STN
   and TLK (but the class records' outline words: 0 in TLK, 19.13.2), and
   every caller thunk landing on a jump-table `JMP` to the routine of its
-  own name. MEASURED: 335 labels, 82 thunks.
+  own name. MEASURED: 335 labels, 82 thunks (332 since RR_ABI 126).
 
 **The call.** A caller names a core routine as it did; the name is a
 THUNK (`rrstcx.inc`, 5 bytes), so no call site changed:
@@ -19624,16 +19744,24 @@ text putter as DS offsets, the layout records (`st_lylo`, `st_lyh`) hold
 pointers STN follows, and STN's own code reads the e16 tables, the
 station records and the armoury's. A table moved into STC would be read
 `cs:` in the core and still be needed at a DS offset by every caller that
-is handed a pointer - held twice again. **One table is read through CS**:
+is handed a pointer - held twice again. **What is read through CS**:
 `rrderive.inc`'s jump table (`RD_CSEG cs:`), code addresses inside STC
-itself. The core's own small tables (the colours, the hatch, the lamp,
-the grade squares: ~400 bytes) could move into STC under `cs:` and leave
-each caller; NOT done (4,099 bytes of front stay held twice for ~400).
+itself, and (RR_ABI 126) **the core's own small tables no pointer leaves**,
+at the end of `rrstc.asm`: the hull's patterns (`st_hpat`, 6 bytes, read
+once a screen by `st_geo`), the grade squares (`st_gsq`, 4) and the lamps
+(`st_ulamp`, 16). They left THE FRONT, so STN and TLK are each 26 bytes
+shorter and STC 31 longer (the five `cs:` prefixes): **21 bytes** net, all
+three resident together. The roles' colours (`st_col1`/`2`/`4`, 30 bytes)
+STAY: `st_geo` stores the chosen table's address in `st_cols`, and STN's
+own code reads it through DS. MEASURED against the ~400 bytes this
+paragraph once guessed: the four tables it named were 56 bytes, and only
+26 of them could move. The front is otherwise held twice as before.
 
 **The rules it is an exception to** (section 3, named there): rule 2, a
 module-to-module call - STN's and TLK's far call into STC, and only that;
-rule 3, the `cs:` read of `rrderive.inc`'s jump table in STC (a read of
-STC's own code segment: readable on kern_mega, access byte 9Ah); rule 5, a
+rule 3, the `cs:` reads of `rrderive.inc`'s jump table and of the core's
+own small tables in STC (reads of STC's own code segment: readable on
+kern_mega, access byte 9Ah); rule 5, a
 boundary in a loop - the row loops call the putter through the thunk. **No
 call is per glyph or per pixel**: the glyph and pixel loops are inside the
 core. The crossings, counted exactly in `t_regulus_stn`'s emulation (the
@@ -19695,7 +19823,7 @@ a slot's KB derived, 2.1):
 | `REGULUS.O88` | 286,030 bytes, `regulus360.img` 283 of 354 clusters | **281,518, 278 of 354** |
 
 Every module grew 4 bytes (the context block's `RRC_STC`). What is still
-held twice: the front's 4,099 bytes of data (STN's and TLK's) and 41
+held twice: the front's 4,099 bytes of data (4,073 since RR_ABI 126) and 41
 thunks and their pointers in TLK, of which it calls about 26 (~135 bytes).
 
 `RR_ABI` 124: `RRM_STC` 20, `RRS_M6` 10, `RR_NSLOT` 11, `RRC_STC`, the
@@ -21206,7 +21334,7 @@ entry's):
 
 | bytes | what |
 |---|---|
-| db pic, db picid | 3 a portrait, picid its side (0 the player's, 1 the target's); 0 the station's framed placeholder (at the right); 0FFh no box |
+| db pic, db picid | 3 a portrait, picid its side (0 the player's, 1 the target's); 0 the station's DOCKMASTER (at the right: its faction's face, 21.8.1; the framed placeholder at a station of no faction); 0FFh no box |
 | the TITLE, NUL-ended | the name row; `RRTK_NAME` (01h) alone: the speaker's own name |
 | the SUB, NUL-ended | empty |
 | db n, n paragraphs | each: its text NUL-ended, the NARROW then the WIDE line list (db count, db a line's length each: 19.11.1's form). A paragraph that is `RRTK_SVC` (04h) alone is MADE by the guest: one line an offered service |
@@ -22248,7 +22376,15 @@ points at the ART's BLANK PORTRAIT for that adapter (`RRA_BLANKP`), so
 14,862 mode 0Dh** (the assets alone 9,338 / 6,391 / 14,088, as measured
 before; the plan estimated 10,480 / 6,624 / 15,120).
 
-**WHERE IT LIVES**: TABLES past the ART and the glyphs, at `RRF_OFF` =
+**WHERE IT LIVES** (since `RR_ABI` 125, 2.4): TABLES is the first piece of
+THE ADAPTER'S BLOCK, `RRF_OFF` + THIS adapter's store, so a CGA carries 6,560
+bytes of it and not 14,862. A door after the window moved to another
+adapter's display RE-CUTS the block and reads THE DATA GROUP again
+(`rr_gok`), which expands the new adapter's store. **Until 125 nothing did**:
+the data group's `rr_gok` was set once and never cleared, so after such a
+move VID, SCR and TLK drew the old adapter's portraits from a store whose
+format they do not read (they check its 'RR' mark alone) - a bug found by the
+RAM audit's third round and fixed with the block. As it stood until then: at `RRF_OFF` =
 `RR_TABLES_KB` x 1024 = 8192. The carve's TABLES row is `RR_TABLES_KB +
 RR_PSTORE_KB` - the second number GENERATED (`rrpstore.inc`, the largest
 adapter's store rounded up to a KB: **15**), so TABLES is 23KB and the
@@ -22292,13 +22428,86 @@ too: side 1 the target's pilot (NAV `RRSX_TPILOT`; STN the talk's speaker
 id when the speaker is a pilot), KRAG when there is none; side 0 the own,
 as VID's. A STATION speaker's node with a portrait box shows KRAG's face on
 side 1, as it did before (the ART's target side was KRAG's); a station's
-hail nodes draw the dockmaster's placeholder box instead. Every reader
+nodes (`who station`) draw THE DOCKMASTER (21.8.1). Every reader
 checks the store's mark first (`RRF_OFF`'s `'RR'`), so a failed group read
 leaves the wells blank and the boxes their placeholder, as 13.5's failed
 ART read does.
 
 **One known limit**: VID reads the own pilot at its INIT, so a card that
 changes during play (nothing does yet) would show at the next door.
+
+#### 21.8.1 THE DOCKMASTER: a station's face
+
+The owner (2026-12-09): *"A Guild station is not showing any pilot art in
+the docking request dialog ... This is supposed to be 'pick a random pilot
+from that faction's art for this station'."* No art is made for it: a
+station's speaker borrows a face its faction already has in THE PILOT
+STORE.
+
+**Who speaks as a station**: every node written `who station` (pic 0) -
+the station talks' HAILs, RE-HAIL, OFFER, CLEARED, BYE, NEWS and CHART
+(21.3; the docking request is CLEARED's way in), the arrival's hail (a
+conversation in a run, 20.7) and the backstory's DOCKMASTER ORRIN (the
+station the run is docked at). The box stays at the right; only what is in
+it changed.
+
+**The faction's faces** (`rrfac.dock_faces`, GENERATED into TLK as
+`rrtk_dmf`, four bytes a faction - n, then the ids): every pilot of the
+faction, its two enemy pilots first, then its player pilot. Today:
+
+| faction | the dockmaster's faces |
+|---|---|
+| 0 NOBODY | none: the framed `?` placeholder |
+| 1 MERIDIAN | WAYBILL, RUSH, MOREL |
+| 2 GORSE CO | DOZER, TEMP, ODA |
+| 3 SCALLYWAGS | KRAG, DUCHESS |
+| 4 THE FEDS | TOLLIVER, SPORK, TALIA |
+| 5 THE ORG | 2-FOR-1, QUOTA, ISKRA |
+| 6 THE KLANG | THROGG, OLD MAW, BRAKA |
+
+NOBODY is the only faction with none, and no GENERATED station is NOBODY's
+(rrgal: a standalone system's stations are MERIDIAN's or GORSE CO's), so
+the placeholder is left to an authored system's unowned station (a test
+system's, KESTREL's). A faction past the table is treated as NOBODY.
+
+**THE PICK** (`rrfac.dock_face`, NORMATIVE; `st_pbox`): the station's
+faction is its POI record's byte 10 and its SEED is `st_sseed` -
+`rrgal.mix(the system seed, the POI)` after three LCG steps, the word
+`st_srec` already makes the station's services and market from. The face
+is the row's `(seed's high byte x n) >> 8`-th. **The player's own face is
+never the dockmaster's**: when the pick is the run's card's pilot (13.5.2:
+`RRPL_VANCE + RRRN_BG`), the row's first is taken, and when that is it too,
+the second. So:
+
+- **the same station shows the same face** for the whole run, and after a
+  save and CONTINUE: the seed is the system record's and the POI's, both in
+  STATE, and nothing is drawn or stored for it (no `RR_SIMVER`, no
+  `RR_ABI` change - the run block is untouched);
+- **stations of one faction differ** where their seeds do: every face of
+  the row is reached by some seed (`rrfac --selfcheck`), less the player's
+  own.
+
+**Where it runs**: TLK alone. `st_topen` makes the station's record
+(`st_srec`) for a station speaker, as before, and `st_tbg` now makes it for
+the backstory (nobody's talk, told at the station the run is docked at -
+not for a site's talk, nobody's too, in flight), so `st_sfac` and
+`st_sseed` are that station's in TLK's own bss; `st_pbox`, for a box whose
+pic is 0, takes the row by `st_sfac` and the face by `st_sseed` and puts it
+through the same path as a pilot's portrait - the store's RFA by id, base
+and frame 0's eyes and mouth, the box black round it. A failed store (no
+`'RR'` at `RRF_OFF`) leaves the placeholder, as for every portrait. NAV's
+viewfinder hail (`nv_face`, SCR) is outside a run (20.7: KESTREL's authored
+hails) and is unchanged. The cost: **TLK 13,969 -> 14,069 bytes** (+100:
+the 28-byte table, 72 of code - `st_pown` shared with the own side's pick),
+slot M5's idle 203 -> 103 bytes; no store, VID, spine or group-1 byte, the
+launch claim unchanged (377KB + the spine).
+
+`tests/regulusdockface.py` (`regulus-dockface`) holds the guest to the
+model: the face the box drew (`st_fa`, the store's RFA) is
+`rrfac.dock_face`'s for the station's faction, seed and card, for every
+faction poked into the home station's record, the same on a second open,
+another face of the same faction under another seed, and the placeholder
+for NOBODY.
 
 ### 21.9 As built: bytes and checks
 

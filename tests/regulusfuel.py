@@ -13,7 +13,7 @@ neighbour stocking no jump fuel - GENVER 7, REGULUS-SPEC 21.10):
      at the arrival is the full one less rrship.sub_cost of the line;
   3. PAST THE TANK (F2, 17.8.2): the tank poked one short, the map's J to a
      far non-station - it STARTS (the note SUB FUEL TOO LOW, the jump under
-     way), the instruments' SLOW; the roll forced to the GAS CLOUD (its odds
+     way), the instruments' SLOW with the target selected before the J; the roll forced to the GAS CLOUD (its odds
      poked, roll_force: the events themselves are regulusfevt's) so the run
      goes on - the tank full at the arrival;
   4. A STATION ON 1 UNIT: the map's J to a STATION - it runs dry on the
@@ -115,9 +115,12 @@ def fuelx(m, p):
     return tuple(m.read((p.block()["segs"]["SCENE"] << 4) + K["RRSX"] + K["RRSX_JFUEL"], 4))
 
 
-def map_jump_go(m, p, tag, sy, gi):
+def map_jump_go(m, p, tag, sy, gi, notes=None):
     """The system map's J to POI gi: back in flight, the tick taken (no
-    wait for an arrival) -> the NAV block a few ticks on"""
+    wait for an arrival) -> the NAV block a few ticks on. `notes`, a list:
+    every message line read from the J on, the map's close included - on
+    CGA the map takes ~190 ticks to close and a 3 s note (NOTE_T) posted at
+    the J has expired behind it before the flight view is back"""
     M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0 and NK.nav_now(mm, p).mode
             == N.NM_AREA, "the drive to charge", guest=20.0)
     nv = NK.nav_now(m, p)
@@ -130,7 +133,14 @@ def map_jump_go(m, p, tag, sy, gi):
     p.wait_ticks(4)
     shot(m, tag, "map-to-%d" % gi)
     NK.key(p, "KeyJ", "J: engage")
-    p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_JUMP"]), "back to flight", 20.0)
+    if notes is None:
+        p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_JUMP"]), "back to flight",
+               20.0)
+    else:
+        def back(mm):
+            notes.append(RG.note(mm, p))
+            return p.block()["mode"] in (K["RRMO_SYSTEM"], K["RRMO_JUMP"])
+        M.until(m, back, "back to flight", guest=20.0)
     p.wait_ticks(3)
     return NK.nav_now(m, p)
 
@@ -230,7 +240,10 @@ def one(tag, machine):
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
         except M.MartyError:
             check(False, "%s: the galaxy map" % tag)
-        nv = map_jump_go(m, p, tag, sy, tgt)
+        # RRFU_SLOW is an AREA instrument (nv_fuel: the tank short of the
+        # SELECTED place, in an AREA), so it is read with the target selected
+        # and BEFORE the J - under F2 the J then spools, and SPOOL shows none.
+        nv_poke(m, p, "SEL", tgt)
         # RRFU_SLOW is the FRAME's, and the cell is a FRAME's scratch: FLT's
         # FRAME (W1) writes FULL tanks and no LOW state into RRSX_SFUEL/FUELF
         # every frame and NAV's (M2) puts the real ones over them before VID's
@@ -245,18 +258,28 @@ def one(tag, machine):
             if fx[3] & 2:
                 seen.append(fx)
             return bool(seen)
-        nt = RG.note(m, p)
-        nv = NK.nav_now(m, p)
         try:
             M.until(m, slow, "SLOW", guest=2.0)
         except M.MartyError:
             pass
         fx = seen[0] if seen else fuelx(m, p)
-        check(nv.mode in (N.NM_SPOOL, N.NM_JUMP) and b"SUB FUEL TOO LOW" in nt and fx[3] & 2,
-              "%s: J to %s on a tank one short (it costs %d): NAV mode %d, the note %r, "
-              "FUELF %02X (want SPOOL or JUMP: started, SUB FUEL TOO LOW, RRFU_SLOW)"
+        check(fx[3] & 2, "%s: %s selected on a tank one short: FUELF %02X (want RRFU_SLOW)"
+              % (tag, pois[tgt]["name"], fx[3]))
+        nts = []
+        nv = map_jump_go(m, p, tag, sy, tgt, nts)
+
+        def told(mm):
+            nts.append(RG.note(mm, p))
+            return any(b"SUB FUEL TOO LOW" in n for n in nts)
+        try:
+            M.until(m, told, "SUB FUEL TOO LOW", guest=3.0)
+        except M.MartyError:
+            pass
+        check(nv.mode in (N.NM_SPOOL, N.NM_JUMP) and any(b"SUB FUEL TOO LOW" in n for n in nts),
+              "%s: J to %s on a tank one short (it costs %d): NAV mode %d, the notes %r "
+              "(want SPOOL or JUMP: started, SUB FUEL TOO LOW)"
               % (tag, pois[tgt]["name"], R.sub_cost(N.stop_point(sy, P, tgt)[1]), nv.mode,
-                 nt, fx[3]))
+                 list(dict.fromkeys(n.rstrip(b"\0") for n in nts))))
         shot(m, tag, "f3-sub-fuel-too-low")
         try:
             M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA

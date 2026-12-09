@@ -4065,6 +4065,13 @@ SOAK = [
         "parley every faction's with a talk of its own; red arms: stores' "
         "ids swapped, a silent KILL pool, a pair made one pilot, a pick bit "
         "that never varies, the parley cut back to the pirates"),
+    Row("t_regulus_guidebook", "soak", py("tests/unit/t_regulus_guidebook.py"), 14.0,
+        "Regulus Run's design guide (tools/rrguidebook.py, make regulusguide): the page names "
+        "every row of the tables it is about - each player class, enemy and civil hull, weapon, "
+        "utility, part, faction, pilot, trade good and catalogue entry, read from rrship, rrsim "
+        "and rrfac here - so a stat or a row added to the game cannot leave the guide behind; "
+        "nothing fetched, every in-page link resolved, two builds byte-identical; red arms: a "
+        "hidden weapon, pilot and hull named, a link to nowhere caught"),
     Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 3.0,
         "REGULUS-SPEC 11: rrrender.py and rrmodel.py selfchecks, then a "
         "second reader over every shipped model's three levels - convex "
@@ -4688,8 +4695,8 @@ SOAK = [
         "jmp - three FAILs (the lane taken, nothing spent, nobody stranded)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("regulus-fuel-events", "soak", py("tests/regulusfevt.py"), 300.0,
-        "REGULUS-SPEC 17.8.2 (the fuel wave F2, RR_SIMVER 50, RR_ABI 125): the "
+    Row("regulus-fuel-events", "soak", py("tests/regulusfevt.py"), 130.0,
+        "REGULUS-SPEC 17.8.2 (the fuel wave F2, RR_SIMVER 50, RR_ABI 127): the "
         "four OUT OF SUBSPACE FUEL events played end to end in a real run (NEW RUN "
         "0005) on the 5150's CGA, its lone Hercules and the XT's VGA, the roll's "
         "odds poked in NAV's nv_fdrift to reach each - a J on an empty tank STARTS "
@@ -4698,7 +4705,7 @@ SOAK = [
         "TANKER arrives in 10 s, docks (STN on RRSL_TANKER: the subspace unit 3x, "
         "REFUEL charged at it, LEAVE launching nothing); the PIRATE spawns, is "
         "killed for 10-20 units; DRIFT ends the run ADRIFT - RESULT's line, the "
-        "slot state 7. Red: RFRED=1 makes nv_sdry `clc; ret` - every leg FAILS",
+        "slot state 7. Red: RFRED=1 makes nv_sdry `clc; ret` - GAS and the tanker FAIL",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusexact", "soak", py("tests/regulusexact.py"), 95.0,
@@ -4784,6 +4791,20 @@ SOAK = [
         "`>= NM_SPOOL` (the owner: \"I have to hail them\"). Then J to a "
         "BEACON (IA_SCAN, 17.10): its offer reads `X:SCAN <NAME>` and X opens "
         "its scan - red before 2026-12-09: `ENTER:SCAN`, Enter taking nothing",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-dockface", "soak", py("tests/regulusdockface.py"), 90.0,
+        "REGULUS-SPEC 21.8.1 (THE DOCKMASTER'S FACE): a real NEW RUN on CGA, "
+        "a lone Hercules and VGA - the backstory's DOCKMASTER ORRIN and the "
+        "station hail's box draw one of the station's FACTION's portraits "
+        "out of THE PILOT STORE (TLK's st_fa against RRF_DIR), the one "
+        "rrfac.dock_face names for the guest's own st_sseed and card: every "
+        "faction poked into the home POI's record, the same station twice "
+        "the same face, another seed another Guild face, the card MOREL "
+        "never shown as the Guild's dockmaster, NOBODY the ? frame. Red: "
+        "st_pbox without its dockmaster arm (the owner, 2026-12-09: 'A Guild "
+        "station is not showing any pilot art in the docking request "
+        "dialog') - every box the placeholder",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-talk", "soak", py("tests/regulustalk.py"), 600.0,

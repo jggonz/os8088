@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 125         ; the spine refuses a module built with another
+RR_ABI          equ 127         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -452,7 +452,17 @@ RR_ABI          equ 125         ; the spine refuses a module built with another
                                 ; block 52 bytes); the debug block's
                                 ; RRDB_SLOTID 48 -> 50, RRDB_FSXM, RRDB_CROSS,
                                 ; RRDB_NTICK 58-60 -> 78-80 (the spare)
-                                ; 125: OUT OF SUBSPACE FUEL (F2, REGULUS-SPEC
+                                ; 125: THE ADAPTER'S BLOCK (REGULUS-SPEC
+                                ; 2.4): V, W2, COMPOSE, TABLES and the
+                                ; composer's home one carve row cut at the
+                                ; door; RRSV_RUNRAM's CX this machine's
+                                ; home, AL=0 after a re-cut (13.2.2)
+                                ; 126: the station core's own small
+                                ; tables (the hull's patterns, the grade
+                                ; squares, the lamps) out of THE FRONT into
+                                ; STC, read cs: (19.13.3): the front 26
+                                ; bytes shorter in all three
+                                ; 127: OUT OF SUBSPACE FUEL (F2, REGULUS-SPEC
                                 ; 17.8.2): the NAV block 131 bytes (fstate,
                                 ; ftime), RRSL_TANKER (the link's RRSL_STN
                                 ; 0FFh: STN on THE TANKER), the slot state
