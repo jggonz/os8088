@@ -165,16 +165,20 @@ class Door(object):
         self.fil = fil = bytearray(raw) + bytes(0x40000)
         if pad:
             every, ioff = self.rebuild(pad)
-            # the spine's section A length, assembled in: its two immediates
-            pat = b"\xC7\x06" + struct.pack("<HH", S["rr_glen2"],
-                                            self.alen & 0xFFFF) + \
-                b"\xC7\x06" + struct.pack("<HH", S["rr_glen2"] + 2,
-                                          self.alen >> 16)
-            n = bytes(img).count(pat)
-            assert n == 1, "the spine's RREV_ALEN stores (%d)" % n
-            i = bytes(img).index(pat)
-            struct.pack_into("<H", img, i + 4, ioff & 0xFFFF)
-            struct.pack_into("<H", img, i + 10, ioff >> 16)
+            # section A's length, assembled in: the spine's two immediates
+            # and rr_gbar's (7.6.10) - A's length and THE IMAGE's offset
+            for lab, want in (("rr_glen2", 2), ("rr_goff", 1)):
+                pat = b"\xC7\x06" + struct.pack("<HH", S[lab],
+                                                self.alen & 0xFFFF) + \
+                    b"\xC7\x06" + struct.pack("<HH", S[lab] + 2,
+                                              self.alen >> 16)
+                n = bytes(img).count(pat)
+                assert n == want, "the RREV_ALEN stores into %s (%d)" % (
+                    lab, n)
+                for _k in range(n):
+                    i = bytes(img).index(pat)
+                    struct.pack_into("<H", img, i + 4, ioff & 0xFFFF)
+                    struct.pack_into("<H", img, i + 10, ioff >> 16)
             self.alen = ioff
             fil[at:at + len(every)] = every
             kat = (at + len(every) + 15) & ~15
@@ -219,6 +223,7 @@ class Door(object):
         self.w(S["rr_dpm"], b"\0")
         self.bt = btab_of(bytes(img), S["rr_btab"])
         self.bad, self.reads, self.decomps, self.refused = [], [], [], []
+        self.ops = []                   # OSAPI_FS_OP's DX:CX, in order
         mu.mem_write(GG_KSEG * 16 + 0x1D7, b"\x90")
         mu.mem_write(GG_KSEG * 16 + 0x22C, b"\x90")
         self.hooks()
@@ -300,7 +305,9 @@ class Door(object):
             ip, cs = R(UC_X86_REG_IP), R(UC_X86_REG_CS)
             idx = mu.mem_read((cs << 4) + ip, 1)[0]
             fl = R(UC_X86_REG_FLAGS) & ~1
-            if intno != 0x81 or idx != 0x59:
+            if intno == 0x81 and idx == 0x2A:     # OSAPI_FS_OP: the bar
+                self.ops.append(R(UC_X86_REG_CX) | R(UC_X86_REG_DX) << 16)
+            elif intno != 0x81 or idx != 0x59:
                 bad.append("a kernel call int %02X/%02X" % (intno, idx))
                 fl |= 1
             else:
@@ -368,7 +375,7 @@ class Door(object):
         for r, v in regs.items():
             mu.reg_write(rg[r], v)
         n0 = len(self.reads)
-        self.decomps[:], self.refused[:] = [], []
+        self.decomps[:], self.refused[:], self.ops[:] = [], [], []
         try:
             mu.emu_start((GG_MOD << 4) + self.S[label], (GG_MOD << 4) + RET,
                          count=80000000)
@@ -435,6 +442,20 @@ def runs(reads):
     return [(o, n, c) for o, n, c, _nx in out]
 
 
+def one_bar(g, rd):
+    """7.6.10: a door that reads opens ONE OSAPI_FS_OP, sized off the build to
+    the byte the door then reads; a door that reads nothing opens none"""
+    tot = sum(c for _b, c, _o in rd)
+    opened = [n for n in g.ops if n]
+    if not rd:
+        return [] if not opened else ["a door that read nothing opened a "
+                                      "bar of %s" % opened]
+    if opened != [tot]:
+        return ["the door's bar was declared %s, and it read %d bytes"
+                % (opened, tot)]
+    return []
+
+
 def door_pass(d, raw, spine, S, bins, stores, cks, carve, pad=0):
     """-> (failures, [summary lines])"""
     g = Door(d, raw, spine, S, carve, pad)
@@ -451,6 +472,7 @@ def door_pass(d, raw, spine, S, bins, stores, cks, carve, pad=0):
                        % (tag, lb, res[1], " - " + "; ".join(g.refused)
                           if g.refused else ""))
             continue
+        bad.extend("%s: %s: %s" % (tag, lb, x) for x in one_bar(g, rd))
         rn = runs(rd)
         if len(rn) != 3:
             bad.append("%s: %s: the door read %d runs, not the kit, section "
@@ -466,6 +488,8 @@ def door_pass(d, raw, spine, S, bins, stores, cks, carve, pad=0):
         if res is None or res[0] or rd:
             bad.append("%s: %s: a door with everything resident read %d "
                        "times" % (tag, lb, len(rd)))
+        bad.extend("%s: %s, all resident: %s" % (tag, lb, x)
+                   for x in one_bar(g, rd))
         sres = bytearray(g.r(S["rr_sres"], g.nslot))   # an EVICT's miss
         sres[K["RRS_M1"]] = 0
         g.w(S["rr_sres"], bytes(sres))
@@ -473,6 +497,8 @@ def door_pass(d, raw, spine, S, bins, stores, cks, carve, pad=0):
         if res is None or res[0]:
             bad.append("%s: %s: the EVICT's door refused" % (tag, lb))
             continue
+        bad.extend("%s: %s after an EVICT: %s" % (tag, lb, x)
+                   for x in one_bar(g, rd))
         rn = runs(rd)
         if len(rn) != 1 or rn[0][0] < g.evat + g.alen - 512:
             bad.append("%s: %s: an EVICT's door read %s, not THE IMAGE "

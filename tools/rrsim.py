@@ -2030,7 +2030,7 @@ class DustTurn(object):
     def rate(pstat, n):
         """-> (s, band) for n held axes"""
         r = pstat.turn_rate
-        if n == 3:
+        if n == 3 and not TURN_ALL:     # (TURN_ALL pays every axis its rate)
             r = min(r, DRATE3)
         return (r * DMUL) >> (pstat.turn_k + 3), (10430 >> pstat.turn_k)
 
@@ -2107,9 +2107,19 @@ def thrust_rule(st, inp):
     st.pspeed = new
 
 
+TURN_ALL = os.environ.get('RRSIM_TURNALL') == '1'   # make RRTURNALL=1's
+                        # rule (REGULUS-SPEC 12.5.1.3): a COMPARISON build's,
+                        # never the shipped simulation; its own variable, so
+                        # make's RRTURNALL cannot reach the build's tools
+
+
 def turn_rule(st, inp):
     """Step 2: the player's turn (RR_SIMVER 6, the header's rule). Returns
-    (axis, d, k) of the turn made, or None."""
+    (axis, d, k) of the turn made (TURN_ALL: the last), or None. TURN_ALL
+    (12.5.1.3): each held axis owes turn_rate / 256 half steps a tick, one
+    shared tacc; a tick it carries turns EVERY held axis a half step, pitch,
+    yaw, roll in that order, and tnext follows the last (one axis held: the
+    shipped rule exactly)."""
     ps = st.pstat
     ds = held_axes(inp)
     n = 3 - ds.count(0)
@@ -2118,6 +2128,25 @@ def turn_rule(st, inp):
         st.tacc = 0
         C(mem=1, alu=1)
         return None
+    if TURN_ALL:
+        owed = st.tacc + ps.turn_rate
+        st.tacc = owed & 255
+        C(mem=3, alu=4)
+        if owed < 256:
+            return None
+        made = None
+        for a in range(3):
+            C(alu=7, shi=1, shb=2 * a)
+            if not ds[a]:
+                continue
+            st.tnext = a + 1 if a < 2 else 0
+            k = ps.turn_k + 1
+            C(mem=2, alu=16, shi=3, shb=4 * a + 2)
+            if TURN_LOG is not None:
+                TURN_LOG.append((a, ds[a], k))
+            player_turn(st, a, ds[a], k)
+            made = (a, ds[a], k)
+        return made
     owed = st.tacc + n * ps.turn_rate
     pay = min(owed >> 8, 2)
     st.tacc = min(owed - (pay << 8), 255)

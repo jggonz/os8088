@@ -2640,14 +2640,16 @@ it: 7 at the carves `t_regulus_delta` lays). On kern_mega there is no page
 rule (`rr_dpm`): 4. `rrbudget` prints each machine's `door` line and
 WATCHes past `DOOR_WATCH` (6) reads.
 
-**What the progress display shows** (SPEC.md 12.8: the kernel arms its
-widget for each `OSAPI_FILE_READ_AT` from the window's door and steps it a
-sector at a time): **4 bars at a first door on every machine** (one more a
-page crossed in real mode), where the groups showed 7 on a CGA or a VGA and
-5 on a Hercules beside a colour card, and the module parts 17 before them.
-What it cannot show is the EXPANSION after each read - after THE IMAGE's,
-200KB of output: a package cannot arm the widget (`fpg_begin` is no API
-cell). One whole-door bar would be a kernel cell.
+**What the progress display shows: ONE bar** (7.6.10). The door opens one
+`OSAPI_FS_OP` (SPEC.md 12.8.8-12.8.10) before its first read, sized off the
+build's own lengths to the byte it then reads, so the kernel's widget fills
+from empty to full ONCE across the kit, section A and THE IMAGE, where it
+used to restart for every `OSAPI_FILE_READ_AT` (4 bars at a first door, one
+more a 64KB page crossed in real mode; the groups showed 7 on a CGA or a
+VGA, the module parts 17 before them). What it still cannot show is the
+EXPANSION between and after the reads: `OSAPI_DECOMP` reports nothing, and
+`OSAPI_FS_PROG` steps only a phase the kernel has armed - 7.6.10 says what
+that costs and the kernel change that would close it.
 
 **kern_mega.** The module block is a run of the carve's rows in one claim,
 a SELECTOR on kern_mega: every chunk's buffer and every stream is a
@@ -3128,6 +3130,84 @@ not MartyPC):
 `make RRZ=lz4`: `REGULUS.O88` 266,911 bytes (+30,768), THE EVERYTHING PART 192,464 (section A 65,510, THE IMAGE 126,954), THE KITS 51,002 (the runs 19,735 / 16,087 / 14,922 / 23,079); a first door 207-216K bytes in **5** READ_ATs (section A past one chunk) and its pages. The door's TIME is the final pass's (MartyPC,
 `regulusmods`, `regulusflight`, the door rows): the reads are fewer and
 shorter, the decode slower with LZB (7.6.3's prediction).
+
+#### 7.6.10 The door's one bar (`OSAPI_FS_OP`, 2026-12-09; no `RR_ABI` change)
+
+**The ask** (the owner): every read and every unpack at the door under ONE
+file-progress bar that goes from empty to full exactly once, through the
+API the disk formatter and the installer already use - no new cell, no ABI
+lock change, no resident kernel byte.
+
+**What it does.** `rr_gread`, once it knows the door reads (`.go`), calls
+`rr_gbar`: it plans every read the door is about to make with the readers'
+own arithmetic (`rr_kplan`, the kit's run, and `rr_gplan`, the sector
+rounding split out of `rr_grun`, so the two cannot disagree), adds up the
+WHOLE SECTORS - the kit's run when `rr_gwk` wants it, section A when
+`rr_gwa` does, and THE IMAGE always - and declares that total in one
+`OSAPI_FS_OP` (DX:CX bytes). Every length comes from the build:
+`RREV_ALEN`, `RREV_IPK` (THE IMAGE's packed stream, emitted by
+`tools/rrgroup.py` beside `RREV_ALEN`) and the kit table's runs. Each read
+is then a PHASE of that operation (SPEC.md 12.8.8): the trough is not
+cleared between them and the kernel steps it a sector at a time.
+`rr_gopend` ends the operation (DX:CX = 0) before `OSAPI_FSX_RUN` -
+`fsx_run`'s `fpg_finish` would otherwise PARK an owned widget across the
+bracket (SPEC.md 12.8.9) - and at a failed door. A refusal (CF=1:
+kern_small, another owner, the bar unable to arm) is advisory: each read is
+its own bar, as before, and `rr_gop` stays 0 so nothing is ended that was
+not opened.
+
+**Measured** (MartyPC, `os8088_5150_cga_gla`, the first door from the
+Pilots' launch to `[fsx_task]` set, the widget's `fpg_px`, `fpg_total` and
+`fpg_done` sampled every 25 ms of guest time):
+
+| | before | after |
+|---|---:|---:|
+| the bar's restarts (a trough emptied mid-door) | 5 sampled (a READ_AT each) | **0** |
+| declared / stepped | - | **359 / 359 units** (183,808 bytes) |
+| the door | 25.545 s | 25.545 s |
+
+VGA (`os8088_xt_vga`) 0 restarts, 373 units, 26.02 s; Hercules
+(`os8088_5150_herc_gla`) 0 restarts, 368 units, 25.47 s. The pace on the
+CGA, in seconds from the launch:
+
+| t | 2.6 | 5.1 | 7.7 | 10.2 | 12.8 | 15.3 | 17.9 | 18.0 - 25.5 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| filled | 6% | 19% | 37% | 37% | 55% | 77% | 95% | 100% |
+
+The bar holds where the door UNPACKS: at 37% for about 3.5 s while section
+A's members decode, and full for the last 7.5 s while THE IMAGE expands
+(201,783 bytes out of 112,733, about 6.6 s) and the cockpit, glyphs and mode
+are set. **It costs the spine** 168 bytes (image 15,502 -> 15,665, bss
+1,863 -> 1,868: the two plans split out of their readers, `rr_gbar`,
+`rr_gopend`, `rr_gop`, `rr_gtot`); claim + spine 424 -> 425 KB of 454. No
+kernel byte.
+
+**What the existing API cannot do** - and so the bar cannot be paced evenly
+across the unpacks or weighted toward them:
+
+- `OSAPI_DECOMP` (`lzf_decomp`) never reports progress, and
+- `OSAPI_FS_PROG` counts only while a phase is ARMED (`[fpg_total]` != 0):
+  between two reads of an operation nothing is armed, so a package's own
+  report of decoded bytes is dropped.
+
+The smallest kernel change that would close it (NOT made; the owner's to
+decide): an opt-in flag in `OSAPI_FS_OP`'s DX bits 12-15 (bit 15 "the
+operation's owner may feed it", bits 12-14 a decode weight in quarters)
+under which `OSAPI_FS_PROG` from the owner re-arms the operation's trough
+for the feed, and `lzf_decomp` reports every 2KB of source and at its end (a
+checkpoint in `lz_at` and one more PSI frame word). Opt-in because
+`compress.inc`'s own `OSAPI_FS_OP` plus its decoder's progress would
+otherwise count twice. About 80 bytes of `.text` and 35 of `.cold` on
+kern_big, kern_emu and kern_mega, none on kern_small (which refuses the
+cell), and `tools/abilock.py --update` without a bump (a contract
+clarified). LZB's decode weight is about 1:1 with the disk (about 30 ms per
+512 packed bytes against about 33 ms a sector on the 5150).
+
+**Tested.** `t_regulus_delta` answers `OSAPI_FS_OP` in its guest and holds
+every door that reads to ONE declared operation equal to the bytes it then
+reads, and a door with nothing to read to none - every machine, an EVICT's
+miss, every re-cut, at two carves and with section A padded (its red arm:
+the kit's term dropped from `rr_gbar`).
 
 ## 8. Video
 
@@ -5529,6 +5609,76 @@ image +106 (25,247 -> 25,353: the `.dust` block 104, a `push`/`pop` 2),
 W1's idle slack 861 -> 755. No `RR_SIMVER`, no `RR_ABI`; the 56 recordings
 cannot move (`regulus-dturn`: the block equal to `rrsim.tick` after every
 tick, every class; `regulus-civil-exact` too).
+
+### 12.5.1.3 The comparison build: every held axis turns (`RRTURNALL=1`, not shipped)
+
+12.5.1.1 straightens the dust; the OBJECTS still step one axis a frame,
+because 12.5.1 pays one axis a tick. The question the owner asked is what
+paying every held axis would cost and look like, so it is a BUILD, off as
+shipped: `make BUILD=<dir> RRTURNALL=1 <dir>/regulus360.img` (a NASM
+define, `RR_TURNALL` in the generated `rrgen/rrturnsw.inc`, stamp-tracked;
+its own tree, never `build/`). With the knob off FLT and the package are
+byte-identical to the tree without it. `rrsim.py`'s twin is the
+environment variable `RRSIM_TURNALL=1` (`TURN_ALL`; a different name, so
+that make's variable cannot reach the build's own tools).
+
+- **The rule.** One shared `tacc`: `tacc += turn_rate`; a tick it CARRIES
+  turns every held axis one half step (`turn_k + 1`), pitch, yaw, roll in
+  that order, and `tnext` follows the last axis turned. Each held axis turns
+  `turn_rate` / 256 half steps a tick - the rate 12.5.1 gives it - but all
+  together, on the same ticks (the fighter: two ticks of three). One held
+  axis is the shipped rule exactly; two or three are up to three turns a
+  tick where the shipped rule makes one.
+- **The dust** keeps 12.5.1.1's owed path (what each held axis is owed,
+  its lag in the band) without the three-axis clamp: the rule now pays
+  `n x turn_rate`, so `FL_DRATE3` does not apply. Publishing what was PAID
+  per axis instead would be 1, 1, 0 half steps on the three ticks - the
+  staircase in time 12.5.1.1 removed.
+- **The recordings do not replay.** No `RR_SIMVER` moves (it is not a
+  shipped rule): under `RRSIM_TURNALL=1` 8 of the 56 replay and 48 do
+  not. The ATTRACT DEMO (15.3) is one of
+  the 48: in the knob build it plays its inputs through a fight that goes
+  its own way (the gunship 0.17-1.5 km, missiles, the player's guns), runs
+  to the stream's end (3,216 ticks, as on the shipped build), leaves
+  `BAD0h` in `RRDB_TRACE`, and returns to the title 72 ticks later. Nothing
+  else differs; MartyPC, CGA, 2026-12-09.
+
+Measured (MartyPC, `os8088_5150_cga_gla`, the shipped tree with
+12.5.1.1 against the knob build; the same scenes as 12.5.1.2 and 6.5):
+
+| | shipped | knob |
+|---|---|---|
+| open space, CORSAIR v gunship, 1 tick a frame: cycles a tick, mean / worst of 48 - nothing held | 8,324 / 11,416 | 8,282 / 11,160 |
+| one axis (Up) | 13,072 / 16,744 | 13,008 / 21,844 |
+| two (Up+Left) | 12,033 / 16,164 | 14,114 / 24,832 |
+| three | 12,251 / 17,549 | 15,499 / 23,409 |
+| the turn and the dust's code (`.tn` to the thrust), mean: Up / Up+Left / three | 3,379 / 5,847 / 4,332 | 3,134 / 6,794 / 7,056 |
+| frames a second, open space: Up / Up+Left / three | 33.1 / 36.4 / 36.3 | 32.7 / 36.4 / 35.1 |
+| the fight (6.5, 2 ticks a frame, 237 frames), EMPTY: the 2 ticks, mean / worst 10% | 27,531 / 29,916 | 29,390 / 33,638 |
+| ... a frame, mean / worst 10% (frames a second) | 322,718 / 381,686 (14.8) | 323,351 / 381,358 (14.8) |
+| the fight, the planet (area 6): the 2 ticks | 27,805 / 31,359 | 29,400 / 35,830 |
+| ... a frame (frames a second) | 356,680 / 446,249 (13.4) | 357,491 / 445,345 (13.4) |
+
+So a tick with two axes held costs ~2.1k cycles more at the mean and three
+~3.2k (the extra turns: one `fl_turns` call each); at one tick a frame
+(131k cycles) that is 1.6% and 2.5% of a frame, the worst ticks seen 25k
+against 17.5k. In the fight it is ~1.7k cycles a frame at the mean (0.5%;
+the bench holds yaw throughout and pitch and roll in turn) and +3.7k to
+4.5k in the worst tenth of the sim's two ticks (about 1%); the frame rate
+does not move (the frame totals differ by the scene's own noise, the
+player's attitude now being different). The bench's per-frame check
+against `rrsim` under `RRSIM_TURNALL=1` is EXACT on both areas.
+
+What it looks like (Up+Left held, open space, per frame): the dust is the
+same as shipped (-217, -217 every frame; 12.5.1.1); the enemy's centre,
+shipped, steps one axis a frame - (-26, +3), (-1, +31), (-60, +4), (-1,
++34) view units, rms 63 across its line - and, in the knob build, both at
+once on two frames of three - (-28, +29), (-32, +33), (-1, +4) - rms 1.3
+across its line: a diagonal with a pause every third frame (the third
+tick owes nothing), where it was a staircase. Bytes: FLT's image 25,255 ->
+25,192 (-63: one turn loop instead of the round robin, no clamp), the
+package 251,506 -> 251,474. Trail pictures and the raw frames:
+`build/regulus-proto/turnjitter/stage2/` (not in the tree).
 
 ### 12.5.2 `RR_SIMVER` 7's cost
 
