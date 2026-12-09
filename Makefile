@@ -16165,9 +16165,14 @@ VIDDEMO_IMGS := $(foreach a,$(VIDDEMO_ADAPTERS),$(BUILD)/VIDDEMO-$(shell echo $(
 # SYS360OMITDRV's drivers (SPEC.md 24.3.1.6) less JOYSTICK.DRV - a 5150 can
 # have a game port - and free 20: the CD-ROM's 16-bit port, the HMA and RAM
 # above 1MB, and the wide Control Panel and VESA, which want a VGA.
+# ...AND ROBOTCHESS (2026-12-09, the owner's): its Sound Blaster effects bank
+# (SPEC.md 142.6) took it from 28 clusters to 39 and the derived install to
+# 15,902 of the volume's 15,891. Its own disk, games2-360.img, small720.img,
+# megaapps.img and the live media carry it; this frees 39 and leaves 28.
 VIDDEMO_CGA_OMIT = APPS:$(BUILD)/browser.o88 MEDIA:$(ZDATA)/BROWSER.HTM \
                    $(BUILD)/cdrom.drv $(HMAIMG) $(BUILD)/xmem.drv \
-                   $(KMODDIR)/cpwide.drv $(BUILD)/vesa.drv
+                   $(KMODDIR)/cpwide.drv $(BUILD)/vesa.drv \
+                   GAMES:$(BUILD)/roboches.o88
 # The built-in wallpapers ($(SYSWALLARGS), SPEC.md 136.3) ride it as the
 # system disks carry them: the kernel here is kern_big with WALL.DRV, and
 # without them the Wallpaper page's gallery offers None alone.
