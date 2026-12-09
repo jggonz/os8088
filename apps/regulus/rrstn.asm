@@ -52,6 +52,11 @@ ST_VER      equ 0x0100
         RR_VERB st_tick         ; 4 RRV_M_TICK (no row ticks STN)
         RR_VERB st_frame        ; 5 RRV_M_FRAME
     RR_VERBS_END
+%include "rrstnce.inc"          ; the station core's equates
+%define STN_HASWORDS            ; (the class records' outline words: STN's)
+%define ST_PARTB                ; (the bss chain's part B: STN's alone)
+%include "rrstcf.inc"           ; THE FRONT: the core's tables and bss part A,
+                                ; at TLK's offsets (REGULUS-SPEC 19.13.3)
 
 st_info:
     mov ax, ST_VER
@@ -63,16 +68,21 @@ st_exit:
 st_init:
     mov bx, 'ST'
     RR_SVC RRSV_TRACE
+    ST_AZERO                    ; (part A of the bss: the spine zeroes
+                                ; past the image, so INIT zeroes the FRONT's
+                                ; part - REGULUS-SPEC 19.13.3)
     mov byte [st_lmode], 0FFh   ; (no screen drawn yet)
     mov byte [st_sh1], 0
     clc
     retf
-%include "rrstnc.inc"           ; THE CORE STN and TLK share as SOURCE (REGULUS-SPEC 19.13.2)
+%define STC_FPAT rr_image_end + ST_BSS ; (the core's pointers: after part B)
+%include "rrstcx.inc"           ; THE CORE: far-called in slot M6 (REGULUS-SPEC 19.13.3)
 
 ; =============================================================================
 ; FRAME
 ; =============================================================================
 st_frame:
+    call stc_bind               ; (the core's pointers, first: 19.13.3)
     mov es, [rr_ctx + RRC_SDS]
     mov bl, [es:RR_DBG_OFF + RRDB_MODE]
     cmp bl, RRMO_HOLD
@@ -318,10 +328,13 @@ st_odraw:
     mov [st_cur], al
     push ds
     pop es
-    mov di, st_cache            ; every row's cache: nothing shown
-    mov cx, ST_CACHE / 2
-    mov ax, 0FFFFh
-    cld
+    mov di, st_cfoot            ; every row's cache: nothing shown - the
+    mov cx, 20                  ; foot's in part A (the FRONT, shared with
+    mov ax, 0FFFFh              ; the core and TLK), the rest in part B
+    cld                         ; (REGULUS-SPEC 19.13.3)
+    rep stosw
+    mov di, st_cpan
+    mov cx, ST_CACHE / 2 - 20
     rep stosw
     call st_fsave               ; THE FOOT STRIP's pixels saved, to put back
                                 ; at the close (the cockpit's own: CKPT)
@@ -758,10 +771,6 @@ st_vclear:
 ; =============================================================================
 ; THE KEYS
 ; =============================================================================
-K_UP    equ 48h
-K_DN    equ 50h
-K_LT    equ 4Bh
-K_RT    equ 4Dh
 ; st_key - AX = a key (int 16h's)
 st_key:
     cmp ah, RRKY_HELP           ; F1 is H in every screen of ours (19.12.2:
@@ -7699,23 +7708,9 @@ st_s_pmass: db 'MASS    ', 0
 st_s_pflr:  db 'FLARES  ', 0
 st_s_pslots: db 'GUN    ', 'ALT    ', 'PLANT  ', 'DRIVE  ', 'ARMOUR ', 'SHIELD '
 st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
-%include "rrstn.inc"
-    ST_PNCHK
-%include "rrarms.inc"
-; THE DERIVED SHIP (rrderive.inc, RR_ABI 72): the stock blocks are stn_stats,
-; the upgrade stats stn_upfit
-%define RD_STOCK stn_stats
-%define RD_WREC rrw_rec
-%define RD_UPFIT stn_upfit
-%include "rrdtab.inc"
-%include "rrderive.inc"
+%define STN_WORDS               ; the station tables' SECOND part: STN's words
+%include "rrstn.inc"            ; (the outlines, OUTFIT's, the detail panel's)
 %include "rrstnpan.inc"         ; THE DETAIL PANEL (REGULUS-SPEC 19.18.13)
-%if FSS_SIZE != STN_STATSZ
- %error "rrstn: the stat block rrship derives is FLT's (FSS_SIZE)"
-%endif
-%if STNP_KIND != STNP_SIZE - 11 || STNC_GUN + 1 != STNC_ALT
- %error "rrstn: the part's kind and the class's mounts are where st_fit reads them"
-%endif
 
-%include "rrstnb.inc"           ; THE BSS (STN's: the whole chain)
-    RR_MODULE_END ST_BSS
+    RR_MODULE_END ST_BSS + 4 * STC_N ; (the bss chain's part B, then the
+                                ; core's pointers; part A is THE FRONT)

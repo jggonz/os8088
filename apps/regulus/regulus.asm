@@ -2054,9 +2054,11 @@ rr_gdir:                        ; db its part row, db the block's first SLOT,
     db RR_ROW_GRP + 2, RRS_M1   ; THE SHELL HALF: SHL, STN
     dw (RRS_M1_KB + RRS_M4_KB) * 64
     db RR_ROW_GRP + 2, 0
-    db RR_ROW_GRP + 3, RRS_S    ; THE PAGES' GROUP (7.6.7, RR_ABI 117): SND,
-    dw (RRS_S_KB + RRS_M5_KB) * 64  ; TLK
-    db RR_ROW_GRP + 3, 0
+    db RR_ROW_GRP + 3, RRS_M5   ; THE PAGES' GROUP (7.6.7, RR_ABI 117): TLK,
+    dw (RRS_M5_KB + RRS_M6_KB + RRS_S_KB) * 64  ; STC (19.13.3) and SND -
+    db RR_ROW_GRP + 3, 0        ; SND's slot the block's last since RR_ABI 124:
+                                ; its idle room lets the last expansion end below
+                                ; its own stream's end (7.6.2)
 %if ($ - rr_gdir) != RR_NGRP * RRGD_SIZE
  %error "rr_gdir: a row a group (RR_NGRP)"
 %endif
@@ -3096,6 +3098,16 @@ rr_munload:
 ; in the bracket: "whenever a segment could have changed" (overall plan 4.4).
 ; Then rr_dbgsync - the debug block's copy of the same. Keeps DS.
 rr_bindall:
+    xor ax, ax                  ; THE STATION CORE's far entry (RRC_STC,
+    xor dx, dx                  ; 19.13.3): verb 4's word of slot M6's
+    cmp byte [rr_slnv + RRS_M6 * 2 + 1], RRM_STC ; occupant and its CODE
+    jne .c0                     ; segment; 0:0 while M6 holds no core
+    mov es, [rr_segd + RRS_M6 * 2]
+    mov ax, [es:RRH_VERBS + RRV_FIRST * 2]
+    mov dx, [rr_segc + RRS_M6 * 2]
+.c0:
+    mov [rr_stcv], ax
+    mov [rr_stcv + 2], dx
     push ds
     pop es
     xor bx, bx
@@ -3119,6 +3131,10 @@ rr_bindall:
     mov si, rr_geom
     mov cx, RRG_SIZE / 2
     rep movsw                   ; RRC_GEOM
+    mov ax, [rr_stcv]
+    stosw                       ; RRC_STC: the station core's far entry
+    mov ax, [rr_stcv + 2]
+    stosw
 .n:
     inc bx
     inc bx
@@ -4649,15 +4665,15 @@ rr_zero:    dw 0                ; the wake word when there is none
 rr_opie:    db RRE_READ, RRE_FIT, RRE_READ, RRE_STREAM  ; by OPI_E_* - 1
 rr_slotkb:
     db RRS_V_KB, RRS_W1_KB, RRS_W2_KB, RRS_M1_KB, RRS_S_KB, RRS_X1_KB
-    db RRS_M2_KB, RRS_M3_KB, RRS_M4_KB, RRS_M5_KB
+    db RRS_M2_KB, RRS_M3_KB, RRS_M4_KB, RRS_M5_KB, RRS_M6_KB
 %if ($ - rr_slotkb) != RR_NSLOT
  %error "rr_slotkb: a size per slot"
 %endif
 rr_srow:                        ; by slot: its CARVE ROW (7.6: the flight
 %ifdef RR_DEBUG                 ; half's W1 M2 M3, the shell half's M1 M4,
-    db 0, 3, 1, 6, 8, 2, 4, 5, 7, 9 ; the pages' S M5 - each a block of rows
-%else                           ; that lie together). A release package's X1
-    db 0, 2, 1, 5, 7, 0, 3, 4, 6, 8 ; is V's row: its words V's, nothing ever
+    db 0, 3, 1, 6, 10, 2, 4, 5, 7, 8, 9 ; the pages' M5 M6 S - each a block of
+%else                           ; rows that lie together). A release package's X1
+    db 0, 2, 1, 5, 9, 0, 3, 4, 6, 7, 8 ; is V's row: its words V's, nothing ever
 %endif                          ; loaded there (DBG is a debug package's: 2.1.2)
 %if ($ - rr_srow) != RR_NSLOT
  %error "rr_srow: a row per slot"
@@ -4751,6 +4767,7 @@ rr_mdir:
     db RRM_STN,  RRS_M4, RR_ROW_GRP + 2, RRMC_GRP
     db RRM_SND,  RRS_S,  RR_ROW_GRP + 3, RRMC_GRP     ; THE PAGES' GROUP
     db RRM_TLK,  RRS_M5, RR_ROW_GRP + 3, RRMC_GRP     ; (7.6.7)
+    db RRM_STC,  RRS_M6, RR_ROW_GRP + 3, RRMC_GRP     ; (19.13.3)
 RR_NMOD     equ ($ - rr_mdir) / RRMD_SIZE
     db 0
 
@@ -4846,12 +4863,12 @@ rr_modetop:                     ; by mode row: its TOPIC (RRTP_*, 19.11)
  %endif
 %endmacro
 %macro RR_ALL 0                 ; the occupants of a SKIRMISH's rows: what a
-%%o: db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0, 0, 0 ; flight
+%%o: db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0, 0, 0, 0 ; flight
     RR_OCC %%o                  ; needs, in every row - never NAV (M2, M3, M4,
-%endmacro                       ; M5 as they are)
+%endmacro                       ; M5, M6 as they are)
 %macro RR_ALLN 0                ; ...and of a SYSTEM's: the same, NAV and its
-%%o: db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, RRM_NAV, RRM_SCR, 0, 0
-    RR_OCC %%o                  ; screens (REGULUS-SPEC 17.21); M4, M5 as they are
+%%o: db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, RRM_NAV, RRM_SCR, 0, 0, 0
+    RR_OCC %%o                  ; screens (REGULUS-SPEC 17.21); M4-M6 as they are
 %endmacro
 rr_mtitle:                      ; the title and the setup: SHL hands R3D a
 rr_msetup:                      ; ship to turn and draws its own screen
@@ -4927,7 +4944,8 @@ rr_mdock:                       ; screens draw the card themselves; nothing
     db 0FFh
 rr_mhold:                       ; THE HOLD AND THE STATION (REGULUS-SPEC 19.13):
     db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, RRM_NAV, RRM_SCR
-    db RRM_STN, RRM_TLK         ; STN's screens in the view; nothing ticks and
+    db RRM_STN, RRM_TLK, RRM_STC ; STN's screens in the view, and the core
+                                ; both far-call (19.13.3); nothing ticks and
     RR_OCC rr_mhold
     db 0FFh                     ; nothing else draws - a dialog's pause (the
     db RRS_M4, RRV_M_FRAME      ; owner) - and the keys are STN's (KEYM4)...
@@ -4980,23 +4998,24 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_ZERO, RRS_M3_KB          ; 5  slot M3   (7.6)
       OS88_PART OP_SEG, OP_ZERO, RRS_M1_KB          ; 6  slot M1 - THE SHELL
       OS88_PART OP_SEG, OP_ZERO, RRS_M4_KB          ; 7  slot M4   HALF'S BLOCK
-      OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 8  slot S  - THE PAGES'
-      OS88_PART OP_SEG, OP_ZERO, RRS_M5_KB          ; 9  slot M5   (7.6.7)
-      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 10 STATE
-      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 11 SCENE
-      OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 12 COMPOSE
-      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB + RR_PSTORE_KB ; 13 TABLES (and
+      OS88_PART OP_SEG, OP_ZERO, RRS_M5_KB          ; 8  slot M5 - THE PAGES'
+      OS88_PART OP_SEG, OP_ZERO, RRS_M6_KB          ; 9  slot M6   GROUP'S BLOCK
+      OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 10 slot S    (7.6.7, 19.13.3)
+      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 11 STATE
+      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 12 SCENE
+      OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 13 COMPOSE
+      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB + RR_PSTORE_KB ; 14 TABLES (and
                                                     ; THE PILOT STORE, 21.8)
-      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 14 MODELS
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrvidc.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrvp.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrvid.bin (a BASE)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rr3dc.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rr3dp.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rr3dk.rrd (a delta)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rr3dh.bin (a BASE)
+      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 15 MODELS
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrvidc.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrvp.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rrvid.bin (a BASE)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rr3dc.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rr3dp.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rr3dk.rrd (a delta)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rr3dh.bin (a BASE)
 %ifdef RR_DEBUG
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rrdbg.bin (DEBUG)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 23 build/rrdbg.bin (DEBUG)
 %endif
 %rep RR_NGRP                                        ; THE GROUPS (7.6, rrgroup.py):
       OS88_PART OP_SEG, OP_LAZY | OP_SELF | OP_BIG  ; the DATA, the flight half,
@@ -5060,6 +5079,7 @@ RRVAR rr_segd, RR_NWORD * 2     ; data segments: the slots, then the shared
 RRVAR rr_segc, RR_NSLOT * 2     ; the slots' code selectors
 RRVAR rr_slnv, RR_NSLOT * 2     ; per slot: db verbs (0 = empty), db id
 RRVAR rr_slctx, RR_NSLOT * 2    ; ...and its context block's offset
+RRVAR rr_stcv, 4                ; RRC_STC as rr_bindall writes it (19.13.3)
 RRVAR rr_geom, RRG_SIZE         ; the adapter geometry record, the master
 RRVAR rr_gen, 1
 RRVAR rr_cross, 1               ; boundary crossings this frame

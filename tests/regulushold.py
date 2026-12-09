@@ -81,14 +81,18 @@ class Lst(object):
         # (the code's constants, then THE BSS CHAIN, rrstnb.inc since the
         # station split - REGULUS-SPEC 19.13.2 - read last, so every name in
         # it has its offset)
-        for inc in ("rrstnc.inc", "rrstn.asm", "rrstnb.inc"):
+        for inc in ("rrstnce.inc", "rrstn.asm", "rrstnb.inc"):   # (the core's
+            # equates are rrstnce.inc's since THE STATION CORE, 19.13.3)
             src += open(os.path.join(ROOT, "apps", "regulus", inc)).read() + "\n"
         self.src = src
 
     def label(self, name):
-        for k, ln in enumerate(self.L):
-            if re.search(r"\s%s:" % re.escape(name), ln):
-                for j in range(k, k + 8):
+        for k, ln in enumerate(self.L):     # (a THUNK into the station core,
+            if (re.search(r"\s%s:" % re.escape(name), ln) or   # rrstcx.inc, is
+                    re.search(r"<\d>  STC_E %s$" % re.escape(name), ln)):  # STC_E's)
+                for j in range(k, k + (400 if name == "ST_B0" else 8)):   # (ST_B0
+                    # heads rrstnb.inc's equ chain: its address is the next
+                    # line with bytes, part A's zeros in STN and TLK)
                     m = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", self.L[j])
                     if m:
                         return int(m.group(1), 16)
@@ -106,11 +110,13 @@ class Lst(object):
         raise SystemExit("regulushold: no call %s in %s" % (name, inproc))
 
     def bss(self, name):
-        """A bss name's offset: the source's equ chain from rr_image_end
-        (the built image's length, its header's RRH_IMAGE)."""
+        """A bss name's offset: the source's equ chain - part A from the
+        FRONT's ST_B0, STN's part B from rr_image_end (the built image's
+        length, its header's RRH_IMAGE; REGULUS-SPEC 19.13.3)."""
         if not hasattr(self, "_eq"):
             img = open(os88build.at("build/%s.bin" % self.mod), "rb").read()
-            env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0]}
+            env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0],
+                   "ST_B0": self.label("ST_B0")}    # (part A: THE FRONT's, 19.13.3)
             for ln in self.src.split("\n"):      # (the code's constants too)
                 mm = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", ln)
                 if mm:

@@ -617,9 +617,11 @@ dg_row6:
     push bx
     cmp bl, RRS_X1                  ; (X1 is DBG itself, and ten slots do
     je .sk                          ; not fit the row's 40 cells: M4, STN's,
-    cmp bl, RRS_M4                  ; and M5, TLK's, are left out too, 19.13)
-    je .sk
+    cmp bl, RRS_M4                  ; M5, TLK's, and M6, the station core's,
+    je .sk                          ; are left out too, 19.13)
     cmp bl, RRS_M5
+    je .sk
+    cmp bl, RRS_M6
     je .sk
     shl bx, 1
     mov ax, [dg_slotn + bx]
@@ -984,11 +986,13 @@ dg_m10:     db 'PANEL', 0
 dg_m11:     db 'LANE', 0
 dg_m12:     db 'HOLD', 0
 dg_m13:     db 'STATION', 0
-dg_slotn:   db 'V.W1W2M1S.X1M2M3M4M5??' ; by RRS_*: two characters ('.' = one)
-dg_vch:     db 'PHKU', 'TF??', 'D???', 'TF??', 'S???', 'T???', 'TF??', 'TF??', 'TF??', 'TF??', '????'
+dg_slotn:   db 'V.W1W2M1S.X1M2M3M4M5M6??' ; by RRS_*: two characters ('.' = one)
+dg_vch:     db 'PHKU', 'TF??', 'D???', 'TF??', 'S???', 'T???', 'TF??', 'TF??', 'TF??', 'TF??', '????', '????'
                                     ; by slot, verbs 4..7: V's PRESENT, HUD,
                                     ; PICK, SETUP; W1's and M1's TICK and
                                     ; FRAME; W2's DRAW; S's SERVICE; the taps
+                                    ; (M6, the station core: its verb 4 is
+                                    ; the far entry, not a tap - 19.13.3)
 %if (dg_vch - dg_slotn) != 2 * (RR_NSLOT + 1) || ($ - dg_vch) != 4 * (RR_NSLOT + 1)
  %error "dg_slotn, dg_vch: a name and four verbs a slot, and the '?' row"
 %endif

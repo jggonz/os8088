@@ -65,6 +65,8 @@ from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_DS,  # n
 
 K = rrprobe.K
 MOD, STATE, SCENE, TABLES, SPINE, STK, CARD = 0x1000, 0x3000, 0x5000, 0x6000, 0x7000, 0x8000, 0xB000
+STC = 0x9000                    # THE STATION CORE (rrstc.asm, REGULUS-SPEC 19.13.3):
+                                # its own segment, far-called on the caller's DS
 RET = 0xFFF0
 SRC = os.path.join(ROOT, "apps", "regulus", "rrstn.asm")
 STUBS = ("st_blit", "st_hrow", "st_rcopy")
@@ -89,9 +91,12 @@ class Lst(object):
         return self._lab[name]
 
     def _label(self, name):
-        for k, ln in enumerate(self.L):
-            if re.search(r"\s%s:" % re.escape(name), ln):
-                for j in range(k, k + 8):
+        for k, ln in enumerate(self.L):     # (a THUNK into the station core,
+            if (re.search(r"\s%s:" % re.escape(name), ln) or   # rrstcx.inc, is
+                    re.search(r"<\d>  STC_E %s$" % re.escape(name), ln)):  # STC_E's)
+                for j in range(k, k + (400 if name == "ST_B0" else 8)):   # (ST_B0
+                    # heads rrstnb.inc's equ chain: its address is the next
+                    # line with bytes, the zeros of part A in a caller)
                     m = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", self.L[j])
                     if m:
                         return int(m.group(1), 16)
@@ -110,15 +115,16 @@ class Lst(object):
         raise SystemExit("t_regulus_stn: no %r after %s" % (pat, after))
 
 
-def equs(img):
-    """the bss chain's names (rrstnb.inc, REGULUS-SPEC 19.13.2: one chain,
-    STN's and TLK's alike - each off its own image's end) and the code's
-    constants"""
-    env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0]}
+def equs(img, lst):
+    """the bss chain's names (rrstnb.inc, REGULUS-SPEC 19.13.2/19.13.3: one
+    chain, STN's and TLK's alike - part A off the FRONT's ST_B0, STN's part B
+    off its own image's end) and the code's constants"""
+    env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0],
+           "ST_B0": lst.label("ST_B0")}
     src = ""
     for gen in ("build/rrgen/rrstn.inc", "build/rrgen/rrarms.inc"):   # (STN's
         src += open(os88build.at(gen)).read() + "\n"     # generated constants)
-    for inc in ("rrtalk.inc", "rrstnpan.inc", "rrstnc.inc"):    # (the panel's
+    for inc in ("rrtalk.inc", "rrstnpan.inc", "rrstnce.inc"):   # (the panel's
         src += open(os.path.join(ROOT, "apps", "regulus", inc)).read() + "\n"  # PX_*)
     src += open(SRC).read() + "\n"
     src += open(os.path.join(ROOT, "apps", "regulus", "rrstnb.inc")).read()
@@ -133,9 +139,9 @@ def equs(img):
 
 
 class Stn(object):
-    def __init__(self, img, lst, form, patch=None):
+    def __init__(self, img, lst, form, patch=None, libpatch=None):
         self.lst, self.form = lst, form
-        self.E = equs(img)
+        self.E = equs(img, lst)
         im = bytearray(img)
         for n in STUBS:
             if lst.has(n):                  # (TLK has no st_hrow, st_rcopy)
@@ -161,6 +167,12 @@ class Stn(object):
         for n, v in geo.items():
             struct.pack_into("<H", g, K[n], v)
         mu.mem_write(c + K["RRC_GEOM"], bytes(g))
+        lib = bytearray(open(os88build.at("build/rrstc.bin"), "rb").read())
+        for off, b in (libpatch or ()):             # (the spine's rr_bindall:
+            lib[off:off + len(b)] = b               # verb 4 its far entry)
+        mu.mem_write(STC << 4, bytes(lib))
+        mu.mem_write(c + K["RRC_STC"], struct.pack(
+            "<HH", struct.unpack_from("<H", lib, K["RRH_VERBS"] + 8)[0], STC))
         mu.mem_write(SPINE << 4, bytes([0xCD, 0x80, 0xCA, 0x02, 0x00]))
         self.svc = []
         mu.hook_add(UC_HOOK_INTR, self._svc)
@@ -169,6 +181,8 @@ class Stn(object):
             a = (MOD << 4) + lst.label("st_cell")
             mu.hook_add(UC_HOOK_CODE, lambda uc, ad, sz, ud: self.cells.append(
                 uc.reg_read(UC_X86_REG_AX) & 0xFF), begin=a, end=a)
+        self.near("stc_bind")               # (the core's far pointers, as
+                                            # the caller's FRAME makes them)
 
     def _svc(self, uc, n, ud):
         self.svc.append(uc.reg_read(UC_X86_REG_AX))
@@ -1209,11 +1223,16 @@ def leave(s, form, rnd):
 
 def red(img, lst, name, pat, after, new, fn):
     """A doctored image must DIFFER from rrship somewhere."""
-    off, b = lst.line(pat, after)
+    if lst.has(after):                  # (the caller's own code, or THE
+        off, b = lst.line(pat, after)   # STATION CORE's - rrstc.asm, its own
+        pa, pl = [(off, new(b))], None  # segment: the doctoring goes there)
+    else:
+        off, b = Lst(os88build.at("build/rrstc.lst")).line(pat, after)
+        pa, pl = None, [(off, new(b))]
     ok = True
     import harness
     n0 = len(harness._FAILED)
-    s = Stn(img, lst, "lo", patch=[(off, new(b))])
+    s = Stn(img, lst, "lo", patch=pa, libpatch=pl)
     fn(s)
     caught = len(harness._FAILED) > n0
     del harness._FAILED[n0:]

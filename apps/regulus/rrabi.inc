@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 123         ; the spine refuses a module built with another
+RR_ABI          equ 124         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -445,6 +445,13 @@ RR_ABI          equ 123         ; the spine refuses a module built with another
                                 ; RUN'S RAM (13.2.2): the composer's home lent
                                 ; to an in-run module once the run's cockpit
                                 ; is composed; RRCK_LENT, RRCK_LHEAD
+                                ; 124: THE STATION CORE a module of its own
+                                ; (REGULUS-SPEC 19.13.3): STC (RRM_STC 20) in
+                                ; slot M6 (RRS_M6 10, RR_NSLOT 11), far-called
+                                ; by STN and TLK through RRC_STC (the context
+                                ; block 52 bytes); the debug block's
+                                ; RRDB_SLOTID 48 -> 50, RRDB_FSXM, RRDB_CROSS,
+                                ; RRDB_NTICK 58-60 -> 78-80 (the spare)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -486,6 +493,11 @@ RRM_SCR         equ 18          ; slot M3  NAV's SCREENS: the panel's two forms,
 RRM_TLK         equ 19          ; slot M5  STN's PAGES and TALKS: the tutorial,
                                 ;          the conversations, their ops and
                                 ;          INTEL's learn (REGULUS-SPEC 19.13.2)
+RRM_STC         equ 20          ; slot M6  THE STATION CORE: the code STN and
+                                ;          TLK share - the row putter, the
+                                ;          items, the fits, the record - one
+                                ;          copy, far-called, running on the
+                                ;          CALLER's DS (REGULUS-SPEC 19.13.3)
 RRM_CK          equ 0xFE        ; (no module: the cockpit composer's home, a
                                 ;  name for RRMB_EVICT alone - RR_ABI 87)
 
@@ -513,7 +525,10 @@ RRS_M4          equ 8           ; the FOURTH: STN, the view screens of the
 RRS_M5          equ 9           ; the FIFTH: TLK, the pages and the talks STN
                                 ; hands it (REGULUS-SPEC 19.13.2), named by the
                                 ; same two rows; its keys are M4's place's
-RR_NSLOT        equ 10
+RRS_M6          equ 10          ; the SIXTH: STC, the station core STN and
+                                ; TLK call (REGULUS-SPEC 19.13.3) - named by
+                                ; the rows that name either; no verb of a row
+RR_NSLOT        equ 11
 
 ; THE SLOT IS ALSO THE LOADER'S READ BUFFER (apps/os88pinto.inc): the packed
 ; stream is read into the top of the slot and expanded down onto offset 0, so
@@ -1507,7 +1522,16 @@ RRC_MODELS      equ 8           ; dw segment of MODELS
 RRC_SVC         equ 10          ; dd the spine's service entry (offset, segment)
 RRC_SDS         equ 14          ; dw the spine's data segment: RR_SVC pushes it
 RRC_GEOM        equ 16          ; RRG_SIZE bytes: the adapter geometry record
-RRC_SIZE        equ RRC_GEOM + RRG_SIZE
+RRC_STC         equ RRC_GEOM + RRG_SIZE ; dd THE STATION CORE's entry (RR_ABI
+                                ; 124, REGULUS-SPEC 19.13.3): its jump table's
+                                ; offset and its CODE segment, 0:0 while slot
+                                ; M6 is empty - what STN's and TLK's stc_bind
+                                ; make their far pointers from
+RRC_SIZE        equ RRC_STC + 4
+; THE FRONT (rrstcf.inc, REGULUS-SPEC 19.13.3): where STN's, TLK's and the
+; station core's shared tables and bss begin - after a SIX-verb header and the
+; context block, the same offset in all three
+STC_F0          equ RRH_VERBS + 6 * 2 + RRC_SIZE
 %if RRC_STATE != RRSEG_STATE * 2 || RRC_MODELS != RRSEG_MODELS * 2
  %error "rrabi: the context block's segment words are in RRSEG_* order"
 %endif
@@ -1789,13 +1813,10 @@ RRDB_FRAMES     equ 12          ; dd frames presented
 RRDB_SPINE      equ 16          ; dw the spine's own data segment
 RRDB_SEGS       equ 18          ; RR_NSEG x dw: STATE, SCENE, COMPOSE, ...
 RRDB_SLOTSEG    equ 28          ; RR_NSLOT x dw: a slot's data segment, 0 empty
-RRDB_SLOTID     equ 48          ; RR_NSLOT x db: its occupant's RRM_* (46 until
+RRDB_SLOTID     equ 50          ; RR_NSLOT x db: its occupant's RRM_* (46 until
                                 ;    RR_ABI 117's slot M5 took a word of
-                                ;    SLOTSEG; X2's retirement had left 55..57
-                                ;    spare, so nothing after the arrays moved)
-RRDB_FSXM       equ 58          ; db the FSXM_* mode, RRG_NOMODE outside
-RRDB_CROSS      equ 59          ; db boundary crossings, the last whole frame
-RRDB_NTICK      equ 60          ; db ticks the last frame caught up
+                                ;    SLOTSEG, 48 until 124's M6 took another:
+                                ;    FSXM, CROSS and NTICK moved to 78..80)
 RRDB_NMOD       equ 61          ; db rows of the module directory
 RRDB_MB         equ 62          ; the mailbox, RRMB_*
 RRDB_TRACE      equ 72          ; dw RRSV_TRACE's last word
@@ -1804,8 +1825,11 @@ RRDB_INFO       equ 74          ; dw the INFO record's offset in this segment
 RRDB_SRES       equ 76          ; dw rr_sres's offset: RR_NSLOT x db, by slot,
                                 ;    the module whose image it holds as its last
                                 ;    EXIT left it (0 none: the slot holds nothing
-                                ;    resident). 78..81 spare (RR_ABI 70: the
-                                ;    cache directory and its rows' tops were here)
+                                ;    resident)
+RRDB_FSXM       equ 78          ; db the FSXM_* mode, RRG_NOMODE outside (58
+                                ;    until RR_ABI 124)
+RRDB_CROSS      equ 79          ; db boundary crossings, the last whole frame
+RRDB_NTICK      equ 80          ; db ticks the last frame caught up; 81 spare
 RRDB_MDIR       equ 82          ; dw the module directory's offset: RRDB_NMOD rows
                                 ;    of db id, slot, part row, class (RRMC_*)
 RRDB_SIZE       equ 84
