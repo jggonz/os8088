@@ -357,11 +357,12 @@ ITEMS = [
      "PIXELSTEIN 3D, DrMarco and the rest. Wire Arena is on the second games "
      "disk.",
      [("games360.img", "360KB", "")]),
-    ("xt", "Games disk 2: Wire Arena", True,
+    ("xt", "Games disk 2: Wire Arena and RobotChess", True,
      "Wire Arena, a first-person arena shooter drawn in text: up to three "
      "bots, or two to four players over a serial cable, a local network or "
      "the internet. It needs the standard system disk; the 128KB machine's "
-     "small system disk refuses it.",
+     "small system disk refuses it. RobotChess is here too, because its "
+     "sound effects made it too big for the first games disk.",
      [("games2-360.img", "360KB", "")]),
     ("xt", "Emulators disk", True,
      "RealDMG, the Game Boy emulator, with the project's own demo cartridge "
@@ -652,10 +653,11 @@ ITEMS = [
     ("progs", "RobotChess", False,
      "Chess played by robots drawn in black and white. Each piece walks to "
      "its square, and a capture becomes a short battle between the two "
-     "robots. They speak through the PC speaker. Play the computer at three "
-     "levels, a friend at the same PC, or watch the robots play each other. "
-     "It is on the 360KB games disk, the 720KB system disk for 128KB "
-     "machines and the live media too.",
+     "robots. They speak through the PC speaker or a Sound Blaster. Play "
+     "the computer at three levels, a friend at the same PC, or watch the "
+     "robots play each other. It is on the second 360KB games disk, the "
+     "720KB system disk for 128KB machines, the 1.44MB software disk for a "
+     "286 or later and the live media too.",
      [("roboches.img", "1.44MB", ""), ("roboches120.img", "1.2MB", ""),
       ("roboches720.img", "720KB", ""), ("roboches360.img", "360KB", "")]),
     ("progs", "Weave", False,
