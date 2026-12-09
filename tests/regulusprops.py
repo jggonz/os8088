@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """regulusprops - Regulus Run's PROPS on the emulated 5150 with CGA
-(REGULUS-SPEC 11.6, 12.11; Wave N7): KESTREL's prop POIs each show
+(REGULUS-SPEC 11.6, 12.11; Wave N7): REGULUS's prop POIs each show
 their own model, and the lanegate can be flown through.
 
-THE FLIGHT: tools/rrnavbench.py's plan_props (arrive=8, near=False) - a
-SYSTEM flight at KESTREL, Tab and J to SHOALS (the belt), LANEGATE, BEACON
-and REFINERY in turn, each arrival and eight frames after it; at the gate,
+THE FLIGHT: tools/rrnavbench.py's plan_props (arrive=8, near=False,
+REG_PROP_POIS) - a SYSTEM flight at THE REGULUS SYSTEM (18.26: what the
+guest flies for RRSNF_SYS without GEN since GENVER 9; it was KESTREL, now a
+host fixture only), from LASTPORT, Tab and J to TAILINGS (the belt),
+LANEGATE, WAYMARK (the beacon) and SPALL (the derelict) in turn, each arrival and eight frames after it; at the gate,
 W turned so its way through is the nose and L put 900 hu ahead (a host's
 write, guest and reference alike), full throttle until it is 600 behind.
 Stepped through the mailbox two ticks a frame in lockstep with the
@@ -16,7 +18,7 @@ ring's passage included.
 
 Then, per POI:
   - a frame's packet names the POI's model - by NAME here, the row's own
-    table (MODELS), not KESTREL's, so a wrong kind->model row is caught;
+    table (MODELS), not REGULUS's, so a wrong kind->model row is caught;
   - R3D's guest slot (r3_gid) holds that prop's id once it has been drawn,
     and R3D's load count (r3_gloads) rose by exactly ONE across the POI's
     frames: copied and converted once, held after;
@@ -67,7 +69,8 @@ from os88fixture import need                                # noqa: E402
 K = rrprobe.K
 SYSIMG, GAMEIMG = "build/os8088-360.img", "build/regulus360.img"
 MACHINE, ADAPTER, R3LST = "os8088_5150_cga_gla", "cga", "build/rr3dc.lst"
-MODELS = {"belt": "rock1", "gate": "lanegate", "beacon": "beacon", "refinery": "refinery"}
+MODELS = {"belt": "rock2", "gate": "lanegate", "beacon": "beacon", "derelict": "dsection"}
+SY, SEED = NV.REGULUS, NB.REG_PROPS_SEED    # (KESTREL's flight until GENVER 9)
 FAILS = []
 
 
@@ -101,10 +104,10 @@ def bssoff(lst, use):
 
 def fly():
     """The flight, in lockstep. -> the frames' records, or None."""
-    plan, (ok, why) = NB.plan_props(NB.PROPS_SEED, arrive=8, near=False)
+    plan, (ok, why) = NB.plan_props(SEED, SY, arrive=8, near=False, pois=NB.REG_PROP_POIS)
     if not check(ok, "the reference's plan did not do what it says: %s" % why):
         return None
-    ref = NV.new_flight(NB.SY, NB.PLAYER, NB.PROPS_SEED)
+    ref = NV.new_flight(SY, NB.PLAYER, SEED)
     nvsz = NV.nav_block_layout()[1]
     gid_off = bssoff(R3LST, "cmp bl, [r3_gid]")
     gl_off = bssoff(R3LST, "inc word [r3_gloads]")
@@ -123,7 +126,7 @@ def fly():
         b = p.block()
         state = b["segs"]["STATE"]
         m.write(m.lin(state, K["RRST_SCEN"]), bytes([S.player_class(NB.PLAYER), 0]) +
-                struct.pack("<H", NB.PROPS_SEED) + bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"], 1]))
+                struct.pack("<H", SEED) + bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"], 1]))
         r = p.mode("SYSTEM")
         check(r in (0, K["RRE_AGAIN"]), "the SYSTEM mode answered %r" % (r,))
         b = p.block()
@@ -181,7 +184,7 @@ def fly():
                     ref.lrange = S.rlen(*pos)
                     m.write(stl + S.offs_of("L"), struct.pack("<BhBhBhHH", 0, pos[0], 0, pos[1], 0, pos[2],
                                                                ref.lbump, ref.lrange))
-                NV.spine_step(ref, NB.SY, fr_["w"], NB.TPF)
+                NV.spine_step(ref, SY, fr_["w"], NB.TPF)
                 m.write(mb + K["RRMB_ARG0"], struct.pack("<HH", fr_["w"], NB.TPF))
                 m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_STEP"]]))
                 f += 1

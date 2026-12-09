@@ -4527,7 +4527,7 @@ SOAK = [
         "first choice; NEW RUN: F10 on the system MAP goes to SYSTEM and saves "
         "there, the note HOLDING the line under a hail and the hail's line back "
         "after; DOCK and LEAVE save again; then REGULUS by REAL lanes (eight, home 3 "
-        "to node 28): JUMPS 8; WON, META runs 2 deaths 1 wins 1. On the first "
+        "to node 28), the entry no end, and the map's J to KEYSTONE (18.26.4): JUMPS 8; WON, META runs 2 deaths 1 wins 1. On the first "
         "machine a SCRATCH copy of B: with one META byte of REGULUS1.SAV flipped: "
         "read at the launch, SLOT DAMAGED, the record zero, NEW RUN offered. Red: "
         "sh_rlines reading the caller's ES fails RESULT's lines; NAV's hold test a "
@@ -4580,7 +4580,7 @@ SOAK = [
         "REGULUS-SPEC 19.11 (Wave H3), the TOPIC WINDOW on the CGA 5150: the "
         "first door reads SHIPS for the title's soft row (RRI_TOPIC 3, one "
         "read) and MODELS' window is rrtext.py's pack byte for byte; a "
-        "Skirmish FLIGHT (a CLOB row) leaves it holding none; the TITLE again "
+        "Skirmish's flight (SYSTEM since GENVER 9, a CLOB row) leaves it holding none; the TITLE again "
         "inside the bracket reads nothing, counts no miss and enters no door; "
         "a later door reads SHIPS again (two reads, the pack). Red (by hand): "
         "the CLOB arm skipped, RRTP_SOFT off the title, the parts reordered",
@@ -4653,7 +4653,7 @@ SOAK = [
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-forms", "soak", py("tests/regulusgen.py", "forms"), 90.0,
         "REGULUS-SPEC 17.1.1, 18.4 step 7b, by KEYS on CGA, Hercules and "
-        "VGA in SYS 10C2h (not a PULSAR's: 21.10 jams its scans): RRST_SYS "
+        "VGA in SYS 10DEh (not a PULSAR's: 21.10 jams its scans): RRST_SYS "
         "is `rrgal.py emit` byte for byte (the "
         "forms in byte 15); S on every form POI reads rrgal's panel and "
         "its KIND word (BLACK HOLE, MOON SYSTEM...); the map's J to the first "
@@ -4789,7 +4789,8 @@ SOAK = [
         "walks BAL SHD WPN BAL SHD in the block, RRSX_ROUTE and the NOTE; the "
         "cockpit's TS_ROUTE field the same on six consecutive frames (both "
         "pages) and different for each routing; F9's FLIGHT00.RRC replays in "
-        "rrsim with EVT_ROUTE 1, 2, 0, 1",
+        "rrnav.play_system with EVT_ROUTE 1, 2, 0, 1 (a SYSTEM flight at "
+        "REGULUS: SETUP's Enter since GENVER 9)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-dock", "soak", py("tests/regulusdock.py"), 80.0,
@@ -5193,10 +5194,11 @@ SOAK = [
         needs=("nasm",)),
     Row("regulusprops", "soak", py("tests/regulusprops.py"), 40.0,
         "REGULUS-SPEC 11.6, 12.11 (Wave N7), CGA: a SYSTEM flight to "
-        "KESTREL's four prop POIs (SHOALS, LANEGATE, BEACON, REFINERY) by "
+        "REGULUS's four prop POIs (TAILINGS, LANEGATE, WAYMARK, SPALL; "
+        "KESTREL's until GENVER 9) by "
         "Tab and J in lockstep with rrnav, the guest's blocks equal every "
         "frame; each POI's packet names its model (the row's own table: "
-        "rock1, lanegate, beacon, refinery), R3D's guest slot holds its id "
+        "rock2, lanegate, beacon, dsection), R3D's guest slot holds its id "
         "after ONE load, its lbump MODEL_BUMP's; the lanegate flown "
         "THROUGH (EV2_GATE, no bump, L from 900 ahead to 600 behind) and "
         "drawn so: RRSOL_PERSP on every gate frame under RING_PERSP, at its "

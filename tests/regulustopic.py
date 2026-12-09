@@ -13,8 +13,11 @@ Enter.
      rrtext.py stores at its RRK_T<n>_OFF - an 'RRZ' record, the topic
      LZB-packed, SHIPS whole (19.11.5, RR_ABI 119) - and enters the TITLE, whose row names SHIPS: the window
      (RRI_TOPIC 3) is the SHIPS pack, a COPY out of the store;
-  2. a Skirmish's FLIGHT (Down, Enter, Enter) is a CLOB row (SCR's
-     save-under may write the window): the window holds none;
+  2. a Skirmish's flight (Down, Enter, Enter) is a CLOB row (SCR's
+     save-under may write the window): the window holds none. Since
+     GENVER 9 (REGULUS-SPEC 18.26.5) SETUP's Enter flies a SYSTEM - REGULUS
+     by default - never a fight's FLIGHT: SYSTEM is CLOB as FLIGHT is
+     (19.11.1's table);
   3. Esc, Esc to the TITLE inside the same bracket: SHIPS again by a copy -
      no read, no miss counted, no door entered;
   4. Esc out of the window and Enter again (a LATER door): nothing read
@@ -110,12 +113,18 @@ def main():
         key(p, "Enter")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         key(p, "Enter")
-        p.wait(lambda d: d["mode"] == K["RRMO_FLIGHT"], "FLIGHT", 30.0)
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the Skirmish's SYSTEM (18.26.5)", 30.0)
         p.wait_ticks(20)
         i2 = info(p)
-        check(i2["topic"] == 0, "a FLIGHT (a CLOB row) holds no topic (%d)" % i2["topic"])
-        key(p, "Escape", 12)
-        p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP again", 20.0)
+        check(i2["topic"] == 0, "a SYSTEM flight (a CLOB row) holds no topic (%d)" % i2["topic"])
+        for k in range(3):              # (regulusgen.to_setup's: a key the
+            key(p, "Escape", 12)        # flight's first frames miss)
+            try:
+                p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP again", 8.0)
+                break
+            except M.MartyError:
+                if k == 2:
+                    raise
         key(p, "Escape", 12)
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"] and d["bracket"], "TITLE again", 20.0)
         p.wait_ticks(8)

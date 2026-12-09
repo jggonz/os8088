@@ -166,6 +166,13 @@ def pods_of(run):
 def jump_to(m, p, tag, sy, target):
     """M, Down to POI `target`, J (Enter on VGA), the jump to its end"""
     npoi = len(sy["pois"])
+    # CALM first (RG.calm: every danger 0, every encounter's weight 0). The
+    # jump crosses 2A17's zones and, since the encounters (REGULUS-SPEC 23),
+    # an arrival or a SHORT can fire one: it was INTERCEPTED on the way to
+    # POI 1 (2026-12-09: NAV AREA in open space, here FFh, the fight's
+    # breach note EMPTY SECTION LOST) - the game right, and this row is
+    # about the pods, not interceptions (regulusnavkeys' is)
+    RG.calm(m, p, sy)
     M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0 and NK.nav_now(mm, p).mode
             == N.NM_AREA, "the drive to charge", guest=20.0)
     NK.key(p, "KeyM", "M: the map")

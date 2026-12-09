@@ -867,7 +867,14 @@ ARMS = (("corsair.lsh", 2, 31, 2, 0), ("mastiff.srp", 1, 32, 1, 0),
         ("corsair.vgl", 0, 40, 0, 0), ("corsair.cst", 0, 41, 0, 0, 700),
         ("corsair.arb", 1, 42, 0, 0, 1800, "draw"),
         ("corsair.x.pal", 1, 44, 0, 1),
-        ("corsair.cor", 0, 43, 0, 0, 1800, "live", 600),
+        # (CORONA's leg: seed 43, tier 0, 600 ticks until RR_SIMVER 54's
+        # turn-all rule (12.5.1) - after it that fighter's missiles never
+        # came inside the NOVA's reach, so NOVA_MSL_RULE's red arm flew the
+        # same. Swept enemy x tier x length x seed 43..48: the tier-5
+        # fighter (STARLING's PAIR) over 900 ticks, seed 47, is the first
+        # whose fight spends an enemy missile in the nova, with the fight
+        # still on (result 0) and the NOVA and stock arms parting too)
+        ("corsair.cor", 0, 47, 5, 0, 1800, "live", 900),
         ("corsair.x.lod", 2, 45, 0, 1, 1800, "live", 240),
         # A3u (RR_SIMVER 31): the utilities - MANTLE by U (the link's
         # RRSL_UTIL), PORTCULLIS ON at the start against a raider that flees

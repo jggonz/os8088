@@ -554,14 +554,16 @@ def use(tag, machine, seed=0x1234):
 
 
 # THE FORMS (REGULUS-SPEC 17.1.1, GENVER 5; the row `regulus-forms`): SYS
-# 10C2h, tier 1 - its star a BLACK HOLE, planets MOON SYSTEM and SHATTERED,
-# a COMET (rrgal, GENVER 7; asserted below, so a moved table says so here).
-# It was 10A0h, whose star is a PULSAR: since 21.10 (GENVER 6) a pulsar's
-# system JAMS every scan (nv_jammed, RF_SCANJAM), so S there opens no panel
-# at all and the row timed out on its first form - the seed moved, not the
-# check, and an unjammed system is now asserted below too - and the jam
-# itself, by a poked PULSAR byte, after the forms' scans.
-FORMSEED = 0x10C2
+# 10DEh, tier 1 - its star RITIS a BLACK HOLE, the planet SADOR a MOON
+# SYSTEM, the comet THE TAIL (rrgal at GENVER 9; asserted below, so a moved
+# table says so here). It was 10A0h, whose star is a PULSAR: since 21.10
+# (GENVER 6) a pulsar's system JAMS every scan (nv_jammed, RF_SCANJAM), so
+# S there opens no panel at all and the row timed out on its first form -
+# the seed moved, not the check, and an unjammed system is now asserted
+# below too - and the jam itself, by a poked PULSAR byte, after the forms'
+# scans. Then 10C2h, until rrgal's draws moved again (2026-12-09, by
+# GENVER 9 at the latest) and left its star formless: the seed moved again.
+FORMSEED = 0x10DE
 
 
 def forms_one(tag, machine, seed=FORMSEED):
@@ -659,8 +661,8 @@ def forms_one(tag, machine, seed=FORMSEED):
         if not nv.flags & N.NVF_OVERLAY:
             nv = NK.hold(m, p, "KeyN", lambda v: v.flags & N.NVF_OVERLAY, "N again")
         # the map's jump to the first planet with a form: its disc a TEMPLATE.
-        # CALM first (a poke: every danger 0). The jump DEPOT -> ROGAR crosses
-        # 10C2h's zones of danger 48 and 12, and each decision point draws
+        # CALM first (a poke: every danger 0). The jump DEPOT -> ROGAR crossed
+        # 10C2h's zones of danger 48 and 12 (the seed before 10DEh), and each decision point draws
         # from FS_seed, which every tick before the J has stepped - so whether
         # it is INTERCEPTED depends on the tick the keys land on. It was, 1
         # run in 5 on VGA (2026-12-08: NAV AREA in open space, here FFh, jt
@@ -1748,7 +1750,12 @@ def calm(m, p, sy):
     for z in c["zones"]:
         z["danger"] = 0
     state_poke(m, p, K["RRST_SYS"], G.system_bytes(c))
-    enc_weights(m, p, 0)
+    # the ENCOUNTERS are a RUN's alone (ne_check: no 'RN' block, no ALIVE
+    # run, no pool and no entry) - a Skirmish's SYSTEM flight (the forms')
+    # never builds a pool, so there is nothing to silence and the wait for
+    # a READY head would only time out
+    if raw[K["RRST_SCEN"] + K["RRSN_FLAGS"]] & K["RRSNF_RUN"]:
+        enc_weights(m, p, 0)
 
 
 def enc_weights(m, p, w):
@@ -2366,6 +2373,31 @@ def fly_lane(m, p, tag, g, frm, f10=False, to=None):
     return to if ok else None
 
 
+def map_jump(m, p, tag, target):
+    """The system map's jump to POI `target` by keys - M, Down to it, J
+    (Enter off CGA), the jump to its end (reguluspod's jump_to). The Down
+    count wraps on the record the guest HOLDS (its known sites appended,
+    RR_ABI 114), not the generator's"""
+    raw = NK.whole(m, p)[3]
+    npoi = len(G.parse_record(bytes(raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]))["pois"])
+    M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0 and NK.nav_now(mm, p).mode
+            == N.NM_AREA, "the drive to charge", guest=20.0)
+    NK.key(p, "KeyM", "M: the map")
+    p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 20.0)
+    p.wait_ticks(4)
+    nv = NK.nav_now(m, p)
+    sel = nv.sel if nv.sel != 0xFF else (nv.here if nv.here != 0xFF else 0)
+    for _ in range((target - sel) % npoi):
+        NK.key(p, "ArrowDown", "Down: the map's choice")
+    p.wait_ticks(4)
+    NK.key(p, "KeyJ" if tag == "cga" else "Enter", "engage from the map")
+    p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_JUMP"]), "back to flight", 20.0)
+    M.until(m, lambda mm: NK.nav_now(mm, p).mode in (N.NM_SPOOL, N.NM_JUMP, N.NM_DROP),
+            "J to spool", guest=10.0)
+    check(NK.nav_now(m, p).dest == target, "%s: the map's J bound for %d, not %d"
+          % (tag, NK.nav_now(m, p).dest, target))
+
+
 def lane_path(g, a, b):
     """The fewest lanes from node a to node b -> [a, ..., b]"""
     par, q = {a: None}, [a]
@@ -2878,7 +2910,21 @@ def save_one(tag, machine, fence=False):
         path = fly_to(m, p, tag, g, g["regulus"])
         if path is None:
             return
-        p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT at REGULUS", 30.0)
+        # the node's entry is not the end (REGULUS-SPEC 18.26.4, GENVER 9):
+        # the run flies the Regulus system like any other until NAV is in
+        # AREA at KEYSTONE (RG_FINAL) - so the arrival, CALM (the jump from
+        # the gate crosses the system's zones, and this row is about the
+        # save, not interceptions or encounters), and the map's J there
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the arrival at REGULUS", 40.0)
+        M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the drop-out's end",
+                guest=20.0)
+        check(run_block(m, p)[G.run_at("run_node")] == g["regulus"]
+              and p.block()["mode"] == K["RRMO_SYSTEM"],
+              "%s: the entry at REGULUS ended the run (mode %d): the end is at KEYSTONE "
+              "(18.26.4)" % (tag, p.block()["mode"]))
+        calm(m, p, None)
+        map_jump(m, p, tag, N.REG_FINAL)
+        p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT at KEYSTONE", 120.0)
         p.wait_ticks(4)
         why, rec = rrec(p)
         won = run_block(m, p)

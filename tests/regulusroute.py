@@ -7,7 +7,9 @@ pages) and the XT's VGA (mode 0Dh, two pages) - boot, open B:/REGULUS.O88,
 and from then on only keys, the game on its own clock:
 
   1. Enter, Down, Enter, Enter: the door, QUICK SKIRMISH's SETUP, a Skirmish (SETUP's default:
-     CORSAIR v gunship); the routing is BALANCED (FS_proute 0, RRSX_ROUTE 0);
+     a CORSAIR in THE REGULUS SYSTEM - a SYSTEM flight since GENVER 9,
+     REGULUS-SPEC 18.26.5, where it was a FLIGHT against a gunship); the
+     routing is BALANCED (FS_proute 0, RRSX_ROUTE 0);
   2. Z (P until REGULUS-SPEC 19.12.2) four times, each waited for in the GUEST's state: the routing walks
      BAL -> SHD -> WPN -> BAL -> SHD (FLT took the link's press at a tick's
      end, RRSL_ROUTE back to 0), the NOTE says POWER TO SHIELDS / WEAPONS /
@@ -18,7 +20,8 @@ and from then on only keys, the game on its own clock:
      each other and are not blank, and BAL's after the round trip are BAL's
      before it - the field is drawn on every page and only redrawn when the
      routing moves;
-  4. F9: FLIGHT00.RRC off B: replays in rrsim (rrsim.play) to its final
+  4. F9: FLIGHT00.RRC off B: replays (rrnav.play_system: rrsim with NAV,
+     the record the file carries) to its final
      CRC, and its stream holds the four EVT_ROUTE events with the routings
      1, 2, 0, 1 - a recording carries the player's choice.
 
@@ -40,6 +43,7 @@ import os88marty as M                                       # noqa: E402
 import os88ui                                               # noqa: E402
 import regulusflight as RF                                  # noqa: E402
 import rrpanel                                              # noqa: E402
+import rrnav as N                                           # noqa: E402
 import rrprobe                                              # noqa: E402
 import rrsim as S                                           # noqa: E402
 from os88fixture import need                                # noqa: E402
@@ -123,9 +127,21 @@ def one(tag, machine, adapter, sw, sh):
         key(p, "ArrowDown", "TITLE: QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         key(p, "Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
-        key(p, "Enter", "SETUP -> FLIGHT")
-        p.wait(lambda d: d["mode"] == K["RRMO_FLIGHT"], "FLIGHT", 20.0)
+        key(p, "Enter", "SETUP -> fly REGULUS")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the Skirmish's SYSTEM (18.26.5)", 20.0)
         p.wait_ticks(40)
+        # the flight starts beside LASTPORT, and the station's HAIL is raised
+        # NVP_HDELAY after (17.21: 'LASTPORT C:ANSWER' on the message line) -
+        # a line that would replace a press's NOTE if it landed between the
+        # press and the read (it did: Z 2 on CGA and Hercules, 2026-12-09). So
+        # the hail is let RAISE first; a press's note then stands over it
+        scene = p.block()["segs"]["SCENE"]
+
+        def hail_settled(mm):
+            hl = bytes(mm.read((scene << 4) + K["RRSL"] + K["RRSL_HK"], 3))
+            return hl[0] == 0 or hl[2] != 0
+        M.until(m, hail_settled, "the station's hail raised", guest=30.0)
+        p.wait_ticks(4)
         r0 = route_now(m, p)
         check(r0[:3] == (0, 0, 0), "%s: a fresh Skirmish's routing %r, not BAL" % (tag, r0))
         crops = [frames(m, 6)]
@@ -193,7 +209,7 @@ def one(tag, machine, adapter, sw, sh):
                 return
             data = open(rrc, "rb").read()
         evs = []
-        ok, msg, _ = S.play(data, events=evs)
+        ok, msg, _ = N.play_system(data, events=evs)
         got = [e[2][0] for e in evs if e[1] == S.EVT_ROUTE]
         check(ok and got == [1, 2, 0, 1], "%s: F9's flight: %s, EVT_ROUTE %r "
               "(want [1, 2, 0, 1])" % (tag, msg, got))

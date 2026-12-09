@@ -382,6 +382,16 @@ def scenes(seed=SEED, sy=SY):
 # full throttle until it is 600 behind (EV2_GATE, no bump).
 PROP_POIS = (("SHOALS", "belt"), ("LANEGATE", "gate"), ("BEACON", "beacon"), ("REFINERY", "refinery"))
 PROPS_SEED = 4           # (6 until RR_SIMVER 14: an arrival earns no grace, and 6 is intercepted on the way to BEACON)
+# REGULUS's (GENVER 9, REGULUS-SPEC 18.26): the guest's SYSTEM flight
+# without RRSNF_GEN is THE REGULUS SYSTEM since KESTREL became a host
+# fixture, so tests/regulusprops.py flies these - the belt TAILINGS (rock2),
+# the LANEGATE, the beacon WAYMARK and the derelict SPALL (dsection), from
+# LASTPORT (HERE). KEYSTONE is not a leg: arriving there ENDS a run
+# (18.26.4). Seed 4: 1-3 are intercepted on the way to TAILINGS (its zone's
+# danger 120).
+REG_PROP_POIS = (("TAILINGS", "belt"), ("LANEGATE", "gate"), ("WAYMARK", "beacon"),
+                 ("SPALL", "derelict"))
+REG_PROPS_SEED = 4
 NEAR_L = (40, -20, 450)
 GATE_L = (0, 0, 900)
 GATE_W = ([0, 0, 16384], [0, 16384, 0], [-16384, 0, 0])   # world x on the nose
@@ -399,14 +409,15 @@ def gate_w(c, s):
     return ([0, -s, c], [0, c, s], [-16384, 0, 0])
 
 
-def plan_props(seed=PROPS_SEED, sy=SY, arrive=24, near=True):
+def plan_props(seed=PROPS_SEED, sy=SY, arrive=24, near=True, pois=PROP_POIS):
     """-> (frames, (ok, why)) as plan(); stages '<poi>.<what>': .jump (the
     spool and the jump), .event (the arrival frame), .arrive (the 24 frames
     after it), .near (the prop 450 hu ahead, turning), .through (the gate's
     approach and passage). A frame's poke is ('L', pos) or ('W', basis, pos)
     (the basis written too: the gate's run). f['gate'] = EV2_GATE on a tick
     of the frame, f['bump'] = EV_BUMP. arrive: the frames after an arrival;
-    near=False: no .near stage (tests/regulusprops.py's shorter flight)."""
+    near=False: no .near stage (tests/regulusprops.py's shorter flight);
+    pois: the (name, tag) legs in order (REG_PROP_POIS: REGULUS's)."""
     st = N.new_flight(sy, PLAYER, seed)
     out = []
     why = []
@@ -450,7 +461,7 @@ def plan_props(seed=PROPS_SEED, sy=SY, arrive=24, near=True):
     step(0, "start")
     step(IN_N, "start")                      # the overlay on: Tab picks
     step(0, "start")
-    for name, tag in PROP_POIS:
+    for name, tag in pois:
         for _ in range(60):                  # the drive recharged
             step(0, tag + ".jump")
         if not tab_to(name, tag + ".jump"):
