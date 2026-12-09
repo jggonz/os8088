@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 124         ; the spine refuses a module built with another
+RR_ABI          equ 125         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -452,6 +452,11 @@ RR_ABI          equ 124         ; the spine refuses a module built with another
                                 ; block 52 bytes); the debug block's
                                 ; RRDB_SLOTID 48 -> 50, RRDB_FSXM, RRDB_CROSS,
                                 ; RRDB_NTICK 58-60 -> 78-80 (the spare)
+                                ; 125: THE ADAPTER'S BLOCK (REGULUS-SPEC
+                                ; 2.4): V, W2, COMPOSE, TABLES and the
+                                ; composer's home one carve row cut at the
+                                ; door; RRSV_RUNRAM's CX this machine's
+                                ; home, AL=0 after a re-cut (13.2.2)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

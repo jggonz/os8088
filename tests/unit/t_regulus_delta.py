@@ -174,8 +174,9 @@ def guest_groups(d, raw, spine, pad_to, carve, k):
     srow = list(img[S["rr_srow"]:S["rr_srow"] + nslot])
     segd = [0] * (nslot + nseg)
     p = carve
-    for row in sorted(set(srow)):       # (a release package's X1 is V's
-        sl = srow.index(row)            # row and words: REGULUS-SPEC 2.1.2)
+    for row in sorted(set(srow) - {0xFF}):  # (V, W2 and a release X1 are
+        sl = srow.index(row)            # THE ADAPTER'S BLOCK's, REGULUS-SPEC 2.4:
+                                        # no group lands there)
         for s2, r2 in enumerate(srow):
             if r2 == row:
                 segd[s2] = p
@@ -342,7 +343,14 @@ def main():
     occ = [i for i, x in enumerate(dirs) if x[1] == dslot]
     cbase = len(SLOTS) + len(TB.SEGS)
     sr = TB.srow(os.path.join(d, "regulus.lst"), spine)
-    kb = [rows[sr[i]]["zkb"] for i in range(len(SLOTS))]
+    kb = [rows[sr[i]]["zkb"] if sr[i] != 0xFF else 0 for i in range(len(SLOTS))]
+    bt = TB.btab(os.path.join(d, "regulus.lst"), spine, 4)   # (V and W2: THE
+    vof = {K["RRM_R3DC"]: K["RRM_VIDC"], K["RRM_R3DP"]: K["RRM_VP"]}  # ADAPTER'S
+
+    def bcap(mid, slot):                # BLOCK's pieces, a machine's cut: 2.4)
+        if slot == K["RRS_W2"]:
+            return min(r[6] for r in bt if r[0] == mid)
+        return min(r[5] for r in bt if vof.get(r[0], K["RRM_VID"]) == mid)
     saved = 0
     for i, (mid, slot, row, cls) in enumerate(deltas and dirs):
         if not cls & D:
@@ -384,7 +392,7 @@ def main():
         eq(y, bins[mid][1], "%s: the delta part applied to its base, as the "
            "guest walks it, is the built module byte for byte" % name,
            "the slot would hold another image than the one that was built")
-        cap = kb[slot] * 1024
+        cap = kb[slot] * 1024 if sr[slot] != 0xFF else bcap(mid, slot)
         room = 0 if cls & G else K["RR_LOAD_ROOM"]
         check(len(part) + room <= cap, "%s: slot %s (%d) holds the delta part "
               "%d and the loader's room %d" % (name, SLOTS[slot], cap,

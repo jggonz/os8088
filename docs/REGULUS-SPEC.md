@@ -66,27 +66,23 @@ launch the game asks the kernel for no memory. Rows, in order:
 
 | row | what | KB | constant |
 |---|---|---|---|
-| 0 | slot **V** - `VID` (and its alternates VP, VIDC) | derived | `RRS_V` |
-| 1 | slot **W2** - world renderer (`R3D`, four builds) | derived | `RRS_W2` |
-| 2 | slot **X1** - `DBG`, in a DEBUG package only (16; 1KB, `OP_ZERO`'s least, in a release one) | derived | `RRS_X1` |
-| 3 | slot **W1** - world simulation (`FLT`) - THE FLIGHT HALF's block (7.6) | derived | `RRS_W1` |
-| 4 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
-| 5 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
-| 6 | slot **M1** - mode module (`SHL`); at a door, the scratch a DELTA's base is read into (7.5) - THE SHELL HALF's block (7.6) | derived | `RRS_M1` |
-| 7 | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
-| 8 | slot **M5** - the pages and the talks (`TLK`, 19.13.2; `RR_ABI` 117) - THE PAGES' block (7.6.7) | derived | `RRS_M5` |
-| 9 | slot **M6** - THE STATION CORE (`STC`, 19.13.3; `RR_ABI` 124), far-called by STN and TLK | derived | `RRS_M6` |
-| 10 | slot **S** - `SND` (row 8 until `RR_ABI` 124) | derived | `RRS_S` |
-| 11 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
-| 12 | SCENE | 2 | `RRSEG_SCENE` |
-| 13 | COMPOSE | 16 | `RRSEG_COMPOSE` |
-| 14 | TABLES | 8 | `RRSEG_TABLES` |
-| 15 | MODELS | 45 (37 until `RR_ABI` 99, 11.6.2) | `RRSEG_MODELS` |
-| 16..22 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 23 in a debug package (16). (The first was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49. 14..20 until `RR_ABI` 117, 15..21 until 124) | - | - |
+| 0 | **THE ADAPTER'S BLOCK** (2.4, `RR_ABI` 125), `OP_SEG, OP_ZERO`: TABLES (8 + this adapter's pilot store, 21.8), slot **V** (`VID`, or its alternates VP, VIDC), slot **W2** (`R3D`, four builds), COMPOSE and THE COMPOSER'S HOME (13.2.1; in a run THE RUN'S RAM, 13.2.2), cut at the door per machine. (Until 125: rows of their own - V 0, W2 1, COMPOSE, TABLES and the home's last) | derived: 108 | `RR_BLK_KB`, `RRS_V`, `RRS_W2`, `RRSEG_COMPOSE`, `RRSEG_TABLES` |
+| 1 | slot **X1** - `DBG`, in a DEBUG package only (16; no row in a release one, 2.1.2) | derived | `RRS_X1` |
+| 1 (2 in a debug package) | slot **W1** - world simulation (`FLT`) - THE FLIGHT HALF's block (7.6) | derived | `RRS_W1` |
+| next | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
+| next | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
+| next | slot **M1** - mode module (`SHL`); at a door, the scratch a DELTA's base is read into (7.5) - THE SHELL HALF's block (7.6) | derived | `RRS_M1` |
+| next | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
+| next | slot **M5** - the pages and the talks (`TLK`, 19.13.2; `RR_ABI` 117) - THE PAGES' block (7.6.7) | derived | `RRS_M5` |
+| next | slot **M6** - THE STATION CORE (`STC`, 19.13.3; `RR_ABI` 124), far-called by STN and TLK | derived | `RRS_M6` |
+| next | slot **S** - `SND` | derived | `RRS_S` |
+| next | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
+| next | SCENE | 2 | `RRSEG_SCENE` |
+| next | MODELS | 41 (37 until `RR_ABI` 99, 45 until 120, 11.6.2) | `RRSEG_MODELS` |
+| next seven | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG after them in a debug package (16). (The first was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49) | - | - |
 | next four | THE GROUPS (7.6, `RR_ABI` 87), `OP_SEG, OP_LAZY \| OP_SELF`, PLAIN: the data group (7.6.5), the flight half (FLT, NAV, SCR as a delta against NAV, the TEXT, the ART), the shell half (SHL and STN; SND too until `RR_ABI` 117) and the pages (TLK, STC and SND, 7.6.7; STC since `RR_ABI` 124), a read each. (Until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
 | next two | the cockpit composers (13.2.1), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into THE COMPOSER'S HOME at the door | - | - |
-| next | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
-| last | THE COMPOSER'S HOME (13.2.1, `RR_ABI` 87), `OP_SEG, OP_ZERO`: the larger composer and its bss - and in a run, THE RUN'S RAM (13.2.2, `RR_ABI` 123) | derived | `RR_CK_KB` |
+| last | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
 
 Slots M2, M3 and M4 are the last slots (numbers 6, 7 and 8; 7, 8 and 9
 until `RR_ABI` 108, below) so that no other slot's number moved when each
@@ -327,7 +323,13 @@ block up to `run_nodes`; `.RRC` holds no STATE offset).
   arithmetic (`rrnavm.inc`, 845) and R3D's geometry (`rrgeom.inc`, 54) stay
   duplicated as code is (section 3, rule 5).
 
-### 2.2.1 COMPOSE per machine: weighed, NOT built (`RR_ABI` 34)
+### 2.2.1 COMPOSE per machine: weighed, NOT built (`RR_ABI` 34) - BUILT another way at `RR_ABI` 125 (2.4)
+
+**Superseded by 2.4**: COMPOSE is a piece of THE ADAPTER'S BLOCK, cut at the
+door to what this machine uses, so the 15KB idle on a VGA, an EGA and a lone
+Hercules is the other pieces' room - and the block is sized by the worst
+MACHINE, which is what made it a saving under the ceiling as well. The
+account below is the reasoning as it stood.
 
 COMPOSE's frame (`RR_COMP_PIX` 256 to `RRD_LRECT` + 1,020: about 15KB) is
 drawn only where R3D composes: CGA (R3DC) and a Hercules beside a colour
@@ -431,6 +433,101 @@ counted at its 16KB budget). NOT run: the game on the QEMU machine the free
 heap was measured on (a `SYSTEM.CFG` wanting the four drivers is a disk this
 tree has no tool to write); the door's `RRI_FREE` on MartyPC's machines is
 the map's last row.
+
+### 2.4 THE ADAPTER'S BLOCK: one row cut at the door (`RR_ABI` 125)
+
+The owner approved it (2026-12-09, the RAM audit's B2, *"full form"*). Five
+things in the claim depend on the ADAPTER, and four of them were sized for the
+worst adapter separately: slot V (VID, VP or VIDC), slot W2 (one of four R3D
+builds), COMPOSE (2.2.1), the pilot store (TABLES past `RRF_OFF`, 21.8) and
+the composer's home (13.2.1). No machine wants the worst of all five, but each
+row had to be. **Now they are ONE carve row, THE BLOCK** (`RR_ROW_BLK`, row
+0, `OP_SEG, OP_ZERO`, `RR_BLK_KB`). The spine cuts it into five PIECES at the
+door, once the adapter is known (`rr_bcut`, after `OSAPI_FSX_CAPS` and the
+alternates' pick). The order is fixed:
+
+| piece | at | bytes on this machine |
+|---|---|---|
+| TABLES | 0 | `RRF_OFF` (8,192: the ART, the glyphs) + THIS adapter's pilot store |
+| slot V | after it | this machine's V occupant's need (2.1: image + bss, or image + the loader's room; a delta's part + the room) |
+| slot W2 | after it | this machine's R3D build's need, the same way |
+| COMPOSE | after it | 256 (the dirty list's header, `RRD_HSEG`), or `RRD_LRECT` + 1,020 where R3D composes (CGA's R3DC, a Hercules beside colour's R3D), or `RR_COMP_PIX` + 16,000 where the 'L' composer draws its canvas there (CGA, mode 0Dh) - the largest that applies |
+| the composer's home | after it, to the block's END | at least this machine's composer and its bss or the loader's room (13.2.1) |
+
+Each piece is a whole number of PARAGRAPHS. `tools/rrbudget.py` derives the
+table per machine (`MACHINES`, with each one's composing R3D and composer
+letter) and writes it into `rrlayout.inc` as `RR_BTAB`: a row per machine,
+keyed by its R3D id (`rr_r3id`: one R3D build per machine, and VID follows
+from it), the pieces' paragraphs and the V, W2 and home capacities. The block
+is the largest machine's sum rounded up to a KB. The table is DERIVED like
+every slot (2.1): a bigger R3D grows its own machine's piece and, when that
+machine binds, the block. `make regulus` prints every machine's pieces and its
+SLACK (the block less its sum: what its home gets beyond the composer).
+
+**What the modules see does not change.** The pieces are handed out exactly
+as the rows were: `rr_segd`'s words for slots V and W2, COMPOSE and TABLES,
+`rr_segc`'s for V and W2, `rr_ckds` and `rr_ckcs` for the home. A piece is
+`op_sub` past the block's paragraph - on kern_mega an `OSAPI_SEG` `SEG_SUB`
+selector (`SEG_SUBC` and `OS88_CODESEL` for the code pieces), the same entry
+each time the same paragraph is asked, and every word is in `rr_rlist`, so a
+real-mode bracket carries their twins. TABLES is at the block's paragraph
+itself, so the ART and the glyphs never move. The shared rows left are
+STATE, SCENE and MODELS; `rr_srow` names the row of every `rr_segd` word (a
+slot's, then a shared segment's), 0FFh for a block's piece, which `rr_segs`
+skips and `rr_bcut` fills. `rr_slotkb`'s 0FFh is "the block's": `rr_ldcap`
+takes V's or W2's capacity from the cut (`rr_bcapv`, `rr_bcapw`).
+
+**THE RE-CUT.** The adapter can change between two doors (the window moved to
+another display: 6.1). A door whose machine is not the one the block was cut
+for (`rr_bcutid`) cuts it again, and everything in it is then forgotten:
+
+1. slots V and W2 hold no module (`rr_sres`), so this door reads them;
+2. THE DATA GROUP is not had (`rr_gok`), so this door reads it again and
+   expands THIS adapter's pilot store (21.8) - and that read forgets the shell
+   half, which the door then reads too (about 2 seconds more on an XT at that
+   door, the owner accepted);
+3. COMPOSE is zeroed (a dirty list of no rectangle);
+4. the home's first word is zeroed: no composer there (`rr_ckld` reads it
+   when the art wants it), and **no lend** - `RRSV_RUNRAM` answers AL=0, a
+   fresh home (13.2.2).
+
+The first door is a re-cut too (`rr_bcutid` starts 0). A door on the same
+machine recomputes the pieces' words (the carve may have MOVED, 66) and
+forgets nothing.
+
+**What it saves**, against five rows each sized for its worst machine: the
+block is the worst MACHINE's sum, not the sum of the worst pieces.
+
+### 2.4.1 Measured (`make regulus`, the same tree before and after, 2026-12-09)
+
+| machine | TABLES | V | W2 | COMPOSE | home | sum | slack in 108KB |
+|---|---|---|---|---|---|---|---|
+| lone Hercules | 17,968 | 14,320 | 45,184 | 256 | 18,192 | 95,920 | 14,672 |
+| Hercules + colour | 17,968 | 14,320 | 44,320 | 15,360 | 18,192 | **110,160** | **432** |
+| CGA | 14,752 | 12,896 | 41,376 | 16,256 | 15,680 | 100,960 | 9,632 |
+| VGA, EGA (mode 0Dh) | 23,056 | 13,632 | 40,112 | 16,256 | 15,680 | 108,736 | 1,856 |
+
+The five rows were V 14 + W2 45 + COMPOSE 16 + TABLES 23 + home 18 = 116KB;
+the block is **108KB**, bound by the Hercules beside a colour card. **The
+launch claim 377 -> 369KB, claim + spine 401 -> 393KB of the 454KB ceiling,
+headroom 53 -> 61KB** (a debug package's claim 373KB). The spine's image
+13,741 -> 14,028 bytes (+287: `rr_bcut`, `rr_bpair`, `rr_bsub`, the
+four-machine `rr_btab` of 64 bytes, `rr_srow` a word longer for the shared
+segments, less `rr_segs`' composer's-home lines) and its bss 10,036 ->
+10,043 (+7: the three capacities and the cut's id); REGULUS.O88 281,534 ->
+281,806 bytes, 278 -> 279 of the 360KB disk's 354 clusters. No group's
+bytes moved (the flight half still 299 short of a second read). The pieces'
+words go to the modules as before: no module changed.
+
+The door after the window moved to the other display, MEASURED on MartyPC's
+`os8088_5150_both_gla` (CGA -> the Hercules, MartyPC's guest cycles at 4.77
+MHz): **14.73 s and 14.78 s** of guest time over two runs (the first door
+on that machine, on the CGA, ~23.5 s). The re-cut read the data group (the
+Hercules' pilot store: its adapter byte 0 at `RRF_OFF` + 6 after it, 1
+before) and the shell half again. The tree before was not timed on that
+machine (its run did not reach the desktop in the harness), so the ~2 s the
+re-read adds is PREDICTED from the two groups' sizes, not measured against
+it.
 
 ## 3. The five rules a module lives by
 
@@ -7817,11 +7914,14 @@ the frame's edge, and the gauges gave it the two more), and the READOUT where th
 
 The owner (2026-12-08): *"We don't buy during a run"* - and missions and
 encounters are the bulk of what is still to come. The composer's home
-(13.2.1, `RR_CK_KB`: 18KB, 18,180 bytes of composer and bss used on a
-Hercules, 15,674 on the others) does its work at the start of a flight and
+(13.2.1: 18,180 bytes of composer and bss used on a Hercules, 15,674 on the
+others; since `RR_ABI` 125 the last piece of THE ADAPTER'S BLOCK, 2.4, from
+its paragraph to the block's end) does its work at the start of a flight and
 is dead weight for the rest of a run. It stays in the launch claim (the
 title, a demo and a SETUP flight compose with it) and is LENT, in a run, to
-the run's own work: **THE RUN'S RAM**, 18,416 bytes.
+the run's own work: **THE RUN'S RAM** - 18,416 bytes until `RR_ABI` 125;
+since then this machine's home past `RRCK_LHEAD` (2.4's table: 18,608 on a
+Hercules beside colour, the least, to 32,848 on a lone Hercules).
 
 **When the composer runs** (checked in the code, 2026-12-09). `rr_ckpose`
 is called by `rr_video` at every mode set and composes only when MODELS' art
@@ -7858,7 +7958,10 @@ real-mode bracket its twin, `rr_rlist`).
    asks at its INIT or at a screen's opening, never per cell or glyph.
 3. **AL = 0 means nothing is kept.** The lender's bytes are lost when the
    run ends, when a door read the composer back (an adapter change), and on
-   `RRMB_EVICT RRM_CK` (a test's). What must outlive that is in STATE or
+   `RRMB_EVICT RRM_CK` (a test's) - and at a door that RE-CUTS THE ADAPTER'S
+   BLOCK (2.4: the window on another adapter's display), which zeroes the
+   home's first word, so `RRSV_RUNRAM` answers AL=0 after it and the lender
+   starts again from STATE. What must outlive that is in STATE or
    the run's save; the run's RAM holds what can be MADE AGAIN from them - a
    mission's working tables, an encounter's script unpacked out of the
    store, a screen's cache. It is never saved and never read from disk in a
@@ -22105,7 +22208,15 @@ points at the ART's BLANK PORTRAIT for that adapter (`RRA_BLANKP`), so
 14,862 mode 0Dh** (the assets alone 9,338 / 6,391 / 14,088, as measured
 before; the plan estimated 10,480 / 6,624 / 15,120).
 
-**WHERE IT LIVES**: TABLES past the ART and the glyphs, at `RRF_OFF` =
+**WHERE IT LIVES** (since `RR_ABI` 125, 2.4): TABLES is the first piece of
+THE ADAPTER'S BLOCK, `RRF_OFF` + THIS adapter's store, so a CGA carries 6,560
+bytes of it and not 14,862. A door after the window moved to another
+adapter's display RE-CUTS the block and reads THE DATA GROUP again
+(`rr_gok`), which expands the new adapter's store. **Until 125 nothing did**:
+the data group's `rr_gok` was set once and never cleared, so after such a
+move VID, SCR and TLK drew the old adapter's portraits from a store whose
+format they do not read (they check its 'RR' mark alone) - a bug found by the
+RAM audit's third round and fixed with the block. As it stood until then: at `RRF_OFF` =
 `RR_TABLES_KB` x 1024 = 8192. The carve's TABLES row is `RR_TABLES_KB +
 RR_PSTORE_KB` - the second number GENERATED (`rrpstore.inc`, the largest
 adapter's store rounded up to a KB: **15**), so TABLES is 23KB and the

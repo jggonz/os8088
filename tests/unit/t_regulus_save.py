@@ -56,6 +56,7 @@ routines can be entered NEAR:
 """
 import os
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -421,7 +422,7 @@ def spine_svc(img, S):
     return bad
 
 
-def spine_runram(img, S, ckkb):
+def spine_runram(img, S, cap):
     """rr_sv_runram, THE RUN'S RAM (REGULUS-SPEC 13.2.2): refused outside a
     run and before the run's cockpit is composed, the home untouched; lent in
     one (ES:DI the home past RRCK_LHEAD, CX the rest, AL 0 fresh then 1 kept,
@@ -433,6 +434,8 @@ def spine_runram(img, S, ckkb):
     sp.wr(MOD, seg(K["RRSEG_STATE"]), struct.pack("<H", STATE))
     sp.wr(MOD, seg(K["RRSEG_MODELS"]), struct.pack("<H", MODELS))
     sp.wr(MOD, S["rr_ckds"], struct.pack("<H", HOME))
+    sp.wr(MOD, S["rr_bcapk"], struct.pack("<H", cap))       # (the home's bytes
+                                                            # as rr_bcut cut it, 2.4)
     sp.wr(MOD, S["rr_vid"], bytes([K["RRM_VID"]]))          # Hercules: format 0
     scen = K["RRST_SCEN"]
     sp.wr(HOME, 0, b"RRH\x01")                              # the composer, home
@@ -466,7 +469,7 @@ def spine_runram(img, S, ckkb):
         bad.append("lent while a recording plays")
     flags(run, 3, on | 3)
     al, cf, es, di, cx = ask()
-    want = (0, 0, HOME, K["RRCK_LHEAD"], ckkb * 1024 - K["RRCK_LHEAD"])
+    want = (0, 0, HOME, K["RRCK_LHEAD"], cap - K["RRCK_LHEAD"])
     if (al, cf, es, di, cx) != want:
         bad.append("the first lend: %r, not %r" % ((al, cf, es, di, cx), want))
     if sp.rd(HOME, 0, 2) != struct.pack("<H", K["RRCK_LENT"]):
@@ -960,7 +963,8 @@ def main():
     check(not bad, "rr_sv_run SEL, NEW, SAVE, CONT, END, ABANDON and DEL on selected slots "
           "(deferred, a real-mode bracket's) equal rrship's image, the neighbours untouched",
           "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
-    ckkb = int(open(os.path.join(gen, "rrlayout.inc")).read().split("RR_CK_KB equ ")[1].split()[0])
+    ckkb = int(re.search(r"^    dw (?:\d+, ){6}(\d+)", open(os.path.join(
+        gen, "rrlayout.inc")).read(), re.M).group(1))    # (a machine's home, 2.4)
     bad = spine_runram(spimg, SS, ckkb)
     check(not bad, "rr_sv_runram (THE RUN'S RAM): refused outside a run, while a "
           "recording plays and before its cockpit is composed, lent past RRCK_LHEAD in one (fresh, then kept), and the "
