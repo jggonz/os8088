@@ -184922,9 +184922,11 @@ RECORD i, 256 bytes at 32 + 256*i
           the package file is /wire/pkg/<STEM>.O88 and the picture
           /wire/pic/<STEM>.PIC
  +8   24  title (<= 23 chars)
- +32  1   kind: 0 program, 1 game, 2 utility, 3 document, 4 update,
-          5 shared file. Only 0..2 are used today. A reader shows a kind it
-          does not know as a program.
+ +32  1   kind: 0 program, 1 game, 2 utility, 3 document, 4 media (a
+          video, a song: a file a program here opens - `WK_MEDIA`, which
+          was `WK_UPDATE` until 92.16.9 and was never written as that),
+          5 shared file. 0..4 are used. A reader shows a kind it does not
+          know as a program, and no reader draws the kind at all.
  +33  1   tier: 0 = 8088/8086, 1 = 286, 2 = 386, 3 = 486+ - the machine this
           program is RECOMMENDED for. The filter 'X' shows tier <= X.
  +34  1   flags
@@ -184998,7 +185000,7 @@ WC_PKGFMT with ITS OWN `PKG_FMT`, which needs nothing from the kernel: a
 running package's format IS the kernel's, or the loader would not have
 started it (§20.2.0). Higher greys both buttons with `Needs a newer os8088 -
 update the system disk`, lower with `Made for an older os8088`; a WC_NEEDW
-above `WIRE_LEVEL` (10 since 92.16) greys them with `Needs a newer Wire - update the
+above `WIRE_LEVEL` (11 since 92.16.9) greys them with `Needs a newer Wire - update the
 system disk`. 0 in either is a catalog from before the bytes and is not
 judged. **Every Wire released before these bytes reads none of them** - the
 reader never looked past +252 - so the bytes protect machines from the
@@ -186287,6 +186289,8 @@ ENTRY j, 256 bytes at 32 + 256*j
  +35  1   WX_CAPS: what the catalog's records may do that catalog.bin's
           may not
           bit 0  WXC_BIG   a WF_ARC record may be up to WIRE_BIGMAX
+          bit 1  WXC_HUGE  WITH bit 0: up to WIRE_HUGEMAX (92.16.9) - a
+                           level-11 bit, so its entry's WX_LEVEL is 11
  +36  12  zero
  +48  64  icon, as a record's: the heading row's
  +112 140 description, 5 lines x 28, pre-wrapped, as a record's
@@ -186340,7 +186344,7 @@ from `catalog.bin`'s, and only these two:
 
 **A record past `WIRE_ARCMAX` is level 10** (`WC_NEEDW`, 92.2): both writers
 derive it, as they derive 2 for a version 2 archive, and `--verify` holds
-the byte to it.
+the byte to it. One at or past `WIRE_BIGMAX` is level 11 (92.16.9).
 
 #### 92.16.4 What the reader does
 
@@ -186393,20 +186397,24 @@ the byte to it.
 
 #### 92.16.5 Levels
 
-`WIRE_LEVEL` is **10** in `wcat.inc`, `tools/os88wire.py` and the site's
+`WIRE_LEVEL` was **10** in `wcat.inc`, `tools/os88wire.py` and the site's
 `tools/wire.py`, raised together (`t_wire` compares the first two; the site's
-writer refuses a `needs_wire` above its own). **Level 10 is a CAPABILITY
-level, as 2 was** (92.13.1): a Wire that reads the index and an archive up to
-`WIRE_BIGMAX` in a catalog that allows it. No cell row is cut for it, so
-`WIRE_CELL_LEVELS` and `WIRE_TABLE_END` stand, and the next row the cell
-fence needs is level 11. Every `WX_LEVEL` today is 10, and a level-9 Wire
-never fetches the index, so the byte protects the releases after this one.
+writer refuses a `needs_wire` above its own), and is 11 since 92.16.9.
+**Level 10 is a CAPABILITY level, as 2 was** (92.13.1): a Wire that reads the
+index and an archive up to `WIRE_BIGMAX` in a catalog that allows it. No cell
+row is cut for it, so `WIRE_CELL_LEVELS` and `WIRE_TABLE_END` stand. Level 11
+(`WXC_HUGE`, 92.16.9) is a capability level the same way, and the next row
+the cell fence needs is level 12. A level-9 Wire never fetches the index, so
+the byte protects the releases after this one: `LARGE`'s entry is level 10
+and `VIDEOS`'s is 11, which a level-10 Wire lists as a heading it may not
+open.
 
 #### 92.16.6 The writers and the verifier
 
 Both writers take one manifest. A top-level `"catalogs"` list describes the
 extra catalogs - `key` (lowercase; its uppercase is the stem), `title`,
-`description`, optional `new` and `caps` (`["big"]` for `WXC_BIG`) - and an
+`description`, optional `new` and `caps` (`["big"]` for `WXC_BIG`,
+`["big", "huge"]` for 92.16.9's `WXC_HUGE` as well) - and an
 entry names its catalog with `"catalog": "<key>"`; no key is `catalog.bin`.
 `tools/os88wire.py --pack` writes `catalog.bin` to `--out` and, when there
 are catalogs, `wire.idx` and each `<STEM>.CAT` beside it; the site's
@@ -186414,7 +186422,8 @@ are catalogs, `wire.idx` and each `<STEM>.CAT` beside it; the site's
 92.16.1's old-reader failure in `catalog.bin`, an entry naming a catalog the
 list does not, a stem in two catalogs, a catalog with no records, more than
 `WIDX_NMAX` catalogs, an extra catalog past `WIRE_XCATMAX`, and an archive
-past `WIRE_BIGMAX` (or past `WIRE_ARCMAX` outside a `big` catalog).
+past `WIRE_HUGEMAX` in a `huge` catalog, past `WIRE_BIGMAX` in a `big` one
+and past `WIRE_ARCMAX` anywhere else.
 
 `--verify wire.idx [--pkgdir DIR]` checks the index, then every
 `<STEM>.CAT` it lists from beside it with that catalog's bounds, then
@@ -186430,23 +186439,139 @@ verifier checks only that it draws something (92.2's generic rule).
 | row | tier | what |
 |---|---|---|
 | `wire` (`tests/unit/t_wire.py`, catalogs) | soak | a manifest with a `big` catalog packs to `catalog.bin`, `wire.idx` and `BIG.CAT`, and `--verify wire.idx --pkgdir` passes. **The old-reader fixture** is a level-9 `wr_catck` transcribed from 92.2 here and not from the tool: it accepts the `catalog.bin` and refuses `BIG.CAT`, `old_reader()` agrees both ways, and the `catalog.bin` is byte for byte the one the same entries made with no catalogs. `pack` refuses a stem in two catalogs, an unknown key, the big archive back in `catalog.bin`, a big archive in a catalog without `big`, a seventh catalog, an empty one, and `pack()` (catalog.bin only) on a manifest that has catalogs; with the archive bound stubbed out, `old_reader()` alone still refuses. `--verify` fails each deliberate corruption of the good set: a duplicated index stem, an entry naming a missing `.CAT`, a `.CAT` past `WIRE_XCATMAX`, a big record whose `WC_NEEDW` is not 10, an entry at level 9, a big catalog whose entry lost `WXC_BIG`, and a `catalog.bin` the old reader refuses. The mirror pins the six new constants. RED with `pack_all`'s old-reader call and the level-10 derivation removed: four checks fail |
-| `thewire`, `thewirexms` (`tests/thewire.py`, assertions 2b and 20) | soak | until assertion 20 the host answers `/wire/wire.idx` with a 404: the machine asks for it straight after `catalog.bin` (2b), `wr_xn` stays 0 and every earlier assertion is the list `catalog.bin` alone. Then the index is served - XTRA (`big`) and FUTURE (its entry poked to level 11) - and after File > Refresh the list is two HEADINGS above `catalog.bin`'s rows and no `.CAT` was fetched. FUTURE's heading says `Needs a newer Wire - update the system disk` and fetches nothing; XTRA's fetches `/wire/XTRA.CAT` and nothing else into a movable claim, and its two records are listed under it. Load Program on its XHELLO (a plain package) opens HELLO's window, and Add to Disk on HUGE - a version 2 archive of 1,054,600 bytes, past `WIRE_ARCMAX`, bounded by `WIRE_BIGMAX` only because XTRA's entry says `big` - writes its tree to B:, read back byte for byte on the host after `quit`. It is not run from RAM: the store assertion 10 mounted is reused and never resized (92.14 step 2), so a second tree that size has no room in it on either row. The index back to a 404 and a Refresh drop the headings, the catalog and its claim, which is where assertion 19 finds the list. The fixture's `catalog.bin` packed WITH the catalogs must equal the one packed without them, or the row refuses to start |
+| `wire` (`tests/unit/t_wire.py`, huge - 92.16.9) | soak | a `huge` catalog of the Videos shape (home `VIDEOS`, `CGA\00-VIDS.TXT` and a stored clip, one byte past `WIRE_BIGMAX` with the notes) packs with two `--pkgdir`s and verifies with both, and fails, naming the archive, with the first alone. The entry carries `WXC_BIG` and `WXC_HUGE` at level 11, the record is `WC_NEEDW` 11 and kind 4. **The level-10 fixture** is 92.16.4's reader as it stood, transcribed here: it never fetches the catalog, and with the entry poked to level 10 it refuses all of it - the level is what keeps it away. `archive()` refuses the tree with `big` alone, `arc_verify` bounds it by `WIRE_BIGMAX` with `big` and `WIRE_HUGEMAX` with both, need-KB saturates, and `huge` alone is no bound. `pack` refuses the archive with `big` alone, `huge` without `big`, and a huge catalog declared level 10; `--verify` fails a huge entry at level 10, one that lost `WXC_HUGE`, `WXC_HUGE` without `WXC_BIG`, and a huge record at `WC_NEEDW` 10 - that last one with no `--pkgdir` too. The mirror pins `WXC_HUGE`, `WIRE_HUGEMAX` and `WK_MEDIA`. RED with the level-11 derivation removed and `huge` taken as a bound on its own: four checks fail |
+| `thewire`, `thewirexms` (`tests/thewire.py`, assertions 2b and 20) | soak | until assertion 20 the host answers `/wire/wire.idx` with a 404: the machine asks for it straight after `catalog.bin` (2b), `wr_xn` stays 0 and every earlier assertion is the list `catalog.bin` alone. Then the index is served - XTRA (`big` and `huge`, level 11) and FUTURE (its entry poked to the level after this Wire's, 12) - and after File > Refresh the list is two HEADINGS above `catalog.bin`'s rows and no `.CAT` was fetched. FUTURE's heading says `Needs a newer Wire - update the system disk` and fetches nothing; XTRA's fetches `/wire/XTRA.CAT` and nothing else into a movable claim, and its three records are listed under it. Load Program on its XHELLO (a plain package) opens HELLO's window, and Add to Disk on HUGE - a version 2 archive of 1,054,600 bytes, past `WIRE_ARCMAX`, bounded by `WIRE_BIGMAX` only because XTRA's entry says `big` - writes its tree to B:, read back byte for byte on the host after `quit`. It is not run from RAM: the store assertion 10 mounted is reused and never resized (92.14 step 2), so a second tree that size has no room in it on either row. VCLIP (92.16.9) is a media archive of a 72MB clip, past `WIRE_BIGMAX`, listed only because XTRA's entry says `huge`; its row shows a K figure past 65,535K (`20-video`), Load Program is greyed on it on both rows and says `Needs its files on a disk - use Add to Disk` (not the XMS reason), and nothing is fetched. The index back to a 404 and a Refresh drop the headings, the catalog and its claim, which is where assertion 19 finds the list. The fixture's `catalog.bin` packed WITH the catalogs must equal the one packed without them, or the row refuses to start |
 
 #### 92.16.8 What it costs
 
 | | before | after |
 |---|---|---|
-| `THEWIRE.O88` image | 11,761 | **12,278** (+517; the 12,288 ceiling of 92.11, 10 to spare) |
-| bss | 2,816 | **2,848** (+32: seven more slot segments and counts, `wr_xcur`, `wr_abmax`) |
-| `THEWIRE.O88`, the file (lzb) | 8,648 | **9,065** (+417) |
+| `THEWIRE.O88` image | 11,761 | **12,278** (+517; the 12,288 ceiling of 92.11, 10 to spare); **12,282** after 92.16.9 (6 to spare) |
+| bss | 2,816 | **2,848** (+32: seven more slot segments and counts, `wr_xcur`, `wr_abmax`); **2,850** after 92.16.9 (`WR_STATB` 62 to 64) |
+| `THEWIRE.O88`, the file (lzb) | 8,648 | **9,065** (+417); **9,084** after 92.16.9 |
 | clusters on the 360KB and 720KB system disks (1KB) | 9 | 9 |
 | clusters on the 1.2MB and 1.44MB system disks (512 bytes) | 17 | 18 |
 | kernel | | unchanged: no kernel byte, no new API cell |
 | heap | `catalog.bin`'s claim | + the index's claim (one granule today) + one claim per catalog the user opens, each its `Content-Length` |
 
-The image is 10 bytes under the ceiling, so the next Wire feature starts with
-a size pass. The 9,216 that keeps the file at nine 1KB clusters has 151 to
-spare.
+The image was 10 bytes under the ceiling, so 92.16.9 started with a size
+pass: `wr_afeed` keeps ONE header accumulator for the archive header and each
+entry header, choosing the buffer and its length once and the check after,
+where it kept two copies of the same loop (-20 bytes). 92.16.9's own code -
+`WXC_HUGE` in `wr_arcmaxh`, the 16MB compare in `wr_may`, the 17-bit
+`wr_kfig` - is +24, so the image is 12,282, **6 bytes under the ceiling**, and
+the next Wire feature starts with a size pass too. The 9,216 that keeps the
+file at nine 1KB clusters has 132 to spare.
+
+#### 92.16.9 Videos - `WXC_HUGE`, level 11, and archives the site does not commit
+
+The Video Player's demo videos (98.5) are the first catalog that is not
+programs: 31 clips made for a CGA, a Hercules card or a VGA, from 392KB to
+70.5MB, about 380MB in all. Nine of them are past `WIRE_BIGMAX`, so neither
+`catalog.bin` nor a `WXC_BIG` catalog can list them, and the website cannot
+commit 380MB. This section adds one cap bit, one level, one record kind and a
+place to keep archives that are not in the site's repository.
+
+**`WXC_HUGE`, bit 1 of `WX_CAPS`, WITH `WXC_BIG`: a `WF_ARC` record may be up
+to `WIRE_HUGEMAX` = 128MB**, the first size refused (`wr_arcmaxh` tests it
+only once `WXC_BIG` has lifted the bound, so both writers refuse `huge`
+without `big`). 16MB was `RD_MAXKB`, the largest RAM disk store; past it a
+tree goes to a hard disk and nowhere else, and nothing on that path has a
+16MB limit: `WC_SIZE`, `WC_TOTAL`, the transfer's count (`wr_got`,
+`wr_clen`), the free-space check's `OSAPI_FILE_DFREE` figure and every
+`OSAPI_FILE_APPEND` piece are dwords, and FAT16 and FAT32 hold a file to 2GB
+and 4GB (18.4, 52.3). So 128MB is a SANITY bound, as `WIRE_ARCMAX` is (92.2),
+chosen for three things it keeps true: the largest video (70.5MB) fits with
+room to double; at the field's 15 KB/s (92.13) it is 2.4 hours of transfer,
+which is as long as a download offered to an XT should be; and the status
+cell's kilobyte figure stays six digits (` 131072K of 131072K`, so
+`WR_STATB` is 64).
+
+**It is a level-11 bit** (92.16.2's rule: a cap bit comes WITH a level). A
+level-10 Wire ignores a bit it does not know, keeps the 16MB bound, and
+`wr_catck` would refuse the WHOLE catalog for its first record past it - so
+an entry carrying `WXC_HUGE` says `WX_LEVEL` 11, and a level-10 Wire shows
+the heading and `Needs a newer Wire - update the system disk` without
+fetching it. A record at or past `WIRE_BIGMAX` is `WC_NEEDW` 11, which both
+writers derive and `--verify` holds, with or without `--pkgdir`. `WIRE_LEVEL`
+is **11** in `wcat.inc`, `tools/os88wire.py` and the site's `tools/wire.py`;
+it is a capability level as 10 is, so it cuts no `WIRE_CELL_LEVELS` row, and
+the next row the cell fence needs is 12.
+
+**Load Program refuses a stream of `WIRE_BIGMAX` or more** with `Needs its
+files on a disk - use Add to Disk` (`wr_may`: one compare on `WC_SIZE`'s top
+byte). No store holds it, so the RAM disk is not asked: `wr_ramck` would add
+its slack to a `WC_NEEDKB` near the top of the word. **`WA_NEEDKB` and
+`WC_NEEDKB` saturate at 0xFFFF**: a word of KB is 64MB, only a tree past
+`WIRE_BIGMAX` reaches it, and that tree's figure is never read. Both writers
+saturate it the same way and `arc_verify` expects the saturated sum.
+
+**The kilobyte figure is 17 bits.** `wr_kfig` clamped anything past 64MB to
+65535K, which a 70.5MB transfer would have shown for its last 6MB and then
+as its total. It now divides the KB by 10 once - 32 bits by 16, the quotient
+a word because `wr_catck` bounds every size the cell shows below 655,360K -
+prints the quotient with `wr_snum` and the remainder as the last digit. Every
+size it is handed is bounded first: a record's `WC_SIZE` by `wr_catck`, and
+`Content-Length` by `wr_hdrdone` before the state that shows it.
+
+**Kind 4 is `WK_MEDIA`** (92.2). The site already filed MIDIRack and WaveRack
+under it as "Media"; no record was ever written as an update, and no reader
+draws the kind.
+
+##### The Videos catalog
+
+`/wire/VIDEOS.CAT`, index entry `VIDEOS` titled `Videos`, caps `big` and
+`huge`, level 11. **One record a video**, kind media, in the order of the
+demo folders: CGA, then Hercules, then VGA. The stem is the adapter's letter
+and the file's own name (`C01SONIC`, `H03BADCA`, `V12LX486`), so it is unique
+across the three folders and says which one it is; the title leads with the
+adapter - `CGA`, `HGC` or `VGA` (`CGA Sonic 2`, `HGC Carrot`) - and fits the
+13 cells the list shows of it, because a CGA owner has to see which rows are
+for their card and which clip each is. The tier is the machine the
+clip was made for (98.5): 8088 for the CGA and Hercules clips, 286 for the
+VGA ones, 486 for `12-LX486` and `13-GS486`. The description says what the
+clip is, the card, the sound it wants (a Sound Blaster, or the PC speaker for
+the three made for it), a composite monitor where it needs one, and its size
+with the time it takes at 15 KB/s.
+
+**Each record is a version 2 archive of two entries under the home
+`VIDEOS`**: `<ADAPTER>\00-VIDS.TXT`, then `<ADAPTER>\NN-NAME.V88`, the video
+stored (92.13.1). Add to Disk unpacks it where the dialog points, so a C:
+drive gets `C:\VIDEOS\CGA\01-SONIC.V88` beside the folder's notes, one
+folder an adapter as `apps/video/demo/` keeps them. **The notes ride in every
+archive rather than being a record of
+their own**: they are 2-6KB beside 0.4-70MB, a second record would be a
+second thing a person has to know to fetch, and every later video lands
+beside the same file, which the write replaces. The Wire's copy is the
+folder's `00-VIDS.TXT` with its last section, `ALSO IN THIS FOLDER`, cut:
+that section names `OS8088.V88` and `BEVERLY.MOD`, which sit beside the
+videos in a demo disk's `MEDIA\` (98.5) and not in a Wire install. WF_DISK is set (a version 2 archive), so
+Load Program is the XMS RAM disk's for a clip up to 16MB and refused past it.
+
+##### The archives are not in the site's repository
+
+The website commits `VIDEOS.CAT` (8KB) and the index entry, and never the
+archives. **Each video record's archive is PINNED in the site's manifest** -
+its bytes, unpacked total, need-KB, entry count and SHA-256 - and the
+manifest names the OS repository files it is built from. The site's
+`tools/wire.py` writes the record from the pins, so `tools/build.py --check`
+regenerates `VIDEOS.CAT` byte for byte with no video present, and refuses a
+remote archive's `.WPK` under `public/wire/pkg/` as stale. The site's
+`tools/wirepublish.py` builds each archive from an OS checkout into a scratch
+directory with the same `pack_archive` the build uses, refuses one that does
+not match its pin (`--pin` rewrites the pins after a video changes), uploads
+it to the R2 bucket `os8088-net` under `wire/pkg/<STEM>.WPK`, and `--verify`
+asks the live site what the machine asks. The Worker serves `/wire/pkg/` out
+of R2 when a request misses the static assets, which every remote archive
+does: plain http, a `Content-Length` (the body is a `FixedLengthStream`),
+`Range` answered 206, and no redirect - 92.4's profile, and INSTALL's for
+`/net/` (117.10).
+
+`tools/os88wire.py --verify public/wire/wire.idx --pkgdir public/wire/pkg
+--pkgdir <scratch>` takes `--pkgdir` more than once, the first directory
+holding a file winning, so a release checks the published packages and the
+built video archives together; without the scratch directory a remote
+record's file is reported missing.
 
 ## 93. DOT DELIRIUM — a maze chase, sized from the surface (`apps/dotdel/`)
 

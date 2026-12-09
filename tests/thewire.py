@@ -157,14 +157,19 @@ TWENTY ASSERTIONS.
    `/wire/wire.idx` with a 404, so every assertion above is also the proof
    that a failed index leaves catalog.bin alone (92.16.4 step 2) - and
    assertion 1 checks the machine asked for it. Then the host starts serving
-   an index of two catalogs, XTRA (caps `big`) and FUTURE (whose entry says
-   level 11, one past this Wire), and a Refresh lists both HEADINGS above
+   an index of two catalogs, XTRA (caps `big` and `huge`, so level 11) and
+   FUTURE (whose entry says the level one past this Wire's), and a Refresh
+   lists both HEADINGS above
    catalog.bin's records without fetching either `.CAT`. Selecting FUTURE says
    `Needs a newer Wire - update the system disk` and fetches nothing;
-   selecting XTRA fetches `/wire/XTRA.CAT` and no other file, and its two
-   records appear under its heading - XHELLO, a plain package, and HUGE, a
+   selecting XTRA fetches `/wire/XTRA.CAT` and no other file, and its three
+   records appear under its heading - XHELLO, a plain package, HUGE, a
    version 2 archive of 1.1MB, past the WIRE_ARCMAX no catalog.bin may
-   carry. Load Program on XHELLO opens HELLO's window, so a record out of an
+   carry, and VCLIP, a 72MB media archive past WIRE_BIGMAX that only
+   WXC_HUGE lets wr_catck take (92.16.9). VCLIP's row shows its size as a
+   17-bit K figure (`20-video`), and Load Program on it is greyed and says
+   `Needs its files on a disk - use Add to Disk` with or without --xms:
+   no stream past 16MB is run from RAM. It is never fetched. Load Program on XHELLO opens HELLO's window, so a record out of an
    extra catalog is fetched from /wire/pkg/ like any other; Add to Disk on
    HUGE writes its tree to B:, compared byte for byte on the host after
    `quit` - the reader bounding that archive by WIRE_BIGMAX because XTRA's
@@ -311,7 +316,8 @@ XSIDE = {"WIRESC%02d.DAT" % j: (b"sidecar %02d " % j) * (20 + 7 * j)
 # assertion on. XTRA is a `big` catalog - an archive in it may pass
 # WIRE_ARCMAX - and FUTURE's entry is poked to the level after this Wire's
 XCATS = [
-    {"key": "xtra", "title": "Extra programs", "caps": ["big"], "new": True,
+    {"key": "xtra", "title": "Extra programs", "caps": ["big", "huge"],
+     "new": True,
      "description": "A catalog the old Wires never see."},
     {"key": "future", "title": "From the future", "caps": [],
      "description": "Needs a Wire newer than this one."},
@@ -323,11 +329,17 @@ XENTRIES = [
     {"stem": "HUGE", "title": "A huge tree", "kind": 0, "tier": 0,
      "catalog": "xtra", "archive": {"file": "HUGE.WPK"},
      "description": "Past 1MB, in one stream."},
+    {"stem": "VCLIP", "title": "A long video", "kind": "media", "tier": 0,
+     "catalog": "xtra", "archive": {"file": "VCLIP.WPK"},
+     "description": "Past 64MB, in one stream."},
     {"stem": "FHELLO", "title": "Never listed", "kind": 0, "tier": 0,
      "catalog": "future", "files": ["hello.o88"],
      "description": "Its catalog is refused."},
 ]
 HUGE_HOME = "HUGE"
+VCLIP_SIZE = 72 << 20                   # VCLIP's clip: past WIRE_BIGMAX, and
+                                        # past the 65,535K a 16-bit K figure
+                                        # could show (wr_kfig, 92.16.9)
 HUGE_SIZE = 1050000                     # one stored entry: with MSEG.O88 the
                                         # archive is past WIRE_ARCMAX
                                         # (0x100000), and the tree still fits
@@ -1079,6 +1091,19 @@ def main():
                  "WIRE_ARCMAX for assertion 20 to mean anything" % len(hwpk))
     open(os.path.join(pkgdir, "HUGE.WPK"), "wb").write(hwpk)
     del hbuf
+    # VCLIP (assertion 20): the Videos catalog's shape at 72MB - packed and
+    # verified here, listed there, never served
+    vsrc = os.path.join(tmp, "vclip")
+    os.makedirs(os.path.join(vsrc, "CGA"))
+    open(os.path.join(vsrc, "CGA", "00-VIDS.TXT"), "wb").write(
+        b"CGA DEMO VIDEOS\r\n")
+    with open(os.path.join(vsrc, "CGA", "01-CLIP.V88"), "wb") as f:
+        f.truncate(VCLIP_SIZE)
+    vwpk = os88wire.archive(vsrc, home="VIDEOS",
+                            big=os88wire.WXC_BIG | os88wire.WXC_HUGE)
+    open(os.path.join(pkgdir, "VCLIP.WPK"), "wb").write(vwpk)
+    vlen = len(vwpk)
+    del vwpk
     try:
         hello0 = open(os88build.at("build/hello.o88"), "rb").read()
         oldhello = hello0[:2] + bytes([hello0[2] - 1]) + hello0[3:]
@@ -2100,7 +2125,7 @@ def main():
 
         # --- 20: THE OTHER CATALOGS (SPEC.md 92.16) -----------------------
         catalogs(m, mo, srv, widx, w, b, shown, refresh, raise_wire,
-                 settled, press, cell, shot, no, len(hwpk), save_to_b)
+                 settled, press, cell, shot, no, len(hwpk), save_to_b, vlen)
 
         # --- 19: LOAD PROGRAM ON A PACKED PACKAGE (SPEC.md 21.5.1.2) -------
         if not mines[3] & 0x18:
@@ -2276,7 +2301,7 @@ def main():
 
 
 def catalogs(m, mo, srv, widx, w, b, shown, refresh, raise_wire, settled,
-             press, cell, shot, no, hugelen, save_to_b):
+             press, cell, shot, no, hugelen, save_to_b, vlen):
     """Assertion 20 (SPEC.md 92.16): headings, a lazy .CAT, a level fence."""
     ox, oy = w("wr_ox"), w("wr_oy")
 
@@ -2314,7 +2339,7 @@ def catalogs(m, mo, srv, widx, w, b, shown, refresh, raise_wire, settled,
     if w("wr_n") != NREC:
         no("catalog.bin's count is %d beside the index" % w("wr_n"))
 
-    # --- FUTURE: level 11, refused before anything is fetched --------------
+    # --- FUTURE: one level past ours, refused before anything is fetched ---
     # its heading is row 1 while XTRA is shut: H(XTRA), H(FUTURE), catalog.bin
     n1 = len(srv.asked)
     if click_row(1, 0x02FF):
@@ -2338,7 +2363,7 @@ def catalogs(m, mo, srv, widx, w, b, shown, refresh, raise_wire, settled,
         no("clicking XTRA's heading left wr_sel = %04X" % w("wr_sel"))
         return
     xcn = lambda: u16(b("wr_cn", 4), 2)                     # noqa: E731
-    os88qemu.acted(m, lambda: xcn() == 2 and b("wr_state")[0] == WS_DONE,
+    os88qemu.acted(m, lambda: xcn() == 3 and b("wr_state")[0] == WS_DONE,
                    secs=20, what="XTRA.CAT")
     os88qemu.ui_done(m, S, cap=1.0)
     shot("20-xtra")
@@ -2348,19 +2373,21 @@ def catalogs(m, mo, srv, widx, w, b, shown, refresh, raise_wire, settled,
     if got != ["GET /wire/XTRA.CAT HTTP/1.0"]:
         no("opening XTRA asked the host for %r and SPEC.md 92.16.4 asks for "
            "/wire/XTRA.CAT and nothing else" % got)
-    if xcn() != 2:
-        no("XTRA.CAT holds two records and the Wire counts %d - wr_catck "
+    if xcn() != 3:
+        no("XTRA.CAT holds three records and the Wire counts %d - wr_catck "
            "refused it? The second is %d bytes, past WIRE_ARCMAX, which only "
-           "WXC_BIG allows (wr_arcmaxh)" % (xcn(), hugelen))
-    if shown() != NREC + 4:
+           "WXC_BIG allows, and the third %d, past WIRE_BIGMAX, which only "
+           "WXC_HUGE allows (wr_arcmaxh)" % (xcn(), hugelen, vlen))
+    if shown() != NREC + 5:
         no("with XTRA open the list shows %d and should show %d"
-           % (shown(), NREC + 4))
+           % (shown(), NREC + 5))
     claim = u16(b("wr_cseg", 4), 2)
     if claim and claims(m).get(claim, (0, 0))[1] == 0:
         no("XTRA's claim %04X is not declared movable (MC_RLOC = 0)" % claim)
 
     # --- a record out of XTRA, run ------------------------------------------
-    # rows now: H(XTRA) 0, XHELLO 1, HUGE 2, H(FUTURE) 3, catalog.bin 4..
+    # rows now: H(XTRA) 0, XHELLO 1, HUGE 2, VCLIP 3, H(FUTURE) 4, then
+    # catalog.bin's
     if not click_row(1, 0x0100):
         no("clicking XHELLO's row left wr_sel = %04X" % w("wr_sel"))
         return
@@ -2409,6 +2436,35 @@ def catalogs(m, mo, srv, widx, w, b, shown, refresh, raise_wire, settled,
            "the reader bounding an archive of %d bytes by WIRE_ARCMAX where "
            "its catalog's WXC_BIG says WIRE_BIGMAX (wr_arcmaxh, wr_aentck)"
            % (w("wr_msg"), hugelen))
+
+    # --- ...and one past WIRE_BIGMAX: listed, sized, never run from RAM ----
+    # (SPEC.md 92.16.9). Its row's size is a K figure past 65,535K, which
+    # the screenshot shows; Load Program is greyed on it whatever RAM disk
+    # this machine has, and says the disk reason, not the XMS one
+    if not click_row(3, 0x0102):
+        no("clicking VCLIP's row left wr_sel = %04X" % w("wr_sel"))
+        return
+    settled()
+    shot("20-video")
+    grey = b("wr_grey")[0]
+    n4 = len(srv.asked)
+    press("wr_ra")
+    os88qemu.ui_done(m, S, cap=1.0)
+    shot("20-videoload")
+    say("VCLIP: wr_grey = %d, %d bytes, Load says %r, asked %r"
+        % (grey, vlen, cell(), asked_since(n4)))
+    if not grey & 1:
+        no("Load Program is NOT greyed on a %d-byte stream: wr_may must "
+           "refuse it past 16MB, which no RAM disk is asked for (92.16.9) - "
+           "wr_grey = %d" % (vlen, grey))
+    if grey & 2:
+        no("Add to Disk is greyed on VCLIP (wr_grey = %d), and it is the "
+           "one way to have it" % grey)
+    if cell() != b"Needs its files on a disk - use Add to Disk":
+        no("Load Program on VCLIP says %r and must say wr_r_disk's reason "
+           "(92.16.9)" % cell())
+    if len(srv.asked) != n4:
+        no("the greyed Load Program on VCLIP fetched %r" % asked_since(n4))
 
     # --- the index goes away again: so do the headings ---------------------
     del srv.files["/wire/wire.idx"]

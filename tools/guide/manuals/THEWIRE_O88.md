@@ -90,6 +90,29 @@ fetch its programs.
 Both buttons stay greyed while a heading is selected, since a heading is not
 a program.
 
+## Videos
+
+The **Videos** heading holds the Video Player's demo videos: one entry for
+each clip, made for a CGA, a Hercules card or a VGA. Each title starts with
+the card it is for - **CGA**, **HGC** (Hercules) or **VGA** - so you can see
+at a glance which rows suit your machine. The description says what the clip
+is, its size, roughly how long it takes to fetch over an XT's network card,
+the machine it was made for, and the sound card or monitor it wants.
+
+Videos are large - from under half a megabyte to over 70MB - so they are for
+a hard disk. Use **Add to Disk...** and choose the hard disk: The Wire makes a
+`VIDEOS` folder there with one folder for each card, and puts the video in it
+beside `00-VIDS.TXT`, the notes on every video in that folder. Then open it
+with the Video Player.
+
+A video bigger than 16MB cannot be run with Load Program; clicking it says
+**Needs its files on a disk - use Add to Disk**. A smaller one runs from an
+extended-memory RAM disk like any big bundle, which unpacks it but does not
+play it.
+
+An older Wire shows the Videos heading but says **Needs a newer Wire - update
+the system disk** when you select it.
+
 ## Choosing what to show
 
 The **Show:** row along the top narrows the list to programs that suit a
@@ -112,8 +135,8 @@ from the Wire**.
 
 Some programs cannot be run this way:
 
-- A program that needs extra files of its own beside it says **Needs its
-  files on a disk - use Add to Disk**.
+- A program that needs extra files of its own beside it, or a video bigger
+  than 16MB, says **Needs its files on a disk - use Add to Disk**.
 - A program that comes as a bundle of several files needs a RAM disk. Load
   Program then sets one up with **RAMDISK.DRV**, unpacks the bundle into it
   and starts the program from there. Without the driver it says **Needs

@@ -216,14 +216,16 @@ WR_LNH      equ 10              ; a description line's pitch: an 8-row face
                                 ; and two of air, which is what gets five of
                                 ; them under the buttons on a VGA
 WR_STATN    equ 48              ; the status cell: 48 cells of 8 = the 384
-WR_STATB    equ 62              ; ...and wr_sline's BYTES, which are more:
+WR_STATB    equ 64              ; ...and wr_sline's BYTES, which are more:
                                 ; wr_statbuild COMPOSES and only then pads or
                                 ; cuts to WR_STATN, and its longest
                                 ; composition is 57 and a NUL - `Adding `, an
                                 ; 18-cell title, `255 of 255 files`, then
                                 ; ` 1024K of 1024K` (SPEC.md 92.15.3) - and 61
                                 ; since a big catalog's archive may count to
-                                ; ` 16384K of 16384K` (92.16.3). At 49 a
+                                ; ` 16384K of 16384K` (92.16.3), and 63
+                                ; since a huge one's may count to
+                                ; ` 131072K of 131072K` (92.16.9). At 49 a
                                 ; long title on a big transfer ran into
                                 ; wr_omsg, the very string being shown, and
                                 ; the next repaint read its own tail back as
@@ -1497,11 +1499,16 @@ wr_kfig:                                ; (no BX, for wr_statbuild's reason)
     rcr ax, 1
     dec cl
     jnz .s
-    or dx, dx                           ; over 64MB: not a thing this format
-    jz .ok                              ; can hold, and wr_catck refused it
-    mov ax, 0xFFFF                      ; long before here
-.ok:
-    call wr_snum
+    mov cx, 10                          ; PAST 64MB THE K FIGURE IS 17 BITS
+    div cx                              ; (WIRE_HUGEMAX, 92.16.9): AX = K / 10
+    or ax, ax                           ; and DX its last digit, K being below
+    jz .one                             ; 655,360 - a bound wr_catck holds
+    call wr_snum                        ; every size under
+.one:
+    xchg ax, dx
+    add al, '0'
+    mov [di], al
+    inc di
     mov si, wr_s_k
     call wr_sput
     pop si
@@ -1878,7 +1885,8 @@ wr_side:
     ret
 
 ; --- wr_arcmaxh - AL = a slot: AX = its archive bound, WIRE_*MAX >> 16 ------
-; WIRE_BIGMAX when its index entry carries WXC_BIG, WIRE_ARCMAX otherwise -
+; WIRE_HUGEMAX when its index entry carries WXC_BIG and WXC_HUGE (92.16.9),
+; WIRE_BIGMAX when it carries WXC_BIG, WIRE_ARCMAX otherwise -
 ; and always for catalog.bin, which every old reader reads (92.16.1). An
 ; extra catalog's slot is only ever filled with the index here
 wr_arcmaxh:
@@ -1894,6 +1902,9 @@ wr_arcmaxh:
     test byte [es:bx], WXC_BIG
     jz .out
     mov ax, WIRE_BIGMAX >> 16
+    test byte [es:bx], WXC_HUGE         ; ...and WIRE_HUGEMAX past that, which
+    jz .out                             ; is level 11's (92.16.9)
+    mov ax, WIRE_HUGEMAX >> 16
 .out:
     pop es
     pop bx
@@ -1970,6 +1981,12 @@ wr_may:
                                         ; tree (92.13.1): it goes to a RAM disk
                                         ; in EXTENDED memory only, which
                                         ; wr_ramck decides with the rest
+    cmp byte [es:si+WC_SIZE+3], 0       ; Load Program on a stream of
+    jne .disk                           ; WIRE_BIGMAX or more: no store holds
+                                        ; it (RD_MAXKB is the same 16MB), and
+                                        ; its WC_NEEDKB may be saturated, so
+                                        ; it is never asked of wr_ramck
+                                        ; (92.16.9)
     xor al, al                          ; Load Program: the RAM disk decision,
     call wr_ramck                       ; ASKED and not acted on - this runs
     jc .no                              ; from the painter (92.14 steps 1..3,
