@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 140         ; the spine refuses a module built with another
+RR_ABI          equ 141         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -529,7 +529,13 @@ RR_ABI          equ 140         ; the spine refuses a module built with another
                                 ; resource's amount $0 / $1 resolved; THE
                                 ; HELD PLACE (23.4.3, 23.16.5): NE 38 bytes
                                 ; (NE_HDIR, NE_HOLD)
-                                ; 140: FIVE GOODS MORE (REGULUS-SPEC
+                                ; 140: MISSIONS PLAYED (REGULUS-SPEC 24.6,
+                                ; 24.11, Wave M2): NE 40 bytes (NE_MPEND,
+                                ; NE_MPI); TLK's CANMSN, IFREP, MISSION,
+                                ; MSTEP, BRANCH, REP and the MCARGO / JFUEL
+                                ; resources built; the link's RRSL_MSN the
+                                ; talk's log slot + 1
+                                ; 141: FIVE GOODS MORE (REGULUS-SPEC
                                 ; 19.18.16): items 48-52 in THE FRONT's item
                                 ; table (STN_NITEM 53), ITF_GOODS the trade
                                 ; goods' flag (STN_IGOODS gone,

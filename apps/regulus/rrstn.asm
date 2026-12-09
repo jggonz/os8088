@@ -995,11 +995,51 @@ st_kask:
     jmp st_copyd
 .go:
     mov byte [st_ask], 0
+    call st_cellget
+    sub al, MS_IMSN0
+    cmp al, ML_N
+    jb .msn
     jmp st_eject
 .no:
     mov byte [st_ask], 0
     call st_detail
     jmp st_copyd
+.msn:
+    mov es, [rr_ctx + RRC_STATE] ; (REGULUS-SPEC 24.7) A MISSION'S CRATE:
+    mov ah, al                  ; the mission CANCELLED - every crate of its
+    add ah, MS_IMSN0            ; slot destroyed (no pod), each cell put,
+    push ax                     ; the slot freed (ms_end)
+    xor cx, cx
+.s:
+    mov bx, cx
+    shl bx, 1
+    cmp [es:RRST_RUN + RRRN_HOLD + bx], ah
+    jne .sn
+    mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
+    push ax
+    push cx
+    mov al, cl
+    call st_cell
+    mov es, [rr_ctx + RRC_STATE]
+    pop cx
+    pop ax
+.sn:
+    inc cx
+    cmp cx, 32
+    jb .s
+    pop ax
+    mov ah, MSX_CANCEL
+    call ms_end
+    call st_pstat
+    call st_title
+    mov al, 6                   ; SPD, TRN, CGO
+    call st_pline1
+    mov al, 7
+    call st_pline1
+    mov al, 8
+    call st_pline1
+    call st_detail
+    jmp st_copyall
 
 ; st_move - AL = an arrow: the cursor to the next cell that way (rrship
 ; inv_step); the two cells and the detail line redrawn
@@ -8029,6 +8069,7 @@ st_s_pflr:  db 'FLARES  ', 0
 st_s_pslots: db 'GUN    ', 'ALT    ', 'PLANT  ', 'DRIVE  ', 'ARMOUR ', 'SHIELD '
 st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
 %define STN_WORDS               ; the station tables' SECOND part: STN's words
+%include "rrmsnc.inc"           ; (REGULUS-SPEC 24: the log, ms_end)
 %include "rrstn.inc"            ; (the outlines, OUTFIT's, the detail panel's)
 %include "rrstnpan.inc"         ; THE DETAIL PANEL (REGULUS-SPEC 19.18.13)
 

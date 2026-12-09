@@ -63,7 +63,72 @@ st_tstate:
     mov bx, [es:RRST_TALK + RRTB_V1]
     mov [st_tv1], bx
     mov byte [es:RRST_TALK + RRTB_OUT], RRTE_NONE
+;   (falls into st_tmopen)
+
+; st_tmopen - (REGULUS-SPEC 24.6, 24.11) THE TALK'S MISSION, out of the
+; link's RRSL_MSN (taken: read and cleared): a slot + 1 - a STEP's talk -
+; its {PLACE} the step's node, $0 the step's own V0 scaled or the pay, $1
+; the step's V1 (or the header's) scaled by the giver's tier (24.8); else
+; none. ES = STATE. Clobbers all but DS ES
+st_tmopen:
+    mov word [st_tmk], 0FFh     ; (st_tmk none, st_tmst 0)
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    xor al, al
+    xchg al, [es:RRSL + RRSL_MSN]
+    pop es
+    dec ax
+    cmp al, ML_N
+    jae .x
+    push ax
+    call ms_ram
+    pop ax
+    jc .x
+    call ms_ent
+    cmp byte [es:bx + ML_SET], 0
+    je .x
+    test byte [es:bx + ML_STATE], MLS_FIRED ; (moved on since: no step's
+    jz .x                       ; talk - a C again after an mstep)
+    mov [st_tmk], al
+    push bx
+    mov bl, [es:bx + ML_TNODE]
+    xor bh, bh
+    call in_name
+    pop bx
+    call st_tmld
+    mov al, [es:bx + ML_GNODE]
+    call ms_tier
+    mov ax, [ms_stp + MS_V0]
+    or ax, ax
+    jz .p
+    call ms_scale
+    jmp short .v0
+.p:
+    mov ax, [es:bx + ML_PAY]
+.v0:
+    mov [st_tv0], ax
+    mov ax, [ms_stp + MS_V1]
+    or ax, ax
+    jnz .v1
+    mov ax, [ms_hdr + MS_V1]
+.v1:
+    call ms_scale
+    mov [st_tv1], ax
+.x:
     ret
+
+; st_tmld - ES:BX a live entry: its header and its step into ms_hdr,
+; ms_stp. Keeps BX
+st_tmld:
+    mov al, [es:bx + ML_HDR]
+    mov [ms_pi], al
+    mov di, ms_hdr
+    call ms_load
+    mov al, [es:bx + ML_STATE]
+    and al, MLS_STEP
+    add al, [ms_pi]
+    mov di, ms_stp
+    jmp ms_load
 
 ; st_topen - the talk's first node (st_pgo's, every row as paper): the
 ; speaker's NAME and the services (a station: its record, st_srec), then
@@ -891,6 +956,7 @@ st_ttake:
     mov byte [st_twhy], 1
     ret
 .act:
+    mov byte [st_tgoto], RRTK_END   ; (24.11: a branch's node, none)
     mov byte [st_tleft], 0      ; (20.13.1: 1 a give's units left behind;
                                 ; 20.13.2: 2 an upgrade at its max; 21.15.3:
                                 ; 4 a learn's word in st_s_tlrn)
@@ -906,7 +972,11 @@ st_ttake:
     call st_topnd
     jmp short .a
 .nx:
-    mov al, [es:si + 1]         ; THE NEXT: END, or the node
+    mov al, [st_tgoto]          ; THE NEXT: a branch's node (24.11), END, or
+    cmp al, RRTK_END            ; the node
+    jne .go
+    mov al, [es:si + 1]
+.go:
     cmp al, RRTK_END
     je .end
     mov [st_tnode], al
@@ -931,6 +1001,9 @@ st_ttake:
 ; the simulation's EVT_TALK through the link (RRSL_TALK); then back where
 ; the talk was opened (st_pend)
 st_tfin:
+    push ax
+    call st_tmend
+    pop ax
     mov es, [rr_ctx + RRC_STATE]
     mov [es:RRST_TALK + RRTB_OUT], al
     cmp al, RRTE_DOCK
@@ -974,8 +1047,18 @@ st_tconds:
     jmp short .l
 .f:
     mov bl, [st_top]
+    mov al, [st_tmwhy]          ; (24.11) canmsn's grey, by its test
+    cmp bl, RRTO_CANMSN
+    je .fx
+    mov al, RRTK_WCARGO         ; has MCARGO: CARGO NOT ABOARD, never NEED
+    cmp bl, RRTO_HAS
+    jne .f1
+    cmp byte [es:si + 1], RRTK_RMCARGO
+    je .fx
+.f1:
     xor bh, bh
     mov al, [rrtk_why + bx - 1]
+.fx:
     stc
     ret
 .ok:
@@ -1009,7 +1092,11 @@ st_tcond:
     ret                         ; (CF: below)
 .c2:
     cmp al, RRTO_ROOM           ; (20.13.1) ROOM: the hold takes DX of item
-    jne .c2a                    ; BL now
+    jne .c2a                    ; BL now (MCARGO: a crate, 24.11)
+    cmp bl, RRTK_RMCARGO
+    jne .rm
+    mov bl, MS_IMSN0
+.rm:
     push dx
     call st_troom               ; AX the units it takes (DX's RRTK_VFIT:
     pop dx                      ; an INSTALL's, the free slots too)
@@ -1052,6 +1139,18 @@ st_tcond:
     mov ah, bl
     jmp cx                      ; (CF=1: none - NOTHING NEW, NO ROOM THERE)
 .c7:
+    cmp al, RRTO_CANMSN
+    je st_tcanm
+    cmp al, RRTO_IFREP          ; (24.10) IFREP F N: standing F >= N, signed
+    jne .c7f
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, bl
+    call ms_stand
+    cmp al, bh
+    jl .no
+    clc
+    ret
+.c7f:
     cmp al, RRTO_IFFUEL         ; (23.8, 23.16.3) IFFUEL n: SUBSPACE fuel
     jne .c8                     ; >= n units
     mov es, [rr_ctx + RRC_STATE]
@@ -1175,8 +1274,24 @@ st_tact:
     cmp al, RRTO_GIVE
     jne .a1
 .rs:
-    cmp bl, RRTK_RJFUEL         ; (22.10) JUMP FUEL in lanes: give's alone
+    cmp bl, RRTK_RJFUEL         ; (22.10) JUMP FUEL in lanes
     je st_tjfuel
+    cmp bl, RRTK_RMCARGO        ; (24.11) THE MISSION'S CRATE: I_MSN<slot>;
+    jne .rc                     ; no mission nothing; a give marks CARGO
+    call st_tmc
+    or bl, bl
+    jz .ok
+    cmp al, RRTO_GIVE
+    jne st_tgood
+    push ax
+    push bx
+    mov al, [st_tmk]
+    call ms_ent
+    or byte [es:bx + ML_STATE], MLS_CARGO
+    pop bx
+    pop ax
+    jmp st_tgood
+.rc:
     cmp bl, RRTK_RCR
     jne st_tgood
     mov bx, dx
@@ -1226,14 +1341,16 @@ st_tact:
     jne .a5
     call st_tflag
     or [es:RRST_RUN + RRRN_TFLAGS], ax
-    jmp short .ok
+    clc
+    ret
 .a5:
     cmp al, RRTO_CLEAR
     jne .a6
     call st_tflag
     not ax
     and [es:RRST_RUN + RRRN_TFLAGS], ax
-    jmp short .ok
+    clc
+    ret
 .a6:
     cmp al, RRTO_GREET
     jne .a7
@@ -1267,6 +1384,19 @@ st_tact:
     je st_tlearn
     cmp al, RRTO_SITE           ; (22.14) SITE S W
     je st_tsite
+    cmp al, RRTO_MISSION        ; (24.11) the missions' ops
+    je st_tmsn
+    cmp al, RRTO_MSTEP
+    je st_tmstep
+    cmp al, RRTO_BRANCH
+    je st_tbranch
+    cmp al, RRTO_REP            ; (24.10) REP F D
+    jne .a10
+    mov al, bl
+    mov ah, bh
+    call ms_rep
+    jmp short .ok
+.a10:
     mov ah, RRTE_FIGHT
     cmp al, RRTO_FIGHT
     je .e
@@ -1549,7 +1679,18 @@ st_thave:
     mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
     cmp bl, RRTK_RCR
     je .x
+    xor dx, dx
+    cmp bl, RRTK_RJFUEL         ; (24.11) JUMP FUEL in LANES
+    jne .i
+    mov al, [es:RRST_NAV + FNV_JFUEL]
+    xor ah, ah
+    mov cl, STN_LANEF
+    div cl
+    xor ah, ah
+    ret
+.i:
     push bx
+    call st_tmc                 ; (24.11) MCARGO: the mission's crate
     push di
     mov cl, bl
     xor di, di
@@ -1800,15 +1941,27 @@ st_tneed:
 ; st_tjfuel - (REGULUS-SPEC 22.10, RR_ABI 114) AL = TAKE or GIVE, DX = the
 ; amount word: `give JFUEL n` - n lanes (STN_LANEF units each) into the jump
 ; tank, to its capacity: NAV's live tank and the ship record's alike, and,
-; out of the tick, the segment's recording LOST (17.14). A take: nothing
-; (RESERVED; tools/rrtalk.py refuses it in a shipped talk). DX is the
+; out of the tick, the segment's recording LOST (17.14). A take (24.11):
+; n lanes out of it, at 0 at least - `has JFUEL n` asks first. DX is the
 ; amount RESOLVED ($0, $1: st_tdx, 23.16.1). CF=0
 st_tjfuel:
-    cmp al, RRTO_GIVE
-    jne .x
-    xchg ax, dx
+    push ax
+    xchg ax, dx                 ; (DX resolved by st_tdx, 23.16.1)
     mov cl, STN_LANEF
     mul cl                      ; (AH:AL: n < 26 in any shipped talk)
+    pop cx
+    cmp cl, RRTO_GIVE
+    je .g
+    or ah, ah                   ; (24.11) A TAKE: n lanes out, at 0 at least
+    jnz .z
+    mov ah, al
+    mov al, [es:RRST_NAV + FNV_JFUEL]
+    sub al, ah
+    jnc .p
+.z:
+    xor al, al
+    jmp short .p
+.g:
     or ah, ah
     jnz .cap
     add al, [es:RRST_NAV + FNV_JFUEL]
@@ -1822,8 +1975,196 @@ st_tjfuel:
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], al
 .lost:                          ; (st_tsub's tail too)
     or byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
+    clc
+    ret
+
+; ---------------------------------------------------------------- THE MISSIONS
+; st_tmc - BL = a resource: MCARGO (24.11) -> the talk's mission's crate
+; I_MSN<slot>, 0 with no mission (it matches no item). Keeps all else
+st_tmc:
+    cmp bl, RRTK_RMCARGO
+    jne .x
+    mov bl, [st_tmk]
+    cmp bl, ML_N
+    jb .c
+    mov bl, 256 - MS_IMSN0
+.c:
+    add bl, MS_IMSN0
+.x:
+    ret
+
+; st_tmoff - AL = `canmsn`/`mission`'s N, ES = STATE -> THE OFFER (ms_offer,
+; [ms_pi] the header): N >= 1 the Nth header of the set the talk's
+; encounter came out of (NE_REC's), given HERE on 24.4.3's talk draw; N 0
+; the board's pending offer (M4: none yet) -> CF=1 none, or no place.
+; Clobbers all but DS ES
+st_tmoff:
+    or al, al
+    stc
+    jz .x
+    push ax
+    call ms_ram
+    pop cx                      ; (CL: N, counted down)
+    jc .x
+    push cx
+    mov al, [es:MS_NEREC]       ; THE SET: NE_REC's pool row's
+    mov di, ms_stp
+    call ms_load
+    pop cx
+    jc .x
+    xchg ax, bx                 ; BX the set
+    push es
+    mov es, [ms_rs]
+    mov dl, [es:MSE_NPOOL]
+    mov si, [es:MSE_PTAB]
+    xor ax, ax                  ; AL the row
+.l:
+    cmp al, dl
+    cmc
+    jc .p                       ; (past the pool: none)
+    cmp [es:si + 2], bx
+    jne .n
+    mov di, [es:si]
+    mov ah, [es:di]
+    and ah, 7
+    cmp ah, MS_TRIGM
+    jne .n
+    dec cl
+    jz .p                       ; (CF=0)
+.n:
+    inc ax
+    add si, 6
+    jmp short .l
+.p:
+    pop es
+    jc .x
+    xor ah, ah
+    push ax
+    mov ah, [es:RRST_RUN + RRRN_NODE]
+    mov [ms_org], ah
+    mov ax, [es:RRST_RUN + RRRN_JUMPS]  ; w: HERE << 8 XOR jumps << 3 XOR 7
+    mov cl, 3
+    shl ax, cl
+    xor al, 7
+    xor ah, [es:RRST_RUN + RRRN_NODE]
+    call in_hash
+    xchg ax, dx
+    pop ax
+    jmp ms_offer
+.x:
+    ret
+
+; st_tcanm - (24.11) CANMSN N, BL = N: a slot of the six free (LOG FULL),
+; the offer placeable (NO PLACE FOR IT), its header not in the log (ALREADY
+; TAKEN) -> CF=1 greyed, [st_tmwhy] the reason
+st_tcanm:
+    mov es, [rr_ctx + RRC_STATE]
+    mov byte [st_tmwhy], RRTK_WLOG
+    push bx
+    call ms_free
+    pop ax
+    jc .x
+    mov byte [st_tmwhy], RRTK_WNOPL
+    call st_tmoff
+    jc .x
+    mov byte [st_tmwhy], RRTK_WTAKEN
+    mov al, [ms_pi]
+    jmp ms_inlog
+.x:
+    ret
+
+; st_tmsn - (24.11) MISSION N, BL = N, ES = STATE: the offer TAKEN into
+; the lowest free slot - the talk's mission, {PLACE} step 1's node, $0 the
+; pay, $1 the scaled V1. (No slot or offer: nothing - canmsn greys it.) CF=0
+st_tmsn:
+    mov al, bl
+    call st_tmoff
+    jc .x
+    call ms_free
+    jc .x
+    mov byte [st_tmst], 1       ; (a mission begun: not a step's end)
+    mov byte [ms_gpoi], 0FFh
+    mov [st_tmk], al
+    call ms_accept
+    mov ax, [ms_opay]
+    mov [st_tv0], ax
+    mov ax, [ms_ov1]
+    mov [st_tv1], ax
+    mov bl, [ms_otn]
+.nm:
+    xor bh, bh
+    call in_name
 .x:
     clc
+    ret
+
+; st_tmstep - (24.11) MSTEP S, BL = S, ES = STATE: the talk's mission's step
+; S placed ({PLACE} its node), 0 DONE, 0FFh FAILED (ms_end). CF=0
+st_tmstep:
+    mov al, [st_tmk]
+    cmp al, ML_N
+    jae st_tmsn.x
+    mov byte [st_tmst], 1
+    mov ah, MSX_DONE
+    or bl, bl
+    jz .e
+    mov ah, MSX_FAIL
+    cmp bl, 0FFh
+    je .e
+    mov cl, bl
+    push ax
+    call ms_adv
+    pop ax
+    call ms_ent
+    mov bl, [es:bx + ML_TNODE]
+    jmp short st_tmsn.nm
+.e:
+    call ms_end
+    jmp short st_tmsn.x
+
+; st_tbranch - (24.11) BRANCH P NODE, BL = P, BH = NODE: hi(in_hash(HERE <<
+; 8 | NODE)) < P - the talk goes on to NODE (st_tgoto). CF=0
+st_tbranch:
+    mov ah, [es:RRST_RUN + RRRN_NODE]
+    mov al, bh
+    push bx
+    call in_hash
+    pop bx
+    cmp ah, bl
+    jae .x
+    mov [st_tgoto], bh
+.x:
+    clc
+    ret
+
+; st_tmend - (24.6) THE TALK ENDS: a STEP's talk (st_tmk, no mstep taken)
+; whose step is ARRIVE or SHORT with neither KILL nor GONE is FAILED -
+; decision 7's backstop. Clobbers all but DS
+st_tmend:
+    cmp byte [st_tmst], 0
+    jne .x
+    mov al, [st_tmk]
+    cmp al, ML_N
+    jae .x
+    mov es, [rr_ctx + RRC_STATE]
+    push ax
+    call ms_ram
+    pop ax
+    jc .x
+    call ms_ent
+    cmp byte [es:bx + ML_SET], 0
+    je .x
+    push ax
+    call st_tmld
+    pop ax
+    cmp byte [ms_stp + MS_KIND], MS_DOCK
+    je .x
+    test byte [ms_stp + MS_FLAGS], MF_KILL | MF_GONE
+    jnz .x
+    mov ah, MSX_FAIL
+    call ms_end
+.x:
+    mov byte [st_tmk], 0FFh
     ret
 
 ; st_tgreet - the speaking station GREETED: its entry in the run's station
@@ -1849,3 +2190,7 @@ st_s_tnew:  db 'NOTHING NEW', 0        ; (21.15.3: a learn that named no node)
 st_s_tsaid: db 'CHART: ', 0, 'PRICES: ', 0 ; (21.15.3, by kind; SITE(S): st_tsword)
 st_s_tsits: db ' SITES', 0          ; (22.14: NAME: n SITES)
 st_s_tlrn:  times 21 db 0               ; ...the word made: 20 cells at most
+st_tmk:     db 0FFh             ; (24.11) THE TALK'S MISSION: a slot, 0FFh none,
+st_tmst:    db 0                ;   an mstep (or a mission) taken,
+st_tgoto:   db RRTK_END         ;   a branch's node,
+st_tmwhy:   db 0                ;   canmsn's grey

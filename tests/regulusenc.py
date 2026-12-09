@@ -161,7 +161,7 @@ def to_continue(m, p, tag):
 def topic_ids():
     """{RRTK_<talk>: node} - since E3 (REGULUS-SPEC 23.14) a talk's first node
     is its CHUNK's, the record's ER_NODE (rrenc.build_set), not the store's"""
-    return {"RRTK_" + c["talk"]: r["node"] for c, r in zip(E.CORE, E.core_pool())}
+    return {"RRTK_" + c["talk"]: r["node"] for c, r in zip(E.CORE, E.core_pool(ids=(1, 2)))}
 
 
 def premise(tag):

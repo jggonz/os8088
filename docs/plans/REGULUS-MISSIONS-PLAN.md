@@ -1240,7 +1240,12 @@ places; comedy in the writing only.
   row in drafts mode and is NOT in REGULUS.ENC yet.
 - [ ] M2: a talk-given mission (m5's shape) is taken, its step fires at its
   place, it completes; eject cancels; lanes lapse; leaving fails an
-  in-system one
+  in-system one. **BUILT, held exact on the host, NOT YET SEEN IN PLAY**:
+  the guest's ops (TLK), firing, resolution, KILL/GONE and the lanes
+  (NAV), the eject's cancel (STN) and the MISSIONS set in REGULUS.ENC;
+  `regulus-msn-exact` holds the assembled code to `rrmsn`. m5's first step
+  is a DOCK, so "it completes" waits on M4. DEPARTURE: SITE steps wait at
+  ANY place of their classes (kind-12 sites not built, SPEC 24.4.5).
 - [ ] M3: `L` shows the log; Enter goes to the target; `!` and the diamond;
   Del abandons
 - [ ] M4: MISSIONS lists up to 3 offers that change every visit; DOCK
