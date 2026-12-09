@@ -48,4 +48,5 @@
     STC_E st_uclean
     STC_E st_ufit
     STC_E st_upval
+    STC_E st_pnmask
 %endmacro

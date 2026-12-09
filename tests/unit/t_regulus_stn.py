@@ -317,6 +317,51 @@ def run3(cls, hold, credits, hull, hdmg, route, parts, ammo1=None):
     return b
 
 
+def hmask(k, parts):
+    """The case's hold (19.4.1): the class's cells, a PANNIER's with them."""
+    return RS.hold_mask(k, getattr(parts, 'util', (0, 0)))
+
+
+def pannier_cases(rnd):
+    """PANNIER (REGULUS-SPEC 19.4.1): on every class whose hull has room, a
+    PANNIER fitted with its bay FULL (taking it off refused, `EMPTY THE BAY
+    FIRST`), with its bay empty and a second PANNIER in the hold, and two
+    fitted where the class has two slots that take one (either may go); on
+    the WREN, PILGRIM and ATLAS a PANNIER in the hold and a free slot (the
+    fit refused, `HULL HAS NO ROOM`)."""
+    out = []
+    pi = RS.util_item(RS.U_PANNIER)
+    for k, c in enumerate(RS.CLASSES):
+        hmax = c['hull_max']
+        q = [n for n in (0, 1) if n < c['uslots'] and RS.util_ok(k, n, RS.U_PANNIER)]
+        if not RS.PANNIER_PMASK[k]:
+            if c['uslots']:
+                f = Fit((0,) * 6)
+                f.util = tuple(RS.U_EMPTY if n < c['uslots'] else 0 for n in (0, 1))
+                h, _ = RS.hold_put(RS.hold_empty(), c['mask'], 0, pi, 1)
+                out.append((k, h, 0, 5000, hmax, 0, f))
+            continue
+        for full in (True, False):
+            f = Fit((0,) * 6)
+            u = [RS.U_EMPTY if n < c['uslots'] else 0 for n in (0, 1)]
+            u[q[0]] = RS.U_PANNIER
+            f.util = tuple(u)
+            m = RS.hold_mask(k, f.util)
+            h = RS.hold_empty()
+            if full:
+                h, _ = RS.hold_put(h, m, 0, RS.I_FOOD, 99)
+            else:
+                h, _ = RS.hold_put(h, c['mask'], 0, pi, 1)
+                h, _ = RS.hold_put(h, c['mask'], 0, RS.I_ORE, rnd.randint(1, 9))
+            out.append((k, h, 0, rnd.choice((0, 900, 99999)), hmax, 0, f))
+        if len(q) == 2:
+            f = Fit((0,) * 6)
+            f.util = (RS.U_PANNIER, RS.U_PANNIER)
+            h, _ = RS.hold_put(RS.hold_empty(), RS.hold_mask(k, f.util), 0, RS.I_ORE, 99)
+            out.append((k, h, 0, 900, hmax, 0, f))
+    return out
+
+
 def cases(rnd):
     """(class, hold, breached cells, credits, hull, routing, parts) - every
     class the tables hold, several holds each."""
@@ -438,17 +483,17 @@ def inventory(s, c, form):
     r3 = run3(k, h, cr, hull, hd, route, parts)
     setup(s, r3)
     v = view(r3)
-    tag = "%s %s %s" % (form, RS.CLASS_NAMES[k], RS.hold_view(h, RS.CLASSES[k]['mask'], hd)[0][:3])
+    tag = "%s %s %s" % (form, RS.CLASS_NAMES[k], RS.hold_view(h, hmask(k, parts), hd)[0][:3])
     s.cells = []
     s.open(K["RRMO_HOLD"])
-    m = RS.CLASSES[k]['mask']
+    m = hmask(k, parts)
     check(sorted(s.cells) == [i for i in range(RS.CELLS) if m >> i & 1],
           "%s: the open drew cells %r, the mask's %r" % (tag, sorted(s.cells),
                                                        [i for i in range(RS.CELLS) if m >> i & 1]))
     ok = cmp_panel(s, RS.inv_panel(v, form), "%s: the panel" % tag)
     t, _ = RS.inv_title(v, 0, form)
     ok &= check(s.title() == t, "%s: the title %r, rrship %r" % (tag, s.title(), t))
-    mask = RS.CLASSES[k]['mask']
+    mask = hmask(k, parts)
     cur = RS.inv_first(mask)
     ok &= check(s.b("st_cur", 1)[0] == cur and s.detail() == RS.inv_detail(v, cur, form),
                 "%s: the start: cell %d %r, rrship %d %r" % (tag, s.b("st_cur", 1)[0], s.detail(),
@@ -777,7 +822,7 @@ def station(s, c, form, svc=0, rnd=None):
     # (19.18.14) THE POPUP on SELL's grid: the goods' prices are this station's
     s.setb("st_foc", 1)
     s.near("st_foot")
-    msk = RS.CLASSES[k]['mask']
+    msk = hmask(k, c[6])
     ok &= popups(s, v, form, tag + " SELL", [i for i in range(RS.CELLS) if msk >> i & 1], 0, st=st)
     s.setb("st_foc", 0)
     # ENTER on every entry in turn (a greyed one changes nothing): the RUN
@@ -828,7 +873,7 @@ def station(s, c, form, svc=0, rnd=None):
     if not st['svc'] & RS.SVC_MARKET:
         s.sel(RS.M_SELL)
         s.setb("st_foc", 1)
-        mask = RS.CLASSES[k]['mask']
+        mask = hmask(k, c[6])
         for i in range(RS.CELLS):
             if not mask >> i & 1:
                 continue
@@ -1430,7 +1475,8 @@ def requirement(s, lst, rnd):
         s.poke(ship + K["RRSH_AMMO"], bytes(rnd.randrange(0, 4) for _ in (0, 1)))
         s.poke(ship + K["RRSH_RSV"], struct.pack("<HH", rnd.randrange(0, 9), rnd.randrange(0, 9)))
         sh0 = RS.ship_unpack(s.state(ship, RS.SHIP_SIZE))
-        ctx = TK.ctx_new(credits=credits, hold=list(h), mask=mask, hdmg=hdmg, arm=list(arm),
+        hmask = RS.hold_mask(cls, sh0["util"])    # (19.4.1: a PANNIER's cells)
+        ctx = TK.ctx_new(credits=credits, hold=list(h), mask=hmask, hdmg=hdmg, arm=list(arm),
                          cls=cls, ship=sh0, docked=docked)
         fails = run("has", r, amt)
         want = not TK.cond(ctx, "has", [r, amt])
@@ -1452,7 +1498,7 @@ def requirement(s, lst, rnd):
         h2, arm2, cr2 = state()                 # ROOM, then GIVE: as a purchase lands
         ninst += any(i >= RS.I_ARMOURY and RS.arm_base(arm[i - RS.I_ARMOURY]) == r for i, _ in h) \
             and any(i == r for i, _ in h)       # (a bare one and an instance: the rank)
-        ctx = TK.ctx_new(credits=cr2, hold=h2, mask=mask, hdmg=hdmg, arm=arm2,
+        ctx = TK.ctx_new(credits=cr2, hold=h2, mask=hmask, hdmg=hdmg, arm=arm2,
                          cls=cls, ship=sh0, docked=docked)
         if r in fitting and rnd.random() < 0.5:
             amt |= TK.V_FIT                     # (20.13.1) INSTALL mode
@@ -1522,6 +1568,8 @@ def main():
         check(K['RRSS_' + nm] == getattr(RS, 'SVC_' + nm), "RRSS_%s is not rrship's" % nm)   # are rrship's)
     rnd = random.Random(0x5717)
     cs = cases(rnd)
+    pcs = pannier_cases(random.Random(0x9A4))
+    cs += pcs
     systems(rnd)
     n = 0
     for form in ("lo", "herc"):
@@ -1557,6 +1605,21 @@ def main():
             outfit(s, c, form, orng)
             leave(s, form, orng)
             market(s, c, form, orng)
+    # (19.4.1) the PANNIER cases mean what they say, on the host's side:
+    # the bay's refusal and the hull's met, the cells two more
+    why = set()
+    for k, h, hd, cr, hull, route, parts in pcs:
+        v = view(run3(k, h, 99999, hull, hd, route, parts))
+        for sl in (RS.SL_UT1, RS.SL_UT2):
+            if RS.bay_full(v, sl):
+                why.add('EMPTY THE BAY FIRST')
+        if not RS.PANNIER_PMASK[k]:
+            why.add(RS.fit_why(v, RS.SL_UT1, RS.util_item(RS.U_PANNIER)) if RS.CLASSES[k]['uslots'] else None)
+        if RS.U_PANNIER in parts.util:
+            check(bin(hmask(k, parts)).count("1") == bin(RS.CLASSES[k]['mask']).count("1") + 2,
+                  "%s: a PANNIER's two cells" % RS.CLASS_NAMES[k])
+    check({'EMPTY THE BAY FIRST', 'HULL HAS NO ROOM'} <= why,
+          "the PANNIER cases met neither refusal: %r" % why)
     print("t_regulus_stn: %d cases x 2 forms, %d classes, %d ejects refused, %d station records"
           % (len(cs), len(RS.CLASSES), REFUSED[0], nrec))
     check(REFUSED[0] > 0, "no eject met a full pod: the refusal was never exercised")
@@ -1592,6 +1655,15 @@ def main():
     red(img, lst, "the fit's fee", r"mov cx, STN_NSWPCT", "st_fentry",
         lambda b: b[:-2] + bytes([b[-2] + 1, b[-1]]),
         lambda s: [outfit(s, c, "lo", random.Random(3)) for c in cs[2::5]])
+    # PANNIER (19.4.1): its cells, its bay, its room - each doctored away
+    pv = lambda s: [inventory(s, c, "lo") for c in pcs]      # noqa: E731
+    po = lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(pcs)]     # noqa: E731
+    red(img, lst, "a PANNIER's two cells never added", r"or \[st_mask\], ax", "st_pnmask",
+        lambda b: b"\x90" * len(b), pv)
+    red(img, lst, "a PANNIER taken off a full bay", r"jne \.bx", "st_fentry",
+        lambda b: b"\x90" * len(b), po)
+    red(img, lst, "a PANNIER fitted to a hull with no room", r"jnz \.ok", "st_flegal",
+        lambda b: b"\xEB" + b[1:], po)
     red(img, lst, "a pod's loot flags", r"or al, ST_PODF", "st_eject",
         lambda b: b[:-1] + bytes([3]), lambda s: [inventory(s, c, "lo") for c in heavy])
 

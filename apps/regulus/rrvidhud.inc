@@ -1777,6 +1777,14 @@ vid_kstrip:
     mov bl, [es:RRST_SCEN + RRSN_PLAYER]
     and bx, 7
     mov ah, [vid_hcap + bx]
+    mov cx, [es:RRST_RUN + RRRN_SHIP + RRSH_UTIL]
+    cmp cl, RP_UPANNIER             ; a PANNIER in either slot: its two
+    je .pn                          ; cells too (REGULUS-SPEC 19.4.1)
+    cmp ch, RP_UPANNIER
+    jne .pq
+.pn:
+    mov ah, [vid_pcap + bx]
+.pq:
     pop bx
     pop es
     ret
@@ -3046,6 +3054,7 @@ vid_s_rseg: db 6, 6, 0, 6, 12, 6
 %endif
 vid_s_dash: db ' - '
 vid_hcap:   db RP_HCAP               ; each class's hold, in cells (rrship)
+vid_pcap:   db RP_PCAP               ; ...and with a PANNIER (19.4.1)
 
 ; =============================================================================
 ; THE PORTRAITS AND THE COMMS (REGULUS-SPEC 13.5). Assembled into VIDH, VIDC

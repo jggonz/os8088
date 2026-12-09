@@ -63,6 +63,52 @@ st_inmask:
     pop bx
     pop ax
     ret
+; st_pnmask - (REGULUS-SPEC 19.4.1) THE HOLD'S CELLS into st_mask
+; (rrship.hold_mask): [st_ci]'s mask, and PANNIER's two (STNC_PMASK) when a
+; PANNIER sits in a utility slot. AL = a utility slot (0, 1) counted EMPTY
+; (rrship.bay_lost: what a removal from it leaves), any other value none.
+; -> DX:AX the cells that slot's removal LOSES (0: none), ES = STATE.
+; Clobbers BX CX SI
+st_pnmask:
+    mov cl, al                  ; CL = the slot left out
+    mov al, [st_ci]
+    mov ah, STNC_SIZE
+    mul ah
+    mov si, ax
+    add si, stn_classes
+    mov ax, [si + STNC_MASK]
+    mov [st_mask], ax
+    mov ax, [si + STNC_MASK + 2]
+    mov [st_mask + 2], ax
+    mov es, [rr_ctx + RRC_STATE]
+    xor bx, bx                  ; BL = the slots holding a PANNIER, a bit
+    cmp byte [es:SHIP + RRSH_UTIL], STN_NUPANNIER   ; each (no class's stock
+    jne .a                      ; is one: the record's id says it)
+    inc bx
+.a:
+    cmp byte [es:SHIP + RRSH_UTIL + 1], STN_NUPANNIER
+    jne .b
+    or bl, 2
+.b:
+    mov ax, [si + STNC_PMASK]
+    mov dx, [si + STNC_PMASK + 2]
+    or bl, bl
+    jz .z                       ; none fitted: nothing added, nothing lost
+    cmp cl, 1
+    ja .k
+    mov ch, 1                   ; the slot left out the only PANNIER: its
+    shl ch, cl                  ; cells LOST, not added
+    cmp bl, ch
+    je .x
+.k:
+    or [st_mask], ax
+    or [st_mask + 2], dx
+.z:
+    xor ax, ax
+    xor dx, dx
+.x:
+    ret
+
 ; st_cellat - AL = a cell -> the same
 st_cellat:
     push bx
@@ -1329,7 +1375,8 @@ st_afrm:
 ; st_flegal - [st_fcode] a weapon mount or a utility slot, [st_fwid] the
 ; thing's part (a weapon id; a utility id) -> CF=1 OUTFIT's FIT RULES refuse
 ; it there, SI = the words (rrship.fit_why: MISSILES GO ON THE ALT, TOO BIG
-; FOR THIS MOUNT, ONE GAUGE WEAPON ONLY, LARGE HULLS ONLY); CF=0 it fits.
+; FOR THIS MOUNT, ONE GAUGE WEAPON ONLY, LARGE HULLS ONLY, HULL HAS NO ROOM);
+; CF=0 it fits.
 ; [st_ci] the class. OUTFIT's FIT (st_fentry) and a talk's INSTALL
 ; (st_tslots, REGULUS-SPEC 20.13.1) both ask it. Clobbers AX BX DX DI SI ES
 st_flegal:
@@ -1373,7 +1420,20 @@ st_flegal:
     stc
     ret
 .fu:
-    mov bl, [st_fwid]           ; a UTILITY: the large hulls'
+    mov bl, [st_fwid]           ; a UTILITY: a PANNIER's room in the hull
+    cmp bl, STN_NUPANNIER       ; (19.4.1: STNC_PMASK 0 - the WREN, PILGRIM,
+    jne .fl                     ; ATLAS),
+    mov al, [st_ci]
+    mov ah, STNC_SIZE
+    mul ah
+    mov di, ax
+    mov ax, [stn_classes + di + STNC_PMASK]
+    or ax, [stn_classes + di + STNC_PMASK + 2]
+    jnz .ok
+    mov si, st_s_hroom
+    stc
+    ret
+.fl:                            ; the large hulls'
     mov al, RRU_ROWSZ
     mul bl
     mov di, ax

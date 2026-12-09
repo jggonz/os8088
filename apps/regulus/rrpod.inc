@@ -848,8 +848,9 @@ nv_istack:
 .x:
     ret
 
-; nv_pmask - the hold's USABLE cells: the class's mask less the breached
-; (the ship record's hdmg) -> nv_pmsk (dd). ES = STATE. Clobbers AX BX
+; nv_pmask - the hold's USABLE cells: the class's mask - and a fitted
+; PANNIER's two (19.4.1, rrship.hold_mask) - less the breached (the ship
+; record's hdmg) -> nv_pmsk (dd). ES = STATE. Clobbers AX BX
 nv_pmask:
     xor ax, ax
     mov [nv_pmsk], ax
@@ -860,14 +861,26 @@ nv_pmask:
     xor bh, bh
     shl bx, 1
     shl bx, 1
+    mov ax, [rl_cmask + bx]
+    mov [nv_pmsk], ax
+    mov ax, [rl_cmask + bx + 2]
+    mov [nv_pmsk + 2], ax
+    cmp byte [es:SCP_SHIP + RRSH_UTIL], RL_PANNIER
+    je .p
+    cmp byte [es:SCP_SHIP + RRSH_UTIL + 1], RL_PANNIER
+    jne .d
+.p:
+    mov ax, [rl_cpmask + bx]
+    or [nv_pmsk], ax
+    mov ax, [rl_cpmask + bx + 2]
+    or [nv_pmsk + 2], ax
+.d:
     mov ax, [es:SCP_SHIP + RRSH_HDMG]
     not ax
-    and ax, [rl_cmask + bx]
-    mov [nv_pmsk], ax
+    and [nv_pmsk], ax
     mov ax, [es:SCP_SHIP + RRSH_HDMG + 2]
     not ax
-    and ax, [rl_cmask + bx + 2]
-    mov [nv_pmsk + 2], ax
+    and [nv_pmsk + 2], ax
 .x:
     ret
 

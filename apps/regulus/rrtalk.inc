@@ -1451,7 +1451,8 @@ st_tgood:
 
 ; st_tmask - (20.13.1) the class's cells into st_mask, st_hfind's, and
 ; the class into [st_ci], st_mfit's and st_flegal's (as st_run sets them
-; for the station screen; a talk in flight never opened that). ES = STATE,
+; for the station screen; a talk in flight never opened that) - the
+; HOLD'S cells, a fitted PANNIER's too (st_pnmask, 19.4.1). ES = STATE,
 ; clobbers AX SI
 st_tmask:
     mov es, [rr_ctx + RRC_STATE]
@@ -1461,13 +1462,14 @@ st_tmask:
     xor al, al
 .c:
     mov [st_ci], al
-    mov ah, STNC_SIZE
-    mul ah
-    mov si, ax
-    mov ax, [stn_classes + si + STNC_MASK]
-    mov [st_mask], ax
-    mov ax, [stn_classes + si + STNC_MASK + 2]
-    mov [st_mask + 2], ax
+    push bx
+    push cx
+    push dx
+    mov al, 0FFh                ; (19.4.1: a fitted PANNIER's cells too)
+    call st_pnmask
+    pop dx
+    pop cx
+    pop bx
     ret
 
 ; st_tbase - (20.13.1) AL = a cell's item -> AL its BARE item: an

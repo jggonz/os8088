@@ -247,7 +247,7 @@ def run_leg(m, p, SH, fnt, meta):
             break
         wk.keys("tab")
     wk.keys("enter")                    # (the cursor on IRON HULL, owned)
-    check(wk.st.get("msg", "").startswith("NO FREE UTILITY SLOT ON LANTERN"),
+    check(wk.st.get("msg", "").startswith("NO SLOT FITS IT ON LANTERN"),
           "D: Enter on IRON HULL for LANTERN refused (%r)" % wk.st.get("msg"))
     for _ in range(6):
         if wk.keys("esc") == "title":

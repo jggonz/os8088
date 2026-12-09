@@ -43,6 +43,7 @@ st_s_mslalt: db 'MISSILES GO ON THE ALT', 0
 st_s_toobig: db 'TOO BIG FOR THIS MOUNT', 0
 st_s_gauge: db 'ONE GAUGE WEAPON ONLY', 0
 st_s_large: db 'LARGE HULLS ONLY', 0
+st_s_hroom: db 'HULL HAS NO ROOM', 0       ; (a PANNIER, 19.4.1)
 
 st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
                                 ; SHL's sh_pnames'), 7 a class

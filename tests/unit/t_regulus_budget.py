@@ -290,11 +290,13 @@ RAM_KB = {"M1": (44, "B1: the black box's buffer over NEW RUN's bss "
           "M6": (7, "the station core itself (REGULUS-SPEC 19.13.3)")}
 MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
 STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5)")
-TLK_BYTES = (14208, "the station core's own small tables (the hull's "
+TLK_BYTES = (14257, "the station core's own small tables (the hull's "
              "patterns, the grade squares, the lamps, F2's TANKER name) in STC "
              "read cs:, out of THE FRONT - TLK's image + bss (REGULUS-SPEC "
-             "19.13.3, RR_ABI 126; +1 at RR_ABI 127: F2's st_tnk, the station "
-             "core's tanker flag, part A's bss)")
+             "19.13.3, RR_ABI 126); +49 at RR_ABI 127 for PANNIER's two hold "
+             "cells (19.4.1): STNC_PMASK, 32 in THE FRONT's class table, "
+             "st_pnmask's far pointer and st_tmask calling it; +1 at RR_ABI "
+             "128: F2's st_tnk, the station core's tanker flag, part A's bss")
 
 
 def shl_map(src, rrgen):

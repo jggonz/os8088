@@ -2350,6 +2350,11 @@ def emit_ck(outdir, fam, part, streams):
 RPH_SIZE = 40
 
 
+def rrship_mod():
+    import rrship
+    return rrship
+
+
 def _ship_classes():
     """rrship's classes, in its order (the hold's cells: the CGO field)."""
     import rrship
@@ -2380,6 +2385,9 @@ def emit(outdir):
          "TS_ROUTE equ %d" % TS_ROUTE, "TS_GAUGE equ %d" % TS_GAUGE,
          "RP_DV equ %d" % RP_DV, "RP_ARMMAX equ %d" % ARMOUR_MAX,
          "%define RP_HCAP " + ", ".join(str(bin(c["mask"]).count("1")) for c in _ship_classes()),
+         "%define RP_PCAP " + ", ".join(str(bin(rrship_mod().hold_mask(k, (rrship_mod().U_PANNIER, 0))).count("1"))
+                                        for k in range(len(_ship_classes()))),
+         "RP_UPANNIER equ %d" % rrship_mod().U_PANNIER,
          "TS_CRED equ %d" % TS_CRED, "TS_SYS equ %d" % TS_SYS,
          "TS_CARGO equ %d" % TS_CARGO, "TS_JUMP equ %d" % TS_JUMP,
          "TS_UTIL0 equ %d" % TS_UTIL0, "TS_UTIL1 equ %d" % TS_UTIL1,

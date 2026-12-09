@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 127         ; the spine refuses a module built with another
+RR_ABI          equ 128         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -462,7 +462,11 @@ RR_ABI          equ 127         ; the spine refuses a module built with another
                                 ; squares, the lamps) out of THE FRONT into
                                 ; STC, read cs: (19.13.3): the front 26
                                 ; bytes shorter in all three
-                                ; 127: OUT OF SUBSPACE FUEL (F2, REGULUS-SPEC
+                                ; 127: PANNIER's two hold cells (19.4.1):
+                                ; the class record's STNC_PMASK, STC's
+                                ; st_pnmask entry, the fence's masks a
+                                ; PANNIER's cells too, SCR's rl_cpmask
+                                ; 128: OUT OF SUBSPACE FUEL (F2, REGULUS-SPEC
                                 ; 17.8.2): the NAV block 131 bytes (fstate,
                                 ; ftime), RRSL_TANKER (the link's RRSL_STN
                                 ; 0FFh: STN on THE TANKER), the slot state

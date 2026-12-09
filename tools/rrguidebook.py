@@ -406,7 +406,7 @@ def class_card(k, sc, top, lrow, crow, hide):
         ("utility slots", c["uslots"]),
         ("large hull (THISTLE)", "yes" if c["large"] else "no"),
         ("sensor (extra lanes)", c["sensor"]), ("salvage (/256)", c["salvage"]),
-        ("PANNIER cells", SH.PANNIER_CELLS.get(name, 0)),
+        ("PANNIER cells", bin(SH.PANNIER_PMASK[k]).count("1")),     # (19.4.1)
     ]
     out.append('<div class="cols"><div>')
     out.append("<h4>Stats (rrship.CLASSES)</h4>" + kv_table(stats))
