@@ -4389,9 +4389,9 @@ rr_sv_runram:                   ; THE RUN'S RAM (REGULUS-SPEC 13.2.2): the
     mov word [es:0], RRCK_LENT
     mov [bp - 4], es
     mov word [bp - 6], RRCK_LHEAD
-    mov ax, [rr_bcapk]          ; (this machine's home: to the block's
-    sub ax, RRCK_LHEAD          ; end, 2.4)
-    mov [bp - 12], ax
+    mov bx, [rr_bcapk]          ; (this machine's home: to the block's
+    sub bx, RRCK_LHEAD          ; end, 2.4; AL is the answer)
+    mov [bp - 12], bx
     clc
     ret
 .no:
