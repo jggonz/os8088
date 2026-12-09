@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 132         ; the spine refuses a module built with another
+RR_ABI          equ 133         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -487,6 +487,12 @@ RR_ABI          equ 132         ; the spine refuses a module built with another
                                 ; 132: THE GAS CLOUD A TALK (17.8.2): the talk
                                 ; op FILLSUB 39h, RRTE_FILL 4 (EVT_TALK 3),
                                 ; NAV's fstate FE_GAS 6
+                                ; 133: THE ENCOUNTER PACK (REGULUS-SPEC
+                                ; 23.14, Wave E3): RRSV_ENCRD 31 (RRSV_COUNT
+                                ; 32), RRSV_TOPIC's RRK_ENC, RRSV_RUNRAM's BX the
+                                ; least machine's run's RAM, RRTS_ENC (a
+                                ; speaker's bit 7: the talk is a chunk's),
+                                ; RRNV_ECHK - the block 31KB longer (23.14.1)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1720,8 +1726,32 @@ RRSV_RUNRAM     equ 30          ; THE RUN'S RAM (REGULUS-SPEC 13.2.2): in a
                                 ;   past its header, CX its bytes, AL = 1 lent
                                 ;   before and as it was left, 0 fresh; CF=1
                                 ;   not in a run, or its cockpit not composed.
-                                ;   No read, any bracket; ask again after a door
-RRSV_COUNT      equ 31
+                                ;   No read, any bracket; ask again after a door.
+                                ;   BX: the LEAST machine's bytes of it (RR_ABI
+                                ;   133, 23.14.1: every card loads the same sets)
+RRSV_ENCRD      equ 31          ; THE ENCOUNTER SETS' READ (REGULUS-SPEC 23.14.3):
+                                ;   ES:DI -> THE RUN'S RAM's head ('EN', its list
+                                ;   of CX rows: dw where, dw bytes, dd the set's
+                                ;   offset in REGULUS.ENC), BX a staging offset
+                                ;   past everything (a set and 1KB of room): each
+                                ;   set read into its place, the head's state
+                                ;   RRES_READ (RRES_BAD a refused read). A
+                                ;   real-mode bracket: AX = RRSV_DEFER, the
+                                ;   state RRES_ASKED until the door reads it
+RRSV_COUNT      equ 32
+RRES_ASKED      equ 1           ; THE RUN'S RAM's head state (23.14.3): read asked
+RRES_READY      equ 2           ;   ...the pool table built (NAV)
+RRES_BAD        equ 3           ;   ...a read refused: no encounters this run
+RRES_READ       equ 4           ;   ...the sets in, the table not yet built
+RRE_HSTATE      equ 6           ; (the head's state byte)
+RRE_HLIST       equ 16          ; (the head's size: the list follows)
+RRK_ENC         equ 0FEh        ; RRSV_TOPIC's THE ENCOUNTER'S CHUNK (23.14.4):
+                                ;   STATE's NAV block RRNV_ECHK (dw the chunk's
+                                ;   offset in THE RUN'S RAM, dw packed, dw
+                                ;   unpacked) into MODELS' topic window - and
+                                ;   RRI_TOPIC while it holds one. No read, any
+                                ;   bracket; CF=1 no run's RAM
+RRNV_ECHK       equ 148         ; NAV block: the chunk descriptor (NE + 16)
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,
@@ -2146,6 +2176,8 @@ RRTB_V1         equ 6           ;   dw V1
 RRTS_NONE       equ 0
 RRTS_STN        equ 1
 RRTS_PILOT      equ 2
+RRTS_ENC        equ 80h         ; | a speaker: the talk is the encounter's
+                                ;   chunk's (23.14.4, RRSV_ENCTOP), not a topic
 RRTE_NONE       equ 0           ; RRTB_OUT: ended with no outcome (END, Esc)
 RRTE_DOCK       equ 1
 RRTE_FIGHT      equ 2

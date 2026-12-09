@@ -7053,6 +7053,82 @@ lone Hercules, each watched go red with every weight 0.
 - **[PICTURE: build/regulus-proto/enc/e2/vga-e2-short-contact.png - the
   jump pulled out short, the free trader hailing]**
 
+## Encounters, wave E3: the words leave the store (`RR_ABI` 133, 2026-12-09)
+
+**The story.** E1 and E2 put seven encounter records in NAV's image and
+their talks in the topic store - a place every talk in the game shares,
+and one that would not hold a hundred encounters. E3's brief: the records
+and their talks go into a pack, `REGULUS.ENC`, of LZB chunks; at NEW RUN
+and CONTINUE a ROLL picks which sets this run uses; they are read into THE
+RUN'S RAM - the composer's home, lent once the cockpit is drawn - and a
+talk's chunk is unpacked only when its encounter fires.
+
+**What plays now.** Nothing a player could tell from E2, which was the
+point: at seed 2A17 the sunwatch buoy still talks at the sun, the survey
+tender still holds and hails at the planet, the free trader still pulls a
+jump short of the beacon - on VGA, CGA and a lone Hercules (MartyPC, the
+rows `regulus-event` and `regulus-intercept-hail`, all six legs). But the
+words on the glass now come out of THE RUN'S RAM: NAV rolled two sets out
+of a directory compiled into it, the spine read them out of the
+package's own last part, and TLK asked for topic 0FEh instead of STORY.
+
+**Decisions.**
+- *A part, not a file.* The contract said a file beside the package. A
+  lazy part of `REGULUS.O88` costs the same read (`READ_AT` on the
+  package's own name, as the module groups are read) and cannot be left
+  behind by a copy. The spec was amended rather than the code bent.
+- *How much RAM, and why that much.* The brief said "the 18 KB loan plus
+  whatever headroom the launch claim leaves - don't invent a store size".
+  The size that is not invented is the segment: THE ADAPTER'S BLOCK grew
+  by exactly the KB that keep the largest home (the lone Hercules') one
+  segment - 31 KB. Every machine's run's RAM grew by the same 31,744
+  bytes; the least (VGA/EGA) is 49,232, and the roll is held to it so a
+  run loads the same sets on every card. The other 34 KB of headroom stay
+  headroom: using them means a second segment in every reader.
+- *A staging room, because sectors.* `READ_AT` on kern_big takes whole
+  sectors. A set starts anywhere in the file, so the spine reads its
+  sectors into a 2 KB room at the end of the least machine's RAM and
+  moves the set's own bytes down. The room is charged to the roll's
+  budget, so it can never be overwritten by a set.
+- *One service, not two.* The plan had `RRSV_ENCTOP` 32 for the chunk.
+  `RRSV_TOPIC` already loads a topic into the window, and TLK already
+  maps a speaker to a topic; a speaker past PILOT used to clamp to STORY,
+  so making it ask topic 0FEh instead cost TLK nothing, and the spine
+  serves 0FEh out of THE RUN'S RAM. A service number spared.
+- *TLK paid its debt.* TLK was 9 bytes over its RAM ratchet (F2's FILLSUB
+  op). Twelve came back - three zeroes stored from AX, three conditional
+  jumps aimed straight at their targets - so TLK is 3 under the ratchet
+  with E3's switch in it.
+- *The BASE module, measured.* The owner asked whether an always-loaded
+  10 KB of text, a dictionary every chunk could reach back into, would
+  pay. It saves 22-39% of a chunk's packed bytes - but a dictionary must
+  sit unpacked in front of the output window, and MODELS is full, so it
+  costs 10 KB of claim to save at most about 10.8 KB of a full run's RAM.
+  On a disk it pays (16-38 KB at 100-200 encounters) without making 200
+  fit one 360 KB disk. Not built; the builder keeps the lever.
+
+**What it cost** (MEASURED): NAV +1,034 bytes (slot M2 29 -> 30 KB); the
+spine +331 and 18 of bss; TLK -12; the topic store 16 -> 14 KB; the block
+108 -> 139 KB; the launch claim 389 -> 420 KB of 454; `regulus360.img`
+283 -> 285 of 354 clusters. The pack is 2,351 bytes in two sets.
+
+**What was tested.** `t_regulus_encmod` (`regulus-enc-exact`) now plays
+the spine's two services in unicorn and holds THE RUN'S RAM - head, read
+list, sets, pool table - to `rrenc.ram_load` byte for byte over five
+galaxies at the least machine's budget and at a CORE-only budget, and
+every fire's chunk descriptor to `rrenc.chunk_at`; three red arms go red
+(the roll's salt, the visited bit, the CORE pass blinded).
+`t_regulus_budget` holds the block to its new derivation. On MartyPC the
+event and hail legs pass on VGA, CGA and Hercules.
+
+**E4, evaluated and not folded.** The out-of-sub-fuel events and the zone
+interception draw from the simulation's own stream, which the recordings
+replay; an encounter record rolls once a place off its own. A fold that
+keeps the replays keeps every outcome's code and replaces a 6-byte odds
+table with 80 bytes of records and a new trigger - about +150 bytes for
+nothing a player sees - so it was left as it is. The ROUTE hail intercept
+moves `RR_SIMVER`; it is the next round's.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

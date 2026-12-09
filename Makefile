@@ -23833,7 +23833,7 @@ $(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc $(RRGEN)/rrshipf.inc apps/regulus/rrderiv
 # NAV (REGULUS-SPEC 17.11): rrnav.py's tunables, the NAV block, the tick's
 # tables and the packed systems (`rrnav.py emit`), R3D's projection and the
 # simulation's offsets
-$(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtexteq.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrgen.inc apps/regulus/rrgalg.inc apps/regulus/rrlane.inc apps/regulus/rrfuel.inc $(RRGEN)/rrgent.inc apps/regulus/rrfacts.inc apps/regulus/rrsite.inc $(RRGEN)/rrsitet.inc apps/regulus/rrenc.inc $(RRGEN)/rrtopic.inc
+$(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtexteq.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrgen.inc apps/regulus/rrgalg.inc apps/regulus/rrlane.inc apps/regulus/rrfuel.inc $(RRGEN)/rrgent.inc apps/regulus/rrfacts.inc apps/regulus/rrsite.inc $(RRGEN)/rrsitet.inc apps/regulus/rrenc.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrencdir.inc
 # THE SITES (REGULUS-SPEC 22): the generator's and the scan's tables
 $(RRGEN)/rrsitet.inc: tools/rrsite.py tools/rrgal.py tools/rrnav.py | $(BUILD)
 	@mkdir -p $(RRGEN)
@@ -23931,6 +23931,14 @@ $(RRGEN)/rrtopic.inc: $(RRGEN)/rrtext.inc tools/rrtext.py tools/os88lz.py $(wild
 	@mkdir -p $(RRGEN)
 	python3 tools/rrtext.py --emit $(RRGEN) --part topics
 $(RRTOPICS) $(RRTOPS) $(RRGEN)/rrtalkd.inc: $(RRGEN)/rrtopic.inc ;
+# THE ENCOUNTER PACK (REGULUS-SPEC 23.6, 23.14, Wave E3): the encounter
+# records and their talks out of apps/regulus/art/encounters/, sets of LZB
+# chunks - the package's LAST part, read by the spine into THE RUN'S RAM at
+# a run's start - and NAV's copy of its directory (the roll reads nothing)
+$(RRGEN)/regulus.enc: tools/rrenc.py tools/rrtalk.py tools/os88lz.py tools/rrgal.py $(wildcard apps/regulus/art/encounters/*.txt) | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrenc.py pack $@
+$(RRGEN)/rrencdir.inc: $(RRGEN)/regulus.enc ;
 $(RRGEN)/rrtexteq.inc: $(RRGEN)/rrtext.inc
 	grep -E '^[A-Za-z_0-9]+ equ ' $< > $@
 # THE PROPS (REGULUS-SPEC 11.6, Wave N7): every model under
@@ -23996,9 +24004,9 @@ $(RRGPADSTAMP): | $(BUILD)
 	@rm -f $(BUILD)/.rrgpad*
 	@touch $@
 $(BUILD)/rrgd.rrg $(BUILD)/rrgs.rrg: RRG_PAD = $(if $(RRGPAD),--pad-to $(RRGPAD))
-$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRTOPS) $(RRGROUPS) tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRTOPS) $(RRGROUPS) $(RRGEN)/regulus.enc tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
 	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(addprefix --group ,$(RRGROUPS)) $(RRMODBINS)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(RRGROUPS) $(RRCKBINS) $(RRWTBINS)) --part-compress $(RRPARTZ)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(RRGROUPS) $(RRCKBINS) $(RRWTBINS) $(RRGEN)/regulus.enc) --part-compress $(RRPARTZ)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
 $(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<

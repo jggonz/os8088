@@ -269,16 +269,26 @@ def block_bad(bt, blk_kb, need_of, store, ck):
             bad.append("machine %d: the home's bytes are not to the block's "
                        "end" % rid)
         top = max(top, h + para(ck[letter]))
-    if blk_kb != -(-top // 64):
+    # THE RUN'S HEADROOM (REGULUS-SPEC 23.14.1): past the largest machine's
+    # pieces, the KB that keep the largest home one segment (0FFFFh bytes)
+    base = -(-top // 64)
+    homes = [r[4] for r in bt if r[0] in r3]
+    runx = max(0, (0xFFFF - max([(base * 64 - h) * 16 for h in homes] or [0])) // 1024)
+    if blk_kb != base + runx:
         bad.append("the block is %d KB and the largest machine needs %d "
-                   "paragraphs" % (blk_kb, top))
+                   "paragraphs, the run's headroom %d KB" % (blk_kb, top, runx))
+    if homes and max((blk_kb * 64 - h) * 16 for h in homes) > 0xFFFF:
+        bad.append("a home past one segment (23.14.1)")
     return bad
 
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
 # comes undone fails here (the audit's Part B, its item named)
-BLK_KB = (108, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
-              "composer's home one row cut per machine (REGULUS-SPEC 2.4)")
+BLK_KB = (139, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
+              "composer's home one row cut per machine (REGULUS-SPEC 2.4); +31 "
+              "KB at RR_ABI 133, THE RUN'S HEADROOM (23.14.1): the encounter "
+              "sets in THE RUN'S RAM, the largest home one segment - spent "
+              "deliberately out of the ceiling's headroom, not a saving undone")
 RAM_KB = {"M1": (44, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6)"),
@@ -292,17 +302,20 @@ SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
              "129: 10,043 -> 1,855 bytes of bss)")
 MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
-STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
-            "+2 KB at the ENCOUNTERS' E1-E2 (REGULUS-SPEC 23.13): their seven "
-            "talks live in the store (1,664 bytes packed) until E3 moves them "
-            "into REGULUS.ENC's chunks, when this falls back")
-TLK_BYTES = (14257, "the station core's own small tables (the hull's "
+STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+            "the ENCOUNTERS' talks (E1-E2's +2 KB) in REGULUS.ENC's chunks "
+            "since E3 (23.14), not the store")
+TLK_BYTES = (14254, "the station core's own small tables (the hull's "
              "patterns, the grade squares, the lamps, F2's TANKER name) in STC "
              "read cs:, out of THE FRONT - TLK's image + bss (REGULUS-SPEC "
              "19.13.3, RR_ABI 126); +49 at RR_ABI 127 for PANNIER's two hold "
              "cells (19.4.1): STNC_PMASK, 32 in THE FRONT's class table, "
              "st_pnmask's far pointer and st_tmask calling it; +1 at RR_ABI "
-             "128: F2's st_tnk, the station core's tanker flag, part A's bss")
+             "128: F2's st_tnk, the station core's tanker flag, part A's bss; "
+             "+9 at RR_ABI 132 (F2's FILLSUB op), paid back at 133 with 12 "
+             "more: st_tbg's zeroes from AX, three conditional jumps straight "
+             "to their targets, and E3's encounter topic (RRTS_ENC) in place of "
+             "the speaker clamp, at no cost")
 
 
 def shl_map(src, rrgen):

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """rrenc.py - Regulus Run's ENCOUNTERS: the INTERCEPT, the EVENT and the
-text sets they speak from (docs/REGULUS-SPEC.md 23). A HOST REFERENCE
-MODEL: the guest has no code for any of this yet (REGULUS-ENCOUNTERS-PLAN).
+text sets they speak from (docs/REGULUS-SPEC.md 23). The HOST REFERENCE
+MODEL that NAV's rrenc.inc is held to, and the BUILDER of REGULUS.ENC (E3,
+23.14: `pack`, deterministic).
 
 This module is NORMATIVE for:
 
@@ -24,6 +25,9 @@ This module is NORMATIVE for:
     python3 tools/rrenc.py text                  # the shipped talks' packed sizes (23.9)
     python3 tools/rrenc.py counts [-n 60] [-j 4] [--json F]
                                                  # the measured counts (the dated report)
+    python3 tools/rrenc.py pack build/rrgen/regulus.enc
+                                                 # REGULUS.ENC and NAV's rrencdir.inc (make)
+    python3 tools/rrenc.py base                  # the BASE text module's figures (23.14.8)
 
 The counts drive tools/rrplay.py (the playbot) over many galaxies and record
 every place it ARRIVES at - the same Run, policy and models, a recorder
@@ -228,76 +232,174 @@ def entry_table(gseed, node, pois, holder, tier, pool, placed, vis, entry=None, 
     return tab
 
 
-def poi_entry(gseed, node, i, poi, holder, tier, pool, vis, through=False):
+def poi_entry(gseed, node, i, poi, holder, tier, pool, vis, through=False, pois=None):
     """ONE POI's entry of the EVENT TABLE, computed when it is asked (23.5.4
-    as built in E1-E2: NAV's ne_entry). With no PLACED record in the pool it
-    is exactly entry_table(...)[i] for a POI the ship did not enter AT - the
-    selfcheck holds that - so NAV keeps no table until the pool is the run's
-    (E3). -> the pool index, or None"""
+    as built: NAV's ne_entry). It is exactly entry_table(...)[i] for a POI
+    the ship did not enter AT - the selfcheck holds that - so NAV keeps no
+    table (23.13.2 1, 23.14.5). PLACED records (E3): a pool record with
+    `pnode` this node lands on the `pord`-th POI of its classes here (mod
+    their count; `pois` the system's POIs), the first in pool order wins.
+    -> the pool index, or None"""
     if i < 16 and (vis >> i) & 1:
         return None
+    if pois is not None:
+        for k, r in enumerate(pool):
+            if r['flags'] & EF_PLACED and r.get('pnode', 0xFF) == node:
+                idx = [j for j, p in enumerate(pois) if (r['places'] >> place_class(p)) & 1]
+                if idx and idx[r['pord'] % len(idx)] == i:
+                    return k
     hit, st = arrival_roll(gseed, node, i, poi, through)
     if not hit:
         return None
     return pick(pool, st, place_class(poi), holder, tier)
 
 
-# ---------------------------------------------------------------- THE BUILT-IN RECORDS (E1-E2)
-# 23.4.1's CORE records, the first authored ones: in NAV's image (apps/
-# regulus/rrenc.inc, ne_core - t_regulus_enc holds its bytes to these). Until
-# E3 they ARE the pool. Their talks are in the resident topic store (apps/
-# regulus/art/talks/encounters.txt): ER_CHUNK CHUNK_STORE says so, ER_NODE is
-# the talk's first node in its topic (rrtalk.number: a pilot's talk PARLEY's,
-# a talk nobody speaks STORY's - 20.6's speaker picks the topic). E3 makes the
-# chunk a set's and the node the chunk's; the record's shape does not change.
-CHUNK_STORE = 0xFF
+# ---------------------------------------------------------------- THE SHIPPED SETS (E3)
+# E1-E2's seven records were CORE records in NAV's image with their talks in
+# the topic store (CHUNK_STORE). E3 (23.14) moves BOTH into REGULUS.ENC: a
+# record's ER_CHUNK is its set's chunk and ER_NODE a node of that chunk. The
+# records are authored here (SETS), their talks in apps/regulus/art/
+# encounters/<file> - one file a set, every talk of the file in the set.
+CHUNK_STORE = 0xFF      # (E1-E2's "the topic store": no record has it since E3)
 STAND_SHORT = 24        # SHORT's stand-off, x STAND_UNIT: 1,536 su short of the place
 FAC_MERIDIAN, FAC_GORSE, FAC_FEDS = 1, 2, 4     # rrfac.FACTIONS' ids
 PCM_SHORT = PCM_PLACES & ~(1 << (N.K_STATION - 1))  # a ship comes out short of any place
 #                                               # but a station (23.3: a station's own
 #                                               # traffic is 17.8's)
+# THE PROP PLACES (23.4.3): a place whose local object is a PROP in R3D's
+# guest slot - a belt, a beacon, a wreck, a comet, and every SITE (a site's
+# POI is one of those kinds). An ARRIVE record with a SHIP at one needs the
+# HELD place (the prop drawn as a background while the ship holds the
+# guest slot), which is NOT BUILT: the pack builder refuses such a record
+# (HELD_BUILT False) - 23.13.2 7, 23.14.
+PCM_PROPS = (1 << (N.K_BELT - 1)) | (1 << (N.K_BEACON - 1)) | (1 << (N.K_WRECK - 1)) | \
+    (1 << (N.K_COMET - 1)) | (1 << PC_SITE)
+HELD_BUILT = False
+ENCDIR = os.path.join(ROOT, 'apps', 'regulus', 'art', 'encounters')
+CHUNK_CAP = 4096        # a chunk's UNPACKED bytes at most (the builder's cut, 23.6.1:
+                        # 2-4 KB packed; a talk past it is a chunk alone, to RRK_MAX)
 CORE = (
     # E1: EVENTS at the places with nothing to do (23.10: author for them first)
-    dict(talk='ENCSUN', trig=TRIG_ARRIVE, flags=EF_CORE | EF_ATONCE,
+    dict(talk='ENCSUN', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=1 << (N.K_SUN - 1), weight=8),
-    dict(talk='ENCNEB', trig=TRIG_ARRIVE, flags=EF_CORE | EF_ATONCE,
+    dict(talk='ENCNEB', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=1 << (N.K_NEBULA - 1), weight=8),
-    dict(talk='ENCCOM', trig=TRIG_ARRIVE, flags=EF_CORE | EF_ATONCE,
+    dict(talk='ENCCOM', trig=TRIG_ARRIVE, flags=EF_ATONCE,
          places=1 << (N.K_COMET - 1), weight=8),
-    dict(talk='ENCSURV', trig=TRIG_ARRIVE, flags=EF_CORE, places=1 << (N.K_PLANET - 1),
+    dict(talk='ENCSURV', trig=TRIG_ARRIVE, flags=0, places=1 << (N.K_PLANET - 1),
          weight=8, spawn=SP_CIVFIGHT, sfac=FAC_MERIDIAN, v0=90),
     # E2: INTERCEPTS - SHORT, one ship that holds or cruises and hails
-    dict(talk='ENCTRAD', trig=TRIG_SHORT, flags=EF_CORE, stand=STAND_SHORT, places=PCM_SHORT,
+    dict(talk='ENCTRAD', trig=TRIG_SHORT, flags=0, stand=STAND_SHORT, places=PCM_SHORT,
          weight=6, spawn=SP_CIVIL, sfac=FAC_MERIDIAN, v0=150, v1=110),
-    dict(talk='ENCPATR', trig=TRIG_SHORT, flags=EF_CORE, stand=STAND_SHORT, places=PCM_SHORT,
+    dict(talk='ENCPATR', trig=TRIG_SHORT, flags=0, stand=STAND_SHORT, places=PCM_SHORT,
          facs=1 << (FAC_FEDS - 1), weight=12, spawn=SP_HOLD, sfac=FAC_FEDS, v0=40),
-    dict(talk='ENCPROS', trig=TRIG_SHORT, flags=EF_CORE, stand=STAND_SHORT,
+    dict(talk='ENCPROS', trig=TRIG_SHORT, flags=0, stand=STAND_SHORT,
          places=(1 << (N.K_BELT - 1)) | (1 << (N.K_COMET - 1)) | (1 << (N.K_WRECK - 1)),
          weight=8, spawn=SP_CIVFIGHT, sfac=FAC_GORSE, v0=60),
 )
+# THE SETS REGULUS.ENC SHIPS (23.6.1): id, the talks' file, the set's own
+# tiers, factions, roll weight and flags (SF_CORE: loaded first, every run),
+# its records. The pool's order is the load order, so CORE then HAILS keep
+# E1-E2's record order (the pick walks it) in every galaxy that loads both.
+SETS = (
+    dict(id=1, name='CORE', file='core.txt', flags=1, weight=16, tlo=0, thi=7, facs=0,
+         recs=CORE[:4]),
+    dict(id=2, name='HAILS', file='hails.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
+         recs=CORE[4:]),
+)
 
 
-def core_pool(nodes=None):
-    """CORE as records (dicts read_record gives): each talk's first node
-    resolved through rrtalk's numbering (`nodes`: {talk: node} to skip it)"""
-    if nodes is None:
-        import rrtalk as R
-        ts = R.load()
-        ids = R.number(ts)
-        nodes = {t['name']: ids[(t['name'], t['nodes'][0]['name'])] for t in ts}
-    out = []
-    for c in CORE:
-        r = dict(trig=c['trig'], flags=c['flags'], stand=c.get('stand', 0), places=c['places'],
-                 facs=c.get('facs', 0), tlo=0, thi=7, weight=c['weight'], spawn=c.get('spawn', SP_NONE),
-                 prof=0, ship=0, sfac=c.get('sfac', 0), chunk=CHUNK_STORE, node=nodes[c['talk']],
-                 v0=c.get('v0', 0), v1=c.get('v1', 0))
-        assert rec_ok(r), c['talk']
-        out.append(r)
+def held_ok(r):
+    """the HELD rule (23.14): no SHIP on an ARRIVE at a PROP place until the
+    held place is built"""
+    return HELD_BUILT or not (r['trig'] == TRIG_ARRIVE and r['spawn'] != SP_NONE
+                              and r['places'] & PCM_PROPS)
+
+
+def set_talks(sd, path=None):
+    """a set's talks (rrtalk.load of its file), held to rrtalk's check as
+    the store's are"""
+    import rrtalk as R
+    ts = R.load(path or os.path.join(ENCDIR, sd['file']))
+    R.check(ts, quiet=True)
+    return ts
+
+
+def chunk_ids(talks):
+    """a chunk's node numbers: its talks' nodes from 0, in order"""
+    import rrtalk as R
+    return R.number([dict(t, topic='ENC') for t in talks])
+
+
+def chunk_of(talks):
+    """a chunk's unpacked bytes: an ENC_TOPIC 'RRK' topic of its talks' nodes"""
+    import rrtalk as R
+    ids = chunk_ids(talks)
+    return chunk_topic([[R.node_bytes(t, nd, ids) for nd in t['nodes']] for t in talks])
+
+
+def chunk_talks(ts, cap=CHUNK_CAP):
+    """the talks cut into CHUNKS, whole, in file order, each at most `cap`
+    unpacked bytes (a talk past it alone) -> [[talk]]. A chunk numbers its
+    own nodes from 0, so its gotos and its records' ER_NODE are the chunk's."""
+    out, cur = [], []
+    for t in ts:
+        if cur and len(chunk_of(cur + [t])) > cap:
+            out.append(cur)
+            cur = []
+        cur.append(t)
+    if cur:
+        out.append(cur)
     return out
 
 
-def core_bytes(nodes=None):
-    return b''.join(record_bytes(r) for r in core_pool(nodes))
+def build_set(sd, path=None):
+    """-> (the set's bytes, its records as read_record gives them). Refuses
+    a record 23.3 refuses, a record with EF_CORE (NAV's own, 23.4.1), a
+    SHIP at a PROP place on ARRIVAL (HELD, above) and a talk not in the file"""
+    ts = set_talks(sd, path)
+    byname = {t['name']: t for t in ts}
+    chunks = chunk_talks(ts)
+    where = {}
+    for ci, ch in enumerate(chunks):
+        ids = chunk_ids(ch)
+        for t in ch:
+            where[t['name']] = (ci, ids[(t['name'], t['nodes'][0]['name'])])
+    recs = []
+    for c in sd['recs']:
+        if c['talk'] not in byname:
+            raise ValueError('set %s: record %s has no talk in %s' % (sd['name'], c['talk'], sd['file']))
+        ci, nd = where[c['talk']]
+        r = dict(trig=c['trig'], flags=c['flags'], stand=c.get('stand', 0), places=c['places'],
+                 facs=c.get('facs', 0), tlo=c.get('tlo', 0), thi=c.get('thi', 7), weight=c['weight'],
+                 spawn=c.get('spawn', SP_NONE), prof=c.get('prof', 0), ship=c.get('ship', 0),
+                 sfac=c.get('sfac', 0), chunk=ci, node=nd, v0=c.get('v0', 0), v1=c.get('v1', 0))
+        if r['flags'] & EF_CORE:
+            raise ValueError("set %s: %s: EF_CORE is NAV's own records' (23.4.1)" % (sd['name'], c['talk']))
+        if not rec_ok(r):
+            raise ValueError("set %s: record %s breaks 23.3's rules" % (sd['name'], c['talk']))
+        if not held_ok(r):
+            raise ValueError('set %s: record %s puts a SHIP at a PROP place on ARRIVAL - the HELD '
+                             'place (23.4.3) is not built' % (sd['name'], c['talk']))
+        recs.append(r)
+    raw = [chunk_of(ch) for ch in chunks]
+    return set_bytes(sd['id'], recs, raw, sd['tlo'], sd['thi'], sd['facs'], sd['weight'],
+                     sd['flags']), recs
+
+
+def ship_pack(sets=SETS):
+    """REGULUS.ENC as the build ships it: deterministic, the same talks make
+    the same bytes"""
+    return pack_build([build_set(sd)[0] for sd in sets])
+
+
+def core_pool(nodes=None):
+    """the shipped records in pool order when every set loads (E1-E2's name
+    for the built-in table; `nodes` is ignored since E3)"""
+    out = []
+    for sd in SETS:
+        out += build_set(sd)[1]
+    return out
 
 
 # ---------------------------------------------------------------- the set pack (23.6)
@@ -323,9 +425,9 @@ def chunk_topic(talk_blobs):
                                         if hasattr(X, 'WIDTHS') else 25, 42, 0) + bytes(rows) + bytes(body))
 
 
-def lzb(b):
+def lzb(b, prefix=b""):
     import os88lz as L
-    return L.lzb_compress(b)
+    return L.lzb_compress(b, prefix=prefix)
 
 
 def unlzb(b, n):
@@ -405,9 +507,33 @@ def pack_read(b):
     return dict(key=key, sets=out)
 
 
-# ---------------------------------------------------------------- the run's start (23.6)
+# ---------------------------------------------------------------- the run's start (23.6, 23.14)
 SF_CORE = 1         # a set's flags: always loaded first (the fuel events' and the
                     # intercepts' talks, once they are text)
+LIST_ROW = 8        # THE READ LIST (23.14.3): dw the set's place in THE RUN'S RAM, dw
+                    # its bytes, dd its offset in the pack
+POOL_ROW = 6        # THE POOL TABLE: dw the record, dw its set, db the node it is
+                    # PLACED at (0FFh not placed), db its ordinal
+NDIR_ROW = 12       # NAV's generated DIRECTORY (rrencdir.inc): dw the set's offset in
+                    # the pack's bits 0-15, db 16-23, db its id, dw bytes, dw the
+                    # CHARGE, db tiers, db factions, db weight, db flags
+RAM_BASE = 16       # RRSV_RUNRAM's DI: THE RUN'S RAM past the lender's head
+RS_ASKED, RS_READY, RS_BAD = 1, 2, 3    # the head's state byte
+MAX_LOAD = 32       # sets a run loads at most (the list's rows)
+
+
+def enc_stage(directory):
+    """THE STAGING ROOM at THE RUN'S RAM's end (23.14.3): the spine reads a
+    set's WHOLE SECTORS there (READ_AT's precondition, SPEC.md 18.4.4.2) and
+    moves its own bytes down to their place - the largest set, a head slack
+    of up to 511 bytes, the tail to its sector"""
+    return ((max([0] + [s['bytes'] for s in directory]) + 1022) // 512) * 512
+
+
+def charge(nbytes, nrec):
+    """what a set costs THE RUN'S RAM: its bytes (even), its read list row
+    and a pool row a record (23.14.3)"""
+    return ((nbytes + 1) & ~1) + LIST_ROW + POOL_ROW * nrec
 
 
 def galaxy_facts(g):
@@ -422,18 +548,22 @@ def galaxy_facts(g):
 def roll_sets(gseed, g, directory, budget):
     """THE RUN-START ROLL: CORE sets first, then a weighted draw without
     replacement among the sets this galaxy can use (a faction present, a
-    tier present), each taken while it fits `budget` bytes of THE RUN'S
-    RAM and skipped when it does not -> [directory index] in load order.
-    A pure function of the galaxy seed: CONTINUE loads the same sets."""
+    tier present), each taken while its CHARGE fits `budget` bytes of THE
+    RUN'S RAM and skipped when it does not -> [directory index] in load
+    order (at most MAX_LOAD). A pure function of the galaxy seed: CONTINUE
+    loads the same sets."""
     G = _gal()
     st = G.Stream(G.mix(gseed, ENC_SALT))
     facs, tiers = galaxy_facts(g)
     left = budget
     out = []
+
+    def cost(s):
+        return s.get('charge', s['bytes'])
     for i, s in enumerate(directory):
-        if s['flags'] & SF_CORE and s['bytes'] <= left:
+        if s['flags'] & SF_CORE and cost(s) <= left and len(out) < MAX_LOAD:
             out.append(i)
-            left -= s['bytes']
+            left -= cost(s)
     cand = [i for i, s in enumerate(directory) if not s['flags'] & SF_CORE
             and (not s['facs'] or s['facs'] & facs)
             and any(s['tlo'] <= t <= s['thi'] for t in tiers)]
@@ -445,9 +575,9 @@ def roll_sets(gseed, g, directory, budget):
                 break
             x -= directory[i]['weight']
         cand.remove(i)
-        if directory[i]['bytes'] <= left:
+        if cost(directory[i]) <= left and len(out) < MAX_LOAD:
             out.append(i)
-            left -= directory[i]['bytes']
+            left -= cost(directory[i])
     return out
 
 
@@ -456,7 +586,8 @@ def place_records(gseed, g, pool):
     node (its tier window, its faction mask against the node's holder; not
     home, not REGULUS) and an ORDINAL among that node's POIs of its classes,
     resolved at the node's entry (entry_table) -> [(pool index, node,
-    ordinal)]. A record no node suits is not placed."""
+    ordinal)]. A record no node suits is not placed (its two draws are
+    taken all the same)."""
     G = _gal()
     st = G.Stream(G.mix(gseed, ENC_SALT ^ 0x5A5A))
     out = []
@@ -471,12 +602,53 @@ def place_records(gseed, g, pool):
     return out
 
 
+def ram_load(gseed, g, raw, ram_bytes):
+    """THE RUN'S RAM as NAV leaves it once the read is in (23.14.3) - the
+    guest's layout byte for byte from RAM_BASE: the HEAD (16: 'EN', db 1,
+    db the sets, dw gseed, db RS_READY, db 0, dw the pool's records, dw the
+    pool table's offset, dw 0, dw the end), the READ LIST (a LIST_ROW a
+    set), the SETS (each at an even offset, verbatim), the POOL TABLE (a
+    POOL_ROW a record, the placement in it). Offsets are the segment's
+    (RAM_BASE included). `ram_bytes` is RRSV_RUNRAM's BX: the least
+    machine's bytes past the lender's head -> dict(image, order, pool
+    [record + set, k, pnode, pord], placed)"""
+    pk, d = pack_dir(raw)
+    order = roll_sets(gseed, g, d, ram_bytes - RAM_HEAD - enc_stage(d))
+    at = RAM_BASE + RAM_HEAD + LIST_ROW * len(order)
+    lst, body, where = bytearray(), bytearray(), []
+    for i in order:
+        s = raw[d[i]['off']:d[i]['off'] + d[i]['bytes']]
+        lst += struct.pack('<HHI', at, len(s), d[i]['off'])
+        where.append(at)
+        body += s + (b'\0' if len(s) & 1 else b'')
+        at += (len(s) + 1) & ~1
+    pool = []
+    for k, i in enumerate(order):
+        s = pk['sets'][i]
+        for j, r in enumerate(s['recs']):
+            pool.append(dict(r, set=s['id'], k=j, roff=where[k] + SET_HEAD + REC_BYTES * j,
+                             soff=where[k], pnode=0xFF, pord=0xFF))
+    placed = place_records(gseed, g, pool)
+    G = _gal()
+    st = G.Stream(G.mix(gseed, ENC_SALT ^ 0x5A5A))
+    for pi, r in enumerate(pool):           # (the ordinal is the second draw even
+        if r['flags'] & EF_PLACED:          # where no node suits: the row keeps it)
+            st.draw()
+            r['pord'] = st.draw()
+    for pi, nd, o in placed:
+        pool[pi]['pnode'] = nd
+    pt = at
+    for r in pool:
+        body += struct.pack('<HHBB', r['roff'], r['soff'], r['pnode'], r['pord'])
+        at += POOL_ROW
+    head = b'EN' + bytes([1, len(order)]) + struct.pack('<HBBHHHH', gseed & 0xFFFF, RS_READY, 0,
+                                                        len(pool), pt, 0, at)
+    return dict(image=head + bytes(lst) + bytes(body), order=order, pool=pool, placed=placed)
+
+
 def ram_image(pack, order):
-    """THE RUN'S RAM as the read leaves it (23.6.4): the head ('EN', db
-    VERSION, db sets, dw the pack's key, dw gseed (filled by the caller),
-    dw bytes, 6 x 0), the load list (db set id each, even-padded), then the
-    sets verbatim, back to back -> bytes. The placements (2 bytes each)
-    follow, written by the roll."""
+    """(23.6.4's first form, kept for the counts) the sets' bytes behind a
+    head and a load list -> bytes"""
     sets = [pack['raw'][pack['dir'][i]['off']:pack['dir'][i]['off'] + pack['dir'][i]['bytes']]
             for i in order]
     lst = bytes(pack['dir'][i]['id'] for i in order)
@@ -496,6 +668,37 @@ def pool_of(pk, order):
         for k, r in enumerate(s['recs']):
             out.append(dict(r, set=s['id'], k=k))
     return out
+
+
+def chunk_at(raw_set, c):
+    """a set's bytes and a chunk -> (its packed bytes' offset in the set,
+    packed, unpacked) - the guest's walk (ne_fire's descriptor, 23.14.4)"""
+    nr, nc = raw_set[2], raw_set[3]
+    ct = SET_HEAD + REC_BYTES * nr
+    p = ct + CHUNK_ROW * nc
+    for k in range(c):
+        p += struct.unpack_from('<H', raw_set, ct + CHUNK_ROW * k)[0]
+    pl, rl = struct.unpack_from('<HH', raw_set, ct + CHUNK_ROW * c)
+    return p, pl, rl
+
+
+def emit_dir(raw):
+    """NAV's copy of the DIRECTORY (23.6.1: the roll needs no read before it
+    knows what to read) -> rrencdir.inc's text"""
+    pk, d = pack_dir(raw)
+    out = ['; GENERATED by tools/rrenc.py dir: REGULUS.ENC\'s directory for NAV (REGULUS-SPEC',
+           '; 23.6.1, 23.14.2) - never edit, never commit',
+           'ENC_NSETS   equ %d' % len(d), 'ENC_KEY     equ 0%04Xh' % pk['key'],
+           'ENC_BYTES   equ %d' % len(raw), 'ENC_STAGE   equ %d' % enc_stage(d),
+           '%macro ENC_DIR 0']
+    for s in d:
+        out.append('    dw 0%04Xh' % (s['off'] & 0xFFFF))
+        out.append('    db %d, %d ; set %d' % (s['off'] >> 16, s['id'], s['id']))
+        out.append('    dw %d, %d' % (s['bytes'], s['charge']))
+        out.append('    db %d, %d, %d, %d' % (s['tlo'] | (s['thi'] << 4), s['facs'], s['weight'],
+                                               s['flags']))
+    out.append('%endmacro')
+    return '\n'.join(out) + '\n'
 
 
 # ---------------------------------------------------------------- the TEXT (23.9)
@@ -542,6 +745,87 @@ def text_figures(quiet=False):
         print('%8s %7s %8s %8s %6s' % ('chunk', 'chunks', 'raw', 'packed', 'ratio'))
         for r in rows:
             print('%8d %7d %8d %8d %6.3f' % (r['cap'], r['chunks'], r['raw'], r['packed'], r['ratio']))
+    return out
+
+
+def base_figures(quiet=False, cap=10240):
+    """THE BASE TEXT MODULE, MEASURED (23.14.8; the owner's idea, 2026-12-09:
+    about 10KB of shared lines and passages, always loaded, that an
+    encounter's talk links into). LZB already has the mechanism - a PRESET
+    DICTIONARY (os88lz `prefix`: a chunk's matches may copy out of bytes
+    standing in front of it), so the base is modelled exactly as it would
+    be built: up to `cap` bytes of other talks' node entries in front of a
+    chunk. Two measurements on the SHIPPED words (every talk of the store
+    and of the encounter sets, 26 talks): (1) each encounter talk packed
+    alone vs with the store's talks as the base; (2) LEAVE ONE OUT over
+    every chunk - packed alone vs with up to `cap` bytes of the OTHER words
+    as the base, CHUNK by chunk (the builder's cut) - the share a new chunk
+    in the same voice saves. The
+    projection multiplies that share into 100 and 200 encounters at
+    23.12's 965 bytes packed an encounter."""
+    import rrtalk as R
+    store = R.load()
+    store_ids = R.number(store)
+    enc = []
+    for sd in SETS:
+        enc += set_talks(sd)
+    enc_ids = chunk_ids(enc)
+
+    def blob(t, ids):
+        return b''.join(R.node_bytes(t, nd, ids) for nd in t['nodes'])
+    sb = [blob(t, store_ids) for t in store]
+    eb = [blob(t, enc_ids) for t in enc]
+    base_store = b''.join(sb)[-cap:]
+    e_alone = sum(len(lzb(b)) for b in eb)
+    e_base = sum(len(lzb(b, prefix=base_store)) for b in eb)
+    allb = sb + eb
+    chs, cur = [], b''                      # the words cut as the builder cuts a
+    for b in allb:                          # set: CHUNK_CAP chunks of whole talks
+        if cur and len(cur) + len(b) > CHUNK_CAP:
+            chs.append(cur)
+            cur = b''
+        cur += b
+    chs.append(cur)
+    lo_alone = lo_base = 0
+    for k, b in enumerate(chs):
+        others = b''.join(x for j, x in enumerate(chs) if j != k)[-cap:]
+        lo_alone += len(lzb(b))
+        lo_base += len(lzb(b, prefix=others))
+    share = 1 - lo_base / lo_alone
+    # LABELS and LINES repeated word for word (what a base of shared lines
+    # would hold): every choice label and paragraph across the 26 talks
+    from collections import Counter as C_
+    labs, paras = C_(), C_()
+    for t in store + enc:
+        for nd in t['nodes']:
+            for p in nd['paras']:
+                if p:
+                    paras[p] += 1
+            for c in nd['choices']:
+                labs[c['label']] += 1
+    dup_lab = sum((n - 1) * (len(l) + 1) for l, n in labs.items() if n > 1)
+    dup_par = sum((n - 1) * (len(p) + 1) for p, n in paras.items() if n > 1)
+    base_packed = len(lzb(base_store))
+    out = dict(talks=len(allb), raw=sum(len(b) for b in allb), enc_alone=e_alone, enc_base=e_base,
+               lo_alone=lo_alone, lo_base=lo_base, share=share, dup_labels=dup_lab,
+               dup_paras=dup_par, base_raw=len(base_store), base_packed=base_packed, proj={})
+    for n in (100, 200):
+        packed = 965 * n
+        out['proj'][n] = dict(packed=packed, saved=int(packed * share))
+    if not quiet:
+        print('the shipped words: %d talks, %d bytes of node entries' % (out['talks'], out['raw']))
+        print('(1) the 7 encounter talks packed alone %d, with the store\'s talks as a %d-byte base %d '
+              '(%.1f%% less)' % (e_alone, len(base_store), e_base, 100 * (1 - e_base / e_alone)))
+        print('(2) leave one out, the %d talks cut into %d chunks of %d: alone %d, with %d bytes of '
+              'the others as the base %d: a new chunk saves %.1f%%' % (out['talks'], len(chs), CHUNK_CAP,
+                                                                      lo_alone, cap, lo_base, 100 * share))
+        print('    word-for-word repeats: labels %d bytes, paragraphs %d bytes (all %d talks)' % (
+            dup_lab, dup_par, out['talks']))
+        print('    the base itself: %d bytes resident (unpacked: a dictionary is read where it '
+              'stands), %d packed on the disk' % (len(base_store), base_packed))
+        for n, v in out['proj'].items():
+            print('    %d encounters: %d bytes packed, the base saves about %d on the disk' % (
+                n, v['packed'], v['saved']))
     return out
 
 
@@ -617,7 +901,8 @@ def synth_rec(st):
 def pack_dir(raw):
     pk = pack_read(raw)
     d = [dict(id=s['id'], off=s['off'], bytes=s['bytes'], tlo=s['tlo'], thi=s['thi'],
-              facs=s['facs'], weight=s['weight'], flags=s['flags']) for s in pk['sets']]
+              facs=s['facs'], weight=s['weight'], flags=s['flags'],
+              charge=charge(s['bytes'], len(s['recs']))) for s in pk['sets']]
     return pk, d
 
 
@@ -918,8 +1203,54 @@ def selfcheck():
     # the CORE pool (no placed record) and with the synthetic one less its
     # placed records - at every POI, with and without bits, through or not
     core = core_pool()
-    chk(len(core) == len(CORE) and all(rec_ok(r) for r in core), 'the CORE records keep the rules')
-    chk(len(core_bytes()) == REC_BYTES * len(CORE), 'the CORE table is 16 bytes a record')
+    chk(len(core) == len(CORE) and all(rec_ok(r) and held_ok(r) for r in core),
+        'the shipped records keep the rules')
+    # (E3) the shipped pack: deterministic, round-trips, chunks inside the cap
+    raw_s = ship_pack()
+    chk(raw_s == ship_pack(), 'the pack builder is deterministic')
+    pks, ds = pack_dir(raw_s)
+    chk([s['id'] for s in pks['sets']] == [sd['id'] for sd in SETS], 'the pack holds SETS in order')
+    for s in pks['sets']:
+        for p, rl in s['chunks']:
+            u = unlzb(p, rl)
+            chk(u[:4] == b'RRK\x01' and u[7] == ENC_TOPIC and rl <= RRK_MAX, 'a shipped chunk is an ENC topic')
+    # RED ARM: a SHIP on an ARRIVE at a PROP place (a belt) is refused - the HELD
+    # place is not built
+    held = dict(SETS[0], recs=(dict(CORE[3], places=1 << (N.K_BELT - 1)),))
+    try:
+        build_set(held)
+        chk(False, 'a ship at a prop place on arrival is refused')
+    except ValueError:
+        pass
+    chk(build_set(dict(SETS[1]))[1][0]['places'] & (1 << (N.K_BELT - 1)),
+        'a SHORT ship at a belt is allowed (the place stays distant)')
+    # (E3) THE RUN'S RAM: the roll fits the budget, CONTINUE is the same bytes,
+    # the pool is load order, the records the pack's
+    for gs in (7, 0x2A17, 0xC0DE):
+        g3 = G.galaxy(gs)
+        a, b2 = ram_load(gs, g3, raw_s, 49232), ram_load(gs, g3, raw_s, 49232)
+        chk(a['image'] == b2['image'], 'THE RUN\'S RAM is a pure function of the seed')
+        chk(len(a['image']) + RAM_BASE <= 49232 + RAM_BASE, 'the load fits the budget')
+        chk([r['set'] for r in a['pool']] == [1, 1, 1, 1, 2, 2, 2], 'every shipped set loads, CORE first')
+        small = ram_load(gs, g3, raw_s, RAM_HEAD + enc_stage(ds) + ds[0]["charge"])
+        chk(small['order'] == [0], 'a budget for CORE alone loads CORE alone')
+    # (E3) PLACED records: a synthetic pack with them, its placements on the
+    # lazy entry equal to the table's (23.14.5)
+    praw = synth_pack(60, seed=0x51)
+    for gs in (7, 0x2A17):
+        g4 = G.galaxy(gs)
+        ld = ram_load(gs, g4, praw, 49232)
+        pl = ld['pool']
+        placed = [(k, r['pnode'], r['pord']) for k, r in enumerate(pl) if r['pnode'] != 0xFF]
+        chk(placed == ld['placed'] and placed, 'the pool rows hold the placements (%d)' % len(placed))
+        for (k, nd, o) in placed[:6]:
+            sy4, pois4 = system_places(g4, gs, nd)
+            h, t = g4['nodes'][nd]['faction'], g4['nodes'][nd]['tier']
+            for vis in (0, 0x0F0F):
+                tab = entry_table(gs, nd, pois4, h, t, pl, placed, vis)
+                for i, p in enumerate(pois4):
+                    e = poi_entry(gs, nd, i, p, h, t, pl, vis, pois=pois4)
+                    chk((0xFF if e is None else e) == tab[i], 'the lazy entry is the table\'s, placed')
     pool2 = [r for r in pool if not r['flags'] & EF_PLACED]
     fires = Counter()
     for gs in (7, 0x2A17, 0xC0DE, 1):
@@ -939,7 +1270,7 @@ def selfcheck():
                 e = poi_entry(gs, nd, 0, pois2[0], h, t, core, 0, through=True)
                 chk((0xFF if e is None else e) == tt[0], 'the gate arrived THROUGH')
     chk(fires['PLANET'] > 0 and fires['SUN'] > 0 and fires['STATION'] == 0,
-        'CORE fires at planets and suns, never at a station (%s)' % dict(fires))
+        'the shipped records fire at planets and suns, never at a station (%s)' % dict(fires))
     # the shipped talks pack
     tf = text_figures(quiet=True)
     chk(tf['rows'][-1]['ratio'] < 0.6, 'the talks pack to under 60%% at a window-sized chunk')
@@ -956,7 +1287,7 @@ def show(gseed):
     raw = synth_pack(120)
     pk, d = pack_dir(raw)
     g = G.galaxy(gseed)
-    order = roll_sets(gseed, g, d, 18608 - RAM_HEAD)
+    order = roll_sets(gseed, g, d, 49232 - RAM_HEAD)
     pool = pool_of(pk, order)
     placed = place_records(gseed, g, pool)
     print('galaxy %d: %d nodes; pack %d sets %d bytes; loaded %s (%d records, %d bytes)' % (
@@ -974,7 +1305,7 @@ def show(gseed):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('cmd', nargs='?', choices=('show', 'text', 'counts'))
+    ap.add_argument('cmd', nargs='?', choices=('show', 'text', 'counts', 'pack', 'base'))
     ap.add_argument('arg', nargs='?')
     ap.add_argument('--selfcheck', action='store_true')
     ap.add_argument('-n', type=int, default=60)
@@ -988,6 +1319,15 @@ def main():
         show(int(a.arg or '7', 0))
     elif a.cmd == 'text':
         text_figures()
+    elif a.cmd == 'pack':                   # the build's: REGULUS.ENC, then NAV's
+        raw = ship_pack()                   # directory (written after it: newer)
+        for path, data in ((a.arg, raw), (os.path.join(os.path.dirname(a.arg), 'rrencdir.inc'),
+                                          emit_dir(raw).encode())):
+            open(path, 'wb').write(data)
+        print('rrenc: %s: %d sets, %d records, %d bytes' % (a.arg, len(SETS), sum(
+            len(sd['recs']) for sd in SETS), len(raw)))
+    elif a.cmd == 'base':
+        base_figures()
     elif a.cmd == 'counts':
         o = counts(a.n, a.first, a.j)
         if a.json:

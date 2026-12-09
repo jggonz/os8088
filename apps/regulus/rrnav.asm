@@ -342,7 +342,8 @@ nv_tanks:
 %include "rrstnrec.inc"            ; the stations' run records (19.18.10)
 %include "rrfacts.inc"             ; the facts of a system seen (21.14)
 %include "rrsite.inc"              ; the sites (REGULUS-SPEC 22, RR_ABI 114)
-%include "rrenc.inc"               ; the encounters (REGULUS-SPEC 23, E1-E2)
+%include "rrencdir.inc"            ; REGULUS.ENC's directory (rrenc.py, 23.14.2)
+%include "rrenc.inc"               ; the encounters (REGULUS-SPEC 23, E1-E3)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE
@@ -4854,6 +4855,9 @@ NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
 
 ; --- data: the tables, the pack (rrnav.py emit), R3D's geometry ----------------
 %include "rrnav.inc"
+%if NE_CHK != NV + RRNV_ECHK
+ %error "rrenc: NE_CHK is the spine's RRNV_ECHK"
+%endif
 %if NVB_SIZE != 132 || NE + NE_SIZE > NV + RRNV_MAX
  %error "rrenc: NE must lie past the NAV block's CRC'd bytes, inside RRNV_MAX"
 %endif

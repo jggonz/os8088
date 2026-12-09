@@ -4234,16 +4234,20 @@ SOAK = [
         needs=("nasm", "unicorn")),
     # (2026-12-09: measured 4.5 s wall on a 4-core box, the tree reused)
     Row("regulus-enc-exact", "soak", py("tests/unit/t_regulus_encmod.py"), 5.0,
-        "REGULUS-SPEC 23 (E1-E2): NAV's ENCOUNTERS (rrenc.inc) in the "
-        "ASSEMBLED rrnav.bin under unicorn's 8086 - the built-in table "
-        "ne_core byte for byte as rrenc.core_bytes; ne_entry against "
+        "REGULUS-SPEC 23 (E1-E3): NAV's ENCOUNTERS (rrenc.inc) in the "
+        "ASSEMBLED rrnav.bin under unicorn's 8086, the spine's RRSV_RUNRAM "
+        "and RRSV_ENCRD played off build/rrgen/regulus.enc - THE RUN'S RAM "
+        "(the roll, the read list, the sets, the pool table) byte for byte "
+        "as rrenc.ram_load at the least machine's budget and at a CORE-only "
+        "one, one read a seed; ne_entry against "
         "rrenc.poi_entry at every node and POI with WHERE YOU HAVE BEEN "
         "empty and patterned, through and not; ne_check firing an ARRIVAL "
         "(state, the bit, the segment LOST, the spawn's profile and "
         "faction) once, and not again after away-and-back; ne_arm arming "
         "only a SHORT destination and ne_stand firing only inside the "
-        "stand-off. Red arms: ROLL_SALT doctored, and the bit's test "
-        "skipped, must diverge",
+        "stand-off; every fire's chunk descriptor (NE_CHK) rrenc.chunk_at's. "
+        "Red arms: ROLL_SALT doctored, the bit's test skipped, and the "
+        "CORE pass blinded, must diverge",
         needs=("nasm", "unicorn")),
     # (2026-12-09: measured 5.4 s wall on a 4-core box, the tree reused)
     Row("regulus-civil-exact", "soak", py("tests/unit/t_regulus_civil.py"), 6.0,
@@ -4819,7 +4823,8 @@ SOAK = [
         wants=("build/regulus360.img", "build/os8088-360.img")),
     # (2026-12-09: measured 73 s wall on the XT's VGA, 4-core box)
     Row("regulus-event", "soak", py("tests/regulusenc.py", "--leg", "event"), 80.0,
-        "REGULUS-SPEC 23.13 (ENCOUNTERS E1, ARRIVAL EVENTS): a real NEW RUN "
+        "REGULUS-SPEC 23.13, 23.14 (ENCOUNTERS E1, ARRIVAL EVENTS; E3: the "
+        "talks out of REGULUS.ENC's chunks in THE RUN'S RAM): a real NEW RUN "
         "2A17 on the XT's VGA, LEAVE, the zones calmed; the entries "
         "rrenc.poi_entry's. ENCSUN alone weighted: the map's J to the SUN - "
         "on the arrival its talk opens AT ONCE (mode HOLD, RRTK_ENCSUN, "
@@ -4834,7 +4839,8 @@ SOAK = [
         wants=("build/regulus360.img", "build/os8088-360.img")),
     # (2026-12-09: measured 48 s wall on the XT's VGA, 4-core box)
     Row("regulus-intercept-hail", "soak", py("tests/regulusenc.py", "--leg", "hail"), 55.0,
-        "REGULUS-SPEC 23.13 (ENCOUNTERS E2, the SHORT INTERCEPT): a real NEW "
+        "REGULUS-SPEC 23.13, 23.14 (ENCOUNTERS E2, the SHORT INTERCEPT; E3: "
+        "the talk a chunk's): a real NEW "
         "RUN 2A17 on the XT's VGA, LEAVE, the zones calmed, the shipped "
         "weights; the map's J to the BEACON (POI 7, ENCTRAD): the jump drops "
         "out SHORT of it - open space, the destination still the beacon, a "

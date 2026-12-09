@@ -1,8 +1,9 @@
 # REGULUS RUN - ENCOUNTERS: the INTERCEPT, the EVENT and the text sets
 
-**Status (2026-12-09): E1 and E2 BUILT; E3 and E4 to come.**
-- REGULUS-SPEC 23, the contract, with 23.13 what E1-E2 built and where
-  building them amended it;
+**Status (2026-12-09): E1, E2 and E3 BUILT; E4 EVALUATED (the fold not
+made - its figures in E4 below); the ROUTE hail intercept to come.**
+- REGULUS-SPEC 23, the contract, with 23.13 what E1-E2 built, 23.14 what
+  E3 built, and where building them amended it;
 - `tools/rrenc.py`, its normative host model, checked by
   `t_regulus_enc` (`soak`);
 - NAV's `apps/regulus/rrenc.inc` and SCR's half, held to the model by
@@ -65,7 +66,7 @@ after a CONTINUE, there is no event.
   its pilot (`RRTS_PILOT`). `RRTS_ENC` waits for E3's chunks (23.13.2 3).
 - [x] Authored: ENCSUN (a sun), ENCNEB (a nebula), ENCCOM (a comet) - each
   opens at once - and ENCSURV (a planet: a MERIDIAN survey tender that
-  holds and hails). `apps/regulus/art/talks/encounters.txt`.
+  holds and hails). `apps/regulus/art/encounters/core.txt`.
 
 **Rows:**
 - new `regulus-event`: an arrival at a planet with a roll forced by a
@@ -166,6 +167,36 @@ E3 authors the first real sets, CORE first, then about 20 encounters.
 **Effort:** about three agent-days. Authoring the 20 encounters is the
 owner's or a writer's.
 
+**AS BUILT (2026-12-09, REGULUS-SPEC 23.14):**
+- [x] `REGULUS.ENC` built by `make` (`tools/rrenc.py pack`) as the
+  package's LAST PART, lazy (23.14.2 - not a file: it rides every medium
+  the package does); the builder REFUSES a broken record, a missing talk,
+  and a ship-bearing ARRIVE record at a prop place while HELD is not built.
+- [x] The directory generated into NAV (`rrencdir.inc`, 12 bytes a set).
+- [x] The run-start roll and the placement in NAV (`ne_pool`), equal to
+  `rrenc.ram_load` byte for byte (`t_regulus_encmod`); a head of the same
+  seed is not read again (CONTINUE, a door, a NAV swap).
+- [x] THE RUN'S RAM sized from what is free: THE ADAPTER'S BLOCK +31 KB
+  (the largest home one segment), 49,232 bytes the least machine's
+  (VGA/EGA), the same sets on every card (23.14.1). 13.2.2's stale
+  figure corrected.
+- [x] `RRSV_ENCRD` 31 (sector reads through a staging room; kern_mega's
+  real-mode bracket by the return door). `RRSV_ENCTOP` 32 NOT built: the
+  chunk is `RRSV_TOPIC`'s topic `RRK_ENC` 0FEh (23.14.4).
+- [x] `RRTS_ENC` in the speaker; TLK's topic switch at no byte's cost.
+- [x] The seven talks moved into two sets (CORE: the four events; HAILS:
+  the three intercepts); the topic store back to 14 KB.
+- [ ] ~~A `LOADING` note~~ - not built: two `READ_AT` calls of the
+  2.3 KB pack, once a run (23.14.3).
+- [ ] The op `branch` (34h) - not built (no talk wants it yet).
+- [ ] The 20 authored encounters - the owner's or a writer's.
+- [x] The BASE module MEASURED and not built (23.14.6: it does not pay
+  in RAM; on disk 16-38 KB net at 100-200 encounters).
+- [ ] The new row `regulus-encsets` - not added: `regulus-enc-exact`
+  holds the roll, the read list and the pool table to the model, and
+  `regulus-event` / `regulus-intercept-hail` play the chunks' talks on
+  the glass.
+
 ### E4 - FOLD IN the fuel events and the interception
 
 **Story.** Nothing visible changes. DRIFT, GAS CLOUD, DISTRESS, THE
@@ -186,6 +217,25 @@ drop-out: `EF_ATONCE`, `RRTS_SHIP`, and the ops `givefuel`, `iffuel` and
 much of `sub_dry` / `fuel_area` folds. TLK gains about +50 bytes.
 
 **Effort:** about two agent-days.
+
+**EVALUATED (2026-12-09), the fold NOT made** - the brief's rule: where
+folding costs more bytes than it saves, say so and leave it. The figures
+(MEASURED spans off `build/rrnav.lst`):
+- `nv_sdry` (the dry-tank roll: DRIFT, GAS CLOUD, DISTRESS) is 110 bytes
+  and `nv_farea` (TANKER, PIRATE at the arrival) 376; their odds are the
+  6-byte `nv_fdrift`. Both draw from the SIMULATION's stream (`nv_draw`),
+  so the replays hold them; an encounter record rolls off its own stream
+  (23.5.2), once a place. A record cannot take the draw over without
+  moving `RR_SIMVER`, so a fold keeps every outcome's code and replaces
+  only the 6-byte table: a `TRIG_DRY` trigger through `ne_entry`'s walk
+  and five 16-byte records (80 bytes) for 6 - **about +130 to +170 bytes
+  of NAV for no behaviour**.
+- The zone interception (`nv_wrow`, 287 bytes, the spawn's place and
+  pilot off `FS_seed`'s decision bits) is the same: its draws are the
+  simulation's, its spawn code is the place a record's ship would use.
+- **The ROUTE hail intercept is not built** in this round: it is new
+  behaviour in a jump (a hail before the drop-out), which moves
+  `RR_SIMVER` and the recordings with it. It stays E4's open story.
 
 ### Later (not in this plan)
 
