@@ -6900,9 +6900,23 @@ the reference, caught it at tick 4600; the host model could not. SCR had
 assembled every one of NAV's note tables as well, unread: guarding them
 took 400 bytes off SCR and brought load group 1 back under one read.
 
-**Measured.** NAV 27,457 -> 28,066 bytes (its slot 27 -> 28 KB, the launch
-claim 377 -> 378 KB), SCR 27,015 -> 26,615, STN +37, STC +63, SHL +66.
-Group 1 64,214 -> 64,487 bytes packed, 26 short of a second read. Every
+**Measured.** NAV 27,457 -> 28,066 bytes (its slot 27 -> 28 KB), SCR
+27,015 -> 26,615, STN +37, STC +63, SHL +66, on the tree before the branch
+was merged in. Group 1 64,214 -> 64,487 bytes packed, 26 short of a second
+read. Two merges of the branch came in on top of that. The first is the
+station core's tables read through CS (RR_ABI 126). The tanker's name went
+the same way, and TLK's byte ratchet takes +1 for `st_tnk`. The second is
+the map's marks. Its NAV +29 and SCR +55 put group 1 at 64,517 bytes: two
+reads, by 4 bytes. SCR still assembled five tables only NAV names
+(`nv_ftank`, `nv_galt`, `nv_atan`, `nv_lbump`, `nv_mbump`: 302 bytes).
+Guarding them out leaves the final tree here:
+
+- NAV 28,095 + 155, SCR 26,368 + 2,124 (its slot 29 -> 28 KB again);
+- STN 30,317, TLK 14,208 of image + bss, STC 6,948, SHL 32,131;
+- group 1 64,249 bytes packed, one read, 264 short of a second;
+- the launch claim 393 KB of 454.
+
+Every
 recording was remade (52) and four `fevt-*` added. The new row
 `regulus-fuel-events` plays the GAS CLOUD, the tanker docked and refuelled,
 the pirate killed and DRIFT to RESULT on CGA, Hercules and VGA; with

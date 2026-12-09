@@ -3780,16 +3780,25 @@ def emit_tick():
             L.append('    %s %s' % (kind, ', '.join(str(v) for v in vals[k:k + per])))
     # (F1) the tanks by class (rrship.jtank_of, stank_of: CROWNS level 0) and
     # the stations' jump-fuel odds by tier (rrship.FUEL, fu_stock)
+    # (F2) the tables only NAV's own code names are NAV's alone: SCR (which
+    # defines NV_GSCAN) assembles this file too and names none of them -
+    # 302 bytes out of SCR, and out of group 1's packed flight half
+    L.append('%ifndef NV_GSCAN')
     rows('nv_ftank', [v for k in range(_SH.CLASS_N) for v in (_SH.jtank_of(k), _SH.stank_of(k))], 'db', 16)
+    L.append('%endif')
     rows('nv_jstock', list(_SH.FUEL['jstock']), 'db', 8)
     rows('nv_jamt', list(_SH.FUEL['jamt']), 'db', 8)     # (19.18.10) its stock in lanes
     rows('nv_cosq', COS_Q)
+    L.append('%ifndef NV_GSCAN')
     rows('nv_galt', [c for a in range(32) for c in galaxy_dir(0x80 | a)[:2]], 'dw', 16)  # (17.1.3)
     rows('nv_atan', ATAN_T, 'db', 16)
+    L.append('%endif')
     rows('nv_ease', EASE)
-    rows('nv_lbump', [S.LOCAL_BUMP.get(k, 0) for k in range(len(KIND_NAMES))])
     L.append('NV_MBUMP0          equ %d' % S.MODEL_BUMP0)   # a prop's bump, by
+    L.append('%ifndef NV_GSCAN')
+    rows('nv_lbump', [S.LOCAL_BUMP.get(k, 0) for k in range(len(KIND_NAMES))])
     rows('nv_mbump', [S.MODEL_BUMP[m] for m in range(S.MODEL_BUMP0, MDL_LAST + 1)])  # model
+    L.append('%endif')
     rows('nv_kclass', [KIND_CLASS.get(k, CL_LOCAL) for k in range(len(KIND_NAMES))], 'db')
     ia = []
     for cond, rng, spd, prompt, scr, hd in INTERACTIONS:
