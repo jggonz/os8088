@@ -23791,16 +23791,21 @@ $(RRGEN)/rrlayout.inc: $(RRMODBINS) $(BUILD)/rrstc.chk $(RRDELTAS) $(RRCKBINS) $
 $(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRDBGSTAMP) | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(RRDEBUG),-DRR_DEBUG) -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
-	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
+	$(NASM) -f bin -w+error $(RRMDEF_$*) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
 # TWO PASSES (REGULUS-SPEC 7.4: R3D is resident, and its EXIT puts every site
 # it patches back): the first lays the image out with an empty r3_sites,
 # tools/rrsites.py reads its listing and image into $(RRGEN)/r3sites*.inc,
 # the second assembles that in (a fixed capacity: the same layout) and
 # --check holds the second to the first
+# THE SAME OFFSETS (REGULUS-SPEC 7.5.1): every build but the base lays its
+# shared bss from the BASE's image end (R3_BSS0, rrdelta.py --bss0), so the
+# base is assembled first
+$(BUILD)/rr3dc.bin $(BUILD)/rr3dp.bin $(BUILD)/rr3dk.bin: $(BUILD)/rr3dh.bin tools/rrdelta.py
+R3BSS0 = $(if $(filter-out h,$*),-DR3_BSS0=$$(python3 tools/rrdelta.py --bss0 $(BUILD)/rr3dh.bin))
 $(RR3DBINS): $(BUILD)/rr3d%.bin: apps/regulus/rr3d.asm apps/regulus/rr3dp.inc apps/regulus/rr3dnav.inc apps/regulus/rr3dpp.inc apps/regulus/rrabi.inc apps/os88api.inc tools/rrsites.py $(RRGENINC) | $(BUILD)
-	$(NASM) -f bin -w+error -DR3_FMT=$(R3FMT_$*) $(R3DEF_$*) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rr3d$*.lst -o $@ $<
+	$(NASM) -f bin -w+error -DR3_FMT=$(R3FMT_$*) $(R3DEF_$*) $(R3BSS0) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rr3d$*.lst -o $@ $<
 	python3 tools/rrsites.py $(BUILD)/rr3d$*.lst $@ $(RRGEN)/r3sites$*.inc
-	$(NASM) -f bin -w+error -DR3_FMT=$(R3FMT_$*) $(R3DEF_$*) -DR3_SITES='"r3sites$*.inc"' -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rr3d$*.lst -o $@ $<
+	$(NASM) -f bin -w+error -DR3_FMT=$(R3FMT_$*) $(R3DEF_$*) $(R3BSS0) -DR3_SITES='"r3sites$*.inc"' -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rr3d$*.lst -o $@ $<
 	python3 tools/rrsites.py --check $(BUILD)/rr3d$*.lst $@ $(RRGEN)/r3sites$*.inc
 # VID's cockpit: the art and the instrument layout, generated from the art's
 # source by tools/rrpanel.py (REGULUS-SPEC 13; never committed)
@@ -23808,8 +23813,13 @@ $(BUILD)/rrvid.bin: apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)
 # VID is ONE SOURCE BUILT ONCE AN ADAPTER, as R3D is (REGULUS-SPEC 13): rrvid
 # the Hercules' (VIDH, RRM_VID), rrvidc the CGA's (VIDC, -DVIDB_CGA), each with
 # its one format's cockpit art; the door loads the one its adapter draws
+# THE SAME OFFSETS (REGULUS-SPEC 7.5.1): VIDC and VP lay their shared bss
+# from the BASE's image end (VID_BSS0, rrdelta.py --bss0), so VID comes first
+VIDBSS0 = -DVID_BSS0=$$(python3 tools/rrdelta.py --bss0 $(BUILD)/rrvid.bin)
+RRMDEF_rrvp = $(VIDBSS0)
+$(BUILD)/rrvidc.bin $(BUILD)/rrvp.bin: $(BUILD)/rrvid.bin tools/rrdelta.py
 $(BUILD)/rrvidc.bin: apps/regulus/rrvid.asm apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrsimeq.inc apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
-	$(NASM) -f bin -w+error -DVIDB_CGA -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rrvidc.lst -o $@ $<
+	$(NASM) -f bin -w+error -DVIDB_CGA $(VIDBSS0) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rrvidc.lst -o $@ $<
 # VP (REGULUS-SPEC 8.3): mode 0Dh on a VGA or an EGA - the same instruments
 # (rrvidhud.inc with VID_P16), its own cockpit art and the palettes
 $(BUILD)/rrvp.bin: apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrpal.inc $(RRGEN)/rrsimeq.inc
@@ -23833,7 +23843,7 @@ $(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc $(RRGEN)/rrshipf.inc apps/regulus/rrderiv
 # NAV (REGULUS-SPEC 17.11): rrnav.py's tunables, the NAV block, the tick's
 # tables and the packed systems (`rrnav.py emit`), R3D's projection and the
 # simulation's offsets
-$(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtexteq.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrgen.inc apps/regulus/rrname.inc apps/regulus/rrgalg.inc apps/regulus/rrlane.inc apps/regulus/rrfuel.inc $(RRGEN)/rrgent.inc apps/regulus/rrfacts.inc apps/regulus/rrsite.inc $(RRGEN)/rrsitet.inc
+$(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtexteq.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrgen.inc apps/regulus/rrname.inc apps/regulus/rrgalg.inc apps/regulus/rrlane.inc apps/regulus/rrfuel.inc $(RRGEN)/rrgent.inc apps/regulus/rrfacts.inc apps/regulus/rrsite.inc $(RRGEN)/rrsitet.inc apps/regulus/rrenc.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrencdir.inc
 # THE SITES (REGULUS-SPEC 22): the generator's and the scan's tables
 $(RRGEN)/rrsitet.inc: tools/rrsite.py tools/rrgal.py tools/rrnav.py | $(BUILD)
 	@mkdir -p $(RRGEN)
@@ -23935,6 +23945,14 @@ $(RRGEN)/rrtopic.inc: $(RRGEN)/rrtext.inc tools/rrtext.py tools/os88lz.py $(wild
 	@mkdir -p $(RRGEN)
 	python3 tools/rrtext.py --emit $(RRGEN) --part topics
 $(RRTOPICS) $(RRTOPS) $(RRGEN)/rrtalkd.inc: $(RRGEN)/rrtopic.inc ;
+# THE ENCOUNTER PACK (REGULUS-SPEC 23.6, 23.14, Wave E3): the encounter
+# records and their talks out of apps/regulus/art/encounters/, sets of LZB
+# chunks - the package's LAST part, read by the spine into THE RUN'S RAM at
+# a run's start - and NAV's copy of its directory (the roll reads nothing)
+$(RRGEN)/regulus.enc: tools/rrenc.py tools/rrtalk.py tools/os88lz.py tools/rrgal.py $(wildcard apps/regulus/art/encounters/*.txt) | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrenc.py pack $@
+$(RRGEN)/rrencdir.inc: $(RRGEN)/regulus.enc ;
 $(RRGEN)/rrtexteq.inc: $(RRGEN)/rrtext.inc
 	grep -E '^[A-Za-z_0-9]+ equ ' $< > $@
 # THE PROPS (REGULUS-SPEC 11.6, Wave N7): every model under
@@ -24000,9 +24018,9 @@ $(RRGPADSTAMP): | $(BUILD)
 	@rm -f $(BUILD)/.rrgpad*
 	@touch $@
 $(BUILD)/rrgd.rrg $(BUILD)/rrgs.rrg: RRG_PAD = $(if $(RRGPAD),--pad-to $(RRGPAD))
-$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRTOPS) $(RRGROUPS) tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRTOPS) $(RRGROUPS) $(RRGEN)/regulus.enc tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
 	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(addprefix --group ,$(RRGROUPS)) $(RRMODBINS)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(RRGROUPS) $(RRCKBINS) $(RRWTBINS)) --part-compress $(RRPARTZ)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(RRGROUPS) $(RRCKBINS) $(RRWTBINS) $(RRGEN)/regulus.enc) --part-compress $(RRPARTZ)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
 $(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<

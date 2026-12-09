@@ -6980,6 +6980,182 @@ releases the pin after the kill. One thing the row does not
 assert: the GAS CLOUD's note was in the message cell on one run of three,
 so it is reported, not checked.
 
+## RESULT's view: a scene by the ending (`RR_ABI` 133, 2026-12-09)
+
+The RESULT screen had a view box with nothing in it: its mode row was
+`M1.FRAME` alone, so the last flight frame sat there frozen. The owner
+approved a scene per ending, drawn by the pipeline that turns the title's
+ship (REGULUS-SPEC 18.22.2). SHL's new `sh_rscene` writes the SCENE packet
+from `sh_rend`/`sh_rres` and nothing else, and RESULT's row gained
+`W2.DRAW` and `V.PRESENT`. A win, an escape, a fight that ended and CONTACT
+LOST show the ship turning, as on the title. KILLED and DESTROYED show the
+debris fields with no ship. REGULUS shows the ship in front of the Dyson
+template. ADRIFT shows the ship rolled and drifting. STRANDED needed a
+picture that did not exist yet, a jump gate seen flat-on. It became a
+twelfth backdrop template (`RRBD_GATE` 15), not a prop, so it costs one
+op list in R3D (+162 bytes per build) and no new code. That was measured
+against the tightest block first: Hercules plus a colour card kept 256
+bytes of its 416, so the packet-lines fallback was never needed. The
+launch claim moved 370KB -> 371KB, all of it SHL's +389.
+
+Two things only looking caught. The Dyson sphere was cut off by
+Hercules's taller view, so it moved and shrank. The wreck read as a speck
+at 200 units, so it came in to 150. One bug only the row caught: the field
+copy's `rep movsw` ate the flags in CL, so the wreck never drifted. The new
+row `regulus-result-scene` runs SHL's own bytes under Unicorn for every
+ending, class and layout against `tools/rrtitle.py`'s model. Its red arms
+are a wrong scene key and the roll's sine swapped for its cosine.
+
+## Encounters, the first two waves: an event on arrival and a ship that hails short (2026-12-09)
+
+**The story.** The owner's brief for ENCOUNTERS (REGULUS-SPEC 23) was a
+contract and a host model, `tools/rrenc.py`, with no guest code. Waves E1
+and E2 had to make two things real: the FIRST time you arrive at a place
+with nothing to do, something is usually there (about 80% of the time);
+and a jump to some places is pulled out short by a ship that wants a word,
+not a fight.
+
+**What plays now.** At seed 2A17 the map's J to the home system's sun
+opens a talk the moment the jump ends: an old sunwatch buoy still logging
+flares for an observatory that closed decades ago. At the planet beside
+it a Meridian Guild survey tender is waiting; a second later the message
+line reads `RUSH C:ANSWER`, and C opens the pilot's talk - charts for 90
+credits, "a guild price: fair, fixed and framed". J away and back and the
+planet is quiet: the place's WHERE YOU HAVE BEEN bit, which the arrival
+sets anyway, is the whole of the memory. The jump to the beacon stops
+1,536 su short of it, beside a Meridian free trader who forbids haggling
+("the guild is also six lanes away"); J again and the jump arrives. Seven
+talks in all, three of them places (a sun, a nebula, a comet) and four
+ships in three factions' voices.
+
+**Decisions.**
+
+- **No table.** The contract built a 16-byte event table at every system
+  entry. With no placed records the table is a pure function of the place,
+  so E1-E2 compute an entry when it is asked - at the arrival and at the
+  departure - and keep nothing. `rrenc.poi_entry` was written for the
+  guest to be held to, and the model's own selfcheck holds it equal to the
+  table.
+- **The live state moved past the CRC.** The contract had four bytes
+  inside the NAV block's checked 132. The build needed sixteen (the talk's
+  node and values are copied out, so SCR never reads a record), and
+  putting them past `NVB_SIZE` meant the recording's checksum, the save and
+  `RR_SIMVER` did not move at all.
+- **The site's ship, reused.** An encounter's ship is placed by the same
+  routines a site's civil ship and a site's fighter are (`si_civil`,
+  `si_fight`); the patrol's is the parley's. No new spawn op was needed.
+- **A hail for a ship that is not hostile.** The first MartyPC run showed
+  the tender sitting beside the planet with the line reading `ENTER:LAND
+  DUNOS`: a civil ship raises no CONTACT, so no hail, so nothing told the
+  player to press C. SCR now raises the pirate kind of hail for an
+  encounter's ship once - 50 bytes.
+- **No HELD prop.** A planet is a body on the sphere, never a local
+  object, so a ship beside one is today's case. Nothing in E1-E2 puts a
+  ship at a belt or a wreck on arrival, so the HELD place waits.
+
+**Discoveries.**
+
+- `rrenc.place_class` called a planet with a world byte a SITE. A body's
+  byte 9 is its own; the model now asks for a kind past NEBULA first.
+- Two old red arms found the new code: `t_regulus_site` looked for
+  `mov bl, [RUN+RRRN_NODE]` anywhere in NAV and found it twice; it now
+  looks inside `si_tick`. `t_regulus_talk` said any credit change at a
+  LEAVE must be a payment; the prospector BUYS food.
+- The talks went into the topic store for now, which renumbered the STORY
+  and PARLEY topics' nodes. Nothing typed a number, so nothing broke.
+
+**Measured.** NAV +873 bytes, SCR +157, the topic store +1,664, TLK and
+STATE nothing; the launch claim 389 KB of 454. The flight group was
+already at two reads before E1 (the gas cloud's talk crossed it); the
+first door on a 5150 with CGA went from 22.17 s to 22.62 s of the guest's
+clock. Tested: `regulus-enc-exact` (the assembled code against the model,
+unicorn), `regulus-event` and `regulus-intercept-hail` on VGA, CGA and a
+lone Hercules, each watched go red with every weight 0.
+
+- **[PICTURE: build/regulus-proto/enc/e1/vga-e1-sun-talk.png - the
+  sunwatch buoy's talk opened by the arrival]**
+- **[PICTURE: build/regulus-proto/enc/e1/vga-e1-planet-contact.png - the
+  survey tender beside DUNOS, `RUSH C:ANSWER`]**
+- **[PICTURE: build/regulus-proto/enc/e2/vga-e2-short-contact.png - the
+  jump pulled out short, the free trader hailing]**
+
+## Encounters, wave E3: the words leave the store (`RR_ABI` 134, 2026-12-09)
+
+**The story.** E1 and E2 put seven encounter records in NAV's image and
+their talks in the topic store - a place every talk in the game shares,
+and one that would not hold a hundred encounters. E3's brief: the records
+and their talks go into a pack, `REGULUS.ENC`, of LZB chunks; at NEW RUN
+and CONTINUE a ROLL picks which sets this run uses; they are read into THE
+RUN'S RAM - the composer's home, lent once the cockpit is drawn - and a
+talk's chunk is unpacked only when its encounter fires.
+
+**What plays now.** Nothing a player could tell from E2, which was the
+point: at seed 2A17 the sunwatch buoy still talks at the sun, the survey
+tender still holds and hails at the planet, the free trader still pulls a
+jump short of the beacon - on VGA, CGA and a lone Hercules (MartyPC, the
+rows `regulus-event` and `regulus-intercept-hail`, all six legs). But the
+words on the glass now come out of THE RUN'S RAM: NAV rolled two sets out
+of a directory compiled into it, the spine read them out of the
+package's own last part, and TLK asked for topic 0FEh instead of STORY.
+
+**Decisions.**
+- *A part, not a file.* The contract said a file beside the package. A
+  lazy part of `REGULUS.O88` costs the same read (`READ_AT` on the
+  package's own name, as the module groups are read) and cannot be left
+  behind by a copy. The spec was amended rather than the code bent.
+- *How much RAM, and why that much.* The brief said "the 18 KB loan plus
+  whatever headroom the launch claim leaves - don't invent a store size".
+  The size that is not invented is the segment: THE ADAPTER'S BLOCK grew
+  by exactly the KB that keep the largest home (the lone Hercules') one
+  segment - 31 KB, 32 after the merge with R3D's INIT tables (192 bytes less a home). Every machine's run's RAM grew by the same 32,768
+  bytes; the least (VGA/EGA) is 49,888, and the roll is held to it so a
+  run loads the same sets on every card. The other 33 KB of headroom stay
+  headroom: using them means a second segment in every reader.
+- *A staging room, because sectors.* `READ_AT` on kern_big takes whole
+  sectors. A set starts anywhere in the file, so the spine reads its
+  sectors into a 2 KB room at the end of the least machine's RAM and
+  moves the set's own bytes down. The room is charged to the roll's
+  budget, so it can never be overwritten by a set.
+- *One service, not two.* The plan had `RRSV_ENCTOP` 32 for the chunk.
+  `RRSV_TOPIC` already loads a topic into the window, and TLK already
+  maps a speaker to a topic; a speaker past PILOT used to clamp to STORY,
+  so making it ask topic 0FEh instead cost TLK nothing, and the spine
+  serves 0FEh out of THE RUN'S RAM. A service number spared.
+- *TLK paid its debt.* TLK was 9 bytes over its RAM ratchet (F2's FILLSUB
+  op). Twelve came back - three zeroes stored from AX, three conditional
+  jumps aimed straight at their targets - so TLK is 3 under the ratchet
+  with E3's switch in it.
+- *The BASE module, measured.* The owner asked whether an always-loaded
+  10 KB of text, a dictionary every chunk could reach back into, would
+  pay. It saves 22-39% of a chunk's packed bytes - but a dictionary must
+  sit unpacked in front of the output window, and MODELS is full, so it
+  costs 10 KB of claim to save at most about 10.8 KB of a full run's RAM.
+  On a disk it pays (16-38 KB at 100-200 encounters) without making 200
+  fit one 360 KB disk. Not built; the builder keeps the lever.
+
+**What it cost** (MEASURED): NAV +1,034 bytes (slot M2 29 -> 30 KB); the
+spine +331 and 18 of bss; TLK -12; the topic store 16 -> 14 KB; the block
+108 -> 140 KB; the launch claim 389 -> 421 KB of 454; `regulus360.img`
+283 -> 285 of 354 clusters. The pack is 2,351 bytes in two sets.
+
+**What was tested.** `t_regulus_encmod` (`regulus-enc-exact`) now plays
+the spine's two services in unicorn and holds THE RUN'S RAM - head, read
+list, sets, pool table - to `rrenc.ram_load` byte for byte over five
+galaxies at the least machine's budget and at a CORE-only budget, and
+every fire's chunk descriptor to `rrenc.chunk_at`; three red arms go red
+(the roll's salt, the visited bit, the CORE pass blinded).
+`t_regulus_budget` holds the block to its new derivation. On MartyPC the
+event and hail legs pass on VGA, CGA and Hercules.
+
+**E4, evaluated and not folded.** The out-of-sub-fuel events and the zone
+interception draw from the simulation's own stream, which the recordings
+replay; an encounter record rolls once a place off its own. A fold that
+keeps the replays keeps every outcome's code and replaces a 6-byte odds
+table with 80 bytes of records and a new trigger - about +150 bytes for
+nothing a player sees - so it was left as it is. The ROUTE hail intercept
+moves `RR_SIMVER`; it is the next round's.
+
+
 ## THE REGULUS SYSTEM, and the skirmish systems go (`GENVER` 9, 2026-12-09)
 
 The owner: *"Set an agent on designing the regulus system too. The end

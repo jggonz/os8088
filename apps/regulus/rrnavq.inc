@@ -39,6 +39,7 @@ NP_FPREV    equ NP + 410        ; dw the ease at the last jump packet (MOVE)
 NP_RF       equ NP + 412        ; db a refusal for the frame to say (RF_*)
 NP_EVT      equ NP + 413        ; db 1: INTERCEPTED for the frame to say
 NP_NSER     equ NP + 414        ; db NAV's note serial (80h..FFh)
+NP_NQ       equ NP + 415        ; db 1: the note being put is one SAID AGAIN (no tone)
 NP_NKEY     equ NP + 416        ; dw what the note shows (0: none)
 NP_NT0      equ NP + 418        ; dw the tick a timed note began
 NP_TXT      equ NP + 420        ; 20 bytes: the note being made
@@ -59,6 +60,38 @@ NP_MK       equ NP + 464        ; 6 x 8: the marker list (RRSNM_* layout)
 %if NP_MK + 48 > NP + RRNP_MAX
  %error "rrnav: NAV's derived scratch outgrew RRST_NPRIV"
 %endif
+
+; THE LIVE ENCOUNTER (REGULUS-SPEC 23.9; rrenc.inc): 16 bytes past the NAV
+; block's CRC'd NVB_SIZE, inside RRNV_MAX - not in the checkpoint CRC, not
+; saved (a CONTINUE forfeits an event in progress, 23.5.6). NAV writes it;
+; SCR reads it and takes a talk it opens
+NE          equ NV + 132            ; (rrnav NVB_SIZE: asserted below)
+NE_STATE    equ NE + 0              ; db NES_*
+NE_REC      equ NE + 1              ; db the record (the pool's index, 23.14)
+NE_POI      equ NE + 2              ; db its place
+NE_TRIG     equ NE + 3              ; db the record's ER_TRIG byte (its flags)
+NE_LAST     equ NE + 4              ; db HERE as the arrival check last saw it
+NE_NODE     equ NE + 5              ; db the talk's first node (SCR opens it)
+NE_V0       equ NE + 6              ; dw the talk's V0
+NE_V1       equ NE + 8              ; dw ...V1
+NE_SEED     equ NE + 10             ; dw the roll's stream (scratch)
+NE_I        equ NE + 12             ; db the POI being asked (scratch)
+NE_CLS      equ NE + 13             ; db its place class (scratch)
+NE_ODDS     equ NE + 14             ; db its odds; then the pick's x (scratch)
+NE_THRU     equ NE + 15             ; db 1: arrived THROUGH it (scratch)
+NE_CHK      equ NE + 16             ; 3 dw THE CHUNK (RRNV_ECHK: the spine's
+                                    ; RRK_ENC): where in THE RUN'S RAM, packed,
+                                    ; unpacked (23.14.4)
+NE_ESEG     equ NE + 22             ; dw THE RUN'S RAM (ne_pool, RRSV_RUNRAM)
+NE_PP       equ NE + 24             ; dw the walk's pool row; ne_pool's staging
+NE_STAND    equ NE + 26             ; db an armed SHORT's stand-off (ne_stand)
+NE_SIZE     equ 28
+NES_NONE    equ 0
+NES_ARMED   equ 1                   ; a SHORT waits on the jump to NE_POI
+NES_TALK    equ 2                   ; fired, no ship: SCR opens the talk at once
+NES_SHIP    equ 3                   ; fired, its ship placed: C opens the talk
+NET_HAILED  equ 80h                 ; (NE_TRIG bit 7, SCR's: the ship has hailed;
+                                    ; ne_fire writes NE_TRIG fresh, clearing it)
 
 ; the NAV block's flags (rrnav.py NVF_*; rrnav.inc checks each against it)
 NVF_OVERLAY equ 1               ; the overlay

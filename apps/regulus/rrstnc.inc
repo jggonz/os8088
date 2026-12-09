@@ -784,8 +784,11 @@ st_srec:
     mov bl, al
     xor bh, bh
     call st_poi
-    cmp byte [es:bx + 5], STN_NKSTATION
-    jne .none
+    mov ah, [es:bx + 5]
+    cmp ah, STN_NKSTATION
+    je .p
+    cmp ah, STN_NKGATE          ; (17.12.7) a GATE speaks too: the gate
+    jne .none                   ; controller's talk
 .p:
     cmp dh, 0FFh
     je .none
@@ -796,6 +799,10 @@ st_srec:
     mov al, [es:bx + 8]
     mov [st_smod], al
     mov al, [es:bx + 10]
+    cmp byte [es:bx + 5], STN_NKSTATION
+    je .sf
+    mov al, [es:RRST_SYS + 14]  ; (17.12.7) a gate's: the system's PRIMARY,
+.sf:                            ; whose dockmaster's face it shows
     mov [st_sfac], al
     xor al, al                  ; HOME: the run's home node, its first station
     cmp dh, dl

@@ -724,7 +724,8 @@ calls neither, so the nesting is one deep.
 | 25-27 | `RRSV_TOPIC`, `RRSV_TENTRY`, `RRSV_PAUSE` | | 19.11.2, 19.12.2 |
 | 28 | `RRSV_FLUSH` | - | a write `RRSV_FWRITE` kept for the bracket's exit (`RRSV_DEFER`) is wanted NOW: CF=0 none is kept; CF=1 THE RETURN DOOR after this frame, which writes it (`rr_dwrite`) before the bracket is entered again. SHL's NEW RUN, whose bss is the black box's buffer (15.4.1). `RR_ABI` 118 |
 | 29 | `RRSV_UNLZB` | DS:SI = an LZB stream of CX bytes, ES:DI = the room | 19.11.6: unpacked by the spine's `rr_unlzb`, DI past the last byte. `RR_ABI` 122 |
-| 30 | `RRSV_RUNRAM` | - | THE RUN'S RAM (13.2.2): CF=0 ES:DI = the composer's home past `RRCK_LHEAD`, CX its bytes, AL = 1 lent before and as it was left, 0 fresh; CF=1 not in a run, a recording playing, or the run's cockpit not composed. No read, any bracket, any kernel. `RR_ABI` 123 |
+| 30 | `RRSV_RUNRAM` | - | THE RUN'S RAM (13.2.2): CF=0 ES:DI = the composer's home past `RRCK_LHEAD`, CX its bytes, AL = 1 lent before and as it was left, 0 fresh; CF=1 not in a run, a recording playing, or the run's cockpit not composed. No read, any bracket, any kernel. `RR_ABI` 123; BX = the least machine's bytes of it, `RR_ABI` 134 (23.14.1) |
+| 31 | `RRSV_ENCRD` | ES:DI = THE RUN'S RAM's head, CX = its read list's rows, BX = the staging room | THE ENCOUNTER SETS read into their places out of `REGULUS.ENC`, the head's state `RRES_READ` (`RRES_BAD` a refused read); a real-mode bracket: `RRSV_DEFER`, the return door reads. `RR_ABI` 134 (23.14.3). `RRSV_TOPIC` with AL = `RRK_ENC` 0FEh is the encounter's chunk (23.14.4) |
 
 **`RR_SNDPOLL`** (rrabi.inc) is the one-line poll a module puts in a loop
 that can run longer than a rate period - a screen drawn whole, the
@@ -2367,6 +2368,57 @@ emitted which bytes. So:
   DBG gone, nothing copied into the cache). Later and return doors move by
   frame alignment only: they read no delta (every PIN module is resident).
 
+#### 7.5.1 The same offsets in every build (2026-12-09)
+
+A run's delta is zero only where the address words under it are equal, and
+before this most were not: of `rr3dc`'s 2,119 differing fields 1,685 named
+the BSS, which each build laid at its own image end. So R3D and VID lay
+everything they share at ONE offset in every build:
+
+- **The bss.** The base (`rr3dh`, `rrvid`) lays its bss at its image end as
+  before and pays nothing. Every other build is assembled with
+  `R3_BSS0` / `VID_BSS0` = the base's image end (`rrdelta.py --bss0
+  <base>.bin`, the Makefile's `R3BSS0` and `VIDBSS0`; the base is built
+  first) and lays its SHARED variables from there in one order (`R3VAR`;
+  VID's shared list is `rrvidbss.inc`, which `rrvid.asm` and `rrvp.asm`
+  both include). A build's own variables are GROUPS (`R3FMT`/`R3VARF`,
+  `VFMT`/`VVARF`), each placed first-fit in the gap between its own image
+  end and the base's (when its image is shorter), else after the shared
+  list - a group's members keep their order, so a `disp8` between them
+  stays one. A build whose image is longer than the base's starts the
+  shared list at its own end (`R3_B0`, `VID_B0`). (`rrdelta.py` lines
+  the listings up by every line that emits bytes, a `times` line's
+  `<rep N>` counted as its N copies since 11.4.1's recipes - before, such a
+  line was not read and broke the run it sat in.) The bss is still ZEROED
+  at every load (7.4), so none of it can live in the image instead; what a
+  build loses is the gap its groups do not fill: R3DC +174 bytes of RAM,
+  R3DP +159, R3DH (`rr3dk`) +8, VIDC +80, VP +11 (W2 and V are sized by the
+  largest, so no block line moved but CGA's and VGA's slack, by 256 and
+  176). `rrsites.py`'s two passes see the same layout (the base's end is a
+  `-D` in both).
+- **The code.** `rr3d.asm`'s routines are in the same-offset ORDER (its
+  comment at the macros): the ones the same length in all four builds
+  first, the ones whose length differs after them - those differing in
+  `rr3dp` alone before the rest - then `r3_ppat`, the sites and the bss. No
+  instruction was added or lengthened: the listing of every build has the
+  same source lines with the same byte counts as before, but for
+  `jmp r3_fillil` (now in short range: 3 -> 2 bytes) and, in `rr3dk` only,
+  `R3ROW`'s `js .fl`/`jg .fr` (an earlier near pair NASM now resolves
+  short, 5 -> 2). No code relies on alignment (none in R3D or VID). VID's
+  code is not reordered (its variants are small).
+- **Measured** (packed bytes, `os88pkg`; the tree before against this one):
+
+  | part | before | the bss | and the code order |
+  |---|---:|---:|---:|
+  | R3DC (`rr3dc`) | 4,983 | 2,963 | **1,752** |
+  | R3DP (`rr3dp`) | 7,263 | 5,312 | **4,952** |
+  | R3DH (`rr3dk`) | 6,155 | 4,413 | **3,674** |
+  | VIDC (`rrvidc`) | 2,749 | 1,898 | **1,898** |
+  | VP (`rrvp`) | 4,143 | 3,161 | **3,161** |
+  | R3D base (`rr3dh`) | 25,009 | 24,985 | 25,012 |
+
+  `REGULUS.O88` 283,998 -> **274,158** bytes (-9,840).
+
 ### 7.6 The groups: everything every machine loads, in two reads (`RR_ABI` 87)
 
 The owner (2026-12-08, answering [REGULUS-OPEN-QUESTIONS](plans/REGULUS-OPEN-QUESTIONS.md)
@@ -3995,6 +4047,54 @@ DS-relative tables keep every hot read free of an override. INIT converts the
 model blobs in place into ready indices, once an IMAGE (R3D is resident,
 7.4: a later load walks them for the hull words alone).
 
+#### 11.4.1 The smooth tables are MADE at the first INIT (2026-12-09)
+
+Four of those tables are smooth curves that no packer shrinks (LZ4 stored
+2,363 bytes of them for 2,354 raw in `rr3dh`), so R3D's image carries a
+RECIPE for each and its first INIT on an image makes the table in place -
+in the same `r3_cvon` pass that converts the models (7.4), so once an
+IMAGE, never at a later door's INIT:
+
+| table | bytes | the image holds | made by |
+|---|---:|---|---|
+| `rr_recip` | 514 | zeros | `(65536 / dy + 1) >> 1` for dy = 2..`RR_RECIP_MAX` (a `DIV`), 0 for dy 0 and 1 - equal to `rrtables.RECIP`'s round(32768 / dy) at every dy |
+| `rr_sin` | 512 | the first QUARTER (entries 0..64) as second differences, at its words' tail | the quarter decoded in place, then mirrored: `SIN[128 - i] = SIN[i]`, `SIN[128 + i] = -SIN[i]` |
+| `rr_range` | 1,328 | its 664 entries as second differences, at the table's tail | decoded in place |
+| `r3_fcos` | 256 | zeros | `(SIN[(k + 64) & 255] * 127 + 8192) >> 14` (an `IMUL`, the shift floored) - equal to `rrrender.FIELD_COS`, 127 cos rounded, at every k |
+
+The second-difference stream is `dw v0, dw v1 - v0`, then one signed byte a
+step (`d += s` after each store, two trailing zeros so the loop is one
+shape); it is laid at the END of the table's own bytes, where the decoder
+(`r3_d2`: store, add, `LODSB`, `CBW`, add) never overwrites a byte it has
+still to read, so it costs no room of its own. The code that makes the
+first three tables and `r3_fcos` (`r3_tgen`) is itself laid in `rr_range`'s
+head, the bytes that table's decode writes LAST - it ends by jumping into
+`r3_d2` for the range table and is gone after it (112 bytes that cost the
+image nothing) - so what stays resident is `r3_tabs` (the call, ES = DS),
+`r3_d2` and INIT's test: **32 bytes a build** (W2's blocks 32 bytes
+fuller: Hercules + colour's slack 256 -> 224). The time, on the 4.77 MHz
+8088: RECIP 57,585 cycles and the sine's mirror 12,925 (MEASURED,
+REGULUS-TIME A5), the two decodes about 62 cycles an entry (MEASURED for
+the same loop) - 45,000 for 729 entries - and `r3_fcos` about 59,000
+(PREDICTED from the loop's clocks, its `IMUL` most of it): about 0.037 s,
+once a door FILL (a read of the image), never at a resident door.
+
+Measured (packed bytes, `os88pkg`; the tree before against this one):
+`rr3dh` 25,158 -> **23,010**; the deltas `rr3dc` 1,742 -> 1,725, `rr3dp`
+4,967 -> 4,957, `rr3dk` 3,657 -> 3,643 (the recipes lie at one offset in
+every build, 7.5.1, and `rrdelta.py` now reads a `times` line's bytes);
+`REGULUS.O88` 277,214 -> **275,022** bytes (-2,192).
+
+`tools/rrtables.py` stays the authority: it emits the recipes and, before
+it writes `rrtables.inc`, runs a model of the guest's own steps (the
+in-place order included) and refuses to emit unless they give `SIN`,
+`RECIP` and `RANGE` exactly; `rrrender`'s selfcheck holds `FIELD_COS` to
+the formula; and `t_regulus_r3tab` runs `r3_tabs` out of each of the four
+ASSEMBLED builds under unicorn's 8086 and compares all four tables with the
+host's, byte for byte (red arms: a stream byte, the formula's rounding).
+Nothing at draw time changes: the tables are where they were, read as
+before.
+
 ### 11.5 One source, four builds (the W2 split)
 
 A machine draws one format, so R3D is assembled four times from
@@ -4424,7 +4524,7 @@ The owner's pick from docs/plans/REGULUS-BACKDROPS.md (*"Ringed giant,
 moon system, binary star, pulsar, black hole, comet, spiral galaxy (prop
 only), rockfield, shattered planet, derelict (maybe 3 of these total,
 types), dyson (will be in regulus itself)"*; the tone straight, no comedy
-props). Eleven kinds, `RRBD_*` 4..14 under `RRBD_SPHERE_MAX`, every one
+props). Eleven kinds, `RRBD_*` 4..14 under `RRBD_SPHERE_MAX` (a twelfth, the JUMP GATE 15, since `RR_ABI` 133: below), every one
 drawn by ONE interpreter from an op list:
 
 | `RRSB_KIND` | kind | variants | FULL ops / FAST ops | bytes | `T_TYP` | who places it |
@@ -4440,9 +4540,19 @@ drawn by ONE interpreter from an op list:
 | 12 `RRBD_ROCKS` | ROCK FIELD | 1 | 15 / 4 | 184 | 620 | nobody yet (the bench's area 11) |
 | 13 `RRBD_DERELICT` | DERELICT: 0 a warship, 1 a freighter, 2 a station | 3 | 10/2, 12/3, 13/4 | 88, 103, 176 | 719 | nobody yet (the bench's area 12) |
 | 14 `RRBD_DYSON` | DYSON SWARM | 1 | 14 / 3 | 166 | 601 | NEVER generated: Regulus' own (17.1.1's `FORM_DYSON`; the bench's area 13) |
+| 15 `RRBD_GATE` | JUMP GATE, DARK (`RR_ABI` 133) | 1 | 12 / 4 | 157 | 630 | NEVER generated: RESULT's STRANDED scene (18.22.2), a picture behind the ship |
 
 1,513 bytes of data in all (the op lists and their two indexes; 1,623
 before 11.7.1's FAST pass).
+The twelfth kind, the dark JUMP GATE, came later (`RR_ABI` 133, 2026-12-09):
+the owner wanted STRANDED's gate *"drawn and stored cheaply, just like the
+planet on the title screen ... just an image really"*, so it is a template,
+not a prop (R3D's one guest slot holds the player's hull): +161 bytes of
+data (its op list 157, an entry in each index), 1,674 in all with
+11.7.1's lists, and `r3_fckind` a byte longer. Its FULL form is an
+octagonal ring of eight plates parted at the emitters and four dim red
+lamps, the throat EMPTY (no field: the gate is dead); its FAST form the
+ring as four plates.
 `T_TYP` is the tangent (4.12) a kind is drawn at in the tests and the
 bench - the prototype's typical size; a FORM is drawn at its body's own.
 
@@ -6849,7 +6959,8 @@ within 2 pixels of `RR_ABI` 18's, the selfcheck's test). A piece is:
     X  = (((r rx) >> 7) COS[b]) >> 7,   Y = (((r ry) >> 7) COS[b - 64]) >> 7
     x  = cx + X,   y = cy - Y
 
-(`COS[k]` = 127 cos(2 pi k / 256) rounded, `r3_fcos`, 256 bytes; every
+(`COS[k]` = 127 cos(2 pi k / 256) rounded, `r3_fcos`, 256 bytes made at
+INIT from the sine (11.4.1); every
 shift floored). 256 steps a turn is 1.4 degrees, so nothing snaps: at the
 game's highest roll rate a frame turns 1 to 3 steps (~2.5 degrees). R3D keeps two caches,
 each keyed by what it depends on: `r3_frr` the points' `(r rx) >> 7`,
@@ -7925,8 +8036,13 @@ its paragraph to the block's end) does its work at the start of a flight and
 is dead weight for the rest of a run. It stays in the launch claim (the
 title, a demo and a SETUP flight compose with it) and is LENT, in a run, to
 the run's own work: **THE RUN'S RAM** - 18,416 bytes until `RR_ABI` 125;
-since then this machine's home past `RRCK_LHEAD` (2.4's table: 18,608 on a
-Hercules beside colour, the least, to 32,848 on a lone Hercules).
+since then this machine's home past `RRCK_LHEAD`. **AMENDED (`RR_ABI` 134,
+23.14.1)**: this said "18,608 on a Hercules beside colour, the least, to
+32,848 on a lone Hercules" - the VGA/EGA home measured 17,504 on that
+tree, the least. Since E3 the block carries THE RUN'S HEADROOM and the
+homes are VGA/EGA **49,904 (the least)**, Hercules + colour 51,184, CGA
+57,600, lone Hercules 65,424 (MEASURED); `RRSV_RUNRAM`'s BX is the
+least's bytes past the head, 49,888.
 
 **When the composer runs** (checked in the code, 2026-12-09). `rr_ckpose`
 is called by `rr_video` at every mode set and composes only when MODELS' art
@@ -9519,7 +9635,7 @@ spine mode requests.
 | 0 | `TITLE` | - | `M1.FRAME`, `W2.DRAW`, `V.PRESENT` | `SPKMUS`, `KEYS` | `title` |
 | 1 | `SETUP` | - | the same | `SPKMUS`, `KEYS` | `title` |
 | 2 | `FLIGHT` | `W1.TICK` | `W1.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` | `combat`; its result: `victory` / `death` |
-| 3 | `RESULT` | - | `M1.FRAME` | `SPKMUS`, `KEYS` | `title` |
+| 3 | `RESULT` | - | `M1.FRAME`, `W2.DRAW`, `V.PRESENT` (since `RR_ABI` 133, 18.22.2: its SCENE; before it `M1.FRAME` alone, the last flight frame frozen in the view) | `SPKMUS`, `KEYS` | `title` |
 | 4 | `DEMO` | `M1.TICK`, `W1.TICK` | as `FLIGHT` | `KEYS`, `VSET` | `combat` |
 | 5 | `SYSTEM` | `M2.TICK`, `W1.TICK` | `W1.FRAME`, `M3.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` | `system`; from `JUMP`: `arrive` first; an enemy present: `combat` (14.3) |
 | 6 | `JUMP` | `M2.TICK` | `M3.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS` | `jump` |
@@ -11377,7 +11493,8 @@ s, else `ENTER:<prompt> <name>` (`X:SCAN <name>`, `R:...`: 17.10) while an inter
 selection's line (`rrnav.sel_text`: name, the kind in three letters, the
 range in thousands of km, `!` or `!!` for the danger of the zone the POI
 lies in), else nothing; rewritten only when what it says changes, and
-said again when another mode's entry cleared the line. Nothing is written inside the 3D view; the marker
+said again when another mode's entry cleared the line (a refusal said again
+without its tone: the tone is the refusal's, played once - `nv_nput`'s `NP_NQ`). Nothing is written inside the 3D view; the marker
 record keeps a byte for a tag.
 
 **Refusals**, each a tone (SND's, by a cue: 14.3) and a 20-cell note: `NO DESTINATION` (nothing
@@ -13464,6 +13581,74 @@ bytes idle after it. VID, VP, NAV, FLT 0. Cycles: a read, an exchange and a
 compare a frame. Held by `regulusnavkeys`, `reguluscockpit` and
 `regulus-pod` (the scans' rows) unchanged; no row yet presses N over a
 local scan.
+
+#### 17.12.7 Hailing a GATE: the gate controller, not the dockmaster (2026-12-09)
+
+The owner: *"hailing a jump gate in a system gets you a station's
+docking-request dialog. It should get a gate person instead, who tells you
+to fly through the gate. This can just be a single dialog instead of per
+faction if that makes it cheaper; else a short, faction specific dialog."*
+
+**Why it happened**: C with no hail raised hails HERE (`nv_kcomm`,
+`RRPS_HAIL_STN`), whatever HERE is, and in a run `nv_ktalk` sent every
+`RRT_TK_HAIL` to the station openers (`nv_tkstn`, `nv_tkreh`), which never
+asked what the POI was: a gate (or a planet) arrived at is not greeted, so
+it got its "faction's" first-docking HAIL - and a gate's POI faction byte
+is 0, so it was SCALLYWAGS' (`rrfac.talk_tables`: NOBODY takes the
+pirates'), with REQUEST DOCKING on it. `nv_dstn` (the dock offer's Enter)
+always tested the kind; the hail never did.
+
+**The rule** (`nv_ktalk`, SCR): in a run, C at a GATE (HERE's interaction
+`IA_GATE`, `nv_ggate`) opens **talk `GATE`** (topic HAILS, `RRTK_GATE`),
+the speaker a STATION whose id is the gate's POI. Its one choice, CLOSE
+CHANNEL, ends the talk: no `dock` op, no station screen, nothing greeted,
+no event. C at a POI that is neither a gate nor a STATION now falls to the
+viewfinder's hail as outside a run - which a generated system has no entry
+for, so `NO REPLY` (`NVRF_NOREPLY`) - rather than a station's talk.
+Outside a run nothing changes (the talk engine is a run's, 20.7).
+
+**One talk, not one per faction** - decided by bytes, as the owner allowed.
+Measured with `rrtext.topic_bytes('HAILS')` and `os88lz`'s LZB (the topic
+store's codec): the single talk is **+173 bytes of topic, +83 packed**;
+a GATE node in each of the six `STN<f>` talks, one short line in each
+faction's voice, was **+774, +288 packed** - 205 packed bytes more, and
+it took HAILS to 8,868 bytes, **over the topic window's 8,704** (the
+single talk leaves HAILS at 8,267). The text (`art/talks/hails.txt`):
+
+> GATE CONTROL. THIS IS A GATE, PILOT, NOT A DOCK: NOTHING BERTHS HERE.
+>
+> THE LANE IS OPEN AND THE RING IS LIT. FLY THROUGH IT TO JUMP.
+>
+> [CLOSE CHANNEL]
+
+**The speaker's box is the dockmaster's (21.8.1), for the system's
+holder.** A gate has no faction of its own (its POI byte 10 is 0), so the
+STATION RECORD (`st_srec`, STC) lets a GATE through where it let only a
+STATION through before, and takes its faction from the system record's
+PRIMARY (`SY+14`, 17.12.1.3) instead of byte 10: the box's title is the
+gate's own name (`>KIKELYR`, the map's), and the face is `rrfac.dock_face`
+for the holder and the gate's seed - the same pick, no new table. A
+standalone system (no primary) shows the framed placeholder, as NOBODY's
+station does. The rest of the record (services, stock) is made and not
+read: the talk has no `services` paragraph and no op. `rrship.sys_station`
+is the reference and does the same.
+
+**The arrival raises no hail at a gate, and that is right**: a generated
+gate has no `TK_HAIL` entry (`nv_texp` expands one for a STATION alone), so
+`nv_hupd` raises nothing on arriving there, and the message line shows the
+gate's own offer - `ENTER GATE` (`IA_GATE`'s prompt) - whose dock screen
+already says *THIS GATE LEADS TO <NODE> ... FLY THROUGH ITS RING TO ENTER
+IT* (18.25). Nothing on the way to a gate talks about docking.
+
+**Bytes** (rrbudget, the images): **SCR +33** (26,739 -> 26,772: the
+gate's arm and the station test in `nv_ktalk`; slot M3 833 -> 800 idle),
+**STC +24** (7,081 -> 7,105: `st_srec` lets a gate through and takes the
+holder's faction; slot M6 87 -> 63 idle), the **topic store +80** (14,176
+-> 14,256 packed; HAILS 8,094 -> 8,267 of 8,704), `REGULUS.O88` 283,998 ->
+284,126 (+128). TLK, STN, SHL (slot M1, 1 byte idle), NAV, FLT, VID, R3D
+and the spine 0. No `RR_ABI`, no `RR_SIMVER`: a talk opened is a screen,
+not an event (20.9), and this one's only answer changes nothing. Held by
+`regulus-gatehail` (`tests/regulusgatehail.py`).
 
 #### 17.12.1 The map and the dock screen (Wave N6)
 
@@ -16825,6 +17010,85 @@ F10 and Esc saved, the local object a gate, not the first station),
 `regulus-run-new` (the KITE's NEW RUN through the composer's return door:
 docked, `RUNF_FRESH` done, `RUNF_SAVE` owed), `regulusmega` 10b (docked
 after the door).
+
+#### 18.22.2 RESULT's VIEW: a scene by the ending (`RR_ABI` 133, 2026-12-09)
+
+The owner approved it: *the empty view box at the top of the RESULT screen
+shows a scene, drawn by the same pipeline the title uses for its turning
+ship*, the run's or the fight's lines below it as before. Until 133
+RESULT's mode row was `M1.FRAME` alone, so the box kept the flight's last
+frame, frozen. **The row is now the title's** (15.1: `M1.FRAME`,
+`W2.DRAW`, `V.PRESENT`): SHL writes a SCENE packet every frame
+(`sh_rscene`, from `sh_result`'s every frame) and R3D draws it. Every
+RESULT row is BELOW the view (the title at 144 on CGA and 0Dh, 240 on
+Hercules; the view ends at 136 and 216), so nothing of SHL's is drawn
+inside the box and nothing waits for it, as the title's plate does.
+
+**Keyed on the ENDING ALONE.** The scene is picked by `sh_rend` (a run's: 1
+KILLED, 2 REGULUS, 3 STRANDED, 4 ADRIFT) or, when that is 0, a fight's
+`sh_rres` (0 FIGHT OVER, 1 YOU WON, 2 DESTROYED, 3 ENEMY ESCAPED, 4
+CONTACT LOST) - one byte table `sh_rsk`, nine entries - and by the
+player's CLASS (`RRST_SCEN + RRSN_PLAYER`, the title's `sh_cmdl`) and
+SHL's clock. Nothing of the run, the galaxy, the system or REGULUS's own
+generated scene is read: a REGULUS ending is the template below however
+the system it ends in is made.
+
+| scene | endings | the packet |
+|---|---|---|
+| SHIP | FIGHT OVER, YOU WON, ENEMY ESCAPED, CONTACT LOST | the title's (`sh_scene`): the player's hull turning, a turn in 512 ticks, over the title's PLANET limb (the layout's record, `sh_tbdlo` / `sh_tbdherc`, `RRSF_BDKEEP`: drawn once a page, then kept, 11.3.5) |
+| DRIFT | ADRIFT | the hull at a TILT - the title's basis turned 24/256 of a turn about the view's axis (`SHR_ROLL_S`, `SHR_ROLL_C`) - turning at half the title's rate, and the dust WHEELING: `RRSC_MOVE` 0, `RRSC_ROLL` `SHR_DROLL` (96/65,536 of a turn a packet); no backdrop |
+| WRECK | KILLED, DESTROYED | NO player ship: the `wreck` prop (model 21) at `SHR_WDIST` (150 half-metres, nearer than the title's 270: it is a fragment), at DRIFT's tilt and turn and wheeling dust, inside two DEBRIS FIELDS (12.10.7, `RRSF_FIELD`): the larger round it with cooling EMBERS, a smaller cold one up and to the right, their records by layout (`sh_rfdlo`, `sh_rfdhe`) and their TICK SHL's clock (the shards tumble) |
+| DYSON | REGULUS | the hull turning, in front of the DYSON SWARM template (11.7, `RRBD_DYSON`) up and to the right of it |
+| GATE | STRANDED | the hull turning, framed by a DARK JUMP GATE behind it: the template `RRBD_GATE` (11.7) - a picture, not a prop |
+
+CONTACT LOST is the PLAYER escaping (`FRES_P_ESCAPED`): the ship lives, so
+it is a SHIP scene; DESTROYED (`FRES_LOST`) is the fight's death and the
+WRECK's. **No template is FAST**: RESULT never sets `RRSF_FACET` - the
+backdrop is the screen's subject and no enemy is present, 11.7.2's rule.
+The template records (`sh_rbddyson`, `sh_rbdgate`, `KEEP_REC` bytes each)
+serve both layouts: their extents are inside the narrower view's tangents
+(Hercules', 0.556 across, 0.4 down; the low layouts' 0.667 and 0.4).
+
+**Why a template for the gate, and not the lane gate's prop.** R3D has ONE
+guest slot for a prop's model (11.6), and five of the eight hulls are props,
+so a second prop beside the ship cannot be drawn; a second slot was
+refused. The owner's decision: the gate is *"drawn and stored cheaply, just
+like the planet on the title screen ... just an image really"*. A template
+costs R3D its op list and two index entries in each build (161 bytes) and
+runs on every adapter, and the slot stays the ship's.
+
+**The flight's view, ended.** `sh_result`'s first frame sets `sh_nnavx`,
+and the packet it writes ends any NAV SUB-WINDOW the flight left (17.9:
+`RRSF_NAVX` with no window, no marker; R3D blacks the whole view again when
+one was up), as the title's first packet after NEW RUN's pages does
+(15.10, `sh_nvend`, shared). Nothing else of the flight survives: the
+packet is SHL's whole - no streak, no mark, no field but its own - and R3D
+erases the flight's last frame by its own history, as at any scene change.
+
+**What it is not.** No tick reads the packet and no recording carries it:
+`RR_SIMVER` and every recording stand. `RR_ABI` 133 for the new kind
+(`RRBD_GATE` 15, `RRBD_TPLMAX` 15) and the mode row.
+
+**The host model** is `tools/rrtitle.py`'s `result_scene(end, cls, tick,
+adapter)` and its emitted tables (`RESULT_SCENE`, `SCENE_FLAGS`, the
+records); `tests/unit/t_regulus_rscene.py` (the row
+`regulus-result-scene`) holds SHL's `sh_rscene`, as assembled, to it byte
+for byte for every ending, class and layout.
+
+**What it cost, measured (symbol spans and `tools/rrbudget.py`).** SHL
++389 bytes: `sh_rscene` 255, `sh_result` 8, the tables 126 (`sh_rsk` 9,
+`sh_rsf` 5, `sh_rbd` 20, the DYSON and GATE records 18 each, the two field
+pairs 28 each); `sh_scene`'s span is unchanged at 225 (it gained a second
+entry, `sh_scenea`, and lost nothing). Slot M1 44KB -> 45KB (636 bytes
+idle), the launch claim 370KB -> 371KB, the spine +4 (the mode row). R3D
++162 bytes in each build (the gate's 157-byte op list and its kind-table
+entry): rr3dc 30,725 -> 30,887, rr3dh 31,205 -> 31,367, rr3dk 31,167 ->
+31,329, rr3dp 30,190 -> 30,352. The adapter's block stays 108KB; its slack
+on Hercules+colour, the tightest, 416 -> 256 bytes, so the gate stays a
+template and the packet-lines fallback was not needed. Spine-frame cycles on
+MartyPC (CGA / Hercules / VGA): SHIP 348,050 / 397,778 / 248,604; WRECK
+265,190 / 318,248 / 247,514; DYSON 566,844 / 636,473 / 507,202; GATE
+586,825 / 646,404 / 437,580; ADRIFT 246,622 / 247,517 / 198,900.
 
 ### 18.23 Owed after G6: the gates' bearing and facing, the song, kern_mega, NAV's refusal
 
@@ -21476,7 +21740,8 @@ touches a block or the ring:
   speed's maximum, ARM, the racks (`0FFh` on energy), the flares, the
   utility LAMPS with their cooldowns cleared, and in a run's flight
   (`NVF_FUEL`) the tanks; `RRFU_SLOW` is kept as it stood (the selected
-  jump's cost is NAV's) and NAV's FRAME settles it after LEAVE. Only when
+  jump's cost is NAV's) - dropped when the record's sub tank is above
+  NAV's (sub fuel BOUGHT, 17.8.2) - and NAV's FRAME settles it after LEAVE. Only when
   `st_dock` brought the record up to the flight (`st_live`). The derive
   runs into `RRST_DSTAT` with `RRSL_PSTAT` 1 as BUY's always did; LEAVE
   re-derives whenever `RRSL_REFIT` is set and clears both, so the block,
@@ -21991,7 +22256,7 @@ a minute of holding a key.
 
 | | MAX | q starts at | step |
 |---|---|---|---|
-| SELL | the stack's count (an instance, mission cargo: 1, or not for sale) | 1 | 1 |
+| SELL | the stack's count (an instance, mission cargo: 1, or not for sale) | MAX (the whole stack, since 2026-12-09) | 1 |
 | BUY, a good that stacks | the units the hold takes (`hold_room`: each stack of it topped up to its stack, each usable empty cell a whole stack) and the bank buys | 1 | 1 |
 | BUY, anything else (a weapon, a utility, a part: stack 1) | 1 | 1 | - |
 | REARM | the units REARM ALL buys (`rearm_max`: the purchases in 19.18.4's order, each as many as the bank buys) | MAX (REARM ALL, as before) | MAX / 10 |
@@ -22000,9 +22265,16 @@ q goes back to its start when the selection changes (a cell cursor move, a
 market row move, the market opened, a menu move, the station opened). It
 is clamped to the new MAX after every trade, so a second Enter trades
 the same amount again where that is still possible. REARM starts at MAX
-rather than 1 so that one Enter is still REARM ALL; the others start at 1
-(SELL used to sell the stack: it now takes RIGHT, a press a unit, for
-the rest - a stack is at most 10).
+rather than 1 so that one Enter is still REARM ALL; SELL starts at MAX
+too (the owner, 2026-12-09: *"When going to sell a trade good, default to
+max instead of 1"*), so one Enter sells the whole stack as it did before
+19.18.15 and LEFT, a press a unit, keeps some back. Every stack in the
+hold shares that one path - a trade good, an ammunition stack, a weapon or
+a utility (an instance is a stack of 1, so its MAX is 1 either way) - so
+every SELL starts at its stack's count. BUY alone starts at 1. (`st_qty`
+is set to 0FFFFh on entering SELL and on a cell cursor move, the value
+REARM's start already uses: the next draw's `st_qclamp` holds it to the
+stack.)
 
 **What it shows** - the existing lines, made with `q`, redrawn through
 their caches (only the cells that change are put; no page is repainted):
@@ -22029,7 +22301,8 @@ the other menu entries keep `ENTER:CHOOSE ESC:OUT`. Esc is unsaid on all
 three, as it already was on SELL's popup and the market's is now.
 
 **The host's model and the playbot**: `rrship.sell(..., qty)` (None: the
-whole stack, the playbot's), `market_take(..., qty)` and `_buy`'s cap;
+whole stack, the playbot's and SELL's start - `stn_entry` / `stn_take`'s
+None is the same), `market_take(..., qty)` and `_buy`'s cap;
 `tools/rrplay.py` sells whole stacks, buys a unit a call and rearms by
 what the bank keeps back - every one a quantity the screen can choose, so
 it keeps agreeing with the game.
@@ -22247,8 +22520,9 @@ close, 19.13) exactly as H's tutorial does.
 | 4 `RRTB_V0`, 6 `RRTB_V1` | dw the two values (`{0}`, `{1}`, `$0`, `$1`) |
 
 **Openers**: STN's arrival (`run_intro` 2: `STORY<background>`) and T at a
-station (from 2: the station); SCR's station hail (20.7) and pirate hail
-(20.8), from 0: the flight; and (`RR_SIMVER` 53) **an ENCOUNTER TALK FROM A
+station (from 2: the station); SCR's station hail (20.7), pirate hail
+(20.8) and gate hail (17.12.7: talk `GATE`, the gate speaking as a
+station, its one choice closing), from 0: the flight; and (`RR_SIMVER` 53) **an ENCOUNTER TALK FROM A
 DROP-OUT**, the GAS CLOUD's (17.8.2) - the general shape for any talk a
 flight event opens with no key pressed: NAV leaves a STATE in its block at
 the drop-out (`fstate` `FE_GAS`), and SCR's SYSTEM frame (`nv_gas`, after
@@ -23233,7 +23507,10 @@ the station talks' HAILs, RE-HAIL, OFFER, CLEARED, BYE, NEWS and CHART
 (21.3; the docking request is CLEARED's way in), the arrival's hail (a
 conversation in a run, 20.7) and the backstory's DOCKMASTER ORRIN (the
 station the run is docked at). The box stays at the right; only what is in
-it changed.
+it changed. **And a GATE's controller** (17.12.7, talk `GATE`): the gate's
+name over the box, the face picked for the SYSTEM's primary faction
+(`SY+14`, a gate having none of its own) and the gate's seed - the same
+pick, the record made for the gate.
 
 **The faction's faces** (`rrfac.dock_faces`, GENERATED into TLK as
 `rrtk_dmf`, four bytes a faction - n, then the ids): every pilot of the
@@ -25011,7 +25288,7 @@ spine. REGULUS.O88 278446 bytes; the 360 KB disk 275 of 354 clusters.
 `regulus-arrival`, `regulusnav`, `regulusnavkeys`, `regulusframe`,
 `regulus-pod`, `regulus-lane`, `regulusmods`, `regulus-run-save`.
 
-## 23. ENCOUNTERS: the INTERCEPT, the EVENT and the text sets they speak from (CONTRACT ONLY, 2026-12-09; normative `tools/rrenc.py`; no guest code yet - docs/plans/REGULUS-ENCOUNTERS-PLAN.md builds it)
+## 23. ENCOUNTERS: the INTERCEPT, the EVENT and the text sets they speak from (2026-12-09; normative `tools/rrenc.py`; waves E1-E2 BUILT, 23.13; E3 BUILT, 23.14 - docs/plans/REGULUS-ENCOUNTERS-PLAN.md builds the rest)
 
 The owner (2026-12-09), condensed: *an encounter is being pulled out of a
 jump - at a random or a predefined spot - and a preset hail or event
@@ -25214,7 +25491,7 @@ holds the node's tier: a weighted pick. No eligible record: no event (the
 roll's hit is wasted; the counts give how often - 0.0-0.7 a run at the
 budgets measured, 23.10).
 
-**23.5.4 THE EVENT TABLE.** At a system's ENTRY - the moments `si_enter`
+**23.5.4 THE EVENT TABLE** (**AMENDED: E1-E2 keep none**, 23.13.2 1). At a system's ENTRY - the moments `si_enter`
 already uses (22.10): a lane's arrival, NEW RUN, CONTINUE - NAV builds a
 16-byte table in THE RUN'S RAM (23.6.4), a byte a POI: the pool index of
 the encounter waiting there, 0FFh none. In order:
@@ -25269,9 +25546,9 @@ voice is a SET with a faction mask (23.6.2).
 
 ### 23.6 THE TEXT SETS (`rrenc.pack_build`, `pack_read`, `roll_sets`, `place_records`, `ram_image`)
 
-**23.6.1 The pack `REGULUS.ENC`** (a file on the game's disk, `SYSTEM/`
-beside `REGULUS.O88`; never a part - parts are read with the package, and
-this is read a run):
+**23.6.1 The pack `REGULUS.ENC`** (**AMENDED, 23.14.2: the package's last
+part, lazy - a lazy part is not read with the package**; this said a file
+on the game's disk, `SYSTEM/` beside `REGULUS.O88`):
 
 | off | size | |
 |---|---|---|
@@ -25321,7 +25598,8 @@ by a second, resolved to a POI of its classes at that node's entry
 `mix(gseed, ENC_SALT ^ 5A5Ah)`: a pure function too.
 
 **23.6.4 THE RUN'S RAM, as the read leaves it** (13.2.2, `RRSV_RUNRAM` 30;
-`ram_image`):
+`ram_image`) - **AMENDED: 23.14.3's layout and 23.14.1's figures are the
+built ones**:
 
 | off | size | |
 |---|---|---|
@@ -25370,7 +25648,8 @@ contiguous. kern_mega adds the door. The builder can lay sets out so a
 galaxy's likely sets are adjacent; that is a builder's choice, not the
 contract's.
 
-**23.6.6 The decode.** **`RRSV_ENCTOP` 32**: a chunk of the live encounter
+**23.6.6 The decode** (**AMENDED, 23.14.4: `RRSV_TOPIC`'s topic `RRK_ENC`,
+no service 32**). **`RRSV_ENCTOP` 32**: a chunk of the live encounter
 unpacked out of THE RUN'S RAM into the topic window (`RRK_WIN` in MODELS,
 `RRK_MAX` 8,704), and `RRI_TOPIC` set to 0FEh with the chunk's key (set
 slot, chunk) beside it so a second open of the same chunk does not unpack
@@ -25396,7 +25675,8 @@ the LIVE ENCOUNTER'S CHUNK (23.6.6), its node `ER_NODE`, V0 and V1 the
 record's. The speaker's low bits stay 20.6's (`RRTS_STN` 1, `RRTS_PILOT`
 2; a new 3 `RRTS_SHIP` for the ship's own voice - the GAS CLOUD, a beacon
 read). `st_ttop` (TLK) asks `RRSV_ENCTOP` when bit 7 is set and the store
-otherwise; nothing else in the engine changes.
+otherwise; nothing else in the engine changes. (**AMENDED, 23.14.4**: TLK
+asks `RRSV_TOPIC` for `RRK_ENC` 0FEh; no `RRTS_SHIP` is built.)
 
 The opening: `EF_ATONCE` opens the talk at the fire; otherwise the offer
 `C:HAIL` stands, as the parley's does (17.8; `PARLEY_T`), and the ship
@@ -25427,7 +25707,7 @@ Free codes after this: 0Eh-1Fh and 39h on, as before.
 | where | bytes | what | saved |
 |---|---|---|---|
 | RUN block, `RRRN_VMAP` (586) | 0 new | the WHERE YOU HAVE BEEN words (17.12.1.4) ARE the resolution bits | yes, already |
-| NAV block 132..135 (of 256; 132 used today) | 4 | `ne_state` (0 none, 1 waiting at a stand-off, 2 fired - ship pending, 3 in contact, 4 talking), `ne_rec` (the pool index), `ne_poi`, `ne_flags` | no: forfeited (23.5.6) |
+| NAV block 132..147 (of 256; 132 used before; **AMENDED at E1, 23.13.2**: 16 bytes, not 4) | 16 | `NE`: the state (0 none, 1 ARMED at a SHORT destination, 2 a TALK to open, 3 a SHIP's), the record, the POI, the trigger, the last HERE seen, the talk's node, V0, V1, and six bytes of the roll's scratch | no: forfeited (23.5.6); outside the checkpoint CRC (`rrsim.checksum` covers 132) |
 | THE RUN'S RAM | 17,488 | 23.6.4 | no: rebuilt |
 | SCENE's RRSL | 2 | `RRSL_ENC` + pad (60 -> 62 of 2,048; SCENE has 452 idle) | no |
 | `RRRN_HOOKS` | 0 (1 optional) | 23.6.7 | - |
@@ -25502,3 +25782,345 @@ in memory instead of 17, MEASURED as repeats 0.57-0.63 for an explorer
 instead of 0.76-0.79); shorter dialogs; templated text (a node naming
 `{PLACE}` and the faction instead of a copy per place); placing sets so
 one extent holds a galaxy's likely sets.
+
+### 23.13 AS BUILT: waves E1 and E2 (2026-12-09)
+
+What waves E1 (one ARRIVAL EVENT, end to end) and E2 (one non-combat
+HAIL INTERCEPT, the `SHORT` trigger) built, and where building them moved
+the contract above. Every place below that differs from 23.1-23.12 is
+marked **AMENDED** there or here; the rest of 23 stands for E3 and E4.
+
+**23.13.1 Where it lives.** NAV's `apps/regulus/rrenc.inc` (the record's
+equates, the built-in table `ne_core`, the roll, the pick, the fire, the
+SHORT arming and stand-off), included by `rrnav.asm`; SCR's half is two
+routines in `rrscrt.inc` (`ne_scr`, `ne_tk`) and two calls (`nv_hupd`,
+`nv_kcomm`): `ne_scr` opens an at-once talk, and RAISES THE SHIP'S HAIL
+once (`<NAME> C:ANSWER`, the pirate's kind of hail, so the line names the
+pilot - a CIVIL ship raises no CONTACT and so no hail of its own; the
+flag is `NE_TRIG` bit 7, `NET_HAILED`); `ne_tk` answers C with the ship's
+talk and drops the hail. The talks are `apps/regulus/art/encounters/core.txt`.
+`tests/unit/t_regulus_encmod.py` (`regulus-enc-exact`) holds the assembled
+code to `rrenc.py`; `tests/regulusenc.py` (`regulus-event`,
+`regulus-intercept-hail`) plays both on MartyPC.
+
+| NAV moment | call | what |
+|---|---|---|
+| every run tick, before `si_tick` sets HERE's bit | `ne_check` | a SHIP's encounter over when its ship is gone and no spawn is pending; HERE changed and not open space: `ne_entry`, and a hit fires (`ne_fire`) |
+| a lane's arrival (`rrlane.inc`) | `ne_lane` | the gate arrived THROUGH rolls with `ODDS_GATE` and fires at once (23.5.4 3) |
+| SPOOL -> JUMP (`nv_t_spool`) | `ne_arm` | any live encounter left behind; the destination's entry a `SHORT` record: ARMED |
+| each jump decision point (`nv_t_jump`'s `.sd`) | `ne_stand` | ARMED and the ship within `stand` x 64 su of the destination: the fire, then a drop-out (`NV_SEG_GRACE`, `nv_dropout`) with the destination PINNED (11.7.2) |
+| `nv_dropout` | - | an ARMED state disarmed: a jump turned away before its stand-off resolves nothing (23.5.5) |
+| `nv_reinit` | `ne_reset` | NE zeroed, the last HERE taken (NEW RUN's home and CONTINUE's place roll nothing, 23.5.4 3) |
+
+**23.13.2 AMENDMENTS, and why.**
+
+1. **No EVENT TABLE (23.5.4) in E1-E2.** With no `EF_PLACED` record in the
+   pool, a place's table entry is a pure function of (seed, node, POI,
+   bit, through); `ne_entry` computes it when it is asked (the arrival, the
+   departure) and keeps nothing - `rrenc.poi_entry`, which its selfcheck
+   holds equal to `entry_table` for the core pool and a synthetic one. E3,
+   whose pool has PLACED records, builds the table in THE RUN'S RAM.
+2. **The live state is 16 bytes at NAV + 132** (`NE`, `rrnavq.inc`), not
+   4 at 132..135: the record, the POI, the trigger and the last HERE, the
+   talk's node, V0 and V1 copied out of the record (so SCR needs no record
+   access), and the roll's scratch. All of it lies past `NVB_SIZE` 132,
+   inside `RRNV_MAX` 256 and OUTSIDE the checkpoint CRC: nothing the
+   recording checks moved, so **`RR_SIMVER` does not move** (23.5.7 holds:
+   a fire marks the segment LOST), **no `RR_ABI` step and no save
+   version**: STATE's layout is unchanged (6 bytes idle, as before).
+   `rrnav.asm` asserts `NE + NE_SIZE <= NV + RRNV_MAX` and `NVB_SIZE` 132.
+3. **The talks live in the TOPIC STORE until E3** (23.7): `ER_CHUNK`
+   `CHUNK_STORE` 0FFh means "the store", `ER_NODE` the talk's `RRTK_*`
+   number in its topic. A no-ship talk speaks as nobody (`RRTS_NONE`,
+   topic STORY); a ship's as its pilot (`RRTS_PILOT`, topic PARLEY, the
+   ship's own name for `{NAME}`). `RRTS_ENC` and `RRTS_SHIP` (23.7) wait
+   for E3's chunks; nothing in TLK changed.
+4. **`ER_SHIP` 0 is the faction's own hull** as a site's ship takes it
+   (`si_civil`, `si_fight`, 22.15.5); a nonzero byte overrides the hull.
+   The ship's faction is `ER_SFAC` (0: the node's holder).
+5. **`place_class` needs kind > NEBULA for a SITE** (23.5.1): a sun's, a
+   planet's and a nebula's byte 9 is their own (the planet's world, 17.1),
+   not a site kind. `rrenc.place_class` had it wrong; the model and the
+   guest now agree.
+6. **No `spawn`/`note` op was needed** (23.8): the record's own spawn
+   places E1-E2's ships at the fire, and the talks' outcomes are the ops
+   already built (`learn`, `give`, `take`, `givecr`, `takecr`, `site`,
+   `fight`, `leave`). 23.8's ops stay reserved, their meanings pinned.
+7. **The HELD prop place (23.4.3, third bullet) is not built**: no E1-E2
+   record puts a ship AT a prop place. `ENCSURV` (a planet) places its
+   ship beside a planet, which is today's case (a planet is the sky's, not
+   a local object); every `SHORT` record keeps its place distant and
+   pinned as 11.7.2 draws it. A record with a ship at a belt, a wreck or a
+   comet arriving (an `ARRIVE` with `SP_*` at a prop class) is refused by
+   nothing yet - **E3's pack builder must refuse it until HELD is built**,
+   or build HELD.
+8. **A `SHORT` record met as an arrival fires as one**: picked at a gate
+   arrived THROUGH, or at a place the jump reached without arming (a
+   CONTINUE beside it), it fires on the arrival; its ship is placed as an
+   arrival's.
+9. **`ROUTE` intercepts are E4's** (23.4.1): folding 17.8's zone roll into
+   records changes the zone roll's draws, which is a `RR_SIMVER` and a
+   recordings question that wave owns.
+10. **A `HOLD` record's ship is the PARLEY's** (`FSPAWN_PARLEY`, 17.8): it
+    waits about 20 s (`PARLEY_T` 240 decisions) for the hail to be
+    answered, then engages; being hit engages it at once; the talk's
+    `fight` and `leave` end it as the parley's do. A `CIVIL` ship never
+    fires first; `CIVIL-FIGHTS` fires back once provoked (22.15).
+
+**23.13.3 The built-in records** (`rrenc.CORE`, `ne_core`; weights at the
+pick, 23.5.3; all tiers):
+
+| record | trigger | places | factions | spawn, faction | V0, V1 | weight |
+|---|---|---|---|---|---|---|
+| `ENCSUN` | `ARRIVE`, at once | SUN | any | none | - | 8 |
+| `ENCNEB` | `ARRIVE`, at once | NEBULA | any | none | - | 8 |
+| `ENCCOM` | `ARRIVE`, at once | COMET | any | none | - | 8 |
+| `ENCSURV` | `ARRIVE`, at the hail | PLANET | any | CIVIL-FIGHTS, MERIDIAN | 90 | 8 |
+| `ENCTRAD` | `SHORT` 24 (1,536 su) | every class but STATION | any | CIVIL, MERIDIAN | 150, 110 | 6 |
+| `ENCPATR` | `SHORT` 24 | every class but STATION | FEEDERATION's nodes | HOLD (the parley's), FEEDERATION | 40 | 12 |
+| `ENCPROS` | `SHORT` 24 | BELT, WRECK, COMET | any | CIVIL-FIGHTS, GORSE CO | 60 | 8 |
+
+**23.13.4 What it cost** (MEASURED, against the merged tree without it):
+
+| what | before | after |
+|---|---|---|
+| NAV (M2) image / bss / slot | 28,308 / 155 / 28 KB | 29,181 (+873) / 155 / 29 KB (360 idle) |
+| SCR (M3) image / slot | 26,739 / 29 KB | 26,896 (+157) / 29 KB (676 idle) |
+| TLK, the spine, STATE | - | unchanged (STATE 6 idle) |
+| the topic store | 14,176 | 15,840 (+1,664: the seven talks, packed) |
+| group 0 (the data) | 53,074, 1 read | 54,736, 1 read |
+| group 1 (the flight half) | 64,755, **2 reads** (crossed by 17.8.2's gas talk and pod) | 65,604, 2 reads |
+| THE FIRST DOOR, 5150 + CGA (Enter on the window to `rr_main`, MartyPC's guest clock) | 22.17 s, 38 int 13h reads, 475 sectors | 22.62 s (+0.45), 39 reads, 485 sectors |
+| the launch claim + spine | 386 KB, headroom 68 | 389 KB of 454, **headroom 65 KB** |
+| `regulus360.img` | 281 of 354 clusters | 283 of 354 |
+
+The 23.12 estimate for NAV (+1.1-1.4 KB) was the whole design's; E1-E2
+without the table, the pool, the directory or the HELD place cost +873.
+
+**23.13.5 The EVENT and the LAND offer, on the glass** (MartyPC, VGA, CGA
+and a lone Hercules, `regulus-event`). The planet's offer `ENTER:LAND
+<NAME>` (the LAND placeholder, a planet's `IA_LAND`) stays: a CIVIL ship
+raises no CONTACT, and the offers are suppressed only in contact. The
+ship's hail takes the message line about 1 s after the arrival (`RUSH
+C:ANSWER`, `NVP_PDELAY`) and the line shares it with the offer after that
+(on CGA the frame 20 ticks after the hail showed `ENTER:LAND DUNOS`
+again); once the ship has gone the line is `ENTER:LAND DUNOS` alone. C
+answers the ship and Enter the planet, so the two never take one key.
+Left as it is: when LAND is built, it should not be offered while an
+encounter's ship holds there (`NE_STATE` 3), so the player meets the ship
+first - one test in the offer's predicate.
+
+**23.13.6 For E3 and E4.**
+
+- The record's shape, `CHUNK_STORE` and the talk reference (`ER_CHUNK`,
+  `ER_NODE`) are E3's to keep: a pack record's `ER_CHUNK` is a set-relative
+  chunk and `ER_NODE` a node in it; `ne_fire` reads the record through SI
+  in `ne_core` (`ES`), so a pool in THE RUN'S RAM changes that one base and
+  `.walk`'s.
+- Building the talks into the topic store RENUMBERED the STORY and PARLEY
+  topics' existing nodes (`encounters.txt` sorts before `hails.txt`,
+  `parley.txt`, `sites.txt`, `story.txt`): every reader takes the
+  `RRTK_*` equates or `rrtalk.START`, so nothing broke, but a recording or
+  a row that typed a node number would. E3 moves the words out again.
+- **Encounters now happen in every run**, so a MartyPC row that flies to
+  places, or through lanes, in a run meets them where `rrenc.poi_entry`
+  says: `tests/regulusgen.py`'s `calm` now sets every built-in weight to 0
+  (`enc_weights`), and a row about something else that flies without
+  `calm` should call `enc_weights(m, p, 0)`. At seed 2A17 the home system's
+  entries are SUN 0 `ENCTRAD`, PLANETS 1 and 3 `ENCSURV`, PLANET 5 and the
+  BEACON 7 `ENCTRAD`; its home's lanes (to nodes 2 and 6) arrive through no
+  firing gate. Seed 1234's home lanes to nodes 1 and 3 do, if they arrive
+  through gates 11 (`ENCTRAD`, `ENCPATR` - the patrol engages after its
+  patience).
+
+### 23.14 AS BUILT: wave E3, THE SETS (2026-12-09)
+
+What wave E3 built: the encounter records and their talks out of NAV's
+image and the topic store into **`REGULUS.ENC`**, a set of LZB chunks;
+the sets a run uses ROLLED at its start and READ into THE RUN'S RAM; a
+talk's chunk unpacked when its encounter fires. Where building it moved
+23.6 and 23.7 the change is here, and those sections carry an **AMENDED**
+pointer to it.
+
+**23.14.1 THE RUN'S RAM, and the headroom it takes (`RR_ABI` 134).**
+THE RUN'S RAM is 13.2.2's loan - the composer's home, lent in a run -
+and since E3 THE ADAPTER'S BLOCK (2.4) is **32 KB longer than its largest
+machine's pieces**: `rrbudget.runx`, the KB that keep the largest home
+(the lone Hercules', whose pieces are the smallest) addressable from one
+segment (0FFFFh bytes). The figure is DERIVED, not chosen: a home past
+one segment would need a second ES in every reader. The block is
+140 KB (108 + 32); the launch claim 404 KB + the spine 17 = **421 KB of
+the 454 KB ceiling, 33 KB headroom left** (65 before E3; MEASURED, this
+tree's `rrbudget`). The headroom follows the largest home: R3D's tables
+made at INIT (11.4.1) took 192 bytes off every home, and the lone
+Hercules' then fitted a 32nd KB (31 on the tree E3 was built on). The
+homes, MEASURED on the merged tree:
+
+| machine | home before E3 | home since (THE RUN'S RAM + 16) |
+|---|---|---|
+| lone Hercules | 32,656 | 65,424 |
+| Hercules + colour | 18,416 | 51,184 |
+| CGA | 24,832 | 57,600 |
+| **VGA, EGA** | **17,136 (the least)** | **49,904 (the least)** |
+
+`RRSV_RUNRAM` 30 answers **BX = the least machine's bytes past
+`RRCK_LHEAD`** (`RR_RUNRAM_LEAST`, 49,888, generated into `rrlayout.inc`),
+and the roll is held to it, so **every card loads the same sets**.
+*(13.2.2 called 18,608 the least: that was the Hercules + colour home;
+the VGA/EGA one measured 17,504 on the same tree. Both are now history:
+13.2.2 is AMENDED to point here.)*
+
+The other 33 KB stay headroom. Taking them for sets needs a second
+segment in THE RUN'S RAM (a far pointer in every reader, a set never
+straddling) - not worth it while the shipped pack is 2.3 KB.
+
+**23.14.2 The pack is a PART, not a file** (23.6.1 AMENDED). `REGULUS.ENC`
+is `REGULUS.O88`'s **last part** (`RR_ROW_ENC`, `OP_ASSET, OP_LAZY |
+OP_SELF`, not `OP_COMP`: its chunks are LZB already), so it rides every
+medium the package does - a 360 KB disk, a copy to a hard disk, the
+download - with no file to forget. Lazy, it is never read with the
+package: the spine reads a set at a time out of it with
+`OSAPI_FILE_READ_AT` on the package's own name, as the groups are (7.6).
+Its format is 23.6.1's byte for byte. NAV keeps a generated copy of the
+**directory** (`build/rrgen/rrencdir.inc`, `rrenc.emit_dir`: 12 bytes a
+set - dw, db the set's offset, db its id, dw its bytes, dw its CHARGE, db
+tiers, db factions, db weight, db flags), so the roll reads nothing. The
+build (`make`, the rule `$(RRGEN)/regulus.enc`) runs `rrenc.py pack`,
+which REFUSES a pack that breaks the record rules (`rec_ok`), names a talk
+that is not in the set's file, or places a ship-bearing ARRIVE record at a
+PROP place (a belt, a beacon, a wreck, a comet, a site) while the HELD
+place is not built (`HELD_BUILT` False, 23.4.3) - and its selfcheck watches
+that refusal fire.
+
+**The shipped sets** (`rrenc.SETS`; the talks in
+`apps/regulus/art/encounters/`, one file a set):
+
+| set | flags | records | talks | bytes | chunks (raw -> packed) |
+|---|---|---|---|---|---|
+| 1 CORE | `SF_CORE` | ENCSUN, ENCNEB, ENCCOM, ENCSURV | `core.txt` | 1,099 | 1 (1,531 -> 1,023) |
+| 2 HAILS | - | ENCTRAD, ENCPATR, ENCPROS | `hails.txt` | 1,220 | 1 (1,795 -> 1,160) |
+
+The pack is **2,351 bytes** (MEASURED). The pool's order is CORE then
+HAILS - E1-E2's record order - so every galaxy that loads both picks
+exactly as E1-E2 did.
+
+**23.14.3 The roll, the read and the pool table** (NAV's `ne_pool`;
+`rrenc.ram_load` is the reference, `t_regulus_encmod` holds the guest to
+it byte for byte). At a run's first tick (and at an arrival, if not yet)
+NAV asks `RRSV_RUNRAM`. A head of THIS galaxy seed in READY state is the
+run's already - CONTINUE, a door, a fresh bracket, a NAV swap at a dock:
+**no read again**. Otherwise:
+
+1. **THE ROLL** (`roll_sets`, unchanged from 23.6.2): the CORE sets in
+   order, then the weighted draw without replacement over the sets the
+   galaxy can use, each taken while its CHARGE fits. The budget is the
+   least machine's bytes less the 16-byte head and **the staging room**
+   (`ENC_STAGE`: the largest set, a sector's slack and its tail rounded to
+   whole sectors - 2,048 bytes today). **A set's CHARGE** is its bytes
+   (even) + its read-list row (8) + a pool-table row (6) a record. A pure
+   function of the seed: CONTINUE rolls the same.
+2. **THE HEAD AND THE READ LIST** written where 23.6.4 said, in this
+   (**AMENDED**) form:
+
+| off (from DI 16) | size | |
+|---|---|---|
+| 0 | 16 | `EN`, db 1, db the sets, dw the galaxy seed, db the state (`RRES_ASKED` 1, `READY` 2, `BAD` 3, `READ` 4), 0, dw the pool's records, dw the pool table's offset, dw 0, dw the end |
+| 16 | 8 x sets | THE READ LIST: dw the set's place in THE RUN'S RAM, dw its bytes, dd its offset in the pack |
+| | | the SETS, each at an even place, verbatim |
+| | 6 x records | THE POOL TABLE: dw the record, dw its set, db the node it is PLACED at (0FFh none), db its ordinal |
+
+   (23.6.4's load list of ids, the placements' own array and the stored
+   EVENT TABLE are gone: the list rows carry what the read needs, the
+   placement lives in the pool row, and no table is kept - 23.13.2 1.)
+3. **THE READ**, **`RRSV_ENCRD` 31** (the spine): ES:DI the head, CX the
+   rows, BX the staging room. Each set's WHOLE SECTORS (`READ_AT`'s
+   precondition on kern_big, SPEC.md 18.4.4.2) are read into the staging
+   room at the least machine's end, and its own bytes moved down to their
+   place. A refused or short read leaves the state `RRES_BAD` (no
+   encounters this run). On **kern_big and in a protected bracket** the
+   read is made in place; in **kern_mega's real-mode bracket** it answers
+   `RRSV_DEFER`, the state stays ASKED, and the RETURN DOOR reads it
+   (`rr_edload`, beside 19.7.4's `rr_sdload`) - into `[rr_ckds]` in the
+   door's own addressing, so the bracket's real-mode paragraph is never
+   kept. NAV asks again on an ASKED head it finds, so a door that found
+   the home recomposed costs a second ask, not a lost pool.
+4. **THE POOL TABLE** (NAV, after the read): a row a record of every set
+   in load order, each set's head checked (`E`); then **THE PLACEMENT**
+   (23.6.3, `place_records`: two draws a PLACED record off
+   `mix(gseed, ENC_SALT ^ 5A5Ah)`, a node of its window that is not home
+   or REGULUS, and an ordinal) written into the rows. State `READY`.
+
+**No LOADING note** (23.6.5 AMENDED): the shipped pack's two sets are
+2,319 bytes, read as two `READ_AT` calls of at most three sectors each
+(PREDICTED about 0.8 s on the 5150 at 23.6.5's ~400 ms a call) once per
+run, at its first tick; a note is worth its bytes when a pack's read is
+seconds, which it is not.
+
+**23.14.4 The talk: `RRTS_ENC` and `RRK_ENC`** (23.6.6 and 23.7
+AMENDED). The fire (`ne_fire`) writes the record's chunk as a
+DESCRIPTOR in NAV's live state - **`NE_CHK` = STATE's NAV block + 148
+(`RRNV_ECHK`)**: dw its place in THE RUN'S RAM, dw packed, dw unpacked -
+and SCR opens the talk with **`RRTS_ENC` (80h) in the speaker** (`RRTS_NONE
+| RRTS_ENC` an event, `RRTS_PILOT | RRTS_ENC` a ship's pilot). TLK's
+`st_tdraw` asks topic **`RRK_ENC` 0FEh** for any speaker past
+`RRTS_PILOT` - where it clamped to STORY before, at no byte's cost - and
+`RRSV_TOPIC` serves `RRK_ENC` out of THE RUN'S RAM: the descriptor's
+stream unpacked by `rr_unlzb` into MODELS' topic window, `RRI_TOPIC`
+0FEh, the chunk's place kept beside it (`rr_enck`) so a second open of
+the same chunk unpacks nothing. No read, any bracket, any kernel. **There
+is no `RRSV_ENCTOP` 32** (23.6.6): one service number spared,
+`RRSV_COUNT` 32. The pilot's name and face follow `RRTS_PILOT`'s bit
+(`test`, not `cmp`), so an encounter's pilot speaks as before.
+
+**23.14.5 The pool in `ne_entry`** (23.13.2 1 kept). The entry is still
+computed when it is asked, now over the POOL TABLE in THE RUN'S RAM
+(`NE_ESEG`, refreshed by `RRSV_RUNRAM` at every ask): a PLACED record of
+this node whose ordinal lands on the POI (mod the node's POIs of its
+classes) first, in pool order - `rrenc.poi_entry`'s `pois` argument -
+then the roll and the pick, unchanged. `ne_arm` keeps an armed SHORT's
+stand-off in `NE_STAND`, so a jump's ticks read no record. NE grew from
+16 to 28 bytes (`NE_CHK`, `NE_ESEG`, `NE_PP`, `NE_STAND`), still inside
+`RRNV_MAX` and outside the checkpoint CRC. **No shipped record is
+PLACED** (the HELD place is not built, and the shipped places want none);
+the guest's placement is checked against the model by the image test.
+
+**23.14.6 The BASE module: MEASURED, and not built.** The owner asked
+whether an always-loaded ~10 KB BASE of text (a preset dictionary every
+chunk's LZB may reach back into) pays. `rrenc.py base`, on this tree's
+27 talks (17,123 bytes of node entries):
+
+| | figure |
+|---|---|
+| the 7 encounter talks packed alone | 2,465 bytes |
+| ...with the other talks as a 10,240-byte base | 1,493 bytes (39.4% less) |
+| leave one out, 27 talks in 4 KB chunks, each against the others | 9,184 -> 7,146 (a new chunk saves 22.2%) |
+| word-for-word repeats across all talks | labels 1,914 bytes, paragraphs 52 |
+| the base itself | 10,240 resident, 4,894 packed on disk |
+| projected, 100 encounters (96,500 packed) | about 21,400 bytes of disk saved |
+| projected, 200 encounters (193,000 packed) | about 42,800 bytes of disk saved |
+
+**In RAM it does not pay.** The base has to sit UNPACKED directly in
+front of the output window (an LZB back-reference reaches into it), so
+it costs 10,240 resident bytes - MODELS is full (41,984 of 41,984), so a
+new 10 KB of claim - to save about 22% of the LOADED sets, about 10.8 KB
+of THE RUN'S RAM's 49,888 at its fullest. Break-even at best, and only
+for a full pool; the shipped pool is 2.3 KB. **On disk it pays** (about
+16-38 KB net at 100-200 encounters) but does not make 200 encounters fit
+one 360 KB disk (23.12). Not built; the lever stays the builder's
+(rrenc's `lzb(prefix=)`) if the disk becomes the binding constraint.
+
+**23.14.7 What it cost** (MEASURED, this tree's `rrbudget` against the
+merge base 921294d43):
+
+| | before | after | |
+|---|---|---|---|
+| NAV (slot M2) image | 29,181 | 30,215 | +1,034: the pool, the roll, the placement, the table walk; -112 `ne_core`; +24 the directory; M2 29 -> 30 KB |
+| SCR | 26,896 | 26,896 | 0 (two speaker bytes) |
+| TLK (M5) image + bss | 14,266 | 14,254 | -12 (23.14.4, and F2's FILLSUB +9 paid back) |
+| the spine | 14,484 + 1,855 | 14,815 + 1,873 | +331 + 18: `RRSV_ENCRD`, the door's read, `RRK_ENC`, the part row |
+| the topic store | 15,840 (16 KB) | 14,176 (14 KB) | -1,664: the seven talks out |
+| THE ADAPTER'S BLOCK | 108 KB | 140 KB | +32 (23.14.1; +31 before R3D's INIT tables freed 192 bytes of every home) |
+| the launch claim + spine | 389 KB | 421 KB | of 454; headroom 65 -> 33 KB |
+| group 1, the flight half | 65,604, 2 reads | 66,542, 2 reads | +938 packed (NAV) |
+| `regulus360.img` | 283 of 354 | 285 of 354 | 69 clusters free |
+

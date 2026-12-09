@@ -90,8 +90,7 @@ st_pdraw:
 .row:
     mov ax, [st_t3]
     cmp ax, [st_prows]
-    jb .r0
-    jmp .box
+    jae .box
 .r0:
     mov cx, [st_pcells]
     mov al, AT_VAL
@@ -422,8 +421,8 @@ st_pbox:
     call st_pown
     jmp short .id
 .tg:
-    cmp byte [st_tspk], RRTS_PILOT
-    jne .id
+    test byte [st_tspk], RRTS_PILOT ; (| RRTS_ENC: an encounter's, 23.14.4)
+    jz .id
     mov al, [st_tsid]
 .id:
     cmp al, RRPL_N

@@ -477,6 +477,7 @@ sh_tview:
     mov di, RRSC_DUSTX
     mov cx, 4
     rep movsw
+sh_nvend:                           ; (18.22.2: RESULT's first packet too)
     cmp byte [sh_nnavx], 0          ; (15.10) back from NEW RUN's pages: the
     je .x                           ; first packet ends R3D's sub-window -
     mov byte [sh_nnavx], 0          ; the whole view again, black (17.9)
@@ -2552,6 +2553,7 @@ sh_result:
     cmp byte [sh_ent], 0
     jne .on
     mov byte [sh_ent], 1
+    mov byte [sh_nnavx], 1          ; (18.22.2: the flight's sub-window ends)
     call sh_note0
     mov byte [sh_nbuf], 0           ; (no message yet)
     cmp byte [sh_rend], 0           ; a RUN's end: its own screen (18.22)
@@ -2588,6 +2590,7 @@ sh_result:
     mov si, sh_pg_res
     call sh_popen
 .on:
+    call sh_rscene                  ; THE VIEW: the ending's scene (18.22.2)
     mov ax, [sh_key]
     cmp al, K_ENTER
     je .back
@@ -4004,6 +4007,9 @@ sh_crcc:
 sh_scene:
     mov ah, 0                       ; (sh_scenel: AH = its RRSO_LEVEL - a
 sh_scenel:                          ; livery's RRSOL_LIV bits, 11.6.3)
+    mov dx, [sh_now]
+    shr dx, 1                       ; a turn in 512 ticks: 14 s
+sh_scenea:                          ; (DL = the yaw, 256ths: RESULT's, 18.22.2)
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSC_FLAGS], RRSF_EXT
     mov byte [es:RRSC_NOBJ], 1
@@ -4026,12 +4032,10 @@ sh_scenel:                          ; livery's RRSOL_LIV bits, 11.6.3)
     mov ax, SH_DIST
     mov [es:RRSC_OBJ + RRSO_CENTRE + 4], ax
     mov [es:RRSC_OBJ + RRSO_RANGE], ax
-    mov ax, [sh_now]
-    shr ax, 1                       ; a turn in 512 ticks: 14 s
+    mov al, dl
     call sh_sin
     mov [sh_s], ax
-    mov ax, [sh_now]
-    shr ax, 1
+    mov al, dl
     add al, 64
     call sh_sin
     mov [sh_c], ax
@@ -4062,6 +4066,118 @@ sh_scenel:                          ; livery's RRSOL_LIV bits, 11.6.3)
     call sh_m14
     mov [es:B(8)], ax
     ret
+
+; sh_rscene - RESULT's VIEW (REGULUS-SPEC 18.22.2, tools/rrtitle.py
+; result_scene): a scene picked by the ENDING alone - a run's sh_rend, else
+; the fight's sh_rres - the player's class and the clock. sh_scene's ship or
+; the wreck; a backdrop record by layout (the title's planet, kept; a
+; template); adrift, the hull tilted, turning slower and the dust wheeling;
+; the wreck inside two debris fields. Then the flight's sub-window ended on
+; the first (sh_nvend)
+sh_rscene:
+    mov bl, [sh_rend]               ; the ending: a run's 1..4 as 0..3, a
+    dec bl                          ; fight's 0..4 as 4..8
+    jns .e
+    mov bl, [sh_rres]
+    add bl, 4
+.e:
+    xor bh, bh
+    mov bl, [sh_rsk + bx]           ; BX = the scene
+    mov cl, [sh_rsf + bx]           ; CL = its flags
+    push bx
+    push cx
+    mov al, SHR_WRECK
+    test cl, SHR_F_WRECK
+    jnz .m
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [es:RRST_SCEN + RRSN_PLAYER]
+    mov al, [sh_cmdl + bx]
+.m:
+    mov dx, [sh_now]
+    shr dx, 1
+    test cl, SHR_F_DRIFT
+    jz .t
+    shr dx, 1                       ; (adrift: a turn in 1,024 ticks)
+.t:
+    mov ah, 0
+    call sh_scenea                  ; ES = SCENE
+    pop cx
+    pop bx
+    shl bx, 1
+    shl bx, 1
+    xor di, di                      ; DI = the layout: 0, Hercules' 2
+    cmp word [G(RRG_SH)], 300
+    jb .l
+    inc di
+    inc di
+.l:
+    cld
+    mov si, [sh_rbd + bx + di]
+    or si, si
+    jz .nb
+    or byte [es:RRSC_FLAGS], RRSF_BDKEEP
+    push di
+    mov di, RRSC_BD
+    push cx
+    mov cx, SHT_KREC / 2
+    rep movsw
+    pop cx
+    pop di
+.nb:
+    test cl, SHR_F_WRECK
+    jz .nw
+    mov si, sh_rfdlo                ; the wreck's two fields, the layout's
+    or di, di
+    jz .f
+    mov si, sh_rfdhe
+.f:
+    mov di, RRSC_FIELD
+    push cx
+    mov cx, RRSFD_SIZE              ; (two records: RRSFD_SIZE words)
+    rep movsw
+    pop cx
+    mov ax, [sh_now]
+    shr ax, 1
+    mov [es:RRSC_FIELD + RRSFD_TICK], al
+    mov [es:RRSC_FIELD + RRSFD_SIZE + RRSFD_TICK], al
+    mov byte [es:RRSC_NFIELD], 2
+    or byte [es:RRSC_FLAGS], RRSF_FIELD
+    mov ax, SHR_WDIST
+    mov [es:RRSC_OBJ + RRSO_CENTRE + 4], ax
+    mov [es:RRSC_OBJ + RRSO_RANGE], ax
+.nw:
+    test cl, SHR_F_DRIFT            ; ADRIFT (and the wreck): the basis
+    jz .nd                          ; turned about the view's axis, the
+    mov di, RRSC_OBJ + RRSO_BASIS   ; dust's roll for its motion
+    mov cx, 3
+.rl:
+    push cx
+    mov ax, [es:di]                 ; y' = x s + y c
+    mov bx, SHR_ROLL_S
+    call sh_m14
+    xchg ax, cx
+    mov ax, [es:di + 2]
+    mov bx, SHR_ROLL_C
+    call sh_m14
+    add cx, ax
+    mov ax, [es:di + 2]             ; x' = x c - y s
+    mov bx, SHR_ROLL_S
+    call sh_m14
+    push ax
+    mov ax, [es:di]
+    mov bx, SHR_ROLL_C
+    call sh_m14
+    pop bx
+    sub ax, bx
+    stosw
+    mov [es:di], cx
+    add di, 4
+    pop cx
+    loop .rl
+    mov word [es:RRSC_MOVE], 0
+    mov word [es:RRSC_ROLL], SHR_DROLL
+.nd:
+    jmp sh_nvend
 
 ; sh_sin - AL = an angle in 256ths -> AX = its sine, s2.14. Clobbers BX
 sh_sin:

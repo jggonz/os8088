@@ -4045,8 +4045,8 @@ SOAK = [
         "read as another, a dropped condition lets a broke player pay"),
     # (2026-12-09: measured 2.4 s wall on a loaded 4-core box)
     Row("t_regulus_enc", "soak", py("tests/unit/t_regulus_enc.py"), 3.0,
-        "REGULUS-SPEC 23: the ENCOUNTERS' host reference (tools/rrenc.py, "
-        "no guest code yet) - its selfcheck; over 4 galaxies the arrival "
+        "REGULUS-SPEC 23: the ENCOUNTERS' host reference (tools/rrenc.py; "
+        "the guest is regulus-enc-exact's) - its selfcheck; over 4 galaxies the arrival "
         "roll's entry tables a pure function (built twice, equal), a place "
         "been to rolls nothing and leaves the rest alone, the run-start set "
         "roll the seed's alone and inside the run's RAM, every chunk an ENC "
@@ -4140,6 +4140,28 @@ SOAK = [
         "differing from FULL; GENVER 5's forms over 512 systems through "
         "bd_fields. Red: a ringed giant drawn at 1.6x leaves its box; a "
         "record with the DYSON form written in is seen"),
+    Row("regulus-result-scene", "soak", py("tests/unit/t_regulus_rscene.py"), 6.0,
+        "REGULUS-SPEC 18.22.2 (RR_ABI 133): RESULT's VIEW - SHL's sh_rscene as "
+        "ASSEMBLED (build/rrshl.bin, under unicorn's 8086) writes the SCENE packet "
+        "tools/rrtitle.py's result_scene does, byte for byte, for all nine endings "
+        "(KILLED, REGULUS, STRANDED, ADRIFT; FIGHT OVER, YOU WON, DESTROYED, ENEMY "
+        "ESCAPED, CONTACT LOST) x eight classes x both layouts x four ticks, over a "
+        "SCENE full of a flight's leftovers; its first packet ends the sub-window; "
+        "every scene lights pixels in the view on CGA, Hercules and VGA (the box is "
+        "never empty); the mode row runs W2.DRAW and V.PRESENT. Red arms: KILLED "
+        "made SHIP's in sh_rsk, ADRIFT's tilt sine made its cosine",
+        needs=("nasm", "unicorn"), wants=("build/rrshl.bin",)),
+    Row("t_regulus_r3tab", "soak", py("tests/unit/t_regulus_r3tab.py"), 0.5,
+        "REGULUS-SPEC 11.4.1: R3D MAKES SIN, RECIP, RANGE and r3_fcos at its "
+        "first INIT on an image - each of the four ASSEMBLED builds (rr3dh, "
+        "rr3dc, rr3dp, rr3dk) under unicorn's 8086 ships only the recipes "
+        "rrtables emits, and r3_init (far, as the spine enters it) leaves the "
+        "four tables equal to rrtables' and rrrender's byte for byte; a second "
+        "INIT on that image makes nothing; rrtables.guest_tables agrees. Red "
+        "arms: a byte of the range stream flipped, RECIP's rounding INC made a "
+        "NOP",
+        needs=("unicorn",), wants=("build/rr3dh.bin", "build/rr3dc.bin",
+                                   "build/rr3dp.bin", "build/rr3dk.bin")),
     Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 125.0,
         "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
         "build) run under unicorn's 8086 with a spine of the row's own "
@@ -4231,6 +4253,23 @@ SOAK = [
         "for byte as rrsite.arrive, and a provoked civil ship's RRRN_CIVF "
         "bit as rrsite.provoked; red arms: the CIVF `or` gone, nv_civil's "
         "hulls swapped",
+        needs=("nasm", "unicorn")),
+    # (2026-12-09: measured 4.5 s wall on a 4-core box, the tree reused)
+    Row("regulus-enc-exact", "soak", py("tests/unit/t_regulus_encmod.py"), 5.0,
+        "REGULUS-SPEC 23 (E1-E3): NAV's ENCOUNTERS (rrenc.inc) in the "
+        "ASSEMBLED rrnav.bin under unicorn's 8086, the spine's RRSV_RUNRAM "
+        "and RRSV_ENCRD played off build/rrgen/regulus.enc - THE RUN'S RAM "
+        "(the roll, the read list, the sets, the pool table) byte for byte "
+        "as rrenc.ram_load at the least machine's budget and at a CORE-only "
+        "one, one read a seed; ne_entry against "
+        "rrenc.poi_entry at every node and POI with WHERE YOU HAVE BEEN "
+        "empty and patterned, through and not; ne_check firing an ARRIVAL "
+        "(state, the bit, the segment LOST, the spawn's profile and "
+        "faction) once, and not again after away-and-back; ne_arm arming "
+        "only a SHORT destination and ne_stand firing only inside the "
+        "stand-off; every fire's chunk descriptor (NE_CHK) rrenc.chunk_at's. "
+        "Red arms: ROLL_SALT doctored, the bit's test skipped, and the "
+        "CORE pass blinded, must diverge",
         needs=("nasm", "unicorn")),
     # (2026-12-09: measured 5.4 s wall on a 4-core box, the tree reused)
     Row("regulus-civil-exact", "soak", py("tests/unit/t_regulus_civil.py"), 6.0,
@@ -4815,6 +4854,50 @@ SOAK = [
         "BEACON (IA_SCAN, 17.10): its offer reads `X:SCAN <NAME>` and X opens "
         "its scan - red before 2026-12-09: `ENTER:SCAN`, Enter taking nothing",
         needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-gatehail", "soak", py("tests/regulusgatehail.py"), 90.0,
+        "REGULUS-SPEC 17.12.7 (HAILING A GATE): a real NEW RUN on the XT's "
+        "VGA and a lone Hercules, LEAVE, the map's J to the system's gate: "
+        "no hail raised and no DOCK on the message line; C opens STN's talk "
+        "GATE (the talk block's node RRTK_GATE, a STATION speaking, its id "
+        "the gate's POI), TLK's record's faction the system's PRIMARY "
+        "(SY+14) and the box's face rrfac.dock_face's for it; Enter, Enter "
+        "(CLOSE CHANNEL): SYSTEM, outcome none, never STATION, the run's "
+        "station records unmoved; the PRIMARY poked to another faction: "
+        "its face. Red before 2026-12-09's fix (the owner: 'hailing a jump "
+        "gate ... gets you a station's docking-request dialog'): nv_ktalk "
+        "sent the gate to nv_tkstn - the node a STNSCW HAIL",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-09: measured 73 s wall on the XT's VGA, 4-core box)
+    Row("regulus-event", "soak", py("tests/regulusenc.py", "--leg", "event"), 80.0,
+        "REGULUS-SPEC 23.13, 23.14 (ENCOUNTERS E1, ARRIVAL EVENTS; E3: the "
+        "talks out of REGULUS.ENC's chunks in THE RUN'S RAM): a real NEW RUN "
+        "2A17 on the XT's VGA, LEAVE, the zones calmed; the entries "
+        "rrenc.poi_entry's. ENCSUN alone weighted: the map's J to the SUN - "
+        "on the arrival its talk opens AT ONCE (mode HOLD, RRTK_ENCSUN, "
+        "nobody speaking), the place's WHERE YOU HAVE BEEN bit set; the "
+        "shipped weights: J to the PLANET - a MERIDIAN survey tender (CIVIL) "
+        "there, its pilot's hail `<NAME> C:ANSWER` on the line, the player "
+        "untouched 6 s on (it holds), C its talk (the pilot's, RRTK_ENCSURV, "
+        "V0 90), JUST PASSING: LEAVE, the tender gone; J home and back: "
+        "nothing. Red (ENCRED=1, every weight 0): the sun's talk and the "
+        "tender FAIL. --machine for CGA and Hercules",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-09: measured 48 s wall on the XT's VGA, 4-core box)
+    Row("regulus-intercept-hail", "soak", py("tests/regulusenc.py", "--leg", "hail"), 55.0,
+        "REGULUS-SPEC 23.13, 23.14 (ENCOUNTERS E2, the SHORT INTERCEPT; E3: "
+        "the talk a chunk's): a real NEW "
+        "RUN 2A17 on the XT's VGA, LEAVE, the zones calmed, the shipped "
+        "weights; the map's J to the BEACON (POI 7, ENCTRAD): the jump drops "
+        "out SHORT of it - open space, the destination still the beacon, a "
+        "MERIDIAN free trader (CIVIL) there, its bit already set - its "
+        "pilot's hail on the line, the player untouched 6 s on, C its talk "
+        "(RRTK_ENCTRAD, V0 150, V1 110), NO THANKS: LEAVE, the trader gone; "
+        "J again: the beacon ARRIVED at, nothing fires. Red (ENCRED=1): the "
+        "jump arrives at the beacon - FAIL. --machine for CGA and Hercules",
+        needs=("marty", "nasm", "unicorn"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-dockface", "soak", py("tests/regulusdockface.py"), 90.0,
         "REGULUS-SPEC 21.8.1 (THE DOCKMASTER'S FACE): a real NEW RUN on CGA, "

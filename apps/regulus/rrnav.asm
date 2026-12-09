@@ -183,8 +183,8 @@ nv_reinit:
     pop es
     mov word [NP_TAG], 0
     mov word [NP_BTAG], 0
-    mov byte [NP_RF], 0
-    mov byte [NP_EVT], 0
+    mov word [NP_RF], 0         ; (and NP_EVT)
+    mov byte [NP_NQ], 0
     mov byte [NV + NVB_FLAGS], NVF_START
     mov byte [NV + NVB_KEYS], NV_KEYS
     mov al, 0FFh
@@ -256,7 +256,7 @@ nv_reinit:
     pop ax
     call nv_bstart
     call nv_bfinish
-    ret
+    jmp ne_reset                ; (23.5.4) no encounter live; HERE no arrival
 
 ; nv_tanks - A RUN'S FLIGHT (RRSNF_RUN, the block's 'RN'; rrnav.fuel_set, the
 ; fuel wave F1, REGULUS-SPEC 17.8.1): the tanks COUNT (NVF_FUEL), their
@@ -332,6 +332,8 @@ nv_tanks:
 %include "rrstnrec.inc"            ; the stations' run records (19.18.10)
 %include "rrfacts.inc"             ; the facts of a system seen (21.14)
 %include "rrsite.inc"              ; the sites (REGULUS-SPEC 22, RR_ABI 114)
+%include "rrencdir.inc"            ; REGULUS.ENC's directory (rrenc.py, 23.14.2)
+%include "rrenc.inc"               ; the encounters (REGULUS-SPEC 23, E1-E3)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE
@@ -1319,6 +1321,8 @@ nv_tick:
     call fa_stamp               ; dock leaves them (what was bought there)
 .nl:
     call nv_lpre                ; 0 a run's: the segment, a gate's choice
+    call ne_check               ; ...an ARRIVAL's encounter (23.5.5: before
+                                ; si_tick sets HERE's bit)
     call si_tick                ; ...and its sites (22.9, 22.10)
     ; 1 the keys
     mov al, [es:nv_inp + 1]
@@ -2009,6 +2013,7 @@ nv_t_spool:
     mov word [NP_TAG], 0
     mov word [NP_JRR], 0        ; (and NP_PAR)
     mov word [NP_FPREV], 0
+    call ne_arm                 ; (23.4.3) a SHORT waiting at the destination
     mov byte [es:nv_req], RRMO_JUMP
 .x:
     jmp nv_t_sel
@@ -2274,6 +2279,11 @@ nv_t_jump:
     mov byte [NV + NVB_GRACE], NV_SEG_GRACE
     jmp nv_dropout
 .sd:
+    call ne_stand               ; (23.4.3) a SHORT's stand-off reached: FIRED,
+    jnc .se                     ; a drop-out where it is (the destination
+    mov byte [NV + NVB_GRACE], NV_SEG_GRACE ; pinned: nv_dpin), a grace after
+    jmp nv_dropout
+.se:
     mov ax, [NV + NVB_JT]
 .dp:                            ; a DECISION POINT: every SEG_TICKS, never
     test al, NV_SEG_TICKS - 1   ; in the last DROP_LOCK
@@ -2447,7 +2457,11 @@ nv_wrow:                        ; (F2: and the PIRATE at the beacon's row)
     ; once by another (RR_SIMVER 14: not after an arrival);
     ; fall through: the drop-out (here stays 0FFh: open space)
 nv_dropout:                     ; OUT OF SUBSPACE (an arrival, an interception,
-    and byte [NV + NVB_FLAGS], ~NVF_OVERLAY & 0FFh  ; an abort): the overlay
+    cmp byte [NE_STATE], NES_ARMED  ; an abort): a SHORT not reached resolves
+    jne .d                      ; nothing (23.5.5: the bit stays clear)
+    mov byte [NE_STATE], NES_NONE
+.d:
+    and byte [NV + NVB_FLAGS], ~NVF_OVERLAY & 0FFh  ; the overlay
     mov byte [NV + NVB_MODE], NM_DROP   ; OFF (RR_SIMVER 12, 17.6)
     mov word [NV + NVB_TIMER], NV_JT_DROP
     mov al, [FS_pstat + FSS_drive]  ; the recharge: the DRIVE's (19.2)
@@ -4382,8 +4396,9 @@ nv_note:
     cmp ax, 0020h               ; SUB FUEL TOO LOW by the jump's start, SUB
     ja .own                     ; FUEL EMPTY by the drop-out - is said AGAIN,
     cmp byte [NP_RF], 0         ; its whole time, unless the ticks gave a
-    jne .own                    ; newer one
-    mov [NP_RF], al
+    jne .own                    ; newer one - without its tone again
+    mov byte [NP_NQ], 1         ; (a refusal's tone is the refusal's, said
+    mov [NP_RF], al             ; once: nv_nput)
     cmp al, 20h                 ; (INTERCEPTED: NP_EVT's)
     jne .own
     mov [NP_EVT], al
@@ -4799,6 +4814,10 @@ nv_nput:
     rep movsw
     mov al, [NP_NSER]
     mov [es:RRSI + RRSI_NOTE], al
+    xor al, al                  ; (a note SAID AGAIN, nv_note: no tone)
+    xchg al, [NP_NQ]
+    or al, al
+    jnz .x
     cmp word [NP_NKEY], 0020h
     jae .x
     mov al, [NP_NKEY]           ; a refusal: its tone, SND's - the cue is
@@ -4831,6 +4850,12 @@ NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
 
 ; --- data: the tables, the pack (rrnav.py emit), R3D's geometry ----------------
 %include "rrnav.inc"
+%if NE_CHK != NV + RRNV_ECHK
+ %error "rrenc: NE_CHK is the spine's RRNV_ECHK"
+%endif
+%if NVB_SIZE != 132 || NE + NE_SIZE > NV + RRNV_MAX
+ %error "rrenc: NE must lie past the NAV block's CRC'd bytes, inside RRNV_MAX"
+%endif
 nv_ladder:  NV_LADDER           ; THE LADDERS (19.9.4, rrnav.ladder_bytes)
 nv_civil:   NV_CIVIL            ; CIVIL SHIPS (RR_ABI 116, 22.15.5: rrnav.civil_bytes)
 %if RW_STK + RW_MAX > G_BEST + 432
@@ -4845,6 +4870,7 @@ nv_civil:   NV_CIVIL            ; CIVIL SHIPS (RR_ABI 116, 22.15.5: rrnav.civil_
 %endif
 %include "rrgeom.inc"
 %include "rrtexteq.inc"         ; (the TEXT part's kinds: the hail's - 17.21)
+%include "rrtopic.inc"           ; (RRTK_*: the encounters' talks, rrenc.inc)
 NV_PNAMES                       ; (rrnav.inc: the pilots' names, 21.2)
 NV_PILOTS                       ; (...and who flies an interceptor)
 %if G_OTH + 6 > GW + 512

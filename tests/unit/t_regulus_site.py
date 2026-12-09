@@ -291,11 +291,14 @@ def main():
     check(any("CONTINUE" in q for q in lr), "RED ARM: a saved part that ends before run_vmap "
           "(586, RR_ABI 129's) loses the marks at CONTINUE", "if not, the save is checked by nothing")
     vm = RUN + K["RRRN_VMAP"]
+    nl = I.labels(os88build.at("build/rrnav.lst"))
+    t0 = nl["si_tick"]                  # (only si_tick's: the ENCOUNTERS read the
+    t1 = min(o for o in nl.values() if o > t0)  # same words, REGULUS-SPEC 23)
     for what, pat, ln, sub in (
             ("the bit not set", bytes([0x09, 0x87]) + struct.pack("<H", vm), 4, b"\x90" * 4),
             ("the node not the word's index (node 0's word, a word a run)",
              bytes([0x8A, 0x1E]) + struct.pack("<H", RUN + K["RRRN_NODE"]), 4, b"\x30\xDB\x90\x90")):
-        at = [i for i in range(len(img)) if img.startswith(pat, i)]
+        at = [i for i in range(t0, t1) if img.startswith(pat, i)]
         if check(len(at) == 1, "si_tick's marks: %s is where the red arm looks" % what,
                  "no red arm (%d)" % len(at)):
             red = bytearray(img)

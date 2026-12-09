@@ -319,12 +319,12 @@ st_odraw:
     mov [st_pg], al
     mov [st_fcur], al
     mov [st_orow0], ax
-    xor ax, ax
     mov [st_tab], al
     mov [st_ask], al
     mov [st_foc], al
     mov byte [st_sel], 1        ; (the station: SELL, the first live entry)
-    mov word [st_qty], 0FFFFh   ; (19.18.15: a selection's quantity at its start)
+    dec ax                      ; (19.18.15: a selection's quantity at its
+    mov [st_qty], ax            ; start, 0FFFFh: REARM's and SELL's MAX)
     call st_first
     mov [st_cur], al
     push ds
@@ -974,7 +974,8 @@ st_move:
     call st_cell                ; the old cell, plain
     mov al, [st_cur]
     call st_cell                ; the new, the cursor's
-    mov word [st_qty], 1        ; (19.18.15: a new stack, a quantity of 1)
+    mov word [st_qty], 0FFFFh   ; (19.18.15: a new stack, its MAX - the whole
+                                ; stack; st_qclamp holds it)
     call st_detail
     cmp byte [st_scr], 0
     je .c
@@ -1184,8 +1185,8 @@ st_kstn:
     je .x
     mov al, [st_sel]
     cmp al, M_REARM             ; (19.18.15: REARM buys its quantity; SELL's
-    je .e3                      ; and BUY's start at 1)
-    mov word [st_qty], 1
+    je .e3                      ; starts at its MAX, 0FFFFh - the whole
+    mov word [st_qty], 0FFFFh   ; stack - and BUY's at 1)
     cmp al, M_SELL              ; SELL: the cells (the hold drawn again if
     jne .e1                     ; OUTFIT's page is up)
     cmp byte [st_pg], PG_GRID
@@ -1202,7 +1203,10 @@ st_kstn:
     jne .e5
     mov byte [st_pg], PG_MARKET
     mov byte [st_foc], FOC_MKT
-    mov byte [st_mcur], 0
+    cbw                         ; (AL M_BUY, 0: the first row, and a
+    mov [st_mcur], al           ; quantity of 1)
+    inc ax
+    mov [st_qty], ax
     call st_right
     jmp st_orows
 .e5:
@@ -2015,6 +2019,9 @@ M_OUTFIT    equ 5
 M_MISSIONS  equ 6
 M_LEAVE     equ 7
 ST_MLAST    equ M_LEAVE
+%if M_BUY != 0
+%error "st_kstn's BUY entry stores AL (M_BUY) as the market's first row"
+%endif
 ; (a purchase's ST_PLSZ, the list's ST_PLN: rrstnb.inc)
 
 ; st_ent - AL = a menu entry at THIS station (rrship.stn_entry): [st_eok]

@@ -315,7 +315,24 @@ def block(lay, k, gen):
             at += para(n)
         rows.append((label, k[rn], pcs, at))
     kb = max([1] + [(at * 16 + 1023) // 1024 for _l, _i, _p, at in rows])
-    return kb, rows
+    return kb + runx(kb, rows), rows
+
+
+def runx(kb, rows):
+    """THE RUN'S HEADROOM (REGULUS-SPEC 23.14.1): the KB the block grows past
+    its largest machine's pieces so that THE RUN'S RAM (13.2.2, the
+    composer's home lent in a run) holds the encounter sets. As much as the
+    home that is ALREADY the largest (the machine with the least pieces)
+    still addresses from one segment: the home is one ES, 0FFFFh at most"""
+    top = max((kb * 64 - pcs[-1][1]) * 16 for _l, _i, pcs, _a in rows)
+    return max(0, (0xFFFF - top) // 1024)
+
+
+def runram_least(kb, rows):
+    """RRSV_RUNRAM's BX: the least machine's bytes of THE RUN'S RAM past the
+    lender's head (RRCK_LHEAD 16) - every card loads the same sets (23.14.1)"""
+    return min(min(0xFFFF, (kb * 64 - pcs[-1][1]) * 16)
+               for _l, _i, pcs, _a in rows) - 16
 
 
 def btab(kb, rows):
@@ -324,7 +341,10 @@ def btab(kb, rows):
     the bytes of V, W2 and the home (the home's: to the block's end)."""
     out = ["RR_BLK_KB equ %d ; THE ADAPTER'S BLOCK (REGULUS-SPEC 2.4): the "
            "largest machine's pieces" % kb,
-           "RRB_N equ %d" % len(rows), "%macro RR_BTAB 0"]
+           "RRB_N equ %d" % len(rows),
+           "RR_RUNRAM_LEAST equ %d ; RRSV_RUNRAM's BX: the least machine's run's RAM "
+           "(REGULUS-SPEC 23.14.1)" % runram_least(kb, rows),
+           "%macro RR_BTAB 0"]
     end = kb * 64
     for label, rid, pcs, at in rows:
         p = {n: (a, sz) for n, a, sz, _b in pcs}
