@@ -11387,7 +11387,8 @@ s, else `ENTER:<prompt> <name>` (`X:SCAN <name>`, `R:...`: 17.10) while an inter
 selection's line (`rrnav.sel_text`: name, the kind in three letters, the
 range in thousands of km, `!` or `!!` for the danger of the zone the POI
 lies in), else nothing; rewritten only when what it says changes, and
-said again when another mode's entry cleared the line. Nothing is written inside the 3D view; the marker
+said again when another mode's entry cleared the line (a refusal said again
+without its tone: the tone is the refusal's, played once - `nv_nput`'s `NP_NQ`). Nothing is written inside the 3D view; the marker
 record keeps a byte for a tag.
 
 **Refusals**, each a tone (SND's, by a cue: 14.3) and a 20-cell note: `NO DESTINATION` (nothing
