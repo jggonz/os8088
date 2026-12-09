@@ -2416,6 +2416,17 @@ everything they share at ONE offset in every build:
   lone Hercules hung at the first door (2026-12-09). The equ now sits AT
   `r3_ppat`, and the build fails (`times` negative) unless `r3_ppat`'s rows
   are `R3_NPLOT`, and (`%error`) if an `R3PLOT` follows the table.
+  **A label is a unit only WITH its code**: the reorder's units began at a
+  routine's label but at a preceding `%if`, so `r3_dplot:` (a bare label
+  over `%if R3_P16` `jmp r3_dplotp` `%else` the plot) stayed in the front
+  while its body went to the tail, and every build's `call r3_dplot` ran
+  `r3_bdprep` instead: no dust on any adapter, and on a VGA `r3_dplotp`
+  never set write mode 3, so mode 0Dh's raster wrote WHOLE BYTES (blocky
+  edges). The label is back on its body (2026-12-09), and both arms
+  `%error` unless the label is the first byte of its own code. Checked over
+  every symbol of all four builds against the tree before (each symbol's
+  first emitted line, and every instruction's fall-through successor): no
+  other symbol starts or falls differently.
 - **Measured** (packed bytes, `os88pkg`; the tree before against this one):
 
   | part | before | the bss | and the code order |
