@@ -1213,7 +1213,9 @@ nv_lset0:                       ; an 8x8 line of CX bytes, rows 0.., white
 
 ; nv_tfind - BL = a kind (RRT_TK_*), BH = its id -> CF=0: SI -> the entry
 ; in MODELS (ES = MODELS). A GENERATED system's (head byte 9, GENVER, not
-; 0) POI scans and station hails are no rows: nv_texp expands one (18.9).
+; 0) POI scans and station hails are no rows: nv_texp expands one (18.9)
+; - but THE REGULUS SYSTEM's body (18.26.3) is authored, its rows keyed by
+; record index as KESTREL's were.
 ; A SHIP's is no row either (RR_ABI 102, 19.11.3): THE TOPIC STORE's SHIPS
 ; kind SCAN, copied by the spine into MODELS' RRT_SHIPBUF
 nv_tfind:
@@ -1234,7 +1236,19 @@ nv_tfind:
 .g:
     mov es, [rr_ctx + RRC_STATE]
     cmp byte [es:SY + 9], 0
+    je nv_trow
+    cmp bh, NV_REGN             ; THE REGULUS BODY (18.26.3): a record whose
+    jae nv_texp                 ; star is the sphere has its first NV_REGN
+    mov al, [es:SYP + 15]       ; POIs' entries AUTHORED (the gates its node
+    and al, 15                  ; draws are expanded as any system's)
+    cmp al, RRBD_DYSON
     jne nv_texp
+    call nv_trow
+    jnc .x
+    mov es, [rr_ctx + RRC_STATE]    ; (no row: the template's)
+    jmp nv_texp
+.x:
+    ret
 ; nv_trow - the same, the TEXT part's index only
 nv_trow:
     mov es, [rr_ctx + RRC_MODELS]

@@ -1426,7 +1426,7 @@ def requirement(s, lst, rnd):
     left_at = (MOD << 4) + s.E["st_tleft"]
     UPS = (0, 0x11, 0x12, 0x13, 0x21, 0x32, 0x93)   # (as read: a weapon's stats,
                                                     # a part's 1..2, so 93h too)
-    items = [i for n, (i, g) in TK.RES.items() if g and i < TK.R_JFUEL]
+    items = [i for n, (i, g) in TK.RES.items() if g and i < TK.R_RUN]   # (the run's own, 24.11, not items)
     things = [i for i in items if TK.is_thing(i)]
     racked = [i for i in things if RS.first_rack(i)]
     goods = [i for i in items if not TK.is_thing(i)]

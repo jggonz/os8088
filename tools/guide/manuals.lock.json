@@ -1099,9 +1099,9 @@
   "sources": [
    "apps/regulus"
   ],
-  "stamped": "52247f51b",
-  "strings": "9fdf1493a15f6563",
-  "why": "Files: one save file a slot, REGULUS1-9.SAV, read on demand (REGULUS-SPEC 19.7.4)"
+  "stamped": "9dfb63a12",
+  "strings": "f489ca41ef0daccb",
+  "why": "THE REGULUS SYSTEM (REGULUS-SPEC 18.26): QUICK SKIRMISH flies Regulus or a seeded system by name; a run ends at KEYSTONE"
  },
  "RLAPPLY_O88": {
   "sources": [

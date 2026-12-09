@@ -3,8 +3,8 @@
 Regulus Run is a 3D space roguelite for the IBM PC and XT. You fly a small
 ship from system to system across a galaxy, trading, fighting, salvaging
 and jumping through lanegates, and a run lasts until your ship is lost or
-you reach Regulus. It plays full screen on a Hercules, CGA, EGA or VGA
-display.
+you reach KEYSTONE, the station under the sphere built round Regulus. It
+plays full screen on a Hercules, CGA, EGA or VGA display.
 
 ## Starting Regulus Run
 
@@ -15,8 +15,10 @@ screen.
 
 The front screen lists nine save slots, picked with the keys 1 to 9. Choose
 **NEW RUN** (or **CONTINUE** on a slot with a run in progress) to fly a run,
-or **QUICK SKIRMISH** for a single fight. O opens the options, D deletes a
-slot, and Esc goes back to the game's window on the desktop.
+or **QUICK SKIRMISH** to fly one system outside a run: Regulus itself, or
+a system made from a four-digit seed (type it, or press R for a new one),
+shown by its star's name. O opens the options, D deletes a slot, and Esc
+goes back to the game's window on the desktop.
 
 ## In a run
 
