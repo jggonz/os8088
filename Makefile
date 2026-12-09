@@ -24356,12 +24356,14 @@ $(BUILD)/xmascga360.img: $(XMASCGADISKFILES) tools/os88disk.py Makefile
 DOOM_SRC  := $(BUILD)/doom-src/doomgeneric
 DOOM_WAD  := $(BUILD)/doom-wad/DOOM1.WAD
 DOOM_HOST := apps/doom/os88doom.h apps/doom/os88libc.c apps/doom/os88float.c apps/doom/dg_os88.c \
+             apps/doom/os88snd.c apps/doom/os88mus.c \
              $(wildcard apps/doom/libc/*.h apps/doom/libc/sys/*.h)
 
 $(MEGAAPPDIR)/doom.bin: apps/doom/doom.asm apps/doom/doomicon.inc \
                         apps/os88api.inc apps/os88fsxw.inc apps/os88rseq.inc \
-                        apps/os88alt.inc apps/os88ui.inc | $(MEGAAPPDIR)
-	nasm -f bin -w+error -DPKG_MEGA -I apps/ -I apps/doom/ -o $@ $<
+                        apps/os88alt.inc apps/os88ui.inc apps/os88pit.inc \
+                        drivers/sound/sndpkg.inc | $(MEGAAPPDIR)
+	nasm -f bin -w+error -DPKG_MEGA -I apps/ -I apps/doom/ -I drivers/sound/ -o $@ $<
 
 $(MEGAAPPDIR)/doom.o88: $(MEGAAPPDIR)/doom.bin tools/os88pkg.py $(PKGZSTAMP)
 	python3 tools/os88pkg.py --compress-if=lz4 $< -o $@
@@ -24390,24 +24392,49 @@ doom: $(MEGAAPPDIR)/doom.o88 $(BUILD)/doom32.bin
 	@cp -n vm/386sx-doom/nvr-seed/* vm/386sx-doom/nvr/ 2>/dev/null || true
 	$(BOX) -P vm/386sx-doom -N
 
-#> [Applications] doomhdd :: bootable kern_mega FAT16 hard-disk image with DOOM + Shareware DOOM1.WAD
-doomhdd: $(BUILD)/doomhdd.img
-$(BUILD)/doomhdd.img: KMODDIR := $(MEGADIR)
-$(BUILD)/doomhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/doom.o88 $(BUILD)/doom32.bin tools/os88disk.py
-	@if [ ! -f "$(DOOM_WAD)" ]; then \
-		tools/setup-doom.sh --wad --build-dir $(BUILD); \
-	fi
-	python3 tools/os88disk.py -o $@ --hdd \
+# A SYSTEM.CFG that wants SOUND.DRV (bit 0), megacdcfg's shape: the driver
+# attaches at boot where there is a card and finds nothing where there is
+# not, so DOOM has its sound on the test disk (SPEC.md 141.6.6)
+$(BUILD)/doomcfg/system.cfg: | $(BUILD)
+	@mkdir -p $(BUILD)/doomcfg
+	python3 -c "import sys; sys.stdout.buffer.write(b'O88CFG\0\0' + \
+	  (3).to_bytes(2,'little') + b'DW' + bytes([1,2]) + \
+	  (1).to_bytes(2,'little') + b'\0\0')" > $@
+
+DOOMHDD_ARGS = --hdd \
 		--mbr $(BUILD)/mbr.bin --boot $(MEGADIR)/boothd.sys \
 		--kernel $(MEGADIR)/kernel.sys \
 		$(MEGADRIVERS) \
 		SYSTEM:$(BUILD)/megak/apps/taskmgr.o88 \
+		$(BUILD)/doomcfg/system.cfg \
 		DOOM:$(MEGAAPPDIR)/doom.o88 \
 		DOOM:$(BUILD)/doom32.bin \
-		DOOM:$(DOOM_WAD) \
-		--folder SYSTEM/APPDATA
+		DOOM:$(DOOM_WAD)
+
+#> [Applications] doomhdd :: bootable kern_mega FAT16 hard-disk image with DOOM + Shareware DOOM1.WAD
+doomhdd: $(BUILD)/doomhdd.img
+$(BUILD)/doomhdd.img: KMODDIR := $(MEGADIR)
+$(BUILD)/doomhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/doom.o88 $(BUILD)/doom32.bin $(BUILD)/doomcfg/system.cfg tools/os88disk.py
+	@if [ ! -f "$(DOOM_WAD)" ]; then \
+		tools/setup-doom.sh --wad --build-dir $(BUILD); \
+	fi
+	python3 tools/os88disk.py -o $@ $(DOOMHDD_ARGS) --folder SYSTEM/APPDATA
 	@python3 tools/os88disk.py --verify-hdd $@
 	@echo "doomhdd: $@ - boot with: qemu-system-i386 -m 16 -drive file=$@,format=raw,if=ide -boot c"
+
+# doomauto.img - doomhdd.img with DOOM in AUTOSTRT, so the machine boots into
+# it with nobody at it: row `doomsound`'s disk and the sound capture's
+# (tests/doomsound.py, SPEC.md 141.6.6). Not a release image
+$(BUILD)/doomlnk/DOOM.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(BUILD)/doomlnk
+	python3 tools/os88lnk.py $@ 'DOOM\DOOM.O88'
+
+doomauto: $(BUILD)/doomauto.img
+$(BUILD)/doomauto.img: KMODDIR := $(MEGADIR)
+$(BUILD)/doomauto.img: $(BUILD)/doomhdd.img $(BUILD)/doomlnk/DOOM.LNK
+	python3 tools/os88disk.py -o $@ $(DOOMHDD_ARGS) AUTOSTRT:$(BUILD)/doomlnk/DOOM.LNK \
+		--folder SYSTEM/APPDATA
+	@python3 tools/os88disk.py --verify-hdd $@
 
 # The engine's corresponding source (GPLv2), which a release that ships
 # doomhdd.img carries beside it as PROGRAMS/DOOM/DOOMSRC.ZIP: the pinned

@@ -31,6 +31,24 @@ Press **Alt+Enter**, or choose **Game > Full Screen**, to fill the screen.
 Press **Alt+Enter** again, or **F10**, to come back to the window. Full screen
 needs a VGA-compatible card; without one the item is greyed.
 
+## Sound
+
+With [[SOUND.DRV]] loaded and a Sound Blaster in the machine, DOOM plays its
+sound effects through the card and its music on the card's FM chip, both at
+once:
+
+| Card | Sound effects | Music |
+|---|---|---|
+| Sound Blaster 16 | 16-bit stereo | FM, in stereo on an OPL3 chip |
+| Sound Blaster Pro | 8-bit stereo | FM |
+| Sound Blaster, Sound Blaster 2.0 | 8-bit | FM |
+| AdLib | none | FM |
+
+Without a sound card DOOM plays silently. If another program is already
+playing music on the FM chip, DOOM plays its effects and no music. Set the
+volume of each half in DOOM's own menu: **Esc**, **Options**, **Sound
+Volume**.
+
 ## Playing
 
 | Key | What it does |

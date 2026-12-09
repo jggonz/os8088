@@ -405,9 +405,9 @@
   "sources": [
    "apps/doom"
   ],
-  "stamped": "2150bfe23",
-  "strings": "c43d5aae757aeaa9",
-  "why": "New manual for DOOM.O88 on doomhdd.img, written from apps/doom/doom.asm's menu, toasts and SPEC 141.3-141.5"
+  "stamped": "20b15dab6",
+  "strings": "e384fe1ce28f80ac",
+  "why": "checked against apps/doom at this branch: added the Sound section (SB16/SB Pro/SB/AdLib effects and FM music, the menu volume, the silent and FM-busy cases); the rest of the page still describes the program"
  },
  "DOS": {
   "sources": [],

@@ -697,6 +697,7 @@ size_t fread(void *ptr, size_t size, size_t nmemb, FILE *fp)
         g_io_req.buf_ptr = (uint32_t)(uintptr_t)io_cache;
         g_io_req.len     = IO_CHUNK;
         uint32_t got = os88_hostcall(HC_FILE_READ, (uint32_t)(uintptr_t)&g_io_req, 0, 0);
+        os88_audio_poll();              /* a long load keeps the music (141.6.4) */
         if (got == 0 || off >= sec_off + got) { fp->eof = 1; break; }
 
         cache_handle = fp->handle;
@@ -865,23 +866,42 @@ int usleep(unsigned int usec)
 }
 
 /* --- 64-bit integer divide/modulo & minimal soft-float stubs for i386 ------ */
-uint64_t __udivdi3(uint64_t n, uint64_t d)
+/* n / d and n % d. A divisor that fits 32 bits - every one DOOM's FixedDiv
+ * and the mixer's rate steps pass - takes two DIVLs, high word then low,
+ * each exact because its high half is already below d: on a 386 that is a
+ * few hundred clocks where the bit loop below took thousands (a quarter of
+ * all the time a QEMU profile of E1M1 found DOOM spending, SPEC.md 141.6.4).
+ * A wider divisor keeps the loop; a zero one answers all ones, as the loop
+ * always did, rather than raising #DE. */
+static uint64_t udivmod64(uint64_t n, uint64_t d, uint64_t *rem)
 {
+    if (d == 0) { *rem = n; return ~0ULL; }
+    if ((d >> 32) == 0) {
+        uint32_t d32 = (uint32_t)d, hi = (uint32_t)(n >> 32), lo = (uint32_t)n;
+        uint32_t qhi = hi / d32, r = hi % d32, qlo;
+        __asm__("divl %4" : "=a"(qlo), "=d"(r) : "a"(lo), "d"(r), "rm"(d32));
+        *rem = r;
+        return ((uint64_t)qhi << 32) | qlo;
+    }
     uint64_t q = 0, r = 0;
     for (int i = 63; i >= 0; i--) {
         r = (r << 1) | ((n >> i) & 1u);
         if (r >= d) { r -= d; q |= (1ULL << i); }
     }
+    *rem = r;
     return q;
+}
+
+uint64_t __udivdi3(uint64_t n, uint64_t d)
+{
+    uint64_t r;
+    return udivmod64(n, d, &r);
 }
 
 uint64_t __umoddi3(uint64_t n, uint64_t d)
 {
-    uint64_t r = 0;
-    for (int i = 63; i >= 0; i--) {
-        r = (r << 1) | ((n >> i) & 1u);
-        if (r >= d) r -= d;
-    }
+    uint64_t r;
+    udivmod64(n, d, &r);
     return r;
 }
 
