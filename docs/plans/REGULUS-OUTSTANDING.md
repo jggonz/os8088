@@ -93,7 +93,7 @@ WAVES (section 2.0 defines the yardstick). Section 2 has every row's basis.
 | C. Encounters (civil ship, seller, stranded ship, spawns) | 3 / 4 / 6 | 2.5 / 3.3 / 5 | 3 / 5 / 6 | MUST |
 | D. Trading economy | 1.5 / 2.5 / 4 | 1.2 / 2 / 3.3 | 2 / 3 / 4 | MUST |
 | E. Factions: standing, refused docks, pilots met | 1 / 4 / 6.5 | 1.8 / 4.7 / 6.1 | 2 / 3 / 4 | MUST (pilots met: the owner's plan) |
-| F. Fuel F2, the arms' rest (A4, A6), MASTHEAD | 2.5 / 4 / 6 | 2 / 3.2 / 4.9 | 3 / 5 / 7 | PLANNED |
+| F. Fuel F2 (BUILT 2026-12-09), the arms' rest (A4, A6), MASTHEAD | 2.5 / 4 / 6 | 2 / 3.2 / 4.9 | 3 / 5 / 7 | F1 BUILT, rest PLANNED |
 | G. Perks and the Crown Store | 2 / 4 / 7 | 1.5 / 3 / 5 | 4 / 5 / 7 | MUST (Q1, after missions) |
 | H. Endgame: Regulus, the ending, the story's beats | 2 / 6 / 12 | 4 / 9.5 / 16.5 | 4 / 6 / 9 | MUST (not designed) |
 | I. UI, tutorial, memorial, art, sound | 3.8 / 8 / 13.7 | 3.2 / 7.6 / 13 | 4 / 6 / 8 | mixed |
@@ -411,6 +411,7 @@ lowest ask against a neighbour's highest bid):
 | item | today | missing | RAM | disk | effort | risk | basis |
 |---|---|---|---|---|---|---|---|
 | F1 **F2, running out of subspace fuel** | the `nv_sdry` hook, the interim guard; specified in WEAPONS-PLAN 12.2 | the roll (DRIFT, DISTRESS, GAS CLOUD), ADRIFT, the beacon, the TANKER (a POI kind, STN's REFUEL row in space), the pirate's fuel drop, `EVT_FUEL`, two RESULT states | 1 / 1.5 / 2KB (NAV ~0.5KB predicted, STN, SHL, text ~250 bytes) | 0.8 / 1.2 / 1.6 | M (2) | `RR_SIMVER`; Q39, Q44 | WEAPONS-PLAN 12.2 (predicted) |
+|  | **BUILT 2026-12-09 (REGULUS-SPEC 17.8.2, RR_SIMVER 50, RR_ABI 125)**: the jump past the tank starts; the roll on NAV's draw; DRIFT ends the run ADRIFT (slot state 7); the GAS CLOUD fills the tank; DISTRESS's beacon brings the TANKER (a local object, STN on `RRSL_TANKER`: REFUEL 3x, SELL 50%) or the PIRATE (10-20 units at its kill). No POI kind and no `EVT_FUEL` were needed (EVT_REFIT carries the tanker's sale). Measured: NAV +605 bytes, SCR -394, STN +37, SHL +65; group 1 64,487 bytes packed (26 short of a second read) | | | | | | |
 | F2 A4's rest | kits (no kit item exists), parts swapped, the passives' readers (WARHORN, HUSH, PRIESTHOLE, PANNIER; GLEANER's built), the 8 km scan's tiers (Q19) | each in its module; kits are items + an install | 1 / 1.5 / 2.5KB (STN, NAV, SCR) | 0.8 / 1.2 / 2 | M (2-3) | STN full until split | GUESS |
 | F3 A6, the rare weapons | in the table and the simulation | CORONA's own look (R3D, all four builds), LODESTONE's round back a jump (NAV/FLT) | 0.3 / 0.6 / 1KB | 0.3 / 0.6 / 1 | S-M (1-2) | R3D's W2 slot (911 idle on the worst build) | GUESS |
 | F4 MASTHEAD sold | `UF_LATER` keeps it out of shops (`rrship.py` 294, 324), although its effect, scan reach +1, is BUILT (21.11) | clear the flag; its price | 0 | 0 | S (a line) | balance of scan reach | MEASURED: the flag |

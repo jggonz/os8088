@@ -687,6 +687,7 @@ st_d16:                         ; AX -> the same
 ; so the units are the base prices (the panel's FIX)
 st_srec:
     mov word [st_lvl], 100
+    mov byte [st_tnk], 0        ; (F2) not the tanker
     mov byte [st_yard], 0       ; (no station, no yard: 19.18.12)
     cmp byte [st_scr], 0
     jne .stn
@@ -722,6 +723,11 @@ st_srec:
     mov ah, [es:RRSL + RRSL_SVC]
     pop es
     mov [st_lsvc], ah
+    cmp al, RRSL_TANKER         ; (F2, 17.8.2) THE TANKER: no POI, its name
+    jne .ft
+    mov [st_tnk], al
+    jmp .none
+.ft:
     mov dh, dl                  ; DH = the station: the link's, or the first
     or al, al
     jz .p
@@ -792,6 +798,10 @@ st_srec:
     push ds
     pop es
     mov si, st_s_stn
+    cmp byte [st_tnk], 0
+    je .nm
+    mov si, st_s_tnk
+.nm:
     mov di, st_sname
     mov cx, 9
     cld
@@ -909,6 +919,15 @@ st_srec:
     jz .m
     mov byte [st_stkn], 0
 .m:
+    cmp byte [st_tnk], 0        ; (F2) THE TANKER: REFUEL and SELL alone, no
+    je .m1                      ; stock, no jump fuel, no yard
+    xor al, al
+    mov [st_stkn], al
+    mov [st_jamt], al
+    mov [st_jrem], al
+    mov [st_yard], al
+    mov byte [st_rsvc], STN_NNTKSVC
+.m1:
     mov al, [st_rsvc]
     or [st_lsvc], al
     mov al, [st_tier]
@@ -933,6 +952,11 @@ st_srec:
     mov [st_ujf], ax
     mov ax, STN_NSF
     call st_price
+    cmp byte [st_tnk], 0        ; (F2) the tanker's: STN_NNTX times
+    je .u1
+    mov dx, STN_NNTX
+    mul dx
+.u1:
     mov [st_usf], ax
     ret
 

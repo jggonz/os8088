@@ -25,7 +25,7 @@ below, one line each; the entries further down carry the detail).
 - Q33 should a station hail you again after a launch?
 - Q36 GLEANER kept out of the shops until salvage exists - salvage exists now: sell it?
 - Q38 should having no credits beside a stocking station count as STRANDED?
-- Q39 the interim guard (until F2): let a short subspace tank reach a GATE too?
+- Q39 the interim guard (until F2): CLOSED by F2 (2026-12-09) - the guard is gone, every jump starts.
 - Q40 the `!` after the jump pips at one lane of fuel or none - the right threshold?
 - Q41 the SUB bar's LOW state is a reverse pattern, not a blink - keep?
 - Q45 the full scan in a fight pauses it - keep it off inside escape range (2.5 km)?
@@ -77,7 +77,7 @@ frame; Q78 the debris field near.
 - Q37 repair prices.
 - Q42 a lane costs 10 jump fuel.
 - Q43 the tanks by class.
-- Q44 F2's numbers, for when F2 is built.
+- Q44 F2's numbers - BUILT (2026-12-09) as the weapons plan 12.2 set them; still the owner's to tune.
 - Q67 the breach thresholds (2/3 and 1/3).
 - Q84 jump fuel's stock amounts.
 - Q87 salvage's first numbers.
@@ -461,7 +461,9 @@ compiled; all but Q1, Q4 and Q8 are answered now.
   count too? (SPEC 18.20.1.)
 - **Q39 The interim guard** (until F2): an empty subspace tank may still
   jump to a STATION in the system. Should it also let a short tank reach a
-  GATE? (WEAPONS Q-F5, 12.8; SPEC 17.8.1.)
+  GATE? (WEAPONS Q-F5, 12.8; SPEC 17.8.1.) **CLOSED by F2 (2026-12-09,
+  SPEC 17.8.2):** the owner's word - every jump starts, the place's row
+  still in warning ink, and the tank running dry rolls one of the events.
 - **Q40 The `!` after the jump pips** shows at one lane of fuel or none.
   Right threshold? (SPEC 13.3.2.)
 - **Q41 The SUB bar's LOW state** is drawn as an alternate (reverse)
@@ -474,7 +476,13 @@ compiled; all but Q1, Q4 and Q8 are answered now.
   13.3.2; WEAPONS-PLAN 12.2.)
 - **Q44 F2's numbers** for when it is built: the subspace roll's odds
   (DRIFT, ADRIFT), the TANKER's 3x price and its cargo-for-fuel trade, the
-  pirate's 10-20 units. (WEAPONS Q-F4, 12.2.)
+  pirate's 10-20 units. (WEAPONS Q-F4, 12.2.) **BUILT (2026-12-09, SPEC
+  17.8.2)** with 12.2's numbers, all in `rrship.FUEL`: DRIFT 48/20/8 of 256
+  by density +4 a tier, GAS 8, the tanker 192 less 12 a tier, its arrival
+  10 s, REFUEL 3x, SELL 50%, the pirate 10-20 units. Chosen in the build,
+  not in the plan: the pirate's fuel goes into the tank at the kill (not
+  the pod), its row SCALLYWAGS slot 2 profile 2, the tanker the
+  `freighter` prop (model 26), the note texts. Still the owner's to tune.
 - **Q84 The stock amounts** (SPEC 19.18.10, built as proposed): a stocking
   station holds 5-8 lanes at tiers 0-1, 4-7 at 2-3, 3-6 at 4-5, 2-5 at 6-7;
   a refinery 6 more; the home's first station 15; at most 15. A WREN tank

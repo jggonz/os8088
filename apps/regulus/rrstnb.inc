@@ -306,7 +306,8 @@ st_tt0      equ st_tnow + 2
 st_ttg      equ st_tt0 + 2
 st_tname    equ st_ttg + 2      ; 10: the speaker's name, NUL-ended
 st_yard     equ st_tname + 10   ; db 1: a RECYCLING YARD (19.18.12)
-st_tlin     equ st_yard + 1     ; ST_TLN x (db row, db length, dw the text)
+st_tnk      equ st_yard + 1     ; db (F2, 17.8.2) nonzero: the record is THE TANKER
+st_tlin     equ st_tnk + 1      ; ST_TLN x (db row, db length, dw the text)
 st_sh1      equ st_tlin + 4 * ST_TLN ; db 1: a run's glyphs a pixel right (st_gsh)
 st_gsb      equ st_sh1 + 1      ; 8: that glyph
 st_cache    equ st_gsb + 8      ; THE ROWS' CACHES: the foot (TLK's too: its

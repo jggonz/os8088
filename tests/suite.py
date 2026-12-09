@@ -4679,12 +4679,26 @@ SOAK = [
         "a real run, NEW RUN 0003 typed, on the 5150's CGA, its lone Hercules and "
         "the XT's VGA - NEW RUN's record and NAV's block with the WREN's FULL tanks "
         "(NVF_FUEL, the home node), the cockpit's fuel instruments rrnav.fuel_inst's, "
-        "a subspace jump spending rrship.sub_cost, NO SUB FUEL past the tank (and "
-        "RRFU_SLOW), the interim guard taking a dry tank to a station, REFUEL and "
+        "a subspace jump spending rrship.sub_cost, a J past the tank STARTED (F2, "
+        "17.8.2: SUB FUEL TOO LOW and RRFU_SLOW), dry on the way and to a station on "
+        "one unit (the roll forced to the GAS CLOUD), REFUEL and "
         "the launch putting the record's tanks into NAV's block, NO JUMP FUEL, and "
         "the last lane spent at its entry and STRANDED at the arrival: RESULT, the "
         "slot written STRANDED (6). Red, by hand: the lane refusal's jae made a "
         "jmp - three FAILs (the lane taken, nothing spent, nobody stranded)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-fuel-events", "soak", py("tests/regulusfevt.py"), 300.0,
+        "REGULUS-SPEC 17.8.2 (the fuel wave F2, RR_SIMVER 50, RR_ABI 125): the "
+        "four OUT OF SUBSPACE FUEL events played end to end in a real run (NEW RUN "
+        "0005) on the 5150's CGA, its lone Hercules and the XT's VGA, the roll's "
+        "odds poked in NAV's nv_fdrift to reach each - a J on an empty tank STARTS "
+        "and runs dry; the GAS CLOUD fills the tank and the jump goes on; DISTRESS "
+        "drops out in open space with the beacon's offer, Enter lights it, the "
+        "TANKER arrives in 10 s, docks (STN on RRSL_TANKER: the subspace unit 3x, "
+        "REFUEL charged at it, LEAVE launching nothing); the PIRATE spawns, is "
+        "killed for 10-20 units; DRIFT ends the run ADRIFT - RESULT's line, the "
+        "slot state 7. Red: RFRED=1 makes nv_sdry `clc; ret` - every leg FAILS",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusexact", "soak", py("tests/regulusexact.py"), 95.0,

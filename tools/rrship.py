@@ -469,6 +469,25 @@ FUEL = dict(
     jamt=(5, 5, 4, 4, 3, 3, 2, 2),
     jref=6, jhome=15, jmax=15,
     sstep=5,            # REFUEL's page: subspace fuel a Left / Right (jump: a lane)
+    # OUT OF SUBSPACE FUEL (F2, REGULUS-SPEC 17.8.2; the weapons plan 12.2's
+    # numbers, the owner's design of 2026-12-07): the ROLL when the tank runs
+    # dry mid-jump, one draw of 256 - DRIFT under drift[min(n, 3)] (n the
+    # system's STATIONs and GATEs: 0-1 sparse, 2 middling, 3+ dense) plus
+    # drift_tier a danger tier (taken from DISTRESS), then the GAS CLOUD's
+    # gas, the rest DISTRESS
+    drift=(48, 48, 20, 8), drift_tier=4, gas=8,
+    # the BEACON lit: a TANKER under tanker - tanker_tier x tier (192 at tier
+    # 0 to 108 at 7), else a PIRATE
+    tanker=192, tanker_tier=12,
+    tanker_t=364,       # the tanker arrives after 10 s of ticks (36.41 a second)
+    tanker_mdl=26,      # ...as the `freighter` prop (FACTION-SHIPS 7: the jerrycan's
+    #                     hull would be this one id)
+    tanker_x=3,         # REFUEL at the tanker: 3x the station's unit (6 CR)
+    tanker_sell=50,     # ...and it takes cargo at HALF value (a station pays 75%)
+    pfuel=10, pfuel_n=11,   # the pirate's fuel at its kill: 10 + (draw x 11) >> 8,
+    #                     10 to 20 units
+    pirate_row=(0, 3, 2, 2),    # the pirate at the beacon: an encounter row
+    #                     (weight, faction SCALLYWAGS, slot 2 - the raider, profile 2)
 )
 LANE_FUEL = FUEL['lane']    # (the names the code has used since A0)
 JTANK = FUEL['jtank']
@@ -1687,15 +1706,16 @@ SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 1022
 RUN_SAVED = 586                 # the RUN block's saved part (410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
-# for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's, refused
-# by the fence until its wave
+# for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's (the
+# roll's DRIFT, REGULUS-SPEC 17.8.2: run_flags' RUNF_ADRIFT)
 SS_STRANDED, SS_ADRIFT = 6, 7
-SS_NAMES = ('EMPTY', 'LIVE', 'KILLED', 'WON', 'FRESH', 'ABANDONED', 'STRANDED')
-SS_LAST = SS_STRANDED           # the fence's highest state (ADRIFT: F2)
+SS_NAMES = ('EMPTY', 'LIVE', 'KILLED', 'WON', 'FRESH', 'ABANDONED', 'STRANDED', 'ADRIFT')
+SS_LAST = SS_ADRIFT             # the fence's highest state (F2, RR_ABI 125)
 SW_OK, SW_EMPTY, SW_BAD = 0, 1, 2   # a slot's `why`
 RUNF_DEBUG = 8                  # run_flags: begun in debug mode (a locked class passes)
 RUNF_ALIVE, RUNF_REGULUS = 1, 2
 RUNF_STRANDED = 16             # (F1) the run ended STRANDED: no jump fuel (18.20.1)
+RUNF_ADRIFT = 64               # (F2) the run ended ADRIFT: lost in subspace (17.8.2)
 LOOT_N, LOOT_SIZE = 16, 4       # run_loot: (db node, db item, db count, db flags)
 LF_LIVE, LF_POD = 1, 2
 LF_HERE = 4             # the pod is in the area the ship is in (H6 keeps it:
@@ -1954,11 +1974,11 @@ def run_end(rec, how):
     into the slot's META (rrgal.meta_award: today's rule), counted, the
     state set. An abandoned run pays as a death (H-S4). -> a slot record."""
     G = _G()
-    assert rec['state'] == SS_LIVE and how in (SS_KILLED, SS_WON, SS_ABANDONED, SS_STRANDED)
+    assert rec['state'] == SS_LIVE and how in (SS_KILLED, SS_WON, SS_ABANDONED, SS_STRANDED, SS_ADRIFT)
     b = bytearray(rec['run'])
     fl, = struct.unpack_from('<H', b, run3_at('run_flags'))
     fl = ((fl & ~RUNF_ALIVE) | (RUNF_REGULUS if how == SS_WON else 0)
-          | (RUNF_STRANDED if how == SS_STRANDED else 0))
+          | (RUNF_STRANDED if how == SS_STRANDED else 0) | (RUNF_ADRIFT if how == SS_ADRIFT else 0))
     struct.pack_into('<H', b, run3_at('run_flags'), fl)
     old = G.use_run(3)
     try:
@@ -1971,7 +1991,7 @@ def run_end(rec, how):
     m['pts'] = min(0xFFFF, m['pts'] + a)
     m['runs'] = min(0xFFFF, m['runs'] + 1)
     key = {SS_KILLED: 'deaths', SS_WON: 'wins', SS_ABANDONED: 'abandons',
-           SS_STRANDED: 'deaths'}[how]      # (STRANDED pays as a death: 12.2)
+           SS_STRANDED: 'deaths', SS_ADRIFT: 'deaths'}[how]  # (both pay as a death: 12.2)
     m[key] = min(0xFFFF, m[key] + 1)
     m['best_sys'] = max(m['best_sys'], bin(vis).count('1'))
     m['best_jumps'] = max(m['best_jumps'], jumps)
@@ -2004,7 +2024,7 @@ def box_lines(n, why, rec, fwhy=0):
     else:
         line = 'NEW PILOT' if st == SS_FRESH else 'LAST RUN: ' + {
             SS_KILLED: 'KILLED', SS_WON: 'REGULUS', SS_ABANDONED: 'ABANDONED',
-            SS_STRANDED: 'STRANDED'}[st]
+            SS_STRANDED: 'STRANDED', SS_ADRIFT: 'ADRIFT'}[st]
         third = 'SHIPS %d/%d' % (bin(m['unlocked'] & ((1 << CLASS_N) - 1)).count('1'), CLASS_N)
     return [head, line, third, cur]
 
@@ -3327,7 +3347,14 @@ def _pick2(sd, pool, two):
     return sd, out
 
 
-def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION', fodds=0):
+# THE TANKER (F2, REGULUS-SPEC 17.8.2): a "station" in open space - the
+# services it does NOT offer (REFUEL and MARKET it does, jump fuel it has none)
+TANKER_SVC = SVC_REPAIR | SVC_REARM | SVC_JFUEL | SVC_OUTFIT
+TANKER_LINK = 0xFF              # the link's RRSL_STN for it (rrabi RRSL_TANKER)
+
+
+def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION', fodds=0,
+                tanker=False):
     """THE STATION RECORD (19.18), a pure function of the system's seed, the
     station's POI index, the danger tier, its model and faction, and whether
     it is the home system's first station - so a station is the same every
@@ -3364,8 +3391,10 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION',
     if svc & SVC_MARKET:
         stock = []
     jamt = station_jamt(seed, poi, tier, model, faction, home, fodds) if jump else 0
+    if tanker:                          # (F2) THE TANKER: REFUEL (subspace) and
+        svc, stock, jamt, name = TANKER_SVC, [], 0, 'TANKER'    # SELL alone
     return dict(seed=stseed, poi=poi, tier=tier, svc=svc, level=N_['level'][tier], stock=stock,
-                name=name, jamt=jamt, jrem=jamt, yard=yard)
+                name=name, jamt=jamt, jrem=jamt, yard=yard, tanker=tanker)
 
 
 def with_sold(st, sold):
@@ -3383,6 +3412,8 @@ def sys_station(sysb, spoi, node, home):
     seed = struct.unpack_from('<H', sysb, 10)[0]
     tier = sysb[13]
     st_ = [i for i in range(npoi) if sysb[16 + 16 * i + 5] == N.K_STATION]
+    if spoi == TANKER_LINK:             # (F2, 17.8.2) the tanker's dock
+        return station_rec(seed, NO_POI, tier, tanker=True)
     p = (spoi - 1) if spoi else (st_[0] if st_ else None)
     if p is None or p not in st_:
         return station_rec(seed, NO_POI, tier)
@@ -3735,7 +3766,8 @@ def sell_price(st, it, value=None, arm=None):
     if it >= I_ARMOURY:
         x = item(it, arm)
         it, value = x.get('base', 0), x['value']
-    p = item_price(st, it, value) * STN_NUM['sell'] // 100
+    p = item_price(st, it, value) * (FUEL['tanker_sell'] if st.get('tanker')
+                                     else STN_NUM['sell']) // 100   # (F2: half value)
     if it == I_SCRAP and st.get('yard'):
         p = p * STN_NUM['yard'] // 100      # (19.18.12) a recycling yard
     return p
@@ -3812,7 +3844,7 @@ def refuel_lim(v, st):
     jm = 0 if st['svc'] & SVC_JFUEL else min(max(0, c['jtank'] - sh['jfuel']),
                                              st.get('jrem', 0) * LANE_FUEL)
     return (jm, max(0, c['stank'] - sh['sfuel']), price(st, STN_NUM['jfuel']),
-            price(st, STN_NUM['sfuel']))
+            price(st, STN_NUM['sfuel']) * (FUEL['tanker_x'] if st.get('tanker') else 1))
 
 
 def refuel_fill(v, st):
@@ -5037,7 +5069,9 @@ def emit_stn(outdir):
                     ('PIRATE', STN_NUM['pirate']), ('IW0', STN_IW0), ('IU0', STN_IU0),
                     ('STOCKN', STOCK_N), ('NOPOI', NO_POI), ('KSTATION', N_.K_STATION),
                     ('MREFINERY', G_.M_REFINERY), ('TIERMAX', TIER_MAX),
-                    ('YARD', STN_NUM['yard']), ('ISCRAP', I_SCRAP)):
+                    ('YARD', STN_NUM['yard']), ('ISCRAP', I_SCRAP),
+                    ('NTSELL', FUEL['tanker_sell']), ('NTX', FUEL['tanker_x']),
+                    ('NTKSVC', TANKER_SVC)):
         L.append('STN_N%s equ %d' % (nm, val))
     L.append('stn_level: db %s' % ', '.join(str(x) for x in STN_NUM['level']))
     L.append('stn_jstock: db %s' % ', '.join(str(x) for x in STN_NUM['jstock']))

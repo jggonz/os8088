@@ -54,6 +54,7 @@ NAME = re.compile(r"^([a-z]+(?:\.[a-z]+){0,4})-([a-z]+(?:\.t\d)?)-s(\d+)(-passiv
 #   stock - rrsim.player_fit; the arms waves' weapons flown by the bot)
 SYSNAME = re.compile(r"^system-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")
 GENNAME = re.compile(r"^gen-([0-9a-f]{4})-s(\d+)\.rrc$")
+FEVTNAME = re.compile(r"^fevt-(drift|gas|tanker|pirate)-s(\d+)\.rrc$")   # (F2, 17.8.2)
 FUELNAME = re.compile(r"^fuel-([0-9a-f]{4})-s(\d+)\.rrc$")    # (F1) a RUN's fuel:
 # a lane spent, STRANDED, NO SUB FUEL, a station reached dry, NO JUMP FUEL
 LANENAME = re.compile(r"^lane-([0-9a-f]{4})-s(\d+)\.rrc$")    # a RUN through
@@ -153,6 +154,10 @@ def regenerate(path):
     if m:
         import rrgal
         return rrgal.run_fuel(int(m.group(1), 16), int(m.group(2)))[0].record()
+    m = FEVTNAME.match(os.path.basename(path))
+    if m:
+        import rrgal
+        return rrgal.run_fevent(m.group(1), seed=int(m.group(2)))[0].record()
     m = LANENAME.match(os.path.basename(path))
     if m:
         import rrgal
@@ -232,15 +237,20 @@ def main():
           "a lane-* recording (a RUN through three lanes, 18.20)",
           "EVT_LANE and EVT_SYSREC and an arrival's record replace are replayed by none else")
     check(any(FUELNAME.match(os.path.basename(p)) for p in RECS),
-          "a fuel-* recording (F1: a lane spent, STRANDED, NO SUB FUEL, a station "
-          "reached dry, NO JUMP FUEL - REGULUS-SPEC 17.8.1, 18.20.1)",
+          "a fuel-* recording (F1/F2: a lane spent, STRANDED, a J past the tank "
+          "started and dry, NO JUMP FUEL - REGULUS-SPEC 17.8.1, 17.8.2, 18.20.1)",
           "the fuel rules are replayed by none else")
     import rrgal
     _, seen = rrgal.run_fuel(5, 1)
-    check(seen.get('strand') and seen.get('nosub') and seen.get('dry') and seen.get('arrive')
-          and seen.get('sfuel') == 0 and seen.get('nojump'),
+    check(seen.get('strand') and seen.get('nosub') and seen.get('go') and seen.get('dry')
+          and seen.get('nojump'),
           "the fuel run meets every rule: %r" % seen, "rrgal.run_fuel")
-    for red in ('lane', 'guard', 'strand'):
+    fevs = {FEVTNAME.match(os.path.basename(p)).group(1) for p in RECS
+            if FEVTNAME.match(os.path.basename(p))}
+    check(fevs == set(rrgal.FEVENTS),
+          "a fevt-* recording for each OUT OF SUBSPACE FUEL event (F2, 17.8.2): %s"
+          % sorted(fevs), "the four events are replayed by none else")
+    for red in ('lane', 'go', 'strand'):
         try:
             if red == 'strand':
                 keep = rrgal.N.stranded
@@ -250,7 +260,7 @@ def main():
             finally:
                 if red == 'strand':
                     rrgal.N.stranded = keep
-            ok = all(s2.get(k) for k in ('strand', 'nosub', 'dry', 'nojump'))
+            ok = all(s2.get(k) for k in ('strand', 'nosub', 'go', 'dry', 'nojump'))
         except AssertionError:
             ok = False
         check(not ok, "RED ARM (%s): the fuel run with that rule broken fails" % red,
@@ -322,6 +332,7 @@ def main():
             and not SALVNAME.match(os.path.basename(p))
             and not WORKNAME.match(os.path.basename(p))
             and not PJUMPNAME.match(os.path.basename(p))
+            and not FEVTNAME.match(os.path.basename(p))
             and rrsim.player_class(NAME.match(os.path.basename(p)).group(1)) is not None]
     check(len(fits) >= 3, "%d fitted recordings (the arms waves')" % len(fits),
           "A1's weapons are flown by the bot in none else")

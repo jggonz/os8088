@@ -40,6 +40,7 @@ st_ulamp:                       ; a utility kind's lamp, its cooldown 0
     times 7 db 0
 st_s_cr:    db 'CR', 0
 st_s_stn:   db ' STATION', 0
+st_s_tnk:   db ' TANKER', 0, 0    ; (F2: the tanker's, 9 bytes as above)
 st_s_yards: db 'YARDS'          ; (19.18.12: the word, rrship.YARD_WORD)
 st_s_recy:  db ' RECYCLER', 0  ; (YARDS runs on into it: keep them together)
 st_s_mslalt: db 'MISSILES GO ON THE ALT', 0

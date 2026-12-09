@@ -804,7 +804,7 @@ sh_tbox:
     pop bx
     mov al, TS_VAL
     call sh_battr
-    jmp short .cr
+    jmp .cr
 .end:                               ; KILLED, WON, ABANDONED: RUN: KILLED
     mov si, sh_s_brun2
     push ax
@@ -819,6 +819,9 @@ sh_tbox:
     je .e1
     mov si, sh_s_strand             ; (F1) STRANDED
     cmp al, RRS_STRANDED
+    je .e1
+    mov si, sh_s_adrift             ; (F2) ADRIFT
+    cmp al, RRS_ADRIFT
     je .e1
     mov si, sh_s_babnd
 .e1:
@@ -2137,6 +2140,9 @@ sh_runtk:
     cmp byte [sh_res], 0            ; fuel for sale - the run is over
     jne .sv
     mov byte [sh_rend], 3
+    cmp byte [es:RRST_NAV + FNV_FSTATE], FNV_ADRIFT ; (F2, 17.8.2) the
+    jne .end                        ; roll's DRIFT: ADRIFT
+    mov byte [sh_rend], 4
     jmp short .end
 .rg0:
     cmp byte [es:RRST_RUN + RRRN_GAL], 0
@@ -2590,9 +2596,11 @@ sh_f_rrhead:
     mov si, sh_s_killed
     call sh_red                     ; (15.8.5: killed red, stranded
     cmp byte [sh_rend], 3           ; yellow, REGULUS the title's ramp)
-    jne .r
+    jb .r
     mov si, sh_s_strand             ; (F1)
     mov al, TS_BAR1
+    je .r
+    mov si, sh_s_adrift             ; (F2) ADRIFT: as STRANDED
 .r:
     cmp byte [sh_rend], 2
     jne .t
@@ -2619,8 +2627,12 @@ sh_rrun:
     or byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_REGULUS
 .k0:
     cmp byte [sh_rend], 3           ; STRANDED (F1): its own slot state,
-    jne .k                          ; paid as a death
-    or byte [es:RRST_RUN + RRRN_FLAGS], RRRNF_STRANDED
+    jb .k                           ; paid as a death
+    mov al, RRRNF_STRANDED
+    je .k1
+    mov al, RRRNF_ADRIFT            ; (F2) ADRIFT: as STRANDED
+.k1:
+    or [es:RRST_RUN + RRRN_FLAGS], al
 .k:
     call sh_award                   ; AX = the award (REGULUS's in it now)
     mov bx, RRMS_DEATHS
@@ -2823,8 +2835,13 @@ sh_rlines:
     call sh_dec
     mov byte [di], 0
     cmp byte [sh_rend], 3           ; STRANDED (F1): the first line says
-    jne .x                          ; where - NO JUMP FUEL AT <node>  JUMPS n
+    jb .x                           ; where - NO JUMP FUEL AT <node>  JUMPS n
     mov di, sh_rl1                  ; (rrgal.result_lines)
+    je .st
+    mov si, sh_s_lost               ; (F2) ADRIFT: LOST IN SUBSPACE  JUMPS n
+    call sh_cpy
+    jmp short .jm
+.st:
     mov si, sh_s_nojf
     call sh_cpy
     mov es, [rr_ctx + RRC_STATE]
@@ -2840,6 +2857,7 @@ sh_rlines:
     pop es
     call sh_nm8
     pop ds
+.jm:
     mov si, sh_s_jumps
     call sh_cpy
     mov ax, [sh_rjm]
@@ -4377,7 +4395,9 @@ sh_s_rtime: db '  TIME ', 0
 sh_s_crowns: db '  CROWNS +', 0  ; RESULT's award (19.15: CROWNS, was MERIT)
 sh_s_killed: db 'KILLED', 0
 sh_s_strand: db 'STRANDED', 0       ; (F1, 18.20.1)
+sh_s_adrift: db 'ADRIFT', 0         ; (F2, 17.8.2)
 sh_s_nojf:  db 'NO JUMP FUEL AT ', 0
+sh_s_lost:  db 'LOST IN SUBSPACE', 0    ; (F2, 17.8.2)
 sh_s_regul: db 'REGULUS', 0
 sh_s_rrhint: db '|ENTER| TITLE  |F9| SAVE FLIGHT', 0
 sh_s_rsave: db 'SAVING RUN', 0      ; the run's notes (18.22)

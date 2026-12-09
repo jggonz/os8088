@@ -568,6 +568,11 @@ st_leave:
     mov es, [rr_ctx + RRC_SCENE]
     mov [es:RRSL + RRSL_LAUNCH], al
 .nl:
+    cmp byte [st_tnk], 0        ; (F2) the tanker's dock: the link's
+    je .nt                      ; station back to the first
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_STN], 0
+.nt:
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .x
@@ -4330,6 +4335,10 @@ st_sunit:
     call st_iprice
     push dx
     mov dx, STN_NSELL
+    cmp byte [st_tnk], 0        ; (F2) the tanker: STN_NNTSELL%
+    je .t
+    mov dx, STN_NNTSELL
+.t:
     mul dx
     push bx
     mov bx, 100

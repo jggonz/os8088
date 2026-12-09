@@ -5402,7 +5402,7 @@ derived from the same rows by `rrsim.py emit`. The spine's fence gets
   the NAV block's copies (F1 adds them: `RRNV_MAX` 256 has the room), the
   class's `jtank`/`stank` (F1). The slot states **6 STRANDED** and **7
   ADRIFT** (`SS_STRANDED`, `SS_ADRIFT`): refused by the fence until F1 and
-  F2 write them.
+  F2 write them (both written now: 18.20.1, 17.8.2).
 - **Keys** (plan 10.5): U and V the utility slots, B held for COURSER (the
   input word's bit 15), ARBALEST's release edge on its own key - all on the
   key rework's list.
@@ -11295,6 +11295,7 @@ it, `emit` gives the assembler `NVB_*`): 118 bytes today.
 | 76 | 11 | a pending SPAWN for FLT: db 1, db ship, db profile, db faction, 3 x dw hu, db pilot (`RR_SIMVER` 24, 12.8.1; 10 bytes before) |
 | 87 | 16 x dw | `zs`: each POI's cosine off the nose, as last refreshed (86 before `RR_SIMVER` 24; `lane`, `llen` follow it, 119 and 120) |
 | 121 | 7 db | (`RR_SIMVER` 35, F1: 17.8.1) `jfuel`, `sfuel` - the two TANKS; `jcap`, `scap` - their capacities; `scost`, `s0` - the jump under way's subspace cost and the tank at its J; `hnode` - the run's home node. The block is 128 bytes |
+| 128 | db, dw | (`RR_SIMVER` 50, F2: 17.8.2) `fstate` - the fuel event under way (`FE_*`); `ftime` - the tanker's ticks to come. The block is 131 bytes |
 
 **What joined the simulation block at `RR_SIMVER` 8** (Wave N2, built:
 12.8 is the table and the rules):
@@ -11522,7 +11523,10 @@ spool does not start (dest, P0, Ps and jn stay as written; nothing reads
 them in AREA) - **except TO A STATION**, the interim guard of the weapons
 plan 12.8 (Q-F5): an empty or short tank still reaches a station of the
 system, so a run cannot soft-lock in a system it can buy fuel in. Taken,
-the block's `scost` is the cost and `s0` the tank.
+the block's `scost` is the cost and `s0` the tank. *Amended (F2,
+17.8.2): the refusal and its guard are gone - a jump past the tank starts,
+to any place, with the note `SUB FUEL TOO LOW`, and drops out where the
+tank runs dry.*
 
 **The spend** (`sub_spend`, `nv_spend`): every jump tick before its
 decision point, the tank is `s0` less `(scost x (f >> 1)) >> 15` (`f` the
@@ -11532,7 +11536,8 @@ the tank reaching 0 short of the arrival (or a jump's first tick on an
 empty one) calls `sub_dry` / `nv_sdry` - THE ONE PLACE the subspace roll
 (DRIFT, DISTRESS, the GAS CLOUD: the plan 12.2) will be made. F1's interim
 rule there: only a jump to a station gets that far, and it goes on to the
-station; the note `SUB FUEL EMPTY`, no draw, no state. The event is NAV's
+station; the note `SUB FUEL EMPTY`, no draw, no state. *Amended (F2): the roll is made
+there - 17.8.2.* The event is NAV's
 tick's own (`NavEv.dry`), so a replay meets it at the same tick.
 
 **What the player sees before committing**: the system map's list (17.12.1)
@@ -11549,6 +11554,142 @@ sessions (the module against the reference, the instruments every frame,
 `SLOW`; red: a reference with no refusal parts); `tests/regulus/fuel-0005-s1.rrc`
 (`rrgal.run_fuel`, replayed by `t_regulus_sim`, red arms by rule); the
 row `regulus-fuel` (MartyPC, three adapters).
+
+### 17.8.2 Out of subspace fuel: the drop-out, the roll and its four events (the fuel wave F2, `RR_SIMVER` 50, `RR_ABI` 125; normative: `rrnav.sub_engage`, `sub_dry`, `fuel_roll`, `fuel_area`, `TANKER_SVC`; the odds `rrship.FUEL`)
+
+The owner's design (the weapons plan 12.0 item 2 and 12.2; the owner,
+2026-12-09: *"The 'you can make it to a station and other places are
+refused' was a stopgap until we got the 4 fuel events in (places should
+still show the color and notice saying you can't make it there, but the
+jump can be allowed to start, and then you drop out when you run out of
+fuel and get one of the events. We planned percentages for these when we
+designed this)."*). It replaces 17.8.1's refusal and its interim guard.
+
+**A jump past the tank STARTS** (`sub_engage`, `nv_engage`): to ANY place,
+a station or not. Short of the cost the J says so - the note `SUB FUEL TOO
+LOW` (`RF_NOSFUEL`, 16; its text was `NO SUB FUEL`) - and the spool starts
+all the same. The system map's list still gives the place's cost and its
+row the WARNING ink when the tank is short of it (`rrnav.map_row_fuel`; a
+station's too now: you cannot make it there either), and the SUB bar's
+reverse pattern stands while the selection is past the tank (13.3.2).
+
+**The drop-out.** The tank reaching 0 short of the arrival - or a jump's
+first tick on an empty tank, so a J on an empty tank is the same - calls
+`sub_dry` / `nv_sdry`, the ONE place the roll is made, BEFORE that tick's
+decision point (17.8): NAV's own draw (`nv_draw`, the simulation's
+generator: in the recording, so a replay rolls the same).
+
+**THE ROLL** - one draw `r` against the system's DENSITY, the count of its
+record's POIs of kind STATION or GATE (`n`), and its danger TIER (the
+record's byte 13, at most 7). Every number is `rrship.FUEL`'s (one table,
+the owner's to tune; *found in the weapons plan 12.2, 2026-12-07*):
+
+| `n` (density) | DRIFT (`drift[min(n, 3)]`) | GAS CLOUD (`gas`) | DISTRESS (the rest) |
+|---|---|---|---|
+| 0 or 1 (SPARSE) | 48 / 256 (19%) | 8 (3%) | 200 (78%) |
+| 2 (MIDDLING) | 20 (8%) | 8 (3%) | 228 (89%) |
+| 3 or more (DENSE) | 8 (3%) | 8 (3%) | 240 (94%) |
+| + the tier | `drift_tier` 4 a tier more DRIFT, taken from DISTRESS | | |
+
+`r < drift` is DRIFT; else `r < drift + gas` the GAS CLOUD; else DISTRESS.
+
+- **DRIFT** - the jump dies where it is: a drop-out in open space (here
+  0FFh), `fstate` = `FE_ADRIFT` and `NVF_STRAND`; SHL's next frame ends the
+  run (`sh_runtk`: `NVF_STRAND` with `fstate` ADRIFT is `sh_rend` 4) -
+  RESULT's head `ADRIFT`, the first summary line `LOST IN SUBSPACE  JUMPS
+  n` (`rrgal.result_lines(adrift=True)`; the plan's "THE BEACON REACHED NO
+  ONE" is past the line's 44 bytes - its shorter form chosen here), the run's
+  flags `RRRNF_ADRIFT` (64), the slot in state **ADRIFT (7)** (`RRS_ADRIFT`:
+  the spine's fence takes 1..7), paid as a death (18.22's award). The box
+  reads `LAST RUN: ADRIFT`.
+- **GAS CLOUD** - the tank fills: `sfuel` = `scap`, and `s0` = `scap`,
+  `scost` = 0 so the rest of the jump spends nothing; the jump goes ON to
+  its destination; the note `GAS CLOUD-TANK FULL` (`RF_GAS`, 26).
+- **DISTRESS** - a drop-out in open space where the ship is (the abort's:
+  `JT_DROP`, the grace `SEG_GRACE`), the note `SUB FUEL EMPTY` (`RF_SDRY`,
+  17), `fstate` = `FE_BEACON`.
+
+**THE BEACON** (`fuel_area`, `nv_fuel_area`: NAV's AREA tick, out of
+contact). `FE_BEACON` stands on the message line as the offer `ENTER:LIGHT
+BEACON` (key 0060h). Enter (the ACT key: an input bit, so recorded) LIGHTS
+it - the note `BEACON LIT` (`RF_BEACON`, 27) - and one more draw `r2`: under
+`tanker - tanker_tier x tier` (192 at tier 0, 12 less a tier, 108 at tier
+7) THE TANKER, else THE PIRATE. Not lit, the offer stands; a J from there
+is a jump on an empty tank, and rolls again.
+
+- **THE TANKER** - `fstate` = `FE_TANKER`, `ftime` = `tanker_t` (364 ticks,
+  10 s), counted down by NAV's AREA ticks. At 0 it ARRIVES: the area's
+  LOCAL OBJECT (the one big item, 16.1) of kind `K_TANKER` (10, not a POI:
+  no record names it), the `freighter` prop's model (`tanker_mdl` 26, its
+  bump 280), `ARRIVE_HU` dead ahead, its range `NV_LRANGE0`; `fstate` =
+  `FE_TANKED`; the note `TANKER ARRIVED` (`RF_TANKER`, 28). Near it and
+  slow - the `IA_DOCK` row's rule (17.10) - the offer `ENTER:DOCK TANKER`
+  (key 0061h); Enter asks the mode row DOCK as a station's does, and SCR's
+  dock frame (`nv_fdock`, here 0FFh) opens STN on THE TANKER: the link's
+  `RRSL_STN` 0FFh (`RRSL_TANKER`). STN's record for it (`st_srec`,
+  `rrship.station_rec(tanker=True)`): the services not offered
+  `TANKER_SVC` (every service but REFUEL and MARKET, and `RRSS_JFUEL`: no
+  jump fuel), on the POI `STN_NNOPOI`'s seed; the name `TANKER`, no
+  goods on sale (BUY greyed), REFUEL of subspace fuel at **`tanker_x` 3x**
+  the station's unit (6 CR at level 100), and SELL paying **`tanker_sell`
+  50%** of an item's value (a station's 75%): short of credits, the tanker
+  takes hold cargo at half value. LEAVE launches nothing (the ship stays
+  where it is: `st_spoi` `STN_NNOPOI`), puts the record's tanks onto the
+  block as `EVT_REFIT` (19.18.6) - the purchase in space rides the event a
+  station's does, so **`EVT_FUEL` is not needed and stays unassigned** -
+  and saves on the way out as a station's LEAVE does. The tanker stays
+  while the ship does: it LEAVES when the ship departs (17.8's departure
+  clears the local object and `fstate`). Lost - past the `FENCE`, or a
+  CONTINUE resumed without it - `FE_TANKED` with no `K_TANKER` local
+  object is `FE_BEACON` again.
+- **THE PIRATE** - an interception at the beacon: `fstate` = `FE_PIRATE`
+  and the spawn record written as the jump's interception writes it
+  (17.8's decision 3: the place by one more draw; the ladder, the parley,
+  the pilot by the seed), from the row `pirate_row` (SCALLYWAGS, slot 2 -
+  the raider - profile 2), at the node's tier; `INTERCEPTED`; a drop-out
+  where the ship is (`JT_DROP`, `SEG_GRACE`) for FLT's next tick to take the
+  spawn. **Killed** (FLT's last tick says `EV_E_DEAD`), it gives up its
+  FUEL: `pfuel` + `(draw x pfuel_n) >> 8` units - 10 to 20 - into the tank
+  (at most `scap`; fuel takes no hold cell), `fstate` 0, the note `FUEL
+  RECOVERED` (`RF_PFUEL`, 29); its debris field and pod are any kill's
+  (19.10). *The plan put the fuel in the POD; built, it is NAV's at the
+  kill (the owner's "drops cargo with a bit of fuel on death"): a pod is a
+  loot draw and its pick-up SCR's, outside the tick, and the tank is the
+  simulation's.* Not killed - the contact ended another way (it fled, a
+  parley let you go) with no spawn pending - `FE_PIRATE` is `FE_BEACON`
+  again.
+
+**The state** (17.7: the NAV block, in the CRC and every start state):
+`fstate` (db, 128) - `FE_NONE` 0, `FE_BEACON` 1, `FE_TANKER` 2,
+`FE_TANKED` 3, `FE_PIRATE` 4, `FE_ADRIFT` 5 - and `ftime` (dw, 129). The
+block is 131 bytes of `RRNV_MAX` 256. A departure (a jump's or a lane's,
+`nv_depart`) sets `fstate` 0. A CONTINUE (18.22.1) rebuilds the block
+with `fstate` 0: a run saved at the beacon resumes in open space on an
+empty tank, and its first J rolls again.
+
+**STRANDED** (18.20.1: no JUMP fuel anywhere in the system) is unchanged.
+
+**The odds in the guest** are DATA, `nv_fdrift` in NAV's image (emitted
+by `rrnav.py emit`): `drift[0..3]`, `gas`, `tanker` - six bytes - so a row
+can poke them to reach an event whatever the draw; the per-tier steps are
+immediates.
+
+**Tests**: `rrnav.py --selfcheck` groups 17 (`fuel_proofs`: a jump past
+the tank starts, to a station or not, with its note - red: F1's refusal)
+and 18 (`fevent_proofs`: the roll's odds over every density and tier; each
+outcome reached by a seed; DISTRESS, the beacon, the tanker's arrival, its
+dock offer and its loss; the pirate's kill and its fuel, its escape; GAS's
+tank; DRIFT's `NVF_STRAND`; a departure clearing the event - red: the roll
+off); `t_regulus_navmod`'s fuel sessions (the module against the reference
+through a dry jump and its roll - red: the reference refusing past the
+tank, or making no roll); `rrgal.run_fuel` (the F1 recording, reworked:
+the J past the tank starts and runs dry); four recordings
+`tests/regulus/fevt-<event>-s<seed>.rrc` (`rrgal.run_fevent`, replayed and
+regenerated by `t_regulus_sim`); the row `regulus-fuel-events`
+(`tests/regulusfevt.py`, MartyPC, three adapters: each event played end to
+end on a real run - the GAS CLOUD, the TANKER docked and refuelled at 3x,
+the PIRATE killed for its fuel, DRIFT to RESULT and the slot ADRIFT - red
+with `nv_sdry` made `clc; ret`).
 
 ### 17.9 What the renderer receives (SCENE; R3D from Wave N3, `rrrender.py` first)
 
@@ -15780,10 +15921,11 @@ station sold out reads `SUB ONLY`. The gate's page reads the tank alone and
 is unchanged: the far system's stock is F2's map line. The cockpit's pips say `!` with one lane or none (13.3.2).
 
 **Not built (F2's, after shops)**: a known destination's stock on the map
-(`NO JUMP FUEL THERE` - a system's stock is known once visited or scanned),
-the subspace roll and its outcomes (DRIFT and ADRIFT, the DISTRESS beacon,
-the TANKER, the PIRATE's fuel drop, the GAS CLOUD), `EVT_FUEL` (the
-tanker's sale: a purchase in space; STN's purchases ride `EVT_REFIT`).
+(`NO JUMP FUEL THERE` - a system's stock is known once visited or scanned).
+*Built (F2, 17.8.2): the subspace roll and its outcomes - DRIFT and ADRIFT,
+the DISTRESS beacon, the TANKER, the PIRATE's fuel, the GAS CLOUD; the
+tanker's sale rides `EVT_REFIT` as a station's, so `EVT_FUEL` was not
+needed.*
 
 **Tests**: `fuel_proofs` groups d and e (the lane's cost, its refusal and
 red arm, the stranded test over galaxies until a stranding, a stocked
@@ -17295,7 +17437,8 @@ grew to 5 bytes (their ROUNDS), the saved part to **276** bytes
 adds the FIT rules (12.7.3): mount k is 0, `0FFh` or a weapon whose fit mask
 (`rrshp_fwfit`) has the bit class x 2 + k; utility slot k is 0, `0FFh` or a
 utility whose mask (`rrshp_fufit`) has it; the four parts as before. States
-6 STRANDED and 7 ADRIFT (12.7.8) are refused until their waves.
+6 STRANDED and 7 ADRIFT (12.7.8) are refused until their waves. *(F1 admitted
+6, F2 (17.8.2) 7: the fence takes 1..7.)*
 
 *Amended (`RR_ABI` 93, 15.10):* the slot record is **version 6** (`SL_VER`,
 `RRRS_V`; 5 was the ARMOURY's rounds, `RR_ABI` 88), and version 5 is

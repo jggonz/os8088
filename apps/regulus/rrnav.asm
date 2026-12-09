@@ -1731,15 +1731,17 @@ nv_t_area:
     mov al, NVRF_THERE
     cmp bl, [NV + NVB_HERE]
     je .rf
-    call nv_engage
-    mov al, NVRF_NOSFUEL        ; (F1: past the tank, not to a station)
-    jc .rf
+    call nv_engage              ; (F2: past the tank too - SUB FUEL TOO LOW)
     and byte [NV + NVB_FLAGS], ~NVF_OFFER & 0FFh
     jmp nv_t_sel
 .rf:
     mov [NP_RF], al
 .of:                            ; the OFFER of here's action (17.10)
     and byte [NV + NVB_FLAGS], ~NVF_OFFER & 0FFh
+    call nv_farea               ; (F2, 17.8.2) THE FUEL EVENTS: AL 1 the
+    cmp al, 1                   ; tanker's dock offer (DI its IA row), 2 the
+    je .on                      ; pirate at the beacon (SI its row)
+    ja .pir
     mov bl, [NV + NVB_HERE]
     cmp bl, 0FFh
     je .ox
@@ -1789,6 +1791,8 @@ nv_t_area:
     mov byte [es:nv_req], RRMO_DOCK
 .ox:
     jmp nv_t_sel
+.pir:
+    jmp nv_wrow
 
 ; nv_launch - BL = a station's POI (BH 0): LAUNCH from its dock (rrnav.launch,
 ; REGULUS-SPEC 17.10, 19.8; RR_ABI 72) - recorded (EVT_LAUNCH), then P its
@@ -1891,18 +1895,14 @@ nv_engage:
     pop bx
     test byte [NV + NVB_FLAGS], NVF_FUEL    ; THE FUEL RULE (F1, rrnav
     jz .go                      ; sub_engage): the jump's cost, (run >>
-    mov ax, [NP_W2]             ; SUB_SH) + SUB_ADD; short of it REFUSED
-    mov cl, NV_SUB_SH           ; (CF = 1: dest, P0, Ps and jn as written)
-    shr ax, cl                  ; - except to a STATION, the interim guard
-    add al, NV_SUB_ADD          ; until F2's roll (plan 12.8, Q-F5)
+    mov ax, [NP_W2]             ; SUB_SH) + SUB_ADD; short of it the note
+    mov cl, NV_SUB_SH           ; SUB FUEL TOO LOW and the jump STARTS (F2,
+    shr ax, cl                  ; 17.8.2: it drops out where the tank runs
+    add al, NV_SUB_ADD          ; dry - no refusal, no station guard)
     mov ah, [NV + NVB_SFUEL]
     cmp ah, al
     jae .ok
-    call nv_poi
-    cmp byte [si + 5], NVK_STATION
-    je .ok
-    stc
-    ret
+    mov byte [NP_RF], NVRF_NOSFUEL
 .ok:
     mov [NV + NVB_SCOST], ax    ; (and NVB_S0: the tank at the J)
 .go:
@@ -1921,8 +1921,6 @@ nv_engage:
     or byte [NV + NVB_FLAGS], NVF_LONG
 .tm:
     mov [NV + NVB_TIMER], ax
-.x:
-    clc
     ret
 
 ; nv_jammer - rrsim jammer_on (RR_SIMVER 31, REGULUS-SPEC 12.7.13): CF = 1
@@ -2076,6 +2074,7 @@ nv_ap:
 nv_depart:
     and byte [FS_flags], ~(FSF_ENEMY | FSF_CIVIL) & 0FFh
     xor ax, ax
+    mov [NV + NVB_FSTATE], al   ; (F2, 17.8.2: the beacon, the tanker left)
     mov [FS_plock], al
     mov [FS_elock], al
     mov [FS_epilot], al         ; (RR_SIMVER 24) nobody in the TGT well
@@ -2255,7 +2254,10 @@ nv_t_jump:
     mov al, dl
     call nv_spend
     jnc .sd
-    call nv_sdry                ; the tank ran dry: F2's hook
+    call nv_sdry                ; the tank ran dry: THE ROLL (F2, 17.8.2) -
+    jnc .sd                     ; DISTRESS or DRIFT drop out where it is
+    mov byte [NV + NVB_GRACE], NV_SEG_GRACE
+    jmp nv_dropout
 .sd:
     mov ax, [NV + NVB_JT]
 .dp:                            ; a DECISION POINT: every SEG_TICKS, never
@@ -2302,11 +2304,11 @@ nv_t_jump:
     add ax, bx
     mov dh, 0
     cmp dx, ax
-    jb .wr
+    jb nv_wrow
     add si, 4
     loop .w
     sub si, 4                   ; (none: the last row)
-.wr:
+nv_wrow:                        ; (F2: and the PIRATE at the beacon's row)
     mov [NP_W1], si
     call nv_draw                ; decision 3: where (intercept_spawn)
     mov [NP_W2], al
@@ -2466,13 +2468,191 @@ nv_spend:
 .x:
     ret
 
-; nv_sdry - F2'S HOOK, THE ONE PLACE the subspace roll will be made (rrnav
-; sub_dry; the weapons plan 12.2: DRIFT, DISTRESS, the GAS CLOUD on NAV's
-; own draw): the tank ran dry in the middle of a jump. F1's interim rule:
-; only a jump to a STATION gets here (nv_engage) and it goes on to it - the
-; note SUB FUEL EMPTY, no draw, no state
+; nv_sdry - THE ONE PLACE the subspace roll is made (F2, REGULUS-SPEC
+; 17.8.2; rrnav sub_dry, fuel_roll): the tank ran dry in the middle of a
+; jump, before its decision point. ONE draw against the system's DENSITY
+; (its STATIONs and GATEs: nv_fdrift[min(n, 3)]) and tier (NV_FDRIFT_T a
+; tier): DRIFT - ADRIFT, NVF_STRAND (SHL ends the run); the GAS CLOUD - the
+; tank full, the jump goes on (CF = 0); else DISTRESS - the beacon. CF = 1:
+; a drop-out where the ship is. Clobbers AX BX CX DX SI
 nv_sdry:
     mov byte [NP_RF], NVRF_SDRY
+    mov cl, [SY + 3]            ; n: the record's STATIONs and GATEs
+    xor ch, ch
+    xor bx, bx
+    mov si, SYP + 5
+    jcxz .cd
+.c:
+    mov al, [si]
+    cmp al, NVK_STATION
+    je .ci
+    cmp al, NVK_GATE
+    jne .cn
+.ci:
+    inc bx
+.cn:
+    add si, 16
+    loop .c
+.cd:
+    cmp bl, 3
+    jbe .c3
+    mov bl, 3
+.c3:
+    mov dl, [es:nv_fdrift + bx] ; DRIFT's odds...
+    mov al, [SY + 13]           ; ...and NV_FDRIFT_T more a tier
+    cmp al, FTIER_MAX
+    jbe .t
+    mov al, FTIER_MAX
+.t:
+    mov ah, NV_FDRIFT_T
+    mul ah
+    add dl, al
+    push dx
+    call nv_draw                ; THE DRAW (nv_draw clobbers DX)
+    pop dx
+    cmp al, dl
+    jb .drift
+    add dl, [es:nv_fdrift + 4]  ; (NV_FGAS)
+    cmp al, dl
+    jb .gas
+    mov byte [NV + NVB_FSTATE], NVFE_BEACON ; DISTRESS
+    stc
+    ret
+.drift:
+    mov byte [NV + NVB_FSTATE], NVFE_ADRIFT
+    or byte [NV + NVB_FLAGS], NVF_STRAND
+    stc
+    ret
+.gas:
+    mov al, [NV + NVB_SCAP]     ; THE GAS CLOUD: full, and nothing more spent
+    mov [NV + NVB_SFUEL], al
+    mov [NV + NVB_S0], al
+    mov byte [NV + NVB_SCOST], 0
+    mov byte [NP_RF], NVRF_GAS
+    clc
+    ret
+
+; nv_farea - THE FUEL EVENTS IN AN AREA (F2, REGULUS-SPEC 17.8.2; rrnav
+; fuel_area): the pirate's kill (its fuel) or escape (the beacon again);
+; the tanker's count and arrival, its loss; the beacon's offer lit by Enter -
+; a TANKER or a PIRATE. -> AL 0; 1 the tanker's dock offer, DI its IA row
+; (IA_DOCK's); 2 the PIRATE, SI its encounter row (nv_wrow writes the spawn).
+; DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
+nv_farea:
+    test byte [NV + NVB_FLAGS], NVF_FUEL
+    jz .no
+    mov al, [NV + NVB_FSTATE]
+    cmp al, NVFE_PIRATE
+    jne .t
+    test word [FS_events], FEV_E_DEAD
+    jz .p1
+    call nv_draw                ; KILLED: its fuel, PFUEL + (draw x PFUEL_N)
+    mov dl, NV_PFUEL_N          ; >> 8, into the tank to its capacity
+    mul dl
+    mov al, ah
+    add al, NV_PFUEL
+    add al, [NV + NVB_SFUEL]
+    cmp al, [NV + NVB_SCAP]
+    jbe .pf
+    mov al, [NV + NVB_SCAP]
+.pf:
+    mov [NV + NVB_SFUEL], al
+    mov byte [NP_RF], NVRF_PFUEL
+    mov byte [NV + NVB_FSTATE], 0
+    jmp short .no
+.p1:
+    test byte [NV + NVB_FLAGS], NVF_CONTACT
+    jnz .no
+    cmp byte [NV + NVB_SPAWN], 0
+    jne .no
+.bcn:
+    mov byte [NV + NVB_FSTATE], NVFE_BEACON ; (fled, or lost: the beacon)
+.no:
+    xor al, al
+    ret
+.t:
+    cmp al, NVFE_TANKER
+    jne .td
+    mov ax, [NV + NVB_FTIME]    ; THE TANKER COMING: its ticks
+    or ax, ax
+    jz .ta
+    dec ax
+    mov [NV + NVB_FTIME], ax
+    jnz .no
+.ta:
+    mov word [FS_lkind], NVK_TANKER | NV_TANKER_MDL << 8   ; IT ARRIVES:
+    xor ax, ax                  ; the local object ARRIVE_HU dead ahead
+    mov [FS_L], ax
+    mov [FS_L + 2], ax
+    mov [FS_L + 4], ax
+    mov [FS_L + 6], al
+    mov [FS_lfc], ax
+    mov [FS_lfs], ax
+    mov word [FS_L + 7], NV_ARRIVE_HU
+    mov word [FS_lbump], NV_TANKER_BUMP
+    mov word [FS_lrange], NV_LRANGE0
+    mov byte [NV + NVB_FSTATE], NVFE_TANKED
+    mov byte [NP_RF], NVRF_TANKER
+    jmp short .no
+.td:
+    mov ah, [NV + NVB_FLAGS]
+    and ah, NVF_CONTACT | NVF_OVERLAY   ; (an offer's rule, 17.10)
+    cmp al, NVFE_TANKED
+    jne .b
+    cmp byte [FS_lkind], NVK_TANKER
+    jne .bcn                    ; (lost: the beacon again)
+    or ah, ah
+    jnz .no
+    mov di, NV_IA_DOCK * 6      ; NEAR IT AND SLOW: IA_DOCK's rule
+    mov al, [es:nv_ia + di + 1]
+    mov ah, 16
+    mul ah
+    cmp [FS_lrange], ax
+    jae .no
+    mov al, [es:nv_ia + di + 2]
+    mov ah, 16
+    mul ah
+    mov cx, [FS_pspeed]
+    or cx, cx
+    jns .ts
+    neg cx
+.ts:
+    cmp cx, ax
+    jae .no
+    mov al, 1
+    ret
+.b:
+    cmp al, NVFE_BEACON
+    jne .no
+    or ah, ah
+    jnz .no
+    test byte [NP_ROSE], NVKY_ACT
+    jz .no
+    mov byte [NP_RF], NVRF_BEACON   ; THE BEACON LIT: a TANKER under
+    mov al, [SY + 13]           ; FTANKER - FTANKER_T x the tier, else a
+    cmp al, FTIER_MAX           ; PIRATE
+    jbe .bt
+    mov al, FTIER_MAX
+.bt:
+    mov ah, NV_FTANKER_T
+    mul ah
+    mov dl, [es:nv_fdrift + 5]  ; (NV_FTANKER)
+    sub dl, al
+    push dx
+    call nv_draw                ; (it clobbers DX)
+    pop dx
+    cmp al, dl
+    jae .pir
+    mov byte [NV + NVB_FSTATE], NVFE_TANKER
+    mov word [NV + NVB_FTIME], NV_TANKER_T
+    xor al, al
+    ret
+.pir:
+    mov byte [NV + NVB_FSTATE], NVFE_PIRATE
+    mov si, NP_U                ; ITS ROW (rrship.FUEL's pirate_row)
+    mov word [si + 1], NV_PIRFAC | NV_PIRSLOT << 8
+    mov byte [si + 3], NV_PIRPROF
+    mov al, 2
     ret
 
 ; nv_fuel - THE FUEL INSTRUMENTS (REGULUS-SPEC 13.3.2; rrnav.fuel_inst):
@@ -4211,8 +4391,19 @@ nv_note:
     cmp byte [es:RRSL + RRSL_HSAID], 0
     pop es
     jne .c
+    mov ax, NV_NOTE_BEACON      ; (F2, 17.8.2) THE BEACON's offer: ENTER:
+    cmp byte [NV + NVB_FSTATE], NVFE_BEACON ; LIGHT BEACON in an AREA, out
+    jne .k2                     ; of contact, the overlay off
+    cmp byte [NV + NVB_MODE], NM_AREA
+    jne .k2
+    test byte [NV + NVB_FLAGS], NVF_CONTACT | NVF_OVERLAY
+    jz .c
+.k2:
     test byte [NV + NVB_FLAGS], NVF_OFFER
     jz .s
+    mov ax, NV_NOTE_DTANK       ; (here open space: the TANKER's, ENTER:DOCK
+    cmp byte [NV + NVB_HERE], 0FFh  ; TANKER)
+    je .c
     mov al, [NV + NVB_HERE]
     call nv_pworked             ; ...here's, but not a place worked this run
     jc .s
@@ -4321,9 +4512,16 @@ nv_ntext:
     mov si, nv_s_icpt
     jmp nv_scopy
 .r:
-    cmp ax, 0050h               ; (12.10.10) a debris field's load on offer
-    jne .r0
     mov si, nv_s_rdeb
+    cmp ax, 0050h               ; (12.10.10) a debris field's load on offer
+    je .rc
+    mov si, nv_s_beacon         ; (F2) the beacon's offer, the tanker's
+    cmp ax, NV_NOTE_BEACON
+    je .rc
+    mov si, nv_s_dtank
+    cmp ax, NV_NOTE_DTANK
+    jne .r0
+.rc:
     jmp nv_scopy
 .r0:
     or ah, ah

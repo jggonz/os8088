@@ -335,7 +335,8 @@ def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False):
     """A fuzzed session, then a directed tail (Tab to a planet and a
     station, J, the arrival uninterrupted) -> None, or (tick, what
     differed). `fuel`: (jump, subspace) - the tanks counting (F1), so the
-    jumps spend, are refused past the tank and reach a station dry."""
+    jumps spend, start past the tank (F2: SUB FUEL TOO LOW) and run dry -
+    the roll and its event (17.8.2) - on the way."""
     rnd = random.Random(seed)
     h, ref = start(img, adapter, seed, fuel)
     g = N.guest_geom(GEO[adapter][0])
@@ -375,7 +376,10 @@ def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False):
                                         "+" if sb & S.SPAWN_LIV else "")
                     stats[k] = stats.get(k, 0) + 1
             if ev.refuse in (N.RF_NOSFUEL, N.RF_SDRY):
-                k = "refused" if ev.refuse == N.RF_NOSFUEL else "dry"
+                k = "too low" if ev.refuse == N.RF_NOSFUEL else "dry"
+                stats[k] = stats.get(k, 0) + 1
+            if ev.fuel:                 # (F2) the roll's outcome, the beacon's
+                k = "fuel " + ev.fuel
                 stats[k] = stats.get(k, 0) + 1
             S.tick(gst, w)
             S.tick(ref, out)
@@ -460,9 +464,9 @@ def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False):
             step(0, 8)
             n += 8
         step(0, 40)
-        if fuel is not None:            # (F1) the station's guard: a tank of
-            for dest in (5, 3):         # 1 unit to the REFINERY (or HIGHDOCK),
-                step(0, N.CHARGE_T)     # which runs dry on the way and arrives
+        if fuel is not None:            # (F2) a tank of 1 unit to the REFINERY
+            for dest in (5, 3):         # (or HIGHDOCK): it runs dry on the way,
+                step(0, N.CHARGE_T)     # the roll made (17.8.2)
                 if nv().here == dest or nv().mode != N.NM_AREA:
                     continue
                 for o in (ref.nav, None):
@@ -620,30 +624,34 @@ def main():
     print("t_regulus_navmod: the ladders: %s" % ", ".join("%s %d" % (k[6:], ls[k]) for k in cls))
     check(len(cls) >= 4 and any(k.endswith("+") for k in cls),
           "the ladders' sessions spawned four classes or more and a livery (%r)" % cls)
-    # FUEL (F1, 17.8.1): the tanks counting - the CORSAIR's, nearly dry, so
-    # the J is refused past the tank, a jump to a station is let through and
-    # runs dry (sub_dry's note), the fuel instruments and the SLOW state
+    # FUEL (F1, 17.8.1; F2, 17.8.2): the tanks counting - the CORSAIR's,
+    # nearly dry, so a J past the tank starts (SUB FUEL TOO LOW) and runs dry
+    # on the way - the roll and its event, the beacon - the fuel instruments
+    # and the SLOW state
     fs = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}
     for adapter in GEO:
         r = session(img, adapter, 3, TICKS, fs, fuel=(20, 7))
         check(r is None, "%s, fuel: %d ticks with the tanks counting equal rrnav "
-              "(spend, NO SUB FUEL, the station's guard, the instruments)" % (adapter, TICKS),
-              "REGULUS-SPEC 17.8.1: parted at tick %s: %s" % r if r else "")
-    for k in ("refused", "dry", "arrive"):
+              "(spend, SUB FUEL TOO LOW, the roll, the instruments)" % (adapter, TICKS),
+              "REGULUS-SPEC 17.8.2: parted at tick %s: %s" % r if r else "")
+    for k in ("too low", "dry", "arrive"):
         check(fs.get(k, 0) > 0, "the fuel sessions saw %r (%r)" % (k, fs),
               "a fuel session that never reached it compared less than it says")
     check(fs.get("fuel frames", 0) > 1000 and fs.get("slow frames", 0) > 0,
           "the fuel frames compared the instruments, SLOW among them (%r)" % fs)
-    # RED ARM (fuel): the reference with the guard gone (every J taken) must
-    # part from the module
-    keep = N.sub_engage
-    N.sub_engage = lambda nv_, p, run_: True
-    try:
-        r = session(img, "cga", 3, TICKS, dict(fs), fuel=(20, 7))
-    finally:
-        N.sub_engage = keep
-    check(r is not None, "RED ARM: a reference with no fuel refusal PARTS from the module",
-          "if not, the fuel session compares nothing")
+    check(any(k.startswith("fuel ") for k in fs), "the fuel sessions rolled (%r)" % fs,
+          "the roll (17.8.2) was compared by none")
+    # RED ARMS (fuel): the reference refusing past the tank (F1's rule), and
+    # the reference making no roll, must each part from the module
+    for sw in ("F2_GO", "FUEL_ROLL"):
+        keep = getattr(N, sw)
+        setattr(N, sw, False)
+        try:
+            r = session(img, "cga", 3, TICKS, dict(fs), fuel=(20, 7))
+        finally:
+            setattr(N, sw, keep)
+        check(r is not None, "RED ARM (%s off): the reference PARTS from the module" % sw,
+              "if not, the fuel session compares nothing")
     # RED ARM (11.7.2): nv_full's contact test gone from the MODULE (its
     # `jnz .r` before `and byte [es:RRSC_FLAGS], ~RRSF_FACET`) - the arrived
     # body FULL in contact - must part from the reference

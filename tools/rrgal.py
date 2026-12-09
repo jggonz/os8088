@@ -1681,12 +1681,13 @@ def ship_apply(sim, blk, cls):
     return bytes(out)
 
 
-def result_lines(blk, last, stranded=False):
+def result_lines(blk, last, stranded=False, adrift=False):
     """RESULT's two summary lines for a run (18.22): the block, and META's
     last award. The time is the clock at 36.41 ticks a second, as the guest
     divides it (capped at 2166 x 65536 ticks, so the minutes stay a word).
     STRANDED (F1, 18.20.1): the first line says where - NO JUMP FUEL AT
-    <node>  JUMPS n (the run's node's name out of run_names)."""
+    <node>  JUMPS n (the run's node's name out of run_names). ADRIFT (F2,
+    17.8.2): LOST IN SUBSPACE  JUMPS n."""
     seed, = struct.unpack_from('<H', blk, run_at('run_gseed'))
     clock, kills, jumps, vis = struct.unpack_from('<IHHI', blk, run_at('run_clock'))
     if clock >> 16 >= 2166:
@@ -1698,6 +1699,8 @@ def result_lines(blk, last, stranded=False):
         node = blk[run_at('run_node')]
         at = run_at('run_names') + 8 * node
         one = 'NO JUMP FUEL AT %s  JUMPS %d' % (blk[at:at + 8].split(b'\0')[0].decode('latin-1'), jumps)
+    if adrift:
+        one = 'LOST IN SUBSPACE  JUMPS %d' % jumps
     return (one, 'KILLS %d  TIME %d:%02d  CROWNS +%d' % (kills, sec // 60, sec % 60, last))
 
 
@@ -2164,16 +2167,17 @@ def economy_table(seeds=300, classes=(0,), credits=500, policy='regulus', limite
 
 
 def run_fuel(gseed=3, seed=1, quiet=True, red=None):
-    """THE FUEL RUN (F1, REGULUS-SPEC 17.8.1, 18.20.1) - every rule in one
-    recording (tests/regulus/fuel-SEED-sN.rrc): a run that starts with ONE
-    lane's jump fuel and 3 units of subspace fuel; the lane taken (its fuel
-    spent at the entry) to a system where no station stocks jump fuel -
-    STRANDED at the arrival; there a J past the tank to a non-station
-    refused (NO SUB FUEL), then a J to a STATION let through (the interim
-    guard) that spends the tank to 0 on the way (sub_dry's note) and
-    arrives; a second lane refused (NO JUMP FUEL). The map's choice rides
-    as EVT_SELECT. `red`: the rule to break ('lane', 'guard', 'strand'):
-    the assertions below fail. -> (Run, {what was seen})"""
+    """THE FUEL RUN (F1 and F2, REGULUS-SPEC 17.8.1, 17.8.2, 18.20.1) - the
+    tanks' rules in one recording (tests/regulus/fuel-SEED-sN.rrc): a run
+    that starts with ONE lane's jump fuel and 3 units of subspace fuel; the
+    lane taken (its fuel spent at the entry) to a system where no station
+    stocks jump fuel - STRANDED at the arrival; there a J past the tank to a
+    non-station STARTS (F2: the note SUB FUEL TOO LOW, the jump under way),
+    the tank runs dry on the way and the roll is made (sub_dry: the seed's
+    outcome, whatever it is); a lane refused (NO JUMP FUEL) where the
+    flight then is. The map's choice rides as EVT_SELECT. `red`: the rule
+    to break ('lane', 'go', 'strand'): the assertions below fail.
+    -> (Run, {what was seen})"""
     import rrship as SH_
     r = Run(gseed, seed=seed, jfuel=SH_.LANE_FUEL, sfuel=3)
     seen = {}
@@ -2200,25 +2204,28 @@ def run_fuel(gseed=3, seed=1, quiet=True, red=None):
     P = N.ppos(pois[here])
     far = next(i for i in range(len(pois)) if i != here and pois[i]['kind'] != N.K_STATION
                and SH_.sub_cost(N.stop_point(r.sy, P, i)[1]) > nv.sfuel)
-    stn = next(i for i in range(len(pois)) if i != here and pois[i]['kind'] == N.K_STATION)
-    if red == 'guard':
-        far = stn
     r.event([(S.EVT_SELECT, bytes([far]))])
-    o, ev = r.step(0x2000)
+    keep = N.F2_GO
+    if red == 'go':
+        N.F2_GO = False
+    try:
+        o, ev = r.step(0x2000)
+    finally:
+        N.F2_GO = keep
     seen['nosub'] = ev.refuse == N.RF_NOSFUEL
-    for t in range(N.CHARGE_T + 4):
-        r.step(0)
-    r.event([(S.EVT_SELECT, bytes([stn]))])
-    r.step(0x2000)
-    seen['dry'] = seen['arrive'] = False
+    seen['go'] = False
+    seen['dry'] = None
     for t in range(1200):
         o, ev = r.step(0)
-        seen['dry'] |= ev.dry
-        seen['arrive'] |= bool(ev.event and ev.event[0] == 'arrive')
+        seen['go'] |= N.NavView(r.st.nav).mode in (N.NM_SPOOL, N.NM_JUMP)
+        if ev.dry:
+            seen['dry'] = ev.fuel
         if ev.event and ev.event[0] == 'area':
             break
+        if t > 3 and N.NavView(r.st.nav).mode == N.NM_AREA:
+            break
     seen['sfuel'] = N.NavView(r.st.nav).sfuel
-    for t in range(60):
+    for t in range(N.CHARGE_T + 4):
         r.step(0)
     nb = r.g['nodes'][r.node]['nb']
     assert r.lane(nb[0])
@@ -2229,6 +2236,102 @@ def run_fuel(gseed=3, seed=1, quiet=True, red=None):
     if not quiet:
         print('run_fuel: galaxy %04X: %r, %d ticks' % (gseed, seen, len(r.words)))
     return r, seen
+
+
+FEVENTS = ('drift', 'gas', 'tanker', 'pirate')
+
+
+def fevent_try(gseed, event, seed):
+    """One try at an OUT OF SUBSPACE FUEL event (F2, REGULUS-SPEC 17.8.2) in
+    a run of galaxy `gseed` with the flight's seed `seed`: home's empty
+    subspace tank, the J to its farthest place - the jump's first tick dry,
+    the roll made; DISTRESS's beacon lit by Enter (the ACT key) a few ticks
+    after the drop-out; flown on until the event has shown (the tanker
+    ARRIVED, the pirate's spawn TAKEN). -> (Run, {what was seen}), seen's
+    'event' the one this seed gave (None: not one of the four)"""
+    r = Run(gseed, seed=seed, sfuel=0)
+    seen = dict(event=None)
+    for t in range(40):
+        r.step(0)
+    nv = N.NavView(r.st.nav)
+    pois = r.sy['pois']
+    P = N.ppos(pois[N.opt(nv.here)])
+    far = max((i for i in range(len(pois)) if i != N.opt(nv.here)),
+              key=lambda i: N.stop_point(r.sy, P, i)[1])
+    r.event([(S.EVT_SELECT, bytes([far]))])
+    r.step(N.K_JUMP << 8)
+    out = None
+    for t in range(400):
+        o, ev = r.step(0)
+        if ev.dry:
+            out = ev.fuel
+            break
+    seen['roll'] = out
+    if out == N.FO_DRIFT:
+        nv = N.NavView(r.st.nav)
+        seen['adrift'] = nv.fstate == N.FE_ADRIFT and bool(nv.flags & N.NVF_STRAND)
+        seen['event'] = 'drift' if seen['adrift'] else None
+        _fe_pad(r)
+        return r, seen
+    if out == N.FO_GAS:
+        for t in range(1200):
+            o, ev = r.step(0)
+            if ev.event and ev.event[0] == 'area':
+                break
+        nv = N.NavView(r.st.nav)
+        seen['arrived'] = nv.here == far
+        seen['full'] = nv.sfuel == nv.scap
+        seen['event'] = 'gas' if seen['arrived'] and seen['full'] else None
+        _fe_pad(r)
+        return r, seen
+    if out != N.FO_DISTRESS:
+        return r, seen
+    for t in range(30):
+        r.step(0)
+    seen['beacon'] = N.NavView(r.st.nav).fstate == N.FE_BEACON
+    r.step(N.K_ACT << 8)
+    fs = N.NavView(r.st.nav).fstate
+    if fs == N.FE_TANKER:
+        for t in range(SH_FUEL()['tanker_t'] + 10):
+            o, ev = r.step(0)
+        seen['tanked'] = (N.NavView(r.st.nav).fstate == N.FE_TANKED
+                          and r.st.lkind == N.K_TANKER)
+        seen['event'] = 'tanker' if seen['tanked'] else None
+    elif fs == N.FE_PIRATE:
+        for t in range(40):
+            o, ev = r.step(0)
+        seen['spawned'] = bool(r.st.flags & S.SF_ENEMY)
+        seen['event'] = 'pirate' if seen['spawned'] else None
+    _fe_pad(r)
+    return r, seen
+
+
+def _fe_pad(r):
+    """A fuel event's recording flown on to two checkpoints at least"""
+    for t in range(20):
+        r.step(0)
+    while len(r.words) < 2 * S.CHECK_EVERY + 8:
+        r.step(0)
+
+
+def SH_FUEL():
+    import rrship as SH_
+    return SH_.FUEL
+
+
+def run_fevent(event, gseed=5, seed=None, quiet=True):
+    """THE FUEL EVENT RECORDINGS (F2, REGULUS-SPEC 17.8.2:
+    tests/regulus/fevt-EVENT-sN.rrc): `seed` the flight's seed (None: the
+    first from 1 that gives `event`). -> (Run, seen, seed)"""
+    assert event in FEVENTS
+    for sd in ([seed] if seed else range(1, 600)):
+        r, seen = fevent_try(gseed, event, sd)
+        if seen['event'] == event:
+            if not quiet:
+                print('run_fevent: %s galaxy %04X seed %d: %r, %d ticks'
+                      % (event, gseed, sd, seen, len(r.words)))
+            return r, seen, sd
+    raise AssertionError('run_fevent: no seed gives %s' % event)
 
 
 # --- THE BLACK BOX ACROSS A LANE (REGULUS-SPEC 15.4, 18.20, 18.25.4): the

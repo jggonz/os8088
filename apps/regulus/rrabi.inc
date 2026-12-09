@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 124         ; the spine refuses a module built with another
+RR_ABI          equ 125         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -452,6 +452,11 @@ RR_ABI          equ 124         ; the spine refuses a module built with another
                                 ; block 52 bytes); the debug block's
                                 ; RRDB_SLOTID 48 -> 50, RRDB_FSXM, RRDB_CROSS,
                                 ; RRDB_NTICK 58-60 -> 78-80 (the spare)
+                                ; 125: OUT OF SUBSPACE FUEL (F2, REGULUS-SPEC
+                                ; 17.8.2): the NAV block 131 bytes (fstate,
+                                ; ftime), RRSL_TANKER (the link's RRSL_STN
+                                ; 0FFh: STN on THE TANKER), the slot state
+                                ; RRS_ADRIFT 7 and the run's RRRNF_ADRIFT 64
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -932,6 +937,11 @@ RRSL_STN        equ 21          ; db the STATION STN opens on (RR_ABI 62,
                                 ;   station. Whoever opens STATION writes it
                                 ;   (the dock, H7); STN makes the station's
                                 ;   record from it (services, stock, prices)
+RRSL_TANKER     equ 0FFh        ;   (F2, REGULUS-SPEC 17.8.2) RRSL_STN's value
+                                ;   for THE TANKER: SCR's dock in open space -
+                                ;   STN's record is the tanker's (no goods,
+                                ;   REFUEL subspace only at its premium, SELL
+                                ;   at half value, no LAUNCH at LEAVE)
 RRSL_REFIT      equ 22          ; db 1: STN changed the SHIP RECORD while
                                 ;   docked (REPAIR, REARM, REFUEL, a fit, an
                                 ;   upgrade) - FLT's block is behind it, so
@@ -1911,6 +1921,7 @@ RRS_WON         equ 3           ;   ...reached REGULUS
 RRS_FRESH       equ 4           ;   a pilot and no run (the RUN part zero)
 RRS_ABANDONED   equ 5           ;   ...was abandoned (paid as a death)
 RRS_STRANDED    equ 6           ;   ...ended STRANDED: no jump fuel (F1; paid as a death)
+RRS_ADRIFT      equ 7           ;   ...ended ADRIFT: lost in subspace (F2, 17.8.2; a death)
 RRRS_FLAGS      equ 7           ; db 0
 RRRS_BYTES      equ 8           ; dw RRRS_SIZE
 RRRS_NAME       equ 10          ; 8: the run's node, NUL-padded (the box's)
@@ -2173,6 +2184,7 @@ RRRNF_FRESH     equ 32          ;   NEW RUN's SET-UP is owed (RR_ABI 104): the
                                 ;   it. Both stand in STATE, so a return door
                                 ;   keeps them; CONTINUE clears both (rg_cont)
 RRRNF_STRANDED  equ 16          ;   it ended STRANDED: no jump fuel (F1, 18.20.1)
+RRRNF_ADRIFT    equ 64          ;   it ended ADRIFT: lost in subspace (F2, 17.8.2)
 RRNVF_FUEL      equ 64          ; the NAV block's flags (rrnav NVF_FUEL, NVF_STRAND;
 RRNVF_STRAND    equ 128         ;   rrnavq.inc checks them): its tanks count; the
                                 ;   run is STRANDED (F1, REGULUS-SPEC 17.8.1, 18.20.1)
