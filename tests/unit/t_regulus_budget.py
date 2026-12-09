@@ -319,7 +319,7 @@ MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
 STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "the ENCOUNTERS' talks (E1-E2's +2 KB) in REGULUS.ENC's chunks "
             "since E3 (23.14), not the store")
-TLK_BYTES = (16451, "the station core's own small tables (the hull's "
+TLK_BYTES = (16459, "the station core's own small tables (the hull's "
              "patterns, the grade squares, the lamps, F2's TANKER name) in STC "
              "read cs:, out of THE FRONT - TLK's image + bss (REGULUS-SPEC "
              "19.13.3, RR_ABI 126); +49 at RR_ABI 127 for PANNIER's two hold "
@@ -350,7 +350,10 @@ TLK_BYTES = (16451, "the station core's own small tables (the hull's "
              "its scratch ~140), rrhops.inc (in_hops 110, in_hash 26) and the "
              "ops (st_tmoff 118, st_tmopen 107, st_tmend 64, st_tmsn 51, "
              "st_tmstep 46, st_tcanm 38, st_tmld 29, st_tbranch 22, st_tmc "
-             "20, JFUEL's take) - 16,451, slot M5 17 KB")
+             "20, JFUEL's take) - 16,451, slot M5 17 KB; +8 (the owner's "
+             "report, 2026-12-09: C on an encounter opened the TUTORIAL): "
+             "st_tmopen keeps AX (push/pop, 2) and st_pend sends a way back "
+             "that is none of the three to the flight (6) - 16,459")
 
 
 def shl_map(src, rrgen):
