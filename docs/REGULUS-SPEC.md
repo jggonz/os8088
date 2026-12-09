@@ -2367,6 +2367,54 @@ emitted which bytes. So:
   DBG gone, nothing copied into the cache). Later and return doors move by
   frame alignment only: they read no delta (every PIN module is resident).
 
+#### 7.5.1 The same offsets in every build (2026-12-09)
+
+A run's delta is zero only where the address words under it are equal, and
+before this most were not: of `rr3dc`'s 2,119 differing fields 1,685 named
+the BSS, which each build laid at its own image end. So R3D and VID lay
+everything they share at ONE offset in every build:
+
+- **The bss.** The base (`rr3dh`, `rrvid`) lays its bss at its image end as
+  before and pays nothing. Every other build is assembled with
+  `R3_BSS0` / `VID_BSS0` = the base's image end (`rrdelta.py --bss0
+  <base>.bin`, the Makefile's `R3BSS0` and `VIDBSS0`; the base is built
+  first) and lays its SHARED variables from there in one order (`R3VAR`;
+  VID's shared list is `rrvidbss.inc`, which `rrvid.asm` and `rrvp.asm`
+  both include). A build's own variables are GROUPS (`R3FMT`/`R3VARF`,
+  `VFMT`/`VVARF`), each placed first-fit in the gap between its own image
+  end and the base's (when its image is shorter), else after the shared
+  list - a group's members keep their order, so a `disp8` between them
+  stays one. A build whose image is longer than the base's starts the
+  shared list at its own end (`R3_B0`, `VID_B0`). The bss is still ZEROED
+  at every load (7.4), so none of it can live in the image instead; what a
+  build loses is the gap its groups do not fill: R3DC +174 bytes of RAM,
+  R3DP +159, R3DH (`rr3dk`) +8, VIDC +80, VP +11 (W2 and V are sized by the
+  largest, so no block line moved but CGA's and VGA's slack, by 256 and
+  176). `rrsites.py`'s two passes see the same layout (the base's end is a
+  `-D` in both).
+- **The code.** `rr3d.asm`'s routines are in the same-offset ORDER (its
+  comment at the macros): the ones the same length in all four builds
+  first, the ones whose length differs after them - those differing in
+  `rr3dp` alone before the rest - then `r3_ppat`, the sites and the bss. No
+  instruction was added or lengthened: the listing of every build has the
+  same source lines with the same byte counts as before, but for
+  `jmp r3_fillil` (now in short range: 3 -> 2 bytes) and, in `rr3dk` only,
+  `R3ROW`'s `js .fl`/`jg .fr` (an earlier near pair NASM now resolves
+  short, 5 -> 2). No code relies on alignment (none in R3D or VID). VID's
+  code is not reordered (its variants are small).
+- **Measured** (packed bytes, `os88pkg`; the tree before against this one):
+
+  | part | before | the bss | and the code order |
+  |---|---:|---:|---:|
+  | R3DC (`rr3dc`) | 4,983 | 2,963 | **1,752** |
+  | R3DP (`rr3dp`) | 7,263 | 5,312 | **4,952** |
+  | R3DH (`rr3dk`) | 6,155 | 4,413 | **3,674** |
+  | VIDC (`rrvidc`) | 2,749 | 1,898 | **1,898** |
+  | VP (`rrvp`) | 4,143 | 3,161 | **3,161** |
+  | R3D base (`rr3dh`) | 25,009 | 24,985 | 25,012 |
+
+  `REGULUS.O88` 283,998 -> **274,158** bytes (-9,840).
+
 ### 7.6 The groups: everything every machine loads, in two reads (`RR_ABI` 87)
 
 The owner (2026-12-08, answering [REGULUS-OPEN-QUESTIONS](plans/REGULUS-OPEN-QUESTIONS.md)
