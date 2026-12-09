@@ -7783,8 +7783,8 @@ AVAILABLE` screen), so a recorded flight's Enter there changes nothing.
   (19.10). `pod_born` takes the seed as a new argument (an eject's 0).
 
 **ROCK** (`rrship.ITEMS` 9, `I_ROCK`; `RCK`, mass 2, stack 10, value 5, ORE's
-icon - the art has no spare one): a TRADE GOOD (`I_GOODS` is now 9, so a
-pirate's `takecargo` takes it, 20.5), sold at any market at 75% of its
+icon - the art has no spare one): a TRADE GOOD (`I_GOODS` was 9, so a
+pirate's `takecargo` takes it, 20.5; since 19.18.16 the `ITF_GOODS` flag), sold at any market at 75% of its
 price (19.18.7: 3 CR a unit at tier 0); a yard's 150% is SCRAP's alone
 (19.18.12). Its value is under SCRAP's (8): ORE (30) is the refined good a
 market stocks, ROCK what any ship that stops at a belt takes. Inserting it
@@ -18273,14 +18273,20 @@ bytes an item):
 | 10 | db x 3: the cell's label |
 | 13 | db mass, tonnes a unit |
 | 14 | db stack, units a cell at most |
-| 15 | db flags: `ITF_MISSION` 1, `ITF_KEEP` 2, `ITF_CONTRA` 4 (reserved), `ITF_PART` 8 |
+| 15 | db flags: `ITF_MISSION` 1, `ITF_KEEP` 2, `ITF_CONTRA` 4 (reserved), `ITF_PART` 8, `ITF_WEAPON` 10h, `ITF_UTIL` 20h, `ITF_GOODS` 40h (a TRADE GOOD, 19.18.16) |
 | 16 | db glyph, the item's ICON's number (`tools/rricons.py`; 19.18.13: the goods 1-8, a part 9, a weapon its form's, a utility its own or the generic one) |
 | 17 | db part, a PART id (0 none) |
 | 18 | dw base value, credits a unit (nothing reads it in 4a) |
 
 Ids 1-8: SCRAP (debris salvages into it: later), ORE, FOOD, MEDICINE,
 MACHINES, LUXURIES, EFFECTS (the background's, `ITF_KEEP`), CRATE (mission
-cargo, `ITF_MISSION`); 9-14 the starter parts.
+cargo, `ITF_MISSION`); 9-14 the starter parts. *As built today:* 9 ROCK
+(12.10.10), 10-13 the parts, 14-30 the weapons (`STN_IW0` 13 + id), 31-47
+the utilities (`STN_IU0` 30 + id), **48-52 the five goods more** (ICE,
+ALLOYS, CIRCUITS, MUNITIONS, BOOTLEG: 19.18.16). **A TRADE GOOD is an item
+whose flags hold `ITF_GOODS`** (SCRAP, ORE, FOOD, MEDICINE, MACHINES,
+LUXURIES, ROCK and the five), never an id range: EFFECTS and CRATE are not
+goods (`rrship.is_goods`).
 
 **The rules** (`rrship`): `hold_put(item, n)` is the ONE way anything
 enters the hold - it tops up usable cells of that item in index order to
@@ -21739,7 +21745,8 @@ decides: REPAIR, REARM, OUTFIT and MARKET each OFFERED when the draw is
 under its odds; JUMP FUEL stocked under the tier's odds (WEAPONS-PLAN
 12.2's 88 / 69 / 50 / 31%), always at a REFINERY (`M_REFINERY`), never at
 a pirate's (faction 3); then the five goods (ORE, FOOD, MEDICINE,
-MACHINES, LUXURIES) each in the market's stock under its odds; then two
+MACHINES, LUXURIES) each in the market's stock under its odds - and since
+19.18.16 the five goods more after them, the same way (`MKT_GOODS`); then two
 draws for the weapons and two for the utilities - a row of the tier's SHOP
 (`shop_weapons`: not `WF_LOOT` or `WF_RARE`, not an AUTO, its shop tier at
 most the station's; `shop_utils`: not `UF_LOOT` or `UF_LATER`) by `d x n >>
@@ -21775,7 +21782,8 @@ station pays `sell`% (75) of its own price for an item.
 | an item's variation at one station | +-12% | proposed |
 | what a station pays | 75% of its own price | proposed |
 | what a RECYCLING YARD pays for SCRAP | 150% of that (19.18.12) | proposed, 2026-12-08 |
-| a good in a market's stock | draw under 176 (69%) | proposed |
+| a good in a market's stock | draw under 176 (69%), each of the ten (19.18.16) | proposed |
+| one of the five goods more, where made / where wanted | the level - 20 / + 20 points (`g2bias`, 19.18.16) | proposed, 2026-12-09 |
 | a fit or a swap | 10% of the value, at least 25 CR | 12.3 (Q-S1) |
 | an upgrade's grade g | 200 x (2g - 1) CR at the level (so grade g in all is 200 g^2, 12.7.5's value) | 12.3, plan 4.4 |
 | the two tanks | `JTANK`, `STANK` (WREN 30/40 ... ATLAS 80/80) | 12.2 |
@@ -22297,7 +22305,7 @@ its box). The first two lines start 3 cells in: the ICON's place.
 |---|---|---|---|
 | 0 | name - form and size (`BEAM M`) | name - mode (`PASSIVE`) | name - `TRADE GOOD` (`MISSION CARGO`, `KEEPSAKE`, `SHIP PART`) |
 | 1 | `SPEED 582M/S` or `INSTANT HIT` - `MASS 4T` | `LARGE HULLS`, `USED ONCE` or nothing (`INERT` until `RR_ABI` 127: no utility is) - `MASS 3T` | `MASS 2T` - `STACK 10` |
-| 2 | `DAMAGE 18` - `RATE 1.5/S` | what it does (`UTIL_DESC`) | what it is (`GOOD_DESC`) |
+| 2 | `DAMAGE 18` - `RATE 1.5/S` | what it does (`UTIL_DESC`) | what it is (`GOOD_DESC`); one of the five goods more, docked, `MADE HERE` or `WANTED HERE` (`G2_WORD`, 19.18.16) |
 | 3 | `RANGE 2.5KM` - `NRG 20/SHOT` or `NO NRG` | ...its second line | `VALUE 30CR` - `HERE 32CR` (this station's price; in flight `VALUE` alone) |
 | 4 | the rounds: `RACK 3` - `1ST RACK FREE` (for sale), `CARRIES 5` or `ARRIVES EMPTY` (a hold's), `RACK 2/3` - `RSV 9` (fitted); `ON ENERGY: NO ROUNDS` | - | `STATION PAYS 24CR` (a yard's SCRAP its own; in flight nothing) |
 | 5 | its FX's words (`OVERHEATS`, `CHARGED SHOT`, `AIMS ITSELF`, `HITS ALL AROUND`, `FIRES A BURST`, `TWO AT A PRESS`, `DRAINS SHIELDS`, `IGNORES FLARES`) or `LARGE HULLS ONLY`, then `DPS 9.1` at the right (2026-12-08, the owner: *"Dps would be nice if there is room"*) | - | - |
@@ -22609,6 +22617,88 @@ it does), pirates that hail before attacking and jump away when paid,
 enemy lines belonging to pilots, START meaning *combat engaged*, the fuel
 plan's distress beacon, missions later.
 
+
+#### 19.18.16 FIVE GOODS MORE, and a trade good is a FLAG (`RR_ABI` 137, 2026-12-09)
+
+The owner: *"Maybe a few more trade goods so the 'items in the game' is set
+before we start [authoring encounters]. So, first add another ~5 trade good
+types. Not enough to make anything hard to find, even within a system, but
+enough there is some variety."* `rrship.py` is NORMATIVE (`ITEMS`,
+`ITF_GOODS`, `is_goods`, `STN_GOODS2`, `g2_bits`, `g2_kind`, `MKT_GOODS`,
+`item_price`, `G2_WORD`); `t_regulus_stn` holds STN to it.
+
+**The goods.** Items 48-52, APPENDED past the utilities so that no id moved
+(a save, a talk, a recording names an item by id):
+
+| id | item | label | mass | stack | value | made at (cheap) | wanted at (dear) |
+|---|---|---|---|---|---|---|---|
+| 48 | ICE - water ice, cut in blocks | `ICE` | 2 | 10 | 15 | the works (`M_REFINERY`), GORSE CO | the ports (`M_SPINDLE`), the trade hubs (`M_HUB`) |
+| 49 | ALLOYS - refined plate and bar | `ALY` | 2 | 10 | 60 | the works | the forts (`M_BASTION`), THE KLANG |
+| 50 | CIRCUITS - boards and chips | `CIR` | 1 | 5 | 150 | the trade hubs, THE ORG, MERIDIAN | the works, GORSE CO |
+| 51 | MUNITIONS - shells, crated | `MUN` | 2 | 5 | 170 | the forts, THE FEDS | SCALLYWAGS, THE KLANG |
+| 52 | BOOTLEG - unlicensed, untaxed | `BTL` | 1 | 5 | 140 | SCALLYWAGS, the ports | THE KLANG, THE ORG |
+
+Each has an icon of its own (`tools/rricons.py` 22-26). BOOTLEG is a GOOD
+with price rules and nothing more: **no contraband system is built** -
+`ITF_CONTRA` stays reserved (Phase 4b's scan), and no station refuses it.
+The staples keep their values; the new ones sit between FOOD and LUXURIES,
+ICE under FOOD (bulk, cheap: the hauler's good).
+
+**A trade good is a FLAG.** `ITF_GOODS` (40h, the item's flags byte, 19.4)
+marks SCRAP, ORE, FOOD, MEDICINE, MACHINES, LUXURIES, ROCK and the five;
+`rrship.is_goods(i)` is that flag (an instance, 240 + n, never is).
+`I_GOODS` (items 1-9) is GONE, and with it EFFECTS and the mission CRATE
+stopped being cargo: a talk's `takecargo` leaves them, `ifcargo` does not
+count them (20.5, 20.13). TLK's `st_tcargo` / `st_tcgo` read the flag
+through the station core's `st_item` (the guest's `STN_IGOODS` is gone;
+`ITF_GOODS` is generated beside the other flags).
+
+**Stocking.** A market draws for the TEN goods (`MKT_GOODS`: the five, then
+the five more) in its record's LCG run, each under `goods` (176, 69%), then
+the weapons and utilities as before - so the five staples' draws and the
+INTEL page's (21.15.4, which prices the five staples alone: its key
+records no station's kind) are unchanged, and **every station's weapon and
+utility picks moved** (five draws later in the same run). The stock is at
+most 14 rows (`STOCK_N`: `STN_NSTOCKN`, part A's `st_stk`).
+
+**Prices by kind and faction.** A station's KIND for each of the five
+(`g2_kind`): 1 it MAKES it, 2 it WANTS it, 0 neither - its MODEL (the
+station's kind of 19.18.1: works, hub, port, fort) or its FACTION in the
+good's sets (`STN_GOODS2`; a station in both makes). The guest's sets are
+two words a good (`stn_g2mk`, `stn_g2wn`): bit `model & 15` (3, 22-25:
+bits 3, 6-9), bit `faction + 9` (1-6: bits 10-15; faction 0 none). Where
+made the price is `g2bias` (20) points UNDER the level, where wanted 20
+OVER (`item_price`'s variation; what the station pays is its 75% of that,
+so a run from a maker to a wanter clears about 12% before the tiers' and
+the draws' variation). STN works the kinds out once a record
+(`st_g2s`, after `st_srec`, into part B's `st_g2k`); `st_iprice` adds the
+bias. **The panel's third line** (19.18.13), docked, says `MADE HERE` or
+`WANTED HERE` for them (nothing where neither, nothing in flight) - the
+line the staples spend on what they are; the five's names say that.
+
+**Findable** (measured by a host script over galaxies 0-199, 5,620 systems, 9,494
+stations; a market in 93.4% of systems and in every system or a
+neighbour, and every market BUYS every good): each of the ten can be
+BOUGHT in 73.7-74.7% of systems and in 98.0-98.5% of systems or a
+neighbour; the five staples' figures are identical before and after. Made
+here / wanted here (share of systems with such a station): ICE 29.2 /
+40.7%, ALLOYS 14.2 / 53.3%, CIRCUITS 49.6 / 20.4%, MUNITIONS 53.3 / 16.1%,
+BOOTLEG 30.6 / 39.5%. A market lists 9.9 rows on average (6.5 before), 14
+at most: the list's window scrolls (19.18.13).
+
+**The bytes** (images, symbol spans, against the tree before): STN +255
+(+5 bss, `st_g2k`: the slot M4 38 KB still, 31 bytes idle), TLK +56 (+5
+bss: 14,315 of slot M5's 14,336 - `t_regulus_budget`'s ratchet moved
+14,254 -> 14,315 with the reasons), the station core +59 (7,164 of slot
+M6's 7,168). The five item rows are 100 bytes in THE FRONT, so in STN's and
+TLK's images both; to keep TLK in its 14 KB the record's own tables
+(`stn_level`, `stn_jstock`, `stn_jamt`, `stn_goods`, `stn_wrack`) moved out
+of THE FRONT into the core, read `cs:` (`STN_CTABLES`, expanded by
+`rrstc.asm`; STN keeps its own `stn_wrack` for the panel, in its words),
+and TLK's two cargo loops became one (`st_tcgo`). The ART gains five icons
+(160 bytes); `REGULUS.O88` +432 bytes packed, the same 236 of 354 clusters
+on `regulus360.img`.
+
 ### 20.1 What was there, and what became of it
 
 | was | where | now |
@@ -22736,7 +22826,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | op | code | operands | does | the guest |
 |---|---|---|---|---|
 | `ifcr` | 01h | v | credits >= v | built |
-| `ifcargo` | 02h | - | the hold holds TRADE GOODS (items 1-8: scrap to crates; a weapon, a utility, a part or an instance is not cargo - `rrship.hold_goods`) | built |
+| `ifcargo` | 02h | - | the hold holds TRADE GOODS (an `ITF_GOODS` item, 19.18.16: a weapon, a utility, a part, an instance, EFFECTS or a CRATE is not cargo - `rrship.hold_goods`) | built |
 | `ifflag` / `ifnot` | 03h / 04h | f | a talk flag set / clear | built |
 | `ifsvc` | 05h | s | the speaking station offers every bit | built |
 | `has` | 06h | r, v | the run holds v of RESOURCE r (20.13; the code reserved as `ifitem`) | built (`RR_ABI` 103) |
@@ -22745,7 +22835,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
 | `canup` | 0Bh | u | a grade more of SHIP UPGRADE u exists (20.13.2, `AT ITS MAX`) | built (`RR_ABI` 109) |
 | `takecr` / `givecr` | 20h / 21h | v | credits - v (floor 0) / + v (to 9,999,999) | built |
-| `takecargo` | 22h | - | the TRADE GOODS handed over: every cell of items 1-8 emptied; weapons, utilities, parts and instances stay, with their armoury entries (`rrship.hold_surrender`; the owner: *"Only cargo"*, no selection) | built |
+| `takecargo` | 22h | - | the TRADE GOODS handed over: every cell of an `ITF_GOODS` item emptied (19.18.16); weapons, utilities, parts and instances stay, with their armoury entries (`rrship.hold_surrender`; the owner: *"Only cargo"*, no selection) | built |
 | `set` / `clear` | 23h / 24h | f | a talk flag | built |
 | `greet` | 25h | - | the station has greeted you (`RRFS_GREET`) | built |
 | `dock` | 26h | - | GREET, then the STATION screen: ENDS | built |
@@ -23004,7 +23094,8 @@ DEMAND table stays as it is until the economy pass (*"probably too high"*);
 a paid pirate sets NO talk flag - *"each interdiction is its own event;
 they are not actually 'the same pirate'"* - so every parley asks again;
 and HAND OVER CARGO takes TRADE GOODS only (*"Only cargo"*): `takecargo`
-empties items 1-8 and leaves weapons, utilities, parts and instances with
+empties the TRADE GOODS (items 1-9 until 19.18.16, the `ITF_GOODS` flag
+since: EFFECTS and a mission CRATE stay) and leaves weapons, utilities, parts and instances with
 their armoury entries (`rrship.hold_surrender`, `hold_goods`;
 `t_regulus_stn` holds the guest's `st_tcargo` and `st_tact` to them).
 `RRRN_TFLAGS` stays at 228; the hooks 230-235; the armoury 236-275;

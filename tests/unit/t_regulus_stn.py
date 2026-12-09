@@ -1454,7 +1454,8 @@ def requirement(s, lst, rnd):
         sh = RS.ship_unpack(s.state(ship, RS.SHIP_SIZE))
         return (sh["parts"], sh["upg"], sh["util"], sh["ammo"], sh["rsv"])
 
-    for k in range(400):
+    for k in range(600):                # (600 since 19.18.16: five goods more thin the
+        #  bare-and-instance cases a run draws)
         cls = rnd.randrange(RS.CLASS_N)
         mask = RS.CLASSES[cls]["mask"]
         hdmg = rnd.choice((0, 0, rnd.getrandbits(32) & mask))
@@ -1609,7 +1610,7 @@ def main():
             ts = Stn(timg, tlst, form)
             cargo(ts, random.Random(0xCA60))
             nreq = requirement(ts, tlst, random.Random(0x20D3))
-            check(nreq == 520, "the requirement's cases")
+            check(nreq == 720, "the requirement's cases")     # (600 + 120 since 19.18.16)
         for c in cs:
             inventory(s, c, form)
             station(s, c, form, rnd=rnd)
@@ -1699,7 +1700,7 @@ def main():
         lambda b: b"\x90" * len(b), lv)
     red(img, lst, "the docked cockpit's flares", r"mov \[es:RRSX \+ RRSX_PFLARE\], al", "st_hud",
         lambda b: b"\x90" * len(b), lv)
-    red(img, lst, "a stock's tier amounts", r"add al, \[stn_jamt \+ si\]", "st_srec",
+    red(img, lst, "a stock's tier amounts", r"add al, \[cs:stn_jamt \+ si\]", "st_srec",
         lambda b: b"\x04\x01" + b[2:] if len(b) == 2 else b[:-2] + bytes([0x04, 0x01]),
         lambda s: records(s, random.Random(9)))
     red(img, lst, "a part lane's stock", r"add al, STN_LANEF - 1", "st_kfuel",

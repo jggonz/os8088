@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 136         ; the spine refuses a module built with another
+RR_ABI          equ 137         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -509,6 +509,12 @@ RR_ABI          equ 136         ; the spine refuses a module built with another
                                 ; the base's place (RRE_BASE bytes, the
                                 ; spine's read unpacks the first set's chunk
                                 ; there); RRK_ENC's open stages it in front
+                                ; 137: FIVE GOODS MORE (REGULUS-SPEC
+                                ; 19.18.16): items 48-52 in THE FRONT's item
+                                ; table (STN_NITEM 53), ITF_GOODS the trade
+                                ; goods' flag (STN_IGOODS gone), a market's
+                                ; ten goods (st_stk 14), the record's tables
+                                ; the station core's (STN_CTABLES, cs:)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

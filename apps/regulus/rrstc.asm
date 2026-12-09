@@ -93,5 +93,7 @@ st_ulamp:                       ; a utility kind's lamp, its cooldown 0
     times 7 db 0
 st_s_tnk:   db ' TANKER', 0, 0  ; (F2, 17.8.2: the tanker's name, 9 bytes as
                                 ; the front's st_s_stn - st_srec copies it cs:)
+    STN_CTABLES                 ; (19.18.16) the record's: level, jump fuel's
+                                ; odds and amounts, the goods, the racks
 
     RR_MODULE_END 0

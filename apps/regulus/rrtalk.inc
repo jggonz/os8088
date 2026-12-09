@@ -1085,21 +1085,33 @@ st_tflag:
     test [es:RRST_RUN + RRRN_TFLAGS], ax
     ret
 
-; st_tcargo - CF=1 the hold holds TRADE GOODS (a cell's item 1 .. STN_IGOODS,
-; rrship.hold_goods: a weapon, a utility or a part is not cargo, 20.5)
+; st_tcargo - CF=1 the hold holds TRADE GOODS (rrship.hold_goods: a
+; cell's item ITF_GOODS, REGULUS-SPEC 19.18.16 - a weapon, a utility, a
+; part, an instance, EFFECTS or a CRATE is not cargo, 20.5); st_tcgo, AH =
+; 1: and every cell of them emptied as it looks (hold_surrender, the talk's
+; `takecargo`). Clobbers AX BX DX SI, ES the state
 st_tcargo:
+    xor ah, ah
+st_tcgo:
     mov es, [rr_ctx + RRC_STATE]
     xor bx, bx
+    xor dx, dx                  ; DX = the cells of goods
 .l:
-    mov al, [es:RRST_RUN + RRRN_HOLD + bx]
-    dec al                      ; (0 -> 0FFh: an empty cell is not goods)
-    cmp al, STN_IGOODS
-    jb .x                       ; (CF=1)
+    push bx
+    mov bl, [es:RRST_RUN + RRRN_HOLD + bx]
+    call st_item
+    pop bx
+    test byte [si + 15], ITF_GOODS
+    jz .n
+    inc dx
+    or ah, ah
+    jz .n
+    mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
+.n:
     add bx, 2
     cmp bx, 64
     jb .l
-    clc
-.x:
+    neg dx                      ; (CF=1: any)
     ret
 
 ; st_tact - ES:SI at an ACTION (MODELS) -> CF=1 it ENDS the talk, AL the
@@ -1154,17 +1166,10 @@ st_tact:
 .a3:
     cmp al, RRTO_TAKECARGO
     jne .a4
-    xor bx, bx                  ; THE CARGO HANDED OVER: every cell of
-.h:                             ; TRADE GOODS emptied (rrship.hold_surrender:
-    mov al, [es:RRST_RUN + RRRN_HOLD + bx]  ; the owner's "only cargo" - a
-    dec al                      ; weapon, a utility, a part stays)
-    cmp al, STN_IGOODS
-    jae .h1
-    mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
-.h1:
-    add bx, 2
-    cmp bx, 64
-    jb .h
+    mov ah, 1                   ; THE CARGO HANDED OVER: every cell of
+    call st_tcgo                ; TRADE GOODS emptied (rrship.hold_surrender:
+                                ; the owner's "only cargo" - a weapon, a
+                                ; utility, a part stays)
     call st_pstat               ; (the load: FLT's EVT_PSTAT)
     jmp .ok
 .a4:
