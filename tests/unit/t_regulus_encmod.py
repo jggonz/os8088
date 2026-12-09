@@ -67,6 +67,7 @@ NE = NAV + 132
 NE_STATE, NE_REC, NE_POI, NE_TRIG, NE_LAST, NE_NODE, NE_V0, NE_V1 = (NE + k for k in (0, 1, 2, 3, 4, 5, 6, 8))
 NE_CHK = NE + 16
 RAMSEG = 0x8000                 # THE RUN'S RAM (RRSV_RUNRAM's ES), the harness's
+R_OPS_TAKEFUEL = 0x2B             # rrtalk.OPS["takefuel"]'s code (asserted in tlk_ops' run)
 RAW = open(os88build.at("build/rrgen/regulus.enc"), "rb").read()
 NES_NONE, NES_ARMED, NES_TALK, NES_SHIP = 0, 1, 2, 3
 
@@ -134,6 +135,74 @@ def spine(m, ram_bytes):
     m.mu.hook_add(UC_HOOK_CODE, hook, begin=I.SPINE << 4, end=I.SPINE << 4)
 
 
+OPSEG = 0x9000                  # the TLK cases' op bytes (a talk's, MODELS' in the game)
+
+
+def simeq(name):
+    for ln in open(os88build.at("build/rrgen/rrsim.inc")):
+        mm = re.match(r"%s equ (\d+)" % name, ln)
+        if mm:
+            return int(mm.group(1))
+    raise SystemExit("t_regulus_encmod: no %s" % name)
+
+
+def tlk_call(t, lab, ops, ax=0, bx=0):
+    """TLK's `lab` with ES:SI at `ops` (a talk's op bytes), DS ours -> (DX, CF)"""
+    from unicorn.x86_const import (UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_CS, UC_X86_REG_DS,
+                                   UC_X86_REG_SI, UC_X86_REG_IP, UC_X86_REG_DX, UC_X86_REG_FLAGS)
+    mu = t.mu
+    mu.mem_write(OPSEG << 4, bytes(ops) + bytes(8))
+    mu.reg_write(UC_X86_REG_SS, I.STK)
+    mu.reg_write(UC_X86_REG_SP, I.RET - 2)
+    mu.mem_write((I.STK << 4) + I.RET - 2, struct.pack("<H", I.RET))
+    for r, v in ((UC_X86_REG_CS, I.MOD), (UC_X86_REG_DS, I.MOD), (UC_X86_REG_ES, OPSEG),
+                 (UC_X86_REG_SI, 0), (UC_X86_REG_AX, ax), (UC_X86_REG_BX, bx),
+                 (UC_X86_REG_FLAGS, 2)):
+        mu.reg_write(r, v)
+    mu.reg_write(UC_X86_REG_IP, t.L[lab])
+    mu.emu_start((I.MOD << 4) + t.L[lab], (I.MOD << 4) + I.RET, count=5000000)
+    return mu.reg_read(UC_X86_REG_DX), mu.reg_read(UC_X86_REG_FLAGS) & 1
+
+
+def tlk_ops(t):
+    """(23.16.1, 23.16.3) TLK's new reach, against rrtalk's reference: a
+    resource's amount $0 / $1 resolved (st_tdx) - a give of a trade good the
+    record's scaled value - and SUBSPACE fuel's IFFUEL, TAKEFUEL, GIVEFUEL ->
+    [bad]"""
+    import rrtalk as R
+    bad = []
+    tv = I.equ_at(os88build.at("build/rrtlk.lst"), "st_tv0")
+    nav, run = K["RRST_NAV"], K["RRST_RUN"]
+    sf, sc = nav + simeq("FNV_SFUEL"), nav + simeq("FNV_SCAP")
+    shf = run + K["RRRN_SHIP"] + K["RRSH_SFUEL"]
+    rec = K["RRST_REC"] + K["RRSR_FLAGS"]
+    t.mu.mem_write((I.MOD << 4) + tv, struct.pack("<HH", 1234, 77))
+    for w, want in ((R.V_V0, 1234), (R.V_V1, 77), (5, 5), (0x8003, 0x8003)):
+        dx, _ = tlk_call(t, "st_tdx", [R.OPS["give"][0], 3] + list(struct.pack("<H", w)))
+        if dx != want:
+            bad.append("st_tdx: amount %04X read %d, want %d" % (w, dx, want))
+    for s0, cap in ((0, 40), (12, 40), (38, 40), (250, 255)):
+        for n in (0, 1, 5, 30, 200):
+            for op in ("givefuel", "takefuel", "iffuel"):
+                t.poke(sf, [s0])
+                t.poke(sc, [cap])
+                t.poke(shf, [0x5A])
+                t.poke(rec, [0])
+                c = R.ctx_new(sfuel=s0, scap=cap)
+                if op == "iffuel":
+                    _, cf = tlk_call(t, "st_tcond", [], ax=R.OPS[op][0], bx=n)
+                    if (not cf) != R.cond(c, op, [n]):
+                        bad.append("IFFUEL %d with %d: guest %s" % (n, s0, not cf))
+                    continue
+                tlk_call(t, "st_tact", [R.OPS[op][0], n, 0, 0])
+                R.act(c, op, [n])
+                g = t.st(sf, 1)[0]
+                if g != c["sfuel"] or t.st(shf, 1)[0] != g or not t.st(rec, 1)[0] & K["RRSRF_LOST"]:
+                    bad.append("%s %d at %d of %d: tank %d record %d, want %d and LOST" % (
+                        op.upper(), n, s0, cap, g, t.st(shf, 1)[0], c["sfuel"]))
+    return bad
+
+
 def ram(m, n):
     return bytes(m.mu.mem_read((RAMSEG << 4) + 16, n))
 
@@ -189,8 +258,10 @@ def entries(m, seeds):
     return bad, n, hits
 
 
-def fires(m, seeds):
-    """every place with an entry, arrived at: the fire; again, nothing"""
+def fires(m, seeds, standing=lambda f: 0):
+    """every place with an entry, arrived at: the fire; again, nothing. The
+    values NE carries are rrenc.fire_values' (23.16): scaled by the node's
+    tier, a reward nudged by `standing` - what NAV's ne_rep answers"""
     bad, n, ships, talks, nothing = [], 0, 0, 0, 0
     for gs in seeds:
         g = G.galaxy(gs)
@@ -221,8 +292,9 @@ def fires(m, seeds):
                 n += 1
                 st = NES_SHIP if r["spawn"] else NES_TALK
                 exp = [st, want, i, r["trig"] | r["flags"], i, r["node"]]
-                if list(ne[:6]) != exp or struct.unpack("<HH", ne[6:10]) != (r["v0"], r["v1"]):
-                    bad.append("%s: NE %s, want %r v %d %d" % (where, ne[:10].hex(), exp, r["v0"], r["v1"]))
+                vw = E.fire_values(r, sy[13], sy[14], standing)
+                if list(ne[:6]) != exp or struct.unpack("<HH", ne[6:10]) != vw:
+                    bad.append("%s: NE %s, want %r v %d %d" % (where, ne[:10].hex(), exp, vw[0], vw[1]))
                     return bad, n, ships, talks, nothing
                 rs = rl["image"][r["soff"] - 16:]
                 c = E.chunk_at(rs, r["chunk"])
@@ -258,6 +330,82 @@ def fires(m, seeds):
                     bad.append("%s: coming back fired again" % where)
                     return bad, n, ships, talks, nothing
     return bad, n, ships, talks, nothing
+
+
+NE_HDIR, NE_HOLD = NE + 28, NE + 34
+
+
+def helds(m, seeds, red=False):
+    """THE HELD PLACE (23.4.3, built): every place whose entry has a SHIP
+    record, arrived at with its local object placed (the POI's kind, its
+    model as nv_lmdl draws it, L and a range): the fire is rrenc.held's -
+    a PROP's place HELD (NE_HOLD its POI + 1, NE_HDIR the nose, FS_WX's
+    third column, the local object gone: kind, model, L, bump, range 0);
+    R3D's own (the station model poked in its place) nothing held, the
+    object as it was. Then THE SHIP GONE (no enemy, no spawn pending): the
+    local object placed as an arrival with no line places it - the POI's
+    kind and model, L (0, 0, ARRIVE_HU) dead ahead, range LRANGE0 - and
+    NE_HOLD 0. -> (bad, held, kept)"""
+    import rrnav as N
+    fs = {k: simeq(k) for k in ("FS_flags", "FS_WX", "FS_lkind", "FS_lmodel", "FS_L",
+                                "FS_lbump", "FS_lrange")}
+    nose = struct.pack("<9h", 100, 200, 3000, 400, 500, -6000, 700, 800, 9000)
+    want_dir = struct.unpack("<3h", nose[4:6] + nose[10:12] + nose[16:18])
+    bad, nh, nk = [], 0, 0
+    for gs in seeds:
+        g = G.galaxy(gs)
+        pool = pool_of(gs, g)["pool"]
+        for nd in range(len(g["nodes"])):
+            sy, pois = run_up(m, gs, nd)
+            for i, p in enumerate(pois):
+                want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0, pois=pois)
+                if want is None or not pool[want]["spawn"] or N.KIND_CLASS[p[5]] != N.CL_LOCAL:
+                    continue
+                where = "seed %04X node %d POI %d (kind %d)" % (gs, nd, i, p[5])
+                for mdl in (N.local_model(p[8]), 3):
+                    m.poke(VMAP + 2 * nd, b"\0\0")
+                    m.poke(NE, bytes(36))
+                    m.poke(NE_LAST, [0xFF])
+                    m.poke(NAV + V["NVB_HERE"], [i])
+                    m.poke(NAV + V["NVB_SPAWN"], bytes(11))
+                    m.poke(fs["FS_WX"], nose)
+                    obj = bytes([p[5], mdl]) + bytes(range(1, 10)) + b"\x33\x00\x34\x12"
+                    m.poke(fs["FS_lkind"], obj)
+                    m.near("ne_check", ds_state=True)
+                    h = E.held_fire(pool[want]["spawn"], i, i, p[5], mdl)
+                    hold = m.st(NE_HOLD, 1)[0]
+                    hdir = struct.unpack("<3h", m.st(NE_HDIR, 6))
+                    lo = m.st(fs["FS_lkind"], 15)
+                    if h:
+                        nh += 1
+                        if hold != i + 1 or hdir != want_dir or any(lo):
+                            bad.append("%s model %d: HELD as NE_HOLD %d dir %r object %s"
+                                       % (where, mdl, hold, hdir, lo.hex()))
+                            return bad, nh, nk
+                    else:
+                        nk += 1
+                        if hold or lo != obj:
+                            bad.append("%s model %d: not held, yet NE_HOLD %d object %s"
+                                       % (where, mdl, hold, lo.hex()))
+                            return bad, nh, nk
+                        continue
+                    # THE SHIP GONE: the place given back
+                    m.poke(fs["FS_flags"], [m.st(fs["FS_flags"], 1)[0] & ~2 & 0xFF])
+                    m.poke(NAV + V["NVB_SPAWN"], bytes(11))
+                    m.poke(NE_STATE, [NES_SHIP])
+                    if red:
+                        m.poke(NE_HOLD, [0])
+                    m.near("ne_check", ds_state=True)
+                    lo = m.st(fs["FS_lkind"], 15)
+                    exp = bytes([p[5], N.local_model(p[8])]) + bytes(7) + \
+                        struct.pack("<H", V["NV_ARRIVE_HU"])
+                    if m.st(NE_HOLD, 1)[0] or lo[:11] != exp or \
+                            struct.unpack("<H", lo[13:15])[0] != V["NV_LRANGE0"]:
+                        bad.append("%s: released as NE_HOLD %d object %s, want %s.. range %d"
+                                   % (where, m.st(NE_HOLD, 1)[0], lo.hex(), exp.hex(),
+                                      V["NV_LRANGE0"]))
+                        return bad, nh, nk
+    return bad, nh, nk
 
 
 def shorts(m, seeds):
@@ -355,6 +503,63 @@ def main():
           "bit, LOST, NE, the chunk (NE_CHK) and the spawn record the record's; again, and away and "
           "back, nothing; %d places with no record untouched" % (n, ships, talks, none_),
           "REGULUS-SPEC 23.5.5, 23.14.4: " + "; ".join(bad))
+    # (23.16) THE VALUES: the tier's scale is in every fire above; a reward
+    # NUDGED by standing - ne_rep (neutral, 0, until the missions' standing
+    # lands) doctored to answer +15 (mov al, 15: B0 0F) - as fire_values says
+    rw = sum(1 for r in pool_of(seeds[0], G.galaxy(seeds[0]))["pool"] if r["rew"])
+    off = m.L["ne_rep"]
+    if check(m.img[off:off + 3] in (b"\x30\xC0\xC3", b"\x32\xC0\xC3") and rw,
+             "ne_rep answers 0 (STANDING not landed: xor al, al) and %d loaded records carry "
+             "a reward" % rw, "no standing arm", got=m.img[off:off + 3].hex()):
+        st15 = I.Mod("rrnav", patch=(("ne_rep", 0, b"\xB0\x0F"),))
+        spine(st15, lst)
+        st15.verb(K["RRV_INIT"])
+        bad = fires(st15, seeds[:2], lambda f: 15)[0]
+        check(not bad, "a standing of +15 (ne_rep doctored) nudges every REWARD as "
+              "rrenc.fire_values does", "REGULUS-SPEC 23.16.2: " + "; ".join(bad))
+        check(fires(st15, seeds[:2])[0], "RED ARM: that nudge parts the guest from a model "
+              "with no standing", "if not, the reward's nudge is checked by nothing")
+    # RED ARM: the tier's scale blinded (add bx, 4: 83 C3 04 -> 83 C3 00 and
+    # every value x tier / 4) parts the fire from fire_values
+    off = m.L["ne_scale"]
+    k = m.img.find(b"\x83\xC3\x04", off, off + 16)
+    if check(k > 0, "ne_scale adds 4 to the tier (83 C3 04)", "no red arm"):
+        red = I.Mod("rrnav", patch=(("ne_scale", k - off + 2, b"\x00"),))
+        spine(red, lst)
+        red.verb(K["RRV_INIT"])
+        check(fires(red, seeds[:2])[0], "RED ARM: the tier's scale doctored parts the fire's "
+              "values from rrenc.fire_values", "if not, the scaling is checked by nothing")
+    # (23.16.1, 23.16.3) TLK: $0 / $1 a good's amount, SUBSPACE fuel's ops
+    t = I.Mod("rrtlk")
+    bad = tlk_ops(t)
+    check(not bad, "TLK: a resource's $0 / $1 resolved (st_tdx), IFFUEL / TAKEFUEL / GIVEFUEL "
+          "on the subspace tank and the ship record, LOST - as rrtalk's reference",
+          "REGULUS-SPEC 23.16: " + "; ".join(bad[:4]))
+    at = t.L["st_tdx"]
+    k = t.img.find(b"\xE8", at, at + 8)            # st_tdx's `call st_tval`
+    red = I.Mod("rrtlk", patch=(("st_tdx", k - at, b"\x90\x90\x90"),))
+    check(tlk_ops(red), "RED ARM: st_tdx not resolving $0 / $1 parts TLK from rrtalk",
+          "if not, the amounts are checked by nothing")
+    k = t.img.find(bytes([0x3C, R_OPS_TAKEFUEL]), t.L["st_tact"], t.L["st_tact"] + 20)
+    red = I.Mod("rrtlk", patch=(("st_tact", k - t.L["st_tact"] + 1, b"\x00"),))
+    check(k > 0 and tlk_ops(red), "RED ARM: TAKEFUEL undispatched parts TLK from rrtalk",
+          "if not, the subspace ops are checked by nothing")
+    bad, nh, nk = helds(m, seeds)
+    check(not bad and nh and nk, "23.4.3 THE HELD PLACE: %d ship fires at a PROP place held (no "
+          "local object, NE_HOLD, the nose), %d beside R3D's own model not; the ship gone, the "
+          "place's object ARRIVE_HU dead ahead - rrenc.held_fire" % (nh, nk),
+          "REGULUS-SPEC 23.4.3: " + "; ".join(bad))
+    check(helds(m, seeds, red=True)[0], "RED ARM: a hold forgotten before the ship goes leaves "
+          "the place with no object", "if not, the release is checked by nothing")
+    pat = bytes([0x80, 0x3E]) + struct.pack("<H", simeq("FS_lmodel")) + b"\x05"
+    k = m.img.find(pat, m.L["ne_fire"], m.L["ne_scale"])
+    if check(k > 0, "ne_fire's prop test (cmp byte [FS_lmodel], RRMDL_OWN) is in rrnav.bin",
+             "no red arm"):
+        red = I.Mod("rrnav", patch=(("ne_fire", k - m.L["ne_fire"] + 4, b"\xFF"),))
+        spine(red, lst)
+        red.verb(K["RRV_INIT"])
+        check(helds(red, seeds[:2])[0], "RED ARM: a module that holds nothing parts from "
+              "rrenc.held_fire", "if not, the hold is checked by nothing")
     bad, n = shorts(m, seeds)
     check(not bad and n, "THE SHORT INTERCEPT: armed at %d SHORT destinations and no other, "
           "not fired outside the stand-off, fired inside it (the bit, the ship)" % n,

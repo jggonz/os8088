@@ -116,7 +116,7 @@ def record_bytes(r):
     """dict -> the 16-byte ENCOUNTER RECORD."""
     trig = r['trig'] | (r.get('flags', 0) & 0xF8)
     tiers = (r.get('tlo', 0) & 15) | ((r.get('thi', 7) & 15) << 4)
-    sp = (r.get('spawn', SP_NONE) & 7) | ((r.get('prof', 0) & 3) << 3)
+    sp = (r.get('spawn', SP_NONE) & 7) | ((r.get('prof', 0) & 3) << 3) | ((r.get('rew', 0) & 3) << 5)
     return struct.pack('<BBHBBBBBBBBHH', trig, r.get('stand', 0), r.get('places', 0),
                        r.get('facs', 0), tiers, r.get('weight', 1), sp, r.get('ship', 0),
                        r.get('sfac', 0), r.get('chunk', 0), r.get('node', 0xFF),
@@ -128,6 +128,7 @@ def read_record(b, off=0):
      v1) = struct.unpack_from('<BBHBBBBBBBBHH', b, off)
     return dict(trig=trig & 7, flags=trig & 0xF8, stand=stand, places=places, facs=facs,
                 tlo=tiers & 15, thi=tiers >> 4, weight=weight, spawn=sp & 7, prof=(sp >> 3) & 3,
+                rew=(sp >> 5) & 3,
                 ship=ship, sfac=sfac, chunk=chunk, node=node, v0=v0, v1=v1)
 
 
@@ -138,6 +139,8 @@ def rec_ok(r):
     """23.3's rules a record must keep (the pack builder refuses the rest)."""
     if r['trig'] > TRIG_STEP or r['weight'] == 0 or r['tlo'] > r['thi']:
         return False
+    if r.get('rew', 0) & ~3:
+        return False            # (23.16.2: ER_SPAWN bit 7 stays 0)
     if r['spawn'] == SP_ITEM and r['places'] & PCM_PLACES:
         return False            # ONE ship and ONE big item: a place IS the big item
     if r['trig'] in ONCE_TRIGS and r['places'] & (1 << PC_OPEN):
@@ -147,6 +150,40 @@ def rec_ok(r):
     if r['spawn'] == SP_NONE and r['node'] == 0xFF and r['trig'] != TRIG_DRY:
         return False            # neither a ship nor a talk: nothing happens
     return True
+
+
+# ---------------------------------------------------------------- THE VALUES (23.16)
+# A record's V0 and V1 are written ONCE, for a tier-0 place; the FIRE scales
+# them (NAV's ne_scale) - the ONE rule, the missions' pay's
+# (REGULUS-MISSIONS-PLAN 10, D5: x (4 + tier) / 4, x1.0 at tier 0, x2.75 at
+# tier 7) - credits asked or paid, and the quantities a talk names as $0 /
+# $1 (23.16.1). A value marked a REWARD (the record's `rew`: 1 V0, 2 V1, 3
+# both - ER_SPAWN bits 5-6) from the record's faction (ER_SFAC, else the
+# node's holder) is then NUDGED by the run's STANDING with that faction:
+# + v x standing / 64 when standing > 0 (+23% at the clamp's +15), nothing
+# otherwise (23.16.2). STANDING is the missions wave's RRRN_STAND; until it
+# lands the guest's read (ne_rep) answers 0 - `standing` here is the caller's.
+REW_V0, REW_V1 = 1, 2
+V_TOP = 0xFFFD          # a scaled value's ceiling: never $0 / $1's codes
+
+
+def scale_value(v, tier, reward=False, standing=0):
+    """ne_scale: a record's value at a place of `tier` -> the talk's value"""
+    x = (v * (4 + (tier & 15))) >> 2
+    if x > V_TOP:
+        return V_TOP
+    if reward and standing > 0:
+        x += (x * standing) >> 6
+    return min(x, V_TOP)
+
+
+def fire_values(r, tier, holder, standing=lambda f: 0):
+    """the FIRE's V0 and V1 (NE_V0, NE_V1) of record `r` at a node of `tier`
+    held by `holder`; `standing(f)` the run's standing with faction f"""
+    f = r.get('sfac', 0) or holder
+    s = standing(f) if f else 0
+    return (scale_value(r.get('v0', 0), tier, r.get('rew', 0) & REW_V0, s),
+            scale_value(r.get('v1', 0), tier, r.get('rew', 0) & REW_V1, s))
 
 
 # ---------------------------------------------------------------- a place (23.5)
@@ -278,13 +315,14 @@ PCM_SHORT = PCM_PLACES & ~(1 << (N.K_STATION - 1))  # a ship comes out short of 
 #                                               # traffic is 17.8's)
 # THE PROP PLACES (23.4.3): a place whose local object is a PROP in R3D's
 # guest slot - a belt, a beacon, a wreck, a comet, and every SITE (a site's
-# POI is one of those kinds). An ARRIVE record with a SHIP at one needs the
-# HELD place (the prop drawn as a background while the ship holds the
-# guest slot), which is NOT BUILT: the pack builder refuses such a record
-# (HELD_BUILT False) - 23.13.2 7, 23.14.
+# POI is one of those kinds). A SHIP there at the fire makes the place HELD
+# (built, 23.4.3, 23.16.5): no local object while the ship is here, the
+# place drawn as its FORM - so a BEACON, which has no form, takes no ship on
+# an ARRIVE (held_ok: the pack builder refuses it).
 PCM_PROPS = (1 << (N.K_BELT - 1)) | (1 << (N.K_BEACON - 1)) | (1 << (N.K_WRECK - 1)) | \
     (1 << (N.K_COMET - 1)) | (1 << PC_SITE)
-HELD_BUILT = False
+PCM_FORMLESS = 1 << (N.K_BEACON - 1)
+HELD_BUILT = True
 ENCDIR = os.path.join(ROOT, 'apps', 'regulus', 'art', 'encounters')
 CHUNK_CAP = 4096        # a chunk's UNPACKED bytes at most (the builder's cut, 23.6.1:
                         # 2-4 KB packed; a talk past it is a chunk alone, to RRK_MAX)
@@ -305,7 +343,7 @@ CORE = (
          facs=1 << (FAC_FEDS - 1), weight=12, spawn=SP_HOLD, sfac=FAC_FEDS, v0=40),
     dict(talk='ENCPROS', trig=TRIG_SHORT, flags=0, stand=STAND_SHORT,
          places=(1 << (N.K_BELT - 1)) | (1 << (N.K_COMET - 1)) | (1 << (N.K_WRECK - 1)),
-         weight=8, spawn=SP_CIVFIGHT, sfac=FAC_GORSE, v0=60),
+         weight=8, spawn=SP_CIVFIGHT, sfac=FAC_GORSE, v0=60, rew=REW_V0),
 )
 # THE SETS REGULUS.ENC SHIPS (23.6.1): id, the talks' file, the set's own
 # tiers, factions, roll weight and flags (SF_CORE: loaded first, every run),
@@ -314,16 +352,31 @@ CORE = (
 SETS = (
     dict(id=1, name='CORE', file='core.txt', flags=1, weight=16, tlo=0, thi=7, facs=0,
          recs=CORE[:4]),
-    dict(id=2, name='HAILS', file='hails.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
+    dict(id=2, name='HAILS', file='hails.txt', flags=1, weight=16, tlo=0, thi=7, facs=0,
          recs=CORE[4:]),
 )
 
 
 def held_ok(r):
-    """the HELD rule (23.14): no SHIP on an ARRIVE at a PROP place until the
-    held place is built"""
-    return HELD_BUILT or not (r['trig'] == TRIG_ARRIVE and r['spawn'] != SP_NONE
-                              and r['places'] & PCM_PROPS)
+    """the HELD rule (23.14, 23.16.5): no SHIP on an ARRIVE at a place with no
+    FORM to hold it by (a beacon) - and at no PROP place at all while the
+    held place is unbuilt"""
+    if r['trig'] != TRIG_ARRIVE or r.get('spawn', SP_NONE) == SP_NONE:
+        return True
+    return not r['places'] & (PCM_FORMLESS if HELD_BUILT else PCM_PROPS)
+
+
+RRMDL_OWN = 5           # (rrabi.inc) a model below it is R3D's own: the station, the pod
+
+
+def held_fire(spawn, poi, here, lkind, lmodel):
+    """THE HELD PLACE (23.4.3; rrenc.inc ne_fire): a fire with a ship at the
+    place ARRIVED AT (HERE the record's place), whose local object is a PROP
+    -> True: the local object goes (no dock, no salvage key, no collision),
+    the place is drawn as its FORM along the nose until the ship is gone,
+    then placed ARRIVE_HU dead ahead (ne_check). R3D's own models (the
+    station, the pod) are drawn beside the ship as they are."""
+    return bool(spawn & 7) and poi == here and lkind != 0 and lmodel >= RRMDL_OWN
 
 
 def set_talks(sd, path=None, drafts=False):
@@ -391,15 +444,16 @@ def build_set(sd, path=None, base=None, drafts=False):
         ci, nd = where[c['talk']]
         r = dict(trig=c['trig'], flags=c['flags'], stand=c.get('stand', 0), places=c['places'],
                  facs=c.get('facs', 0), tlo=c.get('tlo', 0), thi=c.get('thi', 7), weight=c['weight'],
-                 spawn=c.get('spawn', SP_NONE), prof=c.get('prof', 0), ship=c.get('ship', 0),
+                 spawn=c.get('spawn', SP_NONE), prof=c.get('prof', 0), rew=c.get('rew', 0),
+                 ship=c.get('ship', 0),
                  sfac=c.get('sfac', 0), chunk=ci, node=nd, v0=c.get('v0', 0), v1=c.get('v1', 0))
         if r['flags'] & EF_CORE:
             raise ValueError("set %s: %s: EF_CORE is NAV's own records' (23.4.1)" % (sd['name'], c['talk']))
         if not rec_ok(r):
             raise ValueError("set %s: record %s breaks 23.3's rules" % (sd['name'], c['talk']))
         if not held_ok(r):
-            raise ValueError('set %s: record %s puts a SHIP at a PROP place on ARRIVAL - the HELD '
-                             'place (23.4.3) is not built' % (sd['name'], c['talk']))
+            raise ValueError('set %s: record %s puts a SHIP at a place with no FORM to hold it by '
+                             'on ARRIVAL (a beacon - the HELD place, 23.4.3)' % (sd['name'], c['talk']))
         recs.append(r)
     raw = [chunk_of(ch) for ch in chunks]
     for ch, r in zip(chunks, raw):
@@ -1487,10 +1541,20 @@ def selfcheck():
 
     # the record round-trips and its rules
     r = dict(trig=TRIG_SHORT, flags=EF_ATONCE, stand=3, places=PCM_NOTHING, facs=0x05, tlo=2,
-             thi=6, weight=9, spawn=SP_HOLD, prof=2, ship=0x83, sfac=3, chunk=1, node=7, v0=500,
-             v1=0xFFFF)
+             thi=6, weight=9, spawn=SP_HOLD, prof=2, rew=REW_V1, ship=0x83, sfac=3, chunk=1, node=7,
+             v0=500, v1=0xFFFF)
     b = record_bytes(r)
     chk(len(b) == REC_BYTES, 'a record is 16 bytes')
+    # (23.16) THE VALUES: one scaling rule, x (4 + tier) / 4; a reward nudged
+    # by a positive standing only, +v x s / 64; never past V_TOP
+    chk([scale_value(100, t) for t in (0, 4, 7)] == [100, 200, 275], 'the tier scale')
+    chk(scale_value(100, 0, True, 15) == 123 and scale_value(100, 0, True, -16) == 100
+        and scale_value(100, 0, False, 15) == 100 and scale_value(100, 0, True, 0) == 100,
+        'the standing nudges a reward only, and only up')
+    chk(scale_value(40000, 7) == V_TOP and scale_value(60000, 0, True, 15) == V_TOP,
+        'a scaled value stops at V_TOP')
+    chk(fire_values(dict(v0=80, v1=40, rew=REW_V1, sfac=0), 3, 2, lambda f: 15 if f == 2 else 0)
+        == (140, 70 + (70 * 15 >> 6)), 'the fire: the holder\'s standing, V1 the reward')
     chk(read_record(b) == dict(r), 'the record round-trips')
     chk(rec_ok(read_record(b)), 'a good record passes')
     chk(not rec_ok(dict(read_record(b), spawn=SP_ITEM)), 'an ITEM at a place is refused (one big item)')
@@ -1612,7 +1676,7 @@ def selfcheck():
                 opened += 1
                 # RED ARM: the same open with no base copied parts from the talks
                 red += guest_open(ram, (at + p, pl, rl), ld['base'], copy_base=False) != want
-        chk(opened == 2 and red == opened, 'every shipped chunk needs the base (%d of %d part '
+        chk(opened >= 2 and red == opened, 'every shipped chunk needs the base (%d of %d part '
             'without it)' % (red, opened))
     # RED ARM: a talk the window cannot hold behind the base is REFUSED (23.15.3)
     import tempfile
@@ -1653,12 +1717,12 @@ def selfcheck():
             chk(False, 'an unknown stock line is refused')
         except ValueError:
             pass
-    # RED ARM: a SHIP on an ARRIVE at a PROP place (a belt) is refused - the HELD
-    # place is not built
-    held = dict(SETS[0], recs=(dict(CORE[3], places=1 << (N.K_BELT - 1)),))
+    # RED ARM: a SHIP on an ARRIVE at a place with no FORM (a beacon) is
+    # refused - the HELD place has nothing to draw it by (23.4.3)
+    held = dict(SETS[0], recs=(dict(CORE[3], places=1 << (N.K_BEACON - 1)),))
     try:
         build_set(held)
-        chk(False, 'a ship at a prop place on arrival is refused')
+        chk(False, 'a ship at a beacon on arrival is refused')
     except ValueError:
         pass
     chk(build_set(dict(SETS[1]))[1][0]['places'] & (1 << (N.K_BELT - 1)),
@@ -1670,7 +1734,13 @@ def selfcheck():
         a, b2 = ram_load(gs, g3, raw_s, 49232), ram_load(gs, g3, raw_s, 49232)
         chk(a['image'] == b2['image'], 'THE RUN\'S RAM is a pure function of the seed')
         chk(len(a['image']) + RAM_BASE <= 49232 + RAM_BASE, 'the load fits the budget')
-        chk([r['set'] for r in a['pool']] == [1, 1, 1, 1, 2, 2, 2], 'every shipped set loads, CORE first')
+        facs3, tiers3 = galaxy_facts(g3)
+        usable = [d['id'] for d in ds if d['id'] and (d['flags'] & SF_CORE or (
+            (not d['facs'] or d['facs'] & facs3)
+            and any(d['tlo'] <= t <= d['thi'] for t in tiers3)))]
+        chk([r['set'] for r in a['pool']][:7] == [1, 1, 1, 1, 2, 2, 2]
+            and sorted(pks['sets'][i]['id'] for i in a['order'] if pks['sets'][i]['id'])
+            == sorted(usable), 'every shipped set the galaxy can use loads, CORE (and HAILS) first')
         small = ram_load(gs, g3, raw_s, RAM_HEAD + enc_stage(ds) + ds[0]["charge"] + ds[1]["charge"])
         chk(small['order'] == [0, 1], 'a budget for the base and CORE alone loads them alone')
     # (E3) PLACED records: a synthetic pack with them, its placements on the
@@ -1710,6 +1780,16 @@ def selfcheck():
                 chk((0xFF if e is None else e) == tt[0], 'the gate arrived THROUGH')
     chk(fires['PLANET'] > 0 and fires['SUN'] > 0 and fires['STATION'] == 0,
         'the shipped records fire at planets and suns, never at a station (%s)' % dict(fires))
+    # (23.4.3) THE HELD PLACE: a ship at the place arrived at whose object is a
+    # prop; not R3D's own model, not elsewhere, not with no ship; a beacon
+    # (no form) takes no ship on an ARRIVE
+    chk(held_fire(SP_CIVIL, 6, 6, N.K_BELT, 16) and not held_fire(SP_CIVIL, 6, 6, N.K_STATION, 3)
+        and not held_fire(SP_NONE, 6, 6, N.K_BELT, 16) and not held_fire(SP_HOLD, 6, 0xFF, N.K_BELT, 16)
+        and not held_fire(SP_HOLD, 6, 6, 0, 0), "the held place: rrenc.held_fire")
+    chk(not held_ok(dict(trig=TRIG_ARRIVE, spawn=SP_HOLD, places=1 << (N.K_BEACON - 1)))
+        and held_ok(dict(trig=TRIG_ARRIVE, spawn=SP_HOLD, places=1 << (N.K_BELT - 1)))
+        and held_ok(dict(trig=TRIG_SHORT, spawn=SP_HOLD, places=PCM_SHORT)),
+        'the held rule: no ship on an ARRIVE at a beacon; a belt holds')
     # the shipped talks pack
     tf = text_figures(quiet=True)
     chk(tf['rows'][-1]['ratio'] < 0.6, 'the talks pack to under 60%% at a window-sized chunk')
@@ -1717,7 +1797,7 @@ def selfcheck():
         for b_ in bad:
             print('rrenc selfcheck: FAIL', b_)
         return 1
-    print('rrenc selfcheck: ok (record, odds, roll, pack, set roll, entry table, text, the base)')
+    print('rrenc selfcheck: ok (record, values, held, odds, roll, pack, set roll, entry table, text, the base)')
     return 0
 
 

@@ -195,7 +195,7 @@ def start(img, adapter, seed, fuel=None, odds=0):
     return h, ref
 
 
-def frame(h, ref, g, stats):
+def frame(h, ref, g, stats, held=None):
     """RRV_M_FRAME over FLT's packet with no backdrop; -> [what differs]."""
     sc = h.scene()
     sc[K["RRSC_FLAGS"]] = K["RRSF_EXT"] | K["RRSF_FACET"]  # (FLT's, FAST
@@ -220,7 +220,7 @@ def frame(h, ref, g, stats):
         exp = N.nav_packet(ref, SY, g, "jump", tabs)
         stats["jump frames"] += 1
     else:
-        exp = N.nav_packet(ref, SY, g, "system", tabs)
+        exp = N.nav_packet(ref, SY, g, "system", tabs, held=held)
         stats["system frames"] += 1
         if N.NavView(ref.nav).mode == N.NM_DROP:
             stats["drop frames"] = stats.get("drop frames", 0) + 1
@@ -294,6 +294,53 @@ def contact_frame(h, ref, g, stats, tick):
     if bad:
         raise Part(tick, "an arrived body in CONTACT: %s" % "; ".join(bad))
     stats["contact at here"] = stats.get("contact at here", 0) + 1
+
+
+NE_HDIR, NE_HOLD = K["RRST_NAV"] + 132 + 28, K["RRST_NAV"] + 132 + 34   # (rrnavq.inc)
+
+
+def held_frame(h, ref, g, stats, tick):
+    """THE HELD PLACE's frame (REGULUS-SPEC 23.4.3; rrenc.inc ne_fire): at
+    SHOALS (a belt, the local object a prop) with a ship present, NE_HOLD
+    and NE_HDIR poked as a fire leaves them (the nose at the fire): the
+    backdrop is the place's FORM along that direction (SHOALS given a belt's
+    form, 12, in both records for the frame) - rrnav.nav_packet(held=);
+    with NO form the area's pick, as without. RED ARM: the reference not
+    told of the hold must part from the guest"""
+    nvr = N.NavView(ref.nav)
+    if nvr.here != 6:
+        raise Part(tick, "the held frame's premise: HERE %d, not SHOALS" % nvr.here)
+    d = [ref.WX[2], ref.WY[2], ref.WZ[2]]
+    gst, keep = get_sim(h), ref.flags
+    for st in (gst, ref):
+        st.flags |= S.SF_ENEMY
+    put_sim(h, gst)
+    rec = K["RRST_SYS"] + 16 + 16 * 6 + 15
+    for form in (12, 0):
+        b = h.state()
+        b[rec] = form
+        b[NE_HOLD] = 7
+        b[NE_HDIR:NE_HDIR + 6] = struct.pack("<3h", *d)
+        h.set_state(b)
+        SY["pois"][6]["form"] = form
+        try:
+            bad = frame(h, ref, g, stats, held=(6, d))
+            red = bool(frame(h, ref, g, stats)) if form else True
+        finally:
+            SY["pois"][6].pop("form", None)
+        if bad:
+            raise Part(tick, "a HELD place (form %d): %s" % (form, "; ".join(bad)))
+        if not red:
+            raise Part(tick, "RED ARM: the reference with no hold agrees with the held frame")
+        stats["held frames, form %d" % form] = stats.get("held frames, form %d" % form, 0) + 1
+    b = h.state()
+    b[rec] = 0
+    b[NE_HOLD] = 0
+    h.set_state(b)
+    gst = get_sim(h)
+    gst.flags &= ~S.SF_ENEMY & 0xFF
+    ref.flags = keep
+    put_sim(h, gst)
 
 
 def parley_kind(st):
@@ -500,6 +547,29 @@ def session(img, adapter, seed, ticks, stats, fuel=None, pwant=None, red=False, 
                     step(0, 8)
                     n += 8
                 step(0, 40)
+        # THE HELD PLACE (23.4.3): last, so nothing above is moved - SHOALS
+        # (a belt) arrived at, tried until the reference gets there (an
+        # interception on the way is the reference's too)
+        for _ in range(4):
+            if nv().here == 6 or nv().mode != N.NM_AREA:
+                break
+            step(0, N.CHARGE_T)
+            if not nv().flags & N.NVF_OVERLAY:
+                step(0x1000, 1)
+                step(0, 1)
+            for _ in range(len(SY["pois"]) + 1):
+                if nv().sel == 6:
+                    break
+                step(0x0400, 1)
+                step(0, 1)
+            step(0x2000, 1)
+            n = 0
+            while n < 1600 and not (nv().mode == N.NM_AREA and n > 8):
+                step(0, 8)
+                n += 8
+            step(0, 40)
+        if nv().here == 6:
+            held_frame(h, ref, g, stats, box["tick"])
     except Part as e:
         return e.args
     return None
@@ -540,6 +610,11 @@ def main():
           and stats.get("contact at here", 0) > 0 and stats.get("contact ticks", 0) > 100,
           "11.7.2: FULL (arrived, the jump's zoom) and FAST backdrops compared, "
           "and the subject in contact (%r)" % {k: stats.get(k, 0) for k in keys})
+    hk = ("held frames, form 12", "held frames, form 0")
+    check(all(stats.get(k, 0) > 0 for k in hk), "23.4.3 THE HELD PLACE: at SHOALS with a ship, "
+          "the FORM the backdrop along the nose at the fire, a formless place the area's pick - "
+          "rrnav.nav_packet(held=); RED ARM: the reference told of no hold parts (%r)"
+          % {k: stats.get(k, 0) for k in hk}, "REGULUS-SPEC 23.4.3")
 
     def subj(st):
         nv_ = N.NavView(st.nav)

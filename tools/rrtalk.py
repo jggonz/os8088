@@ -144,7 +144,8 @@ OPS = {
                                         # kind of KINDS (NOTHING NEW)
     "cansite":  (0x0D, "Sw", True),     # (22.14) WHERE names a node with ROOM for
                                         # a site of KIND (NO ROOM THERE)
-    "iffuel":   (0x08, "b", False),     # n jumps of fuel (reserved: the fuel wave)
+    "iffuel":   (0x08, "b", True),      # (REGULUS-SPEC 23.8, 23.16.3) SUBSPACE fuel
+                                        # >= n units (NOT ENOUGH FUEL)
     "ifplace":  (0x09, "", False),      # this place's flag (reserved: the station
                                         # record's RRFS_SPARE)
     # actions
@@ -163,8 +164,9 @@ OPS = {
     "give":     (0x2A, "rv", True),     # (20.13) v of resource r granted (items
                                         # as a purchase lands; no room: LEFT
                                         # BEHIND, said, 20.13.1); `giveitem`
-    "takefuel": (0x2B, "b", False),     # reserved: the fuel wave's
-    "givefuel": (0x2C, "b", False),
+    "takefuel": (0x2B, "b", True),      # (23.8, 23.16.3) SUBSPACE fuel - n units
+                                        # (floor 0)
+    "givefuel": (0x2C, "b", True),      # ...+ n units (to the tank's capacity)
     "setplace": (0x2D, "", False),      # reserved: this place's flag
     "note":     (0x2E, "b", False),     # reserved: a note line by id
     "repair":   (0x2F, "b", False),     # reserved: hull, percent
@@ -411,7 +413,11 @@ def parse_ops(s, where):
                 continue
             if k == "v" and name == "room" and vals[0] >= R_JFUEL:
                 raise SystemExit("%s: room names an item, not %s" % (where, RESNAME[vals[0]]))
-            if k == "v" and vals and vals[0] != R_CR:
+            if k == "v" and vals and vals[0] != R_CR and not (
+                    a in ("$0", "$1") and not (vals[0] < R_JFUEL and is_thing(vals[0]))):
+                # (REGULUS-SPEC 23.16.1) a trade good's or jump fuel's amount
+                # may be $0 / $1 - the record's value, SCALED by the place's
+                # tier; a thing's never (its 8000h is the INSTALL mode)
                 top = THING_MAXN if vals[0] < R_JFUEL and is_thing(vals[0]) else RES_MAXN
                 if not a.isdigit() or not 1 <= int(a) <= top:
                     raise SystemExit("%s: an amount of %s is 1..%d" % (where, RESNAME[vals[0]], top))
@@ -689,6 +695,7 @@ def cond(c, name, vals):
         return have(c, vals[0]) >= amount(c, vals[1])
     if name == "room":                      # (20.13.1) the ship takes them now
         n, fit = fitmode(vals)
+        n = amount(c, n)                    # (23.16.1: $0 / $1, a good's)
         if fit:
             return _RS.give_room(_view(c), vals[0], c["mask"], c["hdmg"], c["docked"]) >= n
         return _RS.hold_room(_cells(c), c["arm"], c["mask"], c["hdmg"], vals[0]) >= n
@@ -698,8 +705,8 @@ def cond(c, name, vals):
         return intel_node(c, vals) is not None
     if name == "cansite":                   # (22.14)
         return site_node(c, vals) is not None
-    if name == "iffuel":
-        return c.get("jfuel", 0) >= vals[0]
+    if name == "iffuel":                    # (23.8, 23.16.3) SUBSPACE fuel
+        return c.get("sfuel", 0) >= vals[0]
     if name == "ifplace":
         return c.get("place", False)
     raise AssertionError(name)
@@ -727,6 +734,7 @@ def act(c, name, vals):
             c["jfuel"] = min(c.get("jcap", 255), c.get("jfuel", 0) + n * JF_LANE)
         else:
             n, fit = fitmode(vals)
+            n = amount(c, n)                    # (23.16.1: $0 / $1, a good's)
             if fit:                             # (20.13.1) INSTALL: a free slot first
                 v, left = _RS.give_fit(_view(c), vals[0], n, c["mask"], c["hdmg"], c["docked"])
                 c["hold"], c["arm"], c["ship"] = v["hold"], v["arm"], v["ship"]
@@ -734,6 +742,10 @@ def act(c, name, vals):
                 c["hold"], c["arm"], left = _RS.hold_give(_cells(c), c["arm"], c["mask"],
                                                           c["hdmg"], vals[0], n)
             c["left"] += left                   # (20.13.1: said on the next node)
+    elif name == "givefuel":                # (23.8, 23.16.3) SUBSPACE fuel, to the cap
+        c["sfuel"] = min(c.get("scap", 255), c.get("sfuel", 0) + vals[0])
+    elif name == "takefuel":
+        c["sfuel"] = max(0, c.get("sfuel", 0) - vals[0])
     elif name == "upgrade":                 # (20.13.2) a grade, free
         v, ok = _RS.ship_upgrade(_view(c), vals[0])
         c["ship"] = v["ship"]
@@ -1033,7 +1045,10 @@ def check(talks=None, quiet=False, drafts=False):
                             t["name"], nd["name"], shown(c["label"])))
                     elif not any(n == "room" and w[0] == gives[0][0]
                                  and fitmode(w)[1] == fitmode(gives[0])[1]
-                                 and fitmode(w)[0] >= fitmode(gives[0])[0] for n, w in c["ops"]):
+                                 and fitmode(w)[0] >= fitmode(gives[0])[0]
+                                 and (fitmode(w)[0] == fitmode(gives[0])[0]   # ($0 / $1:
+                                      or max(fitmode(w)[0], fitmode(gives[0])[0]) < V_V1)  # the same)
+                                 for n, w in c["ops"]):
                         bad.append("%s.%s: give %s ends the talk without its room" % (
                             t["name"], nd["name"], RESNAME[gives[0][0]]))
                 ups = [v[0] for n, v in c["ops"] if n == "upgrade"]

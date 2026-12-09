@@ -963,7 +963,7 @@ st_tconds:
     jae .ok
     mov [st_top], al
     mov bx, [es:si + 1]         ; (the operand, a word or a byte; a
-    mov dx, [es:si + 2]         ; resource's amount after its byte)
+    call st_tdx                 ; resource's amount after its byte)
     push si
     push es
     call st_tcond
@@ -1052,6 +1052,12 @@ st_tcond:
     mov ah, bl
     jmp cx                      ; (CF=1: none - NOTHING NEW, NO ROOM THERE)
 .c7:
+    cmp al, RRTO_IFFUEL         ; (23.8, 23.16.3) IFFUEL n: SUBSPACE fuel
+    jne .c8                     ; >= n units
+    mov es, [rr_ctx + RRC_STATE]
+    cmp [es:RRST_NAV + FNV_SFUEL], bl
+    ret                         ; (CF: below)
+.c8:
     cmp al, RRTO_IFSVC
     jne .ok
     test [st_tsvn], bl
@@ -1062,6 +1068,44 @@ st_tcond:
 .no:
     stc
     ret
+
+; st_tdx - ES:SI at an op -> DX = the word at its operand's second byte (a
+; resource's amount), $0 / $1 resolved (REGULUS-SPEC 23.16.1: a good's or
+; jump fuel's amount may be the record's value; a word that is no amount -
+; another op's bytes - is resolved too, and nothing reads it). Keeps all but
+; DX
+st_tdx:
+    push bx
+    mov bx, [es:si + 2]
+    xchg ax, dx                 ; (the caller's AX kept in DX)
+    call st_tval
+    xchg ax, dx
+    pop bx
+    ret
+
+; st_tsub - (REGULUS-SPEC 23.8, 23.16.3) AL = TAKEFUEL or GIVEFUEL, BL = n,
+; ES = STATE: SUBSPACE fuel - n (floor 0) or + n (to the tank's capacity) -
+; NAV's live tank and the ship record's alike, the segment's recording LOST
+; (st_tjfuel's way, 22.10: its tail). CF=0
+st_tsub:
+    mov ah, [es:RRST_NAV + FNV_SFUEL]
+    cmp al, RRTO_GIVEFUEL
+    je .g
+    sub ah, bl
+    jnc .p
+    xor ah, ah
+    jmp short .p
+.g:
+    add ah, bl
+    jc .c
+    cmp ah, [es:RRST_NAV + FNV_SCAP]
+    jbe .p
+.c:
+    mov ah, [es:RRST_NAV + FNV_SCAP]
+.p:
+    mov [es:RRST_NAV + FNV_SFUEL], ah
+    mov [es:RRST_RUN + RRRN_SHIP + RRSH_SFUEL], ah
+    jmp st_tjfuel.lost
 
 ; st_tval - BX = an amount operand -> AX (V0, V1 for their codes)
 st_tval:
@@ -1107,8 +1151,12 @@ st_tcargo:
 st_tact:
     mov al, [es:si]
     mov bx, [es:si + 1]
-    mov dx, [es:si + 2]         ; (a resource's amount)
+    call st_tdx                 ; (a resource's amount)
     mov es, [rr_ctx + RRC_STATE]
+    cmp al, RRTO_TAKEFUEL       ; (REGULUS-SPEC 23.16.3) SUBSPACE FUEL:
+    je st_tsub                  ; TAKEFUEL, GIVEFUEL n units
+    cmp al, RRTO_GIVEFUEL
+    je st_tsub
     cmp al, RRTO_TAKE           ; (20.13) TAKE, GIVE r v: CR as takecr,
     je .rs                      ; givecr; a trade good through the hold
     cmp al, RRTO_GIVE
@@ -1747,12 +1795,12 @@ st_tneed:
 ; amount word: `give JFUEL n` - n lanes (STN_LANEF units each) into the jump
 ; tank, to its capacity: NAV's live tank and the ship record's alike, and,
 ; out of the tick, the segment's recording LOST (17.14). A take: nothing
-; (RESERVED; tools/rrtalk.py refuses it in a shipped talk). CF=0
+; (RESERVED; tools/rrtalk.py refuses it in a shipped talk). DX is the
+; amount RESOLVED ($0, $1: st_tdx, 23.16.1). CF=0
 st_tjfuel:
     cmp al, RRTO_GIVE
     jne .x
-    mov bx, dx
-    call st_tval
+    xchg ax, dx
     mov cl, STN_LANEF
     mul cl                      ; (AH:AL: n < 26 in any shipped talk)
     or ah, ah
@@ -1766,6 +1814,7 @@ st_tjfuel:
 .p:
     mov [es:RRST_NAV + FNV_JFUEL], al
     mov [es:RRST_RUN + RRRN_SHIP + RRSH_JFUEL], al
+.lost:                          ; (st_tsub's tail too)
     or byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
 .x:
     clc

@@ -387,3 +387,33 @@ The report's checklist, as built:
 - [x] MEASURED: SPEC 23.15.6 (bytes, RAM, disk, the 5150's times).
 - [ ] Authoring past the first 20 encounters - the owner's or a writer's,
   to the library's rule (23.15.4).
+
+## Wave E6: fifty standalone encounters, and what they stand on (2026-12-09)
+
+The owner: *"start the non-mission encounters buildout... Encounters also
+need to be able to scale themselves, and prep them for modifying rewards
+slightly based on reputation with the faction (if it is a positive
+interaction with the faction). Lets start by building out 50 different
+standalone encounters."* Balance is NOT a goal: every amount is a
+placeholder (docs/plans/regulus-encounters/CATALOGUE.md).
+
+**Part A - the machinery (SPEC 23.16, `RR_ABI` 137):**
+- [x] SCALING: one rule, V x (4 + tier) / 4 (the missions' D5), at the fire
+  in NAV (`ne_scale`), so `{0}` `{1}` and every `$0` `$1` see it; a good's
+  and jump fuel's AMOUNT may be `$0` / `$1` (TLK's `st_tdx`).
+- [x] REWARDS: `ER_SPAWN` bits 5-6 mark V0 / V1 a reward from the record's
+  faction (else the holder); nudged by STANDING (+v x s / 64 when s > 0)
+  through ONE read, `ne_rep` - **neutral (0) until the missions wave lands
+  `RRRN_STAND`**.
+- [x] SUBSPACE fuel ops: `iffuel`, `takefuel`, `givefuel` (23.8, 23.16.3).
+- [x] THE HELD PLACE (23.4.3, exactly as designed; 23.16.5): +146 bytes of
+  NAV; the coordinator's binding reading - no second guest slot, no prop
+  ship and prop place together, R3D's object limit untouched.
+- [ ] ~~`ROUTE`~~ - not built: it moves `RR_SIMVER` and every recording
+  (23.16.4); `SHORT` covers the fifty.
+- [ ] ~~`branch`~~ - the missions wave's; not landed.
+- [ ] ~~hull damage / repair ops~~ - the hull is the simulation's (23.16.4).
+- [x] Sets: `HAILS` `SF_CORE` (the pool's first seven E1-E2's in every
+  galaxy); `RG.calm` zeroes EVERY record of the pool (23.16.6).
+
+**Part B - the fifty:** SPEC 23.17 and the catalogue.

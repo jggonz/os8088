@@ -3661,7 +3661,7 @@ def arrived_full(st, poi):
     return poi is not None and poi == subj and not st.flags & S.SF_ENEMY
 
 
-def nav_packet(st, sy, g, row, tables=None):
+def nav_packet(st, sy, g, row, tables=None, held=None):
     """THE FRAME'S PACKET as NAV writes it (rrnav.asm nv_fsys, nv_fjump):
     row 'system' - the backdrop of the area's pick into a packet FLT left
     without one, and the marker list with the overlay in effect (AREA,
@@ -3681,7 +3681,17 @@ def nav_packet(st, sy, g, row, tables=None):
     if row == 'system':
         dirs = poi_dirs(sy, nv.P, nv.items())
         it = nav_pick(st, sy)
-        if it is not None:
+        if held is not None and nv.mode != NM_DROP and form_kind(sy['pois'][held[0]]):
+            # A HELD PLACE (REGULUS-SPEC 23.4.3; `held` = (POI, its world
+            # direction - the nose at the fire): its FORM the backdrop the
+            # whole time, at the area's ceiling (a ship is here: FAST stands).
+            # A place with no form: the area's pick (HERE is on no sphere, so
+            # 23.4.3's map square is not drawn)
+            h, d = held
+            out['bd'] = bd_fields(sy, h, list(d), T_PLANET_AREA, W, dirs[sy['light']],
+                                  eye_dir(sy['pois'][h], nv.P))
+            out['full'] = arrived_full(st, h)
+        elif it is not None:
             out['bd'] = bd_fields(sy, it['i'], [it['d0'], it['d1'], it['d2']], it['t'], W,
                                   dirs[sy['light']], eye_dir(sy['pois'][it['i']], eye_at(nv, it['i'])))
             out['full'] = arrived_full(st, it['i'])

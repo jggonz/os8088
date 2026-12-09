@@ -3167,10 +3167,25 @@ nv_fsys:
     call nv_full                ; (the drop-out's subject FULL - 11.7.2)
     xor bh, bh
     call nv_ddisc
-    jmp short .mk
+    jmp .mk
 .ar:
     call nv_dirs0
     jc .mk
+    mov bl, [NE_HOLD]           ; (23.4.3) A HELD PLACE: its FORM the
+    dec bl                      ; backdrop the whole time, along NE_HDIR
+    js .pa                      ; at the area's ceiling (the ship is here:
+    xor bh, bh                  ; FAST stands - nv_full); a place with no
+    call nv_poi                 ; form, the area's pick (no square: HERE
+    test byte [si + 15], 0Fh    ; is not on the sphere)
+    jz .pa
+    mov si, NE_HDIR
+    mov di, NP_D
+    call nv_cp3
+    mov ax, NV_T_PLANET_AREA
+    mov di, 6
+    call nv_bdw
+    jmp short .mk
+.pa:
     mov dx, 8000h               ; the pick: the item furthest ahead (the
     mov di, 0FFFFh              ; first of equals), inside FA_ZMIN
     mov cl, [NV + NVB_NITEM]
