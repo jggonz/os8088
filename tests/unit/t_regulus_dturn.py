@@ -19,7 +19,9 @@ Host only, no MartyPC:
     Up, Up+Left, Roll+Left, all three and random holds; with Up+Left held
     the published turn is THE SAME EVERY TICK after the first few;
   * RED ARM: the sign fix (`xor dh, 3`) doctored to a no-op must part the
-    guest from the reference. (DTURN_BIN and DTURN_ASM name another
+    guest from the reference. (DTURN_TREE names another build tree - make
+    BUILD=<dir> RRTURNALL=1's, REGULUS-SPEC 12.5.1.3, is held to rrsim's
+    TURN_ALL with it. DTURN_BIN and DTURN_ASM name another
     rrflt.bin and its source, to hold the same-every-tick check to it: the
     tree before 12.5.1.1 fails it - pitch, yaw, pitch, yaw.)
 
@@ -231,9 +233,14 @@ def main():
     import os88build
     t0 = time.time()
     host()
-    t = os88build.tree(targets=("regulus.o88",))
-    TREE = t.dir
-    img = open(os.path.join(t.dir, "rrflt.bin"), "rb").read()
+    if os.environ.get("DTURN_TREE"):        # another tree: make RRTURNALL=1's
+        TREE = os.environ["DTURN_TREE"]     # is held to rrsim TURN_ALL
+        sw = open(os.path.join(TREE, "rrgen", "rrturnsw.inc")).read()
+        S.TURN_ALL = sw.split()[-1] == "1"
+        print("t_regulus_dturn: the tree %s, TURN_ALL %s" % (TREE, S.TURN_ALL))
+    else:
+        TREE = os88build.tree(targets=("regulus.o88",)).dir
+    img = open(os.path.join(TREE, "rrflt.bin"), "rb").read()
     off, equ = labels(img)
     L = dict(off)
     L["SC_dpitch"] = equ["SC_dpitch"]

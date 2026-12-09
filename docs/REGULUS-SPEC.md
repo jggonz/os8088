@@ -5530,6 +5530,76 @@ W1's idle slack 861 -> 755. No `RR_SIMVER`, no `RR_ABI`; the 56 recordings
 cannot move (`regulus-dturn`: the block equal to `rrsim.tick` after every
 tick, every class; `regulus-civil-exact` too).
 
+### 12.5.1.3 The comparison build: every held axis turns (`RRTURNALL=1`, not shipped)
+
+12.5.1.1 straightens the dust; the OBJECTS still step one axis a frame,
+because 12.5.1 pays one axis a tick. The question the owner asked is what
+paying every held axis would cost and look like, so it is a BUILD, off as
+shipped: `make BUILD=<dir> RRTURNALL=1 <dir>/regulus360.img` (a NASM
+define, `RR_TURNALL` in the generated `rrgen/rrturnsw.inc`, stamp-tracked;
+its own tree, never `build/`). With the knob off FLT and the package are
+byte-identical to the tree without it. `rrsim.py`'s twin is the
+environment variable `RRSIM_TURNALL=1` (`TURN_ALL`; a different name, so
+that make's variable cannot reach the build's own tools).
+
+- **The rule.** One shared `tacc`: `tacc += turn_rate`; a tick it CARRIES
+  turns every held axis one half step (`turn_k + 1`), pitch, yaw, roll in
+  that order, and `tnext` follows the last axis turned. Each held axis turns
+  `turn_rate` / 256 half steps a tick - the rate 12.5.1 gives it - but all
+  together, on the same ticks (the fighter: two ticks of three). One held
+  axis is the shipped rule exactly; two or three are up to three turns a
+  tick where the shipped rule makes one.
+- **The dust** keeps 12.5.1.1's owed path (what each held axis is owed,
+  its lag in the band) without the three-axis clamp: the rule now pays
+  `n x turn_rate`, so `FL_DRATE3` does not apply. Publishing what was PAID
+  per axis instead would be 1, 1, 0 half steps on the three ticks - the
+  staircase in time 12.5.1.1 removed.
+- **The recordings do not replay.** No `RR_SIMVER` moves (it is not a
+  shipped rule): under `RRSIM_TURNALL=1` 8 of the 56 replay and 48 do
+  not. The ATTRACT DEMO (15.3) is one of
+  the 48: in the knob build it plays its inputs through a fight that goes
+  its own way (the gunship 0.17-1.5 km, missiles, the player's guns), runs
+  to the stream's end (3,216 ticks, as on the shipped build), leaves
+  `BAD0h` in `RRDB_TRACE`, and returns to the title 72 ticks later. Nothing
+  else differs; MartyPC, CGA, 2026-12-09.
+
+Measured (MartyPC, `os8088_5150_cga_gla`, the shipped tree with
+12.5.1.1 against the knob build; the same scenes as 12.5.1.2 and 6.5):
+
+| | shipped | knob |
+|---|---|---|
+| open space, CORSAIR v gunship, 1 tick a frame: cycles a tick, mean / worst of 48 - nothing held | 8,324 / 11,416 | 8,282 / 11,160 |
+| one axis (Up) | 13,072 / 16,744 | 13,008 / 21,844 |
+| two (Up+Left) | 12,033 / 16,164 | 14,114 / 24,832 |
+| three | 12,251 / 17,549 | 15,499 / 23,409 |
+| the turn and the dust's code (`.tn` to the thrust), mean: Up / Up+Left / three | 3,379 / 5,847 / 4,332 | 3,134 / 6,794 / 7,056 |
+| frames a second, open space: Up / Up+Left / three | 33.1 / 36.4 / 36.3 | 32.7 / 36.4 / 35.1 |
+| the fight (6.5, 2 ticks a frame, 237 frames), EMPTY: the 2 ticks, mean / worst 10% | 27,531 / 29,916 | 29,390 / 33,638 |
+| ... a frame, mean / worst 10% (frames a second) | 322,718 / 381,686 (14.8) | 323,351 / 381,358 (14.8) |
+| the fight, the planet (area 6): the 2 ticks | 27,805 / 31,359 | 29,400 / 35,830 |
+| ... a frame (frames a second) | 356,680 / 446,249 (13.4) | 357,491 / 445,345 (13.4) |
+
+So a tick with two axes held costs ~2.1k cycles more at the mean and three
+~3.2k (the extra turns: one `fl_turns` call each); at one tick a frame
+(131k cycles) that is 1.6% and 2.5% of a frame, the worst ticks seen 25k
+against 17.5k. In the fight it is ~1.7k cycles a frame at the mean (0.5%;
+the bench holds yaw throughout and pitch and roll in turn) and +3.7k to
+4.5k in the worst tenth of the sim's two ticks (about 1%); the frame rate
+does not move (the frame totals differ by the scene's own noise, the
+player's attitude now being different). The bench's per-frame check
+against `rrsim` under `RRSIM_TURNALL=1` is EXACT on both areas.
+
+What it looks like (Up+Left held, open space, per frame): the dust is the
+same as shipped (-217, -217 every frame; 12.5.1.1); the enemy's centre,
+shipped, steps one axis a frame - (-26, +3), (-1, +31), (-60, +4), (-1,
++34) view units, rms 63 across its line - and, in the knob build, both at
+once on two frames of three - (-28, +29), (-32, +33), (-1, +4) - rms 1.3
+across its line: a diagonal with a pause every third frame (the third
+tick owes nothing), where it was a staircase. Bytes: FLT's image 25,255 ->
+25,192 (-63: one turn loop instead of the round robin, no clamp), the
+package 251,506 -> 251,474. Trail pictures and the raw frames:
+`build/regulus-proto/turnjitter/stage2/` (not in the tree).
+
 ### 12.5.2 `RR_SIMVER` 7's cost
 
 What Wave 7 adds to a tick: the ALT mount's and the flare key's tests, the

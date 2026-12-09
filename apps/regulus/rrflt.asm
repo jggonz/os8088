@@ -76,6 +76,7 @@
         RR_VERB fl_opts             ; 6 RRV_W1_OPTS
     RR_VERBS_END
 
+%include "rrturnsw.inc"             ; RR_TURNALL: make RRTURNALL=1's (12.5.1.3)
 %include "rrsim.inc"                ; GENERATED: the block's map, the presets
 
 %if FSIM_SIZE > RRST_NAV || FSIM_NAV != RRST_NAV || FSIM_NAV + FSIM_NVB > RRST_SIMMAX || FSIM_START != RRST_SIMMAX
@@ -1762,6 +1763,55 @@ fl_sim:
     mov [FS_tacc], dl               ; nothing held: tacc = 0
     jmp .s4
 .tn:
+%if RR_TURNALL
+    ; RRTURNALL=1 (REGULUS-SPEC 12.5.1.3, a COMPARISON build, never shipped;
+    ; rrsim TURN_ALL): every held axis is owed turn_rate / 256 half steps a
+    ; tick, one shared tacc; a tick it carries turns EVERY held axis a half
+    ; step, pitch, yaw, roll in that order, and tnext follows the last one
+    ; (one held axis: the shipped rule exactly)
+    mov al, [FS_pstat + FSS_turn_rate]
+    add [FS_tacc], al
+    jnc .dust                       ; under a half step: none
+    mov cl, 0                       ; CL = 2 x the axis
+.va:
+    mov ch, dl
+    shr ch, cl
+    test ch, 1
+    jz .vz
+    push cx
+    push dx
+    mov ah, cl
+    shr ah, 1
+    inc ah
+    cmp ah, 3
+    jb .vx
+    mov ah, 0
+.vx:
+    mov [FS_tnext], ah
+    mov bl, dh
+    shr bl, cl
+    and bx, 3                       ; which bit of the pair: 1 or 2
+    add bl, cl
+    dec bx                          ; fl_turns row: 2 axis + which bit - 1
+    shl bx, 1
+    mov al, [FS_pstat + FSS_turn_k]
+    inc ax                          ; a half step: shift turn_k + 1
+    mov cl, al                      ; its angle comes off the axis's dust
+    mov dx, FL_TURNU                ; lag (12.5.1.1)
+    shr dx, cl
+    xor dx, [es:fl_dsgn + bx]
+    sub dx, [es:fl_dsgn + bx]
+    mov si, [es:fl_dacc + bx]
+    sub [si], dx
+    call fl_kset                    ; AL = the shift (keeps BX)
+    call [es:fl_turns + bx]
+    pop dx
+    pop cx
+.vz:
+    add cl, 2
+    cmp cl, 6
+    jb .va
+%else
     mov al, [FS_pstat + FSS_turn_rate]
     xor ah, ah
     mov bl, [FS_tacc]
@@ -1830,16 +1880,19 @@ fl_sim:
     call fl_kset                    ; AL = the shift (keeps BX)
     call [es:fl_turns + bx]
     pop dx
+%endif
 .dust:                              ; --- 2b the dust (REGULUS-SPEC 12.5.1.1,
     and dh, 3Fh                     ; rrsim DustTurn; cosmetic): each held
     xor dh, 3                       ; axis publishes what it is OWED, its
     mov al, [FS_pstat + FSS_turn_rate]  ; lag kept in the band. DH: the
+%if RR_TURNALL = 0
     cmp dl, 15h                     ; pairs, pitch's swapped - bit 2a set:
     jne .d0                         ; the dust turns down. Three held: at
-    cmp al, FL_DRATE3               ; most 512 / 3
-    jbe .d0
+    cmp al, FL_DRATE3               ; most 512 / 3 (RRTURNALL=1: every axis
+    jbe .d0                         ; is paid its rate, no clamp)
     mov al, FL_DRATE3
 .d0:
+%endif
     mov ah, FL_DMUL
     mul ah                          ; rate x 163 (163 = 10430 / 64)
     mov cl, [FS_pstat + FSS_turn_k]
