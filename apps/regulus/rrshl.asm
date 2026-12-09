@@ -45,13 +45,14 @@
         RR_VERB sh_frame            ; 5 RRV_M_FRAME
     RR_VERBS_END
 
-%define FSIM_NOAREAS                ; (the areas' names, not FLT's table)
+%define FSIM_NOAREAS                ; (the FA_ numbers, not FLT's table)
 %include "rrsim.inc"                ; GENERATED: the block's map, the presets
 %include "rrshipf.inc"              ; GENERATED: the classes (the slot box's names)
 %include "rrtitle.inc"              ; GENERATED: the front screen's (15.9)
 %include "rrnewrun.inc"             ; GENERATED: NEW RUN's words (15.10)
 %include "rrtopic.inc"              ; GENERATED: the topics (19.11): SHIPS
 %include "rrdemo.inc"               ; GENERATED: the demo's sizes (rrpack.py)
+%include "rrgalv.inc"               ; GENERATED: RG_REGFIN, the run's end (18.26.4)
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
 SH_VER      equ 0x0001
@@ -116,8 +117,8 @@ sh_init:
     mov byte [sh_gen], 0
     mov word [sh_pl], 1 << 8 | 2    ; a CORSAIR against a gunship...
     mov byte [sh_liv], 0            ; ...as authored (11.6.3)...
-    mov byte [sh_ar], FA_DEFAULT    ; ...in the default area
-    mov word [sh_gseed], 1234h      ; SYS's seed (18.10: kept, not saved)
+    mov byte [sh_ar], 0             ; ...at REGULUS (18.26.5)
+    mov word [sh_gseed], 1234h      ; the generated system's seed (18.10: kept, not saved)
     mov word [sh_rseed], 2A17h      ; NEW RUN's galaxy seed (18.17: the same)
     mov word [sh_rsq], 0            ; (and sh_rsx: no run's save pending)
     mov byte [sh_rend], 0
@@ -1188,6 +1189,22 @@ sh_fbar:
 
 sh_f_shint:                         ; (15.8.5) the hints as foot bars
     mov si, sh_s_shint
+    cmp byte [sh_ar], 1             ; (the generated system: its SEED, and
+    jne sh_fbar                     ; the keys that change it - 18.26.5)
+    push es                         ; (the row's DI, CX and DX are the
+    push di                         ; bar's: kept)
+    push cx
+    push dx
+    push ds
+    pop es
+    mov di, sh_s_shseed + 5
+    mov dx, [sh_gseed]
+    call sh_hex4
+    pop dx
+    pop cx
+    pop di
+    pop es
+    mov si, sh_s_shseed
     jmp sh_fbar
 sh_f_ohint:
     mov si, sh_s_ohint
@@ -1459,9 +1476,9 @@ sh_setup:
     mov [sh_liv], al
     jmp short .redraw
 .k2a:
-    cmp byte [sh_row], 2            ; the AREA row on SYS: a typed hex digit
-    jne .k2b                        ; or R (18.10)
-    cmp byte [sh_ar], FA_NPUBLIC + 1
+    cmp byte [sh_row], 2            ; the SYSTEM row on the generated one: a
+    jne .k2b                        ; typed hex digit or R (18.10, 18.26.5)
+    cmp byte [sh_ar], 1
     jne .k2b
     push ax
     mov al, [sh_key]                ; (AL is the row here: the typed key)
@@ -1478,7 +1495,7 @@ sh_setup:
     mov cl, FS_NENEMY               ; (RR_SIMVER 26: six; civil rows not)
     cmp bl, 2
     jb .nc
-    mov cl, FA_NPUBLIC + 2          ; ...or SHL's areas, KESTREL and SYS
+    mov cl, 2                       ; ...or the two systems (18.26.5)
 .nc:
     mov al, [sh_pl + bx]
     cmp ah, S_LEFT
@@ -1511,21 +1528,15 @@ sh_setup:
     shl ah, 1
 .sl:
     jmp sh_scenel
-.fly:                               ; THE FIGHT: the scenario, a fresh seed
-    call sh_scen0                   ; off the tick counter, and FLT's next
-    mov al, [sh_ar]                 ; tick sets it up (RRSNF_NEW)
-    cmp al, FA_NPUBLIC              ; THE SYSTEM (17.7, Wave N4): a SYSTEM
-    je .sys                         ; flight at its first station, no enemy
-    ja .gen
-    mov [es:RRST_SCEN + RRSN_AREA], al
-    mov al, RRMO_FLIGHT
-    jmp sh_mode_go
-.sys:
+.fly:                               ; THE FLIGHT: the scenario, a fresh seed
+    call sh_scen0                   ; off the tick counter, and NAV's next
+    cmp byte [sh_ar], 0             ; tick sets it up (RRSNF_NEW): a SYSTEM
+    jne .gen                        ; flight (17.7) at its first station
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS
     mov byte [es:RRST_SCEN + RRSN_AREA], 0  ; (FLT's area EMPTY: NAV's sky)
     mov al, RRMO_SYSTEM
     jmp sh_mode_go
-.gen:                               ; SYS <seed> (18.10): the same, generated
+.gen:                               ; the generated one (18.10): the same
     mov ax, [sh_gseed]
     mov [es:RRST_SCEN + RRSN_SYSSEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS | RRSNF_GEN
@@ -1638,15 +1649,11 @@ sh_f_ship:
     mov si, sh_names
     cmp bl, 2
     jb .nm
-    mov si, fa_names
-    cmp byte [sh_ar], FA_NPUBLIC
-    jb .nm
-    ja .sy
-    mov si, sh_s_sys                ; (the SYSTEM's: one name, at index 0)
+    mov si, sh_s_regul              ; (the SYSTEM row, 18.26.5: REGULUS...
     xor ax, ax
-    jmp short .nm
-.sy:
-    call sh_sysname                 ; SYS <seed>: its 8 cells
+    cmp byte [sh_ar], al
+    je .nm
+    call sh_sysname                 ; ...or the generated system's name)
     jmp short .n8
 .nm:
     add si, ax
@@ -1670,14 +1677,49 @@ sh_f_ship:
     call sh_lstrn
     jmp sh_lclose
 
-; sh_sysname - 'SYS ' and the seed in four hex digits at ES:DI (8 cells).
-; sh_hex4 - DX in four hex digits at ES:DI
+; sh_sysname - the generated system's NAME at ES:DI (ES = ours), 8 cells,
+; blank-padded (REGULUS-SPEC 18.26.5): its star's, made as the galaxy names
+; a node - rg_name (rrname.inc, NAV's own source) on the seed ^ RG_NAME_XOR,
+; longest 7, nothing taken - so the row shows the name the flight will
+; have. Clobbers AX BX CX DX SI (sh_f_ship's .n8 needs none of them)
 sh_sysname:
-    mov ax, 'SY'
-    stosw
-    mov ax, 'S '
-    stosw
-    mov dx, [sh_gseed]
+    push di
+    mov ax, [sh_gseed]
+    xor ax, RG_NAME_XOR
+    mov [RG_SEED], ax
+    mov byte [RG_ML], 7
+    xor bx, bx
+    call rg_name
+    pop di
+    mov si, RG_NM
+    mov cx, 8
+.c:
+    lodsb
+    or al, al
+    jnz .s
+    mov al, ' '
+.s:
+    stosb
+    loop .c
+    ret
+; the name maker's draw and odds as SHL needs them (the name is the only
+; one made: nothing is taken, nothing kept - RG_SETUP; no sound to poll)
+rg_draw:
+    mov ax, 25173
+    mul word [RG_SEED]
+    add ax, 13849
+    mov [RG_SEED], ax
+    mov al, ah
+    xor ah, ah
+    ret
+rg_chance:
+    call rg_draw
+    cmp al, cl
+    ret
+%define RG_SETUP                    ; (the one name: no rg_taken, no rg_keep, no fallback - t_regulus_gal)
+%include "rrname.inc"               ; rg_name, NAV's (REGULUS-SPEC 18.6)
+
+; sh_hex4 - DX in four hex digits at ES:DI
 sh_hex4:
     mov cx, 4
 .h:
@@ -2167,6 +2209,10 @@ sh_runtk:
     je .sv
     mov al, [es:RRST_RUN + RRRN_GAL + 2]
     cmp al, [es:RRST_RUN + RRRN_NODE]
+    jne .sv
+    cmp byte [es:RRST_NAV + FNV_MODE], FNM_AREA ; (18.26.4) at its FINAL
+    jne .sv                         ; PLACE, KEYSTONE: the end until the
+    cmp byte [es:RRST_NAV + FNV_HERE], RG_REGFIN ; endgame mission's
     jne .sv
     cmp byte [sh_res], 0            ; (a death first)
     jne .sv
@@ -2941,12 +2987,7 @@ sh_demo_go:
     rep movsb
     add si, [sh_sbuf + 26]          ; (past a system record: 17.14)
     or byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_LOAD
-    mov al, [sh_ar]                 ; (the area is cosmetic: the one chosen;
-    cmp al, FA_NPUBLIC              ; SYS shows as KESTREL does)
-    jbe .ar
-    mov al, FA_NPUBLIC
-.ar:
-    mov [es:RRST_SCEN + RRSN_AREA], al
+    mov byte [es:RRST_SCEN + RRSN_AREA], FA_DEFAULT ; (the area is cosmetic)
     mov [sh_dp], si
     add si, [sh_sbuf + 22]
     mov [sh_dlim], si
@@ -3976,7 +4017,7 @@ sh_scenea:                          ; (DL = the yaw, 256ths: RESULT's, 18.22.2)
     mov [es:RRSC_BD + RRSB_KIND], ax    ; no backdrop (KIND, NBLOB)
     mov [es:RRSC_FLASH], ax         ; no hit flash, no marks: the flight's (the
     mov [es:RRSC_NMARK], al         ; demo's) last, which nobody counts down here
-    mov byte [es:RRSC_NLINE], 0
+    mov [es:RRSC_NLINE], al         ; (AL, not an immediate: 2 bytes of M1)
     mov byte [es:RRSC_NDUST], 16
     mov [es:RRSC_YAW], ax
     mov [es:RRSC_PITCH], ax
@@ -4550,13 +4591,13 @@ sh_s_paused: db 'PAUSED', 0          ; (F8, P: any key resumes - 19.12.2)
 sh_s_leaveq: db 'LEAVE? Y/N', 0      ; (a run's Esc: Y, Enter or Esc leaves)
 sh_s_gal:   db 'GALAXY < '          ; (9: the seed's four digits follow)
 sh_s_skirm: db 'SKIRMISH SETUP', 0
-sh_s_sys:   db 'KESTREL'            ; the SETUP's SYSTEM choice (7 cells, and a
-                                    ; space: 18.10's 8)
 sh_s_shint: db '|ARROWS| CHOOSE  |ENTER| FLY  |ESC| BACK', 0
+sh_s_shseed: db 'SEED ????  |0-F R| SEED  |ENTER| FLY', 0   ; (sh_f_shint: the seed)
+%include "rrnamet.inc"              ; GENERATED: rg_name's tables (rrgal.py --emit)
 sh_s_rhint: db '|ENTER| NEW FIGHT  |F9| SAVE FLIGHT', 0
 sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
 sh_s_enemy: db 'ENEMY '
-sh_s_area:  db 'AREA  '
+sh_s_area:  db 'SYSTEM'
 sh_names:   db 'FIGHTER', 'GUNSHIP', 'RAIDER ', 'CUTTER ', 'PICKET ', 'FRIGATE'
             db 'WREN   ', 'PILGRIM', 'ATLAS  ', 'LANTERN', 'MAGPIE ' ; (RR_SIMVER 42,
             db 'BIGBOX ', 'PROWLER', 'WARDEN ', 'JALOPY ', 'TALON  ' ; 19.9.3)
@@ -4689,7 +4730,12 @@ SV sh_idle, 2
 SV sh_pl, 1                         ; the player's ship...
 SV sh_en, 1                         ; ...and the enemy's (sh_pl + 1)
 SV sh_ar, 1                         ; ...and the area (sh_pl + 2)
-SV sh_gseed, 2                      ; SYS's seed (18.10)
+SV sh_gseed, 2                      ; the generated system's seed (18.10)
+SV RG_NM, 16                        ; rg_name's (rrname.inc): the name made,
+SV RG_SEED, 2                       ; its stream, its longest, its length, its
+SV RG_ML, 1                         ; tries left and its middle's flag
+SV RG_LEN, 1
+SV RG_MIDF, 1
 SV sh_rseed, 2                      ; NEW RUN's galaxy seed (18.17)
 SV sh_liv, 1                        ; SETUP's enemy's LIVERY (11.6.3), 0..RRL_COUNT
 SV sh_row, 1

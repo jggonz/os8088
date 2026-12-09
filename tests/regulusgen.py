@@ -6,20 +6,21 @@ with CGA and Hercules and the XT with VGA, the game on its own clock
 For each machine: boot, open B:/REGULUS.O88, and from then on only keys -
 
   1. Enter at the window (the door, TITLE), Enter (SETUP), Down, Down (the
-     AREA row), Right, Right: the row on SYS, SHL's seed 1234h (18.10's
-     start, read out of SHL's bss);
-  2. R: a new seed (off the tick counter: not 1234h); then F 2 F 4 typed
-     (lower case, as a key press makes them): the seed F2F4h, a digit
-     shifted in a press - F2F4h is tier 1's (SETUP's context) deepest
-     refusal seed, five attempts, so the guest's generation runs its
+     SYSTEM row), Right: the row on the generated system (value 1, after
+     REGULUS: 18.26.5), SHL's seed 1234h (18.10's start, read out of SHL's
+     bss);
+  2. R: a new seed (off the tick counter: not 1234h); then 1 F 8 D typed
+     (lower case, as a key press makes them): the seed 1F8Dh, a digit
+     shifted in a press - 1F8Dh is one of tier 1's (SETUP's context)
+     deepest refusal seeds under GENVER 9, five attempts, so the guest's generation runs its
      costliest path here;
   3. Enter: mode SYSTEM, NAV in M2; RRST_SYS read at a frame's end is
-     `rrgal.py emit F2F4` byte for byte, NAV here = the home station (the
+     `rrgal.py emit 1F8D` byte for byte, NAV here = the home station (the
      first local POI), the local object a station, no enemy;
   4. the GENERATION'S CYCLES at the door: MartyPC's cycle counter at NAV's
      rg_gen and at its return, every time it runs on the way in (INIT; the
      first TICK finds the record made and does not make it again) - printed
-     in cycles and ms of a 4.77 MHz 8088 - for F2F4h and for 1234h typed
+     in cycles and ms of a 4.77 MHz 8088 - for 1F8Dh and for 1234h typed
      back (the first flight, 1234h as SETUP starts it, loads NAV and so
      tells the row NAV's segment; Esc back to SETUP keeps the row and the
      seed, 18.10).
@@ -84,8 +85,8 @@ from os88fixture import need                                # noqa: E402
 K = rrprobe.K
 MACHINES = (("cga", "os8088_5150_cga_gla"), ("herc", "os8088_5150_herc_gla"),
             ("vga", "os8088_xt_vga"))
-SEED = 0xF2F4
-TYPED = ("KeyF", "Digit2", "KeyF", "Digit4")
+SEED = 0x1F8D           # (GENVER 9: tier 1's five-attempt seed, t_regulus_genmod)
+TYPED = ("Digit1", "KeyF", "Digit8", "KeyD")
 FAILS = []
 NK.FAILS = FAILS                # (regulusnavkeys' checks - the fight's music in
                                 # `use` and `lane` - count as this row's: they
@@ -168,7 +169,10 @@ def gen_cycles(m, p, nav_seg, go, label="rg_gen", order=None):
     gets "gen" and "video" in the order they were reached (18.17: the
     generation first, the page still up)"""
     at = label_off("build/rrnav.lst", label)
-    ret = [o for o in lst_offs("build/rrnav.lst", r"call %s\b" % label)][-1] + 3   # (nv_reinit's:
+    if label == "rg_gen":               # (nv_reinit's: `call bx`, rg_gen or
+        ret = [o for o in lst_offs("build/rrnav.lst", r"call bx\b")][-1] + 2   # rg_genr,
+    else:                               # 18.26.5)
+        ret = [o for o in lst_offs("build/rrnav.lst", r"call %s\b" % label)][-1] + 3   # (nv_reinit's:
                                         # the first is SELFTEST's door)
     out = []
     if os.environ.get("RGDEBUG"):
@@ -289,7 +293,7 @@ def fly(m, p, tag, seed, cyc):
 
 def one(tag, machine):
     rng_shl = bss_off("build/rrshl.lst", r"mov word \[sh_gseed\], 1234h")
-    ar_shl = bss_off("build/rrshl.lst", r"mov byte \[sh_ar\], FA_DEFAULT")
+    ar_shl = bss_off("build/rrshl.lst", r"mov byte \[sh_ar\], 0 ")
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
         m = ui.m
@@ -306,17 +310,16 @@ def one(tag, machine):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
-        for _ in range(2):
-            NK.key(p, "ArrowRight", "the area choice")
+        NK.key(p, "ArrowRight", "the SYSTEM row: the generated system")
         p.wait_ticks(2)
         ar = shl_read(m, p, ar_shl, 1)[0]
         sd0 = struct.unpack("<H", shl_read(m, p, rng_shl, 2))[0]
-        check(ar == S.FA_NPUBLIC + 1 and sd0 == 0x1234,
-              "%s: SETUP's AREA row after Right x2 from the default: value %d, "
-              "seed %04X (want SYS, %d, and 1234h - 18.10)"
-              % (tag, ar, sd0, S.FA_NPUBLIC + 1))
+        check(ar == 1 and sd0 == 0x1234,
+              "%s: SETUP's SYSTEM row after Right from REGULUS: value %d, "
+              "seed %04X (want the generated system, 1, and 1234h - 18.26.5)"
+              % (tag, ar, sd0))
         RF.shot(m, tag, "g0-setup-sys")
-        # the first flight: 1234h as SETUP starts it (TERUS, 18.3's example)
+        # the first flight: 1234h as SETUP starts it (KATAKOS since GENVER 9)
         NK.key(p, "Enter", "SETUP -> fly SYS 1234")
         nav_seg = fly(m, p, tag, 0x1234, None)
         if nav_seg is None:
@@ -330,10 +333,10 @@ def one(tag, machine):
             NK.key(p, k, "a hex digit")
         p.wait_ticks(2)
         sd2 = struct.unpack("<H", shl_read(m, p, rng_shl, 2))[0]
-        check(sd2 == SEED, "%s: typed F 2 F 4 after R (%04X): the seed is %04X, "
-              "not F2F4" % (tag, sd1, sd2))
+        check(sd2 == SEED, "%s: typed 1 F 8 D after R (%04X): the seed is %04X, "
+              "not 1F8D" % (tag, sd1, sd2))
         RF.shot(m, tag, "g1-setup-typed")
-        # the second: F2F4h, its generation's cycles measured (NAV's slot is
+        # the second: 1F8Dh, its generation's cycles measured (NAV's slot is
         # where the first flight loaded it)
         cyc = gen_cycles(m, p, nav_seg, lambda: m.key("Enter"))
         if fly(m, p, tag, SEED, cyc) is None:
@@ -352,8 +355,8 @@ def one(tag, machine):
         p.wait_ticks(3)
         ar = shl_read(m, p, ar_shl, 1)[0]
         sd3 = struct.unpack("<H", shl_read(m, p, rng_shl, 2))[0]
-        check(ar == S.FA_NPUBLIC + 1 and sd3 == SEED, "%s: back in SETUP the row "
-              "is %d, the seed %04X (want SYS and F2F4 kept)" % (tag, ar, sd3))
+        check(ar == 1 and sd3 == SEED, "%s: back in SETUP the row "
+              "is %d, the seed %04X (want the generated system and 1F8D kept)" % (tag, ar, sd3))
         NK.key(p, "Escape", "SETUP -> TITLE")
         p.wait(lambda d: d["mode"] == K["RRMO_TITLE"], "TITLE", 20.0)
         NK.key(p, "Escape", "out")
@@ -398,7 +401,7 @@ def panel(m, p):
 
 
 def want_panel(sy, i, hail=False):
-    t, f, para = G.parse_entry(G.expand(sy, i, hail=hail))
+    t, f, para = G.parse_entry(G.entry_for(sy, i, hail=hail))
     return t, f, para, (G.hail_text(sy, i)[2] if hail else [])
 
 
@@ -449,8 +452,7 @@ def use(tag, machine, seed=0x1234):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
-        for _ in range(2):
-            NK.key(p, "ArrowRight", "the area choice")
+        NK.key(p, "ArrowRight", "the SYSTEM row: the generated system")
         if seed != 0x1234:
             for c in "%04X" % seed:
                 NK.key(p, ("Digit" + c) if c.isdigit() else ("Key" + c), "a hex digit")
@@ -594,8 +596,7 @@ def forms_one(tag, machine, seed=FORMSEED):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
-        for _ in range(2):
-            NK.key(p, "ArrowRight", "the area choice")
+        NK.key(p, "ArrowRight", "the SYSTEM row: the generated system")
         for c in "%04X" % seed:
             NK.key(p, ("Digit" + c) if c.isdigit() else ("Key" + c), "a hex digit")
         NK.key(p, "Enter", "SETUP -> fly SYS %04X" % seed)
@@ -2115,8 +2116,7 @@ def map_one(tag, machine, full=False):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         NK.key(p, "ArrowDown", "the ENEMY row")
         NK.key(p, "ArrowDown", "the AREA row")
-        for _ in range(2):
-            NK.key(p, "ArrowRight", "the area choice")
+        NK.key(p, "ArrowRight", "the SYSTEM row: the generated system")
         NK.key(p, "Enter", "SETUP -> fly SYS 1234")
         p.wait(lambda d: d["mode"] == SYSM and d["slots"]["M2"][1] == K["RRM_NAV"],
                "SYS 1234's flight", 40.0)

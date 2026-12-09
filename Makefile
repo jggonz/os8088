@@ -23868,7 +23868,7 @@ $(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc $(RRGEN)/rrshipf.inc apps/regulus/rrderiv
 # NAV (REGULUS-SPEC 17.11): rrnav.py's tunables, the NAV block, the tick's
 # tables and the packed systems (`rrnav.py emit`), R3D's projection and the
 # simulation's offsets
-$(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtexteq.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrgen.inc apps/regulus/rrgalg.inc apps/regulus/rrlane.inc apps/regulus/rrfuel.inc $(RRGEN)/rrgent.inc apps/regulus/rrfacts.inc apps/regulus/rrsite.inc $(RRGEN)/rrsitet.inc apps/regulus/rrenc.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrencdir.inc apps/regulus/rrhops.inc apps/regulus/rrmsnc.inc $(RRGEN)/rrmsngen.inc
+$(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtexteq.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrgen.inc apps/regulus/rrname.inc apps/regulus/rrgalg.inc apps/regulus/rrlane.inc apps/regulus/rrfuel.inc $(RRGEN)/rrgent.inc apps/regulus/rrfacts.inc apps/regulus/rrsite.inc $(RRGEN)/rrsitet.inc apps/regulus/rrenc.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrencdir.inc apps/regulus/rrhops.inc apps/regulus/rrmsnc.inc $(RRGEN)/rrmsngen.inc
 # THE SITES (REGULUS-SPEC 22): the generator's and the scan's tables
 $(RRGEN)/rrsitet.inc: tools/rrsite.py tools/rrgal.py tools/rrnav.py | $(BUILD)
 	@mkdir -p $(RRGEN)
@@ -23878,6 +23878,10 @@ $(RRGEN)/rrsitet.inc: tools/rrsite.py tools/rrgal.py tools/rrnav.py | $(BUILD)
 $(RRGEN)/rrgent.inc: tools/rrgal.py tools/rrnav.py tools/rrfac.py tools/rrtables.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrgal.py --emit $(RRGEN)
+# (rrnamet.inc, the name maker's tables NAV and SHL share - REGULUS-SPEC
+# 18.26.5 - is written by the same run)
+$(RRGEN)/rrnamet.inc: $(RRGEN)/rrgent.inc
+	@:
 $(RRGEN)/rrnav.inc: tools/rrnav.py tools/rrfac.py tools/rrsim.py tools/rrtables.py tools/rrrender.py tools/rrpanel.py tools/rrship.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrnav.py emit --out $(RRGEN)
@@ -23899,7 +23903,7 @@ $(RRGEN)/rrdemo.inc: $(RRDEMO) tools/rrpack.py tools/os88lz.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrpack.py $(RRDEMO) $(RRGEN) RRDEMO
 $(RRGEN)/rrdemo.lzb: $(RRGEN)/rrdemo.inc ;
-$(BUILD)/rrshl.bin: apps/regulus/rrkeys.inc $(RRGEN)/rrsim.inc apps/regulus/rrderive.inc $(RRGEN)/rrdemo.inc $(RRGEN)/rrdemo.lzb apps/regulus/rrshlpg.inc apps/regulus/rrshlnr.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtitle.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrnewrun.inc
+$(BUILD)/rrshl.bin: apps/regulus/rrkeys.inc apps/regulus/rrname.inc $(RRGEN)/rrnamet.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrsim.inc apps/regulus/rrderive.inc $(RRGEN)/rrdemo.inc $(RRGEN)/rrdemo.lzb apps/regulus/rrshlpg.inc apps/regulus/rrshlnr.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtitle.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrnewrun.inc
 # the front screen's art and tables (REGULUS-SPEC 15.9): SHL's own glyphs,
 # the crowns' and the portrait's tiles in each card's format, the colour
 # maps, the classes' stat bars and models, the title's planet

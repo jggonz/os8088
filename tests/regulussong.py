@@ -40,9 +40,9 @@ register pair for register pair, on an AdLib and on the speaker
     in its loop bar, still keying notes) in E minor. RED ARM: SND's
     selection offset moved by one is refused;
   * NAV'S TONES, GUEST, BY KEYS, on the CGA 5150 (the speaker) and the
-    Hercules 5150 with its AdLib (the chip): SETUP's area row to KESTREL,
+    Hercules 5150 with its AdLib (the chip): SETUP's SYSTEM row at REGULUS (dangers poked to 0),
     then J with nothing selected (NO DESTINATION's effect), N (the
-    selection's tick), Tab to MERIDIAN, J (the spool) and the jump - its
+    selection's tick), Tab to QUARRY, J (the spool) and the jump - its
     departure the drive's whoosh on the speaker, the `jump` song on the
     chip - J at once after the arrival (DRIVE CHARGING), J once the drive
     is charged (ALREADY THERE: the destination is HERE), Tab, J and J (the
@@ -290,8 +290,8 @@ def cue_guest(tag, machine):
     SFX = {n.lower(): int(v) for n, v in re.findall(r"^SFX_(\w+) equ (\d+)", inc, re.M)}
     SONG = {int(v): n.lower() for n, v in re.findall(r"^SONG_(\w+) equ (\d+)", inc, re.M)}
     FXN = {v: k for k, v in SFX.items()}
-    SY = N.KESTREL
-    dest = next(i for i, q in enumerate(SY["pois"]) if q["name"] == "MERIDIAN")
+    SY = N.REGULUS              # SETUP's default SYSTEM (REGULUS-SPEC 18.26.5)
+    dest = next(i for i, q in enumerate(SY["pois"]) if q["name"] == "QUARRY")
     nvb = S.nvb()
     with os88ui.boot(SYSIMG, apps=GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
@@ -378,19 +378,21 @@ def cue_guest(tag, machine):
         key("Enter", "TITLE -> SETUP")
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         key("ArrowDown", "the ENEMY row")
-        key("ArrowDown", "the AREA row")
-        for _ in range((S.FA_NPUBLIC - S.FA_DEFAULT) % (S.FA_NPUBLIC + 1)):
-            key("ArrowRight", "the area choice")
+        key("ArrowDown", "the SYSTEM row")
+        # (the SYSTEM row's default is REGULUS: REGULUS-SPEC 18.26.5)
         key("Enter", "SETUP -> fly")
         d = p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_FLIGHT"])
                    and d["bracket"], "the flight to start", 40.0)
-        if not check(d["mode"] == K["RRMO_SYSTEM"], "%s: SETUP's area row gave "
+        if not check(d["mode"] == K["RRMO_SYSTEM"], "%s: SETUP's SYSTEM row gave "
                      "mode %d, not SYSTEM" % (tag, d["mode"])):
             return
         p.wait(lambda d: d["slots"]["M2"][1] == K["RRM_NAV"], "NAV in M2", 20.0)
-        p.wait_ticks(12)
+        p.wait_ticks(4)
+        import regulusnavkeys as NK     # (every jump in REGULUS crosses a
+        NK.calm(m, p)                   # zone: dangers 0, so the arrival is certain)
+        p.wait_ticks(8)
         st = snd()
-        log("KESTREL, at HIGHDOCK", st)
+        log("REGULUS, at LASTPORT", st)
         be = {K["RRSNB_SPK"]: "speaker", K["RRSNB_FM"]: "fm"}.get(st["be"], "none")
         check(be == ("speaker" if tag == "cga" else "fm"),
               "%s: SND's backend is %s" % (tag, be))
@@ -399,15 +401,15 @@ def cue_guest(tag, machine):
         press("KeyJ", "nodest", "J, nothing selected")
         press("KeyN", "select", "N: the overlay, a selection",
               extra=lambda s: s["flags"] & N.NVF_OVERLAY and s["sel"] != 0xFF)
-        for _ in range(len(SY["pois"]) + 2):    # Tab round to MERIDIAN: its
-            if snd()["sel"] == dest:            # arrival is certain (no zone
-                break                           # on the way: regulusnavkeys)
+        for _ in range(len(SY["pois"]) + 2):    # Tab round to QUARRY: its
+            if snd()["sel"] == dest:            # arrival is certain (calm:
+                break                           # regulusnavkeys)
             forget()
             tab_off(snd()["sel"])
         st = snd()
-        log("Tab to MERIDIAN", st)
+        log("Tab to QUARRY", st)
         check(st["sel"] == dest and st["last"] in (SFX["select"], 0xFF),
-              "%s: Tab to MERIDIAN: sel %d, SND's last effect %s (want select)"
+              "%s: Tab to QUARRY: sel %d, SND's last effect %s (want select)"
               % (tag, st["sel"], FXN.get(st["last"])))
         press("KeyJ", "spool", "J: the spool",
               extra=lambda s: s["nmode"] in (N.NM_SPOOL, N.NM_JUMP))

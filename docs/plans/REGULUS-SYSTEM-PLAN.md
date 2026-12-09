@@ -111,12 +111,16 @@ from the lanes - so a gate is where its lane goes in every galaxy, as
 | # | name | kind | form | x, y, z | r | faction | action | for the endgame mission |
 |---|---|---|---|---|---|---|---|---|
 | 0 | REGULUS | SUN | DYSON | 0, 0, 0 | 250 | - | - | the sphere: the last place to be SENT |
-| 1 | KEYSTONE | STATION (parent 0) | - | -1900, 900, 6 | - | NOBODY | DOCK | **the FINAL PLACE**: the interim ending fires on arrival here |
-| 2 | QUARRY | PLANET | SHATTERED | 5200, -4300, -8 | 60 | - | SCAN | a place to be sent (east, past the sphere) |
-| 3 | TAILINGS | BELT | ROCK FIELD | -3600, -6800, 0 | (160) | - | SALVAGE | a place to be sent (the scavengers' ring) |
-| 4 | LASTPORT | STATION | - | -9800, 2400, 4 | - | THE ORG | DOCK | the first dock after arrival: refit, the ORG's hail |
-| 5 | WAYMARK | BEACON | - | -5600, 1300, 2 | - | - | SCAN | the mid stage on the road in |
+| 1 | LASTPORT | STATION | - | -9800, 2400, 4 | - | THE ORG | DOCK | the first dock after arrival: refit, the ORG's hail; a SETUP flight starts here |
+| 2 | WAYMARK | BEACON | - | -5600, 1300, 2 | - | - | SCAN | the mid stage on the road in |
+| 3 | KEYSTONE | STATION (parent 0) | - | -1900, 900, 6 | - | NOBODY | DOCK | **the FINAL PLACE**: the interim ending fires on arrival here |
+| 4 | QUARRY | PLANET | SHATTERED | 5200, -4300, -8 | 60 | - | SCAN | a place to be sent (east, past the sphere) |
+| 5 | TAILINGS | BELT | ROCK FIELD | -3600, -6800, 0 | (160) | - | SALVAGE | a place to be sent (the scavengers' ring) |
 | 6 | SPALL | WRECK (parent 0) | DERELICT v2 | 2300, 1700, 10 | (40) | - | SALVAGE | a place to be sent (close under the swarm) |
+
+(As built the order is the ROAD IN - first drafted with KEYSTONE at 1, it
+moved to 3 so that LASTPORT is the first CL_LOCAL POI and a SETUP flight
+starts at the ORG's dock rather than at the final place.)
 | 7.. | `>name` | GATE | - | the lane's bearing, 14,600-15,400 su out | - | (zone's) | ENTER GATE | the ARRIVAL POINT (the gate came through) |
 
 Seven authored POIs and one to four gates: at most 11, so the two SITE
@@ -175,7 +179,7 @@ RESULT `REGULUS` (WON, +100 CROWNS). The system is never flown.
 **After this work** (*PROPOSED interim, built*): a run arriving at Regulus
 flies the Regulus system (2.3), and the ending fires at the FINAL PLACE:
 the first frame of a run in `SYSTEM` mode at the Regulus node with NAV in
-`AREA` and HERE = KEYSTONE (POI 1). Everything else about RESULT, the save
+`AREA` and HERE = KEYSTONE (POI 3). Everything else about RESULT, the save
 and the CROWNS is unchanged. **The cheap fallback** - the ending at entry,
 as today - is SHL's one comparison removed; the system is then still what
 the node makes (a frame of it is drawn before RESULT).
@@ -202,18 +206,23 @@ The page (`SKIRMISH SETUP`):
 ```
  YOU    < CORSAIR >
  ENEMY  < FIGHTER >        (inert in a system flight - see 8)
- SYSTEM < REGULUS >   /   SYSTEM < TERUS   >
+ SYSTEM < REGULUS >   /   SYSTEM < KATAKOS >
 ```
 
 - **The name of the generated system** is the generator's own: the
-  system's STAR NAME, `make_name` on the seed's stream after the standalone
-  gate draw - exactly the name NAV gives the system when it is flown, so
-  SETUP and the flight agree (seed 1234h reads `TERUS`). SHL carries the
-  name maker as SHARED SOURCE (`apps/regulus/rrname.inc`, the generator's
-  `rg_name` and its tables), never a copy of the result.
+  system's STAR NAME, made as the galaxy names a node - `make_name` on
+  `Stream(seed ^ 4E4Dh)`, longest 7 - and handed to the standalone context
+  (`GENVER` 9), so SETUP and the flight agree by construction (seed 1234h
+  reads `KATAKOS`). First drafted as `make_name` on the record's own stream
+  after the gate draw, which disagreed with the flight on the ~6% of seeds
+  whose first attempt is refused (a retry draws the name again). SHL
+  carries the name maker as SHARED SOURCE (`apps/regulus/rrname.inc`, the
+  generator's `rg_name`, and `build/rrgen/rrnamet.inc`), never a copy of
+  the result.
 - 0-9, A-F and R still edit the seed while the row is on the generated
   system (18.10), and the name follows at once. The seed itself is shown
-  in the hint line on that value: `SEED 1234  |0-F| |R| NEW` *PROPOSED*.
+  in the hint line on that value: `SEED 1234  |0-F R| SEED  |ENTER| FLY`
+  *PROPOSED*.
 - The row's label is `SYSTEM` (was `AREA`); SETUP starts on REGULUS.
 - REGULUS in SETUP is the standalone Regulus: the authored body with the
   standalone gates (LANEGATE, sometimes FARGATE), seed 5247h, tier 7, THE
@@ -273,13 +282,13 @@ third value.
   `RRSN_PLAYER`'s pilot (the run's card, 21.8) - a per-pilot table of
   (pilot -> chunk, node) beside the placed records.
 - **Places to be sent**: the POI indices are FIXED (0-6) in every galaxy, so
-  a mission names them by number: QUARRY 2, TAILINGS 3, WAYMARK 5, SPALL 6,
-  the star 0; KEYSTONE 1 is the end. 23's reserved `STEP` trigger and the
+  a mission names them by number: LASTPORT 1, WAYMARK 2, QUARRY 4, TAILINGS
+  5, SPALL 6, the star 0; KEYSTONE 3 is the end (`RG_FINAL`). 23's reserved `STEP` trigger and the
   talk ops reserved for missions (`mission`, `mstep`, `ifplace`,
   `setplace`) are where the stages hang.
 - **Flags**: the talk flags (`run_tflags`, 20.5) for the mission's stage;
   `RUNF_REGULUS` already marks the win.
-- **The ending**: the interim's comparison in `sh_runtk` (POI 1, AREA) is
+- **The ending**: the interim's comparison in `sh_runtk` (POI 3, AREA) is
   the one place the mission replaces with its own last stage.
 - **Per-pilot variation points**: the KEYSTONE hail (a station of nobody:
   its talk could be the pilot's), the TAILINGS table's factions (the

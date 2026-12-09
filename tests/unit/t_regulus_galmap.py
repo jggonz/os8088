@@ -595,7 +595,7 @@ def gates(scr, seeds, stats=STATS):
                 for i, q in enumerate(sy["pois"]):
                     if q["kind"] == N.K_STATION:    # (F1) a station's FUEL: its
                         got = scr.entry(None, rrtextk.TK_POI, i)    # stock, the
-                        w = G.expand(sy, i, home=run and at == g["home"])  # home's
+                        w = G.entry_for(sy, i, home=run and at == g["home"])[:192]  # home's
                         n += 1                      # first always
                         stats["stations"] = stats.get("stations", 0) + 1
                         stats["jump"] = stats.get("jump", 0) + (b"JUMP + SUB" in w)
@@ -609,9 +609,9 @@ def gates(scr, seeds, stats=STATS):
                     got = scr.entry(None, rrtextk.TK_POI, i)
                     j = G.gate_node(g, at, q["name"]) if run else None
                     if j is None:
-                        w = G.expand(sy, i)
+                        w = G.entry_for(sy, i)
                     else:
-                        w = G.expand(sy, i, g["nodes"][j]["name"],
+                        w = G.entry_for(sy, i, g["nodes"][j]["name"],
                                      G.lane_secs(G.lane_len(g, at, j)))
                     n += 1
                     if got is None or got[:len(w)] != w:

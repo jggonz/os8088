@@ -1229,6 +1229,7 @@ SALV_CH = [32, 203, 149]        # a draw under it: the field's WHOLE salvage
                                 # it was at 224 and 192 when a miss was none)
 CARGO_CH = [32, 64, 128]        # ...and under this, a cargo pod (raiders
                                 # carry)
+NM_AREA = 0                     # rrnav NM_AREA: flying in a system's area (18.26.4)
 NM_JUMP = 2                     # rrnav NM_JUMP: the NAV block's mode byte
 NM_LANE = 4                     # ...and NM_LANE (RR_SIMVER 16, 18.20): a lane
                                 # leaves every thing behind as a jump does
@@ -2004,6 +2005,59 @@ def player_turn(st, a, d, k):
 
 
 TURN_LOG = None         # host-only: a list the ticks append (a, d, k) to
+
+DRATE3 = 170            # FLT FL_DRATE3: 512 // 3, three held axes' dust rate
+DMUL = 163              # FLT FL_DMUL: 10430 // 64, s = rate x DMUL >> (k + 3)
+DLAG_SH = 6             # FLT FL_DLAGSH: a lag past the band, 1/64 of the excess back
+
+
+class DustTurn(object):
+    """COSMETIC (REGULUS-SPEC 12.5.1.1, FLT fl_sim's .dust): what a tick
+    adds to the dust's turn accumulators (SC_dpitch, SC_dyaw, SC_droll;
+    FRAME publishes them as RRSC_PITCH, RRSC_YAW, RRSC_ROLL). Not the
+    simulation: nothing here is in the block or its CRC. Each HELD axis
+    publishes the turn it is OWED, s = rate x DMUL >> (turn_k + 3) (rate x
+    a half step's angle / 256; rate = turn_rate, or min(turn_rate, DRATE3)
+    with three held), and `lag` (published - paid, per axis) keeps the
+    long-run total equal to the paid turns: inside +-band (a whole step's
+    angle, 10430 >> turn_k) s exactly, beyond it (edge - lag) >> DLAG_SH
+    comes back, on both. tick() -> the three values added this tick."""
+
+    def __init__(self):
+        self.lag = [0, 0, 0]
+
+    @staticmethod
+    def rate(pstat, n):
+        """-> (s, band) for n held axes"""
+        r = pstat.turn_rate
+        if n == 3:
+            r = min(r, DRATE3)
+        return (r * DMUL) >> (pstat.turn_k + 3), (10430 >> pstat.turn_k)
+
+    def tick(self, pstat, inp, turns):
+        """pstat: the player's STAT block (turn_rate, turn_k); inp: the
+        tick's input; turns: the tick's paid turns, [(axis, d, k)] (what
+        TURN_LOG gathers: one at most, or every held axis under TURN_ALL)."""
+        ds = held_axes(inp)
+        n = 3 - ds.count(0)
+        out = [0, 0, 0]
+        if not n:
+            return out
+        for a, d, k in turns:
+            self.lag[a] = s16(self.lag[a] - d * (10430 >> k))
+        s, w = self.rate(pstat, n)
+        for a in range(3):
+            if not ds[a]:
+                continue
+            v = ds[a] * s
+            e = s16(self.lag[a] + v)
+            if not -w <= e <= w:
+                c = ((w if e >= 0 else -w) - e) >> DLAG_SH
+                v += c
+                e += c
+            self.lag[a] = e
+            out[a] = v
+        return out
 
 
 def held_axes(inp):
@@ -5586,8 +5640,10 @@ def frame_objects(st, area, fs):
 
 
 def area_emit():
-    """FLT's area table (fa_tab, FA_SIZE bytes an area), the nebula
-    templates (fa_neb, 5 bytes a blob) and SHL's names (fa_names)."""
+    """FLT's area table (fa_tab, FA_SIZE bytes an area) and the nebula
+    templates (fa_neb, 5 bytes a blob). SHL wants neither: its SETUP has no
+    area row since GENVER 9 (REGULUS-SPEC 18.26.5), so the names it showed
+    (fa_names) are not emitted."""
     L = ['FA_N equ %d' % len(AREAS), 'FA_NPUBLIC equ %d' % FA_NPUBLIC,
          'FA_DEFAULT equ %d' % FA_DEFAULT, 'FA_SIZE equ %d' % FA_SIZE,
          'FA_ITEMSZ equ %d' % FA_ITEMSZ, 'FA_ZMIN equ %d' % FA_ZMIN,
@@ -5595,7 +5651,7 @@ def area_emit():
          'FA_NEBULA equ %d' % FA_NEBULA, 'FA_STATION equ %d' % FA_STATION,
          'FA_TPL equ %d' % FA_TPL,
          'FA_NBLOB equ %d' % len(NEB_BLOBS[0]),
-         '%ifndef FSIM_NOAREAS               ; (SHL wants the names alone)', 'fa_tab:']
+         '%ifndef FSIM_NOAREAS               ; (SHL wants the numbers alone)', 'fa_tab:']
     assert all(sh & 0x7F in (0, 4, 5, 6) for b in NEB_BLOBS for row in b for sh in row[:2])
     for name, light, items in AREAS:
         assert len(name) == 7 and len(items) <= FA_ITEMS
@@ -5614,7 +5670,6 @@ def area_emit():
         for ush, vsh, r, mat, shade in blobs:
             L.append('    db %d, %d, %d, %d, %d' % (ush, vsh, r & 0xFF, r >> 8, MAT_IDS[mat] * 8 + shade))
     L.append('%endif')
-    L.append("fa_names: db %s" % ', '.join("'%s'" % n for n, _, _ in AREAS))
     return L
 
 
@@ -6589,7 +6644,7 @@ def emit(outdir):
               'R_BREAK', 'BREAK_TICKS', 'CHECK_EVERY', 'LOCK_T', 'MSL_TURN', 'MSL_QTERM',
               'MSL_FUSE', 'MSL_NEAR', 'FLARE_LIFE', 'FLARE_COOL', 'FLARE_FUSE',
               'FLARE_R', 'DECOY_CH', 'RO_STAGES', 'ARRIVE_HU', 'LOCAL_DRAW_HU',
-              'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_JUMP', 'NM_LANE', 'EXPL_T',
+              'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_AREA', 'NM_JUMP', 'NM_LANE', 'EXPL_T',
               'EX_HULL', 'FX_NFRAG', 'FX_V0', 'FX_CORE', 'FD_FAR', 'FD_DRAW',
               'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
               'FD_RMAX', 'HEAT_MAX', 'PAIR_DX', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD',

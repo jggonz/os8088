@@ -5261,10 +5261,15 @@ writes; `RRSC_NDUST` likewise.
 `FL_NDUST12`: the packet's first 12 of R3D's particles; the other four keep
 their places in SCENE and come back where they were), and each packet carries what the ticks
 since the last one did: `RRSC_MOVE` = the sum of `pspeed` over those ticks
->> 8 (half-metres), and `RRSC_YAW`, `RRSC_PITCH`, `RRSC_ROLL` = the turns
-the player made, each `10430 >> k` for the shift `k` that turn used
-(`turn_k` for a whole step, `turn_k + 1` for a half, 12.5.1: a radian in
-1/65536 turn, shifted like the turn itself), positive for nose right, nose up and right wing down.
+>> 8 (half-metres), and `RRSC_YAW`, `RRSC_PITCH`, `RRSC_ROLL` = the turn
+the player's ship was OWED on each axis (12.5.1.1: per tick and held axis
+`turn_rate` x a half step's angle / 256, held to the turns actually PAID -
+each `10430 >> k` for the shift `k` that turn used -
+`turn_k` for a whole step, `turn_k + 1` for a half, 12.5.1: a radian in
+1/65536 turn, shifted like the turn itself), positive for nose right, nose
+up and right wing down, the lag kept bounded. Up to 2026-12-09 they were
+the paid turns themselves, one axis a tick, which walked the dust in a
+staircase.
 The tick accumulates them in FLT's scratch (`SC_dmov`, `SC_dyaw`, ...),
 OUTSIDE the simulation block and its CRC; FRAME publishes and clears them,
 and leaves `RRSC_DUST` and `RRSC_DSEED` alone.
@@ -5438,6 +5443,93 @@ which turned every tick before too: +0.7k a frame). About 1% of a frame at
 the mean, under 2% in the worst tenth. `rrsim.py ops`' worst-case tick
 estimate: 12,928 -> 13,288.
 
+### 12.5.1.1 The dust turns by what is OWED (cosmetic, 2026-12-09)
+
+The owner's report: holding two axes (Up and Left), the dust jitters. The
+rule above pays ONE axis a tick, so at one tick a frame a held Up+Left
+published pitch, yaw, pitch, yaw ... and R3D (`r3_dstep`) moved every dust
+particle by that frame's paid turn: a staircase, where the objects - turned
+by the same paid steps, but far fewer and sparser on the glass - read as a
+line. The simulation is unchanged (no `RR_SIMVER`, no recording moves);
+only what FLT adds to `SC_dpitch`, `SC_dyaw`, `SC_droll` changes
+(`rrsim.DustTurn` is the reference, word for word):
+
+- **What is owed.** Per tick, each HELD axis (12.5.1's sense) publishes `s
+  = rate x 163 >> (turn_k + 3)` in its direction: `rate` / 256 half steps,
+  a half step's angle being `10430 >> (turn_k + 1)` and 163 = 10430 / 64
+  (`FL_DMUL`; an 8-bit multiply, under 16 bits for any byte rate). `rate`
+  is `turn_rate`, CLAMPED with three axes held to `FL_DRATE3` = 170 = 512 /
+  3: the rule pays at most a whole step (512/256 half steps) a tick, so
+  three held axes are paid less than 3 x `turn_rate` once that passes 512
+  (the fastest class owes 171 x 3 = 513), and the dust must never outrun the
+  objects - `n x s` never exceeds a whole step's angle, for every byte rate
+  and every `turn_k` (`t_regulus_dturn`). One or two axes cannot reach it.
+- **What was paid.** A paid turn (12.5.1) no longer goes to the dust: it is
+  taken off its axis's LAG, `SC_dlag` (one word an axis: published - paid,
+  1/65536 turn).
+- **No drift.** The lag moves by `+v` a held tick and by `-paid` a turn.
+  While it is inside the BAND - a whole step's angle, `10430 >> turn_k`,
+  either side - the value published is exactly `s`: a straight line. Beyond
+  the band a held axis's tick moves `(edge - lag) >> 6` (`FL_DLAGSH`) back
+  onto what it publishes and the lag. The long-run published total is the
+  paid total plus the lag, and the lag is bounded: the dust cannot drift
+  from the objects. The band absorbs the pay pattern's swing; the 1/64
+  absorbs drifts the swing does not - `s`'s rounding, a whole step's odd
+  unit, the round robin's long beat (CORSAIR's Up+Left: which axis is paid
+  the whole steps changes every ~400 ticks) and the rule's SYSTEMATIC
+  per-axis imbalance (KITE's 160 x 2 owes 320 a tick and is paid 1, 1, 1, 2
+  half steps, an even period, so the round robin gives one axis the halves
+  and the other a whole every other turn: 0.5 and 0.75 half steps a tick
+  where each is owed 0.625; the dust's axes follow the objects' there, a
+  little outside the band). Measured by the reference over the eight
+  classes, Up, Up+Left, Roll+Left and all three held 20,000 ticks: what a
+  tick publishes changes by at most 4.6% from one tick to the next (0 in
+  most cases; ~10/65536 turn, a fraction of a pixel); the lag stays under
+  11 half steps, held or over random holds and releases.
+- **Taps.** A hold too short to be paid (12.5.1: one tick of 171) still
+  publishes its `s`: the dust nudges where the objects do not; the lag
+  keeps it.
+- **Not held.** An axis that is not held publishes nothing and its lag is
+  left alone; nothing held at all costs what it did. `SC_dlag` is not
+  cleared per fight (STATE is zeroed at load; the lag is bounded either way
+  and the dust is a random field, so only its motion has a meaning).
+
+`t_regulus_dturn` (the row `regulus-dturn`) holds FLT to `rrsim.DustTurn`
+word for word under unicorn, with the simulation's block equal to
+`rrsim.tick`'s after every tick.
+
+### 12.5.1.2 What 12.5.1.1 measured (MartyPC, 2026-12-09)
+
+CORSAIR v a gunship, free-running flight, keys HELD, a stop at each game
+frame (`rr_mailbox`): the packet's turn and three dust particles' steps,
+before (the tree without 12.5.1.1) and after, on `os8088_5150_cga_gla`,
+`os8088_xt_vga` and `os8088_5150_herc_gla`. The open area runs ONE tick a
+frame (36 frames a second on all three), the case the staircase was worst
+in. "perp" is the rms of a particle's per-frame step across the line of
+its mean step, in pixels (one particle; the others agree):
+
+| held | published a frame, before | after | perp before: CGA / VGA / Herc | after |
+|---|---|---|---|---|
+| Up | 325, 325, 0, 325, 325, 0 ... | 217 every frame | (along: 2.5 / 2.4 / 4.1 rms) | (along 1.1 / 0.8 / 2.1) |
+| Up+Left | pitch 325 / yaw 325 / yaw 651 / pitch 325 ... one axis a frame | -217, -217 every frame | 5.4 / 5.4 / 9.3 | 0.4 / 0.2 / 0.8 |
+| Roll+Left | yaw / roll alternately | -217, +217 every frame | 3.6 / 2.2 / 4.2 | 1.8 / 1.7 / 3.2 (a roll moves a point on a circle: not a line) |
+
+The objects move as before (the simulation is unchanged): Up+Left's
+enemy steps (-35, +4), (-1, +39), (-77, +4) ... view units, one axis a
+frame - the staircase is still the objects', and 12.5.1.3's comparison
+build is the question about it.
+
+What it costs: the dust's code (`.dust` to the thrust, cycles from
+breakpoints, the median of 16; it runs only with an axis held): one axis
+held ~490, two 700-850 (850 when a lag is outside the band), three ~1,085
+- the same on the three adapters. At 36 frames a second (131k cycles a
+frame, a tick a frame) that is 0.4% / 0.6% / 0.8% of a frame; on CGA's
+15 frames a second fight (2-3 ticks a frame) under 1% too. Bytes: FLT's
+image +106 (25,247 -> 25,353: the `.dust` block 104, a `push`/`pop` 2),
+W1's idle slack 861 -> 755. No `RR_SIMVER`, no `RR_ABI`; the 56 recordings
+cannot move (`regulus-dturn`: the block equal to `rrsim.tick` after every
+tick, every class; `regulus-civil-exact` too).
+
 ### 12.5.2 `RR_SIMVER` 7's cost
 
 What Wave 7 adds to a tick: the ALT mount's and the flare key's tests, the
@@ -5573,7 +5665,8 @@ the sky. They are COSMETIC: nothing in the simulation reads them, so they
 are not in the block (`RR_SIMVER` 4) and no recording carries the area
 (`RRSN_AREA` is the scenario's, 12.3). `tools/rrsim.py`'s `AREAS`,
 `Orient` and `area_packet` are the rule, word for word, and `rrsim.py emit`
-writes FLT's table (`fa_tab`, `fa_neb`) and SHL's names (`fa_names`).
+writes FLT's table (`fa_tab`, `fa_neb`); SHL's area names (`fa_names`)
+went with SETUP's area row (18.26.5).
 
 - **The orientation.** `W`: the world's x, y and z axes in the player's
   frame, s2.14 - IN THE BLOCK since `RR_SIMVER` 8 (`WX`, `WY`, `WZ`; 12.8),
@@ -7794,8 +7887,8 @@ AVAILABLE` screen), so a recorded flight's Enter there changes nothing.
   (19.10). `pod_born` takes the seed as a new argument (an eject's 0).
 
 **ROCK** (`rrship.ITEMS` 9, `I_ROCK`; `RCK`, mass 2, stack 10, value 5, ORE's
-icon - the art has no spare one): a TRADE GOOD (`I_GOODS` is now 9, so a
-pirate's `takecargo` takes it, 20.5), sold at any market at 75% of its
+icon - the art has no spare one): a TRADE GOOD (`I_GOODS` was 9, so a
+pirate's `takecargo` takes it, 20.5; since 19.18.16 the `ITF_GOODS` flag), sold at any market at 75% of its
 price (19.18.7: 3 CR a unit at tier 0); a yard's 150% is SCRAP's alone
 (19.18.12). Its value is under SCRAP's (8): ORE (30) is the refined good a
 market stocks, ROCK what any ship that stops at a belt takes. Inserting it
@@ -15358,6 +15451,9 @@ that the name is `'X'` and the stream's state in four hex digits.
 
 A sample, from seeds `s * 331 + 7`: SEVOMOR ELTIS ZADOR TAMAVOS ARLIS
 TRITEL DUSORUS SARIC ALMAR VELANA. **Seed 1234h's star is TERUS.**
+*Since `GENVER` 9 (18.26.2):* a standalone system is named by the node
+namer on its seed, so 1234h's star is **KATAKOS**; TERUS, and the measured
+rows below that name it, are `GENVER` 8's.
 
 The name generator costs about 150 bytes of code and 200 of tables.
 
@@ -15727,6 +15823,9 @@ where the text above says otherwise:
 
 - The row's values are the public areas, then KESTREL, then **`SYS
   1A2B`**: the generated system, with its seed in four hex digits.
+  *Superseded by 18.26.5 (`GENVER` 9): the row is `SYSTEM`, its values
+  REGULUS and the generated system's NAME; KESTREL and the public areas
+  are no values.*
   *As built (G2):* SHL's `sh_ar` is `FA_NPUBLIC + 1` on SYS; the seed is
   SHL's `sh_gseed`. KESTREL's attract demo shows a public area for the
   row's KESTREL and SYS alike (`FA_NPUBLIC`, as before).
@@ -17974,7 +18073,8 @@ The Regulus system is made by THE GENERATOR from a context whose
 REGULUS (`rrgal.node_context`), or SETUP's REGULUS (18.26.5). Its
 `attempt` keeps step 0 (the standalone gates' chance) and step 9 (the gates:
 the lanes', or LANEGATE and maybe FARGATE) and their draws, and REPLACES
-the rest by the AUTHORED BODY, `rrnav.REGULUS_BODY` (NAV's pack, 17.13):
+the rest by the AUTHORED BODY, `rrnav.REGULUS_BODY` (NAV's `nv_rbody`,
+its record as `system_bytes` writes it):
 
 - steps 1-8 (the star, the bands, the planets, stations, belt, beacon,
   wreck, nebula): the body's POIs in its order, records 0 .. n-1, with
@@ -18000,12 +18100,16 @@ exempts them from the star's stand.
 | # | name | kind, form | x, y, z | r | ink / model | faction | action | parent |
 |---|---|---|---|---|---|---|---|---|
 | 0 | REGULUS | SUN, `FORM_DYSON` | 0, 0, 0 | 250 | sun 6 | 0 | - | - |
-| 1 | KEYSTONE | STATION | -1900, 900, 6 | 0 | 3 (R3D's station) | 0 NOBODY | DOCK | 0 |
-| 2 | QUARRY | PLANET, SHATTERED | 5200, -4300, -8 | 60 | hull 3 | 0 | SCAN | - |
-| 3 | TAILINGS | BELT, ROCK FIELD | -3600, -6800, 0 | `ROCKS_R` | 19 (`rock2`) | 0 | SALVAGE | - |
-| 4 | LASTPORT | STATION | -9800, 2400, 4 | 0 | 22 (hub) | 5 THE ORG | DOCK | - |
-| 5 | WAYMARK | BEACON | -5600, 1300, 2 | 0 | 18 | 0 | SCAN | - |
+| 1 | LASTPORT | STATION | -9800, 2400, 4 | 0 | 22 (hub) | 5 THE ORG | DOCK | - |
+| 2 | WAYMARK | BEACON | -5600, 1300, 2 | 0 | 18 | 0 | SCAN | - |
+| 3 | KEYSTONE | STATION | -1900, 900, 6 | 0 | 3 (R3D's station) | 0 NOBODY | DOCK | 0 |
+| 4 | QUARRY | PLANET, SHATTERED | 5200, -4300, -8 | 60 | hull 3 | 0 | SCAN | - |
+| 5 | TAILINGS | BELT, ROCK FIELD | -3600, -6800, 0 | `ROCKS_R` | 19 (`rock2`) | 0 | SALVAGE | - |
 | 6 | SPALL | WRECK, DERELICT v2 | 2300, 1700, 10 | `DERELICT_R` | 52 (`dsection`) | 0 | SALVAGE | 0 |
+
+The ORDER is the road in: LASTPORT is the first CL_LOCAL POI, so a SETUP
+flight starts there (17.7's rule, unchanged), and KEYSTONE is record 3,
+`RG_FINAL`.
 
 Zones, first match: LASTPORT disc 1,800 (danger 16, table 0); THE SWARM
 disc at the star 3,000 (40, table 2); THE ROAD lane LASTPORT-KEYSTONE half
@@ -18016,31 +18120,47 @@ KLANG 1, 32 KLANG 0; 2 = 128 ORG 1, 64 ORG 2, 64 KLANG 2.
 
 #### 18.26.2 NAV (`rrgen.inc`, `rrgalg.inc`)
 
-`RG_REG` (a work-area byte) is the context's flag: `rg_node` sets it when
-the node is `run_gal`'s REGULUS; `rg_gen` clears it; `rg_genr` is
-`rg_gen` with it set (18.26.5). `rg_attempt` with it set copies the
-pack's body POIs and names, jumps to step 9, then copies the body's zones
-and tables after the gates and writes the head. GENVER is **9**: every
-record's byte 9 moved, and no other byte of any non-Regulus record.
+`RG_CTX` (the work area's context byte) is two bits: `RGX_GAL` (1) a
+galaxy node's gates and star name, `RGX_REG` (2) the Regulus body.
+`rg_node` sets `RGX_GAL`, and `RGX_REG` too when the node is the RUN
+block's REGULUS (`run_gal`'s third byte); `rg_gen` clears both; `rg_genr`
+is `rg_gen` with `RGX_REG` (18.26.5). `rg_attempt` with `RGX_REG` keeps
+step 0, copies `nv_rbody`'s POIs and names (`NV_REGN` of them), jumps to
+step 9, then copies the body's zones and tables after the gates and
+writes the head (the body's danger in byte 7).
+
+**GENVER 9 moves two things.** Every record's byte 9; and a STANDALONE
+record's star name (SETUP's generated system, 18.10): it is made as the
+galaxy names a node - `make_name` on its own stream, `Stream(seed ^
+4E4Dh)`, longest 7, nothing taken (`rrgal.setup_name`, `RG_NAME_XOR`) -
+and handed to the context, so the record's stream no longer draws the
+name and every standalone record from step 1 on is a new system. A galaxy
+node's record moves in byte 9 alone. 1234h is now `KATAKOS` (head `52 53
+01 0b 05 01 00 12 00 09 34 12 00 01 00 00`).
 
 #### 18.26.3 The panel: an AUTHORED POI in a generated record
 
 **A record whose star (POI 0) carries `FORM_DYSON` is the Regulus
 record** - the generator writes that form for the Regulus context alone -
 and its first `NV_REGN` (7, emitted from `REGULUS_BODY`) POIs are
-AUTHORED. NAV's `nv_tfind` takes a POI's scan from the TEXT part's index
-(TK_POI, its index: `scantext.txt`'s authored entries, as KESTREL's were)
-when the record is GENVER 0, OR its star is the DYSON and the POI's index
-is under `NV_REGN`; a gate of Regulus, and every other generated POI, is
-expanded from its template (18.9). No head byte is spent. A station's HAIL is the template's or its faction's talk
-as before (no authored hail ships). `scantext.txt` holds the seven
-Regulus POIs' scans and no KESTREL entry.
+AUTHORED. NAV's `nv_tfind` takes a POI's scan or a station's hail from the
+TEXT part's index (TK_POI or TK_HAIL, its index: `scantext.txt`'s authored
+entries, as KESTREL's were) when the record is GENVER 0, OR its star is
+the DYSON and the POI's index is under `NV_REGN` and a row exists; a gate
+of Regulus, a hail with no row, and every other generated POI is expanded
+from its template (18.9). No head byte is spent. `scantext.txt` holds the
+seven Regulus POIs' scans and two hails (LASTPORT's, KEYSTONE's), all
+PROPOSED words; KESTREL's blocks stay in it as the PROTOTYPE's fixture
+(`rrscanproto.py`) and `rrtext.py` packs none of them. The host's
+`nv_tfind` is `rrgal.entry_for` (`rrgal.authored`, else `expand`), which
+`panel_text`, `hail_text` and `t_regulus_galmap` read.
 
 #### 18.26.4 The ending at the FINAL PLACE (interim, until the endgame mission)
 
 SHL's `sh_runtk`: a run's flying frame with `run_node` = `run_gal`'s
 REGULUS ends the run as WON (18.22's RESULT, unchanged) only when
-`FNV_MODE` is `NM_AREA` and `FNV_HERE` is `RG_FINAL` (1, KEYSTONE). Until
+`FNV_MODE` is `NM_AREA` (`FNM_AREA`, rrsim.inc) and `FNV_HERE` is
+`RG_FINAL` (3, KEYSTONE; `RG_REGFIN` in `rrgalv.inc`, which SHL includes). Until
 then the run flies the Regulus system like any other: it saves, docks
 (LASTPORT), salvages and fights there. The fallback (the end at entry) is
 that comparison removed.
@@ -18058,20 +18178,72 @@ The five fight AREAS are not values any more (REGULUS-SYSTEM-PLAN 4: the
 owner's *"take out the other skirmish systems"*); FLT's AREAS table stays
 (the demo, the benchmark, the recordings, a test's poked Skirmish).
 
-**The name** is the system's star name: `rrgal.setup_name(seed)` =
-`make_name` on `Stream(seed)` after one draw (the standalone gates'
-`chance(64)`), longest 7 - exactly the name the record's star gets, so
-SETUP and the flight agree (1234h: `TERUS`). SHL makes it with the
-generator's own source (`apps/regulus/rrname.inc`, shared with NAV's
-`rrgen.inc`) and the name tables `rrgal.py --emit` writes
+**The name** is the system's star name, `rrgal.setup_name(seed)`: the
+galaxy's node namer on the seed (18.26.2), which the standalone context
+hands the generator, so SETUP and the flight agree by construction (1234h:
+`KATAKOS`). SHL makes it with the generator's own source
+(`apps/regulus/rrname.inc`, `%include`d by NAV's `rrgen.inc` and by SHL,
+which supplies its own `rg_draw`, `rg_chance` and an empty `rg_taken` /
+`rg_keep`) and the name tables `rrgal.py --emit` writes
 (`build/rrgen/rrnamet.inc`). On that value the hint line shows the seed:
-`SEED 1234  |0-F R| SEED`.
+`SEED 1234  |0-F R| SEED  |ENTER| FLY`. The row's label is `SYSTEM`; the
+ENEMY row stays and is inert in a SYSTEM flight (its encounters are the
+system's tables).
 
 #### 18.26.6 Versions, bytes and checks
 
 `GENVER` 9. No `RR_SIMVER` (no tick moves: a Regulus record flies by 17's
 rules), no `RR_ABI` (no shared layout moves), no save version (a save holds
 the node, not the record). As built: 18.26.7.
+
+#### 18.26.7 As built (2026-12-09)
+
+Measured on the build:
+
+| what | before | after |
+|---|---|---|
+| NAV (`rrnav.bin`) | 28,161 | 28,156 (`nv_rbody` in place of KESTREL's pack) |
+| SHL (`rrshl.bin`) | 32,156 | 32,929 (the node namer, its tables, the two-value row, the hint's seed) |
+| the TEXT part | 4,388 | 3,840 (KESTREL's scans and hails out, Regulus' in) |
+| `REGULUS.O88` | 283,390 | 284,286 (+896) |
+| `regulus360.img` | 280 of 354 clusters (by the file's size) | 281 of 354 |
+
+The standalone Regulus record is 288 bytes; a galaxy's Regulus node at
+most 360 (`t_regulus_gal`, 512 galaxies, every one on its first attempt).
+Slot M1 (SHL's image and bss) is held to 45 KB (`t_regulus_budget`).
+After the merge with the encounter waves and the everything part, SHL
+needed 46,233 bytes, 153 over. Two cuts take it to 46,073:
+- `fa_names` is no longer emitted (98 bytes; nothing reads it).
+- SHL assembles the namer with `RG_SETUP`: one name, nothing taken or
+  kept, and no `X` fallback. `t_regulus_gal` proves no SETUP seed of
+  the 65,536 needs the fallback. NAV's namer is unchanged.
+
+On that merged tree `REGULUS.O88` is 237,428 bytes, 235 of 354 clusters
+on `regulus360`.
+
+**Rows moved to REGULUS** (SETUP's default): `regulusnavkeys` (the
+Skirmish's S leg left with the skirmish systems; QUARRY for MERIDIAN,
+LASTPORT for HIGHDOCK; RRST_SYS's dangers poked to 0 until the fight,
+`calm`), `reguluscockpit` (its readout and lamp legs' Skirmish poked into
+RRST_SCEN - SETUP's CORSAIR against a gunship - and begun by `RRMB_MODE
+FLIGHT`), `regulussong`, `regulushold`, `regulusmods`,
+`regulusmega` (step 4's Skirmish by `RRMB_MODE FLIGHT`), `regulusnav` and
+`regulusflight` (host-stepped: `RRSNF_SYS` alone is REGULUS; regulusnav's
+legs 2 and 3 on seeds rrnav says arrive; regulusflight's own Skirmish
+by `RRMB_MODE FLIGHT`), `regulusgen` (Right once;
+1F8Dh, tier 1's five-attempt seed under `GENVER` 9, for F2F4h).
+**Not moved:** `tools/rrnavbench.py` and `regulusprops`, whose scenes are
+KESTREL's geometry (GORSE's night side, MERIDIAN, an authored gate's
+facing). The guest no longer flies KESTREL, so both fail until their
+scenes are remade in REGULUS - the open item of this section.
+
+**Two host corrections the move found.** `rrnav.new_flight` gave the
+setup's local object HERE's model; FLT's setup puts a plain station there
+(`FK_STATION | FMDL_STATION`) and NAV's first tick gives HERE's
+(`nv_lfirst`). It now writes the plain station, and the seven host-made
+recordings were remade (start blocks only). `rrnav.record_system` writes
+a generated record whole (`record_bytes`: `rrgal.system_bytes`, head and
+all), so `play_system` can regenerate it.
 
 
 **Status (2026-12-07): CONTRACT, written in Wave H0 of
@@ -18290,14 +18462,20 @@ bytes an item):
 | 10 | db x 3: the cell's label |
 | 13 | db mass, tonnes a unit |
 | 14 | db stack, units a cell at most |
-| 15 | db flags: `ITF_MISSION` 1, `ITF_KEEP` 2, `ITF_CONTRA` 4 (reserved), `ITF_PART` 8 |
+| 15 | db flags: `ITF_MISSION` 1, `ITF_KEEP` 2, `ITF_CONTRA` 4 (reserved), `ITF_PART` 8, `ITF_WEAPON` 10h, `ITF_UTIL` 20h, `ITF_GOODS` 40h (a TRADE GOOD, 19.18.16) |
 | 16 | db glyph, the item's ICON's number (`tools/rricons.py`; 19.18.13: the goods 1-8, a part 9, a weapon its form's, a utility its own or the generic one) |
 | 17 | db part, a PART id (0 none) |
 | 18 | dw base value, credits a unit (nothing reads it in 4a) |
 
 Ids 1-8: SCRAP (debris salvages into it: later), ORE, FOOD, MEDICINE,
 MACHINES, LUXURIES, EFFECTS (the background's, `ITF_KEEP`), CRATE (mission
-cargo, `ITF_MISSION`); 9-14 the starter parts.
+cargo, `ITF_MISSION`); 9-14 the starter parts. *As built today:* 9 ROCK
+(12.10.10), 10-13 the parts, 14-30 the weapons (`STN_IW0` 13 + id), 31-47
+the utilities (`STN_IU0` 30 + id), **48-52 the five goods more** (ICE,
+ALLOYS, CIRCUITS, MUNITIONS, BOOTLEG: 19.18.16). **A TRADE GOOD is an item
+whose flags hold `ITF_GOODS`** (SCRAP, ORE, FOOD, MEDICINE, MACHINES,
+LUXURIES, ROCK and the five), never an id range: EFFECTS and CRATE are not
+goods (`rrship.is_goods`).
 
 **The rules** (`rrship`): `hold_put(item, n)` is the ONE way anything
 enters the hold - it tops up usable cells of that item in index order to
@@ -21756,7 +21934,8 @@ decides: REPAIR, REARM, OUTFIT and MARKET each OFFERED when the draw is
 under its odds; JUMP FUEL stocked under the tier's odds (WEAPONS-PLAN
 12.2's 88 / 69 / 50 / 31%), always at a REFINERY (`M_REFINERY`), never at
 a pirate's (faction 3); then the five goods (ORE, FOOD, MEDICINE,
-MACHINES, LUXURIES) each in the market's stock under its odds; then two
+MACHINES, LUXURIES) each in the market's stock under its odds - and since
+19.18.16 the five goods more after them, the same way (`MKT_GOODS`); then two
 draws for the weapons and two for the utilities - a row of the tier's SHOP
 (`shop_weapons`: not `WF_LOOT` or `WF_RARE`, not an AUTO, its shop tier at
 most the station's; `shop_utils`: not `UF_LOOT` or `UF_LATER`) by `d x n >>
@@ -21792,7 +21971,8 @@ station pays `sell`% (75) of its own price for an item.
 | an item's variation at one station | +-12% | proposed |
 | what a station pays | 75% of its own price | proposed |
 | what a RECYCLING YARD pays for SCRAP | 150% of that (19.18.12) | proposed, 2026-12-08 |
-| a good in a market's stock | draw under 176 (69%) | proposed |
+| a good in a market's stock | draw under 176 (69%), each of the ten (19.18.16) | proposed |
+| one of the five goods more, where made / where wanted | the level - 20 / + 20 points (`g2bias`, 19.18.16) | proposed, 2026-12-09 |
 | a fit or a swap | 10% of the value, at least 25 CR | 12.3 (Q-S1) |
 | an upgrade's grade g | 200 x (2g - 1) CR at the level (so grade g in all is 200 g^2, 12.7.5's value) | 12.3, plan 4.4 |
 | the two tanks | `JTANK`, `STANK` (WREN 30/40 ... ATLAS 80/80) | 12.2 |
@@ -22314,7 +22494,7 @@ its box). The first two lines start 3 cells in: the ICON's place.
 |---|---|---|---|
 | 0 | name - form and size (`BEAM M`) | name - mode (`PASSIVE`) | name - `TRADE GOOD` (`MISSION CARGO`, `KEEPSAKE`, `SHIP PART`) |
 | 1 | `SPEED 582M/S` or `INSTANT HIT` - `MASS 4T` | `LARGE HULLS`, `USED ONCE` or nothing (`INERT` until `RR_ABI` 127: no utility is) - `MASS 3T` | `MASS 2T` - `STACK 10` |
-| 2 | `DAMAGE 18` - `RATE 1.5/S` | what it does (`UTIL_DESC`) | what it is (`GOOD_DESC`) |
+| 2 | `DAMAGE 18` - `RATE 1.5/S` | what it does (`UTIL_DESC`) | what it is (`GOOD_DESC`); one of the five goods more, docked, `MADE HERE` or `WANTED HERE` (`G2_WORD`, 19.18.16) |
 | 3 | `RANGE 2.5KM` - `NRG 20/SHOT` or `NO NRG` | ...its second line | `VALUE 30CR` - `HERE 32CR` (this station's price; in flight `VALUE` alone) |
 | 4 | the rounds: `RACK 3` - `1ST RACK FREE` (for sale), `CARRIES 5` or `ARRIVES EMPTY` (a hold's), `RACK 2/3` - `RSV 9` (fitted); `ON ENERGY: NO ROUNDS` | - | `STATION PAYS 24CR` (a yard's SCRAP its own; in flight nothing) |
 | 5 | its FX's words (`OVERHEATS`, `CHARGED SHOT`, `AIMS ITSELF`, `HITS ALL AROUND`, `FIRES A BURST`, `TWO AT A PRESS`, `DRAINS SHIELDS`, `IGNORES FLARES`) or `LARGE HULLS ONLY`, then `DPS 9.1` at the right (2026-12-08, the owner: *"Dps would be nice if there is room"*) | - | - |
@@ -22626,6 +22806,91 @@ it does), pirates that hail before attacking and jump away when paid,
 enemy lines belonging to pilots, START meaning *combat engaged*, the fuel
 plan's distress beacon, missions later.
 
+
+#### 19.18.16 FIVE GOODS MORE, and a trade good is a FLAG (`RR_ABI` 141, 2026-12-09)
+
+The owner: *"Maybe a few more trade goods so the 'items in the game' is set
+before we start [authoring encounters]. So, first add another ~5 trade good
+types. Not enough to make anything hard to find, even within a system, but
+enough there is some variety."* `rrship.py` is NORMATIVE (`ITEMS`,
+`ITF_GOODS`, `is_goods`, `STN_GOODS2`, `g2_bits`, `g2_kind`, `MKT_GOODS`,
+`item_price`, `G2_WORD`); `t_regulus_stn` holds STN to it.
+
+**The goods.** Items 48-52, APPENDED past the utilities so that no id moved
+(a save, a talk, a recording names an item by id):
+
+| id | item | label | mass | stack | value | made at (cheap) | wanted at (dear) |
+|---|---|---|---|---|---|---|---|
+| 48 | ICE - water ice, cut in blocks | `ICE` | 2 | 10 | 15 | the works (`M_REFINERY`), GORSE CO | the ports (`M_SPINDLE`), the trade hubs (`M_HUB`) |
+| 49 | ALLOYS - refined plate and bar | `ALY` | 2 | 10 | 60 | the works | the forts (`M_BASTION`), THE KLANG |
+| 50 | CIRCUITS - boards and chips | `CIR` | 1 | 5 | 150 | the trade hubs, THE ORG, MERIDIAN | the works, GORSE CO |
+| 51 | MUNITIONS - shells, crated | `MUN` | 2 | 5 | 170 | the forts, THE FEDS | SCALLYWAGS, THE KLANG |
+| 52 | BOOTLEG - unlicensed, untaxed | `BTL` | 1 | 5 | 140 | SCALLYWAGS, the ports | THE KLANG, THE ORG |
+
+Each has an icon of its own (`tools/rricons.py` 22-26). BOOTLEG is a GOOD
+with price rules and nothing more: **no contraband system is built** -
+`ITF_CONTRA` stays reserved (Phase 4b's scan), and no station refuses it.
+The staples keep their values; the new ones sit between FOOD and LUXURIES,
+ICE under FOOD (bulk, cheap: the hauler's good).
+
+**A trade good is a FLAG.** `ITF_GOODS` (40h, the item's flags byte, 19.4)
+marks SCRAP, ORE, FOOD, MEDICINE, MACHINES, LUXURIES, ROCK and the five;
+`rrship.is_goods(i)` is that flag (an instance, 240 + n, never is).
+`I_GOODS` (items 1-9) is GONE, and EFFECTS, the CRATE and every mission
+crate (24.12) are not cargo: a talk's `takecargo` leaves them, `ifcargo` does not
+count them (20.5, 20.13). TLK's `st_tcargo` / `st_tcgo` read the flag
+through the station core's `st_item` (the guest's `STN_IGOODS` is gone;
+`ITF_GOODS` is generated beside the other flags).
+
+**Stocking.** A market draws for the TEN goods (`MKT_GOODS`: the five, then
+the five more) in its record's LCG run, each under `goods` (176, 69%), then
+the weapons and utilities as before - so the five staples' draws and the
+INTEL page's (21.15.4, which prices the five staples alone: its key
+records no station's kind) are unchanged, and **every station's weapon and
+utility picks moved** (five draws later in the same run). The stock is at
+most 14 rows (`STOCK_N`: `STN_NSTOCKN`, part A's `st_stk`).
+
+**Prices by kind and faction.** A station's KIND for each of the five
+(`g2_kind`): 1 it MAKES it, 2 it WANTS it, 0 neither - its MODEL (the
+station's kind of 19.18.1: works, hub, port, fort) or its FACTION in the
+good's sets (`STN_GOODS2`; a station in both makes). The guest's sets are
+two words a good (`stn_g2mk`, `stn_g2wn`): bit `model & 15` (3, 22-25:
+bits 3, 6-9), bit `faction + 9` (1-6: bits 10-15; faction 0 none). Where
+made the price is `g2bias` (20) points UNDER the level, where wanted 20
+OVER (`item_price`'s variation; what the station pays is its 75% of that,
+so a run from a maker to a wanter clears about 12% before the tiers' and
+the draws' variation). STN works the kinds out once a record
+(`st_g2s`, after `st_srec`, into part B's `st_g2k`); `st_iprice` adds the
+bias. **The panel's third line** (19.18.13), docked, says `MADE HERE` or
+`WANTED HERE` for them (nothing where neither, nothing in flight) - the
+line the staples spend on what they are; the five's names say that.
+
+**Findable** (measured by a host script over galaxies 0-199, 5,620 systems, 9,494
+stations; a market in 93.4% of systems and in every system or a
+neighbour, and every market BUYS every good): each of the ten can be
+BOUGHT in 73.7-74.7% of systems and in 98.0-98.5% of systems or a
+neighbour; the five staples' figures are identical before and after. Made
+here / wanted here (share of systems with such a station): ICE 29.2 /
+40.7%, ALLOYS 14.2 / 53.3%, CIRCUITS 49.6 / 20.4%, MUNITIONS 53.3 / 16.1%,
+BOOTLEG 30.6 / 39.5%. A market lists 9.9 rows on average (6.5 before), 14
+at most: the list's window scrolls (19.18.13).
+
+**The bytes** (images, symbol spans, against the tree before): STN +255
+(+5 bss, `st_g2k`: the slot M4 38 KB still, 31 bytes idle), TLK +56 (+5
+bss: 14,315 of slot M5's 14,336 - `t_regulus_budget`'s ratchet moved
+14,254 -> 14,315 with the reasons), the station core +59 (7,164 of slot
+M6's 7,168). Merged over missions M1 (24.12) and encounters E6: TLK
+14,452 (+35 on their 14,417: `st_tisg` folded into the flag loop), the
+core 7,167 (their crate mapping +6 in `st_item`, less 3: `st_srec`'s goods
+loop keeps SI without a push, its level index by `cbw`). The five item rows are 100 bytes in THE FRONT, so in STN's and
+TLK's images both; to keep TLK in its 14 KB the record's own tables
+(`stn_level`, `stn_jstock`, `stn_jamt`, `stn_goods`, `stn_wrack`) moved out
+of THE FRONT into the core, read `cs:` (`STN_CTABLES`, expanded by
+`rrstc.asm`; STN keeps its own `stn_wrack` for the panel, in its words),
+and TLK's two cargo loops became one (`st_tcgo`). The ART gains five icons
+(160 bytes); `REGULUS.O88` +432 bytes packed, the same 236 of 354 clusters
+on `regulus360.img`.
+
 ### 20.1 What was there, and what became of it
 
 | was | where | now |
@@ -22753,7 +23018,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | op | code | operands | does | the guest |
 |---|---|---|---|---|
 | `ifcr` | 01h | v | credits >= v | built |
-| `ifcargo` | 02h | - | the hold holds TRADE GOODS (items 1-8: scrap to crates; a weapon, a utility, a part or an instance is not cargo - `rrship.hold_goods`) | built |
+| `ifcargo` | 02h | - | the hold holds TRADE GOODS (an `ITF_GOODS` item, 19.18.16: a weapon, a utility, a part, an instance, EFFECTS or a CRATE is not cargo - `rrship.hold_goods`) | built |
 | `ifflag` / `ifnot` | 03h / 04h | f | a talk flag set / clear | built |
 | `ifsvc` | 05h | s | the speaking station offers every bit | built |
 | `has` | 06h | r, v | the run holds v of RESOURCE r (20.13; the code reserved as `ifitem`) | built (`RR_ABI` 103) |
@@ -22762,7 +23027,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
 | `canup` | 0Bh | u | a grade more of SHIP UPGRADE u exists (20.13.2, `AT ITS MAX`) | built (`RR_ABI` 109) |
 | `takecr` / `givecr` | 20h / 21h | v | credits - v (floor 0) / + v (to 9,999,999) | built |
-| `takecargo` | 22h | - | the TRADE GOODS handed over: every cell of items 1-8 emptied; weapons, utilities, parts and instances stay, with their armoury entries (`rrship.hold_surrender`; the owner: *"Only cargo"*, no selection) | built |
+| `takecargo` | 22h | - | the TRADE GOODS handed over: every cell of an `ITF_GOODS` item emptied (19.18.16); weapons, utilities, parts and instances stay, with their armoury entries (`rrship.hold_surrender`; the owner: *"Only cargo"*, no selection) | built |
 | `set` / `clear` | 23h / 24h | f | a talk flag | built |
 | `greet` | 25h | - | the station has greeted you (`RRFS_GREET`) | built |
 | `dock` | 26h | - | GREET, then the STATION screen: ENDS | built |
@@ -23021,7 +23286,8 @@ DEMAND table stays as it is until the economy pass (*"probably too high"*);
 a paid pirate sets NO talk flag - *"each interdiction is its own event;
 they are not actually 'the same pirate'"* - so every parley asks again;
 and HAND OVER CARGO takes TRADE GOODS only (*"Only cargo"*): `takecargo`
-empties items 1-8 and leaves weapons, utilities, parts and instances with
+empties the TRADE GOODS (items 1-9 until 19.18.16, the `ITF_GOODS` flag
+since: EFFECTS and a mission CRATE stay) and leaves weapons, utilities, parts and instances with
 their armoury entries (`rrship.hold_surrender`, `hold_goods`;
 `t_regulus_stn` holds the guest's `st_tcargo` and `st_tact` to them).
 `RRRN_TFLAGS` stays at 228; the hooks 230-235; the armoury 236-275;
@@ -27191,9 +27457,12 @@ codes after this: 11h-1Fh and 3Ah on.
 slot, each with CRATE's row (mass 2, stack 1, `ITF_MISSION`): the item
 lookup maps 232..238 to 8 (`st_item`, `rrship.item`). 240..247 stay the
 armoury's instances. **Trade goods are a FLAG test, not a range**: an
-item is trade goods when it is a market good and carries neither
-`ITF_MISSION` nor `ITF_KEEP` (`rrship.is_goods`; the guest's `st_tcargo`
-and `takecargo` skip EFFECTS, CRATE and every mission crate). A pirate's
+item is trade goods when it carries `ITF_GOODS` (19.18.16, RR_ABI 141,
+which replaced this section's first form - a good of 1..9 carrying
+neither `ITF_MISSION` nor `ITF_KEEP`, `st_tisg`; the same set for items
+1..9). `rrship.is_goods`; the guest's `st_tcargo` and `takecargo` read
+the flag through `st_item`, which maps a mission crate to CRATE's row, so
+EFFECTS, CRATE and every mission crate are skipped. A pirate's
 `takecargo` no longer takes a mission's crate or the background's
 keepsake, and `ifcargo` no longer counts them.
 

@@ -909,7 +909,7 @@ st_srec:
     mov ah, [es:RRST_SYS + 15]
     or ah, ah
     jnz .j0
-    mov ah, [stn_jstock + si]
+    mov ah, [cs:stn_jstock + si]
 .j0:
     cmp al, ah
     jb .j2
@@ -934,7 +934,7 @@ st_srec:
     mov al, [st_sd]
     mov cl, 6
     shr al, cl
-    add al, [stn_jamt + si]
+    add al, [cs:stn_jamt + si]
     cmp byte [st_smod], STN_NMREFINERY
     jne .jm
     add al, STN_JREF
@@ -954,18 +954,17 @@ st_srec:
 .jr:
     mov [st_jrem], al
     mov byte [st_stkn], 0       ; THE MARKET'S STOCK: the goods, a draw each
+                                ; (the ten since 19.18.16: rrship.MKT_GOODS)
     xor si, si
 .g:
-    push si
-    call st_lcg
-    pop si
+    call st_lcg                 ; (keeps SI)
     cmp al, STN_NGOODS
     jae .g1
-    mov al, [stn_goods + si]
+    mov al, [cs:stn_goods + si]
     call st_stkadd
 .g1:
     inc si
-    cmp si, 5
+    cmp si, STN_NMGOODS
     jb .g
     mov byte [st_pool], 0         ; two weapons (the second at tier 2 and up),
     mov cl, 2                   ; two utilities (the second at 3 and up)
@@ -993,9 +992,9 @@ st_srec:
     mov al, [st_rsvc]
     or [st_lsvc], al
     mov al, [st_tier]
-    xor ah, ah
+    cbw                         ; (a tier is 1..5: AH 0)
     mov si, ax
-    mov al, [stn_level + si]
+    mov al, [cs:stn_level + si]
     mov [st_lvl], ax
 .units:                         ; the services' units at the level (price)
     mov al, [st_lsvc]
@@ -1198,7 +1197,7 @@ st_mfit:
 .wr:
     mov bl, al
     xor bh, bh
-    mov ah, [stn_wrack + bx]
+    mov ah, [cs:stn_wrack + bx]
 .x:
     clc
     ret
@@ -1771,7 +1770,7 @@ st_mrack:
     mov bl, [si + 17]
     mov [st_fwid], bl
     xor bh, bh
-    mov al, [stn_wrack + bx]
+    mov al, [cs:stn_wrack + bx]
     or ax, ax
 .x:
     ret
