@@ -8040,9 +8040,9 @@ since then this machine's home past `RRCK_LHEAD`. **AMENDED (`RR_ABI` 134,
 23.14.1)**: this said "18,608 on a Hercules beside colour, the least, to
 32,848 on a lone Hercules" - the VGA/EGA home measured 17,504 on that
 tree, the least. Since E3 the block carries THE RUN'S HEADROOM and the
-homes are VGA/EGA **49,248 (the least)**, Hercules + colour 50,352, CGA
-57,024, lone Hercules 64,592 (MEASURED); `RRSV_RUNRAM`'s BX is the
-least's bytes past the head, 49,232.
+homes are VGA/EGA **49,904 (the least)**, Hercules + colour 51,184, CGA
+57,600, lone Hercules 65,424 (MEASURED); `RRSV_RUNRAM`'s BX is the
+least's bytes past the head, 49,888.
 
 **When the composer runs** (checked in the code, 2026-12-09). `rr_ckpose`
 is called by `rr_video` at every mode set and composes only when MODELS' art
@@ -25869,30 +25869,33 @@ pointer to it.
 
 **23.14.1 THE RUN'S RAM, and the headroom it takes (`RR_ABI` 134).**
 THE RUN'S RAM is 13.2.2's loan - the composer's home, lent in a run -
-and since E3 THE ADAPTER'S BLOCK (2.4) is **31 KB longer than its largest
+and since E3 THE ADAPTER'S BLOCK (2.4) is **32 KB longer than its largest
 machine's pieces**: `rrbudget.runx`, the KB that keep the largest home
 (the lone Hercules', whose pieces are the smallest) addressable from one
 segment (0FFFFh bytes). The figure is DERIVED, not chosen: a home past
 one segment would need a second ES in every reader. The block is
-139 KB (108 + 31); the launch claim 403 KB + the spine 17 = **420 KB of
-the 454 KB ceiling, 34 KB headroom left** (65 before E3; MEASURED, this
-tree's `rrbudget`). The homes, MEASURED:
+140 KB (108 + 32); the launch claim 404 KB + the spine 17 = **421 KB of
+the 454 KB ceiling, 33 KB headroom left** (65 before E3; MEASURED, this
+tree's `rrbudget`). The headroom follows the largest home: R3D's tables
+made at INIT (11.4.1) took 192 bytes off every home, and the lone
+Hercules' then fitted a 32nd KB (31 on the tree E3 was built on). The
+homes, MEASURED on the merged tree:
 
 | machine | home before E3 | home since (THE RUN'S RAM + 16) |
 |---|---|---|
-| lone Hercules | 32,848 | 64,592 |
-| Hercules + colour | 18,608 | 50,352 |
-| CGA | 25,280 | 57,024 |
-| **VGA, EGA** | **17,504 (the least)** | **49,248 (the least)** |
+| lone Hercules | 32,656 | 65,424 |
+| Hercules + colour | 18,416 | 51,184 |
+| CGA | 24,832 | 57,600 |
+| **VGA, EGA** | **17,136 (the least)** | **49,904 (the least)** |
 
 `RRSV_RUNRAM` 30 answers **BX = the least machine's bytes past
-`RRCK_LHEAD`** (`RR_RUNRAM_LEAST`, 49,232, generated into `rrlayout.inc`),
+`RRCK_LHEAD`** (`RR_RUNRAM_LEAST`, 49,888, generated into `rrlayout.inc`),
 and the roll is held to it, so **every card loads the same sets**.
 *(13.2.2 called 18,608 the least: that was the Hercules + colour home;
 the VGA/EGA one measured 17,504 on the same tree. Both are now history:
 13.2.2 is AMENDED to point here.)*
 
-The other 34 KB stay headroom. Taking them for sets needs a second
+The other 33 KB stay headroom. Taking them for sets needs a second
 segment in THE RUN'S RAM (a far pointer in every reader, a set never
 straddling) - not worth it while the shipped pack is 2.3 KB.
 
@@ -26025,7 +26028,7 @@ chunk's LZB may reach back into) pays. `rrenc.py base`, on this tree's
 front of the output window (an LZB back-reference reaches into it), so
 it costs 10,240 resident bytes - MODELS is full (41,984 of 41,984), so a
 new 10 KB of claim - to save about 22% of the LOADED sets, about 10.8 KB
-of THE RUN'S RAM's 49,232 at its fullest. Break-even at best, and only
+of THE RUN'S RAM's 49,888 at its fullest. Break-even at best, and only
 for a full pool; the shipped pool is 2.3 KB. **On disk it pays** (about
 16-38 KB net at 100-200 encounters) but does not make 200 encounters fit
 one 360 KB disk (23.12). Not built; the lever stays the builder's
@@ -26041,8 +26044,8 @@ merge base 921294d43):
 | TLK (M5) image + bss | 14,266 | 14,254 | -12 (23.14.4, and F2's FILLSUB +9 paid back) |
 | the spine | 14,484 + 1,855 | 14,815 + 1,873 | +331 + 18: `RRSV_ENCRD`, the door's read, `RRK_ENC`, the part row |
 | the topic store | 15,840 (16 KB) | 14,176 (14 KB) | -1,664: the seven talks out |
-| THE ADAPTER'S BLOCK | 108 KB | 139 KB | +31 (23.14.1) |
-| the launch claim + spine | 389 KB | 420 KB | of 454; headroom 65 -> 34 KB |
+| THE ADAPTER'S BLOCK | 108 KB | 140 KB | +32 (23.14.1; +31 before R3D's INIT tables freed 192 bytes of every home) |
+| the launch claim + spine | 389 KB | 421 KB | of 454; headroom 65 -> 33 KB |
 | group 1, the flight half | 65,604, 2 reads | 66,542, 2 reads | +938 packed (NAV) |
 | `regulus360.img` | 283 of 354 | 285 of 354 | 69 clusters free |
 

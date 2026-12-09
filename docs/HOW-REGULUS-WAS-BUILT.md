@@ -7107,9 +7107,9 @@ package's own last part, and TLK asked for topic 0FEh instead of STORY.
   whatever headroom the launch claim leaves - don't invent a store size".
   The size that is not invented is the segment: THE ADAPTER'S BLOCK grew
   by exactly the KB that keep the largest home (the lone Hercules') one
-  segment - 31 KB. Every machine's run's RAM grew by the same 31,744
-  bytes; the least (VGA/EGA) is 49,232, and the roll is held to it so a
-  run loads the same sets on every card. The other 34 KB of headroom stay
+  segment - 31 KB, 32 after the merge with R3D's INIT tables (192 bytes less a home). Every machine's run's RAM grew by the same 32,768
+  bytes; the least (VGA/EGA) is 49,888, and the roll is held to it so a
+  run loads the same sets on every card. The other 33 KB of headroom stay
   headroom: using them means a second segment in every reader.
 - *A staging room, because sectors.* `READ_AT` on kern_big takes whole
   sectors. A set starts anywhere in the file, so the spine reads its
@@ -7135,7 +7135,7 @@ package's own last part, and TLK asked for topic 0FEh instead of STORY.
 
 **What it cost** (MEASURED): NAV +1,034 bytes (slot M2 29 -> 30 KB); the
 spine +331 and 18 of bss; TLK -12; the topic store 16 -> 14 KB; the block
-108 -> 139 KB; the launch claim 389 -> 420 KB of 454; `regulus360.img`
+108 -> 140 KB; the launch claim 389 -> 421 KB of 454; `regulus360.img`
 283 -> 285 of 354 clusters. The pack is 2,351 bytes in two sets.
 
 **What was tested.** `t_regulus_encmod` (`regulus-enc-exact`) now plays

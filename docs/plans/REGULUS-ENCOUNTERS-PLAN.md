@@ -176,8 +176,8 @@ owner's or a writer's.
 - [x] The run-start roll and the placement in NAV (`ne_pool`), equal to
   `rrenc.ram_load` byte for byte (`t_regulus_encmod`); a head of the same
   seed is not read again (CONTINUE, a door, a NAV swap).
-- [x] THE RUN'S RAM sized from what is free: THE ADAPTER'S BLOCK +31 KB
-  (the largest home one segment), 49,232 bytes the least machine's
+- [x] THE RUN'S RAM sized from what is free: THE ADAPTER'S BLOCK +32 KB (31 before R3D's INIT tables freed 192 bytes a home)
+  (the largest home one segment), 49,888 bytes the least machine's
   (VGA/EGA), the same sets on every card (23.14.1). 13.2.2's stale
   figure corrected.
 - [x] `RRSV_ENCRD` 31 (sector reads through a staging room; kern_mega's

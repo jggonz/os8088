@@ -284,8 +284,8 @@ def block_bad(bt, blk_kb, need_of, store, ck):
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
 # comes undone fails here (the audit's Part B, its item named)
-BLK_KB = (139, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
-              "composer's home one row cut per machine (REGULUS-SPEC 2.4); +31 "
+BLK_KB = (140, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
+              "composer's home one row cut per machine (REGULUS-SPEC 2.4); +32 "
               "KB at RR_ABI 134, THE RUN'S HEADROOM (23.14.1): the encounter "
               "sets in THE RUN'S RAM, the largest home one segment - spent "
               "deliberately out of the ceiling's headroom, not a saving undone")
