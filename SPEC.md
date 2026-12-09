@@ -80058,13 +80058,23 @@ normally wires to its wavetable header, so a module behind the MPU-401 is
 inaudible until 3Ah is raised. DOS's `ESSVOL /A:n` sets the same register.
 The table holds places 6..8 with a native maximum of 0. `mix_desc` refuses
 those, and a channel past the table's `[mix_n]`, before any port is
-touched. They name 3Ah, so the probe's save and the detach's restore walk
-all ten and change nothing. The tone flag is 7 and 8 alone, not "7 and
+touched. They name 3Ah, so no entry names a register the chip lacks. The tone flag is 7 and 8 alone, not "7 and
 up". Tone controls use 0..100 as the
 chip's full cut/boost range; their neutral point is the hardware's center.
 Percentages round to the nearest supported hardware step; GET reads the
-actual quantized setting. Detach restores all exposed registers saved when
-the mixer attached. Unsupported/absent chips cause no mixer UI.
+actual quantized setting. Unsupported/absent chips cause no mixer UI.
+
+**The levels are the user's, and an unload leaves them on the card.**
+Detach writes no mixer register, so the card keeps what Mixer, the speaker
+popup or a program last set. DOS mode's suspend is an unload and a reload
+(§51.11). The DOS program therefore hears the same levels, and the reload's
+probe starts from whatever the card holds afterward, including a level set
+inside DOS (`ESSVOL`, a game's setup). The same holds for a Control Panel
+unload and a hibernate. Detach restored the registers saved at attach until
+2026-12-09. That sent every level back to the boot's at each DOS session,
+an Aux B set in Mixer among them, and it cost 87 bytes of the mixer's run
+(the save area, the probe's save loop and `mix_detach`) and 5 bytes of
+every machine's core.
 
 The speaker is the RIGHT end of the clock's field, on the primary display
 only: `[menu_mixx]` = the field's end less 24, the last three cells before

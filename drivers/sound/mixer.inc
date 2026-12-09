@@ -4,11 +4,10 @@
 ; Each table is the chip's channels 0..n-1 and NOTHING after them; n is
 ; [mix_n], which mix_probe sets with the table. A native max of 0 is a channel
 ; the chip does not have, refused by mix_desc like one past n: an ESS
-; AudioDrive's 6..8, which hold only the place of its AuxB at 9. They name
-; AuxB's register so the probe's save and the detach's restore, which walk
-; all n, read and write a real register and change nothing (driver size pass
-; 1 dropped the zero entries that used to pad each table to MIX_NCHAN, and
-; this change the count byte in front of each table: [mix_n] is one byte)
+; AudioDrive's 6..8, which hold only the place of its AuxB at 9 and name
+; its register (driver size pass 1 dropped the zero entries that used to pad
+; each table to MIX_NCHAN, and the AuxB change the count byte in front of
+; each table: [mix_n] is one byte)
 MIX_DSZ equ 4
 mix_1335:
     db 02h,0,1,7, 0Ah,0,1,3, 06h,0,1,7, 08h,0,1,7
@@ -103,27 +102,9 @@ mix_probe:
     mov [mix_mask], ax
     mov [mix_n], cl
     mov [mix_table], si
-    ; Preserve the original native registers before the first user write.
-    mov di, mix_orig
-    mov ch, 0                   ; CX = the channels
-.save:
-    pushf
-    cli
-    mov ah, [si]
-    call mix_rd
-    mov [di], al
-    mov al, [si+1]              ; a right register of its own? Not 0 (mono)
-    inc ax                      ; and not 0FFh (packed): 1 and 0 after the
-    cmp al, 2                   ; INC are the two that are not
-    jb .saved
-    mov ah, [si+1]
-    call mix_rd
-    mov [di+1], al
-.saved:
-    popf
-    add si, MIX_DSZ
-    add di, 2
-    loop .save
+    ; NOTHING IS SAVED FOR A DETACH TO PUT BACK (SPEC.md 34.15): the levels
+    ; are the user's and stay on the card when the driver goes, through DOS
+    ; mode's suspend and its reload (51.11), whose probe starts from them
     or word [snd_services+DSV_CAPS], SND_CAP_MIXER
     jmp short .out
 .bad:
@@ -333,45 +314,9 @@ mix_idx:
     inc dx
     ret
 
-mix_detach:
-    push ax
-    push cx
-    push si
-    push di                     ; (snd_detach tests mix_kind for us)
-    mov si, [mix_table]
-    mov di, mix_orig
-    mov cl, [mix_n]             ; CX = the table's channels
-    mov ch, 0
-.more:
-    pushf
-    cli
-    mov ah, [si]
-    mov al, [di]
-    call mix_wr
-    mov al, [si+1]              ; separate right register: not 0, not 0FFh
-    inc ax                      ; (mix_probe's .save test)
-    cmp al, 2
-    jb .done
-    mov ah, [si+1]
-    mov al, [di+1]
-    call mix_wr
-.done:
-    popf
-    add si, MIX_DSZ
-    add di, 2
-    loop .more
-    mov byte [mix_kind], 0
-.out:
-    pop di
-    pop si
-    pop cx
-    pop ax
-    ret
-
 %macro MIX_STATE 0               ; (mix_kind is the core's: sound.asm)
 mix_base:  dw 0
 mix_mask:  dw 0
 mix_table: dw 0
 mix_n:     db 0                ; the table's channels, holes and all
-mix_orig:  times MIX_NCHAN*2 db 0
 %endmacro

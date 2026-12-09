@@ -843,9 +843,9 @@
    "apps/os88mixui.inc",
    "drivers/sound/sndpkg.inc"
   ],
-  "stamped": "14c542701",
+  "stamped": "802b362c5",
   "strings": "60b67f561ae81aa8",
-  "why": "Aux B row for ESS AudioDrive cards added to Choosing a source; row pitch change is below the page's detail"
+  "why": "Good to know: levels stay on the card at unload and through DOS mode (detach no longer restores)"
  },
  "MOUNTAIN_BMP": {
   "sources": [],

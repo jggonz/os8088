@@ -24464,7 +24464,8 @@ SOAK = [
     Row("mixerhost", "soak", py("tests/mixermodel.py"), 2.0,
         "SPEC.md 34.15: the shipped mixer assembly against independent Creative "
         "register maps, all percentages and asymmetric stereo, refusals before "
-        "writes, absent/stuck bus, IF and SS != DS, detach restoration and a "
+        "writes, absent/stuck bus, IF and SS != DS, an unload (snd_detach) that "
+        "leaves the user's levels and writes no mixer port, and a "
         "deliberately wrong register that must fail",
         needs=("nasm", "unicorn")),
     Row("essdma", "soak", py("tests/essdma.py"), 2.0,
@@ -24483,7 +24484,7 @@ SOAK = [
         "SPEC.md 34.15, 34.13.3: the assembled SOUND.DRV on scripted ports. "
         "An ESS AudioDrive (E7h 68h 8xh: ES688, ES1688, ES1868/69) keeps "
         "mixer kind 2 and gains channel 9, AuxB at 3Ah (packed, left high), "
-        "with 6..8 refused before any port and 3Ah restored at detach; an SB "
+        "with 6..8 refused before any port and 3Ah left as set at the unload; an SB "
         "Pro and an SB16 do not gain it and channel 9 carries no tone flag. "
         "A real MPU-401 model (no ACK for a RESET in UART mode, which "
         "MartyPC's does send) is found when left in UART mode or with stale "

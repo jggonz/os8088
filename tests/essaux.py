@@ -9,7 +9,8 @@ does. Two models:
   * an ESS mixer at 2x4h/2x5h. Identification is sbl_ess_setup's own E7h
     answer. mix_probe must keep kind 2 (the SB Pro stereo switch), offer
     channel 9 (AuxB, mixer 3Ah, left in the high nibble) and refuse 6..8
-    without touching a port, and detach must put 3Ah back. A non-ESS DSP 3.01
+    without touching a port, and the unload must leave 3Ah as the user set
+    it (SPEC.md 34.15: DOS mode's suspend is that unload). A non-ESS DSP 3.01
     and an SB16 must not gain the channel, and Treble's tone flag must not
     spread to channel 9.
   * a REAL MPU-401: a RESET in UART mode leaves UART mode and is NOT
@@ -195,9 +196,16 @@ def mixer_cases(image, syms):
             ax, _, _, cf = m.run("mix_set", ax=ch, cx=0x3232)
             check(cf and ax == 8 and not m.io,
                   label + ": SET %d refused, no port touched" % ch)
-        m.run("mix_detach")
-        check(m.mix[0x3A] == 0x00, label + ": detach restores 3Ah")
-        check(m.mix[0x22] == 0x99, label + ": detach restores master")
+        # the unload - DOS mode's suspend among them - leaves the user's levels
+        m.put("drv_up", 1)
+        m.io.clear()
+        m.run("snd_detach", keep=ALL)
+        check(m.mix[0x3A] == 0xF8, label + ": unload leaves Aux at the user's "
+              "F8h (%02X)" % m.mix[0x3A])
+        check(m.mix[0x22] == 0x99, label + ": unload leaves master as it was")
+        check(not [e for e in m.io if e[0] == "out" and e[1] in (SB + 4, SB + 5)],
+              label + ": unload writes no mixer port")
+        check(m.get("mix_kind") == 0, label + ": unload forgets the mixer")
     # a DSP 3.01 that is no ESS (E7h unanswered): an SB Pro, six channels
     m = Machine(image, syms, ident=())
     m.run("sbl_ess_setup")
