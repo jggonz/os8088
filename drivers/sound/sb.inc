@@ -3314,6 +3314,8 @@ sbl_ess_setup:
     and al, 0xF0
     cmp al, 0x80
     jne .reset
+    mov byte [sbl_essid], 1     ; an AudioDrive (ES688 through ES1869): its
+                                ; mixer has AuxB at 3Ah (mix_probe, 34.15)
     call sbl_f_reset0           ; drain/reset before any resource changes
     jc .out                     ; unanswered: sbl_attach's own reset decides
     push es
@@ -3455,6 +3457,9 @@ sbl_ess_din:
     in al, dx
     ret
 
+sbl_essid:  db 0                ; 1: E7h named an ESS AudioDrive. Attach-only
+                                ; like its one reader, mix_probe: each load
+                                ; reads it from the file as 0
 sbl_bases:                      ; the pinned scan order (SPEC.md 34.2)
     dw 0x220, 0x240, 0x210, 0x230, 0x250, 0x260, 0
 

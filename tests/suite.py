@@ -24470,6 +24470,19 @@ SOAK = [
         "address port itself and fails unless that arm fails. This does not "
         "claim physical ESS playback",
         needs=("unicorn", "nasm"), wants=("build/sound.bin",)),
+    Row("essaux", "soak", py("tests/essaux.py"), 1.5,
+        "SPEC.md 34.15, 34.13.3: the assembled SOUND.DRV on scripted ports. "
+        "An ESS AudioDrive (E7h 68h 8xh: ES688, ES1688, ES1868/69) keeps "
+        "mixer kind 2 and gains channel 9, AuxB at 3Ah (packed, left high), "
+        "with 6..8 refused before any port and 3Ah restored at detach; an SB "
+        "Pro and an SB16 do not gain it and channel 9 carries no tone flag. "
+        "A real MPU-401 model (no ACK for a RESET in UART mode, which "
+        "MartyPC's does send) is found when left in UART mode or with stale "
+        "input, a close keeps UART mode, a detach leaves it and a reload "
+        "finds it again. The row runs --break itself (the second RESET, the "
+        "detach's RESET and the missing-channel test NOPed) and fails unless "
+        "that arm fails",
+        needs=("unicorn", "nasm"), wants=("build/sound.bin",)),
     Row("sbirq5", "soak", py("tests/sbirq5.py"), 3.0,
         "SPEC.md 34.5.6: SOUND.DRV REFUSES a Sound Blaster on IRQ 5 when IRQ 5 "
         "is TAKEN on an XT - OSAPI_CPU_INFO's CPU_8086 tier and int 0Dh hooked "

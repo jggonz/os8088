@@ -843,9 +843,9 @@
    "apps/os88mixui.inc",
    "drivers/sound/sndpkg.inc"
   ],
-  "stamped": "24c3d243",
-  "strings": "3a5158ffe6f55c5b",
-  "why": "only an About-card credit line changed (ec45f031 / 'by jggonz'); the page already says the card shows who made it, its credits, or a line about it, so nothing quoted is wrong"
+  "stamped": "14c542701",
+  "strings": "60b67f561ae81aa8",
+  "why": "Aux B row for ESS AudioDrive cards added to Choosing a source; row pitch change is below the page's detail"
  },
  "MOUNTAIN_BMP": {
   "sources": [],

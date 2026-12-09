@@ -138,4 +138,4 @@ SNDE_NOMIX   equ 7
 SNDE_MIXARG  equ 8
 MIX_STEREO  equ 1
 MIX_TONE    equ 2
-MIX_NCHAN   equ 9
+MIX_NCHAN   equ 10             ; 0..8, and 9 Aux (an ESS AudioDrive's AuxB)
