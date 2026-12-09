@@ -41,7 +41,7 @@ from rrnav import C, priced    # noqa: E402
 
 T, R, S = N.T, N.R, N.S
 
-GENVER = 8              # the generator's version: byte 9 of the record head
+GENVER = 9              # the generator's version: byte 9 of the record head
 #                         (0 = authored). A recording names it; a change to
 #                         any table or step below that moves a byte of any
 #                         seed's record is a new GENVER. 2 (2026-12-06): a
@@ -69,6 +69,12 @@ GENVER = 8              # the generator's version: byte 9 of the record head
 #                         even flying the best route; now 91%
 #                         8 (2026-12-08, REGULUS-SPEC 22.3): the record's
 #                         cap 14, so two SITES always fit (MAX_POI_GEN)
+#                         9 (2026-12-09, REGULUS-SPEC 18.26): THE REGULUS
+#                         SYSTEM - a context's `regulus` takes the authored
+#                         body (rrnav.REGULUS_BODY) for steps 1-8 and 10-11,
+#                         the gates drawn as ever; and a STANDALONE system
+#                         (SETUP's) named by the node namer (setup_name) as
+#                         its context's name, not drawn in its stream
 RULESET = 0             # the rule set (extension point): 0 = "what exists
 #                         today". The story work adds rule sets as data.
 
@@ -406,15 +412,42 @@ def poi(name, kind, x, y, z, **k):
 # THE CONTEXT: what generation reads besides the seed
 # =====================================================================
 
-def context(sseed, tier=1, faction=0, name=None, gates=None, ruleset=RULESET, sec=(), fuel=0):
+def context(sseed, tier=1, faction=0, name=None, gates=None, ruleset=RULESET, sec=(), fuel=0,
+            regulus=False):
     """A generation context. `gates`: [(bearing 1/1024 turn, name)] - the
     galaxy's lanes; None = SETUP's standalone system (one LANEGATE, or two).
     `name`: the system's (the galaxy's node name); None = from the seed.
     `faction`: the PRIMARY (0: standalone, the stations draw theirs);
     `sec`: the SECONDARY factions, 0..2 (21.5); `fuel`: the system's JUMP
     FUEL ODDS, of 256 a station (0: the tier's, rrship FUEL jstock; 21.10)."""
+    if name is None and gates is None and not regulus:
+        name = setup_name(sseed)        # (GENVER 9, 18.26.5: a standalone
+                                        # system is named as a node is)
     return dict(seed=sseed & 0xFFFF, tier=tier, faction=faction, name=name, gates=gates,
-                ruleset=ruleset, sec=tuple(sec), fuel=fuel)
+                ruleset=ruleset, sec=tuple(sec), fuel=fuel, regulus=regulus)
+
+
+REG_TIER = 7                    # SETUP's REGULUS (REGULUS-SPEC 18.26.5): the
+REG_FAC = 5                     # last column's tier, THE ORG the system's own
+
+
+def regulus_context(sseed=None):
+    """SETUP's standalone REGULUS (18.26.5): the body, LANEGATE (and maybe
+    FARGATE), seed rrnav.REG_SEED, tier 7, THE ORG."""
+    return context(N.REG_SEED if sseed is None else sseed, tier=REG_TIER, faction=REG_FAC,
+                   regulus=True)
+
+
+NAME_XOR = 0x4E4D       # a node's name stream: Stream(seed ^ this) (G4, 18.26.5)
+
+
+def setup_name(sseed):
+    """SETUP's generated system's NAME (GENVER 9, REGULUS-SPEC 18.26.5): the
+    galaxy's node namer on the seed - make_name on Stream(seed ^ 4E4Dh),
+    longest 7, nothing taken - handed to the standalone context as a node's
+    name is, so the record's star is named so on every attempt and SETUP's
+    row can show it without generating."""
+    return make_name(Stream((sseed ^ NAME_XOR) & 0xFFFF), set(), maxlen=7)
 
 
 # =====================================================================
@@ -451,6 +484,8 @@ def attempt(st, ctx, minimal=False):
     pois, taken = [], set()
     gates = ctx['gates'] if ctx['gates'] is not None else None
     ngate = len(gates) if gates is not None else 1 + st.chance(64)
+    if ctx.get('regulus'):
+        return regulus_attempt(st, ctx, ngate)
     # --- 0. the star: name, radius, shade
     sname = ctx['name'] or make_name(st, taken, maxlen=7)
     taken.add(sname)
@@ -569,25 +604,7 @@ def attempt(st, ctx, minimal=False):
         w = pick_word(st, NEB_WORDS, taken)
         taken.add(w)
         pois.append(poi(w, N.K_NEBULA, x, y, st.span(20, 80), r=6000, aux=st.range(4)))
-    # --- 7. the gates: at their lanes' bearings (the galaxy), else drawn
-    if gates is None:
-        b0 = st.draw() << 2
-        gl = [(b0, 'LANEGATE')] + [((b0 + 256 + (st.draw() << 1)) & 1023, 'FARGATE')] * (ngate - 1)
-    else:                       # lanes closer than GATE_SEP apart are fanned out
-        gl = sorted(gates)
-        for k in range(1, len(gl)):
-            if gl[k][0] - gl[k - 1][0] < GATE_SEP:
-                gl[k] = (gl[k - 1][0] + GATE_SEP, gl[k][1])
-        if len(gl) > 1 and (gl[0][0] + 1024 - gl[-1][0]) < GATE_SEP:
-            gl[0] = ((gl[-1][0] + GATE_SEP) & 1023, gl[0][1])
-    gate_at = []
-    for bearing, gname in gl:
-        rad = st.span(GATE_R[0] >> 4, GATE_R[1] >> 4) << 4
-        x, y = polar(rad, bearing + st.span(0, 8) - 4)
-        gate_at.append(len(pois))
-        taken.add(gname)
-        pois.append(poi(gname, N.K_GATE, x, y, st.span(0, 60) - 30, ia=N.IA_GATE,
-                        model=KIND_MODEL[N.K_GATE][0]))
+    gate_at = place_gates(st, pois, taken, gates, ngate)
     # --- 7b. THE FORMS (GENVER 5, 17.1.1): in record order, the star and
     #     every planet - chance(xstar / xplanet), then which of three. After
     #     the gates (REGULUS-SPEC 18.4.1 step 10b), so a seed's places,
@@ -675,6 +692,52 @@ def attempt(st, ctx, minimal=False):
                 danger=open_d, enc=0, encs=encs, genver=GENVER, tier=ctx['tier'],
                 faction=ctx['faction'], ruleset=ctx['ruleset'], fuel=ctx['fuel'])
 
+
+
+def place_gates(st, pois, taken, gates, ngate):
+    """Step 7 (REGULUS-SPEC 18.4.1 step 9): the gates appended to `pois` ->
+    their record indices. A generated system's and the Regulus record's
+    (18.26) alike."""
+    # --- 7. the gates: at their lanes' bearings (the galaxy), else drawn
+    if gates is None:
+        b0 = st.draw() << 2
+        gl = [(b0, 'LANEGATE')] + [((b0 + 256 + (st.draw() << 1)) & 1023, 'FARGATE')] * (ngate - 1)
+    else:                       # lanes closer than GATE_SEP apart are fanned out
+        gl = sorted(gates)
+        for k in range(1, len(gl)):
+            if gl[k][0] - gl[k - 1][0] < GATE_SEP:
+                gl[k] = (gl[k - 1][0] + GATE_SEP, gl[k][1])
+        if len(gl) > 1 and (gl[0][0] + 1024 - gl[-1][0]) < GATE_SEP:
+            gl[0] = ((gl[-1][0] + GATE_SEP) & 1023, gl[0][1])
+    gate_at = []
+    for bearing, gname in gl:
+        rad = st.span(GATE_R[0] >> 4, GATE_R[1] >> 4) << 4
+        x, y = polar(rad, bearing + st.span(0, 8) - 4)
+        gate_at.append(len(pois))
+        taken.add(gname)
+        pois.append(poi(gname, N.K_GATE, x, y, st.span(0, 60) - 30, ia=N.IA_GATE,
+                        model=KIND_MODEL[N.K_GATE][0]))
+    return gate_at
+
+
+def regulus_attempt(st, ctx, ngate):
+    """THE REGULUS SYSTEM (REGULUS-SPEC 18.26.1): the authored body
+    (rrnav.REGULUS_BODY) in place of steps 1-8 and 10-11, no draw; the gates
+    after it, drawn as any system's; step 9b (the faction bytes) as any."""
+    import copy
+    B = N.REGULUS_BODY
+    pois = [dict(p) for p in B['pois']]
+    taken = set(p['name'] for p in pois)
+    place_gates(st, pois, taken, ctx['gates'], ngate)
+    zones = copy.deepcopy(B['zones'])
+    encs = [list(e) for e in B['encs']]
+    sy_ = dict(pois=pois, zones=zones, danger=B['danger'], enc=0)
+    for p in pois:
+        if p['kind'] != N.K_STATION:
+            p['faction'] = encs[N.zone_of(sy_, (p['x'], p['y']))[2]][0][1]
+    return dict(name=B['name'], seed=ctx['seed'], light=0, pois=pois, zones=zones,
+                danger=B['danger'], enc=0, encs=encs, genver=GENVER, tier=ctx['tier'],
+                faction=ctx['faction'], ruleset=ctx['ruleset'], fuel=ctx['fuel'])
 
 def check(sy):
     """The cheap checks NAV runs on an attempt -> '' or why it is refused.
@@ -978,12 +1041,34 @@ def parse_entry(e):
     return title, fields, e[k + 1:z].decode()
 
 
+def authored(sy, i, hail=False):
+    """THE REGULUS BODY's authored entry (REGULUS-SPEC 18.26.3) for POI i of
+    a record whose star is the sphere, or None: nv_tfind's choice. A record
+    whose POI 0 is form DYSON has its first N.REG_N POIs' scans and hails
+    from TEXT rows, keyed by index; a POI with no row is expanded."""
+    if i >= N.REG_N or not sy['pois'] or (sy['pois'][0].get('form', 0) & 15) != N.FORM_DYSON:
+        return None
+    import rrtext               # (rrtext imports rrnav, not this)
+    nm = N.REGULUS_BODY['pois'][i]['name']
+    for e in rrtext.load():
+        if hail and e['type'] == 'comm' and e['name'] == nm + '_HAIL' or \
+                not hail and e['type'] == 'scan' and e['name'] == nm:
+            return rrtext.entry(e)
+    return None
+
+
+def entry_for(sy, i, dest=None, secs=None, hail=False, home=False):
+    """What NAV hands nv_popen for POI i: the authored entry where
+    nv_tfind takes one, else the expander's (18.9, 18.26.3)."""
+    return authored(sy, i, hail) or expand(sy, i, dest, secs, hail, home)
+
+
 def hail_text(sy, i):
     """-> (title, paragraph, [option labels]): a generated station's hail,
     expanded; None for a POI that is no station."""
     if sy['pois'][i]['kind'] != N.K_STATION:
         return None
-    e = expand(sy, i, hail=True)
+    e = entry_for(sy, i, hail=True)
     t, f, p = parse_entry(e)
     k = e.index(0, e.index(0, 2) + 2) + 1       # past the paragraph's NUL
     labs = []
@@ -999,7 +1084,7 @@ def panel_text(sy, i, dest=None, secs=None):
     labels = {v: k.upper() for k, v in TF.items()}
     labels.update({TF[n]: lab for n, lab in TF_GEN})
     labels[TF['cls']] = 'CLASS'
-    t, f, p = parse_entry(expand(sy, i, dest, secs))
+    t, f, p = parse_entry(entry_for(sy, i, dest, secs))
     return t, [(labels[k], v) for k, v in f], p
 
 
@@ -1181,7 +1266,7 @@ def _galaxy_attempt(st, gseed):
         node_roll(nd)
         # the node's name is the system's: its own stream, so the map can
         # name a node without generating its system
-        nm = 'REGULUS' if i == reg else make_name(Stream(nd['sseed'] ^ 0x4E4D), names, maxlen=7)
+        nm = 'REGULUS' if i == reg else make_name(Stream(nd['sseed'] ^ NAME_XOR), names, maxlen=7)
         names.add(nm)
         nd['name'] = nm
     lens = [(a, b, isqrt(d2(a, b))) for a, b in lanes]
@@ -1255,7 +1340,7 @@ def node_context(g, i):
         gates.append((b, ('>' + o['name'])[:8]))
     gates.sort()
     return context(nd['sseed'], tier=nd['tier'], faction=nd['faction'], name=nd['name'], gates=gates,
-                   sec=nd['sec'], fuel=FUEL_ODDS[nd['fuel']])
+                   sec=nd['sec'], fuel=FUEL_ODDS[nd['fuel']], regulus=i == g['regulus'])
 
 
 def fanned(gates):
@@ -3545,14 +3630,14 @@ def prove_system(sy, deep=False):
     return out
 
 
-def record_session(seed, flight=11, ticks=2500, tier=1):
+def record_session(seed, flight=11, ticks=2500, tier=1, ctx=None):
     """A GENERATED SYSTEM's recording, made the way prove_system's group 12
     makes one (a fuzz session of waits, turns, thrust, N, Tab and J, seeded
     by the system's seed): tests/regulus/gen-SEED-sFLIGHT.rrc is this, and
     t_regulus_sim regenerates it by its name -> (the .RRC bytes, the events
-    seen)"""
+    seen). ctx: another context (regulus_context(): SETUP's REGULUS)"""
     import random
-    sy = generate(context(seed, tier=tier))
+    sy = generate(ctx or context(seed, tier=tier))
     rnd = random.Random(seed)
     fl = N.new_flight(sy, seed=flight)
     start = S.unpack_start(S.pack_start(fl))
@@ -3583,7 +3668,9 @@ def play_generated(data, events=None):
     rec = bytes(h['sysrec'])
     sy = parse_record(rec)
     if rec[9] == GENVER and sy.get('standalone'):
-        again = system_bytes(generate(context(sy['seed'], tier=rec[13])))
+        dyson = sy['pois'] and (sy['pois'][0].get('form', 0) & 15) == N.FORM_DYSON
+        again = system_bytes(generate(regulus_context(sy['seed']) if dyson   # (18.26.5:
+                                      else context(sy['seed'], tier=rec[13])))  # SETUP's REGULUS)
         if again != rec:
             return False, 'the record is not the one GENVER %d gives seed %d' % (GENVER, sy['seed']), None
     return N._with_nav(sy, S.play, data, events=events)
@@ -3847,6 +3934,45 @@ def selfcheck(nseeds=200, ngal=64):
              min(gst['hops']), max(gst['hops']), max(gst['cyc']), total, RUN_MAX))
 
 
+def names_tables():
+    """build/rrgen/rrnamet.inc's lines: make_name's constants and tables
+    (REGULUS-SPEC 18.6), shared by NAV's generator and SHL's SETUP (18.26.5)
+    through apps/regulus/rrname.inc."""
+    L = ['; rrnamet.inc - GENERATED by tools/rrgal.py --emit. REGULUS-SPEC 18.6, 18.26.5.']
+
+    def eq(name, v):
+        L.append('%-18s equ %d' % (name, v))
+
+    def db(label, vals, per=16):
+        L.append(label + ':')
+        vals = list(vals)
+        for k in range(0, len(vals), per):
+            L.append('    db ' + ', '.join(str(v) for v in vals[k:k + per]))
+    eq('RG_NAME_TRIES', NAME_TRIES)
+    eq('RG_NAME_MID', NAME_MID_ODDS)
+    eq('RG_NAME_XOR', NAME_XOR)
+    def syl(label, lst, w):
+        assert all(len(s) <= w for s in lst)
+        db(label, [c for s in lst for c in s.encode().ljust(w, b'\0')], w * 4)
+    assert len(SYL_HEAD) == 32 and len(SYL_MID) == 16 and len(SYL_TAIL) == 32
+    syl('rg_shead', SYL_HEAD, 3)
+    syl('rg_smid', SYL_MID, 2)
+    syl('rg_stail', SYL_TAIL, 3)
+    # BLOCK, by first letter: 26 offsets from rg_block into the word lists,
+    # each word NUL-terminated (its first letter left out), a list ending 0
+    blob = bytearray()
+    idx = []
+    for c in range(26):
+        idx.append(len(blob))
+        for w in sorted(b for b in BLOCK if ord(b[0]) - 65 == c):
+            blob += w[1:].encode() + b'\0'
+        blob.append(0xFF)
+    assert len(blob) < 256
+    db('rg_blkix', idx, 13)
+    db('rg_block', blob, 16)
+    return L
+
+
 def emit_tables(outdir):
     """build/rrgen/rrgent.inc: rule set 0's tables and the generator's
     constants as NASM source, for NAV's rrgen.inc (REGULUS-SPEC 18.5, 18.13).
@@ -3867,8 +3993,6 @@ def emit_tables(outdir):
     eq('RG_GENVER', GENVER, 'byte 9 of the record head')
     eq('RG_RULESET', RULESET, 'byte 15')
     eq('RG_MAX_TRIES', MAX_TRIES)
-    eq('RG_NAME_TRIES', NAME_TRIES)
-    eq('RG_NAME_MID', NAME_MID_ODDS)
     eq('RG_NTIER', len(TIERS))
     eq('RG_NBAND', len(BANDS))
     eq('RG_SUN_RLO', SUN_R[0])
@@ -3934,25 +4058,10 @@ def emit_tables(outdir):
     db('rg_facst', FACTION_STATION)         # ...or by its faction (0: by the word)
     assert (N.K_STATION, N.K_GATE, N.K_BELT, N.K_BEACON, N.K_WRECK) == (4, 5, 6, 7, 8)
 
-    def syl(label, lst, w):
-        assert all(len(s) <= w for s in lst)
-        db(label, [c for s in lst for c in s.encode().ljust(w, b'\0')], w * 4)
-    assert len(SYL_HEAD) == 32 and len(SYL_MID) == 16 and len(SYL_TAIL) == 32
-    syl('rg_shead', SYL_HEAD, 3)
-    syl('rg_smid', SYL_MID, 2)
-    syl('rg_stail', SYL_TAIL, 3)
-    # BLOCK, by first letter: 26 offsets from rg_block into the word lists,
-    # each word NUL-terminated (its first letter left out), a list ending 0
-    blob = bytearray()
-    idx = []
-    for c in range(26):
-        idx.append(len(blob))
-        for w in sorted(b for b in BLOCK if ord(b[0]) - 65 == c):
-            blob += w[1:].encode() + b'\0'
-        blob.append(0xFF)
-    assert len(blob) < 256
-    db('rg_blkix', idx, 13)
-    db('rg_block', blob, 16)
+    # THE NAME MAKER's tables (18.6) are a file of their own, rrnamet.inc:
+    # SHL's SETUP names the generated system with the same maker (18.26.5)
+    L.append('%include "rrnamet.inc"')
+    namet = names_tables()
     for label, lst in (('rg_wst', STATION_WORDS), ('rg_wbelt', BELT_WORDS), ('rg_wneb', NEB_WORDS),
                        ('rg_wwrk', WRECK_WORDS), ('rg_wcmt', COMET_WORDS)):
         assert all(len(w) <= 8 for w in lst)
@@ -4003,10 +4112,14 @@ def emit_tables(outdir):
     path = os.path.join(outdir, 'rrgent.inc')
     with open(path, 'w') as f:
         f.write('\n'.join(L) + '\n')
+    with open(os.path.join(outdir, 'rrnamet.inc'), 'w') as f:
+        f.write('\n'.join(namet) + '\n')
     with open(os.path.join(outdir, 'rrgalv.inc'), 'w') as f:      # the SPINE's: its
         f.write('; rrgalv.inc - GENERATED by tools/rrgal.py --emit (REGULUS-SPEC 18.22):\n'
                 '; the versions the save fence (rr_rfence) holds a RUN block to\n'
-                'RG_GALVER_S        equ %d\nRG_GENVER_S        equ %d\n' % (GALVER, GENVER))
+                'RG_GALVER_S        equ %d\nRG_GENVER_S        equ %d\n'
+                '; THE REGULUS SYSTEM\'s FINAL PLACE (18.26.4): SHL ends a run there\n'
+                'RG_REGFIN          equ %d\n' % (GALVER, GENVER, N.REG_FINAL))
     return path
 
 
@@ -4078,7 +4191,7 @@ def main():
                 print('   %s' % ''.join('%02X' % c for c in e[k:k + 32]))
             print('   %s | %s' % ('; '.join('%s %s' % kv for kv in f), para))
             if sy['pois'][i]['kind'] == N.K_STATION:
-                e = expand(sy, i, hail=True)
+                e = entry_for(sy, i, hail=True)
                 t, para, labs = hail_text(sy, i)
                 print('   HAIL %s, %d bytes' % (t, len(e)))
                 for k in range(0, len(e), 32):

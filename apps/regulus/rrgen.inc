@@ -64,7 +64,7 @@ RG_CLS      equ NP + 326        ; dw -> its class (ours)
 RG_GB       equ NP + 328        ; 4 dw: the gates' bearings, in record order
 RG_GNAMES   equ NP + 336        ; 4 x 8: the gates' names (DS)
 RG_GJ       equ NP + 368        ; 4 db: a galaxy gate's far node (sorting)
-RG_CTX      equ NP + 372        ; db 1: a GALAXY context (18.17), 0 standalone
+RG_CTX      equ NP + 372        ; db RGX_*: GAL a galaxy context (18.17), REG Regulus (18.26)
 RG_NGC      equ NP + 373        ; db the context's gates
 RG_TKB      equ NP + 374        ; dw -> the names taken (rg_taken, rg_keep)
 RG_TKN      equ NP + 376        ; db how many there are room for
@@ -76,6 +76,9 @@ RG_NK       equ NP + 383        ; db the non-home stations met (21.5)
 %if RG_NK + 1 > NP_V
  %error "rrgen: the work area reaches NAV's scratch vectors"
 %endif
+
+RGX_GAL     equ 1               ; RG_CTX: a galaxy node's gates and star name
+RGX_REG     equ 2               ; ...THE REGULUS SYSTEM's body (GENVER 9, 18.26)
 
 RGK_SUN     equ 1               ; kinds (rrnav K_*)
 RGK_PLANET  equ 2
@@ -95,7 +98,7 @@ RGK_COMET   equ 9
 ; rg_gen - AX = the seed, DL = the tier, DH = the faction (0: the stations
 ; draw theirs) -> RRST_SYS is the system rrgal.generate makes of that
 ; context (standalone gates, rule set 0). rg_genc - the same with the
-; context RG_CTX says: 1, a galaxy node's (18.17: RG_NGC gates at RG_GB,
+; context RG_CTX says: RGX_GAL, a galaxy node's (18.17: RG_NGC gates at RG_GB,
 ; named RG_GNAMES, the star named at RG_STARP; rg_node sets them). Clobbers
 ; everything but DS, ES, BP
 ; RG_SNDPOLL - RR_SNDPOLL from the generators' loops (here and rrgalg.inc), whose DS is STATE: the
@@ -107,8 +110,14 @@ RGK_COMET   equ 9
     RR_SNDPOLL
     pop ds
 %endmacro
+; rg_genr - the same, THE REGULUS SYSTEM standalone (SETUP's REGULUS,
+; REGULUS-SPEC 18.26.5: rrgal.regulus_context)
+rg_genr:
+    mov byte [RG_CTX], RGX_REG
+    jmp short rg_gen0
 rg_gen:
     mov byte [RG_CTX], 0
+rg_gen0:
     mov word [RG_S1], 0         ; (standalone: no secondaries, the tier's
     mov byte [RG_FODD], 0       ; fuel odds)
 rg_genc:
@@ -314,152 +323,7 @@ rg_keep:
     mov ax, [si + 6]
     mov [di + 6], ax
     ret
-; rg_nclr - RG_NM zeroed, DI -> it
-rg_nclr:
-    xor ax, ax
-    mov di, RG_NM
-    mov [di], ax
-    mov [di + 2], ax
-    mov [di + 4], ax
-    mov [di + 6], ax
-    mov [di + 8], ax
-    mov [di + 10], ax
-    mov [di + 12], ax
-    mov [di + 14], ax
-    ret
-; rg_syl - SI -> a syllable (ours), CX its width: appended at DI
-rg_syl:
-    mov al, [es:si]
-    or al, al
-    jz .x
-    mov [di], al
-    inc si
-    inc di
-    loop rg_syl
-.x:
-    ret
-; rg_dsyl - CL = the shift, CH = the width, BX -> the table: a syllable,
-; [table + width (draw >> shift)], appended at DI. Clobbers AX CX DX SI
-rg_dsyl:
-    push cx
-    call rg_draw
-    pop cx
-    shr al, cl
-    mov cl, ch
-    mul cl
-    add ax, bx
-    mov si, ax
-    xor ch, ch
-    jmp rg_syl
-
-; rg_name - BL = a record index, RG_ML = the longest: make_name -> RG_NM and
-; the index's name. Keeps BX
-rg_name:
-    push bx
-    mov byte [RG_K], RG_NAME_TRIES
-.try:
-    call rg_nclr
-    mov cl, RG_NAME_MID
-    call rg_chance
-    sbb al, al
-    mov [RG_MIDF], al           ; 0FFh: a middle
-    mov bx, rg_shead
-    mov cx, 0303h
-    call rg_dsyl
-    cmp byte [RG_MIDF], 0
-    je .t
-    mov bx, rg_smid
-    mov cx, 0204h
-    call rg_dsyl
-.t:
-    mov bx, rg_stail
-    mov cx, 0303h
-    call rg_dsyl
-    sub di, RG_NM
-    mov ax, di
-    mov [RG_LEN], al
-    cmp al, [RG_ML]             ; too long
-    ja .no
-    call rg_taken               ; taken
-    jc .no
-    xor bx, bx                  ; a BLOCK word anywhere
-.b:
-    mov al, [RG_NM + bx]
-    sub al, 'A'
-    xor ah, ah
-    mov si, ax
-    mov al, [es:rg_blkix + si]
-    mov si, ax
-    add si, rg_block
-.bw:
-    cmp byte [es:si], 0FFh      ; this letter's words
-    je .bn
-    lea di, [RG_NM + bx + 1]
-.bc:
-    mov al, [es:si]
-    inc si
-    or al, al
-    jz .no                      ; the whole word matched
-    cmp al, [di]
-    jne .bs
-    inc di
-    jmp short .bc
-.bs:
-    cmp byte [es:si], 0         ; the rest of this word
-    je .bs1
-    inc si
-    jmp short .bs
-.bs1:
-    inc si
-    jmp short .bw
-.bn:
-    inc bx
-    cmp bl, [RG_LEN]
-    jb .b
-    mov cl, [RG_LEN]            ; a doubled letter, a doubled pair
-    xor ch, ch
-    dec cx
-    mov si, RG_NM
-.d:
-    mov al, [si]
-    cmp al, [si + 1]
-    je .no
-    cmp cx, 3                   ; (a pair: k < len - 3)
-    jb .d1
-    mov ax, [si]
-    cmp ax, [si + 2]
-    je .no
-.d1:
-    inc si
-    loop .d
-    pop bx
-    jmp rg_keep
-.no:
-    dec byte [RG_K]
-    jz .xx
-    jmp .try
-.xx:
-    call rg_nclr                ; 'X' and the stream in four hex digits
-    mov byte [di], 'X'
-    mov dx, [RG_SEED]
-    mov cx, 4
-.h:
-    inc di
-    push cx
-    mov cl, 4
-    rol dx, cl
-    pop cx
-    mov al, dl
-    and al, 15
-    add al, '0'
-    cmp al, '9'
-    jbe .h1
-    add al, 7
-.h1:
-    mov [di], al
-    loop .h
-    pop bx
-    jmp rg_keep
+%include "rrname.inc"           ; rg_nclr, rg_syl, rg_dsyl, rg_name (18.6, shared with SHL)
 
 ; rg_pick - SI -> a word list (ours, 8 bytes a word), CL = its count, BL = a
 ; record index: pick_word -> its name. Keeps BX
@@ -549,8 +413,8 @@ rg_attempt:
     pop es
     ; 0. gates: the context's lanes, or 1 + chance(64)
     mov al, [RG_NGC]
-    cmp byte [RG_CTX], 0
-    jne .g0
+    test byte [RG_CTX], RGX_GAL
+    jnz .g0
     mov cl, 64
     call rg_chance
     mov al, 1
@@ -561,8 +425,12 @@ rg_attempt:
     ; its shade
     mov byte [RG_ML], 7
     xor bx, bx
-    cmp byte [RG_CTX], 0
-    je .sn
+    test byte [RG_CTX], RGX_REG ; THE REGULUS SYSTEM (18.26.1): its body,
+    jz .s0r                     ; no draw, in place of steps 1-8
+    jmp .rbody
+.s0r:
+    test byte [RG_CTX], RGX_GAL
+    jz .sn
     call rg_nclr
     mov si, [RG_STARP]
     mov cx, 4
@@ -573,8 +441,13 @@ rg_attempt:
     pop es
     call rg_keep
     jmp short .sr
-.sn:
+.sn:                            ; (GENVER 9, 18.26.5) standalone: named as
+    push word [RG_SEED]         ; the galaxy names a node - the node namer
+    mov ax, [RG_CSEED]          ; on the seed ^ RG_NAME_XOR, its own stream,
+    xor ax, RG_NAME_XOR         ; nothing taken (RG_NAMES is zero): SETUP's
+    mov [RG_SEED], ax           ; row shows it without generating
     call rg_name
+    pop word [RG_SEED]
 .sr:
     RG_RNG RG_SUN_RN
     add ax, RG_SUN_RLO
@@ -999,8 +872,8 @@ rg_attempt:
     ; drawn even when there is none (rrgal's list); a galaxy's: RG_GB's
     ; bearings and RG_GNAMES' names, as rg_node sorted and fanned them
 .gates:
-    cmp byte [RG_CTX], 0
-    jne .gc
+    test byte [RG_CTX], RGX_GAL
+    jnz .gc
     call rg_ang
     mov [RG_GB], ax
     call rg_draw
@@ -1045,6 +918,10 @@ rg_attempt:
     ; belt chance(xbelt), a ROCK FIELD; a wreck chance(xwreck), a DERELICT
     ; of range(3)'s hulk (17.1.2). Byte 15 of every POI written: its form or 0
 .forms:
+    test byte [RG_CTX], RGX_REG ; (the Regulus body's forms are its own)
+    jz .fm0
+    jmp .rtail
+.fm0:
     xor bx, bx
 .fm:
     cmp bl, [RG_N]
@@ -1358,8 +1235,6 @@ rg_attempt:
     jb .t1
     ; the head
 .th:
-    mov word [SY], 'RS'
-    mov byte [SY + 2], 1
     mov bx, [RG_TIERP]
     mov al, [es:bx + RGT_D_OPEN]
     cmp byte [RG_NEB], 0
@@ -1369,6 +1244,9 @@ rg_attempt:
     add al, ah
 .hd:
     mov [SY + 7], al
+.hr:
+    mov word [SY], 'RS'
+    mov byte [SY + 2], 1
     mov byte [SY + 9], RG_GENVER
     mov ax, [RG_CSEED]
     mov [SY + 10], ax
@@ -1388,6 +1266,52 @@ rg_attempt:
     rep movsw
     pop es
     ret
+
+    ; THE REGULUS SYSTEM (GENVER 9, REGULUS-SPEC 18.26.1; rrgal.regulus_attempt):
+    ; the body's POIs and names (nv_rbody, rrnav.py emit) at record 0..NV_REGN-1,
+    ; then step 9's gates as any system's
+.rbody:
+    push ds
+    push es
+    push ds
+    push es
+    pop ds
+    pop es
+    mov si, nv_rbody + 16
+    mov di, SYP
+    mov cx, NV_REGN * 8
+    rep movsw
+    mov si, nv_rbody + NV_RBNAM
+    mov di, RG_NAMES
+    mov cx, NV_REGN * 4
+    rep movsw
+    pop es
+    pop ds
+    mov byte [RG_N], NV_REGN
+    jmp .gates
+    ; ...and after them, the body's zones and tables (one per faction,
+    ; 18.26.1), its danger; the head as any record's
+.rtail:
+    mov al, [RG_N]
+    mov [SY + 3], al
+    mov ah, 16
+    mul ah
+    add ax, SYP
+    mov di, ax
+    push ds
+    push es
+    push ds
+    push es
+    pop ds
+    pop es
+    mov si, nv_rbody + NV_RBZON
+    mov cx, (NV_RBNZ * 8 + NV_RBNE * 16) / 2
+    rep movsw
+    pop es
+    pop ds
+    mov word [SY + 4], NV_RBNZ | (NV_RBNE << 8)
+    mov al, [es:nv_rbody + 7]
+    jmp .hd
 
 ; rg_zfac - DL = a zone of the record (0FFh: open space): AL = the faction
 ; of its table (the table's first row's; open space the record's own

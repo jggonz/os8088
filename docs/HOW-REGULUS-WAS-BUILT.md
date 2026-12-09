@@ -6980,6 +6980,85 @@ releases the pin after the kill. One thing the row does not
 assert: the GAS CLOUD's note was in the message cell on one run of three,
 so it is reported, not checked.
 
+## THE REGULUS SYSTEM, and the skirmish systems go (`GENVER` 9, 2026-12-09)
+
+The owner: *"Set an agent on designing the regulus system too. The end
+goal for this will be a mission that spawns on entry (one per pilot) and
+carries you through the endgame, but that doesn't need to be part of
+this work. It uses the dyson sphere. You can have it replace kestral, and
+take out the other skirmish systems other than the generated one (which
+does need a rename, not System 1234)."*
+
+**The design first** (docs/plans/REGULUS-SYSTEM-PLAN.md, then REGULUS-SPEC
+18.26 written before any guest line). The question that shaped it was
+where an AUTHORED system lives in a game whose every other system is a
+seed. KESTREL had been a packed record riding in NAV's image; the galaxy's
+Regulus node was generated like any other. The answer was neither: THE
+GENERATOR makes Regulus too, from a context with one more bit, and its
+attempt REPLACES steps 1 to 8 with an authored body (`rrnav.REGULUS_BODY`,
+NAV's `nv_rbody`) while keeping step 0 and step 9 - so the galaxy's lanes
+still come in as gates drawn exactly as every system's are, and SETUP's
+standalone Regulus gets the standalone LANEGATE. One record shape, one
+code path, and no second copy of the gate placement to keep in step.
+
+**The body is the road in.** Seven POIs, in an order that is itself a
+decision: LASTPORT (THE ORG's last dock) first among the local ones, so a
+SETUP flight starts there by 17.7's unchanged rule; WAYMARK; KEYSTONE,
+NOBODY's station under the sphere, record 3 - the FINAL PLACE; QUARRY, a
+shattered planet; TAILINGS, its rock; SPALL, a derelict. The first draft
+had KEYSTONE at record 1, which would have started every SETUP flight at
+the end of the game; the reorder came from reading 17.7 again, not from a
+test. Every name, scan and hail is PROPOSED words.
+
+**The panels are authored, the gates are not.** A record whose star
+carries `FORM_DYSON` is Regulus' (nothing else may draw that form), so
+NAV's `nv_tfind` takes the TEXT part's row for its first seven POIs and
+expands everything past them - no head byte spent on a flag. The host's
+copy of that choice, `rrgal.entry_for`, arrived only when
+`t_regulus_galmap` compared a LASTPORT panel against the template
+expander and the guest, rightly, disagreed.
+
+**The ending moved inside the system.** Arriving at the Regulus node no
+longer wins the run; reaching KEYSTONE does (SHL's `sh_runtk`, three
+compares). That is the hook the endgame mission will replace.
+
+**SETUP lost five values and gained a name.** The SYSTEM row is REGULUS
+(the default) and the generated system, which now shows its star's NAME:
+the galaxy's node namer on the seed, made by SHL with the generator's own
+source (`rrname.inc`, shared, not copied) and handed to the generator as
+the standalone context's name - so SETUP and the flight agree by
+construction. That moved every standalone system (`GENVER` 9): 1234h was
+TERUS and is KATAKOS, and seven recordings were remade.
+
+**What it cost, measured**: NAV 5 bytes smaller (the body replaces the
+pack), SHL 773 bytes larger (the namer and its tables), the TEXT part
+548 smaller (KESTREL's entries out, Regulus' in), REGULUS.O88 283,390 ->
+284,286 bytes (one cluster more on its 360KB disk: 281 of 354). The rows
+that drove KESTREL by SETUP's keys were moved to REGULUS, with the record's dangers poked to 0 where an arrival had to be
+certain - KESTREL had a planet no zone covered, and Regulus, by design,
+has no safe jump. KESTREL stays a host fixture for NAV's geometry proofs;
+`rrnavbench` and `regulusprops`, whose scenes are KESTREL's geometry, are
+the two rows not yet moved.
+
+**The row found a crash the host could not.** Every unit row passed, the
+name maker matched `rrgal` under unicorn, and the first MartyPC run of
+`regulus-system` froze the machine the moment SETUP's row reached the
+generated system: the hint line's new seed digits were written with DI,
+and DI was the foot bar's cursor. Three pushes and three pops.
+
+Moving `regulusnav` found two places where the host had only ever been
+checked against KESTREL. `rrnav.new_flight` puts HERE's own model on the
+setup's local object, while FLT's setup puts a plain station there and NAV
+gives it HERE's model on the first tick. KESTREL's HIGHDOCK *was* a plain
+station, so the two had never disagreed; LASTPORT is model 22. The host
+was the wrong half: `new_flight` now writes the plain station, as FLT
+does. The seven recordings `rrgal`/`rrnav` make were remade. Only their
+start blocks changed; every tick after the first is the same. `rrnav.record_system` wrote a
+generated system's record without its head (seed, `GENVER`), so its own
+replay refused the file. It now writes the full record, as `rrgal` does
+(`rrnav.record_bytes`).
+
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

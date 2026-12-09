@@ -480,9 +480,14 @@ def main():
                ", ".join("group %d %d bytes in %d read%s" % (
                    g, n, r, "s" if r > 1 else "") for g, n, r in got)))
         for g, n, r in got:
-            check(r >= rrbudget.group_reads(n), "group %d: %d bytes in %d "
-                  "reads, at least rrbudget's %d" % (g, n, r,
-                                                     rrbudget.group_reads(n)))
+            # rrbudget's count is the WORST head slack's; a group within a
+            # sector of the one-read line reads in one fewer at a kinder
+            # slack (the flight half at 64,724 bytes, REGULUS-SPEC 18.26.7),
+            # so the floor is the BEST slack's, and a DMA page crossed in
+            # real mode only adds reads
+            lo = (((n + 511) // 512) * 512 + rrbudget.GROUP_CHUNK - 1) // rrbudget.GROUP_CHUNK
+            check(r >= lo, "group %d: %d bytes in %d reads, at least %d "
+                  "(rrbudget's worst slack: %d)" % (g, n, r, lo, rrbudget.group_reads(n)))
             if n > 0x10000:
                 check(r > 1, "group %d past 64KB (%d bytes) takes more than "
                       "one read (%d)" % (g, n, r))

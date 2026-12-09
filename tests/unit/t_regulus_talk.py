@@ -192,7 +192,8 @@ def main():
             for i, p in enumerate(sy["pois"]):
                 if p["kind"] == NV.K_STATION:
                     seen.add((G.mix(sy["seed"], i + 1) >> 8) % F.HAILS)
-                    facs.add(p["faction"])
+                    if k != g["regulus"]:   # (THE REGULUS SYSTEM's are
+                        facs.add(p["faction"])  # authored: KEYSTONE is NOBODY's, 18.26.1)
     eq(seen, set(range(F.HAILS)), "the stations' hashes pick all three hails")
     eq(facs, set(range(1, F.F_N)), "two galaxies' stations are of all six factions")
     c, tr = R.play(R.START("STORY0"), [1, "esc"], R.ctx_new())

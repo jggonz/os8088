@@ -33,17 +33,17 @@ For each adapter, one boot:
      frames.
 
   6. THE CONTACT (13.5.1, RR_ABI 22), a separate boot on each adapter AND
-     the VGA (mode 0Dh), the game BY KEYS (SETUP's area row to KESTREL):
-     at HIGHDOCK the TGT well's name is the STATION'S - "HIGHDOCK", out of
-     the block (RRSX_LNAME, NAV's) - and the strip "KESTREL - HIGHDOCK", on
+     the VGA (mode 0Dh), the game BY KEYS (SETUP's SYSTEM row at REGULUS):
+     at LASTPORT the TGT well's name is the STATION'S - "LASTPORT", out of
+     the block (RRSX_LNAME, NAV's) - and the strip "REGULUS - LASTPORT", on
      every page; with the gunship in contact there the strip, once REDRAWN
      (no RRSIF_LOCAL), is the system alone, centred - it read KESKESKESK
      (vid_fstrip's centring copied a short text forwards over itself) - and
-     at MERIDIAN the same; a gunship spawned
+     at the star REGULUS the same; a gunship spawned
      200 m ahead (the spawn record, what NAV writes at an interception),
      pinned and its hull at 1, killed by the player's own fire (Space
      held): a debris field is born, and the STATION still wins (RRSIF_LOCAL,
-     RANGE the station's). N, Tab to MERIDIAN, J: at the planet (no local
+     RANGE the station's). N, Tab to the star REGULUS, J: at the planet (no local
      object) a second kill - THE FIELD is the contact: RRSIF_FIELD, RANGE
      thing 0's, RNG's text that range, the name DEBRIS, every page; a turn
      moves the scanner's dot (the same place on every page), and astern
@@ -228,13 +228,24 @@ def launch(ui, m):
 
 
 def to_flight(m, p, tag, vidlst, most):
-    """SETUP by key, then Enter stepped frame by frame: -> HUD passes in
-    FLIGHT until vid_fill is 0."""
+    """SETUP by key, then RRMB_MODE FLIGHT stepped frame by frame: -> HUD
+    passes in FLIGHT until vid_fill is 0."""
     key(p, "ArrowDown")                 # QUICK SKIRMISH (19.7.1: the front screen's second choice)
     key(p, "Enter", K["RRMO_SETUP"])
     fend = frame_end()
     vf = lst_var(vidlst, "vid_fill")
-    m.key("Enter")
+    # a SKIRMISH by the mailbox, not waited for (the passes are counted from
+    # the first FLIGHT frame): SETUP's Enter flies the SYSTEM row since
+    # REGULUS-SPEC 18.26.5, and the fight areas are not its values any more
+    # - SETUP's own skirmish poked first: a CORSAIR against a gunship (its
+    # defaults), a seed, RRSNF_SET | RRSNF_NEW, the default area
+    b = p.block()
+    mb = (b["spine"] << 4) + K["RR_DBG_OFF"]
+    m.write((b["segs"]["STATE"] << 4) + K["RRST_SCEN"],
+            struct.pack("<BBHBB", S.player_class("CORSAIR"), S.SHIP_NAMES.index("gunship"),
+                        0x2A17, K["RRSNF_SET"] | K["RRSNF_NEW"], S.FA_DEFAULT))
+    m.write(mb + K["RRMB_ARG0"], struct.pack("<HH", K["RRMO_FLIGHT"], 0))
+    m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_MODE"]]))
     passes, f0, fills = None, None, []
     m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": fend}])
     try:
@@ -768,23 +779,24 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
         key(p, "Enter", K["RRMO_SETUP"])
         key(p, "ArrowDown")
         key(p, "ArrowDown")
-        for _ in range((S.FA_NPUBLIC - S.FA_DEFAULT) % (S.FA_NPUBLIC + 1)):
-            key(p, "ArrowRight")
+        # (the SYSTEM row's default is REGULUS: REGULUS-SPEC 18.26.5)
         key(p, "Enter", K["RRMO_SYSTEM"])
         p.wait(lambda d: d["slots"]["M2"][1] == K["RRM_NAV"], "NAV in M2", 20.0)
-        p.wait_ticks(20)
+        p.wait_ticks(4)
+        NK.calm(m, p)                   # (the leg to the star REGULUS wants open space)
+        p.wait_ticks(16)
         stop(m, p)
         ck = Cockpit(m, p, adapter, vidlst, npg)
         stn = NK.SY["pois"][NK.START]["name"].ljust(8)
         st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: all(
             q["name"] == stn and " - " in q["sys"] for q in pg))
         check(st.lkind and fl & K["RRSIF_LOCAL"] and all(q["name"] == stn for q in pg),
-              "%s: at HIGHDOCK the TGT well reads %r by page (want %r), flags %02X "
+              "%s: at LASTPORT the TGT well reads %r by page (want %r), flags %02X "
               "(want LOCAL), the local object kind %d" % (
                   tag, [q["name"] for q in pg], stn, fl, st.lkind))
         sysnm = pg[0]["sys"].split(" - ")[0].strip()
         check(all(q["sys"].strip() == "%s - %s" % (sysnm, stn.strip()) for q in pg),
-              "%s: at HIGHDOCK the strip reads %r by page (want '%s - %s')" % (
+              "%s: at LASTPORT the strip reads %r by page (want '%s - %s')" % (
                   tag, [q["sys"] for q in pg], sysnm, stn.strip()))
         n = RP.TEXTLEN[RP.TS_SYS]
         alone = (" " * ((n - len(sysnm)) // 2) + sysnm).ljust(n)   # (vid_fstrip's centring)
@@ -797,18 +809,18 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
             # text whose centred place lay after where vid_fstrip built it,
             # copied forwards over itself. WAITED FOR until the strip is no
             # longer the station's (the round robin redraws it within N / 3
-            # passes a page): read at once, the cache still held "KESTREL -
-            # HIGHDOCK" from before the spawn and the check could not fail
+            # passes a page): read at once, the cache still held "REGULUS -
+            # LASTPORT" from before the spawn and the check could not fail
             want = alone
             _, fl, _, pg = settle_read(ck, lambda st, fl, rng, pg: not fl & K["RRSIF_LOCAL"]
                                        and all("- " not in q["sys"] for q in pg))
             check(not fl & K["RRSIF_LOCAL"] and all(q["sys"] == want for q in pg),
-                  "%s: an enemy in contact at HIGHDOCK (flags %02X): the strip reads %r by "
+                  "%s: an enemy in contact at LASTPORT (flags %02X): the strip reads %r by "
                   "page (want the system alone, centred: %r)" % (
                       tag, fl, [q["sys"] for q in pg], want))
             scan_fight(m, p, tag, adapter, npg, ck)
-        if kill_ahead(m, p, tag, "at HIGHDOCK", both):
-            pod_first(m, p, tag, ck, "at HIGHDOCK")
+        if kill_ahead(m, p, tag, "at LASTPORT", both):
+            pod_first(m, p, tag, ck, "at LASTPORT")
             st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: all(
                 q["name"] == stn and q["rng"] == km_text(rng) for q in pg))
             check(fl & K["RRSIF_LOCAL"] and not fl & K["RRSIF_FIELD"]
@@ -819,7 +831,7 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
                   "must win (13.5.1's order)" % (tag, fl, rng, st.lrange,
                                                  [q["name"] for q in pg],
                                                  [q["rng"] for q in pg]))
-        # to MERIDIAN: a planet, no local object
+        # to the star REGULUS: a planet, no local object
         nv = NK.hold(m, p, "KeyN", lambda v: v.flags & NK.N.NVF_OVERLAY, "N")
         for _ in range(len(NK.SY["pois"]) + 2):
             if nv.sel == NK.DEST:
@@ -835,15 +847,15 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
             box["f"] = mm.read((p.block()["segs"]["STATE"] << 4) + S.offs_of("flags"), 1)[0]
             return box["f"] & S.SF_ENEMY or (box["nv"].mode == NK.N.NM_AREA
                                              and box["nv"].here == NK.DEST)
-        M.until(m, there, "the arrival at MERIDIAN", guest=150.0)
-        if not check(not box["f"] & S.SF_ENEMY, "%s: the jump to MERIDIAN was "
+        M.until(m, there, "the arrival at the star REGULUS", guest=150.0)
+        if not check(not box["f"] & S.SF_ENEMY, "%s: the jump to the star REGULUS was "
                      "intercepted - the field's leg wants open space" % tag):
             return
         p.wait_ticks(10)
         stop(m, p)
-        if not kill_ahead(m, p, tag, "at MERIDIAN"):
+        if not kill_ahead(m, p, tag, "at the star REGULUS"):
             return
-        pod_first(m, p, tag, ck, "at MERIDIAN")
+        pod_first(m, p, tag, ck, "at the star REGULUS")
 
         def want(st, fl, rng, pg):
             return all(q["name"] == "DEBRIS  " and q["rng"] == km_text(rng) for q in pg)
@@ -858,7 +870,7 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
                   tag, fl, rng1, t0.trange, [q["name"] for q in pg],
                   [q["rng"] for q in pg], km_text(rng1)))
         check(all(q["sys"] == alone for q in pg),
-              "%s: at MERIDIAN (no local object) the strip reads %r by page (want the "
+              "%s: at the star REGULUS (no local object) the strip reads %r by page (want the "
               "system alone, centred: %r)" % (tag, [q["sys"] for q in pg], alone))
         dot0 = pg[0]["dot"]
         m.key("ArrowRight", down=True, up=False)    # a turn: the dot moves
@@ -884,8 +896,8 @@ def contact_leg(tag, machine, adapter, vidlst, npg):
               "RNG %r by page (want %r): RNG must count UP with the field's range"
               % (tag, rng1, rng2, st.thing[0].trange, st.pspeed,
                  [q["rng"] for q in pg], km_text(rng2)))
-        print("reguluscockpit: %s: the contact - HIGHDOCK named in the TGT well and "
-              "winning over a field; at MERIDIAN the field (DEBRIS, RNG %s -> %s), "
+        print("reguluscockpit: %s: the contact - LASTPORT named in the TGT well and "
+              "winning over a field; at the star REGULUS the field (DEBRIS, RNG %s -> %s), "
               "the dot moving, on %d page(s)" % (tag, km_text(rng1), km_text(rng2),
                                                  len(pg)), flush=True)
 

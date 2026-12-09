@@ -12,26 +12,27 @@ For each machine: boot, open B:/REGULUS.O88, and from then on only keys -
      idle page none; Esc (page_redraw); the TITLE's own: Down, Up, a slot
      key, D on an empty slot and the next key draw only what changed
      (title_redraw, Wave H1);
-  2. Down, Enter: QUICK SKIRMISH's SETUP; Down and Up: two rows and whose bars, 45 cells each
-     (setup_redraw); Enter: a Skirmish, M3 empty; S: SCR into M3 on demand
-     and the gunship's class in the console form (SCAN_FIGHT); S: down;
-     Esc: SETUP (skirmish_scan, RR_ABI 19);
-     Down, Down to the AREA row; Right until the choice is
-     the SYSTEM (FA_DEFAULT -> FA_NPUBLIC, rrsim's numbers); Enter: the
-     spine in mode SYSTEM with NAV in slot M2, the scenario RRSNF_SYS, NAV
-     at HIGHDOCK (here 3) with the station as the local object, no enemy;
+  2. Down, Enter: QUICK SKIRMISH's SETUP; Down and Up: two rows and whose
+     bars, 45 cells each (setup_redraw); Down, Down to the SYSTEM row, at
+     REGULUS (its default, REGULUS-SPEC 18.26.5; the Skirmish SETUP's Enter
+     used to start, and this row's S in it, left with the skirmish
+     systems); Enter: the spine in mode SYSTEM with NAV in slot M2, the
+     scenario RRSNF_SYS, NAV at LASTPORT (here 1) with the station as the
+     local object, no enemy; RRST_SYS's dangers poked to 0 (calm: every
+     jump in REGULUS crosses a zone, so no arrival is certain otherwise),
+     put back before the fight; LASTPORT's hail;
   3. N (held): NAVF_OVERLAY on in the NAV block;
   4. Tab (held, released, again): the selection steps POI by POI (each
-     Tab a new one) until it is MERIDIAN - the planet no zone covers from
-     HIGHDOCK (rrnav.risk_pct 0), so the arrival is certain whatever seed
-     the real clock gave the generator; its console form up, M and M back:
-     the form as it was on every frame, both pages (form_round_map); S:
-     the FULL scan over the compact one, S: back - the compact scan
-     standing, no mode set, the console as it was (scan_return);
+     Tab a new one) until it is the star, REGULUS (the nose starts on it);
+     its console form up,
+     M and M back: the form as it was on every frame, both pages
+     (form_round_map); S: the FULL scan over the compact one, S: back -
+     the compact scan standing, no mode set, the console as it was
+     (scan_return);
   5. J (held): NAV spools (NM_SPOOL), the spine goes to mode JUMP, and with
      no key held the ship ARRIVES: the spine back in SYSTEM, NAV in
-     NM_AREA, here = MERIDIAN, the first area item MERIDIAN pinned within
-     110 of T_PLANET_NEAR, still no enemy;
+     NM_AREA, here = the star, the first area item the star pinned within
+     110 of rrnav's pin (pin_t), still no enemy;
   6. Esc, Esc, Esc: SETUP, TITLE, out of the bracket - every slot empty,
      the kernel's [fsx_task] FFh, and the desktop the one before the door:
      on CGA the rendered raster pixel for pixel, on VGA the four planes and
@@ -63,9 +64,9 @@ import rrsim as S                                           # noqa: E402
 from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
-SY = N.KESTREL
-DEST = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "MERIDIAN")
-START = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "HIGHDOCK")
+SY = N.REGULUS          # SETUP's default SYSTEM (REGULUS-SPEC 18.26.5);
+DEST = 0                # the STAR, the sphere: the nose starts on it at LASTPORT
+START = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "LASTPORT")
 MACHINES = (("cga", "os8088_5150_cga_gla"), ("vga", "os8088_xt_vga"))
 FAILS = []
 CLOCK_X, CLOCK_H = 560, 16      # the menu bar's clock, masked in desktop()
@@ -108,6 +109,59 @@ def whole(m, p):
     st = S.unpack_into(S.Rec(S.STATE), S.STATE, raw[:S.STATE_SIZE])
     st.nav = bytearray(raw[K["RRST_NAV"]:K["RRST_NAV"] + S.nvb()["SIZE"]])
     return st, N.NavView(st.nav), d, raw
+
+
+def pin_t(sy=None, dest=None):
+    """The arrival's pin for DEST (the first area item's t) as rrnav makes
+    it: a calm flight from the start, N, J - the planet's was
+    T_PLANET_NEAR, the star's is its own (the sun's disc)"""
+    import rrgal as G
+    c = G.parse_record(G.system_bytes(sy or SY))
+    c["danger"] = 0
+    for z in c["zones"]:
+        z["danger"] = 0
+    sy = G.parse_record(G.system_bytes(c))
+    dest = DEST if dest is None else dest
+    st = N.new_flight(sy, "CORSAIR", 1)
+    N.spine_step(st, sy, 0, 2)
+    N.spine_step(st, sy, 0x1000, 1)
+    N.spine_step(st, sy, 0, 80)
+    while N.NavView(st.nav).sel != dest:
+        N.spine_step(st, sy, 0x0400, 1)
+        N.spine_step(st, sy, 0, 1)
+    N.spine_step(st, sy, 0x2000, 1)
+    for _ in range(4000):
+        N.spine_step(st, sy, 0, 1)
+        v = N.NavView(st.nav)
+        if v.mode == N.NM_AREA and v.here == dest:
+            return v.items()[0]["t"]
+    raise AssertionError("no arrival at %d" % dest)
+
+
+CALMED = []                     # calm()'s record as it stood, while calm
+
+
+def calm(m, p):
+    """RRST_SYS's record with every danger 0 (a poke before the first jump,
+    so the arrival is certain whatever seed the real clock gave the start:
+    every jump in REGULUS crosses a zone, 18.26.1) -> the record it held,
+    for uncalm(). The F9 file carries the calm record, so it replays as
+    the flight flew."""
+    import rrgal as G
+    raw = whole(m, p)[3][K["RRST_SYS"]:K["RRST_SYS"] + 512]
+    c = G.parse_record(bytes(raw))
+    c["danger"] = 0
+    for z in c["zones"]:
+        z["danger"] = 0
+    poke_sys(m, p, G.system_bytes(c))
+    real = G.system_bytes(G.parse_record(bytes(raw)))
+    CALMED[:] = [real]
+    return real
+
+
+def poke_sys(m, p, b):
+    M.heap_read(m, lambda mm: mm.write(
+        (p.block()["segs"]["STATE"] << 4) + K["RRST_SYS"], bytes(b)), "RRST_SYS")
 
 
 def nav_now(m, p):
@@ -321,7 +375,8 @@ def map_jump_saved(m, p, tag):
     h = S.parse_rrc(data)
     evs = []
     try:
-        ok, msg, fin = N._with_nav(N.KESTREL, S.play, data, events=evs)
+        import rrgal as G
+        ok, msg, fin = N._with_nav(G.parse_record(h["sysrec"]), S.play, data, events=evs)
     except AssertionError as e:         # NAV would change a recorded word:
         ok, msg, fin = False, "rrnav parted: %s" % e, None  # the jump went
                                         # elsewhere than the flight's
@@ -333,10 +388,22 @@ def map_jump_saved(m, p, tag):
           "where the guest's is, %d)" % (tag, h["ticks"], len(data), msg, evs,
                                         fin and N.NavView(fin.nav).here,
                                         pick, box["nv"].here))
-    try:
-        ok2, msg2, _ = N.play_system(data)
-    except AssertionError as e:
-        ok2, msg2 = False, "rrnav parted: %s" % e
+    rec = bytes(h["sysrec"])
+    if CALMED:                          # (the record carries calm()'s dangers:
+        import rrgal as G               # the file is the calm record, which
+        real = G.system_bytes(G.generate(G.regulus_context()))     # regenerates
+        c = G.parse_record(real)        # from nothing - so: it is REGULUS'
+        c["danger"] = 0                 # own with its dangers 0, and REGULUS'
+        for z in c["zones"]:            # own regenerates)
+            z["danger"] = 0
+        ok2 = rec == G.system_bytes(c) and real == CALMED[0]
+        msg2 = "the calm record is REGULUS' with its dangers 0, and REGULUS regenerates" \
+            if ok2 else "the record is not REGULUS' calmed"
+    else:
+        try:
+            ok2, msg2, _ = N.play_system(data)
+        except AssertionError as e:
+            ok2, msg2 = False, "rrnav parted: %s" % e
     check(ok2, "%s: rrnav.play_system: %s" % (tag, msg2))
     print("regulusnavkeys: %s: the map's Down/Up left it as it was; its %s to "
           "%d recorded as an EVENT; F9's FLIGHT00.RRC (%d ticks, %d bytes) "
@@ -509,7 +576,7 @@ def lowers(m, p, n):
 def form_round_map(m, p, tag):
     """THE CONSOLE FORM ACROSS THE MAP (the owner's report: "when returning
     from map mode to flight mode, if a scan is up, the speed indicator is
-    drawn over it"): MERIDIAN's POI form up (the overlay on, the crosshair
+    drawn over it"): REGULUS's POI form up (the overlay on, the crosshair
     on the selection - RRSI_CONS 1), M, M back; once the form is up again,
     the lower console on every frame end - both pages - is the form as it
     stood before M. VID's first pass on a mode set's SECOND page drew every
@@ -517,7 +584,7 @@ def form_round_map(m, p, tag):
     def cons(mm):
         seg = p.block()["segs"]["SCENE"]
         return mm.read((seg << 4) + K["RRSI"] + K["RRSI_CONS"], 1)[0]
-    M.until(m, lambda mm: cons(mm) == 1, "MERIDIAN's console form", guest=10.0)
+    M.until(m, lambda mm: cons(mm) == 1, "REGULUS's console form", guest=10.0)
     p.wait_ticks(20)
     before = set(lowers(m, p, 4))
     key(p, "KeyM", "M: the map, the form up")
@@ -567,7 +634,7 @@ def panel(m, p):
 def scan_return(m, p, tag):
     """THE S RULE and THE FULL SCAN'S RETURN (REGULUS-SPEC 17.12; the owner,
     2026-12-07: "returning from the full scan ... is redrawing the whole
-    screen - not just the viewfinder and mini-scan"): MERIDIAN's COMPACT scan
+    screen - not just the viewfinder and mini-scan"): REGULUS's COMPACT scan
     up by itself (the overlay, the crosshair on it), the FIRST S opens the
     FULL scan (mode PANEL) with the compact one standing (RRSI_CONS 1); S
     closes it: SYSTEM again, the compact scan the panel again (POI,
@@ -575,7 +642,7 @@ def scan_return(m, p, tag):
     redraws the view, not the cockpit: a second SYSTEM request made it a
     mode set) and the lower console on every frame end, both pages, as it
     stood before S."""
-    M.until(m, lambda mm: panel(mm, p)[0] == 1, "MERIDIAN's compact scan", guest=10.0)
+    M.until(m, lambda mm: panel(mm, p)[0] == 1, "REGULUS's compact scan", guest=10.0)
     p.wait_ticks(10)
     before = set(lowers(m, p, 4))
     g0 = geom_gen(m, p)
@@ -603,7 +670,7 @@ def scan_return(m, p, tag):
           "show a lower console the compact scan did not have before S (frames %r) - "
           "something redrawn over it, or the console drawn again" % (tag, len(bad), bad))
     if g1 == g0 and not bad:
-        print("regulusnavkeys: %s: S on MERIDIAN's compact scan - the full scan over it, "
+        print("regulusnavkeys: %s: S on REGULUS's compact scan - the full scan over it, "
               "S back: the compact scan stands, no mode set, the console untouched"
               % tag, flush=True)
 
@@ -666,7 +733,7 @@ def station_legs(m, p, tag):
     """THE SONG UNDER EVERY EXIT (REGULUS-SPEC 14.3's table, the owner's
     "accepting a station's hail then selecting LEAVE leaves the station
     music playing") and THE CONTACT with no enemy (13.3, RR_ABI 19: the
-    RNG readout is the local object's), at HIGHDOCK's start: the song
+    RNG readout is the local object's), at LASTPORT's start: the song
     `system` within 3 s of the start (it played `combat` for ~10 s: the
     enemy bit was looked at every SN_POLLT services); RNG lit with the
     station's range, the same STATE word NAV's DOCK offer tests, counting
@@ -675,12 +742,12 @@ def station_legs(m, p, tag):
     n = songs()
     nm = lambda v: songs.inv.get(v, v)                      # noqa: E731
     got = song_is(m, p, n["system"], "the system's song at the start")
-    check(got == n["system"], "%s: 3 s into a SYSTEM flight at HIGHDOCK "
+    check(got == n["system"], "%s: 3 s into a SYSTEM flight at LASTPORT "
           "SND plays %s, not system (no enemy is present)" % (tag, nm(got)))
     st, fl, rng, lit = contact(m, p)
     check(st.lkind and fl & K["RRSIF_NOTGT"] and fl & K["RRSIF_LOCAL"]
           and rng == st.lrange and rng > 0 and lit > 1,
-          "%s: at HIGHDOCK with no enemy the instruments' contact: local "
+          "%s: at LASTPORT with no enemy the instruments' contact: local "
           "object kind %d, flags %02X (want NOTGT|LOCAL), RANGE %d against "
           "the station's lrange %d, the RNG readout %d colours (want text)"
           % (tag, st.lkind, fl, rng, st.lrange, lit))
@@ -692,12 +759,12 @@ def station_legs(m, p, tag):
     m.key("KeyS", down=False, up=True)
     st2, fl2, rng2, lit2 = contact(m, p)
     check(fl2 & K["RRSIF_LOCAL"] and rng2 == st2.lrange and rng2 < rng
-          and lit2 > 1, "%s: closing on HIGHDOCK the RNG readout's range "
+          and lit2 > 1, "%s: closing on LASTPORT the RNG readout's range "
           "went %d -> %d (lrange %d, flags %02X, %d colours): it must count "
           "down with the station's" % (tag, rng, rng2, st2.lrange, fl2, lit2))
     RF.shot(m, tag, "k1r-station-range")
     # the hail answered, LEAVE
-    key(p, "KeyC", "C: answer HIGHDOCK's hail")
+    key(p, "KeyC", "C: answer LASTPORT's hail")
     p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the viewfinder", 20.0)
     p.wait_ticks(20)
     key(p, "ArrowDown", "Down: LEAVE")
@@ -713,7 +780,7 @@ def station_legs(m, p, tag):
           "%s: the station's hail answered, LEAVE: mode %d, SND plays %s "
           "(want SYSTEM and system)" % (tag, p.block()["mode"], nm(got)))
     # C again: the station hailed, REQUEST DOCKING, the dock screen, Esc
-    key(p, "KeyC", "C: hail HIGHDOCK")
+    key(p, "KeyC", "C: hail LASTPORT")
     p.wait(lambda d: d["mode"] == K["RRMO_PANEL"], "the viewfinder", 20.0)
     p.wait_ticks(20)
     for _ in range(3):
@@ -832,102 +899,6 @@ def setup_redraw(m, p, tag):
               "its two rows and whose bars they are - 15.8)" % (tag, what, n))
 
 
-def skirmish_scan(m, p, tag):
-    """A SKIRMISH'S S (REGULUS-SPEC 17.21, RR_ABI 19): SETUP's Enter with
-    the default area is a Skirmish, whose rows name no NAV and no SCR - M3
-    empty until S. S: SHL asks for SCR in M3 (on demand, from the cache) and
-    leaves RRSL_SSCAN; SCR's next FLIGHT frame opens the enemy's class in
-    the CONSOLE form (SCAN_FIGHT). S again: the form down. Esc: SETUP
-    again, its row where it was."""
-    def scene(off, n):
-        seg = p.block()["segs"]["SCENE"]
-        return bytes(m.read((seg << 4) + off, n))
-    key(p, "Enter", "SETUP -> a Skirmish")
-    p.wait(lambda d: d["mode"] == K["RRMO_FLIGHT"] and d["bracket"],
-           "the Skirmish", 40.0)
-    p.wait_ticks(20)
-    m3 = p.block()["slots"]["M3"][1]
-    key(p, "KeyX", "X: the scan")
-    if scan_up(m, p, tag, scene, m3):
-        print("regulusnavkeys: %s: a Skirmish's S - SCR into M3 on demand, "
-              "the gunship's class in the console form, S: down" % tag,
-              flush=True)
-    for k in range(3):                  # (out, whatever the scan did)
-        key(p, "Escape", "the Skirmish -> SETUP")
-        try:
-            p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 8.0)
-            break
-        except M.MartyError:
-            if k == 2:
-                raise
-
-
-def frames3(m, p, scene):
-    """Three whole frames on from now, counted at the frame loop's end (the
-    breakpoint whole() uses): (RRSI_CONS, RRSX up to the lock) as the third
-    frame left them"""
-    m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": fend()}])
-    try:
-        for _ in range(3):
-            if m.stopped():
-                m.run()
-            M.until(m, lambda mm: mm.stopped(), "a frame's end", guest=20.0)
-        return (scene(K["RRSI"] + K["RRSI_CONS"], 1)[0],
-                scene(K["RRSX"], K["RRSX_PLOCK"] + 1))
-    finally:
-        m.breakpoints([])
-        m.run()
-
-
-def scan_up(m, p, tag, scene, m3):
-    """skirmish_scan's S, S: True when both did what they should"""
-    for k in range(3):          # (a threat landing in the form's first
-        try:                    # frames closes it between two polls: S
-            M.until(m, lambda mm: scene(K["RRSI"] + K["RRSI_CONS"], 1)[0]
-                    == 1, "the console form", guest=8.0)        # again)
-            break
-        except M.MartyError:
-            if k < 2 and not scene(K["RRSL"] + K["RRSL_SSCAN"], 1)[0]:
-                key(p, "KeyX", "X: the scan again")
-    else:
-        check(False, "%s: S in a Skirmish opened no console form (M3 %d, "
-              "RRSL_SSCAN %d, mode %d)" % (tag, p.block()["slots"]["M3"][1],
-                                          scene(K["RRSL"] + K["RRSL_SSCAN"], 1)[0],
-                                          p.block()["mode"]))
-        return False
-    sit = scene(K["RRSP"] + K["RRSP_SIT"], 1)[0]
-    txt = scene(K["RRSP"] + K["RRSP_TEXT"], K["RRSP_MAXTEXT"])
-    # NOTHING the fight does closes it (17.12.2; the owner 2026-12-08: not a
-    # lock, a missile or a hit - only 8 s, the enemy gone, S, Esc): three
-    # whole frames counted at the frame loop's END by a breakpoint, and the
-    # form must still be up
-    cons, x = frames3(m, p, scene)
-    if not check(cons == 1, "%s: a Skirmish's scan closed within 3 frames "
-                 "(flash %d, warn %d, lock %d): no threat closes it any more"
-                 % (tag, x[K["RRSX_PFLASH"]], x[K["RRSX_WARN"]], x[K["RRSX_PLOCK"]])):
-        return False
-    d = p.block()
-    RF.shot(m, tag, "k0-skirmish-scan")
-    ok = check(m3 == 0 and d["slots"]["M3"][1] == K["RRM_SCR"]
-               and sit == K["RRPS_SCAN_FIGHT"] and b"GUNSHIP" in txt
-               and d["mode"] == K["RRMO_FLIGHT"],
-               "%s: a Skirmish's S: M3 %d before, %d after (want empty, then SCR "
-               "%d), the situation %d (want SCAN_FIGHT), the text %r (want "
-               "the gunship's class), mode %d"
-               % (tag, m3, d["slots"]["M3"][1], K["RRM_SCR"], sit, txt[:24],
-                  d["mode"]))
-    key(p, "KeyX", "X: the scan down")
-    try:
-        M.until(m, lambda mm: scene(K["RRSI"] + K["RRSI_CONS"], 1)[0] == 0,
-                "the form down", guest=10.0)
-    except M.MartyError:
-        return check(False, "%s: S again left a Skirmish's scan up" % tag)
-    f0 = p.block()["frames"]
-    p.wait(lambda d: d["frames"] >= f0 + 3, "three frames", 20.0)
-    RF.shot(m, tag, "k0-skirmish-down")
-    return ok
-
-
 def key(p, name, what):
     M.key_taken(p.m, name, ui=False, tail=0.1, what="Regulus to take %s (%s)"
                 % (name, what))
@@ -960,30 +931,28 @@ def one(tag, machine):
         p.wait(lambda d: d["mode"] == K["RRMO_SETUP"], "SETUP", 20.0)
         p.wait_ticks(8)
         setup_redraw(m, p, tag)
-        skirmish_scan(m, p, tag)
         key(p, "ArrowDown", "the ENEMY row")
-        key(p, "ArrowDown", "the AREA row")
-        for _ in range((S.FA_NPUBLIC - S.FA_DEFAULT) % (S.FA_NPUBLIC + 1)):
-            key(p, "ArrowRight", "the area choice")
+        key(p, "ArrowDown", "the SYSTEM row (REGULUS, its default: 18.26.5)")
         key(p, "Enter", "SETUP -> fly")
         d = p.wait(lambda d: d["mode"] in (K["RRMO_SYSTEM"], K["RRMO_FLIGHT"])
                    and d["bracket"], "the flight to start", 40.0)
-        if not check(d["mode"] == K["RRMO_SYSTEM"], "%s: SETUP's area row at "
-                     "the SYSTEM choice and Enter gave mode %d, not SYSTEM - "
+        if not check(d["mode"] == K["RRMO_SYSTEM"], "%s: SETUP's SYSTEM row at "
+                     "REGULUS and Enter gave mode %d, not SYSTEM - "
                      "the row or the choice moved" % (tag, d["mode"])):
             return
         p.wait(lambda d: d["slots"]["M2"][1] == K["RRM_NAV"], "NAV in M2", 20.0)
         p.wait_ticks(4)
+        real = calm(m, p)               # (the fight below puts it back)
         st, nv, d, raw = whole(m, p)
         scen = raw[K["RRST_SCEN"] + K["RRSN_FLAGS"]]
         check(scen & K["RRSNF_SYS"] and nv.here == START and nv.mode == N.NM_AREA
               and st.lkind == N.K_STATION and not st.flags & S.SF_ENEMY,
               "%s: the SYSTEM flight's start: scenario %02X, NAV here %d mode %d, "
-              "the local object kind %d, flags %02X (want RRSNF_SYS, HIGHDOCK "
+              "the local object kind %d, flags %02X (want RRSNF_SYS, LASTPORT "
               "%d, AREA, a station, no enemy)" % (tag, scen, nv.here, nv.mode,
                                                   st.lkind, st.flags, START))
         RF.shot(m, tag, "k1-system")
-        # THE HAIL (17.12; the link, 17.21): HIGHDOCK hails NVP_HDELAY ticks
+        # THE HAIL (17.12; the link, 17.21): LASTPORT hails NVP_HDELAY ticks
         # after the start - SCR raises it, NAV's message line says it
         box = {}
 
@@ -993,12 +962,12 @@ def one(tag, machine):
                                      K["RRSI_NOTEN"]))
             return b"C:ANSWER" in box["t"]
         try:
-            M.until(m, hailed, "HIGHDOCK's hail on the message line", guest=8.0)
+            M.until(m, hailed, "LASTPORT's hail on the message line", guest=8.0)
         except M.MartyError:
             pass
-        check(b"C:ANSWER" in box.get("t", b"") and b"HIGHDOCK" in box["t"],
+        check(b"C:ANSWER" in box.get("t", b"") and b"LASTPORT" in box["t"],
               "%s: no hail on the message line 8 s after the start at "
-              "HIGHDOCK: it reads %r (want HIGHDOCK C:ANSWER - SCR's hail "
+              "LASTPORT: it reads %r (want LASTPORT C:ANSWER - SCR's hail "
               "through the link to NAV's note)" % (tag, box.get("t")))
         station_legs(m, p, tag)
         # N: the overlay
@@ -1007,8 +976,7 @@ def one(tag, machine):
         st, nv, d, _ = whole(m, p)
         check(nv.flags & N.NVF_OVERLAY and d["mode"] == K["RRMO_SYSTEM"],
               "%s: N: the overlay flag %02X, mode %d" % (tag, nv.flags, d["mode"]))
-        # Tab round to MERIDIAN, one POI a press: at least once (the nose
-        # starts on MERIDIAN, so it is selected before any Tab)
+        # Tab round to REGULUS, one POI a press: at least once
         seen = []
         for _ in range(len(SY["pois"]) + 2):
             if nv.sel == DEST and seen:
@@ -1021,7 +989,7 @@ def one(tag, machine):
         if not check(nv.sel == DEST and len(seen) >= 3
                      and len(set(seen)) == len(seen),
                      "%s: Tab stepped the selection %r and stopped at %d, not "
-                     "MERIDIAN %d" % (tag, seen, nv.sel, DEST)):
+                     "REGULUS %d" % (tag, seen, nv.sel, DEST)):
             return
         RF.shot(m, tag, "k2-selected")
         form_round_map(m, p, tag)
@@ -1034,7 +1002,7 @@ def one(tag, machine):
         jumped = nav_now(m, p)
         check(jumped.mode == N.NM_JUMP and jumped.dest == DEST,
               "%s: in mode JUMP NAV is in mode %d bound for %d (want NM_JUMP, "
-              "MERIDIAN %d)" % (tag, jumped.mode, jumped.dest, DEST))
+              "REGULUS %d)" % (tag, jumped.mode, jumped.dest, DEST))
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the arrival (SYSTEM)", 120.0)
         box = {}
 
@@ -1045,19 +1013,21 @@ def one(tag, machine):
         st, nv, d, _ = whole(m, p)
         it0 = nv.items()[0] if nv.nitem else {}
         check(nv.here == DEST and it0.get("i") == DEST
-              and it0.get("t", 0) >= N.T_PLANET_NEAR - 110
+              and it0.get("t", 0) >= pin_t() - 110
               and not st.flags & S.SF_ENEMY and d["mode"] == K["RRMO_SYSTEM"],
               "%s: the arrival: here %d, the first item %r, flags %02X, mode %d "
-              "(want MERIDIAN %d pinned near %d, no enemy, SYSTEM)"
-              % (tag, nv.here, it0, st.flags, d["mode"], DEST, N.T_PLANET_NEAR))
+              "(want REGULUS %d pinned near %d, no enemy, SYSTEM)"
+              % (tag, nv.here, it0, st.flags, d["mode"], DEST, pin_t()))
         RF.shot(m, tag, "k4-arrived")
         at = map_jump_saved(m, p, tag)
+        poke_sys(m, p, real)            # REGULUS' own dangers: the fight
+        CALMED[:] = []
         fight_music(m, p, tag, at)
         check(desktop(m, tag) != desk, "%s: the machine in flight shows what "
               "the desktop showed - the restore check below would compare "
               "nothing" % tag)
         print("regulusnavkeys: %s: by keys - SETUP's area row to the system, "
-              "N, Tab x%d to MERIDIAN, J, arrived (here %d, planet t %d, sim "
+              "N, Tab x%d to REGULUS, J, arrived (here %d, planet t %d, sim "
               "tick %d)" % (tag, len(seen), nv.here, it0.get("t", -1), st.tick),
               flush=True)
         # out

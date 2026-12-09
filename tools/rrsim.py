@@ -1229,6 +1229,7 @@ SALV_CH = [32, 203, 149]        # a draw under it: the field's WHOLE salvage
                                 # it was at 224 and 192 when a miss was none)
 CARGO_CH = [32, 64, 128]        # ...and under this, a cargo pod (raiders
                                 # carry)
+NM_AREA = 0                     # rrnav NM_AREA: flying in a system's area (18.26.4)
 NM_JUMP = 2                     # rrnav NM_JUMP: the NAV block's mode byte
 NM_LANE = 4                     # ...and NM_LANE (RR_SIMVER 16, 18.20): a lane
                                 # leaves every thing behind as a jump does
@@ -6589,7 +6590,7 @@ def emit(outdir):
               'R_BREAK', 'BREAK_TICKS', 'CHECK_EVERY', 'LOCK_T', 'MSL_TURN', 'MSL_QTERM',
               'MSL_FUSE', 'MSL_NEAR', 'FLARE_LIFE', 'FLARE_COOL', 'FLARE_FUSE',
               'FLARE_R', 'DECOY_CH', 'RO_STAGES', 'ARRIVE_HU', 'LOCAL_DRAW_HU',
-              'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_JUMP', 'NM_LANE', 'EXPL_T',
+              'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_AREA', 'NM_JUMP', 'NM_LANE', 'EXPL_T',
               'EX_HULL', 'FX_NFRAG', 'FX_V0', 'FX_CORE', 'FD_FAR', 'FD_DRAW',
               'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
               'FD_RMAX', 'HEAT_MAX', 'PAIR_DX', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD',

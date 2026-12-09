@@ -99,9 +99,11 @@ def enemy_table():
     import rrgal as G
     import rrfac as F
 
-    def reach(g):
+    def reach(g, body=True):
         out = set()
         for i in range(len(g["nodes"])):
+            if not body and i == g["regulus"]:  # (THE REGULUS SYSTEM's tables
+                continue                        # are authored: 18.26.1)
             sy = G.generate(G.node_context(g, i))
             out |= {f for t in sy["encs"] for (w, f, _, _) in t if w and f}
         return out
@@ -114,7 +116,8 @@ def enemy_table():
         nd["faction"], nd["sec"] = F.F_SCW, []
     G.node_roll = scw
     try:
-        eq(sorted(reach(G.galaxy(0x2A17))), [F.F_SCW], "red arm: a galaxy of SCALLYWAGS reaches one ladder")
+        eq(sorted(reach(G.galaxy(0x2A17), body=False)), [F.F_SCW],
+           "red arm: a galaxy of SCALLYWAGS reaches one ladder (its authored Regulus aside)")
     finally:
         G.node_roll = keep
 
