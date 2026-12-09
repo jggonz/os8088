@@ -189,7 +189,8 @@ def slot_kb(heads):
 # comes undone fails here (the audit's Part B, its item named)
 RAM_KB = {"M1": (46, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1)")}
-STORE_KB = (14, "B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5)")
+MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
+STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5)")
 
 
 def shl_map(src, rrgen):
@@ -700,6 +701,26 @@ def main():
         X.UNPACKED = keep
     check(-(-whole // 1024) > STORE_KB[0], "B3's red arm: every topic kept whole is %d bytes, "
           "over the ratchet's %d KB" % (whole, STORE_KB[0]))
+    # B4: MODELS sized to what it holds (11.6.4) - the KB, the regions laid
+    # end to end, and the fence: a region grown alone fails rrabi.inc's sum
+    check(K["RR_MODELS_KB"] <= MODELS_KB[0], "MODELS is %d KB, at most %d"
+          % (K["RR_MODELS_KB"], MODELS_KB[0]), "a RAM saving came undone - " + MODELS_KB[1])
+    eq((K["RRP_OFF"], K["RR_ARTB_OFF"], K["RR_ARTB_OFF"] + K["RR_ARTB_SIZE"]),
+       (X.TOPIC_WIN + X.TOPIC_ROOM, K["RRP_OFF"] + K["RRP_ROOM"], K["RR_MODELS_KB"] * 1024),
+       "B4: the window to RRP_OFF, the PROPS' room, the art buffer to MODELS' end")
+    abi = open(ABI_INC).read()
+
+    def abi_ok(text):
+        with tempfile.TemporaryDirectory() as tmp:
+            open(os.path.join(tmp, "rrabi.inc"), "w").write(text)
+            open(os.path.join(tmp, "t.asm"), "w").write('%include "rrabi.inc"\n')
+            return subprocess.run(["nasm", "-f", "bin", "-I" + tmp + "/", "-o",
+                                   os.path.join(tmp, "t.bin"), os.path.join(tmp, "t.asm")],
+                                  capture_output=True).returncode == 0
+    red = re.sub(r"^RRP_ROOM(\s+)equ \d+", lambda mm: "RRP_ROOM%sequ %d" % (
+        mm.group(1), K["RRP_ROOM"] + 1024), abi, count=1, flags=re.M)
+    check(abi_ok(abi) and red != abi and not abi_ok(red), "B4's red arm: RRP_ROOM grown "
+          "by 1KB alone fails rrabi.inc's sum (MODELS must grow with it)")
     done("t_regulus_budget")
 
 

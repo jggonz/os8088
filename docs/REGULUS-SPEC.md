@@ -4239,6 +4239,38 @@ meets.
   (`RRPRIMARY=herc` on os8088_5150_both_gla). The glass check passed too
   where the mode has one.
 
+### 11.6.4 MODELS sized to what it holds (`RR_ABI` 120)
+
+*Amends 11.6, 13.2.1 and 19.11.* MODELS was laid out by hand for a loader
+that no longer reads into it: the PROPS have arrived as a GROUP member
+(7.6, decoded straight into MODELS) since `RR_ABI` 87, and a topic reaches
+the window from the store (19.11.2, 19.11.5), never as a part - so neither
+needs `op_into`'s 1,536 bytes of room. The layout now:
+
+| bytes | holds | bound by |
+|---|---|---|
+| 0 - 7,167 | the panel TEXT, the scan buffer, NAV's expander (19.11.3, 18.9) | `RR_TEXT_MAX` |
+| 6,144 - 14,847 | the topic WINDOW (`RRK_WIN`, `RRK_ROOM` = `RRK_MAX` 8,704) | the largest topic (8,094: HAILS) |
+| 7,168 - 14,847 | the console form's save-under and the message slot's (`NVP_SAVE`, `NVP_SAVEMAX` 7,680) | `NVP_CMAX` + 1,280 = 6,912 |
+| 14,848 - 37,247 | the PROPS (`RRP_OFF`, `RRP_ROOM` 22,400) | the part: 21,991 |
+| 37,248 - 41,983 | the cockpit's ART BUFFER (`RR_ARTB_OFF`, `RR_ARTB_SIZE` 4,736) | the largest ship's stream + its key: 4,734 |
+
+`RR_MODELS_KB` 45 -> **41**: 4,096 bytes off the launch claim, nothing
+moved that a reader sees (every offset is an `rrabi.inc` equate; the
+spine, R3D, VID, VP and NAV/SCR reassemble - an `RR_ABI` bump). The 409
+bytes of the last KB went to `RRP_ROOM`, the one most likely to grow.
+
+**The rule for growing it**: each region fails the build at its own fence
+when its content passes it - `rrbudget` a PROPS part past `RRP_ROOM`,
+`rrvidhud.inc` an art stream past `RR_ARTB_SIZE`, `regulus.asm` a window
+past `RRP_OFF`, `rrnavp.inc` a save-under past `NVP_SAVEMAX`, `rrtext` a
+topic past `RRK_MAX`. The author grows THAT region by the paragraphs it
+needs and `RR_MODELS_KB` with it (the `%if` in `rrabi.inc` holds the sum to
+the segment's KB), and bumps `RR_ABI`. A topic is still split by subject
+before `RRK_MAX` (19.11.5): the window grows only for a reason that is not
+one topic's. `t_regulus_budget` holds MODELS at 41 KB (its red arm: the old
+layout's 45).
+
 ### 11.7 The TEMPLATE backdrop kinds (`RR_ABI` 100, 2026-12-08)
 
 The owner's pick from docs/plans/REGULUS-BACKDROPS.md (*"Ringed giant,

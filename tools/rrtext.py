@@ -157,8 +157,10 @@ TALK_TOPICS = ("STORY", "HAILS", "PARLEY")      # the topics whose entries are t
 TOPIC_ORDER = sorted(TOPICS, key=lambda t: TOPICS[t][0])           # the parts'
 TOPIC_OUTCOMES = ["CLOSE", "NEXT"]
 TOPIC_WIN = 6144        # MODELS: the window's first byte (the console form's
-TOPIC_ROOM = 16384 - TOPIC_WIN  # save-under's region, up to the PROPS)
-TOPIC_MAX = TOPIC_ROOM - 1536   # op_into's room: a part's length + 1,536
+TOPIC_MAX = 8704        # save-under's region): a topic's bytes at most - the
+TOPIC_ROOM = TOPIC_MAX  # window, to RRP_OFF (14,848: REGULUS-SPEC 11.6.4, RR_ABI
+                        # 120; it was 16,384 less op_into's 1,536 of room, when
+                        # a topic was read into the window as a part)
 # THE PACKED STORE (REGULUS-SPEC 19.11.5, RR_ABI 119): every topic is kept in
 # the store as an 'RRZ' record - its 'RRK' bytes LZB-packed - and unpacked
 # into the window at its open; UNPACKED are the topics read BY ENTRY out of

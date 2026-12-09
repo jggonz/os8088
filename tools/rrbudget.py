@@ -489,10 +489,10 @@ def seg_use(k, art, props, gen=None):
                      "(13.4)" % (art or 0, k["RR_GLYPH_OFF"] - (art or 0),
                                  k["RR_GLYPH_BYTES"], k["RR_GLYPH_OFF"]))
     pr = props or 0
-    out["MODELS"] = (k["RR_ARTB_OFF"] + k["RR_ARTB_KB"] * 1024,
+    out["MODELS"] = (k["RR_ARTB_OFF"] + k["RR_ARTB_SIZE"],
                      "the panel TEXT (to %d), the PROPS %d at %d, the cockpit's "
                      "ART BUFFER %d at %d (13.2.1)"
-                     % (k["RR_TEXT_MAX"], pr, k["RRP_OFF"], k["RR_ARTB_KB"] * 1024,
+                     % (k["RR_TEXT_MAX"], pr, k["RRP_OFF"], k["RR_ARTB_SIZE"],
                         k["RR_ARTB_OFF"]))
     return out
 
@@ -738,7 +738,7 @@ def group_check(k, dirs, lay, gpaths, gen):
                 t = chr(kind)
                 cap = {"A": k["RR_GLYPH_OFF"], "T": k["RRK_WIN"]
                        if "RRK_WIN" in k else k["RR_TEXT_MAX"],
-                       "P": k["RRP_KB"] * 1024}.get(t)
+                       "P": k["RRP_ROOM"]}.get(t)
                 if t == "F":
                     pkb = pstore_kb(gen)[0]
                     if off * 16 != k["RRF_OFF"] or ln > pkb * 1024 or \
@@ -934,7 +934,7 @@ def main():
         if len(a_b) > cap:
             bad.append("the ART: %d bytes pass TABLES' %d" % (len(a_b), cap))
     if pr is not None:
-        cap = k["RRP_KB"] * 1024
+        cap = k["RRP_ROOM"]
         n = pr[k["RRP_COUNT"]] if len(pr) > 8 else 0
         big = max((struct.unpack_from("<H", pr, k["RRP_DIR"] + k["RRPD_SIZE"]
                                       * i + k["RRPD_LEN"])[0]
@@ -948,13 +948,14 @@ def main():
             bad.append("%s: not the PROPS (no 'RRP', 1, RRP_SIZE is not its "
                        "length, or the first id is not RRP_FIRST)" % a.props)
         if len(pr) > cap:
-            bad.append("the PROPS: %d bytes pass MODELS' %d above RRP_OFF "
-                       "(REGULUS-SPEC 11.6)" % (len(pr), cap))
+            bad.append("the PROPS: %d bytes pass RRP_ROOM's %d above RRP_OFF - "
+                       "grow RRP_ROOM and RR_MODELS_KB by the paragraphs it "
+                       "needs (REGULUS-SPEC 11.6.4)" % (len(pr), cap))
         if big > k["RRP_GUEST"]:
             bad.append("the PROPS: a %d-byte model, over R3D's %d-byte guest "
                        "slot" % (big, k["RRP_GUEST"]))
         if k["RRP_OFF"] + cap != k["RR_ARTB_OFF"]:
-            bad.append("RRP_OFF + RRP_KB is not the art buffer's start")
+            bad.append("RRP_OFF + RRP_ROOM is not the art buffer's start")
     for ck in a.cockpit or ():
         b = open(ck, "rb").read()
         room = lay["CK"][0] * 1024

@@ -37,8 +37,8 @@
 ; live set's base, and a change of the block makes the parked set stale too.
 ; =============================================================================
 %include "rrpanel.inc"
-%if RP_ABUF + 2 > RR_ARTB_KB * 1024
- %error "rrvidhud: the largest ship's art passes MODELS' art buffer (RR_ARTB_KB)"
+%if RP_ABUF + 2 > RR_ARTB_SIZE
+ %error "rrvidhud: the largest ship's art passes MODELS' art buffer (RR_ARTB_SIZE)"
 %endif
 
 VID_FPSWIN  equ 73                  ; ticks a frame-rate window lasts: 2.005 s,

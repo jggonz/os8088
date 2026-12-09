@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 119         ; the spine refuses a module built with another
+RR_ABI          equ 120         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -433,6 +433,9 @@ RR_ABI          equ 119         ; the spine refuses a module built with another
                                 ; 'RRZ' record in the store, unpacked into the
                                 ; window; RRSV_TENTRY refuses a packed topic;
                                 ; RRI_TOK a host's mirror of ids 1-8
+                                ; 120: MODELS sized to what it holds (11.6.4)
+                                ; - RRP_OFF 14848, RRP_ROOM (RRP_KB gone),
+                                ; RR_ARTB_SIZE (RR_ARTB_KB gone), MODELS 41KB
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -526,7 +529,7 @@ RR_NSEG         equ 5
                                 ; module may depend on it.
 RR_SCENE_KB     equ 2           ; INTERIOR RESERVED: defined with the
 RR_TABLES_KB    equ 8           ; simulation (Wave 1+), in this file, by the
-RR_MODELS_KB    equ 45          ; agents that own those modules. (SCENE is
+RR_MODELS_KB    equ 41          ; agents that own those modules (45 until RR_ABI 120, 11.6.4). (SCENE is
 RR_COMPOSE_KB   equ 16          ; defined below: REGULUS-SPEC 11)
 
 ; TABLES holds THE ART (REGULUS-SPEC 13.5): the portraits and the comms'
@@ -1060,17 +1063,25 @@ RRP_NSHIP       equ 19          ; ...wren pilgrim atlas lantern magpie cutter
                                 ; then (RR_ABI 99, 11.6.2) bigbox prowler
                                 ; warden jalopy talon dropvan mattock skip
                                 ; jerrycan liner bulker
-RRP_OFF         equ 17408       ; (16384 until RR_ABI 58) MODELS: the part's first byte
-RRP_KB          equ 23          ; ...its room to MODELS' end, the loader's
-                                ; RR_LOAD_ROOM included
+; MODELS IS SIZED TO WHAT IT HOLDS (REGULUS-SPEC 11.6.4, RR_ABI 120): the
+; window and save-under region below RRP_OFF ends where the larger of them
+; does - the topic window RRK_WIN + RRK_MAX (6,144 + 8,704) against the save-
+; under NVP_SAVE + NVP_CMAX + the message slot (7,168 + 6,912) - and the PROPS
+; arrive as a GROUP member (7.6), no loader's room. rrbudget FAILS a PROPS
+; part past RRP_ROOM and VID an art stream past RR_ARTB_SIZE: the author
+; grows the one that binds, by the paragraphs it needs, and MODELS with it
+RRP_OFF         equ 14848       ; (17408 until RR_ABI 120) MODELS: the part's first byte
+RRP_ROOM        equ 22400       ; ...its bytes (RRP_KB 23 until RR_ABI 120:
+                                ; 21,991 used at RR_ABI 120)
 ; THE COCKPIT'S ART BUFFER (REGULUS-SPEC 13.2.1, RR_ABI 41): past the PROPS'
 ; room, the picked ship's cockpit as VID's art stream - db the key (80h | the
 ; format << 3 | the ship: 0 none, MODELS is zeroed at launch), db 0, the
 ; stream - written by the run-entry composer, read by VID at every mode set,
 ; across doors: no module owns it, so no load zeroes it
-RR_ARTB_OFF     equ RRP_OFF + RRP_KB * 1024
-RR_ARTB_KB      equ 5               ; the largest ship's stream (rrpanel.py
-                                    ; asserts it), and its key
+RR_ARTB_OFF     equ RRP_OFF + RRP_ROOM
+RR_ARTB_SIZE    equ 4736            ; the largest ship's stream (rrvidhud.inc
+                                    ; asserts it: RP_ABUF 4,732 at RR_ABI
+                                    ; 120), and its key (RR_ARTB_KB 5 until)
 RR_ARTK_ON      equ 80h             ; a key's "holds one" bit
 RRCK_ENTRY      equ 6               ; the run-entry composer (13.2.1, read
                                     ; into slot M4 at the door): its header's
@@ -1079,8 +1090,11 @@ RRCK_POLL       equ 8               ; ...and its SOUND POLL, written by the
                                     ; spine before every call: dw the sound-
                                     ; due word's offset, dw its segment (the
                                     ; spine's; 0: no poll), dd RRSV's entry
-%if RR_ARTB_OFF + RR_ARTB_KB * 1024 != RR_MODELS_KB * 1024
+%if RR_ARTB_OFF + RR_ARTB_SIZE != RR_MODELS_KB * 1024
  %error "the PROPS' room, then the art buffer, to MODELS' end"
+%endif
+%if (RRP_OFF | RRP_ROOM) & 15
+ %error "the PROPS and the art buffer start on paragraphs (rrgroup.py)"
 %endif
 RRP_GUEST       equ 1024        ; a blob's bytes at most (R3D's guest slot)
 RRP_SIZE        equ 4           ; dw the part's bytes (0: 'RRP', db 1)

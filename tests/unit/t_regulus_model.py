@@ -35,7 +35,7 @@ either is a defect the guest is then proved equal to. This row:
     exactly that part; the bump each row carries is rrsim.MODEL_BUMP's, and
     MODEL_BUMP is the DRAWN size (rrmodel.prop_bump of the compiled radius),
     the lanegate's a RING (LB_RING) round its own; the part fits MODELS
-    above RRP_OFF with the loader's room.
+    above RRP_OFF in RRP_ROOM (11.6.4: a group member, no loader's room).
 
 Red arms in the row: a level with an order row reversed, and one with a face
 flipped inside out, must each be refused by the second reader; a PROPS part
@@ -316,11 +316,11 @@ def main():
     for pr in bad:
         check(False, "the PROPS part: " + pr, "REGULUS-SPEC 11.6")
     eq(len(rows), len(rrmodel.PROP_IDS), "the PROPS part: every prop read back")
-    check(len(part) + K["RR_LOAD_ROOM"] <= K["RRP_KB"] * 1024
-          and K["RRP_OFF"] + K["RRP_KB"] * 1024 + K["RR_ARTB_KB"] * 1024
+    check(len(part) <= K["RRP_ROOM"]     # (a group member: no loader's room)
+          and K["RRP_OFF"] + K["RRP_ROOM"] + K["RR_ARTB_SIZE"]
           == K["RR_MODELS_KB"] * 1024,      # (then the art buffer, 13.2.1)
-          "the PROPS part (%d bytes) fits MODELS above RRP_OFF with the "
-          "loader's room" % len(part))
+          "the PROPS part (%d bytes) fits MODELS' RRP_ROOM %d above RRP_OFF "
+          "(REGULUS-SPEC 11.6.4)" % (len(part), K["RRP_ROOM"]))
     # THE LIVERIES (REGULUS-SPEC 11.6.3, RR_ABI 99): the trailer read the
     # way R3D reads it - the part's last byte the count, the records before
     # it - each livery's pairs to materials, never to `hull` (CGA's white)

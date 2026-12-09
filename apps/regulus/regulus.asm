@@ -39,6 +39,9 @@
 %include "rrgalv.inc"             ; GALVER, GENVER (rrgal.py --emit: the fence)
 %include "rrshipf.inc"          ; the slot fence's limits (rrship.py emit-fence)
 %include "rrtopic.inc"          ; the TOPICS' equates (rrtext.py --emit, 19.11)
+%if RRK_WIN + RRK_ROOM > RRP_OFF
+ %error "the topic window passes MODELS' PROPS (REGULUS-SPEC 11.6.4)"
+%endif
 %include "sndpkg.inc"           ; SOUND.DRV's FM verbs (SPEC.md 34.12)
 
 ; --- THE DEBUG BLOCK (rrabi.inc RRDB_*; tools/rrprobe.py reads it) -----------
@@ -1669,7 +1672,7 @@ rr_setmode:
 
 ; THE TOPICS (REGULUS-SPEC 19.11, Wave H3). A mode row's topic byte
 ; (rr_modetop) names the TOPIC part its screens read their words from; the
-; spine reads it into MODELS' TOPIC WINDOW [RRK_WIN, 16,384) - the console
+; spine reads it into MODELS' TOPIC WINDOW [RRK_WIN, RRP_OFF) - the console
 ; form's save-under's region - when the row is set and the window holds
 ; another (RRI_TOPIC). At a door the part is read there; inside the bracket
 ; nothing is read on any kernel (6.3): a row that must have it (no
@@ -2652,7 +2655,7 @@ rr_ckpose:
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
     mov byte [es:RR_ARTB_OFF], 0    ; (none while it is written)
     mov di, RR_ARTB_OFF + 2
-    mov cx, RR_ARTB_KB * 1024 - 2
+    mov cx, RR_ARTB_SIZE - 2
     push word [rr_ckcs]         ; the far call through the stack:
     push si                     ; CS is never read (REGULUS-SPEC 3 rule 3)
     mov bp, sp
