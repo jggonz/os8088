@@ -23704,6 +23704,7 @@ wireballtest: wireballdisk $(IMG)
 #> [Knobs] RRDEBUG=1 :: Regulus Run WITH its debugger DBG (slot X1, Shift+F10) - a debug package, never the shipped one (REGULUS-SPEC 16)
 #> [Knobs] RRGPAD=N :: Regulus Run's everything part padded to N bytes between its table and its streams - a TEST package whose section A passes 64KB, in a private tree (REGULUS-SPEC 7.6.9)
 #> [Knobs] RRZ=lzb|lz4 :: the format of Regulus Run's door streams - THE EVERYTHING PART and THE KITS (REGULUS-SPEC 7.6); lzb by default, forced to the kernel's by COMPRESS=
+#> [Knobs] RRCGAD=1 :: Regulus Run's CGA pilot store DERIVED at INIT from mode 0Dh's instead of shipped - 1,520 package bytes less, +1,739 resident and ~1.2 s at the CGA door (REGULUS-SPEC 21.8.2); off as shipped
 #> [Applications] regulusguide :: Regulus Run's design guide, one self-contained HTML page of its ships, arms, factions and pilots read from the game's own tables and art: build/regulus-guide.html (tools/rrguidebook.py)
 .PHONY: regulus regulusdisk regulusdebug regulusguide
 # THE GUIDE (the owner, 2026-12-09): a design reference, never shipped and
@@ -23744,9 +23745,9 @@ RRDELTAS := $(RRDELTA:%=$(BUILD)/%.rrd)
 # block's order, rrbudget.py's MBLOCK) - and THE KITS, a machine's R3D
 # delta, VID delta, pilot store and cockpit composer lying together, in
 # RRKIT_MEMS' order (rrbudget.py's MACHINES: each machine one read). Each
-# writes the include the spine assembles with (rrev.inc, rrkits.inc). No
-# CGA pilot store is a member: CGA's run reads mode 0Dh's (rrfst2) and VIDC
-# derives its own at INIT (REGULUS-SPEC 21.8.2, RR_ABI 137).
+# writes the include the spine assembles with (rrev.inc, rrkits.inc). With
+# RRCGAD=1 (below) no CGA pilot store is a member: CGA's run reads mode
+# 0Dh's (rrfst2) and VIDC derives its own at INIT (REGULUS-SPEC 21.8.2).
 # RRZ is their streams' format (lzb: 40KB less on the disk than lz4, at
 # LZB's decoding cost - 7.6.3); a COMPRESS=lz4 or lzb kernel reads only its
 # own, so COMPRESS= wins. $(RRPARTMODS) is DBG alone (a debug package's).
@@ -23759,10 +23760,26 @@ RRZSTAMP := $(BUILD)/.rrz-$(RRZFMT)
 $(RRZSTAMP): | $(BUILD)
 	@rm -f $(BUILD)/.rrz-*
 	@touch $@
+# THE CGA DERIVATION (REGULUS-SPEC 21.8.2, RR_ABI 137) is an OPTION, off as
+# shipped (the owner, 2026-12-09: "keep it as an option ... just a switch to
+# turn on"). RRCGAD=1 ships no CGA pilot store (rrfst1): CGA's kit run reads
+# mode 0Dh's and VIDC's INIT makes the CGA's out of it (apps/regulus/
+# rrcgad.inc) - 1,520 bytes off REGULUS.O88 for +1,739 resident on CGA and
+# 1.17 s at its door. One generated include carries the knob to everything
+# it reaches - the spine and VIDC (%if RR_CGAD) and rrbudget/rrgroup
+# (rrbudget.cgad reads it out of rrgen) - and is stamp-tracked.
+RRCGAD ?=
+RRCGADSTAMP := $(BUILD)/.rrcgad$(if $(RRCGAD),-1)
+$(RRCGADSTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrcgad $(BUILD)/.rrcgad-1
+	@touch $@
+$(BUILD)/rrgen/rrcgadsw.inc: $(RRCGADSTAMP)
+	@mkdir -p $(BUILD)/rrgen
+	@echo "%define RR_CGAD $(if $(RRCGAD),1,0)" > $@
 RREV_BASES := $(BUILD)/rrvid.bin $(BUILD)/rr3dh.bin
 RREV_DATA = $(RRTEXT) $(RRART) $(RRPROPS) $(RRTOPS)
 RREV_MODS := $(foreach m,rrflt rrnav rrscr rrshl rrstn rrtlk rrstc rrsnd,$(BUILD)/$(m).bin)
-RRKIT_MEMS = $(BUILD)/rr3dk.rrd $(RRGEN)/rrfst0.bin $(BUILD)/rrckh.bin $(BUILD)/rr3dp.rrd $(BUILD)/rrvp.rrd $(RRGEN)/rrfst2.bin $(BUILD)/rrckl.bin $(BUILD)/rr3dc.rrd $(BUILD)/rrvidc.rrd
+RRKIT_MEMS = $(BUILD)/rr3dk.rrd $(RRGEN)/rrfst0.bin $(BUILD)/rrckh.bin $(BUILD)/rr3dp.rrd $(BUILD)/rrvp.rrd $(RRGEN)/rrfst2.bin $(BUILD)/rrckl.bin $(if $(RRCGAD),,$(RRGEN)/rrfst1.bin) $(BUILD)/rr3dc.rrd $(BUILD)/rrvidc.rrd
 RRPARTMODS := $(if $(RRDEBUG),$(BUILD)/rrdbg.bin)
 $(BUILD)/rr3dc.rrd $(BUILD)/rr3dp.rrd $(BUILD)/rr3dk.rrd: $(BUILD)/%.rrd: $(BUILD)/%.bin $(BUILD)/rr3dh.bin tools/rrdelta.py
 	python3 tools/rrdelta.py $(word 2,$^) $< -o $@
@@ -23794,9 +23811,9 @@ $(RRWTBINS) &: tools/rrwintitle.py tools/rrmodel.py tools/rrtables.py $(RRMODELS
 	python3 tools/rrwintitle.py --emit $(RRGEN)
 RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrmodels.inc
 regulus: $(BUILD)/regulus.o88
-$(RRGEN)/rrlayout.inc: $(RRMODBINS) $(BUILD)/rrstc.chk $(RRDELTAS) $(RRCKBINS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrpstore.inc tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
+$(RRGEN)/rrlayout.inc: $(RRMODBINS) $(BUILD)/rrstc.chk $(RRDELTAS) $(RRCKBINS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrpstore.inc $(RRGEN)/rrcgadsw.inc tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
 	python3 tools/rrbudget.py --emit $@ $(if $(RRDEBUG),--debug) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(RRMODBINS)
-$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrencdir.inc $(RRGEN)/rrkits.inc $(RRGEN)/rrev.inc kernel/lzfilt.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRDBGSTAMP) | $(BUILD)
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrencdir.inc $(RRGEN)/rrkits.inc $(RRGEN)/rrev.inc kernel/lzfilt.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrcgadsw.inc $(RRDBGSTAMP) | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(RRDEBUG),-DRR_DEBUG) -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(RRMDEF_$*) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
@@ -23826,7 +23843,7 @@ $(BUILD)/rrvid.bin: apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)
 VIDBSS0 = -DVID_BSS0=$$(python3 tools/rrdelta.py --bss0 $(BUILD)/rrvid.bin)
 RRMDEF_rrvp = $(VIDBSS0)
 $(BUILD)/rrvidc.bin $(BUILD)/rrvp.bin: $(BUILD)/rrvid.bin tools/rrdelta.py
-$(BUILD)/rrvidc.bin: apps/regulus/rrvid.asm apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc apps/regulus/rrcgad.inc $(RRGEN)/rrcgd.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrsimeq.inc apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
+$(BUILD)/rrvidc.bin: apps/regulus/rrvid.asm apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc apps/regulus/rrcgad.inc $(RRGEN)/rrcgd.inc $(RRGEN)/rrcgadsw.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrsimeq.inc apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -DVIDB_CGA $(VIDBSS0) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rrvidc.lst -o $@ $<
 # VP (REGULUS-SPEC 8.3): mode 0Dh on a VGA or an EGA - the same instruments
 # (rrvidhud.inc with VID_P16), its own cockpit art and the palettes
@@ -23916,9 +23933,9 @@ $(RRGEN)/rrmodels.inc: $(RRMODELS) tools/rrmodel.py tools/rrtables.py | $(BUILD)
 # THE PILOT STORE (REGULUS-SPEC 21.8) is the same invocation's: every pilot's
 # portrait, one store an adapter (rrfst0 Hercules, 1 CGA, 2 mode 0Dh), the
 # kits' 'F' members, and rrpstore.inc its size for the spine's carve (the
-# os88net.lz idiom: one invocation writes them all). rrfst1 SHIPS NOT: it is
-# the reference VIDC's derivation is held to (21.8.2), and rrcgd.inc that
-# derivation's side data, VIDC's
+# os88net.lz idiom: one invocation writes them all). rrfst1 is also the
+# reference RRCGAD's derivation is held to (21.8.2) - rrface checks it in
+# both arms - and rrcgd.inc that derivation's side data, VIDC's
 RRART := $(RRGEN)/rrart.bin
 RRPSTORE := $(RRGEN)/rrfst0.bin $(RRGEN)/rrfst1.bin $(RRGEN)/rrfst2.bin $(RRGEN)/rrcgd.inc
 $(RRART): tools/rrface.py tools/rrfacegen.py tools/rrfac.py tools/rricons.py tools/rrnrart.py tools/rrtables.py apps/regulus/art/comms.txt $(wildcard apps/regulus/art/pilots/*.face) | $(BUILD)
@@ -24009,8 +24026,8 @@ $(RRGEN)/rrstn.inc: tools/rrship.py tools/rricons.py tools/rrnrart.py tools/rrsh
 RRPARTZ := $(if $(filter lzb,$(COMPRESS)),lzb,lz4)
 $(BUILD)/rrev.rrg $(RRGEN)/rrev.inc &: $(RREV_BASES) $(RREV_DATA) $(RREV_MODS) $(RRGEN)/rrlayout.inc tools/rrgroup.py tools/rrbudget.py tools/os88lz.py apps/regulus/rrabi.inc $(RRGEN)/rrtopic.inc $(RRZSTAMP) $(RRGPADSTAMP)
 	python3 tools/rrgroup.py every --fmt $(RRZFMT) --gen $(RRGEN) --layout $(RRGEN)/rrlayout.inc --emit $(RRGEN)/rrev.inc -o $(BUILD)/rrev.rrg $(addprefix --base ,$(RREV_BASES)) $(RREV_DATA) $(RREV_MODS) $(if $(RRGPAD),--pad-to $(RRGPAD))
-$(BUILD)/rrkit.rrg $(RRGEN)/rrkits.inc &: $(RRKIT_MEMS) tools/rrgroup.py tools/rrbudget.py tools/os88lz.py apps/regulus/rrabi.inc $(RRZSTAMP)
-	python3 tools/rrgroup.py kits --fmt $(RRZFMT) --emit $(RRGEN)/rrkits.inc -o $(BUILD)/rrkit.rrg $(RRKIT_MEMS)
+$(BUILD)/rrkit.rrg $(RRGEN)/rrkits.inc &: $(RRKIT_MEMS) $(RRGEN)/rrcgadsw.inc tools/rrgroup.py tools/rrbudget.py tools/os88lz.py apps/regulus/rrabi.inc $(RRZSTAMP)
+	python3 tools/rrgroup.py kits --fmt $(RRZFMT) --gen $(RRGEN) --emit $(RRGEN)/rrkits.inc -o $(BUILD)/rrkit.rrg $(RRKIT_MEMS)
 # RRGPAD=N is how a test makes THE EVERYTHING PART's section A pass 64KB
 # (REGULUS-SPEC 7.6.9): zeros between its table and its streams to N bytes,
 # so the spine's multi-chunk read and its streams past the read's first
@@ -24022,7 +24039,7 @@ RRGPADSTAMP := $(BUILD)/.rrgpad$(RRGPAD)
 $(RRGPADSTAMP): | $(BUILD)
 	@rm -f $(BUILD)/.rrgpad*
 	@touch $@
-$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRTOPS) $(BUILD)/rrev.rrg $(BUILD)/rrkit.rrg $(RRGEN)/regulus.enc tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRTOPS) $(BUILD)/rrev.rrg $(BUILD)/rrkit.rrg $(RRGEN)/regulus.enc tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP) $(RRGEN)/rrcgadsw.inc
 	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) --every $(BUILD)/rrev.rrg --kits $(BUILD)/rrkit.rrg --fmt $(RRZFMT) $(RRMODBINS)
 	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(BUILD)/rrev.rrg $(BUILD)/rrkit.rrg $(RRWTBINS) $(RRGEN)/regulus.enc) --part-compress $(RRPARTZ)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
