@@ -10,6 +10,11 @@
 ; transparent text); a move of the selection puts the two entries' rows.
 ; =============================================================================
 
+NV_LW       equ 40              ; a row's cells: inside the line mask's
+                                ; NVP_MW (64) bytes, and 320 pixels - the
+                                ; narrowest screen's whole width (the rest
+                                ; is black from the page's opening clear)
+
 ; nv_ltgt - AH = a node, AL = a POI of its system (0FFh: the node alone), ES
 ; = STATE -> CF=1 a log entry's TARGET (24.13: ML_TNODE; in the system the
 ; RESOLVED ML_TPOI - a site step's is a site record, no POI). Keeps all
@@ -147,14 +152,11 @@ nv_lkeys:
     dec ax
     xor ah, ah
 ; nv_lrow - nv_gtb (NUL-ended) as the screen's text row AL (8 x 8 cells),
-; the whole width, one put: AH 1 INVERSE (the selection: the choice's roles,
+; NV_LW cells from the left edge, one put: AH 1 INVERSE (the selection: the choice's roles,
 ; nv_mrow's - reversed on a 1bpp card too). Clobbers all but DS
 nv_lrow:
     push ax
-    mov cx, [G(RRG_SW)]
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1
+    mov cx, NV_LW
     call nv_lset0
     push ds
     pop es

@@ -7443,6 +7443,53 @@ doctored, the lanes' slack subtracted) were watched go red. Nothing was
 flown in an emulator in this wave: the one mission a player can take
 waits on M4's DOCK.
 
+## Missions, wave M3: the log page and the marks (`RR_ABI` 140, 2026-12-09)
+
+**The story.** A player who has taken a mission has to be able to find
+it again: what it is, where it goes next, how long is left, and a way out
+of it. `L` - from flight, the system map or the galaxy map - opens the
+MISSIONS page; Up and Down choose; Enter opens the galaxy map at the
+chosen mission's target; Del asks ABANDON? Y/N; Esc goes back to where
+`L` came from. The maps mark targets: `!` beside a target POI on the
+system map, a diamond round a target node on the galaxy map.
+
+**Decisions.**
+- **The page is SCR's, as the galaxy map is** (`rrscrm.inc`, mode MAP's
+  third face, `nv_gal` 2). SCR takes the missions' shared source with
+  `MS_RAM` (the names out of THE RUN'S RAM) and `MS_NOSAY` (no FAILED or
+  LAPSED line to say - SCR has no message line; STN took `MS_NOSAY` too
+  and gave back 56 bytes).
+- **Every row is one opaque put** - the text line's mask, ground and
+  glyph in one pass - so a selection move redraws the two entries' six
+  rows and nothing else.
+- **A row is 40 cells.** The first build drew rows the screen's whole
+  width; the line mask is 64 bytes a row, so a 640-pixel row (80 bytes)
+  wrote past it - silently on VGA and CGA, whose victims happened to be
+  rewritten before use, and visibly on Hercules (90 bytes), where the page
+  came out as three white stripes. 40 cells fits every screen, CGA's 320
+  pixels included, and the rest of the page is black from its opening
+  clear.
+
+**What was found.** That overrun, by the new row on its first Hercules
+run. And a harness trap: MartyPC's Hercules raster crops the left 16
+pixels, so a page that starts at column 0 reads as missing its first two
+letters (the galaxy map's GALAXY reads ALAXY there too). The row reads a
+Hercules off the card's page 0 at B0000 instead.
+
+**What it cost.** SCR +1,453 bytes of image (26,732 -> 28,185) and 16 of
+bss; STN -56 (`MS_NOSAY`); NAV and TLK unchanged. The launch claim 431 KB
+of 454 after the goods merge (23 KB headroom); REGULUS.O88 247 of 354
+clusters on the 360KB disk (104 free).
+
+**What was tested.** `make`, `make mega`, and the new soak row
+`regulus-mission-log` on CGA, a lone Hercules and VGA (83 s): the page
+read back cell by cell against TABLES' glyphs and compared with
+`rrmsn.log_rows`, Down's inverse, Enter at the target with the diamond's
+eight points lit, Del/Y freeing the slot and sweeping its crate, Esc back
+to the galaxy map, `!` on the target POI and no other. Its red arm (one
+entry left free: MISSIONS 1/6) was watched go red. Screenshots in
+`build/regulus-proto/missions/`.
+
 
 ## THE REGULUS SYSTEM, and the skirmish systems go (`GENVER` 9, 2026-12-09)
 

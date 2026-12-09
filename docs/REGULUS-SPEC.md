@@ -27491,8 +27491,10 @@ BUILT):
 `NO MISSIONS` on row 2 for an empty log. The entries are the player's busy
 slots 0..5 in slot order (the endgame's slot 6 is M6's). The NAME is read
 out of THE RUN'S RAM (`ms_ram`, the header's set's READ LIST row for its
-end); none there (no pool) reads `?`. Every row is ONE opaque put of the
-whole width (`nv_tline`: no transparent text, no fill before it); the
+end); none there (no pool) reads `?`. Every row is ONE opaque put of
+40 cells from the left edge (`NV_LW`: inside the line mask's 64-byte
+rows and the narrowest screen's 320 pixels; the rest is black from the
+page's opening clear) (`nv_tline`: no transparent text, no fill before it); the
 selection's three rows in the choice's roles (`NVC_SPAP` paper, `NVC_SINK`
 ink - the system map's, reversed on a 1bpp card too). **Up/Down** puts the
 two entries' six rows and nothing else; **Enter** opens the galaxy map with

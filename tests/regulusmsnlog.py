@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """regulusmsnlog - Regulus Run's MISSIONS LOG PAGE and MARKS (REGULUS-SPEC
 24.13, wave M3; the row `regulus-mission-log`) played on the emulated XT -
-VGA, CGA or Hercules (--machine). NEW RUN 2A17 docked at LOCKSIDE, LEAVE,
+CGA, Hercules and VGA in turn (--machine: one). NEW RUN 2A17 docked at LOCKSIDE, LEAVE,
 the zones calmed; then the RUN block's log written as two accepted missions
 would leave it - slot 0 THE SPARE PUMP in this system (IN SYSTEM, its POI
 RESOLVED, a crate in the hold), slot 2 WANTED: 1 PIRATE two nodes on (5
@@ -31,8 +31,12 @@ the page reads `MISSIONS 1/6` and step 1 FAILS. MSNSHOTS=dir keeps the
 glass (the row's own: build/regulus-proto/missions/ when unset).
 
     python3 tests/regulusmsnlog.py [--machine os8088_xt_vga|..._cga_gla|..._herc_gla]
+
+Hercules is read off the card's page 0 (B0000), not the rendered frame:
+MartyPC's Hercules raster crops the left edge, and the page starts there.
 """
 import os
+import re
 import struct
 import sys
 from collections import Counter
@@ -111,6 +115,9 @@ def want_rows(g, names, entries, hdr_type):
     return out
 
 
+LW = 40     # the page's rows: NV_LW cells from the left (rrscrm.inc)
+
+
 class Glass(object):
     """the screen read back as 8 x 8 cells against TABLES' glyphs"""
     def __init__(self, m, p):
@@ -124,17 +131,27 @@ class Glass(object):
         self.sw, self.sh = struct.unpack("<HH", geo)
 
     def grab(self):
+        if self.sw == 720:
+            # HERCULES: the card's page 0 (B0000, four banks of 90-byte rows),
+            # not the rendered frame - MartyPC's Hercules raster crops the
+            # left edge, and the page's columns 0 and 1 would read as gone
+            self.vram = bytes(self.m.read(0xB0000, 0x8000))
+            return
+        self.vram = None
         self.w, self.h, self.data = self.m.fbuf(0)
         self.kx, self.ky = self.w // self.sw, self.h // self.sh
 
     def px(self, x, y):
+        if self.vram is not None:
+            b = self.vram[(y & 3) * 0x2000 + (y >> 2) * 90 + (x >> 3)]
+            return b"\xff\xff\xff" if b & (0x80 >> (x & 7)) else b"\0\0\0"
         o = 3 * ((y * self.ky) * self.w + x * self.kx)
         return bytes(self.data[o:o + 3])
 
     def row(self, r, y0=None, cols=None):
         """the text of screen row r (pixel row y0 if given) -> (text, inverse)"""
         y0 = 8 * r if y0 is None else y0
-        cols = cols or self.sw // 8
+        cols = cols or LW
         paper = Counter(self.px(x, y) for y in range(y0, y0 + 8)
                         for x in range(0, 8 * cols)).most_common(1)[0][0]
         s = ""
@@ -181,24 +198,24 @@ def page(gl, tag, what, nwant, rows, sel):
 
 
 def marks(m, p, gl, npoi):
-    """the system map's list: the rows whose first cell (column LY_MAPL) is `!`"""
+    """the system map's list: the rows whose name (at LY_MAPL, right of the
+    picture) is marked `!` - the picture's own dots never read as `!X`"""
     gl.grab()
     ml0 = struct.unpack("<H", scr(m, p, r"mov \[nv_ml0\], bx", 2))[0]
     mpt = scr(m, p, r"mov \[nv_mpt\], al")[0]
     out = []
     for i in range(npoi):
         y = ml0 + i * mpt + (1 if mpt > 8 else 0)
-        txt = "".join(gl.row(0, y0=y)[0])
-        if "!" in txt.split(" ")[0][:2] or txt.lstrip().startswith("!"):
+        txt = "".join(gl.row(0, y0=y, cols=gl.sw // 8)[0])
+        if re.search(r"![A-Z0-9]", txt):
             out.append(i)
     return out
 
 
-def main():
-    need(RG.RF.SYSIMG)
-    need(RG.RF.GAMEIMG)
-    machine = (sys.argv[sys.argv.index("--machine") + 1] if "--machine" in sys.argv
-               else "os8088_xt_vga")
+ADAPTERS = ("os8088_5150_cga_gla", "os8088_5150_herc_gla", "os8088_xt_vga")
+
+
+def one(machine):
     tag = "cga" if "cga" in machine else ("herc" if "herc" in machine else "vga")
     red = bool(os.environ.get("MSNLOGRED"))
     g, names = premise()
@@ -315,12 +332,21 @@ def main():
         p.wait_ticks(20)
         check(scr(m, p, r"mov byte \[nv_gal\], 1")[0] == 0 and p.block()["mode"] == K["RRMO_MAP"],
               "%s: Esc: the system map again" % tag)
+
+
+def main():
+    need(RG.RF.SYSIMG)
+    need(RG.RF.GAMEIMG)
+    machines = ([sys.argv[sys.argv.index("--machine") + 1]] if "--machine" in sys.argv
+                else ADAPTERS)
+    for machine in machines:
+        one(machine)
     if FAILS:
         print("regulusmsnlog: %d FAILED" % len(FAILS))
         sys.exit(1)
     print("regulusmsnlog: OK - %s: the log page read back as rrmsn.log_rows, the selection "
           "inverse, Enter at the target ringed, Del/Y abandoned and swept, `!` on the system "
-          "map" % tag)
+          "map" % ", ".join(m.split("_")[2] for m in machines))
 
 
 if __name__ == "__main__":
