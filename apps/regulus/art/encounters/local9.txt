@@ -1,0 +1,91 @@
+# Regulus Run - ENCOUNTER SET 8, LOCAL 9 (REGULUS-SPEC 23.6, 23.16, 23.17):
+# SCALLYWAGS LOCAL 9's voice - union rates, tea breaks, solidarity with a
+# price on it. Their ships HOLD and hail (the parley's: ignored past its
+# patience, refused or fired on, they engage). {0} / {1} are the record's
+# V0 / V1 scaled by the place's tier, a REWARD nudged by the run's standing
+# with the union (23.16.2).
+#
+# FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+
+topic PARLEY
+
+talk SCWTEA
+
+node HAIL
+who pilot
+text {NAME}, SCALLYWAGS LOCAL 9, PICKET LINE. WE'RE ON OUR TEA BREAK. THE
+text TEA BREAK HAS RUN FOUR DAYS. WE HAVE RUN OUT OF BISCUITS.
+para
+text SELL US A CRATE OF FOOD AND THE UNION PAYS {0}. UNION RATES.
+choice SELL FOOD : need FOOD 1; take FOOD 1; givecr $0 -> SOLD
+choice NONE TO SPARE -> NONE
+
+node SOLD
+who pilot
+text BISCUITS! BROTHERS AND SISTERS, THE BREAK CONTINUES! YOU'RE A FRIEND
+text OF THE LOCAL, {NAME} SAYS SO.
+choice SOLIDARITY : leave -> END
+
+node NONE
+who pilot
+text THEN MOVE ALONG. NO CROSSING A HUNGRY PICKET.
+choice CLOSE CHANNEL : leave -> END
+
+talk SCWTIP
+
+node HAIL
+who pilot
+text {NAME}, SHOP STEWARD, LOCAL 9. A MEMBER LEFT A LITTLE SOMETHING IN A
+text SYSTEM NEAR HERE BEFORE THE FEDS CAME CALLING. HE WON'T BE BACK FOR
+text IT. NOT FOR TEN YEARS, ANYWAY.
+para
+text THE BEARING'S {0} CREDITS. GOES TO HIS FAMILY. MOSTLY.
+choice BUY THE BEARING : ifcr $0; cansite STASH near 2; takecr $0; site STASH near 2 known -> SOLD
+choice NOT INTERESTED : leave -> END
+
+node SOLD
+who pilot
+text IT'S ON YOUR CHART. IF ANYONE ASKS, YOU FOUND IT. NOBODY FINDS
+text ANYTHING ROUND HERE WITHOUT THE LOCAL KNOWING.
+choice CLOSE CHANNEL : leave -> END
+
+talk SCWDUES
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 DUES COLLECTION. THIS BELT IS ORGANISED. ANYBODY
+text WORKING IT PAYS THE DUES. ANYBODY LOOKING AT IT IS WORKING IT.
+para
+text {0} CREDITS, AND YOU GET A CARD.
+choice PAY THE DUES : ifcr $0; takecr $0 -> CARD
+choice I'M JUST PASSING -> PASSING
+choice SCAB SAYS NO : fight -> END
+
+node CARD
+who pilot
+text WELCOME TO THE LOCAL. THE CARD IS IN THE POST. THE POST IS ALSO ON
+text STRIKE.
+choice CLOSE CHANNEL : leave -> END
+
+node PASSING
+who pilot
+text PASSING IS WORKING. WORKING IS DUES. IT'S IN THE RULES, AND I WROTE
+text THE RULES. {0} CREDITS.
+choice PAY THE DUES : ifcr $0; takecr $0 -> CARD
+choice STILL NO : fight -> END
+
+talk SCWPRIEST
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 SURPLUS. WE FOUND A CARGO HOLD THAT ISN'T THERE. A
+text PRIESTHOLE: A HIDDEN CELL THE CUSTOMS SCANNERS SLIDE RIGHT PAST.
+para
+text {0} CREDITS. NO RECEIPT. THAT IS THE POINT.
+choice BUY IT, {0} CR : ifcr $0; room PRIESTHOLE 1; takecr $0; give PRIESTHOLE 1 -> SOLD
+choice NO THANKS : leave -> END
+
+node SOLD
+who pilot
+text FITTED, OR IT WILL BE. YOU NEVER SAW US, AND WE NEVER SAW YOUR HOLD.
+choice CLOSE CHANNEL : leave -> END
