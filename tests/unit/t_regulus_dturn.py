@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
-"""t_regulus_dturn - Regulus Run's DUST TURN (REGULUS-SPEC 12.5.1.1): the
-turn FLT adds to the dust's accumulators is what the ship is OWED, the same
-every tick while two axes are held, kept within a band of what is PAID so
-the dust never drifts from the objects - and the simulation does not move
-(the row `regulus-dturn`).
+"""t_regulus_dturn - Regulus Run's PLAYER TURN (RR_SIMVER 54, REGULUS-SPEC
+12.5.1) and its DUST TURN (12.5.1.1): every held axis turns on the same
+ticks, and the turn FLT adds to the dust's accumulators is what the ship is
+OWED, the same every tick while two axes are held, kept within a band of
+what is PAID so the dust never drifts from the objects (the row
+`regulus-dturn`).
 
 Host only, no MartyPC:
 
+  * the RULE (rrsim.turn_rule): Up+Left held, every class, a tick that
+    turns turns BOTH axes (a diagonal, never one axis a tick);
   * the REFERENCE (rrsim.DustTurn) over every class: one, two and three
-    axes held a long time vary by at most 1/16 of themselves a tick; three
-    held never publish more than the rule can pay (a whole step a tick);
+    axes held a long time vary by at most 1/16 of themselves a tick; an
+    axis never publishes more than the rule can pay it (a half step a tick);
     over random holds and releases published - paid is exactly the lag and
     the lag stays bounded (no drift);
   * the GUEST: FLT's fl_sim (the ASSEMBLED rrflt.bin, entered by label under
     unicorn's 8086) against rrsim.tick and DustTurn, tick by tick: the
-    block equal (the simulation untouched: RR_SIMVER and the recordings
-    cannot move) and SC_dpitch, SC_dyaw, SC_droll equal DustTurn's, for
+    block equal (FLT IS rrsim's tick) and SC_dpitch, SC_dyaw, SC_droll equal DustTurn's, for
     Up, Up+Left, Roll+Left, all three and random holds; with Up+Left held
     the published turn is THE SAME EVERY TICK after the first few;
-  * RED ARM: the sign fix (`xor dh, 3`) doctored to a no-op must part the
-    guest from the reference. (DTURN_BIN and DTURN_ASM name another
+  * RED ARMS: the sign fix (`xor dh, 3`) doctored to a no-op, and the turn
+    loop cut to pitch alone (`cmp cl, 6` made 2: the round robin's one axis
+    a tick, near enough), must each part the guest from the reference.
+    (DTURN_BIN and DTURN_ASM name another
     rrflt.bin and its source, to hold the same-every-tick check to it: the
     tree before 12.5.1.1 fails it - pitch, yaw, pitch, yaw.)
 
@@ -112,10 +116,28 @@ def host():
         for rate in range(1, 256):
             for n in (1, 2, 3):
                 s, w = S.DustTurn.rate(P(rate, k), n)
-                if n * s > w:
+                if s > 10430 >> (k + 1):
                     bad.append((rate, k, n, s, w))
-    check(not bad, "n held axes x s never exceed a whole step's angle (what the rule pays at "
-          "most a tick), every rate and k 1..8", "REGULUS-SPEC 12.5.1.1: %r" % bad[:3])
+    check(not bad, "a held axis's s never exceeds a half step's angle (what the rule pays an "
+          "axis at most a tick), every rate and k 1..8", "REGULUS-SPEC 12.5.1.1: %r" % bad[:3])
+    lone = []
+    for nm, d in classes():
+        st = S.new_state("fighter", "gunship", 5)
+        st.pstat.turn_rate, st.pstat.turn_k = d["turn_rate"], d["turn_k"]
+        turned = 0
+        for t in range(3000):
+            log = []
+            S.TURN_LOG = log
+            S.turn_rule(st, UP | LEFT)
+            S.TURN_LOG = None
+            if log:
+                turned += 1
+                if sorted(a for a, _d, _k in log) != [0, 1]:
+                    lone.append((nm, t, log))
+        if not turned:
+            lone.append((nm, "never turned"))
+    check(not lone, "rrsim.turn_rule, Up+Left held 3,000 ticks, every class: a tick that turns "
+          "turns BOTH axes, a half step each", "REGULUS-SPEC 12.5.1: %r" % lone[:3])
     random.seed(12)
     worst = 0
     for nm, d in classes():
@@ -231,9 +253,8 @@ def main():
     import os88build
     t0 = time.time()
     host()
-    t = os88build.tree(targets=("regulus.o88",))
-    TREE = t.dir
-    img = open(os.path.join(t.dir, "rrflt.bin"), "rb").read()
+    TREE = os88build.tree(targets=("regulus.o88",)).dir
+    img = open(os.path.join(TREE, "rrflt.bin"), "rb").read()
     off, equ = labels(img)
     L = dict(off)
     L["SC_dpitch"] = equ["SC_dpitch"]
@@ -272,6 +293,16 @@ def main():
         rb = fly(bytes(red), L, lambda i: UP | LEFT, 60)[0]
         check(rb is not None, "RED ARM: the pitch sign left alone parts the guest from DustTurn",
               "if not, the published turn is checked by nothing")
+        if rb:
+            print("t_regulus_dturn: red arm: %s" % rb)
+    # RED ARM: the turn loop cut to pitch alone
+    at = [i for i in range(len(img) - 2) if img[i:i + 3] == b"\x80\xF9\x06"]
+    if check(len(at) == 1, "the turn loop's `cmp cl, 6` is in rrflt.bin once", "no red arm (%d)" % len(at)):
+        red = bytearray(img)
+        red[at[0] + 2] = 2
+        rb = fly(bytes(red), L, lambda i: UP | LEFT, 60)[0]
+        check(rb is not None, "RED ARM: the turn loop cut to pitch parts the guest's block "
+              "from rrsim's", "if not, the every-axis rule is checked by nothing")
         if rb:
             print("t_regulus_dturn: red arm: %s" % rb)
     print("t_regulus_dturn: %.0f s" % (time.time() - t0))

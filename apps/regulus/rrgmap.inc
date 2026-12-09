@@ -944,6 +944,26 @@ nv_gnodes:
     mov es, [rr_ctx + RRC_STATE]
     mov al, [nv_gi]
 .h:
+    mov ah, al                  ; (24.13) A LOG TARGET: the site's diamond,
+    mov al, 0FFh                ; twice its size, round it
+    call nv_ltgt
+    mov al, ah
+    jnc .h2
+    push ax
+    mov al, NVC_HOT
+    call nv_mcol
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [nv_gi]
+    call nv_gxy
+    inc byte [nv_gk]
+    mov si, nv_g_site
+    call nv_gdots
+    dec byte [nv_gk]
+    mov al, NVC_VAL
+    call nv_mcol
+    mov es, [rr_ctx + RRC_STATE]
+    pop ax
+.h2:
     cmp al, [nv_gat]
     jne .n
     call nv_gxy
@@ -1684,7 +1704,12 @@ nv_gopen:
     mov al, [nv_gat]            ; the hops from here (the fog, the info)
     mov di, nv_gdat
     call nv_ghops
-    mov al, [nv_gat]            ; THE START: here
+    xor al, al                  ; THE START: the log's target (24.13), else
+    xchg al, [nv_gwant]         ; here
+    dec al
+    jns .w
+    mov al, [nv_gat]
+.w:
     mov [nv_gsel], al
     mov byte [nv_p1x], 1        ; PAGE 0 ALONE, then copied (N8's pattern)
     xor ax, ax
@@ -1816,6 +1841,11 @@ nv_kgal:
     call nv_ginfo
     jmp nv_gfoot
 .ni:
+    cmp ah, RRKY_LOG            ; L: the LOG page (24.13), Esc back here
+    jne .nl
+    mov al, 1
+    jmp nv_lgo
+.nl:
     cmp ah, RRKY_MAP
     jne .mv
     mov byte [nv_gal], 0        ; the system map, whole, this frame

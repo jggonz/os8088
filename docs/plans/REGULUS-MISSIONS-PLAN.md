@@ -1246,8 +1246,10 @@ places; comedy in the writing only.
   `regulus-msn-exact` holds the assembled code to `rrmsn`. m5's first step
   is a DOCK, so "it completes" waits on M4. DEPARTURE: SITE steps wait at
   ANY place of their classes (kind-12 sites not built, SPEC 24.4.5).
-- [ ] M3: `L` shows the log; Enter goes to the target; `!` and the diamond;
-  Del abandons
+- [x] M3: `L` shows the log; Enter goes to the target; `!` and the diamond;
+  Del abandons. **Seen in play** on CGA, Hercules and VGA by
+  `regulus-mission-log` (the log poked, not taken: a real take waits on
+  M4's DOCK steps). SCR +1,453 bytes, against 900-1,300 planned.
 - [ ] M4: MISSIONS lists up to 3 offers that change every visit; DOCK
   steps; m1-m4 play
 - [ ] M4R: standing moves prices, refuses docking (a fine reopens), gates

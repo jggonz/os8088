@@ -2640,14 +2640,16 @@ it: 7 at the carves `t_regulus_delta` lays). On kern_mega there is no page
 rule (`rr_dpm`): 4. `rrbudget` prints each machine's `door` line and
 WATCHes past `DOOR_WATCH` (6) reads.
 
-**What the progress display shows** (SPEC.md 12.8: the kernel arms its
-widget for each `OSAPI_FILE_READ_AT` from the window's door and steps it a
-sector at a time): **4 bars at a first door on every machine** (one more a
-page crossed in real mode), where the groups showed 7 on a CGA or a VGA and
-5 on a Hercules beside a colour card, and the module parts 17 before them.
-What it cannot show is the EXPANSION after each read - after THE IMAGE's,
-200KB of output: a package cannot arm the widget (`fpg_begin` is no API
-cell). One whole-door bar would be a kernel cell.
+**What the progress display shows: ONE bar** (7.6.10). The door opens one
+`OSAPI_FS_OP` (SPEC.md 12.8.8-12.8.10) before its first read, sized off the
+build's own lengths to the byte it then reads, so the kernel's widget fills
+from empty to full ONCE across the kit, section A and THE IMAGE, where it
+used to restart for every `OSAPI_FILE_READ_AT` (4 bars at a first door, one
+more a 64KB page crossed in real mode; the groups showed 7 on a CGA or a
+VGA, the module parts 17 before them). What it still cannot show is the
+EXPANSION between and after the reads: `OSAPI_DECOMP` reports nothing, and
+`OSAPI_FS_PROG` steps only a phase the kernel has armed - 7.6.10 says what
+that costs and the kernel change that would close it.
 
 **kern_mega.** The module block is a run of the carve's rows in one claim,
 a SELECTOR on kern_mega: every chunk's buffer and every stream is a
@@ -3128,6 +3130,84 @@ not MartyPC):
 `make RRZ=lz4`: `REGULUS.O88` 266,911 bytes (+30,768), THE EVERYTHING PART 192,464 (section A 65,510, THE IMAGE 126,954), THE KITS 51,002 (the runs 19,735 / 16,087 / 14,922 / 23,079); a first door 207-216K bytes in **5** READ_ATs (section A past one chunk) and its pages. The door's TIME is the final pass's (MartyPC,
 `regulusmods`, `regulusflight`, the door rows): the reads are fewer and
 shorter, the decode slower with LZB (7.6.3's prediction).
+
+#### 7.6.10 The door's one bar (`OSAPI_FS_OP`, 2026-12-09; no `RR_ABI` change)
+
+**The ask** (the owner): every read and every unpack at the door under ONE
+file-progress bar that goes from empty to full exactly once, through the
+API the disk formatter and the installer already use - no new cell, no ABI
+lock change, no resident kernel byte.
+
+**What it does.** `rr_gread`, once it knows the door reads (`.go`), calls
+`rr_gbar`: it plans every read the door is about to make with the readers'
+own arithmetic (`rr_kplan`, the kit's run, and `rr_gplan`, the sector
+rounding split out of `rr_grun`, so the two cannot disagree), adds up the
+WHOLE SECTORS - the kit's run when `rr_gwk` wants it, section A when
+`rr_gwa` does, and THE IMAGE always - and declares that total in one
+`OSAPI_FS_OP` (DX:CX bytes). Every length comes from the build:
+`RREV_ALEN`, `RREV_IPK` (THE IMAGE's packed stream, emitted by
+`tools/rrgroup.py` beside `RREV_ALEN`) and the kit table's runs. Each read
+is then a PHASE of that operation (SPEC.md 12.8.8): the trough is not
+cleared between them and the kernel steps it a sector at a time.
+`rr_gopend` ends the operation (DX:CX = 0) before `OSAPI_FSX_RUN` -
+`fsx_run`'s `fpg_finish` would otherwise PARK an owned widget across the
+bracket (SPEC.md 12.8.9) - and at a failed door. A refusal (CF=1:
+kern_small, another owner, the bar unable to arm) is advisory: each read is
+its own bar, as before, and `rr_gop` stays 0 so nothing is ended that was
+not opened.
+
+**Measured** (MartyPC, `os8088_5150_cga_gla`, the first door from the
+Pilots' launch to `[fsx_task]` set, the widget's `fpg_px`, `fpg_total` and
+`fpg_done` sampled every 25 ms of guest time):
+
+| | before | after |
+|---|---:|---:|
+| the bar's restarts (a trough emptied mid-door) | 5 sampled (a READ_AT each) | **0** |
+| declared / stepped | - | **359 / 359 units** (183,808 bytes) |
+| the door | 25.545 s | 25.545 s |
+
+VGA (`os8088_xt_vga`) 0 restarts, 373 units, 26.02 s; Hercules
+(`os8088_5150_herc_gla`) 0 restarts, 368 units, 25.47 s. The pace on the
+CGA, in seconds from the launch:
+
+| t | 2.6 | 5.1 | 7.7 | 10.2 | 12.8 | 15.3 | 17.9 | 18.0 - 25.5 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| filled | 6% | 19% | 37% | 37% | 55% | 77% | 95% | 100% |
+
+The bar holds where the door UNPACKS: at 37% for about 3.5 s while section
+A's members decode, and full for the last 7.5 s while THE IMAGE expands
+(201,783 bytes out of 112,733, about 6.6 s) and the cockpit, glyphs and mode
+are set. **It costs the spine** 168 bytes (image 15,502 -> 15,665, bss
+1,863 -> 1,868: the two plans split out of their readers, `rr_gbar`,
+`rr_gopend`, `rr_gop`, `rr_gtot`); claim + spine 424 -> 425 KB of 454. No
+kernel byte.
+
+**What the existing API cannot do** - and so the bar cannot be paced evenly
+across the unpacks or weighted toward them:
+
+- `OSAPI_DECOMP` (`lzf_decomp`) never reports progress, and
+- `OSAPI_FS_PROG` counts only while a phase is ARMED (`[fpg_total]` != 0):
+  between two reads of an operation nothing is armed, so a package's own
+  report of decoded bytes is dropped.
+
+The smallest kernel change that would close it (NOT made; the owner's to
+decide): an opt-in flag in `OSAPI_FS_OP`'s DX bits 12-15 (bit 15 "the
+operation's owner may feed it", bits 12-14 a decode weight in quarters)
+under which `OSAPI_FS_PROG` from the owner re-arms the operation's trough
+for the feed, and `lzf_decomp` reports every 2KB of source and at its end (a
+checkpoint in `lz_at` and one more PSI frame word). Opt-in because
+`compress.inc`'s own `OSAPI_FS_OP` plus its decoder's progress would
+otherwise count twice. About 80 bytes of `.text` and 35 of `.cold` on
+kern_big, kern_emu and kern_mega, none on kern_small (which refuses the
+cell), and `tools/abilock.py --update` without a bump (a contract
+clarified). LZB's decode weight is about 1:1 with the disk (about 30 ms per
+512 packed bytes against about 33 ms a sector on the 5150).
+
+**Tested.** `t_regulus_delta` answers `OSAPI_FS_OP` in its guest and holds
+every door that reads to ONE declared operation equal to the bytes it then
+reads, and a door with nothing to read to none - every machine, an EVICT's
+miss, every re-cut, at two carves and with section A padded (its red arm:
+the kit's term dropped from `rr_gbar`).
 
 ## 8. Video
 
@@ -5190,7 +5270,7 @@ slots, the beam's targeting area and the enemy's beam fired in its cone
 (12.7); one missile's steer a cycle, in two halves; reortho in eleven stages
 of at most three multiplies (12.5.2). (6: the player's turn of 12.5.1 - one
 turn a tick at most, to a HELD axis, round robin, in half steps owed by the
-ship's `turn_rate`. 5:
+ship's `turn_rate`; 54 turns every held axis on the same ticks. 5:
 4 and the size curve's third tuning, merged. 4: the rules of 12.5 - 3: the
 enemy's work spread over the three phases of a cycle, a bolt moving on
 every other tick, and turns that are three shears on 16 bits - and the
@@ -5374,7 +5454,7 @@ free bolt is not worked out; a bolt whose four samples are all past the hit
 radius on one axis is ruled out without them; the checkpoint CRC is spread
 over 18 ticks (12.3).
 
-### 12.5.1 The player's turn (`RR_SIMVER` 6)
+### 12.5.1 The player's turn (`RR_SIMVER` 54)
 
 The owner's report: holding a turn, the dust "jumps, jumps, pauses,
 jumps". Up to `RR_SIMVER` 5 an axis turned only on its own phase - pitch on
@@ -5384,26 +5464,30 @@ one step or none: measured on CGA at 15.2 frames a second (the real 2-3
 tick mix), a held yaw published 2,2,2,2,0 half steps frame after frame, a
 zero every fifth frame.
 
-The rule now (rrsim.py's header and `turn_rule()` are the authority):
+The rule (rrsim.py's header and `turn_rule()` are the authority):
 
-- An axis is HELD when exactly one of its two bits is; `n` axes are held.
-  With none, `tacc` = 0.
-- The ship OWES `n x turn_rate / 256` half steps a tick: `owed = tacc + n
-  x turn_rate`; it PAYS `min(owed >> 8, 2)` - one half step (shift
-  `turn_k + 1`) or, with two owed, one whole step (shift `turn_k`) - and
-  keeps `tacc = min(owed - pay x 256, 255)`.
-- A paid turn goes to the first held axis at or after `tnext`, and `tnext`
-  becomes the axis after it: a round robin among the held axes.
+- An axis is HELD when exactly one of its two bits is. With none held,
+  `tacc` = 0 (a one-frame tap always turns the same).
+- EACH held axis is owed `turn_rate / 256` half steps a tick, and they are
+  paid TOGETHER: `tacc += turn_rate` (one byte, the fraction); a tick the
+  add CARRIES turns every held axis one half step (shift `turn_k + 1`),
+  pitch, yaw, roll in that order.
 
-So there is still at most ONE player turn a tick - the worst case (all
-three held) is the turn every tick it always was - and the enemy's phase
-spread is untouched. A single held axis turns in half steps on two ticks
-of three (the fighter, the gunship) or one of two (the raider), evenly
-spread; two held axes owe 4/3 half steps a tick between them (the raider
-1) and are paid in half and whole steps alternately; three are paid whole
-steps every tick (the raider 1.5 half steps). Every held axis turns at the
-ship's rate however many are held, as before. `turn_rate` is 64/3 x the
-bits the old duty had set: the same rate.
+So a held axis turns in half steps on two ticks of three (the fighter, the
+gunship) or one of two (the raider), evenly spread, and two or three held
+axes turn on the SAME ticks: a held diagonal steps diagonally. Every held
+axis turns at the ship's rate however many are held. `turn_rate` is 64/3 x
+the bits the old duty had set: the same rate. Up to three player turns a
+tick: the worst tick's cost, accepted (12.5.1.3); the enemy's phase spread
+is untouched.
+
+`RR_SIMVER` 6 to 53 paid ONE turn a tick: `owed = tacc + n x turn_rate`
+for `n` held axes, `min(owed >> 8, 2)` paid as a half or a whole step to
+the first held axis at or after `tnext`, round robin. Two held axes then
+stepped pitch, yaw, pitch, yaw - the dust's staircase (12.5.1.1) and the
+OBJECTS' (12.5.1.3), which the owner chose to lose on 2026-12-09.
+`tnext` (state byte 15) is no longer written: it stays 0. The history
+below (the table, the measurements) is `RR_SIMVER` 6's.
 
 | ship (player) | `turn_k` | was: duty | deg/s per axis | now: `turn_rate` | deg/s per axis |
 |---|---|---|---|---|---|
@@ -5413,8 +5497,9 @@ bits the old duty had set: the same rate.
 
 `turn_duty` is the ENEMY's rule only (a player preset leaves it 0); an
 enemy preset carries the `turn_rate` its duty equals (128, 107, 107) for
-SHL's bar. The two state bytes are the old spares: `tnext` at 15, `tacc` at
-27; `turn_rate` is the stat block's last byte.
+SHL's bar. The two state bytes are the old spares: `tnext` at 15 (unused
+since `RR_SIMVER` 54), `tacc` at 27; `turn_rate` is the stat block's last
+byte.
 
 Measured on MartyPC (os8088_5150_cga_gla, fighter v gunship, the 6.5 bench
 host-stepping 2-3 ticks a frame as the game's 15.2 frames a second do, a
@@ -5445,25 +5530,29 @@ estimate: 12,928 -> 13,288.
 
 ### 12.5.1.1 The dust turns by what is OWED (cosmetic, 2026-12-09)
 
-The owner's report: holding two axes (Up and Left), the dust jitters. The
-rule above pays ONE axis a tick, so at one tick a frame a held Up+Left
-published pitch, yaw, pitch, yaw ... and R3D (`r3_dstep`) moved every dust
-particle by that frame's paid turn: a staircase, where the objects - turned
-by the same paid steps, but far fewer and sparser on the glass - read as a
-line. The simulation is unchanged (no `RR_SIMVER`, no recording moves);
-only what FLT adds to `SC_dpitch`, `SC_dyaw`, `SC_droll` changes
-(`rrsim.DustTurn` is the reference, word for word):
+The owner's report: holding two axes (Up and Left), the dust jitters.
+`RR_SIMVER` 6's rule paid ONE axis a tick, so at one tick a frame a held
+Up+Left published pitch, yaw, pitch, yaw ... and R3D (`r3_dstep`) moved
+every dust particle by that frame's paid turn: a staircase, where the
+objects - turned by the same paid steps, but far fewer and sparser on the
+glass - read as a line. The fix was cosmetic (no `RR_SIMVER`): only what
+FLT adds to `SC_dpitch`, `SC_dyaw`, `SC_droll` changed (`rrsim.DustTurn`
+is the reference, word for word). Under `RR_SIMVER` 54's rule (12.5.1)
+the paid turns are themselves 1, 1, 0 half steps per axis over three
+ticks; the dust still publishes what is OWED, so it moves the same amount
+every tick, the lag taking the pay pattern:
 
 - **What is owed.** Per tick, each HELD axis (12.5.1's sense) publishes `s
   = rate x 163 >> (turn_k + 3)` in its direction: `rate` / 256 half steps,
   a half step's angle being `10430 >> (turn_k + 1)` and 163 = 10430 / 64
   (`FL_DMUL`; an 8-bit multiply, under 16 bits for any byte rate). `rate`
-  is `turn_rate`, CLAMPED with three axes held to `FL_DRATE3` = 170 = 512 /
-  3: the rule pays at most a whole step (512/256 half steps) a tick, so
-  three held axes are paid less than 3 x `turn_rate` once that passes 512
-  (the fastest class owes 171 x 3 = 513), and the dust must never outrun the
-  objects - `n x s` never exceeds a whole step's angle, for every byte rate
-  and every `turn_k` (`t_regulus_dturn`). One or two axes cannot reach it.
+  is `turn_rate`, for every held axis however many are held: each is paid
+  its own rate (12.5.1), and `s` never exceeds a half step's angle - what an
+  axis is paid at most a tick - for every byte rate and every `turn_k`
+  (`t_regulus_dturn`). (Under `RR_SIMVER` 6 to 53, where three held axes
+  were paid at most a whole step a tick between them, `rate` was clamped
+  with three held to `FL_DRATE3` = 170 = 512 / 3; the clamp went with
+  that rule.)
 - **What was paid.** A paid turn (12.5.1) no longer goes to the dust: it is
   taken off its axis's LAG, `SC_dlag` (one word an axis: published - paid,
   1/65536 turn).
@@ -5474,18 +5563,15 @@ only what FLT adds to `SC_dpitch`, `SC_dyaw`, `SC_droll` changes
   onto what it publishes and the lag. The long-run published total is the
   paid total plus the lag, and the lag is bounded: the dust cannot drift
   from the objects. The band absorbs the pay pattern's swing; the 1/64
-  absorbs drifts the swing does not - `s`'s rounding, a whole step's odd
-  unit, the round robin's long beat (CORSAIR's Up+Left: which axis is paid
-  the whole steps changes every ~400 ticks) and the rule's SYSTEMATIC
-  per-axis imbalance (KITE's 160 x 2 owes 320 a tick and is paid 1, 1, 1, 2
-  half steps, an even period, so the round robin gives one axis the halves
-  and the other a whole every other turn: 0.5 and 0.75 half steps a tick
-  where each is owed 0.625; the dust's axes follow the objects' there, a
-  little outside the band). Measured by the reference over the eight
-  classes, Up, Up+Left, Roll+Left and all three held 20,000 ticks: what a
-  tick publishes changes by at most 4.6% from one tick to the next (0 in
-  most cases; ~10/65536 turn, a fraction of a pixel); the lag stays under
-  11 half steps, held or over random holds and releases.
+  absorbs drifts the swing does not - `s`'s rounding (`s` x 256 is a few
+  units under a half step x `turn_rate`) - and, under `RR_SIMVER` 6 to 53,
+  the round robin's long beat and its systematic per-axis imbalance (KITE's
+  two axes paid 0.5 and 0.75 half steps a tick where each was owed
+  0.625). Every axis paid its own rate, nothing but the rounding is left:
+  over the eight classes, Up, Up+Left, Roll+Left and all three held 20,000
+  ticks, what a tick publishes changes by at most 1/16 from one tick to the
+  next (`t_regulus_dturn`), and the lag stays bounded, held or over random
+  holds and releases.
 - **Taps.** A hold too short to be paid (12.5.1: one tick of 171) still
   publishes its `s`: the dust nudges where the objects do not; the lag
   keeps it.
@@ -5514,10 +5600,10 @@ its mean step, in pixels (one particle; the others agree):
 | Up+Left | pitch 325 / yaw 325 / yaw 651 / pitch 325 ... one axis a frame | -217, -217 every frame | 5.4 / 5.4 / 9.3 | 0.4 / 0.2 / 0.8 |
 | Roll+Left | yaw / roll alternately | -217, +217 every frame | 3.6 / 2.2 / 4.2 | 1.8 / 1.7 / 3.2 (a roll moves a point on a circle: not a line) |
 
-The objects move as before (the simulation is unchanged): Up+Left's
-enemy steps (-35, +4), (-1, +39), (-77, +4) ... view units, one axis a
-frame - the staircase is still the objects', and 12.5.1.3's comparison
-build is the question about it.
+The objects moved as before (the simulation was unchanged): Up+Left's
+enemy stepped (-35, +4), (-1, +39), (-77, +4) ... view units, one axis a
+frame - the staircase was still the objects', and 12.5.1.3 is what was
+done about it.
 
 What it costs: the dust's code (`.dust` to the thrust, cycles from
 breakpoints, the median of 16; it runs only with an axis held): one axis
@@ -5527,8 +5613,99 @@ frame, a tick a frame) that is 0.4% / 0.6% / 0.8% of a frame; on CGA's
 15 frames a second fight (2-3 ticks a frame) under 1% too. Bytes: FLT's
 image +106 (25,247 -> 25,353: the `.dust` block 104, a `push`/`pop` 2),
 W1's idle slack 861 -> 755. No `RR_SIMVER`, no `RR_ABI`; the 56 recordings
-cannot move (`regulus-dturn`: the block equal to `rrsim.tick` after every
+did not move (`regulus-dturn`: the block equal to `rrsim.tick` after every
 tick, every class; `regulus-civil-exact` too).
+
+### 12.5.1.3 Every held axis turns (`RR_SIMVER` 54, the owner, 2026-12-09)
+
+12.5.1.1 straightened the dust; the OBJECTS still stepped one axis a frame,
+because `RR_SIMVER` 6 paid one axis a tick. The owner asked what paying
+every held axis would cost and look like, flew a comparison build of it
+beside the shipped one, and chose it: *"Build 2 is much better, and
+honestly, the framerate feels higher ... the lack of the jitterjerking
+ships makes it easier to aim and see. Lets go with it."* It is 12.5.1's
+rule now, one code path in FLT and in rrsim (the comparison knob,
+`RRTURNALL`, is gone with the old rule: keeping the round robin beside it
+would have cost a second turn path in FLT and in rrsim for a rule nobody
+ships).
+
+- **The dust** keeps 12.5.1.1's owed path - each held axis publishes what
+  it is owed, its lag in the band - without the three-axis clamp
+  (`FL_DRATE3`): every axis is paid its own rate. Publishing what was PAID
+  per axis instead would be 1, 1, 0 half steps on three ticks - the
+  staircase in time 12.5.1.1 removed.
+- **`RR_SIMVER` 54**: the 56 recordings remade by their generators
+  (`t_regulus_sim`'s `regenerate`); every one replays in `rrsim.play` (or
+  `rrnav.play_system`) and regenerates byte for byte. The ATTRACT DEMO
+  (15.3, `fighter-gunship-s7`) is the bot's fight under the new rule: 3,213
+  ticks as before, the gunship killed (the player's hull 120, shields 150),
+  a missile on the player, the gunship at 0.17-1.5 km; on MartyPC (CGA) it
+  plays to its end with `600Dh` in `RRDB_TRACE` and returns to the title.
+
+What it looks like (MartyPC, CGA, CORSAIR v a gunship in open space, one
+tick a frame, Up+Left held, per frame): the dust -217, -217 every frame
+(12.5.1.1); the enemy's centre under `RR_SIMVER` 6 stepped one axis a
+frame - (-26, +3), (-1, +31), (-60, +4), (-1, +34) view units, rms 63
+across its line - and now both at once on two frames of three - (-28,
++29), (-32, +33), (-1, +4) - rms 1.3 across its line: a diagonal with a
+pause every third frame (the third tick owes nothing), where it was a
+staircase.
+
+**What it costs** (measured on the comparison build, the rule's code
+identical to today's; MartyPC CGA):
+
+| | `RR_SIMVER` 6 (one turn a tick) | 54 (every held axis) |
+|---|---|---|
+| open space, 1 tick a frame: cycles a tick, mean of 48 - one axis (Up) / two (Up+Left) / three | 13,072 / 12,033 / 12,251 | 13,008 / 14,114 / 15,499 |
+| frames a second, open space: Up / Up+Left / three | 33.1 / 36.4 / 36.3 | 32.7 / 36.4 / 35.1 |
+| the fight (6.5, 2 ticks a frame, 237 frames), EMPTY: the 2 ticks, mean / worst 10% | 27,531 / 29,916 | 29,390 / 33,638 |
+| ... a frame, mean / worst 10% (frames a second) | 322,718 / 381,686 (14.8) | 323,351 / 381,358 (14.8) |
+| the fight, the planet (area 6): the 2 ticks | 27,805 / 31,359 | 29,400 / 35,830 |
+| ... a frame (frames a second) | 356,680 / 446,249 (13.4) | 357,491 / 445,345 (13.4) |
+
+A turn is ~3k cycles a held axis on a turning tick (two ticks of three);
+at one tick a frame (131k cycles) two held axes cost ~1.6% of a frame more
+at the mean and three ~2.5%. In the fight it is ~1.7k cycles a frame at
+the mean (0.5%; the bench holds yaw throughout and pitch and roll in turn)
+and +3.7k to 4.5k in the worst tenth of the sim's two ticks (about 1%);
+the frame rate does not move (the frame totals differ by the scene's own
+noise, the player's attitude being different). FLT's image 25,255 ->
+25,180 bytes (-75: one turn loop instead of the round robin, no `tnext`,
+no clamp); W1's idle slack (its 26KB slot) 853 -> 928.
+
+**The worst tick, swept** (`RR_SIMVER` 54's build, the same scene,
+300 CONSECUTIVE ticks a condition, `call fl_sim` to its return - FLT's
+tick with whatever interrupts land in it; "+ fire" holds Space and Ctrl,
+so the player's bolts and missiles live in the slots that every turn
+turns):
+
+| held | CGA: mean / worst | VGA | Hercules |
+|---|---|---|---|
+| nothing | 9,720 / 16,603 | 9,734 / 17,297 | 9,915 / 18,765 |
+| one axis | 10,571 / 18,000 | 10,541 / 16,775 | 10,518 / 17,208 |
+| two | 12,647 / 20,127 | 12,678 / 20,569 | 12,637 / 20,412 |
+| three | 16,329 / 29,021 | 15,865 / 26,950 | 15,930 / 27,488 |
+| one axis + fire | 15,323 / 22,225 | 15,236 / 22,585 | 15,332 / 23,211 |
+| two + fire | 14,839 / 30,964 | 15,074 / 26,191 | 15,259 / 24,973 |
+| three + fire | 16,443 / 25,605 | 16,172 / 25,298 | 16,460 / 25,566 |
+
+A turning tick costs ~3k cycles more an axis than a still one (CGA, three
+held: 19.0k against 10.9k, means); the worst ticks are turning ticks on
+the enemy's phase 2 (its decide) or with the slots live; CGA's 31.0k
+is one tick alone (its next 26.5k). One
+held axis turns as `RR_SIMVER` 6 turned any number, so its rows are the
+old rule's cost: 17-18k worst in open space, 22-23k with the slots live -
+which is why the comparison build's 48 samples of one axis showed 21.8k
+where the shipped build's showed 16.7k: with one axis held the two rules
+turn the same, so that was which ticks 48 samples happened to
+land on (the paths up to 22-23k above: a turning tick on phase 2, slots
+live), not a difference in the rule. So the worst tick went from
+~23k (one turn) to ~26-31k (three turns, or two with the slots live) on
+all three adapters, and `rrsim.py ops`' model worst from 16,476 to 26,572
+(gunship v fighter, mixed slots, phase 2). **Accepted by
+the owner, 2026-12-09**, for the look and the aim; at two ticks a frame it
+is about a tenth of CGA's 15-frame budget (318,182 cycles), and the 6.5
+fight's frame rate did not move.
 
 ### 12.5.2 `RR_SIMVER` 7's cost
 
@@ -5657,6 +5834,14 @@ before 12.9's thrust latch: +36 in the model, not re-measured); the
 ~14.2k the owner accepted was 17.18's estimate of a model that saw only the
 fighter. Under 13,000 still needs (b), and against the guest's own count
 more than (b): the model's 13,000 is about 17,000 measured.
+
+**`RR_SIMVER` 54 moved it (12.5.1.3, accepted by the owner,
+2026-12-09).** Every held axis now turns on the same ticks, so a tick can
+make three player turns where (a) was measured with one: the model's worst
+16,476 -> 26,572 (gunship v fighter, mixed slots, phase 2), and the
+guest's, swept free-running on all three adapters with interrupts in the
+span, ~23k -> 25-31k (three held, or two with the slots live). The
+targets above are history; the owner chose the look and the aim over them.
 
 ### 12.6 Areas and their backdrops
 
@@ -27531,21 +27716,49 @@ EFFECTS, CRATE and every mission crate are skipped. A pirate's
 `takecargo` no longer takes a mission's crate or the background's
 keepsake, and `ifcargo` no longer counts them.
 
-### 24.13 The log page and the map marks (BUILT M3; `rrmsn.log_rows`)
+### 24.13 The log page and the map marks (BUILT M3; `rrmsn.log_rows`; SCR's `rrscrm.inc`)
 
-`L` opens SCR's LOG page from the system map, the galaxy map and flight
-(flight through the maps' own door): a title row `MISSIONS n/6`, then
-an entry of three rows each - the NAME and the giver's faction; `> VERB`
-and the target node's name; the lanes left and the pay - the selection
-REVERSED (the 1bpp adapters read it the same), and the keys row. Up and
-Down move the selection, redrawing the two entries that changed; Enter
-opens the galaxy map; Del asks `ABANDON? Y/N`. Every cell is
-`font_run`'s (no transparent text).
+`L` (`RRKY_LOG`, 26h - SETUP's livery key, a different screen) opens SCR's
+LOG page in a run: from flight (mode MAP with `nv_gal` 2, through
+`RRSV_MODEREQ` as M and G), from the system map and from the galaxy map.
+`Esc` (or `L` again) goes back where it came from (`nv_lback`: flight, the
+system map, the galaxy map). No run: NO GALAXY CHART, as G.
 
-**Marks**: the system map's list shows `!` in its first cell for a POI
-that is a log target in this system; the galaxy map rings a target node
-with the site diamond (`nv_g_site`). They read `ML_TNODE` and, in the
-system, the RESOLVED `ML_TPOI`.
+**The page** is the 8 x 8 text grid on every adapter (40 x 25 on CGA, EGA
+and VGA, 90 x 43 on Hercules - the same rows, the wider card's columns
+unused; the plan's two-row Hercules layout and its standing block are NOT
+BUILT):
+
+| row | text |
+|---|---|
+| 0 | `MISSIONS n/6   DONE d` (`RRRN_MDONE`) |
+| 1 | blank |
+| 2 + 3k | the NAME (24.2.2, 16 cells) and the giver's faction word (`nv_fname`; `-` none) |
+| 3 + 3k | `> VERB NODE` - the header's type's verb (`MS_VERBS`, generated from `rrmsn.TYPES`) and the target node's name |
+| 4 + 3k | two spaces, `IN SYSTEM` / `-` (no limit) / `n LANES`, two spaces, `n CR` (`ML_PAY`) |
+| last | `ENTER MAP  DEL ABANDON  ESC`, or `ABANDON? Y/N` |
+
+`NO MISSIONS` on row 2 for an empty log. The entries are the player's busy
+slots 0..5 in slot order (the endgame's slot 6 is M6's). The NAME is read
+out of THE RUN'S RAM (`ms_ram`, the header's set's READ LIST row for its
+end); none there (no pool) reads `?`. Every row is ONE opaque put of
+40 cells from the left edge (`NV_LW`: inside the line mask's 64-byte
+rows and the narrowest screen's 320 pixels; the rest is black from the
+page's opening clear) (`nv_tline`: no transparent text, no fill before it); the
+selection's three rows in the choice's roles (`NVC_SPAP` paper, `NVC_SINK`
+ink - the system map's, reversed on a 1bpp card too). **Up/Down** puts the
+two entries' six rows and nothing else; **Enter** opens the galaxy map with
+its selection on the entry's target node (`nv_gwant`); **Del** puts the
+keys row's question, **Y** ABANDONS (24.7: `ms_end`, the sweep, the
+recording LOST) and puts the page again, any other key puts the keys row
+back.
+
+**Marks**: the system map's list shows `!` in its first cell for a POI that
+is a log entry's RESOLVED, non-site `ML_TPOI` in this system (HERE's `+`
+wins); the galaxy map rings each target node (`ML_TNODE`) with the site's
+diamond (`nv_g_site`) at twice its size, in `NVC_HOT`. An unresolved
+place (an ordinal, ANY) and a DOCK's "any station" (`ML_TPOI` 0FFh) mark
+the node only.
 
 ### 24.14 The shipped missions (BUILT M2-M4)
 
@@ -27559,6 +27772,7 @@ last steps DOCKs at the giver; m3's hunt KILL; m4 DRY; each cross-system
 ### 24.15 Interfaces and versions
 
 `RR_ABI` 138 (the RUN block's layout, `RRSL_MSN`/`RRSL_MOFF`, NE's two
-fields, the ops); REGULUS.SAV v14. **`RR_SIMVER` does not move**: a step's
+fields, the ops) and 140 (M2: NE 40 bytes with `NE_MPEND`/`NE_MPI`; TLK's
+mission ops built); REGULUS.SAV v14. **`RR_SIMVER` does not move**: a step's
 fire is an encounter's fire (23.5.7: a run-block edit that marks the
 segment LOST) and nothing in the tick reads the log.

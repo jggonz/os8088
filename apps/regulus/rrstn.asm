@@ -8069,6 +8069,7 @@ st_s_pflr:  db 'FLARES  ', 0
 st_s_pslots: db 'GUN    ', 'ALT    ', 'PLANT  ', 'DRIVE  ', 'ARMOUR ', 'SHIELD '
 st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
 %define STN_WORDS               ; the station tables' SECOND part: STN's words
+%define MS_NOSAY                 ; (STN only cancels: 24.7)
 %include "rrmsnc.inc"           ; (REGULUS-SPEC 24: the log, ms_end)
 %include "rrstn.inc"            ; (the outlines, OUTFIT's, the detail panel's)
 %include "rrstnpan.inc"         ; THE DETAIL PANEL (REGULUS-SPEC 19.18.13)

@@ -3979,7 +3979,8 @@ SOAK = [
         "gate refuses a KEEP module in a PIN slot, outgrown cache rows and a "
         "claim over the ceiling. Red arms in the row",
         needs=("nasm",)),
-    Row("t_regulus_delta", "soak", py("tests/unit/t_regulus_delta.py"), 10.0,
+    # (2026-12-09, the door's one bar: measured 24 s wall on a 4-core box)
+    Row("t_regulus_delta", "soak", py("tests/unit/t_regulus_delta.py"), 25.0,
         "REGULUS-SPEC 7.5 (RR_ABI 49): every R3D and VID build but its slot's "
         "BASE stitched as tools/rrdelta.py's listing-aligned delta - each "
         "delta part, unpacked out of REGULUS.O88 and applied to its base's "
@@ -3989,7 +3990,11 @@ SOAK = [
         "slot M1's occupant (the base's scratch); the slots hold the reads; "
         "rrdelta.py deterministic; red arms: a flipped byte, runs out of "
         "order and a run past the base refused here and by `rrdelta.py "
-        "--check`, a doctored delta and a late delta refused by rrbudget",
+        "--check`, a doctored delta and a late delta refused by rrbudget. "
+        "7.6.10: every door that reads opens ONE OSAPI_FS_OP, its total the "
+        "build's lengths to the byte the door then reads (red arm: the kit's "
+        "term dropped from rr_gbar), and a door with nothing to read opens "
+        "none",
         needs=("nasm",)),
     # (2026-12-08, the pilot store's merge onto the ships: measured 105 s
     # wall / 104 CPU s on a 4-core box at load 3-5; it had crept to its 74
@@ -4307,14 +4312,17 @@ SOAK = [
         needs=("nasm", "unicorn")),
     # (2026-12-09: measured 5.4 s wall on a 4-core box, the tree reused)
     Row("regulus-dturn", "soak", py("tests/unit/t_regulus_dturn.py"), 36.0,
-        "REGULUS-SPEC 12.5.1.1: the DUST TURN is what the ship is OWED. rrsim.DustTurn "
+        "REGULUS-SPEC 12.5.1 (RR_SIMVER 54) and 12.5.1.1: every held axis turns on the "
+        "same ticks (rrsim.turn_rule, Up+Left, every class: both axes or none), and the "
+        "DUST TURN is what the ship is OWED. rrsim.DustTurn "
         "over every class (one to three axes held 20,000 ticks: at most 1/16 from tick to "
-        "tick; n x s never past a whole step; random holds: published - paid IS the lag, "
+        "tick; s never past a half step; random holds: published - paid IS the lag, "
         "bounded); FLT's fl_sim in the ASSEMBLED rrflt.bin under unicorn's 8086 against "
-        "rrsim.tick and DustTurn tick by tick - the block equal (the simulation untouched) "
+        "rrsim.tick and DustTurn tick by tick - the block equal "
         "and SC_dpitch/yaw/roll equal - Up, Up+Left, Roll+Left, all three, every class's "
-        "random holds; Up+Left the same every tick. Red arm: the pitch sign's `xor dh, 3` "
-        "made a no-op must part guest and reference (DTURN_BIN/DTURN_ASM hold the "
+        "random holds; Up+Left the same every tick. Red arms: the pitch sign's `xor dh, 3` "
+        "made a no-op, and the turn loop's `cmp cl, 6` made 2 (pitch alone), must part "
+        "guest and reference (DTURN_BIN/DTURN_ASM hold the "
         "same-every-tick check to another tree: the one before fails it)",
         needs=("nasm", "unicorn")),
     Row("regulus-civil-exact", "soak", py("tests/unit/t_regulus_civil.py"), 6.0,
@@ -4874,6 +4882,21 @@ SOAK = [
         "the return door RESIDENT in X1 with its built image (PIN)",
         needs=("marty", "nasm"),
         wants=("build/os8088-360.img",)),
+    Row("regulus-mission-log", "soak", py("tests/regulusmsnlog.py"), 90.0,
+        "REGULUS-SPEC 24.13 (missions wave M3): THE LOG PAGE and the MARKS "
+        "on CGA, a lone Hercules and VGA, from a SYSTEM flight with two "
+        "accepted missions' log entries poked (one in-system with its "
+        "crate, one five lanes out): the page read back cell by cell "
+        "against TABLES' glyphs equals tools/rrmsn.py's log_rows - title, "
+        "each entry's three rows, the selection inverse, the keys row; Down "
+        "moves the inverse; Enter opens the galaxy map at the target with "
+        "the diamond round it; Del asks ABANDON? Y/N, Y frees the slot and "
+        "sweeps its crate; Esc returns where L came from; the system map "
+        "marks the target POI `!` and no other (none once abandoned); L "
+        "from the system map. MSNLOGRED=1 is the red arm (a slot left free: "
+        "MISSIONS 1/6)",
+        needs=("marty",),
+        wants=("build/os8088-360.img", "build/regulus360.img")),
     Row("regulus-hold", "soak", py("tests/regulushold.py"), 480.0,
         "REGULUS-SPEC 19.13, 19.14 (Wave H4's first half): STN's INVENTORY "
         "and STATION screens in the viewscreen by keys on CGA, a lone "

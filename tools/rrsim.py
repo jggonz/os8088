@@ -62,26 +62,25 @@ The phase. `ph` cycles 0, 1, 2 (one tick each) and `cyc` counts completed
 cycles (mod 256). The ENEMY's work is spread over the phases (below); its
 turns use bit (cyc & 7) of its turn_duty and the shift turn_k.
 
-The player's turn (RR_SIMVER 6). An axis is HELD when exactly one of its two
-input bits is; n is the count of held axes. At most ONE player turn a tick,
-so three held axes cost what one does. The ship OWES turn_rate / 256 half
-steps a tick per held axis (`tacc`, u8, carries the fraction):
-    owed = tacc + n * turn_rate                 (0 .. 1020)
-    pay  = min(owed >> 8, 2)                    0 none, 1 a half step
-                                                (shift turn_k + 1), 2 a
-                                                whole step (shift turn_k)
-    tacc = min(owed - (pay << 8), 255)
-and with nothing held tacc = 0 (a one-frame tap always turns the same).
-A paid turn goes to the first HELD axis at or after `tnext` (0 pitch,
-1 yaw, 2 roll, cyclically), and tnext becomes the axis after it: a round
-robin among the held axes. One held axis owes at most one half step a tick,
-so it turns in half steps on 2 ticks of 3 (the fighter, the gunship) or 1
-of 2 (the raider), evenly spread: never the whole-cycle pauses of the
-phase rule before it (RR_SIMVER 5 and earlier: an axis turned only on its
-own phase, a third of the ticks, in whole steps, so a frame of two or three
-ticks held one step or none). Each held axis turns at the ship's rate
-whether one, two or three are held. Pairs (the first named is the one
-shifted first):
+The player's turn (RR_SIMVER 54, REGULUS-SPEC 12.5.1). An axis is HELD
+when exactly one of its two input bits is. Each held axis is OWED
+turn_rate / 256 half steps a tick, and they are paid TOGETHER: one shared
+`tacc` (u8) carries the fraction,
+    owed = tacc + turn_rate                     (0 .. 510)
+    tacc = owed & 255
+and a tick the add CARRIES (owed >= 256) turns EVERY held axis one half
+step (shift turn_k + 1), pitch, yaw, roll in that order; with nothing held
+tacc = 0 (a one-frame tap always turns the same). So each held axis turns
+in half steps on 2 ticks of 3 (the fighter, the gunship) or 1 of 2 (the
+raider), evenly spread, and two or three held axes turn on the SAME ticks:
+a held diagonal is a diagonal step, never one axis a tick (RR_SIMVER 6 to
+53 paid ONE turn a tick to the held axes round robin from `tnext`, owed
+n * turn_rate, a half or a whole step - so two held axes stepped pitch,
+yaw, pitch, yaw: the objects' staircase the owner chose to lose,
+2026-12-09; RR_SIMVER 5 and earlier turned an axis only on its own phase,
+in whole steps). Up to three turns a tick, the worst case (REGULUS-SPEC
+12.5.1, its cost accepted by the owner). `tnext` is no longer written.
+Pairs (the first named is the one shifted first):
     pitch +1 (nose up)     rot3(y, z)       pitch -1  rot3(z, y)
     yaw   +1 (nose right)  rot3(x, z)       yaw   -1  rot3(z, x)
     roll  +1 (right down)  rot3(x, y)       roll  -1  rot3(y, x)
@@ -107,7 +106,7 @@ The tick, in order (tick() is the authority, and its comments number these):
   0b a pending SPAWN in the NAV block (byte 0 of its spawn record is 1):
      take_spawn() sets the enemy up from it and clears the byte (RR_SIMVER 8)
   1  events = events2 = 0; input &= 0x0FFF
-  2  player turn: tacc, the round robin (above)
+  2  player turn: tacc, every held axis on a carry (above)
   4  thrust: up alone +accel to speed_max; down alone -accel to -rev_max;
      a hold that brings the speed to or through 0 STOPS at 0 and is spent
      (thold) until its key is let go (RR_SIMVER 9, thrust_rule)
@@ -271,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 53          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 54          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -538,6 +537,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    FE_GAS 6, the tank still 0); EVT_TALK 3
                         #    (TALK_FILL, the talk's FILLSUB) fills the sub
                         #    tank and clears fstate
+                        # 54: THE PLAYER TURNS EVERY HELD AXIS (REGULUS-SPEC
+                        #    12.5.1): one tacc += turn_rate a tick; a carry
+                        #    turns each held axis a half step, pitch, yaw,
+                        #    roll; tnext no longer written (RR_SIMVER 6's
+                        #    round robin, one turn a tick, retired)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -805,7 +809,7 @@ def _mk_state(stat, spare):
              ('bump_cool', 'u8'),
              ('ph', 'u8'),          # tick phase: the enemy's 0 pitch, 1 yaw, 2 decide
              ('cyc', 'u8'),         # count of completed phase cycles, wraps
-             ('tnext', 'u8'),       # the player's round robin: next axis 0..2
+             ('tnext', 'u8'),       # RR_SIMVER 6-53's round robin; not written since 54
              # player
              ('pspeed', 's16'), ('pshield', 'u16'), ('phull', 'u16'),
              ('penergy', 'u16'), ('pcool', 'u8', 2), ('pdelay', 'u8'),
@@ -2006,7 +2010,6 @@ def player_turn(st, a, d, k):
 
 TURN_LOG = None         # host-only: a list the ticks append (a, d, k) to
 
-DRATE3 = 170            # FLT FL_DRATE3: 512 // 3, three held axes' dust rate
 DMUL = 163              # FLT FL_DMUL: 10430 // 64, s = rate x DMUL >> (k + 3)
 DLAG_SH = 6             # FLT FL_DLAGSH: a lag past the band, 1/64 of the excess back
 
@@ -2017,8 +2020,8 @@ class DustTurn(object):
     FRAME publishes them as RRSC_PITCH, RRSC_YAW, RRSC_ROLL). Not the
     simulation: nothing here is in the block or its CRC. Each HELD axis
     publishes the turn it is OWED, s = rate x DMUL >> (turn_k + 3) (rate x
-    a half step's angle / 256; rate = turn_rate, or min(turn_rate, DRATE3)
-    with three held), and `lag` (published - paid, per axis) keeps the
+    a half step's angle / 256, rate = turn_rate: what the axis is paid on
+    the average), and `lag` (published - paid, per axis) keeps the
     long-run total equal to the paid turns: inside +-band (a whole step's
     angle, 10430 >> turn_k) s exactly, beyond it (edge - lag) >> DLAG_SH
     comes back, on both. tick() -> the three values added this tick."""
@@ -2030,14 +2033,12 @@ class DustTurn(object):
     def rate(pstat, n):
         """-> (s, band) for n held axes"""
         r = pstat.turn_rate
-        if n == 3:
-            r = min(r, DRATE3)
         return (r * DMUL) >> (pstat.turn_k + 3), (10430 >> pstat.turn_k)
 
     def tick(self, pstat, inp, turns):
         """pstat: the player's STAT block (turn_rate, turn_k); inp: the
         tick's input; turns: the tick's paid turns, [(axis, d, k)] (what
-        TURN_LOG gathers: one at most, or every held axis under TURN_ALL)."""
+        TURN_LOG gathers: every held axis on a tick that turns)."""
         ds = held_axes(inp)
         n = 3 - ds.count(0)
         out = [0, 0, 0]
@@ -2108,8 +2109,10 @@ def thrust_rule(st, inp):
 
 
 def turn_rule(st, inp):
-    """Step 2: the player's turn (RR_SIMVER 6, the header's rule). Returns
-    (axis, d, k) of the turn made, or None."""
+    """Step 2: the player's turn (RR_SIMVER 54, the header's rule): each
+    held axis owes turn_rate / 256 half steps a tick, one shared tacc; a
+    tick it carries turns EVERY held axis a half step, pitch, yaw, roll in
+    that order. Returns (axis, d, k) of the last turn made, or None."""
     ps = st.pstat
     ds = held_axes(inp)
     n = 3 - ds.count(0)
@@ -2118,23 +2121,23 @@ def turn_rule(st, inp):
         st.tacc = 0
         C(mem=1, alu=1)
         return None
-    owed = st.tacc + n * ps.turn_rate
-    pay = min(owed >> 8, 2)
-    st.tacc = min(owed - (pay << 8), 255)
-    C(mem=4, alu=14 + n)
-    if not pay:
+    owed = st.tacc + ps.turn_rate
+    st.tacc = owed & 255
+    C(mem=3, alu=4)
+    if owed < 256:
         return None
-    a = st.tnext
-    while not ds[a]:
-        a = a + 1 if a < 2 else 0
+    made = None
+    for a in range(3):
         C(alu=7, shi=1, shb=2 * a)
-    st.tnext = a + 1 if a < 2 else 0
-    k = ps.turn_k + (2 - pay)
-    C(mem=2, alu=16, shi=3, shb=4 * a + 2)
-    if TURN_LOG is not None:
-        TURN_LOG.append((a, ds[a], k))
-    player_turn(st, a, ds[a], k)
-    return a, ds[a], k
+        if not ds[a]:
+            continue
+        k = ps.turn_k + 1
+        C(mem=2, alu=16, shi=3, shb=4 * a + 2)
+        if TURN_LOG is not None:
+            TURN_LOG.append((a, ds[a], k))
+        player_turn(st, a, ds[a], k)
+        made = (a, ds[a], k)
+    return made
 
 
 def armour_cut(rem, armour, pierce=0):

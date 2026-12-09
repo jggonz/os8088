@@ -279,6 +279,10 @@ sc_frame:
 %include "rrstnrec.inc"            ; the stations' run records (19.18.10)
 SI_TALKS                            ; ...and their talks (rrtopic.inc's nodes)
 %include "rrscrs.inc"               ; the sites' map, scan and talks (22)
+%define MS_RAM                      ; (the log page's names: THE RUN'S RAM)
+%define MS_NOSAY                    ; (SCR only abandons: 24.7)
+%include "rrmsnc.inc"               ; the missions' shared code (24)
+%include "rrscrm.inc"               ; the LOG page and the marks (24.13)
 
 ; THE REPORT BLOCK (rrnavq.inc's NVR_*): at the image's end, zeroed by the
 ; loader, for a host - the screens' FRAMEs, their keys, the mode; then the bss
@@ -534,5 +538,15 @@ nv_gpage    equ nv_gcache + 5 * NV_GCL  ; db 1: the map's INTEL page (21.15.6)
 nv_msk      equ nv_gpage + 1        ; db (22.3) the short scan's site byte
 nv_lsite    equ nv_msk + 1          ; db HERE as nv_sitet last saw it
 nv_stake    equ nv_lsite + 1        ; db (22.16.2) a take talk's POI + 1 (0 none)
-SC_BSS      equ nv_stake + 1 - rr_image_end
+nv_lsel     equ nv_stake + 1        ; db (24.13) THE LOG PAGE: the selection,
+nv_lback    equ nv_lsel + 1         ; db where Esc goes (nv_gal; 0FFh flight),
+nv_lask     equ nv_lback + 1        ; db ABANDON? asked, db the entries, db the
+nv_ln       equ nv_lask + 1         ; row being put, db its inverse, db the
+nv_lr       equ nv_ln + 1           ; header's type, dw its entry, ML_PLAYER db
+nv_linv     equ nv_lr + 1           ; the slots shown
+nv_ltyp     equ nv_linv + 1
+nv_le       equ nv_ltyp + 1
+nv_lslot    equ nv_le + 2
+nv_gwant    equ nv_lslot + ML_PLAYER ; db the galaxy map's START + 1 (0: here)
+SC_BSS      equ nv_gwant + 1 - rr_image_end
     RR_MODULE_END SC_BSS

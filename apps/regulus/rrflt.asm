@@ -106,10 +106,9 @@ FL_NDUST    equ 16                  ; star dust particles asked of R3D...
 FL_NDUST12  equ 12                  ; ...under RRO_DUST (REGULUS-SPEC 5.3)
 FL_TURNU    equ 10430               ; one radian in 1/65536 turn: a turn by
                                     ; shift k is FL_TURNU >> k of them
-FL_DRATE3   equ 170                 ; the dust's rate, three axes held: 512 / 3
 FL_DMUL     equ 163                 ; FL_TURNU / 64: s = rate x FL_DMUL >> (k + 3)
 FL_DLAGSH   equ 6                   ; a dust lag past the band: 1/64 of the excess back
-                                    ; (12.5.1.1, rrsim DRATE3, DLAG_SH)
+                                    ; (12.5.1.1, rrsim DMUL, DLAG_SH)
 FL_XH       equ 8                   ; the crosshair's half length, pixels
 ; RR_SIMVER 7 (rrsim.py frame_publish is the rule): the flash, the marks, the
 ; missed enemy beam's far end, and a flare's ink
@@ -1751,8 +1750,9 @@ fl_sim:
     mov dx, 1
     shl dl, cl
     mov [SC_dbit], dx               ; (and SC_full, the slot memo, 0)
-    ; --- 2 the player turns (RR_SIMVER 6): at most one turn, to a HELD
-    ; axis, round robin from tnext; half steps owed by turn_rate (tacc) ---
+    ; --- 2 the player turns (RR_SIMVER 54, REGULUS-SPEC 12.5.1): every
+    ; HELD axis is owed turn_rate / 256 half steps a tick; one shared tacc,
+    ; and a tick it carries turns every held axis a half step ---
     mov dh, al                      ; DH: the six turn bits, kept
     mov dl, al
     shr dl, 1
@@ -1763,65 +1763,27 @@ fl_sim:
     jmp .s4
 .tn:
     mov al, [FS_pstat + FSS_turn_rate]
-    xor ah, ah
-    mov bl, [FS_tacc]
-    xor bh, bh                      ; owed = tacc + n * turn_rate
-    test dl, 1
-    jz .t1
-    add bx, ax
-.t1:
-    test dl, 4
-    jz .t2
-    add bx, ax
-.t2:
-    test dl, 10h
-    jz .t3
-    add bx, ax
-.t3:
-    mov al, [FS_pstat + FSS_turn_k]
-    cmp bh, 1
-    jb .tk                          ; under a half step: no turn
-    je .th                          ; one: a half step, shift k + 1
-    cmp bh, 3
-    jb .tw                          ; two: a whole step, shift k
-    mov bl, 0FFh                    ; three: what is left clamps at 255
-    jmp short .tw
-.tk:
-    mov [FS_tacc], bl
-    jmp short .dust
-.th:
-    inc ax
-.tw:
-    mov [FS_tacc], bl
-    mov ah, [FS_tnext]
-.ta:                                ; the first held axis at or after tnext
-    mov cl, ah
-    shl cl, 1
+    add [FS_tacc], al
+    jnc .dust                       ; under a half step: none (pitch,
+                                    ; yaw, roll in that order below)
+    mov cl, 0                       ; CL = 2 x the axis
+.va:
     mov ch, dl
     shr ch, cl
     test ch, 1
-    jnz .tf
-    inc ah
-    cmp ah, 3
-    jb .ta
-    mov ah, 0
-    jmp short .ta
-.tf:
-    inc ah
-    cmp ah, 3
-    jb .tx
-    mov ah, 0
-.tx:
-    mov [FS_tnext], ah
+    jz .vz
+    push cx
+    push dx
     mov bl, dh
     shr bl, cl
     and bx, 3                       ; which bit of the pair: 1 or 2
     add bl, cl
     dec bx                          ; fl_turns row: 2 axis + which bit - 1
     shl bx, 1
-    push dx                         ; (the held bits, for the dust)
-    mov cl, al                      ; this turn's angle comes off its
-    mov dx, FL_TURNU                ; axis's dust lag (12.5.1.1)
+    mov al, [FS_pstat + FSS_turn_k]
+    inc ax                          ; a half step: shift turn_k + 1
+    mov cl, al                      ; its angle comes off the axis's dust
+    mov dx, FL_TURNU                ; lag (12.5.1.1)
     shr dx, cl
     xor dx, [es:fl_dsgn + bx]
     sub dx, [es:fl_dsgn + bx]
@@ -1830,16 +1792,17 @@ fl_sim:
     call fl_kset                    ; AL = the shift (keeps BX)
     call [es:fl_turns + bx]
     pop dx
+    pop cx
+.vz:
+    add cl, 2
+    cmp cl, 6
+    jb .va
 .dust:                              ; --- 2b the dust (REGULUS-SPEC 12.5.1.1,
     and dh, 3Fh                     ; rrsim DustTurn; cosmetic): each held
     xor dh, 3                       ; axis publishes what it is OWED, its
     mov al, [FS_pstat + FSS_turn_rate]  ; lag kept in the band. DH: the
-    cmp dl, 15h                     ; pairs, pitch's swapped - bit 2a set:
-    jne .d0                         ; the dust turns down. Three held: at
-    cmp al, FL_DRATE3               ; most 512 / 3
-    jbe .d0
-    mov al, FL_DRATE3
-.d0:
+                                    ; pairs, pitch's swapped - bit 2a set:
+                                    ; the dust turns down
     mov ah, FL_DMUL
     mul ah                          ; rate x 163 (163 = 10430 / 64)
     mov cl, [FS_pstat + FSS_turn_k]
