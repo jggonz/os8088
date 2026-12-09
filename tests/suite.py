@@ -4312,14 +4312,17 @@ SOAK = [
         needs=("nasm", "unicorn")),
     # (2026-12-09: measured 5.4 s wall on a 4-core box, the tree reused)
     Row("regulus-dturn", "soak", py("tests/unit/t_regulus_dturn.py"), 36.0,
-        "REGULUS-SPEC 12.5.1.1: the DUST TURN is what the ship is OWED. rrsim.DustTurn "
+        "REGULUS-SPEC 12.5.1 (RR_SIMVER 54) and 12.5.1.1: every held axis turns on the "
+        "same ticks (rrsim.turn_rule, Up+Left, every class: both axes or none), and the "
+        "DUST TURN is what the ship is OWED. rrsim.DustTurn "
         "over every class (one to three axes held 20,000 ticks: at most 1/16 from tick to "
-        "tick; n x s never past a whole step; random holds: published - paid IS the lag, "
+        "tick; s never past a half step; random holds: published - paid IS the lag, "
         "bounded); FLT's fl_sim in the ASSEMBLED rrflt.bin under unicorn's 8086 against "
-        "rrsim.tick and DustTurn tick by tick - the block equal (the simulation untouched) "
+        "rrsim.tick and DustTurn tick by tick - the block equal "
         "and SC_dpitch/yaw/roll equal - Up, Up+Left, Roll+Left, all three, every class's "
-        "random holds; Up+Left the same every tick. Red arm: the pitch sign's `xor dh, 3` "
-        "made a no-op must part guest and reference (DTURN_BIN/DTURN_ASM hold the "
+        "random holds; Up+Left the same every tick. Red arms: the pitch sign's `xor dh, 3` "
+        "made a no-op, and the turn loop's `cmp cl, 6` made 2 (pitch alone), must part "
+        "guest and reference (DTURN_BIN/DTURN_ASM hold the "
         "same-every-tick check to another tree: the one before fails it)",
         needs=("nasm", "unicorn")),
     Row("regulus-civil-exact", "soak", py("tests/unit/t_regulus_civil.py"), 6.0,
