@@ -3523,13 +3523,17 @@ def sys_station(sysb, spoi, node, home):
     if spoi == TANKER_LINK:             # (F2, 17.8.2) the tanker's dock
         return station_rec(seed, NO_POI, tier, tanker=True)
     p = (spoi - 1) if spoi else (st_[0] if st_ else None)
-    if p is None or p not in st_:
+    gate = p is not None and p < npoi and sysb[16 + 16 * p + 5] == N.K_GATE
+    if p is None or (p not in st_ and not gate):
         return station_rec(seed, NO_POI, tier)
     q = 16 + 16 * p
     nb = 16 + 16 * npoi + 8 * nzone + 16 * nenc + 8 * p
     name = sysb[nb:nb + 8].split(b'\0')[0].decode('latin-1')
-    return station_rec(seed, p, tier, sysb[q + 8], sysb[q + 10], node == home and p == st_[0], name,
-                       sysb[15])
+    # (REGULUS-SPEC 17.12.7) A GATE speaks for the gate controller's talk:
+    # its own name, the system's PRIMARY (SY+14) as its faction - the
+    # dockmaster's face is the holder's
+    return station_rec(seed, p, tier, sysb[q + 8], sysb[14] if gate else sysb[q + 10],
+                       node == home and st_ and p == st_[0], name, sysb[15])
 
 
 def station_jamt(seed, poi, tier, model=0, faction=0, home=False, fodds=0):
@@ -5244,7 +5248,7 @@ def emit_stn(outdir):
                     ('ODOUT', STN_NUM['odds_outfit']), ('ODMKT', STN_NUM['odds_market']),
                     ('VARY', STN_NUM['vary']), ('SELL', STN_NUM['sell']), ('GOODS', STN_NUM['goods']),
                     ('PIRATE', STN_NUM['pirate']), ('IW0', STN_IW0), ('IU0', STN_IU0),
-                    ('STOCKN', STOCK_N), ('NOPOI', NO_POI), ('KSTATION', N_.K_STATION),
+                    ('STOCKN', STOCK_N), ('NOPOI', NO_POI), ('KSTATION', N_.K_STATION), ('KGATE', N_.K_GATE),
                     ('MREFINERY', G_.M_REFINERY), ('TIERMAX', TIER_MAX),
                     ('YARD', STN_NUM['yard']), ('ISCRAP', I_SCRAP), ('UPANNIER', U_PANNIER),
                     ('NTSELL', FUEL['tanker_sell']), ('NTX', FUEL['tanker_x']),

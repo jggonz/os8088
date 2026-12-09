@@ -467,3 +467,19 @@ text A CHART OF {PLACE}, ON A HIDE. THE PRICES ARE IN BLOOD. THE PRIZE IS CIRCLE
 choice REQUEST DOCKING : dock -> END
 choice SOMETHING ELSE -> REHAIL
 choice LEAVE -> END
+
+# GATE  THE GATE'S HAIL (REGULUS-SPEC 17.12.7): C at a lane gate in a run.
+#       ONE talk for every faction, not a node per STN<f>: measured, six
+#       faction lines cost 288 LZB bytes of the topic and overflowed the
+#       HAILS window (8868 of 8704); this one costs 83. Its speaker is the
+#       gate (`who station`: the gate's name, the holder's dockmaster
+#       face) and its one choice closes - no dock, no station screen.
+
+talk GATE
+
+node GATE
+who station
+text GATE CONTROL. THIS IS A GATE, PILOT, NOT A DOCK: NOTHING BERTHS HERE.
+para
+text THE LANE IS OPEN AND THE RING IS LIT. FLY THROUGH IT TO JUMP.
+choice CLOSE CHANNEL -> END
