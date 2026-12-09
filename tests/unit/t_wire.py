@@ -1716,6 +1716,29 @@ def fence(tmp, mod):
     check(top is not None and top < mod.WIRE_TABLE_END,
           "no package far-calls past WIRE_TABLE_END 0x%04X" % mod.WIRE_TABLE_END,
           got=top)
+    # Bytes that spell a far call far past the table are code or data, not a
+    # cell: the Browser's `mov di, br_lattr` / `mov cx, 60h` is BF 9A FC B9 60
+    # 00, which --verify read as a call to 0xB9FC and refused (v1.0.20261208).
+    # A target just past the end is still a call, and still fenced.
+    try:
+        fake = {mod.WIRE_TABLE_END + mod.WIRE_CELL_SPAN + 0x10, 0xB9FC,
+                mod.WIRE_TABLE_END}
+        mod_pieces = mod._pieces
+        mod._pieces = lambda b: [b"".join(b"\x9a" + struct.pack("<H", c) +
+                                          struct.pack("<H", mod.KERNEL_SEG)
+                                          for c in sorted(fake))]
+        got = mod.api_calls(b"")
+        eq(got, {mod.WIRE_TABLE_END},
+           "a far call far past WIRE_TABLE_END is data; one just past it is a cell",
+           "the Browser's mov di/mov cx bytes refused the release's catalog")
+    finally:
+        mod._pieces = mod_pieces
+    p = os.path.join(BUILD, "browser.o88")
+    if os.path.exists(p):
+        lvl, top = mod.cell_level([open(p, "rb").read()])
+        check(top is not None and top < mod.WIRE_TABLE_END,
+              "the Browser's far-call bytes past the table are not cells",
+              got=top)
     dt = mod.door_top([open(os.path.join(BUILD, "hello.o88"), "rb").read()])
     check(dt is None or dt < 0x80, "door_top reads Hello's door indices", got=dt)
 

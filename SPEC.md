@@ -185065,6 +185065,12 @@ cell), moves `WIRE_TABLE_END` to that kernel's `osapi_table_end`, and raises
 `WIRE_LEVEL` in `apps/thewire/wcat.inc` and in `tools/os88wire.py` together
 (`t_wire` compares the two). A level is cut per RELEASE and never per cell:
 two cells that first ship together are one row.
+A target `WIRE_CELL_SPAN` (0x0100) or more past `WIRE_TABLE_END` is not a
+cell at all and is left out of the scan: the scan reads every byte, and
+ordinary code can spell `9A lo hi 60 00`. The Browser's `mov di, br_lattr`
+followed by `mov cx, 60h` is `BF 9A FC B9 60 00`, a "call" to 0xB9FC that
+refused the v1.0.20261208 catalog. A package built for a newer kernel calls a
+cell just past the end, which is still refused.
 
 The level is declared in the manifest and **checked against the bytes**. The
 website's writer has no package decoder, so a record says `"needs_wire": 3`
