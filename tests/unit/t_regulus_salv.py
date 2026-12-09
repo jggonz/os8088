@@ -89,7 +89,10 @@ def bss(name):
     raise KeyError(name)
 
 
-def run(img, at, run_part, thing, speed, contact, place=None, inrun=True):
+LAST = {}
+
+
+def run(img, at, run_part, thing, speed, contact, place=None, inrun=True, site=None):
     """nv_ksalv (R) with STATE holding the RUN block's saved part, thing 0 and
     the speed, and `place` (kind, system seed, POI): here, on offer, its
     record in the system record; -> (the run part after, RRSL_SALV,
@@ -109,6 +112,9 @@ def run(img, at, run_part, thing, speed, contact, place=None, inrun=True):
         uc.mem_write(st + sy + 16 + 16 * poi + 5, bytes([kind]))
         uc.mem_write(st + sy + 16 + 16 * poi + 12, bytes([N.IA_SALVAGE]))
         uc.mem_write(st + Q["RRST_NAV"] + Q["NVB_HERE"], bytes([poi]))
+        if site is not None:            # (22.16) a SITE there: byte 9 its kind, 11 its id
+            uc.mem_write(st + sy + 16 + 16 * poi + 9, bytes([site[0]]))
+            uc.mem_write(st + sy + 16 + 16 * poi + 11, bytes([site[1]]))
     t = bytearray(Q["FST_SIZE"])
     if thing is not None:
         t[Q["FST_tkind"]], t[Q["FST_tflags"]], t[Q["FST_trad"]] = thing.tkind, thing.tflags, thing.trad
@@ -130,6 +136,9 @@ def run(img, at, run_part, thing, speed, contact, place=None, inrun=True):
     sv = uc.mem_read((SCENE << 4) + lk + Q["RRSL_SALV"], 1)[0]
     ps = uc.mem_read((SCENE << 4) + lk + Q["RRSL_PSTAT"], 1)[0]
     note = uc.mem_read(st + NP_RF, 1)[0]
+    if place is not None:
+        LAST["b9"] = uc.mem_read(st + Q["RRST_SYS"] + 16 + 16 * place[2] + 9, 1)[0]
+        LAST["lost"] = uc.mem_read(st + Q["RRST_REC"] + Q["RRSR_FLAGS"], 1)[0] & Q["RRSRF_LOST"]
     return out, sv, ps, note
 
 
@@ -224,6 +233,46 @@ def sweep_work(img, at, quick=False):
     return bad, n
 
 
+def sweep_site(img, at, quick=False):
+    """(RR_ABI 116, REGULUS-SPEC 22.16) R at a SITE's wreck or rock - WRECKAGE,
+    ORE SEAM, DERELICT, RICH VEIN, a generated id and a run-time one: the
+    hold as rrship.work_take, NO run record written, the site SPENT
+    (rrsite.take_spent: the table's state, the POI's flag), the segment
+    LOST; then R again: NOTHING TO SALVAGE, nothing changes. -> (bad, n)"""
+    import rrgal as G
+    import rrsite as SI
+    bad, n = [], 0
+    stns = (G.run_at("run_stns"), G.run_at("run_tflags"))
+    for cls in ((0, 7) if quick else range(R.CLASS_N)):
+        run_ = a_run(cls)
+        node = run_[G.run_at("run_node")]
+        for sk, kind in ((SI.K_SALVAGE, N.K_WRECK), (SI.K_MINE, N.K_BELT),
+                         (SI.K_DERELICT, N.K_WRECK), (SI.K_RICH, N.K_BELT)):
+            for sid in (0, 2, SI.SITE_RUNTIME | 3):
+                for seed, poi in ((0x2A17, 9), (0x8001, 14)):
+                    want, how, u, pod = R.work_take(run_, kind, seed, poi)
+                    want = bytearray(want)
+                    want[stns[0]:stns[1]] = run_[stns[0]:stns[1]]   # no WORKED record
+                    rec = bytearray(16 + 16 * (poi + 1))
+                    o = 16 + 16 * poi
+                    rec[o + 5], rec[o + 9], rec[o + 11], rec[o + 12] = kind, sk, sid, N.IA_SALVAGE
+                    rec2, want2 = SI.take_spent(bytes(want), bytes(rec), node, poi)
+                    got, sv, ps, note = run(img, at, run_, None, 0, False, (kind, seed, poi),
+                                            site=(sk, sid))
+                    n += 1
+                    if not (how == R.SV_TAKEN and got == want2[:len(got)]
+                            and LAST["b9"] == rec2[o + 9] and LAST["lost"]):
+                        bad.append((R.CLASSES[cls]["name"], sk, sid, hex(seed), poi,
+                                    LAST["b9"], bool(LAST["lost"]),
+                                    next((i for i in range(len(got)) if got[i] != want2[i]), None)))
+                        continue
+                    got2, sv2, ps2, note2 = run(img, at, got, None, 0, False, (kind, seed, poi),
+                                                site=(sk | SI.SITEF_SPENT, sid))
+                    if got2 != got or sv2 or ps2 or note2 != N.RF_NOSALV:
+                        bad.append(("again", sk, sid, note2))
+    return bad, n
+
+
 def main():
     if not os.path.exists(BIN):
         print("t_regulus_salv: SKIP (no build/rrscr.bin)")
@@ -238,6 +287,21 @@ def main():
     if bad:
         FAILS.append("SCR's wreck/belt differs from rrship.work_take: %d of %d, the first %r"
                      % (len(bad), nw, bad[:3]))
+    bad, ns = sweep_site(bytes(img), at)
+    if bad:
+        FAILS.append("SCR's take at a SITE differs from rrship.work_take + rrsite.take_spent: "
+                     "%d of %d, the first %r" % (len(bad), ns, bad[:3]))
+    red = bytearray(img)    # (22.16) the site test's `jz .wk` made a jmp: WORKED as a place
+    hit = 0
+    lst0 = open(LST, errors="replace").read().split("\n")
+    for i, ln in enumerate(lst0):
+        if re.search(r"test byte \[es:SYP \+ bx \+ 9\], 15", ln):
+            m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F]+)", lst0[i + 1])
+            if m and m.group(2).startswith("74") and "jz .wk" in lst0[i + 1]:
+                red[int(m.group(1), 16)] = 0xEB
+                hit += 1
+    if hit != 1 or not sweep_site(bytes(red), at, True)[0]:
+        FAILS.append("red arm: a site's take made a place's WORKED must part (%d found)" % hit)
     # the refusals: nothing moves
     run_ = a_run(0)
     for why, th, sp, ct, want in (
@@ -319,7 +383,9 @@ def main():
     print("t_regulus_salv: ok - SCR's R equals rrship.salvage_take in %d cases "
           "(8 classes, four fits, three radii, three loads, seven seeds) and rrship.work_take "
           "at a wreck and a belt in %d (then NOTHING TO SALVAGE); the refusals and a full "
-          "hold change nothing, each with its reason; the reach at its edge; the four red arms part" % (n, nw))
+          "hold change nothing, each with its reason; the reach at its edge; at a SITE (22.16) "
+          "the take SPENT and no run record in %d (then NOTHING TO SALVAGE); the five red arms "
+          "part" % (n, nw, ns))
 
 
 if __name__ == "__main__":

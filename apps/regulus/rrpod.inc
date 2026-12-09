@@ -321,10 +321,21 @@ nv_kwork:
     pop ax
     call nv_hput
     jc nv_sfull
+    mov bl, [nv_wpoi]           ; (RR_ABI 116, 22.16.2) A SITE TAKEN: SPENT,
+    xor bh, bh                  ; and no run record
+    mov cl, 4
+    shl bx, cl
+    test byte [es:SYP + bx + 9], 15
+    jz .wk
+    mov bl, [nv_wpoi]
+    call nv_sspend
+    jmp short .wd
+.wk:
     mov al, [es:RRST_RUN + RRRN_NODE]
     mov ah, [nv_wpoi]
     call sr_make
     or byte [es:di], RRFS_WORKED
+.wd:
     mov ax, (NVRF_MINED << 8) | RL_SLOCAL
     cmp byte [nv_wkind], NVK_BELT
     je nv_slink

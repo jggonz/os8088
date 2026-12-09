@@ -1345,8 +1345,10 @@ nv_tick:
 .h1:
     ; 5 contact
     and byte [NV + NVB_FLAGS], ~NVF_CONTACT & 0FFh
-    test byte [FS_flags], FSF_ENEMY
-    jz .c1
+    mov al, [FS_flags]              ; (RR_SIMVER 49, 22.15.3) COMBAT: a
+    and al, FSF_ENEMY | FSF_CIVIL   ; HOSTILE ship present - a civil one is
+    cmp al, FSF_ENEMY               ; no contact
+    jne .c1
     or byte [NV + NVB_FLAGS], NVF_CONTACT
 .c1:
     ; 6 the flight's first tick: the nose on here's parent, else the light
@@ -2072,7 +2074,7 @@ nv_ap:
 
 ; nv_depart - the encounter (rrsim.despawn) and the local object left behind
 nv_depart:
-    and byte [FS_flags], ~FSF_ENEMY & 0FFh
+    and byte [FS_flags], ~(FSF_ENEMY | FSF_CIVIL) & 0FFh
     xor ax, ax
     mov [FS_plock], al
     mov [FS_elock], al
@@ -2804,8 +2806,8 @@ nv_vend:
 ; NAV writes its NAME for the TGT well (RRSX_LNAME, RR_ABI 22, 50). DS = STATE,
 ; ES = ours
 nv_scanpos:
-    test byte [NV + NVB_FLAGS], NVF_CONTACT
-    jnz .x
+    test byte [FS_flags], FSF_ENEMY ; (RR_ABI 116, 22.15.3: OBJECT - a civil
+    jnz .x                          ; ship's dot is FLT's, as a hostile's)
     cmp byte [FS_lkind], 0
     jne .ln
     cmp byte [FS_thing + FST_tkind], 0  ; a field or a POD (RR_ABI 95): FLT's
@@ -4566,6 +4568,7 @@ NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
 ; --- data: the tables, the pack (rrnav.py emit), R3D's geometry ----------------
 %include "rrnav.inc"
 nv_ladder:  NV_LADDER           ; THE LADDERS (19.9.4, rrnav.ladder_bytes)
+nv_civil:   NV_CIVIL            ; CIVIL SHIPS (RR_ABI 116, 22.15.5: rrnav.civil_bytes)
 %if RW_STK + RW_MAX > G_BEST + 432
  %error "rrlane: the coroutine's bytes reach rg_node's"
 %endif

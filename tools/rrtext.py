@@ -123,6 +123,7 @@ SHIP_LIVE = ("faction", "pilot", "weapons", "threat")  # LIVE in a ship's
                                 # the rest); the block's lines are checked, not
                                 # packed
 THREATS = ("LOW", "MODERATE", "HIGH", "SEVERE")     # SCR's nv_s_low.. in order
+CIVIL_THREAT = "NONE - CIVIL"   # (RR_ABI 116, 22.15.6) ...and nv_s_civ after them
 PILOT_REMOTE = "REMOTE"         # a ship block's `pilot`: a DRONE (19.11.4)
 LIVE_MAX = 128                  # SCR's nv_lvb: the live fields' bytes at most
 PILOT_SIDE = {"VANCE": 0, "KRAG": 1}                    # the ART's sides
@@ -843,13 +844,17 @@ def weapons_line(kinds, rounds, flares):
     return ", ".join(out)
 
 
-def ship_live(model, enemy=True, elivery=0, epilot=0, etier=0, kinds=(0, 0), rounds=(0, 0), flares=0):
+def ship_live(model, enemy=True, elivery=0, epilot=0, etier=0, kinds=(0, 0), rounds=(0, 0), flares=0,
+              civil=False, hull=(0, 0), shield=(0, 0)):
     """THE LIVE FIELDS of a ship's scan (SCR's nv_live, out of contact: HULL
     and SHIELD are the contact's own) as the guest writes them into nv_lvb:
     FACTION (102: rrnav.scan_faction), PILOT (the name of the pilot id, an
     id past the table its first - VID's and the portrait's rule -, 0 no line;
     the drone hull's `<NAME> (REMOTE)`), WEAPONS (weapons_line), THREAT (the
-    hull's level at its tier's band). No enemy: none"""
+    hull's level at its tier's band). No enemy: none. (RR_ABI 116,
+    REGULUS-SPEC 22.15.6) A CIVIL ship (`civil`, unprovoked): HULL and
+    SHIELD too (`hull`, `shield`: value, max - out of contact it is the
+    scan's only), and THREAT `NONE - CIVIL` whatever the hull"""
     if not enemy:
         return b""
     out = bytearray()
@@ -862,11 +867,16 @@ def ship_live(model, enemy=True, elivery=0, epilot=0, etier=0, kinds=(0, 0), rou
         if model == drone_model():
             nm += " (REMOTE)"
         out += bytes([TF["pilot"]]) + nm.encode() + b"\0"
+    if civil:
+        for k, (v, m) in (("hull", hull), ("shield", shield)):
+            out += bytes([TF[k]]) + ("%d/%d" % (v, m)).encode() + b"\0"
     w = weapons_line(kinds, rounds, flares)
     if w:
         out += bytes([TF["weapons"]]) + w.encode() + b"\0"
     i = thr_index(model)
-    if i is not None:
+    if civil:
+        out += bytes([TF["threat"]]) + CIVIL_THREAT.encode() + b"\0"
+    elif i is not None:
         band = N.ladder_band(etier & 7)
         out += bytes([TF["threat"]]) + THREATS[thr_row()[i] >> (2 * band) & 3].encode() + b"\0"
     assert len(out) <= LIVE_MAX

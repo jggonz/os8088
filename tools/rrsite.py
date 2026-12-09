@@ -36,7 +36,7 @@ DERELICT_MODEL = (50, 51, 52)
 # id: (kind, list name, scan word, POI kind, model, LOUD, action)
 KINDS = {
     K_CIVILIAN:   ('CIVILIAN', 'TRAFFIC', 'CIVIL TRAFFIC', N.K_BEACON, MDL_POD, 1, N.IA_NONE),
-    K_DISCUSSION: ('DISCUSSION', 'CONTACT', 'A CONTACT', N.K_BEACON, MDL_BEACON, 1, N.IA_NONE),
+    K_DISCUSSION: ('DISCUSSION', 'CONTACT', 'A CONTACT', N.K_BEACON, MDL_POD, 1, N.IA_NONE),
     K_FIGHT:      ('FIGHT', 'HOSTILES', 'HOSTILES', N.K_BEACON, MDL_POD, 0, N.IA_NONE),
     K_SALVAGE:    ('SALVAGE', 'WRECKAGE', 'WRECKAGE', N.K_WRECK, MDL_WRECK, 0, N.IA_SALVAGE),
     K_MINE:       ('MINE', 'ORE SEAM', 'ORE SEAM', N.K_BELT, MDL_ROCK, 0, N.IA_SALVAGE),
@@ -68,7 +68,7 @@ TALKNAMES = {v[0].replace(' ', '_'): k for k, v in KINDS.items()}
 # the kinds whose arrival opens a TALK (22.10): their talks, STORY topic
 TALK_OF = {K_DISCUSSION: 'SITECON', K_DISTRESS: 'SITEDIS', K_FUEL: 'SITEFUE',
            K_STASH: 'SITESTA', K_DEPOT: 'SITEDEP', K_CIVILIAN: 'SITECIV'}
-SPAWN_KINDS = (K_CIVILIAN, K_FIGHT)
+SPAWN_KINDS = (K_CIVILIAN, K_DISCUSSION, K_FIGHT)  # (22.15.5: a civil ship at the first two)
 TAKE_KINDS = (K_SALVAGE, K_MINE, K_DERELICT, K_RICH)
 
 SITEF_SPENT = 0x80      # POI byte 9: spent this visit
@@ -502,6 +502,55 @@ def found(run, rec, node, here, anchors):
             rec = r2
         ids.append(sid)
     return rec, bytes(run), ids
+
+
+def arrive(run, rec, node, here, seed):
+    """22.10, 22.15.5: NAV's si_tick at a jump's ARRIVAL at POI `here` (the
+    sim's seed word `seed`) -> (record, run, spawn): a site not SPENT is
+    VISITED; a FIGHT's is SPENT too and spawn is 'FIGHT' (si_fight's record:
+    the ladder's, not modelled here); a TRAFFIC's or CONTACT's spawn is its
+    CIVIL ship's 11-byte record (rrnav.civil_spawn); otherwise None."""
+    run, rec = bytearray(run), bytearray(rec)
+    poi = rec_poi(rec, here)
+    if not is_site(poi) or poi[9] & SITEF_SPENT:
+        return bytes(rec), bytes(run), None
+    kind, sid = poi[9] & 15, poi[11]
+    state_put(run, node, sid, ST_VISITED)
+    holder = (poi[10] or rec[14]) & 15
+    spawn = None
+    if kind == K_FIGHT:
+        state_put(run, node, sid, ST_SPENT)
+        rec[N.SYS_HEAD + here * N.POI_BYTES + 9] |= SITEF_SPENT
+        spawn = 'FIGHT'
+    elif kind in (K_CIVILIAN, K_DISCUSSION):
+        spawn = N.civil_spawn(holder, rec[13], seed)
+    return bytes(rec), bytes(run), spawn
+
+
+def provoked(run, flags, edisp):
+    """22.15.4: NAV's si_tick at a run's tick start - with SF_PROV in the
+    block's `flags`, the provoked ship's faction (edisp's low four bits,
+    1..8) recorded in RRRN_CIVF -> (run, flags, recorded?)."""
+    import rrsim as S
+    if not flags & S.SF_PROV:
+        return bytes(run), flags, False
+    run = bytearray(run)
+    f = edisp & 15
+    if 1 <= f <= 8:
+        run[_gal().run_at('run_civf')] |= 1 << (f - 1)
+    return bytes(run), flags & ~S.SF_PROV & 0xFF, True
+
+
+def take_spent(run, rec, node, here):
+    """22.16: a site's content TAKEN at POI `here` (R's take, SCR's nv_kwork;
+    or a take talk's TF_TAKEN, nv_sitet) - the POI's SITEF_SPENT and the
+    table's state SPENT -> (record, run). Not a site: unchanged."""
+    run, rec = bytearray(run), bytearray(rec)
+    poi = rec_poi(rec, here)
+    if is_site(poi):
+        rec[N.SYS_HEAD + here * N.POI_BYTES + 9] |= SITEF_SPENT
+        state_put(run, node, poi[11], ST_SPENT)
+    return bytes(rec), bytes(run)
 
 
 # ---------------------------------------------------------------- the census

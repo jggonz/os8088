@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 48          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 49          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -509,6 +509,15 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    2026-12-08, Q113: "Do slightly spread them out"):
                         #    pod_back into thing 1 puts the pod POD_SPREAD
                         #    (192 hu, 96 m) to the right of thing 0's place
+                        # 49: CIVIL SHIPS (REGULUS-SPEC 22.15): the spawn
+                        #    record's profile byte's SPAWN_CIVIL (40h) and
+                        #    SPAWN_FIGHTS (20h); AI_CIVIL (7) cruises and
+                        #    never fires, its seeker never locks; the block's
+                        #    edisp (the spawn's disposition and faction) and
+                        #    flags SF_CIVIL / SF_PROV; THE PROVOCATION (a
+                        #    damaging hit: FIGHTS -> AI_APPROACH, else
+                        #    AI_FLEE with LEAVE_T); the racks refill beside
+                        #    a civil ship (a COMBAT rule)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -843,7 +852,12 @@ def _mk_state(stat, spare):
              # and timer (phase-2 ticks), and the danger TIER it was spawned
              # at (its kill pod's drop, rrship.kill_drop)
              ('eheat', 'u8', 2), ('eutil', 'u8'), ('eutim', 'u8'), ('etier', 'u8'),
-             ('elivery', 'u8')]
+             ('elivery', 'u8'),
+             # RR_SIMVER 49 (REGULUS-SPEC 22.15.2): the DISPOSITION the ship
+             # was spawned with - the spawn's profile bits 5-6 (SPAWN_FIGHTS,
+             # SPAWN_CIVIL) and the spawn record's faction's low four bits;
+             # written at every spawn, never changed after
+             ('edisp', 'u8')]
 
 
 STATE = _mk_state(STAT21, 'espare2')
@@ -1076,8 +1090,12 @@ EV2_GATE = 0x4000         # inside a RING's aperture slab (RR_SIMVER 13): no
 
 AI_APPROACH, AI_ATTACK, AI_BREAK, AI_CIRCLE, AI_EVADE, AI_FLEE = range(6)
 AI_HOLD = 6             # (RR_SIMVER 38, REGULUS-SPEC 20.8) the PARLEY: holding, not firing
-AI_NAMES = ['APPROACH', 'ATTACK', 'BREAK', 'CIRCLE', 'EVADE', 'FLEE', 'HOLD']
+AI_CIVIL = 7            # (RR_SIMVER 49, REGULUS-SPEC 22.15) a CIVIL ship: cruising, never firing
+AI_NAMES = ['APPROACH', 'ATTACK', 'BREAK', 'CIRCLE', 'EVADE', 'FLEE', 'HOLD', 'CIVIL']
 SPAWN_PARLEY = 0x80     # the spawn record's profile byte: a parley spawn
+SPAWN_CIVIL = 0x40      # (RR_SIMVER 49) ...a CIVIL ship (22.15.1)
+SPAWN_FIGHTS = 0x20     # ...which, provoked, FIGHTS BACK (clear: it flees)
+SPAWN_PMASK = 0x1F      # ...its AI profile
 PARLEY_T = 240          # decisions (12.14 Hz): about 20 s of patience
 HOLD_HU = 4096          # it stops inside this range of you
 LEAVE_T = 12            # a paid-off pirate's spool, decisions (1 s)
@@ -1112,6 +1130,10 @@ FK_MSH = 6                # its pierce and a bolt's fuse are that mount's
 
 # the block's flags (RR_SIMVER 8; bit 0 is DBG's AI freeze)
 SF_FROZEN, SF_ENEMY, SF_SYS = 0x01, 0x02, 0x04
+# (RR_SIMVER 49, REGULUS-SPEC 22.15.2) SF_CIVIL: the ship present is CIVIL
+# and unprovoked; SF_PROV: a civil ship was provoked (NAV records the fact,
+# RRRN_CIVF, and clears it)
+SF_CIVIL, SF_PROV = 0x08, 0x10
 # the local object (RR_SIMVER 8): its bump radius, hu, by POI kind (rrnav
 # KIND_NAMES: 4 STATION, 5 GATE, 6 BELT, 7 BEACON, 8 WRECK, 9 COMET) - first
 # numbers.
@@ -1748,11 +1770,20 @@ def take_spawn(st):
     st.nav[o] = 0
     ship, liv = enemy_class(ship, fac)
     parley = prof & SPAWN_PARLEY and LAYOUT == 22   # (RR_SIMVER 38)
-    prof &= ~SPAWN_PARLEY & 0xFF
+    civil = prof & SPAWN_CIVIL and LAYOUT == 22     # (RR_SIMVER 49)
+    disp = (prof & (SPAWN_CIVIL | SPAWN_FIGHTS)) | (fac & 15)
+    prof &= SPAWN_PMASK
     spawn_enemy(st, ship if ship < len(SHIP_NAMES) else 0,
                 prof if prof < len(PROFILES) else 0, (x, y, z), fac >> SPAWN_TSH,
                 pilot, liv)
-    if parley:                          # THE PARLEY (REGULUS-SPEC 20.8): it
+    st.edisp = disp
+    st.flags &= ~SF_CIVIL & 0xFF
+    C(mem=4, alu=6)
+    if civil:                           # A CIVIL SHIP (REGULUS-SPEC 22.15):
+        st.ai = AI_CIVIL                # it cruises and never fires first
+        st.flags |= SF_CIVIL
+        C(mem=2, alu=2)
+    elif parley:                        # THE PARLEY (REGULUS-SPEC 20.8): it
         st.ai, st.ai_timer = AI_HOLD, PARLEY_T  # holds and hails first
         C(mem=2, alu=2)
     return True
@@ -1761,7 +1792,7 @@ def take_spawn(st):
 def despawn(st):
     """The encounter is over (a SYSTEM flight, step 0): no enemy, and none
     of its slots - a player missile that chased it flies straight on."""
-    st.flags &= ~SF_ENEMY & 0xFF
+    st.flags &= ~(SF_ENEMY | SF_CIVIL) & 0xFF   # (RR_SIMVER 49: no civil ship)
     st.epilot = PILOT_NONE              # (RR_SIMVER 24) nobody in the TGT well
     st.plock = st.elock = 0
     st.far_timer = st.range = 0
@@ -2271,9 +2302,13 @@ def player_seek(st, w, px, py, pz):
 
 
 def enemy_seek(st):
-    """Phase 0 (unless frozen): the enemy's lock on the player, by 3."""
+    """Phase 0 (unless frozen): the enemy's lock on the player, by 3. A
+    CIVIL ship's seeker never locks (RR_SIMVER 49, REGULUS-SPEC 22.15.2)."""
     w = st.estat.w[1]
     C(mem=4, alu=6)
+    if st.flags & SF_CIVIL:
+        st.elock = 0
+        return 0
     lt = w.area                     # (RR_SIMVER 25: the missile's own lock)
     if (wk(w) == WK_MSL and st.eammo[1] and st.range < w.range * 128
             and in_cone(st.T[0], st.T[1], st.T[2], w.lead & 15)):
@@ -2530,6 +2565,17 @@ def decide(st):
     jam = jammer_on(st) and r < uterms()['reach']
     turns = jam and es.speed_max * 8 <= st.pstat.speed_max * 9
     C(alu=4, mem=2)
+    # (RR_SIMVER 49, REGULUS-SPEC 22.15.2) THE PROVOCATION: a civil ship the
+    # player has DAMAGED (any hit through damage(): hit_age reset) is civil
+    # no longer - it fights back (SPAWN_FIGHTS) or flees, LEAVE_T
+    C(alu=2, mem=1)
+    if st.flags & SF_CIVIL and st.hit_age < pr.hit_mem:
+        st.flags = (st.flags & ~SF_CIVIL | SF_PROV) & 0xFF
+        if st.edisp & SPAWN_FIGHTS:
+            ai = AI_APPROACH
+        else:
+            ai, st.ai_timer = AI_FLEE, LEAVE_T
+        C(alu=6, mem=4)
     if (ai != AI_FLEE and pr.flee_shift and not turns
             and st.ehull < (es.hull_max >> pr.flee_shift)):
         ai = AI_FLEE
@@ -2613,6 +2659,9 @@ def decide(st):
         C(alu=10, mem=3)
         if st.ai_timer == 0 or st.hit_age < pr.hit_mem:
             ai = AI_APPROACH
+    elif ai == AI_CIVIL:                # (RR_SIMVER 49) A CIVIL SHIP: on its
+        st.ewant = slow                 # heading, a quarter of its top speed
+        C(alu=2, mem=1)                 # - no steer, nothing fired
     else:  # AI_FLEE: run while the drive charges, then jump out
         steer(st, -lx, -ly, -lz)
         st.ewant = es.speed_max
@@ -2624,7 +2673,7 @@ def decide(st):
         else:
             st.result = RES_E_ESCAPED
             ev |= EV_E_JUMP
-    if ai not in (AI_FLEE, AI_APPROACH, AI_HOLD) and r > pr.recall_r * 64:
+    if ai not in (AI_FLEE, AI_APPROACH, AI_HOLD, AI_CIVIL) and r > pr.recall_r * 64:
         ai = AI_APPROACH
     C(alu=6)
     st.ai = ai
@@ -3951,7 +4000,8 @@ def reload(st, rsv):
     mount with a rack (its record's `ammo`) short of it takes rounds from
     its RESERVE `rsv[n]` (the ship record's RRSH_RSV). -> (the EVT_RELOAD
     bytes, the reserves left) or (None, rsv) when nothing moves."""
-    if not st.flags & SF_SYS or st.flags & SF_ENEMY or st.result:
+    if (not st.flags & SF_SYS or st.flags & (SF_ENEMY | SF_CIVIL) == SF_ENEMY
+            or st.result):          # (RR_SIMVER 49: a civil ship is no fight)
         return None, rsv
     rsv, moved = list(rsv), False
     am = list(st.pammo)
@@ -4346,20 +4396,28 @@ def cruise_input(st):
 SYS_SPAWN_T = 640       # system_fight: the interception's tick
 
 
-def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T, parley=None):
+def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T, parley=None,
+                 civil=None):
     """A SYSTEM flight (RR_SIMVER 8): no enemy - the bot flies at the
     station and bumps it - then at tick spawn_t a SPAWN event (an enemy of
     `enemy`, its AI profile, where rrnav.intercept_spawn puts a draw of the
     seed), the fight the bot flies, the encounter dissolving at its end,
-    and no-enemy flight again to `ticks`. -> (state, the inputs)."""
+    and no-enemy flight again to `ticks`. -> (state, the inputs).
+    civil (RR_SIMVER 49, REGULUS-SPEC 22.15): (fights, fire_t) - the spawn is
+    CIVIL (SPAWN_FIGHTS with fights), CIV_X abeam and CIV_Z ahead; the bot
+    cruises past it and opens fire at tick fire_t (None: never)."""
     import rrnav
     st = new_system(player, seed)
     start = st.copy()
     en = SHIP_NAMES.index(enemy)
     r3 = (seed * 149 + 71) & 255
     prof = ENEMY_SHIPS[enemy]['profile'] | (SPAWN_PARLEY if parley else 0)
+    pos = rrnav.intercept_spawn(r3)
+    if civil:
+        prof = SPAWN_CIVIL | (SPAWN_FIGHTS if civil[0] else 2)
+        pos = (rrnav.CIV_X, 0, rrnav.CIV_Z)
     rec = struct.pack(SPAWN_FMT, 1, en, prof, 0,
-                      *rrnav.intercept_spawn(r3), rrnav.pilot_for(0, 0))
+                      *pos, rrnav.pilot_for(0, 0))
     events = {spawn_t: [(EVT_SPAWN, rec)]}
     if parley and parley[1]:            # (RR_SIMVER 38) the talk's outcome,
         events[spawn_t + parley[0]] = [(EVT_TALK, bytes([parley[1]]))]  # (t, v)
@@ -4370,8 +4428,10 @@ def system_fight(player, enemy, seed, ticks, out=None, spawn_t=SYS_SPAWN_T, parl
             break
         for eid, data in events.get(i, ()):
             apply_event(st, eid, data)
+        fire = civil and civil[1] is not None and i >= civil[1]
         inp = (bot(st) if st.flags & SF_ENEMY and st.ai != AI_HOLD   # (a parley:
-               else cruise_input(st))   # the player waits for the talk)
+               and (not st.flags & SF_CIVIL or fire)    # the player waits for
+               else cruise_input(st))   # the talk; a civil ship is no target)
         tick(st, inp)
         inputs.append(inp)
     if out:
@@ -4802,6 +4862,8 @@ def selfcheck():
     # identically, and layout 22's own rules hold
     for msg in layout_selfcheck():
         check(False, msg)
+    for msg in civil_selfcheck():
+        bad.append(msg)
     for msg in parley_selfcheck():
         check(False, msg)
     print('selfcheck', 'OK' if ok else 'FAILED')
@@ -4838,6 +4900,38 @@ def _fly(layout, pl, en, seed, n):
         return trail
     finally:
         use_layout(keep)
+
+
+def civil_selfcheck():
+    """(RR_SIMVER 49, REGULUS-SPEC 22.15) CIVIL SHIPS: a civil spawn never
+    fires, never locks and is no fight; the bot cruising past leaves it
+    civil; damaged, it FLEES (SF_PROV, AI_FLEE) or FIGHTS BACK (AI_APPROACH,
+    then fires); the racks refill beside it."""
+    bad = []
+    for en, fights in (('liner', 0), ('mattock', 1), ('prowler', 1)):
+        st, _ = system_fight('fighter', en, 3, SYS_SPAWN_T + 900, civil=(fights, None))
+        if not st.flags & SF_ENEMY or st.flags & SF_PROV or not st.flags & SF_CIVIL \
+                or st.ai != AI_CIVIL:
+            if st.result == RES_NONE or st.flags & SF_ENEMY:
+                bad.append('civil %s: not civil after 900 ticks unprovoked (AI %s, flags %02X)'
+                           % (en, AI_NAMES[st.ai], st.flags))
+        if st.ehull != st.estat.hull_max or st.phull != st.pstat.hull_max \
+                or st.pshield != st.pstat.shield_max:
+            bad.append('civil %s: a shot exchanged unprovoked (player %d/%d, it %d/%d)'
+                       % (en, st.phull, st.pshield, st.ehull, st.eshield))
+        if any(b.life and b.flags & FK_ENEMY and not b.flags & FK_FLARE for b in st.bolt) \
+                or st.elock:
+            bad.append('civil %s: fired or locked' % en)
+        st, _ = system_fight('fighter', en, 3, SYS_SPAWN_T + 900, civil=(fights, SYS_SPAWN_T + 60))
+        if not st.flags & SF_PROV or st.flags & SF_CIVIL:
+            bad.append('civil %s fired on: not provoked (flags %02X)' % (en, st.flags))
+        elif st.flags & SF_ENEMY and not fights and st.ai != AI_FLEE:
+            bad.append('civil %s fired on: AI %s, not FLEE' % (en, AI_NAMES[st.ai]))
+    st = new_system('fighter', 1)
+    st.flags |= SF_ENEMY | SF_CIVIL
+    if reload(st, [9, 9])[0] is None and st.pstat.w[0].ammo != st.pammo[0]:
+        bad.append('civil: the racks do not refill beside a civil ship')
+    return bad
 
 
 def parley_selfcheck():
@@ -6430,7 +6524,7 @@ def emit(outdir):
               'LOOT_KILL', 'POD_DRAW', 'MDL_POD', 'FL_UNOTEN', 'FL_JBLINK', 'RRUL_MNT',
               'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
               'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE',
-              'SPAWN_PARLEY', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE',
+              'SPAWN_PARLEY', 'SPAWN_CIVIL', 'SPAWN_FIGHTS', 'SPAWN_PMASK', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE',
               'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV',
               'TK_WORK', 'SALV_LOCAL', 'WORK_POD'):
         L.append('F%s equ %d' % (k, globals()[k]))

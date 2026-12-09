@@ -884,6 +884,61 @@ CIVIL_TRAFFIC = {_F.F_ORG: ('dropvan',), _F.F_GOR: ('mattock', 'skip', 'jerrycan
                  _F.F_MER: ('liner', 'bulker')}
 assert all(S.SHIP_NAMES.index(n) >= S.CIVIL_FIRST for v in CIVIL_TRAFFIC.values() for n in v)
 
+# CIVIL SHIPS (RR_SIMVER 49, REGULUS-SPEC 22.15.5): the ship a TRAFFIC or a
+# CONTACT site's arrival places, by its holder - four hulls a faction, picked
+# by the sim seed's bits 6-7 (no draw), each with its PROVOCATION choice: 'F'
+# it FIGHTS BACK, else it flees; '+' its faction's livery. The factions with
+# civil traffic fly it (CIVIL_TRAFFIC, REGULUS-FACTION-SHIPS 2's behaviour
+# table: the mattock "does not flee"); the law, the pirates and the Klang have
+# no civilians, so theirs are a PATROL, a salvage crew and warriors at peace
+CIVIL_SHIPS = {
+    _F.F_MER: ('liner', 'bulker', 'liner', 'bulker'),
+    _F.F_GOR: ('mattock F', 'skip', 'jerrycan', 'skip'),
+    _F.F_SCW: ('magpie+ F', 'jalopy F', 'magpie+ F', 'jalopy F'),
+    _F.F_FED: ('prowler F', 'picket F', 'prowler F', 'picket F'),
+    _F.F_ORG: ('dropvan', 'dropvan', 'dropvan', 'dropvan'),
+    _F.F_KLA: ('talon F', 'talon F', 'talon F', 'talon F'),
+}
+CIV_FIGHTS = 0x40       # nv_civil's byte: the class | SPAWN_LIV | this
+CIV_X = 800             # hu abeam: it passes 400 m off (22.15.5)
+CIV_Z = 6000            # hu ahead: where the site's POI is at the arrival
+assert sorted(CIVIL_SHIPS) == list(range(1, _F.F_N))
+assert all(set(CIVIL_TRAFFIC[f]) <= {h.split()[0] for h in CIVIL_SHIPS[f]} for f in CIVIL_TRAFFIC)
+
+
+def civil_byte(h):
+    """'mattock F' -> nv_civil's byte: the class, | SPAWN_LIV for '+', |
+    CIV_FIGHTS for 'F'."""
+    name = h.split()[0]
+    b = S.SHIP_NAMES.index(name.rstrip('+')) | (S.SPAWN_LIV if name.endswith('+') else 0)
+    return b | (CIV_FIGHTS if h.endswith(' F') else 0)
+
+
+def civil_bytes():
+    """NAV's table (nv_civil): faction 1.. x the pick, a byte each."""
+    return bytes(civil_byte(h) for f in range(1, _F.F_N) for h in CIVIL_SHIPS[f])
+
+
+def civil_spawn(faction, tier, seed):
+    """-> the CIVIL spawn record (11 bytes) a TRAFFIC or CONTACT site's
+    arrival writes (22.15.5, NAV's si_civil): `faction` the site's holder
+    resolved (0 or past the table: row 1's), `seed` the sim's seed word."""
+    import struct
+    f = faction & 15
+    row = f if 1 <= f < _F.F_N else _F.F_MER
+    b = civil_byte(CIVIL_SHIPS[row][(seed >> 6) & 3])
+    fights = b & CIV_FIGHTS
+    prof = S.SPAWN_CIVIL | (S.SPAWN_FIGHTS | 0 if fights else 2)
+    t = min(tier, S.TIER_MAX)
+    return struct.pack(S.SPAWN_FMT, 1, b & ~CIV_FIGHTS & 0xFF, prof, f | t << S.SPAWN_TSH,
+                       CIV_X, 0, CIV_Z, pilot_for(f, seed))
+
+
+def combat(st):
+    """(RR_SIMVER 49, REGULUS-SPEC 22.15.3) COMBAT: a HOSTILE ship present -
+    SF_ENEMY and not SF_CIVIL. NAV's NVF_CONTACT is this."""
+    return st.flags & (S.SF_ENEMY | S.SF_CIVIL) == S.SF_ENEMY
+
 
 def row_faction(row, sy):
     """An encounter row's faction (RR_SIMVER 44, REGULUS-SPEC 19.9.4): its
@@ -2090,6 +2145,12 @@ def emit(outdir):
     lines.append('NV_LADB1            equ %d        ; ...band 1 from this tier' % LADDER_BANDS[0])
     lines.append('NV_LADB2            equ %d        ; ...band 2 from this tier' % LADDER_BANDS[1])
     lines.append('%define NV_LADDER db ' + ', '.join(str(v) for v in ladder_bytes()))
+    # CIVIL SHIPS (RR_SIMVER 49, 22.15.5): si_civil's table and its place
+    lines.append('%define NV_CIVIL db ' + ', '.join(str(v) for v in civil_bytes()))
+    lines.append('NV_CIVNFAC          equ %d        ; CIVIL_SHIPS: factions 1..this' % (_F.F_N - 1))
+    lines.append('NV_CIVFIGHTS        equ %d        ; ...a hull\'s FIGHTS BACK bit' % CIV_FIGHTS)
+    lines.append('NV_CIV_X            equ %d        ; ...hu abeam' % CIV_X)
+    lines.append('NV_CIV_Z            equ %d        ; ...hu ahead' % CIV_Z)
     for t, v in enumerate(DEMAND):
         lines.append('NV_DEMAND%d          equ %d        ; DEMAND: tier %d\'s' % (t, v, t))
     for i, k in enumerate(KIND_NAMES[1:], 1):
@@ -2582,7 +2643,7 @@ def nav_tick(st, sy, inp):
         if nv.mode == NM_SPOOL and flags & NVF_LONG:
             nv.timer = esc_spool
     # 5 contact
-    contact = bool(st.flags & S.SF_ENEMY)
+    contact = combat(st)                # (RR_SIMVER 49: a civil ship is none)
     flags = (flags | NVF_CONTACT) if contact else (flags & ~NVF_CONTACT)
     P = nv.P
     dirs = poi_dirs(sy, P, nv.items())

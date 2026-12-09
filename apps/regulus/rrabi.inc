@@ -413,6 +413,12 @@ RR_ABI          equ 117         ; the spine refuses a module built with another
                                 ; unsaved; RRRN_SIZE 2250), RRSIQ_SHOW shows
                                 ; EVERY known site of HERE's not in the record
                                 ; (the id byte reserved), RRIN_BEACON
+                                ; 116: CIVIL SHIPS and SPENT AT THE TAKE
+                                ; (REGULUS-SPEC 22.15, 22.16): FS_edisp
+                                ; (FSIM_SIZE 387), FSF_CIVIL, FSF_PROV, the
+                                ; RUN block's RRRN_CIVF (278, the hooks 279
+                                ; up, 5), NVF_CONTACT COMBAT only, CONTACT's
+                                ; POI a pod, talk flag 15 TF_TAKEN
                                 ; 117: RRSV_FLUSH (28, RRSV_COUNT 29): a kept
                                 ; write wanted now - the return door (15.4.1:
                                 ; SHL's black box shares NEW RUN's bss)
@@ -2115,7 +2121,10 @@ RRFS_NODE       equ 1Fh         ;   the node, 0..31
 RRRN_TFLAGS     equ 276         ; dw THE TALK FLAGS (RR_ABI 90, REGULUS-SPEC
                                 ;   20.5): the reserved hooks' first two bytes,
                                 ;   saved with the run; a talk's set/clear
-RRRN_HOOKS      equ 278         ; 6 (reserved)
+RRRN_CIVF       equ 278         ; db (RR_ABI 116, REGULUS-SPEC 22.15.4) bit
+                                ;   f - 1: the player DAMAGED a civil ship of
+                                ;   faction f (NAV's si_tick); only rises
+RRRN_HOOKS      equ 279         ; 5 (reserved)
 RRRN_ARMOURY    equ 284         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
                                 ; db its two upgrades, dw its ROUNDS: RR_ABI
                                 ; 85) - an INSTANCE in the hold, items

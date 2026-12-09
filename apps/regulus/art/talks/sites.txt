@@ -1,11 +1,14 @@
 # Regulus Run - THE SITES' TALKS (REGULUS-SPEC 22.10): a site of a talking
 # kind, reached (a jump's ARRIVAL at its POI), opens its talk once - SCR's
-# nv_sitet, speaker NONE, topic STORY - and the site is SPENT.
+# nv_sitet, speaker NONE, topic STORY - and the site is SPENT (22.16: a
+# FUEL DUMP's, a STASH's and a DEPOT's only when its taking choice is made,
+# `set 15`, rrtalk.TF_TAKEN). A TRAFFIC and a CONTACT site's arrival places
+# a CIVIL ship (22.15.5); C on it opens SITECIV again.
 #
 # FIRST DRAFT (2026-12-08): placeholder words in the game's voice; the owner
 # writes the real ones. One talk a kind, rrsite.TALK_OF's names:
 #
-#  SITECON  DISCUSSION  a CONTACT beacon: somebody wants a word - and
+#  SITECON  DISCUSSION  a CONTACT ship: somebody wants a word - and
 #                       (22.14) tells you of a FUEL DUMP within two lanes
 #                       (`site FUEL_CACHE near 2 known`)
 #  SITEDIS  DISTRESS    a distress call: help, for a reward or for nothing
@@ -23,7 +26,7 @@ esc last
 node HELLO
 who none
 title A CONTACT
-text A BEACON BLINKS A GREETING. A VOICE COMES ON THE LINE: "PSST. YOU. YES,
+text A SHIP BLINKS A GREETING. A VOICE COMES ON THE LINE: "PSST. YOU. YES,
 text YOU WITH THE SHIP. I KNOW WHERE SOMEBODY LEFT A FUEL DUMP. ALSO A THING
 text ABOUT THE LANES."
 choice WHERE'S THE FUEL? : cansite FUEL_CACHE near 2; site FUEL_CACHE near 2 known -> CACHE
@@ -77,7 +80,7 @@ who none
 title FUEL CACHE
 text AN OLD SURVEY DUMP, STILL PRESSURIZED. THE GAUGES SAY JUMP FUEL. THE
 text LABEL SAYS "DO NOT TAKE". THE LABEL IS VERY OLD.
-choice SIPHON IT : give JFUEL 2 -> FULL
+choice SIPHON IT : give JFUEL 2; set 15 -> FULL
 choice LEAVE IT -> END
 
 node FULL
@@ -94,7 +97,7 @@ who none
 title SMUGGLERS CACHE
 text A CRATE TETHERED TO A ROCK, PAINTED WITH A SKULL AND THE WORDS "NOT
 text SMUGGLED GOODS". THE SCALLYWAGS WILL WANT IT BACK.
-choice CRACK IT OPEN : room LUXURIES 2; give LUXURIES 2 -> TAKEN
+choice CRACK IT OPEN : room LUXURIES 2; give LUXURIES 2; set 15 -> TAKEN
 choice LEAVE IT BE -> END
 
 node TAKEN
@@ -110,7 +113,7 @@ node DEPOT
 who none
 title FACTION DEPOT
 text AN AUTOMATED DEPOT. "SURPLUS STORES. HONOUR SYSTEM. INSERT CREDITS."
-choice BUY FOOD, 40 CR : ifcr 40; room FOOD 4; takecr 40; give FOOD 4 -> BOUGHT
+choice BUY FOOD, 40 CR : ifcr 40; room FOOD 4; takecr 40; give FOOD 4; set 15 -> BOUGHT
 choice JUST LOOKING -> END
 
 node BOUGHT
@@ -125,6 +128,6 @@ esc last
 node CHAT
 who none
 title CIVIL TRAFFIC
-text "THIS IS THE FREIGHTER MILDRED. WE'RE NOT LOOKING FOR TROUBLE, AND WE
+text "CIVIL TRAFFIC, PASSING THROUGH. WE'RE NOT LOOKING FOR TROUBLE, AND WE
 text DEFINITELY DON'T HAVE ANY CARGO. SAFE FLYING, STRANGER."
 choice SAFE FLYING -> END

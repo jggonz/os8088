@@ -78,6 +78,12 @@ PJUMPNAME = re.compile(r"^pjump-(parley|fight)-s(\d+)\.rrc$")    # THE PARLEY'S
 #   CHANCE (RR_SIMVER 39, REGULUS-SPEC 20.8): rrnav.parley_jump - KESTREL, a
 #   J intercepted by a pirate row that can parley; the seed's low byte says
 #   whether it does (parley: it holds) or not (fight: straight to it)
+CIVILNAME = re.compile(r"^civil-([a-z]+)-([a-z]+)-s(\d+)-(pass|flees|fights)\.rrc$")  # CIVIL
+#   SHIPS (RR_SIMVER 49, REGULUS-SPEC 22.15): rrsim.system_fight with a civil
+#   spawn - `pass` cruised past and never fired on; `flees` and `fights` the
+#   bot opens fire CIVIL_FIRE ticks after the spawn, the ship provoked (its
+#   SPAWN_FIGHTS clear or set)
+CIVIL_FIRE = 60
 SYS_TICKS = 5000
 DEMO = "fighter-gunship-s7.rrc"
 
@@ -155,6 +161,15 @@ def regenerate(path):
         import rrnav
         data, _f, sd = rrnav.parley_jump(m.group(1) == "parley")
         return data if sd == int(m.group(2)) else None
+    m = CIVILNAME.match(os.path.basename(path))
+    if m:
+        how = m.group(4)
+        civ = (how == "fights", None if how == "pass" else rrsim.SYS_SPAWN_T + CIVIL_FIRE)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "c.rrc")
+            rrsim.system_fight(m.group(1), m.group(2), int(m.group(3)), 2400, out=out,
+                               civil=civ)
+            return open(out, "rb").read()
     m = PARLEYNAME.match(os.path.basename(path))
     if m:
         v = {"wait": 0, "leave": rrsim.TALK_LEAVE, "engage": rrsim.TALK_ENGAGE}[m.group(4)]

@@ -123,14 +123,32 @@ nv_s_spent: db 'SPENT', 0
 
 ; nv_sitet - every SYSTEM and JUMP frame (nv_hupd): in a run's AREA, HERE
 ; changed and is a TALKING site not yet spent (22.10) - its talk opened
-; (STORY topic, nobody speaking: rrtalk's `who none`), the site SPENT (its
-; POI's flag and the run's table), the segment's recording LOST (out of the
-; tick)
+; (STORY topic, nobody speaking: rrtalk's `who none`), the site SPENT
+; (nv_sspend), the segment's recording LOST (out of the tick). (RR_ABI 116,
+; 22.16.2) A TAKE TALK's site (FUEL DUMP, STASH, STORES) is not spent at the
+; open: TF_TAKEN (talk flag 15) cleared and the POI noted (nv_stake, + 1);
+; a later frame at the same HERE finding the flag set clears it and SPENDS
+; the site; a HERE change forgets the note
 nv_sitet:
     mov es, [rr_ctx + RRC_STATE]
     cmp byte [es:NV + NVB_MODE], NM_AREA
     jne .x
     mov bl, [es:NV + NVB_HERE]
+    mov al, [nv_stake]
+    or al, al
+    jz .nk
+    dec ax
+    cmp al, bl
+    jne .fg
+    test byte [es:RRST_RUN + RRRN_TFLAGS + 1], 80h
+    jz .nk
+    and byte [es:RRST_RUN + RRRN_TFLAGS + 1], 7Fh
+    push bx
+    call nv_sspend
+    pop bx
+.fg:
+    mov byte [nv_stake], 0
+.nk:
     cmp bl, [nv_lsite]
     je .x
     mov [nv_lsite], bl
@@ -152,10 +170,43 @@ nv_sitet:
     test al, SIF_SPENT
     jnz .x
     and ax, 15
+    mov si, bx                  ; (SI: HERE)
     mov bx, ax
     mov al, [si_ktalk + bx - 1]
     cmp al, 0FFh
     je .x
+    push ax
+    cmp bl, SI_FUEL             ; FUEL DUMP, STASH, STORES: their talk's
+    jb .sp                      ; taking choice spends them
+    cmp bl, SI_FUEL + 2
+    ja .sp
+    and byte [es:RRST_RUN + RRRN_TFLAGS + 1], 7Fh
+    mov ax, si
+    inc ax
+    mov [nv_stake], al
+    or byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
+    jmp short .op
+.sp:
+    mov bx, si
+    call nv_sspend
+.op:
+    pop ax
+    mov ah, RRTS_NONE
+    xor bx, bx
+    xor dx, dx
+    jmp nv_tkopen
+.x:
+    ret
+
+; nv_sspend - (RR_ABI 116, REGULUS-SPEC 22.16; rrsite.take_spent) BL = a
+; POI of HERE's record, a site: SPENT - its POI's SIF_SPENT, the run's table
+; (a generated id's two bits, a run-time record's state byte), the segment's
+; recording LOST. nv_sitet's and nv_kwork's. ES = STATE. Clobbers AX BX CX SI
+nv_sspend:
+    xor bh, bh
+    mov si, bx
+    mov cl, 4
+    shl si, cl
     or byte [es:SYP + si + 9], SIF_SPENT
     mov ah, [es:SYP + si + 11]  ; THE TABLE: the id SPENT (3)
     test ah, SI_RT
@@ -167,20 +218,13 @@ nv_sitet:
     mov bl, [es:RRST_RUN + RRRN_NODE]
     xor bh, bh
     or [es:RRST_RUN + RRRN_SITES + bx], ah
-    jmp short .op
+    jmp short .l
 .rt:
-    push ax
     and ah, 7
     mov al, SI_RTB
     mul ah
     mov bx, ax
     or byte [es:RRST_RUN + RRRN_SITES + SI_GENB + bx + 1], 0C0h
-    pop ax
-.op:
+.l:
     or byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
-    mov ah, RRTS_NONE
-    xor bx, bx
-    xor dx, dx
-    jmp nv_tkopen
-.x:
     ret

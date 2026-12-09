@@ -532,5 +532,6 @@ NV_GCL      equ NV_GCC + 1          ; them) and the ink (' ': a cleared page)
 nv_gpage    equ nv_gcache + 5 * NV_GCL  ; db 1: the map's INTEL page (21.15.6)
 nv_msk      equ nv_gpage + 1        ; db (22.3) the short scan's site byte
 nv_lsite    equ nv_msk + 1          ; db HERE as nv_sitet last saw it
-SC_BSS      equ nv_lsite + 1 - rr_image_end
+nv_stake    equ nv_lsite + 1        ; db (22.16.2) a take talk's POI + 1 (0 none)
+SC_BSS      equ nv_stake + 1 - rr_image_end
     RR_MODULE_END SC_BSS
