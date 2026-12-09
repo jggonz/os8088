@@ -39,7 +39,9 @@ routines as ASSEMBLED in a private tree, run under unicorn's 8086:
     FACTION (rrnav.scan_faction), PILOT (the id's name, the drone's
     `(REMOTE)`), WEAPONS (the mounts' kinds, the rounds and flares left),
     THREAT (the hull at its tier's band) - every model, every livery and
-    pilot, every tier, a spread of mounts - and none with no enemy;
+    pilot, every tier, a spread of mounts - and none with no enemy; a
+    CIVIL ship's (RR_ABI 116, 22.15.6) with HULL and SHIELD and the THREAT
+    `NONE - CIVIL`, every model;
   * RED ARMS: a pack that keeps a ship's `faction` line is seen; a spine
     that copies from the topic's start (`add si, bx` gone) differs; an
     nv_live reading the livery one shift short differs; an nv_spil naming
@@ -263,6 +265,8 @@ def guest():
         for pil in range(npil):         # livery and arms rotating under them
             cases.append((1, m, (i * 5 + pil * 3) & 15, pil, (i + pil) & 7,
                           (i * 7 + pil) % len(arms)))
+    for i, m in enumerate(models):      # (22.15.6) every model CIVIL: HULL,
+        cases.append((2, m, i & 15, i % npil, i & 7, (i * 11) % len(arms)))   # SHIELD, NONE - CIVIL
     for liv in range(16):               # every livery x every pilot
         for pil in range(npil):
             cases.append((1, models[(liv + pil) % len(models)], liv, pil, liv & 7,
@@ -273,7 +277,9 @@ def guest():
         out = []
         for enemy, mdl, liv, pil, tier, a in cases:
             kinds, rounds, fl = arms[a]
-            sc.wr(STATE, CE["FS_flags"], bytes([CE["FSF_ENEMY"] if enemy else 0]))
+            civ = enemy == 2                # (22.15.6) a CIVIL ship: 2
+            sc.wr(STATE, CE["FS_flags"], bytes([(CE["FSF_ENEMY"] if enemy else 0)
+                                                | (CE["FSF_CIVIL"] if civ else 0)]))
             sc.wr(STATE, CE["NV"] + CE["NVB_FLAGS"], b"\x00")
             sc.wr(STATE, CE["FS_elivery"], bytes([liv << 2]))
             sc.wr(STATE, CE["FS_epilot"], bytes([pil]))
@@ -288,7 +294,7 @@ def guest():
             sc.call(C["nv_live"])
             n = struct.unpack("<H", sc.rd(MOD, C["nv_lvn"], 2))[0]
             got = sc.rd(MOD, C["nv_lvb"], n)
-            w = X.ship_live(mdl, enemy, liv << 2, pil, tier, kinds, rounds, fl)
+            w = X.ship_live(mdl, enemy, liv << 2, pil, tier, kinds, rounds, fl, civil=civ)
             if got != w:
                 out.append("enemy %d model %d livery %d pilot %d tier %d arms %r: %r, not %r"
                            % (enemy, mdl, liv, pil, tier, arms[a], got, w))

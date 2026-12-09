@@ -84,6 +84,13 @@ nv_pworked:
     call nv_poi
     cmp byte [si + 12], NV_IA_SALVAGE
     jne .no
+    test byte [si + 9], 15      ; (RR_ABI 116, 22.16.2) A SITE: worked when
+    jz .pl                      ; it is SPENT, never by a run record
+    test byte [si + 9], SIF_SPENT
+    jz .no
+    stc
+    ret
+.pl:
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .no
     push es

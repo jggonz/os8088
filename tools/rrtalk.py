@@ -109,6 +109,10 @@ PIC_NONE, PIC_STN, PIC_FACE = 0xFF, 0, 3
 WHO = {"station": (PIC_STN, 0), "pilot": (PIC_FACE, 1), "player": (PIC_FACE, 0),
        "none": (PIC_NONE, 0)}
 NFLAGS = 16             # the run's talk flags (RRRN_TFLAGS, a word)
+TF_TAKEN = 15           # (RR_ABI 116, REGULUS-SPEC 22.16.2) RESERVED: a site's
+                        # content taken - set by a take talk's taking choice,
+                        # read and cleared by SCR's nv_sitet (the site SPENT)
+TAKE_TALKS = ("SITEFUE", "SITESTA", "SITEDEP")    # the talks that may set it
 CR_MAX = 9999999
 RATE = 1                # the typing: characters a simulation tick (36.4 Hz:
                         # the frame loop's tick counter runs in every mode)
@@ -1002,6 +1006,12 @@ def check(talks=None, quiet=False, drafts=False):
                 if [n for n, _ in c["ops"]].count("takecr") and not any(
                         n == "ifcr" for n, _ in c["ops"]):
                     bad.append("%s.%s: takecr without ifcr" % (t["name"], nd["name"]))
+                for n, v in c["ops"]:               # (22.16.2) TF_TAKEN is the site's
+                    f = (v[0] if v else None) if isinstance(v, (tuple, list)) else v
+                    if n in ("set", "clear", "ifflag", "ifnot") and f == TF_TAKEN and (
+                            t["name"] not in TAKE_TALKS or n != "set"):
+                        bad.append("%s.%s: flag %d is TF_TAKEN (a take talk's set only)" % (
+                            t["name"], nd["name"], TF_TAKEN))
                 for n, v in c["ops"]:               # (20.13) a spend is a requirement
                     if n == "take" and not any(m == "has" and w == v for m, w in c["ops"]):
                         bad.append("%s.%s: take %s without its has (write need)" % (

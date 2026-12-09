@@ -770,6 +770,21 @@ si_tick:
     jne .x
     test byte [RN + RRRN_FLAGS], 1  ; (RUNF_ALIVE)
     jz .x
+    test byte [FS_flags], FSF_PROV  ; (RR_ABI 116, 22.15.4) THE CIVIL FACT: a
+    jz .np                          ; civil ship provoked - its faction's bit
+    and byte [FS_flags], ~FSF_PROV & 0FFh ; in RRRN_CIVF (1..8; 0 or past:
+    mov cl, [FS_edisp]              ; nothing), the segment's recording LOST
+    and cl, 15
+    jz .pl
+    cmp cl, 8
+    ja .pl
+    dec cx
+    mov al, 1
+    shl al, cl
+    or [RN + RRRN_CIVF], al
+.pl:
+    or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
+.np:
     call .show
     mov al, [NV + NVB_HERE]
     cmp al, [RN_LANE + RRLN_SHERE]
@@ -890,8 +905,14 @@ si_tick:
     mov ah, SI_VISITED
     mov dl, [RN + RRRN_NODE]
     call si_sput
-    cmp byte [SI_KIND], SI_FIGHT
-    jne .e
+    mov al, [SI_KIND]
+    cmp al, SI_FIGHT
+    je .fi
+    cmp al, SI_CIVIL + 1        ; (RR_ABI 116, 22.15.5) TRAFFIC and CONTACT:
+    ja .e                       ; a CIVIL ship
+    call si_civil
+    jmp short .e
+.fi:
     call si_fight
     mov al, [SI_ID]
     mov ah, SI_SPENT
@@ -1055,7 +1076,9 @@ si_fight:
     mov [NV + NVB_SPAWN + 4], ax
     mov [NV + NVB_SPAWN + 6], ax
     mov word [NV + NVB_SPAWN + 8], NV_ENEMY_HU
-    mov bl, [NV + NVB_SPAWN + 3]
+    mov byte [NP_EVT], 1        ; (the frame says INTERCEPTED)
+si_pilot:                       ; (and si_civil's) the record's pilot: its
+    mov bl, [NV + NVB_SPAWN + 3] ; faction's, the seed's bit 5
     and bl, (1 << FSPAWN_TSH) - 1
     cmp bl, NV_NFAC
     jb .pf
@@ -1072,8 +1095,55 @@ si_fight:
     mov al, [es:nv_pilots + bx]
     pop es
     mov [NV + NVB_SPAWN + FSPAWN_PILOT], al
-    mov byte [NP_EVT], 1        ; (the frame says INTERCEPTED)
     ret
+
+; si_civil - (RR_ABI 116, REGULUS-SPEC 22.15.5) a TRAFFIC or CONTACT site's
+; CIVIL ship: rrnav.civil_spawn - the site's holder (0: the system's), the
+; node's danger tier, nv_civil's hull by the holder's row and the sim seed's
+; bits 6-7 (its FIGHTS BACK bit the profile's SPAWN_FIGHTS, profile 0; else
+; profile 2), CIV_X abeam and CIV_Z ahead, the holder's pilot. No
+; INTERCEPTED. Clobbers AX BX CX DX SI
+si_civil:
+    mov byte [NV + NVB_SPAWN], 1
+    mov al, [SI_FAC]
+    or al, al
+    jnz .f
+    mov al, [SY + 14]
+.f:
+    and al, 15
+    mov ch, [SY + 13]
+    cmp ch, FTIER_MAX
+    jbe .t
+    mov ch, FTIER_MAX
+.t:
+    mov cl, FSPAWN_TSH
+    shl ch, cl
+    or ch, al
+    mov [NV + NVB_SPAWN + 3], ch
+    dec ax                      ; the row: faction - 1 (0, or past the
+    cmp al, NV_CIVNFAC          ; table: the first's)
+    jb .r
+    xor al, al
+.r:
+    shl al, 1
+    shl al, 1
+    mov bl, [FS_seed]
+    mov cl, 6
+    shr bl, cl
+    add bl, al
+    xor bh, bh
+    mov al, [es:nv_civil + bx]
+    mov ah, FSPAWN_CIVIL | 2
+    test al, NV_CIVFIGHTS
+    jz .p
+    and al, ~NV_CIVFIGHTS & 0FFh
+    mov ah, FSPAWN_CIVIL | FSPAWN_FIGHTS
+.p:
+    mov [NV + NVB_SPAWN + 1], ax
+    mov word [NV + NVB_SPAWN + 4], NV_CIV_X
+    mov word [NV + NVB_SPAWN + 6], 0
+    mov word [NV + NVB_SPAWN + 8], NV_CIV_Z
+    jmp si_pilot
 
 ; si_find - AL = a site's id of HERE's node (RRRN_NODE) -> CF=0 SI_ID,
 ; SI_KIND, SI_FAC, SI_SEED its; CF=1 no such site. Clobbers all but DS ES BP

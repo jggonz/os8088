@@ -348,7 +348,7 @@ sn_service:
     jne .pl
     mov es, [rr_ctx + RRC_STATE]    ; ...and so does an enemy come or gone:
     mov al, [es:FS_flags]           ; EVERY input of the song's KEY is
-    and al, FSF_ENEMY               ; compared each service, so every way out
+    and al, FSF_ENEMY | FSF_CIVIL   ; compared each service, so every way out
     cmp al, [sn_lfe]                ; of a state plays the song of the state
     jne .pl                         ; under it at once (14.3's table)
     mov es, [rr_ctx + RRC_SCENE]    ; ...and a STING NAV asked for: at once,
@@ -483,8 +483,8 @@ sn_depart:
 sn_poll0:
     mov es, [rr_ctx + RRC_STATE]
     mov al, [es:FS_flags]
-    and al, FSF_ENEMY
-    mov [sn_lfe], al                ; (the enemy bit this key was made with)
+    and al, FSF_ENEMY | FSF_CIVIL   ; (RR_ABI 116: a provocation is a change)
+    mov [sn_lfe], al                ; (the enemy bits this key was made with)
     RR_SVC RRSV_SNDINFO
     mov [sn_si], al
     mov es, [rr_ctx + RRC_SDS]      ; the debug block: the mode row in force
@@ -508,8 +508,10 @@ sn_poll0:
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_NEW | RRSNF_LOAD
     jnz .k                          ; A FLIGHT ASKED FOR AND NOT SET UP YET
-    test byte [es:FS_flags], FSF_ENEMY  ; (12.8.1): the block is the last
-    jz .k                           ; flight's, whose enemy is nobody's now
+    mov ah, [es:FS_flags]           ; (12.8.1): the block is the last
+    and ah, FSF_ENEMY | FSF_CIVIL   ; flight's, whose enemy is nobody's now;
+    cmp ah, FSF_ENEMY               ; (RR_ABI 116, 22.15.3) COMBAT: a civil
+    jne .k                          ; ship plays the system's song on
     or al, SN_FIGHT
 .k:
     cmp al, [sn_key]
@@ -1627,7 +1629,7 @@ SNV sn_pollt, 1
 SNV sn_mode, 1                      ; the mode row last seen
 SNV sn_key, 1                       ; ...and the song's key (sn_poll0)
 SNV sn_want, 1                      ; the song wanted, 0FFh none
-SNV sn_lfe, 1                       ; FS_flags' FSF_ENEMY when the key was made
+SNV sn_lfe, 1                       ; FS_flags' FSF_ENEMY|CIVIL when the key was made
 SNV sn_ltick, 2                     ; the simulation's tick last read
 SNV sn_lres, 1                      ; ...and its result
 SNV sn_alarm, 1                     ; ticks to the next alarm

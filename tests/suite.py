@@ -4029,7 +4029,8 @@ SOAK = [
         "the spine's rr_sv_tentry, SCR's nv_tfind and nv_live as assembled "
         "under unicorn (every topic entry byte for byte and its refusals; "
         "the call's registers; the live FACTION for every livery and "
-        "pilot); red arms: a pack keeping `faction`, the spine's `add si, "
+        "pilot; a CIVIL ship's HULL, SHIELD and THREAT NONE - CIVIL, 22.15.6); "
+        "red arms: a pack keeping `faction`, the spine's `add si, "
         "bx` gone, nv_live one shift short",
         needs=("nasm", "unicorn")),
     Row("t_regulus_talk", "soak", py("tests/unit/t_regulus_talk.py"), 2.0,
@@ -4167,7 +4168,9 @@ SOAK = [
         "NOTHING TO SALVAGE); the refusals (too fast, in contact, outside, "
         "animating, no salvage, outside a run) and a full hold (HOLD FULL) change "
         "nothing. Red arms: rl_csalv zeroed, GLEANER's add skipped, a wreck's "
-        "base made a belt's",
+        "base made a belt's. 22.16 (RR_ABI 116): R at every salvage SITE "
+        "(192 cases) SPENT as rrsite.take_spent, then NOTHING TO SALVAGE; "
+        "red arm: the site test jumped over",
         wants=("build/rrscr.bin",), needs=("unicorn",)),
     Row("regulus-gen-exact", "soak", py("tests/unit/t_regulus_genmod.py"), 20.0,
         "REGULUS-SPEC 18.3, 18.4: NAV's SYSTEM GENERATOR (rrgen.inc) in the "
@@ -4206,7 +4209,24 @@ SOAK = [
         "second tick changing nothing; the ARRIVAL at a FIGHT site spawning "
         "and SPENT, at the others VISITED; INTEL's in_resolve giving HERE's "
         "record back with its sites (si_keep, si_back). Red arms: si_w "
-        "doctored, and in_resolve without si_back, must diverge",
+        "doctored, and in_resolve without si_back, must diverge. 22.15 "
+        "(RR_ABI 116): a TRAFFIC/CONTACT arrival's CIVIL spawn record byte "
+        "for byte as rrsite.arrive, and a provoked civil ship's RRRN_CIVF "
+        "bit as rrsite.provoked; red arms: the CIVF `or` gone, nv_civil's "
+        "hulls swapped",
+        needs=("nasm", "unicorn")),
+    # (2026-12-09: measured 5.4 s wall on a 4-core box, the tree reused)
+    Row("regulus-civil-exact", "soak", py("tests/unit/t_regulus_civil.py"), 6.0,
+        "REGULUS-SPEC 22.15: FLT's CIVIL SHIPS in the ASSEMBLED rrflt.bin "
+        "under unicorn's 8086, fl_sim by label against rrsim.tick, both "
+        "blocks after every tick: a liner and a FEDS prowler cruised past "
+        "(AI_CIVIL, nothing fired, no fight counted), a liner fired on "
+        "(provoked: it FLEES and jumps), a mattock and a talon at tier 3 "
+        "fired on (they FIGHT BACK: RRST_FIGHTS at the provocation); "
+        "fl_reload beside a civil ship, a hostile and none as rrsim.reload; "
+        "the instructions a tick civil against hostile. Red arms: the "
+        "spawn's FAI_CIVIL doctored and the provocation never taken must "
+        "part a flight",
         needs=("nasm", "unicorn")),
     Row("regulus-intel", "soak", py("tests/unit/t_regulus_intel.py"), 2.0,
         "REGULUS-SPEC 21.15: INTEL as ASSEMBLED, under unicorn's 8086, the "
@@ -4231,7 +4251,9 @@ SOAK = [
         "NAV's RRSIQ_SHOW appends HERE's known sites as rrsite.append. Red "
         "arms: si_dig's shift, the HIGH VALUE threshold, the new site's seed, "
         "line 3's VISITED, the beacon's WHERE and the show's id range, each "
-        "doctored, must diverge",
+        "doctored, must diverge. 22.16 (RR_ABI 116): SCR's nv_sitet at a "
+        "take talk - a fuel/stores/stash deferred until the TAKEN flag, then "
+        "SPENT; a HERE change forgets it; red arm: the take range doctored",
         needs=("nasm", "unicorn")),
     Row("regulus-save-exact", "soak", py("tests/unit/t_regulus_save.py"), 60.0,
         "REGULUS-SPEC 18.22 and 19.7 (Waves G7, H1): the SAVE SLOTS as "

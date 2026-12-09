@@ -47,6 +47,8 @@ import rrsite as S                                          # noqa: E402
 import t_regulus_genmod as T                                # noqa: E402
 import t_regulus_intel as I                                 # noqa: E402
 import os88build                                            # noqa: E402
+import rrsim as SIM                                         # noqa: E402
+import rrnav as N                                           # noqa: E402
 
 K = T.K
 SYS = K["RRST_SYS"]
@@ -245,9 +247,88 @@ def main():
     check(not dbad and dn >= 10, "THE DISCOVERY: %d hidden sites found at their anchors - the "
           "record equals rrsite.found, the site KNOWN, the segment LOST; HERE unchanged, nothing"
           % dn, "REGULUS-SPEC 22.9: " + "; ".join(dbad))
-    # THE ARRIVAL at a FIGHT site, and at a talking one
-    fbad, fn, tn = [], 0, 0
-    for gs in seeds[:3]:
+    # THE ARRIVAL at a FIGHT site, at a TRAFFIC or CONTACT one (its CIVIL
+    # ship, 22.15.5: the spawn record byte for byte), and at a talking one
+    fbad, fn, tn, cn = arrivals(nav, V, seeds[:3])
+    check(not fbad and fn and tn and cn, "THE ARRIVAL: %d FIGHT sites spawn their hostiles and "
+          "are SPENT; %d TRAFFIC and CONTACT sites VISITED with their CIVIL ship's spawn record "
+          "equal rrsite.arrive's (rrnav.civil_spawn) byte for byte, no INTERCEPTED; %d others "
+          "VISITED, nothing spawned" % (fn, cn, tn), "REGULUS-SPEC 22.10, 22.15.5: " + "; ".join(fbad))
+    # THE CIVIL FACT (22.15.4): SF_PROV at a run's tick start
+    pbad, pn = provocations(nav, V, seeds[0])
+    check(not pbad and pn, "THE CIVIL FACT: SF_PROV with each faction in edisp (0..9) - "
+          "RRRN_CIVF, the flags and the segment's LOST equal rrsite.provoked (%d cases)" % pn,
+          "REGULUS-SPEC 22.15.4: " + "; ".join(pbad))
+    pat = bytes([0x08, 0x06]) + struct.pack("<H", RUN + K["RRRN_CIVF"])     # or [RUN+CIVF], al
+    at = [i for i in range(len(img)) if img.startswith(pat, i)]
+    if check(len(at) == 1, "si_tick's `or [RN + RRRN_CIVF], al` is in rrnav.bin once",
+             "no red arm (%d)" % len(at)):
+        red = bytearray(img)
+        red[at[0]:at[0] + 4] = b"\x90" * 4
+        rn = T.Nav(bytes(red))
+        rn.call(K["RRV_INIT"])
+        rb, _ = provocations(rn, V, seeds[0])
+        check(rb, "RED ARM: the fact not written parts THE CIVIL FACT", "if not, it is checked by nothing")
+    at = img.find(N.civil_bytes())
+    if check(at > 0 and img.count(N.civil_bytes()) == 1, "nv_civil is in rrnav.bin once",
+             "no red arm"):
+        red = bytearray(img)
+        red[at], red[at + 1] = red[at + 1], red[at]
+        red[at + 4], red[at + 5] = red[at + 5], red[at + 4]
+        rn = T.Nav(bytes(red))
+        rn.call(K["RRV_INIT"])
+        rb = arrivals(rn, V, seeds[:3])[0]
+        check(rb, "RED ARM: nv_civil's hulls swapped parts THE ARRIVAL", "if not, the civil "
+              "ship's hull is checked by nothing")
+        if rb:
+            print("t_regulus_site: red arm (nv_civil): %s" % rb[0])
+    ins.sort()
+    mean = sum(n for n, _, _ in ins) // max(1, len(ins))
+    print("t_regulus_site: instructions an ENTRY (si_enter: the node's sites made and "
+          "appended): mean %d over %d nodes, worst %d (seed %04X node %d)"
+          % (mean, shown, ins[-1][0], ins[-1][1], ins[-1][2]))
+    print("t_regulus_site: instructions a TICK with HERE unchanged (si_tick through the "
+          "door, the door's own included): worst %d over %d" % (max(idle or [0]), len(idle)))
+    rest(nav, img, V, seeds, shown, dn, t0)
+
+
+def provocations(nav, V, gs):
+    """si_tick with SF_PROV and each faction in edisp -> ([what differs], n)"""
+    bad, n = [], 0
+    nav.call(K["RRV_SELFTEST"], gs, 1 << 8)
+    blk = bytearray(peek(nav, RUN, KEPT))
+    fo, eo = SIM.offs_of("flags"), SIM.offs_of("edisp")
+    for f in range(10):
+        for civf in (0, 0x21):
+            run = bytearray(blk)
+            run[G.run_at("run_civf")] = civf
+            nav.poke(RUN, run)
+            here = peek(nav, NAVB + V["NVB_HERE"], 1)[0]
+            nav.poke(SHERE, [here])
+            nav.poke(REC_FLAGS, [0])
+            flags = SIM.SF_SYS | SIM.SF_PROV | (SIM.SF_ENEMY if f & 1 else 0)
+            nav.poke(fo, [flags])
+            nav.poke(eo, [f | SIM.SPAWN_CIVIL])
+            nav.call(K["RRV_SELFTEST"], 0, 5 << 8)
+            want, wf, rec = S.provoked(bytes(run), flags, f | SIM.SPAWN_CIVIL)
+            got = peek(nav, RUN, KEPT)
+            gf = peek(nav, fo, 1)[0]
+            lost = peek(nav, REC_FLAGS, 1)[0] & K["RRSRF_LOST"]
+            if got != want[:KEPT] or gf != wf or not lost:
+                bad.append("faction %d, CIVF %02X: CIVF %02X (want %02X), flags %02X (want %02X), "
+                           "LOST %d" % (f, civf, got[G.run_at("run_civf")],
+                                        want[G.run_at("run_civf")], gf, wf, bool(lost)))
+                return bad, n
+            n += 1
+    return bad, n
+
+
+def arrivals(nav, V, seeds):
+    """the arrival at every site of the first nodes -> ([bad], fights,
+    talking, civil)"""
+    fbad, fn, tn, cn = [], 0, 0, 0
+    so = SIM.offs_of("seed")
+    for gs in seeds:
         g = G.galaxy(gs)
         nav.call(K["RRV_SELFTEST"], gs, 1 << 8)
         blk = bytearray(peek(nav, RUN, KEPT))
@@ -269,14 +350,20 @@ def main():
                 nav.poke(SANCH, [0xFF] * 6)
                 nav.poke(NAVB + V["NVB_HERE"], [p])
                 nav.poke(NAVB + V["NVB_SPAWN"], [0])
+                nav.poke(so, struct.pack("<H", (gs * 7 + p * 977 + i * 31) & 0xFFFF))
                 nav.call(K["RRV_SELFTEST"], 0, 5 << 8)
                 st = S.state_get(bytearray(peek(nav, RUN, KEPT)), i, sid)
                 spawn = peek(nav, NAVB + V["NVB_SPAWN"], 11)
                 flag = peek(nav, SYS + 16 + 16 * p + 9, 1)[0]
+                seed = struct.unpack("<H", peek(nav, so, 2))[0]
                 if kind == S.K_FIGHT:
                     ok = st == S.ST_SPENT and spawn[0] == 1 and flag & S.SITEF_SPENT \
                         and spawn[3] & 31 == (poi[10] or rec[14]) & 15
                     fn += 1
+                elif kind in (S.K_CIVILIAN, S.K_DISCUSSION):
+                    _r, _u, want = S.arrive(run2, rec, i, p, seed)
+                    ok = st == S.ST_VISITED and spawn == want and not flag & S.SITEF_SPENT
+                    cn += 1
                 else:
                     ok = st == S.ST_VISITED and spawn[0] == 0 and not flag & S.SITEF_SPENT
                     tn += 1
@@ -286,15 +373,10 @@ def main():
                     break
             if fbad:
                 break
-    check(not fbad and fn and tn, "THE ARRIVAL: %d FIGHT sites spawn their hostiles and are SPENT; "
-          "%d others VISITED, nothing spawned" % (fn, tn), "REGULUS-SPEC 22.10: " + "; ".join(fbad))
-    ins.sort()
-    mean = sum(n for n, _, _ in ins) // max(1, len(ins))
-    print("t_regulus_site: instructions an ENTRY (si_enter: the node's sites made and "
-          "appended): mean %d over %d nodes, worst %d (seed %04X node %d)"
-          % (mean, shown, ins[-1][0], ins[-1][1], ins[-1][2]))
-    print("t_regulus_site: instructions a TICK with HERE unchanged (si_tick through the "
-          "door, the door's own included): worst %d over %d" % (max(idle or [0]), len(idle)))
+    return fbad, fn, tn, cn
+
+
+def rest(nav, img, V, seeds, shown, dn, t0):
     # INTEL'S REMAKE: HERE's sites across in_resolve
     nav2 = I.Mod("rrnav")
     nav2.verb(K["RRV_INIT"])
