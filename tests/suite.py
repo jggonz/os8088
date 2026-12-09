@@ -4151,6 +4151,17 @@ SOAK = [
         "never empty); the mode row runs W2.DRAW and V.PRESENT. Red arms: KILLED "
         "made SHIP's in sh_rsk, ADRIFT's tilt sine made its cosine",
         needs=("nasm", "unicorn"), wants=("build/rrshl.bin",)),
+    Row("t_regulus_r3tab", "soak", py("tests/unit/t_regulus_r3tab.py"), 0.5,
+        "REGULUS-SPEC 11.4.1: R3D MAKES SIN, RECIP, RANGE and r3_fcos at its "
+        "first INIT on an image - each of the four ASSEMBLED builds (rr3dh, "
+        "rr3dc, rr3dp, rr3dk) under unicorn's 8086 ships only the recipes "
+        "rrtables emits, and r3_init (far, as the spine enters it) leaves the "
+        "four tables equal to rrtables' and rrrender's byte for byte; a second "
+        "INIT on that image makes nothing; rrtables.guest_tables agrees. Red "
+        "arms: a byte of the range stream flipped, RECIP's rounding INC made a "
+        "NOP",
+        needs=("unicorn",), wants=("build/rr3dh.bin", "build/rr3dc.bin",
+                                   "build/rr3dp.bin", "build/rr3dk.bin")),
     Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 125.0,
         "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
         "build) run under unicorn's 8086 with a spine of the row's own "
