@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 138         ; the spine refuses a module built with another
+RR_ABI          equ 139         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -521,6 +521,14 @@ RR_ABI          equ 138         ; the spine refuses a module built with another
                                 ; saved part 650 -> 730 and RRRN_NODES on up
                                 ; 80; RRRS_V 14; the link's RRSL_MSN and
                                 ; RRSL_MOFF (RRSL_SIZE 70); NE_MSN, NE_KILLS
+                                ; 139: ENCOUNTER VALUES AND OPS (REGULUS-SPEC
+                                ; 23.16): a record's V0 / V1 SCALED at the fire
+                                ; by the place's tier, a REWARD (ER_SPAWN bits
+                                ; 5-6) nudged by standing; TLK's IFFUEL,
+                                ; TAKEFUEL, GIVEFUEL built (SUBSPACE fuel) and a
+                                ; resource's amount $0 / $1 resolved; THE
+                                ; HELD PLACE (23.4.3, 23.16.5): NE 38 bytes
+                                ; (NE_HDIR, NE_HOLD)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

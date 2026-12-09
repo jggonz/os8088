@@ -160,7 +160,7 @@ text {@SCW.HI} MEMBERSHIP DRIVE. JOIN THE UNION AND WE ONLY ROB YOU AT THE
 text MEMBERS' RATE.
 para
 text DUES ARE {0} CREDITS. NON-MEMBERS PAY THE OTHER RATE. IN HULL.
-choice PAY THE DUES, {0} CR : ifcr $0; takecr $0; rep 3 1 -> JOINED
+choice PAY THE DUES, {0} CR : ifcr $0; takecr $0; rep SCALLYWAGS 1 -> JOINED
 choice @FIGHT -> END
 
 node JOINED

@@ -7280,6 +7280,53 @@ CONTINUES between the sun and the planet, so the tender's talk opens after
 CONTINUE. Their red arm `ENCBASERED=1` zeroes the base and both legs go
 red at the window.
 
+## Encounters, wave E6 part A: values that scale, rewards that will listen, and the held place (`RR_ABI` 137, 2026-12-09)
+
+**The ask.** Fifty standalone encounters - and before them, the owner's
+two rules for every one of them: an encounter SCALES itself, and a
+positive outcome with a faction is ready to be nudged by your standing
+with it, once standing exists.
+
+**One rule, one place.** The missions plan had already chosen its pay
+scale: V x (4 + tier) / 4, three shifts and an add. Encounters take the
+same rule rather than a second one, and take it at the one moment every
+reader is downstream of - NAV's fire. The talk's `{0}`, a `takecr $0` and
+now a `give ORE $0` all read the scaled value; the last needed TLK to
+resolve `$0` / `$1` as an AMOUNT of a good, which it had only done for
+credits. That cost TLK 90 bytes and would have crossed its 14 KB slot by
+eight; 13 came back by letting jump fuel read the amount TLK had just
+resolved instead of resolving it twice, and by sharing a tail.
+
+**A hook that answers zero, on purpose.** Standing belongs to the missions
+wave, which is not merged. So the reward nudge (+v x s / 64, +23% at +15)
+is built and tested, and its one input - `ne_rep` - answers 0, marked in
+the source as neutral until standing lands. The test doctors it to +15
+and watches the guest follow the model, then watches it part from a model
+with no standing.
+
+**The held place.** The owner's check, relayed: build 23.4.3 exactly - a
+ship at a belt, a wreck or a comet means the place loses its local object
+and is drawn only as its backdrop FORM while the ship is there; the one
+guest slot holds the ship; the place comes back when the ship goes. It
+came to 146 bytes of NAV: at the fire, the local object cleared and the
+nose remembered; in the frame, the form drawn along that direction; when
+the ship is gone, the object put back 3 km dead ahead. Two honest gaps: a
+place with no form (most hand-made belts, half the generated wrecks) shows
+nothing while held, because HERE is on no sky sphere and 23.4.3's "map
+square" would need a marker path of its own; and a beacon, which never
+has a form, takes no ship on arrival at all.
+
+**A station beside a ship** was already the rule and the code: FLT flags a
+CIVIL ship as present like any other, so the station is held in the fight
+band (never its near level) and its backdrop stays FAST. One MartyPC
+figure for the worst case, rrbench's area 8 bad scene (a gunship at near
+detail 250-400 m swept round the crosshair, both mounts firing, the
+station in the area) on the XT's VGA: **361,812 cycles a frame mean,
+421,313 the worst tenth**, against the 318,182 target - 14% over, where
+the planet bad scene measured 321,242 at its base. An encounter's ship
+holds at ENEMY_HU, not 250 m, so it costs less than that; but the figure
+is over the budget and is reported as it is.
+
 ## Missions, wave M1: the contract, the state and the reference (`RR_ABI` 138, REGULUS.SAV v14, 2026-12-09)
 
 **The story.** The owner read the missions plan and said *"I think all of
