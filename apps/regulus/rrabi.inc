@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 117         ; the spine refuses a module built with another
+RR_ABI          equ 118         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -419,7 +419,14 @@ RR_ABI          equ 117         ; the spine refuses a module built with another
                                 ; RUN block's RRRN_CIVF (278, the hooks 279
                                 ; up, 5), NVF_CONTACT COMBAT only, CONTACT's
                                 ; POI a pod, talk flag 15 TF_TAKEN
-                                ; 117: RRSV_FLUSH (28, RRSV_COUNT 29): a kept
+                                ; 117: STN SPLIT (REGULUS-SPEC 19.13.2): TLK,
+                                ; the pages and the talks, a module of its own
+                                ; (RRM_TLK 19) in a slot of its own (RRS_M5 9,
+                                ; RR_NSLOT 10: the debug block's RRDB_SLOTID
+                                ; 46 -> 48, to 57, the spare), read with a
+                                ; GROUP of its own (7.6.7); the link's RRSL_PG,
+                                ; RRSL_PGSVC, RRSL_PGSEG, RRSL_PGB (RRSL_SIZE 60)
+                                ; 118: RRSV_FLUSH (28, RRSV_COUNT 29): a kept
                                 ; write wanted now - the return door (15.4.1:
                                 ; SHL's black box shares NEW RUN's bss)
 
@@ -460,6 +467,9 @@ RRM_VIDC        equ 17          ; slot V   VID's CGA build (rrvid.asm -DVIDB_CGA
 RRM_SCR         equ 18          ; slot M3  NAV's SCREENS: the panel's two forms,
                                 ;          the hails, the map and the dock
                                 ;          screen (REGULUS-SPEC 17.21)
+RRM_TLK         equ 19          ; slot M5  STN's PAGES and TALKS: the tutorial,
+                                ;          the conversations, their ops and
+                                ;          INTEL's learn (REGULUS-SPEC 19.13.2)
 RRM_CK          equ 0xFE        ; (no module: the cockpit composer's home, a
                                 ;  name for RRMB_EVICT alone - RR_ABI 87)
 
@@ -484,7 +494,10 @@ RRS_M3          equ 7           ; the THIRD: NAV's screens (SCR), beside NAV
 RRS_M4          equ 8           ; the FOURTH: STN, the view screens of the
                                 ; hold and the station (REGULUS-SPEC 19.13),
                                 ; named only by the rows HOLD and STATION
-RR_NSLOT        equ 9
+RRS_M5          equ 9           ; the FIFTH: TLK, the pages and the talks STN
+                                ; hands it (REGULUS-SPEC 19.13.2), named by the
+                                ; same two rows; its keys are M4's place's
+RR_NSLOT        equ 10
 
 ; THE SLOT IS ALSO THE LOADER'S READ BUFFER (apps/os88pinto.inc): the packed
 ; stream is read into the top of the slot and expanded down onto offset 0, so
@@ -932,7 +945,39 @@ RRSL_INTEL      equ 52          ; db 1: an INTEL grant is pending (REGULUS-SPEC
                                 ; 21.15.5) - rrintel.inc's in_grant writes it,
                                 ; NAV's next safe TICK makes the pending
                                 ; nodes' systems (in_resolve) and writes 0
-RRSL_SIZE       equ 53
+RRSL_PG         equ 53          ; db THE PAGES HANDED TO TLK (RR_ABI 117,
+                                ; REGULUS-SPEC 19.13.2): STN's FRAME writes it,
+                                ; TLK's FRAME - the next stage of the same
+                                ; frame - takes it and writes 0. Bits 0-1 the
+                                ; kind (PGK_*: 1 the tutorial, 2 a talk; 3
+                                ; RRPG_DROP), 2-3 where they go back to (0
+                                ; the flight, 1 the hold, 2 the station),
+                                ; RRPG_STATE a talk out of STATE's talk block
+                                ; (else the run's backstory), RRPG_PIN opened
+                                ; by the arrival, RRPG_ARM the keys armed;
+                                ; RRPG_KEEP alone: a new geometry under the
+                                ; pages - the page drawn afresh where it was
+RRPG_DROP       equ 3           ;   STN opened afresh: any pages put away
+RRPG_STATE      equ 10h
+RRPG_PIN        equ 20h
+RRPG_ARM        equ 40h
+RRPG_KEEP       equ 80h
+RRSL_PGSVC      equ 54          ; db ...with STN's services NOT offered (its
+                                ; st_svc, RRSS_*) | RRPG_LIVE: the record
+                                ; brought up to the flight (st_live, st_hud's)
+RRPG_LIVE       equ 80h
+RRSL_PGSEG      equ 55          ; 4: ...and the card's pages, the one ON THE
+                                ; GLASS first (st_pg0, st_pg1: st_geo's
+                                ; choice, made once an opening, by STN)
+RRSL_PGB        equ 59          ; db THE PAGES DONE (RR_ABI 117): TLK writes
+                                ; it, STN's next FRAME takes it and writes 0 -
+                                ; RRPGB_* | RRPG_ARM (the keys armed)
+RRPGB_FLIGHT    equ 1           ;   back to the flight (st_close)
+RRPGB_HOLD      equ 2           ;   ...the hold, drawn afresh (st_open)
+RRPGB_STATION   equ 3           ;   ...the station, drawn afresh (st_open)
+RRPGB_DOCK      equ 4           ;   a talk's DOCK: the foot strip put back,
+                                ;   the mode STATION (TLK wrote RRSL_STN)
+RRSL_SIZE       equ 60
 RR_SCENE_USED   equ RRSL + RRSL_SIZE ; SCENE's last placed byte (the link is its
                                 ; last region): rrbudget's used/size line
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
@@ -1699,9 +1744,10 @@ RRDB_FRAMES     equ 12          ; dd frames presented
 RRDB_SPINE      equ 16          ; dw the spine's own data segment
 RRDB_SEGS       equ 18          ; RR_NSEG x dw: STATE, SCENE, COMPOSE, ...
 RRDB_SLOTSEG    equ 28          ; RR_NSLOT x dw: a slot's data segment, 0 empty
-RRDB_SLOTID     equ 46          ; RR_NSLOT x db: its occupant's RRM_*; 55..57
-                                ;    spare (RR_ABI 107: slot X2 retired, and
-                                ;    nothing after the arrays moved)
+RRDB_SLOTID     equ 48          ; RR_NSLOT x db: its occupant's RRM_* (46 until
+                                ;    RR_ABI 117's slot M5 took a word of
+                                ;    SLOTSEG; X2's retirement had left 55..57
+                                ;    spare, so nothing after the arrays moved)
 RRDB_FSXM       equ 58          ; db the FSXM_* mode, RRG_NOMODE outside
 RRDB_CROSS      equ 59          ; db boundary crossings, the last whole frame
 RRDB_NTICK      equ 60          ; db ticks the last frame caught up

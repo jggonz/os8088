@@ -139,7 +139,7 @@ def one(tag, machine, form, lst):
         # 2. THE STATION'S HAIL
         ungreet(m, p)
         sname, hail = hail_of(m, p, home)
-        st = RH.Stn(m, p, lst, form)
+        st = RH.Stn(m, p, RA.tl(), form, "M5")     # (the talk: TLK's, 19.13.2)
         rows, n = RA.typed(m, p, lst, lambda: m.key("KeyC"), cells, nrows)
         check(p.block()["mode"] == K["RRMO_HOLD"] and stn(m, p, lst, "st_pgk")[0] == 2
               and stn(m, p, lst, "st_tnode")[0] == hail,
@@ -196,7 +196,7 @@ def one(tag, machine, form, lst):
         p.wait_ticks(30)
         # JUST PASSING: the talk ends with nothing, back to the flight
         ungreet(m, p)
-        go_e, go_r = lst.label("st_pgo"), lst.after_call("st_pgo", "st_frame")
+        go_e, go_r = RA.tl().label("st_pgo"), RA.tl().after_call("st_pgo", "tl_frame")
         COSTS.append((tag, "C: the hail's open", st.cycles_of(go_e, go_r, lambda: m.key("KeyC"))))
         p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "HOLD (the hail)", 20.0)
         p.wait_ticks(4)

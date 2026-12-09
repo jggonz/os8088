@@ -5044,11 +5044,16 @@ def emit_stn(outdir):
     assert all(part_item(q) == part_item(1) - 1 + q for q in range(1, PART_N))
     assert UP_CAP == {UP_FOCUS: 2} and len(UP_NAMES) == 13
     # the names (10, NUL-padded) and short words (2): a weapon's stats 0..12,
-    # then the SHIELD part's two (13, 14), then the PLANT part's (15, 16)
+    # then the SHIELD part's two (13, 14), then the PLANT part's (15, 16).
+    # STN's WORDS alone - these and the detail panel's below - are fenced
+    # %ifndef STN_NOWORDS: TLK (rrtlk.asm, REGULUS-SPEC 19.13.2) assembles
+    # this file for the tables and draws no panel
+    L.append('%ifndef STN_NOWORDS')
     L.append('stn_upn: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '').encode().ljust(10, b'\0'))
                                           for n_ in UP_NAMES + UPS_NAMES[1:] + UPP_NAMES[1:]))
     L.append('stn_upl: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '  ').encode())
                                           for n_ in UP_LABEL + UPS_LABEL[1:] + UPP_LABEL[1:]))
+    L.append('%endif')
     L.append('stn_upfit: dw %s' % ', '.join(str(sum(1 << x for x in range(1, 13) if w_ and up_fits(w_, x)))
                                             for w_ in range(W_N)))
     for k, (x, y) in enumerate(msg_slot(f) for f in ('lo', 'herc')):
@@ -5061,10 +5066,11 @@ def emit_stn(outdir):
     L += ['STN_NICON equ %d' % IC.ICON_N, 'STN_ICUNK equ %d' % IC.ICON_UNKNOWN,
           'STN_ICPART equ %d' % IC.ICON['part'], 'STN_PANR equ %d' % PANEL_ROWS, 'STN_ICC equ %d' % ICON_CELLS]
     assert all(len(t) <= body_w('lo') for d in UTIL_DESC.values() for t in d)
+    L.append('STN_NGDESC equ %d' % (max(GOOD_DESC) + 1))     # (items past it: no line)
+    L.append('%ifndef STN_NOWORDS')
     L.append('stn_udesc: dw %s' % ', '.join('stn_ud%d' % u if u in UTIL_DESC else '0' for u in range(U_N)))
     for u, (a, b) in sorted(UTIL_DESC.items()):
         L.append("stn_ud%d: db '%s', 0, '%s', 0" % (u, a, b) if b else "stn_ud%d: db '%s', 0, 0" % (u, a))
-    L.append('STN_NGDESC equ %d' % (max(GOOD_DESC) + 1))     # (items past it: no line)
     L.append('stn_gdesc: dw %s' % ', '.join('stn_gd%d' % i if i in GOOD_DESC else '0'
                                             for i in range(max(GOOD_DESC) + 1)))
     for i, t in sorted(GOOD_DESC.items()):
@@ -5073,6 +5079,7 @@ def emit_stn(outdir):
                                           for m in (0, 1) for f in range(8)))
     for (m, f), t in sorted(FX_WORDS.items()):
         L.append("stn_fx%d: db '%s', 0" % (8 * m + f, t))
+    L.append('%endif')
     os.makedirs(outdir, exist_ok=True)
     with open(os.path.join(outdir, 'rrstn.inc'), 'w') as f:
         f.write('\n'.join(L) + '\n')

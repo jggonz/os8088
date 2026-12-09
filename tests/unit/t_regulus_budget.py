@@ -35,7 +35,7 @@ caught by something that is not the gate:
     rrabi.inc says, and the total is the launch claim - and NO module cache
     row (RR_ABI 70): the row after MODELS is the first lazy module;
   * THE RESIDENT MODULES (REGULUS-SPEC 7.4): every module with alternates
-    is marked so and no other is; FLT, NAV, SCR, SHL, SND and STN are a
+    is marked so and no other is; FLT, NAV, SCR, SHL, SND, STN and TLK are a
     GROUP's (7.6, RR_ABI 87: RRMC_GRP) and no alternate is; every module is
     resident in a slot of its own and its alternates' (RR_ABI 34; the R3D
     builds since 36; NAV and SCR since 49; STN since 70), DBG in no row (a
@@ -46,7 +46,8 @@ caught by something that is not the gate:
     its modules each the built binary byte for byte (a delta's applied);
     the carve lays each group's slots as a BLOCK of rows (the spine's
     rr_srow, read out of the assembled image); the gate passes the tree's
-    three groups (the data, 7.6.5, and the two halves) and REFUSES them
+    four groups (the data, 7.6.5, the two halves and the pages, 7.6.7 - SND
+    and TLK since RR_ABI 117's station split) and REFUSES them
     handed in the wrong order, a member whose expansion would overtake its
     own stream, a data group landing in a block whose own group was read
     BEFORE it, and a group past its BLOCK - but passes one past 64KB (any
@@ -85,13 +86,13 @@ import os88build                                            # noqa: E402
 import os88parts                                            # noqa: E402
 
 ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
-SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4")
+SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M5")
 SEGS = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 # REGULUS-SPEC 4.2: the slot-class verbs, so a module in a slot has at least
 # 4 + this many. (W2 has DRAW; M1 TICK, FRAME; V PRESENT, HUD, PICK, SETUP,
 # OPTS.)
 CLASS_VERBS = {"V": 5, "W1": 2, "W2": 1, "M1": 2, "S": 1, "X1": 1,
-               "M2": 2, "M3": 2, "M4": 2}
+               "M2": 2, "M3": 2, "M4": 2, "M5": 2}
 
 
 def equs():
@@ -393,7 +394,8 @@ def main():
                 heads.append((pb[6], u16(pb, 8), u16(pb, 10), read,
                               bool(cls & G)))
                 isize[mid] = u16(pb, 8)
-    for n in ("rrgd.rrg", "rrgf.rrg", "rrgs.rrg"):     # (GROUPS' order)
+    for n in ("rrgd.rrg", "rrgf.rrg", "rrgs.rrg", "rrgp.rrg"):  # (GROUPS'
+                                                # order; the pages', 7.6.7)
         GROUP_ARGS.append(os.path.join(d, n))
     import rrbudget as RB              # (RR_ABI 53: STATE's KB is derived)
     skb, why = RB.state_kb(K, os.path.join(d, "rrgen"))
@@ -409,7 +411,7 @@ def main():
        "row of its own", "THE CARVE's order (7.6)")
     got_kb = [rows[sr[i]]["zkb"] for i in range(len(SLOTS))] + \
              [r["zkb"] for r in rows[len(SLOTS):len(want_kb)]]
-    for blk in (("W1", "M2", "M3"), ("M1", "S", "M4")):
+    for blk in (("W1", "M2", "M3"), ("M1", "M4"), ("S", "M5")):
         rr = [sr[SLOTS.index(x)] for x in blk]
         eq(rr, list(range(rr[0], rr[0] + len(rr))), "the slots %s lie "
            "together in the carve (rows %s)" % ("+".join(blk), rr),
@@ -575,7 +577,7 @@ def main():
     # WATCH naming its reads, not a failure; padded past its block, a failure
     import rrgroup
     gk = rrgroup.equs()
-    gm = [os.path.join(d, n) for n in ("rrshl.bin", "rrsnd.bin", "rrstn.bin")]
+    gm = [os.path.join(d, n) for n in ("rrshl.bin", "rrstn.bin")]
     nat = len(rrgroup.build(gm, gk, "lz4", os.path.join(d, "rrgen")))
     bblk = sum(lay[x][0] * 1024 for x in rrbudget.GROUPS[2][2])
     for to, fits in ((70000, True), (bblk, False)):
@@ -584,7 +586,7 @@ def main():
             open(gp, "wb").write(rrgroup.build(gm, gk, "lz4", os.path.join(
                 d, "rrgen"), to - nat))
             wl, bad = rrbudget.group_check(kk, dirs, lay, [GROUP_ARGS[0],
-                                           GROUP_ARGS[1], gp],
+                                           GROUP_ARGS[1], gp, GROUP_ARGS[3]],
                                            os.path.join(d, "rrgen"))
         if fits:
             eq(bad, [], "a shell half of %d bytes passes the gate (any size)"
@@ -596,9 +598,11 @@ def main():
             check(any("do not fit its block" in b for b in bad), "a shell "
                   "half of its block's %d bytes is refused (%s)" % (to, bad))
     sv = rrbudget.GROUPS
-    rrbudget.GROUPS = (sv[2], sv[1], sv[0])     # (the data read LAST)
-    try:
-        _l, bad = rrbudget.group_check(kk, dirs, lay, GROUP_ARGS[::-1],
+    rrbudget.GROUPS = (sv[2], sv[1], sv[0], sv[3])  # (the data read after
+    try:                                        # the shell half, its block)
+        _l, bad = rrbudget.group_check(kk, dirs, lay, [GROUP_ARGS[2],
+                                       GROUP_ARGS[1], GROUP_ARGS[0],
+                                       GROUP_ARGS[3]],
                                        os.path.join(d, "rrgen"))
     finally:
         rrbudget.GROUPS = sv
@@ -612,7 +616,8 @@ def main():
         gp = os.path.join(tmp, "rrgf.rrg")
         open(gp, "wb").write(gb)
         _l, bad = rrbudget.group_check(kk, dirs, lay, [GROUP_ARGS[0], gp,
-                                                       GROUP_ARGS[2]],
+                                                       GROUP_ARGS[2],
+                                                       GROUP_ARGS[3]],
                                        os.path.join(d, "rrgen"))
         check(any("overtake" in b for b in bad), "rrbudget refuses a member "
               "that would overtake its own stream (%s)" % bad)

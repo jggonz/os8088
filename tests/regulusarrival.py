@@ -59,8 +59,8 @@ def check(cond, msg):
 
 
 def put_site(lst):
-    """st_pdraw's row put: the `call st_tput` after its `.p1:`"""
-    L = lst.L
+    """st_pdraw's row put: the `call st_tput` after its `.p1:` (TLK's)"""
+    L = tl().L
     k0 = [k for k, ln in enumerate(L) if re.search(r"\sst_pdraw:", ln)][0]
     k1 = [k for k in range(k0, len(L)) if re.search(r"^\s*\d+\s+(<1>)?\s*\.p1:", L[k])][0]
     for k in range(k1, k1 + 20):
@@ -73,8 +73,8 @@ def put_site(lst):
 def drawn(m, p, lst, site, press):
     """Every row st_pdraw puts after `press`: {row: text} (the cells put,
     trailing blanks dropped)"""
-    seg = p.block()["slots"]["M4"][0]
-    tb = lst.bss("st_tb")
+    seg = p.block()["slots"]["M5"][0]
+    tb = tl().bss("st_tb")
     rows = {}
     m.breakpoints([{"type": "execseg", "seg": seg, "off": site}])
     press()
@@ -96,12 +96,12 @@ def typed(m, p, lst, press, cells, nrows):
     the node's typing is out (st_tdone) - its paper, its runs, its choices -
     laid onto a canvas of the view's text rows -> the rows as the card shows
     them (trailing blanks dropped), and the puts' count"""
-    seg = p.block()["slots"]["M4"][0]
-    tb = lst.bss("st_tb")
+    seg = p.block()["slots"]["M5"][0]
+    tb = tl().bss("st_tb")
     NAME_YS.clear()
     canvas = [[" "] * cells for _ in range(nrows)]
     n = 0
-    m.breakpoints([{"type": "execseg", "seg": seg, "off": lst.label("st_tput")}])
+    m.breakpoints([{"type": "execseg", "seg": seg, "off": tl().label("st_tput")}])
     press()
     idle = 0
     while True:
@@ -158,9 +158,26 @@ def talk_is(m, p, lst, tag, rows, n, form, what):
     return name_clear(tag, form, what) and ok
 
 
+# THE PAGES ARE TLK'S (REGULUS-SPEC 19.13.2, RR_ABI 117): STN's st_scr says
+# which screen is up (2 while TLK holds the pages), and every other byte of
+# a page or a talk is TLK's, in slot M5, at its own image's bss
+STN_OWN = ("st_scr", "st_svc", "st_lmode")
+_TL = []
+
+
+def tl():
+    """TLK's listing (rrtlk.lst)"""
+    if not _TL:
+        _TL.append(RH.Lst("rrtlk"))
+    return _TL[0]
+
+
 def stn(m, p, lst, name, n=1):
-    seg = p.block()["slots"]["M4"][0]
-    return bytes(m.read((seg << 4) + lst.bss(name), n))
+    if name in STN_OWN:
+        seg = p.block()["slots"]["M4"][0]
+        return bytes(m.read((seg << 4) + lst.bss(name), n))
+    seg = p.block()["slots"]["M5"][0]
+    return bytes(m.read((seg << 4) + tl().bss(name), n))
 
 
 def intro(m, p):
@@ -189,8 +206,11 @@ def shot(m, tag, name):
 def one(tag, machine, form, lst):
     SP, SH = RG._maps()
     site = put_site(lst)
-    key_e, key_r = lst.label("st_key"), lst.after_call("st_key", "st_frame")
-    go_e, go_r = lst.label("st_pgo"), lst.after_call("st_pgo", "st_frame")
+    # (the pages' keys and open are TLK's: st_kpg and st_pgo in tl_frame;
+    # the open's cost is TLK's draw - STN's part, st_pgask's geometry and
+    # the foot strip's save, is before it in STN's frame)
+    key_e, key_r = tl().label("st_kpg"), tl().after_call("st_kpg", "tl_frame")
+    go_e, go_r = tl().label("st_pgo"), tl().after_call("st_pgo", "tl_frame")
     with os88ui.boot(RG.RF.SYSIMG, apps=RG.RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
         m = ui.m
@@ -203,7 +223,7 @@ def one(tag, machine, form, lst):
         p.wait(lambda d: d["mode"] == K["RRMO_STATION"] and d["slots"]["M4"][1] == K["RRM_STN"],
                "NEW RUN docked", 30.0)
         p.wait_ticks(6)
-        st = RH.Stn(m, p, lst, form)
+        st = RH.Stn(m, p, tl(), form, "M5")
         # 1 THE TUTORIAL, opened by the arrival
         check(stn(m, p, lst, "st_scr")[0] == 2 and stn(m, p, lst, "st_pgk")[0] == 1 and intro(m, p) == 1,
               "%s: the arrival: st_scr %d, the kind %d, run_intro %d (want the pages, the tutorial, 1)"
@@ -230,7 +250,7 @@ def one(tag, machine, form, lst):
               "%s: Esc on the tutorial: run_intro %d, kind %d (want 2, the talk)"
               % (tag, intro(m, p), stn(m, p, lst, "st_pgk")[0]))
         shot(m, tag, "a2-talk0")
-        tt_e, tt_r = lst.label("st_ttype"), lst.after_call("st_ttype", "st_frame")
+        tt_e, tt_r = tl().label("st_ttype"), tl().after_call("st_ttype", "tl_frame")
         rows, n = typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
         talk_is(m, p, lst, tag, rows, 1, form, "Enter: the talk's node 1, typed (%d puts)" % n)
         check(stn(m, p, lst, "st_pside")[0] == 4,

@@ -5,7 +5,8 @@
 ; speaker's box, the name row, the text TYPED OUT at RRTK_RATE characters a
 ; simulation tick, then one to four CHOICES whose OPS are conditions (a
 ; failing one greys the choice, with its reason) then actions. Included by
-; rrstn.asm: STN's pages' third kind (PGK_TALK), beside the tutorial.
+; rrtlk.asm (TLK, slot M5, REGULUS-SPEC 19.13.2): the pages' third kind
+; (PGK_TALK), beside the tutorial.
 ; tools/rrtalk.py's page() and play() are NORMATIVE: the rows, the typing's
 ; order and every op's meaning.
 ;
@@ -16,7 +17,7 @@
 ; choices once when the text is out, and two rows when the arrows move.
 ; =============================================================================
 
-ST_TLN      equ 24              ; a node's text lines at most (Hercules' rows)
+; (ST_TLN, a node's text lines at most: rrstnb.inc)
 
 ; st_tbg - the run's BACKSTORY talk: its node (rrtk_bgtalk by the run's
 ; background), nobody's name. Keeps AX
@@ -931,16 +932,12 @@ st_tfin:
     cmp al, RRTE_DOCK
     jne .ev
     mov byte [st_pin], 0        ; THE DOCK: the station screen, from its
-    mov es, [rr_ctx + RRC_SCENE] ; POI (the talk's speaker)
-    mov al, [st_tsid]
-    inc ax
+    mov es, [rr_ctx + RRC_SCENE] ; POI (the talk's speaker) - STN's next
+    mov al, [st_tsid]           ; FRAME puts the foot strip back and asks
+    inc ax                      ; the mode STATION (st_pgback, 19.13.2)
     mov [es:RRSL + RRSL_STN], al
-    mov byte [es:RRSL + RRSL_HOLD], 2
-    call st_fback               ; (the foot strip the cockpit's again)
-    mov byte [st_gone], 1
-    mov al, RRMO_STATION
-    RR_SVC RRSV_MODEREQ
-    ret
+    mov al, RRPGB_DOCK
+    jmp tl_back
 .ev:
     cmp al, RRTE_FIGHT          ; FIGHT, LEAVE: the simulation's EVT_TALK
     jb .bk                      ; (FLT's link: RRSL_TALK, TALK_ENGAGE 1,

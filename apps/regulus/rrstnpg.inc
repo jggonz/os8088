@@ -2,7 +2,8 @@
 ; os8088 - apps/regulus/rrstnpg.inc - STN's PAGES (REGULUS-SPEC 19.13.1; Wave
 ; H7's screen half): the TUTORIAL (the TUTOR topic, H) and the BACKSTORY
 ; conversation (the STORY topic: once a run at its first arrival, T at a
-; station) drawn in the whole viewscreen. Included by rrstn.asm.
+; station) drawn in the whole viewscreen. Included by rrtlk.asm (TLK, slot M5:
+; REGULUS-SPEC 19.13.2).
 ;
 ; No mode row of their own: they are a third screen of the rows STN already
 ; has (HOLD: SCR's H from the flight, RRSL_HOLD 3; STATION: the arrival and
@@ -20,10 +21,6 @@
 ; black round the face (st_pring) and the face put once (st_fbl).
 ; =============================================================================
 
-PGK_HELP    equ 1                   ; st_pgk: the tutorial...
-PGK_TALK    equ 2                   ; ...or a CONVERSATION (rrtalk.inc,
-                                    ; REGULUS-SPEC 20): the backstory, a hail
-
 ; st_pgo - AL = PGK_*, AH = where the pages go back to (0 the flight: the
 ; screen closes; 1 the hold; 2 the station). Every row drawn whole
 st_pgo:
@@ -36,8 +33,8 @@ st_pgo0:                        ; (the page kept: a new geometry)
     mov byte [st_scr], ST_PAGES
     mov byte [st_ask], 0
     mov word [st_th], 8         ; (text rows of 8: a door's fresh STN has none)
-    call st_geo
-    call st_fsave               ; (the foot strip, once an opening)
+    call st_geo                 ; (the page on the glass STN's: st_gkeep, the
+                                ; foot strip saved by STN, st_pgask)
     push ds
     pop es
     mov di, st_cfoot            ; the foot's cache: nothing shown
@@ -717,40 +714,19 @@ st_pend:
 .s:
     mov byte [es:RRST_RUN + RRRN_INTRO], 0
     mov byte [st_pin], 0
-.back:
-    mov al, [st_pfrom]
-    or al, al
-    jnz .b
-    mov [st_scr], al            ; (the flight's: no LEAVE)
-    jmp st_close
-.b:
-    dec ax
-    mov [st_scr], al
-    jmp st_open
-
-; st_intro - a STATION opened in a run: AL = the pages its arrival still
-; owes (the RUN block's intro step: 1 the tutorial, 2 the talk; else 0)
-st_intro:
-    xor al, al
-    mov es, [rr_ctx + RRC_STATE]
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
-    jz .x
-    mov al, [es:RRST_RUN + RRRN_INTRO]
-    cmp al, PGK_TALK
-    jbe .x
-    xor al, al
-.x:
-    ret
-
-; st_fsave - the foot strip saved, once an opening (st_fsvd; st_close
-; clears it as it puts the strip back)
-st_fsave:
-    cmp byte [st_fsvd], 0
-    jne .x
-    mov byte [st_fsvd], 1
-    xor al, al
-    jmp st_fxfer
-.x:
+.back:                          ; BACK TO STN (RRSL_PGB, 19.13.2): the flight
+    mov al, [st_pfrom]          ; (st_close), the hold or the station (st_open)
+    add al, RRPGB_FLIGHT        ; - STN's next FRAME
+; tl_back - AL = RRPGB_*: the pages handed back to STN, the keys' arming
+; with them; TLK holds nothing after it
+tl_back:
+    cmp byte [st_arm], 0
+    je .a
+    or al, RRPG_ARM
+.a:
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_PGB], al
+    mov byte [st_scr], 0
     ret
 
 st_s_fpnx:  db 'ENTER:NEXT ESC:BACK', 0

@@ -296,7 +296,7 @@ def site_faction(run, node, kind):
 
 # THE DIGEST (RRRN_SDIG, 22.14): a word a node, its generated sites' kinds
 # (site k's in bits 4k..4k+3, 0 past the last) - NAV's si_dig writes it at
-# NEW RUN and CONTINUE, so a module without the generator (STN's talk, SCR's
+# NEW RUN and CONTINUE, so a module without the generator (TLK's talk, SCR's
 # map) can list any node's sites
 def node_digest(run, node):
     w = 0
