@@ -18560,6 +18560,40 @@ station's OUTFIT like any. These odds are on top of the field's cargo draw
 against `rrship.kill_cargo` for every hull row and tier, with a red arm
 (`rl_kdrop` zeroed); `t_regulus_sim` checks the odds and `DROP_RULE`.
 
+#### 19.10.3.1 A kill drops what the ship carried, utilities too (2026-12-09)
+
+*Until 2026-12-09 the drop drew from the two weapons only, though five
+hulls fly a utility.* The rule is now "one thing the dead ship carries":
+the candidates are its two weapons at its tier, then - from the tier
+`ENEMY_UTIL` fits it - its utility's item (`rrship.kill_things`,
+`enemy_util_id`), and the pod holds candidate `(tseed >> 10) mod` their
+number. The odds of a drop at all (`d` above) and SCEPTRE's are unchanged;
+a ship with no utility drops exactly as before (mod 2 is bit 10). No enemy
+carries a PART, so none is a candidate.
+
+What carries what today (`ENEMY_UTIL`; `tseed >> 10` is 0..63, so of a
+drop: 22, 21 and 21 in 64):
+
+| hull | utility, from tier | a drop: weapon 1 / weapon 2 / utility |
+|---|---|---|
+| gunship | MANTLE, 4 | 22 / 21 / 21 of 64 (32 / 32 / 0 below tier 4) |
+| frigate | MANTLE, 3 | the same, from tier 3 |
+| atlas | MANTLE, 4 | the same, from tier 4 |
+| bigbox | MANTLE, 5 | the same, from tier 5 |
+| warden | MANTLE, 4 | the same, from tier 4 |
+| every other row | none | 32 / 32 (unchanged) |
+
+**GOVERNOR, TUSK and REPRIEVE are carried by no ship that spawns** - no
+`ENEMY_UTIL` row names their tick kinds and no class's stock is one - so
+no kill drops them; no loadout was invented to make one.
+
+SCR's table is `rl_kutil` (db the tier, db the item, a row: 44 bytes);
+`nv_kcargo` divides by 2 or 3. Not a tick rule (the pod's contents are
+worked out outside it), so no `RR_SIMVER` moves. `t_regulus_drop` sweeps
+seeds over all sixteen bits (the candidate is bits 10 up), must see a
+MANTLE dropped, and parts with `rl_kutil` blinded and with the
+reference's `UTIL_DROP` off.
+
 #### 19.10.4 The pod on the radar, and the tow (`RR_ABI` 95)
 
 *"Cargo pods - tracked on the radar if one exists. Able to tow them into

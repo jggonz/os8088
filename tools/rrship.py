@@ -1011,6 +1011,13 @@ def enemy_util(e, tier):
     return k if tier >= t else 0
 
 
+def enemy_util_id(e, tier):
+    """Row e's utility at `tier` as a UTILITIES id (0 none): the one whose
+    tick kind ENEMY_UTIL names - what its kill's pod can hold (19.10.3)."""
+    k = enemy_util(e, tier)
+    return next(u for u in range(1, U_N) if UTILITIES[u]['tick'] == k) if k else 0
+
+
 for _e in range(len(S.SHIP_NAMES)):
     for _t in range(8):
         for _r in enemy_trecs(_e, _t):
@@ -2472,44 +2479,62 @@ KILL_ITEMS = (I_ORE, I_FOOD, I_MEDICINE, I_ORE, I_MACHINES, I_FOOD, I_LUXURIES, 
 PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
 
 
-# THE KILL'S WEAPON DROP (A5, RR_SIMVER 36; REGULUS-SPEC 19.10.3; plan 3.3
-# and the owner's #2 of section 10): a kill's pod carries the TIER it died at
-# (tloot LOOT_KILL | tier, FLT's kill_pod) and its hull's model (tsrc), and
-# what it holds is still a pure function of the pod, worked out outside the
-# tick: d = (tseed >> 5) & 31 - SCEPTRE at tier SCEPTRE_TIER or more when d
-# is 31 (1 in 32), else ONE of the dead ship's two weapons (mount tseed's bit
-# 10, enemy_fit at its tier) when d < DROP_CH0 + ((tier + 1) >> 1) (1 in 8 at
-# tier 0, 1 in 4 at 7: plan 3.3's proposal), else the cargo as before. The
-# loot-only weapons (SCEPTRE; THRESHER, WARDEN, ROOK, PALL, STARLING from the
-# tiers that carry them) enter a run this way.
+# THE KILL'S DROP (A5, RR_SIMVER 36; REGULUS-SPEC 19.10.3; plan 3.3 and the
+# owner's #2 of section 10): a kill's pod carries the TIER it died at (tloot
+# LOOT_KILL | tier, FLT's kill_pod) and its hull's model (tsrc), and what it
+# holds is still a pure function of the pod, worked out outside the tick: d
+# = (tseed >> 5) & 31 - SCEPTRE at tier SCEPTRE_TIER or more when d is 31 (1
+# in 32), else ONE THING THE DEAD SHIP CARRIES when d < DROP_CH0 + ((tier +
+# 1) >> 1) (1 in 8 at tier 0, 1 in 4 at 7: plan 3.3's proposal), else the
+# cargo as before. The things are its two weapons (enemy_fit at its tier)
+# and, from the tier it is fitted, its utility (ENEMY_UTIL: since
+# 2026-12-09, 19.10.3.1) - candidate (tseed >> 10) mod their number, so a
+# ship with no utility drops as it always did (mod 2 is bit 10). No enemy
+# carries a PART. The loot-only weapons (SCEPTRE; THRESHER, WARDEN, ROOK,
+# PALL, STARLING from the tiers that carry them) and MANTLE enter a run
+# this way.
 DROP_CH0 = 4
 SCEPTRE_TIER = 5
 DROP_RULE = True        # (a red arm's switch)
 _MODEL_ROW = {S.ENEMY_SHIPS[n]['model']: i for i, n in enumerate(S.SHIP_NAMES)}
 
 
+def kill_things(e, tier):
+    """What enemy row e carries at `tier`, its kill pod's candidates in
+    order: its two weapons' items (0 for an empty mount), then its
+    utility's when it has one (19.10.3.1)."""
+    out = [weapon_item(w) if w else 0 for w, _o, _r in enemy_fit(e, tier)]
+    u = enemy_util_id(e, tier)
+    return out + ([util_item(u)] if u else [])
+
+
 def kill_drop(tsrc, tier, tseed):
-    """The weapon id a kill's pod holds, or 0 (the cargo)."""
+    """The ITEM a kill's pod holds instead of cargo (a weapon's or, since
+    19.10.3.1, a utility's), or 0 (the cargo)."""
     if not DROP_RULE:
         return 0
     d = (tseed >> 5) & 31
     if tier >= SCEPTRE_TIER and d == 31:
-        return W_SCEPTRE
+        return weapon_item(W_SCEPTRE)
     e = _MODEL_ROW.get(tsrc)
     if e is None or d >= DROP_CH0 + ((tier + 1) >> 1):
         return 0
-    return enemy_fit(e, tier)[(tseed >> 10) & 1][0]
+    c = kill_things(e, tier) if UTIL_DROP else kill_things(e, tier)[:2]
+    return c[(tseed >> 10) % len(c)]
+
+
+UTIL_DROP = True        # (a red arm's switch: the utility left out)
 
 
 def kill_cargo(tseed, tloot=LOOT_KILL, tsrc=None):
-    """A kill's pod's cargo: its weapon when it drops one (kill_drop: the
-    pod's model `tsrc` and tier, tloot's low bits), else (item, count) by its
-    tseed - KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) & 3) units (a stack at
-    most)."""
+    """A kill's pod's cargo: the thing it drops when it drops one
+    (kill_drop: the pod's model `tsrc` and tier, tloot's low bits), else
+    (item, count) by its tseed - KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) &
+    3) units (a stack at most)."""
     if tsrc is not None:
         w = kill_drop(tsrc, tloot & 7, tseed)
         if w:
-            return weapon_item(w), 1
+            return w, 1
     it = KILL_ITEMS[tseed & 7]
     return it, min(ITEMS[it]['stack'], 1 + (tseed >> 3 & 3))
 
@@ -5421,6 +5446,11 @@ def emit_load(outdir):
                                        for m in range(max(_MODEL_ROW) + 1)),   # row)
          'rl_kdrop: db %s' % ', '.join(str(enemy_fit(e, t)[n][0]) for e in range(len(S.SHIP_NAMES))
                                        for t in range(8) for n in range(2)),
+         # (19.10.3.1) a row's utility: db the tier it is fitted from (0FFh
+         # none), db its item - a kill's third candidate
+         'rl_kutil: db %s' % ', '.join(
+             '%d, %d' % ((ENEMY_UTIL[e][0], util_item(enemy_util_id(e, 7))) if e in ENEMY_UTIL
+                         else (0xFF, 0)) for e in range(len(S.SHIP_NAMES))),
          'rl_cmask: dd %s' % ', '.join('0x%08X' % c['mask'] for c in CLASSES),
          # (19.4.1) PANNIER's cells by class, and its id: nv_pmask's
          'rl_cpmask: dd %s' % ', '.join('0x%08X' % m for m in PANNIER_PMASK),
