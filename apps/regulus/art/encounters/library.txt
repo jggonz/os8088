@@ -1,7 +1,17 @@
-# Regulus Run - THE BASE LIBRARY, first contents (PROPOSED, 2026-12-09).
-# NOT SHIPPED, NOT BUILT: the prototype's (tools/rrproto_basetext.py), for
-# docs/reports/REGULUS-BASE-TEXT-2026-12-09.md. Every key and every word here
-# is PROPOSED.
+# Regulus Run - THE BASE LIBRARY (REGULUS-SPEC 23.15; first contents from
+# the prototype, docs/reports/REGULUS-BASE-TEXT-2026-12-09.md - the owner
+# edits the words). A BUILD INPUT since wave E5, two ways:
+#   * THE BASE: `rrenc.py pack` renders this library into the 4,096-byte
+#     PRESET DICTIONARY every chunk is packed against (its bytes nearest the
+#     chunk; 23.15.2). Changing a word here re-packs every chunk - free at
+#     build time, never by hand.
+#   * THE EXPANSION (c1, an authoring convenience): an encounter file may
+#     write `{@KEY}`, `choice @KEY -> NODE` and `use NODE KEY [P=V]`; the
+#     packer expands each into a COPY in the chunk (23.15.4). No run-time
+#     token, no run-time shared page.
+# The rule (23.15.4): a shared page only where it carries no story, at most
+# one an encounter, never the same one twice in a set (the packer warns);
+# a new entry needs three uses.
 #
 #   phrase KEY TEXT         a STOCK LINE: `{@KEY}` in a text or a label puts
 #                           it there; a paragraph that is `text @KEY` alone is

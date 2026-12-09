@@ -23788,7 +23788,7 @@ RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGE
 regulus: $(BUILD)/regulus.o88
 $(RRGEN)/rrlayout.inc: $(RRMODBINS) $(BUILD)/rrstc.chk $(RRDELTAS) $(RRCKBINS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrpstore.inc tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
 	python3 tools/rrbudget.py --emit $@ $(if $(RRDEBUG),--debug) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(RRMODBINS)
-$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRDBGSTAMP) | $(BUILD)
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrencdir.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRDBGSTAMP) | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(RRDEBUG),-DRR_DEBUG) -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(RRMDEF_$*) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
@@ -23944,8 +23944,11 @@ $(RRTOPICS) $(RRTOPS) $(RRGEN)/rrtalkd.inc: $(RRGEN)/rrtopic.inc ;
 # THE ENCOUNTER PACK (REGULUS-SPEC 23.6, 23.14, Wave E3): the encounter
 # records and their talks out of apps/regulus/art/encounters/, sets of LZB
 # chunks - the package's LAST part, read by the spine into THE RUN'S RAM at
-# a run's start - and NAV's copy of its directory (the roll reads nothing)
-$(RRGEN)/regulus.enc: tools/rrenc.py tools/rrtalk.py tools/os88lz.py tools/rrgal.py $(wildcard apps/regulus/art/encounters/*.txt) | $(BUILD)
+# a run's start - and NAV's copy of its directory (the roll reads nothing).
+# Since E5 (23.15) every chunk is packed against THE BASE, a 4KB preset
+# dictionary GENERATED here from encounters/library.txt and the store's
+# talks (apps/regulus/art/talks/) - so those are inputs too
+$(RRGEN)/regulus.enc: tools/rrenc.py tools/rrtalk.py tools/os88lz.py tools/rrgal.py tools/rrtext.py $(wildcard apps/regulus/art/encounters/*.txt) $(wildcard apps/regulus/art/talks/*.txt) | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrenc.py pack $@
 $(RRGEN)/rrencdir.inc: $(RRGEN)/regulus.enc ;

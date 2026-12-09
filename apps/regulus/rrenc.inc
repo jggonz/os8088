@@ -65,8 +65,9 @@ STAND_SHORT equ 24                  ; x 64 su (STAND_UNIT)
 
 ; THE RUN'S RAM (23.14.3, rrenc.ram_load): the HEAD at RRSV_RUNRAM's DI, the
 ; READ LIST behind it (a row a set: dw where, dw bytes, dd the set's offset
-; in the pack), the SETS, the POOL TABLE (a row a record: dw the record, dw
-; its set, db the node it is PLACED at - 0FFh none - db its ordinal)
+; in the pack), the SETS, THE BASE unpacked (23.15.2: ENC_BASE bytes, its
+; place the head's RRE_HBASE), the POOL TABLE (a row a record: dw the record,
+; dw its set, db the node it is PLACED at - 0FFh none - db its ordinal)
 EH          equ RRCK_LHEAD          ; 'EN', db 1, db the sets, dw the seed,
 EH_NSETS    equ EH + 3              ; db the state (RRES_*), 0, dw the pool's
 EH_SEED     equ EH + 4              ; records, dw the table's offset, 0, dw
@@ -87,6 +88,12 @@ ES_CAND     equ 8                   ; taken's directory rows
 ES_ORD      equ ES_CAND + 64
 %if ENC_NSETS > 64 || ES_ORD + MAX_LOAD > ENC_STAGE
  %error "rrenc: the roll's scratch passes the staging room"
+%endif
+; THE BASE (23.15.2): the pack's first set, SF_CORE, so the roll takes it
+; first - and the spine's build holds it inside the least machine (regulus.
+; asm), so every run has it and the spine's read finds it at the first row
+%if ENC_BASE && ENC_BASE != RRE_BASE
+ %error "rrenc: the base is not RRE_BASE bytes"
 %endif
 ND_OFF      equ 0                   ; NAV's DIRECTORY (rrencdir.inc): dw, db the
 ND_ID       equ 3                   ; set's offset in the pack, db its id, dw
@@ -590,11 +597,16 @@ ne_pool:
     inc ax
     jmp short .lr
 .le:
+%if ENC_BASE
+    mov [es:EH + RRE_HBASE], dx     ; THE BASE (23.15.2): its room behind the
+    add dx, ENC_BASE                ; sets, the spine's read unpacks it there
+%else
+    mov word [es:EH + RRE_HBASE], 0
+%endif
     mov [es:EH_PTAB], dx
     mov [es:EH_END], dx
     xor ax, ax
     mov [es:EH_NPOOL], ax
-    mov [es:EH + 12], ax
     mov byte [es:EH_STATE], RRES_ASKED
 .ask:                               ; --- THE READ (the spine's) ---
     mov cl, [es:EH_NSETS]

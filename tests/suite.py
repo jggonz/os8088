@@ -4043,6 +4043,16 @@ SOAK = [
         "last choice), the services paragraph from the record, the build's "
         "STORY part equal to the reference; red arms: a shifted op code "
         "read as another, a dropped condition lets a broke player pay"),
+    # (2026-12-09: measured 2.1 s wall on a 4-core box)
+    Row("t_regulus_basetext", "soak", py("tests/unit/t_regulus_basetext.py"), 2.5,
+        "REGULUS-SPEC 23.15 (THE BASE, wave E5): the base-text prototype's "
+        "corpus (docs/plans/regulus-base-text/, never shipped) packed through "
+        "rrenc's own packer against the SHIPPED base - the 33 natural "
+        "encounters at least 20% smaller (22.3% measured), the 6 held out "
+        "20% (23.9%), the reuse-written words through rrenc.expand at least "
+        "25% under the natural ones (26.4%), every chunk opened through "
+        "rrenc.guest_open to its bytes, the expansion the prototype's byte "
+        "for byte; red arm: a base of zeros saves under 2%"),
     # (2026-12-09: measured 2.4 s wall on a loaded 4-core box)
     Row("t_regulus_enc", "soak", py("tests/unit/t_regulus_enc.py"), 3.0,
         "REGULUS-SPEC 23: the ENCOUNTERS' host reference (tools/rrenc.py; "
@@ -4268,8 +4278,11 @@ SOAK = [
         "faction) once, and not again after away-and-back; ne_arm arming "
         "only a SHORT destination and ne_stand firing only inside the "
         "stand-off; every fire's chunk descriptor (NE_CHK) rrenc.chunk_at's. "
-        "Red arms: ROLL_SALT doctored, the bit's test skipped, and the "
-        "CORE pass blinded, must diverge",
+        "E5 (23.15): the base set first, THE BASE unpacked by the read into "
+        "the run's RAM after the sets (head word 12 its place). "
+        "Red arms: ROLL_SALT doctored, the bit's test skipped, the "
+        "CORE pass blinded, the base's step past it zeroed, and a read "
+        "that leaves THE BASE out, must diverge",
         needs=("nasm", "unicorn")),
     # (2026-12-09: measured 5.4 s wall on a 4-core box, the tree reused)
     Row("regulus-civil-exact", "soak", py("tests/unit/t_regulus_civil.py"), 6.0,
@@ -4857,8 +4870,9 @@ SOAK = [
         "sent the gate to nv_tkstn - the node a STNSCW HAIL",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    # (2026-12-09: measured 73 s wall on the XT's VGA, 4-core box)
-    Row("regulus-event", "soak", py("tests/regulusenc.py", "--leg", "event"), 80.0,
+    # (2026-12-09: measured 73 s wall on the XT's VGA, 4-core box; E5 added a
+    #  CONTINUE between the two arrivals, not re-timed - estimated +20 s)
+    Row("regulus-event", "soak", py("tests/regulusenc.py", "--leg", "event"), 100.0,
         "REGULUS-SPEC 23.13, 23.14 (ENCOUNTERS E1, ARRIVAL EVENTS; E3: the "
         "talks out of REGULUS.ENC's chunks in THE RUN'S RAM): a real NEW RUN "
         "2A17 on the XT's VGA, LEAVE, the zones calmed; the entries "
@@ -4869,8 +4883,13 @@ SOAK = [
         "there, its pilot's hail `<NAME> C:ANSWER` on the line, the player "
         "untouched 6 s on (it holds), C its talk (the pilot's, RRTK_ENCSURV, "
         "V0 90), JUST PASSING: LEAVE, the tender gone; J home and back: "
-        "nothing. Red (ENCRED=1, every weight 0): the sun's talk and the "
-        "tender FAIL. --machine for CGA and Hercules",
+        "nothing. E5 (23.15): after the sun's talk MODELS' window holds THE "
+        "BASE then the chunk byte for byte, and THE RUN'S RAM holds THE BASE; "
+        "then CONTINUE off the title, and the tender's talk's window is "
+        "checked again. Red (ENCRED=1, every weight 0): the sun's talk and "
+        "the tender FAIL; (ENCBASERED=1) THE BASE in the run's RAM blotted "
+        "before CONTINUE: the window after it FAILS. --machine for CGA and "
+        "Hercules",
         needs=("marty", "nasm", "unicorn"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     # (2026-12-09: measured 48 s wall on the XT's VGA, 4-core box)
@@ -4883,8 +4902,10 @@ SOAK = [
         "MERIDIAN free trader (CIVIL) there, its bit already set - its "
         "pilot's hail on the line, the player untouched 6 s on, C its talk "
         "(RRTK_ENCTRAD, V0 150, V1 110), NO THANKS: LEAVE, the trader gone; "
-        "J again: the beacon ARRIVED at, nothing fires. Red (ENCRED=1): the "
-        "jump arrives at the beacon - FAIL. --machine for CGA and Hercules",
+        "J again: the beacon ARRIVED at, nothing fires. E5 (23.15): the "
+        "trader's talk's window THE BASE then the chunk, byte for byte. Red "
+        "(ENCRED=1): the jump arrives at the beacon - FAIL; (ENCBASERED=1) "
+        "THE BASE blotted: the window FAILS. --machine for CGA and Hercules",
         needs=("marty", "nasm", "unicorn"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-dockface", "soak", py("tests/regulusdockface.py"), 90.0,

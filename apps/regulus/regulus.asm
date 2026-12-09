@@ -36,6 +36,10 @@
                                 ; REGULUS-SPEC 21.8), TABLES past RRF_OFF
 %include "rrlayout.inc"         ; RRS_*_KB: the DERIVED slot table (rrbudget.py
                                 ; --emit, REGULUS-SPEC 2) - the spine's alone
+%include "rrencdir.inc"         ; REGULUS.ENC's directory (rrenc.py): THE BASE
+%if ENC_BASE && ENC_BCHG > RR_RUNRAM_LEAST - RRE_HLIST - ENC_STAGE
+ %error "THE BASE set does not fit the least machine's run's RAM (REGULUS-SPEC 23.15.2)"
+%endif                          ; fits the least machine, so every run loads it
 %include "rrgalv.inc"             ; GALVER, GENVER (rrgal.py --emit: the fence)
 %include "rrshipf.inc"          ; the slot fence's limits (rrship.py emit-fence)
 %include "rrtopic.inc"          ; the TOPICS' equates (rrtext.py --emit, 19.11)
@@ -4690,6 +4694,19 @@ rr_encrd:
     dec byte [rr_en]
     jnz .l
     mov bx, [rr_ehead]
+    mov di, [es:bx + RRE_HBASE]     ; THE BASE (REGULUS-SPEC 23.15.2): the
+    or di, di                       ; first row's set's one chunk unpacked at
+    jz .nb                          ; the place NAV left for it, once a run
+    mov si, [es:bx + RRE_HLIST]
+    mov cx, [es:si + 8]             ; (its chunk row's packed bytes: no
+    add si, 8 + 4                   ; records, one row)
+    push ds
+    push es
+    pop ds
+    call rr_unlzb
+    pop ds
+    mov bx, [rr_ehead]
+.nb:
     mov byte [es:bx + RRE_HSTATE], RRES_READ
 .x:
     xor ax, ax
@@ -4698,7 +4715,11 @@ rr_encrd:
 ; rr_sv_enctop - RRSV_TOPIC's RRK_ENC (REGULUS-SPEC 23.14.4): the chunk NAV's fire
 ; named (STATE's RRNV_ECHK) unpacked out of THE RUN'S RAM into MODELS' topic
 ; window, as topic RRK_ENC - unless the window holds that chunk already. No
-; read, any bracket: rr_unlzb calls nothing. CF=1: the run's RAM not lent
+; read, any bracket: rr_unlzb calls nothing. CF=1: the run's RAM not lent.
+; THE BASE (23.15.3): copied to the window's start first, the chunk unpacked
+; behind it - rr_unlzb's matches copy out of ES:DI - offset and check
+; nothing, so they reach into the base unchanged - and moved down to RRK_WIN,
+; where TLK reads a topic (rrenc.guest_open is this, statement for statement)
 rr_sv_enctop:
     mov es, [rr_ckds]
     cmp word [es:0], RRCK_LENT
@@ -4717,7 +4738,29 @@ rr_sv_enctop:
     mov di, RRK_WIN
     push ds
     mov ds, [rr_ckds]
-    call rr_unlzb
+    mov ax, [RRCK_LHEAD + RRE_HBASE]
+    or ax, ax
+    jz .nb                      ; (no base: unpacked in place, moved nowhere)
+    push si
+    push cx
+    xchg ax, si
+    mov cx, RRE_BASE / 2
+    rep movsw                   ; (rr_svc's cld) the base, DI past it
+    pop cx
+    pop si
+.nb:
+    push di
+    call rr_unlzb               ; the chunk behind the base...
+    pop si
+    mov cx, di
+    sub cx, si
+    mov di, RRK_WIN
+    push es
+    pop ds
+    shr cx, 1                   ; ...moved down over it (DI <= SI: forward
+    rep movsw                   ; is safe)
+    rcl cx, 1
+    rep movsb
     pop ds
     mov byte [rr_info + RRI_TOPIC], RRK_ENC
     clc

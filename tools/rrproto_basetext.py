@@ -16,7 +16,8 @@ name, syntax and number it invents is PROPOSED.
 
 THE CORPUS (docs/plans/regulus-base-text/): `corpus/*.txt` the encounters as
 an author writes them FIRST (rrtalk's source, the drafts rules); `reuse/*.txt`
-the SAME encounters rewritten to the library; `library.txt` the library -
+the SAME encounters rewritten to the library; the library (since E5 a build
+input: apps/regulus/art/encounters/library.txt) -
 stock lines (`phrase`), stock choices (`schoice`) and shared nodes (`snode`).
 
 THE REUSE SYNTAX (PROPOSED, expanded here into plain rrtalk source):
@@ -54,7 +55,8 @@ import rrtalk as R      # noqa: E402
 import rrenc as E       # noqa: E402
 
 PDIR = os.path.join(ROOT, 'docs', 'plans', 'regulus-base-text')
-LIBRARY = os.path.join(PDIR, 'library.txt')
+LIBRARY = os.path.join(ROOT, 'apps', 'regulus', 'art', 'encounters', 'library.txt')  # (a build
+                                                # input since E5, REGULUS-SPEC 23.15)
 FILES = ('lone.txt', 'missions.txt')
 HELDOUT = ('heldout.txt',)      # six more, written after the library and the base
 TALKDIR = R.TALKDIR

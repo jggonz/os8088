@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 134         ; the spine refuses a module built with another
+RR_ABI          equ 135         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -496,6 +496,11 @@ RR_ABI          equ 134         ; the spine refuses a module built with another
                                 ; least machine's run's RAM, RRTS_ENC (a
                                 ; speaker's bit 7: the talk is a chunk's),
                                 ; RRNV_ECHK - the block 31KB longer (23.14.1)
+                                ; 135: THE BASE (REGULUS-SPEC 23.15, Wave
+                                ; E5): THE RUN'S RAM's head word RRE_HBASE
+                                ; the base's place (RRE_BASE bytes, the
+                                ; spine's read unpacks the first set's chunk
+                                ; there); RRK_ENC's open stages it in front
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1739,7 +1744,8 @@ RRSV_ENCRD      equ 31          ; THE ENCOUNTER SETS' READ (REGULUS-SPEC 23.14.3
                                 ;   of CX rows: dw where, dw bytes, dd the set's
                                 ;   offset in REGULUS.ENC), BX a staging offset
                                 ;   past everything (a set and 1KB of room): each
-                                ;   set read into its place, the head's state
+                                ;   set read into its place, THE BASE unpacked
+                                ;   at RRE_HBASE if not 0 (23.15.2), the head's state
                                 ;   RRES_READ (RRES_BAD a refused read). A
                                 ;   real-mode bracket: AX = RRSV_DEFER, the
                                 ;   state RRES_ASKED until the door reads it
@@ -1750,10 +1756,17 @@ RRES_BAD        equ 3           ;   ...a read refused: no encounters this run
 RRES_READ       equ 4           ;   ...the sets in, the table not yet built
 RRE_HSTATE      equ 6           ; (the head's state byte)
 RRE_HLIST       equ 16          ; (the head's size: the list follows)
+RRE_HBASE       equ 12          ; (dw THE BASE's place, 0 none - 23.15.2: NAV
+                                ;   writes it with the list, the spine's read
+                                ;   unpacks the first row's set's one chunk
+                                ;   there, RRK_ENC's open copies it in front
+                                ;   of the chunk in the topic window)
+RRE_BASE        equ 4096        ; THE BASE's bytes, unpacked (rrenc.BASE_BYTES)
 RRK_ENC         equ 0FEh        ; RRSV_TOPIC's THE ENCOUNTER'S CHUNK (23.14.4):
                                 ;   STATE's NAV block RRNV_ECHK (dw the chunk's
                                 ;   offset in THE RUN'S RAM, dw packed, dw
-                                ;   unpacked) into MODELS' topic window - and
+                                ;   unpacked) into MODELS' topic window - behind
+                                ;   THE BASE, then moved down to RRK_WIN (23.15.3) - and
                                 ;   RRI_TOPIC while it holds one. No read, any
                                 ;   bracket; CF=1 no run's RAM
 RRNV_ECHK       equ 148         ; NAV block: the chunk descriptor (NE + 16)

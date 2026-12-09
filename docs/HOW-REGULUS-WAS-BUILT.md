@@ -7155,6 +7155,86 @@ table with 80 bytes of records and a new trigger - about +150 bytes for
 nothing a player sees - so it was left as it is. The ROUTE hail intercept
 moves `RR_SIMVER`; it is the next round's.
 
+## Encounters, wave E5: THE BASE, a dictionary the talks share (`RR_ABI` 135, 2026-12-09)
+
+**The story.** The owner asked whether a BASE of shared text would let the
+disk hold more encounters, and a prototype answered (docs/reports/
+REGULUS-BASE-TEXT-2026-12-09.md): a 4 KB PRESET DICTIONARY - bytes that
+stand in front of every chunk as it is unpacked, so the chunk's LZB copies
+out of them - saves about a fifth of every encounter's bytes, and costs no
+resident RAM if it lives in THE RUN'S RAM. The owner: *"we can go for it"*,
+as long as it works with the sets rolled and read at a run's start. It
+does, because the base does not depend on which sets were rolled: it is
+stored once in `REGULUS.ENC`, unpacked once a run, and every chunk is
+packed against it.
+
+**What plays now.** Nothing a player could tell: the sunwatch buoy, the
+survey tender and the free trader say the same words with the same faces
+on VGA, CGA and a lone Hercules. Underneath, each talk's chunk is about 22%
+smaller on the disk, and at the talk's open the spine copies the base into
+the topic window, unpacks the chunk behind it and slides the chunk down to
+where TLK has always read a topic.
+
+**The one question to answer first.** Did the decoder need a change? The
+prototype said no, from the Python model; E5 checked the assembly.
+`rr_unlzb` copies a match from `ES:DI - offset`, byte by byte, and
+compares nothing with where its output started - so a match reaching back
+past the chunk's first byte lands in whatever stands there. The base just
+has to be there. `rrenc.guest_unlzb` is now that routine written out
+statement for statement in Python, and the selfcheck opens every shipped
+chunk through it - and, as a red arm, opens it again with no base copied,
+which garbles every chunk.
+
+**Decisions.**
+- **The base is made from the library and the store's talks, never the
+  sets' words.** The prototype's best base also held the corpus it was
+  measured on. The built one leaves every encounter out, so writing or
+  rolling an encounter never moves it, and every chunk meets a base made
+  before it was written. The saving held: 22% on the shipped chunks, 22.3%
+  on the prototype's 33 encounters in the real packer, 23.9% on the six
+  held out.
+- **Where the unpack happens.** The prototype sketched NAV unpacking the
+  base through `RRSV_UNLZB`. In NAV that call cannot be made with the
+  source in THE RUN'S RAM: `RR_SVC` reads its far pointer out of DS, and
+  the module rules forbid a `cs:` read. The spine's read already holds
+  everything, so NAV only leaves the room (+5 bytes) and writes its place
+  into the head's spare word, and the spine unpacks the base at the end of
+  the read (+30). On kern_mega's real-mode bracket the read is the return
+  door's, so the base is unpacked at the door with the sets - no new path.
+- **A fixed place on every card.** The roll is the least machine's, so the
+  base sits at the same offset of THE RUN'S RAM on VGA, CGA and Hercules;
+  the spine's build refuses a base set that would not fit the least
+  machine, so no run is ever without it.
+- **The library is an authoring aid, nothing more.** `{@KEY}`, `choice
+  @KEY` and `use NODE KEY` are expanded by the packer into copies. No
+  run-time token, no run-time shared page - the report's B and C2 stay
+  unbuilt. The shipped sets use none of it yet.
+- **The window got a ceiling.** The base plus a chunk must fit the 8,704-
+  byte topic window, so a talk past 4,608 bytes unpacked is now refused at
+  build time - about ten pages; the longest written so far is 894.
+
+**Measured.** The spine +66 bytes (the read +30, the open +36), NAV +17
+(+5 code, +12 the directory's new row); TLK, SCR and MODELS 0; the launch
+claim unchanged at 422 KB. THE RUN'S RAM gives the base set 6,006 of its
+49,888 bytes. `REGULUS.ENC` grew from 2,351 to 3,780 bytes - the base set
+is 1,909 bytes of disk, paid back at about 32 encounters - and regulus360
+went from 274 to 275 clusters. On the emulated XT (MartyPC guest cycles):
+the base's unpack is 519,753 cycles, **109 ms, once a run**, beside the
+read's 1.16 s; a talk's open grows by 74,057 cycles, **15.5 ms** (the base
+copied 11.2 ms, a 1,531-byte chunk moved down 4.2 ms), to 65 ms.
+
+**What was tested.** `rrenc.py --selfcheck` (the base, the guest's open
+modelled, the refusal of an oversize talk, the library expansion equal to
+the same talk written out by hand); `t_regulus_basetext`, new: the
+prototype's corpus through the real packer; `regulus-enc-exact`: THE RUN'S
+RAM byte for byte including the base, with two new red arms (no room left
+for the base; the base not unpacked); on MartyPC, `regulus-event` and
+`regulus-intercept-hail` on VGA, CGA and Hercules now compare the topic
+window with the talk's chunk byte for byte, and the event leg SAVES and
+CONTINUES between the sun and the planet, so the tender's talk opens after
+CONTINUE. Their red arm `ENCBASERED=1` zeroes the base and both legs go
+red at the window.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

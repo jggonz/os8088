@@ -18,7 +18,13 @@ This module is NORMATIVE for:
     records and LZB chunks (tools/os88lz.py's coder), a directory;
   * THE RUN-START ROLL (`roll_sets`: which sets fit THE RUN'S RAM, 13.2.2)
     and the PLACEMENT of placed records over the galaxy (`place_records`;
-    23.6), and the RAM's layout (`ram_image`; 23.6.4).
+    23.6), and the RAM's layout (`ram_image`; 23.6.4);
+  * THE BASE (E5, 23.15): the 4,096-byte PRESET DICTIONARY every chunk is
+    packed against (`base_build`: the LIBRARY's bytes nearest, the store's
+    most-shared bytes behind them), the BASE SET that carries it
+    (`base_set`), the library's build-time EXPANSION (`expand`), and the
+    guest's talk open modelled statement for statement (`guest_unlzb`,
+    `guest_open`).
 
     python3 tools/rrenc.py --selfcheck
     python3 tools/rrenc.py show GSEED            # a run's sets, placements, home's table
@@ -27,7 +33,9 @@ This module is NORMATIVE for:
                                                  # the measured counts (the dated report)
     python3 tools/rrenc.py pack build/rrgen/regulus.enc
                                                  # REGULUS.ENC and NAV's rrencdir.inc (make)
-    python3 tools/rrenc.py base                  # the BASE text module's figures (23.14.8)
+    python3 tools/rrenc.py base                  # the BASE module as measured in E3 (23.14.6)
+    python3 tools/rrenc.py basetext              # THE BASE as built (E5, 23.15): its bytes,
+                                                 # the shipped chunks with and without it
 
 The counts drive tools/rrplay.py (the playbot) over many galaxies and record
 every place it ARRIVES at - the same Run, policy and models, a recorder
@@ -35,7 +43,9 @@ subclass only - then apply this module's arrival roll to those arrivals.
 """
 import argparse
 import json
+import functools
 import os
+import re
 import struct
 import sys
 from collections import Counter, defaultdict
@@ -316,12 +326,17 @@ def held_ok(r):
                               and r['places'] & PCM_PROPS)
 
 
-def set_talks(sd, path=None):
-    """a set's talks (rrtalk.load of its file), held to rrtalk's check as
-    the store's are"""
+def set_talks(sd, path=None, drafts=False):
+    """a set's talks (rrtalk.load of its file, the LIBRARY's `{@KEY}`, `@KEY`
+    choices and `use` pages expanded first - 23.15.4), held to rrtalk's
+    check as the store's are (`drafts`: its drafts rules, `mission` and the
+    like - a host test's corpus, never a shipped set)"""
     import rrtalk as R
-    ts = R.load(path or os.path.join(ENCDIR, sd['file']))
-    R.check(ts, quiet=True)
+    path = path or os.path.join(ENCDIR, sd['file'])
+    lines, uses = expand(path)
+    ts = R.load(path, lines=lines)
+    R.check(ts, quiet=True, drafts=drafts)
+    lib_warn(path, uses)
     return ts
 
 
@@ -353,11 +368,15 @@ def chunk_talks(ts, cap=CHUNK_CAP):
     return out
 
 
-def build_set(sd, path=None):
-    """-> (the set's bytes, its records as read_record gives them). Refuses
-    a record 23.3 refuses, a record with EF_CORE (NAV's own, 23.4.1), a
-    SHIP at a PROP place on ARRIVAL (HELD, above) and a talk not in the file"""
-    ts = set_talks(sd, path)
+def build_set(sd, path=None, base=None, drafts=False):
+    """-> (the set's bytes, its records as read_record gives them), every
+    chunk packed against `base` (None: the shipped base_build(); b'' none).
+    Refuses a record 23.3 refuses, a record with EF_CORE (NAV's own, 23.4.1),
+    a SHIP at a PROP place on ARRIVAL (HELD, above), a talk not in the file,
+    and a chunk the window cannot hold behind the base (23.15.3: CHUNK_MAX
+    4,608 bytes unpacked - one talk of about ten pages)"""
+    base = base_build() if base is None else base
+    ts = set_talks(sd, path, drafts)
     byname = {t['name']: t for t in ts}
     chunks = chunk_talks(ts)
     where = {}
@@ -383,14 +402,22 @@ def build_set(sd, path=None):
                              'place (23.4.3) is not built' % (sd['name'], c['talk']))
         recs.append(r)
     raw = [chunk_of(ch) for ch in chunks]
+    for ch, r in zip(chunks, raw):
+        if len(r) > RRK_MAX - len(base):
+            raise ValueError('set %s: %s - a chunk of %d bytes unpacked; with the %d-byte base in '
+                             'front the topic window holds %d (REGULUS-SPEC 23.15.3)' % (
+                                 sd['name'], ', '.join(t['name'] for t in ch), len(r), len(base),
+                                 RRK_MAX - len(base)))
     return set_bytes(sd['id'], recs, raw, sd['tlo'], sd['thi'], sd['facs'], sd['weight'],
-                     sd['flags']), recs
+                     sd['flags'], prefix=base), recs
 
 
 def ship_pack(sets=SETS):
-    """REGULUS.ENC as the build ships it: deterministic, the same talks make
-    the same bytes"""
-    return pack_build([build_set(sd)[0] for sd in sets])
+    """REGULUS.ENC as the build ships it: THE BASE SET first (23.15.1), then
+    SETS, every chunk packed against the base. Deterministic: the same
+    library, store talks and sets make the same bytes"""
+    base = base_build()
+    return pack_build([base_set(base)] + [build_set(sd, base=base)[0] for sd in sets])
 
 
 def core_pool(nodes=None):
@@ -435,17 +462,20 @@ def unlzb(b, n):
     return L.lzb_decompress(b, n)
 
 
-def set_bytes(sid, recs, chunks, tlo=0, thi=7, facs=0, weight=16, flags=0):
+def set_bytes(sid, recs, chunks, tlo=0, thi=7, facs=0, weight=16, flags=0, prefix=b""):
     """one SET: head (db 'E', id, records, chunks, tiers, factions, weight,
-    flags), the records, the chunk table (dw packed, dw raw), the streams"""
-    packed = [lzb(c) for c in chunks]
+    flags), the records, the chunk table (dw packed, dw raw), the streams -
+    each packed against `prefix` (THE BASE, 23.15: a preset dictionary the
+    stream's matches may copy out of; b'' none)"""
+    packed = [lzb(c, prefix=prefix) for c in chunks]
     out = bytearray(struct.pack('<BBBBBBBB', ord('E'), sid, len(recs), len(chunks),
                                 (tlo & 15) | (thi << 4), facs, weight, flags))
     for r in recs:
         out += record_bytes(r)
     for p, c in zip(packed, chunks):
-        if len(c) > RRK_MAX:
-            raise ValueError('set %d: a chunk of %d bytes unpacked, past RRK_MAX' % (sid, len(c)))
+        if len(c) > RRK_MAX - len(prefix):
+            raise ValueError('set %d: a chunk of %d bytes unpacked, past RRK_MAX less the base'
+                             % (sid, len(c)))
         out += struct.pack('<HH', len(p), len(c))
     for p in packed:
         out += p
@@ -466,6 +496,9 @@ def pack_build(sets):
     bytes, 6 x 0), the DIRECTORY (dd offset, dw bytes, db tiers, db
     factions - a set's own head repeated, so NAV's generated copy can roll
     without a read), the sets"""
+    for k, s in enumerate(sets):            # (23.15.1: the base set first, CORE,
+        if s[7] & SF_BASE and (k or not s[7] & SF_CORE or s[2] or s[3] != 1):
+            raise ValueError('a base set is the first, SF_CORE, no records, one chunk')
     d = bytearray()
     off = PACK_HEAD + DIR_ROW * len(sets)
     for s in sets:
@@ -507,6 +540,326 @@ def pack_read(b):
     return dict(key=key, sets=out)
 
 
+# ---------------------------------------------------------------- THE BASE (23.15, wave E5)
+# A PRESET DICTIONARY: 4,096 bytes that stand in front of every chunk as it
+# is unpacked, so the chunk's LZB matches copy out of them. The guest's
+# decoder (rr_unlzb, `guest_unlzb` below) copies a match from ES:DI - offset
+# and checks nothing against where it started, so the base only has to be
+# THERE: the spine copies it to the topic window's start, unpacks the chunk
+# behind it and moves the chunk down (23.15.3). GENERATED here, never by
+# hand: the LIBRARY's own bytes nearest the chunk, the store's talks' most
+# shared bytes (COVER) behind them. Not the sets' words - so authoring an
+# encounter never moves the base, and every new chunk meets a base made
+# before it was written (the prototype's held-out case).
+LIBRARY = os.path.join(ENCDIR, 'library.txt')
+BASE_BYTES = 4096       # the base, unpacked (the report: the return falls off past 4 KB)
+SF_BASE = 2             # a set's flags: THE BASE SET (23.15.1) - no records, one chunk
+BASE_ID = 0             # its id (no other set has it)
+CHUNK_MAX = RRK_MAX - BASE_BYTES    # 4,608: a chunk's UNPACKED bytes at most behind the base
+RRK_WIN = 6144          # MODELS' topic window (rrtext.TOPIC_WIN; the selfcheck holds it)
+PH_RE = re.compile(r'\{@([A-Z0-9.]+)\}')
+
+
+def load_library(path=LIBRARY):
+    """-> dict(phrase {key: text}, schoice {key: (label, ops)}, snode {key:
+    [source lines]}) - the library's three kinds (its file's head says how
+    each is written)"""
+    lib = dict(phrase={}, schoice={}, snode={})
+    cur = None
+    for n, raw in enumerate(open(path), 1):
+        line = raw.rstrip('\n')
+        if not line.strip():
+            cur = None
+            continue
+        if line.lstrip().startswith('#'):
+            continue
+        key, _, val = line.partition(' ')
+        if key in ('phrase', 'schoice'):
+            k, _, t = val.partition(' ')
+            if k in lib[key]:
+                raise ValueError('%s:%d: %s %s twice' % (path, n, key, k))
+            if key == 'phrase':
+                lib['phrase'][k] = t.strip()
+            else:
+                lab, _, ops = t.partition(':')
+                lib['schoice'][k] = (lab.strip(), ops.strip())
+            cur = None
+        elif key == 'snode':
+            cur = lib['snode'][val.strip()] = []
+        elif cur is not None:
+            cur.append(line)
+        else:
+            raise ValueError('%s:%d: %r outside a shared node' % (path, n, line))
+    return lib
+
+
+@functools.lru_cache(maxsize=None)
+def _library(path=LIBRARY):
+    return load_library(path)
+
+
+def expand(path, lib=None):
+    """THE LIBRARY EXPANSION (23.15.4, the report's c1: an authoring
+    convenience, no guest code): an encounter file's source with every
+    `{@KEY}` (a stock line, in a text, a title or a label), `choice @KEY ->
+    NODE` (a stock choice: its label and ops; a stock line: its label) and
+    `use NODE KEY [P=V ...]` (a shared page: KEY's lines as the node NODE,
+    `{%P}` and `-> %P` bound, a `_` in V a space) replaced by plain rrtalk
+    source - each use a COPY in the chunk, which the base makes nearly free
+    -> (lines, uses {talk: [shared page keys]})"""
+    lib = lib or _library()
+    out, uses = [], {}
+    talk = None
+    for n, raw in enumerate(open(path), 1):
+        line = raw.rstrip('\n')
+        where = '%s:%d' % (os.path.relpath(path, ROOT), n)
+
+        def phr(m):
+            if m.group(1) not in lib['phrase']:
+                raise ValueError('%s: no stock line %s in the library' % (where, m.group(1)))
+            return lib['phrase'][m.group(1)]
+        key, _, val = line.partition(' ')
+        if line.lstrip().startswith('#'):
+            out.append(line)
+            continue
+        if key == 'talk':
+            talk = val.strip()
+        elif key == 'use':
+            w = val.split()
+            if len(w) < 2 or w[1] not in lib['snode']:
+                raise ValueError('%s: use NODE KEY [P=V ...], KEY a shared page' % where)
+            params = dict(p.split('=', 1) for p in w[2:])
+            uses.setdefault(talk, []).append(w[1])
+            out.append('node ' + w[0])
+            for tl in lib['snode'][w[1]]:
+                for p, v in params.items():
+                    tl = tl.replace('{%%%s}' % p, v.replace('_', ' ')).replace('-> %' + p, '-> ' + v)
+                if '{%' in tl or '-> %' in tl:
+                    raise ValueError('%s: %s: a parameter not bound: %s' % (where, w[1], tl))
+                out.append(PH_RE.sub(phr, tl))
+            continue
+        elif key == 'choice':
+            m = re.match(r'@([A-Z0-9.]+)\s*->\s*(\S+)\s*$', val.strip())
+            if m:
+                k = m.group(1)
+                if k in lib['schoice']:
+                    lab, ops = lib['schoice'][k]
+                    line = 'choice %s%s -> %s' % (lab, ' : ' + ops if ops else '', m.group(2))
+                elif k in lib['phrase']:
+                    line = 'choice %s -> %s' % (lib['phrase'][k], m.group(2))
+                else:
+                    raise ValueError('%s: no stock choice or line %s in the library' % (where, k))
+        if key in ('text', 'title', 'choice'):
+            line = PH_RE.sub(phr, line)
+        out.append(line)
+    return out, uses
+
+
+def lib_warn(path, uses):
+    """23.15.4's rule, WARNED (not refused): at most one shared page an
+    encounter, never the same shared page twice in a set (a file)"""
+    seen = Counter(k for v in uses.values() for k in v)
+    for t, ks in uses.items():
+        if len(ks) > 1:
+            print('rrenc: warning: %s: %s uses %d shared pages (the rule: one an encounter)'
+                  % (os.path.relpath(path, ROOT), t, len(ks)), file=sys.stderr)
+    for k, c in seen.items():
+        if c > 1:
+            print('rrenc: warning: %s: the shared page %s %d times in one set (the rule: once)'
+                  % (os.path.relpath(path, ROOT), k, c), file=sys.stderr)
+
+
+def library_bytes(lib):
+    """the library as the bytes a chunk copies: every shared page's node
+    entry (a text parameter rendered empty, a target parameter END), every
+    stock line in one paragraph, every stock choice's label and ops"""
+    import rrtalk as R
+    src = []
+    for k, lines in lib['snode'].items():
+        src += ['talk L%s' % k.replace('.', ''), 'node N']
+        src += [re.sub(r'-> %\w+', '-> END', re.sub(r'\{%\w+\}', '', ln)) for ln in lines]
+    src += ['talk LCHOICES', 'node N', 'who pilot', 'text ' + ' '.join(lib['phrase'].values())]
+    ts = R.load(LIBRARY, lines=[ln + '\n' for ln in src])
+    ids = {(t['name'], nd['name']): 0 for t in ts for nd in t['nodes']}
+    out = b''.join(R.node_bytes(t, nd, ids) for t in ts for nd in t['nodes'])
+    for lab, ops in lib['schoice'].values():
+        out += R.tokens(lab, 'library') + b'\0'
+        for name, vals in R.parse_ops(ops, 'library'):
+            code, kinds, _ = R.OPS[name]
+            out += bytes([code])
+            for kk, v in zip(kinds, vals):
+                out += bytes([v & 255, v >> 8]) if kk == 'v' else bytes([v])
+        out += b'\0'
+    return out
+
+
+def cover(docs, size, k=6, seg=32, step=4):
+    """at most `size` bytes chosen from `docs` (zstd's COVER, simplified):
+    k-grams scored by the number of DOCUMENTS holding them; a 32-byte
+    segment's score the sum of (df - 1) over its k-grams not yet covered;
+    greedy, lazily re-scored, the best placed LAST (nearest the chunk: an
+    LZB offset is cheaper the nearer it reaches). Deterministic: ties fall
+    to the lower document and offset"""
+    import heapq
+    df = {}
+    for d in docs:
+        for g in {d[i:i + k] for i in range(len(d) - k + 1)}:
+            df[g] = df.get(g, 0) + 1
+    covered = set()
+
+    def score(d, i):
+        gs = {d[j:j + k] for j in range(i, min(i + seg, len(d)) - k + 1)}
+        return sum(df[g] - 1 for g in gs if g not in covered)
+    heap = []
+    for di, d in enumerate(docs):
+        for i in range(0, max(1, len(d) - seg + 1), step):
+            s = score(d, i)
+            if s > 0:
+                heap.append((-s, di, i))
+    heapq.heapify(heap)
+    picked, total = [], 0
+    while heap and total < size:
+        s, di, i = heapq.heappop(heap)
+        d = docs[di]
+        s2 = score(d, i)
+        if s2 <= 0:
+            continue
+        if heap and -heap[0][0] > s2:
+            heapq.heappush(heap, (-s2, di, i))
+            continue
+        piece = d[i:i + seg]
+        picked.append(piece)
+        total += len(piece)
+        for j in range(i, i + len(piece) - k + 1):
+            covered.add(d[j:j + k])
+    return b''.join(reversed(picked))[-size:] if size > 0 else b''
+
+
+@functools.lru_cache(maxsize=None)
+def base_build(lib_path=LIBRARY):
+    """THE BASE (23.15.2): BASE_BYTES, the library's bytes LAST (nearest the
+    chunk), the store's talks' most-shared bytes in front of them, zeros at
+    the far end if both together come short. A pure function of the
+    library and the store's talks (apps/regulus/art/talks/), not of the sets"""
+    import rrtalk as R
+    lb = library_bytes(_library(lib_path))
+    store = R.load()
+    ids = R.number(store)
+    docs = [b''.join(R.node_bytes(t, nd, ids) for nd in t['nodes']) for t in store]
+    base = (cover(docs, BASE_BYTES - len(lb)) + lb)[-BASE_BYTES:]
+    return bytes(BASE_BYTES - len(base)) + base
+
+
+def base_set(base):
+    """THE BASE SET (23.15.1): id BASE_ID, SF_CORE | SF_BASE, no records, one
+    chunk - the base packed ALONE (nothing stands in front of it)"""
+    return set_bytes(BASE_ID, [], [base], 0, 7, 0, 0, SF_CORE | SF_BASE)
+
+
+def pack_base(pk):
+    """a pack_read pack's base, unpacked (b'' a pack without one)"""
+    s = pk['sets'][0] if pk['sets'] else None
+    if not s or not s['flags'] & SF_BASE:
+        return b''
+    p, rl = s['chunks'][0]
+    return unlzb(p, rl)
+
+
+def guest_unlzb(src, si, cx, mem, di):
+    """rr_unlzb (apps/regulus/rrunpk.inc), STATEMENT FOR STATEMENT: DS:SI
+    (`src`) an LZB stream of CX bytes -> ES:DI (`mem`, one segment); a match
+    copies byte by byte out of ES:DI - offset and checks NOTHING against
+    where the output began - which is why a base standing in front of DI
+    is reached with no change to the decoder -> DI past the last byte"""
+    end = si + cx
+    t = src[si] | src[si + 1] << 8
+    si += 2
+    end -= t
+    st = [0, 0, si]                     # DH the tag, DL its bits left, SI
+
+    def bit():
+        st[1] -= 1
+        if st[1] < 0:
+            st[0] = src[st[2]]
+            st[2] += 1
+            st[1] = 7
+        c = st[0] >> 7 & 1
+        st[0] = st[0] << 1 & 0xFF
+        return c
+
+    def gamma():
+        ax = 1
+        while True:
+            ax = ax << 1 | bit()
+            if not bit():
+                return ax
+    while st[2] < end:
+        if not bit():
+            mem[di] = src[st[2]]
+            st[2] += 1
+            di += 1
+            continue
+        ln = gamma()
+        hi = (gamma() - 2) & 0xFF
+        off = hi << 8 | src[st[2]]
+        st[2] += 1
+        s = (di - off) & 0xFFFF
+        for k in range(ln):
+            mem[di] = mem[(s + k) & 0xFFFF]
+            di += 1
+    si = st[2]
+    mem[di:di + t] = src[si:si + t]
+    return di + t
+
+
+def guest_open(ram, desc, base_at, copy_base=True):
+    """the spine's talk open (rr_sv_enctop, 23.15.3) modelled: `ram` THE
+    RUN'S RAM's segment, `desc` NAV's chunk descriptor (place, packed,
+    unpacked), `base_at` the head's base word. The base copied to the
+    window's start, the chunk unpacked behind it, moved down to RRK_WIN ->
+    the window's bytes (what TLK reads). `copy_base` False: the red arm"""
+    place, packed, _ = desc
+    mem = bytearray(RRK_WIN + RRK_MAX)
+    di = RRK_WIN
+    if base_at:
+        if copy_base:
+            mem[di:di + BASE_BYTES] = ram[base_at:base_at + BASE_BYTES]
+        di += BASE_BYTES
+    start = di
+    di = guest_unlzb(ram, place, packed, mem, di)
+    if di > RRK_WIN + RRK_MAX:
+        raise ValueError('a chunk past the topic window')
+    n = di - start
+    mem[RRK_WIN:RRK_WIN + n] = mem[start:start + n]
+    return bytes(mem[RRK_WIN:RRK_WIN + n])
+
+
+def base_figures_e5(quiet=False):
+    """THE BASE as built (23.15.6): its bytes, packed; the shipped chunks
+    packed with and without it; the pack before and after"""
+    base = base_build()
+    lb = library_bytes(_library())
+    rows = []
+    for sd in SETS:
+        ts = set_talks(sd)
+        for ch in chunk_talks(ts):
+            c = chunk_of(ch)
+            rows.append((sd['name'], len(c), len(lzb(c)), len(lzb(c, prefix=base))))
+    plain = pack_build([build_set(sd, base=b'')[0] for sd in SETS])
+    ship = ship_pack()
+    out = dict(base=len(base), base_packed=len(lzb(base)), library=len(lb), rows=rows,
+               pack_plain=len(plain), pack=len(ship), base_set=len(base_set(base)))
+    if not quiet:
+        print('THE BASE: %d bytes (the library %d nearest), %d packed; its set %d bytes' % (
+            out['base'], out['library'], out['base_packed'], out['base_set']))
+        for r in rows:
+            print('  set %-6s chunk %5d raw: %5d packed alone, %5d against the base (%+.1f%%)' % (
+                r[0], r[1], r[2], r[3], 100.0 * (r[3] / r[2] - 1)))
+        print('REGULUS.ENC: %d bytes without the base, %d with it (the base set and its '
+              'directory row included)' % (out['pack_plain'], out['pack']))
+    return out
+
+
 # ---------------------------------------------------------------- the run's start (23.6, 23.14)
 SF_CORE = 1         # a set's flags: always loaded first (the fuel events' and the
                     # intercepts' talks, once they are text)
@@ -530,10 +883,11 @@ def enc_stage(directory):
     return ((max([0] + [s['bytes'] for s in directory]) + 1022) // 512) * 512
 
 
-def charge(nbytes, nrec):
+def charge(nbytes, nrec, flags=0):
     """what a set costs THE RUN'S RAM: its bytes (even), its read list row
-    and a pool row a record (23.14.3)"""
-    return ((nbytes + 1) & ~1) + LIST_ROW + POOL_ROW * nrec
+    and a pool row a record (23.14.3) - and THE BASE SET its unpacked base
+    too (23.15.2)"""
+    return ((nbytes + 1) & ~1) + LIST_ROW + POOL_ROW * nrec + (BASE_BYTES if flags & SF_BASE else 0)
 
 
 def galaxy_facts(g):
@@ -609,9 +963,11 @@ def ram_load(gseed, g, raw, ram_bytes):
     pool table's offset, dw 0, dw the end), the READ LIST (a LIST_ROW a
     set), the SETS (each at an even offset, verbatim), the POOL TABLE (a
     POOL_ROW a record, the placement in it). Offsets are the segment's
-    (RAM_BASE included). `ram_bytes` is RRSV_RUNRAM's BX: the least
-    machine's bytes past the lender's head -> dict(image, order, pool
-    [record + set, k, pnode, pord], placed)"""
+    (RAM_BASE included). THE BASE (23.15.2), when the pack has one, stands
+    unpacked between the sets and the pool table, its place the head's word
+    at 12 (0: none). `ram_bytes` is RRSV_RUNRAM's BX: the least machine's
+    bytes past the lender's head -> dict(image, order, pool [record + set,
+    k, pnode, pord], placed, base)"""
     pk, d = pack_dir(raw)
     order = roll_sets(gseed, g, d, ram_bytes - RAM_HEAD - enc_stage(d))
     at = RAM_BASE + RAM_HEAD + LIST_ROW * len(order)
@@ -622,6 +978,14 @@ def ram_load(gseed, g, raw, ram_bytes):
         where.append(at)
         body += s + (b'\0' if len(s) & 1 else b'')
         at += (len(s) + 1) & ~1
+    bat = 0                                 # THE BASE (23.15.2): unpacked behind the
+    if order and d[order[0]]['flags'] & SF_BASE:    # sets, by the spine's read
+        bat = at
+        body += pack_base(pk)
+        at += BASE_BYTES
+    elif any(x['flags'] & SF_BASE for x in d):
+        raise ValueError('the base set is not loaded: the build holds it inside the least '
+                         'machine (23.15.2)')
     pool = []
     for k, i in enumerate(order):
         s = pk['sets'][i]
@@ -642,8 +1006,9 @@ def ram_load(gseed, g, raw, ram_bytes):
         body += struct.pack('<HHBB', r['roff'], r['soff'], r['pnode'], r['pord'])
         at += POOL_ROW
     head = b'EN' + bytes([1, len(order)]) + struct.pack('<HBBHHHH', gseed & 0xFFFF, RS_READY, 0,
-                                                        len(pool), pt, 0, at)
-    return dict(image=head + bytes(lst) + bytes(body), order=order, pool=pool, placed=placed)
+                                                        len(pool), pt, bat, at)
+    return dict(image=head + bytes(lst) + bytes(body), order=order, pool=pool, placed=placed,
+                base=bat)
 
 
 def ram_image(pack, order):
@@ -690,6 +1055,8 @@ def emit_dir(raw):
            '; 23.6.1, 23.14.2) - never edit, never commit',
            'ENC_NSETS   equ %d' % len(d), 'ENC_KEY     equ 0%04Xh' % pk['key'],
            'ENC_BYTES   equ %d' % len(raw), 'ENC_STAGE   equ %d' % enc_stage(d),
+           'ENC_BASE    equ %d' % (BASE_BYTES if d and d[0]['flags'] & SF_BASE else 0),
+           'ENC_BCHG    equ %d' % (d[0]['charge'] if d and d[0]['flags'] & SF_BASE else 0),
            '%macro ENC_DIR 0']
     for s in d:
         out.append('    dw 0%04Xh' % (s['off'] & 0xFFFF))
@@ -902,7 +1269,7 @@ def pack_dir(raw):
     pk = pack_read(raw)
     d = [dict(id=s['id'], off=s['off'], bytes=s['bytes'], tlo=s['tlo'], thi=s['thi'],
               facs=s['facs'], weight=s['weight'], flags=s['flags'],
-              charge=charge(s['bytes'], len(s['recs']))) for s in pk['sets']]
+              charge=charge(s['bytes'], len(s['recs']), s['flags'])) for s in pk['sets']]
     return pk, d
 
 
@@ -1209,11 +1576,83 @@ def selfcheck():
     raw_s = ship_pack()
     chk(raw_s == ship_pack(), 'the pack builder is deterministic')
     pks, ds = pack_dir(raw_s)
-    chk([s['id'] for s in pks['sets']] == [sd['id'] for sd in SETS], 'the pack holds SETS in order')
-    for s in pks['sets']:
-        for p, rl in s['chunks']:
-            u = unlzb(p, rl)
-            chk(u[:4] == b'RRK\x01' and u[7] == ENC_TOPIC and rl <= RRK_MAX, 'a shipped chunk is an ENC topic')
+    chk([s['id'] for s in pks['sets']] == [BASE_ID] + [sd['id'] for sd in SETS],
+        'the pack holds the base set, then SETS in order')
+    # (E5) THE BASE (23.15): generated, deterministic, the base set first; every
+    # shipped chunk opened THROUGH THE GUEST'S OPEN (rr_unlzb statement for
+    # statement, the base copied in front, the chunk moved down) is its talks'
+    import rrtext as X_
+    chk(RRK_WIN == X_.TOPIC_WIN and RRK_MAX == X_.TOPIC_MAX, 'RRK_WIN, RRK_MAX are the store\'s')
+    base = base_build()
+    chk(len(base) == BASE_BYTES and base == base_build.__wrapped__(), 'the base: 4,096 bytes, '
+        'the same twice')
+    chk(base.endswith(library_bytes(_library())), 'the library is the base\'s nearest bytes')
+    b0 = pks['sets'][0]
+    chk(b0['flags'] == SF_CORE | SF_BASE and not b0['recs'] and len(b0['chunks']) == 1
+        and pack_base(pks) == base, 'the base set: SF_CORE | SF_BASE, no records, the base')
+    for gs in (7, 0xC0DE):
+        ld = ram_load(gs, G.galaxy(gs), raw_s, 49232)
+        ram = bytes(RAM_BASE) + ld['image']
+        chk(ld['base'] and ram[ld['base']:ld['base'] + BASE_BYTES] == base
+            and struct.unpack_from('<H', ram, RAM_BASE + 12)[0] == ld['base'],
+            'THE RUN\'S RAM holds the base unpacked, its place in the head')
+        opened = red = 0
+        for k, i in enumerate(ld['order']):
+            sd_ = [x for x in SETS if x['id'] == pks['sets'][i]['id']]
+            if not sd_:
+                continue
+            ts = set_talks(sd_[0])
+            raws = [chunk_of(ch) for ch in chunk_talks(ts)]
+            for c, want in enumerate(raws):
+                at = struct.unpack_from('<H', ram, RAM_BASE + RAM_HEAD + LIST_ROW * k)[0]
+                p, pl, rl = chunk_at(ram[at:], c)
+                got = guest_open(ram, (at + p, pl, rl), ld['base'])
+                chk(got == want and rl == len(want) and want[7] == ENC_TOPIC,
+                    'a shipped chunk opened through the guest\'s open is its talks\' topic')
+                opened += 1
+                # RED ARM: the same open with no base copied parts from the talks
+                red += guest_open(ram, (at + p, pl, rl), ld['base'], copy_base=False) != want
+        chk(opened == 2 and red == opened, 'every shipped chunk needs the base (%d of %d part '
+            'without it)' % (red, opened))
+    # RED ARM: a talk the window cannot hold behind the base is REFUSED (23.15.3)
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        big = os.path.join(td, 'big.txt')
+        with open(big, 'w') as f:
+            f.write('topic PARLEY\n\ntalk ENCBIG\n')
+            for k in range(48):
+                f.write('\nnode N%d\nwho pilot\ntext %s\n' % (k, ' '.join(
+                    'LINE %d WORD %d OF A VERY LONG TALK.' % (k, j) for j in range(3))))
+                f.write('choice ON -> %s\n' % ('N%d' % (k + 1) if k < 47 else 'END'))
+        try:
+            build_set(dict(SETS[1], recs=(dict(SETS[1]['recs'][0], talk='ENCBIG'),)), path=big)
+            chk(False, 'a talk past CHUNK_MAX behind the base is refused')
+        except ValueError as e:
+            chk('23.15.3' in str(e), 'the refusal names the window (%s)' % e)
+        # the LIBRARY EXPANSION: `{@KEY}`, `choice @KEY`, `use` - copies, the same
+        # bytes as written out by hand
+        lib = _library()
+        hand = os.path.join(td, 'hand.txt')
+        use = os.path.join(td, 'use.txt')
+        page = lib['snode']['SCW.PAID']
+        with open(hand, 'w') as f:
+            f.write('topic PARLEY\n\ntalk ENCX\n\nnode HAIL\nwho pilot\ntext %s HELLO.\n'
+                    'choice %s : %s -> PAID\nchoice %s -> END\n\nnode PAID\n%s\n' % (
+                        lib['phrase']['SCW.HI'], lib['schoice']['PAY0'][0], lib['schoice']['PAY0'][1],
+                        lib['phrase']['NOTHANKS'], '\n'.join(page)))
+        with open(use, 'w') as f:
+            f.write('topic PARLEY\n\ntalk ENCX\n\nnode HAIL\nwho pilot\ntext {@SCW.HI} HELLO.\n'
+                    'choice @PAY0 -> PAID\nchoice @NOTHANKS -> END\n\nuse PAID SCW.PAID\n')
+        sdx = dict(SETS[1], recs=(dict(SETS[1]['recs'][0], talk='ENCX'),))
+        chk(build_set(sdx, path=use) == build_set(sdx, path=hand), 'the library expansion is a '
+            'copy: the set\'s bytes are the hand-written ones\'')
+        with open(use, 'a') as f:
+            f.write('\ntalk ENCY\n\nnode A\nwho pilot\ntext {@NOSUCH}\nchoice OK -> END\n')
+        try:
+            set_talks(sdx, path=use)
+            chk(False, 'an unknown stock line is refused')
+        except ValueError:
+            pass
     # RED ARM: a SHIP on an ARRIVE at a PROP place (a belt) is refused - the HELD
     # place is not built
     held = dict(SETS[0], recs=(dict(CORE[3], places=1 << (N.K_BELT - 1)),))
@@ -1232,8 +1671,8 @@ def selfcheck():
         chk(a['image'] == b2['image'], 'THE RUN\'S RAM is a pure function of the seed')
         chk(len(a['image']) + RAM_BASE <= 49232 + RAM_BASE, 'the load fits the budget')
         chk([r['set'] for r in a['pool']] == [1, 1, 1, 1, 2, 2, 2], 'every shipped set loads, CORE first')
-        small = ram_load(gs, g3, raw_s, RAM_HEAD + enc_stage(ds) + ds[0]["charge"])
-        chk(small['order'] == [0], 'a budget for CORE alone loads CORE alone')
+        small = ram_load(gs, g3, raw_s, RAM_HEAD + enc_stage(ds) + ds[0]["charge"] + ds[1]["charge"])
+        chk(small['order'] == [0, 1], 'a budget for the base and CORE alone loads them alone')
     # (E3) PLACED records: a synthetic pack with them, its placements on the
     # lazy entry equal to the table's (23.14.5)
     praw = synth_pack(60, seed=0x51)
@@ -1278,7 +1717,7 @@ def selfcheck():
         for b_ in bad:
             print('rrenc selfcheck: FAIL', b_)
         return 1
-    print('rrenc selfcheck: ok (record, odds, roll, pack, set roll, entry table, text)')
+    print('rrenc selfcheck: ok (record, odds, roll, pack, set roll, entry table, text, the base)')
     return 0
 
 
@@ -1305,7 +1744,7 @@ def show(gseed):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('cmd', nargs='?', choices=('show', 'text', 'counts', 'pack', 'base'))
+    ap.add_argument('cmd', nargs='?', choices=('show', 'text', 'counts', 'pack', 'base', 'basetext'))
     ap.add_argument('arg', nargs='?')
     ap.add_argument('--selfcheck', action='store_true')
     ap.add_argument('-n', type=int, default=60)
@@ -1324,10 +1763,12 @@ def main():
         for path, data in ((a.arg, raw), (os.path.join(os.path.dirname(a.arg), 'rrencdir.inc'),
                                           emit_dir(raw).encode())):
             open(path, 'wb').write(data)
-        print('rrenc: %s: %d sets, %d records, %d bytes' % (a.arg, len(SETS), sum(
+        print('rrenc: %s: %d sets and the base, %d records, %d bytes' % (a.arg, len(SETS), sum(
             len(sd['recs']) for sd in SETS), len(raw)))
     elif a.cmd == 'base':
         base_figures()
+    elif a.cmd == 'basetext':
+        base_figures_e5()
     elif a.cmd == 'counts':
         o = counts(a.n, a.first, a.j)
         if a.json:

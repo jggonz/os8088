@@ -25223,7 +25223,7 @@ spine. REGULUS.O88 278446 bytes; the 360 KB disk 275 of 354 clusters.
 `regulus-arrival`, `regulusnav`, `regulusnavkeys`, `regulusframe`,
 `regulus-pod`, `regulus-lane`, `regulusmods`, `regulus-run-save`.
 
-## 23. ENCOUNTERS: the INTERCEPT, the EVENT and the text sets they speak from (2026-12-09; normative `tools/rrenc.py`; waves E1-E2 BUILT, 23.13; E3 BUILT, 23.14 - docs/plans/REGULUS-ENCOUNTERS-PLAN.md builds the rest)
+## 23. ENCOUNTERS: the INTERCEPT, the EVENT and the text sets they speak from (2026-12-09; normative `tools/rrenc.py`; waves E1-E2 BUILT, 23.13; E3 BUILT, 23.14; E5 (THE BASE) BUILT, 23.15 - docs/plans/REGULUS-ENCOUNTERS-PLAN.md builds the rest)
 
 The owner (2026-12-09), condensed: *an encounter is being pulled out of a
 jump - at a random or a predefined spot - and a preset hail or event
@@ -25499,7 +25499,7 @@ A SET:
 
 | off | size | |
 |---|---|---|
-| 0 | 8 | `E`, the set's id, records, chunks, tiers (lo \| hi << 4), factions, weight, flags (bit 0 `SF_CORE`: loaded first) |
+| 0 | 8 | `E`, the set's id, records, chunks, tiers (lo \| hi << 4), factions, weight, flags (bit 0 `SF_CORE`: loaded first; bit 1 `SF_BASE`: THE BASE SET, **AMENDED 23.15.1**) |
 | 8 | 16 x records | the records (23.3), their `ER_CHUNK` set-relative |
 | | 4 x chunks | the CHUNK TABLE: dw packed bytes, dw unpacked bytes |
 | | | the chunks, LZB (19.11.5's coder, `tools/os88lz.py`), back to back |
@@ -25509,6 +25509,8 @@ A SET:
 node entries) with the id **`ENC_TOPIC` 0FEh** - no store topic has it - so
 the topic window serves it unchanged. A chunk is at most `RRK_MAX` 8,704
 bytes unpacked (the window's bound) and a talk lies wholly in one chunk.
+(**AMENDED 23.15.3**: at most `CHUNK_MAX` 4,608, the window less THE BASE
+staged in front of it; a talk past it is refused.)
 **The 2-4 KB of the owner's brief is the PACKED size**: at the window's
 bound a chunk packs to about 4.4 KB (ratio 0.502, MEASURED), and a builder
 may cut smaller (4 KB unpacked packs at 0.547).
@@ -25959,7 +25961,7 @@ run's already - CONTINUE, a door, a fresh bracket, a NAV swap at a dock:
 
 | off (from DI 16) | size | |
 |---|---|---|
-| 0 | 16 | `EN`, db 1, db the sets, dw the galaxy seed, db the state (`RRES_ASKED` 1, `READY` 2, `BAD` 3, `READ` 4), 0, dw the pool's records, dw the pool table's offset, dw 0, dw the end |
+| 0 | 16 | `EN`, db 1, db the sets, dw the galaxy seed, db the state (`RRES_ASKED` 1, `READY` 2, `BAD` 3, `READ` 4), 0, dw the pool's records, dw the pool table's offset, dw 0 (**AMENDED 23.15.2: `RRE_HBASE`, THE BASE's place**), dw the end |
 | 16 | 8 x sets | THE READ LIST: dw the set's place in THE RUN'S RAM, dw its bytes, dd its offset in the pack |
 | | | the SETS, each at an even place, verbatim |
 | | 6 x records | THE POOL TABLE: dw the record, dw its set, db the node it is PLACED at (0FFh none), db its ordinal |
@@ -26019,7 +26021,8 @@ stand-off in `NE_STAND`, so a jump's ticks read no record. NE grew from
 PLACED** (the HELD place is not built, and the shipped places want none);
 the guest's placement is checked against the model by the image test.
 
-**23.14.6 The BASE module: MEASURED, and not built.** The owner asked
+**23.14.6 The BASE module: MEASURED, and not built.** (**SUPERSEDED by
+23.15**: a 4 KB base in THE RUN'S RAM, not 10 KB resident, BUILT in E5.) The owner asked
 whether an always-loaded ~10 KB BASE of text (a preset dictionary every
 chunk's LZB may reach back into) pays. `rrenc.py base`, on this tree's
 27 talks (17,123 bytes of node entries):
@@ -26059,3 +26062,190 @@ merge base 921294d43):
 | group 1, the flight half | 65,604, 2 reads | 66,542, 2 reads | +938 packed (NAV) |
 | `regulus360.img` | 283 of 354 | 285 of 354 | 69 clusters free |
 
+
+### 23.15 AS BUILT: wave E5, THE BASE - a preset dictionary for encounter text (2026-12-09)
+
+The owner (2026-12-09), on docs/reports/REGULUS-BASE-TEXT-2026-12-09.md's
+recommendation: *"we can go for it"* - on the understanding that it works
+with "roll and load chunks of encounters at run start". It does: the base
+is independent of which sets are rolled. It is stored ONCE in
+`REGULUS.ENC`, unpacked ONCE a run into THE RUN'S RAM, and every chunk is
+packed against it; at a talk's open it stands in front of the chunk in the
+topic window, where `rr_unlzb`'s back-references reach it. 23.14.6's "not
+built" is SUPERSEDED: that measured a 10 KB base RESIDENT in MODELS; this
+one is 4 KB of THE RUN'S RAM, a loan, and no resident byte. The report's
+mechanism A is built, its library as c1 (23.15.4); B (phrase tokens) and C2
+(run-time shared pages) are NOT built, and are not to be.
+
+**23.15.1 The BASE SET** (23.6.1 AMENDED). The pack's FIRST set (the
+builder refuses one anywhere else, `pack_build`):
+
+| | |
+|---|---|
+| id | `BASE_ID` 0 (no other set has it) |
+| flags | `SF_CORE` 1 \| **`SF_BASE` 2** |
+| records | none |
+| chunks | ONE: the base, 4,096 bytes, LZB packed ALONE (nothing stands in front of it) - 1,889 bytes on the shipped tree |
+| tiers, factions, weight | 0-7, 0, 0 (a CORE set is not drawn) |
+
+Every OTHER chunk of the pack is packed against the base as a PRESET
+DICTIONARY (`rrenc.set_bytes(prefix=)`, os88lz's `lzb_compress(prefix=)`,
+SPEC.md 20.12.7.7): its matches may copy out of the 4,096 bytes standing in
+front of its first byte. The stream's format is 19.11.5's, unchanged. The
+pack's KEY covers the base, so a pack built against another base is
+another pack (23.6.7).
+
+**23.15.2 The base: GENERATED, and where it lives.**
+
+*Its bytes* (`rrenc.base_build`, run by `make` as part of `rrenc.py pack`;
+nobody edits it by hand):
+- **nearest the chunk, LAST**: the LIBRARY rendered as a chunk would copy it
+  (`rrenc.library_bytes`: every shared page's node entry, every stock line
+  in one paragraph, every stock choice's label and ops) - 3,211 bytes of
+  `apps/regulus/art/encounters/library.txt`;
+- **in front of it**: the STORE'S TALKS' most shared bytes
+  (`apps/regulus/art/talks/`: the six factions' hails and parleys, the
+  sites, the story), chosen by COVER (`rrenc.cover`: 32-byte pieces scored
+  by the 6-byte strings the most talks share, the best nearest);
+- zeros at the far end, if the two came short of 4,096 (they do not).
+
+**Not the sets' words**: authoring or rolling an encounter never moves the
+base, and every chunk meets a base made before it was written (the
+report's held-out case). Changing the library or a store talk re-packs
+every chunk - free at build time, deterministic, and harmless to a save,
+which points into no chunk (23.5.6). The Makefile's `regulus.enc` rule
+names the library, the store's talks and `rrtext.py` as its inputs.
+
+*Its place: THE RUN'S RAM* (23.14.3's layout AMENDED):
+
+| | |
+|---|---|
+| the head | 23.14.3's, its word at 12 (`dw 0` before) now **`RRE_HBASE`: the base's place, 0 none** |
+| the read list | unchanged; ITS FIRST ROW IS THE BASE SET (CORE, directory row 0) |
+| the sets | unchanged, the base set's packed bytes first |
+| **THE BASE** | **4,096 bytes, unpacked**, at the even place behind the last set |
+| the pool table | behind the base; the base set adds no row |
+
+The base set's CHARGE (`rrenc.charge`) is its bytes (even) + its list row
++ **4,096**: 6,006 bytes on the shipped tree, of the least machine's
+49,888 (12%). The roll takes CORE sets first, in directory order, so it
+takes the base first; and the SPINE's build REFUSES a base set whose charge
+does not fit the least machine past the head and the staging room
+(`regulus.asm`, `ENC_BCHG` against `RR_RUNRAM_LEAST`), so **every run on
+every card loads it**, at the same offset: the layout is the least
+machine's on every adapter (23.14.1). The physical home is the adapter's
+composer home (13.2.2): VGA/EGA 49,904 bytes, CGA 57,600, Hercules +
+colour 51,184, lone Hercules 65,424 - the base the same 4,096 of each.
+
+*Its unpack: once a run.* The SPINE's read (`rr_encrd`, `RRSV_ENCRD` 31)
+ends, after the last set is in and before the state `RRES_READ`, by
+unpacking the FIRST row's set's one chunk with `rr_unlzb` at the head's
+`RRE_HBASE` (when not 0). NAV wrote that place with the list (`ne_pool`,
+`ENC_BASE` generated into `rrencdir.inc`). About 573,000 cycles (DERIVED:
+4,096 bytes at 19.11.5's 140 a byte) beside the read's ~0.8 s.
+
+*NEW RUN, CONTINUE, a door.* NEW RUN rolls, reads and unpacks. CONTINUE,
+a door, a fresh bracket and a NAV swap find a READY head of the galaxy's
+seed and read NOTHING - the base is still there (23.14.3). A home composed
+again since (no head) is rolled, read and unpacked again: the same bytes,
+because the base, the roll and the read are pure functions of the build
+and the galaxy seed. Nothing about the base is saved.
+
+*kern_mega.* The base is in THE RUN'S RAM like the sets, so it lives in
+the home's claim - a SELECTOR in a protected bracket and at the door, a
+real-mode paragraph inside a real-mode bracket - and every reader takes the
+segment from `[rr_ckds]` at the moment of use (rule 4). In a real-mode
+bracket the read answers `RRSV_DEFER` and the RETURN DOOR reads it
+(`rr_edload` falls into `rr_encrd`), so the base is unpacked AT THE DOOR,
+in the door's addressing, with the sets. The open is plain code in any
+bracket. The same instructions on both kernels: no `PKG_MEGA` arm.
+
+**23.15.3 The open, and the window's arithmetic** (23.14.4 AMENDED).
+`rr_sv_enctop`, when the window does not hold the chunk already:
+1. the base, 2,048 words, copied from THE RUN'S RAM to MODELS' `RRK_WIN`;
+2. the chunk unpacked by `rr_unlzb` at `RRK_WIN + 4,096`, behind it;
+3. the chunk moved down to `RRK_WIN` (words, and a last byte).
+
+**The decoder is UNCHANGED.** `rr_unlzb` (rrunpk.inc) copies a match from
+`ES:DI - offset`, byte by byte, and compares nothing with where its output
+began, so a match whose offset reaches past the chunk's first byte copies
+out of the base standing there. `rrenc.guest_unlzb` is the routine
+statement for statement and `rrenc.guest_open` the open; the selfcheck
+opens every shipped chunk through them, and red-arms an open with no base
+copied. **TLK is unchanged**: it reads the topic at `RRK_WIN` as before.
+A second open of the held chunk unpacks nothing (`rr_enck`, as before).
+
+**The window:** the base + the chunk <= `RRK_MAX` 8,704, so **a chunk is at
+most `CHUNK_MAX` 4,608 bytes unpacked** (`RRK_MAX` - 4,096). The builder
+still cuts sets at `CHUNK_CAP` 4,096; a talk past that is a chunk alone,
+and **a talk past 4,608 is REFUSED** (`build_set` names it: about ten pages;
+the largest in the tree or the prototype's corpus is XM1GIVE's 894). Before
+E5 such a talk could take the whole window.
+
+**23.15.4 The LIBRARY, an authoring convenience** (the report's c1).
+`apps/regulus/art/encounters/library.txt` - stock LINES (`phrase`),
+stock CHOICES (`schoice`) and SHARED PAGES (`snode`), first contents the
+prototype's; the owner edits the words. An encounter file may write:
+
+| source | expanded by the packer (`rrenc.expand`) into |
+|---|---|
+| `{@KEY}` in a `text`, `title` or label | the stock line's words |
+| `choice @KEY -> NODE` | a stock choice's label and ops (or a stock line as the label) |
+| `use NODE KEY [P=V ...]` | the shared page KEY as the node NODE, `{%P}` and `-> %P` bound (`_` a space in V) |
+
+Each use is a COPY in the chunk - which the base makes nearly free, the
+library's bytes being the base's nearest - so there is **no run-time token
+and no run-time shared page**: no guest code, no resident table, nothing
+TLK reads. An unknown key or an unbound parameter is REFUSED. **The rule**
+(the report's, adopted): write the encounter's own words naturally; a stock
+line only where the meaning is exactly the stock line's; a shared page only
+where it carries no story, **at most one an encounter and never the same
+one twice in a set** - the packer WARNS past either; a library entry earns
+its place with three uses. The shipped sets use none of it yet.
+
+**23.15.5 Interfaces.** `RR_ABI` 135: `RRE_HBASE` 12 (the head's base
+place), `RRE_BASE` 4,096, `RRSV_ENCRD` unpacking the base, `RRK_ENC`'s open
+staging it. Generated into `rrencdir.inc`: `ENC_BASE` (4,096, or 0 for a
+pack with no base set) and `ENC_BCHG` (the base set's charge). NAV asserts
+`ENC_BASE` = `RRE_BASE`. `RR_SIMVER` does not move: no recorded run reads
+text. The saved game does not change.
+
+**23.15.6 What it cost** (MEASURED, this tree's `rrbudget` and symbol
+spans against e43cc93c8):
+
+| | before | after | |
+|---|---|---|---|
+| the spine image (+ bss) | 14,819 + 1,873 | 14,885 + 1,873 | **+66**: `rr_encrd` 165 -> 195 (+30, the base's unpack), `rr_sv_enctop` 68 -> 104 (+36, the staging); 16,758 inside its 17 KB |
+| NAV (slot M2) image | 30,231 | 30,248 | **+17**: `ne_pool` 771 -> 776 (+5), the directory's base row +12; M2 stays 30 KB (334 -> 317 idle) |
+| TLK, SCR, MODELS | - | - | 0 |
+| the launch claim + spine | 422 KB | 422 KB | headroom 32 KB, unchanged |
+| THE RUN'S RAM | - | +6,006 | the base set's charge: 4,096 unpacked + 1,902 packed + its list row; of 49,888 |
+| `REGULUS.ENC` | 2,351 | 3,780 | +1,429: the base set 1,901 + its directory row 8, less 480 off the two chunks |
+| the shipped chunks, packed | CORE 1,023, HAILS 1,160 | 799, 904 | **-21.9%, -22.1%** |
+| group 1, the flight half | 66,578 packed | 66,594 | +16 (NAV) |
+| `regulus360.img` | 274 of 354 | 275 of 354 | +1 cluster |
+| THE BASE's unpack, once a run (MartyPC, the XT's 8088 at 4.77 MHz) | - | 519,753 cycles, **109 ms** | inside the read (`rr_encrd`), beside the sets' 1.16 s; 127 cycles a byte |
+| a talk's open (the same, ENCSUN's chunk) | the unpack, about 237,000 cycles, 49.7 ms | 311,489, 65.3 ms | **+74,057 cycles, +15.5 ms**: the base copied 53,675 (11.2 ms), the 1,531-byte chunk moved down 20,177 (4.2 ms) |
+
+**The pay-back.** The base set is a fixed 1,909 bytes of disk. At the
+owner's mix (271 bytes an encounter packed, the report) a chunk saves about
+22%, about 60 bytes an encounter: the base pays for itself at about **32
+encounters**, and the prototype's 33 saved 1,995 (23.15.7). The shipped
+seven do not pay it back yet; the base is built now because text written
+before it exists still gains (24% held out) and text written knowing the
+library gains more.
+
+**23.15.7 The corpus in the real packer** (`t_regulus_basetext`). The
+prototype's corpus (docs/plans/regulus-base-text/; NOT shipped content)
+through rrenc's own packer against the SHIPPED base:
+
+| | without the base | with it | |
+|---|---|---|---|
+| 33 encounters, natural words | 8,945 | 6,950 | **-22.3%** |
+| 6 held out, natural | 1,497 | 1,139 | **-23.9%** |
+| 33, reuse-written through `rrenc.expand` | 9,170 | 6,586 | -28.2% (**-26.4%** against the natural words without a base) |
+| 6 held out, reuse-written | 1,683 | 1,065 | -36.7% (-28.9% against natural) |
+
+(The base set's 1,909 bytes on top, once.) The report measured -22.4% and
+-26.6% with a base that also held the corpus; this base holds none of the
+sets' words and keeps the saving.
