@@ -1222,6 +1222,15 @@ FAST = [
         "and the long NOP. Red here is a #UD on a real 386SX (the opcodes) or "
         "wrong arithmetic on one with an empty socket (the floats)",
         needs=("clang",)),
+    Row("doomsound", "soak", py("tests/doomsound.py"), 18.0,
+        "SPEC.md 141.6: DOOM's effects through SOUND.DRV's stream and its "
+        "MUS music on the OPL, on QEMU's sb16 + adlib, each into a WAV of its "
+        "own - the route line on port E9h, the title music's level on the "
+        "OPL, a silent DSP until Esc and the menu sound's burst after it, "
+        "and the sequencer's timing report. Red with the sb16 off (route, "
+        "burst) and with the adlib off (route, music, report), measured. "
+        "SOAK: the subject is one on-demand application's sound",
+        needs=("qemu", "clang"), wants=("build/doomauto.img",)),
     Row("mirror", "fast", py("tests/unit/t_mirror.py"), 1.5,
         "a constant written down in two files must agree in both; there is no "
         "linker here to notice. 1.5s warm, ~5s on a fresh build: the cost is "

@@ -48,6 +48,8 @@ LOCAL_SRCS = [
     "os88libc.c",
     "os88float.c",
     "dg_os88.c",
+    "os88snd.c",        # effects: the stream's mixer (SPEC.md 141.6.2)
+    "os88mus.c",        # music: MUS on the FM chip (SPEC.md 141.6.3)
 ]
 
 # x87 mnemonics llvm's disassembler prints; any of these outside
@@ -142,6 +144,10 @@ def main():
         "-fno-pie", "-fno-pic", "-fno-stack-protector",
         "-fno-asynchronous-unwind-tables", "-fno-unwind-tables",
         "-DCMAP256",
+        # i_sound.c's sound and music modules: DG_sound_module and
+        # DG_music_module are os88snd.c's and os88mus.c's (SPEC.md 141.6);
+        # libc/SDL_mixer.h is the empty header its include wants
+        "-DFEATURE_SOUND",
         "-DDOOMGENERIC_RESX=320",
         "-DDOOMGENERIC_RESY=200",
         "-DNORMALUNIX",
