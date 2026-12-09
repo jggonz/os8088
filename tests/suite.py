@@ -3979,7 +3979,8 @@ SOAK = [
         "gate refuses a KEEP module in a PIN slot, outgrown cache rows and a "
         "claim over the ceiling. Red arms in the row",
         needs=("nasm",)),
-    Row("t_regulus_delta", "soak", py("tests/unit/t_regulus_delta.py"), 10.0,
+    # (2026-12-09, the door's one bar: measured 24 s wall on a 4-core box)
+    Row("t_regulus_delta", "soak", py("tests/unit/t_regulus_delta.py"), 25.0,
         "REGULUS-SPEC 7.5 (RR_ABI 49): every R3D and VID build but its slot's "
         "BASE stitched as tools/rrdelta.py's listing-aligned delta - each "
         "delta part, unpacked out of REGULUS.O88 and applied to its base's "
@@ -3989,7 +3990,11 @@ SOAK = [
         "slot M1's occupant (the base's scratch); the slots hold the reads; "
         "rrdelta.py deterministic; red arms: a flipped byte, runs out of "
         "order and a run past the base refused here and by `rrdelta.py "
-        "--check`, a doctored delta and a late delta refused by rrbudget",
+        "--check`, a doctored delta and a late delta refused by rrbudget. "
+        "7.6.10: every door that reads opens ONE OSAPI_FS_OP, its total the "
+        "build's lengths to the byte the door then reads (red arm: the kit's "
+        "term dropped from rr_gbar), and a door with nothing to read opens "
+        "none",
         needs=("nasm",)),
     # (2026-12-08, the pilot store's merge onto the ships: measured 105 s
     # wall / 104 CPU s on a 4-core box at load 3-5; it had crept to its 74
