@@ -5997,7 +5997,8 @@ QUIVER `flares + 4`, SQUIRE every hitscan mount's `area + 12` (after the
 weapon's FOCUS, itself capped at grade 2: +20 at most) are DERIVE terms
 (`derive_fields(utils=)`); PANNIER's cells (+2, none on the
 WREN, PILGRIM and ATLAS - read since `RR_ABI` 127, 19.4.1), GLEANER's salvage (+64 to the class's, to 255),
-WARHORN's x5/4 and HUSH's x3/4 interception odds, PRIESTHOLE and MASTHEAD's
+WARHORN's x5/4 and HUSH's x3/4 interception odds (NAV's rolls since
+`RR_SIMVER` 50, 17.8), PRIESTHOLE and MASTHEAD's
 sensor are `rrship.util_terms` - numbers for the waves that read them (A4's
 STN and NAV, the salvage wave, the map). No tick reads them. *Since then
 two have readers outside the tick:* GLEANER's salvage (the salvage wave,
@@ -11406,7 +11407,8 @@ it, `emit` gives the assembler `NVB_*`): 118 bytes today.
 | 36 | 4 x 10 | an item: db POI, db kind, dw tangent, 3 x dw its (nudged) direction |
 | 76 | 11 | a pending SPAWN for FLT: db 1, db ship, db profile, db faction, 3 x dw hu, db pilot (`RR_SIMVER` 24, 12.8.1; 10 bytes before) |
 | 87 | 16 x dw | `zs`: each POI's cosine off the nose, as last refreshed (86 before `RR_SIMVER` 24; `lane`, `llen` follow it, 119 and 120) |
-| 121 | 7 db | (`RR_SIMVER` 35, F1: 17.8.1) `jfuel`, `sfuel` - the two TANKS; `jcap`, `scap` - their capacities; `scost`, `s0` - the jump under way's subspace cost and the tank at its J; `hnode` - the run's home node. The block is 128 bytes |
+| 121 | 7 db | (`RR_SIMVER` 35, F1: 17.8.1) `jfuel`, `sfuel` - the two TANKS; `jcap`, `scap` - their capacities; `scost`, `s0` - the jump under way's subspace cost and the tank at its J; `hnode` - the run's home node |
+| 128 | db | (`RR_SIMVER` 50, 17.8) `odds` - the fit's interception odds in sixteenths (WARHORN, HUSH; 0 x1). The block is 129 bytes |
 
 **What joined the simulation block at `RR_SIMVER` 8** (Wave N2, built:
 12.8 is the table and the rules):
@@ -11569,8 +11571,9 @@ the first `shape | table << 4`:
 never in its last `DROP_LOCK` (32). At one: if `grace` is not zero it is
 decremented and nothing happens; else the zone at P, then ONE draw of the
 simulation's generator (`seed = seed * 25173 + 13849`; the draw is `seed >>
-8`) - an interception when the draw is below the zone's danger; then one
-draw picks the table's row by cumulative weight, and one places the ship:
+8`) - an interception when the draw is below the zone's danger **under
+the fit's odds**; then one draw picks the table's row by cumulative
+weight, and one places the ship:
 
 ```
 x = (((r3 >> 4) & 15) - 8) * 800;   y = ((r3 & 15) - 8) * 500;   z = ENEMY_HU - (abs(x) >> 2) - (abs(y) >> 2)
@@ -11584,6 +11587,21 @@ decision points are skipped; an arrival skips none (`RR_SIMVER` 14: until
 then every drop-out set it, so every jump after the first lost its first
 two decisions - 4 interceptions measured in 44 jumps where the zones give
 about 13).
+
+**The fit's odds** (`RR_SIMVER` 50, 2026-12-09; `rrnav.odds_byte`,
+`odds_danger`, the guest's `nv_zodds`). A WARHORN multiplies every
+decision point's danger by 5/4 and a HUSH by 3/4 - the numbers
+`rrship.util_terms` carried since A3u (12.7.12) and nothing read until
+now; each fitted one is a factor, so two WARHORNs are x25/16 and one of
+each x15/16. The run's tanks' set-up (`nv_tanks`, `rrnav.fuel_set`) reads
+the ship record's two utility ids and writes the product in SIXTEENTHS
+into the NAV block's `odds` byte (129th: 20, 12, 25, 9 or 15; 0 for x1,
+which is also every Skirmish's, the block zeroed). At a roll the zone's
+danger becomes `min(255, danger x odds >> 4)` when the byte is not 0 -
+exact, 16 being a multiple of 4 x 4. The map's RISK (`nv_mcalc`,
+`rrnav.risk_pct`) multiplies the same scaled misses, so a route's shown
+odds are the ones flown. *Before `RR_SIMVER` 50 the two were sold and
+fitted and changed nothing.*
 
 **The drop-out** - arrival, abort or interception - is `JT_DROP` (18)
 ticks: the area is built at P (17.4), the nose stays where it is, and at an

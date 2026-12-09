@@ -703,8 +703,9 @@ def lcg(seed):
 class Jump:
     """A jump as the tick runs it. State is what would join the block."""
 
-    def __init__(self, sy, P0, dest, seed, grace=0):
+    def __init__(self, sy, P0, dest, seed, grace=0, odds=0):
         self.sy, self.P0, self.dest, self.seed = sy, list(P0), dest, seed & 0xFFFF
+        self.odds = odds        # (12.7.12) the fit's ODDS byte: odds_byte
         self.Ps, self.run, self.n = stop_point(sy, P0, dest)
         self.t = 0
         self.grace = grace
@@ -724,6 +725,23 @@ class Jump:
             return r
         self.event = jump_step(self, self.sy, draw)
         return self.event
+
+
+def odds_byte(cls, utils=None):
+    """THE FIT'S INTERCEPTION ODDS (REGULUS-SPEC 12.7.12, 17.8; RR_SIMVER
+    50) as the NAV block's `odds` byte: rrship.util_terms' fraction (WARHORN
+    x5/4, HUSH x3/4, each fitted one a factor) in sixteenths - 20, 12, 25,
+    15 or 9 - and 0 for none (x1). Exact: 16 is a multiple of 4 x 4."""
+    n, d = _SH.util_terms(cls, utils)['odds']
+    m = 16 * n // d
+    assert m * d == 16 * n
+    return 0 if m == 16 else m
+
+
+def odds_danger(danger, m):
+    """A zone's danger (odds of 256 a roll) under the odds byte `m`: danger
+    x m / 16, at most 255; m 0 leaves it (the guest's nv_zodds)."""
+    return danger if not m else min(255, danger * m >> 4)
 
 
 def jump_step(j, sy, draw):
@@ -746,6 +764,7 @@ def jump_step(j, sy, draw):
         j.grace -= 1
         return None
     zi, danger, enc = zone_of(sy, j.P)
+    danger = odds_danger(danger, getattr(j, 'odds', 0))     # (WARHORN, HUSH)
     r = draw()                                      # decision 1: is there one
     j.rolls.append((j.t, zi, danger, r))
     if r >= danger:
@@ -1647,14 +1666,15 @@ def system_map(sy, adapter, at=None, sel=None, vis=0):
     return out
 
 
-def risk_pct(sy, P, dest):
+def risk_pct(sy, P, dest, odds=0):
     """The chance of at least one interception on a jump: the product of
-    the misses at each decision point (host arithmetic, for the map)."""
+    the misses at each decision point (host arithmetic, for the map) -
+    each zone's danger under the fit's `odds` (odds_danger)."""
     j = Jump(sy, P, dest, seed=1)
     q = 1.0
     for t in range(SEG_TICKS, j.n - SEG_TICKS // 2 + 1, SEG_TICKS):
         Pt, _ = jump_pos(j.P0, j.Ps, t, j.n)
-        q *= 1 - zone_of(sy, Pt)[1] / 256.0
+        q *= 1 - odds_danger(zone_of(sy, Pt)[1], odds) / 256.0
     return int(round(100 * (1 - q)))
 
 
@@ -2045,6 +2065,8 @@ NAV_BLOCK = [
     ('s0', 'B', 1),         # ...and the tank at its J (spent along the ease)
     ('hnode', 'B', 1),      # the run's HOME node (its first station always
     #                         stocks: the STRANDED test, 18.20.1); FFh none
+    ('odds', 'B', 1),       # (RR_SIMVER 50, 12.7.12) the fit's interception
+    #                         odds, sixteenths (odds_byte: WARHORN, HUSH); 0 x1
 ]
 
 
@@ -2146,6 +2168,11 @@ def emit(outdir):
     for name, at, sz in lay:
         lines.append('NVB_%-15s equ %-8d ; %d bytes' % (name.upper(), at, sz))
     lines.append('NVB_SIZE            equ %d' % total)
+    lines.append('NV_UWARHORN         equ %d        ; (12.7.12) the odds\' utilities: '
+                 'x5/4, x3/4 (odds_byte)' % _SH.U_WARHORN)
+    lines.append('NV_UHUSH            equ %d' % _SH.U_HUSH)
+    assert [_SH.UTILITIES[u]['terms']['odds'] for u in (_SH.U_WARHORN, _SH.U_HUSH)] == [(5, 4), (3, 4)], \
+        "nv_tanks multiplies by 5 and 3 and shifts by 2"
     assert all(pilot_for(f, k) == _F.pilot_for(f, k) for f in range(_F.F_N) for k in range(256))
     assert _F.PICK_BIT == 5, "NAV's nv_icpt tests bit 5 (20h)"
     lines.append('NV_NFAC             equ %d        ; pilot_for: the factions (rrfac)' % _F.F_N)
@@ -2882,11 +2909,13 @@ import rrship as _SH
 LANE_FUEL = _SH.LANE_FUEL
 
 
-def fuel_set(st, cls, jfuel=None, sfuel=None, level=0, home=0xFF):
+def fuel_set(st, cls, jfuel=None, sfuel=None, level=0, home=0xFF, utils=None):
     """A RUN flight's tanks (the guest's nv_reinit in a run): the class's
     capacities at the CROWNS level, the record's fuel (full by default),
-    NVF_FUEL - outside a run the block's tanks are 0 and nothing counts."""
+    NVF_FUEL - outside a run the block's tanks are 0 and nothing counts.
+    And the record's utilities' interception ODDS (odds_byte, 12.7.12)."""
     nv = NavView(st.nav)
+    nv.odds = odds_byte(cls, utils)
     nv.jcap, nv.scap = _SH.jtank_of(cls, level), _SH.stank_of(cls, level)
     nv.jfuel = nv.jcap if jfuel is None else min(jfuel, nv.jcap)
     nv.sfuel = nv.scap if sfuel is None else min(sfuel, nv.scap)
@@ -3092,6 +3121,7 @@ class _JumpView:
     def __init__(self, nv):
         self.P0, self.Ps, self.t, self.n = nv.P0, nv.Ps, nv.jt, nv.jn
         self.grace, self.P, self.f, self.rolls = nv.grace, nv.P, 0, []
+        self.odds = nv.odds
 
     def store(self, nv):
         nv.jt, nv.grace, nv.P = self.t, self.grace, self.P
@@ -3802,6 +3832,23 @@ def selfcheck():
         assert j.event[0] == 'arrive'
     e = intercept_spawn(0x37)
     assert 18000 <= S.rlen(*e) <= 21000 and S.rlen(*e) < S.FENCE
+    # THE ODDS (RR_SIMVER 50, 12.7.12): the fit's byte (odds_byte: WARHORN
+    # x5/4, HUSH x3/4, each fitted one a factor) scales each roll's danger
+    W_, H_ = _SH.U_WARHORN, _SH.U_HUSH
+    assert [odds_byte(_SH.ATLAS, u) for u in ((0, 0), (W_, 0), (0, H_), (W_, W_), (H_, H_), (W_, H_))] \
+        == [0, 20, 12, 25, 9, 15]
+    assert odds_danger(90, 0) == 90 and odds_danger(90, 20) == 112 and odds_danger(90, 9) == 50
+    assert odds_danger(200, 25) == 255 and odds_danger(0, 25) == 0
+    sh = poi_index(sy, 'SHOALS') if any(p['name'] == 'SHOALS' for p in sy['pois']) else None
+    cnt = {}
+    for m in (0, 20, 12):
+        cnt[m] = 0
+        for sd in range(1, 400):
+            j = Jump(sy, ppos(sy['pois'][3]), sh if sh is not None else 8, sd, odds=m)
+            while not j.tick():
+                pass
+            cnt[m] += j.event[0] == 'intercept'
+    assert cnt[20] > cnt[0] > cnt[12], ("WARHORN and HUSH move the interceptions", cnt)
     n += 1
     # 8. the autopilot swings the nose onto any direction inside a spool
     for dd in ([16384, 0, 0], [-9000, 9000, 9000], [0, 0, -16384], [3000, -15000, 5000]):

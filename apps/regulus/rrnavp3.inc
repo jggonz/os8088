@@ -1069,7 +1069,7 @@ nv_mcalc:
     mov [NP_R], ax
     mov ax, [NV + NVB_P + 2]
     mov [NP_R + 2], ax
-    call nv_zone
+    call nv_zodds               ; (12.7.12: the fit's odds, as the roll's)
     xor ah, ah
     mov cx, 256
     sub cx, ax

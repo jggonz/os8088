@@ -309,6 +309,28 @@ nv_tanks:
     mov al, [RN + RRRN_GAL + 1] ; the home node
     mov [NV + NVB_HNODE], al
     or byte [NV + NVB_FLAGS], NVF_FUEL
+    mov bx, RN + RRRN_SHIP + RRSH_UTIL  ; (RR_SIMVER 50, 12.7.12) THE ODDS:
+    mov al, 16                  ; the record's utilities, sixteenths - x5/4 a
+.u:                             ; WARHORN, x3/4 a HUSH (rrnav.odds_byte)
+    mov ah, 5
+    cmp byte [bx], NV_UWARHORN
+    je .m
+    mov ah, 3
+    cmp byte [bx], NV_UHUSH
+    jne .n
+.m:
+    mul ah
+    shr ax, 1
+    shr ax, 1
+.n:
+    inc bx
+    cmp bx, RN + RRRN_SHIP + RRSH_UTIL + 2
+    jb .u
+    cmp al, 16                  ; (x1: the byte 0)
+    jne .o
+    xor al, al
+.o:
+    mov [NV + NVB_ODDS], al
 .x:
     ret
 
@@ -2274,7 +2296,7 @@ nv_t_jump:
     mov [NP_R], ax
     mov ax, [NV + NVB_P + 2]
     mov [NP_R + 2], ax
-    call nv_zone                ; AL = its danger, AH = its table
+    call nv_zodds               ; AL = its danger (the fit's odds), AH = its table
     mov [NP_W3], ax
     call nv_draw                ; decision 1: is there one
     cmp al, [NP_W3]
