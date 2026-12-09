@@ -272682,7 +272682,7 @@ or clicking skips the active cinematic immediately.
 
 ### 142.4 Disks
 
-`ROBOCHES.O88` is 78,989 bytes: the program (19,322 packed), its speech bank
+`ROBOCHES.O88` is 78,973 bytes: the program (19,306 packed), its speech bank
 (§142.5, 38,402 packed) and its Sound Blaster effects bank (§142.6, 21,245
 packed), so it needs no multi-disk install. It rides `$(APPS_GAMES)`, so it is
 on `small720.img`, `megaapps.img` and the live media. `make robochesdisk`
@@ -272803,8 +272803,8 @@ The Overlord also says "Check." and "Checkmate!".
   voice is skipped. Any other refusal means the driver was unloaded or the
   tier turned off. `rc_sb_lost` then frees the mixer, drops the effects bank
   and returns to the speaker route. An FM verb that fails clears `[rc_fm]`.
-- **What it cost.** The image grew from 22,333 to 23,927 bytes (`rcsound.inc`
-  and the mixer). The bss grew by 10 bytes. The file grew by 22,683 bytes. At
+- **What it cost.** The image grew from 22,335 to 23,929 bytes (`rcsound.inc`
+  and the mixer). The bss grew by 11 bytes. The file grew by 22,667 bytes. At
   run time a Sound Blaster machine claims 8.5 KB for the ring and 27 KB for
   the effects bank, and other machines claim neither. On the 4.77 MHz XT one
   `sbmix_play` costs 4.9 ms (a footfall mixed in) to 17.8 ms (a 3,328-byte
