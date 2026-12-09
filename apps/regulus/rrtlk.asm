@@ -190,6 +190,8 @@ tl_frame:
 %define SI_WORDS
 %include "rrsitet.inc"
 %include "rrintel.inc"
+%define MS_PLACE                ; (24: the missions - placement, the log)
+%include "rrmsnc.inc"
 %include "rrtalk.inc"
 
     RR_MODULE_END 4 * STC_N     ; (the core's pointers; the rest of its bss is

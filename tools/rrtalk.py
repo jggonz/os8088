@@ -144,7 +144,7 @@ OPS = {
                                         # kind of KINDS (NOTHING NEW)
     "cansite":  (0x0D, "Sw", True),     # (22.14) WHERE names a node with ROOM for
                                         # a site of KIND (NO ROOM THERE)
-    "canmsn":   (0x0E, "b", False),     # (24.11) mission N takes a log slot (LOG
+    "canmsn":   (0x0E, "b", True),      # (24.11) mission N takes a log slot (LOG
                                         # FULL; codes 0Fh ALREADY TAKEN, 10h NO
                                         # PLACE FOR IT are its other greys)
     "iffuel":   (0x08, "b", False),     # n jumps of fuel (reserved: the fuel wave)
@@ -171,12 +171,12 @@ OPS = {
     "setplace": (0x2D, "", False),      # reserved: this place's flag
     "note":     (0x2E, "b", False),     # reserved: a note line by id
     "repair":   (0x2F, "b", False),     # reserved: hull, percent
-    "rep":      (0x30, "Fd", False),    # (24.10, M4R) standing: FACTION, signed delta
-    "mission":  (0x31, "b", False),     # (24.11) mission N begun (0: the pending offer)
-    "mstep":    (0x32, "m", False),     # (24.11) the talk's mission: step S placed,
+    "rep":      (0x30, "Fd", True),     # (24.10, M4R) standing: FACTION, signed delta
+    "mission":  (0x31, "b", True),      # (24.11) mission N begun (0: the pending offer)
+    "mstep":    (0x32, "m", True),      # (24.11) the talk's mission: step S placed,
                                         # done (0) or fail (0FFh)
     "spawn":    (0x33, "b", False),     # reserved: a thing (a pod) by id
-    "branch":   (0x34, "bN", False),    # (24.11) P, NODE: hi(in_hash(node << 8 |
+    "branch":   (0x34, "bN", True),     # (24.11) P, NODE: hi(in_hash(node << 8 |
                                         # HERE)) < P goes to NODE (never RRSV_RAND)
     "unlock":   (0x35, "b", False),     # reserved (REGULUS-SPEC 21.6): a player
                                         # pilot MET - META's bg_unlocked bit
@@ -191,7 +191,7 @@ OPS = {
                                         # filled (EVT_TALK 3: the GAS CLOUD's
                                         # answer); ends
 }
-OPS["ifrep"] = (0x0A, "Fd", False)      # (24.10, M4R) standing F >= N (NOT TRUSTED)
+OPS["ifrep"] = (0x0A, "Fd", True)       # (24.10, M4R) standing F >= N (NOT TRUSTED)
 MSN_GREYS = {0x0F: "ALREADY TAKEN", 0x10: "NO PLACE FOR IT"}  # canmsn's other greys
 BYCODE = {c: (n, k, g) for n, (c, k, g) in OPS.items()}
 assert len(BYCODE) == len(OPS), "two ops share a code"
@@ -213,9 +213,9 @@ RES = {it["name"].replace(" ", "_"): (i, True) for i, it in enumerate(_RS.ITEMS)
        if it and (_RS.is_goods(i) or it["flags"] & THINGS)
        and not it["flags"] & (_RS.ITF_MISSION | _RS.ITF_KEEP)}
 RES["CR"] = (R_CR, True)                # the run's credits (RRRN_CREDITS)
-RES["JFUEL"] = (R_JFUEL, False)         # jump fuel in LANES: `give JFUEL n` the guest's
-                                        # (REGULUS-SPEC 22.10, RR_ABI 114), has/take RESERVED
-RES["MCARGO"] = (R_MCARGO, False)       # (24.11) the talk's mission's crate I_MSN<slot>
+RES["JFUEL"] = (R_JFUEL, True)          # jump fuel in LANES (REGULUS-SPEC 22.10, RR_ABI
+                                        # 114; has/take 24.11, RR_ABI 138)
+RES["MCARGO"] = (R_MCARGO, True)        # (24.11) the talk's mission's crate I_MSN<slot>
 RESNAME = {i: (n if i >= R_RUN else _RS.ITEMS[i]["name"]) for n, (i, _) in RES.items()}
 RES_MAXN = 999                          # a trade good's amount (a hold holds 320 at most)
 THING_MAXN = 8                          # a thing's: stack 1, an armoury of 8 (20.13.1)
@@ -891,8 +891,8 @@ def have(c, r):
     """(20.13) how much of resource r the run holds"""
     if r == R_CR:
         return c["credits"]
-    if r == R_JFUEL:
-        return c.get("jfuel", 0)
+    if r == R_JFUEL:                        # (24.11) in LANES, as give and take
+        return c.get("jfuel", 0) // JF_LANE
     if r == R_MCARGO:                       # (24.11) the talk's mission's crate
         m = c.get("msn")
         return 0 if m is None else m.have_cargo(c)
@@ -968,10 +968,10 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
         for name, vals in ch[1]:            # behind, this choice's; 20.13.2)
             if OPS[name][0] >= 0x20:
                 act(c, name, vals)
-        if c["outcome"] or ch[2] == END:
+        cur = ch[2] if c["goto"] is None else c["goto"]     # (a branch wins)
+        if c["outcome"] or cur == END:
             trace.append(("end", c["outcome"]))
             return c, trace
-        cur = ch[2] if c["goto"] is None else c["goto"]
         trace.append(("node", cur))
         if c["left"]:                       # SAID: the foot, the next node
             trace.append(("left", LEFT))
@@ -1207,6 +1207,11 @@ def emit_inc(talks=None):
          "RRTK_VV0 equ %d" % V_V0, "RRTK_VV1 equ %d" % V_V1, "RRTK_PNONE equ %d" % PIC_NONE,
          "RRTK_W0 equ %d" % WIDTHS[0], "RRTK_W1 equ %d" % WIDTHS[1],
          "RRTK_RCR equ %d" % R_CR, "RRTK_RJFUEL equ %d" % R_JFUEL,    # (20.13) resources
+         "RRTK_RMCARGO equ %d" % R_MCARGO,      # (24.11) the talk's mission's crate
+         "RRTK_WLOG equ %d" % REASONS.index(REASON["canmsn"]),     # (24.11) canmsn's
+         "RRTK_WTAKEN equ %d" % REASONS.index(MSN_GREYS[0x0F]),    # greys, and has
+         "RRTK_WNOPL equ %d" % REASONS.index(MSN_GREYS[0x10]),     # MCARGO's
+         "RRTK_WCARGO equ %d" % REASONS.index(MCARGO_WHY),
          "RRTK_VFIT equ %d" % V_FIT,            # (20.13.1) an amount's INSTALL mode
          "RRTK_WMADE equ 255"]                  # rrtk_why: a requirement's reason, made
     for t in talks:
@@ -1287,7 +1292,7 @@ def selfcheck():
     import copy
     for arm, why in ((lambda t: t[0]["nodes"][0]["choices"][0].update(to="NOWHERE"), "no such node"),
                      (lambda t: t[0]["nodes"][0]["choices"].clear(), "dead end"),
-                     (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("mission", [1])),
+                     (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].append(("spawn", [1])),
                       "RESERVED"),
                      (lambda t: t[0]["nodes"][0]["paras"].__setitem__(0, b"WORD " * 99), "rows on")):
         bt = copy.deepcopy(talks)
@@ -1432,7 +1437,7 @@ def selfcheck():
                      (lambda t: t[0]["nodes"][0]["choices"][0].update(
                          label=b"A LABEL OF TWENTY CELLS"[:20], ops=[("has", [F, 2]), ("take", [F, 2])]),
                       "(NEED"),
-                     (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].insert(0, ("has", [R_JFUEL, 1])),
+                     (lambda t: t[0]["nodes"][0]["choices"][0]["ops"].insert(0, ("iffuel", [1])),
                       "RESERVED"),
                      (lambda t: t[0]["nodes"][0]["choices"][0].update(
                          to="END", ops=[("give", [RES["PLATING"][0], 1])]), "without its room"),

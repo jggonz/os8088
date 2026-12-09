@@ -456,13 +456,14 @@ class Run:
         state = s
         tpoi = ordinal
         if st['kind'] == MS_DOCK:
-            state |= MLS_RES                # resolved at placement (24.4.4)
+            state |= MLS_RES                # resolved at placement (24.4.4):
+            tpoi = 0xFF                     # a station of its node (sfac's)
             if (st['where'] >> 5) == W_GIVER and st['where'] & 1:
-                tpoi = self.m[b + ML_GPOI]
-        if st['mflags'] & MF_ANY:
-            state |= MLS_ANY
-        if st['mflags'] & MF_SITE:
-            state |= MLS_SITE
+                tpoi = self.m[b + ML_GPOI]  # ...or the giver's own
+        if st['mflags'] & (MF_ANY | MF_SITE):
+            state |= MLS_ANY                # (a SITE waits at ANY place of
+        if st['mflags'] & MF_SITE:          # its classes until kind-12
+            state |= MLS_SITE               # sites land: 24.4.5)
         self.m[b + ML_STATE] = state
         self.m[b + ML_TNODE] = tnode
         self.m[b + ML_TPOI] = tpoi
@@ -501,7 +502,7 @@ class Run:
         pi = self.nth_header(c.get('set', 0), n)
         if pi is None:
             return None
-        return self.offer(pi, c['here'], c.get('poi', 0), w_talk(c['here'], c.get('poi', 0),
+        return self.offer(pi, c['here'], c.get('poi', 0), w_talk(c['here'], 0,
                                                                     c.get('jumps', 0)),
                           self.g['nodes'][c['here']]['tier'])
 
@@ -527,6 +528,7 @@ class Run:
         elif name == 'mission':
             o = self._resolve(c, vals[0])
             self.talk_slot = self.accept(o, c['here'], c.get('poi', 0xFF), c)
+            c['stepped'] = True             # (a mission begun: not a step's end)
             c['v'] = [o['pay'], o['v1']]
             c['place'] = self.g['nodes'][o['tnode']]['name']
         elif name == 'mstep':
@@ -686,6 +688,17 @@ def emit(out_dir):
          'MW_FACTION   equ %d' % W_FACTION, 'MW_GOAL      equ %d' % W_GOAL,
          'MW_GIVER     equ %d' % W_GIVER, 'MW_RIVAL     equ %d' % W_RIVAL,
          'MS_NAMEB     equ %d' % NAME_BYTES, 'MS_SFMSN     equ %d' % SF_MSN,
+         'MS_IMSN0     equ %d' % I_MSN0, 'ML_N         equ %d' % LOG_N,
+         'ML_SIZE      equ %d' % ML_SIZE, 'ML_PLAYER    equ %d' % PLAYER_N,
+         'ML_SET       equ %d' % ML_SET, 'ML_HDR       equ %d' % ML_HDR,
+         'ML_STATE     equ %d' % ML_STATE, 'ML_GNODE     equ %d' % ML_GNODE,
+         'ML_GPOI      equ %d' % ML_GPOI, 'ML_TNODE     equ %d' % ML_TNODE,
+         'ML_TPOI      equ %d' % ML_TPOI, 'ML_LANES     equ %d' % ML_LANES,
+         'ML_PAY       equ %d' % ML_PAY, 'ML_INSYS     equ 0%02Xh' % ML_INSYS,
+         'ML_NOLIM     equ 0%02Xh' % ML_NOLIM,
+         'MLS_STEP     equ %d' % MLS_STEP, 'MLS_CARGO    equ %d' % MLS_CARGO,
+         'MLS_SITE     equ %d' % MLS_SITE, 'MLS_RES      equ %d' % MLS_RES,
+         'MLS_FIRED    equ %d' % MLS_FIRED, 'MLS_ANY      equ %d' % MLS_ANY,
          '%macro MS_RIVALS 0',
          'ms_rivalt:   db ' + ', '.join(str(x) for x in RIVAL) + '  ; (24.4.2) a faction\'s rival',
          '%endmacro']

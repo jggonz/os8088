@@ -268,6 +268,12 @@ ne_tk:
     mov dx, [es:NE_V0]
 .op:
     push word [es:NE_V1]
+    mov cl, [es:NE_MSN]         ; (24.6) A STEP'S TALK: the link's RRSL_MSN,
+    inc cx                      ; its slot + 1 (0FFh: 0, none)
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_MSN], cl
+    pop es
     call nv_tkopen
     mov es, [rr_ctx + RRC_STATE]
     pop word [es:RRST_TALK + RRTB_V1]

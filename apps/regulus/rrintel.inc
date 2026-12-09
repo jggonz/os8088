@@ -16,71 +16,7 @@ IN_RGOAL        equ 3
 IN_RHERE        equ 4
 
 %ifndef IN_NOLEARN               ; (SCR shows, it does not grant: the market only)
-; in_hops - AL = a node -> in_dist[n] its lanes from it (0FFh: none, or no
-; such node). The galaxy's cache (RRRN_NODES: 4 neighbours, 0FFh none) a
-; level at a time - 32 nodes, a dozen levels at most. Keeps all but AX
-in_hops:
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push es
-    push ds
-    pop es
-    mov di, in_dist
-    mov cx, 32
-    push ax
-    mov al, 0FFh
-    rep stosb
-    pop ax
-    pop es
-    mov bl, al
-    xor bh, bh
-    and bl, 1Fh
-    mov byte [in_dist + bx], 0
-    xor dl, dl                  ; DL = the level
-.lv:
-    xor dh, dh                  ; DH = 1: the level reached a node
-    xor bx, bx
-.n:
-    cmp bl, [es:RRST_RUN + RRRN_GAL]
-    jae .nx
-    cmp [in_dist + bx], dl
-    jne .nn
-    mov si, bx
-    shl si, 1
-    shl si, 1
-    shl si, 1
-    mov cx, 4
-.nb:
-    mov al, [es:RRST_RUN + RRRN_NODES + 4 + si]
-    cmp al, 32
-    jae .nbn
-    xor ah, ah
-    mov di, ax
-    cmp byte [in_dist + di], 0FFh
-    jne .nbn
-    mov al, dl
-    inc ax
-    mov [in_dist + di], al
-    mov dh, 1
-.nbn:
-    inc si
-    loop .nb
-.nn:
-    inc bx
-    jmp short .n
-.nx:
-    inc dl
-    or dh, dh
-    jnz .lv
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    ret
+%include "rrhops.inc"            ; in_hops, in_hash (shared with the missions)
 
 ; in_lacks - BL = a node, [in_k] the kinds -> CF=1 the run LACKS one of
 ; them there: STATS or PRICES on a node not HERE, not VISITED, its bit clear;
@@ -301,22 +237,6 @@ in_draw:
     mov al, [in_w]
     call in_hash
     mov al, ah
-    ret
-
-; in_hash - AX = b -> AX = one LCG step of rrgal.mix(gseed, b): the draw's
-; word, and (22.14) a talk-made site's SEED (rrsite.site_seed). Clobbers DX
-in_hash:
-    mov dx, 40503
-    mul dx
-    xor ax, [es:RRST_RUN + RRRN_GSEED]
-    push cx
-    mov cx, 4
-.l:
-    mov dx, 25173
-    mul dx
-    add ax, 13849
-    loop .l
-    pop cx
     ret
 
 ; in_grant - AL = a node, AH = KINDS: granted (rrgal.intel_grant) - the

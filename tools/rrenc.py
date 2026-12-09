@@ -339,7 +339,8 @@ MSNS = (
                   talk='MG1CREW', atonce=True)]),
     dict(name="AUDITOR'S BAGS", type='CHAIN', givers=8, facs=1 << 0, tlo=1, thi=7, weight=12,
          limit=6, scope=1, offer='MG2OFFER', v0=600, v1=250, steps=[
-             dict(kind=0, where='near 2', mflags=1, model=51, talk='MG2BARGE', atonce=True),
+             dict(kind=0, where='near 2', mflags=1, model=51, talk='MG2BARGE', atonce=True,
+                  places=_PC(N.K_BELT, N.K_WRECK, N.K_PLANET)),   # (24.4.5: ANY of these until SK_MSN)
              dict(kind=0, where='giver', places=_PC(N.K_GATE), mflags=2 | 8, spawn=SP_HOLD,
                   sfac=0xFF, talk='MG2LOCAL', v1=180, atonce=True),
              dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG2HOME'),
@@ -351,7 +352,8 @@ MSNS = (
              dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG3CLAIM')]),
     dict(name="THE DRY FEAST", type='REFUEL', givers=8, facs=1 << 5, tlo=0, thi=7, weight=24,
          limit=4, scope=1 | 2, offer='MG4OFFER', v0=150, v1=2, steps=[
-             dict(kind=0, where='near 1', mflags=1, model=28, talk='MG4TANK', atonce=True),
+             dict(kind=0, where='near 1', mflags=1, model=28, talk='MG4TANK', atonce=True,
+                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA)),   # (24.4.5: ANY of these until SK_MSN)
              dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG4HALL')]),
     dict(name="PREFERRED CLIENT", type='CHAIN', givers=0, facs=0, tlo=1, thi=7, weight=0,
          limit=5, scope=1, offer=None, v0=500, v1=300, steps=[
@@ -368,6 +370,7 @@ MSN_ENC = (     # the set's own pool encounter: m5's giver (23.3)
 )
 MSN_SET = dict(id=3, name='MISSIONS', file='missions.txt', flags=1, weight=16, tlo=0, thi=7,
                facs=0, recs=MSN_ENC, msns=MSNS)
+SETS = SETS + (MSN_SET,)        # (REGULUS-SPEC 24.14, M2: the guest plays them)
 
 
 def msn_records(sd, ts, where):
@@ -502,12 +505,14 @@ def ship_pack(sets=SETS):
     return pack_build([base_set(base)] + [build_set(sd, base=base)[0] for sd in sets])
 
 
-def core_pool(nodes=None):
-    """the shipped records in pool order when every set loads (E1-E2's name
-    for the built-in table; `nodes` is ignored since E3)"""
+def core_pool(nodes=None, ids=None):
+    """the shipped records in pool order when every set loads - the CORE
+    sets first, as the roll loads them (E1-E2's name for the built-in
+    table; `nodes` is ignored since E3); `ids` the sets of those ids alone"""
     out = []
-    for sd in SETS:
-        out += build_set(sd)[1]
+    for sd in sorted(SETS, key=lambda x: not x['flags'] & SF_CORE):
+        if ids is None or sd['id'] in ids:
+            out += build_set(sd)[1]
     return out
 
 
@@ -1656,8 +1661,8 @@ def selfcheck():
     # the CORE pool (no placed record) and with the synthetic one less its
     # placed records - at every POI, with and without bits, through or not
     core = core_pool()
-    chk(len(core) == len(CORE) and all(rec_ok(r) and held_ok(r) for r in core),
-        'the shipped records keep the rules')
+    chk(len(core) == len(CORE) + len(MSN_ENC) + sum(1 + len(m['steps']) for m in MSNS)
+        and all(rec_ok(r) and held_ok(r) for r in core), 'the shipped records keep the rules')
     # (E3) the shipped pack: deterministic, round-trips, chunks inside the cap
     raw_s = ship_pack()
     chk(raw_s == ship_pack(), 'the pack builder is deterministic')
@@ -1698,7 +1703,7 @@ def selfcheck():
                 opened += 1
                 # RED ARM: the same open with no base copied parts from the talks
                 red += guest_open(ram, (at + p, pl, rl), ld['base'], copy_base=False) != want
-        chk(opened == 2 and red == opened, 'every shipped chunk needs the base (%d of %d part '
+        chk(opened >= len(SETS) and red == opened, 'every shipped chunk needs the base (%d of %d part '
             'without it)' % (red, opened))
     # RED ARM: a talk the window cannot hold behind the base is REFUSED (23.15.3)
     import tempfile
@@ -1756,7 +1761,9 @@ def selfcheck():
         a, b2 = ram_load(gs, g3, raw_s, 49232), ram_load(gs, g3, raw_s, 49232)
         chk(a['image'] == b2['image'], 'THE RUN\'S RAM is a pure function of the seed')
         chk(len(a['image']) + RAM_BASE <= 49232 + RAM_BASE, 'the load fits the budget')
-        chk([r['set'] for r in a['pool']] == [1, 1, 1, 1, 2, 2, 2], 'every shipped set loads, CORE first')
+        chk([r['set'] for r in a['pool']] == [1, 1, 1, 1] + [3] * (
+            len(MSN_ENC) + sum(1 + len(m['steps']) for m in MSNS)) + [2, 2, 2],
+            'every shipped set loads, the CORE sets first (MISSIONS is one, 24.14)')
         small = ram_load(gs, g3, raw_s, RAM_HEAD + enc_stage(ds) + ds[0]["charge"] + ds[1]["charge"])
         chk(small['order'] == [0, 1], 'a budget for the base and CORE alone loads them alone')
     # (E3) PLACED records: a synthetic pack with them, its placements on the

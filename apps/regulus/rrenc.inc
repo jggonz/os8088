@@ -155,6 +155,7 @@ ne_draw:
 ; none (rrenc.poi_entry: the bit, the roll, the pick - 23.5.2, 23.5.3).
 ; DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
 ne_entry:
+    mov byte [NE_MPEND], 0FFh       ; (24.6: no step's, unless the log's)
     mov [NE_THRU], al
     mov [NE_I], bl
     call ne_vbit
@@ -166,6 +167,8 @@ ne_entry:
     mov bl, [NE_I]
     call ne_cls                     ; THE CLASS
     mov [NE_CLS], al
+    call ne_mfind                   ; A MISSION'S STEP here (24.6): first of all
+    jnc .hit
     call ne_placed                  ; A PLACED record here (23.14.5): first
     jnc .hit                        ; in pool order, before the roll
     mov al, [NE_CLS]
@@ -787,7 +790,7 @@ ne_check:
     jnz .a
     cmp byte [NV + NVB_SPAWN], 0
     jne .a
-    mov byte [NE_STATE], NES_NONE
+    call ne_mgone                   ; (24.6) a KILL or GONE step's ship gone
 .a:
     mov bl, [NV + NVB_HERE]
     cmp bl, [NE_LAST]
@@ -807,7 +810,8 @@ ne_check:
 ; gate arrived THROUGH rolls with the gate's odds and fires at once if hit
 ; (23.5.4 3). Clobbers all but DS ES BP
 ne_lane:
-    mov byte [NE_STATE], NES_NONE
+    call ne_mgone                   ; (24.6: its ship left behind)
+    call ne_mlane                   ; (24.7) the log's lanes
     mov bl, [NV + NVB_HERE]
     mov [NE_LAST], bl
     mov al, 1
@@ -824,6 +828,19 @@ ne_lane:
 ne_fire:
     mov [NE_REC], al
     mov [NE_POI], bl
+    push ax
+    mov al, [NE_MPEND]              ; (24.6) A STEP'S FIRE: the log slot, its
+    mov [NE_MSN], al                ; FIRED, the kills now
+    cmp al, ML_N
+    jae .m
+    mov ah, ML_SIZE
+    mul ah
+    xchg ax, di
+    or byte [RN + RRRN_MLOG + di + ML_STATE], MLS_FIRED
+    mov ax, [RN + RRRN_KILLS]
+    mov [NE_KILLS], ax
+.m:
+    pop ax
     push ax
     call ne_vbit
     or [si], ax
@@ -868,6 +885,10 @@ ne_fire:
     mov ah, [es:si + ER_SFAC]
     mov dh, [es:si + ER_SHIP]
     pop es
+    cmp ah, MS_SFGIVER              ; (24.6) 0FEh the giver's, 0FFh the rival
+    jb .sf
+    call ne_msfac
+.sf:
     and al, 7
     jz .x
     mov byte [NE_STATE], NES_SHIP
@@ -902,7 +923,7 @@ ne_fire:
 ; the destination's entry a SHORT record: armed, to fire at its stand-off.
 ; Clobbers all but DS ES BP
 ne_arm:
-    mov byte [NE_STATE], NES_NONE
+    call ne_mgone                   ; (24.6: its ship left behind)
     mov byte [NE_LAST], 0FFh
     cmp word [RN + RRRN_MAGIC], 'RN'
     jne .x
@@ -921,13 +942,280 @@ ne_arm:
     mov ah, [es:si + ER_STAND]
     pop es
     and al, 7
+    cmp al, MS_TRIGS                ; (24.6) a STEP: MS_KIND 1..127 a SHORT
+    jne .t
+    or ah, ah
+    jnz .s
+.t:
     cmp al, TRIG_SHORT
     jne .x                          ; (an ARRIVE waits for the arrival)
+.s:
     mov [NE_STAND], ah              ; (the jump's ticks read it here)
     mov al, [NE_I]
     mov [NE_POI], al
     mov byte [NE_STATE], NES_ARMED
 .x:
+    ret
+
+; ---------------------------------------------------------------- MISSIONS (24)
+; ne_mfind - ES = THE RUN'S RAM: A MISSION'S STEP at POI [NE_I] (24.4.4,
+; 24.6) - an entry of the log on this node, not FIRED, not a DOCK, whose
+; place is that POI (RESOLVED, resolved here at the system's first ask:
+; ne_mres) or ANY of its classes -> CF=0 AL = the step's pool index,
+; [NE_MPEND] the slot; CF=1 none. Clobbers AX BX CX DX SI DI
+ne_mfind:
+    xor cx, cx
+.l:
+    mov al, ML_SIZE
+    mul cl
+    add ax, RN + RRRN_MLOG
+    xchg ax, di
+    cmp byte [di + ML_SET], 0
+    je .n
+    mov al, [di + ML_TNODE]
+    cmp al, [RN + RRRN_NODE]
+    jne .n
+    mov al, [di + ML_STATE]
+    test al, MLS_FIRED
+    jnz .n
+    and al, MLS_STEP
+    add al, [di + ML_HDR]
+    mov [NE_MPI], al
+    mov ah, 6
+    mul ah
+    add ax, [es:EH_PTAB]
+    xchg ax, bx
+    mov si, [es:bx]                 ; ES:SI the step
+    cmp byte [es:si + MS_KIND], MS_DOCK
+    je .n
+    test byte [di + ML_STATE], MLS_ANY | MLS_RES
+    jnz .r
+    push cx
+    call ne_mres
+    pop cx
+.r:
+    mov bl, [NE_I]
+    test byte [di + ML_STATE], MLS_ANY
+    jnz .any
+    cmp bl, [di + ML_TPOI]
+    je .hit
+    jmp short .n
+.any:
+    push cx
+    push si
+    call ne_cls
+    pop si
+    mov cl, al
+    mov ax, [es:si + ER_PLACES]
+    shr ax, cl
+    pop cx
+    test al, 1
+    jz .n
+.hit:
+    mov [NE_MPEND], cl
+    mov al, [NE_MPI]
+    clc
+    ret
+.n:
+    inc cx
+    cmp cl, ML_N
+    jb .l
+    stc
+    ret
+
+; ne_mres - DS:DI an entry, ES:SI its step: ITS PLACE RESOLVED (24.4.4) -
+; the ordinal mod the system's POIs of its classes whose WHERE YOU HAVE
+; BEEN bit is clear, that POI and RESOLVED; none: ANY. Clobbers AX BX CX
+; DX
+ne_mres:
+    push si
+    mov ah, 0FFh
+    call .c                         ; DL the count
+    pop si
+    or dl, dl
+    jz .any
+    mov al, [di + ML_TPOI]
+    xor ah, ah
+    div dl
+    push si
+    call .c                         ; BL that POI
+    pop si
+    mov [di + ML_TPOI], bl
+    or byte [di + ML_STATE], MLS_RES
+    ret
+.any:
+    or byte [di + ML_STATE], MLS_ANY
+    ret
+; .c - ES:SI a step, AH = the k-th wanted (0FFh: count) -> CF=0 BL that
+; POI; CF=1 DL the count. Clobbers AX BX CX SI
+.c:
+    xor dx, dx
+    xor bx, bx
+.cl:
+    cmp bl, [SY + 3]
+    jae .cx
+    push ax
+    push bx
+    push si
+    call ne_vbit                    ; (visited: not a candidate)
+    jnz .cv
+    call ne_cls
+    pop si
+    push si
+    mov cl, al
+    mov ax, [es:si + ER_PLACES]
+    shr ax, cl
+    and al, 1
+    jmp short .ct
+.cv:
+    xor al, al
+.ct:
+    pop si
+    pop bx
+    pop ax
+    jz .cn
+    cmp dl, ah
+    je .cf                          ; (CF = 0)
+    inc dl
+.cn:
+    inc bl
+    jmp short .cl
+.cx:
+    stc
+.cf:
+    ret
+
+; ne_msfac - AH = a step's sfac 0FEh (the GIVER's faction) or 0FFh (the
+; mission's RIVAL, 24.4.2), [NE_MSN] the slot -> AH the faction (no slot:
+; 0, the holder's). Keeps all else
+ne_msfac:
+    push bx
+    push cx
+    push si
+    push di
+    mov cx, ax
+    xor ah, ah
+    mov al, [NE_MSN]
+    cmp al, ML_N
+    jae .x
+    mov bl, ML_SIZE
+    mul bl
+    xchg ax, di
+    mov bl, [RN + RRRN_MLOG + di + ML_GNODE]
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    mov bl, [RN + RRRN_NODES + 3 + bx]
+    and bx, 7                       ; BX the giver's holder
+    mov ah, bl
+    cmp ch, MS_SFGIVER
+    je .x
+    mov al, [RN + RRRN_MLOG + di + ML_HDR]
+    push es
+    push bx
+    call ne_rec
+    mov ah, [es:si + MD_RIVAL]
+    pop bx
+    pop es
+    or ah, ah
+    jnz .x
+    mov ah, [cs:ms_rivalt + bx]
+.x:
+    mov al, cl
+    pop di
+    pop si
+    pop cx
+    pop bx
+    ret
+
+; ne_mgone - THE ENCOUNTER OVER (its ship killed, fled or left: ne_check, a
+; jump's departure, a lane's): NES_NONE, and a FIRED step's ship gone
+; (24.6) - KILL: RRRN_KILLS moved since the fire, the next step, else
+; FAILED; GONE: the next step; past the last, DONE. Clobbers all but DS ES
+; BP
+ne_mgone:
+    mov al, NES_NONE
+    xchg al, [NE_STATE]
+    cmp al, NES_SHIP
+    jne .x
+    mov al, 0FFh
+    xchg al, [NE_MSN]
+    cmp al, ML_N
+    jae .x
+    mov bl, al                      ; BL the slot
+    mov ah, ML_SIZE
+    mul ah
+    xchg ax, di
+    add di, RN + RRRN_MLOG
+    test byte [di + ML_STATE], MLS_FIRED
+    jz .x                           ; (its talk moved it on)
+    mov al, [di + ML_STATE]
+    and al, MLS_STEP
+    mov cl, al                      ; CL the step
+    add al, [di + ML_HDR]
+    push bx
+    push es
+    call ne_rec
+    mov dl, [es:si + MS_FLAGS]
+    mov al, [di + ML_HDR]
+    call ne_rec
+    mov ch, [es:si + MD_STEPS]
+    pop es
+    pop bx
+    test dl, MF_KILL | MF_GONE
+    jz .x
+    mov ah, MSX_FAIL
+    test dl, MF_KILL
+    jz .nx
+    mov dx, [RN + RRRN_KILLS]
+    cmp dx, [NE_KILLS]
+    je .e
+.nx:
+    mov ah, MSX_DONE
+    and ch, 7
+    cmp cl, ch
+    jae .e
+    inc cx
+    mov al, bl
+    MSCALL ms_adv
+.x:
+    ret
+.e:
+    mov al, bl
+    MSCALL ms_end
+    ret
+
+; ne_mlane - (24.7) A LANE CROSSED: every IN-SYSTEM mission FAILED; a
+; counted one a lane less, LAPSED at 0. Clobbers all but DS ES BP
+ne_mlane:
+    xor bx, bx
+.l:
+    mov al, ML_SIZE
+    mul bl
+    xchg ax, di
+    cmp byte [RN + RRRN_MLOG + di + ML_SET], 0
+    je .n
+    mov al, [RN + RRRN_MLOG + di + ML_LANES]
+    mov ah, MSX_FAIL
+    cmp al, ML_INSYS
+    je .e
+    dec ax
+    cmp al, 253
+    jae .n                          ; (no limit)
+    mov [RN + RRRN_MLOG + di + ML_LANES], al
+    or al, al
+    jnz .n
+    mov ah, MSX_LAPSE
+.e:
+    mov al, bl
+    push bx
+    MSCALL ms_end
+    pop bx
+.n:
+    inc bx
+    cmp bl, ML_N
+    jb .l
     ret
 
 ; ne_stand - a JUMP tick (after its fuel): a SHORT armed for the jump's
