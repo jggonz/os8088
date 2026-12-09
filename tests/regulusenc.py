@@ -23,8 +23,8 @@ fails the premise rather than the feature.
   (E5) between 1 and 2: the run SAVED (Esc, Esc) and CONTINUED (Enter);
   (the owner's report, 2026-12-09) at both opens TLK's own page kind is the
      TALK (2, not the tutorial's 1) going back to the flight (0); after the
-     tender's close the view holds none of the talk's units (ViewWatch;
-     Hercules: the link's RRSLH_VIEW and the mode), and a held turn MOVES
+     tender's close the view holds none of the talk's units (ViewWatch, on
+     CGA; a card of two pages: the link's RRSLH_VIEW and the mode), and a held turn MOVES
      the view with no trails (its lit units never pile up).
      ENCPGRED=1 pokes TLK's way back to 0FFh while the talk is up - what the
      clobbered AX left - and the close must still come back clean (st_pend);
@@ -472,16 +472,17 @@ def leg_event(m, p, tag, home, ent, red):
     if os.environ.get("ENCPGRED"):
         pg_red(m, p)
     talk_until(m, p, ["Enter", "ArrowDown", "Enter", "Enter", "Enter"], "ENCSURV")
-    if tag != "herc":
+    if tag == "cga":
         vw.closed("the tender's talk closed", check, ticks=(30, 60))
     else:
         view_flag(m, p, tag, "the tender's talk closed")
-    # (HERCULES: the planet fills the view, a dithered disc whose pattern and
-    # place move frame on frame, and of the card's two pages only the one on
-    # the glass ever held the talk - so the other page's "units the screen
-    # drew" are the planet's own motion and ViewWatch's per-page test reads
-    # that motion: 15 units one run, 1,247 the next, the glass clean in
-    # both. The link's RRSLH_VIEW, the mode and no_trails below hold there)
+    # (A CARD OF TWO PAGES - Hercules, VGA: the planet fills the view, a
+    # dithered disc whose pattern and place move frame on frame, and only
+    # the page on the glass held the talk - so the other page's "units the
+    # screen drew" are the planet's own motion, and ViewWatch's per-page
+    # test reads that motion: Hercules 15 units one run and 1,247 the next,
+    # VGA 0 and then 411 of 792, the glass clean every time. There the
+    # link's RRSLH_VIEW, the mode and no_trails below are the checks)
     out = talk_block(m, p)[2]
     check(p.block()["mode"] == K["RRMO_SYSTEM"] and out == K["RRTE_LEAVE"],
           "%s: JUST PASSING: mode %d, the outcome %d (want SYSTEM, LEAVE %d)"
