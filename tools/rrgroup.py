@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """rrgroup.py - Regulus Run's two door parts: THE EVERYTHING PART and THE
-KITS (REGULUS-SPEC 7.6, RR_ABI 134).
+KITS (REGULUS-SPEC 7.6, RR_ABI 135).
 
     python3 tools/rrgroup.py every -o build/rrev.rrg --fmt lzb \\
         --layout build/rrgen/rrlayout.inc --emit build/rrgen/rrev.inc \\

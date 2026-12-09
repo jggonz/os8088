@@ -71,7 +71,7 @@ launch the game asks the kernel for no memory. Rows, in order:
 | 1 (2 in a debug package) | slot **W1** - world simulation (`FLT`) - THE MODULE BLOCK's first (7.6: W1 to S, THE IMAGE's) | derived | `RRS_W1` |
 | next | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
 | next | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
-| next | slot **M1** - mode module (`SHL`); its scratch duty for a DELTA's base ended at `RR_ABI` 134 (7.6.3: the module block's bottom) | derived | `RRS_M1` |
+| next | slot **M1** - mode module (`SHL`); its scratch duty for a DELTA's base ended at `RR_ABI` 135 (7.6.3: the module block's bottom) | derived | `RRS_M1` |
 | next | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
 | next | slot **M5** - the pages and the talks (`TLK`, 19.13.2; `RR_ABI` 117) | derived | `RRS_M5` |
 | next | slot **M6** - THE STATION CORE (`STC`, 19.13.3; `RR_ABI` 124), far-called by STN and TLK | derived | `RRS_M6` |
@@ -80,8 +80,8 @@ launch the game asks the kernel for no memory. Rows, in order:
 | next | SCENE | 2 | `RRSEG_SCENE` |
 | next | MODELS | 41 (37 until `RR_ABI` 99, 45 until 120, 11.6.2) | `RRSEG_MODELS` |
 | next (a debug package's) | DBG (16), `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF` | - | - |
-| next | **THE EVERYTHING PART** (7.6, `RR_ABI` 134), `OP_SEG, OP_LAZY \| OP_SELF \| OP_BIG`, PLAIN: section A (the bases VID and R3D, the TEXT, the ART, the PROPS, the topics) and THE IMAGE (FLT, NAV, SCR, SHL, STN, TLK, STC, SND as THE MODULE BLOCK lays them), what every machine loads. (`RR_ABI` 87-133: four GROUPS, 7.6.8; until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
-| next | **THE KITS** (7.6.1), `OP_ASSET, OP_LAZY \| OP_SELF \| OP_BIG`, PLAIN: each machine's R3D delta, VID delta, pilot store and cockpit composer, lying together - one read a door. (Until `RR_ABI` 133: seven ALTERNATE rows - the first the MODULE CACHE's until `RR_ABI` 70, 7.4 - and two composer rows) | - | - |
+| next | **THE EVERYTHING PART** (7.6, `RR_ABI` 135), `OP_SEG, OP_LAZY \| OP_SELF \| OP_BIG`, PLAIN: section A (the bases VID and R3D, the TEXT, the ART, the PROPS, the topics) and THE IMAGE (FLT, NAV, SCR, SHL, STN, TLK, STC, SND as THE MODULE BLOCK lays them), what every machine loads. (`RR_ABI` 87-134: four GROUPS, 7.6.8; until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
+| next | **THE KITS** (7.6.1), `OP_ASSET, OP_LAZY \| OP_SELF \| OP_BIG`, PLAIN: each machine's R3D delta, VID delta, pilot store and cockpit composer, lying together - one read a door. (Until `RR_ABI` 134: seven ALTERNATE rows - the first the MODULE CACHE's until `RR_ABI` 70, 7.4 - and two composer rows) | - | - |
 | last | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
 
 Slots M2, M3 and M4 are the last slots (numbers 6, 7 and 8; 7, 8 and 9
@@ -90,16 +90,16 @@ arrived; the shared segments follow the
 slots in the part table (and moved a row each time: no module names a row).
 **Since `RR_ABI` 87 a slot's ROW is not its number**: the carve lays THE
 MODULE BLOCK's slots side by side (7.6: W1 M2 M3 M1 M4 M5 M6 S, one run since
-`RR_ABI` 134 - the groups' blocks in that order before it; M1 S M4 until
+`RR_ABI` 135 - the groups' blocks in that order before it; M1 S M4 until
 `RR_ABI` 117, S M5 until 124), and the spine's `rr_srow` maps a slot to its
 row (`rrbudget.py`'s `CARVE`, `MBLOCK`).
 
-**`RR_ABI` 134** (7.6: THE EVERYTHING PART and THE KITS): the launch claim
-unchanged at 374KB, claim + spine **390 -> 391KB of the 454KB ceiling**, 63KB
-of headroom (MEASURED, `make regulus`, the same tree before and after): the
-spine's image 14,488 -> 15,105 bytes (+617) and its bss 1,855 -> 1,845.
-`REGULUS.O88` 277,214 -> **236,798** bytes, 274 -> 235 of the 360KB disk's
-354 clusters. No adapter's block moved (2.4).
+**`RR_ABI` 135** (7.6: THE EVERYTHING PART and THE KITS): the launch claim
+unchanged at 405KB, claim + spine **422KB of the 454KB ceiling** both before
+and after, 32KB of headroom (MEASURED, `make regulus`, the tree before and
+after): the spine's image 14,819 -> 15,436 bytes (+617) and its bss 1,873 ->
+1,863. `REGULUS.O88` 276,895 -> **236,143** bytes, 274 -> 234 of the 360KB
+disk's 354 clusters. No adapter's block moved (2.4).
 
 **`RR_ABI` 108 (built as 104, 107 at its first merge): slot X2 RETIRED** (Q69; the owner: *"unused 1kb is 1kb
 back - so worth doing."*). X2 was reserved at `RR_ABI` 1 for `REC`, a
@@ -732,7 +732,8 @@ calls neither, so the nesting is one deep.
 | 25-27 | `RRSV_TOPIC`, `RRSV_TENTRY`, `RRSV_PAUSE` | | 19.11.2, 19.12.2 |
 | 28 | `RRSV_FLUSH` | - | a write `RRSV_FWRITE` kept for the bracket's exit (`RRSV_DEFER`) is wanted NOW: CF=0 none is kept; CF=1 THE RETURN DOOR after this frame, which writes it (`rr_dwrite`) before the bracket is entered again. SHL's NEW RUN, whose bss is the black box's buffer (15.4.1). `RR_ABI` 118 |
 | 29 | `RRSV_UNLZB` | DS:SI = an LZB stream of CX bytes, ES:DI = the room | 19.11.6: unpacked by the spine's `rr_unlzb`, DI past the last byte. `RR_ABI` 122 |
-| 30 | `RRSV_RUNRAM` | - | THE RUN'S RAM (13.2.2): CF=0 ES:DI = the composer's home past `RRCK_LHEAD`, CX its bytes, AL = 1 lent before and as it was left, 0 fresh; CF=1 not in a run, a recording playing, or the run's cockpit not composed. No read, any bracket, any kernel. `RR_ABI` 123 |
+| 30 | `RRSV_RUNRAM` | - | THE RUN'S RAM (13.2.2): CF=0 ES:DI = the composer's home past `RRCK_LHEAD`, CX its bytes, AL = 1 lent before and as it was left, 0 fresh; CF=1 not in a run, a recording playing, or the run's cockpit not composed. No read, any bracket, any kernel. `RR_ABI` 123; BX = the least machine's bytes of it, `RR_ABI` 134 (23.14.1) |
+| 31 | `RRSV_ENCRD` | ES:DI = THE RUN'S RAM's head, CX = its read list's rows, BX = the staging room | THE ENCOUNTER SETS read into their places out of `REGULUS.ENC`, the head's state `RRES_READ` (`RRES_BAD` a refused read); a real-mode bracket: `RRSV_DEFER`, the return door reads. `RR_ABI` 134 (23.14.3). `RRSV_TOPIC` with AL = `RRK_ENC` 0FEh is the encounter's chunk (23.14.4) |
 
 **`RR_SNDPOLL`** (rrabi.inc) is the one-line poll a module puts in a loop
 that can run longer than a rate period - a screen drawn whole, the
@@ -1886,8 +1887,8 @@ are on the table above.
 **The module directory** (`rr_mdir`, four bytes a module: id, slot, the
 part's row, its class) is the one table that says what a module is. The
 class byte is `RRMC_PIN` (7.4), `| RRMC_GRP` for a module of THE IMAGE
-(7.6, `RR_ABI` 134: the row's part is THE EVERYTHING PART; a GROUP's from
-`RR_ABI` 87 to 133), `| RRMC_ALT` for a module
+(7.6, `RR_ABI` 135: the row's part is THE EVERYTHING PART; a GROUP's from
+`RR_ABI` 87 to 134), `| RRMC_ALT` for a module
 that is one of its slot's **alternates**: modules of which a machine loads
 ONE (slot V's VID, VIDC and VP - 13; slot W2's R3D, R3DC, R3DP, R3DH -
 11.5). The door
@@ -1897,7 +1898,7 @@ names the set by any member (`RRM_VID`, `RRM_R3D`). **Adding an alternate
 is a row of `rr_mdir`, a part row, and the door's line that picks it** -
 nothing else in the spine knows the set's members. `| RRMC_DELTA` (`RR_ABI`
 49) marks a module whose part is a DELTA against another module (7.5). Since
-`RR_ABI` 134 an alternate's row names THE EVERYTHING PART (a BASE, in section
+`RR_ABI` 135 an alternate's row names THE EVERYTHING PART (a BASE, in section
 A) or THE KITS (a delta), and the door reads them (7.6.2). A host reads the
 directory through the debug block (`RRDB_MDIR`, `RRDB_NMOD`); the budget
 gate does.
@@ -1962,7 +1963,7 @@ other's bytes (`rrbudget.py --props` holds the offsets).
    `tools/rrprobe.py`, DBG's `dg_slotn` and `dg_vch`, and
    `t_regulus_budget` (its `SLOTS` and `CLASS_VERBS`). Slot M3 (17.21) is
    the worked example, and slot M5 (TLK, 19.13.2) the latest (its group,
-   7.6.7, is THE IMAGE's since `RR_ABI` 134).
+   7.6.7, is THE IMAGE's since `RR_ABI` 135).
 5. Nothing for its size: its slot is derived (2.1). A module's slot must
    be its own and its alternates' (7.4): a module that would share one is
    a new slot, never a cache (there is none since `RR_ABI` 70).
@@ -1987,8 +1988,8 @@ because the cockpit composer takes STN's slot (below).
 
 | class | modules | where it lives | rule |
 |---|---|---|---|
-| `RRMC_PIN` | VID (VP, VIDC), R3D's four builds (since `RR_ABI` 36) - and DBG in a debug package (16) | its SLOT, read by the door's fill (`rr_cfill`) when it is not resident there (the first door; a window moved to a display with other alternates): its KIT and section A since `RR_ABI` 134 (7.6.2) | a load is the checks, the bss zeroed and INIT on the image its last EXIT left |
-| `RRMC_PIN \| RRMC_GRP` | FLT, NAV, SCR, SHL, STN, TLK, STC, SND - THE IMAGE since `RR_ABI` 134 (7.6; the groups from 87) | its SLOT, read with THE IMAGE by the door's fill when any module of it is not resident | the PIN rule; `RRMB_EVICT` forgets its image (a test's miss: the next door reads THE IMAGE) |
+| `RRMC_PIN` | VID (VP, VIDC), R3D's four builds (since `RR_ABI` 36) - and DBG in a debug package (16) | its SLOT, read by the door's fill (`rr_cfill`) when it is not resident there (the first door; a window moved to a display with other alternates): its KIT and section A since `RR_ABI` 135 (7.6.2) | a load is the checks, the bss zeroed and INIT on the image its last EXIT left |
+| `RRMC_PIN \| RRMC_GRP` | FLT, NAV, SCR, SHL, STN, TLK, STC, SND - THE IMAGE since `RR_ABI` 135 (7.6; the groups from 87) | its SLOT, read with THE IMAGE by the door's fill when any module of it is not resident | the PIN rule; `RRMB_EVICT` forgets its image (a test's miss: the next door reads THE IMAGE) |
 
 (`RRMC_KEEP` was STN's from `RR_ABI` 70 to 86: the cockpit composer shared
 its slot M4 and displaced it, and a run's entry read it back. Since 87 the
@@ -2317,8 +2318,8 @@ emitted which bytes. So:
 - **The deltas, and the bases**: VIDC and VP against VIDH (`rrvid`); R3DC,
   R3DP and R3DH (`rr3dk`) against R3D (`rr3dh`) - the Hercules beside a
   colour card, the owner's 5150, which pays nothing; SCR against NAV until
-  `RR_ABI` 133 (since 134 SCR is a plain module of THE IMAGE, one stream
-  with NAV, 7.6.1). Since `RR_ABI` 134 a delta is a member of its machine's
+  `RR_ABI` 134 (since 135 SCR is a plain module of THE IMAGE, one stream
+  with NAV, 7.6.1). Since `RR_ABI` 135 a delta is a member of its machine's
   KIT and a base a member of THE EVERYTHING PART's section A, and
   `rrbudget.py` holds every delta's base to its OWN SLOT's non-delta
   alternate.
@@ -2328,11 +2329,11 @@ emitted which bytes. So:
   (`rrckh` against `rrckl`: 8,060 -> 6,442 packed) are NOT a delta: their base
   would be read at a door into M1 while SHL is resident there, a 13KB
   re-read for 1.6KB of disk.
-- **At the door since `RR_ABI` 134** (`rr_kread`, `rr_gread`, `rr_dapply`;
+- **At the door since `RR_ABI` 135** (`rr_kread`, `rr_gread`, `rr_dapply`;
   7.6.2): the delta is expanded into its slot with the kit, its base out of
   section A into the module block's BOTTOM (the door re-lays the block
   anyway, 7.6.3), and the pass adds it. Slot M1 is nobody's scratch.
-- **At the door until `RR_ABI` 133** (`rr_cread`, `rr_dbase`, `rr_dapply`): the delta part is
+- **At the door until `RR_ABI` 134** (`rr_cread`, `rr_dbase`, `rr_dapply`): the delta part is
   read into the module's slot exactly as a module part is (`op_into`, the
   slot its read buffer); the base named by its trailer is either RESIDENT in
   a slot of its own (SCR's NAV: the directory reads NAV just before SCR) and
@@ -2406,7 +2407,10 @@ everything they share at ONE offset in every build:
   end and the base's (when its image is shorter), else after the shared
   list - a group's members keep their order, so a `disp8` between them
   stays one. A build whose image is longer than the base's starts the
-  shared list at its own end (`R3_B0`, `VID_B0`). The bss is still ZEROED
+  shared list at its own end (`R3_B0`, `VID_B0`). (`rrdelta.py` lines
+  the listings up by every line that emits bytes, a `times` line's
+  `<rep N>` counted as its N copies since 11.4.1's recipes - before, such a
+  line was not read and broke the run it sat in.) The bss is still ZEROED
   at every load (7.4), so none of it can live in the image instead; what a
   build loses is the gap its groups do not fill: R3DC +174 bytes of RAM,
   R3DP +159, R3DH (`rr3dk`) +8, VIDC +80, VP +11 (W2 and V are sized by the
@@ -2423,6 +2427,16 @@ everything they share at ONE offset in every build:
   `R3ROW`'s `js .fl`/`jg .fr` (an earlier near pair NASM now resolves
   short, 5 -> 2). No code relies on alignment (none in R3D or VID). VID's
   code is not reordered (its variants are small).
+  **A count taken by a `%assign` that code ADDS TO is order-dependent**:
+  the reorder left `R3_NPLOT equ R3NPLOT` above the walks (`R3UX`/`R3UY`,
+  after `r3_setgeom`) that plot too, so `rr3dh`, `rr3dk` and `rr3dc`
+  assembled `r3_dpatch`'s `mov cx, R3_NPLOT` as 0 against `r3_ppat`'s 8
+  rows - a `loop` of 65,536 writing the view's w and h through whatever
+  words followed the table, across the module's whole segment and past its
+  slot. The base's machine survived by luck; CGA closed the window and a
+  lone Hercules hung at the first door (2026-12-09). The equ now sits AT
+  `r3_ppat`, and the build fails (`times` negative) unless `r3_ppat`'s rows
+  are `R3_NPLOT`, and (`%error`) if an `R3PLOT` follows the table.
 - **Measured** (packed bytes, `os88pkg`; the tree before against this one):
 
   | part | before | the bss | and the code order |
@@ -2436,7 +2450,7 @@ everything they share at ONE offset in every build:
 
   `REGULUS.O88` 283,998 -> **274,158** bytes (-9,840).
 
-### 7.6 The everything part and the kits: what every machine loads, as one part (`RR_ABI` 134; the groups `RR_ABI` 87-133)
+### 7.6 The everything part and the kits: what every machine loads, as one part (`RR_ABI` 135; the groups `RR_ABI` 87-134)
 
 The owner (2026-12-08, answering [REGULUS-OPEN-QUESTIONS](plans/REGULUS-OPEN-QUESTIONS.md)
 Q2): *"I have what I think is a better disk structure to solve many
@@ -2449,9 +2463,9 @@ else."* And on a first-person mode later: *"my guess is we're going to need
 to free and reload that 'everything part' - or the 'half of everything
 part' at least."*
 
-`RR_ABI` 87 to 133 answered with GROUPS - two, then three, then four parts
+`RR_ABI` 87 to 134 answered with GROUPS - two, then three, then four parts
 of what every machine loads, a stream a member, beside seven alternate parts
-and two composer parts (7.6.4 to 7.6.8 are their record). `RR_ABI` 134 takes
+and two composer parts (7.6.4 to 7.6.8 are their record). `RR_ABI` 135 takes
 the owner's sentence literally: **ONE part of everything every machine
 loads, and ONE part of what a machine loads one of** - laid so a door reads
 each in one run.
@@ -2515,17 +2529,17 @@ VIDC - the member's id is the VID it was keyed to, a byte of `kit_member`.
 
 **`RRZ`** (`make RRZ=lzb|lz4`, default `lzb`; a `COMPRESS=` kernel's own
 format wins, since it reads no other) is both parts' stream format,
-`RRKIT_FMT` in the spine. MEASURED, `make regulus` at `RR_ABI` 134:
+`RRKIT_FMT` in the spine. MEASURED, `make regulus` at `RR_ABI` 135:
 
 | | `RRZ=lzb` | `RRZ=lz4` |
 |---|---:|---:|
-| THE EVERYTHING PART | **172,808** | 195,363 |
-| section A (the bases VID 9,730 -> 7,743, R3D 31,366 -> 22,811; TEXT 4,388 -> 2,330, ART 7,413 -> 3,756, PROPS 21,991 -> 10,864, the topics) | 61,290 | 69,322 |
-| THE IMAGE (200,759 bytes of block) | 111,518 | 126,041 |
-| THE KITS | 43,125 | 51,050 |
-| a machine's kit run: lone Hercules / Hercules + colour / CGA / VGA | 16,637 / 13,485 / 12,501 / 19,700 | 19,751 / 16,087 / 14,938 / 23,095 |
-| `REGULUS.O88` (`RR_ABI` 133: 277,214) | **236,798** | 267,294 |
-| the 360KB disk's clusters (of 354) | 274 -> **235** | 262 |
+| THE EVERYTHING PART | **169,620** | 192,464 |
+| section A (the bases VID 9,730 -> 7,743, R3D 31,398 -> 20,471; TEXT 4,388 -> 2,330, ART 7,413 -> 3,756, PROPS 21,991 -> 10,864, the topics) | 57,288 | 65,510 |
+| THE IMAGE (201,783 bytes of block) | 112,332 | 126,954 |
+| THE KITS | 43,061 | 51,002 |
+| a machine's kit run: lone Hercules / Hercules + colour / CGA / VGA | 16,621 / 13,485 / 12,469 / 19,684 | 19,735 / 16,087 / 14,922 / 23,079 |
+| `REGULUS.O88` (`RR_ABI` 134, the groups: 276,895) | **236,143** | 266,911 |
+| the 360KB disk's clusters (of 354) | 274 -> **234** | 264 |
 
 **The part table** is the spine's rows, `OP_ZERO` carve, then the lazy
 rows: DBG's (a debug package's, 16), the everything part, the kits, the
@@ -2598,7 +2612,7 @@ paragraph (`rr_gsrcat`), so a stream past the read's first 64KB is no
 special case.
 
 **The door's READ_ATs**: 1 (the kit) + 1 (section A) + 2 (THE IMAGE's
-111,518 bytes in 0FE00h chunks) = **4 reads, plus 1 for each 64KB page a
+112,332 bytes in 0FE00h chunks) = **4 reads, plus 1 for each 64KB page a
 read crosses** in real mode (where the machine's heap put the block decides
 it: 7 at the carves `t_regulus_delta` lays). On kern_mega there is no page
 rule (`rr_dpm`): 4. `rrbudget` prints each machine's `door` line and
@@ -2627,15 +2641,16 @@ real mode's alone.
 
 **kern_small** is refused at launch (6.3), as before.
 
-**What it costs the spine**: image 14,488 -> 15,105 bytes (+617: the kit's
+**What it costs the spine**: image 14,819 -> 15,436 bytes (+617: the kit's
 and section A's readers, `LZ_UNE8`, the runs' chunking; the group table,
-`rr_gpage`, `rr_dbase` and `RR_DSLOT` gone), bss 1,855 -> 1,845. The launch
-claim is unchanged (374KB: the slots are the module block's, sized as
-before, the last one to THE IMAGE's margin); claim + spine 391 of the 454KB
-ceiling, 63KB of headroom (64 before: the spine crossed a KB). No adapter's
-block moved: THE ADAPTER'S BLOCK's slacks are as they were (lone Hercules
-14,496, Hercules + colour **256**, CGA 9,184 - which the follow-up's 8.3KB
-of transient CGA portraits in TABLES would spend, said there - VGA 1,488).
+`rr_gpage`, `rr_dbase` and `RR_DSLOT` gone), bss 1,873 -> 1,863. The launch
+claim is unchanged (405KB: the slots are the module block's, sized as
+before, the last one to THE IMAGE's margin); claim + spine 422 of the 454KB
+ceiling, 32KB of headroom, as before. No adapter's block moved: THE
+ADAPTER'S BLOCK's slacks (of 143,360) are as they were (lone Hercules
+47,232, Hercules + colour 32,992, CGA 41,920 - none of it spent here; the
+follow-up's 8.3KB of transient CGA portraits in TABLES would spend some,
+said there - VGA 34,224).
 
 #### 7.6.3 The catch: no member is read out of THE IMAGE alone (no reload seam)
 
@@ -2645,7 +2660,7 @@ member stream to seek to, and decoding 200KB to get SHL back would be the
 whole door again. So the spine has no such path, and nothing needs one:
 
 - **No module's slot is any read's scratch but at a door that reads THE
-  IMAGE anyway.** Until `RR_ABI` 133 a delta's base was read into slot M1
+  IMAGE anyway.** Until `RR_ABI` 134 a delta's base was read into slot M1
   (`RR_DSLOT`) and SHL read again after it; now a base's scratch is the
   block's bottom, at a door that re-lays the whole block.
 - **The return door** (7.4: a load inside the bracket that missed) finds
@@ -2896,9 +2911,9 @@ went with TLK rather than staying, because the shell half is the group
 STN's growth lands in: with SND it would be 59,057 bytes, one read but
 past `GROUP_WATCH`. Why that seam, and its bytes, are 19.13.2.
 
-#### 7.6.8 The groups as they were (`RR_ABI` 87-133)
+#### 7.6.8 The groups as they were (`RR_ABI` 87-134)
 
-The groups' design, kept for 7.6.4-7.6.7's sake: none of it is in the spine since `RR_ABI` 134.
+The groups' design, kept for 7.6.4-7.6.7's sake: none of it is in the spine since `RR_ABI` 135.
 
 **The layout, as it was.**
 
@@ -3002,7 +3017,7 @@ widget is disarmed when the read returns, and a package cannot arm one
 (`fpg_begin` is no API cell; `OSAPI_FS_PROG` steps only an armed one). One
 whole-door bar would be a kernel cell.
 
-**The reload seam, as it was** (gone at `RR_ABI` 134: 7.6.3).
+**The reload seam, as it was** (gone at `RR_ABI` 135: 7.6.3).
 
 `rr_gread` (AL = the group: 0 the data, 1 the flight half, 2 the shell
 half, since 7.6.5) is THE ENTRY a later mode calls - at a DOOR only, like every read (6.3) - to put a
@@ -3028,7 +3043,7 @@ land in an idle block of its own at that door. A reload of the SHELL half
 reads the shell half alone in the same way.
 
 
-#### 7.6.9 Gated, tested and measured (`RR_ABI` 134)
+#### 7.6.9 Gated, tested and measured (`RR_ABI` 135)
 
 **The gate** (`tools/rrbudget.py --every --kits --fmt`, every `make
 regulus`; `every_check`):
@@ -3076,19 +3091,19 @@ not.
 and bytes off `t_regulus_delta`'s guest - the carve at paragraph 1600h -
 not MartyPC):
 
-| | `RR_ABI` 133 (the groups, LZ4) | `RR_ABI` 134 (`RRZ=lzb`) |
+| | `RR_ABI` 134 (the groups, LZ4) | `RR_ABI` 135 (`RRZ=lzb`) |
 |---|---:|---:|
-| `REGULUS.O88` | 277,214 | **236,798** |
-| the 360KB disk's clusters | 274 | **235** |
+| `REGULUS.O88` | 276,895 | **236,143** |
+| the 360KB disk's clusters | 274 | **234** |
 | a first door's parts read | 11 (four groups, two alternates and their two bases' parts, the composer...) | **3** (the kit, section A, THE IMAGE) |
 | a first door's READ_ATs | 11 or more | **4**, +1 a 64KB page crossed (7 at 1600h) |
-| a first door's bytes read: lone Hercules / Hercules + colour / CGA / VGA | CGA ~235K | 190,976 / 187,904 / 186,880 / 194,560 |
-| an EVICT's miss | its group | THE IMAGE: 4 READ_ATs, 112,128 bytes |
-| the composer alone | its part | 1 READ_AT, 8,192 bytes ('H') |
-| the spine, image + bss | 14,488 + 1,855 | 15,105 + 1,845 |
-| the launch claim; claim + spine | 374KB; 390 of 454 | 374KB; **391** of 454 |
+| a first door's bytes read: lone Hercules / Hercules + colour / CGA / VGA | CGA ~235K | 187,904 / 184,832 / 183,296 / 190,464 |
+| an EVICT's miss | its group | THE IMAGE: 4 READ_ATs, 112,640 bytes |
+| the composer alone | its part | 1 READ_AT, 8,704 bytes ('H') |
+| the spine, image + bss | 14,819 + 1,873 | 15,436 + 1,863 |
+| the launch claim; claim + spine | 405KB; 422 of 454 | 405KB; 422 of 454 |
 
-`make RRZ=lz4`: `REGULUS.O88` 267,294 bytes (+30,496), THE EVERYTHING PART 195,363 (section A 69,322, THE IMAGE 126,041), THE KITS 51,050 (the runs 19,751 / 16,087 / 14,938 / 23,095); a first door 210-218K bytes in **5** READ_ATs (section A past one chunk) and its pages. The door's TIME is the final pass's (MartyPC,
+`make RRZ=lz4`: `REGULUS.O88` 266,911 bytes (+30,768), THE EVERYTHING PART 192,464 (section A 65,510, THE IMAGE 126,954), THE KITS 51,002 (the runs 19,735 / 16,087 / 14,922 / 23,079); a first door 207-216K bytes in **5** READ_ATs (section A past one chunk) and its pages. The door's TIME is the final pass's (MartyPC,
 `regulusmods`, `regulusflight`, the door rows): the reads are fewer and
 shorter, the decode slower with LZB (7.6.3's prediction).
 
@@ -4371,6 +4386,54 @@ one at a time into its guest slot. R3D is the only reader of its own, and
 DS-relative tables keep every hot read free of an override. INIT converts the
 model blobs in place into ready indices, once an IMAGE (R3D is resident,
 7.4: a later load walks them for the hull words alone).
+
+#### 11.4.1 The smooth tables are MADE at the first INIT (2026-12-09)
+
+Four of those tables are smooth curves that no packer shrinks (LZ4 stored
+2,363 bytes of them for 2,354 raw in `rr3dh`), so R3D's image carries a
+RECIPE for each and its first INIT on an image makes the table in place -
+in the same `r3_cvon` pass that converts the models (7.4), so once an
+IMAGE, never at a later door's INIT:
+
+| table | bytes | the image holds | made by |
+|---|---:|---|---|
+| `rr_recip` | 514 | zeros | `(65536 / dy + 1) >> 1` for dy = 2..`RR_RECIP_MAX` (a `DIV`), 0 for dy 0 and 1 - equal to `rrtables.RECIP`'s round(32768 / dy) at every dy |
+| `rr_sin` | 512 | the first QUARTER (entries 0..64) as second differences, at its words' tail | the quarter decoded in place, then mirrored: `SIN[128 - i] = SIN[i]`, `SIN[128 + i] = -SIN[i]` |
+| `rr_range` | 1,328 | its 664 entries as second differences, at the table's tail | decoded in place |
+| `r3_fcos` | 256 | zeros | `(SIN[(k + 64) & 255] * 127 + 8192) >> 14` (an `IMUL`, the shift floored) - equal to `rrrender.FIELD_COS`, 127 cos rounded, at every k |
+
+The second-difference stream is `dw v0, dw v1 - v0`, then one signed byte a
+step (`d += s` after each store, two trailing zeros so the loop is one
+shape); it is laid at the END of the table's own bytes, where the decoder
+(`r3_d2`: store, add, `LODSB`, `CBW`, add) never overwrites a byte it has
+still to read, so it costs no room of its own. The code that makes the
+first three tables and `r3_fcos` (`r3_tgen`) is itself laid in `rr_range`'s
+head, the bytes that table's decode writes LAST - it ends by jumping into
+`r3_d2` for the range table and is gone after it (112 bytes that cost the
+image nothing) - so what stays resident is `r3_tabs` (the call, ES = DS),
+`r3_d2` and INIT's test: **32 bytes a build** (W2's blocks 32 bytes
+fuller: Hercules + colour's slack 256 -> 224). The time, on the 4.77 MHz
+8088: RECIP 57,585 cycles and the sine's mirror 12,925 (MEASURED,
+REGULUS-TIME A5), the two decodes about 62 cycles an entry (MEASURED for
+the same loop) - 45,000 for 729 entries - and `r3_fcos` about 59,000
+(PREDICTED from the loop's clocks, its `IMUL` most of it): about 0.037 s,
+once a door FILL (a read of the image), never at a resident door.
+
+Measured (packed bytes, `os88pkg`; the tree before against this one):
+`rr3dh` 25,158 -> **23,010**; the deltas `rr3dc` 1,742 -> 1,725, `rr3dp`
+4,967 -> 4,957, `rr3dk` 3,657 -> 3,643 (the recipes lie at one offset in
+every build, 7.5.1, and `rrdelta.py` now reads a `times` line's bytes);
+`REGULUS.O88` 277,214 -> **275,022** bytes (-2,192).
+
+`tools/rrtables.py` stays the authority: it emits the recipes and, before
+it writes `rrtables.inc`, runs a model of the guest's own steps (the
+in-place order included) and refuses to emit unless they give `SIN`,
+`RECIP` and `RANGE` exactly; `rrrender`'s selfcheck holds `FIELD_COS` to
+the formula; and `t_regulus_r3tab` runs `r3_tabs` out of each of the four
+ASSEMBLED builds under unicorn's 8086 and compares all four tables with the
+host's, byte for byte (red arms: a stream byte, the formula's rounding).
+Nothing at draw time changes: the tables are where they were, read as
+before.
 
 ### 11.5 One source, four builds (the W2 split)
 
@@ -7236,7 +7299,8 @@ within 2 pixels of `RR_ABI` 18's, the selfcheck's test). A piece is:
     X  = (((r rx) >> 7) COS[b]) >> 7,   Y = (((r ry) >> 7) COS[b - 64]) >> 7
     x  = cx + X,   y = cy - Y
 
-(`COS[k]` = 127 cos(2 pi k / 256) rounded, `r3_fcos`, 256 bytes; every
+(`COS[k]` = 127 cos(2 pi k / 256) rounded, `r3_fcos`, 256 bytes made at
+INIT from the sine (11.4.1); every
 shift floored). 256 steps a turn is 1.4 degrees, so nothing snaps: at the
 game's highest roll rate a frame turns 1 to 3 steps (~2.5 degrees). R3D keeps two caches,
 each keyed by what it depends on: `r3_frr` the points' `(r rx) >> 7`,
@@ -8316,8 +8380,13 @@ its paragraph to the block's end) does its work at the start of a flight and
 is dead weight for the rest of a run. It stays in the launch claim (the
 title, a demo and a SETUP flight compose with it) and is LENT, in a run, to
 the run's own work: **THE RUN'S RAM** - 18,416 bytes until `RR_ABI` 125;
-since then this machine's home past `RRCK_LHEAD` (2.4's table: 18,608 on a
-Hercules beside colour, the least, to 32,848 on a lone Hercules).
+since then this machine's home past `RRCK_LHEAD`. **AMENDED (`RR_ABI` 134,
+23.14.1)**: this said "18,608 on a Hercules beside colour, the least, to
+32,848 on a lone Hercules" - the VGA/EGA home measured 17,504 on that
+tree, the least. Since E3 the block carries THE RUN'S HEADROOM and the
+homes are VGA/EGA **49,904 (the least)**, Hercules + colour 51,184, CGA
+57,600, lone Hercules 65,424 (MEASURED); `RRSV_RUNRAM`'s BX is the
+least's bytes past the head, 49,888.
 
 **When the composer runs** (checked in the code, 2026-12-09). `rr_ckpose`
 is called by `rr_video` at every mode set and composes only when MODELS' art
@@ -11768,7 +11837,8 @@ s, else `ENTER:<prompt> <name>` (`X:SCAN <name>`, `R:...`: 17.10) while an inter
 selection's line (`rrnav.sel_text`: name, the kind in three letters, the
 range in thousands of km, `!` or `!!` for the danger of the zone the POI
 lies in), else nothing; rewritten only when what it says changes, and
-said again when another mode's entry cleared the line. Nothing is written inside the 3D view; the marker
+said again when another mode's entry cleared the line (a refusal said again
+without its tone: the tone is the refusal's, played once - `nv_nput`'s `NP_NQ`). Nothing is written inside the 3D view; the marker
 record keeps a byte for a tag.
 
 **Refusals**, each a tone (SND's, by a cue: 14.3) and a 20-cell note: `NO DESTINATION` (nothing
@@ -20821,7 +20891,7 @@ of its own, run on its caller's data segment.
 **The module.** `apps/regulus/rrstc.asm`, **STC** (`RRM_STC` 20), in slot
 **M6** (`RRS_M6` 10, `RR_NSLOT` 11). Its six verbs are INIT, EXIT, INFO,
 SELFTEST (all nothing: it keeps no state), verb 4 **the jump table's
-offset** (`stc_jt`; no row calls it) and a pad. It is `RRMC_PIN | RRMC_GRP`, read with THE IMAGE since `RR_ABI` 134 (7.6) - until then with THE PAGES
+offset** (`stc_jt`; no row calls it) and a pad. It is `RRMC_PIN | RRMC_GRP`, read with THE IMAGE since `RR_ABI` 135 (7.6) - until then with THE PAGES
 (7.6.7) and named by the HOLD and STATION mode rows (`rr_mhold`) beside STN
 and TLK, so it is resident wherever they are: **no read of its own, at the
 first door or ever** (the pages' group was one read before and is one
@@ -25487,7 +25557,7 @@ spine. REGULUS.O88 278446 bytes; the 360 KB disk 275 of 354 clusters.
 `regulus-arrival`, `regulusnav`, `regulusnavkeys`, `regulusframe`,
 `regulus-pod`, `regulus-lane`, `regulusmods`, `regulus-run-save`.
 
-## 23. ENCOUNTERS: the INTERCEPT, the EVENT and the text sets they speak from (2026-12-09; normative `tools/rrenc.py`; waves E1-E2 BUILT, 23.13 - docs/plans/REGULUS-ENCOUNTERS-PLAN.md builds the rest)
+## 23. ENCOUNTERS: the INTERCEPT, the EVENT and the text sets they speak from (2026-12-09; normative `tools/rrenc.py`; waves E1-E2 BUILT, 23.13; E3 BUILT, 23.14 - docs/plans/REGULUS-ENCOUNTERS-PLAN.md builds the rest)
 
 The owner (2026-12-09), condensed: *an encounter is being pulled out of a
 jump - at a random or a predefined spot - and a preset hail or event
@@ -25745,9 +25815,9 @@ voice is a SET with a faction mask (23.6.2).
 
 ### 23.6 THE TEXT SETS (`rrenc.pack_build`, `pack_read`, `roll_sets`, `place_records`, `ram_image`)
 
-**23.6.1 The pack `REGULUS.ENC`** (a file on the game's disk, `SYSTEM/`
-beside `REGULUS.O88`; never a part - parts are read with the package, and
-this is read a run):
+**23.6.1 The pack `REGULUS.ENC`** (**AMENDED, 23.14.2: the package's last
+part, lazy - a lazy part is not read with the package**; this said a file
+on the game's disk, `SYSTEM/` beside `REGULUS.O88`):
 
 | off | size | |
 |---|---|---|
@@ -25797,7 +25867,8 @@ by a second, resolved to a POI of its classes at that node's entry
 `mix(gseed, ENC_SALT ^ 5A5Ah)`: a pure function too.
 
 **23.6.4 THE RUN'S RAM, as the read leaves it** (13.2.2, `RRSV_RUNRAM` 30;
-`ram_image`):
+`ram_image`) - **AMENDED: 23.14.3's layout and 23.14.1's figures are the
+built ones**:
 
 | off | size | |
 |---|---|---|
@@ -25846,7 +25917,8 @@ contiguous. kern_mega adds the door. The builder can lay sets out so a
 galaxy's likely sets are adjacent; that is a builder's choice, not the
 contract's.
 
-**23.6.6 The decode.** **`RRSV_ENCTOP` 32**: a chunk of the live encounter
+**23.6.6 The decode** (**AMENDED, 23.14.4: `RRSV_TOPIC`'s topic `RRK_ENC`,
+no service 32**). **`RRSV_ENCTOP` 32**: a chunk of the live encounter
 unpacked out of THE RUN'S RAM into the topic window (`RRK_WIN` in MODELS,
 `RRK_MAX` 8,704), and `RRI_TOPIC` set to 0FEh with the chunk's key (set
 slot, chunk) beside it so a second open of the same chunk does not unpack
@@ -25872,7 +25944,8 @@ the LIVE ENCOUNTER'S CHUNK (23.6.6), its node `ER_NODE`, V0 and V1 the
 record's. The speaker's low bits stay 20.6's (`RRTS_STN` 1, `RRTS_PILOT`
 2; a new 3 `RRTS_SHIP` for the ship's own voice - the GAS CLOUD, a beacon
 read). `st_ttop` (TLK) asks `RRSV_ENCTOP` when bit 7 is set and the store
-otherwise; nothing else in the engine changes.
+otherwise; nothing else in the engine changes. (**AMENDED, 23.14.4**: TLK
+asks `RRSV_TOPIC` for `RRK_ENC` 0FEh; no `RRTS_SHIP` is built.)
 
 The opening: `EF_ATONCE` opens the talk at the fire; otherwise the offer
 `C:HAIL` stands, as the parley's does (17.8; `PARLEY_T`), and the ship
@@ -25994,7 +26067,7 @@ routines in `rrscrt.inc` (`ne_scr`, `ne_tk`) and two calls (`nv_hupd`,
 once (`<NAME> C:ANSWER`, the pirate's kind of hail, so the line names the
 pilot - a CIVIL ship raises no CONTACT and so no hail of its own; the
 flag is `NE_TRIG` bit 7, `NET_HAILED`); `ne_tk` answers C with the ship's
-talk and drops the hail. The talks are `apps/regulus/art/talks/encounters.txt`.
+talk and drops the hail. The talks are `apps/regulus/art/encounters/core.txt`.
 `tests/unit/t_regulus_encmod.py` (`regulus-enc-exact`) holds the assembled
 code to `rrenc.py`; `tests/regulusenc.py` (`regulus-event`,
 `regulus-intercept-hail`) plays both on MartyPC.
@@ -26128,3 +26201,195 @@ first - one test in the offer's predicate.
   firing gate. Seed 1234's home lanes to nodes 1 and 3 do, if they arrive
   through gates 11 (`ENCTRAD`, `ENCPATR` - the patrol engages after its
   patience).
+
+### 23.14 AS BUILT: wave E3, THE SETS (2026-12-09)
+
+What wave E3 built: the encounter records and their talks out of NAV's
+image and the topic store into **`REGULUS.ENC`**, a set of LZB chunks;
+the sets a run uses ROLLED at its start and READ into THE RUN'S RAM; a
+talk's chunk unpacked when its encounter fires. Where building it moved
+23.6 and 23.7 the change is here, and those sections carry an **AMENDED**
+pointer to it.
+
+**23.14.1 THE RUN'S RAM, and the headroom it takes (`RR_ABI` 134).**
+THE RUN'S RAM is 13.2.2's loan - the composer's home, lent in a run -
+and since E3 THE ADAPTER'S BLOCK (2.4) is **32 KB longer than its largest
+machine's pieces**: `rrbudget.runx`, the KB that keep the largest home
+(the lone Hercules', whose pieces are the smallest) addressable from one
+segment (0FFFFh bytes). The figure is DERIVED, not chosen: a home past
+one segment would need a second ES in every reader. The block is
+140 KB (108 + 32); the launch claim 404 KB + the spine 17 = **421 KB of
+the 454 KB ceiling, 33 KB headroom left** (65 before E3; MEASURED, this
+tree's `rrbudget`). The headroom follows the largest home: R3D's tables
+made at INIT (11.4.1) took 192 bytes off every home, and the lone
+Hercules' then fitted a 32nd KB (31 on the tree E3 was built on). The
+homes, MEASURED on the merged tree:
+
+| machine | home before E3 | home since (THE RUN'S RAM + 16) |
+|---|---|---|
+| lone Hercules | 32,656 | 65,424 |
+| Hercules + colour | 18,416 | 51,184 |
+| CGA | 24,832 | 57,600 |
+| **VGA, EGA** | **17,136 (the least)** | **49,904 (the least)** |
+
+`RRSV_RUNRAM` 30 answers **BX = the least machine's bytes past
+`RRCK_LHEAD`** (`RR_RUNRAM_LEAST`, 49,888, generated into `rrlayout.inc`),
+and the roll is held to it, so **every card loads the same sets**.
+*(13.2.2 called 18,608 the least: that was the Hercules + colour home;
+the VGA/EGA one measured 17,504 on the same tree. Both are now history:
+13.2.2 is AMENDED to point here.)*
+
+The other 33 KB stay headroom. Taking them for sets needs a second
+segment in THE RUN'S RAM (a far pointer in every reader, a set never
+straddling) - not worth it while the shipped pack is 2.3 KB.
+
+**23.14.2 The pack is a PART, not a file** (23.6.1 AMENDED). `REGULUS.ENC`
+is `REGULUS.O88`'s **last part** (`RR_ROW_ENC`, `OP_ASSET, OP_LAZY |
+OP_SELF`, not `OP_COMP`: its chunks are LZB already), so it rides every
+medium the package does - a 360 KB disk, a copy to a hard disk, the
+download - with no file to forget. Lazy, it is never read with the
+package: the spine reads a set at a time out of it with
+`OSAPI_FILE_READ_AT` on the package's own name, as the groups are (7.6).
+Its format is 23.6.1's byte for byte. NAV keeps a generated copy of the
+**directory** (`build/rrgen/rrencdir.inc`, `rrenc.emit_dir`: 12 bytes a
+set - dw, db the set's offset, db its id, dw its bytes, dw its CHARGE, db
+tiers, db factions, db weight, db flags), so the roll reads nothing. The
+build (`make`, the rule `$(RRGEN)/regulus.enc`) runs `rrenc.py pack`,
+which REFUSES a pack that breaks the record rules (`rec_ok`), names a talk
+that is not in the set's file, or places a ship-bearing ARRIVE record at a
+PROP place (a belt, a beacon, a wreck, a comet, a site) while the HELD
+place is not built (`HELD_BUILT` False, 23.4.3) - and its selfcheck watches
+that refusal fire.
+
+**The shipped sets** (`rrenc.SETS`; the talks in
+`apps/regulus/art/encounters/`, one file a set):
+
+| set | flags | records | talks | bytes | chunks (raw -> packed) |
+|---|---|---|---|---|---|
+| 1 CORE | `SF_CORE` | ENCSUN, ENCNEB, ENCCOM, ENCSURV | `core.txt` | 1,099 | 1 (1,531 -> 1,023) |
+| 2 HAILS | - | ENCTRAD, ENCPATR, ENCPROS | `hails.txt` | 1,220 | 1 (1,795 -> 1,160) |
+
+The pack is **2,351 bytes** (MEASURED). The pool's order is CORE then
+HAILS - E1-E2's record order - so every galaxy that loads both picks
+exactly as E1-E2 did.
+
+**23.14.3 The roll, the read and the pool table** (NAV's `ne_pool`;
+`rrenc.ram_load` is the reference, `t_regulus_encmod` holds the guest to
+it byte for byte). At a run's first tick (and at an arrival, if not yet)
+NAV asks `RRSV_RUNRAM`. A head of THIS galaxy seed in READY state is the
+run's already - CONTINUE, a door, a fresh bracket, a NAV swap at a dock:
+**no read again**. Otherwise:
+
+1. **THE ROLL** (`roll_sets`, unchanged from 23.6.2): the CORE sets in
+   order, then the weighted draw without replacement over the sets the
+   galaxy can use, each taken while its CHARGE fits. The budget is the
+   least machine's bytes less the 16-byte head and **the staging room**
+   (`ENC_STAGE`: the largest set, a sector's slack and its tail rounded to
+   whole sectors - 2,048 bytes today). **A set's CHARGE** is its bytes
+   (even) + its read-list row (8) + a pool-table row (6) a record. A pure
+   function of the seed: CONTINUE rolls the same.
+2. **THE HEAD AND THE READ LIST** written where 23.6.4 said, in this
+   (**AMENDED**) form:
+
+| off (from DI 16) | size | |
+|---|---|---|
+| 0 | 16 | `EN`, db 1, db the sets, dw the galaxy seed, db the state (`RRES_ASKED` 1, `READY` 2, `BAD` 3, `READ` 4), 0, dw the pool's records, dw the pool table's offset, dw 0, dw the end |
+| 16 | 8 x sets | THE READ LIST: dw the set's place in THE RUN'S RAM, dw its bytes, dd its offset in the pack |
+| | | the SETS, each at an even place, verbatim |
+| | 6 x records | THE POOL TABLE: dw the record, dw its set, db the node it is PLACED at (0FFh none), db its ordinal |
+
+   (23.6.4's load list of ids, the placements' own array and the stored
+   EVENT TABLE are gone: the list rows carry what the read needs, the
+   placement lives in the pool row, and no table is kept - 23.13.2 1.)
+3. **THE READ**, **`RRSV_ENCRD` 31** (the spine): ES:DI the head, CX the
+   rows, BX the staging room. Each set's WHOLE SECTORS (`READ_AT`'s
+   precondition on kern_big, SPEC.md 18.4.4.2) are read into the staging
+   room at the least machine's end, and its own bytes moved down to their
+   place. A refused or short read leaves the state `RRES_BAD` (no
+   encounters this run). On **kern_big and in a protected bracket** the
+   read is made in place; in **kern_mega's real-mode bracket** it answers
+   `RRSV_DEFER`, the state stays ASKED, and the RETURN DOOR reads it
+   (`rr_edload`, beside 19.7.4's `rr_sdload`) - into `[rr_ckds]` in the
+   door's own addressing, so the bracket's real-mode paragraph is never
+   kept. NAV asks again on an ASKED head it finds, so a door that found
+   the home recomposed costs a second ask, not a lost pool.
+4. **THE POOL TABLE** (NAV, after the read): a row a record of every set
+   in load order, each set's head checked (`E`); then **THE PLACEMENT**
+   (23.6.3, `place_records`: two draws a PLACED record off
+   `mix(gseed, ENC_SALT ^ 5A5Ah)`, a node of its window that is not home
+   or REGULUS, and an ordinal) written into the rows. State `READY`.
+
+**No LOADING note** (23.6.5 AMENDED): the shipped pack's two sets are
+2,319 bytes, read as two `READ_AT` calls of at most three sectors each
+(PREDICTED about 0.8 s on the 5150 at 23.6.5's ~400 ms a call) once per
+run, at its first tick; a note is worth its bytes when a pack's read is
+seconds, which it is not.
+
+**23.14.4 The talk: `RRTS_ENC` and `RRK_ENC`** (23.6.6 and 23.7
+AMENDED). The fire (`ne_fire`) writes the record's chunk as a
+DESCRIPTOR in NAV's live state - **`NE_CHK` = STATE's NAV block + 148
+(`RRNV_ECHK`)**: dw its place in THE RUN'S RAM, dw packed, dw unpacked -
+and SCR opens the talk with **`RRTS_ENC` (80h) in the speaker** (`RRTS_NONE
+| RRTS_ENC` an event, `RRTS_PILOT | RRTS_ENC` a ship's pilot). TLK's
+`st_tdraw` asks topic **`RRK_ENC` 0FEh** for any speaker past
+`RRTS_PILOT` - where it clamped to STORY before, at no byte's cost - and
+`RRSV_TOPIC` serves `RRK_ENC` out of THE RUN'S RAM: the descriptor's
+stream unpacked by `rr_unlzb` into MODELS' topic window, `RRI_TOPIC`
+0FEh, the chunk's place kept beside it (`rr_enck`) so a second open of
+the same chunk unpacks nothing. No read, any bracket, any kernel. **There
+is no `RRSV_ENCTOP` 32** (23.6.6): one service number spared,
+`RRSV_COUNT` 32. The pilot's name and face follow `RRTS_PILOT`'s bit
+(`test`, not `cmp`), so an encounter's pilot speaks as before.
+
+**23.14.5 The pool in `ne_entry`** (23.13.2 1 kept). The entry is still
+computed when it is asked, now over the POOL TABLE in THE RUN'S RAM
+(`NE_ESEG`, refreshed by `RRSV_RUNRAM` at every ask): a PLACED record of
+this node whose ordinal lands on the POI (mod the node's POIs of its
+classes) first, in pool order - `rrenc.poi_entry`'s `pois` argument -
+then the roll and the pick, unchanged. `ne_arm` keeps an armed SHORT's
+stand-off in `NE_STAND`, so a jump's ticks read no record. NE grew from
+16 to 28 bytes (`NE_CHK`, `NE_ESEG`, `NE_PP`, `NE_STAND`), still inside
+`RRNV_MAX` and outside the checkpoint CRC. **No shipped record is
+PLACED** (the HELD place is not built, and the shipped places want none);
+the guest's placement is checked against the model by the image test.
+
+**23.14.6 The BASE module: MEASURED, and not built.** The owner asked
+whether an always-loaded ~10 KB BASE of text (a preset dictionary every
+chunk's LZB may reach back into) pays. `rrenc.py base`, on this tree's
+27 talks (17,123 bytes of node entries):
+
+| | figure |
+|---|---|
+| the 7 encounter talks packed alone | 2,465 bytes |
+| ...with the other talks as a 10,240-byte base | 1,493 bytes (39.4% less) |
+| leave one out, 27 talks in 4 KB chunks, each against the others | 9,184 -> 7,146 (a new chunk saves 22.2%) |
+| word-for-word repeats across all talks | labels 1,914 bytes, paragraphs 52 |
+| the base itself | 10,240 resident, 4,894 packed on disk |
+| projected, 100 encounters (96,500 packed) | about 21,400 bytes of disk saved |
+| projected, 200 encounters (193,000 packed) | about 42,800 bytes of disk saved |
+
+**In RAM it does not pay.** The base has to sit UNPACKED directly in
+front of the output window (an LZB back-reference reaches into it), so
+it costs 10,240 resident bytes - MODELS is full (41,984 of 41,984), so a
+new 10 KB of claim - to save about 22% of the LOADED sets, about 10.8 KB
+of THE RUN'S RAM's 49,888 at its fullest. Break-even at best, and only
+for a full pool; the shipped pool is 2.3 KB. **On disk it pays** (about
+16-38 KB net at 100-200 encounters) but does not make 200 encounters fit
+one 360 KB disk (23.12). Not built; the lever stays the builder's
+(rrenc's `lzb(prefix=)`) if the disk becomes the binding constraint.
+
+**23.14.7 What it cost** (MEASURED, this tree's `rrbudget` against the
+merge base 921294d43):
+
+| | before | after | |
+|---|---|---|---|
+| NAV (slot M2) image | 29,181 | 30,215 | +1,034: the pool, the roll, the placement, the table walk; -112 `ne_core`; +24 the directory; M2 29 -> 30 KB |
+| SCR | 26,896 | 26,896 | 0 (two speaker bytes) |
+| TLK (M5) image + bss | 14,266 | 14,254 | -12 (23.14.4, and F2's FILLSUB +9 paid back) |
+| the spine | 14,484 + 1,855 | 14,815 + 1,873 | +331 + 18: `RRSV_ENCRD`, the door's read, `RRK_ENC`, the part row |
+| the topic store | 15,840 (16 KB) | 14,176 (14 KB) | -1,664: the seven talks out |
+| THE ADAPTER'S BLOCK | 108 KB | 140 KB | +32 (23.14.1; +31 before R3D's INIT tables freed 192 bytes of every home) |
+| the launch claim + spine | 389 KB | 421 KB | of 454; headroom 65 -> 33 KB |
+| group 1, the flight half | 65,604, 2 reads | 66,542, 2 reads | +938 packed (NAV) |
+| `regulus360.img` | 283 of 354 | 285 of 354 | 69 clusters free |
+

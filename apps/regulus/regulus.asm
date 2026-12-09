@@ -105,13 +105,15 @@ RR_NMODP        equ 1                       ; package (make RRDEBUG=1: the
 RR_NMODP        equ 0                       ; a release feature, REGULUS-SPEC 16)
 %endif
 RR_ROW_EV       equ RR_ROW_MOD + RR_NMODP   ; ...THE EVERYTHING PART and THE
-RR_ROW_KIT      equ RR_ROW_EV + 1           ; KITS (7.6, RR_ABI 134: rr_gread)...
+RR_ROW_KIT      equ RR_ROW_EV + 1           ; KITS (7.6, RR_ABI 135: rr_gread)...
 RR_ROW_WT       equ RR_ROW_KIT + 1          ; ...THE WINDOW'S PICTURE, three
 RR_NWT          equ 3                       ; (colour, mono tall, mono short:
                                             ; REGULUS-SPEC 15.11, rrwintitle.py)
-RR_ROW_TSTORE   equ RR_ROW_WT + RR_NWT      ; ...and THE TOPIC STORE, scratch
+RR_ROW_TSTORE   equ RR_ROW_WT + RR_NWT      ; ...THE TOPIC STORE, scratch
                                             ; (the composer's home its own row
                                             ; until RR_ABI 125: the block's, 2.4)
+RR_ROW_ENC      equ RR_ROW_TSTORE + 1       ; ...and THE ENCOUNTER PACK, REGULUS.ENC
+                                            ; (23.14.2): read by RRSV_ENCRD only
 %ifndef RR_RAHW
 RR_RAHW         equ 4                       ; the read-ahead's width at a door,
 %endif                                      ; in 4.5KB chunks (REGULUS-SPEC 2.3)
@@ -742,6 +744,7 @@ rr_fly:
     call rr_dwrite              ; (a write the bracket deferred: its bytes are
     call rr_rflush              ; in a slot the loads are about to reuse;
     call rr_sdload              ; the slot RRRQ_LOAD sent us for, 19.7.4;
+    call rr_edload              ; the encounter sets RRSV_ENCRD kept, 23.14.3;
     mov al, [rr_dbg + RRDB_MODE] ; and the run's save it kept)
     mov [rr_emode], al          ; THE RETURN DOOR: the mode the bracket was
     or byte [rr_dbg + RRDB_FLAGS], RRDF_RESUME ; in (or going to), resumed
@@ -2104,7 +2107,7 @@ rr_cfill:
 .x:
     ret
 
-; THE EVERYTHING PART AND THE KITS (REGULUS-SPEC 7.6, RR_ABI 134; the owner,
+; THE EVERYTHING PART AND THE KITS (REGULUS-SPEC 7.6, RR_ABI 135; the owner,
 ; 2026-12-08: "we always load everything except the individual renderer
 ; type and the cockpit art, so we can store the rest as one 'part' on
 ; disk"). Two plain parts (tools/rrgroup.py), read into THE MODULE BLOCK -
@@ -3288,7 +3291,7 @@ rr_cread:
 ; THE DELTAS (REGULUS-SPEC 7.5, RR_ABI 49). An RRMC_DELTA row's part is
 ; tools/rrdelta.py's: [0, L) the module with every byte under an aligned run
 ; its own minus its BASE's (mod 256), then n runs of dw target offset, dw
-; base offset, dw length, then dw the base's id, dw L. Since RR_ABI 134
+; base offset, dw length, then dw the base's id, dw L. Since RR_ABI 135
 ; (7.6) a delta is a member of its machine's KIT, expanded into its slot,
 ; and its BASE - its slot's build that is no delta - a member of THE
 ; EVERYTHING PART, expanded into THE MODULE BLOCK's bottom when section A is
@@ -3579,7 +3582,7 @@ rr_svtab:
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
     dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch, rr_sv_sndcue, rr_sv_run
     dw rr_sv_topic, rr_sv_tentry, rr_sv_pause, rr_sv_flush, rr_sv_unlzb
-    dw rr_sv_runram
+    dw rr_sv_runram, rr_sv_encrd
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -4779,10 +4782,135 @@ rr_sv_runram:                   ; THE RUN'S RAM (REGULUS-SPEC 13.2.2): the
     mov bx, [rr_bcapk]          ; (this machine's home: to the block's
     sub bx, RRCK_LHEAD          ; end, 2.4; AL is the answer)
     mov [bp - 12], bx
+    mov word [bp - 14], RR_RUNRAM_LEAST ; (BX: the least machine's, 23.14.1)
     clc
     ret
 .no:
     stc
+    ret
+
+; rr_sv_encrd - RRSV_ENCRD (REGULUS-SPEC 23.14.3): the caller's ES:DI the
+; run's RAM's head, CX its list's rows, BX the staging room. The caller's ES
+; is [rr_ckds] (RRSV_RUNRAM's), so only the offsets are kept: at the return
+; door [rr_ckds] is the home in the door's own addressing (a selector on
+; kern_mega, 6.3) where the bracket's ES was a real-mode paragraph
+rr_sv_encrd:
+    mov ax, [bp - 6]
+    mov [rr_ehead], ax
+    mov ax, [bp - 12]
+    mov [rr_en], al
+    mov ax, [bp - 14]
+    mov [rr_estg], ax
+    mov word [rr_enck], 0FFFFh  ; (the window's chunk is another run's)
+    call rr_sinrm
+    jnc rr_encrd                ; kern_big, a protected bracket: now
+    mov byte [rr_edue], 1       ; A REAL-MODE BRACKET: the return door's
+    call rr_door
+    mov ax, RRSV_DEFER
+    clc
+    ret
+
+; rr_edload - at the return door: the read RRSV_ENCRD kept
+rr_edload:
+    cmp byte [rr_edue], 0
+    je rr_sv_enctop.x
+    mov byte [rr_edue], 0
+    mov es, [rr_ckds]
+    cmp word [es:0], RRCK_LENT  ; (the home composed again since: no run's
+    jne rr_sv_enctop.x          ; RAM - NAV finds no head and asks again)
+;   (falls into rr_encrd)
+
+; rr_encrd - every row of the list: the set's sectors (READ_AT's whole
+; sectors, 18.4.4.2) into the staging room, the set's own bytes moved down
+; to its place; the head's state RRES_READ, or RRES_BAD (a refused or short
+; read). AX = 0. Clobbers all but DS BP
+rr_encrd:
+    call rr_hush                ; a disk transfer: the voices off first (14.2)
+    mov al, RR_ROW_ENC
+    call op_row                 ; SI -> the pack's part row
+    mov ax, [si + OP_R_OFF]
+    mov dx, ax
+    mov cl, OP_GSH              ; `off` is in PARAGRAPHS (SPEC.md 20.12.2)
+    shl ax, cl
+    mov cl, 16 - OP_GSH
+    shr dx, cl
+    mov [rr_epo], ax            ; DX:AX = the pack's byte offset in the file
+    mov [rr_epo + 2], dx
+    mov es, [rr_ckds]
+    mov bx, [rr_ehead]
+    mov byte [es:bx + RRE_HSTATE], RRES_BAD
+    add bx, RRE_HLIST
+.l:
+    mov [rr_erow], bx
+    mov ax, [es:bx + 4]         ; the set: the pack's offset + its own
+    mov dx, [es:bx + 6]
+    add ax, [rr_epo]
+    adc dx, [rr_epo + 2]
+    mov cx, ax
+    and cx, 511                 ; CX = the head slack, the read on its sector
+    sub ax, cx
+    mov [rr_eslk], cx
+    add cx, [es:bx + 2]
+    mov [rr_eneed], cx          ; (the bytes that must arrive)
+    add cx, 511
+    and cx, 0FE00h              ; whole sectors
+    mov bx, [rr_estg]
+    mov si, op_name
+    call OSAPI_FILE_READ_AT     ; DX:AX = the bytes delivered
+    jc .x
+    or dx, dx
+    jnz .ok
+    cmp ax, [rr_eneed]
+    jb .x                       ; (short: the pack is not the one built)
+.ok:
+    mov es, [rr_ckds]
+    mov bx, [rr_erow]
+    mov si, [rr_estg]
+    add si, [rr_eslk]
+    mov di, [es:bx]
+    mov cx, [es:bx + 2]
+    push ds
+    push es
+    pop ds
+    cld
+    rep movsb
+    pop ds
+    add bx, 8
+    dec byte [rr_en]
+    jnz .l
+    mov bx, [rr_ehead]
+    mov byte [es:bx + RRE_HSTATE], RRES_READ
+.x:
+    xor ax, ax
+    ret
+
+; rr_sv_enctop - RRSV_TOPIC's RRK_ENC (REGULUS-SPEC 23.14.4): the chunk NAV's fire
+; named (STATE's RRNV_ECHK) unpacked out of THE RUN'S RAM into MODELS' topic
+; window, as topic RRK_ENC - unless the window holds that chunk already. No
+; read, any bracket: rr_unlzb calls nothing. CF=1: the run's RAM not lent
+rr_sv_enctop:
+    mov es, [rr_ckds]
+    cmp word [es:0], RRCK_LENT
+    stc
+    jne .x
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
+    mov si, [es:RRST_NAV + RRNV_ECHK]
+    mov cx, [es:RRST_NAV + RRNV_ECHK + 2]
+    cmp byte [rr_info + RRI_TOPIC], RRK_ENC
+    jne .rd
+    cmp si, [rr_enck]
+    je .x                       ; (CF = 0: held)
+.rd:
+    mov [rr_enck], si
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
+    mov di, RRK_WIN
+    push ds
+    mov ds, [rr_ckds]
+    call rr_unlzb
+    pop ds
+    mov byte [rr_info + RRI_TOPIC], RRK_ENC
+    clc
+.x:
     ret
 rr_sv_pause:                    ; AL = 1 PAUSE, 0 resume (REGULUS-SPEC 19.12.2):
     and byte [rr_dbg + RRDB_FLAGS], ~RRDF_PAUSE & 0FFh  ; RRDF_PAUSE, and the
@@ -5021,6 +5149,8 @@ rr_sv_topic:                    ; AL = a topic (19.11.2): held? DL = a landing
     clc
     ret
 .t:
+    cmp al, RRK_ENC             ; THE ENCOUNTER'S CHUNK (23.14.4): no store
+    je rr_sv_enctop             ; topic, no door - out of the run's RAM
     cmp al, [rr_info + RRI_TOPIC]
     je .x                       ; (CF = 0: held)
     call rr_tpcopy              ; (the store's: a copy)
@@ -5514,7 +5644,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_TSTORE + 1
+    OS88_PARTS_BEGIN RR_ROW_ENC + 1
       OS88_PART OP_SEG, OP_ZERO, RR_BLK_KB          ; 0  THE ADAPTER'S BLOCK
                                                     ;    (2.4): TABLES, V, W2,
                                                     ;    COMPOSE, the home
@@ -5544,6 +5674,9 @@ rr_rlist_bank:
                                                     ; the window's (rr_wtget)
       OS88_PART OP_ASSET, OP_ZERO, RR_TOPICS_KB     ; THE TOPIC STORE (19.11.2,
                                                     ; rrbudget: rrtopic.inc's RRK_STORE)
+      OS88_PART OP_ASSET, OP_LAZY | OP_SELF         ; THE ENCOUNTER PACK (23.14.2:
+                                                    ; already LZB within, so not
+                                                    ; OP_COMP; read a set at a time)
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -5688,6 +5821,15 @@ RRVAR rr_hsi, 2                 ; ...and the record, while it walks the hold
 RRVAR rr_srec, RRRS_SIZE        ; ONE slot record: CUR's (19.7.4)
 RRVAR rr_sfirst, 1              ; the listing's first slot file, + 1
 RRVAR rr_sldue, 1               ; RRRQ_LOAD kept for the return door
+RRVAR rr_edue, 1                ; RRSV_ENCRD kept for the return door (23.14.3)
+RRVAR rr_en, 1                  ; ...its rows left
+RRVAR rr_ehead, 2               ; ...the run's RAM's head (an offset in [rr_ckds])
+RRVAR rr_estg, 2                ; ...the staging room's offset
+RRVAR rr_erow, 2                ; ...the row being read
+RRVAR rr_eslk, 2                ; ...its head slack
+RRVAR rr_eneed, 2               ; ...the bytes that must arrive
+RRVAR rr_epo, 4                 ; ...the pack's offset in REGULUS.O88
+RRVAR rr_enck, 2                ; the chunk the topic window holds (RRK_ENC)
 RRVAR rr_ddue, 2                ; a bit a slot: a DELETE a real-mode bracket kept
 RRVAR rr_ckp1, 2                ; rr_ckmsg's page 1 segment, 0 page 0 (a Hercules under the composer)
 RRVAR rr_wtseg, 2               ; THE WINDOW'S PICTURE (15.11): its claim, 0 none

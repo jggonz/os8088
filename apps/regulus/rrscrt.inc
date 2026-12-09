@@ -233,7 +233,7 @@ ne_scr:
     jne .x
     mov byte [es:NE_STATE], NES_NONE
     mov al, [es:NE_NODE]
-    mov ah, RRTS_NONE
+    mov ah, RRTS_NONE | RRTS_ENC    ; (the chunk's talk: 23.14.4)
     xor bx, bx
     mov dx, [es:NE_V0]
     jmp short ne_tk.op
@@ -263,7 +263,7 @@ ne_tk:
     jz .no
     call nv_hdrop               ; (its hail answered)
     mov al, [es:NE_NODE]
-    mov ah, RRTS_PILOT
+    mov ah, RRTS_PILOT | RRTS_ENC
     mov bl, [es:FS_epilot]
     mov dx, [es:NE_V0]
 .op:

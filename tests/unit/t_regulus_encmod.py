@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """t_regulus_encmod - Regulus Run's ENCOUNTERS as ASSEMBLED in NAV (apps/
 regulus/rrenc.inc in build/rrnav.bin) equal their reference, tools/rrenc.py,
-on an 8086 emulated by unicorn (REGULUS-SPEC 23, waves E1-E2; the row
+on an 8086 emulated by unicorn (REGULUS-SPEC 23, waves E1-E3; the row
 `regulus-enc-exact`).
 
 Host only, no MartyPC: the built module's own code called by label off its
 listing (t_regulus_intel's harness), on galaxies NEW RUN makes through NAV's
 SELFTEST door (DH 1, then DH 2 a node's system):
 
-  * ne_core, the built-in records, is rrenc.core_bytes() byte for byte (the
-    talks' first nodes out of the build's own rrtopic.inc);
+  * THE POOL (E3, 23.14.3): ne_pool rolls the sets out of NAV's copy of
+    REGULUS.ENC's directory, writes the head and the read list, and - the
+    spine's RRSV_ENCRD played here off build/rrgen/regulus.enc - builds the
+    pool table: THE RUN'S RAM is rrenc.ram_load's image byte for byte, at
+    the least machine's budget and at one for the CORE set alone; a head of
+    the same seed is not rolled again;
   * ne_entry - the WHERE YOU HAVE BEEN bit, the roll, the pick - equals
     rrenc.poi_entry at every POI of every node of SEEDS galaxies, with no
     bits, with a pattern of bits, and arrived THROUGH;
@@ -23,9 +27,12 @@ SELFTEST door (DH 1, then DH 2 a node's system):
   * THE SHORT INTERCEPT: ne_arm at a departure arms only a SHORT record's
     destination; ne_stand does not fire outside the stand-off and fires
     inside it (the bit, the ship); an abort's drop-out disarms;
+  * THE CHUNK (23.14.4): every fire leaves NE_CHK = rrenc.chunk_at's
+    descriptor of the record's chunk in THE RUN'S RAM;
   * RED ARMS, watched go red: ROLL_SALT doctored in the image must part
     ne_entry from the model; the bit's test in ne_entry made a no-op must
-    let a place been to fire again.
+    let a place been to fire again; ENC_SALT doctored must part THE RUN'S
+    RAM from ram_load's.
 
     python3 tests/unit/t_regulus_encmod.py [--seeds N]
 """
@@ -43,7 +50,9 @@ import os88build                                            # noqa: E402
 import rrenc as E                                           # noqa: E402
 import rrgal as G                                           # noqa: E402
 import t_regulus_intel as I                                 # noqa: E402
-from unicorn.x86_const import UC_X86_REG_BX                 # noqa: E402
+from unicorn import UC_HOOK_CODE                            # noqa: E402
+from unicorn.x86_const import (UC_X86_REG_BX, UC_X86_REG_AX, UC_X86_REG_CX,  # noqa: E402
+                               UC_X86_REG_DI, UC_X86_REG_ES, UC_X86_REG_EFLAGS)
 
 K = I.K
 RUN, SYS, NAV = K["RRST_RUN"], K["RRST_SYS"], K["RRST_NAV"]
@@ -52,6 +61,9 @@ REC_FLAGS = K["RRST_REC"] + K["RRSR_FLAGS"]
 SEEDS = 5
 NE = NAV + 132
 NE_STATE, NE_REC, NE_POI, NE_TRIG, NE_LAST, NE_NODE, NE_V0, NE_V1 = (NE + k for k in (0, 1, 2, 3, 4, 5, 6, 8))
+NE_CHK = NE + 16
+RAMSEG = 0x8000                 # THE RUN'S RAM (RRSV_RUNRAM's ES), the harness's
+RAW = open(os88build.at("build/rrgen/regulus.enc"), "rb").read()
 NES_NONE, NES_ARMED, NES_TALK, NES_SHIP = 0, 1, 2, 3
 
 
@@ -69,9 +81,57 @@ def gen(name):
 V = gen(None)
 
 
-def nodes_of_build():
-    """{talk: its first node} off the build's rrtopic.inc (RRTK_<talk>)"""
-    return {t["talk"]: V["RRTK_" + t["talk"]] for t in E.CORE}
+def least():
+    """RRSV_RUNRAM's BX, the build's (rrlayout.inc's RR_RUNRAM_LEAST)"""
+    for ln in open(os88build.at("build/rrgen/rrlayout.inc")):
+        m = re.match(r"RR_RUNRAM_LEAST equ (\d+)", ln)
+        if m:
+            return int(m.group(1))
+    raise SystemExit("t_regulus_encmod: no RR_RUNRAM_LEAST")
+
+
+def spine(m, ram_bytes):
+    """the spine's two services NAV asks for its pool, played at the stub's
+    entry (before its int 80h): RRSV_RUNRAM - ES:DI THE RUN'S RAM's head, CX
+    and BX `ram_bytes` - and RRSV_ENCRD, each list row's set copied out of the
+    built pack, the head's state RRES_READ. Every other service: AX 0"""
+    m.reads = 0
+
+    def hook(uc, addr, size, ud):
+        ah = uc.reg_read(UC_X86_REG_AX) >> 8
+        fl = uc.reg_read(UC_X86_REG_EFLAGS) & ~1
+        if ah == K["RRSV_RUNRAM"]:
+            uc.reg_write(UC_X86_REG_ES, RAMSEG)
+            uc.reg_write(UC_X86_REG_DI, 16)
+            uc.reg_write(UC_X86_REG_CX, ram_bytes)
+            uc.reg_write(UC_X86_REG_BX, ram_bytes)
+            uc.mem_write(RAMSEG << 4, b"RX")
+        elif ah == K["RRSV_ENCRD"]:
+            m.reads += 1
+            es, di = uc.reg_read(UC_X86_REG_ES), uc.reg_read(UC_X86_REG_DI)
+            n = uc.reg_read(UC_X86_REG_CX)
+            base = es << 4
+            for k in range(n):
+                at, ln, off = struct.unpack("<HHI", bytes(uc.mem_read(base + di + 16 + 8 * k, 8)))
+                uc.mem_write(base + at, RAW[off:off + ln])
+            uc.mem_write(base + di + K["RRE_HSTATE"], bytes([K["RRES_READ"]]))
+        uc.reg_write(UC_X86_REG_EFLAGS, fl)
+    m.mu.hook_add(UC_HOOK_CODE, hook, begin=I.SPINE << 4, end=I.SPINE << 4)
+
+
+def ram(m, n):
+    return bytes(m.mu.mem_read((RAMSEG << 4) + 16, n))
+
+
+POOLS = {}
+
+
+def pool_of(gs, g, ram_bytes=None):
+    """the run's pool as rrenc.ram_load leaves it (the least machine's)"""
+    k = (gs, ram_bytes)
+    if k not in POOLS:
+        POOLS[k] = E.ram_load(gs, g, RAW, ram_bytes or least())
+    return POOLS[k]
 
 
 def entry(m, bl, al):
@@ -91,10 +151,11 @@ def run_up(m, gs, nd):
     return sy, [sy[16 + 16 * i:32 + 16 * i] for i in range(sy[3])]
 
 
-def entries(m, seeds, pool):
+def entries(m, seeds):
     bad, n, hits = [], 0, 0
     for gs in seeds:
         g = G.galaxy(gs)
+        pool = pool_of(gs, g)["pool"]
         for nd in range(len(g["nodes"])):
             sy, pois = run_up(m, gs, nd)
             for vis in (0, 0x9249 ^ (gs & 0xFFFF)):
@@ -102,7 +163,8 @@ def entries(m, seeds, pool):
                 for i, p in enumerate(pois):
                     for thru in (0, 1):
                         got = entry(m, i, thru)
-                        want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, vis, bool(thru))
+                        want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, vis, bool(thru),
+                                           pois=pois)
                         n += 1
                         hits += want is not None
                         if got != want:
@@ -112,17 +174,19 @@ def entries(m, seeds, pool):
     return bad, n, hits
 
 
-def fires(m, seeds, pool):
+def fires(m, seeds):
     """every place with an entry, arrived at: the fire; again, nothing"""
     bad, n, ships, talks, nothing = [], 0, 0, 0, 0
     for gs in seeds:
         g = G.galaxy(gs)
+        rl = pool_of(gs, g)
+        pool = rl["pool"]
         for nd in range(len(g["nodes"])):
             sy, pois = run_up(m, gs, nd)
             for i, p in enumerate(pois):
-                want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0)
+                want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0, pois=pois)
                 m.poke(VMAP + 2 * nd, b"\0\0")
-                m.poke(NE, bytes(16))
+                m.poke(NE, bytes(22))
                 m.poke(NE_LAST, [0xFF])
                 m.poke(NAV + V["NVB_HERE"], [i])
                 m.poke(NAV + V["NVB_SPAWN"], bytes(11))
@@ -144,6 +208,12 @@ def fires(m, seeds, pool):
                 exp = [st, want, i, r["trig"] | r["flags"], i, r["node"]]
                 if list(ne[:6]) != exp or struct.unpack("<HH", ne[6:10]) != (r["v0"], r["v1"]):
                     bad.append("%s: NE %s, want %r v %d %d" % (where, ne[:10].hex(), exp, r["v0"], r["v1"]))
+                    return bad, n, ships, talks, nothing
+                rs = rl["image"][r["soff"] - 16:]
+                c = E.chunk_at(rs, r["chunk"])
+                chk = struct.unpack("<3H", m.st(NE_CHK, 6))
+                if chk != (r["soff"] + c[0], c[1], c[2]):
+                    bad.append("%s: NE_CHK %r, want %r" % (where, chk, (r["soff"] + c[0], c[1], c[2])))
                     return bad, n, ships, talks, nothing
                 if not (vis >> i) & 1 or not m.st(REC_FLAGS, 1)[0] & K["RRSRF_LOST"]:
                     bad.append("%s: the fire left the bit (%04X) or the recording" % (where, vis))
@@ -175,17 +245,18 @@ def fires(m, seeds, pool):
     return bad, n, ships, talks, nothing
 
 
-def shorts(m, seeds, pool):
+def shorts(m, seeds):
     """a SHORT destination: armed at the departure, fired inside its stand-off"""
     bad, n = [], 0
     for gs in seeds:
         g = G.galaxy(gs)
+        pool = pool_of(gs, g)["pool"]
         for nd in range(len(g["nodes"])):
             sy, pois = run_up(m, gs, nd)
             for i, p in enumerate(pois):
-                want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0)
+                want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0, pois=pois)
                 m.poke(VMAP + 2 * nd, b"\0\0")
-                m.poke(NE, bytes(16))
+                m.poke(NE, bytes(22))
                 m.poke(NAV + V["NVB_DEST"], [i])
                 m.near("ne_arm", ds_state=True)
                 armed = m.st(NE_STATE, 1)[0] == NES_ARMED
@@ -216,27 +287,58 @@ def shorts(m, seeds, pool):
     return bad, n
 
 
+def images(m, seeds, ram_bytes):
+    """THE RUN'S RAM after an arrival's ne_entry, against ram_load -> bad"""
+    bad = []
+    for gs in seeds:
+        g = G.galaxy(gs)
+        sy, pois = run_up(m, gs, 1)
+        m.mu.mem_write(RAMSEG << 4, bytes(16 + ram_bytes))
+        reads = m.reads
+        entry(m, 0, 0)
+        want = pool_of(gs, g, ram_bytes)["image"]
+        got = ram(m, len(want))
+        if got != want:
+            k = next(j for j in range(len(want)) if got[j] != want[j])
+            bad.append("seed %04X: THE RUN'S RAM parts from ram_load at byte %d (%s / %s)"
+                       % (gs, 16 + k, got[k:k + 8].hex(), want[k:k + 8].hex()))
+        entry(m, 1, 0)
+        if m.reads != reads + 1:
+            bad.append("seed %04X: %d reads for one seed's head" % (gs, m.reads - reads))
+    return bad
+
+
 def main():
     nseeds = SEEDS
     if "--seeds" in sys.argv:
         nseeds = int(sys.argv[sys.argv.index("--seeds") + 1])
     seeds = I.seedlist(nseeds)
-    pool = E.core_pool(nodes_of_build())
+    lst = least()
     m = I.Mod("rrnav")
+    spine(m, lst)
     m.verb(K["RRV_INIT"])
-    core = m.mine("ne_core", 16 * len(E.CORE))
-    check(core == E.core_bytes(nodes_of_build()), "ne_core is rrenc.CORE byte for byte (%d records)"
-          % len(E.CORE), "REGULUS-SPEC 23.3: the built-in records differ from the model's")
-    bad, n, hits = entries(m, seeds, pool)
+    bad = images(m, seeds, lst)
+    check(not bad, "THE POOL: ne_pool's roll, read list and pool table are rrenc.ram_load's image "
+          "byte for byte over %d galaxies at the least machine's %d bytes; one read a seed"
+          % (len(seeds), lst), "REGULUS-SPEC 23.14.3: " + "; ".join(bad))
+    small = E.RAM_HEAD + E.enc_stage(E.pack_dir(RAW)[1]) + E.pack_dir(RAW)[1][0]["charge"]
+    ms = I.Mod("rrnav")
+    spine(ms, small)
+    ms.verb(K["RRV_INIT"])
+    bad = images(ms, seeds[:2], small)
+    check(not bad and pool_of(seeds[0], G.galaxy(seeds[0]), small)["order"] == [0],
+          "...and at a budget for the CORE set alone (%d bytes): CORE alone, as ram_load" % small,
+          "REGULUS-SPEC 23.14.3: " + "; ".join(bad))
+    bad, n, hits = entries(m, seeds)
     check(not bad and hits > 20, "ne_entry equals rrenc.poi_entry at %d asks (%d with a record) "
           "over %d galaxies' every POI - bits clear and set, through and not" % (n, hits, len(seeds)),
           "REGULUS-SPEC 23.5: " + "; ".join(bad))
-    bad, n, ships, talks, none_ = fires(m, seeds, pool)
+    bad, n, ships, talks, none_ = fires(m, seeds)
     check(not bad and ships and talks, "THE FIRE: %d places fire (%d ships, %d talks at once) - the "
-          "bit, LOST, NE and the spawn record the record's; again, and away and back, nothing; "
-          "%d places with no record untouched" % (n, ships, talks, none_),
-          "REGULUS-SPEC 23.5.5: " + "; ".join(bad))
-    bad, n = shorts(m, seeds, pool)
+          "bit, LOST, NE, the chunk (NE_CHK) and the spawn record the record's; again, and away and "
+          "back, nothing; %d places with no record untouched" % (n, ships, talks, none_),
+          "REGULUS-SPEC 23.5.5, 23.14.4: " + "; ".join(bad))
+    bad, n = shorts(m, seeds)
     check(not bad and n, "THE SHORT INTERCEPT: armed at %d SHORT destinations and no other, "
           "not fired outside the stand-off, fired inside it (the bit, the ship)" % n,
           "REGULUS-SPEC 23.4.3: " + "; ".join(bad))
@@ -246,22 +348,35 @@ def main():
     at = [i for i in range(len(img)) if img.startswith(pat, i)]
     if check(len(at) == 1, "ne_entry's `xor bx, ROLL_SALT` is in rrnav.bin once", "no red arm (%d)" % len(at)):
         red = I.Mod("rrnav", patch=(("ne_entry", at[0] - m.L["ne_entry"] + 2, b"\x5E"),))
+        spine(red, lst)
         red.verb(K["RRV_INIT"])
-        check(entries(red, seeds[:2], pool)[0], "RED ARM: ROLL_SALT doctored parts ne_entry from "
+        check(entries(red, seeds[:2])[0], "RED ARM: ROLL_SALT doctored parts ne_entry from "
               "rrenc", "if not, the roll is checked by nothing")
     # RED ARM 2: the bit's test after ne_vbit made a no-op. ne_entry opens
-    # `mov [NE_THRU], al` (3) `mov [NE_I], bl` (4) `call ne_vbit` (3), and the
-    # far `jnz .no` assembles as `jz +3 / jmp .no`: the jz becomes `jmp short`.
+    # `mov [NE_THRU], al` (3) `mov [NE_I], bl` (4) `call ne_vbit` (3), then
+    # the far `jnz .no0`, assembled `jz +3 / jmp .no0`: the jz a `jmp short`.
     off = m.L["ne_entry"]
     code = img[off:off + 24]
     k = 10
     if check(code[7] == 0xE8 and code[k:k + 3] == b"\x74\x03\xE9",
-             "ne_entry tests the bit (jz +3 / jmp .no) right after ne_vbit", "no red arm",
+             "ne_entry tests the bit (jz +3 / jmp .no0) right after ne_vbit", "no red arm",
              got=code[:16].hex()):
         red = I.Mod("rrnav", patch=(("ne_entry", k, b"\xEB"),))
+        spine(red, lst)
         red.verb(K["RRV_INIT"])
-        check(entries(red, seeds[:2], pool)[0], "RED ARM: a place been to rolls again without the "
+        check(entries(red, seeds[:2])[0], "RED ARM: a place been to rolls again without the "
               "bit's test", "if not, the resolution is checked by nothing")
+    # RED ARM 3: the CORE pass blinded (test byte [cs:si + ND_FL], SF_CORE:
+    # 2E F6 44 0B 01, its 1 a 0) - CORE drawn among the others, the order the
+    # draw's: THE RUN'S RAM parts from ram_load's
+    pat = bytes([0x2E, 0xF6, 0x44, 0x0B, 0x01])
+    at = [i for i in range(len(img)) if img.startswith(pat, i)]
+    if check(len(at) == 1, "ne_pool's SF_CORE test is in rrnav.bin once", "no red arm (%d)" % len(at)):
+        red = I.Mod("rrnav", patch=(("ne_pool", at[0] - m.L["ne_pool"] + 4, b"\x00"),))
+        spine(red, lst)
+        red.verb(K["RRV_INIT"])
+        check(images(red, seeds, lst), "RED ARM: the CORE sets not loaded first parts THE RUN'S "
+              "RAM from ram_load", "if not, the sets' roll is checked by nothing")
     done("t_regulus_encmod")
 
 

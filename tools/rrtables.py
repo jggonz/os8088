@@ -6,7 +6,9 @@
     python3 tools/rrtables.py --dump            # human-readable summary
 
 Standard library only. THIS FILE IS NORMATIVE: the assembly copies the
-tables it emits byte for byte, and tools/rrrender.py / tools/rrsim.py import
+tables it emits byte for byte (SIN, RECIP and RANGE as RECIPES R3D makes
+the tables from at its first INIT, held here to the tables: guest_tables,
+REGULUS-SPEC 11.4.1), and tools/rrrender.py / tools/rrsim.py import
 them. Every table is generated here once; a rule the guest must COMPUTE (not
 look up) is written beside the function that computes it, with its rounding.
 
@@ -546,6 +548,7 @@ def selfcheck():
     for i in range(256):
         assert SIN[i] == -SIN[(i + 128) & 255]
     assert RECIP[2] == 16384 and RECIP[256] == 128 and len(RECIP) == RECIP_MAX + 1
+    check_recipes()                     # (REGULUS-SPEC 11.4.1: R3D makes them)
     # the disc limits are byte immediates R3D compares (and the facet's patches)
     assert all(0 < v < 128 for v in DISC_NRY + DISC_NRY_FACET)
     assert list(DISC_NRY_FACET) == sorted(DISC_NRY_FACET)
@@ -592,6 +595,105 @@ def selfcheck():
 
 
 # =====================================================================
+# The RECIPES R3D's image carries instead of four smooth tables
+# (REGULUS-SPEC 11.4.1). SIN, RECIP and RANGE above stay the authority;
+# what the image holds is how the guest makes them at its first INIT, and
+# guest_tables() is that making step for step - emit() refuses to write
+# rrtables.inc unless it gives the tables exactly.
+# =====================================================================
+
+SINQ_N = 65                     # SIN's first quarter, entries 0..64
+RANGE_N = len(RANGE)
+
+
+def d2_stream(vals):
+    """r3_d2's input for `vals` (N words): dw v0, dw v1 - v0, then N signed
+    bytes - the second differences s[k] = d[k+1] - d[k], k < N - 2, and two
+    zeros (the loop reads one a store, the last two never used)."""
+    n = len(vals)
+    d = [vals[k + 1] - vals[k] for k in range(n - 1)]
+    s = [d[k + 1] - d[k] for k in range(n - 2)] + [0, 0]
+    assert all(-128 <= x < 128 for x in s), "a second difference past a byte"
+    return (bytes([vals[0] & 255, (vals[0] >> 8) & 255, d[0] & 255, (d[0] >> 8) & 255])
+            + bytes(x & 255 for x in s))
+
+
+def d2_at(n):
+    """Where the stream of an n-word table starts inside it: at its tail,
+    2n - (n + 4) - the in-place decode reads every byte before it stores
+    over it (REGULUS-SPEC 11.4.1)."""
+    return n - 4
+
+
+def _d2_run(mem, si, di, n):
+    """r3_d2 on a bytearray, in the guest's order: lodsw, xchg ax,bx; lodsw,
+    xchg ax,dx; n x {stosw bx; add bx,dx; lodsb; cbw; add dx,ax}."""
+    def lodsw(p):
+        return mem[p] | mem[p + 1] << 8
+    bx = lodsw(si)
+    dx = lodsw(si + 2)
+    si += 4
+    for _ in range(n):
+        mem[di], mem[di + 1] = bx & 255, bx >> 8
+        di += 2
+        bx = (bx + dx) & 0xFFFF
+        b = mem[si]
+        si += 1
+        dx = (dx + (b - 256 if b & 128 else b)) & 0xFFFF
+    return di
+
+
+def recipe_regions():
+    """{name: bytes} - rr_sin, rr_recip, rr_range as the image holds them
+    (rr_range's head zeros: the guest lays r3_tgen there)."""
+    q = d2_stream(SIN[:SINQ_N])
+    sin = bytes(d2_at(SINQ_N)) + q
+    sin += bytes(512 - len(sin))
+    rng = d2_stream(RANGE)
+    return {"rr_sin": sin, "rr_recip": bytes(2 * (RECIP_MAX + 1)),
+            "rr_range": bytes(d2_at(RANGE_N)) + rng}
+
+
+def guest_tables(reg=None):
+    """The guest's r3_tgen + r3_d2, step for step, on the regions as the
+    image holds them -> (SIN, RECIP, RANGE, FIELD_COS) as word/byte lists."""
+    reg = reg or recipe_regions()
+    sin, rcp, rng = (bytearray(reg[k]) for k in ("rr_sin", "rr_recip", "rr_range"))
+    # (RECIP[0] = RECIP[1] = 0: the image's zeros, two STOSWs in the guest)
+    for dy in range(2, RECIP_MAX + 1):
+        q = ((65536 // dy) + 1) >> 1                    # mov dx,1; xor ax,ax; div; inc; shr
+        rcp[2 * dy], rcp[2 * dy + 1] = q & 255, q >> 8
+    di = _d2_run(sin, d2_at(SINQ_N), 0, SINQ_N)        # the quarter, in place
+    si = 2 * 63
+    for _ in range(63):                                 # SIN[65..127] = SIN[63..1]
+        sin[di], sin[di + 1] = sin[si], sin[si + 1]
+        di += 2
+        si -= 2
+    for si in range(0, 256, 2):                         # SIN[128..255] = -SIN[0..127]
+        v = (-(sin[si] | sin[si + 1] << 8)) & 0xFFFF
+        sin[di], sin[di + 1] = v & 255, v >> 8
+        di += 2
+
+    def sw(b, i):
+        v = b[2 * i] | b[2 * i + 1] << 8
+        return v - 65536 if v & 0x8000 else v
+    fcos = []
+    for k in range(256):                                # imul 127; add 8192; >> 14
+        fcos.append((sw(sin, (k + 64) & 255) * 127 + 8192) >> 14)
+    _d2_run(rng, d2_at(RANGE_N), 0, RANGE_N)            # last: over r3_tgen
+    return ([sw(sin, i) for i in range(256)],
+            [sw(rcp, i) & 0xFFFF for i in range(RECIP_MAX + 1)],
+            [sw(rng, i) & 0xFFFF for i in range(RANGE_N)], fcos)
+
+
+def check_recipes():
+    g_sin, g_rcp, g_rng, _fc = guest_tables()
+    assert g_sin == SIN, "rrtables: the guest's sine is not SIN"
+    assert g_rcp == RECIP, "rrtables: the guest's reciprocals are not RECIP"
+    assert g_rng == RANGE, "rrtables: the guest's range table is not RANGE"
+
+
+# =====================================================================
 # NASM emission
 # =====================================================================
 
@@ -621,9 +723,24 @@ def emit(d):
     for n, i in MAT.items():
         L.append("RRMAT_%-8s equ %d" % (n.upper(), i))
     L.append("")
-    L += _rows("rr_sin", "dw", SIN)
-    L += _rows("rr_recip", "dw", RECIP)
-    L += _rows("rr_range", "dw", RANGE)
+    # (REGULUS-SPEC 11.4.1) SIN, RECIP and RANGE as their RECIPES: R3D's first
+    # INIT on an image makes them in place (r3_tabs); refused unless the
+    # guest's steps give the tables exactly
+    check_recipes()
+    reg = recipe_regions()
+    L += ["RR_SINQ_N       equ %d" % SINQ_N, "RR_SINQ_S       equ %d" % d2_at(SINQ_N),
+          "RR_RANGE_N      equ %d" % RANGE_N, "RR_RANGE_S      equ %d" % d2_at(RANGE_N), ""]
+    L += ["rr_sin:                         ; the first quarter, second differences at its tail",
+          "    times RR_SINQ_S db 0"]
+    L += _rows("rr_sinq", "db", list(reg["rr_sin"][d2_at(SINQ_N):2 * SINQ_N]))[1:]
+    L += ["    times 512 - 2 * RR_SINQ_N db 0", "rr_recip:                       ; made: (65536 / dy + 1) >> 1",
+          "    times 2 * (RR_RECIP_MAX + 1) db 0",
+          "rr_range:                       ; its head: the includer's RR_RANGE_HEAD",
+          "%ifmacro RR_RANGE_HEAD 0", "    RR_RANGE_HEAD", "%endif",
+          "%if $ - rr_range > RR_RANGE_S",
+          " %error \"rrtables: RR_RANGE_HEAD reaches rr_range's stream\"", "%endif",
+          "    times RR_RANGE_S - ($ - rr_range) db 0"]
+    L += _rows("rr_ranges", "db", list(reg["rr_range"][d2_at(RANGE_N):]))[1:]
     for n in DISC_NS:                   # (rr3d: r3_dverts reads by N)
         L += _rows("rr_dsin%d" % n, "dw", DISC_SIN8[n])
     for n in DISC_NS:                   # (rr3d: r3_pverts, a planet's turned N-gon)

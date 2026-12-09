@@ -7,7 +7,7 @@ does not ask.
 Host only, off what `make regulus` left in build/:
 
   * THE PILOT STORE ships to the right adapter: THE KITS (rrkit.rrg, its
-    table build/rrgen/rrkits.inc; REGULUS-SPEC 7.6, RR_ABI 134) carry
+    table build/rrgen/rrkits.inc; REGULUS-SPEC 7.6, RR_ABI 135) carry
     exactly three 'F' members, which the spine's rr_kread expands into
     TABLES at RRF_OFF, and the member keyed to a VID module (the id it
     compares with rr_vid) is that module's adapter's store - VID the

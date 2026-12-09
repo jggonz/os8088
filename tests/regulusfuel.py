@@ -47,6 +47,7 @@ nobody: three FAILs. The stranded test's own red arm is t_regulus_lanemod's
 (every station stocking).
 """
 import os
+import re
 import struct
 import sys
 
@@ -54,6 +55,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+import os88build                                            # noqa: E402
 import os88marty as M                                       # noqa: E402
 import os88ui                                               # noqa: E402
 import regulusdock as RD                                    # noqa: E402
@@ -146,12 +148,53 @@ def map_jump_go(m, p, tag, sy, gi, notes=None):
     return NK.nav_now(m, p)
 
 
+def sdry_site():
+    """nv_sdry's THE DRAW returned: the instruction after its `call nv_draw`
+    (rrnav.lst), AL the draw"""
+    L = open(os88build.at("build/rrnav.lst")).read().split("\n")
+    k = next(i for i, ln in enumerate(L) if re.search(r"\snv_sdry:", ln))
+    k = next(i for i in range(k, len(L)) if re.search(r"call\s+nv_draw", L[i]))
+    for ln in L[k + 1:k + 8]:
+        mm = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", ln)
+        if mm:
+            return int(mm.group(1), 16)
+    raise SystemExit("regulusfuel: nv_sdry's draw is not in rrnav.lst")
+
+
+DRAWS = []
+
+
+def arm_roll(m, p):
+    """THE ROLL made certain: roll_force's table (drift 0, gas 255) leaves
+    the GAS CLOUD every draw but 255, which is DISTRESS - and the draw is the
+    sim seed's, so WHICH draw a run makes moves with every key's guest tick
+    (a loaded box's run is another run: the VGA leg once drew 255). A
+    breakpoint on the draw's return turns a 255 into 254; gas_talk takes it.
+    Armed BEFORE the J: the tank can run dry while the row still reads notes"""
+    m.breakpoints([{"type": "execseg", "seg": p.block()["slots"]["M2"][0],
+                    "off": sdry_site()}])
+
+
 def gas_talk(m, p, tag, what):
     """(RR_SIMVER 53, 17.8.2) The GAS CLOUD's drop-out: its talk (mode HOLD)
-    answered - Enter through it - and the tank filled -> NAV's block"""
+    answered - Enter through it - and the tank filled -> NAV's block. The
+    roll's draw held off 255 at arm_roll's breakpoint, which is disarmed
+    here whatever happens"""
     try:
+        M.until(m, lambda mm: mm.stopped() or p.block()["mode"] == K["RRMO_HOLD"],
+                "the dry roll or the GAS talk (%s)" % what, guest=60.0)
+        if m.stopped():
+            r = m.regs()
+            DRAWS.append(r["ax"] & 0xFF)
+            if r["ax"] & 0xFF == 0xFF:
+                m.setreg("ax", (r["ax"] & 0xFF00) | 0xFE)
+            m.breakpoints([])
+            m.run()
         p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "the GAS talk (%s)" % what, 60.0)
     except M.MartyError:
+        m.breakpoints([])
+        if m.stopped():
+            m.run()
         check(False, "%s: %s: no GAS talk (mode %d)" % (tag, what, p.block()["mode"]))
         return NK.nav_now(m, p)
     p.wait_ticks(20)
@@ -248,7 +291,8 @@ def one(tag, machine):
             shot(m, tag, "f2-jumped-spent")
             here, P = far, N.ppos(pois[far])
         # 3. PAST THE TANK: the jump starts (F2); the roll forced to the GAS
-        # CLOUD (tier 0 at home: drift 0, gas 255 - every draw but 255)
+        # CLOUD (tier 0 at home: drift 0, gas 255 - every draw but 255, and
+        # arm_roll's breakpoint holds the draw off 255)
         roll_force(m, p, drift=0, gas=255)
         tgt = max((i for i, q in enumerate(pois) if i != here and q["kind"] != N.K_STATION),
                   key=lambda i: R.sub_cost(N.stop_point(sy, P, i)[1]))
@@ -291,6 +335,7 @@ def one(tag, machine):
         check(fx[3] & 2, "%s: %s selected on a tank one short: FUELF %02X (want RRFU_SLOW)"
               % (tag, pois[tgt]["name"], fx[3]))
         nts = []
+        arm_roll(m, p)
         nv = map_jump_go(m, p, tag, sy, tgt, nts)
 
         def told(mm):
@@ -321,6 +366,7 @@ def one(tag, machine):
         # 4. to a station on one unit: dry on the way, the GAS CLOUD again
         stn = next(i for i, q in enumerate(pois) if q["kind"] == N.K_STATION and i != here)
         nv_poke(m, p, "SFUEL", 1)
+        arm_roll(m, p)
         nv = map_jump_go(m, p, tag, sy, stn)
         nv = gas_talk(m, p, tag, "the jump to the station")
         check(nv.here == 0xFF and nv.sfuel == nv.scap,
@@ -481,6 +527,7 @@ def main():
         if only and tag != only:
             continue
         one(tag, machine)
+    print("regulusfuel: the dry roll's draws at arm_roll's breakpoint %r (255 made 254)" % DRAWS)
     if FAILS:
         print("regulusfuel: %d FAILED" % len(FAILS))
         sys.exit(1)

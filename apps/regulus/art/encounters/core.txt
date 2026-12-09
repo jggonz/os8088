@@ -1,0 +1,98 @@
+# Regulus Run - ENCOUNTER SET 1, CORE (REGULUS-SPEC 23.6, 23.14): the
+# ARRIVAL EVENTS' talks. tools/rrenc.py's SETS names this file and the
+# records that open each talk (its ER_NODE the talk's first node in its
+# CHUNK, ER_V0 / ER_V1 its {0} / {1}); `rrenc.py pack` packs the set into
+# REGULUS.ENC, a part of REGULUS.O88 read at NEW RUN and CONTINUE into THE
+# RUN'S RAM (13.2.2). A CORE set (SF_CORE) is loaded in every run.
+#
+#  EVENTS (trigger ARRIVE: the FIRST arrival at a place with nothing to do,
+#  about 80% of the time - SPEC 23.5):
+#   ENCSUN   SUN      no ship; opens at the drop-out (EF_ATONCE), nobody speaks
+#   ENCNEB   NEBULA   no ship; at once
+#   ENCCOM   COMET    no ship; at once
+#   ENCSURV  PLANET   a CIVIL ship (fights if provoked) holds off the planet
+#                     and hails; C answers (its pilot speaks)
+#
+# FIRST DRAFT (2026-12-09): the owner edits the words. Comedy lives in the
+# words, never in a prop. Limits (rrtalk --check, run by the pack): a page
+# 16 rows narrow / 26 Hercules, a label 23 cells, the glyphs ASCII 32-95.
+# The `topic` lines are rrtalk's (who speaks); a chunk numbers its own nodes.
+
+talk ENCSUN
+esc last
+
+node BUOY
+who none
+title SUNWATCH BUOY
+text AN OLD SUNWATCH BUOY STILL CIRCLES THE STAR, LOGGING FLARES FOR AN
+text OBSERVATORY THAT CLOSED BEFORE YOU WERE BORN. NOBODY TOLD THE BUOY.
+para
+text ITS MEMORY HOLDS CHARTS OF THE SYSTEMS NEAR HERE.
+choice COPY THE CHARTS : canlearn stats near 2; learn stats near 2 -> COPIED
+choice LEAVE IT BE -> END
+
+node COPIED
+who none
+title SUNWATCH BUOY
+text THE BUOY HANDS OVER ITS CHARTS, THEN OFFERS THIRTY YEARS OF FLARE
+text LOGS. YOU DECLINE. IT LOGS THAT TOO.
+choice ONWARD -> END
+
+talk ENCNEB
+esc last
+
+node CRATE
+who none
+title A DRIFTING CRATE
+text SOMETHING TUMBLES IN THE NEBULA'S GLOW: A CARGO CRATE, SEALS INTACT,
+text NO OWNER ON THE TAG. THE TAG SAYS "MEDICAL. KEEP COLD." THE NEBULA
+text HAS BEEN KEEPING IT COLD FOR SOME TIME.
+choice HAUL IT ABOARD : room MEDICINE 2; give MEDICINE 2 -> TAKEN
+choice LEAVE IT -> END
+
+node TAKEN
+who none
+title A DRIFTING CRATE
+text TWO CASES OF MEDICINE, STILL GOOD. SOMEBODY, SOMEWHERE, IS GOING TO
+text BE VERY GLAD TO PAY FOR THEM.
+choice STOW IT -> END
+
+talk ENCCOM
+esc last
+
+node ICE
+who none
+title COMET ICE
+text THE COMET'S TAIL IS THICK WITH CLEAN ICE. A FEW HOURS WITH THE SCOOP
+text AND THE CRACKER WOULD BE A LANE'S WORTH OF JUMP FUEL.
+choice SCOOP THE ICE : give JFUEL 1 -> FULL
+choice NO TIME -> END
+
+node FULL
+who none
+title COMET ICE
+text THE TANK TAKES IT. THE SHIP WILL SMELL FAINTLY OF COMET FOR A WEEK.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk ENCSURV
+
+node HAIL
+who pilot
+text THIS IS {NAME}, MERIDIAN GUILD SURVEY TENDER. WE HAVE MAPPED THIS
+text PLANET DOWN TO THE PEBBLES. THE NEIGHBOURS TOO.
+para
+text THE CHARTS ARE {0} CREDITS. A GUILD PRICE: FAIR, FIXED AND FRAMED.
+choice BUY CHARTS, {0} CR : ifcr $0; canlearn stats+prices near 2; takecr $0; learn stats+prices near 2 -> SOLD
+choice JUST PASSING -> BYE
+
+node SOLD
+who pilot
+text PLEASURE DOING BUSINESS. THE PEBBLES ARE ON PAGE NINE.
+choice SAFE TRAVELS : leave -> END
+
+node BYE
+who pilot
+text SUIT YOURSELF. THE PLANET WILL STILL BE HERE. MOSTLY.
+choice CLOSE CHANNEL : leave -> END

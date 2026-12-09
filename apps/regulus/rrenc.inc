@@ -16,10 +16,13 @@
 ; gseed, node), poi ^ ROLL_SALT)) - never the simulation's draw (23.5.2) - so
 ; leaving and coming back, a CONTINUE and the host all roll the same.
 ;
-; E1-E2 KEEP NO TABLE: an entry is computed when it is asked (ne_entry; the
-; arrival, the departure), which with no PLACED record is the table's entry
-; byte for byte (rrenc.poi_entry, its selfcheck). E3's pool is the run's and
-; its placed records want the table; it builds it in THE RUN'S RAM.
+; NO TABLE OF ENTRIES: an entry is computed when it is asked (ne_entry; the
+; arrival, the departure) - rrenc.poi_entry, which the selfcheck holds equal
+; to the table's (PLACED records included). THE POOL is E3's (23.14): the
+; records of the SETS the run's seed rolled out of REGULUS.ENC, read by the
+; spine into THE RUN'S RAM (13.2.2, RRSV_RUNRAM) with a POOL TABLE NAV builds
+; there (ne_pool: rrenc.ram_load byte for byte). NAV keeps the pack's
+; DIRECTORY (rrencdir.inc, generated), so the roll reads nothing.
 ; =============================================================================
 
 ; (NE_*, NES_*: rrnavq.inc - SCR reads them too; rrnav.asm asserts NE lies
@@ -57,30 +60,45 @@ ODDS_NOTHING equ 205                ; (23.5.1: the owner's numbers, 256ths)
 ODDS_SOME   equ 26
 ODDS_GATE   equ 26
 ROLL_SALT   equ 3A5Dh
-CHUNK_STORE equ 0FFh                ; (E1-E2) the talk is the topic store's
+CHUNK_STORE equ 0FFh                ; (E1-E2: the topic store - no record since E3)
 STAND_SHORT equ 24                  ; x 64 su (STAND_UNIT)
 
-; ENCREC talk, trig | flags, stand, places, facs, weight, spawn, sfac, v0, v1
-; (tiers 0..7, ship 0: the faction's own hull as a site's, chunk the store)
-%macro ENCREC 10
-    db %2, %3
-    dw %4
-    db %5, 70h, %6, %7, 0, %8, CHUNK_STORE, RRTK_%1
-    dw %9, %10
-%endmacro
-
-; THE BUILT-IN RECORDS (rrenc.CORE; their talks apps/regulus/art/talks/
-; encounters.txt). ne_core is the pool until E3
-ne_core:
-    ENCREC ENCSUN,  TRIG_ARRIVE | EF_CORE | EF_ATONCE, 0, 1 << (NVK_SUN - 1), 0, 8, SP_NONE, 0, 0, 0
-    ENCREC ENCNEB,  TRIG_ARRIVE | EF_CORE | EF_ATONCE, 0, 1 << (NVK_NEBULA - 1), 0, 8, SP_NONE, 0, 0, 0
-    ENCREC ENCCOM,  TRIG_ARRIVE | EF_CORE | EF_ATONCE, 0, 1 << (NVK_COMET - 1), 0, 8, SP_NONE, 0, 0, 0
-    ENCREC ENCSURV, TRIG_ARRIVE | EF_CORE, 0, 1 << (NVK_PLANET - 1), 0, 8, SP_CIVFIGHT, 1, 90, 0
-    ENCREC ENCTRAD, TRIG_SHORT | EF_CORE, STAND_SHORT, PCM_SHORT, 0, 6, SP_CIVIL, 1, 150, 110
-    ENCREC ENCPATR, TRIG_SHORT | EF_CORE, STAND_SHORT, PCM_SHORT, 1 << 3, 12, SP_HOLD, 4, 40, 0
-    ENCREC ENCPROS, TRIG_SHORT | EF_CORE, STAND_SHORT, (1 << (NVK_BELT - 1)) | (1 << (NVK_COMET - 1)) | (1 << (NVK_WRECK - 1)), 0, 8, SP_CIVFIGHT, 2, 60, 0
-ne_core_end:
-NE_NCORE    equ (ne_core_end - ne_core) / ER_SIZE
+; THE RUN'S RAM (23.14.3, rrenc.ram_load): the HEAD at RRSV_RUNRAM's DI, the
+; READ LIST behind it (a row a set: dw where, dw bytes, dd the set's offset
+; in the pack), the SETS, the POOL TABLE (a row a record: dw the record, dw
+; its set, db the node it is PLACED at - 0FFh none - db its ordinal)
+EH          equ RRCK_LHEAD          ; 'EN', db 1, db the sets, dw the seed,
+EH_NSETS    equ EH + 3              ; db the state (RRES_*), 0, dw the pool's
+EH_SEED     equ EH + 4              ; records, dw the table's offset, 0, dw
+EH_STATE    equ EH + RRE_HSTATE     ; the end
+EH_NPOOL    equ EH + 8
+EH_PTAB     equ EH + 10
+EH_END      equ EH + 14
+EL          equ EH + RRE_HLIST
+ENC_SALT    equ 0E7C3h              ; the run-start roll's stream (rrenc)
+SF_CORE     equ 1                   ; a set's flags: loaded first, every run
+MAX_LOAD    equ 32                  ; sets a run loads at most
+ES_LEFT     equ 0                   ; THE ROLL'S SCRATCH, in the staging room
+ES_FACS     equ 2                   ; (the read overwrites it after): dw the
+ES_TIERS    equ 4                   ; RAM left, db the galaxy's factions, dw
+ES_NCAND    equ 6                   ; its tiers, db the candidates, db the
+ES_NORD     equ 7                   ; sets taken, the candidates' and the
+ES_CAND     equ 8                   ; taken's directory rows
+ES_ORD      equ ES_CAND + 64
+%if ENC_NSETS > 64 || ES_ORD + MAX_LOAD > ENC_STAGE
+ %error "rrenc: the roll's scratch passes the staging room"
+%endif
+ND_OFF      equ 0                   ; NAV's DIRECTORY (rrencdir.inc): dw, db the
+ND_ID       equ 3                   ; set's offset in the pack, db its id, dw
+ND_BYTES    equ 4                   ; bytes, dw its CHARGE, db tiers, db
+ND_CHARGE   equ 6                   ; factions, db weight, db flags
+ND_TIERS    equ 8
+ND_FACS     equ 9
+ND_W        equ 10
+ND_FL       equ 11
+ND_SIZE     equ 12
+ne_dir:
+    ENC_DIR
 
 ; ne_reset - (nv_reinit: NEW RUN, CONTINUE, a fresh flight) no encounter
 ; live, and HERE is not an ARRIVAL (23.5.4's entry place: the player did not
@@ -126,25 +144,24 @@ ne_draw:
     ret
 
 ; ne_entry - BL = a POI of RRST_SYS, AL = 1 when it is arrived THROUGH (a
-; lane's gate) -> CF=0 AL = the record waiting there (ne_core's index); CF=1
+; lane's gate) -> CF=0 AL = the record waiting there (the pool's index); CF=1
 ; none (rrenc.poi_entry: the bit, the roll, the pick - 23.5.2, 23.5.3).
 ; DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
 ne_entry:
     mov [NE_THRU], al
     mov [NE_I], bl
     call ne_vbit
-    jnz .no
-    xor bh, bh
-    call nv_poi
-    mov al, [si + 5]                ; THE CLASS: the kind - 1, or a SITE
-    dec ax
-    cmp byte [si + 5], NVK_NEBULA
-    jbe .c
-    test byte [si + 9], 15
-    jz .c
-    mov al, PC_SITE
-.c:
+    jnz .no0
+    call ne_pool                    ; THE POOL (23.14.3): none yet, no entry
+    jc .no0
+    push es
+    mov es, [NE_ESEG]
+    mov bl, [NE_I]
+    call ne_cls                     ; THE CLASS
     mov [NE_CLS], al
+    call ne_placed                  ; A PLACED record here (23.14.5): first
+    jnc .hit                        ; in pool order, before the roll
+    mov al, [NE_CLS]
     mov ah, ODDS_GATE               ; THE ODDS: a gate, or arrived through
     cmp byte [NE_THRU], 0
     jne .o
@@ -184,19 +201,28 @@ ne_entry:
     inc di                          ; ...and the walk to it (x < w: x + 1 <= w)
     call .walk
     mov al, cl
+.hit:
+    pop es
     clc
     ret
 .no:
+    pop es
+.no0:
     stc
     ret
 ; .walk - DI = 0: the sum of the eligible weights -> DI; DI = x + 1 > 0: the
 ; record where the running weight first reaches DI -> CL its index (the
 ; last eligible when none: rrenc.pick's). Clobbers AX BX CX DX SI
 .walk:
-    mov si, ne_core
+    mov si, [es:EH_PTAB]
+    mov [NE_PP], si
     xor cx, cx
     mov dx, di                      ; DX: the walk's target (0: summing)
 .wl:
+    mov si, [NE_PP]
+    cmp si, [es:EH_END]
+    jae .we
+    mov si, [es:si]                 ; ES:SI the pool's next record
     mov al, [es:si + ER_TRIG]
     test al, EF_PLACED
     jnz .wn
@@ -250,13 +276,484 @@ ne_entry:
     jbe .wf
     sub dx, ax
 .wn:
-    add si, ER_SIZE
+    add word [NE_PP], 6
     inc cl
-    cmp cl, NE_NCORE
-    jb .wl
+    jmp .wl
+.we:
     mov cl, ch
-    ret
 .wf:
+    ret
+
+; ne_cls - BL = a POI -> AL = its PLACE CLASS (23.3: the kind - 1, or a
+; SITE). Clobbers BX SI
+ne_cls:
+    xor bh, bh
+    call nv_poi
+    mov al, [si + 5]
+    dec ax
+    cmp byte [si + 5], NVK_NEBULA
+    jbe .c
+    test byte [si + 9], 15
+    jz .c
+    mov al, PC_SITE
+.c:
+    ret
+
+; ne_placed - ES = THE RUN'S RAM: a PLACED record of the pool on this node
+; whose ordinal lands on POI [NE_I] (its ordinal mod the node's POIs of its
+; classes; rrenc.poi_entry) -> CF=0 AL = its pool index; CF=1 none.
+; Clobbers AX BX CX DX SI DI
+ne_placed:
+    mov si, [es:EH_PTAB]
+    xor ax, ax
+.l:
+    cmp si, [es:EH_END]
+    jae .no
+    push ax
+    mov di, [es:si]
+    test byte [es:di + ER_TRIG], EF_PLACED
+    jz .n
+    mov al, [es:si + 4]
+    cmp al, [RN + RRRN_NODE]
+    jne .n
+    push si
+    mov ah, 0FFh
+    call .find                      ; DL = its classes' POIs here
+    pop si
+    or dl, dl
+    jz .n
+    mov al, [es:si + 5]
+    xor ah, ah
+    div dl                          ; AH = the ordinal mod them
+    push si
+    call .find                      ; BL = that POI
+    pop si
+    cmp bl, [NE_I]
+    jne .n
+    pop ax
+    clc
+    ret
+.n:
+    pop ax
+    inc ax
+    add si, 6
+    jmp short .l
+.no:
+    stc
+    ret
+; .find - ES:DI a record, AH = the k-th POI of its classes wanted (0FFh: count
+; them) -> CF=0 BL = that POI; CF=1 DL = the count. Clobbers AX BX CX SI
+.find:
+    xor dl, dl
+    xor bl, bl
+.fl:
+    cmp bl, [SY + 3]
+    jae .fx
+    push bx
+    push ax
+    call ne_cls
+    mov cl, al
+    mov ax, [es:di + ER_PLACES]
+    shr ax, cl
+    test al, 1
+    pop ax
+    pop bx
+    jz .fn
+    cmp dl, ah
+    je .ff                          ; (CF = 0)
+    inc dl
+.fn:
+    inc bl
+    jmp short .fl
+.fx:
+    stc
+.ff:
+    ret
+
+; ne_rec - AL = a pool index -> ES = THE RUN'S RAM, SI its record, BX its set.
+; Clobbers AX
+ne_rec:
+    mov es, [NE_ESEG]
+    mov ah, 6
+    mul ah
+    add ax, [es:EH_PTAB]
+    xchg ax, bx
+    mov si, [es:bx]
+    mov bx, [es:bx + 2]
+    ret
+
+; ne_pool - THE POOL (23.14.3, rrenc.ram_load): RRSV_RUNRAM's segment in
+; NE_ESEG and the sets the galaxy seed rolls there with their pool table ->
+; CF=0; CF=1 none (no run's RAM - a recording playing, the cockpit not
+; composed - a read refused, or a real-mode bracket's read waiting on the
+; return door). A head of this seed is the run's already - CONTINUE, a door,
+; a fresh bracket: no read again. DS = STATE. Clobbers AX BX CX DX SI DI
+ne_pool:
+    push es
+    push ds
+    mov ds, [NP_OWN]
+    RR_SVC RRSV_RUNRAM              ; ES:DI = the head, BX the least's bytes
+    pop ds
+    jc .no
+    mov [NE_ESEG], es
+    lea ax, [bx + EH - ENC_STAGE]   ; THE STAGING ROOM: at the least's end
+    mov [NE_PP], ax
+    mov ax, [RN + RRRN_GSEED]
+    cmp word [es:EH], 'EN'
+    jne .new
+    cmp [es:EH_SEED], ax
+    jne .new
+    mov al, [es:EH_STATE]
+    cmp al, RRES_READY
+    je .ok
+    cmp al, RRES_READ
+    je .tab
+    cmp al, RRES_ASKED
+    je .ask
+.no:
+    pop es
+    stc
+    ret
+.ok:
+    pop es
+    clc
+    ret
+.new:                               ; --- THE ROLL (rrenc.roll_sets) ---
+    cmp byte [RN + RRRN_GAL], 0     ; (no galaxy made yet: CONTINUE's, until
+    je .no                          ; NAV makes it - the roll is the galaxy's)
+    mov di, [NE_PP]
+    sub bx, RRE_HLIST + ENC_STAGE
+    jb .no
+    mov [es:di + ES_LEFT], bx
+    mov word [es:EH], 'EN'
+    mov word [es:EH + 2], 1
+    mov [es:EH_SEED], ax
+    mov byte [es:EH_STATE], RRES_BAD
+    mov bx, ENC_SALT
+    call g_mix
+    mov [NE_SEED], ax
+    xor dx, dx                      ; THE GALAXY'S FACTS: its holders, its
+    xor bh, bh                      ; tiers
+    mov si, RN + RRRN_NODES
+    mov ch, [RN + RRRN_GAL]
+.gf:
+    or ch, ch
+    jz .gd
+    mov cl, [si + 2]
+    and cl, 15
+    mov ax, 1
+    shl ax, cl
+    or dx, ax
+    mov cl, [si + 3]
+    or cl, cl
+    jz .g0
+    dec cl
+    mov al, 1
+    shl al, cl
+    or bh, al
+.g0:
+    add si, 8
+    dec ch
+    jmp short .gf
+.gd:
+    mov [es:di + ES_FACS], bh
+    mov [es:di + ES_TIERS], dx
+    mov word [es:di + ES_NCAND], 0  ; (and ES_NORD)
+    xor ax, ax                      ; THE CORE SETS, in order; the others
+.cs:                                ; the galaxy can use, the candidates
+    push ax
+    call ne_dirp
+    test byte [cs:si + ND_FL], SF_CORE
+    jz .cc
+    pop ax
+    push ax
+    call .take
+    jmp short .cn
+.cc:
+    mov al, [cs:si + ND_FACS]
+    or al, al
+    jz .ct
+    test al, [es:di + ES_FACS]
+    jz .cn
+.ct:
+    mov al, [cs:si + ND_TIERS]      ; a tier of its window present
+    mov cl, al
+    and cl, 15
+    mov dx, [es:di + ES_TIERS]
+    shr dx, cl
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    sub al, cl
+    mov cl, al
+    mov ax, 2
+    shl ax, cl
+    dec ax
+    test dx, ax
+    jz .cn
+    pop ax
+    push ax
+    mov bl, [es:di + ES_NCAND]
+    xor bh, bh
+    mov [es:di + ES_CAND + bx], al
+    inc byte [es:di + ES_NCAND]
+.cn:
+    pop ax
+    inc ax
+    cmp al, ENC_NSETS
+    jb .cs
+.dr:                                ; THE DRAW: weighted, without replacement
+    xor bx, bx
+    xor dx, dx                      ; DX = the candidates' weights' sum
+.ds:
+    cmp bl, [es:di + ES_NCAND]
+    jae .dt
+    mov al, [es:di + ES_CAND + bx]
+    call ne_dirp
+    mov al, [cs:si + ND_W]
+    xor ah, ah
+    add dx, ax
+    inc bx
+    jmp short .ds
+.dt:
+    or bx, bx
+    jz .list
+    push dx
+    call ne_draw                    ; x = ((d << 8) | d) x sum >> 16
+    mov ch, al
+    call ne_draw
+    mov ah, ch
+    pop cx
+    mul cx                          ; DX = x
+    xor bx, bx
+.dw:
+    mov al, [es:di + ES_CAND + bx]
+    call ne_dirp
+    mov al, [cs:si + ND_W]
+    xor ah, ah
+    inc bx
+    cmp bl, [es:di + ES_NCAND]
+    jae .dg                         ; (the last: none reached)
+    cmp dx, ax
+    jb .dg
+    sub dx, ax
+    jmp short .dw
+.dg:
+    dec bx                          ; BX = the drawn candidate: out of the
+    mov al, [es:di + ES_CAND + bx]  ; list, the rest moved down
+    push ax
+.dm:
+    mov ah, [es:di + ES_CAND + bx + 1]
+    mov [es:di + ES_CAND + bx], ah
+    inc bx
+    cmp bl, [es:di + ES_NCAND]
+    jb .dm
+    dec byte [es:di + ES_NCAND]
+    pop ax
+    call .take
+    jmp short .dr
+.list:                              ; --- THE HEAD AND THE READ LIST ---
+    mov cl, [es:di + ES_NORD]
+    mov [es:EH_NSETS], cl
+    xor ch, ch
+    mov dx, cx
+    shl dx, 1
+    shl dx, 1
+    shl dx, 1
+    add dx, EL                      ; DX = the first set's place
+    mov bx, EL
+    xor ax, ax
+.lr:
+    cmp al, cl
+    jae .le
+    push ax
+    push bx
+    mov bl, al
+    xor bh, bh
+    mov al, [es:di + ES_ORD + bx]
+    pop bx
+    call ne_dirp
+    mov [es:bx], dx
+    mov ax, [cs:si + ND_BYTES]
+    mov [es:bx + 2], ax
+    inc ax
+    and al, 0FEh
+    add dx, ax
+    mov ax, [cs:si + ND_OFF]
+    mov [es:bx + 4], ax
+    mov al, [cs:si + ND_OFF + 2]
+    xor ah, ah
+    mov [es:bx + 6], ax
+    add bx, 8
+    pop ax
+    inc ax
+    jmp short .lr
+.le:
+    mov [es:EH_PTAB], dx
+    mov [es:EH_END], dx
+    xor ax, ax
+    mov [es:EH_NPOOL], ax
+    mov [es:EH + 12], ax
+    mov byte [es:EH_STATE], RRES_ASKED
+.ask:                               ; --- THE READ (the spine's) ---
+    mov cl, [es:EH_NSETS]
+    xor ch, ch
+    mov di, EH
+    mov bx, [NE_PP]
+    push ds
+    mov ds, [NP_OWN]
+    RR_SVC RRSV_ENCRD               ; (a real-mode bracket: the return door's)
+    pop ds
+    cmp byte [es:EH_STATE], RRES_READ
+    jne .no
+.tab:                               ; --- THE POOL TABLE ---
+    mov di, [es:EH_PTAB]
+    mov word [es:EH_NPOOL], 0
+    mov bx, EL
+    mov cl, [es:EH_NSETS]
+.ts:
+    or cl, cl
+    jz .pl0
+    mov si, [es:bx]
+    mov byte [es:EH_STATE], RRES_BAD
+    cmp byte [es:si], 'E'
+    jne .no
+    mov ch, [es:si + 2]
+    lea dx, [si + 8]
+.tr:
+    or ch, ch
+    jz .tn
+    mov [es:di], dx
+    mov [es:di + 2], si
+    mov word [es:di + 4], 0FFFFh
+    add di, 6
+    add dx, ER_SIZE
+    inc word [es:EH_NPOOL]
+    dec ch
+    jmp short .tr
+.tn:
+    add bx, 8
+    dec cl
+    jmp short .ts
+.pl0:
+    mov [es:EH_END], di
+    mov ax, [RN + RRRN_GSEED]       ; THE PLACEMENT (rrenc.place_records):
+    mov bx, ENC_SALT ^ 5A5Ah        ; two draws a PLACED record, a node of
+    call g_mix                      ; its window and an ordinal
+    mov [NE_SEED], ax
+    mov si, [es:EH_PTAB]
+.pl:
+    cmp si, [es:EH_END]
+    jae .pd
+    mov bx, [es:si]
+    test byte [es:bx + ER_TRIG], EF_PLACED
+    jz .pn
+    call ne_draw
+    mov ch, al
+    call ne_draw
+    mov [es:si + 5], al
+    push si
+    push cx
+    mov ah, 0FFh
+    call ne_node                    ; DL = the nodes it suits
+    pop cx
+    mov al, ch
+    mul dl
+    push cx
+    or dl, dl
+    jz .pz
+    call ne_node                    ; AL = the AH-th of them
+    pop cx
+    pop si
+    mov [es:si + 4], al
+    jmp short .pn
+.pz:
+    pop cx
+    pop si
+.pn:
+    add si, 6
+    jmp short .pl
+.pd:
+    mov byte [es:EH_STATE], RRES_READY
+    jmp .ok
+; .take - AL = a directory row: taken when its CHARGE fits what is left and
+; the list has room. ES:DI the scratch. Clobbers AX BX SI
+.take:
+    push ax
+    call ne_dirp
+    mov ax, [cs:si + ND_CHARGE]
+    cmp ax, [es:di + ES_LEFT]
+    pop ax
+    ja .tx
+    cmp byte [es:di + ES_NORD], MAX_LOAD
+    jae .tx
+    mov bx, [cs:si + ND_CHARGE]
+    sub [es:di + ES_LEFT], bx
+    mov bl, [es:di + ES_NORD]
+    xor bh, bh
+    mov [es:di + ES_ORD + bx], al
+    inc byte [es:di + ES_NORD]
+.tx:
+    ret
+
+; ne_dirp - AL = a directory row -> SI its offset (cs:, NAV's own). Keeps
+; all but SI and flags
+ne_dirp:
+    push ax
+    mov ah, ND_SIZE
+    mul ah
+    add ax, ne_dir
+    xchg ax, si
+    pop ax
+    ret
+
+; ne_node - ES:BX a PLACED record, AH = the k-th node of its window wanted
+; (0FFh: count them; not home, not REGULUS) -> AL = that node; DL = the
+; count. Clobbers CX DX SI
+ne_node:
+    xor al, al                      ; (AL the node, AH the wanted)
+    xor dl, dl
+    mov si, RN + RRRN_NODES
+.l:
+    cmp al, [RN + RRRN_GAL]
+    jae .x
+    cmp al, [RN + RRRN_GAL + 1]
+    je .n
+    cmp al, [RN + RRRN_GAL + 2]
+    je .n
+    mov ch, [es:bx + ER_FACS]
+    or ch, ch
+    jz .t
+    mov cl, [si + 3]
+    or cl, cl
+    jz .n
+    dec cl
+    shr ch, cl
+    test ch, 1
+    jz .n
+.t:
+    mov cl, [si + 2]
+    and cl, 15
+    mov ch, [es:bx + ER_TIERS]
+    mov dh, ch
+    and dh, 15
+    cmp cl, dh
+    jb .n
+    shr ch, 1
+    shr ch, 1
+    shr ch, 1
+    shr ch, 1
+    cmp cl, ch
+    ja .n
+    cmp dl, ah
+    je .x
+    inc dl
+.n:
+    inc ax
+    add si, 8
+    jmp short .l
+.x:
     ret
 
 ; ne_check - EVERY RUN TICK, before si_tick sets HERE's bit: a ship's
@@ -268,6 +765,10 @@ ne_check:
     jne .x
     test byte [RN + RRRN_FLAGS], RRRNF_ALIVE
     jz .x
+    cmp word [NE_ESEG], 0           ; THE POOL asked at a run's first tick
+    jne .s                          ; (and a bracket's: a real-mode bracket's
+    call ne_pool                    ; read is the door's, before an arrival)
+.s:
     cmp byte [NE_STATE], NES_SHIP   ; THE SHIP GONE (killed, fled, left): the
     jne .a                          ; encounter over
     test byte [FS_flags], FSF_ENEMY
@@ -316,10 +817,8 @@ ne_fire:
     or [si], ax
     or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
     pop ax
-    mov ah, ER_SIZE
-    mul ah
-    add ax, ne_core
-    mov si, ax
+    push es
+    call ne_rec                     ; ES:SI the record, BX its set
     mov al, [es:si + ER_TRIG]
     mov [NE_TRIG], al
     mov al, [es:si + ER_NODE]
@@ -328,14 +827,40 @@ ne_fire:
     mov [NE_V0], ax
     mov ax, [es:si + ER_V1]
     mov [NE_V1], ax
+    mov al, [es:bx + 2]             ; THE CHUNK (23.14.4): the set's chunk
+    mov ah, ER_SIZE                 ; table past its records, the packed
+    mul ah                          ; streams past that
+    add ax, bx
+    add ax, 8
+    mov di, ax
+    mov al, [es:bx + 3]
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add ax, di
+    mov cl, [es:si + ER_CHUNK]
+    xor ch, ch
+    jcxz .cd
+.ck:
+    add ax, [es:di]
+    add di, 4
+    loop .ck
+.cd:
+    mov [NE_CHK], ax                ; dw where, dw packed, dw unpacked
+    mov ax, [es:di]
+    mov [NE_CHK + 2], ax
+    mov ax, [es:di + 2]
+    mov [NE_CHK + 4], ax
     mov byte [NE_STATE], NES_TALK
     mov al, [es:si + ER_SPAWN]
+    mov ah, [es:si + ER_SFAC]
+    mov dh, [es:si + ER_SHIP]
+    pop es
     and al, 7
     jz .x
     mov byte [NE_STATE], NES_SHIP
-    mov ah, [es:si + ER_SFAC]
     mov [SI_FAC], ah
-    mov ah, [es:si + ER_SHIP]
+    mov ah, dh
     push ax
     cmp al, SP_CIVIL
     jae .c
@@ -378,13 +903,15 @@ ne_arm:
     call ne_entry
     jc .x
     mov [NE_REC], al
-    mov ah, ER_SIZE
-    mul ah
-    mov si, ax
-    mov al, [es:ne_core + si + ER_TRIG]
+    push es
+    call ne_rec
+    mov al, [es:si + ER_TRIG]
+    mov ah, [es:si + ER_STAND]
+    pop es
     and al, 7
     cmp al, TRIG_SHORT
     jne .x                          ; (an ARRIVE waits for the arrival)
+    mov [NE_STAND], ah              ; (the jump's ticks read it here)
     mov al, [NE_I]
     mov [NE_POI], al
     mov byte [NE_STATE], NES_ARMED
@@ -411,11 +938,7 @@ ne_stand:
     call nv_sq3                     ; DX:AX = |Ps - P|^2
     push dx
     push ax
-    mov al, [NE_REC]
-    mov ah, ER_SIZE
-    mul ah
-    mov si, ax
-    mov al, [es:ne_core + si + ER_STAND]
+    mov al, [NE_STAND]
     mov ah, 64                      ; (STAND_UNIT)
     mul ah
     mul ax                          ; DX:AX = stand^2

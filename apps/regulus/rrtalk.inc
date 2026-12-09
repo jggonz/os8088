@@ -35,9 +35,10 @@ st_tbg:
     xor bh, bh
     mov al, [rrtk_bgtalk + bx]
     mov [st_tnode], al
-    mov word [st_tspk], 0       ; (and st_tsid)
-    mov word [st_tv0], 0
-    mov word [st_tv1], 0
+    xor ax, ax
+    mov [st_tspk], ax           ; (and st_tsid)
+    mov [st_tv0], ax
+    mov [st_tv1], ax
     pop ax
     ret
 
@@ -92,8 +93,8 @@ st_topen:
     mov si, st_sname + 1
     jmp short .cp
 .p:
-    cmp al, RRTS_PILOT          ; A PILOT: rrtk_pnames by id (past the
-    jne .d                      ; table: the first)
+    test al, RRTS_PILOT         ; A PILOT: rrtk_pnames by id (past the
+    jz .d                       ; table: the first; an encounter's, 23.14.4)
     mov si, rrtk_pnames
     mov cl, [st_tsid]
     dec cl
@@ -138,13 +139,13 @@ st_tdraw:
     mov [st_pwide], ah
     xor ah, ah
     mov [st_pind], ax
-    mov bl, [st_tspk]           ; THE TOPIC: the speaker's
-    cmp bl, RRTS_PILOT
-    jbe .tk
-    xor bl, bl
-.tk:
+    mov bl, [st_tspk]           ; THE TOPIC: the speaker's - past a pilot
+    mov al, RRK_ENC             ; (RRTS_ENC) THE ENCOUNTER'S CHUNK (REGULUS-
+    cmp bl, RRTS_PILOT          ; SPEC 23.14.4, RRSV_TOPIC's RRK_ENC)
+    ja .tg
     xor bh, bh
     mov al, [st_ttop + bx]
+.tg:
     xor dl, dl
     RR_SVC RRSV_TOPIC
     jc .gone
@@ -1209,13 +1210,9 @@ st_tact:
     jmp short .ok
 .a9:
     cmp al, RRTO_LEARN          ; (21.15.3) LEARN K W
-    jne .a9s
-    jmp st_tlearn
-.a9s:
+    je st_tlearn
     cmp al, RRTO_SITE           ; (22.14) SITE S W
-    jne .a10
-    jmp st_tsite
-.a10:
+    je st_tsite
     mov ah, RRTE_FIGHT
     cmp al, RRTO_FIGHT
     je .e

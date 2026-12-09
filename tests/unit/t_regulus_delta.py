@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """t_regulus_delta - Regulus Run's DELTAS and THE DOOR'S READS, read off a
-private-tree `make regulus` (docs/REGULUS-SPEC.md 7.5, 7.6; RR_ABI 134).
+private-tree `make regulus` (docs/REGULUS-SPEC.md 7.5, 7.6; RR_ABI 135).
 
 Host only. Every R3D and VID build but its slot's BASE ships as
 tools/rrdelta.py's delta against it, a member of THE KITS; the bases are
@@ -125,7 +125,7 @@ def btab_of(img, at):
             for j in range(len(rrbudget.MACHINES))]
 
 
-# --- THE DOOR IN THE GUEST (REGULUS-SPEC 7.6, RR_ABI 134) --------------------
+# --- THE DOOR IN THE GUEST (REGULUS-SPEC 7.6, RR_ABI 135) --------------------
 GG_MOD, GG_STK, GG_KSEG = 0x1000, 0x0800, 0x0060
 
 

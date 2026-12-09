@@ -1751,26 +1751,38 @@ def calm(m, p, sy):
 
 
 def enc_weights(m, p, w):
-    """(REGULUS-SPEC 23, E1-E2) every built-in ENCOUNTER record's weight -
-    ne_core in NAV's image, ER_WEIGHT (byte 6) of each 16-byte record - set
-    to `w` (an int, or a list a record): 0 is no encounter anywhere (the pick
-    finds no weight), so a row about something else meets no arrival event
-    and no SHORT intercept at the places it flies to. A poke of the loaded
-    image: a NAV loaded again (a dock's swap) has the shipped weights back.
+    """(REGULUS-SPEC 23, E1-E3) every shipped ENCOUNTER record's weight - in
+    the run's POOL since E3 (23.14.3): THE RUN'S RAM at the spine's
+    [rr_ckds], its head's pool table, ER_WEIGHT (byte 6) of each 16-byte
+    record - set to `w` (an int, or a list a record in rrenc.core_pool's
+    order, the pool's when every set loads): 0 is no encounter anywhere (the
+    pick finds no weight), so a row about something else meets no arrival
+    event and no SHORT intercept at the places it flies to. NAV builds the
+    pool at a run's first tick, so this waits for the head to be READY. The
+    run's RAM is the run's: a dock's NAV swap keeps the poke, a re-cut (the
+    window moved to another display) or a NEW RUN loses it.
     -> the weights as they were"""
-    off = label_off("build/rrnav.lst", "ne_core")
-    seg = p.block()["slots"]["M2"][0]
-    n = len(E.CORE)
+    ck = bss_off("build/regulus.lst", r"\[rr_ckds\]")
+    n = len(E.core_pool())
     ws = list(w) if isinstance(w, (list, tuple)) else [w] * n
-    m.pause()
-    try:
-        base = (seg << 4) + off
-        old = [m.read(base + 16 * i + 6, 1)[0] for i in range(n)]
-        for i in range(n):
-            m.write(base + 16 * i + 6, bytes([ws[i]]))
-    finally:
-        m.run()
-    return old
+    for _ in range(60):
+        m.pause()
+        try:
+            seg = struct.unpack("<H", p.spine_read(ck, 2))[0]
+            base = seg << 4
+            hd = bytes(m.read(base + 16, 16))
+            if hd[:2] == b"EN" and hd[6] == K["RRES_READY"]:
+                np_, pt = struct.unpack_from("<HH", hd, 8)
+                recs = [struct.unpack("<H", bytes(m.read(base + pt + 6 * i, 2)))[0]
+                        for i in range(min(n, np_))]
+                old = [m.read(base + r + 6, 1)[0] for r in recs]
+                for i, r in enumerate(recs):
+                    m.write(base + r + 6, bytes([ws[i]]))
+                return old
+        finally:
+            m.run()
+        p.wait_ticks(2)
+    raise SystemExit("regulusgen: THE RUN'S RAM holds no READY pool (REGULUS-SPEC 23.14.3)")
 
 
 def fuel_full(m, sa):

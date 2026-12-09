@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""regulusenc - Regulus Run's ENCOUNTERS (REGULUS-SPEC 23, waves E1 and E2)
+"""regulusenc - Regulus Run's ENCOUNTERS (REGULUS-SPEC 23, waves E1-E3)
 played in a real run on the emulated XT's VGA (or --machine): NEW RUN 2A17
 docked at LOCKSIDE (node 3, POI 2), LEAVE, the zones calmed (no
 interception's draw falls on the row; RG.calm, which also sets every
@@ -86,13 +86,9 @@ def shot(m, tag, name):
 
 
 def topic_ids():
-    """{RRTK_<talk>: node} off the build's own rrtopic.inc"""
-    out = {}
-    for ln in open(os88build.at("build/rrgen/rrtopic.inc")):
-        mm = re.match(r"(RRTK_\w+)\s+equ\s+(0x[0-9A-Fa-f]+|\d+)\b", ln)
-        if mm:
-            out[mm.group(1)] = int(mm.group(2), 0)
-    return out
+    """{RRTK_<talk>: node} - since E3 (REGULUS-SPEC 23.14) a talk's first node
+    is its CHUNK's, the record's ER_NODE (rrenc.build_set), not the store's"""
+    return {"RRTK_" + c["talk"]: r["node"] for c, r in zip(E.CORE, E.core_pool())}
 
 
 def premise(tag):
@@ -100,17 +96,17 @@ def premise(tag):
     import t_regulus_encmod as T            # (unicorn: NAV's own SELFTEST)
     m = T.I.Mod("rrnav")
     m.verb(K["RRV_INIT"])
-    pool = E.core_pool(T.nodes_of_build())
+    pool = T.pool_of(GSEED, G.galaxy(GSEED))["pool"]
     m.verb(K["RRV_SELFTEST"], GSEED, 1 << 8)
     home = m.st(T.RUN + K["RRRN_NODE"], 1)[0]
     m.verb(K["RRV_SELFTEST"], 0, (2 << 8) | home)
     sy = m.st(T.SYS, 512)
     out = {}
+    pois = [sy[16 + 16 * i:32 + 16 * i] for i in range(sy[3])]
     for i in range(sy[3]):
-        e = E.poi_entry(GSEED, home, i, sy[16 + 16 * i:32 + 16 * i], sy[14], sy[13], pool,
-                        0, False)
+        e = E.poi_entry(GSEED, home, i, pois[i], sy[14], sy[13], pool, 0, False, pois=pois)
         if e is not None:
-            out[i] = E.CORE[e]["talk"]
+            out[i] = E.CORE[e]["talk"]       # (the pool is CORE then HAILS: E.CORE's order)
     print("regulusenc: %s: seed %04X node %d: the entries %r" % (tag, GSEED, home, out),
           flush=True)
     return home, out
@@ -223,7 +219,7 @@ def leg_event(m, p, tag, home, ent, red):
     p.wait_ticks(40)
     shot(m, tag, "e1-sun-talk")
     node, spk, _, v = talk_block(m, p)
-    check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCSUN"] and spk == 0
+    check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCSUN"] and spk == K["RRTS_ENC"]
           and vbit(m, p, home, 0) and ne_state(m, p) == NES_NONE,
           "%s: THE ARRIVAL at the sun: mode %d, the talk's node %d speaker %d, the bit %d, "
           "NE %d (want HOLD, RRTK_ENCSUN %d, nobody 0, set, spent)"
@@ -256,7 +252,7 @@ def leg_event(m, p, tag, home, ent, red):
     shot(m, tag, "e1-planet-talk")
     node, spk, _, v = talk_block(m, p)
     check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCSURV"]
-          and spk == K["RRTS_PILOT"] and v[0] == 90,
+          and spk == K["RRTS_PILOT"] | K["RRTS_ENC"] and v[0] == 90,
           "%s: C at the tender: mode %d, node %d, speaker %d, V0 %d (want HOLD, RRTK_ENCSURV "
           "%d, the pilot, 90)" % (tag, p.block()["mode"], node, spk, v[0], tk["RRTK_ENCSURV"]))
     talk_until(m, p, ["Enter", "ArrowDown", "Enter", "Enter", "Enter"], "ENCSURV")
@@ -314,7 +310,7 @@ def leg_hail(m, p, tag, home, ent, red):
     shot(m, tag, "e2-trader-talk")
     node, spk, _, v = talk_block(m, p)
     check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCTRAD"]
-          and spk == K["RRTS_PILOT"] and v == (150, 110),
+          and spk == K["RRTS_PILOT"] | K["RRTS_ENC"] and v == (150, 110),
           "%s: C at the trader: mode %d, node %d, speaker %d, V %r (want HOLD, RRTK_ENCTRAD "
           "%d, the pilot, (150, 110))" % (tag, p.block()["mode"], node, spk, v,
                                          tk["RRTK_ENCTRAD"]))

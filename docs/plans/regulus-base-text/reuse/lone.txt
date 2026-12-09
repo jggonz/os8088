@@ -1,0 +1,379 @@
+# Regulus Run - BASE TEXT PROTOTYPE CORPUS, the LONE encounters REWRITTEN TO
+# THE LIBRARY (../library.txt): the same 22 encounters as ../corpus/lone.txt,
+# as an author following the PROPOSED rule writes them - a stock line where
+# the meaning is the stock line's, a shared node for the farewell, the
+# paid-off and the refused page, the words that make the encounter its own
+# still its own. NOT SHIPPED, NOT BUILT (tools/rrproto_basetext.py).
+
+# ---------------------------------------------------------------- MERIDIAN
+
+talk XMERCOUR
+
+node HAIL
+who pilot
+text {@MER.HI} COURIER. MY ROUTE WAS FORESEEN TO END AT A FUEL DEPOT. THE
+text DEPOT WAS NOT FORESEEN TO BE ON FIRE.
+para
+text I WILL PAY {0} CREDITS FOR A LANE OF JUMP FUEL. {@MER.FLOW}
+choice SELL : has JFUEL 1; take JFUEL 1; givecr $0 -> PAID
+choice NO FUEL TO SPARE : leave -> END
+
+use PAID MER.PAID
+
+talk XMERCRATE
+
+node HAIL
+who pilot
+text {@MER.HI} FREIGHT. OUR MANIFEST SAYS ONE CRATE OF MACHINES IS FOR YOU.
+text WE DO NOT KNOW YOU. THE MANIFEST DOES.
+para
+text THE GUILD IS NEVER WRONG. SIGN HERE, AND HERE, AND PAY {0} CREDITS.
+choice SIGN AND PAY, {0} CR : ifcr $0; room MACHINES 1; takecr $0; give MACHINES 1 -> PAID
+choice NOT MY CRATE -> BYE
+
+use PAID MER.PAID
+use BYE MER.BYE
+
+talk XMERSEER
+
+node HAIL
+who pilot
+text {@MER.HI} ROUTE SEER. I HAVE READ THE LANES FOR YOU, UNASKED. THE NEXT
+text SYSTEM HOLDS PROFIT. OR PERIL. THE READING WAS SMUDGED.
+para
+text A CLEAN COPY IS {0} CREDITS.
+choice BUY THE READING, {0} : ifcr $0; canlearn prices near 1; takecr $0; learn prices near 1 -> READ
+choice I'LL RISK IT -> BYE
+
+node READ
+who pilot
+text PROFIT. ALMOST CERTAINLY PROFIT. {@MER.SEES} YOURS IS NOW SLIGHTLY
+text LESS INEFFICIENT.
+choice @SAFELEAVE -> END
+
+use BYE MER.BYE
+
+# ---------------------------------------------------------------- GORSE CO
+
+talk XGORSAFE
+
+node HAIL
+who pilot
+text {@GOR.HI} SAFETY. YOU HAVE ENTERED A HARD HAT ZONE WITHOUT A HARD HAT.
+text YOUR SHIP COUNTS AS YOUR HEAD.
+para
+text THE FINE IS {0} CREDITS. OR YOU LEAVE THE ZONE. OR {@GOR.INCIDENT}
+choice @PAY0 -> PAID
+choice LEAVE THE ZONE : leave -> END
+choice I'M NOT AFRAID : fight -> END
+
+use PAID GOR.PAID
+
+talk XGORSTRK
+
+node HAIL
+who pilot
+text {@GOR.HI}, SHIFT NINE. WE ARE ON STRIKE. THE STRIKE FUND IS ORE. WE
+text HAVE A LOT OF ORE.
+para
+text FIVE TONNES FOR {0} CREDITS. DON'T TELL DISPATCH.
+choice BUY 5 ORE, {0} CR : ifcr $0; room ORE 5; takecr $0; give ORE 5 -> SOLD
+choice SOLIDARITY, BUT NO -> BYE
+
+node SOLD
+who pilot
+text SOLIDARITY! AND CREDITS! MOSTLY CREDITS. BACK TO THE PICKET.
+choice @SAFELEAVE -> END
+
+use BYE GOR.BYE
+
+talk XGORSIGN
+
+node SIGN
+who none
+title A GORSE CO SIGN
+text A {@GOR.ID} SAFETY SIGN DRIFTS PAST, LIT AND TUMBLING: THIS SITE HAS
+text GONE 0 DAYS WITHOUT AN INCIDENT. THE SITE IS NOT HERE ANY MORE.
+para
+text ITS FRAME IS GOOD SCRAP.
+choice TAKE THE SCRAP : room SCRAP 2; give SCRAP 2 -> TAKEN
+choice @LEAVEIT -> END
+
+use TAKEN EV.STOWED TITLE=A_GORSE_CO_SIGN
+
+talk XGORLOST
+
+node HAIL
+who pilot
+text {@GOR.HI} SURVEY. I'VE BEEN SURVEYING THIS ROCK FOR SIX WEEKS. TURNS
+text OUT IT'S A DIFFERENT ROCK. THE RIGHT ROCK IS NEAR HERE. ANY IDEA
+text WHERE?
+choice POINT THE WAY : canlearn stats near 1; learn stats near 1 -> HELPED
+choice NO IDEA -> BYE
+
+node HELPED
+who pilot
+text THAT ROCK! OF COURSE. I'LL PUT YOU DOWN AS A CONSULTANT. THE COMPANY
+text PAYS CONSULTANTS IN SCRIP. HERE'S SOME CREDITS INSTEAD.
+choice {@THANKS} : givecr $0; leave -> END
+
+use BYE GOR.BYE
+
+# ---------------------------------------------------------------- SCALLYWAGS
+
+talk XSCWTEA
+
+node HAIL
+who pilot
+text {@SCW.HI} NORMALLY THIS IS WHERE WE ROB YOU, BUT IT'S TEA BREAK.
+text UNION RULES.
+para
+text YOU GOT ANY BISCUITS?
+choice GIVE FOOD : has FOOD 1; take FOOD 1 -> FED
+choice NO BISCUITS -> BYE
+
+node FED
+who pilot
+text PROPER BISCUITS. YOU'RE ALL RIGHT. TAKE THIS FOR YOUR TROUBLE, AND
+text DON'T COME BACK AFTER SIX.
+choice CHEERS : givecr $0; leave -> END
+
+use BYE SCW.BYE
+
+talk XSCWTIP
+
+node HAIL
+who pilot
+text {@SCW.HI} DON'T SHOOT, I'M OFF DUTY. I GOT A TIP: A STASH NOBODY'S
+text CLAIMED, TWO LANES OUT. YOURS FOR {0} CREDITS. {@SCW.RATES}
+choice BUY THE TIP, {0} CR : ifcr $0; cansite FUEL_CACHE near 2; takecr $0; site FUEL_CACHE near 2 known -> SOLD
+choice @NOTHANKS -> BYE
+
+use SOLD SCW.PAID
+use BYE SCW.BYE
+
+talk XSCWDUES
+
+node HAIL
+who pilot
+text {@SCW.HI} MEMBERSHIP DRIVE. JOIN THE UNION AND WE ONLY ROB YOU AT THE
+text MEMBERS' RATE.
+para
+text DUES ARE {0} CREDITS. NON-MEMBERS PAY THE OTHER RATE. IN HULL.
+choice PAY THE DUES, {0} CR : ifcr $0; takecr $0; rep 3 1 -> JOINED
+choice @FIGHT -> END
+
+node JOINED
+who pilot
+text WELCOME TO {@SCW.ID}. MEETINGS ARE WHENEVER WE'RE BORED.
+choice @CLOSELEAVE -> END
+
+# ---------------------------------------------------------------- FEEDERATION
+
+talk XFEDCENS
+
+node HAIL
+who pilot
+text {@FED.HI} CENSUS. YOU HAVE BEEN COUNTED. PLEASE CONFIRM THAT YOU
+text EXIST, ON FORM 1.
+choice CONFIRM -> COUNTED
+choice I DON'T EXIST -> DENIED
+
+node COUNTED
+who pilot
+text THANK YOU. YOU NOW EXIST OFFICIALLY. {@FED.DAY}
+choice @CLOSELEAVE -> END
+
+node DENIED
+who pilot
+text NOTED. A CITIZEN WHO DOES NOT EXIST OWES NO TOLLS. HE ALSO HAS NO
+text RIGHTS. {@FED.ENFORCE}
+choice I EXIST! I EXIST! -> COUNTED
+choice SO BE IT : fight -> END
+
+talk XFEDFORM
+
+node FORM
+who none
+title A FEEDERATION FORM
+text A SINGLE {@FED.ID} FORM DRIFTS PAST THE CANOPY: FORM 12-C,
+text APPLICATION TO RECOVER A LOST FORM. SOMEBODY LOST IT.
+choice FILE IT : givecr $0 -> FILED
+choice LET IT DRIFT -> END
+
+node FILED
+who none
+title A FEEDERATION FORM
+text YOU FILE IT AT THE NEXT BUOY. A REWARD ARRIVES, {@FED.TRIP}
+choice @ONWARD -> END
+
+talk XFEDSPEED
+
+node HAIL
+who pilot
+text {@FED.HI} LANE PATROL. YOU WERE DROPPING OUT OF SUBSPACE AT AN
+text UNREGULATED SPEED. THE FINE IS {0} CREDITS.
+choice @PAY0 -> PAID
+choice APPEAL -> APPEAL
+choice @FIGHT -> END
+
+use PAID FED.PAID
+
+node APPEAL
+who pilot
+text APPEALS ARE HEARD ON THE THIRD TUESDAY OF NEVER. THE FINE IS NOW {1}.
+choice @PAY1 -> PAID
+choice @FIGHT -> END
+
+# ---------------------------------------------------------------- THE ORG
+
+talk XORGSURV
+
+node HAIL
+who pilot
+text {@ORG.HI} YOUR OPINION IS IMPORTANT TO US. IT WILL BE ASSIMILATED.
+text HOW WOULD YOU RATE YOUR LAST DOCKING, ONE TO FIVE?
+choice FIVE -> RATED
+choice ONE -> RATED
+choice NO COMMENT -> BYE
+
+node RATED
+who pilot
+text THANK YOU. YOUR ANSWER HAS BEEN CHANGED TO FIVE. AS A REWARD, {0}
+text LOYALTY CREDITS HAVE BEEN ADDED. RESISTANCE IS UNREWARDED.
+choice {@THANKS} : givecr $0; leave -> END
+
+use BYE ORG.BYE
+
+talk XORGSAMP
+
+node HAIL
+who pilot
+text {@ORG.HI} CONGRATULATIONS! YOU HAVE BEEN SELECTED FOR A FREE SAMPLE.
+text ACCEPTANCE IS MANDATORY. SO IS FUN.
+choice ACCEPT THE SAMPLE : room LUXURIES 1; give LUXURIES 1 -> TAKEN
+choice NO THANK YOU -> REFUSE
+
+node TAKEN
+who pilot
+text ENJOY. YOU ARE NOW ENROLLED IN OUR SAMPLE OF THE MONTH CLUB.
+choice @CLOSELEAVE -> END
+
+node REFUSE
+who pilot
+text {@ORG.DENIAL} THE SAMPLE IS ALREADY IN YOUR HOLD. IT WAS ALWAYS IN
+text YOUR HOLD.
+choice FINE : room LUXURIES 1; give LUXURIES 1 -> TAKEN
+choice NO MEANS NO -> BYE
+
+use BYE ORG.BYE
+
+talk XORGBOARD
+
+node BOARD
+who none
+title AN ORG BILLBOARD
+text A DEAD ORG BILLBOARD HANGS OVER THE PLANET: WE ARE THE ORG. YOU WILL
+text BE PRE-APPROVED. HALF ITS LETTERS ARE OUT. IT NOW SAYS: WE ARE PRE.
+para
+text ITS PANELS COULD BE SALVAGED.
+choice STRIP THE PANELS : room SCRAP 3; give SCRAP 3 -> TAKEN
+choice @LEAVEIT -> END
+
+use TAKEN EV.STOWED TITLE=AN_ORG_BILLBOARD
+
+# ---------------------------------------------------------------- THE KLANG
+
+talk XKLADUEL
+
+node HAIL
+who pilot
+text {@KLA.HI} YOU ARE IN MY WAY AND YOUR HULL IS UGLY. WE DUEL! UNLESS
+text YOU HAVE SNACKS. {@KLA.SNACKS}
+choice FEED HIM : has FOOD 2; take FOOD 2 -> FED
+choice WE DUEL : fight -> END
+
+node FED
+who pilot
+text FOOD! YOU HAVE HONOUR. {@KLA.PANTRY} GO IN GLORY.
+choice @GLORYLEAVE -> END
+
+talk XKLAPOET
+
+node HAIL
+who pilot
+text HAIL, STRANGER! I AM {NAME}, SKALD OF THE KLANG. I MAKE A SAGA OF
+text THIS VOYAGE, BUT NOTHING RHYMES WITH "PLASMA". GIVE ME A RHYME!
+choice "ASTHMA" -> RHYME
+choice "MIASMA" -> RHYME
+choice NO TIME -> BYE
+
+node RHYME
+who pilot
+text HAH! IT IS TERRIBLE! THE CREW WILL WEEP! TAKE THESE CREDITS, AND THE
+text SONG WHEN IT IS DONE. IT WILL BE SEVENTY VERSES.
+choice {@GLORY} : givecr $0; leave -> END
+
+use BYE KLA.BYE
+
+talk XKLAWRECK
+
+node WRECK
+who none
+title A KLANG LONGSHIP
+text A KLANG LONGSHIP DRIFTS, BURNED BLACK, ITS CREW LONG GONE TO THE FEAST
+text HALL. ON THE HULL, PAINTED: "WE FOUGHT WELL. WE ATE BETTER."
+para
+text ITS ARMOURY HATCH IS OPEN.
+choice TAKE WHAT IS THERE : room QUIVER 1; give QUIVER 1 -> TAKEN
+choice LEAVE THE DEAD BE -> END
+
+node TAKEN
+who none
+title A KLANG LONGSHIP
+text A LAUNCHER, STILL CHARGED. THE KLANG WOULD CALL THAT AN INHERITANCE.
+choice @ONWARD -> END
+
+# ---------------------------------------------------------------- NO FACTION
+
+talk XEVPROBE
+
+node PROBE
+who none
+title A SURVEY PROBE
+text A SURVEY PROBE HANGS IN ORBIT, ITS BATTERY NEARLY GONE. ITS LAST
+text PACKET IS STILL IN THE BUFFER: A CHART OF THE NEIGHBOURING SYSTEMS.
+choice COPY THE CHART : canlearn stats near 2; learn stats near 2 -> COPIED
+choice @LEAVEIT -> END
+
+node COPIED
+who none
+title A SURVEY PROBE
+text CHART COPIED. THE PROBE BLINKS ONCE, AS IF RELIEVED, AND SLEEPS.
+choice @ONWARD -> END
+
+talk XEVFLARE
+
+node FLARE
+who none
+title SOLAR FLARE
+text THE STAR FLARES AS YOU DROP OUT. THE SHIELDS TAKE IT, MOSTLY. THE
+text CABIN LIGHTS FLICKER AND THE COFFEE GOES COLD. NOTHING ELSE HAPPENS.
+choice @ONWARD -> END
+
+talk XEVPOD
+
+node POD
+who none
+title A LIFEPOD
+text A LIFEPOD TUMBLES IN THE DARK, BEACON ON. ITS ONE PASSENGER IS
+text ASLEEP AND WAKES UP ANNOYED. HE WOULD LIKE A LIFT TO ANYWHERE.
+choice TAKE HIM ABOARD -> ABOARD
+choice LEAVE HIM -> END
+
+node ABOARD
+who none
+title A LIFEPOD
+text HE THANKS YOU, EATS YOUR LUNCH AND PAYS {0} CREDITS FOR THE LIFT AT
+text THE NEXT DOCK. NOBODY ASKS WHY HE WAS IN A LIFEPOD.
+choice {@ONWARD} : givecr $0 -> END
