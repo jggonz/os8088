@@ -24,7 +24,7 @@ nv_poi:
 ; (trange < trad << 4 + tage >> 2: the radius it is drawn with) with a load's
 ; animation running AL = 0, at or over the docking speed AL = TOO FAST, else
 ; CF=0: SI -> it, DL = it + 1; outside the reach AL = TOO FAR, unless a later
-; field decides; none: AL = NOTHING TO SALVAGE. CF=1 with every refusal. NAV's
+; field decides; none: AL = NOTHING TO TAKE. CF=1 with every refusal. NAV's
 ; line offers the take, SCR's R takes it or says why. DS = STATE. Clobbers
 ; AX CX
 nv_fsalvq:

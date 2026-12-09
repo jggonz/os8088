@@ -7720,7 +7720,7 @@ runs. What R does, in order:
    POI (inside `DOCK_HU`, 300 m, under `DOCK_SPEED`, out of contact, the
    overlay off: 17.10's offer, unchanged) - not WORKED this run
    (`nv_pworked`): its TAKE (`nv_kwork`, below).
-4. Else `NOTHING TO SALVAGE` (`RF_NOSALV` 19) - with nothing in reach, a
+4. Else `NOTHING TO TAKE` (`RF_NOSALV` 19) - with nothing in reach, a
    place worked already, or in contact. *Amended by 12.10.10.1
    (`RR_SIMVER` 46): step 2's "inside it" is the field's drawn REACH, not
    `TF_IN`, and a field with salvage that refuses says why - `TOO FAR TO
@@ -7813,7 +7813,7 @@ the spine +1; VID, R3D, SND 0. The 360KB disk: 208/354 clusters, unchanged.
 The owner (2026-12-08), playing: *"Did something break Debris salvage? R
 says nothing to salvage, even though I'm in front of a debris field - and
 no note for a key to press."* His screenshot: stopped, the target well
-`DEBRIS RNG 0.08KM`, pieces all round the crosshair, `NOTHING TO SALVAGE`.
+`DEBRIS RNG 0.08KM`, pieces all round the crosshair, `NOTHING TO TAKE`.
 **Not a regression** - played on the emulator at the tree he had, the
 rule did exactly what 12.10.10 said - but three things a player cannot see
 made it fail: (1) a kill's field rolls its salvage (12.10.2: a fighter's
@@ -25539,7 +25539,7 @@ bits and the POI's flag); SCR's `nv_sspend` is the one routine both
 |---|---|---|
 | `regulus-civil-exact` | `fl_sim` against `rrsim.tick`, both blocks every tick: a liner and a FEDS prowler cruised past, a liner provoked (FLEES), a mattock and a talon provoked (FIGHT BACK, `RRST_FIGHTS` at the provocation); `fl_reload` beside a civil ship, a hostile and none; the instructions a tick | the spawn's `FAI_CIVIL`; the provocation's `jz` |
 | `regulus-site-exact` | a TRAFFIC/CONTACT arrival's spawn record byte for byte as `rrsite.arrive`; a provoked ship's `RRRN_CIVF` bit as `rrsite.provoked` | the CIVF `or`; `nv_civil`'s hulls swapped |
-| `t_regulus_salv` | R at every salvage site (192 cases) as `work_take` + `take_spent`, then NOTHING TO SALVAGE | the site test jumped over |
+| `t_regulus_salv` | R at every salvage site (192 cases) as `work_take` + `take_spent`, then NOTHING TO TAKE | the site test jumped over |
 | `regulus-intel-sites` | `nv_sitet`: a take talk deferred to `TF_TAKEN`, then SPENT; a HERE change forgets it | the take range doctored |
 | `t_regulus_text` | a civil ship's SCAN: HULL, SHIELD, `NONE - CIVIL` | (the existing arms) |
 | `t_regulus_talk` | `rrtalk --check` refuses flag 15 outside a take talk's `set` | `set 15` in SITECIV |

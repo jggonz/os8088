@@ -4204,11 +4204,11 @@ SOAK = [
         "stock one emptied, two), three radii, three loads and seven seeds, and "
         "against rrship.work_take at a WRECK and a BELT on offer (SCRAP with the "
         "bonus, ROCK without, the place WORKED, a wreck's pod by its key; again: "
-        "NOTHING TO SALVAGE); the refusals (too fast, in contact, outside, "
+        "NOTHING TO TAKE); the refusals (too fast, in contact, outside, "
         "animating, no salvage, outside a run) and a full hold (HOLD FULL) change "
         "nothing. Red arms: rl_csalv zeroed, GLEANER's add skipped, a wreck's "
         "base made a belt's. 22.16 (RR_ABI 116): R at every salvage SITE "
-        "(192 cases) SPENT as rrsite.take_spent, then NOTHING TO SALVAGE; "
+        "(192 cases) SPENT as rrsite.take_spent, then NOTHING TO TAKE; "
         "red arm: the site test jumped over",
         wants=("build/rrscr.bin",), needs=("unicorn",)),
     Row("regulus-gen-exact", "soak", py("tests/unit/t_regulus_genmod.py"), 20.0,
@@ -4997,7 +4997,7 @@ SOAK = [
         "lone Hercules and the XT's VGA - a NEW RUN left docked; (RR_SIMVER 46, "
         "12.10.10.1) a fighter's field 200 m off: TOO FAR TO SALVAGE, 80 m off "
         "(inside its drawn radius, outside the old trad << 4): R:SALVAGE DEBRIS "
-        "and R's load (RED: NOTHING TO SALVAGE); (RR_SIMVER 47) a fighter KILLED whose "
+        "and R's load (RED: NOTHING TO TAKE); (RR_SIMVER 47) a fighter KILLED whose "
         "pilot hailed: the hail gone with him (RED: KRAG C:ANSWER stood), its field "
         "field_born's flags for the guest's draws - salvage whatever the draw, the "
         "WHOLE field or ONE load (RED: a miss left none) - and R takes its loads "
@@ -5008,7 +5008,7 @@ SOAK = [
         "lines equal to rrsim.fx_salv at frame ends, three loads by R and the field "
         "consumed; RED: a full hold says HOLD FULL and the field stays; a WRECK "
         "(R:SALVAGE <NAME>, rrship.work_take's SCRAP, the TK_WORK animation, its "
-        "pod) and a BELT (R:MINE <NAME>, ROCK MINED), each then NOTHING TO SALVAGE "
+        "pod) and a BELT (R:MINE <NAME>, ROCK MINED), each then NOTHING TO TAKE "
         "and no offer; SELL 10 SCRAP and 10 ROCK at the home station and, its name "
         "made YARDS, at a yard: STN's st_yard, the credits rrship.sell_price's, the "
         "yard's SCRAP STN_NUM['yard']% of the station's, ROCK's the same",

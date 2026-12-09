@@ -9,7 +9,7 @@ A NEW RUN (2A17, the WREN), the home station LEFT; then:
   0. (RR_SIMVER 46, 12.10.10.1: the owner's report) WHAT A PLAYER MEETS
      AFTER A KILL - a fighter's field 200 m off: no offer, R says TOO FAR TO
      SALVAGE; 80 m off, among its drawn pieces and outside the old rule's
-     radius: R:SALVAGE DEBRIS and R's load (RED: NOTHING TO SALVAGE, no
+     radius: R:SALVAGE DEBRIS and R's load (RED: NOTHING TO TAKE, no
      offer);
   0b. (RR_SIMVER 47: the owner's Q181, Q182) A REAL KILL of a fighter whose
      pilot hailed: the hail goes with him (RED: KRAG C:ANSWER stood 15 s);
@@ -35,7 +35,7 @@ A NEW RUN (2A17, the WREN), the home station LEFT; then:
      250 m ahead - pokes): the line R:SALVAGE <NAME>, R: the hold
      rrship.work_take's (SCRAP), SCRAP SALVAGED, the TK_WORK thing's pieces
      equal to rrsim.fx_salv, its POD when the place's key leaves one; R
-     again: NOTHING TO SALVAGE and the offer gone (the place WORKED in its
+     again: NOTHING TO TAKE and the offer gone (the place WORKED in its
      run record). A BELT (another POI): R:MINE <NAME>, R: ROCK MINED, the
      hold work_take's (ROCK, no bonus);
   4. SELLING: the hold's first cell SCRAP 10 (a poke), STATION opened on
@@ -158,11 +158,11 @@ def edge_leg(m, p, tag):
     note for a key to press") WHAT A PLAYER MEETS AFTER A KILL. A fighter's
     field 80 m off (160 hu: among its drawn pieces, outside the old rule's
     trad << 4 = 128) with its salvage: the line offers R:SALVAGE DEBRIS and R
-    takes a load (RED: the TF_IN rule said NOTHING TO SALVAGE and offered
+    takes a load (RED: the TF_IN rule said NOTHING TO TAKE and offered
     nothing); the same field 200 m off: R says TOO FAR TO SALVAGE and the
     line offers nothing; a kill's field that rolled NO salvage, still in its
     explosion: gone at EXPL_T (RED: it stood, drawn, a target, answering
-    NOTHING TO SALVAGE)."""
+    NOTHING TO TAKE)."""
     run0 = RPOD.run_part(m, p)
     put_thing(m, p, 0, a_kill_field(S.TF_SALV, 400))
     p.wait_ticks(8)
@@ -472,8 +472,8 @@ def work_leg(m, p, tag, g):
         press_r(m, p, tag, "R again")
         p.wait_ticks(4)
         h2 = RPOD.hold_of(RPOD.run_part(m, p))
-        check(h2 == RPOD.hold_of(run1) and b"NOTHING TO SALVAGE" in RG.note(m, p),
-              "%s: %s again: note %r, the hold changed %r (want NOTHING TO SALVAGE)" % (
+        check(h2 == RPOD.hold_of(run1) and b"NOTHING TO TAKE" in RG.note(m, p),
+              "%s: %s again: note %r, the hold changed %r (want NOTHING TO TAKE)" % (
                   tag, word, RG.note(m, p), h2 != RPOD.hold_of(run1)))
         p.wait_ticks(80)
         check(not RG.note(m, p).startswith(b"R:"), "%s: %s worked, the line still offers: %r"
@@ -486,7 +486,7 @@ def work_leg(m, p, tag, g):
             NK.key(p, "KeyI", "back")
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
             p.wait_ticks(4)
-        print("regulussalv: %s: %s %s: %d %s, %s; again NOTHING TO SALVAGE" % (
+        print("regulussalv: %s: %s %s: %d %s, %s; again NOTHING TO TAKE" % (
             tag, word.decode(), name.decode(), u, R.ITEMS[it]["name"],
             "a pod" if pod else "no pod"), flush=True)
     st = p.block()["segs"]["STATE"] << 4          # (HERE the station again)
