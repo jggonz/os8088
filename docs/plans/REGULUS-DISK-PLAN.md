@@ -32,11 +32,15 @@ and 11 file reads, 3.4 s of decoding.
 | item | state |
 |---|---|
 | Same offsets in every R3D and VID build | landed, REGULUS-SPEC 7.5.1: 9,840 bytes |
-| The everything part: one LZB stream of everything every machine loads, and one kit part per adapter | in work |
+| The everything part: one LZB stream of everything every machine loads, and one kit part per adapter | LANDED (RR_ABI 135, REGULUS-SPEC 7.6). REGULUS.O88 283,998 -> 236,143 bytes. First door on the 5150 CGA, measured: 25.18 s (was 22.23), 7 progress bars (was 11), 25 int 13h calls (was 38) |
 | Each machine reads only its own portrait store | part of the kit |
 | R3D's maths tables generated at INIT | landed, REGULUS-SPEC 11.4.1: 2,192 bytes, +32 resident bytes a build. NAV, SCR, SND and STN's tables were skipped: each needs bss and RAM its slot does not have |
-| CGA portraits derived from the 16-colour store | approved; follows the everything part. The host prototype is pixel-identical on all 18 pilots. About 4.2KB with LZ4, 3.4KB with LZB, for an estimated 0.4 to 0.6 s at a CGA door |
-| Window picture stored chunky | to follow the everything part |
+| CGA portraits derived from the 16-colour store | LANDED (RR_ABI 137, REGULUS-SPEC 21.8.2). No CGA store on the disk; VIDC's INIT derives it, byte-identical (`t_regulus_cgad`). 1,520 bytes of package; +1,739 resident bytes on CGA; the converter measured 1.167 s on the 5150, the CGA door 27.20 s |
+| Window picture stored chunky | DROPPED after measuring: chunky needs BLIT4 on dithered art, about 1.38 s a paint against BLITP's 106 ms; LZB alone saves 1.6KB over three parts and adds about 0.8 s to every window read |
+
+## Evictions (checked 2026-12-09)
+
+The only thing evicted in play is the cockpit composer: in a run its home is lent as THE RUN'S RAM (13.2.2). It is a kit member with a stream of its own and is read back ALONE (`rr_ckrd`, one READ_AT of 8 to 9KB), never the kit and never THE IMAGE. No module of THE IMAGE is evicted by anything but a test's `RRMB_EVICT`; topics are held in RAM; encounter sets are read from their own part. A window moved to another adapter's display is a first door again, as it was before.
 
 ## Held in reserve
 

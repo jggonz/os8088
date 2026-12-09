@@ -77,6 +77,9 @@ vid_init:
     mov word [vid_ph], 0
     mov byte [vid_glf], 1           ; (the glyphs: TABLES', the door's - 13.4)
     mov byte [vid_aok], 0           ; no portraits until a mode set draws them
+%ifdef VIDB_CGA
+    call vid_cgad                   ; THE CGA'S PILOT STORE, out of mode 0Dh's
+%endif                              ; (rrcgad.inc, REGULUS-SPEC 21.8.2)
     call vid_artld                  ; is the ART in TABLES (13.5)
     call vid_optap                  ; (the plain HUD verb)
 vid_exit:                           ; a flipping mode: page 0 back first
@@ -730,6 +733,9 @@ vid_geo:
     db 0FFh
 
 %include "rrvidhud.inc"
+%ifdef VIDB_CGA
+%include "rrcgad.inc"               ; the CGA derivation (21.8.2), VIDC's alone
+%endif
 
 ; --- bss ---------------------------------------------------------------------
 ; the shared list first, at the same offsets in VID, VIDC and VP
