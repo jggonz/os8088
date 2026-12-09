@@ -59,6 +59,13 @@ caught by something that is not the gate:
     slot M1, the scratch the base is read into, from every base
     (t_regulus_delta is the deltas' own row).
 
+  * THE RAM RATCHETS (docs/reports/REGULUS-RAM-AUDIT-2026-12-08.md, Part
+    B): each saving taken is held - RAM_KB is the most KB each row may carve
+    now, and a saving undone (bytes come back) fails here, naming the item.
+    B1 (REGULUS-SPEC 15.4.1): SHL's NEW RUN block is laid over the black
+    box's buffer - read off a symbol map of rrshl.asm assembled again, and
+    refused on a copy with the overlay taken out.
+
 Every independent check also has a red arm: the audit is run again over
 doctored copies, and each must be refused naming what was done to it.
 """
@@ -175,6 +182,49 @@ def slot_kb(heads):
         n = max(image + bss, max(image, read) + (0 if grp else K["RR_LOAD_ROOM"]))
         out[slot] = max(out[slot], -(-n // 1024))
     return out
+
+
+# THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
+# comes undone fails here (the audit's Part B, its item named)
+RAM_KB = {"M1": (46, "B1: the black box's buffer over NEW RUN's bss "
+                     "(REGULUS-SPEC 15.4.1)")}
+
+
+def shl_map(src, rrgen):
+    """{symbol: value} of rrshl.asm's text (or a doctored copy's) assembled
+    with a symbol map and the Makefile's flags; None if it does not"""
+    with tempfile.TemporaryDirectory() as tmp:
+        a = os.path.join(tmp, "rrshl.asm")
+        open(a, "w").write(src)
+        mp, out = os.path.join(tmp, "m.map"), os.path.join(tmp, "o.bin")
+        inc = ["-I", os.path.join(ROOT, "apps") + "/",
+               "-I", os.path.join(ROOT, "apps", "regulus") + "/",
+               "-I", rrgen + "/"]
+        r = subprocess.run(["nasm", "-f", "bin", "-w+error"] + inc +
+                           ["--before", "[map symbols %s]" % mp, "-o", out, a],
+                           capture_output=True, text=True)
+        if r.returncode:
+            return None
+        syms = {}
+        for ln in open(mp):
+            m = re.match(r"^\s*([0-9A-F]+)\s+[0-9A-F]+\s+(\w+)\s*$", ln)
+            if m:
+                syms[m.group(2)] = int(m.group(1), 16)
+        return syms
+
+
+def b1_bad(syms):
+    """B1's overlay as built, or what is wrong with it"""
+    if syms is None:
+        return ["rrshl.asm does not assemble"]
+    bad = []
+    if syms.get("sh_nst") != syms.get("sh_sbuf"):
+        bad.append("sh_nst 0x%X is not sh_sbuf 0x%X: NEW RUN's block is off "
+                   "the black box's buffer" % (syms.get("sh_nst", 0),
+                                               syms.get("sh_sbuf", 0)))
+    if "sh_dfp" not in syms:
+        bad.append("no sh_dfp: NEW RUN has no guard against a kept write")
+    return bad
 
 
 def undelta(part, base):
@@ -615,6 +665,19 @@ def main():
         struct.pack_into("<H", big, 10, 65536 - u16(spine, 8) + 1)
         check(any("64KB" in q for q in audit_spine(bytes(big))),
               "this row's own audit refuses a spine one byte over 64KB")
+    # --- THE RAM RATCHETS (the audit's Part B) -----------------------------
+    kb = slot_kb(heads)
+    for name, (most, item) in sorted(RAM_KB.items()):
+        i = SLOTS.index(name)
+        check(kb[i] <= most, "slot %s needs %d KB, at most %d" % (
+            name, kb[i], most), "a RAM saving came undone - " + item)
+    rrgen = os.path.join(d, "rrgen")
+    src = open(os.path.join(ROOT, "apps", "regulus", "rrshl.asm")).read()
+    eq(b1_bad(shl_map(src, rrgen)), [], "B1: NEW RUN's block lies over the "
+       "black box's buffer (REGULUS-SPEC 15.4.1)")
+    red = src.replace("%assign SB SH_SBUF_SB ", "%assign SB SB ", 1)
+    check(red != src and b1_bad(shl_map(red, rrgen)) != [], "B1's red arm: "
+          "the overlay taken out is refused")
     done("t_regulus_budget")
 
 

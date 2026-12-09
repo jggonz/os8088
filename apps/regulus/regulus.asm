@@ -3195,7 +3195,7 @@ rr_svtab:
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
     dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch, rr_sv_sndcue, rr_sv_run
-    dw rr_sv_topic, rr_sv_tentry, rr_sv_pause
+    dw rr_sv_topic, rr_sv_tentry, rr_sv_pause, rr_sv_flush
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -4154,6 +4154,17 @@ rr_dwrite:
     xor cx, cx
     call OSAPI_TOAST
 .x:
+    ret
+rr_sv_flush:                    ; a kept write wanted NOW (REGULUS-SPEC
+    cmp byte [rr_dfon], 0       ; 15.4.1): CF=0 none is kept; CF=1 THE RETURN
+    je .x                       ; DOOR after this frame - rr_dwrite writes it
+    inc word [rr_info + RRI_CMISS] ; before the bracket is entered again
+    mov byte [rr_redo], 1
+    mov byte [rr_quit], 1
+    stc
+    ret
+.x:
+    clc
     ret
 rr_sv_pause:                    ; AL = 1 PAUSE, 0 resume (REGULUS-SPEC 19.12.2):
     and byte [rr_dbg + RRDB_FLAGS], ~RRDF_PAUSE & 0FFh  ; RRDF_PAUSE, and the

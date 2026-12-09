@@ -123,6 +123,8 @@ sh_init:
     mov byte [sh_row], 0
     mov byte [sh_nn], 0
     mov byte [sh_nser], 0
+    mov byte [sh_dfp], 0            ; (15.4.1: the last bracket's kept write
+                                    ; is made - the spine's, at its exit)
     mov word [sh_ncell], 0          ; (the pages' counters, 15.8)
     mov word [sh_nrun], 0
     mov word [sh_tsel], 0           ; (the front screen's first choice)
@@ -3714,7 +3716,8 @@ sh_save:
     mov ah, 0
     jne .x
     add al, SV_DEFER
-.x:
+    mov byte [sh_dfp], 1            ; (15.4.1: its bytes wait in sh_sbuf,
+.x:                                 ; which NEW RUN's block shares)
     ret
 
 ; sh_sylen - ES:SI -> a system record: CX = its bytes (16 + 24 a POI + 8 a
@@ -4553,18 +4556,12 @@ SV sh_bd, 2                         ; sh_bar: the dither's two phases
 
 %assign SB (SB + 15) & ~15
 SV sh_pbuf, 128                     ; a probe's read: 16-aligned (FILE_READ)
+%assign SH_SBUF_SB SB
 SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64 + RRSR_MAX + RRSY_MAX + 16
                                     ; (+ a byte an EVENT: 4 in the file, 3 in the ring)
-SV sh_ylen, 2                       ; the system record's bytes in it (N6)
-SV sh_dim, 1                        ; text GREYED (18.22: a checkerboard)
-SV sh_rsq, 1                        ; frames to a run's save (0 none)...
-SV sh_rsx, 1                        ; ...and to the title after it (Esc)
-SV sh_lvq, 1                        ; LEAVE? asked, the flight paused (19.12.2)
-SV sh_rend, 1                       ; RESULT is a run's: 1 killed, 2 REGULUS
-SV sh_clk, 2                        ; the tick counter at SHL's last frame
-SV sh_rres, 1                       ; a fight's RESULT: its result 0..4
-SV sh_tgen, 1                       ; the title's hint: GENERATING...
-SV sh_ngen, 1                       ; NEW RUN's foot bar: GENERATING...
+%assign SH_SBUF_END SB
+%assign SB SH_SBUF_SB                ; NEW RUN's block OVER the black box's
+                                    ; file: never live at once (15.4.1)
 SV sh_nst, 0                        ; NEW RUN's pages (15.10, rrshlnr.inc)
 SV sh_npg, 1                        ; ...the page (NP_*)
 SV sh_ncur, 1                       ; ...its cursor
@@ -4576,11 +4573,6 @@ SV sh_ndirty, 1                     ; ...1: a purchase since the pages opened
 SV sh_nopen, 1                      ; ...1: the page opens at the next show
 SV sh_nfresh, 1                     ; ...1: R3D's window afresh (nr_scene)
 SH_NSTN     equ 12                  ; (sh_newrun clears those)
-SV sh_nsub, 1                       ; ...the window R3D was last given
-SV sh_nnavx, 1                      ; ...1: the title's next packet ends it
-SV sh_lgrid, 1                     ; ...1: the row being drawn is a grid row's
-SV sh_vseq, 2                      ; ...its packet's SEQ (15.10)...
-SV sh_vwait, 1                     ; ...1: the title's plate waits for it
 SV sh_nent, 1                       ; ...the entry under the cursor
 SV sh_nrr, 1                        ; ...nr_row's row, entry, state
 SV sh_nre, 1
@@ -4602,6 +4594,28 @@ SV sh_nmsg, 2                       ; ...a message on the foot bar, or 0
 SV sh_nrt, SHN_TMAX + 1             ; ...the entry's title,
 SV sh_nrs, SHN_TMAX + 1             ; its sub (sh_nrt + SHN_TMAX + 1)
 SV sh_nrl, SHN_LMAX * RRK_NRL       ; and its lines (sh_nrprep clears all three)
+%if SB > SH_SBUF_END
+ %error "NEW RUN's block passes the black box's buffer (15.4.1)"
+%endif
+SH_NRB_END  equ rr_image_end + SB     ; (t_regulus_budget reads both ends)
+%assign SB SH_SBUF_END
+SV sh_ylen, 2                       ; the system record's bytes in it (N6)
+SV sh_dfp, 1                        ; 1: a save KEPT for the exit is in it
+SV sh_dim, 1                        ; text GREYED (18.22: a checkerboard)
+SV sh_rsq, 1                        ; frames to a run's save (0 none)...
+SV sh_rsx, 1                        ; ...and to the title after it (Esc)
+SV sh_lvq, 1                        ; LEAVE? asked, the flight paused (19.12.2)
+SV sh_rend, 1                       ; RESULT is a run's: 1 killed, 2 REGULUS
+SV sh_clk, 2                        ; the tick counter at SHL's last frame
+SV sh_rres, 1                       ; a fight's RESULT: its result 0..4
+SV sh_tgen, 1                       ; the title's hint: GENERATING...
+SV sh_ngen, 1                       ; NEW RUN's foot bar: GENERATING...
+; (15.4.1) read by rows that may follow an F9: outside NEW RUN's block
+SV sh_nsub, 1                       ; ...the window R3D was last given
+SV sh_nnavx, 1                      ; ...1: the title's next packet ends it
+SV sh_lgrid, 1                     ; ...1: the row being drawn is a grid row's
+SV sh_vseq, 2                      ; ...its packet's SEQ (15.10)...
+SV sh_vwait, 1                     ; ...1: the title's plate waits for it
 ; THE PAGES (rrshlpg.inc, 15.8)
 SV sh_page, 2                       ; the page on the card...
 SV sh_psel, 2                       ; ...its selection's byte

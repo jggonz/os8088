@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 115         ; the spine refuses a module built with another
+RR_ABI          equ 117         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -413,6 +413,9 @@ RR_ABI          equ 115         ; the spine refuses a module built with another
                                 ; unsaved; RRRN_SIZE 2250), RRSIQ_SHOW shows
                                 ; EVERY known site of HERE's not in the record
                                 ; (the id byte reserved), RRIN_BEACON
+                                ; 117: RRSV_FLUSH (28, RRSV_COUNT 29): a kept
+                                ; write wanted now - the return door (15.4.1:
+                                ; SHL's black box shares NEW RUN's bss)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1553,7 +1556,11 @@ RRSV_TENTRY     equ 26          ; AL = a TOPIC (RRK_*), BL = a kind, BH = an
 RRSV_PAUSE      equ 27          ; AL = 1: PAUSE - RRDF_PAUSE set, SND's HUSH;
                                 ;   AL = 0: resume (REGULUS-SPEC 19.12.2). A
                                 ;   mode change resumes by itself
-RRSV_COUNT      equ 28
+RRSV_FLUSH      equ 28          ; a write kept for the bracket's exit
+                                ;   (RRSV_DEFER) wanted NOW: CF=0 none kept;
+                                ;   CF=1 the return door after this frame,
+                                ;   which writes it first (REGULUS-SPEC 15.4.1)
+RRSV_COUNT      equ 29
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,

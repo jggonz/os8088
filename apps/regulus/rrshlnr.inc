@@ -37,6 +37,12 @@ NR_ROWB     equ NR_COLS * 2         ; a grid row's bytes
 sh_newrun:
     cmp byte [sh_ent], 0
     jne .on
+    cmp byte [sh_dfp], 0            ; (15.4.1) kern_mega: an F9 kept for the
+    je .op                          ; exit waits in sh_sbuf, under this
+    RR_SVC RRSV_FLUSH               ; block - THE RETURN DOOR writes it, and
+    jnc .op                         ; the TITLE it resumes opens these pages
+    ret                             ; (sh_cfg 2 survives INIT)
+.op:
     mov byte [sh_ent], 1
     call sh_note0
     push ds

@@ -577,6 +577,8 @@ calls neither, so the nesting is one deep.
 | 22 | `RRSV_LATCH` | - | the last `RRP_NOW` flip has LATCHED: at once when no flip is pending or the spine's prediction says its retrace has passed, else `FSXW_VSYNC` - which returns as that retrace begins (section 8.3). A module calls it before its first write into the page a flip left |
 | 23 | `RRSV_SNDCUE` | AL = a cue, `RRCUE_*` (NAV's `RF_*`: 1..7) | SND's control block's `RRSNC_CUE` = AL and SND's sleep ended, so its next service plays the cue's tone (section 14.3); nothing when slot S is empty. No kernel call (`RR_ABI` 21) |
 | 24 | `RRSV_RUN` | AL = `RRRQ_SAVE`, `RRRQ_END` (ES:DI = the record's new META, 16 bytes) or `RRRQ_CONT` | the RUN RECORD at `RR_RUN_OFF` and `SYSTEM\APPDATA\REGULUS.RUN` (18.22): SAVE packs STATE's RUN block into it and writes the file, END takes the META SHL worked out and saves, CONT puts a LIVE record's run into STATE. A file write inside the bracket (`RRSV_DEFER` in a real-mode bracket on kern_mega: written after it). `RR_ABI` 29 |
+| 25-27 | `RRSV_TOPIC`, `RRSV_TENTRY`, `RRSV_PAUSE` | | 19.11.2, 19.12.2 |
+| 28 | `RRSV_FLUSH` | - | a write `RRSV_FWRITE` kept for the bracket's exit (`RRSV_DEFER`) is wanted NOW: CF=0 none is kept; CF=1 THE RETURN DOOR after this frame, which writes it (`rr_dwrite`) before the bracket is entered again. SHL's NEW RUN, whose bss is the black box's buffer (15.4.1). `RR_ABI` 117 |
 
 **`RR_SNDPOLL`** (rrabi.inc) is the one-line poll a module puts in a loop
 that can run longer than a rate period - a screen drawn whole, the
@@ -9376,6 +9378,42 @@ replayed by `rrsim.py play`.
 A segment that starts mid-fight (`RRSRF_MID`) is replayed from
 `RRST_RSTART`, not from `new_state`: `rrsim.py ring DUMP` reads the flag and
 takes the start state from the dump, as a save does.
+
+#### 15.4.1 The file's buffer shares NEW RUN's bss (`RR_ABI` 117)
+
+The file image `sh_sbuf` (7,024 bytes: the head, the start state, a system
+record, the ring's events, the final CRC) is live only from F9 to its
+`RRSV_FWRITE` - one call on kern_big, so dead the moment `sh_save`
+returns. NEW RUN's pages' block (`sh_nst` .. `sh_nrl`: the pages' state,
+the grid, the entry's lines; 2,352 bytes) is live only while NEW RUN's
+pages are up, which no row that can press F9 (`FLIGHT`, `SYSTEM`, the
+screens through `sh_skeys`, `RESULT`) ever is. So the block is laid at
+`sh_sbuf`'s start (`sh_nst equ sh_sbuf`), and **SHL's bss is 15,244 ->
+12,892 bytes, its need 49,239 -> 46,887, slot M1 49 -> 46KB**.
+
+- **What stays outside the block** - read by a row that may follow an F9:
+  the title's view handshake (`sh_nsub`, `sh_nnavx`, `sh_vseq`,
+  `sh_vwait`, `sh_tview`'s) and the pages' grid flag `sh_lgrid`
+  (`sh_pdraw`'s). Every other byte of the block is written by `sh_newrun`
+  or a NEW RUN page before it is read.
+- **Not shared: the PAGES' caches** (`sh_page` .. `sh_cache`, 3,842 bytes,
+  which the audit counted). `RESULT` is a page AND takes F9: its message
+  line is drawn through the row cache right after `sh_save`, so the cache
+  must survive the save.
+- **kern_mega's deferred write** (`RRSV_DEFER`, 5.2): the bytes wait in
+  `sh_sbuf` until the bracket ends, so NEW RUN must not open over them.
+  SHL remembers a deferred answer (`sh_dfp`, cleared at INIT - the next
+  bracket's, after the spine wrote the file); NEW RUN's open, finding it
+  set, asks **`RRSV_FLUSH`** (28): the spine answers CF=0 when it keeps no
+  write, else takes THE RETURN DOOR after this frame (`rr_redo`,
+  `RRI_CMISS` counted) - which writes the file first (`rr_dwrite`) - and
+  answers CF=1; NEW RUN then opens on the TITLE the door resumes (`sh_cfg`
+  2 survives INIT). Visible only there: on kern_mega, NEW RUN chosen in the
+  bracket that kept an F9 for its exit shows the desktop for a door
+  (2.8-4.1 s, 7.4) and says SAVED AT EXIT's toast then, rather than at the
+  window's exit. kern_big writes at F9 and never asks.
+- Ratchet: `t_regulus_budget` fails when `sh_nst` is not `sh_sbuf`, when
+  the block passes `sh_sbuf`'s end, or when slot M1 grows past 46KB again.
 
 ### 15.5 The NOTE
 
