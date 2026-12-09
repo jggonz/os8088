@@ -78,6 +78,9 @@ class Lst(object):
     def __init__(self, path=None):
         self.L = open(path or os88build.at("build/rrstn.lst")).read().split("\n")
 
+    def has(self, name):
+        return any(re.search(r"\s%s:" % re.escape(name), ln) for ln in self.L)
+
     def label(self, name):
         if not hasattr(self, "_lab"):       # (a scan of the listing each call
             self._lab = {}                  # was most of the row's time)
@@ -108,13 +111,18 @@ class Lst(object):
 
 
 def equs(img):
+    """the bss chain's names (rrstnb.inc, REGULUS-SPEC 19.13.2: one chain,
+    STN's and TLK's alike - each off its own image's end) and the code's
+    constants"""
     env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0]}
     src = ""
     for gen in ("build/rrgen/rrstn.inc", "build/rrgen/rrarms.inc"):   # (STN's
         src += open(os88build.at(gen)).read() + "\n"     # generated constants)
-    for inc in ("rrtalk.inc", "rrstnpan.inc"):      # (ST_TLN, the panel's PX_*)
-        src += open(os.path.join(ROOT, "apps", "regulus", inc)).read() + "\n"
-    for ln in (src + open(SRC).read()).split("\n"):
+    for inc in ("rrtalk.inc", "rrstnpan.inc", "rrstnc.inc"):    # (the panel's
+        src += open(os.path.join(ROOT, "apps", "regulus", inc)).read() + "\n"  # PX_*)
+    src += open(SRC).read() + "\n"
+    src += open(os.path.join(ROOT, "apps", "regulus", "rrstnb.inc")).read()
+    for ln in src.split("\n"):
         m = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", ln)
         if m:
             try:
@@ -130,7 +138,8 @@ class Stn(object):
         self.E = equs(img)
         im = bytearray(img)
         for n in STUBS:
-            im[lst.label(n)] = 0xC3
+            if lst.has(n):                  # (TLK has no st_hrow, st_rcopy)
+                im[lst.label(n)] = 0xC3
         for off, b in (patch or ()):
             im[off:off + len(b)] = b
         self.mu = mu = Uc(UC_ARCH_X86, UC_MODE_16)
@@ -156,9 +165,10 @@ class Stn(object):
         self.svc = []
         mu.hook_add(UC_HOOK_INTR, self._svc)
         self.cells = []                     # every cell st_cell drew
-        a = (MOD << 4) + lst.label("st_cell")
-        mu.hook_add(UC_HOOK_CODE, lambda uc, ad, sz, ud: self.cells.append(
-            uc.reg_read(UC_X86_REG_AX) & 0xFF), begin=a, end=a)
+        if lst.has("st_cell"):              # (STN's; TLK draws no grid)
+            a = (MOD << 4) + lst.label("st_cell")
+            mu.hook_add(UC_HOOK_CODE, lambda uc, ad, sz, ud: self.cells.append(
+                uc.reg_read(UC_X86_REG_AX) & 0xFF), begin=a, end=a)
 
     def _svc(self, uc, n, ud):
         self.svc.append(uc.reg_read(UC_X86_REG_AX))
@@ -1432,6 +1442,10 @@ def requirement(s, lst, rnd):
 def main():
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
     lst = Lst()
+    # THE TALKS' ENGINE is TLK's (rrtlk.asm, slot M5, REGULUS-SPEC 19.13.2):
+    # its cases and red arms run TLK's image, the station's core with it
+    timg = open(os88build.at("build/rrtlk.bin"), "rb").read()
+    tlst = Lst(os88build.at("build/rrtlk.lst"))
     for nm in ('REPAIR', 'REARM', 'REFUEL', 'JFUEL', 'OUTFIT', 'MARKET'):   # (rrabi's RRSS_*
         check(K['RRSS_' + nm] == getattr(RS, 'SVC_' + nm), "RRSS_%s is not rrship's" % nm)   # are rrship's)
     rnd = random.Random(0x5717)
@@ -1449,8 +1463,9 @@ def main():
               % (form, (mx, my), RS.msg_slot(form)))
         if form == "lo":
             nrec = records(s, rnd)
-            cargo(s, random.Random(0xCA60))
-            nreq = requirement(s, lst, random.Random(0x20D3))
+            ts = Stn(timg, tlst, form)
+            cargo(ts, random.Random(0xCA60))
+            nreq = requirement(ts, tlst, random.Random(0x20D3))
             check(nreq == 520, "the requirement's cases")
         for c in cs:
             inventory(s, c, form)
@@ -1527,22 +1542,22 @@ def main():
         "st_hput1", lambda b: b"\x90" * len(b),
         lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs)])
     # (REGULUS-SPEC 20.13.1) THINGS AS RESOURCES: each half doctored away
-    rq = lambda s: requirement(s, lst, random.Random(0x20D4))      # noqa: E731
-    red(img, lst, "an instance counted as itself, not its bare item", r"mov al, \[st_ibase\]",
+    rq = lambda s: requirement(s, tlst, random.Random(0x20D4))     # noqa: E731
+    red(timg, tlst, "an instance counted as itself, not its bare item", r"mov al, \[st_ibase\]",
         "st_tbase", lambda b: b"\x90" * len(b), rq)
-    red(img, lst, "a taken instance's armoury entry kept", r"call st_afrm",
+    red(timg, tlst, "a taken instance's armoury entry kept", r"call st_afrm",
         "st_tgood", lambda b: b"\x90" * len(b), rq)
-    red(img, lst, "a give left behind unsaid", r"or byte \[st_tleft\], 1", "st_tgood",
+    red(timg, tlst, "a give left behind unsaid", r"or byte \[st_tleft\], 1", "st_tgood",
         lambda b: b"\x90" * len(b), rq)
-    red(img, lst, "a take blind to the rank (the bare not first)", r"ja \.cn", "st_tgood",
+    red(timg, tlst, "a take blind to the rank (the bare not first)", r"ja \.cn", "st_tgood",
         lambda b: b"\x90" * len(b), rq)
-    red(img, lst, "an install into an occupied slot", r"jnc \.n", "st_tslots",
+    red(timg, tlst, "an install into an occupied slot", r"jnc \.n", "st_tslots",
         lambda b: b"\x90" * len(b), rq)
-    red(img, lst, "room wrong for fit mode (the slots uncounted)", r"call st_tslots", "st_troom",
+    red(timg, tlst, "room wrong for fit mode (the slots uncounted)", r"call st_tslots", "st_troom",
         lambda b: b"\x90" * len(b), rq)
-    red(img, lst, "an upgrade past its max", r"cmc", "st_tcanup",
+    red(timg, tlst, "an upgrade past its max", r"cmc", "st_tcanup",
         lambda b: b"\x90" * len(b), rq)
-    red(img, lst, "room blind to the armoury", r"xchg ax, dx", "st_troom",
+    red(timg, tlst, "room blind to the armoury", r"xchg ax, dx", "st_troom",
         lambda b: b"\x90" * len(b), rq)
     def lv3(s):                         # (wider: the bar bites only on a counted,
         r = random.Random(5)            # non-empty subspace tank, and 16 leaves

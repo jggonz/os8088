@@ -433,7 +433,7 @@ def main():
     bad, n = shows(nav, seeds, random.Random(2214))
     check(not bad and n >= len(seeds), "RRSIQ_SHOW: %d sites of HERE appended in id order "
           "(rrsite.append), the segment LOST when any" % n, "22.8, 22.14: " + "; ".join(bad))
-    stn = I.Mod("rrstn")
+    stn = I.Mod("rrtlk")
     bad, n, k = learns(stn, seeds, random.Random(2214))
     check(not bad and k, "%d cases (%d sites learned): STN's st_tlearn with SITE / SITES equals "
           "rrgal.intel_pick (rrsite.hidden), intel_grant, rrsite.learn_kinds and said, and the "
@@ -457,13 +457,13 @@ def main():
     red.verb(K["RRV_INIT"])
     check(bool(digests(red, seeds[:2])), "RED ARM: si_dig's shift 3, the digest differs",
           "the digest is not tested - the row cannot fail")
-    lab, j = find("rrstn", "in_slearn", b"\x80\xFC" + bytes([S.HV_FIRST]))
-    red = I.Mod("rrstn", patch=[(lab, j + 2, b"\x0F")])
+    lab, j = find("rrtlk", "in_slearn", b"\x80\xFC" + bytes([S.HV_FIRST]))
+    red = I.Mod("rrtlk", patch=[(lab, j + 2, b"\x0F")])
     check(bool(learns(red, seeds, random.Random(2214))[0]),
           "RED ARM: the learn's HIGH VALUE threshold past every kind, the learns differ",
           "the one-site rule is not tested - the row cannot fail")
-    lab, j = find("rrstn", "in_snew", b"\x88\xDC")         # mov ah, bl: the seed's node
-    red = I.Mod("rrstn", patch=[(lab, j, b"\x88\xFC")])
+    lab, j = find("rrtlk", "in_snew", b"\x88\xDC")         # mov ah, bl: the seed's node
+    red = I.Mod("rrtlk", patch=[(lab, j, b"\x88\xFC")])
     check(bool(sites(red, seeds, random.Random(2214))[0]),
           "RED ARM: the new site's seed without its node, the records differ",
           "the seed is not tested - the row cannot fail")

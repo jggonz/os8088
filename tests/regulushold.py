@@ -69,16 +69,21 @@ def check(cond, msg):
 
 
 class Lst(object):
-    """rrstn.lst: a label's offset, a bss name's."""
-    def __init__(self):
-        self.L = open(os88build.at("build/rrstn.lst")).read().split("\n")
+    """rrstn.lst (or `mod`'s: rrtlk, the pages' and talks' module since the
+    station split, REGULUS-SPEC 19.13.2 - the same bss chain off its own
+    image): a label's offset, a bss name's."""
+    def __init__(self, mod="rrstn"):
+        self.mod = mod
+        self.L = open(os88build.at("build/%s.lst" % mod)).read().split("\n")
         src = ""
         for gen in ("build/rrgen/rrstn.inc", "build/rrgen/rrarms.inc"):   # (STN's
             src += open(os88build.at(gen)).read() + "\n"     # generated constants)
-        # (rrtalk.inc's ST_TLN sizes st_tlin: without it every bss name from
-        # st_jrow on - st_popu among them - has no offset)
-        src += open(os.path.join(ROOT, "apps", "regulus", "rrtalk.inc")).read() + "\n"
-        self.src = src + open(os.path.join(ROOT, "apps", "regulus", "rrstn.asm")).read()
+        # (the code's constants, then THE BSS CHAIN, rrstnb.inc since the
+        # station split - REGULUS-SPEC 19.13.2 - read last, so every name in
+        # it has its offset)
+        for inc in ("rrstnc.inc", "rrstn.asm", "rrstnb.inc"):
+            src += open(os.path.join(ROOT, "apps", "regulus", inc)).read() + "\n"
+        self.src = src
 
     def label(self, name):
         for k, ln in enumerate(self.L):
@@ -104,7 +109,7 @@ class Lst(object):
         """A bss name's offset: the source's equ chain from rr_image_end
         (the built image's length, its header's RRH_IMAGE)."""
         if not hasattr(self, "_eq"):
-            img = open(os88build.at("build/rrstn.bin"), "rb").read()
+            img = open(os88build.at("build/%s.bin" % self.mod), "rb").read()
             env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0]}
             for ln in self.src.split("\n"):      # (the code's constants too)
                 mm = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", ln)
@@ -156,12 +161,13 @@ def holds():
 
 
 class Stn(object):
-    def __init__(self, m, p, lst, form):
+    def __init__(self, m, p, lst, form, slot="M4"):
         self.m, self.p, self.lst, self.form = m, p, lst, form
+        self.slot = slot                # (M5: TLK's, the pages', 19.13.2)
         self.W = RS.VIEW_TEXT[form]
 
     def seg(self):
-        return self.p.block()["slots"]["M4"][0]
+        return self.p.block()["slots"][self.slot][0]
 
     def bss(self, name, n):
         return bytes(self.m.read((self.seg() << 4) + self.lst.bss(name), n))

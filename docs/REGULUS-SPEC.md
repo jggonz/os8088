@@ -50,12 +50,15 @@ section 11; four builds of the one source, R3D, R3DC, R3DP and R3DH, one a
 format or a target - section 11.5), `rrflt.asm` (FLT, slot W1: section 12), `rrsnd.asm` (SND, slot
 S: section 14), `rrshl.asm` (SHL, slot M1: section 15), `rrdbg.asm` (DBG,
 slot X1: section 16), which is loaded only when it is asked for, and
-`rrnav.asm` (NAV, slot M2: section 17), a STUB until Wave N4 (17.11).
+`rrnav.asm` (NAV, slot M2: section 17), a STUB until Wave N4 (17.11),
+`rrstn.asm` (STN, slot M4: the hold's and the station's screens, 19.13) and
+`rrtlk.asm` (TLK, slot M5: the pages and the talks, 19.13.2), which share
+`rrstnc.inc` as source.
 
 ## 2. Memory: slots and budgets
 
 Everything is granted **once, at launch**, as the parts standard's carve
-(SPEC.md 20.12): nine slots (ten until `RR_ABI` 108) and five shared segments (and the topic store,
+(SPEC.md 20.12): ten slots (ten until `RR_ABI` 108 too, with X2; nine from 108 to 116, M5 arriving at 116) and five shared segments (and the topic store,
 19.11.2, the table's last row; the module cache's rows until `RR_ABI` 70),
 every one an `OP_ZERO` row of the spine's part table, so launch
 reads no part and a refusal costs no disk and is said in a toast. After
@@ -70,15 +73,16 @@ launch the game asks the kernel for no memory. Rows, in order:
 | 4 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | derived | `RRS_M2` |
 | 5 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21) | derived | `RRS_M3` |
 | 6 | slot **M1** - mode module (`SHL`); at a door, the scratch a DELTA's base is read into (7.5) - THE SHELL HALF's block (7.6) | derived | `RRS_M1` |
-| 7 | slot **S** - `SND` | derived | `RRS_S` |
-| 8 | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
-| 9 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
-| 10 | SCENE | 2 | `RRSEG_SCENE` |
-| 11 | COMPOSE | 16 | `RRSEG_COMPOSE` |
-| 12 | TABLES | 8 | `RRSEG_TABLES` |
-| 13 | MODELS | 45 (37 until `RR_ABI` 99, 11.6.2) | `RRSEG_MODELS` |
-| 14..20 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 21 in a debug package (16). (The first was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49) | - | - |
-| next two | THE GROUPS (7.6, `RR_ABI` 87), `OP_SEG, OP_LAZY \| OP_SELF`, PLAIN: the flight half (FLT, NAV, SCR as a delta against NAV, the TEXT, the ART) and the shell half (SHL, SND, STN, the PROPS, the four TOPICS), a read each. (Until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
+| 7 | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
+| 8 | slot **S** - `SND` - THE PAGES' block (7.6.7) | derived | `RRS_S` |
+| 9 | slot **M5** - the pages and the talks (`TLK`, 19.13.2; `RR_ABI` 116) | derived | `RRS_M5` |
+| 10 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
+| 11 | SCENE | 2 | `RRSEG_SCENE` |
+| 12 | COMPOSE | 16 | `RRSEG_COMPOSE` |
+| 13 | TABLES | 8 | `RRSEG_TABLES` |
+| 14 | MODELS | 45 (37 until `RR_ABI` 99, 11.6.2) | `RRSEG_MODELS` |
+| 15..21 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 22 in a debug package (16). (The first was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49. 14..20 until `RR_ABI` 116) | - | - |
+| next four | THE GROUPS (7.6, `RR_ABI` 87), `OP_SEG, OP_LAZY \| OP_SELF`, PLAIN: the data group (7.6.5), the flight half (FLT, NAV, SCR as a delta against NAV, the TEXT, the ART), the shell half (SHL and STN; SND too until `RR_ABI` 116) and the pages (SND and TLK, 7.6.7), a read each. (Until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
 | next two | the cockpit composers (13.2.1), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into THE COMPOSER'S HOME at the door | - | - |
 | next | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
 | last | THE COMPOSER'S HOME (13.2.1, `RR_ABI` 87), `OP_SEG, OP_ZERO`: the larger composer and its bss | derived | `RR_CK_KB` |
@@ -88,7 +92,8 @@ until `RR_ABI` 108, below) so that no other slot's number moved when each
 arrived; the shared segments follow the
 slots in the part table (and moved a row each time: no module names a row).
 **Since `RR_ABI` 87 a slot's ROW is not its number**: the carve lays each
-group's slots side by side (7.6: W1 M2 M3, then M1 S M4), and the spine's
+group's slots side by side (7.6: W1 M2 M3, then M1 M4, then S M5 - M1 S M4
+until `RR_ABI` 116), and the spine's
 `rr_srow` maps a slot to its row (`rrbudget.py`'s `CARVE`).
 
 **`RR_ABI` 108 (built as 104, 107 at its first merge): slot X2 RETIRED** (Q69; the owner: *"unused 1kb is 1kb
@@ -1787,7 +1792,8 @@ other's bytes (`rrbudget.py --props` holds the offsets).
    part table (and the count in `OS88_PARTS_BEGIN`), `| RRMC_ALT` and the
    door's line that picks it (7.1).
 3. `Makefile`: its name in `$(RRMODS)`, and in `$(RRALTS)` (**in the part
-   table's order**) or its group's `RRGF_MEMS` / `RRGS_MEMS` (7.6.5); a
+   table's order**) or its group's `RRGF_MEMS` / `RRGS_MEMS` /
+   `RRGP_MEMS` (7.6.5, 7.6.7); a
    grouped module in `rrbudget.py`'s `GROUPS` too. (A
    module built more than once from one source, as R3D is - 11.5 - has a
    rule of its own and is left out of the pattern rule.)
@@ -1800,7 +1806,8 @@ other's bytes (`rrbudget.py --props` holds the offsets).
    `RR_ALLN`), and the slot's name in `tools/rrbudget.py`,
    `tools/rrprobe.py`, DBG's `dg_slotn` and `dg_vch`, and
    `t_regulus_budget` (its `SLOTS` and `CLASS_VERBS`). Slot M3 (17.21) is
-   the worked example.
+   the worked example, and slot M5 (TLK, 19.13.2) the latest, with a group
+   of its own (7.6.7).
 5. Nothing for its size: its slot is derived (2.1). A module's slot must
    be its own and its alternates' (7.4): a module that would share one is
    a new slot, never a cache (there is none since `RR_ABI` 70).
@@ -2309,7 +2316,7 @@ block's rows together in the carve (`CARVE`, the spine's `rr_srow`), the
 group's modules to the directory's rows that name its part, and its bytes
 to its block (until `RR_ABI` 91 to one read as well, 64,513 bytes: 7.6.6
 lifted that). **The carve's slot rows are reordered for it** (V, W2, X1 - and X2 until `RR_ABI` 108 - then
-W1 M2 M3, then M1 S M4): slot NUMBERS are unchanged (modules carry theirs),
+W1 M2 M3, then M1 S M4; M1 M4 then S M5 since `RR_ABI` 116, 7.6.7): slot NUMBERS are unchanged (modules carry theirs),
 `rr_segs` maps a slot to its row through `rr_srow`.
 
 **No staging buffer, no claim.** The read buffer is the group's own block,
@@ -2534,6 +2541,30 @@ package's first door 29 reads, 334 sectors, 16.35 s (as at 7.6.5); the
 `RRGPAD=70000` package's 38 reads, 478 sectors, 21.32 s, at the TITLE.
 `regulusmods` and `regulusmega` were run over the padded package as well
 as the shipped one (the diary, *Any size*).
+
+#### 7.6.7 The pages' group (`RR_ABI` 116, 2026-12-09)
+
+The station split (19.13.2) put the pages and the talks in a module of
+their own, TLK in slot M5, and gave it a FOURTH group with SND: **THE
+PAGES** (`rrgp.rrg`, part row `RR_ROW_GRP` + 3, block S + M5, rows 8-9).
+The shell half is SHL and STN (block M1 + M4, rows 6-7), and the data
+group's read lands in that block (its `rr_gdir` row names the shell half as
+its host, as before). The groups in the part table's order: THE DATA, THE
+FLIGHT HALF, THE SHELL HALF, THE PAGES; the first door reads them in that
+order, one `OSAPI_FILE_READ_AT` each.
+
+| group | its block | members, raw -> packed | packed bytes | to a second read |
+|---|---|---|---|---|
+| 0, THE DATA | M1 + M4 (`RRGD_FREE`) | TEXT, ART, PROPS, the topics | 54,947 | 9,566 |
+| 1, THE FLIGHT HALF | W1 + M2 + M3 | FLT, NAV, SCR's delta | 63,843 | 670 (WATCH, unchanged) |
+| 2, THE SHELL HALF | M1 + M4 | SHL 33,995 -> 25,188, STN 33,828 -> 26,841 | 52,061 | 12,452 |
+| 3, THE PAGES | S + M5 | SND 8,238 -> 6,998, TLK 18,629 -> 15,610 | 22,640 | 41,873 |
+
+(MEASURED, `make regulus` at `RR_ABI` 116.) Before it the shell half was
+SHL, SND and STN in M1 + S + M4, **64,583 bytes packed: two reads**. SND
+went with TLK rather than staying, because the shell half is the group
+STN's growth lands in: with SND it would be 59,059 bytes, one read but
+past `GROUP_WATCH`. Why that seam, and its bytes, are 19.13.2.
 
 ## 8. Video
 
@@ -2814,8 +2845,8 @@ window with no symbol map.
 | 8 `RRDB_TICKS`, 12 `RRDB_FRAMES` | dd, since the bracket began |
 | 16 `RRDB_SPINE` | dw the spine's data segment |
 | 18 `RRDB_SEGS` | 5 x dw: STATE, SCENE, COMPOSE, TABLES, MODELS |
-| 28 `RRDB_SLOTSEG` | `RR_NSLOT` (9) x dw: a slot's data segment, 0 when empty |
-| 46 `RRDB_SLOTID` | 9 x db: its occupant's id; 55..57 spare (`RR_ABI` 108: slot X2 retired, nothing after it moved) |
+| 28 `RRDB_SLOTSEG` | `RR_NSLOT` (10) x dw: a slot's data segment, 0 when empty |
+| 48 `RRDB_SLOTID` | 10 x db: its occupant's id, to 57; none spare (`RR_ABI` 116: slot M5; 46 with 55..57 spare from `RR_ABI` 108, slot X2 retired, nothing after it moved) |
 | 58 `RRDB_FSXM` | db the mode, FFh outside the bracket |
 | 59 `RRDB_CROSS`, 60 `RRDB_NTICK` | db: crossings and ticks of the last frame |
 | 61 `RRDB_NMOD` | db rows of the module directory |
@@ -2828,7 +2859,8 @@ window with no symbol map.
 
 (`RR_ABI` 17 renumbered everything from `RRDB_SLOTID` on for the ninth
 slot and `RR_ABI` 39 for the tenth; `RR_ABI` 108 moved `RRDB_SLOTID` back
-two for the ninth again and left the rest; `rrabi.inc` fails the assembly when the
+two for the ninth again and left the rest, and `RR_ABI` 116 forward two
+for the tenth (M5) into the three spare bytes, again moving nothing after it; `rrabi.inc` fails the assembly when the
 arrays overlap the fields after them. Host tools read the offsets from
 `rrabi.inc`, never a number.)
 
@@ -18617,8 +18649,8 @@ viewfinder's and a gate's dock screen's message slot. No row reads the pixels; t
 
 | row | `RRMO_*` | TICK | FRAME | flags | song | topic |
 |---|---|---|---|---|---|---|
-| 11 | `HOLD` | - | `M4.FRAME` | `SPKMUS`, `KEYS`, `KEYM4`, `CKPT` | `system`, not restarted | `STATION` |
-| 12 | `STATION` | - | `M4.FRAME` | `SPKMUS`, `KEYS`, `KEYM4`, `CKPT` | `station` | `STATION` |
+| 11 | `HOLD` | - | `M4.FRAME`, `M5.FRAME` (19.13.2) | `SPKMUS`, `KEYS`, `KEYM4`, `CKPT` | `system`, not restarted | `STATION` |
+| 12 | `STATION` | - | `M4.FRAME`, `M5.FRAME` (19.13.2) | `SPKMUS`, `KEYS`, `KEYM4`, `CKPT` | `station` | `STATION` |
 | 13 | `PAGES` | - | `M4.FRAME` | `SPKMUS`, `KEYS`, `KEYM4`, `CKPT` | as entered | `TUTOR` or `STORY` |
 
 - These rows **pause** as a dialog does (the owner): no TICK and no world
@@ -18628,7 +18660,9 @@ viewfinder's and a gate's dock screen's message slot. No row reads the pixels; t
   (`RRM_STN` 10, reserved since Phase 4), class `RRMC_KEEP` (resident in
   M4, which the cockpit composer shares, since `RR_ABI` 70: 7.4), named only by
   rows 11-13: a Skirmish, and a run that never presses I, loads nothing
-  more. `RRMF_KEYM4` (32) makes M4 the key queue's owner.
+  more. `RRMF_KEYM4` (32) makes M4 the key queue's owner. *Since `RR_ABI`
+  116 (19.13.2) the pages and the talks are TLK's, in slot **M5** beside
+  it, named by rows 11 and 12 too and sharing M4's place in the key queue.*
 - **The link** (`RRSL`) gains `RRSL_ROUTE` (14), `RRSL_PSTAT` (15, the block
   in `RRST_DSTAT`), `RRSL_LAUNCH` (16), `RRSL_HOLD` (17: what STN opens -
   1 HOLD, 2 STATION, 3 TUTOR, 4 STORY), `RRSL_POD` (18), `RRSL_PICK` (19):
@@ -18824,6 +18858,142 @@ station is the station's open.
 
 Rows: `regulus-arrival` (new); `regulusgen.intro_past` steps a NEW RUN's
 rows past the arrival's pages (`undock`, `regulus-dock`).
+
+#### 19.13.2 THE STATION SPLIT: the pages and the talks a module of their own, TLK in slot M5 (`RR_ABI` 116, 2026-12-09)
+
+**Why.** STN had grown to one module doing two jobs: the hold's and the
+station's screens (the grid, the menu, the panel, OUTFIT, the market), and
+the PAGES - the tutorial, every conversation and the talk engine with its
+conditions and actions (20), INTEL's learn (21.15) and the sites' words
+(22.14). At `RR_ABI` 115 STN was **40,660 bytes of image + 10,238 of bss
+= 50,898 in slot M4 (50KB, 302 idle)**, and the shell half (SHL, SND, STN)
+**64,583 bytes packed: TWO reads** at the door (7.6.6), the second ~400 ms.
+Missions, encounters and trade are coming, and most of them grow the talk
+engine and its ops. The split gives each part room of its own and puts the
+shell half back in one read.
+
+**The seam: the pages and the talks** - `rrstnpg.inc` (the tutorial's
+pages), `rrtalk.inc` and `rrtalkd.inc` (the engine and its nodes),
+`rrintel.inc` (INTEL's place and grant), `rrsitet.inc` (the sites' words).
+They are a SCREEN of their own (`st_scr` `ST_PAGES`, 19.13.1), entered and
+left at a few places, so the seam is a handful of messages rather than a
+call graph cut through. Weighed by the listings' closures (the call and
+reference graph from STN's verbs, every top-level label and its bytes):
+
+| a module made of | its own bytes (none of STN's code needs them) | what it would need of STN's (assembled into both) |
+|---|---|---|
+| **the pages and the talks (TAKEN)** | **~7.2KB**: the engine 3.5, the pages 1.7, intel 1.1, the nodes 0.4, the sites' words and TLK's frame 0.4 | ~11.4KB: the row putter and glyphs, the item, fit, hold and armoury routines a talk's `give`/`take`/`fit`/`upgrade` act through, the station record (a station's talk names its services), the derived tables and the generated item and class tables |
+| the station menu's keys (`st_kstn`) | 1.2KB | most of STN |
+| the pages' keys (`st_kpg`) alone | 5KB | the same core and the engine's state |
+| the detail panel (`rrstnpan.inc`) | 2.9KB | the grid, the cursor, the items |
+
+The talks act through the hold and the fits (`st_item`, `st_fit1`,
+`st_hput1`, `st_pstat`, `st_hud`, `st_srec`, ...), so ANY seam duplicates a
+core; this one moves the most for it.
+
+**The core is SOURCE, never a call** (rule 2: no module calls another):
+`apps/regulus/rrstnc.inc` is assembled into STN and TLK alike - the roles'
+colours, the layouts, the row putter and the canvas (`st_tput`, `st_run1`,
+`st_blit`), the items, the fits, the hold's puts, the armoury, the station
+record (`st_srec`), the foot's lines, `st_geo` - and so are the generated
+tables (`rrstn.inc`; TLK defines **`STN_NOWORDS`**, which fences the detail
+panel's and OUTFIT's words out of it, 1,089 bytes TLK never reads) and
+`rrarms.inc`, `rrderive.inc`, `rrdtab.inc`, `rrstnrec.inc`. **The bss is
+one chain** (`apps/regulus/rrstnb.inc`) off each module's own image end, so
+a name is the same field in both: STN's is the whole chain
+(`ST_BSS`, 10,238 bytes); TLK's ends at **`ST_TBSS`** (2,249), the chain
+ordered so that every field TLK names lies before it - the canvas, the
+pages' and the talks' fields, the glyph shift, then THE ROWS' CACHES with
+the foot's first (TLK draws the foot), and STN's alone after it (the
+panel's, title's, detail's and grid's caches, the foot strip's pixels, the
+outline's points and edges, the popup's, the panel's save). At the split a host
+check held TLK's listing to name no bss field past `ST_TBSS`, and another
+that every routine that fell through into the next before the split still
+does, or jumps (two did not: `st_cellget` into `st_cellat`, `st_foot` into
+`st_foot1`, whose second halves are the core's now; and `st_s_yards`,
+which runs on into `st_s_recy`, went to the core with it).
+
+**THE PROTOCOL** - the link (`RRSL`, SCENE + 1536), four fields,
+`RRSL_SIZE` 53 -> 60:
+
+| field | who writes | what |
+|---|---|---|
+| `RRSL_PG` (53) | STN | THE PAGES ASKED: bits 0-1 the kind (`PGK_HELP` 1, `PGK_TALK` 2), 2-3 where they go back to (0 the flight, 1 the hold, 2 the station), `RRPG_STATE` 10h a talk out of STATE's talk block (else the run's backstory), `RRPG_PIN` 20h opened by the arrival (19.13.1: the tutorial goes on to the talk), `RRPG_ARM` 40h the keys armed; or `RRPG_KEEP` 80h alone, a new geometry under the pages (a door's mode set: the page drawn afresh where it was); or `RRPG_DROP` 3, a screen afresh (any pages put away). TLK clears it as it takes it |
+| `RRSL_PGSVC` (54) | STN | its services not offered (`st_svc`, `RRSS_*`) and `RRPG_LIVE` 80h, the record brought up to the flight (`st_live`: `st_hud`) |
+| `RRSL_PGSEG` (55) | STN | the two pages STN chose (`st_pg0`, `st_pg1`, `st_gkeep`): the pages and the screen they go back to are drawn on one page of a two-page card |
+| `RRSL_PGB` (59) | TLK | THE PAGES DONE: 1 back to the flight (`st_close`), 2 the hold, 3 the station (`st_open`, drawn afresh), 4 a talk's DOCK (the foot strip the cockpit's, `RRSL_STN` the talk's station, the mode STATION), `RRPG_ARM` the arming. STN clears it as it takes it |
+
+- **The mode rows**: `rr_mhold` (HOLD, STATION) names STN in M4 and TLK in
+  M5 and runs **`M4.FRAME` then `M5.FRAME`**, so a request STN writes is
+  taken in the SAME frame - an opening draws exactly when it did - and TLK's
+  hand-back is STN's NEXT frame (one frame, about 55 ms at the frame rate
+  the screens run at, between a page's last key and the screen it goes back
+  to). STN's part of an opening is the one it had: the geometry, the page
+  on the glass chosen, the cockpit's foot strip saved (`st_pgask`: it puts
+  it back at the close); TLK's is the page.
+- **The keys**: slot M5 shares M4's place in the key queue (`rr_sv_key`:
+  the caller is told by its DS; `RRMF_KEYM4` is the owner either way).
+  While the pages are TLK's STN reads no key - its frame stops at
+  `ST_PAGES` - and a key that opens them hands the REST of that frame's
+  queue to TLK, as one module took them before. The arming (a screen opened
+  by a key does not take that key's repeats) travels with the request and
+  the hand-back.
+- **A door** re-INITs both: STN's INIT draws its screen afresh at its first
+  frame (`st_lmode` 0FFh), TLK's holds no pages; a pages' request that
+  outlives a door is STATE's `RRST_PGREQ`, as it was (19.13.1).
+- **What did not change**: no simulation, generation or save format (STATE,
+  the RUN block, `REGULUS.SAV`); every page and talk draws what it drew,
+  word for word and pixel for pixel - the same code on the same bss names,
+  in another slot.
+
+**THE GROUPS** (7.6.7): TLK is read with SND in a FOURTH group, THE PAGES'
+(`rrgp.rrg`, block S + M5), and the shell half is SHL and STN (block M1 +
+M4, where the data group lands too). SND moved with TLK because the shell
+half is the group with STN's growth in it: with SND it would have been
+59,059 bytes packed, one read but past `GROUP_WATCH` (56KB) with 5,454 to a
+second; without it 52,061, 12,452 to a second.
+
+**No new disk read on any path**: TLK is resident from the first door like
+every grouped module (7.4), so a page, a talk, H, T, C and a hail read
+nothing, as before. The first door reads **four groups in four
+`OSAPI_FILE_READ_AT`s, as it did** (the shell half's two reads are now one
+each for two groups): 1 + 1 + 2 before, 1 + 1 + 1 + 1 after. What it reads
+more is the duplicated core: **+10,144 bytes of the package** (278,110 ->
+288,254 at this tree), some 20 sectors, which on the 5150's 360KB drive is
+at most one more cylinder's `int 13h` call at the first door (a call reads
+at most a cylinder, 18 sectors: 7.6.4) - PREDICTED, ~0.4 s at most, not
+measured; a later door reads only what a machine change asks (7.1).
+
+**Bytes** (MEASURED, `make regulus`, `RR_ABI` 115 at `a3ea2c76` -> this
+tree; a slot's KB derived, 2.1):
+
+| | `RR_ABI` 115 | 116 |
+|---|---|---|
+| STN (M4) image + bss | 40,660 + 10,238 = 50,898: **50KB, 302 idle** (WATCH) | 33,828 + 10,238 = 44,066: **44KB, 990 idle** (WATCH: 43KB of 64) |
+| TLK (M5) image + bss | - | 18,629 + 2,249 = 20,878: **21KB, 626 idle**; 43KB below its segment's 64KB |
+| SND (S) | 8,238 + 329, 9KB | the same (group 3) |
+| group 2, the shell half | SHL 25,188 + SND 6,998 + STN 32,353 = **64,583 packed, 2 reads** | SHL 25,188 + STN 26,841 = **52,061, 1 read, 12,452 to a second** |
+| group 3, the pages | - | SND 6,998 + TLK 15,610 = **22,640, 1 read, 41,873 to a second** |
+| the launch claim | 385KB + the spine 23 = **408 of 454, 46KB headroom** | 400KB + 23 = **423 of 454, 31KB headroom** (slots 249 -> 264: M4 -6, M5 +21) |
+| the spine | image 13,334, bss 10,010 | image 13,387 (+53: the group's row, M5's directory row and frame stage, `rr_sv_key`'s M5), bss 10,021 (+11: a slot's words and the group's byte) |
+| SCENE | 1,589 used of 2,048 | 1,596 (the link +7) |
+| `REGULUS.O88` | 278,110 bytes, `regulus360.img` 275 of 354 clusters | 288,254, **285 of 354** |
+
+**The claim's +15KB is the duplicated core** (~11.4KB of TLK's 18.6KB of
+image) and TLK's bss, less what left STN: a second module's room is a slot
+and a slot holds what it runs. The one-slot alternative - TLK and STN
+taking turns in one slot - was weighed and refused: every turn would be a
+read inside the bracket (6.3: none is allowed; kern_mega refuses one) or a
+copy of the other's image and bss kept somewhere, which is the same RAM.
+
+`RR_ABI` 116: `RRM_TLK` 19, `RRS_M5` 9, `RR_NSLOT` 10 (the debug block's
+`RRDB_SLOTID` 46 -> 48, ten bytes to 57: section 9), the link's four
+fields, the fourth group. Rows: `regulus-hold`, `regulus-arrival`,
+`regulus-talk`, `regulus-feast` (their harnesses read the pages' bytes in
+M5 off `rrtlk.lst`), `regulus-intel` and `t_regulus_isite` (INTEL's and the
+sites' routines off TLK's image), `regulusmods` (TLK resident across the
+doors), `t_regulus_stn` (the talks' requirement cases and red arms on TLK's
+image), `t_regulus_budget` and `t_regulus_delta` (the four groups).
 
 ### 19.14 The view screens: inventory, station, tabs
 
@@ -22783,7 +22953,7 @@ order (`rrsite.append`), and the link's id byte is reserved (0).
 | STATE | idle 134 | idle **70** | the digest's 64 (the run block ends at 8,714) |
 | the topic store | 21,328 | 21,712 | +384 (CHART's `+site`, SITECON's CACHE): 21 -> 22 KB |
 | group 1 (flight half) | 63,277 | 63,844 | **669 short** of a second read (WATCH) |
-| group 2 (shell half) | 63,940 | 64,583 | **70 bytes PAST the one-read limit: 2 reads** at the door that reads the shell half (~400 ms more on the 5150). STN's growth; without `si_iwords` it would be 5 short - the shell half is full, and STN's split (overall plan 4.7) is the fix |
+| group 2 (shell half) | 63,940 | 64,583 | **70 bytes PAST the one-read limit: 2 reads** at the door that reads the shell half (~400 ms more on the 5150). STN's growth; without `si_iwords` it would be 5 short - the shell half is full, and STN's split (overall plan 4.7) is the fix - made at `RR_ABI` 116, 19.13.2: one read again |
 | the LAUNCH CLAIM | 405 KB | 408 KB | headroom 49 -> **46 KB** |
 | `REGULUS.O88` | 276,638 | 278,110 | `regulus360.img` **274 -> 275 of 354** clusters |
 

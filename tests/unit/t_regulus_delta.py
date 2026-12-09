@@ -25,7 +25,7 @@ mod 256):
     listings it writes the parts that were stitched;
   * THE GROUPS IN THE GUEST (7.6.6, RR_ABI 91): rr_gread as assembled, on
     an 8086 emulated by unicorn (guest_groups), reads and expands the
-    three groups as built and with the data and the shell half PADDED past
+    four groups as built and with the data and the shell half PADDED past
     64KB, at three carves: several READ_ATs of whole sectors in one run,
     none across a 64KB page where the page falls on a sector of its own,
     streams past the read's first 64KB, every member its bytes (a module
@@ -104,7 +104,8 @@ def guest_groups(d, raw, spine, pad_to, carve, k):
     data and the shell half rebuilt by tools/rrgroup.py PADDED to `pad_to`
     bytes (zeros between the table and the streams, `make RRGPAD`'s), the
     rows' 20-bit lengths written to match, the carve laid at paragraph
-    `carve`; the door's order run: the data, the flight half, the shell half.
+    `carve`; the door's order run: the data, the flight half, the shell half,
+    the pages (7.6.7: SND and TLK, a block of 30KB no padding would fit).
     -> (failures, [(group, its bytes, its reads)])"""
     from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_16
     from unicorn import UC_HOOK_INTR, UC_HOOK_CODE
@@ -133,21 +134,21 @@ def guest_groups(d, raw, spine, pad_to, carve, k):
     nslot, nseg = k["RR_NSLOT"], k["RR_NSEG"]
     grow0 = min(r for _m, _s, r, c in TB.mdir(os.path.join(d, "regulus.lst"),
                                               spine) if c & k["RRMC_GRP"]) - 1
-    names = ("rrgd", "rrgf", "rrgs")
+    names = ("rrgd", "rrgf", "rrgs", "rrgp")
     members = {
         "rrgd": [os.path.join(gen, n) for n in (
             "rrtext.bin", "rrart.bin", "rrprops.bin", "rrtopic1.bin",
             "rrtopic2.bin", "rrtopic3.bin", "rrtopic4.bin")],
         "rrgf": [os.path.join(d, n) for n in ("rrflt.bin", "rrnav.bin",
                                                "rrscr.rrd")],
-        "rrgs": [os.path.join(d, n) for n in ("rrshl.bin", "rrsnd.bin",
-                                               "rrstn.bin")]}
+        "rrgs": [os.path.join(d, n) for n in ("rrshl.bin", "rrstn.bin")],
+        "rrgp": [os.path.join(d, n) for n in ("rrsnd.bin", "rrtlk.bin")]}
     gbytes, fil = {}, bytearray(len(raw) + 0x40000)
     fil[:len(raw)] = raw
     kk = rrgroup.equs()
     for gi, n in enumerate(names):
         g = rrgroup.build(members[n], kk, fmts, gen)
-        if pad_to and n != "rrgf" and pad_to > len(g):
+        if pad_to and n in ("rrgd", "rrgs") and pad_to > len(g):
             g = rrgroup.build(members[n], kk, fmts, gen, pad_to - len(g))
         gbytes[gi] = g
         r = prows[grow0 + gi]
