@@ -531,7 +531,7 @@ E6_SETS = (
     dict(id=11, name='HALL', file='hall.txt', flags=0, weight=12, tlo=0, thi=7,
          facs=1 << (FAC_KLANG - 1), recs=FIFTY['HALL']),
 )
-E6_BUILT = 2      # (wave E6's batches: the sets shipped so far)
+E6_BUILT = 5      # (wave E6's batches: the sets shipped so far)
 SETS = SETS + E6_SETS[:E6_BUILT]
 
 
