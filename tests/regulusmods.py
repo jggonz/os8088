@@ -13,9 +13,10 @@ nothing displaces STN and no run's entry reads it back). This row holds
 the guest to that:
 
   0. THE LOADS AS READ (RR_ABI 49, 7.5, 87): at the first door every module
-     the spine puts into a slot (a breakpoint where rr_cread, an
-     alternate's, or rr_gread, a group's, has the image at ES:0, CX bytes -
-     after a DELTA's runs are added) is the BUILT module byte for byte:
+     the spine puts into a slot (a breakpoint where rr_cread, DBG's, or
+     rr_gread, THE DOOR's reads' - a base, a delta added to it, THE IMAGE's
+     modules, 7.6 - has the image at ES:0, CX bytes) is the BUILT module
+     byte for byte:
      this machine's VID and R3D builds - on these three machines DELTAS
      against VIDH and R3DH (`rr3dh`), the base - FLT, NAV, SCR, SHL, SND,
      STN, DBG;

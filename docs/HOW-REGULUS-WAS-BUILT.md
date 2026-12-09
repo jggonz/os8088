@@ -7155,6 +7155,51 @@ table with 80 bytes of records and a new trigger - about +150 bytes for
 nothing a player sees - so it was left as it is. The ROUTE hail intercept
 moves `RR_SIMVER`; it is the next round's.
 
+## Everything as one part (`RR_ABI` 135, 2026-12-09)
+
+**The story.** The owner's sentence of the day before - *"we always load
+everything except the individual renderer type and the cockpit art, so we
+can store the rest as one 'part' on disk"* - had been answered with four
+groups, beside seven alternate parts and two composer parts. This takes it
+literally (REGULUS-SPEC 7.6): THE EVERYTHING PART (a section A of the two
+bases and the data, then THE IMAGE, ONE stream of the whole module block as
+the carve lays it) and THE KITS (each machine's R3D delta, VID delta, pilot
+store and composer, lying together). A first door is three runs - the kit,
+section A, THE IMAGE - in 4 READ_ATs and one per 64KB page crossed, where
+the groups' door made 11 or more.
+
+**Decisions.** One stream of the block, zeros and all, packs better than
+stream-a-member (NAV and SCR together find what the old SCR delta found, so
+SCR stopped being a delta). The price is the catch: nothing can recover one
+member of THE IMAGE without decoding it all. So nothing tries: a delta's
+base no longer uses slot M1 as scratch (it uses the block's bottom at a
+door that re-lays the block anyway), an EVICT re-reads THE IMAGE, a re-cut
+is a first door, and the composer's lone re-read is an `op_into` row over
+its kit member. The reload seam (7.6.3 as it was) went: there are no halves
+to reload. The kernel undoes a near-call filter only under 64KB of output,
+so the host filters each module of THE IMAGE where that helps and the spine
+undoes it per module with the kernel's own `LZ_UNE8`. The coordinator asked
+for the pilot store F2 to be a member of its own between the VGA kit and
+the CGA kit, so the follow-up that derives CGA's portraits from F2 drops F1
+and moves CGA's run without a format change.
+
+**Discoveries.** The unicorn harness that ran the groups' reader was
+rewritten to run the new door at every machine, through an EVICT, every
+re-cut, the composer alone and a padded section A. Breaking `rr_dapply` or
+the filter flag on purpose turned it red; it found nothing wrong with the
+door as written. The layout needed one new rule: the module block's last
+slot is sized to THE IMAGE's end plus a sector's slack, or the in-place
+expansion would have had 458 bytes of margin by luck.
+
+**Measured.** `REGULUS.O88` 276,895 -> 236,143 bytes with LZB streams
+(266,911 with `RRZ=lz4`), 274 -> 234 clusters of the 360KB disk (after the
+encounter pack's merge, which took `RR_ABI` 134 first); the spine
++617 bytes; the launch claim unchanged; no adapter's block moved. **Not
+measured**: the door's time. LZB decodes at about four times LZ4's cycles a
+byte, and a first door expands about 300KB, so 7.6.3 PREDICTS several
+seconds MORE at a 5150's first door with `RRZ=lzb` than with `RRZ=lz4` -
+the number the final pass's MartyPC rows have to settle.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
