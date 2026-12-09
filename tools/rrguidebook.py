@@ -741,11 +741,22 @@ def utils_section(hide):
 
 def items_section(hide):
     out = ['<h2 id="items">5. Trade goods and cargo</h2>']
-    out.append("<p>rrship.ITEMS' goods and cargo (weapons, utilities and parts are items too, above). The "
-               "line is the station panel's (GOOD_DESC). Markets stock %s, each by a draw (STN_NUM goods %d/256); "
-               "a kill's pod holds one of KILL_ITEMS (%s) when it drops no weapon.</p>"
-               % (", ".join(SH.ITEMS[i]["name"] for i in SH.STN_GOODS), SH.STN_NUM["goods"],
-                  ", ".join(SH.ITEMS[i]["name"] for i in SH.KILL_ITEMS)))
+    out.append("<p>rrship.ITEMS' goods and cargo (weapons, utilities and parts are items too, above). A TRADE "
+               "GOOD is an item with ITF_GOODS (a flag: what a talk's takecargo takes). The line is the station "
+               "panel's (GOOD_DESC; the five goods more say, docked, MADE HERE or WANTED HERE). Markets stock %s, "
+               "each by a draw (STN_NUM goods %d/256); a kill's pod holds one of KILL_ITEMS (%s) when it drops no "
+               "weapon. The five goods more (REGULUS-SPEC 19.18.16) are priced %d%% under the level where a "
+               "station makes one and %d%% over it where one is wanted.</p>"
+               % (", ".join(SH.ITEMS[i]["name"] for i in SH.MKT_GOODS), SH.STN_NUM["goods"],
+                  ", ".join(SH.ITEMS[i]["name"] for i in SH.KILL_ITEMS), SH.STN_NUM["g2bias"],
+                  SH.STN_NUM["g2bias"]))
+    import rrgal as G_
+    kinds = {G_.M_STATION: "HIGHDOCK", G_.M_HUB: "trade hubs", G_.M_SPINDLE: "ports",
+             G_.M_REFINERY: "works", G_.M_BASTION: "forts"}
+
+    def where(ws):
+        return ", ".join(kinds[SH._GM[w]] if isinstance(w, str) else F.FACTIONS[w]["word"] for w in ws)
+    g2 = {it: (where(m), where(w)) for it, m, w in SH.STN_GOODS2}
     rows = []
     for i in range(1, SH.ITEM_N):
         it = SH.ITEMS[i]
@@ -756,9 +767,11 @@ def items_section(hide):
         kw = next((t for f_, t in SH.GOOD_WORD if it["flags"] & f_), "TRADE GOOD")
         rows.append((Raw('<span id="%s">%s %s</span>' % (aid("item", it["name"]), icon_img(IC.ORDER[it["glyph"]], 2),
                                                          esc(it["name"]))),
-                     it["label"], kw, SH.GOOD_DESC.get(i, DASH), it["mass"], it["stack"], it["value"] or DASH,
-                     "yes" if i in SH.STN_GOODS else "no"))
-    out.append(grid_table(("item", "label", "kind", "panel line", "t a unit", "stack", "base CR", "market"), rows))
+                     it["label"], kw if SH.is_goods(i) or kw != "TRADE GOOD" else "CARGO",
+                     SH.GOOD_DESC.get(i, "docked: MADE HERE / WANTED HERE" if i in g2 else DASH), it["mass"], it["stack"], it["value"] or DASH,
+                     "yes" if i in SH.MKT_GOODS else "no", g2.get(i, (DASH, DASH))[0], g2.get(i, (DASH, DASH))[1]))
+    out.append(grid_table(("item", "label", "kind", "panel line", "t a unit", "stack", "base CR", "market",
+                           "made at (cheap)", "wanted at (dear)"), rows))
     return "".join(out)
 
 

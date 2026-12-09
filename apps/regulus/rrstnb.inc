@@ -361,5 +361,7 @@ st_qty      equ st_sofs + 1     ; dw THE QUANTITY (19.18.15): SELL's, BUY's,
 st_qcap     equ st_qty + 2      ;   REARM's (0FFFFh: REARM ALL); st_buy's cap
 st_qlft     equ st_qcap + 2     ;   and what is left of it; REARM's MAX
 st_qmax     equ st_qlft + 2
-ST_BSS      equ st_qmax + 2 - rr_image_end ; (part B's bytes: STN's bss)
+st_g2k      equ st_qmax + 2     ; db x STN_NG2: the five goods more's KIND
+                                ;   here (19.18.16, st_g2s: 1 made, 2 wanted)
+ST_BSS      equ st_g2k + STN_NG2 - rr_image_end ; (part B's bytes: STN's bss)
 %endif

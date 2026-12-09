@@ -313,7 +313,7 @@ MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
 STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "the ENCOUNTERS' talks (E1-E2's +2 KB) in REGULUS.ENC's chunks "
             "since E3 (23.14), not the store")
-TLK_BYTES = (14417, "the station core's own small tables (the hull's "
+TLK_BYTES = (14452, "the station core's own small tables (the hull's "
              "patterns, the grade squares, the lamps, F2's TANKER name) in STC "
              "read cs:, out of THE FRONT - TLK's image + bss (REGULUS-SPEC "
              "19.13.3, RR_ABI 126); +49 at RR_ABI 127 for PANNIER's two hold "
@@ -331,7 +331,12 @@ TLK_BYTES = (14417, "the station core's own small tables (the hull's "
              "slot still 14 KB; +86 at RR_ABI 138 (missions M1, REGULUS-SPEC "
              "24.12: st_tisg, a crate's and the keepsake's flag test at "
              "st_tcargo and the hand-over) - 14,417 at the merge, slot M5 "
-             "15 KB (RAM_KB)")
+             "15 KB (RAM_KB); +35 at RR_ABI 141 (REGULUS-SPEC 19.18.16, "
+             "the five goods more): +100 their item rows in THE FRONT, +5 "
+             "st_stk (ten goods), st_tisg folded into st_tcargo reading "
+             "ITF_GOODS through st_item (its two loops one), -48 the "
+             "record's tables (STN_CTABLES) moved into the core, read cs:, "
+             "+5 bss")
 
 
 def shl_map(src, rrgen):
