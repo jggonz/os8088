@@ -85,7 +85,7 @@ launch the game asks the kernel for no memory. Rows, in order:
 | next four | THE GROUPS (7.6, `RR_ABI` 87), `OP_SEG, OP_LAZY \| OP_SELF`, PLAIN: the data group (7.6.5), the flight half (FLT, NAV, SCR as a delta against NAV, the TEXT, the ART), the shell half (SHL and STN; SND too until `RR_ABI` 117) and the pages (SND and TLK, 7.6.7), a read each. (Until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
 | next two | the cockpit composers (13.2.1), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into THE COMPOSER'S HOME at the door | - | - |
 | next | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
-| last | THE COMPOSER'S HOME (13.2.1, `RR_ABI` 87), `OP_SEG, OP_ZERO`: the larger composer and its bss | derived | `RR_CK_KB` |
+| last | THE COMPOSER'S HOME (13.2.1, `RR_ABI` 87), `OP_SEG, OP_ZERO`: the larger composer and its bss - and in a run, THE RUN'S RAM (13.2.2, `RR_ABI` 123) | derived | `RR_CK_KB` |
 
 Slots M2, M3 and M4 are the last slots (numbers 6, 7 and 8; 7, 8 and 9
 until `RR_ABI` 108, below) so that no other slot's number moved when each
@@ -611,6 +611,8 @@ calls neither, so the nesting is one deep.
 | 24 | `RRSV_RUN` | AL = `RRRQ_SAVE`, `RRRQ_END` (ES:DI = the record's new META, 16 bytes) or `RRRQ_CONT` | the RUN RECORD at `RR_RUN_OFF` and `SYSTEM\APPDATA\REGULUS.RUN` (18.22): SAVE packs STATE's RUN block into it and writes the file, END takes the META SHL worked out and saves, CONT puts a LIVE record's run into STATE. A file write inside the bracket (`RRSV_DEFER` in a real-mode bracket on kern_mega: written after it). `RR_ABI` 29 |
 | 25-27 | `RRSV_TOPIC`, `RRSV_TENTRY`, `RRSV_PAUSE` | | 19.11.2, 19.12.2 |
 | 28 | `RRSV_FLUSH` | - | a write `RRSV_FWRITE` kept for the bracket's exit (`RRSV_DEFER`) is wanted NOW: CF=0 none is kept; CF=1 THE RETURN DOOR after this frame, which writes it (`rr_dwrite`) before the bracket is entered again. SHL's NEW RUN, whose bss is the black box's buffer (15.4.1). `RR_ABI` 118 |
+| 29 | `RRSV_UNLZB` | DS:SI = an LZB stream of CX bytes, ES:DI = the room | 19.11.6: unpacked by the spine's `rr_unlzb`, DI past the last byte. `RR_ABI` 122 |
+| 30 | `RRSV_RUNRAM` | - | THE RUN'S RAM (13.2.2): CF=0 ES:DI = the composer's home past `RRCK_LHEAD`, CX its bytes, AL = 1 lent before and as it was left, 0 fresh; CF=1 not in a run, a recording playing, or the run's cockpit not composed. No read, any bracket, any kernel. `RR_ABI` 123 |
 
 **`RR_SNDPOLL`** (rrabi.inc) is the one-line poll a module puts in a loop
 that can run longer than a rate period - a screen drawn whole, the
@@ -7789,6 +7791,82 @@ portrait (26 x 4 at row 51, 50 x 4 at row 166; it was 2 rows, which read as
 the frame's edge, and the gauges gave it the two more), and the READOUT where the target block's warning stripes were
 (13.3). The header grew `RPH_NURG`, the portraits' places (`RPH_PX0` ..
 `RPH_PY1`) and `RPH_SFONT` (40 bytes).
+
+#### 13.2.2 The run's RAM: the composer's home lent in a run (`RR_ABI` 123)
+
+The owner (2026-12-08): *"We don't buy during a run"* - and missions and
+encounters are the bulk of what is still to come. The composer's home
+(13.2.1, `RR_CK_KB`: 18KB, 18,180 bytes of composer and bss used on a
+Hercules, 15,674 on the others) does its work at the start of a flight and
+is dead weight for the rest of a run. It stays in the launch claim (the
+title, a demo and a SETUP flight compose with it) and is LENT, in a run, to
+the run's own work: **THE RUN'S RAM**, 18,416 bytes.
+
+**When the composer runs** (checked in the code, 2026-12-09). `rr_ckpose`
+is called by `rr_video` at every mode set and composes only when MODELS' art
+key differs from the format and `RRSN_PLAYER`. `RRSN_PLAYER` is written in
+three places, all SHL's: `sh_scen0` (a SETUP or system flight), `sh_ngo`
+(NEW RUN) and `sh_cont` (CONTINUE); the attract demo's recording is the
+fourth start. No module writes `RRSN_PLAYER` or a ship record's
+`RRSH_CLASS` inside a run: STN's shop sells parts, repairs and services,
+never a hull, and there is NO HULL PURCHASE path in the tree. So a run
+composes exactly once, at its entry; the one other way to a composition in
+a run is the format changing - a door's `rr_ckld` after the window moved to
+another adapter's display, which reads the composer back (below).
+
+**The lend: `RRSV_RUNRAM` (30).** CF=0 when STATE's scenario has
+`RRSNF_RUN` and not `RRSNF_LOAD` (no recording plays: a replay must not
+depend on it) and the art buffer holds THIS run's cockpit (the format's key
+and `RRSN_PLAYER`): ES:DI = the home at `RRCK_LHEAD` (16), CX = its bytes
+past that, AL = 1 when the home was lent before and is as its lender left
+it, 0 when it is fresh (the bytes are then whatever the composer left). The
+spine writes `RRCK_LENT` ('RX') over the composer's 'RR', so nothing calls
+the lender's bytes as code. CF=1 otherwise, the home untouched. No read, any
+bracket, any kernel (on kern_mega ES is the home's selector, or in a
+real-mode bracket its twin, `rr_rlist`).
+
+**The rules.**
+
+1. **Who.** The run's own modules - FLT, NAV, SCR, STN, TLK and the
+   mission and encounter work planned beside them (7.4) - and only inside a
+   run. Not SHL (the title, RESULT and the demo are not a run), not VID,
+   R3D or SND, which are the composer's own neighbours at a mode set.
+2. **Ask every time it is wanted.** The segment is good for the bracket it
+   was asked in: a door takes the segments afresh (7.4), so a module asks
+   again after one (`RRDF_RESUME`). It costs a far call (~47 us); a module
+   asks at its INIT or at a screen's opening, never per cell or glyph.
+3. **AL = 0 means nothing is kept.** The lender's bytes are lost when the
+   run ends, when a door read the composer back (an adapter change), and on
+   `RRMB_EVICT RRM_CK` (a test's). What must outlive that is in STATE or
+   the run's save; the run's RAM holds what can be MADE AGAIN from them - a
+   mission's working tables, an encounter's script unpacked out of the
+   store, a screen's cache. It is never saved and never read from disk in a
+   run by this rule (no new read during a run).
+4. **One lender at a time, by convention.** The spine keeps no owner: the
+   modules that share it divide it among themselves in rrabi.inc (an
+   `RRRAM_*` layout, written when the second user arrives), as STATE's
+   blocks are.
+
+**Reclaimed** at the next COMPOSITION - a flight or a run whose ship is not
+the art buffer's, the demo's - and not before: `rr_ckpose` finds no 'RR' in
+the home and takes the return door for the composer (`rr_ckreq`), exactly
+as after `RRMB_EVICT RRM_CK` (13.2.1). That costs THE RETURN DOOR once,
+2.8-4.1 s with the desktop between the brackets, where a held composer
+costs the composition alone; it is paid only after a run that took the
+lend, and only when the next start flies another ship. A start in the same
+ship composes nothing and reads nothing. (A reclaim inside the bracket at
+the run's end is refused by 7.4: nothing is read in a bracket on any
+kernel.) Today no module asks, so nothing a player sees changes;
+`t_regulus_save` runs the service as assembled (refused outside a run,
+while a recording plays, before the cockpit is composed and with another
+adapter's cockpit; lent fresh, then kept; and `rr_ckpose` then asks the
+door rather than calling into the lent bytes) with a red arm (the
+cockpit's check gone).
+
+Cost: 77 bytes of spine (`rr_sv_runram` 75, its table word 2). Off the claim:
+nothing - this is room for the run's work, not a saving (the audit's C3a;
+its C3b, the cockpits pre-composed on the host, is the one that would take
+the home off the claim, at +32KB of disk).
 
 ### 13.3 The instruments and the HUD verb
 

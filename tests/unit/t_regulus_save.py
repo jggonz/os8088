@@ -26,6 +26,10 @@ routines can be entered NEAR:
     `rrship.slot_bytes`/`run_end`/`delete_slot`, the neighbours untouched,
     CONT's block against `continue_block`; and `rrship.write_window` - the
     span od_write_at writes - against the include's own arithmetic, run;
+    and `rr_sv_runram`, THE RUN'S RAM (13.2.2): refused outside a run,
+    while a recording plays, before the run's cockpit is composed and with
+    another adapter's; lent fresh then kept, and `rr_ckpose` then asking the
+    return door rather than calling into the lent home;
   * SHL (rrshl.bin): `sh_award` against `meta_award` (visited, lanes, kills,
     REGULUS, and the saturation), `sh_rlines` - RESULT's two summary lines,
     CROWNS +n - against `result_lines`, the clock's cap included; `sh_ship` -
@@ -45,7 +49,8 @@ routines can be entered NEAR:
   * RED ARMS: `rr_rsum` with ROL made ROR must refuse a good record,
     `sh_award` with RRMT_SYS 11 must differ from meta_award, `sh_ship`
     writing SET 2 must differ from ship_record, and `fl_shipin` made a `ret`
-    must differ from ship_apply - the row can fail.
+    must differ from ship_apply, and `rr_sv_runram` without its cockpit
+    check must lend too early - the row can fail.
 
     python3 tests/unit/t_regulus_save.py [--seeds N]
 """
@@ -413,6 +418,69 @@ def spine_svc(img, S):
     ax, cf = req("RRRQ_SAVE")
     if not cf:
         bad.append("SAVE of a block that is not a run's was not refused")
+    return bad
+
+
+def spine_runram(img, S, ckkb):
+    """rr_sv_runram, THE RUN'S RAM (REGULUS-SPEC 13.2.2): refused outside a
+    run and before the run's cockpit is composed, the home untouched; lent in
+    one (ES:DI the home past RRCK_LHEAD, CX the rest, AL 0 fresh then 1 kept,
+    the composer's 'RR' gone), and rr_ckpose then asks the return door for the
+    composer rather than calling the lender's bytes"""
+    sp = Near(img)
+    MODELS, HOME = 0x4000, 0x5000
+    seg = lambda r: S["rr_segd"] + 2 * (K["RR_NSLOT"] + r)
+    sp.wr(MOD, seg(K["RRSEG_STATE"]), struct.pack("<H", STATE))
+    sp.wr(MOD, seg(K["RRSEG_MODELS"]), struct.pack("<H", MODELS))
+    sp.wr(MOD, S["rr_ckds"], struct.pack("<H", HOME))
+    sp.wr(MOD, S["rr_vid"], bytes([K["RRM_VID"]]))          # Hercules: format 0
+    scen = K["RRST_SCEN"]
+    sp.wr(HOME, 0, b"RRH\x01")                              # the composer, home
+    bad = []
+    bp = 0xE000
+
+    def ask():
+        for o in (2, 4, 6, 12):
+            sp.wr(STK, bp - o, b"\xEE\xEE")
+        ax, cf = sp.call(S["rr_sv_runram"], bp=bp)
+        es, di, cx = (struct.unpack("<H", sp.rd(STK, bp - o, 2))[0] for o in (4, 6, 12))
+        return ax & 0xFF, cf, es, di, cx
+
+    def flags(f, player, key):
+        sp.wr(STATE, scen + K["RRSN_FLAGS"], bytes([f]))
+        sp.wr(STATE, scen + K["RRSN_PLAYER"], bytes([player]))
+        sp.wr(MODELS, K["RR_ARTB_OFF"], bytes([key]))
+
+    on, run = K["RR_ARTK_ON"], K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"]
+    flags(K["RRSNF_SET"] | K["RRSNF_NEW"], 3, on | 3)     # a SETUP flight
+    if not ask()[1] or sp.rd(HOME, 0, 2) != b"RR":
+        bad.append("lent outside a run")
+    flags(run, 3, on | 5)                                   # the run's cockpit
+    if not ask()[1] or sp.rd(HOME, 0, 2) != b"RR":          # not composed yet
+        bad.append("lent before the run's cockpit is composed")
+    flags(run, 3, on | (1 << 3) | 3)                        # another format's
+    if not ask()[1]:
+        bad.append("lent with another adapter's cockpit in the buffer")
+    flags(run | K["RRSNF_LOAD"], 3, on | 3)                 # a recording plays
+    if not ask()[1] or sp.rd(HOME, 0, 2) != b"RR":
+        bad.append("lent while a recording plays")
+    flags(run, 3, on | 3)
+    al, cf, es, di, cx = ask()
+    want = (0, 0, HOME, K["RRCK_LHEAD"], ckkb * 1024 - K["RRCK_LHEAD"])
+    if (al, cf, es, di, cx) != want:
+        bad.append("the first lend: %r, not %r" % ((al, cf, es, di, cx), want))
+    if sp.rd(HOME, 0, 2) != struct.pack("<H", K["RRCK_LENT"]):
+        bad.append("the composer's 'RR' still in a lent home")
+    if ask()[:2] != (1, 0):
+        bad.append("the second lend not 'kept'")
+    sp.wr(MOD, S["rr_ckreq"], b"\x00")
+    sp.wr(MOD, S["rr_redo"], b"\x00")
+    flags(run & ~K["RRSNF_RUN"] | K["RRSNF_NEW"], 5, on | 3)  # the next start
+    sp.call(S["rr_ckpose"])
+    if sp.rd(MOD, S["rr_ckreq"], 1) != b"\x01" or sp.rd(MOD, S["rr_redo"], 1) != b"\x01":
+        bad.append("rr_ckpose over a lent home did not ask the return door")
+    if sp.rd(MODELS, K["RR_ARTB_OFF"], 1) != bytes([on | 3]):
+        bad.append("rr_ckpose over a lent home touched the art buffer")
     return bad
 
 
@@ -892,6 +960,11 @@ def main():
     check(not bad, "rr_sv_run SEL, NEW, SAVE, CONT, END, ABANDON and DEL on selected slots "
           "(deferred, a real-mode bracket's) equal rrship's image, the neighbours untouched",
           "REGULUS-SPEC 19.7: " + "; ".join(bad[:4]))
+    ckkb = int(open(os.path.join(gen, "rrlayout.inc")).read().split("RR_CK_KB equ ")[1].split()[0])
+    bad = spine_runram(spimg, SS, ckkb)
+    check(not bad, "rr_sv_runram (THE RUN'S RAM): refused outside a run, while a "
+          "recording plays and before its cockpit is composed, lent past RRCK_LHEAD in one (fresh, then kept), and the "
+          "next composition takes the return door", "REGULUS-SPEC 13.2.2: " + "; ".join(bad[:4]))
     bad = spine_load(spimg, SS)
     check(not bad, "rr_rload as assembled: no file, a good one, a doctored slot (refused "
           "ALONE, zeroed), a short and a long file, a read error - the directory and the "
@@ -938,6 +1011,14 @@ def main():
           "HERE - and the first tick's local object is rrnav.first_local's" % n,
           "REGULUS-SPEC 18.22.1: " + "; ".join(bad[:3]))
     # RED ARMS
+    i = spimg.index(b"\x26\x38\x06" + struct.pack("<H", K["RR_ARTB_OFF"]),
+                    SS["rr_sv_runram"])                     # cmp [es:art key], al
+    red = bytearray(spimg)
+    red[i + 5:i + 7] = b"\x90\x90"                        # ...and its jne gone
+    rb = spine_runram(bytes(red), SS, ckkb)
+    check(bool(rb), "RED ARM: rr_sv_runram not checking the run's cockpit lends a home "
+          "the composer is still wanted from", "the lend's guard is not tested - the row "
+          "cannot fail")
     i = spimg.index(b"\xD1\xC2", SS["rr_ssum"])             # rol dx, 1
     red = bytearray(spimg)
     red[i + 1] = 0xCA                                       # ror dx, 1

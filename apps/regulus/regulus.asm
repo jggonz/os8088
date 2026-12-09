@@ -3253,6 +3253,7 @@ rr_svtab:
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
     dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch, rr_sv_sndcue, rr_sv_run
     dw rr_sv_topic, rr_sv_tentry, rr_sv_pause, rr_sv_flush, rr_sv_unlzb
+    dw rr_sv_runram
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -4230,6 +4231,33 @@ rr_sv_unlzb:                    ; the caller's DS:SI, an LZB stream of CX
     pop ds
     mov [bp - 6], di            ; (the caller's DI: past the last byte)
     clc
+    ret
+rr_sv_runram:                   ; THE RUN'S RAM (REGULUS-SPEC 13.2.2): the
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]  ; composer's home, lent
+    mov al, [es:RRST_SCEN + RRSN_FLAGS] ; in a run whose cockpit is composed,
+    and al, RRSNF_RUN | RRSNF_LOAD      ; no recording playing (a demo's
+    cmp al, RRSNF_RUN                   ; replay never asks the lend)
+    jne .no                     ; - nothing composes again
+    mov bl, [es:RRST_SCEN + RRSN_PLAYER]    ; before the run ends (no hull
+    call rr_ckfmt               ; is bought in one), and the next composition
+    or al, bl                   ; finds no 'RR' there and takes the return
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2] ; door for it, as
+    cmp [es:RR_ARTB_OFF], al    ; after RRMB_EVICT RRM_CK (rr_ckpose)
+    jne .no
+    mov es, [rr_ckds]
+    xor ax, ax
+    cmp word [es:0], RRCK_LENT
+    jne .f
+    inc ax                      ; (AL = 1: lent before, as it was left)
+.f:
+    mov word [es:0], RRCK_LENT
+    mov [bp - 4], es
+    mov word [bp - 6], RRCK_LHEAD
+    mov word [bp - 12], RR_CK_KB * 1024 - RRCK_LHEAD
+    clc
+    ret
+.no:
+    stc
     ret
 rr_sv_pause:                    ; AL = 1 PAUSE, 0 resume (REGULUS-SPEC 19.12.2):
     and byte [rr_dbg + RRDB_FLAGS], ~RRDF_PAUSE & 0FFh  ; RRDF_PAUSE, and the

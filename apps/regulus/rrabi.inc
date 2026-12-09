@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 122         ; the spine refuses a module built with another
+RR_ABI          equ 123         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -441,6 +441,10 @@ RR_ABI          equ 122         ; the spine refuses a module built with another
                                 ; 122: RRSV_UNLZB (29, RRSV_COUNT 30) - a
                                 ; module's own data kept packed (19.11.6):
                                 ; SHL's attract demo
+                                ; 123: RRSV_RUNRAM (30, RRSV_COUNT 31) - THE
+                                ; RUN'S RAM (13.2.2): the composer's home lent
+                                ; to an in-run module once the run's cockpit
+                                ; is composed; RRCK_LENT, RRCK_LHEAD
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1091,6 +1095,9 @@ RR_ARTK_ON      equ 80h             ; a key's "holds one" bit
 RRCK_ENTRY      equ 6               ; the run-entry composer (13.2.1, read
                                     ; into slot M4 at the door): its header's
                                     ; word, the entry's offset
+RRCK_LENT       equ 5852h           ; ('RX') the home's first word while it is THE
+                                    ; RUN'S RAM (13.2.2); 'RR' the composer
+RRCK_LHEAD      equ 16              ; ...and the header the lender is kept off
 RRCK_POLL       equ 8               ; ...and its SOUND POLL, written by the
                                     ; spine before every call: dw the sound-
                                     ; due word's offset, dw its segment (the
@@ -1642,7 +1649,14 @@ RRSV_UNLZB      equ 29          ; DS:SI -> an LZB stream of CX bytes (the
                                 ;   the last byte. No read, any bracket, any
                                 ;   kernel; the room is the caller's to know
                                 ;   (REGULUS-SPEC 19.11.6, RR_ABI 122)
-RRSV_COUNT      equ 30
+RRSV_RUNRAM     equ 30          ; THE RUN'S RAM (REGULUS-SPEC 13.2.2): in a
+                                ;   run (RRSNF_RUN) whose cockpit the art buffer
+                                ;   holds, CF=0 ES:DI -> the composer's home
+                                ;   past its header, CX its bytes, AL = 1 lent
+                                ;   before and as it was left, 0 fresh; CF=1
+                                ;   not in a run, or its cockpit not composed.
+                                ;   No read, any bracket; ask again after a door
+RRSV_COUNT      equ 31
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,
