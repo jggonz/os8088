@@ -79693,7 +79693,10 @@ mode's suspend is an unload and a reload (§51.11), so after one DOS session
 on an ES1868 with a wavetable header, MIDIRack had no MPU-401 until SOUND.DRV
 was unloaded and loaded by hand. That reload found it because the failed
 probe's RESET had taken the card out of UART mode. MartyPC's recording MPU
-(patch 09) acknowledges either way, so no MartyPC row could see it.
+(patch 09) acknowledges either way, so no MartyPC row could see it. 86Box's
+MPU queues no ACK there. On its ES1868 (`vm/pentium-ess`) main's driver lost
+330h across the System menu's Restart (`int 19h`, no card reset), and this
+driver kept it (docs/ESS-SOUND.md).
 
 Three changes, with no new verb:
 

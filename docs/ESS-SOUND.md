@@ -150,5 +150,12 @@ driver had left the MPU in UART mode, and a real MPU in UART mode does not
 acknowledge a RESET. The reload's probe therefore refused it. Its RESET still
 took the card out of UART mode, which is why the second, manual reload found
 it. §34.13.3 records the fix. MartyPC's MPU acknowledges either way, so
-`tests/essaux.py` models the real behaviour on scripted ports. No physical
-ES1868 run is claimed for either change.
+`tests/essaux.py` models the real behaviour on scripted ports.
+
+86Box's MPU-401 does model it (`snd_mpu401.c`: a RESET in UART mode queues
+no ACK). On `vm/pentium-ess`, an ES1868 with its MPU at 330h, main's driver
+found 330h at boot and then **none** after the System menu's Restart. That
+restart is an `int 19h` that resets no card, which is the same probe a DOS
+mode reload makes. This branch's driver found 330h both times. On the same
+machine Mixer showed Aux B live with mask 023Fh ([captures](ess-sound/)).
+86Box is not a physical ES1868, and no field run is claimed.
