@@ -206,7 +206,9 @@ def x1_bad(sr, kb):
 # comes undone fails here (the audit's Part B, its item named)
 RAM_KB = {"M1": (44, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
-                     "(19.11.6)")}
+                     "(19.11.6)"),
+          "M5": (20, "TLK without the ships' outlines, STN's alone "
+                     "(REGULUS-SPEC 19.13.2)")}
 MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
 STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5)")
 
@@ -232,6 +234,25 @@ def shl_map(src, rrgen):
             if m:
                 syms[m.group(2)] = int(m.group(1), 16)
         return syms
+
+
+def tlk_kb(src, rrgen):
+    """KB of slot M5 that rrtlk.asm's text (or a doctored copy's) needs:
+    image + bss (a group member: no loader's room), None if it does not
+    assemble"""
+    with tempfile.TemporaryDirectory() as tmp:
+        a = os.path.join(tmp, "rrtlk.asm")
+        open(a, "w").write(src)
+        out = os.path.join(tmp, "o.bin")
+        inc = ["-I", os.path.join(ROOT, "apps") + "/",
+               "-I", os.path.join(ROOT, "apps", "regulus") + "/",
+               "-I", rrgen + "/"]
+        r = subprocess.run(["nasm", "-f", "bin", "-w+error"] + inc + ["-o", out, a],
+                           capture_output=True, text=True)
+        if r.returncode:
+            return None
+        b = open(out, "rb").read()
+        return -(-(len(b) + u16(b, K["RRH_BSS"])) // 1024)
 
 
 def b1_bad(syms):
@@ -706,6 +727,15 @@ def main():
     red = src.replace("%assign SB SH_SBUF_SB ", "%assign SB SB ", 1)
     check(red != src and b1_bad(shl_map(red, rrgen)) != [], "B1's red arm: "
           "the overlay taken out is refused")
+    # STN/TLK: the ships' outlines are STN's alone - TLK's records keep the
+    # words, 0; the red arm takes STN_NOWORDS out (the words and outlines back)
+    src = open(os.path.join(ROOT, "apps", "regulus", "rrtlk.asm")).read()
+    eq(tlk_kb(src, rrgen), kb[SLOTS.index("M5")], "this row assembles TLK to the "
+       "slot the build carved")
+    red = src.replace("%define STN_NOWORDS", "", 1)
+    rk = tlk_kb(red, rrgen)
+    check(red != src and rk is not None and rk > RAM_KB["M5"][0], "STN/TLK's red arm: "
+          "TLK with STN's outlines and words (%s KB) is past the ratchet" % rk)
     # B3: THE PACKED STORE (19.11.5) - the store the build laid, and the
     # same layout with every topic kept whole (the red arm) above the line
     import rrtext as X

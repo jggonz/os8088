@@ -19296,6 +19296,50 @@ taking turns in one slot - was weighed and refused: every turn would be a
 read inside the bracket (6.3: none is allowed; kern_mega refuses one) or a
 copy of the other's image and bss kept somewhere, which is the same RAM.
 
+**The core counted once** (the RAM audit's prime target, 2026-12-09).
+MEASURED by label spans in TLK's image (18,043 bytes after the fence
+below): the shared source is **10,688 bytes** of it - `rrstnc.inc` 6,318,
+`rrstn.inc`'s tables 1,811, `rrarms.inc` 1,165, `rrderive.inc` 1,141,
+`rrdtab.inc` 147, `rrstnrec.inc` 106 - and TLK's own 7,355 (`rrtalk.inc`
+3,504, `rrstnpg.inc` 1,753, `rrintel.inc` 1,192, `rrtalkd.inc` 405, the
+module 331, `rrsitet.inc` 94, the header 76). A reachability walk from
+TLK's six verbs (every label a reference reaches, tables included) leaves
+299 bytes unreached: the core really is what TLK runs - `st_hud` through a
+talk's TAKE (`st_tact` -> `st_pstat`), `st_srec` through a page's opening,
+`st_item` through a requirement's check - so FENCING the core finds no more
+than the outlines did.
+
+- **Taken: the ships' outlines are STN's alone.** `rrstn.asm`'s ship
+  screen is the one reader of a class record's two outline words
+  (`LT_OUT`); TLK reads the records for their numbers (`STNC_MASK` in a
+  talk's condition). `rrship.py` emits the words through `STN_OUTP()`, 0
+  under `STN_NOWORDS`, and fences the outlines themselves (`STN_OUTBYTES`,
+  586) out of TLK. TLK 18,629 -> 18,043 bytes, **slot M5 21 -> 20KB** (188
+  idle), group 3 22,639 -> 22,031 packed, the launch claim 383 -> 382KB.
+  No `RR_ABI` change (no layout moves; TLK's outline words are never read).
+  `t_regulus_budget` holds M5 at 20KB, its red arm TLK assembled without
+  `STN_NOWORDS` (22KB).
+- **NOT taken, the owner's decision: one segment for both** ("the slot
+  pair"). The only mechanism that holds the core once without a far call
+  per row and glyph is TLK running IN STN'S SEGMENT: slot M5 carved
+  directly after M4, TLK assembled at `ORG` M4's size, its six verbs
+  two-instruction stubs that enter STN's CS and DS, its references to the
+  core and the bss chain STN's own addresses (out of STN's map at build
+  time), the bss SHARED again as it was before the split (TLK's INIT then
+  must not clear a field STN owns: `st_scr` today). PREDICTED: M5 20 ->
+  8KB (-12KB of the claim: TLK's 10,688 of core and its 2,249 of bss),
+  group 3 ~ -8.5KB of disk; no call gets slower. **What it costs is the
+  split's own reason**: STN and TLK share 64KB again - 44KB STN's, ~8KB
+  TLK's, 12KB of growth between them where today STN has 20KB and TLK
+  44KB of their segments - and TLK can no longer be built or loaded
+  without the STN it was built against (`rr_mload` would check STN's
+  build stamp). The missions and encounters the split made room for are
+  TLK's growth, so this is a trade only the owner can make. A far-call
+  library (the core in a segment of its own) was weighed and refused: the
+  row putter and the text run are called per row and per string from
+  both modules' own code (~47 us each), and the core's tables and bss
+  would need a segment override at every reference in 6.3KB of code.
+
 `RR_ABI` 117 (built as 116; 116 went to civil ships, 22.15, at the merge): `RRM_TLK` 19, `RRS_M5` 9, `RR_NSLOT` 10 (the debug block's
 `RRDB_SLOTID` 46 -> 48, ten bytes to 57: section 9), the link's four
 fields, the fourth group. Rows: `regulus-hold`, `regulus-arrival`,

@@ -4982,6 +4982,10 @@ def emit_stn(outdir):
                         p.get('shield_max', 0), p.get('drive', 0), p['w']['kind'] if 'w' in p else 0,
                         p['name'].encode().ljust(10, b'\0'))
         L.append('    db %s' % ', '.join(str(x) for x in b))
+    # THE OUTLINES are STN's alone (rrstn.asm's ship screen draws them): TLK
+    # (STN_NOWORDS) reads the class records for their numbers, so its records
+    # keep the two words, 0, and the outlines are not in its image
+    L += ['%ifdef STN_NOWORDS', ' %define STN_OUTP(x) 0', '%else', ' %define STN_OUTP(x) x', '%endif']
     L.append('stn_classes:')
     for k, c in enumerate(CLASSES):
         lat = A.CLASSES[k][2]
@@ -4994,7 +4998,7 @@ def emit_stn(outdir):
         L.append('    dw %d, %d, %d' % (c['hull_max'], c['shield_max'], c['energy_max']))
         L.append('    db %d, %d, %d, %d, %d, %d' % (c['armour'], c['plant'], c['drive'], c['mass'],
                                                   S.wk(c['w'][0]), S.wk(c['w'][1])))
-        L.append('    dw stn_out%d_0, stn_out%d_1' % (k, k))
+        L.append('    dw STN_OUTP(stn_out%d_0), STN_OUTP(stn_out%d_1)' % (k, k))
         L.append('    db %d, %d, %d' % (c['jtank'], c['stank'], c['flares']))
     L.append('stn_stats:          ; derive(class): the stock block STN loads (19.3)')
     for k in range(CLASS_N):
@@ -5002,6 +5006,7 @@ def emit_stn(outdir):
         L.append('    db %s' % ', '.join(str(x) for x in b))
     L.append('STN_STATSZ equ %d' % len(derive(0)))
     total = 0
+    L.append('%ifndef STN_NOWORDS')
     for k in range(CLASS_N):
         for fi, (form, _) in enumerate(OUT_FORMS):
             gx, gy, pw, ph, polys = stn_layout(k, form)
@@ -5013,6 +5018,7 @@ def emit_stn(outdir):
             assert all(0 <= x <= 255 for x in b)
             total += len(b)
             L.append('stn_out%d_%d: db %s' % (k, fi, ', '.join(str(x) for x in b)))
+    L.append('%endif')
     L.append('STN_OUTBYTES equ %d' % total)
     # THE STATIONS (19.18): STN_NUM, the services' bits, the items' ids
     import rrgal as G_
