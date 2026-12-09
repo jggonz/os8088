@@ -541,6 +541,20 @@ def provoked(run, flags, edisp):
     return bytes(run), flags & ~S.SF_PROV & 0xFF, True
 
 
+def visited(run, here):
+    """17.12.1.4: NAV's si_tick's WHERE YOU HAVE BEEN at a run's tick (after
+    the civil fact) - rrnav.visit_tick on the block's run_vnode and run_vis
+    for its node and HERE -> run."""
+    G = _gal()
+    run = bytearray(run)
+    vo, wo = G.run_at('run_vnode'), G.run_at('run_vis')
+    vn, vis = N.visit_tick(run[G.run_at('run_node')], here, run[vo],
+                           struct.unpack_from('<H', run, wo)[0])
+    run[vo] = vn
+    struct.pack_into('<H', run, wo, vis)
+    return bytes(run)
+
+
 def take_spent(run, rec, node, here):
     """22.16: a site's content TAKEN at POI `here` (R's take, SCR's nv_kwork;
     or a take talk's TF_TAKEN, nv_sitet) - the POI's SITEF_SPENT and the

@@ -993,8 +993,15 @@ def emit(outdir):
     import rrpanel
     L.append("nv_sfont:                   ; the cockpit's small font (rrpanel.SFONT)")
     sf = rrpanel.sfont_bytes()
+    assert len(sf) == 66 * 3
+    r = N.GDOT_ROWS                     # (17.12.1.4) glyph 66: the centred dot
+    sf += bytes(((r[0] << 4) | r[1], (r[2] << 4) | r[3], (r[4] << 4) | r[5]))
     for k in range(0, len(sf), 12):
         L.append("    db " + ", ".join(str(b) for b in sf[k:k + 12]))
+    L.append("NV_GDOT equ %d                ; nv_gput's code for it (rrnav.VIS_DOT)" % N.VIS_DOT)
+    L.append("NV_GDOTG equ 66               ; its glyph: the small font's, nv_gdot8")
+    L.append("nv_gdot8:                   ; the dot on Hercules' 8 x 8 (rrnav.GDOT8)")
+    L.append("    db " + ", ".join("%d" % b for b in N.GDOT8))
     assert THR_MODELS[:3] == [0, 1, 2] and THR_MODELS[3:] == list(range(THR_MODELS[3], THR_MODELS[3] + len(THR_MODELS) - 3))
     L.append("nv_sthr:                    ; a hull's THREAT by tier band, 2 bits a band (19.11.4)")
     L.append("    db " + ", ".join("%d" % b for b in thr_row()))

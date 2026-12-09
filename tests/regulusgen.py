@@ -968,6 +968,15 @@ def fly_run(m, p, tag, gseed, cyc, docked=False, cls=0):
               "%s: the docked start's station records %s (rrship.docked_start %s)"
               % (tag, blk[at:at + 8].hex(), dk[at:at + 8].hex()))
         blk[at:at + n] = wb[at:at + n]
+    # (17.12.1.4) WHERE YOU HAVE BEEN: a tick at the start's place has set
+    # its bit for this node (rrsite.visited) - or no tick has run yet
+    import rrsite
+    vo = G.run_at("run_vnode")
+    vw = rrsite.visited(bytes(wb), R.first_station(got))[vo:vo + 3]
+    check(blk[vo:vo + 3] in (wb[vo:vo + 3], vw),
+          "%s: NEW RUN's marks %s (want %s: the start's place been at, or %s: no tick yet)"
+          % (tag, blk[vo:vo + 3].hex(), vw.hex(), wb[vo:vo + 3].hex()))
+    blk[vo:vo + 3] = wb[vo:vo + 3]
     k = next((i for i in range(len(wb)) if blk[i] != wb[i]), None)
     check(k is None, "%s: the RUN block after NEW RUN %04X differs from rrgal.new_run "
           "at byte %s (guest %s, rrgal %s)" % (tag, gseed, k,

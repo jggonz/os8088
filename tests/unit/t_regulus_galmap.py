@@ -441,6 +441,85 @@ def _rows(scr, seeds, cells, lw, seen, tag):
     return bad, n
 
 
+def marks(scr, seeds, lst):
+    """(17.12.1.4) WHERE YOU HAVE BEEN: every list row's first cell is
+    rrnav.map_mark - '+' HERE, the centred dot for a bit of the RUN block's
+    RRRN_VIS, else blank - in a run, and no dot out of one; on both
+    layouts -> (what differs, rows, dots)"""
+    geo = (T.MOD << 4) + scr.ctx + K["RRC_GEOM"] + K["RRG_SW"]
+    keep = bytes(scr.mu.mem_read(geo, 4))
+    lyat = (T.MOD << 4) + scr.lyat
+    keepl = bytes(scr.mu.mem_read(lyat, 2))
+    try:
+        bad, n, dots = [], 0, 0
+        for name, w, h in (("nv_lylo", 320, 200), ("nv_lyh", 720, 348)):
+            scr.mu.mem_write(lyat, struct.pack("<H", lst.label(name)))
+            scr.mu.mem_write(geo, struct.pack("<HH", w, h))
+            b, k, d = _marks(scr, seeds)
+            bad += b
+            n += k
+            dots += d
+            if bad:
+                break
+    finally:
+        scr.mu.mem_write(geo, keep)
+        scr.mu.mem_write(lyat, keepl)
+    return bad, n, dots
+
+
+def _marks(scr, seeds):
+    import random
+    rnd = random.Random(1209)
+    bad, n, dots = [], 0, 0
+    for seed in seeds:
+        g, blk, _ = G.new_run(seed)
+        for at in range(0, len(g["nodes"]), 5):
+            sy = state(scr, g, blk, [at], True)
+            np_ = len(sy["pois"])
+            for _ in range(3):
+                here = rnd.choice(list(range(np_)) + [0xFF])
+                vis = rnd.getrandbits(16)
+                for run in (True, False):
+                    scr.poke(NV + NVB["FLAGS"], [N.NVF_FUEL if run else 0])
+                    scr.poke(NV + NVB["HERE"], [here])
+                    scr.poke(RUN + K["RRRN_VIS"], struct.pack("<H", vis))
+                    for i in range(np_):
+                        scr.puts = []
+                        scr.near("nv_mrow", ax=i)
+                        got = [c for x, c in scr.puts if x == 0]
+                        want = N.map_mark(i, here, vis if run else 0)
+                        n += 1
+                        dots += want == N.VIS_DOT
+                        if got != [want]:
+                            bad.append("seed %04X node %d POI %d HERE %d vis %04X %s: the first "
+                                       "cell %r, rrnav.map_mark %r" % (seed, at, i, here, vis,
+                                                                       "a run" if run else "no run",
+                                                                       got, want))
+                            return bad, n, dots
+    return bad, n, dots
+
+
+def dotglyph(scr, lst):
+    """(17.12.1.4) the centred dot as nv_gput draws it: Hercules' 8 x 8 is
+    rrnav.GDOT8, the small font's glyph 66 rrnav.GDOT_ROWS -> what differs"""
+    bad = []
+    a = lambda nm: (T.MOD << 4) + lst.bss(nm)
+    lw = 8
+    for font, want in ((0, list(N.GDOT8)), (1, [r << 4 for r in N.GDOT_ROWS] + [0, 0])):
+        scr.mu.mem_write(a("nv_lfont"), bytes([font]))
+        scr.mu.mem_write(a("nv_lr0"), struct.pack("<H", 0))
+        scr.mu.mem_write(a("nv_lw"), struct.pack("<H", lw))
+        scr.mu.mem_write(a("nv_lmask"), bytes(8 * lw))
+        scr.mu.reg_write(UC_X86_REG_CX, 0)
+        scr.near("nv_gput", ax=N.VIS_DOT)
+        m = bytes(scr.mu.mem_read(a("nv_lmask"), 8 * lw))
+        got = [m[r * lw] for r in range(8)]
+        if got != want or any(m[r * lw + c] for r in range(8) for c in range(1, lw)):
+            bad.append("font %d: the dot's rows %r, rrnav %r" % (font, got, want))
+    scr.mu.mem_write(a("nv_lfont"), bytes([0]))
+    return bad
+
+
 def titles(scr, seeds, lst):
     """(17.12.1.3) the system map's title: nv_fmap's first line (on the 320
     layout, the narrower) is rrnav.map_title - SYSTEM, the name, the
@@ -802,6 +881,35 @@ def main():
         N.map_held = keep
     check(wb, "RED ARM: a HELD BY naming the system's primary for every POI parts from the "
           "guest", "if not, the lines compare nothing")
+    # (17.12.1.4) WHERE YOU HAVE BEEN: the list's first cell, and the dot
+    mb, mn, md = marks(rs, seeds[:3], lst)
+    check(not mb and md > 20, "the system map's list: every row's first cell is rrnav.map_mark - "
+          "'+' HERE, the centred dot where RRRN_VIS has the POI's bit, blank else, and no dot "
+          "out of a run (%d rows, %d dots)" % (mn, md), "REGULUS-SPEC 17.12.1.4: " + "; ".join(mb[:1]))
+    gb = dotglyph(rs, lst)
+    check(not gb, "nv_gput's code NV_GDOT draws the centred dot: Hercules' 8 x 8 rrnav.GDOT8, "
+          "the small font's glyph 66 rrnav.GDOT_ROWS", "REGULUS-SPEC 17.12.1.4: " + "; ".join(gb))
+    a = lst.label("nv_mrow")
+    k = img.find(bytes([0xB0, N.VIS_DOT]), a, a + 80)        # mov al, NV_GDOT
+    if check(k > 0, "nv_mrow's `mov al, NV_GDOT` is where the red arm looks",
+             "the red arm would patch nothing"):
+        red = bytearray(img)
+        red[k:k + 2] = b"\x90\x90"                          # no dot, ever
+        rm = Map2(bytes(red), text, lst)
+        rm.call(K["RRV_INIT"])
+        mb, _, _ = marks(rm, seeds[:1], lst)
+        check(mb, "RED ARM: a list that never puts the dot parts from rrnav.map_mark",
+              "if not, the marks compare nothing")
+    a = lst.label("nv_gput")
+    k = img.find(bytes([0xB0, 66]), a, a + 24)             # mov al, NV_GDOTG
+    if check(k > 0, "nv_gput's `mov al, NV_GDOTG` is where the red arm looks",
+             "the red arm would patch nothing"):
+        red = bytearray(img)
+        red[k + 1] = ord('?') - 32                          # the dot drawn as '?'
+        rm = Map2(bytes(red), text, lst)
+        rm.call(K["RRV_INIT"])
+        check(len(dotglyph(rm, lst)) == 2, "RED ARM: a dot drawn as '?' parts from rrnav's glyph "
+              "on both fonts", "if not, the glyph compares nothing")
     tb, tn, ty = titles(rs, seeds[:3], lst)
     check(not tb and 0 < ty, "the system map's title is rrnav.map_title - the primary faction "
           "once (%d systems, %d with one)" % (tn, ty), "REGULUS-SPEC 17.12.1.3: " + "; ".join(tb[:1]))

@@ -357,5 +357,9 @@ st_cpop     equ st_edg + ST_NEDGE * ST_ESZ
 ST_PSVSZ    equ 58 * 24 * 2     ; (19.14.5: 58 rows, the detail's rule kept)
 st_psv      equ st_cpop + STN_PANR * 41 * 2
 st_sofs     equ st_psv + ST_PSVSZ ; db OUTFIT's slots' window (19.14.5)
-ST_BSS      equ st_sofs + 1 - rr_image_end ; (part B's bytes: STN's bss)
+st_qty      equ st_sofs + 1     ; dw THE QUANTITY (19.18.15): SELL's, BUY's,
+st_qcap     equ st_qty + 2      ;   REARM's (0FFFFh: REARM ALL); st_buy's cap
+st_qlft     equ st_qcap + 2     ;   and what is left of it; REARM's MAX
+st_qmax     equ st_qlft + 2
+ST_BSS      equ st_qmax + 2 - rr_image_end ; (part B's bytes: STN's bss)
 %endif
