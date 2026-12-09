@@ -1,0 +1,36 @@
+# RobotChess Sound Blaster effects (SPEC.md 142.6). The source of every clip in
+# this folder is `python3 tools/roboches_sfx.py` (`make robochessfx`): each is
+# synthesized there from oscillators, LFSR noise, filters and envelopes. The
+# WAVs are committed and the build packs them with
+# `tools/os88speak.py pack apps/roboches/sfx/sfx.toml` (SPEC.md 143.1).
+#
+# The rate is the voice bank's, because apps/os88sbmix.inc mixes clips of both
+# banks into one stream (SPEC.md 143.4). The robots come first in PIECE ORDER,
+# so SFX_ROW_ATTACK is indexed by piece type - 1, as the voices' rows are.
+# A line's text is what the effect is, for the include's comments.
+
+[bank]
+name = "RCSFX"
+rate = 5000
+prefix = "SFX"
+
+[voice.pawn]
+lines = { attack = "Sentry Bot zap" }
+
+[voice.knight]
+lines = { attack = "Strider Mech lance charge" }
+
+[voice.bishop]
+lines = { attack = "Arc Priest lightning" }
+
+[voice.rook]
+lines = { attack = "Fortress Mech cannon" }
+
+[voice.queen]
+lines = { attack = "Sovereign Mech orbital strike" }
+
+[voice.king]
+lines = { attack = "Overlord Mech crush" }
+
+[voice.board]
+lines = { select = "servo chirp", walk = "servo whirr", step = "footfall", hit = "metal clank", shatter = "blast and debris", check = "alarm", mate = "power down" }

@@ -1079,9 +1079,9 @@
   "sources": [
    "apps/roboches"
   ],
-  "stamped": "2c4de1865",
-  "strings": "e933e9dc3be2e22c",
-  "why": "XT speed after #465: walk frames ~0.1 s, a battle ~6 s"
+  "stamped": "20b15dab6",
+  "strings": "9b21f24544be0f66",
+  "why": "Sound Blaster and AdLib sound (SPEC.md 142.6): the Sound section and the games2-360 disk checked against the program"
  },
  "ROBOMONO_F88": {
   "sources": [],

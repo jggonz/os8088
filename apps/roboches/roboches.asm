@@ -53,17 +53,26 @@
     dw 0x7FFE
     dw 0x0000
 
-; --- the robots' voices: one lazy, compressed speech bank (SPEC.md 142.5) ---
-; tools/os88speak.py packs apps/roboches/voice/ into build/rcvox.bin (the part)
-; and build/rcvox.inc (the SPK_* clip numbers). Fetched at entry when the
-; speaker can play a clip; a machine without the memory plays without voices.
-%define OP_ONMOVE rc_vox_moved          ; the bank's claim MOVES (SPEC.md
-%include "os88parts.inc"                ;   20.12.12): rc_vox_moved re-reads it
+; --- the robots' voices and the Sound Blaster's effects: two lazy, compressed
+; banks (SPEC.md 142.5, 142.6). tools/os88speak.py packs apps/roboches/voice/
+; into build/rcvox.bin and build/rcvox.inc (the SPK_* clip numbers), and
+; apps/roboches/sfx/ into build/rcsfx.bin and build/rcsfx.inc (SFX_*). The
+; voices are fetched at entry when something can say them, the effects only
+; for the Sound Blaster's mixer (rcsound.inc); a machine without the memory
+; plays without them.
+%define OP_ONMOVE rc_parts_moved        ; the banks' claims MOVE (SPEC.md
+%include "os88parts.inc"                ;   20.12.12): the hook re-reads both
 %include "rcvox.inc"
+%include "rcsfx.inc"
+%if SFX_RATE != SPK_RATE
+  %error "the effects and the voices share one stream: one rate (SPEC.md 143.4)"
+%endif
 
 RC_P_VOX equ 0
-    OS88_PARTS_BEGIN 1
+RC_P_SFX equ 1
+    OS88_PARTS_BEGIN 2
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 0 the speech bank
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP     ; 1 the effects bank
     OS88_PARTS_END
 
 ; =============================================================================
@@ -117,8 +126,8 @@ rc_entry:
     ; Load persisted settings (invert, cinematics, sound, diff) if present
     call rc_cfg_load
 
-    ; The voices, when the speaker can play a clip on this kernel
-    call rc_vox_init
+    ; The sound route - Sound Blaster, FM or the speaker - and its banks
+    call rc_snd_init
 
     ; Seed RNG off system clock ticks for varied robot AI games
     call OSAPI_GET_TICKS
@@ -741,6 +750,8 @@ rc_toggle_cin:
     jmp short rc_toggle_done
 rc_toggle_snd:
     xor byte [rc_sound], 1
+    jnz rc_toggle_done
+    call rc_snd_hush                ; off: silence now, the card given back
 rc_toggle_done:
     call rc_sync_menus
     call rc_cfg_save
@@ -920,9 +931,8 @@ rc_click_square:
     jne .clr_sel
     mov [rc_sel_sq], bl
     mov [rc_sel_sq_w], bx
-    mov ax, 880
-    mov cx, 1
-    call rc_tone
+    mov al, RC_CUE_SELECT
+    call rc_cue
     call rc_repaint_sel
     mov al, [rc_sq + bx]            ; ...and the robot answers
     mov si, rc_vox_select
@@ -1028,9 +1038,8 @@ rc_begin_move:
     call rc_walk_interp
     mov byte [rc_mode], MODE_WALK
 
-    mov ax, 330
-    mov cx, 1
-    call rc_tone
+    mov al, RC_CUE_WALK
+    call rc_cue
 
     pop dx
     pop bx
@@ -1186,64 +1195,20 @@ rc_commit_pending:
     je .sfx_chk
     jmp short .out
 .sfx_chk:
-    mov ax, 740
-    mov cx, 3
-    call rc_tone
+    mov al, RC_CUE_CHECK
+    call rc_cue
     mov ax, SPK_KING_CHECK          ; the Overlord calls it
     call rc_say_post
     jmp short .out
 .sfx_mate:
-    mov ax, 523
-    mov cx, 4
-    call rc_tone
+    mov al, RC_CUE_MATE
+    call rc_cue
     mov ax, SPK_KING_MATE
     call rc_say_post
 .out:
     pop si
     pop cx
     pop ax
-    ret
-
-; =============================================================================
-; VOICES (SPEC.md 142.5): apps/os88speak.inc over the lazy bank part
-; =============================================================================
-
-; rc_vox_init - entry: fetch the bank when os88pcm_play can sound here
-rc_vox_init:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push es
-    mov word [rc_vox_seg], 0
-    call OSAPI_SND_CAPS             ; AX = caps
-    test ax, SND_CAP_PCM_EXCL
-    jz .out                         ; kern_small: no clip player, no bank
-    mov al, RC_P_VOX
-    call op_fetch                   ; CF=1: no room - a toast said so
-    jc .out
-    mov al, RC_P_VOX
-    call op_seg
-    mov [rc_vox_seg], ax
-    mov al, RC_P_VOX
-    call op_movable                 ; rc_vox_moved re-reads [rc_vox_seg]
-.out:
-    pop es
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
-
-; rc_vox_moved - OP_ONMOVE: the bank's claim moved; ask for it again
-rc_vox_moved:
-    mov al, RC_P_VOX
-    call op_seg
-    mov [rc_vox_seg], ax
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1328,76 +1293,6 @@ rc_cache_moved:
 .out:
     ret
 
-; rc_vox_type - AL = piece byte, SI = a per-type clip row -> AX = clip
-rc_vox_type:
-    push bx
-    mov bl, al
-    and bx, TYPE_MASK
-    mov ax, 0FFFFh
-    jz .out
-    dec bx
-    shl bx, 1
-    mov ax, [si + bx]
-.out:
-    pop bx
-    ret
-
-; rc_say_now - say clip AX from the UI task (a callback or W_ONWAKE). Blocks
-; for the clip, the desktop frozen (SPEC.md 34.4); silent when Sound is off,
-; there is no bank, or AX = 0FFFFh. Preserves every register.
-rc_say_now:
-    cmp ax, 0FFFFh
-    je .ret
-    cmp byte [rc_sound], 0
-    je .ret
-    push ax
-    push bx
-    push dx
-    mov dx, [rc_vox_seg]
-    mov bx, rc_pcm_tab
-    call os88speak_say
-    pop dx
-    pop bx
-    pop ax
-.ret:
-    ret
-
-; rc_say_post - ask the UI task to say clip AX (the worker may not play one,
-; SPEC.md 34.4): the clip is parked and the window woken. Preserves all.
-rc_say_post:
-    cmp ax, 0FFFFh
-    je .ret
-    cmp byte [rc_sound], 0
-    je .ret
-    cmp word [rc_vox_seg], 0
-    je .ret
-    push ax
-    push bx
-    inc ax
-    mov [rc_say_req], ax
-    mov bx, [rc_win]
-    call OSAPI_WM_WAKE
-    pop bx
-    pop ax
-.ret:
-    ret
-
-; rc_onwake - W_ONWAKE (UI task, lock not held): say the parked clip
-rc_onwake:
-    push ax
-    xor ax, ax
-    xchg ax, [rc_say_req]
-    test ax, ax
-    jz .out
-    dec ax
-    call rc_say_now
-.out:
-    pop ax
-    ret
-
-; Per-type clip rows (pawn, knight, bishop, rook, queen, king): rcvox.inc
-rc_vox_select: SPK_ROW_SELECT
-rc_vox_attack: SPK_ROW_ATTACK
 
 ; =============================================================================
 ; WORKER TASK (OS88_WORKER_RESTARTABLE, drives animations & AI ticks!)
@@ -1412,6 +1307,7 @@ rc_worker:
 
     call rc_pace                    ; one frame per 2 ticks (~110 ms, ~9 FPS),
                                     ; or at once when drawing took longer
+    call rc_snd_poll                ; a quiet mixer stream: close it (142.6)
 
     ; Pause animations while About card is displayed
     cmp byte [rc_abon], 0
@@ -1421,6 +1317,11 @@ rc_worker:
     cmp byte [rc_mode], MODE_WALK
     jne .not_walk
     inc byte [rc_wk_frm]
+    test byte [rc_wk_frm], 1        ; a footfall every other frame (142.6)
+    jnz .wk_step
+    mov al, RC_CUE_STEP
+    call rc_cue
+.wk_step:
     cmp byte [rc_wk_frm], RC_WALK_FRAMES
     jbe .wk_draw
     call rc_walk_done
@@ -2450,58 +2351,30 @@ rc_worker_redraw_hud:
 ; SOUND EFFECTS & PERSISTENT SETTINGS (SYSTEM\APPDATA\ROBOCHES.CFG)
 ; =============================================================================
 
-; rc_tone - play finite tone if [rc_sound] != 0 (AX=freq Hz, CX=ticks)
-rc_tone:
-    cmp byte [rc_sound], 0
-    je .ret
-    push ax
-    push dx
-    mov dl, 40h                     ; normal game priority
-    call OSAPI_SND_TONE
-    pop dx
-    pop ax
-.ret:
-    ret
-
-; Synchronized distinct per-robot battle sound cues
+; rc_battle_sfx - the worker, each Battle Stage frame: the attack, the blow
+; and the shatter, in step with the animation (SPEC.md 142.2, 142.6)
 rc_battle_sfx:
     push ax
-    push bx
-    push cx
     mov al, [rc_bat_frm]
     cmp al, 6
     je .atk_cue
+    mov ah, RC_CUE_HIT
     cmp al, 12
-    je .hit_cue
+    je .cue
+    mov ah, RC_CUE_SHATTER
     cmp al, 17
-    je .shat_cue
+    jne .out
+.cue:
+    mov al, ah
+    call rc_cue
     jmp short .out
 .atk_cue:
-    mov bl, [rc_bat_atk]
-    and bl, TYPE_MASK
-    xor bh, bh
-    shl bx, 1
-    mov ax, [rc_sfx_atk + bx]
-    mov cx, 2
-    call rc_tone
-    jmp short .out
-.hit_cue:
-    mov ax, 220
-    mov cx, 2
-    call rc_tone
-    jmp short .out
-.shat_cue:
-    mov ax, 130
-    mov cx, 3
-    call rc_tone
+    mov al, RC_CUE_ATTACK
+    mov ah, [rc_bat_atk]
+    call rc_cue
 .out:
-    pop cx
-    pop bx
     pop ax
     ret
-
-rc_sfx_atk:
-    dw 440, 1200, 520, 1500, 140, 980, 110
 
 ; Persistent settings record (8 bytes: 'R','C',1,invert,cinematics,sound,diff,0)
 rc_cfg_load:
@@ -2668,6 +2541,8 @@ rc_ab7: db 'Space/Click skips active battle cinematics.', 0
 
 %include "os88pcm.inc"
 %include "os88speak.inc"
+%include "os88sbmix.inc"
+%include "rcsound.inc"
 
 ; =============================================================================
 ; BSS (zeroed by loader after os88_image_end, SPEC.md 20.5)
@@ -2932,6 +2807,18 @@ RC_BUF  rc_ai_moves, AI_MAX_PLY * RC_MAX_MOVES * MV_SZ
 RC_WORD rc_vox_seg
 RC_WORD rc_say_req
 RC_BUF  rc_pcm_tab, 256
+; Sound routes (rcsound.inc, SPEC.md 142.6): the effects bank's segment,
+; OSAPI_SND_CAPS at entry, the parked cues (a bit each), the mixer up, FM
+; answering and the channel it claimed, the attacker of a parked attack cue,
+; and the worker's "the stream has gone quiet" to the UI task
+RC_WORD rc_sfx_seg
+RC_WORD rc_caps
+RC_WORD rc_cue_req
+RC_BYTE rc_sbm
+RC_BYTE rc_fm
+RC_BYTE rc_fmch
+RC_BYTE rc_cue_atk
+RC_BYTE rc_sb_quiet
 
 ; Offscreen 1bpp horizontal band buffer (640 x 64 = 5,120 bytes)
 RC_BUF  rc_band, RCV_BAND_SZ

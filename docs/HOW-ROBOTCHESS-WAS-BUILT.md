@@ -139,6 +139,76 @@ given a personality, built on eSpeak and saved into the package.
   each of three pawn pick-ups ("Sentry ready!") and 0.35 s for the capture's
   "Zap!".
 
+## Sound Blaster and AdLib (2026-12-08)
+
+The owner asked for full Sound Blaster support. They chose **sampled effects,
+mixed with the voices**, with FM instruments for an AdLib alone, and **no
+music**. The plan is [ROBOTCHESS-SB-PLAN.md](plans/ROBOTCHESS-SB-PLAN.md)
+and the contract is SPEC.md §142.6 and §143.4.
+
+- **The speaker's freeze was the thing to remove.** A voice through
+  `os88pcm_play` holds the scheduler for the clip, so the desktop and the
+  battle stop for 0.3 to 1.0 s each time a robot talks. On a Sound Blaster
+  nothing needs to stop: the DSP fetches its own samples by DMA.
+- **One stream, summed.** A card has one PCM stream (§34.3), and a battle
+  wants the attack line (frame 0) and the attack effect (frame 6) at once.
+  `apps/os88sbmix.inc` keeps one 8 KB external ring in the package's own DMA
+  claim and **adds** each new clip into what is still queued, `rate/16`
+  samples ahead of where verb 9 says the card is. Writing the total to the
+  ring's control word, then calling verb 1, both extends a playing stream and
+  resumes a halted one, in the driver's own `cli` window.
+- **Blocks, padding and a guard.** The driver halts at a block whose bytes
+  are not all fed. Every total is therefore a whole 256-byte block padded with
+  silence, and one more block of silence follows it. The few samples the card
+  reads past a halt are quiet, not stale.
+- **The UI task does the card's work.** Verb 0 and the FM verbs are
+  UI-callback-only, and the battle runs on the worker. A cue is a bit set
+  with one `or` (no task switch can split it) and a `W_ONWAKE`; the
+  speaker's tones still play directly from the worker, as before. The worker
+  also asks `sbmix_idle` each frame. After 2 s of quiet it wakes the window
+  to close the stream, so RobotChess does not hold the card between moves.
+- **Effects made, not borrowed.** `tools/roboches_sfx.py` synthesizes all
+  thirteen from oscillators, a 16-bit LFSR, one-pole filters and envelopes:
+  a falling square-wave zap for the Sentry Bot, a rising whine and a thrust
+  for the Strider, gated crackle over a 70 Hz hum for the Arc Priest, a noise
+  blast with a falling sine boom for the Fortress, a charge-then-vibrato
+  beam for the Sovereign, two slams and an inharmonic ring for the Overlord,
+  then a chirp, a whirr, a footfall, a clank, a blast with falling debris,
+  a two-tone alarm and a power-down. The first render ranged from RMS 12 to
+  81 at the same peak (a square-wave alarm against a transient clank). The
+  generator now levels by loudness: loud effects are scaled down, and quiet
+  ones are driven into a tanh limiter that holds the 0.70 peak, so every
+  effect sits at RMS 25 of 127 under the voices.
+- **The disk.** The bank packs 27,110 to 21,245 bytes, because noise barely
+  compresses. That took RobotChess from 55 clusters to 78 when `games360.img`
+  had 11 free. The owner chose full-length effects over shortened ones or
+  rendering them on the 8088. RobotChess moved to `games2-360.img` under that
+  disk's own rule, and left `megaapps120.img`, which was exactly full.
+- **What the XT runs found.** `tests/robochessound.py` drives a 2-Player
+  game on MartyPC's 4.77 MHz XT and reads the game's state through its map.
+  It found three faults, none visible in the source alone.
+  1. **A driver bug.** The second clip's verb 1 came back with 7. A
+     breakpoint on the driver's refusal showed `[sbl_total]` at 0D03h after
+     an open with 0D00h: the block-shift code had borrowed CL, and CX was
+     the total. The Video Player never noticed, because its first block
+     interrupt re-reads the total from memory. SOUND.DRV now keeps CX (2
+     bytes, SPEC.md §34.5.3), and the mixer ignores that one refusal for
+     older drivers.
+  2. **Verb 0 wants the full half.** A 0.09 s chirp opened as 512 bytes, and
+     verb 0 asks for 2,048 whatever the block. The refusal sent the game back
+     to the speaker for good. An opening total is now padded to 2,048.
+  3. **The FM instruments clicked.** Every patch had release rate 15, so a
+     note was its attack and then gone. The AdLib capture held 0.2 s across
+     a whole game. The release rates now set each effect's length, and the
+     capture holds 2.7 s.
+- **Measured.** A key pressed during a 630 ms voice line moved the cursor in
+  817 ms. The idle board takes 800 to 817 ms on that harness. The Battle
+  Stage drew 21 to 23 frames while its sound played, against none while the
+  speaker's clip held the desktop. One `sbmix_play` costs 4.9 to 17.8 ms on
+  the UI task. In `ringmove-roboches` the ring moved 8b40 to 9060 under a
+  compaction and played from there. That took two compactions: the first
+  moves the region up, and only the second finds the hole above the ring.
+
 ## Speed on a 4.77 MHz 8088 (2026-12-08)
 
 The first release was slow on an XT. On MartyPC a walk frame took about 3 s

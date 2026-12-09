@@ -77761,6 +77761,18 @@ package but the Video Player - is unchanged. **26 bytes** (6,660 →
 6,686), inside the same 7KB claim. `vidsndad55` is the gate: without the
 cap it FAILS on the block, with it the capture is whole.
 
+**The shift keeps CX** (2026-12-08, §143.4). The shift count was loaded into
+CL, and CX is verb 0's total, stored into `[sbl_total]` only after the
+shift. So an external ring with a block code opened with its total's low byte
+replaced by the code: 0D00h opened as 0D03h. The Video Player never saw it,
+because the first block interrupt re-reads the total from the package's
+word before anything else. A verb 1 sent before that interrupt was refused
+with 7, the total having gone backwards. `apps/os88sbmix.inc` sends one when
+an effect lands within 51 ms of a voice line. Two bytes (`push cx` / `pop cx`).
+**Verb 0's CX bound is the full half**, 2,048 bytes, and not the block: the
+shift comes after that test as it does after the watchdog's. A producer
+whose first clip is shorter pads it with silence (`SBMIX_OPEN0`).
+
 #### 34.5.3.1 A DSP 4.xx: refused unless the caller asks, and said so
 
 **The refusal above was right about Creative's cards and wrong about the
@@ -272670,12 +272682,16 @@ or clicking skips the active cinematic immediately.
 
 ### 142.4 Disks
 
-`ROBOCHES.O88` is 56,306 bytes: the program (17,898 packed) and its speech bank
-(§142.5, 38,402 packed), so it needs no multi-disk install. It rides
-`$(APPS_GAMES)`, so it is on `games360.img` (every game; 343 of 354 clusters
-with it), `small720.img` and the live media. `make robochesdisk` builds its
-own floppy in all four geometries. It is **not** on any apps disk (§24.6.1's
-dated decisions):
+`ROBOCHES.O88` is 78,973 bytes: the program (19,306 packed), its speech bank
+(§142.5, 38,402 packed) and its Sound Blaster effects bank (§142.6, 21,245
+packed), so it needs no multi-disk install. It rides `$(APPS_GAMES)`, so it is
+on `small720.img`, `megaapps.img` and the live media. `make robochesdisk`
+builds its own floppy in all four geometries. On a 360 KB machine it is on
+**`games2-360.img`**, the second games disk, and not `games360.img` (§24.6.1,
+the owner's decision of 2026-12-08): the effects bank took it from 55 clusters
+to 77 when that disk had 11 free, and games2-360 is where the next game too
+big for games360 goes (`GAMES360_OMIT`). It is **not** on any apps disk
+(§24.6.1's dated decisions):
 
 - **1.44 MB and 1.2 MB, 2026-12-07.** At main `dff76b0dc` those disks were
   within a few clusters of full (2,870 of 2,847 and 2,386 of 2,371 with even
@@ -272684,6 +272700,10 @@ dated decisions):
 - **720 KB, 2026-12-08.** The speed pass (§142.1.2) took it from 53 clusters
   to 55, which put the disk at 714 of 713. `more720.img` had one cluster free.
   It is filtered from `$(APPS720)` and `$(APPSARGS720)`.
+
+- **kern_mega's 1.2 MB apps disk, 2026-12-08.** `megaapps120.img` was exactly
+  full (2,371 of 2,371) when the effects bank grew the file by 22 KB.
+  `$(MEGAAPPSARGS120)` filters it; `megaapps.img` (1.44 MB) keeps it.
 
 It is also off kern_small's 360 KB system disk (`small360.img`, 357 of 354
 clusters with it).
@@ -272713,15 +272733,93 @@ The Overlord also says "Check." and "Checkmate!".
   Overlord's line. The last two are decided on the worker, which may not
   play a clip (§34.4). It parks the clip in `rc_say_req` and calls
   `OSAPI_WM_WAKE`, and `W_ONWAKE` says it.
-- **What it costs.** A clip plays through `os88pcm_play` (§34.4) on the PC
-  speaker and blocks for its length (0.3 to 1.0 s) with the desktop frozen.
-  The worker waits for it. Speech follows the Sound setting (`S`, `SND`).
-- **When there is no voice.** `rc_vox_init` fetches the bank at entry only
-  when `OSAPI_SND_CAPS` reports `SND_CAP_PCM_EXCL`. kern_small has no clip
-  player, so it never claims the 44 KB. A machine without the memory gets
-  `op_fetch`'s toast and plays without voices.
-- **Heap.** The bank is one claim, declared movable with `op_movable`.
-  `rc_vox_moved` (`OP_ONMOVE`) re-reads its segment.
+- **What it costs.** On the speaker a clip plays through `os88pcm_play`
+  (§34.4) and blocks for its length (0.3 to 1.0 s) with the desktop frozen.
+  The worker waits for it. On a Sound Blaster it plays through the mixer
+  (§142.6, §143.4) and blocks nothing. Speech follows the Sound setting (`S`,
+  `SND`).
+- **When there is no voice.** `rc_snd_init` fetches the bank at entry only
+  when something can say it: the mixer is up, or `OSAPI_SND_CAPS` reports
+  `SND_CAP_PCM_EXCL`. kern_small has no clip player and no card, so it never
+  claims the 44 KB. A machine without the memory gets `op_fetch`'s toast and
+  plays without voices.
+- **Heap.** Each bank is one claim, declared movable with `op_movable`.
+  `rc_parts_moved` (`OP_ONMOVE`) re-reads both segments.
+
+### 142.6 Sound Blaster and AdLib
+
+`apps/roboches/rcsound.inc` picks one of three routes at entry
+(`rc_snd_init`), from `OSAPI_SND_CAPS` and what the heap holds:
+
+| Route | When | Voices | Effects |
+|---|---|---|---|
+| **Sound Blaster** | `sbmix_init` succeeds: the tone route is a card (BL = 1), `SND_CAP_PCM_BG` and `SND_CAP_EXTBLK`, and an 8.5 KB DMA claim | through the DSP, mixed | sampled, through the DSP, mixed with the voices |
+| **FM** | `SND_CAP_FM` without the above, or the effects bank refused | the speaker's clip (§34.4) | FM instruments on one claimed OPL2 channel |
+| **Speaker** | neither | the speaker's clip | the tones of §142.5's era |
+
+- **The cues.** Eight, `RC_CUE_*`: a robot is selected, sets off, takes a
+  step (every other walk frame), attacks (Battle Stage frame 6, the
+  attacker's own effect), lands the blow (frame 12) and shatters the loser
+  (frame 17), and check and mate. `rc_cue` takes one from any task. A card's
+  cue is a bit in `[rc_cue_req]` (one `or`, which no task switch can split)
+  and an `OSAPI_WM_WAKE`. `rc_onwake` plays the parked voice, then every
+  parked cue, because stream verb 0 and the FM verbs belong to the UI task.
+  A speaker cue is a tone and plays at once, as `OSAPI_SND_TONE` is
+  worker-safe.
+- **The effects bank** is the package's second part (`OP_ASSET, OP_LAZY |
+  OP_COMP`): thirteen clips, 27,110 bytes, 5.4 s at the voices' 5,000 Hz,
+  21,245 packed. Each is levelled to one loudness (RMS 0.20 of full scale,
+  under a 0.70 peak) so a voice summed on top keeps its headroom. One per robot attack (a zap, a lance charge, lightning, a
+  cannon, an orbital strike and a crushing slam), and a servo chirp, a servo
+  whirr, a footfall, a metal clank, a blast with falling debris, a two-tone
+  alarm and a power-down. `tools/roboches_sfx.py` synthesizes every one from
+  oscillators, LFSR noise, one-pole filters and envelopes. No sample library
+  is used. The WAVs are committed beside `apps/roboches/sfx/sfx.toml`, and
+  `os88speak.py pack` builds the bank (`[bank] prefix = "SFX"`, §143.1), so
+  the build runs no synthesizer. `make robochessfx` re-renders them, and
+  `--check` compares a render with the committed files.
+- **When the effects bank is fetched.** Only for the mixer, and only from a
+  heap whose largest run holds the fetch plus 64 KB (`RC_SFX_SPARE`), so the
+  scene cache (§142.1.2) still fits beside it. A machine short of memory is
+  not told; it plays FM instruments or tones.
+- **Overlap.** The mixer sums a cue into whatever is still sounding, so the
+  attack line (frame 0) and the attack effect (frame 6) are heard together.
+  On FM a new effect cuts the last one: one channel is claimed, by
+  patch-load from channel 0 up (8 is the tone tier's, §34.8). Every
+  instrument is percussive (20h's EG-type bit clear) and dies on its own
+  release rate with the key still down. The rate sets its length: 8 for the
+  chirp and the footfall, 7 for the whirr and the clank, 6 for the attacks,
+  5 for the cannon, the slam and the shatter. Rate 15 was a click of a few
+  milliseconds. Check and
+  mate have no instrument, and their tones go to channel 8.
+- **Giving the card back.** The worker asks `sbmix_idle` once a frame. When
+  the stream has played everything and nothing was asked for in
+  `SBMIX_LINGER` (36) ticks, it wakes the window, and `rc_onwake` closes the
+  stream (verb 2), so another program can open one. Sound turned off
+  (`rc_snd_hush`) closes it at once, drops parked cues and gives the FM
+  channel back (verb 3).
+- **When the card goes away.** `sbmix_play` answering 1 means another program
+  holds the card, so the cue falls back to its instrument or tone and the
+  voice is skipped. Any other refusal means the driver was unloaded or the
+  tier turned off. `rc_sb_lost` then frees the mixer, drops the effects bank
+  and returns to the speaker route. An FM verb that fails clears `[rc_fm]`.
+- **What it cost.** The image grew from 22,335 to 23,929 bytes (`rcsound.inc`
+  and the mixer). The bss grew by 11 bytes. The file grew by 22,667 bytes. At
+  run time a Sound Blaster machine claims 8.5 KB for the ring and 27 KB for
+  the effects bank, and other machines claim neither. On the 4.77 MHz XT one
+  `sbmix_play` costs 4.9 ms (a footfall mixed in) to 17.8 ms (a 3,328-byte
+  line copied and the stream opened), on the UI task. The speaker's clip
+  freezes the desktop for the whole line, 300 to 1,000 ms.
+- **The gates** are `tests/robochessound.py`, run on MartyPC's 4.77 MHz XT
+  playing 1. e4 d5 2. exd5. With a Sound Blaster (`robochessound-sb`), a key
+  pressed during a 630 ms line moves the cursor in the idle board's own
+  817 ms. Twenty-one or more Battle Stage frames are drawn while the stream
+  plays, the stream closes after the linger, and the DSP's capture holds
+  5.4 s of sound. With the DSP removed (`-fm`) the capture holds 2.7 s of OPL
+  sound, and with no card (`-spk`) the speaker plays the voices.
+  `--break-route` clears the mixer after the open and must fail. The second
+  gate is `ringmove-roboches` (§66.6.4): the ring is moved by a compaction
+  and plays from its new place.
 
 ## 143. OS88SPEAK — speech banks: text-to-speech rendered on the host (`tools/os88speak.py`, `apps/os88speak.inc`)
 
@@ -272759,7 +272857,9 @@ lines = { select = "Overlord.", attack = "Kneel!" }
   The include has `SPK_RATE`, `SPK_COUNT`, `SPK_BANK_BYTES`,
   `SPK_<VOICE>_<LINE>` for every clip, and one `SPK_ROW_<LINE>` row of `dw`
   per line name in voice order (`0FFFFh` where a voice lacks the line).
-  `pack` refuses a bank over 65,535 bytes.
+  `pack` refuses a bank over 65,535 bytes. `[bank] prefix` replaces `SPK` in
+  every one of those names, so a package can include two banks' includes.
+  RobotChess's effects bank is `SFX_*` (§142.6).
 
 **The clips are committed and the bank is built.** A rendered WAV is treated
 like generated artwork, a source kept with its exact prompt, so `make` never
@@ -272784,3 +272884,62 @@ bytes.
 
 Packages normally carry the bank as a lazy compressed part (§20.12). It is
 fetched on the UI task and declared movable with `op_movable`.
+
+### 143.4 Playing clips on a Sound Blaster, mixed (`apps/os88sbmix.inc`)
+
+`os88speak_say` freezes the desktop for a clip, because the speaker's clip
+player must (§34.4). On a Sound Blaster, `apps/os88sbmix.inc` plays clips of
+any SPK1 bank through the DSP by DMA. The call returns at once. A clip asked
+for while another still sounds is **summed** into it: 8-bit unsigned samples
+are added as signed values and saturated. RobotChess (§142.6) is the first
+user.
+
+| Routine | Context | In / out |
+|---|---|---|
+| `sbmix_init` | UI task, once | AX = the rate. CF=1 = no mixer: the tone route is not a card (`OSAPI_SND_CAPS` BL = 0), there is no `SND_CAP_PCM_BG` or `SND_CAP_EXTBLK`, the rate is over 22,222 Hz, or there is no DMA claim |
+| `sbmix_play` | UI task | AX = clip, DX = the bank's segment. CF=0 AX = 0; CF=1 AX = 6 (`SPK_ENOBANK`: no bank, a bad clip, a bank of another rate), 1 (another program has the card) or verb 0's or verb 1's refusal (the card is gone: call `sbmix_free`) |
+| `sbmix_idle` | any task | CF=1 when a stream is open, has played everything and nothing was asked for in `SBMIX_LINGER` ticks |
+| `sbmix_stop` | UI task | closes the stream (verb 2) and makes the ring movable |
+| `sbmix_free` | UI task | `sbmix_stop`, then frees the ring |
+
+All of them preserve every register except AX. Every bank mixed into one
+stream must have the stream's rate. The include declares a few words of its
+own (`sbmix_*`) in the package's image.
+
+- **The ring.** One external ring (§34.5.3), 8,192 bytes, played in 256-byte
+  blocks (`SND_OPENF_BLKSH` 3, hence `SND_CAP_EXTBLK`). It is in a page-safe
+  claim (`MEMP_CLAIM_HI + MEMP_CONV + MEMP_DMAPOOL`, conventional on
+  kern_mega). It is pinned from verb 0 to verb 2 and movable between, with
+  `sbmix_moved` as its relocation proc (§66.6.4).
+- **Feeding it.** The driver halts at a block boundary whose block is not
+  all fed (§34.5), so every total is a whole block padded with silence. One
+  more block of silence follows it, so the few samples the card reads past a
+  halt are quiet. A clip starts `rate / 16` samples after where the card
+  **is** (verb 9), mixed into what is queued and copied past it. Then the
+  total is written to the ring's control word and verb 1 is called with it,
+  which extends a playing stream and resumes a halted one in the driver's own
+  `cli` window. A clip that would lap the card is cut short.
+- **Opening and closing.** The first clip after a close opens the stream
+  (verb 0, UI-callback-only, §20.3) with the clip at ring offset 0. An
+  opening total is never under `SBMIX_OPEN0` (2,048 bytes): verb 0 asks for
+  the full half and not the block (§34.5.3), so a short first clip is
+  followed by silence. That is why the rate is held to 22,222 Hz, over which
+  the half is 4,096. A stream that has ENDED (played everything) is closed
+  and opened again for the next clip. The
+  stream then stays open, halting between clips, until the package calls
+  `sbmix_stop`. A package polls `sbmix_idle` (any task) and closes on the UI
+  task, so it does not hold the card while nothing plays.
+- **A verb 1 refused with 7** (behind the total) is ignored. Only a
+  SOUND.DRV from before §34.5.3's CX fix answers it, and only before the
+  stream's first block interrupt, while it is still playing. That interrupt
+  reads the total from the ring's own word. Any other refusal is the card
+  gone.
+- **No segment arithmetic.** The bank and the ring are reached as
+  `seg:offset`, so the include runs unchanged on kern_mega, where both are
+  selectors.
+- **What it costs.** About 770 bytes of code, 14 bytes of data and the
+  8.5 KB claim. On MartyPC's 4.77 MHz XT, from entry to `ret` with the
+  driver's calls included, one call measured: 17.8 ms for the open with a
+  3,328-byte clip copied, 12.6 ms for a 450-byte clip mixed into it, 4.9 ms
+  for 600 bytes mixed during a walk, 8.0 to 8.5 ms for 1,500 bytes and
+  13.7 ms for 3,000 bytes. Every mixed call includes a verb 9 and a verb 1.
