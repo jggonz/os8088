@@ -13,7 +13,10 @@ now built or was decided differently (each correction names the
 REGULUS-SPEC section that is now the authority), and 16.1 is every
 decision the owner has made since. **Every question still open for the
 owner is in [REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md)** (146
-entries, Q1-Q184; its *Open now* lists the 84 still open).
+entries, Q1-Q184; its *Open now* lists the 84 still open). **Everything
+still outstanding to a finished game, costed in RAM, disk and waves, and
+whether it fits, is [REGULUS-OUTSTANDING.md](REGULUS-OUTSTANDING.md)**
+(2026-12-09).
 
 This is the plan for the whole game. Its phase plans:
 [REGULUS-COMBAT-PLAN.md](REGULUS-COMBAT-PLAN.md) (Phases 0 and 1, space
