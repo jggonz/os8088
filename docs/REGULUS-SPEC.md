@@ -2385,7 +2385,10 @@ everything they share at ONE offset in every build:
   end and the base's (when its image is shorter), else after the shared
   list - a group's members keep their order, so a `disp8` between them
   stays one. A build whose image is longer than the base's starts the
-  shared list at its own end (`R3_B0`, `VID_B0`). The bss is still ZEROED
+  shared list at its own end (`R3_B0`, `VID_B0`). (`rrdelta.py` lines
+  the listings up by every line that emits bytes, a `times` line's
+  `<rep N>` counted as its N copies since 11.4.1's recipes - before, such a
+  line was not read and broke the run it sat in.) The bss is still ZEROED
   at every load (7.4), so none of it can live in the image instead; what a
   build loses is the gap its groups do not fill: R3DC +174 bytes of RAM,
   R3DP +159, R3DH (`rr3dk`) +8, VIDC +80, VP +11 (W2 and V are sized by the
@@ -4042,6 +4045,54 @@ one at a time into its guest slot. R3D is the only reader of its own, and
 DS-relative tables keep every hot read free of an override. INIT converts the
 model blobs in place into ready indices, once an IMAGE (R3D is resident,
 7.4: a later load walks them for the hull words alone).
+
+#### 11.4.1 The smooth tables are MADE at the first INIT (2026-12-09)
+
+Four of those tables are smooth curves that no packer shrinks (LZ4 stored
+2,363 bytes of them for 2,354 raw in `rr3dh`), so R3D's image carries a
+RECIPE for each and its first INIT on an image makes the table in place -
+in the same `r3_cvon` pass that converts the models (7.4), so once an
+IMAGE, never at a later door's INIT:
+
+| table | bytes | the image holds | made by |
+|---|---:|---|---|
+| `rr_recip` | 514 | zeros | `(65536 / dy + 1) >> 1` for dy = 2..`RR_RECIP_MAX` (a `DIV`), 0 for dy 0 and 1 - equal to `rrtables.RECIP`'s round(32768 / dy) at every dy |
+| `rr_sin` | 512 | the first QUARTER (entries 0..64) as second differences, at its words' tail | the quarter decoded in place, then mirrored: `SIN[128 - i] = SIN[i]`, `SIN[128 + i] = -SIN[i]` |
+| `rr_range` | 1,328 | its 664 entries as second differences, at the table's tail | decoded in place |
+| `r3_fcos` | 256 | zeros | `(SIN[(k + 64) & 255] * 127 + 8192) >> 14` (an `IMUL`, the shift floored) - equal to `rrrender.FIELD_COS`, 127 cos rounded, at every k |
+
+The second-difference stream is `dw v0, dw v1 - v0`, then one signed byte a
+step (`d += s` after each store, two trailing zeros so the loop is one
+shape); it is laid at the END of the table's own bytes, where the decoder
+(`r3_d2`: store, add, `LODSB`, `CBW`, add) never overwrites a byte it has
+still to read, so it costs no room of its own. The code that makes the
+first three tables and `r3_fcos` (`r3_tgen`) is itself laid in `rr_range`'s
+head, the bytes that table's decode writes LAST - it ends by jumping into
+`r3_d2` for the range table and is gone after it (112 bytes that cost the
+image nothing) - so what stays resident is `r3_tabs` (the call, ES = DS),
+`r3_d2` and INIT's test: **32 bytes a build** (W2's blocks 32 bytes
+fuller: Hercules + colour's slack 256 -> 224). The time, on the 4.77 MHz
+8088: RECIP 57,585 cycles and the sine's mirror 12,925 (MEASURED,
+REGULUS-TIME A5), the two decodes about 62 cycles an entry (MEASURED for
+the same loop) - 45,000 for 729 entries - and `r3_fcos` about 59,000
+(PREDICTED from the loop's clocks, its `IMUL` most of it): about 0.037 s,
+once a door FILL (a read of the image), never at a resident door.
+
+Measured (packed bytes, `os88pkg`; the tree before against this one):
+`rr3dh` 25,158 -> **23,010**; the deltas `rr3dc` 1,742 -> 1,725, `rr3dp`
+4,967 -> 4,957, `rr3dk` 3,657 -> 3,643 (the recipes lie at one offset in
+every build, 7.5.1, and `rrdelta.py` now reads a `times` line's bytes);
+`REGULUS.O88` 277,214 -> **275,022** bytes (-2,192).
+
+`tools/rrtables.py` stays the authority: it emits the recipes and, before
+it writes `rrtables.inc`, runs a model of the guest's own steps (the
+in-place order included) and refuses to emit unless they give `SIN`,
+`RECIP` and `RANGE` exactly; `rrrender`'s selfcheck holds `FIELD_COS` to
+the formula; and `t_regulus_r3tab` runs `r3_tabs` out of each of the four
+ASSEMBLED builds under unicorn's 8086 and compares all four tables with the
+host's, byte for byte (red arms: a stream byte, the formula's rounding).
+Nothing at draw time changes: the tables are where they were, read as
+before.
 
 ### 11.5 One source, four builds (the W2 split)
 
@@ -6907,7 +6958,8 @@ within 2 pixels of `RR_ABI` 18's, the selfcheck's test). A piece is:
     X  = (((r rx) >> 7) COS[b]) >> 7,   Y = (((r ry) >> 7) COS[b - 64]) >> 7
     x  = cx + X,   y = cy - Y
 
-(`COS[k]` = 127 cos(2 pi k / 256) rounded, `r3_fcos`, 256 bytes; every
+(`COS[k]` = 127 cos(2 pi k / 256) rounded, `r3_fcos`, 256 bytes made at
+INIT from the sine (11.4.1); every
 shift floored). 256 steps a turn is 1.4 degrees, so nothing snaps: at the
 game's highest roll rate a frame turns 1 to 3 steps (~2.5 degrees). R3D keeps two caches,
 each keyed by what it depends on: `r3_frr` the points' `(r rx) >> 7`,
