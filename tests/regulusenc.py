@@ -21,6 +21,13 @@ fails the premise rather than the feature.
      JUST PASSING then CLOSE CHANNEL: the outcome LEAVE, SYSTEM, the ship
      gone (it jumps out);
   (E5) between 1 and 2: the run SAVED (Esc, Esc) and CONTINUED (Enter);
+  (the owner's report, 2026-12-09) at both opens TLK's own page kind is the
+     TALK (2, not the tutorial's 1) going back to the flight (0); after the
+     tender's close the view holds none of the talk's units (ViewWatch;
+     Hercules: the link's RRSLH_VIEW and the mode), and a held turn MOVES
+     the view with no trails (its lit units never pile up).
+     ENCPGRED=1 pokes TLK's way back to 0FFh while the talk is up - what the
+     clobbered AX left - and the close must still come back clean (st_pend);
   3. J home and J back to the planet: NOTHING - no contact, no talk, the
      live state none (the bit: once a place, 23.5.5).
 
@@ -71,6 +78,7 @@ import os88marty as M                                       # noqa: E402
 import os88ui                                               # noqa: E402
 import regulusgen as RG                                     # noqa: E402
 import regulushailarr as HA                                 # noqa: E402
+import regulushold as RH                                    # noqa: E402
 import regulusnavkeys as NK                                 # noqa: E402
 import rrenc as E                                           # noqa: E402
 import rrgal as G                                           # noqa: E402
@@ -279,6 +287,103 @@ def talk_until(m, p, keys, what):
         pass
 
 
+# THE PAGE C OPENS IS THE TALK (the owner's report, 2026-12-09, CGA: a C on
+# the survey tender's hail opened the TUTORIAL, and after it the flight's
+# dust was never erased). TLK's st_pgk the kind it opened (PGK_TALK 2, not
+# the tutorial's 1) and st_pfrom where its close goes back to (0 the flight)
+PGK_TALK = 2
+_TLK = []
+
+
+def tlk(m, p, name):
+    if not _TLK:
+        _TLK.append(RH.Lst("rrtlk"))
+    seg = p.block()["slots"]["M5"][0]
+    return m.read((seg << 4) + _TLK[0].bss(name), 1)[0]
+
+
+def own_page(m, p, tag, what):
+    """the page up is a TALK going back to the flight - TLK's own bytes, not
+    the talk block (nv_tkopen writes that whatever TLK then opens)"""
+    k, fr = tlk(m, p, "st_pgk"), tlk(m, p, "st_pfrom")
+    print("regulusenc: %s: %s: TLK's page kind %d, back to %d" % (tag, what, k, fr), flush=True)
+    check(k == PGK_TALK and fr == 0, "%s: %s: TLK opened page kind %d going back to %d (want "
+          "the TALK %d, back to the flight 0: kind 1 is the TUTORIAL)" % (tag, what, k, fr, PGK_TALK))
+
+
+def pg_red(m, p):
+    """ENCPGRED=1: TLK's way back poked to 0FFh while the talk is up - what
+    st_tmopen's clobbered AX left there (AH - 1 of a flight's 0). The close
+    must still come back to a clean flight (st_pgback: anything but the hold,
+    the station or a DOCK is the flight)"""
+    seg = p.block()["slots"]["M5"][0]
+    if not _TLK:
+        _TLK.append(RH.Lst("rrtlk"))
+    m.pause()
+    try:
+        m.write((seg << 4) + _TLK[0].bss("st_pfrom"), b"\xff")
+    finally:
+        m.run()
+    print("regulusenc: ENCPGRED: TLK's st_pfrom poked 0FFh", flush=True)
+
+
+def view_flag(m, p, tag, what, ticks=30):
+    """the link's RRSLH_VIEW cleared `ticks` after a close: R3D made its view
+    afresh (19.14.3)"""
+    p.wait_ticks(ticks)
+    sc = p.block()["segs"]["SCENE"] << 4
+    hold = m.read(sc + K["RRSL"] + K["RRSL_HOLD"], 1)[0]
+    check(not hold & 0x80 and p.block()["mode"] == K["RRMO_SYSTEM"],
+          "%s: %s: %d ticks on, RRSLH_VIEW %d and mode %d (want cleared - R3D made the view "
+          "afresh - in SYSTEM)" % (tag, what, ticks, hold >> 7, p.block()["mode"]))
+
+
+def esc_to_flight(m, p, tag):
+    """whatever a close left up (the owner: "after exiting it"), Esc until
+    the flight - as a player gets out - so the view is checked where the
+    player then flies (none on a good close: it is SYSTEM already)"""
+    for _ in range(4):
+        if p.block()["mode"] == K["RRMO_SYSTEM"]:
+            return
+        NK.key(p, "Escape", "%s: Esc out of mode %d" % (tag, p.block()["mode"]))
+        p.wait_ticks(24)
+
+
+def lit(units):
+    return sum(1 for u in units if (any(u) if isinstance(u, tuple) else u))
+
+
+def no_trails(m, p, tag, what, steps=6, every=8):
+    """NO TRAILS: the flight turning (ArrowLeft held) - every star and mote
+    crosses the view; a view drawn with no erase (the owner's report) smears
+    each one into a line, so the view's lit units GROW frame on frame. The
+    first page's lit units sampled every `every` ticks of the turn: no
+    sample may climb past twice the least before it and 64 (a count may FALL
+    - the planet turned out of view - never pile up); and the turn must MOVE
+    the view, in SYSTEM (a view frozen under a screen nobody closed is the
+    same fault's other face)"""
+    m.key("ArrowLeft", down=True, up=False)
+    n, us = [], []
+    try:
+        for k in range(steps):
+            p.wait_ticks(every)
+            us.append(RH.view_units(m, tag)[0])
+            n.append(lit(us[-1]))
+    finally:
+        m.key("ArrowLeft", down=False, up=True)
+    p.wait_ticks(4)
+    shot(m, tag, "e1-turned")
+    mv = sum(1 for a, b in zip(us[1], us[-1]) if a != b)
+    print("regulusenc: %s: %s: the view's lit units every %d ticks of a turn: %r; %d units "
+          "moved" % (tag, what, every, n, mv), flush=True)
+    check(mv >= 8 and p.block()["mode"] == K["RRMO_SYSTEM"],
+          "%s: %s: a turn moved %d of the view's units, mode %d (want the flight, SYSTEM, its "
+          "view drawn: the stars cross it)" % (tag, what, mv, p.block()["mode"]))
+    climb = [i for i in range(1, len(n)) if n[i] > 2 * min(n[:i]) + 64]
+    check(not climb, "%s: %s: TRAILS - the view's lit units every %d ticks of "
+          "a turn %r climb (want about level: each frame erases the last)" % (tag, what, every, n))
+
+
 def open_by_c(m, p, tag, what):
     NK.key(p, "KeyC", "C: answer the hail (%s)" % what)
     try:
@@ -316,6 +421,7 @@ def leg_event(m, p, tag, home, ent, red):
         pass
     p.wait_ticks(40)
     shot(m, tag, "e1-sun-talk")
+    own_page(m, p, tag, "the sun's arrival")
     window(m, p, tag, "ENCSUN", "the sun's talk")
     node, spk, _, v = talk_block(m, p)
     check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCSUN"] and spk == K["RRTS_ENC"]
@@ -352,23 +458,40 @@ def leg_event(m, p, tag, home, ent, red):
              vbit(m, p, home, pl), NES_SHIP))
     print("regulusenc: %s: the line in the planet's contact: %r" % (tag, line), flush=True)
     holds(m, p, tag, "the survey tender")
+    vw = RH.ViewWatch(m, p, tag)
     open_by_c(m, p, tag, "the survey tender")
     shot(m, tag, "e1-planet-talk")
+    own_page(m, p, tag, "C at the tender")
+    vw.up()
     window(m, p, tag, "ENCSURV", "the tender's talk, after CONTINUE")
     node, spk, _, v = talk_block(m, p)
     check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCSURV"]
           and spk == K["RRTS_PILOT"] | K["RRTS_ENC"] and v[0] == 90,
           "%s: C at the tender: mode %d, node %d, speaker %d, V0 %d (want HOLD, RRTK_ENCSURV "
           "%d, the pilot, 90)" % (tag, p.block()["mode"], node, spk, v[0], tk["RRTK_ENCSURV"]))
+    if os.environ.get("ENCPGRED"):
+        pg_red(m, p)
     talk_until(m, p, ["Enter", "ArrowDown", "Enter", "Enter", "Enter"], "ENCSURV")
+    if tag != "herc":
+        vw.closed("the tender's talk closed", check, ticks=(30, 60))
+    else:
+        view_flag(m, p, tag, "the tender's talk closed")
+    # (HERCULES: the planet fills the view, a dithered disc whose pattern and
+    # place move frame on frame, and of the card's two pages only the one on
+    # the glass ever held the talk - so the other page's "units the screen
+    # drew" are the planet's own motion and ViewWatch's per-page test reads
+    # that motion: 15 units one run, 1,247 the next, the glass clean in
+    # both. The link's RRSLH_VIEW, the mode and no_trails below hold there)
     out = talk_block(m, p)[2]
     check(p.block()["mode"] == K["RRMO_SYSTEM"] and out == K["RRTE_LEAVE"],
           "%s: JUST PASSING: mode %d, the outcome %d (want SYSTEM, LEAVE %d)"
           % (tag, p.block()["mode"], out, K["RRTE_LEAVE"]))
+    esc_to_flight(m, p, tag)
     gone = ship_gone(m, p)
     line2 = HA.note(m, p).split(b"\0")[0]
     shot(m, tag, "e1-planet-after")
     print("regulusenc: %s: the line after the tender went: %r" % (tag, line2), flush=True)
+    no_trails(m, p, tag, "after the tender's talk")
     check(gone and ne_state(m, p) == NES_NONE, "%s: the tender: gone %d, NE %d (want gone, "
           "none)" % (tag, gone, ne_state(m, p)))
     # 3. ONCE A PLACE: home, and back
@@ -428,6 +551,7 @@ def leg_hail(m, p, tag, home, ent, red):
     check(p.block()["mode"] == K["RRMO_SYSTEM"] and out == K["RRTE_LEAVE"],
           "%s: NO THANKS: mode %d, the outcome %d (want SYSTEM, LEAVE %d)"
           % (tag, p.block()["mode"], out, K["RRTE_LEAVE"]))
+    esc_to_flight(m, p, tag)
     gone = ship_gone(m, p)
     shot(m, tag, "e2-trader-gone")
     check(gone, "%s: the trader did not go" % tag)

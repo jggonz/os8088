@@ -25,7 +25,10 @@ Host only:
     faction and the factionless, the set roll on the real pack fits and
     loads the core sets, and every page of every talk renders inside the
     card in both forms at the narrowest and widest amounts - red arms: a
-    set one record short, a page one cell too wide.
+    set one record short, a page one cell too wide;
+  * every shipped record's (chunk, node), read back out of REGULUS.ENC's
+    bytes and unpacked as the guest does, is its OWN talk's first node -
+    red arm: one record's ER_NODE moved one on.
 """
 import os
 import struct
@@ -174,5 +177,65 @@ try:
     check(fifty([E.SETS[-1]])[2] != [], "RED ARM: a page past the card is refused")
 finally:
     R.page = _page
+
+# (E6) EVERY RECORD'S TALK IS ITS OWN: read back out of the SHIPPED pack's
+# bytes - the record's ER_CHUNK unpacked against the pack's own base, as the
+# guest does (guest_unlzb), and its ER_NODE entry of that chunk - the node is
+# the FIRST node of the talk the set names for the record (the owner's
+# report, 2026-12-09: a C on an encounter's hail opened the tutorial; the
+# fault was TLK's, but a record pointing into another talk would look the
+# same on the glass, so the data is held to it too)
+
+
+def own_talks(pack, sets):
+    """-> [problem]: every authored record of every set whose (chunk, node)
+    in `pack` is not its talk's first node"""
+    pk = E.pack_read(pack)
+    base = E.pack_base(pk)
+    bad = []
+    for sd in sets:
+        s = next((x for x in pk["sets"] if x["id"] == sd["id"]), None)
+        if s is None:
+            bad.append("set %d not in the pack" % sd["id"])
+            continue
+        ts = E.set_talks(sd)
+        byname = {t["name"]: t for t in ts}
+        for k, c in enumerate(sd["recs"]):
+            r = s["recs"][k]
+            if r["chunk"] >= len(s["chunks"]):
+                bad.append("%s: chunk %d of %d" % (c["talk"], r["chunk"], len(s["chunks"])))
+                continue
+            p, rl = s["chunks"][r["chunk"]]
+            mem = bytearray(0x10000)
+            mem[0:len(base)] = base
+            E.guest_unlzb(p, 0, len(p), mem, len(base))
+            u = bytes(mem[len(base):len(base) + rl])
+            ch = next(ch for ch in E.chunk_talks(ts) if any(t["name"] == c["talk"] for t in ch))
+            ids = E.chunk_ids(ch)
+            t = byname[c["talk"]]
+            want = R.node_bytes(t, t["nodes"][0], ids)
+            if r["node"] >= u[6]:
+                bad.append("%s: node %d of %d" % (c["talk"], r["node"], u[6]))
+                continue
+            _, _, off = struct.unpack_from("<BBH", u, 12 + 4 * r["node"])
+            if u[off:off + len(want)] != want:
+                bad.append("%s: node %d is not its talk's first" % (c["talk"], r["node"]))
+    return bad
+
+
+SHIP = E.ship_pack()
+eq(own_talks(SHIP, STANDALONE), [], "every shipped record's (chunk, node) is its own talk's "
+   "first node, read back out of REGULUS.ENC's bytes")
+# RED ARM 5: one record's ER_NODE moved one on (the next node - another talk's
+# or its own second) is caught; the pack's key re-made so that pack_read takes it
+_bad = bytearray(SHIP)
+_s = next(x for x in E.pack_read(SHIP)["sets"] if x["id"] == STANDALONE[-1]["id"])
+_at = _s["off"] + E.SET_HEAD + 11                           # (record 0's ER_NODE)
+_bad[_at] = (_bad[_at] + 1) & 0xFF
+struct.pack_into("<H", _bad, 6, E.crc16(bytes(_bad[E.PACK_HEAD:])))
+_r5 = own_talks(bytes(_bad), STANDALONE)
+print("t_regulus_enc: red arm 5: %r" % _r5)
+check(_r5 != [], "RED ARM: a record whose node is not its own "
+      "talk's is caught")
 
 done("t_regulus_enc")

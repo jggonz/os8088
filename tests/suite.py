@@ -4945,7 +4945,14 @@ SOAK = [
         "then CONTINUE off the title, and the tender's talk's window is "
         "checked again. Red (ENCRED=1, every weight 0): the sun's talk and "
         "the tender FAIL; (ENCBASERED=1) THE BASE in the run's RAM blotted "
-        "before CONTINUE: the window after it FAILS. --machine for CGA and "
+        "before CONTINUE: the window after it FAILS. THE OWNER'S REPORT "
+        "(2026-12-09, CGA: C on the tender opened the TUTORIAL, the dust then "
+        "never erased): at both opens TLK's own page kind is the TALK going "
+        "back to the flight (red, seen: the build before st_tmopen kept AX - "
+        "kind 255, back to 255); after the close the view keeps none of the "
+        "talk's units and a held turn moves it with no trails (red, seen: "
+        "ENCPGRED=1 - the way back poked 0FFh - on the TLK before st_pend's "
+        "fence: the talk's pixels kept, mode HOLD). --machine for CGA and "
         "Hercules",
         needs=("marty", "nasm", "unicorn"),
         wants=("build/regulus360.img", "build/os8088-360.img")),

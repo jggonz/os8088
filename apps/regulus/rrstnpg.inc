@@ -751,7 +751,13 @@ st_pend:
     mov byte [st_pin], 0
 .back:                          ; BACK TO STN (RRSL_PGB, 19.13.2): the flight
     mov al, [st_pfrom]          ; (st_close), the hold or the station (st_open)
-    add al, RRPGB_FLIGHT        ; - STN's next FRAME
+    cmp al, 2                   ; - STN's next FRAME. A way back that is none
+    jbe .b0                     ; of the three is the flight's (the owner's
+    xor al, al                  ; report, 2026-12-09: st_tmopen's clobbered AX
+.b0:                            ; left 0FFh - a hand-back of 0 | RRPG_ARM, read
+    add al, RRPGB_FLIGHT        ; as "open STN screen 0FEh": a station screen
+                                ; over the flight, the view never made afresh,
+                                ; the talk's pixels kept and the mode HOLD)
 ; tl_back - AL = RRPGB_*: the pages handed back to STN, the keys' arming
 ; with them; TLK holds nothing after it
 tl_back:

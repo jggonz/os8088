@@ -69,8 +69,11 @@ st_tstate:
 ; link's RRSL_MSN (taken: read and cleared): a slot + 1 - a STEP's talk -
 ; its {PLACE} the step's node, $0 the step's own V0 scaled or the pay, $1
 ; the step's V1 (or the header's) scaled by the giver's tier (24.8); else
-; none. ES = STATE. Clobbers all but DS ES
+; none. ES = STATE. Keeps AX (st_tstate's caller's PGK and its way back,
+; rrtlk.asm: clobbered, a C on an encounter opened the TUTORIAL), clobbers
+; the rest but DS ES
 st_tmopen:
+    push ax
     mov word [st_tmk], 0FFh     ; (st_tmk none, st_tmst 0)
     push es
     mov es, [rr_ctx + RRC_SCENE]
@@ -115,6 +118,7 @@ st_tmopen:
     call ms_scale
     mov [st_tv1], ax
 .x:
+    pop ax
     ret
 
 ; st_tmld - ES:BX a live entry: its header and its step into ms_hdr,
