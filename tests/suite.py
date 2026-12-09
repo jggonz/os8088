@@ -4043,6 +4043,16 @@ SOAK = [
         "last choice), the services paragraph from the record, the build's "
         "STORY part equal to the reference; red arms: a shifted op code "
         "read as another, a dropped condition lets a broke player pay"),
+    # (2026-12-09: measured 2.4 s wall on a loaded 4-core box)
+    Row("t_regulus_enc", "soak", py("tests/unit/t_regulus_enc.py"), 3.0,
+        "REGULUS-SPEC 23: the ENCOUNTERS' host reference (tools/rrenc.py, "
+        "no guest code yet) - its selfcheck; over 4 galaxies the arrival "
+        "roll's entry tables a pure function (built twice, equal), a place "
+        "been to rolls nothing and leaves the rest alone, the run-start set "
+        "roll the seed's alone and inside the run's RAM, every chunk an ENC "
+        "topic inside the topic window; red arms: a roll from a moving "
+        "stream re-rolls, a damaged pack is refused, an ITEM at a place is "
+        "refused"),
     # (2026-12-08: measured ~20 s wall on a loaded 4-core box: the selfcheck
     # three times and an 8-run batch twice, a table of two-sample fights)
     Row("t_regulus_play", "soak", py("tests/unit/t_regulus_play.py"), 30.0,
