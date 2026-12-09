@@ -1169,6 +1169,13 @@ def emit_data(talks=None):
     L.append("rrtk_pnames:                ; the pilots' names, by id - 1 (13.5.2)")
     L += ["    db '%s', 0" % nm for nm in PILOTS]
     L.append("RRTK_NPIL equ %d" % len(PILOTS))
+    L.append("rrtk_dmf:                   ; THE DOCKMASTER (21.8.1, rrfac.dock_table): a faction's")
+    L.append("                            ; row, %d bytes - n, the pilot ids" % rrfac.DOCK_W)
+    t = rrfac.dock_table()
+    for f in range(rrfac.F_N):
+        L.append("    db " + ", ".join(str(x) for x in t[f * rrfac.DOCK_W:(f + 1) * rrfac.DOCK_W])
+                 + "  ; " + rrfac.FACTIONS[f]["word"])
+    L.append("RRTK_DMW equ %d" % rrfac.DOCK_W)
     return L
 
 

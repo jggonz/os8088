@@ -19263,8 +19263,9 @@ round the box (two runs a row), the box black round its contents in four
 spans (`st_pring`) and then the contents once - **a portrait** is the
 ART's (13.5) own-side asset for this card, its base and frame 0's eyes and
 mouth put in the card's own format (`st_fbl`, plane by plane on mode 0Dh;
-centred on a byte), **the dockmaster** (no art yet) a 1-pixel frame and a
-`?` cell, which takes art later as a portrait entry (`pic face`).
+centred on a byte), **the dockmaster** a face from its station's faction
+(21.8.1) put the same way - and only at a station of no faction a 1-pixel
+frame and a `?` cell.
 
 **Keys**: Enter the next page (past the last: done), Right and Left page,
 Esc done (the talk: SKIP), H done (the tutorial). **Done** goes back where
@@ -21166,7 +21167,7 @@ entry's):
 
 | bytes | what |
 |---|---|
-| db pic, db picid | 3 a portrait, picid its side (0 the player's, 1 the target's); 0 the station's framed placeholder (at the right); 0FFh no box |
+| db pic, db picid | 3 a portrait, picid its side (0 the player's, 1 the target's); 0 the station's DOCKMASTER (at the right: its faction's face, 21.8.1; the framed placeholder at a station of no faction); 0FFh no box |
 | the TITLE, NUL-ended | the name row; `RRTK_NAME` (01h) alone: the speaker's own name |
 | the SUB, NUL-ended | empty |
 | db n, n paragraphs | each: its text NUL-ended, the NARROW then the WIDE line list (db count, db a line's length each: 19.11.1's form). A paragraph that is `RRTK_SVC` (04h) alone is MADE by the guest: one line an offered service |
@@ -22260,13 +22261,86 @@ too: side 1 the target's pilot (NAV `RRSX_TPILOT`; STN the talk's speaker
 id when the speaker is a pilot), KRAG when there is none; side 0 the own,
 as VID's. A STATION speaker's node with a portrait box shows KRAG's face on
 side 1, as it did before (the ART's target side was KRAG's); a station's
-hail nodes draw the dockmaster's placeholder box instead. Every reader
+nodes (`who station`) draw THE DOCKMASTER (21.8.1). Every reader
 checks the store's mark first (`RRF_OFF`'s `'RR'`), so a failed group read
 leaves the wells blank and the boxes their placeholder, as 13.5's failed
 ART read does.
 
 **One known limit**: VID reads the own pilot at its INIT, so a card that
 changes during play (nothing does yet) would show at the next door.
+
+#### 21.8.1 THE DOCKMASTER: a station's face
+
+The owner (2026-12-09): *"A Guild station is not showing any pilot art in
+the docking request dialog ... This is supposed to be 'pick a random pilot
+from that faction's art for this station'."* No art is made for it: a
+station's speaker borrows a face its faction already has in THE PILOT
+STORE.
+
+**Who speaks as a station**: every node written `who station` (pic 0) -
+the station talks' HAILs, RE-HAIL, OFFER, CLEARED, BYE, NEWS and CHART
+(21.3; the docking request is CLEARED's way in), the arrival's hail (a
+conversation in a run, 20.7) and the backstory's DOCKMASTER ORRIN (the
+station the run is docked at). The box stays at the right; only what is in
+it changed.
+
+**The faction's faces** (`rrfac.dock_faces`, GENERATED into TLK as
+`rrtk_dmf`, four bytes a faction - n, then the ids): every pilot of the
+faction, its two enemy pilots first, then its player pilot. Today:
+
+| faction | the dockmaster's faces |
+|---|---|
+| 0 NOBODY | none: the framed `?` placeholder |
+| 1 MERIDIAN | WAYBILL, RUSH, MOREL |
+| 2 GORSE CO | DOZER, TEMP, ODA |
+| 3 SCALLYWAGS | KRAG, DUCHESS |
+| 4 THE FEDS | TOLLIVER, SPORK, TALIA |
+| 5 THE ORG | 2-FOR-1, QUOTA, ISKRA |
+| 6 THE KLANG | THROGG, OLD MAW, BRAKA |
+
+NOBODY is the only faction with none, and no GENERATED station is NOBODY's
+(rrgal: a standalone system's stations are MERIDIAN's or GORSE CO's), so
+the placeholder is left to an authored system's unowned station (a test
+system's, KESTREL's). A faction past the table is treated as NOBODY.
+
+**THE PICK** (`rrfac.dock_face`, NORMATIVE; `st_pbox`): the station's
+faction is its POI record's byte 10 and its SEED is `st_sseed` -
+`rrgal.mix(the system seed, the POI)` after three LCG steps, the word
+`st_srec` already makes the station's services and market from. The face
+is the row's `(seed's high byte x n) >> 8`-th. **The player's own face is
+never the dockmaster's**: when the pick is the run's card's pilot (13.5.2:
+`RRPL_VANCE + RRRN_BG`), the row's first is taken, and when that is it too,
+the second. So:
+
+- **the same station shows the same face** for the whole run, and after a
+  save and CONTINUE: the seed is the system record's and the POI's, both in
+  STATE, and nothing is drawn or stored for it (no `RR_SIMVER`, no
+  `RR_ABI` change - the run block is untouched);
+- **stations of one faction differ** where their seeds do: every face of
+  the row is reached by some seed (`rrfac --selfcheck`), less the player's
+  own.
+
+**Where it runs**: TLK alone. `st_topen` makes the station's record
+(`st_srec`) for a station speaker, as before, and `st_tbg` now makes it for
+the backstory (nobody's talk, told at the station the run is docked at -
+not for a site's talk, nobody's too, in flight), so `st_sfac` and
+`st_sseed` are that station's in TLK's own bss; `st_pbox`, for a box whose
+pic is 0, takes the row by `st_sfac` and the face by `st_sseed` and puts it
+through the same path as a pilot's portrait - the store's RFA by id, base
+and frame 0's eyes and mouth, the box black round it. A failed store (no
+`'RR'` at `RRF_OFF`) leaves the placeholder, as for every portrait. NAV's
+viewfinder hail (`nv_face`, SCR) is outside a run (20.7: KESTREL's authored
+hails) and is unchanged. The cost: **TLK 13,969 -> 14,069 bytes** (+100:
+the 28-byte table, 72 of code - `st_pown` shared with the own side's pick),
+slot M5's idle 203 -> 103 bytes; no store, VID, spine or group-1 byte, the
+launch claim unchanged (377KB + the spine).
+
+`tests/regulusdockface.py` (`regulus-dockface`) holds the guest to the
+model: the face the box drew (`st_fa`, the store's RFA) is
+`rrfac.dock_face`'s for the station's faction, seed and card, for every
+faction poked into the home station's record, the same on a second open,
+another face of the same faction under another seed, and the placeholder
+for NOBODY.
 
 ### 21.9 As built: bytes and checks
 

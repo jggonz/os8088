@@ -170,6 +170,48 @@ HAILS = 3               # a station talk's HAIL variants: nodes HAIL1..3,
                         # the POI's hash picks one (plan 5.4)
 
 
+# THE DOCKMASTER (REGULUS-SPEC 21.8.1, the owner 2026-12-09: "pick a random
+# pilot from that faction's art for this station"): a station speaker's box
+# shows one of its FACTION's portraits - every pilot of the faction, its
+# enemy pilots first, then its player pilot - picked by the station's own
+# seed (STN's st_sseed: rrgal.mix(the system seed, the POI) after three LCG
+# steps), its high byte x n / 256. A faction with no pilot (0, NOBODY: an
+# authored system's unowned station) has none: the framed placeholder.
+DOCK_W = 4              # rrtk_dmf's row: db n, then up to three ids
+
+
+def dock_faces(f):
+    """the faction's portraits a dockmaster is drawn from (rrtk_dmf's row)"""
+    if not 0 < f < F_N:
+        return []
+    return ([i for i in ENEMY if PILOTS[i]['fac'] == f] +
+            [i for i in range(P_PLAYER0, P_N + 1) if PILOTS[i]['fac'] == f])
+
+
+def dock_face(f, sseed, own=P_VANCE):
+    """THE PICK (NORMATIVE, rrstnpg.inc's st_pbox): the station's faction
+    and seed and the player's own pilot -> the pilot id its dockmaster
+    shows, 0 none (the placeholder). The player's own face is never the
+    dockmaster's: it is passed over for the row's first, the first for the
+    second"""
+    row = dock_faces(f)
+    if not row:
+        return 0
+    p = row[((sseed >> 8) & 0xFF) * len(row) >> 8]
+    if p == own:
+        p = row[0] if row[0] != own else row[1]
+    return p
+
+
+def dock_table():
+    """rrtk_dmf: DOCK_W bytes a faction - n, the ids (0-padded)"""
+    out = []
+    for f in range(F_N):
+        row = dock_faces(f)
+        out += [len(row)] + row + [0] * (DOCK_W - 1 - len(row))
+    return out
+
+
 def selfcheck():
     assert [f['id'] for f in FACTIONS] == list(range(F_N))
     assert FACTIONS[3]['word'] == 'SCALLYWAGS' and FACTIONS[4]['word'] == 'THE FEDS'
@@ -194,6 +236,15 @@ def selfcheck():
     assert pilot_for(0, 0x80) == P_KRAG     # "the system's own": the pirates'
     for f in range(1, F_N):                 # every faction's both, by the seed
         assert {pilot_for(f, s) for s in range(256)} == set(faction_pilots(f)), f
+    assert dock_faces(0) == [] and dock_face(0, 0x1234) == 0
+    for f in range(1, F_N):                 # THE DOCKMASTER: every face of the
+        row = dock_faces(f)                 # faction reached by some station,
+        assert 2 <= len(row) <= DOCK_W - 1, (f, row)   # never the player's own
+        assert {dock_face(f, s << 8) for s in range(256)} == set(row), f
+        for own in range(P_PLAYER0, P_N + 1):
+            got = {dock_face(f, s << 8, own) for s in range(256)}
+            assert own not in got and got == set(row) - {own}, (f, own, got)
+    assert len(dock_table()) == F_N * DOCK_W
     print('rrfac selfcheck: %d factions, %d pilots (%d enemy, %d player); every word, '
           'name and re-hail inside its limits' % (F_N - 1, P_N, len(ENEMY), P_N - len(ENEMY)))
 
@@ -211,6 +262,9 @@ def main():
                                                 ', '.join(PILOTS[i]['name'] for i in faction_pilots(f['id']))))
         for i in range(1, P_N + 1):
             print('  pilot %2d %-8s %s' % (i, PILOTS[i]['name'], WORDS[PILOTS[i]['fac']]))
+        for f in FACTIONS:
+            print('dockmaster %-10s %s' % (f['word'], ', '.join(PILOTS[i]['name'] for i in
+                                                               dock_faces(f['id'])) or 'none: the ? frame'))
     return 0
 
 

@@ -352,10 +352,26 @@ st_pbcol:
     add dx, ax
     ret
 
+; st_pown - the player's own pilot: the run's card, else VANCE -> AL.
+; Clobbers AH ES
+st_pown:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, RRPL_VANCE
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .x
+    mov ah, [es:RRST_RUN + RRRN_BG]
+    cmp ah, RRPL_NCARD
+    jae .x
+    add al, ah
+.x:
+    ret
+
 ; st_pbox - THE SPEAKER'S BOX at the band (st_pnew: bit 0 the side, bit 2 a
-; portrait): a PORTRAIT - THE PILOT STORE's (21.8) base and frame 0's eyes and
-; mouth, put once, the box black round it - or, with no art yet, a FRAMED
-; PLACEHOLDER with a ? in it (the dockmaster's: it takes art later)
+; pilot's portrait): a PORTRAIT - THE PILOT STORE's (21.8) base and frame 0's
+; eyes and mouth, put once, the box black round it. A STATION's box (bit 2
+; clear) is THE DOCKMASTER's (21.8.1): one of the station's faction's faces
+; (rrtk_dmf) by the station's seed, never the player's own - and a faction
+; with none (NOBODY) a FRAMED PLACEHOLDER with a ? in it
 st_pbox:
     call st_pbcol
     sub dx, ax
@@ -372,23 +388,43 @@ st_pbox:
 .h:
     mov [st_bh0], ax
     test byte [st_pnew], 4
+    jnz .pf
+    mov bl, [st_sfac]           ; THE DOCKMASTER (21.8.1, rrfac.dock_face):
+    cmp bl, RRTK_NFAC           ; the faction's row, the seed's high byte x
+    jae .ph                     ; n / 256 its face
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+%if RRTK_DMW != 4
+%error "st_pbox: rrtk_dmf's row is four bytes"
+%endif
+    mov si, bx
+    mov al, [st_sseed + 1]
+    mul byte [rrtk_dmf + si]
+    mov bl, ah
+    mov dl, [rrtk_dmf + 1 + si + bx]
+    or dl, dl                   ; (none: NOBODY's row)
     jz .ph
+    call st_pown
+    cmp al, dl                  ; the player's own face passed over: the
+    jne .dm                     ; row's first, the first's the second
+    mov dl, [rrtk_dmf + 1 + si]
+    cmp al, dl
+    jne .dm
+    mov dl, [rrtk_dmf + 2 + si]
+.dm:
+    mov al, dl
+    jmp short .id
+.pf:
     mov al, RRPL_KRAG           ; THE PILOT (REGULUS-SPEC 21.8): side 1 a
     test byte [st_pnew], 1      ; pilot speaker's own (RRTB_SID), else KRAG;
-    jz .own                     ; side 0 the run's card, else VANCE
+    jnz .tg                     ; side 0 the run's card, else VANCE
+    call st_pown
+    jmp short .id
+.tg:
     cmp byte [st_tspk], RRTS_PILOT
     jne .id
     mov al, [st_tsid]
-    jmp short .id
-.own:
-    mov es, [rr_ctx + RRC_STATE]
-    mov al, RRPL_VANCE
-    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
-    jz .id
-    mov ah, [es:RRST_RUN + RRRN_BG]
-    cmp ah, RRPL_NCARD
-    jae .id
-    add al, ah
 .id:
     cmp al, RRPL_N
     jbe .k
