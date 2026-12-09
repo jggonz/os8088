@@ -2521,23 +2521,26 @@ COMPOSER (13.2.1), each its own stream from a PARAGRAPH of the part (a
 member read alone is an `op_into` row: the composer's re-read, 7.6.3), in an
 order where every machine's members lie TOGETHER - **one read a door**:
 
-| # | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
-|---|---|---|---|---|---|---|---|---|---|
-| member | R3DH (`rr3dk`) delta | F0 | `ckh` | R3DP delta | VP delta | **F2** | `ckl` | R3DC delta | VIDC delta |
+| # | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| member | R3DH (`rr3dk`) delta | F0 | `ckh` | R3DP delta | VP delta | F2 | `ckl` | F1 | R3DC delta | VIDC delta |
 
 A lone Hercules reads 0-2, a Hercules beside a colour card 1-2 (its R3D and
-VID are the bases), a VGA or an EGA 3-6, a CGA 5-8 - **F2 for both** (since
-`RR_ABI` 137 the disk carries no CGA store, F1: VIDC derives it, 21.8.2). The table is the
+VID are the bases), a VGA or an EGA 3-6, a CGA 6-9. **As shipped.** Under
+the OPTION `make RRCGAD=1` (`RR_ABI` 137, 21.8.2; off as shipped) F1 is
+not a member: nine, and a CGA reads 5-8 - **F2 for both**, VIDC deriving
+the CGA's store out of it. The table is the
 spine's (`rrkits.inc`: `RR_KTAB`, a member's kind, id, bytes, its stream's
 and its paragraph; `RR_KRUN`, a machine's R3D id, its first member and their
 count), and `rrgroup.py kits` refuses an order in which a machine's members
 do not lie together (`kit_runs`, off `rrbudget.MACHINES` / `MACHINE_BLK`).
 **The pilot stores are members of their own between the kits that share
-them**, so a store two adapters need is one copy. That is how CGA's
-portraits came out of mode 0Dh's (F2, `RR_ABI` 137, 21.8.2) with no format
-change: F1 left `RRKIT_MEMS`, CGA's run became 5-8 (F2, `ckl`, R3DC, VIDC),
-and `rr_kread`'s store check (`id == rr_vid`) accepts F2's id on VIDC as
-well - the member's id is the VID it was keyed to, a byte of `kit_member`.
+them**, so a store two adapters need is one copy. That is how `RRCGAD=1`
+has CGA's portraits come out of mode 0Dh's (F2, `RR_ABI` 137, 21.8.2) with
+no format change: F1 leaves `RRKIT_MEMS`, CGA's run becomes 5-8 (F2, `ckl`,
+R3DC, VIDC), and `rr_kread`'s store check (`id == rr_vid`) accepts F2's id
+on VIDC as well (`%if RR_CGAD`) - the member's id is the VID it was keyed
+to, a byte of `kit_member`.
 
 **`RRZ`** (`make RRZ=lzb|lz4`, default `lzb`; a `COMPRESS=` kernel's own
 format wins, since it reads no other) is both parts' stream format,
@@ -2553,9 +2556,12 @@ format wins, since it reads no other) is both parts' stream format,
 | `REGULUS.O88` (`RR_ABI` 134, the groups: 276,895) | **236,143** | 266,911 |
 | the 360KB disk's clusters (of 354) | 274 -> **234** | 264 |
 
-**At `RR_ABI` 137** (the CGA store derived, 21.8.2; `RRZ=lzb`): THE KITS
-41,546 (nine members), the CGA's run 17,690 (it reads F2), `REGULUS.O88`
-**234,623**, the 360KB disk **233** clusters.
+**The option, `RRCGAD=1`** (the CGA store derived, 21.8.2; `RRZ=lzb`,
+measured on its own tree at `RR_ABI` 137): THE KITS 43,061 -> 41,546 (nine
+members), the CGA's run 12,469 -> 17,690 (it reads F2), `REGULUS.O88` 1,520
+bytes less (236,143 -> 234,623 then; 237,652 -> 236,116 on the tree that
+gated it, -1,536), the 360KB disk 234 -> 233 clusters. **Off as shipped**:
+the kits, the runs and the clusters are the table's above.
 
 **The part table** is the spine's rows, `OP_ZERO` carve, then the lazy
 rows: DBG's (a debug package's, 16), the everything part, the kits, the
@@ -8402,9 +8408,9 @@ since then this machine's home past `RRCK_LHEAD`. **AMENDED (`RR_ABI` 134,
 tree, the least. Since E3 the block carries THE RUN'S HEADROOM and the
 homes are VGA/EGA **49,904 (the least)**, Hercules + colour 51,184, CGA
 57,600, lone Hercules 65,424 (MEASURED); `RRSV_RUNRAM`'s BX is the
-least's bytes past the head, 49,888. **AMENDED (`RR_ABI` 137, 21.8.2)**: the
-CGA's home is 47,648 since its TABLES piece holds the mode 0Dh store it
-derives from - the least - and BX 47,632.
+least's bytes past the head, 49,888. **Under the option `RRCGAD=1`**
+(21.8.2, off as shipped) the CGA's home is 47,648 since its TABLES piece
+holds the mode 0Dh store it derives from - the least - and BX 47,632.
 
 **When the composer runs** (checked in the code, 2026-12-09). `rr_ckpose`
 is called by `rr_video` at every mode set and composes only when MODELS' art
@@ -9001,9 +9007,10 @@ module may - SHL's NEW RUN catalogue icons are five of the same pictures
 THE PILOT STORE, per adapter, in TABLES past `RRF_OFF`; the ART keeps the
 BLANKs, the blank portraits, the comm table, the VOICES (a pool set per
 pilot id and the COMPUTER's, `RRA_VOICE`) and the icons - 7,413 bytes.
-**Since `RR_ABI` 137** a CGA's portraits are DERIVED at the door from the
-mode 0Dh store (21.8.2): the disk carries two stores, not three, and the
-portraits a CGA draws are byte for byte the same.
+**Under the option `RRCGAD=1`** (`RR_ABI` 137, off as shipped) a CGA's
+portraits are DERIVED at the door from the mode 0Dh store (21.8.2): the
+disk carries two stores, not three, and the portraits a CGA draws are byte
+for byte the same.
 
 **A failed read fails nothing.** `rr_artld` answers no error: a part that
 could not be read or expanded leaves TABLES without its mark, the cockpit
@@ -23726,10 +23733,10 @@ before; the plan estimated 10,480 / 6,624 / 15,120).
 
 **WHERE IT LIVES** (since `RR_ABI` 125, 2.4): TABLES is the first piece of
 THE ADAPTER'S BLOCK, `RRF_OFF` + THIS adapter's store, so a Hercules carries
-9,769 bytes of it and not 14,862. **AMENDED (`RR_ABI` 137, 21.8.2)**: the
-disk ships no CGA store; a CGA reads mode 0Dh's and VIDC makes the CGA's out
-of it, so a CGA's TABLES piece is `RRF_OFF` + 14,862 too (the larger of the
-store it reads and the one it makes). A door after the window moved to another
+9,769 bytes of it and not 14,862. **Under the option `RRCGAD=1`** (21.8.2,
+off as shipped) the disk ships no CGA store; a CGA reads mode 0Dh's and
+VIDC makes the CGA's out of it, so a CGA's TABLES piece is `RRF_OFF` +
+14,862 too (the larger of the store it reads and the one it makes). A door after the window moved to another
 adapter's display RE-CUTS the block and reads THE DATA GROUP again
 (`rr_gok`), which expands the new adapter's store. **Until 125 nothing did**:
 the data group's `rr_gok` was set once and never cleared, so after such a
@@ -23863,10 +23870,33 @@ faction poked into the home station's record, the same on a second open,
 another face of the same faction under another seed, and the placeholder
 for NOBODY.
 
-#### 21.8.2 THE CGA DERIVATION (`RR_ABI` 137)
+#### 21.8.2 THE CGA DERIVATION (`RR_ABI` 137) - an OPTION, `make RRCGAD=1`, OFF as shipped
 
 The owner (2026-12-09), approving the plan's idea: *drop the CGA pilot store
-from the disk and derive it on CGA machines from the 16-colour one.* The CGA
+from the disk and derive it on CGA machines from the 16-colour one.* It was
+built, measured, and then GATED OFF the same day (the owner: *"Can we gate
+this change off? I'd like to keep it as an option, but since LZB came in
+with more room than estimated, and this is 2s instead of 1s, we can
+probably afford to not do it. But keep the code so we don't have to spend
+hours re-deriving it, and its just a switch to turn on."*). **As shipped**
+the disk carries F1, the CGA's kit run is 6-9 (7.6.1), VIDC is assembled
+without `rrcgad.inc` or its call and `rr_kread` keeps `id == rr_vid` alone:
+the shipped package is the pre-derivation one but for the `RR_ABI` byte.
+**`make RRCGAD=1`** builds everything below. The knob is ONE generated
+include, `build/rrgen/rrcgadsw.inc` (`%define RR_CGAD 0|1`, stamp-tracked):
+the spine and VIDC `%if` on it and `rrbudget.cgad()` reads it for
+`rrbudget.py` and `rrgroup.py`, so the kits, the block and the gate follow
+the knob together. **What the option costs and buys** (MEASURED, below):
+1,520 package bytes and a 360KB cluster less, for +1,739 resident on a
+CGA, `RR_RUNRAM_LEAST` 49,888 -> 47,632, and **1.167 s** of derivation at
+the CGA's first door (25.18 -> 27.20 s with F2's larger read). **Untried**:
+skipping an overlay byte equal to its base's (60% of the overlay bytes),
+the one lever left that is not more scratch. **`RR_ABI` stays 137 in both
+arms**: the spine, VIDC and the kits are one package built by one make, so
+no module of one arm meets a spine of the other; the number records that
+the contract has the option.
+
+The CGA
 art was always a function of the mode 0Dh art: the same pilot, the same
 pixels, a 2-bit ink a ROLE. So the kit run of a CGA reads F2 - the one copy
 VGA and EGA read (7.6.1) - and the CGA's store is MADE at the door, in the
@@ -23947,10 +23977,14 @@ pixels a step, two of the four plane fields' exchanges per pair of bytes),
 the flood's early stop, the base's ground taken as already of its role,
 and the stores as words.
 
-**THE PROOFS**: the host model is the build's (`cga_check`: the derivation
-is byte-identical to the CGA art's store, or the build stops). The guest's
+**THE PROOFS** - and they run in BOTH arms, which is what keeps the option
+honest while it is off: the host model is the build's (`cga_check`: the
+derivation is byte-identical to the CGA art's store, or the build stops,
+`RRCGAD` or not). The guest's
 is `tests/unit/t_regulus_cgad.py` (`t_regulus_cgad`): the ASSEMBLED
-`vid_cgad` run under unicorn's 8086 on the ART and F2 leaves `rrfst1.bin`
+`vid_cgad` (the run's build's under `RRCGAD=1`, else a private
+`os88build.tree("RRCGAD=1")`'s) run under unicorn's 8086 on the ART and F2
+leaves `rrfst1.bin`
 byte for byte, every frame of every pilot decodes to its CGA art, the ART
 is untouched, the host model agrees from VIDC's own side data, a second
 INIT does nothing; red arms - a role map's byte flipped, the ground seeded
@@ -25761,7 +25795,7 @@ bits against repeats, 23.10).
 | 4 | 1 | `ER_FACS` | the factions it may happen under (21.1: a bit a faction, 1..8); 0 = any, an unheld node included |
 | 5 | 1 | `ER_TIERS` | bits 0-3 the lowest danger tier, 4-7 the highest (17.2's record byte 13) |
 | 6 | 1 | `ER_WEIGHT` | the pick's weight, 1..255 |
-| 7 | 1 | `ER_SPAWN` | bits 0-2 the SPAWN (`SP_NONE` 0, `FIGHT` 1, `HOLD` 2, `CIVIL` 3, `CIVIL-FIGHTS` 4, `ITEM` 5); bits 3-4 the AI profile (17.8's 0-3); bits 5-7 0 |
+| 7 | 1 | `ER_SPAWN` | bits 0-2 the SPAWN (`SP_NONE` 0, `FIGHT` 1, `HOLD` 2, `CIVIL` 3, `CIVIL-FIGHTS` 4, `ITEM` 5); bits 3-4 the AI profile (17.8's 0-3); bits 5-6 (**23.16.2**) V0 / V1 is a REWARD, nudged by standing; bit 7 0 |
 | 8 | 1 | `ER_SHIP` | the SHIP: a hull row (11.6.1's hull ids, the spawn record's byte) - or, for `SP_ITEM`, the local object's KIND (10 `K_TANKER`; the next free kinds for the next items) |
 | 9 | 1 | `ER_SFAC` | the ship's faction (21.1; 0 = the node's holder) |
 | 10 | 1 | `ER_CHUNK` | the set-relative chunk holding its talk (23.6.1) |
@@ -26097,7 +26131,7 @@ Free codes after this: 0Eh-1Fh and 39h on, as before.
 | where | bytes | what | saved |
 |---|---|---|---|
 | RUN block, `RRRN_VMAP` (586) | 0 new | the WHERE YOU HAVE BEEN words (17.12.1.4) ARE the resolution bits | yes, already |
-| NAV block 132..147 (of 256; 132 used before; **AMENDED at E1, 23.13.2**: 16 bytes, not 4) | 16 | `NE`: the state (0 none, 1 ARMED at a SHORT destination, 2 a TALK to open, 3 a SHIP's), the record, the POI, the trigger, the last HERE seen, the talk's node, V0, V1, and six bytes of the roll's scratch | no: forfeited (23.5.6); outside the checkpoint CRC (`rrsim.checksum` covers 132) |
+| NAV block 132..167 (of 256; 132 used before; **AMENDED at E1, 23.13.2**: 16 bytes, not 4; **at 24.3**: 32, `NE_MSN` and `NE_KILLS`; **at 23.16.5**: 38, the held place's `NE_HDIR` and `NE_HOLD`) | 38 | `NE`: the state (0 none, 1 ARMED at a SHORT destination, 2 a TALK to open, 3 a SHIP's), the record, the POI, the trigger, the last HERE seen, the talk's node, V0, V1, and six bytes of the roll's scratch | no: forfeited (23.5.6); outside the checkpoint CRC (`rrsim.checksum` covers 132) |
 | THE RUN'S RAM | 17,488 | 23.6.4 | no: rebuilt |
 | SCENE's RRSL | 2 | `RRSL_ENC` + pad (60 -> 62 of 2,048; SCENE has 452 idle) | no |
 | `RRRN_HOOKS` | 0 (1 optional) | 23.6.7 | - |
@@ -26236,7 +26270,7 @@ code to `rrenc.py`; `tests/regulusenc.py` (`regulus-event`,
    places E1-E2's ships at the fire, and the talks' outcomes are the ops
    already built (`learn`, `give`, `take`, `givecr`, `takecr`, `site`,
    `fight`, `leave`). 23.8's ops stay reserved, their meanings pinned.
-7. **The HELD prop place (23.4.3, third bullet) is not built**: no E1-E2
+7. **The HELD prop place (23.4.3, third bullet) is BUILT since 23.16.5**; at E1-E2 it was not: no E1-E2
    record puts a ship AT a prop place. `ENCSURV` (a planet) places its
    ship beside a planet, which is today's case (a planet is the sky's, not
    a local object); every `SHORT` record keeps its place distant and
@@ -26353,9 +26387,9 @@ homes, MEASURED on the merged tree:
 | CGA | 24,832 | 57,600 |
 | **VGA, EGA** | **17,136 (the least)** | **49,904 (the least)** |
 
-*(**AMENDED, `RR_ABI` 137** (21.8.2): CGA's home is 47,648 - the least -
-and `RR_RUNRAM_LEAST` 47,632: its TABLES piece holds the mode 0Dh pilot
-store its VIDC derives the CGA's from.)*
+*(**Under the option `RRCGAD=1`** (21.8.2, off as shipped): CGA's home is
+47,648 - the least - and `RR_RUNRAM_LEAST` 47,632: its TABLES piece holds
+the mode 0Dh pilot store its VIDC derives the CGA's from.)*
 
 `RRSV_RUNRAM` 30 answers **BX = the least machine's bytes past
 `RRCK_LHEAD`** (`RR_RUNRAM_LEAST`, 49,888, generated into `rrlayout.inc`),
@@ -26706,6 +26740,120 @@ through rrenc's own packer against the SHIPPED base:
 (The base set's 1,909 bytes on top, once.) The report measured -22.4% and
 -26.6% with a base that also held the corpus; this base holds none of the
 sets' words and keeps the saving.
+
+### 23.16 AS BUILT: the values, the rewards, the fuel ops and THE HELD PLACE (2026-12-09; `RR_ABI` 139)
+
+The machinery the fifty standalone encounters (23.17) stand on. **Balance
+is not a goal of this wave**: every amount a record carries is a
+placeholder, and docs/plans/regulus-encounters/CATALOGUE.md marks the table
+unbalanced.
+
+**23.16.1 ONE SCALING RULE** (`rrenc.scale_value`, `fire_values`; NAV's
+`ne_scale`). A record's `ER_V0` and `ER_V1` are SCALED at the fire by the
+place's node tier (record byte 13, 0..7):
+
+    v' = v x (4 + tier) / 4          (x1.0 at tier 0, x2.75 at tier 7)
+
+the missions' pay rule (REGULUS-MISSIONS-PLAN 10, its D5), one rule for
+both, at most `0FFFDh` (never the `$0` / `$1` codes). It is done once, in
+NAV, so every reader of `NE_V0` / `NE_V1` - SCR's talk block, `{0}` and
+`{1}` in the text, every `$0` / `$1` operand - sees the scaled value.
+**Credits, quantities and ships all scale**: a credit amount is a value;
+a QUANTITY is a value too since TLK resolves `$0` / `$1` as the amount of
+a trade good or of jump fuel (`room`, `give`, `take`, `has`; `st_tdx`:
+`rrtalk.py --check` refuses a `room` whose amount is not the `give`'s
+token); a spawned SHIP's tier was already the node's (si_fight / si_civil
+walk the faction's ladder by it, 19.9.4). A THING's count is never `$n`
+(an item is one item).
+
+**23.16.2 REWARDS AND STANDING.** `ER_SPAWN` bits 5-6 (were 0) mark which
+values are a REWARD from the faction: bit 5 (`ERS_REW0`) V0, bit 6
+(`ERS_REW1`) V1; bit 7 stays 0 (`rec_ok`). The faction is the record's
+`ER_SFAC`, else the node's holder (`SY + 14`) - the default speaker's.
+After the tier's scale a reward is NUDGED by the run's STANDING s with
+that faction, when s > 0:
+
+    v'' = v' + v' x s / 64           (s = +15: +23%)
+
+never for a negative or neutral standing (a cost is never discounted by
+it: a cost is simply not marked). **Standing is not built yet**: NAV's
+`ne_rep` is the ONE read, and it answers 0 - marked in the source *NEUTRAL
+UNTIL STANDING LANDS* - so no reward moves today. When the missions wave
+adds `RRRN_STAND` (REGULUS-MISSIONS-PLAN 5.2, 6 bytes, -16..+15) `ne_rep`
+becomes its read and nothing else changes. `t_regulus_encmod` holds the
+nudge with `ne_rep` doctored to +15 and watches it go red against a model
+with none. Authoring: the record's `rew` (`REW_V0` 1, `REW_V1` 2) in
+`rrenc.SETS`.
+
+**23.16.3 SUBSPACE FUEL ops** (23.8's table, now built in TLK and rrtalk):
+`iffuel n` (08h, a condition: `sfuel` >= n), `takefuel n` (2Bh: `sfuel` -=
+min(n, `sfuel`)), `givefuel n` (2Ch: `sfuel` += n, at most `scap`). Each
+writes the NAV block's `FNV_SFUEL` and the run's ship record's
+`RRSH_SFUEL` alike and marks the segment LOST. `fillsub` (built before)
+fills the tank. JUMP fuel stays the `JFUEL` resource's (`has`, `take`,
+`give`).
+
+**23.16.4 NOT BUILT, and why.**
+- **`ROUTE`** (an intercept on the jump's line, nowhere near a place):
+  NAV's interception draw is the recorded stream's (17.8), so a ROUTE
+  record moves `RR_SIMVER` and every recording with it; nothing in the
+  fifty needs it that `SHORT` does not do. It stays 23.1's, reserved.
+- **`branch`** (34h): the missions wave's (23.8); not landed. Encounters
+  that would use it are noted in the catalogue.
+- **Hull damage / repair ops**: the hull is 19.5's breach model in the
+  simulation block, not a resource; an op that wrote it would move the
+  simulation's rules. A cost is credits, fuel, cargo or a fight.
+
+**23.16.5 THE HELD PLACE - built** (23.4.3's third bullet, exactly as it
+reads; `rrenc.held_fire`, `held_ok`; NAV's `ne_fire`, `ne_check`,
+`nv_fsys`; +146 bytes of NAV):
+- **At the fire**: a record with a ship, at the place ARRIVED AT (HERE is
+  the record's place - an `ARRIVE`, or a `SHORT` met as an arrival,
+  23.13.2 8) whose local object is a PROP (`FS_lmodel` >= `RRMDL_OWN`):
+  `NE_HOLD` = the POI + 1, `NE_HDIR` = the nose's world direction (where
+  the arrival put the object, dead ahead within a step), and the local
+  object is cleared (`nv_lnone`): no dock, no salvage key, no collision -
+  each of them keys on `FS_lkind`. The single guest slot then holds the
+  ship. **R3D's own models (the station, the pod) are not held**: both are
+  drawn, the station as 23.4.3's second bullet has it - in the fight band
+  (`fl_alocal`: no nearer than `FR_FIGHT`, so never the near level) and
+  never grown (`nv_big`), its backdrop FAST (`nv_full`), a CIVIL ship
+  included (FLT sets `FSF_ENEMY` for every spawn).
+- **While held**: the SYSTEM frame's backdrop is the place's FORM along
+  `NE_HDIR` at the area's ceiling (`T_PLANET_AREA`), FAST (`nv_full`: a
+  ship is here) - the place drawn as the background the whole time. A
+  place with **no form** (a hand-made system's belt, a formless wreck) is
+  drawn as nothing: HERE is on no sphere, so 23.4.3's "map square" is not
+  drawn (the area's pick stands). A **beacon** has no form at all, so
+  `held_ok` refuses a ship on an `ARRIVE` at one.
+- **The ship gone** (`ne_check`: no enemy, no spawn pending - killed,
+  fled past `FENCE`, a parley's release): the place's local object is
+  placed as an arrival with no line places it - `nv_lobj`, L (0, 0,
+  `ARRIVE_HU`) dead ahead, range `NV_LRANGE0` - and `NE_HOLD` 0; the guest
+  slot loads the prop at the next frame. A departure (`ne_arm`) forgets a
+  hold.
+- **No second guest slot, no prop ship drawn with a prop place, no change
+  to R3D's object limit.** The live state is `NE` (23.9), now **36 bytes**
+  (`NE_HDIR` at 30, `NE_HOLD` at 36, after 24.3's `NE_MSN` and `NE_KILLS`): outside the checkpoint CRC, not
+  saved - a CONTINUE's first tick places HERE's local object (`nv_lfirst`)
+  and the hold is forfeited with the event (23.5.6). The segment is LOST
+  from the fire (23.5.7), so no `RR_SIMVER` move.
+- **Rows**: `regulus-enc-exact` (`t_regulus_encmod`: every ship fire at a
+  local place held as `rrenc.held_fire` says and released ARRIVE_HU ahead;
+  RED ARMS a module that holds nothing, a hold forgotten) and the NAV row
+  (`t_regulus_navmod`: at SHOALS the FORM along the nose, a formless place
+  the area's pick, against `rrnav.nav_packet(held=)`; RED ARM the
+  reference told of no hold).
+
+**23.16.6 The sets (23.6) for fifty.** `HAILS` is `SF_CORE` now, with
+`CORE`, so the pool's first seven records are E1-E2's in every galaxy
+(the legs of `tests/regulusenc.py` weight them by that order); the new
+sets follow in the run-start roll's order. Every set fits THE RUN'S RAM at
+the least machine (23.17 gives the charges), so a run loads all of them,
+and the odds stay 23.5.1's (205/256 at a place with nothing to do, 26/256
+at one with something and at a gate) - the sets change WHAT is picked,
+not how often. `RG.calm` / `enc_weights(0)` now zero EVERY record of the
+pool, and a weight list zeroes every record past it.
 
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 

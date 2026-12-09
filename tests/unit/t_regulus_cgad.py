@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """t_regulus_cgad - THE CGA STORE DERIVED (REGULUS-SPEC 21.8.2, RR_ABI 137):
 VIDC's INIT makes the CGA's pilot store out of mode 0Dh's, in place in
-TABLES. The ASSEMBLED converter (build/rrvidc.bin's vid_cgad, under
-unicorn's 8086) is run over TABLES as the door leaves it on a CGA machine -
-the ART at 0, the kit's mode 0Dh store (build/rrgen/rrfst2.bin) at RRF_OFF -
-and:
+TABLES - an OPTION, make RRCGAD=1, off as shipped. The ASSEMBLED converter
+(rrvidc.bin's vid_cgad, under unicorn's 8086: the run's build when it was
+made with RRCGAD=1, else a private tree's, os88build.tree("RRCGAD=1"), so
+the option stays proved while it is off) is run over TABLES as the door
+leaves it on a CGA machine - the ART at 0, the kit's mode 0Dh store
+(rrgen/rrfst2.bin) at RRF_OFF - and:
 
   * the store it leaves is the one the build would have shipped
     (build/rrgen/rrfst1.bin, tools/rrface.py's CGA form), byte for byte,
@@ -109,6 +111,12 @@ def pilots_ok(t):
 
 
 g = lambda n: os88build.at(os.path.join("build", n))        # noqa: E731
+if not os.path.exists(g("rrvidc.lst")) or "vid_cgad:" not in open(
+        g("rrvidc.lst"), encoding="latin-1").read():
+    # the run's build is the shipped arm (RRCGAD off): VIDC there carries no
+    # converter, so build the option's into a tree of this row's own
+    _t = os88build.tree("RRCGAD=1", targets=("rrvidc.bin",))
+    g = lambda n: os.path.join(_t.dir, n)                   # noqa: E731
 need = [g("rrvidc.bin"), g("rrvidc.lst"), g("rrgen/rrart.bin"),
         g("rrgen/rrfst1.bin"), g("rrgen/rrfst2.bin")]
 if not all(os.path.exists(p) for p in need):

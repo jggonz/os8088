@@ -300,8 +300,11 @@ RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
           "M4": (38, "the station core ONE copy, far-called: STN's "
                      "share out of its image, its 41 far pointers in its bss "
                      "(REGULUS-SPEC 19.13.3)"),
-          "M5": (14, "the station core ONE copy, far-called: TLK's "
-                     "share out of its image (REGULUS-SPEC 19.13.3)"),
+          "M5": (15, "the station core ONE copy, far-called: TLK's "
+                     "share out of its image (REGULUS-SPEC 19.13.3); 14 -> 15 "
+                     "KB at the merge of RR_ABI 138 (missions M1, +86) and "
+                     "139 (23.16, +77): 14,417 bytes, 81 past 14 KB - the "
+                     "owner's to ACCEPT or to send back for a saving"),
           "M6": (7, "the station core itself (REGULUS-SPEC 19.13.3)")}
 SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
@@ -310,7 +313,7 @@ MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
 STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "the ENCOUNTERS' talks (E1-E2's +2 KB) in REGULUS.ENC's chunks "
             "since E3 (23.14), not the store")
-TLK_BYTES = (14254, "the station core's own small tables (the hull's "
+TLK_BYTES = (14417, "the station core's own small tables (the hull's "
              "patterns, the grade squares, the lamps, F2's TANKER name) in STC "
              "read cs:, out of THE FRONT - TLK's image + bss (REGULUS-SPEC "
              "19.13.3, RR_ABI 126); +49 at RR_ABI 127 for PANNIER's two hold "
@@ -320,7 +323,15 @@ TLK_BYTES = (14254, "the station core's own small tables (the hull's "
              "+9 at RR_ABI 132 (F2's FILLSUB op), paid back at 133 with 12 "
              "more: st_tbg's zeroes from AX, three conditional jumps straight "
              "to their targets, and E3's encounter topic (RRTS_ENC) in place of "
-             "the speaker clamp, at no cost")
+             "the speaker clamp, at no cost; +90 at RR_ABI 137 (REGULUS-SPEC "
+             "23.16): $0 / $1 a good's amount (st_tdx, at st_tconds and "
+             "st_tact), the SUBSPACE fuel ops IFFUEL, TAKEFUEL and GIVEFUEL "
+             "(st_tsub), less 13 paid back (st_tjfuel reads the amount "
+             "st_tdx resolved; st_tsub ends in st_tjfuel's tail) - +77, the "
+             "slot still 14 KB; +86 at RR_ABI 138 (missions M1, REGULUS-SPEC "
+             "24.12: st_tisg, a crate's and the keepsake's flag test at "
+             "st_tcargo and the hand-over) - 14,417 at the merge, slot M5 "
+             "15 KB (RAM_KB)")
 
 
 def shl_map(src, rrgen):

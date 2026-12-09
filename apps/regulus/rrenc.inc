@@ -53,6 +53,8 @@ SP_FIGHT    equ 1
 SP_HOLD     equ 2
 SP_CIVIL    equ 3
 SP_CIVFIGHT equ 4
+ERS_REW0    equ 20h                 ; (ER_SPAWN, 23.16.2) V0 is a REWARD from the
+ERS_REW1    equ 40h                 ; record's faction, nudged by STANDING; V1 too
 PC_SITE     equ 9
 PCM_NOTHING equ (1 << (NVK_SUN - 1)) | (1 << (NVK_PLANET - 1)) | (1 << (NVK_NEBULA - 1)) | (1 << (NVK_COMET - 1))
 PCM_SHORT   equ ((1 << 10) - 1) & ~(1 << (NVK_STATION - 1))
@@ -155,7 +157,6 @@ ne_draw:
 ; none (rrenc.poi_entry: the bit, the roll, the pick - 23.5.2, 23.5.3).
 ; DS = STATE, ES = ours. Clobbers AX BX CX DX SI DI
 ne_entry:
-    mov byte [NE_MPEND], 0FFh       ; (24.6: no step's, unless the log's)
     mov [NE_THRU], al
     mov [NE_I], bl
     call ne_vbit
@@ -791,6 +792,20 @@ ne_check:
     cmp byte [NV + NVB_SPAWN], 0
     jne .a
     call ne_mgone                   ; (24.6) a KILL or GONE step's ship gone
+    mov bl, [NE_HOLD]               ; (23.4.3) a HELD place released: its
+    dec bl                          ; local object placed as an arrival
+    js .a                           ; with no line places it - ARRIVE_HU dead
+    mov byte [NE_HOLD], 0           ; ahead - and the guest slot loads it
+    xor bh, bh
+    call nv_poi
+    call nv_lobj
+    xor ax, ax
+    mov [FS_L], ax
+    mov [FS_L + 2], ax
+    mov [FS_L + 4], ax
+    mov [FS_L + 6], al
+    mov word [FS_L + 7], NV_ARRIVE_HU
+    mov word [FS_lrange], NV_LRANGE0
 .a:
     mov bl, [NV + NVB_HERE]
     cmp bl, [NE_LAST]
@@ -852,9 +867,20 @@ ne_fire:
     mov [NE_TRIG], al
     mov al, [es:si + ER_NODE]
     mov [NE_NODE], al
-    mov ax, [es:si + ER_V0]
+    mov al, [es:si + ER_SFAC]       ; (23.16.2) THE FACTION a reward is from:
+    or al, al                       ; the record's, else the node's holder -
+    jnz .rf                         ; its STANDING (ne_rep)
+    mov al, [SY + 14]
+.rf:
+    call ne_rep
+    mov ch, al
+    mov cl, [es:si + ER_SPAWN]      ; (ERS_REW0, ERS_REW1)
+    mov ax, [es:si + ER_V0]         ; V0 and V1 SCALED by the place's tier
+    call ne_scale                   ; (23.16.1), a reward's nudged
     mov [NE_V0], ax
+    shr cl, 1                       ; (ERS_REW1 -> ERS_REW0)
     mov ax, [es:si + ER_V1]
+    call ne_scale
     mov [NE_V1], ax
     mov al, [es:bx + 2]             ; THE CHUNK (23.14.4): the set's chunk
     mov ah, ER_SIZE                 ; table past its records, the packed
@@ -914,9 +940,80 @@ ne_fire:
     mov [NV + NVB_SPAWN + 2], dl
 .h:
     or ah, ah                       ; (a record's own hull)
-    jz .x
+    jz .hd
     mov [NV + NVB_SPAWN + 1], ah
+.hd:
+    mov al, [NE_POI]                ; (23.4.3) THE HELD PLACE: a ship at the
+    cmp al, [NV + NVB_HERE]         ; place arrived at, whose local object is
+    jne .x                          ; a PROP (the guest slot's) - the place
+    cmp byte [FS_lkind], 0          ; has NO local object while the ship is
+    je .x                           ; here (no dock, no salvage key, no
+    cmp byte [FS_lmodel], RRMDL_OWN ; collision) and is drawn as its FORM
+    jb .x                           ; along the nose (nv_fsys); R3D's own
+    inc ax                          ; (the station, the pod): both drawn
+    mov [NE_HOLD], al
+    mov ax, [FS_WX + 4]
+    mov [NE_HDIR], ax
+    mov ax, [FS_WX + 10]
+    mov [NE_HDIR + 2], ax
+    mov ax, [FS_WX + 16]
+    mov [NE_HDIR + 4], ax
+    jmp nv_lnone
 .x:
+    ret
+
+; ne_scale - (REGULUS-SPEC 23.16.1-2; rrenc.scale_value) AX = a record's
+; value, CL bit 5 (ERS_REW0) set when it is a REWARD from the faction whose
+; STANDING is CH (signed) -> AX = v x (4 + the node's tier) / 4 - the ONE
+; scaling rule, the missions' pay's (REGULUS-MISSIONS-PLAN 10) - then, a
+; reward with a standing above 0, + v x standing / 64 (+23% at +15); at most
+; 0FFFDh (never $0 / $1's codes). Clobbers DX
+ne_scale:
+    push bx
+    mov bl, [SY + 13]
+    and bx, 15
+    add bx, 4
+    mul bx
+    shr dx, 1
+    rcr ax, 1
+    shr dx, 1
+    rcr ax, 1
+    or dx, dx
+    jnz .cap
+    test cl, ERS_REW0
+    jz .ok
+    or ch, ch
+    jle .ok                         ; (standing <= 0: no nudge)
+    push ax
+    mov bl, ch
+    xor bh, bh
+    mul bx                          ; DX:AX = v x standing
+    mov bl, 6
+.sh:
+    shr dx, 1
+    rcr ax, 1
+    dec bl
+    jnz .sh
+    pop dx
+    add ax, dx
+    jc .cap
+.ok:
+    cmp ax, 0FFFDh
+    jbe .x
+.cap:
+    mov ax, 0FFFDh
+.x:
+    pop bx
+    ret
+
+; ne_rep - AL = a faction (1..6; 0 none) -> AL = the run's STANDING with it,
+; signed (REGULUS-MISSIONS-PLAN 5.2's RRRN_STAND: -16..+15). *** NEUTRAL
+; UNTIL STANDING LANDS: it answers 0, so no reward is nudged (23.16.2). When
+; the missions wave adds RRRN_STAND this becomes its read - `dec al`, the
+; byte at RN + RRRN_STAND + AL (0 for a faction of 0) - and nothing else
+; moves. *** Keeps all but AL and the flags
+ne_rep:
+    xor al, al
     ret
 
 ; ne_arm - a jump DEPARTS (SPOOL -> JUMP): any live encounter is left behind;
@@ -924,6 +1021,7 @@ ne_fire:
 ; Clobbers all but DS ES BP
 ne_arm:
     call ne_mgone                   ; (24.6: its ship left behind)
+    mov byte [NE_HOLD], 0           ; (a held place left: nothing to give back)
     mov byte [NE_LAST], 0FFh
     cmp word [RN + RRRN_MAGIC], 'RN'
     jne .x
@@ -962,8 +1060,10 @@ ne_arm:
 ; 24.6) - an entry of the log on this node, not FIRED, not a DOCK, whose
 ; place is that POI (RESOLVED, resolved here at the system's first ask:
 ; ne_mres) or ANY of its classes -> CF=0 AL = the step's pool index,
-; [NE_MPEND] the slot; CF=1 none. Clobbers AX BX CX DX SI DI
+; [NE_MPEND] the slot; CF=1 none, [NE_MPEND] 0FFh (the entry is no step's).
+; Clobbers AX BX CX DX SI DI
 ne_mfind:
+    mov byte [NE_MPEND], 0FFh
     xor cx, cx
 .l:
     mov al, ML_SIZE
