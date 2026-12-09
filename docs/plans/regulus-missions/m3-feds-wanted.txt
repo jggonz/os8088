@@ -1,0 +1,84 @@
+# Regulus Run - WORKED MISSION 3 (PROPOSED, NOT BUILT, NOT SHIPPED):
+# THE FEEDERATION, "WANTED: ONE (1) PIRATE" - a BOUNTY: a named ship in a
+# rival's space, completed by its KILL, claimed back at the giver.
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   H  MISSION  type BOUNTY, BOARD (STATION), THE FEDS' stations, tiers 2-7,
+#               weight 12, limit 5 lanes, cross-system; name "WANTED: ONE
+#               PIRATE"; offer MG3OFFER; V0 900 (the bounty), V1 400 (the
+#               bribe the pirate offers)
+#   S1 STEP     SHORT 24 (the jump TO the place ends 1,536 su short, 23.4.3),
+#               at once; WHERE faction SCALLYWAGS (the nearest node they
+#               hold), classes every place but a station (an unvisited one);
+#               ship FIGHT, SCALLYWAGS, the ladder's hull for the node's
+#               tier; flag KILL (killed: the next step; escaped, or left
+#               behind: FAILED); talk MG3TAUNT
+#   S2 STEP     DOCK at the giver's own station; talk MG3CLAIM
+#
+# OUTCOMES
+#   the pirate killed, the claim filed   900 CR scaled, FEDS +1, SCW -1 (DONE)
+#   the bribe taken                      400 CR now; FEDS -2, SCW +1    (FAILED)
+#   the pirate escapes / you jump away   FAILED (the step's ship gone, not killed)
+#   5 lanes pass                         LAPSED
+
+talk MG3OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE, FEEDERATION OF WORLDS. CITIZEN, THE BOARD LISTS
+text ONE (1) PIRATE, WANTED, LAST SEEN NEAR {PLACE}.
+para
+text THE BOUNTY IS {0} CREDITS, PAYABLE ON PRESENTATION OF FORM 12-B
+text (PIRATE, NO LONGER).
+choice I'LL FILE IT : canmsn 0; mission 0 -> TAKEN
+choice WHAT DID HE DO? -> CRIMES
+choice NOT MY LINE -> END
+
+node CRIMES
+who station
+text PIRACY, 41 COUNTS. LOITERING IN A LANE, 3. FAILURE TO DISPLAY A
+text PERMIT FOR PIRACY, 44. THE LAST IS THE SERIOUS ONE.
+choice I'LL FILE IT : canmsn 0; mission 0 -> TAKEN
+choice NOT MY LINE -> END
+
+node TAKEN
+who station
+text FORM 12-B ISSUED, IN DUPLICATE. RETURN BOTH COPIES. THE PIRATE NEED
+text NOT SIGN.
+choice ON MY WAY -> END
+
+talk MG3TAUNT
+
+node HAIL
+who pilot
+text {NAME}, SCALLYWAGS LOCAL 9. I SEE A FEEDERATION FORM IN YOUR
+text WINDOW. YOU KNOW THOSE ARE FLAMMABLE?
+choice YOU'RE UNDER ARREST : fight -> END
+choice MAKE ME AN OFFER -> BRIBE
+
+node BRIBE
+who pilot
+text {1} CREDITS, CASH, AND YOU SAW AN EMPTY LANE. THE UNION LOOKS AFTER
+text ITS FRIENDS. THE FEDS FILE THEM.
+choice DEAL : mstep fail; givecr $1; rep FEDS -2; rep SCALLYWAGS 1 -> DEAL
+choice NO DEAL : fight -> END
+
+node DEAL
+who pilot
+text PLEASURE. IF ANYONE ASKS, I WAS NEVER HERE AND NEITHER WERE YOU.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG3CLAIM
+
+node HAIL
+who station
+text {NAME} TOLLHOUSE. FORM 12-B RECEIVED, BOTH COPIES, ONE SINGED. THE
+text PIRATE IS CONFIRMED NO LONGER. THE FEEDERATION THANKS YOU.
+choice CLAIM THE BOUNTY : mstep done; givecr $0; rep FEDS 1; rep SCALLYWAGS -1 -> PAID
+
+node PAID
+who station
+text {0} CREDITS, LESS NOTHING. THE FEEDERATION DOES NOT CHARGE A FEE
+text FOR BOUNTIES. IT CHARGES A FEE FOR CHARGING NO FEE.
+choice REQUEST DOCKING : dock -> END
