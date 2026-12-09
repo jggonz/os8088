@@ -520,8 +520,17 @@ def one(tag, machine, form, lst):
                     NK.key(p, "Escape", "the menu")
                     settle(p)
                 elif RS.stn_entry(v2, stn, k_)[0]:
+                    q = None            # (19.18.15) REARM's QUANTITY: LEFT a step
+                    if k_ == RS.M_REARM:            # down from ALL, on the glass
+                        mx = RS.rearm_max(v2, stn)
+                        mkey("ArrowLeft", "REARM's quantity")
+                        q = RS.qty_key(None, 'l', mx, RS.rearm_step(mx))
+                        check(st.detail() == RS.stn_detail(v2, stn, k_, None, form, q),
+                              "%s %s: REARM %d of %d: %r, rrship %r" % (
+                                  tag, name, q, mx, st.detail(), RS.stn_detail(v2, stn, k_, None, form, q)))
+                        shot(m, tag, "%s-4q-station-rearm-qty" % name)
                     mkey("Enter", "%s (a purchase)" % key_)
-                    w2 = RS.stn_take(v2, stn, k_)
+                    w2 = RS.stn_take(v2, stn, k_, None, q)
                 else:
                     NK.key(p, "Enter", key_)
                     settle(p)
@@ -561,12 +570,25 @@ def one(tag, machine, form, lst):
                           "%d: nothing sold)" % (tag, name, st.bss("st_popu", 1)[0],
                                                  struct.unpack_from('<I', g, 66)[0], v2['credits']))
                     shot(m, tag, "%s-5p-station-sell-popup" % name)
+                    # (19.18.15) the QUANTITY: RIGHT once with the popup up
+                    # - two of the stack (one if that is all), the popup up
+                    NK.key(p, "ArrowRight", "SELL's quantity")
+                    settle(p)
+                    sq = RS.qty_clamp(2, v2['hold'][c0][1])
+                    check(st.bss("st_popu", 1)[0] != 0
+                          and st.detail() == RS.stn_detail(v2, stn, RS.M_SELL, c0, form, sq),
+                          "%s %s: SELL %d: the popup %d, %r, rrship %r" % (
+                              tag, name, sq, st.bss("st_popu", 1)[0], st.detail(),
+                              RS.stn_detail(v2, stn, RS.M_SELL, c0, form, sq)))
+                    shot(m, tag, "%s-5q-station-sell-qty" % name)
+                else:
+                    sq = 1              # (no popup: the first Enter sells ONE)
                 NK.key(p, "Enter", "sell it")
                 settle(p)
                 check(st.bss("st_popu", 1)[0] == 0, "%s %s: SELL left the popup up" % (tag, name))
-                # (19.18.15: the quantity starts at 1, so an Enter with no
-                # LEFT or RIGHT sells ONE of the stack; the cell keeps the rest.)
-                cr2, h2, ok = RS.sell(v2['credits'], v2['hold'], c0, stn, v2.get('arm'), 1)
+                # (19.18.15: the quantity starts at 1 and RIGHT made it sq;
+                # the cell keeps the rest.)
+                cr2, h2, ok = RS.sell(v2['credits'], v2['hold'], c0, stn, v2.get('arm'), sq)
                 g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
                 check(struct.unpack_from('<I', g, 66)[0] == cr2
                       and (not ok or tuple(g[72 + 2 * c0:74 + 2 * c0]) == tuple(h2[c0])),
@@ -630,9 +652,18 @@ def one(tag, machine, form, lst):
                 if len(stn['stock']) > 1:
                     mkey("ArrowDown", "market cursor")
                     cur = 1
+                bq = 1
                 if RS.market_entry(v2, stn, cur)[0]:
+                    # (19.18.15) BUY's QUANTITY: RIGHT twice on the row
+                    for _ in range(2):
+                        mkey("ArrowRight", "BUY's quantity")
+                        bq = RS.qty_key(bq, 'r', RS.market_max(v2, stn, cur))
+                    check(st.detail() == RS.market_detail(v2, stn, form, cur, bq),
+                          "%s %s: BUY %d: %r, rrship %r" % (tag, name, bq, st.detail(),
+                                                            RS.market_detail(v2, stn, form, cur, bq)))
+                    shot(m, tag, "%s-9q-station-market-qty" % name)
                     mkey("Enter", "a buy (a purchase)")
-                w2 = RS.market_take(v2, stn, cur)
+                w2 = RS.market_take(v2, stn, cur, bq)
                 gv = RS.run_view(bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED)))
                 check((gv['credits'], gv['hold']) == (w2['credits'], w2['hold']),
                       "%s %s: a buy: %r, rrship %r" % (tag, name, gv['credits'], w2['credits']))
