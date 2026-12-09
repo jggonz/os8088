@@ -15,10 +15,11 @@ neighbour stocking no jump fuel - GENVER 7, REGULUS-SPEC 21.10):
      far non-station - it STARTS (the note SUB FUEL TOO LOW, the jump under
      way), the instruments' SLOW with the target selected before the J; the roll forced to the GAS CLOUD (its odds
      poked, roll_force: the events themselves are regulusfevt's) so the run
-     goes on - the tank full at the arrival;
+     goes on - since RR_SIMVER 53 a drop-out in open space and its talk,
+     whose answer (Enter through it) fills the tank;
   4. A STATION ON 1 UNIT: the map's J to a STATION - it runs dry on the
-     way, the roll (forced: the GAS CLOUD) and the station reached, the tank
-     full;
+     way, the roll (forced: the GAS CLOUD) drops out and its talk fills the
+     tank; the J again reaches the station, the tank full less the jump;
   5. REFUEL: the jump tank poked to 10, the STATION (the mailbox) on that
      station, REFUEL: the record's subspace tank full and its jump tank full
      where the station stocks (rrship.station_jstock) - LEAVE puts the
@@ -142,6 +143,30 @@ def map_jump_go(m, p, tag, sy, gi, notes=None):
             return p.block()["mode"] in (K["RRMO_SYSTEM"], K["RRMO_JUMP"])
         M.until(m, back, "back to flight", guest=20.0)
     p.wait_ticks(3)
+    return NK.nav_now(m, p)
+
+
+def gas_talk(m, p, tag, what):
+    """(RR_SIMVER 53, 17.8.2) The GAS CLOUD's drop-out: its talk (mode HOLD)
+    answered - Enter through it - and the tank filled -> NAV's block"""
+    try:
+        p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "the GAS talk (%s)" % what, 60.0)
+    except M.MartyError:
+        check(False, "%s: %s: no GAS talk (mode %d)" % (tag, what, p.block()["mode"]))
+        return NK.nav_now(m, p)
+    p.wait_ticks(20)
+    for _ in range(8):
+        if p.block()["mode"] != K["RRMO_HOLD"]:
+            break
+        NK.key(p, "Enter", "Enter: the GAS talk")
+        p.wait_ticks(20)
+    try:
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the GAS talk", 20.0)
+        M.until(m, lambda mm: NK.nav_now(mm, p).fstate == N.FE_NONE, "the tank filled",
+                guest=5.0)
+    except M.MartyError:
+        pass
+    p.wait_ticks(4)
     return NK.nav_now(m, p)
 
 
@@ -276,31 +301,33 @@ def one(tag, machine):
         except M.MartyError:
             pass
         said = any(b"SUB FUEL TOO LOW" in n for n in nts)
-        # (the note on CGA is REPORTED, not asserted: its map takes ~190
-        # ticks to close after the J, and the 3 s note (NOTE_T) was seen on
-        # one run and had gone behind the map on the next - the map row's
-        # colour is the notice before the J, and the jump starting is checked)
-        check(nv.mode in (N.NM_SPOOL, N.NM_JUMP) and (said or tag == "cga"),
+        # (asserted on every adapter since RR_SIMVER 52's tree: a timed note
+        # the flying mode's clear cut off - the map's close, the spool's end -
+        # is said again, 17.8.2; on CGA it was only reported, seen on one run
+        # and gone behind the map on the next)
+        check(nv.mode in (N.NM_SPOOL, N.NM_JUMP) and said,
               "%s: J to %s on a tank one short (it costs %d): NAV mode %d, the notes %r "
-              "(want SPOOL or JUMP: started, SUB FUEL TOO LOW%s)"
+              "(want SPOOL or JUMP: started, SUB FUEL TOO LOW)"
               % (tag, pois[tgt]["name"], R.sub_cost(N.stop_point(sy, P, tgt)[1]), nv.mode,
-                 list(dict.fromkeys(n.rstrip(b"\0") for n in nts)),
-                 " - reported on CGA, seen: %s" % said if tag == "cga" else ""))
+                 list(dict.fromkeys(n.rstrip(b"\0") for n in nts))))
         shot(m, tag, "f3-sub-fuel-too-low")
-        try:
-            M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA
-                    and NK.nav_now(mm, p).here == tgt, "the jump past the tank", guest=60.0)
-        except M.MartyError:
-            pass
-        p.wait_ticks(10)
-        nv = NK.nav_now(m, p)
-        check(nv.here == tgt and nv.sfuel == nv.scap,
-              "%s: the jump past the tank: here %d, the tank %d (want %d, %d: dry on the way, "
-              "the GAS CLOUD filled it)" % (tag, nv.here, nv.sfuel, tgt, nv.scap))
-        here, P = tgt, N.ppos(pois[tgt])
+        nv = gas_talk(m, p, tag, "the jump past the tank")
+        check(nv.here == 0xFF and nv.sfuel == nv.scap,
+              "%s: the jump past the tank: here %d, the tank %d (want open space 0FFh, %d: dry "
+              "on the way, the GAS CLOUD's drop-out, its talk's answer filled it)"
+              % (tag, nv.here, nv.sfuel, nv.scap))
+        shot(m, tag, "f3-gas-filled")
+        here = 0xFF
         # 4. to a station on one unit: dry on the way, the GAS CLOUD again
         stn = next(i for i, q in enumerate(pois) if q["kind"] == N.K_STATION and i != here)
         nv_poke(m, p, "SFUEL", 1)
+        nv = map_jump_go(m, p, tag, sy, stn)
+        nv = gas_talk(m, p, tag, "the jump to the station")
+        check(nv.here == 0xFF and nv.sfuel == nv.scap,
+              "%s: J to the station %s on a tank of 1: here %d, the tank %d (want open space "
+              "0FFh, %d: dry on the way, the roll's GAS CLOUD and its talk)"
+              % (tag, pois[stn]["name"], nv.here, nv.sfuel, nv.scap))
+        shot(m, tag, "f4-gas-talk-filled")
         nv = map_jump_go(m, p, tag, sy, stn)
         try:
             M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA
@@ -309,11 +336,10 @@ def one(tag, machine):
             pass
         p.wait_ticks(10)
         nv = NK.nav_now(m, p)
-        check(nv.here == stn and nv.sfuel == nv.scap,
-              "%s: J to the station %s on a tank of 1: here %d, the tank %d (want %d, %d: dry "
-              "on the way, the roll's GAS CLOUD)" % (tag, pois[stn]["name"], nv.here,
-                                                     nv.sfuel, stn, nv.scap))
-        shot(m, tag, "f4-station-gas")
+        check(nv.here == stn and 0 < nv.sfuel < nv.scap,
+              "%s: J to the station %s on the GAS CLOUD's tank: here %d, the tank %d (want %d, "
+              "spent from %d)" % (tag, pois[stn]["name"], nv.here, nv.sfuel, stn, nv.scap))
+        shot(m, tag, "f4-station")
         # 5. REFUEL at that station
         nv_poke(m, p, "JFUEL", 10)
         p.wait_ticks(2)

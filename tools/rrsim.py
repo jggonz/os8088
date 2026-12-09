@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 52          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 53          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -533,6 +533,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    the sub tank to its capacity, the rest staying in
                         #    the pod (pod_pick); the pirate's kill leaves one
                         #    (NAV's fuel_pod) where its fuel went in the tank
+                        # 53: THE GAS CLOUD A TALK (REGULUS-SPEC 17.8.2): the
+                        #    roll's GAS drops out where the ship is (fstate
+                        #    FE_GAS 6, the tank still 0); EVT_TALK 3
+                        #    (TALK_FILL, the talk's FILLSUB) fills the sub
+                        #    tank and clears fstate
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1114,7 +1119,7 @@ SPAWN_PMASK = 0x1F      # ...its AI profile
 PARLEY_T = 240          # decisions (12.14 Hz): about 20 s of patience
 HOLD_HU = 4096          # it stops inside this range of you
 LEAVE_T = 12            # a paid-off pirate's spool, decisions (1 s)
-TALK_ENGAGE, TALK_LEAVE = 1, 2  # EVT_TALK's byte
+TALK_ENGAGE, TALK_LEAVE, TALK_FILL = 1, 2, 3  # EVT_TALK's byte (3: RR_SIMVER 53)
 
 WK_NONE, WK_BEAM, WK_BOLT, WK_MSL = 0, 1, 2, 3
 # THE WEAPON RECORD'S KIND BYTE (RR_SIMVER 25, REGULUS-SPEC 12.7.2): bits
@@ -4078,7 +4083,13 @@ def reload(st, rsv):
 def talk_event(st, v):
     """EVT_TALK (RR_SIMVER 38): with an enemy present, ENGAGE ends a hold
     (AI_APPROACH); LEAVE sends it away - AI_FLEE with LEAVE_T, so it turns,
-    spools and jumps (RES_E_ESCAPED, as a runner's)."""
+    spools and jumps (RES_E_ESCAPED, as a runner's). FILL (RR_SIMVER 53,
+    the GAS CLOUD's answer, 17.8.2): the NAV block's sub tank to its
+    capacity, its fuel event (fstate) over - with or without an enemy."""
+    if v == TALK_FILL:
+        st.nav[nvb()['SFUEL']] = st.nav[nvb()['SCAP']]
+        st.nav[nvb()['FSTATE']] = 0
+        return
     if not st.flags & SF_ENEMY:
         return
     if v == TALK_ENGAGE and st.ai == AI_HOLD:
@@ -6586,7 +6597,7 @@ def emit(outdir):
               'LOOT_KILL', 'LOOT_FUEL', 'POD_DRAW', 'MDL_POD', 'FL_UNOTEN', 'FL_JBLINK', 'RRUL_MNT',
               'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
               'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE',
-              'SPAWN_PARLEY', 'SPAWN_CIVIL', 'SPAWN_FIGHTS', 'SPAWN_PMASK', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE',
+              'SPAWN_PARLEY', 'SPAWN_CIVIL', 'SPAWN_FIGHTS', 'SPAWN_PMASK', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE', 'TALK_FILL',
               'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV',
               'TK_WORK', 'SALV_LOCAL', 'WORK_POD'):
         L.append('F%s equ %d' % (k, globals()[k]))

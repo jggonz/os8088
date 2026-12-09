@@ -2280,7 +2280,7 @@ nv_t_jump:
     call nv_spend
     jnc .sd
     call nv_sdry                ; the tank ran dry: THE ROLL (F2, 17.8.2) -
-    jnc .sd                     ; DISTRESS or DRIFT drop out where it is
+                                ; every outcome drops out where it is
     mov byte [NV + NVB_GRACE], NV_SEG_GRACE
     jmp nv_dropout
 .sd:
@@ -2497,9 +2497,10 @@ nv_spend:
 ; 17.8.2; rrnav sub_dry, fuel_roll): the tank ran dry in the middle of a
 ; jump, before its decision point. ONE draw against the system's DENSITY
 ; (its STATIONs and GATEs: nv_fdrift[min(n, 3)]) and tier (NV_FDRIFT_T a
-; tier): DRIFT - ADRIFT, NVF_STRAND (SHL ends the run); the GAS CLOUD - the
-; tank full, the jump goes on (CF = 0); else DISTRESS - the beacon. CF = 1:
-; a drop-out where the ship is. Clobbers AX BX CX DX SI
+; tier): DRIFT - ADRIFT, its beat, then NVF_STRAND (SHL ends the run); the
+; GAS CLOUD - FE_GAS, SCR's talk (RR_SIMVER 53); else DISTRESS - the
+; beacon. Every outcome a drop-out where the ship is (RR_SIMVER 53).
+; Clobbers AX BX CX DX SI
 nv_sdry:
     mov byte [NP_RF], NVRF_SDRY
     mov cl, [SY + 3]            ; n: the record's STATIONs and GATEs
@@ -2539,23 +2540,17 @@ nv_sdry:
     jb .drift
     add dl, [es:nv_fdrift + 4]  ; (NV_FGAS)
     cmp al, dl
-    jb .gas
-    mov byte [NV + NVB_FSTATE], NVFE_BEACON ; DISTRESS
-    stc
+    mov ah, NVFE_BEACON         ; DISTRESS
+    jae .st
+    mov byte [NP_RF], NVRF_GAS  ; (RR_SIMVER 53) THE GAS CLOUD: a drop-out,
+    mov ah, NVFE_GAS            ; SCR's talk (nv_gas), its answer EVT_TALK 3
+.st:
+    mov [NV + NVB_FSTATE], ah
     ret
 .drift:
     mov byte [NV + NVB_FSTATE], NVFE_ADRIFT ; (RR_SIMVER 52) a BEAT first: LOST
     mov word [NV + NVB_FTIME], NV_NOTET     ; IN SUBSPACE for a note's time
     mov byte [NP_RF], NVRF_ADRIFT           ; (nv_farea), then NVF_STRAND
-    stc
-    ret
-.gas:
-    mov al, [NV + NVB_SCAP]     ; THE GAS CLOUD: full, and nothing more spent
-    mov [NV + NVB_SFUEL], al
-    mov [NV + NVB_S0], al
-    mov byte [NV + NVB_SCOST], 0
-    mov byte [NP_RF], NVRF_GAS
-    clc
     ret
 
 %if FTH_N != 2 || FST_tmodel != FST_trange + 2 || FST_tloot != FST_trad + 1

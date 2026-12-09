@@ -183,6 +183,9 @@ OPS = {
                                         # `known`: KNOWN at once, said in the foot)
     "learn":    (0x38, "kw", True),     # (21.15.3) the KINDS of the node WHERE
                                         # names granted, said in the foot
+    "fillsub":  (0x39, "", True),       # (17.8.2, RR_SIMVER 53) the SUB tank
+                                        # filled (EVT_TALK 3: the GAS CLOUD's
+                                        # answer); ends
 }
 OPS["ifrep"] = (0x0A, "bb", False)      # reserved (REGULUS-SPEC 21.6): faction,
                                         # min - the station's REFUSED nodes
@@ -224,7 +227,7 @@ def is_thing(r):
 
 
 NEED = "NEED"                           # a requirement's grey: "(NEED n RES)"
-ENDS = ("dock", "fight", "leave")       # an action that ends the talk
+ENDS = ("dock", "fight", "leave", "fillsub")       # an action that ends the talk
 REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "ifflag": "NOT NOW", "ifnot": "NOT NOW", "ifsvc": "NOT OFFERED HERE",
           "room": "SHIP FULL", "canup": "AT ITS MAX",

@@ -2347,7 +2347,7 @@ RF_TEXT += ['']                 # is the link's RRSL_LOSS, SCR's (rrship.breach_
 RF_SFAST, RF_SFAR, RF_SENEMY = 23, 24, 25   # (RR_SIMVER 46, 12.10.10.1) R by a
 RF_TEXT += ['TOO FAST TO SALVAGE', 'TOO FAR TO SALVAGE', 'ENEMY NEAR']  # debris field
 RF_GAS, RF_BEACON, RF_TANKER, RF_PFUEL = 26, 27, 28, 29    # (F2, 17.8.2) the fuel
-RF_TEXT += ['GAS CLOUD-TANK FULL', 'BEACON LIT', 'TANKER ARRIVED', 'FUEL RECOVERED']
+RF_TEXT += ['GAS CLOUD', 'BEACON LIT', 'TANKER ARRIVED', 'FUEL RECOVERED']
 #                                 events' notes: the gas cloud, the beacon lit,
 #                                 the tanker's arrival, a FUEL POD taken (SCR's;
 #                                 the pirate's kill's until RR_SIMVER 52)
@@ -2982,7 +2982,7 @@ def sub_engage(nv, p, run):
 
 # OUT OF SUBSPACE FUEL (F2, RR_SIMVER 51, REGULUS-SPEC 17.8.2): the fuel
 # events' state (the block's fstate) and the roll's outcomes
-FE_NONE, FE_BEACON, FE_TANKER, FE_TANKED, FE_PIRATE, FE_ADRIFT = range(6)
+FE_NONE, FE_BEACON, FE_TANKER, FE_TANKED, FE_PIRATE, FE_ADRIFT, FE_GAS = range(7)
 FO_DRIFT, FO_GAS, FO_DISTRESS = 'drift', 'gas', 'distress'
 K_TANKER = 10                   # the tanker's local-object kind: no POI kind
 #                                 (K_COMET is 9) - no record names it
@@ -3021,21 +3021,20 @@ def tanker_odds(sy):
 def sub_dry(st, sy, nv, ev):
     """THE DROP-OUT'S ROLL (F2, 17.8.2) - THE ONE PLACE it is made: the
     tank reached 0 in the middle of a jump (or the jump began on an empty
-    one), before the tick's decision point. NAV's own draw. -> None (the
-    GAS CLOUD: the tank full, the jump goes on) or ('dry', outcome) - a
-    drop-out where the ship is (DISTRESS: the beacon; DRIFT: ADRIFT, the
-    run over)."""
+    one), before the tick's decision point. NAV's own draw. -> None (no
+    roll: FUEL_ROLL off) or ('dry', outcome) - a drop-out where the ship is
+    (DISTRESS: the beacon; DRIFT: ADRIFT, the run over; RR_SIMVER 53, the
+    GAS CLOUD: FE_GAS, SCR's talk, its answer EVT_TALK 3 the tank full)."""
     ev.dry = True
     ev.refuse = RF_SDRY
     if not FUEL_ROLL:
         return None
     o = fuel_roll(S.draw(st), sy)
     ev.fuel = o
-    if o == FO_GAS:
-        nv.sfuel = nv.s0 = nv.scap
-        nv.scost = 0
-        ev.refuse = RF_GAS
-        return None
+    if o == FO_GAS:                     # (RR_SIMVER 53) a drop-out and a
+        nv.fstate = FE_GAS              # TALK (SCR's nv_gas): the tank 0
+        ev.refuse = RF_GAS              # until its answer (EVT_TALK 3)
+        return ('dry', o)
     if o == FO_DRIFT:                   # (RR_SIMVER 52) a BEAT first: the note
         nv.fstate = FE_ADRIFT           # LOST IN SUBSPACE for NOTE_T ticks of
         nv.ftime = NOTE_T               # the AREA (fuel_area counts them),
@@ -3780,7 +3779,7 @@ def emit_tick():
           ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),
           ('NVRF_GAS', RF_GAS), ('NVRF_BEACON', RF_BEACON), ('NVRF_TANKER', RF_TANKER),
           ('NVRF_PFUEL', RF_PFUEL), ('NVRF_TFULL', RF_TFULL), ('NVRF_ADRIFT', RF_ADRIFT), ('NVFE_BEACON', FE_BEACON), ('NVFE_TANKER', FE_TANKER),
-          ('NVFE_TANKED', FE_TANKED), ('NVFE_PIRATE', FE_PIRATE), ('NVFE_ADRIFT', FE_ADRIFT),
+          ('NVFE_TANKED', FE_TANKED), ('NVFE_PIRATE', FE_PIRATE), ('NVFE_ADRIFT', FE_ADRIFT), ('NVFE_GAS', FE_GAS),
           ('NVK_TANKER', K_TANKER), ('NV_NOTE_BEACON', NOTE_BEACON), ('NV_NOTE_DTANK', NOTE_DTANK),
           ('NV_FDRIFT_T', _SH.FUEL['drift_tier']), ('NV_FGAS', _SH.FUEL['gas']),
           ('NV_FTANKER', _SH.FUEL['tanker']), ('NV_FTANKER_T', _SH.FUEL['tanker_tier']),
@@ -4274,7 +4273,7 @@ def fevent_proofs():
       a  the roll's table: over every density and tier, DRIFT and the GAS
          CLOUD take exactly rrship.FUEL's share of the 256 draws
       b  DRIFT: the drop-out in open space, ADRIFT and NVF_STRAND
-      c  the GAS CLOUD: the tank full, the jump on to its arrival
+      c  the GAS CLOUD: a drop-out, FE_GAS waiting; EVT_TALK 3 fills
       d  DISTRESS: the drop-out in open space, the beacon on offer; Enter
          lights it - a TANKER (its count, its arrival ARRIVE_HU ahead, the
          dock offer near it and Enter's DOCK; lost, the beacon again) or a
@@ -4310,11 +4309,16 @@ def fevent_proofs():
     assert nv.flags & NVF_STRAND and nv.fstate == FE_ADRIFT, 'b: the beat over, no end'
     assert not any(e.event and e.event[0] == 'arrive' for e in evs), 'b: arrived'
     # c
-    st, evs = _fevent_fly(sy, FO_GAS)
+    st, evs = _fevent_fly(sy, FO_GAS)   # (RR_SIMVER 53) a drop-out, a talk
     nv = NavView(st.nav)
-    assert any(e.event and e.event[0] == 'arrive' for e in evs), 'c: no arrival'
-    assert nv.sfuel == nv.scap and nv.fstate == FE_NONE and not nv.flags & NVF_STRAND, 'c'
+    assert not any(e.event and e.event[0] == 'arrive' for e in evs), 'c: arrived'
+    assert nv.fstate == FE_GAS and nv.here == 0xFF and nv.sfuel == 0, 'c'
     assert any(e.refuse == RF_GAS for e in evs), 'c: the note'
+    _fe_ticks(st, sy, JT_DROP + 40)
+    assert nv.mode == NM_AREA and nv.fstate == FE_GAS and not nv.sfuel, 'c: waits'
+    S.apply_event(st, S.EVT_TALK, bytes([S.TALK_FILL]))    # the talk's answer
+    assert nv.sfuel == nv.scap and nv.fstate == FE_NONE, 'c: FILLSUB'
+    assert not nv.flags & NVF_STRAND, 'c: stranded'
     # d: DISTRESS, then the beacon
     st, evs = _fevent_fly(sy, FO_DISTRESS)
     nv = NavView(st.nav)

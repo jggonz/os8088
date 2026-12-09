@@ -1200,8 +1200,17 @@ fl_tlink:
 ;   (falls into fl_talk)
 
 ; fl_talk - rrsim talk_event: AL = TALK_*. An enemy present: ENGAGE ends a
-; hold (AI_APPROACH); LEAVE sends it away (AI_FLEE, LEAVE_T: it spools)
+; hold (AI_APPROACH); LEAVE sends it away (AI_FLEE, LEAVE_T: it spools).
+; FILL (RR_SIMVER 53, 17.8.2: the GAS CLOUD's answer): the NAV block's sub
+; tank to its capacity, its fuel event over
 fl_talk:
+    cmp al, FTALK_FILL
+    jne .e
+    mov al, [RRST_NAV + FNV_SCAP]
+    mov [RRST_NAV + FNV_SFUEL], al
+    mov byte [RRST_NAV + FNV_FSTATE], 0
+    ret
+.e:
     test byte [FS_flags], FSF_ENEMY
     jz .x
     cmp al, FTALK_ENGAGE
