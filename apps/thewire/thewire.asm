@@ -81,6 +81,8 @@
 %include "rdabi.inc"                ; RD_STEPKB, the granule RDPV_MOUNT rounds
                                     ; a size to - the RAM disk's own constant
                                     ; rather than a second spelling of 8 here
+%include "os88parts.inc"             ; the table of the one PART, the
+                                    ; shortcut module (92.17) - and no code
 %include "rdpkg.inc"                ; RAMDISK.DRV's package verbs, THE DRIVER'S
                                     ; OWN HEADER again (SPEC.md 20.11): the two
                                     ; RAM-disk answers Load Program needs
@@ -97,7 +99,7 @@
 ; nothing used and a reader could believe. wr_pkgrun prints the NUMBER and
 ; cites SPEC.md 21.4, which is the list.
 
-    OS88_HEADER 'The Wire', wr_entry, OS88_F_ICON, OS88_STACK_192 | OS88_HIGH | OS88_HIGHMEM
+    OS88_HEADER 'The Wire', wr_entry, OS88_F_ICON | OS88_F_PARTS, OS88_STACK_192 | OS88_HIGH | OS88_HIGHMEM
                                 ; **OS88_STACK_192, ARGUED THE WAY
                                 ; apps/wire/wire.asm ARGUES ITS CLASS**
                                 ; (SPEC.md 8.7): the worker's own deepest
@@ -335,6 +337,10 @@ WR_LINEN    equ 64              ; the compose buffer
 ; handler as the place for exactly this.
 ; =============================================================================
 wr_entry:
+    mov di, wr_oname                    ; OUR FILE's name, which SI names in
+    mov cx, 12                          ; the KERNEL's segment for this call
+    call wr_sputn                       ; only (SPEC.md 20.2): the shortcut
+                                        ; module is read out of it (92.17)
     push si
     mov si, wr_tpl
     call OSAPI_WM_CREATE                ; BX = window ptr, CF on table full
@@ -2780,12 +2786,12 @@ wr_fetchnext:
     mov byte [di], 0
 .claim:
     mov ax, [wr_flen]                   ; --- one claim, the EXACT size in
-    add ax, 15                          ; PARAGRAPHS (SPEC.md 50.3.7), and
-    mov cl, 4                           ; never 0: both arms above refuse a
-    shr ax, cl                          ; zero length (wr_catck for the .O88,
-    xor cx, cx                          ; .toobig for a sidecar), and both cap
-    mov bl, MEMP_CLAIM                  ; it at WIRE_FILEMAX, so the add has
-    call OSAPI_MEM_P                    ; no carry
+    call wr_claim                       ; PARAGRAPHS (SPEC.md 50.3.7), and
+                                        ; never 0: both arms above refuse a
+                                        ; zero length (wr_catck for the .O88,
+                                        ; .toobig for a sidecar), and both cap
+                                        ; it at WIRE_FILEMAX, so the add has
+                                        ; no carry
     jc .nomem
     mov [wr_fseg], dx
     call wr_fmov                        ; ...and it MOVES (wr_reloc)
@@ -2862,6 +2868,21 @@ wr_xfree:
 .n:
     pop dx
     ret
+
+; --- wr_claim - OSAPI_MEM_P's MEMP_CLAIM for AX BYTES (SPEC.md 50.3.7) ------
+; in:  AX = bytes, at most 65,520. out: OSAPI_MEM_P's - CF, DX = the base,
+;      AX = the paragraphs granted. Clobbers BL and CL
+; Five claims said the same twelve bytes, and none of them needed the
+; `xor cx, cx` each carried: MEMP_CLAIM does not read CX (os88api.inc).
+wr_claim:
+    add ax, 15
+    mov cl, 4
+    shr ax, cl
+    mov bl, MEMP_CLAIM                  ; THE VERB NEXT TO THE CALL, and no
+    call OSAPI_MEM_P                    ; second entry falling into it: that
+    ret                                 ; is what lets tests/unit/t_pins.py
+                                        ; read this as a claim WRAPPER, and so
+                                        ; every caller as a claim site
 
 ; --- wr_opend - an archive's OSAPI_FS_OP ends (SPEC.md 12.8.10) -------------
 ; Unconditional: only wr_arcbase begins one, and an end the Wire does not own
@@ -2983,7 +3004,10 @@ wr_chaindone:
 .say:
     call wr_sput
     call wr_otoast
-    jmp wr_dend                         ; ...whose ret is ours
+    call wr_dend
+    cmp byte [wr_ovlok], 0              ; ...a shortcut? (92.17) The question
+    jne wr_scask                        ; is the cold module's, whose ret is
+    ret                                 ; ours
 
 ; -----------------------------------------------------------------------------
 ; wr_refresh - re-fetch the catalog (File > Refresh)
@@ -3129,12 +3153,7 @@ wr_xopen:
 wr_xclaim:
     call wr_sv                          ; AX..DI and ES, given back by the ret
     mov ax, [wr_clen]
-    add ax, 15                          ; <= 32,783: no carry
-    mov cl, 4
-    shr ax, cl
-    xor cx, cx
-    mov bl, MEMP_CLAIM
-    call OSAPI_MEM_P
+    call wr_claim                       ; <= 32,783: no carry
     jc .nomem
     call wr_slot
     mov [wr_cseg + bx], dx
@@ -3219,6 +3238,9 @@ wr_onwake:
     mov dx, [wr_catseg]                 ; last granule is idle until a Refresh
     mov bl, MEMP_REGROW                 ; asks for it back. A shrink is in
     call OSAPI_MEM_P                    ; place, always, so DX does not move;
+                                        ; (the cell itself: a resize through
+                                        ; a package's claim wrapper reads as
+                                        ; a CLAIM to tests/unit/t_pins.py)
     jc .idx                             ; (refused: AX is the REQUEST, and the
     mov [wr_catpara], ax                ; claim holds what it did) AX is what
 .idx:                                   ; it holds now (50.3.7)
@@ -3552,33 +3574,55 @@ wr_cfgload:
     call wr_sput
     mov word [wr_port], 80
 
-    call OSAPI_FILE_HERE                ; DX = our cwd, BL = our drive, and
-    push dx                             ; both banked on the stack across the
-    push bx                             ; walk and the parse
-    xor dx, dx
-    call OSAPI_FILE_GOTO_QM             ; the ROOT of that same volume
-    jc .home
-    mov si, wr_d_system
-    call wr_dive
-    jc .home
-    mov si, wr_d_appdat
-    call wr_dive
-    jc .home
-    mov si, wr_cfg_name
-    mov bx, wr_cfgb
-    mov cx, WR_HOSTMAX + WR_PFXMAX
-    xor dx, dx
-    call OSAPI_FILE_READ                ; DX:AX = the size
-    jc .home
-    or dx, dx
-    jnz .home                           ; longer than the buffer: not ours
-    mov cx, ax
-    jcxz .home
-    call wr_cfgparse
-.home:
-    pop bx
+    ; --- THE COLD MODULE (SPEC.md 92.17): the config walk below the
+    ; defaults and the shortcut question are lazy part 0 of this very file,
+    ; read into the bss at WR_OVLORG NOW, because now is when the instance
+    ; still stands in the folder the loader found us in. OSAPI_FILE_READ_AT
+    ; wants a sector-aligned offset and capacity (SPEC.md 18.4.4.2) and a
+    ; 512-aligned target, so the read starts on the sector at or below the
+    ; part, into a transient claim, and the module is copied out of it past
+    ; that head slack. It is stored PLAIN: it is code, and LZB took 1,269
+    ; bytes to 1,136 for a decoder call in the image. A file that does not
+    ; deliver all of it is refused rather than run (SPEC.md 19: the bytes
+    ; are off a disk) - then the defaults above stand and no install asks.
+    mov ax, WR_OVLRD
+    call wr_claim                       ; DX = the transient claim
+    jc .out
+    push dx
+    mov es, dx
+    mov ax, [op_table + OP_T_ROWS + OP_R_OFF]
+    mov cx, OP_GRAN                     ; `off` is in granules (20.12.2)
+    mul cx                              ; DX:AX = the part's byte offset
+    mov di, ax
+    and di, 511                         ; DI = the head slack, and the read
+    sub ax, di                          ; starts on its sector
+    xor bx, bx
+    mov cx, WR_OVLRD
+    mov si, wr_oname
+    call OSAPI_FILE_READ_AT             ; AX = the bytes delivered (< 64KB)
+    jc .free
+    sub ax, WR_OVLLEN
+    jb .free
+    cmp ax, di
+    jb .free                            ; short of the module: not run
+    mov si, di
+    mov di, WR_OVLORG
+    mov cx, WR_OVLLEN
+    push ds
+    push es
+    pop ds
+    pop es
+    cld
+    rep movsb
+    push es
+    pop ds
+    inc byte [wr_ovlok]
+.free:
     pop dx
-    call OSAPI_FILE_GOTO_QM
+    call OSAPI_MEM_FREE
+    cmp byte [wr_ovlok], 0
+    jne wr_cfgwalk                      ; ...whose ret is ours
+.out:
     ret
 
 ; --- wr_dive - step into the folder named at DS:SI. CF = 1 = no such folder --
@@ -3648,101 +3692,6 @@ wr_upper:
 wr_ret:                                 ; a lone `ret`, and so ALSO the
     ret                                 ; region's relocation proc (wr_entry)
 
-; --- wr_cfgparse - `host[:port][/prefix/]`, one line -------------------------
-; The parse is deliberately forgiving about what follows the line - a CR, an
-; LF or the end of the file all end it - and deliberately strict about the
-; PREFIX, which is forced to start and end with a slash: a request path is
-; composed by concatenation and a prefix without its slashes composes a URL
-; that is wrong in a way the server answers 404 to rather than refusing.
-; in:  CX = the file's length, at wr_cfgb; clobbers AX..DI - its one caller,
-;      wr_cfgload, saves them all through wr_sv
-wr_cfgparse:
-    mov si, wr_cfgb
-    mov di, wr_host                     ; --- the host
-    mov bx, WR_HOSTMAX - 1
-.h:
-    jcxz .hend
-    mov al, [si]
-    cmp al, ' '
-    jbe .hend
-    cmp al, ':'
-    je .colon
-    cmp al, '/'
-    je .hend
-    or bx, bx
-    jz .hskip
-    mov [di], al
-    inc di
-    dec bx
-.hskip:
-    inc si
-    dec cx
-    jmp short .h
-.colon:
-    mov byte [di], 0
-    inc si
-    dec cx
-    xor bx, bx                          ; --- the port, accumulated in BX
-.p:
-    jcxz .pend
-    mov al, [si]
-    sub al, '0'                         ; a digit is 0..9 after this, and
-    cmp al, 9                           ; anything else is above 9 unsigned
-    ja .pend
-    cbw
-    xchg ax, bx                         ; AX = the port so far, BX = the digit
-    mov dx, 10
-    mul dx                              ; ...the low word, so a port that laps
-    add bx, ax                          ; 16 bits wraps as it always did
-    inc si
-    dec cx
-    jmp short .p
-.pend:
-    or bx, bx                           ; `host:` with no digits is the
-    jnz .port                           ; default port, as no colon is
-    mov bl, 80
-.port:
-    mov [wr_port], bx
-    jmp short .path
-.hend:
-    mov byte [di], 0
-.path:
-    cmp byte [wr_host], 0
-    jne .hok
-    mov di, wr_host                     ; an empty host is no configuration at
-    push si                             ; all: keep the default
-    mov si, wr_def_host
-    call wr_sput
-    pop si
-.hok:
-    jcxz .out
-    cmp byte [si], '/'
-    jne .out                            ; no prefix given: the default stands
-    mov di, wr_pfx
-    mov bx, WR_PFXMAX - 2
-.x:
-    jcxz .xend
-    mov al, [si]
-    cmp al, ' '
-    jbe .xend
-    or bx, bx
-    jz .xend
-    mov [di], al
-    inc di
-    dec bx
-    inc si
-    dec cx
-    jmp short .x
-.xend:
-    cmp byte [di-1], '/'                ; ...and it ends with a slash, always
-    je .term
-    mov byte [di], '/'
-    inc di
-.term:
-    mov byte [di], 0
-.out:
-    ret
-
 ; =============================================================================
 ; The app menu set (SPEC.md 12.2)
 ; =============================================================================
@@ -3757,17 +3706,38 @@ wr_i_file:  dw wr_it_refr, wr_it_run, wr_it_add, wr_it_close
 %include "wrarc.inc"                    ; the unpacker and the RAM disk (92.13,
                                         ; 92.14)
 %include "wrtxt.inc"                    ; every string (docs/plans/completed/WIRE-PLAN.md 7)
+%include "wrsc.inc"                     ; the cold module: WIRE.CFG and the
+                                        ; shortcut question (92.17)
 
 %define OS88UI_SCROLL                   ; the list's bar...
 %define OS88UI_SBDRAG                   ; ...and its thumb (SPEC.md 13.10.5)
 %define OS88UI_ABOUT                    ; the standard card (SPEC.md 20.5.1)
+%define OS88UI_ALERT                    ; ...and the alert, for 92.17's one
+%define OS88UI_AWIDE 344                ; question, whose 39 characters want
+                                        ; a wider window than its 288 - and
+%define OS88UI_ASECT .modc              ; in the cold module (wrsc.inc), so
+                                        ; not one byte of it is in the image
 %define OS88UI_NOGCHECK       ; radios only: no check picture (SPEC.md 13.15.3)
 %include "os88ui.inc"                   ; buttons, radios, bar, card
 %define OS88SOCK_STATE             ; ...every net_find here asks NETV_STATE too
 %include "os88sock.inc"                 ; net_find (SPEC.md 72, 20.11.1)
 
-    OS88_BSS WR_BSS
+section .modc                           ; the module ends here (wrsc.inc)
+wr_ovl1:
+section .text
+WR_OVLLEN   equ wr_ovl1 - wr_ovl0       ; its bytes...
+WR_OVLRD    equ (WR_OVLLEN + 511 + 511) & ~511  ; ...and the sectors that
+                                        ; hold them at the worst head slack
+WR_OVLORG   equ WR_IMGMAX + WR_BSS      ; WHERE IT RUNS: past every bss byte
+                                        ; of an image at its ceiling, so no
+                                        ; bss offset depends on the image's
+WR_IMGMAX   equ 12288                   ; THE CEILING (SPEC.md 92.11)
+
+    OS88_BSS WR_OVLORG + WR_OVLLEN - (os88_image_end - $$)
     OS88_IMAGE_END
+%if OS88_IMAGE_SIZE > WR_IMGMAX
+  %error "THEWIRE's image is past its 12,288-byte ceiling (SPEC.md 92.11), and the cold module would run over the bss"
+%endif
 
 ; =============================================================================
 ; loader-zeroed bss (SPEC.md 21 step 5)
@@ -4056,4 +4026,12 @@ wr_cn       equ os88_image_end + WR_B8 + 16         ; 8 words
 wr_n        equ os88_image_end + WR_B8 + 16         ; ...slot 0: catalog.bin's
                                                     ; records, 0 = no catalog
 wr_xn       equ os88_image_end + WR_B8 + 16 + 2 * WR_IDX ; the index's entries
-WR_BSS      equ WR_B8 + 32
+wr_screc    equ os88_image_end + WR_B8 + 32         ; OSAPI_DI_SIZE: the
+                                                    ; shortcut's link record,
+                                                    ; composed when it is asked
+                                                    ; for (92.17)
+wr_oname    equ os88_image_end + WR_B8 + 32 + OSAPI_DI_SIZE ; 13: our own
+                                                    ; file, the module's home
+wr_ovlok    equ os88_image_end + WR_B8 + 32 + OSAPI_DI_SIZE + 13 ; byte: the
+                                                    ; module is in (92.17)
+WR_BSS      equ WR_B8 + 32 + OSAPI_DI_SIZE + 14

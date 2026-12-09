@@ -158,6 +158,14 @@ counts them (**Adding Paint... 1 of 2 files**), and when it is done a message
 says the program was **added to your disk**. For a bundle, it makes the
 bundle's own folder where you chose and unpacks everything into it.
 
+When the program went onto a **hard disk**, The Wire then asks **Do you
+want a shortcut on your desktop?** Click **Yes** (or press `Enter`) and the
+program's icon appears on the desktop, where a double-click starts it; it is
+still there after a restart. Click **No** (or press `Esc`) for no icon.
+Adding the same program again and answering Yes again keeps one icon, not
+two. The question is not asked for a floppy, which may not be in the drive
+next time, for a video, or for a bundle with no program in it.
+
 Before it writes anything, The Wire checks there is room. If there is not, it
 says **Not enough room on that disk** and writes nothing. If something goes
 wrong part way through, the files already written stay on the disk and the

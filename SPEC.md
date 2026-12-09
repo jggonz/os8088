@@ -147304,6 +147304,20 @@ package's callback still arrives with it. It is not done inside `os88ui_ask`
 because six bytes there would cost every package with the alert, and REDLINE
 has no six bytes to give.
 
+#### 75.3.6 `OS88UI_AWIDE` and `OS88UI_ASECT` — a wider box, and a section of your own
+
+Two defines before the include, both for The Wire's question (92.17), and
+both assemble to nothing when absent. **`OS88UI_AWIDE n`** makes the window
+`n` pixels wide instead of 288, for a package whose one message is longer than
+`OS88UI_AMAX`: the message and the buttons are centred on the live width, so
+nothing else moves. **`OS88UI_ASECT .sec`** assembles the whole alert — its
+code and its inline state, `os88ui_awin` included — into `.sec`, so a package
+can cut it into an on-demand module it reads into its own bss before the
+first ask; the block returns to the includer's section by `__SECT__` and not
+by a literal `section .text`, which `tools/os88ovlchk.py` would read as the
+kernel's own `os88ui.inc` leaving `.cold`. The module has to be in the
+package's REGION: the alert's window dispatches through its header (§20.1).
+
 ## 76. The theme — Bright and Dark (`kernel/vga12.inc`, `kernel/ctrl.inc`)
 
 **Two themes, and the boundary is CHROME against CONTENT.** Bright is what
@@ -186578,6 +186592,102 @@ does: plain http, a `Content-Length` (the body is a `FixedLengthStream`),
 holding a file winning, so a release checks the published packages and the
 built video archives together; without the scratch directory a remote
 record's file is reported missing.
+
+### 92.17 The shortcut question — `Do you want a shortcut on your desktop?`
+
+**An Add to Disk that put a PROGRAM on a HARD DISK ends by asking it**, Yes
+and No, in the standard alert (§75.3). Yes is `OSAPI_DESK_ITEM`'s add
+(§26.9.6): the link a drag out of a Disk window makes, kept in `SYSTEM.CFG`
+across a reboot and opened by a double-click. No, Esc and the alert's close
+button leave the desktop as it was. Nothing else about the install changes:
+the files are written, and the `added to your disk` toast has been said,
+before the question is put up.
+
+**It asks only where the answer can be kept and found again:**
+
+| the install | asks? | why |
+|---|---|---|
+| onto a volume `OSAPI_VOL_KIND` calls `VK_FIXED` | **yes** | a hard disk stays in the machine |
+| onto a floppy (`VK_REMOVABLE`) | no | a link to a disk that leaves the drive says `Shortcut not found` next time |
+| onto a redirected volume (`VT_FILE`, §62.9: the HTTP drive, a mounted RAM disk) | no | it answers `VK_FIXED` and is not a hard disk |
+| a plain record of any kind | **yes** | its file is `<STEM>.O88` (92.2): a program, `WK_MEDIA`'s MIDIRack and WaveRack included |
+| an archive (92.13) whose last entry is `WAH_PROGRAM` | yes, for that entry | it is the program the tree exists for |
+| an archive with no program entry — every video (the Videos catalog, 92.16.9) | no | nothing in it opens |
+| Load Program run from a RAM disk (92.14) | no | nothing was put on a disk |
+| `kern_small` | no | `OSAPI_FILE_PATH` refuses there (§19.2.4.3), and that kernel has no links (§26.8) |
+| while an earlier question is still up | no | `os88ui_ask` has one alert, and the record is the first question's |
+
+**The record** is composed in the package's bss (`wr_screc`,
+`OSAPI_DI_SIZE`): the volume the instance stands on, cell `0xFF` (the first
+free), kind 1, and at +3 `OSAPI_FILE_PATH`'s answer with the file name
+appended, so its leading `\` lands on the STIK byte that the kernel stores
+as 0 (os88stik.inc's idiom). A path deeper than the row's 45 characters is not
+asked about. The caption is the catalog title when it is 12 characters or
+fewer, and the file's stem when it is not (§26.8.4's cell width); the picture
+is the record's own 16×16 list icon (`WC_ICON`, 92.2). It is never `'D'`, so
+it is a link and not a Sticky App (§110.2).
+
+**A program installed again keeps ONE link.** The non-Sticky add does not
+dedupe, so a Yes is `OSAPI_DESK_ITEM` AL = 0 first — the package remove names
+the row by volume and path (§26.9.6) — and then AL = 1. A remove that matches
+nothing is refused quietly. Both run from the alert's completion, a window
+callback, which is where the cell may be called: it loads `CTRL.DRV` and
+writes `SYSTEM.CFG`, and a full desktop or a missing system disk is
+`CTRL.DRV`'s own toast.
+
+#### 92.17.1 The cold module — the question is not in the image
+
+The alert and the code that asks are ~1,000 bytes, and the image had six to
+spare under its 12,288 ceiling (92.11). So THEWIRE.O88 became a package with
+one PART (§20.12), lazy and read by the package itself (`OP_SELF`):
+
+- `.modc` is assembled at `WR_OVLORG`, an address in the package's OWN bss
+  past every other bss byte of an image at its ceiling, and
+  `tools/os88ovl.py` cuts it off the image (`build/thewire.mod.bin`, never
+  `*.OVL`, for `t_noovl`'s reason). `os88pkg.py --part` puts it back after the
+  image, stored plain: it is code, and LZB took 1,269 bytes to 1,136 for a
+  decoder call the image could not afford.
+- **In the bss and not in a claim**, because the alert's window calls back
+  through the header's dispatcher (§20.1): every handler is a near offset in
+  the REGION.
+- **Read at the FIRST WAKE**, by `wr_cfgload`, and not when the question is
+  asked: that is the one moment the instance is known to stand in the folder
+  the loader found the package in — an install has moved it by the time it
+  asks — and `WIRE.CFG`'s walk and parse, which moved into the module with
+  it, are wanted then anyway. Their ~250 bytes leaving the image is what pays
+  for the loader. One `OSAPI_FILE_READ_AT` a launch, from the sector at or
+  below the part (§18.4.4.2) into a transient 512-aligned claim, copied into
+  the bss past the head slack.
+- **A module that cannot be read is refused, not run**: a short read leaves
+  `[wr_ovlok]` 0, the defaults stand (os8088.com) and no install asks.
+- `os88ui.inc`'s `OS88UI_ASECT` puts the alert in the named section and goes
+  back to the includer's by `__SECT__`; `OS88UI_AWIDE` widens its window for
+  the 39-character question (§75.3.6).
+
+| | before | after |
+|---|---|---|
+| `THEWIRE.O88` image | 12,282 | **12,153** (the ceiling is 12,288) |
+| the cold module (part 0) | — | **1,261** |
+| bss, the module included | 2,850 | **4,388** |
+| `THEWIRE.O88` on the disk | 9,084 | **10,269** |
+| 360KB system disk (`os8088-360.img`), clusters in use | 679 of 706 | **682 of 706**, 24 free |
+| 360KB setup disk (`setup-360.img`), the tightest it ships on | 695 of 706 | **698 of 706**, 8 free |
+
+#### 92.17.2 The test
+
+`tests/wireshort.py` (`make wireshorttest`, soak row `wireshort`) boots a hard
+disk (`build/wireshort.img`) carrying THEWIRE.O88 in `SYSTEM/`, with B: a
+scratch floppy and a three-record catalog on 8092: the module is in after the
+first wake; HELLO to B: opens no window and composes no record; a video (a
+`WK_MEDIA` archive with no program) to C: asks nothing; HELLO to C: asks, Enter answers Yes and ONE link
+of kind 1 names C: and the saved path, captioned `Hello`; installing it again
+and answering Yes again still leaves one; `SYSTEM.CFG` on C:, read on the
+host, carries it; after a QMP `system_reset` the link is back in its cell and
+a double-click opens HELLO; and a `WK_MEDIA` program (a plain record,
+MIDIRack's shape) to C: asks too, and Esc leaves the desktop as it was. Red
+with `wr_scask` asking on any medium, with `wr_scq`'s `WAH_PROGRAM` test
+gone, with `WK_MEDIA` records refused, and with either `OSAPI_DESK_ITEM`
+call taken out of `wr_scans`.
 
 ## 93. DOT DELIRIUM — a maze chase, sized from the surface (`apps/dotdel/`)
 
