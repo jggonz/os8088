@@ -101,7 +101,10 @@ def typed(m, p, lst, press, cells, nrows):
     NAME_YS.clear()
     canvas = [[" "] * cells for _ in range(nrows)]
     n = 0
-    m.breakpoints([{"type": "execseg", "seg": seg, "off": tl().label("st_tput")}])
+    # (st_tput is THE STATION CORE's since REGULUS-SPEC 19.13.3: slot M6,
+    # run on TLK's DS - so every put, TLK's own and the core's, stops there)
+    m.breakpoints([{"type": "execseg", "seg": p.block()["slots"]["M6"][0],
+                    "off": RH.Lst("rrstc").label("st_tput")}])
     press()
     idle = 0
     while True:

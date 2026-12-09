@@ -1,8 +1,12 @@
 ; =============================================================================
-; os8088 - apps/regulus/rrstnb.inc - THE STATION'S BSS (REGULUS-SPEC 19.13.2):
-; one equ chain off rr_image_end, assembled by STN (rrstn.asm) and TLK
-; (rrtlk.asm) alike - each module's own copy, in its own slot, after its own
-; image. ST_BSS is the whole chain (STN's); TLK's ends at ST_TBSS (below).
+; os8088 - apps/regulus/rrstnb.inc - THE STATION'S BSS (REGULUS-SPEC 19.13.2,
+; 19.13.3): one equ chain, assembled by STN (rrstn.asm), TLK (rrtlk.asm) and
+; the station core (rrstc.asm) alike, in TWO PARTS. PART A (to ST_TBSS) is
+; every field the core or TLK names: it starts at ST_B0, the end of THE FRONT
+; (rrstcf.inc), which is the same offset in all three - so the core's code,
+; one copy in its own segment, runs on whichever module's DS called it. It is
+; zeros in STN's and TLK's images. PART B (ST_PARTB, STN's alone) is STN's
+; bss proper, off its rr_image_end; ST_BSS is its size.
 ; =============================================================================
 ST_PLSZ     equ 8               ; a purchase: dw need, dw unit, dw its field
 ST_PLN      equ 5               ;   (STATE), db its width; five at most
@@ -11,7 +15,7 @@ ST_FRMAX    equ 48              ; a form's rows at most: two heads, twelve
 ST_TLN      equ 24              ; a talk node's text lines at most (Hercules')
 ST_CPANW    equ 28             ; a panel line's cache: 14 + 14
 ST_CACHE    equ 25 * ST_CPANW + 2 * 56 + 2 * 42 + 2 * 20 + 24 * 2 * 41
-st_rep      equ rr_image_end    ; THE REPORT: dw frames, keys, puts
+st_rep      equ ST_B0           ; THE REPORT: dw frames, keys, puts
 st_lmode    equ st_rep + 6
 st_gen      equ st_lmode + 1
 st_scr      equ st_gen + 1
@@ -307,12 +311,18 @@ st_sh1      equ st_tlin + 4 * ST_TLN ; db 1: a run's glyphs a pixel right (st_gs
 st_gsb      equ st_sh1 + 1      ; 8: that glyph
 st_cache    equ st_gsb + 8      ; THE ROWS' CACHES: the foot (TLK's too: its
 st_cfoot    equ st_cache        ; bss ends with it, ST_TBSS), the panel's
-st_cpan     equ st_cfoot + 2 * 20 ; lines, the title, the detail line
-ST_TBSS     equ st_cpan - rr_image_end
+st_tend     equ st_cfoot + 2 * 20 ; lines, the title, the detail line
+ST_TBSS     equ st_tend - ST_B0 ; PART A's end: THE FRONT's (rrstcf.inc), zeros
+                                ; in the image of STN and TLK alike, at ST_B0
+                                ; in both, and so where the core's code
+                                ; (rrstc.asm) reads it - REGULUS-SPEC 19.13.3
+%ifdef ST_PARTB                 ; PART B, STN's alone (no field of it is named
+st_cpan     equ rr_image_end    ; by the core or by TLK): bss proper, after
+                                ; STN's image
 st_ctit     equ st_cpan + 25 * ST_CPANW
 st_cdet     equ st_ctit + 2 * 56
 st_cpg      equ st_cdet + 2 * 42 ; a PAGE's rows (24 x 41 cells, Hercules)
-st_jrow     equ st_cache + ST_CACHE ; STNC_SIZE: the class row with the run's jump
+st_jrow     equ st_cpan + ST_CACHE - 2 * 20 ; STNC_SIZE: the class row with the run's jump
                                 ;   tank (RR_JROW; bss, never the image: 7.4)
 st_pit      equ st_jrow + 48    ; db THE DETAIL PANEL (rrstnpan.inc, 19.18.13):
 st_pctx     equ st_pit + 1      ;   its item (bare), PX_*, the upgrades, the
@@ -346,4 +356,5 @@ st_cpop     equ st_edg + ST_NEDGE * ST_ESZ
 ST_PSVSZ    equ 58 * 24 * 2     ; (19.14.5: 58 rows, the detail's rule kept)
 st_psv      equ st_cpop + STN_PANR * 41 * 2
 st_sofs     equ st_psv + ST_PSVSZ ; db OUTFIT's slots' window (19.14.5)
-ST_BSS      equ st_sofs + 1 - rr_image_end
+ST_BSS      equ st_sofs + 1 - rr_image_end ; (part B's bytes: STN's bss)
+%endif

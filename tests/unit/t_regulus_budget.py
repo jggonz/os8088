@@ -71,6 +71,7 @@ Every independent check also has a red arm: the audit is run again over
 doctored copies, and each must be refused naming what was done to it.
 """
 import os
+import shutil
 import re
 import struct
 import subprocess
@@ -86,13 +87,14 @@ import os88build                                            # noqa: E402
 import os88parts                                            # noqa: E402
 
 ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
-SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M5")
+SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M5", "M6")
 SEGS = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 # REGULUS-SPEC 4.2: the slot-class verbs, so a module in a slot has at least
 # 4 + this many. (W2 has DRAW; M1 TICK, FRAME; V PRESENT, HUD, PICK, SETUP,
 # OPTS.)
 CLASS_VERBS = {"V": 5, "W1": 2, "W2": 1, "M1": 2, "S": 1, "X1": 1,
-               "M2": 2, "M3": 2, "M4": 2, "M5": 2}
+               "M2": 2, "M3": 2, "M4": 2, "M5": 2, "M6": 2}   # (M6, the station
+# core: no row calls a verb of it - verb 4 is its far entry, 5 a pad, 19.13.3)
 
 
 def equs():
@@ -207,8 +209,12 @@ def x1_bad(sr, kb):
 RAM_KB = {"M1": (44, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6)"),
-          "M5": (20, "TLK without the ships' outlines, STN's alone "
-                     "(REGULUS-SPEC 19.13.2)")}
+          "M4": (38, "the station core ONE copy, far-called: STN's "
+                     "share out of its image, its 41 far pointers in its bss "
+                     "(REGULUS-SPEC 19.13.3)"),
+          "M5": (14, "the station core ONE copy, far-called: TLK's "
+                     "share out of its image (REGULUS-SPEC 19.13.3)"),
+          "M6": (7, "the station core itself (REGULUS-SPEC 19.13.3)")}
 MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
 STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5)")
 
@@ -451,11 +457,11 @@ def main():
     nsr = len(SLOTS) - 1                # (a release package: no X1 row, B5)
     eq(x1_bad(sr, want_kb), [], "B5: rr_srow puts every slot but X1 in a row of its "
        "own, X1 on slot V's, 0 KB (REGULUS-SPEC 2.1.2)", "THE CARVE's order (7.6)")
-    check(x1_bad([0, 3, 1, 6, 8, 2, 4, 5, 7, 9], want_kb) != [], "B5's red arm: a "
+    check(x1_bad([0, 3, 1, 6, 10, 2, 4, 5, 7, 8, 9], want_kb) != [], "B5's red arm: a "
           "debug package's rr_srow (X1 a row of its own) is refused in a release")
     got_kb = [0 if SLOTS[i] == "X1" else rows[sr[i]]["zkb"] for i in range(len(SLOTS))] + \
              [r["zkb"] for r in rows[nsr:nsr + len(SEGS)]]
-    for blk in (("W1", "M2", "M3"), ("M1", "M4"), ("S", "M5")):
+    for blk in (("W1", "M2", "M3"), ("M1", "M4"), ("M5", "M6", "S")):
         rr = [sr[SLOTS.index(x)] for x in blk]
         eq(rr, list(range(rr[0], rr[0] + len(rr))), "the slots %s lie "
            "together in the carve (rows %s)" % ("+".join(blk), rr),
@@ -727,15 +733,34 @@ def main():
     red = src.replace("%assign SB SH_SBUF_SB ", "%assign SB SB ", 1)
     check(red != src and b1_bad(shl_map(red, rrgen)) != [], "B1's red arm: "
           "the overlay taken out is refused")
-    # STN/TLK: the ships' outlines are STN's alone - TLK's records keep the
-    # words, 0; the red arm takes STN_NOWORDS out (the words and outlines back)
+    # THE STATION CORE (19.13.3): TLK as built is the slot the build carved;
+    # the red arm is TLK with the core assembled back in as SOURCE (the
+    # thunks' file swapped for the core's code), past the ratchet
     src = open(os.path.join(ROOT, "apps", "regulus", "rrtlk.asm")).read()
     eq(tlk_kb(src, rrgen), kb[SLOTS.index("M5")], "this row assembles TLK to the "
        "slot the build carved")
-    red = src.replace("%define STN_NOWORDS", "", 1)
+    red = src.replace('%include "rrstcx.inc"', '%include "rrstnc.inc"\n%include "rrderive.inc"'
+                      '\nSTC_N equ 0\nstc_bind:\n    ret', 1)
     rk = tlk_kb(red, rrgen)
-    check(red != src and rk is not None and rk > RAM_KB["M5"][0], "STN/TLK's red arm: "
-          "TLK with STN's outlines and words (%s KB) is past the ratchet" % rk)
+    check(red != src and rk is not None and rk > RAM_KB["M5"][0], "the station core's "
+          "red arm: TLK with the core as source again (%s KB) is past the ratchet" % rk)
+    # ...and THE FRONT at one offset in the three (tools/rrstcchk.py, which
+    # the build runs): as built it passes; a doctored tree whose STN lays one
+    # byte more before its tables - a name the core reads elsewhere in STN -
+    # is refused
+    ck = [sys.executable, os.path.join(ROOT, "tools", "rrstcchk.py"), "--build", d]
+    r = subprocess.run(ck, capture_output=True, text=True)
+    check(r.returncode == 0, "rrstcchk holds the core's FRONT to STN's and TLK's",
+          r.stdout + r.stderr)
+    with tempfile.TemporaryDirectory() as tmp:
+        rd = os.path.join(tmp, "regulus")
+        shutil.copytree(os.path.join(ROOT, "apps", "regulus"), rd)
+        f = os.path.join(rd, "rrstncd.inc")
+        txt = open(f).read()
+        open(f, "w").write("%ifdef ST_PARTB\n    db 0\n%endif\n" + txt)
+        r = subprocess.run(ck + ["--src", rd], capture_output=True, text=True)
+        check(r.returncode != 0 and "THE FRONT's" in r.stdout, "rrstcchk's red arm: "
+              "STN's FRONT a byte longer than the core's is refused", r.stdout + r.stderr)
     # B3: THE PACKED STORE (19.11.5) - the store the build laid, and the
     # same layout with every topic kept whole (the red arm) above the line
     import rrtext as X

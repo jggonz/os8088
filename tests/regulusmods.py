@@ -199,15 +199,29 @@ def first_door(m, p, press, tag):
         m.run()
 
 
+def parta(what):
+    """STN's and TLK's bss PART A (REGULUS-SPEC 19.13.3): bss in all but
+    place - zeros in the image, at THE FRONT's ST_B0, zeroed by INIT -> its
+    (start, end), or an empty range for any other module."""
+    if what not in ("STN", "RRM_STN", "TLK", "RRM_TLK"):
+        return (0, 0)
+    import regulushold as RH
+    lst = RH.Lst("rrtlk" if "TLK" in what else "rrstn")
+    return (lst.label("ST_B0"), lst.bss("st_tend"))
+
+
 def same_as_built(tag, what, got, want):
     """`got` an image in a slot, `want` the built one: equal but for the
-    spine's ds_cell and context block -> the offsets that differ."""
+    spine's ds_cell and context block (and STN's and TLK's bss part A) ->
+    the offsets that differ."""
     if len(got) != len(want):
         return ["length %d, built %d" % (len(got), len(want))]
     ctx = struct.unpack_from("<H", want, K["RRH_CTX"])[0]
+    a0, a1 = parta(what)
     d = ["%04X" % i for i in range(len(want)) if got[i] != want[i]
          and not K["RRH_DS"] <= i < K["RRH_DS"] + 2
-         and not ctx <= i < ctx + K["RRC_SIZE"]]
+         and not ctx <= i < ctx + K["RRC_SIZE"]
+         and not a0 <= i < a1]
     return d[:12] + (["..."] if len(d) > 12 else [])
 
 

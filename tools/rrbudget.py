@@ -70,15 +70,16 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))     # (rrdelta, os88parts)
 ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
 SPINE_ASM = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
 FLT_ASM = os.path.join(ROOT, "apps", "regulus", "rrflt.asm")
-SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M5")
+SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M5", "M6")
 # (X2, REC's, never built: retired at RR_ABI 107 - M2 M3 M4 are slots 6 7 8;
-# M5, TLK's, slot 9 since RR_ABI 117, REGULUS-SPEC 19.13.2)
+# M5, TLK's, slot 9 since RR_ABI 117, REGULUS-SPEC 19.13.2; M6, the station
+# core STC's, slot 10 since RR_ABI 124, 19.13.3)
 # THE CARVE'S ORDER (RR_ABI 87, REGULUS-SPEC 7.6): the slots' rows as the
 # spine's part table lays them - each GROUP's slots a BLOCK of rows that lie
 # together, the group read into the block's top and expanded down it. The
 # spine's rr_srow (slot -> row) must say the same; GROUPS is the table that
 # says which module is in which half - move a module here and in rr_mdir.
-CARVE = ("V", "W2", "X1", "W1", "M2", "M3", "M1", "M4", "S", "M5")
+CARVE = ("V", "W2", "X1", "W1", "M2", "M3", "M1", "M4", "M5", "M6", "S")
 # ...and a RELEASE package's (RR_ABI 121, REGULUS-SPEC 2.1.2): slot X1 is
 # DBG's alone, so it has no row - its words are slot V's, and 0 KB of it
 
@@ -96,7 +97,7 @@ def carve_order(k):
 GROUPS = (("the data", (), ("M1", "M4")),
           ("the flight half", ("W1", "M2", "M3"), ("W1", "M2", "M3")),
           ("the shell half", ("M1", "M4"), ("M1", "M4")),
-          ("the pages", ("S", "M5"), ("S", "M5")))   # (7.6.7, RR_ABI 117:
+          ("the pages", ("M5", "M6", "S"), ("M5", "M6", "S")))   # (7.6.7, RR_ABI 117:
 # SND and TLK - the station's pages split off STN, SND with them so that the
 # shell half keeps room to grow in one read)
 GROUP_CHUNK = 0xFE00             # a group is ANY size (RR_ABI 91, 7.6.6):

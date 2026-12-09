@@ -143,7 +143,8 @@ def guest_groups(d, raw, spine, pad_to, carve, k):
         "rrgf": [os.path.join(d, n) for n in ("rrflt.bin", "rrnav.bin",
                                                "rrscr.rrd")],
         "rrgs": [os.path.join(d, n) for n in ("rrshl.bin", "rrstn.bin")],
-        "rrgp": [os.path.join(d, n) for n in ("rrsnd.bin", "rrtlk.bin")]}
+        "rrgp": [os.path.join(d, n) for n in ("rrtlk.bin", "rrstc.bin",
+                                               "rrsnd.bin")]}   # (19.13.3)
     gbytes, fil = {}, bytearray(len(raw) + 0x40000)
     fil[:len(raw)] = raw
     kk = rrgroup.equs()

@@ -14,94 +14,16 @@
 ; both images, so a routine moves here only when TLK reaches it.
 ; =============================================================================
 
-PGK_HELP    equ 1                   ; the pages' kinds (st_pgk): the tutorial...
-PGK_TALK    equ 2                   ; ...or a CONVERSATION (rrtalk.inc,
                                     ; REGULUS-SPEC 20): the backstory, a hail
 
-SHIP    equ RRST_RUN3 + RRR3_SHIP ; THE RUN BLOCK's ship record (STATE)
-SL_GUN      equ 0               ; a slot's code (rrship.SL_*)
-SL_ALT      equ 1
-SL_UT1      equ 2
-SL_UT2      equ 3
-SL_SHIELD   equ 4
-SL_PLANT    equ 5
-SL_DRIVE    equ 6
-SL_ARMOUR   equ 7
 
 %include "rrstnrec.inc"             ; sr_find, sr_make (shared: NAV, SCR)
 
 
 ; --- the roles' colours, by format (Hercules 0/0FFh, CGA 2-bit, mode 0Dh) ----
-R_BG    equ 0
-R_LAB   equ 1
-R_VAL   equ 2
-R_HULL  equ 3
-R_FRM   equ 4
-R_WARN  equ 5
-R_MSN   equ 6
-R_HOT   equ 7
-R_DMG   equ 8
-R_GREY  equ 9
-A_GREY  equ 80h                 ; an attribute's grey flag (ink | paper << 4)
-ST_PAPER0   equ 0               ; R_BG's colour in all three formats: the
                                 ; hull's rows (st_hrow) write black as 0
-st_col1:    db ST_PAPER0, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh
-st_col2:    db ST_PAPER0, 1, 3, 1, 1, 2, 2, 3, 2, 1
-st_col4:    db ST_PAPER0, 13, 15, 5, 13, 8, 10, 9, 8, 2
-%if ST_PAPER0 != 0
- %error "rrstn: st_hrow and st_hset take the paper's colour as 0"
-%endif
-st_hpat:    db 0AAh, 0, 0AAh, 055h, 0FFh, 0FFh  ; the hull's rows: 1bpp's 25%
-                                ; dots, CGA's checker, mode 0Dh's flat navy
-%define ST_E4(n) ((((n) >> 3) & 1) * 0C0h + (((n) >> 2) & 1) * 30h + (((n) >> 1) & 1) * 0Ch + ((n) & 1) * 3)
-st_e16l:                        ; CGA: a byte's 8 pixels -> two card bytes'
-%assign st_v 0                  ; masks (2 bits a pixel): the first byte by
-%rep 256                        ; the byte's value (BH 0), and the second
-    db ST_E4(st_v >> 4)         ; (st_e16h) - two byte tables, so that BX is
- %assign st_v st_v + 1          ; the value with no shift
-%endrep
-st_e16h:
-%assign st_v 0
-%rep 256
-    db ST_E4(st_v & 15)
- %assign st_v st_v + 1
-%endrep
 
 ; --- the two screen forms (REGULUS-SPEC 19.14), view pixels ------------------
-LT_PW   equ 0       ; the panel's cells
-LT_PN   equ 2       ; ...its text rows
-LT_RX   equ 4       ; the right three quarters: x, width
-LT_RW   equ 6
-LT_RY1  equ 8       ; ...its rows end (from row 8)
-LT_AX   equ 10      ; the grid area: x, y, w, h
-LT_AY   equ 12
-LT_AW   equ 14
-LT_AH   equ 16
-LT_DY   equ 18      ; the detail line's row and cells
-LT_DN   equ 20
-LT_TN   equ 22      ; the title's cells
-LT_MX   equ 24      ; the cockpit's foot strip (SCR's message slot), view px
-LT_MY   equ 26
-LT_XM   equ 28      ; an outline's x in half pixels: x 2 (x 4 on Hercules)
-LT_OUT  equ 30      ; the class record's outline word
-LT_TY   equ 32      ; (19.14.5) BREATHING ROOM: the title's row (a blank row
-LT_TR   equ 34      ; over it), the title's rule (0FFFFh none), the text
-LT_Y0   equ 36      ; rows' first y (panel and right part), the detail
-LT_DR   equ 38      ; line's rule (0FFFFh none), the gutter's top and height,
-LT_G0   equ 40      ; the list's GAP rows over the detail panel (the rule's
-LT_GH   equ 42      ; row, 19.18.13; PARTS' too), the view's height
-LT_LG   equ 44
-LT_VH   equ 46
-LT_BK   equ 48      ; -> the blank strips (st_rules: x0, x1, y, h; 0FFFFh ends)
-st_lylo:    dw 8, 14, 64, 192, 115, 68, 11, 185, 104, 118, 24, 32, STN_MSGX0, STN_MSGY0, 2, STNC_OUT0
-            dw 1, 9, 11, 116, 9, 108, 1, 128, st_bklo
-st_lyh:     dw 14, 24, 112, 336, 190, 120, 24, 320, 160, 196, 42, 56, STN_MSGX1, STN_MSGY1, 4, STNC_OUT1
-            dw 2, 11, 14, 192, 11, 182, 1, 208, st_bkh
-st_bklo:    dw 0, 256, 0, 1,  0, 256, 10, 1,  0, 64, 123, 5,  64, 256, 115, 1
-            dw 64, 256, 117, 1,  64, 256, 126, 2,  64, 66, 11, 104,  67, 72, 11, 104, 0FFFFh
-st_bkh:     dw 0, 448, 0, 2,  0, 448, 10, 1,  0, 448, 12, 2,  0, 112, 206, 2
-            dw 112, 448, 190, 2,  112, 448, 193, 3,  112, 448, 204, 4
-            dw 112, 114, 14, 176,  115, 120, 14, 176, 0FFFFh
 
 ; st_arrow - AX = a key -> AL = 'u', 'd', 'l', 'r' or 0
 st_arrow:                       ; (by SCANCODE: the keypad's with Num
@@ -337,7 +259,6 @@ st_tput:
 ; read. 1bpp and CGA take a run of any attributes (st_tput: the AND and XOR
 ; made again where the attribute changes); mode 0Dh's run is one attribute,
 ; its colours the set/reset and the map mask's (st_tblt). The cache told.
-ST_TSTR equ 64                  ; the canvas's row: 32 CGA cells, 56 Hercules
 st_run1:
     mov [st_t1], bx
     mov [st_t2], dx
@@ -756,13 +677,6 @@ st_d16:                         ; AX -> the same
 ; THE PANEL (the left quarter): the ship status panel in flight, the menu
 ; docked - a line a text row, each its own field
 ; =============================================================================
-AT_LAB  equ R_LAB | (R_BG << 4)
-AT_VAL  equ R_VAL | (R_BG << 4)
-AT_WARN equ R_WARN | (R_BG << 4)
-AT_INV  equ R_BG | (R_VAL << 4)
-AT_SEL  equ R_BG | (R_HOT << 4)
-AT_TTL  equ R_BG | (R_LAB << 4)
-AT_GSEL equ R_BG | (R_VAL << 4)     ; a GREYED line selected: solid black on
                                     ; the values' white, no checker (19.14)
 
 ; st_srec - THE STATION RECORD (rrship.sys_station, station_rec): from
@@ -1486,7 +1400,6 @@ st_upval:
     pop cx
     add ax, cx
     ret
-st_gsq:     db 0, 1, 4, 9
 
 ; st_afree -> CF=1 no ARMOURY entry is free; else AL = the first free one
 st_afree:
@@ -1920,9 +1833,6 @@ st_hud:
     mov al, dl
 .m1:
     ret
-st_ulamp:                       ; a utility kind's lamp, its cooldown 0
-    db 0, RRUL_MNT, RRUL_JAM, RRUL_BRN, 0, RRUL_THS, 0, 0, RRUL_RPV
-    times 7 db 0
 st_foot1:                       ; (SI: the keys' line, centred)
     mov al, AT_VAL
 st_foota:                       ; (...in attribute AL)
@@ -2004,14 +1914,6 @@ st_span:
 ; st_edges - the outline's EDGES for the rows' walk (st_grow): each edge
 ; that is not level, from its low end - its rows [ylo, yhi) in half pixels,
 ; x (16.16) at the first row centre on it, and its step a row (2 x dx/dy)
-SE_P    equ 0                   ; db its polygon's bit (st_pbit)
-SE_YLO  equ 2                   ; dw
-SE_YHI  equ 4                   ; dw
-SE_X    equ 6                   ; dd x, 16.16, half pixels
-SE_DX   equ 10                  ; dd its step a row
-ST_ESZ  equ 14
-ST_NPOLY equ 8
-ST_NEDGE equ 48
 
 ; =============================================================================
 ; THE CARD
@@ -2637,22 +2539,3 @@ st_r4:                          ; mode 0Dh: SET/RESET, the paper through
     mov ax, 0001h
     out dx, ax
     ret
-st_s_cr:    db 'CR', 0
-st_s_stn:   db ' STATION', 0
-st_s_yards: db 'YARDS'          ; (19.18.12: the word, rrship.YARD_WORD)
-st_s_recy:  db ' RECYCLER', 0  ; (YARDS runs on into it: keep them together)
-st_s_mslalt: db 'MISSILES GO ON THE ALT', 0
-st_s_toobig: db 'TOO BIG FOR THIS MOUNT', 0
-st_s_gauge: db 'ONE GAUGE WEAPON ONLY', 0
-st_s_large: db 'LARGE HULLS ONLY', 0
-
-st_pnames:  db FS_PNAMES        ; rrship CLASS_NAMES (rrsim's generated table,
-                                ; SHL's sh_pnames'), 7 a class
-st_pnames_end:                  ; (held to STN_NCLASS after rrstn.inc: ST_PNCHK)
-
-; ST_PNCHK - after rrstn.inc, in each module: the names' table the classes'
-%macro ST_PNCHK 0
- %if (st_pnames_end - st_pnames) != 7 * STN_NCLASS
-  %error "rrstnc: a name of 7 a class in FS_PNAMES, the tables' classes"
- %endif
-%endmacro

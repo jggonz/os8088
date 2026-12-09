@@ -46,6 +46,9 @@ TL_VER      equ 0x0100
         RR_VERB tl_tick         ; 4 RRV_M_TICK (no row ticks TLK)
         RR_VERB tl_frame        ; 5 RRV_M_FRAME
     RR_VERBS_END
+%include "rrstnce.inc"          ; the station core's equates
+%include "rrstcf.inc"           ; THE FRONT: the core's tables and bss part A,
+                                ; at STN's offsets (REGULUS-SPEC 19.13.3)
 
 tl_info:
     mov ax, TL_VER
@@ -57,6 +60,9 @@ tl_exit:
 tl_init:
     mov bx, 'TL'
     RR_SVC RRSV_TRACE
+    ST_AZERO                    ; (part A of the bss: the spine zeroes
+                                ; past the image, so INIT zeroes the FRONT's
+                                ; part - REGULUS-SPEC 19.13.3)
     xor al, al                  ; (no pages held: a door's fresh TLK)
     mov [st_scr], al
     mov [st_gone], al
@@ -64,12 +70,14 @@ tl_init:
     mov [st_sh1], al
     clc
     retf
-%include "rrstnc.inc"           ; THE CORE STN and TLK share as SOURCE (19.13.2)
+%define STC_FPAT rr_image_end   ; (the core's pointers: TLK's whole bss)
+%include "rrstcx.inc"           ; THE CORE: far-called in slot M6 (19.13.3)
 
 ; =============================================================================
 ; FRAME - after STN's in the same mode row
 ; =============================================================================
 tl_frame:
+    call stc_bind               ; (the core's pointers, first: 19.13.3)
     mov [st_tnow], dx           ; (the tick counter: a talk's typing clock)
     mov es, [rr_ctx + RRC_SDS]
     mov bl, [es:RR_DBG_OFF + RRDB_MODE]
@@ -176,21 +184,7 @@ tl_frame:
     clc
     retf
 
-; st_arrow's scancodes (st_kpg, st_ktalk)
-K_UP    equ 48h
-K_DN    equ 50h
-K_LT    equ 4Bh
-K_RT    equ 4Dh
 
-%define STN_NOWORDS             ; (the detail panel's and OUTFIT's words: STN's)
-%include "rrstn.inc"
-    ST_PNCHK
-%include "rrarms.inc"
-%define RD_STOCK stn_stats
-%define RD_WREC rrw_rec
-%define RD_UPFIT stn_upfit
-%include "rrdtab.inc"
-%include "rrderive.inc"
 %include "rrtalkd.inc"
 %include "rrstnpg.inc"
 %define SI_WORDS
@@ -198,5 +192,5 @@ K_RT    equ 4Dh
 %include "rrintel.inc"
 %include "rrtalk.inc"
 
-%include "rrstnb.inc"           ; THE BSS (the chain STN's; TLK's to ST_TBSS)
-    RR_MODULE_END ST_TBSS
+    RR_MODULE_END 4 * STC_N     ; (the core's pointers; the rest of its bss is
+                                ; THE FRONT's part A, in the image)
