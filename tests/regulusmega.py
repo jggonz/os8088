@@ -15,18 +15,18 @@ the kernel's fault log (os88bochs faults: a kern_mega #GP or #SS):
    5. flown with keys held; 6. F9: the flight saved (11. replays it);
    7. Shift+F10: nothing - the release package has no DBG (REGULUS-SPEC
       16; plain F10 is G7's save);
-   8. SYSTEM BY KEYS: Esc to SETUP, the area row to KESTREL, Enter - NAV in
-      slot M2, resident (no part read), at HIGHDOCK; N held: the
-      overlay; Tab round to MERIDIAN; J held: the spool, mode JUMP, and the
-      ARRIVAL - mode SYSTEM, NAV here MERIDIAN, no enemy;
+   8. SYSTEM BY KEYS: Esc to SETUP, the SYSTEM row at REGULUS, Enter - NAV in
+      slot M2, resident (no part read), at LASTPORT; N held: the
+      overlay; Tab round to QUARRY; J held: the spool, mode JUMP, and the
+      ARRIVAL - mode SYSTEM, NAV here QUARRY, no enemy;
    9. A MISS: M4 emptied and STN evicted (RR_ABI 87: STN resident since
       the first door, read with the shell half - RRMB_EVICT answers 0; were
       it not resident, RRE_NOMOD), the HOLD asked for - THE RETURN DOOR: out
       of the bracket and back in, REAL mode again, ONE part read (the shell
       half), STN in M4, and the LINK as it stood
-      (RRSL_STN, poked REFINERY's, still there: RR_ABI 78); I back to
+      (RRSL_STN, poked KEYSTONE's, still there: RR_ABI 78); I back to
       SYSTEM, and the flight CONTINUED (the sim tick past the one before,
-      still at MERIDIAN);
+      still at QUARRY);
   10. Esc, Esc, Esc: out of the bracket; a second door reads no part;
       10b. in it, A LANE: NEW RUN 2A17 - through the composer's RETURN
       DOOR (its home forgotten by RRMB_EVICT RRM_CK first: since RR_ABI 87
@@ -69,9 +69,9 @@ class _A(object):
 args = _A()
 K = rrprobe.K
 DBG = K["RR_DBG_OFF"]
-SY = N.KESTREL
-DEST = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "MERIDIAN")
-START = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "HIGHDOCK")
+SY = N.REGULUS          # SETUP's default SYSTEM (REGULUS-SPEC 18.26.5)
+DEST = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "QUARRY")
+START = next(i for i, p in enumerate(SY["pois"]) if p["name"] == "LASTPORT")
 
 
 def spine_syms():
@@ -445,7 +445,9 @@ def main():
         shot("03-setup")
 
         # --- 4. flight ----------------------------------------------------
-        box.key("Return")
+        # (a SKIRMISH by the mailbox, the regulusframe way: SETUP's Enter
+        # flies the SYSTEM row's REGULUS since REGULUS-SPEC 18.26.5)
+        mbox(K["RRMB_MODE"], K["RRMO_FLIGHT"])
         box.until(lambda: (blk() or {}).get("mode") == 2 or box.faults(),
                   "flight", 60)
         gsleep(2)
@@ -526,7 +528,7 @@ def main():
                  b and b.get("flags"), b and b.get("err"),
                  b and b["slotid"][5]))
 
-        # --- 8. SYSTEM BY KEYS: the area row to KESTREL ------------------
+        # --- 8. SYSTEM BY KEYS: the SYSTEM row at REGULUS ----------------
         M2, NAV = K["RRS_M2"], K["RRM_NAV"]
         want(b and b["slotid"][M2] == 0, "8. slot M2 is empty in a "
              "skirmish (%s)" % (b and b["slotid"]))
@@ -535,16 +537,25 @@ def main():
         to_mode(K["RRMO_SETUP"], "Esc -> SETUP")
         box.key("Down", "Down")
         gsleep(0.5)
-        for _ in range((S.FA_NPUBLIC - S.FA_DEFAULT) % (S.FA_NPUBLIC + 1)):
-            box.key("Right")
-            gsleep(0.3)
+        # (the SYSTEM row's default is REGULUS: REGULUS-SPEC 18.26.5)
         box.key("Return")
-        b = to_mode(K["RRMO_SYSTEM"], "SETUP's area row to KESTREL, Enter")
+        b = to_mode(K["RRMO_SYSTEM"], "SETUP's SYSTEM row at REGULUS, Enter")
+        # every jump in REGULUS crosses a zone: its dangers poked to 0, so
+        # the arrival below is certain whatever seed the clock gave
+        import rrgal as G
+        sa = segbase(K["RRSEG_STATE"]) + K["RRST_SYS"]
+        c = G.parse_record(bytes(box.read(sa, 512)))
+        c["danger"] = 0
+        for z in c["zones"]:
+            z["danger"] = 0
+        box.dbg(["setpmem 0x%x 1 0x%x" % (sa + k, v)
+                 for k, v in enumerate(G.system_bytes(c))
+                 if v != box.read(sa + k, 1)[0]])
         nv = navb()
         want(b and b["slotid"][M2] == NAV and b["cread"] == cread
              and b["err"] == 0 and nv and nv.here == START,
              "8. SYSTEM by keys: NAV in M2, resident, no part read, "
-             "at HIGHDOCK (M2 %s, parts read %s -> %s, here %s)"
+             "at LASTPORT (M2 %s, parts read %s -> %s, here %s)"
              % (b and b["slotid"][M2], cread, b and b["cread"],
                 nv and nv.here))
         shot("08a-system")
@@ -560,7 +571,7 @@ def main():
             hold("Tab", lambda v, b0=nv.sel: v.sel != b0, "Tab")
             seen.append(navb().sel)
         nv = navb()
-        want(nv.sel == DEST and len(seen) >= 3, "8. Tab round to MERIDIAN "
+        want(nv.sel == DEST and len(seen) >= 3, "8. Tab round to QUARRY "
              "(the selection %s)" % seen)
         shot("08b-selected")
         hold("j", lambda v: v.mode in (N.NM_SPOOL, N.NM_JUMP), "J: the spool")
@@ -573,7 +584,7 @@ def main():
                   or box.faults(), "the arrival", 180)
         nv, st = navb(), simb()
         want(nv and nv.here == DEST and st and not st.flags & S.SF_ENEMY
-             and not box.faults(), "8. the ARRIVAL at MERIDIAN (here %s, "
+             and not box.faults(), "8. the ARRIVAL at QUARRY (here %s, "
              "flags %s)" % (nv and nv.here, st and st.flags))
         shot("08d-arrived")
         tick0 = st and st.tick
@@ -595,12 +606,12 @@ def main():
         cread = b and b["cread"]
         # THE LINK OUTLIVES THE DOOR (REGULUS-SPEC 7.4, RR_ABI 78): what the
         # flight asked through SCENE's link before a return door is still
-        # asked after it - a dock at REFINERY (KESTREL's SECOND station:
-        # RRSL_STN its POI + 1, as NAV's dock writes it) opens REFINERY, not
+        # asked after it - a dock at KEYSTONE (REGULUS' SECOND station:
+        # RRSL_STN its POI + 1, as NAV's dock writes it) opens KEYSTONE, not
         # the record's first station. Red before 78: SCR's INIT, run again
         # by the door, zeroed the link
         stn_ask = next(i for i, p in enumerate(SY["pois"])
-                       if p["name"] == "REFINERY") + 1
+                       if p["name"] == "KEYSTONE") + 1
         box.dbg(["setpmem 0x%x 1 0x%x" % (segbase(K["RRSEG_SCENE"]) + K["RRSL"]
                                           + K["RRSL_STN"], stn_ask)])
         a_ = dbase()
@@ -622,7 +633,7 @@ def main():
                                   doors, b and b["doors"]))
         got_stn = box.read(segbase(K["RRSEG_SCENE"]) + K["RRSL"] + K["RRSL_STN"], 1)[0]
         want(got_stn == stn_ask, "9. the link outlived the RETURN DOOR: RRSL_STN %d "
-             "(asked %d, REFINERY's; 0 = SCR's INIT zeroed the link)"
+             "(asked %d, KEYSTONE's; 0 = SCR's INIT zeroed the link)"
              % (got_stn, stn_ask))
         want(b and bool(b.get("flags", 0) & 8) == args.pm,
              "9. the bracket it came back into is %s mode"
@@ -651,11 +662,11 @@ def main():
         want(not f, "9. no fault (%s)" % (f,))
 
         # --- 10. Esc out ---------------------------------------------------
-        # at MERIDIAN with the overlay on and the planet on the nose NAV has
+        # at QUARRY with the overlay on and the planet on the nose NAV has
         # the POI's CONSOLE form open (17.12, Wave N6): Esc puts THAT away
         # first, and the flight goes on - the next Esc is SHL's
         pan = panel()
-        print("regulusmega: at MERIDIAN the panel serial is %s" % pan, flush=True)
+        print("regulusmega: at QUARRY the panel serial is %s" % pan, flush=True)
         if pan:
             box.key("Escape")
             box.until(lambda: not panel() or box.faults(), "the form put "

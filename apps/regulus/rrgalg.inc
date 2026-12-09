@@ -277,7 +277,13 @@ rg_node:
     mov al, [es:rg_fodds + bx]
     mov [RG_FODD], al
     pop ax
-    mov byte [RG_CTX], 1
+    mov cl, RGX_GAL             ; THE REGULUS NODE (GENVER 9, 18.26.2): its
+    mov ch, [G_I]               ; body round the lanes' gates
+    cmp ch, [RN + RRRN_GAL + 2]
+    jne .ctx
+    mov cl, RGX_GAL | RGX_REG
+.ctx:
+    mov [RG_CTX], cl
     jmp rg_genc
 
 ; rg_runok - AX = a galaxy seed -> CF=0 when the block is that seed's run

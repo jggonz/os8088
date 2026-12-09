@@ -294,7 +294,7 @@ def frame_check(m, p, ref, fs, area, tag, what):
     # area's backdrop into a packet FLT left without one, and the local
     # object close up made LARGE (rrnav.nav_packet, big_level)
     g = rrnav.guest_geom(1 if tag == "herc" else 2)
-    nav = rrnav.nav_packet(ref, rrnav.KESTREL, g, "system")
+    nav = rrnav.nav_packet(ref, rrnav.REGULUS, g, "system")
     big = rrnav.big_level(ref, g)
     nobj = sc[K["RRSC_NOBJ"]]
     ok = check(nobj == len(exp["objs"]), "%s: %s: %d objects in the packet, "
@@ -355,7 +355,7 @@ def steps(m, p, ref, script, tag, what, events=None, fs=None, area=None):
     for inp, cnt in script:
         mailbox(p, K["RRMB_STEP"], inp, cnt, guest=60.0)
         log = []
-        rrnav.spine_step(ref, rrnav.KESTREL, inp, cnt, log)
+        rrnav.spine_step(ref, rrnav.REGULUS, inp, cnt, log)
         if fs is not None:
             rrsim.frame_objects(ref, area, fs)
         if events is not None:
@@ -398,7 +398,7 @@ def system(m, p, tag):
     check(r == 0 and p.block()["mode"] == K["RRMO_SYSTEM"],
           "%s: RRMB_MODE SYSTEM answered %04X" % (tag, r))
     mailbox(p, K["RRMB_STEP"], 0, 1)        # the setup tick: NAV's block
-    ref = rrnav.new_flight(rrnav.KESTREL, pl, seed)     # anew, then FLT's
+    ref = rrnav.new_flight(rrnav.REGULUS, pl, seed)     # anew, then FLT's
     _, st = state_block(m, p)
     if not check(blocks(st) == want(ref), "%s: the SYSTEM setup: the guest "
                  "blocks are not rrsim.new_system (first difference at %s)"
@@ -455,7 +455,7 @@ def system(m, p, tag):
     _, st = state_block(m, p)
     gt = struct.unpack_from("<H", st, I.offs_of("tick"))[0]
     ran = (gt - ref.tick) & 0xFFFF
-    rrnav.spine_step(ref, rrnav.KESTREL, 0, ran)  # the clock's ticks, no keys
+    rrnav.spine_step(ref, rrnav.REGULUS, 0, ran)  # the clock's ticks, no keys
     if not check(0 < ran < 2000 and blocks(st) == want(ref),
                  "%s: after the return door the flight did not CONTINUE: "
                  "%d ticks ran, the blocks differ from the reference advanced "
@@ -549,7 +549,7 @@ def parley(m, p, tag, seg, sseg, ref, fs, area):
     ref.nav[NVB["SPAWN"]:NVB["SPAWN"] + I.SPAWN_N] = PARLEY
     red = ref.copy()
     red.nav[NVB["SPAWN"] + 2] &= 0x7F
-    rrnav.spine_step(red, rrnav.KESTREL, 0, 2)
+    rrnav.spine_step(red, rrnav.REGULUS, 0, 2)
     if not steps(m, p, ref, ((0, 2),), tag, "the parley's spawn", None, fs, area):
         return False
     check(I.pack(red) != I.pack(ref), "%s: red arm: the spawn without SPAWN_PARLEY "
@@ -565,7 +565,7 @@ def parley(m, p, tag, seg, sseg, ref, fs, area):
     shot(m, tag, "5-parley")
     _poke(m, sseg, K["RRSL"] + K["RRSL_TALK"], bytes([I.TALK_LEAVE]))
     mailbox(p, K["RRMB_STEP"], 0, 1, guest=60.0)
-    rrnav.spine_step(ref, rrnav.KESTREL, 0, 1)
+    rrnav.spine_step(ref, rrnav.REGULUS, 0, 1)
     I.apply_event(ref, I.EVT_TALK, bytes([I.TALK_LEAVE]))
     rrsim.frame_objects(ref, area, fs)
     if not steps(m, p, ref, ((0, 20),) * 6, tag, "the parley's LEAVE", None, fs, area):
@@ -609,7 +609,7 @@ def pods(m, p, tag, seg, sseg, ref, fs, area):
             val = 3 if link == "RRSL_POD" else 1
         _poke(m, sseg, K["RRSL"] + K[link], bytes([val]))
         mailbox(p, K["RRMB_STEP"], 0, 1, guest=60.0)
-        rrnav.spine_step(ref, rrnav.KESTREL, 0, 1)
+        rrnav.spine_step(ref, rrnav.REGULUS, 0, 1)
         I.apply_event(ref, *ev)
         rrsim.frame_objects(ref, area, fs)
         if not steps(m, p, ref, ((0, 2),), tag, what, None, fs, area):
@@ -1114,7 +1114,10 @@ def one(tag, machine, fsxm):
         p.wait_ticks(9)
         M.key_taken(p.m, "ArrowDown", ui=False, what="QUICK SKIRMISH")  # (19.7.1: the front screen's second choice)
         key(p, "Enter", K["RRMO_SETUP"], "TITLE -> SETUP")
-        key(p, "Enter", K["RRMO_FLIGHT"], "SETUP -> FLIGHT")
+        # (a SKIRMISH by the mailbox: SETUP's Enter flies the SYSTEM row
+        # since REGULUS-SPEC 18.26.5, and the fight areas are not its values)
+        r = p.mode("FLIGHT")
+        check(r in (0, K["RRE_AGAIN"]), "%s: RRMB_MODE FLIGHT answered %04X" % (tag, r))
         d = p.wait(lambda d: d["slots"]["W1"][1] == K["RRM_FLT"],
                    "FLT in slot W1", 10.0)
         fight(m, p, tag)

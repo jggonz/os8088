@@ -722,8 +722,18 @@ def load(path=TEXTFILE):
     return out
 
 
-def ident(e, sy=N.KESTREL):
-    names = [p["name"] for p in sy["pois"]]
+PROTO_ONLY = {p["name"] for p in N.KESTREL["pois"]}    # the prototype's (18.26)
+
+
+def ident(e, sy=None):
+    """A block's key in the TEXT part, or None. A POI's scan and a station's
+    hail are THE REGULUS BODY's by record index (REGULUS-SPEC 18.26.3);
+    KESTREL's, the prototype's fixture, are not packed."""
+    names = [p["name"] for p in (sy or N.REGULUS_BODY)["pois"]]
+    if e["type"] in ("scan", "comm") and e["name"].endswith("_HAIL") or e["type"] == "scan":
+        nm = e["name"][:-5] if e["type"] == "comm" else e["name"]
+        if nm not in names and nm in PROTO_ONLY:
+            return None
     if e["type"] == "scan":
         return TK_POI, names.index(e["name"])
     if e["type"] == "ship":
@@ -1036,7 +1046,7 @@ def selfcheck():
                   if b[8 + 4 * j:10 + 4 * j] == bytes([k, i]))
         assert b[at:at + len(t)] == t, (k, i)
     pois = {i for (k, i) in u if k == TK_POI}
-    assert pois == set(range(len(N.KESTREL["pois"]))), "a POI of KESTREL has no scan"
+    assert pois == set(range(N.REG_N)), "a POI of the REGULUS body has no scan (18.26.3)"
     assert not [i for (k, i) in u if k == TK_SHIP], "a ship's scan in the TEXT part (19.11.3)"
     sc = unpack_topic(topic_bytes("SHIPS"))["entries"]        # ...SHIPS' SCANs
     sk = TOPICS["SHIPS"][1].index("SCAN") + 1

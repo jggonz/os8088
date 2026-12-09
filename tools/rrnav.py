@@ -184,6 +184,62 @@ KESTREL = dict(
         [(96, 4, 0, 0), (32, 3, 2, 2), (128, 4, 1, 1), (0, 0, 0, 0)],      # lane: gunships
     ],
 )
+# KESTREL above is a HOST FIXTURE since GENVER 9 (REGULUS-SPEC 18.26): the
+# record NAV's proofs were written against, never emitted - the game's one
+# authored system is REGULUS.
+#
+# THE REGULUS BODY (REGULUS-SPEC 18.26.1; docs/plans/REGULUS-SYSTEM-PLAN.md
+# - the names, places and tables PROPOSED to the owner): the AUTHORED part
+# of the Regulus record - its POIs, zones and tables - which the generator
+# (rrgal.attempt's Regulus arm, NAV's rg_attempt) takes in place of steps
+# 1-8 and follows with the node's GATES. NAV's pack holds it. Indices are
+# FIXED in every galaxy (the endgame mission names them): 1 KEYSTONE is the
+# FINAL PLACE (18.26.4). KEYSTONE and SPALL are the star's children: inside
+# its stand, exempt from it as a station from its planet.
+REG_FINAL = 3                   # KEYSTONE: the run ends on arrival there
+REG_SEED = 0x5247               # SETUP's REGULUS: its context's seed ('RG')
+REGULUS_BODY = dict(            # (the road in, in record order: LASTPORT the
+    name='REGULUS', seed=REG_SEED, light=0,     # first CL_LOCAL POI, so a
+    pois=[                      # SETUP flight starts there - 17.7)
+        poi('REGULUS',  K_SUN,        0,      0,   0, r=250, mat='sun', shade=6, form=BT.KIND_ID['dyson']),
+        poi('LASTPORT', K_STATION, -9800,   2400,  4, ia=IA_DOCK, faction=5, model=22),
+        poi('WAYMARK',  K_BEACON,  -5600,   1300,  2, ia=IA_SCAN, model=18),
+        poi('KEYSTONE', K_STATION, -1900,   900,   6, ia=IA_DOCK, parent=0, faction=0, model=3),
+        poi('QUARRY',   K_PLANET,   5200,  -4300, -8, r=60, mat='hull', shade=3, ia=IA_SCAN,
+            form=BT.KIND_ID['shattered']),
+        poi('TAILINGS', K_BELT,    -3600,  -6800,  0, r=ROCKS_R, ia=IA_SALVAGE, model=19,
+            form=BT.KIND_ID['rocks']),
+        poi('SPALL',    K_WRECK,    2300,   1700, 10, r=DERELICT_R, ia=IA_SALVAGE, parent=0, model=52,
+            form=BT.KIND_ID['derelict'] | 2 << FORM_VSH),
+    ],
+    zones=[
+        dict(shape=(Z_DISC, -9800, 2400, 1800), danger=16, enc=0, name='LASTPORT'),
+        dict(shape=(Z_DISC, 0, 0, 3000), danger=40, enc=2, name='THE SWARM'),
+        dict(shape=(Z_LANE, 1, 3, 1200), danger=56, enc=0, name='THE ROAD'),
+        dict(shape=(Z_RING, 0, 6000, 8400), danger=120, enc=1, name='TAILINGS'),
+    ],
+    danger=72, enc=0,
+    # (weight, faction, LADDER slot 0 light / 1 heavy / 2 fast, AI profile)
+    encs=[
+        [(112, 5, 0, 0), (64, 5, 1, 1), (48, 4, 2, 2), (32, 4, 0, 0)],    # THE ORG'S ROAD
+        [(96, 3, 0, 0), (64, 3, 2, 2), (64, 6, 1, 1), (32, 6, 0, 0)],     # THE TAILINGS
+        [(128, 5, 1, 1), (64, 5, 2, 2), (64, 6, 2, 2), (0, 0, 0, 0)],     # THE SWARM'S WATCH
+    ],
+)
+REG_N = len(REGULUS_BODY['pois'])   # the authored POIs: a panel's TEXT entry (18.26.3)
+
+
+def __getattr__(name):
+    """rrnav.REGULUS: SETUP's standalone Regulus record (REGULUS-SPEC
+    18.26.5), made by the generator - built once, on first use."""
+    if name == 'REGULUS':
+        import rrgal
+        sy = rrgal.generate(rrgal.regulus_context())
+        globals()['REGULUS'] = sy
+        return sy
+    raise AttributeError(name)
+
+
 # THE FACTIONS' WORDS by id (REGULUS-SPEC 21: tools/rrfac.py is the one
 # table) - the panel's FACTION field and the galaxy map's line (nv_fname).
 # Id 0 shows '-'.
@@ -3349,7 +3405,17 @@ def record_system(start, words, sy, player=0, events=None):
     """A SYSTEM flight's .RRC format 2 (17.14): rrsim.record over FLT's
     words, the system record after the start state. -> (bytes, final)"""
     return _with_nav(sy, S.record, start, words, scenario=player << 8 | 0xFF,
-                     sysrec=system_bytes(sy), events=events)
+                     sysrec=record_bytes(sy), events=events)
+
+
+def record_bytes(sy):
+    """The record a SYSTEM flight's .RRC carries: KESTREL's system_bytes,
+    a GENERATED system's (genver: SETUP's REGULUS, a seeded one) rrgal's,
+    head and all - play_system regenerates it from that head (18.11)."""
+    if sy.get('genver'):
+        import rrgal
+        return rrgal.system_bytes(sy)
+    return system_bytes(sy)
 
 
 def parley_jump(want, ticks=900, sy=None):
@@ -3411,11 +3477,12 @@ def play_system(data, events=None):
 def new_flight(sy, player='CORSAIR', seed=1):    # (SETUP's default class, RR_SIMVER 23)
     """A SYSTEM flight's start as the guest's setup tick leaves it: NAV's
     block (nav_init) and rrsim.new_system's simulation, its station the
-    first CL_LOCAL POI's."""
+    first CL_LOCAL POI's. FLT's setup puts a PLAIN station there (rrflt's
+    FK_STATION | FMDL_STATION) whatever HERE is: HERE's own kind and model
+    are nv_lfirst's, the first tick's (first_local) - KESTREL's HIGHDOCK was
+    a plain station, so the two never parted until LASTPORT (model 22)."""
     nav = nav_init(sy)
-    p = sy['pois'][NavView(nav).here]
-    st = S.new_system(player, seed, kind=p['kind'],
-                      model=local_model(p['model']),
+    st = S.new_system(player, seed, kind=S.K_STATION, model=S.MDL_STATION,
                       nav=nav)
     return st
 
@@ -3805,7 +3872,7 @@ def emit_tick():
           ('NV_CONE10', CONE10), ('NV_FA_ZMIN', FA_ZMIN), ('NV_ZMIN', R.Z_MIN),
           ('NV_MDLMAX', MDL_MAX), ('NV_MDLLATE', MDL_LATE), ('NV_MDLLAST', MDL_LAST), ('NV_LRANGE0', S.rlen(0, 0, ARRIVE_HU)),
           ('NV_LAUNCH_HUN', (-LAUNCH_HU) & 0xFFFF), ('NV_LRANGEL', S.rlen(0, 0, LAUNCH_HU)),
-          ('NV_MAXPOI', MAX_POI), ('NV_ITEMSZ', 10), ('NV_SYSBYTES', len(system_bytes(KESTREL))),
+          ('NV_MAXPOI', MAX_POI), ('NV_ITEMSZ', 10), ('NV_REGN', REG_N), ('NV_REGFIN', REG_FINAL), ('RG_REGSEED', REG_SEED),
           ('NV_INKMARK', INK_MARK), ('NV_INKSEL', INK_SEL), ('NV_INKGLARE', INK_GLARE),
           ('NV_INKNIGHT', T.ink(T.MAT['night'], 1)), ('NV_L_HERE', L_HERE),
           ('NV_IC_AT_BODY', IC_AT_BODY), ('NV_IC_NEAR_OBJ', IC_NEAR_OBJ),
@@ -3912,9 +3979,18 @@ def emit_tick():
     L.append('nv_sit:                 ; THE SITUATION TABLE (17.12): a form an RRPS_*')
     for name, form, flags, secs in SITUATIONS:
         L.append('    db %d    ; %s' % (form, name))
-    pk = pack_systems([KESTREL])
-    rows('nv_pack', list(pk), 'db', 16)
-    L.append('NV_PACKSZ equ %d' % len(pk))
+    # THE REGULUS BODY (REGULUS-SPEC 18.26.1): its record as system_bytes
+    # writes it - rg_rbody copies its POIs and names, and its zones, tables
+    # and danger, round the gates the node draws (rrgal.regulus_attempt)
+    rb = system_bytes(REGULUS_BODY)
+    rows('nv_rbody', list(rb), 'db', 16)
+    nb_ = len(REGULUS_BODY['pois'])
+    nz_, ne_ = len(REGULUS_BODY['zones']), len(REGULUS_BODY['encs'])
+    L.append('NV_RBSZ equ %d' % len(rb))
+    L.append('NV_RBNZ equ %d' % nz_)
+    L.append('NV_RBNE equ %d' % ne_)
+    L.append('NV_RBZON equ %d     ; its zones, then its tables' % (SYS_HEAD + POI_BYTES * nb_))
+    L.append('NV_RBNAM equ %d     ; its names' % (SYS_HEAD + POI_BYTES * nb_ + 8 * nz_ + 16 * ne_))
     return L
 
 
