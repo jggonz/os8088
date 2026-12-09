@@ -519,7 +519,7 @@ class Run(object):
 
     def leg_risk(self, dest):
         sy, _ = self.system(self.node)
-        return N.risk_pct(sy, list(self.P), dest)
+        return N.risk_pct(sy, list(self.P), dest, N.odds_byte(self.cls, self.sh['util']))
 
     def note(self, s):
         if self.trace:
@@ -611,7 +611,8 @@ class Run(object):
             if self.sh['sfuel'] < cost:
                 self.used['sub_guard'] += 1
             self.jumps += 1
-            j = N.Jump(sy, list(self.P), dest, self.rng.u16() or 1, grace)
+            j = N.Jump(sy, list(self.P), dest, self.rng.u16() or 1, grace,
+                       odds=N.odds_byte(self.cls, self.sh['util']))   # (WARHORN, HUSH)
             s0 = self.sh['sfuel']
             ev = None
             while ev is None:

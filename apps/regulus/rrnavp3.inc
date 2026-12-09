@@ -129,7 +129,7 @@ nv_fdock:
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [es:NV + NVB_HERE]
     cmp bl, 0FFh
-    je .x
+    je .tk
     call nv_dstn                ; a run's STATION: STN's screen (RR_ABI 72)
     jnc .x
     mov [nv_ppoi], bl
@@ -209,6 +209,13 @@ nv_fdock:
     mov si, nv_s_hint3
     call nv_msg
 .x:
+    ret
+.tk:                            ; (F2, REGULUS-SPEC 17.8.2) here open space:
+    mov es, [rr_ctx + RRC_SCENE] ; THE TANKER's dock - STN's screen on it
+    mov byte [es:RRSL + RRSL_STN], RRSL_TANKER
+    mov byte [es:RRSL + RRSL_HOLD], 2
+    mov al, RRMO_STATION
+    RR_SVC RRSV_MODEREQ
     ret
 .nth:                           ; AL = n: the n'th string of DS:SI at ES:DI
     or al, al
@@ -665,8 +672,8 @@ nv_mrow:
     test byte [es:NV + NVB_FLAGS], NVF_FUEL ; subspace COST in cells 10-11
     jz .e                           ; (rrnav.place_cost), the row in the
     mov bl, [nv_mrw]                ; warning ink when the tank is short of
-    cmp bl, [es:NV + NVB_HERE]      ; it and it is no station - a J there
-    je .e                           ; is refused (NO SUB FUEL)
+    cmp bl, [es:NV + NVB_HERE]      ; it, a station's too (F2, 17.8.2: a J
+    je .e                           ; there drops out on the way)
     call nv_mcost
     push ax
     aam                             ; AH tens, AL units
@@ -688,14 +695,6 @@ nv_mrow:
     mov es, [rr_ctx + RRC_STATE]
     cmp al, [es:NV + NVB_SFUEL]
     jbe .e
-    mov bl, [nv_mrw]
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
-    cmp byte [es:SYP + bx + 5], NVK_STATION
-    je .e
     mov byte [nv_link2], NVC_HOT
 .e:
     mov al, [nv_mrw]
@@ -1069,7 +1068,7 @@ nv_mcalc:
     mov [NP_R], ax
     mov ax, [NV + NVB_P + 2]
     mov [NP_R + 2], ax
-    call nv_zone
+    call nv_zodds               ; (12.7.12: the fit's odds, as the roll's)
     xor ah, ah
     mov cx, 256
     sub cx, ax

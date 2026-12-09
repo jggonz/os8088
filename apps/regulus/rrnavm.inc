@@ -408,6 +408,27 @@ nv_zone:
     mov cl, 4
     shr ah, cl
     ret
+
+; nv_zodds - nv_zone, the danger under the fit's ODDS (RR_SIMVER 50,
+; REGULUS-SPEC 12.7.12; rrnav.odds_danger): AL x [NVB_ODDS] / 16, at most
+; 255, the byte 0 leaving it (no WARHORN, no HUSH). AH, DL as nv_zone's.
+; DS = STATE. Clobbers CX
+nv_zodds:
+    call nv_zone
+    mov cl, [NV + NVB_ODDS]
+    or cl, cl
+    jz .x
+    mov ch, ah
+    mul cl                      ; AX = the danger x m
+    mov cl, 4
+    shr ax, cl
+    or ah, ah
+    jz .k
+    mov al, 255
+.k:
+    mov ah, ch
+.x:
+    ret
 ; each: SI -> the zone -> CF=0 and AL = its danger when it holds P
 nv_zdisc:
     mov ax, [NP_R]        ; dx = P.x - cx: |dx| <= r, |dy| <= r

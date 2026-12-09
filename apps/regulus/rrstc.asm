@@ -91,5 +91,7 @@ st_gsq:     db 0, 1, 4, 9       ; a grade, squared (st_upval)
 st_ulamp:                       ; a utility kind's lamp, its cooldown 0
     db 0, RRUL_MNT, RRUL_JAM, RRUL_BRN, 0, RRUL_THS, 0, 0, RRUL_RPV
     times 7 db 0
+st_s_tnk:   db ' TANKER', 0, 0  ; (F2, 17.8.2: the tanker's name, 9 bytes as
+                                ; the front's st_s_stn - st_srec copies it cs:)
 
     RR_MODULE_END 0

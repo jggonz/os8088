@@ -696,8 +696,9 @@ def util_card(uid, hide):
         got.append("Pilot's start: " + ", ".join(link("pilot", F.PILOTS[F.pilot_id(p)]["face"], p) for p in pil) + ".")
     en = [S.SHIP_NAMES[e] for e, (t, k) in sorted(SH.ENEMY_UTIL.items()) if k and k == u["tick"]]
     if en:
-        got.append("Enemies use it (never dropped): " + ", ".join(link("hull", n) for n in en) + ".")
-    if st is None and not stock and not perks and not pil:
+        got.append("Enemies carry it, and a kill may drop it (rrship.kill_things, 19.10.3.1): "
+                   + ", ".join(link("hull", n) for n in en) + ".")
+    if st is None and not stock and not perks and not pil and not en:
         got.append("No shop, stock, perk, pilot or drop in today's tables gives it.")
     out.append("<h4>Where it comes from</h4>" + "".join("<p>%s</p>" % g for g in got))
     out.append("</div></div></section>")

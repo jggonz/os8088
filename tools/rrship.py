@@ -471,6 +471,25 @@ FUEL = dict(
     jamt=(5, 5, 4, 4, 3, 3, 2, 2),
     jref=6, jhome=15, jmax=15,
     sstep=5,            # REFUEL's page: subspace fuel a Left / Right (jump: a lane)
+    # OUT OF SUBSPACE FUEL (F2, REGULUS-SPEC 17.8.2; the weapons plan 12.2's
+    # numbers, the owner's design of 2026-12-07): the ROLL when the tank runs
+    # dry mid-jump, one draw of 256 - DRIFT under drift[min(n, 3)] (n the
+    # system's STATIONs and GATEs: 0-1 sparse, 2 middling, 3+ dense) plus
+    # drift_tier a danger tier (taken from DISTRESS), then the GAS CLOUD's
+    # gas, the rest DISTRESS
+    drift=(48, 48, 20, 8), drift_tier=4, gas=8,
+    # the BEACON lit: a TANKER under tanker - tanker_tier x tier (192 at tier
+    # 0 to 108 at 7), else a PIRATE
+    tanker=192, tanker_tier=12,
+    tanker_t=364,       # the tanker arrives after 10 s of ticks (36.41 a second)
+    tanker_mdl=26,      # ...as the `freighter` prop (FACTION-SHIPS 7: the jerrycan's
+    #                     hull would be this one id)
+    tanker_x=3,         # REFUEL at the tanker: 3x the station's unit (6 CR)
+    tanker_sell=50,     # ...and it takes cargo at HALF value (a station pays 75%)
+    pfuel=10, pfuel_n=11,   # the pirate's fuel at its kill: 10 + (draw x 11) >> 8,
+    #                     10 to 20 units
+    pirate_row=(0, 3, 2, 2),    # the pirate at the beacon: an encounter row
+    #                     (weight, faction SCALLYWAGS, slot 2 - the raider, profile 2)
 )
 LANE_FUEL = FUEL['lane']    # (the names the code has used since A0)
 JTANK = FUEL['jtank']
@@ -990,6 +1009,13 @@ def enemy_util(e, tier):
     """Row e's active utility's tick kind at `tier` (0 none)."""
     t, k = ENEMY_UTIL.get(e, (99, 0))
     return k if tier >= t else 0
+
+
+def enemy_util_id(e, tier):
+    """Row e's utility at `tier` as a UTILITIES id (0 none): the one whose
+    tick kind ENEMY_UTIL names - what its kill's pod can hold (19.10.3)."""
+    k = enemy_util(e, tier)
+    return next(u for u in range(1, U_N) if UTILITIES[u]['tick'] == k) if k else 0
 
 
 for _e in range(len(S.SHIP_NAMES)):
@@ -1730,7 +1756,7 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 12                     # 12: RR_ABI 128 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_VER = 12                     # 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
 SL_SIZE = 1024                  # (512 until RR_ABI 113)
 SLOTS = 9                       # REGULUS1.SAV .. REGULUS9.SAV (19.7.4)
 SLOT_FILE = 'REGULUS%d.SAV'
@@ -1738,16 +1764,17 @@ SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 1022
 RUN_SAVED = 586                 # the RUN block's saved part (410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
-# for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's, refused
-# by the fence until its wave
+# for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's (the
+# roll's DRIFT, REGULUS-SPEC 17.8.2: run_flags' RUNF_ADRIFT)
 SS_STRANDED, SS_ADRIFT = 6, 7
-SS_NAMES = ('EMPTY', 'LIVE', 'KILLED', 'WON', 'FRESH', 'ABANDONED', 'STRANDED')
-SS_LAST = SS_STRANDED           # the fence's highest state (ADRIFT: F2)
+SS_NAMES = ('EMPTY', 'LIVE', 'KILLED', 'WON', 'FRESH', 'ABANDONED', 'STRANDED', 'ADRIFT')
+SS_LAST = SS_ADRIFT             # the fence's highest state (F2, RR_ABI 128)
 SW_OK, SW_EMPTY, SW_BAD = 0, 1, 2   # a slot's `why`
 SW_FILE = 3                     # (19.7.4) the guest's: a file listed, not read
 RUNF_DEBUG = 8                  # run_flags: begun in debug mode (a locked class passes)
 RUNF_ALIVE, RUNF_REGULUS = 1, 2
 RUNF_STRANDED = 16             # (F1) the run ended STRANDED: no jump fuel (18.20.1)
+RUNF_ADRIFT = 64               # (F2) the run ended ADRIFT: lost in subspace (17.8.2)
 LOOT_N, LOOT_SIZE = 16, 4       # run_loot: (db node, db item, db count, db flags)
 LF_LIVE, LF_POD = 1, 2
 LF_HERE = 4             # the pod is in the area the ship is in (H6 keeps it:
@@ -2016,11 +2043,11 @@ def run_end(rec, how):
     into the slot's META (rrgal.meta_award: today's rule), counted, the
     state set. An abandoned run pays as a death (H-S4). -> a slot record."""
     G = _G()
-    assert rec['state'] == SS_LIVE and how in (SS_KILLED, SS_WON, SS_ABANDONED, SS_STRANDED)
+    assert rec['state'] == SS_LIVE and how in (SS_KILLED, SS_WON, SS_ABANDONED, SS_STRANDED, SS_ADRIFT)
     b = bytearray(rec['run'])
     fl, = struct.unpack_from('<H', b, run3_at('run_flags'))
     fl = ((fl & ~RUNF_ALIVE) | (RUNF_REGULUS if how == SS_WON else 0)
-          | (RUNF_STRANDED if how == SS_STRANDED else 0))
+          | (RUNF_STRANDED if how == SS_STRANDED else 0) | (RUNF_ADRIFT if how == SS_ADRIFT else 0))
     struct.pack_into('<H', b, run3_at('run_flags'), fl)
     old = G.use_run(3)
     try:
@@ -2033,7 +2060,7 @@ def run_end(rec, how):
     m['pts'] = min(0xFFFF, m['pts'] + a)
     m['runs'] = min(0xFFFF, m['runs'] + 1)
     key = {SS_KILLED: 'deaths', SS_WON: 'wins', SS_ABANDONED: 'abandons',
-           SS_STRANDED: 'deaths'}[how]      # (STRANDED pays as a death: 12.2)
+           SS_STRANDED: 'deaths', SS_ADRIFT: 'deaths'}[how]  # (both pay as a death: 12.2)
     m[key] = min(0xFFFF, m[key] + 1)
     m['best_sys'] = max(m['best_sys'], bin(vis).count('1'))
     m['best_jumps'] = max(m['best_jumps'], jumps)
@@ -2066,7 +2093,7 @@ def box_lines(n, why, rec, fwhy=0):
     else:
         line = 'NEW PILOT' if st == SS_FRESH else 'LAST RUN: ' + {
             SS_KILLED: 'KILLED', SS_WON: 'REGULUS', SS_ABANDONED: 'ABANDONED',
-            SS_STRANDED: 'STRANDED'}[st]
+            SS_STRANDED: 'STRANDED', SS_ADRIFT: 'ADRIFT'}[st]
         third = 'SHIPS %d/%d' % (bin(m['unlocked'] & ((1 << CLASS_N) - 1)).count('1'), CLASS_N)
     return [head, line, third, cur]
 
@@ -2463,44 +2490,62 @@ KILL_ITEMS = (I_ORE, I_FOOD, I_MEDICINE, I_ORE, I_MACHINES, I_FOOD, I_LUXURIES, 
 PK_TAKEN, PK_PART, PK_FULL = 1, 2, 3     # a pick-up's answer: all, some, none
 
 
-# THE KILL'S WEAPON DROP (A5, RR_SIMVER 36; REGULUS-SPEC 19.10.3; plan 3.3
-# and the owner's #2 of section 10): a kill's pod carries the TIER it died at
-# (tloot LOOT_KILL | tier, FLT's kill_pod) and its hull's model (tsrc), and
-# what it holds is still a pure function of the pod, worked out outside the
-# tick: d = (tseed >> 5) & 31 - SCEPTRE at tier SCEPTRE_TIER or more when d
-# is 31 (1 in 32), else ONE of the dead ship's two weapons (mount tseed's bit
-# 10, enemy_fit at its tier) when d < DROP_CH0 + ((tier + 1) >> 1) (1 in 8 at
-# tier 0, 1 in 4 at 7: plan 3.3's proposal), else the cargo as before. The
-# loot-only weapons (SCEPTRE; THRESHER, WARDEN, ROOK, PALL, STARLING from the
-# tiers that carry them) enter a run this way.
+# THE KILL'S DROP (A5, RR_SIMVER 36; REGULUS-SPEC 19.10.3; plan 3.3 and the
+# owner's #2 of section 10): a kill's pod carries the TIER it died at (tloot
+# LOOT_KILL | tier, FLT's kill_pod) and its hull's model (tsrc), and what it
+# holds is still a pure function of the pod, worked out outside the tick: d
+# = (tseed >> 5) & 31 - SCEPTRE at tier SCEPTRE_TIER or more when d is 31 (1
+# in 32), else ONE THING THE DEAD SHIP CARRIES when d < DROP_CH0 + ((tier +
+# 1) >> 1) (1 in 8 at tier 0, 1 in 4 at 7: plan 3.3's proposal), else the
+# cargo as before. The things are its two weapons (enemy_fit at its tier)
+# and, from the tier it is fitted, its utility (ENEMY_UTIL: since
+# 2026-12-09, 19.10.3.1) - candidate (tseed >> 10) mod their number, so a
+# ship with no utility drops as it always did (mod 2 is bit 10). No enemy
+# carries a PART. The loot-only weapons (SCEPTRE; THRESHER, WARDEN, ROOK,
+# PALL, STARLING from the tiers that carry them) and MANTLE enter a run
+# this way.
 DROP_CH0 = 4
 SCEPTRE_TIER = 5
 DROP_RULE = True        # (a red arm's switch)
 _MODEL_ROW = {S.ENEMY_SHIPS[n]['model']: i for i, n in enumerate(S.SHIP_NAMES)}
 
 
+def kill_things(e, tier):
+    """What enemy row e carries at `tier`, its kill pod's candidates in
+    order: its two weapons' items (0 for an empty mount), then its
+    utility's when it has one (19.10.3.1)."""
+    out = [weapon_item(w) if w else 0 for w, _o, _r in enemy_fit(e, tier)]
+    u = enemy_util_id(e, tier)
+    return out + ([util_item(u)] if u else [])
+
+
 def kill_drop(tsrc, tier, tseed):
-    """The weapon id a kill's pod holds, or 0 (the cargo)."""
+    """The ITEM a kill's pod holds instead of cargo (a weapon's or, since
+    19.10.3.1, a utility's), or 0 (the cargo)."""
     if not DROP_RULE:
         return 0
     d = (tseed >> 5) & 31
     if tier >= SCEPTRE_TIER and d == 31:
-        return W_SCEPTRE
+        return weapon_item(W_SCEPTRE)
     e = _MODEL_ROW.get(tsrc)
     if e is None or d >= DROP_CH0 + ((tier + 1) >> 1):
         return 0
-    return enemy_fit(e, tier)[(tseed >> 10) & 1][0]
+    c = kill_things(e, tier) if UTIL_DROP else kill_things(e, tier)[:2]
+    return c[(tseed >> 10) % len(c)]
+
+
+UTIL_DROP = True        # (a red arm's switch: the utility left out)
 
 
 def kill_cargo(tseed, tloot=LOOT_KILL, tsrc=None):
-    """A kill's pod's cargo: its weapon when it drops one (kill_drop: the
-    pod's model `tsrc` and tier, tloot's low bits), else (item, count) by its
-    tseed - KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) & 3) units (a stack at
-    most)."""
+    """A kill's pod's cargo: the thing it drops when it drops one
+    (kill_drop: the pod's model `tsrc` and tier, tloot's low bits), else
+    (item, count) by its tseed - KILL_ITEMS[tseed & 7], 1 + ((tseed >> 3) &
+    3) units (a stack at most)."""
     if tsrc is not None:
         w = kill_drop(tsrc, tloot & 7, tseed)
         if w:
-            return weapon_item(w), 1
+            return w, 1
     it = KILL_ITEMS[tseed & 7]
     return it, min(ITEMS[it]['stack'], 1 + (tseed >> 3 & 3))
 
@@ -3390,7 +3435,14 @@ def _pick2(sd, pool, two):
     return sd, out
 
 
-def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION', fodds=0):
+# THE TANKER (F2, REGULUS-SPEC 17.8.2): a "station" in open space - the
+# services it does NOT offer (REFUEL and MARKET it does, jump fuel it has none)
+TANKER_SVC = SVC_REPAIR | SVC_REARM | SVC_JFUEL | SVC_OUTFIT
+TANKER_LINK = 0xFF              # the link's RRSL_STN for it (rrabi RRSL_TANKER)
+
+
+def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION', fodds=0,
+                tanker=False):
     """THE STATION RECORD (19.18), a pure function of the system's seed, the
     station's POI index, the danger tier, its model and faction, and whether
     it is the home system's first station - so a station is the same every
@@ -3427,8 +3479,10 @@ def station_rec(seed, poi, tier, model=0, faction=0, home=False, name='STATION',
     if svc & SVC_MARKET:
         stock = []
     jamt = station_jamt(seed, poi, tier, model, faction, home, fodds) if jump else 0
+    if tanker:                          # (F2) THE TANKER: REFUEL (subspace) and
+        svc, stock, jamt, name = TANKER_SVC, [], 0, 'TANKER'    # SELL alone
     return dict(seed=stseed, poi=poi, tier=tier, svc=svc, level=N_['level'][tier], stock=stock,
-                name=name, jamt=jamt, jrem=jamt, yard=yard)
+                name=name, jamt=jamt, jrem=jamt, yard=yard, tanker=tanker)
 
 
 def with_sold(st, sold):
@@ -3446,6 +3500,8 @@ def sys_station(sysb, spoi, node, home):
     seed = struct.unpack_from('<H', sysb, 10)[0]
     tier = sysb[13]
     st_ = [i for i in range(npoi) if sysb[16 + 16 * i + 5] == N.K_STATION]
+    if spoi == TANKER_LINK:             # (F2, 17.8.2) the tanker's dock
+        return station_rec(seed, NO_POI, tier, tanker=True)
     p = (spoi - 1) if spoi else (st_[0] if st_ else None)
     if p is None or p not in st_:
         return station_rec(seed, NO_POI, tier)
@@ -3798,7 +3854,8 @@ def sell_price(st, it, value=None, arm=None):
     if it >= I_ARMOURY:
         x = item(it, arm)
         it, value = x.get('base', 0), x['value']
-    p = item_price(st, it, value) * STN_NUM['sell'] // 100
+    p = item_price(st, it, value) * (FUEL['tanker_sell'] if st.get('tanker')
+                                     else STN_NUM['sell']) // 100   # (F2: half value)
     if it == I_SCRAP and st.get('yard'):
         p = p * STN_NUM['yard'] // 100      # (19.18.12) a recycling yard
     return p
@@ -3916,7 +3973,7 @@ def refuel_lim(v, st):
     jm = 0 if st['svc'] & SVC_JFUEL else min(max(0, c['jtank'] - sh['jfuel']),
                                              st.get('jrem', 0) * LANE_FUEL)
     return (jm, max(0, c['stank'] - sh['sfuel']), price(st, STN_NUM['jfuel']),
-            price(st, STN_NUM['sfuel']))
+            price(st, STN_NUM['sfuel']) * (FUEL['tanker_x'] if st.get('tanker') else 1))
 
 
 def refuel_fill(v, st):
@@ -5169,7 +5226,9 @@ def emit_stn(outdir):
                     ('PIRATE', STN_NUM['pirate']), ('IW0', STN_IW0), ('IU0', STN_IU0),
                     ('STOCKN', STOCK_N), ('NOPOI', NO_POI), ('KSTATION', N_.K_STATION),
                     ('MREFINERY', G_.M_REFINERY), ('TIERMAX', TIER_MAX),
-                    ('YARD', STN_NUM['yard']), ('ISCRAP', I_SCRAP), ('UPANNIER', U_PANNIER)):
+                    ('YARD', STN_NUM['yard']), ('ISCRAP', I_SCRAP), ('UPANNIER', U_PANNIER),
+                    ('NTSELL', FUEL['tanker_sell']), ('NTX', FUEL['tanker_x']),
+                    ('NTKSVC', TANKER_SVC)):
         L.append('STN_N%s equ %d' % (nm, val))
     L.append('stn_level: db %s' % ', '.join(str(x) for x in STN_NUM['level']))
     L.append('stn_jstock: db %s' % ', '.join(str(x) for x in STN_NUM['jstock']))
@@ -5398,6 +5457,11 @@ def emit_load(outdir):
                                        for m in range(max(_MODEL_ROW) + 1)),   # row)
          'rl_kdrop: db %s' % ', '.join(str(enemy_fit(e, t)[n][0]) for e in range(len(S.SHIP_NAMES))
                                        for t in range(8) for n in range(2)),
+         # (19.10.3.1) a row's utility: db the tier it is fitted from (0FFh
+         # none), db its item - a kill's third candidate
+         'rl_kutil: db %s' % ', '.join(
+             '%d, %d' % ((ENEMY_UTIL[e][0], util_item(enemy_util_id(e, 7))) if e in ENEMY_UTIL
+                         else (0xFF, 0)) for e in range(len(S.SHIP_NAMES))),
          'rl_cmask: dd %s' % ', '.join('0x%08X' % c['mask'] for c in CLASSES),
          # (19.4.1) PANNIER's cells by class, and its id: nv_pmask's
          'rl_cpmask: dd %s' % ', '.join('0x%08X' % m for m in PANNIER_PMASK),

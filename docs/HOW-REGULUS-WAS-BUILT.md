@@ -6861,7 +6861,7 @@ unowned authored station keeps the `?`. No new art: TLK +100 bytes (a
 28-byte table and 72 of code). The new row `regulus-dockface` failed 12
 checks with the change reverted.
 
-## One file a slot, read when it is wanted (`RR_ABI` 128, 2026-12-09)
+## One file a slot, read when it is wanted (`RR_ABI` 129, 2026-12-09)
 
 The owner: *"One file per slot seems the way to go ... This also lets them
 do file management on their slots as they wish"*, and then, of the title
@@ -6888,6 +6888,79 @@ file is one cluster on a 360KB disk where the old file took nine. The
 host row `regulus-save-exact` found one defect of the rewrite before any
 emulator did: the fence kept a slot's record but named CL - which the
 fence's own check had clobbered - as the slot held.
+
+## Out of subspace fuel: the four events (`RR_SIMVER` 51, `RR_ABI` 128, 2026-12-09 05:40)
+
+The owner: *"The 'you can make it to a station and other places are
+refused' was a stopgap until we got the 4 fuel events in (places should
+still show the color and notice saying you can't make it there, but the
+jump can be allowed to start, and then you drop out when you run out of
+fuel and get one of the events. We planned percentages for these when we
+designed this)."* The percentages were in the weapons plan 12.2 (the
+owner's decision of 2026-12-07) and nowhere in code: no branch carried an
+unmerged attempt, only `rrship.py`'s reserved `SS_ADRIFT`. SPEC 17.8.2 was
+written first, then the host model, then the assembly.
+
+**What it does.** A J past the tank starts, with the note SUB FUEL TOO LOW;
+the map row keeps its warning ink, a station's too. Where the tank runs dry
+the ONE roll is made, on NAV's own draw, so a recording replays it: DRIFT
+(48 / 20 / 8 of 256 by how many stations and gates the system has, 4 more a
+danger tier) ends the run ADRIFT, slot state 7; the GAS CLOUD (8) fills the
+tank and the jump goes on; DISTRESS (the rest) drops out in open space with
+the offer ENTER:LIGHT BEACON. Lit, a TANKER comes in ten seconds (192 of
+256, 12 fewer a tier) as the freighter prop, and docking opens the station
+screen on it - REFUEL at three times the price, SELL at half value, LEAVE
+launching nothing - or a PIRATE raider spawns, worth 10-20 units of fuel
+when killed.
+
+**Decisions.** The tanker is a local object and a station record on
+`RRSL_STN` 0FFh, not a new POI kind, so STN's own REFUEL and SELL pages
+serve it and `EVT_REFIT` carries what was bought: `EVT_FUEL` was never
+needed. The pirate's fuel goes into the tank at the kill, in NAV's tick,
+instead of into its pod (a pod is a loot draw picked up outside the tick).
+The guest's odds are six bytes of data, `nv_fdrift`, so a row can force an
+event.
+
+**Discoveries.** `nv_draw` clobbers DX: the first build held the roll's
+threshold in DL across the draw and rolled DRIFT on draws of 93 and 79
+against odds of 8. `t_regulus_navmod`'s fuel session, the module against
+the reference, caught it at tick 4600; the host model could not. SCR had
+assembled every one of NAV's note tables as well, unread: guarding them
+took 400 bytes off SCR and brought load group 1 back under one read.
+
+**Measured.** NAV 27,457 -> 28,066 bytes (its slot 27 -> 28 KB), SCR
+27,015 -> 26,615, STN +37, STC +63, SHL +66, on the tree before the branch
+was merged in. Group 1 64,214 -> 64,487 bytes packed, 26 short of a second
+read. Four merges of the branch came in on top of that. The first is the
+station core's tables read through CS (RR_ABI 126). The tanker's name went
+the same way, and TLK's byte ratchet takes +1 for `st_tnk`. The second is
+the map's marks. Its NAV +29 and SCR +55 put group 1 at 64,517 bytes: two
+reads, by 4 bytes. SCR still assembled five tables only NAV names
+(`nv_ftank`, `nv_galt`, `nv_atan`, `nv_lbump`, `nv_mbump`: 302 bytes), and
+guarding them out brought it back to one read. The third took `RR_ABI` 127
+for PANNIER's hold cells, so the fuel wave's is 128. The fourth took
+`RR_SIMVER` 50 and NAV block byte 128 for WARHORN and HUSH's `odds`. The
+fuel wave's step is 51, `fstate` and `ftime` move to 129 and 130 (a
+132-byte block), and the recordings were remade again. The final tree:
+
+- NAV 28,170 + 155, SCR 26,538 + 2,124 (its slot 29 -> 28 KB again);
+- STN 30,454, TLK 14,257 of image + bss, STC 7,070, SHL 32,121;
+- group 1 64,406 bytes packed, one read, 107 short of a second (the last
+  merge's pod drops are 46 of the bytes since the one before);
+- the launch claim 393 KB of 454.
+
+Every
+recording was remade (52) and four `fevt-*` added. The new row
+`regulus-fuel-events` plays the GAS CLOUD, the tanker docked and refuelled,
+the pirate killed and DRIFT to RESULT on CGA, Hercules and VGA; with
+`nv_sdry` made `clc; ret` it goes red at once, watched on CGA: GAS and every
+tanker check FAIL and the guest then stops answering, so the pirate and
+DRIFT legs are never reached. The whole row is about two minutes for the
+three adapters. On Hercules the wreck held `SF_ENEMY` past fifteen guest
+seconds while the test's pin (`SF_FROZEN`) was still set, so the row now
+releases the pin after the kill. One thing the row does not
+assert: the GAS CLOUD's note was in the message cell on one run of three,
+so it is reported, not checked.
 
 ## Pictures (placeholders)
 

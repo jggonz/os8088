@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 128         ; the spine refuses a module built with another
+RR_ABI          equ 129         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -466,7 +466,12 @@ RR_ABI          equ 128         ; the spine refuses a module built with another
                                 ; the class record's STNC_PMASK, STC's
                                 ; st_pnmask entry, the fence's masks a
                                 ; PANNIER's cells too, SCR's rl_cpmask
-                                ; 128: ONE FILE A SLOT (REGULUS-SPEC 19.7.4):
+                                ; 128: OUT OF SUBSPACE FUEL (F2, REGULUS-SPEC
+                                ; 17.8.2): the NAV block 132 bytes (fstate,
+                                ; ftime), RRSL_TANKER (the link's RRSL_STN
+                                ; 0FFh: STN on THE TANKER), the slot state
+                                ; RRS_ADRIFT 7 and the run's RRRNF_ADRIFT 64
+                                ; 129: ONE FILE A SLOT (REGULUS-SPEC 19.7.4):
                                 ; REGULUSn.SAV, ONE record in the spine - the
                                 ; directory's RRSAV_CUR, RRSW_FILE, RRRQ_LOAD,
                                 ; RRSAV_IMG the one record; RRRS_V 12
@@ -950,6 +955,11 @@ RRSL_STN        equ 21          ; db the STATION STN opens on (RR_ABI 62,
                                 ;   station. Whoever opens STATION writes it
                                 ;   (the dock, H7); STN makes the station's
                                 ;   record from it (services, stock, prices)
+RRSL_TANKER     equ 0FFh        ;   (F2, REGULUS-SPEC 17.8.2) RRSL_STN's value
+                                ;   for THE TANKER: SCR's dock in open space -
+                                ;   STN's record is the tanker's (no goods,
+                                ;   REFUEL subspace only at its premium, SELL
+                                ;   at half value, no LAUNCH at LEAVE)
 RRSL_REFIT      equ 22          ; db 1: STN changed the SHIP RECORD while
                                 ;   docked (REPAIR, REARM, REFUEL, a fit, an
                                 ;   upgrade) - FLT's block is behind it, so
@@ -1718,7 +1728,7 @@ RRRQ_META       equ 7           ;   (RR_ABI 93, 15.10) ES:DI -> the slot's
                                 ;   memory only - NEW RUN's first save, or
                                 ;   the pages' Esc, writes it). The record's
                                 ;   run is untouched
-RRRQ_LOAD       equ 8           ;   (RR_ABI 128, 19.7.4) the slot's file read
+RRRQ_LOAD       equ 8           ;   (RR_ABI 129, 19.7.4) the slot's file read
                                 ;   and fenced when its RRSW_* is FILE: CF=0
                                 ;   AX 0 nothing read, 1 read (the box
                                 ;   changed), RRSV_DEFER the return door
@@ -1889,7 +1899,7 @@ RRO_DEFS        equ 10          ; db 1: no file - the door sets the adapter's
                                 ;   defaults (5.3: by processor and adapter)
 RRO_SIZE        equ 12
 RRO_NUSED       equ 8
-; THE SAVE DIRECTORY (REGULUS-SPEC 19.7.4, RR_ABI 128): right after the
+; THE SAVE DIRECTORY (REGULUS-SPEC 19.7.4, RR_ABI 129): right after the
 ; options record. A slot is a FILE, SYSTEM\APPDATA\REGULUSn.SAV (one slot
 ; record; no file: EMPTY); the spine LISTS the folder once at launch and
 ; holds ONE record (CUR's), read on demand (RRRQ_LOAD) and FENCED
@@ -1900,7 +1910,7 @@ RR_RUN_OFF      equ RR_OPT_OFF + RRO_SIZE
 RRSAV_WHY        equ 0           ; db the FOLDER: RRRW_*
 RRRW_OK         equ 0           ;   listed
 RRRW_NONE       equ 1           ;   no SYSTEM\APPDATA: nine EMPTY slots
-RRRW_BAD        equ 2           ;   (unused since RR_ABI 128)
+RRRW_BAD        equ 2           ;   (unused since RR_ABI 129)
 RRRW_ERR        equ 3           ;   the last slot read FAILED ("SAVE NOT READ")
 RRSAV_CUR        equ 1           ; db the slot the record is (1..9), 0 none
 RRSAV_IMG        equ 2           ; dw the ONE record's offset in the segment
@@ -1915,7 +1925,7 @@ RRSS_N          equ 9           ; slots (REGULUS1.SAV .. REGULUS9.SAV)
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 12          ;   (12: RR_ABI 128, ONE FILE A SLOT - the
+RRRS_V          equ 12          ;   (12: RR_ABI 129, ONE FILE A SLOT - the
                                 ;   slot byte its file's, not fenced)
                                 ;   (11: RR_ABI 114, THE SITES built - the
                                 ;   table at RRRN_SITES holds states and
@@ -1939,6 +1949,7 @@ RRS_WON         equ 3           ;   ...reached REGULUS
 RRS_FRESH       equ 4           ;   a pilot and no run (the RUN part zero)
 RRS_ABANDONED   equ 5           ;   ...was abandoned (paid as a death)
 RRS_STRANDED    equ 6           ;   ...ended STRANDED: no jump fuel (F1; paid as a death)
+RRS_ADRIFT      equ 7           ;   ...ended ADRIFT: lost in subspace (F2, 17.8.2; a death)
 RRRS_FLAGS      equ 7           ; db 0
 RRRS_BYTES      equ 8           ; dw RRRS_SIZE
 RRRS_NAME       equ 10          ; 8: the run's node, NUL-padded (the box's)
@@ -2198,6 +2209,7 @@ RRRNF_FRESH     equ 32          ;   NEW RUN's SET-UP is owed (RR_ABI 104): the
                                 ;   it. Both stand in STATE, so a return door
                                 ;   keeps them; CONTINUE clears both (rg_cont)
 RRRNF_STRANDED  equ 16          ;   it ended STRANDED: no jump fuel (F1, 18.20.1)
+RRRNF_ADRIFT    equ 64          ;   it ended ADRIFT: lost in subspace (F2, 17.8.2)
 RRNVF_FUEL      equ 64          ; the NAV block's flags (rrnav NVF_FUEL, NVF_STRAND;
 RRNVF_STRAND    equ 128         ;   rrnavq.inc checks them): its tanks count; the
                                 ;   run is STRANDED (F1, REGULUS-SPEC 17.8.1, 18.20.1)
