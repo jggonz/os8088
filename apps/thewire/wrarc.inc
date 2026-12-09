@@ -524,12 +524,10 @@ wr_arcstart:
 wr_arcbase:
     call wr_sv                          ; AX..DI and ES, given back by the ret
     mov ax, [wr_ahdr + WA_MAXENT]   ; --- ONE claim for every entry in turn,
-    add ax, 15                      ; in PARAGRAPHS (SPEC.md 50.3.7). WA_MAXENT
-    mov cl, 4                       ; is 1..WIRE_FILEMAX by the check above,
-    shr ax, cl                      ; so this cannot carry or come out zero
-    xor cx, cx
-    mov bl, MEMP_CLAIM
-    call OSAPI_MEM_P                ; AX = the paragraphs GRANTED...
+    call wr_claim                   ; in PARAGRAPHS (SPEC.md 50.3.7). WA_MAXENT
+                                    ; is 1..WIRE_FILEMAX by the check above,
+                                    ; so this cannot carry or come out zero.
+                                    ; AX = the paragraphs GRANTED...
     jc .nomem
     mov cl, 4
     shl ax, cl                      ; ...and that is the capacity in BYTES,

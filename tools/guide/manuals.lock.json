@@ -1313,9 +1313,9 @@
   "sources": [
    "apps/thewire"
   ],
-  "stamped": "d6623770f",
-  "strings": "9114a4478265331b",
-  "why": "Videos catalog (SPEC.md 92.16.9): the Videos heading, HGC titles, Add to Disk onto a hard disk, Load refused past 16MB"
+  "stamped": "aa13a5ea9",
+  "strings": "ec77b93e5b25fd37",
+  "why": "the shortcut question after an Add to Disk onto a hard disk (SPEC.md 92.17): documented under Keeping a program"
  },
  "THMPAL_DRV": {
   "sources": [

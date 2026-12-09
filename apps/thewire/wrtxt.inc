@@ -179,7 +179,4 @@ wr_s_k       equ wr_x_wpk + 3           ; ...whose last letter is the 'K' every
                                         ; kilobyte figure ends in
 
 ; --- WIRE.CFG (SPEC.md 19.9, 92.4) -------------------------------------------
-wr_cfg_name: db 'WIRE.CFG', 0
-wr_d_system: db 'SYSTEM', 0
-wr_d_appdat: db 'APPDATA', 0
 wr_def_pfx:  db '/wire/', 0

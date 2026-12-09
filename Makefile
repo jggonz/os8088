@@ -6570,6 +6570,27 @@ $(BUILD)/thewiredata.img: tools/os88disk.py Makefile | $(BUILD)
 	python3 tools/os88disk.py -o $@ --size 1440 --spc 4 \
 		--folder MEDIA --folder SYSTEM/APPDATA
 
+# WIRESHORTTEST: tests/wireshort.py's hard disk (SPEC.md 92.17). The shortcut
+# question is asked only after an Add to Disk onto a FIXED volume, so the
+# machine boots one (brkeep.img's shape): the system, thewiretest's SYSTEM.CFG
+# (ETHER.DRV and the RAM disk) and WIRE.CFG, and THEWIRE.O88 in SYSTEM/ where
+# the desktop zone launches it from (SPEC.md 26.7). B: is a copy of
+# thewiredata.img, the floppy the same row installs to and is NOT asked about.
+$(BUILD)/wireshort.img: $(BUILD)/mbr.bin $(BUILD)/boothd.bin $(KERNFILE) \
+                        $(DRIVERS) $(BUILD)/wirecfg/SYSTEM.CFG \
+                        $(BUILD)/wirecfg/WIRE.CFG $(BUILD)/thewire.o88 \
+                        tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --hdd \
+	    --mbr $(BUILD)/mbr.bin --boot $(BUILD)/boothd.bin \
+	    --kernel $(KERNFILE) \
+	    $(DRIVERS) $(BUILD)/wirecfg/SYSTEM.CFG SYSTEM:$(BUILD)/thewire.o88 \
+	    SYSTEM/APPDATA:$(BUILD)/wirecfg/WIRE.CFG
+	@python3 tools/os88disk.py --verify-hdd $@
+
+.PHONY: wireshorttest
+wireshorttest: $(BUILD)/wireshort.img $(BUILD)/thewiredata.img
+	@echo "wireshorttest: build/wireshort.img - run it with: python3 tests/wireshort.py"
+
 .PHONY: thewiretest
 # $(BUILD)/mseg.o88 is a PREREQUISITE and not an artefact of the disk: the
 # fixture tree tests/thewire.py packs puts it in as the archive's WAH_PROGRAM
@@ -9770,14 +9791,26 @@ doscom: $(BUILD)/dostype360.img $(BUILD)/doscom360.img $(BUILD)/dosexe360.img $(
 $(BUILD)/thewire.bin: apps/thewire/thewire.asm apps/thewire/wrhttp.inc \
                       apps/thewire/wrarc.inc apps/thewire/wrtxt.inc \
                       apps/thewire/wcat.inc apps/thewire/warc.inc \
+                      apps/thewire/wrsc.inc apps/os88parts.inc \
+                      apps/os88partsbody.inc \
                       apps/os88api.inc apps/os88ui.inc apps/os88sock.inc \
                       drivers/net/netpkg.inc drivers/ramdisk/rdpkg.inc \
                       drivers/ramdisk/rdabi.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/thewire/ -I drivers/net/ -I drivers/ramdisk/ -o $@ apps/thewire/thewire.asm
 	@echo "thewire: $(call FILESIZE,$@) bytes"
 
-$(BUILD)/thewire.o88: $(BUILD)/thewire.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
-	$(OS88PKGB) $(BUILD)/thewire.bin -o $@
+# THEWIRE.O88 IS A PARTED PACKAGE (SPEC.md 92.17, 20.12): os88ovl.py cuts
+# .modc - the cold module, WIRE.CFG's walk and the shortcut question - off the
+# end at the image size the header records, and it goes back in as the
+# package's own part 0, which wr_cfgload reads into the bss itself (OP_SELF:
+# the standard carries no code for it). Named thewire.mod.bin and not *.OVL
+# for sheet.o88's reason (tests/unit/t_noovl.py).
+$(BUILD)/thewire.o88: $(BUILD)/thewire.bin tools/os88ovl.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	python3 tools/os88ovl.py $(BUILD)/thewire.bin -o $(BUILD)/thewire.mod.bin \
+		--trim $(BUILD)/thewire.trim.bin
+	$(OS88PKGB) $(BUILD)/thewire.trim.bin -o $@ --part $(BUILD)/thewire.mod.bin
+
+$(BUILD)/thewire.mod.bin: $(BUILD)/thewire.o88 ;
 
 # THE FTP SERVER (SPEC.md 77) - the first
 # thing here that SERVES. Same include set as Telnet's for the same reason:

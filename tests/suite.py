@@ -304,6 +304,14 @@ FAST = [
         "repo', and was tests/kerndos.py's `-l /dev/null` on every soak, with "
         "eleven more sites one failed assembly away. The argument is gated "
         "and not the device, so it is caught at the edit"),
+    Row("wiremod", "soak", py("tests/unit/t_wiremod.py"), 0.3,
+        "THEWIRE.O88's cold module (SPEC.md 92.17.1), off the built file: "
+        "the image under its 12,288 ceiling; ONE part, a lazy segment stored "
+        "plain (wr_cfgload copies it as it lies); its bytes the cut and the "
+        "assembly's tail; it ends the file; the header's bss covers it; the "
+        "shortcut question in it and not in the image. Red with OP_COMP on "
+        "the row or --part dropped from the Makefile rule",
+        wants=("build/thewire.o88",)),
     Row("partoff", "fast", py("tests/unit/t_partoff.py"), 0.4,
         "NO PART OFFSET IS CONVERTED WITH A SECTOR SHIFT OUTSIDE THE "
         "STANDARD. A part starts on a 16-byte PARAGRAPH (SPEC.md 20.12.2; it "
@@ -3428,6 +3436,24 @@ FULL = [
         "the host reads it back; a 404 again and a Refresh drop the headings "
         "and the claim",
         needs=("qemu",), serial=True, wants=("build/hello.o88", "build/mines.o88", "build/mseg.o88", "build/thewire360.img", "build/thewiredata.img"),
+        locks=("port:8092",)),
+    Row("wireshort", "soak", py("tests/wireshort.py"), 25.0,
+        "THE WIRE's SHORTCUT QUESTION (SPEC.md 92.17) on a machine that boots "
+        "its hard disk (build/wireshort.img, TESTHD=): the cold module is in "
+        "the bss after the first wake ([wr_ovlok]) and its WIRE.CFG walk "
+        "named this host; an Add to Disk to B:, a floppy, opens no window "
+        "and composes no record; a WK_MEDIA archive added to C: asks nothing "
+        "either; HELLO added to C: asks `Do you want a shortcut on your "
+        "desktop?`, Enter is Yes, and ONE desktop link of kind 1 names C: "
+        "and the HELLO.O88 the chooser saved, captioned `Hello` - still one "
+        "after the same program is installed and answered again; SYSTEM.CFG "
+        "on C:, read on the host, carries it; after a QMP system_reset the "
+        "link is back in its cell and a double-click opens HELLO. Red with "
+        "wr_scask asking on any medium, with the add or the remove taken out "
+        "of wr_scans. 24 s measured idle. QEMU by name: MartyPC has no NIC",
+        needs=("qemu",), serial=True,
+        wants=("build/hello.o88", "build/wireshort.img",
+               "build/thewiredata.img"),
         locks=("port:8092",)),
     Row("thewirexms", "soak", py("tests/thewire.py", "--xms"), 60.0,
         "THE WIRE's version 2 archive RUN FROM AN XMS RAM DISK (SPEC.md "
