@@ -1236,6 +1236,7 @@ FONT = {  # 3x5, rows top to bottom, bit 2 = left
     '4': '55711', '5': '74616', '6': '34757', '7': '71222', '8': '75757', '9': '75716',
     ' ': '00000', '.': '00002', '-': '00700', ':': '02020', '!': '22202', '/': '11244',
     '%': '51245', '+': '02720', '>': '42124', '<': '12421', '=': '07070', ',': '00024',
+    '\x01': '00200',    # VIS_DOT: the centred dot (17.12.1.4)
 }
 
 
@@ -1514,10 +1515,37 @@ MAP_COL = {
 }
 
 
-def system_map(sy, adapter, at=None, sel=None):
+# WHERE YOU HAVE BEEN (REGULUS-SPEC 17.12.1.4): the map list's first cell
+VIS_DOT = 1                             # nv_gput's code for the centred dot
+GDOT8 = (0, 0, 0, 0x18, 0x18, 0, 0, 0)  # SCR's nv_gdot8 (Hercules, 8 x 8)
+GDOT_ROWS = (0, 0, 4, 0, 0, 0)          # the small font's glyph 66: the '+''s centre
+
+
+def map_mark(i, here, vis):
+    """The list row's first cell for POI i: '+' HERE, the centred dot
+    (VIS_DOT) for one BEEN AT this visit (bit i of vis), else a blank."""
+    if i == here:
+        return ord('+')
+    if i < 16 and vis >> i & 1:
+        return VIS_DOT
+    return ord(' ')
+
+
+def visit_tick(node, here, vnode, vis):
+    """NAV's si_tick's marks, a tick: a node other than vnode starts the
+    word again; HERE's bit set (0FFh, open space: none) -> (vnode, vis)."""
+    if node != vnode:
+        vnode, vis = node, 0
+    if here < 16:
+        vis |= 1 << here
+    return vnode, vis
+
+
+def system_map(sy, adapter, at=None, sel=None, vis=0):
     """The MAP screen: the system from above. x right, y up the screen; a
     POI's height is a stalk to its place on the plane (limited verticality:
-    one stalk says it all). Screen pixels of the adapter, scaled for the PNG."""
+    one stalk says it all). Screen pixels of the adapter, scaled for the PNG.
+    vis: the BEEN-AT bits (17.12.1.4), each a centred dot in the list."""
     sw, sh = T.ADAPTERS[adapter]['screen']
     kx, ky = T.ADAPTERS[adapter]['png_scale']
     col = MAP_COL[adapter]
@@ -1593,7 +1621,8 @@ def system_map(sy, adapter, at=None, sel=None):
             cv.line(x, y - 4 * k, x, y - 2 * k, col['w'])
             cv.line(x, y + 2 * k, x, y + 4 * k, col['w'])
         c = col['w'] if i in (sel, at) else col['a']
-        cv.text(lx, ly, ('+' if i == at else ' ') + ('-' if kd == K_STATION else '')
+        mk = map_mark(i, at, vis)
+        cv.text(lx, ly, chr(mk) + ('-' if kd == K_STATION else '')
                 + p['name'], c, tk)      # (the choice: the guest's inverse row, 17.12.1)
         ly += 7 * tk
     ly += 3 * tk

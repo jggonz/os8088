@@ -206,6 +206,15 @@ class Stn(object):
     def setb(self, name, v):
         self.mu.mem_write((MOD << 4) + self.E[name], bytes([v]))
 
+    def setw(self, name, v):
+        self.mu.mem_write((MOD << 4) + self.E[name], struct.pack("<H", v))
+
+    def sel(self, v):
+        """The menu's cursor put on entry v as a move puts it: REARM's
+        quantity at its start, ALL (19.18.15)"""
+        self.setb("st_sel", v)
+        self.setw("st_qty", 0xFFFF)
+
     def state(self, off, n):
         return bytes(self.mu.mem_read((STATE << 4) + off, n))
 
@@ -653,6 +662,8 @@ def card(s):
 
 
 ENTERS = [0, 0]     # popups opened by ENTER, closed by ENTER
+QTYS = [0, 0, 0]    # (19.18.15) sales of part of a stack, buys of more than
+                    # one unit, REARMs of less than all
 
 
 def popups(s, v, form, tag, where, tab, st=None):
@@ -797,7 +808,7 @@ def station(s, c, form, svc=0, rnd=None):
     ok &= check(s.title() == RS.stn_title(v, st, form), "%s: the title %r, rrship %r"
                 % (tag, s.title(), RS.stn_title(v, st, form)))
     for sel in range(len(RS.STN_MENU)):
-        s.setb("st_sel", sel)
+        s.sel(sel)
         s.setb("st_foc", 0)
         s.near("st_panel")
         s.near("st_detail")
@@ -805,6 +816,9 @@ def station(s, c, form, svc=0, rnd=None):
         ok &= check(s.detail() == RS.stn_detail(v, st, sel, None, form),
                     "%s: entry %d's line %r, rrship %r" % (tag, sel, s.detail(),
                                                          RS.stn_detail(v, st, sel, None, form)))
+        s.near("st_foot")                   # (19.18.15: a live REARM's keys)
+        want = RS.foot(station=True, arm=sel == RS.M_REARM and RS.stn_entry(v, st, sel)[0])
+        ok &= check(s.foot() == want, "%s: entry %d's foot %r, rrship %r" % (tag, sel, s.foot(), want))
     # (19.18.14) THE POPUP on SELL's grid: the goods' prices are this station's
     s.setb("st_foc", 1)
     s.near("st_foot")
@@ -814,15 +828,28 @@ def station(s, c, form, svc=0, rnd=None):
     # ENTER on every entry in turn (a greyed one changes nothing): the RUN
     # block is rrship.stn_take's, the link's RRSL_REFIT set by a purchase
     for sel in (RS.M_MISSIONS, RS.M_REPAIR, RS.M_REARM):
-        s.setb("st_sel", sel)
+        s.sel(sel)
         s.setb("st_foc", 0)
         s.mu.mem_write((SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"], b"\0")
         before = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
         hd0 = v['ship']['hdmg']
         s.cells = []
         live = RS.stn_entry(v, st, sel)[0]
+        q = None                            # (19.18.15) REARM's QUANTITY: LEFT
+        if sel == RS.M_REARM and live and rnd.random() < 0.6:   # and RIGHT, a
+            m = RS.rearm_max(v, st)         # tenth of its MAX a press
+            for kk in rnd.choice((["left"] * rnd.randint(1, 12), ["left"] * 6 + ["right"] * 2,
+                                  ["right", "left", "left"], ["left"] * 15 + ["right"])):
+                s.key(kk)
+                q = RS.qty_key(q, kk[0], m, RS.rearm_step(m))
+                ok &= check(s.detail() == RS.stn_detail(v, st, sel, None, form, q)
+                            and s.panel(10)[0].strip() == '%d' % RS.stn_entry(v, st, sel, None, q)[2],
+                            "%s: REARM's %s: the line %r NEW %r, rrship %r" % (
+                                tag, kk, s.detail(), s.panel(10)[0].strip(),
+                                RS.stn_detail(v, st, sel, None, form, q)))
+            QTYS[2] += q < m
         s.key("enter")
-        v2 = RS.stn_take(v, st, sel)
+        v2 = RS.stn_take(v, st, sel, None, q)
         g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
         gs = RS.ship_unpack(g[26:26 + RS.SHIP_SIZE])
         gv = (struct.unpack_from("<I", g, 66)[0], gs['hull'], gs['hdmg'], gs['brk'], gs['ammo'], gs['rsv'],
@@ -839,32 +866,49 @@ def station(s, c, form, svc=0, rnd=None):
                         "%s: REPAIR redrew cells %r" % (tag, sorted(s.cells)))
         v = view(bytes(g))
         s.near("st_panel")                  # ...and the panel after it
-        ok &= cmp_panel(s, RS.stn_panel(v, st, sel, form), "%s: after ENTER on %s" % (tag, RS.STN_MENU[sel]))
+        ok &= cmp_panel(s, RS.stn_panel(v, st, sel, form, None, q), "%s: after ENTER on %s" % (tag, RS.STN_MENU[sel]))
     # SELL every cell, in turn (where there is a market)
     g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
     v = view(bytes(g))
     if not st['svc'] & RS.SVC_MARKET:
-        s.setb("st_sel", RS.M_SELL)
+        s.sel(RS.M_SELL)
         s.setb("st_foc", 1)
         mask = hmask(k, c[6])
         for i in range(RS.CELLS):
             if not mask >> i & 1:
                 continue
             s.setb("st_cur", i)
+            s.setw("st_qty", 1)         # (as a cursor's move leaves it, 19.18.15)
             s.near("st_detail")
             ok &= check(s.detail() == RS.stn_detail(v, st, RS.M_SELL, i, form),
                         "%s: SELL's line on %d %r, rrship %r" % (tag, i, s.detail(),
                                                                 RS.stn_detail(v, st, RS.M_SELL, i, form)))
             s.key("enter")              # (19.12.2: the popup first, its
-            if s.b("st_popu", 1)[0]:    # Enter the sale; none to show: sold)
+            q = 1                       # Enter the sale; none to show: sold)
+            if s.b("st_popu", 1)[0]:
+                n = v['hold'][i][1]     # (19.18.15) THE QUANTITY: LEFT, RIGHT
+                for kk in rnd.choice((["right"] * rnd.randint(1, 12), ["right"] * 4 + ["left"],
+                                      ["left", "right", "right"], [])):
+                    s.key(kk)
+                    q = RS.qty_key(q, kk[0], n)
+                    ok &= check(s.b("st_popu", 1)[0] == 1 and
+                                s.detail() == RS.stn_detail(v, st, RS.M_SELL, i, form, q) and
+                                s.foot() == RS.foot(station=True, pop=True),
+                                "%s: SELL's %s on %d: the popup %d, the line %r, rrship %r, the foot %r"
+                                % (tag, kk, i, s.b("st_popu", 1)[0], s.detail(),
+                                   RS.stn_detail(v, st, RS.M_SELL, i, form, q), s.foot()))
+                    new = RS.stn_entry(v, st, RS.M_SELL, i, q)[2]
+                    ok &= check(s.panel(10)[0].strip() == ('' if new is None else '%d' % new),
+                                "%s: SELL's NEW %r, rrship %r" % (tag, s.panel(10)[0].strip(), new))
                 s.key("enter")
-            crs, hh, sold = RS.sell(v['credits'], v['hold'], i, st, v.get('arm'))
+            crs, hh, sold = RS.sell(v['credits'], v['hold'], i, st, v.get('arm'), q)
+            QTYS[0] += sold and 1 < q < v['hold'][i][1]
             g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
             ok &= check(struct.unpack_from("<I", g, 66)[0] == crs and RS.hold_of(g[72:136]) == hh,
                         "%s: SELL %d: credits %d, rrship %d" % (tag, i, struct.unpack_from("<I", g, 66)[0], crs))
             v = view(bytes(g))
     s.setb("st_foc", 0)
-    s.setb("st_sel", RS.M_LEAVE)
+    s.sel(RS.M_LEAVE)
     s.key("enter")
     ok &= check(any((a >> 8) == K["RRSV_MODEREQ"] for a in s.svc),
                 "%s: LEAVE asked for no mode" % tag)
@@ -916,7 +960,7 @@ def _refuel(s, c, form, rnd):
                "%s: the open greets the station: %s, rrship %s" % (
                    tag, s.state(K["RRST_RUN"] + K["RRRN_STNS"], len(tbl)).hex(), tbl.hex()))
     ok &= check(s.b("st_jrem", 1)[0] == st['jrem'], "%s: st_jrem %d" % (tag, s.b("st_jrem", 1)[0]))
-    s.setb("st_sel", RS.M_REFUEL)
+    s.sel(RS.M_REFUEL)
     s.setb("st_foc", 0)
     s.key("enter")
     live = RS.stn_entry(v, st, RS.M_REFUEL)[0]
@@ -992,7 +1036,7 @@ def outfit(s, c, form, rnd):
     v = view(r3)
     tag = "%s %s OUTFIT" % (form, RS.CLASS_NAMES[k])
     s.open(K["RRMO_STATION"])
-    s.setb("st_sel", RS.M_OUTFIT)
+    s.sel(RS.M_OUTFIT)
     s.key("enter")
     W = RS.body_w(form)
     sel_a = attr(R["BG"], R["HOT"])
@@ -1102,7 +1146,7 @@ def market(s, c, form, rnd):
     v = view(r3)
     tag = "%s %s MARKET %r" % (form, RS.CLASS_NAMES[k], st['name'])
     s.open(K["RRMO_STATION"])
-    s.setb("st_sel", RS.M_BUY)
+    s.sel(RS.M_BUY)
     live = RS.stn_entry(v, st, RS.M_BUY)[0]
     s.key("enter")
     if not live:
@@ -1111,7 +1155,7 @@ def market(s, c, form, rnd):
     sel_a = attr(R["BG"], R["HOT"])
     ok = True
 
-    def page(cur, what):
+    def page(cur, what, q=1):
         for r, (t, inv) in enumerate(RS.market_page(v, st, form, cur)):
             gt, ga = s.row("st_cpg", W, r)
             if gt != t:
@@ -1119,29 +1163,38 @@ def market(s, c, form, rnd):
             want = [inv is not None and inv[0] <= i < inv[1] for i in range(W)]
             if [a == sel_a for a in ga] != want:
                 return check(False, "%s %s: row %d's cursor" % (tag, what, r))
-        good = check(s.detail() == RS.market_detail(v, st, form, cur), "%s %s: the line %r, rrship %r"
-                     % (tag, what, s.detail(), RS.market_detail(v, st, form, cur)))
+        good = check(s.detail() == RS.market_detail(v, st, form, cur, q), "%s %s: the line %r, rrship %r"
+                     % (tag, what, s.detail(), RS.market_detail(v, st, form, cur, q)))
         ic = RS.market_panel(v, st, form, cur)[0]           # (19.18.13: the panel's icon)
         good &= check(s.b("st_picon", 1)[0] == ic, "%s %s: the panel's icon %d, rrship %d"
                       % (tag, what, s.b("st_picon", 1)[0], ic))
         good &= check(s.foot().strip() == RS.MKT_FOOT, "%s %s: the foot %r" % (tag, what, s.foot()))
-        new = RS.market_entry(v, st, cur)[2]
+        new = RS.market_entry(v, st, cur, q)[2]
         pn = s.panel(10)[0].strip()       # (19.14.5: CR>NEW, the bank, NEW)
         good &= check(pn == ('' if new is None else '%d' % new), "%s %s: NEW %r, rrship %r" % (tag, what, pn, new))
         return good
 
     cur = 0
+    q = 1                               # (19.18.15) THE QUANTITY, 1 on a new row
     ok &= page(0, "open")
     for _ in range(12):
         f = rnd.randrange(len(st['stock']))
         while cur < f:
             s.key("down")
             cur += 1
+            q = 1
         while cur > f:
             s.key("up")
             cur -= 1
+            q = 1
+        for kk in rnd.choice((["right"] * rnd.randint(1, 14), ["right"] * 3 + ["left"],
+                              ["left"], [], [])):
+            s.key(kk)
+            q = RS.qty_key(q, kk[0], RS.market_max(v, st, cur))
+            ok &= page(cur, "%s to %d on row %d" % (kk, q, cur), q)
         s.key("enter")
-        v = RS.market_take(v, st, cur)
+        QTYS[1] += RS.market_entry(v, st, cur, q)[0] and RS.qty_clamp(q, RS.market_max(v, st, cur)) > 1
+        v = RS.market_take(v, st, cur, q)
         g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
         gv = RS.run_view(bytes(g))
         wa = [tuple(e) for e in (v.get('arm') or [RS.ARM_EMPTY] * RS.ARMOURY_N)]
@@ -1149,7 +1202,7 @@ def market(s, c, form, rnd):
                     "%s: a buy of row %d: %r, rrship %r" % (tag, cur, (gv['credits'], gv['hold'], gv['arm']),
                                                            (v['credits'], v['hold'], wa)))
         BOUGHT[0] += 1
-        ok &= page(cur, "after a buy of row %d" % cur)
+        ok &= page(cur, "after a buy of row %d" % cur, q)
     s.key("esc")
     return ok & check(s.b("st_foc", 1)[0] == 0, "%s: Esc left the market" % tag)
 
@@ -1584,6 +1637,9 @@ def main():
     print("t_regulus_stn: ENTER opened the popup %d times and closed it %d" % tuple(ENTERS))
     check(ENTERS[0] > 20 and ENTERS[1] > 20, "ENTER opened or closed the popup too rarely to say anything")
     check(REFUELS[1] > 20 and REFUELS[2] > 10, "REFUEL's page bought too little to say anything")
+    print("t_regulus_stn: THE QUANTITY (19.18.15): %d sales of part of a stack, %d buys of more than "
+          "one unit, %d REARMs of less than all" % tuple(QTYS))
+    check(QTYS[0] > 20 and QTYS[1] > 20 and QTYS[2] > 10, "the quantity chosen too rarely to say anything")
     heavy = [c for c in cs if c[1][RS.inv_first(RS.CLASSES[c[0]]['mask'])][0]][:4]
     red(img, lst, "LOAD_SH", r"mov cl, STN_LOADSH", "st_fit",
         lambda b: b[:-1] + bytes([1]), lambda s: [inventory(s, c, "lo") for c in heavy])
@@ -1670,6 +1726,16 @@ def main():
     red(img, lst, "the market's window", r"add al, \[st_mofs\]", "st_mline",
         lambda b: b"\x90" * len(b),
         lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs[:12])])
+    # (19.18.15) THE QUANTITY: each trade made to ignore it
+    red(img, lst, "a sale that leaves the stack as it was", r"sub \[es:RRST_RUN3 \+ RRR3_HOLD \+ bx \+ 1\], cl",
+        "st_sell", lambda b: b"\x90" * len(b),
+        lambda s: [station(s, c, "lo", rnd=random.Random(7 + i)) for i, c in enumerate(cs[:12])])
+    red(img, lst, "a buy of one unit, not its quantity", r"loop \.b", "st_kmkt",
+        lambda b: b"\x90" * len(b),
+        lambda s: [market(s, c, "lo", random.Random(5 + i)) for i, c in enumerate(cs[:16])])
+    red(img, lst, "a REARM of all, not its quantity", r"mov bx, \[st_qlft\]", "st_buy",
+        lambda b: b"\x90" * len(b),
+        lambda s: [station(s, c, "lo", rnd=random.Random(7 + i)) for i, c in enumerate(cs[:12])])
     done("t_regulus_stn")
 
 

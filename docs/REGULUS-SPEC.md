@@ -13257,7 +13257,7 @@ screen black, then the system from above - the zones whose danger is not 0
 as dotted circles (a disc, a ring's two edges; a lane is left out), the
 POIs by kind (the sun a star, a planet a block, a nebula a ring, a local
 POI a hollow square), where you are a cross - beside a list of the POIs
-(`+` here; the choice the whole row INVERSE, `NVC_SINK` on `NVC_SPAP`, the
+(`+` here, a centred dot where you have been, 17.12.1.4; the choice the whole row INVERSE, `NVC_SINK` on `NVC_SPAP`, the
 pair a chosen option already wears, so it reads on a 1bpp adapter too -
 and when the tank is short of the place's subspace fuel (the row's
 warning ink, F1) on the WARNING's paper instead, `NVC_SINK` on `NVC_HOT`:
@@ -13396,6 +13396,80 @@ with `rrnav.map_title`, cell for cell.
 CGA has the room: the title row is the map's own line, nothing beside
 it. SCR's ` - ` is `nv_s_held + 8`, so the dash costs no string; SCR +48
 bytes.
+
+#### 17.12.1.4 WHERE YOU HAVE BEEN: the list's centred dot (the owner, 2026-12-09)
+
+The owner: *"We need a way to mark places in system as visited, so the
+player doesn't get confused on which they have been to. Centered dot in
+front of them? Aka + denotes 'you are here' centered dot denotes 'you were
+there before'? These don't need to persist once they leave the system,
+unless doing so is quite cheap."* `rrnav.py` is NORMATIVE (`map_mark`,
+`visit_tick`, `VIS_DOT`); `t_regulus_galmap` and `t_regulus_site` hold the
+guest to it.
+
+**The mark.** The map's list row's first cell (17.12.1: `+` HERE, else
+blank) is now: `+` for HERE; else a **centred dot** for a POI the ship has
+BEEN AT on this visit to the system; else blank. `+` wins: the place you
+are at is also a place you have been. A station's `-`, a gate's `>`, the
+cost figures, a SPENT site's ink (22.16.3) and the choice's inverse bar
+are the row's other cells and are unchanged, so the dot sits in the one
+cell nothing else uses.
+
+**BEEN AT** is HERE: a POI was HERE at some tick of this visit - the
+system's entry place, an arrival (a jump's), a launch's station, a
+CONTINUE's place. A scan, a selection, the map's choice or flying past
+is not being there.
+
+**The glyph.** Neither font has one: the kernel's 8 x 8 glyphs (TABLES,
+13.4) and the small font (`rrpanel.SFONT`) are 32..95, and `.` is a dot on
+the baseline. So SCR draws its own, as VIDH draws its pips (13.3.2): code
+`NV_GDOT` (1, a control code no text holds) in `nv_gput` selects
+**`nv_gdot8`**, eight bytes of SCR's own on Hercules (rows 3 and 4 of the
+cell, `18h`: a 2 x 2 dot in the middle of the 8 x 8), and the small font's
+glyph **66**, one entry appended to `nv_sfont` (`rrtext.py`; a single
+pixel at the middle of the 3 x 5, the `+`'s own centre, row 2 column 1).
+Every card draws it in the row's ink like the rest of the row: on the
+choice's inverse bar in `NVC_SINK`, so it reads on a 1bpp card.
+
+**The state: a word a system, SAVED.** The RUN block's reserved hooks
+(`RRRN_HOOKS`, 279) give up three bytes: **`RRRN_VNODE`** (279, db the
+node the marks are for) and **`RRRN_VIS`** (280, dw a bit a POI, bit i
+POI i; 16 POIs at most, 17.2). `RRRN_HOOKS` is 282, 2 bytes. No layout
+moves: `RR_ABI` and REGULUS.SAV's version stay.
+
+**Who writes it.** NAV's `si_tick` (22.10), at a run's every tick: when
+`RRRN_VNODE` is not the run's node the word is cleared and the node
+written (an entry by a lane, a NEW RUN's home); then HERE's bit is set
+(`HERE` 0FFh, open space, sets none: `1 << 255` on an 8088 and `1 << 31`
+on a 286 and up are both 0 in a word, so no test is spent on it;
+`rrsite.visited` is the tick's model). It is in the tick but it is not
+the simulation: nothing in the tick reads it, it is the RUN block's,
+which no recording carries (22.11) - **`RR_SIMVER` does not move** and no
+recording is remade. A replay sets the same bits anyway, being the same
+HEREs.
+
+**What persists.** The marks live as long as the visit: across a dock and
+a launch, the pages, a mode change, and a SAVE and CONTINUE (the word is
+in the saved part, and `RRRN_VNODE` is the saved node, so CONTINUE keeps
+them); leaving the system by a lane clears them at the next system's
+first tick. **Per system, across leaving and returning, is NOT built**:
+it is a word a node, 32 x 2 = **64 bytes of the saved part**, which has
+no 64 bytes free - the RUN block's saved part would grow 586 -> 650
+(`RRRN_NODES` and everything after it move up 64, `RRST_PRIV` with them,
+REGULUS.SAV v12, `RR_ABI` with it), for about 10 bytes of NAV's code
+less than the visit's form (no clear: the node indexes the word). The
+owner decides; nothing here stands in its way (the bit's meaning and
+`map_mark` are the same, the word is found by node).
+
+**Only in a run.** The list reads the word only with the NAV block's
+`NVF_FUEL` (a run's flight, 18.20.1); out of a run the RUN block is a
+finished run's, so no dot is drawn there and `map_mark` is given 0.
+
+**Bytes** (measured, 2026-12-09): NAV **+29** (27,457 to 27,486; slot M2
+keeps 7 idle), SCR **+55** (27,015 to 27,070: the row's test 26, `nv_gput`'s
+two doors 18, the glyphs 11) and its delta against NAV the same +55
+(27,571 to 27,626). The flight half's group (FLT, NAV, SCR) packs to
+64,308, **+94**: still one read, 205 bytes short of a second (299 before).
 
 ### 17.13 Data on the disk, and the disk out
 
@@ -20480,7 +20554,7 @@ price (`REPAIR ALL 300CR`, `REARM ALL 150CR`, `REFUEL ALL 230CR`, `SUB ONLY
 
 #### 19.18.4 REPAIR, REARM, REFUEL
 
-Each buys, in its order, as many units as the bank buys (`rrship.afford`,
+Each buys (REARM, since 19.18.15, as many as its chosen QUANTITY too), in its order, as many units as the bank buys (`rrship.afford`,
 `_buy`), so a short bank buys part of it: **REPAIR** hull points, then the
 breached sections in index order (19.5, at the station's units); **REARM**
 (`rearm_list`) the GUN mount's rack, its reserve, the ALT's rack and
@@ -20633,7 +20707,7 @@ right (`market_page`): `FOR SALE` and `CR`, then a row an item of the
 station's stock - the goods, a weapon or two, a utility or two (19.18.1) -
 its name and its price here, the cursor's marked (*since `RR_ABI` 96 a
 window of the stock over the DETAIL PANEL, 19.18.13*). Enter buys ONE unit
-(`market_take`) into the hold by `hold_put` (a stack of it with room,
+(since 19.18.15 the QUANTITY LEFT and RIGHT chose: `market_take`) into the hold by `hold_put` (a stack of it with room,
 else the first usable empty cell); refused with the fact `NEED 312CR` or
 `HOLD FULL` (`market_entry`). NEW is the bank after it; the foot
 `ENTER:BUY ESC:MENU`; Esc back to the menu. A weapon or utility bought is
@@ -20641,7 +20715,7 @@ an item in the hold, fitted by OUTFIT for its fee. A buy hands FLT the
 hold's load (`RRSL_PSTAT`); it writes no ship record, so no `RRSL_REFIT`.
 
 **SELL** (19.14's, now at the station's price): the hold's grid, a stack
-at a time, `SELL 4 ORE 96CR`; mission cargo and the pilot's own `NOT FOR
+at a time (since 19.18.15 the QUANTITY of it LEFT and RIGHT chose), `SELL 4 ORE 96CR`; mission cargo and the pilot's own `NOT FOR
 SALE`; an instance sold frees its ARMOURY entry. In flight the detail
 line's value is the item's own (no station there).
 
@@ -21179,6 +21253,91 @@ half's group 59,858 -> 60,422 bytes packed (4,091 short of a second
 read); the ART's icons the same 704 bytes (the data group 20,592 ->
 20,619, the new art packing 27 bytes worse); `REGULUS.O88` 212 of 354
 clusters on a 360KB disk, unchanged.
+
+#### 19.18.15 THE QUANTITY: LEFT and RIGHT on a selected trade (the owner, 2026-12-09)
+
+The owner: *"When selling from the hold after selecting an item, left/right
+sets the quantity to sell"*, *"When buying, left/right sets the quantity to
+buy before buying on trade goods"*, *"When rearming, same"*. `rrship.py` is
+NORMATIVE (`qty_clamp`, `qty_key`, `hold_room`, `market_max`,
+`market_entry` / `market_take`'s `qty`, `sell`'s `qty`, `rearm_max`,
+`rearm_step`, `_buy`'s cap, `stn_entry` / `stn_detail` / `stn_take`'s
+`qty`, `QTY_SELL_FOOT`, `MKT_FOOT`, `ARM_FOOT`); `t_regulus_stn` holds
+the guest to it.
+
+**How it was** (as built to 19.18.14): SELL's popup Enter sold the WHOLE
+STACK; the market's Enter bought ONE unit; REARM's Enter bought EVERYTHING
+the bank buys (19.18.4). LEFT and RIGHT did nothing on the market's page
+or the station's menu, and on SELL's grid they moved the cell cursor (with
+the popup up, any key but Enter, D and Esc closed it and then did its
+own work).
+
+**What is SELECTED**, the state the quantity belongs to - one per screen,
+the natural one, so no new step is added before a trade:
+
+| screen | selected | LEFT / RIGHT before |
+|---|---|---|
+| SELL | the cell whose POPUP is up (Enter on the grid opens it, 19.12.2) | move the cell cursor (unchanged without the popup) |
+| BUY | the market's cursor row (Up, Down choose it) | nothing |
+| REARM | the menu's cursor on REARM | nothing |
+
+**The quantity** `q` (one word of STN's bss, `st_qty`): LEFT lowers it,
+RIGHT raises it, a press a STEP, clamped to 1..MAX (no wrap; a held key
+repeats by the keyboard's own typematic: every repeat is a key). Enter
+trades `q` in one action. A STEP is one unit on SELL and BUY, and a tenth
+of REARM's MAX rounded up (`rearm_step`: `(MAX + 9) / 10`, so 1 up to a
+MAX of 10) - a THRESHER's rack is 240 rounds, and a unit a press would be
+a minute of holding a key.
+
+| | MAX | q starts at | step |
+|---|---|---|---|
+| SELL | the stack's count (an instance, mission cargo: 1, or not for sale) | 1 | 1 |
+| BUY, a good that stacks | the units the hold takes (`hold_room`: each stack of it topped up to its stack, each usable empty cell a whole stack) and the bank buys | 1 | 1 |
+| BUY, anything else (a weapon, a utility, a part: stack 1) | 1 | 1 | - |
+| REARM | the units REARM ALL buys (`rearm_max`: the purchases in 19.18.4's order, each as many as the bank buys) | MAX (REARM ALL, as before) | MAX / 10 |
+
+q goes back to its start when the selection changes (a cell cursor move, a
+market row move, the market opened, a menu move, the station opened). It
+is clamped to the new MAX after every trade, so a second Enter trades
+the same amount again where that is still possible. REARM starts at MAX
+rather than 1 so that one Enter is still REARM ALL; the others start at 1
+(SELL used to sell the stack: it now takes RIGHT, a press a unit, for
+the rest - a stack is at most 10).
+
+**What it shows** - the existing lines, made with `q`, redrawn through
+their caches (only the cells that change are put; no page is repainted):
+
+- SELL's detail line `SELL q NAME tCR` (t: q x what this station pays a
+  unit, 19.18.7), NEW the bank after it; the popup stays up across LEFT and
+  RIGHT. Enter (the popup's) sells q: the cell's count less q, the cell
+  emptied (and an instance's ARMOURY entry freed) at 0.
+- BUY's detail line `BUY q NAME tCR` (t: q x the unit price on the row),
+  NEW the bank after; the rows keep their unit prices. The refusals are
+  for the FIRST unit as before (`NEED nCR`, `HOLD FULL`, `ARMOURY FULL`).
+  Enter puts q units through `hold_put`'s rule a unit at a time (the
+  core's `st_hput1`, q calls: the same cells as `hold_put` of q).
+- REARM's detail line `REARM q/MAX tCR` (it was `REARM ALL tCR` with the
+  whole list's price, bought or not: now t is what q costs, the
+  purchases in order, each as many as the bank and what is left of q
+  buy), NEW the bank after; the menu's greying is unchanged. Enter buys
+  them.
+
+**The keys' line** (the foot strip, 20 cells): `<>:QTY ENTER:SELL` with
+SELL's popup up, `<>:QTY ENTER:BUY` on the market (`MKT_FOOT`),
+`<>:QTY ENTER:REARM` on the menu with the cursor on REARM (`ARM_FOOT`);
+the other menu entries keep `ENTER:CHOOSE ESC:OUT`. Esc is unsaid on all
+three, as it already was on SELL's popup and the market's is now.
+
+**The host's model and the playbot**: `rrship.sell(..., qty)` (None: the
+whole stack, the playbot's), `market_take(..., qty)` and `_buy`'s cap;
+`tools/rrplay.py` sells whole stacks, buys a unit a call and rearms by
+what the bank keeps back - every one a quantity the screen can choose, so
+it keeps agreeing with the game.
+
+**Bytes** (measured, 2026-12-09): STN's image **+553** (29,762 to 30,315)
+and its bss **+8** (the four words), so slot M4 holds 38,476 with 436
+idle; the shell half's group (STN and SHL) packs to 47,250, **+438**, still
+one read with 17,263 to a second. STC, TLK and the flight half: nothing.
 
 ## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105, installs and ship upgrades 109)
 
@@ -23949,7 +24108,8 @@ A provoked civil ship is a fact a later wave reads (a mission's
 condition, a faction's standing, a bounty), so it is RECORDED, not
 interpreted: **`RRRN_CIVF`**, one byte of the RUN block at **278**, the
 first of the six reserved hooks, which are now 279-283 (`run_civf` 1 and
-`run_hooks` 5 in `rrgal`'s layout). It is SAVED with the run. **Bit f - 1
+`run_hooks` 5 in `rrgal`'s layout; since 17.12.1.4, 2026-12-09, 279-281
+are WHERE YOU HAVE BEEN's and the hooks 282-283). It is SAVED with the run. **Bit f - 1
 is set when the player has damaged a civil ship of faction f** (1..8,
 `rrfac`'s ids). It only rises. A zeroed block (NEW RUN, and every v11
 save, whose reserved byte was 0) means "never", so REGULUS.SAV stays

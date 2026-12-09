@@ -627,8 +627,18 @@ nv_mrow:
     mov al, ' '
     mov es, [rr_ctx + RRC_STATE]
     cmp bl, [es:NV + NVB_HERE]
-    jne .h
+    jne .v
     mov al, '+'
+    jmp short .h
+.v:
+    test byte [es:NV + NVB_FLAGS], NVF_FUEL ; (17.12.1.4) WHERE YOU HAVE
+    jz .h                       ; BEEN, a run's: bit i of the RUN block's
+    mov cl, bl                  ; word, a centred dot (rrnav.map_mark;
+    mov dx, 1                   ; POI i < 16)
+    shl dx, cl
+    test [es:RRST_RUN + RRRN_VIS], dx
+    jz .h
+    mov al, NV_GDOT
 .h:
     xor cx, cx
     call nv_gput
