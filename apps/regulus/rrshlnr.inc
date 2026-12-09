@@ -2645,9 +2645,9 @@ sh_s_morec: db ' MORE CROWNS', 0
 sh_s_bought: db ' BOUGHT. ', 0
 sh_s_cleft: db ' CROWNS LEFT', 0
 sh_s_nfree: db 'NO FREE PERK SLOT', 0
-sh_s_nfu:   db 'NO FREE UTILITY SLOT ON ', 0
-sh_s_nfu1:  db 'NO FREE UTILITY', 0
-sh_s_nfu2:  db 'SLOT ON ', 0
+sh_s_nfu:   db 'NO SLOT FITS IT ON ', 0  ; (no free slot, or none that
+sh_s_nfu1:  db 'NO SLOT FITS IT', 0      ; takes it: a PANNIER's room,
+sh_s_nfu2:  db 'ON ', 0                  ; 19.4.1)
 sh_s_buythe: db 'BUY THE ', 0      ; START RUN's reasons (can_start)
 sh_s_orpick: db ' OR PICK AN OWNED SHIP', 0
 sh_s_nsign: db ' HAS NOT SIGNED ON', 0

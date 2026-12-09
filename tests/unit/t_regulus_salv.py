@@ -4,7 +4,7 @@ and 40, REGULUS-SPEC 12.10.9, 12.10.10): the assembled module's nv_ksalv (R:
 build's rrscr.bin, apps/regulus/rrpod.inc) on an 8086 emulated by unicorn
 (host only), against rrship.salv_due and rrship.salvage_take - for every
 class, with no GLEANER, one in a slot and (where the class has it) its stock
-one emptied, each of a field's three loads, a field of each radius, a tseed
+one emptied, a PANNIER fitted (19.4.1: its cells in SCR's hold), each of a field's three loads, a field of each radius, a tseed
 sweep; the hold and the link's RRSL_SALV / RRSL_PSTAT / the note (SCRAP
 SALVAGED) after it - and against rrship.work_take at a WRECK and a BELT on
 offer (SCRAP with the bonus, ROCK without; the place WORKED in its run
@@ -189,9 +189,11 @@ def sweep(img, at, quick=False):
     for cls in range(R.CLASS_N):
         if quick and cls not in (0, 7):
             continue
-        utils = [None, (0, R.U_GLEANER), (R.U_EMPTY, 0), (R.U_GLEANER, R.U_GLEANER)]
+        utils = [None, (0, R.U_GLEANER), (R.U_EMPTY, 0), (R.U_GLEANER, R.U_GLEANER),
+                 (R.U_PANNIER, 0)]          # (19.4.1: its cells take salvage first)
         for ut in utils:
-            run_ = a_run(cls, ut)
+            run_ = a_run(cls, ut, fill=ut == (R.U_PANNIER, 0))   # (its base full:
+                                                                # the bay or HOLD FULL)
             for trad in (8, 10, 12):
                 for k in range(3):
                     for ts in (0, 0x0800, 0x1000, 0x2000, 0x3800, 0xFFFF, 0x5A35):
@@ -214,14 +216,18 @@ def sweep_work(img, at, quick=False):
     for cls in range(R.CLASS_N):
         if quick and cls not in (0, 7):
             continue
-        for ut in (None, (0, R.U_GLEANER), (R.U_EMPTY, 0)):
-            run_ = a_run(cls, ut)
+        for ut in (None, (0, R.U_GLEANER), (R.U_EMPTY, 0), (R.U_PANNIER, 0)):
+            run_ = a_run(cls, ut, fill=ut == (R.U_PANNIER, 0))
             for kind in (N.K_WRECK, N.K_BELT):
                 for seed in (0, 0x0102, 0x2A17, 0x8001, 0xFFFF):
                     for poi in (1, 5, 15):
                         want, how, u, pod = R.work_take(run_, kind, seed, poi)
                         got, sv, ps, note = run(img, at, run_, None, 0, False, (kind, seed, poi))
                         n += 1
+                        if how == R.SV_FULL:        # (a PANNIER on a hull with
+                            if got != run_ or sv or ps or note != N.RF_HOLDFULL:    # no room)
+                                bad.append(("full", R.CLASSES[cls]["name"], ut, kind, note))
+                            continue
                         wsv = S.SALV_LOCAL | (S.WORK_POD if pod else 0)
                         wnote = N.RF_MINED if kind == N.K_BELT else N.RF_SALVAGED
                         if not (how == R.SV_TAKEN and got == want and sv == wsv and ps == 2 and note == wnote):
@@ -345,6 +351,17 @@ def main():
         got, sv, ps, note = run(bytes(img), at, full, None, 0, False, (kind, 0x2A17, 3))
         if how != R.SV_FULL or got != full or sv or ps or note != N.RF_HOLDFULL:
             FAILS.append("a full hold at kind %d: how %r, changed %r, note %d" % (kind, how, got != full, note))
+    # RED ARM (19.4.1): PANNIER's cells never added to SCR's hold mask
+    red = bytearray(img)
+    hit = 0
+    for ln in open(LST, errors="replace").read().split("\n"):
+        m = re.match(r"\s*\d+ ([0-9A-F]{8}) ([0-9A-F\[\]]+)\s+(<\d+>)?\s*or \[nv_pmsk\], ax", ln)
+        if m:
+            o, nb = int(m.group(1), 16), len(re.sub(r"[\[\]]", "", m.group(2))) // 2
+            red[o:o + nb] = b"\x90" * nb
+            hit += 1
+    if hit != 1 or not sweep(bytes(red), at, True)[0]:
+        FAILS.append("red arm: a PANNIER's cells left out of SCR's hold must part (%d found)" % hit)
     # RED ARMS: MAGPIE's class bonus gone; GLEANER's add skipped
     red = bytearray(img)
     cs = label("rl_csalv")
@@ -381,10 +398,10 @@ def main():
     if FAILS:
         sys.exit(1)
     print("t_regulus_salv: ok - SCR's R equals rrship.salvage_take in %d cases "
-          "(8 classes, four fits, three radii, three loads, seven seeds) and rrship.work_take "
+          "(8 classes, five fits, three radii, three loads, seven seeds) and rrship.work_take "
           "at a wreck and a belt in %d (then NOTHING TO SALVAGE); the refusals and a full "
           "hold change nothing, each with its reason; the reach at its edge; at a SITE (22.16) "
-          "the take SPENT and no run record in %d (then NOTHING TO SALVAGE); the five red arms "
+          "the take SPENT and no run record in %d (then NOTHING TO SALVAGE); the six red arms "
           "part" % (n, nw, ns))
 
 

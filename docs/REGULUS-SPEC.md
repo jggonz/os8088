@@ -5456,7 +5456,7 @@ MASTHEAD; `UF_ONCE` 4 REPRIEVE; `UF_LOOT` 8), tier, THISTLE's weapon row,
 and its terms (plan 8.3-8.5, 11.1, 12.6): MANTLE +40 shield for 160 energy,
 546 ticks; PORTCULLIS reach 8,000 hu (4 km), 2 energy a phase-2 tick, the
 runner's 9/8 rule, your own drive jammed; GLEANER +64 salvage; PANNIER +2
-cells (+4 MAGPIE); PRIESTHOLE; WARHORN odds x5/4; HUSH x3/4; HAUBERK +40
+cells (19.4.1: none on the WREN, PILGRIM and ATLAS; the plan's +4 MAGPIE is 2); PRIESTHOLE; WARHORN odds x5/4; HUSH x3/4; HAUBERK +40
 hull; GOVERNOR; COURSER x3/2 speed, 3 energy a tick; FETCH decoy 255, life
 x2; QUIVER +4 flares; THISTLE; TUSK a ram of 30; SQUIRE +12 area; REPRIEVE;
 MASTHEAD +1 sensor. **No utility does anything in A0.** The block's
@@ -5995,8 +5995,8 @@ THISTLE's `WEAPONS` row), read once (`rrsim.uterms`, emitted `FUT_*`).
 **The passives that are only numbers** (`rrship`): HAUBERK `hull_max + 40`,
 QUIVER `flares + 4`, SQUIRE every hitscan mount's `area + 12` (after the
 weapon's FOCUS, itself capped at grade 2: +20 at most) are DERIVE terms
-(`derive_fields(utils=)`); PANNIER's cells (+2, the MAGPIE +4, none on the
-WREN, PILGRIM and ATLAS), GLEANER's salvage (+64 to the class's, to 255),
+(`derive_fields(utils=)`); PANNIER's cells (+2, none on the
+WREN, PILGRIM and ATLAS - read since `RR_ABI` 127, 19.4.1), GLEANER's salvage (+64 to the class's, to 255),
 WARHORN's x5/4 and HUSH's x3/4 interception odds, PRIESTHOLE and MASTHEAD's
 sensor are `rrship.util_terms` - numbers for the waves that read them (A4's
 STN and NAV, the salvage wave, the map). No tick reads them. *Since then
@@ -10456,12 +10456,15 @@ a SQUIRE, MANTLE, WIDE HOLD a PANNIER - fitted at the run's start in the
 first utility slot the class leaves free that takes it, with its hull and
 flare terms; NEST EGG +300 credits) and seven UPGRADES (JUMP TANK I-IV
 +10 jump fuel a level, PERK SLOT 2 and 3, STARTER PURSE +250 credits a
-run). **A utility perk the run's class has no free utility slot for**
-(KITE and LANTERN, today's catalogue) is shown owned but greyed, `NO FREE
-UTILITY` / `SLOT ON LANTERN` in its detail, and Enter on it only says `NO
-FREE UTILITY SLOT ON LANTERN` (the owner: *"Grey with a reason, and refuse
-enter"*; `rrnewrun.nofit`, the guest's `nr_nofit` over `nr_nofit_t`, a
-byte of classes a perk). **A purchase changes META in memory only** (`nr_buy`: the
+run). **A utility perk the run's class has no free utility slot for, or
+no slot that takes it** (KITE and LANTERN, today's catalogue; and WIDE
+HOLD on the WREN, PILGRIM and ATLAS, whose hulls have no room for a
+PANNIER, 19.4.1) is shown owned but greyed, `NO SLOT FITS IT` / `ON
+LANTERN` in its detail, and Enter on it only says `NO SLOT FITS IT ON
+LANTERN` (the owner: *"Grey with a reason, and refuse enter"*;
+`rrnewrun.nofit`, the guest's `nr_nofit` over `nr_nofit_t`, a byte of
+classes a perk). *(Until 2026-12-09 the words were `NO FREE UTILITY SLOT
+ON`, which was untrue of a slot that is free but refuses the utility.)* **A purchase changes META in memory only** (`nr_buy`: the
 CROWNS spent, the bit or level set, then `RRRQ_META` with DL 0 copies the
 slot's META into its record in the spine's image and remakes the record's
 sum): NEW RUN's first save writes it with the run, and **Esc to the title
@@ -17257,6 +17260,60 @@ cells. The **cargo mass** is the sum of count x item mass. A breached cell
 second time; **ejecting mission cargo CANCELS its mission** (the owner),
 which Phase 5 applies to the mission record in `run_hooks`.
 
+#### 19.4.1 PANNIER's two cells (`RR_ABI` 127, 2026-12-09)
+
+*Until 2026-12-09 PANNIER was sold and fitted and changed no cell: the
+mask above was the hold's whole truth, and `rrship.util_terms` priced a
+`cells` +2 (+4 on the MAGPIE) that nothing read. It is a real hold now.*
+
+**Which cells.** A fitted PANNIER (in either utility slot; two count as
+one) adds exactly TWO cells, the class's `PANNIER_PMASK`
+(`tools/rrship.py`, proved by `tools/rrshipart.py`'s `PANNIER` table and
+re-found by its selfcheck's search):
+
+| class | base mask | PANNIER's cells | hold with one |
+|---|---|---|---|
+| WREN | `00000707h` (6) | none - refused | 6 |
+| KITE | `00000103h` (3) | `00000204h`: cells 2, 9 | 5 |
+| CORSAIR | `00000303h` (4) | `00000404h`: cells 2, 10 | 6 |
+| MASTIFF | `00000707h` (6) | `00000808h`: cells 3, 11 | 8 |
+| PILGRIM | `001F3F1Fh` (16) | none - refused | 16 |
+| ATLAS | `7F7F7F7Fh` (28) | none - refused (the owner) | 28 |
+| LANTERN | `00000303h` (4) | `00000404h`: cells 2, 10 | 6 |
+| MAGPIE | `000F0F0Fh` (12) | `00001010h`: cells 4, 12 | 14 |
+
+The rule that picks them is the hull art's (REGULUS-SHIPS-ART 3): the
+cells are drawn at the class's OWN zoom and pitch, on the one grid that
+is centred on the base cells and the PANNIER's together, and each must
+lie inside the hull's outline at `COVER_PICK` (0.8) on CGA, the planar
+16-colour adapters and Hercules. One placement whether a PANNIER is
+fitted or not, so the base cells never move when one is. **WREN, PILGRIM
+and ATLAS have no two such cells** - ATLAS by the owner's word and by
+the art, WREN and PILGRIM by the art alone - so a PANNIER is refused on
+them: OUTFIT greys it `HULL HAS NO ROOM` (`st_flegal`, `rrship.fit_why`),
+`rrship.util_ok` says no, and NEW RUN's WIDE HOLD perk is untakeable on
+those three as on any class whose slots refuse its utility (15.10's
+`NO SLOT FITS IT` / `ON <CLASS>`). **The MAGPIE gets two, not the plan's
+four** (REGULUS-SHIPS-PLAN 8.3): its picture has two more cells inside
+the hull at its pitch and not four.
+
+**Who reads the mask.** `rrship.hold_mask(cls, utils)` is the hold's
+cells everywhere a hold is filled, counted or drawn: the station's
+screens (`st_pnmask` in STC, far-called; `st_run`, `st_tmask` for a
+TALK's `give`/`room`), SCR's pods, salvage, work takes and breaches
+(`nv_pmask`, `rl_cpmask`, by the record's utility ids), and the cockpit's
+CARGO well (13.2: `vid_kstrip`'s cells of `vid_pcap` rather than
+`vid_hcap`). The save's FENCE
+(19.7) and `rrshp_fmask` take the class's mask with its PANNIER cells
+ALWAYS (`rrship.fence_mask`), so a record is sound however the slots
+stand - not a spine byte more.
+
+**Taking it off.** Removing, selling or swapping the only PANNIER fitted
+while either of its cells holds anything is refused, greyed `EMPTY THE
+BAY FIRST` (`rrship.outfit_entry`'s `bay_full`, STN's `st_fentry`).
+Empty, the cells simply go; a second PANNIER in the other slot keeps
+them. A breached PANNIER cell is unusable like any other (19.5).
+
 ### 19.5 Hull breach and repair
 
 **Breach** (`rrship.breach_*`). `BREACH_AT` = (171, 85) /256: each time the
@@ -19851,7 +19908,7 @@ ones at 10 / 12.5 / 11.5: a cell's cost follows its pixels, not its
 alignment. An aligned ATLAS (five columns at 32: 5 x 4 = 20 cells, or
 5 x 5 = 25 at a 20-pixel row pitch, which needs a fifth lattice row) saves
 at most what its fewer cells cost, about 40 - 110 ms of an ATLAS open,
-under a tenth; and it cuts ATLAS's lead over a PANNIER'd MAGPIE (16) and
+under a tenth; and it cuts ATLAS's lead over a PANNIER'd MAGPIE (16 then; 14 as built, 19.4.1) and
 PILGRIM (16, or 15) from 1.75x to 1.25x (20) or 1.56x (25). The holds stay
 as they are. **The text straight from tables** was bounded the same way: a
 free canvas (no glyph composed at all) saves 35 / 83 / 39 ms of a WREN
@@ -20920,7 +20977,7 @@ its box). The first two lines start 3 cells in: the ICON's place.
 | | a WEAPON | a UTILITY | a GOOD |
 |---|---|---|---|
 | 0 | name - form and size (`BEAM M`) | name - mode (`PASSIVE`) | name - `TRADE GOOD` (`MISSION CARGO`, `KEEPSAKE`, `SHIP PART`) |
-| 1 | `SPEED 582M/S` or `INSTANT HIT` - `MASS 4T` | `LARGE HULLS`, `USED ONCE`, `INERT` or nothing - `MASS 3T` | `MASS 2T` - `STACK 10` |
+| 1 | `SPEED 582M/S` or `INSTANT HIT` - `MASS 4T` | `LARGE HULLS`, `USED ONCE` or nothing (`INERT` until `RR_ABI` 127: no utility is) - `MASS 3T` | `MASS 2T` - `STACK 10` |
 | 2 | `DAMAGE 18` - `RATE 1.5/S` | what it does (`UTIL_DESC`) | what it is (`GOOD_DESC`) |
 | 3 | `RANGE 2.5KM` - `NRG 20/SHOT` or `NO NRG` | ...its second line | `VALUE 30CR` - `HERE 32CR` (this station's price; in flight `VALUE` alone) |
 | 4 | the rounds: `RACK 3` - `1ST RACK FREE` (for sale), `CARRIES 5` or `ARRIVES EMPTY` (a hold's), `RACK 2/3` - `RSV 9` (fitted); `ON ENERGY: NO ROUNDS` | - | `STATION PAYS 24CR` (a yard's SCRAP its own; in flight nothing) |

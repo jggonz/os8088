@@ -1073,10 +1073,12 @@ def mount_ok(cls, n, wid):
 
 def util_ok(cls, k, uid):
     """Whether utility `uid` may sit in utility slot k of class `cls`: a
-    slot the class has (8.1), THISTLE's large hull (9.2)."""
+    slot the class has (8.1), THISTLE's large hull (9.2), PANNIER's room in
+    the hull (REGULUS-SPEC 19.4.1: none on the WREN, PILGRIM and ATLAS)."""
     u = UTILITIES[uid] if 0 < uid < U_N else None
     c = CLASSES[cls]
-    return (u is not None and k < c['uslots'] and (not u['flags'] & UF_LARGE or c['large']))
+    return (u is not None and k < c['uslots'] and (not u['flags'] & UF_LARGE or c['large'])
+            and (uid != U_PANNIER or PANNIER_PMASK[cls] != 0))
 
 
 def gauge_ok(cls, fits):
@@ -1137,8 +1139,8 @@ def util_ids(cls, utils=None):
 
 def util_terms(cls, utils=None):
     """THE PASSIVES THAT ARE ONLY NUMBERS (plan 11.1, A3u): what a later
-    wave reads, worked out here once - the hold's extra CELLS (PANNIER: +2,
-    the MAGPIE +4, none where the hull has no room - plan 8.3's table), the
+    wave reads, worked out here once - the hold's extra CELLS (PANNIER: +2
+    where the hull has room, 19.4.1; hold_mask is the reader), the
     SALVAGE bonus /256 (the class's + GLEANER's 64, to 255: the salvage
     wave's), NAV's interception ODDS (WARHORN x5/4, HUSH x3/4: a fraction),
     PRIESTHOLE (a cell breach and scan skip: STN, SCR), the galaxy SENSOR
@@ -1152,7 +1154,7 @@ def util_terms(cls, utils=None):
             continue
         r = UTILITIES[u]['terms']
         if u == U_PANNIER:
-            t['cells'] += PANNIER_CELLS.get(c['name'], 0)
+            t['cells'] = bin(PANNIER_PMASK[cls]).count('1')
         elif u == U_GLEANER:
             t['salvage'] = min(255, t['salvage'] + r['salvage'])
         elif u in (U_WARHORN, U_HUSH):
@@ -1164,9 +1166,56 @@ def util_terms(cls, utils=None):
     return t
 
 
-# PANNIER's cells by class (plan 8.3's table, rrshipart's grids): none where
-# the hull's outline has no room at its pitch (WREN, PILGRIM, ATLAS)
-PANNIER_CELLS = {'KITE': 2, 'CORSAIR': 2, 'MASTIFF': 2, 'LANTERN': 2, 'MAGPIE': 4}
+# PANNIER's TWO CELLS by class (REGULUS-SPEC 19.4.1; rrshipart.PANNIER, which
+# picks and proves them inside each hull's outline at the class's own picture,
+# and the selfcheck holds these equal to it): 0 where the hull has no room -
+# the WREN, PILGRIM and ATLAS, which refuse a PANNIER (util_ok). Plan 8.3's
+# MAGPIE +4 is not taken: the item says TWO MORE CELLS, and two it is.
+PANNIER_PMASK = [0, 0x00000204, 0x00000404, 0x00000808, 0, 0, 0x00000404, 0x00001010]
+
+
+def hold_mask(cls, utils=(0, 0)):
+    """THE HOLD'S CELLS (19.4.1): the class's mask, and PANNIER's two when a
+    PANNIER is fitted in either utility slot (the record's id: no class's
+    stock is a PANNIER)."""
+    if cls >= CLASS_N:
+        return 0
+    return CLASSES[cls]['mask'] | (PANNIER_PMASK[cls] if U_PANNIER in tuple(utils)[:2] else 0)
+
+
+def fence_mask(cls):
+    """The FENCE's cells (19.7): every cell the class's hold can ever have,
+    the PANNIER's with it - a saved record whose cells lie in it is sound."""
+    return CLASSES[cls]['mask'] | PANNIER_PMASK[cls]
+
+
+def run_mask(run):
+    """hold_mask of a RUN block's ship record."""
+    sh = run3_at('run_ship')
+    return hold_mask(run[sh + 1], run[sh + 24:sh + 26])
+
+
+def vmask(v):
+    """hold_mask of a station view's ship."""
+    return hold_mask(v['cls'], v['ship']['util'])
+
+
+def bay_lost(v, sl):
+    """The cells the hold LOSES when utility slot `sl` is emptied (or its
+    thing swapped): PANNIER's, when it is the only PANNIER fitted; else 0."""
+    if sl not in (SL_UT1, SL_UT2):
+        return 0
+    u = list(v['ship']['util'])
+    if u[sl - SL_UT1] != U_PANNIER or u[SL_UT2 - sl] == U_PANNIER:
+        return 0
+    return PANNIER_PMASK[v['cls']]
+
+
+def bay_full(v, sl):
+    """OUTFIT's rule (19.4.1, plan 8.1): a PANNIER may not leave its slot -
+    sold, removed or swapped - while a cell it brings holds anything."""
+    lost = bay_lost(v, sl)
+    return any(lost >> i & 1 and v['hold'][i][0] for i in range(CELLS))
 
 
 def derive(cls, parts=(0,) * PART_SLOTS, cargo=0, upg=(0,) * 8):
@@ -1807,7 +1856,7 @@ def run_ok(run, meta, state):
     for k, uid in enumerate(sh['util']):
         if uid not in (0, U_EMPTY) and not util_ok(sh['cls'], k, uid):
             return False
-    mask = CLASSES[sh['cls']]['mask']
+    mask = fence_mask(sh['cls'])                # (19.4.1: PANNIER's cells too)
     if sh['hdmg'] & ~mask:
         return False
     cr, = struct.unpack_from('<I', run, run3_at('run_credits'))
@@ -2281,8 +2330,7 @@ def inv_title(v, tab=0, form='lo', station=False):
     and HOLD n/m right-aligned. -> (text, (a, b) the cells shown un-inverted:
     the tab in front, or None)."""
     w = VIEW_TEXT[form]['title']
-    c = CLASSES[v['cls']]
-    used, cap = hold_counts(v['hold'], c['mask'], v['ship']['hdmg'])
+    used, cap = hold_counts(v['hold'], vmask(v), v['ship']['hdmg'])
     left = ' STATION' if station else ' HOLD  SHIP  PARTS'
     right = ''
     if station or tab == 0:     # the HOLD's load (the cockpit strip's CGO
@@ -2294,7 +2342,7 @@ def inv_cell(v, i):
     """A hold cell's two 3-character lines and its kind (H-S18, H-S21):
     'void' outside the mask (not drawn), 'dmg' breached (a hatch), 'empty',
     'item', 'msn' (mission cargo: the mission ink)."""
-    mask = CLASSES[v['cls']]['mask']
+    mask = vmask(v)
     if not mask >> i & 1:
         return ('', '', 'void')
     if v['ship']['hdmg'] >> i & 1:
@@ -2470,7 +2518,7 @@ def pod_take(run, tloot, tseed, tsrc=None):
     b = bytearray(run)
     sh = run3_at('run_ship')
     cls, hdmg = b[sh + 1], struct.unpack_from('<I', b, sh + 20)[0]
-    mask = CLASSES[cls]['mask'] if cls < CLASS_N else 0
+    mask = run_mask(b)
     hb = run3_at('run_hold')
     h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(CELLS)]
     lo = run3_at('run_loot')
@@ -2579,7 +2627,7 @@ def salvage_take(run, thing):
     b = bytearray(run)
     sh = run3_at('run_ship')
     cls, hdmg = b[sh + 1], struct.unpack_from('<I', b, sh + 20)[0]
-    mask = CLASSES[cls]['mask'] if cls < CLASS_N else 0
+    mask = run_mask(b)
     hb = run3_at('run_hold')
     h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(CELLS)]
     n = salvage_units(thing.trad, thing.tseed, (thing.tflags & S.TF_LOADS) >> 3, salvage_bonus(run))
@@ -2664,7 +2712,7 @@ def work_take(run, kind, sysseed, poi):
     n = work_units(kind, key, salvage_bonus(run) if kind == N_K_WRECK else 0)
     sh = run3_at('run_ship')
     cls, hdmg = b[sh + 1], struct.unpack_from('<I', b, sh + 20)[0]
-    mask = CLASSES[cls]['mask'] if cls < CLASS_N else 0
+    mask = run_mask(b)
     hb = run3_at('run_hold')
     h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(CELLS)]
     h2, left = hold_put(h, mask, hdmg, WORK_ITEM[kind], n)
@@ -2859,7 +2907,7 @@ def breach_run(run, hull, hull_max):
     h = [(b[hb + 2 * i], b[hb + 2 * i + 1]) for i in range(CELLS)]
     gseed = struct.unpack_from('<H', b, _G().run_at('run_gseed', 3))[0]
     jumps = struct.unpack_from('<H', b, _G().run_at('run_jumps', 3))[0]
-    h, ship, lost = breach_apply(h, CLASSES[cls]['mask'], dict(brk=b[sh_at + 18],
+    h, ship, lost = breach_apply(h, run_mask(b), dict(brk=b[sh_at + 18],
                                  hdmg=struct.unpack_from('<I', b, sh_at + 20)[0]),
                                  hull, hull_max, gseed, jumps)
     b[hb:hb + 2 * CELLS] = hold_bytes(h)
@@ -4046,8 +4094,7 @@ def stn_take(v, st, sel, cell=None):
 def stn_title(v, st, form='lo'):
     """The station's title row: its NAME at the left, the hold's load right."""
     w = VIEW_TEXT[form]['title']
-    c = CLASSES[v['cls']]
-    used, cap = hold_counts(v['hold'], c['mask'], v['ship']['hdmg'])
+    used, cap = hold_counts(v['hold'], vmask(v), v['ship']['hdmg'])
     left = ' ' + st['name'] + (' RECYCLER' if st.get('yard') else '')   # (19.18.12)
     right = '%d/%d %dT ' % (used, cap, hold_mass(v['hold'], v.get('arm')))
     return left + right.rjust(w - len(left))
@@ -4201,7 +4248,7 @@ def fit_why(v, sl, it):
     """OUTFIT's FIT RULES (19.18.6): why item `it` (a weapon for a mount, a
     utility for a utility slot; an instance by its entry) may not sit in
     slot `sl` - MISSILES GO ON THE ALT, TOO BIG FOR THIS MOUNT, ONE GAUGE
-    WEAPON ONLY, LARGE HULLS ONLY - or None. The guest's st_flegal, shared
+    WEAPON ONLY, LARGE HULLS ONLY, HULL HAS NO ROOM (a PANNIER, 19.4.1) - or None. The guest's st_flegal, shared
     by OUTFIT's fit and a talk's install (20.13.1)"""
     x = item(it, v.get('arm'))
     k = v['cls']
@@ -4217,6 +4264,8 @@ def fit_why(v, sl, it):
         return None
     if UTILITIES[x['part']]['flags'] & UF_LARGE and not CLASSES[k]['large']:
         return 'LARGE HULLS ONLY'
+    if x['part'] == U_PANNIER and not PANNIER_PMASK[k]:
+        return 'HULL HAS NO ROOM'
     return None
 
 
@@ -4352,6 +4401,8 @@ def outfit_entry(v, st, sl, row):
     gauge_ok), ARMOURY FULL."""
     kind, d = row
     cr = v['credits']
+    if kind in (O_SELL, O_REMOVE, O_FIT) and bay_full(v, sl):
+        return False, 'EMPTY THE BAY FIRST', None
     if kind == O_SELL:
         if st['svc'] & SVC_MARKET:
             return False, 'NO MARKET HERE', None
@@ -4362,7 +4413,7 @@ def outfit_entry(v, st, sl, row):
         fee = thing_fee(th)
         if cr < fee:
             return False, 'NEED %dCR' % fee, None
-        if hold_put(v['hold'], CLASSES[v['cls']]['mask'], v['ship']['hdmg'], I_ARMOURY, 1)[1]:
+        if hold_put(v['hold'], vmask(v) & ~bay_lost(v, sl), v['ship']['hdmg'], I_ARMOURY, 1)[1]:
             return False, 'HOLD FULL', None
         if (any(th[1]) or th[2]) and arm_free(v) is None:
             return False, 'ARMOURY FULL', None
@@ -4430,7 +4481,7 @@ def outfit_take(v, st, sl, row):
         th = slot_thing(v, sl)
         v['credits'] -= thing_fee(th)
         v, put = thing_put(v, th)
-        v['hold'] = hold_put(v['hold'], CLASSES[v['cls']]['mask'], sh['hdmg'], put[0], 1)[0]
+        v['hold'] = hold_put(v['hold'], vmask(v) & ~bay_lost(v, sl), sh['hdmg'], put[0], 1)[0]
         slot_clear(v['ship'], sl)
         return v
     if kind == O_UP:
@@ -4576,7 +4627,7 @@ def market_entry(v, st, k):
     pr = item_price(st, it)
     if v['credits'] < pr:
         return False, 'NEED %dCR' % pr, None
-    _, left = hold_put(v['hold'], CLASSES[v['cls']]['mask'], v['ship']['hdmg'], it, 1)
+    _, left = hold_put(v['hold'], vmask(v), v['ship']['hdmg'], it, 1)
     if left:
         return False, 'HOLD FULL', None
     if first_rack(it) and arm_free(v) is None:
@@ -4596,7 +4647,7 @@ def market_take(v, st, k):
         v['arm'] = list(v.get('arm') or [ARM_EMPTY] * ARMOURY_N)
         v['arm'][n] = (ITEMS[it]['part'], 0, 0, r)
         it = I_ARMOURY + n
-    v['hold'] = hold_put(v['hold'], CLASSES[v['cls']]['mask'], v['ship']['hdmg'], it, 1)[0]
+    v['hold'] = hold_put(v['hold'], vmask(v), v['ship']['hdmg'], it, 1)[0]
     return v
 
 
@@ -4655,7 +4706,8 @@ FX_WORDS = {(False, FX_HEAT): 'OVERHEATS', (False, FX_DRAW): 'CHARGED SHOT',
             (False, FX_BURST): 'FIRES A BURST',
             (True, FX_PAIR): 'TWO AT A PRESS', (True, FX_EMP): 'DRAINS SHIELDS',
             (True, FX_TRUE): 'IGNORES FLARES'}     # (short: DPS shares their line)
-UF_WORD = ((UF_LARGE, 'LARGE HULLS'), (UF_ONCE, 'USED ONCE'), (UF_LATER, 'INERT'))
+UF_WORD = ((UF_LARGE, 'LARGE HULLS'), (UF_ONCE, 'USED ONCE'))     # (UF_LATER's INERT
+                                        # retired: MASTHEAD works when fitted)
 GOOD_WORD = ((ITF_MISSION, 'MISSION CARGO'), (ITF_KEEP, 'KEEPSAKE'), (ITF_PART, 'SHIP PART'))
 
 
@@ -4905,7 +4957,7 @@ STNC = [('role', '9s'), ('mask', 'I'), ('latc', 'B'), ('latr', 'B'),
         ('speed', 'H'), ('turn', 'B'), ('hull', 'H'), ('shield', 'H'), ('energy', 'H'),
         ('armour', 'B'), ('plant', 'B'), ('drive', 'B'), ('mass', 'B'), ('gun', 'B'),
         ('alt', 'B'), ('out0', 'H'), ('out1', 'H'), ('jtank', 'B'), ('stank', 'B'),
-        ('flares', 'B')]
+        ('flares', 'B'), ('pmask', 'I')]
 STNC_FMT = '<' + ''.join(f for _, f in STNC)
 STNC_SIZE = struct.calcsize(STNC_FMT)
 STNP = [('slot', 'B'), ('mass', 'B'), ('plant', 'B'), ('armour', 'B'), ('shield', 'B'),
@@ -4926,7 +4978,8 @@ def stn_layout(cls, form):
     zoom, pitch = A.prove_mask(c, cells, ad)
     W, H = A.AREA[ad]['w'], A.AREA[ad]['h']
     polys = A.pixel_outline(c[1], ad, zoom)
-    g = A.grid(ad, c[2], A.raster(polys, W, H), pitch)
+    pn = A.PANNIER[c[0]]                # (19.4.1: ONE placement, the class's own
+    g = A.grid(ad, pn[0] if pn else c[2], A.raster(polys, W, H), pitch)    # picture)
     gx, gy = g[(0, 0)][:2]
     if form == 'herc':
         gx //= 2
@@ -4995,7 +5048,9 @@ def emit_stn(outdir):
     L += ['%ifdef STN_HASWORDS', ' %define STN_OUTP(x) x', '%else', ' %define STN_OUTP(x) 0', '%endif']
     L.append('stn_classes:')
     for k, c in enumerate(CLASSES):
-        lat = A.CLASSES[k][2]
+        fm = fence_mask(k)              # (19.4.1: the lattice drawn is every cell
+        lat = (max(i % LAT_W for i in range(CELLS) if fm >> i & 1) + 1,     # the hold
+               max(i // LAT_W for i in range(CELLS) if fm >> i & 1) + 1)    # can have)
         assert len(c['role']) <= 8, c['role']   # NUL-ended in 9 (the name: FS_PNAMES)
         L.append('    db ' + ', '.join(str(x) for x in c['role'].encode().ljust(9, b'\0')))
         L.append('    dd 0x%08X' % c['mask'])
@@ -5007,6 +5062,7 @@ def emit_stn(outdir):
                                                   S.wk(c['w'][0]), S.wk(c['w'][1])))
         L.append('    dw STN_OUTP(stn_out%d_0), STN_OUTP(stn_out%d_1)' % (k, k))
         L.append('    db %d, %d, %d' % (c['jtank'], c['stank'], c['flares']))
+        L.append('    dd 0x%08X' % PANNIER_PMASK[k])
     L.append('stn_stats:          ; derive(class): the stock block STN loads (19.3)')
     for k in range(CLASS_N):
         b = derive(k)
@@ -5039,7 +5095,7 @@ def emit_stn(outdir):
                     ('PIRATE', STN_NUM['pirate']), ('IW0', STN_IW0), ('IU0', STN_IU0),
                     ('STOCKN', STOCK_N), ('NOPOI', NO_POI), ('KSTATION', N_.K_STATION),
                     ('MREFINERY', G_.M_REFINERY), ('TIERMAX', TIER_MAX),
-                    ('YARD', STN_NUM['yard']), ('ISCRAP', I_SCRAP)):
+                    ('YARD', STN_NUM['yard']), ('ISCRAP', I_SCRAP), ('UPANNIER', U_PANNIER)):
         L.append('STN_N%s equ %d' % (nm, val))
     L.append('stn_level: db %s' % ', '.join(str(x) for x in STN_NUM['level']))
     L.append('stn_jstock: db %s' % ', '.join(str(x) for x in STN_NUM['jstock']))
@@ -5115,7 +5171,7 @@ def emit_fence(outdir):
          'RRSHP_SLOTS equ %d' % PART_SLOTS,
          'RRSHP_IARM equ %d' % I_ARMOURY, 'RRSHP_ARMN equ %d' % ARMOURY_N, 'RRSHP_ARMPART equ %d' % ARM_PART,
          '%macro RRSHP_FENCE 0',
-         'rrshp_fmask: dd %s' % ', '.join('0x%08X' % c['mask'] for c in CLASSES),
+         'rrshp_fmask: dd %s' % ', '.join('0x%08X' % fence_mask(k) for k in range(CLASS_N)),
          'rrshp_fpslot: db %s' % ', '.join(str(0xFF if p is None else p['slot']) for p in PARTS),
          'rrshp_fstack: db %s' % ', '.join(str(0 if it is None else it['stack']) for it in ITEMS),
          # (RR_ABI 53) a row a WEAPON and a UTILITY: the (class, mount or
@@ -5269,6 +5325,9 @@ def emit_load(outdir):
          'rl_kdrop: db %s' % ', '.join(str(enemy_fit(e, t)[n][0]) for e in range(len(S.SHIP_NAMES))
                                        for t in range(8) for n in range(2)),
          'rl_cmask: dd %s' % ', '.join('0x%08X' % c['mask'] for c in CLASSES),
+         # (19.4.1) PANNIER's cells by class, and its id: nv_pmask's
+         'rl_cpmask: dd %s' % ', '.join('0x%08X' % m for m in PANNIER_PMASK),
+         'RL_PANNIER equ %d' % U_PANNIER,
          # (RR_SIMVER 39, 12.10.9) SALVAGE: a class's bonus and stock utilities,
          # GLEANER's id and bonus, a load's rule, the SCRAP item
          'rl_csalv: db %s' % ', '.join(str(c['salvage']) for c in CLASSES),
@@ -5456,6 +5515,19 @@ def selfcheck():
     check([c[0] for c in A.CLASSES] == CLASS_NAMES[:ART_CLASSES], 'rrshipart\'s classes')
     check([A.mask_dd(A.pick_mask(c)[0]) for c in A.CLASSES] == [c['mask'] for c in CLASSES[:ART_CLASSES]],
           'the masks are not rrshipart.pick_mask\'s')
+    # (19.4.1) PANNIER's two cells are the art's, outside the class's own,
+    # and refused where there are none; the hold reads them only when fitted
+    check(PANNIER_PMASK == [A.pannier_mask(c[0]) for c in A.CLASSES], 'PANNIER_PMASK is not rrshipart.PANNIER\'s')
+    for k, c in enumerate(CLASSES):
+        pm = PANNIER_PMASK[k]
+        check(pm & c['mask'] == 0 and bin(pm).count('1') in (0, 2), '%s: PANNIER\'s cells' % c['name'])
+        check(util_ok(k, c['uslots'] - 1, U_PANNIER) == bool(pm), '%s: PANNIER fits where it has no room' % c['name'])
+        check(hold_mask(k, (U_PANNIER, 0)) == c['mask'] | pm and hold_mask(k, (0, 0)) == c['mask'],
+              '%s: hold_mask' % c['name'])
+    check([CLASS_NAMES[k] for k in range(CLASS_N) if not PANNIER_PMASK[k]] == ['WREN', 'PILGRIM', 'ATLAS'],
+          'the classes that refuse a PANNIER moved')
+    check(util_terms(KITE, [U_PANNIER, 0])['cells'] == 2 and util_terms(MAGPIE, [U_PANNIER, 0])['cells'] == 2,
+          'PANNIER is TWO more cells')
     check((A.AREA['cga']['w'], A.AREA['cga']['h']) == VIEW_GRID['lo'] and
           (A.AREA['herc']['w'], A.AREA['herc']['h']) == VIEW_GRID['herc'] and A.MIN_PITCH == (CELL_W, CELL_H),
           'the grid areas are not the art\'s')
@@ -5677,8 +5749,8 @@ def selfcheck():
             ('slot not its position', lambda b: (unlock(b), b.__setitem__(5, 3))),
             ('routing 3', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_ship') + 11, 3))),
             ('class 6', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_ship') + 1, 6))),
-            ('an item outside the mask', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_hold') + 2 * 2, I_ORE),
-                                                    b.__setitem__(R + run3_at('run_hold') + 2 * 2 + 1, 1))),
+            ('an item outside the mask', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_hold') + 2 * 3, I_ORE),
+                                                    b.__setitem__(R + run3_at('run_hold') + 2 * 3 + 1, 1))),
             ('a count past the stack', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_hold') + 2 * 0 + 1, 11))),
             ('item 0 with a count', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_hold') + 2 * 8 + 1, 2))),
             ('an unknown item', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_hold') + 2 * 8, ITEM_N),
@@ -5690,7 +5762,8 @@ def selfcheck():
             ('WREN not unlocked', lambda b: (unlock(b), b.__setitem__(SL_META + META_UNLOCKED, 1 << KITE)))):
         check(doctored(fn) == SW_BAD, 'red arm: %s passed the fence' % what)
     # the KITE's mask is cells 0, 1, 8 (its claws), FOOD in 0, EFFECTS in 1
-    check(CLASSES[KITE]['mask'] == 0x103, 'the KITE\'s mask moved: the red arms above assume it')
+    check(CLASSES[KITE]['mask'] == 0x103 and fence_mask(KITE) == 0x307,
+          'the KITE\'s mask moved: the red arms above assume it (cell 3 outside even a PANNIER\'s)')
     # 9. the run's end: an abandon pays as a death, counted as an abandon
     w, r = load_slot(recs[1], 1)
     e = load_slot(run_end(r, SS_ABANDONED), 1)

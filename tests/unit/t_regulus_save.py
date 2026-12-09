@@ -270,9 +270,11 @@ def spine(img, S):
         ("THISTLE on a KITE", lambda b: (unlock(b), b.__setitem__(sh + 24, R.U_THISTLE))),
         ("a KITE's second utility slot", lambda b: (unlock(b), b.__setitem__(sh + 25, R.U_MANTLE))),
         ("a utility past the table", lambda b: (unlock(b), b.__setitem__(sh + 24, R.U_N))),
-        ("a breach outside the mask", lambda b: (unlock(b), struct.pack_into("<I", b, sh + 20, 4))),
-        ("an item outside the mask", lambda b: (unlock(b), b.__setitem__(hd + 4, 2),
-                                                b.__setitem__(hd + 5, 1))),
+        # (RR_ABI 127, 19.4.1: the fence's mask has the PANNIER's cells too -
+        # the KITE's are 2 and 9, so cell 3 is outside every hold it can have)
+        ("a breach outside the mask", lambda b: (unlock(b), struct.pack_into("<I", b, sh + 20, 8))),
+        ("an item outside the mask", lambda b: (unlock(b), b.__setitem__(hd + 6, 2),
+                                                b.__setitem__(hd + 7, 1))),
         ("a count past the stack", lambda b: (unlock(b), b.__setitem__(hd + 1, 11))),
         ("item 0 with a count", lambda b: (unlock(b), b.__setitem__(hd + 17, 2))),
         ("an unknown item", lambda b: (unlock(b), b.__setitem__(hd + 16, R.ITEM_N),

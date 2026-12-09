@@ -370,6 +370,80 @@ def prove_mask(cls, cells, adapter):
     return None
 
 
+# PANNIER, the cargo bay extender (REGULUS-SPEC 19.4.1): TWO more cells where
+# the hull has room AT ITS PRESENT PICTURE - the zoom and pitch the class's
+# own mask is drawn at on each adapter (prove_mask), unchanged, so that the
+# hull looks the same with or without one. The class's grid is placed as if
+# its lattice were CENTRE (grid's centring, the extra columns or rows taken
+# into the centring), its own cells still at least COVER_PICK inside the
+# outline, and the two new cells too, on every adapter. ONE placement a class
+# whether or not a PANNIER is fitted: the guest keeps one grid record. Picked
+# by pannier_search (the smallest CENTRE that holds two, then the pair best
+# covered on its worst adapter, ties by index) and proved by the selfcheck;
+# None where no CENTRE holds two (the class refuses a PANNIER: util_ok).
+#   class: (CENTRE lattice, the two cells (col, row))
+PANNIER = {
+    "WREN": None, "KITE": ((4, 2), ((2, 0), (1, 1))), "CORSAIR": ((4, 2), ((2, 0), (2, 1))),
+    "MASTIFF": ((4, 2), ((3, 0), (3, 1))), "PILGRIM": None, "ATLAS": None,
+    "LANTERN": ((4, 2), ((2, 0), (2, 1))), "MAGPIE": ((5, 3), ((4, 0), (4, 1))),
+}
+PANNIER_N = 2
+
+
+_LAY = {}
+
+
+def _base_lay(cls, cells, adapter):
+    """The class's own picture on an adapter: (raster, pitch, W, H)."""
+    k = (cls[0], tuple(sorted(cells)), adapter)
+    if k not in _LAY:
+        a = AREA[adapter]
+        zoom, pitch = prove_mask(cls, cells, adapter)
+        _LAY[k] = raster(pixel_outline(cls[1], adapter, zoom), a["w"], a["h"]), pitch, a["w"], a["h"]
+    return _LAY[k]
+
+
+def pannier_cover(cls, cells, centre, extra, adapter):
+    """The worst cover of the class's cells and `extra` with the grid
+    centred as `centre` at the class's own zoom and pitch, or None when the
+    centred grid leaves the area."""
+    mr, pitch, W, H = _base_lay(cls, cells, adapter)
+    if centre[0] * pitch[0] + 1 > W or centre[1] * pitch[1] + 1 > H:
+        return None
+    g = grid(adapter, centre, mr, pitch)
+    if any(c not in g for c in list(cells) + list(extra)):
+        return None
+    return min(coverage(mr, g[c]) for c in list(cells) + list(extra))
+
+
+def pannier_search(cls, cells):
+    """-> (CENTRE, the two cells) or None: PANNIER's rule above, searched."""
+    import itertools
+    for area_ in range(cls[2][0] * cls[2][1] + 1, 33):
+        best = None
+        for C in range(cls[2][0], 9):
+            for R in range(cls[2][1], 5):
+                if C * R != area_:
+                    continue
+                free = [(i, j) for j in range(R) for i in range(C) if (i, j) not in cells]
+                for pr in itertools.combinations(free, PANNIER_N):
+                    cov = [pannier_cover(cls, cells, (C, R), pr, ad) for ad in AREA]
+                    if any(c is None or c < COVER_PICK for c in cov):
+                        continue
+                    key = (-min(cov), sorted(j * 8 + i for i, j in pr))
+                    if best is None or key < best[0]:
+                        best = (key, ((C, R), pr))
+        if best:
+            return best[1]
+    return None
+
+
+def pannier_mask(name):
+    """The PANNIER's two cells as a mask dword (0: the class refuses one)."""
+    p = PANNIER[name]
+    return mask_dd(p[1]) if p else 0
+
+
 def mask_dd(cells):
     v = 0
     for i, j in cells:
@@ -657,6 +731,18 @@ def selfcheck():
         lo = lattice_outline(cls[1])
         if sum(len(q) for q in lo) > 48 or any(not (0 <= x < 64 and 0 <= y < 32) for q in lo for x, y in q):
             fails.append("%s: 64x32 outline %s" % (cls[0], lo))
+    for k, cls in enumerate(ALL_CLASSES):         # PANNIER's two cells (19.4.1)
+        own = pick_mask(cls)[0]
+        got = pannier_search(cls, own)
+        if got != PANNIER[cls[0]]:
+            fails.append("%s: PANNIER %s, the search finds %s" % (cls[0], PANNIER[cls[0]], got))
+        if got and (set(got[1]) & set(own) or any(i >= 8 or j >= 4 for i, j in got[1])):
+            fails.append("%s: PANNIER's cells %s" % (cls[0], got[1]))
+    # red arm: PANNIER's rule refuses a cell outside the hull (the KITE's
+    # bay at its far corner, where the claws are not)
+    kite = ALL_CLASSES[1]
+    if pannier_cover(kite, pick_mask(kite)[0], (4, 2), ((3, 1), (2, 1)), "cga") >= COVER_PICK:
+        fails.append("red arm: a PANNIER cell off the KITE's hull was not refused")
     # red arm: a cell far outside the hull must be refused
     full = [(i, j) for j in range(4) for i in range(7)]
     if prove_mask(("KITE", "raider", (7, 4), 28, ""), full, "cga") is not None:
@@ -671,7 +757,8 @@ def selfcheck():
             print("rrshipart: FAIL", f)
         return 1
     print("rrshipart: selfcheck ok (%d hulls proved and in budget, %d class masks inside their outlines "
-          "on 3 adapters)" % (len(names), len(ALL_CLASSES)))
+          "on 3 adapters; PANNIER's cells on %d of them)"
+          % (len(names), len(ALL_CLASSES), sum(1 for v in PANNIER.values() if v)))
     return 0
 
 

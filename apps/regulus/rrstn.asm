@@ -1191,10 +1191,9 @@ st_run:
     mov si, ax
     RR_JROW st_jrow             ; (15.10: the run's jump tank, CROWNS level)
     mov [st_cls], si
-    mov ax, [si + STNC_MASK]
-    mov [st_mask], ax
-    mov ax, [si + STNC_MASK + 2]
-    mov [st_mask + 2], ax
+    mov al, 0FFh                ; THE HOLD'S CELLS (19.4.1: a PANNIER's too)
+    call st_pnmask
+    mov si, [st_cls]
     mov bx, [st_ly]
     mov bx, [bx + LT_OUT]
     mov si, [si + bx]           ; the outline: gx, gy, pw, ph, npoly, ...
@@ -2919,14 +2918,43 @@ st_fentry:
     cmp bl, O_UP
     je .up
     cmp bl, O_FIT
-    je .fit
+    jne .b0
+    jmp .fit
+.b0:
     cmp bl, O_SELL
-    je .sel
+    je .bay
     cmp bl, O_REMOVE
-    jne .w0
-    jmp .rem
-.w0:
+    je .bay
     jmp .w
+.bay:                           ; SELL, REMOVE (19.4.1, rrship.bay_full)
+    call .bq
+    jc .bf
+    cmp byte [st_frw], O_SELL
+    je .sel
+    jmp .rem
+.bf:
+    mov si, st_s_bay            ; EMPTY THE BAY FIRST
+    jmp .tw
+.bq:                            ; -> CF=1: a lone PANNIER leaves a cell of
+    mov al, [st_fcode]          ; its own holding something; st_mask the
+    sub al, SL_UT1              ; cells left after its going (REMOVE's and
+    call st_pnmask              ; a FIT's room) until .w
+    xor bx, bx
+.bl:
+    shr dx, 1
+    rcr ax, 1
+    jnc .bn
+    cmp byte [es:RRST_RUN + RRRN_HOLD + bx], 0
+    stc
+    jne .bx
+.bn:
+    inc bx
+    inc bx
+    mov cx, ax
+    or cx, dx
+    jnz .bl                     ; (CF 0: OR clears it)
+.bx:
+    ret
 .sel:                           ; SELL (19.18.11): the thing's price here,
     mov si, st_s_nomkt          ; the bank after it (no market: the fact)
     test byte [st_svc], RRSS_MARKET
@@ -3071,6 +3099,8 @@ st_fentry:
     mov ax, STN_NSWMIN
 .f2:
     mov [st_ffee], ax
+    call .bq                    ; (19.4.1: after the fee, which the row shows)
+    jc .bf
     mov byte [st_t2], 0         ; (an old mount's need of an ARMOURY entry)
     call st_flegal              ; OUTFIT's FIT RULES (rrship.fit_why)
     jnc .f3
@@ -3161,6 +3191,8 @@ st_fentry:
 .tw:
     call st_dcat
 .w:
+    mov al, 0FFh                ; (19.4.1: the hold's cells as they are)
+    call st_pnmask
     mov si, st_db               ; (the line, kept apart from st_db)
     mov di, st_fwb
 .cw:
@@ -3202,6 +3234,9 @@ st_ftake:
     je .sr
     call st_thput
     push ax
+    mov al, [st_fcode]          ; (19.4.1: a cell the hold keeps after it)
+    sub al, SL_UT1
+    call st_pnmask
     call st_hempty
     pop ax
     shl cx, 1
@@ -3224,6 +3259,8 @@ st_ftake:
     shl bx, 1
     mov [es:RRST_RUN + RRRN_HOLD + bx], ax
 .done:
+    mov al, 0FFh                ; (19.4.1) the hold's cells after the change
+    call st_pnmask
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_REFIT], 1
     call st_pstat
@@ -7673,6 +7710,7 @@ st_s_dmkt:  db 'ENTER: SEE THE MARKET', 0
 st_s_forsale: db 'FOR SALE', 0
 st_s_buy1:  db 'BUY 1 ', 0
 st_s_hfull: db 'HOLD FULL', 0
+st_s_bay:   db 'EMPTY THE BAY FIRST', 0     ; (19.4.1: a PANNIER's cells)
 st_s_fmkt:  db 'ENTER:BUY ESC:MENU', 0
 st_s_noarm: db 'NO MUNITIONS HERE', 0
 st_s_nofuel: db 'NO FUEL HERE', 0

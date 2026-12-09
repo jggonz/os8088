@@ -784,8 +784,9 @@ st_putl:
     jmp st_plrs
 .l1:
     push si
-    mov al, [st_pwid]           ; LARGE HULLS, USED ONCE, INERT (the first
-    mov bl, RRU_ROWSZ           ; of them), or nothing
+    mov al, [st_pwid]           ; LARGE HULLS, USED ONCE (the first of
+    mov bl, RRU_ROWSZ           ; them), or nothing (UF_LATER's INERT
+                                ; retired: MASTHEAD works when fitted)
     mul bl
     mov bx, ax
     mov al, [bx + rru_row + RRUR_FLAGS]
@@ -794,9 +795,6 @@ st_putl:
     jnz .f
     mov si, st_s_uonce
     test al, RRUF_ONCE
-    jnz .f
-    mov si, st_s_ulater
-    test al, RRUF_LATER
     jnz .f
     mov si, st_s0
 .f:
@@ -1005,7 +1003,6 @@ st_s_empty:  db 'ARRIVES EMPTY', 0
 st_s_carr:   db 'CARRIES ', 0
 st_s_ularge: db 'LARGE HULLS', 0
 st_s_uonce:  db 'USED ONCE', 0
-st_s_ulater: db 'INERT', 0
 st_s_gmsn:   db 'MISSION CARGO', 0
 st_s_gkeep:  db 'KEEPSAKE', 0
 st_s_gpart:  db 'SHIP PART', 0

@@ -401,8 +401,9 @@ def fitting(pg, st, r0, c0, w):
 # =====================================================================
 def nofit(st, i):
     """(the owner, 2026-12-08: "Grey with a reason, and refuse enter") a
-    UTILITY perk the run's class has no free utility slot for -> the class's
-    name, else None (rrship.run_start_terms' rule, a pick alone)"""
+    UTILITY perk the run's class has no free utility slot for, or none that
+    takes it (a PANNIER where the hull has no room, REGULUS-SPEC 19.4.1) ->
+    the class's name, else None (rrship.run_start_terms' rule, a pick alone)"""
     e = S.CATALOGUE[i]
     cls = st["cls"]
     if e["kind"] != S.CK_PERK or e["op"] != S.OP_UTIL or cls is None:
@@ -539,8 +540,8 @@ def detail_state(pg, st, i, r, c, w):
             picked = [S.PERK_IDS[q - 1] for q in st["picks"] if q]
             nf = nofit(st, i)
             if nf and i not in picked:
-                pg.put(r, c, "NO FREE UTILITY", SL["LAB"] | DIM, w)
-                pg.put(r + 1, c, "SLOT ON %s" % nf, SL["LAB"] | DIM, w)
+                pg.put(r, c, "NO SLOT FITS IT", SL["LAB"] | DIM, w)
+                pg.put(r + 1, c, "ON %s" % nf, SL["LAB"] | DIM, w)
                 return
             t = "FITTED THIS RUN" if i in picked else "ENTER FITS IT"
         else:
@@ -709,7 +710,7 @@ def press(st, key):
         k = S.PERK_IDS.index(i) + 1
         nf = nofit(st, i)
         if nf and k not in st["picks"]:
-            st["msg"] = "NO FREE UTILITY SLOT ON %s" % nf
+            st["msg"] = "NO SLOT FITS IT ON %s" % nf
             return st, None
         if k in st["picks"]:
             st["picks"].remove(k)

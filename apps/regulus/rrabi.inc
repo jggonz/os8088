@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 126         ; the spine refuses a module built with another
+RR_ABI          equ 127         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -462,6 +462,10 @@ RR_ABI          equ 126         ; the spine refuses a module built with another
                                 ; squares, the lamps) out of THE FRONT into
                                 ; STC, read cs: (19.13.3): the front 26
                                 ; bytes shorter in all three
+                                ; 127: PANNIER's two hold cells (19.4.1):
+                                ; the class record's STNC_PMASK, STC's
+                                ; st_pnmask entry, the fence's masks a
+                                ; PANNIER's cells too, SCR's rl_cpmask
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

@@ -719,7 +719,7 @@ class Run(object):
         return True
 
     def mask(self):
-        return SH.CLASSES[self.cls]['mask']
+        return SH.hold_mask(self.cls, self.sh['util'])     # (19.4.1: a PANNIER's cells)
 
     def breach(self):
         h, sh, lost = SH.breach_apply(self.v['hold'], self.mask(), self.sh, self.sh['hull'],
