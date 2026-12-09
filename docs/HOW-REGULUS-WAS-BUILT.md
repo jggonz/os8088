@@ -6980,6 +6980,32 @@ releases the pin after the kill. One thing the row does not
 assert: the GAS CLOUD's note was in the message cell on one run of three,
 so it is reported, not checked.
 
+## RESULT's view: a scene by the ending (`RR_ABI` 133, 2026-12-09)
+
+The RESULT screen had a view box with nothing in it: its mode row was
+`M1.FRAME` alone, so the last flight frame sat there frozen. The owner
+approved a scene per ending, drawn by the pipeline that turns the title's
+ship (REGULUS-SPEC 18.22.2). SHL's new `sh_rscene` writes the SCENE packet
+from `sh_rend`/`sh_rres` and nothing else, and RESULT's row gained
+`W2.DRAW` and `V.PRESENT`. A win, an escape, a fight that ended and CONTACT
+LOST show the ship turning, as on the title. KILLED and DESTROYED show the
+debris fields with no ship. REGULUS shows the ship in front of the Dyson
+template. ADRIFT shows the ship rolled and drifting. STRANDED needed a
+picture that did not exist yet, a jump gate seen flat-on. It became a
+twelfth backdrop template (`RRBD_GATE` 15), not a prop, so it costs one
+op list in R3D (+162 bytes per build) and no new code. That was measured
+against the tightest block first: Hercules plus a colour card kept 256
+bytes of its 416, so the packet-lines fallback was never needed. The
+launch claim moved 370KB -> 371KB, all of it SHL's +389.
+
+Two things only looking caught. The Dyson sphere was cut off by
+Hercules's taller view, so it moved and shrank. The wreck read as a speck
+at 200 units, so it came in to 150. One bug only the row caught: the field
+copy's `rep movsw` ate the flags in CL, so the wreck never drifted. The new
+row `regulus-result-scene` runs SHL's own bytes under Unicorn for every
+ending, class and layout against `tools/rrtitle.py`'s model. Its red arms
+are a wrong scene key and the roll's sine swapped for its cosine.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

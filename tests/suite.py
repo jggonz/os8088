@@ -4140,6 +4140,17 @@ SOAK = [
         "differing from FULL; GENVER 5's forms over 512 systems through "
         "bd_fields. Red: a ringed giant drawn at 1.6x leaves its box; a "
         "record with the DYSON form written in is seen"),
+    Row("regulus-result-scene", "soak", py("tests/unit/t_regulus_rscene.py"), 6.0,
+        "REGULUS-SPEC 18.22.2 (RR_ABI 133): RESULT's VIEW - SHL's sh_rscene as "
+        "ASSEMBLED (build/rrshl.bin, under unicorn's 8086) writes the SCENE packet "
+        "tools/rrtitle.py's result_scene does, byte for byte, for all nine endings "
+        "(KILLED, REGULUS, STRANDED, ADRIFT; FIGHT OVER, YOU WON, DESTROYED, ENEMY "
+        "ESCAPED, CONTACT LOST) x eight classes x both layouts x four ticks, over a "
+        "SCENE full of a flight's leftovers; its first packet ends the sub-window; "
+        "every scene lights pixels in the view on CGA, Hercules and VGA (the box is "
+        "never empty); the mode row runs W2.DRAW and V.PRESENT. Red arms: KILLED "
+        "made SHIP's in sh_rsk, ADRIFT's tilt sine made its cosine",
+        needs=("nasm", "unicorn"), wants=("build/rrshl.bin",)),
     Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 125.0,
         "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
         "build) run under unicorn's 8086 with a spine of the row's own "
