@@ -327,10 +327,11 @@ snd_detach:
     push cx
     cmp byte [drv_up], 0
     je .out
-    cmp byte [mix_kind], 0      ; the test is HERE and not in mix_detach:
-    je .nomix                   ; with no mixer that code may not be in the
-    call mix_detach             ; claim any more (SPEC.md 34.15.1). Restores
-.nomix:                         ; only the exposed mixer registers
+    mov byte [mix_kind], 0      ; THE MIXER IS LEFT AS IT IS: its levels are
+                                ; the user's, and DOS mode's suspend is this
+                                ; detach, so a restore here took every level
+                                ; back to the boot's for the DOS program and
+                                ; the reload after it (SPEC.md 34.15)
     call mpu_detach             ; a module that was playing, silenced
     call sbl_detach             ; the Sound Blaster FIRST: it is the tier
                                 ; with an interrupt vector and a worker task

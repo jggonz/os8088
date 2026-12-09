@@ -73,8 +73,8 @@ Any key or a click dismisses the information card.
 ## Good to know
 
 Mixer writes no settings file. Closing its window leaves the card at the
-chosen levels. Unloading the sound driver restores the settings it found
-when it loaded. If the driver is unavailable, Mixer says **Mixer unavailable**
+chosen levels. They stay there when the sound driver is unloaded, and
+while a DOS session runs. If the driver is unavailable, Mixer says **Mixer unavailable**
 and directs you to load Sound on the Control Panel's Drivers page.
 
 The PC Speaker input is the card's input from that speaker, where connected.

@@ -159,3 +159,9 @@ restart is an `int 19h` that resets no card, which is the same probe a DOS
 mode reload makes. This branch's driver found 330h both times. On the same
 machine Mixer showed Aux B live with mask 023Fh ([captures](ess-sound/)).
 86Box is not a physical ES1868, and no field run is claimed.
+
+A level set in Mixer used to go back to its boot value when DOS mode started.
+Detach restored the registers saved at attach, and the suspend is a detach.
+Since the follow-up change, detach writes no mixer register (§34.15), so
+Aux B keeps the level set in Mixer through DOS mode, and a level `ESSVOL`
+sets inside DOS survives the reload.
