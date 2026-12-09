@@ -85,10 +85,13 @@ NE_CHK      equ NE + 16             ; 3 dw THE CHUNK (RRNV_ECHK: the spine's
 NE_ESEG     equ NE + 22             ; dw THE RUN'S RAM (ne_pool, RRSV_RUNRAM)
 NE_PP       equ NE + 24             ; dw the walk's pool row; ne_pool's staging
 NE_STAND    equ NE + 26             ; db an armed SHORT's stand-off (ne_stand)
-NE_HDIR     equ NE + 28             ; 3 dw a HELD place's FORM direction (world: the
+NE_MSN      equ NE + 27             ; db (RR_ABI 137, REGULUS-SPEC 24.3) the log
+                                    ; slot whose step fired, 0FFh none
+NE_KILLS    equ NE + 28             ; dw RRRN_KILLS at that fire (24.6: KILL)
+NE_HDIR     equ NE + 30             ; 3 dw a HELD place's FORM direction (world: the
                                     ; nose at the fire, where it stood - 23.4.3)
-NE_HOLD     equ NE + 34             ; db the HELD place + 1 (0: none; ne_fire)
-NE_SIZE     equ 36
+NE_HOLD     equ NE + 36             ; db the HELD place + 1 (0: none; ne_fire)
+NE_SIZE     equ 38
 NES_NONE    equ 0
 NES_ARMED   equ 1                   ; a SHORT waits on the jump to NE_POI
 NES_TALK    equ 2                   ; fired, no ship: SCR opens the talk at once

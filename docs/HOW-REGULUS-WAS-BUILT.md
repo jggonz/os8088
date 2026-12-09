@@ -7327,6 +7327,57 @@ the planet bad scene measured 321,242 at its base. An encounter's ship
 holds at ENEMY_HU, not 250 m, so it costs less than that; but the figure
 is over the budget and is reported as it is.
 
+## Missions, wave M1: the contract, the state and the reference (`RR_ABI` 138, REGULUS.SAV v14, 2026-12-09)
+
+**The story.** The owner read the missions plan and said *"I think all of
+this works, lets build the mission system out"* - with seven decisions that
+override it where they differ: a station's board rerolls every visit and
+sends you FORWARD (rarely backward, for much more pay); an in-system
+mission fails when you leave the system; pay scales by tier with a seeded
+wobble inside it; standing is its own cheap wave, after the core; DOCK step
+talks open before the menu; only ACTIVE missions fill the log; and a step
+talk that can end without an `mstep` is an authoring error the packer
+catches. The decisions went into the plan's section 21 verbatim, then into
+REGULUS-SPEC 24 - the contract the plan had drafted, moved into the SPEC as
+wave M1 says.
+
+**What plays now.** Nothing a player can see - M1 is the floor the other
+waves stand on. A pirate's `takecargo` no longer takes the background's
+keepsake or a sealed crate (trade goods are a FLAG test now, not the
+range 1..9), and a save from before reads as an empty slot (v14).
+
+**Decisions.**
+- **A log entry names its header by POOL INDEX** (`ML_HDR`), with the set id
+  as the check. The roll is a pure function of the seed and the pack, so a
+  CONTINUE finds the same index; step k is the header's index + k. One
+  multiply instead of a set walk in every module that reads the log.
+- **The names live at the END of a set, reversed.** Every reader of a set's
+  front - the pool walk, the chunk table, the spine's read - stays exactly
+  where it was.
+- **Mission crates are items 232..238**, one a log slot, each CRATE's row.
+  The plan's 240..246 were the armoury's instances.
+- **The tier rule is one routine**: `x (4 + tier) / 4`, which the
+  encounters' tier scaling will share; the pay's randomness is a separate
+  `x (28 + r) / 32` on top, fixed at acceptance.
+- **"Backward" is depth**: a node's lanes to REGULUS. A step's target is
+  backward when it is deeper than where the step starts. 16/256 of draws
+  take a backward target when one exists, at twice the pay (both
+  PROPOSED to the owner).
+
+**What the reference found.** `tools/rrmsn.py` placed every shipped
+mission from every station of four galaxies: 80 of 2,574 placements went
+backward - about 3%, under the 6.25% draw because a backward candidate does
+not always exist. Two of the five worked missions' names were past the
+16-cell name field (THE AUDITOR'S BAGS, PREFERRED CUSTOMER) and are
+AUDITOR'S BAGS and PREFERRED CLIENT for the owner to reword; three DOCK
+step talks ended with a NOT YET that left you outside the station, and now
+dock.
+
+**What was tested.** `rrmsn.py --selfcheck`, `rrtalk.py --selfcheck`,
+`rrenc.py --selfcheck`, and the new host row `t_regulus_msn` (3,442
+checks), whose red arms were watched go red: with the KILL-successor rule
+disabled in the packer, the row fails on both the selfcheck and the set.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

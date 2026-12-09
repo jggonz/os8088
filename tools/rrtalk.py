@@ -144,6 +144,9 @@ OPS = {
                                         # kind of KINDS (NOTHING NEW)
     "cansite":  (0x0D, "Sw", True),     # (22.14) WHERE names a node with ROOM for
                                         # a site of KIND (NO ROOM THERE)
+    "canmsn":   (0x0E, "b", False),     # (24.11) mission N takes a log slot (LOG
+                                        # FULL; codes 0Fh ALREADY TAKEN, 10h NO
+                                        # PLACE FOR IT are its other greys)
     "iffuel":   (0x08, "b", True),      # (REGULUS-SPEC 23.8, 23.16.3) SUBSPACE fuel
                                         # >= n units (NOT ENOUGH FUEL)
     "ifplace":  (0x09, "", False),      # this place's flag (reserved: the station
@@ -170,12 +173,13 @@ OPS = {
     "setplace": (0x2D, "", False),      # reserved: this place's flag
     "note":     (0x2E, "b", False),     # reserved: a note line by id
     "repair":   (0x2F, "b", False),     # reserved: hull, percent
-    "rep":      (0x30, "bb", False),    # reserved: faction, signed delta
-    "mission":  (0x31, "b", False),     # reserved: a mission begun
-    "mstep":    (0x32, "bb", False),    # reserved: mission, step
+    "rep":      (0x30, "Fd", False),    # (24.10, M4R) standing: FACTION, signed delta
+    "mission":  (0x31, "b", False),     # (24.11) mission N begun (0: the pending offer)
+    "mstep":    (0x32, "m", False),     # (24.11) the talk's mission: step S placed,
+                                        # done (0) or fail (0FFh)
     "spawn":    (0x33, "b", False),     # reserved: a thing (a pod) by id
-    "branch":   (0x34, "bb", False),    # reserved: percent, node (the recorded
-                                        # stream's draw, never RRSV_RAND)
+    "branch":   (0x34, "bN", False),    # (24.11) P, NODE: hi(in_hash(node << 8 |
+                                        # HERE)) < P goes to NODE (never RRSV_RAND)
     "unlock":   (0x35, "b", False),     # reserved (REGULUS-SPEC 21.6): a player
                                         # pilot MET - META's bg_unlocked bit
     "upgrade":  (0x36, "u", True),      # (20.13.2) a grade of ship upgrade u
@@ -189,8 +193,8 @@ OPS = {
                                         # filled (EVT_TALK 3: the GAS CLOUD's
                                         # answer); ends
 }
-OPS["ifrep"] = (0x0A, "bb", False)      # reserved (REGULUS-SPEC 21.6): faction,
-                                        # min - the station's REFUSED nodes
+OPS["ifrep"] = (0x0A, "Fd", False)      # (24.10, M4R) standing F >= N (NOT TRUSTED)
+MSN_GREYS = {0x0F: "ALREADY TAKEN", 0x10: "NO PLACE FOR IT"}  # canmsn's other greys
 BYCODE = {c: (n, k, g) for n, (c, k, g) in OPS.items()}
 assert len(BYCODE) == len(OPS), "two ops share a code"
 
@@ -203,7 +207,8 @@ assert len(BYCODE) == len(OPS), "two ops share a code"
 # and utility, written with '_' for a space; EFFECTS and CRATE (the
 # background's and a mission's) are never a resource.
 import rrship as _RS    # noqa: E402
-R_CR, R_JFUEL = 0xFF, 0xFE
+R_CR, R_JFUEL, R_MCARGO = 0xFF, 0xFE, 0xFD
+R_RUN = R_MCARGO        # the lowest of the run's own quantities (24.11)
 JF_LANE = 10            # a lane of jump fuel in tank units (rrstn STN_LANEF)
 THINGS = _RS.ITF_PART | _RS.ITF_WEAPON | _RS.ITF_UTIL
 RES = {it["name"].replace(" ", "_"): (i, True) for i, it in enumerate(_RS.ITEMS)
@@ -212,7 +217,8 @@ RES = {it["name"].replace(" ", "_"): (i, True) for i, it in enumerate(_RS.ITEMS)
 RES["CR"] = (R_CR, True)                # the run's credits (RRRN_CREDITS)
 RES["JFUEL"] = (R_JFUEL, False)         # jump fuel in LANES: `give JFUEL n` the guest's
                                         # (REGULUS-SPEC 22.10, RR_ABI 114), has/take RESERVED
-RESNAME = {i: (n if i >= R_JFUEL else _RS.ITEMS[i]["name"]) for n, (i, _) in RES.items()}
+RES["MCARGO"] = (R_MCARGO, False)       # (24.11) the talk's mission's crate I_MSN<slot>
+RESNAME = {i: (n if i >= R_RUN else _RS.ITEMS[i]["name"]) for n, (i, _) in RES.items()}
 RES_MAXN = 999                          # a trade good's amount (a hold holds 320 at most)
 THING_MAXN = 8                          # a thing's: stack 1, an armoury of 8 (20.13.1)
 LEFT = "SHIP FULL: SOME LEFT"           # (20.13.1) a give that did not fit, said
@@ -233,11 +239,13 @@ ENDS = ("dock", "fight", "leave", "fillsub")       # an action that ends the tal
 REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "ifflag": "NOT NOW", "ifnot": "NOT NOW", "ifsvc": "NOT OFFERED HERE",
           "room": "SHIP FULL", "canup": "AT ITS MAX",
-          "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE", "ifrep": "NOT WELCOME",
-          "canlearn": "NOTHING NEW", "cansite": "NO ROOM THERE"}
+          "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE", "ifrep": "NOT TRUSTED",
+          "canlearn": "NOTHING NEW", "cansite": "NO ROOM THERE",
+          "canmsn": "LOG FULL"}             # (24.11; MSN_GREYS its other two)
+MCARGO_WHY = "CARGO NOT ABOARD"         # (24.11) `has MCARGO`'s grey: never NEED n
 INTEL_SAID = ((1, "CHART: "), (2, "PRICES: "), (4, "SITES: "))  # (21.15.3) the foot, by kind
 NOTHING = "NOTHING NEW"                 # (21.15.3) a learn that named no node, said
-REASONS = sorted(set(REASON.values()))
+REASONS = sorted(set(REASON.values()) | set(MSN_GREYS.values()) | {MCARGO_WHY})
 # the services' names, by RRSS_* bit (the SVC paragraph's lines)
 SVC_NAMES = ((1, "REPAIRS"), (2, "MUNITIONS"), (4, "SUBSPACE FUEL"),
              (8, "JUMP FUEL"), (16, "OUTFITTING"), (32, "MARKET"),
@@ -342,6 +350,11 @@ def wrap(b, width):
     return out
 
 
+MSN_STEPS = 6           # (24.2) a mission's steps, at most
+FACWORDS = {(f["word"][4:] if f["word"].startswith("THE ") else f["word"].split()[0]): i
+            for i, f in enumerate(rrfac.FACTIONS) if i}     # MERIDIAN .. KLANG -> 1 .. 6
+
+
 def parse_ops(s, where):
     """a choice's ops -> [(name, [vals])]; `need RES N` is `has RES N` with
     the conditions and `take RES N` first of the actions (20.13)"""
@@ -401,6 +414,28 @@ def parse_ops(s, where):
             raise SystemExit("%s: %s takes %d operand(s)" % (where, name, len(kinds)))
         vals = []
         for k, a in zip(kinds, args):
+            if k == "F":                    # (24.10) a faction by its word
+                if a.upper() not in FACWORDS:
+                    raise SystemExit("%s: no faction %r (%s)" % (where, a, ", ".join(FACWORDS)))
+                vals.append(FACWORDS[a.upper()])
+                continue
+            if k == "d":                    # a signed byte
+                v = int(a, 0)
+                if not -128 <= v <= 127:
+                    raise SystemExit("%s: %s's operand is -128..127" % (where, name))
+                vals.append(v & 255)
+                continue
+            if k == "m":                    # (24.11) a step, done or fail
+                v = {"done": 0, "fail": 255}.get(a.lower())
+                if v is None:
+                    if not a.isdigit() or not 1 <= int(a) <= MSN_STEPS:
+                        raise SystemExit("%s: mstep 1..%d, done or fail" % (where, MSN_STEPS))
+                    v = int(a)
+                vals.append(v)
+                continue
+            if k == "N":                    # (24.11) a node of this talk, by name
+                vals.append(a)
+                continue
             if k == "u":
                 if a not in UPGRADES:
                     raise SystemExit("%s: no ship upgrade %r (%s)" % (where, a, ", ".join(sorted(UPGRADES))))
@@ -414,11 +449,11 @@ def parse_ops(s, where):
             if k == "v" and name == "room" and vals[0] >= R_JFUEL:
                 raise SystemExit("%s: room names an item, not %s" % (where, RESNAME[vals[0]]))
             if k == "v" and vals and vals[0] != R_CR and not (
-                    a in ("$0", "$1") and not (vals[0] < R_JFUEL and is_thing(vals[0]))):
+                    a in ("$0", "$1") and not (vals[0] < R_RUN and is_thing(vals[0]))):
                 # (REGULUS-SPEC 23.16.1) a trade good's or jump fuel's amount
                 # may be $0 / $1 - the record's value, SCALED by the place's
                 # tier; a thing's never (its 8000h is the INSTALL mode)
-                top = THING_MAXN if vals[0] < R_JFUEL and is_thing(vals[0]) else RES_MAXN
+                top = THING_MAXN if vals[0] < R_RUN and is_thing(vals[0]) else RES_MAXN
                 if not a.isdigit() or not 1 <= int(a) <= top:
                     raise SystemExit("%s: an amount of %s is 1..%d" % (where, RESNAME[vals[0]], top))
             if k == "v":
@@ -434,7 +469,7 @@ def parse_ops(s, where):
                     raise SystemExit("%s: %s's operand past %d" % (where, name, lim - 1))
             vals.append(v)
         if fit:
-            if vals[0] >= R_JFUEL or not _RS.ITEMS[vals[0]]["flags"] & FIT_THINGS:
+            if vals[0] >= R_RUN or not _RS.ITEMS[vals[0]]["flags"] & FIT_THINGS:
                 raise SystemExit("%s: fit installs a weapon or a utility, not %s" % (where, RESNAME[vals[0]]))
             vals[1] |= V_FIT
         ops.append((name, vals))
@@ -482,6 +517,8 @@ def load(path=None, drafts=False, lines=None):
                 if val not in ("end", "last"):
                     raise SystemExit("%s: esc end|last" % where)
                 cur["esc"] = val
+            elif key == "failend":          # (24.2) a step talk that may END
+                cur["failend"] = True       # without an mstep: FAILED, on purpose
             elif key == "start":
                 cur["starts"].append(val)
             elif key == "node":
@@ -565,7 +602,10 @@ def node_bytes(t, nd, ids, widths=WIDTHS):
             code, kinds, _ = OPS[name]
             b.append(code)
             for k, v in zip(kinds, vals):
-                b += bytes([v & 255, v >> 8]) if k == "v" else bytes([v])
+                if k == "N":                # (24.11) branch's node, resolved here
+                    b.append(END if v == "END" else ids[(t["name"], v)])
+                else:
+                    b += bytes([v & 255, v >> 8]) if k == "v" else bytes([v])
         b.append(0)
         b.append(END if c["to"] == "END" else ids[(t["name"], c["to"])])
     return bytes(b)
@@ -661,10 +701,17 @@ def ctx_new(**kw):
     return c
 
 
+def branch_hash(gseed, here, node):
+    """(24.11) `branch P NODE`'s byte: hi(in_hash(HERE << 8 | NODE)) - one
+    LCG step of rrgal.mix(gseed, w), as rrsite.site_seed"""
+    import rrsite
+    return rrsite.site_seed(gseed, here, node) >> 8
+
+
 def fitmode(vals):
     """(20.13.1) a give's or room's (units, INSTALL?): the mode in the amount's
     8000h (a thing's amount is 1..8, never $0/$1)"""
-    if vals[0] < R_JFUEL and is_thing(vals[0]) and vals[1] & V_FIT:
+    if vals[0] < R_RUN and is_thing(vals[0]) and vals[1] & V_FIT:
         return vals[1] & ~V_FIT, True
     return vals[1], False
 
@@ -698,7 +745,10 @@ def cond(c, name, vals):
         n = amount(c, n)                    # (23.16.1: $0 / $1, a good's)
         if fit:
             return _RS.give_room(_view(c), vals[0], c["mask"], c["hdmg"], c["docked"]) >= n
-        return _RS.hold_room(_cells(c), c["arm"], c["mask"], c["hdmg"], vals[0]) >= n
+        r = vals[0]
+        if r == R_MCARGO:                   # (24.11) a crate: CRATE's row (I_MSN0 ..)
+            r = _RS.I_MSN0
+        return _RS.hold_room(_cells(c), c["arm"], c["mask"], c["hdmg"], r) >= n
     if name == "canup":                     # (20.13.2)
         return _RS.up_can(_view(c), vals[0] >> 4, vals[0] & 15)
     if name == "canlearn":                  # (21.15.3)
@@ -709,6 +759,9 @@ def cond(c, name, vals):
         return c.get("sfuel", 0) >= vals[0]
     if name == "ifplace":
         return c.get("place", False)
+    if name in ("canmsn", "ifrep"):         # (24.11) the mission model's (rrmsn)
+        m = c.get("msn")
+        return True if m is None else m.cond(c, name, vals)
     raise AssertionError(name)
 
 
@@ -722,7 +775,10 @@ def act(c, name, vals):
         if vals[0] == R_CR:
             c["credits"] = max(0, c["credits"] - n)
         elif vals[0] == R_JFUEL:
-            c["jfuel"] = max(0, c.get("jfuel", 0) - n)
+            c["jfuel"] = max(0, c.get("jfuel", 0) - n * JF_LANE)
+        elif vals[0] == R_MCARGO:
+            if c.get("msn") is not None:
+                c["msn"].take_cargo(c, n)
         else:
             import rrship
             c["hold"], c["arm"] = rrship.hold_take(_cells(c), vals[0], n, c["arm"])
@@ -732,6 +788,9 @@ def act(c, name, vals):
             c["credits"] = min(CR_MAX, c["credits"] + n)
         elif vals[0] == R_JFUEL:                # (22.10) lanes, to the tank's capacity
             c["jfuel"] = min(c.get("jcap", 255), c.get("jfuel", 0) + n * JF_LANE)
+        elif vals[0] == R_MCARGO:               # (24.11) the mission's crates
+            if c.get("msn") is not None:
+                c["left"] += c["msn"].give_cargo(c, n)
         else:
             n, fit = fitmode(vals)
             n = amount(c, n)                    # (23.16.1: $0 / $1, a good's)
@@ -790,6 +849,11 @@ def act(c, name, vals):
         if name == "dock":
             c["greeted"] = True
         c["outcome"] = name
+    elif name == "branch":                  # (24.11) the place's chance: NODE
+        if branch_hash(c["gseed"], c["here"], vals[1]) < vals[0]:
+            c["goto"] = vals[1]
+    elif name in ("mission", "mstep", "rep") and c.get("msn") is not None:
+        c["msn"].act(c, name, vals)         # (24.11) the mission model's (rrmsn)
     else:                               # the reserved: the reference's own
         c.setdefault("reserved", []).append((name, vals))
 
@@ -841,6 +905,9 @@ def have(c, r):
         return c["credits"]
     if r == R_JFUEL:
         return c.get("jfuel", 0)
+    if r == R_MCARGO:                       # (24.11) the talk's mission's crate
+        m = c.get("msn")
+        return 0 if m is None else m.have_cargo(c)
     import rrship
     return rrship.hold_units(c["hold"], r, c["arm"])
 
@@ -854,6 +921,10 @@ def greyed(c, ch):
     """a choice's first failing condition's reason, or None"""
     for name, vals in ch[1]:
         if OPS[name][0] < 0x20 and not cond(c, name, vals):
+            if name == "has" and vals[0] == R_MCARGO:
+                return MCARGO_WHY
+            if name == "canmsn" and c.get("msn_why"):
+                return c["msn_why"]
             return need_text(c, vals) if name == "has" else REASON[name]
     return None
 
@@ -867,6 +938,8 @@ def label_cells(lab, ops):
     for name, vals in ops:
         if OPS[name][0] >= 0x20:
             break
+        if name == "has" and vals[0] == R_MCARGO:
+            continue                        # (24.11) its grey is the foot's, no tag
         if name == "has":
             amt = "#" * 5 if vals[1] in (V_V0, V_V1) else str(vals[1])
             n = max(n, len(shown(lab)) + len(" (%s %s %s)" % (NEED, amt, RESNAME[vals[0]])))
@@ -902,6 +975,7 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
             continue
         trace.append(("take", key))
         c["said"] = None                    # (21.15.3: a learn's word, this choice's)
+        c["goto"] = None                    # (24.11: a branch's node)
         c["left"] = c["maxed"] = 0          # (20.13.1: a give's units left
         for name, vals in ch[1]:            # behind, this choice's; 20.13.2)
             if OPS[name][0] >= 0x20:
@@ -909,7 +983,7 @@ def play(start, keys, ctx=None, nodes=None, topic="STORY"):
         if c["outcome"] or ch[2] == END:
             trace.append(("end", c["outcome"]))
             return c, trace
-        cur = ch[2]
+        cur = ch[2] if c["goto"] is None else c["goto"]
         trace.append(("node", cur))
         if c["left"]:                       # SAID: the foot, the next node
             trace.append(("left", LEFT))
@@ -1017,6 +1091,12 @@ def check(talks=None, quiet=False, drafts=False):
                 for n, _ in c["ops"]:
                     if not OPS[n][2] and not drafts:
                         bad.append("%s.%s: op %s is RESERVED (no guest code)" % (t["name"], nd["name"], n))
+                for n, v in c["ops"]:               # (24.11) branch's NODE
+                    if n == "branch" and v[1] != "END" and v[1] not in names:
+                        bad.append("%s.%s: branch -> %s, no such node" % (t["name"], nd["name"], v[1]))
+                if any(n == "mission" for n, _ in c["ops"]) and not any(
+                        n == "canmsn" for n, _ in c["ops"]):
+                    bad.append("%s.%s: mission without its canmsn" % (t["name"], nd["name"]))
                 if any(n in ENDS for n, _ in c["ops"]) and c["to"] != "END":
                     bad.append("%s.%s: %s ends the talk: -> END" % (t["name"], nd["name"], c["label"]))
                 if [n for n, _ in c["ops"]].count("takecr") and not any(
@@ -1032,12 +1112,12 @@ def check(talks=None, quiet=False, drafts=False):
                     if n == "take" and not any(m == "has" and w == v for m, w in c["ops"]):
                         bad.append("%s.%s: take %s without its has (write need)" % (
                             t["name"], nd["name"], RESNAME[v[0]]))
-                    if n in ("has", "take", "give", "room") and v[0] >= R_JFUEL \
+                    if n in ("has", "take", "give", "room") and v[0] >= R_RUN \
                             and not RES[RESNAME[v[0]]][1] and not drafts \
                             and not (n == "give" and v[0] == R_JFUEL):   # (REGULUS-SPEC 22.10)
                         bad.append("%s.%s: resource %s is RESERVED (no guest code)" % (
                             t["name"], nd["name"], RESNAME[v[0]]))
-                gives = [v for n, v in c["ops"] if n == "give" and v[0] < R_JFUEL]
+                gives = [v for n, v in c["ops"] if n == "give" and v[0] < R_RUN]
                 if gives and (c["to"] == "END" or any(n in ENDS for n, _ in c["ops"])):
                     # (20.13.1) no next node to say LEFT BEHIND on: the room first
                     if len(gives) > 1:
@@ -1081,6 +1161,7 @@ def check(talks=None, quiet=False, drafts=False):
                 continue
             seen.add(x)
             todo += [c["to"] for c in names[x]["choices"]]
+            todo += [v[1] for c in names[x]["choices"] for n, v in c["ops"] if n == "branch"]
         for nd in t["nodes"]:
             if nd["name"] not in seen:
                 bad.append("%s.%s: unreachable" % (t["name"], nd["name"]))
@@ -1313,7 +1394,7 @@ def selfcheck():
     assert c["ship"]["parts"][_RS.SL_ALT] == _RS.W_EMPTY and have(c, LU) == 1, c
     import random
     rnd = random.Random(20131)
-    things = [i for i in RESNAME if i < R_JFUEL and is_thing(i) and _RS.ITEMS[i]["flags"] & FIT_THINGS]
+    things = [i for i in RESNAME if i < R_RUN and is_thing(i) and _RS.ITEMS[i]["flags"] & FIT_THINGS]
     for _ in range(600):                            # room fit == what the give lands
         k = rnd.randrange(len(_RS.CLASSES))
         sh = _RS.ship_fresh(k)

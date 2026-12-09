@@ -332,7 +332,7 @@ def fires(m, seeds, standing=lambda f: 0):
     return bad, n, ships, talks, nothing
 
 
-NE_HDIR, NE_HOLD = NE + 28, NE + 34
+NE_HDIR, NE_HOLD = NE + 30, NE + 36
 
 
 def helds(m, seeds, red=False):
@@ -364,7 +364,7 @@ def helds(m, seeds, red=False):
                 where = "seed %04X node %d POI %d (kind %d)" % (gs, nd, i, p[5])
                 for mdl in (N.local_model(p[8]), 3):
                     m.poke(VMAP + 2 * nd, b"\0\0")
-                    m.poke(NE, bytes(36))
+                    m.poke(NE, bytes(38))
                     m.poke(NE_LAST, [0xFF])
                     m.poke(NAV + V["NVB_HERE"], [i])
                     m.poke(NAV + V["NVB_SPAWN"], bytes(11))

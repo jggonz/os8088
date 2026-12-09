@@ -152,6 +152,10 @@ st_item:
     cmp bl, STN_NIARM
     jae .inst
     mov al, bl
+    cmp al, STN_IMSN0           ; (REGULUS-SPEC 24.12) a MISSION CRATE,
+    jb .row                     ; I_MSN0 + slot: CRATE's row
+    mov al, STN_ICRATE
+.row:
     mov ah, STN_ITEMSZ
     mul ah
     add ax, stn_items
