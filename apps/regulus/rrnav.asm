@@ -193,8 +193,8 @@ nv_reinit:
     pop es
     mov word [NP_TAG], 0
     mov word [NP_BTAG], 0
-    mov byte [NP_RF], 0
-    mov byte [NP_EVT], 0
+    mov word [NP_RF], 0         ; (and NP_EVT)
+    mov byte [NP_NQ], 0
     mov byte [NV + NVB_FLAGS], NVF_START
     mov byte [NV + NVB_KEYS], NV_KEYS
     mov al, 0FFh
@@ -4406,8 +4406,9 @@ nv_note:
     cmp ax, 0020h               ; SUB FUEL TOO LOW by the jump's start, SUB
     ja .own                     ; FUEL EMPTY by the drop-out - is said AGAIN,
     cmp byte [NP_RF], 0         ; its whole time, unless the ticks gave a
-    jne .own                    ; newer one
-    mov [NP_RF], al
+    jne .own                    ; newer one - without its tone again
+    mov byte [NP_NQ], 1         ; (a refusal's tone is the refusal's, said
+    mov [NP_RF], al             ; once: nv_nput)
     cmp al, 20h                 ; (INTERCEPTED: NP_EVT's)
     jne .own
     mov [NP_EVT], al
@@ -4823,6 +4824,10 @@ nv_nput:
     rep movsw
     mov al, [NP_NSER]
     mov [es:RRSI + RRSI_NOTE], al
+    xor al, al                  ; (a note SAID AGAIN, nv_note: no tone)
+    xchg al, [NP_NQ]
+    or al, al
+    jnz .x
     cmp word [NP_NKEY], 0020h
     jae .x
     mov al, [NP_NKEY]           ; a refusal: its tone, SND's - the cue is

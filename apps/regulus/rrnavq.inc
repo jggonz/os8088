@@ -39,6 +39,7 @@ NP_FPREV    equ NP + 410        ; dw the ease at the last jump packet (MOVE)
 NP_RF       equ NP + 412        ; db a refusal for the frame to say (RF_*)
 NP_EVT      equ NP + 413        ; db 1: INTERCEPTED for the frame to say
 NP_NSER     equ NP + 414        ; db NAV's note serial (80h..FFh)
+NP_NQ       equ NP + 415        ; db 1: the note being put is one SAID AGAIN (no tone)
 NP_NKEY     equ NP + 416        ; dw what the note shows (0: none)
 NP_NT0      equ NP + 418        ; dw the tick a timed note began
 NP_TXT      equ NP + 420        ; 20 bytes: the note being made

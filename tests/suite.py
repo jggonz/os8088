@@ -4140,6 +4140,17 @@ SOAK = [
         "differing from FULL; GENVER 5's forms over 512 systems through "
         "bd_fields. Red: a ringed giant drawn at 1.6x leaves its box; a "
         "record with the DYSON form written in is seen"),
+    Row("regulus-result-scene", "soak", py("tests/unit/t_regulus_rscene.py"), 6.0,
+        "REGULUS-SPEC 18.22.2 (RR_ABI 133): RESULT's VIEW - SHL's sh_rscene as "
+        "ASSEMBLED (build/rrshl.bin, under unicorn's 8086) writes the SCENE packet "
+        "tools/rrtitle.py's result_scene does, byte for byte, for all nine endings "
+        "(KILLED, REGULUS, STRANDED, ADRIFT; FIGHT OVER, YOU WON, DESTROYED, ENEMY "
+        "ESCAPED, CONTACT LOST) x eight classes x both layouts x four ticks, over a "
+        "SCENE full of a flight's leftovers; its first packet ends the sub-window; "
+        "every scene lights pixels in the view on CGA, Hercules and VGA (the box is "
+        "never empty); the mode row runs W2.DRAW and V.PRESENT. Red arms: KILLED "
+        "made SHIP's in sh_rsk, ADRIFT's tilt sine made its cosine",
+        needs=("nasm", "unicorn"), wants=("build/rrshl.bin",)),
     Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 125.0,
         "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
         "build) run under unicorn's 8086 with a spine of the row's own "
@@ -4819,6 +4830,20 @@ SOAK = [
         "`>= NM_SPOOL` (the owner: \"I have to hail them\"). Then J to a "
         "BEACON (IA_SCAN, 17.10): its offer reads `X:SCAN <NAME>` and X opens "
         "its scan - red before 2026-12-09: `ENTER:SCAN`, Enter taking nothing",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-gatehail", "soak", py("tests/regulusgatehail.py"), 90.0,
+        "REGULUS-SPEC 17.12.7 (HAILING A GATE): a real NEW RUN on the XT's "
+        "VGA and a lone Hercules, LEAVE, the map's J to the system's gate: "
+        "no hail raised and no DOCK on the message line; C opens STN's talk "
+        "GATE (the talk block's node RRTK_GATE, a STATION speaking, its id "
+        "the gate's POI), TLK's record's faction the system's PRIMARY "
+        "(SY+14) and the box's face rrfac.dock_face's for it; Enter, Enter "
+        "(CLOSE CHANNEL): SYSTEM, outcome none, never STATION, the run's "
+        "station records unmoved; the PRIMARY poked to another faction: "
+        "its face. Red before 2026-12-09's fix (the owner: 'hailing a jump "
+        "gate ... gets you a station's docking-request dialog'): nv_ktalk "
+        "sent the gate to nv_tkstn - the node a STNSCW HAIL",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     # (2026-12-09: measured 73 s wall on the XT's VGA, 4-core box)
