@@ -149,9 +149,9 @@ picture of it, and the whole-screen play is in full colour on every one.
 On a VESA desktop a video that could play inside the window plays on the whole
 screen instead.
 
-![Bad Carrot on the whole screen of a Hercules card.](shot:video-herc-full){full}
+![Sin City on the whole screen of a Hercules card.](shot:video-herc-full){full}
 
-![Miku Miku in CGA's own four colours.](shot:video-cga-colour)
+![Trackmania in sixteen colours on a CGA card.](shot:video-cga-colour)
 ![Sonic 2, drawn in coloured text characters on a CGA card.](shot:video-cga-text)
 
 ## Keys in the window

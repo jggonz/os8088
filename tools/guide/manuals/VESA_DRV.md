@@ -23,6 +23,5 @@ Choose a resolution and colour depth on the Control Panel's **Display** page:
 pick any listed mode and click **Apply** (or **Test...**), or on the compact
 panel click the **Vesa** row to cycle modes and click **Set Primary**.
 
-The driver needs a computer with a 386 or better; it is not loaded on an
-XT. Full-screen programs and games work as on the VGA and return to the
+The driver needs a 286 or better; it is not loaded on an XT. Full-screen programs and games work as on the VGA and return to the
 high-resolution desktop.
