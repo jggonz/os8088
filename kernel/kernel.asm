@@ -1490,6 +1490,8 @@ DRV_HMA_SEG equ 0xF000
   %define TOAST_Q 1
   %define FPG_OPS 1
   %define FPG_PARK 1             ; ...and a PACKAGE'S operation, which
+  %define FPG_FEEDS 1            ; (and its owner's feed between phases and
+                                 ; its OSAPI_DECOMPs' reports, SPEC.md 12.8.12)
 %endif                            ; outlives a lock hold (OSAPI_FS_OP). Take
                                   ; this line out for the unparked variant
 ; FPG_ARMED - "is the widget ARMED?", ZF = 0 yes. A parked widget (FPG_PARK)
@@ -3419,7 +3421,11 @@ rmk_10:           ; (a real-mode bracket keeps it: fsx_rkeep)
                                   ;          allows it, and neither is
                                   ;          derivable from the info block
 rmk_10e:          ; (a real-mode bracket keeps it: fsx_rkeep)
+%ifdef FPG_FEEDS
+    OSAPI_FCELL lzf_decompc     ; 0x01D7 - expand a compressed block (the
+%else                           ; cell's own entry: SPEC.md 12.8.12)
     OSAPI_FCELL lzf_decomp      ; 0x01D7 - expand a compressed block
+%endif
                                   ;          (docs/plans/O88-COMPRESSION-PLAN.md
                                   ;          12.1). A JSLOT and not an X or N
                                   ;          cell: BOTH segment registers are

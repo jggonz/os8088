@@ -1637,6 +1637,10 @@ int os88_toast(const char *text, int ticks);
  * show, or kern_small) - advisory, your I/O works either way. End only an
  * operation your own begin returned 0 for. UI task. */
 int os88_fs_op(unsigned bytes_hi, unsigned bytes_lo);
+/* OR'd into bytes_hi at the begin: the owner may FEED the bar between its
+ * transfers (OSAPI_FS_PROG) and OSAPI_DECOMP reports its packed bytes into
+ * it (SPEC.md 12.8.12; not kern_small). The C SDK wraps neither cell yet. */
+#define OS88_FS_FEED 0x8000
 
 /* --- PageDesk's file I/O (docs/PAGEDESK-SPEC.md 6.1, 14) ----------------
  * os88_file_read_seq - OSAPI_FILE_READ_SEQ (SPEC.md 18.4.8): a streaming read

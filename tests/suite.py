@@ -3991,10 +3991,12 @@ SOAK = [
         "rrdelta.py deterministic; red arms: a flipped byte, runs out of "
         "order and a run past the base refused here and by `rrdelta.py "
         "--check`, a doctored delta and a late delta refused by rrbudget. "
-        "7.6.10: every door that reads opens ONE OSAPI_FS_OP, its total the "
-        "build's lengths to the byte the door then reads (red arm: the kit's "
-        "term dropped from rr_gbar), and a door with nothing to read opens "
-        "none",
+        "7.6.10: every door that reads opens ONE OSAPI_FS_OP with "
+        "OSAPI_FS_FEED (SPEC.md 12.8.12), its total the build's lengths to "
+        "the byte: the sectors the door then reads + the packed bytes its "
+        "OSAPI_DECOMPs expand + its own OSAPI_FS_PROG feeds (red arms: the "
+        "kit's term, or RREV_IE8's, dropped from rr_gbar), and a door with "
+        "nothing to read opens none",
         needs=("nasm",)),
     # (2026-12-08, the pilot store's merge onto the ships: measured 105 s
     # wall / 104 CPU s on a 4-core box at load 3-5; it had crept to its 74
