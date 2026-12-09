@@ -388,8 +388,10 @@ def main():
     # RED ARMS: each doctored in the image, the comparison must fail
     lst = labels(os88build.at("build/rrtlk.lst"))
     img = open(os88build.at("build/rrtlk.bin"), "rb").read()
-    i = img.index(struct.pack("<H", 13849), lst["in_draw"])
-    red = Mod("rrtlk", patch=[("in_draw", i - lst["in_draw"], struct.pack("<H", 13851))])
+    # (the LCG step is in_hash's, rrhops.inc since the missions' M2 - shared
+    # with them, assembled ahead of in_draw)
+    i = img.index(struct.pack("<H", 13849), lst["in_hash"])
+    red = Mod("rrtlk", patch=[("in_hash", i - lst["in_hash"], struct.pack("<H", 13851))])
     rb, _ = picks(red, seeds[:2], random.Random(2115))
     check(bool(rb), "RED ARM: in_draw's LCG constant doctored, the picks differ",
           "the draw is not tested - the row cannot fail")

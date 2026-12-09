@@ -300,11 +300,14 @@ RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
           "M4": (38, "the station core ONE copy, far-called: STN's "
                      "share out of its image, its 41 far pointers in its bss "
                      "(REGULUS-SPEC 19.13.3)"),
-          "M5": (15, "the station core ONE copy, far-called: TLK's "
+          "M5": (17, "the station core ONE copy, far-called: TLK's "
                      "share out of its image (REGULUS-SPEC 19.13.3); 14 -> 15 "
                      "KB at the merge of RR_ABI 138 (missions M1, +86) and "
                      "139 (23.16, +77): 14,417 bytes, 81 past 14 KB - the "
-                     "owner's to ACCEPT or to send back for a saving"),
+                     "owner's to ACCEPT or to send back for a saving; 15 -> 17 "
+                     "KB at RR_ABI 140 (missions M2, REGULUS-SPEC 24.4, 24.11: "
+                     "a talk's `mission` takes an offer, so TLK carries the "
+                     "placement - owner-approved build, 2026-12-09)"),
           "M6": (7, "the station core itself (REGULUS-SPEC 19.13.3)")}
 SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
@@ -313,7 +316,7 @@ MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
 STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "the ENCOUNTERS' talks (E1-E2's +2 KB) in REGULUS.ENC's chunks "
             "since E3 (23.14), not the store")
-TLK_BYTES = (14417, "the station core's own small tables (the hull's "
+TLK_BYTES = (16416, "the station core's own small tables (the hull's "
              "patterns, the grade squares, the lamps, F2's TANKER name) in STC "
              "read cs:, out of THE FRONT - TLK's image + bss (REGULUS-SPEC "
              "19.13.3, RR_ABI 126); +49 at RR_ABI 127 for PANNIER's two hold "
@@ -331,7 +334,15 @@ TLK_BYTES = (14417, "the station core's own small tables (the hull's "
              "slot still 14 KB; +86 at RR_ABI 138 (missions M1, REGULUS-SPEC "
              "24.12: st_tisg, a crate's and the keepsake's flag test at "
              "st_tcargo and the hand-over) - 14,417 at the merge, slot M5 "
-             "15 KB (RAM_KB)")
+             "15 KB (RAM_KB); +1,999 at RR_ABI 140 (missions M2, REGULUS-SPEC "
+             "24.4, 24.11; owner-approved build, 2026-12-09): the shared "
+             "placement rrmsnc.inc (ms_place 256, ms_end 129, ms_offer 127, "
+             "ms_adv 111, ms_put 76, ms_cand 70, ms_accept 70, ms_ram + "
+             "ms_load 111, ms_lanes 42, ms_rep 48, ms_inlog 33, ms_scale 27, "
+             "its scratch ~140), rrhops.inc (in_hops 110, in_hash 26) and the "
+             "ops (st_tmoff 118, st_tmopen 107, st_tmend 64, st_tmsn 51, "
+             "st_tmstep 46, st_tcanm 38, st_tmld 29, st_tbranch 22, st_tmc "
+             "20, JFUEL's take) - 16,416, slot M5 17 KB")
 
 
 def shl_map(src, rrgen):

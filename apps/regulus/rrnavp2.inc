@@ -1101,6 +1101,9 @@ nv_ksys:
     je nv_khelp
     cmp ah, RRKY_SALVAGE        ; R: THE SALVAGE KEY (12.10.10; rrpod.inc)
     je nv_ksalv
+    mov al, 2                   ; L: the missions' LOG page (24.13)
+    cmp ah, RRKY_LOG
+    je .m
     mov al, 0                   ; M: the system map, G: the galaxy's (18.19)
     cmp ah, RRKY_MAP
     je .m
@@ -1121,6 +1124,7 @@ nv_ksys:
     jc nv_refuse2
 .m1:
     mov [nv_gal], ah
+    mov byte [nv_lback], 0FFh   ; (the log's Esc: back to flight)
     call nv_cclose
     mov byte [nv_mst], 0
     mov al, RRMO_MAP

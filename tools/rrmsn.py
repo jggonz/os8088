@@ -701,6 +701,10 @@ def emit(out_dir):
          'MLS_FIRED    equ %d' % MLS_FIRED, 'MLS_ANY      equ %d' % MLS_ANY,
          '%macro MS_RIVALS 0',
          'ms_rivalt:   db ' + ', '.join(str(x) for x in RIVAL) + '  ; (24.4.2) a faction\'s rival',
+         '%endmacro',
+         '%macro MS_VERBS 0',
+         'ms_verbs:    db ' + ", 0, ".join("'%s'" % TYPES[t][0] for t in range(8))
+         + ", 0  ; (24.13) a type's verb, the log page's",
          '%endmacro']
     p = os.path.join(out_dir, 'rrmsngen.inc')
     open(p, 'w').write('\n'.join(L) + '\n')

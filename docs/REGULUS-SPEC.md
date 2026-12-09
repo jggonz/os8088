@@ -27197,21 +27197,47 @@ and `takecargo` skip EFFECTS, CRATE and every mission crate). A pirate's
 `takecargo` no longer takes a mission's crate or the background's
 keepsake, and `ifcargo` no longer counts them.
 
-### 24.13 The log page and the map marks (BUILT M3; `rrmsn.log_rows`)
+### 24.13 The log page and the map marks (BUILT M3; `rrmsn.log_rows`; SCR's `rrscrm.inc`)
 
-`L` opens SCR's LOG page from the system map, the galaxy map and flight
-(flight through the maps' own door): a title row `MISSIONS n/6`, then
-an entry of three rows each - the NAME and the giver's faction; `> VERB`
-and the target node's name; the lanes left and the pay - the selection
-REVERSED (the 1bpp adapters read it the same), and the keys row. Up and
-Down move the selection, redrawing the two entries that changed; Enter
-opens the galaxy map; Del asks `ABANDON? Y/N`. Every cell is
-`font_run`'s (no transparent text).
+`L` (`RRKY_LOG`, 26h - SETUP's livery key, a different screen) opens SCR's
+LOG page in a run: from flight (mode MAP with `nv_gal` 2, through
+`RRSV_MODEREQ` as M and G), from the system map and from the galaxy map.
+`Esc` (or `L` again) goes back where it came from (`nv_lback`: flight, the
+system map, the galaxy map). No run: NO GALAXY CHART, as G.
 
-**Marks**: the system map's list shows `!` in its first cell for a POI
-that is a log target in this system; the galaxy map rings a target node
-with the site diamond (`nv_g_site`). They read `ML_TNODE` and, in the
-system, the RESOLVED `ML_TPOI`.
+**The page** is the 8 x 8 text grid on every adapter (40 x 25 on CGA, EGA
+and VGA, 90 x 43 on Hercules - the same rows, the wider card's columns
+unused; the plan's two-row Hercules layout and its standing block are NOT
+BUILT):
+
+| row | text |
+|---|---|
+| 0 | `MISSIONS n/6   DONE d` (`RRRN_MDONE`) |
+| 1 | blank |
+| 2 + 3k | the NAME (24.2.2, 16 cells) and the giver's faction word (`nv_fname`; `-` none) |
+| 3 + 3k | `> VERB NODE` - the header's type's verb (`MS_VERBS`, generated from `rrmsn.TYPES`) and the target node's name |
+| 4 + 3k | two spaces, `IN SYSTEM` / `-` (no limit) / `n LANES`, two spaces, `n CR` (`ML_PAY`) |
+| last | `ENTER MAP  DEL ABANDON  ESC`, or `ABANDON? Y/N` |
+
+`NO MISSIONS` on row 2 for an empty log. The entries are the player's busy
+slots 0..5 in slot order (the endgame's slot 6 is M6's). The NAME is read
+out of THE RUN'S RAM (`ms_ram`, the header's set's READ LIST row for its
+end); none there (no pool) reads `?`. Every row is ONE opaque put of the
+whole width (`nv_tline`: no transparent text, no fill before it); the
+selection's three rows in the choice's roles (`NVC_SPAP` paper, `NVC_SINK`
+ink - the system map's, reversed on a 1bpp card too). **Up/Down** puts the
+two entries' six rows and nothing else; **Enter** opens the galaxy map with
+its selection on the entry's target node (`nv_gwant`); **Del** puts the
+keys row's question, **Y** ABANDONS (24.7: `ms_end`, the sweep, the
+recording LOST) and puts the page again, any other key puts the keys row
+back.
+
+**Marks**: the system map's list shows `!` in its first cell for a POI that
+is a log entry's RESOLVED, non-site `ML_TPOI` in this system (HERE's `+`
+wins); the galaxy map rings each target node (`ML_TNODE`) with the site's
+diamond (`nv_g_site`) at twice its size, in `NVC_HOT`. An unresolved
+place (an ordinal, ANY) and a DOCK's "any station" (`ML_TPOI` 0FFh) mark
+the node only.
 
 ### 24.14 The shipped missions (BUILT M2-M4)
 
@@ -27225,6 +27251,7 @@ last steps DOCKs at the giver; m3's hunt KILL; m4 DRY; each cross-system
 ### 24.15 Interfaces and versions
 
 `RR_ABI` 138 (the RUN block's layout, `RRSL_MSN`/`RRSL_MOFF`, NE's two
-fields, the ops); REGULUS.SAV v14. **`RR_SIMVER` does not move**: a step's
+fields, the ops) and 140 (M2: NE 40 bytes with `NE_MPEND`/`NE_MPI`; TLK's
+mission ops built); REGULUS.SAV v14. **`RR_SIMVER` does not move**: a step's
 fire is an encounter's fire (23.5.7: a run-block edit that marks the
 segment LOST) and nothing in the tick reads the log.

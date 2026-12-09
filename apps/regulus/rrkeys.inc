@@ -39,6 +39,7 @@ RRKY_SAVE       equ 44h         ; F10 save the run now, in place
 RRKY_TALK       equ 14h         ; T   the station menu: the pilot's talk
 RRKY_EJECT      equ 12h         ; E   the hold: eject the stack (then Y)
 RRKY_LIVERY     equ 26h         ; L   SETUP's enemy row: the livery
+RRKY_LOG        equ 26h         ; L   a run's MISSIONS log (24.13; L again: back)
 RRKY_ENGAGE     equ 24h         ; J   the system map: engage the choice
 RRKY_YES        equ 15h         ; Y   a question's YES (Enter too; N, Esc: no)
 
