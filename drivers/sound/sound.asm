@@ -1355,8 +1355,8 @@ mix_kind:   db 0                ; 0 = no mixer: 1/2/3 the CT1335/1345/1745.
 ;
 ; Each is reached only behind its own test in the runs above it: sbl_tick
 ; asks [pm_up] (and DSV_TICK is pm_tick only when pm_tickpub saw [pm_base]),
-; snd_pkg refuses the MPU verbs without [mpu_base] and mpu_detach reaches
-; mpu_hush only with [mpu_own], and the mixer's doors test [mix_kind] or rest
+; snd_pkg refuses the MPU verbs without [mpu_base] and so does mpu_detach's
+; road to mpu_leave, and the mixer's doors test [mix_kind] or rest
 ; on a cap only it grants. A run kept for a later one's sake costs nothing
 ; that was not kept before, so no machine keeps more than it did with two.
 ; None of this is the file's trailing zero run - the attach-only code past

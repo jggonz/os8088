@@ -26,6 +26,13 @@ card. **Master** controls the overall output. **PCM** controls digital sound;
 **FM / MIDI** controls the card's music input. CD, Line, Mic and PC Speaker
 adjust those inputs where the card offers them.
 
+**Aux B** appears on ESS AudioDrive cards (ES688, ES1688, ES1868 and
+ES1869). It is the card's second auxiliary input. Most of these cards
+connect it to the wavetable header, so a MIDI module played through the
+MPU-401 port is silent until Aux B is turned up. It sets the same level as
+`ESSVOL /A:` in DOS. On these cards, the CD row adjusts the first auxiliary
+input, Aux A.
+
 ![PCM selected on a mono mixer.](shot:mixer-pcm){right}
 
 Click a scale or drag its thumb. Changes take effect immediately. The

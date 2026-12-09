@@ -33,3 +33,20 @@ three machines after the review's fix: the real tone finished, then **FFh
 rather than an IRQ. The card is still the emulator's Sound Blaster, so the
 ESS identity row reads `no ESS id`; a real refusal happens only after that
 row has identified an ES1868/ES1869.
+
+## Mixer's Aux B row (2026-12-09)
+
+`mixer-auxb-before.png` and `mixer-auxb-after.png` are 86Box's **ESS
+ES1868** (`vm/pentium-ess`, OTI-067 VGA), main's build and this branch's,
+cropped to Mixer and scaled 2×. Before, the list stops at Treble and the
+card offers mask 3Fh. After, it has ten rows and **Aux B** (mixer 3Ah) is
+live: mask 023Fh, kind still 2. The same run read `mpu_base` after the
+System menu's Restart, an `int 19h` that leaves the MPU-401 in UART mode:
+main's driver found **no MPU** (0), and this branch's found **330h**.
+
+`mixer-{cga,herc,vga}-{before,after}.png` are the `mixercga`, `mixerherc`
+and `mixervga` rows' own MartyPC captures (`os8088_5150_sb_gla`,
+`os8088_5150_herc_sb_gla`, `os8088_xt_vga_sb`), unscaled. MartyPC's card is
+a Sound Blaster 2.0 with the CT1335 bank, so Aux B is greyed there. The
+pictures show the ten rows at the new 12-pixel pitch fitting each adapter,
+the 200-line CGA included.

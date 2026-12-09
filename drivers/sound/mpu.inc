@@ -75,7 +75,14 @@ mpu_probe:
     mov al, 0xFF                    ; RESET...
     out dx, al
     call mpu_ack                    ; ...answered by an ACK, or it is not one
-    jc .next
+    jnc .uart                       ; - UNLESS IT WAS IN UART MODE: a real
+    call mpu_waitw                  ; MPU-401 leaves it on a RESET and does
+    jc .next                        ; not ACK that one, so a second is sent.
+    mov al, 0xFF                    ; Anything that left it so - our own
+    out dx, al                      ; attach before a reload that DOS mode's
+    call mpu_ack                    ; suspend made (SPEC.md 51.11), a DOS
+    jc .next                        ; program, a warm boot - lost the module
+.uart:                              ; until a second reload (34.13.3)
     call mpu_waitw
     jc .next
     mov al, 0x3F                    ; UART mode. Some clones ACK it and some
@@ -149,7 +156,9 @@ mpu_waitw:
     pop cx
     ret
 
-; mpu_ack - DX = status: wait for a byte, CF=0 when it is the ACK. AL
+; mpu_ack - DX = status: wait for the ACK, CF=0 when it came. Any other byte
+; is read and passed over - MIDI IN, or what a program left in the input -
+; so a stale byte cannot stand in for the answer and refuse a real MPU. AL
 ; clobbered
 mpu_ack:
     push cx
@@ -157,16 +166,14 @@ mpu_ack:
 .w:
     in al, dx
     test al, MPU_DSR
-    jz .rd
-    loop .w
-    jmp short .no
-.rd:
+    jnz .nx
     dec dx
     in al, dx
     inc dx
     cmp al, MPU_ACK
     je .ok                          ; (CF = 0: an EQUAL compare)
-.no:
+.nx:
+    loop .w
     stc
 .ok:
     pop cx
@@ -183,8 +190,7 @@ mpu_ack:
 ; snd_keepmpu, which the attach keeps only when mpu_probe found an interface
 ; ([mpu_base]). snd_pkg refuses verbs 2..5 with SNDE_NOMIDI when there is
 ; none, so under SND_SPLIT the verbs do not ask again; mpu_detach stays
-; resident and reaches mpu_hush only with [mpu_own] set, which only a
-; successful SNDV_MIDOPEN - an interface - sets.
+; resident and reaches mpu_leave only with [mpu_base] set.
 %macro MPU_RES 0
 ; -----------------------------------------------------------------------------
 ; mpu_put - AL to the MIDI out. CF=1 the interface never became ready (and
@@ -340,9 +346,49 @@ mpu_v_close:                        ; SNDV_MIDCLOSE: silenced and given back
     mov ax, es                      ; (AX is the answer either way)
     cmp ax, [mpu_own]
     jne .not
-    call mpu_detach                 ; silenced and given back: [mpu_own] is
-.not:                               ; ES, so not 0, and that is detach's body
+    call mpu_release                ; silenced and given back, still in UART
+.not:                               ; mode for the next open
     xor ax, ax                  ; (CF = 0)
+    ret
+
+; -----------------------------------------------------------------------------
+; mpu_release - a module that was playing is silenced and the interface is
+; nobody's. Registers preserved
+; -----------------------------------------------------------------------------
+mpu_release:
+    cmp word [mpu_own], 0
+    je .r
+    call mpu_hush
+    mov word [mpu_own], 0
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; mpu_leave - the driver going (mpu_detach): released, and then RESET, out of
+; the UART mode mpu_probe put it in, so the next program to probe it - this
+; driver reloaded after DOS mode, or the DOS program itself - finds what a
+; power-on leaves and has its one RESET answered (SPEC.md 34.13.3). No ACK is
+; waited for: in UART mode a real MPU sends none. Registers preserved
+; -----------------------------------------------------------------------------
+mpu_leave:
+    call mpu_release
+    push ax
+    push cx
+    push dx
+    mov dx, [mpu_base]
+    inc dx
+    mov cx, MPU_TRIES
+.w:
+    in al, dx
+    test al, MPU_DRR
+    loopnz .w                       ; ZF = 0 while it cannot take a command
+    jnz .out                        ; never ready: leave it as it is
+    mov al, 0xFF
+    out dx, al
+.out:
+    pop dx
+    pop cx
+    pop ax
     ret
 
 %endmacro
@@ -350,12 +396,12 @@ mpu_v_close:                        ; SNDV_MIDCLOSE: silenced and given back
     MPU_RES
 %endif
 
-; mpu_detach - the driver going: a module that was playing is silenced
+; mpu_detach - the driver going: mpu_leave, wherever mpu_probe found an
+; interface - and only there is it in the claim (SPEC.md 34.15.1)
 mpu_detach:
-    cmp word [mpu_own], 0
+    cmp word [mpu_base], 0
     je .r
-    call mpu_hush
-    mov word [mpu_own], 0
+    jmp mpu_leave
 .r:
     ret
 

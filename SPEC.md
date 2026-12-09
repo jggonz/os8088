@@ -79683,6 +79683,40 @@ the pin's answer in `mpu_base`, because READY's read succeeded. `tests/mpupin.py
 that case fails on a kernel with the old `drv_pub_seg` fence, which is what
 the row claims to prove.
 
+#### 34.13.3 A RESET in UART mode is not answered, so UART mode is left at detach
+
+**A real MPU-401 in UART mode leaves it on a RESET and sends no ACK for that
+one**; the next RESET is answered. The probe wrote one RESET and required its
+ACK, so it refused any interface it found still in UART mode, and this driver
+left it there itself: detach silenced the module and wrote nothing else. DOS
+mode's suspend is an unload and a reload (§51.11), so after one DOS session
+on an ES1868 with a wavetable header, MIDIRack had no MPU-401 until SOUND.DRV
+was unloaded and loaded by hand. That reload found it because the failed
+probe's RESET had taken the card out of UART mode. MartyPC's recording MPU
+(patch 09) acknowledges either way, so no MartyPC row could see it. 86Box's
+MPU queues no ACK there. On its ES1868 (`vm/pentium-ess`) main's driver lost
+330h across the System menu's Restart (`int 19h`, no card reset), and this
+driver kept it (docs/ESS-SOUND.md).
+
+Three changes, with no new verb:
+
+- **`mpu_probe` sends a second RESET** when the first is not acknowledged,
+  and requires that one's ACK. Attach-only.
+- **`mpu_ack` passes over any byte that is not FEh** until its bounded wait
+  ends, so a byte left in the input (MIDI IN, a clock, a program's leftovers)
+  cannot stand in for the answer. Attach-only.
+- **Detach resets the interface** (`mpu_leave`, after the old silence and
+  release) once DRR clears, without waiting for an ACK, so the next prober
+  gets what a power-on leaves: this driver after DOS mode, or a DOS program
+  that resets once. `SNDV_MIDCLOSE` releases without resetting, so the next
+  open is still in UART mode. `mpu_leave` lives in the MPU-401's run
+  (§34.15.1). The resident `mpu_detach` only tests `[mpu_base]` and jumps
+  there, so a machine with no MPU keeps **6 bytes fewer**, and one with an MPU
+  keeps 39 more (`snd_keepmpu` 6,081 → 6,120, still 6KB).
+
+`tests/essaux.py` (row `essaux`) runs the shipped routines against a model
+that does not ACK in UART mode, and runs a `--break` arm itself.
+
 ### 34.14 The Covox Speech Thing — a DAC on the parallel port (`SOUND.DRV`, `drivers/sound/covox.inc`, `apps/os88spk.inc`)
 
 **Eight resistors on a printer port.** The Covox Speech Thing (1986) is an
@@ -80010,9 +80044,23 @@ exactly, and on kern_mega the speaker opened nothing
 (docs/plans/KERN-MEGA-PLAN.md 14.68).
 
 Channel numbers: 0 Master, 1 PCM, 2 FM/MIDI, 3 CD, 4 Line, 5 Mic,
-6 PC Speaker input, 7 Bass, 8 Treble. INFO's bitmap is authoritative.
-CT1335 offers 0..3 (mono); CT1345 offers 0..5 (Mic mono); CT1745 offers
-all nine (Mic and PC Speaker input mono). Tone controls use 0..100 as the
+6 PC Speaker input, 7 Bass, 8 Treble, 9 Aux (`MIX_NCHAN` = 10). INFO's
+bitmap is authoritative. CT1335 offers 0..3 (mono); CT1345 offers 0..5 (Mic
+mono); CT1745 offers 0..8 (Mic and PC Speaker input mono). **An ESS
+AudioDrive** (DSP 3.01 that answers E7h with 68h, 8xh: ES688, ES1688,
+ES1868, ES1869, identified by `sbl_ess_setup` and flagged in the attach-only
+`sbl_essid`) is still kind 2, because its SB Pro stereo switch is the
+CT1345's (`SBL_PRO`). It offers 0..5 and **9: AuxB, mixer 3Ah**, stereo
+4+4 bits with left in the high nibble (Linux `es1688.c`/`es18xx.c` "Aux").
+INFO's mask is 023Fh. Its channel 3 is the CT1345's 28h, which the ESS
+calls AuxA. AuxB is the second auxiliary input, which an ES1868/69 card
+normally wires to its wavetable header, so a module behind the MPU-401 is
+inaudible until 3Ah is raised. DOS's `ESSVOL /A:n` sets the same register.
+The table holds places 6..8 with a native maximum of 0. `mix_desc` refuses
+those, and a channel past the table's `[mix_n]`, before any port is
+touched. They name 3Ah, so the probe's save and the detach's restore walk
+all ten and change nothing. The tone flag is 7 and 8 alone, not "7 and
+up". Tone controls use 0..100 as the
 chip's full cut/boost range; their neutral point is the hardware's center.
 Percentages round to the nearest supported hardware step; GET reads the
 actual quantized setting. Detach restores all exposed registers saved when
@@ -80108,7 +80156,9 @@ an unavailable/unloaded driver visibly. Its sliders share source with the
 popup, including the monochrome face. It ships in `APPS\` on all four apps
 disk geometries and live hard-disk media, and is available through
 `make mixer`. It ships on no system floppy. The small-kernel apps disks
-omit it because kern_small does not load SOUND.DRV.
+omit it because kern_small does not load SOUND.DRV. Its list is all ten channels,
+one 12-pixel row each (13 until Aux made ten), with the absent ones greyed;
+channel 9 reads **Aux B**.
 
 Mixer's level, balance and tone sliders likewise retain their requested
 positions after an edit. Polling or repainting the same unchanged hardware
