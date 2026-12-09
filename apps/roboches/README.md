@@ -15,9 +15,23 @@ Animated black-and-white vector BattleChess for os8088 (SPEC.md §142).
 
 Each robot has a personality and speaks in its own voice: a line when you pick
 it up, a battle cry when its capture begins, and the Overlord calls
-"Check." and "Checkmate!". The clips were rendered from text with eSpeak NG
-and play on the PC speaker. `S` turns them off with the other sounds.
-kern_small has no speech, and a machine without 44 KB to spare plays silently.
+"Check." and "Checkmate!". The clips were rendered from text with eSpeak NG.
+`S` turns them off with the other sounds. kern_small has no speech, and a
+machine without 44 KB to spare plays silently.
+
+## Sound Blaster and AdLib
+
+With a Sound Blaster (SOUND.DRV loaded, the Sound Blaster tier chosen on the
+Control Panel's Sound page), the robots speak through the card, and the game
+keeps moving while they talk. Every capture also has sampled effects: each
+robot's own weapon, the clank of the blow and the blast when the loser breaks
+apart, along with footsteps, servo whirrs, the check alarm and the checkmate
+power-down. A voice and an effect play together. The effects need about 36 KB
+of free memory beside the voices.
+
+With an AdLib, or the FM tier on a Sound Blaster, the effects are FM
+instruments and the voices use the PC speaker. With no card, the robots speak
+through the PC speaker and the effects are beeps.
 
 | Robot | Personality | Picked up | Attacks |
 |---|---|---|---|

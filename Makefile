@@ -19500,7 +19500,7 @@ APPSARGS := $(addprefix APPS:,$(APPS_TOOLS)) \
 # ...AND ROBOTCHESS IS NOT ON IT (SPEC.md 142.4, 24.6.1's rule, dated
 # 2026-12-08): its XT speed pass (142.1.2) grew it by 2.7 KB, from 53 clusters
 # to 55, and put this disk at 714 of 713. more720.img had 1 cluster free.
-# games360.img, `make robochesdisk`'s 720KB floppy and the live media carry it,
+# games2-360.img, `make robochesdisk`'s 720KB floppy and the live media carry it,
 # as they do for the 1.44MB and 1.2MB geometries.
 APPS720 := $(filter-out $(BUILD)/pixel.o88 $(BUILD)/xtmp3.o88 $(BUILD)/waverack.o88 \
              $(BUILD)/browser.o88 $(BUILD)/roboches.o88 \
@@ -19660,7 +19660,11 @@ MEGAAPPSARGS144 = $(filter-out $(APPDATAFOLDER) APPS:$(MEGAAPPDIR)/xtmp3.o88,$(M
 # os8088.v88 is 107 of them, and APPSARGS720's precedent is exactly this one -
 # the sample goes, the PLAYER stays - a decision with a date on it (SPEC.md
 # 24.6.1), not a property of the file. megaapps.img (1.44MB) still carries it.
-MEGAAPPSARGS120 = $(filter-out $(LOGOVIDARG),$(MEGAAPPSARGS144))
+# ...AND ROBOTCHESS IS NOT ON IT (SPEC.md 142.4, 2026-12-08): the disk was
+# exactly full (2,371 of 2,371) when the Sound Blaster effects bank (142.6)
+# grew ROBOCHES.O88 by 22 KB. megaapps.img (1.44MB), the live media and
+# `make robochesdisk` carry it for kern_mega.
+MEGAAPPSARGS120 = $(filter-out $(LOGOVIDARG) GAMES:%/roboches.o88,$(MEGAAPPSARGS144))
 $(BUILD)/megaapps.img: $(MEGAPKGS) $(MEGAAPPS) $(LOGOVID) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 $(MEGAAPPSARGS144)
 	@echo "megaapps: $@ - pair it with build/mega.img (\`make mega\`)"
@@ -19845,8 +19849,15 @@ NETWORKARGS360 := $(NETWORK_PKGS) \
 # put in MEDIA/ - no game here reads a document - and the folder is made
 # anyway, because a Save As from a game that wants to write a replay or a
 # board must land somewhere that exists (SPEC.md 38.10).
-GAMES360 := $(APPS_GAMES)
-GAMESARGS360 := $(APPS_GAMES) $(MEDIAFOLDER) $(APPDATAFOLDER)
+#
+# ...EXCEPT ROBOTCHESS (SPEC.md 142.4, 24.6.1's rule, the owner's decision of
+# 2026-12-08): its Sound Blaster effects bank (142.6) grew it from 56 KB to
+# 78 KB, 55 clusters to 78, and this disk had 11 free. It went to
+# games2-360.img, below, which is where the next game too big for this one
+# goes.
+GAMES360_OMIT := $(BUILD)/roboches.o88
+GAMES360 := $(filter-out $(GAMES360_OMIT),$(APPS_GAMES))
+GAMESARGS360 := $(GAMES360) $(MEDIAFOLDER) $(APPDATAFOLDER)
 
 $(OFFICEIMG360): $(OFFICE360) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(OFFICEARGS360)
@@ -19862,7 +19873,7 @@ $(GAMESIMG360): $(GAMES360) tools/os88disk.py
 # games360.img has no room for, a category disk in every way - the packages
 # at the root, MEDIA/ and SYSTEM/APPDATA/ made. WireArena first (WA_SHIP,
 # above); the next game too big for games360 goes here rather than off it.
-GAMES2_PKGS := $(WA_SHIP)
+GAMES2_PKGS := $(WA_SHIP) $(GAMES360_OMIT)
 GAMES2360 := $(GAMES2_PKGS)
 GAMES2ARGS360 := $(GAMES2_PKGS) $(MEDIAFOLDER) $(APPDATAFOLDER)
 
@@ -24461,22 +24472,36 @@ $(BUILD)/rcvox.inc: $(RCVOX_SRC) tools/os88speak.py | $(BUILD)
 	python3 tools/os88speak.py pack apps/roboches/voice/voices.toml -o $(BUILD)/rcvox.bin --inc $@
 $(BUILD)/rcvox.bin: $(BUILD)/rcvox.inc
 	@test -f $@
+# ...and the Sound Blaster's effects (SPEC.md 142.6), the second part: the
+# committed clips in apps/roboches/sfx/ packed the same way, as SFX_*.
+# `make robochessfx` re-synthesizes them (tools/roboches_sfx.py, no deps).
+RCSFX_SRC := apps/roboches/sfx/sfx.toml $(wildcard apps/roboches/sfx/*.wav)
+$(BUILD)/rcsfx.inc: $(RCSFX_SRC) tools/os88speak.py | $(BUILD)
+	python3 tools/os88speak.py pack apps/roboches/sfx/sfx.toml -o $(BUILD)/rcsfx.bin --inc $@
+$(BUILD)/rcsfx.bin: $(BUILD)/rcsfx.inc
+	@test -f $@
 
 $(BUILD)/roboches.bin: apps/roboches/roboches.asm apps/roboches/rcboard.inc \
                        apps/roboches/rcai.inc apps/roboches/rcvec.inc \
                        apps/roboches/rcrobots.inc apps/roboches/rcdraw.inc \
                        apps/os88api.inc apps/os88gfx.inc apps/os88ui.inc \
                        apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc \
-                       apps/os88pcm.inc apps/os88speak.inc $(BUILD)/rcvox.inc | $(BUILD)
+                       apps/os88pcm.inc apps/os88speak.inc apps/os88sbmix.inc \
+                       apps/roboches/rcsound.inc $(BUILD)/rcvox.inc $(BUILD)/rcsfx.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/roboches/ -I $(BUILD)/ -o $@ $<
 
-$(BUILD)/roboches.o88: $(BUILD)/roboches.bin $(BUILD)/rcvox.bin tools/os88pkg.py $(PKGZSTAMP)
-	$(OS88PKG) $< -o $@ --part $(BUILD)/rcvox.bin --part-compress lz4
+$(BUILD)/roboches.o88: $(BUILD)/roboches.bin $(BUILD)/rcvox.bin $(BUILD)/rcsfx.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $< -o $@ --part $(BUILD)/rcvox.bin --part $(BUILD)/rcsfx.bin --part-compress lz4
 
 #> [Applications] robochesvoices :: re-render RobotChess's robot voices with eSpeak NG (needs espeak-ng)
 robochesvoices:
 	python3 tools/os88speak.py render apps/roboches/voice/voices.toml
 .PHONY: robochesvoices
+
+#> [Applications] robochessfx :: re-synthesize RobotChess's Sound Blaster effects (tools/roboches_sfx.py)
+robochessfx:
+	python3 tools/roboches_sfx.py
+.PHONY: robochessfx
 
 #> [Applications] roboches :: RobotChess animated vector BattleChess (ROBOCHES.O88, SPEC.md 142)
 roboches: $(BUILD)/roboches.o88

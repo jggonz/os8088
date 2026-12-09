@@ -238,8 +238,13 @@ dm_entry:
 .no_mem:
     mov si, dm_s_nomem
     jmp short .toast_abort
-.no_flat32:
-    mov si, dm_s_noflat
+.no_flat32:                         ; WHY, from OSAPI_SEG's reason in AX:
+    mov si, dm_s_oldk               ; a kernel from before SEG_FLAT32 (the
+    cmp ax, 4                       ; Wire or a copy brought DOOM to an older
+    ja .toast_free                  ; install) refuses the verb with AX kept
+    mov si, dm_s_noldt              ; = the KB asked, never 4 or less; 4 =
+    je .toast_free                  ; no LDT pair free; 2 or 3 the claim
+    mov si, dm_s_noflat             ; (SPEC.md 50.6.11, 141.2)
     jmp short .toast_free
 .no_bin:
     mov si, dm_s_nobin
@@ -1949,6 +1954,8 @@ TOASTSTR dm_s_nomega, 'Needs kern_mega + 386+'
 TOASTSTR dm_s_no386,  'Needs a 386+ CPU'
 TOASTSTR dm_s_nomem,  'Need 3MB extended RAM'
 TOASTSTR dm_s_noflat, '32-bit segment refused'
+TOASTSTR dm_s_oldk,   'Needs a newer os8088'
+TOASTSTR dm_s_noldt,  'Out of LDT selectors'
 TOASTSTR dm_s_nobin,  'Missing DOOM32.BIN'
 TOASTSTR dm_s_nowad,  'No DOOM WAD found'
 TOASTSTR dm_s_nofsx,  'No Mode 13h display'

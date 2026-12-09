@@ -1497,11 +1497,13 @@ sbl_v_open:
     mov al, [sbl_oflags]        ; AN EXTERNAL RING'S BLOCK (SPEC.md 34.5.3):
     test al, SND_OPENF_EXT      ; the half shifted right by the code in AH
     jz .blk                     ; bits 6-7, so a slow stream's block is not
-    mov cl, SND_OPENF_BLKSH     ; seconds long. After the watchdog and the
-    shr al, cl                  ; ADPCM4 test, which read the full half
-    mov cl, al
-    shr word [sbl_half], cl
-.blk:
+    push cx                     ; seconds long. After the watchdog and the
+    mov cl, SND_OPENF_BLKSH     ; ADPCM4 test, which read the full half.
+    shr al, cl                  ; CX IS THE TOTAL, stored at .dset: without
+    mov cl, al                  ; the push its low byte became the code, and
+    shr word [sbl_half], cl     ; a verb 1 before the first block IRQ re-read
+    pop cx                      ; the package's word was refused (SPEC.md
+.blk:                           ; 143.4: 0D00h opened, 0D03h held)
     mov ax, [sbl_poolseg]       ; where the ring is: the pool...
     test byte [sbl_oflags], SND_OPENF_EXT
     jz .rseg

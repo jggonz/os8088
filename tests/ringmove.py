@@ -7,6 +7,7 @@ one (NO-PINNING A6's remainder: SPEC.md 86.5.3, 45.25.6, 105.12.1, 114.11.1).
     python3 tests/ringmove.py --app tracker            # no card: the speaker
     python3 tests/ringmove.py --app midirack           # SB wavetable
     python3 tests/ringmove.py --app wirefleet          # SB samples
+    python3 tests/ringmove.py --app roboches           # SB mixer (143.4)
 
 THE OWNER'S RULE, as it reads for a ring: a claim may stay pinned only while a
 device is ARMED on it (D) or the program is using it RIGHT NOW (C). Between
@@ -94,6 +95,19 @@ APPS = {
         # link search (whose serial ring pins the region, 114.9) is turned
         # off so the region above the ring may move up first
         first="B:/MINES.O88", menu=("Link", "Disconnect")),
+    # RobotChess's mixer ring (SPEC.md 143.4) and its two banks: the ring is
+    # pinned from verb 0 to the close, which comes SBMIX_LINGER ticks after
+    # the last clip, so a select (Enter on e2, the cursor's home) leaves it
+    # open long enough to read from outside. The banks are movable always.
+    # The ring is a top-down claim like WireFleet's, so Notepad (the system
+    # disk's) opens first and closes after: the hole above it. The first
+    # compaction moves the region up into that hole and the SECOND moves the
+    # ring up after it (8b40 -> 9060 measured): one pass leaves the ring put
+    "roboches": dict(
+        machine="os8088_5150_herc_sb_gla", sys="os8088-360.img",
+        disk="roboches360.img", open="B:/ROBOCHES.O88",
+        src="roboches", words=["sbmix_seg", "rc_vox_seg", "rc_sfx_seg"],
+        pinned=["sbmix_seg"], first="A:/APPS/NOTEPAD.O88", passes=2),
 }
 
 
@@ -324,6 +338,40 @@ def midirack_playing(r):
         "mr_state %d, the card's CONS %d -> %d" % (r.b("mr_state"), c0, c1)
 
 
+def rc_ready(r):
+    r.until(lambda: r.w("sbmix_seg") and r.w("rc_sfx_seg"),
+            "RobotChess's mixer ring and effects bank (needs the Sound "
+            "Blaster tier)", limit=60)
+
+
+def rc_play(r):
+    # CONS gets a SENTINEL first: the open writes 0 over it and the card counts
+    # up from there, so a count that is neither proves a play from THIS ring
+    # whether or not the 0.67 s line has ended by the time it is read (the
+    # guest can play all of it between two host polls)
+    r.m.write(r.lin(r.w("sbmix_seg"), 8192 + 2), b"\xff\xff")
+    r.m.run()
+    r.ui.press("Enter", done=False)     # the Sentry Bot on e2 answers
+    r.until(lambda: r.b("sbmix_live"), "the mixer's stream to open", limit=10)
+    r.rc_live = r.b("sbmix_live")
+
+
+def rc_playing(r):
+    r.until(lambda: u16(r.m.read(r.lin(r.w("sbmix_seg"), 8192 + 2), 2))
+            not in (0, 0xFFFF), "the card to consume", limit=10)
+    cons = u16(r.m.read(r.lin(r.w("sbmix_seg"), 8192 + 2), 2))
+    rc_stop(r)
+    return r.rc_live and cons not in (0, 0xFFFF), "sbmix_live %d, the " \
+        "card's CONS 0FFFFh -> %d" % (r.rc_live, cons)
+
+
+def rc_stop(r):
+    r.m.run()
+    r.ui.press("Escape")                # put the robot down again
+    r.until(lambda: not r.b("sbmix_live"), "the stream to close "
+            "(SBMIX_LINGER after the clip)", limit=20)
+
+
 def wf_ready(r):
     r.until(lambda: r.w("wf_pcmseg"), "WireFleet's samples claim (needs "
             "the Sound Blaster tier)", limit=60)
@@ -357,6 +405,7 @@ FLOWS = {
     "midirack": (midirack_ready, midirack_stop, midirack_play,
                  midirack_playing),
     "wirefleet": (wf_ready, wf_stop, wf_play, wf_playing),
+    "roboches": (rc_ready, rc_stop, rc_play, rc_playing),
 }
 
 
@@ -392,8 +441,8 @@ def main():
 
         # --- a play made the rings, and pinned the ones a device reads ------
         ready(r)
-        if a.app == "wirefleet":            # the claim is made at the window's
-            r.quiet()                       # open; one clip plays and ends
+        if a.app in ("wirefleet", "roboches"):  # the claim is made at the
+            r.quiet()                       # window's open; one clip plays
             play(r)
         pin0 = r.pinsnap or {n: r.rloc(n) for n in cfg["pinned"]}
         r.pinsnap = None
@@ -419,9 +468,10 @@ def main():
               "%d of %d" % (len(decl), len(w0)))
 
         # --- 2..4: a compaction posted from outside -------------------------
-        geom.post_compact(r.m, r.win, 0xFC, r.S)
-        r.until(lambda: u16(r.m.read(r.S("mem_cpq"), 2)) == 0,
-                "the posted compaction", limit=30)
+        for _ in range(cfg.get("passes", 1)):
+            geom.post_compact(r.m, r.win, 0xFC, r.S)
+            r.until(lambda: u16(r.m.read(r.S("mem_cpq"), 2)) == 0,
+                    "the posted compaction", limit=30)
         r.quiet()
         w1 = r.words()
         held = r.claims()

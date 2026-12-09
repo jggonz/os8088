@@ -1,6 +1,6 @@
 """RobotChess's screenshots, for tools/guide/manuals/ROBOCHES_O88.md.
 
-    python3 tools/guide/capture/run.py ROBOCHES_O88 --apps build/games360.img
+    python3 tools/guide/capture/run.py ROBOCHES_O88 --apps build/games2-360.img
 
 Plays 1. e4 d5 2. exd5 in 2-Player mode with docs/roboches/qa/rcqa.py's
 driver, which waits on the game's own state through build/roboches.map.
