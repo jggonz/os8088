@@ -4172,6 +4172,17 @@ SOAK = [
         "NOP",
         needs=("unicorn",), wants=("build/rr3dh.bin", "build/rr3dc.bin",
                                    "build/rr3dp.bin", "build/rr3dk.bin")),
+    Row("t_regulus_cgad", "soak", py("tests/unit/t_regulus_cgad.py"), 0.5,
+        "REGULUS-SPEC 21.8.2: VIDC's INIT DERIVES the CGA pilot store out of "
+        "mode 0Dh's in place - the assembled vid_cgad under unicorn's 8086, "
+        "the ART at 0 and rrfst2 at RRF_OFF, leaves rrfst1 byte for byte, "
+        "every frame decoding to the CGA art, the ART untouched, the host "
+        "model (rrface.cga_derive) agreeing, and a second INIT doing nothing. "
+        "Red arms: a role map's byte flipped, the ground seeded from every "
+        "ground-role pixel",
+        needs=("unicorn",), wants=("build/rrvidc.bin", "build/rrvidc.lst",
+                                   "build/rrgen/rrfst1.bin",
+                                   "build/rrgen/rrfst2.bin")),
     Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 125.0,
         "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
         "build) run under unicorn's 8086 with a spine of the row's own "
