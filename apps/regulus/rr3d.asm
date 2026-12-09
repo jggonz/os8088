@@ -194,6 +194,946 @@ R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
  %endrep
 %endmacro
 
+; THE ORDER OF THIS FILE IS THE SAME-OFFSET ORDER (REGULUS-SPEC 7.5.1), not
+; the order of the subjects: every macro first (the next block), then every
+; routine whose bytes are the SAME LENGTH in all four builds (h, c, p, k), so
+; each sits at one offset in every build and rrdelta.py's delta under it is
+; zero; then the routines whose length differs, those that still agree in
+; h, c and k first (only p differs) and those that differ more after them;
+; then r3_ppat, the sites and the bss. A routine falling through into the
+; next, or reaching it by a short jump, keeps its neighbour. A NEW routine,
+; or one whose length becomes build-dependent, goes in the matching part:
+; in the front part a build-dependent length moves every routine after it
+; in the builds that differ, which costs disk and nothing else.
+
+; r3_iltab - the patches: dw the word, what it is with no interlace, and aware
+%macro R3ILP 3
+    dw %1, %2, %3
+%endmacro
+%macro R3ILC 3                      ; a CALL's operand: %2, or %3 while aware
+    dw %1, %2 - (%1 + 2), %3 - (%1 + 2)
+%endmacro
+; =============================================================================
+; THE RASTER CORES. Entered by `jmp [r3_cvt + (core * 2 + (y & 1)) * 2]` with
+;   SI = the left edge's x, BX = the right edge's (whole pixels, x + 1/2:
+;        rrrender's (x + 128) >> 8), DH / DL their 1/256 (planar: the right
+;        edge in BP and the row in BX - rr3dp.inc)
+;   BP = the row's offset in COMPOSE; the offset after the last is patched
+;        into .be0 and .be1 (planar: [r3_bend])
+;   CH = 0 (every path through a row leaves it so: REP STOSB counts CL)
+;   ES = COMPOSE
+; and back to r3p_segend when the segment's rows are done. A row:
+;   x0 = max(xl, 0), x1 = min(xr, W) (r3c_clip only); nothing if x0 >= x1
+;   r3_lbB / r3_lmB by x0: the first byte and the bits of it the span keeps;
+;   r3_rbB / r3_rmB by x1: the last byte less one and its kept bits - BYTE
+;   tables indexed by the edge registers themselves (no doubling, no word
+;   read: r3c_clip puts the clamped x0 and x1 in SI and BX for the row).
+;   The end bytes are masked,
+;   new = ((old ^ pat) & keep) ^ pat; the middle is REP STOSB
+;   both edges step: frac += dfrac; x += dint + carry
+; One code for 1bpp and 2bpp: the tables are built and the view width and
+; stride patched in at the mode set (r3_setgeom), the ink's pattern bytes
+; patched in when a face's ink differs from the core's last (the seven .x?
+; sites of each phase, r3c_*_patch).
+; =============================================================================
+;
+; TWO PHASES, NOT FOUR: every 1bpp and 2bpp ink's pattern repeats every two
+; rows (tools/rrtables.py refuses one that does not), so a core is two rows,
+; row & 1, and an ink is ten bytes patched. Phase 0 falls into phase 1 (its
+; end test is a JE not taken); phase 1 jumps back. Each phase's out-of-line
+; paths sit outside the loop: phase 0's before it, phase 1's after it.
+;   the row's END is an immediate (.be?), patched by r3p_seg a segment
+;   a row of two bytes (CL = 1, 20% of a gunship's) is one WORD read and
+;   written: CX is then both bytes' kept bits, the pattern a word (.xw, .xv)
+; =============================================================================
+%macro R3ROWOUT 3                   ; a phase's out-of-line paths
+.w2%1:
+ %if %3
+    mov cl, ah                      ; two bytes: CL = the first's bits drawn,
+  %if %2 == 0                       ; CH = the second's - one word (the
+    mov ch, [r3_rmN + bx]           ; clamping core's CH holds it already)
+  %endif
+    or [es:di], cx
+ %else
+    mov cl, ah                      ; two bytes: CL = the first's bits kept,
+  %if %2 == 0                       ; CH = the second's - one word
+    mov ch, [r3_rmB + bx]
+  %endif
+    mov ax, [es:di]
+.xw%1:
+    xor ax, strict word 0
+    and ax, cx
+.xv%1:
+    xor ax, strict word 0
+    stosw
+ %endif
+    xor ch, ch                      ; (CH = 0 again: the cores' invariant)
+    jmp short .q%1
+.o%1:
+ %if %3
+  %if %2
+    and ah, ch                      ; one byte: draw what both ends draw
+  %else
+    and ah, [r3_rmN + bx]
+  %endif
+ %else
+  %if %2
+    or ah, ch                       ; one byte: keep what either end keeps
+  %else
+    or ah, [r3_rmB + bx]
+  %endif
+ %endif
+    jmp short .t%1
+ %if %2
+.fl%1:
+    xor ax, ax
+    jmp .al%1
+.fr%1:
+    mov cx, [r3_w]
+    jmp .ar%1
+ %endif
+%endmacro
+%macro R3ROW 3                      ; %1 = phase (row & 1), %2 = clamp, %3 = WHITE
+.p%1:
+ %if %2
+    mov ax, si
+    mov cx, bx
+    or ax, ax
+    js .fl%1
+.al%1:
+    cmp cx, strict word 0           ; W
+.w%1:
+    jg .fr%1
+.ar%1:
+    cmp ax, cx
+    jge .s%1
+    mov di, cx                      ; the clamped x0 and x1 index the tables
+    mov cl, [r3_rbB + di]           ; through DI, the edges left as they are:
+  %if %3                            ; CL = the last byte less one, CH its
+    mov ch, [r3_rmN + di]           ; bits drawn (WHITE) or kept, to the
+  %else                             ; row's end; AH the first's, AL the
+    mov ch, [r3_rmB + di]           ; first byte and DI it as a word
+  %endif                            ; (r3_lb, by x0 x 2)
+    xchg ax, di
+  %if %3
+    mov ah, [r3_lmN + di]
+  %else
+    mov ah, [r3_lmB + di]
+  %endif
+    mov al, [r3_lbB + di]
+    shl di, 1
+    mov di, [r3_lb + di]
+    sub cl, al                      ; CL = the middle's bytes: ZF two bytes,
+ %else                              ; SF one
+    cmp si, bx                      ; (no clamp: the edges index the tables)
+    jge .s%1
+    mov al, [r3_lbB + si]           ; AL = the first byte
+    mov cl, [r3_rbB + bx]           ; CL = the last byte less one (CH = 0)
+    sub cl, al                      ; CL = the middle's bytes: ZF two bytes,
+    cbw                             ; SF one (CBW, XCHG, LEA and MOV keep
+    xchg ax, di                     ; the flags)
+ %endif
+ %if R3_HC
+    lea di, [bp + di]               ; DI = the first byte (BP = the row's)
+ %else
+    lea di, [word bp + di + 0]      ; DI = the first byte: BP is the row's
+.lb%1:                              ; offset less the segment's end, the end
+ %endif                             ; PATCHED here (r3p_seg)
+ %if %3                             ; WHITE (every pattern byte FFh): an end
+  %if %2 == 0                       ; byte ORs its DRAWN bits, one RMW
+    mov ah, [r3_lmN + si]
+  %endif
+    jz .w2%1
+    js .o%1
+    or [es:di], ah
+    inc di
+  %if %2
+    mov ah, ch                      ; AH = the last byte's bits drawn, CH = 0
+    mov ch, 0
+  %endif
+    mov al, 0FFh
+    rep stosb                       ; (leaves CX = 0)
+  %if %2 == 0
+    mov ah, [r3_rmN + bx]           ; AH = the last byte's bits drawn
+  %endif
+.t%1:
+    or [es:di], ah
+ %else
+  %if %2 == 0
+    mov ah, [r3_lmB + si]           ; AH = the first byte's bits kept
+  %endif
+    jz .w2%1                        ; (two bytes: a word)
+    js .o%1                         ; (one byte)
+    mov al, [es:di]
+.xa%1:
+    xor al, 0
+    and al, ah
+.xb%1:
+    xor al, 0
+    stosb
+  %if %2
+    mov ah, ch                      ; AH = the last byte's bits kept, CH = 0
+    mov ch, 0                       ; for the middle
+  %endif
+.xc%1:
+    mov al, 0
+    rep stosb                       ; (leaves CX = 0)
+  %if %2 == 0
+    mov ah, [r3_rmB + bx]           ; AH = the last byte's bits kept
+  %endif
+.t%1:
+    mov al, [es:di]
+.xd%1:
+    xor al, 0
+    and al, ah
+.xe%1:
+    xor al, 0
+    stosb
+ %endif
+.q%1:
+.s%1:
+    add dh, strict byte 0           ; the left edge's slope, PATCHED (r3_lnext):
+.lf%1:                              ; its whole pixels a SIGNED BYTE (the slope's
+    adc si, strict byte 0           ; high byte, CBW'd), so a 3-byte ADC
+.li%1:
+    add dl, strict byte 0           ; ...and the right's (r3_rnext)
+.rf%1:
+    adc bx, strict byte 0
+.ri%1:
+ %if R3_HC                          ; the CARD: an even view row is bank 0 or
+    add bp, R3_HBANK                ; 2 (VY = 0 mod 4), one bank on; an odd
+  %if %1                            ; one 1 or 3, and from 3 the next group
+    jns %%k                         ; of four (R3HSTEP)
+    sub bp, R3_HWRAP
+%%k:
+  %endif
+    cmp bp, strict word 0           ; the segment's end (r3p_seg)
+.be%1:
+ %else
+.sb%1:
+    add bp, byte 0                  ; STRIDE: zero at the segment's end
+ %endif
+    je .e
+ %if %1
+    jmp .p0
+.e:
+    jmp r3p_segend
+ %endif
+%endmacro
+%macro R3CORE 3                     ; %1 = its name, %2 = clamp, %3 = WHITE
+%1:
+    R3ROWOUT 0, %2, %3
+    R3ROW 0, %2, %3
+    R3ROW 1, %2, %3
+    R3ROWOUT 1, %2, %3
+.k1:                                ; INTERLACED (r3_lace): a phase-1 row is
+    add dh, [r3_le + E_DF]          ; stepped past, not drawn - its entry's
+    adc si, [r3_le + E_DI]          ; first three bytes a JMP here while the
+    add dl, [r3_re + E_DF]          ; backdrop is drawn
+    adc bx, [r3_re + E_DI]
+ %if R3_HC
+    add bp, R3_HBANK                ; (an odd row: R3HSTEP's two cases)
+    jns .k1k
+    sub bp, R3_HWRAP
+.k1k:
+    cmp bp, [.be1 - 2]
+ %else
+    add bp, [r3_stride]             ; (zero at the end)
+ %endif
+    je .e
+    jmp .p0
+ %if %3 == 0
+; %1_patch - SI -> an ink's pattern bytes (rows 0 and 1), into the sites
+%1_patch:
+ %assign ph 0
+ %rep 2
+    lodsb
+    mov [%1.xa %+ ph + 1], al
+    mov [%1.xb %+ ph + 1], al
+    mov [%1.xc %+ ph + 1], al
+    mov [%1.xd %+ ph + 1], al
+    mov [%1.xe %+ ph + 1], al
+    mov ah, al
+    mov [%1.xw %+ ph + 1], ax
+    mov [%1.xv %+ ph + 1], ax
+  %assign ph ph + 1
+ %endrep
+    ret
+ %endif
+%endmacro
+%macro R3SEGEND 1                   ; DI = the segment's end, into core %1
+ %if R3_HC
+    mov [%1.be0 - 2], di
+    mov [%1.be1 - 2], di
+ %else
+    mov [%1.lb0 - 2], di
+    mov [%1.lb1 - 2], di
+ %endif
+%endmacro
+; r3_lnext / r3_rnext - rrrender polygon's start() for the left chain (i+1)
+; and the right (i-1), from the corner [r3_cl] / [r3_cr]: past level edges
+; to the next edge that runs DOWN from the chain's corner, set up into SI, DH
+; and r3_le's slope (BP, DL, r3_re) and [r3_ly1] ([r3_ry1]); the chain's
+; corner becomes that edge's bottom. CF = 1: the chain turns upward (no
+; edge). They keep the other edge's registers and clobber AX, BX, CX, DI.
+; An edge: its start is the top vertex's x + 1/2 and 1/256 (vx' SAR 4,
+; (vx' & 15) << 4); its slope rrrender edge_slope: m = (8 dx16 * RECIP[dy])
+; >> 14, IMUL then two SHL/RCL (floor), 1/256 pixel a row in 16 bits signed
+; - the whole pixels its high byte (CBW makes the word), the 1/256 its low.
+; RECIP[0] = RECIP[1] = 0 is the one-row edge that never steps; rrrender's
+; selfcheck proves dy <= RECIP_MAX and |dx16| < 4096 (so 8 dx16 is a word)
+; for every model on every adapter.
+;
+; In 1bpp and 2bpp each edge's slope is also PATCHED into the raster core's
+; step (R3SLOPE: DL = its 1/256, AL = its whole pixels, a signed byte - the
+; ADC's sign-extended immediate, 3 bytes, not 4): an immediate is 4
+; bytes a row cheaper to fetch than a memory operand, and with two phases a
+; core and only the object's core patched that is four stores an edge
+; against some 46 cycles a row. r3_le and r3_re keep the slope too, for the
+; rows above the view (r3p_seg's .st) and the planar cores.
+%macro R3PSLOPE 1                   ; the planar cores' (one row): the card's
+    cmp byte [r3_vga], 0            ; and the object's core alone (11.3.3.2)
+    je %%e
+    cmp byte [r3_core], 0
+    jne %%vf
+    mov [r3p_vclip.%1f - 1], dl
+    mov [r3p_vclip.%1i - 1], al
+    jmp short %%x
+%%vf:
+    mov [r3p_vfree.%1f - 1], dl
+    mov [r3p_vfree.%1i - 1], al
+    jmp short %%x
+%%e:
+    cmp byte [r3_core], 0
+    jne %%ef
+    mov [r3p_eclip.%1f - 1], dl
+    mov [r3p_eclip.%1i - 1], al
+    jmp short %%x
+%%ef:
+    mov [r3p_efree.%1f - 1], dl
+    mov [r3p_efree.%1i - 1], al
+%%x:
+%endmacro
+%macro R3SLOPE1 2                   ; %1 = the core, %2 = l or r
+    mov [%1.%2f0 - 1], dl
+    mov [%1.%2f1 - 1], dl
+    mov [%1.%2i0 - 1], al
+    mov [%1.%2i1 - 1], al
+%endmacro
+%macro R3SLOPE 1                    ; %1 = l or r: into r3_core's core -
+    mov [r3c_clip.%1f0 - 1], dl     ; four plain stores, their ADDRESSES
+r3_s%1f0:                           ; patched for the core by r3_kink when
+    mov [r3c_clip.%1f1 - 1], dl     ; the core changes (r3_kadr), so an
+r3_s%1f1:                           ; edge pays no dispatch
+    mov [r3c_clip.%1i0 - 1], al
+r3_s%1i0:
+    mov [r3c_clip.%1i1 - 1], al
+r3_s%1i1:
+%endmacro
+; the walks: (x major, y major) x (right, left) x (1, 2 bits a pixel), in
+; chunks of [r3_lk] steps with a boundary point recorded at each chunk's
+; start and the walk's end (rrrender.line_pieces).
+; In: SI = x, BP = y, DI = the byte, AH = the pixel, BL = the colour.
+%macro R3XSTEP 2-3 1                ; one pixel in x: %1 bits a pixel, %2 +-1
+ %if %2 > 0                         ; (%3 = 0: SI is not x - R3FIN's loops)
+  %if %3
+    inc si
+  %endif
+  %rep %1
+    ror ah, 1
+  %endrep
+    adc di, 0
+ %else
+  %if %3
+    dec si
+  %endif
+  %rep %1
+    rol ah, 1
+  %endrep
+    sbb di, 0
+ %endif
+%endmacro
+; R3YT - a TESTED walk's row step, BP the new row: [r3_lst] in COMPOSE; on
+; the Hercules card the step by the new row's bank (r3_hstdn / r3_hstup,
+; [r3_lstt]) - modular, so it holds for a row anywhere, in the view or not.
+; R3YF - an UNTESTED walk's (the chunk is in the view, DI on the screen): after
+; `add di, bp` (BP = a bank, either way) the wrap, when the sign says the bank
+; step left the page (R3HSTEP). Nothing in COMPOSE. Both keep every register.
+%macro R3YT 0
+ %if R3_HC
+    push bx
+    mov bx, bp
+    and bx, 3
+    shl bx, 1
+    add bx, [r3_lstt]
+    add di, [bx]
+    pop bx
+ %else
+    add di, [r3_lst]
+ %endif
+%endmacro
+%macro R3YF 0
+ %if R3_HC
+    jns %%k
+    sub di, [r3_lfix]
+%%k:
+ %endif
+%endmacro
+; R3FIN / R3FOUT - round a walk's untested chunk (.f): x and y are not kept
+; pixel by pixel there, so SI and BP carry the minor axis's step (x major:
+; SI = dy, BP = the row step) and BH counts the minor steps; R3FOUT puts x
+; and y back: the major axis by the chunk's steps, the minor by BH's.
+%macro R3FIN 0
+    push si
+    push bp
+    push cx
+    mov si, [r3_ldy]
+    mov bp, [r3_lst]
+    mov bh, 0
+%endmacro
+%macro R3FOUT 2                     ; %1 = 1 y major, %2 = x's direction
+    pop cx
+    pop bp
+    pop si
+ %if %1
+    xchg cx, bx                     ; (CX = y's steps: BX = the chunk's)
+    mov cl, ch                      ; CX = x's steps
+    xor ch, ch
+  %if %2 > 0
+    add si, cx
+  %else
+    sub si, cx
+  %endif
+    mov cx, bx                      ; CX = y's
+    xor bh, bh
+    mov bl, [r3_lsol]               ; (BL the colour again)
+    cmp word [r3_lsy], 0
+    jl %%m
+    add bp, cx
+    jmp short %%d
+%%m:
+    sub bp, cx
+%%d:
+ %else
+  %if %2 > 0
+    add si, cx
+  %else
+    sub si, cx
+  %endif
+    mov cl, bh                      ; CX = y's steps
+    xor ch, ch
+    cmp word [r3_lsy], 0
+    jl %%m
+    add bp, cx
+    jmp short %%d
+%%m:
+    sub bp, cx
+%%d:
+ %endif
+%endmacro
+%macro R3PLOT 0-1 0                 ; (the view's w and h PATCHED, r3_ppat)
+    cmp si, strict word 0           ; %1: 0 COMPOSE, 1 a VGA's page (write
+..@r3_pw %+ R3NPLOT:                ; mode 3: the byte is the mask), 2 an
+    jae %%n                         ; EGA's (the bit mask register)
+    cmp bp, strict word 0
+..@r3_ph %+ R3NPLOT:
+    jae %%n
+ %assign R3NPLOT R3NPLOT + 1
+    R3DOT %1
+%%n:
+%endmacro
+%macro R3DOT 1                      ; R3PLOT's write, the pixel known in view
+ %if %1 == 0
+    mov al, [es:di]
+    xor al, bl
+    and al, ah
+    xor [es:di], al
+ %elif %1 == 3                      ; (COMPOSE, the colour every bit lit)
+    or [es:di], ah
+ %elif %1 == 1
+    and [es:di], ah                 ; (read mode 1: the latches, the mask)
+ %else
+    push dx
+    mov dx, 3CEh
+    mov al, 8
+    out dx, al
+    inc dx
+    mov al, ah
+    out dx, al
+    pop dx
+    or [es:di], al                  ; (the latches; set/reset's data)
+ %endif
+%endmacro
+; R3INVIEW %1 - after R3CHUNK (CX = the chunk's steps, > 0): to .f, the walk's
+; loop with no view test, when every pixel the chunk plots is in the view -
+; x from SI by at most CX - 1 in its direction %1 (+-1), y from BP by at most
+; CX - 1 in [r3_lsy]'s. A line's pixels are tested a CHUNK at a time rather
+; than one at a time (a test is 12 of a pixel's 33 bytes); a chunk that
+; crosses the view's edge takes the tested loop. Keeps every register.
+%macro R3INVIEW 1
+    push ax
+    push dx
+    mov ax, cx
+    dec ax
+    cmp si, [r3_w]
+    jae %%s
+    mov dx, si
+ %if %1 > 0
+    add dx, ax
+ %else
+    sub dx, ax
+ %endif
+    cmp dx, [r3_w]
+    jae %%s
+    cmp bp, [r3_h]
+    jae %%s
+    mov dx, bp
+    cmp word [r3_lsy], 0
+    jl %%u
+    add dx, ax
+    jmp short %%c
+%%u:
+    sub dx, ax
+%%c:
+    cmp dx, [r3_h]
+    jae %%s
+    pop dx
+    pop ax
+    jmp .f
+%%s:
+    pop dx
+    pop ax
+%endmacro
+%macro R3BND 0                      ; a boundary point: (SI, BP)
+    push di
+    mov di, [r3_lbq]
+    mov [di], si
+    mov [di + 2], bp
+    add di, 4
+    mov [r3_lbq], di
+    pop di
+%endmacro
+%macro R3CHUNK 1                    ; %1 = the walk's steps: CX = this chunk's
+    R3BND
+    mov cx, [r3_lk]
+    cmp cx, [r3_lrem]
+    jbe %%c
+    mov cx, [r3_lrem]
+%%c:
+    sub [r3_lrem], cx
+%endmacro
+%macro R3WALKX 3-4 0                ; x major (%4: R3PLOT's kind)
+%1:
+    mov cx, [r3_ldx]
+    mov [r3_lrem], cx
+    mov dx, cx
+    shr dx, 1
+.ch:
+    R3CHUNK 0
+    jcxz .e
+    R3INVIEW %3
+.l:
+    R3PLOT %4
+    sub dx, [r3_ldy]
+    jge .k
+    add bp, [r3_lsy]
+    R3YT
+    add dx, [r3_ldx]
+.k:
+    R3XSTEP %2, %3
+    loop .l
+.n:
+    cmp word [r3_lrem], 0
+    jne .ch
+.e:
+    R3PLOT %4                       ; the last point
+    R3BND
+    ret
+.f:                                 ; (the chunk is in the view: R3INVIEW)
+    R3FIN
+ %if %4 == 0
+    cmp bl, 0FFh                    ; every bit lit: the plot is one OR
+    je .fo
+ %endif
+    R3FLX fl, %2, %3, %4
+.fe:
+    R3FOUT 0, %3
+    jmp .n
+ %if %4 == 0
+    R3FLX fo, %2, %3, 3
+    jmp short .fe
+ %endif
+%endmacro
+%macro R3FLX 4                      ; x major's untested loop .%1 (R3DOT %4)
+.%1:
+    R3DOT %4
+    sub dx, si                      ; err -= dy
+    jge .%1k
+    add di, bp                      ; a row
+    R3YF
+    add dx, [r3_ldx]
+    inc bh                          ; (rows stepped)
+.%1k:
+    R3XSTEP %2, %3, 0
+    loop .%1
+%endmacro
+%macro R3WALKY 3-4 0                ; y major
+%1:
+    mov cx, [r3_ldy]
+    mov [r3_lrem], cx
+    mov dx, cx
+    shr dx, 1
+.ch:
+    R3CHUNK 0
+    jcxz .e
+    R3INVIEW %3
+.l:
+    R3PLOT %4
+    sub dx, [r3_ldx]
+    jge .k
+    R3XSTEP %2, %3
+    add dx, [r3_ldy]
+.k:
+    add bp, [r3_lsy]
+    R3YT
+    loop .l
+.n:
+    cmp word [r3_lrem], 0
+    jne .ch
+.e:
+    R3PLOT %4
+    R3BND
+    ret
+.f:                                 ; (the chunk is in the view: R3INVIEW)
+    R3FIN
+    mov si, [r3_ldx]                ; (y major: SI = dx)
+ %if %4 == 0
+    cmp bl, 0FFh                    ; every bit lit: the plot is one OR
+    je .fo
+ %endif
+    R3FLY fl, %2, %3, %4
+.fe:
+    R3FOUT 1, %3
+    jmp .n
+ %if %4 == 0
+    R3FLY fo, %2, %3, 3
+    jmp short .fe
+ %endif
+%endmacro
+%macro R3FLY 4                      ; y major's untested loop .%1 (R3DOT %4)
+.%1:
+    R3DOT %4
+    sub dx, si                      ; err -= dx
+    jge .%1k
+    R3XSTEP %2, %3, 0
+    add dx, [r3_ldy]
+    inc bh                          ; (columns stepped)
+.%1k:
+    add di, bp                      ; a row
+    R3YF
+    loop .%1
+%endmacro
+; THE UNROLLED WALKS - a line WHOLLY IN THE VIEW (r3_line's .gen picks them:
+; both ends in the view - the walk is monotone between them - and the plot
+; an OR, a lit dot in COMPOSE, or a VGA's latch write). rrrender.line's
+; pixels exactly, with no test a pixel and no state kept a step but the
+; err: each pixel of a byte is its own step with its own mask an IMMEDIATE,
+; so a step is the plot, the err's SUB and a jump over the minor step - no
+; mask register to rotate and no count a step (x major: one a byte). DS is
+; the target and ES ours for the walk; SI and BX are the err's two deltas,
+; BP the row step. The pieces are reckoned, not recorded (r3_lapc), so the
+; walk keeps no boundary points.
+;   x major: FORWARD from x0 a whole byte at a time to x1's byte, then
+;     BACKWARD from x1 to its byte's first pixel (in the walk's direction):
+;     both halves end at a byte's edge, so neither counts its steps.
+;     Bresenham backward from the end is exact with err'' = e0 - dmaj: add
+;     the minor's delta a step, a minor step back when it reaches 0 (the
+;     forward err after the last step is e0 again). x0 and x1 in ONE byte:
+;     the tested walk (a short line).
+;   y major: a column of the byte a block, LOOP over the steps, the x step
+;     falling into the next column's block.
+; %4 bits a pixel (1, 2), %3 the plot (3 an OR, 1 a VGA's: a read for the
+; latches, the mask written), %2 x's direction, %5 the tested walk.
+%macro R3UDOT 2
+ %if %1 == 3
+    or byte [di], %2
+ %else
+    mov al, [di]
+    mov byte [di], %2
+ %endif
+%endmacro
+%macro R3SWAP 0                     ; DS <-> ES
+    push es
+    push ds
+    pop es
+    pop ds
+%endmacro
+%macro R3UX 5                       ; x major
+ %assign %%ppb 8 / %4
+%1:
+    mov cl, [r3_sh]                 ; (AH, the pixel, kept for the tested
+    mov dx, [r3_lnx1]               ; walk: it was lost here, and a line of
+    shr dx, cl                      ; one byte drew nothing - Wave N3's
+    push si                         ; streaks found it)
+    shr si, cl
+    sub dx, si                      ; whole bytes before x1's
+    pop si
+    jnz .go
+    jmp %5                          ; (one byte: the tested walk)
+.go:
+    mov ax, dx
+ %if %2 < 0
+    neg ax
+ %endif
+    call r3_lapc                    ; the pieces
+ %if R3_HC
+    push ax                         ; x1's byte: its row's on the card and
+    mov ax, [r3_lny1]               ; its byte in the row (the step from x0's
+    call r3_hrow                    ; is not a multiple of a stride there)
+    mov dx, [r3_lnx1]
+    mov cl, [r3_sh]
+    shr dx, cl
+    add ax, dx
+    pop cx                          ; CX = the bytes
+ %else
+    push ax
+    mov ax, [r3_ldy]                ; x1's byte: DI + sy dy stride + sx bytes
+    imul word [r3_lst]
+    add ax, di
+    pop cx                          ; CX = the bytes
+  %if %2 > 0
+    add ax, cx
+  %else
+    sub ax, cx
+  %endif
+ %endif
+    push ax
+    mov bl, [r3_pm]                 ; the backward half's first step, by
+    and bl, [r3_lnx1]               ; x1's pixel
+    xor bh, bh
+    shl bx, 1
+    push word [bx + .bt]
+    mov bl, [r3_pm]                 ; the forward half's, by x0's
+    and bx, si
+    shl bx, 1
+    mov ax, [bx + .ft]
+ %if R3_HC
+    mov [r3_ljmp], ax               ; (AX is the walk's wrap, R3HSTEP)
+    mov ax, [r3_lfix]
+ %endif
+    mov si, [r3_ldy]                ; SI = dy, BX = dx, DX = err
+    mov bx, [r3_ldx]
+    mov dx, bx
+    shr dx, 1
+    mov bp, [r3_lst]
+    R3SWAP
+ %if R3_HC
+    jmp [es:r3_ljmp]
+ %else
+    jmp ax
+ %endif
+ %assign %%p 0
+ %rep %%ppb
+  %if %2 > 0
+   %assign %%k %%p
+  %else
+   %assign %%k %%ppb - 1 - %%p
+  %endif
+.f%[%%p]:
+    R3UDOT %3, R3UM(%4, %%k)
+    sub dx, si
+  %assign %%p %%p + 1
+    jge .f%[%%p]
+    add dx, bx
+    add di, bp
+  %if R3_HC
+    jns .f%[%%p]
+    sub di, ax
+  %endif
+ %endrep
+.f%[%%ppb]:
+ %if %2 > 0
+    inc di
+ %else
+    dec di
+ %endif
+    loop .f0
+ %if R3_HC
+    pop word [es:r3_ljmp]           ; the backward half: err'' = e0 - dx, the
+    pop di                          ; row step back - and the wrap
+    mov dx, bx
+    shr dx, 1
+    sub dx, bx
+    neg bp
+    neg ax
+    jmp [es:r3_ljmp]
+ %else
+    pop ax                          ; the backward half: err'' = e0 - dx, the
+    pop di                          ; row step back
+    mov dx, bx
+    shr dx, 1
+    sub dx, bx
+    neg bp
+    jmp ax
+ %endif
+ %assign %%p 0
+ %rep %%ppb
+  %if %2 > 0
+   %assign %%k %%ppb - 1 - %%p
+  %else
+   %assign %%k %%p
+  %endif
+.b%[%%p]:
+    R3UDOT %3, R3UM(%4, %%k)
+  %assign %%p %%p + 1
+  %if %%p < %%ppb
+    add dx, si
+    jl .b%[%%p]
+    sub dx, bx
+    add di, bp
+   %if R3_HC
+    jns .b%[%%p]
+    sub di, ax
+   %endif
+  %endif
+ %endrep
+    R3SWAP
+    ret
+.ft:                                ; by the pixel: its step
+ %assign %%k 0
+ %rep %%ppb
+  %if %2 > 0
+   %assign %%q %%k
+  %else
+   %assign %%q %%ppb - 1 - %%k
+  %endif
+    dw .f%[%%q]
+  %assign %%k %%k + 1
+ %endrep
+.bt:
+ %assign %%k 0
+ %rep %%ppb
+  %if %2 > 0
+   %assign %%q %%ppb - 1 - %%k
+  %else
+   %assign %%q %%k
+  %endif
+    dw .b%[%%q]
+  %assign %%k %%k + 1
+ %endrep
+%endmacro
+%macro R3UY 4                       ; y major
+ %assign %%ppb 8 / %4
+%1:
+    call r3_lapc                    ; the pieces
+    mov bl, [r3_pm]                 ; the first column, by x0's pixel
+    and bx, si
+    shl bx, 1
+    mov ax, [bx + .ct]
+ %if R3_HC
+    mov [r3_ljmp], ax               ; (AX is the walk's wrap, R3HSTEP)
+    mov ax, [r3_lfix]
+ %endif
+    mov cx, [r3_ldy]                ; CX = the steps, SI = dx, BX = dy
+    mov si, [r3_ldx]
+    mov bx, cx
+    mov dx, cx
+    shr dx, 1                       ; DX = err
+    mov bp, [r3_lst]
+    R3SWAP
+ %if R3_HC
+    jmp [es:r3_ljmp]
+ %else
+    jmp ax
+ %endif
+ %assign %%p 0
+ %rep %%ppb
+  %if %2 > 0
+   %assign %%k %%p
+   %assign %%kn %%p + 1
+  %else
+   %assign %%k %%ppb - 1 - %%p
+   %assign %%kn %%ppb - 2 - %%p
+  %endif
+  %if %%p == %%ppb - 1
+   %if %2 > 0
+    %assign %%kn 0
+   %else
+    %assign %%kn %%ppb - 1
+   %endif
+  %endif
+.c%[%%p]:
+    R3UDOT %3, R3UM(%4, %%k)
+    add di, bp
+  %if R3_HC
+    jns .cy%[%%p]
+    sub di, ax
+.cy%[%%p]:
+  %endif
+    sub dx, si
+    jl .x%[%%p]
+    loop .c%[%%p]
+    R3UDOT %3, R3UM(%4, %%k)        ; the last point
+    jmp .e
+.x%[%%p]:
+    add dx, bx
+  %if %%p == %%ppb - 1
+   %if %2 > 0
+    inc di
+   %else
+    dec di
+   %endif
+    dec cx
+    jz .z
+    jmp .c0
+.z:
+  %else
+   %assign %%q %%p + 1
+    loop .c%[%%q]
+  %endif
+    R3UDOT %3, R3UM(%4, %%kn)
+    jmp .e
+  %assign %%p %%p + 1
+ %endrep
+.e:
+    R3SWAP
+    ret
+.ct:
+ %assign %%k 0
+ %rep %%ppb
+  %if %2 > 0
+   %assign %%q %%k
+  %else
+   %assign %%q %%ppb - 1 - %%k
+  %endif
+    dw .c%[%%q]
+  %assign %%k %%k + 1
+ %endrep
+%endmacro
+%macro R3VAR 2
+%1 equ rr_hdr + R3_B0 + R3_BSSN
+ %assign R3_BSSN R3_BSSN + (%2)
+%endmacro
+%macro R3FCLOSE 0                   ; (the open group's size, fit and place)
+ %if R3_FG
+  %assign R3_FGN R3_FG + 1
+R3_FS%[R3_FG] equ R3_FN
+R3_FF%[R3_FG] equ ((R3_FL%[R3_FG] + R3_FS%[R3_FG]) <= R3_GAP)
+R3_FA%[R3_FG] equ R3_FF%[R3_FG] * (R3_E + R3_FL%[R3_FG]) + (1 - R3_FF%[R3_FG]) * (R3_B0 + R3_SHN + R3_FH%[R3_FG])
+R3_FL%[R3_FGN] equ R3_FL%[R3_FG] + R3_FF%[R3_FG] * R3_FS%[R3_FG]
+R3_FH%[R3_FGN] equ R3_FH%[R3_FG] + (1 - R3_FF%[R3_FG]) * R3_FS%[R3_FG]
+ %endif
+%endmacro
+%macro R3FMT 0                      ; a format group opens
+ R3FCLOSE
+ %assign R3_FG R3_FG + 1
+ %assign R3_FN 0
+%endmacro
+%macro R3VARF 2
+%1 equ rr_hdr + R3_FA%[R3_FG] + R3_FN
+ %assign R3_FN R3_FN + (%2)
+%endmacro
+
 ; r3_exit - EXIT: every site R3D patches in its own image back as assembled
 ; (r3_sites, tools/rrsites.py) - the cores' inks, slopes, ends and view, the
 ; dust's, the field's and the lines' immediates, the doors a frame patches,
@@ -557,390 +1497,6 @@ r3_convlevel:
     add di, 8
     ret
 
-; =============================================================================
-; r3_setgeom - the geometry record changed (or this is the first frame): pick
-; the format, check its view against the table row the reference renders
-; with, build the by-x and by-row tables, clear COMPOSE. r3_fmt = 0 = nothing
-; we can draw.
-; =============================================================================
-r3_setgeom:
-    mov word [r3_sub], 0            ; a mode set ends a SUB-WINDOW (17.9)
-    mov word [r3_sub + 2], 0
-r3_setgeom1:                        ; (r3_nvdoor's entry: r3_sub as it is)
-    mov al, [G(RRG_GEN)]
-    mov [r3_gen], al
-    mov byte [r3_fmt], 0
-    push ds
-    pop es
-    mov di, r3_prv                  ; no last frame
-    mov cx, R3_HSZ / 2
-    xor ax, ax
-    rep stosw
-    mov bx, 2                       ; ...so none interlaced: the options'
-    call r3_ilset                   ; patches out (REGULUS-SPEC 5.4)
-    mov byte [r3_ndp], 0
-    mov byte [r3_pnln], 0
-    mov byte [r3_mvok], 0           ; the dust's F table: none yet
-    mov word [r3_mbase], 0
-    mov word [r3_dkc], r3_dkA       ; the dust's double buffers
-    mov word [r3_dkp], r3_dkB
-    mov word [r3_lpc], r3_lpA       ; ...and the lines'
-    mov word [r3_lpp], r3_lpB
-    mov word [r3_lnc], r3_lnA
-    mov word [r3_lnp], r3_lnB
-    mov al, [G(RRG_FMT)]
-    mov si, r3_fmts
-.f:
-    cmp byte [si], 0
-    je .no
-    cmp al, [si]
-    je .got
-    add si, FR_SIZE
-    jmp short .f
-.got:
-%if R3_P16
-    xor ax, ax                      ; VP's mode 0Dh on a VGA, or an EGA's?
-    test byte [G(RRG_FLAGS)], RRGF_VGA
-    jz .pf
-    inc ax
-.pf:
-    mov [r3_vga], al
-%endif
-    mov bx, [si + FR_GEOM]          ; rrgeom.inc: w h stride ox oy fx16 fy16 F7x F7y
-    mov ax, [bx]
-    cmp ax, [G(RRG_VW)]
-    jne .no
-    mov [r3_w], ax
-    shr ax, 1
-    mov [r3_w2], ax
-    mov ax, [bx + 2]
-    cmp ax, [G(RRG_VH)]
-    jne .no
-    mov [r3_h], ax
-    shr ax, 1
-    mov [r3_h2], ax
-    mov ax, [bx + 4]
-    cmp ax, [G(RRG_VSTRIDE)]
-    jne .no
-    mov [r3_stride], ax
-    mov [r3_fst], ax                ; (r3_fillbox's row step: r3_fillil's x2)
-    call r3_subgeom                 ; a SUB-WINDOW: its w, h and offset (17.9)
-    mov ax, [r3_w]
-    mov cl, 3
-    shl ax, cl
-    mov [r3_w8], ax
-    shl ax, 1
-    shl ax, 1
-    mov [r3_w32], ax                ; rrrender dust_consts W32 = w * 32
-    shl ax, 1
-    mov [r3_w64], ax
-%if R3_PG == 0                     ; (a page: the card, not COMPOSE)
-    mov ax, [r3_h]                  ; the pixels end before the lines'
-    mul word [r3_stride]            ; pieces (and a word erase's odd byte)
-    add ax, RR_COMP_PIX
-    cmp ax, RRD_LRECT - 2
-    ja .no
-%endif
-    mov ax, [r3_h]
-    mov cl, 3
-    shl ax, cl
-    mov [r3_h8], ax
-    shl ax, 1
-    shl ax, 1
-    mov [r3_h32], ax
-    shl ax, 1
-    mov [r3_h64], ax
-    push si
-    lea si, [bx + 10]
-    mov di, r3_fx16
-    mov cx, 4                       ; fx16 fy16 F7x F7y
-    rep movsw
-    pop si
-    mov ax, [r3_fx16]               ; KX = (fx16 * 25736 + 8192) >> 14
-    call r3_kturn
-    mov [r3_kx], ax
-    mov ax, [r3_fy16]
-    call r3_kturn
-    mov [r3_ky], ax
-    mov ax, [r3_fx16]               ; a marker's half-width a row, 8.8:
-    xor dx, dx                      ; (fx16 << 8) / fy16 (rrrender.mark_hwq)
-    mov dl, ah
-    mov ah, al
-    xor al, al
-    div word [r3_fy16]
-    mov [r3_hwq], ax
-    mov ax, [si + FR_INKS]
-    mov [r3_inks], ax
-    mov al, [si + FR_SH]
-    mov [r3_sh], al
-    mov cl, al                      ; bits a pixel = 8 >> sh, the in-byte
-    mov al, 8                       ; pixel mask (1 << sh) - 1
-    shr al, cl
-    mov [r3_bpp], al
-    mov al, 1
-    shl al, cl
-    dec al
-    mov [r3_pm], al
-    cmp word [r3_w], R3_WMAX        ; (the tables' room)
-    ja .no
-    cmp word [r3_h], R3_HMAX
-    ja .no
-    ; the dot colours as a solid byte: 1bpp FFh or 0, 2bpp c * 55h
-    push si
-    mov si, [si + FR_DOTS]
-    mov di, r3_dsol
-    mov cx, RR_NMAT * 8
-.ds:
-    lodsb
-%if R3_FMT == RRF_1BPP
-    neg al
-%elif R3_FMT == RRF_2BPP
-    mov ah, 55h
-    mul ah
-%endif                              ; (planar: the colour itself)
-    stosb
-    loop .ds
-    pop si
-    mov al, [si]
-    mov [r3_fmt], al
-    ; the row offsets: r3_rowtab[y] = RR_COMP_PIX + y * stride, y = 0..h -
-    ; on the planar card, the view's row y on a page: (VY + y) * stride + VXB
-%if R3_HC
-    call r3_hgeom                   ; the card's rows, the card's row step
-    jc .no
-%else
- %if R3_P16
-    mov ax, [G(RRG_VY)]
-    mul word [r3_stride]
-    add ax, [G(RRG_VXB)]
- %else
-    mov ax, RR_COMP_PIX
- %endif
-    add ax, [r3_suboff]             ; (a sub-window's first byte, 17.9)
-    mov [..@r3_cp9 - 2], ax         ; (the line walk's row 0)
-    mov di, r3_rowtab
-    mov cx, [r3_h]
-    inc cx
-.rt:
-    stosw
-    add ax, [r3_stride]
-    loop .rt
-%endif
-    ; by x (words): r3_lb[x] = x >> sh, r3_lm[x] = ~(FF >> (bpp * (x & pm)));
-    ; r3_rt[x + 1] = x >> sh | ~((FF << (bpp * (pm - (x & pm)))) & FF) << 8
-    ; (rrrender span: b0, ~m0 by x0; b1, ~m1 by x1 - 1: the bits KEPT);
-    ; r3_pix[x] (r3_lm's odd bytes) = the pixel's own bits
-%if R3_P16 == 0
-    ; (a byte column's pixels share everything but the phase: the phase's
-    ; masks once, pm + 1 of them, then a copy a pixel - no MUL, no shift)
-    xor di, di
-.lp:
-    mov ax, di                      ; AL = i, the phase
-    mul byte [r3_bpp]
-    mov cl, al
-    mov al, 0FFh
-    shr al, cl
-    mov ah, al
-    not al                          ; (kept: the bits OUTSIDE the span)
-    mov [r3_tlm + di], al
-    mov al, ah                      ; the pixel: FF >> (bpp * i) less
-    mov ah, 0FFh                    ; FF >> (bpp * (i + 1))
-    add cl, [r3_bpp]
-    shr ah, cl
-    xor al, ah
-    mov [r3_tpix + di], al
-    mov ax, di
-    neg al
-    add al, [r3_pm]                 ; pm - i
-    mul byte [r3_bpp]
-    mov cl, al
-    mov ah, 0FFh
-    shl ah, cl
-    not ah
-    mov [r3_trm + di], ah
-    inc di
-    mov al, [r3_pm]
-    xor ah, ah
-    cmp di, ax
-    jbe .lp
-    inc ax
-    xchg ax, cx                     ; CX = pixels a byte
-    xor bx, bx                      ; BX = x
-    xor dx, dx                      ; DX = x >> sh
-    xor di, di                      ; DI = x & pm
-.lx:
-    mov si, bx
-    shl si, 1
-    mov [r3_lb + si], dx
-    mov al, [r3_tlm + di]
-    mov ah, [r3_tpix + di]
-    mov [r3_lm + si], ax            ; (and r3_pix, its odd byte)
-    mov [r3_lmB + bx], al           ; the cores' byte tables: x0 = x's
-    not al                          ; first byte, its kept bits (and drawn:
-    mov [r3_lmN + bx], al           ; lmN, rmN)...
-    mov [r3_lbB + bx], dl
-    mov ah, [r3_trm + di]
-    mov al, dl
-    mov [r3_rt + 2 + si], ax
-    mov [r3_rmB + 1 + bx], ah       ; ...and x1 = x + 1's last byte less one
-    not ah                          ; (its middle's count is then rbB - lbB)
-    mov [r3_rmN + 1 + bx], ah
-    dec al
-    mov [r3_rbB + 1 + bx], al
-    inc di
-    cmp di, cx
-    jb .lxn
-    xor di, di
-    inc dx
-.lxn:
-    inc bx
-    cmp bx, [r3_w]
-    jb .lx
-%else
-    xor bx, bx
-.lx:
-    mov dx, bx
-    mov cl, [r3_sh]
-    shr dx, cl                      ; DX = x >> sh
-    mov si, bx
-    shl si, 1
-    mov [r3_lb + si], dx
-    mov al, bl
-    and al, [r3_pm]
-    mov ch, al
-    mul byte [r3_bpp]
-    mov cl, al
-    mov al, 0FFh
-    shr al, cl
-    mov ah, al
-    not al                          ; (kept: the bits OUTSIDE the span)
-    mov [r3_lm + si], al
-    mov al, ah                      ; the pixel: FF >> (bpp * i) less
-    mov ah, 0FFh                    ; FF >> (bpp * (i + 1))
-    add cl, [r3_bpp]
-    shr ah, cl
-    xor al, ah
-    mov [r3_pix + si], al
-    mov al, [r3_pm]
-    sub al, ch
-    mul byte [r3_bpp]
-    mov cl, al
-    mov ah, 0FFh
-    shl ah, cl
-    not ah
-    mov al, dl
-    mov [r3_rt + 2 + si], ax
-%if R3_P16 == 0
-    mov [r3_rmB + 1 + bx], ah       ; the cores' byte tables: x1 = x + 1's
-    not ah                          ; last byte less one (its middle's count
-    mov [r3_rmN + 1 + bx], ah       ; is then rbB - lbB) and kept bits (and
-    dec ax                          ; drawn: rmN, lmN)
-    mov [r3_rbB + 1 + bx], al
-    mov [r3_lbB + bx], dl           ; ...and x0 = x's first byte, its kept
-    mov al, [r3_lm + si]            ; bits
-    mov [r3_lmB + bx], al
-    not al
-    mov [r3_lmN + bx], al
-%endif
-    inc bx
-    cmp bx, [r3_w]
-    jb .lx
-%endif
-    ; THE MARGINS (11.3.3.2): R3_XM entries past each side, the clamp made
-    ; in the tables - an x0 left of the view is 0's (its first byte, every
-    ; bit taken), an x1 at or left of 0 keeps every bit of byte 0, an x0 at
-    ; or right of w keeps every bit of the last byte, an x1 right of w is
-    ; w's. A row that clamps to nothing is then ONE byte of the view's own
-    ; row written back as it was (the core's one-byte path: kept = FF)
-    mov bx, -2
-    mov cx, R3_XM
-.ml:
-    mov word [r3_lb + bx], 0
-    mov byte [r3_lm + bx], 0
-    mov word [r3_rt + bx], 0FF00h
-    dec bx
-    dec bx
-    loop .ml
-    mov word [r3_rt], 0FF00h
-    mov bx, [r3_w]
-    shl bx, 1
-    mov ax, [r3_lb + bx - 2]
-    mov dx, [r3_rt + bx]
-    mov cx, R3_XM
-.mh:
-    mov [r3_lb + bx], ax
-    mov byte [r3_lm + bx], 0FFh
-    mov [r3_rt + bx + 2], dx
-    inc bx
-    inc bx
-    loop .mh
-%if R3_P16 == 0
-    ; ...and the cores' byte tables the same, made from them: x = -R3_XM..0
-    ; and w..w + R3_XM (0's and w's own entries again, as the loop made them)
-    mov si, -R3_XM
-    mov dx, 2
-.bo:
-    mov cx, R3_XM + 1
-.bm:
-    mov bx, si
-    shl bx, 1
-    mov al, [r3_lb + bx]
-    mov [r3_lbB + si], al
-    mov al, [r3_lm + bx]
-    mov [r3_lmB + si], al
-    not al
-    mov [r3_lmN + si], al
-    mov ax, [r3_rt + bx]
-    mov [r3_rmB + si], ah
-    not ah
-    mov [r3_rmN + si], ah
-    dec al
-    mov [r3_rbB + si], al
-    inc si
-    loop .bm
-    mov si, [r3_w]
-    dec dx
-    jnz .bo
-%endif
-    call r3_dpatch
-    mov word [r3_pink], 0FFFFh      ; no ink patched yet
-    mov word [r3_pink + 2], 0FFFFh
-%if R3_P16
-    call r3_pgeom                   ; the card's cores (a VGA's or an EGA's)
-    jmp r3_pclear                   ; both pages' views black
-%else
-    ; the view width and the stride into the cores
-    mov ax, [r3_w]
-    mov [r3c_clip.w0 - 2], ax
-    mov [r3c_clip.w1 - 2], ax
-    mov [r3c_cw.w0 - 2], ax
-    mov [r3c_cw.w1 - 2], ax
- %if R3_HC
-    jmp r3_pclear                   ; (the card's step is the cores' own)
- %else
-    mov al, [r3_stride]
-  %assign ph 0
-  %rep 2
-    mov [r3c_clip.sb %+ ph + 2], al
-    mov [r3c_free.sb %+ ph + 2], al
-    mov [r3c_cw.sb %+ ph + 2], al
-    mov [r3c_fw.sb %+ ph + 2], al
-   %assign ph ph + 1
-  %endrep
-    mov es, [rr_ctx + RRC_COMPOSE]  ; a black view and an empty list
-    mov ax, [G(RRG_VH)]             ; (the whole view's: a sub-window's too)
-    mul word [r3_stride]
-    add ax, RR_COMP_PIX
-    shr ax, 1
-    mov cx, ax
-    xor di, di
-    xor ax, ax
-    rep stosw
- %endif
-%endif
-.no:
-    ret
-
 ; r3_kturn - AX = a focal length (1/16 px) -> AX = (AX * 25736 + 8192) >> 14
 r3_kturn:
     mov dx, 25736
@@ -953,206 +1509,6 @@ r3_kturn:
     shl dx, cl
     or ax, dx
     ret
-
-; =============================================================================
-; RRV_W2_DRAW - DX = the tick counter. SCENE -> COMPOSE and its dirty list.
-; The labels r3_t_* split it for the cycle counter: transform (and the
-; backdrop's and lines' boxes), dust step, erase, dust plot, raster
-; (backdrop and meshes), lines, list.
-; =============================================================================
-r3_draw:
-    mov [r3_tick], dx
-    cmp byte [G(RRG_MODE)], RRG_NOMODE
-    je r3_ok
-    mov al, [G(RRG_GEN)]
-    cmp al, [r3_gen]
-    je .g
-    call r3_setgeom
-.g:
-    cmp byte [r3_fmt], 0
-    je r3_ok
-    mov es, [rr_ctx + RRC_SCENE]
-    test byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW ; STN's screens took the view
-    jz .vw                          ; (19.14.3): EVERY packet's door, NAVX or
-    and byte [es:RRSL + RRSL_HOLD], ~RRSLH_VIEW & 0FFh ; not - the geometry
-    call r3_setgeom1                ; afresh (both pages black, no history:
-    cmp byte [r3_fmt], 0            ; r3_pclear) and this packet drawn whole
-    je r3_ok                        ; even if it was drawn before
-    mov es, [rr_ctx + RRC_SCENE]
-    mov ax, [es:RRSC_SEQ]
-    dec ax
-    mov [es:RRSC_DRAWN], ax
-.vw:
-    cmp byte [es:RRSC_FLAGS], RRSF_EXT  ; a producer's packet with NO OPTION'S
-..@r3_ilp_x    equ $ - 1                ; FLAG: the frame there was before the
-    je .ext                         ; options (REGULUS-SPEC 5.4). Any other -
-    test byte [es:RRSC_FLAGS], RRSF_EXT ; and, while interlace-aware, every
-    jnz .exo                        ; one (the CMP's operand patched) - comes
-    call r3_demo                    ; through r3_ilframe
-    call r3_ilframe
-    jmp short .go
-.exo:
-    call r3_ilframe
-    test byte [es:RRSC_FLAGS], RRSF_NAVX    ; THE NAV EXTENSION's door (17.9):
-    jz .fd                          ; only a packet that is not the plain
-    jmp r3_nvdoor                   ; frame's comes this way (rr3dnav.inc)
-.fd:
-    test byte [es:RRSC_FLAGS], RRSF_FIELD   ; DEBRIS FIELDS (12.10.7): the
-    jz .ext                         ; extension's door made a JMP for a
-    mov ax, [es:RRSC_SEQ]           ; packet to draw (r3_xtra copies them,
-    cmp ax, [es:RRSC_DRAWN]         ; r3_lndrawx puts the JNZ back)
-    je .ext
-    mov byte [..@r3_xjz], 0EBh
-    jmp .go
-.ext:
-    mov ax, [es:RRSC_SEQ]
-    cmp ax, [es:RRSC_DRAWN]
-    jne .go
-    mov es, [rr_ctx + RRC_COMPOSE]  ; drawn already: nothing changed
-    mov word [es:RRD_NRECT], 0
-    jmp r3_ok
-..@r3_xin:                          ; (the extension's door, out of line;
-    jmp r3_xtra                     ; r3_nvxtra in a NAVX frame)
-..@r3_xine:
-.go:
-    ; the packet into r3_sc (its own offsets): the head, the objects, the
-    ; backdrop and the counts; the lines it uses; the motion. The dust stays
-    ; in SCENE, where r3_dstep advances it.
-    mov ax, [rr_ctx + RRC_SCENE]
-    push ds
-    pop es
-    push ds
-    mov ds, ax
-    xor si, si
-    mov di, r3_sc
-    mov cx, RRSC_BD / 2             ; the head and the objects
-    rep movsw
-    mov cx, RRSB_SIZE / 2           ; a backdrop, or just its kind
-    cmp byte [RRSC_BD + RRSB_KIND], RRBD_NONE
-    jne .bc
-    mov cx, 1
-.bc:
-    rep movsw
-    mov ax, [RRSC_NDUST]            ; the counts
-    mov [es:r3_sc + RRSC_NDUST], ax
-    mov al, [RRSC_NLINE]
-    cmp al, RRSC_MAXLINE
-    jbe .nl
-    mov al, RRSC_MAXLINE
-.nl:
-    mov ah, RRSC_LINESZ / 2
-    mul ah
-    mov cx, ax
-    mov si, RRSC_LINE
-    mov di, r3_sc + RRSC_LINE
-    rep movsw
-    mov si, RRSC_MOVE
-    mov di, r3_sc + RRSC_MOVE
-    mov cx, (RRSC_SIZE - RRSC_MOVE) / 2
-    rep movsw
-    pop ds
-    mov es, [rr_ctx + RRC_SCENE]
-    mov ax, [r3_sc + RRSC_SEQ]
-    mov [es:RRSC_DRAWN], ax
-    mov ax, [es:RRSC_FLASH]         ; THE EXTENSION'S DOOR (11.1): a hit flash
-    or ax, [es:RRSC_NMARK]          ; or a mark - ONE test a frame (5.4); the
-..@r3_xjz:                          ; (a JMP in a NAVX frame: r3_nvdoor)
-    jnz ..@r3_xin                   ; rest is patched in by r3_xtra and out by
-..@r3_xret:                         ; r3_lndrawx, and a frame with neither
-    push ds                         ; runs nothing of it. No slot drawn yet
-    pop es
-    mov di, r3_cur
-    mov cx, R3_NSLOT * 2            ; (R3_HSZ / 2 while interlace-aware:
-..@r3_ilp_a    equ $ - 2               ; r3_iltab, patched)
-    xor ax, ax
-    rep stosw
-    ; --- transform --------------------------------------------------------
-    mov byte [r3_nd], 0
-    mov cl, [r3_sc + RRSC_NOBJ]
-    cmp cl, RRSC_MAXOBJ
-    jbe .n
-    mov cl, RRSC_MAXOBJ
-.n:
-    xor al, al
-.t:
-    cmp al, cl
-    jae .td
-    push ax
-    push cx
-    call r3_xform                   ; (r3_xformn in a NAVX frame with a LARGE
-..@r3_xfc:                          ; object, 17.9)
-    pop cx
-    pop ax
-    inc al
-    jmp short .t
-.td:
-    cmp byte [r3_nd], 2             ; farther first; equal ranges keep their
-    jne .bd                         ; order (rrrender: a stable sort)
-    mov bx, [r3_ord]
-    mov ax, [bx + O_RANGE]
-    mov bx, [r3_ord + 2]
-    cmp [bx + O_RANGE], ax
-    jbe .bd
-    mov ax, [r3_ord]
-    mov [r3_ord + 2], ax
-    mov [r3_ord], bx
-.bd:
-    call r3_bdprep                  ; the backdrop's box: slot 0 (r3_bdprepk
-..@r3_ilp_k    equ $ - 2               ; while aware: a KEPT record's, cached)
-    call r3_lnprep                  ; the lines
-r3_t_dust:                          ; --- the dust, advanced in SCENE ----------
-    call r3_dstep                   ; (r3_nvdust in a NAVX frame)
-..@r3_dsc:
-%if R3_P16
-r3_t_latch:                         ; --- THE FIRST WRITE INTO THE HIDDEN PAGE
-    RR_SVC RRSV_LATCH               ; is the erase's: VP flips without waiting
-%endif                              ; (RRP_NOW), so the page left may still be
-                                    ; on the glass until its retrace - the
-                                    ; spine waits for it only if it has not
-                                    ; passed (REGULUS-SPEC 8.3)
-r3_t_erase:                         ; --- last frame's dust and boxes ----------
-    mov ax, [rr_ctx + RRC_COMPOSE]  ; (planar: what this page showed, r3_pbeg)
-    mov [r3_dseg], ax
-%if R3_PG
-    call r3_pbeg
-%endif
-    mov es, [r3_dseg]
-    call r3_erase
-r3_t_dplot:                         ; --- this frame's dust ---------------------
-    call r3_dplot                   ; (r3_stkdraw in a frame of STREAKS)
-..@r3_dpc:
-r3_t_raster:                        ; --- the backdrop, the meshes far to near -
-    call r3_bddraw                  ; (r3_bddrawil while interlace-aware)
-..@r3_ilp_b    equ $ - 2
-%if R3_P16                          ; (planar: the spans moved set/reset)
-    mov word [r3_pink], 0FFFFh
-    mov word [r3_pink + 2], 0FFFFh
-%endif
-r3_t_mesh:                          ; (the cycle counter's split: the meshes)
-    xor bx, bx
-.d:
-    cmp bl, [r3_nd]
-    jae r3_t_lines
-    push bx
-    shl bx, 1
-    mov bx, [r3_ord + bx]
-    call r3_drawobj                 ; (r3_drawfx in a flash frame: r3_xtra)
-..@r3_mcall:
-    pop bx
-    inc bx
-    jmp short .d
-r3_t_lines:                         ; --- the lines -----------------------------
-    call r3_lndraw                  ; (r3_lndrawx in a frame with extras: the
-..@r3_lcall:                        ; marks, and both calls put back)
-r3_t_list:                          ; --- the dirty list ----------------------
-%if R3_PG
-    call r3_pend                    ; (a page: no list, rr3dp.inc)
-%else
-    call r3_dirty                   ; (r3_dirtys while a SUB-WINDOW is set)
-..@r3_dlc:
-%endif
-r3_t_end:
-    jmp r3_ok
 
 ; =============================================================================
 ; r3_xform - AL = an object's index in the packet. Transforms it into its
@@ -1861,955 +2217,6 @@ r3_shr6:
     or ax, dx
     ret
 
-; =============================================================================
-; r3_drawobj - BX -> an object's state: its faces, hull by hull, back to
-; front (rrrender.draw_mesh). ES = COMPOSE.
-; =============================================================================
-r3_drawobj:
-    cmp byte [bx + O_PP], 0         ; a PERSP object: r3_pdraw patches three
-    je r3_drawob0                   ; sites and comes back (11.3.3)
-    jmp r3_pdraw
-%if R3_P16 == 0
-%macro R3KINK 0-1                   ; (r3_kink's body; drawob0's, inline)
-    mov bl, al
-    xor bh, bh
- %ifempty %1
-    shl ah, 1                       ; (twice the core, throughout)
-    or ah, [r3_wht + bx]            ; (white: a core of its own, rr_wht_*)
- %else
-    mov ah, [r3_wht + bx]           ; the object's table (rr_wht_* clamping,
-%1:                                 ; rr_whf_* not: r3_drawob0 patches it)
- %endif
-    cmp ah, [r3_kpc]                ; the edges' stores already this core's?
-    je %%k
-    mov [r3_kpc], ah
-    mov bl, ah
-    call [r3_kpv + bx]              ; (ten immediate stores, r3_kp0..3)
-    shl bx, 1                       ; ...and its rows' entries
-    lea si, [bx + R3_CVT]           ; (BH stays 0)
-    mov [r3_cvtp], si
-%%k:
-    mov bl, ah                      ; the core's patterns already this ink?
-    cmp al, [r3_pink + bx]          ; (a WHITE core's patcher is a RET)
-    je %%x
-    mov [r3_pink + bx], al
-    mov si, ax                      ; its pattern: 4 bytes at r3_inks + ink * 4
-    and si, 0FFh
-    shl si, 1
-    shl si, 1
-    add si, [r3_inks]
-    call [R3_PATV + bx]
-%%x:
-%endmacro
-%endif
-r3_drawob0:
-    mov [r3_pob], bx
-    lea ax, [bx + O_VB]
-    mov [r3_vb], ax
-%if R3_P16
-    mov al, [bx + O_NC]             ; the core: 0 clamps x, 1 does not
-    mov [r3_core], al
-    mov ah, 4                       ; (two phases a core)
-    mul ah
-    add ax, R3_CVT                  ; (the format's)
-    mov [r3_cvtp], ax
-%else                               ; (r3_kink's, a face: its core by ink,
-    mov ax, r3_wht                  ; out of the object's table - clamping
-    cmp byte [bx + O_NC], 0         ; or not)
-    je .wt
-    mov ax, r3_whf
-.wt:
-    mov [..@r3_kwt - 2], ax
-%endif
-    ; the multiples: k * zt[i] for |k| <= the level's cull extent, k * lo[i]
-    ; for |k| <= 7 (rrmodel's shade normals), word tables
-    mov si, [bx + O_LV]
-    mov al, [si + 9]
-    mov [r3_cext], al
-    mov word [r3_ax], 0
-.mt:
-    mov bx, [r3_pob]
-    add bx, [r3_ax]
-    mov ax, [bx + O_ZT]
-    mov di, [r3_ax]                 ; 31 words a zt table
-    mov cx, di
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    sub di, cx
-    add di, r3_zt0 + 15 * 2
-    mov cl, [r3_cext]
-    xor ch, ch
-    call r3_mult
-    mov bx, [r3_pob]
-    add bx, [r3_ax]
-    mov ax, [bx + O_LO]
-    mov di, [r3_ax]                 ; 15 words a lo table
-    mov cx, di
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    shl di, 1
-    sub di, cx
-    add di, r3_lo0 + 7 * 2
-    mov cx, 7
-    call r3_mult
-    add word [r3_ax], 2
-    cmp word [r3_ax], 6
-    jb .mt
-    ; every face, once: visible = cn . zt < 0; a visible one's ink, its
-    ; shade SHADE[clamp((sn . lo + 2048) >> 6, 0, 63)], into r3_fink (0FFh:
-    ; not drawn)
-    push ds
-    pop es
-    mov bx, [r3_pob]
-    mov si, [bx + O_HFP]
-    mov si, [si]                    ; face 0 (hull 0's first)
-    mov di, [bx + O_LV]
-    mov cl, [di + 1]
-    xor ch, ch
-    mov di, r3_fink
-.f:
-    xor bh, bh
-..@r3_fvis:                         ; (JMP r3_pvis for a PERSP object)
-    mov bl, [si + 2]
-    mov ax, [r3_zt0 + bx]
-    mov bl, [si + 3]
-    add ax, [r3_zt1 + bx]
-    mov bl, [si + 4]
-    add ax, [r3_zt2 + bx]
-    mov al, 0FFh
-    jge .fi
-.fv:                                ; (r3_pvis's, a visible face)
-    mov bl, [si + 5]
-    mov ax, [r3_lo0 + bx]
-    mov bl, [si + 6]
-    add ax, [r3_lo1 + bx]
-    mov bl, [si + 7]
-    add ax, [r3_lo2 + bx]
-    add ax, 2048
-    push cx
-    mov cl, 6
-    sar ax, cl
-    or ax, ax
-    jge .s0
-    xor ax, ax
-.s0:
-    cmp ax, 63
-    jle .s1
-    mov al, 63
-.s1:
-    mov bl, al
-..@r3_fka:                          ; (a FLASH, r3_drawfx: mov ah, 7 / NOPs...
-    mov ah, [rr_shade + bx]
-..@r3_fkb:                          ; ...and mov al, 0: FLASH_INK, hull 7)
-    mov al, [si]                    ; ink = mat * 8 + shade
-..@r3_fkc:
-    mov cl, 3
-    shl al, cl
-    add al, ah
-    pop cx
-.fi:
-    stosb
-    mov al, [si + 1]                ; the next face
-    xor ah, ah
-    add si, ax
-    add si, 8
-    loop .f
-    ; the hull order: plane k gives bit k = (pn . zt < 0)
-..@r3_ford:                         ; (JMP r3_pord for a PERSP object)
-    mov bx, [r3_pob]
-    mov si, [bx + O_PL]
-    mov di, [bx + O_LV]
-    mov cl, [di + 3]
-    xor ch, ch
-    xor dx, dx                      ; DL = bits, DH = 1 << k
-    inc dh
-    jcxz .po
-.pk:
-    xor bh, bh
-    mov bl, [si]
-    mov ax, [r3_zt0 + bx]
-    mov bl, [si + 1]
-    add ax, [r3_zt1 + bx]
-    mov bl, [si + 2]
-    add ax, [r3_zt2 + bx]
-    jge .pn
-    or dl, dh
-.pn:
-    shl dh, 1
-    add si, 3
-    loop .pk
-.po:
-    mov es, [r3_dseg]               ; COMPOSE, or the hidden page
-    mov al, dl                      ; SI = the order table: row = bits * 4
-    xor ah, ah
-    shl ax, 1
-    shl ax, 1
-    add si, ax
-    mov [r3_op], si
-    mov byte [r3_oi], 0
-.hull:
-    mov si, [r3_op]
-    mov bl, [r3_oi]
-    cmp bl, 4
-    jae .x
-    inc byte [r3_oi]
-    xor bh, bh
-    mov bl, [si + bx]
-    cmp bl, 0FFh
-    je .x
-    mov di, [r3_pob]
-    mov si, [di + O_HL]
-    shl bx, 1
-    mov cx, [si + bx]               ; CL = its first face, CH = their count
-    mov al, cl
-    xor ah, ah
-    add ax, r3_fink
-    mov [r3_fkp], ax
-    mov cl, ch
-    xor ch, ch
-    add bx, [di + O_HFP]
-    mov si, [bx]                    ; its first face
-    jcxz .hull
-    mov [r3_fc], cx
-.face:
-    mov bx, [r3_fkp]
-    inc word [r3_fkp]
-    mov al, [bx]
-    cmp al, 0FFh
-    je .next
-    mov [r3_fp], si
-%if R3_P16
-    mov ah, [r3_core]               ; the core's patterns already this ink?
-    shl ah, 1
-    mov bl, ah
-    xor bh, bh
-    cmp al, [r3_pink + bx]
-    je .pt
-    mov [r3_pink + bx], al
-    xor ah, ah                      ; its pattern: 4 bytes at r3_inks + ink * 4
-    shl ax, 1
-    shl ax, 1
-    add ax, [r3_inks]
-    xchg ax, si
-    call [R3_PATV + bx]
-    mov si, [r3_fp]
-.pt:
-%else
-    R3KINK ..@r3_kwt                ; the object's core for this ink: a WHITE
-                                    ; one, or its patterns patched (r3_kink)
-    mov si, [r3_fp]
-%endif
-    RR_SNDPOLL                      ; (a face: the sound keeps time, 14.2)
-    mov cl, [si + 1]
-    xor ch, ch
-    add si, 8
-    call r3_poly                    ; (r3_ppoly for a PERSP object)
-..@r3_pcl:
-    mov si, [r3_fp]
-.next:
-    mov al, [si + 1]
-    xor ah, ah
-    add si, ax
-    add si, 8
-    dec word [r3_fc]
-    jnz .face
-    jmp .hull
-.x:
-    ret
-
-%if R3_P16 == 0
-; r3_kink - AL = a face's ink, AH = 1 for the clamp-free core, 0 the
-; clamping one: the core its rows run (bit 0 free, bit 1 WHITE). When it is
-; not the one r3_kpc names, the edges' stores and r3_cvtp are switched to
-; it. A WHITE ink - every pattern byte FFh (rows 0 and 1; rrtables makes 2
-; and 3 repeat them; rr_wht_* flags it) - runs r3c_cw / r3c_fw, which OR the
-; spans and carry no pattern; any other has its general core's sites patched
-; unless they hold it already (r3_pink). Clobbers AX, BX, SI
-r3_kink:
-    R3KINK
-r3_kret:
-    ret
-r3_kpc:     db 0                    ; twice the core the edges' stores address
-                                    ; (as assembled: r3c_clip's; r3_exit puts it back)
-r3_cvtp:    dw R3_CVT               ; ...and its entries (r3_kpc's, put back too)
-%macro R3KP 1                       ; a core's ten sites into R3SLOPE l, r and
-    mov word [r3_slf0 - 2], %1.lf0 - 1  ; R3SEGEND's stores: straight-line,
-    mov word [r3_slf1 - 2], %1.lf1 - 1  ; immediates (rrsites reads them)
-    mov word [r3_sli0 - 2], %1.li0 - 1
-    mov word [r3_sli1 - 2], %1.li1 - 1
-    mov word [r3_srf0 - 2], %1.rf0 - 1
-    mov word [r3_srf1 - 2], %1.rf1 - 1
-    mov word [r3_sri0 - 2], %1.ri0 - 1
-    mov word [r3_sri1 - 2], %1.ri1 - 1
- %if R3_HC
-    mov word [r3_sbe0 - 2], %1.be0 - 2
-    mov word [r3_sbe1 - 2], %1.be1 - 2
- %else
-    mov word [r3_sbe0 - 2], %1.lb0 - 2
-    mov word [r3_sbe1 - 2], %1.lb1 - 2
- %endif
-    ret
-%endmacro
-r3_kpv:     dw r3_kp0, r3_kp1, r3_kp2, r3_kp3
-r3_kp0:                             ; by r3_kpc: clip, free, WHITE clip, free
-    R3KP r3c_clip
-r3_kp1:
-    R3KP r3c_free
-r3_kp2:
-    R3KP r3c_cw
-r3_kp3:
-    R3KP r3c_fw
-%endif
-
-; =============================================================================
-; r3_poly - one convex polygon (rrrender.polygon). CX = its corners, SI ->
-; their vertex indices (x V_SIZE into r3_vb), the core's patterns
-; patched for its ink, ES = COMPOSE. Rows run in SEGMENTS - between two edge
-; events, the view's top and its bottom - so a visible row tests nothing but
-; its own span. The left edge lives in SI (x + 1/2, whole pixels) and DH (its
-; 1/256), the right in BP and DL, from the first segment to the last; the
-; chains (r3_lnext, r3_rnext) set each next edge up straight into them.
-; (An edge shared by two visible faces is set up by both: a cache of edges
-; was measured and lost - 21 of a medium fighter's 26 walked edges have one
-; visible face, and keeping the cache cost more than the IMULs it saved.)
-; =============================================================================
-r3_poly:
-    mov [r3_n], cx
-    mov [r3_fi], si
-    mov di, [r3_vb]
-    mov dx, 7FFFh                   ; DX = the top row
-    mov bp, 8000h                   ; BP = the bottom row
-    xor bh, bh
-.p:
-    lodsb
-    mov bl, al
-    mov ax, [bx + di + V_ROW]
-    cmp ax, dx                      ; the FIRST with the least row
-    jge .p1
-    mov dx, ax
-    mov [r3_cl], si
-.p1:
-    cmp ax, bp
-    jle .p2
-    mov bp, ax
-.p2:
-    loop .p
-    mov [r3_fend], si
-    cmp dx, bp
-    je .ret
-    cmp dx, [r3_h]                  ; wholly below the view: no row is drawn
-    jge .ret
-    cmp bp, [r3_h]                  ; rows end at the bottom vertex or the view's
-    jle .yl
-    mov bp, [r3_h]
-.yl:
-    mov [r3_ylim], bp
-    mov [r3_y], dx
-    mov ax, [r3_cl]
-    dec ax
-    mov [r3_cl], ax                 ; both chains start at the top corner
-    mov [r3_cr], ax
-    call r3_lnext
-    jc .ret
-    call r3_rnext
-    jc .ret
-    mov ax, [r3_y]
-    jmp short r3p_seg
-.ret:
-    ret
-
-%macro R3SEGEND 1                   ; DI = the segment's end, into core %1
- %if R3_HC
-    mov [%1.be0 - 2], di
-    mov [%1.be1 - 2], di
- %else
-    mov [%1.lb0 - 2], di
-    mov [%1.lb1 - 2], di
- %endif
-%endmacro
-r3p_seg:                            ; AX = y
-    mov cx, [r3_ly1]                ; rows to the next event
-    cmp cx, [r3_ry1]
-    jle .m1
-    mov cx, [r3_ry1]
-.m1:
-    cmp cx, [r3_ylim]
-    jle .m2
-    mov cx, [r3_ylim]
-.m2:
-    sub cx, ax                      ; CX = rows (> 0)
-    or ax, ax
-    jns .vis
-    neg ax                          ; rows above the view: step, draw nothing
-    cmp ax, cx
-    jbe .k
-    mov ax, cx
-.k:
-    sub cx, ax
-    add [r3_y], ax
-.st:
-    add dh, [r3_le + E_DF]
-    adc si, [r3_le + E_DI]
-    add dl, [r3_re + E_DF]
-    adc R3RX, [r3_re + E_DI]
-    dec ax
-    jnz .st
-    jcxz r3p_segend
-    mov ax, [r3_y]
-.vis:
-    add cx, ax                      ; the segment ends at row y + rows
-    mov [r3_y], cx
-    mov di, cx
-    shl di, 1
-    mov di, [r3_rowtab + di]
-%if R3_P16
-    mov [r3_bend], di
-%else
- %if R3_HC                          ; (the face's core's two phases: the
-    mov [r3c_clip.be0 - 2], di      ; card's CMP immediate, COMPOSE's row
-r3_sbe0:                            ; LEA displacement - addresses patched
-    mov [r3c_clip.be1 - 2], di      ; by r3_kink, as R3SLOPE's are)
-r3_sbe1:
- %else
-    mov [r3c_clip.lb0 - 2], di
-r3_sbe0:
-    mov [r3c_clip.lb1 - 2], di
-r3_sbe1:
- %endif
-%endif
-%if R3_P16
-    mov bx, ax
-    shl bx, 1
-    and ax, 1                       ; the core, at the row's phase
-    shl ax, 1
-    mov di, [r3_cvtp]
-    add di, ax
-    mov bx, [r3_rowtab + bx]        ; BX = row y's offset in COMPOSE
-%else
- %if R3_HC == 0
-    mov cx, di                      ; (the end, which the row's LEA adds back)
- %endif
-    mov di, ax
-    shl di, 1
-    mov bp, [r3_rowtab + di]        ; BP = row y's offset in COMPOSE
- %if R3_HC == 0
-    sub bp, cx                      ; ...less the end's: it counts up to 0
- %endif
-    and ax, 1                       ; the core, at the row's phase
-    shl ax, 1
-    mov di, [r3_cvtp]
-    add di, ax
-    xor cx, cx                      ; (CH = 0 through the core's rows)
-%endif
-    jmp [di]
-r3p_segend:
-    mov ax, [r3_y]
-    cmp ax, [r3_ylim]
-    jge .ret
-    cmp ax, [r3_ly1]
-    jl .r
-    call r3_lnext
-    jc .ret
-    mov ax, [r3_y]
-.r:
-    cmp ax, [r3_ry1]
-    jge .rn
-    jmp r3p_seg
-.rn:
-    call r3_rnext
-    jc .ret
-    mov ax, [r3_y]
-    jmp r3p_seg
-.ret:
-    ret
-
-; r3_lnext / r3_rnext - rrrender polygon's start() for the left chain (i+1)
-; and the right (i-1), from the corner [r3_cl] / [r3_cr]: past level edges
-; to the next edge that runs DOWN from the chain's corner, set up into SI, DH
-; and r3_le's slope (BP, DL, r3_re) and [r3_ly1] ([r3_ry1]); the chain's
-; corner becomes that edge's bottom. CF = 1: the chain turns upward (no
-; edge). They keep the other edge's registers and clobber AX, BX, CX, DI.
-; An edge: its start is the top vertex's x + 1/2 and 1/256 (vx' SAR 4,
-; (vx' & 15) << 4); its slope rrrender edge_slope: m = (8 dx16 * RECIP[dy])
-; >> 14, IMUL then two SHL/RCL (floor), 1/256 pixel a row in 16 bits signed
-; - the whole pixels its high byte (CBW makes the word), the 1/256 its low.
-; RECIP[0] = RECIP[1] = 0 is the one-row edge that never steps; rrrender's
-; selfcheck proves dy <= RECIP_MAX and |dx16| < 4096 (so 8 dx16 is a word)
-; for every model on every adapter.
-;
-; In 1bpp and 2bpp each edge's slope is also PATCHED into the raster core's
-; step (R3SLOPE: DL = its 1/256, AL = its whole pixels, a signed byte - the
-; ADC's sign-extended immediate, 3 bytes, not 4): an immediate is 4
-; bytes a row cheaper to fetch than a memory operand, and with two phases a
-; core and only the object's core patched that is four stores an edge
-; against some 46 cycles a row. r3_le and r3_re keep the slope too, for the
-; rows above the view (r3p_seg's .st) and the planar cores.
-%macro R3PSLOPE 1                   ; the planar cores' (one row): the card's
-    cmp byte [r3_vga], 0            ; and the object's core alone (11.3.3.2)
-    je %%e
-    cmp byte [r3_core], 0
-    jne %%vf
-    mov [r3p_vclip.%1f - 1], dl
-    mov [r3p_vclip.%1i - 1], al
-    jmp short %%x
-%%vf:
-    mov [r3p_vfree.%1f - 1], dl
-    mov [r3p_vfree.%1i - 1], al
-    jmp short %%x
-%%e:
-    cmp byte [r3_core], 0
-    jne %%ef
-    mov [r3p_eclip.%1f - 1], dl
-    mov [r3p_eclip.%1i - 1], al
-    jmp short %%x
-%%ef:
-    mov [r3p_efree.%1f - 1], dl
-    mov [r3p_efree.%1i - 1], al
-%%x:
-%endmacro
-%macro R3SLOPE1 2                   ; %1 = the core, %2 = l or r
-    mov [%1.%2f0 - 1], dl
-    mov [%1.%2f1 - 1], dl
-    mov [%1.%2i0 - 1], al
-    mov [%1.%2i1 - 1], al
-%endmacro
-%macro R3SLOPE 1                    ; %1 = l or r: into r3_core's core -
-    mov [r3c_clip.%1f0 - 1], dl     ; four plain stores, their ADDRESSES
-r3_s%1f0:                           ; patched for the core by r3_kink when
-    mov [r3c_clip.%1f1 - 1], dl     ; the core changes (r3_kadr), so an
-r3_s%1f1:                           ; edge pays no dispatch
-    mov [r3c_clip.%1i0 - 1], al
-r3_s%1i0:
-    mov [r3c_clip.%1i1 - 1], al
-r3_s%1i1:
-%endmacro
-r3_lnext:
-%if R3_P16 == 0
-    push bx                         ; (BX is the right edge's)
-%endif
-    mov cx, [r3_n]
-    mov bx, [r3_cl]
-.l:
-    mov al, [bx]                    ; vertex i: this corner's
-    xor ah, ah
-    mov di, ax
-    inc bx                          ; BX = the next corner
-    cmp bx, [r3_fend]
-    jb .n
-    mov bx, [r3_fi]
-.n:
-    mov si, [r3_vb]
-    add di, si                      ; DI = vertex i
-    mov al, [bx]
-    add si, ax                      ; SI = vertex j, the next corner's
-    mov ax, [si + V_ROW]
-    sub ax, [di + V_ROW]            ; dy
-    jg .dn
-    jl .up                          ; up: the chain is done
-    loop .l                         ; level: on round
-.up:
-%if R3_P16 == 0
-    pop bx
-%endif
-    stc
-    ret
-.dn:
-    mov [r3_cl], bx
-    push dx                         ; (DL is the right edge's)
-    shl ax, 1
-    xchg ax, bx                     ; BX = 2 dy
-    mov ax, [si + V_ROW]
-    mov [r3_ly1], ax
-    mov ax, [si + V_X16]
-    sub ax, [di + V_X16]            ; dx16
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
-    imul word [rr_recip + bx]
-    shl ax, 1
-    rcl dx, 1
-    shl ax, 1
-    rcl dx, 1                       ; DX = m
-    mov [r3_le + E_DF], dl
-    mov al, dh
-    cbw
-    mov [r3_le + E_DI], ax
-%if R3_P16 == 0
-    R3SLOPE l                       ; ...and into the core's immediates
-%else
-    R3PSLOPE l
-%endif
-    pop dx
-    mov ax, [di + V_X16]
-    mov dh, al
-    mov cl, 4
-    shl dh, cl
-    sar ax, cl
-    mov si, ax
-%if R3_P16 == 0
-    pop bx
-%endif
-    clc
-    ret
-
-r3_rnext:                           ; (DL is free until it is set)
-    mov cx, [r3_n]
-    mov bx, [r3_cr]
-.l:
-    mov al, [bx]                    ; vertex i: this corner's
-    xor ah, ah
-    mov di, ax
-    cmp bx, [r3_fi]                 ; BX = the previous corner
-    ja .n
-    mov bx, [r3_fend]
-.n:
-    dec bx
-    mov bp, [r3_vb]
-    add di, bp                      ; DI = vertex i
-    mov al, [bx]
-    add bp, ax                      ; BP = vertex j, the previous corner's
-    mov ax, [ds:bp + V_ROW]
-    sub ax, [di + V_ROW]
-    jg .dn
-    jl .up
-    loop .l
-.up:
-    stc
-    ret
-.dn:
-    mov [r3_cr], bx
-    push dx                         ; (DH is the left edge's)
-    shl ax, 1
-    xchg ax, bx
-    mov ax, [ds:bp + V_ROW]
-    mov [r3_ry1], ax
-    mov ax, [ds:bp + V_X16]
-    sub ax, [di + V_X16]
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
-    imul word [rr_recip + bx]
-    shl ax, 1
-    rcl dx, 1
-    shl ax, 1
-    rcl dx, 1
-    mov [r3_re + E_DF], dl
-    mov al, dh
-    cbw
-    mov [r3_re + E_DI], ax
-%if R3_P16 == 0
-    R3SLOPE r
-%else
-    R3PSLOPE r
-%endif
-    pop dx
-    mov ax, [di + V_X16]
-    mov dl, al
-    mov cl, 4
-    shl dl, cl
-    sar ax, cl
-    mov R3RX, ax
-    clc
-    ret
-
-; =============================================================================
-; THE RASTER CORES. Entered by `jmp [r3_cvt + (core * 2 + (y & 1)) * 2]` with
-;   SI = the left edge's x, BX = the right edge's (whole pixels, x + 1/2:
-;        rrrender's (x + 128) >> 8), DH / DL their 1/256 (planar: the right
-;        edge in BP and the row in BX - rr3dp.inc)
-;   BP = the row's offset in COMPOSE; the offset after the last is patched
-;        into .be0 and .be1 (planar: [r3_bend])
-;   CH = 0 (every path through a row leaves it so: REP STOSB counts CL)
-;   ES = COMPOSE
-; and back to r3p_segend when the segment's rows are done. A row:
-;   x0 = max(xl, 0), x1 = min(xr, W) (r3c_clip only); nothing if x0 >= x1
-;   r3_lbB / r3_lmB by x0: the first byte and the bits of it the span keeps;
-;   r3_rbB / r3_rmB by x1: the last byte less one and its kept bits - BYTE
-;   tables indexed by the edge registers themselves (no doubling, no word
-;   read: r3c_clip puts the clamped x0 and x1 in SI and BX for the row).
-;   The end bytes are masked,
-;   new = ((old ^ pat) & keep) ^ pat; the middle is REP STOSB
-;   both edges step: frac += dfrac; x += dint + carry
-; One code for 1bpp and 2bpp: the tables are built and the view width and
-; stride patched in at the mode set (r3_setgeom), the ink's pattern bytes
-; patched in when a face's ink differs from the core's last (the seven .x?
-; sites of each phase, r3c_*_patch).
-; =============================================================================
-;
-; TWO PHASES, NOT FOUR: every 1bpp and 2bpp ink's pattern repeats every two
-; rows (tools/rrtables.py refuses one that does not), so a core is two rows,
-; row & 1, and an ink is ten bytes patched. Phase 0 falls into phase 1 (its
-; end test is a JE not taken); phase 1 jumps back. Each phase's out-of-line
-; paths sit outside the loop: phase 0's before it, phase 1's after it.
-;   the row's END is an immediate (.be?), patched by r3p_seg a segment
-;   a row of two bytes (CL = 1, 20% of a gunship's) is one WORD read and
-;   written: CX is then both bytes' kept bits, the pattern a word (.xw, .xv)
-; =============================================================================
-%macro R3ROWOUT 3                   ; a phase's out-of-line paths
-.w2%1:
- %if %3
-    mov cl, ah                      ; two bytes: CL = the first's bits drawn,
-  %if %2 == 0                       ; CH = the second's - one word (the
-    mov ch, [r3_rmN + bx]           ; clamping core's CH holds it already)
-  %endif
-    or [es:di], cx
- %else
-    mov cl, ah                      ; two bytes: CL = the first's bits kept,
-  %if %2 == 0                       ; CH = the second's - one word
-    mov ch, [r3_rmB + bx]
-  %endif
-    mov ax, [es:di]
-.xw%1:
-    xor ax, strict word 0
-    and ax, cx
-.xv%1:
-    xor ax, strict word 0
-    stosw
- %endif
-    xor ch, ch                      ; (CH = 0 again: the cores' invariant)
-    jmp short .q%1
-.o%1:
- %if %3
-  %if %2
-    and ah, ch                      ; one byte: draw what both ends draw
-  %else
-    and ah, [r3_rmN + bx]
-  %endif
- %else
-  %if %2
-    or ah, ch                       ; one byte: keep what either end keeps
-  %else
-    or ah, [r3_rmB + bx]
-  %endif
- %endif
-    jmp short .t%1
- %if %2
-.fl%1:
-    xor ax, ax
-    jmp .al%1
-.fr%1:
-    mov cx, [r3_w]
-    jmp .ar%1
- %endif
-%endmacro
-
-%macro R3ROW 3                      ; %1 = phase (row & 1), %2 = clamp, %3 = WHITE
-.p%1:
- %if %2
-    mov ax, si
-    mov cx, bx
-    or ax, ax
-    js .fl%1
-.al%1:
-    cmp cx, strict word 0           ; W
-.w%1:
-    jg .fr%1
-.ar%1:
-    cmp ax, cx
-    jge .s%1
-    mov di, cx                      ; the clamped x0 and x1 index the tables
-    mov cl, [r3_rbB + di]           ; through DI, the edges left as they are:
-  %if %3                            ; CL = the last byte less one, CH its
-    mov ch, [r3_rmN + di]           ; bits drawn (WHITE) or kept, to the
-  %else                             ; row's end; AH the first's, AL the
-    mov ch, [r3_rmB + di]           ; first byte and DI it as a word
-  %endif                            ; (r3_lb, by x0 x 2)
-    xchg ax, di
-  %if %3
-    mov ah, [r3_lmN + di]
-  %else
-    mov ah, [r3_lmB + di]
-  %endif
-    mov al, [r3_lbB + di]
-    shl di, 1
-    mov di, [r3_lb + di]
-    sub cl, al                      ; CL = the middle's bytes: ZF two bytes,
- %else                              ; SF one
-    cmp si, bx                      ; (no clamp: the edges index the tables)
-    jge .s%1
-    mov al, [r3_lbB + si]           ; AL = the first byte
-    mov cl, [r3_rbB + bx]           ; CL = the last byte less one (CH = 0)
-    sub cl, al                      ; CL = the middle's bytes: ZF two bytes,
-    cbw                             ; SF one (CBW, XCHG, LEA and MOV keep
-    xchg ax, di                     ; the flags)
- %endif
- %if R3_HC
-    lea di, [bp + di]               ; DI = the first byte (BP = the row's)
- %else
-    lea di, [word bp + di + 0]      ; DI = the first byte: BP is the row's
-.lb%1:                              ; offset less the segment's end, the end
- %endif                             ; PATCHED here (r3p_seg)
- %if %3                             ; WHITE (every pattern byte FFh): an end
-  %if %2 == 0                       ; byte ORs its DRAWN bits, one RMW
-    mov ah, [r3_lmN + si]
-  %endif
-    jz .w2%1
-    js .o%1
-    or [es:di], ah
-    inc di
-  %if %2
-    mov ah, ch                      ; AH = the last byte's bits drawn, CH = 0
-    mov ch, 0
-  %endif
-    mov al, 0FFh
-    rep stosb                       ; (leaves CX = 0)
-  %if %2 == 0
-    mov ah, [r3_rmN + bx]           ; AH = the last byte's bits drawn
-  %endif
-.t%1:
-    or [es:di], ah
- %else
-  %if %2 == 0
-    mov ah, [r3_lmB + si]           ; AH = the first byte's bits kept
-  %endif
-    jz .w2%1                        ; (two bytes: a word)
-    js .o%1                         ; (one byte)
-    mov al, [es:di]
-.xa%1:
-    xor al, 0
-    and al, ah
-.xb%1:
-    xor al, 0
-    stosb
-  %if %2
-    mov ah, ch                      ; AH = the last byte's bits kept, CH = 0
-    mov ch, 0                       ; for the middle
-  %endif
-.xc%1:
-    mov al, 0
-    rep stosb                       ; (leaves CX = 0)
-  %if %2 == 0
-    mov ah, [r3_rmB + bx]           ; AH = the last byte's bits kept
-  %endif
-.t%1:
-    mov al, [es:di]
-.xd%1:
-    xor al, 0
-    and al, ah
-.xe%1:
-    xor al, 0
-    stosb
- %endif
-.q%1:
-.s%1:
-    add dh, strict byte 0           ; the left edge's slope, PATCHED (r3_lnext):
-.lf%1:                              ; its whole pixels a SIGNED BYTE (the slope's
-    adc si, strict byte 0           ; high byte, CBW'd), so a 3-byte ADC
-.li%1:
-    add dl, strict byte 0           ; ...and the right's (r3_rnext)
-.rf%1:
-    adc bx, strict byte 0
-.ri%1:
- %if R3_HC                          ; the CARD: an even view row is bank 0 or
-    add bp, R3_HBANK                ; 2 (VY = 0 mod 4), one bank on; an odd
-  %if %1                            ; one 1 or 3, and from 3 the next group
-    jns %%k                         ; of four (R3HSTEP)
-    sub bp, R3_HWRAP
-%%k:
-  %endif
-    cmp bp, strict word 0           ; the segment's end (r3p_seg)
-.be%1:
- %else
-.sb%1:
-    add bp, byte 0                  ; STRIDE: zero at the segment's end
- %endif
-    je .e
- %if %1
-    jmp .p0
-.e:
-    jmp r3p_segend
- %endif
-%endmacro
-
-%macro R3CORE 3                     ; %1 = its name, %2 = clamp, %3 = WHITE
-%1:
-    R3ROWOUT 0, %2, %3
-    R3ROW 0, %2, %3
-    R3ROW 1, %2, %3
-    R3ROWOUT 1, %2, %3
-.k1:                                ; INTERLACED (r3_lace): a phase-1 row is
-    add dh, [r3_le + E_DF]          ; stepped past, not drawn - its entry's
-    adc si, [r3_le + E_DI]          ; first three bytes a JMP here while the
-    add dl, [r3_re + E_DF]          ; backdrop is drawn
-    adc bx, [r3_re + E_DI]
- %if R3_HC
-    add bp, R3_HBANK                ; (an odd row: R3HSTEP's two cases)
-    jns .k1k
-    sub bp, R3_HWRAP
-.k1k:
-    cmp bp, [.be1 - 2]
- %else
-    add bp, [r3_stride]             ; (zero at the end)
- %endif
-    je .e
-    jmp .p0
- %if %3 == 0
-; %1_patch - SI -> an ink's pattern bytes (rows 0 and 1), into the sites
-%1_patch:
- %assign ph 0
- %rep 2
-    lodsb
-    mov [%1.xa %+ ph + 1], al
-    mov [%1.xb %+ ph + 1], al
-    mov [%1.xc %+ ph + 1], al
-    mov [%1.xd %+ ph + 1], al
-    mov [%1.xe %+ ph + 1], al
-    mov ah, al
-    mov [%1.xw %+ ph + 1], ax
-    mov [%1.xv %+ ph + 1], ax
-  %assign ph ph + 1
- %endrep
-    ret
- %endif
-%endmacro
-
-%if R3_P16 == 0                    ; (planar: rr3dp.inc's)
-    R3CORE r3c_clip, 1, 0
-    R3CORE r3c_free, 0, 0
-    R3CORE r3c_cw, 1, 1             ; the WHITE inks' (r3_kink)
-    R3CORE r3c_fw, 0, 1
-
-; r3_lace - BX = 2: INTERLACE ON - each core's phase-1 entry (its first four
-; bytes kept in r3_lsv) becomes a JMP to its skip stub (.k1); BX = 4: OFF, the
-; bytes put back. Clobbers AX, CX, SI, DI, BX
-r3_lace:
-    mov si, r3_lctab
-    mov di, r3_lsv
-    mov cx, (r3_lctabe - r3_lctab) / 4
-    mov dx, bx
-.l:
-    mov bx, [si]                    ; BX = the entry
-    cmp dl, 2
-    jne .off
-    mov ax, [bx]
-    mov [di], ax
-    mov ax, [bx + 2]
-    mov [di + 2], ax
-    mov byte [bx], 0E9h
-    mov ax, [si + 2]
-    mov [bx + 1], ax
-    jmp short .n
-.off:
-    mov ax, [di]
-    mov [bx], ax
-    mov ax, [di + 2]
-    mov [bx + 2], ax
-.n:
-    add si, 4
-    add di, 4
-    loop .l
-    ret
-r3_lctab:   dw r3c_clip.p1, r3c_clip.k1 - (r3c_clip.p1 + 3)
-            dw r3c_free.p1, r3c_free.k1 - (r3c_free.p1 + 3)
-            dw r3c_cw.p1, r3c_cw.k1 - (r3c_cw.p1 + 3)
-            dw r3c_fw.p1, r3c_fw.k1 - (r3c_fw.p1 + 3)
-r3_lctabe:
-%endif
-
 
 
 ; =============================================================================
@@ -2893,84 +2300,6 @@ r3_inprv:
     clc
     ret
 
-; r3_fillbox - SI -> a box (x0 byte, row0, x1 byte, row1) to black, or none
-; (row1 0). Keeps SI, BX, CL. Whole WORDS: a box of an odd width blacks the
-; byte after it too, which is harmless - after the erase every byte of
-; COMPOSE is black (everything drawn is inside a box, a piece or a dust
-; record, rrrender's proofs) - so it only skips the odd byte's REP STOSB.
-; Not on the planar format, whose rows are the card's: there the byte after
-; the view's last is the cockpit art, so the box is blacked to the byte.
-r3_fillbox:
-    cmp byte [si + 3], 0
-    je .x
-    push bx
-    push cx
-    mov al, [si + 1]
-    xor ah, ah
-    shl ax, 1
-    mov bx, ax
-    mov di, [r3_rowtab + bx]
-    mov bl, [si]
-    xor bh, bh
-    add di, bx
-    mov al, [si + 2]
-    sub al, bl
-    xor ah, ah
-%if R3_PG                          ; the CARD: the byte after a box that ends
-    mov bx, ax                      ; at the view's right edge is the cockpit's
-    mov dx, [r3_fst]                ; (it was blacked: a notch in the panel
-    sub dx, ax                      ; beside a ship leaving the view), so
-%else                               ; BX = BYTES a row, the odd one a STOSB
-    inc ax
-    shr ax, 1
-    mov bx, ax                      ; BX = words a row
-    mov dx, [r3_fst]
-    sub dx, ax
-    sub dx, ax                      ; DX = the step to the next row
-%endif
-    mov cl, [si + 3]
-    sub cl, [si + 1]
-    xor ch, ch
-    mov bp, cx                      ; BP = rows
-    xor ax, ax
-%if R3_P16                         ; PLANAR: the odd byte decided once a box,
-    shr bx, 1                       ; not once a row (BX = words)
-    jnc .row
-.ro:
-    mov cx, bx
-    rep stosw
-    stosb
-    add di, dx
-    dec bp
-    jnz .ro
-    jmp short .rx
-%endif
-.row:
-    mov cx, bx
-%if R3_P16
-    rep stosw
-%elif R3_PG
-    shr cx, 1
-    rep stosw
-    adc cx, cx                      ; (REP STOSW keeps SHR's carry)
-    rep stosb
-%else
-    rep stosw
-%endif
-    add di, dx
-%if R3_HC
-    jns .k                          ; the card: the bank step's wrap (R3HSTEP;
-    sub di, R3_HWRAP                ; r3_fst is a bank, or two interlaced)
-.k:
-%endif
-    dec bp
-    jnz .row
-.rx:
-    pop cx
-    pop bx
-.x:
-    ret
-
 ; r3_fillil - r3_fillbox for a box drawn INTERLACED (the backdrop's, 11.3.1):
 ; its even rows alone. The box becomes (x0, its first even row r0e, x1, r0e
 ; + n) - n its even rows - and the row step two strides (r3_fst) for the
@@ -3000,55 +2329,6 @@ r3_fillil:
 .x:
     pop si
     ret
-
-; =============================================================================
-; INTERLACE-AWARE (REGULUS-SPEC 5.4, 11.3.1). An option that is off costs a
-; frame nothing: the code a frame runs with no interlaced backdrop is the code
-; there was before the option, test for test, and everything the interlace
-; needs hangs off r3_iltab's patches - made when the first packet asks
-; (r3_draw's compare of the packet's flags fails: r3_ilframe) and undone when
-; no packet asks and no history holds an interlaced box any more. While aware
-; that compare fails every frame, so every frame comes through r3_ilframe.
-; =============================================================================
-; r3_ilframe - ES = SCENE, the packet about to be drawn. r3_ilc = its
-; backdrop's box is interlaced (r3_bddrawil gives it to slot 0); aware or not,
-; as above. Clobbers AX, BX, SI, DI
-r3_ilframe:
-    xor ah, ah                      ; this frame's box interlaced? Not a sun's,
-    mov al, [es:RRSC_BD + RRSB_KIND] ; whose flare runs through every row
-    or al, al
-    jz .nf
-    cmp al, RRBD_NEBULA
-    ja .nf
-    cmp al, RRBD_SUN
-    je .nf
-    mov ah, [es:RRSC_FLAGS]
-    and ah, RRSF_ILACE
-.nf:
-    mov [r3_ilc], ah
-    mov al, [es:RRSC_FLAGS]         ; aware while the packet asks (a sun's disc
-    mov byte [r3_dxb + 3], 0        ; THE DUST'S EXCLUSION BOX (11.3.5, RR_ABI
-    test al, RRSF_DUSTX             ; 42): none, or the packet's in card bytes
-    jz .nx
-    call r3_dxset
-.nx:
-    and al, RRSF_ILACE | RRSF_FACET | RRSF_BDKEEP | RRSF_DUSTX  ; is
-                                    ; interlaced too; the FACET option is
-                                    ; applied by the aware raster, r3_bddrawil,
-                                    ; 5.3) or a history holds an
-    or al, [r3_prv + R3_IL]         ; interlaced box (EACH PAGE's, where a
-%if R3_PG                           ; page is drawn: the parked set's too)
-    or al, [r3_kprv + R3_IL]
-%endif
-    mov bx, 4
-    jnz .on
-    mov bl, 2
-.on:
-    cmp bl, [r3_ilon]
-    je .r
-    call r3_ilset
-.r:
-    ret
 ; r3_ilset - BX = 4: interlace-aware, r3_iltab's patches in; 2: out (the
 ; state after r3_setgeom, which has no history). Clobbers AX, SI, DI
 r3_ilset:
@@ -3067,37 +2347,6 @@ r3_ilset:
     jmp short .p
 .r:
     ret
-; r3_iltab - the patches: dw the word, what it is with no interlace, and aware
-%macro R3ILP 3
-    dw %1, %2, %3
-%endmacro
-%macro R3ILC 3                      ; a CALL's operand: %2, or %3 while aware
-    dw %1, %2 - (%1 + 2), %3 - (%1 + 2)
-%endmacro
-r3_iltab:
-    R3ILP ..@r3_ilp_x, RRSF_EXT | 07400h, 0FFh | 07400h ; r3_draw's compare (and
-                                    ; its JE's opcode): no packet equals 0FFh
-    R3ILP ..@r3_ilp_a, R3_NSLOT * 2, R3_HSZ / 2 ; the histories' flag carried
-    R3ILP ..@r3_ilp_s, R3_NSLOT * 2, R3_HSZ / 2
-    R3ILC ..@r3_ilp_e, r3_fillbox, r3_fillbd    ; the erase
-    R3ILC ..@r3_ilp_i, r3_inprv, r3_inprvil
-    R3ILC ..@r3_ilp_b, r3_bddraw, r3_bddrawil   ; the raster
-    R3ILC ..@r3_ilp_k, r3_bdprep, r3_bdprepk    ; the backdrop's box (11.3.5)
-    R3ILP ..@r3_ilp_u0 - 2, r3_cur, r3_dxb      ; the dust's live boxes: the
-    R3ILP ..@r3_ilp_u1 - 2, 3, 4                ; EXCLUSION box too (11.3.5)
-    R3ILC ..@r3_ilp_v, r3_inlive, r3_inliva
-%if R3_PG                           ; (a page: r3_hswap's trade, and no list)
-    R3ILP ..@r3_ilp_h, R3_NSLOT * 2, R3_HSZ / 2
-%else
-    R3ILC ..@r3_ilp_p, r3_pair, r3_pairil       ; the list
-    R3ILC ..@r3_ilp_q, r3_pair, r3_pairend
-    R3ILP ..@r3_ilp_l, 08A26h, 00E8Ah           ; r3_lput's count, five bytes:
-    R3ILP ..@r3_ilp_l + 3, RRD_NRECT, 09000h    ; MOV CL, [ES:RRD_NRECT], or
-    R3ILP ..@r3_ilp_l + 2, 0000Eh | ((RRD_NRECT & 0FFh) << 8), r3_nfull ; MOV
-                                    ; CL, [r3_nfull] and a NOP (in this order:
-                                    ; the third word overlaps the second)
-%endif
-    dw 0
 ; r3_fillbd - the erase's r3_fillbox for the backdrop's slot: its even rows
 ; alone when it was drawn interlaced
 r3_fillbd:
@@ -3252,20 +2501,6 @@ r3_kdecide:
     cmp al, [si + 3]
     jbe .tn
 .tx:
-    ret
-; r3_kpage - DI -> this page's kept record (r3_bdrc; a page mode's page 1:
-; the second). Clobbers nothing else
-r3_kpage:
-    mov di, r3_bdrc
-%if R3_PG
-    push ax
-    mov ax, [r3_dseg]
-    cmp ax, [G(RRG_VSEG1)]
-    pop ax
-    jne .x
-    add di, R3_KREC
-.x:
-%endif
     ret
 ; r3_krec - a backdrop DRAWN: with the flag (and eligible: r3_kdecide's
 ; first tests) its record is the page's to keep, else the page has none.
@@ -4037,35 +3272,6 @@ r3_clampa:
 ; old ^ ((old ^ dot) & pixel). ES = COMPOSE.
 ; =============================================================================
 r3_dplot:
-%if R3_P16
-    jmp r3_dplotp
-%else
-    mov cl, [r3_ndc]
-    xor ch, ch
-    jcxz r3_dplot0.x
-    mov si, [r3_dkc]
-    mov di, RRD_DUST                ; (and its entries of the list, which
-r3_dplot0:                          ; r3_dirty finishes; r3_fddraw's entry:
-.p:                                 ; CX records at SI, their entries at DI)
-    lodsw                           ; AX = the offset
-    mov bx, ax
-    lodsw                           ; AL = the bits kept, AH = the colour
-    mov dl, [es:bx]
-    xor ah, dl
-    not al
-    and ah, al
-    xor dl, ah
-    mov [es:bx], dl
- %if R3_HC
-    inc si                          ; (no list on a page: ES is the card)
-    inc si
- %else
-    movsw                           ; x byte, row
- %endif
-    loop .p
-.x:
-    ret
-%endif
 
 ; =============================================================================
 ; The backdrop (COMBAT-PLAN 4.11, rrrender's discs). r3_bdprep finds each
@@ -4291,56 +3497,6 @@ r3_bddraw:
 .x:
     ret
 
-; r3_ddisc - DI -> a disc's geometry (cxp, cyp, rx, ry), AL = its ink:
-; rrrender.draw_disc, the disc's N-gon
-r3_ddisc:
-    push ax
-    call r3_dverts
-    pop ax
-    mov cl, [r3_dn]
-    xor ch, ch
-    mov si, r3_dix
-    jmp short r3_dpoly
-
-; r3_dpoly - one polygon of the disc's vertices (r3_dvb): CX corners, SI ->
-; their indices (x V_SIZE), AL = the ink. The disc's core (r3_dcore: the
-; clamp-free one when the disc is R3_NCM inside the view's sides, as
-; rrrender.mesh_noclamp has it for a mesh), the ink patched in as a face's
-; is (r3_drawobj), then r3_poly. ES = the page or COMPOSE.
-r3_dpoly:
-    push cx
-    push si
-    mov word [r3_vb], r3_dvb
-    mov ah, [r3_dcore]
-%if R3_P16
-    mov [r3_core], ah
-    mov bl, ah
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
-    add bx, R3_CVT
-    mov [r3_cvtp], bx
-    shl ah, 1
-    mov bl, ah
-    xor bh, bh
-    cmp al, [r3_pink + bx]
-    je .pt
-    mov [r3_pink + bx], al
-    xor ah, ah
-    shl ax, 1
-    shl ax, 1
-    add ax, [r3_inks]
-    mov si, ax
-    call [R3_PATV + bx]
-.pt:
-%else
-    call r3_kink
-%endif
-    pop si
-    pop cx
-    mov es, [r3_dseg]
-    jmp r3_poly
-
 ; r3_dverts - rrrender.disc_verts: DI -> a disc's geometry (cxp, cyp, rx,
 ; ry) -> its N-gon at r3_dvb (V_X16 = cxp * 16 - S + 8, V_ROW = cyp + ((8 -
 ; C) SAR 4)), N in [r3_dn], a quarter in [r3_dq2] (bytes, 2 N/4), the table
@@ -4470,99 +3626,6 @@ r3_dvtx:                            ; AX = S, DX = C: a vertex at DI, DI += 4
     mov [di + V_ROW], ax
     add di, V_SIZE
     ret
-
-; r3_planet - rrrender.draw_planet: the N-gon TURNED to its light
-; (r3_pverts, rrrender.planet_turn) and cut through vertex k_s's
-; quarter-turn neighbours and its centre - the lit half, then the night half
-r3_planet:
-    mov di, r3_bg
-    call r3_pverts
-..@r3_pks:                          ; (JMP r3_phx for a PHASE, 17.9)
-    mov ax, [r3_pks]                ; the lit half from k_s - N/4
-    mov cx, [r3_dq2]
-    shr cx, 1                       ; CX = N/4
-    sub ax, cx
-    mov dl, [r3_sc + RRSC_BD + RRSB_BLOB + RRSD_INK]
-    call r3_phalf
-    mov ax, [r3_pks]                ; the night half from k_s + N/4
-    mov cx, [r3_dq2]
-    shr cx, 1
-    add ax, cx
-    mov dl, [r3_sc + RRSC_BD + RRSB_NIGHTINK]
-; r3_phalf - AX = the arc's first vertex (any integer: taken mod N), DL = the
-; ink: the arc's N/2 + 1 vertices and the centre, one polygon. A half is the
-; FIRST thing drawn in the backdrop's box (r3_planet, r3_phx), so where that
-; box was erased whole (no interlace this frame or last) and no STREAK can
-; have entered it (the dust plotted as dots: r3_dplot skips the live boxes),
-; a half in an ink whose pattern is all black writes black over black - not
-; drawn (a NAV night half, the common case). PLANAR: the page's erase is
-; set/reset's colour 0 (r3_gcerase) over this page's own history (r3_pbeg's
-; r3_hswap), so the box is black where the ink's colour is 0 - and neither
-; page's history may hold an interlaced box (r3_kprv: the other page's)
-r3_phalf:
-    cmp word [..@r3_dpc - 2], r3_dplot - ..@r3_dpc
-    jne .ink
-    mov bl, [r3_ilc]
-    or bl, [r3_prv + R3_IL]
-%if R3_P16
-    or bl, [r3_kprv + R3_IL]
-    jnz .ink
-    mov bl, dl
-    xor bh, bh
-    cmp byte [rr_ink_p16 + bx], 0
-    jne .ink
-%else
-    jnz .ink
-    mov bl, dl
-    xor bh, bh
-    shl bx, 1
-    shl bx, 1
-    add bx, [r3_inks]
-    mov cx, [bx]
-    or cx, [bx + 2]
-    jnz .ink
-%endif
-    ret
-.ink:
-    mov cl, [r3_dn]
-    xor ch, ch
-.m:
-    or ax, ax
-    jge .p
-    add ax, cx
-    jmp short .m
-.p:
-    cmp ax, cx
-    jb .i
-    sub ax, cx
-    jmp short .p
-.i:
-    mov di, r3_dixp
-    mov bx, cx
-    shr bx, 1
-    inc bx                          ; N/2 + 1 arc vertices
-.a:
-    mov ah, al
-    shl ah, 1
-    shl ah, 1
-    mov [di], ah
-    inc di
-    inc al
-    cmp al, cl
-    jb .w
-    xor al, al
-.w:
-    dec bx
-    jnz .a
-    mov al, cl                      ; and the centre
-    shl al, 1
-    shl al, 1
-    mov [di], al
-    shr cx, 1
-    add cx, 2
-    mov al, dl
-    mov si, r3_dixp
-    jmp r3_dpoly
 
 ; r3_pverts - rrrender.planet_turn, planet_quarter, planet_verts: DI -> the
 ; planet's geometry (cxp, cyp, rx, ry) -> its N-gon TURNED so that vertex
@@ -5073,77 +4136,6 @@ r3_tsub:
     cmp word [r3_tg + 4], 1
 .r:
     ret
-
-; r3_span - rrrender Frame.span: DX = the row, [AX, CX) the pixels, SI -> the
-; ink's four pattern bytes (row & 3 picks one), clamped to the view. The
-; first and last bytes masked, REP STOSB between. ES = COMPOSE. Clobbers
-; AX, BX, CX, DX, SI, DI. (Planar: r3_spanpl.)
-%if R3_P16 == 0
-r3_span:
-    cmp dx, [r3_h]
-    jae .x
-    or ax, ax
-    jge .1
-    xor ax, ax
-.1:
-    cmp cx, [r3_w]
-    jle .2
-    mov cx, [r3_w]
-.2:
-    cmp ax, cx
-    jge .x
-    mov bx, dx
-    and bx, 3
-    mov bl, [si + bx]               ; BL = the pattern
-    shl dx, 1
-    mov si, dx
-    mov dx, [r3_rowtab + si]        ; DX = the row's offset
-    shl cx, 1
-    mov si, cx
-    mov cx, [r3_rt + si]            ; CL = last byte, CH = its bits kept
-    shl ax, 1
-    mov si, ax
-    mov ah, [r3_lm + si]            ; AH = the first byte's bits kept
-    mov di, [r3_lb + si]            ; DI = the first byte
-    sub cx, di                      ; CL = bytes after the first
-    add di, dx
-    mov al, [es:di]
-    or cl, cl
-    jz .o
-    xor al, bl
-    and al, ah
-    xor al, bl
-    stosb
-    mov ah, ch
-    xor ch, ch
-    dec cx
-    mov al, bl
-    rep stosb
-    mov al, [es:di]
-.t:
-    xor al, bl
-    and al, ah
-    xor al, bl
-    stosb
-.x:
-    ret
-.o:
-    or ah, ch                       ; one byte: keep what either end keeps
-    jmp short .t
-%endif
-
-; =============================================================================
-; Lines (COMBAT-PLAN 4.13, rrrender.line): r3_lnprep counts them; r3_lndraw
-; draws them, last, in the DOT colour, and keeps each one's PIECES
-; (rrrender.line_pieces) at [r3_lpc]: R3_LMAXP boxes a line, the count at
-; [r3_lnc]. The walk records its boundary points (every K-th step and the
-; last) at r3_lbpt as it goes; the horizontal and vertical fast paths reckon
-; theirs (r3_lbhv). A piece is two neighbouring points' box, px_box-clamped.
-; A line wholly in the view is walked unrolled (R3UX, R3UY), which reckons
-; its pieces' boxes itself (r3_lapc) and says so in [r3_lfast].
-; =============================================================================
-R3_LMAXP    equ 8                   ; rrrender LINE_MAXPIECE
-R3_LPIECE   equ 16                  ; rrrender LINE_PIECE
 r3_lnprep:
     mov al, [r3_sc + RRSC_NLINE]
     cmp al, RRSC_MAXLINE
@@ -5239,9 +4231,6 @@ r3_lndraw:
 ; piece is a line's (after the lines', r3_nln), so last frame's are erased
 ; and listed with the lines' on every page and in every frame, with no test.
 ; =============================================================================
-%if (..@r3_fkb - ..@r3_fka) != 4 || (..@r3_fkc - ..@r3_fkb) != 2
- %error "r3_drawfx patches a 4-byte mov ah, [rr_shade + bx] and a 2-byte mov al, [si]"
-%endif
 r3_xtra:                            ; ES = SCENE
     mov ax, [es:RRSC_FLASH]
     mov [r3_fl], ax
@@ -5340,6 +4329,1057 @@ r3_lndrawx:
     cmp byte [r3_nfd], 0
     jne r3_fddraw
     ret
+
+; r3_mkclamp - AX into -R3_MKTAIL .. R3_MKTAIL
+r3_mkclamp:
+    cmp ax, R3_MKTAIL
+    jle .a
+    mov ax, R3_MKTAIL
+.a:
+    cmp ax, -R3_MKTAIL
+    jge .b
+    mov ax, -R3_MKTAIL
+.b:
+    ret
+
+R3_MKTAIL   equ 2                   ; rrrender MARK_TAIL
+
+r3_fdks:    dw 0FFFFh, 0FFFFh, 0FFFFh   ; the seed, inks, n and hot the loop is patched for
+r3_fska:    dw 0FFFFh, 0FFFFh       ; the radii, n and run r3_frr was made for
+r3_fskb:    dw 0FFFFh               ; the roll and mirror r3_frot was made for
+; r3_ftab: a run's bits in a card byte by its first pixel (x & pm): one
+; pixel, two, three (cut at the byte's end)
+%if R3_FMT == RRF_2BPP
+ %assign R3_FB 2
+%else
+ %assign R3_FB 1
+%endif
+R3_FTDOT    equ 0
+r3_ftab:
+%assign R3FT_L 1
+%rep 3
+ %assign R3FT_P 0
+ %rep 8
+  %assign R3FT_M 0
+  %assign R3FT_Q R3FT_P
+  %rep R3FT_L
+   %if R3FT_Q * R3_FB < 8
+    %assign R3FT_M R3FT_M | (((1 << R3_FB) - 1) << (8 - R3_FB * (R3FT_Q + 1)))
+   %endif
+   %assign R3FT_Q R3FT_Q + 1
+  %endrep
+    db R3FT_M
+  %assign R3FT_P R3FT_P + 1
+ %endrep
+ %assign R3FT_L R3FT_L + 1
+%endrep
+r3_ftb:     db R3_FTDOT + 16, R3_FTDOT + 8, R3_FTDOT, R3_FTDOT + 8  ; TUMBLE 3, 2, 1, 2
+; rrrender FIELD_POLAR (its selfcheck reads this): a point is (flags, r,
+; a) - plate 80h | shard 40h | phase 20h | ember 10h, r 0..127 of the unit
+; disc, a 0..255 a turn from the view's right toward its up
+r3_fpts:
+    db 080h, 026h, 0F3h, 040h, 006h, 060h, 030h, 01Ch, 0A0h, 060h, 014h, 0F8h, 000h, 026h, 04Dh, 080h
+    db 006h, 0A0h, 020h, 014h, 0F8h, 060h, 075h, 044h, 000h, 01Eh, 090h, 010h, 00Dh, 0F3h, 0A0h, 006h
+    db 060h, 060h, 011h, 0A0h, 000h, 03Bh, 0ECh, 040h, 024h, 03Bh, 020h, 006h, 0A0h, 060h, 00Dh, 0F3h
+    db 080h, 024h, 03Bh, 040h, 00Dh, 08Dh, 030h, 022h, 0D9h, 060h, 03Bh, 02Ch, 000h, 034h, 07Dh, 080h
+    db 028h, 0E0h, 020h, 00Dh, 033h, 060h, 06Dh, 07Bh, 000h, 01Eh, 0D0h, 010h, 022h, 027h, 0A0h, 024h
+    db 07Bh, 060h, 03Bh, 0D4h, 000h, 017h, 016h, 040h, 03Fh, 073h, 020h, 01Ch, 0C6h, 060h, 011h, 020h
+
+; rrrender FIELD_COS: 127 cos(2 pi k / 256) (its selfcheck reads this)
+r3_fcos:
+    db 07Fh, 07Fh, 07Fh, 07Fh, 07Eh, 07Eh, 07Eh, 07Dh, 07Dh, 07Ch, 07Bh, 07Ah, 07Ah, 079h, 078h, 076h
+    db 075h, 074h, 073h, 071h, 070h, 06Fh, 06Dh, 06Bh, 06Ah, 068h, 066h, 064h, 062h, 060h, 05Eh, 05Ch
+    db 05Ah, 058h, 055h, 053h, 051h, 04Eh, 04Ch, 049h, 047h, 044h, 041h, 03Fh, 03Ch, 039h, 036h, 033h
+    db 031h, 02Eh, 02Bh, 028h, 025h, 022h, 01Fh, 01Ch, 019h, 016h, 013h, 010h, 00Ch, 009h, 006h, 003h
+    db 000h, 0FDh, 0FAh, 0F7h, 0F4h, 0F0h, 0EDh, 0EAh, 0E7h, 0E4h, 0E1h, 0DEh, 0DBh, 0D8h, 0D5h, 0D2h
+    db 0CFh, 0CDh, 0CAh, 0C7h, 0C4h, 0C1h, 0BFh, 0BCh, 0B9h, 0B7h, 0B4h, 0B2h, 0AFh, 0ADh, 0ABh, 0A8h
+    db 0A6h, 0A4h, 0A2h, 0A0h, 09Eh, 09Ch, 09Ah, 098h, 096h, 095h, 093h, 091h, 090h, 08Fh, 08Dh, 08Ch
+    db 08Bh, 08Ah, 088h, 087h, 086h, 086h, 085h, 084h, 083h, 083h, 082h, 082h, 082h, 081h, 081h, 081h
+    db 081h, 081h, 081h, 081h, 082h, 082h, 082h, 083h, 083h, 084h, 085h, 086h, 086h, 087h, 088h, 08Ah
+    db 08Bh, 08Ch, 08Dh, 08Fh, 090h, 091h, 093h, 095h, 096h, 098h, 09Ah, 09Ch, 09Eh, 0A0h, 0A2h, 0A4h
+    db 0A6h, 0A8h, 0ABh, 0ADh, 0AFh, 0B2h, 0B4h, 0B7h, 0B9h, 0BCh, 0BFh, 0C1h, 0C4h, 0C7h, 0CAh, 0CDh
+    db 0CFh, 0D2h, 0D5h, 0D8h, 0DBh, 0DEh, 0E1h, 0E4h, 0E7h, 0EAh, 0EDh, 0F0h, 0F4h, 0F7h, 0FAh, 0FDh
+    db 000h, 003h, 006h, 009h, 00Ch, 010h, 013h, 016h, 019h, 01Ch, 01Fh, 022h, 025h, 028h, 02Bh, 02Eh
+    db 031h, 033h, 036h, 039h, 03Ch, 03Fh, 041h, 044h, 047h, 049h, 04Ch, 04Eh, 051h, 053h, 055h, 058h
+    db 05Ah, 05Ch, 05Eh, 060h, 062h, 064h, 066h, 068h, 06Ah, 06Bh, 06Dh, 06Fh, 070h, 071h, 073h, 074h
+    db 075h, 076h, 078h, 079h, 07Ah, 07Ah, 07Bh, 07Ch, 07Dh, 07Dh, 07Eh, 07Eh, 07Eh, 07Fh, 07Fh, 07Fh
+
+; THE PLATES (rrrender field_plate_masks, its selfcheck reads these): four
+; shapes of R3_FPLR rows, a row the card byte's mask by x & pm; r3_fpls the
+; four shapes' first masks
+%if R3_FMT == RRF_1BPP
+R3_FPLR     equ 3
+%else
+R3_FPLR     equ 2
+%endif
+r3_fpls:
+%assign R3FP_K 0
+%rep 4
+    dw r3_fplm + R3FP_K * R3_FPLR * (R3_PM + 1)
+ %assign R3FP_K R3FP_K + 1
+%endrep
+
+; the shapes (rrrender MARK_SHAPES): db spans, db the x extent (from, to),
+; db the y extent (from, to: exclusive ends), then (dy, dx0, dx1) a span
+r3_mkmsl:   db 2, 0, 2, 0, 2, 0, 0, 2, 1, 0, 2              ; yours: 2x2
+r3_mkemsl:  db 2, -1, 2, 0, 2, 0, -1, 2, 1, 0, 1            ; the enemy's
+r3_mkfl0:   db 3, -1, 2, -1, 2, -1, 0, 1, 0, -1, 2, 1, 0, 1 ; a flare '+'
+r3_mkfl1:   db 1, 0, 1, 0, 1, 0, 0, 1                       ; ...twinkling
+
+; r3_lkof - CX = a walk's steps -> [r3_lk] = max(R3_LPIECE, ceil(CX / 8)).
+; Keeps every register but AX.
+r3_lkof:
+    mov ax, cx
+    add ax, R3_LMAXP - 1
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    cmp ax, R3_LPIECE
+    jae .k
+    mov ax, R3_LPIECE
+.k:
+    mov [r3_lk], ax
+    ret
+
+; r3_lbhv - a horizontal or vertical line's boundary points, reckoned: AX =
+; x0, BX = y0, CX = x1, DX = y1 (kept, with every other register) -> r3_lbpt.
+r3_lbhv:
+    push di
+    push bp
+    mov di, [r3_lbq]
+    mov [di], ax                    ; the start
+    mov [di + 2], bx
+    cmp bx, dx                      ; BP = the steps
+    jne .v
+    mov bp, cx
+    sub bp, ax
+    jmp short .a
+.v:
+    mov bp, dx
+    sub bp, bx
+.a:
+    jns .p
+    neg bp
+.p:
+    cmp bp, R3_LPIECE               ; one piece: the end, and done
+    ja .long
+    mov [di + 4], cx
+    mov [di + 6], dx
+    add di, 8
+    mov [r3_lbq], di
+    pop bp
+    pop di
+    ret
+.long:
+    pop bp
+    pop di
+r3_lbhvl:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    mov [r3_lex], cx                ; the end, last
+    mov [r3_ley], dx
+    mov di, [r3_lbq]
+    mov [di], ax                    ; the start
+    mov [di + 2], bx
+    add di, 4
+    xor bp, bp                      ; BP = 0: along x, else along y
+    cmp bx, dx
+    je .h
+    inc bp
+    xchg ax, bx                     ; along y: AX = y0, BX = x (fixed),
+    mov cx, dx                      ; CX = y1
+    jmp short .g
+.h:
+    mov bx, dx                      ; along x: AX = x0, BX = y, CX = x1
+.g:
+    mov si, ax                      ; SI = the position
+    sub cx, ax                      ; CX = steps, DX = the direction
+    mov dx, 1
+    jge .d
+    neg cx
+    neg dx
+.d:
+    call r3_lkof
+.l:
+    cmp cx, [r3_lk]                 ; the end inside the next K steps?
+    jbe .e
+    sub cx, [r3_lk]
+    or dx, dx
+    js .m
+    add si, [r3_lk]
+    jmp short .p
+.m:
+    sub si, [r3_lk]
+.p:
+    or bp, bp
+    jnz .py
+    mov [di], si
+    mov [di + 2], bx
+    jmp short .q
+.py:
+    mov [di], bx
+    mov [di + 2], si
+.q:
+    add di, 4
+    jmp short .l
+.e:
+    mov ax, [r3_lex]
+    mov [di], ax
+    mov ax, [r3_ley]
+    mov [di + 2], ax
+    add di, 4
+    mov [r3_lbq], di
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+
+; =============================================================================
+; r3_demo - with no producer (SCENE's RRSF_EXT clear): write the packet from
+; the tick counter. ES = SCENE. A model turns on two axes (yaw t, pitch t/2,
+; 256ths of a turn) at a range sweeping 300..5000 half-metres and back over
+; 2,350 ticks; the model changes every 512 ticks.
+; =============================================================================
+r3_demo:
+    xor di, di
+    mov cx, RRSC_SIZE / 2
+    xor ax, ax
+    rep stosw
+    mov byte [es:RRSC_NOBJ], 1
+    mov word [es:RRSC_LIGHT], -7318     ; rrrender DEFAULT_LIGHT
+    mov word [es:RRSC_LIGHT + 2], -12197
+    mov word [es:RRSC_LIGHT + 4], -8131
+    mov ax, [r3_tick]
+    mov [es:RRSC_SEQ], ax
+    mov cl, 9
+    shr ax, cl
+    and al, 3
+    mov [es:RRSC_OBJ + RRSO_MODEL], al
+    mov ax, [r3_tick]                   ; the range: a triangle wave
+    xor dx, dx
+    mov bx, 2350
+    div bx
+    mov ax, dx
+    cmp ax, 1175
+    jbe .tr
+    sub ax, bx
+    neg ax
+.tr:
+    shl ax, 1
+    shl ax, 1
+    add ax, RR_R_BUMP
+    mov [es:RRSC_OBJ + RRSO_RANGE], ax
+    mov [es:RRSC_OBJ + RRSO_CENTRE + 4], ax
+    ; basis = yaw(a) * pitch(b): X = (ca, 0, -sa), Y = (sa sb, cb, ca sb),
+    ; Z = (sa cb, -sb, ca cb)
+    mov bl, [r3_tick]
+    mov al, bl
+    call r3_sin
+    mov [r3_sa], ax
+    lea ax, [bx + 64]
+    call r3_sin
+    mov [r3_ca], ax
+    mov bx, [r3_tick]
+    shr bx, 1
+    mov al, bl
+    call r3_sin
+    mov [r3_sb], ax
+    lea ax, [bx + 64]
+    call r3_sin
+    mov [r3_cb], ax
+%define B(i) (RRSC_OBJ + RRSO_BASIS + (i) * 2)
+    mov ax, [r3_ca]
+    mov [es:B(0)], ax
+    mov ax, [r3_sa]
+    neg ax
+    mov [es:B(2)], ax
+    mov ax, [r3_sa]
+    mov bx, [r3_sb]
+    call r3_m14
+    mov [es:B(3)], ax
+    mov ax, [r3_cb]
+    mov [es:B(4)], ax
+    mov ax, [r3_ca]
+    mov bx, [r3_sb]
+    call r3_m14
+    mov [es:B(5)], ax
+    mov ax, [r3_sa]
+    mov bx, [r3_cb]
+    call r3_m14
+    mov [es:B(6)], ax
+    mov ax, [r3_sb]
+    neg ax
+    mov [es:B(7)], ax
+    mov ax, [r3_ca]
+    mov bx, [r3_cb]
+    call r3_m14
+    mov [es:B(8)], ax
+    ret
+
+; r3_sin - AL = an angle in 256ths -> AX = sin, s2.14
+r3_sin:
+    push bx
+    xor ah, ah
+    shl ax, 1
+    mov bx, ax
+    mov ax, [rr_sin + bx]
+    pop bx
+    ret
+
+; r3_m14 - AX = AX * BX >> 14 (s2.14 product, floor)
+r3_m14:
+    imul bx
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+    mov ax, dx
+    ret
+
+; =============================================================================
+; data
+; =============================================================================
+; the formats: db RRF_*, db pixels-a-byte shift, dw the geometry row, dw the
+; ink patterns, dw the dot colours
+FR_SH       equ 1
+FR_GEOM     equ 2
+FR_INKS     equ 4
+FR_DOTS     equ 6
+FR_SIZE     equ 8
+r3_fmts:                            ; (the build's one format: R3_FMT)
+%if R3_FMT == RRF_1BPP
+    db RRF_1BPP, 3
+    dw rr_geom_herc, rr_ink_herc, rr_dot_herc
+r3_wht      equ rr_wht_herc         ; (r3_kink's cores by ink: clamping,
+r3_whf      equ rr_whf_herc         ; clamp-free)
+%elif R3_FMT == RRF_2BPP
+    db RRF_2BPP, 2
+    dw rr_geom_cga, rr_ink_cga, rr_dot_cga
+r3_wht      equ rr_wht_cga
+r3_whf      equ rr_whf_cga
+%else
+    db RRF_PLANAR16, 3              ; VP's mode 0Dh: the hidden page (rr3dp.inc)
+    dw rr_geom_planar16, 0, rr_ink_p16      ; (an ink is a byte: r3p_patch)
+%endif
+    db 0
+
+%if R3_P16
+; a VGA's mode 0Dh and an EGA's cores (one phase: a colour has no row
+; pattern; r3_lace aims an odd row's entry at the core's skip while an
+; interlaced backdrop is drawn, 11.3.1) and pattern patchers, copied to
+; r3_cvtt / r3_patv at the mode set
+r3_cvtv:    times 2 dw r3p_vclip
+            times 2 dw r3p_vfree
+            dw r3p_patch, r3p_patch
+r3_cvte:    times 2 dw r3p_eclip
+            times 2 dw r3p_efree
+            dw r3p_patch, r3p_patch
+%else
+; the cores' phases (core * 2 + row & 1) and pattern patchers (core)
+r3_cvt:     dw r3c_clip.p0, r3c_clip.p1
+            dw r3c_free.p0, r3c_free.p1
+            dw r3c_cw.p0, r3c_cw.p1     ; (r3_core 2, 3: the WHITE cores)
+            dw r3c_fw.p0, r3c_fw.p1
+r3_patchv:  dw r3c_clip_patch, r3c_free_patch, r3_kret, r3_kret  ; (WHITE: none)
+%endif
+
+r3_mdl:     dw rrmdl_fighter, rrmdl_gunship, rrmdl_raider, rrmdl_station
+            dw rrmdl_pod            ; RRMDL_POD (RR_ABI 73)
+            dw r3_guest             ; RRMDL_OWN: the guest slot (11.6)
+r3_dix:                             ; a disc's corners in order (x V_SIZE)
+%assign k 0
+%rep 16
+            db k * V_SIZE
+ %assign k k + 1
+%endrep
+
+r3_conv:    db 0                    ; the models are converted (once a load)
+r3_zbox:    dw 0, 0                 ; no box (r3_dirty)
+r3_gen:     db 0
+
+%include "rrtables.inc"             ; GENERATED (build/rrgen/): tools/rrtables.py
+%if RRBD_TPL0 != RR_TPL_K0 || RRBD_TPLMAX != RR_TPL_KMAX
+ %error "r3_tpl: rrabi's template kinds are not tools/rrbdtpl.py's"
+%endif
+%define RRINK_FMT R3_FMT            ; (the build's format's inks alone)
+%include "rrgeom.inc"
+%include "rrmodels.inc"             ; GENERATED: tools/rrmodel.py build --emit
+%if rrmdl_gunship - rrmdl_fighter > RRP_GUEST || rrmdl_raider - rrmdl_gunship > RRP_GUEST || rrmdl_station - rrmdl_raider > RRP_GUEST || rrmdl_gunship < rrmdl_fighter || rrmdl_raider < rrmdl_gunship || rrmdl_station < rrmdl_raider
+ %error "r3_gload: a built-in ship's blob is the gap to the next (rrmodels.inc's order) and fits the guest slot"
+%endif
+
+; THE SITES R3D PATCHES IN ITS OWN IMAGE, as assembled (r3_exit): GENERATED
+; by tools/rrsites.py out of the first pass's listing and image, R3_SITES
+; on the second pass. A fixed capacity, so both passes lay the image out
+; alike (the Makefile; REGULUS-SPEC 7.4). Last in the image: nothing after
+; it is a site
+%if R3_P16
+R3_NSITE    equ 168                 ; (143 sites in R3DP: 25 spare)
+%else
+R3_NSITE    equ 212                 ; (207, 207 and 195 sites in R3DH, R3DC, R3DK: five spare)
+%endif
+
+; =============================================================================
+; r3_drawobj - BX -> an object's state: its faces, hull by hull, back to
+; front (rrrender.draw_mesh). ES = COMPOSE.
+; =============================================================================
+r3_drawobj:
+    cmp byte [bx + O_PP], 0         ; a PERSP object: r3_pdraw patches three
+    je r3_drawob0                   ; sites and comes back (11.3.3)
+    jmp r3_pdraw
+%if R3_P16 == 0
+%macro R3KINK 0-1                   ; (r3_kink's body; drawob0's, inline)
+    mov bl, al
+    xor bh, bh
+ %ifempty %1
+    shl ah, 1                       ; (twice the core, throughout)
+    or ah, [r3_wht + bx]            ; (white: a core of its own, rr_wht_*)
+ %else
+    mov ah, [r3_wht + bx]           ; the object's table (rr_wht_* clamping,
+%1:                                 ; rr_whf_* not: r3_drawob0 patches it)
+ %endif
+    cmp ah, [r3_kpc]                ; the edges' stores already this core's?
+    je %%k
+    mov [r3_kpc], ah
+    mov bl, ah
+    call [r3_kpv + bx]              ; (ten immediate stores, r3_kp0..3)
+    shl bx, 1                       ; ...and its rows' entries
+    lea si, [bx + R3_CVT]           ; (BH stays 0)
+    mov [r3_cvtp], si
+%%k:
+    mov bl, ah                      ; the core's patterns already this ink?
+    cmp al, [r3_pink + bx]          ; (a WHITE core's patcher is a RET)
+    je %%x
+    mov [r3_pink + bx], al
+    mov si, ax                      ; its pattern: 4 bytes at r3_inks + ink * 4
+    and si, 0FFh
+    shl si, 1
+    shl si, 1
+    add si, [r3_inks]
+    call [R3_PATV + bx]
+%%x:
+%endmacro
+%endif
+r3_drawob0:
+    mov [r3_pob], bx
+    lea ax, [bx + O_VB]
+    mov [r3_vb], ax
+%if R3_P16
+    mov al, [bx + O_NC]             ; the core: 0 clamps x, 1 does not
+    mov [r3_core], al
+    mov ah, 4                       ; (two phases a core)
+    mul ah
+    add ax, R3_CVT                  ; (the format's)
+    mov [r3_cvtp], ax
+%else                               ; (r3_kink's, a face: its core by ink,
+    mov ax, r3_wht                  ; out of the object's table - clamping
+    cmp byte [bx + O_NC], 0         ; or not)
+    je .wt
+    mov ax, r3_whf
+.wt:
+    mov [..@r3_kwt - 2], ax
+%endif
+    ; the multiples: k * zt[i] for |k| <= the level's cull extent, k * lo[i]
+    ; for |k| <= 7 (rrmodel's shade normals), word tables
+    mov si, [bx + O_LV]
+    mov al, [si + 9]
+    mov [r3_cext], al
+    mov word [r3_ax], 0
+.mt:
+    mov bx, [r3_pob]
+    add bx, [r3_ax]
+    mov ax, [bx + O_ZT]
+    mov di, [r3_ax]                 ; 31 words a zt table
+    mov cx, di
+    shl di, 1
+    shl di, 1
+    shl di, 1
+    shl di, 1
+    shl di, 1
+    sub di, cx
+    add di, r3_zt0 + 15 * 2
+    mov cl, [r3_cext]
+    xor ch, ch
+    call r3_mult
+    mov bx, [r3_pob]
+    add bx, [r3_ax]
+    mov ax, [bx + O_LO]
+    mov di, [r3_ax]                 ; 15 words a lo table
+    mov cx, di
+    shl di, 1
+    shl di, 1
+    shl di, 1
+    shl di, 1
+    sub di, cx
+    add di, r3_lo0 + 7 * 2
+    mov cx, 7
+    call r3_mult
+    add word [r3_ax], 2
+    cmp word [r3_ax], 6
+    jb .mt
+    ; every face, once: visible = cn . zt < 0; a visible one's ink, its
+    ; shade SHADE[clamp((sn . lo + 2048) >> 6, 0, 63)], into r3_fink (0FFh:
+    ; not drawn)
+    push ds
+    pop es
+    mov bx, [r3_pob]
+    mov si, [bx + O_HFP]
+    mov si, [si]                    ; face 0 (hull 0's first)
+    mov di, [bx + O_LV]
+    mov cl, [di + 1]
+    xor ch, ch
+    mov di, r3_fink
+.f:
+    xor bh, bh
+..@r3_fvis:                         ; (JMP r3_pvis for a PERSP object)
+    mov bl, [si + 2]
+    mov ax, [r3_zt0 + bx]
+    mov bl, [si + 3]
+    add ax, [r3_zt1 + bx]
+    mov bl, [si + 4]
+    add ax, [r3_zt2 + bx]
+    mov al, 0FFh
+    jge .fi
+.fv:                                ; (r3_pvis's, a visible face)
+    mov bl, [si + 5]
+    mov ax, [r3_lo0 + bx]
+    mov bl, [si + 6]
+    add ax, [r3_lo1 + bx]
+    mov bl, [si + 7]
+    add ax, [r3_lo2 + bx]
+    add ax, 2048
+    push cx
+    mov cl, 6
+    sar ax, cl
+    or ax, ax
+    jge .s0
+    xor ax, ax
+.s0:
+    cmp ax, 63
+    jle .s1
+    mov al, 63
+.s1:
+    mov bl, al
+..@r3_fka:                          ; (a FLASH, r3_drawfx: mov ah, 7 / NOPs...
+    mov ah, [rr_shade + bx]
+..@r3_fkb:                          ; ...and mov al, 0: FLASH_INK, hull 7)
+    mov al, [si]                    ; ink = mat * 8 + shade
+..@r3_fkc:
+%if (..@r3_fkb - ..@r3_fka) != 4 || (..@r3_fkc - ..@r3_fkb) != 2
+ %error "r3_drawfx patches a 4-byte mov ah, [rr_shade + bx] and a 2-byte mov al, [si]"
+%endif
+    mov cl, 3
+    shl al, cl
+    add al, ah
+    pop cx
+.fi:
+    stosb
+    mov al, [si + 1]                ; the next face
+    xor ah, ah
+    add si, ax
+    add si, 8
+    loop .f
+    ; the hull order: plane k gives bit k = (pn . zt < 0)
+..@r3_ford:                         ; (JMP r3_pord for a PERSP object)
+    mov bx, [r3_pob]
+    mov si, [bx + O_PL]
+    mov di, [bx + O_LV]
+    mov cl, [di + 3]
+    xor ch, ch
+    xor dx, dx                      ; DL = bits, DH = 1 << k
+    inc dh
+    jcxz .po
+.pk:
+    xor bh, bh
+    mov bl, [si]
+    mov ax, [r3_zt0 + bx]
+    mov bl, [si + 1]
+    add ax, [r3_zt1 + bx]
+    mov bl, [si + 2]
+    add ax, [r3_zt2 + bx]
+    jge .pn
+    or dl, dh
+.pn:
+    shl dh, 1
+    add si, 3
+    loop .pk
+.po:
+    mov es, [r3_dseg]               ; COMPOSE, or the hidden page
+    mov al, dl                      ; SI = the order table: row = bits * 4
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add si, ax
+    mov [r3_op], si
+    mov byte [r3_oi], 0
+.hull:
+    mov si, [r3_op]
+    mov bl, [r3_oi]
+    cmp bl, 4
+    jae .x
+    inc byte [r3_oi]
+    xor bh, bh
+    mov bl, [si + bx]
+    cmp bl, 0FFh
+    je .x
+    mov di, [r3_pob]
+    mov si, [di + O_HL]
+    shl bx, 1
+    mov cx, [si + bx]               ; CL = its first face, CH = their count
+    mov al, cl
+    xor ah, ah
+    add ax, r3_fink
+    mov [r3_fkp], ax
+    mov cl, ch
+    xor ch, ch
+    add bx, [di + O_HFP]
+    mov si, [bx]                    ; its first face
+    jcxz .hull
+    mov [r3_fc], cx
+.face:
+    mov bx, [r3_fkp]
+    inc word [r3_fkp]
+    mov al, [bx]
+    cmp al, 0FFh
+    je .next
+    mov [r3_fp], si
+%if R3_P16
+    mov ah, [r3_core]               ; the core's patterns already this ink?
+    shl ah, 1
+    mov bl, ah
+    xor bh, bh
+    cmp al, [r3_pink + bx]
+    je .pt
+    mov [r3_pink + bx], al
+    xor ah, ah                      ; its pattern: 4 bytes at r3_inks + ink * 4
+    shl ax, 1
+    shl ax, 1
+    add ax, [r3_inks]
+    xchg ax, si
+    call [R3_PATV + bx]
+    mov si, [r3_fp]
+.pt:
+%else
+    R3KINK ..@r3_kwt                ; the object's core for this ink: a WHITE
+                                    ; one, or its patterns patched (r3_kink)
+    mov si, [r3_fp]
+%endif
+    RR_SNDPOLL                      ; (a face: the sound keeps time, 14.2)
+    mov cl, [si + 1]
+    xor ch, ch
+    add si, 8
+    call r3_poly                    ; (r3_ppoly for a PERSP object)
+..@r3_pcl:
+    mov si, [r3_fp]
+.next:
+    mov al, [si + 1]
+    xor ah, ah
+    add si, ax
+    add si, 8
+    dec word [r3_fc]
+    jnz .face
+    jmp .hull
+.x:
+    ret
+
+%if R3_P16 == 0
+; r3_kink - AL = a face's ink, AH = 1 for the clamp-free core, 0 the
+; clamping one: the core its rows run (bit 0 free, bit 1 WHITE). When it is
+; not the one r3_kpc names, the edges' stores and r3_cvtp are switched to
+; it. A WHITE ink - every pattern byte FFh (rows 0 and 1; rrtables makes 2
+; and 3 repeat them; rr_wht_* flags it) - runs r3c_cw / r3c_fw, which OR the
+; spans and carry no pattern; any other has its general core's sites patched
+; unless they hold it already (r3_pink). Clobbers AX, BX, SI
+r3_kink:
+    R3KINK
+r3_kret:
+    ret
+r3_kpc:     db 0                    ; twice the core the edges' stores address
+                                    ; (as assembled: r3c_clip's; r3_exit puts it back)
+r3_cvtp:    dw R3_CVT               ; ...and its entries (r3_kpc's, put back too)
+%macro R3KP 1                       ; a core's ten sites into R3SLOPE l, r and
+    mov word [r3_slf0 - 2], %1.lf0 - 1  ; R3SEGEND's stores: straight-line,
+    mov word [r3_slf1 - 2], %1.lf1 - 1  ; immediates (rrsites reads them)
+    mov word [r3_sli0 - 2], %1.li0 - 1
+    mov word [r3_sli1 - 2], %1.li1 - 1
+    mov word [r3_srf0 - 2], %1.rf0 - 1
+    mov word [r3_srf1 - 2], %1.rf1 - 1
+    mov word [r3_sri0 - 2], %1.ri0 - 1
+    mov word [r3_sri1 - 2], %1.ri1 - 1
+ %if R3_HC
+    mov word [r3_sbe0 - 2], %1.be0 - 2
+    mov word [r3_sbe1 - 2], %1.be1 - 2
+ %else
+    mov word [r3_sbe0 - 2], %1.lb0 - 2
+    mov word [r3_sbe1 - 2], %1.lb1 - 2
+ %endif
+    ret
+%endmacro
+r3_kpv:     dw r3_kp0, r3_kp1, r3_kp2, r3_kp3
+r3_kp0:                             ; by r3_kpc: clip, free, WHITE clip, free
+    R3KP r3c_clip
+r3_kp1:
+    R3KP r3c_free
+r3_kp2:
+    R3KP r3c_cw
+r3_kp3:
+    R3KP r3c_fw
+%endif
+r3_lnext:
+%if R3_P16 == 0
+    push bx                         ; (BX is the right edge's)
+%endif
+    mov cx, [r3_n]
+    mov bx, [r3_cl]
+.l:
+    mov al, [bx]                    ; vertex i: this corner's
+    xor ah, ah
+    mov di, ax
+    inc bx                          ; BX = the next corner
+    cmp bx, [r3_fend]
+    jb .n
+    mov bx, [r3_fi]
+.n:
+    mov si, [r3_vb]
+    add di, si                      ; DI = vertex i
+    mov al, [bx]
+    add si, ax                      ; SI = vertex j, the next corner's
+    mov ax, [si + V_ROW]
+    sub ax, [di + V_ROW]            ; dy
+    jg .dn
+    jl .up                          ; up: the chain is done
+    loop .l                         ; level: on round
+.up:
+%if R3_P16 == 0
+    pop bx
+%endif
+    stc
+    ret
+.dn:
+    mov [r3_cl], bx
+    push dx                         ; (DL is the right edge's)
+    shl ax, 1
+    xchg ax, bx                     ; BX = 2 dy
+    mov ax, [si + V_ROW]
+    mov [r3_ly1], ax
+    mov ax, [si + V_X16]
+    sub ax, [di + V_X16]            ; dx16
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    imul word [rr_recip + bx]
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1                       ; DX = m
+    mov [r3_le + E_DF], dl
+    mov al, dh
+    cbw
+    mov [r3_le + E_DI], ax
+%if R3_P16 == 0
+    R3SLOPE l                       ; ...and into the core's immediates
+%else
+    R3PSLOPE l
+%endif
+    pop dx
+    mov ax, [di + V_X16]
+    mov dh, al
+    mov cl, 4
+    shl dh, cl
+    sar ax, cl
+    mov si, ax
+%if R3_P16 == 0
+    pop bx
+%endif
+    clc
+    ret
+
+r3_rnext:                           ; (DL is free until it is set)
+    mov cx, [r3_n]
+    mov bx, [r3_cr]
+.l:
+    mov al, [bx]                    ; vertex i: this corner's
+    xor ah, ah
+    mov di, ax
+    cmp bx, [r3_fi]                 ; BX = the previous corner
+    ja .n
+    mov bx, [r3_fend]
+.n:
+    dec bx
+    mov bp, [r3_vb]
+    add di, bp                      ; DI = vertex i
+    mov al, [bx]
+    add bp, ax                      ; BP = vertex j, the previous corner's
+    mov ax, [ds:bp + V_ROW]
+    sub ax, [di + V_ROW]
+    jg .dn
+    jl .up
+    loop .l
+.up:
+    stc
+    ret
+.dn:
+    mov [r3_cr], bx
+    push dx                         ; (DH is the left edge's)
+    shl ax, 1
+    xchg ax, bx
+    mov ax, [ds:bp + V_ROW]
+    mov [r3_ry1], ax
+    mov ax, [ds:bp + V_X16]
+    sub ax, [di + V_X16]
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    imul word [rr_recip + bx]
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+    mov [r3_re + E_DF], dl
+    mov al, dh
+    cbw
+    mov [r3_re + E_DI], ax
+%if R3_P16 == 0
+    R3SLOPE r
+%else
+    R3PSLOPE r
+%endif
+    pop dx
+    mov ax, [di + V_X16]
+    mov dl, al
+    mov cl, 4
+    shl dl, cl
+    sar ax, cl
+    mov R3RX, ax
+    clc
+    ret
+
+
+
+
+; r3_ddisc - DI -> a disc's geometry (cxp, cyp, rx, ry), AL = its ink:
+; rrrender.draw_disc, the disc's N-gon
+r3_ddisc:
+    push ax
+    call r3_dverts
+    pop ax
+    mov cl, [r3_dn]
+    xor ch, ch
+    mov si, r3_dix
+    jmp short r3_dpoly
+
+; r3_dpoly - one polygon of the disc's vertices (r3_dvb): CX corners, SI ->
+; their indices (x V_SIZE), AL = the ink. The disc's core (r3_dcore: the
+; clamp-free one when the disc is R3_NCM inside the view's sides, as
+; rrrender.mesh_noclamp has it for a mesh), the ink patched in as a face's
+; is (r3_drawobj), then r3_poly. ES = the page or COMPOSE.
+r3_dpoly:
+    push cx
+    push si
+    mov word [r3_vb], r3_dvb
+    mov ah, [r3_dcore]
+%if R3_P16
+    mov [r3_core], ah
+    mov bl, ah
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    add bx, R3_CVT
+    mov [r3_cvtp], bx
+    shl ah, 1
+    mov bl, ah
+    xor bh, bh
+    cmp al, [r3_pink + bx]
+    je .pt
+    mov [r3_pink + bx], al
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add ax, [r3_inks]
+    mov si, ax
+    call [R3_PATV + bx]
+.pt:
+%else
+    call r3_kink
+%endif
+    pop si
+    pop cx
+    mov es, [r3_dseg]
+    jmp r3_poly
+
+; r3_planet - rrrender.draw_planet: the N-gon TURNED to its light
+; (r3_pverts, rrrender.planet_turn) and cut through vertex k_s's
+; quarter-turn neighbours and its centre - the lit half, then the night half
+r3_planet:
+    mov di, r3_bg
+    call r3_pverts
+..@r3_pks:                          ; (JMP r3_phx for a PHASE, 17.9)
+    mov ax, [r3_pks]                ; the lit half from k_s - N/4
+    mov cx, [r3_dq2]
+    shr cx, 1                       ; CX = N/4
+    sub ax, cx
+    mov dl, [r3_sc + RRSC_BD + RRSB_BLOB + RRSD_INK]
+    call r3_phalf
+    mov ax, [r3_pks]                ; the night half from k_s + N/4
+    mov cx, [r3_dq2]
+    shr cx, 1
+    add ax, cx
+    mov dl, [r3_sc + RRSC_BD + RRSB_NIGHTINK]
+; r3_phalf - AX = the arc's first vertex (any integer: taken mod N), DL = the
+; ink: the arc's N/2 + 1 vertices and the centre, one polygon. A half is the
+; FIRST thing drawn in the backdrop's box (r3_planet, r3_phx), so where that
+; box was erased whole (no interlace this frame or last) and no STREAK can
+; have entered it (the dust plotted as dots: r3_dplot skips the live boxes),
+; a half in an ink whose pattern is all black writes black over black - not
+; drawn (a NAV night half, the common case). PLANAR: the page's erase is
+; set/reset's colour 0 (r3_gcerase) over this page's own history (r3_pbeg's
+; r3_hswap), so the box is black where the ink's colour is 0 - and neither
+; page's history may hold an interlaced box (r3_kprv: the other page's)
+r3_phalf:
+    cmp word [..@r3_dpc - 2], r3_dplot - ..@r3_dpc
+    jne .ink
+    mov bl, [r3_ilc]
+    or bl, [r3_prv + R3_IL]
+%if R3_P16
+    or bl, [r3_kprv + R3_IL]
+    jnz .ink
+    mov bl, dl
+    xor bh, bh
+    cmp byte [rr_ink_p16 + bx], 0
+    jne .ink
+%else
+    jnz .ink
+    mov bl, dl
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    add bx, [r3_inks]
+    mov cx, [bx]
+    or cx, [bx + 2]
+    jnz .ink
+%endif
+    ret
+.ink:
+    mov cl, [r3_dn]
+    xor ch, ch
+.m:
+    or ax, ax
+    jge .p
+    add ax, cx
+    jmp short .m
+.p:
+    cmp ax, cx
+    jb .i
+    sub ax, cx
+    jmp short .p
+.i:
+    mov di, r3_dixp
+    mov bx, cx
+    shr bx, 1
+    inc bx                          ; N/2 + 1 arc vertices
+.a:
+    mov ah, al
+    shl ah, 1
+    shl ah, 1
+    mov [di], ah
+    inc di
+    inc al
+    cmp al, cl
+    jb .w
+    xor al, al
+.w:
+    dec bx
+    jnz .a
+    mov al, cl                      ; and the centre
+    shl al, 1
+    shl al, 1
+    mov [di], al
+    shr cx, 1
+    add cx, 2
+    mov al, dl
+    mov si, r3_dixp
+    jmp r3_dpoly
+
+; r3_span - rrrender Frame.span: DX = the row, [AX, CX) the pixels, SI -> the
+; ink's four pattern bytes (row & 3 picks one), clamped to the view. The
+; first and last bytes masked, REP STOSB between. ES = COMPOSE. Clobbers
+; AX, BX, CX, DX, SI, DI. (Planar: r3_spanpl.)
+%if R3_P16 == 0
+r3_span:
+    cmp dx, [r3_h]
+    jae .x
+    or ax, ax
+    jge .1
+    xor ax, ax
+.1:
+    cmp cx, [r3_w]
+    jle .2
+    mov cx, [r3_w]
+.2:
+    cmp ax, cx
+    jge .x
+    mov bx, dx
+    and bx, 3
+    mov bl, [si + bx]               ; BL = the pattern
+    shl dx, 1
+    mov si, dx
+    mov dx, [r3_rowtab + si]        ; DX = the row's offset
+    shl cx, 1
+    mov si, cx
+    mov cx, [r3_rt + si]            ; CL = last byte, CH = its bits kept
+    shl ax, 1
+    mov si, ax
+    mov ah, [r3_lm + si]            ; AH = the first byte's bits kept
+    mov di, [r3_lb + si]            ; DI = the first byte
+    sub cx, di                      ; CL = bytes after the first
+    add di, dx
+    mov al, [es:di]
+    or cl, cl
+    jz .o
+    xor al, bl
+    and al, ah
+    xor al, bl
+    stosb
+    mov ah, ch
+    xor ch, ch
+    dec cx
+    mov al, bl
+    rep stosb
+    mov al, [es:di]
+.t:
+    xor al, bl
+    and al, ah
+    xor al, bl
+    stosb
+.x:
+    ret
+.o:
+    or ah, ch                       ; one byte: keep what either end keeps
+    jmp short .t
+%endif
+
+; =============================================================================
+; Lines (COMBAT-PLAN 4.13, rrrender.line): r3_lnprep counts them; r3_lndraw
+; draws them, last, in the DOT colour, and keeps each one's PIECES
+; (rrrender.line_pieces) at [r3_lpc]: R3_LMAXP boxes a line, the count at
+; [r3_lnc]. The walk records its boundary points (every K-th step and the
+; last) at r3_lbpt as it goes; the horizontal and vertical fast paths reckon
+; theirs (r3_lbhv). A piece is two neighbouring points' box, px_box-clamped.
+; A line wholly in the view is walked unrolled (R3UX, R3UY), which reckons
+; its pieces' boxes itself (r3_lapc) and says so in [r3_lfast].
+; =============================================================================
+R3_LMAXP    equ 8                   ; rrrender LINE_MAXPIECE
+R3_LPIECE   equ 16                  ; rrrender LINE_PIECE
 
 ; r3_mkdraw - the marks (rrrender.draw_mark, mark_box): each a few spans of
 ; its ink's DOT colour (R3_LSPAN, a line's row, clamped to the view) and a
@@ -5481,20 +5521,598 @@ r3_mkdraw:
 .v:
 %endif
     ret
+%include "rrinks.inc"
 
-; r3_mkclamp - AX into -R3_MKTAIL .. R3_MKTAIL
-r3_mkclamp:
-    cmp ax, R3_MKTAIL
-    jle .a
-    mov ax, R3_MKTAIL
-.a:
-    cmp ax, -R3_MKTAIL
-    jge .b
-    mov ax, -R3_MKTAIL
-.b:
+; =============================================================================
+; RRV_W2_DRAW - DX = the tick counter. SCENE -> COMPOSE and its dirty list.
+; The labels r3_t_* split it for the cycle counter: transform (and the
+; backdrop's and lines' boxes), dust step, erase, dust plot, raster
+; (backdrop and meshes), lines, list.
+; =============================================================================
+r3_draw:
+    mov [r3_tick], dx
+    cmp byte [G(RRG_MODE)], RRG_NOMODE
+    je r3_ok
+    mov al, [G(RRG_GEN)]
+    cmp al, [r3_gen]
+    je .g
+    call r3_setgeom
+.g:
+    cmp byte [r3_fmt], 0
+    je r3_ok
+    mov es, [rr_ctx + RRC_SCENE]
+    test byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW ; STN's screens took the view
+    jz .vw                          ; (19.14.3): EVERY packet's door, NAVX or
+    and byte [es:RRSL + RRSL_HOLD], ~RRSLH_VIEW & 0FFh ; not - the geometry
+    call r3_setgeom1                ; afresh (both pages black, no history:
+    cmp byte [r3_fmt], 0            ; r3_pclear) and this packet drawn whole
+    je r3_ok                        ; even if it was drawn before
+    mov es, [rr_ctx + RRC_SCENE]
+    mov ax, [es:RRSC_SEQ]
+    dec ax
+    mov [es:RRSC_DRAWN], ax
+.vw:
+    cmp byte [es:RRSC_FLAGS], RRSF_EXT  ; a producer's packet with NO OPTION'S
+..@r3_ilp_x    equ $ - 1                ; FLAG: the frame there was before the
+    je .ext                         ; options (REGULUS-SPEC 5.4). Any other -
+    test byte [es:RRSC_FLAGS], RRSF_EXT ; and, while interlace-aware, every
+    jnz .exo                        ; one (the CMP's operand patched) - comes
+    call r3_demo                    ; through r3_ilframe
+    call r3_ilframe
+    jmp short .go
+.exo:
+    call r3_ilframe
+    test byte [es:RRSC_FLAGS], RRSF_NAVX    ; THE NAV EXTENSION's door (17.9):
+    jz .fd                          ; only a packet that is not the plain
+    jmp r3_nvdoor                   ; frame's comes this way (rr3dnav.inc)
+.fd:
+    test byte [es:RRSC_FLAGS], RRSF_FIELD   ; DEBRIS FIELDS (12.10.7): the
+    jz .ext                         ; extension's door made a JMP for a
+    mov ax, [es:RRSC_SEQ]           ; packet to draw (r3_xtra copies them,
+    cmp ax, [es:RRSC_DRAWN]         ; r3_lndrawx puts the JNZ back)
+    je .ext
+    mov byte [..@r3_xjz], 0EBh
+    jmp .go
+.ext:
+    mov ax, [es:RRSC_SEQ]
+    cmp ax, [es:RRSC_DRAWN]
+    jne .go
+    mov es, [rr_ctx + RRC_COMPOSE]  ; drawn already: nothing changed
+    mov word [es:RRD_NRECT], 0
+    jmp r3_ok
+..@r3_xin:                          ; (the extension's door, out of line;
+    jmp r3_xtra                     ; r3_nvxtra in a NAVX frame)
+..@r3_xine:
+.go:
+    ; the packet into r3_sc (its own offsets): the head, the objects, the
+    ; backdrop and the counts; the lines it uses; the motion. The dust stays
+    ; in SCENE, where r3_dstep advances it.
+    mov ax, [rr_ctx + RRC_SCENE]
+    push ds
+    pop es
+    push ds
+    mov ds, ax
+    xor si, si
+    mov di, r3_sc
+    mov cx, RRSC_BD / 2             ; the head and the objects
+    rep movsw
+    mov cx, RRSB_SIZE / 2           ; a backdrop, or just its kind
+    cmp byte [RRSC_BD + RRSB_KIND], RRBD_NONE
+    jne .bc
+    mov cx, 1
+.bc:
+    rep movsw
+    mov ax, [RRSC_NDUST]            ; the counts
+    mov [es:r3_sc + RRSC_NDUST], ax
+    mov al, [RRSC_NLINE]
+    cmp al, RRSC_MAXLINE
+    jbe .nl
+    mov al, RRSC_MAXLINE
+.nl:
+    mov ah, RRSC_LINESZ / 2
+    mul ah
+    mov cx, ax
+    mov si, RRSC_LINE
+    mov di, r3_sc + RRSC_LINE
+    rep movsw
+    mov si, RRSC_MOVE
+    mov di, r3_sc + RRSC_MOVE
+    mov cx, (RRSC_SIZE - RRSC_MOVE) / 2
+    rep movsw
+    pop ds
+    mov es, [rr_ctx + RRC_SCENE]
+    mov ax, [r3_sc + RRSC_SEQ]
+    mov [es:RRSC_DRAWN], ax
+    mov ax, [es:RRSC_FLASH]         ; THE EXTENSION'S DOOR (11.1): a hit flash
+    or ax, [es:RRSC_NMARK]          ; or a mark - ONE test a frame (5.4); the
+..@r3_xjz:                          ; (a JMP in a NAVX frame: r3_nvdoor)
+    jnz ..@r3_xin                   ; rest is patched in by r3_xtra and out by
+..@r3_xret:                         ; r3_lndrawx, and a frame with neither
+    push ds                         ; runs nothing of it. No slot drawn yet
+    pop es
+    mov di, r3_cur
+    mov cx, R3_NSLOT * 2            ; (R3_HSZ / 2 while interlace-aware:
+..@r3_ilp_a    equ $ - 2               ; r3_iltab, patched)
+    xor ax, ax
+    rep stosw
+    ; --- transform --------------------------------------------------------
+    mov byte [r3_nd], 0
+    mov cl, [r3_sc + RRSC_NOBJ]
+    cmp cl, RRSC_MAXOBJ
+    jbe .n
+    mov cl, RRSC_MAXOBJ
+.n:
+    xor al, al
+.t:
+    cmp al, cl
+    jae .td
+    push ax
+    push cx
+    call r3_xform                   ; (r3_xformn in a NAVX frame with a LARGE
+..@r3_xfc:                          ; object, 17.9)
+    pop cx
+    pop ax
+    inc al
+    jmp short .t
+.td:
+    cmp byte [r3_nd], 2             ; farther first; equal ranges keep their
+    jne .bd                         ; order (rrrender: a stable sort)
+    mov bx, [r3_ord]
+    mov ax, [bx + O_RANGE]
+    mov bx, [r3_ord + 2]
+    cmp [bx + O_RANGE], ax
+    jbe .bd
+    mov ax, [r3_ord]
+    mov [r3_ord + 2], ax
+    mov [r3_ord], bx
+.bd:
+    call r3_bdprep                  ; the backdrop's box: slot 0 (r3_bdprepk
+..@r3_ilp_k    equ $ - 2               ; while aware: a KEPT record's, cached)
+    call r3_lnprep                  ; the lines
+r3_t_dust:                          ; --- the dust, advanced in SCENE ----------
+    call r3_dstep                   ; (r3_nvdust in a NAVX frame)
+..@r3_dsc:
+%if R3_P16
+r3_t_latch:                         ; --- THE FIRST WRITE INTO THE HIDDEN PAGE
+    RR_SVC RRSV_LATCH               ; is the erase's: VP flips without waiting
+%endif                              ; (RRP_NOW), so the page left may still be
+                                    ; on the glass until its retrace - the
+                                    ; spine waits for it only if it has not
+                                    ; passed (REGULUS-SPEC 8.3)
+r3_t_erase:                         ; --- last frame's dust and boxes ----------
+    mov ax, [rr_ctx + RRC_COMPOSE]  ; (planar: what this page showed, r3_pbeg)
+    mov [r3_dseg], ax
+%if R3_PG
+    call r3_pbeg
+%endif
+    mov es, [r3_dseg]
+    call r3_erase
+r3_t_dplot:                         ; --- this frame's dust ---------------------
+    call r3_dplot                   ; (r3_stkdraw in a frame of STREAKS)
+..@r3_dpc:
+r3_t_raster:                        ; --- the backdrop, the meshes far to near -
+    call r3_bddraw                  ; (r3_bddrawil while interlace-aware)
+..@r3_ilp_b    equ $ - 2
+%if R3_P16                          ; (planar: the spans moved set/reset)
+    mov word [r3_pink], 0FFFFh
+    mov word [r3_pink + 2], 0FFFFh
+%endif
+r3_t_mesh:                          ; (the cycle counter's split: the meshes)
+    xor bx, bx
+.d:
+    cmp bl, [r3_nd]
+    jae r3_t_lines
+    push bx
+    shl bx, 1
+    mov bx, [r3_ord + bx]
+    call r3_drawobj                 ; (r3_drawfx in a flash frame: r3_xtra)
+..@r3_mcall:
+    pop bx
+    inc bx
+    jmp short .d
+r3_t_lines:                         ; --- the lines -----------------------------
+    call r3_lndraw                  ; (r3_lndrawx in a frame with extras: the
+..@r3_lcall:                        ; marks, and both calls put back)
+r3_t_list:                          ; --- the dirty list ----------------------
+%if R3_PG
+    call r3_pend                    ; (a page: no list, rr3dp.inc)
+%else
+    call r3_dirty                   ; (r3_dirtys while a SUB-WINDOW is set)
+..@r3_dlc:
+%endif
+r3_t_end:
+    jmp r3_ok
+
+; =============================================================================
+; r3_poly - one convex polygon (rrrender.polygon). CX = its corners, SI ->
+; their vertex indices (x V_SIZE into r3_vb), the core's patterns
+; patched for its ink, ES = COMPOSE. Rows run in SEGMENTS - between two edge
+; events, the view's top and its bottom - so a visible row tests nothing but
+; its own span. The left edge lives in SI (x + 1/2, whole pixels) and DH (its
+; 1/256), the right in BP and DL, from the first segment to the last; the
+; chains (r3_lnext, r3_rnext) set each next edge up straight into them.
+; (An edge shared by two visible faces is set up by both: a cache of edges
+; was measured and lost - 21 of a medium fighter's 26 walked edges have one
+; visible face, and keeping the cache cost more than the IMULs it saved.)
+; =============================================================================
+r3_poly:
+    mov [r3_n], cx
+    mov [r3_fi], si
+    mov di, [r3_vb]
+    mov dx, 7FFFh                   ; DX = the top row
+    mov bp, 8000h                   ; BP = the bottom row
+    xor bh, bh
+.p:
+    lodsb
+    mov bl, al
+    mov ax, [bx + di + V_ROW]
+    cmp ax, dx                      ; the FIRST with the least row
+    jge .p1
+    mov dx, ax
+    mov [r3_cl], si
+.p1:
+    cmp ax, bp
+    jle .p2
+    mov bp, ax
+.p2:
+    loop .p
+    mov [r3_fend], si
+    cmp dx, bp
+    je .ret
+    cmp dx, [r3_h]                  ; wholly below the view: no row is drawn
+    jge .ret
+    cmp bp, [r3_h]                  ; rows end at the bottom vertex or the view's
+    jle .yl
+    mov bp, [r3_h]
+.yl:
+    mov [r3_ylim], bp
+    mov [r3_y], dx
+    mov ax, [r3_cl]
+    dec ax
+    mov [r3_cl], ax                 ; both chains start at the top corner
+    mov [r3_cr], ax
+    call r3_lnext
+    jc .ret
+    call r3_rnext
+    jc .ret
+    mov ax, [r3_y]
+    jmp short r3p_seg
+.ret:
     ret
 
-R3_MKTAIL   equ 2                   ; rrrender MARK_TAIL
+r3p_seg:                            ; AX = y
+    mov cx, [r3_ly1]                ; rows to the next event
+    cmp cx, [r3_ry1]
+    jle .m1
+    mov cx, [r3_ry1]
+.m1:
+    cmp cx, [r3_ylim]
+    jle .m2
+    mov cx, [r3_ylim]
+.m2:
+    sub cx, ax                      ; CX = rows (> 0)
+    or ax, ax
+    jns .vis
+    neg ax                          ; rows above the view: step, draw nothing
+    cmp ax, cx
+    jbe .k
+    mov ax, cx
+.k:
+    sub cx, ax
+    add [r3_y], ax
+.st:
+    add dh, [r3_le + E_DF]
+    adc si, [r3_le + E_DI]
+    add dl, [r3_re + E_DF]
+    adc R3RX, [r3_re + E_DI]
+    dec ax
+    jnz .st
+    jcxz r3p_segend
+    mov ax, [r3_y]
+.vis:
+    add cx, ax                      ; the segment ends at row y + rows
+    mov [r3_y], cx
+    mov di, cx
+    shl di, 1
+    mov di, [r3_rowtab + di]
+%if R3_P16
+    mov [r3_bend], di
+%else
+ %if R3_HC                          ; (the face's core's two phases: the
+    mov [r3c_clip.be0 - 2], di      ; card's CMP immediate, COMPOSE's row
+r3_sbe0:                            ; LEA displacement - addresses patched
+    mov [r3c_clip.be1 - 2], di      ; by r3_kink, as R3SLOPE's are)
+r3_sbe1:
+ %else
+    mov [r3c_clip.lb0 - 2], di
+r3_sbe0:
+    mov [r3c_clip.lb1 - 2], di
+r3_sbe1:
+ %endif
+%endif
+%if R3_P16
+    mov bx, ax
+    shl bx, 1
+    and ax, 1                       ; the core, at the row's phase
+    shl ax, 1
+    mov di, [r3_cvtp]
+    add di, ax
+    mov bx, [r3_rowtab + bx]        ; BX = row y's offset in COMPOSE
+%else
+ %if R3_HC == 0
+    mov cx, di                      ; (the end, which the row's LEA adds back)
+ %endif
+    mov di, ax
+    shl di, 1
+    mov bp, [r3_rowtab + di]        ; BP = row y's offset in COMPOSE
+ %if R3_HC == 0
+    sub bp, cx                      ; ...less the end's: it counts up to 0
+ %endif
+    and ax, 1                       ; the core, at the row's phase
+    shl ax, 1
+    mov di, [r3_cvtp]
+    add di, ax
+    xor cx, cx                      ; (CH = 0 through the core's rows)
+%endif
+    jmp [di]
+r3p_segend:
+    mov ax, [r3_y]
+    cmp ax, [r3_ylim]
+    jge .ret
+    cmp ax, [r3_ly1]
+    jl .r
+    call r3_lnext
+    jc .ret
+    mov ax, [r3_y]
+.r:
+    cmp ax, [r3_ry1]
+    jge .rn
+    jmp r3p_seg
+.rn:
+    call r3_rnext
+    jc .ret
+    mov ax, [r3_y]
+    jmp r3p_seg
+.ret:
+    ret
+
+
+%if R3_P16 == 0                    ; (planar: rr3dp.inc's)
+    R3CORE r3c_clip, 1, 0
+    R3CORE r3c_free, 0, 0
+    R3CORE r3c_cw, 1, 1             ; the WHITE inks' (r3_kink)
+    R3CORE r3c_fw, 0, 1
+
+; r3_lace - BX = 2: INTERLACE ON - each core's phase-1 entry (its first four
+; bytes kept in r3_lsv) becomes a JMP to its skip stub (.k1); BX = 4: OFF, the
+; bytes put back. Clobbers AX, CX, SI, DI, BX
+r3_lace:
+    mov si, r3_lctab
+    mov di, r3_lsv
+    mov cx, (r3_lctabe - r3_lctab) / 4
+    mov dx, bx
+.l:
+    mov bx, [si]                    ; BX = the entry
+    cmp dl, 2
+    jne .off
+    mov ax, [bx]
+    mov [di], ax
+    mov ax, [bx + 2]
+    mov [di + 2], ax
+    mov byte [bx], 0E9h
+    mov ax, [si + 2]
+    mov [bx + 1], ax
+    jmp short .n
+.off:
+    mov ax, [di]
+    mov [bx], ax
+    mov ax, [di + 2]
+    mov [bx + 2], ax
+.n:
+    add si, 4
+    add di, 4
+    loop .l
+    ret
+r3_lctab:   dw r3c_clip.p1, r3c_clip.k1 - (r3c_clip.p1 + 3)
+            dw r3c_free.p1, r3c_free.k1 - (r3c_free.p1 + 3)
+            dw r3c_cw.p1, r3c_cw.k1 - (r3c_cw.p1 + 3)
+            dw r3c_fw.p1, r3c_fw.k1 - (r3c_fw.p1 + 3)
+r3_lctabe:
+%endif
+
+; r3_fillbox - SI -> a box (x0 byte, row0, x1 byte, row1) to black, or none
+; (row1 0). Keeps SI, BX, CL. Whole WORDS: a box of an odd width blacks the
+; byte after it too, which is harmless - after the erase every byte of
+; COMPOSE is black (everything drawn is inside a box, a piece or a dust
+; record, rrrender's proofs) - so it only skips the odd byte's REP STOSB.
+; Not on the planar format, whose rows are the card's: there the byte after
+; the view's last is the cockpit art, so the box is blacked to the byte.
+r3_fillbox:
+    cmp byte [si + 3], 0
+    je .x
+    push bx
+    push cx
+    mov al, [si + 1]
+    xor ah, ah
+    shl ax, 1
+    mov bx, ax
+    mov di, [r3_rowtab + bx]
+    mov bl, [si]
+    xor bh, bh
+    add di, bx
+    mov al, [si + 2]
+    sub al, bl
+    xor ah, ah
+%if R3_PG                          ; the CARD: the byte after a box that ends
+    mov bx, ax                      ; at the view's right edge is the cockpit's
+    mov dx, [r3_fst]                ; (it was blacked: a notch in the panel
+    sub dx, ax                      ; beside a ship leaving the view), so
+%else                               ; BX = BYTES a row, the odd one a STOSB
+    inc ax
+    shr ax, 1
+    mov bx, ax                      ; BX = words a row
+    mov dx, [r3_fst]
+    sub dx, ax
+    sub dx, ax                      ; DX = the step to the next row
+%endif
+    mov cl, [si + 3]
+    sub cl, [si + 1]
+    xor ch, ch
+    mov bp, cx                      ; BP = rows
+    xor ax, ax
+%if R3_P16                         ; PLANAR: the odd byte decided once a box,
+    shr bx, 1                       ; not once a row (BX = words)
+    jnc .row
+.ro:
+    mov cx, bx
+    rep stosw
+    stosb
+    add di, dx
+    dec bp
+    jnz .ro
+    jmp short .rx
+%endif
+.row:
+    mov cx, bx
+%if R3_P16
+    rep stosw
+%elif R3_PG
+    shr cx, 1
+    rep stosw
+    adc cx, cx                      ; (REP STOSW keeps SHR's carry)
+    rep stosb
+%else
+    rep stosw
+%endif
+    add di, dx
+%if R3_HC
+    jns .k                          ; the card: the bank step's wrap (R3HSTEP;
+    sub di, R3_HWRAP                ; r3_fst is a bank, or two interlaced)
+.k:
+%endif
+    dec bp
+    jnz .row
+.rx:
+    pop cx
+    pop bx
+.x:
+    ret
+
+; =============================================================================
+; INTERLACE-AWARE (REGULUS-SPEC 5.4, 11.3.1). An option that is off costs a
+; frame nothing: the code a frame runs with no interlaced backdrop is the code
+; there was before the option, test for test, and everything the interlace
+; needs hangs off r3_iltab's patches - made when the first packet asks
+; (r3_draw's compare of the packet's flags fails: r3_ilframe) and undone when
+; no packet asks and no history holds an interlaced box any more. While aware
+; that compare fails every frame, so every frame comes through r3_ilframe.
+; =============================================================================
+; r3_ilframe - ES = SCENE, the packet about to be drawn. r3_ilc = its
+; backdrop's box is interlaced (r3_bddrawil gives it to slot 0); aware or not,
+; as above. Clobbers AX, BX, SI, DI
+r3_ilframe:
+    xor ah, ah                      ; this frame's box interlaced? Not a sun's,
+    mov al, [es:RRSC_BD + RRSB_KIND] ; whose flare runs through every row
+    or al, al
+    jz .nf
+    cmp al, RRBD_NEBULA
+    ja .nf
+    cmp al, RRBD_SUN
+    je .nf
+    mov ah, [es:RRSC_FLAGS]
+    and ah, RRSF_ILACE
+.nf:
+    mov [r3_ilc], ah
+    mov al, [es:RRSC_FLAGS]         ; aware while the packet asks (a sun's disc
+    mov byte [r3_dxb + 3], 0        ; THE DUST'S EXCLUSION BOX (11.3.5, RR_ABI
+    test al, RRSF_DUSTX             ; 42): none, or the packet's in card bytes
+    jz .nx
+    call r3_dxset
+.nx:
+    and al, RRSF_ILACE | RRSF_FACET | RRSF_BDKEEP | RRSF_DUSTX  ; is
+                                    ; interlaced too; the FACET option is
+                                    ; applied by the aware raster, r3_bddrawil,
+                                    ; 5.3) or a history holds an
+    or al, [r3_prv + R3_IL]         ; interlaced box (EACH PAGE's, where a
+%if R3_PG                           ; page is drawn: the parked set's too)
+    or al, [r3_kprv + R3_IL]
+%endif
+    mov bx, 4
+    jnz .on
+    mov bl, 2
+.on:
+    cmp bl, [r3_ilon]
+    je .r
+    call r3_ilset
+.r:
+    ret
+r3_iltab:
+    R3ILP ..@r3_ilp_x, RRSF_EXT | 07400h, 0FFh | 07400h ; r3_draw's compare (and
+                                    ; its JE's opcode): no packet equals 0FFh
+    R3ILP ..@r3_ilp_a, R3_NSLOT * 2, R3_HSZ / 2 ; the histories' flag carried
+    R3ILP ..@r3_ilp_s, R3_NSLOT * 2, R3_HSZ / 2
+    R3ILC ..@r3_ilp_e, r3_fillbox, r3_fillbd    ; the erase
+    R3ILC ..@r3_ilp_i, r3_inprv, r3_inprvil
+    R3ILC ..@r3_ilp_b, r3_bddraw, r3_bddrawil   ; the raster
+    R3ILC ..@r3_ilp_k, r3_bdprep, r3_bdprepk    ; the backdrop's box (11.3.5)
+    R3ILP ..@r3_ilp_u0 - 2, r3_cur, r3_dxb      ; the dust's live boxes: the
+    R3ILP ..@r3_ilp_u1 - 2, 3, 4                ; EXCLUSION box too (11.3.5)
+    R3ILC ..@r3_ilp_v, r3_inlive, r3_inliva
+%if R3_PG                           ; (a page: r3_hswap's trade, and no list)
+    R3ILP ..@r3_ilp_h, R3_NSLOT * 2, R3_HSZ / 2
+%else
+    R3ILC ..@r3_ilp_p, r3_pair, r3_pairil       ; the list
+    R3ILC ..@r3_ilp_q, r3_pair, r3_pairend
+    R3ILP ..@r3_ilp_l, 08A26h, 00E8Ah           ; r3_lput's count, five bytes:
+    R3ILP ..@r3_ilp_l + 3, RRD_NRECT, 09000h    ; MOV CL, [ES:RRD_NRECT], or
+    R3ILP ..@r3_ilp_l + 2, 0000Eh | ((RRD_NRECT & 0FFh) << 8), r3_nfull ; MOV
+                                    ; CL, [r3_nfull] and a NOP (in this order:
+                                    ; the third word overlaps the second)
+%endif
+    dw 0
+; r3_kpage - DI -> this page's kept record (r3_bdrc; a page mode's page 1:
+; the second). Clobbers nothing else
+r3_kpage:
+    mov di, r3_bdrc
+%if R3_PG
+    push ax
+    mov ax, [r3_dseg]
+    cmp ax, [G(RRG_VSEG1)]
+    pop ax
+    jne .x
+    add di, R3_KREC
+.x:
+%endif
+    ret
+%if R3_P16
+    jmp r3_dplotp
+%else
+    mov cl, [r3_ndc]
+    xor ch, ch
+    jcxz r3_dplot0.x
+    mov si, [r3_dkc]
+    mov di, RRD_DUST                ; (and its entries of the list, which
+r3_dplot0:                          ; r3_dirty finishes; r3_fddraw's entry:
+.p:                                 ; CX records at SI, their entries at DI)
+    lodsw                           ; AX = the offset
+    mov bx, ax
+    lodsw                           ; AL = the bits kept, AH = the colour
+    mov dl, [es:bx]
+    xor ah, dl
+    not al
+    and ah, al
+    xor dl, ah
+    mov [es:bx], dl
+ %if R3_HC
+    inc si                          ; (no list on a page: ES is the card)
+    inc si
+ %else
+    movsw                           ; x byte, row
+ %endif
+    loop .p
+.x:
+    ret
+%endif
 
 ; =============================================================================
 ; THE DEBRIS FIELDS (REGULUS-SPEC 12.10.7; rrrender.field_pieces and
@@ -5580,532 +6198,6 @@ r3_fddraw:
 %endif
 .x:
     pop bp
-    ret
-
-; r3_fdone - SI -> a field record, DI -> the next byte record: its pieces
-; (rrrender.field_pieces), a point drawn only while R3_FPLR records are left.
-; -> DI past them. The field's constants are PATCHED into the loop (its
-; centre, the last point, the inks, the shards' and plates' masks, its mirror
-; as the signs' jumps; r3_fddraw the view and the records' limit): a piece
-; reads no variable
-r3_fdone:
-    mov ax, [si + RRSFD_CX]
-    mov [.cx + 1], ax
-    mov ax, [si + RRSFD_CY]
-    mov [.cy + 1], ax
-    mov bl, [si + RRSFD_TICK]       ; the shards' masks: TUMBLE by (tick >> 2)
-    shr bl, 1                       ; for a point whose phase is 0, by
-    shr bl, 1                       ; (tick >> 2) + 2 for the others
-    mov dl, bl
-    and bx, 3
-    mov al, [r3_ftb + bx]
-    mov [.sa + 1], al
-    xor bl, 2
-    mov al, [r3_ftb + bx]
-    mov [.sb + 1], al
-    shr dl, 1                       ; the plates' shapes likewise by (tick >> 3)
-    and dx, 3
-    mov bx, dx
-    shl bx, 1
-    mov ax, [r3_fpls + bx]
-    mov [.pa + 2], ax
-    xor bl, 4
-    mov ax, [r3_fpls + bx]
-    mov [.pb + 2], ax
-    mov dx, [si + RRSFD_SEED]
-    mov ax, [si + RRSFD_INK]        ; the inks are patched only when the
-    mov cl, [si + RRSFD_N]          ; record's seed, n, inks or embers' ink
-    mov ch, [si + RRSFD_HOT]        ; moved (a field at rest: once)
-    cmp dx, [r3_fdks]
-    jne .nk
-    cmp ax, [r3_fdks + 2]
-    jne .nk
-    cmp cx, [r3_fdks + 4]
-    je .kk
-.nk:
-    mov [r3_fdks], dx
-    mov [r3_fdks + 2], ax
-    mov [r3_fdks + 4], cx
-    mov bl, al                      ; THE INKS: ink0 the dots and the plates'
-    xor bh, bh                      ; bodies, ink1 the shards and the plates'
-    mov al, [r3_dsol + bx]          ; top rows, the hot ink the EMBERS (ink0's
-    mov [.c0 + 1], al               ; while RRSFD_COLD)
-    mov [.p0 + 1], al
-    cmp ch, RRSFD_COLD
-    je .i
-    mov bl, ch
-    mov al, [r3_dsol + bx]
-.i:
-    mov [.ce + 1], al
-    mov bl, ah
-    mov al, [r3_dsol + bx]
-    mov [.c1 + 1], al
-    mov [.p1 + 1], al
-.kk:
-    mov al, cl                      ; THE POINTS (12.10.7): n, at most
-    cmp al, RRSFD_MAXN              ; RRSFD_MAXN, of the run at (seed & 7) * 2
-    jbe .n1
-    mov al, RRSFD_MAXN
-.n1:
-    mov ah, dl
-    and ah, 7
-    mov cx, ax                      ; CL = n, CH = the run
-    mov ax, [si + RRSFD_RX]         ; THE SCALES rrx = (r rx) >> 7, rry = (r
-    cmp ax, [r3_fska]               ; ry) >> 7, a point's: made when the
-    jne .sc                         ; radii, the run or n moved
-    cmp cx, [r3_fska + 2]
-    je .ro
-.sc:
-    mov [r3_fska], ax
-    mov [r3_fska + 2], cx
-    mov word [r3_fskb], 0FFFFh      ; (and the turn made again)
-    push si
-    push dx
-    push di
-    mov bx, ax                      ; BL = rx, BH = ry
-    mov al, ch                      ; SI -> the run's first point (x 6: a
-    xor ah, ah                      ; point 3 bytes, the run 2 points a step)
-    shl ax, 1
-    mov si, ax
-    shl ax, 1
-    add si, ax
-    add si, r3_fpts + 1             ; (its r)
-    mov di, r3_frr
-    xor ch, ch
-    mov al, cl                      ; the loop's end: r3_frot + 3n
-    xor ah, ah
-    mov dx, ax
-    shl ax, 1
-    add ax, dx
-    add ax, r3_frot
-    mov [.e + 2], ax
-    jcxz .sd
-.s1:
-    mov al, [si]
-    mul bl
-    shl ax, 1
-    mov [di], ah
-    mov al, [si]
-    mul bh
-    shl ax, 1
-    mov [di + 1], ah
-    add si, 3
-    inc di
-    inc di
-    loop .s1
-.sd:
-    pop di
-    pop dx
-    pop si
-.ro:
-    mov al, [si + RRSFD_ROLL]       ; THE TURN (RR_ABI 20): X = (rrx COS[b])
-    mov ah, dh                      ; >> 7, Y = (rry COS[b - 64]) >> 7, b = the
-    and ah, 81h                     ; point's angle mirrored (x: 128 - a; y:
-    cmp ax, [r3_fskb]               ; -a) and turned by the roll; made when
-    je .k                           ; the roll, the mirror or the scales moved
-    mov [r3_fskb], ax
-    mov cl, 0D8h                    ; one mirror: NEG AL; none or both: MOV AL,
-    test ah, 80h                    ; AL (2 bytes, a no-op)
-    jz .m1
-    add al, 128                     ; (x's: + 128)
-.m1:
-    mov [.ra + 1], al
-    test ah, 81h
-    jz .m2
-    jpe .m2                         ; (both bits: even parity)
-    mov byte [.rn], 0F6h
-    mov [.rn + 1], cl
-    jmp short .m3
-.m2:
-    mov word [.rn], 0C08Ah
-.m3:
-    push si
-    push di
-    mov cl, [r3_fska + 2]           ; n
-    xor ch, ch
-    jcxz .rd
-    mov al, [r3_fska + 3]           ; the run's first point
-    xor ah, ah
-    shl ax, 1
-    mov si, ax
-    shl ax, 1
-    add si, ax
-    add si, r3_fpts
-    mov di, r3_frr
-    mov bp, r3_frot
-    mov bx, r3_fcos
-.r1:
-    mov al, [si + 2]                ; a
-.rn: neg al
-.ra: add al, strict byte 0
-    mov dh, al
-    xlat                            ; COS[b]
-    imul byte [di]
-    shl ax, 1
-    mov dl, ah                      ; X
-    mov al, dh
-    sub al, 64
-    xlat                            ; COS[b - 64] = SIN[b]
-    imul byte [di + 1]
-    shl ax, 1
-    mov al, [si]                    ; the flags
-    mov [ds:bp], al
-    mov [ds:bp + 1], dl
-    mov [ds:bp + 2], ah             ; Y
-    add si, 3
-    inc di
-    inc di
-    add bp, 3
-    loop .r1
-.rd:
-    pop di
-    pop si
-.k:
-    mov si, r3_frot                 ; SI = the turned points, BX = the masks,
-    mov bx, r3_ftab                 ; DI = the records, CX = x, BP = the byte
-    jmp .e
-.p:
-    lodsb                           ; DL = the flags: plate 80h, shard 40h,
-    mov dl, al                      ; phase 20h, ember 10h
-    lodsw                           ; AL = X, AH = Y
-    mov dh, ah
-    cbw
-.cx: add ax, strict word 0
-.w: cmp ax, strict word 0           ; (unsigned: either side)
-    jae .e
-    mov cx, ax                      ; CX = x
-    mov al, dh
-    cbw
-    neg ax                          ; (y = cy - Y)
-.cy: add ax, strict word 0
-.h: cmp ax, strict word 0
-    jae .e
-.rq: cmp di, strict word 0          ; (fewer than R3_FPLR records left: done)
-    ja .r
-    or dl, dl                       ; a PLATE: out of the loop
-    js .pl
-    mov dh, al                      ; DH = the row
-    mov bp, ax
-    shl bp, 1
-    mov bp, [ds:bp + r3_rowtab]
-    mov ax, cx
-%rep R3_SH
-    shr ax, 1
-%endrep
-    add bp, ax                      ; BP = the byte's offset
-    mov ah, dh
-    mov [di + 4], ax                ; the x byte, the row
-    mov [di], bp
-    mov al, cl                      ; the pixels: the mask table by x & pm
-    and al, R3_PM
-    test dl, 40h                    ; (the point's flags: a shard, its phase,
-    jz .d                           ; an ember)
-    test dl, 20h                    ; a SHARD: TUMBLE pixels in ink1, cut at
-    jnz .sb                         ; its byte's end
-.sa: add al, strict byte 0
-    jmp short .c1
-.sb: add al, strict byte 0
-.c1: mov ah, strict byte 0
-    jmp short .m
-.d: add al, R3_FTDOT + 8            ; a DOT: two pixels in ink0 - an EMBER's
-    test dl, 10h                    ; (ex's bit 4) in the hot ink
-    jnz .ce
-.c0: mov ah, strict byte 0
-    jmp short .m
-.ce: mov ah, strict byte 0
-.m:
-    xlat
-    not al
-    mov [di + 2], ax                ; the bits kept, the colour
-%if !R3_P16
-    not al
-    mov dl, [es:bp]                 ; plotted (the dust's r3_dplot0)
-    xor ah, dl
-    and ah, al
-    xor dl, ah
-    mov [es:bp], dl
-%endif
-    add di, R3_DKSZ
-.e: cmp si, strict word 0           ; (the last point)
-    jae .r
-    jmp .p
-.r:
-    ret
-.pl:                                ; A PLATE: AL = its row, CX = x, DL = ex:
-    push si                         ; R3_FPLR rows of its shape's masks by x &
-    push bx                         ; pm (the plate placed in x's byte), the
-    mov dh, al                      ; top one in ink1, the rest in ink0; a
-    mov bl, cl                      ; row past the view's bottom ends it
-    and bx, R3_PM
-    test dl, 20h                    ; (its phase's shape)
-    jnz .pb
-.pa: add bx, strict word 0
-    jmp short .pc
-.pb: add bx, strict word 0
-.pc:
-    mov si, cx
-%rep R3_SH
-    shr si, 1
-%endrep                             ; SI = its byte in a row
-.p1: mov ah, strict byte 0
-    mov dl, R3_FPLR
-.pr:
-.ph: cmp dh, strict byte 0
-    jae .pd
-    mov cl, dh
-    xor ch, ch
-    mov bp, cx
-    shl bp, 1
-    mov bp, [ds:bp + r3_rowtab]
-    add bp, si                      ; BP = the byte's offset
-    mov [di], bp
-    mov cx, si
-    mov ch, dh
-    mov [di + 4], cx                ; the x byte, the row
-    mov al, [bx]                    ; the row's pixels
-    not al
-    mov [di + 2], ax                ; the bits kept, the colour
-%if !R3_P16
-    not al
-    mov cl, [es:bp]                 ; plotted
-    mov ch, ah
-    xor ch, cl
-    and ch, al
-    xor cl, ch
-    mov [es:bp], cl
-%endif
-    add di, R3_DKSZ
-    add bx, R3_PM + 1
-    inc dh
-.p0: mov ah, strict byte 0
-    dec dl
-    jnz .pr
-.pd:
-    pop bx
-    pop si
-    jmp .e
-
-r3_fdks:    dw 0FFFFh, 0FFFFh, 0FFFFh   ; the seed, inks, n and hot the loop is patched for
-r3_fska:    dw 0FFFFh, 0FFFFh       ; the radii, n and run r3_frr was made for
-r3_fskb:    dw 0FFFFh               ; the roll and mirror r3_frot was made for
-; r3_ftab: a run's bits in a card byte by its first pixel (x & pm): one
-; pixel, two, three (cut at the byte's end)
-%if R3_FMT == RRF_2BPP
- %assign R3_FB 2
-%else
- %assign R3_FB 1
-%endif
-R3_FTDOT    equ 0
-r3_ftab:
-%assign R3FT_L 1
-%rep 3
- %assign R3FT_P 0
- %rep 8
-  %assign R3FT_M 0
-  %assign R3FT_Q R3FT_P
-  %rep R3FT_L
-   %if R3FT_Q * R3_FB < 8
-    %assign R3FT_M R3FT_M | (((1 << R3_FB) - 1) << (8 - R3_FB * (R3FT_Q + 1)))
-   %endif
-   %assign R3FT_Q R3FT_Q + 1
-  %endrep
-    db R3FT_M
-  %assign R3FT_P R3FT_P + 1
- %endrep
- %assign R3FT_L R3FT_L + 1
-%endrep
-r3_ftb:     db R3_FTDOT + 16, R3_FTDOT + 8, R3_FTDOT, R3_FTDOT + 8  ; TUMBLE 3, 2, 1, 2
-; rrrender FIELD_POLAR (its selfcheck reads this): a point is (flags, r,
-; a) - plate 80h | shard 40h | phase 20h | ember 10h, r 0..127 of the unit
-; disc, a 0..255 a turn from the view's right toward its up
-r3_fpts:
-    db 080h, 026h, 0F3h, 040h, 006h, 060h, 030h, 01Ch, 0A0h, 060h, 014h, 0F8h, 000h, 026h, 04Dh, 080h
-    db 006h, 0A0h, 020h, 014h, 0F8h, 060h, 075h, 044h, 000h, 01Eh, 090h, 010h, 00Dh, 0F3h, 0A0h, 006h
-    db 060h, 060h, 011h, 0A0h, 000h, 03Bh, 0ECh, 040h, 024h, 03Bh, 020h, 006h, 0A0h, 060h, 00Dh, 0F3h
-    db 080h, 024h, 03Bh, 040h, 00Dh, 08Dh, 030h, 022h, 0D9h, 060h, 03Bh, 02Ch, 000h, 034h, 07Dh, 080h
-    db 028h, 0E0h, 020h, 00Dh, 033h, 060h, 06Dh, 07Bh, 000h, 01Eh, 0D0h, 010h, 022h, 027h, 0A0h, 024h
-    db 07Bh, 060h, 03Bh, 0D4h, 000h, 017h, 016h, 040h, 03Fh, 073h, 020h, 01Ch, 0C6h, 060h, 011h, 020h
-
-; rrrender FIELD_COS: 127 cos(2 pi k / 256) (its selfcheck reads this)
-r3_fcos:
-    db 07Fh, 07Fh, 07Fh, 07Fh, 07Eh, 07Eh, 07Eh, 07Dh, 07Dh, 07Ch, 07Bh, 07Ah, 07Ah, 079h, 078h, 076h
-    db 075h, 074h, 073h, 071h, 070h, 06Fh, 06Dh, 06Bh, 06Ah, 068h, 066h, 064h, 062h, 060h, 05Eh, 05Ch
-    db 05Ah, 058h, 055h, 053h, 051h, 04Eh, 04Ch, 049h, 047h, 044h, 041h, 03Fh, 03Ch, 039h, 036h, 033h
-    db 031h, 02Eh, 02Bh, 028h, 025h, 022h, 01Fh, 01Ch, 019h, 016h, 013h, 010h, 00Ch, 009h, 006h, 003h
-    db 000h, 0FDh, 0FAh, 0F7h, 0F4h, 0F0h, 0EDh, 0EAh, 0E7h, 0E4h, 0E1h, 0DEh, 0DBh, 0D8h, 0D5h, 0D2h
-    db 0CFh, 0CDh, 0CAh, 0C7h, 0C4h, 0C1h, 0BFh, 0BCh, 0B9h, 0B7h, 0B4h, 0B2h, 0AFh, 0ADh, 0ABh, 0A8h
-    db 0A6h, 0A4h, 0A2h, 0A0h, 09Eh, 09Ch, 09Ah, 098h, 096h, 095h, 093h, 091h, 090h, 08Fh, 08Dh, 08Ch
-    db 08Bh, 08Ah, 088h, 087h, 086h, 086h, 085h, 084h, 083h, 083h, 082h, 082h, 082h, 081h, 081h, 081h
-    db 081h, 081h, 081h, 081h, 082h, 082h, 082h, 083h, 083h, 084h, 085h, 086h, 086h, 087h, 088h, 08Ah
-    db 08Bh, 08Ch, 08Dh, 08Fh, 090h, 091h, 093h, 095h, 096h, 098h, 09Ah, 09Ch, 09Eh, 0A0h, 0A2h, 0A4h
-    db 0A6h, 0A8h, 0ABh, 0ADh, 0AFh, 0B2h, 0B4h, 0B7h, 0B9h, 0BCh, 0BFh, 0C1h, 0C4h, 0C7h, 0CAh, 0CDh
-    db 0CFh, 0D2h, 0D5h, 0D8h, 0DBh, 0DEh, 0E1h, 0E4h, 0E7h, 0EAh, 0EDh, 0F0h, 0F4h, 0F7h, 0FAh, 0FDh
-    db 000h, 003h, 006h, 009h, 00Ch, 010h, 013h, 016h, 019h, 01Ch, 01Fh, 022h, 025h, 028h, 02Bh, 02Eh
-    db 031h, 033h, 036h, 039h, 03Ch, 03Fh, 041h, 044h, 047h, 049h, 04Ch, 04Eh, 051h, 053h, 055h, 058h
-    db 05Ah, 05Ch, 05Eh, 060h, 062h, 064h, 066h, 068h, 06Ah, 06Bh, 06Dh, 06Fh, 070h, 071h, 073h, 074h
-    db 075h, 076h, 078h, 079h, 07Ah, 07Ah, 07Bh, 07Ch, 07Dh, 07Dh, 07Eh, 07Eh, 07Eh, 07Fh, 07Fh, 07Fh
-
-; THE PLATES (rrrender field_plate_masks, its selfcheck reads these): four
-; shapes of R3_FPLR rows, a row the card byte's mask by x & pm; r3_fpls the
-; four shapes' first masks
-%if R3_FMT == RRF_1BPP
-R3_FPLR     equ 3
-%else
-R3_FPLR     equ 2
-%endif
-r3_fpls:
-%assign R3FP_K 0
-%rep 4
-    dw r3_fplm + R3FP_K * R3_FPLR * (R3_PM + 1)
- %assign R3FP_K R3FP_K + 1
-%endrep
-%if R3_FMT == RRF_2BPP
-r3_fplm:
-; field_plate_masks 2bpp
-    db 0FFh, 0FFh, 0FFh, 0FFh, 0FCh, 03Fh, 03Fh, 03Fh, 0FCh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh
-    db 03Ch, 00Fh, 00Fh, 00Fh, 0FFh, 0FFh, 0FFh, 0FFh, 0F0h, 03Ch, 00Fh, 00Fh, 03Fh, 03Fh, 03Fh, 03Fh
-
-%elif R3_FMT == RRF_1BPP
-r3_fplm:
-; field_plate_masks 1bpp
-    db 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 07Ch, 03Eh, 01Fh, 01Fh, 01Fh, 01Fh, 01Fh, 01Fh
-    db 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh
-    db 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 003h
-    db 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh
-    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h
-    db 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 00Fh, 01Ch, 00Eh, 007h, 007h, 007h, 007h, 007h, 007h
-
-%else
-r3_fplm:
-; field_plate_masks planar16
-    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h
-    db 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 007h
-    db 060h, 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh
-    db 0C0h, 060h, 030h, 018h, 00Ch, 006h, 003h, 003h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 007h
-%endif
-
-; the shapes (rrrender MARK_SHAPES): db spans, db the x extent (from, to),
-; db the y extent (from, to: exclusive ends), then (dy, dx0, dx1) a span
-r3_mkmsl:   db 2, 0, 2, 0, 2, 0, 0, 2, 1, 0, 2              ; yours: 2x2
-r3_mkemsl:  db 2, -1, 2, 0, 2, 0, -1, 2, 1, 0, 1            ; the enemy's
-r3_mkfl0:   db 3, -1, 2, -1, 2, -1, 0, 1, 0, -1, 2, 1, 0, 1 ; a flare '+'
-r3_mkfl1:   db 1, 0, 1, 0, 1, 0, 0, 1                       ; ...twinkling
-
-; r3_lkof - CX = a walk's steps -> [r3_lk] = max(R3_LPIECE, ceil(CX / 8)).
-; Keeps every register but AX.
-r3_lkof:
-    mov ax, cx
-    add ax, R3_LMAXP - 1
-    shr ax, 1
-    shr ax, 1
-    shr ax, 1
-    cmp ax, R3_LPIECE
-    jae .k
-    mov ax, R3_LPIECE
-.k:
-    mov [r3_lk], ax
-    ret
-
-; r3_lbhv - a horizontal or vertical line's boundary points, reckoned: AX =
-; x0, BX = y0, CX = x1, DX = y1 (kept, with every other register) -> r3_lbpt.
-r3_lbhv:
-    push di
-    push bp
-    mov di, [r3_lbq]
-    mov [di], ax                    ; the start
-    mov [di + 2], bx
-    cmp bx, dx                      ; BP = the steps
-    jne .v
-    mov bp, cx
-    sub bp, ax
-    jmp short .a
-.v:
-    mov bp, dx
-    sub bp, bx
-.a:
-    jns .p
-    neg bp
-.p:
-    cmp bp, R3_LPIECE               ; one piece: the end, and done
-    ja .long
-    mov [di + 4], cx
-    mov [di + 6], dx
-    add di, 8
-    mov [r3_lbq], di
-    pop bp
-    pop di
-    ret
-.long:
-    pop bp
-    pop di
-r3_lbhvl:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push bp
-    mov [r3_lex], cx                ; the end, last
-    mov [r3_ley], dx
-    mov di, [r3_lbq]
-    mov [di], ax                    ; the start
-    mov [di + 2], bx
-    add di, 4
-    xor bp, bp                      ; BP = 0: along x, else along y
-    cmp bx, dx
-    je .h
-    inc bp
-    xchg ax, bx                     ; along y: AX = y0, BX = x (fixed),
-    mov cx, dx                      ; CX = y1
-    jmp short .g
-.h:
-    mov bx, dx                      ; along x: AX = x0, BX = y, CX = x1
-.g:
-    mov si, ax                      ; SI = the position
-    sub cx, ax                      ; CX = steps, DX = the direction
-    mov dx, 1
-    jge .d
-    neg cx
-    neg dx
-.d:
-    call r3_lkof
-.l:
-    cmp cx, [r3_lk]                 ; the end inside the next K steps?
-    jbe .e
-    sub cx, [r3_lk]
-    or dx, dx
-    js .m
-    add si, [r3_lk]
-    jmp short .p
-.m:
-    sub si, [r3_lk]
-.p:
-    or bp, bp
-    jnz .py
-    mov [di], si
-    mov [di + 2], bx
-    jmp short .q
-.py:
-    mov [di], bx
-    mov [di + 2], si
-.q:
-    add di, 4
-    jmp short .l
-.e:
-    mov ax, [r3_lex]
-    mov [di], ax
-    mov ax, [r3_ley]
-    mov [di + 2], ax
-    add di, 4
-    mov [r3_lbq], di
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
     ret
 
 ; r3_line - (AX, BX) to (CX, DX), every pixel of the walk that is in the view
@@ -6252,736 +6344,10 @@ r3_line:
     mov bl, [r3_lsol]               ; BL = the colour
     jmp [r3_lwp]
 
-; the walks: (x major, y major) x (right, left) x (1, 2 bits a pixel), in
-; chunks of [r3_lk] steps with a boundary point recorded at each chunk's
-; start and the walk's end (rrrender.line_pieces).
-; In: SI = x, BP = y, DI = the byte, AH = the pixel, BL = the colour.
-%macro R3XSTEP 2-3 1                ; one pixel in x: %1 bits a pixel, %2 +-1
- %if %2 > 0                         ; (%3 = 0: SI is not x - R3FIN's loops)
-  %if %3
-    inc si
-  %endif
-  %rep %1
-    ror ah, 1
-  %endrep
-    adc di, 0
- %else
-  %if %3
-    dec si
-  %endif
-  %rep %1
-    rol ah, 1
-  %endrep
-    sbb di, 0
- %endif
-%endmacro
-; R3YT - a TESTED walk's row step, BP the new row: [r3_lst] in COMPOSE; on
-; the Hercules card the step by the new row's bank (r3_hstdn / r3_hstup,
-; [r3_lstt]) - modular, so it holds for a row anywhere, in the view or not.
-; R3YF - an UNTESTED walk's (the chunk is in the view, DI on the screen): after
-; `add di, bp` (BP = a bank, either way) the wrap, when the sign says the bank
-; step left the page (R3HSTEP). Nothing in COMPOSE. Both keep every register.
-%macro R3YT 0
- %if R3_HC
-    push bx
-    mov bx, bp
-    and bx, 3
-    shl bx, 1
-    add bx, [r3_lstt]
-    add di, [bx]
-    pop bx
- %else
-    add di, [r3_lst]
- %endif
-%endmacro
-%macro R3YF 0
- %if R3_HC
-    jns %%k
-    sub di, [r3_lfix]
-%%k:
- %endif
-%endmacro
-; R3FIN / R3FOUT - round a walk's untested chunk (.f): x and y are not kept
-; pixel by pixel there, so SI and BP carry the minor axis's step (x major:
-; SI = dy, BP = the row step) and BH counts the minor steps; R3FOUT puts x
-; and y back: the major axis by the chunk's steps, the minor by BH's.
-%macro R3FIN 0
-    push si
-    push bp
-    push cx
-    mov si, [r3_ldy]
-    mov bp, [r3_lst]
-    mov bh, 0
-%endmacro
-%macro R3FOUT 2                     ; %1 = 1 y major, %2 = x's direction
-    pop cx
-    pop bp
-    pop si
- %if %1
-    xchg cx, bx                     ; (CX = y's steps: BX = the chunk's)
-    mov cl, ch                      ; CX = x's steps
-    xor ch, ch
-  %if %2 > 0
-    add si, cx
-  %else
-    sub si, cx
-  %endif
-    mov cx, bx                      ; CX = y's
-    xor bh, bh
-    mov bl, [r3_lsol]               ; (BL the colour again)
-    cmp word [r3_lsy], 0
-    jl %%m
-    add bp, cx
-    jmp short %%d
-%%m:
-    sub bp, cx
-%%d:
- %else
-  %if %2 > 0
-    add si, cx
-  %else
-    sub si, cx
-  %endif
-    mov cl, bh                      ; CX = y's steps
-    xor ch, ch
-    cmp word [r3_lsy], 0
-    jl %%m
-    add bp, cx
-    jmp short %%d
-%%m:
-    sub bp, cx
-%%d:
- %endif
-%endmacro
 %assign R3NPLOT 0
-%macro R3PLOT 0-1 0                 ; (the view's w and h PATCHED, r3_ppat)
-    cmp si, strict word 0           ; %1: 0 COMPOSE, 1 a VGA's page (write
-..@r3_pw %+ R3NPLOT:                ; mode 3: the byte is the mask), 2 an
-    jae %%n                         ; EGA's (the bit mask register)
-    cmp bp, strict word 0
-..@r3_ph %+ R3NPLOT:
-    jae %%n
- %assign R3NPLOT R3NPLOT + 1
-    R3DOT %1
-%%n:
-%endmacro
-%macro R3DOT 1                      ; R3PLOT's write, the pixel known in view
- %if %1 == 0
-    mov al, [es:di]
-    xor al, bl
-    and al, ah
-    xor [es:di], al
- %elif %1 == 3                      ; (COMPOSE, the colour every bit lit)
-    or [es:di], ah
- %elif %1 == 1
-    and [es:di], ah                 ; (read mode 1: the latches, the mask)
- %else
-    push dx
-    mov dx, 3CEh
-    mov al, 8
-    out dx, al
-    inc dx
-    mov al, ah
-    out dx, al
-    pop dx
-    or [es:di], al                  ; (the latches; set/reset's data)
- %endif
-%endmacro
-; R3INVIEW %1 - after R3CHUNK (CX = the chunk's steps, > 0): to .f, the walk's
-; loop with no view test, when every pixel the chunk plots is in the view -
-; x from SI by at most CX - 1 in its direction %1 (+-1), y from BP by at most
-; CX - 1 in [r3_lsy]'s. A line's pixels are tested a CHUNK at a time rather
-; than one at a time (a test is 12 of a pixel's 33 bytes); a chunk that
-; crosses the view's edge takes the tested loop. Keeps every register.
-%macro R3INVIEW 1
-    push ax
-    push dx
-    mov ax, cx
-    dec ax
-    cmp si, [r3_w]
-    jae %%s
-    mov dx, si
- %if %1 > 0
-    add dx, ax
- %else
-    sub dx, ax
- %endif
-    cmp dx, [r3_w]
-    jae %%s
-    cmp bp, [r3_h]
-    jae %%s
-    mov dx, bp
-    cmp word [r3_lsy], 0
-    jl %%u
-    add dx, ax
-    jmp short %%c
-%%u:
-    sub dx, ax
-%%c:
-    cmp dx, [r3_h]
-    jae %%s
-    pop dx
-    pop ax
-    jmp .f
-%%s:
-    pop dx
-    pop ax
-%endmacro
-%macro R3BND 0                      ; a boundary point: (SI, BP)
-    push di
-    mov di, [r3_lbq]
-    mov [di], si
-    mov [di + 2], bp
-    add di, 4
-    mov [r3_lbq], di
-    pop di
-%endmacro
-%macro R3CHUNK 1                    ; %1 = the walk's steps: CX = this chunk's
-    R3BND
-    mov cx, [r3_lk]
-    cmp cx, [r3_lrem]
-    jbe %%c
-    mov cx, [r3_lrem]
-%%c:
-    sub [r3_lrem], cx
-%endmacro
-%macro R3WALKX 3-4 0                ; x major (%4: R3PLOT's kind)
-%1:
-    mov cx, [r3_ldx]
-    mov [r3_lrem], cx
-    mov dx, cx
-    shr dx, 1
-.ch:
-    R3CHUNK 0
-    jcxz .e
-    R3INVIEW %3
-.l:
-    R3PLOT %4
-    sub dx, [r3_ldy]
-    jge .k
-    add bp, [r3_lsy]
-    R3YT
-    add dx, [r3_ldx]
-.k:
-    R3XSTEP %2, %3
-    loop .l
-.n:
-    cmp word [r3_lrem], 0
-    jne .ch
-.e:
-    R3PLOT %4                       ; the last point
-    R3BND
-    ret
-.f:                                 ; (the chunk is in the view: R3INVIEW)
-    R3FIN
- %if %4 == 0
-    cmp bl, 0FFh                    ; every bit lit: the plot is one OR
-    je .fo
- %endif
-    R3FLX fl, %2, %3, %4
-.fe:
-    R3FOUT 0, %3
-    jmp .n
- %if %4 == 0
-    R3FLX fo, %2, %3, 3
-    jmp short .fe
- %endif
-%endmacro
-%macro R3FLX 4                      ; x major's untested loop .%1 (R3DOT %4)
-.%1:
-    R3DOT %4
-    sub dx, si                      ; err -= dy
-    jge .%1k
-    add di, bp                      ; a row
-    R3YF
-    add dx, [r3_ldx]
-    inc bh                          ; (rows stepped)
-.%1k:
-    R3XSTEP %2, %3, 0
-    loop .%1
-%endmacro
-%macro R3WALKY 3-4 0                ; y major
-%1:
-    mov cx, [r3_ldy]
-    mov [r3_lrem], cx
-    mov dx, cx
-    shr dx, 1
-.ch:
-    R3CHUNK 0
-    jcxz .e
-    R3INVIEW %3
-.l:
-    R3PLOT %4
-    sub dx, [r3_ldx]
-    jge .k
-    R3XSTEP %2, %3
-    add dx, [r3_ldy]
-.k:
-    add bp, [r3_lsy]
-    R3YT
-    loop .l
-.n:
-    cmp word [r3_lrem], 0
-    jne .ch
-.e:
-    R3PLOT %4
-    R3BND
-    ret
-.f:                                 ; (the chunk is in the view: R3INVIEW)
-    R3FIN
-    mov si, [r3_ldx]                ; (y major: SI = dx)
- %if %4 == 0
-    cmp bl, 0FFh                    ; every bit lit: the plot is one OR
-    je .fo
- %endif
-    R3FLY fl, %2, %3, %4
-.fe:
-    R3FOUT 1, %3
-    jmp .n
- %if %4 == 0
-    R3FLY fo, %2, %3, 3
-    jmp short .fe
- %endif
-%endmacro
-%macro R3FLY 4                      ; y major's untested loop .%1 (R3DOT %4)
-.%1:
-    R3DOT %4
-    sub dx, si                      ; err -= dx
-    jge .%1k
-    R3XSTEP %2, %3, 0
-    add dx, [r3_ldy]
-    inc bh                          ; (columns stepped)
-.%1k:
-    add di, bp                      ; a row
-    R3YF
-    loop .%1
-%endmacro
-; THE UNROLLED WALKS - a line WHOLLY IN THE VIEW (r3_line's .gen picks them:
-; both ends in the view - the walk is monotone between them - and the plot
-; an OR, a lit dot in COMPOSE, or a VGA's latch write). rrrender.line's
-; pixels exactly, with no test a pixel and no state kept a step but the
-; err: each pixel of a byte is its own step with its own mask an IMMEDIATE,
-; so a step is the plot, the err's SUB and a jump over the minor step - no
-; mask register to rotate and no count a step (x major: one a byte). DS is
-; the target and ES ours for the walk; SI and BX are the err's two deltas,
-; BP the row step. The pieces are reckoned, not recorded (r3_lapc), so the
-; walk keeps no boundary points.
-;   x major: FORWARD from x0 a whole byte at a time to x1's byte, then
-;     BACKWARD from x1 to its byte's first pixel (in the walk's direction):
-;     both halves end at a byte's edge, so neither counts its steps.
-;     Bresenham backward from the end is exact with err'' = e0 - dmaj: add
-;     the minor's delta a step, a minor step back when it reaches 0 (the
-;     forward err after the last step is e0 again). x0 and x1 in ONE byte:
-;     the tested walk (a short line).
-;   y major: a column of the byte a block, LOOP over the steps, the x step
-;     falling into the next column's block.
-; %4 bits a pixel (1, 2), %3 the plot (3 an OR, 1 a VGA's: a read for the
-; latches, the mask written), %2 x's direction, %5 the tested walk.
-%macro R3UDOT 2
- %if %1 == 3
-    or byte [di], %2
- %else
-    mov al, [di]
-    mov byte [di], %2
- %endif
-%endmacro
 %define R3UM(b, k) ((((1 << (b)) - 1) << (8 - (b) * ((k) + 1))) & 0FFh)
-%macro R3SWAP 0                     ; DS <-> ES
-    push es
-    push ds
-    pop es
-    pop ds
-%endmacro
 
-%macro R3UX 5                       ; x major
- %assign %%ppb 8 / %4
-%1:
-    mov cl, [r3_sh]                 ; (AH, the pixel, kept for the tested
-    mov dx, [r3_lnx1]               ; walk: it was lost here, and a line of
-    shr dx, cl                      ; one byte drew nothing - Wave N3's
-    push si                         ; streaks found it)
-    shr si, cl
-    sub dx, si                      ; whole bytes before x1's
-    pop si
-    jnz .go
-    jmp %5                          ; (one byte: the tested walk)
-.go:
-    mov ax, dx
- %if %2 < 0
-    neg ax
- %endif
-    call r3_lapc                    ; the pieces
- %if R3_HC
-    push ax                         ; x1's byte: its row's on the card and
-    mov ax, [r3_lny1]               ; its byte in the row (the step from x0's
-    call r3_hrow                    ; is not a multiple of a stride there)
-    mov dx, [r3_lnx1]
-    mov cl, [r3_sh]
-    shr dx, cl
-    add ax, dx
-    pop cx                          ; CX = the bytes
- %else
-    push ax
-    mov ax, [r3_ldy]                ; x1's byte: DI + sy dy stride + sx bytes
-    imul word [r3_lst]
-    add ax, di
-    pop cx                          ; CX = the bytes
-  %if %2 > 0
-    add ax, cx
-  %else
-    sub ax, cx
-  %endif
- %endif
-    push ax
-    mov bl, [r3_pm]                 ; the backward half's first step, by
-    and bl, [r3_lnx1]               ; x1's pixel
-    xor bh, bh
-    shl bx, 1
-    push word [bx + .bt]
-    mov bl, [r3_pm]                 ; the forward half's, by x0's
-    and bx, si
-    shl bx, 1
-    mov ax, [bx + .ft]
- %if R3_HC
-    mov [r3_ljmp], ax               ; (AX is the walk's wrap, R3HSTEP)
-    mov ax, [r3_lfix]
- %endif
-    mov si, [r3_ldy]                ; SI = dy, BX = dx, DX = err
-    mov bx, [r3_ldx]
-    mov dx, bx
-    shr dx, 1
-    mov bp, [r3_lst]
-    R3SWAP
- %if R3_HC
-    jmp [es:r3_ljmp]
- %else
-    jmp ax
- %endif
- %assign %%p 0
- %rep %%ppb
-  %if %2 > 0
-   %assign %%k %%p
-  %else
-   %assign %%k %%ppb - 1 - %%p
-  %endif
-.f%[%%p]:
-    R3UDOT %3, R3UM(%4, %%k)
-    sub dx, si
-  %assign %%p %%p + 1
-    jge .f%[%%p]
-    add dx, bx
-    add di, bp
-  %if R3_HC
-    jns .f%[%%p]
-    sub di, ax
-  %endif
- %endrep
-.f%[%%ppb]:
- %if %2 > 0
-    inc di
- %else
-    dec di
- %endif
-    loop .f0
- %if R3_HC
-    pop word [es:r3_ljmp]           ; the backward half: err'' = e0 - dx, the
-    pop di                          ; row step back - and the wrap
-    mov dx, bx
-    shr dx, 1
-    sub dx, bx
-    neg bp
-    neg ax
-    jmp [es:r3_ljmp]
- %else
-    pop ax                          ; the backward half: err'' = e0 - dx, the
-    pop di                          ; row step back
-    mov dx, bx
-    shr dx, 1
-    sub dx, bx
-    neg bp
-    jmp ax
- %endif
- %assign %%p 0
- %rep %%ppb
-  %if %2 > 0
-   %assign %%k %%ppb - 1 - %%p
-  %else
-   %assign %%k %%p
-  %endif
-.b%[%%p]:
-    R3UDOT %3, R3UM(%4, %%k)
-  %assign %%p %%p + 1
-  %if %%p < %%ppb
-    add dx, si
-    jl .b%[%%p]
-    sub dx, bx
-    add di, bp
-   %if R3_HC
-    jns .b%[%%p]
-    sub di, ax
-   %endif
-  %endif
- %endrep
-    R3SWAP
-    ret
-.ft:                                ; by the pixel: its step
- %assign %%k 0
- %rep %%ppb
-  %if %2 > 0
-   %assign %%q %%k
-  %else
-   %assign %%q %%ppb - 1 - %%k
-  %endif
-    dw .f%[%%q]
-  %assign %%k %%k + 1
- %endrep
-.bt:
- %assign %%k 0
- %rep %%ppb
-  %if %2 > 0
-   %assign %%q %%ppb - 1 - %%k
-  %else
-   %assign %%q %%k
-  %endif
-    dw .b%[%%q]
-  %assign %%k %%k + 1
- %endrep
-%endmacro
 
-%macro R3UY 4                       ; y major
- %assign %%ppb 8 / %4
-%1:
-    call r3_lapc                    ; the pieces
-    mov bl, [r3_pm]                 ; the first column, by x0's pixel
-    and bx, si
-    shl bx, 1
-    mov ax, [bx + .ct]
- %if R3_HC
-    mov [r3_ljmp], ax               ; (AX is the walk's wrap, R3HSTEP)
-    mov ax, [r3_lfix]
- %endif
-    mov cx, [r3_ldy]                ; CX = the steps, SI = dx, BX = dy
-    mov si, [r3_ldx]
-    mov bx, cx
-    mov dx, cx
-    shr dx, 1                       ; DX = err
-    mov bp, [r3_lst]
-    R3SWAP
- %if R3_HC
-    jmp [es:r3_ljmp]
- %else
-    jmp ax
- %endif
- %assign %%p 0
- %rep %%ppb
-  %if %2 > 0
-   %assign %%k %%p
-   %assign %%kn %%p + 1
-  %else
-   %assign %%k %%ppb - 1 - %%p
-   %assign %%kn %%ppb - 2 - %%p
-  %endif
-  %if %%p == %%ppb - 1
-   %if %2 > 0
-    %assign %%kn 0
-   %else
-    %assign %%kn %%ppb - 1
-   %endif
-  %endif
-.c%[%%p]:
-    R3UDOT %3, R3UM(%4, %%k)
-    add di, bp
-  %if R3_HC
-    jns .cy%[%%p]
-    sub di, ax
-.cy%[%%p]:
-  %endif
-    sub dx, si
-    jl .x%[%%p]
-    loop .c%[%%p]
-    R3UDOT %3, R3UM(%4, %%k)        ; the last point
-    jmp .e
-.x%[%%p]:
-    add dx, bx
-  %if %%p == %%ppb - 1
-   %if %2 > 0
-    inc di
-   %else
-    dec di
-   %endif
-    dec cx
-    jz .z
-    jmp .c0
-.z:
-  %else
-   %assign %%q %%p + 1
-    loop .c%[%%q]
-  %endif
-    R3UDOT %3, R3UM(%4, %%kn)
-    jmp .e
-  %assign %%p %%p + 1
- %endrep
-.e:
-    R3SWAP
-    ret
-.ct:
- %assign %%k 0
- %rep %%ppb
-  %if %2 > 0
-   %assign %%q %%k
-  %else
-   %assign %%q %%ppb - 1 - %%k
-  %endif
-    dw .c%[%%q]
-  %assign %%k %%k + 1
- %endrep
-%endmacro
-
-; r3_lapc - the pieces of a line walked by R3UX / R3UY (rrrender.line_pieces),
-; RECKONED: the walk's minor coordinate at step i is the start's plus
-; floor((i dmin + dmaj - 1 - e0) / dmaj), e0 = dmaj >> 1 (Bresenham's err
-; stays in [0, dmaj)), so from one boundary (i = jK) to the next it gains
-; Q or Q + 1, K dmin = Q dmaj + R, by a remainder carried from piece to
-; piece - one MUL and one DIV a line. A piece is its two boundary points'
-; box (r3_pxbox's rule, nothing to clamp in the view), into r3_lndraw's
-; [r3_lfdst], the count at [r3_lfcnt]; [r3_lfast] says they are made. The
-; remainder lives in BX, the boundary in (SI, BP); some 250 cycles a piece.
-; In: SI = x0, BP = y0, the line's r3_l* set by .gen. Keeps every register.
-r3_lapc:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push bp
-    mov ax, [r3_ldx]                ; AX = dmaj, CX = dmin
-    mov cx, [r3_ldy]
-    mov bx, [r3_lk]                 ; BX = K signed as the major runs, DX =
-    mov dx, 1                       ; the minor's sign
-    cmp [r3_lnx1], si
-    jge .px
-    neg dx
-.px:
-    mov byte [r3_lay], 0
-    cmp cx, ax
-    jbe .xm
-    xchg ax, cx                     ; y major: the minor is x (DX), the
-    cmp word [r3_lsy], 0            ; major y
-    jge .py
-    neg bx
-.py:
-    mov byte [r3_lay], 1
-    jmp short .st
-.xm:
-    or dx, dx                       ; x major: the major is x, the minor y
-    jge .pz
-    neg bx
-.pz:
-    mov dx, [r3_lsy]
-.st:
-    mov [r3_lagk], bx
-    mov [r3_lac], dx
-    mov [r3_lamj], ax
-    mov bx, [r3_lk]                 ; pieces: ceil(n / K)
-    push ax
-    add ax, bx
-    dec ax
-    xor dx, dx
-    div bx
-    mov [r3_lnch], al
-    mov bx, [r3_lfcnt]
-    mov [bx], al
-    mov ax, [r3_lk]                 ; K dmin = Q dmaj + R (Q signed)
-    mul cx
-    div word [r3_lamj]
-    cmp word [r3_lac], 0
-    jge .pq
-    neg ax
-.pq:
-    mov [r3_laq], ax
-    mov [r3_laR], dx
-    pop bx                          ; BX = r = dmaj - 1 - e0
-    mov ax, bx
-    shr ax, 1
-    sub bx, ax
-    dec bx
-    mov di, [r3_lfdst]
-    mov byte [r3_lfast], 1
-.p:
-    dec byte [r3_lnch]              ; the last piece ends at the end
-    jnz .m
-    mov cx, [r3_lnx1]
-    mov dx, [r3_lny1]
-    call .box
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
-.m:
-    mov ax, [r3_laq]                ; the minor's gain, Q or Q + 1 (signed)
-    add bx, [r3_laR]
-    cmp bx, [r3_lamj]
-    jb .r
-    sub bx, [r3_lamj]
-    add ax, [r3_lac]
-.r:
-    mov cx, si                      ; (CX, DX) = the next boundary
-    mov dx, bp
-    cmp byte [r3_lay], 0
-    jne .y
-    add cx, [r3_lagk]
-    add dx, ax
-    jmp short .b
-.y:
-    add cx, ax
-    add dx, [r3_lagk]
-.b:
-    call .box
-    jmp short .p
-.box:                               ; (SI, BP) .. (CX, DX) -> [DI], the next
-    mov ax, si                      ; start; keeps BX
-    mov si, cx
-    cmp ax, cx
-    jle .c
-    xchg ax, cx
-.c:
- %rep R3_SH
-    shr ax, 1
- %endrep
-    mov [di], al
-    add cx, R3_PM + 1
- %rep R3_SH
-    shr cx, 1
- %endrep
-    mov [di + 2], cl
-    mov ax, bp
-    mov bp, dx
-    cmp ax, dx
-    jle .d
-    xchg ax, dx
-.d:
-    mov [di + 1], al
-    inc dx
-    mov [di + 3], dl
-    add di, 4
-    ret
-
-%if R3_P16 == 0                    ; COMPOSE's, at the format's bits a pixel
-    R3WALKX r3_lw0, R3_FMT, 1       ; (the planar walks are rr3dp.inc's)
-    R3WALKX r3_lw1, R3_FMT, -1
-    R3WALKY r3_lw2, R3_FMT, 1
-    R3WALKY r3_lw3, R3_FMT, -1
-    R3UX r3_lu0, 1, 3, R3_FMT, r3_lw0
-    R3UX r3_lu1, -1, 3, R3_FMT, r3_lw1
-    R3UY r3_lu2, 1, 3, R3_FMT
-    R3UY r3_lu3, -1, 3, R3_FMT
-r3_lwalk:   dw r3_lw0, r3_lw1, r3_lw2, r3_lw3, r3_lu0, r3_lu1, r3_lu2, r3_lu3
-%endif
 
 %if R3_PG == 0                     ; (a page: no list)
 
@@ -7378,206 +6744,876 @@ r3_putx:
     pop bx
     ret
 %endif
-
-
-; =============================================================================
-; r3_demo - with no producer (SCENE's RRSF_EXT clear): write the packet from
-; the tick counter. ES = SCENE. A model turns on two axes (yaw t, pitch t/2,
-; 256ths of a turn) at a range sweeping 300..5000 half-metres and back over
-; 2,350 ticks; the model changes every 512 ticks.
-; =============================================================================
-r3_demo:
-    xor di, di
-    mov cx, RRSC_SIZE / 2
-    xor ax, ax
-    rep stosw
-    mov byte [es:RRSC_NOBJ], 1
-    mov word [es:RRSC_LIGHT], -7318     ; rrrender DEFAULT_LIGHT
-    mov word [es:RRSC_LIGHT + 2], -12197
-    mov word [es:RRSC_LIGHT + 4], -8131
-    mov ax, [r3_tick]
-    mov [es:RRSC_SEQ], ax
-    mov cl, 9
-    shr ax, cl
-    and al, 3
-    mov [es:RRSC_OBJ + RRSO_MODEL], al
-    mov ax, [r3_tick]                   ; the range: a triangle wave
-    xor dx, dx
-    mov bx, 2350
-    div bx
-    mov ax, dx
-    cmp ax, 1175
-    jbe .tr
-    sub ax, bx
-    neg ax
-.tr:
-    shl ax, 1
-    shl ax, 1
-    add ax, RR_R_BUMP
-    mov [es:RRSC_OBJ + RRSO_RANGE], ax
-    mov [es:RRSC_OBJ + RRSO_CENTRE + 4], ax
-    ; basis = yaw(a) * pitch(b): X = (ca, 0, -sa), Y = (sa sb, cb, ca sb),
-    ; Z = (sa cb, -sb, ca cb)
-    mov bl, [r3_tick]
-    mov al, bl
-    call r3_sin
-    mov [r3_sa], ax
-    lea ax, [bx + 64]
-    call r3_sin
-    mov [r3_ca], ax
-    mov bx, [r3_tick]
-    shr bx, 1
-    mov al, bl
-    call r3_sin
-    mov [r3_sb], ax
-    lea ax, [bx + 64]
-    call r3_sin
-    mov [r3_cb], ax
-%define B(i) (RRSC_OBJ + RRSO_BASIS + (i) * 2)
-    mov ax, [r3_ca]
-    mov [es:B(0)], ax
-    mov ax, [r3_sa]
-    neg ax
-    mov [es:B(2)], ax
-    mov ax, [r3_sa]
-    mov bx, [r3_sb]
-    call r3_m14
-    mov [es:B(3)], ax
-    mov ax, [r3_cb]
-    mov [es:B(4)], ax
-    mov ax, [r3_ca]
-    mov bx, [r3_sb]
-    call r3_m14
-    mov [es:B(5)], ax
-    mov ax, [r3_sa]
-    mov bx, [r3_cb]
-    call r3_m14
-    mov [es:B(6)], ax
-    mov ax, [r3_sb]
-    neg ax
-    mov [es:B(7)], ax
-    mov ax, [r3_ca]
-    mov bx, [r3_cb]
-    call r3_m14
-    mov [es:B(8)], ax
-    ret
-
-; r3_sin - AL = an angle in 256ths -> AX = sin, s2.14
-r3_sin:
-    push bx
-    xor ah, ah
-    shl ax, 1
-    mov bx, ax
-    mov ax, [rr_sin + bx]
-    pop bx
-    ret
-
-; r3_m14 - AX = AX * BX >> 14 (s2.14 product, floor)
-r3_m14:
-    imul bx
-    shl ax, 1
-    rcl dx, 1
-    shl ax, 1
-    rcl dx, 1
-    mov ax, dx
-    ret
-
-; =============================================================================
-; data
-; =============================================================================
-; the formats: db RRF_*, db pixels-a-byte shift, dw the geometry row, dw the
-; ink patterns, dw the dot colours
-FR_SH       equ 1
-FR_GEOM     equ 2
-FR_INKS     equ 4
-FR_DOTS     equ 6
-FR_SIZE     equ 8
-r3_fmts:                            ; (the build's one format: R3_FMT)
-%if R3_FMT == RRF_1BPP
-    db RRF_1BPP, 3
-    dw rr_geom_herc, rr_ink_herc, rr_dot_herc
-r3_wht      equ rr_wht_herc         ; (r3_kink's cores by ink: clamping,
-r3_whf      equ rr_whf_herc         ; clamp-free)
-%elif R3_FMT == RRF_2BPP
-    db RRF_2BPP, 2
-    dw rr_geom_cga, rr_ink_cga, rr_dot_cga
-r3_wht      equ rr_wht_cga
-r3_whf      equ rr_whf_cga
-%else
-    db RRF_PLANAR16, 3              ; VP's mode 0Dh: the hidden page (rr3dp.inc)
-    dw rr_geom_planar16, 0, rr_ink_p16      ; (an ink is a byte: r3p_patch)
-%endif
-    db 0
-
-%if R3_P16
-; a VGA's mode 0Dh and an EGA's cores (one phase: a colour has no row
-; pattern; r3_lace aims an odd row's entry at the core's skip while an
-; interlaced backdrop is drawn, 11.3.1) and pattern patchers, copied to
-; r3_cvtt / r3_patv at the mode set
-r3_cvtv:    times 2 dw r3p_vclip
-            times 2 dw r3p_vfree
-            dw r3p_patch, r3p_patch
-r3_cvte:    times 2 dw r3p_eclip
-            times 2 dw r3p_efree
-            dw r3p_patch, r3p_patch
-%else
-; the cores' phases (core * 2 + row & 1) and pattern patchers (core)
-r3_cvt:     dw r3c_clip.p0, r3c_clip.p1
-            dw r3c_free.p0, r3c_free.p1
-            dw r3c_cw.p0, r3c_cw.p1     ; (r3_core 2, 3: the WHITE cores)
-            dw r3c_fw.p0, r3c_fw.p1
-r3_patchv:  dw r3c_clip_patch, r3c_free_patch, r3_kret, r3_kret  ; (WHITE: none)
-%endif
-
-r3_mdl:     dw rrmdl_fighter, rrmdl_gunship, rrmdl_raider, rrmdl_station
-            dw rrmdl_pod            ; RRMDL_POD (RR_ABI 73)
-            dw r3_guest             ; RRMDL_OWN: the guest slot (11.6)
-r3_dix:                             ; a disc's corners in order (x V_SIZE)
-%assign k 0
-%rep 16
-            db k * V_SIZE
- %assign k k + 1
-%endrep
-
-r3_conv:    db 0                    ; the models are converted (once a load)
-r3_zbox:    dw 0, 0                 ; no box (r3_dirty)
-r3_gen:     db 0
-
-%include "rr3dnav.inc"              ; THE NAV EXTENSION (REGULUS-SPEC 17.9)
 %if R3_PG
 %include "rr3dp.inc"                ; a page's path: planar (REGULUS-SPEC 8.3)
 %endif                              ; and the Hercules card's (8.4)
 
 R3_NPLOT    equ R3NPLOT
+
+; =============================================================================
+; r3_setgeom - the geometry record changed (or this is the first frame): pick
+; the format, check its view against the table row the reference renders
+; with, build the by-x and by-row tables, clear COMPOSE. r3_fmt = 0 = nothing
+; we can draw.
+; =============================================================================
+r3_setgeom:
+    mov word [r3_sub], 0            ; a mode set ends a SUB-WINDOW (17.9)
+    mov word [r3_sub + 2], 0
+r3_setgeom1:                        ; (r3_nvdoor's entry: r3_sub as it is)
+    mov al, [G(RRG_GEN)]
+    mov [r3_gen], al
+    mov byte [r3_fmt], 0
+    push ds
+    pop es
+    mov di, r3_prv                  ; no last frame
+    mov cx, R3_HSZ / 2
+    xor ax, ax
+    rep stosw
+    mov bx, 2                       ; ...so none interlaced: the options'
+    call r3_ilset                   ; patches out (REGULUS-SPEC 5.4)
+    mov byte [r3_ndp], 0
+    mov byte [r3_pnln], 0
+    mov byte [r3_mvok], 0           ; the dust's F table: none yet
+    mov word [r3_mbase], 0
+    mov word [r3_dkc], r3_dkA       ; the dust's double buffers
+    mov word [r3_dkp], r3_dkB
+    mov word [r3_lpc], r3_lpA       ; ...and the lines'
+    mov word [r3_lpp], r3_lpB
+    mov word [r3_lnc], r3_lnA
+    mov word [r3_lnp], r3_lnB
+    mov al, [G(RRG_FMT)]
+    mov si, r3_fmts
+.f:
+    cmp byte [si], 0
+    je .no
+    cmp al, [si]
+    je .got
+    add si, FR_SIZE
+    jmp short .f
+.got:
+%if R3_P16
+    xor ax, ax                      ; VP's mode 0Dh on a VGA, or an EGA's?
+    test byte [G(RRG_FLAGS)], RRGF_VGA
+    jz .pf
+    inc ax
+.pf:
+    mov [r3_vga], al
+%endif
+    mov bx, [si + FR_GEOM]          ; rrgeom.inc: w h stride ox oy fx16 fy16 F7x F7y
+    mov ax, [bx]
+    cmp ax, [G(RRG_VW)]
+    jne .no
+    mov [r3_w], ax
+    shr ax, 1
+    mov [r3_w2], ax
+    mov ax, [bx + 2]
+    cmp ax, [G(RRG_VH)]
+    jne .no
+    mov [r3_h], ax
+    shr ax, 1
+    mov [r3_h2], ax
+    mov ax, [bx + 4]
+    cmp ax, [G(RRG_VSTRIDE)]
+    jne .no
+    mov [r3_stride], ax
+    mov [r3_fst], ax                ; (r3_fillbox's row step: r3_fillil's x2)
+    call r3_subgeom                 ; a SUB-WINDOW: its w, h and offset (17.9)
+    mov ax, [r3_w]
+    mov cl, 3
+    shl ax, cl
+    mov [r3_w8], ax
+    shl ax, 1
+    shl ax, 1
+    mov [r3_w32], ax                ; rrrender dust_consts W32 = w * 32
+    shl ax, 1
+    mov [r3_w64], ax
+%if R3_PG == 0                     ; (a page: the card, not COMPOSE)
+    mov ax, [r3_h]                  ; the pixels end before the lines'
+    mul word [r3_stride]            ; pieces (and a word erase's odd byte)
+    add ax, RR_COMP_PIX
+    cmp ax, RRD_LRECT - 2
+    ja .no
+%endif
+    mov ax, [r3_h]
+    mov cl, 3
+    shl ax, cl
+    mov [r3_h8], ax
+    shl ax, 1
+    shl ax, 1
+    mov [r3_h32], ax
+    shl ax, 1
+    mov [r3_h64], ax
+    push si
+    lea si, [bx + 10]
+    mov di, r3_fx16
+    mov cx, 4                       ; fx16 fy16 F7x F7y
+    rep movsw
+    pop si
+    mov ax, [r3_fx16]               ; KX = (fx16 * 25736 + 8192) >> 14
+    call r3_kturn
+    mov [r3_kx], ax
+    mov ax, [r3_fy16]
+    call r3_kturn
+    mov [r3_ky], ax
+    mov ax, [r3_fx16]               ; a marker's half-width a row, 8.8:
+    xor dx, dx                      ; (fx16 << 8) / fy16 (rrrender.mark_hwq)
+    mov dl, ah
+    mov ah, al
+    xor al, al
+    div word [r3_fy16]
+    mov [r3_hwq], ax
+    mov ax, [si + FR_INKS]
+    mov [r3_inks], ax
+    mov al, [si + FR_SH]
+    mov [r3_sh], al
+    mov cl, al                      ; bits a pixel = 8 >> sh, the in-byte
+    mov al, 8                       ; pixel mask (1 << sh) - 1
+    shr al, cl
+    mov [r3_bpp], al
+    mov al, 1
+    shl al, cl
+    dec al
+    mov [r3_pm], al
+    cmp word [r3_w], R3_WMAX        ; (the tables' room)
+    ja .no
+    cmp word [r3_h], R3_HMAX
+    ja .no
+    ; the dot colours as a solid byte: 1bpp FFh or 0, 2bpp c * 55h
+    push si
+    mov si, [si + FR_DOTS]
+    mov di, r3_dsol
+    mov cx, RR_NMAT * 8
+.ds:
+    lodsb
+%if R3_FMT == RRF_1BPP
+    neg al
+%elif R3_FMT == RRF_2BPP
+    mov ah, 55h
+    mul ah
+%endif                              ; (planar: the colour itself)
+    stosb
+    loop .ds
+    pop si
+    mov al, [si]
+    mov [r3_fmt], al
+    ; the row offsets: r3_rowtab[y] = RR_COMP_PIX + y * stride, y = 0..h -
+    ; on the planar card, the view's row y on a page: (VY + y) * stride + VXB
+%if R3_HC
+    call r3_hgeom                   ; the card's rows, the card's row step
+    jc .no
+%else
+ %if R3_P16
+    mov ax, [G(RRG_VY)]
+    mul word [r3_stride]
+    add ax, [G(RRG_VXB)]
+ %else
+    mov ax, RR_COMP_PIX
+ %endif
+    add ax, [r3_suboff]             ; (a sub-window's first byte, 17.9)
+    mov [..@r3_cp9 - 2], ax         ; (the line walk's row 0)
+    mov di, r3_rowtab
+    mov cx, [r3_h]
+    inc cx
+.rt:
+    stosw
+    add ax, [r3_stride]
+    loop .rt
+%endif
+    ; by x (words): r3_lb[x] = x >> sh, r3_lm[x] = ~(FF >> (bpp * (x & pm)));
+    ; r3_rt[x + 1] = x >> sh | ~((FF << (bpp * (pm - (x & pm)))) & FF) << 8
+    ; (rrrender span: b0, ~m0 by x0; b1, ~m1 by x1 - 1: the bits KEPT);
+    ; r3_pix[x] (r3_lm's odd bytes) = the pixel's own bits
+%if R3_P16 == 0
+    ; (a byte column's pixels share everything but the phase: the phase's
+    ; masks once, pm + 1 of them, then a copy a pixel - no MUL, no shift)
+    xor di, di
+.lp:
+    mov ax, di                      ; AL = i, the phase
+    mul byte [r3_bpp]
+    mov cl, al
+    mov al, 0FFh
+    shr al, cl
+    mov ah, al
+    not al                          ; (kept: the bits OUTSIDE the span)
+    mov [r3_tlm + di], al
+    mov al, ah                      ; the pixel: FF >> (bpp * i) less
+    mov ah, 0FFh                    ; FF >> (bpp * (i + 1))
+    add cl, [r3_bpp]
+    shr ah, cl
+    xor al, ah
+    mov [r3_tpix + di], al
+    mov ax, di
+    neg al
+    add al, [r3_pm]                 ; pm - i
+    mul byte [r3_bpp]
+    mov cl, al
+    mov ah, 0FFh
+    shl ah, cl
+    not ah
+    mov [r3_trm + di], ah
+    inc di
+    mov al, [r3_pm]
+    xor ah, ah
+    cmp di, ax
+    jbe .lp
+    inc ax
+    xchg ax, cx                     ; CX = pixels a byte
+    xor bx, bx                      ; BX = x
+    xor dx, dx                      ; DX = x >> sh
+    xor di, di                      ; DI = x & pm
+.lx:
+    mov si, bx
+    shl si, 1
+    mov [r3_lb + si], dx
+    mov al, [r3_tlm + di]
+    mov ah, [r3_tpix + di]
+    mov [r3_lm + si], ax            ; (and r3_pix, its odd byte)
+    mov [r3_lmB + bx], al           ; the cores' byte tables: x0 = x's
+    not al                          ; first byte, its kept bits (and drawn:
+    mov [r3_lmN + bx], al           ; lmN, rmN)...
+    mov [r3_lbB + bx], dl
+    mov ah, [r3_trm + di]
+    mov al, dl
+    mov [r3_rt + 2 + si], ax
+    mov [r3_rmB + 1 + bx], ah       ; ...and x1 = x + 1's last byte less one
+    not ah                          ; (its middle's count is then rbB - lbB)
+    mov [r3_rmN + 1 + bx], ah
+    dec al
+    mov [r3_rbB + 1 + bx], al
+    inc di
+    cmp di, cx
+    jb .lxn
+    xor di, di
+    inc dx
+.lxn:
+    inc bx
+    cmp bx, [r3_w]
+    jb .lx
+%else
+    xor bx, bx
+.lx:
+    mov dx, bx
+    mov cl, [r3_sh]
+    shr dx, cl                      ; DX = x >> sh
+    mov si, bx
+    shl si, 1
+    mov [r3_lb + si], dx
+    mov al, bl
+    and al, [r3_pm]
+    mov ch, al
+    mul byte [r3_bpp]
+    mov cl, al
+    mov al, 0FFh
+    shr al, cl
+    mov ah, al
+    not al                          ; (kept: the bits OUTSIDE the span)
+    mov [r3_lm + si], al
+    mov al, ah                      ; the pixel: FF >> (bpp * i) less
+    mov ah, 0FFh                    ; FF >> (bpp * (i + 1))
+    add cl, [r3_bpp]
+    shr ah, cl
+    xor al, ah
+    mov [r3_pix + si], al
+    mov al, [r3_pm]
+    sub al, ch
+    mul byte [r3_bpp]
+    mov cl, al
+    mov ah, 0FFh
+    shl ah, cl
+    not ah
+    mov al, dl
+    mov [r3_rt + 2 + si], ax
+%if R3_P16 == 0
+    mov [r3_rmB + 1 + bx], ah       ; the cores' byte tables: x1 = x + 1's
+    not ah                          ; last byte less one (its middle's count
+    mov [r3_rmN + 1 + bx], ah       ; is then rbB - lbB) and kept bits (and
+    dec ax                          ; drawn: rmN, lmN)
+    mov [r3_rbB + 1 + bx], al
+    mov [r3_lbB + bx], dl           ; ...and x0 = x's first byte, its kept
+    mov al, [r3_lm + si]            ; bits
+    mov [r3_lmB + bx], al
+    not al
+    mov [r3_lmN + bx], al
+%endif
+    inc bx
+    cmp bx, [r3_w]
+    jb .lx
+%endif
+    ; THE MARGINS (11.3.3.2): R3_XM entries past each side, the clamp made
+    ; in the tables - an x0 left of the view is 0's (its first byte, every
+    ; bit taken), an x1 at or left of 0 keeps every bit of byte 0, an x0 at
+    ; or right of w keeps every bit of the last byte, an x1 right of w is
+    ; w's. A row that clamps to nothing is then ONE byte of the view's own
+    ; row written back as it was (the core's one-byte path: kept = FF)
+    mov bx, -2
+    mov cx, R3_XM
+.ml:
+    mov word [r3_lb + bx], 0
+    mov byte [r3_lm + bx], 0
+    mov word [r3_rt + bx], 0FF00h
+    dec bx
+    dec bx
+    loop .ml
+    mov word [r3_rt], 0FF00h
+    mov bx, [r3_w]
+    shl bx, 1
+    mov ax, [r3_lb + bx - 2]
+    mov dx, [r3_rt + bx]
+    mov cx, R3_XM
+.mh:
+    mov [r3_lb + bx], ax
+    mov byte [r3_lm + bx], 0FFh
+    mov [r3_rt + bx + 2], dx
+    inc bx
+    inc bx
+    loop .mh
+%if R3_P16 == 0
+    ; ...and the cores' byte tables the same, made from them: x = -R3_XM..0
+    ; and w..w + R3_XM (0's and w's own entries again, as the loop made them)
+    mov si, -R3_XM
+    mov dx, 2
+.bo:
+    mov cx, R3_XM + 1
+.bm:
+    mov bx, si
+    shl bx, 1
+    mov al, [r3_lb + bx]
+    mov [r3_lbB + si], al
+    mov al, [r3_lm + bx]
+    mov [r3_lmB + si], al
+    not al
+    mov [r3_lmN + si], al
+    mov ax, [r3_rt + bx]
+    mov [r3_rmB + si], ah
+    not ah
+    mov [r3_rmN + si], ah
+    dec al
+    mov [r3_rbB + si], al
+    inc si
+    loop .bm
+    mov si, [r3_w]
+    dec dx
+    jnz .bo
+%endif
+    call r3_dpatch
+    mov word [r3_pink], 0FFFFh      ; no ink patched yet
+    mov word [r3_pink + 2], 0FFFFh
+%if R3_P16
+    call r3_pgeom                   ; the card's cores (a VGA's or an EGA's)
+    jmp r3_pclear                   ; both pages' views black
+%else
+    ; the view width and the stride into the cores
+    mov ax, [r3_w]
+    mov [r3c_clip.w0 - 2], ax
+    mov [r3c_clip.w1 - 2], ax
+    mov [r3c_cw.w0 - 2], ax
+    mov [r3c_cw.w1 - 2], ax
+ %if R3_HC
+    jmp r3_pclear                   ; (the card's step is the cores' own)
+ %else
+    mov al, [r3_stride]
+  %assign ph 0
+  %rep 2
+    mov [r3c_clip.sb %+ ph + 2], al
+    mov [r3c_free.sb %+ ph + 2], al
+    mov [r3c_cw.sb %+ ph + 2], al
+    mov [r3c_fw.sb %+ ph + 2], al
+   %assign ph ph + 1
+  %endrep
+    mov es, [rr_ctx + RRC_COMPOSE]  ; a black view and an empty list
+    mov ax, [G(RRG_VH)]             ; (the whole view's: a sub-window's too)
+    mul word [r3_stride]
+    add ax, RR_COMP_PIX
+    shr ax, 1
+    mov cx, ax
+    xor di, di
+    xor ax, ax
+    rep stosw
+ %endif
+%endif
+.no:
+    ret
+
+; r3_fdone - SI -> a field record, DI -> the next byte record: its pieces
+; (rrrender.field_pieces), a point drawn only while R3_FPLR records are left.
+; -> DI past them. The field's constants are PATCHED into the loop (its
+; centre, the last point, the inks, the shards' and plates' masks, its mirror
+; as the signs' jumps; r3_fddraw the view and the records' limit): a piece
+; reads no variable
+r3_fdone:
+    mov ax, [si + RRSFD_CX]
+    mov [.cx + 1], ax
+    mov ax, [si + RRSFD_CY]
+    mov [.cy + 1], ax
+    mov bl, [si + RRSFD_TICK]       ; the shards' masks: TUMBLE by (tick >> 2)
+    shr bl, 1                       ; for a point whose phase is 0, by
+    shr bl, 1                       ; (tick >> 2) + 2 for the others
+    mov dl, bl
+    and bx, 3
+    mov al, [r3_ftb + bx]
+    mov [.sa + 1], al
+    xor bl, 2
+    mov al, [r3_ftb + bx]
+    mov [.sb + 1], al
+    shr dl, 1                       ; the plates' shapes likewise by (tick >> 3)
+    and dx, 3
+    mov bx, dx
+    shl bx, 1
+    mov ax, [r3_fpls + bx]
+    mov [.pa + 2], ax
+    xor bl, 4
+    mov ax, [r3_fpls + bx]
+    mov [.pb + 2], ax
+    mov dx, [si + RRSFD_SEED]
+    mov ax, [si + RRSFD_INK]        ; the inks are patched only when the
+    mov cl, [si + RRSFD_N]          ; record's seed, n, inks or embers' ink
+    mov ch, [si + RRSFD_HOT]        ; moved (a field at rest: once)
+    cmp dx, [r3_fdks]
+    jne .nk
+    cmp ax, [r3_fdks + 2]
+    jne .nk
+    cmp cx, [r3_fdks + 4]
+    je .kk
+.nk:
+    mov [r3_fdks], dx
+    mov [r3_fdks + 2], ax
+    mov [r3_fdks + 4], cx
+    mov bl, al                      ; THE INKS: ink0 the dots and the plates'
+    xor bh, bh                      ; bodies, ink1 the shards and the plates'
+    mov al, [r3_dsol + bx]          ; top rows, the hot ink the EMBERS (ink0's
+    mov [.c0 + 1], al               ; while RRSFD_COLD)
+    mov [.p0 + 1], al
+    cmp ch, RRSFD_COLD
+    je .i
+    mov bl, ch
+    mov al, [r3_dsol + bx]
+.i:
+    mov [.ce + 1], al
+    mov bl, ah
+    mov al, [r3_dsol + bx]
+    mov [.c1 + 1], al
+    mov [.p1 + 1], al
+.kk:
+    mov al, cl                      ; THE POINTS (12.10.7): n, at most
+    cmp al, RRSFD_MAXN              ; RRSFD_MAXN, of the run at (seed & 7) * 2
+    jbe .n1
+    mov al, RRSFD_MAXN
+.n1:
+    mov ah, dl
+    and ah, 7
+    mov cx, ax                      ; CL = n, CH = the run
+    mov ax, [si + RRSFD_RX]         ; THE SCALES rrx = (r rx) >> 7, rry = (r
+    cmp ax, [r3_fska]               ; ry) >> 7, a point's: made when the
+    jne .sc                         ; radii, the run or n moved
+    cmp cx, [r3_fska + 2]
+    je .ro
+.sc:
+    mov [r3_fska], ax
+    mov [r3_fska + 2], cx
+    mov word [r3_fskb], 0FFFFh      ; (and the turn made again)
+    push si
+    push dx
+    push di
+    mov bx, ax                      ; BL = rx, BH = ry
+    mov al, ch                      ; SI -> the run's first point (x 6: a
+    xor ah, ah                      ; point 3 bytes, the run 2 points a step)
+    shl ax, 1
+    mov si, ax
+    shl ax, 1
+    add si, ax
+    add si, r3_fpts + 1             ; (its r)
+    mov di, r3_frr
+    xor ch, ch
+    mov al, cl                      ; the loop's end: r3_frot + 3n
+    xor ah, ah
+    mov dx, ax
+    shl ax, 1
+    add ax, dx
+    add ax, r3_frot
+    mov [.e + 2], ax
+    jcxz .sd
+.s1:
+    mov al, [si]
+    mul bl
+    shl ax, 1
+    mov [di], ah
+    mov al, [si]
+    mul bh
+    shl ax, 1
+    mov [di + 1], ah
+    add si, 3
+    inc di
+    inc di
+    loop .s1
+.sd:
+    pop di
+    pop dx
+    pop si
+.ro:
+    mov al, [si + RRSFD_ROLL]       ; THE TURN (RR_ABI 20): X = (rrx COS[b])
+    mov ah, dh                      ; >> 7, Y = (rry COS[b - 64]) >> 7, b = the
+    and ah, 81h                     ; point's angle mirrored (x: 128 - a; y:
+    cmp ax, [r3_fskb]               ; -a) and turned by the roll; made when
+    je .k                           ; the roll, the mirror or the scales moved
+    mov [r3_fskb], ax
+    mov cl, 0D8h                    ; one mirror: NEG AL; none or both: MOV AL,
+    test ah, 80h                    ; AL (2 bytes, a no-op)
+    jz .m1
+    add al, 128                     ; (x's: + 128)
+.m1:
+    mov [.ra + 1], al
+    test ah, 81h
+    jz .m2
+    jpe .m2                         ; (both bits: even parity)
+    mov byte [.rn], 0F6h
+    mov [.rn + 1], cl
+    jmp short .m3
+.m2:
+    mov word [.rn], 0C08Ah
+.m3:
+    push si
+    push di
+    mov cl, [r3_fska + 2]           ; n
+    xor ch, ch
+    jcxz .rd
+    mov al, [r3_fska + 3]           ; the run's first point
+    xor ah, ah
+    shl ax, 1
+    mov si, ax
+    shl ax, 1
+    add si, ax
+    add si, r3_fpts
+    mov di, r3_frr
+    mov bp, r3_frot
+    mov bx, r3_fcos
+.r1:
+    mov al, [si + 2]                ; a
+.rn: neg al
+.ra: add al, strict byte 0
+    mov dh, al
+    xlat                            ; COS[b]
+    imul byte [di]
+    shl ax, 1
+    mov dl, ah                      ; X
+    mov al, dh
+    sub al, 64
+    xlat                            ; COS[b - 64] = SIN[b]
+    imul byte [di + 1]
+    shl ax, 1
+    mov al, [si]                    ; the flags
+    mov [ds:bp], al
+    mov [ds:bp + 1], dl
+    mov [ds:bp + 2], ah             ; Y
+    add si, 3
+    inc di
+    inc di
+    add bp, 3
+    loop .r1
+.rd:
+    pop di
+    pop si
+.k:
+    mov si, r3_frot                 ; SI = the turned points, BX = the masks,
+    mov bx, r3_ftab                 ; DI = the records, CX = x, BP = the byte
+    jmp .e
+.p:
+    lodsb                           ; DL = the flags: plate 80h, shard 40h,
+    mov dl, al                      ; phase 20h, ember 10h
+    lodsw                           ; AL = X, AH = Y
+    mov dh, ah
+    cbw
+.cx: add ax, strict word 0
+.w: cmp ax, strict word 0           ; (unsigned: either side)
+    jae .e
+    mov cx, ax                      ; CX = x
+    mov al, dh
+    cbw
+    neg ax                          ; (y = cy - Y)
+.cy: add ax, strict word 0
+.h: cmp ax, strict word 0
+    jae .e
+.rq: cmp di, strict word 0          ; (fewer than R3_FPLR records left: done)
+    ja .r
+    or dl, dl                       ; a PLATE: out of the loop
+    js .pl
+    mov dh, al                      ; DH = the row
+    mov bp, ax
+    shl bp, 1
+    mov bp, [ds:bp + r3_rowtab]
+    mov ax, cx
+%rep R3_SH
+    shr ax, 1
+%endrep
+    add bp, ax                      ; BP = the byte's offset
+    mov ah, dh
+    mov [di + 4], ax                ; the x byte, the row
+    mov [di], bp
+    mov al, cl                      ; the pixels: the mask table by x & pm
+    and al, R3_PM
+    test dl, 40h                    ; (the point's flags: a shard, its phase,
+    jz .d                           ; an ember)
+    test dl, 20h                    ; a SHARD: TUMBLE pixels in ink1, cut at
+    jnz .sb                         ; its byte's end
+.sa: add al, strict byte 0
+    jmp short .c1
+.sb: add al, strict byte 0
+.c1: mov ah, strict byte 0
+    jmp short .m
+.d: add al, R3_FTDOT + 8            ; a DOT: two pixels in ink0 - an EMBER's
+    test dl, 10h                    ; (ex's bit 4) in the hot ink
+    jnz .ce
+.c0: mov ah, strict byte 0
+    jmp short .m
+.ce: mov ah, strict byte 0
+.m:
+    xlat
+    not al
+    mov [di + 2], ax                ; the bits kept, the colour
+%if !R3_P16
+    not al
+    mov dl, [es:bp]                 ; plotted (the dust's r3_dplot0)
+    xor ah, dl
+    and ah, al
+    xor dl, ah
+    mov [es:bp], dl
+%endif
+    add di, R3_DKSZ
+.e: cmp si, strict word 0           ; (the last point)
+    jae .r
+    jmp .p
+.r:
+    ret
+.pl:                                ; A PLATE: AL = its row, CX = x, DL = ex:
+    push si                         ; R3_FPLR rows of its shape's masks by x &
+    push bx                         ; pm (the plate placed in x's byte), the
+    mov dh, al                      ; top one in ink1, the rest in ink0; a
+    mov bl, cl                      ; row past the view's bottom ends it
+    and bx, R3_PM
+    test dl, 20h                    ; (its phase's shape)
+    jnz .pb
+.pa: add bx, strict word 0
+    jmp short .pc
+.pb: add bx, strict word 0
+.pc:
+    mov si, cx
+%rep R3_SH
+    shr si, 1
+%endrep                             ; SI = its byte in a row
+.p1: mov ah, strict byte 0
+    mov dl, R3_FPLR
+.pr:
+.ph: cmp dh, strict byte 0
+    jae .pd
+    mov cl, dh
+    xor ch, ch
+    mov bp, cx
+    shl bp, 1
+    mov bp, [ds:bp + r3_rowtab]
+    add bp, si                      ; BP = the byte's offset
+    mov [di], bp
+    mov cx, si
+    mov ch, dh
+    mov [di + 4], cx                ; the x byte, the row
+    mov al, [bx]                    ; the row's pixels
+    not al
+    mov [di + 2], ax                ; the bits kept, the colour
+%if !R3_P16
+    not al
+    mov cl, [es:bp]                 ; plotted
+    mov ch, ah
+    xor ch, cl
+    and ch, al
+    xor cl, ch
+    mov [es:bp], cl
+%endif
+    add di, R3_DKSZ
+    add bx, R3_PM + 1
+    inc dh
+.p0: mov ah, strict byte 0
+    dec dl
+    jnz .pr
+.pd:
+    pop bx
+    pop si
+    jmp .e
+%if R3_FMT == RRF_2BPP
+r3_fplm:
+; field_plate_masks 2bpp
+    db 0FFh, 0FFh, 0FFh, 0FFh, 0FCh, 03Fh, 03Fh, 03Fh, 0FCh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh
+    db 03Ch, 00Fh, 00Fh, 00Fh, 0FFh, 0FFh, 0FFh, 0FFh, 0F0h, 03Ch, 00Fh, 00Fh, 03Fh, 03Fh, 03Fh, 03Fh
+
+%elif R3_FMT == RRF_1BPP
+r3_fplm:
+; field_plate_masks 1bpp
+    db 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 07Ch, 03Eh, 01Fh, 01Fh, 01Fh, 01Fh, 01Fh, 01Fh
+    db 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh
+    db 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 003h
+    db 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh
+    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h
+    db 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 00Fh, 01Ch, 00Eh, 007h, 007h, 007h, 007h, 007h, 007h
+
+%else
+r3_fplm:
+; field_plate_masks planar16
+    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h
+    db 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 007h
+    db 060h, 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh
+    db 0C0h, 060h, 030h, 018h, 00Ch, 006h, 003h, 003h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 007h
+%endif
+
+; r3_lapc - the pieces of a line walked by R3UX / R3UY (rrrender.line_pieces),
+; RECKONED: the walk's minor coordinate at step i is the start's plus
+; floor((i dmin + dmaj - 1 - e0) / dmaj), e0 = dmaj >> 1 (Bresenham's err
+; stays in [0, dmaj)), so from one boundary (i = jK) to the next it gains
+; Q or Q + 1, K dmin = Q dmaj + R, by a remainder carried from piece to
+; piece - one MUL and one DIV a line. A piece is its two boundary points'
+; box (r3_pxbox's rule, nothing to clamp in the view), into r3_lndraw's
+; [r3_lfdst], the count at [r3_lfcnt]; [r3_lfast] says they are made. The
+; remainder lives in BX, the boundary in (SI, BP); some 250 cycles a piece.
+; In: SI = x0, BP = y0, the line's r3_l* set by .gen. Keeps every register.
+r3_lapc:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    mov ax, [r3_ldx]                ; AX = dmaj, CX = dmin
+    mov cx, [r3_ldy]
+    mov bx, [r3_lk]                 ; BX = K signed as the major runs, DX =
+    mov dx, 1                       ; the minor's sign
+    cmp [r3_lnx1], si
+    jge .px
+    neg dx
+.px:
+    mov byte [r3_lay], 0
+    cmp cx, ax
+    jbe .xm
+    xchg ax, cx                     ; y major: the minor is x (DX), the
+    cmp word [r3_lsy], 0            ; major y
+    jge .py
+    neg bx
+.py:
+    mov byte [r3_lay], 1
+    jmp short .st
+.xm:
+    or dx, dx                       ; x major: the major is x, the minor y
+    jge .pz
+    neg bx
+.pz:
+    mov dx, [r3_lsy]
+.st:
+    mov [r3_lagk], bx
+    mov [r3_lac], dx
+    mov [r3_lamj], ax
+    mov bx, [r3_lk]                 ; pieces: ceil(n / K)
+    push ax
+    add ax, bx
+    dec ax
+    xor dx, dx
+    div bx
+    mov [r3_lnch], al
+    mov bx, [r3_lfcnt]
+    mov [bx], al
+    mov ax, [r3_lk]                 ; K dmin = Q dmaj + R (Q signed)
+    mul cx
+    div word [r3_lamj]
+    cmp word [r3_lac], 0
+    jge .pq
+    neg ax
+.pq:
+    mov [r3_laq], ax
+    mov [r3_laR], dx
+    pop bx                          ; BX = r = dmaj - 1 - e0
+    mov ax, bx
+    shr ax, 1
+    sub bx, ax
+    dec bx
+    mov di, [r3_lfdst]
+    mov byte [r3_lfast], 1
+.p:
+    dec byte [r3_lnch]              ; the last piece ends at the end
+    jnz .m
+    mov cx, [r3_lnx1]
+    mov dx, [r3_lny1]
+    call .box
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.m:
+    mov ax, [r3_laq]                ; the minor's gain, Q or Q + 1 (signed)
+    add bx, [r3_laR]
+    cmp bx, [r3_lamj]
+    jb .r
+    sub bx, [r3_lamj]
+    add ax, [r3_lac]
+.r:
+    mov cx, si                      ; (CX, DX) = the next boundary
+    mov dx, bp
+    cmp byte [r3_lay], 0
+    jne .y
+    add cx, [r3_lagk]
+    add dx, ax
+    jmp short .b
+.y:
+    add cx, ax
+    add dx, [r3_lagk]
+.b:
+    call .box
+    jmp short .p
+.box:                               ; (SI, BP) .. (CX, DX) -> [DI], the next
+    mov ax, si                      ; start; keeps BX
+    mov si, cx
+    cmp ax, cx
+    jle .c
+    xchg ax, cx
+.c:
+ %rep R3_SH
+    shr ax, 1
+ %endrep
+    mov [di], al
+    add cx, R3_PM + 1
+ %rep R3_SH
+    shr cx, 1
+ %endrep
+    mov [di + 2], cl
+    mov ax, bp
+    mov bp, dx
+    cmp ax, dx
+    jle .d
+    xchg ax, dx
+.d:
+    mov [di + 1], al
+    inc dx
+    mov [di + 3], dl
+    add di, 4
+    ret
+
+%if R3_P16 == 0                    ; COMPOSE's, at the format's bits a pixel
+    R3WALKX r3_lw0, R3_FMT, 1       ; (the planar walks are rr3dp.inc's)
+    R3WALKX r3_lw1, R3_FMT, -1
+    R3WALKY r3_lw2, R3_FMT, 1
+    R3WALKY r3_lw3, R3_FMT, -1
+    R3UX r3_lu0, 1, 3, R3_FMT, r3_lw0
+    R3UX r3_lu1, -1, 3, R3_FMT, r3_lw1
+    R3UY r3_lu2, 1, 3, R3_FMT
+    R3UY r3_lu3, -1, 3, R3_FMT
+r3_lwalk:   dw r3_lw0, r3_lw1, r3_lw2, r3_lw3, r3_lu0, r3_lu1, r3_lu2, r3_lu3
+%endif
+
+%include "rr3dnav.inc"              ; THE NAV EXTENSION (REGULUS-SPEC 17.9)
 r3_ppat:                            ; every R3PLOT's two immediates (the
 %assign k 0                         ; planar walks' too)
 %rep R3NPLOT
             dw ..@r3_pw %+ k - 2, ..@r3_ph %+ k - 2
  %assign k k + 1
 %endrep
-
-%include "rrtables.inc"             ; GENERATED (build/rrgen/): tools/rrtables.py
-%if RRBD_TPL0 != RR_TPL_K0 || RRBD_TPLMAX != RR_TPL_KMAX
- %error "r3_tpl: rrabi's template kinds are not tools/rrbdtpl.py's"
-%endif
-%define RRINK_FMT R3_FMT            ; (the build's format's inks alone)
-%include "rrinks.inc"
-%include "rrgeom.inc"
-%include "rrmodels.inc"             ; GENERATED: tools/rrmodel.py build --emit
-%if rrmdl_gunship - rrmdl_fighter > RRP_GUEST || rrmdl_raider - rrmdl_gunship > RRP_GUEST || rrmdl_station - rrmdl_raider > RRP_GUEST || rrmdl_gunship < rrmdl_fighter || rrmdl_raider < rrmdl_gunship || rrmdl_station < rrmdl_raider
- %error "r3_gload: a built-in ship's blob is the gap to the next (rrmodels.inc's order) and fits the guest slot"
-%endif
-
-; THE SITES R3D PATCHES IN ITS OWN IMAGE, as assembled (r3_exit): GENERATED
-; by tools/rrsites.py out of the first pass's listing and image, R3_SITES
-; on the second pass. A fixed capacity, so both passes lay the image out
-; alike (the Makefile; REGULUS-SPEC 7.4). Last in the image: nothing after
-; it is a site
-%if R3_P16
-R3_NSITE    equ 168                 ; (143 sites in R3DP: 25 spare)
-%else
-R3_NSITE    equ 212                 ; (207, 207 and 195 sites in R3DH, R3DC, R3DK: five spare)
-%endif
 r3_sites:
 %ifdef R3_SITES
 %include R3_SITES
@@ -7589,11 +7625,30 @@ r3_sites:
             dw 0
 
 ; --- bss ---------------------------------------------------------------------
-%assign R3_BSSN 0
-%macro R3VAR 2
-%1 equ rr_image_end + R3_BSSN
- %assign R3_BSSN R3_BSSN + (%2)
-%endmacro
+; THE SAME OFFSETS IN EVERY BUILD (REGULUS-SPEC 7.5.1): the bss is two
+; lists. R3VAR's are the SHARED vars - the same names, sizes and order in
+; all four builds - laid from R3_B0: the BASE build's (rr3dh's) own image
+; end, which the Makefile hands every other build as R3_BSS0 (its image is
+; no longer: the format's code is the shorter part), so a shared var sits
+; at ONE address in all four and the deltas carry no address step for it.
+; R3VARF's are a format's own (its sizes, its conditionals), in GROUPS
+; that stay contiguous (R3FMT opens one: a table and its margin, a block
+; one routine walks): each group goes into the GAP between this build's
+; image end and R3_B0 when it still fits there (first fit, in order), else
+; after the shared vars - so the gap costs no RAM it can be filled with.
+; A build longer than the base lays the shared vars at its own end (R3_B0
+; = R3_E): correct, only a larger delta. The base (no R3_BSS0) has no gap
+%ifndef R3_BSS0
+ %assign R3_BSS0 0
+%endif
+R3_E        equ rr_image_end - rr_hdr
+R3_B0       equ R3_E + (R3_BSS0 - R3_E) * (R3_BSS0 > R3_E)
+R3_GAP      equ R3_B0 - R3_E
+%assign R3_BSSN 0                   ; the shared vars' bytes so far
+%assign R3_FG 0                     ; format groups so far
+%assign R3_FN 0                     ; ...and the open one's bytes
+R3_FL1      equ 0                   ; (group g: R3_FL bytes in the gap and
+R3_FH1      equ 0                   ; R3_FH after the shared vars before it)
 %if R3_FMT == RRF_1BPP
 R3_WMAX     equ 448                     ; the widest view the tables hold
 R3_HMAX     equ 208                     ; ...and the tallest (the format's
@@ -7679,7 +7734,8 @@ R3VAR r3_fkp, 2
 R3VAR r3_ly1, 2                     ; the edges' bottom rows
 R3VAR r3_ry1, 2
 %if R3_P16
-R3VAR r3_cvtp, 2
+ R3FMT
+R3VARF r3_cvtp, 2
 %endif
 R3VAR r3_fc, 2
 R3VAR r3_bend, 2
@@ -7764,10 +7820,11 @@ R3VAR r3_ubox, 4                    ; r3_pair: the union (r3_fillil: the box)
 R3VAR r3_nil, 2                     ; r3_put: interlaced rectangles kept...
 R3VAR r3_ilr, 8                     ; ...in these (at most two)
 R3VAR r3_nfull, 1                   ; the list's rectangles before them
+    R3FMT
 %if R3_P16
-R3VAR r3_lsv, 8
+R3VARF r3_lsv, 8
 %else
-R3VAR r3_lsv, 16                    ; r3_laceon: the phase-1 entries' bytes
+R3VARF r3_lsv, 16                   ; r3_laceon: the phase-1 entries' bytes
 %endif
 R3VAR r3_ilon, 1                    ; 4: interlace-aware (r3_iltab's patches in)
 R3VAR r3_ilc, 1                     ; this frame's backdrop box is interlaced
@@ -7831,10 +7888,11 @@ R3VAR r3_pcvp, 2                    ; the next face's, and the level and
 R3VAR r3_pcvk, 3                    ; prop they were made for
 R3VAR r3_cvon, 1                    ; r3_convlevel converts (else walks)
 R3VAR r3_pbox, 8                    ; ...its drawn faces' px and rows (r3_pface)
+    R3FMT
 %if R3_P16
-R3VAR r3_pink, 4                    ; the ink each core's sites hold (x2)
+R3VARF r3_pink, 4                   ; the ink each core's sites hold (x2)
 %else
-R3VAR r3_pink, 8                    ; (and the WHITE cores', r3_kink's)
+R3VARF r3_pink, 8                   ; (and the WHITE cores', r3_kink's)
 %endif
 R3VAR r3_dkA, R3_DKSZ * R3_DKMAX  ; the dust drawn (r3_dstep's records, then
 R3VAR r3_dkB, R3_DKSZ * R3_DKMAX  ; the fields' pieces), this frame's and last
@@ -7892,30 +7950,41 @@ R3VAR r3_lex, 2
 R3VAR r3_ley, 2
 R3VAR r3_dkp, 2
 R3VAR r3_dsol, RR_NMAT * 8          ; each ink's dot colour as a solid byte
-R3VAR r3_rowtab, 2 * (R3_HMAX + 1)  ; COMPOSE offset of each view row
-R3VAR r3_lbm, 2 * R3_XM             ; (each by-x table R3_XM entries wider
-R3VAR r3_lb, 2 * (R3_WMAX + R3_XM)  ; each side: the margins, 11.3.3.2)
-R3VAR r3_lmm, 2 * R3_XM             ; by x0: the first byte; by x0: its bits
-R3VAR r3_lm, 2 * (R3_WMAX + R3_XM)  ; kept (even bytes), and
+    R3FMT                           ; (each table with its margin: a group)
+R3VARF r3_rowtab, 2 * (R3_HMAX + 1)  ; COMPOSE offset of each view row
+    R3FMT
+R3VARF r3_lbm, 2 * R3_XM             ; (each by-x table R3_XM entries wider
+R3VARF r3_lb, 2 * (R3_WMAX + R3_XM)  ; each side: the margins, 11.3.3.2)
+    R3FMT
+R3VARF r3_lmm, 2 * R3_XM             ; by x0: the first byte; by x0: its bits
+R3VARF r3_lm, 2 * (R3_WMAX + R3_XM)  ; kept (even bytes), and
 r3_pix      equ r3_lm + 1           ; by x: the pixel's own bits (odd bytes)
-R3VAR r3_rtm, 2 * R3_XM
-R3VAR r3_rt, 2 * (R3_WMAX + 1 + R3_XM)  ; by x1: the last byte, its bits
+    R3FMT
+R3VARF r3_rtm, 2 * R3_XM
+R3VARF r3_rt, 2 * (R3_WMAX + 1 + R3_XM)  ; by x1: the last byte, its bits
 %if R3_P16 == 0                     ; THE CORES' BYTE TABLES, indexed by the
-R3VAR r3_lbBm, R3_XM                ; edge registers themselves (SI, BX): by
-R3VAR r3_lbB, R3_WMAX + 1 + R3_XM   ; x0 the first byte and its bits kept; by
-R3VAR r3_lmBm, R3_XM                ; x1 the last byte LESS ONE and its bits
-R3VAR r3_lmB, R3_WMAX + 1 + R3_XM   ; kept (r3_setgeom) - each with the by-x
-R3VAR r3_rbBm, R3_XM                ; tables' R3_XM margins (11.3.3.2)
-R3VAR r3_rbB, R3_WMAX + 1 + R3_XM
-R3VAR r3_rmBm, R3_XM
-R3VAR r3_rmB, R3_WMAX + 1 + R3_XM
-R3VAR r3_lmNm, R3_XM                ; ...and the WHITE cores' complements:
-R3VAR r3_lmN, R3_WMAX + 1 + R3_XM   ; the bits DRAWN
-R3VAR r3_rmNm, R3_XM
-R3VAR r3_rmN, R3_WMAX + 1 + R3_XM
-R3VAR r3_tlm, 8                     ; (r3_setgeom's: by phase, the bits kept,
-R3VAR r3_tpix, 8                    ; the pixel's own, the last byte's kept)
-R3VAR r3_trm, 8
+    R3FMT
+R3VARF r3_lbBm, R3_XM                ; edge registers themselves (SI, BX): by
+R3VARF r3_lbB, R3_WMAX + 1 + R3_XM   ; x0 the first byte and its bits kept; by
+    R3FMT
+R3VARF r3_lmBm, R3_XM                ; x1 the last byte LESS ONE and its bits
+R3VARF r3_lmB, R3_WMAX + 1 + R3_XM   ; kept (r3_setgeom) - each with the by-x
+    R3FMT
+R3VARF r3_rbBm, R3_XM                ; tables' R3_XM margins (11.3.3.2)
+R3VARF r3_rbB, R3_WMAX + 1 + R3_XM
+    R3FMT
+R3VARF r3_rmBm, R3_XM
+R3VARF r3_rmB, R3_WMAX + 1 + R3_XM
+    R3FMT
+R3VARF r3_lmNm, R3_XM                ; ...and the WHITE cores' complements:
+R3VARF r3_lmN, R3_WMAX + 1 + R3_XM   ; the bits DRAWN
+    R3FMT
+R3VARF r3_rmNm, R3_XM
+R3VARF r3_rmN, R3_WMAX + 1 + R3_XM
+    R3FMT
+R3VARF r3_tlm, 8                    ; (r3_setgeom's: by phase, the bits kept,
+R3VARF r3_tpix, 8                   ; the pixel's own, the last byte's kept)
+R3VARF r3_trm, 8
 %endif
 R3VAR r3_dseg, 2                    ; this frame's target: COMPOSE or a page
 R3VAR r3_nvx, RRSNX_SIZE            ; THE NAV EXTENSION (rr3dnav.inc): its copy,
@@ -7938,7 +8007,8 @@ R3VAR r3_nstk, 1                    ; their lines (r3_sc's line records)
 R3VAR r3_stk, R3_NSTRK * RRSC_LINESZ
 R3VAR r3_stkm, 2                    ; a streak's major delta (r3_stkln)
 %if R3_HC
-R3VAR r3_stkfx, 2                   ; ...and on the card its row step's wrap
+ R3FMT
+R3VARF r3_stkfx, 2                  ; ...and on the card its row step's wrap
 %endif
 R3VAR r3_hwq, 2                     ; a MARKER's half-width a row (8.8),
 R3VAR r3_mkx, 2                     ; ...its centre, half-width and half
@@ -7961,29 +8031,39 @@ R3VAR r3_sub, 4                     ; the SUB-WINDOW: the packet's x, y, w, h,
 R3VAR r3_subon, 1                   ; that one is drawn in,
 R3VAR r3_suboff, 2                  ; ...its first byte from the view's
 %if R3_HC
-R3VAR r3_hvy, 2                     ; ...on the card: its VY and VXB
-R3VAR r3_hvxb, 2
+ R3FMT
+R3VARF r3_hvy, 2                   ; ...on the card: its VY and VXB
+R3VARF r3_hvxb, 2
 %endif
 %if R3_P16
-R3VAR r3_cvtt, 8                    ; the card's cores (r3_cvtv's shape)...
-R3VAR r3_patv, 4                    ; ...and pattern patchers
-R3VAR r3_vga, 1                     ; a VGA (write mode 3), not an EGA
+ R3FMT
+R3VARF r3_cvtt, 8                  ; the card's cores (r3_cvtv's shape)...
+R3VARF r3_patv, 4                  ; ...and pattern patchers
+R3VARF r3_vga, 1                   ; a VGA (write mode 3), not an EGA
 %endif
 %if R3_HC
-R3VAR r3_lstt, 2                    ; a tested walk's row steps (r3_hstdn/up)
-R3VAR r3_lfix, 2                    ; ...an untested one's wrap (R3HSTEP)
-R3VAR r3_ljmp, 2                    ; the unrolled walks' entry
+ R3FMT
+R3VARF r3_lstt, 2                  ; a tested walk's row steps (r3_hstdn/up)
+R3VARF r3_lfix, 2                  ; ...an untested one's wrap (R3HSTEP)
+R3VARF r3_ljmp, 2                  ; the unrolled walks' entry
 %endif
 %if R3_PG
-R3VAR r3_hown, 2                    ; the page the live history belongs to
-R3VAR r3_kprv, R3_HSZ               ; THE OTHER PAGE's history (r3_hswap):
-R3VAR r3_kndp, 1                    ; its boxes, dust and lines' pieces, and
-R3VAR r3_kpnln, 1                   ; the buffers they are in
-R3VAR r3_kdkp, 2
-R3VAR r3_klpp, 2
-R3VAR r3_klnp, 2
-R3VAR r3_dkC, R3_DKSZ * R3_DKMAX  ; the third buffers a second page needs
-R3VAR r3_lpC, R3_LMAXP * 4 * R3_NLE
-R3VAR r3_lnC, R3_NLE
+ R3FMT
+R3VARF r3_hown, 2                  ; the page the live history belongs to
+R3VARF r3_kprv, R3_HSZ             ; THE OTHER PAGE's history (r3_hswap):
+R3VARF r3_kndp, 1                  ; its boxes, dust and lines' pieces, and
+R3VARF r3_kpnln, 1                 ; the buffers they are in
+R3VARF r3_kdkp, 2
+R3VARF r3_klpp, 2
+R3VARF r3_klnp, 2
+    R3FMT
+R3VARF r3_dkC, R3_DKSZ * R3_DKMAX  ; the third buffers a second page needs
+    R3FMT
+R3VARF r3_lpC, R3_LMAXP * 4 * R3_NLE
+    R3FMT
+R3VARF r3_lnC, R3_NLE
 %endif
-    RR_MODULE_END R3_BSSN
+    R3FCLOSE
+R3_SHN      equ R3_BSSN             ; the shared vars' bytes
+%assign R3_FGN R3_FG + 1
+    RR_MODULE_END R3_B0 - R3_E + R3_SHN + R3_FH%[R3_FGN]

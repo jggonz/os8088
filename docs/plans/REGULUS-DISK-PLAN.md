@@ -1,0 +1,94 @@
+# Regulus Run: the disk plan
+
+Started 2026-12-09 from a fresh inventory of `REGULUS.O88` (283,998 bytes,
+278 clusters of a 360KB disk's 354). This is a plan: it records what was
+measured, what the owner decided, and what is held in reserve. It is not
+the contract; `docs/REGULUS-SPEC.md` is.
+
+Every time below is on the 4.77 MHz 8088, measured in MartyPC cycles on a
+5150 with CGA unless it says estimated.
+
+## Where the bytes were (2026-12-09)
+
+| category | on disk | share |
+|---|---:|---:|
+| code | 158,348 | 55.8% |
+| tables | 29,341 | 10.3% |
+| text | 27,706 | 9.8% |
+| portraits | 19,265 | 6.8% |
+| 2D art | 16,764 | 5.9% |
+| 3D models | 15,006 | 5.3% |
+| window title picture | 9,068 | 3.2% |
+| music and effects | 4,228 | 1.5% |
+| container | 3,328 | 1.2% |
+| demo recording, zero fill | 943 | 0.4% |
+
+Per-adapter variants a given machine never uses were 46,424 of those bytes.
+The first door took 22.23 s: about 17.5 s of disk I/O in 38 int 13h calls
+and 11 file reads, 3.4 s of decoding.
+
+## Decided
+
+| item | state |
+|---|---|
+| Same offsets in every R3D and VID build | landed, REGULUS-SPEC 7.5.1: 9,840 bytes |
+| The everything part: one LZB stream of everything every machine loads, and one kit part per adapter | in work |
+| Each machine reads only its own portrait store | part of the kit |
+| Maths tables generated at INIT | in work |
+| CGA portraits derived from the 16-colour store | pending the owner's look at how close the result is |
+| Window picture stored chunky | to follow the everything part |
+
+## Held in reserve
+
+Both are sound and measured. Neither is taken now because each costs load
+time for its bytes. They stay legitimate options for a later size pass.
+
+### Face normals computed when a model loads
+
+Normals are about a third of the model bytes. Computing them on the guest
+saves about 5.5KB packed (estimated; 4.0KB measured on the props alone).
+
+- The guest routine (Newell's method with byte products, a gcd by `div`,
+  the shade by a three-step 32-bit search) reproduces the shipped normals
+  byte for byte on all 1,220 faces.
+- It costs 13,643 cycles a face. All at the door that is +3.49 s, net
+  +3.2 s after the smaller read.
+- Per prop at first use it is +0.094 s a prop and +0.46 s at R3D's INIT,
+  which shows as hitches in play.
+- The host generator would have to use the same integer algorithm, held
+  exact by a host proof.
+
+### The low cockpit composer as a delta against the high one
+
+`rrckl` and `rrckh` are one source built twice. Shipping `rrckl` as an
+`rrdelta` against `rrckh` saves 1,939 bytes packed (measured).
+
+- It costs about +0.6 s at a CGA or VGA door: the base must be read and
+  decoded first (+0.13 s decode, +0.03 s to apply, and one more read).
+- Inside a per-adapter kit the extra read may disappear, so re-measure it
+  there before deciding.
+
+## Looked at and dropped
+
+- **Globals through a pinned base register.** Up to 5KB packed with
+  today's per-member streams, but about zero once the modules share one
+  stream, and every version buildable without freeing a register grows the
+  file. No register is free.
+- **Merging the flight and shell groups without merging their streams.**
+  8 bytes.
+- **Splitting code into opcode and operand streams.** 2 to 5% worse.
+
+## Codecs (measured over everything the OS ships)
+
+| codec | size against LZ4 | decode time on code against LZ4 | decoder bytes |
+|---|---:|---:|---:|
+| LZ4 as shipped | 0 | 1.00 | 175 |
+| LZSA1, token-priced parse | −5.6% | 1.07 to 1.10 | 221 |
+| LZSA2 | −13.6% | 2.20 to 2.34 | 342 |
+| LZB as shipped | −12.8% | 3.00 to 3.14 | 156 |
+
+A point between LZ4 and LZB exists but is small. Adopting LZSA1 OS-wide
+would need a package-header format change, because all eight flag bits are
+taken. Two cheaper findings came out of the same work: a token-priced LZ4
+parse decodes 3 to 11% faster for +0.1% bytes with no format change, and
+LZSA2 matches LZB's size at about 0.7 of its decode time.

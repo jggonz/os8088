@@ -5,6 +5,7 @@ shares its source (docs/REGULUS-SPEC.md 7.5, `RR_ABI` 49).
     python3 tools/rrdelta.py BASE.bin TARGET.bin -o TARGET.rrd
     python3 tools/rrdelta.py --check TARGET.rrd BASE.bin TARGET.bin
     python3 tools/rrdelta.py --measure BASE.bin TARGET.bin [...]
+    python3 tools/rrdelta.py --bss0 BASE.bin         # the base's image end
 
 R3D is one source assembled once a format, VID one source once an adapter
 (REGULUS-SPEC 11.5, 13), SCR shares NAV's tables and arithmetic as source
@@ -39,6 +40,11 @@ The build FAILS here unless applying the delta to the base reproduces the
 target exactly (and --check says the same of a file already written), so a
 delta that would load a wrong image cannot ship. A future build of the same
 source is one more delta: a row, a `--part`, a Makefile line.
+
+--bss0 prints the BASE's image end (its header's RRH_IMAGE word): the
+Makefile hands it to the other builds of R3D and VID as R3_BSS0 / VID_BSS0,
+and they lay their SHARED bss from there, so a shared var has one address
+in every build and the delta under it is 0 (REGULUS-SPEC 7.5.1).
 """
 import argparse
 import difflib
@@ -185,9 +191,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", metavar="RRD")
     ap.add_argument("--measure", action="store_true")
+    ap.add_argument("--bss0", action="store_true")
     ap.add_argument("-o", dest="out")
     ap.add_argument("files", nargs="+")
     a = ap.parse_args()
+    if a.bss0:
+        img = open(a.files[0], "rb").read()
+        if img[:4] != b"RRM1":
+            raise SystemExit("rrdelta: %s is not a module" % a.files[0])
+        print(struct.unpack_from("<H", img, 8)[0])
+        return 0
     if a.check:
         base, tgt = (open(p, "rb").read() for p in a.files[:2])
         d = open(a.check, "rb").read()
