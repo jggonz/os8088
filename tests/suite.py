@@ -5832,7 +5832,7 @@ SOAK = [
         "freed by the wake",
         needs=("marty",), serial=True,
         wants=("build/os8088-720.img", "build/apps720.img")),
-    Row("rainsave", "soak", py("tests/rainsave.py"), 27.0,
+    Row("rainsave", "soak", py("tests/rainsave.py"), 31.0,
         "do Rain, Wind and Rain and Digital Rain leave NOTHING behind? "
         "(SPEC.md 79.5.13-14) Each erases by replacing - a drop's band covers "
         "last frame's streak, a column blanks the cell its tail leaves - so "

@@ -24,7 +24,9 @@ Five things, and each of them has already been the failure it checks for:
      read inside a gfx-lock hold, and `fpg_finish` paints §12.8's widget span
      back at the END of that hold - so a clear inside the same hold leaves an
      80-pixel white block in the bar for the whole session. The top MBAR_H
-     rows are counted directly.
+     rows are searched for the block's SHAPE - a lit run of BAR_RUN pixels
+     in BAR_ROWS rows - with the desktop's own white bar as the detector's
+     positive control (`bar_runs`).
 
   5. **All three fallbacks reach the blanker** (SPEC.md 79.1): no mode
      ticked, a file that is not there, and `[ss_mins]` = 0 meaning off. The
@@ -45,6 +47,8 @@ import os88marty                                            # noqa: E402
 import os88geom                                             # noqa: E402
 
 MBAR_H = 20
+BAR_RUN = 64                     # a lit run this long in a bar row is a BLOCK
+BAR_ROWS = 8                     # ...and this many such rows fail check 4
 MODES = [("cube", 1), ("starfield", 2), ("shapes", 4), ("sea life", 8),
          ("coffee", 16), ("rain", 32), ("wind", 64), ("matrix", 128)]
 IDLE_SOON = b"\x1c\x00"          # 28 ticks, about a second and a half
@@ -95,6 +99,30 @@ def lit(m):
         return sum(sum(r) for r in rows), sum(sum(r) for r in rows[:MBAR_H])
     w, h, d = m.fbuf()
     return _rgb_lit(d), _rgb_lit(d[:w * MBAR_H * 3])
+
+
+def bar_runs(m, run=BAR_RUN):
+    """Rows of the menu bar holding a lit run of `run` pixels or more.
+
+    That is the SHAPE of check 4's defect: fpg_finish's span is 80 x 19 solid
+    pixels, so it puts a long run in nearly every bar row. A count of lit
+    pixels cannot tell it from content - Digital Rain's glyph columns put 758
+    lit pixels in those rows and are no block - but no mode draws a run this
+    long: a glyph is 8 wide, a streak 1, the widest sprite 44.
+    """
+    if not PLANAR:
+        w, h, rows = m.vram()
+        bar = [bytes(r[:w]) for r in rows[:MBAR_H]]
+    else:
+        w, h, d = m.fbuf()
+        t = d[:w * MBAR_H * 3].translate(_NZ)
+        bar = [bytes(a | b | c for a, b, c in
+                     zip(t[y * w * 3:(y + 1) * w * 3:3],
+                         t[y * w * 3 + 1:(y + 1) * w * 3:3],
+                         t[y * w * 3 + 2:(y + 1) * w * 3:3]))
+               for y in range(MBAR_H)]
+    want = b"\x01" * run
+    return sum(1 for r in bar if want in r)
 
 
 def memlit(m):
@@ -185,6 +213,15 @@ def main():
         seg = m.sym("ss_row") + 2                   # DRVR_SEG
         desk, deskbar = lit(m)
         deskmem = memlit(m)
+        # THE BLOCK DETECTOR'S POSITIVE CONTROL: the desktop's own menu bar is
+        # a white band with black words, so it reads as a block on every row
+        # it has. A detector that cannot see that cannot see the defect.
+        deskruns = bar_runs(m)
+        print("desktop menu bar: %d of %d rows hold a %d-pixel lit run"
+              % (deskruns, MBAR_H, BAR_RUN))
+        if deskruns < BAR_ROWS:
+            print("  ...so check 4's detector is blind: 1 finding")
+            return 1
         print("desktop (%s, %s): %d lit, %d of them in the menu bar; "
               "%d lit in memory"
               % (vt, "fbuf + plane 0" if PLANAR else "vram", desk, deskbar,
@@ -217,15 +254,18 @@ def main():
             except os88marty.MartyError:
                 pass                                # ...and lit= says so
             total, bar = lit(m)
+            runs = bar_runs(m)
             # A MODE MAY LEGITIMATELY DRAW IN THE BAR'S ROWS - a figure is
             # placed anywhere and a fish swims at any height - so the bar
             # test is for a BLOCK and not for silence: fpg_finish's span is
-            # 80 x 19 = 1,520 solid pixels, and the busiest mode measured
-            # here puts 73 up there. The floor on `total` is the starfield's:
-            # 28 mostly-single-pixel stars, of which about 20 are on screen.
-            ok = total > 10 and image and bar < 600
-            print("  %-10s image=%04X  lit=%-5d bar=%-4d %s"
-                  % (name, image, total, bar, "" if ok else "<-- WRONG"))
+            # 80 x 19 = 1,520 solid pixels. It WAS a count (bar < 600), which
+            # held while the busiest mode put 73 up there and failed the day
+            # Digital Rain put 758 - glyphs, not a block - so it is the
+            # block's shape now (bar_runs). The floor on `total` is the
+            # starfield's: 28 mostly-single-pixel stars, about 20 on screen.
+            ok = total > 10 and image and runs < BAR_ROWS
+            print("  %-10s image=%04X  lit=%-5d bar=%-4d runs=%-2d %s"
+                  % (name, image, total, bar, runs, "" if ok else "<-- WRONG"))
             bad += not ok
             if a.coffee_art and name == "coffee":
                 art = coffee_claims(m, image)
