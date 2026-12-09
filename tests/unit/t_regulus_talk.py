@@ -126,9 +126,9 @@ def main():
     finally:
         R.cond = keep
     check(tr[1][0] != "grey", "red arm: a dropped requirement lets a player with no food feed them")
-    # ONLY CARGO (the owner, 2026-12-08): trade goods, items 1-I_GOODS (9:
-    # ROCK since RR_ABI 96) - a weapon,
-    # a utility, a part or an instance in the hold is not cargo
+    # ONLY CARGO (the owner, 2026-12-08): trade goods, the ITF_GOODS items
+    # (REGULUS-SPEC 19.18.16) - a weapon, a utility, a part, an instance,
+    # the pilot's EFFECTS or mission CRATE in the hold is not cargo
     import rrship as RS
     gun = RS.weapon_item(1)
     c, tr = R.play(pr, [2], R.ctx_new(credits=100, v=[300, 0], hold=[(gun, 1), (RS.I_ARMOURY, 1)]),
@@ -140,8 +140,10 @@ def main():
                    topic="PARLEY")
     eq((c["outcome"], c["hold"]), ("leave", [(gun, 1), (RS.I_ARMOURY, 1)]),
        "goods and a weapon: the goods handed over, the weapon and the instance kept")
-    eq(RS.hold_surrender([(RS.I_GOODS, 2), (RS.I_GOODS + 1, 1), (0, 0)]),
-       [(0, 0), (RS.I_GOODS + 1, 1), (0, 0)], "hold_surrender: items 1-I_GOODS only")
+    eq(RS.hold_surrender([(RS.I_ROCK, 2), (RS.I_ROCK + 1, 1), (RS.I_BOOTLEG, 3), (RS.I_EFFECTS, 1),
+                          (RS.I_CRATE, 1), (0, 0)]),
+       [(0, 0), (RS.I_ROCK + 1, 1), (0, 0), (RS.I_EFFECTS, 1), (RS.I_CRATE, 1), (0, 0)],
+       "hold_surrender: the ITF_GOODS items only")
     # RED ARM: the old rule (every cell emptied) loses the weapon - caught
     keep = RS.hold_surrender
     RS.hold_surrender = lambda h: [(0, 0)] * len(h)

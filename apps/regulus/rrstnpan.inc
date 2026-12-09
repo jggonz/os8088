@@ -865,10 +865,21 @@ st_pgood:
     call st_dnum
     jmp st_plr
 .l2:
-    mov bl, [st_pit]
+    mov bl, [st_pit]            ; (19.18.16) one of the five goods more:
+    xor bh, bh                  ; docked, its KIND here (st_g2k: MADE
+    sub bl, STN_IG2             ; HERE, WANTED HERE), the words after the
+    cmp bl, STN_NG2             ; first STN_NGDESC items'
+    jae .l2a
+    cmp byte [st_scr], 0
+    je .lx
+    mov bl, [st_g2k + bx]
+    add bl, STN_NGDESC
+    jmp short .l2b
+.l2a:
+    add bl, STN_IG2
     cmp bl, STN_NGDESC
     jae .lx
-    xor bh, bh
+.l2b:
     shl bx, 1
     mov si, [stn_gdesc + bx]
     or si, si

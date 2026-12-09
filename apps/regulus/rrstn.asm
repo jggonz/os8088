@@ -295,6 +295,43 @@ st_fsave:
 .x:
     ret
 
+; st_g2s - (REGULUS-SPEC 19.18.16, rrship.g2_kind) THE FIVE GOODS MORE's
+; KIND at this station, after st_srec, into st_g2k: 1 the station MAKES it,
+; 2 WANTS it, 0 neither - bit model & 15, bit faction + 9 of stn_g2mk /
+; stn_g2wn (a faction 0 none). st_iprice's bias and the panel's word read
+; it. Clobbers AX BX CX DX SI DI
+st_g2s:
+    mov cl, [st_smod]
+    and cl, 15
+    mov di, 1
+    shl di, cl                  ; DI = the station's bits
+    mov cl, [st_sfac]
+    dec cx
+    cmp cl, 6
+    jae .f
+    add cl, 10
+    mov ax, 1
+    shl ax, cl
+    or di, ax
+.f:
+    xor si, si
+.g:
+    mov bx, si
+    shl bx, 1
+    mov dl, 1
+    test di, [stn_g2mk + bx]
+    jnz .k
+    inc dx
+    test di, [stn_g2wn + bx]
+    jnz .k
+    mov dl, 0
+.k:
+    mov [st_g2k + si], dl
+    inc si
+    cmp si, STN_NG2
+    jb .g
+    ret
+
 ; st_open - the screen entered: the run read, the state set, ALL of it drawn
 ; on page 0 and copied to page 1
 st_open:
@@ -307,6 +344,7 @@ st_oprep:
     mov byte [st_pcur], 0
     call st_run
     call st_srec                ; THE STATION RECORD (19.18), or the flight's
+    call st_g2s                 ; (19.18.16: the five goods more)
     call st_slots               ; (the slots: PARTS', OUTFIT's)
     mov byte [st_live], 0
     cmp byte [st_scr], 0
@@ -4508,6 +4546,22 @@ st_iprice:
     xor ah, ah
     sub ax, STN_NVARY
     add ax, [st_lvl]
+    mov dl, bl                  ; (19.18.16) one of the five goods more:
+    sub dl, STN_IG2             ; the bias under where it is made, over
+    cmp dl, STN_NG2             ; where it is wanted (st_srec's st_g2k)
+    jae .b
+    push bx
+    mov bl, dl
+    xor bh, bh
+    mov dl, [st_g2k + bx]
+    pop bx
+    dec dl
+    js .b
+    sub ax, STN_NG2BIAS
+    dec dl
+    js .b
+    add ax, 2 * STN_NG2BIAS
+.b:
     mov cx, ax
     pop ax
     mul cx

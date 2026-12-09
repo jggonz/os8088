@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 140         ; the spine refuses a module built with another
+RR_ABI          equ 141         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -535,6 +535,13 @@ RR_ABI          equ 140         ; the spine refuses a module built with another
                                 ; MSTEP, BRANCH, REP and the MCARGO / JFUEL
                                 ; resources built; the link's RRSL_MSN the
                                 ; talk's log slot + 1
+                                ; 141: FIVE GOODS MORE (REGULUS-SPEC
+                                ; 19.18.16): items 48-52 in THE FRONT's item
+                                ; table (STN_NITEM 53), ITF_GOODS the trade
+                                ; goods' flag (STN_IGOODS gone,
+                                ; st_tisg folded into st_tcargo), a market's
+                                ; ten goods (st_stk 14), the record's tables
+                                ; the station core's (STN_CTABLES, cs:)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -804,7 +811,7 @@ RRSC_LINESZ     equ 10
 RRSC_MOVE       equ RRSC_LINE + RRSC_MAXLINE * RRSC_LINESZ
                                 ; dw half-metres flown forward since the
                                 ; producer's previous packet (< 0: backward)
-RRSC_YAW        equ RRSC_MOVE + 2   ; dw turned since then, 1/65536 turn:
+RRSC_YAW        equ RRSC_MOVE + 2   ; dw turn OWED since then (REGULUS-SPEC 12.5.1.1), 1/65536 turn:
 RRSC_PITCH      equ RRSC_MOVE + 4   ;   nose right, nose up, right wing down
 RRSC_ROLL       equ RRSC_MOVE + 6   ;   (R3D clamps each to +-2048)
 RRSC_DSEED      equ RRSC_MOVE + 8   ; dw the dust's cosmetic generator, R3D's

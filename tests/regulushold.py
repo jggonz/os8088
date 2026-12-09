@@ -59,6 +59,7 @@ ADAPTERS = (("cga", "os8088_5150_cga_gla", "lo"),
 HZ = 4772727
 FAILS = []
 COSTS = []
+G2SEEN = []      # (19.18.16) the five goods more each market showed
 
 
 def check(cond, msg):
@@ -160,7 +161,9 @@ def holds():
     h = RS.hold_empty()
     m = RS.CLASSES[RS.ATLAS]['mask']
     for it, n in ((RS.I_ORE, 40), (RS.I_FOOD, 25), (RS.I_MACHINES, 7), (RS.I_CRATE, 1),
-                  (RS.I_LUXURIES, 5), (RS.I_SCRAP, 18)):
+                  (RS.I_LUXURIES, 5), (RS.I_SCRAP, 18),
+                  # (REGULUS-SPEC 19.18.16) three of the five goods more
+                  (RS.I_ICE, 12), (RS.I_CIRCUITS, 3), (RS.I_BOOTLEG, 2)):
         h, _ = RS.hold_put(h, m, 1 << 13, it, n)
     atlas = (RS.ATLAS, h, 1 << 13, 905, 140)
     return (("WREN", wren), ("ATLAS", atlas))
@@ -667,6 +670,24 @@ def one(tag, machine, form, lst):
                 gv = RS.run_view(bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED)))
                 check((gv['credits'], gv['hold']) == (w2['credits'], w2['hold']),
                       "%s %s: a buy: %r, rrship %r" % (tag, name, gv['credits'], w2['credits']))
+                # (REGULUS-SPEC 19.18.16) THE FIVE GOODS MORE: the cursor on
+                # the first one stocked - the list scrolled to it, its price
+                # by the station's kind, the panel's MADE / WANTED line
+                g2r = [k for k, it in enumerate(stn['stock']) if RS.I_ICE <= it < RS.I_ICE + 5]
+                if g2r:
+                    v3 = RS.run_view(bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED)))
+                    v3['gseed'], v3['jumps'], v3['kills'] = gseed, jumps, kills
+                    # (one the station makes or wants, where there is one:
+                    # the panel's MADE HERE / WANTED HERE line)
+                    gk = next((k for k in g2r if RS.g2_kind(stn, stn['stock'][k])), g2r[-1])
+                    for _ in range(gk - cur):
+                        mkey("ArrowDown", "market cursor to a good more")
+                    want = [t for t, _ in RS.market_page(v3, stn, form, gk)]
+                    check(rows() == want, "%s %s: the market at %s %r, rrship %r"
+                          % (tag, name, RS.ITEMS[stn['stock'][gk]]['name'], rows(), want))
+                    G2SEEN.append((tag, name, [RS.ITEMS[stn['stock'][k]]['name'] for k in g2r],
+                                   [RS.g2_kind(stn, stn['stock'][k]) for k in g2r]))
+                    shot(m, tag, "%s-9g-station-market-goods" % name)
                 NK.key(p, "Escape", "the menu")
             NK.key(p, "Escape", "LEAVE")
             p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
@@ -876,6 +897,9 @@ def main():
             continue
         one(tag, machine, form, lst)
         run_view(tag, machine, form, lst)
+    for tag, name, goods, kinds in G2SEEN:
+        print("regulushold: %-4s %-5s the goods more listed %s, kinds %s" % (tag, name, goods, kinds))
+    check(G2SEEN, "no market stocked one of the five goods more (19.18.16): the row tested none")
     for tag, name, what, cyc in COSTS:
         print("regulushold: %-4s %-5s %-15s %9d cycles  %7.1f ms" % (tag, name, what, cyc,
                                                                       cyc * 1000.0 / HZ))
