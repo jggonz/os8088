@@ -4772,6 +4772,20 @@ SOAK = [
         "its scan - red before 2026-12-09: `ENTER:SCAN`, Enter taking nothing",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-dockface", "soak", py("tests/regulusdockface.py"), 90.0,
+        "REGULUS-SPEC 21.8.1 (THE DOCKMASTER'S FACE): a real NEW RUN on CGA, "
+        "a lone Hercules and VGA - the backstory's DOCKMASTER ORRIN and the "
+        "station hail's box draw one of the station's FACTION's portraits "
+        "out of THE PILOT STORE (TLK's st_fa against RRF_DIR), the one "
+        "rrfac.dock_face names for the guest's own st_sseed and card: every "
+        "faction poked into the home POI's record, the same station twice "
+        "the same face, another seed another Guild face, the card MOREL "
+        "never shown as the Guild's dockmaster, NOBODY the ? frame. Red: "
+        "st_pbox without its dockmaster arm (the owner, 2026-12-09: 'A Guild "
+        "station is not showing any pilot art in the docking request "
+        "dialog') - every box the placeholder",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-talk", "soak", py("tests/regulustalk.py"), 600.0,
         "REGULUS-SPEC 20.7: THE STATION'S FIRST-DOCKING HAIL on CGA, a lone "
         "Hercules and VGA, a real NEW RUN: the home station greeted by the "

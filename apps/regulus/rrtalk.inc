@@ -20,9 +20,12 @@
 ; (ST_TLN, a node's text lines at most: rrstnb.inc)
 
 ; st_tbg - the run's BACKSTORY talk: its node (rrtk_bgtalk by the run's
-; background), nobody's name. Keeps AX
+; background), nobody's name; the record of the station it is told at (its
+; dockmaster's face, st_pbox: REGULUS-SPEC 21.8.1). Keeps AX
 st_tbg:
     push ax
+    mov byte [st_scr], 1        ; (st_pgo, next, makes it ST_PAGES)
+    call st_srec
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [es:RRST_RUN + RRRN_BG]
     cmp bl, RRTK_NBG

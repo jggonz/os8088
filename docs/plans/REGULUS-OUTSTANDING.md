@@ -453,7 +453,7 @@ Section 3 scopes the perk system. Its costs here:
 | item | today | missing | class | RAM | disk | effort | basis |
 |---|---|---|---|---|---|---|---|
 | I1 the tutorial | 8 pages: flying, system, scanning, fighting, ship, galaxy, run, stations (TUTOR 2,404 bytes); FUEL 3 mentions, SALVAGE 2, TRADE 1, **INTEL and SITES none** (MEASURED, grep) | pages for intel, sites, salvage and pods, the fuel shortage and how to read FUEL SOLD, missions, standing (4-6 pages) | MUST | 1.2 / 1.5 / 1.8KB (resident TUTOR) | 0.9 / 1.1 / 1.3 | S (1) | DERIVED: ~300 bytes a page |
-| I2 the station's speaker | a `?` placeholder frame | one dockmaster face (or one a faction: 6) in the three adapters' pilot stores | PLANNED (Q60) | 0.8 / 2 / 4.7KB (mode 0Dh's store is the worst) | 1 / 3 / 6 (three stores ship) | S | DERIVED: 782 bytes a face on mode 0Dh |
+| I2 the station's speaker | **BUILT** (SPEC 21.8.1, 2026-12-09): one of the station's faction's existing faces, by the station's seed; the `?` frame only at a station of no faction | - | DONE (Q60) | 0: no new art; TLK's table and code, ~80 bytes | 0 | - | MEASURED (21.8.1) |
 | I3 the memorial | a `CROWNS +n` line on RESULT | the META screen (runs, deaths, best run, pilots met) | PLANNED (Q83: maybe the Crown Store's) | 0.5 / 1 / 1.5KB (SHL's title half) | 0.4 / 0.8 / 1.2 | S (1) | GUESS |
 | I4 small UI owed | the scan's `BUYS SCRAP` line, the spool marker, the Hercules map's KNOWN SYSTEMS column, VGA tier colours, marking several hold cells | each | PLANNED | 0.8 / 1.5 / 2.2KB | 0.6 / 1.2 / 1.8 | M (2) | REGULUS-PLAN *Owed* |
 | I5 sound | `title`, `combat`, `system`, `jump`, `lane`, `station` and 5 stings | a Regulus or ending song (~600), a mission-complete sting (~100), a salvage sound, THISTLE's cue and the utility lamps' (Q14, Q15) | PLANNED | 0.5 / 1.5 / 2.5KB (SND: 649 idle) | 0.4 / 1.2 / 2 | S (1) | REGULUS-SPEC 14.5 |
@@ -662,7 +662,7 @@ open there (balance, performance, details) are not repeated.
 | D12 | **What a perk is** | G | a per-run passive on stats OR rules, 16-24 of them, 3 slots, bought with CROWNS; one signature perk a pilot |
 | D13 | **The Crown Store's stock** (Q1) | G | WEAPONS-PLAN 12.4's candidates, jump tank first (as built), a third utility slot, backgrounds |
 | D14 | **Perk levels** | G save | no levels for 1.0 |
-| D15 | **The station speaker's portrait** (Q60) | I2 | one generic dockmaster (0.8KB of RAM); six faction faces only if RAM is left at the end |
+| D15 | **The station speaker's portrait** (Q60) | I2 | DECIDED by the owner (2026-12-09): a face from the faction's existing art, picked per station - BUILT, SPEC 21.8.1, no new art and no store bytes |
 | D16 | **The RAM audit's levers**: Part B, C1, C2; C3b | L | B (all) and C1 yes; C2 only if MIS takes its room; **C3b no** (disk) |
 | D17 | **The first-person mode**: formally out? | disk, RAM | out of 1.0. It needs 45-61KB packed and 99-121KB of RAM (the FPS memory report), and the disk cannot hold it with missions |
 | D18 | **Saves across versions** at release | I7 | refuse older versions (as now) until 1.0; from 1.0, bump only with a migration |
