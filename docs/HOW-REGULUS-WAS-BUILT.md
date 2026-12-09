@@ -7280,7 +7280,7 @@ CONTINUES between the sun and the planet, so the tender's talk opens after
 CONTINUE. Their red arm `ENCBASERED=1` zeroes the base and both legs go
 red at the window.
 
-## Missions, wave M1: the contract, the state and the reference (`RR_ABI` 137, REGULUS.SAV v14, 2026-12-09)
+## Missions, wave M1: the contract, the state and the reference (`RR_ABI` 138, REGULUS.SAV v14, 2026-12-09)
 
 **The story.** The owner read the missions plan and said *"I think all of
 this works, lets build the mission system out"* - with seven decisions that

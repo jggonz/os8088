@@ -1401,7 +1401,7 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                      'the YARD bits 12-14, VALID 8000h - rrship.market_key; NAV stamps them with the facts'),
     ('run_vmap', 64, 'WHERE YOU HAVE BEEN (RR_ABI 130, REGULUS-SPEC 17.12.1.4): a dw a node, bit i POI i '
                      'was HERE this run - rrnav.visit_tick, rrsite.visited, map_mark; kept a run'),
-    ('run_msn', 80, 'MISSIONS (RR_ABI 137, REGULUS-SPEC 24.3): the LOG (7 x 10), STANDING (6), the '
+    ('run_msn', 80, 'MISSIONS (RR_ABI 138, REGULUS-SPEC 24.3): the LOG (7 x 10), STANDING (6), the '
                     'flags, the DONE count, 2 spare - tools/rrmsn.py'),
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),

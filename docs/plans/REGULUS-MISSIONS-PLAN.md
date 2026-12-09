@@ -1233,7 +1233,7 @@ places; comedy in the writing only.
 
 - [x] M1: SPEC 24 written; `rrmsn.py` the reference; the pack takes
   triggers 4 and 5 and names; `rrtalk` builds the ops; the RUN block +80,
-  SAV v14, STATE 11 KB, `RR_ABI` 137; trade goods a flag test; `I_MSN`.
+  SAV v14, STATE 11 KB, `RR_ABI` 138; trade goods a flag test; `I_MSN`.
   BUILT host-side (t_regulus_msn). The ops stay RESERVED in `rrtalk` (a
   shipped talk may not name them) until M2's guest code, so the MISSIONS
   set (`rrenc.MSN_SET`, art/encounters/missions.txt) is built by the host
