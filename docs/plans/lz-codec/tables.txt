@@ -1,0 +1,27 @@
+cycles/output byte used for the corpus estimate (MEASURED on the payloads named):
+  code+E8 (mean of notepad,paint,word,rr32k)   lz4 57.7 lz4l1 55.9 s1 74.5 s1l05 66.1 s1l1 62.8 s2 130.3 lzb 176.6
+  kernel.bin                                   lz4 37.2 lz4l1 32.9 s1 63.9 s1l05 42.3 s1l1 35.5 s2 115.1 lzb 170.4
+  BEVERLY.MOD (data)                           lz4 34.5 lz4l1 32.3 s1 39.2 s1l05 33.6 s1l1 32.4 s2 58.9 lzb 87.2
+
+corpus-wide (ESTIMATED: class bytes x measured cycles/byte), 4259636 raw bytes:
+  lz4    packed   2550179 ( 59.9%)  decode   48.3 s  | 360KB read  221.4 s  total  269.7 s | 1.44MB read  110.7 s total  159.0 s | HDD (decode only)   48.3 s
+  lz4l1  packed   2553677 ( 60.0%)  decode   46.6 s  | 360KB read  221.7 s  total  268.3 s | 1.44MB read  110.8 s total  157.4 s | HDD (decode only)   46.6 s
+  s1     packed   2390644 ( 56.1%)  decode   62.4 s  | 360KB read  207.5 s  total  269.9 s | 1.44MB read  103.8 s total  166.1 s | HDD (decode only)   62.4 s
+  s1l05  packed   2392566 ( 56.2%)  decode   54.7 s  | 360KB read  207.7 s  total  262.4 s | 1.44MB read  103.8 s total  158.5 s | HDD (decode only)   54.7 s
+  s1l1   packed   2408402 ( 56.5%)  decode   51.9 s  | 360KB read  209.1 s  total  261.0 s | 1.44MB read  104.5 s total  156.4 s | HDD (decode only)   51.9 s
+  s2     packed   2202990 ( 51.7%)  decode  108.1 s  | 360KB read  191.2 s  total  299.4 s | 1.44MB read   95.6 s total  203.8 s | HDD (decode only)  108.1 s
+  lzb    packed   2224254 ( 52.2%)  decode  147.9 s  | 360KB read  193.1 s  total  341.0 s | 1.44MB read   96.5 s total  244.4 s | HDD (decode only)  147.9 s
+
+per disk, clusters SAVED (+) against LZ4 as shipped:
+scenario                                 os8088-360    apps360  office360 network360   games360 games2-360     emu360    util360   media360 regulus360   small360  win16-360  arcrel360  setup-360     os8088       apps
+lz4 lam=1 (same format, encoder only)            -3         -1         -1          0          0          0         -1          0          0          0          0         -1          0         -3         -4         -4
+LZSA1 lam=0 for LZ4 files                        17         10         13          7         15          0         11          8         14         17         11          7         21         17         60        110
+LZSA1 lam=0.5 for LZ4 files                      16         10         13          7         15          0         11          8         14         17         11          7         21         16         57        109
+LZSA1 lam=1 for LZ4 files                        14          9         11          6         13          0         10          7         13         15          9          6         20         14         51         98
+LZSA1 lam=1 + LZSA2 for LZB files                12          9         12          6         13          1         10          7         13         14          9          6         20         12         49        100
+LZSA2 everywhere                                 36         22         31         14         29          1         25         15         30         37         21         17         37         36        129        240
+LZB everywhere                                   40         22         29         13         27          0         24         15         24         35         22         17         30         40        129        215
+LZT (LZSA1+rep) lam=0 for LZ4 files              19         14         19          9         18          0         15         10         22         22         11          9         28         19         71        155
+(disk size, clusters)                           706        354        354        354        354        354        354        354        354        354        354        354        354        706       2847       2847
+(free now, clusters)                             27         60         22        173         66        291        132        217         19         73         10        186        151         11       1203          2
+(cluster bytes)                                 512       1024       1024       1024       1024       1024       1024       1024       1024       1024       1024       1024       1024        512        512        512
