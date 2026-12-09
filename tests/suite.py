@@ -3442,15 +3442,17 @@ FULL = [
         "its hard disk (build/wireshort.img, TESTHD=): the cold module is in "
         "the bss after the first wake ([wr_ovlok]) and its WIRE.CFG walk "
         "named this host; an Add to Disk to B:, a floppy, opens no window "
-        "and composes no record; a WK_MEDIA archive added to C: asks nothing "
-        "either; HELLO added to C: asks `Do you want a shortcut on your "
+        "and composes no record; a video (a WK_MEDIA archive with no "
+        "program) added to C: asks nothing either; HELLO added to C: asks `Do you want a shortcut on your "
         "desktop?`, Enter is Yes, and ONE desktop link of kind 1 names C: "
         "and the HELLO.O88 the chooser saved, captioned `Hello` - still one "
         "after the same program is installed and answered again; SYSTEM.CFG "
         "on C:, read on the host, carries it; after a QMP system_reset the "
-        "link is back in its cell and a double-click opens HELLO. Red with "
-        "wr_scask asking on any medium, with the add or the remove taken out "
-        "of wr_scans. 24 s measured idle. QEMU by name: MartyPC has no NIC",
+        "link is back in its cell and a double-click opens HELLO; RACK, a "
+        "WK_MEDIA plain .O88 (MIDIRack's shape), added to C: asks too and Esc "
+        "leaves the desktop as it was. Red with wr_scask asking on any "
+        "medium, with the WAH_PROGRAM test gone, with WK_MEDIA refused, with "
+        "the add or the remove taken out of wr_scans. 24 s measured idle. QEMU by name: MartyPC has no NIC",
         needs=("qemu",), serial=True,
         wants=("build/hello.o88", "build/wireshort.img",
                "build/thewiredata.img"),

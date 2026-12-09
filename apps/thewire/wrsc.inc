@@ -13,9 +13,11 @@
 ;     never asks: a shortcut to a disk that leaves the drive is one that says
 ;     `Shortcut not found` the next time it is opened;
 ;   - an Add, not a Load Program run from RAM ([wr_ramjob] = 0);
-;   - a PROGRAM: never a WK_MEDIA record (the Videos catalog, 92.16.9), and an
-;     archive only when its last entry IS one (WAH_PROGRAM, 92.13) - that entry
-;     is the shortcut's target, and a plain record's is its .O88 as named;
+;   - a PROGRAM: a plain record always is one, its file being <STEM>.O88
+;     whatever the record's kind (92.2) - MIDIRack and WaveRack are kind 4,
+;     WK_MEDIA - and an archive only when its last entry IS one (WAH_PROGRAM,
+;     92.13), that entry being the shortcut's target. A video is an archive
+;     with no program in it (the Videos catalog, 92.16.9), so it never asks;
 ;   - where a path can be named: OSAPI_FILE_PATH is kern_small's refusal
 ;     (SPEC.md 19.2.4.3), and that kernel has no shortcuts to give (26.8);
 ;   - while no question is up: os88ui_ask has ONE alert and the record below is
@@ -224,13 +226,12 @@ wr_scq:
     cmp word [os88ui_awin], 0
     jne .out                            ; one question at a time
     call wr_selrec                      ; ES:SI = the record
-    cmp byte [es:si+WC_KIND], WK_MEDIA
-    je .out                             ; a video is not a program
-    mov bx, wr_savename                 ; a plain record: the .O88, as named
-    test byte [es:si+WC_FLAGS], WF_ARC
+    mov bx, wr_savename                 ; a plain record: <STEM>.O88 whatever
+    test byte [es:si+WC_FLAGS], WF_ARC  ; its kind (92.2)
     jz .prog
     test byte [wr_aflags], WAH_PROGRAM
-    jz .out                             ; a tree with no program in it
+    jz .out                             ; a tree with no program in it: every
+                                        ; video (92.16.9)
     mov bx, wr_fname                    ; ...or its last entry, which is one
 .prog:
     push bx

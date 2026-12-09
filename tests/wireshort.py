@@ -11,21 +11,27 @@ the first wake. This machine BOOTS ITS HARD DISK (`make test TESTHD=`,
 tests/brkeep.py's shape): build/wireshort.img carries the system,
 thewiretest's SYSTEM.CFG and WIRE.CFG, and THEWIRE.O88 in SYSTEM/, where the
 desktop zone launches it from. B: is this run's copy of thewiredata.img. The
-host serves a two-record catalog on 8092 (tests/thewire.py's server): HELLO,
-a program, and VIDS, a WK_MEDIA archive.
+host serves a three-record catalog on 8092 (tests/thewire.py's server): HELLO,
+a program; VIDS, a WK_MEDIA archive with no program in it (a video, 92.16.9's
+shape); and RACK, a WK_MEDIA PLAIN record - a program filed as media, which
+is what MIDIRack and WaveRack are on the live site.
 
   1  THE MODULE IS IN: [wr_ovlok] = 1 once the catalog has arrived, and the
      catalog arriving at all is the module's WIRE.CFG walk naming 10.0.2.2.
   2  A FLOPPY DOES NOT ASK: HELLO added to B: - the chain ends, no window
      opens in the next two guest seconds and the question's record
      ([wr_screc]) was never composed.
-  3  A VIDEO DOES NOT ASK: VIDS added to C: (a hard disk), the same.
+  3  A VIDEO DOES NOT ASK: VIDS added to C: (a hard disk), the same -
+     refused for having no program in it.
   4  A PROGRAM ON A HARD DISK ASKS: HELLO added to C: - the alert opens,
      Enter answers Yes (its default button, SPEC.md 75.3) and the alert goes.
   5  THE LINK: a desktop row of kind 1 on C:'s volume whose path is the
      HELLO.O88 the chooser saved, captioned `Hello`, and only ONE such row -
      and still one after the same program is installed AGAIN and Yes is
      answered again (the remove-then-add, 92.17).
+  5c A MEDIA PROGRAM ASKS, AND NO IS NO: RACK added to C: asks too - its kind
+     is WK_MEDIA and its file an .O88 - and Esc leaves the desktop with the
+     links it had and none naming RACK.O88.
   6  AFTER A RESET: SYSTEM.CFG on C:, read on the host by a FAT reader that is
      not the guest's, carries the row; the machine is reset (QMP
      `system_reset`), boots C: again, and the row is back on the desktop out
@@ -35,8 +41,8 @@ a program, and VIDS, a WK_MEDIA archive.
 BREAK IT ON PURPOSE (docs/WRITING-TESTS.md 1): make wr_scask's `jz wr_scq` a
 `jmp wr_scq` and 2 fails (a floppy asks); drop the `call OSAPI_DESK_ITEM` add
 out of wr_scans and 5 fails (no row); drop the remove before it and 5's
-second half fails (two rows); take the WK_MEDIA test out of wr_scq and
-3 fails. QEMU by name: MartyPC has no NIC.
+second half fails (two rows); take the WAH_PROGRAM test out of wr_scq
+and 3 fails; refuse WK_MEDIA records in wr_scq and 5c fails. QEMU by name: MartyPC has no NIC.
 """
 import argparse
 import json
@@ -80,9 +86,12 @@ FIXTURE = {
         {"stem": "VIDS", "title": "A video", "kind": "media", "tier": 0,
          "archive": {"file": "VIDS.WPK"},
          "description": "A clip, which is not a program."},
+        {"stem": "RACK", "title": "A rack", "kind": "media", "tier": 0,
+         "files": ["rack.o88"],
+         "description": "A program filed as media, as MIDIRack is."},
     ],
 }
-HELLO_ROW, VIDS_ROW = 0, 1
+HELLO_ROW, VIDS_ROW, RACK_ROW = 0, 1, 2
 
 fails = []
 
@@ -163,6 +172,7 @@ def main():
     os.makedirs(pkgdir)
     hello = open(os88build.at("build/hello.o88"), "rb").read()
     open(os.path.join(pkgdir, "hello.o88"), "wb").write(hello)
+    open(os.path.join(pkgdir, "rack.o88"), "wb").write(hello)
     vsrc = os.path.join(tmp, "vids")
     os.makedirs(os.path.join(vsrc, "CGA"))
     open(os.path.join(vsrc, "CGA", "00-VIDS.TXT"), "wb").write(
@@ -175,6 +185,7 @@ def main():
                         os.path.join(tmp, "nopic"))
     srv = TW.Server({"/wire/catalog.bin": bytes(cat),
                      "/wire/pkg/HELLO.O88": hello,
+                     "/wire/pkg/RACK.O88": hello,
                      "/wire/pkg/VIDS.WPK": vwpk})
     srv.start()
 
@@ -294,8 +305,13 @@ def main():
 
         def add_to(tag, vol):
             """Add to Disk..., walk the Save chooser to `vol`, Save, and wait
-            for the chain to end. Answers the window count before the Save."""
+            for the chain to end. Answers the window count BEFORE Add to
+            Disk was pressed: a small file's chain can end and put up its
+            question before a count taken after the chooser closes, which
+            then never sees a window open (and the unanswered alert blocks
+            the next Add)."""
             settled()
+            n0 = len(dispcp.win_list(m, S))
             press("wr_rb")
             if os88qemu.acted(m, lambda: chooser_slot() is not None,
                               secs=10, what="the Save chooser", poll=0.25):
@@ -323,7 +339,6 @@ def main():
                            and u16(m.read(S("fdlg_win"), 2)) == 0,
                            secs=10, what="the Save chooser closing",
                            poll=0.25)
-            n0 = len(dispcp.win_list(m, S))
             os88qemu.acted(m, lambda: len(srv.asked) > nasked
                            or b("wr_job")[0] != 0, secs=2.0,
                            what="the Add chain to start", poll=0.1)
@@ -434,6 +449,31 @@ def main():
             if len(zones()) != before + 1:
                 no("the desktop has %d links after the second Yes and had %d "
                    "before the first" % (len(zones()), before))
+
+        # --- 5c: a program filed as MEDIA asks too, and Esc is No ----------
+        def rack_rows():
+            return [r for _, r in zones()
+                    if cstr(r[4:49]).upper().endswith("RACK.O88")]
+        links = len(zones())
+        pick(RACK_ROW)
+        n0 = add_to("05c-media", VOL_C)
+        if n0 is None or not asks(n0, secs=6.0):
+            shot("05c-media-noask")
+            no("RACK, a WK_MEDIA PLAIN record - a program - added to C: "
+               "asked nothing")
+        else:
+            m.key("esc")
+            os88qemu.acted(m, lambda: len(dispcp.win_list(m, S)) == n0,
+                           secs=6, what="the question to go", poll=0.2)
+            if len(dispcp.win_list(m, S)) != n0:
+                no("Esc did not dismiss the question")
+            os88qemu.pace(m, 2.0)
+            say("05c: %d links after Esc (%d before), %d naming RACK.O88"
+                % (len(zones()), links, len(rack_rows())))
+            if len(zones()) != links or rack_rows():
+                no("Esc to the question changed the desktop: %d links, "
+                   "%d before, %d naming RACK.O88"
+                   % (len(zones()), links, len(rack_rows())))
 
         # --- 6: SYSTEM.CFG, then a reset ------------------------------------
         os88qemu.pace(m, 1.0)

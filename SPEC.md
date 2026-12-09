@@ -186610,9 +186610,9 @@ before the question is put up.
 | onto a volume `OSAPI_VOL_KIND` calls `VK_FIXED` | **yes** | a hard disk stays in the machine |
 | onto a floppy (`VK_REMOVABLE`) | no | a link to a disk that leaves the drive says `Shortcut not found` next time |
 | onto a redirected volume (`VT_FILE`, §62.9: the HTTP drive, a mounted RAM disk) | no | it answers `VK_FIXED` and is not a hard disk |
-| a `WK_MEDIA` record (the Videos catalog, 92.16.9) | no | a video is not a program |
+| a plain record of any kind | **yes** | its file is `<STEM>.O88` (92.2): a program, `WK_MEDIA`'s MIDIRack and WaveRack included |
 | an archive (92.13) whose last entry is `WAH_PROGRAM` | yes, for that entry | it is the program the tree exists for |
-| an archive with no program entry | no | nothing in it opens |
+| an archive with no program entry — every video (the Videos catalog, 92.16.9) | no | nothing in it opens |
 | Load Program run from a RAM disk (92.14) | no | nothing was put on a disk |
 | `kern_small` | no | `OSAPI_FILE_PATH` refuses there (§19.2.4.3), and that kernel has no links (§26.8) |
 | while an earlier question is still up | no | `os88ui_ask` has one alert, and the record is the first question's |
@@ -186667,23 +186667,27 @@ one PART (§20.12), lazy and read by the package itself (`OP_SELF`):
 | | before | after |
 |---|---|---|
 | `THEWIRE.O88` image | 12,282 | **12,146** (the ceiling is 12,288) |
-| the cold module (part 0) | — | **1,271** |
-| bss, the module included | 2,850 | **4,405** |
-| `THEWIRE.O88` on the disk | 9,084 | **10,279** |
-| 360KB system disk, clusters in use | 678 of 706 | **682 of 706**, 24 free |
+| the cold module (part 0) | — | **1,261** |
+| bss, the module included | 2,850 | **4,395** |
+| `THEWIRE.O88` on the disk | 9,084 | **10,269** |
+| 360KB system disk (`os8088-360.img`), clusters in use | 679 of 706 | **682 of 706**, 24 free |
+| 360KB setup disk (`setup-360.img`), the tightest it ships on | 695 of 706 | **698 of 706**, 8 free |
 
 #### 92.17.2 The test
 
 `tests/wireshort.py` (`make wireshorttest`, soak row `wireshort`) boots a hard
 disk (`build/wireshort.img`) carrying THEWIRE.O88 in `SYSTEM/`, with B: a
-scratch floppy and a two-record catalog on 8092: the module is in after the
-first wake; HELLO to B: opens no window and composes no record; a `WK_MEDIA`
-archive to C: asks nothing; HELLO to C: asks, Enter answers Yes and ONE link
+scratch floppy and a three-record catalog on 8092: the module is in after the
+first wake; HELLO to B: opens no window and composes no record; a video (a
+`WK_MEDIA` archive with no program) to C: asks nothing; HELLO to C: asks, Enter answers Yes and ONE link
 of kind 1 names C: and the saved path, captioned `Hello`; installing it again
 and answering Yes again still leaves one; `SYSTEM.CFG` on C:, read on the
 host, carries it; after a QMP `system_reset` the link is back in its cell and
-a double-click opens HELLO. Red with `wr_scask` asking on any medium, and
-with either `OSAPI_DESK_ITEM` call taken out of `wr_scans`.
+a double-click opens HELLO; and a `WK_MEDIA` program (a plain record,
+MIDIRack's shape) to C: asks too, and Esc leaves the desktop as it was. Red
+with `wr_scask` asking on any medium, with `wr_scq`'s `WAH_PROGRAM` test
+gone, with `WK_MEDIA` records refused, and with either `OSAPI_DESK_ITEM`
+call taken out of `wr_scans`.
 
 ## 93. DOT DELIRIUM — a maze chase, sized from the surface (`apps/dotdel/`)
 
