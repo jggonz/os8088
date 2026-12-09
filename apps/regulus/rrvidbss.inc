@@ -1,11 +1,143 @@
 ; =============================================================================
-; os8088 - apps/regulus/rrvidbss.inc - REGULUS RUN, the cockpit's Wave 7 bss
+; os8088 - apps/regulus/rrvidbss.inc - REGULUS RUN, VID's SHARED bss
 ;
-; %included into the bss lists of rrvid.asm (VIDH, VIDC) and rrvp.asm (VP),
-; whose VVAR it uses: rrvidhud.inc's urgent instruments, the portraits and
-; the comms (REGULUS-SPEC 13.3, 13.5). One list, so the three builds
-; cannot drift apart.
+; %included into the bss of rrvid.asm (VIDH, VIDC) and rrvp.asm (VP): every
+; var the three builds share, in ONE order, and the macros that lay them out
+; (REGULUS-SPEC 7.5.1, 13). One list, so the three builds cannot drift apart
+; - and THE SAME OFFSETS: VVAR lays a shared var from VID_B0, the BASE
+; build's (rrvid's) own image end, which the Makefile hands VIDC and VP as
+; VID_BSS0 (rrdelta.py --bss0), so a shared var has one address in all
+; three and the deltas carry no address step for it. A build's OWN vars
+; follow the include as VVARF, in groups VFMT opens (a group stays
+; contiguous): each into the gap between this build's image end and VID_B0
+; while it fits there (first fit, in order), else after the shared vars.
+; The module closes with VFCLOSE and RR_MODULE_END VID_BSSN. A build longer
+; than the base lays its shared vars at its own end (VID_B0 = VID_E):
+; correct, only a larger delta.
 ; =============================================================================
+%ifndef VID_BSS0
+ %assign VID_BSS0 0
+%endif
+VID_E       equ rr_image_end - rr_hdr
+VID_B0      equ VID_E + (VID_BSS0 - VID_E) * (VID_BSS0 > VID_E)
+VID_GAP     equ VID_B0 - VID_E
+%assign VB 0                        ; the shared vars' bytes so far
+%assign VID_FG 0                    ; own groups so far
+%assign VID_FN 0                    ; ...and the open one's bytes
+VID_FL1     equ 0                   ; (group g: VID_FL bytes in the gap and
+VID_FH1     equ 0                   ; VID_FH after the shared vars before it)
+%macro VVAR 2
+%1 equ rr_hdr + VID_B0 + VB
+ %assign VB VB + (%2)
+%endmacro
+%macro VFCLOSE 0                    ; (the open group's size, fit and place)
+ %if VID_FG
+  %assign VID_FGN VID_FG + 1
+VID_FS%[VID_FG] equ VID_FN
+VID_FF%[VID_FG] equ ((VID_FL%[VID_FG] + VID_FS%[VID_FG]) <= VID_GAP)
+VID_FA%[VID_FG] equ VID_FF%[VID_FG] * (VID_E + VID_FL%[VID_FG]) + (1 - VID_FF%[VID_FG]) * (VID_B0 + VID_SHN + VID_FH%[VID_FG])
+VID_FL%[VID_FGN] equ VID_FL%[VID_FG] + VID_FF%[VID_FG] * VID_FS%[VID_FG]
+VID_FH%[VID_FGN] equ VID_FH%[VID_FG] + (1 - VID_FF%[VID_FG]) * VID_FS%[VID_FG]
+ %endif
+%endmacro
+%macro VFMT 0                       ; an own group opens
+ VFCLOSE
+ %assign VID_FG VID_FG + 1
+ %assign VID_FN 0
+%endmacro
+%macro VVARF 2
+%1 equ rr_hdr + VID_FA%[VID_FG] + VID_FN
+ %assign VID_FN VID_FN + (%2)
+%endmacro
+%macro VID_BSSEND 0                 ; the module's last line: the bss's size
+ VFCLOSE
+VID_SHN     equ VB
+ %assign VID_FGN VID_FG + 1
+    RR_MODULE_END VID_B0 - VID_E + VID_SHN + VID_FH%[VID_FGN]
+%endmacro
+
+VVAR vid_fsi, FSI_SIZE          ; the kernel's FSI_* block
+VVAR vid_ph, 2                  ; the panel's header (rrpanel.inc), 0 = none
+VVAR vid_pps, 1                 ; pixels a byte as a shift
+VVAR vid_bpp, 1                 ; bits a pixel (1: the masks' arithmetic)
+VVAR vid_glf, 1                 ; the glyphs came
+VVAR vid_sbw, 2                 ; the scanner's save box, bytes a row
+VVAR vid_y, 2
+VVAR vid_x, 2
+VVAR vid_cnt, 2
+VVAR vid_lx, 2
+VVAR vid_ly, 2
+VVAR vid_tn, 2                  ; a field's cells
+VVAR vid_tch, 1                 ; a field: a cell changed
+VVAR vid_r, 2
+VVAR vid_rr, 1                  ; the round robin: the next to look at first
+VVAR vid_fon, 1
+VVAR vid_clean, 1               ; instruments checked since the copy moved
+VVAR vid_ni, 1
+VVAR vid_left, 1
+VVAR vid_ii, 1                  ; the one being looked at (a probe reads it)
+VVAR vid_ib, 2                  ; the first record
+VVAR vid_isp, 2                 ; the round robin's record...
+VVAR vid_icp, 2                 ; ...and its cache
+VVAR vid_msg, 1                 ; the message's number (vid_derive)
+VVAR vid_tgt, 1                 ; there is a target
+VVAR vid_fps, 2                 ; frames a second x 10, the last window
+VVAR vid_fpsd, 2                ; ...as the last pass saw it
+VVAR vid_fpsf, 1                ; RRDF_FPS as the last pass saw it (F7)
+VVAR vid_ft0, 2
+VVAR vid_ff0, 2
+VVAR vid_a, 2
+VVAR vid_b, 2
+VVAR vid_p0, 2
+VVAR vid_nb, 2
+VVAR vid_h2, 2
+VVAR vid_pp, 2
+VVAR vid_row0, 2
+VVAR vid_lm, 1
+VVAR vid_rm, 1
+VVAR vid_spr, 2                 ; the scanner: the new dot's sprite...
+VVAR vid_sty, 2
+VVAR vid_ddx, 2
+VVAR vid_ddy, 2
+VVAR vid_tmp, 2
+VVAR vid_od, 2                  ; ...the old dot...
+VVAR vid_od2, 2
+VVAR vid_nd, ND_SIZE            ; ...and the new ones, ready to lay: the
+VVAR vid_nd2, ND_SIZE           ; contact's, a pod's in a fight (17.12.4)
+VVAR vid_qk, 2                  ; ...the pod's display key, new
+VVAR vid_qk2, 2
+VVAR vid_qo, 2                  ; ...and old
+VVAR vid_qo2, 2
+VVAR vid_bcol, 2                ; vid_dbox's first card column (vid_dlay)
+VVAR vid_dmv, 1                 ; the dots that moved: bit 0, bit 1
+VVAR vid_dg, 4
+VVAR vid_iv, VIV_SIZE           ; SCENE's INSTRUMENT block, NOTE and RRSX,
+                                ; and the words derived from them
+VVAR vid_tb, RP_TEXTMAX         ; a field's new characters
+VVAR vid_tz, RP_TEXTMAX         ; a label's (zero) cache
+VVAR vid_ic, RP_MAXINST * RP_CACHE  ; the instruments' caches: a page's
+                                ; (the other's, vid_ic2, a build's own)
+VVAR vid_hid, 1                 ; the hidden page: 0, 1 (rrvidhud's two pages)
+VVAR vid_hown, 1                ; the page the live HUD state is
+VVAR vid_one, 1                 ; one page: no flip (vid_single)
+VVAR vid_pg1, 1                 ; page 1's index...
+VVAR vid_pnow, 1                ; ...and RRP_NOW (one word with it)
+%ifdef RR_FLIPTEST
+VVAR vid_flips, 1
+%endif
+VVAR vid_seg0, 2                ; the two pages' segments
+VVAR vid_seg1, 2
+VVAR vid_hseg, 2                ; the hidden one's
+VVAR vid_dseg, 2                ; the one the HUD writes
+VVAR vid_fdue, 1                ; a page owes the leader's replay (vid_follow)
+VVAR vid_fdo, 1                 ; ...of this instrument (0FFh none)
+VVAR vid_fgd, 1                 ; ...and the shared gauge (vid_kgauge): one word
+VVAR vid_kicb, 2
+VVAR vid_icb, 2                 ; the live page's caches
+VVAR vid_glyph, 8               ; ONE glyph, out of TABLES (rr_glyph8, 13.4)
+; ...and the Wave 7 list, which was this file's whole before the shared
+; list joined it: the urgent instruments, the portraits and the comms
+; (REGULUS-SPEC 13.3, 13.5)
 VVAR vid_nurg, 1                ; the urgent instruments, first (RPH_NURG)
 VVAR vid_hld, 1                 ; 1: RRV_V_HELD's pass - the message line is
                                 ; the held screen's (REGULUS-SPEC 19.13)
