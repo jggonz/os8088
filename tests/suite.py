@@ -4817,6 +4817,19 @@ SOAK = [
         "mid-clip). 21s measured",
         needs=("marty",), serial=True,
         wants=("build/os8088-360.img", "build/games360.img")),
+    Row("ringmove-roboches", "soak",
+        py("tests/ringmove.py", "--app", "roboches"), 20.0,
+        "RobotChess's Sound Blaster mixer (SPEC.md 142.6, 143.4) on a Hercules "
+        "5150 with a Sound Blaster: the 8 KB ring is PINNED from verb 0 to the "
+        "close and movable between, and the voice and effects banks are "
+        "movable always. Notepad opens first and closes after, leaving the "
+        "hole above; the first compaction moves the region up and a second "
+        "moves the ring (8b40 -> 9060). The card's CONS is given a sentinel "
+        "before the play after the move, so a line the guest plays out "
+        "between two host polls still counts. VERIFIED RED (sbmix_moved a "
+        "bare ret: sbmix_seg stale). 11.7s measured",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img", "build/roboches360.img")),
     Row("pkgmove-1942", "soak",
         py("tests/pkgmove.py", "--app", "1942", "--disk",
            "1942-360.img", "--open", "B:/1942.O88", "--word",
@@ -6978,6 +6991,24 @@ SOAK = [
         "title music and restoration, with XT paint timings. Measured 75s CPU",
         needs=("marty", "pil"), serial=True,
         wants=("build/drmario360.img", "build/os8088-360.img")),
+    Row("robochessound-sb", "soak", py("tests/robochessound.py", "--route", "sb"),
+        30.0,
+        "RobotChess's sound routes (SPEC.md 142.6) on MartyPC's 4.77 MHz XT, "
+        "playing 1. e4 d5 2. exd5 in 2-Player mode: a Sound Blaster (os8088_xt_vga_sb): the mixer opens, a key during a 630 ms voice line answers in the idle board's own latency (817 vs 800 ms measured), 21-23 Battle Stage frames are drawn while the stream plays, the stream closes after SBMIX_LINGER, the DSP's capture holds 5.4 s of sound and the speaker only the boot beep. VERIFIED RED with --break-route (the mixer's state cleared after the open: no stream). 22.5s measured",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img", "build/roboches360.img")),
+    Row("robochessound-fm", "soak", py("tests/robochessound.py", "--route", "fm"),
+        30.0,
+        "RobotChess's sound routes (SPEC.md 142.6) on MartyPC's 4.77 MHz XT, "
+        "playing 1. e4 d5 2. exd5 in 2-Player mode: an AdLib alone (the same machine, its Sound Blaster removed): no mixer, no effects bank, the FM instruments on a claimed channel (2.7 s of OPL sound captured at a -27 dB gate) and the voices on the speaker. 22s measured",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img", "build/roboches360.img")),
+    Row("robochessound-spk", "soak", py("tests/robochessound.py", "--route", "spk"),
+        30.0,
+        "RobotChess's sound routes (SPEC.md 142.6) on MartyPC's 4.77 MHz XT, "
+        "playing 1. e4 d5 2. exd5 in 2-Player mode: no card (os8088_xt_vga): voices on the speaker as before, no mixer, no FM, no effects bank fetched. About 22s",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img", "build/roboches360.img")),
     Row("drmarioaudio", "soak", py("tests/drmario_audio.py"), 90.0,
         "DrMarco's music and effects (SPEC.md 100) on the speaker, AdLib and "
         "Sound Blaster, compiled from the committed bank_FF.asm: per-voice "

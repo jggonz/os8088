@@ -11,11 +11,23 @@ play each other.
 
 ## Starting RobotChess
 
-Double-click **ROBOCHES.O88**. It is at the top of the 360 KB games disk,
-and on a disk of its own. It runs on VGA, EGA, CGA
-and Hercules screens, and can fill the screen (**F**). The robots speak
-through the PC speaker. Speech needs about 44 KB of free memory; without it
+Double-click **ROBOCHES.O88**. It is on the second 360 KB games disk, and
+on a disk of its own. It runs on VGA, EGA, CGA and Hercules screens, and can
+fill the screen (**F**). Speech needs about 44 KB of free memory; without it
 the game plays silently.
+
+## Sound
+
+With a Sound Blaster, the robots speak through the card and the game keeps
+moving while they talk. Each capture has sampled effects: the attacker's own
+weapon, the clank of the blow and the blast as the loser breaks apart, plus
+footsteps, servo whirrs, the check alarm and the checkmate power-down. A
+voice and an effect play together. The effects need about 36 KB of free
+memory beside the voices.
+
+With an AdLib, the effects are FM instruments and the robots speak through
+the PC speaker. With no sound card, the robots speak through the PC speaker
+(the game pauses while they talk) and the effects are beeps.
 
 ## The robots
 
