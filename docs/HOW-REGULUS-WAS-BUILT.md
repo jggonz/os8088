@@ -7280,6 +7280,104 @@ CONTINUES between the sun and the planet, so the tender's talk opens after
 CONTINUE. Their red arm `ENCBASERED=1` zeroes the base and both legs go
 red at the window.
 
+## Encounters, wave E6 part A: values that scale, rewards that will listen, and the held place (`RR_ABI` 137, 2026-12-09)
+
+**The ask.** Fifty standalone encounters - and before them, the owner's
+two rules for every one of them: an encounter SCALES itself, and a
+positive outcome with a faction is ready to be nudged by your standing
+with it, once standing exists.
+
+**One rule, one place.** The missions plan had already chosen its pay
+scale: V x (4 + tier) / 4, three shifts and an add. Encounters take the
+same rule rather than a second one, and take it at the one moment every
+reader is downstream of - NAV's fire. The talk's `{0}`, a `takecr $0` and
+now a `give ORE $0` all read the scaled value; the last needed TLK to
+resolve `$0` / `$1` as an AMOUNT of a good, which it had only done for
+credits. That cost TLK 90 bytes and would have crossed its 14 KB slot by
+eight; 13 came back by letting jump fuel read the amount TLK had just
+resolved instead of resolving it twice, and by sharing a tail.
+
+**A hook that answers zero, on purpose.** Standing belongs to the missions
+wave, which is not merged. So the reward nudge (+v x s / 64, +23% at +15)
+is built and tested, and its one input - `ne_rep` - answers 0, marked in
+the source as neutral until standing lands. The test doctors it to +15
+and watches the guest follow the model, then watches it part from a model
+with no standing.
+
+**The held place.** The owner's check, relayed: build 23.4.3 exactly - a
+ship at a belt, a wreck or a comet means the place loses its local object
+and is drawn only as its backdrop FORM while the ship is there; the one
+guest slot holds the ship; the place comes back when the ship goes. It
+came to 146 bytes of NAV: at the fire, the local object cleared and the
+nose remembered; in the frame, the form drawn along that direction; when
+the ship is gone, the object put back 3 km dead ahead. Two honest gaps: a
+place with no form (most hand-made belts, half the generated wrecks) shows
+nothing while held, because HERE is on no sky sphere and 23.4.3's "map
+square" would need a marker path of its own; and a beacon, which never
+has a form, takes no ship on arrival at all.
+
+**A station beside a ship** was already the rule and the code: FLT flags a
+CIVIL ship as present like any other, so the station is held in the fight
+band (never its near level) and its backdrop stays FAST. One MartyPC
+figure for the worst case, rrbench's area 8 bad scene (a gunship at near
+detail 250-400 m swept round the crosshair, both mounts firing, the
+station in the area) on the XT's VGA: **361,812 cycles a frame mean,
+421,313 the worst tenth**, against the 318,182 target - 14% over, where
+the planet bad scene measured 321,242 at its base. An encounter's ship
+holds at ENEMY_HU, not 250 m, so it costs less than that; but the figure
+is over the budget and is reported as it is.
+
+## Missions, wave M1: the contract, the state and the reference (`RR_ABI` 138, REGULUS.SAV v14, 2026-12-09)
+
+**The story.** The owner read the missions plan and said *"I think all of
+this works, lets build the mission system out"* - with seven decisions that
+override it where they differ: a station's board rerolls every visit and
+sends you FORWARD (rarely backward, for much more pay); an in-system
+mission fails when you leave the system; pay scales by tier with a seeded
+wobble inside it; standing is its own cheap wave, after the core; DOCK step
+talks open before the menu; only ACTIVE missions fill the log; and a step
+talk that can end without an `mstep` is an authoring error the packer
+catches. The decisions went into the plan's section 21 verbatim, then into
+REGULUS-SPEC 24 - the contract the plan had drafted, moved into the SPEC as
+wave M1 says.
+
+**What plays now.** Nothing a player can see - M1 is the floor the other
+waves stand on. A pirate's `takecargo` no longer takes the background's
+keepsake or a sealed crate (trade goods are a FLAG test now, not the
+range 1..9), and a save from before reads as an empty slot (v14).
+
+**Decisions.**
+- **A log entry names its header by POOL INDEX** (`ML_HDR`), with the set id
+  as the check. The roll is a pure function of the seed and the pack, so a
+  CONTINUE finds the same index; step k is the header's index + k. One
+  multiply instead of a set walk in every module that reads the log.
+- **The names live at the END of a set, reversed.** Every reader of a set's
+  front - the pool walk, the chunk table, the spine's read - stays exactly
+  where it was.
+- **Mission crates are items 232..238**, one a log slot, each CRATE's row.
+  The plan's 240..246 were the armoury's instances.
+- **The tier rule is one routine**: `x (4 + tier) / 4`, which the
+  encounters' tier scaling will share; the pay's randomness is a separate
+  `x (28 + r) / 32` on top, fixed at acceptance.
+- **"Backward" is depth**: a node's lanes to REGULUS. A step's target is
+  backward when it is deeper than where the step starts. 16/256 of draws
+  take a backward target when one exists, at twice the pay (both
+  PROPOSED to the owner).
+
+**What the reference found.** `tools/rrmsn.py` placed every shipped
+mission from every station of four galaxies: 80 of 2,574 placements went
+backward - about 3%, under the 6.25% draw because a backward candidate does
+not always exist. Two of the five worked missions' names were past the
+16-cell name field (THE AUDITOR'S BAGS, PREFERRED CUSTOMER) and are
+AUDITOR'S BAGS and PREFERRED CLIENT for the owner to reword; three DOCK
+step talks ended with a NOT YET that left you outside the station, and now
+dock.
+
+**What was tested.** `rrmsn.py --selfcheck`, `rrtalk.py --selfcheck`,
+`rrenc.py --selfcheck`, and the new host row `t_regulus_msn` (3,442
+checks), whose red arms were watched go red: with the KILL-successor rule
+disabled in the packer, the row fails on both the selfcheck and the set.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

@@ -2523,20 +2523,24 @@ order where every machine's members lie TOGETHER - **one read a door**:
 
 | # | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| member | R3DH (`rr3dk`) delta | F0 | `ckh` | R3DP delta | VP delta | **F2** | `ckl` | F1 | R3DC delta | VIDC delta |
+| member | R3DH (`rr3dk`) delta | F0 | `ckh` | R3DP delta | VP delta | F2 | `ckl` | F1 | R3DC delta | VIDC delta |
 
 A lone Hercules reads 0-2, a Hercules beside a colour card 1-2 (its R3D and
-VID are the bases), a VGA or an EGA 3-6, a CGA 6-9. The table is the
+VID are the bases), a VGA or an EGA 3-6, a CGA 6-9. **As shipped.** Under
+the OPTION `make RRCGAD=1` (`RR_ABI` 137, 21.8.2; off as shipped) F1 is
+not a member: nine, and a CGA reads 5-8 - **F2 for both**, VIDC deriving
+the CGA's store out of it. The table is the
 spine's (`rrkits.inc`: `RR_KTAB`, a member's kind, id, bytes, its stream's
 and its paragraph; `RR_KRUN`, a machine's R3D id, its first member and their
 count), and `rrgroup.py kits` refuses an order in which a machine's members
 do not lie together (`kit_runs`, off `rrbudget.MACHINES` / `MACHINE_BLK`).
 **The pilot stores are members of their own between the kits that share
-them**, so a store two adapters need is one copy - and the follow-up that
-derives CGA's portraits from mode 0Dh's (F2) plugs in without a format
-change: F1 leaves `RRKIT_MEMS`, CGA's run becomes 5-8 (F2, `ckl`, R3DC,
-VIDC), and `rr_kread`'s store check (`id == rr_vid`) accepts F2's id for
-VIDC - the member's id is the VID it was keyed to, a byte of `kit_member`.
+them**, so a store two adapters need is one copy. That is how `RRCGAD=1`
+has CGA's portraits come out of mode 0Dh's (F2, `RR_ABI` 137, 21.8.2) with
+no format change: F1 leaves `RRKIT_MEMS`, CGA's run becomes 5-8 (F2, `ckl`,
+R3DC, VIDC), and `rr_kread`'s store check (`id == rr_vid`) accepts F2's id
+on VIDC as well (`%if RR_CGAD`) - the member's id is the VID it was keyed
+to, a byte of `kit_member`.
 
 **`RRZ`** (`make RRZ=lzb|lz4`, default `lzb`; a `COMPRESS=` kernel's own
 format wins, since it reads no other) is both parts' stream format,
@@ -2551,6 +2555,13 @@ format wins, since it reads no other) is both parts' stream format,
 | a machine's kit run: lone Hercules / Hercules + colour / CGA / VGA | 16,621 / 13,485 / 12,469 / 19,684 | 19,735 / 16,087 / 14,922 / 23,079 |
 | `REGULUS.O88` (`RR_ABI` 134, the groups: 276,895) | **236,143** | 266,911 |
 | the 360KB disk's clusters (of 354) | 274 -> **234** | 264 |
+
+**The option, `RRCGAD=1`** (the CGA store derived, 21.8.2; `RRZ=lzb`,
+measured on its own tree at `RR_ABI` 137): THE KITS 43,061 -> 41,546 (nine
+members), the CGA's run 12,469 -> 17,690 (it reads F2), `REGULUS.O88` 1,520
+bytes less (236,143 -> 234,623 then; 237,652 -> 236,116 on the tree that
+gated it, -1,536), the 360KB disk 234 -> 233 clusters. **Off as shipped**:
+the kits, the runs and the clusters are the table's above.
 
 **The part table** is the spine's rows, `OP_ZERO` carve, then the lazy
 rows: DBG's (a debug package's, 16), the everything part, the kits, the
@@ -8397,7 +8408,9 @@ since then this machine's home past `RRCK_LHEAD`. **AMENDED (`RR_ABI` 134,
 tree, the least. Since E3 the block carries THE RUN'S HEADROOM and the
 homes are VGA/EGA **49,904 (the least)**, Hercules + colour 51,184, CGA
 57,600, lone Hercules 65,424 (MEASURED); `RRSV_RUNRAM`'s BX is the
-least's bytes past the head, 49,888.
+least's bytes past the head, 49,888. **Under the option `RRCGAD=1`**
+(21.8.2, off as shipped) the CGA's home is 47,648 since its TABLES piece
+holds the mode 0Dh store it derives from - the least - and BX 47,632.
 
 **When the composer runs** (checked in the code, 2026-12-09). `rr_ckpose`
 is called by `rr_video` at every mode set and composes only when MODELS' art
@@ -8994,6 +9007,10 @@ module may - SHL's NEW RUN catalogue icons are five of the same pictures
 THE PILOT STORE, per adapter, in TABLES past `RRF_OFF`; the ART keeps the
 BLANKs, the blank portraits, the comm table, the VOICES (a pool set per
 pilot id and the COMPUTER's, `RRA_VOICE`) and the icons - 7,413 bytes.
+**Under the option `RRCGAD=1`** (`RR_ABI` 137, off as shipped) a CGA's
+portraits are DERIVED at the door from the mode 0Dh store (21.8.2): the
+disk carries two stores, not three, and the portraits a CGA draws are byte
+for byte the same.
 
 **A failed read fails nothing.** `rr_artld` answers no error: a part that
 could not be read or expanded leaves TABLES without its mark, the cockpit
@@ -22618,7 +22635,7 @@ enemy lines belonging to pilots, START meaning *combat engaged*, the fuel
 plan's distress beacon, missions later.
 
 
-#### 19.18.16 FIVE GOODS MORE, and a trade good is a FLAG (`RR_ABI` 137, 2026-12-09)
+#### 19.18.16 FIVE GOODS MORE, and a trade good is a FLAG (`RR_ABI` 140, 2026-12-09)
 
 The owner: *"Maybe a few more trade goods so the 'items in the game' is set
 before we start [authoring encounters]. So, first add another ~5 trade good
@@ -22647,8 +22664,8 @@ ICE under FOOD (bulk, cheap: the hauler's good).
 **A trade good is a FLAG.** `ITF_GOODS` (40h, the item's flags byte, 19.4)
 marks SCRAP, ORE, FOOD, MEDICINE, MACHINES, LUXURIES, ROCK and the five;
 `rrship.is_goods(i)` is that flag (an instance, 240 + n, never is).
-`I_GOODS` (items 1-9) is GONE, and with it EFFECTS and the mission CRATE
-stopped being cargo: a talk's `takecargo` leaves them, `ifcargo` does not
+`I_GOODS` (items 1-9) is GONE, and EFFECTS, the CRATE and every mission
+crate (24.12) are not cargo: a talk's `takecargo` leaves them, `ifcargo` does not
 count them (20.5, 20.13). TLK's `st_tcargo` / `st_tcgo` read the flag
 through the station core's `st_item` (the guest's `STN_IGOODS` is gone;
 `ITF_GOODS` is generated beside the other flags).
@@ -22690,7 +22707,10 @@ at most: the list's window scrolls (19.18.13).
 (+5 bss, `st_g2k`: the slot M4 38 KB still, 31 bytes idle), TLK +56 (+5
 bss: 14,315 of slot M5's 14,336 - `t_regulus_budget`'s ratchet moved
 14,254 -> 14,315 with the reasons), the station core +59 (7,164 of slot
-M6's 7,168). The five item rows are 100 bytes in THE FRONT, so in STN's and
+M6's 7,168). Merged over missions M1 (24.12) and encounters E6: TLK
+14,452 (+35 on their 14,417: `st_tisg` folded into the flag loop), the
+core 7,167 (their crate mapping +6 in `st_item`, less 3: `st_srec`'s goods
+loop keeps SI without a push, its level index by `cbw`). The five item rows are 100 bytes in THE FRONT, so in STN's and
 TLK's images both; to keep TLK in its 14 KB the record's own tables
 (`stn_level`, `stn_jstock`, `stn_jamt`, `stn_goods`, `stn_wrack`) moved out
 of THE FRONT into the core, read `cs:` (`STN_CTABLES`, expanded by
@@ -22846,10 +22866,10 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `setplace` | 2Dh | - | this station's flag | RESERVED |
 | `note` | 2Eh | id | a note line by id | RESERVED |
 | `repair` | 2Fh | percent | hull | RESERVED |
-| `rep` | 30h | faction, delta | a faction's standing | RESERVED (4b) |
-| `mission` / `mstep` | 31h / 32h | id; id, step | a mission begun / advanced | RESERVED (missions) |
+| `rep` | 30h | faction, delta | a faction's standing | **AMENDED: 24.11** |
+| `mission` / `mstep` | 31h / 32h | id; step | a mission begun / advanced | **AMENDED: 24.11** (`mstep` takes the talk's mission and a step) |
 | `spawn` | 33h | thing | an area thing (a pod) | RESERVED |
-| `branch` | 34h | percent, node | a branch on the RECORDED stream's draw | RESERVED |
+| `branch` | 34h | percent, node | a branch on the RECORDED stream's draw | **AMENDED: 23.8's place-hash chance, built 24.11** |
 | `unlock` | 35h | pilot | a player pilot MET (21.6) | RESERVED |
 | `upgrade` | 36h | u | a grade of SHIP UPGRADE u granted as OUTFIT buys it, free; at its max nothing, said (20.13.2) | built (`RR_ABI` 109) |
 | `fillsub` | 39h | - | the SUB tank filled to its capacity, the fuel event over (`EVT_TALK` 3, `RRTE_FILL` 4: the GAS CLOUD's answer, 17.8.2): ENDS | built (`RR_ABI` 132, `RR_SIMVER` 53) |
@@ -23806,8 +23826,11 @@ points at the ART's BLANK PORTRAIT for that adapter (`RRA_BLANKP`), so
 before; the plan estimated 10,480 / 6,624 / 15,120).
 
 **WHERE IT LIVES** (since `RR_ABI` 125, 2.4): TABLES is the first piece of
-THE ADAPTER'S BLOCK, `RRF_OFF` + THIS adapter's store, so a CGA carries 6,560
-bytes of it and not 14,862. A door after the window moved to another
+THE ADAPTER'S BLOCK, `RRF_OFF` + THIS adapter's store, so a Hercules carries
+9,769 bytes of it and not 14,862. **Under the option `RRCGAD=1`** (21.8.2,
+off as shipped) the disk ships no CGA store; a CGA reads mode 0Dh's and
+VIDC makes the CGA's out of it, so a CGA's TABLES piece is `RRF_OFF` +
+14,862 too (the larger of the store it reads and the one it makes). A door after the window moved to another
 adapter's display RE-CUTS the block and reads THE DATA GROUP again
 (`rr_gok`), which expands the new adapter's store. **Until 125 nothing did**:
 the data group's `rr_gok` was set once and never cleared, so after such a
@@ -23940,6 +23963,127 @@ model: the face the box drew (`st_fa`, the store's RFA) is
 faction poked into the home station's record, the same on a second open,
 another face of the same faction under another seed, and the placeholder
 for NOBODY.
+
+#### 21.8.2 THE CGA DERIVATION (`RR_ABI` 137) - an OPTION, `make RRCGAD=1`, OFF as shipped
+
+The owner (2026-12-09), approving the plan's idea: *drop the CGA pilot store
+from the disk and derive it on CGA machines from the 16-colour one.* It was
+built, measured, and then GATED OFF the same day (the owner: *"Can we gate
+this change off? I'd like to keep it as an option, but since LZB came in
+with more room than estimated, and this is 2s instead of 1s, we can
+probably afford to not do it. But keep the code so we don't have to spend
+hours re-deriving it, and its just a switch to turn on."*). **As shipped**
+the disk carries F1, the CGA's kit run is 6-9 (7.6.1), VIDC is assembled
+without `rrcgad.inc` or its call and `rr_kread` keeps `id == rr_vid` alone:
+the shipped package is the pre-derivation one but for the `RR_ABI` byte.
+**`make RRCGAD=1`** builds everything below. The knob is ONE generated
+include, `build/rrgen/rrcgadsw.inc` (`%define RR_CGAD 0|1`, stamp-tracked):
+the spine and VIDC `%if` on it and `rrbudget.cgad()` reads it for
+`rrbudget.py` and `rrgroup.py`, so the kits, the block and the gate follow
+the knob together. **What the option costs and buys** (MEASURED, below):
+1,520 package bytes and a 360KB cluster less, for +1,739 resident on a
+CGA, `RR_RUNRAM_LEAST` 49,888 -> 47,632, and **1.167 s** of derivation at
+the CGA's first door (25.18 -> 27.20 s with F2's larger read). **Untried**:
+skipping an overlay byte equal to its base's (60% of the overlay bytes),
+the one lever left that is not more scratch. **`RR_ABI` stays 137 in both
+arms**: the spine, VIDC and the kits are one package built by one make, so
+no module of one arm meets a spine of the other; the number records that
+the contract has the option.
+
+The CGA
+art was always a function of the mode 0Dh art: the same pilot, the same
+pixels, a 2-bit ink a ROLE. So the kit run of a CGA reads F2 - the one copy
+VGA and EGA read (7.6.1) - and the CGA's store is MADE at the door, in the
+form it always had: **byte for byte `rrfst1.bin`**, so VID, SCR and TLK
+read the portraits as before and nothing that draws one changed.
+
+**THE RULE** (`tools/rrface.py`'s `cga_derive`, NORMATIVE, and the build
+refuses a tree where it does not give the CGA art: `cga_check`, run by
+`--art`): a mode 0Dh pixel's value IS its role (0-15). A CGA pixel is the
+pilot's ROLE MAP's ink for that role (`rrfacegen`'s per-pilot palette; the
+eighteen pilots use THREE maps), except its GROUND: the pixels of the
+pilot's faction's ground role that are 4-connected to the portrait's TOP
+ROW or a SIDE COLUMN (never the bottom: a body can reuse the role). A ground
+pixel takes the faction's CGA pattern (`rrfacegen.CGA_PAT`, five, 24 x 4)
+in the ground's ink, black between. An overlay's pixel is ground where the
+BASE's pixel is ground and the overlay's is of the role. KRAG's faction
+has no ground (the map alone): `cga_check` finds it, a pilot at a time,
+and records it as pattern 0. The extents are kept (every overlay of one box
+shares its rectangle: a frame change blits the changed overlay alone), so
+nothing about the RFA moves but its bytes.
+
+**THE SIDE DATA** (`rrface.cga_side`, GENERATED into `build/rrgen/rrcgd.inc`
+by `--store`, carried in VIDC's image): 18 records of 5 bytes (the ground
+role and pattern code, the ink x 55h, the map, the eyes' and the mouth's
+first CGA byte and count), 4 maps of 4 bytes (a role's ink 2 bits), 6
+patterns of 4 rows x 3 bytes: **178 bytes**.
+
+**THE CODE** (`apps/regulus/rrcgad.inc`, `%include`d by `rrvid.asm` in the
+CGA build alone): `vid_cgad`, called first in `vid_init`. Slot V is the
+first slot every mode row loads, so VID's INIT runs before any module
+reads a portrait after a door; it acts only on a store whose `RRF_ADP` is
+2, makes it the CGA's IN PLACE and sets `RRF_ADP` 1, so a second INIT on
+the same TABLES (a return door, 7.4) does nothing. In place is safe because
+every CGA RFA is smaller than its mode 0Dh one and starts no later: a
+pilot's head, its base planes and each overlay are copied to scratch before
+the CGA bytes over them are written. Per pilot: the role map's FOUR pair
+tables (`cg_tabs`, rebuilt only when the map changes - four times), the
+ground role's rows (`cg_eq`), the FLOOD (`cg_flood`: 32 bits a row,
+bit-parallel, down once with every row closed along itself, then up and
+down until a pass grows nothing; no multiply), then each rectangle a mode
+0Dh BYTE a step (`cg_rect`): its four plane bytes TRANSPOSED into four
+pixel-pair bytes (a nibble swap of the word, two masked exchanges), each
+pair's CGA bits by one table read, the ground merged in where the ground
+mask has a bit, the two CGA bytes stored as a word.
+
+**SCRATCH, NO NEW RAM**: VIDC's bss that nothing holds before its SETUP -
+the scanner's background `vid_scan` (1,408 bytes: two pair tables, the
+rows, the head, the planes, the variables) and the row tables `vid_rows`
+and `vid_crow` (the other two pair tables), which the mode set makes.
+Assembly-time checks hold both. **Where it costs least**: only a CGA's
+VIDC carries it (VID and VP are unchanged), and VIDC is the one image
+loaded only on the machine that runs it; the spine (every machine,
+resident) gained only `rr_kread`'s second id. **VIDC 9,209 -> 10,948
+bytes, +1,739 resident on a CGA** (the span `vid_cgad` .. the side data's
+end, 1,736, and the call); the CGA block's V piece is 14,656 (block 111,392
+of 143,360).
+
+**THE TRANSIENT**: TABLES holds the 14,862 bytes of F2 until VIDC's INIT,
+then the CGA store's 6,560 - so a CGA's TABLES piece is the larger,
+`RRF_OFF` + 14,862 (`rrbudget.py`'s `DERIVED`, which says so on every
+build). The block stays 140KB (THE RUN'S HEADROOM takes what TABLES
+takes: 2.4), so **the launch claim is unchanged**; a CGA's home is 8KB
+less (and VIDC's growth with it): CGA's home 57,600 -> **47,648**, which
+makes it the least machine and `RR_RUNRAM_LEAST` **49,888 -> 47,632**
+(23.14.1: the roll is held to it; the shipped pool is 2.3KB).
+No disk transfer is involved: the store is expanded into TABLES by the
+group read as before.
+
+**MEASURED** (`RRZ=lzb`): THE KITS 43,061 -> 41,546 bytes, `REGULUS.O88`
+236,143 -> **234,623** (-1,520); the CGA's kit run 12,469 -> 17,690 (it
+reads F2, +5,221). The derivation (MartyPC, `os8088_5150_cga_gla`, the
+360KB disks, guest cycles from `call vid_cgad` to its return): **1.17 s**
+(5,569,108 cycles); unicorn's trace: 371,265 instructions, a fetch floor
+of 0.78 s. The first door on that machine, Enter to the bracket's entry
+(`rr_main`): **25.18 -> 27.20 s** - the derivation and F2's larger read and
+expansion. Optimised from 1.44 s by the table-driven transposition (8
+pixels a step, two of the four plane fields' exchanges per pair of bytes),
+the flood's early stop, the base's ground taken as already of its role,
+and the stores as words.
+
+**THE PROOFS** - and they run in BOTH arms, which is what keeps the option
+honest while it is off: the host model is the build's (`cga_check`: the
+derivation is byte-identical to the CGA art's store, or the build stops,
+`RRCGAD` or not). The guest's
+is `tests/unit/t_regulus_cgad.py` (`t_regulus_cgad`): the ASSEMBLED
+`vid_cgad` (the run's build's under `RRCGAD=1`, else a private
+`os88build.tree("RRCGAD=1")`'s) run under unicorn's 8086 on the ART and F2
+leaves `rrfst1.bin`
+byte for byte, every frame of every pilot decodes to its CGA art, the ART
+is untouched, the host model agrees from VIDC's own side data, a second
+INIT does nothing; red arms - a role map's byte flipped, the ground seeded
+from every ground-role pixel rather than the top row and the sides - are
+seen.
 
 ### 21.9 As built: bytes and checks
 
@@ -25745,7 +25889,7 @@ bits against repeats, 23.10).
 | 4 | 1 | `ER_FACS` | the factions it may happen under (21.1: a bit a faction, 1..8); 0 = any, an unheld node included |
 | 5 | 1 | `ER_TIERS` | bits 0-3 the lowest danger tier, 4-7 the highest (17.2's record byte 13) |
 | 6 | 1 | `ER_WEIGHT` | the pick's weight, 1..255 |
-| 7 | 1 | `ER_SPAWN` | bits 0-2 the SPAWN (`SP_NONE` 0, `FIGHT` 1, `HOLD` 2, `CIVIL` 3, `CIVIL-FIGHTS` 4, `ITEM` 5); bits 3-4 the AI profile (17.8's 0-3); bits 5-7 0 |
+| 7 | 1 | `ER_SPAWN` | bits 0-2 the SPAWN (`SP_NONE` 0, `FIGHT` 1, `HOLD` 2, `CIVIL` 3, `CIVIL-FIGHTS` 4, `ITEM` 5); bits 3-4 the AI profile (17.8's 0-3); bits 5-6 (**23.16.2**) V0 / V1 is a REWARD, nudged by standing; bit 7 0 |
 | 8 | 1 | `ER_SHIP` | the SHIP: a hull row (11.6.1's hull ids, the spawn record's byte) - or, for `SP_ITEM`, the local object's KIND (10 `K_TANKER`; the next free kinds for the next items) |
 | 9 | 1 | `ER_SFAC` | the ship's faction (21.1; 0 = the node's holder) |
 | 10 | 1 | `ER_CHUNK` | the set-relative chunk holding its talk (23.6.1) |
@@ -26070,8 +26214,9 @@ reserved with their meaning pinned here.
 | `givefuel n` | 2Ch | n | `sfuel` += n, at most `scap` - the GAS CLOUD's and a tanker ship's |
 | (jump fuel) | - | - | goes through the JFUEL RESOURCE and the ops already built (`has`, `take`, `give`, 20.13) - no new op; `rrtalk.py --check` keeps refusing an op until its wave builds it |
 | `ifplace`, `setplace` | 09h, 2Dh | - | stay RESERVED for missions (a mission's target place) |
-| `mission`, `mstep` | 31h, 32h | - | stay RESERVED; `mstep` will place a `STEP` record (23.1) |
-| `ifrep`, `rep`, `repair`, `unlock` | 0Ah, 30h, 2Fh, 35h | - | unchanged: reserved as 20.5 says |
+| `mission`, `mstep` | 31h, 32h | - | **AMENDED: built, 24.11** (with `canmsn` 0Eh and MCARGO) |
+| `ifrep`, `rep` | 0Ah, 30h | - | **AMENDED: 24.11, 24.10** |
+| `repair`, `unlock` | 2Fh, 35h | - | unchanged: reserved as 20.5 says |
 
 Free codes after this: 0Eh-1Fh and 39h on, as before.
 
@@ -26080,7 +26225,7 @@ Free codes after this: 0Eh-1Fh and 39h on, as before.
 | where | bytes | what | saved |
 |---|---|---|---|
 | RUN block, `RRRN_VMAP` (586) | 0 new | the WHERE YOU HAVE BEEN words (17.12.1.4) ARE the resolution bits | yes, already |
-| NAV block 132..147 (of 256; 132 used before; **AMENDED at E1, 23.13.2**: 16 bytes, not 4) | 16 | `NE`: the state (0 none, 1 ARMED at a SHORT destination, 2 a TALK to open, 3 a SHIP's), the record, the POI, the trigger, the last HERE seen, the talk's node, V0, V1, and six bytes of the roll's scratch | no: forfeited (23.5.6); outside the checkpoint CRC (`rrsim.checksum` covers 132) |
+| NAV block 132..167 (of 256; 132 used before; **AMENDED at E1, 23.13.2**: 16 bytes, not 4; **at 24.3**: 32, `NE_MSN` and `NE_KILLS`; **at 23.16.5**: 38, the held place's `NE_HDIR` and `NE_HOLD`) | 38 | `NE`: the state (0 none, 1 ARMED at a SHORT destination, 2 a TALK to open, 3 a SHIP's), the record, the POI, the trigger, the last HERE seen, the talk's node, V0, V1, and six bytes of the roll's scratch | no: forfeited (23.5.6); outside the checkpoint CRC (`rrsim.checksum` covers 132) |
 | THE RUN'S RAM | 17,488 | 23.6.4 | no: rebuilt |
 | SCENE's RRSL | 2 | `RRSL_ENC` + pad (60 -> 62 of 2,048; SCENE has 452 idle) | no |
 | `RRRN_HOOKS` | 0 (1 optional) | 23.6.7 | - |
@@ -26219,7 +26364,7 @@ code to `rrenc.py`; `tests/regulusenc.py` (`regulus-event`,
    places E1-E2's ships at the fire, and the talks' outcomes are the ops
    already built (`learn`, `give`, `take`, `givecr`, `takecr`, `site`,
    `fight`, `leave`). 23.8's ops stay reserved, their meanings pinned.
-7. **The HELD prop place (23.4.3, third bullet) is not built**: no E1-E2
+7. **The HELD prop place (23.4.3, third bullet) is BUILT since 23.16.5**; at E1-E2 it was not: no E1-E2
    record puts a ship AT a prop place. `ENCSURV` (a planet) places its
    ship beside a planet, which is today's case (a planet is the sky's, not
    a local object); every `SHORT` record keeps its place distant and
@@ -26335,6 +26480,10 @@ homes, MEASURED on the merged tree:
 | Hercules + colour | 18,416 | 51,184 |
 | CGA | 24,832 | 57,600 |
 | **VGA, EGA** | **17,136 (the least)** | **49,904 (the least)** |
+
+*(**Under the option `RRCGAD=1`** (21.8.2, off as shipped): CGA's home is
+47,648 - the least - and `RR_RUNRAM_LEAST` 47,632: its TABLES piece holds
+the mode 0Dh pilot store its VIDC derives the CGA's from.)*
 
 `RRSV_RUNRAM` 30 answers **BX = the least machine's bytes past
 `RRCK_LHEAD`** (`RR_RUNRAM_LEAST`, 49,888, generated into `rrlayout.inc`),
@@ -26685,3 +26834,473 @@ through rrenc's own packer against the SHIPPED base:
 (The base set's 1,909 bytes on top, once.) The report measured -22.4% and
 -26.6% with a base that also held the corpus; this base holds none of the
 sets' words and keeps the saving.
+
+### 23.16 AS BUILT: the values, the rewards, the fuel ops and THE HELD PLACE (2026-12-09; `RR_ABI` 139)
+
+The machinery the fifty standalone encounters (23.17) stand on. **Balance
+is not a goal of this wave**: every amount a record carries is a
+placeholder, and docs/plans/regulus-encounters/CATALOGUE.md marks the table
+unbalanced.
+
+**23.16.1 ONE SCALING RULE** (`rrenc.scale_value`, `fire_values`; NAV's
+`ne_scale`). A record's `ER_V0` and `ER_V1` are SCALED at the fire by the
+place's node tier (record byte 13, 0..7):
+
+    v' = v x (4 + tier) / 4          (x1.0 at tier 0, x2.75 at tier 7)
+
+the missions' pay rule (REGULUS-MISSIONS-PLAN 10, its D5), one rule for
+both, at most `0FFFDh` (never the `$0` / `$1` codes). It is done once, in
+NAV, so every reader of `NE_V0` / `NE_V1` - SCR's talk block, `{0}` and
+`{1}` in the text, every `$0` / `$1` operand - sees the scaled value.
+**Credits, quantities and ships all scale**: a credit amount is a value;
+a QUANTITY is a value too since TLK resolves `$0` / `$1` as the amount of
+a trade good or of jump fuel (`room`, `give`, `take`, `has`; `st_tdx`:
+`rrtalk.py --check` refuses a `room` whose amount is not the `give`'s
+token); a spawned SHIP's tier was already the node's (si_fight / si_civil
+walk the faction's ladder by it, 19.9.4). A THING's count is never `$n`
+(an item is one item).
+
+**23.16.2 REWARDS AND STANDING.** `ER_SPAWN` bits 5-6 (were 0) mark which
+values are a REWARD from the faction: bit 5 (`ERS_REW0`) V0, bit 6
+(`ERS_REW1`) V1; bit 7 stays 0 (`rec_ok`). The faction is the record's
+`ER_SFAC`, else the node's holder (`SY + 14`) - the default speaker's.
+After the tier's scale a reward is NUDGED by the run's STANDING s with
+that faction, when s > 0:
+
+    v'' = v' + v' x s / 64           (s = +15: +23%)
+
+never for a negative or neutral standing (a cost is never discounted by
+it: a cost is simply not marked). **Standing is not built yet**: NAV's
+`ne_rep` is the ONE read, and it answers 0 - marked in the source *NEUTRAL
+UNTIL STANDING LANDS* - so no reward moves today. When the missions wave
+adds `RRRN_STAND` (REGULUS-MISSIONS-PLAN 5.2, 6 bytes, -16..+15) `ne_rep`
+becomes its read and nothing else changes. `t_regulus_encmod` holds the
+nudge with `ne_rep` doctored to +15 and watches it go red against a model
+with none. Authoring: the record's `rew` (`REW_V0` 1, `REW_V1` 2) in
+`rrenc.SETS`.
+
+**23.16.3 SUBSPACE FUEL ops** (23.8's table, now built in TLK and rrtalk):
+`iffuel n` (08h, a condition: `sfuel` >= n), `takefuel n` (2Bh: `sfuel` -=
+min(n, `sfuel`)), `givefuel n` (2Ch: `sfuel` += n, at most `scap`). Each
+writes the NAV block's `FNV_SFUEL` and the run's ship record's
+`RRSH_SFUEL` alike and marks the segment LOST. `fillsub` (built before)
+fills the tank. JUMP fuel stays the `JFUEL` resource's (`has`, `take`,
+`give`).
+
+**23.16.4 NOT BUILT, and why.**
+- **`ROUTE`** (an intercept on the jump's line, nowhere near a place):
+  NAV's interception draw is the recorded stream's (17.8), so a ROUTE
+  record moves `RR_SIMVER` and every recording with it; nothing in the
+  fifty needs it that `SHORT` does not do. It stays 23.1's, reserved.
+- **`branch`** (34h): the missions wave's (23.8); not landed. Encounters
+  that would use it are noted in the catalogue.
+- **Hull damage / repair ops**: the hull is 19.5's breach model in the
+  simulation block, not a resource; an op that wrote it would move the
+  simulation's rules. A cost is credits, fuel, cargo or a fight.
+
+**23.16.5 THE HELD PLACE - built** (23.4.3's third bullet, exactly as it
+reads; `rrenc.held_fire`, `held_ok`; NAV's `ne_fire`, `ne_check`,
+`nv_fsys`; +146 bytes of NAV):
+- **At the fire**: a record with a ship, at the place ARRIVED AT (HERE is
+  the record's place - an `ARRIVE`, or a `SHORT` met as an arrival,
+  23.13.2 8) whose local object is a PROP (`FS_lmodel` >= `RRMDL_OWN`):
+  `NE_HOLD` = the POI + 1, `NE_HDIR` = the nose's world direction (where
+  the arrival put the object, dead ahead within a step), and the local
+  object is cleared (`nv_lnone`): no dock, no salvage key, no collision -
+  each of them keys on `FS_lkind`. The single guest slot then holds the
+  ship. **R3D's own models (the station, the pod) are not held**: both are
+  drawn, the station as 23.4.3's second bullet has it - in the fight band
+  (`fl_alocal`: no nearer than `FR_FIGHT`, so never the near level) and
+  never grown (`nv_big`), its backdrop FAST (`nv_full`), a CIVIL ship
+  included (FLT sets `FSF_ENEMY` for every spawn).
+- **While held**: the SYSTEM frame's backdrop is the place's FORM along
+  `NE_HDIR` at the area's ceiling (`T_PLANET_AREA`), FAST (`nv_full`: a
+  ship is here) - the place drawn as the background the whole time. A
+  place with **no form** (a hand-made system's belt, a formless wreck) is
+  drawn as nothing: HERE is on no sphere, so 23.4.3's "map square" is not
+  drawn (the area's pick stands). A **beacon** has no form at all, so
+  `held_ok` refuses a ship on an `ARRIVE` at one.
+- **The ship gone** (`ne_check`: no enemy, no spawn pending - killed,
+  fled past `FENCE`, a parley's release): the place's local object is
+  placed as an arrival with no line places it - `nv_lobj`, L (0, 0,
+  `ARRIVE_HU`) dead ahead, range `NV_LRANGE0` - and `NE_HOLD` 0; the guest
+  slot loads the prop at the next frame. A departure (`ne_arm`) forgets a
+  hold.
+- **No second guest slot, no prop ship drawn with a prop place, no change
+  to R3D's object limit.** The live state is `NE` (23.9), now **36 bytes**
+  (`NE_HDIR` at 30, `NE_HOLD` at 36, after 24.3's `NE_MSN` and `NE_KILLS`): outside the checkpoint CRC, not
+  saved - a CONTINUE's first tick places HERE's local object (`nv_lfirst`)
+  and the hold is forfeited with the event (23.5.6). The segment is LOST
+  from the fire (23.5.7), so no `RR_SIMVER` move.
+- **Rows**: `regulus-enc-exact` (`t_regulus_encmod`: every ship fire at a
+  local place held as `rrenc.held_fire` says and released ARRIVE_HU ahead;
+  RED ARMS a module that holds nothing, a hold forgotten) and the NAV row
+  (`t_regulus_navmod`: at SHOALS the FORM along the nose, a formless place
+  the area's pick, against `rrnav.nav_packet(held=)`; RED ARM the
+  reference told of no hold).
+
+**23.16.6 The sets (23.6) for fifty.** `HAILS` is `SF_CORE` now, with
+`CORE`, so the pool's first seven records are E1-E2's in every galaxy
+(the legs of `tests/regulusenc.py` weight them by that order); the new
+sets follow in the run-start roll's order. Every set fits THE RUN'S RAM at
+the least machine (23.17 gives the charges), so a run loads all of them,
+and the odds stay 23.5.1's (205/256 at a place with nothing to do, 26/256
+at one with something and at a gate) - the sets change WHAT is picked,
+not how often. `RG.calm` / `enc_weights(0)` now zero EVERY record of the
+pool, and a weight list zeroes every record past it.
+
+## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
+
+The owner (2026-12-09): *"I think all of this works, lets build the mission
+system out"* - the plan's design, with seven decisions that override it
+where they differ (the plan's section 21 lists them). This section is the
+contract the plan's sections 4-6 and 8-12 drafted, moved here as its wave
+M1 says. Each part below says **BUILT** (and the wave) or **CONTRACT**
+(pinned; the guest owes it). `tools/rrmsn.py` is the reference: the guest
+is held to it by `t_regulus_msn` (host) and `regulus-msn-exact`.
+
+### 24.1 The words
+
+| word | what |
+|---|---|
+| **MISSION** | a chain of 1-6 STEPS a giver hands out: one 16-byte HEADER record and its STEP records, in a SET of REGULUS.ENC (23.6) |
+| **STEP** | one encounter of the chain: an ARRIVE or a SHORT at a place (an EVENT or an INTERCEPT, 23.1), or a DOCK at a station |
+| **LOG** | the run's open missions: 6 slots, and a 7th RESERVED for the endgame (24.5) |
+| **BOARD** | a station's MISSIONS row: up to 3 OFFERS, rerolled at every station VISIT (24.9) |
+| **IN-SYSTEM** / **CROSS-SYSTEM** | the header's SCOPE: the first FAILS when the player leaves the system (decision 2), the second LAPSES by lanes (24.7) |
+| **STANDING** | a signed byte a faction (24.10), moved by `rep`; read by prices, docking and TRUSTED offers (wave M4R) |
+
+Endings: **DONE** (the chain's `mstep done`), **FAILED** (`mstep fail`,
+24.6's rules, or leaving the system with an in-system mission), **LAPSED**
+(its lanes ran out), **CANCELLED** (its cargo ejected), **ABANDONED**
+(dropped from the log page). An ended mission leaves the log at once:
+only ACTIVE missions count toward the six (decision 6), so an ended one
+never blocks an offer.
+
+### 24.2 The records (BUILT M1; `rrmsn.header`, `rrmsn.step`, `rrenc.rec_ok`)
+
+Both are 23.3's 16-byte frame. `rrenc.rec_ok` accepts triggers 4 and 5;
+the arrival POOL never draws them (23.5.3's walk takes triggers 1 and 2
+alone) and the run-start placement (23.6.3) refuses them (the pack refuses
+`EF_PLACED` on either until the endgame wave).
+
+**THE HEADER** (`TRIG_MISSION` 5):
+
+| off | name | meaning |
+|---|---|---|
+| 0 | trigger | 5. `EF_PLACED` REFUSED until M6 |
+| 1 | `MD_STEPS` | bits 0-2 the steps (1..6), bits 4-6 the TYPE (24.2.1) |
+| 2 | `MD_GIVERS` (dw) | bit 3 (STATION): offered on a BOARD; 0: only a talk's `mission N` gives it |
+| 4 | `MD_FACS` | the giving factions (a bit a faction; 0 any) |
+| 5 | `MD_TIERS` | the tiers it is offered at (lo \| hi << 4) |
+| 6 | `MD_WEIGHT` | the board's weight (0: never on a board) |
+| 7 | `MD_LIMIT` | CROSS-SYSTEM: the lanes of SLACK past the shortest way to each target (24.7); 0 none |
+| 8 | `MD_SCOPE` | bit 0 CROSS-SYSTEM; bit 1 DRY (offered only where the station sells no jump fuel); bit 2 TRUSTED (offered only at standing >= `REP_TRUST`, M4R); bits 4-7 RESERVED (the endgame's pilot) |
+| 9 | `MD_RIVAL` | the faction a step's `rival` means; 0 the giver's own rival (24.4.2) |
+| 10, 11 | chunk, node | the OFFER talk (node 0FFh none: a talk's `mission N` is its offer) |
+| 12 | `V0` | the PAY before scaling (24.8) |
+| 14 | `V1` | the second value, scaled likewise (`$1`, `{1}`) |
+
+**24.2.1 TYPES** (the log's verb and the board's letter; the steps decide
+what happens): 0 the endgame (reserved), 1 DELIVER `D`, 2 FETCH `F`,
+3 HUNT `H`, 4 MEET `M`, 5 REFUEL `R`, 6 CHAIN `C` (the log's verb GO),
+7 SCAN `S`.
+
+**THE STEP** (`TRIG_STEP` 4), the header's next records, in order:
+
+| off | name | meaning |
+|---|---|---|
+| 0 | trigger | 4; `EF_ATONCE` the talk opens at the fire (23.4.3) |
+| 1 | `MS_KIND` | 0 ARRIVE; 1..127 SHORT, its stand-off x 64 su (23.4.3); 0FFh DOCK (its talk opens as the station's hail, before the menu) |
+| 2 | places (dw) | the classes (23.3's bits 0-8) the step may be put on; a DOCK step's: STATION |
+| 4 | `MS_WHERE` | rel << 5 \| arg (24.4.1) |
+| 5 | `MS_FLAGS` | SITE 01h (a MISSION SITE, 24.4.5), ANY 02h, KILL 04h, GONE 08h; 10h-80h RESERVED (FIXED: the endgame) |
+| 6 | `MS_MODEL` | a SITE step's prop model (11.6.1) |
+| 7, 8, 9 | spawn, ship, sfac | 23.3's; sfac 0FFh the mission's RIVAL, 0FEh the GIVER's faction |
+| 10, 11 | chunk, node | the step's talk (a step with no talk is refused) |
+| 12, 14 | `V0`, `V1` | the step's `$0`/`$1` (0: the mission's, 24.8) |
+
+**The pack's rules** (`rrenc.build_set` refuses; `t_regulus_msn` holds
+each red): a header is followed by exactly `MD_STEPS` steps, and a step
+lies after a header; `rec_ok`'s place rules hold for a step as for an
+ARRIVE (no OPEN place, no ITEM), and HELD (23.14.2) for its ship; **a step
+after a KILL or GONE step has `MS_WHERE` `giver` or `here`** (NAV advances
+it with no draw, 24.6); **an ARRIVE or SHORT step with neither KILL nor
+GONE has a talk in which every way to END passes an `mstep`**, unless the
+talk says `failend` (decision 7: such an end is FAILED at run time, 24.6 -
+the packer makes it an authoring error); a header has a NAME (24.2.2).
+
+**24.2.2 THE NAMES.** A set with headers carries `SF_MSN` 04h and, at its
+END, 16 bytes a header - the name, space-padded - in REVERSE order: the
+k-th header's (k from 0, in record order) at the set's end less 16 x
+(k + 1). The chunk table and the streams stay where 23.6.1 put them, so
+nothing that reads a set from its front moves.
+
+### 24.3 THE RUN'S STATE (BUILT M1; `rrgal` `run_msn`, `rrmsn.LOG_*`)
+
+`RRRN_MSN`, **80 bytes at 650**, the RUN block's saved part's new end
+(650 -> 730: `RRRN_NODES` and everything after it move up 80). The slot
+record (1,024 bytes) holds the RUN part at 96..825, 196 bytes before its
+checksum. **REGULUS.SAV v14** (`RRRS_V`, `rrship.SL_VER`): an older slot
+reads as EMPTY (old saves do not matter, the owner). STATE grows from 10
+to 11 KB (it had 6 bytes idle; DERIVED, 2.1).
+
+| off | bytes | name | |
+|---|---|---|---|
+| 0 | 70 | `RRRN_MLOG` | 7 entries x 10: slots 0-5 the player's, **slot 6 RESERVED for the endgame** |
+| 70 | 6 | `RRRN_STAND` | STANDING, a signed byte a faction 1..6, -16..+15 (24.10) |
+| 76 | 1 | `RRRN_MFLAGS` | bit 0 the endgame given, bit 1 it is DONE (RESERVED, M6) |
+| 77 | 1 | `RRRN_MDONE` | missions DONE this run |
+| 78 | 2 | - | 0 |
+
+**A LOG ENTRY** (`ML_*`, 10 bytes):
+
+| off | name | |
+|---|---|---|
+| 0 | `ML_SET` | the header's set id; **0: the slot is free** (the base set, id 0, has no records) |
+| 1 | `ML_HDR` | the header's POOL INDEX (23.14.3); step k's is `ML_HDR` + k. The roll is a pure function of the galaxy seed and the pack, so a CONTINUE finds the same index; the set id is the check - an index whose set's id is not `ML_SET` (the pack changed) drops the entry silently |
+| 2 | `ML_STATE` | bits 0-2 the step (1..6); bit 3 CARGO (crates given); bit 4 SITE (the step owns run-time site record `ML_TPOI`); bit 5 RESOLVED (`ML_TPOI` is the place); bit 6 FIRED (the step's talk has opened); bit 7 ANY (the step fires at the first arrival at any unvisited place of its node) |
+| 3 | `ML_GNODE` | the giver's node |
+| 4 | `ML_GPOI` | the giver's station POI; 0FFh an encounter's |
+| 5 | `ML_TNODE` | the step's node |
+| 6 | `ML_TPOI` | the step's place: before RESOLVED an ORDINAL; after, a POI of the system's record; a SITE step's, its run-time site record (0..7); a DOCK step's, the station's POI |
+| 7 | `ML_LANES` | lanes left 1..253; 0FEh IN-SYSTEM (fails on leaving); 0FFh no limit |
+| 8 | `ML_PAY` (dw) | the PAY, scaled and fixed at acceptance (24.8) |
+
+**Live, unsaved.** NAV's `NE` gains `NE_MSN` (the slot of the step that
+fired, 0FFh none) and `NE_KILLS` (`RRRN_KILLS` at the fire): 28 -> 32
+bytes, inside `RRNV_MAX` and outside the checkpoint CRC. The LINK gains
+`RRSL_MSN` (60: the talk being opened is about a mission - 0 none, 1..7
+a slot + 1, 80h the PENDING OFFER) and `RRSL_MOFF` (61, 8 bytes: the
+pending offer - db the header's pool index, db the target node, db the
+ordinal, db its flags (bit 0 BACKWARD), dw the pay, dw the scaled V1):
+`RRSL_SIZE` 60 -> 70. TLK takes `RRSL_MSN` as a talk opens (reads and
+clears it), so a talk nobody marked is about no mission.
+
+### 24.4 Placement (BUILT M2; `rrmsn.place`, the guest's `ms_place`)
+
+**24.4.1 The node.** A step's ORIGIN is the giver's node for step 1 and
+the previous step's node after it. `MS_WHERE`'s relations:
+
+| rel | name | the node |
+|---|---|---|
+| 0 | `here` | the origin |
+| 1 | `near N` | a node 1..N lanes from the origin |
+| 2 | `faction F` | the nearest node held by faction F (arg: its id) |
+| 3 | `goal` | REGULUS |
+| 6 | `giver` | the giver's node; arg 1: a DOCK at the giver's station (`ML_GPOI`) |
+| 7 | `rival` | the nearest node held by the mission's RIVAL (24.4.2) |
+
+**FORWARD, and the rare BACKWARD target** (decision 1). A node's DEPTH is
+its lanes to REGULUS. A candidate is BACKWARD when its depth is greater
+than the ORIGIN's. For `near`, `faction` and `rival`, the draw byte `d`
+(24.4.3) decides: `d < BACK_P` (16/256, 6.25%, PROPOSED) and a backward
+candidate exists - a backward one; otherwise a forward one; no forward
+one - a backward one. `faction` and `rival` take the nearest of the chosen
+group (the lowest-numbered of a tie); `near` the `(d2 x n) >> 8`-th of the
+group in node order. **A mission placed BACKWARD pays x `BACK_MULT` 2**
+(PROPOSED: the owner asked for "much bigger rewards"; twice the pay is
+the smallest step that reads as that on the board), fixed at acceptance.
+`here`, `giver` and `goal` are never backward. No candidate: step 1
+cannot be placed (`canmsn`: NO PLACE FOR IT); a later step falls back to
+`here`.
+
+**24.4.2 The RIVAL** of a giving faction: `MD_RIVAL` when not 0, else the
+faction its `rrfac.RELATIONS` row is most hostile to (the lowest id of a
+tie) - the table's first reader (`rrmsn.RIVAL`, generated): MERIDIAN ->
+SCALLYWAGS, GORSE -> SCALLYWAGS, SCALLYWAGS -> MERIDIAN, FEDS ->
+SCALLYWAGS, ORG -> MERIDIAN, KLANG -> ORG.
+
+**24.4.3 The draw** is a pure function, never a simulation stream
+(23.5.2): `h = in_hash(w)` (21.15.3's `mix(gseed, w)`), `d` its high byte,
+`d2` its low byte. `w` is, for a BOARD's row r: `node << 8 | poi` XOR
+`RRRN_JUMPS << 3` XOR r; for a talk's `mission N`: `node << 8 | HERE`
+XOR `RRRN_JUMPS << 3` XOR 7; for step S of slot k: `origin << 8 | S << 3
+| k` XOR 8000h. The ORDINAL (`ML_TPOI` before RESOLVED) is `d2 & 15`;
+the pay's `r` is `d2 >> 5`. A BOARD row uses its hash twice: `hi(h)`
+picks the header (24.9), and `in_hash(h)` is the placement's `d`/`d2`
+(`rrmsn.Run.offer`), so which mission and where it goes are not one byte.
+
+**24.4.4 The place.** A step's POI exists only once its system is made,
+so a step on another node keeps its ordinal. NAV, on every run tick in a
+system (7 compares), resolves each entry whose `ML_TNODE` is the node and
+whose RESOLVED is clear:
+- **DOCK** steps are resolved at placement: the giver's POI for `giver
+  1`; else the station of the node's first station whose faction is the
+  step's (or the first station); never by the visited bit (a station is
+  not resolved by a talk);
+- **SITE** steps: the run-time site record made at placement (24.4.5); the
+  fire looks for its POI (site kind 12, its id) on arrival;
+- **every other step**: the candidates are the record's POIs whose class
+  is in the step's classes and whose WHERE YOU HAVE BEEN bit is clear;
+  the ordinal mod their count is the place; none: ANY.
+
+**24.4.5 MISSION SITES** (site kind 12, `SK_MSN`): a run-time site record
+(22.4) made by the placement: the step's node, the giver's faction, the
+payload the slot, the seed `MS_MODEL`. Its POI is WRECK-kind (22.3) whose
+MODEL is the seed's low byte - how unused models become content (the
+corvette 28, the lancer 27, the derelicts 50-52 outside a wreck's form).
+It is KNOWN at once (a mission says where) and RELEASED (its record freed)
+when its step moves on or its mission ends. No free record: step 1
+greys NO PLACE FOR IT; a mid-chain SITE step falls back to ANY.
+
+### 24.5 THE ENDGAME slot (CONTRACT, M6)
+
+Slot 6 is reserved: no offer, `mission` or board takes it, and
+`RRRN_MFLAGS` stays 0 until wave M6 builds the pilots' sets (`SF_PILOT`
+08h, reserved). The plan's 14 is not pinned here.
+
+### 24.6 Firing and completing a step (BUILT M2; `rrmsn.fire`, `end_talk`, `ship_gone`)
+
+**ARRIVE / SHORT.** `ne_entry` asks the log FIRST (a RESOLVED step of this
+node at this POI, its SITE's POI, or ANY) and answers the STEP's pool
+index - so the fire, the stand-off, the ship and the talk are 23.13's,
+unchanged. A step takes precedence over a PLACED record and the roll; one
+encounter an arrival, as before. The fire sets the place's bit as every
+fire does, `NE_MSN`, `NE_KILLS` and the entry's FIRED. The ship's faction
+is the record's `ER_SFAC`, 0FFh/0FEh resolved.
+
+**DOCK.** STN's dock at a station opens, before its menu (decision 5), the
+talk of the first entry whose step is a DOCK at this node and POI, as the
+station's hail (`RRTS_STN | RRTS_ENC`). A talk that ends with no `mstep`
+leaves the step OPEN: it opens again at the next dock.
+
+**A step's talk ending without an `mstep`** (TLK, `st_tfin`): an ARRIVE or
+SHORT step with neither KILL nor GONE is **FAILED** (decision 7's backstop:
+its place is resolved and cannot be met again). KILL and GONE wait for the
+ship.
+
+**The ship gone** (NAV, `ne_check`: the fired step's `NES_SHIP` ends) -
+KILL: `RRRN_KILLS` moved since the fire -> the NEXT step (DONE if it was
+the last), else FAILED; GONE: the next step (DONE if the last). NAV places
+that step with no draw (`giver` or `here`: the pack's rule). Jumping away
+while a KILL step's ship lives is its ship gone, not killed: FAILED.
+
+### 24.7 Failure, lapse, cancel, abandon (BUILT M2, M3)
+
+| ending | by | standing | said |
+|---|---|---|---|
+| DONE | `mstep done`, 24.6; `RRRN_MDONE` + 1 | the talk's `rep` | - |
+| FAILED | `mstep fail`, 24.6, an IN-SYSTEM mission's lane departure | the talk's `rep` only | `MISSION FAILED` |
+| LAPSED | NAV at each lane's arrival: `ML_LANES` 1..253 counted down, at 0 | none | `MISSION LAPSED` |
+| CANCELLED | STN's eject of an `I_MSN<k>` crate, its second question's Y: the crate destroyed, no pod | none | - |
+| ABANDONED | the log page's Del, `ABANDON? Y/N` | none | - |
+
+**Every ending** frees the slot, takes every `I_MSN<slot>` out of the hold
+(the SWEEP) and frees the step's site record. NAV's notes go out as the
+breach's lost line does (`RF_LOST` with the link's `RRSL_LOSS` text): the
+31 numbered notes are all taken.
+
+**The lanes** (decision 2): an IN-SYSTEM mission's `ML_LANES` is 0FEh and
+a lane's departure fails it. A CROSS-SYSTEM step placed on node T gets
+`hops(origin, T) + MD_LIMIT` lanes (at most 253): the limit is SLACK past
+the shortest way, counted again from each new target.
+
+### 24.8 Pay (BUILT M1; `rrmsn.scale`, `pay`; the guest's `ms_scale` is THE one routine - every module and the encounters' tier scaling share it)
+
+`scale(v, tier) = v x (4 + tier) / 4` (x1.0 at tier 0, x2.75 at tier 7).
+**The PAY at acceptance** (decision 3: randomness inside the tier, seeded,
+fixed): `pay = scale(V0, tier) x (28 + r) / 32`, `r` = 24.4.3's (0..7:
+x0.875 to x1.094), then x `BACK_MULT` for a backward placement, at most
+65,535. The tier is the GIVER's node's. A step's own V0, when not 0, is
+`scale`d at use, as is every V1. `{0}` in an offer or step talk is the
+pay (or the step's own scaled V0).
+
+### 24.9 THE BOARD (BUILT M4; `rrmsn.board`)
+
+STN's MISSIONS row (`M_MISSIONS` 6): greyed `NO WORK TODAY` when no header
+is eligible; else it opens the BOARD, up to **3 offers**, a row each
+(`L NAME FAC PAY`), Enter opening the offer's OFFER talk with the offer
+pending (`RRSL_MSN` 80h, `RRSL_MOFF`).
+
+**Eligible**: `MD_GIVERS`' STATION bit; `MD_FACS` holds the station's
+faction (or is 0); `MD_TIERS` holds the node's tier; `MD_WEIGHT` > 0; DRY
+only where the station sells no jump fuel; TRUSTED only at standing >=
+`REP_TRUST` with the station's faction (M4R); not in the log; its step 1
+placeable from here.
+
+**The draw, a station VISIT at a time** (decision 1): row 1 from the
+IN-SYSTEM headers, rows 2-3 from the CROSS-SYSTEM ones (each falling back
+to the other group when its own is empty), weighted by `MD_WEIGHT`,
+without repeats, on 24.4.3's board draw. The loaded mission TYPES stay the
+run's rolled sets (23.6.2); which are offered and WHERE they go is
+rerolled every time a lane has been crossed (`RRRN_JUMPS`, saved: 0 bytes
+of state). Docking again without a jump shows the same board.
+
+### 24.10 STANDING (BUILT M4R; `rrmsn.rep`, `price`, `dock_ok`)
+
+`RRRN_STAND[F-1]`, signed, clamped -16..+15, moved by `rep F D`. Read by:
+- **prices**: a station's market and services cost x (16 - s) / 16, s the
+  station's faction's standing / 4 (-4..+3: +25% .. -18.75%);
+- **docking**: a station whose faction stands at <= `REP_BAR` (-8)
+  REFUSES the dock: its hail offers a FINE of `FINE_CR` x (tier + 1)
+  credits that resets the standing to `REP_BAR + 1`. Only that faction's
+  stations refuse, and the fine always reopens them, so a run cannot
+  soft-lock;
+- **`ifrep F N`** and the board's TRUSTED headers (`REP_TRUST` 4).
+`ms_stand` (AL = a faction -> AL its signed standing) is the one routine a
+reader calls.
+
+### 24.11 The talk ops (BUILT M2; 20.5 and 23.8 AMENDED)
+
+| op | code | operands | kind | |
+|---|---|---|---|---|
+| `canmsn N` | 0Eh | b | C | a slot of 0-5 free (`LOG FULL`); mission N not in the log (`ALREADY TAKEN`, the reason of code 0Fh); its step 1 placeable (`NO PLACE FOR IT`, 10h's). N 0 the pending offer; N >= 1 the talk's set's Nth header |
+| `ifrep F N` | 0Ah | b, b | C | standing F >= N, signed (`NOT TRUSTED`; M4R) |
+| `rep F D` | 30h | b, b | E | standing F + D, clamped (M4R) |
+| `mission N` | 31h | b | E | the lowest free slot of 0-5 takes mission N: the entry written, step 1 placed (24.4), the talk's mission that slot, `{PLACE}` its node, `{0}` the pay, `{1}` the scaled V1 |
+| `mstep S` | 32h | b | E | the talk's mission: S 1..6 that step placed (`{PLACE}` its node); 0 (`done`) DONE; 0FFh (`fail`) FAILED (24.7) |
+| `branch P NODE` | 34h | b, b | E | 23.8's place-hash chance: when `hi(in_hash(HERE << 8 \| NODE)) < P` (HERE the run's node, NODE the target's id in its chunk; `rrtalk.branch_hash`) the talk goes on to NODE instead of the choice's own next. NODE is written by name and counts as an edge for the graph walk |
+| MCARGO | resource 0FDh | | | the talk's mission's crate `I_MSN<slot>` for `has`/`need`/`room`/`give`/`take`; no mission: `has` false, `give`/`take` nothing; `give` sets CARGO |
+| `has`/`take JFUEL n` | | | | jump fuel in lanes, `JF_LANE` units a lane, as `give JFUEL` (22.10) |
+
+`rrtalk.py --check` refuses a `mission` with no `canmsn` in its choice.
+Codes 0Fh and 10h are `canmsn`'s other greys, never written as ops. Free
+codes after this: 11h-1Fh and 3Ah on.
+
+### 24.12 The hold (BUILT M1; 19.4 and 20.5 AMENDED)
+
+**Mission crates** are items **`I_MSN0`..`I_MSN6` = 232..238**, one a log
+slot, each with CRATE's row (mass 2, stack 1, `ITF_MISSION`): the item
+lookup maps 232..238 to 8 (`st_item`, `rrship.item`). 240..247 stay the
+armoury's instances. **Trade goods are a FLAG test, not a range**: an
+item is trade goods when it carries `ITF_GOODS` (19.18.16, RR_ABI 140,
+which replaced this section's first form - a good of 1..9 carrying
+neither `ITF_MISSION` nor `ITF_KEEP`, `st_tisg`; the same set for items
+1..9). `rrship.is_goods`; the guest's `st_tcargo` and `takecargo` read
+the flag through `st_item`, which maps a mission crate to CRATE's row, so
+EFFECTS, CRATE and every mission crate are skipped. A pirate's
+`takecargo` no longer takes a mission's crate or the background's
+keepsake, and `ifcargo` no longer counts them.
+
+### 24.13 The log page and the map marks (BUILT M3; `rrmsn.log_rows`)
+
+`L` opens SCR's LOG page from the system map, the galaxy map and flight
+(flight through the maps' own door): a title row `MISSIONS n/6`, then
+an entry of three rows each - the NAME and the giver's faction; `> VERB`
+and the target node's name; the lanes left and the pay - the selection
+REVERSED (the 1bpp adapters read it the same), and the keys row. Up and
+Down move the selection, redrawing the two entries that changed; Enter
+opens the galaxy map; Del asks `ABANDON? Y/N`. Every cell is
+`font_run`'s (no transparent text).
+
+**Marks**: the system map's list shows `!` in its first cell for a POI
+that is a log target in this system; the galaxy map rings a target node
+with the site diamond (`nv_g_site`). They read `ML_TNODE` and, in the
+system, the RESOLVED `ML_TPOI`.
+
+### 24.14 The shipped missions (BUILT M2-M4)
+
+The five worked missions of the plan (docs/plans/regulus-missions/), as
+the set MISSIONS (id 3, `apps/regulus/art/encounters/missions.txt`) with
+m5's giving encounter in it, packed against THE BASE (23.15). The
+decisions' changes to them: m1 IN-SYSTEM; m2's interception GONE and its
+last steps DOCKs at the giver; m3's hunt KILL; m4 DRY; each cross-system
+`MD_LIMIT` a slack (24.7).
+
+### 24.15 Interfaces and versions
+
+`RR_ABI` 138 (the RUN block's layout, `RRSL_MSN`/`RRSL_MOFF`, NE's two
+fields, the ops); REGULUS.SAV v14. **`RR_SIMVER` does not move**: a step's
+fire is an encounter's fire (23.5.7: a run-block edit that marks the
+segment LOST) and nothing in the tick reads the log.

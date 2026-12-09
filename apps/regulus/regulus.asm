@@ -44,6 +44,7 @@
 %include "rrshipf.inc"          ; the slot fence's limits (rrship.py emit-fence)
 %include "rrtopic.inc"          ; the TOPICS' equates (rrtext.py --emit, 19.11)
 %include "rrkits.inc"           ; THE KITS' table (rrgroup.py kits, 7.6)
+%include "rrcgadsw.inc"         ; RR_CGAD: make RRCGAD=1's (21.8.2), off shipped
 %include "rrev.inc"             ; THE EVERYTHING PART's sections (rrgroup.py every)
 %include "../kernel/lzfilt.inc" ; LZ_UNE8: THE IMAGE's modules' filter (7.6)
 %if RRK_WIN + RRK_ROOM > RRP_OFF
@@ -2550,9 +2551,19 @@ rr_kread:
     mov dx, [rr_bcapk]
     jmp short .x
 .s:
+%if RR_CGAD
+    mov al, [bx + RRKT_ID]      ; THE PILOT STORE: this machine's (its VID),
+    mov ah, [rr_vid]            ; into TABLES at RRF_OFF (21.8) - on CGA
+    cmp al, ah                  ; mode 0Dh's, VIDC's INIT deriving its own
+    je .sv
+    cmp ax, RRM_VP | (RRM_VIDC << 8) ; out of it there (21.8.2)
+    jne .bad
+.sv:
+%else
     mov al, [bx + RRKT_ID]      ; THE PILOT STORE: this machine's (its VID),
     cmp al, [rr_vid]            ; into TABLES at RRF_OFF (21.8)
     jne .bad
+%endif
     mov dx, [rr_segd + (RR_ROW_SEG + RRSEG_TABLES) * 2]
     mov ax, RRF_OFF / 16
     mov cx, [bx + RRKT_LEN]

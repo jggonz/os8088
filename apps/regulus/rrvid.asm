@@ -30,6 +30,7 @@
 %include "rrabi.inc"
 %include "rrsimeq.inc"              ; rrsim's EV_* (the faces' events, 13.5)
 %ifdef VIDB_CGA
+ %include "rrcgadsw.inc"            ; RR_CGAD: make RRCGAD=1's (21.8.2)
  %define VID_ID RRM_VIDC
  VID_ADP equ 1                      ; REGULUS.ART's adapter (13.5)
  VID_ARTF equ 1                     ; the art buffer's format (13.2.1)
@@ -77,6 +78,11 @@ vid_init:
     mov word [vid_ph], 0
     mov byte [vid_glf], 1           ; (the glyphs: TABLES', the door's - 13.4)
     mov byte [vid_aok], 0           ; no portraits until a mode set draws them
+%ifdef VIDB_CGA
+ %if RR_CGAD
+    call vid_cgad                   ; THE CGA'S PILOT STORE, out of mode 0Dh's
+ %endif                             ; (rrcgad.inc, REGULUS-SPEC 21.8.2: an
+%endif                              ; option, make RRCGAD=1, off as shipped)
     call vid_artld                  ; is the ART in TABLES (13.5)
     call vid_optap                  ; (the plain HUD verb)
 vid_exit:                           ; a flipping mode: page 0 back first
@@ -730,6 +736,11 @@ vid_geo:
     db 0FFh
 
 %include "rrvidhud.inc"
+%ifdef VIDB_CGA
+ %if RR_CGAD
+%include "rrcgad.inc"               ; the CGA derivation (21.8.2), VIDC's alone
+ %endif                             ; and RRCGAD=1's alone
+%endif
 
 ; --- bss ---------------------------------------------------------------------
 ; the shared list first, at the same offsets in VID, VIDC and VP

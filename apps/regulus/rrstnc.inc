@@ -152,6 +152,10 @@ st_item:
     cmp bl, STN_NIARM
     jae .inst
     mov al, bl
+    cmp al, STN_IMSN0           ; (REGULUS-SPEC 24.12) a MISSION CRATE,
+    jb .row                     ; I_MSN0 + slot: CRATE's row
+    mov al, STN_ICRATE
+.row:
     mov ah, STN_ITEMSZ
     mul ah
     add ax, stn_items
@@ -953,9 +957,7 @@ st_srec:
                                 ; (the ten since 19.18.16: rrship.MKT_GOODS)
     xor si, si
 .g:
-    push si
-    call st_lcg
-    pop si
+    call st_lcg                 ; (keeps SI)
     cmp al, STN_NGOODS
     jae .g1
     mov al, [cs:stn_goods + si]
@@ -990,7 +992,7 @@ st_srec:
     mov al, [st_rsvc]
     or [st_lsvc], al
     mov al, [st_tier]
-    xor ah, ah
+    cbw                         ; (a tier is 1..5: AH 0)
     mov si, ax
     mov al, [cs:stn_level + si]
     mov [st_lvl], ax

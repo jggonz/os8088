@@ -153,12 +153,37 @@ MACHINES = (("lone Hercules", ("RRM_VID", "RRM_R3DH")),
 # of each: does its R3D COMPOSE (R3_PG == 0: the frame and the lines' pieces
 # in COMPOSE - R3DC and R3D; the paged builds use its 256-byte header alone),
 # its cockpit composer's letter ('L' draws a RAM canvas in COMPOSE, 'H' on the
-# card: regulus.asm rr_ckfmt) and its pilot store (rrfst<n>.bin, 21.8: 0
-# Hercules, 1 CGA, 2 mode 0Dh - by its VID, the 'F' member's id)
+# card: regulus.asm rr_ckfmt) and the pilot store its KIT carries (rrfst<n>.bin,
+# 21.8: 0 Hercules, 1 CGA, 2 mode 0Dh - the 'F' member's adapter). With the
+# CGA DERIVATION built in (make RRCGAD=1, off as shipped: REGULUS-SPEC
+# 21.8.2, RR_ABI 137) CGA's kit carries mode 0Dh's instead and VIDC's INIT
+# DERIVES the CGA's (1) out of it in place: DERIVED names the store a
+# machine ends with, and its TABLES piece holds the larger of the two.
+# cgad() sets both from the build's rrgen/rrcgadsw.inc - the shipped shape
+# below until it is called
 MACHINE_BLK = {"lone Hercules": (False, "H", 0),
                "Hercules + colour": (True, "H", 0),
                "CGA": (True, "L", 1),
                "VGA, EGA": (False, "L", 2)}
+DERIVED = {}
+CGAD_INC = "rrcgadsw.inc"
+
+
+def cgad(gen):
+    """Is the CGA store DERIVED at INIT in the build whose rrgen is `gen`
+    (the Makefile's RRCGAD knob, which %defines RR_CGAD in rrcgadsw.inc there:
+    REGULUS-SPEC 21.8.2)? Sets MACHINE_BLK's CGA store and DERIVED to match
+    and answers it; no such file is the shipped shape, off."""
+    on = False
+    p = os.path.join(gen, CGAD_INC) if gen else ""
+    if p and os.path.exists(p):
+        m = re.search(r"^%define\s+RR_CGAD\s+(\d+)", open(p).read(), re.M)
+        on = bool(m and int(m.group(1)))
+    MACHINE_BLK["CGA"] = (True, "L", 2 if on else 1)
+    DERIVED.clear()
+    if on:
+        DERIVED["CGA"] = 1
+    return on
 CK_CANVAS = 16000       # the 'L' composer's RAM canvas past RR_COMP_PIX
                         # (rrckp.asm: CGA 80 x 200, mode 0Dh 2 x 40 x 200)
 COMP_HEAD = 256         # COMPOSE's header, every machine (RR_COMP_PIX)
@@ -284,11 +309,14 @@ def block(lay, k, gen):
     paragraphs; the block the largest sum rounded up to a KB. The home runs
     from its paragraph to the block's end (its capacity in RR_BTAB)."""
     ids, ckl = lay.get("_ids", {}), lay.get("_ck", {})
+    cgad(gen)
     rows = []
     for label, (vn, rn) in MACHINES:
         comp, letter, st = MACHINE_BLK[label]
-        f = os.path.join(gen, "rrfst%d.bin" % st)
-        store = os.path.getsize(f) if os.path.exists(f) else 0
+        store = 0
+        for n_ in (st, DERIVED.get(label, st)):     # (in place: the larger)
+            f = os.path.join(gen, "rrfst%d.bin" % n_)
+            store = max(store, os.path.getsize(f) if os.path.exists(f) else 0)
         tab = max(k["RRF_OFF"] + store,
                   k["RR_GLYPH_OFF"] + k["RR_GLYPH_BYTES"])
         cmp_ = COMP_HEAD
@@ -720,6 +748,7 @@ def every_check(k, dirs, lay, every, kits, fmt, gen):
     The door's reads, a line a machine; a line "WATCH ..." is the caller's
     to print with the other warnings (DOOR_WATCH)."""
     import rrgroup
+    cgad(gen)
     out, bad = [], []
     kb = {s: lay[s][0] for s in SLOT_NAMES}
     if not every:
@@ -1075,6 +1104,14 @@ def main():
     print("rrbudget: THE PILOT STORE %d bytes (the largest adapter's; each "
           "adapter's own in its TABLES piece) past RRF_OFF %d (REGULUS-SPEC "
           "21.8)" % (pbytes, k["RRF_OFF"]))
+    for label, d in sorted(DERIVED.items()):
+        fs = [os.path.join(gen, "rrfst%d.bin" % n_) for n_ in (MACHINE_BLK[label][2], d)]
+        if all(os.path.exists(f) for f in fs):
+            ks, ds = (os.path.getsize(f) for f in fs)
+            print("rrbudget: the %s store DERIVED at INIT (21.8.2): its kit's %d bytes "
+                  "read into TABLES at RRF_OFF and made the %d of its own in place - "
+                  "the TABLES piece holds the larger, %d transient" % (
+                      label, ks, ds, max(0, ks - ds)))
     # --- THE ADAPTER'S BLOCK (REGULUS-SPEC 2.4): every machine's cut -------
     for label, _rid, pcs, at in brows:
         print("rrbudget: block %-17s %s = %6d, slack %5d of %d" % (

@@ -43,8 +43,11 @@ order where every machine's members lie TOGETHER - one READ_AT a door:
   colour 1-2; VGA/EGA 3-6; CGA 6-9)
 
 The pilot stores are members of their own between the kits that share
-them, so a store two adapters need is one copy (the follow-up that derives
-CGA's portraits from F2 moves F1 out and CGA's run becomes 5-8).
+them, so a store two adapters need is one copy. With the CGA DERIVATION
+built in (make RRCGAD=1, off as shipped: REGULUS-SPEC 21.8.2, RR_ABI 137)
+there is no F1: CGA's run is 5-8, reading mode 0Dh's F2 with VGA's and
+EGA's, and VIDC's INIT derives the CGA's out of it in TABLES. --gen's
+rrcgadsw.inc says which (rrbudget.cgad).
 
 A MEMBER is a file this tool recognises by its own first bytes:
 
@@ -53,7 +56,8 @@ A MEMBER is a file this tool recognises by its own first bytes:
   'A' 'T' 'P' 'K' 'Z'  the ART, the panel TEXT, the PROPS, a topic, a packed
            topic -> TABLES 0, MODELS 0, MODELS RRP_OFF, THE TOPIC STORE
   'F'      'RRF', 1: THE PILOT STORE of one adapter (21.8) -> TABLES,
-           RRF_OFF; its id the VID module that adapter loads
+           RRF_OFF; its id the VID module that adapter loads (under
+           RRCGAD mode 0Dh's VP's, which VIDC reads too: 21.8.2)
   'C'      a cockpit composer ('RR', its letter 'H' or 'L', 1: rrckp.asm)
 
 THE EVERYTHING PART'S FORMAT (little endian):
@@ -304,10 +308,12 @@ def kit_member(path, k):
                      "a composer)" % path)
 
 
-def kit_runs(keys, k):
+def kit_runs(keys, k, gen=None):
     """[(label, R3D id, first, count)] - each machine's members, which must
-    lie together in the file (rrbudget.MACHINES, MACHINE_BLK)."""
+    lie together in the file (rrbudget.MACHINES, MACHINE_BLK; the CGA's store
+    by the build's RRCGAD, rrbudget.cgad)."""
     import rrbudget
+    rrbudget.cgad(gen)
     out = []
     for label, (vn, rn) in rrbudget.MACHINES:
         _c, letter, st = rrbudget.MACHINE_BLK[label]
@@ -327,11 +333,11 @@ def kit_runs(keys, k):
     return out
 
 
-def build_kits(paths, k, fmt):
+def build_kits(paths, k, fmt, gen=None):
     fid = fid_of(fmt)
     ms = [kit_member(p, k) + (p,) for p in paths]
     keys = [m[0] for m in ms]
-    runs = kit_runs(keys, k)
+    runs = kit_runs(keys, k, gen)
     out, tab = bytearray(), []
     for key, kind, mid, b, p in ms:
         z = pack(b, fid, p)
@@ -413,7 +419,7 @@ def main():
                 e[6]))
         return 0
     if a.what == "kits":
-        out, tab, runs = build_kits(a.members, k, a.fmt)
+        out, tab, runs = build_kits(a.members, k, a.fmt, a.gen)
         open(a.out, "wb").write(out)
         if a.emit:
             write_if(a.emit, kits_inc(tab, runs, a.fmt))

@@ -8,12 +8,16 @@ Host only, off what `make regulus` left in build/:
 
   * THE PILOT STORE ships to the right adapter: THE KITS (rrkit.rrg, its
     table build/rrgen/rrkits.inc; REGULUS-SPEC 7.6, RR_ABI 135) carry
-    exactly three 'F' members, which the spine's rr_kread expands into
-    TABLES at RRF_OFF, and the member keyed to a VID module (the id it
-    compares with rr_vid) is that module's adapter's store - VID the
-    Hercules', VIDC the CGA's, VP mode 0Dh's - byte for byte
-    build/rrgen/rrfst<k>.bin; and every machine's kit RUN (its one read)
-    holds the store of the VID it loads;
+    an 'F' member a store, which the spine's rr_kread expands into TABLES
+    at RRF_OFF, and the member keyed to a VID module (the id it compares
+    with rr_vid) is that module's adapter's store - VID the Hercules',
+    VIDC the CGA's, VP mode 0Dh's - byte for byte build/rrgen/rrfst<k>.bin.
+    THE BUILD SAYS HOW MANY (rrbudget.cgad, off its rrgen/rrcgadsw.inc): as
+    shipped three; under make RRCGAD=1 two, the CGA store not on the disk
+    and VIDC deriving it at INIT from mode 0Dh's (REGULUS-SPEC 21.8.2,
+    t_regulus_cgad), rr_kread keeping the VP member on VIDC too. Either
+    way every machine's kit RUN (its one read) holds the store its VID
+    reads;
   * EVERY PILOT SPEAKS: each voice covers every trigger the comm table
     (rrface.COMM_MAP) asks of its side - the twelve enemy pilots the
     target's, the six player pilots the own's, COMPUTER its own - so no
@@ -73,6 +77,14 @@ def unpack(b, inc):
     return out, runs
 
 
+# the build's arm (make RRCGAD=1: REGULUS-SPEC 21.8.2) and so the VID whose
+# store a machine's kit run carries - under it VIDC derives its own out of
+# VP's
+import rrbudget                                             # noqa: E402
+CGAD = rrbudget.cgad(GEN)
+STORE_OF = {"RRM_VIDC": "RRM_VP"} if CGAD else {}
+
+
 def run_faults(members, runs):
     """every machine's kit run holds the store of the VID it loads"""
     import rrbudget
@@ -84,7 +96,7 @@ def run_faults(members, runs):
             continue
         _r, first, n = r[0]
         fs = [e[6] for e, _b in members[first:first + n] if e[0] == ord("F")]
-        if fs != [K[vn]]:
+        if fs != [K[STORE_OF.get(vn, vn)]]:
             bad.append("%s's kit run holds the stores %r, not %s's" % (
                 label, fs, vn))
     return bad
@@ -93,10 +105,12 @@ def run_faults(members, runs):
 def store_faults(members, stores):
     """The 'F' members against the stores, by the VID id the spine keeps."""
     bad = []
-    want = {K["RRM_VID"]: 0, K["RRM_VIDC"]: 1, K["RRM_VP"]: 2}
+    want = {K["RRM_VID"]: 0, K["RRM_VP"]: 2}
+    if not CGAD:
+        want[K["RRM_VIDC"]] = 1
     fs = [(e, b) for e, b in members if e[0] == ord("F")]
     if sorted(e[6] for e, _ in fs) != sorted(want):
-        bad.append("the 'F' members' ids %r, not the three VIDs'" % [e[6] for e, _ in fs])
+        bad.append("the 'F' members' ids %r, not %r" % ([e[6] for e, _ in fs], sorted(want)))
     for e, b in fs:
         if e[1] != K["RR_NSLOT"] + K["RRSEG_TABLES"] or e[2] * 16 != K["RRF_OFF"]:
             bad.append("store id %d lands at dest %d paragraph %d" % (e[6], e[1], e[2]))
@@ -206,8 +220,8 @@ eq(parley_faults(f0, f1), [], "THE PARLEY: every faction, each its own talk",
 # RED ARMS
 sw = []
 for e, b in members:
-    if e[0] == ord("F") and e[6] in (K["RRM_VID"], K["RRM_VIDC"]):
-        e = e[:6] + ((K["RRM_VIDC"] if e[6] == K["RRM_VID"] else K["RRM_VID"]),)
+    if e[0] == ord("F") and e[6] in (K["RRM_VID"], K["RRM_VP"]):
+        e = e[:6] + ((K["RRM_VP"] if e[6] == K["RRM_VID"] else K["RRM_VID"]),)
     sw.append((e, b))
 check(store_faults(sw, stores), "red arm: two stores' VID ids swapped is seen")
 check(run_faults(sw, kruns), "red arm: a store keyed to another VID inside a "
