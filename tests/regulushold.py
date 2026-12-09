@@ -564,9 +564,12 @@ def one(tag, machine, form, lst):
                 NK.key(p, "Enter", "sell it")
                 settle(p)
                 check(st.bss("st_popu", 1)[0] == 0, "%s %s: SELL left the popup up" % (tag, name))
-                cr2, _, ok = RS.sell(v2['credits'], v2['hold'], c0, stn, v2.get('arm'))
+                # (19.18.15: the quantity starts at 1, so an Enter with no
+                # LEFT or RIGHT sells ONE of the stack; the cell keeps the rest.)
+                cr2, h2, ok = RS.sell(v2['credits'], v2['hold'], c0, stn, v2.get('arm'), 1)
                 g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
-                check(struct.unpack_from('<I', g, 66)[0] == cr2 and (not ok or g[72 + 2 * c0] == 0),
+                check(struct.unpack_from('<I', g, 66)[0] == cr2
+                      and (not ok or tuple(g[72 + 2 * c0:74 + 2 * c0]) == tuple(h2[c0])),
                       "%s %s: SELL: credits %d, rrship %d" % (tag, name, struct.unpack_from('<I', g, 66)[0],
                                                              cr2))
                 NK.key(p, "Escape", "the menu")

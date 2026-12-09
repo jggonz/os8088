@@ -324,6 +324,7 @@ st_odraw:
     mov [st_ask], al
     mov [st_foc], al
     mov byte [st_sel], 1        ; (the station: SELL, the first live entry)
+    mov word [st_qty], 0FFFFh   ; (19.18.15: a selection's quantity at its start)
     call st_first
     mov [st_cur], al
     push ds
@@ -779,6 +780,17 @@ st_key:
 .h:
     cmp byte [st_popu], 0        ; (19.18.14) THE POPUP up: any key takes it
     je .q1                      ; away; Esc does nothing else, Enter SELLS
+    cmp byte [st_scr], 0        ; (19.18.15) - but on SELL's grid LEFT and
+    je .q2                      ; RIGHT are the sale's QUANTITY, and the
+    push ax                     ; popup stays
+    call st_arrow
+    mov dl, al
+    pop ax
+    cmp dl, 'l'
+    je .qk
+    cmp dl, 'r'
+    je .qk
+.q2:
     push ax                     ; on the station's SELL grid (19.12.2: the
     call st_popclose            ; popup is its INFO) and is the close
     pop ax                      ; on the inventory's tabs
@@ -804,7 +816,51 @@ st_key:
     cmp byte [st_scr], 0
     je st_kinv
     jmp st_kstn
+.qk:
+    xchg ax, dx                 ; (AL: 'l' or 'r')
+    mov dx, 1
+    call st_qkey
+    call st_detail              ; SELL q NAME tCR, and NEW (19.18.15)
+    mov al, ST_PNEW
+    call st_pline1
+    jmp st_copyall
 .k:
+    ret
+
+; st_qkey - AL = 'l' or 'r', DX = a step: THE QUANTITY (REGULUS-SPEC
+; 19.18.15, rrship.qty_key) a step down, not under 1, or up - the next
+; draw's st_qclamp holds it to the trade's MAX
+st_qkey:
+    mov bx, [st_qty]
+    cmp al, 'r'
+    je .up
+    sub bx, dx
+    ja .w
+    mov bx, 1
+    jmp short .w
+.up:
+    add bx, dx
+    jnc .w
+    mov bx, 0FFFFh
+.w:
+    mov [st_qty], bx
+    ret
+
+; st_qclamp - AX = a trade's MAX -> AX = [st_qty] held in 1..MAX and kept
+; (0FFFFh, REARM's start: the MAX); 0 for a MAX of 0 (rrship.qty_clamp).
+; Keeps every other register
+st_qclamp:
+    or ax, ax
+    jz .x
+    cmp ax, [st_qty]
+    jbe .s
+    mov ax, [st_qty]
+    or ax, ax
+    jnz .s
+    inc ax
+.s:
+    mov [st_qty], ax
+.x:
     ret
 
 ; the inventory's keys: arrows, E, Tab, I and Esc
@@ -913,6 +969,7 @@ st_move:
     call st_cell                ; the old cell, plain
     mov al, [st_cur]
     call st_cell                ; the new, the cursor's
+    mov word [st_qty], 1        ; (19.18.15: a new stack, a quantity of 1)
     call st_detail
     cmp byte [st_scr], 0
     je .c
@@ -1079,11 +1136,12 @@ st_kstn:
     jmp short .mv
 .d:
     cmp al, 'd'
-    jne .x
+    jne .lr
     cmp ah, ST_MLAST
     jae .x
     inc ah
 .mv:
+    mov word [st_qty], 0FFFFh   ; (19.18.15: REARM's quantity starts ALL)
     mov al, ah
     xchg al, [st_sel]
     call st_pline1              ; the old entry plain, the new selected,
@@ -1095,12 +1153,34 @@ st_kstn:
     call st_detail
     call st_foot
     jmp st_copyall
+.lr:                            ; (19.18.15) LEFT, RIGHT on a live REARM: its
+    cmp ah, M_REARM             ; QUANTITY a tenth of its MAX (rounded up)
+    jne .x                      ; down or up
+    or al, al
+    jz .x
+    push ax
+    mov al, ah
+    call st_ent                 ; ([st_qmax], [st_qty] held to it)
+    mov ax, [st_qmax]
+    add ax, 9
+    xor dx, dx
+    mov cx, 10
+    div cx
+    xchg ax, dx
+    pop ax
+    cmp byte [st_eok], 0
+    je .x
+    call st_qkey
+    jmp short .redo
 .ent:
     mov al, [st_sel]            ; (greyed: its fact is the detail line, and
     call st_ent                 ; Enter does nothing)
     cmp byte [st_eok], 0
     je .x
     mov al, [st_sel]
+    cmp al, M_REARM             ; (19.18.15: REARM buys its quantity; SELL's
+    je .e3                      ; and BUY's start at 1)
+    mov word [st_qty], 1
     cmp al, M_SELL              ; SELL: the cells (the hold drawn again if
     jne .e1                     ; OUTFIT's page is up)
     cmp byte [st_pg], PG_GRID
@@ -1989,7 +2069,6 @@ st_ent:
     jnz .why
     call st_rlist
     mov si, st_s_rfull
-    mov di, st_s_darm
     jmp short .list
 .fuel:
     cmp al, M_REFUEL            ; (19.18.10: Enter opens its page)
@@ -2031,27 +2110,54 @@ st_ent:
 .list:
     cmp byte [st_pln], 0        ; nothing to buy: SI's fact
     je .why
-    push di
     call st_lcost
-    pop si
-    push si
     mov si, st_s_nocr
     call st_canpay
-    pop si
-    jc .nocr
-    push si
+    jc .why
+    mov word [st_qcap], 0FFFFh  ; (19.18.15) ITS MAX: what REARM ALL buys
+    xor al, al                  ; (rrship.rearm_max)
+    call st_buy
+    mov ax, 0FFFFh
+    sub ax, [st_qlft]
+    mov [st_qmax], ax
+    cmp byte [st_sel], M_REARM  ; the selection's QUANTITY (another entry's
+    jne .q                      ; greying and NEW: all of it)
+    call st_qclamp
+.q:
+    mov [st_qcap], ax
+    push ax
     xor al, al
     call st_buy
-    pop si
+    mov [st_enew], ax
+    mov [st_enew + 2], dx
+    mov byte [st_enw], 1
+    call st_dclr                ; REARM q/MAX tCR, made in st_fwb
+    mov si, st_s_darm
+    call st_dcat
+    pop ax
+    call st_dnumw
+    mov al, '/'
+    call st_dch
+    mov ax, [st_qmax]
+    call st_dnumw
+    call st_dsp
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:RRST_RUN + RRRN_CREDITS]
+    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    sub ax, [st_enew]
+    sbb dx, [st_enew + 2]
+    call st_dnum32
+    mov si, st_s_cr2
+    call st_dcat
+    call st_dfwb
+    mov si, st_fwb
+    jmp short .live
 .newn:
     mov [st_enew], ax
     mov [st_enew + 2], dx
     mov byte [st_enw], 1
     mov byte [st_enf], 1
     jmp short .live
-.nocr:
-    mov si, st_s_nocr
-    jmp short .why
 .out:
     mov si, st_s_noout
     cmp al, M_OUTFIT
@@ -2214,10 +2320,13 @@ st_lcost:
 .x:
     ret
 
-; st_buy - st_pl bought in order, each as many as the bank buys (rrship
+; st_buy - st_pl bought in order, each as many as the bank buys and as are
+; left of [st_qcap] (19.18.15: what is not bought left in [st_qlft]) (rrship
 ; _buy) -> DX:AX the bank after; AL = 1 on entry: the fields written
 st_buy:
     mov [st_t0], al
+    mov ax, [st_qcap]
+    mov [st_qlft], ax
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [es:RRST_RUN + RRRN_CREDITS]
     mov [st_rcr], ax
@@ -2232,8 +2341,13 @@ st_buy:
     cmp al, [st_pln]
     jae .x
     mov bx, [st_pl + si]
+    cmp bx, [st_qlft]
+    jbe .c
+    mov bx, [st_qlft]
+.c:
     mov cx, [st_pl + si + 2]
     call st_afford
+    sub [st_qlft], bx
     cmp byte [st_t0], 0
     je .n
     mov di, [st_pl + si + 4]
@@ -4373,7 +4487,7 @@ st_mentry:
     mov ax, [st_ffee]
     call st_dnumw
     mov si, st_s_cr2
-    jmp short .t
+    jmp .t
 .r:
     mov al, [st_fitem]
     call st_hfind
@@ -4385,15 +4499,42 @@ st_mentry:
     mov si, st_s_armfull
     jc .t
 .r0:
-    mov si, st_s_buy1
+    mov ax, 1                   ; (19.18.15) THE QUANTITY's MAX: a good that
+    mov bl, [st_fitem]          ; stacks, what the hold takes and the bank
+    call st_item                ; buys (rrship.market_max); else one
+    cmp byte [si + 14], 1
+    jbe .q
+    call st_hroom
+    mov es, [rr_ctx + RRC_STATE]
+    mov cx, [st_ffee]
+    mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
+    cmp dx, cx                  ; (a bank of 65,536 units or more: the room)
+    jae .q
+    push ax
+    mov ax, [es:RRST_RUN + RRRN_CREDITS]
+    div cx
+    pop cx
+    cmp ax, cx
+    jbe .q
+    xchg ax, cx
+.q:
+    call st_qclamp
+    mul word [st_ffee]          ; its total
+    mov [st_enew], ax
+    mov [st_enew + 2], dx
+    mov si, st_s_buy1           ; BUY q NAME tCR
     call st_dcat
+    mov ax, [st_qty]
+    call st_dnumw
+    call st_dsp
     mov bl, [st_fitem]
     call st_item
     mov cx, 10
     call st_dcatn
     call st_dsp
-    mov ax, [st_ffee]
-    call st_dnumw
+    mov ax, [st_enew]
+    mov dx, [st_enew + 2]
+    call st_dnum32
     mov si, st_s_cr2
     call st_dcat
     mov byte [st_eok], 1
@@ -4401,14 +4542,16 @@ st_mentry:
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [es:RRST_RUN + RRRN_CREDITS]
     mov dx, [es:RRST_RUN + RRRN_CREDITS + 2]
-    sub ax, [st_ffee]
-    sbb dx, 0
+    sub ax, [st_enew]
+    sbb dx, [st_enew + 2]
     mov [st_enew], ax
     mov [st_enew + 2], dx
     jmp short .w
 .t:
     call st_dcat
 .w:
+; st_dfwb - the line made in st_db kept in st_fwb (REARM's too, 19.18.15)
+st_dfwb:
     mov si, st_db
     mov di, st_fwb
 .c:
@@ -4417,6 +4560,38 @@ st_mentry:
     inc di
     or al, al
     jnz .c
+    ret
+
+; st_hroom - [st_fitem], a good that stacks -> AX = the units the hold takes
+; (rrship.hold_room, 19.18.15): each usable cell of it to its stack, each
+; usable empty cell a stack. Clobbers BX CX DX SI DI
+st_hroom:
+    mov bl, [st_fitem]
+    call st_item
+    mov dl, [si + 14]           ; (its stack)
+    xor di, di
+    xor cx, cx
+.l:
+    call st_hfind.use           ; cell CX: CF=1 not usable, else AX its
+    jc .n                       ; (item, count)
+    or al, al
+    jz .e
+    cmp al, [st_fitem]
+    jne .n
+    mov al, dl
+    sub al, ah
+    jbe .n
+    jmp short .a
+.e:
+    mov al, dl
+.a:
+    xor ah, ah
+    add di, ax
+.n:
+    inc cx
+    cmp cx, 32
+    jb .l
+    xchg ax, di
     ret
 
 ; st_mline - BUY's row [st_t3] (rrship.market_page): FOR SALE and CR, then
@@ -4481,7 +4656,8 @@ st_mline:
     xor al, al
     ret
 
-; st_kmkt - BUY's keys: Up, Down; Enter buys a unit; Esc to the menu
+; st_kmkt - BUY's keys: Up, Down; Left, Right the QUANTITY (19.18.15);
+; Enter buys it; Esc to the menu
 st_kmkt:
     cmp al, 27
     jne .e
@@ -4493,8 +4669,13 @@ st_kmkt:
     call st_mentry
     cmp byte [st_eok], 0
     je .x
-    call st_hput1               ; BOUGHT: a unit into the hold (st_mentry
-    mov ax, [st_enew]           ; proved its room), the bank
+    mov cx, [st_qty]            ; BOUGHT: q units into the hold, a unit at
+.b:                             ; a time as hold_put puts them (st_mentry
+    push cx                     ; proved their room and held q to it), the
+    call st_hput1               ; bank
+    pop cx
+    loop .b
+    mov ax, [st_enew]
     mov [es:RRST_RUN + RRRN_CREDITS], ax
     mov ax, [st_enew + 2]
     mov [es:RRST_RUN + RRRN_CREDITS + 2], ax
@@ -4508,17 +4689,24 @@ st_kmkt:
     cmp al, 'u'
     je .u
     cmp al, 'd'
-    jne .x
+    jne .lr
     inc ah
     cmp ah, [st_stkn]
     jae .x
     jmp short .m
+.lr:
+    or al, al
+    jz .x
+    mov dx, 1
+    call st_qkey
+    jmp st_orows
 .u:
     or ah, ah
     jz .x
     dec ah
 .m:
     mov [st_mcur], ah
+    mov word [st_qty], 1        ; (19.18.15: another row, a quantity of 1)
     jmp st_orows
 .x:
     ret
@@ -4715,9 +4903,11 @@ st_sval:
     call st_item
     test byte [si + 15], ITF_MISSION | ITF_KEEP
     jnz .no
-    mov cl, ah                  ; the stack at what THIS station pays a unit
-    call st_sunit               ; (rrship.sell_price)
-    xor ch, ch
+    mov al, ah                  ; its QUANTITY (19.18.15: 1..the stack) at
+    xor ah, ah                  ; what THIS station pays a unit
+    call st_qclamp              ; (rrship.sell_price)
+    xchg ax, cx
+    call st_sunit
     mul cx
     mov es, [rr_ctx + RRC_STATE]
     add ax, [es:RRST_RUN3 + RRR3_CREDITS]
@@ -4737,9 +4927,10 @@ st_sval:
     stc
     ret
 
-; st_sell - SELL the cursor's stack: the bank, the cell; their fields redrawn
+; st_sell - SELL the cursor's stack's QUANTITY (19.18.15): the bank, the cell
+; (emptied when none is left); their fields redrawn
 st_sell:
-    call st_sval
+    call st_sval                ; (CX: the quantity)
     jc .x
     mov es, [rr_ctx + RRC_STATE]
     mov [es:RRST_RUN3 + RRR3_CREDITS], ax
@@ -4748,7 +4939,9 @@ st_sell:
     xor bh, bh
     shl bx, 1
     mov al, [es:RRST_RUN3 + RRR3_HOLD + bx]
-    mov word [es:RRST_RUN3 + RRR3_HOLD + bx], 0
+    sub [es:RRST_RUN3 + RRR3_HOLD + bx + 1], cl
+    jnz .p
+    mov byte [es:RRST_RUN3 + RRR3_HOLD + bx], 0
     sub al, STN_NIARM           ; (an UPGRADED INSTANCE: its entry freed)
     cmp al, STN_NARMN
     jae .p
@@ -5152,6 +5345,7 @@ st_detail:
     jmp short .put
 .s2:
     call st_ent
+    mov word [st_db], ' '       ; (REARM's line is made in st_db: 19.18.15)
     mov si, [st_ewhy]
     cmp byte [st_enf], 0
     je .why
@@ -5240,6 +5434,10 @@ st_dsell:
     mov si, st_s_nfs
     test al, ITF_MISSION | ITF_KEEP
     jnz st_dcat
+    mov al, [st_t3 + 1]         ; (19.18.15) n its QUANTITY, held to the
+    xor ah, ah                  ; stack
+    call st_qclamp
+    mov [st_t3 + 1], al
     mov si, st_s_sell           ; SELL n NAME vCR
     call st_dcat
     mov al, [st_t3 + 1]
@@ -5321,8 +5519,8 @@ st_foot:
     je .np
     cmp byte [st_scr], 0
     je .f
-    mov si, st_s_fsel2
-    jmp short .f
+    mov si, st_s_fqsel          ; (19.18.15: SELL's quantity)
+    jmp .f
 .np:
     mov si, st_s_finv
     cmp byte [st_scr], 0
@@ -5337,7 +5535,17 @@ st_foot:
 .s:
     mov si, st_s_fstn
     cmp byte [st_foc], 0
+    jne .s1
+    cmp byte [st_sel], M_REARM  ; (19.18.15) the cursor on a live REARM:
+    jne .f                      ; its quantity's keys
+    mov al, M_REARM
+    call st_ent
+    mov si, st_s_fstn
+    cmp byte [st_eok], 0
     je .f
+    mov si, st_s_frearm
+    jmp short .f
+.s1:
     mov si, st_s_fsell
     cmp byte [st_foc], FOC_SLOT
     jb .f
@@ -7671,9 +7879,11 @@ st_s_dout:  db 'ENTER: FIT AND UPGRADE', 0
 st_s_nosale: db 'NOTHING FOR SALE', 0
 st_s_dmkt:  db 'ENTER: SEE THE MARKET', 0
 st_s_forsale: db 'FOR SALE', 0
-st_s_buy1:  db 'BUY 1 ', 0
+st_s_buy1:  db 'BUY ', 0
 st_s_hfull: db 'HOLD FULL', 0
-st_s_fmkt:  db 'ENTER:BUY ESC:MENU', 0
+st_s_fmkt:  db '<>:QTY ENTER:BUY', 0   ; (19.18.15: the quantity)
+st_s_fqsel: db '<>:QTY ENTER:SELL', 0
+st_s_frearm: db '<>:QTY ENTER:REARM', 0
 st_s_noarm: db 'NO MUNITIONS HERE', 0
 st_s_nofuel: db 'NO FUEL HERE', 0
 st_s_noout: db 'NO OUTFITTER HERE', 0
@@ -7682,7 +7892,7 @@ st_s_nocr:  db 'NO CREDITS', 0
 st_s_rfull: db 'RACKS FULL', 0
 st_s_tfull: db 'TANKS FULL', 0
 st_s_nojf:  db 'NO JUMP FUEL HERE', 0
-st_s_darm:  db 'REARM ALL ', 0
+st_s_darm:  db 'REARM ', 0
 st_s_dfch:  db 'ENTER: CHOOSE THE FUEL', 0
 st_s_sold:  db 'SOLD OUT', 0
 st_s_tank1: db 'TANK FULL', 0

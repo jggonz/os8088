@@ -2128,15 +2128,17 @@ INV_FOOT = 'ENTER:INFO E:EJECT'        # (19.18.14, 19.12.2: Enter, the item's p
 SELL_FOOT = 'ENTER:INFO ESC:MENU'       # (the popup's own Enter sells there)
 TAB_FOOT = 'TAB I:OUT'                  # SHIP: nothing to eject
 PARTS_FOOT = 'ENTER:INFO TAB I:OUT'     # PARTS: the arrows pick a slot
-POP_SELL_FOOT = 'ENTER:SELL ESC:BACK'   # the popup up on SELL's grid
+POP_SELL_FOOT = '<>:QTY ENTER:SELL'     # the popup up on SELL's grid (19.18.15: its quantity)
+ARM_FOOT = '<>:QTY ENTER:REARM'         # the menu's cursor on a live REARM (19.18.15)
 FOOT_W = 20
 
 
-def foot(station=False, focus=False, tab=0, pop=False):
+def foot(station=False, focus=False, tab=0, pop=False, arm=False):
     """The cockpit's foot strip while STN is up: its key line, centred in
     FOOT_W cells - E:EJECT on the inventory's HOLD tab only; the popup's
-    own while it is up (19.18.14)."""
-    t = (SELL_FOOT if focus else STN_FOOT) if station else (INV_FOOT, TAB_FOOT, PARTS_FOOT)[tab]
+    own while it is up (19.18.14); the menu's on a live REARM (`arm`,
+    19.18.15)."""
+    t = (SELL_FOOT if focus else (ARM_FOOT if arm else STN_FOOT)) if station else (INV_FOOT, TAB_FOOT, PARTS_FOOT)[tab]
     if pop:
         t = POP_SELL_FOOT if station else POP_FOOT
     a = (FOOT_W - len(t)) // 2
@@ -3741,20 +3743,41 @@ def sell_price(st, it, value=None, arm=None):
     return p
 
 
-def sell(credits, h, i, st=None, arm=None):
-    """SELL a stack: the cell's stack at a station's sell_price (st None:
-    its value - an UPGRADED INSTANCE's with half its upgrades', item()),
-    credits saturating at CR_MAX; mission cargo and KEEP items are not for
-    sale. -> (credits, hold, sold). (Selling an instance frees its ARMOURY
-    entry: the caller's, stn_take.)"""
+def sell(credits, h, i, st=None, arm=None, qty=None):
+    """SELL a stack: the cell's stack - or `qty` of it, held in 1..its count
+    (19.18.15: qty_clamp) - at a station's sell_price (st None: its value -
+    an UPGRADED INSTANCE's with half its upgrades', item()), credits
+    saturating at CR_MAX; mission cargo and KEEP items are not for sale. ->
+    (credits, hold, sold). The cell emptied when none is left. (Selling an
+    instance frees its ARMOURY entry: the caller's, stn_take.)"""
     it, n = h[i]
     x = item(it, arm) if it else None
     if not it or x['flags'] & (ITF_MISSION | ITF_KEEP):
         return credits, list(h), False
+    q = n if qty is None else qty_clamp(qty, n)
     h = list(h)
-    h[i] = (0, 0)
+    h[i] = (0, 0) if q == n else (it, n - q)
     u = x['value'] if st is None else sell_price(st, it, None, arm)
-    return min(CR_MAX, credits + n * u), h, True
+    return min(CR_MAX, credits + q * u), h, True
+
+
+def qty_clamp(q, mx):
+    """THE QUANTITY (REGULUS-SPEC 19.18.15): q held in 1..mx, no wrap (None:
+    mx - REARM's start); 0 when there is no unit to trade."""
+    if not mx:
+        return 0
+    return mx if q is None else max(1, min(q, mx))
+
+
+def qty_key(q, key, mx, step=1):
+    """LEFT ('l') or RIGHT ('r') on a selected trade: q a step down or up,
+    clamped to 1..mx (a held key's repeats are keys)."""
+    q = qty_clamp(q, mx)
+    if key == 'l':
+        return max(1, q - step) if mx else 0
+    if key == 'r':
+        return min(mx, q + step)
+    return q
 
 
 def afford(credits, need, unit):
@@ -3785,15 +3808,18 @@ def rearm_list(v):
     return out
 
 
-def _buy(v, st, lst):
+def _buy(v, st, lst, cap=None):
     """Each of a list's purchases in order, as many as the credits buy at
-    the station's unit -> (credits, ship)."""
+    the station's unit - and, with a `cap` (REARM's QUANTITY, 19.18.15), as
+    many as are left of it -> (credits, ship)."""
     cr = v['credits']
     sh = dict(v['ship'], ammo=list(v['ship']['ammo']), rsv=list(v['ship']['rsv']))
     for f, need, base in lst:
         u = price(st, base)
-        n = afford(cr, need, u)
+        n = afford(cr, need if cap is None else min(need, cap), u)
         cr -= n * u
+        if cap is not None:
+            cap -= n
         if f.startswith('rack'):
             sh['ammo'][int(f[-1])] += n
         elif f.startswith('rsv'):
@@ -3801,6 +3827,23 @@ def _buy(v, st, lst):
         else:
             sh[f] += n
     return cr, sh
+
+
+def rearm_max(v, st):
+    """REARM's MAX (19.18.15): the units REARM ALL buys - the purchases in
+    order, each as many as the bank buys."""
+    cr, n = v['credits'], 0
+    for _, need, base in rearm_list(v):
+        u = price(st, base)
+        k = afford(cr, need, u)
+        cr -= k * u
+        n += k
+    return n
+
+
+def rearm_step(mx):
+    """REARM's step a LEFT or RIGHT: a tenth of its MAX, rounded up."""
+    return (mx + 9) // 10
 
 
 def refuel_lim(v, st):
@@ -3920,11 +3963,12 @@ def _cost(lst, st):
     return sum(n * u for n, u in need), min((u for _, u in need), default=None)
 
 
-def stn_entry(v, st, k, cell=None):
+def stn_entry(v, st, k, cell=None, qty=None):
     """A menu entry at THIS station (19.18) -> (live, the detail line's text,
     NEW: the bank after it, or None). Greyed is a FACT: the station's (NO
     REPAIRS HERE), nothing to do (NOTHING TO REPAIR), or the bank's (NO
-    CREDITS: not one unit)."""
+    CREDITS: not one unit). `qty` (19.18.15): SELL's (None: 1) and REARM's
+    (None: its MAX, REARM ALL) chosen quantity."""
     sh, cr, svc = v['ship'], v['credits'], st['svc']
     if k in (M_BUY, M_SELL) and svc & SVC_MARKET:
         return False, 'NO MARKET HERE', None
@@ -3944,8 +3988,9 @@ def stn_entry(v, st, k, cell=None):
         x = item(it, v.get('arm'))
         if x['flags'] & (ITF_MISSION | ITF_KEEP):
             return True, 'NOT FOR SALE', None
-        return (True, 'SELL %d %s %dCR' % (n, x['name'], n * sell_price(st, it, None, v.get('arm'))),
-                sell(cr, v['hold'], cell, st, v.get('arm'))[0])
+        q = qty_clamp(1 if qty is None else qty, n)
+        return (True, 'SELL %d %s %dCR' % (q, x['name'], q * sell_price(st, it, None, v.get('arm'))),
+                sell(cr, v['hold'], cell, st, v.get('arm'), q)[0])
     if k == M_REPAIR:
         if svc & SVC_REPAIR:
             return False, 'NO REPAIRS HERE', None
@@ -3965,7 +4010,10 @@ def stn_entry(v, st, k, cell=None):
             return False, 'RACKS FULL', None
         if cr < cheap:
             return False, 'NO CREDITS', None
-        return True, 'REARM ALL %dCR' % c, _buy(v, st, rearm_list(v))[0]
+        m = rearm_max(v, st)
+        q = qty_clamp(qty, m)
+        cr2 = _buy(v, st, rearm_list(v), q)[0]
+        return True, 'REARM %d/%d %dCR' % (q, m, cr - cr2), cr2
     if k == M_REFUEL:                   # (19.18.10: Enter opens its page)
         if svc & SVC_REFUEL:
             return False, 'NO FUEL HERE', None
@@ -3986,7 +4034,7 @@ def stn_entry(v, st, k, cell=None):
     return True, 'ENTER: LEAVE THE DOCK', None
 
 
-def stn_panel(v, st, sel, form='lo', cell=None):
+def stn_panel(v, st, sel, form='lo', cell=None, qty=None):
     """THE STATION MENU (H-S22, 19.18) in the left quarter: the eight
     entries (a greyed one's fact on the detail line), the selection
     inverted, CR and the bank, NEW and the bank after the choice under the
@@ -3997,7 +4045,7 @@ def stn_panel(v, st, sel, form='lo', cell=None):
     for k, name in enumerate(STN_MENU):
         L.append(_line(name, '', 'L', w, inv=-2 if k == sel else -1,
                        grey=not stn_entry(v, st, k)[0]))
-    new = stn_entry(v, st, sel, cell)[2]
+    new = stn_entry(v, st, sel, cell, qty)[2]
     L += [_line('CR>NEW', '', 'L', w), _line('', '%d' % v['credits'], w=w),
           _line('', '' if new is None else '%d' % new, w=w),
           _line('HULL', '%d' % sh['hull'], w=w),
@@ -4006,19 +4054,20 @@ def stn_panel(v, st, sel, form='lo', cell=None):
     return L + [_line('', '', 'L', w)] * (PANEL_LINES[form] - len(L))
 
 
-def stn_detail(v, st, sel, cell=None, form='lo'):
+def stn_detail(v, st, sel, cell=None, form='lo', qty=None):
     """The detail line at a station: the entry under the cursor's line
     (stn_entry: a greyed one's fact, a service's whole price, SELL's)."""
     w = VIEW_TEXT[form]['detail']
-    return (' ' + stn_entry(v, st, sel, cell)[1])[:w].ljust(w)
+    return (' ' + stn_entry(v, st, sel, cell, qty)[1])[:w].ljust(w)
 
 
-def stn_take(v, st, sel, cell=None):
+def stn_take(v, st, sel, cell=None, qty=None):
     """Enter on an entry: -> the run view after it. REPAIR, REARM, REFUEL
-    buy what the credits buy; SELL sells the cell's stack; a greyed entry
-    changes nothing."""
+    buy what the credits buy (REARM its QUANTITY of it, None: all, 19.18.15);
+    SELL sells the cell's QUANTITY (None: 1); a greyed entry changes
+    nothing."""
     v = dict(v, ship=dict(v['ship']))
-    if not stn_entry(v, st, sel, cell)[0]:
+    if not stn_entry(v, st, sel, cell, qty)[0]:
         return v
     if sel == M_REPAIR:
         hmax = CLASSES[v['cls']]['hull_max']
@@ -4026,16 +4075,16 @@ def stn_take(v, st, sel, cell=None):
                               price(st, STN_NUM['repair_hull']), price(st, STN_NUM['repair_cell']))
         v.update(credits=cr, ship=dict(sh, hull=hull))
     elif sel == M_REARM:
-        cr, sh = _buy(v, st, rearm_list(v))
+        cr, sh = _buy(v, st, rearm_list(v), qty_clamp(qty, rearm_max(v, st)))
         v.update(credits=cr, ship=sh)
     elif sel == M_REFUEL:               # (its page: refuel_take)
         pass
     elif sel == M_SELL and cell is not None:
         it = v['hold'][cell][0]
-        cr, h, ok = sell(v['credits'], v['hold'], cell, st, v.get('arm'))
+        cr, h, ok = sell(v['credits'], v['hold'], cell, st, v.get('arm'), 1 if qty is None else qty)
         if ok:
             v.update(credits=cr, hold=h)
-            if it >= I_ARMOURY:
+            if it >= I_ARMOURY and not h[cell][0]:
                 v['arm'] = list(v['arm'])
                 v['arm'][it - I_ARMOURY] = ARM_EMPTY
     return v
@@ -4567,9 +4616,21 @@ def arm_free(v, own=None):
     return next((n for n in range(ARMOURY_N) if not arm[n][0] or own == I_ARMOURY + n), None)
 
 
-def market_entry(v, st, k):
+def market_max(v, st, k):
+    """BUY's MAX (19.18.15) for the k-th row: a good that stacks, the units
+    the hold takes (hold_room) and the bank buys; anything else (stack 1)
+    one."""
+    it = st['stock'][k]
+    if ITEMS[it]['stack'] <= 1:
+        return 1
+    return min(hold_room(v['hold'], v.get('arm'), CLASSES[v['cls']]['mask'], v['ship']['hdmg'], it),
+               v['credits'] // item_price(st, it))
+
+
+def market_entry(v, st, k, qty=1):
     """The market's k-th row (st['stock'][k]) -> (live, the line, NEW). A
-    weapon with a rack needs an ARMOURY entry for its rounds."""
+    weapon with a rack needs an ARMOURY entry for its rounds. The refusals
+    are the first unit's; live, the line and NEW are `qty`'s (19.18.15)."""
     it = st['stock'][k]
     pr = item_price(st, it)
     if v['credits'] < pr:
@@ -4579,22 +4640,24 @@ def market_entry(v, st, k):
         return False, 'HOLD FULL', None
     if first_rack(it) and arm_free(v) is None:
         return False, 'ARMOURY FULL', None
-    return True, 'BUY 1 %s %dCR' % (ITEMS[it]['name'], pr), v['credits'] - pr
+    q = qty_clamp(qty, market_max(v, st, k))
+    return True, 'BUY %d %s %dCR' % (q, ITEMS[it]['name'], q * pr), v['credits'] - q * pr
 
 
-def market_take(v, st, k):
-    """Enter on a live row: one unit bought into the hold."""
+def market_take(v, st, k, qty=1):
+    """Enter on a live row: its QUANTITY (19.18.15) bought into the hold."""
     if not market_entry(v, st, k)[0]:
         return v
     it = st['stock'][k]
-    v = dict(v, credits=v['credits'] - item_price(st, it))
+    q = qty_clamp(qty, market_max(v, st, k))
+    v = dict(v, credits=v['credits'] - q * item_price(st, it))
     r = first_rack(it)
     if r:                               # (its rounds: an instance)
         n = arm_free(v)
         v['arm'] = list(v.get('arm') or [ARM_EMPTY] * ARMOURY_N)
         v['arm'][n] = (ITEMS[it]['part'], 0, 0, r)
         it = I_ARMOURY + n
-    v['hold'] = hold_put(v['hold'], CLASSES[v['cls']]['mask'], v['ship']['hdmg'], it, 1)[0]
+    v['hold'] = hold_put(v['hold'], CLASSES[v['cls']]['mask'], v['ship']['hdmg'], it, q)[0]
     return v
 
 
@@ -4615,12 +4678,12 @@ def market_page(v, st, form='lo', cur=0):
     return [(t[:w].ljust(w), inv) for t, inv in out]
 
 
-def market_detail(v, st, form='lo', cur=0):
+def market_detail(v, st, form='lo', cur=0, qty=1):
     w = VIEW_TEXT[form]['detail']
-    return (' ' + market_entry(v, st, cur)[1])[:w].ljust(w)
+    return (' ' + market_entry(v, st, cur, qty)[1])[:w].ljust(w)
 
 
-MKT_FOOT = 'ENTER:BUY ESC:MENU'
+MKT_FOOT = '<>:QTY ENTER:BUY'          # (19.18.15: LEFT, RIGHT the quantity)
 
 
 # ---------------------------------------------------------------------------
