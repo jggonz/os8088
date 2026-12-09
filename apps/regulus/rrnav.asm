@@ -4349,8 +4349,12 @@ nv_ntext:
     mov al, [si + 12]
     mov dl, [si + 5]            ; (its kind: a belt is MINED)
     mov si, nv_s_enter          ; ENTER:<prompt> <name> - or the SALVAGE
-    cmp al, NV_IA_SALVAGE       ; KEY's (12.10.10): R:SALVAGE <name>, a
-    jne .o1                     ; belt's R:MINE <name>
+    cmp al, NV_IA_SCAN          ; KEY's (12.10.10): R:SALVAGE <name>, a
+    jne .os                     ; belt's R:MINE <name>; IA_SCAN's the SCAN
+    mov si, nv_s_xkey           ; key's, X:SCAN <name> (17.10: Enter takes
+.os:                            ; nothing there)
+    cmp al, NV_IA_SALVAGE
+    jne .o1
     mov si, nv_s_rkey
     cmp dl, NVK_BELT
     jne .o1
@@ -4558,6 +4562,7 @@ nv_nclr:
 nv_s_icpt:  db 'INTERCEPTED', 0
 nv_s_answ:  db ' C:ANSWER', 0
 nv_s_enter: db 'ENTER:', 0
+nv_s_xkey:  db 'X:', 0          ; (17.10: rrkeys RRKY_SCAN, rrnav.offer_text)
 nv_s_rkey:  db 'R:', 0          ; (12.10.10: rrship.SALV_KEY, rrnav.offer_text)
 nv_s_mine:  db 'MINE', 0
 nv_s_rdeb:  db 'R:SALVAGE DEBRIS', 0    ; (rrnav.OFFER_FIELD)

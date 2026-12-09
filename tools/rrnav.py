@@ -2292,10 +2292,14 @@ OFFER_FIELD = 'R:SALVAGE DEBRIS'
 
 def offer_text(p):
     """The message line's OFFER for POI p (17.10; 12.10.10): a wreck's
-    'R:SALVAGE NAME', a belt's 'R:MINE NAME', else 'ENTER:PROMPT NAME' - 20
-    cells at most."""
+    'R:SALVAGE NAME', a belt's 'R:MINE NAME', a body's or a beacon's
+    'X:SCAN NAME' (IA_SCAN has no handler: Enter takes nothing there, the
+    SCAN key does - 2026-12-09, the owner's "Enter does nothing; X does"),
+    else 'ENTER:PROMPT NAME' - 20 cells at most."""
     if p['ia'] == IA_SALVAGE:
         t = 'R:%s %s' % ('MINE' if p['kind'] == K_BELT else 'SALVAGE', p['name'])
+    elif p['ia'] == IA_SCAN:
+        t = 'X:%s %s' % (IA_PROMPT[IA_SCAN], p['name'])
     else:
         t = 'ENTER:%s %s' % (IA_PROMPT[p['ia']], p['name'])
     return t[:20]
@@ -3538,7 +3542,7 @@ def emit_tick():
           ('NVRF_HOLDFULL', RF_HOLDFULL), ('NVRF_BREACH', RF_BREACH), ('NVRF_NOHELP', RF_NOHELP),
           ('NVRF_SALVAGED', RF_SALVAGED), ('NVRF_NOSALV', RF_NOSALV), ('NVRF_MINED', RF_MINED), ('NVRF_SCANJAM', RF_SCANJAM),
           ('NVRF_LOST', RF_LOST), ('NVRF_SFAST', RF_SFAST), ('NVRF_SFAR', RF_SFAR), ('NVRF_SENEMY', RF_SENEMY), ('NV_NOTEBT', NOTE_BREACH_T), ('NV_NOTELT', NOTE_LOST_T),
-          ('NV_IA_SALVAGE', IA_SALVAGE),
+          ('NV_IA_SALVAGE', IA_SALVAGE), ('NV_IA_SCAN', IA_SCAN),
           ('NVRF_NOJFUEL', RF_NOJFUEL),
           ('NVRF_NOSFUEL', RF_NOSFUEL), ('NVRF_SDRY', RF_SDRY), ('NVF_FUEL', NVF_FUEL),
           ('NVF_STRAND', NVF_STRAND), ('NV_LANE_FUEL', LANE_FUEL), ('NV_JREF', _SH.FUEL['jref']), ('NV_JHOME', _SH.FUEL['jhome']),

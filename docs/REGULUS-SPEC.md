@@ -11260,7 +11260,7 @@ the message line's range COUNTS DOWN (made again every 9 ticks, written
 when it reads otherwise). **Built in N4** (the
 cockpit's note, REGULUS-SPEC 15.5, with NAV's own serials 80h..FFh - SHL's
 are 1..7Fh and SHL expires only its own): a refusal or `INTERCEPTED` for 3
-s, else `ENTER:<prompt> <name>` while an interaction is on offer, else the
+s, else `ENTER:<prompt> <name>` (`X:SCAN <name>`, `R:...`: 17.10) while an interaction is on offer, else the
 selection's line (`rrnav.sel_text`: name, the kind in three letters, the
 range in thousands of km, `!` or `!!` for the danger of the zone the POI
 lies in), else nothing; rewritten only when what it says changes, and
@@ -12416,7 +12416,15 @@ OFF (Wave N6, the owner: with the overlay on the selection has the message
 line, and Enter takes no offer), `NVF_OFFER` is set and the message line
 shows `ENTER: DOCK HIGHDOCK`. Enter (bit 14, a
 press) takes it. (`IA_SALVAGE`, a wreck's or a belt's, is the SALVAGE KEY's
-since `RR_ABI` 96: `R:SALVAGE <NAME>`, `R:MINE <NAME>`, no screen - 12.10.10.) In Phase 2 every handler is one stub: the mode becomes
+since `RR_ABI` 96: `R:SALVAGE <NAME>`, `R:MINE <NAME>`, no screen - 12.10.10.
+**`IA_SCAN`, a beacon's, a comet's or a giant planet's, has no handler and
+no screen: Enter takes nothing there, so its offer names the SCAN key -
+`X:SCAN <NAME>`** (`rrnav.offer_text`, NAV's `nv_s_xkey`; the owner,
+2026-12-09: *"'Enter: Scan Beacon 4' when I jump to a beacon. Enter does
+nothing; X does"* - the line had said `ENTER:SCAN` since N6, the X key
+being 17.12.3's local scan. NAV +10 bytes; the row
+`regulus-hail-arrival`. The other prompts' Enter acts: DOCK, LAND and ENTER
+GATE are `IH_DOCK`.) In Phase 2 every handler is one stub: the mode becomes
 `DOCK`, NAV draws a placeholder screen in the view (17.12.1: the POI's
 name, kind and faction, the interaction's own text), and Enter or Esc
 there leaves - the simulation is to put the ship `LAUNCH_HU` (1 km) from
@@ -13645,7 +13653,8 @@ arrival writing the local object (N4).
 the title, SETUP's area row to KESTREL, Enter: the station ahead, MERIDIAN
 behind it; N: the squares, the selection doubled, its line on the message
 line; a turn; Tab to GORSE; J: the spool, the streaks, the planet growing to
-a full disc; the arrival with `ENTER:SCAN GORSE`. On VGA and Hercules the
+a full disc; the arrival with `ENTER:SCAN GORSE` (since 2026-12-09
+`X:SCAN GORSE`, 17.10). On VGA and Hercules the
 real clock's generator INTERCEPTED that jump (a raider 8 km out, the TGT
 side lit, the overlay off) - the game's own odds, by keys.
 

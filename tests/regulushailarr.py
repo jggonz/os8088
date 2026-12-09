@@ -18,13 +18,18 @@ start did (mode AREA there).
      (nv_hk the station's TK_HAIL, raised) - red before the fix: the line
      stays on the selection's `<NAME> STN 0K`;
   3. the map, J back to LOCKSIDE, which HAS hailed you this run (docked):
-     no hail on the arrival (20.7's greet bit still answers).
+     no hail on the arrival (20.7's greet bit still answers);
+  4. the map, J to a BEACON (IA_SCAN, 17.10): the offer reads
+     `X:SCAN <NAME>` - the owner: "'Enter: Scan Beacon 4' when I jump to a
+     beacon. Enter does nothing; X does" (red before: `ENTER:SCAN`) - and X
+     opens its scan.
 
 HAILSHOTS=dir keeps the screens.
 
     python3 tests/regulushailarr.py [--machine os8088_5150_cga_gla]
 """
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,6 +47,7 @@ from os88fixture import need                                # noqa: E402
 K = rrprobe.K
 NVK_STATION = 4
 RRT_TK_HAIL = 3          # (build/rrgen/rrtext.inc)
+K_BEACON, IA_SCAN = N.K_BEACON, N.IA_SCAN
 FAILS = []
 
 
@@ -84,7 +90,7 @@ def jump_to(m, p, tag, target, npoi):
 def jump1(m, p, tag, target, npoi):
     """M, Down to `target` (the map's list starts at the selection, else
     HERE), J (Enter off the CGA), the jump to its end -> the selection's
-    name the message line showed on the way (`<NAME> STN nK`)"""
+    name the message line showed on the way (`<NAME> KND nK`)"""
     M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0
             and NK.nav_now(mm, p).mode == N.NM_AREA
             and not NK.nav_now(mm, p).flags & N.NVF_CONTACT, "the drive to charge", guest=30.0)
@@ -104,9 +110,9 @@ def jump1(m, p, tag, target, npoi):
     box = {}
 
     def arrived(mm):
-        t = note(mm, p)
-        if b" STN " in t:
-            box["name"] = t.split(b" STN ")[0]
+        sel = re.match(rb"^(.*) [A-Z]{3} \d+K!*$", note(mm, p).split(b"\0")[0])
+        if sel:                         # (rrnav.sel_text: NAME KND nnnK!!)
+            box["name"] = sel.group(1)
         return NK.nav_now(mm, p).mode == N.NM_AREA
     M.until(m, arrived, "the jump to end", guest=120.0, poll=0.05)
     return box.get("name")
@@ -133,6 +139,7 @@ def main():
     tag = "cga" if "cga" in machine else ("herc" if "herc" in machine else "vga")
     hk = RG.bss_off("build/rrscr.lst", r"mov \[nv_hk\], bx")
     said = RG.bss_off("build/rrscr.lst", r"mov byte \[nv_hsaid\], 1")
+    pform = RG.bss_off("build/rrscr.lst", r"cmp byte \[nv_pform\], RRPF_CONSOLE")
     SP, SH = RG._maps()
     with os88ui.boot(RG.RF.SYSIMG, apps=RG.RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
@@ -179,10 +186,40 @@ def main():
         shot(m, tag, "arrived-home")
         check(b"C:ANSWER" not in t, "%s: the arrival at %r (POI %d, greeted by the docking) "
               "raised a hail: %r" % (tag, name, home, t))
+        # 4. THE ARRIVAL at a BEACON (IA_SCAN, no handler: Enter takes
+        # nothing there): its offer names the SCAN key, X - the owner,
+        # 2026-12-09: "'Enter: Scan Beacon 4' ... Enter does nothing; X does"
+        beac = [i for i in range(npoi) if pois[16 * i + 5] == K_BEACON
+                and pois[16 * i + 12] == IA_SCAN]
+        if check(beac, "%s: no beacon with IA_SCAN in the system (kinds %r)"
+                 % (tag, list(pois[5::16]))):
+            name = jump_to(m, p, tag, beac[0], npoi)
+            box = {}
+
+            def offered(mm):
+                box["t"] = note(mm, p).split(b"\0")[0]
+                return box["t"].endswith(b"SCAN " + name)
+            try:
+                M.until(m, offered, "the beacon's offer", guest=6.0)
+            except M.MartyError:
+                pass
+            p.wait_ticks(20)
+            shot(m, tag, "arrived-beacon")
+            t = box.get("t", b"")
+            check(t == b"X:SCAN " + name, "%s: the arrival at the beacon %r (POI %d): the "
+                  "offer %r (want 'X:SCAN %s': IA_SCAN's Enter takes nothing, X scans)"
+                  % (tag, name, beac[0], t, name.decode()))
+            NK.key(p, "KeyX", "X: the beacon's scan, as the offer says")
+            p.wait_ticks(10)
+            form = RG.scr_read(m, p, pform, 1)[0]
+            shot(m, tag, "beacon-x")
+            check(form != 0 or p.block()["mode"] == K["RRMO_PANEL"],
+                  "%s: X at the beacon opened no scan (mode %d, nv_pform %d)"
+                  % (tag, p.block()["mode"], form))
     if FAILS:
         print("regulushailarr: %d FAILED" % len(FAILS))
         sys.exit(1)
-    print("regulushailarr: OK - %s: a station hails a jump's arrival, a greeted one does not" % tag)
+    print("regulushailarr: OK - %s: a station hails a jump's arrival, a greeted one does not, a beacon offers X:SCAN" % tag)
 
 
 if __name__ == "__main__":
