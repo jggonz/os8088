@@ -162,8 +162,8 @@ of time."* So no number in the layout is a budget somebody keeps:
   is the carve's own unit (an `OP_ZERO` row is whole KB), so the margin is
   the rounding and nothing more - 0 to 1,023 bytes, and an edit that
   crosses no KB line does not even reassemble the spine. A slot no module
-  is built for (X1 in a release package; X2 until it was retired, `RR_ABI`
-  104) is 1KB, `OP_ZERO`'s least. `tools/rrbudget.py --emit`
+  is built for (X2 until it was retired, `RR_ABI` 104) is 1KB, `OP_ZERO`'s
+  least - except X1 in a release package, which has no row at all (2.1.2). `tools/rrbudget.py --emit`
   reads the modules' headers and writes `build/rrgen/rrlayout.inc`
   (`RRS_*_KB`), only when it changes; **only the spine includes it**. No
   module may depend on its own slot's size (rule: a module reaches nothing
@@ -199,6 +199,33 @@ fails only past its segment.
 `RR_ABI` 34 history in one line: the slots were hand-kept budgets sized for
 growth (220KB of them at `RR_ABI` 31, every one 30-40% idle; the re-tunes of
 `RR_ABI` 17, 27, 28 and 31 grew W2, V, M1, M2, M3 and the cache by hand).
+
+### 2.1.2 Slot X1 has a row in a DEBUG package alone (`RR_ABI` 121)
+
+X1 is DBG's slot (16), and DBG is built into a debug package only (`make
+regulusdebug`); a release package carved it at `OP_ZERO`'s least, 1KB, for
+nothing. Now its part-table row is under `%ifdef RR_DEBUG`. Slot NUMBERS do
+not move (a module carries `RRS_*`; the debug block's arrays are by slot),
+so the carve's rows and `rr_segd`'s words stop being the same numbers:
+
+- `RR_NSROW` (the slots' rows: `RR_NSLOT`, or `RR_NSLOT` - 1 in a release)
+  and `RR_CROW_SEG` / `RR_ROW_MOD` (the shared segments' and the lazy parts'
+  first ROWS) follow it; `RR_ROW_SEG` and `RR_NWORD` stay the WORDS
+  (`rr_segd`: a slot's by its number, then the shared segments), and
+  `rr_segs` maps a shared segment's word to its row (`sub al, 1`).
+- A release `rr_srow` names slot V's row for X1, so X1's data and code
+  words are V's - valid segments on every kernel (`rr_rlist` translates them
+  in a real-mode bracket on kern_mega like any other), and nothing is ever
+  loaded there: no directory row names X1 but DBG's, which a release has
+  not got, and every X1 path (`rr_tap`, `rr_dbgoff`, the mailbox's unload)
+  asks X1's occupant first, 0. `rrbudget` (`carve_order`) and
+  `t_regulus_budget` know the release carve; X1 prints 0 KB.
+
+MEASURED (`make regulus`, RR_ABI 120 -> 121): the launch claim 386 -> 385 KB,
+claim + spine 410 -> 409 KB, headroom 44 -> 45 KB; the spine's image 13,584
+-> 13,580 bytes (`rr_segs`' row mapping +4, the X1 row's 8-byte entry -8).
+A debug package carves X1 as before (DBG 3,750 bytes: 4 KB). `t_regulus_budget`
+holds it (its red arm: a debug package's `rr_srow` refused in a release).
 
 ### 2.2 The table, and the memory map (`make regulus`, `RR_ABI` 34)
 

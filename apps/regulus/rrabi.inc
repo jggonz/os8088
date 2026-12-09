@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 120         ; the spine refuses a module built with another
+RR_ABI          equ 121         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -436,6 +436,8 @@ RR_ABI          equ 120         ; the spine refuses a module built with another
                                 ; 120: MODELS sized to what it holds (11.6.4)
                                 ; - RRP_OFF 14848, RRP_ROOM (RRP_KB gone),
                                 ; RR_ARTB_SIZE (RR_ARTB_KB gone), MODELS 41KB
+                                ; 121: slot X1's carve row a DEBUG package's
+                                ; alone (2.1.2): a release's X1 words are V's
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

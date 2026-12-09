@@ -173,9 +173,11 @@ def guest_groups(d, raw, spine, pad_to, carve, k):
     srow = list(img[S["rr_srow"]:S["rr_srow"] + nslot])
     segd = [0] * (nslot + nseg)
     p = carve
-    for row in range(nslot):
-        sl = srow.index(row)
-        segd[sl] = p
+    for row in sorted(set(srow)):       # (a release package's X1 is V's
+        sl = srow.index(row)            # row and words: REGULUS-SPEC 2.1.2)
+        for s2, r2 in enumerate(srow):
+            if r2 == row:
+                segd[s2] = p
         p += kb[sl] * 64
     for i in range(nseg):               # (the shared segments: TABLES' and
         segd[nslot + i] = p             # MODELS' 64KB, the rest unused here)

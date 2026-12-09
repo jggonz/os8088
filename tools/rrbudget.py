@@ -79,6 +79,13 @@ SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M5")
 # spine's rr_srow (slot -> row) must say the same; GROUPS is the table that
 # says which module is in which half - move a module here and in rr_mdir.
 CARVE = ("V", "W2", "X1", "W1", "M2", "M3", "M1", "M4", "S", "M5")
+# ...and a RELEASE package's (RR_ABI 121, REGULUS-SPEC 2.1.2): slot X1 is
+# DBG's alone, so it has no row - its words are slot V's, and 0 KB of it
+
+
+def carve_order(k):
+    """The carve's slot rows for this build: X1's only in a DEBUG package"""
+    return CARVE if k.get("RR_DEBUG") else tuple(s for s in CARVE if s != "X1")
 # A row a group, in the part table's order (the file's, and the door's
 # reads': regulus.asm rr_gdir, the Makefile's RRGROUPS): its label, the
 # slots whose MODULES it carries (its BLOCK), and the block its one read
@@ -237,6 +244,8 @@ def layout(paths, k, cockpits=(), dparts=None):
                     ("base " + heads[b][0], heads[b][5] + k["RR_LOAD_ROOM"]))
     out = {s: (max([1] + [(n + 1023) // 1024 for _m, n in occ[s]]), occ[s])
            for s in SLOT_NAMES}
+    if "X1" not in carve_order(k):      # (a release package: X1 has no row,
+        out["X1"] = (0, occ["X1"])      # 2.1.2)
     ck = [(os.path.basename(p)[:-4], os.path.getsize(p)
            + max(CK_BSS, k["RR_LOAD_ROOM"])) for p in cockpits or ()]
     out["CK"] = (max([1] + [(n + 1023) // 1024 for _m, n in ck]), ck)
@@ -823,7 +832,8 @@ def main():
             dirs = mdir(sb, k)
             want = [lay[s][0] for s in SLOT_NAMES]
             cv = carve(sb)
-            got = [cv[CARVE.index(s)] for s in SLOT_NAMES]
+            order = carve_order(k)
+            got = [cv[order.index(s)] if s in order else 0 for s in SLOT_NAMES]
             if a.cockpit and cv[-1] != lay["CK"][0]:
                 bad.append("the spine was assembled with a composer's home of "
                            "%d KB and the composers need %d - a stale "
@@ -833,10 +843,10 @@ def main():
                            "its source's rr_mdir")
             if skb is None:
                 bad.append(why)
-            elif cv[len(SLOT_NAMES)] != skb:
+            elif cv[len(order)] != skb:
                 bad.append("the spine was assembled with STATE %d KB and FLT's "
                            "scratch needs %d - a stale rrlayout.inc "
-                           "(REGULUS-SPEC 2.1)" % (cv[len(SLOT_NAMES)], skb))
+                           "(REGULUS-SPEC 2.1)" % (cv[len(order)], skb))
             if got != want:
                 bad.append("the spine was assembled with slots of %s KB and "
                            "these modules need %s - a stale rrlayout.inc "

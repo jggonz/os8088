@@ -123,7 +123,7 @@ def mdir(lst_path, spine):
     lines = open(lst_path, encoding="utf-8", errors="replace").read().split("\n")
     for i, ln in enumerate(lines):
         if re.search(r"^\s*\d+\s+rr_mdir:", ln):
-            for nxt in lines[i + 1:i + 4]:
+            for nxt in lines[i + 1:i + 8]:
                 m = re.match(r"^\s*\d+\s+([0-9A-F]{8})\s+[0-9A-F]", nxt)
                 if m:
                     at = int(m.group(1), 16)
@@ -182,7 +182,24 @@ def slot_kb(heads):
     for slot, image, bss, read, grp in heads:
         n = max(image + bss, max(image, read) + (0 if grp else K["RR_LOAD_ROOM"]))
         out[slot] = max(out[slot], -(-n // 1024))
+    if not [h for h in heads if h[0] == SLOTS.index("X1")]:
+        out[SLOTS.index("X1")] = 0      # (no DBG: X1 has no row - 2.1.2, B5)
     return out
+
+
+def x1_bad(sr, kb):
+    """B5 (REGULUS-SPEC 2.1.2): a release spine's rr_srow gives every slot
+    but X1 a row of its own, 0..8, and X1 slot V's; its X1 is 0 KB"""
+    x1, v = SLOTS.index("X1"), SLOTS.index("V")
+    rest = [r for i, r in enumerate(sr) if i != x1]
+    bad = []
+    if sorted(rest) != list(range(len(SLOTS) - 1)):
+        bad.append("the slots but X1 are not rows 0..%d each: %r" % (len(SLOTS) - 2, sr))
+    if sr[x1] != sr[v]:
+        bad.append("X1's row %d is not slot V's %d" % (sr[x1], sr[v]))
+    if kb[x1]:
+        bad.append("X1 carved %d KB" % kb[x1])
+    return bad
 
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
@@ -289,7 +306,7 @@ def srow(lst_path, spine):
     lines = open(lst_path, encoding="utf-8", errors="replace").read().split("\n")
     for i, ln in enumerate(lines):
         if re.search(r"^\s*\d+\s+rr_srow:", ln):
-            for nxt in lines[i + 1:i + 4]:
+            for nxt in lines[i + 1:i + 8]:
                 m = re.match(r"^\s*\d+\s+([0-9A-F]{8})\s+[0-9A-F]", nxt)
                 if m:
                     at = int(m.group(1), 16)
@@ -409,10 +426,13 @@ def main():
               [skb if s == "STATE" else K["RR_%s_KB" % s] + pkb * (s == "TABLES")
                for s in SEGS]
     sr = srow(os.path.join(d, "regulus.lst"), spine)
-    eq(sorted(sr), list(range(len(SLOTS))), "rr_srow puts every slot in a "
-       "row of its own", "THE CARVE's order (7.6)")
-    got_kb = [rows[sr[i]]["zkb"] for i in range(len(SLOTS))] + \
-             [r["zkb"] for r in rows[len(SLOTS):len(want_kb)]]
+    nsr = len(SLOTS) - 1                # (a release package: no X1 row, B5)
+    eq(x1_bad(sr, want_kb), [], "B5: rr_srow puts every slot but X1 in a row of its "
+       "own, X1 on slot V's, 0 KB (REGULUS-SPEC 2.1.2)", "THE CARVE's order (7.6)")
+    check(x1_bad([0, 3, 1, 6, 8, 2, 4, 5, 7, 9], want_kb) != [], "B5's red arm: a "
+          "debug package's rr_srow (X1 a row of its own) is refused in a release")
+    got_kb = [0 if SLOTS[i] == "X1" else rows[sr[i]]["zkb"] for i in range(len(SLOTS))] + \
+             [r["zkb"] for r in rows[nsr:nsr + len(SEGS)]]
     for blk in (("W1", "M2", "M3"), ("M1", "M4"), ("S", "M5")):
         rr = [sr[SLOTS.index(x)] for x in blk]
         eq(rr, list(range(rr[0], rr[0] + len(rr))), "the slots %s lie "
@@ -422,12 +442,12 @@ def main():
        % (len(want_kb) - 1),
        "REGULUS-SPEC 2: a slot's size is its occupant's budget, and the "
        "carve is what the kernel actually grants")
-    check(all(not r["off"] for r in rows[:len(want_kb)]),
+    check(all(not r["off"] for r in rows[:nsr + len(SEGS)]),
           "the carve's rows carry no file bytes",
           "launch reads no part: a refusal costs no disk (REGULUS-SPEC 2)")
-    nxt = rows[len(want_kb)] if len(rows) > len(want_kb) else None
+    nxt = rows[nsr + len(SEGS)] if len(rows) > nsr + len(SEGS) else None
     check(nxt is not None and nxt["flags"] & os88parts.EQU["OP_LAZY"]
-          and min(r for _m, _s, r, _c in dirs) == len(want_kb),
+          and min(r for _m, _s, r, _c in dirs) == nsr + len(SEGS),
           "the row after MODELS is the first module's lazy part: no module "
           "cache row", "RR_ABI 70: the cache's 24KB held a second STN")
     print("t_regulus_budget: launch claim %d KB, spine %d + %d bytes"

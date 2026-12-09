@@ -79,12 +79,18 @@ rr_sdir:                        ; THE SAVE DIRECTORY (REGULUS-SPEC 19.7):
 %endif
 
 ; --- the part table's rows (os88parts.inc), in rrabi.inc's order -------------
-RR_ROW_SLOT     equ 0                       ; RR_NSLOT slots...
-RR_ROW_SEG      equ RR_NSLOT                ; ...RR_NSEG shared segments...
-RR_ROW_MOD      equ RR_NSLOT + RR_NSEG      ; ...then the lazy parts: the
+RR_ROW_SLOT     equ 0                       ; RR_NSROW slots' rows...
+%ifdef RR_DEBUG                             ; (slot X1 has a row in a DEBUG
+RR_NSROW        equ RR_NSLOT                ; package alone: DBG's. A release
+%else                                       ; package's X1 has no row, its
+RR_NSROW        equ RR_NSLOT - 1            ; words slot V's - REGULUS-SPEC
+%endif                                      ; 2.1.2, RR_ABI 121)
+RR_CROW_SEG     equ RR_NSROW                ; ...RR_NSEG shared segments' rows...
+RR_ROW_MOD      equ RR_NSROW + RR_NSEG      ; ...then the lazy parts: the
                                             ; ALTERNATES' (and DBG's), each a
                                             ; part of its own (REGULUS-SPEC 7.1)
-RR_NWORD        equ RR_ROW_MOD              ; data segment words we hold
+RR_ROW_SEG      equ RR_NSLOT                ; rr_segd's WORDS: a slot's by its
+RR_NWORD        equ RR_NSLOT + RR_NSEG      ; number, then the shared segments'
 %ifdef RR_DEBUG                             ; the modules' rows: DBG's the last
 RR_NMODP        equ 8                       ; of them, and only in a DEBUG
 %else                                       ; package (make RRDEBUG=1: the
@@ -1512,7 +1518,14 @@ rr_segs:
     mov al, bl
     shr al, 1
     cmp al, RR_NSLOT
+%if RR_NSROW == RR_NSLOT
     jae .row
+%else
+    jb .sl
+    sub al, RR_NSLOT - RR_NSROW ; (a shared segment: its row, past the slots')
+    jmp short .row
+.sl:
+%endif
     push bx                     ; a SLOT: its carve row (rr_srow - the groups'
     mov bl, al                  ; blocks lie together, 7.6)
     xor bh, bh
@@ -4605,9 +4618,14 @@ rr_slotkb:
  %error "rr_slotkb: a size per slot"
 %endif
 rr_srow:                        ; by slot: its CARVE ROW (7.6: the flight
-    db 0, 3, 1, 6, 8, 2, 4, 5, 7, 9 ; half's W1 M2 M3, the shell half's M1 M4,
-                                ; the pages' S M5 - each a block of rows
-                                ; that lie together)
+%ifdef RR_DEBUG                 ; half's W1 M2 M3, the shell half's M1 M4,
+    db 0, 3, 1, 6, 8, 2, 4, 5, 7, 9 ; the pages' S M5 - each a block of rows
+%else                           ; that lie together). A release package's X1
+    db 0, 2, 1, 5, 7, 0, 3, 4, 6, 8 ; is V's row: its words V's, nothing ever
+%endif                          ; loaded there (DBG is a debug package's: 2.1.2)
+%if ($ - rr_srow) != RR_NSLOT
+ %error "rr_srow: a row per slot"
+%endif
 rr_kslot:   db RRS_M1 * 2 + 1, RRS_M3 * 2 + 1, RRS_M4 * 2 + 1 ; the key queue's
                                 ; owner: rr_slnv's offset of its id, M1, M3, M4
 
@@ -4918,7 +4936,9 @@ rr_rlist_bank:
     OS88_PARTS_BEGIN RR_ROW_CK + 1
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 1  slot W2
-      OS88_PART OP_SEG, OP_ZERO, RRS_X1_KB          ; 2  slot X1
+%ifdef RR_DEBUG
+      OS88_PART OP_SEG, OP_ZERO, RRS_X1_KB          ; 2  slot X1 (DBG's: a debug
+%endif                                              ;    package's alone, 2.1.2)
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 3  slot W1 - THE FLIGHT
       OS88_PART OP_SEG, OP_ZERO, RRS_M2_KB          ; 4  slot M2   HALF'S BLOCK
       OS88_PART OP_SEG, OP_ZERO, RRS_M3_KB          ; 5  slot M3   (7.6)
