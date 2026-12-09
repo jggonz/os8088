@@ -212,3 +212,32 @@ measurements to report are:
 9. **SPEC 13.2.2's "least" figure.** It says 18,608. The merged tree
    measures VGA/EGA at 17,504. SPEC 23.6.4 uses the measured figure.
    **Default:** correct 13.2.2 in E3, when its first user lands.
+
+## The owner's decisions and notes, 2026-12-09 (after reading the contract)
+
+- **Names**: ENCOUNTER / INTERCEPT / EVENT stand.
+- **Memory for the text sets**: THE RUN'S RAM (the 18KB loan) AND the
+  headroom, "whatever 'headroom' ends up being" - not the loan alone, which
+  is what section 23's first figures budget. E3 sizes the sets' room from
+  both.
+- **How much fits is counted AFTER the systems are in**, not now. Still to
+  come before that count: E1-E4, the mission system that ties encounters
+  together (its core loop and a page for accepted missions), perks and
+  benefits, Regulus (the endgame), and a small rework of the end-of-run
+  screen. KESTREL and the other skirmish systems can go when Regulus
+  arrives, so that part is expected to be size neutral.
+- **Two ideas for fitting more text** (not decided, for E3 and after):
+  another size pass (the owner's, in another session); and a **BASE text
+  module of about 10KB, always loaded, that encounters link into** -
+  shared lines and passages an encounter's own talk reuses rather than
+  carrying its own copy.
+- **Repeats** are accepted; no "seen" bits are stored for them.
+- **The playbot** (tools/rrplay.py) has to learn the new systems before
+  balancing: visiting places, mining, sites, events. Until then its
+  numbers leave them out (it meets 2.5 events a run against an explorer's
+  40).
+- **Overlapping NAV/SCR segments** (the shared tables as NAV's tail and
+  SCR's head, so both read one copy with no far call, each keeping its own
+  64KB) is the alternative to merging the two modules; about 3KB by
+  estimate. Held, with the merge and the RAM audit's C2, until the systems
+  are finished.
