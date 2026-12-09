@@ -75,6 +75,9 @@ D apps/snddiag/sdlab.inc sl_buf       # the DMA lab's low buffer (SPEC.md
 D apps/snddiag/sdlab.inc sl_buf+2     # ...and its high one, claimed from the
                                          # top on purpose: the 8237 reads it in
                                          # the HIGHMEM run; freed with the other
+D apps/doom/doom.asm dm_rseg            # DOOM's sound ring (SPEC.md 141.6.2): the
+                                         # card's DMA reads it while the stream is
+                                         # open; HC_SND_CLOSE frees it
 D kernel/diskops.inc MEM_K_CLONE         # the disk cloner's buffer: the int 13h
                                          # target for the whole of one clone,
                                          # freed at its end

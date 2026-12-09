@@ -272489,6 +272489,256 @@ which one.
 - **Mouse**: relative motion and buttons via `OSAPI_MOUSE_REL` + `OSAPI_MOUSE` inside fullscreen mode (and when captured in windowed mode) fed as `ev_mouse` events.
 - **Menu bar**: `Game` (`Full Screen / Windowed` `Alt+Enter`, `Open WAD...`, `Pause`, `Quit`) and `Help` (`Controls`, `About DOOM...`).
 
+### 141.6 Sound: effects through the Sound Blaster, music on its FM chip
+
+DOOM plays its digitized sound effects through `SOUND.DRV`'s stream (§34.5)
+and its MUS music on the FM chip, claimed whole (§34.12), at the same time.
+Both go through the 32-bit side's `DG_sound_module` and `DG_music_module`
+(`apps/doom/os88snd.c`, `apps/doom/os88mus.c`), which i_sound.c reaches
+because `build32.py` compiles with `-DFEATURE_SOUND`. `apps/doom/libc/SDL_mixer.h`
+is an empty header that satisfies i_sound.c's include. No upstream file
+changes.
+
+#### 141.6.1 What a machine gets
+
+The route is decided once, at `I_InitSound` (`HC_SND_OPEN`, on the UI task
+inside `DOOM_CMD_INIT`'s `W_ONWAKE`), from `OSAPI_SND_CAPS`:
+
+| caps (`DX` bit 1: a sound driver is loaded) | effects | music |
+|---|---|---|
+| `PCM_BG`, `EXTBLK`, `STEREO`, `PCM16` (SB16) | 16-bit stereo, 11,025 Hz | OPL3 when `SND_FM_INFO` says so, else OPL2 |
+| `PCM_BG`, `EXTBLK`, `STEREO` (SB Pro) | 8-bit stereo, 11,025 Hz | as above |
+| `PCM_BG`, `EXTBLK` (SB, SB 2.0) | 8-bit mono, 11,025 Hz | OPL2 |
+| `FM` only (the AdLib tier, §34.8) | none | OPL2 |
+| `DX` bit 1 clear: no driver | none | none |
+| `PCM_BG` without `FM` (QEMU's `sb16` with no `adlib`) | as the rows above | none |
+
+- **The driver test is `DX` bit 1, never `BL`.** `BL` says where a tone
+  goes, and that is the FM chip's tone tier (§34.8): a card whose OPL is
+  missing answers `BL` = 0 with its PCM caps set. The first build tested
+  `BL` and opened no effects on QEMU's `sb16` without an `adlib`, which row
+  `doomsound`'s `nofm` leg found.
+- **Each half falls back alone.** A refused format (verb 11) opens the next
+  row's; a refused stream leaves the music, and a refused FM claim (another
+  package holds the chip) leaves the effects. Nothing is toasted: DOOM's own
+  startup log (`HC_LOG`, port E9h) names the route as
+  `os88snd: sfx <fmt> <rate> blk <n> / mus <OPL2|OPL3> <ch>` or `... none`.
+- **The rate is DOOM's own**, 11,025 Hz, so a sound lump at that rate is
+  played byte for byte. A lump at any other rate is stepped (16.16) to it.
+- **DOOM's own Sound Volume menu is the volume control.** Effects volume 0
+  mixes nothing; music volume 0 keeps the song's clock and keys nothing on.
+
+#### 141.6.2 Effects: an external ring the 32-bit side writes
+
+- **The ring.** `OSAPI_MEM_P` with `MEMP_CONV + MEMP_DMAPOOL + MEMP_CLAIM_HI`,
+  ARCADE's claim (docs/ARCADE-SPEC.md 8.1): on kern_mega a pinned pool block
+  below 16MB with the ring and its two control words inside one 64KB page
+  (§34.5.3). RL is 8,192 bytes for 8-bit mono, 16,384 for 8-bit stereo and
+  32,768 for 16-bit stereo, which is about 0.74 s of sound in each case. It
+  is opened `SND_OPENF_RING + SND_OPENF_EXT` with `SND_OPENF_BLKSH` code 3,
+  so the card's block is 256 bytes (2,048 >> 3) on an SB or SB Pro and 512
+  bytes (4,096 >> 3) on an SB16. Before the open, `HC_SND_OPEN` stages one
+  full half of silence.
+- **The 32-bit side writes the ring itself.** `os88_sndinfo_t` hands it the
+  ring's selector. `os88snd.c` loads that selector into `ES` for one
+  `rep movsb` per piece and writes `SND_EXT_TOTAL` last. It reads
+  `SND_EXT_CONS` the same way. No hostcall copies a byte.
+- **The mixer.** Eight channels (DOOM's `snd_channels`). A channel's volume
+  and separation index a 64KB table of signed 16-bit products, built once,
+  so a sample costs a load and an add per output side and no multiply.
+  Stereo is `left = vol × (254 − sep) / 127` and `right = vol × sep / 127`,
+  Chocolate Doom's law. Mono takes `vol`. The sum is clipped to the format.
+- **The shadow.** The mix is kept unclipped as well: two arrays of 8,192
+  32-bit sums, indexed by frame number. 8,192 frames is the whole ring in
+  all three formats (8KB of 8-bit mono, 16KB of 8-bit stereo, 32KB of 16-bit
+  stereo), so every frame the card has not played yet is still in it. A
+  **started** sound is added to the shadow from three blocks past consumed
+  (`GUARD_BLOCKS`: the 8237 is somewhere in the block after consumed, and
+  the IRQ that moves consumed may be pending) up to the head, and those
+  frames are clipped and written to the ring again; it is mixed on from the
+  head after that. A **stopped** sound is taken out of the same span the same
+  way. So a long lead costs no latency: a sound starts three blocks behind
+  the card (35 ms in the two stereo formats, 70 ms in 8-bit mono) whatever the lead
+  is. A volume or separation change applies from the head.
+- **The lead.** Each feed mixes up to `target − (total − consumed)` bytes.
+  `target` is one and a half times the longest gap measured between two
+  feeds, plus four blocks, capped at RL − one block. The gap is **held** for
+  10 s and then decays by a quarter every 250 ms; the gap measurement uses
+  `HC_AUDIO_POLL`'s clock. The first build decayed it by an eighth per feed.
+  `TryRunTics`' wait feeds about every millisecond, so the target fell to
+  two blocks within a few milliseconds, the next game tic (150 ms on QEMU)
+  ran the ring dry, and the card's interrupt halted the stream (§34.5.3: the
+  ISR asks for a whole block). That was 193 underruns in 30 s of QEMU play
+  (the card silent for four blocks each). A 2 s hold left 15, 11 of them
+  in play. With the 10 s hold and the shadow, the DSP's own WAV (which
+  QEMU writes only while the DMA runs) is 39.3 s long over the same 45 s
+  script, against 29 s with the per-feed decay. Feeds come from every audio
+  poll (141.6.4).
+- **An underrun is resumed.** If `consumed` stands still for longer than
+  four blocks of sound while at least one block is queued, `HC_SND_KICK`
+  asks verb 3. `SND_ST_UNDER` is resumed with verb 1 and the total.
+  `SND_ST_ENDED` or `STALE` closes the stream, and effects are off for the
+  rest of the session. ARCADE takes the same three answers the same way.
+
+#### 141.6.3 Music: MUS to the OPL, sequenced ahead into a timed queue
+
+- **The sequencer is 32-bit C** (`os88mus.c`). It is written for os8088 and
+  follows DMX's model: the IWAD's `GENMIDI` lump (175 instruments, `#OPL_II#`)
+  as patches, double-voice instruments on two voices with the second
+  detuned by `fine_tuning`, percussion on MUS channel 15 as instruments
+  128 + note − 35 at their fixed note, pitch bend ±2 semitones, and the
+  controllers instrument, volume, pan and expression. There are eight
+  voices in OPL2 mode, channels 0-7. There are seventeen in OPL3 mode, bank
+  0's 0-7 and bank 1's 0-8, with MUS pan mapped to C0h's L/R bits:
+  below 48 is left, above 80 is right, and anything between is both. Channel
+  8 of bank 0 is the system beep's (§34.12) and is never written. When no
+  voice is free, the oldest voice is stolen and keyed off first.
+- **It runs ahead of the clock.** Each MUS event's register writes go into a
+  queue in the arena (`os88_musq_t`: a 16-byte header and 4,094 entries of
+  8 bytes, `{time, register, value, bank}`), stamped with the time they are
+  due in `pit_now` counts (838 ns). The queue is 32KB, aligned to 32KB, so
+  it lies inside one arena window. The producer fills it to 750 ms past the
+  clock on every audio poll. 750 ms is above the longest stretch between
+  two polls that QEMU's E1M1 showed in play (141.6.4), so the queue does
+  not run dry between them; E1M1 holds about 300 entries at that lead.
+- **The host plays it on time** (`dm_mpump`): every entry whose time has
+  come (signed difference, so the hourly wrap is harmless) goes out in one
+  `SNDV_OPLW` batch of at most 64 pairs, with a `{0, bank}` pair wherever the
+  bank changes. Three callers pump:
+  - **`HC_AUDIO_POLL`**, from inside the 32-bit run, where no other task can
+    run (`sch_lock`, 141.2);
+  - **the windowed present**, which puts the frame down in four bands of 50
+    rows and pumps between them, because one whole-frame blit was the
+    longest stretch the UI task held the machine;
+  - **the music worker** (`dm_mworker`, `OSAPI_TASK_SPAWN`, restartable),
+    between the UI task's steps on the desktop. Like MIDIRack's FM worker
+    (§105.8.1), it sleeps a tick while the next entry is more than a tick
+    away and yields while it is nearer. In the fullscreen bracket it is
+    frozen (§53.2), which is correct, because the 32-bit run then polls
+    without a break.
+
+  `[dm_mbusy]`, a test-and-set under `cli`, makes the pump paths exclusive.
+  A pass that finds it set skips its pump, so a batch already taken from the
+  queue is never overtaken by a later one. **The worker's pass runs with
+  interrupts off** and takes at most one batch, coming straight back for the
+  rest. The scheduler is pre-emptive (§8), and a worker the tick switched
+  out inside a pump held `[dm_mbusy]` across the whole of the next DOOM step,
+  so every poll in that step was refused: 1,311 refusals and 816 writes
+  played over 50 ms late in 30 s of QEMU play before, 7 and 34 after.
+  `SNDV_OPLW` writes each pair in its own `cli` window and never sets IF
+  (`sndpkg.inc`, worker safety), so a batch of 64 holds interrupts for at
+  most 64 OPL write times.
+- **The clock never runs backwards.** Both pumps and the poll read
+  `dm_clock`, `pit_now` held to its last answer when a read lands a tick
+  early (the counter reloaded with IRQ0 still pending), as MIDIRack's
+  `mrw_clock` does (§105.8.1).
+- **A flush comes before silence.** Pause, stop, a song change and a
+  volume change put the queue's `flush_to` at the producer's head and bump
+  `flush_seq`. The pump drops everything before `flush_to` and then plays
+  the key-offs or level writes queued after it at time 0. The producer
+  never moves `tail`, and the pump never moves `head`.
+- **Loss is lateness, never a stuck note.** When nothing polls for longer
+  than the queue's lead, for example while a menu is held open on the
+  desktop, the music stops at the end of the queue and holds the notes
+  already sounding. When the producer finds itself more than 50 ms behind,
+  it moves the song's clock up to now, so the song resumes from where it
+  stopped instead of rushing to catch up. No event is dropped.
+- **It reports its own timing.** Every 10 s while a song is registered,
+  the producer logs `os88mus: <playing|paused|idle> late <ms> n50 <count>
+  q <entries> gap <ms>` on port E9h: the pump's worst lateness and the
+  number of writes it played over 50 ms late (`late`, `late_n` in the
+  queue header, cleared on each report), the queue's depth and the longest
+  stretch between two producer passes.
+
+#### 141.6.4 Where the polls come from
+
+`os88_audio_poll()` feeds the effects ring and fills the music queue. It
+is called:
+- from `DG_SleepMs`, so `TryRunTics`' wait for the next tic polls about
+  every millisecond on the desktop and without a break in the bracket;
+- from `Update` (`I_UpdateSound`), once a frame;
+- **from inside the renderer**, every 96th call of `colfunc` and
+  `spanfunc`. `Update` swaps `basecolfunc`, `colfunc` and `spanfunc` for
+  counting wrappers that call the originals, and swaps them again whenever
+  `R_ExecuteSetViewSize` has put the originals back (the detail level or the
+  screen size changed). A 386SX-16 spends most of a frame drawing, and
+  without these polls the music would wait a whole frame;
+- from `DG_GetTicksMs`, which `TryRunTics`' `NetUpdate` reads after every
+  game tic;
+- every 64 rows of the windowed frame's dither (`DG_DrawFrame`);
+- after every `HC_FILE_READ`, so a level's lump loads keep the music.
+
+One game tic (`G_Ticker`) and one 64-row band are the longest stretches
+left without a poll. On QEMU, where DOOM runs a 230-300 ms step (about four
+frames a second, with or without sound), the worst lateness in 10 s of
+E1M1 is 90-190 ms and about one write in a hundred is over 50 ms late.
+
+**The 64-bit divide is the 386's.** A sampled profile of that QEMU play
+(EIP over QMP, 2,077 samples) put 26.5% of DOOM's time in `__divdi3`,
+`os88libc.c`'s bit-at-a-time 64-bit divide, which `FixedDiv` calls on every
+wall column and sprite. A divisor that fits 32 bits now takes two `DIVL`s,
+the high word and then the low, each exact because its high half is already
+below the divisor; a wider one keeps the loop, and zero still answers all
+ones rather than raising #DE.
+
+`HC_AUDIO_POLL` (one hostcall) pumps the music queue and returns
+`pit_now`'s 32 bits. A poll that is not yet due costs that hostcall and two
+compares.
+
+#### 141.6.5 Hostcalls and teardown
+
+| id | name | in | out |
+|---|---|---|---|
+| 14 | `HC_SND_OPEN` | a1 = `os88_sndinfo_t *` (`musq` set) | 0; the record filled (141.6.1) |
+| 15 | `HC_SND_CLOSE` | - | 0. Stream closed (verb 2), ring freed, FM given back (verb 3), queue forgotten |
+| 16 | `HC_AUDIO_POLL` | - | `pit_now`, after pumping the music queue |
+| 17 | `HC_SND_KICK` | a1 = the total | the stream's verb-3 state, after a verb 1 when it was `SND_ST_UNDER` |
+
+`os88_sndinfo_t` (32 bytes): `+0 u8 pcm`, `+1 u8 fmt` (`SND_FMT_*`),
+`+2 u8 frame_shift` (0, 1 or 2), `+3 u8 fm` (0 / `SND_OPL2` / `SND_OPL3`),
+`+4 u16 rate`, `+6 u16 ring_sel`, `+8 u16 ring_len`, `+10 u16 block`,
+`+12 u16 total0`, `+14 u8 fm_chans`, `+15 u8 pad`, `+16 u32 musq` (in: the
+queue's flat address), `+20..31` reserved, zero.
+
+**Every way out silences the card before the memory goes.** `I_ShutdownSound`
+(DOOM's quit) calls `HC_SND_CLOSE`, and so does the host. `dm_snd_close`
+runs in `dm_onclose` before the arena is freed and wherever DOOM stops
+(141.4.2). It is idempotent. The instance's own release (`inst_rel_rec`,
+§34.5.3) would also stop the stream and give back the chip if the package
+died. The worker ends at `OSAPI_TASK_ALIVE` when the window closes.
+
+#### 141.6.6 The test disk wants `SOUND.DRV`
+
+`build/doomhdd.img` carries a `SYSTEM.CFG` whose wanted-drivers word
+has bit 0 set, as `megacdtest.img`'s does, so the driver attaches at boot
+on any machine with a card and finds nothing on a machine without one.
+`vm/386sx-doom` (SB16) and QEMU's `-device sb16 -device adlib` both play it.
+`build/doomauto.img` (`make doomauto`) is the same disk with DOOM in
+`AUTOSTRT`, so the machine boots into it with nobody at it.
+
+Row `doomsound` (soak tier, `tests/doomsound.py`, 18 s) boots `doomauto.img`
+under QEMU with the SB16's DSP and the AdLib each in a `wav` audiodev of its
+own, so the two halves are measured apart. From DOOM's first frame it lets
+the title music run 4 s, presses Esc, and requires:
+
+1. the route line `os88snd: sfx 16-bit stereo 11025 blk 512 / mus OPL2 8`;
+2. the OPL's WAV above the noise floor over the title (D_INTRO);
+3. the DSP's WAV silent until the Esc and a burst within 2 s of it (the
+   menu's open sound);
+4. the sequencer's `os88mus: playing` report.
+
+Measured red with `OS88_DOOMSND_BREAK=nosb` (no SB16: 1 and 3) and `=nofm`
+(no AdLib: 1, 2 and 4). The `nofm` leg first came back red on 3 as well,
+which was the `BL` test in 141.6.1.
+
+**Capturing it.** QEMU's `wav` audiodev writes about 0.91 s of audio per
+host second (measured over 40 s runs, with and without screendumps, steady
+after a 0.7 s start; pitch is exact), so a screen recording and its WAV
+drift apart by about 9%. `docs/doomsound/` was made by logging the WAV's
+length against host time during the run, fitting the line, cutting the
+audio to the video's span through it and stretching it back with
+`atempo`.
+
 ## 142. ROBOTCHESS — Animated Vector BattleChess (`apps/roboches/`, `ROBOCHES.O88`)
 
 Native 8086 black-and-white vector BattleChess package (`apps/roboches/roboches.asm`,

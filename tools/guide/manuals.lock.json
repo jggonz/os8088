@@ -405,9 +405,9 @@
   "sources": [
    "apps/doom"
   ],
-  "stamped": "20b15dab6",
-  "strings": "7819aeb18d299a2b",
-  "why": "Needs a newer os8088: DOOM names an older kernel's SEG_FLAT32 refusal (a Wire or copied DOOM on an older install)"
+  "stamped": "cffcdf932",
+  "strings": "c73750076ed2d0f1",
+  "why": "checked the merged page against apps/doom: the Sound section (SB16/SB Pro/SB/AdLib effects and FM music, the menu volume, the silent and FM-busy cases) and main's 'Needs a newer os8088' line for an older kernel's SEG_FLAT32 refusal; the rest still describes the program"
  },
  "DOS": {
   "sources": [],
