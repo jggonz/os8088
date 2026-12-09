@@ -23,6 +23,15 @@ Every number says what it is:
 Plans go stale by design (CLAUDE.md); where a plan and the code differ,
 this survey follows the code.
 
+**Merged under it before delivery: CIVIL SHIPS and sites SPENT at the take**
+(`RR_ABI` 116, `RR_SIMVER` 49, REGULUS-SPEC 22.15 and 22.16). That is item
+C1 and most of C5 below, now BUILT. Its own measurement: +476 bytes of
+image, slot W1 25 -> 26KB, **the claim 409KB of 454 (headroom 45KB)**,
+group 1 **314 bytes** short of a second read, the disk still 275 of 354
+clusters. Section 2's C rows keep their estimates; C1's likely figure,
++1KB of claim, is what it measured. Every other number here is the
+`RR_ABI` 115 build's.
+
 ---
 
 ## 1. The summary
@@ -337,7 +346,7 @@ and encounters, about 2.5 dialogs each, so about **500 dialogs**.
 
 | item | missing | depends | RAM | disk | effort | risk | basis |
 |---|---|---|---|---|---|---|---|
-| C1 the civil ship | FLT's never-firing spawn flag (`RR_SIMVER`), traffic hulls by faction (the rows exist, REGULUS-SPEC 19.9.4) | - | 0.5 / 1 / 1.5KB (FLT 7 idle: +1KB of slot) | 0.4 / 0.8 / 1.2 | S-M (in flight) | every recording with a spawn re-recorded | REGULUS-SPEC 22.13 |
+| C1 the civil ship (**BUILT** at `RR_ABI` 116, 22.15: +1KB of claim, measured) | FLT's never-firing spawn flag (`RR_SIMVER`), traffic hulls by faction (the rows exist, REGULUS-SPEC 19.9.4) | - | 0.5 / 1 / 1.5KB (FLT 7 idle: +1KB of slot) | 0.4 / 0.8 / 1.2 | S-M (in flight) | every recording with a spawn re-recorded | REGULUS-SPEC 22.13 |
 | C2 a second ship in an area | the second guest slot (1KB bss, `r3_guest` is 1,024) in all four R3D builds, a second enemy record | the owner (one big item per area) | 1 / 1.5 / 2KB (W2's slot) | 0.3 / 0.5 / 1 (R3D's deltas) | M | the frame budget (scene E already misses) | `rrbudget` R3D bss |
 | C3 the seller and the stranded ship | the ops `iffuel`/`takefuel`/`givefuel`; the talk is the shop (as the CHART is, 21.15.7) | C1 | 0.3 / 0.5 / 0.8KB | 0.3 / 0.5 / 0.8 | S | - | DERIVED from an op's size |
 | C4 spawns from the system | a spawn table by the system's factions, areas and danger (the zones exist, REGULUS-SPEC 21.5); civil traffic by faction | C1 | 1 / 1 / 1.5KB (NAV) | 1 / 1.2 / 1.5 | M (2) | `GENVER`, `RR_SIMVER`; the playbot's fight table refits | GUESS |

@@ -642,6 +642,12 @@ class Run(object):
         rec = dict(col=self.g['nodes'][self.node]['col'], tier=tier, faction=fac,
                    fname=N.FACTIONS[fac] if fac < len(N.FACTIONS) else '?', enemy=en['name'],
                    zone=zi, parley=bool(par))
+        if row[3] & S.SPAWN_CIVIL:          # (RR_SIMVER 49, REGULUS-SPEC 22.15.5)
+            self.used['civil_seen'] = self.used.get('civil_seen', 0) + 1  # CIVIL_NOT_TARGET:
+            rec['res'] = 'civil'            # a civil ship is no fight - flown past
+            self.fights.append(rec)
+            self.note('CIVIL %s %s: not a target' % (rec['fname'], en['name']))
+            return
         if par:
             self.used['parley_seen'] += 1
             ways = self.parley_ways(fac, tier)
@@ -760,7 +766,12 @@ class Run(object):
         """THE SALVAGE KEY at a wreck or a belt (rrship.work_take's rule on
         the bot's own state: the place's key, its units - a wreck's SCRAP
         with the salvage bonus, a belt's ROCK - into the hold WHOLE or not
-        at all, the place WORKED)."""
+        at all, the place WORKED). A SITE's wreck or rock (REGULUS-SPEC
+        22.16) is SPENT by its take instead - rrsite.take_spent, no WORKED
+        record - and a FUEL DUMP, STASH or STORES only by its talk's taking
+        choice; the bot's systems carry no sites yet (rrplay flies to none),
+        so the rule is written here for the day they do, as intercept's
+        CIVIL_NOT_TARGET is."""
         sy, _ = self.system(self.node)
         kind = sy['pois'][poi]['kind']
         self.est_s += WORK_S

@@ -145,6 +145,7 @@ nv_s_low:   db 'LOW', 0
 nv_s_mod:   db 'MODERATE', 0
 nv_s_high:  db 'HIGH', 0
 nv_s_sev:   db 'SEVERE', 0                   ; (a ship's THREAT: nv_sarm, 19.11.4)
+nv_s_civ:   db 'NONE - CIVIL', 0             ; (RR_ABI 116: a civil ship's, 22.15.6)
 nv_s_beam:  db 'BEAM', 0                     ; a ship's WEAPONS, live (19.11.4)
 nv_s_gun:   db 'GUN', 0
 nv_s_bolt:  db 'BOLT GUN', 0

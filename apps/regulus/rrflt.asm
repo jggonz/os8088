@@ -1272,9 +1272,11 @@ fl_uslot:
 ; CX DX SI DI
 fl_reload:
     mov al, [FS_flags]
-    and al, FSF_SYS | FSF_ENEMY
-    cmp al, FSF_SYS
-    jne .x
+    test al, FSF_SYS
+    jz .x
+    and al, FSF_ENEMY | FSF_CIVIL   ; (RR_SIMVER 49: a civil ship present is
+    cmp al, FSF_ENEMY               ; no fight - the racks refill beside it)
+    je .x
     cmp byte [FS_result], 0
     jne .x
     test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
@@ -3211,6 +3213,8 @@ fl_pseek:
 
 ; fl_eseek - rrsim enemy_seek(): phase 2, the enemy's lock on the player (T)
 fl_eseek:
+    test byte [FS_flags], FSF_CIVIL ; (RR_SIMVER 49) a civil ship's seeker
+    jnz .no                         ; never locks
     mov si, FS_estat + FSS_w + FSW_SIZE
     mov al, [si + FSW_kind]
     and al, FWK_MASK
@@ -4468,7 +4472,13 @@ fl_tspawn:
     add ax, fs_eship0
     mov si, ax
     mov bl, [FSIM_NAV + FSIM_SPAWN + 2]
-    and bl, ~FSPAWN_PARLEY & 0FFh   ; (RR_SIMVER 38: bit 7 the PARLEY's)
+    mov al, bl                      ; (RR_SIMVER 49, REGULUS-SPEC 22.15.2) THE
+    and al, FSPAWN_CIVIL | FSPAWN_FIGHTS ; DISPOSITION: profile bits 5-6 and
+    mov ah, [FSIM_NAV + FSIM_SPAWN + 3] ; the faction's low four bits
+    and ah, 15
+    or al, ah
+    mov [FS_edisp], al
+    and bl, FSPAWN_PMASK            ; (bit 7 the PARLEY's, 6-5 the civil's)
     push ds
     push es
     push ds
@@ -4524,6 +4534,13 @@ fl_tspawn:
     mov [FS_side], al
     mov [FS_ai], al                 ; FAI_APPROACH
     mov [FS_far_timer], ax
+    and byte [FS_flags], ~FSF_CIVIL & 0FFh
+    test byte [FSIM_NAV + FSIM_SPAWN + 2], FSPAWN_CIVIL ; A CIVIL SHIP (RR_SIMVER
+    jz .nv                          ; 49, REGULUS-SPEC 22.15): it cruises and
+    mov byte [FS_ai], FAI_CIVIL     ; never fires first - no fight begun
+    or byte [FS_flags], FSF_CIVIL
+    jmp short .np
+.nv:
     test byte [FSIM_NAV + FSIM_SPAWN + 2], FSPAWN_PARLEY ; THE PARLEY (RR_SIMVER
     jz .np                          ; 38, REGULUS-SPEC 20.8): it holds, hails
     mov byte [FS_ai], FAI_HOLD
@@ -4575,14 +4592,15 @@ fl_tspawn:
     mov [FS_epilot], al             ; 24, 12.8.1): the record's pilot, kept
     or byte [FS_flags], FSF_ENEMY   ; while it is present
     cmp byte [FS_ai], FAI_HOLD      ; (a PARLEY's fight begins when its hold
-    je .x                           ; ends: START means combat engaged, 20.8)
+    jae .x                          ; ends: START means combat engaged, 20.8;
+                                    ; a CIVIL ship's at its provocation, 22.15)
     inc word [RRST_FIGHTS]          ; A FIGHT BEGUN: a spawn, and only a spawn
 .x:
     ret                             ; (12.8.1) - a Skirmish's, an interception's
 
 ; fl_despawn - rrsim despawn(): no enemy and none of its slots. DS = STATE
 fl_despawn:
-    and byte [FS_flags], ~FSF_ENEMY & 0xFF
+    and byte [FS_flags], ~(FSF_ENEMY | FSF_CIVIL) & 0xFF
     xor ax, ax
     mov [FS_plock], al
     mov [FS_elock], al
@@ -4667,6 +4685,25 @@ fl_decide:
     mov al, [FS_ai]
     mov [SC_ai], al
     call fl_jam                     ; (RR_SIMVER 31) THE JAMMER: SC_jam
+    test byte [FS_flags], FSF_CIVIL ; (RR_SIMVER 49, 22.15.2) THE PROVOCATION:
+    jz .cv                          ; a civil ship DAMAGED (hit_age reset) is
+    mov al, [FS_hit_age]            ; civil no longer - it fights back or flees
+    cmp al, [FS_prof + FSP_hit_mem]
+    jae .cv
+    and byte [FS_flags], ~FSF_CIVIL & 0FFh
+    or byte [FS_flags], FSF_PROV
+    mov al, FAI_FLEE
+    test byte [FS_edisp], FSPAWN_FIGHTS
+    jz .cl
+    inc word [RRST_FIGHTS]          ; (it FIGHTS BACK: a fight begun, START)
+    mov al, FAI_APPROACH
+    jmp short .cf
+.cl:
+    mov byte [FS_ai_timer], FLEAVE_T
+.cf:
+    mov [SC_ai], al
+.cv:
+    mov al, [SC_ai]
     cmp al, FAI_FLEE                ; hull low: flee
     je .fl
     test byte [SC_jam], 2           ; (a runner that TURNS does not flee)
@@ -4715,6 +4752,12 @@ fl_decide:
     jmp [es:fd_tab + bx]
 fd_tab:                             ; by AI state (AI_APPROACH .. AI_FLEE)
     dw fd_approach, fd_attack, fd_break, fd_circle, fd_evade, fd_flee, fd_hold
+    dw fd_civil
+
+fd_civil:                           ; (RR_SIMVER 49) A CIVIL SHIP: on its
+    call fd_slow                    ; heading, a quarter of its top speed - no
+    mov [FS_ewant], ax              ; steer, nothing fired
+    jmp fd_end
 
 fd_slow:                            ; -> AX = speed_max >> 2
     mov ax, [FS_estat + FSS_speed_max]
@@ -5033,8 +5076,8 @@ fd_end:                             ; recalled when it strays too far
     je .s
     cmp al, FAI_APPROACH
     je .s
-    cmp al, FAI_HOLD                ; (nor a parley's hold)
-    je .s
+    cmp al, FAI_HOLD                ; (nor a parley's hold, nor a civil
+    jae .s                          ; ship's cruise)
     mov al, [FS_prof + FSP_recall_r]
     xor ah, ah
     mov cl, 6

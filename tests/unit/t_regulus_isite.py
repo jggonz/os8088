@@ -402,6 +402,83 @@ def beacons(scr, seeds, rnd):
     return bad, charted
 
 
+def takes(name="rrscr", patch=()):
+    """(RR_ABI 116, REGULUS-SPEC 22.16.2) SCR's nv_sitet at HERE a site of each
+    kind, a generated id and a run-time one: a talking kind's talk opened;
+    TRAFFIC, CONTACT, DISTRESS SPENT at the open (rrsite.take_spent); FUEL
+    DUMP, STASH, STORES not - TF_TAKEN cleared - and SPENT at the next frame
+    only with TF_TAKEN set (cleared again); a HERE change forgets the note.
+    -> ([what differs], cases)"""
+    bad, n = [], 0
+    nav = I.Mod("rrnav")
+    nav.verb(K["RRV_INIT"])
+    nav.verb(K["RRV_SELFTEST"], 0x2A17, 1 << 8)
+    blk = bytearray(nav.st(RUN, G.run_at(G.RUN_KEPT)))
+    node, p, q = 4, 9, 3
+    tf = RUN + K["RRRN_TFLAGS"] + 1
+    for kind in range(1, S.NKIND + 1):
+        for sid in (1, S.SITE_RUNTIME | 2):
+            run = bytearray(blk)
+            run[K["RRRN_NODE"]] = node
+            for k in range(S.RT_N):         # (the run-time record: node's, VISITED)
+                run[G.run_at("run_sites") + S.GEN_BYTES + k * S.RT_BYTES + 1] = 0
+            if sid & S.SITE_RUNTIME:
+                a = G.run_at("run_sites") + S.GEN_BYTES + (sid & 0x7F) * S.RT_BYTES
+                run[a], run[a + 1] = node, kind | S.ST_VISITED << 6
+            else:
+                S.state_put(run, node, sid, S.ST_VISITED)
+            rec = bytearray(16 + 16 * 12)
+            rec[3] = 12
+            o = 16 + 16 * p
+            rec[o + 5], rec[o + 9], rec[o + 11] = S.KINDS[kind][3], kind, sid
+            m = I.Mod(name, patch=patch)
+            m.poke(RUN, run)
+            m.poke(SYS, rec)
+            m.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [K["RRSNF_RUN"]])
+            m.poke(K["RRST_NAV"] + NVB_HERE, [p])
+            m.poke(tf, [0x80])
+            m.near("nv_sitet")
+            opened = m.st(K["RRST_PGREQ"], 1)[0] == 2
+            talks = kind in S.TALK_OF
+            take = kind in (S.K_FUEL, S.K_STASH, S.K_DEPOT)
+            srec, srun = S.take_spent(bytes(run), bytes(rec), node, p)
+            got = m.st(RUN, len(run)), m.st(SYS, len(rec))
+            n += 1
+            if take:
+                want = (bytes(run[:tf - RUN]) + b"\0" + bytes(run[tf - RUN + 1:]), bytes(rec))
+            elif talks:
+                want = (srun[:tf - RUN] + b"\x80" + srun[tf - RUN + 1:], srec)
+            else:
+                want = (bytes(run[:tf - RUN]) + b"\x80" + bytes(run[tf - RUN + 1:]), bytes(rec))
+            if opened != talks or got != want:
+                bad.append("kind %d id %02X: at the open: talk %s, run %s, record %s" % (
+                    kind, sid, opened, got[0] == want[0], got[1] == want[1]))
+                continue
+            if not take:
+                continue
+            m.poke(tf, [0x80])              # the taking choice made
+            m.near("nv_sitet")
+            got = m.st(RUN, len(run)), m.st(SYS, len(rec))
+            want = (srun[:tf - RUN] + b"\0" + srun[tf - RUN + 1:], srec)
+            lost = m.st(REC_FLAGS, 1)[0] & K["RRSRF_LOST"]
+            if got != want or not lost:
+                bad.append("kind %d id %02X: TF_TAKEN set: run %s, record %s, LOST %d" % (
+                    kind, sid, got[0] == want[0], got[1] == want[1], bool(lost)))
+            m = I.Mod(name, patch=patch)       # LEAVE IT, then away: forgotten
+            m.poke(RUN, run)
+            m.poke(SYS, rec)
+            m.poke(K["RRST_SCEN"] + K["RRSN_FLAGS"], [K["RRSNF_RUN"]])
+            m.poke(K["RRST_NAV"] + NVB_HERE, [p])
+            m.near("nv_sitet")
+            m.poke(K["RRST_NAV"] + NVB_HERE, [q])
+            m.near("nv_sitet")
+            m.poke(tf, [0x80])
+            m.near("nv_sitet")
+            if m.st(SYS + o + 9, 1)[0] & S.SITEF_SPENT:
+                bad.append("kind %d id %02X: the note kept past a HERE change" % (kind, sid))
+    return bad, n
+
+
 def nvb_here():
     for ln in open(os88build.at("build/rrgen/rrnav.inc")):
         m = re.match(r"NVB_HERE\s+equ\s+(\d+)", ln)
@@ -452,6 +529,15 @@ def main():
     check(not bad and k, "BEACONS: %d charted - SCR's in_bcn equals rrgal.beacon_read, NAV's "
           "line CHART: NAME; once a node, never a site's, never out of a run" % k,
           "21.15.9, 22.14: " + "; ".join(bad))
+    bad, n = takes()
+    check(not bad and n, "TAKEN (22.16.2): SCR's nv_sitet at %d sites - a talk kind's talk "
+          "opened, TRAFFIC / CONTACT / DISTRESS SPENT at the open, FUEL DUMP / STASH / STORES "
+          "only when the talk set TF_TAKEN (rrsite.take_spent), the note forgotten at a HERE "
+          "change" % n, "22.16: " + "; ".join(bad))
+    lab, j = find("rrscr", "nv_sitet", b"\x80\xFB" + bytes([S.K_FUEL]))   # cmp bl, SI_FUEL
+    red = [(lab, j + 2, bytes([S.K_RICH + 1]))]
+    check(bool(takes(patch=red)[0]), "RED ARM: no kind deferred (the take kinds SPENT at the "
+          "open), the takes differ", "the deferral is not tested - the row cannot fail")
     # RED ARMS: each doctored in the image, the comparison must fail
     red = I.Mod("rrnav", patch=[find("rrnav", "si_dig", b"\xB1\x04") + (b"\xB1\x03",)])
     red.verb(K["RRV_INIT"])
