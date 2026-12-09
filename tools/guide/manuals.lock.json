@@ -405,9 +405,9 @@
   "sources": [
    "apps/doom"
   ],
-  "stamped": "2150bfe23",
-  "strings": "c43d5aae757aeaa9",
-  "why": "New manual for DOOM.O88 on doomhdd.img, written from apps/doom/doom.asm's menu, toasts and SPEC 141.3-141.5"
+  "stamped": "20b15dab6",
+  "strings": "7819aeb18d299a2b",
+  "why": "Needs a newer os8088: DOOM names an older kernel's SEG_FLAT32 refusal (a Wire or copied DOOM on an older install)"
  },
  "DOS": {
   "sources": [],

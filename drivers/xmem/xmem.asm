@@ -267,7 +267,7 @@ xm_attach:
     or bx, bx                   ; never both
     jz xm_no                    ; a 1MB AT, or the HMA took all there was
     cmp byte [xm_tier], CPU_386
-    jne .clamp
+    jb .clamp
     call xm_arm                 ; tier 2 addresses the lot with 32 bits:
     jmp short .base             ; unreal mode, once, here (SPEC.md 41.4)
 .clamp:
@@ -812,7 +812,7 @@ xm_copy:
     mov [xm_src], di
     mov [xm_src+2], bx
     cmp byte [xm_tier], CPU_386
-    je .unreal
+    jae .unreal
     cmp byte [xm_lall], 0       ; tier 1: LOADALL when attach verified it
     je .bios                    ; (SPEC.md 41.13) and the gate is open NOW -
     call xm_a20_probe           ; a shut one would alias the extended end

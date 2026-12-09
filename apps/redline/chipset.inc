@@ -2016,7 +2016,7 @@ cs_clock:
     je .time
     mov bx, 24
     cmp byte [cs_tier], CPU_386
-    jne .out                        ; an 8088: no clock wanted
+    jb .out                         ; an 8088: no clock wanted
 .time:
     push bx
     mov word [bl_n], 64
