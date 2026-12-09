@@ -1125,9 +1125,9 @@
   "sources": [
    "drivers/saver"
   ],
-  "stamped": "2c4de1865",
-  "strings": "f78a3f5162dc626e",
-  "why": "Wide Control Panel's Theme page labels the button Settings... in a Screen Saver group (cpw_thm.inc)"
+  "stamped": "470de94f9",
+  "strings": "dced87ee85a2a8f9",
+  "why": "three pictures added (Rain, Wind and Rain, Digital Rain): the list, the eight boxes in two columns and three shots"
  },
  "SCRIBE_O88": {
   "sources": [

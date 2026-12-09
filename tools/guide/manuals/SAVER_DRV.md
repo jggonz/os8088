@@ -5,25 +5,35 @@ or the keyboard for a while, it fills the screen with a moving picture, so
 a machine left alone still shows that it is running. Move the mouse or
 press a key and the desktop comes back exactly as you left it.
 
-![Fish and sea life, one of the five pictures.](shot:saver-drv-fish)
+![Fish and sea life, one of the eight pictures.](shot:saver-drv-fish)
 
 ## What is inside it
 
 ![The spinning cube, caught face on as it turns.](shot:saver-drv-cube){right}
 
-Five pictures, and the settings window that chooses between them:
+Eight pictures, and the settings window that chooses between them:
 
 - **Spinning Cube**: a wire cube turning in space.
 - **Flying Starfield**: stars streaming towards you.
 - **Geometric Shapes**: figures that draw themselves and dissolve.
 - **Fish and Sea Life**: fish and jellyfish swimming across the screen.
 - **Flying Coffee**: winged coffee makers and steaming mugs gliding diagonally across the screen.
+- **Rain**: raindrops falling at three depths, each one splashing where it lands.
+- **Wind and Rain**: a storm blown slantwise by a wind that gusts and sometimes turns round.
+- **Digital Rain**: falling columns of green glyphs with bright heads that flicker as they go. On a black and white screen the heads are drawn inverted.
 
 When more than one picture is ticked, the saver changes to another one
 after a set number of seconds.
 
 ![Geometric shapes.](shot:saver-drv-shapes){left}
 ![The flying starfield.](shot:saver-drv-stars){right}
+
+![Rain, splashing as it lands.](shot:saver-drv-rain)
+![Wind and rain.](shot:saver-drv-wind)
+![Digital rain.](shot:saver-drv-matrix)
+
+How many drops and columns move at once depends on the machine: an original
+PC shows fewer than a faster one, so every picture still moves smoothly.
 
 ## Why it is on the system disk
 
@@ -48,7 +58,7 @@ The settings open in a window of their own.
 
 | Setting | What it does |
 |---|---|
-| The five boxes | Which pictures it may show. With none ticked, the screen just goes dark |
+| The eight boxes | Which pictures it may show. With none ticked, the screen just goes dark |
 | **Change every** ... **seconds** | How long one picture runs before another is chosen. 30 to start with |
 | **Start after** ... **minutes (0 = off)** | How long the machine must be left alone first, up to 59 minutes. 5 to start with. **0** turns the screen saver off altogether, the dark screen included |
 | **Test** | Starts the screen saver now with these settings, so you can look at them. Move the mouse to come back to the window |

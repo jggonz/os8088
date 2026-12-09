@@ -152905,8 +152905,9 @@ Blanking the signal costs two `out`s and restores in zero."*
 screen and a dead machine look identical, and on hardware whose only other
 sign of life is a floppy motor that is not running, the second reading is the
 one users take. So the machine now **draws** when it is left alone — a
-spinning cube, a starfield, geometric figures that assemble and dissolve, or
-fish — and blanks the signal only when it cannot.
+spinning cube, a starfield, geometric figures that assemble and dissolve,
+fish, flying coffee machines, rain, rain on the wind, or Digital Rain — and
+blanks the signal only when it cannot.
 
 Four things make the cost of that acceptable, and each is a section below:
 
@@ -153136,7 +153137,7 @@ the overlay as one block - its `Test` writes `SS_P_IDLE`, +4:
 
 | | |
 |---|---|
-| `ss_modes` | bit per mode — cube 1, starfield 2, shapes 4, sea life 8, flying coffee machines 16 (`SS_M_ALL` = 31, `SS_NMODE` = 5). **Zero is legal and means "just blank it"** |
+| `ss_modes` | bit per mode — cube 1, starfield 2, shapes 4, sea life 8, flying coffee machines 16, rain 32, wind and rain 64, Digital Rain 128 (`SS_M_ALL` = 255, `SS_NMODE` = 8). **Zero is legal and means "just blank it"**. The byte is FULL at eight: a ninth mode needs a wider setting and a `'TH'` record version (§79.5.13) |
 | `ss_secs` | seconds one mode runs before another is picked |
 | `ss_mins` | minutes of idle before any of it starts. **Zero disables the whole feature**, animation and blanker alike |
 | `ss_post` | the settings window changed something and the UI task owes it work (§79.7) |
@@ -153215,6 +153216,9 @@ Four rules bind every mode, and the first is the feature:
 | **Geometric shapes** | 1 `OSAPI_GFX_LSTEPV` a figure: every live edge grows a few pixels in one arrival (§79.5.4) | 1 |
 | **Sea life** | 12: **one `OSAPI_GFX_BLIT1` a swimmer** (§79.5.8), four bubbles at two | 1 |
 | **Flying coffee machines** | 6: **one `OSAPI_GFX_BLITP` (16-colour VGA/EGA) or `OSAPI_GFX_BLIT1` (1bpp) a flyer** — four winged coffee machines and two steaming mugs (§79.5.12) | 1 |
+| **Rain** | **one `OSAPI_GFX_BLIT1` a drop** — 30 on an 8088 with CGA, 26 on a Hercules, 23 on VGA, 40 past the 8088 — and nothing composed: every band is built at init (§79.5.13) | 1 |
+| **Wind and rain** | **one `OSAPI_GFX_BLIT1` a drop**, its streak composed into a band whose box is worked out once a frame for each depth — 19 / 12 / 9 on an 8088, 36 past it (§79.5.13) | 1 |
+| **Digital Rain** | at most 12 column steps a frame on an 8088 (24 past it): **one `OSAPI_GFX_BLIT1` a step** on 1bpp, the head pair as one band; **four** in colour, one a cell for its ink (§79.5.14) | 1 |
 
 The cube is WIREFRAME's maths unchanged (§78.2) — two byte-sized rotations
 with each term's two products summed at 16 bits before the shift, an
@@ -154276,10 +154280,138 @@ steaming coffee mugs** with two alternating curling steam frames.
   to 31 and `SS_NMODE` from 4 to 5 (one existing byte in `blank.inc`);
   `SV_COFFEE_STATE` (240 bytes) fits inside `sv_union`. `sv_pick` counts
   eligible modes and never repeats the running mode when another is ticked.
-  `svcfg.inc` fits all five check boxes inside the CGA-safe `320×150` frame
+  `svcfg.inc` fits all five check boxes (eight since §79.5.13, in two
+  columns) inside the CGA-safe `320×150` frame
   (`SC_ROWH = 14`, `SC_NPIT = 18`, `SC_BY = 112`) and uses a compact 3-digit
   numeric field editor so `SAVER.DRV` stays within 13 sectors on `setup-360.img`.
 
+
+#### 79.5.13 Rain, and wind and rain (`svrain.inc`)
+
+Modes 6 and 7 (`SV_RAIN = 5`, `SV_WIND = 6`; `SS_M_RAIN = 32`,
+`SS_M_WIND = 64`; *Rain* and *Wind and Rain* in the settings window) are one
+engine and two pictures. **Rain** falls straight down at three depths — far
+drops short, slow and dim (40%), near ones long, fast and bright (25%) — and
+each lands on a ground row its depth chooses and **splashes**: a crown and a
+ripple that widens over four frames, then an erase. Near drops land low and
+far ones high, which is all the perspective there is. **Wind and rain** is a
+sheet of storm-grey streaks at one speed, slanted by a wind that gusts: the
+slope walks one 32nd of a pixel a row every other frame toward a target
+re-rolled every two to six seconds (6..24 32nds, up to 3 in 4), and about one
+gust in five turns the wind round. Its drops come in over the top edge **and**
+the upwind side in proportion to the rain each edge sees,
+`h·|s| / (32w + h·|s|)` for the side, so the sheet is uniform at every angle
+(rule 1). Lengths and speeds are in 256ths of the screen's height, capped at
+480 lines so VESA's 768 gets VGA's drops; ground rows use the whole height.
+
+**A drop is one arrival a frame, and that is §79.5.8's union band.** Its band
+covers the streak it left last frame **and** the one it puts down now, with
+only the new one's bits set, and goes down opaque in ONE `OSAPI_GFX_BLIT1`
+(`sv_bnd_put`, so the Hercules strip of §79.5.10 is honoured): drawing the new
+streak is erasing the old, no pixel is written twice and none can survive.
+Points were priced and lose — ~120 µs a committed point against a band's ~1 ms
+whatever its length.
+
+**An opaque band wipes what is under it, so drops are KEPT APART by
+construction**, not by a test a frame. Rain owns **byte lanes**: a drop's x
+never changes and its splash reaches one byte either side, so it is born only
+in a lane whose neighbours are empty, and two streaks never share a byte.
+Wind and rain moves **rigidly** — every drop has the same speed and slope at
+every instant, so the sheet moves by one (dx, dy) a frame and no two drops
+ever move relative to each other — and a drop is born only where no living one
+is within a band's reach, priced at the steepest slope the wind can reach so a
+gust cannot push two together. The x is fixed point in 1/32 px; the wind's is
+**biased by 128 px and unsigned**, because `(1024 + 64) × 32` does not fit a
+signed word and VESA's 1,024 columns are a screen this mode runs on.
+
+**On the 8088 the arithmetic around an arrival cost as much as the arrival.**
+Measured on MartyPC's 5150 with a CGA, a `BLIT1` is ~0.85 ms fixed, ~17 µs a
+row and ~3.8 µs a byte (VGA: 1.1 ms, 15 µs, 2.5 µs) — and the first draft's
+per-drop union of two rects, cleared band and composed streak was another
+millisecond on top: a rain frame was 24.8 ms of arithmetic beside 22.7 of
+blits. So neither picture composes in the general case any more:
+
+- **A falling rain drop's band is always v rows of nothing over L rows of its
+  one bit** — the same bytes every frame — so it is a pointer into one of
+  eight columns built at init (`sv_rn_col`), and the four splash frames at
+  each of eight bit offsets and the erase after them are bands built at init
+  too. A rain frame composes nothing; its own work fell from 24.8 ms to 7.4.
+- **The wind's band box is the same about the head for every drop of a
+  depth**, so `sv_rn_wcalc` works out each depth's offsets once when the slope
+  changes, and a drop's own work is the box's corner, a cleared band, its L
+  rows and the arrival. The streak rides as a bit mask and a fraction: `ror`
+  carries out exactly when the bit leaves the byte, which `adc` turns into the
+  next byte.
+
+**The counts are measured, per adapter.** `sv_rn_cnt` holds the 8088's count
+and every faster CPU's, rain then wind, on a 200-line screen; on the 8088 and
+the 286 it is cut to `n·(K + 200)/(K + h)`, because a band's rows grow with
+the height and so does the arrival — K = 800 for rain (a drop is 1.2 ms on
+CGA, 1.3 on a Hercules, 1.45 on VGA), K = 100 for the wind (1.95, 2.5 and 3.2,
+and 4 in a steep gust whose bands are wide). A 386 and every later CPU take
+the faster count uncut (§141.2).
+
+Two attempts that were measured and dropped: **cutting the count by h alone**
+(n·200/h) left a Hercules at 52% idle with 17 drops where 26 fit; and **a pair
+of streaks a band** (the sheet is rigid, so a second streak moves with the
+first for ever) cost ~2.2 ms a pair against 1.8 for one, but read as doubled
+lines at a 3–10 px spacing and cost VGA its margin at 10–25. Longer single
+streaks fill the sky for less, a row being ~17 µs of an arrival's ~1 ms.
+
+| MartyPC, 4.77 MHz 8088 | rain | wind and rain |
+|---|---|---|
+| CGA 640×200 | 30 drops, 36.5 ms a frame, 18.21 fps, 31% halted | 19 drops, 39.3 ms, 18.21 fps, 27% halted |
+| Hercules 720×348 | 26 drops, 36.3 ms, 18.21 fps, 29% halted | 12 drops, 35.3 ms, 18.21 fps, 30% halted |
+| VGA 640×480 | 23 drops, 37.0 ms, 18.21 fps, 30% halted | 9 drops, 33.2 ms, 18.21 fps, 36% halted |
+
+The state is one union block (`SV_RAIN_STATE`, 0x1F bytes under the union's
+size): 40 records of 16 bytes, a 130-byte lane map, and ONE 1,264-byte buffer
+two ways — rain's static bands, or the wind's composed band (10 × 72 at most,
+asserted). **`tests/rainsave.py`** is the row: two misses in the erase were
+caught while this was written — a newborn drop banked an empty rect so its
+landing never took the last streak off, and the splash read its frame number
+from a register the band address had overwritten, so every drop stopped after
+the splash's first frame and left the crown standing — and both read as *a
+busier picture* in one screenshot. The row samples the lit count over 20
+guest seconds and fails a mode whose last ten outgrow its first four by half.
+
+#### 79.5.14 Digital Rain (`svmatrix.inc`)
+
+Mode 8 (`SV_MATRIX = 7`, `SS_M_MATRIX = 128`, *Digital Rain*) is columns of
+falling glyphs on the **8×8 cell grid**: a bright head steps down one cell at
+a time, the cell it leaves keeps its glyph as trail, the trail's top cell
+blanks as it leaves, and a few random trail cells flicker to new glyphs every
+frame. The 32 glyphs are katakana-like shapes and mirrored digits generated on
+the host (no font in the kernel is touched), plus a blank. A column streams at
+a cell every 1, 2, 2 or 3 frames, with a trail of four cells plus up to
+three-quarters of the screen; a finished one rests a random while and comes back. Columns stop
+at Hercules' strip (§79.5.10), and the trail is capped so a head row — a
+signed byte — stays below 128 on VESA's 96 rows.
+
+**The frame is a BUDGET of steps, not a sweep of columns.** `sv_mx_bud` caps
+the steps a frame (1bpp: 12 on the 8088, 24 past it; colour: 7 and 14) and
+the streams alive at twice that; a column that is due when the budget is spent
+simply steps next frame, and the frame's starting column rotates by 7 so the
+same columns are not the ones that wait. The walk over idle columns is one
+`dec` each — `[sv_mx_ph]` counts the frames to whatever a column does next —
+and the overlay draws its random numbers from its own LCG (`sv_lrn`, seeded
+from `OSAPI_RAND` at init), because a far call is ~47 µs and a frame wants
+dozens of numbers.
+
+**Colour is four arrivals a step and 1bpp is one or two**, and that is rule 4
+answered rather than worked round. In colour the head is white, the trail
+light green and the fade dark green, so a step draws the head, recolours the
+old head, darkens the cell where the fade starts and blanks the tail — one
+`BLIT1` each, because a `BLIT1` has one ink. On 1bpp there is no green to
+fade through, so **the head is an INVERTED cell**: the old head (normal) and
+the new one (inverted) are composed as one 8×16 band and put down in a single
+arrival, and the tail's blank is the second.
+
+| MartyPC, 4.77 MHz 8088 | Digital Rain |
+|---|---|
+| CGA 640×200 | 28.0 ms a frame, 18.21 fps, 44% halted |
+| Hercules 720×348 | 30.4 ms, 18.21 fps, 42% halted |
+| VGA 640×480 | 30.7 ms, 18.21 fps, 35% halted |
 
 ### 79.6 Waking, the cursor, and the repaint
 
@@ -154358,9 +154490,10 @@ already owed (§79.6), so nothing has to be put back.
 
 The Control Panel's **Theme page** (§76.4) gains a `Screen Saver` button in
 the pane's bottom-right corner, at pane-relative (112,110). Pressing it loads
-`SAVER.DRV` and calls `SSV_CFG`, which opens a window of the overlay's own: five check
-boxes, a *Change every … seconds* field, a *Start after … minutes (0 = off)*
-field, and **Test**, Ok and Cancel.
+`SAVER.DRV` and calls `SSV_CFG`, which opens a window of the overlay's own: eight check
+boxes in two columns of four (still inside the CGA-safe 320-pixel frame), a
+*Change every … seconds* field, a *Start after … minutes (0 = off)* field, and
+**Test**, Ok and Cancel.
 
 **It is a window and not a Control Panel page**, and the reason is where the
 strings would have to live. A page is drawn by the on-demand `ctrl` module
@@ -154395,7 +154528,7 @@ it, and it belongs at the end of a session of trying settings out.
 
 #### 79.7.1 `Test` — and it costs the kernel nothing
 
-The third button starts a session **now**, so the four check boxes can be
+The third button starts a session **now**, so the check boxes can be
 answered by looking rather than by waiting five minutes. It sits apart from
 the other two, on the left: it neither commits nor abandons, and a button in
 the row with `Ok` and `Cancel` invites the hand that means `Ok`.

@@ -5832,6 +5832,18 @@ SOAK = [
         "freed by the wake",
         needs=("marty",), serial=True,
         wants=("build/os8088-720.img", "build/apps720.img")),
+    Row("rainsave", "soak", py("tests/rainsave.py"), 31.0,
+        "do Rain, Wind and Rain and Digital Rain leave NOTHING behind? "
+        "(SPEC.md 79.5.13-14) Each erases by replacing - a drop's band covers "
+        "last frame's streak, a column blanks the cell its tail leaves - so "
+        "the lit count has a ceiling and a missed erase climbs through it: "
+        "the last ten of 20 guest seconds may not outgrow the first four by "
+        "half, on CGA and Hercules. Two such misses were caught while the "
+        "modes were written (a newborn's empty rect, a splash that stopped "
+        "after its first frame) and both read as 'busier' in a screenshot. "
+        "And on Hercules the reserved strip stays dark (79.5.10) while the "
+        "columns before it light",
+        needs=("marty",), serial=True),
     Row("fishfit", "soak", py("tests/fishfit.py"), 10.0,
         "does the most expensive sea the generator can roll still fit ONE "
         "TICK? (SPEC.md 79.5.8). Sea life is the one saver mode that ever "

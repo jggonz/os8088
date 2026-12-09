@@ -1,8 +1,8 @@
 ; =============================================================================
 ; svcfg.inc - the settings window (SPEC.md 79.7)
 ;
-; Four check boxes, two numbers and two buttons, behind the Screen Saver
-; button on the Control Panel's Theme page.
+; Eight check boxes in two columns, two numbers and three buttons, behind
+; the Screen Saver button on the Control Panel's Theme page.
 ;
 ; --- WHY IT IS A WINDOW AND NOT A CONTROL PANEL PAGE ------------------------
 ; **Not because a page could not hold the controls** - it could, at a squeeze.
@@ -38,8 +38,8 @@
 ; is where every other setting on that page is written too.
 ; =============================================================================
 
-SC_FW       equ 320             ; the frame. 320x150 at y = 24 lands at 24..173
-SC_FH       equ 150             ; on CGA, whose dock starts at 176 - so wm_fit
+SC_FW       equ 320             ; the frame. 320x138 at y = 24 lands at 24..161
+SC_FH       equ 138             ; on CGA, whose dock starts at 176 - so wm_fit
 SC_X        equ 100             ; never has to clamp it, and a CLAMPED frame
 SC_Y        equ 24              ; would leave every offset below laid out for
                                 ; a window that is not there (SPEC.md 39.7)
@@ -48,18 +48,25 @@ SC_GX       equ 4               ; the check boxes
 SC_LX       equ 22              ; ...and their labels
 SC_R0Y      equ 2
 SC_ROWH     equ 14
+SC_NROW     equ 4               ; ...four to a column, mode = column * 4 + row
+SC_COLX     equ 160             ; ...and the second column this far right
 SC_TXDY     equ 2               ; an 8px glyph centred in the 12px box
-SC_HITW     equ 220             ; how far right of the glyph a click still
-                                ; means the row - the label, and no further
+SC_HITW     equ 154             ; how far right of the glyph a click still
+                                ; means the row - the longest label ('Fish
+                                ; and Sea Life', 17 cells), and no further:
+                                ; the second column starts at SC_COLX
+%if SC_HITW > SC_COLX || SC_NROW * 2 != SS_NMODE
+ %error "saver: the two columns of check boxes do not fit the modes"
+%endif
 
-SC_N0Y      equ 74              ; the two numbers
+SC_N0Y      equ 62              ; the two numbers
 SC_NPIT     equ 18
 SC_NHT      equ 14
 SC_FX1      equ 116             ; the field, five columns wide
 SC_FX2      equ 160
 SC_UX       equ 166             ; ...and the unit after it
 
-SC_BY       equ 112             ; the buttons
+SC_BY       equ 100             ; the buttons
 SC_BH       equ 16
 SC_BW       equ 60
 SC_B0X      equ 4               ; Test, apart from the other two on the LEFT:
@@ -247,7 +254,7 @@ sc_paint:
     call os88_ent               ; push ax, bx, cx, dx, si, di, bp (os88drv.inc)
     call sc_layout              ; DI = content left, BP = content top
 
-    xor cx, cx                  ; --- the four check boxes
+    xor cx, cx                  ; --- the eight check boxes
 .row:
     push cx
     call sc_check
@@ -307,11 +314,17 @@ sc_check:
     add bx, bx
     mov si, [bx + sc_labels]    ; (os88ui_glyph keeps every register)
     mov ax, cx
+    and al, SC_NROW - 1         ; the row in its column...
     mov bl, SC_ROWH
     mul bl
     add ax, SC_R0Y
     mov dx, bp
     add dx, ax                  ; DX = the glyph's top
+    push di                     ; ...and the column: the second one is the
+    cmp cl, SC_NROW             ; first moved right, so DI carries it
+    jb .c0
+    add di, SC_COLX
+.c0:
 
     mov al, OS88UI_GCHECK
     mov bl, [sc_modes]
@@ -328,6 +341,7 @@ sc_check:
     add dx, SC_TXDY
     mov cx, di
     add cx, SC_LX
+    pop di
     jmp sc_txt
 
 ; -----------------------------------------------------------------------------
@@ -466,6 +480,12 @@ sc_click:
     sub ax, di
     sub ax, SC_GX
     jl .btn
+    xor si, si                  ; SI = the column's first mode
+    cmp ax, SC_COLX
+    jl .col0
+    sub ax, SC_COLX
+    mov si, SC_NROW
+.col0:
     cmp ax, SC_HITW
     jge .btn
     mov ax, dx
@@ -476,8 +496,9 @@ sc_click:
     div bl                      ; AL = the row, AH = how far into it
     cmp ah, OS88UI_GW
     jae .btn                    ; the gap BETWEEN two rows belongs to neither
-    cmp al, SS_NMODE
+    cmp al, SC_NROW
     jae .btn
+    add ax, si                  ; AL = the mode (AH is spent)
     mov cl, al
     mov bl, 1
     shl bl, cl
@@ -828,12 +849,16 @@ sc_tpl:    dw SC_X, SC_Y, SC_FW, SC_FH, sc_s_title, sc_cls
                ONCLOSE, sc_close, ONMOUSEUP, sc_up, ONDRAG, sc_drag
 sc_s_title: db 'Screen Saver', 0
 
-sc_labels:  dw sc_s_m0, sc_s_m1, sc_s_m2, sc_s_m3, sc_s_m4
+sc_labels:  dw sc_s_m0, sc_s_m1, sc_s_m2, sc_s_m3, sc_s_m4, sc_s_m5
+            dw sc_s_m6, sc_s_m7
 sc_s_m0:    db 'Spinning Cube', 0
 sc_s_m1:    db 'Flying Starfield', 0
 sc_s_m2:    db 'Geometric Shapes', 0
 sc_s_m3:    db 'Fish and Sea Life', 0
 sc_s_m4:    db 'Flying Coffee', 0
+sc_s_m5:    db 'Rain', 0
+sc_s_m6:    db 'Wind and Rain', 0
+sc_s_m7:    db 'Digital Rain', 0
 sc_s_every: db 'Change every', 0
 sc_s_secs:  db 'seconds', 0
 sc_s_after: db 'Start after', 0
