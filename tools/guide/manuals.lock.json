@@ -843,9 +843,9 @@
    "apps/os88mixui.inc",
    "drivers/sound/sndpkg.inc"
   ],
-  "stamped": "802b362c5",
+  "stamped": "103c472ff",
   "strings": "60b67f561ae81aa8",
-  "why": "Good to know: levels stay on the card at unload and through DOS mode (detach no longer restores)"
+  "why": "Carry the web guide's correction back: the 360KB apps disk has no MIXER.O88 (release 20261209 CONFLICT)"
  },
  "MOUNTAIN_BMP": {
   "sources": [],
