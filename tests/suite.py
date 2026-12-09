@@ -4991,7 +4991,7 @@ SOAK = [
         "never erased): at both opens TLK's own page kind is the TALK going "
         "back to the flight (red, seen: the build before st_tmopen kept AX - "
         "kind 255, back to 255); after the close the view keeps none of the "
-        "talk's units and a held turn moves it with no trails (red, seen: "
+        "talk's units (CGA; two-page cards: RRSLH_VIEW and SYSTEM) and a held turn moves it with no trails (red, seen: "
         "ENCPGRED=1 - the way back poked 0FFh - on the TLK before st_pend's "
         "fence: the talk's pixels kept, mode HOLD). --machine for CGA and "
         "Hercules",

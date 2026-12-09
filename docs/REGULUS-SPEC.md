@@ -6705,7 +6705,8 @@ and fires VIGIL and CRESSET as any beam (the lock refuses them).
 
 **Fitted recordings**: `corsair.vgl-fighter-s1`, `corsair.cst-fighter-s1`
 (HEAT to the lock), `corsair.arb-gunship-s1` (DRAW), `corsair.cor-fighter-s2`
-(NOVA), `corsair.x.pal-gunship-s3` (EMP), `corsair.x.lod-raider-s4` (TRUE
+(NOVA), `corsair.x.pal-gunship-s2` (EMP; seed 3 until RR_SIMVER 54's
+turn rule, whose fight there lands no EMP), `corsair.x.lod-raider-s4` (TRUE
 against the raider's flares), and `corsair.x.stl-fighter-s2` regenerated
 (now in pairs); `t_regulus_sim` takes each rule out of the reference (the
 switches `WK_FX_HEAT`, `DRAW_RULE`, `WK_FX_NOVA`, `WK_MFX_PAIR`,

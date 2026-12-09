@@ -311,7 +311,16 @@ def main():
         # red arms: one input flipped mid-stream; one checkpoint altered
         s = bytearray(h["stream"])
         recs = [i for i, k in recl if k == "in"]
-        k = recs[len(recs) // 2]
+        # (RR_SIMVER 54) a held axis is paid only when the shared tacc
+        # CARRIES, and tacc is 0 again the first tick nothing is held - so
+        # a one-tick record flipped from nothing held turns nothing at all
+        # (pod-wren-s3, fevt-tanker-s2, fuel-0005-s1 went quiet that way).
+        # Flip the first record from the middle on long enough to carry
+        # from tacc = 0: hold x turn_rate >= 256, else the longest.
+        rate = rrsim.unpack_start(h["start"]).pstat.turn_rate if h.get("start") else 0
+        need = -(-256 // rate) if rate else 256
+        mid = recs[len(recs) // 2:]
+        k = next((i for i in mid if s[i] >= need), max(recs, key=lambda i: s[i]))
         s[k + 1] ^= rrsim.IN_YAW_R | rrsim.IN_PITCH_UP
         bad = data[:h["head"]] + bytes(s)
         okb, msgb, _ = play_any(bad)
