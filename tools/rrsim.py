@@ -271,7 +271,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 51          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 53          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -528,6 +528,16 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    draw; the beacon, the tanker and the pirate in
                         #    the AREA tick; the NAV block's fstate (129) and
                         #    ftime (130) - 132 bytes, in the CRC and the start
+                        # 52: A FUEL POD (REGULUS-SPEC 19.10.7): EVT_PICK on a
+                        #    pod of tloot LOOT_FUEL puts its units (tseed) in
+                        #    the sub tank to its capacity, the rest staying in
+                        #    the pod (pod_pick); the pirate's kill leaves one
+                        #    (NAV's fuel_pod) where its fuel went in the tank
+                        # 53: THE GAS CLOUD A TALK (REGULUS-SPEC 17.8.2): the
+                        #    roll's GAS drops out where the ship is (fstate
+                        #    FE_GAS 6, the tank still 0); EVT_TALK 3
+                        #    (TALK_FILL, the talk's FILLSUB) fills the sub
+                        #    tank and clears fstate
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -1109,7 +1119,7 @@ SPAWN_PMASK = 0x1F      # ...its AI profile
 PARLEY_T = 240          # decisions (12.14 Hz): about 20 s of patience
 HOLD_HU = 4096          # it stops inside this range of you
 LEAVE_T = 12            # a paid-off pirate's spool, decisions (1 s)
-TALK_ENGAGE, TALK_LEAVE = 1, 2  # EVT_TALK's byte
+TALK_ENGAGE, TALK_LEAVE, TALK_FILL = 1, 2, 3  # EVT_TALK's byte (3: RR_SIMVER 53)
 
 WK_NONE, WK_BEAM, WK_BOLT, WK_MSL = 0, 1, 2, 3
 # THE WEAPON RECORD'S KIND BYTE (RR_SIMVER 25, REGULUS-SPEC 12.7.2): bits
@@ -3911,6 +3921,10 @@ POD_SPREAD = 192        # hu (RR_SIMVER 48, 19.10.5): a pod PUT BACK into thing
                         # past their pick-up reach (trad POD_RAD << 4, 64 hu)
 POD_RAD = 4             # its trad (x16 hu: TF_IN inside 64 hu, 32 m)
 LOOT_KILL = 0x80        # a kill's pod's tloot (an eject's is its GROUP 1..15)
+LOOT_FUEL = 0x40        # (RR_SIMVER 52, 19.10.7) a FUEL POD's tloot: tseed its
+                        # UNITS of sub fuel - bit 6 alone, which neither an
+                        # eject's group nor LOOT_KILL | tier can carry
+FUEL_RULE = True        # (a red arm's switch: a fuel pod taken as cargo)
 POD_DRAW = 8000         # hu: FRAME draws a pod as object 0 inside 4 km
 POD_RULE = True         # (red arms' switch: no kill pod, a pod an eject)
 
@@ -3975,6 +3989,47 @@ def pod_back(st, tloot, tseed, tsrc):
     st.thing[n] = th
 
 
+def pod_pick(st, n):
+    """EVT_PICK (19.10): the pod in thing n TAKEN (SCR asked: RRSL_PICK). A
+    cargo pod is dropped (thing_drop: its stacks went into the hold outside
+    the tick). A FUEL POD (RR_SIMVER 52, 19.10.7: tloot LOOT_FUEL, tseed its
+    units) puts min(units, room) in the NAV block's sub tank - room = scap -
+    sfuel - and THE REST STAYS IN THE POD (tseed the rest, the thing kept);
+    none left, it is dropped. No draw."""
+    th = st.thing[n]
+    if th.tloot == LOOT_FUEL and FUEL_RULE:
+        o = nvb()
+        room = max(0, st.nav[o['SCAP']] - st.nav[o['SFUEL']])
+        if th.tseed > room:
+            st.nav[o['SFUEL']] = st.nav[o['SCAP']]
+            th.tseed -= room
+            return
+        st.nav[o['SFUEL']] += th.tseed
+    thing_drop(st, n)
+
+
+def fuel_pod(st, units):
+    """THE PIRATE'S FUEL POD (RR_SIMVER 52, REGULUS-SPEC 17.8.2, 19.10.7): NAV's
+    AREA tick the tick after the kill (FLT's step 14 bore the debris field,
+    tage 0): a pod of LOOT_FUEL holding `units` in the thing that is NOT that
+    field - thing 0 when thing 1 is a TK_FIELD of tage 0, else thing 1 -
+    every byte 0, then TK_POD, T and trange the field's, trad POD_RAD,
+    tseed the units, tmodel MDL_POD. GUARANTEED: a cargo pod the field
+    rolled is replaced, an empty thing filled, anything else displaced.
+    No draw."""
+    f = 1 if st.thing[1].tkind == TK_FIELD and st.thing[1].tage == 0 else 0
+    fld = st.thing[f]
+    th = Rec(THING)
+    th.tkind = TK_POD
+    th.tseed = units & 0xFF
+    th.T = list(fld.T)
+    th.trad = POD_RAD
+    th.tloot = LOOT_FUEL
+    th.trange = fld.trange
+    th.tmodel = MDL_POD
+    st.thing[1 - f] = th
+
+
 def kill_pod(st, field):
     """A KILL'S POD (RR_SIMVER 33): a field born with TF_CARGO leaves a cargo
     pod at its centre - into the first EMPTY thing only (a standing pod, an
@@ -4028,7 +4083,13 @@ def reload(st, rsv):
 def talk_event(st, v):
     """EVT_TALK (RR_SIMVER 38): with an enemy present, ENGAGE ends a hold
     (AI_APPROACH); LEAVE sends it away - AI_FLEE with LEAVE_T, so it turns,
-    spools and jumps (RES_E_ESCAPED, as a runner's)."""
+    spools and jumps (RES_E_ESCAPED, as a runner's). FILL (RR_SIMVER 53,
+    the GAS CLOUD's answer, 17.8.2): the NAV block's sub tank to its
+    capacity, its fuel event (fstate) over - with or without an enemy."""
+    if v == TALK_FILL:
+        st.nav[nvb()['SFUEL']] = st.nav[nvb()['SCAP']]
+        st.nav[nvb()['FSTATE']] = 0
+        return
     if not st.flags & SF_ENEMY:
         return
     if v == TALK_ENGAGE and st.ai == AI_HOLD:
@@ -4083,7 +4144,7 @@ def apply_event(st, eid, data):
     elif eid == EVT_PODBACK and len(data) == 4:
         pod_back(st, data[0], data[1] | data[2] << 8, data[3])
     elif eid == EVT_PICK and len(data) == 1 and data[0] < TH_N and st.thing[data[0]].tkind == TK_POD:
-        thing_drop(st, data[0])
+        pod_pick(st, data[0])
     elif eid == EVT_SALVAGE and len(data) == 1 and data[0] & SALV_LOCAL and LAYOUT == 22:
         work(st, data[0])
     elif eid == EVT_SALVAGE and len(data) == 1 and data[0] < TH_N and LAYOUT == 22:
@@ -6492,6 +6553,7 @@ def emit(outdir):
          'FSIM_SPAWN equ %d' % nvb()['SPAWN'],
          'FNV_FLAGS equ %d' % nvb()['FLAGS'], 'FNV_JFUEL equ %d' % nvb()['JFUEL'],
          'FNV_SFUEL equ %d' % nvb()['SFUEL'], 'FNV_JCAP equ %d' % nvb()['JCAP'],
+         'FNV_SCAP equ %d' % nvb()['SCAP'],
          'FNV_FSTATE equ %d' % nvb()['FSTATE'], 'FNV_ADRIFT equ %d' % __import__('rrnav').FE_ADRIFT,
          'FNV_HERE equ %d' % nvb()['HERE'], 'FNV_P equ %d' % nvb()['P'], 'FNV_MODE equ %d' % nvb()['MODE'],
          'FEVT_PODBACK equ %d' % EVT_PODBACK,
@@ -6532,10 +6594,10 @@ def emit(outdir):
               'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
               'FD_RMAX', 'HEAT_MAX', 'PAIR_DX', 'EMP_DELAY', 'EMP_DRAIN', 'EVT_RELOAD',
               'EVT_UTIL', 'UT_ON', 'EVT_POD', 'EVT_PICK', 'POD_BACK', 'POD_RAD',
-              'LOOT_KILL', 'POD_DRAW', 'MDL_POD', 'FL_UNOTEN', 'FL_JBLINK', 'RRUL_MNT',
+              'LOOT_KILL', 'LOOT_FUEL', 'POD_DRAW', 'MDL_POD', 'FL_UNOTEN', 'FL_JBLINK', 'RRUL_MNT',
               'RRUL_JAM', 'RRUL_BRN', 'RRUL_THS', 'RRUL_RPV', 'RRUL_LIT', 'RRUN_MANTLE',
               'RRUN_JAMON', 'RRUN_JAMOFF', 'RRUN_TURN', 'RRUN_OUTRANGE',
-              'SPAWN_PARLEY', 'SPAWN_CIVIL', 'SPAWN_FIGHTS', 'SPAWN_PMASK', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE',
+              'SPAWN_PARLEY', 'SPAWN_CIVIL', 'SPAWN_FIGHTS', 'SPAWN_PMASK', 'PARLEY_T', 'HOLD_HU', 'LEAVE_T', 'TALK_ENGAGE', 'TALK_LEAVE', 'TALK_FILL',
               'EVT_TALK', 'EVT_SALVAGE', 'SALV_ANIM', 'SALV_NP', 'SALV_TAIL', 'INK_SALV',
               'TK_WORK', 'SALV_LOCAL', 'WORK_POD'):
         L.append('F%s equ %d' % (k, globals()[k]))

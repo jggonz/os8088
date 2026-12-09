@@ -197,6 +197,11 @@ def main():
     eq(facs, set(range(1, F.F_N)), "two galaxies' stations are of all six factions")
     c, tr = R.play(R.START("STORY0"), [1, "esc"], R.ctx_new())
     eq(tr[-1], ("end", None), "Esc ends the backstory")
+    # (17.8.2, RR_SIMVER 53) THE GAS CLOUD: every way through its talk - the
+    # choices or Esc - ends in FILLSUB, the guest's EVT_TALK 3
+    for keys in ([1, 1], ["esc", "esc"], [1, "esc"], ["esc", 1]):
+        c, tr = R.play("GAS", keys, R.ctx_new())
+        eq(tr[-1], ("end", "fillsub"), "GAS %s: the tank filled" % keys)
     # the services paragraph is made from the record: one line an offered one
     nodes = byt["HAILS"]
     off = [x for x in nodes if nodes[x]["paras"] and nodes[x]["paras"][-1][0] == bytes([R.T_SVC])]

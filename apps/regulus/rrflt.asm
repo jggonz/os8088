@@ -928,7 +928,21 @@ fl_plink:
     mov si, ax
     cmp byte [si + FST_tkind], FTK_POD
     jne .pod
+    cmp byte [si + FST_tloot], FLOOT_FUEL   ; (RR_SIMVER 52, 19.10.7) A FUEL
+    jne .dr                                 ; POD - rrsim pod_pick: min(units,
+    mov al, [RRST_NAV + FNV_SCAP]           ; room) into the sub tank, THE REST
+    mov ah, al                              ; STAYS in the pod (tseed)
+    sub al, [RRST_NAV + FNV_SFUEL]          ; (the room)
+    sub [si + FST_tseed], al
+    jbe .all                                ; (none left: dropped)
+    mov [RRST_NAV + FNV_SFUEL], ah          ; (full, the pod kept)
+    jmp short .ev
+.all:
+    add ah, [si + FST_tseed]                ; scap + (units - room) = sfuel + units
+    mov [RRST_NAV + FNV_SFUEL], ah
+.dr:
     call fl_tdrop
+.ev:
     mov dl, FEVT_PICK
     call fl_ev1
 .pod:
@@ -1186,8 +1200,17 @@ fl_tlink:
 ;   (falls into fl_talk)
 
 ; fl_talk - rrsim talk_event: AL = TALK_*. An enemy present: ENGAGE ends a
-; hold (AI_APPROACH); LEAVE sends it away (AI_FLEE, LEAVE_T: it spools)
+; hold (AI_APPROACH); LEAVE sends it away (AI_FLEE, LEAVE_T: it spools).
+; FILL (RR_SIMVER 53, 17.8.2: the GAS CLOUD's answer): the NAV block's sub
+; tank to its capacity, its fuel event over
 fl_talk:
+    cmp al, FTALK_FILL
+    jne .e
+    mov al, [RRST_NAV + FNV_SCAP]
+    mov [RRST_NAV + FNV_SFUEL], al
+    mov byte [RRST_NAV + FNV_FSTATE], 0
+    ret
+.e:
     test byte [FS_flags], FSF_ENEMY
     jz .x
     cmp al, FTALK_ENGAGE

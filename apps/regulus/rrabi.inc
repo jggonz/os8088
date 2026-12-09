@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 130         ; the spine refuses a module built with another
+RR_ABI          equ 132         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -480,6 +480,13 @@ RR_ABI          equ 130         ; the spine refuses a module built with another
                                 ; saved part 586 -> 650 and RRRN_NODES on up
                                 ; 64; RRRN_VNODE/RRRN_VIS back to the hooks;
                                 ; RRRS_V 13
+                                ; 131: A FUEL POD (REGULUS-SPEC 19.10.7): a
+                                ; pod's tloot LOOT_FUEL 40h, tseed its units,
+                                ; taken by FLT into NAV's sub tank; NAV's note
+                                ; RF_TFULL 30 (SUB TANK FULL)
+                                ; 132: THE GAS CLOUD A TALK (17.8.2): the talk
+                                ; op FILLSUB 39h, RRTE_FILL 4 (EVT_TALK 3),
+                                ; NAV's fstate FE_GAS 6
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2143,6 +2150,7 @@ RRTE_NONE       equ 0           ; RRTB_OUT: ended with no outcome (END, Esc)
 RRTE_DOCK       equ 1
 RRTE_FIGHT      equ 2
 RRTE_LEAVE      equ 3
+RRTE_FILL       equ 4           ; (RR_ABI 132, 17.8.2) the GAS CLOUD's FILLSUB: EVT_TALK 3
 RRST_NPICK      equ 1054        ; dw NEW RUN's PERKS picked (RR_ABI 93,
                                 ;   15.10): three of 3 bits, the first lowest
                                 ;   (a perk's number + 1, 0 none) - SHL writes

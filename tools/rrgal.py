@@ -2274,19 +2274,24 @@ def fevent_try(gseed, event, seed):
     seen['roll'] = out
     if out == N.FO_DRIFT:
         nv = N.NavView(r.st.nav)
-        seen['adrift'] = nv.fstate == N.FE_ADRIFT and bool(nv.flags & N.NVF_STRAND)
+        beat = nv.fstate == N.FE_ADRIFT and not nv.flags & N.NVF_STRAND
+        for t in range(N.NOTE_T + 60):  # (RR_SIMVER 52) the beat, then the end
+            if nv.flags & N.NVF_STRAND:
+                break
+            r.step(0)
+        seen['adrift'] = beat and nv.fstate == N.FE_ADRIFT and bool(nv.flags & N.NVF_STRAND)
         seen['event'] = 'drift' if seen['adrift'] else None
         _fe_pad(r)
         return r, seen
-    if out == N.FO_GAS:
-        for t in range(1200):
-            o, ev = r.step(0)
-            if ev.event and ev.event[0] == 'area':
-                break
+    if out == N.FO_GAS:                 # (RR_SIMVER 53) a drop-out; SCR's
+        for t in range(60):             # talk, its answer EVT_TALK 3
+            r.step(0)
         nv = N.NavView(r.st.nav)
-        seen['arrived'] = nv.here == far
-        seen['full'] = nv.sfuel == nv.scap
-        seen['event'] = 'gas' if seen['arrived'] and seen['full'] else None
+        seen['dropped'] = nv.here == 0xFF and nv.fstate == N.FE_GAS and not nv.sfuel
+        r.event([(S.EVT_TALK, bytes([S.TALK_FILL]))])
+        r.step(0)
+        seen['full'] = nv.sfuel == nv.scap and nv.fstate == N.FE_NONE
+        seen['event'] = 'gas' if seen['dropped'] and seen['full'] else None
         _fe_pad(r)
         return r, seen
     if out != N.FO_DISTRESS:

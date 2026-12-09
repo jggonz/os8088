@@ -1733,6 +1733,9 @@ nv_t_area:
 .a1:
     test byte [NP_ROSE], NVKY_JUMP
     jz .of
+    mov al, NVRF_ADRIFT         ; (RR_SIMVER 52) adrift: no J in the beat
+    cmp byte [NV + NVB_FSTATE], NVFE_ADRIFT
+    je .rf
     mov bl, [NV + NVB_SEL]
     mov al, NVRF_NODEST
     cmp bl, 0FFh
@@ -2277,7 +2280,7 @@ nv_t_jump:
     call nv_spend
     jnc .sd
     call nv_sdry                ; the tank ran dry: THE ROLL (F2, 17.8.2) -
-    jnc .sd                     ; DISTRESS or DRIFT drop out where it is
+                                ; every outcome drops out where it is
     mov byte [NV + NVB_GRACE], NV_SEG_GRACE
     jmp nv_dropout
 .sd:
@@ -2494,9 +2497,10 @@ nv_spend:
 ; 17.8.2; rrnav sub_dry, fuel_roll): the tank ran dry in the middle of a
 ; jump, before its decision point. ONE draw against the system's DENSITY
 ; (its STATIONs and GATEs: nv_fdrift[min(n, 3)]) and tier (NV_FDRIFT_T a
-; tier): DRIFT - ADRIFT, NVF_STRAND (SHL ends the run); the GAS CLOUD - the
-; tank full, the jump goes on (CF = 0); else DISTRESS - the beacon. CF = 1:
-; a drop-out where the ship is. Clobbers AX BX CX DX SI
+; tier): DRIFT - ADRIFT, its beat, then NVF_STRAND (SHL ends the run); the
+; GAS CLOUD - FE_GAS, SCR's talk (RR_SIMVER 53); else DISTRESS - the
+; beacon. Every outcome a drop-out where the ship is (RR_SIMVER 53).
+; Clobbers AX BX CX DX SI
 nv_sdry:
     mov byte [NP_RF], NVRF_SDRY
     mov cl, [SY + 3]            ; n: the record's STATIONs and GATEs
@@ -2536,24 +2540,22 @@ nv_sdry:
     jb .drift
     add dl, [es:nv_fdrift + 4]  ; (NV_FGAS)
     cmp al, dl
-    jb .gas
-    mov byte [NV + NVB_FSTATE], NVFE_BEACON ; DISTRESS
-    stc
+    mov ah, NVFE_BEACON         ; DISTRESS
+    jae .st
+    mov byte [NP_RF], NVRF_GAS  ; (RR_SIMVER 53) THE GAS CLOUD: a drop-out,
+    mov ah, NVFE_GAS            ; SCR's talk (nv_gas), its answer EVT_TALK 3
+.st:
+    mov [NV + NVB_FSTATE], ah
     ret
 .drift:
-    mov byte [NV + NVB_FSTATE], NVFE_ADRIFT
-    or byte [NV + NVB_FLAGS], NVF_STRAND
-    stc
-    ret
-.gas:
-    mov al, [NV + NVB_SCAP]     ; THE GAS CLOUD: full, and nothing more spent
-    mov [NV + NVB_SFUEL], al
-    mov [NV + NVB_S0], al
-    mov byte [NV + NVB_SCOST], 0
-    mov byte [NP_RF], NVRF_GAS
-    clc
+    mov byte [NV + NVB_FSTATE], NVFE_ADRIFT ; (RR_SIMVER 52) a BEAT first: LOST
+    mov word [NV + NVB_FTIME], NV_NOTET     ; IN SUBSPACE for a note's time
+    mov byte [NP_RF], NVRF_ADRIFT           ; (nv_farea), then NVF_STRAND
     ret
 
+%if FTH_N != 2 || FST_tmodel != FST_trange + 2 || FST_tloot != FST_trad + 1
+ %error "nv_farea's fuel pod assumes two things and rrsim's THING layout"
+%endif
 ; nv_farea - THE FUEL EVENTS IN AN AREA (F2, REGULUS-SPEC 17.8.2; rrnav
 ; fuel_area): the pirate's kill (its fuel) or escape (the beacon again);
 ; the tanker's count and arrival, its loss; the beacon's offer lit by Enter -
@@ -2568,18 +2570,37 @@ nv_farea:
     jne .t
     test word [FS_events], FEV_E_DEAD
     jz .p1
-    call nv_draw                ; KILLED: its fuel, PFUEL + (draw x PFUEL_N)
-    mov dl, NV_PFUEL_N          ; >> 8, into the tank to its capacity
-    mul dl
-    mov al, ah
-    add al, NV_PFUEL
-    add al, [NV + NVB_SFUEL]
-    cmp al, [NV + NVB_SCAP]
-    jbe .pf
-    mov al, [NV + NVB_SCAP]
-.pf:
-    mov [NV + NVB_SFUEL], al
-    mov byte [NP_RF], NVRF_PFUEL
+    call nv_draw                ; KILLED (RR_SIMVER 52, 19.10.7): its FUEL
+    mov dl, NV_PFUEL_N          ; POD, PFUEL + (draw x PFUEL_N) >> 8 units,
+    mul dl                      ; at the field FLT's kill bore (tage 0) -
+    mov al, ah                  ; rrsim fuel_pod: in the OTHER thing, every
+    add al, NV_PFUEL            ; byte 0 but its own; the tank as it was
+    mov si, FS_thing + FST_SIZE ; (SI the field, DI the pod's thing)
+    mov di, FS_thing
+    cmp byte [si + FST_tkind], FTK_FIELD
+    jne .pt
+    cmp byte [si + FST_tage], 0
+    je .pp
+.pt:
+    xchg si, di
+.pp:
+    push es
+    push ds
+    pop es
+    cld
+    push di
+    xor ah, ah
+    mov [di + FST_tseed], ax
+    mov word [di], FTK_POD      ; (tflags 0)
+    mov word [di + 2], 0        ; (tsrc, tage)
+    add si, FST_T               ; T, trad, tloot, trange: the field's
+    add di, FST_T
+    mov cx, FST_tmodel - FST_T
+    rep movsb
+    pop di
+    mov word [di + FST_trad], FPOD_RAD | FLOOT_FUEL << 8
+    mov byte [di + FST_tmodel], FMDL_POD
+    pop es
     mov byte [NV + NVB_FSTATE], 0
     jmp short .no
 .p1:
@@ -2593,6 +2614,13 @@ nv_farea:
     xor al, al
     ret
 .t:
+    cmp al, NVFE_ADRIFT         ; (RR_SIMVER 52) DRIFT's beat counted, then
+    jne .t1                     ; NVF_STRAND: SHL's next frame ends the run
+    dec word [NV + NVB_FTIME]
+    jnz .no
+    or byte [NV + NVB_FLAGS], NVF_STRAND
+    jmp short .no
+.t1:
     cmp al, NVFE_TANKER
     jne .td
     mov ax, [NV + NVB_FTIME]    ; THE TANKER COMING: its ticks
@@ -3061,7 +3089,15 @@ nv_scanpos:
 .ln:                            ; the local object's NAME for the TGT well
     mov al, [NV + NVB_HERE]     ; (RRSX_LNAME, 13.5.1: its own cells,
     cmp al, 0FFh                ; not the enemy's words), its NULs as spaces
-    je .x
+    jne .lp
+    mov es, [NP_OWN]            ; (17.8.2) open space's one: THE TANKER - so
+    mov es, [es:rr_ctx + RRC_SCENE] ; neither the TGT well nor the header
+    mov word [es:RRSX + RRSX_LNAME], 'TA'   ; names the place it left
+    mov word [es:RRSX + RRSX_LNAME + 2], 'NK'
+    mov word [es:RRSX + RRSX_LNAME + 4], 'ER'
+    mov word [es:RRSX + RRSX_LNAME + 6], '  '
+    jmp short .x
+.lp:
     call nv_snad
     mov es, [NP_OWN]
     mov es, [es:rr_ctx + RRC_SCENE]
@@ -4349,9 +4385,22 @@ nv_note:
     mov es, [es:rr_ctx + RRC_SCENE]
     cmp byte [es:RRSI + RRSI_NOTE], 0
     jne .own                    ; a note stands (ours, or SHL's: it wins)
-    cmp word [NP_NKEY], 0       ; ours was cleared (SHL clears the line as a
-    je .own                     ; flying mode begins): said again below
-    mov word [NP_NKEY], 0FFFFh
+    mov ax, 0FFFFh              ; ours was cleared (SHL clears the line as a
+    xchg ax, [NP_NKEY]          ; flying mode begins - SYSTEM to JUMP and
+    or ax, ax                   ; back): said again below
+    jz .rk                      ; (RR_SIMVER 52, 17.6) A TIMED NOTE cut off so -
+    cmp ax, 0020h               ; SUB FUEL TOO LOW by the jump's start, SUB
+    ja .own                     ; FUEL EMPTY by the drop-out - is said AGAIN,
+    cmp byte [NP_RF], 0         ; its whole time, unless the ticks gave a
+    jne .own                    ; newer one
+    mov [NP_RF], al
+    cmp al, 20h                 ; (INTERCEPTED: NP_EVT's)
+    jne .own
+    mov [NP_EVT], al
+    mov byte [NP_RF], 0
+    jmp short .own
+.rk:
+    mov [NP_NKEY], ax           ; (nothing was ours: 0 kept)
 .own:
     mov es, [NP_OWN]
     mov al, [NP_RF]

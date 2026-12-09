@@ -1,0 +1,33 @@
+# Regulus Run - THE VOID'S TALKS (REGULUS-SPEC 17.8.2): talks the empty
+# space between places opens, nobody's portrait in them (`who none`).
+#
+#  GAS  the GAS CLOUD: the sub tank ran dry in a jump and the roll said GAS
+#       (rrnav.sub_dry). The ship drops out (`fstate` FE_GAS) and SCR opens
+#       this talk at once (nv_gas). Its one answer, `fillsub`, fills the sub
+#       tank (EVT_TALK 3); Esc takes it too (`esc last`).
+#
+# The file sorts last, so the STORY topic's earlier nodes keep their numbers.
+# Limits (rrtalk --check): a page 16 rows narrow / 26 Hercules, a label 23
+# cells, the glyphs ASCII 32-95.
+
+talk GAS
+esc last
+
+node FOG
+who none
+title GAS CLOUD
+text THE SHIP COUGHS OUT OF SUBSPACE INTO A WARM PINK FOG. IT SMELLS FAINTLY
+text OF CINNAMON.
+para
+text THIS IS THE GREAT COSMIC GAS. IT HAS SEEN YOUR FUEL GAUGE. IT IS NOT
+text ANGRY. IT IS ONLY DISAPPOINTED.
+choice GO ON -> PITY
+
+node PITY
+who none
+title THE GREAT COSMIC GAS
+text THE GREAT COSMIC GAS HAS TAKEN PITY ON YOU. IT ASKS NOTHING IN RETURN.
+text IT IS A GAS. IT HAS NO POCKETS.
+para
+text SOMETHING GURGLES IN THE SUB TANK.
+choice THANK THE GAS : fillsub -> END
