@@ -1177,6 +1177,10 @@ r3_init:
     xchg al, [r3_conv]              ; is resident (REGULUS-SPEC 7.4), so a
     xor al, 1                       ; later load walks them for r3_hfp alone
     mov [r3_cvon], al
+    test al, al                     ; ...and its smooth tables made, once an
+    jz .tb                          ; image too (REGULUS-SPEC 11.4.1)
+    call r3_tabs
+.tb:
     mov ax, [..@r3_fka]             ; the ink sites as assembled: r3_drawfx
     mov [r3_fsv], ax                ; puts them back after a flashing object
     mov ax, [..@r3_fka + 2]
@@ -1207,6 +1211,38 @@ r3_init:
     cmp bx, RRMDL_OWN
     jb .m
     jmp short r3_ok
+
+; r3_tabs - the first INIT on an image: SIN, RECIP, RANGE and r3_fcos MADE
+; out of the recipes the image holds (REGULUS-SPEC 11.4.1). r3_tgen lies in
+; rr_range's head and ends in r3_d2 over itself (the range table), so this
+; and r3_d2 are all that stays. AX, BX, CX, DX, SI, DI clobbered
+r3_tabs:
+    push es
+    push ds
+    pop es
+    cld
+    call r3_tgen
+    pop es
+    ret
+
+; r3_d2 - DS:SI = dw v0, dw v1 - v0, then a signed byte a step (the second
+; differences, two zeros after them); ES:DI = CX words out. In place when
+; the stream is the output's tail (rrtables.d2_at): every byte is read
+; before a store reaches it. AX, BX, DX clobbered; SI, DI past
+r3_d2:
+    lodsw
+    xchg ax, bx
+    lodsw
+    xchg ax, dx
+.l:
+    mov ax, bx
+    stosw
+    add bx, dx
+    lodsb
+    cbw
+    add dx, ax
+    loop .l
+    ret
 
 ; r3_gload - BL = a model id past R3D's own: a PROP (REGULUS-SPEC 11.6) -
 ; or R3D's own ship 0..2 drawn in a LIVERY (11.6.3); AL = the object's
@@ -4385,24 +4421,10 @@ r3_fpts:
     db 028h, 0E0h, 020h, 00Dh, 033h, 060h, 06Dh, 07Bh, 000h, 01Eh, 0D0h, 010h, 022h, 027h, 0A0h, 024h
     db 07Bh, 060h, 03Bh, 0D4h, 000h, 017h, 016h, 040h, 03Fh, 073h, 020h, 01Ch, 0C6h, 060h, 011h, 020h
 
-; rrrender FIELD_COS: 127 cos(2 pi k / 256) (its selfcheck reads this)
+; rrrender FIELD_COS: 127 cos(2 pi k / 256) - MADE at the first INIT from
+; the sine (r3_tgen, REGULUS-SPEC 11.4.1)
 r3_fcos:
-    db 07Fh, 07Fh, 07Fh, 07Fh, 07Eh, 07Eh, 07Eh, 07Dh, 07Dh, 07Ch, 07Bh, 07Ah, 07Ah, 079h, 078h, 076h
-    db 075h, 074h, 073h, 071h, 070h, 06Fh, 06Dh, 06Bh, 06Ah, 068h, 066h, 064h, 062h, 060h, 05Eh, 05Ch
-    db 05Ah, 058h, 055h, 053h, 051h, 04Eh, 04Ch, 049h, 047h, 044h, 041h, 03Fh, 03Ch, 039h, 036h, 033h
-    db 031h, 02Eh, 02Bh, 028h, 025h, 022h, 01Fh, 01Ch, 019h, 016h, 013h, 010h, 00Ch, 009h, 006h, 003h
-    db 000h, 0FDh, 0FAh, 0F7h, 0F4h, 0F0h, 0EDh, 0EAh, 0E7h, 0E4h, 0E1h, 0DEh, 0DBh, 0D8h, 0D5h, 0D2h
-    db 0CFh, 0CDh, 0CAh, 0C7h, 0C4h, 0C1h, 0BFh, 0BCh, 0B9h, 0B7h, 0B4h, 0B2h, 0AFh, 0ADh, 0ABh, 0A8h
-    db 0A6h, 0A4h, 0A2h, 0A0h, 09Eh, 09Ch, 09Ah, 098h, 096h, 095h, 093h, 091h, 090h, 08Fh, 08Dh, 08Ch
-    db 08Bh, 08Ah, 088h, 087h, 086h, 086h, 085h, 084h, 083h, 083h, 082h, 082h, 082h, 081h, 081h, 081h
-    db 081h, 081h, 081h, 081h, 082h, 082h, 082h, 083h, 083h, 084h, 085h, 086h, 086h, 087h, 088h, 08Ah
-    db 08Bh, 08Ch, 08Dh, 08Fh, 090h, 091h, 093h, 095h, 096h, 098h, 09Ah, 09Ch, 09Eh, 0A0h, 0A2h, 0A4h
-    db 0A6h, 0A8h, 0ABh, 0ADh, 0AFh, 0B2h, 0B4h, 0B7h, 0B9h, 0BCh, 0BFh, 0C1h, 0C4h, 0C7h, 0CAh, 0CDh
-    db 0CFh, 0D2h, 0D5h, 0D8h, 0DBh, 0DEh, 0E1h, 0E4h, 0E7h, 0EAh, 0EDh, 0F0h, 0F4h, 0F7h, 0FAh, 0FDh
-    db 000h, 003h, 006h, 009h, 00Ch, 010h, 013h, 016h, 019h, 01Ch, 01Fh, 022h, 025h, 028h, 02Bh, 02Eh
-    db 031h, 033h, 036h, 039h, 03Ch, 03Fh, 041h, 044h, 047h, 049h, 04Ch, 04Eh, 051h, 053h, 055h, 058h
-    db 05Ah, 05Ch, 05Eh, 060h, 062h, 064h, 066h, 068h, 06Ah, 06Bh, 06Dh, 06Fh, 070h, 071h, 073h, 074h
-    db 075h, 076h, 078h, 079h, 07Ah, 07Ah, 07Bh, 07Ch, 07Dh, 07Dh, 07Eh, 07Eh, 07Eh, 07Fh, 07Fh, 07Fh
+    times 256 db 0
 
 ; THE PLATES (rrrender field_plate_masks, its selfcheck reads these): four
 ; shapes of R3_FPLR rows, a row the card byte's mask by x & pm; r3_fpls the
@@ -4707,6 +4729,70 @@ r3_conv:    db 0                    ; the models are converted (once a load)
 r3_zbox:    dw 0, 0                 ; no box (r3_dirty)
 r3_gen:     db 0
 
+; r3_tgen - r3_tabs' body, laid in rr_range's head (rrtables.inc places
+; RR_RANGE_HEAD there): the bytes the range table's decode writes LAST, so
+; it costs the image nothing once it has run (REGULUS-SPEC 11.4.1). ES = DS,
+; DF clear. The tables, in rrtables.py's order (guest_tables is this, step
+; for step): RECIP = (65536 / dy + 1) >> 1; SIN's quarter in place and its
+; mirror; r3_fcos = (SIN[k + 64] * 127 + 8192) >> 14; then RANGE, last
+%macro RR_RANGE_HEAD 0
+r3_tgen:
+    mov di, rr_recip + 4            ; (RECIP[0], RECIP[1]: the image's zeros)
+    mov bx, 2
+.r:
+    mov dx, 1
+    xor ax, ax
+    div bx
+    inc ax
+    shr ax, 1
+    stosw
+    inc bx
+    cmp bx, RR_RECIP_MAX + 1
+    jb .r
+    mov si, rr_sin + RR_SINQ_S      ; SIN[0..64], in place
+    mov di, rr_sin
+    mov cx, RR_SINQ_N
+    call r3_d2
+    mov si, rr_sin + 63 * 2         ; SIN[65..127] = SIN[63..1]
+    mov cl, 63
+.a:
+    mov ax, [si]
+    stosw
+    dec si
+    dec si
+    loop .a
+    mov si, rr_sin                  ; SIN[128..255] = -SIN[0..127]
+    mov cl, 128
+.b:
+    lodsw
+    neg ax
+    stosw
+    loop .b
+    mov si, rr_sin + 64 * 2         ; r3_fcos[k] = (SIN[(k + 64) & 255] * 127
+    mov di, r3_fcos                 ; + 8192) >> 14, floored
+    mov bx, 127
+    mov ch, 1                       ; (CX = 256)
+.c:
+    lodsw
+    imul bx
+    add ax, 8192
+    adc dx, 0
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+    xchg ax, dx
+    stosb
+    cmp si, rr_sin + 512
+    jb .n
+    mov si, rr_sin
+.n:
+    loop .c
+    mov si, rr_range + RR_RANGE_S   ; RANGE, in place - over this code
+    mov di, rr_range
+    mov cx, RR_RANGE_N
+    jmp r3_d2
+%endmacro
 %include "rrtables.inc"             ; GENERATED (build/rrgen/): tools/rrtables.py
 %if RRBD_TPL0 != RR_TPL_K0 || RRBD_TPLMAX != RR_TPL_KMAX
  %error "r3_tpl: rrabi's template kinds are not tools/rrbdtpl.py's"

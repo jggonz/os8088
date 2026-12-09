@@ -2996,7 +2996,11 @@ def selfcheck():
         return [int(v.strip().rstrip("h"), 16) for ln in tb.split("\n")
                 if " db " in ln for v in ln.split(";")[0].split("db", 1)[1].split(",")]
     assert asm_bytes("r3_fpts:") == [c for p_ in FIELD_POLAR for c in p_], "rr3d.asm r3_fpts is not FIELD_POLAR"
-    assert asm_bytes("r3_fcos:") == [c & 255 for c in FIELD_COS], "rr3d.asm r3_fcos is not FIELD_COS"
+    # (REGULUS-SPEC 11.4.1: R3D MAKES r3_fcos from its sine at its first INIT -
+    # rrtables.guest_tables's step, held to FIELD_COS here and by t_regulus_r3tab)
+    assert FIELD_COS == [(T.SIN[(k + 64) & 255] * 127 + 8192) >> 14 for k in range(256)], \
+        "FIELD_COS is not R3D's (SIN[k + 64] * 127 + 8192) >> 14"
+    assert T.guest_tables()[3] == FIELD_COS, "rrtables.guest_tables' r3_fcos is not FIELD_COS"
     assert asm_bytes("r3_tnf:") == TURN_F and asm_bytes("r3_tng:") == TURN_G, \
         "rr3d.asm r3_tnf / r3_tng are not TURN_F / TURN_G"
     for seed in (0, 0x8000, 0x100, 0x8104):  # upright, the polar points are the bins to a

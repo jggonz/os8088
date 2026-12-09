@@ -58,7 +58,9 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 # a listing line that emitted bytes: line number, address, the bytes (a
 # continuation line has no source and is folded into the line before it)
-LINE = re.compile(r"^\s*(\d+)\s+([0-9A-F]{8})\s+([0-9A-F\[\]()]+)(-?)\s*(<\d+>)?\s?(.*)$")
+# (a `times` line lists its pattern once and `<rep N>`: N copies of it)
+LINE = re.compile(r"^\s*(\d+)\s+([0-9A-F]{8})\s+([0-9A-F\[\]()]+(?:<rep [0-9A-F]+h>)?)(-?)\s*(<\d+>)?\s?(.*)$")
+REP = re.compile(r"<rep ([0-9A-F]+)h>$")
 RUN = 6
 TRAIL = 4                       # dw the base's id, dw L
 RRH_CTX, RRC_SIZE = 14, None    # (rrabi.inc: the header's context word)
@@ -84,7 +86,9 @@ def lines(path):
         if not m:
             prev = None
             continue
-        n = len(re.sub(r"[^0-9A-F]", "", m.group(3))) // 2
+        rep = REP.search(m.group(3))
+        n = len(re.sub(r"[^0-9A-F]", "", REP.sub("", m.group(3)))) // 2
+        n *= int(rep.group(1), 16) if rep else 1
         src = m.group(6).strip()
         a = int(m.group(2), 16)
         if not src and prev == m.group(1) and out:
