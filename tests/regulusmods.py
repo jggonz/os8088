@@ -270,7 +270,7 @@ def one(tag, machine, label):
                                                     else ())}
         want = mine
         check(set(loads) == want, "%s: the first door read %s, not %s (STN "
-              "with the shell half: RR_ABI 87; TLK with the pages: 116)"
+              "with the shell half: RR_ABI 87; TLK with the pages: 117)"
               % (tag, sorted(rrprobe.MODS.get(i, i) for i in loads),
                  sorted(rrprobe.MODS.get(i, i) for i in want)))
         for mid, img in sorted(loads.items()):

@@ -323,7 +323,10 @@ nv_live:
     call nv_spil                ; ITS PILOT (19.11.4)
 .ct:
     test byte [es:NV + NVB_FLAGS], NVF_CONTACT
-    jz .ar
+    jnz .hs                     ; (RR_ABI 116, 22.15.3: OBJECT in a run - a
+    test byte [es:FS_flags], FSF_CIVIL ; civil ship's hull and shield too;
+    jz .ar                      ; a Skirmish's never, as before)
+.hs:
     mov si, RRSI + RRSI_EHULL
     mov al, RRT_F_HULL
     call .vm
@@ -409,7 +412,11 @@ nv_sarm:
     push ax                     ; [bp + 4] mount 1
     mov al, [es:FS_eflare]
     mov ah, [es:FS_etier]
-    push ax                     ; [bp + 2] flares, tier
+    test byte [es:FS_flags], FSF_CIVIL
+    jz .cv
+    or ah, 80h                  ; (22.15.6: a civil ship's THREAT)
+.cv:
+    push ax                     ; [bp + 2] flares, tier (bit 7: civil)
     push ds
     pop es
     mov byte [di], RRT_F_WEAPONS
@@ -439,6 +446,9 @@ nv_sarm:
     pop ax
     pop ax
     pop bp
+    mov al, 4                   ; (RR_ABI 116, 22.15.6) unprovoked civil:
+    or dh, dh                   ; NONE - CIVIL, the list's fifth
+    js .c
     mov bl, [nv_pkid]           ; THREAT: the hull's byte
     cmp bl, RRT_THRHI
     jb .h
@@ -459,6 +469,7 @@ nv_sarm:
     shr al, 1
 .b:
     and al, 3
+.c:
     mov byte [di], RRT_F_THREAT
     inc di
     mov si, nv_s_low
@@ -893,14 +904,8 @@ nv_cupd:
     cmp ax, NVP_CTIME
     jae .cl
     mov es, [rr_ctx + RRC_STATE]
-    cmp byte [nv_rep + NVR_MODE], RRMO_FLIGHT
-    jne .ct
-    test byte [es:FS_flags], FSF_ENEMY  ; (a Skirmish: no NAV block)
-    jz .cl
-    ret
-.ct:
-    test byte [es:NV + NVB_FLAGS], NVF_CONTACT
-    jz .cl
+    test byte [es:FS_flags], FSF_ENEMY  ; (OBJECT, 22.15.3: a Skirmish's,
+    jz .cl                      ; a system's, a civil ship's alike)
     ret
 .cl:
     jmp nv_cclose
@@ -1174,8 +1179,8 @@ nv_kscan:
     jmp nv_refuse2
 .o1:
     mov es, [rr_ctx + RRC_STATE]
-    test byte [es:NV + NVB_FLAGS], NVF_CONTACT
-    jz .deep
+    test byte [es:FS_flags], FSF_ENEMY ; (OBJECT, 22.15.3: S scans a civil
+    jz .deep                    ; ship as a hostile)
     mov es, [rr_ctx + RRC_SCENE]
     mov bh, [es:RRSI + RRSI_MODEL]
     mov bl, RRT_TK_SHIP
@@ -1289,6 +1294,16 @@ nv_kcomm:
     mov ah, RRPS_HAIL_TAKEN
     jmp short .op
 .stn:
+    call nv_grun                ; (RR_ABI 116, 22.15.5) IN A RUN, A CIVIL
+    jc .st                      ; SHIP present: C opens the traffic's chatter
+    test byte [es:FS_flags], FSF_CIVIL
+    jz .st
+    mov al, [si_ktalk]          ; (SITECIV: the CIVILIAN kind's, the first)
+    mov ah, RRTS_NONE
+    xor bx, bx
+    xor dx, dx
+    jmp nv_tkopen
+.st:
     mov es, [rr_ctx + RRC_STATE]
     mov bh, [es:NV + NVB_HERE]
     mov al, NVRF_NOREPLY

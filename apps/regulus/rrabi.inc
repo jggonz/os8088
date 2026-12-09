@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 116         ; the spine refuses a module built with another
+RR_ABI          equ 117         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -413,7 +413,13 @@ RR_ABI          equ 116         ; the spine refuses a module built with another
                                 ; unsaved; RRRN_SIZE 2250), RRSIQ_SHOW shows
                                 ; EVERY known site of HERE's not in the record
                                 ; (the id byte reserved), RRIN_BEACON
-                                ; 116: STN SPLIT (REGULUS-SPEC 19.13.2): TLK,
+                                ; 116: CIVIL SHIPS and SPENT AT THE TAKE
+                                ; (REGULUS-SPEC 22.15, 22.16): FS_edisp
+                                ; (FSIM_SIZE 387), FSF_CIVIL, FSF_PROV, the
+                                ; RUN block's RRRN_CIVF (278, the hooks 279
+                                ; up, 5), NVF_CONTACT COMBAT only, CONTACT's
+                                ; POI a pod, talk flag 15 TF_TAKEN
+                                ; 117: STN SPLIT (REGULUS-SPEC 19.13.2): TLK,
                                 ; the pages and the talks, a module of its own
                                 ; (RRM_TLK 19) in a slot of its own (RRS_M5 9,
                                 ; RR_NSLOT 10: the debug block's RRDB_SLOTID
@@ -936,7 +942,7 @@ RRSL_INTEL      equ 52          ; db 1: an INTEL grant is pending (REGULUS-SPEC
                                 ; 21.15.5) - rrintel.inc's in_grant writes it,
                                 ; NAV's next safe TICK makes the pending
                                 ; nodes' systems (in_resolve) and writes 0
-RRSL_PG         equ 53          ; db THE PAGES HANDED TO TLK (RR_ABI 116,
+RRSL_PG         equ 53          ; db THE PAGES HANDED TO TLK (RR_ABI 117,
                                 ; REGULUS-SPEC 19.13.2): STN's FRAME writes it,
                                 ; TLK's FRAME - the next stage of the same
                                 ; frame - takes it and writes 0. Bits 0-1 the
@@ -960,7 +966,7 @@ RRPG_LIVE       equ 80h
 RRSL_PGSEG      equ 55          ; 4: ...and the card's pages, the one ON THE
                                 ; GLASS first (st_pg0, st_pg1: st_geo's
                                 ; choice, made once an opening, by STN)
-RRSL_PGB        equ 59          ; db THE PAGES DONE (RR_ABI 116): TLK writes
+RRSL_PGB        equ 59          ; db THE PAGES DONE (RR_ABI 117): TLK writes
                                 ; it, STN's next FRAME takes it and writes 0 -
                                 ; RRPGB_* | RRPG_ARM (the keys armed)
 RRPGB_FLIGHT    equ 1           ;   back to the flight (st_close)
@@ -1732,7 +1738,7 @@ RRDB_SPINE      equ 16          ; dw the spine's own data segment
 RRDB_SEGS       equ 18          ; RR_NSEG x dw: STATE, SCENE, COMPOSE, ...
 RRDB_SLOTSEG    equ 28          ; RR_NSLOT x dw: a slot's data segment, 0 empty
 RRDB_SLOTID     equ 48          ; RR_NSLOT x db: its occupant's RRM_* (46 until
-                                ;    RR_ABI 116's slot M5 took a word of
+                                ;    RR_ABI 117's slot M5 took a word of
                                 ;    SLOTSEG; X2's retirement had left 55..57
                                 ;    spare, so nothing after the arrays moved)
 RRDB_FSXM       equ 58          ; db the FSXM_* mode, RRG_NOMODE outside
@@ -2154,7 +2160,10 @@ RRFS_NODE       equ 1Fh         ;   the node, 0..31
 RRRN_TFLAGS     equ 276         ; dw THE TALK FLAGS (RR_ABI 90, REGULUS-SPEC
                                 ;   20.5): the reserved hooks' first two bytes,
                                 ;   saved with the run; a talk's set/clear
-RRRN_HOOKS      equ 278         ; 6 (reserved)
+RRRN_CIVF       equ 278         ; db (RR_ABI 116, REGULUS-SPEC 22.15.4) bit
+                                ;   f - 1: the player DAMAGED a civil ship of
+                                ;   faction f (NAV's si_tick); only rises
+RRRN_HOOKS      equ 279         ; 5 (reserved)
 RRRN_ARMOURY    equ 284         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
                                 ; db its two upgrades, dw its ROUNDS: RR_ABI
                                 ; 85) - an INSTANCE in the hold, items

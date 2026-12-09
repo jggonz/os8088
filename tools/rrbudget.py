@@ -72,7 +72,7 @@ SPINE_ASM = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
 FLT_ASM = os.path.join(ROOT, "apps", "regulus", "rrflt.asm")
 SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M5")
 # (X2, REC's, never built: retired at RR_ABI 107 - M2 M3 M4 are slots 6 7 8;
-# M5, TLK's, slot 9 since RR_ABI 116, REGULUS-SPEC 19.13.2)
+# M5, TLK's, slot 9 since RR_ABI 117, REGULUS-SPEC 19.13.2)
 # THE CARVE'S ORDER (RR_ABI 87, REGULUS-SPEC 7.6): the slots' rows as the
 # spine's part table lays them - each GROUP's slots a BLOCK of rows that lie
 # together, the group read into the block's top and expanded down it. The
@@ -89,7 +89,7 @@ CARVE = ("V", "W2", "X1", "W1", "M2", "M3", "M1", "M4", "S", "M5")
 GROUPS = (("the data", (), ("M1", "M4")),
           ("the flight half", ("W1", "M2", "M3"), ("W1", "M2", "M3")),
           ("the shell half", ("M1", "M4"), ("M1", "M4")),
-          ("the pages", ("S", "M5"), ("S", "M5")))   # (7.6.7, RR_ABI 116:
+          ("the pages", ("S", "M5"), ("S", "M5")))   # (7.6.7, RR_ABI 117:
 # SND and TLK - the station's pages split off STN, SND with them so that the
 # shell half keeps room to grow in one read)
 GROUP_CHUNK = 0xFE00             # a group is ANY size (RR_ABI 91, 7.6.6):

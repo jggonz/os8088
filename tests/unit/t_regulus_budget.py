@@ -47,7 +47,7 @@ caught by something that is not the gate:
     the carve lays each group's slots as a BLOCK of rows (the spine's
     rr_srow, read out of the assembled image); the gate passes the tree's
     four groups (the data, 7.6.5, the two halves and the pages, 7.6.7 - SND
-    and TLK since RR_ABI 116's station split) and REFUSES them
+    and TLK since RR_ABI 117's station split) and REFUSES them
     handed in the wrong order, a member whose expansion would overtake its
     own stream, a data group landing in a block whose own group was read
     BEFORE it, and a group past its BLOCK - but passes one past 64KB (any

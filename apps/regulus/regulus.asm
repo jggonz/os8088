@@ -2004,7 +2004,7 @@ rr_gdir:                        ; db its part row, db the block's first SLOT,
     db RR_ROW_GRP + 2, RRS_M1   ; THE SHELL HALF: SHL, STN
     dw (RRS_M1_KB + RRS_M4_KB) * 64
     db RR_ROW_GRP + 2, 0
-    db RR_ROW_GRP + 3, RRS_S    ; THE PAGES' GROUP (7.6.7, RR_ABI 116): SND,
+    db RR_ROW_GRP + 3, RRS_S    ; THE PAGES' GROUP (7.6.7, RR_ABI 117): SND,
     dw (RRS_S_KB + RRS_M5_KB) * 64  ; TLK
     db RR_ROW_GRP + 3, 0
 %if ($ - rr_gdir) != RR_NGRP * RRGD_SIZE

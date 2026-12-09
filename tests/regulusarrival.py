@@ -158,7 +158,7 @@ def talk_is(m, p, lst, tag, rows, n, form, what):
     return name_clear(tag, form, what) and ok
 
 
-# THE PAGES ARE TLK'S (REGULUS-SPEC 19.13.2, RR_ABI 116): STN's st_scr says
+# THE PAGES ARE TLK'S (REGULUS-SPEC 19.13.2, RR_ABI 117): STN's st_scr says
 # which screen is up (2 while TLK holds the pages), and every other byte of
 # a page or a talk is TLK's, in slot M5, at its own image's bss
 STN_OWN = ("st_scr", "st_svc", "st_lmode")

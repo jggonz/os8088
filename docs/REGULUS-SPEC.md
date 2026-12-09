@@ -75,14 +75,14 @@ launch the game asks the kernel for no memory. Rows, in order:
 | 6 | slot **M1** - mode module (`SHL`); at a door, the scratch a DELTA's base is read into (7.5) - THE SHELL HALF's block (7.6) | derived | `RRS_M1` |
 | 7 | slot **M4** - the hold's and the station's screens (`STN`, section 19.13; `RR_ABI` 39) | derived | `RRS_M4` |
 | 8 | slot **S** - `SND` - THE PAGES' block (7.6.7) | derived | `RRS_S` |
-| 9 | slot **M5** - the pages and the talks (`TLK`, 19.13.2; `RR_ABI` 116) | derived | `RRS_M5` |
+| 9 | slot **M5** - the pages and the talks (`TLK`, 19.13.2; `RR_ABI` 117) | derived | `RRS_M5` |
 | 10 | STATE | 10 (8 until `RR_ABI` 34) | `RRSEG_STATE` |
 | 11 | SCENE | 2 | `RRSEG_SCENE` |
 | 12 | COMPOSE | 16 | `RRSEG_COMPOSE` |
 | 13 | TABLES | 8 | `RRSEG_TABLES` |
 | 14 | MODELS | 45 (37 until `RR_ABI` 99, 11.6.2) | `RRSEG_MODELS` |
-| 15..21 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 22 in a debug package (16). (The first was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49. 14..20 until `RR_ABI` 116) | - | - |
-| next four | THE GROUPS (7.6, `RR_ABI` 87), `OP_SEG, OP_LAZY \| OP_SELF`, PLAIN: the data group (7.6.5), the flight half (FLT, NAV, SCR as a delta against NAV, the TEXT, the ART), the shell half (SHL and STN; SND too until `RR_ABI` 116) and the pages (SND and TLK, 7.6.7), a read each. (Until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
+| 15..21 | the ALTERNATES, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VIDC, VP (deltas), VID; R3DC, R3DP, R3DH (deltas), R3D - and DBG at 22 in a debug package (16). (The first was the MODULE CACHE's until `RR_ABI` 70, 7.4; two rows until 49. 14..20 until `RR_ABI` 117) | - | - |
+| next four | THE GROUPS (7.6, `RR_ABI` 87), `OP_SEG, OP_LAZY \| OP_SELF`, PLAIN: the data group (7.6.5), the flight half (FLT, NAV, SCR as a delta against NAV, the TEXT, the ART), the shell half (SHL and STN; SND too until `RR_ABI` 117) and the pages (SND and TLK, 7.6.7), a read each. (Until 87 each module was a part, and the ART, TEXT, PROPS and each topic) | - | - |
 | next two | the cockpit composers (13.2.1), `OP_ASSET, OP_LAZY \| OP_COMP \| OP_SELF`: read into THE COMPOSER'S HOME at the door | - | - |
 | next | THE TOPIC STORE (19.11.2), `OP_ASSET, OP_ZERO` | derived | `RR_TOPICS_KB` |
 | last | THE COMPOSER'S HOME (13.2.1, `RR_ABI` 87), `OP_SEG, OP_ZERO`: the larger composer and its bss | derived | `RR_CK_KB` |
@@ -93,7 +93,7 @@ arrived; the shared segments follow the
 slots in the part table (and moved a row each time: no module names a row).
 **Since `RR_ABI` 87 a slot's ROW is not its number**: the carve lays each
 group's slots side by side (7.6: W1 M2 M3, then M1 M4, then S M5 - M1 S M4
-until `RR_ABI` 116), and the spine's
+until `RR_ABI` 117), and the spine's
 `rr_srow` maps a slot to its row (`rrbudget.py`'s `CARVE`).
 
 **`RR_ABI` 108 (built as 104, 107 at its first merge): slot X2 RETIRED** (Q69; the owner: *"unused 1kb is 1kb
@@ -2542,7 +2542,7 @@ package's first door 29 reads, 334 sectors, 16.35 s (as at 7.6.5); the
 `regulusmods` and `regulusmega` were run over the padded package as well
 as the shipped one (the diary, *Any size*).
 
-#### 7.6.7 The pages' group (`RR_ABI` 116, 2026-12-09)
+#### 7.6.7 The pages' group (`RR_ABI` 117, 2026-12-09)
 
 The station split (19.13.2) put the pages and the talks in a module of
 their own, TLK in slot M5, and gave it a FOURTH group with SND: **THE
@@ -2555,15 +2555,15 @@ order, one `OSAPI_FILE_READ_AT` each.
 
 | group | its block | members, raw -> packed | packed bytes | to a second read |
 |---|---|---|---|---|
-| 0, THE DATA | M1 + M4 (`RRGD_FREE`) | TEXT, ART, PROPS, the topics | 54,947 | 9,566 |
-| 1, THE FLIGHT HALF | W1 + M2 + M3 | FLT, NAV, SCR's delta | 63,843 | 670 (WATCH, unchanged) |
-| 2, THE SHELL HALF | M1 + M4 | SHL 33,995 -> 25,188, STN 33,828 -> 26,841 | 52,061 | 12,452 |
-| 3, THE PAGES | S + M5 | SND 8,238 -> 6,998, TLK 18,629 -> 15,610 | 22,640 | 41,873 |
+| 0, THE DATA | M1 + M4 (`RRGD_FREE`) | TEXT, ART, PROPS, the topics | 54,943 | 9,570 |
+| 1, THE FLIGHT HALF | W1 + M2 + M3 | FLT, NAV, SCR's delta | 64,198 | 315 (WATCH; 116's growth, not the split's) |
+| 2, THE SHELL HALF | M1 + M4 | SHL 33,995 -> 25,187, STN 33,828 -> 26,841 | 52,060 | 12,453 |
+| 3, THE PAGES | S + M5 | SND 8,243 -> 6,997, TLK 18,629 -> 15,610 | 22,639 | 41,874 |
 
-(MEASURED, `make regulus` at `RR_ABI` 116.) Before it the shell half was
+(MEASURED, `make regulus` at `RR_ABI` 117.) Before it the shell half was
 SHL, SND and STN in M1 + S + M4, **64,583 bytes packed: two reads**. SND
 went with TLK rather than staying, because the shell half is the group
-STN's growth lands in: with SND it would be 59,059 bytes, one read but
+STN's growth lands in: with SND it would be 59,057 bytes, one read but
 past `GROUP_WATCH`. Why that seam, and its bytes, are 19.13.2.
 
 ## 8. Video
@@ -2846,7 +2846,7 @@ window with no symbol map.
 | 16 `RRDB_SPINE` | dw the spine's data segment |
 | 18 `RRDB_SEGS` | 5 x dw: STATE, SCENE, COMPOSE, TABLES, MODELS |
 | 28 `RRDB_SLOTSEG` | `RR_NSLOT` (10) x dw: a slot's data segment, 0 when empty |
-| 48 `RRDB_SLOTID` | 10 x db: its occupant's id, to 57; none spare (`RR_ABI` 116: slot M5; 46 with 55..57 spare from `RR_ABI` 108, slot X2 retired, nothing after it moved) |
+| 48 `RRDB_SLOTID` | 10 x db: its occupant's id, to 57; none spare (`RR_ABI` 117: slot M5; 46 with 55..57 spare from `RR_ABI` 108, slot X2 retired, nothing after it moved) |
 | 58 `RRDB_FSXM` | db the mode, FFh outside the bracket |
 | 59 `RRDB_CROSS`, 60 `RRDB_NTICK` | db: crossings and ticks of the last frame |
 | 61 `RRDB_NMOD` | db rows of the module directory |
@@ -2859,7 +2859,7 @@ window with no symbol map.
 
 (`RR_ABI` 17 renumbered everything from `RRDB_SLOTID` on for the ninth
 slot and `RR_ABI` 39 for the tenth; `RR_ABI` 108 moved `RRDB_SLOTID` back
-two for the ninth again and left the rest, and `RR_ABI` 116 forward two
+two for the ninth again and left the rest, and `RR_ABI` 117 forward two
 for the tenth (M5) into the three spare bytes, again moving nothing after it; `rrabi.inc` fails the assembly when the
 arrays overlap the fields after them. Host tools read the offsets from
 `rrabi.inc`, never a number.)
@@ -17730,7 +17730,12 @@ the value's eighth cell, and the preview turns in it (`sh_scenel`). This is
 SHL +79 bytes and one byte of bss (`sh_liv`). A recording's head carries
 the same byte.
 
-**THE CIVIL HOOK** (the encounters phase: RESERVED, not built). A row at
+**THE CIVIL HOOK** - *superseded by 22.15 (`RR_SIMVER` 49): a ship's
+disposition is the SPAWN's (`SPAWN_CIVIL`, `SPAWN_FIGHTS`), any hull can be
+placed civil, and the TRAFFIC and CONTACT sites place one
+(`rrnav.CIVIL_SHIPS`). The second guest slot below is still not built; a
+civil ship at a site needs none, the site's POI being R3D's own pod. The
+paragraph is kept as it stood:* (the encounters phase: RESERVED, not built). A row at
 or past `CIVIL_FIRST` is civil, and that is the flag. Nothing spawns one:
 no ladder names one (`t_regulus_ship`). The traffic each faction would fly
 is `rrnav.CIVIL_TRAFFIC`: THE ORG dropvan; GORSE CO mattock, skip and
@@ -18661,7 +18666,7 @@ viewfinder's and a gate's dock screen's message slot. No row reads the pixels; t
   M4, which the cockpit composer shares, since `RR_ABI` 70: 7.4), named only by
   rows 11-13: a Skirmish, and a run that never presses I, loads nothing
   more. `RRMF_KEYM4` (32) makes M4 the key queue's owner. *Since `RR_ABI`
-  116 (19.13.2) the pages and the talks are TLK's, in slot **M5** beside
+  117 (19.13.2) the pages and the talks are TLK's, in slot **M5** beside
   it, named by rows 11 and 12 too and sharing M4's place in the key queue.*
 - **The link** (`RRSL`) gains `RRSL_ROUTE` (14), `RRSL_PSTAT` (15, the block
   in `RRST_DSTAT`), `RRSL_LAUNCH` (16), `RRSL_HOLD` (17: what STN opens -
@@ -18859,7 +18864,7 @@ station is the station's open.
 Rows: `regulus-arrival` (new); `regulusgen.intro_past` steps a NEW RUN's
 rows past the arrival's pages (`undock`, `regulus-dock`).
 
-#### 19.13.2 THE STATION SPLIT: the pages and the talks a module of their own, TLK in slot M5 (`RR_ABI` 116, 2026-12-09)
+#### 19.13.2 THE STATION SPLIT: the pages and the talks a module of their own, TLK in slot M5 (`RR_ABI` 117, 2026-12-09)
 
 **Why.** STN had grown to one module doing two jobs: the hold's and the
 station's screens (the grid, the menu, the panel, OUTFIT, the market), and
@@ -18950,8 +18955,8 @@ which runs on into `st_s_recy`, went to the core with it).
 (`rrgp.rrg`, block S + M5), and the shell half is SHL and STN (block M1 +
 M4, where the data group lands too). SND moved with TLK because the shell
 half is the group with STN's growth in it: with SND it would have been
-59,059 bytes packed, one read but past `GROUP_WATCH` (56KB) with 5,454 to a
-second; without it 52,061, 12,452 to a second.
+59,057 bytes packed, one read but past `GROUP_WATCH` (56KB) with 5,456 to a
+second; without it 52,060, 12,453 to a second.
 
 **No new disk read on any path**: TLK is resident from the first door like
 every grouped module (7.4), so a page, a talk, H, T, C and a hail read
@@ -18959,7 +18964,7 @@ nothing, as before. The first door reads **four groups in four
 `OSAPI_FILE_READ_AT`s, as it did** (the shell half's two reads are now one
 each for two groups): 1 + 1 + 2 before, 1 + 1 + 1 + 1 after. What it reads
 more is the duplicated core: **+10,144 bytes of the package** (278,110 ->
-288,254 at this tree), some 20 sectors, which on the 5150's 360KB drive is
+288,254 at the split's own tree, before 116 merged), some 20 sectors, which on the 5150's 360KB drive is
 at most one more cylinder's `int 13h` call at the first door (a call reads
 at most a cylinder, 18 sectors: 7.6.4) - PREDICTED, ~0.4 s at most, not
 measured; a later door reads only what a machine change asks (7.1).
@@ -18967,17 +18972,17 @@ measured; a later door reads only what a machine change asks (7.1).
 **Bytes** (MEASURED, `make regulus`, `RR_ABI` 115 at `a3ea2c76` -> this
 tree; a slot's KB derived, 2.1):
 
-| | `RR_ABI` 115 | 116 |
+| | `RR_ABI` 115 (before) | 117 (after; this tree has 116's civil ships merged, 22.15) |
 |---|---|---|
 | STN (M4) image + bss | 40,660 + 10,238 = 50,898: **50KB, 302 idle** (WATCH) | 33,828 + 10,238 = 44,066: **44KB, 990 idle** (WATCH: 43KB of 64) |
 | TLK (M5) image + bss | - | 18,629 + 2,249 = 20,878: **21KB, 626 idle**; 43KB below its segment's 64KB |
-| SND (S) | 8,238 + 329, 9KB | the same (group 3) |
-| group 2, the shell half | SHL 25,188 + SND 6,998 + STN 32,353 = **64,583 packed, 2 reads** | SHL 25,188 + STN 26,841 = **52,061, 1 read, 12,452 to a second** |
-| group 3, the pages | - | SND 6,998 + TLK 15,610 = **22,640, 1 read, 41,873 to a second** |
-| the launch claim | 385KB + the spine 23 = **408 of 454, 46KB headroom** | 400KB + 23 = **423 of 454, 31KB headroom** (slots 249 -> 264: M4 -6, M5 +21) |
+| SND (S) | 8,238 + 329, 9KB | 8,243 + 329 (116's +5), 9KB, group 3 |
+| group 2, the shell half | SHL 25,188 + SND 6,998 + STN 32,353 = **64,583 packed, 2 reads** | SHL 25,187 + STN 26,841 = **52,060, 1 read, 12,453 to a second** |
+| group 3, the pages | - | SND 6,997 + TLK 15,610 = **22,639, 1 read, 41,874 to a second** |
+| the launch claim | 385KB + the spine 23 = **408 of 454, 46KB headroom** | 401KB + 23 = **424 of 454, 30KB headroom** (slots 249 -> 265: M4 -6, M5 +21, and 116's +1 in the flight half) |
 | the spine | image 13,334, bss 10,010 | image 13,387 (+53: the group's row, M5's directory row and frame stage, `rr_sv_key`'s M5), bss 10,021 (+11: a slot's words and the group's byte) |
 | SCENE | 1,589 used of 2,048 | 1,596 (the link +7) |
-| `REGULUS.O88` | 278,110 bytes, `regulus360.img` 275 of 354 clusters | 288,254, **285 of 354** |
+| `REGULUS.O88` | 278,110 bytes, `regulus360.img` 275 of 354 clusters | 288,590 (288,254 before the merge of 116), **285 of 354** |
 
 **The claim's +15KB is the duplicated core** (~11.4KB of TLK's 18.6KB of
 image) and TLK's bss, less what left STN: a second module's room is a slot
@@ -18986,7 +18991,7 @@ taking turns in one slot - was weighed and refused: every turn would be a
 read inside the bracket (6.3: none is allowed; kern_mega refuses one) or a
 copy of the other's image and bss kept somewhere, which is the same RAM.
 
-`RR_ABI` 116: `RRM_TLK` 19, `RRS_M5` 9, `RR_NSLOT` 10 (the debug block's
+`RR_ABI` 117 (built as 116; 116 went to civil ships, 22.15, at the merge): `RRM_TLK` 19, `RRS_M5` 9, `RR_NSLOT` 10 (the debug block's
 `RRDB_SLOTID` 46 -> 48, ten bytes to 57: section 9), the link's four
 fields, the fourth group. Rows: `regulus-hold`, `regulus-arrival`,
 `regulus-talk`, `regulus-feast` (their harnesses read the pages' bytes in
@@ -22468,8 +22473,8 @@ mission, 22.7).
 
 | id | kind | list name | scan word | POI kind, model | LOUD | payload on arrival (22.10) |
 |---|---|---|---|---|---|---|
-| 1 | CIVILIAN | `TRAFFIC` | `CIVIL TRAFFIC` | BEACON, the pod (R3D's own, 4) | yes | a civil hull of the faction's traffic, holding, never firing; it hails; it leaves |
-| 2 | DISCUSSION | `CONTACT` | `A CONTACT` | BEACON, the beacon (18) | yes | a TALK by id |
+| 1 | CIVILIAN | `TRAFFIC` | `CIVIL TRAFFIC` | BEACON, the pod (R3D's own, 4) | yes | a CIVIL ship of the holder's (22.15.5): it cruises past, never firing unless provoked; its talk |
+| 2 | DISCUSSION | `CONTACT` | `A CONTACT` | BEACON, the pod (4; the beacon, 18, until `RR_ABI` 116) | yes | a TALK by id, from a CIVIL ship of the holder's (22.15.5) |
 | 3 | FIGHT | `HOSTILES` | `HOSTILES` | BEACON, the pod (4) | no | a faction-appropriate enemy through the ladder (19.9.4), no parley |
 | 4 | SALVAGE | `WRECKAGE` | `WRECKAGE` | WRECK, the wreck (21) | no | the salvage key's take (12.10.10) |
 | 5 | MINE | `ORE SEAM` | `ORE SEAM` | BELT, rock2 (19) | no | the salvage key's MINE take (ROCK) |
@@ -22707,14 +22712,14 @@ change of HERE:
 
 | kind | payload, as built | spent when |
 |---|---|---|
-| CIVILIAN | the talk `SITECIV` (traffic's chatter, a hail). The civil SHIP is **CONTRACT** (22.13) | the talk opens |
-| DISCUSSION | the talk `SITECON` (a tip, `givecr 25`) | the talk opens |
+| CIVILIAN | the talk `SITECIV` (traffic's chatter, a hail), and since `RR_SIMVER` 49 the CIVIL SHIP: NAV's `si_civil` writes its spawn record at the arrival (22.15.5) | the talk opens |
+| DISCUSSION | the talk `SITECON` (a tip, `givecr 25`), and its CIVIL ship (22.15.5) | the talk opens |
 | FIGHT | `si_fight` writes NAV's SPAWN RECORD (`NVB_SPAWN`) as an interception's (19.9.4): the site's holder (0: the record's faction), the node's danger tier, the LADDER's hull for slot 1 (its pick and the pilot's by the sim's seed, as an interception's), a fighter's profile, `ENEMY_HU` dead ahead, no parley; the frame says INTERCEPTED; FLT takes it at its next live tick | at the arrival (you went to it) |
-| SALVAGE, MINE, DERELICT, RICH ROCK | nothing on arrival but VISITED: the POI carries `IA_SALVAGE` and R takes it through the existing salvage (12.10.10) - a WRECK's take for SALVAGE and DERELICT, the BELT's MINE take for MINE and RICH ROCK. The derelict's pod and the rich rock's doubled units are **CONTRACT** (22.13) | **not spent** (CONTRACT): the salvage key's WORKED mark is per visit and by POI index, so the take is once per visit, and a VISITED site is shown again at the next entry |
+| SALVAGE, MINE, DERELICT, RICH ROCK | nothing on arrival but VISITED: the POI carries `IA_SALVAGE` and R takes it through the existing salvage (12.10.10) - a WRECK's take for SALVAGE and DERELICT, the BELT's MINE take for MINE and RICH ROCK. The derelict's pod and the rich rock's doubled units are **CONTRACT** (22.13) | **at the take** since `RR_ABI` 116 (22.16): R's take SPENDS the site, and writes no WORKED record (until then: not spent, the WORKED mark by POI index) |
 | DISTRESS | the talk `SITEDIS` (`need MEDICINE 2; givecr 300`, or `takecr 50`) | the talk opens |
-| FUEL CACHE | the talk `SITEFUE`: `give JFUEL 2` (below) | the talk opens |
-| STASH | the talk `SITESTA`: `room LUXURIES 2; give LUXURIES 2` | the talk opens |
-| DEPOT | the talk `SITEDEP`: `ifcr 40; room FOOD 4; takecr 40; give FOOD 4` | the talk opens |
+| FUEL CACHE | the talk `SITEFUE`: `give JFUEL 2` (below) | its taking choice (`set 15`: 22.16.2, `RR_ABI` 116; the talk's open until then) |
+| STASH | the talk `SITESTA`: `room LUXURIES 2; give LUXURIES 2` | its taking choice (22.16.2) |
+| DEPOT | the talk `SITEDEP`: `ifcr 40; room FOOD 4; takecr 40; give FOOD 4` | its taking choice (22.16.2) |
 
 A spent site's POI stays for the visit with `SIF_SPENT` (the short scan's
 `SPENT`, the marker in `LAB`) and is not appended again. **The talks are
@@ -22821,14 +22826,12 @@ rebuild the lane's arrival already pays.
 
 - Missions placing a site with `site` (37h, BUILT 22.14) and READING a
   site's state (a condition beyond `cansite`'s room).
-- **The civil SHIP** (22.10's CIVILIAN): a non-firing traffic hull spawned
-  at the site needs a spawn flag FLT honours (holding, never firing) - a
-  rule change, so an `RR_SIMVER` of its own; and the second ship ("1-2")
-  the second guest slot (19.9.4) and a second enemy. Today the CIVILIAN
-  site is its hail only.
-- SALVAGE, MINE, DERELICT and RICH ROCK made SPENT at the take, the
-  derelict's guaranteed pod and the rich rock's doubled units (22.10):
-  each a change inside the salvage take (FLT's), so an `RR_SIMVER`.
+- **The civil SHIP**: BUILT by 22.15 (`RR_SIMVER` 49). Still owed: the
+  second ship ("1-2", the second guest slot, 19.9.4, and a second enemy).
+- SALVAGE, MINE, DERELICT and RICH ROCK made SPENT at the take: BUILT by
+  22.16 (`RR_ABI` 116; SCR's take, so no `RR_SIMVER`). Still owed: the
+  derelict's guaranteed pod and the rich rock's doubled units (22.10),
+  each a change inside the salvage take's units (`rrship.work_take`).
 - A `SITE FOUND` note at a discovery (22.9).
 - A site's own S scan entry (S on a site reads its POI kind's template:
   `BEACON`, `WRECK`); the map's short scan says what it is (22.3).
@@ -22979,3 +22982,319 @@ the beacon's WHERE, the show trying id 0 alone. The row found two
 defects before it landed: the foot said `NAME :WORD` (a NASM word
 constant's byte order) and the digest kept a previous, larger galaxy's
 words past the node count.
+
+### 22.15 CIVIL SHIPS: a ship that never fires first (`RR_SIMVER` 49, `RR_ABI` 116; normative `rrsim.take_spawn`, `decide`, `reload`; `rrnav.combat`, `CIVIL_SHIPS`, `civil_spawn`; `rrsite.arrive`, `provoked`)
+
+The owner (2026-12-08), before encounters and missions: *"We'll use
+civilian ships shortly, as we are preparing for encounters and missions.
+Go ahead with them."* 22.13 left two gaps that needed a flight-sim
+change: the CIVILIAN site's ship, and the salvage sites made SPENT at the
+take (22.16). This section is the first. It replaces 19.9.4's CIVIL HOOK
+("RESERVED, not built") and 22.13's civil-ship item.
+
+#### 22.15.1 The DISPOSITION is the SPAWN's, not the hull's
+
+A ship's disposition is two bits of the spawn record's PROFILE byte
+(12.8, 20.8), beside the PARLEY's bit 7. So ANY hull can be placed
+civil and the same hull hostile elsewhere: a FEDS prowler is a patrol at
+a traffic site and an interceptor on a lane.
+
+| profile byte | name | what |
+|---|---|---|
+| bits 0-4 | the AI profile | 0 fighter, 1 gunship, 2 raider (3 or more reads 0, as before) |
+| bit 5, 20h | `SPAWN_FIGHTS` | with `SPAWN_CIVIL`: PROVOKED, it FIGHTS BACK (`AI_APPROACH`, a fight begun); clear: it FLEES (`AI_FLEE` with `LEAVE_T`: it turns, spools and jumps out, `RES_E_ESCAPED`) |
+| bit 6, 40h | `SPAWN_CIVIL` | the ship is CIVIL: it never fires until provoked |
+| bit 7, 80h | `SPAWN_PARLEY` | 20.8 (a civil spawn ignores it) |
+
+Until `RR_SIMVER` 49 a profile byte with bit 5 or 6 set read profile 0;
+no writer set either, so no recording moved for that reading.
+
+**What an encounter or mission author writes** to place a civil ship: a
+spawn record (NAV's `NVB_SPAWN`, 12.8: db 1, db the class \|
+`SPAWN_LIV`, db the profile \| `SPAWN_CIVIL` [\| `SPAWN_FIGHTS`], db the
+faction \| tier << 5, 3 x dw its place, db its pilot). The provocation
+choice is the one bit `SPAWN_FIGHTS`. NAV's `si_civil` (22.15.5) is the
+first writer and the worked example; a talk op that places one is the
+reserved `spawn` (20.10), owed with its first mission.
+
+#### 22.15.2 The simulation (`rrsim`, FLT)
+
+- **The block** grows a byte, **`edisp`** (offset 386; `FSIM_SIZE` 386
+  -> 387): the spawn's profile bits 5-6 and the spawn record's faction's
+  low four bits (`edisp = prof & 60h | fac & 15`). It is written at every
+  spawn and never changed after. FLT reads it at the provocation; NAV
+  reads its faction to record the fact (22.15.4).
+- **Two flag bits** of `flags`. **`SF_CIVIL` (08h)**: the ship present
+  is civil and unprovoked. The spawn of a `SPAWN_CIVIL` record sets it;
+  every other spawn, the provocation and a despawn clear it.
+  **`SF_PROV` (10h)**: a civil ship WAS provoked. The provocation sets
+  it; NAV clears it when it records the fact (22.15.4), and nothing else
+  does.
+- **The AI state `AI_CIVIL` (7)**, the spawn's with `SPAWN_CIVIL`. It
+  steers at nothing (its turns stay 0: no `steer`, no multiply) and wants
+  a quarter of its top speed (`fd_slow`). So it cruises along the heading
+  it was spawned with - along -z, past the player - until it leaves: out
+  past `R_BREAK` for `BREAK_TICKS` its encounter ends as any does
+  (`RES_P_ESCAPED`), and a SYSTEM flight dissolves it the next tick.
+  `AI_CIVIL` is not in `FIRING`, so its mounts never fire. **Its missile
+  seeker does not lock** (`enemy_seek` with `SF_CIVIL`: no `EV2_ELOCK`, no
+  missile warning). A player missile chasing it still meets its flares: a
+  civilian may defend itself.
+- **THE PROVOCATION** (`decide`, first, before the flee rule): with
+  `SF_CIVIL` and `hit_age < hit_mem` - the player DAMAGED it, by any hit
+  that goes through `damage()` (a round, a missile, the flak, an EMP,
+  TUSK's ram; not a plain bump) - `SF_CIVIL` clears and `SF_PROV` sets.
+  The state becomes `AI_APPROACH` with `SPAWN_FIGHTS` (FLT counts a FIGHT
+  BEGUN in `RRST_FIGHTS`, so VID speaks START, 13.5.2), or `AI_FLEE` with
+  `ai_timer` `LEAVE_T` without it. The flee rule and the recall then apply
+  as to any ship. `AI_CIVIL` is exempt from the recall: a civil ship far
+  off is never pulled into a fight.
+- **A civil spawn is no fight**: `RRST_FIGHTS` moves at the provocation
+  (FIGHTS) or never (FLEES), as a parley's moves at its engage.
+- **`EVT_TALK`**: LEAVE sends a civil ship away as it does a pirate
+  (`AI_FLEE`, `LEAVE_T`) and leaves it civil; ENGAGE does nothing to it.
+- **The racks' refill** (`reload`, 12.7.11) is a COMBAT rule (22.15.3):
+  a SYSTEM flight refills with no ship present OR a civil one.
+- **Cost**: a civil ship's decision is cheaper than any hostile's (22.15.7).
+
+#### 22.15.3 "An enemy present": every test, classified
+
+"Present" now means two things, and every reader says which:
+
+- **OBJECT**: a second ship is in the area, `SF_ENEMY` (FLT's
+  `FSF_ENEMY`), civil or not. It is drawn, targeted, scanned, collided
+  with and hit.
+- **COMBAT**: a HOSTILE ship is in the area, `SF_ENEMY` and not
+  `SF_CIVIL` (`rrnav.combat`). NAV's `NVF_CONTACT` IS this bit since
+  `RR_ABI` 116 (`nv_tick`'s step 5, `rrnav.nav_tick`), so every reader of
+  `NVF_CONTACT` reads COMBAT.
+
+| reader | where | means | so a civil ship |
+|---|---|---|---|
+| the tick's enemy stages (5-9, 9b, 10b, 11a, 12, the reortho) | FLT `fl_tick`, `rrsim.tick` | OBJECT | flies, is hit, bumps (unchanged) |
+| the enemy's fire | FLT, `FIRING` | (the AI state) | never fires: `AI_CIVIL` is not `FIRING` |
+| the enemy's seeker | FLT, `enemy_seek` | **COMBAT** (new) | never locks |
+| FRAME: object 0, its beams, the explosion's hull, the arbiter, the `R_FIGHT` clamp | FLT FRAME, `rrsim.frame_objects`, `fx_hull` | OBJECT | drawn and arbitrated as any ship |
+| the instruments' target (`RRSIF_NOTGT`, the TGT well, `E_SHDOWN`) | FLT FRAME | OBJECT | targetable: its shield and hull in the well |
+| the utilities' lamps and notes (PORTCULLIS's reach, THISTLE's burst, the jammed runner's note) | FLT FRAME | OBJECT | as any ship in reach |
+| `EVT_TALK` | FLT `fl_talk`, `talk_event` | OBJECT | LEAVE sends it off; ENGAGE nothing |
+| the racks' refill | FLT `fl_reload`, `rrsim.reload` | **COMBAT** (was OBJECT) | refills beside a civil ship |
+| NAV's CONTACT, `NVF_CONTACT` | NAV `nv_tick` step 5, `rrnav.nav_tick` | **COMBAT** (was OBJECT) | no contact: every row below that reads it |
+| the interception's sting and the PIRATE HAIL raised | SCR `nv_hupd` (`NVF_CONTACT` rising) | COMBAT | none; a provocation raises them |
+| the escape spool and the drive's `ESCAPE_HU` refusal (J, the spool) | NAV `nv_t_area`, `nv_t_spool`, `nv_engage` | COMBAT | the short spool: you may jump past traffic |
+| the overlay (NAV OFFLINE, `nv_eff`, its markers), the offer of here's action (dock, salvage) | NAV | COMBAT | the overlay and the offers work |
+| the selection's line | NAV FRAME | COMBAT | shown |
+| the map and the galaxy map (NAV OFFLINE in a fight) | SCR `nv_kmode` | COMBAT | open |
+| I (the inventory) and H (the tutorial): NOT IN CONTACT | SCR `nv_kinv`, `nv_khelp` | COMBAT | open |
+| R's `ENEMY NEAR` (a field's load), a pod's pick-up | SCR `nv_fsalvq` (`rrnavm.inc`), `rrpod.inc` | COMBAT | salvage and pick-up beside traffic |
+| the viewfinder never blinds a fighter (`nv_engaged`) | SCR | COMBAT | the viewfinder opens |
+| **the scanner's dot** (`nv_scanpos`: the selection's only with no ship) | NAV FRAME | **OBJECT** (was `NVF_CONTACT`) | the dot is the ship's (FLT's) |
+| **S: the ship's scan, else the selection's deep scan** | SCR `nv_kscan` | **OBJECT** (was `NVF_CONTACT`) | S scans the ship |
+| **the ship's scan: its hull and shield lines** | SCR `nv_pscan` (`rrnavp2.inc`) | **OBJECT** (was `NVF_CONTACT`) | shown |
+| **the ship's scan form's life** (8 s past the ship) | SCR `nv_cupd` | **OBJECT** (was `NVF_CONTACT`) | open while it is there |
+| the ship's scan: the faction flying it, its weapons, THREAT | SCR `nv_pscan`, `nv_sarm` | OBJECT | its faction (livery, else pilot), its weapons, and **`THREAT: NONE - CIVIL`** (22.15.6) |
+| the song's key (`combat`, 14.3) and its change test | SND `sn_poll0`, the service | **COMBAT** (was OBJECT) | the system's song plays on; a provocation turns it to `combat` |
+| FAST BACKDROPS: HERE's backdrop full only with no ship (11.7.2: the owner's "ship" is any second large object) | NAV `nv_full` | **OBJECT** | the backdrop stays fast |
+| the local object LARGE inside `DOCK_HU` (`nv_big`) | NAV | OBJECT | a second object: not grown |
+| `nv_depart`, the encounter left behind | NAV | OBJECT | gone, its `SF_CIVIL` with it |
+| a SYSTEM flight's dissolve at a result | FLT step 0 | (the result) | a civil ship that leaves ends its encounter as a runner's does |
+
+The COMBAT readers add `SF_CIVIL` to their test; the OBJECT readers
+are unchanged, except the four that read `NVF_CONTACT` to mean "a ship is
+there", which now read `FSF_ENEMY`.
+
+#### 22.15.4 THE FACT: "the player fired on faction F's civil ship" (`RRRN_CIVF`)
+
+A provoked civil ship is a fact a later wave reads (a mission's
+condition, a faction's standing, a bounty), so it is RECORDED, not
+interpreted: **`RRRN_CIVF`**, one byte of the RUN block at **278**, the
+first of the six reserved hooks, which are now 279-283 (`run_civf` 1 and
+`run_hooks` 5 in `rrgal`'s layout). It is SAVED with the run. **Bit f - 1
+is set when the player has damaged a civil ship of faction f** (1..8,
+`rrfac`'s ids). It only rises. A zeroed block (NEW RUN, and every v11
+save, whose reserved byte was 0) means "never", so REGULUS.SAV stays
+**v11**.
+
+**Who writes it**: NAV, at a run's tick start (`si_tick`, before the
+arrival test; `rrsite.provoked`). With `SF_PROV` set, it clears
+`SF_PROV`, ORs in the bit of the faction in `edisp`'s low four bits (0,
+or past 8: nothing recorded), and marks the segment's recording LOST
+(22.11's rule: the run block is not in a recording, and a provocation is
+a rare, player-made moment). In a Skirmish (no run) `SF_PROV` stays set
+and nothing reads it. No reputation is built and nothing reads the byte
+yet; a talk condition reading it (`ifcivf F`) would be its natural first
+reader and is not built.
+
+#### 22.15.5 Placed: the TRAFFIC and the CONTACT sites (`si_civil`, `rrsite.arrive`)
+
+A **CIVILIAN** (TRAFFIC) or **DISCUSSION** (CONTACT) site's ARRIVAL
+(22.10: NAV's `si_tick`, the site VISITED) writes a CIVIL spawn record,
+`si_civil`, in `si_fight`'s shape:
+
+- **the faction**: the site's holder (0: the record's primary), as a
+  FIGHT's;
+- **the hull and its provocation choice**: `rrnav.CIVIL_SHIPS`, a row a
+  faction, four hulls picked by the sim's seed bits 6-7 (no draw, as the
+  ladder's bit 6), each with its choice. The data is
+  REGULUS-FACTION-SHIPS 2's and 19.9.4's `CIVIL_TRAFFIC` (`F` FIGHTS
+  BACK, else FLEES; `+` its faction's livery):
+
+| faction | its ships (picks 0, 1, 2, 3) | |
+|---|---|---|
+| 1 THE MERIDIAN GUILD | liner, bulker, liner, bulker | passenger and bulk lines: flee |
+| 2 GORSE CO | mattock F, skip, jerrycan, skip | the mattock "does not flee" |
+| 3 SCALLYWAGS LOCAL 9 | magpie+ F, jalopy F, magpie+ F, jalopy F | a salvage crew minding its business |
+| 4 THE FEEDERATION | prowler F, picket F, prowler F, picket F | the law has no civilians: a PATROL |
+| 5 THE ORG | dropvan, dropvan, dropvan, dropvan | delivery: flees |
+| 6 THE KLANG | talon F x 4 | warriors at peace until struck |
+
+  A faction of 0 or past the table reads row 1's. NAV's `nv_civil` is 24
+  bytes, a byte a hull: the class \| `SPAWN_LIV` (80h) \| 40h for FIGHTS.
+- **the profile**: `SPAWN_CIVIL`, with `SPAWN_FIGHTS` and profile 0
+  (fighter) for a FIGHTS hull, else profile 2 (raider);
+- **the place**: `CIV_X` 800 hu abeam (400 m), `CIV_Z` 6,000 hu ahead
+  (3 km, where the site's POI is at the arrival, `ARRIVE_HU`), so it
+  passes the player at 400 m and never through it;
+- **the tier and the pilot**: the node's tier and the holder's pilot, a
+  FIGHT's (the scan's faction line reads the pilot's, 21.2, unless the
+  hull flies a livery);
+- `NP_EVT` is NOT set: no INTERCEPTED, nobody intercepted you.
+
+Both kinds' POI is R3D's own POD (`MDL_POD`, 4). CONTACT's was the
+beacon prop (18), and a prop hull beside a prop local object needs the
+second guest slot (19.9, 11.6.1), which this does not build. CONTACT's
+talk says a ship, not a beacon, is calling. **The rest of both flows is
+as it was**: the talk opens at the arrival (SCR's `nv_sitet`, 22.10) and
+the site is SPENT then.
+
+**C on a civil ship** (SCR `nv_kcomm`: no hail raised, in a run, a civil
+ship present) opens the traffic's chatter, `SITECIV` (speaker none),
+rather than HERE's station hail. Anywhere else C is as before. A civil
+hail raised on the message line is not built: the site's own talk at the
+arrival is its hail.
+
+**The playbot** (`rrplay`) does not fly to sites yet. Its `intercept`
+refuses to fight a civil spawn (`CIVIL_NOT_TARGET`), so a civil ship is
+never fought by its policy the day a site flow reaches it.
+
+#### 22.15.6 The scan
+
+S on a civil ship is the SHIP's scan (22.15.3), as a hostile's: its
+faction, its pilot, its hull and shield, its weapons (it IS armed), and
+a THREAT line that reads **`NONE - CIVIL`** in place of the hull's tier
+word (SCR's `nv_sarm`, `nv_s_civ`). Provoked, the line is the hull's
+word again.
+
+#### 22.15.7 Versions and costs
+
+`RR_SIMVER` **49** (the block's `edisp`, the profile byte's bits, the AI
+state, the seeker, the refill). `RR_ABI` **116** (`FS_edisp`,
+`FSF_CIVIL`, `FSF_PROV`, `RRRN_CIVF`, `NVF_CONTACT`'s meaning,
+CONTACT's model). `GENVER` 8 and REGULUS.SAV v11 do not move.
+
+**What a civil ship costs a tick**: its DECISION is the provocation's two
+tests and `fd_slow`, against a `steer` (two `imul`s and the turn's
+compares) in every hostile state but EVADE; the rest of its tick (the
+view on phase 1, its zero turns, its motion, the envelope, every hit
+test) is a hostile's instruction for instruction, and its phase-2 seeker
+is skipped. So **a civil ship never costs more than a hostile**. The
+rows and the bytes are 22.16.4's.
+
+### 22.16 A SITE'S CONTENT TAKEN: SPENT at the take, not at the visit (`RR_ABI` 116; normative `rrsite.take_spent`, `rrship.work_take`)
+
+#### 22.16.1 How the sites wave left it
+
+22.10 made a site SPENT at its ARRIVAL for a FIGHT, at its TALK'S OPEN
+for the talking kinds, and never for SALVAGE, MINE, DERELICT and RICH
+ROCK: those are taken by R (the salvage key, SCR's `nv_kwork`, 12.10.10),
+OUTSIDE the tick, and the take only marked the place WORKED in the
+stations' run table, keyed by node and POI INDEX. That had two faults:
+the site was shown again at every entry (VISITED, never SPENT), and a
+site's POI index is not its own - the sites are appended in id order
+after the record's own POIs, so another site of the node shown at the
+same index on a later visit read as WORKED and could not be taken.
+
+The take is not the flight simulation's: it is a run-block edit SCR
+makes when R is pressed, and the tick replays only its animation and its
+pod (`EVT_SALVAGE`). So "the flight sim reports the content gone" is, as
+built, SCR's take writing the site table itself - the same two bits
+`nv_sitet` writes - and no `RR_SIMVER` moves for it.
+
+#### 22.16.2 What TAKEN means, by kind
+
+| kind | taken when | partial progress | SPENT by |
+|---|---|---|---|
+| WRECKAGE (SALVAGE) | R's take lands: the SCRAP in the hold | none: a take is whole or refused (`HOLD FULL` changes nothing), so leaving and coming back finds it VISITED and whole | SCR `nv_kwork` |
+| DERELICT | R's take lands (its SCRAP; its pod, a WRECK's one in four) | as WRECKAGE | SCR `nv_kwork` |
+| ORE SEAM (MINE) | R's take lands: the ROCK in the hold | as WRECKAGE | SCR `nv_kwork` |
+| RICH VEIN (RICH ROCK) | R's take lands | as WRECKAGE | SCR `nv_kwork` |
+| FUEL DUMP (FUEL CACHE) | its talk's taking choice (`SIPHON IT`) is made | leaving the talk without it (LEAVE IT, Esc) leaves the site VISITED: its talk opens again at the next arrival | SCR `nv_sitet`, after the talk |
+| STASH | its talk's taking choice (`CRACK IT OPEN`) | as FUEL DUMP | SCR `nv_sitet` |
+| STORES (DEPOT) | its talk's taking choice (`BUY FOOD`) | as FUEL DUMP | SCR `nv_sitet` |
+| TRAFFIC, CONTACT, DISTRESS | the talk opens (22.10, unchanged) | - | SCR `nv_sitet` |
+| HOSTILES (FIGHT) | the arrival (22.10, unchanged) | - | NAV `si_tick` |
+
+**A site's take is not WORKED**: at a POI that is a site (its byte 9's
+kind) `nv_kwork` marks the SITE SPENT and writes no WORKED record, and
+`nv_pworked` reads a site POI's `SIF_SPENT` as worked (the offer's line
+and R's refusal); a plain WRECK or BELT is WORKED as before. **The talk's
+taking choice** sets the talk flag **`TF_TAKEN` (15)** (`set 15`,
+`rrtalk.TF_TAKEN`, reserved for this: `--check` refuses it outside the
+three take talks). SCR's `nv_sitet` opens such a talk with the flag
+cleared and the POI noted (`nv_stake`) instead of spending the site; its
+next SYSTEM frame after the talk, finding the flag set, clears it and
+SPENDS the site. A HERE change forgets the note. The DERELICT's
+guaranteed pod and the RICH VEIN's doubled units (22.13) are still owed.
+
+#### 22.16.3 How a SPENT site shows
+
+- **This visit**: its POI stays in the record with `SIF_SPENT`; the
+  system map's marker is in `LAB`, its short scan's THREAT line reads
+  `SPENT` (22.3); the salvage offer is gone and R says `NOTHING TO
+  SALVAGE`.
+- **The next entry**: a SPENT site is not appended (22.9), so it is on no
+  map and no Tab.
+- **The INTEL page** (22.14.5): line 3 lists KNOWN and VISITED sites
+  only, so a spent site leaves it; `SITES  NONE KNOWN` when none is left.
+- The table's state is SPENT (3) and never falls (22.4).
+
+`rrsite.take_spent(run, rec, node, poi)` is the reference (the table's
+bits and the POI's flag); SCR's `nv_sspend` is the one routine both
+`nv_sitet` and `nv_kwork` call.
+
+#### 22.16.4 Checks, bytes, rows
+
+**The rows** (host, exact, under unicorn's 8086 against the reference):
+
+| row | what it holds 22.15 and 22.16 to | red arm, watched go red |
+|---|---|---|
+| `regulus-civil-exact` | `fl_sim` against `rrsim.tick`, both blocks every tick: a liner and a FEDS prowler cruised past, a liner provoked (FLEES), a mattock and a talon provoked (FIGHT BACK, `RRST_FIGHTS` at the provocation); `fl_reload` beside a civil ship, a hostile and none; the instructions a tick | the spawn's `FAI_CIVIL`; the provocation's `jz` |
+| `regulus-site-exact` | a TRAFFIC/CONTACT arrival's spawn record byte for byte as `rrsite.arrive`; a provoked ship's `RRRN_CIVF` bit as `rrsite.provoked` | the CIVF `or`; `nv_civil`'s hulls swapped |
+| `t_regulus_salv` | R at every salvage site (192 cases) as `work_take` + `take_spent`, then NOTHING TO SALVAGE | the site test jumped over |
+| `regulus-intel-sites` | `nv_sitet`: a take talk deferred to `TF_TAKEN`, then SPENT; a HERE change forgets it | the take range doctored |
+| `t_regulus_text` | a civil ship's SCAN: HULL, SHIELD, `NONE - CIVIL` | (the existing arms) |
+| `t_regulus_talk` | `rrtalk --check` refuses flag 15 outside a take talk's `set` | `set 15` in SITECIV |
+| `t_regulus_sim` | the three civil recordings (`civil-fighter-liner-s3-pass`, `-flees`, `civil-fighter-mattock-s3-fights`) and the 49 others remade | |
+| `t_regulus_play` | `rrplay` passes a civil ship by (`CIVIL_NOT_TARGET`) | |
+
+**What a tick costs**, measured by `regulus-civil-exact` (instructions
+through `fl_sim`, the cases above): a civil ship **412 mean, 787 worst**,
+a hostile **534 mean, 1381 worst**.
+
+**The bytes** (image; base is the tip this wave was cut from):
+
+| module | before | after | | where it went |
+|---|---|---|---|---|
+| `rrflt` | 25077 | 25194 | +117 | the disposition, the provocation, `fd_civil`, the seeker and refill gates. W1 rises to 26 KB (idle 914) |
+| `rrnav` | 27254 | 27443 | +189 | `si_civil`, the CIVF record, `nv_civil`. M2 idle 50 |
+| `rrscr` | 26842 | 27007 | +165 | `nv_sspend`, the take deferral, the scan's civil lines, the hail. M3 idle 565 |
+| `rrsnd` | 8238 | 8243 | +5 | the song key's COMBAT test |
+
+Group 1 (the flight half) packs to 64199 bytes, **314 short of a second
+read**; the launch claim is 386 KB (one more, W1's), 409 of 454 with the
+spine. REGULUS.O88 278446 bytes; the 360 KB disk 275 of 354 clusters.
+
+**The MartyPC rows the change reaches** (named, not run in the wave):
+`regulusflight`, `regulus-talk`, `regulussong`, `regulus-salvage`,
+`regulus-arrival`, `regulusnav`, `regulusnavkeys`, `regulusframe`,
+`regulus-pod`, `regulus-lane`, `regulusmods`, `regulus-run-save`.

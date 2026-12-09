@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrtlk.asm - REGULUS RUN's TALK module (slot M5)
 ;
-; THE STATION'S PAGES, split off STN (REGULUS-SPEC 19.13.2, RR_ABI 116): the
+; THE STATION'S PAGES, split off STN (REGULUS-SPEC 19.13.2, RR_ABI 117): the
 ; TUTORIAL and every CONVERSATION (the backstory, a hail, a station's talk)
 ; drawn in the whole viewscreen, the talk engine with its conditions and
 ; actions (rrtalk.inc, REGULUS-SPEC 20), the intel and site words a talk
