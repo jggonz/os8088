@@ -61,6 +61,8 @@ In full screen the mouse turns and fires as well.
   system. Start the 286-and-later system instead.
 - **"Need 3MB extended RAM"** means there is not enough memory free above the
   first megabyte. Close other programs or add memory.
+- **"Needs a newer os8088"** means the system on this disk is older than
+  DOOM. Install the current os8088, then start DOOM again.
 - **"No DOOM WAD found"** means no game data is in the folder.
 - If DOOM stops with a message in its window, it has hit a fault; close the
   window and start it again.

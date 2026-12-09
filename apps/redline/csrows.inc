@@ -243,8 +243,8 @@ cs_probe1:
     jne .skipcpu
     jmp short .ali
 .p386:
-    cmp byte [cs_tier], CPU_386     ; CSP_PICK22: a 386 only, and picked
-    jne .skipcpu
+    cmp byte [cs_tier], CPU_386     ; CSP_PICK22: a 386 or later, and picked
+    jb .skipcpu
 .ali:
     cmp byte [cs_aliased], 0        ; ...and only when they are not the PIC
     je .run

@@ -272375,7 +272375,9 @@ implemented entirely in `section .mega` with state in `MEGA_SEL_MXT` (above
 conventional resident bytes** in `kern_mega`.
 
 - Both verbs refuse (`CF = 1`) on every real-mode kernel and on `kern_mega`
-  below `CPU_386` (286 machines).
+  below `CPU_386` (286 machines). The test is `[cpu_tier] >= CPU_386`, never
+  equality: every 386-class CPU and every later one passes, the 386SX, the
+  386DX, the 486 and the Pentium alike.
 - `MEGA32_CTX` (30 bytes, caller's DS:SI):
   - `+0x00` `dw cs32`: 32-bit code selector from `SEG_FLAT32` (`ds32 = cs32 + 8`)
   - `+0x02` `dw host_cb`: near offset in caller's 16-bit CS (0 = none) for synchronous 32→16 host callbacks
@@ -272399,7 +272401,8 @@ conventional resident bytes** in `kern_mega`.
 ### 141.3 Package layout, arena, and refusal paths
 
 - `apps/doom/doom.asm` assembles `DOOM.O88` (`OS88_HIGH | OS88_HIGHMEM | OS88_F_ICON`, `PKG_MEGA` arm). On non-mega kernels or below `CPU_386`, `doom_entry` toasts `"Needs kern_mega + 386+"` and returns `CF = 1` (§20.18, §47).
-- Arena claim: `OSAPI_MEM_HUGE` with `HUGE_NOBRIDGE` (`BX = HUGE_NOBRIDGE`), sizing dynamically up to 6,144 KB (minimum 2,560 KB). If the pool lacks 2,560 KB contiguous, `doom_entry` toasts `"Need 2.5MB extended RAM"` and refuses cleanly.
+- Arena claim: `OSAPI_MEM_HUGE` with `HUGE_NOBRIDGE` (`BX = HUGE_NOBRIDGE`), sizing dynamically up to 8,192 KB (`DM_MAX_KB`), leaving 128 KB of the pool to the kernel. If the pool lacks 3,072 KB (`DM_MIN_KB`) plus that 128 KB contiguous, `doom_entry` toasts `"Need 3MB extended RAM"` and refuses cleanly.
+- Flat pair: `SEG_FLAT32` over the arena (§141.2). A refusal toasts its reason from `AX`. `4` is `"Out of LDT selectors"`, and `2` or `3` is `"32-bit segment refused"`. Any other `AX` is `"Needs a newer os8088"`. A `kern_mega` older than the verb (before #456) refuses `BL = 15` with `AX` unchanged, which still holds the KB asked. `PKG_FMT` did not change, so the loader does not stop an old install from starting a `DOOM.O88` that the Wire or a copy brought to it (§20.2.0.1).
 - `DOOM32.BIN` is read from the launch folder (or `\DOOM\`) into the flat arena at offset `0x1000` using the huge claim's 64 KB window selectors, followed by zeroed BSS, a 64 KB stack at the top of the arena, and DOOM's zone heap (`Z_Init`) occupying the remaining contiguous megabytes.
 - IWAD discovery: opens the argument file (`OSAPI_ARG_FILE`) if launched on a `.WAD`, else searches the launch folder and `\DOOM\` / `C:\` for `DOOM1.WAD`, `DOOM.WAD`, `DOOM2.WAD`, `FREEDOOM1.WAD`, `FREEDOOM2.WAD`. Lumps are read on demand through the host callback using `OSAPI_FILE_READ_SEQ` / `OSAPI_FILE_READ_AT`.
 
@@ -272570,6 +272573,13 @@ changed and copies the rest from memory.
     `[rc_scb0]` × `rc_bat_h + 1` rows. The columns are the stage's plus one
     byte on each side (`rc_stage_xs`), because a fighter's stroke can land a
     pixel past the stage edge.
+
+  The layer and the stage are reached through `rc_cache_sub`, which asks
+  `OSAPI_SEG` `SEG_SUB` for "the claim + paragraphs" on every transfer and
+  never adds paragraphs to `[rc_cseg]` itself. On kern_mega the claim is a
+  selector, and that sum loaded into a segment register is a #GP (§50.6.11).
+  Each new layout gives the claim back and claims again, so the sub-selectors
+  of the old layout go with it.
 
   On VGA's 384 × 285 board the claim is 35 KB, and on CGA's 26 KB.
   `rc_cache_size` claims it only while `MEMP_AVAIL` leaves `RC_CACHE_SPARE`

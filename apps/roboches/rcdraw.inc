@@ -1074,8 +1074,8 @@ rc_layer_put:
     push di
     push bp
     push es
-    mov ax, [rc_cseg]
-    add ax, [rc_lpara]
+    mov ax, [rc_lpara]
+    call rc_cache_sub
     mov es, ax
     jmp short rc_cache_put.go
 
@@ -1092,8 +1092,8 @@ rc_stage_put:
     push di
     push bp
     push es
-    mov ax, [rc_cseg]
-    add ax, [rc_spara]
+    mov ax, [rc_spara]
+    call rc_cache_sub
     mov es, ax
     call rc_stage_row               ; DI = row offset, AX = stride
     mov si, rc_band
@@ -1157,8 +1157,9 @@ rc_layer_get:
     push di
     push bp
     push es
-    mov bp, [rc_cseg]
-    add bp, [rc_lpara]
+    mov ax, [rc_lpara]
+    call rc_cache_sub
+    xchg bp, ax
     jmp short rc_cache_get.go
 
 rc_stage_get:
@@ -1170,8 +1171,9 @@ rc_stage_get:
     push di
     push bp
     push es
-    mov bp, [rc_cseg]
-    add bp, [rc_spara]
+    mov ax, [rc_spara]
+    call rc_cache_sub
+    xchg bp, ax
     call rc_stage_row
     mov si, di
     mov di, rc_band
@@ -1200,6 +1202,23 @@ rc_get_core:
     jnz .lp
     pop ds
     jmp short rc_xfer_pop
+
+; rc_cache_sub - AX = paragraphs into the cache -> AX = a segment based there:
+; OSAPI_SEG's SEG_SUB, never `[rc_cseg] + paragraphs`. On kern_mega the claim
+; is a SELECTOR and that sum is no selector at all - the #GP RobotChess took
+; on every 386+ (SPEC.md 50.6.11, 142.1.2); a real-mode kernel answers the
+; sum. Asked per transfer, as [rc_cseg] is read per transfer: the same window
+; asked again is the same selector, and every one goes with the claim, which
+; rc_cache_size gives back at each new layout. Clobbers BX, CX, DX and ES -
+; every caller has saved them and sets them again. A refusal (kern_mega's LDT
+; full) answers the claim's own base: the wrong rows, never a fault
+rc_cache_sub:
+    mov dx, [rc_cseg]
+    mov bl, SEG_SUB
+    xor cx, cx                      ; to the claim's end
+    call OSAPI_SEG                  ; DX = the part's segment
+    xchg ax, dx
+    ret
 
 ; rc_cache_row - DI = cache offset of canvas row [rcv_y0], AX = [rc_cstr]
 ; (clobbers DX)

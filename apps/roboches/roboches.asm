@@ -1214,8 +1214,9 @@ rc_commit_pending:
 ; -----------------------------------------------------------------------------
 ; rc_cache_size - after a layout: the scene cache (SPEC.md 142.1.2) is one
 ; byte per 8 canvas pixels, [rc_bw]/8 by [rc_bh] (about 30 KB at most). It is
-; claimed only from a heap that keeps 32 KB more free beside it, kept while it
-; is big enough, and its rows are stale until the next whole-board render
+; claimed only from a heap that keeps 32 KB more free beside it, claimed again
+; at every layout (rc_cache_sub's selectors go with the old claim), and its
+; rows are stale until the next whole-board render
 ; ([rc_cok]). No claim: every frame is composed in full, as it always was.
 ; preserves: every register
 ; -----------------------------------------------------------------------------
@@ -1255,11 +1256,9 @@ rc_cache_size:
     mov [rc_spara], ax
     pop cx
     add ax, cx                      ; all three
-    cmp word [rc_cseg], 0
-    je .claim
-    cmp ax, [rc_cparas]
-    jbe .out                        ; the claim we hold still fits
-    mov dx, [rc_cseg]
+    cmp word [rc_cseg], 0           ; a new layout gives the claim back
+    je .claim                       ; even when it still fits: its parts'
+    mov dx, [rc_cseg]               ; SEG_SUB selectors go with it
     call OSAPI_MEM_FREE
     mov word [rc_cseg], 0
 .claim:
@@ -1277,7 +1276,6 @@ rc_cache_size:
     call OSAPI_MEM_P                ; DX = base, AX = paragraphs granted
     jc .out
     mov [rc_cseg], dx
-    mov [rc_cparas], ax
     mov ax, rc_cache_moved          ; it moves (SPEC.md 66): one word names it
     call OSAPI_MEM_MOVABLE
 .out:
@@ -2644,7 +2642,6 @@ RC_BYTE rc_wk_row
 
 ; The scene cache (SPEC.md 142.1.2) and an animation frame's dirty box
 RC_WORD rc_cseg                     ; 0 = none
-RC_WORD rc_cparas
 RC_WORD rc_cstr                     ; bytes per cached row = rc_bw / 8
 RC_BYTE rc_cok                      ; every cached row is the scene's
 RC_WORD rc_next_tick                ; rc_pace's deadline
