@@ -20,7 +20,12 @@ Host only:
     topic window (RRK_MAX), whose node entries are the talks' own bytes;
   * RED ARMS, watched go red: a roll that draws from a stream which moves
     between calls (the run's own) re-rolls a place; a pack with a byte
-    changed is refused; a record placing an ITEM at a place is refused.
+    changed is refused; a record placing an ITEM at a place is refused;
+  * (E6, 23.17) THE FIFTY: the shipped pool is fifty records over every
+    faction and the factionless, the set roll on the real pack fits and
+    loads the core sets, and every page of every talk renders inside the
+    card in both forms at the narrowest and widest amounts - red arms: a
+    set one record short, a page one cell too wide.
 """
 import os
 import struct
@@ -114,5 +119,59 @@ except ValueError:
 # RED ARM 3: ONE ship and ONE big item - an ITEM at a place is refused
 r = E.read_record(E.record_bytes(dict(trig=E.TRIG_ARRIVE, places=1 << 3, spawn=E.SP_ITEM, node=0)))
 check(not E.rec_ok(r), "RED ARM: an ITEM spawned at a place is refused")
+
+# (E6, REGULUS-SPEC 23.17) THE FIFTY as shipped: the records, the factions,
+# the set roll on the REAL pack, and every page of every talk on the card
+import rrtalk as R                                          # noqa: E402
+
+
+def fifty(sets):
+    """-> (records, factions met, problems): the shipped sets' pool, every
+    talk's every node rendered in both forms at the narrowest and widest
+    amounts, a row past the card's cells or rows a problem"""
+    recs, facs, bad = 0, set(), []
+    for sd in sets:
+        recs += len(sd["recs"])
+        for r in sd["recs"]:
+            facs.add(r.get("sfac", 0))
+        facs.update(k + 1 for k in range(6) if sd["facs"] >> k & 1)
+        ts = E.set_talks(sd)
+        raw = E.chunk_of(ts)
+        nodes = {}
+        for k in range(raw[6]):
+            kind, i, off = struct.unpack_from("<BBH", raw, 12 + 4 * k)
+            if kind == 1:
+                nodes[i] = R.read_node(raw, off)
+        ids = E.chunk_ids(ts)
+        for t in ts:
+            for nd in t["nodes"]:
+                r = nodes[ids[(t["name"], nd["name"])]]
+                for form, f in R.FORMS.items():
+                    for v in ([10, 1], [99999, 99]):
+                        rows = R.page(r, form, R.ctx_new(v=v, svc_not=8))[0]
+                        if len(rows) > f["rows"] or any(len(x) > f["cells"] for x in rows):
+                            bad.append("%s.%s %s" % (t["name"], nd["name"], form))
+    return recs, facs, bad
+
+
+n, facs, bad = fifty(E.SETS)
+eq(n, 50, "the shipped pool: fifty standalone encounters", why="wave E6's brief (23.17)")
+eq(sorted(facs), list(range(7)), "the fifty: every faction and the factionless")
+eq(bad, [], "the fifty: every page of every talk on the card, both forms, any amount")
+SPK, SD = E.pack_dir(E.ship_pack())
+for gs in (3, 11, 29, 40):
+    o = E.roll_sets(gs, G.galaxy(gs), SD, BUDGET)
+    check(sum(SD[i]["bytes"] for i in o) <= BUDGET and {1, 2} <= {SD[i]["id"] for i in o},
+          "galaxy %d: the shipped sets' roll fits the run's RAM, the core sets loaded" % gs)
+# RED ARM 4: a set one record short is not fifty; a page one cell too wide
+# is refused (the render is a check, not a dump)
+short = [dict(sd, recs=sd["recs"][:-1]) if sd["id"] == 11 else sd for sd in E.SETS]
+check(fifty(short)[0] != 50, "RED ARM: a set one record short is not the fifty")
+_page = R.page
+R.page = lambda *a, **k: ([x + "#" * 40 for x in _page(*a, **k)[0]],) + _page(*a, **k)[1:]
+try:
+    check(fifty([E.SETS[-1]])[2] != [], "RED ARM: a page past the card is refused")
+finally:
+    R.page = _page
 
 done("t_regulus_enc")

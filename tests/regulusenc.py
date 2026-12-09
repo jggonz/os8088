@@ -34,6 +34,16 @@ fails the premise rather than the feature.
      then CLOSE CHANNEL: LEAVE, the trader gone;
   2. J to the beacon again: it ARRIVES (HERE the beacon), nothing fires.
 
+--leg fifty (the row `regulus-enc-fifty`, E6, REGULUS-SPEC 23.17): ten of
+  the fifty FORCED in turn at the home system's places - their weight alone
+  in the pool, the place's bit cleared: EVFLARE and FEDFORM at the sun,
+  EVPROBE and MERCOUR (SHORT, a guild courier) at a planet, GORLOST (a GORSE
+  ship) and SCWTIP (SHORT, LOCAL 9) at another, ORGRECALL (an ORG ship) and
+  EVSPILL (SHORT, at once) at a third, KLAPOET and EVLOOP at the beacon.
+  Each opens on ITS record's node (a ship's after its hail and C), the
+  window its chunk, Esc ends it, the ship goes, SYSTEM. ENCRED=1 (every
+  weight 0) fails every one. ENCONLY=A,B runs those alone.
+
 THE BASE (E5, REGULUS-SPEC 23.15): at each talk's open the topic window is
 the talk's chunk byte for byte (unpacked against the base staged in front of
 it) and THE RUN'S RAM holds the base; the event leg SAVES and CONTINUES
@@ -44,7 +54,7 @@ picked) - each leg's first check FAILS. ENCBASERED=1 zeroes THE BASE in
 THE RUN'S RAM before the talk that is checked - its window check FAILS.
 ENCSHOTS=dir keeps the glass.
 
-    python3 tests/regulusenc.py --leg event|hail [--machine os8088_xt_vga]
+    python3 tests/regulusenc.py --leg event|hail|fifty [--machine os8088_xt_vga]
 """
 import os
 import re
@@ -164,12 +174,25 @@ def topic_ids():
     return {"RRTK_" + c["talk"]: r["node"] for c, r in zip(E.CORE, E.core_pool())}
 
 
+POOL = []
+CORE_TALKS = {c["talk"] for c in E.CORE}
+
+
+def talk_of(r):
+    """a pool record's talk: its set's `k`-th record (rrenc.pool_of)"""
+    return next(sd for sd in E.SETS if sd["id"] == r["set"])["recs"][r["k"]]["talk"]
+
+
 def premise(tag):
     """rrenc's entries at the seed's home system: {poi: talk}"""
     import t_regulus_encmod as T            # (unicorn: NAV's own SELFTEST)
     m = T.I.Mod("rrnav")
     m.verb(K["RRV_INIT"])
     pool = T.pool_of(GSEED, G.galaxy(GSEED))["pool"]
+    POOL[:] = [dict(r, talk=talk_of(r)) for r in pool]
+    # (E6) the CORE legs weigh E1-E2's seven alone (RG.enc_weights' list):
+    # every other record of the pool 0, as the guest will hold it
+    pool = [r if r["talk"] in CORE_TALKS else dict(r, weight=0) for r in POOL]
     m.verb(K["RRV_SELFTEST"], GSEED, 1 << 8)
     home = m.st(T.RUN + K["RRRN_NODE"], 1)[0]
     m.verb(K["RRV_SELFTEST"], 0, (2 << 8) | home)
@@ -179,7 +202,7 @@ def premise(tag):
     for i in range(sy[3]):
         e = E.poi_entry(GSEED, home, i, pois[i], sy[14], sy[13], pool, 0, False, pois=pois)
         if e is not None:
-            out[i] = E.CORE[e]["talk"]       # (the pool is CORE then HAILS: E.CORE's order)
+            out[i] = pool[e]["talk"]
     print("regulusenc: %s: seed %04X node %d: the entries %r" % (tag, GSEED, home, out),
           flush=True)
     return home, out
@@ -415,6 +438,79 @@ def leg_hail(m, p, tag, home, ent, red):
           % (tag, nv.here, bool(ship(m, p)), ne_state(m, p), bc))
 
 
+# (E6, REGULUS-SPEC 23.17) THE FIFTY ON THE GLASS: ten of wave E6's records,
+# every faction's voice and the factionless, each FORCED - its weight alone
+# in the pool, its place's WHERE YOU HAVE BEEN bit cleared - at a home-system
+# place whose arrival roll hits: (talk, POI)
+FIFTY_LOOK = (("EVFLARE", 0), ("FEDFORM", 0), ("EVPROBE", 1), ("MERCOUR", 1),
+              ("GORLOST", 3), ("SCWTIP", 3), ("ORGRECALL", 5), ("EVSPILL", 5),
+              ("KLAPOET", 7), ("EVLOOP", 7))
+
+
+def vclear(m, p, node, poi):
+    """the place's WHERE YOU HAVE BEEN bit cleared, the tanks full"""
+    a = K["RRST_RUN"] + K["RRRN_VMAP"] + 2 * node
+    w = struct.unpack("<H", bytes(RG.state_read(m, p, a, 2)))[0] & ~(1 << poi)
+    sa = p.block()["segs"]["STATE"] << 4
+    m.pause()
+    try:
+        m.write(sa + a, struct.pack("<H", w))
+        RG.fuel_full(m, sa)                 # (ten jumps: no DRY drop-out on the way)
+    finally:
+        m.run()
+
+
+def leg_fifty(m, p, tag, home, ent, red):
+    npoi = RG.state_read(m, p, K["RRST_SYS"], 16)[3]
+    del ent
+    only = os.environ.get("ENCONLY")
+    for talk, poi in FIFTY_LOOK:
+        if only and talk not in only.split(","):
+            continue
+        k = next((i for i, r in enumerate(POOL) if r["talk"] == talk), None)
+        if not check(k is not None, "%s: %s is not in seed %04X's pool: the premise moved"
+                     % (tag, talk, GSEED)):
+            continue
+        r = POOL[k]
+        if NK.nav_now(m, p).here == poi:            # (away first, nothing weighed)
+            RG.enc_weights(m, p, 0)
+            HA.jump_to(m, p, tag, 2, npoi)
+        RG.enc_weights(m, p, 0 if red else [0] * k + [r["weight"]])
+        vclear(m, p, home, poi)
+        HA.jump1(m, p, tag, poi, npoi)
+        spawn = r["spawn"] & 7
+        if spawn:                                   # a SHIP: its hail, C
+            line = hail_line(m, p)
+            p.wait_ticks(20)
+            shot(m, tag, "f-%s-hail" % talk.lower())
+            check(line.endswith(b" C:ANSWER"), "%s: %s: the hail: the line %r" % (tag, talk, line))
+            open_by_c(m, p, tag, talk)
+        else:
+            try:
+                p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "%s's talk" % talk, 10.0)
+            except M.MartyError:
+                pass
+            p.wait_ticks(40)
+        p.wait_ticks(150)                           # (the page typed out)
+        shot(m, tag, "f-%s-talk" % talk.lower())
+        node, spk, _, v = talk_block(m, p)
+        ok = check(p.block()["mode"] == K["RRMO_HOLD"] and node == r["node"]
+                   and bool(spk & K["RRTS_PILOT"]) == bool(spawn),
+                   "%s: %s at POI %d (%s): mode %d, the talk's node %d speaker %d (want HOLD, "
+                   "node %d, %s)" % (tag, talk, poi, E.TRIG_NAMES[r["trig"] & 7],
+                                     p.block()["mode"], node, spk, r["node"],
+                                     "the pilot" if spawn else "nobody"))
+        if ok:
+            window(m, p, tag, talk, "%s's talk" % talk)
+            print("regulusenc: %s: %s at POI %d: open, V %r" % (tag, talk, poi, v), flush=True)
+        talk_until(m, p, ["Escape"] * 8, talk)
+        if spawn:
+            check(ship_gone(m, p), "%s: %s: the ship did not go after the talk" % (tag, talk))
+        shot(m, tag, "f-%s-after" % talk.lower())
+        check(p.block()["mode"] == K["RRMO_SYSTEM"], "%s: %s: after the talk mode %d, not SYSTEM"
+              % (tag, talk, p.block()["mode"]))
+
+
 def main():
     need(RG.RF.SYSIMG)
     need(RG.RF.GAMEIMG)
@@ -446,7 +542,7 @@ def main():
         RG.calm(m, p, None)             # (no interception's draw; every
                                         # encounter's weight 0 - each leg
                                         # sets the ones it is about)
-        (leg_event if leg == "event" else leg_hail)(m, p, tag, home, ent, red)
+        {"event": leg_event, "hail": leg_hail, "fifty": leg_fifty}[leg](m, p, tag, home, ent, red)
     fails = FAILS + HA.FAILS
     if fails:
         print("regulusenc: %d FAILED" % len(fails))
@@ -454,7 +550,9 @@ def main():
     print("regulusenc: OK - %s: %s" % (tag, "an arrival event at once at the sun, a planet's "
           "tender that holds and hails, nothing at a place again" if leg == "event" else
           "a SHORT intercept: the jump pulled out short, a trader that holds and hails, the "
-          "beacon arrived at after"))
+          "beacon arrived at after" if leg == "hail" else
+          "wave E6's ten forced - every faction's voice and the factionless - each opened "
+          "on its node, its chunk in the window, ended, the ship gone"))
 
 
 if __name__ == "__main__":

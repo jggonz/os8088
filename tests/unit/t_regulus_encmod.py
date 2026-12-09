@@ -441,8 +441,11 @@ def shorts(m, seeds):
                 m.poke(NAV + V["NVB_P"], struct.pack("<3h", ps[0] - stand + 8, ps[1], 0))
                 _, cf = m.near("ne_stand", ds_state=True)
                 vis = struct.unpack("<H", m.st(VMAP + 2 * nd, 2))[0]
-                if not cf or m.st(NE_STATE, 1)[0] != NES_SHIP or not (vis >> i) & 1 or \
-                        m.st(NAV + V["NVB_SPAWN"], 1)[0] != 1:
+                # (E6, 23.17) a SHORT with no ship (EVMINES, EVSPILL: the talk at
+                # once, out in the open): the TALK state, no spawn
+                ship = pool[want]["spawn"] & 7
+                if not cf or m.st(NE_STATE, 1)[0] != (NES_SHIP if ship else NES_TALK) or \
+                        not (vis >> i) & 1 or m.st(NAV + V["NVB_SPAWN"], 1)[0] != (1 if ship else 0):
                     bad.append("seed %04X node %d POI %d: inside the stand-off: CF %d NE %d bits %04X"
                                % (gs, nd, i, cf, m.st(NE_STATE, 1)[0], vis))
                     return bad, n

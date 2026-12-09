@@ -4929,6 +4929,24 @@ SOAK = [
         "THE BASE blotted: the window FAILS. --machine for CGA and Hercules",
         needs=("marty", "nasm", "unicorn"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-09: about 3 min wall on the XT's VGA, 4-core box, beside a
+    # unicorn row)
+    Row("regulus-enc-fifty", "soak", py("tests/regulusenc.py", "--leg", "fifty"), 200.0,
+        "REGULUS-SPEC 23.17 (ENCOUNTERS E6, THE FIFTY): a real NEW RUN 2A17 "
+        "on the XT's VGA, LEAVE, the zones calmed; ten of wave E6's records "
+        "FORCED in turn at the home system - each its weight alone in the "
+        "pool, its place's bit cleared, the tanks full: EVFLARE and FEDFORM "
+        "at the sun, EVPROBE and MERCOUR (SHORT, a MERIDIAN courier) at a "
+        "planet, GORLOST (a GORSE ship) and SCWTIP (SHORT, LOCAL 9), "
+        "ORGRECALL (an ORG ship) and EVSPILL (SHORT, at once), KLAPOET and "
+        "EVLOOP at the beacon - each opens on ITS record's node (a ship's "
+        "after its hail and C), the window its chunk, Esc ends it, the ship "
+        "goes, SYSTEM. Also the guest's set roll with the six FACTION sets "
+        "(23.17.3): a pool without them fails the premise. Red (ENCRED=1): "
+        "every weight 0 - nothing opens, every leg FAILS. --machine for CGA "
+        "and Hercules",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-dockface", "soak", py("tests/regulusdockface.py"), 90.0,
         "REGULUS-SPEC 21.8.1 (THE DOCKMASTER'S FACE): a real NEW RUN on CGA, "
         "a lone Hercules and VGA - the backstory's DOCKMASTER ORRIN and the "

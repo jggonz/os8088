@@ -26855,6 +26855,69 @@ at one with something and at a gate) - the sets change WHAT is picked,
 not how often. `RG.calm` / `enc_weights(0)` now zero EVERY record of the
 pool, and a weight list zeroes every record past it.
 
+### 23.17 AS BUILT: THE FIFTY (wave E6 part B, 2026-12-09; `RR_ABI` 139; no new code)
+
+The owner: *"Lets start by building out 50 different standalone
+encounters."* Content only: records in `tools/rrenc.py` (`FIFTY`, `E6_SETS`)
+and talks in `apps/regulus/art/encounters/`; NAV, TLK and the spine are as
+23.16 left them. **BALANCE IS NOT SET** - every value a placeholder;
+docs/plans/regulus-encounters/CATALOGUE.md (GENERATED, `rrenc.py
+catalogue`) is the row-per-encounter table.
+
+**23.17.1 THE SETS.** Eight sets join E1-E2's two; id 3 stays the MISSIONS
+set's (24.14), so wave E6 takes 4-11. A faction set rolls only where its
+faction holds a node (`ER_FACS` 0 in its records, the SET's `facs` bit):
+
+| id | set | file | faction | records | packed bytes |
+|---|---|---|---|---|---|
+| 4 | SKIES | `skies.txt` | any | 10 | 1,889 |
+| 5 | DEBRIS | `debris.txt` | any | 7 | 1,482 |
+| 6 | THE GUILD | `guild.txt` | MERIDIAN | 5 | 1,077 |
+| 7 | THE MINE | `mine.txt` | GORSE CO | 5 | 1,093 |
+| 8 | LOCAL 9 | `local9.txt` | SCALLYWAGS | 4 | 944 |
+| 9 | TOLLS | `tolls.txt` | THE FEDS | 4 | 1,083 |
+| 10 | THE PROGRAMME | `programme.txt` | THE ORG | 4 | 946 |
+| 11 | THE HALL | `hall.txt` | THE KLANG | 4 | 982 |
+
+With CORE (875), HAILS (964) and the base (1,901) REGULUS.ENC is **13,340
+bytes** (7,167 with E1-E2's sets alone at batch 1), and `regulus360.img`
+**245 of 354 clusters** (238 at batch 1; 236 before wave E6). THE RUN'S RAM
+(23.6.4, 17,488): the run-start roll's largest load over galaxies 0-39 is
+**12,292 bytes** - the roll stops at the budget, so a later set only
+displaces, never overflows.
+
+**23.17.2 THE AUTHORING RULES the fifty keep** (held by `rrtalk.check`,
+`rrenc --selfcheck` and `t_regulus_enc`):
+- ONE ship OR one big item a record (23.3) - no encounter depends on a ship
+  and a station together; a ship ARRIVEs only where 23.16.5 can hold the
+  place (never a beacon).
+- A faction set's talks are in that faction's voice, UPPER CASE, inside the
+  narrow card (25 x 16 cells, a label 23 with its `(NEED n RES)`); a
+  `$`-amount counts as five digits.
+- A ship's talks under `topic PARLEY` (the pilot's speaker), the events
+  before it - a `topic` line applies to every talk after it.
+- `need` is a condition only: the goods are taken with `take`.
+- Only EXISTING goods are named (the goods wave had not landed on this
+  branch); items: GOVERNOR, TUSK, REPRIEVE, PRIESTHOLE, QUIVER.
+- THE BASE (23.15): natural words, the library's keys only where they read
+  naturally.
+
+**23.17.3 A ROLL FIX the fifty found (NAV, +2 bytes).** E1-E5's sets all
+had `facs` 0, so the run-start roll's galaxy facts were never read for a
+decision. `ne_pool` (and the placement's walk) took a node's byte 3 whole as
+its holder, but `rrgal.galaxy_bytes` packs the first secondary (bits 3-5)
+and the fuel roll (bits 6-7) above the holder's three bits: a shift by the
+whole byte left most factions out of the mask, so at 2A17 only THE HALL of
+the six faction sets could load. Both reads take `and cl, 7` now, the
+model's `nd['faction']`. `t_regulus_encmod`'s POOL check (the guest's RUN'S
+RAM against `ram_load`, byte for byte) is the row that goes red without it
+- it did, at byte 19, on every seed.
+
+**23.17.4 Not in the fifty.** No `ROUTE` intercept (23.16.4); no hull
+damage; no mission hooks (`canmsn`, `rep`, `branch` are the missions'
+talks'). `ne_rep` still answers 0 though `RRRN_STAND` exists since `RR_ABI`
+138 - its read is one wave's decision, not content's.
+
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 
 The owner (2026-12-09): *"I think all of this works, lets build the mission

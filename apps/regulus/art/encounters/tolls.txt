@@ -1,0 +1,110 @@
+# Regulus Run - ENCOUNTER SET 9, TOLLS (REGULUS-SPEC 23.6, 23.16, 23.17):
+# THE FEEDERATION's voice - forms, permits, regulations by number, and
+# a very small kindness filed in triplicate. One event with nobody aboard
+# (a Feederation buoy at a sun), then ships that HOLD and hail. {0} / {1}
+# are the record's V0 / V1 scaled by the place's tier, a REWARD nudged by
+# the run's standing with the Feederation (23.16.2).
+#
+# FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+
+talk FEDFORM
+esc last
+
+node BUOY
+who none
+title A FEEDERATION BUOY
+text A FEEDERATION BUOY ORBITS THE STAR, BLINKING. ITS MESSAGE: "SOLAR
+text OBSERVATION FORM 88 IS OVERDUE. ANY CITIZEN MAY FILE IT. A FEE IS
+text PAID FOR FILING."
+choice FILE FORM 88 -> FILED
+choice IGNORE THE BUOY -> END
+
+node FILED
+who none
+title A FEEDERATION BUOY
+text YOU LOOK AT THE STAR AND WRITE: "IT IS STILL THERE." THE BUOY ACCEPTS
+text THIS. {0} CREDITS ARRIVE, WITH A RECEIPT FOR THE RECEIPT.
+choice ONWARD : givecr $0 -> END
+
+topic PARLEY
+
+talk FEDCENS
+
+node HAIL
+who pilot
+text THIS IS {NAME}, FEEDERATION CENSUS. YOU HAVE BEEN SELECTED TO BE
+text COUNTED. BEING COUNTED IS MANDATORY. IT TAKES ONE QUESTION.
+choice ASK IT -> ASK
+choice I'D RATHER NOT -> RATHER
+
+node ASK
+who pilot
+text QUESTION ONE: ARE YOU ALIVE? PLEASE ANSWER IN THE BOX PROVIDED.
+choice YES -> DONE
+choice IT DEPENDS -> DEPENDS
+
+node DEPENDS
+who pilot
+text "IT DEPENDS" IS NOT ONE OF THE BOXES. I HAVE TICKED "YES" FOR YOU. IT
+text WAS THE CLOSER BOX.
+choice THANK YOU -> DONE
+
+node DONE
+who pilot
+text YOU HAVE BEEN COUNTED. A CENSUS PAYMENT OF {0} CREDITS IS MADE TO
+text EVERY CITIZEN COUNTED. NOBODY KNOWS WHY. IT IS IN THE REGULATIONS.
+choice THANK YOU : givecr $0; leave -> END
+
+node RATHER
+who pilot
+text REFUSING THE CENSUS IS AN OFFENCE UNDER REGULATION 9. THE PENALTY IS
+text TO BE COUNTED ANYWAY, MORE FIRMLY.
+choice ALL RIGHT, ASK -> ASK
+choice NO : fight -> END
+
+talk FEDSPEED
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION GATE CONTROL. YOU WERE CLOCKED TWO PER CENT
+text OVER THE POSTED SPEED. IT IS POSTED HERE, WHERE YOU COULD NOT SEE IT.
+text THE FINE IS {0} CREDITS.
+choice PAY THE FINE : ifcr $0; takecr $0 -> PAID
+choice THE SIGN IS HIDDEN -> SIGN
+choice NOT PAYING : fight -> END
+
+node SIGN
+who pilot
+text YOUR COMPLAINT ABOUT THE SIGN IS NOTED. A COMPLAINT IS FORM 31. THE
+text FILING FEE BRINGS THE TOTAL TO {1} CREDITS.
+choice PAY {1} : ifcr $1; takecr $1 -> PAID
+choice WITHDRAW IT -> WITHDRAW
+
+node WITHDRAW
+who pilot
+text WITHDRAWING A COMPLAINT IS FORM 32. IT IS FREE. THE ORIGINAL FINE
+text STANDS: {0} CREDITS.
+choice PAY THE FINE : ifcr $0; takecr $0 -> PAID
+choice NOT PAYING : fight -> END
+
+node PAID
+who pilot
+text PAYMENT LOGGED. THE LANE IS YOURS. PLEASE OBSERVE THE SPEED YOU
+text CANNOT SEE.
+choice CLOSE CHANNEL : leave -> END
+
+talk FEDREPR
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION PROCUREMENT. WE ORDERED ONE REPRIEVE AND WERE
+text SENT TWELVE. THE SURPLUS MUST BE DISPOSED OF BY REGULATION 61.
+para
+text REGULATION 61 SAYS "SOLD". {0} CREDITS.
+choice BUY ONE, {0} CR : ifcr $0; room REPRIEVE 1; takecr $0; give REPRIEVE 1 -> SOLD
+choice NO THANKS : leave -> END
+
+node SOLD
+who pilot
+text DISPOSED OF. ELEVEN TO GO. HAVE A REGULATED DAY.
+choice CLOSE CHANNEL : leave -> END

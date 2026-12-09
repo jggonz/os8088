@@ -7378,6 +7378,62 @@ dock.
 checks), whose red arms were watched go red: with the KILL-successor rule
 disabled in the packer, the row fails on both the selfcheck and the set.
 
+## Encounters, wave E6 part B: the fifty (`RR_ABI` 139, 2026-12-09)
+
+**The ask.** *"Lets start by building out 50 different standalone
+encounters."* E1-E2 had shipped seven. Wave E6 adds forty-three, in eight
+sets, and changes no code: records in `tools/rrenc.py`, talks in
+`apps/regulus/art/encounters/`. Balance was explicitly not the goal, so
+every amount is a placeholder and the catalogue says so in its first line.
+
+**A set per voice.** Two sets roll in any space: SKIES (things that happen
+to you at a sun, a planet, a nebula or a comet) and DEBRIS (what the last
+ship left at a wreck, a beacon, a belt or a gate). Six belong to one
+faction each and roll only where it holds a node: THE GUILD (MERIDIAN -
+the cargo must flow, every kindness is invoiced), THE MINE (GORSE CO -
+safety first, an incident every shift), LOCAL 9 (the SCALLYWAGS as a
+union with tea breaks and dues), TOLLS (THE FEDS - forms, buoys,
+censuses), THE PROGRAMME (THE ORG - surveys, samples, recalls, upgrades)
+and THE HALL (THE KLANG - poets, duels, feasts). The set's own faction
+bit does the work, so a KLANG encounter cannot happen in GORSE space and
+no record has to say so.
+
+**Small rules found by breaking them.** A `topic PARLEY` line applies to
+every talk after it, so a file puts its no-ship events first and its
+ships after. `need FOOD 1` is a condition, not a transaction - the goods
+also need a `take`. A label is measured with its `(NEED n RES)` suffix
+and a `$`-amount counts as five digits, so several choices were cut
+shorter than they read on the page. `room` cannot name jump fuel. All of
+these are refused by `rrtalk.check` at build time, which is where they
+were met.
+
+**Numbering above the missions.** The missions wave had claimed set id 3
+for its MISSIONS set while this wave was being written, so the eight sets
+are ids 4-11. Merging it also put TLK - the talk engine - at 14,417
+bytes: the missions' 86 and part A's 77 together are 81 bytes past its
+14 KB slot. The slot was raised to 15 KB in the budget test, named as the
+owner's to accept or send back.
+
+**A bug the content found.** The first look on the glass forced ten
+encounters and none fired. The guest's pool held twenty-eight records, not
+fifty: of the six faction sets only THE HALL had loaded. Every set before
+this wave rolled in any galaxy, so NAV's reading of which factions a galaxy
+holds had never decided anything - and it read a node's faction byte whole,
+when the galaxy packs two other fields above the faction's three bits. Two
+bytes of NAV (`and cl, 7`, twice) put the guest back on the model, and the
+existing pool row, which compares the guest's memory with the model's byte
+for byte, was red without them on every seed.
+
+**Measured.** REGULUS.ENC 13,340 bytes (7,167 before the fifty);
+`regulus360.img` 245 of 354 clusters (236 before); the run-start roll's
+largest load 12,292 of THE RUN'S RAM's 17,488 bytes. A host render of
+every page of every talk in both card forms at the narrowest and widest
+amounts found nothing off the card (`t_regulus_enc`, with a red arm that
+widens a page by one cell). On the glass, a new leg of the encounter row
+(`regulusenc.py --leg fifty`) forces ten of them in turn at the home
+system - every faction's voice and the factionless - on VGA, CGA and
+Hercules.
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture
