@@ -34,8 +34,8 @@ and 11 file reads, 3.4 s of decoding.
 | Same offsets in every R3D and VID build | landed, REGULUS-SPEC 7.5.1: 9,840 bytes |
 | The everything part: one LZB stream of everything every machine loads, and one kit part per adapter | in work |
 | Each machine reads only its own portrait store | part of the kit |
-| Maths tables generated at INIT | in work |
-| CGA portraits derived from the 16-colour store | pending the owner's look at how close the result is |
+| R3D's maths tables generated at INIT | landed, REGULUS-SPEC 11.4.1: 2,192 bytes, +32 resident bytes a build. NAV, SCR, SND and STN's tables were skipped: each needs bss and RAM its slot does not have |
+| CGA portraits derived from the 16-colour store | approved; follows the everything part. The host prototype is pixel-identical on all 18 pilots. About 4.2KB with LZ4, 3.4KB with LZB, for an estimated 0.4 to 0.6 s at a CGA door |
 | Window picture stored chunky | to follow the everything part |
 
 ## Held in reserve
@@ -87,7 +87,8 @@ saves about 5.5KB packed (estimated; 4.0KB measured on the props alone).
 | LZSA2 | −13.6% | 2.20 to 2.34 | 342 |
 | LZB as shipped | −12.8% | 3.00 to 3.14 | 156 |
 
-A point between LZ4 and LZB exists but is small. Adopting LZSA1 OS-wide
+The codec work is not Regulus work and is handed off in
+[LZ-CODEC-HANDOFF.md](LZ-CODEC-HANDOFF.md). In short: a point between LZ4 and LZB exists but is small. Adopting LZSA1 OS-wide
 would need a package-header format change, because all eight flag bits are
 taken. Two cheaper findings came out of the same work: a token-priced LZ4
 parse decodes 3 to 11% faster for +0.1% bytes with no format change, and
