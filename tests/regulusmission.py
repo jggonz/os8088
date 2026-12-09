@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""regulusmission - Regulus Run's MISSIONS taken off the STATION'S BOARD and
+a DOCK step's talk before the station menu (REGULUS-SPEC 24.9, 24.6; wave
+M4, the row `regulus-mission`) played on the emulated XT - CGA, Hercules and
+VGA in turn (--only cga|herc|vga: one). NEW RUN 2A17 docked at its home
+station:
+
+  0. the menu's MISSIONS at the home (MERIDIAN's: nothing a tier-0 station
+     of theirs posts) - the BOARD with every {B} `-`, st_bn 0; Esc; LEAVE;
+     the station's faction byte in the system record written GORSE CO.'s
+     (NEW RUN's seed is the title's, and GORSE's SPARE PUMP is the one
+     mission a tier-0 station posts); the re-hail's REQUEST DOCKING;
+  1. the menu's MISSIONS (live in a run, not NO MISSIONS YET): Enter opens
+     TLK's BOARD talk - its page TYPED and laid on a canvas equal to
+     rrtalk.page with {B1}-{B3} the rows tools/rrmsn.py's Run.board draws
+     for this station (the node, its POI, the faction, DRY, the jumps, the
+     log) and board_row labels; TLK's st_bo / st_bn its offers exactly;
+  2. Enter (the text out), Enter on {B1}: `board 1` - the offer's own talk
+     in REGULUS.ENC's chunk (the speaker the encounter topic, the node the
+     header's), {0} the offer's pay; TAKE THE JOB: `mission 0` - the log's
+     slot 0 is Run.act's, the crate (I_MSN0) in the hold; ON MY WAY: the
+     STATION menu again, NAV's chunk descriptor as it was;
+  3. the log written as WANTED: 1 PIRATE would leave it with its pirate
+     gone - slot 1 at step 2, a DOCK at the giver (this station); LEAVE,
+     the re-hail's REQUEST DOCKING: the DOCK step's talk MG3CLAIM opens
+     BEFORE the station menu (its node the step's); CLAIM THE BOUNTY: the
+     slot freed, DONE 1, the credits + the pay, THE FEDS +1, SCALLYWAGS -1;
+     REQUEST DOCKING: the station menu.
+
+MSNRED=1 is the red arm: slot 1 written at step 1 (the SHORT hunt, not the
+DOCK) - no talk opens on docking and step 3 FAILS. MSNSHOTS=dir keeps the
+glass (build/regulus-proto/missions/ when unset).
+
+    python3 tests/regulusmission.py [--only cga|herc|vga]
+"""
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import os88marty as M                                       # noqa: E402
+import os88ui                                               # noqa: E402
+import regulusarrival as RA                                 # noqa: E402
+import regulusgen as RG                                     # noqa: E402
+import regulushold as RH                                    # noqa: E402
+import regulusnavkeys as NK                                 # noqa: E402
+import rrenc as E                                           # noqa: E402
+import rrgal as G                                           # noqa: E402
+import rrmsn as MS                                          # noqa: E402
+import rrprobe                                              # noqa: E402
+import rrship as R                                          # noqa: E402
+import rrtalk as TK                                         # noqa: E402
+from os88fixture import need                                # noqa: E402
+
+K = rrprobe.K
+GSEED = 0x2A17
+GORSE = 2
+MLOG = K["RRST_RUN"] + K["RRRN_MLOG"]
+HOLD = K["RRST_RUN"] + K["RRRN_HOLD"]
+CRED = K["RRST_RUN"] + K["RRRN_CREDITS"]
+ECHK = K["RRST_NAV"] + K["RRNV_ECHK"]
+TALK = K["RRST_TALK"]
+FEDS, SCW = 4, 3
+ADAPTERS = (("cga", "os8088_5150_cga_gla", "lo"),
+            ("herc", "os8088_5150_herc_gla", "herc"),
+            ("vga", "os8088_xt_vga", "lo"))
+FAILS = []
+
+
+def check(cond, msg):
+    if not cond:
+        FAILS.append(msg)
+        print("regulusmission: FAIL " + msg, flush=True)
+    return cond
+
+
+def shot(m, tag, name):
+    d = os.environ.get("MSNSHOTS") or os.path.join(ROOT, "build", "regulus-proto", "missions")
+    os.makedirs(d, exist_ok=True)
+    wd, ht, data = m.fbuf(0)
+    M.write_png_rgb(os.path.join(d, "%s-%s.png" % (tag, name)), wd, ht, data)
+
+
+def model(g):
+    """the pool as the guest loads it (CORE sets first: the same indices at
+    any machine's budget), the missions' names on their headers -> Run"""
+    ld = E.ram_load(GSEED, g, open(os.path.join(ROOT, "build", "rrgen", "regulus.enc"),
+                                   "rb").read(), 49232)
+    pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
+    hs = [pi for pi, r in enumerate(ld["pool"])
+          if r["set"] == E.MSN_SET["id"] and r["trig"] == E.TRIG_MISSION]
+    for ms, pi in zip(E.MSNS, hs):
+        pool[pi]["name"] = ms["name"]
+    return MS.Run(g, GSEED, pool), {ms["name"]: pi for ms, pi in zip(E.MSNS, hs)}
+
+
+def tlk(m, p, name, n=1):
+    seg = p.block()["slots"]["M5"][0]
+    return bytes(m.read((seg << 4) + RA.tl().label(name), n))
+
+
+def card(rows):
+    return {r: "".join(c).rstrip() for r, c in enumerate(rows)}
+
+
+def board_is(m, p, lst, tag, rows, form, brows):
+    """the BOARD node on the card equal to rrtalk.page, {B1}-{B3} Run.board's"""
+    name = RA.stn(m, p, lst, "st_tname", 10).split(b"\0")[0].decode("latin-1")
+    ctx = TK.ctx_new(name=name, svc_not=RA.stn(m, p, lst, "st_tsvn")[0])
+    ctx["board_rows"] = brows
+    nd = TK.topic_nodes("HAILS")[TK.START("BOARD")]
+    want, side, _l, _c = TK.page(nd, form, ctx)
+    if side is not None:
+        x0, x1 = TK.box_cells(form, side)
+        for r in range(TK.TOP, TK.TOP + TK.FORMS[form]["bh"]):
+            rows[r][x0:x1] = [" "] * (x1 - x0)
+    got = card(rows)
+    for r, w in enumerate(want):
+        check(got.get(r, "") == w, "%s: the BOARD: row %d %r (rrtalk %r)" % (tag, r, got.get(r), w))
+    print("regulusmission: %s: the board %r" % (tag, [got.get(r, "") for r in range(len(want))]),
+          flush=True)
+
+
+def open_board(m, p, lst, tag, form, run, cells, nrows, sel, shotn):
+    """MISSIONS on the station menu: the BOARD typed, checked against
+    Run.board for this station -> (offers, the talk's ctx, NAV's chunk)"""
+    seg4 = p.block()["slots"]["M4"][0]
+    rb = RG.run_block(m, p)
+    st = lambda nm: bytes(m.read((seg4 << 4) + lst.bss(nm), 1))[0]     # noqa: E731
+    run.m[:] = RG.state_read(m, p, MLOG, MS.MSN_BYTES)
+    c = TK.ctx_new()
+    c.update(set=3, here=rb[K["RRRN_NODE"]], poi=rb[G.run_at("run_flags") + 1] - 1,
+             sfac=st("st_sfac"), dry=bool(st("st_svc") & K["RRSS_JFUEL"]),
+             jumps=struct.unpack_from("<H", rb, K["RRRN_JUMPS"])[0])
+    board = run.board_of(c)
+    while bytes(m.read((seg4 << 4) + sel, 1))[0] < R.M_MISSIONS:
+        NK.key(p, "ArrowDown", "to MISSIONS")
+        p.wait_ticks(2)
+    echk0 = RG.state_read(m, p, ECHK, 6)
+    rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
+    check(RA.stn(m, p, lst, "st_pgk")[0] == 2 and tlk(m, p, "st_bn")[0] == len(board),
+          "%s: MISSIONS: the pages %d, st_bn %d (want the talk, %d rows)"
+          % (tag, RA.stn(m, p, lst, "st_pgk")[0], tlk(m, p, "st_bn")[0], len(board)))
+    bo = tlk(m, p, "st_bo", 24)
+    got = []
+    for r in range(tlk(m, p, "st_bn")[0]):
+        b = bo[8 * r:8 * r + 8]
+        pay, v1 = struct.unpack("<HH", b[1:5])
+        got.append(dict(hdr=b[0], pay=pay, v1=v1, tnode=b[5], back=bool(b[6]), ord=b[7]))
+    wk = [{k: o[k] for k in ("hdr", "pay", "v1", "tnode", "back", "ord")} for o in board]
+    check(got == wk, "%s: the board's offers: guest %r, rrmsn %r" % (tag, got, wk))
+    board_is(m, p, lst, tag, rows, form, c["board_rows"])
+    shot(m, tag, shotn + "-board")
+    return board, c, echk0
+
+
+def one(tag, machine, form, lst):
+    red = bool(os.environ.get("MSNRED"))
+    SP, SH = RG._maps()
+    g = G.galaxy(GSEED)
+    run, names = model(g)
+    cells, nrows = (56, 26) if form == "herc" else (32, 16)
+    sel = lst.bss("st_sel")
+    with os88ui.boot(RG.RF.SYSIMG, apps=RG.RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = RG.door(ui, m, w)
+        if not RG.new_run_here(m, p, SH, tag, gseed=GSEED, docked=True):
+            sys.exit(1)
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"] and d["slots"]["M4"][1] == K["RRM_STN"],
+               "NEW RUN docked", 30.0)
+        p.wait_ticks(6)
+        RG.intro_past(m, p)
+        p.wait_ticks(4)
+        # 0. the home station (MERIDIAN's): nothing posted - every {B} `-`
+        board, c, echk0 = open_board(m, p, lst, tag, form, run, cells, nrows, sel, "m0")
+        check(board == [] and tlk(m, p, "st_bn")[0] == 0, "%s: the home station's board: "
+              "rrmsn %r, st_bn %d (want nothing posted)" % (tag, c["board_rows"],
+                                                           tlk(m, p, "st_bn")[0]))
+        NK.key(p, "Escape", "Esc: NOTHING FOR ME")
+        p.wait(lambda d: RA.stn(m, p, lst, "st_scr")[0] == 1, "the station menu again", 20.0)
+        p.wait_ticks(6)
+        # the station written GORSE CO.'s (the system record's faction byte,
+        # as a GORSE station's reads): THE SPARE PUMP posted on re-docking
+        NK.key(p, "Escape", "LEAVE")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+        p.wait_ticks(40)
+        RG.state_poke(m, p, K["RRST_SYS"] + 16 + 16 * c["poi"] + 10, bytes([GORSE]))
+        RG.rehail_dock(m, p, tag)
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"] and d["slots"]["M4"][1] == K["RRM_STN"],
+               "re-docked", 30.0)
+        p.wait_ticks(6)
+        # 1. MISSIONS: the BOARD
+        board, c, echk0 = open_board(m, p, lst, tag, form, run, cells, nrows, sel, "m1")
+        check(board and board[0]["hdr"] == names["THE SPARE PUMP"],
+              "%s: rrmsn's board at %d/%d (faction %d): %r (want THE SPARE PUMP first)"
+              % (tag, c["here"], c["poi"], c["sfac"], c["board_rows"]))
+        if not board:
+            return
+        here, spoi = c["here"], c["poi"]
+        # 2. {B1}: the offer, TAKE THE JOB, ON MY WAY (each Enter on a page
+        # whose text is out takes the selected choice: the first)
+        run.act(c, "board", [1])
+        o = board[0]
+        rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
+        hdr = run.header(o["hdr"])
+        v0 = struct.unpack("<H", RA.stn(m, p, lst, "st_tv0", 2))[0]
+        check(RA.stn(m, p, lst, "st_tnode")[0] == hdr["node"]
+              and RA.stn(m, p, lst, "st_tspk")[0] & K["RRTS_ENC"] and v0 == o["pay"],
+              "%s: {B1}: node %d (want the offer's %d), speaker %02X (want the encounter "
+              "topic), {0} %d (want %d)" % (tag, RA.stn(m, p, lst, "st_tnode")[0], hdr["node"],
+                                            RA.stn(m, p, lst, "st_tspk")[0], v0, o["pay"]))
+        txt = " ".join(" ".join(card(rows).values()).split())
+        check("%d CREDITS" % o["pay"] in txt and "SPARE" in txt,
+              "%s: the offer's page names the pay %d and the spare: %r" % (tag, o["pay"], txt))
+        shot(m, tag, "m2-offer")
+        rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
+        shot(m, tag, "m3-taken")
+        run.act(c, "mission", [0])
+        run.give_cargo(c, 1)
+        lg = RG.state_read(m, p, MLOG, MS.MSN_BYTES)
+        hold = RG.state_read(m, p, HOLD, 64)
+        txt = " ".join(" ".join(card(rows).values()).split())
+        check(lg[:MS.ML_SIZE] == bytes(run.m[:MS.ML_SIZE]) and MS.I_MSN0 in hold[0::2]
+              and "CRATE'S ABOARD" in txt,
+              "%s: TAKE THE JOB: slot 0 %s (rrmsn %s), the crate %s, the page %r"
+              % (tag, lg[:MS.ML_SIZE].hex(), bytes(run.m[:MS.ML_SIZE]).hex(),
+                 "held" if MS.I_MSN0 in hold[0::2] else "MISSING", txt))
+        NK.key(p, "Enter", "Enter: ON MY WAY")
+        p.wait(lambda d: RA.stn(m, p, lst, "st_scr")[0] == 1, "the station menu again", 20.0)
+        p.wait_ticks(6)
+        check(RG.state_read(m, p, ECHK, 6) == echk0, "%s: the talk's end: NAV's chunk %s "
+              "(want %s back)" % (tag, RG.state_read(m, p, ECHK, 6).hex(), echk0.hex()))
+        shot(m, tag, "m4-menu")
+        # 3. the DOCK step's talk before the menu
+        pi = names["WANTED: 1 PIRATE"]
+        ent = bytearray(MS.ML_SIZE)
+        ent[:8] = bytes([3, pi, (1 if red else 2) | MS.MLS_RES, here, spoi, here, spoi, 5])
+        struct.pack_into("<H", ent, MS.ML_PAY, 900)
+        RG.state_poke(m, p, MLOG + MS.ML_SIZE, bytes(ent))
+        lg0 = RG.state_read(m, p, MLOG, MS.MSN_BYTES)
+        cr0 = struct.unpack("<I", RG.state_read(m, p, CRED, 4))[0]
+        NK.key(p, "Escape", "LEAVE")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+        p.wait_ticks(40)
+        claim = run.step(pi, 2)["node"]
+        RG.rehail_dock(m, p, tag)
+
+        def talk(d):
+            return (d["mode"] == K["RRMO_STATION"] and RA.stn(m, p, lst, "st_scr")[0] != 1
+                    and RA.stn(m, p, lst, "st_tnode")[0] == claim)
+        try:
+            p.wait(talk, "the DOCK step's talk", 20.0)
+        except M.MartyError:
+            pass
+        RA.typed(m, p, lst, lambda: None, cells, nrows)     # (its typing out)
+        shot(m, tag, "m5-claim")
+        if not check(RA.stn(m, p, lst, "st_scr")[0] != 1 and RA.stn(m, p, lst, "st_pgk")[0] == 2
+                     and RA.stn(m, p, lst, "st_tnode")[0] == claim
+                     and RA.stn(m, p, lst, "st_tspk")[0] & K["RRTS_ENC"],
+                     "%s: docking with a DOCK step here: st_scr %d, the pages %d, node %d, "
+                     "speaker %02X (want the talk - MG3CLAIM's %d, the encounter topic - "
+                     "before the menu)" % (tag, RA.stn(m, p, lst, "st_scr")[0],
+                                          RA.stn(m, p, lst, "st_pgk")[0],
+                                          RA.stn(m, p, lst, "st_tnode")[0],
+                                          RA.stn(m, p, lst, "st_tspk")[0], claim)):
+            return
+        rows, n = RA.typed(m, p, lst, lambda: m.key("Enter"), cells, nrows)
+        shot(m, tag, "m6-paid")
+        lg = RG.state_read(m, p, MLOG, MS.MSN_BYTES)
+        cr = struct.unpack("<I", RG.state_read(m, p, CRED, 4))[0]
+        st = lambda b, f: b[MS.O_STAND + f - 1] - 256 if b[MS.O_STAND + f - 1] & 0x80 \
+            else b[MS.O_STAND + f - 1]                                    # noqa: E731
+        txt = " ".join(" ".join(card(rows).values()).split())
+        check(lg[MS.ML_SIZE:2 * MS.ML_SIZE] == bytes(MS.ML_SIZE)
+              and lg[MS.O_MDONE] == lg0[MS.O_MDONE] + 1 and cr == cr0 + 900
+              and st(lg, FEDS) == st(lg0, FEDS) + 1 and st(lg, SCW) == st(lg0, SCW) - 1
+              and "900 CREDITS" in txt,
+              "%s: CLAIM THE BOUNTY: slot 1 %s (want free), DONE %d (%d), credits %d (%d + 900), "
+              "FEDS %d (%d + 1), SCALLYWAGS %d (%d - 1), the page %r"
+              % (tag, lg[MS.ML_SIZE:2 * MS.ML_SIZE].hex(), lg[MS.O_MDONE], lg0[MS.O_MDONE] + 1,
+                 cr, cr0, st(lg, FEDS), st(lg0, FEDS), st(lg, SCW), st(lg0, SCW), txt))
+        NK.key(p, "Enter", "Enter: REQUEST DOCKING")
+        try:
+            p.wait(lambda d: RA.stn(m, p, lst, "st_scr")[0] == 1, "the station menu", 20.0)
+        except M.MartyError:
+            pass
+        p.wait_ticks(6)
+        check(p.block()["mode"] == K["RRMO_STATION"] and RA.stn(m, p, lst, "st_scr")[0] == 1,
+              "%s: REQUEST DOCKING: mode %d, st_scr %d (want the station menu)"
+              % (tag, p.block()["mode"], RA.stn(m, p, lst, "st_scr")[0]))
+        shot(m, tag, "m7-menu")
+        print("regulusmission: %s: the board, {B1} taken, the DOCK talk before the menu, paid"
+              % tag, flush=True)
+
+
+def main():
+    need(RG.RF.SYSIMG)
+    need(RG.RF.GAMEIMG)
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+    lst = RH.Lst()
+    for tag, machine, form in ADAPTERS:
+        if only and tag != only:
+            continue
+        one(tag, machine, form, lst)
+    if FAILS:
+        print("regulusmission: %d FAILED" % len(FAILS))
+        sys.exit(1)
+    print("regulusmission: OK")
+
+
+if __name__ == "__main__":
+    main()

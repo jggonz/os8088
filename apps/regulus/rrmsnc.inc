@@ -250,8 +250,152 @@ ms_load:
 
 %endif
 
+%ifdef MS_NAME
+; ms_name - AL = a header's pool index, DI -> 16 bytes of ours: its NAME
+; (24.2.2: the set's end less 16 x (k + 1), k the headers before it in its
+; set; the set's bytes its READ LIST row's), DI past it; AL the header's
+; byte 1 (its steps, its type << 4). CF=1 none ([ms_rs] 0, past the pool,
+; no row). SCR's log page and TLK's board (24.13, 24.9). Clobbers AX BX CX
+; DX SI
+ms_name:
+    push es
+    mov es, [ms_rs]
+    xor ah, ah
+    cmp word [ms_rs], 0
+    je .no
+    cmp ax, [es:MSE_NPOOL]
+    jae .no
+    mov bl, 6
+    mul bl
+    add ax, [es:MSE_PTAB]
+    xchg ax, bx
+    mov dx, [es:bx]             ; the header
+    mov si, [es:bx + 2]         ; its set
+    mov bx, dx
+    mov al, [es:bx + 1]
+    push ax
+    lea bx, [si + 8]            ; the headers before it
+    xor cx, cx
+.c:
+    cmp bx, dx
+    jae .cd
+    mov al, [es:bx]
+    and al, 7
+    cmp al, MS_TRIGM
+    jne .cn
+    inc cx
+.cn:
+    add bx, 16
+    jmp short .c
+.cd:
+    mov bx, MSE_HEAD + RRE_HLIST    ; the set's READ LIST row: its bytes
+    mov al, [es:MSE_HEAD + 3]
+.r:
+    or al, al
+    jz .nop
+    cmp [es:bx], si
+    je .e
+    add bx, 8
+    dec al
+    jmp short .r
+.e:
+    add si, [es:bx + 2]
+    inc cx
+    mov ax, cx
+    mov cl, 4
+    shl ax, cl
+    sub si, ax
+    mov cx, MS_NAMEB
+.cp:
+    mov al, [es:si]
+    inc si
+    mov [di], al
+    inc di
+    loop .cp
+    pop ax
+    pop es
+    ret                         ; (CF=0: the SUB above)
+.nop:
+    pop ax
+.no:
+    stc
+    pop es
+    ret
+%endif
+
 %ifdef MS_ADV
 %ifdef MS_PLACE
+; ms_chunk - AX = a set's offset in THE RUN'S RAM, CL = a chunk of it, ES =
+; STATE: NAV's chunk descriptor (RRNV_ECHK: where in THE RUN'S RAM, packed,
+; unpacked - ne_fire's reckoning, 23.14.4) that chunk's, for a station's
+; mission talk (24.6 DOCK, 24.9 the board); what it held saved first, once
+; (ms_eback puts it back as the talk ends). Keeps BX
+ms_chunk:
+    push bx
+    push cx
+    push ax
+    mov si, RRST_NAV + RRNV_ECHK
+    cmp byte [ms_esv], 0
+    jne .s
+    mov byte [ms_esv], 1
+    mov di, ms_echk
+    mov cx, 3
+.sv:
+    mov ax, [es:si]
+    mov [di], ax
+    inc si
+    inc si
+    inc di
+    inc di
+    loop .sv
+.s:
+    pop bx
+    pop cx
+    push es
+    mov es, [ms_rs]
+    mov al, [es:bx + 2]         ; the set's chunk table past its records,
+    mov ah, 16                  ; the packed streams past that
+    mul ah
+    add ax, bx
+    add ax, 8
+    mov di, ax
+    mov al, [es:bx + 3]
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add ax, di
+    xor ch, ch
+    jcxz .cd
+.ck:
+    add ax, [es:di]
+    add di, 4
+    loop .ck
+.cd:
+    mov dx, [es:di]
+    mov si, [es:di + 2]
+    pop es
+    mov [es:RRST_NAV + RRNV_ECHK], ax
+    mov [es:RRST_NAV + RRNV_ECHK + 2], dx
+    mov [es:RRST_NAV + RRNV_ECHK + 4], si
+    pop bx
+    ret
+
+; ms_eback - NAV's chunk descriptor put back, if ms_chunk saved it (a talk's
+; end). ES = STATE after. Clobbers AX CX SI DI
+ms_eback:
+    mov es, [rr_ctx + RRC_STATE]
+    xor al, al
+    xchg al, [ms_esv]
+    or al, al
+    jz .x
+    mov si, ms_echk
+    mov di, RRST_NAV + RRNV_ECHK
+    mov cx, 3
+    cld
+    rep movsw
+.x:
+    ret
+
 ; ms_free - -> CF=0 AL = the lowest FREE slot of the player's six (24.5: the
 ; seventh is the endgame's); CF=1 the log is full. Clobbers BX
 ms_free:
@@ -760,4 +904,6 @@ ms_gpoi:    db 0FFh               ; the giver's station
 ms_rel:     db 0                ; ms_cand's relation and argument
 ms_arg:     db 0
 ms_back:    db 0
+ms_esv:     db 0                ; (ms_chunk) NAV's chunk descriptor saved,
+ms_echk:    times 3 dw 0        ;   and what it held
 %endif

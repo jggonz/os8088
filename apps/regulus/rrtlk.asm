@@ -144,7 +144,9 @@ tl_frame:
     jne .o
     test dl, RRPG_STATE
     jz .bg
-    call st_tstate              ; (STATE's talk block's talk)
+    push ax                     ; (st_tmopen clobbers AX: the kind and
+    call st_tstate              ; where back to kept - STATE's talk
+    pop ax                      ; block's talk)
     jmp short .o
 .bg:
     call st_tbg                 ; (the run's backstory)
@@ -191,6 +193,7 @@ tl_frame:
 %include "rrsitet.inc"
 %include "rrintel.inc"
 %define MS_PLACE                ; (24: the missions - placement, the log)
+%define MS_NAME                 ; (24.9: the board's names)
 %include "rrmsnc.inc"
 %include "rrtalk.inc"
 

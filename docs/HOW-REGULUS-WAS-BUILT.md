@@ -7490,6 +7490,70 @@ to the galaxy map, `!` on the target POI and no other. Its red arm (one
 entry left free: MISSIONS 1/6) was watched go red. Screenshots in
 `build/regulus-proto/missions/`.
 
+## Missions, wave M4: the board and the DOCK step (`RR_ABI` 142, 2026-12-09)
+
+**The story.** A pilot docks, picks MISSIONS, and reads what this
+station has posted this visit: up to three jobs, each a name and a pay.
+Picking one opens the job's own conversation - the dispatcher's pitch -
+and TAKE THE JOB writes it into the log. Later, docking where a job ends
+(a bounty's claim, a delivery's sign-off) opens that conversation BEFORE
+the station menu, as the owner asked (decision 5).
+
+**The decision that changed the plan.** The plan put the board in STN, as
+a page of its own with its draw (700-1,000 bytes). But the draw needs the
+placement (`ms_offer`, the eligibility, the tiers), and TLK already carries
+all of it since M2 - a talk's `mission` takes an offer. So SPEC 24.9 was
+rewritten first: the board IS a talk, `BOARD` in the HAILS topic, its
+choices `{B1}`-`{B3}` (three new tokens) guarded by `ifboard N` (greyed
+NOTHING POSTED) and acting `board N`, which makes the offer pending and
+jumps into the offer's own talk in REGULUS.ENC's chunk. STN's share is
+the menu item and two small routines: `st_mboard` (40 bytes) writes the
+talk block and hands the pages to TLK, and `st_mdock` (129) finds a DOCK
+step on this node and station and opens its talk ahead of the menu.
+
+**A borrowed descriptor.** An offer's talk lives in a REGULUS.ENC chunk,
+which TLK reaches through NAV's encounter chunk descriptor. The board
+lends that descriptor (`ms_chunk`) and the talk's end puts it back
+(`ms_eback`), so an encounter ship that is live at the station keeps its
+own talk.
+
+**What was found.** Two things, both by the new rows on their first run.
+`st_tmopen` (M2) clobbers AX, and TLK's page request kept the kind and
+the where-back in AX across it: a talk asked from the station opened the
+TUTORIAL instead (the screen read `1 FLYING`). Hails had been surviving it
+by luck - their kind came out 0FFh, which happens to draw as a talk. Two
+bytes (`push ax` / `pop ax` round `st_tstate`) fix it for both. And the
+shipped missions give each faction exactly ONE mission, so a board is never
+more than a row on the real content and the board's two groups (row 1
+in-system, rows 2-3 cross-system) could not fail; `regulus-msn-exact` now
+also runs every galaxy with the headers' factions opened and one
+cross-system mission made in-system, and its red arm (rows 2-3 drawn from
+the in-system group) goes red there.
+
+**What it cost.** TLK +1,204 (16,451 -> 17,655: `st_bget` 532, its data
+138, `ms_chunk` + `ms_eback` 132, `st_tmpend` 70, `ms_name` 69, `st_tbrd`
+67, ~194 in the tokens, the two ops and the DOCK step's open, the AX fix
+2) - slot M5 17 -> 18 KB. STN +358 (39,134 -> 39,492, slot M4 still 39).
+SCR +9 (`ms_name` shared with the log page). The launch claim 433 KB of
+454 (21 KB headroom); `regulus360.img` 252 of 354 clusters.
+
+**What was tested.** `make`, `make mega`; `regulus-msn-exact` (the board
+held to `rrmsn.Run.board` over 320 boards with 391 offers, 212 of them
+taken, NAV's descriptor lent and returned); `t_regulus_msn`,
+`t_regulus_talk`, `t_regulus_stn`, `t_regulus_budget`; and the new soak
+row `regulus-mission` on CGA, a lone Hercules and VGA (133 s): the board's
+page read off the card equal to `rrtalk.page` with Run.board's rows, the
+offer's talk, the log entry and the crate as `rrmsn` writes them, and a
+WANTED: 1 PIRATE entry at its DOCK step opening MG3CLAIM before the menu,
+paying, freeing the slot. Its red arm (the entry at its SHORT step) was
+watched go red. NEW RUN's seed is the title's (2A17), and its home
+station is MERIDIAN's, whose tier-0 stations post nothing; the row writes
+the station's faction byte GORSE's to see THE SPARE PUMP posted.
+
+**Not yet.** m3 played end to end (its hunt) and the ARRIVE completion of
+m1 in play; both are held exact on the host (`regulus-msn-exact`) and wait
+on a row that flies.
+
 
 ## THE REGULUS SYSTEM, and the skirmish systems go (`GENVER` 9, 2026-12-09)
 

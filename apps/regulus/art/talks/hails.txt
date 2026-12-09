@@ -483,3 +483,19 @@ text GATE CONTROL. THIS IS A GATE, PILOT, NOT A DOCK: NOTHING BERTHS HERE.
 para
 text THE LANE IS OPEN AND THE RING IS LIT. FLY THROUGH IT TO JUMP.
 choice CLOSE CHANNEL -> END
+
+# BOARD THE STATION'S MISSION BOARD (REGULUS-SPEC 24.9, M4): STN's MISSIONS
+#       row in a run. ONE talk for every faction, as GATE's. Its rows are
+#       the offers TLK draws ({B1}..{B3}: the name, the pay); a row with
+#       no offer reads `-`, greyed NOTHING POSTED. `board N` goes on to
+#       that offer's own OFFER talk (the missions set's chunk).
+
+talk BOARD
+
+node BOARD
+who station
+text {NAME} DISPATCH. WORK POSTED THIS VISIT:
+choice {B1} : ifboard 1; board 1 -> END
+choice {B2} : ifboard 2; board 2 -> END
+choice {B3} : ifboard 3; board 3 -> END
+choice NOTHING FOR ME -> END

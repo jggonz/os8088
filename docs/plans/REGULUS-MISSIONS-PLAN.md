@@ -1251,7 +1251,13 @@ places; comedy in the writing only.
   `regulus-mission-log` (the log poked, not taken: a real take waits on
   M4's DOCK steps). SCR +1,453 bytes, against 900-1,300 planned.
 - [ ] M4: MISSIONS lists up to 3 offers that change every visit; DOCK
-  steps; m1-m4 play
+  steps; m1-m4 play. **BUILT; the board and the DOCK step SEEN IN PLAY**
+  on CGA, Hercules and VGA by `regulus-mission` (SPEC 24.9 changed first:
+  the board is TLK's BOARD talk, not an STN page). A take off the board,
+  its log entry and crate, and a DOCK step's talk before the menu that
+  pays and frees the slot are seen; a whole chain FLOWN (m3's hunt, m1's
+  ARRIVE) is NOT - held exact on the host only. TLK +1,204 (slot M5 18
+  KB), STN +358, SCR +9.
 - [ ] M4R: standing moves prices, refuses docking (a fine reopens), gates
   TRUSTED offers
 

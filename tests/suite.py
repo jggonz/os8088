@@ -4894,6 +4894,22 @@ SOAK = [
         "MISSIONS 1/6)",
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
+    Row("regulus-mission", "soak", py("tests/regulusmission.py"), 135.0,
+        "REGULUS-SPEC 24.9, 24.6 (missions wave M4): THE STATION'S BOARD "
+        "and a DOCK step's talk on CGA, a lone Hercules and VGA, from NEW "
+        "RUN docked: MISSIONS opens TLK's BOARD talk, its page typed equal "
+        "to rrtalk.page with {B1}-{B3} tools/rrmsn.py's Run.board rows for "
+        "the station (empty at the MERIDIAN home; THE SPARE PUMP once the "
+        "station's faction byte is GORSE's) and st_bo its offers exactly; "
+        "{B1} opens the offer's own talk in REGULUS.ENC's chunk with its "
+        "pay, TAKE THE JOB writes Run.act's log entry and the crate, the "
+        "talk's end puts NAV's chunk descriptor back; a WANTED: 1 PIRATE "
+        "entry at its DOCK step makes the re-dock open MG3CLAIM BEFORE the "
+        "menu, CLAIM frees the slot, DONE +1, the pay, THE FEDS +1, "
+        "SCALLYWAGS -1, REQUEST DOCKING the menu. MSNRED=1 is the red arm "
+        "(the entry at its SHORT step: no talk on docking)",
+        needs=("marty",),
+        wants=("build/os8088-360.img", "build/regulus360.img")),
     Row("regulus-hold", "soak", py("tests/regulushold.py"), 480.0,
         "REGULUS-SPEC 19.13, 19.14 (Wave H4's first half): STN's INVENTORY "
         "and STATION screens in the viewscreen by keys on CGA, a lone "

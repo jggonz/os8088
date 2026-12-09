@@ -152,18 +152,22 @@ st_frame:
     mov al, ah
     xor ah, ah
     call st_pgask               ; (the pages TLK's, back to the flight)
-    jmp short .x
+    jmp .x
 .o1:
     call st_oprep
     cmp byte [st_scr], 0        ; A STATION: the pages its run's ARRIVAL owes
     je .o2                      ; first (the intro step: the tutorial, the
     call st_intro               ; talk), the screen when they are done
     or al, al
-    jz .o2
+    jz .o3
     mov ah, 2
     mov dl, RRPG_PIN
     call st_pgask
-    jmp short .x
+    jmp .x
+.o3:
+    call st_mdock               ; (24.6) a DOCK step's talk before the menu
+    jnc .o2
+    jmp .x
 .o2:
     call st_odraw
 .k0:
@@ -282,6 +286,83 @@ st_intro:
     jbe .x
     xor al, al
 .x:
+    ret
+
+; st_mboard - (24.9) MISSIONS: topic HAILS' BOARD talk, the station
+; speaking, as a hail's talk opens (the talk block, RRPG_STATE), back to the
+; station when it ends. .op: AL = the node, AH = the speaker
+st_mboard:
+    mov ax, RRTK_BOARD | RRTS_STN << 8
+.op:
+    mov es, [rr_ctx + RRC_STATE]
+    mov [es:RRST_TALK + RRTB_NODE], ax
+    mov al, [st_spoi]
+    mov [es:RRST_TALK + RRTB_SID], al
+    xor ax, ax
+    mov [es:RRST_TALK + RRTB_OUT], al
+    mov [es:RRST_TALK + RRTB_V0], ax
+    mov [es:RRST_TALK + RRTB_V1], ax
+    mov ax, PGK_TALK | 2 << 8
+    mov dl, RRPG_STATE
+    jmp st_pgask
+
+; st_mdock - (24.6 DOCK, decision 5) A STATION'S DOCK in a run: the first
+; log entry, in slot order, whose step is a DOCK (RESOLVED) on this node at
+; this POI or 0FFh (any station of the node) - FIRED, RRSL_MSN its slot + 1,
+; its talk asked (node 0FFh: TLK's st_tmopen takes the step's own talk and
+; chunk) -> CF=1 asked. Clobbers all but DS
+st_mdock:
+    cmp byte [st_tnk], 0
+    jne .no
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    jz .no
+    call ms_ram
+    jc .no
+    xor ax, ax
+.l:
+    call ms_ent
+    cmp byte [es:bx + ML_SET], 0
+    je .n
+    test byte [es:bx + ML_STATE], MLS_RES
+    jz .n
+    mov ah, [es:RRST_RUN + RRRN_NODE]
+    cmp [es:bx + ML_TNODE], ah
+    jne .n
+    mov ah, [es:bx + ML_TPOI]
+    cmp ah, 0FFh
+    je .k
+    cmp ah, [st_spoi]
+    jne .n
+.k:
+    push ax
+    mov ah, [es:bx + ML_STATE]
+    and ah, MLS_STEP
+    mov al, [es:bx + ML_HDR]
+    add al, ah
+    mov di, ms_hdr
+    call ms_load
+    pop ax
+    jc .n
+    cmp byte [ms_hdr + MS_KIND], MS_DOCK
+    je .y
+.n:
+    inc ax
+    cmp al, ML_N
+    jb .l
+.no:
+    clc
+    ret
+.y:
+    or byte [es:bx + ML_STATE], MLS_FIRED
+    inc ax
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov [es:RRSL + RRSL_MSN], al
+    pop es
+    mov ax, RRTK_END | (RRTS_STN | RRTS_ENC) << 8
+    call st_mboard.op
+    stc
     ret
 
 ; st_fsave - the foot strip saved, once an opening (st_fsvd; st_close
@@ -1316,6 +1397,8 @@ st_kstn:
     call st_right
     jmp st_orows
 .e7:
+    cmp al, M_MISSIONS          ; MISSIONS: the board, a talk (24.9)
+    je st_mboard
     cmp al, M_LEAVE
     jne .x
 .leave:
@@ -2258,10 +2341,18 @@ st_ent:
     mov si, st_s_dout
     jmp short .live
 .msn:
-    mov si, st_s_nomsn
-    cmp al, M_MISSIONS
-    je .why
     mov si, st_s_dleave
+    cmp al, M_MISSIONS
+    jne .live
+    mov si, st_s_nomsn          ; (24.9) MISSIONS: live in a run, at a
+    cmp byte [st_tnk], 0        ; station (not the tanker)
+    jne .why
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
+    pop es
+    jz .why
+    mov si, st_s_dmsn
 .live:
     mov byte [st_eok], 1
 .why:
@@ -8038,6 +8129,7 @@ st_s_noarm: db 'NO MUNITIONS HERE', 0
 st_s_nofuel: db 'NO FUEL HERE', 0
 st_s_noout: db 'NO OUTFITTER HERE', 0
 st_s_nomsn: db 'NO MISSIONS YET', 0
+st_s_dmsn:  db 'THE WORK POSTED HERE', 0
 st_s_nocr:  db 'NO CREDITS', 0
 st_s_rfull: db 'RACKS FULL', 0
 st_s_tfull: db 'TANKS FULL', 0
@@ -8070,6 +8162,7 @@ st_s_pslots: db 'GUN    ', 'ALT    ', 'PLANT  ', 'DRIVE  ', 'ARMOUR ', 'SHIELD '
 st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
 %define STN_WORDS               ; the station tables' SECOND part: STN's words
 %define MS_NOSAY                 ; (STN only cancels: 24.7)
+%define MS_RAM                   ; (24.6: a DOCK step's kind, ms_load)
 %include "rrmsnc.inc"           ; (REGULUS-SPEC 24: the log, ms_end)
 %include "rrstn.inc"            ; (the outlines, OUTFIT's, the detail panel's)
 %include "rrstnpan.inc"         ; THE DETAIL PANEL (REGULUS-SPEC 19.18.13)

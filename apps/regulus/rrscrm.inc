@@ -267,74 +267,17 @@ nv_lent:
     jmp nv_lrow
 
 ; nv_lname - AL = a header's pool index, DI -> 16 bytes of ours: its NAME
-; (24.2.2: the set's end less 16 x (k + 1), k the headers before it in its
-; set; the set's bytes its READ LIST row's), DI past it; nv_ltyp its type.
-; CF=1 none ([ms_rs] 0, past the pool, no row). Clobbers AX BX CX DX SI
+; (ms_name), DI past it; nv_ltyp its type. CF=1 none. Clobbers AX BX CX DX SI
 nv_lname:
-    push es
     mov byte [nv_ltyp], 0
-    mov es, [ms_rs]
-    xor ah, ah
-    cmp word [ms_rs], 0
-    je .no
-    cmp ax, [es:MSE_NPOOL]
-    jae .no
-    mov bl, 6
-    mul bl
-    add ax, [es:MSE_PTAB]
-    xchg ax, bx
-    mov dx, [es:bx]             ; the header
-    mov si, [es:bx + 2]         ; its set
-    mov bx, dx
-    mov al, [es:bx + 1]
+    call ms_name
+    jc .x
     mov cl, 4
     shr al, cl
     and al, 7
     mov [nv_ltyp], al
-    lea bx, [si + 8]            ; the headers before it
-    xor cx, cx
-.c:
-    cmp bx, dx
-    jae .cd
-    mov al, [es:bx]
-    and al, 7
-    cmp al, MS_TRIGM
-    jne .cn
-    inc cx
-.cn:
-    add bx, 16
-    jmp short .c
-.cd:
-    mov bx, MSE_HEAD + RRE_HLIST    ; the set's READ LIST row: its bytes
-    mov al, [es:MSE_HEAD + 3]
-.r:
-    or al, al
-    jz .no
-    cmp [es:bx], si
-    je .e
-    add bx, 8
-    dec al
-    jmp short .r
-.e:
-    add si, [es:bx + 2]
-    inc cx
-    mov ax, cx
-    mov cl, 4
-    shl ax, cl
-    sub si, ax
-    mov cx, MS_NAMEB
-.cp:
-    mov al, [es:si]
-    inc si
-    mov [di], al
-    inc di
-    loop .cp
     clc
-    pop es
-    ret
-.no:
-    stc
-    pop es
+.x:
     ret
 
 ; nv_klog - AX = a key on the log page

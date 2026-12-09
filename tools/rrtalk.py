@@ -101,8 +101,12 @@ END = 0xFF
 E_END = 0x80            # the choice count byte: Esc ends the talk
 MAXCH = 4
 T_NAME, T_V0, T_V1, T_SVC, T_PLACE = 1, 2, 3, 4, 5
-TOKW = {T_NAME: 8, T_V0: 5, T_V1: 5, T_PLACE: 8}    # each token's widest
-TOKSRC = {"{NAME}": T_NAME, "{0}": T_V0, "{1}": T_V1, "{PLACE}": T_PLACE}
+T_B1 = 6                # (REGULUS-SPEC 24.9, M4) {B1}..{B3}: the board's offers
+B_CELLS = 22            # a board row: the NAME (16 cells), a space, the PAY
+TOKW = {T_NAME: 8, T_V0: 5, T_V1: 5, T_PLACE: 8,
+        T_B1: B_CELLS, T_B1 + 1: B_CELLS, T_B1 + 2: B_CELLS}    # each token's widest
+TOKSRC = {"{NAME}": T_NAME, "{0}": T_V0, "{1}": T_V1, "{PLACE}": T_PLACE,
+          "{B1}": T_B1, "{B2}": T_B1 + 1, "{B3}": T_B1 + 2}
 # ({PLACE}, REGULUS-SPEC 21.15.3: the node the last `learn` named)
 V_V0, V_V1 = 0xFFFF, 0xFFFE                     # an amount operand naming V0/V1
 PIC_NONE, PIC_STN, PIC_FACE = 0xFF, 0, 3
@@ -147,6 +151,8 @@ OPS = {
     "canmsn":   (0x0E, "b", True),      # (24.11) mission N takes a log slot (LOG
                                         # FULL; codes 0Fh ALREADY TAKEN, 10h NO
                                         # PLACE FOR IT are its other greys)
+    "ifboard":  (0x11, "b", True),      # (24.9, M4) the board has offer N
+                                        # (NOTHING POSTED)
     "iffuel":   (0x08, "b", True),      # (REGULUS-SPEC 23.8, 23.16.3) SUBSPACE fuel
                                         # >= n units (NOT ENOUGH FUEL)
     "ifplace":  (0x09, "", False),      # this place's flag (reserved: the station
@@ -189,7 +195,9 @@ OPS = {
                                         # `known`: KNOWN at once, said in the foot)
     "learn":    (0x38, "kw", True),     # (21.15.3) the KINDS of the node WHERE
                                         # names granted, said in the foot
-    "fillsub":  (0x39, "", True),       # (17.8.2, RR_SIMVER 53) the SUB tank
+    "fillsub":  (0x39, "", True),
+    "board":    (0x3A, "b", True),      # (24.9, M4) offer N the pending offer,
+                                        # the talk on to its OFFER talk       # (17.8.2, RR_SIMVER 53) the SUB tank
                                         # filled (EVT_TALK 3: the GAS CLOUD's
                                         # answer); ends
 }
@@ -241,7 +249,7 @@ REASON = {"ifcr": "NOT ENOUGH CREDITS", "ifcargo": "NO CARGO ABOARD",
           "room": "SHIP FULL", "canup": "AT ITS MAX",
           "iffuel": "NOT ENOUGH FUEL", "ifplace": "NOT HERE", "ifrep": "NOT TRUSTED",
           "canlearn": "NOTHING NEW", "cansite": "NO ROOM THERE",
-          "canmsn": "LOG FULL"}             # (24.11; MSN_GREYS its other two)
+          "canmsn": "LOG FULL", "ifboard": "NOTHING POSTED"}             # (24.11; MSN_GREYS its other two)
 MCARGO_WHY = "CARGO NOT ABOARD"         # (24.11) `has MCARGO`'s grey: never NEED n
 INTEL_SAID = ((1, "CHART: "), (2, "PRICES: "), (4, "SITES: "))  # (21.15.3) the foot, by kind
 NOTHING = "NOTHING NEW"                 # (21.15.3) a learn that named no node, said
@@ -759,7 +767,7 @@ def cond(c, name, vals):
         return c.get("sfuel", 0) >= vals[0]
     if name == "ifplace":
         return c.get("place", False)
-    if name in ("canmsn", "ifrep"):         # (24.11) the mission model's (rrmsn)
+    if name in ("canmsn", "ifrep", "ifboard"):  # (24.11) the mission model's
         m = c.get("msn")
         return True if m is None else m.cond(c, name, vals)
     raise AssertionError(name)
@@ -852,7 +860,7 @@ def act(c, name, vals):
     elif name == "branch":                  # (24.11) the place's chance: NODE
         if branch_hash(c["gseed"], c["here"], vals[1]) < vals[0]:
             c["goto"] = vals[1]
-    elif name in ("mission", "mstep", "rep") and c.get("msn") is not None:
+    elif name in ("mission", "mstep", "rep", "board") and c.get("msn") is not None:
         c["msn"].act(c, name, vals)         # (24.11) the mission model's (rrmsn)
     else:                               # the reserved: the reference's own
         c.setdefault("reserved", []).append((name, vals))
@@ -1004,6 +1012,9 @@ def expand(b, c):
             out += str(c["v"][x - T_V0])
         elif x == T_PLACE:
             out += c["place"][:8]
+        elif T_B1 <= x < T_B1 + 3:          # (24.9) a board row, else `-`
+            rows = c.get("board_rows", ())
+            out += rows[x - T_B1][:B_CELLS] if x - T_B1 < len(rows) else "-"
         else:
             out += chr(x)
     return out
@@ -1217,7 +1228,8 @@ def emit_inc(talks=None):
     ids = number(talks)
     L = ["RRTK_END equ %d" % END, "RRTK_EEND equ %d" % E_END, "RRTK_NAME equ %d" % T_NAME,
          "RRTK_V0 equ %d" % T_V0, "RRTK_V1 equ %d" % T_V1, "RRTK_SVC equ %d" % T_SVC,
-         "RRTK_PLACE equ %d" % T_PLACE,
+         "RRTK_PLACE equ %d" % T_PLACE, "RRTK_B1 equ %d" % T_B1,
+         "RRTK_BCELLS equ %d" % B_CELLS,
          "RRTK_NOYARD equ %d" % SVC_NAMES[-1][0],
          "RRTK_VV0 equ %d" % V_V0, "RRTK_VV1 equ %d" % V_V1, "RRTK_PNONE equ %d" % PIC_NONE,
          "RRTK_W0 equ %d" % WIDTHS[0], "RRTK_W1 equ %d" % WIDTHS[1],

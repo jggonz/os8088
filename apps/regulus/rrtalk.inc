@@ -53,6 +53,7 @@ st_ttop:    db RRK_STORY, RRK_HAILS, RRK_PARLEY   ; a talk's topic by its
 ; st_tstate - a talk asked in STATE (RRST_PGREQ 2): its node, speaker and
 ; values out of the talk block. Keeps AX
 st_tstate:
+    mov word [st_bok], 0FF00h   ; (24.9: the board not drawn, none pending)
     mov es, [rr_ctx + RRC_STATE]
     mov bl, [es:RRST_TALK + RRTB_NODE]
     mov [st_tnode], bl
@@ -96,6 +97,13 @@ st_tmopen:
     call in_name
     pop bx
     call st_tmld
+    cmp byte [st_tnode], RRTK_END   ; (24.6) STN's DOCK step: node 0FFh, the
+    jne .nd                     ; step's own talk - its node, its chunk
+    mov cl, [ms_stp + 10]
+    mov dl, [ms_stp + 11]
+    mov [st_tnode], dl
+    call ms_chunk
+.nd:
     mov al, [es:bx + ML_GNODE]
     call ms_tier
     mov ax, [ms_stp + MS_V0]
@@ -139,6 +147,7 @@ st_topen:
     or al, RRTK_NOYARD          ; (RR_ABI 95: no RECYCLING but a yard's)
     mov [st_tsvn], al
     mov al, [st_tspk]
+    and al, 7Fh                 ; (24.6: a station's mission talk, RRTS_ENC)
     cmp al, RRTS_STN
     jne .p
     mov es, [rr_ctx + RRC_SCENE] ; A STATION: its record, from its POI
@@ -558,7 +567,7 @@ st_texpn:
     inc si
     or al, al
     jz .x
-    cmp al, RRTK_PLACE          ; (RRTK_SVC, 4, is a paragraph's alone)
+    cmp al, RRTK_B1 + 2         ; (RRTK_SVC, 4, is a paragraph's alone)
     ja .ch
     push dx                     ; A TOKEN: its string, then on
     push si
@@ -586,6 +595,21 @@ st_texpn:
 ; st_ttok - AL = a token -> DS:SI its string: the speaker's name, V0 /
 ; V1 in decimal, or (21.15.3) {PLACE}: the node the last `learn` named
 st_ttok:
+    cmp al, RRTK_B1             ; (24.9) {B1}..{B3}: the board's rows, `-`
+    jb .t                       ; past its offers
+    sub al, RRTK_B1
+    push ax
+    call st_bget
+    pop ax
+    mov si, st_s_bnone
+    cmp al, [st_bn]
+    jae .x
+    mov ah, ST_BROW
+    mul ah
+    add ax, st_brow
+    xchg ax, si
+    ret
+.t:
     mov si, st_tname
     cmp al, RRTK_NAME
     je .x
@@ -1151,6 +1175,16 @@ st_tcond:
     clc
     ret
 .c7f:
+    cmp al, RRTO_IFBOARD        ; (24.9) IFBOARD N: the board has offer N
+    jne .c7g
+    push bx
+    call st_bget
+    pop bx
+    dec bx
+    cmp bl, [st_bn]
+    cmc
+    ret
+.c7g:
     cmp al, RRTO_IFFUEL         ; (23.8, 23.16.3) IFFUEL n: SUBSPACE fuel
     jne .c8                     ; >= n units
     mov es, [rr_ctx + RRC_STATE]
@@ -1390,6 +1424,8 @@ st_tact:
     je st_tmstep
     cmp al, RRTO_BRANCH
     je st_tbranch
+    cmp al, RRTO_BOARD          ; (24.9) BOARD N
+    je st_tbrd
     cmp al, RRTO_REP            ; (24.10) REP F D
     jne .a10
     mov al, bl
@@ -2000,8 +2036,7 @@ st_tmc:
 ; Clobbers all but DS ES
 st_tmoff:
     or al, al
-    stc
-    jz .x
+    jz st_tmpend
     push ax
     call ms_ram
     pop cx                      ; (CL: N, counted down)
@@ -2077,13 +2112,18 @@ st_tcanm:
 ; the lowest free slot - the talk's mission, {PLACE} step 1's node, $0 the
 ; pay, $1 the scaled V1. (No slot or offer: nothing - canmsn greys it.) CF=0
 st_tmsn:
+    mov al, 0FFh                ; (the giver's station: the board's, 24.9 -
+    or bl, bl                   ; an encounter's none)
+    jnz .g
+    mov al, [st_tsid]
+.g:
+    mov [ms_gpoi], al
     mov al, bl
     call st_tmoff
     jc .x
     call ms_free
     jc .x
     mov byte [st_tmst], 1       ; (a mission begun: not a step's end)
-    mov byte [ms_gpoi], 0FFh
     mov [st_tmk], al
     call ms_accept
     mov ax, [ms_opay]
@@ -2137,10 +2177,346 @@ st_tbranch:
     clc
     ret
 
+; st_tmpend - (24.9) `canmsn 0` / `mission 0`: THE PENDING OFFER (st_bk,
+; `board N`'s) into the offer's cells as ms_offer leaves them ([ms_pi],
+; ms_hdr, ms_stp, ms_soff, ms_opay..ms_oord), HERE the giver -> CF=1 none.
+; ES = STATE. Clobbers all but DS ES
+st_tmpend:
+    mov al, [st_bk]
+    cmp al, 3
+    cmc
+    jc .x
+    call ms_ram
+    jc .x
+    mov ah, 8
+    mul ah
+    add ax, st_bo
+    xchg ax, si
+    lodsb
+    mov [ms_pi], al
+    push ds
+    pop es
+    mov di, ms_opay
+    mov cx, 7
+    cld
+    rep movsb
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    mov [ms_org], al
+    mov al, [ms_pi]
+    mov di, ms_hdr
+    call ms_load
+    mov [ms_soff], ax
+    mov al, [ms_pi]
+    inc ax
+    mov di, ms_stp
+    jmp ms_load
+.x:
+    ret
+
+; st_tbrd - (24.9) BOARD N, BL = N, ES = STATE: offer N THE PENDING OFFER -
+; {0} its pay, {1} its V1, {PLACE} step 1's node - and the talk on to its
+; header's OFFER talk: the missions' chunk (ms_chunk), the station speaking
+; it (RRTS_ENC). No offer N: nothing (ifboard greys it). CF=0
+st_tbrd:
+    push bx
+    call st_bget
+    pop bx
+    dec bx
+    cmp bl, [st_bn]
+    jae .x
+    mov [st_bk], bl
+    mov al, 8
+    mul bl
+    add ax, st_bo
+    xchg ax, si
+    mov ax, [si + 1]
+    mov [st_tv0], ax
+    mov ax, [si + 3]
+    mov [st_tv1], ax
+    push si
+    mov bl, [si + 5]
+    xor bh, bh
+    call in_name
+    pop si
+    call ms_ram
+    jc .x
+    mov al, [si]
+    mov di, ms_hdr
+    call ms_load
+    mov cl, [ms_hdr + 10]
+    mov dl, [ms_hdr + 11]
+    cmp dl, RRTK_END            ; (no OFFER talk: none to go on to)
+    je .x
+    mov [st_tgoto], dl
+    call ms_chunk
+    or byte [st_tspk], RRTS_ENC
+.x:
+    clc
+    ret
+
+; st_bget - (24.9, rrmsn.Run.board) THE BOARD, drawn once a talk (st_bok):
+; the ELIGIBLE headers (st_bel: the station's bit, its faction, the node's
+; tier, a weight, DRY where no jump fuel is sold, TRUSTED at standing
+; REP_TRUST, not in the log) in pool order; then three rows - row 0 from the
+; IN-SYSTEM ones, rows 1-2 from the CROSS-SYSTEM ones, each falling back to
+; the other group, none twice: x = in_hash((HERE << 8 | POI) XOR jumps << 3
+; XOR row), the pick ((x >> 8) x total) >> 8 down the group, the offer drawn
+; on in_hash(x) (ms_offer: none placed, no row). st_bn offers in st_bo, their
+; labels in st_brow. Clobbers all but DS
+st_bget:
+    cmp byte [st_bok], 0
+    jne .r
+    mov byte [st_bok], 1
+    mov byte [st_bn], 0
+    mov es, [rr_ctx + RRC_STATE]
+    call ms_ram
+    jc .r
+    mov al, [es:RRST_RUN + RRRN_NODE]
+    mov [ms_org], al
+    call ms_tier
+    mov ch, cl                  ; CH the node's tier
+    xor bx, bx                  ; BX the pool index, DI the list
+    mov di, st_bel
+.e:
+    push es
+    mov es, [ms_rs]
+    cmp bx, [es:MSE_NPOOL]
+    pop es
+    jae .d
+    cmp di, st_bel + 2 * ST_BELN
+    jae .d
+    mov al, bl
+    push di
+    mov di, ms_hdr
+    call ms_load
+    pop di
+    mov al, [ms_hdr]
+    and al, 7
+    cmp al, MS_TRIGM
+    jne .en
+    test byte [ms_hdr + 2], MS_GSTATION
+    jz .en
+    cmp byte [ms_hdr + 6], 0
+    je .en
+    mov al, [ms_hdr + 4]        ; MD_FACS: 0, or the station's faction's bit
+    or al, al
+    jz .f
+    mov cl, [st_sfac]
+    dec cl
+    cmp cl, 8
+    jae .en
+    shr al, cl
+    test al, 1
+    jz .en
+.f:
+    mov al, [ms_hdr + 5]        ; MD_TIERS: tlo | thi << 4
+    mov ah, al
+    and al, 15
+    cmp ch, al
+    jb .en
+    mov cl, 4
+    shr ah, cl
+    cmp ch, ah
+    ja .en
+    mov al, [ms_hdr + 8]        ; MD_SCOPE
+    test al, MSC_DRY
+    jz .t
+    test byte [st_svc], RRSS_JFUEL
+    jz .en
+.t:
+    test al, MSC_TRUSTED
+    jz .l
+    mov al, [st_sfac]
+    or al, al
+    jz .en
+    call ms_stand
+    cmp al, MS_REPTRUST
+    jl .en
+.l:
+    mov al, bl
+    call ms_inlog
+    jc .en
+    mov al, [ms_hdr + 8]
+    ror al, 1
+    and al, 80h
+    or al, bl
+    mov ah, [ms_hdr + 6]
+    mov [di], ax
+    inc di
+    inc di
+.en:
+    inc bx
+    jmp .e
+.d:
+    sub di, st_bel
+    mov [st_beln], di
+    mov byte [st_br], 0
+.row:
+    mov ah, 80h                 ; THE GROUP: row 0 the IN-SYSTEM, else the
+    cmp byte [st_br], 0         ; CROSS-SYSTEM; none left: the other
+    jne .g
+    xor ah, ah
+.g:
+    call .tot
+    jnz .pk
+    xor ah, 80h
+    call .tot
+    jz .r
+.pk:
+    push ax
+    mov al, [st_tsid]           ; x = in_hash(w_board)
+    mov ah, [ms_org]
+    mov dx, [es:RRST_RUN + RRRN_JUMPS]
+    mov cl, 3
+    shl dx, cl
+    xor ax, dx
+    xor al, [st_br]
+    call in_hash
+    pop cx                      ; (CH the group)
+    push ax
+    mov al, ah                  ; y = ((x >> 8) x total) >> 8
+    xor ah, ah
+    mul word [st_bwt]
+    mov al, ah
+    mov ah, dl
+    xchg ax, dx                 ; DX = y
+    xor si, si
+.w:
+    cmp si, [st_beln]           ; (y < the total: never past the list)
+    jae .wz
+    mov ax, [st_bel + si]
+    call .in
+    jnz .wn
+    mov al, ah
+    xor ah, ah
+    cmp dx, ax
+    jb .wp
+    sub dx, ax
+.wn:
+    inc si
+    inc si
+    jmp short .w
+.wp:
+    mov al, [st_bel + si]
+    and al, 7Fh
+    pop dx
+    push ax
+    xchg ax, dx
+    call in_hash
+    xchg ax, dx                 ; DX the offer's draw: in_hash(x)
+    pop ax
+    push ax
+    call ms_offer
+    pop ax
+    jc .nx
+    mov bl, [st_bn]             ; THE ROW: the offer
+    xor bh, bh
+    mov cl, 3
+    shl bx, cl
+    mov [st_bo + bx], al
+    lea di, [st_bo + bx + 1]
+    push ds
+    pop es
+    mov si, ms_opay
+    mov cx, 7
+    cld
+    rep movsb
+    mov al, [st_bn]             ; ...its label: the NAME, a space, the PAY
+    mov ah, ST_BROW
+    mul ah
+    add ax, st_brow
+    xchg ax, di
+    mov al, [st_bo + bx]
+    push bx
+    call ms_name
+    pop bx
+    jc .nl
+    mov byte [di], ' '
+    inc di
+    push di
+    mov ax, [st_bo + bx + 1]
+    call st_d16
+    pop di
+.cp:
+    lodsb
+    mov [di], al
+    inc di
+    or al, al
+    jnz .cp
+.nl:
+    inc byte [st_bn]
+    jmp short .nx
+.wz:
+    pop ax
+.nx:
+    mov es, [rr_ctx + RRC_STATE]
+    inc byte [st_br]
+    cmp byte [st_br], 3
+    jb .row
+.r:
+    ret
+.tot:                           ; AH a group -> [st_bw] its members'
+    push si                     ; weight (none chosen), ZF none. Keeps AX
+    push cx
+    push dx
+    mov ch, ah
+    xor si, si
+    xor dx, dx
+.tl:
+    cmp si, [st_beln]
+    jae .tx
+    push ax
+    mov ax, [st_bel + si]
+    call .in
+    jnz .tn
+    mov al, ah
+    xor ah, ah
+    add dx, ax
+.tn:
+    pop ax
+    inc si
+    inc si
+    jmp short .tl
+.tx:
+    mov [st_bwt], dx
+    pop dx
+    pop cx
+    pop si
+    cmp word [st_bwt], 0
+    ret
+.in:                            ; AX a list's row, CH the group -> ZF its
+    push ax                     ; member, not chosen
+    and al, 80h
+    cmp al, ch
+    pop ax
+    jne .ix
+    push ax
+    push bx
+    and al, 7Fh
+    mov bl, [st_bn]
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+.ic:
+    or bx, bx
+    jz .iy
+    sub bx, 8
+    cmp al, [st_bo + bx]
+    jne .ic
+    or sp, sp                   ; (ZF clear: chosen)
+.iy:
+    pop bx
+    pop ax
+.ix:
+    ret
+
 ; st_tmend - (24.6) THE TALK ENDS: a STEP's talk (st_tmk, no mstep taken)
 ; whose step is ARRIVE or SHORT with neither KILL nor GONE is FAILED -
 ; decision 7's backstop. Clobbers all but DS
 st_tmend:
+    call ms_eback               ; (24.9: NAV's chunk descriptor back)
     cmp byte [st_tmst], 0
     jne .x
     mov al, [st_tmk]
@@ -2194,3 +2570,15 @@ st_tmk:     db 0FFh             ; (24.11) THE TALK'S MISSION: a slot, 0FFh none,
 st_tmst:    db 0                ;   an mstep (or a mission) taken,
 st_tgoto:   db RRTK_END         ;   a branch's node,
 st_tmwhy:   db 0                ;   canmsn's grey
+ST_BELN     equ 16              ; (24.9) eligible headers at most
+ST_BROW     equ RRTK_BCELLS + 2 ; a label's bytes
+st_bok:     db 0                ; (24.9) THE BOARD drawn this talk,
+st_bk:      db 0FFh             ;   the pending offer (0FFh none),
+st_bn:      db 0                ;   its offers,
+st_br:      db 0                ;   (st_bget: the row, the eligible,
+st_beln:    dw 0                ;   their count, a group's weight)
+st_bwt:     dw 0
+st_bel:     times 2 * ST_BELN db 0  ;   db the pool index | 80h CROSS, db its weight
+st_bo:      times 3 * 8 db 0    ;   db the pool index, ms_opay..ms_oord a row
+st_brow:    times 3 * ST_BROW db 0  ; ...and its label, NUL-ended
+st_s_bnone: db '-', 0

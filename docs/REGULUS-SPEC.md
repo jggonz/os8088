@@ -26530,6 +26530,8 @@ reserved with their meaning pinned here.
 |---|---|---|---|
 | `spawn T` | 33h | thing (1) | T = 0: a POD (as a kill's, 19.10); T = 1: THE ENCOUNTER'S SHIP (its record's `ER_SPAWN`, `ER_SHIP`, `ER_SFAC`, profile), written as the spawn record (`NVB_SPAWN`, 11 bytes) through a new link byte `RRSL_ENC` (SCENE's RRSL, after `RRSL_PGB` 59: `RRSL_SIZE` 60 -> 62, with a pad) for NAV's next tick to take, as the PIRATE's is. A run-block edit: LOST (23.5.7) |
 | `note N` | 2Eh | id (1) | N below 80h: NAV's RF note N (the `RF_*` numbers, 17.8.2's among them); from 80h: the chunk's NOTE entry N - 80h (a kind-2 entry of the chunk, its text on the message line) |
+| `ifboard N` | 11h | b | C | (M4) the board has an offer N (1..3) (`NOTHING POSTED`) |
+| `board N` | 3Ah | b | E | (M4) offer N the pending offer, the talk on to its OFFER talk (24.9) |
 | `branch P NODE` | 34h | percent (1), node (1) | goes to NODE when `hash(gseed, node, poi) & 255 < P`, else on: a CHANCE that is a pure function of the place, NO draw of any stream (so the talk's path is the same every time the place is met - and it is met once). **This amends 20.5 and 20.9**, which reserved `branch` as a draw of the recorded stream; a talk is in a LOST segment anyway (23.5.7), so a draw would buy nothing |
 | `iffuel n` | 08h | n | a CONDITION, re-pinned from jump fuel to SUBSPACE fuel (17.8.1's `sfuel`): `sfuel` >= n |
 | `takefuel n` | 2Bh | n | `sfuel` -= min(n, `sfuel`) (re-pinned likewise) |
@@ -27495,10 +27497,16 @@ FIRED. The ship's faction is the record's `ER_SFAC`, 0FFh/0FEh resolved
 slot + 1; TLK takes it (`st_tmopen`) only while the entry is FIRED - a C
 again after the talk moved the step on opens it as a plain encounter's.
 
-**DOCK.** STN's dock at a station opens, before its menu (decision 5), the
-talk of the first entry whose step is a DOCK at this node and POI, as the
-station's hail (`RRTS_STN | RRTS_ENC`). A talk that ends with no `mstep`
-leaves the step OPEN: it opens again at the next dock.
+**DOCK** (BUILT M4). STN's dock at a station in a run, when no intro
+page is owed (`st_intro`), opens before its menu (decision 5) the talk of
+the first entry, in slot order, whose step is a DOCK (`MS_KIND` 0FFh,
+RESOLVED) on this node at this POI or at 0FFh (any station of the node):
+`st_mdock` marks it FIRED, writes RRSL_MSN (the slot + 1) and the talk
+block (node 0FFh, the speaker `RRTS_STN | RRTS_ENC`, the station's POI),
+and asks the pages as a hail's talk. TLK's `st_tmopen` reads node 0FFh as
+"the step's own": the step's talk node, its chunk (`ms_chunk`, as the
+board's). A talk that ends with no `mstep` leaves the step OPEN: it opens
+again at the next dock.
 
 **A step's talk ending without an `mstep`** (TLK, `st_tfin`): an ARRIVE or
 SHORT step with neither KILL nor GONE is **FAILED** (decision 7's backstop:
@@ -27544,26 +27552,46 @@ x0.875 to x1.094), then x `BACK_MULT` for a backward placement, at most
 `scale`d at use, as is every V1. `{0}` in an offer or step talk is the
 pay (or the step's own scaled V0).
 
-### 24.9 THE BOARD (BUILT M4; `rrmsn.board`)
+### 24.9 THE BOARD (BUILT M4, `RR_ABI` 142; `rrmsn.board`; TLK's `st_bget`)
 
-STN's MISSIONS row (`M_MISSIONS` 6): greyed `NO WORK TODAY` when no header
-is eligible; else it opens the BOARD, up to **3 offers**, a row each
-(`L NAME FAC PAY`), Enter opening the offer's OFFER talk with the offer
-pending (`RRSL_MSN` 80h, `RRSL_MOFF`).
+**The board is a TALK.** STN's MISSIONS row (`M_MISSIONS` 6) is live in a
+run (outside one, `NO MISSIONS YET`, greyed); Enter opens topic HAILS'
+talk **BOARD** with the station speaking (`RRTS_STN`, its POI the id), as
+a hail's talk opens (RRST_TALK, `RRPG_STATE`), back to the station when it
+ends. TLK draws the board: its node's three choices are the offers - their
+labels the tokens `{B1}` `{B2}` `{B3}` (the header's NAME, 16 cells, a
+space, the PAY), each behind `ifboard N` (greyed `NOTHING POSTED`, its
+label `-`, where the board has fewer offers) and taking `board N`. The
+draw is TLK's because TLK already carries the placement (24.4, 24.11's
+`mission`): a page of STN's own would have put a second copy of
+`rrmsnc.inc`'s placement, ~1,300 bytes, in STN. (The contract's first
+form, a page of rows in STN with the offer handed over in the link's
+`RRSL_MOFF`, was not built; `RRSL_MOFF`'s 8 bytes stay RESERVED.)
+
+**`board N`** (action 3Ah) makes offer N THE PENDING OFFER and goes on to
+its header's OFFER talk: the header's chunk (`ms_chunk`: NAV's chunk
+descriptor `RRNV_ECHK` written, the one it held saved and put back when
+the talk ends), the speaker `RRTS_STN | RRTS_ENC`, the header's node,
+`{0}` the pay, `{1}` the scaled V1, `{PLACE}` step 1's node. There
+`canmsn 0` and `mission 0` act on the pending offer (24.11); the entry's
+`ML_GPOI` is the station's POI, so `giver dock` steps come back here.
 
 **Eligible**: `MD_GIVERS`' STATION bit; `MD_FACS` holds the station's
 faction (or is 0); `MD_TIERS` holds the node's tier; `MD_WEIGHT` > 0; DRY
-only where the station sells no jump fuel; TRUSTED only at standing >=
-`REP_TRUST` with the station's faction (M4R); not in the log; its step 1
-placeable from here.
+only where the station sells no jump fuel (`RRSS_JFUEL`); TRUSTED only at
+standing >= `REP_TRUST` with the station's faction (M4R); not in the log.
 
 **The draw, a station VISIT at a time** (decision 1): row 1 from the
 IN-SYSTEM headers, rows 2-3 from the CROSS-SYSTEM ones (each falling back
-to the other group when its own is empty), weighted by `MD_WEIGHT`,
-without repeats, on 24.4.3's board draw. The loaded mission TYPES stay the
-run's rolled sets (23.6.2); which are offered and WHERE they go is
-rerolled every time a lane has been crossed (`RRRN_JUMPS`, saved: 0 bytes
-of state). Docking again without a jump shows the same board.
+to the other group when its own has none left), weighted by `MD_WEIGHT`,
+without repeats: `x = in_hash(w_board)`, `w_board = (node << 8 | poi) XOR
+jumps << 3 XOR row`, the pick `((x >> 8) x total) >> 8` down the group in
+pool order, the offer drawn on `in_hash(x)` (24.4.3). A header whose step
+1 has no place gives no offer that row (and may be picked again). The
+loaded mission TYPES stay the run's rolled sets (23.6.2); which are offered
+and WHERE they go is rerolled every time a lane has been crossed
+(`RRRN_JUMPS`, saved: 0 bytes of state). Docking again without a jump
+shows the same board, so a board cannot be rerolled by docking.
 
 ### 24.10 STANDING (BUILT M4R; `rrmsn.rep`, `price`, `dock_ok`)
 
@@ -27588,6 +27616,8 @@ reader calls.
 | `rep F D` | 30h | b, b | E | standing F + D, clamped (M4R) |
 | `mission N` | 31h | b | E | the lowest free slot of 0-5 takes mission N: the entry written (`ML_GPOI` 0FFh: an encounter's talk gives it), step 1 placed (24.4), the talk's mission that slot, `{PLACE}` its node, `{0}` the pay, `{1}` the scaled V1. A mission begun is the talk moving its mission: no talk-end FAILED (24.6) |
 | `mstep S` | 32h | b | E | the talk's mission: S 1..6 that step placed (`{PLACE}` its node); 0 (`done`) DONE; 0FFh (`fail`) FAILED (24.7) |
+| `ifboard N` | 11h | b | C | (M4) the board has an offer N (1..3) (`NOTHING POSTED`) |
+| `board N` | 3Ah | b | E | (M4) offer N the pending offer, the talk on to its OFFER talk (24.9) |
 | `branch P NODE` | 34h | b, b | E | 23.8's place-hash chance: when `hi(in_hash(HERE << 8 \| NODE)) < P` (HERE the run's node, NODE the target's id in its chunk; `rrtalk.branch_hash`) the talk goes on to NODE instead of the choice's own next - END included. NODE is written by name and counts as an edge for the graph walk |
 | MCARGO | resource 0FDh | | | the talk's mission's crate `I_MSN<slot>` for `has`/`need`/`room`/`give`/`take`; no mission: `has` false, `give`/`take` nothing; `give` sets CARGO |
 | `has`/`take JFUEL n` | | | | jump fuel in lanes, `JF_LANE` units a lane, as `give JFUEL` (22.10) |
@@ -27599,7 +27629,8 @@ scaled by the giver's tier (`st_tmopen`). Built in M2: every op above
 (`ifrep` and `rep` are M4R's in meaning, their code is in), MCARGO and
 JFUEL's `has`/`take`.
 Codes 0Fh and 10h are `canmsn`'s other greys, never written as ops. Free
-codes after this: 11h-1Fh and 3Ah on.
+codes after this: 12h-1Fh and 3Bh on. **Tokens** (M4): `{B1}` `{B2}`
+`{B3}` (6, 7, 8) the board's offers (24.9), 22 cells.
 
 ### 24.12 The hold (BUILT M1; 19.4 and 20.5 AMENDED)
 
@@ -27672,7 +27703,9 @@ last steps DOCKs at the giver; m3's hunt KILL; m4 DRY; each cross-system
 ### 24.15 Interfaces and versions
 
 `RR_ABI` 138 (the RUN block's layout, `RRSL_MSN`/`RRSL_MOFF`, NE's two
-fields, the ops) and 140 (M2: NE 40 bytes with `NE_MPEND`/`NE_MPI`; TLK's
-mission ops built); REGULUS.SAV v14. **`RR_SIMVER` does not move**: a step's
+fields, the ops), 140 (M2: NE 40 bytes with `NE_MPEND`/`NE_MPI`; TLK's
+mission ops built) and 142 (M4: the BOARD talk, `ifboard`/`board`, the
+tokens `{B1}`-`{B3}`, STN's MISSIONS row live and its DOCK steps;
+`RRSL_MOFF` reserved); REGULUS.SAV v14. **`RR_SIMVER` does not move**: a step's
 fire is an encounter's fire (23.5.7: a run-block edit that marks the
 segment LOST) and nothing in the tick reads the log.

@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 141         ; the spine refuses a module built with another
+RR_ABI          equ 142         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -542,6 +542,11 @@ RR_ABI          equ 141         ; the spine refuses a module built with another
                                 ; st_tisg folded into st_tcargo), a market's
                                 ; ten goods (st_stk 14), the record's tables
                                 ; the station core's (STN_CTABLES, cs:)
+                                ; 142: THE BOARD (REGULUS-SPEC 24.9, Wave
+                                ; M4): TLK's HAILS talk BOARD, tokens
+                                ; {B1}-{B3}, IFBOARD 11h, BOARD 3Ah; STN's
+                                ; MISSIONS item opens it; a DOCK step's talk
+                                ; before the station menu (24.6)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

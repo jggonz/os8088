@@ -4267,8 +4267,10 @@ def stn_entry(v, st, k, cell=None, qty=None):
         if svc & SVC_OUTFIT:
             return False, 'NO OUTFITTER HERE', None
         return True, 'ENTER: FIT AND UPGRADE', None
-    if k == M_MISSIONS:
-        return False, 'NO MISSIONS YET', None
+    if k == M_MISSIONS:                 # (REGULUS-SPEC 24.9, RR_ABI 142) live in a
+        if not v.get('run') or st.get('tanker'):    # run, at a station: the BOARD
+            return False, 'NO MISSIONS YET', None
+        return True, 'THE WORK POSTED HERE', None
     return True, 'ENTER: LEAVE THE DOCK', None
 
 

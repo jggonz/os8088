@@ -281,6 +281,7 @@ SI_TALKS                            ; ...and their talks (rrtopic.inc's nodes)
 %include "rrscrs.inc"               ; the sites' map, scan and talks (22)
 %define MS_RAM                      ; (the log page's names: THE RUN'S RAM)
 %define MS_NOSAY                    ; (SCR only abandons: 24.7)
+%define MS_NAME                     ; (the log page's names: ms_name)
 %include "rrmsnc.inc"               ; the missions' shared code (24)
 %include "rrscrm.inc"               ; the LOG page and the marks (24.13)
 

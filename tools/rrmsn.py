@@ -506,7 +506,19 @@ class Run:
                                                                     c.get('jumps', 0)),
                           self.g['nodes'][c['here']]['tier'])
 
+    def board_of(self, c):
+        """(24.9) the talk's BOARD, drawn once a talk: c['board'] the offers,
+        c['board_rows'] their {B1}..{B3} labels (the NAME, 16 cells, a space,
+        the PAY)"""
+        if 'board' not in c:
+            c['board'] = self.board(c['here'], c.get('poi', 0), c.get('sfac', 0),
+                                    c.get('dry', False), c.get('jumps', 0))
+            c['board_rows'] = [board_row(self, o) for o in c['board']]
+        return c['board']
+
     def cond(self, c, name, vals):
+        if name == 'ifboard':
+            return 1 <= vals[0] <= len(self.board_of(c))
         if name == 'ifrep':
             return stand(self.m, vals[0]) >= (vals[1] - 256 if vals[1] & 0x80 else vals[1])
         if free_slot(self.m) is None:
@@ -523,7 +535,15 @@ class Run:
         return True
 
     def act(self, c, name, vals):
-        if name == 'rep':
+        if name == 'board':                 # (24.9) offer N pending, on to its talk
+            b = self.board_of(c)
+            if not 1 <= vals[0] <= len(b):
+                return
+            o = self.pending = b[vals[0] - 1]
+            c['v'] = [o['pay'], o['v1']]
+            c['place'] = self.g['nodes'][o['tnode']]['name']
+            c['board_go'] = o['hdr']
+        elif name == 'rep':
             rep(self.m, vals[0], vals[1] - 256 if vals[1] & 0x80 else vals[1])
         elif name == 'mission':
             o = self._resolve(c, vals[0])
@@ -650,6 +670,12 @@ class Run:
                 o['row'] = r
                 out.append(o)
         return out
+
+
+def board_row(run, o):
+    """(24.9) an offer's board label: its NAME padded to 16 cells, a space,
+    the PAY"""
+    return '%-16s %d' % (run.pool[o['hdr']].get('name', '?'), o['pay'])
 
 
 # ---------------------------------------------------------------- the log page (24.13)

@@ -55,6 +55,7 @@ RUN = K["RRST_RUN"]
 MLOG = RUN + K["RRRN_MLOG"]
 HOLD = RUN + K["RRRN_HOLD"]
 RAMSEG = 0x8000
+STCSEG = 0x9000
 RAW = open(os88build.at("build/rrgen/regulus.enc"), "rb").read()
 
 
@@ -73,22 +74,72 @@ def mod(name, patch=None):
             uc.reg_write(UC_X86_REG_DI, 16)
             uc.reg_write(UC_X86_REG_EFLAGS, uc.reg_read(UC_X86_REG_EFLAGS) & ~1)
     m.mu.hook_add(UC_HOOK_CODE, hook, begin=I.SPINE << 4, end=I.SPINE << 4)
+    if "stc_bind" in m.L:                   # THE STATION CORE (19.13.3) its
+        lib = open(os88build.at("build/rrstc.bin"), "rb").read()   # far entries:
+        m.mu.mem_write(STCSEG << 4, lib)    # st_d16's digits for the board
+        ctx = struct.unpack_from("<H", m.img, K["RRH_CTX"])[0]
+        m.mu.mem_write((I.MOD << 4) + ctx + K["RRC_STC"], struct.pack(
+            "<HH", struct.unpack_from("<H", lib, K["RRH_VERBS"] + 8)[0], STCSEG))
+        m.near("stc_bind")
     return m
 
 
-def setup(m, gs):
-    """NEW RUN on gs into STATE, THE RUN'S RAM loaded -> (galaxy, model Run)"""
+def setup(m, gs, open_facs=False):
+    """NEW RUN on gs into STATE, THE RUN'S RAM loaded -> (galaxy, model Run).
+    open_facs: every MISSIONS header's MD_FACS 0 in the guest's RAM and the
+    model's pool alike - the shipped content gives each faction ONE mission,
+    so a board is never more than a row and its groups go untested"""
     g, blk, _ = G.new_run(gs)
     m.poke(RUN, blk)
     m.poke(MLOG, bytes(M.MSN_BYTES))
     ld = E.ram_load(gs, g, RAW, least())
-    m.mu.mem_write((RAMSEG << 4) + E.RAM_BASE, ld["image"])
+    img = bytearray(ld["image"])
     pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
+    moved = False                       # (and one CROSS-SYSTEM header made
+    for pi, r in enumerate(ld["pool"]):  # IN-SYSTEM: two in each group)
+        if not open_facs or r["trig"] != E.TRIG_MISSION:
+            continue
+        raw = bytes(pool[pi]["raw"])
+        h = M.read_header(raw)
+        want = dict(h, facs=0)
+        if not moved and h["scope"] == M.SC_CROSS:
+            want["scope"], moved = 0, True
+        if want == h:
+            continue
+        raw = bytearray(raw)
+        raw[4], raw[8] = want["facs"], want["scope"]    # (24.2: MD_FACS, MD_SCOPE)
+        raw = bytes(raw)
+        if M.read_header(raw) != want:
+            raise AssertionError("24.2's header moved: MD_FACS / MD_SCOPE")
+        o = r["roff"] - E.RAM_BASE
+        assert img[o:o + len(raw)] == pool[pi]["raw"]
+        img[o:o + len(raw)] = raw
+        pool[pi]["raw"] = bytes(raw)
+    m.mu.mem_write((RAMSEG << 4) + E.RAM_BASE, bytes(img))
+    hs = [pi for pi, r in enumerate(ld["pool"])         # (24.2.2: the names,
+          if r["set"] == E.MSN_SET["id"] and r["trig"] == E.TRIG_MISSION]   # in order)
+    for ms, pi in zip(E.MSNS, hs):
+        pool[pi]["name"] = ms["name"]
     return g, M.Run(g, gs, pool)
 
 
+def _addr(m, lab):
+    """a label, or an `equ` into the bss chain read off an instruction that
+    names it in the listing (the bracketed word, bytes in memory order)"""
+    if lab in m.L:
+        return m.L[lab]
+    import re
+    for ln in open(os88build.at("build/rrtlk.lst")):
+        if re.search(r"\[%s\]" % lab, ln):
+            w = re.search(r"\[([0-9A-F]{4})\]", ln)
+            if w:
+                m.L[lab] = int(w.group(1)[2:] + w.group(1)[:2], 16)
+                return m.L[lab]
+    raise KeyError(lab)
+
+
 def put(m, lab, b):
-    m.mu.mem_write((I.MOD << 4) + m.L[lab], bytes(b))
+    m.mu.mem_write((I.MOD << 4) + _addr(m, lab), bytes(b))
 
 
 def got_offer(m):
@@ -264,6 +315,97 @@ def talks(m, seeds, rnd):
     return bad, n, taken
 
 
+def boards(m, seeds, rnd):
+    """(24.9, M4) TLK's BOARD: st_bget's offers and labels are Run.board's and
+    board_row's for random stations (the node, the POI, the faction, DRY,
+    the jumps, the standing, some headers already in the log); `board N`
+    (st_tbrd) makes the pending offer ({0}, {1}, the OFFER talk's node,
+    NAV's chunk descriptor written and saved); `mission 0` (st_tmsn) takes
+    it into the log as Run.act, the giver's station the POI; the talk's end
+    (st_tmend) puts NAV's descriptor back"""
+    from unicorn.x86_const import UC_X86_REG_BX
+    bad, n, nb, taken, n3 = [], 0, 0, 0, 0
+    echk = RUN - K["RRST_RUN"] + K["RRST_NAV"] + K["RRNV_ECHK"]
+    for lab in ("st_tv0", "st_tv1", "st_tspk", "st_tsid", "st_sfac", "st_svc"):
+        _addr(m, lab)
+    for gs, op in [(gs, op) for gs in seeds for op in (False, True)]:
+        g, run = setup(m, gs, op)
+        m.near("ms_ram")
+        hs = [pi for pi in run.headers() if run.header(pi)['givers'] & M.G_STATION]
+        for _ in range(40):
+            run.m[:] = bytes(M.MSN_BYTES)
+            for k in range(rnd.randrange(3)):          # some already taken
+                if hs:
+                    run.m[k * M.ML_SIZE + M.ML_SET] = 3
+                    run.m[k * M.ML_SIZE + M.ML_HDR] = rnd.choice(hs)
+            for f in range(6):
+                run.m[M.O_STAND + f] = rnd.randrange(-16, 16) & 255
+            m.poke(MLOG, bytes(run.m))
+            node = rnd.randrange(len(g["nodes"]))
+            poi, sfac, dry = rnd.randrange(12), rnd.randrange(7), rnd.random() < 0.4
+            jumps = rnd.randrange(400)
+            m.poke(RUN + K["RRRN_NODE"], [node])
+            m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", jumps))
+            put(m, "st_tsid", [poi])
+            put(m, "st_sfac", [sfac])
+            put(m, "st_svc", [K["RRSS_JFUEL"] if dry else 0])
+            put(m, "st_tspk", [K["RRTS_STN"]])
+            put(m, "st_bok", [0, 0xFF])
+            m.near("st_bget")
+            c = dict(set=3, here=node, jumps=jumps, poi=poi, sfac=sfac, dry=dry)
+            want = run.board_of(c)
+            nn = m.mine("st_bn", 1)[0]
+            got = []
+            for r in range(nn):
+                b = m.mine("st_bo", 24)[8 * r:8 * r + 8]
+                pay, v1 = struct.unpack("<HH", b[1:5])
+                got.append(dict(hdr=b[0], pay=pay, v1=v1, tnode=b[5], back=bool(b[6]), ord=b[7]))
+            rows = [m.mine("st_brow", 72)[24 * r:24 * r + 24].split(b"\0")[0].decode()
+                    for r in range(nn)]
+            wk = [{k: o[k] for k in ("hdr", "pay", "v1", "tnode", "back", "ord")} for o in want]
+            n += 1
+            nb += len(want)
+            n3 += len(want) == 3
+            if got != wk or rows != c["board_rows"]:
+                bad.append("%04X node %d poi %d fac %d dry %d jumps %d: guest %r %r rrmsn %r %r"
+                           % (gs, node, poi, sfac, dry, jumps, got, rows, wk, c["board_rows"]))
+                return bad, n, nb, taken
+            if not want:
+                continue
+            nn = rnd.randrange(1, len(want) + 1)
+            m.poke(echk, b"\x11\x22\x33\x44\x55\x66")
+            run.act(c, "board", [nn])
+            m.mu.reg_write(UC_X86_REG_BX, nn)
+            m.near("st_tbrd")
+            hdr = run.header(want[nn - 1]["hdr"])
+            v0, v1 = struct.unpack("<HH", m.mine("st_tv0", 2) + m.mine("st_tv1", 2))
+            if (m.mine("st_bk", 1)[0] != nn - 1 or [v0, v1] != c["v"]
+                    or m.mine("st_tgoto", 1)[0] != hdr["node"]
+                    or not m.mine("st_tspk", 1)[0] & K["RRTS_ENC"]
+                    or m.st(echk, 6) == b"\x11\x22\x33\x44\x55\x66"):
+                bad.append("%04X board %d: st_bk %d, V %d %d (%r), goto %d (%d), the chunk %s"
+                           % (gs, nn, m.mine("st_bk", 1)[0], v0, v1, c["v"],
+                              m.mine("st_tgoto", 1)[0], hdr["node"], m.st(echk, 6).hex()))
+                return bad, n, nb, taken
+            if run.cond(c, "canmsn", [0]):
+                run.act(c, "mission", [0])
+                m.mu.reg_write(UC_X86_REG_BX, 0)
+                m.near("st_tmsn")
+                taken += 1
+                if m.st(MLOG, 80) != bytes(run.m):
+                    bad.append("%04X mission 0: guest %s rrmsn %s" % (
+                        gs, m.st(MLOG, 70).hex(), bytes(run.m)[:70].hex()))
+                    return bad, n, nb, taken
+            put(m, "st_tmst", [1])
+            m.near("st_tmend")
+            if m.st(echk, 6) != b"\x11\x22\x33\x44\x55\x66":
+                bad.append("%04X: the talk's end left NAV's chunk %s" % (gs, m.st(echk, 6).hex()))
+                return bad, n, nb, taken
+    if not n3:                                  # (the groups need a full board)
+        bad.append("no board of three rows: the groups went untested")
+    return bad, n, nb, taken
+
+
 def gone(nav, seeds, rnd):
     """a FIRED KILL or GONE step's ship gone (NAV's ne_mgone): killed and
     not, against Run.ship_gone"""
@@ -327,6 +469,10 @@ def main():
     bad, n, nt = talks(tlk, seeds, random.Random(2411))
     check(not bad and nt, "%d canmsn, %d missions taken: TLK's st_tcanm and st_tmsn are Run.cond "
           "and Run.act (the greys, the talk's draw, the log)" % (n, nt), "24.11: " + "; ".join(bad))
+    bad, n, nb, nt = boards(tlk, seeds, random.Random(249))
+    check(not bad and nb and nt, "%d boards, %d offers, %d taken: TLK's st_bget is Run.board (the "
+          "rows, the labels), st_tbrd the pending offer and NAV's chunk, mission 0 the log, "
+          "st_tmend the chunk back" % (n, nb, nt), "24.9: " + "; ".join(bad))
     bad = endings(tlk, seeds[0])
     check(not bad, "ms_end: the slot freed, its crates swept, DONE counted, FAILED and LAPSED said",
           "24.7: " + "; ".join(bad))
@@ -353,6 +499,11 @@ def main():
     rb, _ = chains(red, seeds[:2], random.Random(241))
     check(bool(rb), "RED ARM: ms_lanes subtracts the slack, the log differs",
           "the lanes are not tested - the row cannot fail")
+    j = img.index(bytes([0xB4, 0x80]), L["st_bget"])     # mov ah, 80h (the group)
+    red = mod("rrtlk", patch=[("st_bget", j + 1 - L["st_bget"], bytes([0x00]))])
+    rb, _, _, _ = boards(red, seeds[:2], random.Random(249))
+    check(bool(rb), "RED ARM: the board's rows 1-2 drawn from the IN-SYSTEM group, the boards differ",
+          "the board's groups are not tested - the row cannot fail")
     print("t_regulus_msnmod: %d galaxies in %.1f s" % (len(seeds), time.time() - t0))
     done("regulus-msn-exact")
 
