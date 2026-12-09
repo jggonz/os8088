@@ -570,11 +570,12 @@ def one(tag, machine, form, lst):
                           "%d: nothing sold)" % (tag, name, st.bss("st_popu", 1)[0],
                                                  struct.unpack_from('<I', g, 66)[0], v2['credits']))
                     shot(m, tag, "%s-5p-station-sell-popup" % name)
-                    # (19.18.15) the QUANTITY: RIGHT once with the popup up
-                    # - two of the stack (one if that is all), the popup up
-                    NK.key(p, "ArrowRight", "SELL's quantity")
+                    # (19.18.15) the QUANTITY: it starts at the whole stack;
+                    # LEFT once with the popup up - one fewer (one if that is
+                    # all), the popup up
+                    NK.key(p, "ArrowLeft", "SELL's quantity")
                     settle(p)
-                    sq = RS.qty_clamp(2, v2['hold'][c0][1])
+                    sq = RS.qty_key(None, 'l', v2['hold'][c0][1])
                     check(st.bss("st_popu", 1)[0] != 0
                           and st.detail() == RS.stn_detail(v2, stn, RS.M_SELL, c0, form, sq),
                           "%s %s: SELL %d: the popup %d, %r, rrship %r" % (
@@ -582,12 +583,12 @@ def one(tag, machine, form, lst):
                               RS.stn_detail(v2, stn, RS.M_SELL, c0, form, sq)))
                     shot(m, tag, "%s-5q-station-sell-qty" % name)
                 else:
-                    sq = 1              # (no popup: the first Enter sells ONE)
+                    sq = None           # (no popup: the first Enter sells the stack)
                 NK.key(p, "Enter", "sell it")
                 settle(p)
                 check(st.bss("st_popu", 1)[0] == 0, "%s %s: SELL left the popup up" % (tag, name))
-                # (19.18.15: the quantity starts at 1 and RIGHT made it sq;
-                # the cell keeps the rest.)
+                # (19.18.15: the quantity starts at the stack and LEFT made
+                # it sq; the cell keeps the rest.)
                 cr2, h2, ok = RS.sell(v2['credits'], v2['hold'], c0, stn, v2.get('arm'), sq)
                 g = bytes(m.read(stb + K["RRST_RUN3"], RS.RUN_SAVED))
                 check(struct.unpack_from('<I', g, 66)[0] == cr2

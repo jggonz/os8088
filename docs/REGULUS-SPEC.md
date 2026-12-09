@@ -21401,7 +21401,8 @@ touches a block or the ring:
   speed's maximum, ARM, the racks (`0FFh` on energy), the flares, the
   utility LAMPS with their cooldowns cleared, and in a run's flight
   (`NVF_FUEL`) the tanks; `RRFU_SLOW` is kept as it stood (the selected
-  jump's cost is NAV's) and NAV's FRAME settles it after LEAVE. Only when
+  jump's cost is NAV's) - dropped when the record's sub tank is above
+  NAV's (sub fuel BOUGHT, 17.8.2) - and NAV's FRAME settles it after LEAVE. Only when
   `st_dock` brought the record up to the flight (`st_live`). The derive
   runs into `RRST_DSTAT` with `RRSL_PSTAT` 1 as BUY's always did; LEAVE
   re-derives whenever `RRSL_REFIT` is set and clears both, so the block,
@@ -21916,7 +21917,7 @@ a minute of holding a key.
 
 | | MAX | q starts at | step |
 |---|---|---|---|
-| SELL | the stack's count (an instance, mission cargo: 1, or not for sale) | 1 | 1 |
+| SELL | the stack's count (an instance, mission cargo: 1, or not for sale) | MAX (the whole stack, since 2026-12-09) | 1 |
 | BUY, a good that stacks | the units the hold takes (`hold_room`: each stack of it topped up to its stack, each usable empty cell a whole stack) and the bank buys | 1 | 1 |
 | BUY, anything else (a weapon, a utility, a part: stack 1) | 1 | 1 | - |
 | REARM | the units REARM ALL buys (`rearm_max`: the purchases in 19.18.4's order, each as many as the bank buys) | MAX (REARM ALL, as before) | MAX / 10 |
@@ -21925,9 +21926,16 @@ q goes back to its start when the selection changes (a cell cursor move, a
 market row move, the market opened, a menu move, the station opened). It
 is clamped to the new MAX after every trade, so a second Enter trades
 the same amount again where that is still possible. REARM starts at MAX
-rather than 1 so that one Enter is still REARM ALL; the others start at 1
-(SELL used to sell the stack: it now takes RIGHT, a press a unit, for
-the rest - a stack is at most 10).
+rather than 1 so that one Enter is still REARM ALL; SELL starts at MAX
+too (the owner, 2026-12-09: *"When going to sell a trade good, default to
+max instead of 1"*), so one Enter sells the whole stack as it did before
+19.18.15 and LEFT, a press a unit, keeps some back. Every stack in the
+hold shares that one path - a trade good, an ammunition stack, a weapon or
+a utility (an instance is a stack of 1, so its MAX is 1 either way) - so
+every SELL starts at its stack's count. BUY alone starts at 1. (`st_qty`
+is set to 0FFFFh on entering SELL and on a cell cursor move, the value
+REARM's start already uses: the next draw's `st_qclamp` holds it to the
+stack.)
 
 **What it shows** - the existing lines, made with `q`, redrawn through
 their caches (only the cells that change are put; no page is repainted):
@@ -21954,7 +21962,8 @@ the other menu entries keep `ENTER:CHOOSE ESC:OUT`. Esc is unsaid on all
 three, as it already was on SELL's popup and the market's is now.
 
 **The host's model and the playbot**: `rrship.sell(..., qty)` (None: the
-whole stack, the playbot's), `market_take(..., qty)` and `_buy`'s cap;
+whole stack, the playbot's and SELL's start - `stn_entry` / `stn_take`'s
+None is the same), `market_take(..., qty)` and `_buy`'s cap;
 `tools/rrplay.py` sells whole stacks, buys a unit a call and rearms by
 what the bank keeps back - every one a quantity the screen can choose, so
 it keeps agreeing with the game.

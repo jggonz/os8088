@@ -871,24 +871,43 @@ def station(s, c, form, svc=0, rnd=None):
     g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
     v = view(bytes(g))
     if not st['svc'] & RS.SVC_MARKET:
-        s.sel(RS.M_SELL)
-        s.setb("st_foc", 1)
         mask = hmask(k, c[6])
+
+        def qstart(what):               # (19.18.15) SELL's quantity at its
+            cu = s.b("st_cur", 1)[0]    # start: the stack's MAX (0FFFFh, held
+            n = v['hold'][cu][1]        # to the stack by the detail's clamp)
+            sold = RS.stn_detail(v, st, RS.M_SELL, cu, form).split()[:1] == ['SELL']
+            got = struct.unpack("<H", s.b("st_qty", 2))[0]
+            return check(got == (n if sold else 0xFFFF),
+                         "%s: SELL's quantity after %s on %d: %d, want %d"
+                         % (tag, what, cu, got, n if sold else 0xFFFF))
+        s.sel(RS.M_SELL)
+        s.setw("st_qty", 3)             # (a stale quantity: the entry sets its own)
+        s.key("enter")
+        ok &= check(s.b("st_foc", 1)[0] == 1, "%s: Enter on SELL left the menu" % tag)
+        ok &= qstart("Enter")
+        c0 = s.b("st_cur", 1)[0]
+        for kk in ("right", "down", "left", "up"):
+            s.setw("st_qty", 3)
+            s.key(kk)
+            if s.b("st_cur", 1)[0] != c0:
+                ok &= qstart(kk)        # (a cursor's move: the new stack's MAX)
+                break
         for i in range(RS.CELLS):
             if not mask >> i & 1:
                 continue
             s.setb("st_cur", i)
-            s.setw("st_qty", 1)         # (as a cursor's move leaves it, 19.18.15)
+            s.setw("st_qty", 0xFFFF)    # (as a cursor's move leaves it, 19.18.15)
             s.near("st_detail")
             ok &= check(s.detail() == RS.stn_detail(v, st, RS.M_SELL, i, form),
                         "%s: SELL's line on %d %r, rrship %r" % (tag, i, s.detail(),
                                                                 RS.stn_detail(v, st, RS.M_SELL, i, form)))
             s.key("enter")              # (19.12.2: the popup first, its
-            q = 1                       # Enter the sale; none to show: sold)
-            if s.b("st_popu", 1)[0]:
+            q = None                    # Enter the sale; none to show: sold -
+            if s.b("st_popu", 1)[0]:    # the whole stack, SELL's start)
                 n = v['hold'][i][1]     # (19.18.15) THE QUANTITY: LEFT, RIGHT
-                for kk in rnd.choice((["right"] * rnd.randint(1, 12), ["right"] * 4 + ["left"],
-                                      ["left", "right", "right"], [])):
+                for kk in rnd.choice((["left"] * rnd.randint(1, 12), ["left"] * 4 + ["right"],
+                                      ["right", "left", "left"], [])):
                     s.key(kk)
                     q = RS.qty_key(q, kk[0], n)
                     ok &= check(s.b("st_popu", 1)[0] == 1 and
@@ -902,7 +921,7 @@ def station(s, c, form, svc=0, rnd=None):
                                 "%s: SELL's NEW %r, rrship %r" % (tag, s.panel(10)[0].strip(), new))
                 s.key("enter")
             crs, hh, sold = RS.sell(v['credits'], v['hold'], i, st, v.get('arm'), q)
-            QTYS[0] += sold and 1 < q < v['hold'][i][1]
+            QTYS[0] += sold and 1 < RS.qty_clamp(q, v['hold'][i][1]) < v['hold'][i][1]
             g = s.state(K["RRST_RUN3"], RS.RUN_SAVED)
             ok &= check(struct.unpack_from("<I", g, 66)[0] == crs and RS.hold_of(g[72:136]) == hh,
                         "%s: SELL %d: credits %d, rrship %d" % (tag, i, struct.unpack_from("<I", g, 66)[0], crs))
@@ -1242,10 +1261,14 @@ def cockpit(s, want, nav, sx0, form):
                 % (form, LEAVES[0], got, exp))
     o = S.nvb()
     if nav[o['FLAGS']] & 64:
-        jf = min(RS.run_ship(s.state(K["RRST_RUN"], RS.RUN_SAVED)).get('jfuel', 0), nav[o['JCAP']])
-        sf = min(RS.run_ship(s.state(K["RRST_RUN"], RS.RUN_SAVED)).get('sfuel', 0), nav[o['JCAP'] + 1])
+        rsh = RS.run_ship(s.state(K["RRST_RUN"], RS.RUN_SAVED))
+        jf = min(rsh.get('jfuel', 0), nav[o['JCAP']])
+        sf = min(rsh.get('sfuel', 0), nav[o['JCAP'] + 1])
         sc = nav[o['JCAP'] + 1]
-        fl = (sx0[K["RRSX_FUELF"]] & K["RRFU_SLOW"]) | (K["RRFU_JLOW"] if jf < 2 * RS.LANE_FUEL else 0)
+        # (17.8.2) RRFU_SLOW as it stood - dropped once the record's sub tank
+        # is above NAV's (sub fuel BOUGHT: SLOW stood for NAV's old tank)
+        sl = 0 if rsh.get('sfuel', 0) > nav[o['SFUEL']] else sx0[K["RRSX_FUELF"]] & K["RRFU_SLOW"]
+        fl = sl | (K["RRFU_JLOW"] if jf < 2 * RS.LANE_FUEL else 0)
         exp = (jf // RS.LANE_FUEL, nav[o['JCAP']] // RS.LANE_FUEL, sf * 255 // sc if sc else 0, fl)
         got = tuple(sx[K["RRSX_JFUEL"]:K["RRSX_JFUEL"] + 4])
     else:

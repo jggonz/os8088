@@ -3901,7 +3901,7 @@ def sell(credits, h, i, st=None, arm=None, qty=None):
 
 def qty_clamp(q, mx):
     """THE QUANTITY (REGULUS-SPEC 19.18.15): q held in 1..mx, no wrap (None:
-    mx - REARM's start); 0 when there is no unit to trade."""
+    mx - REARM's start and SELL's); 0 when there is no unit to trade."""
     if not mx:
         return 0
     return mx if q is None else max(1, min(q, mx))
@@ -4105,8 +4105,9 @@ def stn_entry(v, st, k, cell=None, qty=None):
     """A menu entry at THIS station (19.18) -> (live, the detail line's text,
     NEW: the bank after it, or None). Greyed is a FACT: the station's (NO
     REPAIRS HERE), nothing to do (NOTHING TO REPAIR), or the bank's (NO
-    CREDITS: not one unit). `qty` (19.18.15): SELL's (None: 1) and REARM's
-    (None: its MAX, REARM ALL) chosen quantity."""
+    CREDITS: not one unit). `qty` (19.18.15): SELL's (None: its MAX, the
+    whole stack - SELL's start since 2026-12-09) and REARM's (None: its
+    MAX, REARM ALL) chosen quantity."""
     sh, cr, svc = v['ship'], v['credits'], st['svc']
     if k in (M_BUY, M_SELL) and svc & SVC_MARKET:
         return False, 'NO MARKET HERE', None
@@ -4126,7 +4127,7 @@ def stn_entry(v, st, k, cell=None, qty=None):
         x = item(it, v.get('arm'))
         if x['flags'] & (ITF_MISSION | ITF_KEEP):
             return True, 'NOT FOR SALE', None
-        q = qty_clamp(1 if qty is None else qty, n)
+        q = qty_clamp(qty, n)
         return (True, 'SELL %d %s %dCR' % (q, x['name'], q * sell_price(st, it, None, v.get('arm'))),
                 sell(cr, v['hold'], cell, st, v.get('arm'), q)[0])
     if k == M_REPAIR:
@@ -4202,8 +4203,8 @@ def stn_detail(v, st, sel, cell=None, form='lo', qty=None):
 def stn_take(v, st, sel, cell=None, qty=None):
     """Enter on an entry: -> the run view after it. REPAIR, REARM, REFUEL
     buy what the credits buy (REARM its QUANTITY of it, None: all, 19.18.15);
-    SELL sells the cell's QUANTITY (None: 1); a greyed entry changes
-    nothing."""
+    SELL sells the cell's QUANTITY (None: the whole stack, SELL's start);
+    a greyed entry changes nothing."""
     v = dict(v, ship=dict(v['ship']))
     if not stn_entry(v, st, sel, cell, qty)[0]:
         return v
@@ -4219,7 +4220,7 @@ def stn_take(v, st, sel, cell=None, qty=None):
         pass
     elif sel == M_SELL and cell is not None:
         it = v['hold'][cell][0]
-        cr, h, ok = sell(v['credits'], v['hold'], cell, st, v.get('arm'), 1 if qty is None else qty)
+        cr, h, ok = sell(v['credits'], v['hold'], cell, st, v.get('arm'), qty)
         if ok:
             v.update(credits=cr, hold=h)
             if it >= I_ARMOURY and not h[cell][0]:
