@@ -46,7 +46,7 @@ import os88geom                                             # noqa: E402
 
 MBAR_H = 20
 MODES = [("cube", 1), ("starfield", 2), ("shapes", 4), ("sea life", 8),
-         ("coffee", 16)]
+         ("coffee", 16), ("rain", 32), ("wind", 64), ("matrix", 128)]
 IDLE_SOON = b"\x1c\x00"          # 28 ticks, about a second and a half
 IDLE_NEVER = b"\x00\x40"         # ...and a quarter of an hour
 
@@ -267,7 +267,7 @@ def main():
         # --- the three fallbacks (SPEC.md 79.1) -----------------------------
         for name, setup in (
                 ("no mode ticked", lambda: m.write(m.sym("ss_modes"), b"\x00")),
-                ("no SAVER.DRV", lambda: (m.write(m.sym("ss_modes"), b"\x1f"),
+                ("no SAVER.DRV", lambda: (m.write(m.sym("ss_modes"), b"\xff"),
                                           m.write(m.sym("ss_fname"), b"NOSUCH"))),
         ):
             # **THE BLANKER HAS TO BE OFF BEFORE IT CAN BE SEEN TO COME ON**,

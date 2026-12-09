@@ -68,15 +68,20 @@ SS_M_STARS  equ 2
 SS_M_SHAPES equ 4
 SS_M_FISH   equ 8
 SS_M_COFFEE equ 16
-SS_M_ALL    equ 31              ; ...all five, and it is a LITERAL rather than
-                                ; the five OR-ed together because
+SS_M_RAIN   equ 32
+SS_M_WIND   equ 64
+SS_M_MATRIX equ 128
+SS_M_ALL    equ 255             ; ...all eight, and it is a LITERAL rather than
+                                ; the eight OR-ed together because
                                 ; tests/unit/t_mirror.py compares the first
                                 ; token after `equ` across the two files that
                                 ; spell these out - an expression here and a
                                 ; number in the overlay would read as a
                                 ; divergence, and hiding the check to keep the
                                 ; prettier spelling is the wrong way round
-SS_NMODE    equ 5               ; ...and how many bits that is
+SS_NMODE    equ 8               ; ...and how many bits that is: ALL of
+                                ; [ss_modes], so a ninth mode needs a wider
+                                ; setting and a SYSTEM.CFG change
 
 SS_P_MODES  equ 0               ; the block, as the overlay indexes it
 SS_P_SECS   equ 1
