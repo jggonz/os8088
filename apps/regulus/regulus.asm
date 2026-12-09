@@ -722,6 +722,8 @@ rr_fly:
     call rr_mload
     jc .bad
 .prep:
+    call rr_gopend              ; the door's one bar ends (7.6.10): the
+                                ; bracket's door takes the widget down
     mov si, rr_rlist
     mov di, rr_rlist_bank
     call os88real_prep          ; every segment word's real-mode twin, banked
@@ -762,6 +764,7 @@ rr_fly:
     cmp byte [rr_dbg + RRDB_ERR], 0
     je .out
 .bad:
+    call rr_gopend              ; (a failed door's bar, 7.6.10)
     call rr_unload_all
     mov si, rr_t_disk           ; K5: a part or a module's file could not be
     cmp byte [rr_dbg + RRDB_ERR], RRE_READ ; read - the disk is out. Enter
@@ -2216,6 +2219,7 @@ rr_gread:
 .go:
     call rr_unload_all          ; THE BLOCK IS EVERY MODULE'S (above)
     call rr_hush                ; a disk transfer: the voices off first (14.2)
+    call rr_gbar                ; ...and ONE BAR for all of it (7.6.10)
     mov si, rr_mdir             ; every module of THE IMAGE forgotten: its
 .fg:                            ; slot is about to be overwritten
     cmp byte [si], 0
@@ -2478,13 +2482,11 @@ rr_gread:
     stc
     ret
 
-; rr_kread - THIS MACHINE'S KIT (above): its run (rr_krun, by rr_r3id) read
-; into the block's bottom and every member expanded - a delta into its slot
-; (its bytes in rr_kdlv / rr_kdlw: its base comes with section A), the
-; pilot store into TABLES at RRF_OFF, the composer into its home. CF=1: AL
-; = an RRE_*, the composer's home holding none. Clobbers all but DS
-rr_kread:
-    mov byte [rr_kok], 0
+; rr_kplan - this machine's kit run (rr_krun by rr_r3id): rr_goff and
+; rr_glen2 its offset and bytes in the part, rr_gn its members, rr_gent the
+; first, rr_kp0 its paragraph. CF=1: AL = RRE_NOMOD. Clobbers AX, BX, CX,
+; DX, SI
+rr_kplan:
     mov si, rr_krun
     mov cx, RRKIT_NRUN
     mov al, [rr_r3id]
@@ -2525,9 +2527,87 @@ rr_kread:
     shr dx, cl
     mov [rr_goff], ax           ; ...and its offset in the part
     mov [rr_goff + 2], dx
+    clc
+    ret
+
+; rr_gbar - THE DOOR'S ONE BAR (REGULUS-SPEC 7.6.10; SPEC.md 12.8.8-12.8.10):
+; the reads rr_gread is about to make - the KIT's run when rr_gwk, SECTION
+; A's when rr_gwa, THE IMAGE's always - summed in the WHOLE SECTORS each
+; moves (rr_gplan: what the kernel steps the bar by, a sector a unit) and
+; declared as ONE OSAPI_FS_OP, so every READ_AT of the door resumes one
+; scale and the bar only grows, empty to full. The lengths are the build's:
+; rr_krun / rr_ktab (rrkits.inc), RREV_ALEN and RREV_IPK (rrev.inc). Refused
+; (CF=1: advisory) each read is its own bar, as before. rr_gopend ends it,
+; before the bracket (rr_fly) and at a failed door. Clobbers AX, BX, CX, DX,
+; SI
+rr_gbar:
+    call rr_gopend              ; (none should be open: a door's own)
+    xor ax, ax
+    mov [rr_gtot], ax
+    mov [rr_gtot + 2], ax
+    cmp byte [rr_gwk], 0
+    je .a
+    call rr_kplan               ; the kit's run (rr_kread plans it again)
+    jc .a
+    mov al, RR_ROW_KIT
+    call rr_gadd
+.a:
+    cmp byte [rr_gwa], 0
+    je .i
+    xor ax, ax
+    mov [rr_goff], ax           ; SECTION A: the part's first RREV_ALEN
+    mov [rr_goff + 2], ax
+    mov word [rr_glen2], RREV_ALEN & 0FFFFh
+    mov word [rr_glen2 + 2], RREV_ALEN >> 16
+    mov al, RR_ROW_EV
+    call rr_gadd
+.i:
+    mov word [rr_goff], RREV_ALEN & 0FFFFh  ; THE IMAGE: its stream, after
+    mov word [rr_goff + 2], RREV_ALEN >> 16 ; section A
+    mov word [rr_glen2], RREV_IPK & 0FFFFh
+    mov word [rr_glen2 + 2], RREV_IPK >> 16
+    mov al, RR_ROW_EV
+    call rr_gadd
+    mov cx, [rr_gtot]
+    mov dx, [rr_gtot + 2]
+    call OSAPI_FS_OP            ; DX:CX = the door's bytes
+    jc .x
+    mov byte [rr_gop], 1        ; ours to end
+.x:
+    ret
+rr_gadd:                        ; AL = the row: rr_gtot += the read's sectors
+    call rr_gplan
+    add [rr_gtot], dx
+    adc [rr_gtot + 2], ax
+    ret
+
+; rr_gopend - the door's bar's OSAPI_FS_OP ended, if rr_gbar opened one: the
+; next gfx_unlock - or the bracket's door (SPEC.md 12.8.5.2) - takes the
+; widget down. Clobbers CX, DX
+rr_gopend:
+    cmp byte [rr_gop], 0
+    je .x
+    mov byte [rr_gop], 0
+    xor cx, cx
+    xor dx, dx
+    call OSAPI_FS_OP            ; DX:CX = 0: the end
+.x:
+    ret
+
+; rr_kread - THIS MACHINE'S KIT (above): its run (rr_krun, by rr_r3id) read
+; into the block's bottom and every member expanded - a delta into its slot
+; (its bytes in rr_kdlv / rr_kdlw: its base comes with section A), the
+; pilot store into TABLES at RRF_OFF, the composer into its home. CF=1: AL
+; = an RRE_*, the composer's home holding none. Clobbers all but DS
+rr_kread:
+    mov byte [rr_kok], 0
+    call rr_kplan               ; the run: rr_goff, rr_glen2 (and rr_gn,
+    jc rr_kmem.no               ; rr_gent, rr_kp0)
     mov ax, RR_ROW_KIT          ; (into the block's bottom)
     call rr_grun
-    jc .no
+    jc rr_kmem.no
+
+rr_kmem:
     mov es, [rr_ckds]           ; the home: no composer until one is whole
     mov word [es:0], 0
 .m:                             ; --- a member ---
@@ -2640,21 +2720,13 @@ rr_kread:
     stc
     ret
 
-; rr_grun - a RUN of a part read into THE MODULE BLOCK, chunk by chunk:
-; AL = the part's row, AH = 0 into the block's bottom or 1 its top (the
-; read ENDING at the block's end), rr_goff its byte offset in the part, and
-; rr_glen2 its bytes (32 bits each). Out: rr_gseg the read's segment, the
-; run's first byte rr_gslk bytes into it; rr_gpara its paragraph in the
-; block (rr_gblk W1's segment). The block's start is a 512-byte boundary (a
-; claim's, and the carve's rows are whole KB), so in real mode every 64KB
-; DMA page the read crosses falls on a sector of it and a chunk ends there
-; (the kernel would split it and bounce a sector). CF=1: AL = RRE_SIZE or
-; RRE_READ. Clobbers all but DS
-rr_grun:
-    push ax
-    inc word [rr_info + RRI_CREAD]
+; rr_gplan - rr_grun's arithmetic alone: AL = the part's row, rr_goff and
+; rr_glen2 the run (32 bits each) -> rr_gslk, rr_goff (on its sector),
+; rr_gend and rr_glen, AX:DX = rr_glen: the WHOLE SECTORS the read moves,
+; which is what the kernel steps the door's bar by (7.6.10, rr_gbar).
+; Clobbers AX, CX, DX, SI
+rr_gplan:
     call op_row                 ; SI -> the part's row
-    pop bx                      ; (BH: the top)
     mov ax, [si + OP_R_OFF]
     mov dx, ax
     mov cl, OP_GSH              ; `off` is in PARAGRAPHS (SPEC.md 20.12.2)
@@ -2680,6 +2752,23 @@ rr_grun:
     and dx, 0FE00h              ; AX:DX = the read, whole sectors
     mov [rr_glen], dx
     mov [rr_glen + 2], ax
+    ret
+
+; rr_grun - a RUN of a part read into THE MODULE BLOCK, chunk by chunk:
+; AL = the part's row, AH = 0 into the block's bottom or 1 its top (the
+; read ENDING at the block's end), rr_goff its byte offset in the part, and
+; rr_glen2 its bytes (32 bits each). Out: rr_gseg the read's segment, the
+; run's first byte rr_gslk bytes into it; rr_gpara its paragraph in the
+; block (rr_gblk W1's segment). The block's start is a 512-byte boundary (a
+; claim's, and the carve's rows are whole KB), so in real mode every 64KB
+; DMA page the read crosses falls on a sector of it and a chunk ends there
+; (the kernel would split it and bounce a sector). CF=1: AL = RRE_SIZE or
+; RRE_READ. Clobbers all but DS
+rr_grun:
+    push ax
+    inc word [rr_info + RRI_CREAD]
+    call rr_gplan               ; AX:DX = the read, whole sectors
+    pop bx                      ; (BH: the top)
     mov cx, 4
 .sh:
     shr ax, 1
@@ -5817,6 +5906,8 @@ RRVAR rr_gn, 1                  ; rr_gread (7.6): the entries left,
 RRVAR rr_gph, 1                 ; ...the section ('A', 'I'),
 RRVAR rr_gwk, 1                 ; ...the KIT wanted, SECTION A wanted
 RRVAR rr_gwa, 1                 ; (a word: rr_gwk's),
+RRVAR rr_gop, 1                 ; ...1 = rr_gbar's OSAPI_FS_OP is ours to end,
+RRVAR rr_gtot, 4                ; ...and the bytes it declared (7.6.10),
 RRVAR rr_gent, 2                ; ...the entry (rr_gtab, rr_ktab),
 RRVAR rr_gsa, 2                 ; ...section A's next, in rr_gseg,
 RRVAR rr_gseg, 2                ; ...the read's segment,
