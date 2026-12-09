@@ -3548,7 +3548,7 @@ R3D draws it (11.3.2):
 
 | offset | field |
 |---|---|
-| 420 `RRSC_FLASH` | db x 2, by object: frames left to draw the object in its FLASH ink (a hit on it, `FL_FLASHN` = 2 frames); 0 = lit as usual. The renderer's half is an ink swap, never a second draw |
+| 420 `RRSC_FLASH` | db x 2, by object: frames left to draw the object in its FLASH ink (a hit on it, `FL_FLASHN` = 2 frames); 0 = lit as usual. The renderer's half is an ink swap, never a second draw. A producer that is not FLT (SHL's `sh_scene`: the title, NEW RUN, RESULT) writes 0 here and in `RRSC_NMARK`: FLT's last value is otherwise left standing with nobody counting it down, and the title's ship stayed white after a demo that ended on a flash (the owner, 2026-12-09) |
 | 422 `RRSC_NMARK` | db marks, 0..4 |
 | 424 `RRSC_MARK` | 4 x `RRSM_SIZE` (10): dw `RRSM_X0`, `Y0` (the head), dw `X1`, `Y1` (a missile's tail two ticks back; a flare's point again), view pixels; db `RRSM_KIND` (`RRMK_MSL` 1, `RRMK_FLARE` 2, `RRMK_ENEMY` 80h), db `RRSM_INK` |
 | 464 `RRSC_NFIELD` | db debris fields, 0..`RRSC_MAXFIELD` (2); read only under `RRSF_FIELD` (`RR_ABI` 16) |
