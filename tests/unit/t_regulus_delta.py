@@ -137,8 +137,9 @@ def guest_groups(d, raw, spine, pad_to, carve, k):
     names = ("rrgd", "rrgf", "rrgs", "rrgp")
     members = {
         "rrgd": [os.path.join(gen, n) for n in (
-            "rrtext.bin", "rrart.bin", "rrprops.bin", "rrtopic1.bin",
-            "rrtopic2.bin", "rrtopic3.bin", "rrtopic4.bin")],
+            "rrtext.bin", "rrart.bin", "rrprops.bin")] + [
+            os.path.join(gen, "rrtops%d.bin" % i) for i in range(1, 7)],   # (the
+                                        # store's records: REGULUS-SPEC 19.11.5)
         "rrgf": [os.path.join(d, n) for n in ("rrflt.bin", "rrnav.bin",
                                                "rrscr.rrd")],
         "rrgs": [os.path.join(d, n) for n in ("rrshl.bin", "rrstn.bin")],
@@ -180,7 +181,7 @@ def guest_groups(d, raw, spine, pad_to, carve, k):
         segd[nslot + i] = p             # MODELS' 64KB, the rest unused here)
         p += 0x1000 if i in (k["RRSEG_TABLES"], k["RRSEG_MODELS"]) else 0x10
     tsseg = p
-    p += 0x200
+    p += 0x380                       # (the store: 14KB, 19.11.5)
     assert p < 0xA000
     for i, v in enumerate(segd):
         mu.mem_write((GG_MOD << 4) + S["rr_segd"] + 2 * i, struct.pack("<H", v))

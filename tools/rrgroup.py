@@ -33,6 +33,8 @@ A MEMBER is a file this tool recognises by its own first bytes:
   'T'      'RRT', 1: the panel TEXT      -> MODELS, offset 0
   'P'      'RRP', 1: THE PROPS (11.6)    -> MODELS, RRP_OFF
   'K'      'RRK', 1: a TOPIC (19.11)     -> THE TOPIC STORE, RRK_T<id>_OFF
+  'Z'      'RRZ', 1: a PACKED topic (19.11.5) -> the same place: the store
+           keeps it packed, the spine unpacks it into the window at its open
   'F'      'RRF', 1: THE PILOT STORE of one adapter (21.8) -> TABLES, RRF_OFF;
            its id the VID module that adapter loads (RRM_VID, RRM_VIDC,
            RRM_VP): the door expands only the one whose id is its rr_vid
@@ -40,7 +42,7 @@ A MEMBER is a file this tool recognises by its own first bytes:
 THE FORMAT (little endian):
 
   +0   'RG', db 2, db n (members), dd the group's bytes
-  +8   n x 12: db kind (0 a module, else 'A' 'T' 'P' 'K'), db dest (the
+  +8   n x 12: db kind (0 a module, else 'A' 'T' 'P' 'K' 'Z'), db dest (the
        spine's rr_segd word: a slot 0..RR_NSLOT-1, RR_NSLOT + RRSEG_* a
        shared segment; 0FFh THE TOPIC STORE), dw its offset there in
        PARAGRAPHS, dw the member's bytes, dw its stream's bytes, dw the
@@ -107,7 +109,7 @@ def member(path, k, toffs):
         if k["RRF_OFF"] % 16:
             raise SystemExit("rrgroup: RRF_OFF is not a paragraph")
         return ord(t), seg + k["RRSEG_TABLES"], k["RRF_OFF"] // 16, vid, b
-    if t == "K":
+    if t in ("K", "Z"):
         tid = b[7]
         off = toffs.get(tid)
         if off is None or off % 16:

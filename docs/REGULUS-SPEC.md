@@ -18399,6 +18399,107 @@ record's 496 is held with it: `rrtext.py`). No interface moves:
   rounds and flares; red arms); on the glass `regulusnavkeys`
   (`skirmish_scan`) and `regulus-topic` reach it.
 
+#### 19.11.5 THE PACKED STORE: a topic kept packed, unpacked at its open (`RR_ABI` 119)
+
+*Amends 19.11.2 and 21.7.* The store keeps a topic **PACKED** - LZB
+(`tools/os88lz.py`), as it came off the disk - and the spine UNPACKS it
+into the window where it used to copy it (`rr_tpcopy`, a `RRSV_TOPIC` or a
+row's topic at a mode set). Every reader still sees the window holding the
+`'RRK', 1` topic byte for byte as before, so no module changed. This is the
+mechanism mission and encounter text will stand on: a topic is any
+subject's words, and the store holds any number of them.
+
+- **The record** (a group-0 member, kind `'Z'`, `rrgroup.py`): `'RRZ', 1`,
+  dw the record's bytes, db the codec (1 LZB; 0 reserved), db the topic's
+  id, dw the topic's own bytes (its `'RRK'` size), then the stream
+  (`RRZ_HEAD` 10). The door decodes the group's member (its LZ4) straight
+  into the store at `RRK_T<id>_OFF` as for a `'K'` member; the record is
+  what lands. `rrtext.py` writes a record for every topic not in
+  `UNPACKED`; the store's offsets are the records' sizes on paragraphs.
+- **Which stay unpacked** (`rrtext.UNPACKED`): a topic read BY ENTRY out of
+  the store, not through the window - today SHIPS alone (`RRSV_TENTRY`,
+  SCR's scans in a fight: 19.11.3). `RRSV_TENTRY` answers CF=1 for a
+  packed topic.
+- **Presence** is a bit a topic in the spine's `rr_tokb` (`(RRK_N + 7) /
+  8` bytes, `rr_tbit`), set by the door once the member's head checked
+  (`'RR'`, `'K'` or `'Z'`, version 1, its size, the id at +7) - never the
+  head read back, since a member that failed mid-expansion can leave a good
+  head over a bad stream. `RRI_TOK` stays as `rr_tokb`'s first byte, ids
+  1-8, mirrored for a host. No byte bounds the count any more: **the bound
+  is the store's segment, 64KB of records**, and `rr_tsoff` a word a topic.
+- **The decoder** (`rr_unlzb`, `apps/regulus/rrunpk.inc`): the spine's
+  own, plain real-mode code over two words of `rr_rlist` (the store's and
+  MODELS'), so it runs in a real-mode bracket on kern_mega exactly where
+  the copy ran - no kernel call. 114 bytes of spine image (with `rr_tbit`,
+  the presence bit's 27, the spine grew 170 bytes: 13,414 to 13,584).
+- **The window** stays the per-topic bound: a topic's UNPACKED bytes at
+  most `RRK_MAX` (8,704; `rrtext` fails the build past it). **The rule for
+  growing it**: split a topic by subject before it reaches `RRK_MAX`; the
+  window grows only with MODELS' layout (B4), never per topic.
+
+**The codec, measured** (2026-12-09; MartyPC's `os8088_5150_cga_gla`, a
+5150 at 4.77 MHz, cycles from the decoder's call to its return with the
+DRAM refresh running; each output checked byte for byte; decoders written
+for this, both on the table):
+
+| topic | bytes | LZ4 | LZB | copy (today) | LZ4 unpack | LZB unpack |
+|---|---:|---:|---:|---:|---:|---:|
+| TUTOR | 2,404 | 1,847 | 1,497 | 6.6 ms | 24.7 ms | 74.1 ms |
+| STORY | 2,815 | 2,144 | 1,716 | 7.8 ms | 27.3 ms | 87.7 ms |
+| STATION | 550 | 495 | 418 | 1.5 ms | 4.4 ms | 17.5 ms |
+| HAILS | 8,094 | 4,634 | 3,728 | 22.2 ms | 78.7 ms | 216.0 ms |
+| PARLEY | 2,995 | 2,089 | 1,695 | 8.2 ms | 28.5 ms | 88.4 ms |
+| the five | 16,858 | 11,209 | 9,054 | | 46-53 cycles a byte | 127-152 a byte |
+
+LZB is the choice: **2,155 bytes fewer than LZ4 in the store today, 19%,
+and that share holds as text grows** - RAM is what binds (21.7), the
+unpack is off the frame path. Its decoder is 114 bytes (LZ4's, written
+for the comparison, 89). Its
+price: an OPEN whose window does not already hold the topic waits up to
+216 ms (HAILS, the largest) where the copy took 22 - a hail opening about
+a fifth of a second later on the 5150, on top of the screen it draws
+anyway; a second open of the same topic is free (`RRI_TOPIC`). An LZB
+decoder with the tag bit called rather than inline is 80 bytes, 34
+smaller, and 1.7x slower (375 ms on HAILS): not taken.
+
+**Small topics, a shared dictionary and chunks** (measured on today's 110
+entries of the five, LZB): an entry packed ALONE keeps 94% of its bytes -
+a small talk barely packs; a 4KB preset dictionary (held-out entries, the
+other half the training text) brings an entry alone to **52%**; entries
+packed TOGETHER in chunks of at most 1, 2, 4 and 8KB keep 67%, 60%, 54%
+and **50%**. So the unit of packing is the TOPIC, kept between 4 and 8KB:
+a mission chain's or a faction's talks as one topic packs as well as a
+dictionary would, needs no resident dictionary (4KB raw in RAM, before the
+window's output) and no second format. A dictionary is the lever only if
+topics must become small.
+
+**How an author adds a topic, and what it costs**: a file
+`apps/regulus/art/topics/<NAME>.txt` and a row in `rrtext.TOPICS` (id,
+kinds); a row names it as a mode's topic or a module asks `RRSV_TOPIC`.
+RAM: its PACKED bytes on a paragraph, in the store (about half its words:
+the 50-54% above) - the window is shared; disk: its packed bytes again
+inside group 0 (the record LZ4'd: LZB data takes no further packing, so
+about the same bytes); time: the unpack at its open, ~127-152 cycles a
+byte of the topic (27-32 ms a KB). `make regulus` prints the store against
+its 64KB ceiling.
+
+**What this does NOT reach**: mission and encounter text at the size the
+plan names - 500 dialogs at ~500 bytes (today's talks: `rrtalk.py --check`,
+96-1,446 bytes, mostly 250-650) is ~250KB of words, **~125KB packed**:
+twice the store's segment and three times today's headroom. Packing buys
+a factor of two, not the eight that would make it resident; that text
+needs a store that is not all resident (per mission chain, read at a door
+or riding a disk moment - 21.7's next step) or a second store segment.
+
+**What it bought** (RR_ABI 119, against 118): the store 21,728 bytes to
+13,952 (22 KB to 14; SHIPS' 4,816 kept whole of it); the launch claim 398
+KB + the spine 23 = 421 to 390 + 24 = 414, headroom 33 KB to 40; group 0
+54,943 to 52,848 bytes packed, one read; `REGULUS.O88` 288,622 to 286,638
+bytes, 282 to 280 clusters. `t_regulus_budget` holds the store at 14 KB
+(its red arm: every topic whole, 22); `t_regulus_text` runs the spine's
+own `rr_tpcopy` and `rr_unlzb` under unicorn on every record against the
+topic's bytes (its red arm: one stream byte changed).
+
 ### 19.12 Keys (amends 17.5)
 
 | key | where | does | conflict, and its answer |
@@ -21550,6 +21651,13 @@ packed; the cost a few ms an OPEN, not a frame). Past that, a second
 segment of store (the offsets become segment:offset, `RRI_TOK` a word).
 The topic WINDOW stays the per-topic bound, so a topic is split by subject
 before it reaches 8,704 (as HAILS and PARLEY were).
+
+**Taken (19.11.5, `RR_ABI` 119)**, with two changes: the store keeps LZB
+records rather than the group's LZ4 bytes (19% smaller; the unpack 127-152
+cycles a byte rather than 46-53, still an open's cost and not a frame's),
+and the topic count is a bit a topic in the spine's `rr_tokb`, bounded by
+the segment alone - `RRI_TOK` stays as its first byte for a host. The store
+is 21,728 bytes to 13,952 on today's text.
 
 ### 21.8 The PILOT STORE (`RR_ABI` 101)
 

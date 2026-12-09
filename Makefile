@@ -23741,7 +23741,7 @@ RRDELTAS := $(RRDELTA:%=$(BUILD)/%.rrd)
 # rule's line below, a row in GROUPS and rr_gdir, and RR_NGRP.
 # $(RRALTS) - the alternates and DBG - stay a part each, this machine's own.
 RRALTS := rrvidc rrvp rrvid rr3dc rr3dp rr3dk rr3dh $(if $(RRDEBUG),rrdbg)
-RRGD_MEMS = $(RRTEXT) $(RRART) $(RRPSTORE) $(RRPROPS) $(RRTOPICS)
+RRGD_MEMS = $(RRTEXT) $(RRART) $(RRPSTORE) $(RRPROPS) $(RRTOPS)
 RRGF_MEMS = $(BUILD)/rrflt.bin $(BUILD)/rrnav.bin $(BUILD)/rrscr.rrd
 RRGS_MEMS = $(BUILD)/rrshl.bin $(BUILD)/rrstn.bin
 RRGP_MEMS = $(BUILD)/rrsnd.bin $(BUILD)/rrtlk.bin
@@ -23781,7 +23781,7 @@ RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGE
 regulus: $(BUILD)/regulus.o88
 $(RRGEN)/rrlayout.inc: $(RRMODBINS) $(RRDELTAS) $(RRCKBINS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrpstore.inc tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
 	python3 tools/rrbudget.py --emit $@ $(if $(RRDEBUG),--debug) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(RRMODBINS)
-$(BUILD)/regulus.bin: apps/regulus/regulus.asm $(RRGEN)/rrlayout.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRDBGSTAMP) | $(BUILD)
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRDBGSTAMP) | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(RRDEBUG),-DRR_DEBUG) -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
@@ -23911,10 +23911,13 @@ $(RRGEN)/rrtext.inc: $(RRTEXT) ;
 # part a subject out of apps/regulus/art/topics/, wrapped on the host and
 # read by the spine at a door into MODELS' topic window when a mode names it
 RRTOPICS := $(foreach i,1 2 3 4 5 6,$(RRGEN)/rrtopic$(i).bin)
-$(RRGEN)/rrtopic.inc: $(RRGEN)/rrtext.inc tools/rrtext.py $(wildcard apps/regulus/art/topics/*.txt) $(wildcard apps/regulus/art/talks/*.txt) tools/rrtalk.py tools/rrfac.py apps/regulus/regulus.asm apps/regulus/rrkeys.inc tools/rrship.py
+# ...and what THE STORE holds of each (REGULUS-SPEC 19.11.5): an 'RRZ'
+# record, the topic LZB-packed - SHIPS (rrtext.UNPACKED) its bytes whole
+RRTOPS := $(foreach i,1 2 3 4 5 6,$(RRGEN)/rrtops$(i).bin)
+$(RRGEN)/rrtopic.inc: $(RRGEN)/rrtext.inc tools/rrtext.py tools/os88lz.py $(wildcard apps/regulus/art/topics/*.txt) $(wildcard apps/regulus/art/talks/*.txt) tools/rrtalk.py tools/rrfac.py apps/regulus/regulus.asm apps/regulus/rrkeys.inc tools/rrship.py
 	@mkdir -p $(RRGEN)
 	python3 tools/rrtext.py --emit $(RRGEN) --part topics
-$(RRTOPICS) $(RRGEN)/rrtalkd.inc: $(RRGEN)/rrtopic.inc ;
+$(RRTOPICS) $(RRTOPS) $(RRGEN)/rrtalkd.inc: $(RRGEN)/rrtopic.inc ;
 $(RRGEN)/rrtexteq.inc: $(RRGEN)/rrtext.inc
 	grep -E '^[A-Za-z_0-9]+ equ ' $< > $@
 # THE PROPS (REGULUS-SPEC 11.6, Wave N7): every model under
@@ -23971,7 +23974,7 @@ $(RRGPADSTAMP): | $(BUILD)
 	@rm -f $(BUILD)/.rrgpad*
 	@touch $@
 $(BUILD)/rrgd.rrg $(BUILD)/rrgs.rrg: RRG_PAD = $(if $(RRGPAD),--pad-to $(RRGPAD))
-$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRGROUPS) tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRTOPS) $(RRGROUPS) tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP)
 	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(addprefix --group ,$(RRGROUPS)) $(RRMODBINS)
 	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(RRGROUPS) $(RRCKBINS) $(RRWTBINS)) --part-compress $(RRPARTZ)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img

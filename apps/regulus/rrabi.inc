@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 118         ; the spine refuses a module built with another
+RR_ABI          equ 119         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -429,6 +429,10 @@ RR_ABI          equ 118         ; the spine refuses a module built with another
                                 ; 118: RRSV_FLUSH (28, RRSV_COUNT 29): a kept
                                 ; write wanted now - the return door (15.4.1:
                                 ; SHL's black box shares NEW RUN's bss)
+                                ; 119: THE PACKED STORE (19.11.5) - a topic's
+                                ; 'RRZ' record in the store, unpacked into the
+                                ; window; RRSV_TENTRY refuses a packed topic;
+                                ; RRI_TOK a host's mirror of ids 1-8
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1554,6 +1558,8 @@ RRI_TOPIC       equ 26          ; db the TOPIC the window holds (RRK_*, 0
                                 ;   none: REGULUS-SPEC 19.11, RR_ABI 55)
 RRI_TREAD       equ 27          ; db topic parts read since launch (wraps)
 RRI_TOK         equ 28          ; db THE TOPIC STORE's: a bit a topic it holds
+                                ;   (ids 1-8: the spine's rr_tokb's first byte,
+                                ;   mirrored for a host - 19.11.5)
 RRI_TCOPY       equ 29          ; db copies out of it into the window (wraps)
 RRI_TSSEG       equ 30          ; dw its segment (a host reads the store there)
 RRI_SIZE        equ 32

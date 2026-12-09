@@ -9,8 +9,9 @@ Enter.
 
   1. THE FIRST DOOR reads every topic into THE TOPIC STORE (19.11.2; a read
      a topic and RRI_TOK a bit a topic - rrtext.TOPICS: six since RR_ABI 98,
-     HAILS and PARLEY, REGULUS-SPEC 21.3/21.7), each byte for byte rrtext.py's pack at its
-     RRK_T<n>_OFF, and enters the TITLE, whose row names SHIPS: the window
+     HAILS and PARLEY, REGULUS-SPEC 21.3/21.7), each byte for byte what
+     rrtext.py stores at its RRK_T<n>_OFF - an 'RRZ' record, the topic
+     LZB-packed, SHIPS whole (19.11.5, RR_ABI 119) - and enters the TITLE, whose row names SHIPS: the window
      (RRI_TOPIC 3) is the SHIPS pack, a COPY out of the store;
   2. a Skirmish's FLIGHT (Down, Enter, Enter) is a CLOB row (SCR's
      save-under may write the window): the window holds none;
@@ -99,9 +100,10 @@ def main():
         offs = X.store_offsets()
         st = store(p, i["tsseg"], offs["_end"])
         for name in X.TOPIC_ORDER:
-            b = X.topic_bytes(name)
+            b = X.stored_bytes(name)
             o = offs[X.TOPICS[name][0]]
-            check(st[o:o + len(b)] == b, "the store's %s at %d is rrtext.py's pack" % (name, o))
+            check(st[o:o + len(b)] == b, "the store's %s at %d is rrtext.py's %s" % (
+                name, o, "pack" if name in X.UNPACKED else "packed record"))
         check(window(p, len(want)) == want,
               "MODELS' window is rrtext.py's SHIPS pack (%d bytes)" % len(want))
         key(p, "ArrowDown")

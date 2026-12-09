@@ -189,6 +189,7 @@ def slot_kb(heads):
 # comes undone fails here (the audit's Part B, its item named)
 RAM_KB = {"M1": (46, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1)")}
+STORE_KB = (14, "B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5)")
 
 
 def shl_map(src, rrgen):
@@ -683,6 +684,22 @@ def main():
     red = src.replace("%assign SB SH_SBUF_SB ", "%assign SB SB ", 1)
     check(red != src and b1_bad(shl_map(red, rrgen)) != [], "B1's red arm: "
           "the overlay taken out is refused")
+    # B3: THE PACKED STORE (19.11.5) - the store the build laid, and the
+    # same layout with every topic kept whole (the red arm) above the line
+    import rrtext as X
+    m = re.search(r"^RRK_STORE equ (\d+)", open(os.path.join(rrgen, "rrtopic.inc")).read(), re.M)
+    sb = int(m.group(1))
+    check(-(-sb // 1024) <= STORE_KB[0], "the topic store is %d bytes (%d KB), at most %d KB"
+          % (sb, -(-sb // 1024), STORE_KB[0]), "a RAM saving came undone - " + STORE_KB[1])
+    eq(sb, X.store_offsets()["_end"], "B3: the build's store is rrtext's packed layout")
+    keep = X.UNPACKED
+    X.UNPACKED = tuple(X.TOPICS)
+    try:
+        whole = X.store_offsets()["_end"]
+    finally:
+        X.UNPACKED = keep
+    check(-(-whole // 1024) > STORE_KB[0], "B3's red arm: every topic kept whole is %d bytes, "
+          "over the ratchet's %d KB" % (whole, STORE_KB[0]))
     done("t_regulus_budget")
 
 

@@ -1727,38 +1727,72 @@ rr_tpset:
     ret
 
 ; rr_tpcopy - AL = a topic (RRK_*): out of THE TOPIC STORE into the window,
-; when the store holds it (RRI_TOK) - a copy, legal inside any bracket on
-; any kernel: both segments are words of rr_rlist. CF=1: not stored.
+; when the store holds it (rr_tokb) - UNPACKED from its 'RRZ' record
+; (19.11.5), or copied when it is kept whole ('RRK': rrtext.UNPACKED) -
+; legal inside any bracket on any kernel: both segments are words of
+; rr_rlist and rr_unlzb calls nothing. CF=1: not stored.
 ; Keeps AL; clobbers BX CX SI DI
 rr_tpcopy:
-    mov bl, al
-    xor bh, bh
-    dec bx
-    mov cl, bl
-    mov ch, 1
-    shl ch, cl
-    test [rr_info + RRI_TOK], ch
+    call rr_tbit
+    jc .x
+    test [rr_tokb + bx], ch
     stc
     jz .x
+    mov bl, al
+    xor bh, bh
     shl bx, 1
-    mov si, [rr_tsoff + bx]
+    mov si, [rr_tsoff + bx - 2]
+    push ax
+    push dx
     push ds
     push es
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
     mov ds, [rr_tsseg]
     mov cx, [si + 4]
+    mov di, RRK_WIN
+    cmp byte [si + 2], 'Z'
+    je .z
     inc cx
     shr cx, 1
-    mov di, RRK_WIN
     cld
     rep movsw
+    jmp short .d
+.z:
+    add si, RRZ_HEAD            ; a record: its stream
+    sub cx, RRZ_HEAD
+    call rr_unlzb
+.d:
     pop es
     pop ds
+    pop dx
+    pop ax
     mov [rr_info + RRI_TOPIC], al
     inc byte [rr_info + RRI_TCOPY]
     clc
 .x:
     ret
+
+; rr_tbit - AL = a topic id: BX its byte of rr_tokb, CH its bit; CF=1 no
+; such topic (0, past RRK_N). Keeps AL; clobbers CL
+rr_tbit:
+    mov bl, al
+    xor bh, bh
+    dec bx
+    cmp bx, RRK_N
+    jae .no
+    mov cl, bl
+    and cl, 7
+    mov ch, 1
+    shl ch, cl
+    mov cl, 3
+    shr bx, cl
+    clc
+    ret
+.no:
+    stc
+    ret
+
+%include "rrunpk.inc"
 
 rr_tsoff:                       ; each topic's place in the store (rrtext.py)
 %assign rr_i 1
@@ -2014,7 +2048,7 @@ RRGH_VER    equ 2               ; the group's header (rrgroup.py): 'RG', 2, n,
 RRGH_N      equ 3               ; dd its bytes (RR_ABI 91: ANY size, 7.6.6)
 RRGH_LEN    equ 4
 RRGH_SIZE   equ 8
-RRGE_KIND   equ 0               ; an entry: db kind (0 a module, 'A' 'T' 'P' 'K' 'F')
+RRGE_KIND   equ 0               ; an entry: db kind (0 a module, 'A' 'T' 'P' 'K' 'Z' 'F')
 RRGE_DEST   equ 1               ; db rr_segd's word (0FFh THE TOPIC STORE)
 RRGE_OFF    equ 2               ; dw paragraphs into it
 RRGE_LEN    equ 4               ; dw the member's bytes
@@ -2409,16 +2443,19 @@ rr_gread:
     jne .bad
     cmp [es:RRA_SIZE], cx
     jne .bad
+    cmp al, 'Z'                 ; (a PACKED topic, 19.11.5)
+    je .tk
     cmp al, 'K'
     jne .nx
+.tk:
     mov al, [bx + RRGE_ID]      ; a TOPIC: its id, and the store holds it
     cmp [es:7], al
     jne .bad
-    dec ax
-    mov cl, al
-    mov al, 1
-    shl al, cl
-    or [rr_info + RRI_TOK], al
+    call rr_tbit
+    jc .bad
+    or [rr_tokb + bx], ch
+    mov al, [rr_tokb]           ; (RRI_TOK: ids 1-8, a host's)
+    mov [rr_info + RRI_TOK], al
     inc byte [rr_info + RRI_TREAD]
     jmp short .nx
 .mod:                           ; a MODULE: its directory's row and slot
@@ -4434,20 +4471,18 @@ rr_sv_topic:                    ; AL = a topic (19.11.2): held? DL = a landing
 ; row's offset (rrtext packs them in index order), the last to the size
 rr_sv_tentry:
     mov dx, [bp - 14]           ; DX = kind, id (the caller's BX)
+    call rr_tbit
+    jc .no
+    test [rr_tokb + bx], ch
+    jz .no
     mov bl, al
     xor bh, bh
-    dec bx
-    cmp bx, RRK_N
-    jae .no
-    mov cl, bl
-    mov ch, 1
-    shl ch, cl
-    test [rr_info + RRI_TOK], ch
-    jz .no
     shl bx, 1
-    mov si, [rr_tsoff + bx]
+    mov si, [rr_tsoff + bx - 2]
     push ds
     mov ds, [rr_tsseg]
+    cmp byte [si + 2], 'K'      ; (a PACKED topic has no entries to hand
+    jne .nf                     ; out: 19.11.5 - SHIPS is kept whole)
     mov cl, [si + 6]
     xor ch, ch
     lea bx, [si + RRK_HEAD]
@@ -5028,6 +5063,7 @@ RRVAR rr_ckmb, RR_CKM_N * 8     ; rr_ckmsg's glyphs
 RRVAR rr_ckmv, 1                ; rr_ckon drew it (rr_ckoff takes it off)
 RRVAR rr_tfail, 1               ; a topic this door could not read (19.11)
 RRVAR rr_tsseg, 2               ; THE TOPIC STORE's segment (19.11.2)
+RRVAR rr_tokb, (RRK_N + 7) / 8  ; ...a bit a topic it holds (19.11.5)
 RRVAR rr_twant, 1               ; a topic RRSV_TOPIC sent the door for...
 RRVAR rr_tland, 1               ; ...and its caller's landing byte
 RRVAR rr_redo, 1                ; ...and the bracket is left for it: the
