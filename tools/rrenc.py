@@ -439,6 +439,105 @@ def msn_records(sd, ts, where):
     return out, names
 
 
+# ---------------------------------------------------------------- THE FIFTY (23.17)
+# Wave E6's standalone encounters: 43 records in eight sets, ids 4-11 (3 is
+# the MISSIONS set's, 24.14; the seven of E1-E2 above make fifty). BALANCE IS NOT SET - every V0 / V1 a placeholder
+# for a tier-0 place (the fire scales it, 23.16.1); `rew` marks a REWARD
+# (23.16.2). `ship` a hull row (11.6.1) where the faction's ladder would
+# not show it (0: the ladder's pick). docs/plans/regulus-encounters/
+# CATALOGUE.md is the table, generated (`rrenc.py catalogue`).
+FAC_SCW, FAC_ORG, FAC_KLANG = 3, 5, 6
+
+
+def _pl(*kinds):
+    return sum(1 << (k - 1) for k in kinds)
+
+
+_SUN, _PLA, _NEB, _GATE, _BELT, _BCN, _WRK, _COM = (N.K_SUN, N.K_PLANET, N.K_NEBULA, N.K_GATE,
+                                                    N.K_BELT, N.K_BEACON, N.K_WRECK, N.K_COMET)
+
+
+def _ev(talk, *kinds, w=6, **k):
+    """an EVENT: an arrival, nobody aboard, the talk at once"""
+    return dict(talk=talk, trig=TRIG_ARRIVE, flags=EF_ATONCE, places=_pl(*kinds), weight=w, **k)
+
+
+def _hail(talk, sp, fac, ship, w=6, places=None, **k):
+    """a ship that hails SHORT of the place (or ARRIVEs, `places` given)"""
+    if places is None:
+        return dict(talk=talk, trig=TRIG_SHORT, flags=0, stand=STAND_SHORT, places=PCM_SHORT,
+                    weight=w, spawn=sp, sfac=fac, ship=ship, **k)
+    return dict(talk=talk, trig=TRIG_ARRIVE, flags=0, places=places, weight=w, spawn=sp,
+                sfac=fac, ship=ship, **k)
+
+
+FIFTY = dict(
+    SKIES=(
+        _ev('EVFLARE', _SUN), _ev('EVCORONA', _SUN), _ev('EVPROBE', _PLA),
+        _ev('EVPOD', _PLA, _NEB, v0=40), _ev('EVRING', _PLA, v0=2), _ev('EVGIANT', _PLA, w=4),
+        _ev('EVGHOST', _NEB), _ev('EVSTORM', _NEB), _ev('EVTAIL', _COM),
+        _ev('EVHERMIT', _COM, v0=30)),
+    DEBRIS=(
+        dict(talk='EVMINES', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
+             places=_pl(_GATE, _BELT, _WRK, _BCN), weight=4),
+        dict(talk='EVSPILL', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
+             places=_pl(_PLA, _BELT, _WRK, _COM, _GATE), weight=4, v0=2),
+        _ev('EVLOCKER', _WRK), _ev('EVSAFE', _WRK, w=5, v0=60), _ev('EVLOOP', _BCN),
+        _ev('EVVEIN', _BELT), _ev('EVNOTICE', _GATE)),
+    GUILD=(
+        _hail('MERCOUR', SP_CIVIL, FAC_MERIDIAN, 6, v0=50, rew=REW_V0),
+        _hail('MERAUDIT', SP_HOLD, FAC_MERIDIAN, 9, v0=25, v1=40),
+        _hail('MERSEER', SP_CIVIL, FAC_MERIDIAN, 7, v0=30),
+        _hail('MERCRATE', SP_CIVIL, FAC_MERIDIAN, 21, places=_pl(_PLA), v0=40, v1=1),
+        _hail('MERPURSE', SP_CIVIL, FAC_MERIDIAN, 20, w=3, v0=120)),
+    MINE=(
+        _hail('GORSAFE', SP_HOLD, FAC_GORSE, 13, places=_pl(_BELT), v0=30),
+        _hail('GORSTRK', SP_CIVFIGHT, FAC_GORSE, 17, v0=40, v1=3),
+        _hail('GORLOST', SP_CIVIL, FAC_GORSE, 18, places=_pl(_PLA), v0=35, rew=REW_V0),
+        _hail('GORTUSK', SP_CIVIL, FAC_GORSE, 16, w=3, v0=150),
+        _ev('GORDRILL', _BELT, sfac=FAC_GORSE, v0=30, rew=REW_V0)),
+    LOCAL9=(
+        _hail('SCWTEA', SP_HOLD, FAC_SCW, 14, v0=35, rew=REW_V0),
+        _hail('SCWTIP', SP_HOLD, FAC_SCW, 10, v0=45),
+        _hail('SCWDUES', SP_HOLD, FAC_SCW, 12, places=_pl(_BELT), v0=30),
+        _hail('SCWPRIEST', SP_HOLD, FAC_SCW, 19, w=3, v0=140)),
+    TOLLS=(
+        _ev('FEDFORM', _SUN, sfac=FAC_FEDS, v0=20, rew=REW_V0),
+        _hail('FEDCENS', SP_HOLD, FAC_FEDS, 4, v0=15, rew=REW_V0),
+        dict(_hail('FEDSPEED', SP_HOLD, FAC_FEDS, 3, v0=30, v1=45), places=_pl(_GATE)),
+        _hail('FEDREPR', SP_HOLD, FAC_FEDS, 5, w=3, v0=130)),
+    PROGRAMME=(
+        _hail('ORGSURV', SP_HOLD, FAC_ORG, 8, v0=20, rew=REW_V0),
+        _hail('ORGSAMP', SP_HOLD, FAC_ORG, 11, v0=50, v1=2),
+        _hail('ORGRECALL', SP_HOLD, FAC_ORG, 1, places=_pl(_PLA), v0=45, rew=REW_V0),
+        _hail('ORGUPG', SP_HOLD, FAC_ORG, 0, w=3, v0=160)),
+    HALL=(
+        _ev('KLAPOET', _BCN), _ev('KLAWRECK', _WRK, w=4),
+        _hail('KLADUEL', SP_HOLD, FAC_KLANG, 15),
+        _hail('KLAFEAST', SP_HOLD, FAC_KLANG, 2, places=_pl(_COM))),
+)
+E6_SETS = (
+    dict(id=4, name='SKIES', file='skies.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
+         recs=FIFTY['SKIES']),
+    dict(id=5, name='DEBRIS', file='debris.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
+         recs=FIFTY['DEBRIS']),
+    dict(id=6, name='GUILD', file='guild.txt', flags=0, weight=12, tlo=0, thi=7,
+         facs=1 << (FAC_MERIDIAN - 1), recs=FIFTY['GUILD']),
+    dict(id=7, name='MINE', file='mine.txt', flags=0, weight=12, tlo=0, thi=7,
+         facs=1 << (FAC_GORSE - 1), recs=FIFTY['MINE']),
+    dict(id=8, name='LOCAL9', file='local9.txt', flags=0, weight=12, tlo=0, thi=7,
+         facs=1 << (FAC_SCW - 1), recs=FIFTY['LOCAL9']),
+    dict(id=9, name='TOLLS', file='tolls.txt', flags=0, weight=12, tlo=0, thi=7,
+         facs=1 << (FAC_FEDS - 1), recs=FIFTY['TOLLS']),
+    dict(id=10, name='PROGRAMME', file='programme.txt', flags=0, weight=12, tlo=0, thi=7,
+         facs=1 << (FAC_ORG - 1), recs=FIFTY['PROGRAMME']),
+    dict(id=11, name='HALL', file='hall.txt', flags=0, weight=12, tlo=0, thi=7,
+         facs=1 << (FAC_KLANG - 1), recs=FIFTY['HALL']),
+)
+E6_BUILT = 5      # (wave E6's batches: the sets shipped so far)
+SETS = SETS + E6_SETS[:E6_BUILT]
+
+
 def held_ok(r):
     """the HELD rule (23.14, 23.16.5): no SHIP on an ARRIVE at a place with no
     FORM to hold it by (a beacon) - and at no PROP place at all while the
@@ -1725,8 +1824,11 @@ def selfcheck():
     # the CORE pool (no placed record) and with the synthetic one less its
     # placed records - at every POI, with and without bits, through or not
     core = core_pool()
-    chk(len(core) == len(CORE) + len(MSN_ENC) + sum(1 + len(m['steps']) for m in MSNS)
-        and all(rec_ok(r) and held_ok(r) for r in core), 'the shipped records keep the rules')
+    nmsn = len(MSN_ENC) + sum(1 + len(m['steps']) for m in MSNS)
+    chk(len(core) == len(CORE) + nmsn + sum(len(sd['recs']) for sd in E6_SETS[:E6_BUILT])
+        and (E6_BUILT < len(E6_SETS) or len(core) == 50 + nmsn)
+        and all(rec_ok(r) and held_ok(r) for r in core),
+        'the shipped records keep the rules')
     # (E3) the shipped pack: deterministic, round-trips, chunks inside the cap
     raw_s = ship_pack()
     chk(raw_s == ship_pack(), 'the pack builder is deterministic')
@@ -1829,8 +1931,8 @@ def selfcheck():
         usable = [d['id'] for d in ds if d['id'] and (d['flags'] & SF_CORE or (
             (not d['facs'] or d['facs'] & facs3)
             and any(d['tlo'] <= t <= d['thi'] for t in tiers3)))]
-        chk([r['set'] for r in a['pool']] == [1, 1, 1, 1, 2, 2, 2] + [3] * (
-            len(MSN_ENC) + sum(1 + len(m['steps']) for m in MSNS))
+        nm = len(MSN_ENC) + sum(1 + len(m['steps']) for m in MSNS)
+        chk([r['set'] for r in a['pool']][:7 + nm] == [1, 1, 1, 1, 2, 2, 2] + [3] * nm
             and sorted(pks['sets'][i]['id'] for i in a['order'] if pks['sets'][i]['id'])
             == sorted(usable), 'every shipped set the galaxy can use loads, the CORE sets first '
             '(MISSIONS is one, 24.14)')
