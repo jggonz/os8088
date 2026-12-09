@@ -4065,6 +4065,13 @@ SOAK = [
         "parley every faction's with a talk of its own; red arms: stores' "
         "ids swapped, a silent KILL pool, a pair made one pilot, a pick bit "
         "that never varies, the parley cut back to the pirates"),
+    Row("t_regulus_guidebook", "soak", py("tests/unit/t_regulus_guidebook.py"), 14.0,
+        "Regulus Run's design guide (tools/rrguidebook.py, make regulusguide): the page names "
+        "every row of the tables it is about - each player class, enemy and civil hull, weapon, "
+        "utility, part, faction, pilot, trade good and catalogue entry, read from rrship, rrsim "
+        "and rrfac here - so a stat or a row added to the game cannot leave the guide behind; "
+        "nothing fetched, every in-page link resolved, two builds byte-identical; red arms: a "
+        "hidden weapon, pilot and hull named, a link to nowhere caught"),
     Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 3.0,
         "REGULUS-SPEC 11: rrrender.py and rrmodel.py selfchecks, then a "
         "second reader over every shipped model's three levels - convex "

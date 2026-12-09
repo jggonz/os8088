@@ -23703,7 +23703,14 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulusdebug :: Regulus Run's DEBUG package (RRDEBUG=1: DBG in) in its own tree, build/rrdebug/regulus720.img
 #> [Knobs] RRDEBUG=1 :: Regulus Run WITH its debugger DBG (slot X1, Shift+F10) - a debug package, never the shipped one (REGULUS-SPEC 16)
 #> [Knobs] RRGPAD=N :: Regulus Run's data and shell groups padded to N bytes - a TEST package whose groups pass 64KB, in a private tree (REGULUS-SPEC 7.6.6)
-.PHONY: regulus regulusdisk regulusdebug
+#> [Applications] regulusguide :: Regulus Run's design guide, one self-contained HTML page of its ships, arms, factions and pilots read from the game's own tables and art: build/regulus-guide.html (tools/rrguidebook.py)
+.PHONY: regulus regulusdisk regulusdebug regulusguide
+# THE GUIDE (the owner, 2026-12-09): a design reference, never shipped and
+# not in `all`. Every number, word and picture is read out of the sources
+# when it runs (tools/rrguidebook.py's docstring names them), so it is
+# remade whenever it is asked for rather than stamp-tracked.
+regulusguide: | $(BUILD)
+	python3 tools/rrguidebook.py --out $(BUILD)/regulus-guide.html
 # THE DEBUGGER IS NOT A RELEASE FEATURE (the owner, 2026-12-07): the shipped
 # package carries no DBG part and no DBG row (Shift+F10 is nothing there);
 # RRDEBUG=1 builds one that does - into a tree of its own (`regulusdebug`),

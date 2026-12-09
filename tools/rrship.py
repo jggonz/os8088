@@ -284,16 +284,18 @@ def reserve(wid, ups=(0, 0), rack=None):
 # utility is a part in a UTILITY SLOT and an item in the hold; it has no
 # upgrades (its grades are separate items, plan 8.1). Its MODE, and its TICK
 # KIND - the nibble of the block's `putil` that FLT keys a rule on (wave
-# A3u; 0: none, a derive or an out-of-tick term). NOTHING READS ONE YET:
-# wave A3u builds the tick and key kinds, A4 the derive and out terms.
+# A3u; 0: none, a derive or an out-of-tick term). The tick and key kinds
+# are FLT's (A3u, REGULUS-SPEC 12.7.12), the derive terms rrderive.inc's,
+# the out-of-tick terms util_terms' (each says who reads it).
 UM_PASSIVE, UM_AUTO, UM_ACTIVE, UM_TOGGLE, UM_HELD = range(5)
 UM_NAMES = ('PASSIVE', 'AUTO', 'ACTIVE', 'TOGGLE', 'HELD')
 (UT_NONE, UT_MANTLE, UT_PORTCULLIS, UT_COURSER, UT_FETCH, UT_THISTLE, UT_TUSK, UT_GOVERNOR,
  UT_REPRIEVE) = range(9)
 UF_LARGE = 0x01         # the large hulls only (THISTLE: PILGRIM and ATLAS)
-UF_LATER = 0x02         # not sold until its phase lands (MASTHEAD: the galaxy
-                        # map's scan; GLEANER's, salvage, landed at RR_SIMVER 39)
-                        # - fitted, it is inert
+UF_LATER = 0x02         # not sold until its phase lands (MASTHEAD; GLEANER's,
+                        # salvage, landed at RR_SIMVER 39). Only the SALE is
+                        # withheld: MASTHEAD's sensor IS read once fitted (the
+                        # galaxy map's scan reach, REGULUS-SPEC 21.11)
 UF_ONCE = 0x04          # spent by its use (REPRIEVE: its slot goes EMPTY)
 UF_LOOT = 0x08          # never in a shop
 

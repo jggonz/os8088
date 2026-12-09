@@ -411,8 +411,10 @@ five steps (REGULUS-SPEC 15.10, `regulus-newrun`); H-S11 in part.*
   station (the STORY topic; placeholder words: the owner writes them).
   *Built (H7, SPEC 19.13.1): stepped by Enter, skipped by Esc, once a run
   (`run_intro` 2 -> 0), again with T at a station; VANCE's portrait on the
-  player's side, the dockmaster a framed placeholder that takes art later.
-  The words are still the first draft's.*
+  player's side, the dockmaster a framed placeholder that takes art later
+  - since 2026-12-09 a face of the station's faction out of the pilot
+  store, picked per station (SPEC 21.8.1, `12f3302b9`). The words are
+  still the first draft's.*
 - [x] **H-S26 Start docked, and launch.** NEW RUN and CONTINUE start in the
   STATION screen; LAUNCH puts the ship 1 km from the station, facing away,
   at half speed (`rrnav.launch`), RECORDED (`EVT_LAUNCH`). Docking by the

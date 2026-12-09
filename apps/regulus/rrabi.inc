@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 125         ; the spine refuses a module built with another
+RR_ABI          equ 126         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -457,6 +457,11 @@ RR_ABI          equ 125         ; the spine refuses a module built with another
                                 ; composer's home one carve row cut at the
                                 ; door; RRSV_RUNRAM's CX this machine's
                                 ; home, AL=0 after a re-cut (13.2.2)
+                                ; 126: the station core's own small
+                                ; tables (the hull's patterns, the grade
+                                ; squares, the lamps) out of THE FRONT into
+                                ; STC, read cs: (19.13.3): the front 26
+                                ; bytes shorter in all three
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
