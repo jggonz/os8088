@@ -85,6 +85,13 @@ ARCADE’s ROM-free translated parts in `apps/arcade/prebuilt/` (ARCADE-SPEC 1.6
   so a byte gained there is worth almost what a conventional byte is. Price
   kern_mega changes and size passes over every section, `.mega` included.
   `MEGA_RESIDENT` is the budget line, not the measure of cost.
+- **386+ means every 386 and later (§41.1, §141.2).** Protected-mode and
+  32-bit code must run on the 386SX, the 386DX, the 486 and every later CPU.
+  Test the tier as `>= CPU_386` (`jae`/`jb`), never as equal to it, and assume
+  no later opcode (a 386 has no `BSWAP`), no 387 and no 32-bit bus. Under
+  `CPU_F_PM` a segment is a selector, so reach into a claim with `OSAPI_SEG`
+  `SEG_SUB`, never by adding paragraphs. Check `386sx-doom` and a 486 profile
+  (`486-vlb`) on 86Box. QEMU accepts code that faults on a real 386.
 - **Heap (§50, §66).** Request the bytes needed with `OSAPI_MEM_P`. Claims
   round to 512 bytes and start pinned. `OSAPI_MEM_MOVABLE` requires a relocation
   proc that updates all references. Packages declare `OS88_REGION_MOVABLE`

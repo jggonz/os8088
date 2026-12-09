@@ -7,8 +7,8 @@ rl_detect:
     mov word [rl_cpuname], rl_cpu286
     cmp al, CPU_286
     je .done
-    cmp al, CPU_386
-    je .modern
+    cmp al, CPU_386                 ; a 386 or later
+    jae .modern
     pushf
     push es
     cld
@@ -350,7 +350,7 @@ rl_inventory:
     mov byte [rl_extok], 1
 .noext:
     cmp byte [rl_tier], CPU_386
-    jne .os
+    jb .os
     call rl_e820
     call rl_tsc_mhz
 .os:

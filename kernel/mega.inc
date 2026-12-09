@@ -15288,8 +15288,8 @@ MEGA32_STUB_OFF equ 0x0900
 ; out: CF = 0: DX = 32-bit code selector (data32 = DX + 8), AX = granted KB
 ;      CF = 1: AX = 2 below 386, 3 bad/bridged block or size, 4 no LDT pair
 mega_segflat32:
-    cmp byte [cpu_tier], CPU_386
-    je .cpuok
+    cmp byte [cpu_tier], CPU_386    ; a 386 OR LATER: 386SX, 486, Pentium
+    jae .cpuok
     mov ax, 2
     stc
     retf
@@ -15412,8 +15412,8 @@ mega_segcall32:
     ; STKBALANCE-OK: a STACK SWITCH - pushes 10 caller registers, saves SS:SP in
     ; mega_c32_ksp, and far-jumps to the 32-bit stub; mega_c32_done16 restores
     ; SS:SP, pops all 10 registers, and retf's back to the caller.
-    cmp byte [cpu_tier], CPU_386
-    je .cpuok
+    cmp byte [cpu_tier], CPU_386    ; a 386 OR LATER (mega_segflat32's test)
+    jae .cpuok
     mov ax, 2
     stc
     retf
