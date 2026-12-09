@@ -219,12 +219,12 @@ def main():
 
     def launch():
         os88qemu.acted(m, lambda: u16(m.read(S("desk_svc_seg"), 2)) != 0,
-                       secs=40, what="[desk_svc_seg]", poll=0.5)
+                       secs=40, what="[desk_svc_seg]")
         wins = dispcp.win_list(m, S)
         zx, zy = dispcp.drive_xy(m, S, TW.svc_ordinal(m))
         mo.dblclick(zx, zy)
         os88qemu.acted(m, lambda: len(dispcp.win_list(m, S)) > len(wins),
-                       secs=15, what="the Wire's window", poll=0.25)
+                       secs=15, what="the Wire's window")
         w2 = dispcp.win_list(m, S)
         if len(w2) <= len(wins):
             shot("00-zone")
@@ -248,7 +248,7 @@ def main():
         os88qemu.acted(m, lambda: (w("wr_n") and b("wr_job")[0] == 0
                                    and b("wr_state")[0] in (WS_DONE, WS_FAIL))
                        or b("wr_state")[0] == WS_FAIL,
-                       secs=40, what="the catalog", poll=0.5)
+                       secs=40, what="the catalog")
         say("wr_ovlok = %d, wr_n = %d, wr_state = %d"
             % (b("wr_ovlok")[0], w("wr_n"), b("wr_state")[0]))
         shot("01-catalog")
@@ -275,12 +275,12 @@ def main():
             return os88qemu.acted(
                 m, lambda: (b("wr_state")[0] in (0, WS_DONE, WS_FAIL)
                             and b("wr_job")[0] == 0),
-                secs=40, what="no transfer in flight", poll=0.5)
+                secs=40, what="no transfer in flight")
 
         def pick(row):
             mo.click(ox + 40, oy + 19 + row * 16 + 8)
             os88qemu.acted(m, lambda: w("wr_sel") == row, secs=4,
-                           what="[wr_sel] = %d" % row, poll=0.1)
+                           what="[wr_sel] = %d" % row)
             os88qemu.ui_done(m, S, cap=1.0)
             settled()
 
@@ -314,7 +314,7 @@ def main():
             n0 = len(dispcp.win_list(m, S))
             press("wr_rb")
             if os88qemu.acted(m, lambda: chooser_slot() is not None,
-                              secs=10, what="the Save chooser", poll=0.25):
+                              secs=10, what="the Save chooser"):
                 os88qemu.ui_done(m, S, cap=1.0)
             slot = chooser_slot()
             if slot is None:
@@ -326,7 +326,7 @@ def main():
                     break
                 mo.click(*chooser_btn(slot, TW.CH_DRIVE))
                 if os88qemu.acted(m, lambda: chooser_drv() != was, secs=6,
-                                  what="the chooser's FS_DRV", poll=0.2):
+                                  what="the chooser's FS_DRV"):
                     os88qemu.ui_done(m, S, cap=0.5)
             if chooser_drv() != vol:
                 no("%s: the Save chooser would not walk to volume %d"
@@ -337,14 +337,13 @@ def main():
             mo.click(*chooser_btn(slot, TW.CH_SAVE))
             os88qemu.acted(m, lambda: chooser_slot() is None
                            and u16(m.read(S("fdlg_win"), 2)) == 0,
-                           secs=10, what="the Save chooser closing",
-                           poll=0.25)
+                           secs=10, what="the Save chooser closing")
             os88qemu.acted(m, lambda: len(srv.asked) > nasked
                            or b("wr_job")[0] != 0, secs=2.0,
-                           what="the Add chain to start", poll=0.1)
+                           what="the Add chain to start")
             os88qemu.acted(m, lambda: b("wr_job")[0] == 0
                            and b("wr_state")[0] in (WS_DONE, WS_FAIL),
-                           secs=120, what="the Add chain", poll=0.5)
+                           secs=120, what="the Add chain")
             say("%s: wr_state = %d after the chain" % (tag, b("wr_state")[0]))
             if b("wr_state")[0] == WS_FAIL:
                 no("%s: the Add chain failed" % tag)
@@ -356,7 +355,7 @@ def main():
             seconds is far past it."""
             return os88qemu.acted(
                 m, lambda: len(dispcp.win_list(m, S)) > n0, secs=secs,
-                what="a question", poll=0.2)
+                what="a question")
 
         # --- 2: a floppy does not ask ---------------------------------------
         pick(HELLO_ROW)
@@ -396,7 +395,7 @@ def main():
                 % (r[0], r[2], cstr(r[4:49]), cstr(r[49:62])))
             m.key("ret")                    # Yes, the default button
             os88qemu.acted(m, lambda: len(dispcp.win_list(m, S)) == n0,
-                           secs=6, what="the question to go", poll=0.2)
+                           secs=6, what="the question to go")
             if len(dispcp.win_list(m, S)) != n0:
                 no("Enter did not answer the question")
 
@@ -405,7 +404,7 @@ def main():
             return [(c, r) for c, r in zones()
                     if cstr(r[4:49]).upper().endswith("HELLO.O88")]
         os88qemu.acted(m, lambda: len(hello_rows()) > 0, secs=30,
-                       what="the HELLO link", poll=0.5)
+                       what="the HELLO link")
         hr = hello_rows()
         for c, r in hr:
             say("link: cell %d, vol %d, path %r, caption %r"
@@ -439,7 +438,7 @@ def main():
         else:
             m.key("ret")
             os88qemu.acted(m, lambda: len(dispcp.win_list(m, S)) == n0,
-                           secs=6, what="the question to go", poll=0.2)
+                           secs=6, what="the question to go")
             os88qemu.pace(m, 2.0)            # ...and CTRL.DRV's two saves
             hr = hello_rows()
             say("after a second Yes: %d HELLO link(s)" % len(hr))
@@ -464,7 +463,7 @@ def main():
         else:
             m.key("esc")
             os88qemu.acted(m, lambda: len(dispcp.win_list(m, S)) == n0,
-                           secs=6, what="the question to go", poll=0.2)
+                           secs=6, what="the question to go")
             if len(dispcp.win_list(m, S)) != n0:
                 no("Esc did not dismiss the question")
             os88qemu.pace(m, 2.0)
@@ -486,9 +485,9 @@ def main():
         m.hmp("system_reset")
         os88qemu.pace(m, 3.0)
         os88qemu.acted(m, lambda: u16(m.read(S("desk_svc_seg"), 2)) != 0,
-                       secs=60, what="the desktop after the reset", poll=0.5)
+                       secs=60, what="the desktop after the reset")
         os88qemu.acted(m, lambda: len(hello_rows()) > 0, secs=30,
-                       what="the HELLO link after the reset", poll=0.5)
+                       what="the HELLO link after the reset")
         hr = hello_rows()
         if len(hr) != 1 or hr[0][0] == 0xFF:
             no("after the reset the desktop holds %d HELLO links (cells %r)"
@@ -509,7 +508,7 @@ def main():
             wins = dispcp.win_list(m, S)
             mo.dblclick(x, y)
             os88qemu.acted(m, lambda: len(dispcp.win_list(m, S)) > len(wins),
-                           secs=20, what="HELLO's window", poll=0.25)
+                           secs=20, what="HELLO's window")
             w2 = dispcp.win_list(m, S)
             t = TW.win_title(m, w2[-1]) if len(w2) > len(wins) else None
             say("the link opened %r" % t)

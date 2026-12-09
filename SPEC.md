@@ -186666,9 +186666,9 @@ one PART (§20.12), lazy and read by the package itself (`OP_SELF`):
 
 | | before | after |
 |---|---|---|
-| `THEWIRE.O88` image | 12,282 | **12,146** (the ceiling is 12,288) |
+| `THEWIRE.O88` image | 12,282 | **12,153** (the ceiling is 12,288) |
 | the cold module (part 0) | — | **1,261** |
-| bss, the module included | 2,850 | **4,395** |
+| bss, the module included | 2,850 | **4,388** |
 | `THEWIRE.O88` on the disk | 9,084 | **10,269** |
 | 360KB system disk (`os8088-360.img`), clusters in use | 679 of 706 | **682 of 706**, 24 free |
 | 360KB setup disk (`setup-360.img`), the tightest it ships on | 695 of 706 | **698 of 706**, 8 free |

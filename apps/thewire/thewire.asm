@@ -2869,20 +2869,20 @@ wr_xfree:
     pop dx
     ret
 
-; --- wr_claim / wr_memp - OSAPI_MEM_P for AX BYTES (SPEC.md 50.3.7) ---------
-; in:  AX = bytes, at most 65,520; wr_memp: BL = the verb (and DX for a
-;      MEMP_REGROW). out: OSAPI_MEM_P's - CF, DX = the base, AX = the
-;      paragraphs granted. Clobbers BL (wr_claim) and CL
+; --- wr_claim - OSAPI_MEM_P's MEMP_CLAIM for AX BYTES (SPEC.md 50.3.7) ------
+; in:  AX = bytes, at most 65,520. out: OSAPI_MEM_P's - CF, DX = the base,
+;      AX = the paragraphs granted. Clobbers BL and CL
 ; Five claims said the same twelve bytes, and none of them needed the
 ; `xor cx, cx` each carried: MEMP_CLAIM does not read CX (os88api.inc).
 wr_claim:
-    mov bl, MEMP_CLAIM
-wr_memp:
     add ax, 15
     mov cl, 4
     shr ax, cl
-    call OSAPI_MEM_P
-    ret
+    mov bl, MEMP_CLAIM                  ; THE VERB NEXT TO THE CALL, and no
+    call OSAPI_MEM_P                    ; second entry falling into it: that
+    ret                                 ; is what lets tests/unit/t_pins.py
+                                        ; read this as a claim WRAPPER, and so
+                                        ; every caller as a claim site
 
 ; --- wr_opend - an archive's OSAPI_FS_OP ends (SPEC.md 12.8.10) -------------
 ; Unconditional: only wr_arcbase begins one, and an end the Wire does not own
@@ -3232,12 +3232,15 @@ wr_onwake:
     call wr_catck
     jc .catbad
     mov ax, [wr_catlen]                 ; THE CLAIM GOES BACK DOWN TO THE
-                                        ; CATALOG (SPEC.md 92.2): it was made
-                                        ; at WIRE_CATMAX because the size was
-                                        ; not known, and every byte past the
+    add ax, 15                          ; CATALOG (SPEC.md 92.2): it was made
+    mov cl, 4                           ; at WIRE_CATMAX because the size was
+    shr ax, cl                          ; not known, and every byte past the
     mov dx, [wr_catseg]                 ; last granule is idle until a Refresh
     mov bl, MEMP_REGROW                 ; asks for it back. A shrink is in
-    call wr_memp                        ; place, always, so DX does not move;
+    call OSAPI_MEM_P                    ; place, always, so DX does not move;
+                                        ; (the cell itself: a resize through
+                                        ; a package's claim wrapper reads as
+                                        ; a CLAIM to tests/unit/t_pins.py)
     jc .idx                             ; (refused: AX is the REQUEST, and the
     mov [wr_catpara], ax                ; claim holds what it did) AX is what
 .idx:                                   ; it holds now (50.3.7)
