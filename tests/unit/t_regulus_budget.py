@@ -289,9 +289,10 @@ BLK_KB = (140, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "KB at RR_ABI 134, THE RUN'S HEADROOM (23.14.1): the encounter "
               "sets in THE RUN'S RAM, the largest home one segment - spent "
               "deliberately out of the ceiling's headroom, not a saving undone")
-RAM_KB = {"M1": (44, "B1: the black box's buffer over NEW RUN's bss "
+RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
-                     "(19.11.6)"),
+                     "(19.11.6); 44 -> 45 KB ACCEPTED by the owner "
+                     "(2026-12-09) for the RESULT scenes (SHL's image)"),
           "M4": (38, "the station core ONE copy, far-called: STN's "
                      "share out of its image, its 41 far pointers in its bss "
                      "(REGULUS-SPEC 19.13.3)"),

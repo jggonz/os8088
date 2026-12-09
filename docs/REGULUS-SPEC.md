@@ -2406,6 +2406,16 @@ everything they share at ONE offset in every build:
   `R3ROW`'s `js .fl`/`jg .fr` (an earlier near pair NASM now resolves
   short, 5 -> 2). No code relies on alignment (none in R3D or VID). VID's
   code is not reordered (its variants are small).
+  **A count taken by a `%assign` that code ADDS TO is order-dependent**:
+  the reorder left `R3_NPLOT equ R3NPLOT` above the walks (`R3UX`/`R3UY`,
+  after `r3_setgeom`) that plot too, so `rr3dh`, `rr3dk` and `rr3dc`
+  assembled `r3_dpatch`'s `mov cx, R3_NPLOT` as 0 against `r3_ppat`'s 8
+  rows - a `loop` of 65,536 writing the view's w and h through whatever
+  words followed the table, across the module's whole segment and past its
+  slot. The base's machine survived by luck; CGA closed the window and a
+  lone Hercules hung at the first door (2026-12-09). The equ now sits AT
+  `r3_ppat`, and the build fails (`times` negative) unless `r3_ppat`'s rows
+  are `R3_NPLOT`, and (`%error`) if an `R3PLOT` follows the table.
 - **Measured** (packed bytes, `os88pkg`; the tree before against this one):
 
   | part | before | the bss | and the code order |
