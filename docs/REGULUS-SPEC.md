@@ -11702,6 +11702,15 @@ all the same. The system map's list still gives the place's cost and its
 row the WARNING ink when the tank is short of it (`rrnav.map_row_fuel`; a
 station's too now: you cannot make it there either), and the SUB bar's
 reverse pattern stands while the selection is past the tank (13.3.2).
+**The words** (the owner: *"the color and notice saying you can't make it
+there"*; the coordinator's finding: the ink alone was the notice): with
+such a row the CHOICE, the map's info under the list (`nv_minfo`: RNG, JMP,
+RISK) reads `OUT OF REACH` in the warning ink in place of the JMP line
+(12 cells, the RNG line's: the panel's width on CGA and VGA). A station's tanks bought (REFUEL, the tanker's
+too) clear the SUB bar's reverse pattern on the held cockpit at once
+(`st_hud`: the record's tank above NAV's - `SLOW` stood for NAV's old
+tank, and LEAVE's `EVT_REFIT` comes after the save; until this it stayed
+red at 40/40 for the station screen and ~1.7 s past LEAVE).
 
 **The drop-out.** The tank reaching 0 short of the arrival - or a jump's
 first tick on an empty tank, so a J on an empty tank is the same - calls
@@ -11779,6 +11788,8 @@ is a jump on an empty tank, and rolls again.
   `TANKER_SVC` (every service but REFUEL and MARKET, and `RRSS_JFUEL`: no
   jump fuel), on the POI `STN_NNOPOI`'s seed; the name `TANKER`, no
   goods on sale (BUY greyed), REFUEL of subspace fuel at **`tanker_x` 3x**
+(its page opening with the cursor on SUB, not JUMP: the tanker sells no
+jump fuel)
   the station's unit (6 CR at level 100), and SELL paying **`tanker_sell`
   50%** of an item's value (a station's 75%): short of credits, the tanker
   takes hold cargo at half value. LEAVE launches nothing (the ship stays

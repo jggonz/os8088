@@ -154,6 +154,7 @@ nv_s_flare: db ' FLARE', 0
 nv_s_rmt:   db ' (REMOTE)', 0                ; a drone's PILOT (RRT_DRONE)
 NV_PNAMES                                    ; (rrnav.inc: the pilots' names, 21.2)
 nv_s_kkm:   db 'K KM', 0
+nv_s_slow:  db 'OUT OF REACH', 0 ; (17.8.2: the map's info, a choice past the tank - 12 cells, RNG's)
 
 ; =============================================================================
 ; THE CARD
