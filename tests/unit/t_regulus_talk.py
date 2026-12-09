@@ -84,7 +84,8 @@ def main():
                             check(x[2] in R.REASONS or x[2].startswith("NEED "),
                                   "a grey's reason is a reason, or a requirement's: %r" % (x,))
                     if c["outcome"] == "leave" and c["credits"] != cr:
-                        eq(cr - c["credits"], 300, "PAY took V0 (%s %s)" % (t["name"], ks))
+                        eq(abs(cr - c["credits"]), 300, "PAY took V0, or a SALE paid it "
+                           "(%s %s)" % (t["name"], ks))
                     if any(x == ("take", 2) for x in tr[:2]) and t["name"] == "PARSCW" and \
                             c["outcome"] == "leave":
                         eq(c["hold"], [], "the cargo handed over (%s)" % ks)

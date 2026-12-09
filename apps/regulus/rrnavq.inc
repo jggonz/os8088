@@ -83,6 +83,8 @@ NES_NONE    equ 0
 NES_ARMED   equ 1                   ; a SHORT waits on the jump to NE_POI
 NES_TALK    equ 2                   ; fired, no ship: SCR opens the talk at once
 NES_SHIP    equ 3                   ; fired, its ship placed: C opens the talk
+NET_HAILED  equ 80h                 ; (NE_TRIG bit 7, SCR's: the ship has hailed;
+                                    ; ne_fire writes NE_TRIG fresh, clearing it)
 
 ; the NAV block's flags (rrnav.py NVF_*; rrnav.inc checks each against it)
 NVF_OVERLAY equ 1               ; the overlay

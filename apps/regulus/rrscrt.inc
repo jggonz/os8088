@@ -201,12 +201,15 @@ nv_tkpir:
 nv_demand:  dw NV_DEMAND0, NV_DEMAND1, NV_DEMAND2, NV_DEMAND3
             dw NV_DEMAND4, NV_DEMAND5, NV_DEMAND6, NV_DEMAND7
 
-; ne_scr - every SYSTEM and JUMP frame (nv_hupd): an ENCOUNTER fired with no
+; ne_scr - every SYSTEM and JUMP frame (nv_hupd): an ENCOUNTER's ship there
+; and not yet hailed: its hail; an ENCOUNTER fired with no
 ; ship (NAV's NE, REGULUS-SPEC 23.7; E1's EF_ATONCE events) and the drop-out
 ; done - its talk opened, nobody speaking (topic STORY), V0 the record's; the
 ; state taken (NES_NONE: it opens once)
 ne_scr:
     mov es, [rr_ctx + RRC_STATE]
+    cmp byte [es:NE_STATE], NES_SHIP
+    je .s
     cmp byte [es:NE_STATE], NES_TALK
     jne .x
     cmp byte [es:NV + NVB_MODE], NM_AREA
@@ -217,6 +220,17 @@ ne_scr:
     xor bx, bx
     mov dx, [es:NE_V0]
     jmp short ne_tk.op
+.s:                             ; ITS SHIP THERE: it HAILS, once - the pilot's
+    test byte [es:NE_TRIG], NET_HAILED  ; hail (`<NAME> C:ANSWER`, the
+    jnz .x                      ; pirate's kind: nv_ntext names FS_epilot),
+    test byte [es:FS_flags], FSF_ENEMY  ; raised as an interception's is
+    jz .x                       ; (a CIVIL ship raises no CONTACT, so no
+    cmp byte [es:NV + NVB_MODE], NM_AREA    ; hail of its own)
+    jne .x
+    or byte [es:NE_TRIG], NET_HAILED
+    mov bx, RRT_TK_PIRATE
+    mov ax, NVP_PDELAY
+    jmp nv_hset
 .x:
     ret
 
@@ -230,6 +244,7 @@ ne_tk:
     jne .no
     test byte [es:FS_flags], FSF_ENEMY
     jz .no
+    call nv_hdrop               ; (its hail answered)
     mov al, [es:NE_NODE]
     mov ah, RRTS_PILOT
     mov bl, [es:FS_epilot]

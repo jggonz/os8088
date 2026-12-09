@@ -4817,6 +4817,34 @@ SOAK = [
         "its scan - red before 2026-12-09: `ENTER:SCAN`, Enter taking nothing",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-09: measured 73 s wall on the XT's VGA, 4-core box)
+    Row("regulus-event", "soak", py("tests/regulusenc.py", "--leg", "event"), 80.0,
+        "REGULUS-SPEC 23.13 (ENCOUNTERS E1, ARRIVAL EVENTS): a real NEW RUN "
+        "2A17 on the XT's VGA, LEAVE, the zones calmed; the entries "
+        "rrenc.poi_entry's. ENCSUN alone weighted: the map's J to the SUN - "
+        "on the arrival its talk opens AT ONCE (mode HOLD, RRTK_ENCSUN, "
+        "nobody speaking), the place's WHERE YOU HAVE BEEN bit set; the "
+        "shipped weights: J to the PLANET - a MERIDIAN survey tender (CIVIL) "
+        "there, its pilot's hail `<NAME> C:ANSWER` on the line, the player "
+        "untouched 6 s on (it holds), C its talk (the pilot's, RRTK_ENCSURV, "
+        "V0 90), JUST PASSING: LEAVE, the tender gone; J home and back: "
+        "nothing. Red (ENCRED=1, every weight 0): the sun's talk and the "
+        "tender FAIL. --machine for CGA and Hercules",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-09: measured 48 s wall on the XT's VGA, 4-core box)
+    Row("regulus-intercept-hail", "soak", py("tests/regulusenc.py", "--leg", "hail"), 55.0,
+        "REGULUS-SPEC 23.13 (ENCOUNTERS E2, the SHORT INTERCEPT): a real NEW "
+        "RUN 2A17 on the XT's VGA, LEAVE, the zones calmed, the shipped "
+        "weights; the map's J to the BEACON (POI 7, ENCTRAD): the jump drops "
+        "out SHORT of it - open space, the destination still the beacon, a "
+        "MERIDIAN free trader (CIVIL) there, its bit already set - its "
+        "pilot's hail on the line, the player untouched 6 s on, C its talk "
+        "(RRTK_ENCTRAD, V0 150, V1 110), NO THANKS: LEAVE, the trader gone; "
+        "J again: the beacon ARRIVED at, nothing fires. Red (ENCRED=1): the "
+        "jump arrives at the beacon - FAIL. --machine for CGA and Hercules",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-dockface", "soak", py("tests/regulusdockface.py"), 90.0,
         "REGULUS-SPEC 21.8.1 (THE DOCKMASTER'S FACE): a real NEW RUN on CGA, "
         "a lone Hercules and VGA - the backstory's DOCKMASTER ORRIN and the "

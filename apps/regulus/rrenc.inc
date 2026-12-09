@@ -3,9 +3,10 @@
 ; E1 and E2 of docs/plans/REGULUS-ENCOUNTERS-PLAN.md): the EVENT on a first
 ; ARRIVAL at a place, and the SHORT INTERCEPT that pulls a jump out short of
 ; one. tools/rrenc.py is the reference - `poi_entry` the roll and the pick,
-; CORE the built-in records - and tests/unit/t_regulus_enc.py holds this code
-; to it. Included by rrnav.asm after rrsite.inc (si_civil, si_fight, SI_FAC:
-; the ship an encounter places is a site's ship by another door, 22.15.5).
+; CORE the built-in records - and tests/unit/t_regulus_encmod.py holds this
+; code to it. Included by rrnav.asm after rrsite.inc (si_civil, si_fight,
+; SI_FAC: the ship an encounter places is a site's ship by another door,
+; 22.15.5).
 ;
 ; THE LIVE STATE (23.9) is NE, 16 bytes past the NAV block's NVB_SIZE: inside
 ; RRNV_MAX, OUTSIDE the checkpoint CRC (rrsim.checksum covers NVB_SIZE bytes)
