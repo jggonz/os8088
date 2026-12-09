@@ -4828,6 +4828,20 @@ SOAK = [
         "its scan - red before 2026-12-09: `ENTER:SCAN`, Enter taking nothing",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-gatehail", "soak", py("tests/regulusgatehail.py"), 90.0,
+        "REGULUS-SPEC 17.12.7 (HAILING A GATE): a real NEW RUN on the XT's "
+        "VGA and a lone Hercules, LEAVE, the map's J to the system's gate: "
+        "no hail raised and no DOCK on the message line; C opens STN's talk "
+        "GATE (the talk block's node RRTK_GATE, a STATION speaking, its id "
+        "the gate's POI), TLK's record's faction the system's PRIMARY "
+        "(SY+14) and the box's face rrfac.dock_face's for it; Enter, Enter "
+        "(CLOSE CHANNEL): SYSTEM, outcome none, never STATION, the run's "
+        "station records unmoved; the PRIMARY poked to another faction: "
+        "its face. Red before 2026-12-09's fix (the owner: 'hailing a jump "
+        "gate ... gets you a station's docking-request dialog'): nv_ktalk "
+        "sent the gate to nv_tkstn - the node a STNSCW HAIL",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     # (2026-12-09: measured 73 s wall on the XT's VGA, 4-core box)
     Row("regulus-event", "soak", py("tests/regulusenc.py", "--leg", "event"), 80.0,
         "REGULUS-SPEC 23.13 (ENCOUNTERS E1, ARRIVAL EVENTS): a real NEW RUN "

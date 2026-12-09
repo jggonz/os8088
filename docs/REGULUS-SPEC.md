@@ -13475,6 +13475,74 @@ compare a frame. Held by `regulusnavkeys`, `reguluscockpit` and
 `regulus-pod` (the scans' rows) unchanged; no row yet presses N over a
 local scan.
 
+#### 17.12.7 Hailing a GATE: the gate controller, not the dockmaster (2026-12-09)
+
+The owner: *"hailing a jump gate in a system gets you a station's
+docking-request dialog. It should get a gate person instead, who tells you
+to fly through the gate. This can just be a single dialog instead of per
+faction if that makes it cheaper; else a short, faction specific dialog."*
+
+**Why it happened**: C with no hail raised hails HERE (`nv_kcomm`,
+`RRPS_HAIL_STN`), whatever HERE is, and in a run `nv_ktalk` sent every
+`RRT_TK_HAIL` to the station openers (`nv_tkstn`, `nv_tkreh`), which never
+asked what the POI was: a gate (or a planet) arrived at is not greeted, so
+it got its "faction's" first-docking HAIL - and a gate's POI faction byte
+is 0, so it was SCALLYWAGS' (`rrfac.talk_tables`: NOBODY takes the
+pirates'), with REQUEST DOCKING on it. `nv_dstn` (the dock offer's Enter)
+always tested the kind; the hail never did.
+
+**The rule** (`nv_ktalk`, SCR): in a run, C at a GATE (HERE's interaction
+`IA_GATE`, `nv_ggate`) opens **talk `GATE`** (topic HAILS, `RRTK_GATE`),
+the speaker a STATION whose id is the gate's POI. Its one choice, CLOSE
+CHANNEL, ends the talk: no `dock` op, no station screen, nothing greeted,
+no event. C at a POI that is neither a gate nor a STATION now falls to the
+viewfinder's hail as outside a run - which a generated system has no entry
+for, so `NO REPLY` (`NVRF_NOREPLY`) - rather than a station's talk.
+Outside a run nothing changes (the talk engine is a run's, 20.7).
+
+**One talk, not one per faction** - decided by bytes, as the owner allowed.
+Measured with `rrtext.topic_bytes('HAILS')` and `os88lz`'s LZB (the topic
+store's codec): the single talk is **+173 bytes of topic, +83 packed**;
+a GATE node in each of the six `STN<f>` talks, one short line in each
+faction's voice, was **+774, +288 packed** - 205 packed bytes more, and
+it took HAILS to 8,868 bytes, **over the topic window's 8,704** (the
+single talk leaves HAILS at 8,267). The text (`art/talks/hails.txt`):
+
+> GATE CONTROL. THIS IS A GATE, PILOT, NOT A DOCK: NOTHING BERTHS HERE.
+>
+> THE LANE IS OPEN AND THE RING IS LIT. FLY THROUGH IT TO JUMP.
+>
+> [CLOSE CHANNEL]
+
+**The speaker's box is the dockmaster's (21.8.1), for the system's
+holder.** A gate has no faction of its own (its POI byte 10 is 0), so the
+STATION RECORD (`st_srec`, STC) lets a GATE through where it let only a
+STATION through before, and takes its faction from the system record's
+PRIMARY (`SY+14`, 17.12.1.3) instead of byte 10: the box's title is the
+gate's own name (`>KIKELYR`, the map's), and the face is `rrfac.dock_face`
+for the holder and the gate's seed - the same pick, no new table. A
+standalone system (no primary) shows the framed placeholder, as NOBODY's
+station does. The rest of the record (services, stock) is made and not
+read: the talk has no `services` paragraph and no op. `rrship.sys_station`
+is the reference and does the same.
+
+**The arrival raises no hail at a gate, and that is right**: a generated
+gate has no `TK_HAIL` entry (`nv_texp` expands one for a STATION alone), so
+`nv_hupd` raises nothing on arriving there, and the message line shows the
+gate's own offer - `ENTER GATE` (`IA_GATE`'s prompt) - whose dock screen
+already says *THIS GATE LEADS TO <NODE> ... FLY THROUGH ITS RING TO ENTER
+IT* (18.25). Nothing on the way to a gate talks about docking.
+
+**Bytes** (rrbudget, the images): **SCR +33** (26,739 -> 26,772: the
+gate's arm and the station test in `nv_ktalk`; slot M3 833 -> 800 idle),
+**STC +24** (7,081 -> 7,105: `st_srec` lets a gate through and takes the
+holder's faction; slot M6 87 -> 63 idle), the **topic store +80** (14,176
+-> 14,256 packed; HAILS 8,094 -> 8,267 of 8,704), `REGULUS.O88` 283,998 ->
+284,126 (+128). TLK, STN, SHL (slot M1, 1 byte idle), NAV, FLT, VID, R3D
+and the spine 0. No `RR_ABI`, no `RR_SIMVER`: a talk opened is a screen,
+not an event (20.9), and this one's only answer changes nothing. Held by
+`regulus-gatehail` (`tests/regulusgatehail.py`).
+
 #### 17.12.1 The map and the dock screen (Wave N6)
 
 *Amended by 19 (Phase 4a; contract of Wave H0, guest from the wave named):* a station's dock screen becomes STN's STATION screen (19.14); a gate's keeps this one. S on a near pod is the pod's scan (19.10); since 17.12.3 S scans the pod the scanner shows, at any range, and out of nav mode the local thing.
@@ -22270,8 +22338,9 @@ close, 19.13) exactly as H's tutorial does.
 | 4 `RRTB_V0`, 6 `RRTB_V1` | dw the two values (`{0}`, `{1}`, `$0`, `$1`) |
 
 **Openers**: STN's arrival (`run_intro` 2: `STORY<background>`) and T at a
-station (from 2: the station); SCR's station hail (20.7) and pirate hail
-(20.8), from 0: the flight; and (`RR_SIMVER` 53) **an ENCOUNTER TALK FROM A
+station (from 2: the station); SCR's station hail (20.7), pirate hail
+(20.8) and gate hail (17.12.7: talk `GATE`, the gate speaking as a
+station, its one choice closing), from 0: the flight; and (`RR_SIMVER` 53) **an ENCOUNTER TALK FROM A
 DROP-OUT**, the GAS CLOUD's (17.8.2) - the general shape for any talk a
 flight event opens with no key pressed: NAV leaves a STATE in its block at
 the drop-out (`fstate` `FE_GAS`), and SCR's SYSTEM frame (`nv_gas`, after
@@ -23256,7 +23325,10 @@ the station talks' HAILs, RE-HAIL, OFFER, CLEARED, BYE, NEWS and CHART
 (21.3; the docking request is CLEARED's way in), the arrival's hail (a
 conversation in a run, 20.7) and the backstory's DOCKMASTER ORRIN (the
 station the run is docked at). The box stays at the right; only what is in
-it changed.
+it changed. **And a GATE's controller** (17.12.7, talk `GATE`): the gate's
+name over the box, the face picked for the SYSTEM's primary faction
+(`SY+14`, a gate having none of its own) and the gate's seed - the same
+pick, the record made for the gate.
 
 **The faction's faces** (`rrfac.dock_faces`, GENERATED into TLK as
 `rrtk_dmf`, four bytes a faction - n, then the ids): every pilot of the
