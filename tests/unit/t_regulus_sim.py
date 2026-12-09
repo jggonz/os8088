@@ -27,8 +27,9 @@ moves the target every guest comparison is made against. This row holds:
     REGULUS-SPEC 12.7.9) start with the fit's records in the player's stat
     block, and where a fitted weapon has a SPLIT, an ARC or a BURST the
     reference with that rule taken out parts from the recording (red arms);
-  * SHL's attract demo is fighter-gunship-s7.rrc as shipped, byte for byte
-    (REGULUS-SPEC 15.3), checked in a private-tree `make regulus`;
+  * SHL's attract demo is fighter-gunship-s7.rrc as shipped, packed by
+    rrpack.py and unpacking to it byte for byte (REGULUS-SPEC 15.3, 19.11.6),
+    checked in a private-tree `make regulus` (red: a bit off is not carried);
   * the red arms: a recording with one input flipped, and one with a
     checkpoint altered, are both refused by play() naming a window.
 """
@@ -605,9 +606,18 @@ def main():
     t = os88build.tree(targets=("regulus.o88",))
     shl = open(os.path.join(t.dir, "rrshl.bin"), "rb").read()
     demo = open(os.path.join(ROOT, "tests", "regulus", DEMO), "rb").read()
-    check(shl.find(demo) >= 0, "rrshl.bin carries %s byte for byte" % DEMO,
+    import os88lz
+    import rrpack                       # (kept PACKED since RR_ABI 122, 19.11.6)
+    z = rrpack.pack(demo)
+    check(shl.find(z) >= 0 and os88lz.decompress(z, os88lz.LZB, len(demo)) == demo,
+          "rrshl.bin carries %s packed (%d -> %d bytes), unpacking to it byte "
+          "for byte" % (DEMO, len(demo), len(z)),
           "REGULUS-SPEC 15.3: the attract demo replays this file; a stale "
           "copy plays a different fight and reports BAD0 in RRDB_TRACE")
+    bad = bytearray(demo)
+    bad[100] ^= 1
+    check(shl.find(rrpack.pack(bytes(bad))) < 0, "RED ARM: a recording one bit "
+          "off is not what rrshl.bin carries")
     done("t_regulus_sim")
 
 

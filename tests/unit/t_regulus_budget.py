@@ -204,8 +204,9 @@ def x1_bad(sr, kb):
 
 # THE RAM RATCHETS: the most KB a slot (by name) may need now. A saving that
 # comes undone fails here (the audit's Part B, its item named)
-RAM_KB = {"M1": (46, "B1: the black box's buffer over NEW RUN's bss "
-                     "(REGULUS-SPEC 15.4.1)")}
+RAM_KB = {"M1": (44, "B1: the black box's buffer over NEW RUN's bss "
+                     "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
+                     "(19.11.6)")}
 MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
 STORE_KB = (14,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5)")
 

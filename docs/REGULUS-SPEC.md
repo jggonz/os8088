@@ -18559,6 +18559,35 @@ bytes, 282 to 280 clusters. `t_regulus_budget` holds the store at 14 KB
 own `rr_tpcopy` and `rr_unlzb` under unicorn on every record against the
 topic's bytes (its red arm: one stream byte changed).
 
+#### 19.11.6 A module's own data kept packed: `RRSV_UNLZB` (`RR_ABI` 122)
+
+19.11.5's unpacker is a SERVICE too: `RRSV_UNLZB` (29) - the caller's DS:SI
+an LZB stream of CX bytes, unpacked into its ES:DI by the spine's
+`rr_unlzb`; DI past the last byte, no read, any bracket, any kernel. The
+room is the caller's to know: `tools/rrpack.py IN DIR NAME` writes the
+stream (`<name>.lzb`, round-tripped before it is written) and `<NAME>_RAW`,
+`<NAME>_PACKED` (`<name>.inc`), and the module asserts its room against
+`_RAW`. The service is 13 bytes of spine; a module that uses it carries no
+decoder.
+
+**The first user, SHL's attract demo** (15.3, the RAM audit's B7): the
+recording `sh_rrc` (`fighter-gunship-s7.rrc`) is carried packed, **2,775 ->
+768 bytes**, and `sh_demo_go` unpacks it into `sh_sbuf`, the black box's
+buffer (15.4.1: 7,024 bytes, idle in DEMO - the demo's frame takes no F9,
+any key ends it), before its checks; the stream is read from there as it
+was from the image. A save KEPT for the bracket's exit (kern_mega's F9,
+15.4.1's `sh_dfp`) is in `sh_sbuf`, so the demo asks `RRSV_FLUSH` first:
+the return door writes it, and the demo starts 20 s on. The unpack is
+~2,775 x 127-152 cycles, **about 75-90 ms on the 5150** (predicted from
+19.11.5's measured rate), inside the demo's own mode set.
+
+MEASURED (`make regulus`, RR_ABI 121 -> 122): SHL's image 34,028 -> 32,061
+bytes, slot M1 46 -> 44 KB; the spine +15 (13,580 -> 13,595); the launch
+claim 385 -> 383 KB (+ spine 409 -> 407), headroom 45 -> 47 KB; group 2
+52,072 -> 52,011 bytes packed. `t_regulus_sim` checks the image carries
+the recording's stream, unpacking to it (red: a bit off is not carried);
+the demo played to its end on CGA reports `600Dh`, its final CRC agreed.
+
 ### 19.12 Keys (amends 17.5)
 
 | key | where | does | conflict, and its answer |

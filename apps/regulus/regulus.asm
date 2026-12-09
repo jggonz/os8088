@@ -3252,7 +3252,7 @@ rr_svtab:
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
     dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch, rr_sv_sndcue, rr_sv_run
-    dw rr_sv_topic, rr_sv_tentry, rr_sv_pause, rr_sv_flush
+    dw rr_sv_topic, rr_sv_tentry, rr_sv_pause, rr_sv_flush, rr_sv_unlzb
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -4221,6 +4221,14 @@ rr_sv_flush:                    ; a kept write wanted NOW (REGULUS-SPEC
     stc
     ret
 .x:
+    clc
+    ret
+rr_sv_unlzb:                    ; the caller's DS:SI, an LZB stream of CX
+    push ds                     ; bytes, into its ES:DI (19.11.6): rr_unlzb,
+    mov ds, [bp - 2]            ; the store's own unpacker
+    call rr_unlzb
+    pop ds
+    mov [bp - 6], di            ; (the caller's DI: past the last byte)
     clc
     ret
 rr_sv_pause:                    ; AL = 1 PAUSE, 0 resume (REGULUS-SPEC 19.12.2):

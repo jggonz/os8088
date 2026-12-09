@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 121         ; the spine refuses a module built with another
+RR_ABI          equ 122         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -438,6 +438,9 @@ RR_ABI          equ 121         ; the spine refuses a module built with another
                                 ; RR_ARTB_SIZE (RR_ARTB_KB gone), MODELS 41KB
                                 ; 121: slot X1's carve row a DEBUG package's
                                 ; alone (2.1.2): a release's X1 words are V's
+                                ; 122: RRSV_UNLZB (29, RRSV_COUNT 30) - a
+                                ; module's own data kept packed (19.11.6):
+                                ; SHL's attract demo
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -1633,7 +1636,13 @@ RRSV_FLUSH      equ 28          ; a write kept for the bracket's exit
                                 ;   (RRSV_DEFER) wanted NOW: CF=0 none kept;
                                 ;   CF=1 the return door after this frame,
                                 ;   which writes it first (REGULUS-SPEC 15.4.1)
-RRSV_COUNT      equ 29
+RRSV_UNLZB      equ 29          ; DS:SI -> an LZB stream of CX bytes (the
+                                ;   caller's own image: rrpack.py's) -> ES:DI,
+                                ;   unpacked by the spine's rr_unlzb; DI past
+                                ;   the last byte. No read, any bracket, any
+                                ;   kernel; the room is the caller's to know
+                                ;   (REGULUS-SPEC 19.11.6, RR_ABI 122)
+RRSV_COUNT      equ 30
 RRRQ_SAVE       equ 0           ;   the state from the block's flags; META
                                 ;   as the record holds it
 RRRQ_END        equ 1           ;   ES:DI -> the slot's new META (64 bytes,

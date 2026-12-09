@@ -51,6 +51,7 @@
 %include "rrtitle.inc"              ; GENERATED: the front screen's (15.9)
 %include "rrnewrun.inc"             ; GENERATED: NEW RUN's words (15.10)
 %include "rrtopic.inc"              ; GENERATED: the topics (19.11): SHIPS
+%include "rrdemo.inc"               ; GENERATED: the demo's sizes (rrpack.py)
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
 SH_VER      equ 0x0001
@@ -212,7 +213,7 @@ sh_tick:
     call sh_crcb
     pop ds
     mov bx, 0600Dh
-    cmp dx, [sh_rrc + 20]
+    cmp dx, [sh_sbuf + 20]          ; (the recording, unpacked: sh_demo_go)
     je .tr
     mov bx, 0BAD0h
 .tr:
@@ -2875,21 +2876,32 @@ sh_demo:
 sh_demo_go:
     mov ax, [sh_now]
     mov [sh_idle], ax               ; (refused: try again in 20 s)
-    cmp word [sh_rrc], 'RR'
+    cmp byte [sh_dfp], 0            ; THE RECORDING IS KEPT PACKED (19.11.6):
+    je .up                          ; unpacked into the black box's buffer -
+    RR_SVC RRSV_FLUSH               ; whose kept save (kern_mega's F9, 15.4.1)
+    jc .x                           ; is written first: the return door, the
+.up:                                ; demo 20 s on
+    push ds
+    pop es
+    mov si, sh_rrc
+    mov di, sh_sbuf
+    mov cx, RRDEMO_PACKED
+    RR_SVC RRSV_UNLZB
+    cmp word [sh_sbuf], 'RR'
     jne .x
-    cmp word [sh_rrc + 2], 'C1'
+    cmp word [sh_sbuf + 2], 'C1'
     jne .x
-    cmp word [sh_rrc + 6], FSIM_VER
+    cmp word [sh_sbuf + 6], FSIM_VER
     jne .x
-    cmp word [sh_rrc + 12], FSIM_START  ; (.RRC format 2: both blocks)
+    cmp word [sh_sbuf + 12], FSIM_START ; (.RRC format 2: both blocks)
     jne .x
     mov es, [rr_ctx + RRC_STATE]
-    mov si, sh_rrc + 32
+    mov si, sh_sbuf + 32
     mov di, RRST_RSTART
     mov cx, FSIM_START
     cld
     rep movsb
-    add si, [sh_rrc + 26]           ; (past a system record: 17.14)
+    add si, [sh_sbuf + 26]          ; (past a system record: 17.14)
     or byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_LOAD
     mov al, [sh_ar]                 ; (the area is cosmetic: the one chosen;
     cmp al, FA_NPUBLIC              ; SYS shows as KESTREL does)
@@ -2898,7 +2910,7 @@ sh_demo_go:
 .ar:
     mov [es:RRST_SCEN + RRSN_AREA], al
     mov [sh_dp], si
-    add si, [sh_rrc + 22]
+    add si, [sh_sbuf + 22]
     mov [sh_dlim], si
     xor ax, ax
     mov [sh_dh], al
@@ -4478,10 +4490,14 @@ sh_sint:                            ; sin, s2.14, a quarter turn in 64ths
     dw 13395, 13623, 13842, 14053, 14256, 14449, 14635, 14811, 14978, 15137, 15286, 15426, 15557
     dw 15679, 15791, 15893, 15986, 16069, 16143, 16207, 16261, 16305, 16340, 16364, 16379, 16384
 
-; THE DEMO: a recording made by rrsim's bot, played through FLT
+; THE DEMO: a recording made by rrsim's bot, played through FLT - kept
+; PACKED (REGULUS-SPEC 19.11.6, RR_ABI 122: rrpack.py's LZB), unpacked into
+; sh_sbuf by sh_demo_go
 sh_rrc:
-    incbin "tests/regulus/fighter-gunship-s7.rrc"
-sh_rrc_end:
+    incbin "rrdemo.lzb"
+%if $ - sh_rrc != RRDEMO_PACKED
+ %error "sh_rrc: rrdemo.inc's size is not the stream's"
+%endif
 
 ; --- bss ---------------------------------------------------------------------
 %assign SB 0
@@ -4560,6 +4576,9 @@ SV sh_pbuf, 128                     ; a probe's read: 16-aligned (FILE_READ)
 SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64 + RRSR_MAX + RRSY_MAX + 16
                                     ; (+ a byte an EVENT: 4 in the file, 3 in the ring)
 %assign SH_SBUF_END SB
+%if SH_SBUF_END - SH_SBUF_SB < RRDEMO_RAW
+ %error "the attract demo's recording passes the black box's buffer (19.11.6)"
+%endif
 %assign SB SH_SBUF_SB                ; NEW RUN's block OVER the black box's
                                     ; file: never live at once (15.4.1)
 SV sh_nst, 0                        ; NEW RUN's pages (15.10, rrshlnr.inc)
