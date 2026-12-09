@@ -440,7 +440,7 @@ sh_title:
     push ax
     call sh_tload
     pop ax
-    jz .dm
+    jnz .dm
     call sh_pdraw
 .dm:
     cmp ax, SH_IDLE
@@ -555,7 +555,7 @@ sh_tkey:
     cmp al, K_ENTER
     jne .x
     call sh_tload                   ; (19.7.4) a slot not read: read, and the
-    jnz .x                          ; box shown - the NEXT Enter acts
+    jz .x                           ; box shown - the NEXT Enter acts
     cmp byte [sh_tsel], 0
     je .run
     mov al, RRMO_SETUP              ; QUICK SKIRMISH: today's setup
@@ -661,19 +661,17 @@ sh_tdec:                            ; AX appended in decimal to sh_tm
 
 ; sh_tload - (19.7.4) the selected slot, when it is a FILE not read: its
 ; record asked of the spine (RRRQ_LOAD - now, or by the return door on
-; kern_mega) and the box made again. ZF=0 when it was asked, ZF=1 nothing
+; kern_mega) and the box made again. ZF=1 when it was asked, ZF=0 nothing
 ; to read. Clobbers all but DS BP
 sh_tload:
     call sh_tsw
     cmp al, RRSW_FILE
-    je .rd
-    xor ax, ax                      ; (ZF=1)
-    ret
-.rd:
+    jne .x                          ; (ZF=0)
     mov al, RRRQ_LOAD
     RR_SVC RRSV_RUN
     call sh_tbox
-    or sp, sp                       ; (ZF=0)
+    xor ax, ax                      ; (ZF=1)
+.x:
     ret
 
 ; sh_tsw - AL = the selected slot's RRSW_*, ES = the spine's segment, BX =
@@ -736,7 +734,7 @@ sh_tbox:
     mov si, sh_s_bdmg
     jmp short .l1
 .b1:
-    mov si, sh_s_bsaved             ; (19.7.4) a FILE not read yet: SAVED
+    mov si, sh_s_rsaved + 4         ; (19.7.4) a FILE not read yet: SAVED
     cmp dl, RRSW_FILE
     je .l1
     mov si, sh_s_bempty
@@ -4393,7 +4391,6 @@ sh_s_slot:  db 'SLOT ', 0           ; the box (rrship.box_lines)
 sh_s_bnread: db 'SAVE NOT READ', 0
 sh_s_bdmg:  db 'SLOT DAMAGED', 0
 sh_s_bempty: db 'EMPTY', 0
-sh_s_bsaved: db 'SAVED', 0
 sh_s_bnew:  db 'NEW PILOT', 0
 sh_s_blast: db 'LAST RUN: ', 0
 sh_s_babnd: db 'ABANDONED', 0
