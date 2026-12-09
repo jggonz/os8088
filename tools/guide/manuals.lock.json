@@ -695,9 +695,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "2150bfe23",
-  "strings": "d9300f06d96a681d",
-  "why": "Release 20261208: OS88VER.TXT restamped; #461 changed only the VESA row's help line to 'VBE or SVGA card'; detection is still the VBE 1.2 answer the page describes, so the text stands"
+  "stamped": "3115efaf5",
+  "strings": "b42b536dde6a1175",
+  "why": "Release 20261209: OS88VER stamp; installer sources, drivers and disk names unchanged since 20261208 (RobotChess moved to games2-360, no installer prompt names it)"
  },
  "INTRO_MID": {
   "sources": [],

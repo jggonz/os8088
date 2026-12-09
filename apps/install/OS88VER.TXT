@@ -1,5 +1,5 @@
-20261208
-* DOOM on a 386, RobotChess, PrintWorks
-* Native SVGA on 9 chipsets, and MCGA
-* Flying Coffee saver, Telnet over COM
-* WordPerfect 5.1, Ethernet 2-10x faster
+20261209
+* DOOM and RobotChess on Sound Blaster
+* DOOM and RobotChess run on a 486
+* The Wire: Videos and more catalogs
+* ESS mixer AuxB, MPU kept in DOS mode
