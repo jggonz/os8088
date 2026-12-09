@@ -21181,7 +21181,7 @@ which runs on into `st_s_recy`, went to the core with it).
 | `RRSL_PG` (53) | STN | THE PAGES ASKED: bits 0-1 the kind (`PGK_HELP` 1, `PGK_TALK` 2), 2-3 where they go back to (0 the flight, 1 the hold, 2 the station), `RRPG_STATE` 10h a talk out of STATE's talk block (else the run's backstory), `RRPG_PIN` 20h opened by the arrival (19.13.1: the tutorial goes on to the talk), `RRPG_ARM` 40h the keys armed; or `RRPG_KEEP` 80h alone, a new geometry under the pages (a door's mode set: the page drawn afresh where it was); or `RRPG_DROP` 3, a screen afresh (any pages put away). TLK clears it as it takes it |
 | `RRSL_PGSVC` (54) | STN | its services not offered (`st_svc`, `RRSS_*`) and `RRPG_LIVE` 80h, the record brought up to the flight (`st_live`: `st_hud`) |
 | `RRSL_PGSEG` (55) | STN | the two pages STN chose (`st_pg0`, `st_pg1`, `st_gkeep`): the pages and the screen they go back to are drawn on one page of a two-page card |
-| `RRSL_PGB` (59) | TLK | THE PAGES DONE: 1 back to the flight (`st_close`), 2 the hold, 3 the station (`st_open`, drawn afresh), 4 a talk's DOCK (the foot strip the cockpit's, `RRSL_STN` the talk's station, the mode STATION), `RRPG_ARM` the arming. STN clears it as it takes it |
+| `RRSL_PGB` (59) | TLK | THE PAGES DONE: 1 back to the flight (`st_close`), 2 the hold, 3 the station (`st_open`, drawn afresh), 4 a talk's DOCK (the foot strip the cockpit's, `RRSL_STN` the talk's station, the mode STATION), `RRPG_ARM` the arming. STN clears it as it takes it. TLK's `st_pend` writes only these: a way back that is none of the flight, the hold or the station goes to the flight (the owner's report, 2026-12-09 - a way back of 0FFh made the hand-back `0 | RRPG_ARM`, read as "open screen 0FEh") |
 
 - **The mode rows**: `rr_mhold` (HOLD, STATION) names STN in M4 and TLK in
   M5 and runs **`M4.FRAME` then `M5.FRAME`**, so a request STN writes is
@@ -27369,7 +27369,9 @@ With CORE (875), HAILS (964) and the base (1,901) REGULUS.ENC is **13,340
 bytes** (7,167 with E1-E2's sets alone at batch 1), and `regulus360.img`
 **245 of 354 clusters** (238 at batch 1; 236 before wave E6) - both before
 missions M2 shipped its MISSIONS set (24.14) beside them: **17,693 bytes**
-and **252 of 354** with it. THE RUN'S RAM
+and **252 of 354** with it, and **17,752** and **253** once five talks took
+the five goods more (19.18.16: EVRING's ICE, EVSPILL's ALLOYS, MERCRATE's
+CIRCUITS, GORTUSK's MUNITIONS, SCWTEA's BOOTLEG). THE RUN'S RAM
 (23.6.4, 17,488): the run-start roll's largest load over galaxies 0-39 is
 **12,292 bytes** - the roll stops at the budget, so a later set only
 displaces, never overflows.

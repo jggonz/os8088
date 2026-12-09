@@ -2018,8 +2018,13 @@ def show(gseed):
 
 
 
-GOODS_WORDS = ('FOOD', 'ORE', 'SCRAP', 'MACHINES', 'MEDICINE', 'LUXURIES', 'FUEL', 'WATER',
-               'TEXTILES', 'ALLOYS', 'CHEMICALS', 'ELECTRONICS', 'NARCOTICS', 'WEAPONS', 'SLAVES')
+def _goods():
+    """the trade goods' names: rrship's items with ITF_GOODS (19.18.16)"""
+    import rrship as RS
+    return tuple(i['name'] for i in RS.ITEMS if i and i['flags'] & RS.ITF_GOODS)
+
+
+GOODS_WORDS = _goods()
 
 
 def talk_outcomes(path):

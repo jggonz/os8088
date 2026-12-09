@@ -7427,7 +7427,8 @@ for byte, was red without them on every seed.
 
 **Measured.** REGULUS.ENC 13,340 bytes (7,167 before the fifty);
 `regulus360.img` 245 of 354 clusters (236 before; 17,693 bytes and 252
-clusters once the missions' own set joined it); the run-start roll's
+clusters once the missions' own set joined it; 17,752 and 253 once five
+talks traded in the five new goods); the run-start roll's
 largest load 12,292 of THE RUN'S RAM's 17,488 bytes. A host render of
 every page of every talk in both card forms at the narrowest and widest
 amounts found nothing off the card (`t_regulus_enc`, with a red arm that
@@ -7435,6 +7436,30 @@ widens a page by one cell). On the glass, a new leg of the encounter row
 (`regulusenc.py --leg fifty`) forces ten of them in turn at the home
 system - every faction's voice and the factionless - on VGA, CGA and
 Hercules.
+
+**The tutorial on C (the owner's report, 2026-12-09).** On CGA, C on the
+Meridian survey tender's hail opened the TUTORIAL, and the flight after it
+was left wrong. The cause was not in the encounters. Missions M2 had made
+`st_tstate` - documented "keeps AX" - fall into its new `st_tmopen`, whose
+read-and-clear of the link's mission slot ends in `dec ax`: AL came back
+0FFh and AH one less, and those are exactly the page kind and the way back
+`rrtlk.asm` hands `st_pgo` next. A kind that is not a talk draws the pages
+as the tutorial; ENCSUN's arrival talk opened it too. Reproduced on
+MartyPC at seed 2A17 (DUNOS) before the fix: TLK's `st_pgk` 255, `st_pfrom`
+255. The second fault was the way back: 0FFh made `st_pend`'s hand-back
+`0 | RRPG_ARM`, which STN read as "open screen 0FEh" - a station screen
+left over the flight, the view never made afresh, the talk's pixels kept,
+the mode HOLD. Two pushes and a pop fix the first; `st_pend` now sends any
+way back that is not one of the three to the flight. The owner's dust
+trails themselves did not reproduce on MartyPC; what did - the talk's
+pixels kept, a stuck HOLD - is the same wrong close, and `regulus-event`
+now checks TLK's own page kind at each open, the view after the close
+and a held turn that must move the view without its lit units piling up.
+The pre-fix build turns the first red; the way back poked to 0FFh
+(`ENCPGRED=1`) turns the view checks red on the old `st_pend`. The trails
+check itself has not been seen red. t_regulus_enc also reads every
+shipped record's node back out of REGULUS.ENC and holds it to its own
+talk's first node.
 
 ## Missions, wave M2: the step engine (`RR_ABI` 138, 2026-12-09)
 

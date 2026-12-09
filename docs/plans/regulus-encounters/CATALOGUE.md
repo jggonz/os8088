@@ -1,7 +1,7 @@
 # Regulus Run - the encounter CATALOGUE (wave E6, REGULUS-SPEC 23.17)
 
 **GENERATED** by `python3 tools/rrenc.py catalogue` out of `tools/rrenc.py`'s
-records and the talks in `apps/regulus/art/encounters/`: regenerate it, do
+records and the talks in `apps/regulus/art/encounters/`: regenerate the table, do
 not edit it. One row per pool record the shipped REGULUS.ENC holds - the
 seven of E1-E2 (CORE, HAILS) and wave E6's forty-three - fifty standalone
 encounters. The MISSIONS set (id 3, REGULUS-SPEC 24.14) is not in it.
@@ -16,6 +16,7 @@ ladder's or civil table's pick. `outcomes` is what the talk's choices can
 do, read off its ops - *flavour* when none.
 
 | # | set | talk | faction | trigger | places | spawn | ship | V0 / V1 (tier 0) | reward | outcomes |
+| # | set | talk | faction | trigger | places | spawn | ship | V0 / V1 (tier 0) | reward | outcomes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | CORE | `ENCSUN` | - | ARRIVE (at once) | sun | NONE | - | 0 / 0 | - | intel |
 | 2 | CORE | `ENCNEB` | - | ARRIVE (at once) | nebula | NONE | - | 0 / 0 | - | goods: MEDICINE |
@@ -28,14 +29,14 @@ do, read off its ops - *flavour* when none.
 | 9 | SKIES | `EVCORONA` | - | ARRIVE (at once) | sun | NONE | - | 0 / 0 | - | subspace fuel |
 | 10 | SKIES | `EVPROBE` | - | ARRIVE (at once) | planet | NONE | - | 0 / 0 | - | intel |
 | 11 | SKIES | `EVPOD` | - | ARRIVE (at once) | planet, nebula | NONE | - | 40 / 0 | - | credits |
-| 12 | SKIES | `EVRING` | - | ARRIVE (at once) | planet | NONE | - | 2 / 0 | - | goods: ORE |
+| 12 | SKIES | `EVRING` | - | ARRIVE (at once) | planet | NONE | - | 2 / 0 | - | goods: ICE |
 | 13 | SKIES | `EVGIANT` | - | ARRIVE (at once) | planet | NONE | - | 0 / 0 | - | subspace fuel |
 | 14 | SKIES | `EVGHOST` | - | ARRIVE (at once) | nebula | NONE | - | 0 / 0 | - | a site |
 | 15 | SKIES | `EVSTORM` | - | ARRIVE (at once) | nebula | NONE | - | 0 / 0 | - | cost: subspace fuel |
 | 16 | SKIES | `EVTAIL` | - | ARRIVE (at once) | comet | NONE | - | 0 / 0 | - | intel |
 | 17 | SKIES | `EVHERMIT` | - | ARRIVE (at once) | comet | NONE | - | 30 / 0 | - | cost: food, credits |
 | 18 | DEBRIS | `EVMINES` | - | SHORT (at once) | gate, belt, beacon, wreck | NONE | - | 0 / 0 | - | cost: subspace fuel |
-| 19 | DEBRIS | `EVSPILL` | - | SHORT (at once) | planet, gate, belt, wreck, comet | NONE | - | 2 / 0 | - | goods: SCRAP |
+| 19 | DEBRIS | `EVSPILL` | - | SHORT (at once) | planet, gate, belt, wreck, comet | NONE | - | 2 / 0 | - | goods: ALLOYS |
 | 20 | DEBRIS | `EVLOCKER` | - | ARRIVE (at once) | wreck | NONE | - | 0 / 0 | - | goods: MEDICINE |
 | 21 | DEBRIS | `EVSAFE` | - | ARRIVE (at once) | wreck | NONE | - | 60 / 0 | - | item: REPRIEVE, credits |
 | 22 | DEBRIS | `EVLOOP` | - | ARRIVE (at once) | beacon | NONE | - | 0 / 0 | - | intel |
@@ -44,14 +45,14 @@ do, read off its ops - *flavour* when none.
 | 25 | GUILD | `MERCOUR` | MERIDIAN | SHORT | any | CIVIL | wren | 50 / 0 | V0 | cost: subspace fuel, credits |
 | 26 | GUILD | `MERAUDIT` | MERIDIAN | SHORT | any | HOLD | lantern | 25 / 40 | - | cost: credits |
 | 27 | GUILD | `MERSEER` | MERIDIAN | SHORT | any | CIVIL | pilgrim | 30 / 0 | - | cost: credits, intel |
-| 28 | GUILD | `MERCRATE` | MERIDIAN | ARRIVE | planet | CIVIL | bulker | 40 / 1 | - | cost: credits, goods: MACHINES |
+| 28 | GUILD | `MERCRATE` | MERIDIAN | ARRIVE | planet | CIVIL | bulker | 40 / 1 | - | cost: credits, goods: CIRCUITS |
 | 29 | GUILD | `MERPURSE` | MERIDIAN | SHORT | any | CIVIL | liner | 120 / 0 | - | cost: credits, item: GOVERNOR |
 | 30 | MINE | `GORSAFE` | GORSE CO | ARRIVE | belt | HOLD | warden | 30 / 0 | - | cost: credits, a fight |
 | 31 | MINE | `GORSTRK` | GORSE CO | SHORT | any | CIVIL-FIGHTS | mattock | 40 / 3 | - | cost: credits, goods: ORE |
 | 32 | MINE | `GORLOST` | GORSE CO | ARRIVE | planet | CIVIL | skip | 35 / 0 | V0 | credits |
-| 33 | MINE | `GORTUSK` | GORSE CO | SHORT | any | CIVIL | dropvan | 150 / 0 | - | cost: credits, item: TUSK, cost: machines |
+| 33 | MINE | `GORTUSK` | GORSE CO | SHORT | any | CIVIL | dropvan | 150 / 0 | - | cost: credits, item: TUSK, cost: munitions |
 | 34 | MINE | `GORDRILL` | GORSE CO | ARRIVE (at once) | belt | NONE | - | 30 / 0 | V0 | goods: SCRAP, credits |
-| 35 | LOCAL9 | `SCWTEA` | SCALLYWAGS | SHORT | any | HOLD | jalopy | 35 / 0 | V0 | cost: food, credits |
+| 35 | LOCAL9 | `SCWTEA` | SCALLYWAGS | SHORT | any | HOLD | jalopy | 35 / 0 | V0 | cost: food, credits, cost: bootleg |
 | 36 | LOCAL9 | `SCWTIP` | SCALLYWAGS | SHORT | any | HOLD | magpie | 45 / 0 | - | cost: credits, a site |
 | 37 | LOCAL9 | `SCWDUES` | SCALLYWAGS | ARRIVE | belt | HOLD | prowler | 30 / 0 | - | cost: credits, a fight |
 | 38 | LOCAL9 | `SCWPRIEST` | SCALLYWAGS | SHORT | any | HOLD | jerrycan | 140 / 0 | - | cost: credits, item: PRIESTHOLE |
