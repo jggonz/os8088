@@ -2547,8 +2547,12 @@ rr_kread:
     jmp short .x
 .s:
     mov al, [bx + RRKT_ID]      ; THE PILOT STORE: this machine's (its VID),
-    cmp al, [rr_vid]            ; into TABLES at RRF_OFF (21.8)
+    mov ah, [rr_vid]            ; into TABLES at RRF_OFF (21.8) - on CGA
+    cmp al, ah                  ; mode 0Dh's, VIDC's INIT deriving its own
+    je .sv
+    cmp ax, RRM_VP | (RRM_VIDC << 8) ; out of it there (21.8.2)
     jne .bad
+.sv:
     mov dx, [rr_segd + (RR_ROW_SEG + RRSEG_TABLES) * 2]
     mov ax, RRF_OFF / 16
     mov cx, [bx + RRKT_LEN]

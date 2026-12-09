@@ -23744,7 +23744,9 @@ RRDELTAS := $(RRDELTA:%=$(BUILD)/%.rrd)
 # block's order, rrbudget.py's MBLOCK) - and THE KITS, a machine's R3D
 # delta, VID delta, pilot store and cockpit composer lying together, in
 # RRKIT_MEMS' order (rrbudget.py's MACHINES: each machine one read). Each
-# writes the include the spine assembles with (rrev.inc, rrkits.inc).
+# writes the include the spine assembles with (rrev.inc, rrkits.inc). No
+# CGA pilot store is a member: CGA's run reads mode 0Dh's (rrfst2) and VIDC
+# derives its own at INIT (REGULUS-SPEC 21.8.2, RR_ABI 136).
 # RRZ is their streams' format (lzb: 40KB less on the disk than lz4, at
 # LZB's decoding cost - 7.6.3); a COMPRESS=lz4 or lzb kernel reads only its
 # own, so COMPRESS= wins. $(RRPARTMODS) is DBG alone (a debug package's).
@@ -23760,7 +23762,7 @@ $(RRZSTAMP): | $(BUILD)
 RREV_BASES := $(BUILD)/rrvid.bin $(BUILD)/rr3dh.bin
 RREV_DATA = $(RRTEXT) $(RRART) $(RRPROPS) $(RRTOPS)
 RREV_MODS := $(foreach m,rrflt rrnav rrscr rrshl rrstn rrtlk rrstc rrsnd,$(BUILD)/$(m).bin)
-RRKIT_MEMS = $(BUILD)/rr3dk.rrd $(RRGEN)/rrfst0.bin $(BUILD)/rrckh.bin $(BUILD)/rr3dp.rrd $(BUILD)/rrvp.rrd $(RRGEN)/rrfst2.bin $(BUILD)/rrckl.bin $(RRGEN)/rrfst1.bin $(BUILD)/rr3dc.rrd $(BUILD)/rrvidc.rrd
+RRKIT_MEMS = $(BUILD)/rr3dk.rrd $(RRGEN)/rrfst0.bin $(BUILD)/rrckh.bin $(BUILD)/rr3dp.rrd $(BUILD)/rrvp.rrd $(RRGEN)/rrfst2.bin $(BUILD)/rrckl.bin $(BUILD)/rr3dc.rrd $(BUILD)/rrvidc.rrd
 RRPARTMODS := $(if $(RRDEBUG),$(BUILD)/rrdbg.bin)
 $(BUILD)/rr3dc.rrd $(BUILD)/rr3dp.rrd $(BUILD)/rr3dk.rrd: $(BUILD)/%.rrd: $(BUILD)/%.bin $(BUILD)/rr3dh.bin tools/rrdelta.py
 	python3 tools/rrdelta.py $(word 2,$^) $< -o $@
@@ -23824,7 +23826,7 @@ $(BUILD)/rrvid.bin: apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)
 VIDBSS0 = -DVID_BSS0=$$(python3 tools/rrdelta.py --bss0 $(BUILD)/rrvid.bin)
 RRMDEF_rrvp = $(VIDBSS0)
 $(BUILD)/rrvidc.bin $(BUILD)/rrvp.bin: $(BUILD)/rrvid.bin tools/rrdelta.py
-$(BUILD)/rrvidc.bin: apps/regulus/rrvid.asm apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrsimeq.inc apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
+$(BUILD)/rrvidc.bin: apps/regulus/rrvid.asm apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc apps/regulus/rrcgad.inc $(RRGEN)/rrcgd.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrsimeq.inc apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -DVIDB_CGA $(VIDBSS0) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rrvidc.lst -o $@ $<
 # VP (REGULUS-SPEC 8.3): mode 0Dh on a VGA or an EGA - the same instruments
 # (rrvidhud.inc with VID_P16), its own cockpit art and the palettes
@@ -23913,11 +23915,13 @@ $(RRGEN)/rrmodels.inc: $(RRMODELS) tools/rrmodel.py tools/rrtables.py | $(BUILD)
 # never committed
 # THE PILOT STORE (REGULUS-SPEC 21.8) is the same invocation's: every pilot's
 # portrait, one store an adapter (rrfst0 Hercules, 1 CGA, 2 mode 0Dh), the
-# data group's 'F' members, and rrpstore.inc its size for the spine's carve
-# (the os88net.lz idiom: one invocation writes them all)
+# kits' 'F' members, and rrpstore.inc its size for the spine's carve (the
+# os88net.lz idiom: one invocation writes them all). rrfst1 SHIPS NOT: it is
+# the reference VIDC's derivation is held to (21.8.2), and rrcgd.inc that
+# derivation's side data, VIDC's
 RRART := $(RRGEN)/rrart.bin
-RRPSTORE := $(RRGEN)/rrfst0.bin $(RRGEN)/rrfst1.bin $(RRGEN)/rrfst2.bin
-$(RRART): tools/rrface.py tools/rrfac.py tools/rricons.py tools/rrnrart.py tools/rrtables.py apps/regulus/art/comms.txt $(wildcard apps/regulus/art/pilots/*.face) | $(BUILD)
+RRPSTORE := $(RRGEN)/rrfst0.bin $(RRGEN)/rrfst1.bin $(RRGEN)/rrfst2.bin $(RRGEN)/rrcgd.inc
+$(RRART): tools/rrface.py tools/rrfacegen.py tools/rrfac.py tools/rricons.py tools/rrnrart.py tools/rrtables.py apps/regulus/art/comms.txt $(wildcard apps/regulus/art/pilots/*.face) | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrface.py --art $@ --store $(RRGEN)
 $(RRPSTORE) $(RRGEN)/rrpstore.inc: $(RRART) ;

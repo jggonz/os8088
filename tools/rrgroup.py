@@ -39,12 +39,13 @@ PILOT STORE and its cockpit composer, each its own stream, PARAGRAPH-aligned
 (a member read alone is an op_into row: the composer's re-read), in an
 order where every machine's members lie TOGETHER - one READ_AT a door:
 
-  3dk F0 ckh | 3dp vp F2 ckl F1 3dc vidc   (lone Hercules 0-2; Hercules +
-  colour 1-2; VGA/EGA 3-6; CGA 6-9)
+  3dk F0 ckh | 3dp vp F2 ckl 3dc vidc   (lone Hercules 0-2; Hercules +
+  colour 1-2; VGA/EGA 3-6; CGA 5-8)
 
 The pilot stores are members of their own between the kits that share
-them, so a store two adapters need is one copy (the follow-up that derives
-CGA's portraits from F2 moves F1 out and CGA's run becomes 5-8).
+them, so a store two adapters need is one copy: CGA's run reads mode 0Dh's
+F2 with VGA's and EGA's, and VIDC's INIT derives the CGA's out of it in
+TABLES (REGULUS-SPEC 21.8.2, RR_ABI 136) - no F1 is shipped.
 
 A MEMBER is a file this tool recognises by its own first bytes:
 
@@ -53,7 +54,8 @@ A MEMBER is a file this tool recognises by its own first bytes:
   'A' 'T' 'P' 'K' 'Z'  the ART, the panel TEXT, the PROPS, a topic, a packed
            topic -> TABLES 0, MODELS 0, MODELS RRP_OFF, THE TOPIC STORE
   'F'      'RRF', 1: THE PILOT STORE of one adapter (21.8) -> TABLES,
-           RRF_OFF; its id the VID module that adapter loads
+           RRF_OFF; its id the VID module that adapter loads (mode 0Dh's
+           VP's, which VIDC reads too: 21.8.2)
   'C'      a cockpit composer ('RR', its letter 'H' or 'L', 1: rrckp.asm)
 
 THE EVERYTHING PART'S FORMAT (little endian):
