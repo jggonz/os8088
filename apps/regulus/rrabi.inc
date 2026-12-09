@@ -798,7 +798,7 @@ RRSC_LINESZ     equ 10
 RRSC_MOVE       equ RRSC_LINE + RRSC_MAXLINE * RRSC_LINESZ
                                 ; dw half-metres flown forward since the
                                 ; producer's previous packet (< 0: backward)
-RRSC_YAW        equ RRSC_MOVE + 2   ; dw turned since then, 1/65536 turn:
+RRSC_YAW        equ RRSC_MOVE + 2   ; dw turn OWED since then (REGULUS-SPEC 12.5.1.1), 1/65536 turn:
 RRSC_PITCH      equ RRSC_MOVE + 4   ;   nose right, nose up, right wing down
 RRSC_ROLL       equ RRSC_MOVE + 6   ;   (R3D clamps each to +-2048)
 RRSC_DSEED      equ RRSC_MOVE + 8   ; dw the dust's cosmetic generator, R3D's

@@ -2005,6 +2005,59 @@ def player_turn(st, a, d, k):
 
 TURN_LOG = None         # host-only: a list the ticks append (a, d, k) to
 
+DRATE3 = 170            # FLT FL_DRATE3: 512 // 3, three held axes' dust rate
+DMUL = 163              # FLT FL_DMUL: 10430 // 64, s = rate x DMUL >> (k + 3)
+DLAG_SH = 6             # FLT FL_DLAGSH: a lag past the band, 1/64 of the excess back
+
+
+class DustTurn(object):
+    """COSMETIC (REGULUS-SPEC 12.5.1.1, FLT fl_sim's .dust): what a tick
+    adds to the dust's turn accumulators (SC_dpitch, SC_dyaw, SC_droll;
+    FRAME publishes them as RRSC_PITCH, RRSC_YAW, RRSC_ROLL). Not the
+    simulation: nothing here is in the block or its CRC. Each HELD axis
+    publishes the turn it is OWED, s = rate x DMUL >> (turn_k + 3) (rate x
+    a half step's angle / 256; rate = turn_rate, or min(turn_rate, DRATE3)
+    with three held), and `lag` (published - paid, per axis) keeps the
+    long-run total equal to the paid turns: inside +-band (a whole step's
+    angle, 10430 >> turn_k) s exactly, beyond it (edge - lag) >> DLAG_SH
+    comes back, on both. tick() -> the three values added this tick."""
+
+    def __init__(self):
+        self.lag = [0, 0, 0]
+
+    @staticmethod
+    def rate(pstat, n):
+        """-> (s, band) for n held axes"""
+        r = pstat.turn_rate
+        if n == 3:
+            r = min(r, DRATE3)
+        return (r * DMUL) >> (pstat.turn_k + 3), (10430 >> pstat.turn_k)
+
+    def tick(self, pstat, inp, turns):
+        """pstat: the player's STAT block (turn_rate, turn_k); inp: the
+        tick's input; turns: the tick's paid turns, [(axis, d, k)] (what
+        TURN_LOG gathers: one at most, or every held axis under TURN_ALL)."""
+        ds = held_axes(inp)
+        n = 3 - ds.count(0)
+        out = [0, 0, 0]
+        if not n:
+            return out
+        for a, d, k in turns:
+            self.lag[a] = s16(self.lag[a] - d * (10430 >> k))
+        s, w = self.rate(pstat, n)
+        for a in range(3):
+            if not ds[a]:
+                continue
+            v = ds[a] * s
+            e = s16(self.lag[a] + v)
+            if not -w <= e <= w:
+                c = ((w if e >= 0 else -w) - e) >> DLAG_SH
+                v += c
+                e += c
+            self.lag[a] = e
+            out[a] = v
+        return out
+
 
 def held_axes(inp):
     """-> [d0, d1, d2]: each axis's direction, +1, -1 or 0 (neither bit or

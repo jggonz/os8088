@@ -106,6 +106,10 @@ FL_NDUST    equ 16                  ; star dust particles asked of R3D...
 FL_NDUST12  equ 12                  ; ...under RRO_DUST (REGULUS-SPEC 5.3)
 FL_TURNU    equ 10430               ; one radian in 1/65536 turn: a turn by
                                     ; shift k is FL_TURNU >> k of them
+FL_DRATE3   equ 170                 ; the dust's rate, three axes held: 512 / 3
+FL_DMUL     equ 163                 ; FL_TURNU / 64: s = rate x FL_DMUL >> (k + 3)
+FL_DLAGSH   equ 6                   ; a dust lag past the band: 1/64 of the excess back
+                                    ; (12.5.1.1, rrsim DRATE3, DLAG_SH)
 FL_XH       equ 8                   ; the crosshair's half length, pixels
 ; RR_SIMVER 7 (rrsim.py frame_publish is the rule): the flash, the marks, the
 ; missed enemy beam's far end, and a flare's ink
@@ -185,6 +189,14 @@ SCV SC_dmov, 2                      ; the sum of pspeed (saturating)
 SCV SC_dpitch, 2                    ; turned, 1/65536 turn: nose up +
 SCV SC_dyaw, 2                      ; nose right +
 SCV SC_droll, 2                     ; right wing down +
+; COSMETIC (REGULUS-SPEC 12.5.1.1): the dust's turn is what is OWED
+SCV SC_dlag, 6                      ; by axis: published - paid, 1/65536 turn
+%if SC_dlag != SC_droll + 2
+ %error "SC_dlag follows SC_droll (t_regulus_dturn reads SC_dpitch there)"
+%endif
+%if SC_dyaw != SC_dpitch + 2 || SC_droll != SC_dpitch + 4
+ %error "the dust's accumulators are pitch, yaw, roll by axis (fl_sim .dust)"
+%endif
 SCV SC_fev, 2                       ; every tick's events, ORed
 SCV SC_tx, 2                        ; FRAME: a beam's far end, view pixels
 SCV SC_ty, 2
@@ -1683,8 +1695,9 @@ fl_turn_%1%2:
     FL_TURN 0, 2
     FL_TURN 1, 0
     FL_TURN 0, 1
-fl_dacc:                            ; the same rows: the accumulator each
-    dw SC_dpitch, SC_dpitch, SC_dyaw, SC_dyaw, SC_droll, SC_droll
+fl_dacc:                            ; the same rows: the dust lag each
+    dw SC_dlag, SC_dlag, SC_dlag + 2, SC_dlag + 2, SC_dlag + 4, SC_dlag + 4
+                                    ; (12.5.1.1: paid turns come off it)
 fl_dsgn:                            ; ...and 0FFFFh where the row turns it down
     dw 0, 0FFFFh, 0FFFFh, 0, 0FFFFh, 0
 fl_turns:                           ; by row: 2 ph + which input bit - 1
@@ -1775,7 +1788,7 @@ fl_sim:
     jmp short .tw
 .tk:
     mov [FS_tacc], bl
-    jmp .s4
+    jmp short .dust
 .th:
     inc ax
 .tw:
@@ -1806,15 +1819,72 @@ fl_sim:
     add bl, cl
     dec bx                          ; fl_turns row: 2 axis + which bit - 1
     shl bx, 1
-    mov cl, al                      ; the dust's share: this turn's angle
-    mov dx, FL_TURNU
+    push dx                         ; (the held bits, for the dust)
+    mov cl, al                      ; this turn's angle comes off its
+    mov dx, FL_TURNU                ; axis's dust lag (12.5.1.1)
     shr dx, cl
     xor dx, [es:fl_dsgn + bx]
     sub dx, [es:fl_dsgn + bx]
     mov si, [es:fl_dacc + bx]
-    add [si], dx
+    sub [si], dx
     call fl_kset                    ; AL = the shift (keeps BX)
     call [es:fl_turns + bx]
+    pop dx
+.dust:                              ; --- 2b the dust (REGULUS-SPEC 12.5.1.1,
+    and dh, 3Fh                     ; rrsim DustTurn; cosmetic): each held
+    xor dh, 3                       ; axis publishes what it is OWED, its
+    mov al, [FS_pstat + FSS_turn_rate]  ; lag kept in the band. DH: the
+    cmp dl, 15h                     ; pairs, pitch's swapped - bit 2a set:
+    jne .d0                         ; the dust turns down. Three held: at
+    cmp al, FL_DRATE3               ; most 512 / 3
+    jbe .d0
+    mov al, FL_DRATE3
+.d0:
+    mov ah, FL_DMUL
+    mul ah                          ; rate x 163 (163 = 10430 / 64)
+    mov cl, [FS_pstat + FSS_turn_k]
+    mov bp, FL_TURNU
+    shr bp, cl                      ; BP = the band: a whole step's angle
+    add cl, 3
+    shr ax, cl
+    xchg ax, di                     ; DI = s: rate x a half step / 256
+    mov cx, bp
+    add cx, cx                      ; CX = the band's width
+    mov bx, SC_dlag
+.dl:
+    test dh, 3
+    jpe .dx                         ; neither bit or both: not held
+    mov ax, di                      ; AX = v
+    test dh, 1
+    jz .dp
+    neg ax
+.dp:
+    add [bx + SC_dpitch - SC_dlag], ax
+    mov si, [bx]
+    add si, ax                      ; SI = the lag + v
+    lea ax, [bp + si]
+    cmp ax, cx
+    jbe .dd                         ; inside the band: v, a straight line
+    mov ax, bp                      ; beyond: (edge - lag) >> 6 back, onto
+    or si, si                       ; what is published and the lag
+    jns .dg
+    neg ax
+.dg:
+    sub ax, si
+    push cx
+    mov cl, FL_DLAGSH
+    sar ax, cl
+    pop cx
+    add [bx + SC_dpitch - SC_dlag], ax
+    add si, ax
+.dd:
+    mov [bx], si
+.dx:
+    inc bx
+    inc bx
+    shr dh, 1
+    shr dh, 1
+    jnz .dl
     ; --- 4 thrust ------------------------------------------------------
     ; (rrsim thrust_rule, RR_SIMVER 9: a hold that takes the speed to 0 or
     ; past it stops AT 0 and is spent - thold = its key's bit - until a
