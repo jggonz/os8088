@@ -7006,6 +7006,79 @@ row `regulus-result-scene` runs SHL's own bytes under Unicorn for every
 ending, class and layout against `tools/rrtitle.py`'s model. Its red arms
 are a wrong scene key and the roll's sine swapped for its cosine.
 
+## Encounters, the first two waves: an event on arrival and a ship that hails short (2026-12-09)
+
+**The story.** The owner's brief for ENCOUNTERS (REGULUS-SPEC 23) was a
+contract and a host model, `tools/rrenc.py`, with no guest code. Waves E1
+and E2 had to make two things real: the FIRST time you arrive at a place
+with nothing to do, something is usually there (about 80% of the time);
+and a jump to some places is pulled out short by a ship that wants a word,
+not a fight.
+
+**What plays now.** At seed 2A17 the map's J to the home system's sun
+opens a talk the moment the jump ends: an old sunwatch buoy still logging
+flares for an observatory that closed decades ago. At the planet beside
+it a Meridian Guild survey tender is waiting; a second later the message
+line reads `RUSH C:ANSWER`, and C opens the pilot's talk - charts for 90
+credits, "a guild price: fair, fixed and framed". J away and back and the
+planet is quiet: the place's WHERE YOU HAVE BEEN bit, which the arrival
+sets anyway, is the whole of the memory. The jump to the beacon stops
+1,536 su short of it, beside a Meridian free trader who forbids haggling
+("the guild is also six lanes away"); J again and the jump arrives. Seven
+talks in all, three of them places (a sun, a nebula, a comet) and four
+ships in three factions' voices.
+
+**Decisions.**
+
+- **No table.** The contract built a 16-byte event table at every system
+  entry. With no placed records the table is a pure function of the place,
+  so E1-E2 compute an entry when it is asked - at the arrival and at the
+  departure - and keep nothing. `rrenc.poi_entry` was written for the
+  guest to be held to, and the model's own selfcheck holds it equal to the
+  table.
+- **The live state moved past the CRC.** The contract had four bytes
+  inside the NAV block's checked 132. The build needed sixteen (the talk's
+  node and values are copied out, so SCR never reads a record), and
+  putting them past `NVB_SIZE` meant the recording's checksum, the save and
+  `RR_SIMVER` did not move at all.
+- **The site's ship, reused.** An encounter's ship is placed by the same
+  routines a site's civil ship and a site's fighter are (`si_civil`,
+  `si_fight`); the patrol's is the parley's. No new spawn op was needed.
+- **A hail for a ship that is not hostile.** The first MartyPC run showed
+  the tender sitting beside the planet with the line reading `ENTER:LAND
+  DUNOS`: a civil ship raises no CONTACT, so no hail, so nothing told the
+  player to press C. SCR now raises the pirate kind of hail for an
+  encounter's ship once - 50 bytes.
+- **No HELD prop.** A planet is a body on the sphere, never a local
+  object, so a ship beside one is today's case. Nothing in E1-E2 puts a
+  ship at a belt or a wreck on arrival, so the HELD place waits.
+
+**Discoveries.**
+
+- `rrenc.place_class` called a planet with a world byte a SITE. A body's
+  byte 9 is its own; the model now asks for a kind past NEBULA first.
+- Two old red arms found the new code: `t_regulus_site` looked for
+  `mov bl, [RUN+RRRN_NODE]` anywhere in NAV and found it twice; it now
+  looks inside `si_tick`. `t_regulus_talk` said any credit change at a
+  LEAVE must be a payment; the prospector BUYS food.
+- The talks went into the topic store for now, which renumbered the STORY
+  and PARLEY topics' nodes. Nothing typed a number, so nothing broke.
+
+**Measured.** NAV +873 bytes, SCR +157, the topic store +1,664, TLK and
+STATE nothing; the launch claim 389 KB of 454. The flight group was
+already at two reads before E1 (the gas cloud's talk crossed it); the
+first door on a 5150 with CGA went from 22.17 s to 22.62 s of the guest's
+clock. Tested: `regulus-enc-exact` (the assembled code against the model,
+unicorn), `regulus-event` and `regulus-intercept-hail` on VGA, CGA and a
+lone Hercules, each watched go red with every weight 0.
+
+- **[PICTURE: build/regulus-proto/enc/e1/vga-e1-sun-talk.png - the
+  sunwatch buoy's talk opened by the arrival]**
+- **[PICTURE: build/regulus-proto/enc/e1/vga-e1-planet-contact.png - the
+  survey tender beside DUNOS, `RUSH C:ANSWER`]**
+- **[PICTURE: build/regulus-proto/enc/e2/vga-e2-short-contact.png - the
+  jump pulled out short, the free trader hailing]**
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

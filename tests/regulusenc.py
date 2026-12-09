@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""regulusenc - Regulus Run's ENCOUNTERS (REGULUS-SPEC 23, waves E1 and E2)
+played in a real run on the emulated XT's VGA (or --machine): NEW RUN 2A17
+docked at LOCKSIDE (node 3, POI 2), LEAVE, the zones calmed (no
+interception's draw falls on the row; RG.calm, which also sets every
+built-in encounter's weight 0), then each leg sets the weights it is about
+(RG.enc_weights) and flies the map's J. Which place holds which encounter
+is rrenc.poi_entry's at this seed - computed here, so a galaxy that moved
+fails the premise rather than the feature.
+
+--leg event (the row `regulus-event`, E1):
+  1. ENCSUN alone weighted: J to the SUN (POI 0, whose roll hits at 205/256):
+     on the arrival the talk opens AT ONCE - mode HOLD, the talk block's node
+     RRTK_ENCSUN, nobody speaking - the place's WHERE YOU HAVE BEEN bit set
+     and the live state spent; Enter through COPY THE CHARTS, back in SYSTEM;
+  2. the shipped weights: J to the PLANET (POI 1, ENCSURV): on the arrival a
+     CIVIL ship of the MERIDIAN GUILD in contact, the live state SHIP, the
+     bit set; it HOLDS - the player's shield and hull untouched 6 s on; the
+     message line through the contact and after it (the LAND offer, 23.13);
+     C opens ITS talk - the pilot's (RRTS_PILOT), RRTK_ENCSURV, V0 90;
+     JUST PASSING then CLOSE CHANNEL: the outcome LEAVE, SYSTEM, the ship
+     gone (it jumps out);
+  3. J home and J back to the planet: NOTHING - no contact, no talk, the
+     live state none (the bit: once a place, 23.5.5).
+
+--leg hail (the row `regulus-intercept-hail`, E2):
+  1. the shipped weights: J to the BEACON (POI 7, ENCTRAD, a SHORT record):
+     the jump DROPS OUT short of it - open space (HERE 0FFh), the
+     destination still the beacon, a CIVIL Meridian free trader in contact,
+     the live state SHIP, the beacon's bit already set; the trader HOLDS (the
+     player's shield and hull untouched 6 s on); C opens its talk - the
+     pilot's, RRTK_ENCTRAD, V0 150 and V1 110 (the talk block's); NO THANKS
+     then CLOSE CHANNEL: LEAVE, the trader gone;
+  2. J to the beacon again: it ARRIVES (HERE the beacon), nothing fires.
+
+ENCRED=1 is the red arm: every encounter's weight left 0 (no record can be
+picked) - each leg's first check FAILS. ENCSHOTS=dir keeps the glass.
+
+    python3 tests/regulusenc.py --leg event|hail [--machine os8088_xt_vga]
+"""
+import os
+import re
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.append(os.path.join(HERE, "unit"))
+import os88build                                            # noqa: E402
+import os88marty as M                                       # noqa: E402
+import os88ui                                               # noqa: E402
+import regulusgen as RG                                     # noqa: E402
+import regulushailarr as HA                                 # noqa: E402
+import regulusnavkeys as NK                                 # noqa: E402
+import rrenc as E                                           # noqa: E402
+import rrgal as G                                           # noqa: E402
+import rrnav as N                                           # noqa: E402
+import rrprobe                                              # noqa: E402
+import rrsim as S                                           # noqa: E402
+from os88fixture import need                                # noqa: E402
+
+K = rrprobe.K
+GSEED = 0x2A17
+NE = K["RRST_NAV"] + 132            # (REGULUS-SPEC 23.9 as built: rrnavq.inc's NE)
+NE_STATE = NE + 0
+NES_NONE, NES_SHIP = 0, 3
+FSF_ENEMY = 0x02                    # (build/rrgen/rrsim.inc)
+FAILS = []
+
+
+def check(cond, msg):
+    if not cond:
+        FAILS.append(msg)
+        print("regulusenc: FAIL " + msg, flush=True)
+    return cond
+
+
+def shot(m, tag, name):
+    d = os.environ.get("ENCSHOTS")
+    if d:
+        os.makedirs(d, exist_ok=True)
+        wd, ht, data = m.fbuf(0)
+        M.write_png_rgb(os.path.join(d, "%s-%s.png" % (tag, name)), wd, ht, data)
+
+
+def topic_ids():
+    """{RRTK_<talk>: node} off the build's own rrtopic.inc"""
+    out = {}
+    for ln in open(os88build.at("build/rrgen/rrtopic.inc")):
+        mm = re.match(r"(RRTK_\w+)\s+equ\s+(0x[0-9A-Fa-f]+|\d+)\b", ln)
+        if mm:
+            out[mm.group(1)] = int(mm.group(2), 0)
+    return out
+
+
+def premise(tag):
+    """rrenc's entries at the seed's home system: {poi: talk}"""
+    import t_regulus_encmod as T            # (unicorn: NAV's own SELFTEST)
+    m = T.I.Mod("rrnav")
+    m.verb(K["RRV_INIT"])
+    pool = E.core_pool(T.nodes_of_build())
+    m.verb(K["RRV_SELFTEST"], GSEED, 1 << 8)
+    home = m.st(T.RUN + K["RRRN_NODE"], 1)[0]
+    m.verb(K["RRV_SELFTEST"], 0, (2 << 8) | home)
+    sy = m.st(T.SYS, 512)
+    out = {}
+    for i in range(sy[3]):
+        e = E.poi_entry(GSEED, home, i, sy[16 + 16 * i:32 + 16 * i], sy[14], sy[13], pool,
+                        0, False)
+        if e is not None:
+            out[i] = E.CORE[e]["talk"]
+    print("regulusenc: %s: seed %04X node %d: the entries %r" % (tag, GSEED, home, out),
+          flush=True)
+    return home, out
+
+
+def ne_state(m, p):
+    return RG.state_read(m, p, NE_STATE, 1)[0]
+
+
+def vbit(m, p, node, poi):
+    w = struct.unpack("<H", bytes(RG.state_read(m, p, K["RRST_RUN"] + K["RRRN_VMAP"]
+                                                + 2 * node, 2)))[0]
+    return bool(w >> poi & 1)
+
+
+def talk_block(m, p):
+    b = bytes(RG.state_read(m, p, K["RRST_TALK"], 8))
+    return b[0], b[1], b[3], struct.unpack_from("<HH", b, 4)
+
+
+def ship(m, p):
+    """an enemy-side ship there (the sim's SF_ENEMY: a CIVIL ship raises no
+    CONTACT, 22.15)"""
+    sa = p.block()["segs"]["STATE"] << 4
+    return bool(m.read(sa + S.offs_of("flags"), 1)[0] & FSF_ENEMY)
+
+
+def hail_line(m, p, guest=6.0):
+    """the message line once it reads `<NAME> C:ANSWER` (the ship's hail,
+    23.13), or what it read when the wait ran out"""
+    box = {}
+
+    def hailed(mm):
+        box["t"] = HA.note(mm, p).split(b"\0")[0]
+        return b"C:ANSWER" in box["t"]
+    try:
+        M.until(m, hailed, "the ship's hail", guest=guest)
+    except M.MartyError:
+        pass
+    return box.get("t", b"")
+
+
+def armour(m, p):
+    """the player's shield and hull, as the sim block holds them"""
+    sa = p.block()["segs"]["STATE"] << 4
+    return bytes(m.read(sa + S.offs_of("pshield"), 4)), bytes(m.read(sa + S.offs_of("phull"), 2))
+
+
+def holds(m, p, tag, what):
+    """the ship in contact 6 s on: the player untouched"""
+    a0 = armour(m, p)
+    try:
+        M.until(m, lambda mm: armour(mm, p) != a0, "a shot", guest=6.0)
+    except M.MartyError:
+        pass
+    check(armour(m, p) == a0 and ship(m, p),
+          "%s: %s: 6 s of contact - the player's shield/hull %r -> %r, contact %d (want "
+          "untouched, still in contact: the ship HOLDS and does not fire first)"
+          % (tag, what, a0, armour(m, p), bool(ship(m, p))))
+
+
+def talk_until(m, p, keys, what):
+    """keys typed into an open talk (each one waited on) until SYSTEM"""
+    for k in keys:
+        if p.block()["mode"] != K["RRMO_HOLD"]:
+            break
+        NK.key(p, k, "%s: %s" % (what, k))
+        p.wait_ticks(24)
+    try:
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the talk", 20.0)
+    except M.MartyError:
+        pass
+
+
+def open_by_c(m, p, tag, what):
+    NK.key(p, "KeyC", "C: answer the hail (%s)" % what)
+    try:
+        p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "the hail's talk", 20.0)
+    except M.MartyError:
+        pass
+    p.wait_ticks(30)
+
+
+def ship_gone(m, p, guest=60.0):
+    try:
+        M.until(m, lambda mm: not ship(mm, p), "the ship to go",
+                guest=guest)
+    except M.MartyError:
+        pass
+    p.wait_ticks(20)
+    return not ship(m, p)
+
+
+def leg_event(m, p, tag, home, ent, red):
+    tk = topic_ids()
+    sun = [0] if 0 in ent else []       # (POI 0 the sun: its roll hit)
+    planet = [i for i, t in ent.items() if t == "ENCSURV"]
+    npoi = RG.state_read(m, p, K["RRST_SYS"], 16)[3]
+    if not check(sun and planet, "%s: seed %04X's home system has no rolled sun (POI 0) and "
+                 "no ENCSURV planet (%r): the row's premise moved" % (tag, GSEED, ent)):
+        return
+    # 1. AN EVENT AT ONCE: the sun, ENCSUN alone weighted
+    if not red:
+        RG.enc_weights(m, p, [c["weight"] if c["talk"] == "ENCSUN" else 0 for c in E.CORE])
+    HA.jump_to(m, p, tag, 0, npoi)
+    try:
+        p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "the event's talk", 10.0)
+    except M.MartyError:
+        pass
+    p.wait_ticks(40)
+    shot(m, tag, "e1-sun-talk")
+    node, spk, _, v = talk_block(m, p)
+    check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCSUN"] and spk == 0
+          and vbit(m, p, home, 0) and ne_state(m, p) == NES_NONE,
+          "%s: THE ARRIVAL at the sun: mode %d, the talk's node %d speaker %d, the bit %d, "
+          "NE %d (want HOLD, RRTK_ENCSUN %d, nobody 0, set, spent)"
+          % (tag, p.block()["mode"], node, spk, vbit(m, p, home, 0), ne_state(m, p),
+             tk["RRTK_ENCSUN"]))
+    talk_until(m, p, ["Enter"] * 6, "ENCSUN")
+    shot(m, tag, "e1-sun-after")
+    check(p.block()["mode"] == K["RRMO_SYSTEM"], "%s: the sun's talk ended in mode %d, not "
+          "SYSTEM" % (tag, p.block()["mode"]))
+    # 2. AN EVENT WITH A SHIP: the planet, the shipped weights
+    if not red:
+        RG.enc_weights(m, p, [c["weight"] for c in E.CORE])
+    pl = planet[0]
+    HA.jump1(m, p, tag, pl, npoi)
+    line = hail_line(m, p)
+    p.wait_ticks(20)
+    nv = NK.nav_now(m, p)
+    shot(m, tag, "e1-planet-contact")
+    check(line.endswith(b" C:ANSWER"), "%s: the tender's hail: the line %r (want '<NAME> "
+          "C:ANSWER', the pilot's)" % (tag, line))
+    check(nv.here == pl and ship(m, p) and ne_state(m, p) == NES_SHIP
+          and vbit(m, p, home, pl),
+          "%s: THE ARRIVAL at the planet %d: here %d, contact %d, NE %d, the bit %d (want "
+          "here, a CIVIL ship in contact, SHIP %d, set)"
+          % (tag, pl, nv.here, bool(ship(m, p)), ne_state(m, p),
+             vbit(m, p, home, pl), NES_SHIP))
+    print("regulusenc: %s: the line in the planet's contact: %r" % (tag, line), flush=True)
+    holds(m, p, tag, "the survey tender")
+    open_by_c(m, p, tag, "the survey tender")
+    shot(m, tag, "e1-planet-talk")
+    node, spk, _, v = talk_block(m, p)
+    check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCSURV"]
+          and spk == K["RRTS_PILOT"] and v[0] == 90,
+          "%s: C at the tender: mode %d, node %d, speaker %d, V0 %d (want HOLD, RRTK_ENCSURV "
+          "%d, the pilot, 90)" % (tag, p.block()["mode"], node, spk, v[0], tk["RRTK_ENCSURV"]))
+    talk_until(m, p, ["Enter", "ArrowDown", "Enter", "Enter", "Enter"], "ENCSURV")
+    out = talk_block(m, p)[2]
+    check(p.block()["mode"] == K["RRMO_SYSTEM"] and out == K["RRTE_LEAVE"],
+          "%s: JUST PASSING: mode %d, the outcome %d (want SYSTEM, LEAVE %d)"
+          % (tag, p.block()["mode"], out, K["RRTE_LEAVE"]))
+    gone = ship_gone(m, p)
+    line2 = HA.note(m, p).split(b"\0")[0]
+    shot(m, tag, "e1-planet-after")
+    print("regulusenc: %s: the line after the tender went: %r" % (tag, line2), flush=True)
+    check(gone and ne_state(m, p) == NES_NONE, "%s: the tender: gone %d, NE %d (want gone, "
+          "none)" % (tag, gone, ne_state(m, p)))
+    # 3. ONCE A PLACE: home, and back
+    HA.jump_to(m, p, tag, 2, npoi)
+    HA.jump1(m, p, tag, pl, npoi)
+    p.wait_ticks(60)
+    nv = NK.nav_now(m, p)
+    shot(m, tag, "e1-planet-again")
+    check(nv.here == pl and not ship(m, p) and ne_state(m, p) == NES_NONE
+          and p.block()["mode"] == K["RRMO_SYSTEM"],
+          "%s: BACK at the planet: here %d, contact %d, NE %d, mode %d (want no event: the "
+          "bit is set)" % (tag, nv.here, bool(ship(m, p)), ne_state(m, p),
+                           p.block()["mode"]))
+
+
+def leg_hail(m, p, tag, home, ent, red):
+    tk = topic_ids()
+    tr = [i for i, t in ent.items() if t == "ENCTRAD" and i == 7]
+    npoi = RG.state_read(m, p, K["RRST_SYS"], 16)[3]
+    if not check(tr, "%s: seed %04X's home system has no ENCTRAD at the beacon POI 7 (%r): "
+                 "the row's premise moved" % (tag, GSEED, ent)):
+        return
+    if not red:
+        RG.enc_weights(m, p, [c["weight"] for c in E.CORE])
+    bc = tr[0]
+    HA.jump1(m, p, tag, bc, npoi)
+    line = hail_line(m, p)
+    p.wait_ticks(20)
+    nv = NK.nav_now(m, p)
+    shot(m, tag, "e2-short-contact")
+    check(line.endswith(b" C:ANSWER"), "%s: the trader's hail: the line %r (want '<NAME> "
+          "C:ANSWER', the pilot's)" % (tag, line))
+    check(nv.here == 0xFF and nv.dest == bc and ship(m, p)
+          and ne_state(m, p) == NES_SHIP and vbit(m, p, home, bc),
+          "%s: THE SHORT INTERCEPT on the jump to the beacon %d: here %d, dest %d, contact %d, "
+          "NE %d, the bit %d (want open space 0FFh, the beacon, a trader in contact, SHIP, "
+          "set)" % (tag, bc, nv.here, nv.dest, bool(ship(m, p)),
+                    ne_state(m, p), vbit(m, p, home, bc)))
+    print("regulusenc: %s: the line at the stand-off: %r" % (tag, line), flush=True)
+    if not ship(m, p):
+        return
+    holds(m, p, tag, "the free trader")
+    open_by_c(m, p, tag, "the free trader")
+    shot(m, tag, "e2-trader-talk")
+    node, spk, _, v = talk_block(m, p)
+    check(p.block()["mode"] == K["RRMO_HOLD"] and node == tk["RRTK_ENCTRAD"]
+          and spk == K["RRTS_PILOT"] and v == (150, 110),
+          "%s: C at the trader: mode %d, node %d, speaker %d, V %r (want HOLD, RRTK_ENCTRAD "
+          "%d, the pilot, (150, 110))" % (tag, p.block()["mode"], node, spk, v,
+                                         tk["RRTK_ENCTRAD"]))
+    talk_until(m, p, ["Enter", "ArrowDown", "ArrowDown", "Enter", "Enter", "Enter"],
+               "ENCTRAD")
+    out = talk_block(m, p)[2]
+    check(p.block()["mode"] == K["RRMO_SYSTEM"] and out == K["RRTE_LEAVE"],
+          "%s: NO THANKS: mode %d, the outcome %d (want SYSTEM, LEAVE %d)"
+          % (tag, p.block()["mode"], out, K["RRTE_LEAVE"]))
+    gone = ship_gone(m, p)
+    shot(m, tag, "e2-trader-gone")
+    check(gone, "%s: the trader did not go" % tag)
+    HA.jump1(m, p, tag, bc, npoi)
+    p.wait_ticks(60)
+    nv = NK.nav_now(m, p)
+    shot(m, tag, "e2-beacon-arrived")
+    check(nv.here == bc and not ship(m, p) and ne_state(m, p) == NES_NONE,
+          "%s: the jump again: here %d, contact %d, NE %d (want ARRIVED at %d, no event)"
+          % (tag, nv.here, bool(ship(m, p)), ne_state(m, p), bc))
+
+
+def main():
+    need(RG.RF.SYSIMG)
+    need(RG.RF.GAMEIMG)
+    machine = (sys.argv[sys.argv.index("--machine") + 1] if "--machine" in sys.argv
+               else "os8088_xt_vga")
+    leg = sys.argv[sys.argv.index("--leg") + 1] if "--leg" in sys.argv else "event"
+    tag = "cga" if "cga" in machine else ("herc" if "herc" in machine else "vga")
+    red = bool(os.environ.get("ENCRED"))
+    home, ent = premise(tag)
+    SP, SH = RG._maps()
+    with os88ui.boot(RG.RF.SYSIMG, apps=RG.RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = RG.door(ui, m, w)
+        if not RG.new_run_here(m, p, SH, tag, gseed=GSEED, docked=True):
+            sys.exit(1)
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "NEW RUN docked", 30.0)
+        p.wait_ticks(6)
+        RG.intro_past(m, p)
+        p.wait_ticks(4)
+        check(RG.run_block(m, p)[9] - 1 == 2, "%s: NEW RUN %04X docked at POI %d, not 2"
+              % (tag, GSEED, RG.run_block(m, p)[9] - 1))
+        NK.key(p, "Escape", "LEAVE")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+        p.wait_ticks(40)
+        RG.calm(m, p, None)             # (no interception's draw; every
+                                        # encounter's weight 0 - each leg
+                                        # sets the ones it is about)
+        (leg_event if leg == "event" else leg_hail)(m, p, tag, home, ent, red)
+    fails = FAILS + HA.FAILS
+    if fails:
+        print("regulusenc: %d FAILED" % len(fails))
+        sys.exit(1)
+    print("regulusenc: OK - %s: %s" % (tag, "an arrival event at once at the sun, a planet's "
+          "tender that holds and hails, nothing at a place again" if leg == "event" else
+          "a SHORT intercept: the jump pulled out short, a trader that holds and hails, the "
+          "beacon arrived at after"))
+
+
+if __name__ == "__main__":
+    main()

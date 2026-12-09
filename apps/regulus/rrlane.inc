@@ -373,6 +373,7 @@ nv_larrive:
     mov al, bl                  ; (21.14) the system arrived in: its facts
     call fa_stamp
     mov byte [RN_LANE + RRLN_GEN], 0
+    call ne_lane                ; (23.5.4) the gate arrived THROUGH: its roll
     mov ax, FEVT_SYSREC             ; EVT_SYSREC: SHL's F9 writes the record
     jmp nv_ring0
 

@@ -1,14 +1,20 @@
 # REGULUS RUN - ENCOUNTERS: the INTERCEPT, the EVENT and the text sets
 
-**Status (2026-12-09): CONTRACT ONLY.** Two pieces are written:
-- REGULUS-SPEC 23, the contract;
+**Status (2026-12-09): E1 and E2 BUILT; E3 and E4 to come.**
+- REGULUS-SPEC 23, the contract, with 23.13 what E1-E2 built and where
+  building them amended it;
 - `tools/rrenc.py`, its normative host model, checked by
-  `t_regulus_enc` (`soak`).
+  `t_regulus_enc` (`soak`);
+- NAV's `apps/regulus/rrenc.inc` and SCR's half, held to the model by
+  `t_regulus_encmod` (`regulus-enc-exact`) and played by
+  `tests/regulusenc.py` (`regulus-event`, `regulus-intercept-hail`).
 
-No guest code exists yet. The counts behind the numbers below are in
+The counts behind the numbers below are in
 [../reports/REGULUS-ENCOUNTER-COUNTS-2026-12-09.md](../reports/REGULUS-ENCOUNTER-COUNTS-2026-12-09.md).
 Where this plan and REGULUS-SPEC differ, the SPEC is the contract, cited
-below as `SPEC n`. None of the stories below is ticked.
+below as `SPEC n`. E1 and E2's stories are ticked below with what was
+built instead where it differs; the diary is
+[../HOW-REGULUS-WAS-BUILT.md](../HOW-REGULUS-WAS-BUILT.md).
 
 The owner's brief (2026-12-09) is quoted at the top of SPEC 23.
 
@@ -40,18 +46,26 @@ The planet stays a background prop while the ship is there. It becomes the
 planet's local object again once the ship has gone. Coming back later, or
 after a CONTINUE, there is no event.
 
-**Built in E1:**
-- The record (SPEC 23.3), with ONE record hard-wired in NAV's image as a
-  CORE record. There is no pack yet.
-- The roll (23.5.2) and the pick (23.5.3).
-- The EVENT TABLE at entry (23.5.4), in THE RUN'S RAM.
-- The fire and the VMAP bit (23.5.5).
-- NAV's 4 live bytes (23.9).
-- The HELD place (23.4.3): `nv_lmdl` answers none, the form or the
-  square is drawn, and the guest slot holds the ship.
-- `RRTS_ENC` in the talk block (23.7). E1 keeps its one talk in the
-  topic STORE, as a talk with a speaker of its own. The chunk path
-  arrives in E3.
+**Built in E1** (SPEC 23.13 is the as-built account):
+- [x] The record (SPEC 23.3): SEVEN CORE records in NAV's image
+  (`ne_core`), the E1 and E2 ones together (23.13.3). There is no pack yet.
+- [x] The roll (23.5.2) and the pick (23.5.3) - `ne_entry`, equal to
+  `rrenc.poi_entry` (`regulus-enc-exact`).
+- [ ] ~~The EVENT TABLE at entry (23.5.4), in THE RUN'S RAM~~ - not
+  needed with no PLACED record: the entry is computed when asked
+  (23.13.2 1). E3 builds the table.
+- [x] The fire and the VMAP bit (23.5.5); the segment LOST.
+- [x] NAV's live bytes (23.9) - 16, not 4, past the CRC (23.13.2 2).
+- [ ] ~~The HELD place (23.4.3)~~ - not needed: a PLANET is a body on the
+  sphere, never a local object, so a ship beside one is today's case; no
+  E1-E2 record puts a ship at a prop place (23.13.2 7). E3's pack builder
+  refuses such a record until HELD is built.
+- [x] The talk in the topic STORE (`ER_CHUNK` 0FFh, `ER_NODE` an
+  `RRTK_*`); a no-ship event speaks as nobody (`RRTS_NONE`), a ship's as
+  its pilot (`RRTS_PILOT`). `RRTS_ENC` waits for E3's chunks (23.13.2 3).
+- [x] Authored: ENCSUN (a sun), ENCNEB (a nebula), ENCCOM (a comet) - each
+  opens at once - and ENCSURV (a planet: a MERIDIAN survey tender that
+  holds and hails). `apps/regulus/art/talks/encounters.txt`.
 
 **Rows:**
 - new `regulus-event`: an arrival at a planet with a roll forced by a
@@ -68,6 +82,13 @@ after a CONTINUE, there is no event.
 - TLK about +60 bytes.
 - No disk change beyond the code.
 
+**Costs (MEASURED, E1 and E2 together, SPEC 23.13.4):** NAV +873 (slot
+28 -> 29 KB), SCR +107 (its slot already 29 KB), TLK 0, the topic store
++1,664, STATE 0. Group 1 was ALREADY at two reads in the tree E1 merged
+onto (17.8.2's gas talk and fuel pod: 64,755 packed); it is 65,593 now,
+still two. The claim 389 KB of 454 (headroom 65 KB); regulus360 +2
+clusters.
+
 **Effort:** about two agent-days.
 
 ### E2 - one non-combat HAIL intercept (`SHORT`)
@@ -80,10 +101,20 @@ resolved.
 An abort before the stand-off point resolves nothing.
 
 **Built in E2:**
-- the stand-off drop-out (`JT_DROP` at the stand point, `nv_dpin`);
-- `C:HAIL` with `AI_HOLD`;
-- the op `spawn` (33h), with `RRSL_ENC` (SCENE's link 60 -> 62);
-- the op `note` (2Eh).
+- [x] the stand-off drop-out: `ne_arm` at the departure, `ne_stand` at
+  each jump decision point, `nv_dropout` with the destination pinned
+  (`nv_dpin`, 11.7.2); an abort before the stand-off disarms;
+- [x] the hail with the ship HOLDING: a CIVIL ship never fires first; a
+  HOLD record's is the parley's (`FSPAWN_PARLEY`); C opens the ship's talk
+  (`ne_tk` ahead of `nv_ktalk`);
+- [ ] ~~the op `spawn` (33h), with `RRSL_ENC`~~ and ~~the op `note`
+  (2Eh)~~ - not needed: the record's own spawn places the ship at the
+  fire, and the talks end through the ops already built (23.13.2 6);
+- [x] authored: ENCTRAD (a MERIDIAN free trader, CIVIL: jump fuel for
+  credits), ENCPATR (a FEEDERATION patrol, HOLD: a fee or a fight),
+  ENCPROS (a GORSE CO prospector, CIVIL-FIGHTS: food for credits, news for
+  a tip) - three factions' voices;
+- [ ] `ROUTE` hail intercepts are E4's (23.13.2 9).
 
 **Rows:**
 - new `regulus-intercept-hail`;
