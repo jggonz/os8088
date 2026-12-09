@@ -80,7 +80,8 @@ ADAPTERS = (("cga", "os8088_5150_cga_gla", "CGA"),
             ("herc", "os8088_5150_herc_gla", "lone Hercules"),
             ("vga", "os8088_xt_vga", "VGA, EGA"))
 RRMODS = ("rrvid", "rrvidc", "rrvp", "rr3dh", "rr3dc", "rr3dp", "rr3dk",
-          "rrflt", "rrsnd", "rrshl", "rrdbg", "rrnav", "rrscr", "rrstn", "rrtlk")
+          "rrflt", "rrsnd", "rrshl", "rrdbg", "rrnav", "rrscr", "rrstn", "rrtlk",
+          "rrstc")
 FAILS = []
 
 
@@ -280,11 +281,11 @@ def one(tag, machine, label):
         loads, img0 = first_door(m, p, lambda: m.key("Enter"), tag)
         mine = {K[n] for n in dict(rrbudget.MACHINES)[label]} | {
             K[n] for n in ("RRM_FLT", "RRM_SND", "RRM_SHL", "RRM_NAV",
-                           "RRM_SCR", "RRM_STN", "RRM_TLK") + (("RRM_DBG",) if DEBUG
+                           "RRM_SCR", "RRM_STN", "RRM_TLK", "RRM_STC") + (("RRM_DBG",) if DEBUG
                                                     else ())}
         want = mine
         check(set(loads) == want, "%s: the first door read %s, not %s (STN "
-              "with the shell half: RR_ABI 87; TLK with the pages: 117)"
+              "with the shell half: RR_ABI 87; TLK with the pages: 117; STC with them: 124)"
               % (tag, sorted(rrprobe.MODS.get(i, i) for i in loads),
                  sorted(rrprobe.MODS.get(i, i) for i in want)))
         for mid, img in sorted(loads.items()):
