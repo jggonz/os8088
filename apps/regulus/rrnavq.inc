@@ -85,7 +85,10 @@ NE_CHK      equ NE + 16             ; 3 dw THE CHUNK (RRNV_ECHK: the spine's
 NE_ESEG     equ NE + 22             ; dw THE RUN'S RAM (ne_pool, RRSV_RUNRAM)
 NE_PP       equ NE + 24             ; dw the walk's pool row; ne_pool's staging
 NE_STAND    equ NE + 26             ; db an armed SHORT's stand-off (ne_stand)
-NE_SIZE     equ 28
+NE_MSN      equ NE + 27             ; db (RR_ABI 137, REGULUS-SPEC 24.3) the log
+                                    ; slot whose step fired, 0FFh none
+NE_KILLS    equ NE + 28             ; dw RRRN_KILLS at that fire (24.6: KILL)
+NE_SIZE     equ 32
 NES_NONE    equ 0
 NES_ARMED   equ 1                   ; a SHORT waits on the jump to NE_POI
 NES_TALK    equ 2                   ; fired, no ship: SCR opens the talk at once

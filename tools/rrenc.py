@@ -66,8 +66,9 @@ TRIG_ROUTE = 0      # INTERCEPT, at random en route: the zone roll's (17.8) - re
 TRIG_SHORT = 1      # INTERCEPT at a SET POINT: a jump TO the place ends `stand` short of it
 TRIG_ARRIVE = 2     # EVENT on ARRIVAL at the place (the drop-out ends with it HERE)
 TRIG_DRY = 3        # the subspace tank's drop-out (17.8.2): open space - repeats
-TRIG_STEP = 4       # RESERVED: a mission step's (`mstep`), placed by the mission
-TRIG_NAMES = ('ROUTE', 'SHORT', 'ARRIVE', 'DRY', 'STEP')
+TRIG_STEP = 4       # a mission's STEP (24.2): placed by the mission, never the pool's
+TRIG_MISSION = 5    # a mission's HEADER (24.2): its steps follow it
+TRIG_NAMES = ('ROUTE', 'SHORT', 'ARRIVE', 'DRY', 'STEP', 'MISSION')
 ONCE_TRIGS = (TRIG_SHORT, TRIG_ARRIVE)     # per PLACE, resolved once: the visited bit
 
 EF_PLACED = 0x08    # placed at the run's start on (node, class, ordinal), not the pool
@@ -135,8 +136,11 @@ assert struct.calcsize('<BBHBBBBBBBBHH') == REC_BYTES
 
 
 def rec_ok(r):
-    """23.3's rules a record must keep (the pack builder refuses the rest)."""
-    if r['trig'] > TRIG_STEP or r['weight'] == 0 or r['tlo'] > r['thi']:
+    """23.3's rules a record must keep (the pack builder refuses the rest);
+    a mission's HEADER and STEPS are rrmsn.check_mission's (24.2)."""
+    if r['trig'] in (TRIG_STEP, TRIG_MISSION):
+        return True
+    if r['trig'] > TRIG_MISSION or r['weight'] == 0 or r['tlo'] > r['thi']:
         return False
     if r['spawn'] == SP_ITEM and r['places'] & PCM_PLACES:
         return False            # ONE ship and ONE big item: a place IS the big item
@@ -319,6 +323,81 @@ SETS = (
 )
 
 
+# THE MISSIONS (REGULUS-SPEC 24.14): the five worked missions, the set
+# MISSIONS. A mission: its NAME, TYPE, givers, factions, tiers, weight,
+# limit (lanes of slack), scope, rival, OFFER talk (None: a talk's `mission
+# N` is the offer), V0/V1 and its STEPS - each a kind (0 ARRIVE, 1..127
+# SHORT, 0FFh DOCK), places, WHERE (rrmsn.where_byte's words), flags, a
+# site's model, the ship, its faction (0FFh the rival, 0FEh the giver), the
+# talk, V0/V1 (0: the mission's), at once.
+_PC = lambda *ks: sum(1 << (k - 1) for k in ks)     # noqa: E731
+_NOSTN = PCM_PLACES & ~(1 << (N.K_STATION - 1))
+MSNS = (
+    dict(name="THE SPARE PUMP", type='DELIVER', givers=8, facs=1 << 1, tlo=0, thi=7, weight=16,
+         limit=0, scope=0, offer='MG1OFFER', v0=220, steps=[
+             dict(kind=0, where='here', places=_PC(N.K_PLANET), spawn=SP_CIVIL, sfac=0xFE,
+                  talk='MG1CREW', atonce=True)]),
+    dict(name="AUDITOR'S BAGS", type='CHAIN', givers=8, facs=1 << 0, tlo=1, thi=7, weight=12,
+         limit=6, scope=1, offer='MG2OFFER', v0=600, v1=250, steps=[
+             dict(kind=0, where='near 2', mflags=1, model=51, talk='MG2BARGE', atonce=True),
+             dict(kind=0, where='giver', places=_PC(N.K_GATE), mflags=2 | 8, spawn=SP_HOLD,
+                  sfac=0xFF, talk='MG2LOCAL', v1=180, atonce=True),
+             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG2HOME'),
+             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG2SORRY')]),
+    dict(name="WANTED: 1 PIRATE", type='HUNT', givers=8, facs=1 << 3, tlo=2, thi=7, weight=12,
+         limit=5, scope=1, offer='MG3OFFER', v0=900, v1=400, steps=[
+             dict(kind=STAND_SHORT, where='rival', places=_NOSTN, mflags=4, spawn=SP_FIGHT,
+                  sfac=0xFF, talk='MG3TAUNT', atonce=True),
+             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG3CLAIM')]),
+    dict(name="THE DRY FEAST", type='REFUEL', givers=8, facs=1 << 5, tlo=0, thi=7, weight=24,
+         limit=4, scope=1 | 2, offer='MG4OFFER', v0=150, v1=2, steps=[
+             dict(kind=0, where='near 1', mflags=1, model=28, talk='MG4TANK', atonce=True),
+             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG4HALL')]),
+    dict(name="PREFERRED CLIENT", type='CHAIN', givers=0, facs=0, tlo=1, thi=7, weight=0,
+         limit=5, scope=1, offer=None, v0=500, v1=300, steps=[
+             dict(kind=0xFF, where='faction MERIDIAN', places=_PC(N.K_STATION), sfac=1,
+                  talk='MG5CUSTOMS'),
+             dict(kind=0, where='here', mflags=2 | 8,
+                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA, N.K_GATE), spawn=SP_HOLD,
+                  sfac=5, talk='MG5COLLECT', v0=150, atonce=True)]),
+)
+MSN_ENC = (     # the set's own pool encounter: m5's giver (23.3)
+    dict(talk='MG5PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
+         places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA), facs=(1 << 4) | (1 << 0), tlo=1, thi=7,
+         weight=4, spawn=SP_HOLD, sfac=5),
+)
+MSN_SET = dict(id=3, name='MISSIONS', file='missions.txt', flags=1, weight=16, tlo=0, thi=7,
+               facs=0, recs=MSN_ENC, msns=MSNS)
+
+
+def msn_records(sd, ts, where):
+    """(24.2) a set's missions -> (the HEADER and STEP records, the names),
+    held to rrmsn.check_mission and the HELD rule"""
+    import rrmsn as M
+    out, names = [], []
+    for m in sd.get('msns', ()):
+        bad = M.check_mission(dict(m, steps=[dict(s, where=M.where_byte(s['where']))
+                                             for s in m['steps']]), ts)
+        if bad:
+            raise ValueError('set %s: %s' % (sd['name'], '; '.join(bad)))
+        ci, nd = where[m['offer']] if m.get('offer') else (0, 0xFF)
+        h = dict(steps=len(m['steps']), type=M.TYPE_IDS[m['type']], givers=m.get('givers', 0),
+                 facs=m.get('facs', 0), tlo=m.get('tlo', 0), thi=m.get('thi', 7),
+                 weight=m.get('weight', 0), limit=m.get('limit', 0), scope=m.get('scope', 0),
+                 rival=m.get('rival', 0), chunk=ci, node=nd, v0=m.get('v0', 0), v1=m.get('v1', 0))
+        out.append(dict(read_record(M.header_bytes(h)), raw=M.header_bytes(h), msn=h,
+                        name=m['name']))
+        for st in m['steps']:
+            ci, nd = where[st['talk']]
+            x = dict(st, where=M.where_byte(st['where']), chunk=ci, node=nd)
+            if x['kind'] == 0 and x.get('spawn') and x.get('places', 0) & PCM_PROPS and not HELD_BUILT:
+                raise ValueError('set %s: %s: a SHIP at a PROP place on ARRIVAL (HELD, 23.14)'
+                                 % (sd['name'], m['name']))
+            out.append(dict(read_record(M.step_bytes(x)), raw=M.step_bytes(x), step=x))
+        names.append(m['name'])
+    return out, names
+
+
 def held_ok(r):
     """the HELD rule (23.14): no SHIP on an ARRIVE at a PROP place until the
     held place is built"""
@@ -401,6 +480,7 @@ def build_set(sd, path=None, base=None, drafts=False):
             raise ValueError('set %s: record %s puts a SHIP at a PROP place on ARRIVAL - the HELD '
                              'place (23.4.3) is not built' % (sd['name'], c['talk']))
         recs.append(r)
+    mrecs, names = msn_records(sd, ts, where)
     raw = [chunk_of(ch) for ch in chunks]
     for ch, r in zip(chunks, raw):
         if len(r) > RRK_MAX - len(base):
@@ -408,8 +488,10 @@ def build_set(sd, path=None, base=None, drafts=False):
                              'front the topic window holds %d (REGULUS-SPEC 23.15.3)' % (
                                  sd['name'], ', '.join(t['name'] for t in ch), len(r), len(base),
                                  RRK_MAX - len(base)))
-    return set_bytes(sd['id'], recs, raw, sd['tlo'], sd['thi'], sd['facs'], sd['weight'],
-                     sd['flags'], prefix=base), recs
+    import rrmsn as M
+    flags = sd['flags'] | (M.SF_MSN if names else 0)
+    return set_bytes(sd['id'], recs + mrecs, raw, sd['tlo'], sd['thi'], sd['facs'], sd['weight'],
+                     flags, prefix=base, names=names), recs + mrecs
 
 
 def ship_pack(sets=SETS):
@@ -462,7 +544,7 @@ def unlzb(b, n):
     return L.lzb_decompress(b, n)
 
 
-def set_bytes(sid, recs, chunks, tlo=0, thi=7, facs=0, weight=16, flags=0, prefix=b""):
+def set_bytes(sid, recs, chunks, tlo=0, thi=7, facs=0, weight=16, flags=0, prefix=b"", names=()):
     """one SET: head (db 'E', id, records, chunks, tiers, factions, weight,
     flags), the records, the chunk table (dw packed, dw raw), the streams -
     each packed against `prefix` (THE BASE, 23.15: a preset dictionary the
@@ -471,7 +553,7 @@ def set_bytes(sid, recs, chunks, tlo=0, thi=7, facs=0, weight=16, flags=0, prefi
     out = bytearray(struct.pack('<BBBBBBBB', ord('E'), sid, len(recs), len(chunks),
                                 (tlo & 15) | (thi << 4), facs, weight, flags))
     for r in recs:
-        out += record_bytes(r)
+        out += r['raw'] if 'raw' in r else record_bytes(r)
     for p, c in zip(packed, chunks):
         if len(c) > RRK_MAX - len(prefix):
             raise ValueError('set %d: a chunk of %d bytes unpacked, past RRK_MAX less the base'
@@ -479,6 +561,9 @@ def set_bytes(sid, recs, chunks, tlo=0, thi=7, facs=0, weight=16, flags=0, prefi
         out += struct.pack('<HH', len(p), len(c))
     for p in packed:
         out += p
+    if names:                               # (24.2.2) the missions' names, reversed
+        import rrmsn as M
+        out += M.names_bytes(names)
     return bytes(out)
 
 
@@ -533,7 +618,8 @@ def pack_read(b):
         for pl, rl in rows:
             chunks.append((s[p:p + pl], rl))
             p += pl
-        if p != ln:
+        nh = sum(1 for r in recs if r['trig'] == TRIG_MISSION)
+        if p + (16 * nh if fl & 4 else 0) != ln:      # (24.2.2: SF_MSN's names)
             raise ValueError('set %d: length' % k)
         out.append(dict(id=sid, off=off, bytes=ln, tlo=tiers & 15, thi=tiers >> 4, facs=facs,
                         weight=w, flags=fl, recs=recs, chunks=chunks))

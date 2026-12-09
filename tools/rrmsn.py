@@ -1,0 +1,857 @@
+#!/usr/bin/env python3
+"""rrmsn.py - Regulus Run's MISSIONS (REGULUS-SPEC 24): the reference.
+
+A MISSION is a chain of STEPS a giver hands out: a HEADER record (trigger
+5) and its STEP records (trigger 4) in a SET of REGULUS.ENC, packed by
+tools/rrenc.py. This module is the NORMATIVE model of everything about
+them that is not a talk's bytes:
+
+  * the records (24.2): header_bytes / step_bytes / read_header /
+    read_step, and the PACK'S RULES (check_mission) rrenc.build_set runs;
+  * the RUN'S STATE (24.3): the 80-byte RRRN_MSN block - the LOG of seven
+    10-byte entries, STANDING, the flags - as a bytearray (Log);
+  * PLACEMENT (24.4): a step's node by MS_WHERE, forward along the run
+    and rarely BACKWARD at BACK_MULT the pay; the ORDINAL; the draw;
+  * PAY (24.8): scale() is THE one tier rule (x (4 + tier) / 4) the guest's
+    ms_scale implements and the encounters' tier scaling shares; pay()
+    the seeded randomness inside the tier, fixed at acceptance;
+  * the endings (24.7), the lanes, the BOARD (24.9) and STANDING (24.10);
+  * the log page's rows (24.13).
+
+Usage:
+  rrmsn.py --selfcheck          the laws, and red arms that must fail
+  rrmsn.py --emit DIR           rrmsngen.inc: the equates and the RIVAL table
+  rrmsn.py --show [SEED]        a galaxy's board at home, and the five placed
+"""
+import argparse
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import rrfac    # noqa: E402
+
+# ---------------------------------------------------------------- the records (24.2)
+TRIG_STEP, TRIG_MISSION = 4, 5
+EF_PLACED, EF_ATONCE = 0x08, 0x10
+REC_BYTES = 16
+NAME_BYTES = 16                 # (24.2.2) a header's name, space-padded, at the set's end
+SF_MSN = 0x04                   # a set's flags: it holds headers (and the names)
+MAX_STEPS = 6
+G_STATION = 1 << 3              # MD_GIVERS: offered on a BOARD (the STATION class bit)
+PC_STATION = 1 << 3             # a DOCK step's places
+
+# the TYPES (24.2.1): the log's verb, the board's letter
+TYPES = {0: ('GO', '*'), 1: ('DELIVER', 'D'), 2: ('FETCH', 'F'), 3: ('HUNT', 'H'),
+         4: ('MEET', 'M'), 5: ('REFUEL', 'R'), 6: ('GO', 'C'), 7: ('SCAN', 'S')}
+TYPE_IDS = {'DELIVER': 1, 'FETCH': 2, 'HUNT': 3, 'MEET': 4, 'REFUEL': 5, 'CHAIN': 6,
+            'SCAN': 7}
+
+SC_CROSS, SC_DRY, SC_TRUSTED = 1, 2, 4      # MD_SCOPE
+
+MS_ARRIVE, MS_DOCK = 0, 0xFF                # MS_KIND: 1..127 SHORT (x 64 su)
+MF_SITE, MF_ANY, MF_KILL, MF_GONE = 1, 2, 4, 8
+SFAC_RIVAL, SFAC_GIVER = 0xFF, 0xFE
+
+# MS_WHERE: rel << 5 | arg (24.4.1)
+W_HERE, W_NEAR, W_FACTION, W_GOAL, W_GIVER, W_RIVAL = 0, 1, 2, 3, 6, 7
+WHERE_NAMES = {'here': W_HERE, 'near': W_NEAR, 'faction': W_FACTION, 'goal': W_GOAL,
+               'giver': W_GIVER, 'rival': W_RIVAL}
+
+# the header and the step as 23.3's frame: off 0 trigger, 1, 2 (dw), 4 .. 9,
+# 10 chunk, 11 node, 12 V0, 14 V1
+_FMT = '<BBHBBBBBBBBHH'
+assert struct.calcsize(_FMT) == REC_BYTES
+
+
+def header_bytes(h):
+    """24.2's HEADER: dict(steps, type, givers, facs, tlo, thi, weight,
+    limit, scope, rival, chunk, node, v0, v1) -> 16 bytes"""
+    return struct.pack(_FMT, TRIG_MISSION, (h['steps'] & 7) | (h['type'] & 7) << 4,
+                       h.get('givers', 0), h.get('facs', 0),
+                       (h.get('tlo', 0) & 15) | (h.get('thi', 7) & 15) << 4,
+                       h.get('weight', 0), h.get('limit', 0), h.get('scope', 0),
+                       h.get('rival', 0), h.get('chunk', 0), h.get('node', 0xFF),
+                       h.get('v0', 0), h.get('v1', 0))
+
+
+def read_header(b, off=0):
+    (t, st, givers, facs, tiers, w, lim, scope, rival, chunk, node, v0,
+     v1) = struct.unpack_from(_FMT, b, off)
+    return dict(trig=t & 7, flags=t & 0xF8, steps=st & 7, type=(st >> 4) & 7, givers=givers,
+                facs=facs, tlo=tiers & 15, thi=tiers >> 4, weight=w, limit=lim, scope=scope,
+                rival=rival, chunk=chunk, node=node, v0=v0, v1=v1)
+
+
+def step_bytes(s):
+    """24.2's STEP: dict(kind, places, where, mflags, model, spawn, prof,
+    ship, sfac, chunk, node, v0, v1, atonce) -> 16 bytes"""
+    sp = (s.get('spawn', 0) & 7) | (s.get('prof', 0) & 3) << 3
+    return struct.pack(_FMT, TRIG_STEP | (EF_ATONCE if s.get('atonce') else 0), s['kind'],
+                       s.get('places', 0), s['where'], s.get('mflags', 0), s.get('model', 0),
+                       sp, s.get('ship', 0), s.get('sfac', 0), s.get('chunk', 0),
+                       s.get('node', 0xFF), s.get('v0', 0), s.get('v1', 0))
+
+
+def read_step(b, off=0):
+    (t, kind, places, where, mf, model, sp, ship, sfac, chunk, node, v0,
+     v1) = struct.unpack_from(_FMT, b, off)
+    return dict(trig=t & 7, flags=t & 0xF8, kind=kind, places=places, where=where,
+                mflags=mf, model=model, spawn=sp & 7, prof=(sp >> 3) & 3, ship=ship,
+                sfac=sfac, chunk=chunk, node=node, v0=v0, v1=v1)
+
+
+def where_byte(spec):
+    """'near 2' | 'faction GORSE' | 'giver' | 'giver dock' | 'here' | 'goal'
+    | 'rival' -> MS_WHERE"""
+    w = spec.split()
+    rel = WHERE_NAMES[w[0]]
+    arg = 0
+    if rel == W_NEAR:
+        arg = int(w[1])
+        assert 1 <= arg <= 31
+    elif rel == W_FACTION:
+        arg = facid(w[1])
+    elif rel == W_GIVER and len(w) > 1:
+        assert w[1] == 'dock'
+        arg = 1
+    return rel << 5 | arg
+
+
+def facid(word):
+    import rrtalk
+    return rrtalk.FACWORDS[word.upper()]
+
+
+def names_bytes(names):
+    """(24.2.2) the names at a set's END, in REVERSE: the k-th header's at
+    end - 16 x (k + 1)"""
+    out = b''
+    for n in reversed(names):
+        b = n.encode('ascii')
+        assert 1 <= len(b) <= NAME_BYTES and all(32 <= x < 96 for x in b), n
+        out += b.ljust(NAME_BYTES, b' ')
+    return out
+
+
+def name_of(set_bytes, k):
+    e = len(set_bytes) - NAME_BYTES * (k + 1)
+    return set_bytes[e:e + NAME_BYTES].decode('ascii').rstrip()
+
+
+# ---------------------------------------------------------------- the pack's rules
+def _talk_covers(t):
+    """(decision 7) every way from the talk's start to END passes an
+    `mstep`: -> None, or the first node an uncovered END is reached from"""
+    names = {nd['name']: nd for nd in t['nodes']}
+    seen, todo = set(), [t['nodes'][0]['name']]
+    while todo:
+        x = todo.pop()
+        if x in seen or x == 'END':
+            continue
+        seen.add(x)
+        for c in names[x]['choices']:
+            if any(n == 'mstep' for n, _ in c['ops']):
+                continue
+            if c['to'] == 'END':
+                return x
+            todo.append(c['to'])
+            todo += [v[1] for n, v in c['ops'] if n == 'branch']
+        if t['esc'] == 'end':
+            return x                    # Esc ends it with no mstep
+    return None
+
+
+def check_mission(m, talks):
+    """the pack's rules (24.2) for one mission source dict (rrenc's MSNS
+    form) against its set's talks -> [problem]"""
+    bad = []
+    nm = m.get('name', '')
+    byname = {t['name']: t for t in talks}
+    if not nm or len(nm) > NAME_BYTES:
+        bad.append('a header has a NAME of 1..16 cells (%r)' % nm)
+    st = m.get('steps', [])
+    if not 1 <= len(st) <= MAX_STEPS:
+        bad.append('%s: 1..%d steps' % (nm, MAX_STEPS))
+    if m.get('flags', 0) & EF_PLACED:
+        bad.append('%s: EF_PLACED is the endgame\'s (M6)' % nm)
+    if m.get('offer') and m['offer'] not in byname:
+        bad.append('%s: no offer talk %s' % (nm, m['offer']))
+    for k, s in enumerate(st):
+        rel = s['where'] >> 5
+        if s.get('talk') not in byname:
+            bad.append('%s: step %d has no talk (%s)' % (nm, k + 1, s.get('talk')))
+            continue
+        if s['kind'] == MS_DOCK and s.get('places', PC_STATION) != PC_STATION:
+            bad.append('%s: step %d: a DOCK is at a STATION' % (nm, k + 1))
+        if s['kind'] != MS_DOCK and not s.get('places') and not s.get('mflags', 0) & MF_SITE:
+            bad.append('%s: step %d: no place classes' % (nm, k + 1))
+        if s['kind'] != MS_DOCK and s.get('places', 0) & (1 << 10):
+            bad.append('%s: step %d: an OPEN place' % (nm, k + 1))
+        if k and st[k - 1].get('mflags', 0) & (MF_KILL | MF_GONE) and rel not in (W_GIVER, W_HERE):
+            bad.append('%s: step %d follows a KILL/GONE step: WHERE giver or here' % (nm, k + 1))
+        if s['kind'] != MS_DOCK and not s.get('mflags', 0) & (MF_KILL | MF_GONE):
+            t = byname[s['talk']]
+            x = _talk_covers(t)
+            if x is not None and not t.get('failend'):
+                bad.append('%s: step %d: talk %s reaches END from %s without an mstep '
+                           '(write failend to mean it)' % (nm, k + 1, t['name'], x))
+        if s.get('mflags', 0) & (MF_KILL | MF_GONE) and not s.get('spawn'):
+            bad.append('%s: step %d: KILL/GONE needs a ship' % (nm, k + 1))
+    return bad
+
+
+# ---------------------------------------------------------------- the RUN'S STATE (24.3)
+MSN_BYTES = 80
+LOG_N, ML_SIZE, PLAYER_N = 7, 10, 6
+END_SLOT = 6                    # (24.5) the endgame's
+O_STAND, O_MFLAGS, O_MDONE = 70, 76, 77
+ML_SET, ML_HDR, ML_STATE, ML_GNODE, ML_GPOI, ML_TNODE, ML_TPOI, ML_LANES, ML_PAY = \
+    0, 1, 2, 3, 4, 5, 6, 7, 8
+MLS_STEP, MLS_CARGO, MLS_SITE, MLS_RES, MLS_FIRED, MLS_ANY = 7, 8, 0x10, 0x20, 0x40, 0x80
+ML_INSYS, ML_NOLIM = 0xFE, 0xFF
+I_MSN0 = 232                    # (24.12) a slot's crate: I_MSN0 + slot
+
+DONE, FAILED, LAPSED, CANCELLED, ABANDONED = 'DONE', 'FAILED', 'LAPSED', 'CANCELLED', 'ABANDONED'
+SAID = {FAILED: 'MISSION FAILED', LAPSED: 'MISSION LAPSED'}
+
+# STANDING (24.10)
+REP_MIN, REP_MAX = -16, 15
+REP_BAR = -8
+REP_TRUST = 4
+FINE_CR = 100
+
+# PLACEMENT (24.4.1; PROPOSED, the owner to confirm)
+BACK_P = 16                     # of 256: a backward target, when one exists
+BACK_MULT = 2                   # ...and its pay
+PAY_R = 28                      # (24.8) pay = scale x (PAY_R + r) / 32, r 0..7
+
+
+def new_block():
+    return bytearray(MSN_BYTES)
+
+
+def entry(m, k):
+    o = k * ML_SIZE
+    e = dict(zip(('set', 'hdr', 'state', 'gnode', 'gpoi', 'tnode', 'tpoi', 'lanes'),
+                 m[o:o + 8]))
+    e['pay'] = struct.unpack_from('<H', m, o + ML_PAY)[0]
+    e['step'] = e['state'] & MLS_STEP
+    return e
+
+
+def active(m, k):
+    return m[k * ML_SIZE + ML_SET] != 0
+
+
+def free_slot(m):
+    """the lowest free slot of 0..5 (the endgame's 6 never), None"""
+    for k in range(PLAYER_N):
+        if not active(m, k):
+            return k
+    return None
+
+
+def count(m):
+    return sum(active(m, k) for k in range(PLAYER_N))
+
+
+def stand(m, f):
+    """ms_stand: a faction's signed standing"""
+    v = m[O_STAND + f - 1]
+    return v - 256 if v & 0x80 else v
+
+
+def rep(m, f, d):
+    """`rep F D` (24.10): clamped"""
+    m[O_STAND + f - 1] = max(REP_MIN, min(REP_MAX, stand(m, f) + d)) & 255
+
+
+def price(p, s):
+    """(24.10) a station price at standing s: x (16 - s/4) / 16, s/4 an
+    arithmetic shift (floor)"""
+    return p * (16 - (s >> 2)) // 16
+
+
+def dock_ok(s):
+    return s > REP_BAR
+
+
+def fine(tier):
+    return FINE_CR * (tier + 1)
+
+
+# ---------------------------------------------------------------- pay (24.8)
+def scale(v, tier):
+    """THE one tier rule (ms_scale): v x (4 + tier) / 4, at most 65,535"""
+    return min(0xFFFF, v * (4 + tier) // 4)
+
+
+def pay(v0, tier, r, back=False):
+    """the PAY at acceptance: scale x (28 + r) / 32, x BACK_MULT backward"""
+    p = scale(v0, tier) * (PAY_R + r) // 32
+    return min(0xFFFF, p * (BACK_MULT if back else 1))
+
+
+# ---------------------------------------------------------------- the draw (24.4.3)
+def _mix(gseed, w):
+    import rrgal
+    return rrgal.mix(gseed & 0xFFFF, w & 0xFFFF)
+
+
+def in_hash(gseed, w):
+    """rrintel.inc's in_hash: one LCG step of rrgal.mix(gseed, w)"""
+    return (_mix(gseed, w) * 25173 + 13849) & 0xFFFF
+
+
+def w_board(node, poi, jumps, row):
+    return ((node << 8 | poi) ^ (jumps << 3) ^ row) & 0xFFFF
+
+
+def w_talk(node, here_poi, jumps):
+    return ((node << 8 | here_poi) ^ (jumps << 3) ^ 7) & 0xFFFF
+
+
+def w_step(origin, s, k):
+    return ((origin << 8 | s << 3 | k) ^ 0x8000) & 0xFFFF
+
+
+# ---------------------------------------------------------------- placement (24.4)
+RIVAL = [0] * rrfac.F_N         # (24.4.2) a faction's rival: its RELATIONS row's
+for _f in range(1, rrfac.F_N):  # most hostile, the lowest id of a tie
+    _lo = min(rrfac.relation(_f, g) for g in range(1, rrfac.F_N) if g != _f)
+    RIVAL[_f] = min(g for g in range(1, rrfac.F_N) if g != _f and rrfac.relation(_f, g) == _lo)
+
+
+def rival_of(h, gfac):
+    return h['rival'] or RIVAL[gfac]
+
+
+def hops(g, a):
+    import rrgal
+    return rrgal.hops(g, a)
+
+
+def depth(g):
+    """a node's lanes to REGULUS"""
+    return hops(g, g['regulus'])
+
+
+def place(g, where, origin, giver, gfac, h, d, d2):
+    """(24.4.1) a step's node -> (node, backward) or None (no candidate)"""
+    rel, arg = where >> 5, where & 31
+    if rel == W_HERE:
+        return origin, False
+    if rel == W_GIVER:
+        return giver, False
+    if rel == W_GOAL:
+        return g['regulus'], False
+    dist = hops(g, origin)
+    dep = depth(g)
+    n = len(g['nodes'])
+    if rel == W_NEAR:
+        cand = [i for i in range(n) if 1 <= dist[i] <= arg]
+    elif rel in (W_FACTION, W_RIVAL):
+        f = arg if rel == W_FACTION else rival_of(h, gfac)
+        cand = [i for i in range(n) if i != origin and g['nodes'][i]['faction'] == f]
+    else:
+        raise ValueError('MS_WHERE relation %d is reserved' % rel)
+    if not cand:
+        return None
+    back = [i for i in cand if dep[i] > dep[origin]]
+    fwd = [i for i in cand if dep[i] <= dep[origin]]
+    pick, isback = (back, True) if (d < BACK_P and back) or not fwd else (fwd, False)
+    if rel == W_NEAR:
+        return pick[(d2 * len(pick)) >> 8], isback
+    return min(pick, key=lambda i: (dist[i], i)), isback
+
+
+def lanes_for(g, h, origin, tnode):
+    """(24.7) a placed step's lanes"""
+    if not h['scope'] & SC_CROSS:
+        return ML_INSYS
+    if not h['limit']:
+        return ML_NOLIM
+    return min(253, hops(g, origin)[tnode] + h['limit'])
+
+
+# ---------------------------------------------------------------- the LOG
+class Run:
+    """the mission model on a context: the galaxy, the seed, the pool (the
+    loaded records in pool order, each with 'set', 'k' and the set's bytes
+    under 'sbytes' for the names), the RRRN_MSN block, the hold - and the
+    talk's mission (the slot rrtalk's mission ops act on)"""
+
+    def __init__(self, g, gseed, pool, block=None):
+        self.g, self.gseed, self.pool = g, gseed, pool
+        self.m = block if block is not None else new_block()
+        self.talk_slot = None           # RRSL_MSN: the talk's mission
+        self.pending = None             # the board's pending offer (RRSL_MOFF)
+        self.said = []
+        self.sites = {}                 # slot -> a run-time site id (the reference's)
+
+    # -- the pool
+    def header(self, pi):
+        return read_header(self.pool[pi]['raw'])
+
+    def step(self, pi, s):
+        return read_step(self.pool[pi + s]['raw'])
+
+    def headers(self):
+        return [pi for pi, r in enumerate(self.pool) if r['raw'][0] & 7 == TRIG_MISSION]
+
+    def nth_header(self, set_id, n):
+        hs = [pi for pi in self.headers() if self.pool[pi]['set'] == set_id]
+        return hs[n - 1] if 1 <= n <= len(hs) else None
+
+    def in_log(self, pi):
+        return any(active(self.m, k) and self.m[k * ML_SIZE + ML_HDR] == pi
+                   for k in range(LOG_N))
+
+    # -- acceptance
+    def offer(self, pi, node, poi, w, tier):
+        """an offer of header pi given at (node, poi) on draw word w ->
+        dict(hdr, tnode, ord, back, pay, v1) or None (step 1 unplaceable)"""
+        h = self.header(pi)
+        s1 = self.step(pi, 1)
+        x = in_hash(self.gseed, w)
+        d, d2 = x >> 8, x & 255
+        gfac = self.g['nodes'][node]['faction']
+        p = place(self.g, s1['where'], node, node, gfac, h, d, d2)
+        if p is None:
+            return None
+        tnode, back = p
+        return dict(hdr=pi, tnode=tnode, ord=d2 & 15, back=back,
+                    pay=pay(h['v0'], self.g['nodes'][node]['tier'], d2 >> 5, back),
+                    v1=scale(h['v1'], self.g['nodes'][node]['tier']))
+
+    def can(self, pi):
+        """canmsn: None, or the grey"""
+        if free_slot(self.m) is None:
+            return 'LOG FULL'
+        if pi is None or self.in_log(pi):
+            return 'ALREADY TAKEN'
+        return None
+
+    def accept(self, o, node, poi, ctx=None):
+        k = free_slot(self.m)
+        h = self.header(o['hdr'])
+        s1 = self.step(o['hdr'], 1)
+        b = k * ML_SIZE
+        self.m[b:b + ML_SIZE] = bytes(ML_SIZE)
+        self.m[b + ML_SET] = self.pool[o['hdr']]['set']
+        self.m[b + ML_HDR] = o['hdr']
+        self.m[b + ML_GNODE] = node
+        self.m[b + ML_GPOI] = poi
+        struct.pack_into('<H', self.m, b + ML_PAY, o['pay'])
+        self._put_step(k, 1, s1, o['tnode'], o['ord'], node)
+        return k
+
+    def _put_step(self, k, s, st, tnode, ordinal, origin):
+        b = k * ML_SIZE
+        h = self.header(self.m[b + ML_HDR])
+        state = s
+        tpoi = ordinal
+        if st['kind'] == MS_DOCK:
+            state |= MLS_RES                # resolved at placement (24.4.4)
+            if (st['where'] >> 5) == W_GIVER and st['where'] & 1:
+                tpoi = self.m[b + ML_GPOI]
+        if st['mflags'] & MF_ANY:
+            state |= MLS_ANY
+        if st['mflags'] & MF_SITE:
+            state |= MLS_SITE
+        self.m[b + ML_STATE] = state
+        self.m[b + ML_TNODE] = tnode
+        self.m[b + ML_TPOI] = tpoi
+        self.m[b + ML_LANES] = lanes_for(self.g, h, origin, tnode)
+
+    def advance(self, k, s):
+        """`mstep S`: step S placed from the previous step's node"""
+        b = k * ML_SIZE
+        pi = self.m[b + ML_HDR]
+        h = self.header(pi)
+        st = self.step(pi, s)
+        origin = self.m[b + ML_TNODE]
+        x = in_hash(self.gseed, w_step(origin, s, k))
+        gnode = self.m[b + ML_GNODE]
+        p = place(self.g, st['where'], origin, gnode, self.g['nodes'][gnode]['faction'], h,
+                  x >> 8, x & 255) or (origin, False)
+        self._put_step(k, s, st, p[0], x & 15, origin)
+
+    def end(self, k, how, ctx=None):
+        """(24.7) an ending: the slot freed, its crates swept"""
+        b = k * ML_SIZE
+        self.m[b:b + ML_SIZE] = bytes(ML_SIZE)
+        if how == DONE:
+            self.m[O_MDONE] = min(255, self.m[O_MDONE] + 1)
+        if how in SAID:
+            self.said.append(SAID[how])
+        if ctx is not None and 'hold' in ctx:
+            ctx['hold'] = [(0, 0) if i == I_MSN0 + k else (i, n) for i, n in ctx['hold']]
+        self.sites.pop(k, None)
+
+    # -- rrtalk's hooks (24.11)
+    def _resolve(self, c, n):
+        """`canmsn N` / `mission N`'s header: N 0 the pending offer"""
+        if n == 0:
+            return self.pending
+        pi = self.nth_header(c.get('set', 0), n)
+        if pi is None:
+            return None
+        return self.offer(pi, c['here'], c.get('poi', 0), w_talk(c['here'], c.get('poi', 0),
+                                                                    c.get('jumps', 0)),
+                          self.g['nodes'][c['here']]['tier'])
+
+    def cond(self, c, name, vals):
+        if name == 'ifrep':
+            return stand(self.m, vals[0]) >= (vals[1] - 256 if vals[1] & 0x80 else vals[1])
+        if free_slot(self.m) is None:
+            c['msn_why'] = 'LOG FULL'
+            return False
+        o = self._resolve(c, vals[0])
+        if o is not None and self.in_log(o['hdr']):
+            c['msn_why'] = 'ALREADY TAKEN'
+            return False
+        if o is None:
+            c['msn_why'] = 'NO PLACE FOR IT'
+            return False
+        c['msn_why'] = None
+        return True
+
+    def act(self, c, name, vals):
+        if name == 'rep':
+            rep(self.m, vals[0], vals[1] - 256 if vals[1] & 0x80 else vals[1])
+        elif name == 'mission':
+            o = self._resolve(c, vals[0])
+            self.talk_slot = self.accept(o, c['here'], c.get('poi', 0xFF), c)
+            c['v'] = [o['pay'], o['v1']]
+            c['place'] = self.g['nodes'][o['tnode']]['name']
+        elif name == 'mstep':
+            k = self.talk_slot
+            if k is None:
+                return
+            c['stepped'] = True
+            if vals[0] == 0:
+                self.end(k, DONE, c)
+            elif vals[0] == 0xFF:
+                self.end(k, FAILED, c)
+            else:
+                self.advance(k, vals[0])
+                c['place'] = self.g['nodes'][self.m[k * ML_SIZE + ML_TNODE]]['name']
+
+    def have_cargo(self, c):
+        k = self.talk_slot
+        if k is None:
+            return 0
+        return sum(n for i, n in c['hold'] if i == I_MSN0 + k)
+
+    def give_cargo(self, c, n):
+        """-> units left behind"""
+        import rrship
+        k = self.talk_slot
+        if k is None:
+            return 0
+        h, arm, left = rrship.hold_give([x for x in c['hold']] + [(0, 0)] * (rrship.CELLS - len(c['hold'])),
+                                        c['arm'], c['mask'], c['hdmg'], I_MSN0 + k, n)
+        c['hold'], c['arm'] = h, arm
+        self.m[k * ML_SIZE + ML_STATE] |= MLS_CARGO
+        return left
+
+    def take_cargo(self, c, n):
+        import rrship
+        k = self.talk_slot
+        if k is not None:
+            c['hold'], c['arm'] = rrship.hold_take(c['hold'], I_MSN0 + k, n, c['arm'])
+
+    # -- the talk's end (24.6)
+    def talk_end(self, c):
+        """a STEP's talk ended: an ARRIVE/SHORT step without KILL/GONE and
+        no mstep -> FAILED (decision 7's backstop)"""
+        k = self.talk_slot
+        if k is None or c.get('stepped') or not active(self.m, k):
+            return
+        e = entry(self.m, k)
+        st = self.step(e['hdr'], e['step'])
+        if st['kind'] != MS_DOCK and not st['mflags'] & (MF_KILL | MF_GONE):
+            self.end(k, FAILED, c)
+
+    def ship_gone(self, k, killed):
+        """(24.6) a KILL or GONE step's ship gone"""
+        e = entry(self.m, k)
+        h = self.header(e['hdr'])
+        st = self.step(e['hdr'], e['step'])
+        if st['mflags'] & MF_KILL and not killed:
+            self.end(k, FAILED)
+        elif e['step'] >= h['steps']:
+            self.end(k, DONE)
+        else:
+            self.advance(k, e['step'] + 1)
+
+    # -- the lanes (24.7)
+    def depart(self):
+        """a lane's departure: every IN-SYSTEM mission FAILS"""
+        for k in range(LOG_N):
+            if active(self.m, k) and self.m[k * ML_SIZE + ML_LANES] == ML_INSYS:
+                self.end(k, FAILED)
+
+    def arrive(self):
+        """a lane's arrival: a counted mission loses a lane; at 0 LAPSED"""
+        for k in range(LOG_N):
+            b = k * ML_SIZE + ML_LANES
+            if active(self.m, k) and 1 <= self.m[b] <= 253:
+                self.m[b] -= 1
+                if not self.m[b]:
+                    self.end(k, LAPSED)
+
+    # -- the board (24.9)
+    def eligible(self, pi, sfac, tier, dry):
+        h = self.header(pi)
+        if not h['givers'] & G_STATION or not h['weight']:
+            return False
+        if h['facs'] and (not sfac or not h['facs'] >> (sfac - 1) & 1):
+            return False
+        if not h['tlo'] <= tier <= h['thi']:
+            return False
+        if h['scope'] & SC_DRY and not dry:
+            return False
+        if h['scope'] & SC_TRUSTED and (not sfac or stand(self.m, sfac) < REP_TRUST):
+            return False
+        return not self.in_log(pi)
+
+    def board(self, node, poi, sfac, dry, jumps):
+        """-> up to 3 offers (dict as offer(), 'row')"""
+        tier = self.g['nodes'][node]['tier']
+        cand = [pi for pi in self.headers() if self.eligible(pi, sfac, tier, dry)]
+        ins = [pi for pi in cand if not self.header(pi)['scope'] & SC_CROSS]
+        crs = [pi for pi in cand if self.header(pi)['scope'] & SC_CROSS]
+        out = []
+        for r in range(3):
+            grp = (ins or crs) if r == 0 else (crs or ins)
+            grp = [pi for pi in grp if pi not in [o['hdr'] for o in out]]
+            if not grp:
+                grp = [pi for pi in cand if pi not in [o['hdr'] for o in out]]
+            if not grp:
+                break
+            w = w_board(node, poi, jumps, r)
+            x = in_hash(self.gseed, w)
+            tot = sum(self.header(pi)['weight'] for pi in grp)
+            y = ((x >> 8) * tot) >> 8
+            for pi in grp:
+                if y < self.header(pi)['weight']:
+                    break
+                y -= self.header(pi)['weight']
+            o = self.offer(pi, node, poi, x, tier)
+            if o is not None:
+                o['row'] = r
+                out.append(o)
+        return out
+
+
+# ---------------------------------------------------------------- the log page (24.13)
+def log_rows(run):
+    """-> [(name, faction word, verb, target node name, lanes, pay)] a slot"""
+    out = []
+    for k in range(PLAYER_N):
+        if not active(run.m, k):
+            continue
+        e = entry(run.m, k)
+        p = run.pool[e['hdr']]
+        h = run.header(e['hdr'])
+        out.append((p.get('name', '?'), rrfac.FACTIONS[run.g['nodes'][e['gnode']]['faction']]['word'],
+                    TYPES[h['type']][0], run.g['nodes'][e['tnode']]['name'],
+                    {ML_INSYS: 'IN SYSTEM', ML_NOLIM: '-'}.get(e['lanes'], '%d LANES' % e['lanes']),
+                    e['pay']))
+    return out
+
+
+# ---------------------------------------------------------------- the equates
+def emit(out_dir):
+    L = ['; rrmsngen.inc - GENERATED by tools/rrmsn.py --emit (REGULUS-SPEC 24). Never edit.',
+         'MS_TRIGM     equ %d' % TRIG_MISSION, 'MS_TRIGS     equ %d' % TRIG_STEP,
+         'MS_BACKP     equ %d' % BACK_P, 'MS_BACKM     equ %d' % BACK_MULT,
+         'MS_PAYR      equ %d' % PAY_R,
+         'MS_REPMIN    equ %d' % REP_MIN, 'MS_REPMAX    equ %d' % REP_MAX,
+         'MS_REPBAR    equ %d' % REP_BAR, 'MS_REPTRUST  equ %d' % REP_TRUST,
+         'MS_FINE      equ %d' % FINE_CR,
+         'MS_DOCK      equ 0%02Xh' % MS_DOCK,
+         'MF_SITE      equ %d' % MF_SITE, 'MF_ANY       equ %d' % MF_ANY,
+         'MF_KILL      equ %d' % MF_KILL, 'MF_GONE      equ %d' % MF_GONE,
+         'MS_SFRIVAL   equ 0%02Xh' % SFAC_RIVAL, 'MS_SFGIVER   equ 0%02Xh' % SFAC_GIVER,
+         'MSC_CROSS    equ %d' % SC_CROSS, 'MSC_DRY      equ %d' % SC_DRY,
+         'MSC_TRUSTED  equ %d' % SC_TRUSTED, 'MS_GSTATION  equ %d' % G_STATION,
+         'MW_HERE      equ %d' % W_HERE, 'MW_NEAR      equ %d' % W_NEAR,
+         'MW_FACTION   equ %d' % W_FACTION, 'MW_GOAL      equ %d' % W_GOAL,
+         'MW_GIVER     equ %d' % W_GIVER, 'MW_RIVAL     equ %d' % W_RIVAL,
+         'MS_NAMEB     equ %d' % NAME_BYTES, 'MS_SFMSN     equ %d' % SF_MSN,
+         '%macro MS_RIVALS 0',
+         'ms_rivalt:   db ' + ', '.join(str(x) for x in RIVAL) + '  ; (24.4.2) a faction\'s rival',
+         '%endmacro']
+    p = os.path.join(out_dir, 'rrmsngen.inc')
+    open(p, 'w').write('\n'.join(L) + '\n')
+    print('rrmsn: ' + p)
+
+
+# ---------------------------------------------------------------- the selfcheck
+def _expect_bad(fn, what):
+    try:
+        r = fn()
+    except (AssertionError, ValueError, KeyError, SystemExit):
+        return
+    if r:
+        return
+    raise AssertionError('red arm passed: ' + what)
+
+
+def selfcheck():
+    import rrgal
+    # the records round-trip
+    h = dict(steps=3, type=6, givers=G_STATION, facs=1, tlo=1, thi=7, weight=12, limit=6,
+             scope=SC_CROSS, rival=0, chunk=2, node=9, v0=600, v1=250)
+    r = read_header(header_bytes(h))
+    assert all(r[k] == v for k, v in h.items()), r
+    s = dict(kind=24, places=0x1FF, where=where_byte('faction SCALLYWAGS'), mflags=MF_KILL,
+             model=0, spawn=1, ship=3, sfac=SFAC_RIVAL, chunk=1, node=4, v0=0, v1=0, atonce=True)
+    r = read_step(step_bytes(s))
+    assert r['where'] == W_FACTION << 5 | 3 and r['flags'] == EF_ATONCE and r['mflags'] == MF_KILL
+    assert where_byte('giver dock') == W_GIVER << 5 | 1
+    # the names, reversed at the end
+    nb = b'XX' + names_bytes(['ONE', 'TWO'])
+    assert name_of(nb, 0) == 'ONE' and name_of(nb, 1) == 'TWO'
+    # the rivals (24.4.2's table)
+    assert RIVAL[1:] == [3, 3, 1, 3, 1, 5], RIVAL
+    # pay: x1 at tier 0, x2.75 at 7; the in-tier randomness 28..35 / 32
+    assert scale(100, 0) == 100 and scale(100, 7) == 275 and scale(65535, 7) == 65535
+    assert pay(220, 0, 4) == 220 and pay(220, 0, 0) == 192 and pay(220, 0, 7) == 240
+    assert pay(220, 0, 4, back=True) == 440
+    # standing: clamp, price, the bar
+    m = new_block()
+    rep(m, 2, -40)
+    assert stand(m, 2) == -16 and not dock_ok(stand(m, 2))
+    rep(m, 2, 100)
+    assert stand(m, 2) == 15
+    assert price(100, -16) == 125 and price(100, 15) == 81 and price(100, 0) == 100
+    assert dock_ok(-7) and not dock_ok(-8)
+    # placement: forward unless the rare draw; never backward for here/giver/goal
+    nf = nb_ = 0
+    for seed in range(1, 40):
+        g = rrgal.galaxy(seed)
+        dep = depth(g)
+        o = g['home']
+        for x in range(0, 65536, 997):
+            d, d2 = x >> 8, x & 255
+            p = place(g, where_byte('near 2'), o, o, 1, dict(rival=0), d, d2)
+            assert p is not None
+            nd, back = p
+            assert 1 <= hops(g, o)[nd] <= 2
+            assert back == (dep[nd] > dep[o])
+            if back:
+                nb_ += 1
+            else:
+                nf += 1
+            if back:
+                fwd = [i for i in range(len(g['nodes'])) if 1 <= hops(g, o)[i] <= 2
+                       and dep[i] <= dep[o]]
+                assert d < BACK_P or not fwd
+        assert place(g, where_byte('goal'), o, o, 1, {}, 0, 0) == (g['regulus'], False)
+    assert nb_ * 6 < nf, (nb_, nf)       # backward is rare
+    # the log: accept, lanes, lapse, depart, the sweep
+    g = rrgal.galaxy(7)
+    pool = [dict(set=3, raw=header_bytes(dict(h, scope=SC_CROSS, limit=2, steps=2))),
+            dict(set=3, raw=step_bytes(dict(s, where=where_byte('near 2'), mflags=0))),
+            dict(set=3, raw=step_bytes(dict(kind=MS_DOCK, where=where_byte('giver dock'),
+                                            places=PC_STATION)))]
+    run = Run(g, 7, pool)
+    o = run.offer(0, g['home'], 3, w_board(g['home'], 3, 0, 0), g['nodes'][g['home']]['tier'])
+    assert o is not None
+    k = run.accept(o, g['home'], 3)
+    assert k == 0 and count(run.m) == 1 and run.can(0) == 'ALREADY TAKEN'
+    e = entry(run.m, 0)
+    assert e['lanes'] == hops(g, g['home'])[e['tnode']] + 2 and e['step'] == 1
+    run.advance(0, 2)
+    e = entry(run.m, 0)
+    assert e['tnode'] == g['home'] and e['tpoi'] == 3 and e['state'] & MLS_RES
+    run.m[ML_LANES] = 1
+    run.arrive()
+    assert not active(run.m, 0) and run.said == ['MISSION LAPSED']
+    # an in-system mission fails on a departure
+    pool[0]['raw'] = header_bytes(dict(h, scope=0, steps=2))
+    k = run.accept(run.offer(0, g['home'], 3, 99, 0), g['home'], 3)
+    assert entry(run.m, k)['lanes'] == ML_INSYS
+    run.depart()
+    assert not active(run.m, k) and run.said[-1] == 'MISSION FAILED'
+    # the sweep takes the slot's crates, nothing else
+    run.accept(run.offer(0, g['home'], 3, 99, 0), g['home'], 3)
+    c = dict(hold=[(I_MSN0, 1), (I_MSN0 + 1, 1), (2, 5)])
+    run.end(0, DONE, c)
+    assert c['hold'] == [(0, 0), (I_MSN0 + 1, 1), (2, 5)] and run.m[O_MDONE] == 1
+    # only ACTIVE missions count: six take the log, an ended one frees a slot
+    for _ in range(PLAYER_N):
+        pi = len(pool)
+        pool += [dict(set=3, raw=header_bytes(dict(h, scope=0, steps=1))), pool[1]]
+        run.accept(run.offer(pi, g['home'], 3, 5, 0), g['home'], 3)
+    assert count(run.m) == 6 and run.can(None) == 'LOG FULL' and free_slot(run.m) is None
+    run.end(2, ABANDONED)
+    assert free_slot(run.m) == 2
+    # the endgame's slot is never a player's
+    assert all(not active(run.m, END_SLOT) for _ in [0])
+    # the talk's end: an ARRIVE step's talk with no mstep FAILS; a KILL waits
+    run2 = Run(g, 7, [dict(set=3, raw=header_bytes(dict(h, steps=1, scope=0))),
+                      dict(set=3, raw=step_bytes(dict(s, where=0, mflags=0)))])
+    run2.talk_slot = run2.accept(run2.offer(0, g['home'], 3, 5, 0), g['home'], 3)
+    run2.talk_end({})
+    assert not active(run2.m, 0)
+    run2.pool[1]['raw'] = step_bytes(dict(s, where=0, mflags=MF_KILL))
+    run2.talk_slot = run2.accept(run2.offer(0, g['home'], 3, 5, 0), g['home'], 3)
+    run2.talk_end({})
+    assert active(run2.m, 0)
+    run2.ship_gone(0, killed=False)
+    assert not active(run2.m, 0)
+    # the pack's rules, with red arms
+    import rrtalk
+    t_ok = rrtalk.load(lines=['talk T', 'node A', 'who pilot', 'text HI',
+                              'choice YES : mstep done -> END'], path='/x.txt')
+    t_bad = rrtalk.load(lines=['talk T', 'node A', 'who pilot', 'text HI',
+                               'choice YES : mstep done -> END', 'choice NO -> END'], path='/x.txt')
+    ms = dict(name='A', steps=[dict(kind=0, where=0, places=2, talk='T')])
+    assert check_mission(ms, t_ok) == []
+    _expect_bad(lambda: check_mission(ms, t_bad), 'an END without an mstep')
+    t_bad[0]['failend'] = True
+    assert check_mission(ms, t_bad) == []
+    _expect_bad(lambda: check_mission(dict(ms, name=''), t_ok), 'no name')
+    _expect_bad(lambda: check_mission(dict(ms, name='X' * 17), t_ok), 'a long name')
+    _expect_bad(lambda: check_mission(dict(ms, steps=[]), t_ok), 'no steps')
+    _expect_bad(lambda: check_mission(dict(ms, flags=EF_PLACED), t_ok), 'EF_PLACED')
+    _expect_bad(lambda: check_mission(dict(ms, steps=[dict(kind=0, where=0, places=2, talk='Q')]),
+                                      t_ok), 'no talk')
+    kill = dict(kind=24, where=0, places=2, talk='T', mflags=MF_KILL, spawn=1)
+    _expect_bad(lambda: check_mission(dict(ms, steps=[kill, dict(kind=0, where=where_byte('near 2'),
+                                                                  places=2, talk='T')]), t_ok),
+                'a draw after a KILL step')
+    assert check_mission(dict(ms, steps=[kill, dict(kind=MS_DOCK, where=where_byte('giver dock'),
+                                                   places=PC_STATION, talk='T')]), t_ok) == []
+    _expect_bad(lambda: check_mission(dict(ms, steps=[dict(kill, spawn=0)]), t_ok),
+                'KILL without a ship')
+    print('rrmsn selfcheck: the records, the names, the rivals, pay and the tier rule, standing, '
+          'placement over 39 galaxies (forward, %d of %d backward), the log\'s lanes, lapse, '
+          'in-system failure, the sweep, the six and the talk\'s end; %d red arms'
+          % (nb_, nb_ + nf, 10))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--selfcheck', action='store_true')
+    ap.add_argument('--emit', metavar='DIR')
+    a = ap.parse_args()
+    if a.selfcheck:
+        selfcheck()
+    if a.emit:
+        emit(a.emit)
+    if not (a.selfcheck or a.emit):
+        ap.print_help()
+
+
+if __name__ == '__main__':
+    main()

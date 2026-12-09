@@ -1,0 +1,417 @@
+# Regulus Run - ENCOUNTER SET 3, MISSIONS (REGULUS-SPEC 24.14): the five
+# worked missions of docs/plans/REGULUS-MISSIONS-PLAN.md, adjusted to the
+# owner's decisions (the plan's 21). tools/rrenc.py's MSNS names the talks
+# below and builds each mission's HEADER and STEP records (24.2); the pack
+# holds every step talk to decision 7 (every way to END passes an mstep, or
+# the talk says failend).
+#
+#   m1 GORSE CO    THE SPARE PUMP     in-system DELIVER: a crate to a planet here
+#   m2 MERIDIAN    THE AUDITOR'S BAGS cross-system CHAIN: a site, the rival's toll
+#                                     (GONE), home by DOCK (or the sorry DOCK)
+#   m3 THE FEDS    WANTED: ONE PIRATE cross-system HUNT: a SHORT at the rival's
+#                                     nearest node (KILL), claimed by DOCK
+#   m4 THE KLANG   THE DRY FEAST      cross-system REFUEL, DRY boards only: a
+#                                     site, home by DOCK, paid in jump fuel
+#   m5 THE ORG     PREFERRED CUSTOMER an ENCOUNTER gives it (MG5PITCH, `mission
+#                                     5`): a DOCK at MERIDIAN, then a collector
+#
+# FIRST DRAFT: the owner edits the words. Comedy lives in the words only.
+# The decisions' edits to the drafts: a DOCK step's "NOT YET" docks (a
+# station's hail that ends without `dock` leaves you outside); m5's
+# `mission 1` is `mission 5` (the set's fifth header).
+
+# ---- m1-gorse-spare-pump
+
+talk MG1OFFER
+
+node OFFER
+who station
+text {NAME} DISPATCH, GORSE CO. DAYS WITHOUT AN INCIDENT: 0. TODAY'S
+text INCIDENT IS A SURVEY CREW ON A PLANET HERE WHOSE PUMP HAS STOPPED.
+para
+text WE HAVE A SPARE. WE DO NOT HAVE A PILOT. {0} CREDITS TO RUN IT OUT.
+choice TAKE THE JOB : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice WHAT KIND OF PUMP? -> PUMP
+choice NOT TODAY -> END
+
+node PUMP
+who station
+text THE KIND THAT KEEPS THE AIR IN. THE CREW ARE FOND OF THE AIR. THEY
+text HAVE ASKED TWICE, POLITELY, AND ONCE NOT.
+choice TAKE THE JOB : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text CRATE'S ABOARD. THE CREW ARE AT {PLACE}. DO NOT DROP IT, DO NOT
+text SIT ON IT, AND IF IT HISSES, FLY FASTER.
+choice ON MY WAY -> END
+
+talk MG1CREW
+
+node HAIL
+who pilot
+text {NAME}, GORSE SURVEY. IS THAT OUR PUMP? TELL ME THAT IS OUR PUMP.
+text WE HAVE BEEN BREATHING IN SHIFTS.
+choice HERE'S YOUR PUMP : need MCARGO 1; mstep done; givecr $0; rep GORSE 1 -> PAID
+choice IT'LL COST YOU EXTRA : need MCARGO 1; mstep done; givecr $0; givecr 60; rep GORSE -1 -> GOUGED
+choice WHAT PUMP? : mstep fail; rep GORSE -1 -> KEPT
+
+node PAID
+who pilot
+text AIR! GLORIOUS, UNSHARED AIR. DISPATCH WIRED YOUR FEE. RESET THE
+text BOARD, SOMEBODY: DAYS WITHOUT AN INCIDENT, 1.
+choice BREATHE EASY : leave -> END
+
+node GOUGED
+who pilot
+text FINE. FINE! TAKE IT. I AM WRITING YOUR NAME ON THE INCIDENT BOARD,
+text WHICH IS ALSO THE COMPLAINTS BOARD.
+choice PLEASURE : leave -> END
+
+node KEPT
+who pilot
+text ...RIGHT. WELL. WE'LL HOLD OUR BREATH, THEN. WE'RE GOOD AT IT NOW.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- m2-meridian-auditors-luggage
+
+talk MG2OFFER
+
+node OFFER
+who station
+text {NAME}, MERIDIAN GUILD. A GUILD BARGE BROKE DOWN NEAR {PLACE}
+text WITH AN AUDITOR'S BAGS ABOARD. THE AUDITOR GOT HOME. THE BAGS DID
+text NOT. {0} CREDITS FOR THE BAGS.
+choice FETCH THEM : canmsn 0; mission 0 -> TAKEN
+choice WHAT'S IN THEM? -> BAGS
+choice NOT FOR ME -> END
+
+node BAGS
+who station
+text RECEIPTS. EVERY RECEIPT THE GUILD HAS EVER ISSUED, IN ORDER. SOME
+text PEOPLE WOULD PAY A GREAT DEAL TO LOSE ONE. DO NOT LET THEM.
+choice FETCH THEM : canmsn 0; mission 0 -> TAKEN
+choice NOT FOR ME -> END
+
+node TAKEN
+who station
+text THE BARGE IS IN YOUR LOG. THE CARGO MUST FLOW, AND THEN FLOW BACK.
+choice ON MY WAY -> END
+
+talk MG2BARGE
+
+node BARGE
+who none
+title THE BARGE ASTERISK
+text THE BARGE TURNS SLOWLY, LIGHTS OUT, HATCH OPEN. THE BAGS ARE STRAPPED
+text IN THE HOLD: SIX OF THEM, ALL LABELLED "NOT THIS ONE".
+choice HAUL THEM ABOARD : room MCARGO 1; give MCARGO 1; mstep 2 -> ABOARD
+choice SEARCH THE HOLD : branch 102 FOUND -> EMPTY
+choice LEAVE THEM : mstep fail; rep MERIDIAN -1 -> LEFT
+
+node EMPTY
+who none
+title THE BARGE ASTERISK
+text NOTHING ELSE ABOARD BUT A NOTE: "GONE FOR HELP. DO NOT AUDIT."
+choice HAUL THE BAGS : room MCARGO 1; give MCARGO 1; mstep 2 -> ABOARD
+choice LEAVE THEM : mstep fail; rep MERIDIAN -1 -> LEFT
+
+node FOUND
+who none
+title THE BARGE ASTERISK
+text BEHIND A PANEL: A CASE OF FINE GOODS, NO RECEIPT. THE ONLY THING
+text ON THIS BARGE WITHOUT ONE.
+choice TAKE BOTH : room MCARGO 1; room LUXURIES 1; give MCARGO 1; give LUXURIES 1; mstep 2 -> ABOARD
+choice JUST THE BAGS : room MCARGO 1; give MCARGO 1; mstep 2 -> ABOARD
+choice LEAVE THEM : mstep fail; rep MERIDIAN -1 -> LEFT
+
+node ABOARD
+who none
+title THE BARGE ASTERISK
+text STOWED. SOMEWHERE A GUILD LEDGER TICKS A BOX. SOMEWHERE ELSE, A
+text RADIO CRACKLES WITH INTEREST.
+choice ONWARD -> END
+
+node LEFT
+who none
+title THE BARGE ASTERISK
+text THE BAGS STAY. THE GUILD WILL FORESEE YOUR EXCUSE.
+choice ONWARD -> END
+
+talk MG2LOCAL
+
+node HAIL
+who pilot
+text OI. {NAME}, SCALLYWAGS LOCAL 9. YOU'RE CARRYING SOMEBODY'S RECEIPTS.
+text RECEIPTS ARE EVIDENCE. EVIDENCE IS OUR BUSINESS. HAND THEM OVER.
+choice HAND THEM OVER : need MCARGO 1; mstep 4 -> GIVEN
+choice PAY THE TOLL, {1} CR : ifcr $1; takecr $1 -> PAID
+choice NO DEAL : fight -> END
+
+node GIVEN
+who pilot
+text LOVELY. THE GUILD CAN AUDIT OUR BACKSIDES. MIND HOW YOU GO.
+choice CLOSE CHANNEL : leave -> END
+
+node PAID
+who pilot
+text CREDITS. NO RECEIPT, OBVIOUSLY. KEEP YOUR BAGS AND FLY CAREFUL.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG2HOME
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD. THE GUILD FORESAW YOUR RETURN, WITHIN A
+text WINDOW OF EIGHT DAYS TO NEVER. YOU ARE INSIDE THE WINDOW.
+choice DELIVER THE BAGS : need MCARGO 1; mstep done; givecr $0; rep MERIDIAN 1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text RECEIVED. YOUR FEE IS PAID, LESS THE FEE FOR PAYING YOUR FEE. THE
+text CARGO MUST FLOW.
+choice REQUEST DOCKING : dock -> END
+
+talk MG2SORRY
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD. THE GUILD FORESAW THAT YOU WOULD ARRIVE
+text WITHOUT THE BAGS. THE GUILD FORESEES MOST THINGS. IT IS TIRING.
+para
+text A FEE OF {1} CREDITS FOR THE ATTEMPT. THE AUDITOR SENDS NO REGARDS.
+choice ACCEPT IT : mstep done; givecr $1; rep MERIDIAN -1 -> DONE
+choice NOT YET : dock -> END
+
+node DONE
+who station
+text NOTED. THE NOTE HAS BEEN NOTED.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m3-feds-wanted
+
+talk MG3OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE, FEEDERATION OF WORLDS. CITIZEN, THE BOARD LISTS
+text ONE (1) PIRATE, WANTED, LAST SEEN NEAR {PLACE}.
+para
+text THE BOUNTY IS {0} CREDITS, PAYABLE ON PRESENTATION OF FORM 12-B
+text (PIRATE, NO LONGER).
+choice I'LL FILE IT : canmsn 0; mission 0 -> TAKEN
+choice WHAT DID HE DO? -> CRIMES
+choice NOT MY LINE -> END
+
+node CRIMES
+who station
+text PIRACY, 41 COUNTS. LOITERING IN A LANE, 3. FAILURE TO DISPLAY A
+text PERMIT FOR PIRACY, 44. THE LAST IS THE SERIOUS ONE.
+choice I'LL FILE IT : canmsn 0; mission 0 -> TAKEN
+choice NOT MY LINE -> END
+
+node TAKEN
+who station
+text FORM 12-B ISSUED, IN DUPLICATE. RETURN BOTH COPIES. THE PIRATE NEED
+text NOT SIGN.
+choice ON MY WAY -> END
+
+talk MG3TAUNT
+
+node HAIL
+who pilot
+text {NAME}, SCALLYWAGS LOCAL 9. I SEE A FEEDERATION FORM IN YOUR
+text WINDOW. YOU KNOW THOSE ARE FLAMMABLE?
+choice YOU'RE UNDER ARREST : fight -> END
+choice MAKE ME AN OFFER -> BRIBE
+
+node BRIBE
+who pilot
+text {1} CREDITS, CASH, AND YOU SAW AN EMPTY LANE. THE UNION LOOKS AFTER
+text ITS FRIENDS. THE FEDS FILE THEM.
+choice DEAL : mstep fail; givecr $1; rep FEDS -2; rep SCALLYWAGS 1 -> DEAL
+choice NO DEAL : fight -> END
+
+node DEAL
+who pilot
+text PLEASURE. IF ANYONE ASKS, I WAS NEVER HERE AND NEITHER WERE YOU.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG3CLAIM
+
+node HAIL
+who station
+text {NAME} TOLLHOUSE. FORM 12-B RECEIVED, BOTH COPIES, ONE SINGED. THE
+text PIRATE IS CONFIRMED NO LONGER. THE FEEDERATION THANKS YOU.
+choice CLAIM THE BOUNTY : mstep done; givecr $0; rep FEDS 1; rep SCALLYWAGS -1 -> PAID
+
+node PAID
+who station
+text {0} CREDITS, LESS NOTHING. THE FEEDERATION DOES NOT CHARGE A FEE
+text FOR BOUNTIES. IT CHARGES A FEE FOR CHARGING NO FEE.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m4-klang-dry-feast
+
+talk MG4OFFER
+
+node OFFER
+who station
+text {NAME}! STRANGER, OUR TANKS ARE DRY, AND THE OVENS RUN ON THE
+text TANKS. NO FUEL, NO FEAST.
+para
+text OUR TANKER DIED NEAR {PLACE} WITH THREE FUEL CELLS. BRING THEM:
+text {1} LANES OF FUEL, AND {0} CR.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice WHY NOT GO YOURSELVES? -> WHY
+choice NOT NOW -> END
+
+node WHY
+who station
+text OUR SHIPS ARE ALSO DRY. ALSO THE CREW ARE ALREADY SEATED. YOU DO
+text NOT ASK A KLANG TO STAND UP BEFORE A FEAST.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice NOT NOW -> END
+
+node TAKEN
+who station
+text HAH! THE TANKER IS IN YOUR LOG. THREE CELLS, STRANGER. WE WILL COUNT.
+text WE CAN COUNT TO THREE. MOSTLY.
+choice I'LL BE BACK -> END
+
+talk MG4TANK
+
+node TANKER
+who none
+title THE TANKER GURGLE
+text THE TANKER DRIFTS, COLD AND QUIET. THREE FUEL CELLS STAND RACKED IN
+text ITS BAY, STILL FULL. ON EACH, IN CHALK: "FEAST".
+para
+text THEY WOULD FIT YOUR OWN TANKS. NOBODY WOULD KNOW.
+choice LOAD THE CELLS : room MCARGO 3; give MCARGO 3; mstep 2 -> LOADED
+choice FILL MY OWN TANKS : give JFUEL 2; mstep fail; rep KLANG -2 -> BURNED
+choice LEAVE THEM : mstep fail; rep KLANG -1 -> LEFT
+
+node LOADED
+who none
+title THE TANKER GURGLE
+text THREE CELLS ABOARD, HEAVY AS A PROMISE. THE SHIP SITS LOWER.
+choice ONWARD -> END
+
+node BURNED
+who none
+title THE TANKER GURGLE
+text YOUR TANKS DRINK THEM DRY. SOMEWHERE A HALL OF HUNGRY KLANG WILL
+text KNOW. THEY ALWAYS KNOW. IT IS THE GRAVY THAT TELLS THEM.
+choice ONWARD -> END
+
+node LEFT
+who none
+title THE TANKER GURGLE
+text YOU LEAVE THE CELLS WHERE THEY STAND. THE CHALK SAYS "FEAST" AT
+text NOBODY.
+choice ONWARD -> END
+
+talk MG4HALL
+
+node HAIL
+who station
+text {NAME}! THE STRANGER RETURNS, LOW IN THE WATER! DO WE SMELL FUEL?
+text WE SMELL FUEL.
+choice UNLOAD THE CELLS : need MCARGO 3; mstep done; give JFUEL 2; givecr $0; rep KLANG 2 -> FEAST
+choice NOT YET : dock -> END
+
+node FEAST
+who station
+text THE OVENS ROAR! YOUR TANKS ARE FILLED FROM OUR FIRST CELL, AS
+text PROMISED. THE OTHER TWO ARE FOR THE MEAT. DO NOT ASK WHAT KIND.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m5-org-preferred-customer
+
+talk MG5PITCH
+
+node PITCH
+who pilot
+text {NAME}, THE ORG. CONGRATULATIONS! YOU ARE A PREFERRED CUSTOMER.
+text NOBODY ELSE WAS NEAR.
+para
+text CARRY ONE LOYALTY PACKAGE TO A MERIDIAN STATION: {0} CR ON
+text DELIVERY, PLUS POINTS.
+choice SIGN ME UP : canmsn 5; room MCARGO 1; mission 5; give MCARGO 1 -> SIGNED
+choice WHAT'S IN IT? -> WHAT
+choice NO THANKS : leave -> END
+
+node WHAT
+who pilot
+text LOYALTY. COMPRESSED. THE GUILD WILL LOVE IT. DO NOT LET THEM SCAN
+text IT, THEY WILL LOVE IT TOO MUCH.
+choice SIGN ME UP : canmsn 5; room MCARGO 1; mission 5; give MCARGO 1 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text WELCOME ABOARD! YOUR NEAREST MERIDIAN STATION IS AT {PLACE}. YOUR
+text POINTS WILL BE CREDITED IN THE ORDER IN WHICH THEY EXPIRE.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG5CUSTOMS
+
+node SCAN
+who station
+text {NAME}, MERIDIAN GUILD. A PACKAGE FROM THE ORG. THE GUILD FORESAW
+text IT. THE GUILD WILL NOW SCAN IT, AS IT FORESAW.
+choice WAIT FOR THE SCAN : branch 128 CARD -> TRACKER
+
+node CARD
+who station
+text A LOYALTY CARD. FOUR THOUSAND OF THEM, ALL EXPIRED. HARMLESS. THE
+text GUILD ACCEPTS IT, AND WILL BILL THE ORG FOR THE DISPOSAL.
+choice HAND IT OVER : need MCARGO 1; mstep 2 -> GONE
+choice DUMP IT AND GO : mstep fail; rep ORG -1 -> END
+
+node TRACKER
+who station
+text A TRACKING BEACON KEYED TO OUR VAULT. HOW... THOUGHTFUL. YOU MAY
+text TURN IT IN, WITH THE GUILD'S THANKS, OR WE MAY NOT HAVE SEEN IT.
+choice TURN IT IN : need MCARGO 1; mstep fail; givecr 200; rep MERIDIAN 2; rep ORG -2 -> THANKS
+choice YOU SAW NOTHING, {1} : ifcr $1; has MCARGO 1; takecr $1; take MCARGO 1; mstep 2 -> GONE
+choice DUMP IT AND GO : mstep fail; rep ORG -1 -> END
+
+node THANKS
+who station
+text RECEIVED. THE GUILD THANKS YOU AND HAS OPENED A FILE ON THE ORG.
+text IT WAS ALREADY OPEN. IT IS NOW THICKER.
+choice REQUEST DOCKING : dock -> END
+
+node GONE
+who station
+text PACKAGE ACCEPTED. HAVE A PROSPEROUS DAY. THE GUILD WILL.
+choice REQUEST DOCKING : dock -> END
+
+talk MG5COLLECT
+
+node HAIL
+who pilot
+text {NAME}, THE ORG, ACCOUNTS. YOUR DELIVERY IS CONFIRMED! YOUR PAY HAS
+text BEEN CREDITED AS POINTS. YOUR POINTS HAVE EXPIRED.
+para
+text TO RENEW YOUR MEMBERSHIP, A FEE OF {0} CREDITS IS DUE. NOW.
+choice PAY THE FEE : ifcr $0; room GOVERNOR 1; takecr $0; mstep done; give GOVERNOR 1; rep ORG 1 -> GOLD
+choice WHERE'S MY PAY? -> PAY
+choice NO : fight -> END
+
+node PAY
+who pilot
+text IT EXPIRED. EVERYTHING EXPIRES. THAT IS WHAT MAKES IT PRECIOUS. THE
+text FEE, OR WE CANCEL YOU. WE MEAN THE OTHER KIND OF CANCEL.
+choice PAY THE FEE : ifcr $0; room GOVERNOR 1; takecr $0; mstep done; give GOVERNOR 1; rep ORG 1 -> GOLD
+choice NO : fight -> END
+
+node GOLD
+who pilot
+text WELCOME TO GOLD TIER! GOLD TIER INCLUDES A POWER GOVERNOR, FITTED
+text TO NOTHING, IN YOUR HOLD. ENJOY YOUR NEW LIFESTYLE.
+choice CLOSE CHANNEL : leave -> END

@@ -1085,21 +1085,45 @@ st_tflag:
     test [es:RRST_RUN + RRRN_TFLAGS], ax
     ret
 
-; st_tcargo - CF=1 the hold holds TRADE GOODS (a cell's item 1 .. STN_IGOODS,
-; rrship.hold_goods: a weapon, a utility or a part is not cargo, 20.5)
+; st_tcargo - CF=1 the hold holds TRADE GOODS (st_tisg; rrship.hold_goods:
+; a weapon, a utility, a part, a crate or the keepsake is not cargo, 20.5)
 st_tcargo:
     mov es, [rr_ctx + RRC_STATE]
     xor bx, bx
 .l:
     mov al, [es:RRST_RUN + RRRN_HOLD + bx]
-    dec al                      ; (0 -> 0FFh: an empty cell is not goods)
-    cmp al, STN_IGOODS
-    jb .x                       ; (CF=1)
+    call st_tisg
+    jc .x
     add bx, 2
     cmp bx, 64
     jb .l
-    clc
 .x:
+    ret
+
+; st_tisg - AL = a cell's item -> CF=1 TRADE GOODS (rrship.is_goods,
+; REGULUS-SPEC 24.12: a good of 1 .. STN_IGOODS that is neither ITF_MISSION
+; nor ITF_KEEP - a FLAG test, so a mission's crate and the background's
+; keepsake are never handed over). Keeps all
+st_tisg:
+    push ax
+    dec al                      ; (0 -> 0FFh: an empty cell is not goods)
+    cmp al, STN_IGOODS
+    jae .no
+    push bx
+    push si
+    mov bl, al
+    inc bx
+    call st_item
+    test byte [si + 15], ITF_MISSION | ITF_KEEP
+    pop si
+    pop bx
+    jnz .no
+    pop ax
+    stc
+    ret
+.no:
+    pop ax
+    clc
     ret
 
 ; st_tact - ES:SI at an ACTION (MODELS) -> CF=1 it ENDS the talk, AL the
@@ -1157,9 +1181,8 @@ st_tact:
     xor bx, bx                  ; THE CARGO HANDED OVER: every cell of
 .h:                             ; TRADE GOODS emptied (rrship.hold_surrender:
     mov al, [es:RRST_RUN + RRRN_HOLD + bx]  ; the owner's "only cargo" - a
-    dec al                      ; weapon, a utility, a part stays)
-    cmp al, STN_IGOODS
-    jae .h1
+    call st_tisg                ; weapon, a utility, a part, a crate stays)
+    jnc .h1
     mov word [es:RRST_RUN + RRRN_HOLD + bx], 0
 .h1:
     add bx, 2

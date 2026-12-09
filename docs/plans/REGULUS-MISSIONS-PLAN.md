@@ -1,6 +1,9 @@
 # REGULUS RUN - MISSIONS: the chain, the log and the board
 
-**Status (2026-12-09): a DESIGN. Nothing in it is built.** Every name,
+**Status (2026-12-09): APPROVED by the owner with seven decisions (21
+below), which override this plan where they differ; the contract is now
+[REGULUS-SPEC 24](../REGULUS-SPEC.md), and the story checklist (22) says
+what is built.** The text below is the design as it was approved. Every name,
 code, offset and number that does not exist in the tree today is marked
 **PROPOSED**. Each figure is labelled:
 - **MEASURED**: read off this tree (`make regulus`, rrbudget, the
@@ -1162,3 +1165,86 @@ Every wave also does these:
   sets a run can hold.
 - It is not a change to the kernel: no `kernel/` file, no `OSAPI_*`
   slot.
+
+---
+
+## 21. THE OWNER'S DECISIONS (2026-12-09, binding; they override the plan above)
+
+*"I think all of this works, lets build the mission system out"* - with:
+
+1. **The board is at a station, and CROSS-SYSTEM offers reroll per
+   station visit.** (*"need to refresh pretty much per station, because you
+   might well roll a bad one (not on your route). That doesn't mean we need
+   infinite mission types loaded, just that they reroll the where they
+   are/go"*.) The loaded mission types stay the run's rolled sets; which
+   are offered and WHERE they go is a pure function of the run seed, the
+   station and `RRRN_JUMPS` (so a recording replays it) - 11.2's
+   `epoch = run_jumps >> 2` is replaced by `run_jumps` itself. *"They
+   should almost never try to move you backwards; and if they do, they give
+   much bigger rewards"*: BACKWARD is a target deeper than the origin
+   (lanes to REGULUS); a draw under `BACK_P` 16/256 picks one, and it pays
+   x `BACK_MULT` 2 (both PROPOSED) - REGULUS-SPEC 24.4.1.
+2. **IN-SYSTEM missions FAIL if the player leaves the system**;
+   CROSS-SYSTEM missions LAPSE by lanes counted from the next target
+   (`MD_LIMIT` is slack past the shortest way, counted again at each new
+   target) - 24.7.
+3. **Pay scales by tier WITH randomness inside the tier**, seeded and fixed
+   at acceptance: `scale(V0) x (28 + r) / 32`, r 0..7 - 24.8.
+4. **Reputation**, built cheaply and LAST, as its own wave **M4R**: 6 bytes
+   (`RRRN_STAND`), moved by `rep`, read by (a) a station price modifier,
+   (b) docking refused at or below a floor, recoverable by a fine that
+   only that faction's stations ask, (c) TRUSTED faction offers and
+   `ifrep`. Its bytes are reported apart; past about 600 bytes of code it
+   stops at the design - 24.10.
+5. **DOCK step talks open before the station menu** (D8 as recommended).
+6. **A full log greys an encounter's offer**, and *"the
+   abandoned/failed/finished don't count against this. They can push
+   out"*: only ACTIVE missions count toward the six. Built as: every
+   ending frees its slot at once (24.7), so there is nothing ended to push.
+7. **A step talk that ends without `mstep` at an ARRIVE/SHORT step is
+   FAILED** (*"How would this happen? But ok"*): the packer REFUSES a step
+   talk with a path to END and no `mstep` unless the talk says `failend`,
+   so it is an authoring error caught at build time; the run-time rule is
+   the backstop - 24.2, 24.6.
+
+Also (from before): 6 active + a 7th slot for the endgame; no per-mission
+seen bits; mission cargo ejected = cancelled; planets are just event
+places; comedy in the writing only.
+
+**Departures found while building** (each is in REGULUS-SPEC 24):
+- the log entry's `ML_REC` is the header's POOL INDEX (`ML_HDR`), its set
+  id the check - one multiply instead of a set walk in every module;
+- mission crates are items 232..238 (D7's 240..246 are the armoury's
+  instances);
+- the NAME table sits at the END of a set, reversed, so nothing that reads
+  a set's front moves;
+- `SF_MSN` is 04h (02h is THE BASE's `SF_BASE`);
+- the rivals are RELATIONS' most hostile, lowest id of a tie (GORSE ->
+  SCALLYWAGS and KLANG -> ORG, where 8.1's example list read ORG and FEDS);
+- `MS_WHERE` is the missions' own six relations (24.4.1), not INTEL's WHERE
+  with two added: INTEL's candidates must LACK a kind, a mission's must
+  not;
+- NAV's notes go through `RF_LOST`'s link text: the 31 numbered notes are
+  full.
+
+---
+
+## 22. THE STORIES (checked = built and seen; the rest planned)
+
+- [x] M1: SPEC 24 written; `rrmsn.py` the reference; the pack takes
+  triggers 4 and 5 and names; `rrtalk` builds the ops; the RUN block +80,
+  SAV v14, STATE 11 KB, `RR_ABI` 137; trade goods a flag test; `I_MSN`.
+  BUILT host-side (t_regulus_msn). The ops stay RESERVED in `rrtalk` (a
+  shipped talk may not name them) until M2's guest code, so the MISSIONS
+  set (`rrenc.MSN_SET`, art/encounters/missions.txt) is built by the host
+  row in drafts mode and is NOT in REGULUS.ENC yet.
+- [ ] M2: a talk-given mission (m5's shape) is taken, its step fires at its
+  place, it completes; eject cancels; lanes lapse; leaving fails an
+  in-system one
+- [ ] M3: `L` shows the log; Enter goes to the target; `!` and the diamond;
+  Del abandons
+- [ ] M4: MISSIONS lists up to 3 offers that change every visit; DOCK
+  steps; m1-m4 play
+- [ ] M4R: standing moves prices, refuses docking (a fine reopens), gates
+  TRUSTED offers
+

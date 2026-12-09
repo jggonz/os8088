@@ -4054,6 +4054,14 @@ SOAK = [
         "rrenc.guest_open to its bytes, the expansion the prototype's byte "
         "for byte; red arm: a base of zeros saves under 2%"),
     # (2026-12-09: measured 2.4 s wall on a loaded 4-core box)
+    Row("t_regulus_msn", "soak", py("tests/unit/t_regulus_msn.py"), 1.0,
+        "REGULUS-SPEC 24: the MISSIONS' host reference (tools/rrmsn.py) and the "
+        "pack's mission records - its selfcheck; the MISSIONS set's headers and "
+        "steps in order, the names at the set's end, the pack read back; the "
+        "hold's flag test (no mission crate is trade goods); RRRN_MSN's place; "
+        "every mission offered from every station of 4 galaxies forward, the pay "
+        "inside the tier's window; red arms: a step talk ending with no mstep, "
+        "0 steps, a draw after a KILL step, a long name are refused"),
     Row("t_regulus_enc", "soak", py("tests/unit/t_regulus_enc.py"), 3.0,
         "REGULUS-SPEC 23: the ENCOUNTERS' host reference (tools/rrenc.py; "
         "the guest is regulus-enc-exact's) - its selfcheck; over 4 galaxies the arrival "
