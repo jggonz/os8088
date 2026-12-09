@@ -4306,6 +4306,17 @@ SOAK = [
         "that leaves THE BASE out, must diverge",
         needs=("nasm", "unicorn")),
     # (2026-12-09: measured 5.4 s wall on a 4-core box, the tree reused)
+    Row("regulus-dturn", "soak", py("tests/unit/t_regulus_dturn.py"), 36.0,
+        "REGULUS-SPEC 12.5.1.1: the DUST TURN is what the ship is OWED. rrsim.DustTurn "
+        "over every class (one to three axes held 20,000 ticks: at most 1/16 from tick to "
+        "tick; n x s never past a whole step; random holds: published - paid IS the lag, "
+        "bounded); FLT's fl_sim in the ASSEMBLED rrflt.bin under unicorn's 8086 against "
+        "rrsim.tick and DustTurn tick by tick - the block equal (the simulation untouched) "
+        "and SC_dpitch/yaw/roll equal - Up, Up+Left, Roll+Left, all three, every class's "
+        "random holds; Up+Left the same every tick. Red arm: the pitch sign's `xor dh, 3` "
+        "made a no-op must part guest and reference (DTURN_BIN/DTURN_ASM hold the "
+        "same-every-tick check to another tree: the one before fails it)",
+        needs=("nasm", "unicorn")),
     Row("regulus-civil-exact", "soak", py("tests/unit/t_regulus_civil.py"), 6.0,
         "REGULUS-SPEC 22.15: FLT's CIVIL SHIPS in the ASSEMBLED rrflt.bin "
         "under unicorn's 8086, fl_sim by label against rrsim.tick, both "

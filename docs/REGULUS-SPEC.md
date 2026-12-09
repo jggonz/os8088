@@ -5261,10 +5261,15 @@ writes; `RRSC_NDUST` likewise.
 `FL_NDUST12`: the packet's first 12 of R3D's particles; the other four keep
 their places in SCENE and come back where they were), and each packet carries what the ticks
 since the last one did: `RRSC_MOVE` = the sum of `pspeed` over those ticks
->> 8 (half-metres), and `RRSC_YAW`, `RRSC_PITCH`, `RRSC_ROLL` = the turns
-the player made, each `10430 >> k` for the shift `k` that turn used
-(`turn_k` for a whole step, `turn_k + 1` for a half, 12.5.1: a radian in
-1/65536 turn, shifted like the turn itself), positive for nose right, nose up and right wing down.
+>> 8 (half-metres), and `RRSC_YAW`, `RRSC_PITCH`, `RRSC_ROLL` = the turn
+the player's ship was OWED on each axis (12.5.1.1: per tick and held axis
+`turn_rate` x a half step's angle / 256, held to the turns actually PAID -
+each `10430 >> k` for the shift `k` that turn used -
+`turn_k` for a whole step, `turn_k + 1` for a half, 12.5.1: a radian in
+1/65536 turn, shifted like the turn itself), positive for nose right, nose
+up and right wing down, the lag kept bounded. Up to 2026-12-09 they were
+the paid turns themselves, one axis a tick, which walked the dust in a
+staircase.
 The tick accumulates them in FLT's scratch (`SC_dmov`, `SC_dyaw`, ...),
 OUTSIDE the simulation block and its CRC; FRAME publishes and clears them,
 and leaves `RRSC_DUST` and `RRSC_DSEED` alone.
@@ -5437,6 +5442,93 @@ the rule's own code is ~370 cycles a tick with any axis held (three axes,
 which turned every tick before too: +0.7k a frame). About 1% of a frame at
 the mean, under 2% in the worst tenth. `rrsim.py ops`' worst-case tick
 estimate: 12,928 -> 13,288.
+
+### 12.5.1.1 The dust turns by what is OWED (cosmetic, 2026-12-09)
+
+The owner's report: holding two axes (Up and Left), the dust jitters. The
+rule above pays ONE axis a tick, so at one tick a frame a held Up+Left
+published pitch, yaw, pitch, yaw ... and R3D (`r3_dstep`) moved every dust
+particle by that frame's paid turn: a staircase, where the objects - turned
+by the same paid steps, but far fewer and sparser on the glass - read as a
+line. The simulation is unchanged (no `RR_SIMVER`, no recording moves);
+only what FLT adds to `SC_dpitch`, `SC_dyaw`, `SC_droll` changes
+(`rrsim.DustTurn` is the reference, word for word):
+
+- **What is owed.** Per tick, each HELD axis (12.5.1's sense) publishes `s
+  = rate x 163 >> (turn_k + 3)` in its direction: `rate` / 256 half steps,
+  a half step's angle being `10430 >> (turn_k + 1)` and 163 = 10430 / 64
+  (`FL_DMUL`; an 8-bit multiply, under 16 bits for any byte rate). `rate`
+  is `turn_rate`, CLAMPED with three axes held to `FL_DRATE3` = 170 = 512 /
+  3: the rule pays at most a whole step (512/256 half steps) a tick, so
+  three held axes are paid less than 3 x `turn_rate` once that passes 512
+  (the fastest class owes 171 x 3 = 513), and the dust must never outrun the
+  objects - `n x s` never exceeds a whole step's angle, for every byte rate
+  and every `turn_k` (`t_regulus_dturn`). One or two axes cannot reach it.
+- **What was paid.** A paid turn (12.5.1) no longer goes to the dust: it is
+  taken off its axis's LAG, `SC_dlag` (one word an axis: published - paid,
+  1/65536 turn).
+- **No drift.** The lag moves by `+v` a held tick and by `-paid` a turn.
+  While it is inside the BAND - a whole step's angle, `10430 >> turn_k`,
+  either side - the value published is exactly `s`: a straight line. Beyond
+  the band a held axis's tick moves `(edge - lag) >> 6` (`FL_DLAGSH`) back
+  onto what it publishes and the lag. The long-run published total is the
+  paid total plus the lag, and the lag is bounded: the dust cannot drift
+  from the objects. The band absorbs the pay pattern's swing; the 1/64
+  absorbs drifts the swing does not - `s`'s rounding, a whole step's odd
+  unit, the round robin's long beat (CORSAIR's Up+Left: which axis is paid
+  the whole steps changes every ~400 ticks) and the rule's SYSTEMATIC
+  per-axis imbalance (KITE's 160 x 2 owes 320 a tick and is paid 1, 1, 1, 2
+  half steps, an even period, so the round robin gives one axis the halves
+  and the other a whole every other turn: 0.5 and 0.75 half steps a tick
+  where each is owed 0.625; the dust's axes follow the objects' there, a
+  little outside the band). Measured by the reference over the eight
+  classes, Up, Up+Left, Roll+Left and all three held 20,000 ticks: what a
+  tick publishes changes by at most 4.6% from one tick to the next (0 in
+  most cases; ~10/65536 turn, a fraction of a pixel); the lag stays under
+  11 half steps, held or over random holds and releases.
+- **Taps.** A hold too short to be paid (12.5.1: one tick of 171) still
+  publishes its `s`: the dust nudges where the objects do not; the lag
+  keeps it.
+- **Not held.** An axis that is not held publishes nothing and its lag is
+  left alone; nothing held at all costs what it did. `SC_dlag` is not
+  cleared per fight (STATE is zeroed at load; the lag is bounded either way
+  and the dust is a random field, so only its motion has a meaning).
+
+`t_regulus_dturn` (the row `regulus-dturn`) holds FLT to `rrsim.DustTurn`
+word for word under unicorn, with the simulation's block equal to
+`rrsim.tick`'s after every tick.
+
+### 12.5.1.2 What 12.5.1.1 measured (MartyPC, 2026-12-09)
+
+CORSAIR v a gunship, free-running flight, keys HELD, a stop at each game
+frame (`rr_mailbox`): the packet's turn and three dust particles' steps,
+before (the tree without 12.5.1.1) and after, on `os8088_5150_cga_gla`,
+`os8088_xt_vga` and `os8088_5150_herc_gla`. The open area runs ONE tick a
+frame (36 frames a second on all three), the case the staircase was worst
+in. "perp" is the rms of a particle's per-frame step across the line of
+its mean step, in pixels (one particle; the others agree):
+
+| held | published a frame, before | after | perp before: CGA / VGA / Herc | after |
+|---|---|---|---|---|
+| Up | 325, 325, 0, 325, 325, 0 ... | 217 every frame | (along: 2.5 / 2.4 / 4.1 rms) | (along 1.1 / 0.8 / 2.1) |
+| Up+Left | pitch 325 / yaw 325 / yaw 651 / pitch 325 ... one axis a frame | -217, -217 every frame | 5.4 / 5.4 / 9.3 | 0.4 / 0.2 / 0.8 |
+| Roll+Left | yaw / roll alternately | -217, +217 every frame | 3.6 / 2.2 / 4.2 | 1.8 / 1.7 / 3.2 (a roll moves a point on a circle: not a line) |
+
+The objects move as before (the simulation is unchanged): Up+Left's
+enemy steps (-35, +4), (-1, +39), (-77, +4) ... view units, one axis a
+frame - the staircase is still the objects', and 12.5.1.3's comparison
+build is the question about it.
+
+What it costs: the dust's code (`.dust` to the thrust, cycles from
+breakpoints, the median of 16; it runs only with an axis held): one axis
+held ~490, two 700-850 (850 when a lag is outside the band), three ~1,085
+- the same on the three adapters. At 36 frames a second (131k cycles a
+frame, a tick a frame) that is 0.4% / 0.6% / 0.8% of a frame; on CGA's
+15 frames a second fight (2-3 ticks a frame) under 1% too. Bytes: FLT's
+image +106 (25,247 -> 25,353: the `.dust` block 104, a `push`/`pop` 2),
+W1's idle slack 861 -> 755. No `RR_SIMVER`, no `RR_ABI`; the 56 recordings
+cannot move (`regulus-dturn`: the block equal to `rrsim.tick` after every
+tick, every class; `regulus-civil-exact` too).
 
 ### 12.5.2 `RR_SIMVER` 7's cost
 
