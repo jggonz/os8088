@@ -6915,9 +6915,10 @@ for PANNIER's hold cells, so the fuel wave's is 128. The fourth took
 fuel wave's step is 51, `fstate` and `ftime` move to 129 and 130 (a
 132-byte block), and the recordings were remade again. The final tree:
 
-- NAV 28,170 + 155, SCR 26,468 + 2,124 (its slot 29 -> 28 KB again);
+- NAV 28,170 + 155, SCR 26,538 + 2,124 (its slot 29 -> 28 KB again);
 - STN 30,454, TLK 14,257 of image + bss, STC 7,070, SHL 32,121;
-- group 1 64,360 bytes packed, one read, 153 short of a second;
+- group 1 64,406 bytes packed, one read, 107 short of a second (the last
+  merge's pod drops are 46 of the bytes since the one before);
 - the launch claim 393 KB of 454.
 
 Every
