@@ -25008,7 +25008,7 @@ spine. REGULUS.O88 278446 bytes; the 360 KB disk 275 of 354 clusters.
 `regulus-arrival`, `regulusnav`, `regulusnavkeys`, `regulusframe`,
 `regulus-pod`, `regulus-lane`, `regulusmods`, `regulus-run-save`.
 
-## 23. ENCOUNTERS: the INTERCEPT, the EVENT and the text sets they speak from (CONTRACT ONLY, 2026-12-09; normative `tools/rrenc.py`; no guest code yet - docs/plans/REGULUS-ENCOUNTERS-PLAN.md builds it)
+## 23. ENCOUNTERS: the INTERCEPT, the EVENT and the text sets they speak from (2026-12-09; normative `tools/rrenc.py`; waves E1-E2 BUILT, 23.13 - docs/plans/REGULUS-ENCOUNTERS-PLAN.md builds the rest)
 
 The owner (2026-12-09), condensed: *an encounter is being pulled out of a
 jump - at a random or a predefined spot - and a preset hail or event
@@ -25211,7 +25211,7 @@ holds the node's tier: a weighted pick. No eligible record: no event (the
 roll's hit is wasted; the counts give how often - 0.0-0.7 a run at the
 budgets measured, 23.10).
 
-**23.5.4 THE EVENT TABLE.** At a system's ENTRY - the moments `si_enter`
+**23.5.4 THE EVENT TABLE** (**AMENDED: E1-E2 keep none**, 23.13.2 1). At a system's ENTRY - the moments `si_enter`
 already uses (22.10): a lane's arrival, NEW RUN, CONTINUE - NAV builds a
 16-byte table in THE RUN'S RAM (23.6.4), a byte a POI: the pool index of
 the encounter waiting there, 0FFh none. In order:
@@ -25424,7 +25424,7 @@ Free codes after this: 0Eh-1Fh and 39h on, as before.
 | where | bytes | what | saved |
 |---|---|---|---|
 | RUN block, `RRRN_VMAP` (586) | 0 new | the WHERE YOU HAVE BEEN words (17.12.1.4) ARE the resolution bits | yes, already |
-| NAV block 132..135 (of 256; 132 used today) | 4 | `ne_state` (0 none, 1 waiting at a stand-off, 2 fired - ship pending, 3 in contact, 4 talking), `ne_rec` (the pool index), `ne_poi`, `ne_flags` | no: forfeited (23.5.6) |
+| NAV block 132..147 (of 256; 132 used before; **AMENDED at E1, 23.13.2**: 16 bytes, not 4) | 16 | `NE`: the state (0 none, 1 ARMED at a SHORT destination, 2 a TALK to open, 3 a SHIP's), the record, the POI, the trigger, the last HERE seen, the talk's node, V0, V1, and six bytes of the roll's scratch | no: forfeited (23.5.6); outside the checkpoint CRC (`rrsim.checksum` covers 132) |
 | THE RUN'S RAM | 17,488 | 23.6.4 | no: rebuilt |
 | SCENE's RRSL | 2 | `RRSL_ENC` + pad (60 -> 62 of 2,048; SCENE has 452 idle) | no |
 | `RRRN_HOOKS` | 0 (1 optional) | 23.6.7 | - |
@@ -25499,3 +25499,153 @@ in memory instead of 17, MEASURED as repeats 0.57-0.63 for an explorer
 instead of 0.76-0.79); shorter dialogs; templated text (a node naming
 `{PLACE}` and the faction instead of a copy per place); placing sets so
 one extent holds a galaxy's likely sets.
+
+### 23.13 AS BUILT: waves E1 and E2 (2026-12-09)
+
+What waves E1 (one ARRIVAL EVENT, end to end) and E2 (one non-combat
+HAIL INTERCEPT, the `SHORT` trigger) built, and where building them moved
+the contract above. Every place below that differs from 23.1-23.12 is
+marked **AMENDED** there or here; the rest of 23 stands for E3 and E4.
+
+**23.13.1 Where it lives.** NAV's `apps/regulus/rrenc.inc` (the record's
+equates, the built-in table `ne_core`, the roll, the pick, the fire, the
+SHORT arming and stand-off), included by `rrnav.asm`; SCR's half is two
+routines in `rrscrt.inc` (`ne_scr`, `ne_tk`) and two calls (`nv_hupd`,
+`nv_kcomm`): `ne_scr` opens an at-once talk, and RAISES THE SHIP'S HAIL
+once (`<NAME> C:ANSWER`, the pirate's kind of hail, so the line names the
+pilot - a CIVIL ship raises no CONTACT and so no hail of its own; the
+flag is `NE_TRIG` bit 7, `NET_HAILED`); `ne_tk` answers C with the ship's
+talk and drops the hail. The talks are `apps/regulus/art/talks/encounters.txt`.
+`tests/unit/t_regulus_encmod.py` (`regulus-enc-exact`) holds the assembled
+code to `rrenc.py`; `tests/regulusenc.py` (`regulus-event`,
+`regulus-intercept-hail`) plays both on MartyPC.
+
+| NAV moment | call | what |
+|---|---|---|
+| every run tick, before `si_tick` sets HERE's bit | `ne_check` | a SHIP's encounter over when its ship is gone and no spawn is pending; HERE changed and not open space: `ne_entry`, and a hit fires (`ne_fire`) |
+| a lane's arrival (`rrlane.inc`) | `ne_lane` | the gate arrived THROUGH rolls with `ODDS_GATE` and fires at once (23.5.4 3) |
+| SPOOL -> JUMP (`nv_t_spool`) | `ne_arm` | any live encounter left behind; the destination's entry a `SHORT` record: ARMED |
+| each jump decision point (`nv_t_jump`'s `.sd`) | `ne_stand` | ARMED and the ship within `stand` x 64 su of the destination: the fire, then a drop-out (`NV_SEG_GRACE`, `nv_dropout`) with the destination PINNED (11.7.2) |
+| `nv_dropout` | - | an ARMED state disarmed: a jump turned away before its stand-off resolves nothing (23.5.5) |
+| `nv_reinit` | `ne_reset` | NE zeroed, the last HERE taken (NEW RUN's home and CONTINUE's place roll nothing, 23.5.4 3) |
+
+**23.13.2 AMENDMENTS, and why.**
+
+1. **No EVENT TABLE (23.5.4) in E1-E2.** With no `EF_PLACED` record in the
+   pool, a place's table entry is a pure function of (seed, node, POI,
+   bit, through); `ne_entry` computes it when it is asked (the arrival, the
+   departure) and keeps nothing - `rrenc.poi_entry`, which its selfcheck
+   holds equal to `entry_table` for the core pool and a synthetic one. E3,
+   whose pool has PLACED records, builds the table in THE RUN'S RAM.
+2. **The live state is 16 bytes at NAV + 132** (`NE`, `rrnavq.inc`), not
+   4 at 132..135: the record, the POI, the trigger and the last HERE, the
+   talk's node, V0 and V1 copied out of the record (so SCR needs no record
+   access), and the roll's scratch. All of it lies past `NVB_SIZE` 132,
+   inside `RRNV_MAX` 256 and OUTSIDE the checkpoint CRC: nothing the
+   recording checks moved, so **`RR_SIMVER` does not move** (23.5.7 holds:
+   a fire marks the segment LOST), **no `RR_ABI` step and no save
+   version**: STATE's layout is unchanged (6 bytes idle, as before).
+   `rrnav.asm` asserts `NE + NE_SIZE <= NV + RRNV_MAX` and `NVB_SIZE` 132.
+3. **The talks live in the TOPIC STORE until E3** (23.7): `ER_CHUNK`
+   `CHUNK_STORE` 0FFh means "the store", `ER_NODE` the talk's `RRTK_*`
+   number in its topic. A no-ship talk speaks as nobody (`RRTS_NONE`,
+   topic STORY); a ship's as its pilot (`RRTS_PILOT`, topic PARLEY, the
+   ship's own name for `{NAME}`). `RRTS_ENC` and `RRTS_SHIP` (23.7) wait
+   for E3's chunks; nothing in TLK changed.
+4. **`ER_SHIP` 0 is the faction's own hull** as a site's ship takes it
+   (`si_civil`, `si_fight`, 22.15.5); a nonzero byte overrides the hull.
+   The ship's faction is `ER_SFAC` (0: the node's holder).
+5. **`place_class` needs kind > NEBULA for a SITE** (23.5.1): a sun's, a
+   planet's and a nebula's byte 9 is their own (the planet's world, 17.1),
+   not a site kind. `rrenc.place_class` had it wrong; the model and the
+   guest now agree.
+6. **No `spawn`/`note` op was needed** (23.8): the record's own spawn
+   places E1-E2's ships at the fire, and the talks' outcomes are the ops
+   already built (`learn`, `give`, `take`, `givecr`, `takecr`, `site`,
+   `fight`, `leave`). 23.8's ops stay reserved, their meanings pinned.
+7. **The HELD prop place (23.4.3, third bullet) is not built**: no E1-E2
+   record puts a ship AT a prop place. `ENCSURV` (a planet) places its
+   ship beside a planet, which is today's case (a planet is the sky's, not
+   a local object); every `SHORT` record keeps its place distant and
+   pinned as 11.7.2 draws it. A record with a ship at a belt, a wreck or a
+   comet arriving (an `ARRIVE` with `SP_*` at a prop class) is refused by
+   nothing yet - **E3's pack builder must refuse it until HELD is built**,
+   or build HELD.
+8. **A `SHORT` record met as an arrival fires as one**: picked at a gate
+   arrived THROUGH, or at a place the jump reached without arming (a
+   CONTINUE beside it), it fires on the arrival; its ship is placed as an
+   arrival's.
+9. **`ROUTE` intercepts are E4's** (23.4.1): folding 17.8's zone roll into
+   records changes the zone roll's draws, which is a `RR_SIMVER` and a
+   recordings question that wave owns.
+10. **A `HOLD` record's ship is the PARLEY's** (`FSPAWN_PARLEY`, 17.8): it
+    waits about 20 s (`PARLEY_T` 240 decisions) for the hail to be
+    answered, then engages; being hit engages it at once; the talk's
+    `fight` and `leave` end it as the parley's do. A `CIVIL` ship never
+    fires first; `CIVIL-FIGHTS` fires back once provoked (22.15).
+
+**23.13.3 The built-in records** (`rrenc.CORE`, `ne_core`; weights at the
+pick, 23.5.3; all tiers):
+
+| record | trigger | places | factions | spawn, faction | V0, V1 | weight |
+|---|---|---|---|---|---|---|
+| `ENCSUN` | `ARRIVE`, at once | SUN | any | none | - | 8 |
+| `ENCNEB` | `ARRIVE`, at once | NEBULA | any | none | - | 8 |
+| `ENCCOM` | `ARRIVE`, at once | COMET | any | none | - | 8 |
+| `ENCSURV` | `ARRIVE`, at the hail | PLANET | any | CIVIL-FIGHTS, MERIDIAN | 90 | 8 |
+| `ENCTRAD` | `SHORT` 24 (1,536 su) | every class but STATION | any | CIVIL, MERIDIAN | 150, 110 | 6 |
+| `ENCPATR` | `SHORT` 24 | every class but STATION | FEEDERATION's nodes | HOLD (the parley's), FEEDERATION | 40 | 12 |
+| `ENCPROS` | `SHORT` 24 | BELT, WRECK, COMET | any | CIVIL-FIGHTS, GORSE CO | 60 | 8 |
+
+**23.13.4 What it cost** (MEASURED, against the merged tree without it):
+
+| what | before | after |
+|---|---|---|
+| NAV (M2) image / bss / slot | 28,308 / 155 / 28 KB | 29,181 (+873) / 155 / 29 KB (360 idle) |
+| SCR (M3) image / slot | 26,739 / 29 KB | 26,896 (+157) / 29 KB (676 idle) |
+| TLK, the spine, STATE | - | unchanged (STATE 6 idle) |
+| the topic store | 14,176 | 15,840 (+1,664: the seven talks, packed) |
+| group 0 (the data) | 53,074, 1 read | 54,736, 1 read |
+| group 1 (the flight half) | 64,755, **2 reads** (crossed by 17.8.2's gas talk and pod) | 65,604, 2 reads |
+| THE FIRST DOOR, 5150 + CGA (Enter on the window to `rr_main`, MartyPC's guest clock) | 22.17 s, 38 int 13h reads, 475 sectors | 22.62 s (+0.45), 39 reads, 485 sectors |
+| the launch claim + spine | 386 KB, headroom 68 | 389 KB of 454, **headroom 65 KB** |
+| `regulus360.img` | 281 of 354 clusters | 283 of 354 |
+
+The 23.12 estimate for NAV (+1.1-1.4 KB) was the whole design's; E1-E2
+without the table, the pool, the directory or the HELD place cost +873.
+
+**23.13.5 The EVENT and the LAND offer, on the glass** (MartyPC, VGA, CGA
+and a lone Hercules, `regulus-event`). The planet's offer `ENTER:LAND
+<NAME>` (the LAND placeholder, a planet's `IA_LAND`) stays: a CIVIL ship
+raises no CONTACT, and the offers are suppressed only in contact. The
+ship's hail takes the message line about 1 s after the arrival (`RUSH
+C:ANSWER`, `NVP_PDELAY`) and the line shares it with the offer after that
+(on CGA the frame 20 ticks after the hail showed `ENTER:LAND DUNOS`
+again); once the ship has gone the line is `ENTER:LAND DUNOS` alone. C
+answers the ship and Enter the planet, so the two never take one key.
+Left as it is: when LAND is built, it should not be offered while an
+encounter's ship holds there (`NE_STATE` 3), so the player meets the ship
+first - one test in the offer's predicate.
+
+**23.13.6 For E3 and E4.**
+
+- The record's shape, `CHUNK_STORE` and the talk reference (`ER_CHUNK`,
+  `ER_NODE`) are E3's to keep: a pack record's `ER_CHUNK` is a set-relative
+  chunk and `ER_NODE` a node in it; `ne_fire` reads the record through SI
+  in `ne_core` (`ES`), so a pool in THE RUN'S RAM changes that one base and
+  `.walk`'s.
+- Building the talks into the topic store RENUMBERED the STORY and PARLEY
+  topics' existing nodes (`encounters.txt` sorts before `hails.txt`,
+  `parley.txt`, `sites.txt`, `story.txt`): every reader takes the
+  `RRTK_*` equates or `rrtalk.START`, so nothing broke, but a recording or
+  a row that typed a node number would. E3 moves the words out again.
+- **Encounters now happen in every run**, so a MartyPC row that flies to
+  places, or through lanes, in a run meets them where `rrenc.poi_entry`
+  says: `tests/regulusgen.py`'s `calm` now sets every built-in weight to 0
+  (`enc_weights`), and a row about something else that flies without
+  `calm` should call `enc_weights(m, p, 0)`. At seed 2A17 the home system's
+  entries are SUN 0 `ENCTRAD`, PLANETS 1 and 3 `ENCSURV`, PLANET 5 and the
+  BEACON 7 `ENCTRAD`; its home's lanes (to nodes 2 and 6) arrive through no
+  firing gate. Seed 1234's home lanes to nodes 1 and 3 do, if they arrive
+  through gates 11 (`ENCTRAD`, `ENCPATR` - the patrol engages after its
+  patience).

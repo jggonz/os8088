@@ -60,6 +60,32 @@ NP_MK       equ NP + 464        ; 6 x 8: the marker list (RRSNM_* layout)
  %error "rrnav: NAV's derived scratch outgrew RRST_NPRIV"
 %endif
 
+; THE LIVE ENCOUNTER (REGULUS-SPEC 23.9; rrenc.inc): 16 bytes past the NAV
+; block's CRC'd NVB_SIZE, inside RRNV_MAX - not in the checkpoint CRC, not
+; saved (a CONTINUE forfeits an event in progress, 23.5.6). NAV writes it;
+; SCR reads it and takes a talk it opens
+NE          equ NV + 132            ; (rrnav NVB_SIZE: asserted below)
+NE_STATE    equ NE + 0              ; db NES_*
+NE_REC      equ NE + 1              ; db the record (ne_core's index)
+NE_POI      equ NE + 2              ; db its place
+NE_TRIG     equ NE + 3              ; db the record's ER_TRIG byte (its flags)
+NE_LAST     equ NE + 4              ; db HERE as the arrival check last saw it
+NE_NODE     equ NE + 5              ; db the talk's first node (SCR opens it)
+NE_V0       equ NE + 6              ; dw the talk's V0
+NE_V1       equ NE + 8              ; dw ...V1
+NE_SEED     equ NE + 10             ; dw the roll's stream (scratch)
+NE_I        equ NE + 12             ; db the POI being asked (scratch)
+NE_CLS      equ NE + 13             ; db its place class (scratch)
+NE_ODDS     equ NE + 14             ; db its odds; then the pick's x (scratch)
+NE_THRU     equ NE + 15             ; db 1: arrived THROUGH it (scratch)
+NE_SIZE     equ 16
+NES_NONE    equ 0
+NES_ARMED   equ 1                   ; a SHORT waits on the jump to NE_POI
+NES_TALK    equ 2                   ; fired, no ship: SCR opens the talk at once
+NES_SHIP    equ 3                   ; fired, its ship placed: C opens the talk
+NET_HAILED  equ 80h                 ; (NE_TRIG bit 7, SCR's: the ship has hailed;
+                                    ; ne_fire writes NE_TRIG fresh, clearing it)
+
 ; the NAV block's flags (rrnav.py NVF_*; rrnav.inc checks each against it)
 NVF_OVERLAY equ 1               ; the overlay
 NVF_CONTACT equ 2               ; an enemy in contact

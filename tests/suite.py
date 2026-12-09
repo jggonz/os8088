@@ -4045,8 +4045,8 @@ SOAK = [
         "read as another, a dropped condition lets a broke player pay"),
     # (2026-12-09: measured 2.4 s wall on a loaded 4-core box)
     Row("t_regulus_enc", "soak", py("tests/unit/t_regulus_enc.py"), 3.0,
-        "REGULUS-SPEC 23: the ENCOUNTERS' host reference (tools/rrenc.py, "
-        "no guest code yet) - its selfcheck; over 4 galaxies the arrival "
+        "REGULUS-SPEC 23: the ENCOUNTERS' host reference (tools/rrenc.py; "
+        "the guest is regulus-enc-exact's) - its selfcheck; over 4 galaxies the arrival "
         "roll's entry tables a pure function (built twice, equal), a place "
         "been to rolls nothing and leaves the rest alone, the run-start set "
         "roll the seed's alone and inside the run's RAM, every chunk an ENC "
@@ -4231,6 +4231,19 @@ SOAK = [
         "for byte as rrsite.arrive, and a provoked civil ship's RRRN_CIVF "
         "bit as rrsite.provoked; red arms: the CIVF `or` gone, nv_civil's "
         "hulls swapped",
+        needs=("nasm", "unicorn")),
+    # (2026-12-09: measured 4.5 s wall on a 4-core box, the tree reused)
+    Row("regulus-enc-exact", "soak", py("tests/unit/t_regulus_encmod.py"), 5.0,
+        "REGULUS-SPEC 23 (E1-E2): NAV's ENCOUNTERS (rrenc.inc) in the "
+        "ASSEMBLED rrnav.bin under unicorn's 8086 - the built-in table "
+        "ne_core byte for byte as rrenc.core_bytes; ne_entry against "
+        "rrenc.poi_entry at every node and POI with WHERE YOU HAVE BEEN "
+        "empty and patterned, through and not; ne_check firing an ARRIVAL "
+        "(state, the bit, the segment LOST, the spawn's profile and "
+        "faction) once, and not again after away-and-back; ne_arm arming "
+        "only a SHORT destination and ne_stand firing only inside the "
+        "stand-off. Red arms: ROLL_SALT doctored, and the bit's test "
+        "skipped, must diverge",
         needs=("nasm", "unicorn")),
     # (2026-12-09: measured 5.4 s wall on a 4-core box, the tree reused)
     Row("regulus-civil-exact", "soak", py("tests/unit/t_regulus_civil.py"), 6.0,
@@ -4817,6 +4830,34 @@ SOAK = [
         "gate ... gets you a station's docking-request dialog'): nv_ktalk "
         "sent the gate to nv_tkstn - the node a STNSCW HAIL",
         needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-09: measured 73 s wall on the XT's VGA, 4-core box)
+    Row("regulus-event", "soak", py("tests/regulusenc.py", "--leg", "event"), 80.0,
+        "REGULUS-SPEC 23.13 (ENCOUNTERS E1, ARRIVAL EVENTS): a real NEW RUN "
+        "2A17 on the XT's VGA, LEAVE, the zones calmed; the entries "
+        "rrenc.poi_entry's. ENCSUN alone weighted: the map's J to the SUN - "
+        "on the arrival its talk opens AT ONCE (mode HOLD, RRTK_ENCSUN, "
+        "nobody speaking), the place's WHERE YOU HAVE BEEN bit set; the "
+        "shipped weights: J to the PLANET - a MERIDIAN survey tender (CIVIL) "
+        "there, its pilot's hail `<NAME> C:ANSWER` on the line, the player "
+        "untouched 6 s on (it holds), C its talk (the pilot's, RRTK_ENCSURV, "
+        "V0 90), JUST PASSING: LEAVE, the tender gone; J home and back: "
+        "nothing. Red (ENCRED=1, every weight 0): the sun's talk and the "
+        "tender FAIL. --machine for CGA and Hercules",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-09: measured 48 s wall on the XT's VGA, 4-core box)
+    Row("regulus-intercept-hail", "soak", py("tests/regulusenc.py", "--leg", "hail"), 55.0,
+        "REGULUS-SPEC 23.13 (ENCOUNTERS E2, the SHORT INTERCEPT): a real NEW "
+        "RUN 2A17 on the XT's VGA, LEAVE, the zones calmed, the shipped "
+        "weights; the map's J to the BEACON (POI 7, ENCTRAD): the jump drops "
+        "out SHORT of it - open space, the destination still the beacon, a "
+        "MERIDIAN free trader (CIVIL) there, its bit already set - its "
+        "pilot's hail on the line, the player untouched 6 s on, C its talk "
+        "(RRTK_ENCTRAD, V0 150, V1 110), NO THANKS: LEAVE, the trader gone; "
+        "J again: the beacon ARRIVED at, nothing fires. Red (ENCRED=1): the "
+        "jump arrives at the beacon - FAIL. --machine for CGA and Hercules",
+        needs=("marty", "nasm", "unicorn"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-dockface", "soak", py("tests/regulusdockface.py"), 90.0,
         "REGULUS-SPEC 21.8.1 (THE DOCKMASTER'S FACE): a real NEW RUN on CGA, "
