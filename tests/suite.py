@@ -4329,6 +4329,19 @@ SOAK = [
         "HERE's record byte for byte. Red arms: the draw's LCG, a good's "
         "value, the key's shift and the restore, each doctored, must diverge",
         needs=("nasm", "unicorn")),
+    # (2026-12-09: measured 1.3 s wall on a 4-core box, the tree reused)
+    Row("regulus-msn-exact", "soak", py("tests/unit/t_regulus_msnmod.py"), 2.0,
+        "REGULUS-SPEC 24 (M2): the MISSIONS' shared code (rrmsnc.inc) as "
+        "ASSEMBLED in rrtlk.bin and rrnav.bin under unicorn's 8086, THE "
+        "RUN'S RAM rrenc.ram_load's image of the shipped pack: ms_scale at "
+        "every tier; ms_offer for every shipped header from every node of 4 "
+        "galaxies (the node, BACKWARD, the ordinal, the pay, V1); ms_accept "
+        "and ms_adv through every step (the log entry, the lanes); TLK's "
+        "canmsn greys and mission; ms_end's sweep, count and said line; "
+        "NAV's ne_mlane (in-system FAILED, lanes, LAPSED) and ne_mgone "
+        "(KILL killed and not, GONE) - each against tools/rrmsn.py. Red "
+        "arms: BACK_P's compare and ms_lanes' slack doctored must diverge",
+        needs=("nasm", "unicorn")),
     Row("regulus-intel-sites", "soak", py("tests/unit/t_regulus_isite.py"), 3.0,
         "REGULUS-SPEC 22.14: INTEL x SITES as ASSEMBLED, under unicorn's 8086 "
         "(t_regulus_intel's harness): NAV's si_dig writes rrsite.digest; "

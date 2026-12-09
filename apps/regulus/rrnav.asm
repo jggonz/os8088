@@ -333,6 +333,9 @@ nv_tanks:
 %include "rrfacts.inc"             ; the facts of a system seen (21.14)
 %include "rrsite.inc"              ; the sites (REGULUS-SPEC 22, RR_ABI 114)
 %include "rrencdir.inc"            ; REGULUS.ENC's directory (rrenc.py, 23.14.2)
+%define MS_ADV                          ; the missions' log (REGULUS-SPEC 24):
+%define MS_OWNDIST                      ; its advance and its endings (MSCALL)
+%include "rrmsnc.inc"
 %include "rrenc.inc"               ; the encounters (REGULUS-SPEC 23, E1-E3)
 
 ; =============================================================================
