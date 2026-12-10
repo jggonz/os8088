@@ -72,7 +72,10 @@ caught by something that is not the gate:
     PLAN.md D6): tools/rrdups.py's bytes per include held twice by the
     co-resident modules, off the build's listings, each at HELD2 exactly -
     more fails, fewer fails until HELD2 is lowered. Red arms: SND with
-    rrgeom.inc assembled in; SCR with NAV's arithmetic as source again.
+    rrgeom.inc assembled in; SHL with all of rrsim.inc (H1), with its
+    own presets (H2); SCR with
+    NAV's arithmetic as source again (N1); FLT with the derived ship,
+    its tables and the engine records as source again (F1).
 
 Every independent check also has a red arm: the audit is run again over
 doctored copies, and each must be refused naming what was done to it.
@@ -326,13 +329,16 @@ HELD2 = {
     # STN took rrstcf.inc 2,255, rrstn.inc 1,895, rrstncd.inc 967 and
     # rrstcx.inc 251 to 0, rrarms.inc 1,393 -> 228, rrmsnc.inc 1,275 ->
     # 1,000, rrdtab.inc 494 -> 342 and rrhops.inc 146 -> 136: 6,970 bytes)
-    "rrsim.inc": 1440,      # the presets in FLT and SHL (H1 took 404): H2
+    # (F1, REGULUS-SPEC 12.7.13.1, RR_ABI 147: FLT far-calls STN's
+    # rd_derive - rrderive.inc 1,141 -> 72, rrdtab.inc 342 -> 152 and
+    # rrarms.inc 228 -> 0, FLT's rrw_rec read by nothing else: 1,487 bytes)
+    # (H2, REGULUS-SPEC 3.2, RR_ABI 147: SHL reads FLT's presets out of
+    # FLT's image - rrsim.inc 1,440 -> 0)
     "rrnav.inc": 271,       # NAV's strings in SCR (N1 took 1,338: 17.21.1)
-    "rrarms.inc": 228,      # rrw_rec in FLT and STN: H2
     "rrmsnc.inc": 1000,     # the missions' shared routines (24)
-    "rrderive.inc": 1141,   # FLT's derived ship, SHL's rd_reprieve: F1
+    "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
     "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
-    "rrdtab.inc": 342,      # the derivation's tables, three times: F1
+    "rrdtab.inc": 152,      # the derivation's tables, SHL's (F1 took FLT's 190)
     "rrnamet.inc": 382,     # rg_name's tables in NAV and SHL
     "rrname.inc": 229,      # rg_name in NAV and SHL
     "rrstnrec.inc": 212,    # sr_find, sr_make: NAV, SCR, STN
@@ -396,14 +402,15 @@ STORE_KB = (15,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
             "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
             "2026-12-09): +112, HAILS' BARRED talk - 14,432 bytes")
-STN_BYTES = (56731, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (56749, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
              "its history to 145, is in git: tests/unit/t_regulus_budget.py "
              "before RR_ABI 146). The talk rolls' R2-R4 (REGULUS-SPEC 20.14) "
              "are expected to raise this by ~830 - a raise names its bytes "
-             "here, as TLK's did")
+             "here, as TLK's did. RR_ABI 147 (F1, 12.7.13.1): +18, STN's "
+             "export row to FLT 10, verb 6's word 2, RRC_LSTN 6 - 56,749")
 
 
 def shl_map(src, rrgen):
@@ -1062,6 +1069,14 @@ def main():
         x.startswith("rrsim.inc is held twice by") and "at most" in x
         for x in held2_bad(red)), "H1's red arm: SHL with all of rrsim.inc "
         "again is refused", red and "; ".join(held2_bad(red)))
+    # H2 (3.2): SHL reads FLT's presets out of FLT's image (RRC_LFLT) -
+    # none of its own; the red arm is SHL with its presets again
+    doc = src.replace("%define FSIM_NOPRESETS", "%define FSIM_NOPRESETS_OFF", 1)
+    red = held2_red(d, rrgen, "rrshl", doc)
+    check(doc != src and red is not None and any(
+        x.startswith("rrsim.inc is held twice by 1440") and "at most 0" in x
+        for x in held2_bad(red)), "H2's red arm: SHL with its own copy of the "
+        "presets again is refused", red and "; ".join(held2_bad(red)))
     # N1 (17.21.1): SCR far-calls NAV's arithmetic; the red arm is SCR with
     # it as SOURCE again - rrnavm.inc whole, NAV's tables, rrfuel.inc
     src = open(os.path.join(ROOT, "apps", "regulus", "rrscr.asm")).read()
@@ -1074,6 +1089,20 @@ def main():
                                   x.split()[0] in ("rrnavm.inc", "rrnav.inc", "rrfuel.inc")) == 3,
           "N1's red arm: SCR with NAV's arithmetic, its tables and jump fuel's "
           "stock as source again is refused, all three", red and "; ".join(held2_bad(red)))
+    # F1 (12.7.13.1): FLT far-calls STN's derivation; the red arm is FLT
+    # with it as SOURCE again - rrderive.inc, rrdtab.inc and rrw_rec
+    src = open(os.path.join(ROOT, "apps", "regulus", "rrflt.asm")).read()
+    doc = (src.replace("%define RRARMS_NOREC\n", "%define RD_STOCK fs_pship0\n"
+                       "%define RD_WREC rrw_rec\n%define RD_NOREP\n", 1)
+              .replace(" %error \"rr_etier's records are FLT's mounts\"\n%endif\n",
+                       " %error \"rr_etier's records are FLT's mounts\"\n%endif\n"
+                       "%include \"rrdtab.inc\"\n%include \"rrderive.inc\"\n", 1))
+    red = held2_red(d, rrgen, "rrflt", doc)
+    check(doc.count("rrderive.inc") > src.count("rrderive.inc") and red is not None and
+          sum(1 for x in held2_bad(red) if "at most" in x and
+              x.split()[0] in ("rrderive.inc", "rrdtab.inc", "rrarms.inc")) == 3,
+          "F1's red arm: FLT with the derivation, its tables and the engine "
+          "records as source again is refused, all three", red and "; ".join(held2_bad(red)))
     # B3: THE PACKED STORE (19.11.5) - the store the build laid, and the
     # same layout with every topic kept whole (the red arm) above the line
     import rrtext as X

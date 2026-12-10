@@ -398,12 +398,12 @@ far call for 72 bytes is a bad trade, rule 2 or not), `nv_sdec`, and SCR's
 | S1 TLK into STN | (c) | ~7,150 | M4 39 + M5 18 -> one ~50KB | ESTIMATED (parts MEASURED); DECIDED |
 | S1b STC into STN | (c) | 756 | + M6 8 -> the merged STN ~56.6KB: M4 + M5 + M6 65 -> ~56 | MEASURED parts; RECOMMENDED (Q2) |
 | N1 NAV for SCR | (b) | 2,328 (SCR image; NAV +107, bss +36) | M3 30 -> 28 | MEASURED, BUILT (`RR_ABI` 145) |
-| F1 FLT calls the derivation | (b) | ~1,250 | W1 26 -> 24-25 | ESTIMATED; DECIDED |
+| F1 FLT calls the derivation | (b) | 1,479 (FLT image; STN +18, the spine +30) | W1 26 -> 24 | MEASURED, BUILT (`RR_ABI` 147) |
 | the links (`RRC_SIZE` 52 -> 60) | | ~-70 | 8 bytes in each of ~9 resident context blocks | ESTIMATED |
 | P1 the pod | (a) | 551 | MODELS (no row) | MEASURED |
 | H1 SHL's dead tables | trim | 404 | M1 (no row; idle 21 -> 425) | MEASURED |
 | **planned** | | **~12,240** | **carve ~-12 to -13KB: headroom 20 -> ~32KB** | |
-| H2 presets | (a) | ~1,400-1,800 | M1 (and M4) | TAKEN; re-measured after F1 |
+| H2 presets | (a) | 1,374 (SHL need; others +2 each, the spine +16) | M1 45 -> 44 | MEASURED, BUILT (`RR_ABI` 147); STN's 384 not taken |
 | N1's extensions | (b) | ~1,000-1,300 | | optional |
 
 Without S1b the planned total is ~11,480 and the carve ~-12KB.
@@ -578,11 +578,30 @@ reaches the integration branch as major work.
 
 ### Wave 4 - F1 (~1.25KB)
 
-- [ ] SPEC: 12.7.13's "one source, assembled into both" becomes "STN's,
+- [x] SPEC: 12.7.13's "one source, assembled into both" becomes "STN's,
       far-called by FLT at the same two points"; STN's export row; the
-      image-only proof.
-- [ ] FLT loses `rrderive.inc` and `rrdtab.inc`; `fl_shipin` and
+      image-only proof. **BUILT** (12.7.13.1, 2, 3, 3.1, 5.1, 19.13.4;
+      `RR_ABI` 147).
+- [x] FLT loses `rrderive.inc` and `rrdtab.inc`; `fl_shipin` and
       `fl_derive` call the thunk; STN's row sets DS from FLT's `RRC_LSTN`.
+      **BUILT**: no thunk - one export, so FLT calls `call far [rr_ctx +
+      RRC_LSTN]`, the link's first two words being the far pointer to row
+      0; STN's verb 6 `stx_jt`, a 10-byte row; `rr_bindall`'s `rr_blink`
+      writes both links from residence. **And `rrw_rec` left FLT too**
+      (`RRARMS_NOREC`): the plan said FLT's enemies read it, but they read
+      `rr_etier`'s own records - only the derivation read it (-228 more).
+      MEASURED (`make regulus`): FLT 25,182 -> **23,703** image
+      (**-1,479**), W1 26 -> **24 KB**; STN +18; every other module +6
+      (`RRC_LSTN`); the spine +24 image, +6 bss; **the launch claim 405 ->
+      403 KB, headroom 31 -> 33 KB**; held twice 5,858 -> **4,371**
+      (-1,487); `REGULUS.O88` 256,580 -> 255,620 (-960).
+- [x] The image-only proof: `t_regulus_save` lays STN beside FLT with
+      its bss NOT zeroed and fails on any write into STN's segment or read
+      of its bss, on every case (360) - red arms: the derivation writing
+      STN's first bss byte, `RRC_LSTN` naming FLT's segment for STN's data,
+      STN's `rd_wup`/`rd_ld` made a `ret`; the ratchet's red arm FLT with
+      the three includes as source again (all three refused). Seen red on
+      the host, the rows NOT run (the final pass).
 - Verify: `t_regulus_save` against `rrship.derive_ship` through the call,
   from a CONTINUE with STN never loaded; a black-box replay byte-identical
   before and after.
@@ -593,11 +612,38 @@ reaches the integration branch as major work.
 
 ### Wave 5 - H2 (~1.4-1.8KB), re-measured first
 
-- [ ] Re-measure with `rrdups.py` after Wave 4; the cheap form (SHL reads
+- [x] Re-measure with `rrdups.py` after Wave 4; the cheap form (SHL reads
       FLT's presets through a link) if the sites allow it, STN's
-      `stn_stats` only if the re-measure says so.
+      `stn_stats` only if the re-measure says so. **Re-measured** (F1's
+      tree): `rrsim.inc` 1,440 held twice (FLT, SHL: `fs_pship0-7` 384 +
+      `fs_eship0-21` 1,056), `stn_stats` 384 (the same bytes as
+      `fs_pship0-7`, in `rrstn.inc`, so not in `rrdups`' table), and
+      `rrw_rec` 0 (F1 took FLT's). **SHL's sites**: `sh_sel` alone, read
+      by the model byte and the five stat bars (`sh_svals`) - so `sh_sel`
+      copies the preset into a 48-byte bss buffer and no reader changes.
+      **BUILT, the cheap form** (REGULUS-SPEC 3.2, `RR_ABI` 147): a dw
+      link `RRC_LFLT` (FLT's data segment, from residence) and
+      `RRFLT_PRESETS` (FLT's `dw fs_pship0, fs_eship0` right after its
+      context block - SHL, assembled apart, cannot know FLT's offsets);
+      `rrsim.py emit`'s second fence `FSIM_NOPRESETS`. No carve row, no
+      member, so no carve rounding to pay. MEASURED (`make regulus`): SHL
+      32,748 + 12,915 -> **31,326 + 12,963** (**-1,374** need: -1,422
+      image, +48 bss), M1 **45 -> 44 KB**; FLT +6, every other module +2,
+      the spine +14/+2; **the launch claim 403 -> 402 KB, headroom 33 ->
+      34 KB**; held twice 4,371 -> **2,931**; `REGULUS.O88` 255,620 ->
+      255,220. Red arms: `t_regulus_save`'s `sh_sel` check with
+      `RRC_LFLT` 48 bytes off; the ratchet with SHL's presets back - both
+      seen red on the host.
+- [ ] **STN's `stn_stats` NOT taken** (recorded in REGULUS-SPEC 3.2): ~376
+      bytes net (an override of DS round `rd_derive`'s one `rep movsw`,
+      ~8), no rung, but every host emulation of STN's derivation
+      (`t_regulus_stn`, `_intel`, `_msnmod`, and `_save`'s FLT case) would
+      have to lay FLT beside STN, and `rd_derive` - entered from FLT
+      through F1's row - would read a third module's image. The owner's
+      call: it is worth taking the next time STN's 64KB room is short.
 - Rows: `t_regulus_budget`, `regulus-newrun`, `regulus-title`,
-  `regulusflight`, `t_regulus_save`, `regulusmega`.
+  `regulus-gen-setup` (SETUP's rows, `sh_sel`), `regulusflight`,
+  `t_regulus_save`, `regulusmega`.
 
 ### After the last wave
 

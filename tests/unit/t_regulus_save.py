@@ -38,11 +38,17 @@ routines can be entered NEAR:
     the SHIP RECORD every save writes - against `ship_record` on random FLT
     blocks; `sh_tbox` - the front screen's SLOT box - against
     `rrship.box_lines` for every slot state; `sh_pay` against `run_end`'s
-    META;
+    META; `sh_sel` - SETUP's ship preset - read out of FLT's image laid
+    beside SHL through RRC_LFLT (REGULUS-SPEC 3.2: SHL holds no preset),
+    on every YOU class and ENEMY;
   * FLT (rrflt.bin): `fl_shipin` - a CONTINUE's ship applied in fl_setup -
     against `ship_apply` on every class's fresh block and records good and
     hostile (another class, not SET, hull 0, values over the class's), with
-    and without the CONTINUE's scenario flags;
+    and without the CONTINUE's scenario flags; the derivation STN's
+    `rd_derive`, far-called through RRC_LSTN (REGULUS-SPEC 12.7.13.1) with
+    STN laid beside FLT as THE MODULE BLOCK holds it before the first hold -
+    resident, never loaded, its bss not zeroed - and every write into STN's
+    segment and every read of its bss refused (the call is image-only);
   * NAV (rrnav.bin): SELFTEST with DH 3, CONTINUE (`rg_cont`) on the block
     CONT leaves, against `rrgal.continue_run` - the block [0, run_lane) and
     the node's RRST_SYS - over galaxy seeds and nodes, a node past the
@@ -51,7 +57,11 @@ routines can be entered NEAR:
   * RED ARMS: `rr_rsum` with ROL made ROR must refuse a good record,
     `sh_award` with RRMT_SYS 11 must differ from meta_award, `sh_ship`
     writing SET 2 must differ from ship_record, and `fl_shipin` made a `ret`
-    must differ from ship_apply, `rr_sv_runram` without its cockpit
+    must differ from ship_apply, STN's `rd_wup` and `rd_ld` made a `ret`
+    must differ from ship_derive, the derivation writing STN's first bss
+    byte, RRC_LSTN naming FLT's segment for STN's data and SHL's RRC_LFLT
+    48 bytes off FLT's image must each fail,
+    `rr_sv_runram` without its cockpit
     check must lend too early, rr_rload listing a 512-byte file as a slot's,
     rr_rwrite with one stamp for nine files, and the record's slot byte
     another's must each fail - the row can fail.
@@ -95,9 +105,10 @@ RET = 0xFFF0
 SEEDS = 12
 
 
-def mapped(src, inc, want):
+def mapped(src, inc, want, equs=False):
     """Assemble `src` again with a [map]: -> {label: offset}; the image must
-    be `want`'s bytes (the tree's), or the offsets describe another module."""
+    be `want`'s bytes (the tree's), or the offsets describe another module.
+    `equs`: the equates too (a module's bss is an equ chain)"""
     with tempfile.TemporaryDirectory() as d:
         w = os.path.join(d, "w.asm")
         mp = os.path.join(d, "w.map")
@@ -114,6 +125,8 @@ def mapped(src, inc, want):
         off, _sect, _equ = os88sym._parse_map(mp)
     if got != want:
         raise SystemExit("t_regulus_save: %s assembled here differs from the tree's" % src)
+    if equs:
+        off = dict(_equ, **off)
     return off
 
 
@@ -991,10 +1004,37 @@ def shl_rsmsg(img, S):
 
 
 # --- FLT ---------------------------------------------------------------------
-def flt_ship(img, S):
+STN_SEG = 0x4000                  # (STN laid beside FLT: F1, 12.7.13.1)
+
+
+def stn_beside(fl, stn, lnk=None):
+    """STN's image at STN_SEG as THE MODULE BLOCK holds it before the first
+    hold: RESIDENT, never loaded - its bss NOT zeroed (0A5h) - and FLT's
+    RRC_LSTN made as rr_blink makes it (verb 6's word, the segment twice:
+    real mode). Every write into STN's segment and every read of its bss is
+    recorded in the returned list: the derivation is IMAGE-ONLY (rule 2)"""
+    from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
+    bss = struct.unpack_from("<H", stn, 10)[0]
+    base = STN_SEG << 4
+    fl.wr(STN_SEG, 0, stn + bytes([0xA5]) * bss)
+    if lnk is None:
+        lnk = (struct.unpack_from("<H", stn, 16 + 2 * K["RRV_STN_XJT"])[0], STN_SEG, STN_SEG)
+    ctx = struct.unpack_from("<H", fl.rd(MOD, 0, 16), 14)[0]
+    fl.wr(MOD, ctx + K["RRC_LSTN"], struct.pack("<HHH", *lnk))
+    hits = []
+    fl.mu.hook_add(UC_HOOK_MEM_WRITE, lambda mu, a, at, n, v, u: hits.append(
+        "a write at STN:%04X" % (at - base)), None, base, base + len(stn) + bss - 1)
+    fl.mu.hook_add(UC_HOOK_MEM_READ, lambda mu, a, at, n, v, u: hits.append(
+        "a read of STN's bss at %04X" % (at - base)), None, base + len(stn), base + len(stn) + bss - 1)
+    return hits
+
+
+def flt_ship(img, S, stn, lnk=None):
     """fl_shipin on each class's fresh SYSTEM block, a record good or hostile,
-    the scenario a CONTINUE's or not -> against ship_apply"""
+    the scenario a CONTINUE's or not -> against ship_apply; the derivation
+    STN's, far-called through RRC_LSTN with STN never loaded (F1)"""
     fl = Near(img)
+    hits = stn_beside(fl, stn, lnk)
     r = random.Random(7)
     full = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"] | K["RRSNF_CONT"]
     bad, n = [], 0
@@ -1011,11 +1051,11 @@ def flt_ship(img, S):
             rec += bytes(R.SHIP_SIZE - 16)
             hold, arm = bytes(2 * R.CELLS), bytes(R.ARM_SIZE * R.ARMOURY_N)
             if k % 3:                            # THE DERIVED SHIP (RR_ABI 72): a
-                for n in (0, 1):                 # fit, upgrades good and hostile,
-                    ok = [w for w in range(1, R.W_N) if R.mount_ok(cls, n, w)]
-                    rec[12 + n] = r.choice([0, R.W_EMPTY, r.randrange(256)] + ok * 3)
+                for mt in (0, 1):                # fit, upgrades good and hostile,
+                    ok = [w for w in range(1, R.W_N) if R.mount_ok(cls, mt, w)]
+                    rec[12 + mt] = r.choice([0, R.W_EMPTY, r.randrange(256)] + ok * 3)
                     for j in (0, 1):
-                        rec[R.SH_UPG + 2 * n + j] = r.choice(
+                        rec[R.SH_UPG + 2 * mt + j] = r.choice(
                             [0, r.randrange(256), R.up(r.randrange(1, 13), r.randrange(1, 4))])
                 for slot in range(2, 6):         # parts, the SHIELD's and PLANT's
                     rec[12 + slot] = r.choice([0, 0, r.randrange(8)])  # upgrades,
@@ -1045,6 +1085,40 @@ def flt_ship(img, S):
                 if got != want:
                     j = next(i for i in range(len(fresh)) if got[i] != want[i])
                     bad.append("class %d record %s flags %02X: byte %d" % (cls, rec.hex(), flags, j))
+                if hits:
+                    bad.append("class %d record %s: STN not image-only - %s" % (cls, rec.hex(), hits[0]))
+                    del hits[:]
+    return bad, n
+
+
+FLT_SEG = 0x5000                  # (FLT laid beside SHL: H2, REGULUS-SPEC 3.2)
+
+
+def shl_sel(shimg, SH, flimg, SF, lseg=FLT_SEG):
+    """sh_sel - SETUP's selected ship's preset - on every YOU class and every
+    ENEMY, FLT's image laid at FLT_SEG and SHL's RRC_LFLT naming `lseg`
+    (FLT_SEG but in a red arm): the 48 bytes
+    at SI (sh_pre, SHL's) must be FLT's fs_pship<n> / fs_eship<n>, read out
+    of FLT's image (SHL holds none since RR_ABI 147), DS and ES kept"""
+    sh = Near(shimg)
+    sh.wr(FLT_SEG, 0, flimg)
+    ctx = struct.unpack_from("<H", shimg, K["RRH_CTX"])[0]
+    sh.wr(MOD, ctx + K["RRC_LFLT"], struct.pack("<H", lseg))
+    bad, n, sz = [], 0, SH["FSS_SIZE"]
+    for row, base, cnt in ((0, "fs_pship0", SH["FS_NPSHIP"]), (1, "fs_eship0", SH["FS_NSHIP"]),
+                           (2, "fs_eship0", SH["FS_NSHIP"])):
+        for c in range(cnt):
+            sh.wr(MOD, SH["sh_row"], bytes([row]))
+            sh.wr(MOD, SH["sh_pl"] + min(row, 1), bytes([c]))
+            sh.call(SH["sh_sel"])
+            si = sh.mu.reg_read(UC_X86_REG_SI)
+            regs = (sh.mu.reg_read(UC_X86_REG_DS), sh.mu.reg_read(UC_X86_REG_ES))
+            got = sh.rd(MOD, si, sz)
+            want = flimg[SF[base] + c * sz:SF[base] + (c + 1) * sz]
+            n += 1
+            if got != want or regs != (MOD, STATE):
+                bad.append("row %d ship %d: %s" % (row, c, "DS/ES not kept" if got == want
+                                                   else "not FLT's %s + %d" % (base, c)))
     return bad, n
 
 
@@ -1163,10 +1237,12 @@ def main():
     shimg = open(os.path.join(t.dir, "rrshl.bin"), "rb").read()
     nvimg = open(os.path.join(t.dir, "rrnav.bin"), "rb").read()
     flimg = open(os.path.join(t.dir, "rrflt.bin"), "rb").read()
+    stimg = open(os.path.join(t.dir, "rrstn.bin"), "rb").read()
     gen = os.path.join(t.dir, "rrgen")
     SS = mapped("apps/regulus/regulus.asm", ["apps", "apps/regulus", "drivers/sound", gen], spimg)
-    SH = mapped("apps/regulus/rrshl.asm", ["apps", "apps/regulus", gen], shimg)
+    SH = mapped("apps/regulus/rrshl.asm", ["apps", "apps/regulus", gen], shimg, equs=True)
     SF = mapped("apps/regulus/rrflt.asm", ["apps", "apps/regulus", gen], flimg)
+    ST = mapped("apps/regulus/rrstn.asm", ["apps", "apps/regulus", gen], stimg)
     seeds = [0x2A17, 0xC0DE, 0, 0xFFFF] + [(k * 2654435761 >> 9) & 0xFFFF
                                            for k in range(max(0, nseeds - 4))]
     blks = blocks(seeds)
@@ -1227,11 +1303,16 @@ def main():
     check(not bad, "SHL's sh_rsmsg: RUN SAVED, RUN SAVE FAILED Enn, and NO SYSTEM\\APPDATA "
           "for FERR_NOENT (the folder is built, never made: SPEC.md 19.9)",
           "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
-    bad, n = flt_ship(flimg, SF)
-    check(not bad, "FLT's fl_shipin (CONTINUE's ship: the DERIVED SHIP, rd_derive, then the "
-          "record) equals ship_derive + ship_apply on %d cases: every class, fits, upgrades, "
-          "parts and holds good and hostile, the scenario a CONTINUE's or not" % n,
-          "REGULUS-SPEC 18.22: " + "; ".join(bad[:4]))
+    bad, n = shl_sel(shimg, SH, flimg, SF)
+    check(not bad, "SHL's sh_sel (SETUP's ship preset) reads FLT's fs_pship/fs_eship out of "
+          "FLT's image through RRC_LFLT on %d rows and ships, DS and ES kept" % n,
+          "REGULUS-SPEC 3.2: " + "; ".join(bad[:4]))
+    bad, n = flt_ship(flimg, SF, stimg)
+    check(not bad, "FLT's fl_shipin (CONTINUE's ship: the DERIVED SHIP - STN's rd_derive, "
+          "far-called through RRC_LSTN with STN never loaded, writing nothing of STN's and "
+          "reading none of its bss - then the record) equals ship_derive + ship_apply on %d "
+          "cases: every class, fits, upgrades, parts and holds good and hostile, the scenario "
+          "a CONTINUE's or not" % n, "REGULUS-SPEC 18.22, 12.7.13.1: " + "; ".join(bad[:4]))
     bad, ins = nav_cont(nvimg, seeds)
     check(not bad, "NAV's CONTINUE (rg_cont) equals rrgal.continue_run on %d seeds x 4 nodes "
           "(node 31 held to home), and a second call keeps the cache" % len(seeds),
@@ -1307,15 +1388,36 @@ def main():
           "the no-APPDATA note did not notice - the row cannot fail")
     red = bytearray(flimg)
     red[SF["fl_shipin"]] = 0xC3                             # ret
-    rb, _ = flt_ship(bytes(red), SF)
+    rb, _ = flt_ship(bytes(red), SF, stimg)
     check(bool(rb), "RED ARM: fl_shipin made a `ret` differs from ship_apply",
           "CONTINUE's ship did not notice - the row cannot fail")
     for lab, why in (("rd_wup", "a mount's upgrades"), ("rd_ld", "the load")):
-        red = bytearray(flimg)                              # THE DERIVED SHIP's
-        red[SF[lab]] = 0xC3                                 # rules (RR_ABI 72)
-        rb, _ = flt_ship(bytes(red), SF)
-        check(bool(rb), "RED ARM: %s made a `ret` (%s ignored) differs from ship_derive" % (lab, why),
-              "the derivation did not notice - the row cannot fail")
+        red = bytearray(stimg)                              # THE DERIVED SHIP's
+        red[ST[lab]] = 0xC3                                 # rules (RR_ABI 72),
+        rb, _ = flt_ship(flimg, SF, bytes(red))             # STN's since 147
+        check(bool(rb), "RED ARM: STN's %s made a `ret` (%s ignored) differs from ship_derive"
+              % (lab, why), "the derivation did not notice - the row cannot fail")
+    stx = struct.unpack_from("<H", stimg, 16 + 2 * K["RRV_STN_XJT"])[0]
+    red = bytearray(stimg)                                  # F1's image-only
+    at = ST["st_info"]                                      # proof: the row
+    red[at:at + 6] = (b"\xA3" + struct.pack("<H", len(stimg))   # writing STN's
+                      + b"\xE9" + struct.pack("<H", (ST["rd_derive"] - at - 6) & 0xFFFF))
+    assert red[stx + 5] == 0xE8                             # first bss byte,
+    red[stx + 6:stx + 8] = struct.pack("<H", (at - stx - 8) & 0xFFFF)  # then derive
+    rb, _ = flt_ship(flimg, SF, bytes(red))
+    check(any("not image-only" in x for x in rb), "RED ARM: the derivation writing a byte of "
+          "STN's bss is refused (the call is image-only: STN is not loaded at a CONTINUE)",
+          "the image-only check did not notice - the row cannot fail")
+    try:
+        rb, _ = flt_ship(flimg, SF, stimg, (stx, STN_SEG, MOD))
+    except (UcError, SystemExit) as e:
+        rb = ["the emulated derivation faulted: %s" % e]
+    check(bool(rb), "RED ARM: RRC_LSTN naming FLT's segment for STN's data differs (the row "
+          "sets DS from the caller's link)", "the link's data word is not tested - the row "
+          "cannot fail")
+    rb, _ = shl_sel(shimg, SH, flimg, SF, lseg=FLT_SEG + 3)  # (RED ARM:
+    check(bool(rb), "RED ARM: SHL's RRC_LFLT 48 bytes off FLT's image reads "  # the link
+          "no preset of FLT's", "sh_sel's read is not tested - the row cannot fail")
     print("  %.1f s" % (time.time() - t0))
     done("t_regulus_save")
 

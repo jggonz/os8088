@@ -46,7 +46,8 @@
     RR_VERBS_END
 
 %define FSIM_NOAREAS                ; (the FA_ numbers, not FLT's table)
-%define FSIM_PRESETS                ; (the presets alone: sh_sel's - the plan's H1)
+%define FSIM_PRESETS                ; (no table of FLT's - the plan's H1 - and
+%define FSIM_NOPRESETS              ; no preset: FLT's, read by sh_sel - H2, 3.2)
 %include "rrsim.inc"                ; GENERATED: the block's map, the presets
 %include "rrshipf.inc"              ; GENERATED: the classes (the slot box's names)
 %include "rrtitle.inc"              ; GENERATED: the front screen's (15.9)
@@ -1604,7 +1605,11 @@ sh_hexkey:
     ret
 
 ; sh_sel - SI -> the preset of the selected row's ship (player or enemy; the
-; area's row shows the enemy)
+; area's row shows the enemy): FLT's (REGULUS-SPEC 3.2, the plan's H2), read
+; out of FLT's image - RESIDENT whenever SHL runs, and the presets image data
+; FLT never writes - through RRC_LFLT, at the offsets FLT keeps at
+; RRFLT_PRESETS, and copied into sh_pre so every reader stays DS-relative.
+; Clobbers AX BX CX DI
 sh_sel:
     mov bl, [sh_row]
     cmp bl, 1
@@ -1615,12 +1620,21 @@ sh_sel:
     mov al, [sh_pl + bx]
     mov ah, FSS_SIZE
     mul ah
-    mov si, fs_pship0
-    or bl, bl
-    jz .p
-    mov si, fs_eship0
-.p:
-    add si, ax
+    shl bx, 1
+    push ds
+    push es
+    push ds
+    mov ds, [rr_ctx + RRC_LFLT]     ; DS = FLT's image
+    add ax, [RRFLT_PRESETS + bx]    ; (fs_pship0, fs_eship0)
+    xchg si, ax
+    pop es                          ; ES = ours
+    mov di, sh_pre
+    mov cx, FSS_SIZE / 2
+    cld
+    rep movsw
+    pop es
+    pop ds
+    mov si, sh_pre
     ret
 
 ; sh_f_ship - SETUP's menu rows (a page row's routine, rrshlpg.inc): "YOU
@@ -4755,6 +4769,7 @@ SV sh_liv, 1                        ; SETUP's enemy's LIVERY (11.6.3), 0..RRL_CO
 SV sh_row, 1
 SV sh_bi, 1
 SV sh_ps, 2
+SV sh_pre, FSS_SIZE                 ; sh_sel's copy of FLT's preset (3.2)
 SV sh_bpx, 2
 SV sh_blen, 2
 SV sh_s, 2

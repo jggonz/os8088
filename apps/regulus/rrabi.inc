@@ -570,7 +570,15 @@ RR_ABI          equ 148         ; the spine refuses a module built with another
                                 ; slot M6 gone, RRC_STC gone: the context
                                 ; block 58 -> 54 bytes) - RR_NSLOT 9, the debug
                                 ; block's RRDB_SLOTID 50 -> 46
-                                ; (147: F1, FLT's derivation - its own line)
+                                ; 147: THE DERIVATION FAR-CALLED (REGULUS-SPEC
+                                ; 12.7.13.1, the shared-RAM plan's F1):
+                                ; RRC_LSTN (the context block 54 -> 60),
+                                ; STN's verb 6 its exports' jump table, FLT
+                                ; without rrderive.inc, rrdtab.inc and
+                                ; rrw_rec - it far-calls STN's rd_derive;
+                                ; then THE PRESETS ONCE (3.2, the plan's H2):
+                                ; RRC_LFLT (60 -> 62), RRFLT_PRESETS, SHL
+                                ; without fs_pship0-7/fs_eship0-21
                                 ; 148: THE TALKS' NEGATIVE OUTCOMES (REGULUS-
                                 ; SPEC 20.15, talk rolls R2-R3): TLK's HURT
                                 ; 3Dh, DRAIN 3Eh, LOSE 3Fh, REP's SPK (0FFh),
@@ -1545,7 +1553,19 @@ RRV_NAV_XJT     equ 6           ; NAV (M2): no row calls it - its word is
                                 ; 17.21.1), what rr_bindall writes into
                                 ; RRC_LNAV; SCR's verb 6 is a pad, so that
                                 ; both lay rr_ctx at NVX_CTX
+RRV_STN_XJT     equ 6           ; STN (M4): no row calls it - its word is
+                                ; THE EXPORTS' jump table (REGULUS-SPEC
+                                ; 12.7.13.1), what rr_bindall writes into
+                                ; RRC_LSTN; FLT's verb 6 is its OPTS, so both
+                                ; lay rr_ctx at NVX_CTX
+%if RRV_STN_XJT != RRV_NAV_XJT
+ %error "rrabi: the spine's rr_blink reads one verb's word for every link"
+%endif
 NVX_CTX         equ RRH_VERBS + 7 * 2   ; (rrnavx.inc checks NAV's and SCR's)
+RRFLT_PRESETS   equ NVX_CTX + RRC_SIZE  ; in FLT's image, right after its
+                                ; context block: dw fs_pship0, dw fs_eship0 -
+                                ; the presets' offsets, each FSS_SIZE a class
+                                ; (REGULUS-SPEC 3.2; rrflt.asm checks it)
 
 ; --- the taps (X1's RRV_X1_TAP, AX) ------------------------------------------
 RRT_TICK_IN     equ 0           ; before a tick's stages (the input is sampled)
@@ -1660,7 +1680,20 @@ RRC_LNAV        equ RRC_GEOM + RRG_SIZE ; THE LINK TO NAV (RR_ABI 145,
                                 ; (RRC_STC, a dd before it, RR_ABI 124-145:
                                 ; THE STATION CORE's far entry, gone with STC
                                 ; into STN - REGULUS-SPEC 19.13.4)
-RRC_SIZE        equ RRC_LNAV + 6
+RRC_LSTN        equ RRC_LNAV + 6 ; THE LINK TO STN (RR_ABI 147,
+                                ; REGULUS-SPEC 12.7.13.1): dw its exports' jump
+                                ; table (STN's verb 6), dw STN's CODE segment,
+                                ; dw its DATA segment - from RESIDENCE (slot M4
+                                ; holding STN's image, rr_sres), as RRC_LNAV:
+                                ; FLT derives a CONTINUE's ship before the first
+                                ; hold loads STN. Row 0 is called through the
+                                ; link's first two words, a far pointer
+RRC_LFLT        equ RRC_LSTN + 6 ; dw FLT'S DATA SEGMENT (RR_ABI 147, the
+                                ; plan's H2, REGULUS-SPEC 3.2): slot W1's while
+                                ; it holds FLT's image (RESIDENT), 0 else - SHL
+                                ; reads the class presets out of FLT's image
+                                ; (RRFLT_PRESETS), never a copy of its own
+RRC_SIZE        equ RRC_LFLT + 2
 %if RRC_STATE != RRSEG_STATE * 2 || RRC_MODELS != RRSEG_MODELS * 2
  %error "rrabi: the context block's segment words are in RRSEG_* order"
 %endif

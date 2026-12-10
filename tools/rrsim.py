@@ -6819,8 +6819,12 @@ def emit(outdir):
                                                  for k in range(rrship.CLASS_N)))   # (13.3.2)
     else:
         players = [SHIPS[nm] for nm in HOST_SHIPS]
+    # FSIM_NOPRESETS (SHL's since RR_ABI 147, the plan's H2, REGULUS-SPEC
+    # 3.2): no preset either - SHL reads FLT's out of FLT's image
+    def pre(line):
+        L.extend(['%ifndef FSIM_NOPRESETS', line, '%endif'])
     for i, d in enumerate(players):
-        blob('fs_pship%d' % i, STAT, lambda r: set_stat(r, d))
+        blob('fs_pship%d' % i, STAT, lambda r: set_stat(r, d), pre)
     if LAYOUT == 22:                    # (RR_SIMVER 31) each class's stock
         assert [UK_MANTLE, UK_THISTLE, UK_REPRIEVE] == [rrship.UT_MANTLE, rrship.UT_THISTLE,
                                                        rrship.UT_REPRIEVE]
@@ -6832,7 +6836,7 @@ def emit(outdir):
     # ENEMY_SHIPS' records equal to them)
     for i, nm in enumerate(SHIP_NAMES):
         ed = dict(ENEMY_SHIPS[nm], w=[rrship.enemy_rec(i, 0), rrship.enemy_rec(i, 1)])
-        blob('fs_eship%d' % i, STAT, lambda r: set_stat(r, ed))
+        blob('fs_eship%d' % i, STAT, lambda r: set_stat(r, ed), pre)
     for i, pr in enumerate(PROFILES):
         blob('fs_prof%d' % i, PROFILE, lambda r: set_prof(r, pr), flt)
     L += area_emit()
