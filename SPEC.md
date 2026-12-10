@@ -196744,7 +196744,7 @@ sixteenth without moving it out of the PSP (`AH=67h`).
 The price is DOS's bss: 7 records of `FH_SIZEOF` (43) bytes, **301 bytes**,
 taken out of the arena a program is given. Nothing in the kernel moves.
 WIN16's `SetHandleCount` (§124.25.15) answers the table's size, so it
-answers 20 now rather than 13. `DOS_NFH` is not visible from WIN16's
+answers 20 now rather than 13 (since §124.34.4.4 it answers the ask, 20 at least). `DOS_NFH` is not visible from WIN16's
 assembly unit, so `W16_NHANDLE` restates it, with a comment saying it must
 follow.
 
@@ -253458,7 +253458,7 @@ with it (§124.25.6).
 | call | answers |
 |---|---|
 | `GetDesktopWindow` (USER.286) | a handle for the desktop. `GetDC` on it answers a DC that `GetDeviceCaps` reads but nothing draws on, so WinMine's *xyzzy* pixel at the screen's corner is not drawn over os8088's menu bar |
-| `FindWindow(lpClass, lpTitle)` (USER.50) | the program's own top-level window whose class and title match, case blind; NULL matches anything. Only the program's own: each program runs in a WIN16 of its own (S12), so `hPrevInstance` is always 0 |
+| `FindWindow(lpClass, lpTitle)` (USER.50) | the program's own top-level window whose class and title match, case blind; NULL matches anything. Only the program's own: each program runs in a WIN16 of its own (S12), so `hPrevInstance` is always 0. The class `#32768` with no title is the menu-popup window, which is always there (§124.34.4.1) |
 | `GetLastActivePopup(hWnd)` (USER.287) | the window itself. WinMine asks it only of the window `FindWindow` found, to front a previous instance, and there is never one (S12) |
 | `BringWindowToTop(hWnd)` (USER.45) | its os8088 window to the front |
 | `IsIconic(hWnd)` (USER.31) | a child's `WS_MINIMIZE`, an MDI child's (124.27.5); FALSE for a top-level window: os8088 does not minimize |
@@ -254680,8 +254680,9 @@ need, because it is the first whose keys go to a CHILD:
 `OBM_OLD_UPARROW`, `OBM_OLD_DNARROW`, `OBM_OLD_LFARROW` and
 `OBM_OLD_RGARROW` (32765 to 32762): Windows 2's arrows, each in its box,
 15 x 15 as Windows 3.0's VGA driver had them. Calendar draws its day
-buttons with them. Any other id answers NULL, as Windows answered an id it
-did not have.
+buttons with them. Since §124.34.4.3 `OBM_CHECK`, `OBM_CHECKBOXES` and
+`OBM_LFARROW` (32760, 32759, 32750) are drawn too, for WordPerfect. Any
+other id answers NULL, as Windows answered an id it did not have.
 
 The drawings are WIN16's own, as §124.18.4's icons are: one character a
 pixel in `apps/win16/icons/obm_*.txt`, with a `bitmap <id>` line where an
@@ -254938,12 +254939,12 @@ programs here - renamed `.EXE`, since os8088 associates `.SCR` with nothing
 | `Polygon(hDC, lpPoints, n)` | its edges in the pen, the last point joined to the first, the current point left where it was. Its inside is filled with the brush since S19b, under the DC's fill mode (§124.25.4) |
 | `GetRasterizerCaps(lp, cb)` | no TrueType: `nSize` 6, `wFlags` 0 |
 | `AnimatePalette`, `GetNearestPaletteIndex` | 0 (the palettes of §124.22.13) |
-| `SetWindowsHook(type, lpfn)` | in front of its type's chain; the one it is in front of is the answer, the program's to call on with `DefHookProc` (0 none). At most `W16_HKMAX` (4) at once; past that it is not hooked and the answer is 0 |
+| `SetWindowsHook(type, lpfn)` | in front of its type's chain; the one it is in front of is the answer, the program's to call on with `DefHookProc` (0 none). At most `W16_HKMAX` (4) at once; past that it is not hooked and the answer is 0. A `WH_MSGFILTER` chain is the calling task's own (since §124.34.4.6) |
 | `UnhookWindowsHook(type, lpfn)` | out of the chain; TRUE when it was in it |
 | `DefHookProc(code, wParam, lParam, lplpfnNext)` | the next hook, `*lplpfnNext`, called with them and its answer the answer; 0 when there is none |
 
 **`WH_MSGFILTER` is called.** The modal dialog loop hands each message to
-the type's front hook before the dialog sees it - `nCode` `MSGF_DIALOGBOX`,
+the type's front hook (the current task's, §124.34.4.6) before the dialog sees it - `nCode` `MSGF_DIALOGBOX`,
 `lParam` a copy of the `MSG` on the program's stack - and a TRUE answer
 takes the message; FALSE passes the copy, which the hook may have changed,
 on as the message. The savers hook it for F1. **Every other type is kept
@@ -256356,7 +256357,7 @@ part's gate), GetUpdateRgn in the system-library part (9). The library part
 | function | contract on Windows 3.1 | WIN16 |
 |---|---|---|
 | `GetCurrentPDB` (KERNEL.37) | the current task's PSP segment | **exact**: InitTask's own ES, the selector on the kern_mega arm |
-| `SetHandleCount` (KERNEL.199) | the size of the task's handle table after the call: the ask, but never below the 20 a PSP starts with, nor above 255 | **the table's size, whatever is asked**: 20, the five devices and the `DOS_NFH` = 15 files of the one table WIN16's DOS holds (`apps/dos/dos.asm`, §96.11.12). So an ask of 20 or less is met as Windows meets one under 20, with more than was asked, and a larger ask is told 20. VBRUN300's own Windows 3.0 path, which it takes below version 3.10, reads the PSP's table size the same way |
+| `SetHandleCount` (KERNEL.199) | the size of the task's handle table after the call: the ask, but never below the 20 a PSP starts with, nor above 255 | **Windows' answer** (since §124.34.4.4): the ask, never below 20 nor above 255. The one table WIN16's DOS holds is 20 - the five devices and the `DOS_NFH` = 15 files (`apps/dos/dos.asm`, §96.11.12) - so an ask of 20 or less is met as Windows meets one under 20, with more than was asked; a larger one is told it was met, as Windows grows the table, and an open past DOS's files is refused as before. (It answered 20 whatever was asked until WordPerfect, which asks 42 and gives up on any other answer.) VBRUN300's own Windows 3.0 path, which it takes below version 3.10, reads the PSP's table size |
 | `FreeModule` (KERNEL.46) | lowers a module's count, frees it at 0; TRUE, FALSE for a handle that is no module | **FreeLibrary's** handler on the same row shape: a library's count lowered, its WEP called and blocks freed at 0, and TRUE (`FreeLibrary`, which shares it, is void). A module that is not a library (the program, WIN16's own) is left alone, and the answer is then not defined. VBRUN300's one call ignores the answer |
 | `GetCodeHandle` (KERNEL.93) | the handle of the code segment holding a function, reloading it if discarded | **approximate**: GlobalHandle's answer for the pointer's segment when that is a block of the global heap (a library's loaded code, a module block), else the segment itself, which is what a fixed segment's handle is in real-mode Windows. A discarded segment is not loaded by this call; its thunk is (§124.26.2), and the pointer a program has is a thunk's. VBRUN300 copies its own segment 1 with it: `GetCodeHandle`, `GlobalSize`, `GlobalLock`. A library's discardable segment is a block of its own (§124.26.11), so all three answer that segment; a segment in a program's own claim answers itself, and `GlobalSize` of that is 0 |
 | `GetClassWord`, `GetClassLong` (USER.129, .131) | a class field by `GCW_`/`GCL_` index | **exact** for `GCW_STYLE`, `GCL_WNDPROC`, `GCW_CBWNDEXTRA`, `GCW_HICON`, `GCW_HBRBACKGROUND`, `GCL_MENUNAME` and `GCW_ATOM` (the atom `GetClassInfo` takes); `GCW_HMODULE` is the current program's (a class record keeps no module, so a class a library registered answers the program too); `GCW_CBCLSEXTRA` and the class extra words are 0 (RegisterClass keeps none, as `GetClassInfo` says), `GCW_HCURSOR` is 0, and a WIN16 control class or a bad window answers 0. One handler: a word's DX is 0. VBRUN300 asks `GCW_CBWNDEXTRA` (and reads its own words at the end of a window's extra bytes) and `GCL_WNDPROC` (is this window one of its own classes?) |
@@ -258710,8 +258711,9 @@ left frees a claim in `w16_freeprog` and leaves a block to the arenas.
 Real mode (`kern_big`) is the plain claim: `OSAPI_MEM_P`'s `MEMP_CLAIM`.
 
 **Its first top-level window is an os8088 window of its own** (a "second
-window", `W16_MAXTOP`), titled with its text. The instance's own window
-stays the first program's.
+window", `W16_MAXTOP`), titled with its text - made when the window is, or
+at its first show when it was made hidden (§124.34.4.5). The instance's own
+window stays the first program's.
 
 #### 124.28.6 Messages between tasks
 
@@ -260974,6 +260976,175 @@ descendants (a loop). Otherwise the answer is the old parent's HWND. No
 message is sent: Windows sends none either, bar `WM_CHILDACTIVATE`.
 
 Covered by `win16wpusr` (`tests/win16wpusr.py`, `tests/win16/wpusr.c`).
+
+#### 124.34.4 Toward WordPerfect's editor *(WIN16-WPWIN, push)*
+
+The walls WordPerfect met after its imports were all answered (§124.34.2,
+§124.34.3), in the order it meets them, each with what WIN16 does now. The
+handlers are part 9's (§124.24.1), in `apps/win16/w16wpwin.inc` unless a
+subsection names another file.
+
+##### 124.34.4.1 The menu-popup window, class #32768
+
+Windows 3.1 keeps one window of the system class `#32768` from its start:
+the window a popup menu is shown in, hidden while no menu is open.
+`WPCSHAR1.DLL`'s start, run in the `WPCDLL.EXE` task, asks
+`FindWindow("#32768", NULL)` for it, keeps the answer, and registers its
+own class `WpMenuMonitorWnd` (string 0A001h); answered 0, it gives up, and
+`WPCSHAR5.DLL` says *Not enough memory to load the WPCSHAR?.DLL file(s)*.
+Its menu code asks the same window again while a menu is open, and reads
+its client rectangle in screen coordinates (`GetClientRect`,
+`ClientToScreen`). WIN16 draws a popup inside the window it belongs to
+(§124.11) and has no such window, so:
+
+- `FindWindow` answers `W16_HPOPW` (1FF8h, below the first HWND
+  `W16_HWND0`, beside the desktop's `W16_HDESK`, §124.15.3) when the class
+  is `#32768` - by name, case blind, or as the integer atom 32768
+  (`MAKEINTATOM`, segment 0) - and the title is NULL. With a title it is
+  not found: the window has none.
+- It is a window WIN16 keeps no record of, like the desktop's: a call
+  that looks a window up finds none, so `GetClientRect` answers an empty
+  rectangle and `ClientToScreen` leaves the point as it was - what a
+  hidden menu window that has shown no menu answers.
+- `FindWindow` itself moved from the image to part 9 with this change
+  (`w16u_findwnd`, and its title compare, which was `w16_fwcmp`).
+
+Cost: the image -204 bytes in both arms; part 9 +285 (kern_mega 41,990 ->
+42,275; real mode 20,407 -> 20,692); bss 0.
+
+##### 124.34.4.2 A class name longer than sixteen characters
+
+WIN16 keeps a class name in sixteen bytes, upper case (§124.8, §124.23.8),
+and kept a longer one's first sixteen. `WPCSHAR1.DLL` registers
+`DBM_WPNameSearchListBox` and `DBM_WPNameSearchPopup`, alike in their first
+sixteen, so the second `RegisterClass` found the first's name and was
+refused, and `WPCDLL.EXE`'s start failed. Windows compares the whole name.
+
+`w16_farname` (w16user.inc) now keeps a name of up to sixteen characters
+as before. A longer one keeps its first fourteen, and the last two bytes
+are a hash of the rest, from the fifteenth character to the end. The hash
+starts at 0; for each character, case blind (`AND 0DFh`), it is rotated
+left by three and the character is XORed into its low byte. Both bytes
+then get their top bit (`OR 8080h`), so a hashed name is never equal to a
+name of sixteen characters or fewer. Two long names alike in their first
+fourteen are told apart unless their tails hash alike. `GetClassName` of
+such a class answers the kept bytes, not the name the program gave.
+
+Cost: the image +37 bytes in both arms (kern_mega 38,842 -> 38,879; real mode
+36,708 -> 36,745); bss and every part 0.
+
+##### 124.34.4.3 Three more system bitmaps
+
+Windows 3.1's display driver has `OBM_CHECK` (32760), `OBM_CHECKBOXES`
+(32759) and `OBM_LFARROW` (32750). `LoadBitmap(NULL, id)` answered NULL
+for each (§124.22.7), and WordPerfect's shared libraries treat a NULL as a
+failed start:
+
+- `WPCSHAR1.DLL`'s dialog manager loads `OBM_CHECK` for its menus and
+  `OBM_CHECKBOXES` for its check boxes. Its start, in the `WPCDLL.EXE`
+  task, failed and unregistered every class it had made.
+- `WPCSHAR5.DLL`'s start loads `OBM_LFARROW` and reads only its size
+  (`GetObject`), for its scroll buttons. Failing, it cleared the handshake
+  `WPWINFIL.EXE` waits on, which then said *Unable to execute WPCDLL.EXE*.
+
+They are drawn in the same form as §124.22.7's, 1 bit a pixel, at Windows
+3.1's VGA sizes:
+
+| bitmap | id | drawing |
+|---|---|---|
+| `OBM_CHECK` | 32760 | 8 x 10: the menu check mark WIN16 already draws (`w16_mchk`) |
+| `OBM_CHECKBOXES` | 32759 | 52 x 39: four across and three down, each 13 x 13. The rows are a check box, a radio button and a 3-state box (grey check). The columns are empty, checked, pushed, and pushed and checked |
+| `OBM_LFARROW` | 32750 | 17 x 17: a scroll-bar button with its left arrow |
+
+The files are `apps/win16/icons/obm_check.txt`, `obm_checkboxes.txt` and
+`obm_lfarrow.txt`, listed in `tools/w16icon.py`'s `BITMAPS`.
+
+Cost: part 6 +768 bytes (4,182 -> 4,950); the image, bss and every other
+part 0.
+
+##### 124.34.4.4 SetHandleCount answers the ask
+
+`SetHandleCount` answered 20 whatever was asked (§124.25.15), which was the
+size of the one handle table WIN16's DOS has. `WPWINFIL.EXE` asks for 42
+and stops at *Cannot initialize* unless it is told 42. Windows grows the
+task's table to the ask and answers it, never fewer than the 20 a PSP
+starts with and never more than 255. WIN16 now answers the same: the ask,
+clamped to the range 20 to 255. The table does not grow. An open past
+DOS's fifteen files is refused as it always was, and WordPerfect never
+holds that many.
+
+`win16vbuser`'s `SetHandleCount(10)` still reads 10 or more, and its
+`SetHandleCount(500)` reads fewer than 500.
+
+Cost: part 10 +26 bytes in both arms (kern_mega 18,854 -> 18,880; real mode
+17,768 -> 17,794); the image, bss and every other part 0.
+
+##### 124.34.4.5 A top-level window made hidden has no os8088 window until shown
+
+Every top-level window after the first got an os8088 window of its own as
+soon as it was made (§124.8, `W16_MAXTOP` = 4 of them). WordPerfect makes
+three hidden top-level helpers before its first dialog: `WPCDLL.EXE`'s
+`DDEINFO` and `CLPWINDOWCLASS` windows, and the copyright box. These are
+never shown, or shown late. So the fifth top-level window, the dialog
+manager's first dialog, found no title buffer and was refused. Its
+`DialogBoxParam` answered -1, and WordPerfect said *Cannot load resource*,
+then *Cannot display Ruler*, then *Cannot initialize*.
+
+A second top-level window made **without** `WS_VISIBLE` now gets no os8088
+window when it is made: its record's `W16W_OSW` is 0. It gets one at its
+first show (`w16_oswneed`, from `ShowWindow` and `w16_showwnd`), at the
+place and size its record has by then. A helper that is never shown never
+takes one of the four. Until it is shown:
+
+- `GetWindowRect` answers its client from the record, out by the frame an
+  os8088 window would add (`w16_oframe`).
+- `GetClientRect` already read the record.
+- Drawing into it draws nothing, because it is not visible (§124.22.6).
+- `w16_origin` answers it as not visible, as it does for §124.23.8's helper
+  that has no os8088 window.
+
+The first top-level window still takes WIN16's own window, shown or not
+(§124.8, §124.23.8), and one made visible gets its window when it is made,
+as before.
+
+Cost: the image +68 bytes in both arms (kern_mega 38,879 -> 38,947; real mode
+36,745 -> 36,813); bss and every part 0.
+
+##### 124.34.4.6 A WH_MSGFILTER hook is its task's
+
+`SetWindowsHook` kept one chain per hook type for the whole instance
+(§124.22.16). `WPCSHAR1.DLL` is shared by `WPWINFIL.EXE` and `WPCDLL.EXE`,
+and each task sets the DLL's one message-filter procedure. It keeps each
+task's answer, the next hook, in a record of its own and calls it through
+`DefHookProc`. With one chain, the second task was told that the first's
+hook, the same procedure, was its next. The procedure then called itself
+through `DefHookProc` until the task's stack ran out. The C runtime's stack
+check then ended the task (*C RUNTIME ERROR*, `FatalAppExit`), or a #GP at
+`WPCSHAR1` segment 8 closed WIN16.
+
+Windows 3.1 makes `WH_MSGFILTER` the one hook type that `SetWindowsHook`
+installs for the calling task alone (Wine's `SetWindowsHook16`). WIN16 now
+does the same:
+
+- A hook's key in `w16_hooks` is its type, as before. A `WH_MSGFILTER`
+  hook's key also carries its task, the task's owner byte (`w16_cur` + 1)
+  in the high byte (`w16u_hkkey`). `SetWindowsHook` answers the front of
+  the caller's own chain, and `UnhookWindowsHook` finds the hook by that
+  key.
+- The modal dialog loop calls the current task's chain (`w16d_mhook`).
+- A task that ends takes its own `WH_MSGFILTER` hooks with it
+  (`w16t_end`), as well as any hook whose procedure is in its segments.
+  An ended task's index can be reused, so without this a new task would
+  inherit the dead one's chain.
+
+Every other type is still one chain for the instance, as Windows' system
+hooks are, kept and not called. `SetWindowsHook`, `UnhookWindowsHook` and
+`DefHookProc` moved from the dialog part, which is full, to part 9.
+`w16u_hookof`, which the dialog loop also calls, stays in the dialog part.
+
+Cost: part 3 -300 bytes, part 9 +287 and part 10 +9, in both arms (kern_mega
+part 3 64,987 -> 64,687, part 9 42,275 -> 42,562; real mode part 3 64,170
+-> 63,870, part 9 20,692 -> 20,979); the image and bss 0.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 

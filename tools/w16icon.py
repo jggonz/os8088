@@ -40,7 +40,8 @@ ORDER = [(32512, "application"), (32513, "hand"), (32514, "question"),
 SIZE = 32
 # Windows' system bitmaps WIN16 draws (OBM_*), with the file each is in.
 # The rest of VGA.DRV's thirty-two join as a target needs them.
-BITMAPS = [(32762, "obm_old_lfarrow"), (32763, "obm_old_rgarrow"),
+BITMAPS = [(32750, "obm_lfarrow"), (32759, "obm_checkboxes"),
+           (32760, "obm_check"), (32762, "obm_old_lfarrow"), (32763, "obm_old_rgarrow"),
            (32764, "obm_old_dnarrow"), (32765, "obm_old_uparrow")]
 # Windows' sixteen, in its palette's order (the VGA driver's): R, G, B
 PAL = [(0, 0, 0), (128, 0, 0), (0, 128, 0), (128, 128, 0), (0, 0, 128),

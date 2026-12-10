@@ -5198,7 +5198,9 @@ w16d_mproc:
 ; MSGF_DIALOGBOX and a copy of [w16_msg], w16d_mhooked the continuation,
 ; CF=1. None, CF=0. Keeps BX
 w16d_mhook:
-    mov ax, WH_MSGFILTER
+    mov ah, [w16_cur]               ; the task's own chain (124.34.4.6):
+    inc ah                          ;   w16u_hkkey's key for WH_MSGFILTER
+    mov al, WH_MSGFILTER & 0xFF
     call w16u_hookof
     mov cx, ax
     or cx, dx

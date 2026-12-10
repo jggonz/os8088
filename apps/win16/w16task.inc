@@ -687,14 +687,18 @@ W16TSK w16t_end
 .tn:
     add bx, W16T_SIZE
     loop .t
-    mov bx, w16_hooks               ; its hooks: a procedure in its segments
-    mov cx, W16_HKMAX
-.h:
+    mov bx, w16_hooks               ; its hooks: a procedure in its segments,
+    mov cx, W16_HKMAX               ;   or a WH_MSGFILTER one keyed to it
+.h:                                 ;   (124.34.4.6)
+    mov al, [cs:w16t_dead]
+    cmp [bx + 1], al
+    je .hk
     mov ax, [bx + 4]
     cmp ax, [w16_pseg]
     jb .hn
     cmp ax, [w16_ptop]
     jae .hn
+.hk:
     xor ax, ax
     mov [bx], ax
     mov [bx + 2], ax
