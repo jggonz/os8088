@@ -253029,7 +253029,8 @@ aside for the end goal: it has no nested popup, a one-byte action and os8088's
   the display's System font, the selection in `COLOR_HIGHLIGHT` and
   `COLOR_HIGHLIGHTTEXT`, a greyed item in `COLOR_GRAYTEXT` (on a 1bpp display
   its lit pixels are dithered), ✓ in the left margin, `\t` text
-  right-aligned, the mnemonic underlined; matched to the pixel against
+  right-aligned (and the text after `\a`, or after a `\b` past the first
+  character, 124.34.4.12), the mnemonic underlined; matched to the pixel against
   Windows 3.0 on VGA. Each item, and each bar line, is one band and one
   `OSAPI_GFX_BLIT1`. A popup is a framed box with a one-pixel shadow (black
   on a 1bpp display, where a dithered line reads as dots), under its title,
@@ -261334,6 +261335,21 @@ Real mode: 0.
 
 Rows that load discardable code: `win16write`, `win16big`, `win16thunk`,
 `win16megatrap` and `win16megactlproc`.
+
+##### 124.34.4.12 A `\b` inside a menu item starts its accelerator
+
+The 16-bit resource compiler writes `\a` in a menu string as 08h, a
+backspace, and Windows 3.x right-aligns the text after it. WordPerfect's
+items are written that way: `&New` 08h `Shift+F4`. `w16_mprep` split an
+item's text only at a tab (09h) or 07h, and took 08h only as the first
+character, the right-aligned help item. So the 08h was drawn as an unknown
+glyph, "New?Shift+F4", and the accelerator was not in its column.
+
+An 08h past the first character now starts the accelerator, as a tab does,
+which is where Wine's `MENU_DrawMenuItem` breaks the text too. A leading
+08h is still the help item.
+
+Cost: part 3 +4 on each arm; image, bss and the other parts 0.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 

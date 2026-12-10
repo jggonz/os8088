@@ -585,8 +585,9 @@ w16_mloc:
 
 ; w16_mprep - DI = an item: its label into w16_mlab ([w16_mlabn] characters,
 ; the '&'s gone and [w16_mmn] the one underlined, 0FFh none, [w16_mmch] it in
-; upper case), the text after a tab into w16_macc ([w16_maccn]), and
-; [w16_mhelp] = 1 for a '\b' item. Keeps every register.
+; upper case), the text after a tab, '\a' or a '\b' past the first character
+; into w16_macc ([w16_maccn]), and [w16_mhelp] = 1 for a leading '\b' item
+; (SPEC.md 124.11, 124.34.4.12). Keeps every register.
 w16_mprep:
     push ax
     push bx
@@ -614,6 +615,8 @@ w16_mprep:
     cmp al, 9
     je .acc
     cmp al, 7
+    je .acc
+    cmp al, 8                       ; (16-bit rc's '\a', WordPerfect's)
     je .acc
     cmp al, '&'
     jne .put
