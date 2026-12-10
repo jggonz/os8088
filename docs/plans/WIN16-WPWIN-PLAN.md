@@ -11,17 +11,47 @@ task `WPCDLL.EXE`. Its program and libraries bind about 410 imports and have
 12,700 entry ordinals. No WordPerfect file is in this repository. Testing
 needs the user's own copy.
 
-## Where it stands (2026-12-07)
+## Where it stands (2026-12-10, paused)
 
-On `kern_mega` under QEMU, WordPerfect now gets this far:
+On `kern_mega` under QEMU, after the second round, WordPerfect gets this far:
 
-- `WPWIN.EXE` starts `WPWINFIL.EXE`.
-- All six shared-code libraries and `WPCML.DLL` load.
-- `WPCDLL.EXE` starts and registers itself.
-- WordPerfect's frame window opens.
+- WPWIN.EXE, WPWINFIL.EXE, WPCDLL.EXE and every shared-code library load and run.
+- The main frame opens with its full menu bar.
+- WordPerfect creates its document window.
 
-WordPerfect then stops with its own *Not enough local memory* message. It
-never reaches the editor.
+It then shows its own *Not enough memory to perform the requested operation*
+(wall 12, below). It never reaches the editor.
+
+### Second round (SPEC §124.34)
+
+| Story | What changed | SPEC |
+|---|---|---|
+| Map room | WIN16's own blocks and module records moved to a store outside the map. A library DGROUP grows by moving. Six arenas sized in eighths. Discardable code also lives in the store. | 124.34.1, 124.34.4.11 |
+| Libraries | `W16_NLIB` raised from 8 to 16. `GetModuleFileName` answers another task's file. | 124.34.1.3-4 |
+| Missing imports | 15 GDI functions, the by-name `SELECTOBJECT`, and 17 USER, KEYBOARD, KERNEL and spooler functions. | 124.34.2-3 |
+| Focus | A window another task shows takes the focus. Keys reach a modal box. | 124.34.5 |
+| Walls 1-10 | The `#32768` popup window. OBM bitmaps. Class names over 16 characters. `SetHandleCount`. Hidden top-level windows get their os8088 window at first show. A `WH_MSGFILTER` chain per task. GDI tables of 52 objects and 42 bitmaps on kern_mega, with `W16_NMISS` 32 there. `LoadMenuIndirect` reads the program's selector. A 32 KB USER heap in the store. A `WM_MDISETMENU` handler that wrote into WIN16's own code. | 124.34.4.1-10 |
+
+### Open (next round)
+
+- **Wall 12: no printer selected.** WordPerfect fills its font table from the
+  selected printer's `.PRS` file. The kit's `WP{WP}.SET` selects none, so the
+  table handle stays FFFFh and WordPerfect reports *Not enough memory*. Every
+  API call before that succeeds. The fix belongs in the kit, not WIN16: select
+  `STANDARD.PRS` with WordPerfect's own Select Printer, for example on the
+  Windows 3.1 reference machine, and copy the `.SET` file back. The owner
+  decides.
+- **The MessageBox that wall 12 shows** draws its icon but no text and no OK
+  button. It is system-modal (`MB_SYSTEMMODAL | MB_ICONHAND`) and appears
+  while a `WH_MSGFILTER` hook is set.
+- **Menu tabs.** The tab before an accelerator draws as "?", as in
+  "Open...?F4".
+- **Store blocks at program end.** `w16_freeprog` leaves library record and
+  thunk blocks in the store after the last program ends.
+- **W16_NMISS.** It is 32 on kern_mega, to pay for the larger GDI tables.
+  Moving `w16_mtxt` out of bss would bring it back to 64.
+- **Not run yet:** the new rows `win16wpgdi`, `win16wpusr` and `win16wptask`;
+  the soak union; `make test-full`.
 
 ### Fixed in the first round
 
