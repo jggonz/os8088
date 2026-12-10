@@ -251924,8 +251924,8 @@ imported-names tables, `ne_align`, `ne_exetyp` = 2 and `ne_expver`.
 **Refusals, each worded on the glass:**
 
 - a SELFLOAD or library module;
-- more than `W16_NMISS` (64) different imports the layer does not provide
-  (a trace build may set it lower, `-DW16_NMISS=n`, for its ring's room);
+- more than `W16_NMISS` (64, 32 on kern_mega, §124.34.4.7) different
+  imports the layer does not provide (a trace build may set it lower, `-DW16_NMISS=n`, for its ring's room);
   Fewer are not refused (§124.12): each is bound to a stub that ends the
   program, naming the import, when it is called;
 - a CPU the census rules out (§124.4);
@@ -253423,7 +253423,7 @@ the screen: Solitaire's hearts and diamonds are 1-bit resources whose
 palette is red and white, and forcing every 1-bit bitmap to black and white
 drew them black. A black-and-white one is therefore drawn as Windows draws a
 monochrome bitmap with the DC's default text and background colours. Up to
-sixteen bitmaps at once (Solitaire holds twelve: three marks, three drag
+sixteen bitmaps at once, 42 on kern_mega (§124.34.4.7) (Solitaire holds twelve: three marks, three drag
 buffers, the back and a five-face cache), each at most 64,000 bytes
 converted. They are freed when the program ends.
 
@@ -260901,7 +260901,7 @@ WordPerfect's EXE and its WPCSHAR/WPCPRINT libraries import fifteen GDI function
 | `InvertRgn` (GDI.42) | `w16_gfill` with `W16_XOR` over the region's rectangle (the colour inverted), TRUE; FALSE for a DC or region that is not one |
 | `OffsetRgn` (GDI.101) | the rectangle moved by `x`, `y`; its type (`NULLREGION` when it is empty, else `SIMPLEREGION`), 0 (`ERROR`) for a handle that is not a region |
 | `GetRgnBox` (GDI.134) | the rectangle into the RECT, 0, 0, 0, 0 when it is empty; its type; 0 (`ERROR`) for a handle that is not a region |
-| `GetClipRgn` (GDI.173) | 0 ("no clip region") while the DC's clip is the one it was made with; once `SelectClipRgn` or `ExcludeClipRect` has changed it, a NEW region holding the clip, in the DC's own coordinates as `SelectClipRgn` reads them. It is the program's to delete, where Windows' was the DC's; but `W16_NOBJ` objects are 16, so an unchanged clip makes none. The DC must be the open one, else 0 |
+| `GetClipRgn` (GDI.173) | 0 ("no clip region") while the DC's clip is the one it was made with; once `SelectClipRgn` or `ExcludeClipRect` has changed it, a NEW region holding the clip, in the DC's own coordinates as `SelectClipRgn` reads them. It is the program's to delete, where Windows' was the DC's; but `W16_NOBJ` objects are few (16, 52 on kern_mega), so an unchanged clip makes none. The DC must be the open one, else 0 |
 | `CreateRoundRectRgn` (GDI.444) | `CreateRectRgn` of the four corners; the rounding is not kept |
 | `CreatePolyPolygonRgn` (GDI.451) | the box all the points of all the polygons fit in, right and bottom one past the points, as `CreatePolygonRgn`'s: the counts are added and the points taken as one run (`w16g_polyrgn.chk`). 0 when there are none |
 | `PolyPolygon` (GDI.450) | `Polygon` (GDI.36) for each polygon in turn, each filled under the DC's polygon-fill mode and outlined in the pen. The call's frame is reused: `Polygon`'s arguments (`nCount`, `lpPoints`, `hDC`) are this frame's from +4 on, so each polygon's count is written to +4, the points moved on, and `Polygon` run with `[w16_psp_]` moved by 4; the three words it overwrites are put back. TRUE |
@@ -261145,6 +261145,40 @@ hooks are, kept and not called. `SetWindowsHook`, `UnhookWindowsHook` and
 Cost: part 3 -300 bytes, part 9 +287 and part 10 +9, in both arms (kern_mega
 part 3 64,987 -> 64,687, part 9 42,275 -> 42,562; real mode part 3 64,170
 -> 63,870, part 9 20,692 -> 20,979); the image and bss 0.
+
+##### 124.34.4.7 kern_mega's object and bitmap tables are WordPerfect's
+
+WordPerfect's ruler is made at its start. Its setup loads the ruler's
+bitmaps and makes its brushes, and when either fails it unregisters the
+ruler's window classes and says *Cannot display Ruler. The most probable
+cause is insufficient memory.* The 17th `LoadBitmap` and the 17th
+`CreateSolidBrush` failed, because `W16_NBMP` and `W16_NOBJ` were 16. They
+were measured on an arm with room for 80 objects and 64 bitmaps: at the
+splash, before the ruler, 48 objects (brushes, pens and
+regions) and 38 bitmaps are alive.
+
+On kern_mega `W16_NOBJ` is now 52 and `W16_NBMP` is 42, which leaves four
+of each over the splash's count. An object slot costs 11 bytes of bss
+(`w16_objk`, `w16_objc`, `w16_objw` and `w16_orgn`'s 8) and a bitmap slot
+12 (`w16b_seg` to `w16b_mono`). Bitmap handles are `3300h` + 2 × slot below
+`W16_HSYSICO`'s `3380h`, so 64 slots stay the limit.
+
+The arm pays with `W16_NMISS`, the missing imports a program may bind
+before its load is refused (§124.3), halved to 32. A slot costs 16 bytes
+of bss in `w16_mtxt` and two in `w16l_missslot` in part 5. `w16_mtxt` is
+part of each task's context block, so every task's context claim shrinks
+by 512 bytes too. WordPerfect's own modules and DLLs ran with 16. Moving
+`w16_mtxt` into the store instead (D7's preference) needs a per-task block
+with its own lifetime, an ES-addressed name at all three sites, and the
+host readers `w16trace.py` and `w16miss.py` to follow a protected-mode
+selector out of a memory dump. That is more code and risk than the bytes
+justify.
+
+Real mode keeps 16, 16 and 64: WordPerfect does not run there.
+
+Cost on kern_mega: bss 25,872 -> 26,068 (+196: objects +396, bitmaps +312,
+missing names -512), image 0, part 5 -64; image + bss 64,988 of 65,024.
+Real mode 0.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 

@@ -112,8 +112,13 @@ W16_NSCAN    equ 0x59           ; scan codes with a virtual key
 W16_NPTS     equ 32             ; LineTo's point buffer
 W16_TXTMAX   equ 80             ; TextOut's longest run
 W16_DTMAX    equ 255            ; DrawText's longest string (w16draw.inc)
-W16_NOBJ     equ 16             ; brushes and pens made at once
-W16_NBMP     equ 16             ; bitmaps at once (SPEC.md 124.15.2)
+%ifdef PKG_MEGA                 ; brushes, pens and regions made at once, and
+W16_NOBJ     equ 52             ;   bitmaps (SPEC.md 124.15.2): the arm's are
+W16_NBMP     equ 42             ;   WordPerfect's, 48 and 38 live at its splash
+%else                           ;   (124.34.4.7), paid for by W16_NMISS's 32
+W16_NOBJ     equ 16
+W16_NBMP     equ 16
+%endif
 W16_NPAL     equ 4              ; logical palettes made at once (124.25.8)
 W16_NMDC     equ 8              ; memory DCs at once: Paintbrush's text tool
                                 ;   holds five (SPEC.md 124.25.7)
@@ -134,8 +139,12 @@ W16_GBUF     equ W16_BS * 20    ; the band (20 rows: a menu item is the
 W16_RRMAX    equ 127            ; RoundRect's largest corner radius: (2 r)^2
                                 ;   is a word in w16_rrtable
 %ifndef W16_NMISS               ; (a trace build may trade it for its ring)
-W16_NMISS    equ 64             ; different imports WIN16 lacks a program may
-%endif                          ;   import before the load refuses it
+%ifdef PKG_MEGA                 ; different imports WIN16 lacks a program may
+W16_NMISS    equ 32             ;   import before the load refuses it: the
+%else                           ;   arm's half pays for W16_NOBJ and W16_NBMP
+W16_NMISS    equ 64             ;   (SPEC.md 124.34.4.7)
+%endif
+%endif
 %ifdef PKG_MEGA
 W16_MTXT     equ 16             ; ...and each one's name, "USER.287" (the
 %else                           ;   arm's 16 pay for its 64 more bind slots
