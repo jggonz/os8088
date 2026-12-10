@@ -260761,6 +260761,21 @@ new handle, and the library went on allocating in the same DS until the
 heap was 64 KB. Real mode is unchanged: there no locked block moves.
 Cost: part 9 +5 bytes.
 
+##### 124.34.1.3 Sixteen libraries
+
+`W16_NLIB`, a program's own libraries loaded at once, is 16 (8 before).
+WordPerfect 5.2 loads seven at its start - `WPCSHAR1` to `WPCSHAR6` and
+`WPCML` - and its kit has a dozen more it loads at run time: the printer
+and display libraries (`WPWPUS`, `WPWPVGA`), the speller's and
+thesaurus's, the macro facility's and the `[WPWP-3rd]` ones `WPC.INI`
+names (`WPWCMD`, `WPWPGM5`, `WPWPSQ`). An eighth and a ninth were one
+menu away from the refusal *It needs more libraries than WIN16 holds*.
+`w16_libs` is 16 records of `W16L_SIZE` (32) bytes, +256 bytes of bss in
+both arms, which the store's ages (§124.34.1.1) pay for on the arm, and
+the image +1 (the refusal's text says 16). Every walk of the table is bounded by
+`W16_NLIB` and none assumes 8: `w16_libof`, `w16_libfind`,
+`w16l_nextmod`, `w16l_lmfirst` and the loader's own.
+
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
 *Design record and story list: docs/plans/PCIETHER-PLAN.md. Status per story

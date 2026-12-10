@@ -6608,4 +6608,4 @@ w16_r_toomany: db 'It calls too much WIN16 lacks.', 0
 w16_r_nbind:   db 'Imports more than WIN16 can bind (384).', 0
 w16_r_notlib:  db 'Not a Windows library.', 0
 w16_r_ldeep:   db 'Its libraries import too deeply.', 0
-w16_r_nlib:    db 'It needs more libraries than WIN16 holds (8).', 0
+w16_r_nlib:    db 'It needs more libraries than WIN16 holds (16).', 0

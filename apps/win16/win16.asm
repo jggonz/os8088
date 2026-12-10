@@ -165,7 +165,8 @@ W16_CWROW    equ 6              ;   and CreateWindow and DestroyWindow, which
 W16_DWROW    equ 7              ;   MDICLIENT calls back through (124.27.2)
 W16_CTLK     equ 7              ; ...and slots 8-14, a control CLASS's entry:
                                 ;   W16_CTLK + its W16Q_ kind (124.25.18)
-W16_NLIB     equ 8              ; a program's own libraries loaded at once
+W16_NLIB     equ 16             ; a program's own libraries loaded at once
+                                ;   (8 until WordPerfect 5.2, SPEC.md 124.34.1.3)
 W16_LDEPTH   equ 4              ; ...and how deep one may import another
 W16L_NAME    equ 0              ; a library's record (SPEC.md 124.23.2): its
 W16L_FILE    equ 8              ;   module name, its 8.3 file name, its count
