@@ -276,9 +276,13 @@ def the_end(m, p, tag, rend_shl):
     check(p.block()["mode"] == K["RRMO_SYSTEM"] and RG.shl_read(m, p, rend_shl, 1)[0] == 0,
           "%s: at the sphere with the END MISSION standing the run ended (mode %d): the "
           "win is the mission done (25.4)" % (tag, p.block()["mode"]))
-    RG.state_poke(m, p, K["RRST_RUN"] + s6, [0])    # (its last step's `mstep done`)
-    # (25.8) RED ARM: the mission done, KEYSTONE is a waypoint - no end there
+    # (25.8) RED ARM: the mission done, KEYSTONE is a waypoint - no end there.
+    # HERE leaves the sphere BEFORE slot 6 is freed: each poke is its own
+    # pause/run, and the guest flies frames between the two - with the
+    # mission done while HERE still named the sphere, that window WAS the
+    # win (sh_rend 2), and VGA's frame timing landed one in it every run.
     RG.state_poke(m, p, K["RRST_NAV"] + o["HERE"], [N.REG_KEYSTONE])
+    RG.state_poke(m, p, K["RRST_RUN"] + s6, [0])    # (its last step's `mstep done`)
     p.wait_ticks(60)
     check(p.block()["mode"] == K["RRMO_SYSTEM"] and RG.shl_read(m, p, rend_shl, 1)[0] == 0,
           "%s: at KEYSTONE (%d) with the END MISSION done the run ended (mode %d): the end "
