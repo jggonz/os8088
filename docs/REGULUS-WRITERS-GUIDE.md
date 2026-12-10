@@ -242,6 +242,7 @@ part, weapon and utility by its item name, with `_` for a space:
 | `greet` | marks the station as greeted, so it does not hail again this run | (with `dock`) |
 | `learn K W` | grants knowledge of the node WHERE names. Said in the foot (`CHART: NAME`); `{PLACE}` is that node | (with `canlearn`) |
 | `site KIND W [known]` | makes a SITE at the node WHERE names; `known` marks it on the map and says so. Always behind its `cansite` | (with `cansite`) |
+| `unlock P` | a player pilot MET (BRAKA, ODA, MOREL, TALIA, ISKRA): kept for the slot at the run's end, however it ends; said `NEW PILOT MET`. Only in that pilot's MEETING set, and never on a choice that ends the talk (part 4.7) | `choice SHAKE ON IT : unlock ODA -> MET` |
 
 **Actions: missions and standing** (part 5, REGULUS-SPEC §24.11):
 
@@ -254,7 +255,7 @@ part, weapon and utility by its item name, with `_` for a space:
 | `rep F D` | standing with faction F + D (D signed), clamped to -16..15. `rep SPK D` is the SPEAKER's faction, D >= -2 | `choice HAND IT OVER : rep MERIDIAN 1 -> G` |
 
 **Not built** (`--check` refuses them in shipped files; put the talk in
-`drafts/`): `ifplace`, `setplace`, `note`, `repair`, `spawn`, `unlock`.
+`drafts/`): `ifplace`, `setplace`, `note`, `repair`, `spawn`.
 `branch` is retired: write a `-> ROLL PLACE` (part 3).
 
 ### 2.4 The negative outcomes (REGULUS-SPEC §20.15, REGULUS-SPEC §20.16)
@@ -509,6 +510,39 @@ dict(talk='EVMINES', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
 - One talk is at most 4,608 bytes unpacked (about ten pages). A set's
   talks are cut into chunks of 4,096.
 
+### 4.7 Meetings: unlocking a player pilot (REGULUS-SPEC §23.18)
+
+A MEETING is where the run meets one of the five player pilots (BRAKA,
+ODA, MOREL, TALIA, ISKRA; VANCE is known from the start). Its talk's
+`unlock P` marks the pilot MET for the slot: META keeps it at the end of
+the run, even a run that ends in death a minute later.
+
+- **One set a pilot.** A meeting is a set of its own in `MEET_SETS`
+  (`tools/rrenc.py`): `meet=<card>` (`rrship.PILOTS`' index: BRAKA 1, ODA
+  2, MOREL 3, TALIA 4, ISKRA 5), `facs` the faction the pilot leans to
+  (a mission's: the board that offers it), never CORE. The packer refuses
+  an `unlock` of any other pilot, and a meeting set that unlocks nobody.
+- **The pilot flies her own ship.** Give the record (or the mission's
+  meeting STEP) `pilot=1` and a ship spawn: the speaker is then the pilot,
+  so `{NAME}` and the portrait are hers. `pilot` is refused outside a
+  meeting set.
+- **Rare, or a mission.** Three meetings are an `ARRIVE` at weight 3 (a
+  rare one, part 4.2); two are a short mission whose last step is the
+  pilot (part 5). A pool meeting is had once a run: once the pilot is met,
+  the record fires as nothing.
+- **Three a galaxy at most, never one already met.** The run-start roll
+  leaves out the sets of pilots the slot has met and takes at most three
+  meeting sets (`MEET_MAX`). Write each meeting to stand alone.
+- **Say it on a node.** `unlock` may not sit on a choice that ends the
+  talk: the foot says `NEW PILOT MET` on the next node. Write a short
+  closing node after it (`-> MET`, then `CLOSE CHANNEL : leave`).
+- **Every path to the unlock.** A meeting talk's choices all lead to the
+  `unlock`; the declining choice is a different road there, not a way out.
+  The player chose to fly there; the meeting is the reward.
+- **Small.** A meeting set is about 250-600 bytes packed. Three of them
+  share the run's RAM with everything else, so keep each to two or three
+  short pages.
+
 ## 5. Missions (REGULUS-SPEC §24)
 
 A MISSION is a chain of 1-6 STEPS. A HEADER record says who gives it,
@@ -703,7 +737,7 @@ VGA, and its release at an ABANDON.
 | budget | figure today | where to read it |
 |---|---|---|
 | THE RUN'S RAM (every set a run loads, plus the base) | **49,872 bytes** on the least machine (VGA/EGA); the base set charges 6,020 and staging 5,120 | `RR_RUNRAM_LEAST` in `build/rrgen/rrlayout.inc`; `ENC_BCHG`, `ENC_STAGE` in `build/rrgen/rrencdir.inc` |
-| what a run loads today | all 15 sets and the base, about **38.8 KB** (largest over galaxies 0-39) | a set over budget is SKIPPED by the run-start roll, never overflows. When the total nears the budget, some runs lose sets |
+| what a run loads today | all 15 sets and the base, about **38.8 KB** (largest over galaxies 0-39), plus at most three MEETING sets (REGULUS-SPEC §23.18: 1,386 bytes at the worst three) | a set over budget is SKIPPED by the run-start roll, never overflows. When the total nears the budget, some runs lose sets |
 | a set | shipped 4-10 records, 0.9-2.1 KB packed (the three mission sets 4.1-4.6 KB: keep each under 4,609, or the staging room, sized off the largest set, grows by 512) | its charge: its bytes + 8 + 6 per record |
 | one talk | at most **4,608 bytes** unpacked (about ten pages); a chunk is cut at 4,096 | `rrenc.py pack` refuses past it |
 | a page | 16 rows x 25 cells (narrow), labels 23 | `rrtalk --check` |
@@ -736,7 +770,8 @@ levers.
 5. Regenerate `docs/plans/regulus-encounters/CATALOGUE.md`'s rows with
    `python3 tools/rrenc.py catalogue`, and keep its header.
 6. **Counts are pinned by tests.** `t_regulus_enc` expects seventy-five
-   standalone encounters (the fifty and REGULUS-SPEC §23.17 (23.17.5)'s twenty-five). Adding or removing one turns that row red on
+   standalone encounters (the fifty and REGULUS-SPEC §23.17 (23.17.5)'s twenty-five), and the five
+   meetings (REGULUS-SPEC §23.18: three encounters, two missions, at most three a galaxy). Adding or removing one turns that row red on
    purpose; the expectation is updated with the content, by an engineer.
 7. Name the suite rows that cover the change, but do not run them per
    edit (CLAUDE.md, Testing): `t_regulus_talk`, `t_regulus_enc`,

@@ -19344,7 +19344,9 @@ saturating), `runs`, `deaths`, `wins`, `abandons`, `best_sys`,
 shown), db `last_class`, dw **`unlocked`** (offset 18: a bit a class, bit 0
 WREN always - a WORD since H1: eight player classes in Phase 4a, the owner
 2026-12-07, and room for sixteen; `rrship.CLASS_MAX`), db `last_bg`, db
-`perk_slots`, dw `bg_unlocked`; dd `perks_owned`; 16 bytes `store` (Phase
+`perk_slots`, dw `bg_unlocked` (**AMENDED 23.18**: a bit a player pilot's
+card MET - VANCE's bit 0 always; a run's `RRRN_PMEET` ORed in at its end,
+any end); dd `perks_owned`; 16 bytes `store` (Phase
 6); 20 reserved. "Unlocks are per
 slot - a slot is a save, and a save has its own progression" (the owner).
 
@@ -19365,7 +19367,8 @@ A file of another length refuses all nine.
 new pilot's with the tutorial marked); browsing writes nothing. D and Y
 zero it (its META and unlocks with it). A run's end - death, REGULUS, or
 **ABANDON RUN** (paid as a death, counted in `abandons`) - pays the award
-(18.22's `meta_award`) into the slot's META (`rrship.run_end`).
+(18.22's `meta_award`) into the slot's META (`rrship.run_end`) - and
+(**AMENDED 23.18**) the pilots MET in the run into `bg_unlocked`.
 `rrship.box_lines` and `run_choices` are the front screen's text.
 
 **In memory.** The spine holds the whole file (4,608 + 2 bytes of its
@@ -23756,7 +23759,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `mission` / `mstep` | 31h / 32h | id; step | a mission begun / advanced | **AMENDED: 24.11** (`mstep` takes the talk's mission and a step) |
 | `spawn` | 33h | thing | an area thing (a pod) | RESERVED |
 | `branch` | 34h | percent, node | a branch on the RECORDED stream's draw | **RETIRED (`RR_ABI` 144)**: 23.8's place-hash chance, built 24.11, is a `roll` with `PLACE` (20.14); 34h is RESERVED again |
-| `unlock` | 35h | pilot | a player pilot MET (21.6) | RESERVED |
+| `unlock` | 35h | pilot | a player pilot MET (21.6) | **AMENDED: built, 23.18** (`RR_ABI` 154): the pilot BY NAME, its card's bit in `RRRN_PMEET`, META's at the run's end; a MEETING set's alone |
 | `upgrade` | 36h | u | a grade of SHIP UPGRADE u granted as OUTFIT buys it, free; at its max nothing, said (20.13.2) | built (`RR_ABI` 109) |
 | `fillsub` | 39h | - | the SUB tank filled to its capacity, the fuel event over (`EVT_TALK` 3, `RRTE_FILL` 4: the GAS CLOUD's answer, 17.8.2): ENDS | built (`RR_ABI` 132, `RR_SIMVER` 53) |
 | `roll` | 3Ch | L (a length, then the body) | the choice's LAST op: two to four outcomes, one PICKED by the draw of 20.14, its actions run and its node next | built (`RR_ABI` 144) |
@@ -24908,11 +24911,11 @@ The tables (`RRTK_FTABLES`, generated into `rrtopic.inc`, instantiated in
 SCR): `rrtk_fstn` and `rrtk_fpar` a byte a faction, `rrtk_pfac` a byte a
 pilot id.
 
-**The REFUSED node and the met talks are DRAFTS** (`talks/drafts/`,
-checked by `rrtalk --check`, not shipped): REFUSED needs `ifrep` (0Ah,
-reserved: a faction's standing, Phase 4b); the five player pilots'
-meetings end in `unlock` (35h, reserved: META's `bg_unlocked`), and the
-encounters that open them are REGULUS-PLAN row 22's.
+**The REFUSED node is a DRAFT** (`talks/drafts/`, checked by `rrtalk
+--check`, not shipped): REFUSED needs `ifrep` (0Ah, reserved: a faction's
+standing, Phase 4b). **The five player pilots' meetings SHIP** (**AMENDED
+23.18**, `RR_ABI` 154): the drafts' `met.txt` became five encounter sets,
+three rare encounters and two missions, each ending in `unlock`.
 
 ### 21.4 Where a faction shows
 
@@ -27143,7 +27146,7 @@ bits against repeats, 23.10).
 | 4 | 1 | `ER_FACS` | the factions it may happen under (21.1: a bit a faction, 1..8); 0 = any, an unheld node included |
 | 5 | 1 | `ER_TIERS` | bits 0-3 the lowest danger tier, 4-7 the highest (17.2's record byte 13) |
 | 6 | 1 | `ER_WEIGHT` | the pick's weight, 1..255 |
-| 7 | 1 | `ER_SPAWN` | bits 0-2 the SPAWN (`SP_NONE` 0, `FIGHT` 1, `HOLD` 2, `CIVIL` 3, `CIVIL-FIGHTS` 4, `ITEM` 5); bits 3-4 the AI profile (17.8's 0-3); bits 5-6 (**23.16.2**) V0 / V1 is a REWARD, nudged by standing; bit 7 0 |
+| 7 | 1 | `ER_SPAWN` | bits 0-2 the SPAWN (`SP_NONE` 0, `FIGHT` 1, `HOLD` 2, `CIVIL` 3, `CIVIL-FIGHTS` 4, `ITEM` 5); bits 3-4 the AI profile (17.8's 0-3); bits 5-6 (**23.16.2**) V0 / V1 is a REWARD, nudged by standing; bit 7 (**23.18**) `ERS_PILOT`: the ship's pilot is the MEETING set's own (a mission STEP's byte 7 too) |
 | 8 | 1 | `ER_SHIP` | the SHIP: a hull row (11.6.1's hull ids, the spawn record's byte) - or, for `SP_ITEM`, the local object's KIND (10 `K_TANKER`; the next free kinds for the next items) |
 | 9 | 1 | `ER_SFAC` | the ship's faction (21.1; 0 = the node's holder) |
 | 10 | 1 | `ER_CHUNK` | the set-relative chunk holding its talk (23.6.1) |
@@ -27333,7 +27336,7 @@ A SET:
 
 | off | size | |
 |---|---|---|
-| 0 | 8 | `E`, the set's id, records, chunks, tiers (lo \| hi << 4), factions, weight, flags (bit 0 `SF_CORE`: loaded first; bit 1 `SF_BASE`: THE BASE SET, **AMENDED 23.15.1**) |
+| 0 | 8 | `E`, the set's id, records, chunks, tiers (lo \| hi << 4), factions, weight, flags (bit 0 `SF_CORE`: loaded first; bit 1 `SF_BASE`: THE BASE SET, **AMENDED 23.15.1**; bits 5-7 a MEETING's card, **AMENDED 23.18**) |
 | 8 | 16 x records | the records (23.3), their `ER_CHUNK` set-relative |
 | | 4 x chunks | the CHUNK TABLE: dw packed bytes, dw unpacked bytes |
 | | | the chunks, LZB (19.11.5's coder, `tools/os88lz.py`), back to back |
@@ -27475,7 +27478,7 @@ reserved with their meaning pinned here.
 | `ifplace`, `setplace` | 09h, 2Dh | - | stay RESERVED for missions (a mission's target place) |
 | `mission`, `mstep` | 31h, 32h | - | **AMENDED: built, 24.11** (with `canmsn` 0Eh and MCARGO) |
 | `ifrep`, `rep` | 0Ah, 30h | - | **AMENDED: 24.11, 24.10** |
-| `repair`, `unlock` | 2Fh, 35h | - | unchanged: reserved as 20.5 says |
+| `repair`, `unlock` | 2Fh, 35h | - | unchanged: reserved as 20.5 says (**`unlock` AMENDED: built, 23.18**) |
 
 Free codes after this: 0Eh-1Fh and 39h on, as before.
 
@@ -28421,6 +28424,90 @@ encounter); the run-start roll's largest charge over galaxies 0-39 is
 `regulus360.img` **261 of 354** clusters (255 before). `t_regulus_enc`
 pins seventy-five standalone encounters.
 
+### 23.18 THE MEETINGS: unlocking a player pilot (`RR_ABI` 154; normative `tools/rrenc.py`, `tools/rrtalk.py`, `tools/rrship.py`)
+
+The owner (2026-12-10): *"the ability to unlock pilots ... the pilot unlock
+missions and encounters (most can be on a rarer encounter, then the rest on
+a mission. We need the ability to only roll 3 of them into a galaxy at a
+time)."* A player pilot (21.2: ODA, MOREL, TALIA, ISKRA, BRAKA - VANCE is
+known from the first run) is MET in a run, and META's `bg_unlocked` (23.9)
+keeps the meeting for the slot.
+
+**23.18.1 THE OP.** `unlock P` (35h, one byte: P's CARD, `rrship.PILOTS`'
+index 1..5 - BRAKA 1, ODA 2, MOREL 3, TALIA 4, ISKRA 5 - written BY NAME,
+`rrtalk.MEET_CARDS`; VANCE refused): the card's bit ORed into the RUN
+block's **`RRRN_PMEET`** (279, saved), said **`NEW PILOT MET`** in the foot
+(`rrtalk.MEET_SAID`, STN's `st_s_tmet`). `rrtalk --check` refuses an
+`unlock` whose choice ENDS the talk (no node to say it on) and an `unlock`
+of any card but its set's own (`check`'s `meet`: the store's talks none).
+STN: `st_tact`'s `.a10`, +35 bytes (`STN_BYTES` 58,312, RAISED).
+
+**23.18.2 PERSISTENCE.** SHL's `sh_pay` - every run's end: death, REGULUS,
+stranded, adrift, ABANDON - ORs `RRRN_PMEET` into `sh_meta`'s
+`RRMS_BGUNL` (`rrship.run_end`), so **a meeting survives the death that
+follows it**. A save mid-run keeps the bits in the RUN block, not META:
+CONTINUE rolls the same sets (23.18.3).
+
+**23.18.3 THE ROLL AND THE CAP** (**DECISION for the owner**). The run
+block's **`RRRN_PKNOWN`** (280, saved) is the cards known when the run
+began: SHL's `sh_ngo` writes `sh_meta`'s `RRMS_BGUNL` low byte | 1 to
+STATE's **`RRST_NMET`** (1041) and NAV's `rg_newrun` copies it after the
+block is zeroed (`rrgal.new_run`'s `known`, `rrship.new_run` META's).
+`RRRN_HOOKS` is 281, 3 bytes. A **MEETING SET** is a set whose flags'
+bits 5-7 hold a card (`rrenc.SF_MEET`, `meet_card`), never `SF_CORE`.
+`rrenc.roll_sets(..., known)`: a meeting set whose card is in `known` is
+**no candidate**, and a drawn meeting set is taken (after the charge and
+the list's room) only while fewer than **`MEET_MAX` = 3** are -
+otherwise it is passed over, its draw spent. NAV's `ne_pool` marks a
+meeting candidate 80h (`ne_dirp` masks it), `.take` counts down
+`ES_NMEET` (the scratch's byte 3, `ENC_MEETS`). The run's RAM head's byte
+7 is **`EH_KNOWN`** - `RRRN_PKNOWN` - and a head of this seed AND this
+byte is the run's already (NEW RUN's seed is 2A17h until typed, so the
+same seed with another pilot known is the common case).
+
+**23.18.4 THE FIRE.** `ER_SPAWN` bit 7 **`ERS_PILOT`** (a record's or a
+STEP's): the ship's pilot is the set's card's - `rrfac` id 18 for card 1
+(BRAKA), 12 + the card for the rest (`ENC_PILOT1`, `ENC_PILOTK`,
+`rrenc.card_pilot`) - written over `si_pilot`'s faction pilot
+(`NVB_SPAWN + FSPAWN_PILOT`), so the talk's `{NAME}` and portrait are the
+pilot's. A POOL record's fire whose pilot is in `RRRN_PMEET` already **fires
+as nothing** (`rrenc.fire_quiet`): the place resolved, no ship, no talk - a
+meeting is had once a run. A mission STEP's never is (a mission taken
+again meets again; `unlock` is an OR). `build_set` (`meet_bad`) refuses
+`ERS_PILOT` outside a meeting set or with no ship, a meeting set that is
+CORE, flies nobody or unlocks nobody. NAV +187 bytes (127 of code, 60 the
+directory's five rows): slot M2 32,763 of 32,768 - **5 bytes left**.
+
+**23.18.5 THE FIVE** (first draft, the owner edits the words; BALANCE IS
+NOT SET). Each set's `facs` is the faction the pilot leans to (21.2) - a
+mission's the board that offers it - so it rolls only where that faction
+holds a node:
+
+| id | set | file | card | how | where |
+|---|---|---|---|---|---|
+| 22 | MEET ODA | `meetoda.txt` | 2 | RARE ENCOUNTER: ARRIVE, weight 3, her tug (CIVIL, GORSE CO) | a wreck or a belt; GORSE CO in the galaxy |
+| 23 | MEET MOREL | `meetmorel.txt` | 3 | RARE ENCOUNTER: ARRIVE, weight 3, his skiff (CIVIL, MERIDIAN) | a gate; MERIDIAN in the galaxy |
+| 24 | MEET BRAKA | `meetbraka.txt` | 1 | RARE ENCOUNTER: ARRIVE, weight 3, her ship (CIVIL, THE KLANG) | a planet or a nebula; THE KLANG in the galaxy |
+| 25 | MEET TALIA | `meettalia.txt` | 4 | MISSION `THE DESERTER` (MEET): a SCALLYWAGS board; a FEDS cutter SHORT `near 2` (GONE), then TALIA `here` (ANY), `unlock TALIA; mstep done` | SCALLYWAGS in the galaxy |
+| 26 | MEET ISKRA | `meetiskra.txt` | 5 | MISSION `EXIT INTERVIEW` (MEET): a MERIDIAN board; ORG agents SHORT `near 2` (GONE), then ISKRA `here` (ANY), `unlock ISKRA; mstep done` | MERIDIAN in the galaxy |
+
+Every meeting talk reaches its `unlock` on every path but a fight
+(a mission's first step's ship; the meeting itself offers no fight).
+The sets are 255-568 bytes packed (charges 270-594): the worst three a
+galaxy loads charge **1,386 bytes** of the run's RAM (the 5,890 left
+before); REGULUS.ENC **35,883 bytes** (34,004 before: 20 sets and the
+base, 82 records). `t_regulus_enc` pins the five, the three-and-two split,
+each unlocking its own card and THE CAP over galaxies 0-39 (with a red arm
+lifting it); `t_regulus_encmod` the guest's roll (pilots known, the cap,
+`EH_KNOWN`) and fire (the pilot, the quiet fire) against the model.
+
+**23.18.6 NOT YET: A MET PILOT IS NOT PLAYABLE** (**for the owner**).
+`rrship.pilot_met` and SHL's `nr_met` also require the card's BACKGROUND
+(`PILOTS[p]['bg']`), and only VANCE's exists (`BACKGROUNDS`: DRIFTER) - so
+after a meeting the NEW RUN card still reads `MEET THEM IN A RUN`. The
+meeting is recorded (`bg_unlocked`), and the five backgrounds will make it
+count without a save change.
+
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 
 The owner (2026-12-09): *"I think all of this works, lets build the mission
@@ -28670,7 +28757,9 @@ derelict hulk, 51) and m4's tanker (THE DRY FEAST step 1, the corvette,
 
 Slot 6 is reserved: no offer, `mission` or board takes it, and
 `RRRN_MFLAGS` stays 0 until wave M6 builds the pilots' sets (`SF_PILOT`
-08h, reserved). The plan's 14 is not pinned here.
+08h, reserved). The plan's 14 is not pinned here. (23.18's MEETING sets
+are not these: they mark a set by bits 5-7, never `SF_PILOT`, and their two
+missions take an ordinary slot.)
 
 ### 24.6 Firing and completing a step (BUILT M2; `rrmsn.fire`, `end_talk`, `ship_gone`)
 

@@ -88,8 +88,9 @@ def read_header(b, off=0):
 
 def step_bytes(s):
     """24.2's STEP: dict(kind, places, where, mflags, model, spawn, prof,
-    ship, sfac, chunk, node, v0, v1, atonce) -> 16 bytes"""
-    sp = (s.get('spawn', 0) & 7) | (s.get('prof', 0) & 3) << 3
+    ship, sfac, chunk, node, v0, v1, atonce, pilot) -> 16 bytes (`pilot`:
+    ER_SPAWN bit 7, ERS_PILOT - the MEETING set's pilot flies it, 23.18)"""
+    sp = (s.get('spawn', 0) & 7) | (s.get('prof', 0) & 3) << 3 | (0x80 if s.get('pilot') else 0)
     return struct.pack(_FMT, TRIG_STEP | (EF_ATONCE if s.get('atonce') else 0), s['kind'],
                        s.get('places', 0), s['where'], s.get('mflags', 0), s.get('model', 0),
                        sp, s.get('ship', 0), s.get('sfac', 0), s.get('chunk', 0),
@@ -100,7 +101,8 @@ def read_step(b, off=0):
     (t, kind, places, where, mf, model, sp, ship, sfac, chunk, node, v0,
      v1) = struct.unpack_from(_FMT, b, off)
     return dict(trig=t & 7, flags=t & 0xF8, kind=kind, places=places, where=where,
-                mflags=mf, model=model, spawn=sp & 7, prof=(sp >> 3) & 3, ship=ship,
+                mflags=mf, model=model, spawn=sp & 7, prof=(sp >> 3) & 3, pilot=sp >> 7,
+                ship=ship,
                 sfac=sfac, chunk=chunk, node=node, v0=v0, v1=v1)
 
 

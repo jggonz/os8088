@@ -5,7 +5,11 @@ records and the talks in `apps/regulus/art/encounters/`: regenerate the table, d
 not edit it. One row per pool record the shipped REGULUS.ENC holds - the
 seven of E1-E2 (CORE, HAILS), wave E6's forty-three and the twenty-five
 short ones of 23.17.5 (WAYSIDE, LANES, and two more in each faction set) -
-seventy-five standalone encounters. The MISSIONS set (id 3, REGULUS-SPEC 24.14) is not in it.
+seventy-five standalone encounters - and the three MEETINGS that are rare
+encounters (23.18: MEET ODA, MOREL and BRAKA, rows 76-78; a galaxy rolls at
+most three meeting sets, and none whose pilot the slot has met). The MISSIONS
+set (id 3, REGULUS-SPEC 24.14) and the two meeting MISSIONS (MEET TALIA, MEET
+ISKRA) are not in it.
 
 **BALANCE IS NOT SET.** Every V0 / V1 is a placeholder for a tier-0 place;
 the fire scales it by (4 + tier) / 4 (23.16.1), and a `reward` column's
@@ -93,3 +97,6 @@ do, read off its ops - *flavour* when none.
 | 73 | LANES | `EVBLADDER` | - | ARRIVE (at once) | wreck | NONE | - | 1 / 0 | - | a roll, jump fuel, cost: subspace fuel |
 | 74 | LANES | `EVGATEFIX` | - | ARRIVE (at once) | gate | NONE | - | 60 / 0 | - | cost: machines, credits |
 | 75 | LANES | `EVQUEUE` | - | SHORT (at once) | gate | NONE | - | 20 / 0 | - | cost: credits, a roll, cost: subspace fuel |
+| 76 | MEET ODA | `METODA` | GORSE CO | ARRIVE (at once) | belt, wreck | CIVIL | the faction's, flown by ODA | 0 / 0 | - | a pilot |
+| 77 | MEET MOREL | `METMOREL` | MERIDIAN | ARRIVE (at once) | gate | CIVIL | the faction's, flown by MOREL | 0 / 0 | - | a pilot |
+| 78 | MEET BRAKA | `METBRAKA` | THE KLANG | ARRIVE (at once) | planet, nebula | CIVIL | the faction's, flown by BRAKA | 0 / 0 | - | a pilot |

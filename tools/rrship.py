@@ -2031,9 +2031,9 @@ def new_run(cls, bg, gseed, meta=None, debug=False, picks=()):
     the slot (new_slot; REGULUS-SPEC 18.22.1)."""
     G = _G()
     old = G.use_run(3)
-    try:
-        g, blk, rec = G.new_run(gseed)
-    finally:
+    try:                                    # (23.18) the pilots KNOWN: META's
+        g, blk, rec = G.new_run(gseed, (meta or meta_new())['bg_unlocked'] & 0xFF | 1)
+    finally:                                # (SHL's sh_ngo, STATE's RRST_NMET)
         G.use_run(old)
     b = bytearray(blk)
     fl, = struct.unpack_from('<H', b, run3_at('run_flags'))
@@ -2121,6 +2121,7 @@ def run_end(rec, how):
     m['best_sys'] = max(m['best_sys'], bin(vis).count('1'))
     m['best_jumps'] = max(m['best_jumps'], jumps)
     m['last'] = a
+    m['bg_unlocked'] |= b[run3_at('run_pmeet')]     # (23.18) THE PILOTS MET: any end
     return slot_bytes(rec['slot'], how, m, bytes(b), rec['name'])
 
 

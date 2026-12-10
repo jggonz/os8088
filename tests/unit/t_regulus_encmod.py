@@ -217,13 +217,17 @@ def ram(m, n):
 
 
 POOLS = {}
+KNOWN = [0]                     # (23.18) the pilots known: STATE's RRST_NMET at NEW RUN
+SFL = {s["id"]: s["flags"] for s in E.pack_read(RAW)["sets"]}  # a set's flags (its card)
+MEETF = [0, 0]                  # (23.18) meeting fires seen: [flown by the pilot, quiet]
 
 
 def pool_of(gs, g, ram_bytes=None):
-    """the run's pool as rrenc.ram_load leaves it (the least machine's)"""
-    k = (gs, ram_bytes)
+    """the run's pool as rrenc.ram_load leaves it (the least machine's), the
+    pilots KNOWN[0] known"""
+    k = (gs, ram_bytes, KNOWN[0])
     if k not in POOLS:
-        POOLS[k] = E.ram_load(gs, g, RAW, ram_bytes or least())
+        POOLS[k] = E.ram_load(gs, g, RAW, ram_bytes or least(), KNOWN[0])
     return POOLS[k]
 
 
@@ -234,7 +238,9 @@ def entry(m, bl, al):
 
 
 def run_up(m, gs, nd):
-    """NEW RUN on gs, then node nd's system in RRST_SYS and the run there"""
+    """NEW RUN on gs (the pilots KNOWN[0] known: rg_newrun's RRST_NMET),
+    then node nd's system in RRST_SYS and the run there"""
+    m.poke(K["RRST_NMET"], [KNOWN[0]])
     m.verb(K["RRV_SELFTEST"], gs, 1 << 8)
     m.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
     m.poke(RUN + K["RRRN_NODE"], [nd])
@@ -338,6 +344,27 @@ def fires(m, seeds, standing=None, stand=bytes(6), jumps=0):
                 if not (vis >> i) & 1 or not m.st(REC_FLAGS, 1)[0] & K["RRSRF_LOST"]:
                     bad.append("%s: the fire left the bit (%04X) or the recording" % (where, vis))
                     return bad, n, ships, talks, nothing
+                if r.get("pilot"):          # (23.18) THE MEETING: its pilot flies it;
+                    card = E.meet_card(SFL[r["set"]])   # met already, the fire is
+                    if sp[V["FSPAWN_PILOT"]] != E.card_pilot(card):     # nothing
+                        bad.append("%s: the meeting's pilot %d, want %d" % (
+                            where, sp[V["FSPAWN_PILOT"]], E.card_pilot(card)))
+                        return bad, n, ships, talks, nothing
+                    MEETF[0] += 1
+                    m.poke(RUN + K["RRRN_PMEET"], [1 << card])
+                    m.poke(VMAP + 2 * nd, b"\0\0")
+                    m.poke(NE, bytes(22))
+                    m.poke(NE_LAST, [0xFF])
+                    m.poke(NAV + V["NVB_SPAWN"], bytes(11))
+                    m.near("ne_check", ds_state=True)
+                    q = (m.st(NE_STATE, 1)[0], m.st(NAV + V["NVB_SPAWN"], 1)[0],
+                         struct.unpack("<H", m.st(VMAP + 2 * nd, 2))[0] >> i & 1)
+                    m.poke(RUN + K["RRRN_PMEET"], [0])
+                    if q != (0, 0, 1) or not E.fire_quiet(r["spawn"] | E.ERS_PILOT,
+                                                          SFL[r["set"]], 1 << card):
+                        bad.append("%s: a met pilot's meeting fired (state, spawn, bit) %r" % (where, q))
+                        return bad, n, ships, talks, nothing
+                    MEETF[1] += 1
                 if r["spawn"]:
                     ships += 1
                     prof = {E.SP_CIVIL: V["FSPAWN_CIVIL"] | 2,
@@ -486,13 +513,29 @@ def shorts(m, seeds):
     return bad, n
 
 
-def images(m, seeds, ram_bytes):
-    """THE RUN'S RAM after an arrival's ne_entry, against ram_load -> bad"""
+def images(m, seeds, ram_bytes, knowns=(0,)):
+    """THE RUN'S RAM after an arrival's ne_entry, against ram_load -> bad.
+    (23.18) Each of `knowns` the pilots known at NEW RUN in turn, the run's
+    RAM NOT cleared between them: a head of the same seed and other pilots
+    known is rolled again (EH_KNOWN)"""
     bad = []
     for gs in seeds:
         g = G.galaxy(gs)
-        sy, pois = run_up(m, gs, 1)
         m.mu.mem_write(RAMSEG << 4, bytes(16 + ram_bytes))
+        for kn in knowns:               # (the head kept, the rest cleared: a set's
+            KNOWN[0] = kn               # odd byte's pad is the RAM's, not the roll's)
+            m.mu.mem_write((RAMSEG << 4) + 32, bytes(ram_bytes))
+            try:
+                bad += image1(m, gs, g, ram_bytes)
+            finally:
+                KNOWN[0] = 0
+    return bad
+
+
+def image1(m, gs, g, ram_bytes):
+    bad = []
+    if True:
+        sy, pois = run_up(m, gs, 1)
         reads = m.reads
         entry(m, 0, 0)
         want = pool_of(gs, g, ram_bytes)["image"]
@@ -520,6 +563,18 @@ def main():
     check(not bad, "THE POOL: ne_pool's roll, read list and pool table are rrenc.ram_load's image "
           "byte for byte over %d galaxies at the least machine's %d bytes; one read a seed"
           % (len(seeds), lst), "REGULUS-SPEC 23.14.3: " + "; ".join(bad))
+    # (23.18) THE MEETINGS' ROLL: the pilots known at NEW RUN (RRST_NMET ->
+    # RRRN_PKNOWN) leave their meeting sets out, MEET_MAX the cap - the
+    # guest's image ram_load's with each known set, one after another on
+    # the same seed (EH_KNOWN: no stale head)
+    KN = (1, 1 | 1 << 2 | 1 << 3, 0x3F, 1 | 1 << 1 | 1 << 5, 0)
+    nm = [sum(1 for i in pool_of(gs, G.galaxy(gs), lst)["order"] if E.meet_card(SFL[
+        E.pack_read(RAW)["sets"][i]["id"]])) for gs in seeds]
+    bad = images(m, seeds, lst, KN)
+    check(not bad and max(nm) == E.MEET_MAX, "THE MEETINGS: the roll with the pilots known %s, in "
+          "turn on each seed, is ram_load's image byte for byte (the cap %d binding: %r meetings "
+          "with nobody known)" % (["%02X" % k for k in KN], E.MEET_MAX, nm),
+          "REGULUS-SPEC 23.18: " + "; ".join(bad))
     dd = E.pack_dir(RAW)[1]
     small = E.RAM_HEAD + E.enc_stage(dd) + dd[0]["charge"] + dd[1]["charge"]
     ms = I.Mod("rrnav")
@@ -535,6 +590,10 @@ def main():
           "over %d galaxies' every POI - bits clear and set, through and not" % (n, hits, len(seeds)),
           "REGULUS-SPEC 23.5: " + "; ".join(bad))
     bad, n, ships, talks, none_ = fires(m, seeds)
+    check(not bad and MEETF[0] and MEETF[0] == MEETF[1], "THE MEETINGS' FIRE (23.18): %d meeting "
+          "records fired flown by their own pilot (ERS_PILOT: ENC_PILOT1 / ENC_PILOTK), and fired "
+          "again with the pilot met (RRRN_PMEET) as nothing - the place resolved, no ship, no talk"
+          % MEETF[0], "REGULUS-SPEC 23.18: " + "; ".join(bad))
     check(not bad and ships and talks, "THE FIRE: %d places fire (%d ships, %d talks at once) - the "
           "bit, LOST, NE, the chunk (NE_CHK) and the spawn record the record's; again, and away and "
           "back, nothing; %d places with no record untouched" % (n, ships, talks, none_),
@@ -708,17 +767,34 @@ def main():
         red.verb(K["RRV_INIT"])
         check(entries(red, seeds[:2])[0], "RED ARM: a place been to rolls again without the "
               "bit's test", "if not, the resolution is checked by nothing")
-    # RED ARM 3: the CORE pass blinded (test byte [cs:si + ND_FL], SF_CORE:
-    # 2E F6 44 0B 01, its 1 a 0) - CORE drawn among the others, the order the
-    # draw's: THE RUN'S RAM parts from ram_load's
-    pat = bytes([0x2E, 0xF6, 0x44, 0x0B, 0x01])
+    # RED ARM 3: the CORE pass blinded (mov ah, [cs:si + ND_FL]; test ah,
+    # SF_CORE: 2E 8A 64 0B F6 C4 01, its 1 a 0 - 23.18 read the flags once)
+    # - CORE drawn among the others, the order the draw's: THE RUN'S RAM
+    # parts from ram_load's
+    pat = bytes([0x2E, 0x8A, 0x64, 0x0B, 0xF6, 0xC4, 0x01])
     at = [i for i in range(len(img)) if img.startswith(pat, i)]
     if check(len(at) == 1, "ne_pool's SF_CORE test is in rrnav.bin once", "no red arm (%d)" % len(at)):
-        red = I.Mod("rrnav", patch=(("ne_pool", at[0] - m.L["ne_pool"] + 4, b"\x00"),))
+        red = I.Mod("rrnav", patch=(("ne_pool", at[0] - m.L["ne_pool"] + 6, b"\x00"),))
         spine(red, lst)
         red.verb(K["RRV_INIT"])
         check(images(red, seeds, lst), "RED ARM: the CORE sets not loaded first parts THE RUN'S "
               "RAM from ram_load", "if not, the sets' roll is checked by nothing")
+    # RED ARMS (23.18): the cap's `js .tx` after `dec byte [es:di +
+    # ES_NMEET]` (26 FE 4D 03 78) made a jump never taken (78 -> 70, jo),
+    # and the known test's `jnz .cn` after `test al, [RN + RRRN_PKNOWN]`
+    # never taken - each parts THE RUN'S RAM from ram_load's
+    for what, pat, k, to in (("the cap lifted", bytes([0x26, 0xFE, 0x4D, 0x03, 0x78]), 4, b"\x70"),
+                             ("the pilots known ignored",
+                              bytes([0x84, 0x06]) + struct.pack("<H", RUN + K["RRRN_PKNOWN"]) + b"\x75",
+                              4, b"\x70")):
+        at = [i for i in range(m.L["ne_pool"], m.L["ne_dirp"]) if img.startswith(pat, i)]
+        if check(len(at) == 1, "ne_pool's %s mark is in rrnav.bin once" % what, "no red arm (%d)"
+                 % len(at)):
+            red = I.Mod("rrnav", patch=(("ne_pool", at[0] - m.L["ne_pool"] + k, to),))
+            spine(red, lst)
+            red.verb(K["RRV_INIT"])
+            check(images(red, seeds, lst, KN), "RED ARM: %s parts THE RUN'S RAM from ram_load"
+                  % what, "if not, the meetings' roll is checked by nothing")
     # RED ARM 4 (E5, THE BASE, 23.15.2): NAV's room for the base doctored away
     # (add dx, ENC_BASE: 81 C2 00 10, its 4096 a 0) - the pool table lands on
     # the base: THE RUN'S RAM parts from ram_load's

@@ -158,7 +158,8 @@ def fifty(sets):
     return recs, facs, bad
 
 
-STANDALONE = [sd for sd in E.SETS if not sd.get("msns")]    # (the MISSIONS set's
+STANDALONE = [sd for sd in E.SETS if not sd.get("msns")    # (the MISSIONS set's
+              and not sd.get("meet")]                       # and 23.18's meetings
 n, facs, bad = fifty(STANDALONE)                            # own encounter is not one)
 eq(n, 75, "the shipped pool: seventy-five standalone encounters",
    why="wave E6's fifty (23.17) and the twenty-five short ones (23.17.5)")
@@ -239,5 +240,60 @@ _r5 = own_talks(bytes(_bad), STANDALONE)
 print("t_regulus_enc: red arm 5: %r" % _r5)
 check(_r5 != [], "RED ARM: a record whose node is not its own "
       "talk's is caught")
+
+# (REGULUS-SPEC 23.18) THE MEETINGS: five sets, a player pilot each (cards
+# 1-5, VANCE known from the first run); three a RARE encounter flying the
+# pilot (ERS_PILOT), two a mission whose last step is the pilot; each talk
+# unlocks its own card and no other; every page on the card; the records'
+# talks their own in the shipped pack
+MEETS = list(E.MEET_SETS)
+eq(sorted(sd["meet"] for sd in MEETS), [1, 2, 3, 4, 5], "a meeting set for each player pilot")
+eq(sorted(sd["name"] for sd in MEETS if sd["recs"]), ["MEET BRAKA", "MEET MOREL", "MEET ODA"],
+   "three meetings are a rare encounter", why="the owner: most on a rarer encounter")
+check(all(r["pilot"] and r["weight"] <= 3 and r["spawn"] == E.SP_CIVIL
+          for sd in MEETS for r in sd["recs"]),
+      "a meeting encounter is RARE (weight 3 at most) and flies its pilot")
+eq(sorted(sd["name"] for sd in MEETS if sd.get("msns")), ["MEET ISKRA", "MEET TALIA"],
+   "two meetings are a mission", why="the owner: the rest on a mission")
+check(all(m["steps"][-1].get("pilot") for sd in MEETS for m in sd.get("msns", ())),
+      "a meeting mission's last step is the pilot")
+for sd in MEETS:
+    ul = [v[0] for t in E.set_talks(sd) for nd in t["nodes"] for c0 in nd["choices"]
+          for c in R.variants(c0) for n, v in c["ops"] if n == "unlock"]
+    check(ul and set(ul) == {sd["meet"]},
+          "%s unlocks %s alone" % (sd["name"], R._RS.PILOTS[sd["meet"]]["name"]))
+eq(fifty(MEETS)[2], [], "the meetings: every page of every talk on the card")
+eq(own_talks(SHIP, [sd for sd in MEETS if sd["recs"]]), [],
+   "every meeting record's (chunk, node) is its own talk's first node")
+# THE CAP (the owner: "only roll 3 of them into a galaxy at a time"): over
+# forty galaxies and several META states, at most THREE meeting sets load,
+# none of a pilot already met; with every pilot met, none
+SPK2, SD2 = E.pack_dir(SHIP)
+_ram = 49232 - E.RAM_HEAD - E.enc_stage(SD2)
+
+
+def meetings(gs, known):
+    return [E.meet_card(SD2[i]["flags"]) for i in E.roll_sets(gs, G.galaxy(gs), SD2, _ram, known)
+            if E.meet_card(SD2[i]["flags"])]
+
+
+most, seen = 0, set()
+for gs in range(40):
+    for kn in (0, 1, 0x05, 0x3F):
+        m = meetings(gs, kn)
+        most = max(most, len(m)) if kn == 0 else most
+        seen.update(m)
+        check(len(m) <= 3 and not any(kn >> c & 1 for c in m) and (kn != 0x3F or not m),
+              "galaxy %d, known %02X: three meetings at most, none known (%r)" % (gs, kn, m))
+eq(most, 3, "some galaxy rolls the full three", why="the cap binds, not just bounds")
+eq(sorted(seen), [1, 2, 3, 4, 5], "every meeting rolls in some galaxy")
+# RED ARM 6: the cap lifted - some galaxy then loads more than three
+_mm = E.MEET_MAX
+E.MEET_MAX = 99
+try:
+    check(max(len(meetings(gs, 0)) for gs in range(40)) > 3,
+          "RED ARM: without the cap a galaxy loads more than three meetings")
+finally:
+    E.MEET_MAX = _mm
 
 done("t_regulus_enc")
