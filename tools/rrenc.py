@@ -2052,13 +2052,16 @@ def talk_outcomes(path):
             k = {'givecr': 'credits', 'takecr': 'cost: credits', 'learn': 'intel',
                  'site': 'a site', 'upgrade': 'an upgrade', 'fight': 'a fight',
                  'givefuel': 'subspace fuel', 'fillsub': 'subspace fuel',
-                 'takefuel': 'cost: subspace fuel'}.get(a[0])
+                 'takefuel': 'cost: subspace fuel', 'hurt': 'cost: hull',   # (20.15)
+                 'drain': 'cost: shields', 'rep': None}.get(a[0])
             if a[0] == 'give' and len(a) > 1:
                 k = ('jump fuel' if a[1] == 'JFUEL' else
                      'goods: ' + a[1] if a[1] in GOODS_WORDS else
                      None if a[1] == 'MCARGO' else 'item: ' + a[1])
-            elif a[0] == 'take' and len(a) > 1:
-                k = 'cost: ' + a[1].lower()
+            elif a[0] in ('take', 'lose') and len(a) > 1:
+                k = 'cost: ' + {'JFUEL': 'jump fuel', 'SFUEL': 'subspace fuel'}.get(a[1], a[1].lower())
+            elif a[0] == 'rep' and len(a) > 2 and a[1] == 'SPK' and a[2].startswith('-'):
+                k = 'cost: standing'    # (20.15) the speaker's
             if k and k not in out[cur]:
                 out[cur].append(k)
     return out

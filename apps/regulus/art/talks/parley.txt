@@ -98,6 +98,7 @@ choice HAND OVER CARGO : ifcargo -> CARGO
 choice NO DEAL -> ROLL
 roll 192 [+48 iftier 4] -> REFUSED
 roll 64 [+64 ifkills 10] [+32 ifclass MASTIFF] -> BLINKED
+roll 32 [+32 iftier 4] -> AMBUSHED
 
 node PAID
 who pilot
@@ -121,6 +122,13 @@ node REFUSED
 who pilot
 text YOUR FUNERAL. STRIKE'S OVER, LADS!
 choice WEAPONS FREE : fight -> END
+
+node AMBUSHED
+who pilot
+text NO DEAL? WE HEARD. THE LADS WERE LISTENING WITH THEIR GUNS WARM.
+para
+text THEIR FIRST VOLLEY IS ALREADY ON ITS WAY: IT WILL TAKE YOUR SHIELDS.
+choice WEAPONS FREE : drain 100; fight -> END
 
 node BLINKED
 who pilot
