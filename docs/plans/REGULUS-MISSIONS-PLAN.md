@@ -1256,7 +1256,12 @@ places; comedy in the writing only.
   the board is TLK's BOARD talk, not an STN page). A take off the board,
   its log entry and crate, and a DOCK step's talk before the menu that
   pays and frees the slot are seen; a whole chain FLOWN (m3's hunt, m1's
-  ARRIVE) is NOT - held exact on the host only. TLK +1,202 (slot M5 18
+  ARRIVE) is NOT - held exact on the host only. *(2026-12-10: m1 and m3
+  are now FLOWN end to end on CGA, Hercules and VGA by
+  `regulus-mission-flown` - taken off a board, the step fired at its
+  place, completed, paid, the slot freed, every log byte rrmsn's; it
+  found the at-once talk of a step WITH A SHIP never opened, fixed in
+  SCR's ne_scr. m2, m4 and m5 are not flown.)* TLK +1,202 (slot M5 18
   KB), STN +358, SCR +9.
 - [x] M4R: standing moves prices, refuses docking (a fine reopens), gates
   TRUSTED offers. BUILT at RR_ABI 143 (SPEC 24.10 amended first: PAY's

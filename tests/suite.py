@@ -4924,6 +4924,24 @@ SOAK = [
         "MSNRED=2 step 4's (the standing REP_BAR + 1: no BARRED)",
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
+    # (2026-12-10: 270 s wall for the three adapters, 4-core box)
+    Row("regulus-mission-flown", "soak", py("tests/regulusmsnfly.py"), 330.0,
+        "REGULUS-SPEC 24.4, 24.6, 24.7 (missions M2/M4: a whole chain FLOWN) "
+        "on CGA, a lone Hercules and VGA, a real NEW RUN 2A17: THE SPARE PUMP "
+        "and WANTED: 1 PIRATE taken off the station's MISSIONS board (its "
+        "faction byte GORSE's, then THE FEDS' with NOMAR at tier 2: staged "
+        "givers), every log byte, credit and hold cell held to rrmsn.Run and "
+        "rrtalk.play with it. m1: the step's planet predicted by 24.4.4, the "
+        "J there, MG1CREW AT ONCE, HERE'S YOUR PUMP: slot freed, DONE, GORSE "
+        "+1, the pay, the crate swept. m3: two real lanes to RIDUS, the place "
+        "resolved on arrival, the J drops SHORT, MG3TAUNT at once, the fight, "
+        "the pirate (pinned) shot down - the step the DOCK; two lanes home, "
+        "MG3CLAIM before the menu, CLAIM: slot freed, FEDS +1, SCALLYWAGS -1, "
+        "the bounty. Red: MSNFLYRED=place (another planet: no step), =fail "
+        "(WHAT PUMP?), =nokill (the pirate alive, a lane: FAILED); ne_scr "
+        "without its NET_ATONCE test: no talk at once",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/os8088-360.img", "build/regulus360.img")),
     Row("regulus-hold", "soak", py("tests/regulushold.py"), 480.0,
         "REGULUS-SPEC 19.13, 19.14 (Wave H4's first half): STN's INVENTORY "
         "and STATION screens in the viewscreen by keys on CGA, a lone "
