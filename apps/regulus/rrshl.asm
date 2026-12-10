@@ -1396,9 +1396,11 @@ sh_mload:
 
 ; sh_pay - a run's end paid into sh_meta (rrship.run_end): AX = the award,
 ; CX = the systems visited, BX = the counter (RRMS_DEATHS, _WINS,
-; _ABANDONS), ES = STATE. Clobbers AX
+; _ABANDONS), ES = STATE - and (23.18) the PILOTS MET, any end. Clobbers AX
 sh_pay:
     mov [sh_meta + RRMS_LAST], ax
+    mov al, [es:RRST_RUN + RRRN_PMEET]
+    or [sh_meta + RRMS_BGUNL], al
     add [sh_meta + RRMS_PTS], ax    ; the CROWNS, saturating
     jnc .m
     mov word [sh_meta + RRMS_PTS], 0FFFFh
@@ -3214,6 +3216,9 @@ sh_ngo:
     mov [es:RRST_SCEN + RRSN_PLAYER], al
     mov al, [sh_npil]               ; (the pilot in STATE: a return door
     mov [es:RRST_NPIL], al          ; before the save INITs SHL - RR_ABI 78)
+    mov al, [sh_meta + RRMS_BGUNL]  ; (23.18) the pilots KNOWN, VANCE always:
+    or al, 1                        ; NAV's rg_newrun copies them to the
+    mov [es:RRST_NMET], al          ; block's RRRN_PKNOWN (the roll's)
     mov ax, [sh_npk + 1]            ; (15.10) and the perks picked: 3 bits
     mov cl, 3                       ; each, the first lowest
     shl ah, cl

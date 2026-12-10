@@ -1,0 +1,62 @@
+# Regulus Run - ENCOUNTER SET 26, MEETING ISKRA (REGULUS-SPEC 23.18, 24):
+# a player pilot met at a MISSION's end. ISKRA, CARTOGRAPHER, ex-THE ORG
+# (rrship.PILOTS card 5). tools/rrenc.py's MSNS_ISKRA: offered on a
+# MERIDIAN board, two ORG agents SHORT of a place two lanes out (GONE),
+# then ISKRA herself in that system (ERS_PILOT): `unlock ISKRA` marks her
+# MET, `mstep done` ends the mission. META keeps the meeting at the run's
+# end, however the run ends.
+#
+# FIRST DRAFT (2026-12-10, from drafts/met.txt): the owner edits the words.
+# BALANCE IS NOT SET.
+
+talk MISKOFFER
+
+node OFFER
+who station
+text {NAME}. THE GUILD FORESAW A CARTOGRAPHER LEAVING THE ORG, AND THE
+text ORG FOLLOWING HER.
+para
+text SEE HER CLEAR NEAR {PLACE}. SHE PAYS {0} CR. THE CARGO MUST FLOW.
+choice I'LL GO : canmsn 0; mission 0 -> TAKEN
+choice NOT NOW -> END
+
+node TAKEN
+who station
+text SHE WILL FIND YOU WHEN THE ORG HAS LOST INTEREST. IT WAS FORESEEN.
+choice ON MY WAY -> END
+
+topic PARLEY
+
+talk MISKAGENT
+
+node HAIL
+who pilot
+text {NAME}, MEMBER SERVICES. A VALUED MEMBER HAS LEFT THE PROGRAMME
+text WITHOUT HER EXIT INTERVIEW. DENIAL IS POINTLESS.
+para
+text {1} CR BUYS YOUR MEMBERSHIP INSTEAD. OR WE INTERVIEW YOU.
+choice PAY {1} CR : ifcr $1; takecr $1; mstep 2; leave -> END
+choice NEVER SAW HER : mstep 2; leave -> END
+choice NO INTERVIEW : fight -> END
+
+talk MISKRA
+
+node HAIL
+who pilot
+text {NAME}. KEEP YOUR VOICE DOWN; THE ORG TRACKS MY LOYALTY CARD AND I
+text CAN'T CUT IT OUT.
+para
+text I HAVE THEIR MAP. ALL OF IT. REGULUS TOO.
+choice SHOW ME -> DEAL
+choice WHY TELL ME? -> DEAL
+
+node DEAL
+who pilot
+text YOU'RE GOING THERE ANYWAY. TAKE ME ALONG ONE DAY AND I'LL SHOW YOU
+text THE WAY THEY HAVEN'T BOUGHT YET.
+choice ONE DAY, THEN : unlock ISKRA; mstep done; givecr $0 -> MET
+
+node MET
+who pilot
+text YOUR POINTS HAVE EXPIRED. MINE NEVER DID.
+choice CLOSE CHANNEL : leave -> END

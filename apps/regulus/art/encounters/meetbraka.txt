@@ -1,0 +1,30 @@
+# Regulus Run - ENCOUNTER SET 24, MEETING BRAKA (REGULUS-SPEC 23.18): a
+# player pilot met in a run. BRAKA, KLANG EXILE (rrship.PILOTS card 1): a
+# rare ARRIVE at a planet or a nebula in a galaxy where THE KLANG holds a
+# node, her own ship (ERS_PILOT). `unlock BRAKA` marks her MET; META keeps
+# it at the run's end, however the run ends.
+#
+# FIRST DRAFT (2026-12-10, from drafts/met.txt): the owner edits the words.
+
+topic PARLEY
+
+talk METBRAKA
+
+node HAIL
+who pilot
+text I AM {NAME}, ONCE OF THE KLANG. I AM SORRY TO INTERRUPT YOUR FLIGHT.
+para
+text THEY EXILED ME FOR APOLOGISING. I APOLOGISE FOR THAT TOO.
+choice APOLOGY ACCEPTED -> DEAL
+choice THAT'S IT? -> DEAL
+
+node DEAL
+who pilot
+text YOU ARE KIND. FORGIVE ME IN ADVANCE: I WILL FIGHT VERY HARD FOR YOU,
+text AND SAY SORRY EACH TIME.
+choice FLY WITH ME : unlock BRAKA -> MET
+
+node MET
+who pilot
+text THEN I AM YOURS, AND SORRY FOR IT. GO IN GLORY. QUIETLY, IF YOU CAN.
+choice CLOSE CHANNEL : leave -> END

@@ -42,12 +42,15 @@ every place it ARRIVES at - the same Run, policy and models, a recorder
 subclass only - then apply this module's arrival roll to those arrivals.
 """
 import argparse
+import contextlib
+import io
 import json
 import functools
 import os
 import re
 import struct
 import sys
+import tempfile
 from collections import Counter, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -117,7 +120,8 @@ def record_bytes(r):
     """dict -> the 16-byte ENCOUNTER RECORD."""
     trig = r['trig'] | (r.get('flags', 0) & 0xF8)
     tiers = (r.get('tlo', 0) & 15) | ((r.get('thi', 7) & 15) << 4)
-    sp = (r.get('spawn', SP_NONE) & 7) | ((r.get('prof', 0) & 3) << 3) | ((r.get('rew', 0) & 3) << 5)
+    sp = (r.get('spawn', SP_NONE) & 7) | ((r.get('prof', 0) & 3) << 3) | ((r.get('rew', 0) & 3) << 5) \
+        | (ERS_PILOT if r.get('pilot') else 0)
     return struct.pack('<BBHBBBBBBBBHH', trig, r.get('stand', 0), r.get('places', 0),
                        r.get('facs', 0), tiers, r.get('weight', 1), sp, r.get('ship', 0),
                        r.get('sfac', 0), r.get('chunk', 0), r.get('node', 0xFF),
@@ -129,7 +133,7 @@ def read_record(b, off=0):
      v1) = struct.unpack_from('<BBHBBBBBBBBHH', b, off)
     return dict(trig=trig & 7, flags=trig & 0xF8, stand=stand, places=places, facs=facs,
                 tlo=tiers & 15, thi=tiers >> 4, weight=weight, spawn=sp & 7, prof=(sp >> 3) & 3,
-                rew=(sp >> 5) & 3,
+                rew=(sp >> 5) & 3, pilot=sp >> 7,
                 ship=ship, sfac=sfac, chunk=chunk, node=node, v0=v0, v1=v1)
 
 
@@ -144,7 +148,9 @@ def rec_ok(r):
     if r['trig'] > TRIG_MISSION or r['weight'] == 0 or r['tlo'] > r['thi']:
         return False
     if r.get('rew', 0) & ~3:
-        return False            # (23.16.2: ER_SPAWN bit 7 stays 0)
+        return False            # (23.16.2: bits 5-6; bit 7 ERS_PILOT, 23.18)
+    if r.get('pilot') and r['spawn'] in (SP_NONE, SP_ITEM):
+        return False            # (23.18) the MEETING's pilot flies a ship
     if r['spawn'] == SP_ITEM and r['places'] & PCM_PLACES:
         return False            # ONE ship and ONE big item: a place IS the big item
     if r['trig'] in ONCE_TRIGS and r['places'] & (1 << PC_OPEN):
@@ -173,6 +179,8 @@ def rec_ok(r):
 # 1..6.
 REW_V0, REW_V1 = 1, 2
 V_TOP = 0xFFFD          # a scaled value's ceiling: never $0 / $1's codes
+ERS_PILOT = 0x80        # (23.18) ER_SPAWN bit 7: the ship's pilot is the MEETING
+                        # set's own (its flags' card), not the faction's
 
 
 def scale_value(v, tier, reward=False, standing=0):
@@ -717,6 +725,55 @@ E6_SETS = (
 E6_BUILT = 10     # (wave E6's batches and the twenty-five's two sets: the sets shipped)
 SETS = SETS + E6_SETS[:E6_BUILT]
 
+# THE MEETINGS (REGULUS-SPEC 23.18, 2026-12-10): the five player pilots a run
+# can MEET (rrship.PILOTS cards 1-5; VANCE, card 0, is known from the first
+# run). A set a pilot - its flags' bits 5-7 the card (`meet`), never CORE -
+# and its talk's `unlock` the card's bit; a galaxy PICKS MEET_MAX of them (at
+# most), FORCED after CORE, none of a pilot the slot's META has met (RRRN_PKNOWN). Three are a
+# RARE encounter (an ARRIVE at weight 3, the pilot's own ship: `pilot`,
+# ERS_PILOT), two a short MISSION whose last step is the pilot. Each set's
+# `facs` is the faction the pilot leans to (the mission's: the board that
+# offers it), so it rolls only where that faction holds a node. BALANCE IS
+# NOT SET.
+_MEETS = (
+    (2, 'ODA', 'meetoda.txt', 1 << (FAC_GORSE - 1),
+     dict(talk='METODA', trig=TRIG_ARRIVE, flags=EF_ATONCE, places=_pl(_WRK, _BELT), weight=3,
+          spawn=SP_CIVIL, sfac=FAC_GORSE, ship=0, pilot=1)),
+    (3, 'MOREL', 'meetmorel.txt', 1 << (FAC_MERIDIAN - 1),
+     dict(talk='METMOREL', trig=TRIG_ARRIVE, flags=EF_ATONCE, places=_pl(_GATE), weight=3,
+          spawn=SP_CIVIL, sfac=FAC_MERIDIAN, ship=0, pilot=1)),
+    (1, 'BRAKA', 'meetbraka.txt', 1 << (FAC_KLANG - 1),
+     dict(talk='METBRAKA', trig=TRIG_ARRIVE, flags=EF_ATONCE, places=_pl(_PLA, _NEB), weight=3,
+          spawn=SP_CIVIL, sfac=FAC_KLANG, ship=0, pilot=1)),
+)
+MSNS_TALIA = (
+    dict(name="THE DESERTER", type='MEET', givers=8, facs=1 << (FAC_SCW - 1), tlo=0, thi=7,
+         weight=12, limit=5, scope=1, offer='MTALOFFER', v0=300, v1=120, steps=[
+             dict(kind=_SHORT, where='near 2', places=_NOSTN, mflags=8, spawn=SP_HOLD,
+                  sfac=FAC_FEDS, talk='MTALCUT', atonce=True),
+             dict(kind=0, where='here', mflags=2,
+                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA, N.K_GATE), spawn=SP_CIVIL,
+                  sfac=FAC_FEDS, talk='MTALIA', atonce=True, pilot=1)]),
+)
+MSNS_ISKRA = (
+    dict(name="EXIT INTERVIEW", type='MEET', givers=8, facs=1 << (FAC_MERIDIAN - 1), tlo=0,
+         thi=7, weight=12, limit=5, scope=1, offer='MISKOFFER', v0=300, v1=120, steps=[
+             dict(kind=_SHORT, where='near 2', places=_NOSTN, mflags=8, spawn=SP_HOLD,
+                  sfac=FAC_ORG, talk='MISKAGENT', atonce=True),
+             dict(kind=0, where='here', mflags=2,
+                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA, N.K_GATE), spawn=SP_CIVIL,
+                  sfac=FAC_ORG, talk='MISKRA', atonce=True, pilot=1)]),
+)
+MEET_SETS = tuple(
+    dict(id=22 + k, name='MEET ' + nm, file=f, flags=0, weight=16, tlo=0, thi=7, facs=fa,
+         meet=card, recs=(rec,)) for k, (card, nm, f, fa, rec) in enumerate(_MEETS)) + (
+    dict(id=25, name='MEET TALIA', file='meettalia.txt', flags=0, weight=16, tlo=0, thi=7,
+         facs=1 << (FAC_SCW - 1), meet=4, recs=(), msns=MSNS_TALIA),
+    dict(id=26, name='MEET ISKRA', file='meetiskra.txt', flags=0, weight=16, tlo=0, thi=7,
+         facs=1 << (FAC_MERIDIAN - 1), meet=5, recs=(), msns=MSNS_ISKRA),
+)
+SETS = SETS + MEET_SETS
+
 
 def held_ok(r):
     """the HELD rule (23.14, 23.16.5): no SHIP on an ARRIVE at a place with no
@@ -749,7 +806,7 @@ def set_talks(sd, path=None, drafts=False):
     path = path or os.path.join(ENCDIR, sd['file'])
     lines, uses = expand(path)
     ts = R.load(path, lines=lines)
-    R.check(ts, quiet=True, drafts=drafts)
+    R.check(ts, quiet=True, drafts=drafts, meet=sd.get('meet', 0))
     lib_warn(path, uses)
     return ts
 
@@ -806,7 +863,7 @@ def build_set(sd, path=None, base=None, drafts=False):
         r = dict(trig=c['trig'], flags=c['flags'], stand=c.get('stand', 0), places=c['places'],
                  facs=c.get('facs', 0), tlo=c.get('tlo', 0), thi=c.get('thi', 7), weight=c['weight'],
                  spawn=c.get('spawn', SP_NONE), prof=c.get('prof', 0), rew=c.get('rew', 0),
-                 ship=c.get('ship', 0),
+                 ship=c.get('ship', 0), pilot=c.get('pilot', 0),
                  sfac=c.get('sfac', 0), chunk=ci, node=nd, v0=c.get('v0', 0), v1=c.get('v1', 0))
         if r['flags'] & EF_CORE:
             raise ValueError("set %s: %s: EF_CORE is NAV's own records' (23.4.1)" % (sd['name'], c['talk']))
@@ -817,6 +874,9 @@ def build_set(sd, path=None, base=None, drafts=False):
                              'on ARRIVAL (a beacon - the HELD place, 23.4.3)' % (sd['name'], c['talk']))
         recs.append(r)
     mrecs, names = msn_records(sd, ts, where)
+    why = meet_bad(sd, ts, recs + mrecs)
+    if why:
+        raise ValueError('set %s: %s' % (sd['name'], why))
     raw = [chunk_of(ch) for ch in chunks]
     for ch, r in zip(chunks, raw):
         if len(r) > RRK_MAX - len(base):
@@ -825,9 +885,34 @@ def build_set(sd, path=None, base=None, drafts=False):
                                  sd['name'], ', '.join(t['name'] for t in ch), len(r), len(base),
                                  RRK_MAX - len(base)))
     import rrmsn as M
-    flags = sd['flags'] | (M.SF_MSN if names else 0)
+    flags = sd['flags'] | (M.SF_MSN if names else 0) | (sd.get('meet', 0) << MEET_SHIFT)
     return set_bytes(sd['id'], recs + mrecs, raw, sd['tlo'], sd['thi'], sd['facs'], sd['weight'],
                      flags, prefix=base, names=names), recs + mrecs
+
+
+def meet_bad(sd, ts, recs):
+    """(23.18) A MEETING's rules -> the first problem, or None: a set's card
+    is 0 or a player pilot's (1..5, never VANCE's 0) and the set is no CORE
+    set (the cap draws it); ERS_PILOT is a meeting set's alone, on a ship;
+    a meeting set has a ship of its pilot and an `unlock` of its card (the
+    talks' check refuses any other card's, rrtalk.check's `meet`)"""
+    import rrtalk as R
+    card = sd.get('meet', 0)
+    if sd['flags'] & SF_MEET:
+        return 'the flags\' bits 5-7 are the meeting card, `meet`'
+    pil = [r for r in recs if r.get('pilot') or (r.get('step') or {}).get('pilot')]
+    if not card:
+        return 'ERS_PILOT is a MEETING set\'s (23.18)' if pil else None
+    if not 1 <= card <= (SF_MEET >> MEET_SHIFT) or card >= len(R._RS.PILOTS):
+        return 'meet %d is no player pilot\'s card' % card
+    if sd['flags'] & SF_CORE:
+        return 'a MEETING set is no CORE set (FORCED picks it)'
+    if not pil:
+        return 'a MEETING set flies its pilot (a record or step with `pilot`)'
+    if not any(n == 'unlock' for t in ts for nd in t['nodes'] for c0 in nd['choices']
+               for c in R.variants(c0) for n, _ in c['ops']):
+        return 'a MEETING set unlocks its pilot (`unlock %s`)' % R._RS.PILOTS[card]['name']
+    return None
 
 
 def corpus_pinch(sets=SETS, cap=None):
@@ -1303,6 +1388,35 @@ def base_figures_e5(quiet=False):
 # ---------------------------------------------------------------- the run's start (23.6, 23.14)
 SF_CORE = 1         # a set's flags: always loaded first (the fuel events' and the
                     # intercepts' talks, once they are text)
+SF_MEET = 0xE0      # (23.18) a set's flags bits 5-7: a MEETING set, its pilot's
+MEET_SHIFT = 5      # CARD (rrship.PILOTS 1..5, META bg_unlocked's bit); 0 none
+MEET_MAX = 3        # (23.18) MEETING sets a galaxy loads (the owner's cap): FORCED
+# (23.18.3) THE FORCED CLASSES: a class of sets - the sets whose flags have a
+# bit of FIELD - of which the galaxy seed PICKS n, taken right after the CORE
+# sets and before the weighted draw, charged against the same RAM. A class's
+# sets are never in that draw. The MEETINGS are the first; the end-game
+# mission a background (the owner's plan) is meant to be the next.
+FORCED = ((SF_MEET, MEET_MAX),)
+PILOT_CARD1 = 18    # (23.18) a card's pilot id (rrfac): card 1 (BRAKA) 18, the
+PILOT_CARDK = 12    # rest 12 + the card (ODA 14 .. ISKRA 17) - NAV's ne_fire
+
+
+def meet_card(flags):
+    """(23.18) a set's flags -> its MEETING's card (0: not a meeting set)"""
+    return (flags & SF_MEET) >> MEET_SHIFT
+
+
+def card_pilot(card):
+    """(23.18) a card -> its pilot's rrfac id (ne_fire's ENC_PILOT1 / K)"""
+    return PILOT_CARD1 if card == 1 else PILOT_CARDK + card
+
+
+def fire_quiet(spawn_byte, set_flags, pmeet, step=False):
+    """(23.18, ne_fire) a POOL record's fire whose ERS_PILOT ship is a pilot
+    ALREADY MET this run (RRRN_PMEET) fires as nothing: the place resolved,
+    no ship, no talk - a meeting is had once a run. A mission STEP's never
+    (its log entry waits on the ship: a mission taken again meets again)"""
+    return bool(spawn_byte & ERS_PILOT) and bool(pmeet >> meet_card(set_flags) & 1) and not step
 LIST_ROW = 8        # THE READ LIST (23.14.3): dw the set's place in THE RUN'S RAM, dw
                     # its bytes, dd its offset in the pack
 POOL_ROW = 6        # THE POOL TABLE: dw the record, dw its set, db the node it is
@@ -1339,13 +1453,16 @@ def galaxy_facts(g):
     return facs, tiers
 
 
-def roll_sets(gseed, g, directory, budget):
-    """THE RUN-START ROLL: CORE sets first, then a weighted draw without
-    replacement among the sets this galaxy can use (a faction present, a
-    tier present), each taken while its CHARGE fits `budget` bytes of THE
-    RUN'S RAM and skipped when it does not -> [directory index] in load
-    order (at most MAX_LOAD). A pure function of the galaxy seed: CONTINUE
-    loads the same sets."""
+def roll_sets(gseed, g, directory, budget, known=0):
+    """THE RUN-START ROLL: CORE sets first; then each FORCED class's n
+    PICKS (23.18.3: weighted draws without replacement among the class's
+    sets the galaxy can use, until n are taken or none is left - a MEETING
+    set of a pilot in `known`, RRRN_PKNOWN, is none); then a weighted draw
+    without replacement among the other sets this galaxy can use (a faction
+    present, a tier present). Every set is taken while its CHARGE fits
+    `budget` bytes of THE RUN'S RAM and skipped when it does not (its draw
+    spent) -> [directory index] in load order (at most MAX_LOAD). A pure
+    function of the galaxy seed and `known`: CONTINUE loads the same sets."""
     G = _gal()
     st = G.Stream(G.mix(gseed, ENC_SALT))
     facs, tiers = galaxy_facts(g)
@@ -1360,18 +1477,33 @@ def roll_sets(gseed, g, directory, budget):
             left -= cost(s)
     cand = [i for i, s in enumerate(directory) if not s['flags'] & SF_CORE
             and (not s['facs'] or s['facs'] & facs)
-            and any(s['tlo'] <= t <= s['thi'] for t in tiers)]
-    while cand:
-        tot = sum(directory[i]['weight'] for i in cand)
+            and any(s['tlo'] <= t <= s['thi'] for t in tiers)
+            and not (meet_card(s['flags']) and known >> meet_card(s['flags']) & 1)]
+
+    def draw(pool):
+        tot = sum(directory[i]['weight'] for i in pool)
         x = (((st.draw() << 8) | st.draw()) * tot) >> 16
-        for i in cand:
+        for i in pool:
             if x < directory[i]['weight']:
                 break
             x -= directory[i]['weight']
-        cand.remove(i)
+        pool.remove(i)
+        return i
+
+    def take(i):
+        nonlocal left
         if cost(directory[i]) <= left and len(out) < MAX_LOAD:
             out.append(i)
             left -= cost(directory[i])
+            return 1
+        return 0
+    for field, n in FORCED:             # (23.18.3) the picks, then the rest
+        fc = [i for i in cand if directory[i]['flags'] & field]
+        cand = [i for i in cand if not directory[i]['flags'] & field]
+        while fc and n:
+            n -= take(draw(fc))
+    while cand:
+        take(draw(cand))
     return out
 
 
@@ -1396,10 +1528,12 @@ def place_records(gseed, g, pool):
     return out
 
 
-def ram_load(gseed, g, raw, ram_bytes):
+def ram_load(gseed, g, raw, ram_bytes, known=0):
     """THE RUN'S RAM as NAV leaves it once the read is in (23.14.3) - the
     guest's layout byte for byte from RAM_BASE: the HEAD (16: 'EN', db 1,
-    db the sets, dw gseed, db RS_READY, db 0, dw the pool's records, dw the
+    db the sets, dw gseed, db RS_READY, db `known` (23.18: RRRN_PKNOWN, the
+    roll's other input - a head of this seed AND this byte is the run's
+    already), dw the pool's records, dw the
     pool table's offset, dw 0, dw the end), the READ LIST (a LIST_ROW a
     set), the SETS (each at an even offset, verbatim), the POOL TABLE (a
     POOL_ROW a record, the placement in it). Offsets are the segment's
@@ -1409,7 +1543,7 @@ def ram_load(gseed, g, raw, ram_bytes):
     bytes past the lender's head -> dict(image, order, pool [record + set,
     k, pnode, pord], placed, base)"""
     pk, d = pack_dir(raw)
-    order = roll_sets(gseed, g, d, ram_bytes - RAM_HEAD - enc_stage(d))
+    order = roll_sets(gseed, g, d, ram_bytes - RAM_HEAD - enc_stage(d), known)
     at = RAM_BASE + RAM_HEAD + LIST_ROW * len(order)
     lst, body, where = bytearray(), bytearray(), []
     for i in order:
@@ -1445,8 +1579,8 @@ def ram_load(gseed, g, raw, ram_bytes):
     for r in pool:
         body += struct.pack('<HHBB', r['roff'], r['soff'], r['pnode'], r['pord'])
         at += POOL_ROW
-    head = b'EN' + bytes([1, len(order)]) + struct.pack('<HBBHHHH', gseed & 0xFFFF, RS_READY, 0,
-                                                        len(pool), pt, bat, at)
+    head = b'EN' + bytes([1, len(order)]) + struct.pack('<HBBHHHH', gseed & 0xFFFF, RS_READY,
+                                                        known & 0xFF, len(pool), pt, bat, at)
     return dict(image=head + bytes(lst) + bytes(body), order=order, pool=pool, placed=placed,
                 base=bat)
 
@@ -1491,12 +1625,17 @@ def emit_dir(raw):
     """NAV's copy of the DIRECTORY (23.6.1: the roll needs no read before it
     knows what to read) -> rrencdir.inc's text"""
     pk, d = pack_dir(raw)
+    if [f for f, n in FORCED] != [SF_MEET]:     # (23.18.3: ne_pool's two passes)
+        raise ValueError('rrenc: NAV picks one FORCED class, the meetings - a second is '
+                         'a second pass in ne_pool first')
     out = ['; GENERATED by tools/rrenc.py dir: REGULUS.ENC\'s directory for NAV (REGULUS-SPEC',
            '; 23.6.1, 23.14.2) - never edit, never commit',
            'ENC_NSETS   equ %d' % len(d), 'ENC_KEY     equ 0%04Xh' % pk['key'],
            'ENC_BYTES   equ %d' % len(raw), 'ENC_STAGE   equ %d' % enc_stage(d),
            'ENC_BASE    equ %d' % (BASE_BYTES if d and d[0]['flags'] & SF_BASE else 0),
            'ENC_BCHG    equ %d' % (d[0]['charge'] if d and d[0]['flags'] & SF_BASE else 0),
+           'ENC_MEETS   equ %d' % dict(FORCED)[SF_MEET], 'ENC_PILOT1  equ %d' % PILOT_CARD1,
+           'ENC_PILOTK  equ %d' % PILOT_CARDK,
            '%macro ENC_DIR 0']
     for s in d:
         out.append('    dw 0%04Xh' % (s['off'] & 0xFFFF))
@@ -1927,8 +2066,8 @@ def selfcheck():
 
     # the record round-trips and its rules
     r = dict(trig=TRIG_SHORT, flags=EF_ATONCE, stand=3, places=PCM_NOTHING, facs=0x05, tlo=2,
-             thi=6, weight=9, spawn=SP_HOLD, prof=2, rew=REW_V1, ship=0x83, sfac=3, chunk=1, node=7,
-             v0=500, v1=0xFFFF)
+             thi=6, weight=9, spawn=SP_HOLD, prof=2, rew=REW_V1, pilot=1, ship=0x83, sfac=3, chunk=1,
+             node=7, v0=500, v1=0xFFFF)
     b = record_bytes(r)
     chk(len(b) == REC_BYTES, 'a record is 16 bytes')
     # (23.16) THE VALUES: one scaling rule, x (4 + tier) / 4; a reward nudged
@@ -2049,8 +2188,10 @@ def selfcheck():
     core = core_pool()
     nmsn = len(MSN_ENC) + sum(1 + len(m['steps']) for m in MSNS)
     nmore = sum(len(sd['recs']) + sum(1 + len(m['steps']) for m in sd['msns']) for sd in MSN_MORE)
-    chk(len(core) == len(CORE) + nmsn + nmore + sum(len(sd['recs']) for sd in E6_SETS[:E6_BUILT])
-        and (E6_BUILT < len(E6_SETS) or len(core) == 50 + 25 + nmsn + nmore)
+    nmeet = sum(len(sd['recs']) + sum(1 + len(m['steps']) for m in sd.get('msns', ()))
+                for sd in MEET_SETS)
+    chk(len(core) == len(CORE) + nmsn + nmore + nmeet + sum(len(sd['recs']) for sd in E6_SETS[:E6_BUILT])
+        and (E6_BUILT < len(E6_SETS) or len(core) == 50 + 25 + nmsn + nmore + nmeet)
         and all(rec_ok(r) and held_ok(r) for r in core),
         'the shipped records keep the rules')
     # (E3) the shipped pack: deterministic, round-trips, chunks inside the cap
@@ -2134,6 +2275,45 @@ def selfcheck():
             chk(False, 'an unknown stock line is refused')
         except ValueError:
             pass
+    # (23.18) RED ARMS, THE MEETINGS: ERS_PILOT outside a meeting set; a
+    # meeting set that never unlocks, or flies nobody, or is CORE; a talk
+    # unlocking another card; an unlock that ends the talk; ERS_PILOT with
+    # no ship
+    oda = MEET_SETS[0]
+    for what, sdx in (('ERS_PILOT outside a MEETING set', dict(oda, meet=0)),
+                      ('a MEETING set that flies nobody', dict(oda, recs=(dict(oda['recs'][0], pilot=0),))),
+                      ('a CORE MEETING set', dict(oda, flags=SF_CORE)),
+                      ('a MEETING set unlocking another\'s card', dict(oda, meet=3))):
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):     # (rrtalk's FAIL lines)
+                build_set(sdx)
+            chk(False, 'RED ARM: %s is refused' % what)
+        except (ValueError, SystemExit):
+            pass
+    chk(not rec_ok(dict(read_record(record_bytes(dict(trig=TRIG_ARRIVE, places=2, weight=1, node=1,
+                                                      pilot=1))))),
+        'RED ARM: ERS_PILOT with no ship is refused')
+    import rrtalk as R_
+    tmp = os.path.join(tempfile.gettempdir(), 'rrenc_meet_%d.txt' % os.getpid())
+    for body, what in (('choice GO : unlock ODA -> END\n', 'an unlock that ends the talk'),
+                       ('choice GO : unlock ODA -> B\n\nnode B\nwho pilot\ntext B.\nchoice OK -> END\n', None)):
+        with open(tmp, 'w') as f:
+            f.write('topic PARLEY\n\ntalk METODA\n\nnode A\nwho pilot\ntext A.\n' + body)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                build_set(dict(oda), path=tmp)
+            chk(what is None, 'RED ARM: %s is refused' % what)
+        except (ValueError, SystemExit):
+            chk(what is not None, 'a MEETING talk with its unlock on a node builds')
+    os.remove(tmp)
+    chk(fire_quiet(ERS_PILOT | SP_CIVIL, 2 << MEET_SHIFT, 1 << 2)
+        and not fire_quiet(ERS_PILOT | SP_CIVIL, 2 << MEET_SHIFT, 1 << 3)
+        and not fire_quiet(SP_CIVIL, 2 << MEET_SHIFT, 0xFF)
+        and not fire_quiet(ERS_PILOT | SP_CIVIL, 2 << MEET_SHIFT, 1 << 2, step=True),
+        'a met pilot\'s pool record fires quiet; a step never (23.18)')
+    chk([card_pilot(c) for c in range(1, 6)] == [R_.rrfac.pilot_id(R_._RS.PILOTS[c]['name'])
+                                                  for c in range(1, 6)],
+        'a card\'s pilot id is rrfac\'s (ENC_PILOT1, ENC_PILOTK)')
     # RED ARM: a SHIP on an ARRIVE at a place with no FORM (a beacon) is
     # refused - the HELD place has nothing to draw it by (23.4.3)
     held = dict(SETS[0], recs=(dict(CORE[3], places=1 << (N.K_BEACON - 1)),))
@@ -2155,11 +2335,33 @@ def selfcheck():
         usable = [d['id'] for d in ds if d['id'] and (d['flags'] & SF_CORE or (
             (not d['facs'] or d['facs'] & facs3)
             and any(d['tlo'] <= t <= d['thi'] for t in tiers3)))]
+        meets = [d['id'] for d in ds if meet_card(d['flags'])]
         nm = len(MSN_ENC) + sum(1 + len(m['steps']) for m in MSNS)
+        got = sorted(pks['sets'][i]['id'] for i in a['order'] if pks['sets'][i]['id'])
         chk([r['set'] for r in a['pool']][:7 + nm] == [1, 1, 1, 1, 2, 2, 2] + [3] * nm
-            and sorted(pks['sets'][i]['id'] for i in a['order'] if pks['sets'][i]['id'])
-            == sorted(usable), 'every shipped set the galaxy can use loads, the CORE sets first '
-            '(MISSIONS is one, 24.14)')
+            and [x for x in got if x not in meets] == sorted(x for x in usable if x not in meets)
+            and set(got) <= set(usable)
+            and len([x for x in got if x in meets]) == min(MEET_MAX, len([x for x in usable
+                                                                         if x in meets]))
+            and [bool(meet_card(pks['sets'][i]['flags'])) for i in a['order']
+                 if not pks['sets'][i]['flags'] & SF_CORE] == sorted(
+                [bool(meet_card(pks['sets'][i]['flags'])) for i in a['order']
+                 if not pks['sets'][i]['flags'] & SF_CORE], reverse=True),
+            'every shipped set the galaxy can use loads, the CORE sets first (MISSIONS is one, '
+            '24.14) - and MEET_MAX of its MEETING sets right after them, FORCED (23.18.3)')
+        # (23.18) THE MEETINGS' CAP and the pilots KNOWN: never more than
+        # MEET_MAX; none of a known pilot's; every one rolls with nobody known
+        for kn in (0, 0x3F, 1 | 1 << 2 | 1 << 4, 1 | 1 << 1):
+            mo = [pks['sets'][i]['flags'] for i in roll_sets(gs, g3, ds, 49232 - RAM_HEAD
+                                                             - enc_stage(ds), kn)]
+            cards = [meet_card(f) for f in mo if meet_card(f)]
+            chk(len(cards) <= MEET_MAX and not any(kn >> c & 1 for c in cards)
+                and (kn != 0x3F or not cards),
+                'galaxy %04X, known %02X: at most %d meetings, none of a pilot known (%r)'
+                % (gs, kn, MEET_MAX, cards))
+        b3 = ram_load(gs, g3, raw_s, 49232, 0x15)
+        chk(b3['image'][7] == 0x15 and b3['image'] != a['image'],
+            'the head keeps the pilots known (EH_KNOWN): the roll\'s other input')
         small = ram_load(gs, g3, raw_s, RAM_HEAD + enc_stage(ds) + ds[0]["charge"] + ds[1]["charge"])
         chk(small['order'] == [0, 1], 'a budget for the base and CORE alone loads them alone')
     # (E3) PLACED records: a synthetic pack with them, its placements on the
@@ -2280,7 +2482,7 @@ def talk_outcomes(path):
                  'drain': 'cost: shields', 'rep': None,
                  'track': 'cost: a tracker', 'jam': 'cost: a jam',      # (20.16)
                  'debt': 'cost: a debt', 'pinch': 'cost: a theft',
-                 'unrack': 'cost: ammunition'}.get(a[0])
+                 'unrack': 'cost: ammunition', 'unlock': 'a pilot'}.get(a[0])  # (23.18)
             if a[0] == 'give' and len(a) > 1:
                 k = ('jump fuel' if a[1] == 'JFUEL' else
                      'goods: ' + a[1] if a[1] in GOODS_WORDS else
@@ -2301,6 +2503,7 @@ def catalogue():
     shipped pool record, set by set - GENERATED, `rrenc.py catalogue`"""
     import rrfac as F
     import rrsim as S
+    import rrtalk as R
     kinds = ('SUN', 'PLANET', 'NEBULA', 'STATION', 'GATE', 'BELT', 'BEACON', 'WRECK', 'COMET')
     rows = ['| # | set | talk | faction | trigger | places | spawn | ship | V0 / V1 '
             '(tier 0) | reward | outcomes |', '|---|---|---|---|---|---|---|---|---|---|---|']
@@ -2318,6 +2521,8 @@ def catalogue():
             sp = r.get('spawn', SP_NONE)
             ship = '-' if sp == SP_NONE else (S.SHIP_NAMES[r['ship']] if r.get('ship') else
                                               "the faction's")
+            if r.get('pilot'):              # (23.18) the set card's pilot flies it
+                ship += ', flown by ' + R._RS.PILOTS[sd['meet']]['name']
             trig = TRIG_NAMES[r['trig']] + (' (at once)' if r['flags'] & EF_ATONCE else '')
             rew = '/'.join(x for b, x in ((REW_V0, 'V0'), (REW_V1, 'V1')) if r.get('rew', 0) & b)
             rows.append('| %d | %s | `%s` | %s | %s | %s | %s | %s | %s / %s | %s | %s |' % (

@@ -212,8 +212,11 @@ OPS = {
     "mstep":    (0x32, "m", True),      # (24.11) the talk's mission: step S placed,
                                         # done (0) or fail (0FFh)
     "spawn":    (0x33, "b", False),     # reserved: a thing (a pod) by id
-    "unlock":   (0x35, "b", False),     # reserved (REGULUS-SPEC 21.6): a player
-                                        # pilot MET - META's bg_unlocked bit
+    "unlock":   (0x35, "P", True),      # (REGULUS-SPEC 23.18, RR_ABI 154) a
+                                        # player pilot MET, by name: the card's
+                                        # bit in RRRN_PMEET, META's bg_unlocked
+                                        # at the run's end (NEW PILOT MET); a
+                                        # MEETING set's alone, its own pilot
     "upgrade":  (0x36, "u", True),      # (20.13.2) a grade of ship upgrade u
                                         # granted (at its max: said, a no-op)
     "site":     (0x37, "Sw", True),     # (22.7, 22.14) a SITE of KIND made at the
@@ -459,6 +462,11 @@ def wrap(b, width):
 
 
 MSN_STEPS = 6           # (24.2) a mission's steps, at most
+# (REGULUS-SPEC 23.18) THE MEETINGS: `unlock`'s pilots by name -> their card
+# (rrship.PILOTS' index, META bg_unlocked's bit); VANCE (card 0) is known from
+# the first run and is no meeting's
+MEET_CARDS = {p["name"]: i for i, p in enumerate(_RS.PILOTS) if i}
+MEET_SAID = "NEW PILOT MET"     # (23.18) the foot's word for an unlock
 FACWORDS = {(f["word"][4:] if f["word"].startswith("THE ") else f["word"].split()[0]): i
             for i, f in enumerate(rrfac.FACTIONS) if i}     # MERIDIAN .. KLANG -> 1 .. 6
 
@@ -559,6 +567,12 @@ def parse_ops(s, where):
                 if a.upper() not in UTILS:
                     raise SystemExit("%s: no utility %r (%s)" % (where, a, ", ".join(UTILS)))
                 vals.append(UTILS[a.upper()])
+                continue
+            if k == "P":                    # (23.18) a PLAYER PILOT, by name:
+                if a.upper() not in MEET_CARDS:     # its card (rrship.PILOTS)
+                    raise SystemExit("%s: unlock names a player pilot met in a run (%s)" % (
+                        where, ", ".join(MEET_CARDS)))
+                vals.append(MEET_CARDS[a.upper()])
                 continue
             if k == "C":                    # (20.14) a ship CLASS, by name
                 if a.upper() not in CLASSES:
@@ -1379,6 +1393,9 @@ def act(c, name, vals):
                 break
         if c.get("goto") is None:
             c["goto"] = nxt
+    elif name == "unlock":                  # (23.18) the card MET this run: its
+        c["pmeet"] = c.get("pmeet", 0) | 1 << vals[0]   # bit; META's at the run's
+        c["said"] = MEET_SAID               # end (rrship.run_end), said in the foot
     elif name in ("mission", "mstep", "rep", "board", "unbar") and c.get("msn") is not None:
         c["msn"].act(c, name, vals)         # (24.11) the mission model's (rrmsn)
     else:                               # the reserved: the reference's own
@@ -1595,11 +1612,13 @@ def rows_needed(nd, form):
 
 # --- the checks --------------------------------------------------------------
 
-def check(talks=None, quiet=False, drafts=False):
+def check(talks=None, quiet=False, drafts=False, meet=0):
     """every graph walked: every node reachable from its talk's start, every
     target a node, a way to END from every node, at least one unconditional
     choice a node (no dead end), every op the guest's, every page inside
-    both forms' rows, every line inside its width -> the bytes table"""
+    both forms' rows, every line inside its width -> the bytes table.
+    `meet`: (23.18) the MEETING set's card the talks are - an `unlock` of
+    any other card (and any unlock at all with 0, the store's) refused"""
     talks = talks if talks is not None else load()
     ids = number(talks)
     bad = []
@@ -1634,9 +1653,16 @@ def check(talks=None, quiet=False, drafts=False):
                 # choice's conditions and actions, then the outcome's, to its node
                 if c["to"] != "END" and c["to"] not in names:
                     bad.append("%s.%s: -> %s, no such node" % (t["name"], nd["name"], c["to"]))
-                for n, _ in c["ops"]:
+                for n, v in c["ops"]:
                     if not OPS[n][2] and not drafts:
                         bad.append("%s.%s: op %s is RESERVED (no guest code)" % (t["name"], nd["name"], n))
+                    if n == "unlock" and (c["to"] == "END" or any(m in ENDS for m, _ in c["ops"])):
+                        bad.append("%s.%s: unlock ends the talk: no node to say it on (23.18)" % (
+                            t["name"], nd["name"]))
+                    if n == "unlock" and v[0] != meet and not drafts:     # (23.18)
+                        bad.append("%s.%s: unlock %s is not this set's meeting (a MEETING "
+                                   "set's own pilot alone, REGULUS-SPEC 23.18)" % (
+                                       t["name"], nd["name"], _RS.PILOTS[v[0]]["name"]))
                 if any(n == "mission" for n, _ in c["ops"]) and not any(
                         n == "canmsn" for n, _ in c["ops"]):
                     bad.append("%s.%s: mission without its canmsn" % (t["name"], nd["name"]))

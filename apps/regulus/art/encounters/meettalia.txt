@@ -1,0 +1,55 @@
+# Regulus Run - ENCOUNTER SET 25, MEETING TALIA (REGULUS-SPEC 23.18, 24):
+# a player pilot met at a MISSION's end. TALIA, DESERTER, ex-FEDS lane
+# patrol (rrship.PILOTS card 4). tools/rrenc.py's MSNS_TALIA: offered on a
+# SCALLYWAGS board, a FEDS cutter SHORT of a place two lanes out (GONE),
+# then TALIA herself in that system (ERS_PILOT): `unlock TALIA` marks her
+# MET, `mstep done` ends the mission. META keeps the meeting at the run's
+# end, however the run ends.
+#
+# FIRST DRAFT (2026-12-10, from drafts/met.txt): the owner edits the words.
+# BALANCE IS NOT SET.
+
+talk MTALOFFER
+
+node OFFER
+who station
+text {NAME}, SCALLYWAGS LOCAL 9. A FED DESERTER WANTS OUT, AND A
+text TOLLHOUSE CUTTER WANTS HER BACK.
+para
+text LOSE THE CUTTER NEAR {PLACE}. SHE PAYS {0} CR, UNION RATES.
+choice I'LL GO : canmsn 0; mission 0 -> TAKEN
+choice NOT MY PROBLEM -> END
+
+node TAKEN
+who station
+text SHE'LL FIND YOU ONCE THE CUTTER'S GONE. FLY SAFE, NOW.
+choice ON MY WAY -> END
+
+topic PARLEY
+
+talk MTALCUT
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION LANE PATROL. WE SEEK A DESERTER. YOU ARE IN
+text THE WAY OF THE SEEKING. THAT IS FORM 9.
+para
+text A FINE OF {1} CR CLEARS THE WAY. OR WE CLEAR IT.
+choice PAY {1} CR : ifcr $1; takecr $1; mstep 2; leave -> END
+choice SHE WENT THAT WAY : mstep 2; leave -> END
+choice MAKE ME : fight -> END
+
+talk MTALIA
+
+node HAIL
+who pilot
+text THIS IS {NAME}. FORMERLY LIEUTENANT, LANE PATROL. CURRENTLY: WANTED.
+para
+text THE CUTTER'S GONE. I KEPT THEIR BEST SHIELD GEAR. KEEP ME OFF THEIR
+text BOOKS AND YOU CAN FLY WITH IT.
+choice DEAL : unlock TALIA; mstep done; givecr $0 -> MET
+
+node MET
+who pilot
+text STAMPED, FILED AND FORGOTTEN. HAVE A REGULATED DAY.
+choice CLOSE CHANNEL : leave -> END

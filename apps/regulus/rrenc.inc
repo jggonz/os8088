@@ -58,6 +58,7 @@ SP_CIVIL    equ 3
 SP_CIVFIGHT equ 4
 ERS_REW0    equ 20h                 ; (ER_SPAWN, 23.16.2) V0 is a REWARD from the
 ERS_REW1    equ 40h                 ; record's faction, nudged by STANDING; V1 too
+ERS_PILOT   equ 80h                 ; (23.18) the ship's pilot the MEETING set's
 HOST_MILD   equ -4                  ; (23.16.2.1, rrenc.HOST_MILD) a standing at
 HOST_SALT   equ 0C5h                ; or above it never turns a HOLD hostile;
                                     ; the dice's key's salt (rrenc.HOST_SALT)
@@ -86,18 +87,21 @@ EH_STATE    equ EH + RRE_HSTATE     ; the end
 EH_NPOOL    equ EH + 8
 EH_PTAB     equ EH + 10
 EH_END      equ EH + 14
+EH_KNOWN    equ EH + 7              ; (23.18) db RRRN_PKNOWN: the roll's other input
 EL          equ EH + RRE_HLIST
 ENC_SALT    equ 0E7C3h              ; the run-start roll's stream (rrenc)
 SF_CORE     equ 1                   ; a set's flags: loaded first, every run
+MEET_SHIFT  equ 5                   ; (23.18) its bits 5-7: a MEETING's card
 MAX_LOAD    equ 32                  ; sets a run loads at most
 ES_LEFT     equ 0                   ; THE ROLL'S SCRATCH, in the staging room
 ES_FACS     equ 2                   ; (the read overwrites it after): dw the
+ES_NMEET    equ 3                   ; (23.18.3: db the MEETINGS left to PICK; <= 0 the draw)
 ES_TIERS    equ 4                   ; RAM left, db the galaxy's factions, dw
 ES_NCAND    equ 6                   ; its tiers, db the candidates, db the
 ES_NORD     equ 7                   ; sets taken, the candidates' and the
 ES_CAND     equ 8                   ; taken's directory rows
 ES_ORD      equ ES_CAND + 64
-%if ENC_NSETS > 64 || ES_ORD + MAX_LOAD > ENC_STAGE
+%if ENC_NSETS > 64 || ES_ORD + MAX_LOAD > ENC_STAGE   ; (a row < 80h: 23.18's mark)
  %error "rrenc: the roll's scratch passes the staging room"
 %endif
 ; THE BASE (23.15.2): the pack's first set, SF_CORE, so the roll takes it
@@ -433,6 +437,9 @@ ne_pool:
     jne .new
     cmp [es:EH_SEED], ax
     jne .new
+    mov cl, [RN + RRRN_PKNOWN]      ; (23.18) and the pilots known
+    cmp cl, [es:EH_KNOWN]
+    jne .new
     mov al, [es:EH_STATE]
     cmp al, RRES_READY
     je .ok
@@ -458,12 +465,14 @@ ne_pool:
     mov word [es:EH], 'EN'
     mov word [es:EH + 2], 1
     mov [es:EH_SEED], ax
-    mov byte [es:EH_STATE], RRES_BAD
+    mov cl, RRES_BAD                ; (and EH_KNOWN: 23.18)
+    mov ch, [RN + RRRN_PKNOWN]
+    mov [es:EH_STATE], cx
     mov bx, ENC_SALT
     call g_mix
     mov [NE_SEED], ax
     xor dx, dx                      ; THE GALAXY'S FACTS: its holders, its
-    xor bh, bh                      ; tiers
+    xor bx, bx                      ; tiers
     mov si, RN + RRRN_NODES
     mov ch, [RN + RRRN_GAL]
 .gf:
@@ -480,26 +489,39 @@ ne_pool:
     dec cl
     mov al, 1
     shl al, cl
-    or bh, al
+    or bl, al
 .g0:
     add si, 8
     dec ch
     jmp short .gf
 .gd:
-    mov [es:di + ES_FACS], bh
+    mov bh, ENC_MEETS               ; (23.18: ES_NMEET the MEETINGS left)
+    mov [es:di + ES_FACS], bx
     mov [es:di + ES_TIERS], dx
     mov word [es:di + ES_NCAND], 0  ; (and ES_NORD)
     xor ax, ax                      ; THE CORE SETS, in order; the others
 .cs:                                ; the galaxy can use, the candidates
     push ax
     call ne_dirp
-    test byte [cs:si + ND_FL], SF_CORE
+    mov ah, [cs:si + ND_FL]
+    test ah, SF_CORE
     jz .cc
     pop ax
     push ax
     call .take
     jmp short .cn
 .cc:
+    mov cl, MEET_SHIFT              ; (23.18) a MEETING set: none of a pilot
+    shr ah, cl                      ; known (RRRN_PKNOWN), the candidate
+    mov ch, ah                      ; marked 80h (.take's cap)
+    jz .cf
+    mov cl, ah
+    mov al, 1
+    shl al, cl
+    test al, [RN + RRRN_PKNOWN]
+    jnz .cn
+    mov ch, 80h
+.cf:
     mov al, [cs:si + ND_FACS]
     or al, al
     jz .ct
@@ -507,16 +529,15 @@ ne_pool:
     jz .cn
 .ct:
     mov al, [cs:si + ND_TIERS]      ; a tier of its window present
-    mov cl, al
-    and cl, 15
     mov dx, [es:di + ES_TIERS]
-    shr dx, cl
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    sub al, cl
+    mov cl, 4
+    mov ah, al
+    shr ah, cl                      ; (AH the window's top, AL its foot)
+    and al, 15
     mov cl, al
+    shr dx, cl
+    sub ah, al
+    mov cl, ah
     mov ax, 2
     shl ax, cl
     dec ax
@@ -524,6 +545,7 @@ ne_pool:
     jz .cn
     pop ax
     push ax
+    or al, ch
     mov bl, [es:di + ES_NCAND]
     xor bh, bh
     mov [es:di + ES_CAND + bx], al
@@ -533,22 +555,20 @@ ne_pool:
     inc ax
     cmp al, ENC_NSETS
     jb .cs
-.dr:                                ; THE DRAW: weighted, without replacement
-    xor bx, bx
-    xor dx, dx                      ; DX = the candidates' weights' sum
-.ds:
+.dr:                                ; THE DRAW: weighted, without replacement -
+    xor bx, bx                      ; (23.18.3) the MEETINGS' PICKS while
+    xor dx, dx                      ; ES_NMEET, then the rest (.wt)
+.ds:                                ; DX = the candidates' weights' sum
     cmp bl, [es:di + ES_NCAND]
     jae .dt
     mov al, [es:di + ES_CAND + bx]
-    call ne_dirp
-    mov al, [cs:si + ND_W]
-    xor ah, ah
+    call .wt
     add dx, ax
     inc bx
     jmp short .ds
 .dt:
-    or bx, bx
-    jz .list
+    or dx, dx
+    jz .dz
     push dx
     call ne_draw                    ; x = ((d << 8) | d) x sum >> 16
     mov ch, al
@@ -559,9 +579,7 @@ ne_pool:
     xor bx, bx
 .dw:
     mov al, [es:di + ES_CAND + bx]
-    call ne_dirp
-    mov al, [cs:si + ND_W]
-    xor ah, ah
+    call .wt
     inc bx
     cmp bl, [es:di + ES_NCAND]
     jae .dg                         ; (the last: none reached)
@@ -583,6 +601,9 @@ ne_pool:
     pop ax
     call .take
     jmp short .dr
+.dz:                                ; none left to draw: the picks end (the
+    dec byte [es:di + ES_NMEET]     ; draw begins at ES_NMEET 0), or - below
+    jns .dr                         ; 0 - the draw does
 .list:                              ; --- THE HEAD AND THE READ LIST ---
     mov cl, [es:di + ES_NORD]
     mov [es:EH_NSETS], cl
@@ -627,9 +648,7 @@ ne_pool:
     mov word [es:EH + RRE_HBASE], 0
 %endif
     mov [es:EH_PTAB], dx
-    mov [es:EH_END], dx
-    xor ax, ax
-    mov [es:EH_NPOOL], ax
+    mov [es:EH_END], dx             ; (EH_NPOOL: the pool table's, .tab)
     mov byte [es:EH_STATE], RRES_ASKED
 .ask:                               ; --- THE READ (the spine's) ---
     mov cl, [es:EH_NSETS]
@@ -712,8 +731,24 @@ ne_pool:
 .pd:
     mov byte [es:EH_STATE], RRES_READY
     jmp .ok
+; .wt - AL = a candidate -> AX its weight in this pass (23.18.3): a
+; MEETING's (80h) while the picks run (ES_NMEET), the others' after, else 0.
+; ES:DI the scratch. Clobbers SI
+.wt:
+    call ne_dirp
+    mov ah, [es:di + ES_NMEET]      ; (the picks run while ES_NMEET > 0:
+    dec ah                          ; SF the draw's pass)
+    xor ah, al                      ; (SF: the pass's own)
+    mov al, [cs:si + ND_W]
+    js .wk
+    xor al, al
+.wk:
+    xor ah, ah
+    ret
+
 ; .take - AL = a directory row: taken when its CHARGE fits what is left and
-; the list has room. ES:DI the scratch. Clobbers AX BX SI
+; the list has room - and (23.18.3) a MEETING's (80h) counts down the
+; picks. ES:DI the scratch. Clobbers AX BX SI
 .take:
     push ax
     call ne_dirp
@@ -723,6 +758,10 @@ ne_pool:
     ja .tx
     cmp byte [es:di + ES_NORD], MAX_LOAD
     jae .tx
+    test al, al                     ; (the mark stays: ne_dirp masks it)
+    jns .tk
+    dec byte [es:di + ES_NMEET]
+.tk:
     mov bx, [cs:si + ND_CHARGE]
     sub [es:di + ES_LEFT], bx
     mov bl, [es:di + ES_NORD]
@@ -732,10 +771,11 @@ ne_pool:
 .tx:
     ret
 
-; ne_dirp - AL = a directory row -> SI its offset (cs:, NAV's own). Keeps
-; all but SI and flags
+; ne_dirp - AL = a directory row (bit 7, the roll's MEETING mark, not
+; read) -> SI its offset (cs:, NAV's own). Keeps all but SI and flags
 ne_dirp:
     push ax
+    and al, 7Fh
     mov ah, ND_SIZE
     mul ah
     add ax, ne_dir
@@ -886,6 +926,30 @@ ne_fire:
     pop ax
     push es
     call ne_rec                     ; ES:SI the record, BX its set
+    mov al, [es:si + ER_SPAWN]      ; (23.18) THE MEETING'S PILOT: ERS_PILOT,
+    and al, ERS_PILOT               ; the set's card's (ENC_PILOT1,
+    jz .np                          ; ENC_PILOTK); a pool record's of a pilot
+    mov al, [es:bx + 7]             ; MET this run already fires as nothing
+    mov cl, MEET_SHIFT              ; (rrenc.fire_quiet): the place resolved,
+    shr al, cl                      ; no ship, no talk
+    mov cl, al
+    mov ah, 1
+    shl ah, cl
+    test ah, [RN + RRRN_PMEET]
+    jz .pk
+    cmp byte [NE_MSN], ML_N
+    jb .pk
+    pop es
+    mov byte [NE_STATE], NES_NONE
+    ret
+.pk:
+    add al, ENC_PILOTK
+    cmp al, ENC_PILOTK + 1
+    jne .pi
+    mov al, ENC_PILOT1
+.pi:
+.np:
+    mov [NE_I], al                  ; (0: none)
     mov al, [es:si + ER_TRIG]
     mov [NE_TRIG], al
     mov al, [es:si + ER_NODE]
@@ -998,8 +1062,13 @@ ne_fire:
     mov [NV + NVB_SPAWN + 2], dl
 .h:
     or ah, ah                       ; (a record's own hull)
-    jz .hd
+    jz .hp
     mov [NV + NVB_SPAWN + 1], ah
+.hp:
+    mov al, [NE_I]                  ; (23.18) the MEETING's pilot, not the
+    or al, al                       ; faction's (si_pilot's)
+    jz .hd
+    mov [NV + NVB_SPAWN + FSPAWN_PILOT], al
 .hd:
     mov al, [NE_POI]                ; (23.4.3) THE HELD PLACE: a ship at the
     cmp al, [NV + NVB_HERE]         ; place arrived at, whose local object is

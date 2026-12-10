@@ -1467,8 +1467,12 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
     ('run_tflags', 2, 'THE TALK FLAGS (RR_ABI 85, REGULUS-SPEC 20.5): a bit a flag, a talk\'s set/clear'),
     ('run_civf', 1, 'THE CIVIL FACT (RR_ABI 116, REGULUS-SPEC 22.15.4): bit f - 1 the player damaged a '
                     'civil ship of faction f - rrsite.provoked; only rises'),
-    ('run_hooks', 5, 'reserved: factions, missions (Phases 4b-5; 17.12.1.4\'s visit marks 279-281 '
-                     'until RR_ABI 130, run_vmap)'),
+    ('run_pmeet', 1, 'THE PILOTS MET this run (RR_ABI 154, REGULUS-SPEC 23.18): a bit a card '
+                     '(rrship.PILOTS) - a talk\'s `unlock`; META\'s bg_unlocked takes it at the run\'s end'),
+    ('run_pknown', 1, 'THE PILOTS KNOWN when the run began (RR_ABI 154, 23.18): META\'s bg_unlocked '
+                      'low byte | 1 - THE ROLL leaves their MEETING sets out (rrenc.roll_sets)'),
+    ('run_hooks', 3, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
+                     'meetings 279-280 since RR_ABI 154)'),
     ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '
                         'db db its upgrades, dw its ROUNDS) - an instance in the hold, items 240..247'),
     ('run_place', 8, 'WHERE IN THE SYSTEM (RR_ABI 104, REGULUS-SPEC 18.22.1): db NAV\'s HERE (0FFh open '
@@ -1537,19 +1541,23 @@ def use_run(v):
     return old
 
 
-def new_run(gseed):
+def new_run(gseed, known=0):
     """NEW RUN (REGULUS-SPEC 18.17): -> (galaxy, the RUN block's bytes up to
     RUN_KEPT as NAV leaves them, the home system's record). The block: 'RN',
     GALVER, GENVER, the seed, at home having come from nowhere (0FFh), alive,
     the clock, kills and lanes 0, home visited, the galaxy's head, the ship,
     loot and hooks zero, then the cache - galaxy_bytes' node records at
-    run_nodes and its names at run_names, each padded with zeros to 32 nodes."""
+    run_nodes and its names at run_names, each padded with zeros to 32 nodes.
+    `known` (RR_ABI 154, 23.18): the pilots' cards met before the run, its
+    run_pknown (rg_newrun's copy of STATE's RRST_NMET)."""
     g = galaxy(gseed)
     n = len(g['nodes'])
     b = bytearray(run_at(RUN_KEPT))
     struct.pack_into('<2sBBHBBHIHHI', b, 0, b'RN', GALVER, GENVER, gseed & 0xFFFF, g['home'], 0xFF,
                      RUNF_ALIVE | RUNF_NEW, 0, 0, 0, 1 << g['home'])
     b[run_at('run_gal'):run_at('run_gal') + 4] = bytes([n, g['home'], g['regulus'], g['tries']])
+    if RUN_V == 3:
+        b[run_at('run_pknown')] = known & 0xFF
     cb = galaxy_bytes(g)
     b[run_at('run_nodes'):run_at('run_nodes') + 8 * n] = cb[:8 * n]
     b[run_at('run_names'):run_at('run_names') + 8 * n] = cb[8 * n:]
@@ -3898,9 +3906,10 @@ def selfcheck(nseeds=200, ngal=64):
                                    'run_perks', 'run_loot', 'run_stns', 'run_tflags', 'run_armoury',
                                    'run_place', 'run_pods', 'run_facts', 'run_sites', 'run_intel',
                                    'run_mkey', 'run_vmap', 'run_msn', 'run_talkx', 'run_nodes', 'run_lane',
-                                   'run_dstat', 'run_sdig')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284,
-                                                                 324, 332, 362, 410, 490, 522, 586, 650, 730, 734,
-                                                                 1246, 2286, 2334]
+                                   'run_dstat', 'run_sdig', 'run_pmeet', 'run_pknown',
+                                   'run_hooks')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284,
+                                                     324, 332, 362, 410, 490, 522, 586, 650, 730, 734,
+                                                     1246, 2286, 2334, 279, 280, 281]
     # (RR_ABI 114: the SITES built in the table at 410)
     g, blk, rec = new_run(GAL_SEEDS[0])
     assert len(blk) == run_at(RUN_KEPT) == 1246 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']

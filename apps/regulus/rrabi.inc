@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 153         ; the spine refuses a module built with another
+RR_ABI          equ 154         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -607,6 +607,13 @@ RR_ABI          equ 153         ; the spine refuses a module built with another
                                 ; fire of a faction at -5..-7 hostile by
                                 ; the dice, at <= REP_BAR always; a reward
                                 ; shrinks with a negative standing (23.16.2)
+                                ; 154: THE MEETINGS (REGULUS-SPEC 23.18):
+                                ; STN's `unlock` (35h) sets RRRN_PMEET (279),
+                                ; RRRN_PKNOWN (280) the cards known at NEW
+                                ; RUN (STATE's RRST_NMET 1041), the hooks
+                                ; 281 up, 3; a MEETING set's flags bits 5-7
+                                ; its card, ENC_MEETS a galaxy, PICKED after CORE;
+                                ; ER_SPAWN bit 7 ERS_PILOT the card's pilot
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2305,6 +2312,11 @@ RRST_FIGHTS     equ 1038        ; dw fights begun since INIT: SPAWNS - a
                                 ;   interception's (RR_ABI 43, 12.8.1); no
                                 ;   other setup is a fight
 RRST_RESTART    equ 1040        ; db ticks until a finished fight restarts
+RRST_NMET       equ 1041        ; db (RR_ABI 154, REGULUS-SPEC 23.18) NEW RUN's
+                                ;   PILOTS KNOWN: SHL's sh_ngo writes META's
+                                ;   RRMS_BGUNL low byte | 1, NAV's rg_newrun
+                                ;   copies it to the block's RRRN_PKNOWN (the
+                                ;   block is zeroed between the two)
 RRST_PGREQ      equ 1044        ; db STN's PAGES asked (RR_ABI 76, 19.13.1):
                                 ;   1 the tutorial - SCR's H writes it, STN's
                                 ;   next open takes it (0); 2 a TALK, the talk
@@ -2475,7 +2487,16 @@ RRRN_TFLAGS     equ 276         ; dw THE TALK FLAGS (RR_ABI 90, REGULUS-SPEC
 RRRN_CIVF       equ 278         ; db (RR_ABI 116, REGULUS-SPEC 22.15.4) bit
                                 ;   f - 1: the player DAMAGED a civil ship of
                                 ;   faction f (NAV's si_tick); only rises
-RRRN_HOOKS      equ 279         ; 5 (reserved; RRRN_VNODE and RRRN_VIS
+RRRN_PMEET      equ 279         ; db (RR_ABI 154, REGULUS-SPEC 23.18) THE
+                                ;   PILOTS MET this run: a bit a card
+                                ;   (rrship.PILOTS), STN's `unlock` sets it,
+                                ;   SHL's sh_pay ORs it into META's
+                                ;   RRMS_BGUNL at the run's end, any end
+RRRN_PKNOWN     equ 280         ; db (RR_ABI 154, 23.18) the cards KNOWN when
+                                ;   the run began (META's, VANCE's bit 0 always):
+                                ;   NAV's rg_newrun copies RRST_NMET; THE
+                                ;   ROLL leaves their MEETING sets out
+RRRN_HOOKS      equ 281         ; 3 (reserved; RRRN_VNODE and RRRN_VIS
                                 ;   279-281 until RR_ABI 130: RRRN_VMAP)
 RRRN_ARMOURY    equ 284         ; 40: 8 x RRARM_SIZE (db weapon or part id, db
                                 ; db its two upgrades, dw its ROUNDS: RR_ABI

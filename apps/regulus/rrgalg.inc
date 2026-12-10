@@ -78,6 +78,8 @@ rg_newrun:
     mov [RN + RRRN_NODE], cl
     mov byte [RN + RRRN_FROM], 0FFh
     mov byte [RN + RRRN_FLAGS], RRRNF_ALIVE | RRRNF_SAVE | RRRNF_FRESH
+    mov al, [RRST_NMET]         ; (23.18) the pilots KNOWN: SHL's sh_ngo's
+    mov [RN + RRRN_PKNOWN], al  ; (rrgal.new_run's `known`)
     mov ax, 1                   ; home visited: 1 << home, 32 bits
     xor dx, dx
     xor ch, ch

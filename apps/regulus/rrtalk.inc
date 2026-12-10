@@ -1680,6 +1680,15 @@ st_tact:
     mov byte [es:RRST_RUN + RRRN_STAND + bx], MS_REPBAR + 1
     jmp .ok
 .a10:
+    cmp al, RRTO_UNLOCK         ; (23.18) UNLOCK P: the card's bit in the
+    jne .a12                    ; block's PILOTS MET (META's at the run's
+    mov cl, bl                  ; end, SHL's sh_pay), said
+    mov al, 1
+    shl al, cl
+    or [es:RRST_RUN + RRRN_PMEET], al
+    mov si, st_s_tmet
+    jmp st_tsays
+.a12:
     mov ah, RRTE_FIGHT
     cmp al, RRTO_FIGHT
     je .e
@@ -3308,6 +3317,7 @@ st_s_tjmp:  db 'JUMP FUEL', 0
 st_s_tsub:  db 'SUB FUEL', 0
 st_s_trep:  db 'STANDING', 0
 st_s_tnone: db 'NOTHING TO LOSE', 0
+st_s_tmet:  db 'NEW PILOT MET', 0     ; (23.18, rrtalk.MEET_SAID)
 st_s_ttrk:  db 'TRACKER ON THE HULL', 0 ; (20.16) the lasting costs' words
 st_s_toff:  db ' OFFLINE', 0
 st_s_tstl:  db ' STOLEN', 0
