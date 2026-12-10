@@ -4577,6 +4577,19 @@ SOAK = [
         "rest and CONTINUE",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-skirmish-after-run", "soak", py("tests/regulusskirmrun.py"), 35.0,
+        "REGULUS-SPEC 18.26.5, the owner's report of 2026-12-10 (QUICK "
+        "SKIRMISH after a run 'loading me into regulus at last port'): on "
+        "the 5150's CGA by keys, a NEW RUN docked and LEAVEs, Esc Y to the "
+        "title (the control: STATE's RUN block is the run's, 'RN' and 500 "
+        "CROWNS), QUICK SKIRMISH, SETUP's Enter: the flight no run and "
+        "EVERY byte of the RUN block 0 - the cockpit's CR and CGO, STN and "
+        "NAV read that block whatever the flags say, so the flight showed "
+        "the run's CROWNS and hold at LASTPORT; then Esc, Esc, CONTINUE "
+        "flies the run again with its CROWNS. Red (by hand): SHL's "
+        "`call sh_runz` out - 1034 of 2398 bytes the run's",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-newrun", "soak", py("tests/regulusnewrun.py"), 300.0,
         "REGULUS-SPEC 15.10 (Wave H5, H-S6 to H-S11), NEW RUN's PAGES pixel "
         "for pixel against tools/rrtitle.py's newrun_rows on CGA, a lone "

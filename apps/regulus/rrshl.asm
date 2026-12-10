@@ -1532,6 +1532,7 @@ sh_setup:
     jmp sh_scenel
 .fly:                               ; THE FLIGHT: the scenario, a fresh seed
     call sh_scen0                   ; off the tick counter, and NAV's next
+    call sh_runz                    ; (no run: no RUN block - 18.26.5)
     cmp byte [sh_ar], 0             ; tick sets it up (RRSNF_NEW): a SYSTEM
     jne .gen                        ; flight (17.7) at its first station
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW | RRSNF_SYS
@@ -1563,6 +1564,21 @@ sh_scen0:
 .sd:
     mov [es:RRST_SCEN + RRSN_SEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW
+    ret
+
+; sh_runz - ES = STATE: its RUN block zeroed - a SETUP flight is not a run
+; (REGULUS-SPEC 18.26.5). A run left for the title leaves its block in
+; STATE (saved; CONTINUE copies it in again), and the cockpit's CREDITS and
+; HOLD, STN and NAV read it whatever RRSN_FLAGS say. Clobbers AX CX DI
+sh_runz:
+    mov di, RRST_RUN
+    mov cx, RRRN_SIZE / 2
+%if RRRN_SIZE & 1
+ %error "sh_runz: RRRN_SIZE is odd"
+%endif
+    xor ax, ax
+    cld
+    rep stosw
     ret
 
 ; sh_hexkey - AL = a typed key, BX -> a seed word (SYS's, NEW RUN's): 0-9
