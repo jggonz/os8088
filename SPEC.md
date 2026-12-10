@@ -257496,6 +257496,10 @@ segment's number. Then:
 3. its exported prologs are patched (§124.3);
 4. its thunks are pointed at it.
 
+**On `kern_mega` the store comes first** (2026-12-10, §124.34.4.11): the
+segment's block is taken from WIN16's store, outside the map, and from an
+arena only when the store cannot hold it even after discards.
+
 **When.** At launch: the segment holding the entry point, every segment
 marked PRELOAD (`NSF_PRELOAD`, 0040h), and every kept segment. On a CPU
 the census decides for (§124.4) every discardable segment is loaded at
@@ -257935,6 +257939,13 @@ number of discards and loads.
 
 If no LDT entry can be had, the segment is kept as before (`W16CLF_KEEP`), so
 the arm degrades to §124.26.11 and not to a refusal.
+
+**A store segment's cell** (2026-12-10, §124.34.4.11). A discardable
+segment loaded into the store (`W16CLF_STO`) is reached through its cell
+too. A stable selector is re-aimed at the store block. Any other such
+segment has a `SEG_HND` descriptor of its own in the cell for as long as
+it is loaded, freed when it goes. `w16l_stabget` answers the cell for
+either flag.
 
 **Loading at the fault.** WIN16 registers `w16_npent` as its `#NP` handler
 (`SEG_TYPE` `CX` = 3, in `w16_lend`) before **every run of the program**:
@@ -259289,8 +259300,9 @@ what the numbers mean**:
   selector goes with the store (§50.6.11). **Since 2026-12-09 the store
   holds more than thunks** - the parts WIN16 keeps, the loader's kept copy
   and each task's DOS, and since 2026-12-10 a library's module record
-  (§124.34.1.5). It has 64 rows, starts every block on 512 bytes and
-  grows: §124.34.1.
+  (§124.34.1.5). Since 2026-12-10 it holds discardable code too, on
+  `kern_mega` (§124.34.4.11). It has 128 rows (64 before 2026-12-10),
+  starts every block on 512 bytes and grows to 960 KB: §124.34.1.
 - **Two walk descriptors** for WIN16's own touches. Every `W16SEG` of a
   paragraph nobody asked for before is an LDT entry until its arena goes,
   and the heap's walks - a fit, a merge, a discard, a zeroing, a split's
@@ -260719,14 +260731,16 @@ module records themselves moved to the store on 2026-12-10 (§124.34.1.5).
 
 - **The store grows.** It is claimed at the first ask, 192 KB, else half,
   down to 32 KB. A block that fits nowhere grows it by its own size and
-  64 KB more, to `W16TS_MAXP` = 512 KB at most (`w16l_tgrow`,
+  64 KB more, to `W16TS_MAXP` = 960 KB at most (512 KB before
+  §124.34.4.11) (`w16l_tgrow`,
   `MEMP_REGROW`). The claim keeps one run (§50.3.5), and when a grow moves
   it the selectors based in it follow (§50.6.11); `w16_tsto` takes the
   claim's first selector as the regrow answers it. A block the store cannot
   hold is a block of the global heap, handed out as a selector all the
   same (`w16_psel`), so its holder never sees the difference.
 - **A block starts on 512 bytes** of the store (a DOS's window is read
-  into), behind a table of `W16TS_N` = 64 rows, a block's first paragraph
+  into), behind a table of `W16TS_N` = 128 rows (64 before §124.34.4.11),
+  a block's first paragraph
   and its paragraphs, in the store's first 16 paragraphs.
 - **A holder keeps a selector**, of one kind, never handed to `W16SEG`,
   whose map would take its number for a virtual paragraph (§124.31.3's
@@ -261253,6 +261267,73 @@ BX, and does nothing when the client is not a window (CF from
 that case too. Both arms had the bug.
 
 Cost: part 10 +5 on each arm; image, bss and the other parts 0.
+
+##### 124.34.4.11 Discardable code lives in the store on kern_mega
+
+WordPerfect's `WPWINFIL` library has a 64 KB discardable segment, its
+fourth. When the program first called into it, the map was full. The
+arenas held the program's data and the earlier code, and no fifth arena
+could be had under the map's 1,012 KB (§124.31.3). WIN16 refused the
+segment, and with it the program, with *Not enough memory for its code*.
+
+On `kern_mega` a discardable code segment is now loaded into the **store**
+(§124.31.3, §124.34.1), outside the map. Only when the store cannot hold
+it does the segment take an arena block as before (§124.26.3).
+
+- **Where.** `w16l_segalloc` calls `w16l_cstore` first. That routine asks
+  the store for the segment's paragraphs through `w16l_tnews`, an entry of
+  `w16l_tnewp` that never falls back to a block of the global heap. The
+  live entry's `W16CL_BASE` and `[w16_sbase]` then hold the block's data
+  selector, not a virtual paragraph. The entry is flagged `W16CLF_STO`
+  (20h), and `W16CLF_CNT` (40h) when the segment is the program's, whose
+  paragraphs count in `w16_cused` (§124.26.6).
+- **When the store is full**, the least recently used discardable segment
+  of any module goes, through `w16l_codeold` and its stack scans
+  (§124.26.5), whether that segment is in the store or an arena. The ask
+  is then repeated, until it fits or nothing more can go. Then the arena
+  path runs, with its own discards. No discard happens while WIN16's own
+  stack faulted (`w16_nplod` bit 1, §124.26.12). A discard made for room
+  in an ARENA (`w16_gdold`) passes the store's segments over
+  (`w16l_codeoldh`, `w16_nplod` bit 2), since their going frees nothing
+  there.
+- **How it is reached.** The program never sees the data selector. A
+  segment that already has a stable selector (`W16CLF_STAB`, §124.26.12)
+  keeps it, re-aimed by `SEG_HND` at the store block (`w16l_stabaim`).
+  Any other segment is given its own `SEG_HND` descriptor over the block
+  in its selector cell, made not present and turned to code when the
+  segment is filled. `w16l_stabget` answers the cell for either flag, so
+  every fixup, thunk (`w16l_thkset`), `w16l_csel` and `w16l_dxsel` answer,
+  stack scan, `#NP` reload (the cell scan of `w16l_npfind`) and
+  `GetCodeHandle` (`w16_touch`) reaches the segment through that one
+  code selector. `w16l_whose` compares the thunk block, not the segment,
+  and is unchanged. The census is not built on the arm, and the trace
+  tools read bind slots, not the live table.
+- **Filling.** While `w16l_segfill` fills a store segment, `[w16_fsto]`
+  holds its index × 2 + 1. The macro `W16SBES` loads ES with the data
+  selector for that segment and with `W16SEG` for any other (`w16l_sbes`).
+  That covers the read, the zeroing, the relocations (`w16_reloc1`'s two
+  writes) and the prologs.
+- **Going.** `w16l_segdrop` parks a stable selector as before. For any
+  other store segment it frees the cell's descriptor (`SEG_HND`, SI = 0),
+  takes the budget's paragraphs back for a `W16CLF_CNT` segment, and
+  gives the block back to the store (`w16l_tfree`). At a task's end,
+  `w16t_codefree` frees the cells (`w16l_stabfree`) and gives back each
+  store block the same way.
+- **The store's limits.** `W16TS_N` is 128 rows (the header's first 16
+  paragraphs still hold them) and `W16TS_MAXP` is 960 KB. A machine whose
+  pool cannot grow the store that far loads the code in arenas, as
+  before.
+- **Real mode is unchanged**, byte for byte. `W16SBES` is `W16SEG` there.
+
+What it bought: WordPerfect loads `WPWINFIL`'s fourth segment, and its
+main window comes up with its menu bar (QEMU, 16 MB, release build).
+
+Cost on `kern_mega`: part 5 +411, part 10 +28, bss +2 (`w16_fsto`);
+image, part 3 and part 9 0. The image+bss margin goes from 36 to 34 bytes.
+Real mode: 0.
+
+Rows that load discardable code: `win16write`, `win16big`, `win16thunk`,
+`win16megatrap` and `win16megactlproc`.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 

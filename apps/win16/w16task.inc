@@ -775,6 +775,19 @@ w16t_codefree:
     mov ax, [es:bx + W16CL_BASE]
     or ax, ax
     jz .n
+%ifdef PKG_MEGA
+    test byte [es:bx + W16CL_FL], W16CLF_STO
+    jz .gh
+    push bx                         ; a block of the store (124.34.4.11)
+    push dx
+    mov dx, ax
+    mov bx, w16l_tfree              ; XSEC-OK: part 5's, w16_ldcall calls it there
+    ICALL w16_ldcall
+    pop dx
+    pop bx
+    jmp short .n
+.gh:
+%endif
     ICALL w16_gfreeh                ; (a fixed block: its handle is its base)
 .n:
     add bx, W16CL_SIZE

@@ -685,7 +685,11 @@ w16_gdold:
     mov dx, 0xFFFF                  ; no data block: any age
 .lim:
     push bx
+%ifdef PKG_MEGA                     ; (an arena's room: not the store's code,
+    mov bx, w16l_codeoldh           ;   SPEC.md 124.34.4.11) XSEC-OK: part 5's
+%else
     mov bx, w16l_codeold            ; XSEC-OK: part 5's, w16_ldcall calls it there
+%endif
     call w16_ldcall                 ; CF=0: a segment went
     pop bx
     jnc .out
