@@ -5092,6 +5092,22 @@ SOAK = [
         "reading st_tleft leaves the overflow unsaid (measured 142 s)",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-10: 126 s wall for the three adapters, 4-core box)
+    Row("regulus-roll", "soak", py("tests/regulusroll.py"), 160.0,
+        "REGULUS-SPEC 20.14, 20.15 (the talk-rolls plan's R5): A ROLLED TALK "
+        "on CGA, a lone Hercules and VGA, a real NEW RUN 2A17: a FEDS patrol's "
+        "PARFED, RRRN_JUMPS forced to the lanes count whose draw rrtalk.roll "
+        "says takes CONTEST IT to UPHELD - st_tnode rrtalk.play's, the page "
+        "every st_tput laid on a canvas equal to rrtalk.page, each cell once "
+        "as paper and once typed (20.4), CLOSE CHANNEL the outcome LEAVE; "
+        "EVMINES alone weighted, the map's J to the beacon drops out SHORT, "
+        "JUMPS forced to THREAD THE FIELD's SCRAPED: the node, the page, the "
+        "foot HULL -10% and, after ONWARD, the hull FLT flies (the HUD's) "
+        "equal to rrsim.apply_hurt. Red: ROLLRED=1 JUMPS at APPEAL's count "
+        "(the node, page and FIGHT fail), ROLLRED=2 at THREADED's (node, "
+        "page, foot and hull fail)",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-arrival", "soak", py("tests/regulusarrival.py"), 420.0,
         "REGULUS-SPEC 19.13.1 (Wave H7's screen half, REGULUS-SHIPS-PLAN "
         "H-S24, H-S25): STN's ARRIVAL PAGES on CGA, a lone Hercules and VGA. "

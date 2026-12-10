@@ -24398,7 +24398,7 @@ and the ALT stays empty, no `RRSL_REFIT`, `RRST_DSTAT` is
 ### 20.14 THE ROLL: a choice with several outcomes (`RR_ABI` 144; normative: `rrtalk.roll`, `roll_weights`, `roll_key`, `roll_index`; TLK's `st_troll`)
 
 The talk-rolls plan's wave R1
-([REGULUS-TALK-ROLLS-PLAN](plans/REGULUS-TALK-ROLLS-PLAN.md) 4, 7). A
+([REGULUS-TALK-ROLLS-PLAN](plans/completed/REGULUS-TALK-ROLLS-PLAN.md) 4, 7). A
 choice can end in a ROLL: two to four OUTCOMES, each a weight, its own
 actions and its own next node, one PICKED by a draw that is a pure
 function of saved state. Outcome 1 is the intended one. The negative
@@ -24550,7 +24550,7 @@ uncounted); `t_regulus_budget` (TLK's byte ratchet at 18,118).
 
 ### 20.15 THE NEGATIVE OUTCOMES: hurt, drain, lose, the speaker's standing (`RR_ABI` 148, `RR_SIMVER` 55; normative: `rrtalk.hurt`, `lose`, `spk_faction`; STN's `st_thurt`, `st_tlose`)
 
-The talk-rolls plan's R2 and R3 (plans/REGULUS-TALK-ROLLS-PLAN.md 5, 6):
+The talk-rolls plan's R2 and R3 (plans/completed/REGULUS-TALK-ROLLS-PLAN.md 5, 6):
 a talk may now COST something besides credits, so that a roll's bad
 outcome is a bad outcome. **Minor, always**: recoverable at the next dock,
 never lethal, never stranding the run, never touching MISSION CARGO, and
@@ -24612,7 +24612,7 @@ written to the record, `rep SPK`'s word unsaid); `t_regulus_civil` and
 
 ### 20.16 THE LASTING COSTS and the rare ones: track, jam, debt, pinch, unrack (`RR_ABI` 149, `RR_SIMVER` 56, REGULUS.SAV v15; normative: `rrtalk.track`, `jam`, `debt`, `pinch`, `unrack`, `dock_settle`; `rrnav.odds_danger`, `lane_arrive`; STN's `st_ttrack`, `st_tjam`, `st_tdebt`, `st_tpinch`, `st_tunrack`, `st_tdock`)
 
-The talk-rolls plan's R4 (plans/REGULUS-TALK-ROLLS-PLAN.md 6.6-6.10 and
+The talk-rolls plan's R4 (plans/completed/REGULUS-TALK-ROLLS-PLAN.md 6.6-6.10 and
 its section 9, the owner's second round). 20.15's rules hold - minor,
 recoverable, never touching MISSION CARGO, always SAID in the foot - and
 three of the five LAST past the talk, in a field of the run's own,
@@ -28112,10 +28112,18 @@ fills the tank. JUMP fuel stays the `JFUEL` resource's (`has`, `take`,
   record moves `RR_SIMVER` and every recording with it; nothing in the
   fifty needs it that `SHORT` does not do. It stays 23.1's, reserved.
 - **`branch`** (34h): the missions wave's (23.8); not landed. Encounters
-  that would use it are noted in the catalogue.
+  that would use it are noted in the catalogue. *Since `RR_ABI` 144 it is
+  RETIRED* - a `-> ROLL PLACE` is the same draw (20.14).
 - **Hull damage / repair ops**: the hull is 19.5's breach model in the
   simulation block, not a resource; an op that wrote it would move the
-  simulation's rules. A cost is credits, fuel, cargo or a fight.
+  simulation's rules. A cost is credits, fuel, cargo or a fight. *Since
+  `RR_ABI` 148 / `RR_SIMVER` 55 hull damage IS BUILT* by moving those
+  rules: `hurt` and `drain` (20.15) ride `EVT_HURT` (12.12) in flight and
+  write the record docked, never the last point; EVMINES, EVSTORM and
+  PARSCW carry them, each in a roll's outcome (20.14). The talk-rolls plan
+  ([completed](plans/completed/REGULUS-TALK-ROLLS-PLAN.md)) is how it was
+  built; `regulus-roll` sees EVMINES' SCRAPED on the glass, the hull FLT
+  flies after it `rrsim.apply_hurt`'s. A REPAIR op is still not built.
 
 **23.16.5 THE HELD PLACE - built** (23.4.3's third bullet, exactly as it
 reads; `rrenc.held_fire`, `held_ok`; NAV's `ne_fire`, `ne_check`,
@@ -28230,7 +28238,7 @@ model's `nd['faction']`. `t_regulus_encmod`'s POOL check (the guest's RUN'S
 RAM against `ram_load`, byte for byte) is the row that goes red without it
 - it did, at byte 19, on every seed.
 
-**23.17.4 Not in the fifty.** No `ROUTE` intercept (23.16.4); no hull
+**23.17.4 Not in the fifty** (as E6 left it: hull damage came after, 23.16.4). No `ROUTE` intercept (23.16.4); no hull
 damage; no mission hooks (`canmsn`, `rep`, `branch` are the missions'
 talks'). `ne_rep` still answers 0 though `RRRN_STAND` exists since `RR_ABI`
 138 - its read is one wave's decision, not content's.

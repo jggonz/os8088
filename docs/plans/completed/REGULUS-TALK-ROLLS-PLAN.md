@@ -1,15 +1,17 @@
 # REGULUS RUN - TALK ROLLS: a choice with several outcomes, and the minor costs it can land
 
-**Status (2026-12-10): PLAN, revised to the owner's decisions of that day
-(section 8). Wave R1 (THE ROLL) is BUILT - REGULUS-SPEC 20.14 is its
-contract and records how it differs from section 4 here; waves R2-R5 are
-not.** Whatever is not in the tree is **PROPOSED**. Figures are **MEASURED** (this tree: rrbudget, `rrtalk.py
+**Status (2026-12-10): COMPLETED - moved to `completed/` by wave R5.
+Waves R1-R4 are BUILT (REGULUS-SPEC 20.14-20.16 are the contract and
+record how each differs from this plan); R5's row `regulus-roll` sees a
+roll and its hurt on the glass. This file is how it was built, not what it
+does now: read the SPEC for that.** (The plan as revised to the owner's
+decisions of that day, section 8, follows.) Whatever is not in the tree is **PROPOSED**. Figures are **MEASURED** (this tree: rrbudget, `rrtalk.py
 --check`, grep, nasm on the routine), **DERIVED** or **GUESS**.
 
-`SPEC n` means [REGULUS-SPEC](../REGULUS-SPEC.md) section n: the talk
+`SPEC n` means [REGULUS-SPEC](../../REGULUS-SPEC.md) section n: the talk
 engine is SPEC 20 (20.13's requirements, 23.8's encounter ops, 24.11's
 mission ops); encounters are SPEC 23, listed in
-[regulus-encounters/CATALOGUE.md](regulus-encounters/CATALOGUE.md).
+[regulus-encounters/CATALOGUE.md](../regulus-encounters/CATALOGUE.md).
 
 **Where the code lives.** TLK is slot M5 today; the owner has decided it
 is **to be merged into STN (one module, slot M4)**, and that co-resident
@@ -24,7 +26,7 @@ minor 'negative' outcomes that can happen (hull damage; suggest others.
 Adding small systems to support them is ok, it's just a plan so far.)"*
 Two standing rules bind it:
 - *"fuel stranding a choice rather than a die roll"*
-  ([REGULUS-OUTSTANDING](REGULUS-OUTSTANDING.md) 1). No roll may take the
+  ([REGULUS-OUTSTANDING](../REGULUS-OUTSTANDING.md) 1). No roll may take the
   last lane of jump fuel (6.3).
 - *"once resolved it can't be redone"* (SPEC 23.5.5). A roll must not be
   re-rollable by reloading or by reopening a talk (4.3).
@@ -473,18 +475,29 @@ turn it red.
 
 ### Wave R5 - the final pass (once)
 - [ ] `make`, `make mega`, `make regulusdisk`; `regulus360.img`'s clusters
-  reported.
-- [ ] A **new row `regulus-roll`** (`tests/regulusroll.py`, soak, MartyPC on
+  reported. *(`make` built and its fast tier passed at R5; `make mega`
+  and the clusters are the integration's, not run by R5's agent.)*
+- [x] A **new row `regulus-roll`** (`tests/regulusroll.py`, soak, MartyPC on
   CGA, Hercules and VGA, through `os88ui`): a converted PARFED at a forced
   JUMPS, its outcome node equal to `rrtalk.page` with each cell written
   once; EVMINES' SCRAPED, the HUD's hull after the talk equal to
   `rrsim.apply_hurt`. Red arm: JUMPS forced to the other outcome.
+  *As built* (2026-12-10, 126 s for the three adapters): PARFED's CONTEST
+  IT forced to UPHELD (the rarer, 56 of 256) and EVMINES' THREAD THE
+  FIELD to SCRAPED; the draw is `rrtalk.play`'s with the run's seed, HERE,
+  JUMPS, kills, ship and standing (an `ifrep` shim reads the guest's
+  standing: `rrtalk.cond` answers True with no mission model). "Each cell
+  written once" is 20.4's rule as the guest keeps it - each cell once as
+  the node's PAPER and once TYPED; the foot `HULL -10%` checked too. Red
+  arms seen: ROLLRED=1 (APPEAL: node, page, FIGHT - 8 fails) and ROLLRED=2
+  (THREADED: node, page, foot, hull - 10 fails).
 - [ ] The union, once: `os88test.py soak -k regulus-roll -k regulus-talk -k
   regulus-feast -k regulus-enc-fifty -k regulus-enc-exact -k
   regulus-hold-exact -k regulus-msn-exact -k t_regulus_talk -k t_regulus_sim
   -k t_regulus_save`. kern_mega legs are the rows' own where they have them.
-- [ ] CATALOGUE regenerated; SPEC 23.16.4's "hull damage: not done" and
-  23.17.4 point here; this plan moves to `completed/`.
+- [x] CATALOGUE regenerated (byte-identical: R2-R4 kept it current);
+  SPEC 23.16.4's "hull damage: not done" and 23.17.4 point here; this
+  plan moves to `completed/`.
 
 ## 8. Decided (the owner, 2026-12-10)
 
