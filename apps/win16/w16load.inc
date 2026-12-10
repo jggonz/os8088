@@ -3429,6 +3429,34 @@ w16l_mrec:
     pop cx
     jc .mem
     xor dx, dx
+%ifdef PKG_MEGA
+    mov ax, [w16_rtlen]             ; THE ARM (SPEC.md 124.34.1.5): the
+    or ax, ax                       ;   resource table is a block of the
+    jnz .rtb                        ;   heap of its own - its paragraph in
+    cmp [w16_dgroup], ax            ;   W16LM_RTAB, as w16_rtab is - and
+    jne .rtn                        ;   the rest is a block of the store,
+    inc ax                          ;   outside the map. No DGROUP: the
+.rtb:                               ;   table's block is its hInstance, so
+    push cx                         ;   it has one, a byte at least
+    xor cl, cl
+    ICALL w16_gnew                  ; DX = its paragraph
+    pop cx
+    or ax, ax
+    jz .mem
+.rtn:
+    mov ax, cx                      ; the record's bytes, paragraphs whole
+    push dx
+    call w16l_tnew                  ; DX = a selector there, zeroed
+    pop ax                          ; AX = the table's block (0 none)
+    jnc .rtk
+    ICALL w16_gfreeh
+    jmp .mem
+.rtk:
+    mov si, [w16l_rp]
+    mov [si + W16L_MREC], dx
+    mov es, dx                      ; ES = the record from here
+    mov [es:W16LM_RTAB], ax
+%else
     push cx
     mov cl, GMEM_ZEROINIT
     ICALL w16_gnew
@@ -3443,6 +3471,7 @@ w16l_mrec:
     shr cx, 1
     shr cx, 1
     mov [es:W16LM_RTAB], cx
+%endif
     mov ax, [w16_rtlen]
     mov [es:W16LM_RTLEN], ax
     mov ax, [w16_nseg]
@@ -3540,9 +3569,13 @@ w16l_mrec:
 .rdone:
     cmp word [es:W16LM_RTLEN], 0    ; the resource table, its cache words
     je .nort                        ;   cleared (w16_copyres): [w16_rtab] is
-    mov si, [w16l_rp]               ;   the program's, saved by w16l_push
-    mov ax, [es:W16LM_RTAB]
+%ifndef PKG_MEGA                    ;   the program's, saved by w16l_push
+    mov si, [w16l_rp]
+%endif
+    mov ax, [es:W16LM_RTAB]         ; paragraphs into the block (the arm:
+%ifndef PKG_MEGA                    ;   the table's own block's, 124.34.1.5)
     add ax, [si + W16L_MREC]
+%endif
     mov [w16_rtab], ax
     push es
     mov es, [w16_fseg]
@@ -3578,9 +3611,14 @@ w16l_mrec:
     mov ax, [w16_dgroup]
     or ax, ax
     jnz .hi
-    mov ax, [si + W16L_MREC]        ; no DGROUP: the module block is its handle
 %ifdef PKG_MEGA
-    ICALL w16_pblk                  ; (the program's: a selector, 124.31.3)
+    push es                         ; no DGROUP: its resource table's block
+    mov es, [si + W16L_MREC]        ;   is its handle (124.34.1.5), the
+    mov ax, [es:W16LM_RTAB]         ;   program's selector (124.31.3)
+    pop es
+    ICALL w16_pblk
+%else
+    mov ax, [si + W16L_MREC]        ; no DGROUP: the module block is its handle
 %endif
 .hi:
     mov [si + W16L_HINST], ax
@@ -3656,7 +3694,7 @@ w16l_relibs:
     push si
     push es
     call w16l_lrecp
-    W16SEG es, [si + W16L_MREC]
+    W16SSEG es, [si + W16L_MREC]
     call w16l_mlibs
     pop es
     pop si
@@ -3675,7 +3713,11 @@ w16l_unreg:
     xchg ax, [si + W16L_MREC]
     or ax, ax
     jz .out
+%ifdef PKG_MEGA
+    call w16l_mrfree                ; (the store's, and its table's block)
+%else
     ICALL w16_gfreeh
+%endif
 .out:
     pop si
     pop ax
@@ -5525,7 +5567,7 @@ w16l_whose:
 .lib:
     call w16l_nextmod
     jc .out                         ; (BX = 0)
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
 %ifdef PKG_MEGA
     cmp ax, [es:W16LM_TCS]
 %else
@@ -5547,7 +5589,7 @@ w16l_libin:
     push si
     push di
     push es
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
     mov si, W16LM_CD
     mov di, w16_cmb
     mov cx, 6
@@ -5584,7 +5626,7 @@ w16l_libin:
     call w16_modules
     pop bx
     push bx                         ; ...and those that are libraries, as
-    W16SEG es, [bx + W16L_MREC]     ;   its load bound them (w16l_mlibs)
+    W16SSEG es, [bx + W16L_MREC]    ;   its load bound them (w16l_mlibs)
     xor bx, bx
 .lib:
     cmp bx, [w16_nmod]
@@ -5855,7 +5897,7 @@ w16l_isthk:
     mul ah
     add ax, w16_libs
     mov bx, ax
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
     cmp word [es:W16LM_TCS], 0
     je .no
     cmp dx, [es:W16LM_TCS]
@@ -6176,6 +6218,48 @@ w16l_tfree:
     pop bx
     pop ax
     ret
+
+; w16l_mdrop - SI -> a library's record, its count 0 (w16l_drop, part 3's,
+; through w16_ldcall): its discardable code (w16l_libfree), its code block,
+; its DGROUP and its module record given back. Keeps all.
+w16l_mdrop:
+    push ax
+    push es
+    mov es, [si + W16L_MREC]
+    cmp word [es:W16LM_CD], 0       ; its discardable code, and its module
+    je .ncd                         ;   block (SPEC.md 124.26.11)
+    call w16l_libfree
+.ncd:
+    mov ax, [si + W16L_CODE]
+    ICALL w16_gfreeh                ; (0: none, nothing done)
+    mov ax, [si + W16L_HINST]
+    ICALL w16_pin                   ; (the program's selector: 124.31.3)
+    cmp ax, [es:W16LM_RTAB]         ; no DGROUP: hInstance is the table's
+    je .nd                          ;   block, which goes with the record
+    ICALL w16_gfreeh
+.nd:
+    mov ax, es
+    call w16l_mrfree
+    pop es
+    pop ax
+    ret
+
+; w16l_mrfree - AX = a library's module record, a block of the STORE (SPEC.md
+; 124.34.1.5): it and its resource table's block (W16LM_RTAB) given back.
+; Keeps all.
+w16l_mrfree:
+    push ax
+    push dx
+    push es
+    mov dx, ax
+    mov es, ax
+    mov ax, [es:W16LM_RTAB]
+    ICALL w16_gfreeh                ; (0: none, nothing done)
+    call w16l_tfree
+    pop es
+    pop dx
+    pop ax
+    ret
 %endif
 
 
@@ -6312,7 +6396,7 @@ w16l_cdx:
     push cx
     push si
     push es
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
     mov si, W16LM_CD
     mov cx, 6
 .x:
@@ -6343,7 +6427,7 @@ w16l_nextmod:
     jae .none
     cmp byte [bx + W16L_COUNT], 0
     je .adv
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
     cmp word [es:W16LM_CD], 0
     je .adv
     clc

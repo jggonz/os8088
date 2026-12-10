@@ -1723,7 +1723,7 @@ W16LIB w16k_getmodfn
     ICALL w16_modof                 ; SI -> its record, or a task's folder
     jc .who                         ;   and name (SPEC.md 124.34.1.4)
     lea di, [si + W16L_FILE]
-    W16SEG es, [si + W16L_MREC]     ; its own folder and volume (124.26.11)
+    W16SSEG es, [si + W16L_MREC]    ; its own folder and volume (124.26.11)
     mov dx, [es:W16LM_DIR]
     mov al, [es:W16LM_VOL]
 .who:
@@ -1922,7 +1922,7 @@ w16_libproc:
     shl si, 1
     dec bx
     jnz .x32
-    W16SEG ds, [si + w16_libs + W16L_MREC] ; DS = the module block from here
+    W16SSEG ds, [si + w16_libs + W16L_MREC] ; DS = the module record from here
     or cl, cl
     jz .ord
     mov si, [W16LM_RES]

@@ -481,7 +481,7 @@ w16_rread:
     mov si, [w16_rfp]               ; a library's own folder (it may be WIN16's
     or si, si                       ;   system folder, SPEC.md 124.23.1.1)
     jz .gohere
-    W16SEG es, [si - W16L_FILE + W16L_MREC]
+    W16SSEG es, [si - W16L_FILE + W16L_MREC]
     mov dx, [es:W16LM_DIR]
     mov bl, [es:W16LM_VOL]
 .gohere:
