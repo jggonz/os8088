@@ -21157,6 +21157,21 @@ SOAK = [
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
+    Row("win16wptask", "soak", py("tests/win16wptask.py"), 90.0,
+        "SPEC.md 124.34.5, WIN16-WPWIN-PLAN walls B and E: WPTASK.EXE (`make "
+        "win16fixtures`, tests/win16/wptask.c and wptaskb.c) WinExecs "
+        "WPTASKB.EXE, which shows its own top-level window and, with no "
+        "message pumped, finds GetFocus and GetActiveWindow its own window "
+        "of its own task (Windows 3.1; WordPerfect's DLL refuses another "
+        "task's message-box owner); WPTASK sees the same system-wide, takes "
+        "them back with SetActiveWindow and SetFocus, and puts up a MessageBox "
+        "whose second line is long and whose caption is given while WPTASKB "
+        "brings its window over it: the row presses Enter, which must close "
+        "the box (a key goes to a modal dialog that has the focus); its text "
+        "must be WPTASK OK and the long line. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
     Row("win16dgroup", "soak", py("tests/win16dgroup.py"), 60.0,
         "SPEC.md 124.9.2, WIN16-NEXT-PLAN: DGROUP.EXE (`make "
         "win16fixtures`, tests/win16/dgroup.c) asks GlobalHandle(SS), "

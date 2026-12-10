@@ -253229,7 +253229,9 @@ with `MB_DEFBUTTON1`–`3`, and the box centred on the screen. The box is
 never narrower than its caption in os8088's title bar: 8 pixels a letter
 plus 56 for the gaps and both boxes, as Windows widened a box for its
 caption *(WIN16 S24)*. Before, InstallShield 3's *Setup Initialization
-Error* ran past both edges of its box. It answers
+Error* ran past both edges of its box. It takes its
+keys from the focus even when another task's window was shown over it
+(§124.34.5). It answers
 `IDOK` to `IDNO`. Esc and the close box answer `IDCANCEL` when the box
 has a Cancel button, `IDOK` when OK is all it has, and nothing otherwise
 (a Yes/No box must be answered), as on Windows. It is modal like `DialogBox`, so a program can have
@@ -254646,6 +254648,10 @@ need, because it is the first whose keys go to a CHILD:
   looked for the nearest window with a menu, and that window is the one sent
   `WM_INITMENU` and the chosen `WM_COMMAND`: in batch 2 they still went to
   the child, so Write's File menu opened and choosing from it did nothing.
+- **Activation across tasks** (§124.34.5): a window shown while ANOTHER task
+  has the focus takes it at once, a `WM_ACTIVATE` that arrives after another
+  task's window took it is not obeyed, and a key goes to a modal dialog that
+  has the focus whichever window is in front.
 - **Activation gives the focus** (S17 batch 2). `DefWindowProc`'s
   `WM_ACTIVATE` with `WA_ACTIVE` sets the focus to the window unless it is
   in the window already, as Windows' did, and a program's own window is
@@ -260877,6 +260883,92 @@ descendants (a loop). Otherwise the answer is the old parent's HWND. No
 message is sent: Windows sends none either, bar `WM_CHILDACTIVATE`.
 
 Covered by `win16wpusr` (`tests/win16wpusr.py`, `tests/win16/wpusr.c`).
+
+#### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
+
+WordPerfect's WPCDLL task creates its own top-level window and shows it; the
+DLL it calls (WPCSHAR1's message function) then picks a message-box owner
+from `GetFocus()`, else `GetActiveWindow()`, and refuses it when
+`GetWindowTask(owner)` is not `GetCurrentTask()`. WIN16 answered the frame
+of WPWINFIL, the first task's: the refusal is reported through the same
+function, recurses, and fills the DLL's heap (*Not enough local memory*,
+which is a symptom).
+
+**What WIN16 did.** The focus is ONE variable for the instance, `w16_focus`
+(§124.28.2: shared, not on the context list), so `GetFocus` is already
+system-wide and `GetActiveWindow` is the top-level window it is in (§124.22.6).
+What moved it was a program's own top-level window being **activated**:
+`ShowWindow` posted `WM_ACTIVATE` (`w16_postact`), and `DefWindowProc`'s
+handling of that message, run when the *shown window's own task* next pumped,
+set the focus. Until then the focus stayed in the other task's window, so
+the window's own task asked, before any pump, and was told another task's.
+
+**What it does now.** When a program's top-level window is shown with a
+command that activates (not `SW_SHOWNOACTIVATE` 4, `SW_SHOWMINNOACTIVE` 7 or
+`SW_SHOWNA` 8) or `CreateWindow` makes one visible, and the window with the
+focus belongs to ANOTHER task (`w16_wtask`, §124.28.3), the shown window
+takes the focus at once (`w16s_focgo`, part 9, `apps/win16/w16wpfoc.inc`),
+through `w16_setfocus`: the old window is posted `WM_KILLFOCUS`, the new one
+`WM_SETFOCUS`, its os8088 window comes to the front (`w16_focfront`), and the
+posted `WM_ACTIVATE` then finds the focus already in its window and does
+nothing more. So `GetFocus` is the shown window, `GetActiveWindow` its
+top-level, and `GetWindowTask` of each is the shown window's task, as on
+Windows 3.1 - and `GetFocus` from another task answers the same window.
+
+Nothing moves when no window has the focus, when the focus is already in a
+window of the shown window's own task (the same task's `ShowWindow` still
+waits for its `WM_ACTIVATE`, as before), when either window has no task
+(WIN16's own), or when the window is a child or created minimized. A
+disabled window does not take the focus (`w16_setfocus`'s own rule). A task
+that ends takes the focus with its windows (`w16_destroyx` sets it 0), as
+before; `SetFocus` and `SetActiveWindow` are unchanged.
+
+**A stale `WM_ACTIVATE` is not obeyed.** The `WM_ACTIVATE` posted to the first
+task's window when it was shown is handled when that task next pumps - which
+can be after the second task's window took the focus, and `DefWindowProc` then
+took it straight back (the fixture's `GetFocus` from the first task answered
+its own window, not the second's). `DefWindowProc`'s `WM_ACTIVATE`
+(`w16s_actdef`, part 9) now leaves the focus where it is when it is in a window
+of another task. A window of no task (WIN16's own) or none having the focus
+are taken as before.
+
+**`SetActiveWindow`** also takes the focus from another task's window
+(`w16s_focx`, from part 3): it only fronted the window before, so
+`GetActiveWindow` still answered the other task's.
+
+**MessageBox (wall E).** The three symptoms seen on WordPerfect's boxes were
+one: a MessageBox is a top-level window of its task, and a window of the
+OTHER task (WordPerfect's frame) was shown over it, so the box seemed cut off
+at the right, its title bar blank - both are under the frame - and a key never
+reached it. The width (the longest line wrapped within five eighths of the
+screen less margins, never narrower than the caption, §124.13) and the caption
+(`lpCaption`, "Error" for NULL) were right and are unchanged; the fixture's box
+with a long second line and a caption fits. What changed is the key: a key
+comes to the os8088 window in front, which was the other task's, and
+`w16_keywnd` gave it to that window, or dropped it when that window was
+disabled. Windows gives the keyboard to the FOCUS whichever window is in front,
+so when the focus is in a MODAL dialog (`WDF_MODAL`, of any task) the key is the
+focus's and the dialog comes to the front (`w16s_keymod`, part 9): the box's
+Enter closes it with the frame over it. A window the dialog disabled that has
+the key and no focus in a modal dialog still gets nothing, and the dialog is
+brought forward, as before. What is NOT done: a window another task shows is
+not kept from coming in front of a modal box (Windows' own rule for another
+application's window); the box is reachable by key and by a click on it.
+
+*Cost.* `w16_postact`'s clipboard-viewer notice, `DefWindowProc`'s focus walk
+and `w16_keywnd`'s disabled test moved to part 9 with this, so the image is 20
+bytes SMALLER on both arms (kern_mega 39,046 -> 39,026, real mode 36,912 ->
+36,892) and no bss byte; part 9 is 314 bytes larger on both arms (kern_mega
+41,990 -> 42,304, real mode 20,407 -> 20,721), part 3 16 bytes (kern_mega
+64,987 -> 65,003, real mode 64,170 -> 64,186: `SetActiveWindow`'s call). The
+hooks are `SJMP`s from `w16_postact`, `DefWindowProc` and `w16_keywnd`, and one
+`SCALL` where `CreateWindow` makes a second top-level window visible: each
+fetches part 9 if it is not there.
+
+Covered by `win16wptask` (`tests/win16wptask.py`, `tests/win16/wptask.c` and
+`wptaskb.c`); it must not disturb `win16tasks`, `win16dde`, `win16pmdde`,
+`win16shx`, `win16mdi`, `win16cdlg`, `win16megactlproc`, `win16megamenu`
+and `win16wpusr`.
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
