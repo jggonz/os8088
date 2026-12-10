@@ -608,7 +608,7 @@ w16l_lmcall:
     mov [w16_lmes], ax
     mov word [w16_lmsi], 0x80       ; the PSP's tail length: a 0, so ""
     push es
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
     mov ax, [es:W16LM_IP]
     mov [w16_lmfar], ax
     mov bx, [es:W16LM_CS]
@@ -630,9 +630,11 @@ w16n_rset:
     push ax
     push cx
     push es
-    W16SEG es, [si + W16L_MREC]
+    W16SSEG es, [si + W16L_MREC]
     mov ax, [es:W16LM_RTAB]
-    add ax, [si + W16L_MREC]
+%ifndef PKG_MEGA
+    add ax, [si + W16L_MREC]        ; (the arm's is a block's own, 124.34.1.5)
+%endif
     mov [w16_rtab], ax
     mov ax, [es:W16LM_RTLEN]
     mov [w16_rtlen], ax
@@ -713,7 +715,7 @@ w16l_drop:
     push si
     push es
     call w16l_recp
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
     xor si, si
 .dep:
     mov al, [es:W16LM_LIBS + si]
@@ -733,6 +735,13 @@ w16l_drop:
     inc si
     cmp si, 16
     jb .dep
+%ifdef PKG_MEGA
+    push bx                         ; the rest is the loader part's, the
+    mov si, bx                      ;   module record the store's (SPEC.md
+    mov bx, w16l_mdrop              ;   124.34.1.5). XSEC-OK: part 5's,
+    ICALL w16_ldcall                ;   w16_ldcall calls it there
+    pop bx
+%else
     cmp word [es:W16LM_CD], 0       ; its discardable code, and its module
     je .ncd                         ;   block (SPEC.md 124.26.11)
     push bx
@@ -747,15 +756,13 @@ w16l_drop:
     ICALL w16_gfreeh
 .nc:
     mov ax, [bx + W16L_HINST]
-%ifdef PKG_MEGA
-    ICALL w16_pin                   ; (the program's selector: 124.31.3)
-%endif
     cmp ax, [bx + W16L_MREC]
     je .nd
     ICALL w16_gfreeh
 .nd:
     mov ax, [bx + W16L_MREC]
     ICALL w16_gfreeh
+%endif
     mov byte [bx + W16L_COUNT], 0
     pop es
     pop si

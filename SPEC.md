@@ -255121,7 +255121,7 @@ module handle is the same value: every call that takes an `HMODULE` or an
 | +21 | the reference count; 0 = a free record |
 | +22 | hInstance: the DGROUP's paragraph |
 | +24 | the code block's paragraph (0 = no segment but DGROUP) |
-| +26 | the module record block's paragraph |
+| +26 | the module record block's paragraph (on `kern_mega` a selector into the store, §124.34.1.5) |
 | +28 | `ne_heap` |
 | +30 | 1 = its `LibMain` is still owed a call |
 | +31 | spare |
@@ -255138,7 +255138,9 @@ non-resident names' offset and length, and `ne_csip`. Then come:
   segment;
 - each segment's paragraph, 0 for a discardable one;
 - the three tables as the file has them;
-- the resource table, on a paragraph of its own (§124.23.6).
+- the resource table, on a paragraph of its own (§124.23.6). On
+  `kern_mega` it is a heap block of its own instead, and `W16LM_RTAB`
+  holds that block's paragraph (§124.34.1.5).
 
 ##### 124.23.2.1 Cycles *(2026-11-02)*
 
@@ -259078,7 +259080,7 @@ byte of it.
 | `DOS.O88` | kern_mega's `DOS.O88` hands an NE to `WIN16.O88` as kern_big's does (§124.1's launch row): `-DDOS_WIN16` joins `-DDOS_MEGA`, and `apps/dos/dosw16.inc`'s refusal of the pair goes |
 | the shipped build on kern_mega | refuses at entry, as today, but in `OS88_MEGA_REFUSE`'s words (*Use the MEGA apps disk*, §20.18), now that there is a disk to send the user to |
 | class byte | `OS88_HIGH | OS88_HIGHMEM` in the arm, nothing in the shipped build (124.31.3's last step): the image and WIN16's own plain claims may go above 1 MB, the program's memory stays below it. `tests/megahigh.txt`'s two WIN16 lines are retired |
-| the arenas | at most `W16_NARENA` = **4**, as in real mode (§124.25.1). It was 3 until 2026-11-02, because each arena is four bytes of bss; S24 batch 6 freed the bytes. The fourth is limited by the **map** rather than by RAM: the map holds 1,012 KB of virtual paragraphs (960 KB until 2026-11-04, when `W16V_LO` fell from 1000h to 0300h, §124.31.3), and the third arena takes the largest free run less 96 KB. Arcade's setup asked for 408 KB for its fourth, got it from the kernel, and the map refused it. Before the stepped floor (§124.25.1), the fall back was the request's own 52 KB: MSCOMSTF's code went into it, and its DGROUP then had nowhere to go. Stepping down by quarters finds what the map still holds. The claim count: the program, the library part and four arenas are six. A running `LoadLibrary` holds the loader part, its read cache and one table claim for each library still loading. Arcade's setup loads its six DLLs this way with no claim refused (seen 2026-11-02; the peak was not counted) |
+| the arenas | at most `W16_NARENA` = **6** since 2026-12-10, two more than real mode's 4, because the last two are the map's holes (§124.34.1.6). It was 4, as in real mode (§124.25.1), and 3 until 2026-11-02, because each arena is four bytes of bss; S24 batch 6 freed the bytes. The fourth is limited by the **map** rather than by RAM: the map holds 1,012 KB of virtual paragraphs (960 KB until 2026-11-04, when `W16V_LO` fell from 1000h to 0300h, §124.31.3), and the third arena takes the largest free run less 96 KB. Arcade's setup asked for 408 KB for its fourth, got it from the kernel, and the map refused it. Before the stepped floor (§124.25.1), the fall back was the request's own 52 KB: MSCOMSTF's code went into it, and its DGROUP then had nowhere to go. Stepping down by quarters finds what the map still holds. The claim count: the program, the library part and four arenas are six. A running `LoadLibrary` holds the loader part, its read cache and one table claim for each library still loading. Arcade's setup loads its six DLLs this way with no claim refused (seen 2026-11-02; the peak was not counted) |
 | the third arena | leaves `W16_ARKEEP` = **96 KB** of the largest free run, not 32 (§124.25.1): a part's fetch is a conventional claim on kern_mega whatever the class byte says (`op_fetch`'s DMA door), and the library part's is 62 KB. With 32 a program that made its third arena before its first library call could not fetch the part at all: MMTEST did, once S23 batch 2 took the system-library part from 33 to 34 KB, and its closing `MessageBox` ended it with *WIN16's library part could not be read* (seen 2026-11-01; 96 cured it). A constant, so no byte of either image |
 | the third arena, from the POOL | **or the pool's best run, up to `W16_ARPOOL` = 512 KB, the better** (docs/plans/MEGA-HUGE-PLAN.md F6): an arena over 64 KB is `W16VCLAIM`'s `OSAPI_MEM_HUGE`, which tries the pool first, and `MEMP_AVAIL` counts conventional memory alone - so the arena was sized from the heap it did not come from, a 4MB machine's third arena no bigger than a 640KB one's. The ask is `MEMH_AVAIL`'s DX (§50.3.5); no keep is taken off it, the pool piece holding no conventional byte; 512 KB is half the arm's 1,012 KB virtual map, so the fourth arena and the bitmaps keep the rest. A refused ask (real mode) leaves the heap's figure |
 | the census | not in the arm: it decides whether an 8088 can run a program (§124.3), and kern_mega runs on a 286 or better. `w16cens.inc`, `w16optab.inc` and their 1,012 bytes of bss are what pay for the arm's own code |
@@ -259276,7 +259278,8 @@ what the numbers mean**:
   of the store is found by the difference of the two `SEG_LIN` bases; the
   selector goes with the store (§50.6.11). **Since 2026-12-09 the store
   holds more than thunks** - the parts WIN16 keeps, the loader's kept copy
-  and each task's DOS - has 64 rows, starts every block on 512 bytes and
+  and each task's DOS, and since 2026-12-10 a library's module record
+  (§124.34.1.5). It has 64 rows, starts every block on 512 bytes and
   grows: §124.34.1.
 - **Two walk descriptors** for WIN16's own touches. Every `W16SEG` of a
   paragraph nobody asked for before is an LDT entry until its arena goes,
@@ -260700,9 +260703,9 @@ holds every block of WIN16's that is only ever LOADED, never added to:
 
 What stays in the global heap, and why: the System font's part, because
 the dialog face is found by adding paragraphs to it (`w16_dface`); the
-icon part (4 KB); a profile's cache; the cluster cache; and the module
-records and blocks, whose resource tables are reached by paragraphs into
-the block (`W16LM_RTAB`).
+icon part (4 KB); a profile's cache; the cluster cache; and a library's
+resource table, which is reached as a virtual paragraph (`w16_rtab`). The
+module records themselves moved to the store on 2026-12-10 (§124.34.1.5).
 
 - **The store grows.** It is claimed at the first ask, 192 KB, else half,
   down to 32 KB. A block that fits nowhere grows it by its own size and
@@ -260791,6 +260794,94 @@ copied to `w16_tname`; the current task, or a handle that is no task's,
 answers the program's own as before. Cost: the image +88 bytes, the bss
 +14 and part 3 -10 in both arms (the library lookup moved into
 `w16_modof`).
+
+##### 124.34.1.5 A library's module record is in the store
+
+On `kern_mega` a library's **module record** (§124.23.2: its header, each
+segment's paragraph, its entry table and its resident and non-resident
+names) is a block of the store (§124.34.1.1), outside the map. It was a
+block of the global heap. WordPerfect's seven start-up libraries have
+68 KB of them, `WPCSHAR3.DLL`'s alone 26.6 KB (24,881 bytes of entry
+table). Only the **resource table** stays in the heap, because
+§124.23.6's code reaches it as a virtual paragraph (`w16_rtab`, `W16SEG`).
+It is now a block of its own, 4 KB in all for the seven.
+
+- **`W16L_MREC` holds the store's selector** on the arm, one kind
+  (§124.31.3's rule), loaded with `W16SSEG` everywhere: `w16_libproc`,
+  `w16k_getmodfn`, `w16n_rset`, `w16l_drop`, LibMain's call, the resource
+  read's folder, the discard sweep's live table, and the loader's eight
+  sites. `W16SSEG` is a `mov`, shorter than `W16SEG`'s call.
+- **`W16LM_RTAB` is the table block's paragraph** on the arm, not
+  paragraphs into the record, so `w16n_rset` and `w16l_mrec` no longer
+  add the record's base. It is 0 when there is no table. A library with
+  no DGROUP still gets the block, one byte at least, because its
+  hInstance was its module record's handle and is now this block's
+  (`w16_pblk`). `w16l_drop` compares that hInstance with the block
+  instead of with the record.
+- **Made and freed in the loader part.** `w16l_mrec` makes the table
+  block first (`w16_gnew`), then the record (`w16l_tnew`, zeroed). If the
+  record fails, it frees the block. `w16l_mrfree` frees both, and
+  `w16l_unreg` uses it. `w16l_drop`'s tail on the arm is one call through
+  `w16_ldcall` to `w16l_mdrop` in part 5, which frees the discardable
+  code, the code block, the DGROUP and the record. That moves 89 bytes
+  out of part 3, which is at its cap.
+- **The store's size.** The store held 297 KB at WordPerfect's wall
+  before and holds 379 KB now. The records are 70 KB, each rounded to
+  512 bytes, and a grow adds 64 KB more than it needs. That is still under
+  `W16TS_MAXP` (512 KB), and the records take 7 of its 64 rows. A record
+  the store cannot hold is a heap block answered as a selector
+  (`w16_psel`), the same kind of value.
+- **Real mode is unchanged**, byte for byte: the record is the heap block
+  it was, and `W16SSEG` is the `mov` `W16SEG` was.
+- **Cost (the arm):** image -9 bytes, part 3 -89, part 5 +92.
+
+##### 124.34.1.6 Six arenas on the arm, stepped by eighths
+
+At WordPerfect's wall, 87 KB of the map was free and unusable:
+
+- 65 KB below the first arena, where `WPWIN.EXE`, the launcher that
+  starts `WPWINFIL.EXE` and ends, had its claim;
+- 22 KB above the last arena.
+
+All four arenas `W16_NARENA` allowed had been made, so neither run could
+become one. On the arm `W16_NARENA` is now **6** (real mode keeps 4).
+
+- **Cost:** 8 bytes of bss. Every walk of the arenas is bounded by the
+  constant in an immediate, so no code changes.
+- **The claims are the pool's.** An arena over 64 KB is an
+  `OSAPI_MEM_HUGE` claim, and one of 64 KB or less goes to the pool first
+  (`OS88_HIGHMEM`). Both are pool blocks, which `MX_NBLK` (96) bounds for
+  the whole machine, not §50's twelve claims an owner. At the wall WIN16
+  held two conventional claims, so the transient claims of a
+  `LoadLibrary` (§124.25.1's count) are not put at risk.
+- **The map's rows** are `W16V_N` = 10. Six arenas and the two programs
+  that may hold a claim (§124.28.5) take eight, which leaves two for a
+  large DIB's bits (§124.15.2). When those are taken, the bits fall back
+  to the heap, as before.
+- **Eighth steps.** A fifth or sixth arena is what one of the map's holes
+  holds. The floor is tried and then stepped down to the request. On the
+  arm a step takes **an eighth** off, not a quarter (`w16_garena`, +2
+  bytes). With quarters the 65 KB hole got a 53 KB arena; with eighths it
+  gets 61 KB. A failed try is a claim that is made and given back, and
+  there is at most one round of them for each arena made.
+- **An arena is still made when a request finds no fit**, before anything
+  is discarded (§124.25.1), and an arena that becomes wholly free is
+  still given back.
+
+**What 124.34.1.5 and 124.34.1.6 bought.** Both builds were read the same
+way, by a host read of the map and the arenas through QMP, at the same
+wall (WordPerfect's frame with its first WPCSHAR1 error box behind it,
+QEMU, 16 MB, after `WPWIN.EXE` had ended). The probe was a debug build's
+key, run there and then removed.
+
+| | before | after |
+|---|---|---|
+| the map | 925 of 1,012 KB, 87 KB free that no arena could take | 939 KB, 73 KB free, and two arena slots for it |
+| the fourth arena | 162 KB (quarter steps in a 184 KB run) | 176 KB (eighth steps) |
+| the arenas' free room | 159 KB | 235 KB |
+| the largest free run | 69 KB | 98 KB |
+| the largest one `GlobalAlloc` (the probe: `w16_gnew` by halving, discarding as it does) | 69.1 KB | 98.9 KB |
+| 32 KB `GlobalAlloc`s granted in a row, then freed | 3 (96 KB) | 7 (224 KB): a fifth arena was made in the 65 KB run and given back when they were freed |
 
 #### 124.34.2 The GDI calls WordPerfect imports that WIN16 lacked *(WIN16-WPWIN, `apps/win16/w16wpgdi.inc`)*
 
