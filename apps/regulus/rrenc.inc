@@ -798,6 +798,10 @@ ne_check:
     jne .s                          ; (and a bracket's: a real-mode bracket's
     call ne_pool                    ; read is the door's, before an arrival)
 .s:
+    test word [FS_events], FEV_E_DEAD   ; (24.6) A KILL SEEN HERE, the tick
+    jz .s1                          ; it happened: SHL counts RRRN_KILLS once
+    dec word [NE_KILLS]             ; a FRAME, and a frame of several ticks
+.s1:                                ; despawns the wreck before it does
     cmp byte [NE_STATE], NES_SHIP   ; THE SHIP GONE (killed, fled, left): the
     jne .a                          ; encounter over
     test byte [FS_flags], FSF_ENEMY

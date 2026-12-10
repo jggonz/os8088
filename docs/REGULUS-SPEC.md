@@ -28559,6 +28559,15 @@ last). NAV places that step with no placement draw (`giver` or `here`: the
 pack's rule; the ordinal is still 24.4.3's step draw). Jumping away while
 a KILL step's ship lives is its ship gone, not killed: FAILED.
 
+**A kill is NAV's to see, not only SHL's** (no ABI change; found by
+`regulus-mission-flown`): SHL adds to `RRRN_KILLS` once a FRAME, off the
+packet's ORed events, but `ne_check` runs every TICK - and the tick after
+the kill despawns the wreck (`rrsim.tick`'s DISSOLVE), so a frame of three
+ticks or more saw the ship gone before the count moved, and a pirate shot
+down FAILED its KILL step. `ne_check` reads `FS_events` itself each tick,
+and a `FEV_E_DEAD` there moves `NE_KILLS` off the count (a `dec`; the test
+is inequality), so the kill holds whichever ticks the frame took.
+
 ### 24.7 Failure, lapse, cancel, abandon (BUILT M2, M3)
 
 | ending | by | standing | said |
