@@ -2373,7 +2373,7 @@ def fly_lane(m, p, tag, g, frm, f10=False, to=None):
     return to if ok else None
 
 
-def map_jump(m, p, tag, target):
+def map_jump_to(m, p, tag, target):
     """The system map's jump to POI `target` by keys - M, Down to it, J
     (Enter off CGA), the jump to its end (reguluspod's jump_to). The Down
     count wraps on the record the guest HOLDS (its known sites appended,
@@ -2923,7 +2923,7 @@ def save_one(tag, machine, fence=False):
               "%s: the entry at REGULUS ended the run (mode %d): the end is at KEYSTONE "
               "(18.26.4)" % (tag, p.block()["mode"]))
         calm(m, p, None)
-        map_jump(m, p, tag, N.REG_FINAL)
+        map_jump_to(m, p, tag, N.REG_FINAL)
         p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT at KEYSTONE", 120.0)
         p.wait_ticks(4)
         why, rec = rrec(p)
