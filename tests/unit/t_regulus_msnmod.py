@@ -25,8 +25,16 @@ the shipped pack behind the spine's RRSV_RUNRAM:
     the greys, the log entry, the talk's mission;
   * NAV's ne_mgone advances a FIRED GONE step with no draw (its successor
     `here`/`giver`) as Run.ship_gone does;
-  * RED ARMS: BACK_P's compare and ms_lanes' slack doctored in the image
-    must part the guest from the model.
+  * (24.4.5) MISSION SITES: the site table's run-time records and the
+    link's RRSL_SITE after every step as Run.site_make / site_release; a
+    release SPENDS HERE's live SK_MSN POI and says LOST; no offer when the
+    table is full; NAV's ne_mfind fires a SITE step at its record's own live
+    POI only, and ne_entry looks past the WHERE YOU HAVE BEEN bit while the
+    record is KNOWN, not once it is VISITED;
+  * RED ARMS: BACK_P's compare, ms_lanes' slack, the board's group,
+    ms_snew's salt, ms_sfree's spend, ms_offer's refusal, ne_mfind's id and
+    ne_entry's VISITED test doctored in the image must part the guest from
+    the model.
 
     python3 tests/unit/t_regulus_msnmod.py [--seeds N]
 """
@@ -55,6 +63,12 @@ RUN = K["RRST_RUN"]
 MLOG = RUN + K["RRRN_MLOG"]
 HOLD = RUN + K["RRRN_HOLD"]
 RAMSEG = 0x8000
+SITES = RUN + K["RRRN_SITES"]
+SITES_N = 80
+SYS = K["RRST_SYS"]
+SHOW = (I.SCENE << 4) + K["RRSL"] + K["RRSL_SITE"]
+LOSTF = K["RRST_REC"] + K["RRSR_FLAGS"]
+VMAP_ = RUN + K["RRRN_VMAP"]
 RAW = open(os88build.at("build/rrgen/regulus.enc"), "rb").read()
 
 
@@ -112,7 +126,9 @@ def setup(m, gs, open_facs=False):
           if r["set"] == E.MSN_SET["id"] and r["trig"] == E.TRIG_MISSION]   # in order)
     for ms, pi in zip(E.MSNS, hs):
         pool[pi]["name"] = ms["name"]
-    return g, M.Run(g, gs, pool)
+    sites = bytearray(blk[K["RRRN_SITES"]:K["RRRN_SITES"] + SITES_N])
+    m.poke(SYS + 3, [0])                # (HERE's record empty: no POI to spend)
+    return g, M.Run(g, gs, pool, sites=sites)
 
 
 def _addr(m, lab):
@@ -171,10 +187,13 @@ def offers(m, seeds, rnd):
     return bad, n, nback
 
 
-def chains(m, seeds, rnd):
+def chains(m, seeds, rnd, spend=False):
     """accept every placeable header into the lowest free slot, then every
-    step in turn - the log entry after each, the guest's against the model's"""
-    bad, n = [], 0
+    step in turn - the log entry after each, the guest's against the model's;
+    the SITE TABLE's run-time records and RRSL_SITE too (24.4.5: a MISSION
+    SITE made and released); spend: HERE's record holds a live SK_MSN POI for
+    every record, whose release SPENDS it and says LOST"""
+    bad, n, nsite, nspent = [], 0, 0, 0
     for gs in seeds:
         g, run = setup(m, gs)
         m.near("ms_ram")
@@ -184,6 +203,20 @@ def chains(m, seeds, rnd):
                 if M.free_slot(run.m) is None:
                     run.m[:] = M.new_block()
                     m.poke(MLOG, bytes(M.MSN_BYTES))
+                    run.sites[32:] = bytes(48)
+                    m.poke(SITES + 32, bytes(48))
+                if spend:                       # HERE's record: a live MISSION SITE POI
+                    run.rec = bytearray(m.st(SYS, 16 + 16 * 12))    # for every record, a
+                    run.rec[3] = 11                                 # SPENT one, a wreck
+                    for i in range(11):                             # with a run-time id
+                        o = 16 + 16 * i
+                        run.rec[o + 5], run.rec[o + 9] = 6, M.rrsite().K_MSN
+                        run.rec[o + 11] = 0x80 | (i & 7)
+                    run.rec[16 + 16 * 8 + 9] |= 0x80
+                    run.rec[16 + 16 * 9 + 9] = 6
+                    m.poke(SYS, bytes(run.rec))
+                    run.lost = False
+                    m.poke(LOSTF, [0])
                 w = rnd.randrange(65536)
                 o = run.offer(pi, node, 0, w, tier)
                 if o is None:
@@ -195,17 +228,35 @@ def chains(m, seeds, rnd):
                 m.near("ms_accept", ax=k)
                 for s in range(1, run.header(pi)["steps"] + 1):
                     if s > 1:
+                        run.show = False
+                        m.mu.mem_write(SHOW, b"\0")
                         run.advance(k, s)
                         m.mu.reg_write(UC_X86_REG_CX, s)
                         m.near("ms_adv", ax=k)
                     n += 1
+                    nsite += bool(run.m[k * M.ML_SIZE + M.ML_STATE] & M.MLS_SITE)
                     a, b = m.st(MLOG, M.MSN_BYTES), bytes(run.m)
+                    gs_, ws_ = m.st(SITES, SITES_N), bytes(run.sites)
+                    gsh = m.mu.mem_read(SHOW, 1)[0] == K["RRSIQ_SHOW"]
+                    if gs_ != ws_ or gsh != run.show:
+                        bad.append("%04X node %d header %d step %d: the site table guest %s "
+                                   "rrmsn %s, SHOW %d / %d" % (gs, node, pi, s, gs_[32:].hex(),
+                                                               ws_[32:].hex(), gsh, run.show))
+                        return bad, n, nsite, nspent
+                    if spend:
+                        gl = bool(m.st(LOSTF, 1)[0] & K["RRSRF_LOST"])
+                        if m.st(SYS, len(run.rec)) != bytes(run.rec) or gl != run.lost:
+                            bad.append("%04X header %d step %d: HERE's record guest %s rrmsn %s, "
+                                       "LOST %d / %d" % (gs, pi, s, m.st(SYS, len(run.rec)).hex(),
+                                                         run.rec.hex(), gl, run.lost))
+                            return bad, n, nsite, nspent
+                        nspent += run.lost
                     if a != b:
                         e = k * M.ML_SIZE
                         bad.append("%04X node %d header %d step %d slot %d: guest %s rrmsn %s" % (
                             gs, node, pi, s, k, a[e:e + 10].hex(), b[e:e + 10].hex()))
-                        return bad, n
-    return bad, n
+                        return bad, n, nsite, nspent
+    return bad, n, nsite, nspent
 
 
 def endings(m, gs):
@@ -230,7 +281,8 @@ def endings(m, gs):
             wh = b"".join(bytes(c) for c in ctx["hold"])
             said = bytes(m.mu.mem_read(scene + K["RRSL_LOSS"], 20)).split(b"\0")[0].decode()
             pst = m.mu.mem_read(scene + K["RRSL_PSTAT"], 1)[0]
-            if m.st(MLOG, 80) != bytes(run.m) or gh != wh or said != "".join(run.said) or pst != 2:
+            if (m.st(MLOG, 80) != bytes(run.m) or gh != wh or said != "".join(run.said) or pst != 2
+                    or m.st(SITES, SITES_N) != bytes(run.sites)):
                 bad.append("%s slot %d: log %s, hold %s, said %r / %r, PSTAT %d" % (
                     how, k, m.st(MLOG, 80) == bytes(run.m), gh == wh, said, run.said, pst))
     return bad
@@ -435,6 +487,91 @@ def gone(nav, seeds, rnd):
     return bad, n
 
 
+def fulls(m, seeds):
+    """(24.4.5) a header whose step 1 is a MISSION SITE, offered with every
+    run-time site record taken: NO PLACE FOR IT, as Run.offer -> bad, the
+    offers that would have been made with a record free"""
+    bad, n = [], 0
+    for gs in seeds:
+        g, run = setup(m, gs)
+        m.near("ms_ram")
+        for node in range(len(g["nodes"])):
+            for pi in run.headers():
+                if not run.step(pi, 1)["mflags"] & M.MF_SITE:
+                    continue
+                tier = g["nodes"][node]["tier"]
+                for full in (False, True):
+                    for r in range(8):
+                        run.sites[32 + 6 * r + 1] = 0x4C if full else 0
+                    m.poke(SITES, bytes(run.sites))
+                    want = run.offer(pi, node, 0, 999, tier)
+                    got = offer(m, run, gs, pi, node, 999)
+                    n += want is not None
+                    if (got is None) != (want is None):
+                        bad.append("%04X node %d header %d full %d: guest %r rrmsn %r"
+                                   % (gs, node, pi, full, got, want))
+                        return bad, n
+    return bad, n
+
+
+def msnav(nav, seeds):
+    """(24.4.5) NAV at a MISSION SITE: a step whose place is run-time record
+    2 fires at the SK_MSN POI with the id 82h and nowhere else - not the
+    record's own POI SPENT, not another record's, not a body; its WHERE YOU
+    HAVE BEEN bit is no answer while the record is KNOWN (an index another
+    site held), and is once it is VISITED. -> bad, asks"""
+    from unicorn.x86_const import UC_X86_REG_BX
+    S = M.rrsite()
+    bad, n = [], 0
+    nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
+    for gs in seeds:
+        g, run = setup(nav, gs)
+        pi = next(pi for pi in run.headers() if run.step(pi, 1)["mflags"] & M.MF_SITE)
+        nd = g["home"]
+        nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
+        nav.poke(RUN + K["RRRN_NODE"], [nd])
+        rec = nav.st(SYS, 512)
+        fac = g["nodes"][nd]["faction"]
+        live, other = [], []
+        for sid, spent in ((0x82, False), (0x83, False), (0x82, True)):
+            r2 = S.append(rec, S.K_MSN, sid, fac, 0x1234 + sid)
+            if r2 is None:
+                break
+            rec = bytearray(r2)
+            i = rec[3] - 1
+            if spent:
+                rec[16 + 16 * i + 9] |= S.SITEF_SPENT
+            else:
+                (live if sid == 0x82 else other).append(i)
+        if len(live) != 1:
+            bad.append("%04X: no room for the sites at node %d" % (gs, nd))
+            continue
+        nav.poke(SYS, bytes(rec))
+        blk = M.new_block()
+        blk[M.ML_SET], blk[M.ML_HDR] = 3, pi
+        blk[M.ML_STATE] = 1 | M.MLS_SITE | M.MLS_RES
+        blk[M.ML_TNODE], blk[M.ML_TPOI], blk[M.ML_GNODE] = nd, 2, nd
+        nav.poke(MLOG, bytes(blk))
+        for st, vb in ((S.ST_KNOWN, False), (S.ST_KNOWN, True), (S.ST_VISITED, True)):
+            nav.poke(SITES + 32 + 2 * S.RT_BYTES, bytes([nd, S.K_MSN | st << 6, fac, 0, 0, 0]))
+            for i in range(rec[3]):
+                nav.poke(VMAP_ + 2 * nd, struct.pack("<H", (1 << i) if vb else 0))
+                nav.poke(NE + 38, [0x77])                           # NE_MPEND
+                nav.mu.reg_write(UC_X86_REG_BX, i)
+                nav.near("ne_entry", ax=0, ds_state=True)
+                got = nav.st(NE + 38, 1)[0]
+                w = 0 if i in live else 0xFF            # (record 3 free: < VISITED)
+                if vb and not (i in other or (i in live and st < S.ST_VISITED)):
+                    w = 0x77                            # (BEEN HERE: no entry)
+                n += 1
+                if got != w:
+                    bad.append("%04X POI %d (site byte %02X id %02X) state %d bit %d: NE_MPEND "
+                               "%02X, want %02X" % (gs, i, rec[16 + 16 * i + 9],
+                                                    rec[16 + 16 * i + 11], st, vb, got, w))
+                    return bad, n
+    return bad, n
+
+
 def main():
     nseeds = 4
     if "--seeds" in sys.argv:
@@ -455,9 +592,14 @@ def main():
     bad, n, nb = offers(tlk, seeds, random.Random(24))
     check(not bad and nb, "%d offers over %d galaxies (%d BACKWARD): ms_offer is Run.offer - the "
           "node, BACKWARD, the ordinal, the pay, V1" % (n, len(seeds), nb), "24.4, 24.8: " + "; ".join(bad))
-    bad, n = chains(tlk, seeds, random.Random(241))
-    check(not bad and n, "%d steps placed: ms_accept and ms_adv write the log as Run.accept and "
-          "Run.advance" % n, "24.3, 24.4: " + "; ".join(bad))
+    bad, n, ns, _ = chains(tlk, seeds, random.Random(241))
+    check(not bad and n and ns, "%d steps placed (%d at a MISSION SITE): ms_accept and ms_adv "
+          "write the log and the site table as Run.accept and Run.advance" % (n, ns),
+          "24.3, 24.4, 24.4.5: " + "; ".join(bad))
+    bad, n, ns, nsp = chains(tlk, seeds[:2], random.Random(242), spend=True)
+    check(not bad and nsp, "%d steps, %d spent: a released MISSION SITE's live POI in HERE's "
+          "record SPENT, the recording LOST, as Run.site_release" % (n, nsp),
+          "24.4.5: " + "; ".join(bad))
     bad, n, nt = talks(tlk, seeds, random.Random(2411))
     check(not bad and nt, "%d canmsn, %d missions taken: STN's st_tcanm and st_tmsn are Run.cond "
           "and Run.act (the greys, the talk's draw, the log)" % (n, nt), "24.11: " + "; ".join(bad))
@@ -465,6 +607,9 @@ def main():
     check(not bad and nb and nt, "%d boards, %d offers, %d taken: STN's st_bget is Run.board (the "
           "rows, the labels), st_tbrd the pending offer and NAV's chunk, mission 0 the log, "
           "st_tmend the chunk back" % (n, nb, nt), "24.9: " + "; ".join(bad))
+    bad, n = fulls(tlk, seeds)
+    check(not bad and n, "%d MISSION SITE offers: none with the site table full (NO PLACE FOR "
+          "IT), as Run.offer" % n, "24.4.5: " + "; ".join(bad))
     bad = endings(tlk, seeds[0])
     check(not bad, "ms_end: the slot freed, its crates swept, DONE counted, FAILED and LAPSED said",
           "24.7: " + "; ".join(bad))
@@ -476,6 +621,10 @@ def main():
     bad, n = gone(nav, seeds, random.Random(246))
     check(not bad and n, "%d ships gone: NAV's ne_mgone is Run.ship_gone (KILL killed and not, "
           "GONE), NES_NONE and NE_MSN cleared" % n, "24.6: " + "; ".join(bad))
+    bad, n = msnav(nav, seeds)
+    check(not bad and n, "%d arrivals: NAV's ne_mfind fires a MISSION SITE step at its own live "
+          "SK_MSN POI only, ne_entry past the bit while it is KNOWN" % n,
+          "24.4.5: " + "; ".join(bad))
     # RED ARMS
     L = I.labels(os88build.at("build/rrstn.lst"))
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
@@ -488,7 +637,7 @@ def main():
           "the backward draw is not tested - the row cannot fail")
     j = img.index(bytes([0x02, 0x26]), L["ms_lanes"])       # add ah, [ms_hdr + MD_LIMIT]
     red = mod("rrstn", patch=[("ms_lanes", j - L["ms_lanes"], bytes([0x2A]))])
-    rb, _ = chains(red, seeds[:2], random.Random(241))
+    rb, _, _, _ = chains(red, seeds[:2], random.Random(241))
     check(bool(rb), "RED ARM: ms_lanes subtracts the slack, the log differs",
           "the lanes are not tested - the row cannot fail")
     j = img.index(bytes([0xB4, 0x80]), L["st_bget"])     # mov ah, 80h (the group)
@@ -496,6 +645,38 @@ def main():
     rb, _, _, _ = boards(red, seeds[:2], random.Random(249))
     check(bool(rb), "RED ARM: the board's rows 1-2 drawn from the IN-SYSTEM group, the boards differ",
           "the board's groups are not tested - the row cannot fail")
+    # (24.4.5) the MISSION SITES' red arms
+    j = img.index(bytes([0x80, 0xF4, M.MSITE_SALT >> 8]), L["ms_snew"])   # xor ah, MS_SSALT >> 8
+    red = mod("rrstn", patch=[("ms_snew", j + 2 - L["ms_snew"], bytes([0x41]))])
+    rb = chains(red, seeds[:2], random.Random(241))[0]
+    check(bool(rb), "RED ARM: ms_snew's salt doctored, the site table differs",
+          "the MISSION SITE's seed is not tested - the row cannot fail")
+    j = img.index(bytes([0x26, 0x80, 0x0C, 0x80]), L["ms_sfree"])        # or byte [es:si], SIF_SPENT
+    red = mod("rrstn", patch=[("ms_sfree", j + 3 - L["ms_sfree"], bytes([0]))])
+    rb = chains(red, seeds[:2], random.Random(242), spend=True)[0]
+    check(bool(rb), "RED ARM: ms_sfree spends nothing, HERE's record differs",
+          "the release's spend is not tested - the row cannot fail")
+    j = img.index(bytes([0xE8]), L["ms_offer"])
+    while struct.unpack("<h", img[j + 1:j + 3])[0] + j + 3 != L["ms_sfind"]:
+        j = img.index(bytes([0xE8]), j + 1)                 # call ms_sfind; jc .x
+    red = mod("rrstn", patch=[("ms_offer", j + 3 - L["ms_offer"], b"\x90\x90")])
+    rb = fulls(red, seeds[:2])[0]
+    check(bool(rb), "RED ARM: ms_offer's full-table refusal made a no-op, the offers differ",
+          "NO PLACE FOR IT is not tested - the row cannot fail")
+    LN = I.labels(os88build.at("build/rrnav.lst"))
+    nimg = open(os88build.at("build/rrnav.bin"), "rb").read()
+    j = nimg.index(bytes([0x34, 0x80]), LN["ne_mfind"])     # xor al, SI_RT
+    red = mod("rrnav", patch=[("ne_mfind", j + 1 - LN["ne_mfind"], bytes([0x81]))])
+    red.verb(K["RRV_INIT"])
+    rb = msnav(red, seeds[:2])[0]
+    check(bool(rb), "RED ARM: ne_mfind's site id doctored, the arrivals differ",
+          "the MISSION SITE's POI is not tested - the row cannot fail")
+    j = nimg.index(bytes([0x80, 0x7F, 0x01, M.rrsite().ST_VISITED << 6]), LN["ne_entry"])
+    red = mod("rrnav", patch=[("ne_entry", j + 4 - LN["ne_entry"], b"\x90\x90")])
+    red.verb(K["RRV_INIT"])
+    rb = msnav(red, seeds[:2])[0]
+    check(bool(rb), "RED ARM: ne_entry enters a VISITED MISSION SITE, the arrivals differ",
+          "the bit's exception is not tested - the row cannot fail")
     print("t_regulus_msnmod: %d galaxies in %.1f s" % (len(seeds), time.time() - t0))
     done("regulus-msn-exact")
 

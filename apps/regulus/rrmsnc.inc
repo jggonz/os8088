@@ -51,6 +51,7 @@ MSE_NPOOL   equ RRCK_LHEAD + 8
 MSE_PTAB    equ RRCK_LHEAD + 10
 MSE_END     equ RRCK_LHEAD + 14
 MS_NEREC    equ RRST_NAV + 132 + 1  ; (NE_REC: rrnavq.inc, asserted there)
+MS_RT       equ RRST_RUN + RRRN_SITES + SI_GENB ; the run-time site records (22.4)
 
 %macro MSCALL 1                 ; NAV: DS = STATE, ES = ours -> the shared
     push ds                     ; code's DS = ours, ES = STATE, and back
@@ -116,6 +117,7 @@ ms_end:
     push si
     push di
     call ms_ent
+    call ms_sfree               ; (24.4.5) its MISSION SITE released
     mov word [es:bx], 0
     mov word [es:bx + 2], 0
     mov word [es:bx + 4], 0
@@ -166,6 +168,47 @@ ms_end:
     pop di
     pop si
     pop bx
+    pop ax
+    ret
+
+; ms_sfree - ES:BX a log entry: (24.4.5) its step's MISSION SITE RELEASED -
+; a SITE step's (RESOLVED, not ANY) run-time site record ML_TPOI & 7, which
+; ms_snew made: FREE (22.4: its kind byte 0), and its POI in HERE's record,
+; if it is there, SPENT (the map's diamond in LAB, no arrival; the recording
+; LOST, 22.11). rrmsn.Run.site_release. Keeps all
+ms_sfree:
+    push ax
+    push cx
+    push si
+    mov al, [es:bx + ML_STATE]
+    and al, MLS_SITE | MLS_ANY
+    cmp al, MLS_SITE
+    jne .x
+    mov al, [es:bx + ML_TPOI]
+    and al, 7
+    mov cl, al
+    mov ah, SI_RTB
+    mul ah
+    xchg ax, si
+    mov byte [es:MS_RT + 1 + si], 0
+    or cl, SI_RT                ; HERE's live SK_MSN POI with the id 80h | r
+    mov si, RRST_SYS + 16 + 9   ; (none when the site lies elsewhere): SPENT
+    mov ch, [es:RRST_SYS + 3]
+.p:
+    dec ch
+    js .x
+    cmp byte [es:si], SI_MSN
+    jne .pn
+    cmp [es:si + 2], cl
+    jne .pn
+    or byte [es:si], SIF_SPENT
+    or byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
+.pn:
+    add si, 16
+    jmp short .p
+.x:
+    pop si
+    pop cx
     pop ax
     ret
 
@@ -686,23 +729,88 @@ ms_lanes:
 .r0:
     ret
 
+; ms_sfind - -> CF=0 DI the run-time site table's first FREE record (22.4:
+; its kind 0), SI its index; CF=1 the table is full. Keeps all else
+ms_sfind:
+    mov di, MS_RT
+    xor si, si
+.l:
+    test byte [es:di + 1], 3Fh
+    jz .y                       ; (CF=0)
+    add di, SI_RTB
+    inc si
+    cmp si, SI_RTN
+    jb .l
+    stc
+.y:
+    ret
+
+; ms_snew - (24.4.5) A MISSION SITE for the step being put: AH = its node, CH
+; its number, [ms_slot], [ms_gfac] the giver's holder, [ms_stp] the step ->
+; CF=0 AL = the run-time site record made (22.4: the node; SK_MSN, KNOWN;
+; the giver's holder; the slot; the seed in_hash((node << 8 | step << 3 |
+; slot) ^ MS_SSALT)'s high byte, MS_MODEL the low - rrmsn.msite_seed), NAV
+; asked to show HERE's sites (RRSL_SITE: it appends this one when the node is
+; HERE's, nothing otherwise); CF=1 none free.
+; Clobbers AX DX
+ms_snew:
+    push si
+    push di
+    call ms_sfind
+    jc .x
+    mov [es:di], ah
+    mov byte [es:di + 1], SI_MSN | SI_KNOWN << 6
+    mov al, [ms_gfac]
+    mov [es:di + 2], al
+    mov al, [ms_slot]
+    mov [es:di + 3], al
+    mov al, ch
+    shl al, 1
+    shl al, 1
+    shl al, 1
+    or al, [ms_slot]
+    xor ah, MS_SSALT >> 8
+    call in_hash
+    mov al, [ms_stp + MS_MODEL]
+    mov [es:di + 4], ax
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_SITE], RRSIQ_SHOW
+    pop es
+    xchg ax, si                 ; (AL the record)
+    clc
+.x:
+    pop di
+    pop si
+    ret
+
 ; ms_put - ES:BX an entry, AL = a step number, AH = its node, CL = the
-; ordinal; [ms_stp] the step: the step PLACED (24.4.4) - a DOCK resolved at
-; once (`giver dock` the giver's station; else 0FFh: a station of its node
-; whose holder is the step's faction, or any), ANY and SITE (M2: a site step
-; waits at ANY place of its classes, 24.4.5) marked; its lanes. Clobbers AX
-; CX DX
+; ordinal; [ms_stp] the step: the step before's MISSION SITE released, the
+; step PLACED (24.4.4) - a SITE step's MISSION SITE made, its record the
+; place (24.4.5; no record free: ANY place of its classes), a DOCK resolved
+; at once (`giver dock` the giver's station; else 0FFh: a station of its
+; node whose holder is the step's faction, or any), ANY marked; its lanes.
+; Clobbers AX CX DX
 ms_put:
+    call ms_sfree
     mov [es:bx + ML_TNODE], ah
     mov [es:bx + ML_TPOI], cl
     mov ch, al
     mov dl, [ms_stp + MS_FLAGS]
-    test dl, MF_ANY | MF_SITE
+    test dl, MF_SITE
+    jz .na
+    call ms_snew
+    mov ah, [es:bx + ML_TNODE]
+    jc .fb
+    mov [es:bx + ML_TPOI], al
+    or ch, MLS_SITE | MLS_RES
+    jmp short .d
+.fb:
+    or ch, MLS_SITE | MLS_ANY   ; (DL is ms_snew's: ANY is set either way)
+.na:
+    test dl, MF_ANY
     jz .d
     or ch, MLS_ANY
-    test dl, MF_SITE
-    jz .d
-    or ch, MLS_SITE
 .d:
     cmp byte [ms_stp + MS_KIND], MS_DOCK
     jne .p
@@ -745,6 +853,11 @@ ms_offer:
     mov [ms_gfac], al
     call ms_place
     jc .x
+    test byte [ms_stp + MS_FLAGS], MF_SITE
+    jz .ns                      ; (24.4.5) a MISSION SITE: a record free,
+    call ms_sfind               ; or NO PLACE FOR IT
+    jc .x
+.ns:
     mov [ms_otn], ax            ; (and ms_obk)
     mov al, [ms_h]
     and al, 15

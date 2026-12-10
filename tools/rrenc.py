@@ -165,8 +165,10 @@ def rec_ok(r):
 # both - ER_SPAWN bits 5-6) from the record's faction (ER_SFAC, else the
 # node's holder) is then NUDGED by the run's STANDING with that faction:
 # + v x standing / 64 when standing > 0 (+23% at the clamp's +15), nothing
-# otherwise (23.16.2). STANDING is the missions wave's RRRN_STAND; until it
-# lands the guest's read (ne_rep) answers 0 - `standing` here is the caller's.
+# otherwise (23.16.2). STANDING is 24.10's RRRN_STAND (the run's byte a
+# faction, -16..+15), NAV's ne_rep its read: a faction past 6 (a step's
+# 0FEh giver / 0FFh rival, which carries no reward) and none answer 0 -
+# `standing` here is the caller's, asked only of a faction 1..6.
 REW_V0, REW_V1 = 1, 2
 V_TOP = 0xFFFD          # a scaled value's ceiling: never $0 / $1's codes
 
@@ -185,7 +187,7 @@ def fire_values(r, tier, holder, standing=lambda f: 0):
     """the FIRE's V0 and V1 (NE_V0, NE_V1) of record `r` at a node of `tier`
     held by `holder`; `standing(f)` the run's standing with faction f"""
     f = r.get('sfac', 0) or holder
-    s = standing(f) if f else 0
+    s = standing(f) if 1 <= f <= 6 else 0
     return (scale_value(r.get('v0', 0), tier, r.get('rew', 0) & REW_V0, s),
             scale_value(r.get('v1', 0), tier, r.get('rew', 0) & REW_V1, s))
 
@@ -378,7 +380,7 @@ MSNS = (
     dict(name="AUDITOR'S BAGS", type='CHAIN', givers=8, facs=1 << 0, tlo=1, thi=7, weight=12,
          limit=6, scope=1, offer='MG2OFFER', v0=600, v1=250, steps=[
              dict(kind=0, where='near 2', mflags=1, model=51, talk='MG2BARGE', atonce=True,
-                  places=_PC(N.K_BELT, N.K_WRECK, N.K_PLANET)),   # (24.4.5: ANY of these until SK_MSN)
+                  places=_PC(N.K_BELT, N.K_WRECK, N.K_PLANET)),   # (24.4.5: ANY of these when the site table is full)
              dict(kind=0, where='giver', places=_PC(N.K_GATE), mflags=2 | 8, spawn=SP_HOLD,
                   sfac=0xFF, talk='MG2LOCAL', v1=180, atonce=True),
              dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG2HOME'),
@@ -391,7 +393,7 @@ MSNS = (
     dict(name="THE DRY FEAST", type='REFUEL', givers=8, facs=1 << 5, tlo=0, thi=7, weight=24,
          limit=4, scope=1 | 2, offer='MG4OFFER', v0=150, v1=2, steps=[
              dict(kind=0, where='near 1', mflags=1, model=28, talk='MG4TANK', atonce=True,
-                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA)),   # (24.4.5: ANY of these until SK_MSN)
+                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA)),   # (24.4.5: ANY of these when the site table is full)
              dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG4HALL')]),
     dict(name="PREFERRED CLIENT", type='CHAIN', givers=0, facs=0, tlo=1, thi=7, weight=0,
          limit=5, scope=1, offer=None, v0=500, v1=300, steps=[
@@ -1761,6 +1763,9 @@ def selfcheck():
         'a scaled value stops at V_TOP')
     chk(fire_values(dict(v0=80, v1=40, rew=REW_V1, sfac=0), 3, 2, lambda f: 15 if f == 2 else 0)
         == (140, 70 + (70 * 15 >> 6)), 'the fire: the holder\'s standing, V1 the reward')
+    chk(fire_values(dict(v0=80, rew=REW_V0, sfac=0xFE), 0, 2, lambda f: 15) == (80, 0)
+        and fire_values(dict(v0=80, rew=REW_V0, sfac=3), 0, 2, lambda f: 15 if f == 3 else -16)
+        == (80 + (80 * 15 >> 6), 0), 'the fire: the record\'s faction\'s standing; a step\'s 0FEh none')
     chk(read_record(b) == dict(r), 'the record round-trips')
     chk(rec_ok(read_record(b)), 'a good record passes')
     chk(not rec_ok(dict(read_record(b), spawn=SP_ITEM)), 'an ITEM at a place is refused (one big item)')

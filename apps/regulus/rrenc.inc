@@ -163,7 +163,8 @@ ne_entry:
     mov [NE_THRU], al
     mov [NE_I], bl
     call ne_vbit
-    jnz .no0
+    jnz .vis
+.nv:
     call ne_pool                    ; THE POOL (23.14.3): none yet, no entry
     jc .no0
     push es
@@ -224,6 +225,15 @@ ne_entry:
 .no0:
     stc
     ret
+.vis:                               ; (24.4.5) BEEN HERE - but a MISSION SITE
+    call ne_msp                     ; not yet arrived at (KNOWN) is new: its
+    jne .no0                        ; POI's index was another site's on
+    push bx                         ; another visit, so its bit is no answer
+    call si_rta
+    cmp byte [bx + 1], SI_VISITED << 6
+    pop bx
+    jae .no0
+    jmp .nv
 ; .walk - DI = 0: the sum of the eligible weights -> DI; DI = x + 1 > 0: the
 ; record where the running weight first reaches DI -> CL its index (the
 ; last eligible when none: rrenc.pick's). Clobbers AX BX CX DX SI
@@ -1009,14 +1019,21 @@ ne_scale:
     pop bx
     ret
 
-; ne_rep - AL = a faction (1..6; 0 none) -> AL = the run's STANDING with it,
-; signed (REGULUS-MISSIONS-PLAN 5.2's RRRN_STAND: -16..+15). *** NEUTRAL
-; UNTIL STANDING LANDS: it answers 0, so no reward is nudged (23.16.2). When
-; the missions wave adds RRRN_STAND this becomes its read - `dec al`, the
-; byte at RN + RRRN_STAND + AL (0 for a faction of 0) - and nothing else
-; moves. *** Keeps all but AL and the flags
+; ne_rep - AL = a faction (1..6; 0 none, past 6 - a step's 0FEh / 0FFh -
+; none) -> AL = the run's STANDING with it, signed (24.10's RRRN_STAND,
+; -16..+15; none: 0), the fire's ONE read (23.16.2). DS the state's: ES is
+; the record's at the fire, so this is not ms_stand (which reads through
+; ES). Keeps all but AL and the flags
 ne_rep:
-    xor al, al
+    push bx
+    mov bx, RN + RRRN_STAND
+    dec al                          ; (0 -> 0FFh: none)
+    cmp al, 6
+    xlat                            ; (flags kept)
+    jb .x
+    mov al, 0
+.x:
+    pop bx
     ret
 
 ; ne_arm - a jump DEPARTS (SPOOL -> JUMP): any live encounter is left behind;
@@ -1100,6 +1117,15 @@ ne_mfind:
     mov bl, [NE_I]
     test byte [di + ML_STATE], MLS_ANY
     jnz .any
+    test byte [di + ML_STATE], MLS_SITE
+    jz .rp
+    call ne_msp                     ; (24.4.5) A MISSION SITE: the POI is its
+    jne .n                          ; record's (SK_MSN, the id 80h | ML_TPOI)
+    xor al, SI_RT
+    cmp al, [di + ML_TPOI]
+    je .hit
+    jmp short .n
+.rp:
     cmp bl, [di + ML_TPOI]
     je .hit
     jmp short .n
@@ -1124,6 +1150,22 @@ ne_mfind:
     cmp cl, ML_N
     jb .l
     stc
+    ret
+
+; ne_msp - BL = a POI of RRST_SYS -> ZF=1 a live MISSION SITE (24.4.5: a
+; local POI whose site byte is SK_MSN, SPENT clear), AL its id (80h | its
+; record). Keeps all but AX
+ne_msp:
+    push bx
+    mov al, 16
+    mul bl
+    xchg ax, bx
+    mov al, [SYP + bx + 11]
+    cmp byte [SYP + bx + 5], NVK_NEBULA + 1
+    jb .x                           ; (a body: ZF=0)
+    cmp byte [SYP + bx + 9], SI_MSN
+.x:
+    pop bx
     ret
 
 ; ne_mres - DS:DI an entry, ES:SI its step: ITS PLACE RESOLVED (24.4.4) -

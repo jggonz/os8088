@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""regulusmsite - Regulus Run's MISSION SITES on the SYSTEM MAP (REGULUS-SPEC
+24.4.5 and 24.13, `RR_ABI` 150; the row `regulus-mission-site`) on the
+emulated XT - CGA, Hercules and VGA in turn (--machine: one).
+
+NEW RUN 2A17 docked at LOCKSIDE, LEAVE, the zones calmed; then the RUN block
+written as accepting THE DRY FEAST here would leave it (rrmsn.Run.site_make):
+run-time site record 2 - HERE's node, SK_MSN KNOWN, the holder, slot 0, the
+corvette (28) as its model - slot 0's step 1 `MLS_SITE | MLS_RES` with
+ML_TPOI 2, and the link's RRSL_SITE asking RRSIQ_SHOW. Then:
+
+  1. NAV's next tick appends it: RRST_SYS one POI longer, the last a WRECK
+     POI with site byte 12, id 82h and model 28;
+  2. M: the SYSTEM map's list marks that POI, and only it, with `!`; the
+     map draws it as the FILLED diamond (its centre and four inner points
+     lit inside the ring) - read back off the glass;
+  3. Esc, L, Del, Y: the mission ABANDONED - ms_end releases its site: the
+     record freed, the POI SPENT in HERE's record;
+  4. M: no `!`; the diamond open again (its centre dark, the ring kept).
+
+The fill is found as the pixels lit before the release and dark after it,
+so no map geometry is assumed. MSITERED=1 is the red arm: the record
+written as kind 11 (RICH ROCK), an ordinary site - no `!`, no fill, and the
+row FAILS. MSNSHOTS=dir keeps the glass (build/regulus-proto/missions/ when
+unset).
+
+    python3 tests/regulusmsite.py [--machine os8088_xt_vga|..._cga_gla|..._herc_gla]
+"""
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.append(os.path.join(HERE, "unit"))
+import os88ui                                               # noqa: E402
+import regulusgen as RG                                     # noqa: E402
+import regulusmsnlog as L                                   # noqa: E402
+import regulusnavkeys as NK                                 # noqa: E402
+import rrmsn as MS                                          # noqa: E402
+import rrsite as S                                          # noqa: E402
+from os88fixture import need                                # noqa: E402
+
+K = L.K
+SITES = K["RRST_RUN"] + K["RRRN_SITES"]
+FAILS = L.FAILS
+PLUS = ((0, 0), (0, -1), (-1, 0), (1, 0), (0, 1))
+RING = ((0, -2), (-1, -1), (1, -1), (-2, 0), (2, 0), (-1, 1), (1, 1), (0, 2))
+
+
+def lit(gl):
+    gl.grab()
+    if gl.vram is not None:
+        return {(x, y) for y in range(gl.sh) for x in range(gl.sw)
+                if gl.vram[(y & 3) * 0x2000 + (y >> 2) * 90 + (x >> 3)] & (0x80 >> (x & 7))}
+    return {(x, y) for y in range(gl.sh) for x in range(gl.sw) if gl.px(x, y) != b"\0\0\0"}
+
+
+def poke(m, p, red, home, fac, pi):
+    st = p.block()["segs"]["STATE"] << 4
+    r = 2
+    seed = MS.msite_seed(L.GSEED, home, 1, 0, 28)
+    kind = S.K_RICH if red else S.K_MSN
+    rec = struct.pack("<BBBBH", home, kind | S.ST_KNOWN << 6, fac, 0, seed)
+    ent = dict(set=3, hdr=pi, state=1 | MS.MLS_SITE | MS.MLS_RES, gnode=home, gpoi=2,
+               tnode=home, tpoi=r, lanes=5, pay=150)
+    m.pause()
+    try:
+        m.write(st + SITES + S.GEN_BYTES + r * S.RT_BYTES, rec)
+        m.write(st + L.MLOG, L.log_bytes({0: ent}))
+        m.write((p.block()["segs"]["SCENE"] << 4) + K["RRSL"] + K["RRSL_SITE"],
+                bytes([K["RRSIQ_SHOW"], 0]))
+    finally:
+        m.run()
+
+
+def sysmap(p, tag, what):
+    NK.key(p, "KeyM", "M: the system map (%s)" % what)
+    p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the system map", 20.0)
+    p.wait_ticks(20)
+
+
+def one(machine):
+    tag = "cga" if "cga" in machine else ("herc" if "herc" in machine else "vga")
+    red = bool(os.environ.get("MSITERED"))
+    g, names = L.premise()
+    SP, SH = RG._maps()
+    with os88ui.boot(RG.RF.SYSIMG, apps=RG.RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = RG.door(ui, m, w)
+        if not RG.new_run_here(m, p, SH, tag, gseed=L.GSEED, docked=True):
+            sys.exit(1)
+        p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "NEW RUN docked", 30.0)
+        p.wait_ticks(6)
+        RG.intro_past(m, p)
+        p.wait_ticks(4)
+        NK.key(p, "Escape", "LEAVE")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after LEAVE", 20.0)
+        p.wait_ticks(40)
+        RG.calm(m, p, None)
+        home = RG.run_block(m, p)[K["RRRN_NODE"]]
+        npoi = RG.state_read(m, p, K["RRST_SYS"], 16)[3]
+        poke(m, p, red, home, g["nodes"][home]["faction"], names["THE DRY FEAST"])
+        p.wait_ticks(10)
+        # 1. appended
+        sy = RG.state_read(m, p, K["RRST_SYS"], 16 + 16 * (npoi + 1))
+        poi = sy[16 + 16 * npoi:32 + 16 * npoi]
+        check = L.check
+        check(sy[3] == npoi + 1 and poi[9] == S.K_MSN and poi[11] == 0x82 and poi[8] == 28,
+              "%s: the MISSION SITE appended at HERE: %d POIs (want %d), the last's site byte "
+              "%02X id %02X model %d (want 0C 82 28)" % (tag, sy[3], npoi + 1, poi[9], poi[11],
+                                                        poi[8]))
+        # 2. the map: `!` and the filled diamond
+        gl = L.Glass(m, p)
+        sysmap(p, tag, "a live mission site")
+        L.shot(m, tag, "msite-1-live")
+        got = L.marks(m, p, gl, npoi + 1)
+        check(got == [npoi], "%s: the system map marks %r with `!` (want the site, POI %d, alone)"
+              % (tag, got, npoi))
+        a = lit(gl)
+        # 3. abandoned: released, spent
+        NK.key(p, "Escape", "Esc: SYSTEM")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        NK.key(p, "KeyL", "L: the log page")
+        p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the log page", 20.0)
+        p.wait_ticks(10)
+        NK.key(p, "Delete", "Del: abandon?")
+        p.wait_ticks(4)
+        NK.key(p, "KeyY", "Y: abandon")
+        p.wait_ticks(10)
+        NK.key(p, "Escape", "Esc: back to flight")
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM", 20.0)
+        p.wait_ticks(6)
+        sy = RG.state_read(m, p, K["RRST_SYS"], 16 + 16 * (npoi + 1))
+        rt = RG.state_read(m, p, SITES + S.GEN_BYTES + 2 * S.RT_BYTES, 2)
+        check(sy[16 + 16 * npoi + 9] == S.K_MSN | S.SITEF_SPENT and rt[1] == 0,
+              "%s: abandoned: the POI's site byte %02X (want 8C, SPENT), the record's kind "
+              "byte %02X (want 00, FREE)" % (tag, sy[16 + 16 * npoi + 9], rt[1]))
+        # 4. the map again: no `!`, the diamond open
+        sysmap(p, tag, "the site released")
+        L.shot(m, tag, "msite-2-spent")
+        got = L.marks(m, p, gl, npoi + 1)
+        check(got == [], "%s: released: marked %r (want none)" % (tag, got))
+        b = lit(gl)
+        gone = a - b
+        cen = [(x, y) for (x, y) in gone
+               if all((x + dx, y + dy) in a for dx, dy in PLUS + RING)
+               and all((x + dx, y + dy) in b for dx, dy in RING)
+               and (x, y) not in b]
+        check(len(cen) == 1, "%s: the FILLED diamond (lit inside a ring that stays, dark once "
+              "released) found at %r (want one place)" % (tag, cen))
+        print("regulusmsite: %s: POI %d, `!` before, none after, the fill at %r"
+              % (tag, npoi, cen), flush=True)
+
+
+def main():
+    need(RG.RF.SYSIMG)
+    need(RG.RF.GAMEIMG)
+    machines = ([sys.argv[sys.argv.index("--machine") + 1]] if "--machine" in sys.argv
+                else L.ADAPTERS)
+    for machine in machines:
+        one(machine)
+    if FAILS:
+        print("regulusmsite: %d FAILED" % len(FAILS))
+        sys.exit(1)
+    print("regulusmsite: OK - %s: a MISSION SITE appended at HERE, marked `!` and drawn FILLED "
+          "on the system map; abandoned, its POI SPENT, no `!`, the ring open"
+          % ", ".join(m.split("_")[2] for m in machines))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,693 @@
+# Regulus Run - the writer's guide: talks, encounters, events and missions
+
+This guide is for **writing content**: hails, encounters, events and the
+missions they make up. It does not cover the engine. Each rule below
+points at the section of [REGULUS-SPEC](REGULUS-SPEC.md) that owns it, and
+that section wins where the two disagree. The compilers are the final
+word: `tools/rrtalk.py` (talks), `tools/rrenc.py` (encounters and the
+pack) and `tools/rrmsn.py` (missions). Every example here was compiled
+with those tools on 2026-12-10.
+
+**What you write is DATA.** A new talk, encounter or mission is text and a
+few records. It needs no assembly, no new code and no build knob. If what
+you want needs an op that is not in the table in part 2.3, that is a
+request to an engine programmer (REGULUS-SPEC §20.10 point 5). Do not work
+around it.
+
+## 1. Where things live, and how to build and check them
+
+| what | file | compiled by | REGULUS-SPEC |
+|---|---|---|---|
+| talks the game always holds: station hails and re-hails, parleys, sites, the backstory, the gate | `apps/regulus/art/talks/*.txt` | `rrtalk.py`, into the TOPIC STORE (resident) | 20, 21.3 |
+| draft talks that do not ship (ops still reserved) | `apps/regulus/art/talks/drafts/*.txt` | `rrtalk.py --check` (drafts rules) | 20.10 |
+| ENCOUNTER talks, one file per SET | `apps/regulus/art/encounters/<set>.txt` | `rrenc.py pack`, into `REGULUS.ENC` | 23.6, 23.14 |
+| ENCOUNTER RECORDS (what triggers a talk, where, who) | `tools/rrenc.py`: `CORE`, `FIFTY`, `E6_SETS`, `SETS` | `rrenc.py pack` | 23.3, 23.17 |
+| MISSIONS (headers and steps) | `tools/rrenc.py`: `MSNS`; talks in `encounters/missions.txt` | `rrenc.py pack`, held to `rrmsn.check_mission` | 24.2, 24.14 |
+| the stock-line LIBRARY (optional shorthand) | `apps/regulus/art/encounters/library.txt` | `rrenc.py` (expanded at pack time) | 23.15.4 |
+| the generated table of every encounter | `docs/plans/regulus-encounters/CATALOGUE.md` | `rrenc.py catalogue` | 23.17 |
+| the worked missions as designed | `docs/plans/regulus-missions/m1..m5-*.txt` | not built (design record) | 24.14 |
+
+**New content goes in an ENCOUNTER SET, not the topic store.** The topic
+store's talks are resident, and its HAILS topic is already 8,608 bytes of
+the 8,704 a topic may hold. The sets are read from disk at a run's start,
+and only the chunk being played is unpacked (REGULUS-SPEC §23.6).
+
+### 1.1 The commands
+
+```sh
+python3 tools/rrtalk.py --check        # every talk in talks/ and drafts/, AND every
+                                       # encounter set's talks (quietly), and the
+                                       # corpus-wide `pinch` count
+python3 tools/rrtalk.py --show PARSCW  # a topic-store talk's pages, both screen forms
+python3 tools/rrtalk.py --play PARSCW 3 roll=2 1   # play it: choice 3, force outcome 2, choice 1
+python3 tools/rrenc.py --selfcheck     # the records, the pack, the roll (about 5 s)
+python3 tools/rrenc.py catalogue       # the encounter table's rows (paste into CATALOGUE.md)
+python3 tools/rrmsn.py --selfcheck     # the mission model's laws
+make regulus                           # the real build: REGULUS.O88 with REGULUS.ENC inside
+```
+
+`--show` and `--play` read only `talks/`. For an **encounter file**, check
+it loudly (page costs and every roll's base odds) with:
+
+```sh
+python3 -c "import sys; sys.path.insert(0,'tools'); import rrtalk as R, rrenc as E; \
+f='apps/regulus/art/encounters/debris.txt'; R.check(R.load(f, lines=E.expand(f)[0]))"
+```
+
+and look at one talk's pages as the cockpit will draw them:
+
+```python
+import sys; sys.path.insert(0, 'tools'); import rrtalk as R, rrenc as E
+f = 'apps/regulus/art/encounters/debris.txt'
+t = [x for x in R.load(f, lines=E.expand(f)[0]) if x['name'] == 'EVMINES'][0]
+ids = R.number([t])
+for nd in t['nodes']:
+    r = R.read_node(R.node_bytes(t, nd, ids), 0)
+    for form in R.FORMS:                      # 'lo' (CGA/EGA/VGA) and 'herc'
+        rows, side, _, _ = R.page(r, form, R.ctx_new(v=[300, 0]))
+        print('==', nd['name'], form, *('|%s|' % x for x in rows), sep='\n')
+```
+
+### 1.2 What the errors mean
+
+The tools stop at the **first** error in a file. They name it with
+`file:line` or `TALK.NODE: LABEL: why`. These are the ones a writer meets:
+
+| message | meaning, and the fix |
+|---|---|
+| `a character with no glyph, or an unknown token` | lower case, or a `{`/`}` that is not a token. The font is UPPER CASE ASCII 32-95 |
+| `a label is 1..23 cells` / `X and its (NEED ...) past 23 cells` | shorten the label. A `need` adds ` (NEED n RES)` to the row |
+| `N rows on lo, 16 there` | the page is too long for CGA/EGA/VGA. Cut text, a paragraph or a choice (part 2.2) |
+| `the conditions (and needs) come first` | conditions, then actions, inside one choice |
+| `every choice has a condition (a dead end when all fail)` | give the node one unconditional choice |
+| `no way to END` / `unreachable` / `-> X, no such node` | a graph error: a loop with no exit, an orphan node, or a typo |
+| `leave ends the talk: -> END` | `dock`, `fight`, `leave` and `fillsub` must go `-> END` |
+| `take ORE without its has (write need)` | write `need ORE 2`, not `take ORE 2` alone |
+| `takecr without ifcr` | a choice that spends credits must test them first (`ifcr`) |
+| `give X ends the talk without its room` | an ending choice that gives an item needs `room` for it (part 2.3) |
+| `upgrade ends the talk without its canup` | likewise for `upgrade` |
+| `learn ends the talk: no node to say it on` | a `learn` or `site` must lead to a node, where its result is said |
+| `hurt 40, 1..30` / `drain with no fight after it` / `lose MCARGO` | the negative-outcome rules (part 2.4) |
+| `debt where nobody speaks (who none)` / `rep SPK ...` | a debt or a standing change needs a speaker with a faction |
+| `op spawn is RESERVED (no guest code)` | the op is not built. Put the talk in `drafts/` or ask for the op |
+| `set S: record X breaks 23.3's rules` | an encounter record is wrong (part 4.6) |
+| `set S: ... a chunk of N bytes unpacked` | one talk is over 4,608 bytes (about ten pages). Split it |
+
+## 2. A talk from scratch
+
+A TALK is a small graph of NODES. One node is one page: a speaker, typed
+text, and one to four CHOICES (REGULUS-SPEC §20.2). This one compiles:
+
+```
+topic PARLEY                 # the speaker is a pilot; an event uses no topic line
+talk MYPATROL                # a NAME, unique in its file. The first node is its START
+esc last                     # Esc takes the node's LAST choice (default); `esc end` ends the talk
+
+node STOP
+who pilot                    # station | pilot | player | none
+text THIS IS {NAME}, FEEDERATION LANE PATROL. STATE YOUR
+text BUSINESS.               # `text` lines join into one paragraph
+para                         # a new paragraph (a blank row between)
+text THE FINE FOR SILENCE IS {0} CREDITS.
+choice PAY {0} CR : ifcr $0; takecr $0; leave -> END
+choice TRADE -> TRADE
+choice NONE OF YOURS : fight -> END
+
+node TRADE
+who pilot
+text TRADE IS PERMITTED BETWEEN THE HOURS OF ALWAYS. CARRY ON.
+choice THANK YOU : leave -> END
+```
+
+The keys (`rrtalk.py`'s docstring is the full list):
+
+| key | meaning |
+|---|---|
+| `topic STORY\|HAILS\|PARLEY` | which topic the talks below go into. It applies to every `talk` after it. An encounter file puts its events first, then `topic PARLEY` before the talks a ship speaks (REGULUS-SPEC §23.17 (23.17.2)) |
+| `talk NAME` | a talk. The opener names it (a record's `talk`, a mission step's `talk`) |
+| `start NODE` | a second entry point (the station talks' HAIL2/HAIL3) |
+| `esc end\|last` | what Esc does |
+| `failend` | (mission step talks) "this talk may END without an `mstep`, and that is a FAILURE on purpose" (part 5.3) |
+| `node NAME` | a page. `END` and `ROLL` are reserved names |
+| `who` | the speaker's box: a `station` at the right (its dockmaster), a `pilot` at the right (the ship's pilot), the `player` at the left, `none` for no box. The default is `station` |
+| `title TEXT` | the name row. The default is `{NAME}`, the speaker's name. Use a title for `who none` events (`title SOLAR FLARE`) |
+| `text WORDS` / `para` | the text, typed out at 36 characters a second |
+| `services` | a paragraph the game makes: the station's services, one a line. It takes 7 rows |
+| `choice LABEL [: OPS] -> NODE\|END\|ROLL [PLACE]` | up to four. A node with one unconditional choice is a "continue" |
+
+**Tokens** in a text, title or label (each one counts at its widest):
+`{NAME}` the speaker (8 cells); `{0}` and `{1}` the opener's two values,
+V0 and V1, a price or an amount (5 cells each); `{PLACE}` the node the
+last `learn` named or the mission's target (8 cells); `{B1}`-`{B3}` the
+board's offers (22 cells, the BOARD talk only). Key names such as
+`{THRUST}` are `rrtext.keys()`'s. In an op's operand, `$0` and `$1` are V0
+and V1.
+
+### 2.1 Text limits (REGULUS-SPEC §20.3, REGULUS-SPEC §20.4)
+
+| | CGA, EGA, VGA (`lo`) | Hercules (`herc`) |
+|---|---|---|
+| the page | 16 rows x 32 cells | 26 rows x 56 cells |
+| the text column | **25 cells** | 42 cells |
+| a choice label | **23 cells**, with its ` (NEED n RES)` | the same (the narrow card binds) |
+| a title | 30 cells | 30 cells |
+
+The narrow card always binds. Write for **25 cells and 16 rows**.
+
+### 2.2 How many lines fit
+
+Rows on the narrow card = 2 (the name and a blank) + every text line + 1
+blank between paragraphs + 1 blank + one row a choice. So **16 rows hold
+10 text lines with 3 choices, or 9 with 4**, and fewer for each
+paragraph break. A `services` paragraph is 7 rows by itself. The wrap is
+the tool's, so check it rather than counting. A line with `{NAME}` or
+`{0}` wraps early, because the token is counted at its widest.
+`rrtalk --check` refuses any page past 16 rows (`lo`) or 26 (`herc`).
+
+Shipped events run about two short paragraphs, about 120-200 characters
+on the first page, with one or two lines on each outcome page.
+
+### 2.3 Every op
+
+The ops are owned by REGULUS-SPEC §20.5 and amended by REGULUS-SPEC §20.13
+to REGULUS-SPEC §20.16, REGULUS-SPEC §21.15.3, REGULUS-SPEC §22.14.3,
+REGULUS-SPEC §23.8 and REGULUS-SPEC §24.11. `rrtalk.OPS` is the one table.
+
+Inside a choice, the **CONDITIONS** come first. Any that fails GREYS the
+choice, and Enter on it shows the REASON in the 20-cell foot strip. The
+**ACTIONS** follow, and run in order when the choice is taken. Every
+example below compiles.
+
+Resource names (`R`): the trade goods `SCRAP ORE FOOD MEDICINE MACHINES
+LUXURIES ROCK ICE ALLOYS CIRCUITS MUNITIONS BOOTLEG`. The THINGS are every
+part, weapon and utility by its item name, with `_` for a space:
+`PLANT_MK2 QUICK_DRV PLATING SHIELD_MK2`, `FLINT` to `LODESTONE`, and
+`MANTLE` to `MASTHEAD`. The run's own resources are `CR` (credits),
+`JFUEL` (jump fuel, in lanes), `MCARGO` (this mission's crate) and `SFUEL`
+(subspace fuel, `lose` only). Amounts: a good 1-999 or `$0`/`$1`; a thing
+1-8 and never `$n`; CR 0-65,533 or `$0`/`$1`.
+
+**Conditions** (they grey; the reason is in brackets):
+
+| op | true when | example |
+|---|---|---|
+| `ifcr V` | credits >= V (NOT ENOUGH CREDITS) | `choice PAY {0} CR : ifcr $0; takecr $0; leave -> END` |
+| `ifcargo` | the hold has trade goods (NO CARGO ABOARD) | `choice HAND OVER CARGO : ifcargo; takecargo; leave -> END` |
+| `ifflag F` / `ifnot F` | run talk flag F (0-14) set / clear (NOT NOW). Flag 15 is reserved for the site takes | `choice FIRST TIME : ifnot 3; set 3 -> C` |
+| `ifsvc S` | the speaking station offers every service bit of S: 1 repairs, 2 munitions, 4 subspace fuel, 8 jump fuel, 16 outfitting, 32 market, 64 recycling (NOT OFFERED HERE) | `choice REPAIRS? : ifsvc 1 -> JOB` |
+| `has R N` | the run holds N of R, counted UNFITTED in the hold (NEED n R in the row) | `choice SHARED : has ORE 2; take ORE 2 -> G` |
+| `need R N` | shorthand: `has R N` plus `take R N` as the first action. **Use this** | `choice FEED THEM : need FOOD 3; leave -> END` |
+| `room R N [fit]` | the ship takes N more of item R now (SHIP FULL). With `fit`: a free slot too | `choice FIT IT : room LURCHER 1 fit; give LURCHER 1 fit -> D` |
+| `canup U` | ship upgrade U can go one grade higher (AT ITS MAX). U: `SHIELD_CAPACITY SHIELD_REGULATOR PLANT_OUTPUT PLANT_STORE` | `choice TUNE IT : canup SHIELD_CAPACITY; upgrade SHIELD_CAPACITY -> D` |
+| `iffuel N` | subspace fuel >= N units (NOT ENOUGH FUEL) | `choice FUEL : iffuel 4; takefuel 4 -> D` |
+| `canlearn K W` | WHERE names a node the run lacks knowledge of (NOTHING NEW). Part 2.5 | `choice NEWS : canlearn stats near 1; learn stats near 1 -> E` |
+| `cansite KIND W` | WHERE names a node with room for that site (NO ROOM THERE) | `choice MARK IT : cansite RICH_ROCK here; site RICH_ROCK here known -> E` |
+| `fitted U` | a utility slot flies U; a class's stock fit counts (NOT FITTED) | `choice SCANNER : fitted MASTHEAD -> F` |
+| `ifclass C` | the ship's class is C: `WREN KITE CORSAIR MASTIFF PILGRIM ATLAS LANTERN MAGPIE` (WRONG SHIP) | `choice BIG SHIP : ifclass MASTIFF -> F` |
+| `iftier N` | this system's danger tier >= N, 0-7 (NOT HERE) | `choice DEEP : iftier 4; ifkills 10 -> F` |
+| `ifkills N` | the run's kills >= N (NOT NOW) | (as above) |
+| `ifrep F N` | standing with faction F >= N, -16..15 (NOT TRUSTED). F: `MERIDIAN GORSE SCALLYWAGS FEDS ORG KLANG` | `choice FRIEND : ifrep MERIDIAN 4; rep MERIDIAN 1 -> G` |
+| `canmsn N` | mission N can be taken (LOG FULL / ALREADY TAKEN / NO PLACE FOR IT). Part 5 | `choice TAKE THE JOB : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN` |
+| `ifboard N` | the station board has offer N (NOTHING POSTED) | `choice {B1} : ifboard 1; board 1 -> END` |
+
+**Actions that end the talk.** Each must go `-> END`:
+
+| op | does | example |
+|---|---|---|
+| `dock` | greets, then opens the station screen | `choice REQUEST DOCKING : greet; dock -> END` |
+| `fight` | the speaker engages; combat starts | `choice NONE OF YOURS : fight -> END` |
+| `leave` | the speaker jumps away | `choice CLOSE CHANNEL : leave -> END` |
+| `fillsub` | fills the subspace tank and ends the fuel event | `choice SKIM THE CORONA : fillsub -> END` |
+
+**Actions: credits, goods, things.**
+
+| op | does, and its limits | example |
+|---|---|---|
+| `takecr V` / `givecr V` | credits - V (floor 0) / + V (to 9,999,999). `takecr` needs an `ifcr`, except inside a roll outcome (a forced fine) | `choice ONWARD : givecr $0 -> END` |
+| `takecargo` | hands over **every trade good**; weapons, parts, crates and EFFECTS stay | (with `ifcargo`, above) |
+| `take R N` | spends N (always after its `has`; write `need`). Bare units go first, then the least upgraded instance | `choice SHARED : has ORE 2; take ORE 2 -> G` |
+| `give R N [fit]` | grants N. What does not fit is LEFT BEHIND and the next node says `SHIP FULL: SOME LEFT`. `fit` installs a weapon or utility in a FREE slot, but only when docked; in flight it goes to the hold. **An ending choice may give one item, behind its `room`** | `choice NET THE ALLOYS : room ALLOYS $0; give ALLOYS $0 -> NETTED` |
+| `upgrade U` | one free grade of ship upgrade U, at once. At its max, nothing, and it says so. An ending choice needs its `canup` | (with `canup`, above) |
+| `give JFUEL N` / `need JFUEL N` | jump fuel in lanes | `choice TOP UP : need JFUEL 1; give JFUEL 2 -> TAKEN` |
+| `takefuel N` / `givefuel N` | subspace fuel - N (floor 0) / + N (to the tank's capacity) | `choice ON : givefuel 6 -> D` |
+
+**Actions: flags, knowledge, sites.**
+
+| op | does | example |
+|---|---|---|
+| `set F` / `clear F` | a run talk flag (0-14), saved with the run | `choice ASK AGAIN : ifflag 3; clear 3 -> C` |
+| `greet` | marks the station as greeted, so it does not hail again this run | (with `dock`) |
+| `learn K W` | grants knowledge of the node WHERE names. Said in the foot (`CHART: NAME`); `{PLACE}` is that node | (with `canlearn`) |
+| `site KIND W [known]` | makes a SITE at the node WHERE names; `known` marks it on the map and says so. Always behind its `cansite` | (with `cansite`) |
+
+**Actions: missions and standing** (part 5): `mission N`, `mstep S|done|fail`,
+`board N`, `unbar`, `rep F D` (D signed, standing clamped to -16..15;
+`rep SPK D` is the SPEAKER's faction, D >= -2).
+
+**Not built** (`--check` refuses them in shipped files; put the talk in
+`drafts/`): `ifplace`, `setplace`, `note`, `repair`, `spawn`, `unlock`.
+`branch` is retired: write a `-> ROLL PLACE` (part 3).
+
+### 2.4 The negative outcomes (REGULUS-SPEC §20.15, REGULUS-SPEC §20.16)
+
+A talk can cost the player something besides credits. The design rule is
+**minor and recoverable, never lethal, never stranding the run, never
+touching MISSION CARGO, and always SAID** in the foot strip. Each cost
+below is said in the words shown. Some limits are `--check`'s; others are
+the engine's floors, which apply whatever you write.
+
+| op | what it costs | limits and floors | example |
+|---|---|---|---|
+| `hurt N` | N% of the hull's maximum, never its last point (`HULL -N%`) | N 1..**30**; refused before any `dock` the choice can reach | `roll 75 : hurt 10 -> SCRAPED` |
+| `drain N` | N% of the shields, as an ambush opens | N 1..100; **only with a `fight` after it**, and the text must warn (*"THEIR FIRST VOLLEY ... WILL TAKE YOUR SHIELDS"*). That second rule is a review rule: no check reads the words | `roll 32 : drain 100; fight -> END` |
+| `lose R N` | up to N of R, as much as there is (`FOOD -3`) | `JFUEL` always leaves **1 lane**; `SFUEL` leaves **2 units**; a thing N <= 1; **never** `MCARGO`, `CR` (use `takecr`), crates or EFFECTS | `choice SPILL : lose JFUEL 1; lose SFUEL 3; lose FOOD 2 -> H` |
+| `rep SPK D` | the speaker's faction's standing (`STANDING -n`) | D >= -2; refused on `who none` | `choice INSULT : rep SPK -1 -> G` |
+| `takecr V` in a roll outcome | a forced fine | the text names the figure | `roll 64 : takecr $0; rep SPK -1 -> CONTEMPT` |
+| `track` | a TRACKER: interceptions x5/4 until the player leaves the system (`TRACKER ON THE HULL`) | shown on the HOLD panel | `roll 80 : track -> MARKED` |
+| `jam U` | one jammable utility offline until the next dock (`NAME OFFLINE`). U is `ANY` or one of `MANTLE PORTCULLIS HAUBERK GOVERNOR COURSER FETCH QUIVER THISTLE TUSK SQUIRE MASTHEAD` | the next dock mends it for nothing | `roll 36 : jam ANY -> FRIED` |
+| `debt V` | owed to the speaker's faction, collected once at its next dock; if short, forgiven at standing -1 (`DEBT V CR`) | V > 0; refused on `who none` | `choice BILL ME : debt $0 -> BILLED` |
+| `pinch` | the hold's most valuable THING, one unit (`NAME STOLEN`); never a mission good | **at most 2 talks in the whole corpus** (today 1, ENCPATR's SEIZED) | `roll 24 : pinch -> SEIZED` |
+| `unrack N` | N rounds from the first reserve, at most half of it; the rack is never touched (`ROUNDS -k`) | N > 0 | `choice PAY IN ROUNDS : unrack 12 -> ROUNDS` |
+
+A DELAY is not an outcome (REGULUS-SPEC §20.15). Do not write "you lose a
+day".
+
+### 2.5 Knowledge and sites: WHERE
+
+A place in a talk is a **relation to where the player is**, because talks
+are written without knowing the galaxy (REGULUS-SPEC §21.15.3):
+
+| written | the node |
+|---|---|
+| `here` | this system |
+| `near N` | a node 1..N lanes away (N 1..7), picked by a fixed draw |
+| `route` | the first node on the shortest way to REGULUS |
+| `faction F` | the nearest node held by F |
+| `goal` | REGULUS |
+
+KINDS for `learn`/`canlearn`: `stats`, `prices`, `site`, `sites`, joined
+with `+` (`stats+prices+site near 2`). Site KINDS for `site`/`cansite`
+(REGULUS-SPEC §22.2): `CIVILIAN DISCUSSION FIGHT SALVAGE MINE DISTRESS
+DERELICT FUEL_CACHE STASH DEPOT RICH_ROCK`. The first five are ordinary;
+6 and up are HIGH VALUE.
+
+## 3. THE ROLL: a choice with several outcomes (REGULUS-SPEC §20.14)
+
+```
+choice NO DEAL -> ROLL
+roll 160 [+48 iftier 4] -> REFUSED
+roll 64 [+64 ifkills 10] [-32 fitted HUSH] : givecr 50 -> BLINKED
+roll 32 : drain 100; fight -> END
+
+choice SEARCH THE HOLD : takefuel 1 -> ROLL PLACE
+roll 102 -> FOUND
+roll 154 -> EMPTY
+```
+
+- **`-> ROLL`** ends the choice line. The next **2 to 4** lines are its
+  outcomes. Each is `roll W [MOD] [MOD] [: ACTIONS] -> NODE|END`.
+- **W**, the weight, is 0..255. A share is W divided by the sum of the
+  weights: 160/64/32 is 62%, 25% and 12%. Use weights that sum to 256 so
+  the numbers read as 256ths.
+- **A MOD** is `[+D COND ARGS]` or `[-D COND ARGS]`: D (1..127) is added
+  while that one condition holds. At most two mods an outcome. Any built
+  condition works (`fitted`, `ifclass`, `iftier`, `ifkills`, `ifrep`,
+  `has`, ...). The weight is clamped to 0..255.
+- **The choice's own ops** keep their meaning. Its conditions grey it, and
+  its actions run BEFORE the roll whatever the outcome (EVMINES burns the
+  fuel either way). An outcome's ops are ACTIONS only, and an outcome may
+  end the talk (`: leave -> END`).
+- **Outcome 1 is the intended one**, the one a zero roll takes. It cannot
+  be base 0 with no positive mod.
+- **The draw is a fixed function of saved state**: the system, outcome 1's
+  node, and the lanes crossed so far. Re-opening the talk, quitting
+  without saving or CONTINUE all give the same result. A later visit can
+  differ. **`PLACE`** leaves the lanes out, so the outcome is a fact of the
+  place, alike on every visit (a cargo search, a customs check).
+- **Odds are HIDDEN.** The choice row shows none. `--check` prints each
+  roll's BASE odds (`*` marks an outcome a mod can move) so you can see
+  them.
+- **HELPED.** When the picked outcome had a `fitted U` mod with a positive
+  D that applied, the next node's foot says `COURSER HELPED`. That is how
+  the player learns that a utility matters. Make a utility help by
+  raising the good outcome (`[+60 fitted MASTHEAD]`), not only by
+  lowering the bad one.
+- `--check` refuses: a roll that is not the choice's last op; fewer than 2
+  or more than 4 outcomes; an ending action before the roll; a condition
+  or a `take` in an outcome (a `need` goes on the choice); more than two
+  mods; a body over 255 bytes.
+
+**Writing a good gamble.**
+1. Say the stakes in the TEXT, never the odds: *"THREADING THEM BURNS
+   SUBSPACE FUEL, AND ONE MAY FIND THE HULL. THE LONG WAY ROUND COSTS A
+   LANE OF JUMP FUEL."* The player chooses between a known cost and a
+   described risk.
+2. Give every gamble a safe alternative with a certain, smaller cost
+   (`GO AROUND : lose JFUEL 1`, `WAIT IT OUT : lose SFUEL 3`).
+3. Let the bad outcomes grade: clean, then a scratch (`hurt 10`), then a
+   rare worse one (`hurt 25`). Keep the worst under about 15%.
+4. Tie the mods to things the player can change: the fit (`fitted`), the
+   ship (`ifclass`), reputation (`ifkills`, `ifrep`), and the danger of
+   the region (`iftier`, usually against the player).
+5. Every outcome gets a node of its own, so the result reads as a
+   consequence and not a dice roll.
+
+## 4. Encounters (REGULUS-SPEC §23)
+
+An ENCOUNTER is one 16-byte RECORD (what happens, where, to whom) plus the
+TALK it opens. The talks go in a set's `.txt` file. The records are
+Python dicts in `tools/rrenc.py`.
+
+### 4.1 Triggers
+
+| trigger | what the player sees | write it as |
+|---|---|---|
+| `ARRIVE` (an EVENT) | the jump ends at the place, and the encounter is there | `_ev(...)`, or `_hail(..., places=...)` for a ship |
+| `SHORT` (an INTERCEPT) | the jump to the place is pulled out `stand` x 64 su short of it; the place shows in the distance | `_hail(...)` with no `places`, or a dict with `trig=TRIG_SHORT` |
+| `ROUTE`, `DRY` | the random interception and the fuel drop-outs | CORE records in NAV only; **not for writers** (`ROUTE` is not built, REGULUS-SPEC §23.16 (23.16.4)) |
+
+**Once a place.** `ARRIVE` and `SHORT` fire at most once at a place a run.
+The fire sets the place's visited bit, and leaving, failing or dying does
+not bring the encounter back (REGULUS-SPEC §23.5 (23.5.5)). Nothing is
+remembered across runs, so repeats between runs are expected
+(REGULUS-SPEC §23.10).
+
+**How often** (REGULUS-SPEC §23.5 (23.5.1)): the first arrival at a place with
+NOTHING TO DO (a sun, planet, nebula or comet) rolls about **80%**. A
+place with SOMETHING TO DO (a station, gate, belt, wreck, beacon or site)
+rolls about **10%**, and so does a gate arrived through. **80% of an
+explorer's events fall at suns, planets, nebulae and comets, so write
+for those first.**
+
+### 4.2 Places, factions, tiers
+
+- `places`: which POI kinds the record may fire at, a bit for each: SUN,
+  PLANET, NEBULA, STATION, GATE, BELT, BEACON, WRECK, COMET, and SITE.
+  Use `_pl(_SUN, _PLA, ...)`. `PCM_SHORT` is every place but a station.
+- `facs`: the factions whose nodes it may happen in (0 = any). A FACTION
+  SET (`facs` on the set) rolls only in galaxies where that faction holds
+  a node, so its records leave `facs` at 0.
+- `tlo`/`thi`: the danger-tier window, 0..7.
+- `weight`: 1..255, its share among the eligible records (shipped: 3 for
+  rare ones, 6 normal, 8-12 common).
+
+### 4.3 Spawns: one ship or one big item (REGULUS-SPEC §23.3, REGULUS-SPEC §23.16 (23.16.5))
+
+| `spawn` | the ship |
+|---|---|
+| `SP_NONE` | nobody: an event with no ship; use `who none` |
+| `SP_HOLD` | it comes to a stop and HAILS; it engages when ignored, refused or fired on (the parley's behaviour) |
+| `SP_CIVIL` | it cruises past and never fires unless provoked |
+| `SP_CIVFIGHT` | civil, but fights back when provoked |
+| `SP_FIGHT` | it attacks |
+| `SP_ITEM` | one big item, in open space only (not for writers) |
+
+`ship` is a hull row (`rrsim.SHIP_NAMES`: 0 fighter, 1 gunship, 2 raider,
+3 cutter, 4 picket, 5 frigate, 6 wren, 7 pilgrim, 8 atlas, 9 lantern,
+10 magpie, 11 bigbox, 12 prowler, 13 warden, 14 jalopy, 15 talon, 16
+dropvan, 17 mattock, 18 skip, 19 jerrycan, 20 liner, 21 bulker). 0 or
+omitted is the faction's ladder pick. `sfac` is the ship's faction (1
+MERIDIAN, 2 GORSE CO, 3 SCALLYWAGS, 4 THE FEDS, 5 THE ORG, 6 THE KLANG; 0
+the node's holder). **Never a ship and a station together**, and never a
+ship on an `ARRIVE` at a BEACON (it has no form to hold). A ship that
+ARRIVEs at a belt, wreck, comet or site holds the place as background
+until the ship is gone.
+
+`EF_ATONCE` opens the talk at the drop-out. Without it the hail waits for
+the player's C, as a parley's does. `_ev` sets it. `_hail` does not: the
+ship hails and holds.
+
+### 4.4 V0, V1, tier scaling, rewards and standing (REGULUS-SPEC §23.16)
+
+`v0` and `v1` are written **for a tier-0 place**. The fire scales both:
+**v x (4 + tier) / 4**, so x1.0 at tier 0 and x2.75 at tier 7. The talk
+sees the scaled values as `{0}`/`{1}` and `$0`/`$1`. Credits, goods and
+jump-fuel amounts all scale. A thing's count never does: write a number,
+not `$0`. A `room` for a scaled give must use the same token
+(`room ALLOYS $0; give ALLOYS $0`).
+
+`rew=REW_V0` (or `REW_V1`, or both) marks a value as a REWARD from the
+faction. It is raised by the player's positive standing with that
+faction (+23% at +15). Never mark a COST as a reward. *(Today NAV's read
+of standing for this answers 0, so the nudge does nothing yet:
+REGULUS-SPEC §23.17 (23.17.4).)* **Balance is not set**: every shipped value is a
+placeholder (the catalogue says so).
+
+### 4.5 Adding an encounter: the worked recipe
+
+1. Write the talk in the set's file, for example `apps/regulus/art/encounters/skies.txt`
+   (events first; `topic PARLEY` before the talks a ship speaks).
+2. Add the record to that set's tuple in `FIFTY` in `tools/rrenc.py`:
+
+```python
+_ev('EVFLARE', _SUN),                                       # an event at a sun
+_ev('EVPOD', _PLA, _NEB, v0=40),                            # planet or nebula, {0} = 40 x scale
+_hail('MERCOUR', SP_CIVIL, FAC_MERIDIAN, 6, v0=50, rew=REW_V0),   # SHORT, a wren hails
+_hail('KLAFEAST', SP_HOLD, FAC_KLANG, 2, places=_pl(_COM)),       # ARRIVE at a comet
+dict(talk='EVMINES', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
+     places=_pl(_GATE, _BELT, _WRK, _BCN), weight=4),       # a hazard, no ship
+```
+
+3. **A new set** is a new file plus a row in `E6_SETS` (a free `id`, 12
+   and up; `facs` for a faction set) and `E6_BUILT` raised to match. The
+   Makefile already picks up every `encounters/*.txt`.
+4. Run the checks (part 7), then regenerate the catalogue rows.
+
+### 4.6 THE AUTHORING RULES (REGULUS-SPEC §23.17 (23.17.2), REGULUS-SPEC §23.3)
+
+- ONE ship OR one big item a record. No encounter depends on a ship and a
+  station together, and a ship ARRIVEs only where the place can be held
+  (never a beacon).
+- A record with no spawn needs a talk. An `ARRIVE`/`SHORT` record names
+  places and not open space.
+- A faction set speaks in its faction's voice (part 8), UPPER CASE, inside
+  the narrow card. A `$` amount counts as five digits.
+- A ship's talks go under `topic PARLEY` (the pilot speaks), after the
+  events.
+- `need` is a condition plus a take. Write `take` only after a `has`.
+- Name only items and goods that exist (part 2.3's lists).
+- The LIBRARY: write natural words. Use `{@KEY}` stock lines only where
+  the meaning is exactly the stock line's; `use` a shared page only where
+  it carries no story, at most once an encounter, and never twice in a
+  set (the packer warns).
+- One talk is at most 4,608 bytes unpacked (about ten pages). A set's
+  talks are cut into chunks of 4,096.
+
+## 5. Missions (REGULUS-SPEC §24)
+
+A MISSION is a chain of 1-6 STEPS. A HEADER record says who gives it,
+where, the pay and the OFFER talk. Each STEP is an `ARRIVE`, a `SHORT` or
+a `DOCK` at a station, with a talk. Missions live in the MISSIONS set:
+headers and steps in `MSNS` in `tools/rrenc.py`, talks in
+`apps/regulus/art/encounters/missions.txt`. The five worked missions are
+the examples to copy.
+
+### 5.1 The header
+
+```python
+dict(name="THE SPARE PUMP", type='DELIVER', givers=8, facs=1 << 1, tlo=0, thi=7, weight=16,
+     limit=0, scope=0, offer='MG1OFFER', v0=220, steps=[...])
+```
+
+| field | meaning |
+|---|---|
+| `name` | 1-16 characters, UPPER CASE: the log and the board show it |
+| `type` | DELIVER, FETCH, HUNT, MEET, REFUEL, CHAIN, SCAN (the log's verb, the board's letter) |
+| `givers` | 8 = offered on station BOARDS; 0 = only a talk's `mission N` gives it |
+| `facs` | the giving factions, a bit each (`1 << (f - 1)`); 0 any |
+| `tlo`, `thi`, `weight` | the tiers it is offered at, and its board weight (0 = never on a board) |
+| `scope` | 0 IN-SYSTEM (FAILS if the player leaves the system); 1 CROSS-SYSTEM; +2 DRY (offered only where jump fuel is not sold); +4 TRUSTED (only at standing >= 4) |
+| `limit` | cross-system: lanes of SLACK past the shortest way to each target, else LAPSED |
+| `rival` | the faction `rival` means (0: the giver's own rival) |
+| `offer` | the OFFER talk (None: the talk that says `mission N` is the offer) |
+| `v0`, `v1` | the PAY and a second value, both tier-scaled. The pay is fixed at acceptance with a little seeded spread (x0.875..x1.094), and doubled for a rare BACKWARD target |
+
+### 5.2 Steps
+
+```python
+dict(kind=0, where='here', places=_PC(N.K_PLANET), spawn=SP_CIVIL, sfac=0xFE,
+     talk='MG1CREW', atonce=True)
+dict(kind=STAND_SHORT, where='rival', places=_NOSTN, mflags=4, spawn=SP_FIGHT,
+     sfac=0xFF, talk='MG3TAUNT', atonce=True)
+dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG3CLAIM')
+```
+
+| field | meaning |
+|---|---|
+| `kind` | 0 ARRIVE; 1..127 SHORT (its stand-off x 64 su); 0xFF DOCK (the talk opens as the station's hail, before its menu) |
+| `where` | `here`, `near N`, `faction F`, `goal`, `rival`, `giver`, `giver dock`. Counted from the previous step's node (the giver's for step 1) |
+| `places` | POI classes the step may land on; a DOCK's is STATION |
+| `mflags` | 1 SITE (part 5.6), 2 ANY place of the classes, 4 KILL (done when its ship dies), 8 GONE (done when its ship leaves) |
+| `spawn`, `ship`, `sfac` | as an encounter's. `sfac` 0xFF is the mission's RIVAL, 0xFE the GIVER's faction |
+| `v0`, `v1` | the step's own values (0: the mission's) |
+| `atonce` | the talk opens at the drop-out |
+
+### 5.3 The talk ops and the failure rules (REGULUS-SPEC §24.6, REGULUS-SPEC §24.7, REGULUS-SPEC §24.11)
+
+- **The offer**: `canmsn 0; mission 0` acts on the board's pending offer.
+  A talk that GIVES a mission directly uses `canmsn N; mission N`, where N
+  is the Nth header of the set the encounter came from. `mission` always
+  needs its `canmsn` in the same choice. `{PLACE}` then names the target
+  node, and `{0}` the pay.
+- **Mission cargo**: `room MCARGO 1; give MCARGO 1` puts the crate
+  aboard; `need MCARGO 1` hands it over. A crate can never be lost to a
+  `lose`, a `pinch` or a pirate's `takecargo`. Ejecting it CANCELS the
+  mission.
+- **Moving the chain**: `mstep 2` places step 2; `mstep done` completes
+  the mission; `mstep fail` fails it. Pay it in the same choice
+  (`givecr $0`) and move standing (`rep GORSE 1`, or `rep GORSE -1` for
+  the bad ending).
+- **The packer's rule**: in an ARRIVE or SHORT step without KILL or GONE,
+  **every way to END must pass an `mstep`**. A step's place cannot be met
+  twice, so an end without one would strand the mission. If ending
+  without a step is meant as a failure, say so with `failend` in the
+  talk.
+- A step after a KILL or GONE step must be `where='giver'` or `'here'`.
+- A DOCK step's talk that ends without an `mstep` leaves the step open; it
+  opens again at the next dock.
+- Endings: DONE, FAILED (`mstep fail`, or leaving the system on an
+  in-system mission), LAPSED (the lanes ran out), CANCELLED (the crate
+  was ejected), ABANDONED (Del on the log page). Every ending removes the
+  mission's crates from the hold.
+
+### 5.4 The board, the log and standing (REGULUS-SPEC §24.9, REGULUS-SPEC §24.10, REGULUS-SPEC §24.13)
+
+- **The board** is the HAILS talk `BOARD`: up to 3 offers (row 1
+  in-system, rows 2-3 cross-system). It is redrawn each time a lane is
+  crossed, so docking again shows the same board.
+- **The log** (L) holds 6 missions. Each is three 40-cell rows: the NAME
+  (16) with the faction, the verb with the target node, then the lanes
+  left and the pay.
+- **Standing** is -16..+15 for each faction, moved by `rep`. At >= 4 the
+  board offers TRUSTED missions and `ifrep` passes. At <= -8 that
+  faction's stations refuse docking until a FINE is paid. Standing also
+  moves that faction's station prices (from +25% to -18.75%). Use `rep`
+  with small deltas: +1 for a job done, -1 or -2 for a betrayal.
+
+### 5.5 Rewards
+
+Pay with `givecr $0` (the fixed pay) and, when you mean it, items:
+`room GOVERNOR 1; give GOVERNOR 1` (a reward is the main use of `give`
+for things, REGULUS-SPEC §20.13.1). Use jump fuel (`give JFUEL 2`) or an
+`upgrade`. Put an install (`fit`) on a DOCK step: in flight it goes to
+the hold.
+
+### 5.6 MISSION SITES - *landing now; confirm against REGULUS-SPEC §22 and REGULUS-SPEC §24 once built*
+
+*This section describes REGULUS-MISSIONS-PLAN §8.3, which is being built
+as this guide is written. Today a SITE step (`mflags=1`) waits at ANY
+place of its `places` (REGULUS-SPEC §24.4 (24.4.5)). That is why m2's and m4's
+SITE steps carry place classes.*
+
+When it lands, a SITE step makes a **mission site**: a run-time site
+record of kind 12 (`SK_MSN`) at the step's node, the giver's faction,
+anchored near a planet or belt like any site. It is drawn as the step's
+`model` (`MS_MODEL`). That field is how unused hulls become content: the
+corvette 28, the lancer 27, the derelicts 50-52. It is **known at once**
+(on the map, with no intel), it takes no part in generation, and it is
+released when its step moves on or the mission ends. With all 8 site
+records full, step 1 greys `NO PLACE FOR IT` at offer time, and a later
+step falls back to an ANY place. For a writer that means: give a SITE
+step a `model` and still give it `places` (its fallback), and write its
+text so it works at a lone derelict or a beacon-like spot.
+
+## 6. Budgets a writer must respect
+
+| budget | figure today | where to read it |
+|---|---|---|
+| THE RUN'S RAM (every set a run loads, plus the base) | **49,872 bytes** on the least machine (VGA/EGA); the base set charges 6,020 and staging 5,120 | `RR_RUNRAM_LEAST` in `build/rrgen/rrlayout.inc`; `ENC_BCHG`, `ENC_STAGE` in `build/rrgen/rrencdir.inc` |
+| what a run loads today | all 11 sets and the base, about **23.4 KB** (largest over galaxies 0-39) | a set over budget is SKIPPED by the run-start roll, never overflows. When the total nears the budget, some runs lose sets |
+| a set | shipped 4-10 records, 0.9-2.1 KB packed (MISSIONS 4.4 KB) | its charge: its bytes + 8 + 6 per record |
+| one talk | at most **4,608 bytes** unpacked (about ten pages); a chunk is cut at 4,096 | `rrenc.py pack` refuses past it |
+| a page | 16 rows x 25 cells (narrow), labels 23 | `rrtalk --check` |
+| a node | about 24 bytes of structure plus its words; 5 short nodes about 500 bytes | `rrtalk --check`'s table (bytes, words, structure) |
+| the disk | `REGULUS.ENC` 18,908 bytes for 51 records, about **0.37 KB an encounter** packed; `regulus360.img` 255 of 354 clusters | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
+| the TOPIC STORE (resident talks) | 14,896 bytes in 6 topics; **HAILS 8,608 of the 8,704 a topic may hold** | `make regulus`: `rrtext: topics [TUTOR, STORY, SHIPS, STATION, HAILS, PARLEY]` and `rrbudget: the topic store N bytes` |
+| `pinch` | at most 2 talks in the whole corpus (1 used) | `rrtalk --check` |
+
+*REGULUS-SPEC §23.6 (23.6.4) and REGULUS-SPEC §23.12 still quote 17,488 bytes and "3 sets,
+14-18 encounters". That was the budget before wave E3 lent THE RUN'S RAM
+32 KB more (REGULUS-SPEC §23.14 (23.14.1)). The built figure is `RR_RUNRAM_LEAST`.*
+
+The 360 KB disk is the long-run limit: about 200 encounters at today's
+talk length does not fit the one disk (REGULUS-SPEC §23.12). Short talks,
+templated words (`{NAME}`, `{PLACE}`, `{0}`) and the library are the
+levers.
+
+## 7. Before committing content: the checklist
+
+1. `python3 tools/rrtalk.py --check`: it must pass. It walks every graph,
+   every page on both cards, every op, and the `pinch` count.
+2. Look at your pages (the snippet in part 1.1). Is every label legible?
+   Do `{0}`/`{NAME}` lines read well at 5 and 8 cells?
+3. `python3 tools/rrenc.py --selfcheck` and `python3 tools/rrmsn.py
+   --selfcheck` (missions).
+4. `make regulus`. Read `rrenc: ... N sets and the base, N records, N
+   bytes`, the `.enc` part's length, and `regulus360.img`'s clusters.
+5. Regenerate `docs/plans/regulus-encounters/CATALOGUE.md`'s rows with
+   `python3 tools/rrenc.py catalogue`, and keep its header.
+6. **Counts are pinned by tests.** `t_regulus_enc` expects "fifty"
+   standalone encounters. Adding or removing one turns that row red on
+   purpose; the expectation is updated with the content, by an engineer.
+7. Name the suite rows that cover the change, but do not run them per
+   edit (CLAUDE.md, Testing): `t_regulus_talk`, `t_regulus_enc`,
+   `t_regulus_msn`, `regulus-enc-exact`, `regulus-msn-exact`,
+   `regulus-enc-fifty`. They run once, in the final pass.
+8. Balance: say in the commit that values are placeholders, unless a
+   balance pass set them.
+9. The voice: read it aloud in the faction's register (part 8). Every risk
+   is signalled in the text, every cost is said by the game, and no
+   comedy ships or props.
+
+## 8. Style, from the shipped talks
+
+**Case and length.** Everything is UPPER CASE: the font has no lower case.
+Sentences are short and declarative, about two short paragraphs a page.
+The first page sets the scene and the stakes, and the outcome pages are
+one or two lines.
+
+**Deadpan, not slapstick.** The humour is in the WORDS, never in a comedy
+ship or prop (the owner: *"No comedy ships or props"*). The texts end on
+a dry beat: *"THE COFFEE IS NOW WARM AGAIN, WHICH IS SOMETHING."*, *"THE
+SCOOP SAYS A LOT OF THINGS."*, *"SOMEWHERE A FREIGHTER IS HAVING A WORSE
+DAY THAN YOU."*
+
+**Faction voices** (`library.txt`'s stock lines are their catchphrases):
+
+| faction | voice | sounds like |
+|---|---|---|
+| MERIDIAN | the trading guild, mercantile and prophetic | *"THE CARGO MUST FLOW."* *"THE GUILD FORBIDS HAGGLING."* |
+| GORSE CO | the mining company, safety-board fatalism | *"DAYS WITHOUT AN INCIDENT: 0."* *"YOU BECOME THE INCIDENT."* |
+| SCALLYWAGS | pirates organised as a union local | *"UNION RATES."* *"FLY SAFE, NOW."* |
+| THE FEDS | the FEEDERATION, a tollhouse bureaucracy | *"STAMPED AND FILED IN TRIPLICATE."* *"HAVE A REGULATED DAY."* |
+| THE ORG | a rewards programme with a dark side | *"DENIAL IS POINTLESS."* preferred customers, points |
+| THE KLANG | a mead hall: feasts, duels, boasts | feast-or-duel, *"GO IN GLORY"* |
+
+**Naming.** A TALK is UPPER CASE, at most about 9 characters, prefixed by
+its set or kind: `EV*` factionless events, `ENC*` the first core
+encounters, `MER*` `GOR*` `SCW*` `FED*` `ORG*` `KLA*` faction encounters,
+`MG<n>*` mission talks, `PAR*` parleys and `STN*` station hails. NODES are
+short words naming the moment: `HAIL`, `OFFER`, `PAID`, `LEFT`, `SEIZED`,
+`HOLED`. A pilot introduces itself with `{NAME}` and its outfit (*"{NAME},
+MERIDIAN GUILD, FREE TRADER."*).
+
+**Labels are what the player DOES, in their voice**: `THREAD THE FIELD`,
+`HAND OVER CARGO`, `NONE OF YOURS`, `I'LL RISK IT`. Put the price in a
+paying label: `PAY {0} CR`, `BUY IT, {0} CR`. The decline is the LAST
+choice, so Esc takes it (`NOT TODAY`, `CLOSE CHANNEL`, `FLY ON`).
+
+**Signalling risk when the odds are hidden.** The text says what CAN
+happen and what the safe road costs. The player weighs words, not
+percentages:
+- name the danger and its object: *"ONE MAY FIND THE HULL"*, *"THE STORM
+  MAY BITE THE HULL"*;
+- price the alternative exactly: *"THE LONG WAY ROUND COSTS A LANE OF
+  JUMP FUEL"*;
+- a bluff's label carries the tone: `I'LL RISK IT`, `NO DEAL`;
+- `drain` before a `fight` is always foreshadowed in the words;
+- a utility that shifts the odds is hinted (*"THE SCANNER SAYS..."*), and
+  HELPED confirms it afterwards.
+
+**Never silent.** Every gain or loss is said in the foot strip by the game
+(`HULL -10%`, `FOOD -3`, `CHART: NAME`, `SHIP FULL: SOME LEFT`). The text
+should not repeat the number. Let the outcome page say what it FELT like.

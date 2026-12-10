@@ -686,7 +686,7 @@ site turns unused models into content.
 - They ignore the visited bit: docking is not an encounter's
   resolution.
 
-### 8.3 MISSION SITES (site kind 12, `SK_MSN`, PROPOSED)
+### 8.3 MISSION SITES (site kind 12, `SK_MSN`; BUILT at `RR_ABI` 150 - SPEC 24.4.5 is the contract, and where it differs from this section it wins: the state is KNOWN, not 0; the seed's low byte is `MS_MODEL`)
 
 A mission site is a site record (SPEC 22.4):
 
@@ -1244,8 +1244,8 @@ places; comedy in the writing only.
   the guest's ops (TLK), firing, resolution, KILL/GONE and the lanes
   (NAV), the eject's cancel (STN) and the MISSIONS set in REGULUS.ENC;
   `regulus-msn-exact` holds the assembled code to `rrmsn`. m5's first step
-  is a DOCK, so "it completes" waits on M4. DEPARTURE: SITE steps wait at
-  ANY place of their classes (kind-12 sites not built, SPEC 24.4.5).
+  is a DOCK, so "it completes" waits on M4. The DEPARTURE (SITE steps
+  waiting at ANY place of their classes) is CLOSED by MS below.
 - [x] M3: `L` shows the log; Enter goes to the target; `!` and the diamond;
   Del abandons. **Seen in play** on CGA, Hercules and VGA by
   `regulus-mission-log` (the log poked, not taken: a real take waits on
@@ -1271,4 +1271,18 @@ places; comedy in the writing only.
   docked menu SEEN on CGA, Hercules and VGA by `regulus-mission`. TRUSTED
   rows and `ifrep` were built in M4 and M2. 150 bytes of code (core +46,
   STN +73, TLK +31) and 112 of talk; launch headroom 20 KB.
+- [ ] MS: a mission step names a SPECIFIC place made for it - a MISSION
+  SITE (SPEC 24.4.5, the owner 2026-12-10: "it should be a thing ... marked
+  in the system map"). BUILT at `RR_ABI` 150, held exact on the host
+  (`regulus-msn-exact`: the site table, the spend, the full-table refusal,
+  NAV's fire at that POI only, five red arms; `regulus-site-exact`,
+  `regulus-intel-sites`): kind 12 made KNOWN in a run-time record at
+  placement, its POI WRECK-kind standing as the step's model, fired there
+  and only there, released when the step moves on or the mission ends.
+  m2's barge (a derelict, 51) and m4's tanker (the corvette, 28) are
+  converted. The map's mark (the FILLED diamond in `NVC_HOT`, and `!` in
+  the list) is LOOKED AT on CGA, Hercules and VGA in one boot each; a
+  whole chain flown to the site is NOT yet seen - that is the mission
+  rows' (`regulus-mission`). NAV +291, SCR +130, STN +208 bytes; bss and
+  the launch claim unchanged.
 

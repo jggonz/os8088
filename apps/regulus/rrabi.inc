@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 149         ; the spine refuses a module built with another
+RR_ABI          equ 150         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -592,6 +592,12 @@ RR_ABI          equ 149         ; the spine refuses a module built with another
                                 ; slots, the DEBT; TLK's TRACK 40h, JAM 41h,
                                 ; DEBT 42h, PINCH 43h, UNRACK 44h; NAV's odds
                                 ; byte's bit 7 the tracker (RR_SIMVER 56)
+                                ; 150: MISSION SITES (REGULUS-SPEC 24.4.5):
+                                ; site kind 12 SK_MSN (rrsitet's SI_MSN), a
+                                ; run-time record a SITE step makes and its
+                                ; step's end releases; ML_STATE's SITE with
+                                ; RESOLVED: ML_TPOI that record; the map's
+                                ; filled diamond and `!`
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2542,7 +2548,7 @@ ML_N            equ 7
 ML_PLAYER       equ 6           ; (slots 0-5 the player's)
 MLS_STEP        equ 07h
 MLS_CARGO       equ 08h
-MLS_SITE        equ 10h
+MLS_SITE        equ 10h         ; (RR_ABI 150, 24.4.5: with RES, ML_TPOI a site record)
 MLS_RES         equ 20h
 MLS_FIRED       equ 40h
 MLS_ANY         equ 80h
