@@ -1,171 +1,104 @@
 # REGULUS RUN - TALK ROLLS: a choice with several outcomes, and the minor costs it can land
 
-**Status (2026-12-10): PLAN, not approved.** Nothing here is built. Every
-name, op code, offset and number that does not exist in the tree today is
-marked **PROPOSED**. Each figure is labelled:
-- **MEASURED**: read off this tree (`make BUILD=<scratch> regulus`,
-  rrbudget's `rrlayout.inc`, `rrtalk.py --check`, grep);
-- **DERIVED**: arithmetic on measured figures;
-- **GUESS**: an estimate by analogy with something built.
+**Status (2026-12-10): PLAN, revised to the owner's decisions of that day
+(section 8).** Nothing here is built; whatever is not in the tree is
+**PROPOSED**. Figures are **MEASURED** (this tree: rrbudget, `rrtalk.py
+--check`, grep, nasm on the routine), **DERIVED** or **GUESS**.
 
-Where this plan cites `SPEC n`, it means [REGULUS-SPEC](../REGULUS-SPEC.md)
-section n. The talk engine is SPEC 20 (with 20.13's requirements, 23.8's
-encounter ops and 24.11's mission ops); encounters are SPEC 23 and the
-fifty are listed in [regulus-encounters/CATALOGUE.md](regulus-encounters/CATALOGUE.md).
+`SPEC n` means [REGULUS-SPEC](../REGULUS-SPEC.md) section n: the talk
+engine is SPEC 20 (20.13's requirements, 23.8's encounter ops, 24.11's
+mission ops); encounters are SPEC 23, listed in
+[regulus-encounters/CATALOGUE.md](regulus-encounters/CATALOGUE.md).
 
----
+**Where the code lives.** TLK is slot M5 today; the owner has decided it
+is **to be merged into STN (one module, slot M4)**, and that co-resident
+modules may call each other. TLK's figures below stay TLK's part of the
+merged module; the merged budget is the merge's work.
 
 ## 1. The owner's direction (binding)
 
-The owner, 2026-12-10: *"The first 50 encounters made show a need for a
-couple more talk system needs. Make the ability to roll when a choice is
-made and have multiple possible outcomes for a dialog choice. Then suggest
-more minor 'negative' outcomes that can happen (hull damage; suggest
-others. Adding small systems to support them is ok, it's just a plan so
-far.)"*
-
-Two standing rules from earlier decisions bind the design:
+The owner, 2026-12-10: *"Make the ability to roll when a choice is made
+and have multiple possible outcomes for a dialog choice. Then suggest more
+minor 'negative' outcomes that can happen (hull damage; suggest others.
+Adding small systems to support them is ok, it's just a plan so far.)"*
+Two standing rules bind it:
 - *"fuel stranding a choice rather than a die roll"*
-  ([REGULUS-OUTSTANDING](REGULUS-OUTSTANDING.md) 1, BALANCED). So no roll
-  may take the last lane of jump fuel (section 6.3).
-- *"once resolved it can't be redone"* (SPEC 23.5.5). So a roll must not be
-  re-rollable by reloading or by reopening a talk (section 4.4).
+  ([REGULUS-OUTSTANDING](REGULUS-OUTSTANDING.md) 1). No roll may take the
+  last lane of jump fuel (6.3).
+- *"once resolved it can't be redone"* (SPEC 23.5.5). A roll must not be
+  re-rollable by reloading or by reopening a talk (4.3).
 
----
+## 2. The talk system TODAY (MEASURED: `RR_ABI` 143, `RR_SIMVER` 54, REGULUS.SAV v14)
 
-## 2. The talk system TODAY (MEASURED, this tree: `RR_ABI` 143, `RR_SIMVER` 54, REGULUS.SAV v14)
+### 2.1 The model, and how a choice runs (`apps/regulus/rrtalk.inc`)
 
-### 2.1 The model and the bytes
-
-A talk is a graph of NODES (SPEC 20.2). A node is one page: a speaker, a
-title, paragraphs, and **1-4 CHOICES**. A choice is a LABEL, an OP list,
-and ONE next node (or `END`). The source is line-based (`tools/rrtalk.py`'s
-docstring):
+A talk is a graph of NODES (SPEC 20.2), each with **1-4 CHOICES**:
 
     choice LABEL [: OP ARGS; OP ARGS ...] -> NODE|END
 
-The compiled choice (SPEC 20.3) is `LABEL\0`, then the ops as `db op,
-operands...`, then `db 0`, then `db next` (`RRTK_END` 0FFh). Operand
-lengths come from the one table `rrtalk.OPS`. The guest gets them as
-`rrtk_olen` in the generated `build/rrgen/rrtalkd.inc`. `st_topnd` steps
-over an op by that table, and `st_tskops` steps over a whole choice.
+compiled (SPEC 20.3) as `LABEL\0`, the ops (`db op, operands...`, lengths
+from `rrtalk.OPS`, the guest's `rrtk_olen`), `db 0`, `db next`. Codes
+01h-1Fh are CONDITIONS (they grey a choice with a REASON), 20h up ACTIONS;
+free: **12h-1Fh** and **3Ch on** (SPEC 24.11). `st_ttake` passes the
+conditions, runs each action through `st_tact` (carry set ends the talk:
+`dock`/`fight`/`leave`/`fillsub`, `EVT_TALK` through `RRSL_TALK`), then
+goes to `st_tgoto` if a `branch` set it, else the choice's node;
+`st_tleft`'s bits make the foot strip say `SHIP FULL: SOME LEFT` and the
+like.
 
-### 2.2 The ops (`rrtalk.OPS`; codes 01h-1Fh are CONDITIONS, 20h and up ACTIONS)
+**`branch P NODE` (34h) is the one chance op, and it is not a roll**: it
+changes only WHERE the talk goes, every later action runs on both paths,
+and its draw is a pure function of the place. It is used twice, each asking
+a FACT about a place: `MG2BARGE` (`art/encounters/missions.txt:110`,
+`branch 102 FOUND -> EMPTY`) and `MG5CUSTOMS` (`:366`, `branch 128 CARD ->
+TRACKER`), neither with any other op.
 
-| kind | ops built |
-|---|---|
-| conditions (grey the choice with a REASON, SPEC 20.4) | `ifcr` 01, `ifcargo` 02, `ifflag`/`ifnot` 03/04, `ifsvc` 05, `has` 06, `room` 07, `iffuel` 08, `ifrep` 0A, `canup` 0B, `canlearn` 0C, `cansite` 0D, `canmsn` 0E, `ifboard` 11 |
-| the run's purse and hold | `takecr`/`givecr` 20/21, `takecargo` 22, `take`/`give` 29/2A (RESOURCES: items, `CR`, `JFUEL`, `MCARGO`; `need` = `has` + `take`), `upgrade` 36 |
-| fuel | `takefuel`/`givefuel` 2B/2C (subspace, SPEC 23.16.3), `fillsub` 39 (ends) |
-| flags, places, knowledge | `set`/`clear` 23/24, `greet` 25, `learn` 38, `site` 37 |
-| outcomes that END the talk | `dock` 26, `fight` 27, `leave` 28 (`EVT_TALK` 1/2 through `RRSL_TALK`), `fillsub` (`EVT_TALK` 3) |
-| missions and standing | `mission` 31, `mstep` 32, `rep` 30, `board` 3A, `unbar` 3B |
-| chance | `branch P NODE` 34: goes to NODE when `hi(in_hash(HERE << 8 \| NODE)) < P` (SPEC 24.11) |
-| reserved, no guest code | `ifplace` 09, `setplace` 2D, `note` 2E, `repair` 2F, `spawn` 33, `unlock` 35 |
-
-Free codes: conditions **12h-1Fh**, actions **3Ch on** (SPEC 24.11).
-
-### 2.3 How a choice runs (`apps/regulus/rrtalk.inc`, TLK)
-
-When a node is drawn, `st_tconds` tests each choice's conditions. A
-failing condition greys the choice with its reason. When the player takes
-a choice, `st_ttake` runs it:
-1. `st_tchp` finds the choice.
-2. `st_tconds` passes.
-3. `st_tgoto` is set to `RRTK_END` and `st_tleft` to 0.
-4. Each action runs through `st_tact`. A carry-set return means an
-   outcome that ends the talk: `st_tfin` writes `RRTB_OUT` and, for
-   fight/leave/fill, `RRSL_TALK`.
-5. The next node is `st_tgoto`, if a `branch` set it, else the choice's
-   own. `st_tdraw` draws it. Then, from `st_tleft`'s bits, the foot strip
-   may say something: `SHIP FULL: SOME LEFT`, `UPGRADE AT ITS MAX`, or a
-   learn.
-
-**Why `branch` is not a roll.** `branch` changes only WHERE the talk goes.
-Every action written after it still runs, so its two paths cannot have
-different costs. Its draw is a pure function of the place. A talk met
-twice at the same node (a faction PARLEY, a station's re-hail, a
-mission's STEP talk) therefore takes the same path every time. Today
-it is used twice: `MG2BARGE` (`apps/regulus/art/encounters/missions.txt:110`,
-SEARCH THE HOLD) and `MG5CUSTOMS` (`missions.txt:366`, the scan). Both are
-right for it: each asks a question whose answer is a FACT about the place.
-
-### 2.4 Where it lives and what it costs (MEASURED)
+### 2.2 Sizes and state (MEASURED)
 
 | what | figure |
 |---|---|
-| TLK, slot M5 (SPEC 19.13.2): the engine, its pages, the board | `rrtlk` **17,692** bytes (image + bss, rrbudget). `RRS_M5_KB` **18**, so **740 bytes idle**. `rrtlk.bin` 17,524 |
-| STN (slot M4), STC (M6), FLT (W1) | 39,565 / 7,213 / 25,696 |
-| a station's or a parley's talk | the topic store (`RR_TOPICS_KB` 15, 14,432 bytes in RAM) |
-| an encounter's talk | `REGULUS.ENC`'s chunks, decoded into THE RUN'S RAM (SPEC 23.6.4, 17,488-byte budget) |
-| `rrtalk.py --check` | 11 STORY talks, 16 nodes, 2,135 bytes. A node is about 24 bytes of structure plus its words (SPEC 20.3) |
-| `REGULUS.O88` | 257,370 bytes packed. `regulus360.img` 253 of 354 clusters (SPEC 23.17.1) |
-| the RUN block's reserved bytes | `RRRN_HOOKS` (279), **5 bytes**. Grep finds no reader or writer |
+| TLK (to be merged into STN) | `rrtlk` **17,692** bytes (image + bss); `RRS_M5_KB` 18, so 740 idle while it is its own slot |
+| `st_tbranch` + its dispatch | **26 bytes** (22 + `cmp al, RRTO_BRANCH; je`, nasm on the routine as written) |
+| `rrtalk.py --check` | 11 STORY talks, 16 nodes, 2,135 bytes; a node is ~24 bytes of structure plus its words |
+| `REGULUS.O88` / `regulus360.img` | 257,370 bytes packed / 253 of 354 clusters |
 | the link | `RRSL_SIZE` 70 |
+| `RRRN_JUMPS` | RUN block offset 16, a **saved** dw, "lanes crossed": `inc`ed only in `rrlane.inc:360`, in the same step that writes the new `RRRN_NODE`. The mission board already mixes it into `in_hash` (`rrtalk.inc:2095`, `:2385`) |
 
-### 2.5 State a roll's ODDS can honestly read (there are no skills and no crew)
+A modifier can honestly read standing, credits, hold and fuel (as talks
+do today) and, newly, the fitted UTILITIES (`RRSH_UTIL`; a PERK is a
+utility fitted at the start), the class, kills and the node's danger tier.
+There is **no crew and no pilot skill** (SPEC 18.22); this plan invents
+neither.
 
-| state | where | already read by a talk? |
-|---|---|---|
-| standing with each faction, -16..+15 | `RRRN_STAND` (SPEC 24.10) | yes, `ifrep F N` |
-| credits, the hold's goods and things, jump and subspace fuel | `RRRN_CREDITS`, `RRRN_HOLD`, `RRSH_JFUEL`, `RRSH_SFUEL` | yes, `has`, `ifcr`, `ifcargo`, `iffuel` |
-| the fitted UTILITIES (HUSH, WARHORN, MASTHEAD, TUSK, HAUBERK, ... and the PERKS, which are utilities fitted at the start: `rrship` CATALOGUE `OP_UTIL`) | `RRSH_UTIL` x2 | no |
-| the ship's class | `RRSH_CLASS` | no |
-| the hull as a share of its maximum | `RRSH_HULL` (docked). In flight, FLT's block is the truth (SPEC 20.13.1) | no |
-| kills this run, lanes crossed | `RRRN_KILLS`, `RRRN_JUMPS` | no |
-| the node's danger tier | `RRRN_NODES` byte 2 (tier), as `ms_scale` reads it | no |
-| talk flags | `RRRN_TFLAGS` | yes, `ifflag` |
+### 2.3 What the fifty wanted
 
-There is **no crew and no pilot skill**. A run has one pilot, and the pilot
-only picks the portrait and the start (SPEC 18.22, `RRST_NPIL`). This plan
-does not invent either. Crew injury and morale are therefore not
-proposed (section 6.6).
-
-### 2.6 What the fifty wanted (read off the sources)
-
-These talks needed a gamble and wrote around it:
-
-| talk | where | today | what a roll would say |
+| talk | where | today | as a roll |
 |---|---|---|---|
-| `EVMINES` | `encounters/debris.txt:19` | THREAD THE FIELD costs 3 fuel and always succeeds | clean / scraped (hull) / holed (hull + more fuel); MASTHEAD helps |
-| `EVSTORM` | `encounters/skies.txt:142-143` | PUNCH THROUGH costs fuel. WAIT IT OUT says it "will cost time" but costs nothing | punch: fuel, sometimes a shield-and-hull hit. Wait: a delay that has teeth (6.5) |
-| `EVLOCKER` | `encounters/debris.txt:61` | OPEN THE LOCKER always gives 3 MEDICINE | medicine / half spoiled / a booby-trap (hull) |
-| `EVSAFE` | `encounters/debris.txt:80` | TAKE THE BOX always gives a REPRIEVE | the box / an empty box |
-| `GORDRILL` | `encounters/mine.txt:18` | TAKE IT AS SCRAP has no consequence, though the tag says *FINDERS ARE NOT KEEPERS* | unseen / seen: `rep GORSE -1` |
-| `FEDSPEED` | `encounters/tolls.txt:73` | THE SIGN IS HIDDEN always costs more | sometimes the fine is waived; `ifrep FEDS` raises the odds |
-| `PARFED` | `talks/parley.txt:57`, `:68` | CONTEST IT always ends *APPEAL DENIED* and a fight | upheld (leave) / denied (fight); standing helps |
-| `PARSCW`, `PARGOR`, `PARMER` | `talks/parley.txt:89`, `:121`, `:152` | NO DEAL / REFUSE / I WILL NOT MOVE always fight | a BLUFF: they leave or engage; kills, class and tier move the odds |
-| `SCWTIP` | `encounters/local9.txt:50` | BUY THE BEARING always charts a stash | a stash / a stale bearing (credits gone) |
-| `MERSEER` | `encounters/guild.txt:69` | I'LL RISK IT ends the talk | *"PROFIT. OR PERIL. THE READING WAS SMUDGED"*: a learn or a tracker (6.7) |
-| `KLADUEL` | `encounters/hall.txt:73` | WE DUEL always fights | the Klang sometimes accept a boast (kills) and leave |
-| `SITEDIS` | `talks/sites.txt:58` | HELP always saves them | saved / too late (the medicine spent, no reward) |
+| `EVMINES` | `encounters/debris.txt:19` | THREAD THE FIELD: 3 fuel, always fine | clean / scraped (hull) / holed (hull + a lane); MASTHEAD helps |
+| `EVSTORM` | `encounters/skies.txt:142-143` | PUNCH THROUGH costs fuel; WAIT IT OUT promises "time", costs nothing | punch: fuel, sometimes hull. Wait: subspace fuel burned holding station |
+| `EVLOCKER` | `encounters/debris.txt:61` | always 3 MEDICINE | medicine / spoiled / booby-trapped (hull) |
+| `EVSAFE` | `encounters/debris.txt:80` | always a REPRIEVE | the box / empty |
+| `GORDRILL` | `encounters/mine.txt:18` | TAKE IT AS SCRAP: no consequence | unseen / seen (`rep SPK -1`) |
+| `FEDSPEED` | `encounters/tolls.txt:73` | the hidden sign always costs more | sometimes waived; standing helps |
+| `PARFED` | `talks/parley.txt:57`, `:68` | CONTEST IT always a fight | upheld (leave) / denied (fight); standing helps |
+| `PARSCW`, `PARGOR`, `PARMER` | `talks/parley.txt:89`, `:121`, `:152` | refusing always fights | a BLUFF: leave or engage (kills, class, tier) |
+| `SCWTIP` | `encounters/local9.txt:50` | the bearing always good | a stash / stale (credits gone) |
+| `MERSEER` | `encounters/guild.txt:69` | I'LL RISK IT just ends | a learn, or a TRACKER (6.6) |
+| `KLADUEL` | `encounters/hall.txt:73` | WE DUEL always fights | sometimes a boast is accepted (kills) |
+| `SITEDIS` | `talks/sites.txt:58` | HELP always saves them | saved / too late |
 
-Twelve talks out of about seventy want a roll. None of them needs more
-than three outcomes.
-
----
+Twelve of about seventy talks; none needs more than three outcomes.
 
 ## 3. The design in one paragraph
 
-A choice can end in **`-> ROLL`** instead of a node. Under it, two to four
-**`roll`** lines follow, one for each OUTCOME. An outcome has:
-- a base WEIGHT (0..255);
-- up to two MODIFIERS, each "+/-D when CONDITION holds", where the
-  condition is one of the existing condition ops (or one of four new ones);
-- its own ACTION list;
-- its own NEXT node.
-
-When the choice is taken, its own conditions and actions run first. Then
-TLK works out each outcome's effective weight and draws one byte from
-**THE RUN'S DICE**: the existing `in_hash` of the place and node, XORed
-with a saved per-run counter. It picks an outcome, runs that outcome's
-actions, and goes to its node. The draw is a run-block fact, like a
-purchase. Anything that moves the simulation goes through an event, as
-`fight`/`leave` already do. The black box therefore replays the OUTCOME,
-never the draw. Odds are hidden by default; one flag shows the first
-outcome's chance in the choice's row (an owner decision, 8.1).
-
----
+A choice can end in **`-> ROLL`**: two to four OUTCOMES follow, each a
+base WEIGHT, up to two MODIFIERS ("+/-D when CONDITION holds"), its own
+ACTIONS and NEXT node. The dice are `in_hash` of the place and node, mixed
+with the saved `RRRN_JUMPS` unless the roll is **`PLACE`**: nothing new is
+stored, a visit always rolls the same, a later visit can differ, and a
+`PLACE` roll is exactly `branch`, which folds into it. Odds are **hidden**.
+What moves the simulation rides an event, so the black box replays the
+OUTCOME, never the draw.
 
 ## 4. THE ROLL (PROPOSED)
 
@@ -176,410 +109,370 @@ outcome's chance in the choice's row (an owner decision, 8.1).
     roll 35 [-20 fitted MASTHEAD] : hurt 10 -> SCRAPED
     roll 15 [-10 fitted MASTHEAD] : hurt 20; lose JFUEL 1 -> HOLED
 
-    choice CONTEST IT -> ROLL SHOW
-    roll 20 [+30 ifrep FEDS 4] [+10 ifrep FEDS 8] : leave -> UPHELD
-    roll 80 : rep FEDS -1 -> DENIED
+    choice SEARCH THE HOLD -> ROLL PLACE
+    roll 102 -> FOUND
+    roll 154 -> EMPTY
 
-- `-> ROLL [SHOW]` ends the choice line. The next 2..4 lines must be `roll`
+- `-> ROLL [PLACE]` ends the choice line; the next 2..4 lines are `roll`
   lines.
-- `roll W [MOD]... [: OPS] -> NODE|END`:
-  - `W` is 0..255.
-  - A MOD is `[+D COND ARGS]` or `[-D COND ARGS]`, with D 1..255 and at
-    most two per outcome. COND is any CONDITION op (01h-1Fh, with its
-    source arguments) or a `need`'s `has`.
-  - OPS are ACTIONS only.
-  - An outcome's ops may END the talk (`fight`, `leave`, `dock`,
-    `fillsub`), exactly as a choice's may.
-- The choice's own ops (before `->`) keep today's meaning. Its CONDITIONS
-  grey it. Its ACTIONS run BEFORE the roll, whatever the outcome (the fuel
-  spent to try).
-- **Outcome 1 is the "intended" one.** `SHOW` reports its chance (8.1),
-  and an all-zero roll falls to it (4.3).
+- `roll W [MOD]... [: OPS] -> NODE|END`: W 0..255; a MOD is `[+D COND
+  ARGS]` or `[-D COND ARGS]`, D 1..255, at most two an outcome, COND any
+  condition op (or a `has`); OPS are actions only, and may END the talk as
+  a choice's may.
+- The choice's own ops keep today's meaning: its conditions grey it, its
+  actions run BEFORE the roll whatever the outcome (the fuel spent to try).
+- **Outcome 1 is the intended one**: an all-zero roll falls to it.
 
-### 4.2 The bytes (PROPOSED; `rrtalk.compile`)
+### 4.2 The bytes (`rrtalk.compile`)
 
-One new ACTION, **`roll` 3Ch**, with a new operand kind **`L`** (a length
-byte, then that many bytes of body). It is the LAST op of the choice
-(`--check`). The choice keeps its `db 0, db next` tail, with next =
-outcome 1's node, so that any reader which ignores the roll still has a
-legal edge.
+One new action, **`roll` 3Ch**, with a new operand kind **`L`** (a length
+byte, then that many bytes). It is the choice's LAST op. The choice keeps
+its `db 0, db next` tail with next = outcome 1's node, so a reader that
+ignores the roll still has a legal edge.
 
-| bytes | what |
-|---|---|
-| `db 3Ch, db len` | the op and the body's length (body at most 255) |
-| `db n \| flags` | n = 2..4 outcomes. Bit 7 is `SHOW` |
-| per outcome: `db weight, db next, db nmods` | the base weight, its node (`RRTK_END` 0FFh), modifiers 0..2 |
-| per mod: `db delta, cond op bytes` | delta is signed (-128..+127 after the clamp, `--check`). The condition is `db op` plus its normal operands (`rrtk_olen`) |
-| the outcome's actions, `db 0` | as a choice's |
+The body: `db 3Ch, db len` (at most 255); `db n | flags` (n = 2..4, **bit
+7 `PLACE`**); per outcome `db weight, db next, db nmods`, then per mod `db
+delta` (signed, -128..+127) and the condition's `db op` plus its normal
+operands, then the outcome's actions and `db 0`, as a choice's.
 
-The EVMINES example above costs **27 bytes** of roll, where the choice's
-ops are 4 bytes today (DERIVED). Each outcome node adds about **24 bytes
-of structure plus its words** (SPEC 20.3). Twelve converted talks at about
-two new nodes each come to about **12 x (27 + 2 x 150) = 3.9 KB** across
-the topic store and `REGULUS.ENC` (GUESS: 150 bytes for a short page's
-words). The topic store's KB rounding and `regulus360.img`'s 101 free
-clusters both absorb that. It is still bytes, and the wave reports them.
+EVMINES above costs **27 bytes** of roll against 4 today (DERIVED). Twelve
+converted talks at about two new pages each: **~3.9 KB** across the topic
+store and `REGULUS.ENC` (GUESS: 150 bytes of words a page). Both absorb it;
+the wave reports the bytes.
 
-### 4.3 The draw and the pick (NORMATIVE in `rrtalk.roll`; PROPOSED)
+### 4.3 The draw (NORMATIVE in `rrtalk.roll`)
 
     w[i] = clamp(base[i] + sum(delta of each mod of i whose COND holds), 0, 255)
-    T    = sum(w)                                    (0 .. 1020)
-    x    = in_hash((HERE << 8 | NODE) XOR (DICE x 9E37h))   ; HERE = RRRN_NODE,
-                                                     ; NODE = this node's id,
-                                                     ; DICE = RRRN_DICE
-    t    = (hi(x) x T) >> 8                          (0 .. T-1)
+    T    = sum(w)                                   (0 .. 1020)
+    k    = HERE << 8 | NODE                         ; RRRN_NODE, this node's id
+    if not PLACE: k = k XOR (RRRN_JUMPS << 3)       ; the board's mix (rrtalk.inc:2095)
+    t    = (hi(in_hash(k)) x T) >> 8                (0 .. T-1)
     pick the first i with t < w[0] + .. + w[i];  T = 0 -> outcome 1
-    DICE = (DICE + 1) & 0FFh
 
-`in_hash` is the one routine `branch`, the board and the intel already use
-(`apps/regulus/rrhops.inc`: one LCG step of `rrgal.mix(gseed, b)`). The
-modifiers' conditions are tested by the existing `st_tcond`, with the same
-operand decoding (`st_tdx`). An outcome's actions then run through the
-existing `st_tact` loop, and its node becomes `st_tgoto`.
+`in_hash` is the routine `branch`, the board and the intel already use
+(`apps/regulus/rrhops.inc`). Mods are tested by the existing `st_tcond`;
+the picked outcome's actions run through the existing `st_tact` loop and
+its node becomes `st_tgoto`.
 
-### 4.4 Determinism, the save and the black box
+**Why `RRRN_JUMPS` (checked).** It is saved, changes only at a lane
+crossing (`rrlane.inc:360`, the same step that moves `RRRN_NODE`), and is
+already an `in_hash` input. So with no new byte, CONTINUE, reopening a
+station's talk and quitting before a save all roll the same (the visit is
+stable, as SPEC 23.5.5 wants); a PARLEY or re-hail met in a later visit can
+differ; re-rolling costs a lane crossing, and the owner is indifferent to
+that much save-scumming (8 T2). Accepted: two rolls at the same node index
+of different talks in one visit share a draw.
 
-- **THE RUN'S DICE, `RRRN_DICE`** is PROPOSED as byte 279, the first of
-  the five reserved `RRRN_HOOKS` bytes. The hooks move to 280-283. It
-  starts at 0 in a new run and is saved with the run.
-- A roll is a function of saved state: gseed, HERE, NODE, DICE and the
-  modifiers' state. So:
-  - CONTINUE from a save rolls the same at the same point.
-  - Reopening a station's talk without saving, and quitting before a
-    save, both roll the same again.
-  - A PARLEY met again later rolls fresh, because DICE moved.
-  - An encounter cannot be re-rolled anyway: its place is resolved at
-    the fire (SPEC 23.5.5).
-- **The draw never enters a recording.** A talk runs in mode HOLD,
-  outside the tick. Its run-block edits are not events (SPEC 20.9), and an
-  encounter's segment is LOST from the fire (SPEC 23.5.7). What a roll's
-  outcome does to the SIMULATION rides the events that already carry
-  talk outcomes (`EVT_TALK` for fight/leave), or the one new event in
-  section 5. The recording replays the outcome and never re-draws.
-- **Versions.**
-  - The roll alone moves **`RR_ABI`** only, by one step: a new op, a new
-    operand kind in `rrtalkd.inc`, and a run-block field.
-  - It moves **no `RR_SIMVER`**: no tick rule changes.
-  - It moves **no `GENVER`**: the galaxy is untouched.
-  - It moves **no save version**: the byte was reserved, saved and zero,
-    so an older save reads DICE 0.
-  - `RR_SIMVER` moves once, in the wave that builds hull damage (5.1).
-- **`branch` stays.** It answers a FACT about a place (the barge's hidden
-  panel is there or it is not). The roll answers LUCK. `--check` keeps
-  both.
+**`PLACE` is `branch`, exactly.** With two outcomes whose bases sum to
+256, `t = hi(x)`, so outcome 1 is taken when `hi(in_hash(HERE << 8 |
+NODE)) < W1`: `branch`'s own test, bit for bit. MG2BARGE (102/154) and
+MG5CUSTOMS (128/128) keep their facts unchanged.
 
-### 4.5 The engine (TLK, slot M5; GUESS by analogy with SPEC 20.13's measured spans)
+**The draw never enters a recording.** A talk runs in mode HOLD, outside
+the tick; its run-block edits are not events (SPEC 20.9). What an outcome
+does to the SIMULATION rides `EVT_TALK` or section 5's one new event.
+
+**Versions.** The roll moves `RR_ABI` one step (an op, an operand kind, the
+conditions; `branch` retired). No `RR_SIMVER` (R2 moves it), no `GENVER`,
+no save version: there is no new stored state.
+
+### 4.4 `branch` folds into the roll (the T8 verdict)
+
+| | bytes |
+|---|---|
+| `st_tbranch` + dispatch, removed | **-26** (MEASURED) |
+| `st_troll`'s `PLACE` test (skip the JUMPS mix) | +6 (GUESS) |
+| the two converted talks' data (11-byte roll against 3-byte `branch`) | +16 (DERIVED), topic store / `REGULUS.ENC` |
+
+Net about **-20 bytes resident**, +16 on the disk, one chance mechanism
+instead of two, and `--check`'s branch-only node walk goes. **Fold it**:
+`branch` 34h returns to the reserved list (SPEC 24.11 amended), its
+`rrtalk.py` op and `branch_hash` go, and the two talks are re-authored as
+`-> ROLL PLACE`.
+
+### 4.5 The engine (TLK, to be merged into STN; GUESS from SPEC 20.13's measured spans)
 
 | routine | what | bytes |
 |---|---|---|
-| `st_topnd` | operand kind `L`: `rrtk_olen` 0FFh means "a length byte follows" | +10 |
-| `st_troll` (new) | the weight loop with each mod's `st_tcond`, T, `in_hash`, the multiply and pick, DICE | ~150 |
-| `st_ttake` | after `st_tact` returns from a roll, continue the action loop at the outcome's ops | +14 |
-| `st_tch1` | `SHOW`: `" (NN%)"` after the label, in the same `st_tput` run | ~70 |
+| `st_topnd` | operand kind `L` (`rrtk_olen` 0FFh: a length follows) | +10 |
+| `st_troll` (new) | weights with each mod's `st_tcond`, T, the key with JUMPS or PLACE, `in_hash`, multiply and pick | ~160 |
+| `st_ttake` | continue the action loop at the outcome's ops | +14 |
 | the four new conditions (4.6) | `fitted`, `ifclass`, `iftier`, `ifkills` | ~60 |
-| **total** | | **~300 (230 without `SHOW`)** |
+| `HELPED` (8, T6) | the foot names a `fitted` mod that raised the picked outcome: `HUSH HELPED` | ~60 |
+| `st_tbranch` removed | | -26 |
+| **total** | | **~280** |
 
-The 740 idle bytes absorb it, but the measure is the bytes, not the KB
-rung. The wave reports the span of each routine (`rrbudget`, `os88rdiff`).
-Nothing is kernel-dependent: TLK is a package module, so kern_mega carries
-the same bytes, and nothing here needs a `PKG_MEGA` arm.
+The wave reports each routine's span (`rrbudget`, `os88rdiff`). A package
+module: kern_mega carries the same bytes, no `PKG_MEGA` arm.
 
-### 4.6 Four new CONDITIONS for modifiers (PROPOSED; usable as plain conditions too)
+### 4.6 Four new CONDITIONS (usable as plain conditions too)
 
-| op | code | operands | true when | reason when it greys |
+| op | code | operands | true when | grey reason |
 |---|---|---|---|---|
-| `fitted U` | 12h | u (a UTILITY id by name) | `RRSH_UTIL` holds U in either slot (stock fits included, via `rrship.util_ids`) | `NOT FITTED` |
-| `ifclass C` | 13h | b (a class by name) | `RRSH_CLASS` is C | `WRONG SHIP` |
-| `iftier N` | 14h | b | HERE's danger tier >= N | `NOT HERE` (existing) |
-| `ifkills N` | 15h | v | `RRRN_KILLS` >= N | `NOT NOW` (existing) |
+| `fitted U` | 12h | u (utility by name) | `RRSH_UTIL` holds U (stock fits too, `rrship.util_ids`) | `NOT FITTED` |
+| `ifclass C` | 13h | b | `RRSH_CLASS` is C | `WRONG SHIP` |
+| `iftier N` | 14h | b | HERE's danger tier >= N | `NOT HERE` |
+| `ifkills N` | 15h | v | `RRRN_KILLS` >= N | `NOT NOW` |
 
-A PERK *is* a fitted utility, so `fitted HUSH` also covers "picked the HUSH
-perk". `ifhull` is left out of the first wave: in flight, FLT's block holds
-the hull, and TLK cannot read it without a link field (section 5.1 adds
-one only for writing).
+A PERK is a fitted utility, so `fitted HUSH` covers the perk. `ifhull` is
+left out: in flight FLT's block holds the hull and TLK cannot read it.
 
 ### 4.7 The reference and `--check` (`tools/rrtalk.py`)
 
-- `parse_ops` / `compile` learn `-> ROLL [SHOW]`, `roll` lines and `[...]`
-  mods. `play()` takes a `dice=` (a run's state). `--play NAME 1 roll=2`
-  forces an outcome. `--show` prints every outcome's page.
-- **`--check` refuses**:
-  - a roll that is not the choice's last op, or that has fewer than 2 or
-    more than 4 outcomes;
-  - a mod that is not a condition;
-  - an outcome op that is a condition;
-  - outcome 1 with base 0 and no positive mod;
-  - an outcome `take` with no `has` of its own (write `lose`, 6.3), since
-    an outcome cannot be greyed;
-  - an outcome that ends the talk while giving an item, unless the CHOICE
-    carries the `room` (20.13.1's rule, per outcome);
-  - a body over 255 bytes;
-  - `SHOW` whose label plus `" (NN%)"` passes 23 cells.
-- Every outcome's node is an edge of the graph walk. **`--check` prints
-  each roll's base distribution** beside the byte table.
-- **`rrenc.py catalogue`** writes `roll: <outcome kinds>` in the outcomes
-  column.
-- The playbot (`tools/rrplay.py`) plays rolls through `rrtalk.roll`, so
-  the balance numbers see the costs.
+- `parse_ops`/`compile` learn `-> ROLL [PLACE]`, `roll` lines and `[...]`
+  mods; `play()` takes `jumps=`; `--play NAME 1 roll=2` forces an outcome;
+  `--show` prints every outcome's page.
+- **`--check` refuses**: a roll not last, or with fewer than 2 or more
+  than 4 outcomes; a mod that is not a condition; an outcome op that is a
+  condition; outcome 1 with base 0 and no positive mod; an outcome `take`
+  (write `lose`, 6.3: an outcome cannot be greyed); an outcome that ends
+  the talk giving an item unless the CHOICE carries the `room`; a body
+  over 255 bytes; and each rule of section 6 marked `--check`.
+- `--check` prints each roll's base distribution; `rrenc.py catalogue`
+  writes `roll: <kinds>`; the playbot (`tools/rrplay.py`) plays rolls.
 
-### 4.8 The page (SPEC 20.4; every adapter)
+### 4.8 The page (SPEC 20.4)
 
-- **No new drawing.** The outcome's node draws as any node does.
-- `SHOW` puts its suffix in the label's own run, so each pixel is still
-  written once. That applies on CGA mode 0Dh's 25-cell column, Hercules'
-  42 and VGA's, and a greyed row keeps `A_GREY`'s checker on 1bpp.
-- The figure shown is the one the pick will use. Conditions are tested at
-  draw time, and nothing moves between the draw and Enter (mode HOLD).
-- A negative outcome SAYS itself in the foot strip of the node it goes to,
-  through `st_tleft`'s next bits, exactly as `SHIP FULL: SOME LEFT` does
-  (section 6). The strip's 20 cells bound every phrase: `HULL -20%`,
-  `3 FOOD LOST`, `1 LANE OF FUEL LOST`, `MISSIONS DELAYED 2`.
+**No new drawing**: an outcome's node draws as any node does, on every
+adapter, and the choice row is unchanged (no odds). A negative outcome
+SAYS itself in the foot strip of the node it goes to, through `st_tleft`'s
+next bits, as `SHIP FULL: SOME LEFT` does. The strip's 20 cells bound every
+phrase: `HULL -20%`, `SHIELDS DOWN`, `3 FOOD LOST`, `STANDING: FEDS -1`,
+`TRACKER ON THE HULL`, `HUSH HELPED`.
 
----
+## 5. The one new simulation path: `EVT_HURT` (PROPOSED; id 16, `db kind, db amount`)
 
-## 5. The one new simulation path (PROPOSED)
-
-### 5.1 `EVT_HURT` (id 16, 2 bytes: `db kind, db amount`)
-
-Hull and shield damage happen to FLT's block in flight. SPEC 23.16.4 is
-right that a talk cannot write that block. So damage goes the way a talk
-outcome already reaches the simulation:
-1. TLK adds to a new link field, **`RRSL_HURT`** (2 bytes: kind and
-   amount, saturating; `RRSL_SIZE` 70 -> 72).
-2. FLT's next tick takes it as it takes `RRSL_TALK`: it records
-   `EVT_HURT` and applies `rrsim.apply_hurt`.
+A talk cannot write FLT's block (SPEC 23.16.4), so damage goes the way a
+talk outcome already reaches the simulation: TLK adds to a new link field
+**`RRSL_HURT`** (kind, amount, saturating; `RRSL_SIZE` 70 -> 72), and FLT's
+next tick takes it as it takes `RRSL_TALK`, records `EVT_HURT` and applies
+`rrsim.apply_hurt`.
 
 | kind | applies |
 |---|---|
-| 1 HULL | `hull -= min(amount% x hull_max / 100, hull - 1)`: **never lethal**. SCR's `nv_breach` then breaches by the existing rule (SPEC 19.5.1) on the next SYSTEM frame |
-| 2 SHIELD | `shield -= amount% x shield_max / 100` (floor 0). Recharges free, so it bites only before a `fight` |
-| 3.. | reserved for the second set (6.7-6.9) |
+| 1 HULL | `hull -= min(amount% x hull_max / 100, hull - 1)`: **never lethal**. It **may breach a hold cell**: SCR's `nv_breach` breaches by the existing rule (SPEC 19.5.1) on the next SYSTEM frame |
+| 2 SHIELD | `shield -= amount% x shield_max / 100`, floor 0; only ever with a `fight` (6.2) |
+| 3 TRACK | the tracker's in-flight effect on NAV's interception odds (6.6) |
+| 4 JAM | an active utility's slot offline in flight (6.7) |
 
-- **Docked** (`RRRN_DOCK` non-zero), the ship record is ahead of the
-  flight (SPEC 20.13.1). TLK writes `RRSH_HULL` directly, with the same
-  floor, as REPAIRS writes it upward. SHIELD docked is a no-op.
-- `--check` refuses `hurt` in a talk that can reach `dock` after it.
-  Otherwise a pending link value would be dropped at the mode change.
-- Ordering: when `fight` ends the same choice, FLT records `EVT_HURT`
-  before `EVT_TALK` in the same tick. You are ambushed already damaged.
-- **`RR_SIMVER` 54 -> 55**, by precedent: `EVT_TALK` 38, `EVT_SALVAGE` 39,
-  `EVT_PODBACK` 45 and `fillsub` 53 each stepped it. No existing
-  recording's ticks move, because none carries id 16. A new recording,
-  `tests/regulus/hurt-wren-s1.rrc`, pins it.
-- **Bytes (GUESS)**:
-  - FLT +45 (`fl_tlink` takes and records, the apply);
-  - TLK +40 (the op, the docked branch, the foot);
-  - `rrsim` the apply and its hook.
-
----
+- **Docked** (`RRRN_DOCK` non-zero) the ship record is ahead of the flight
+  (SPEC 20.13.1): TLK writes `RRSH_HULL` directly with the same floor;
+  SHIELD docked is a no-op.
+- `--check` refuses `hurt` in a talk that can reach `dock` after it (a
+  pending link value would be dropped at the mode change).
+- When `fight` ends the same choice, FLT records `EVT_HURT` before
+  `EVT_TALK` in the same tick: you are ambushed already damaged.
+- **`RR_SIMVER` 54 -> 55**, by precedent (`EVT_TALK` 38, `EVT_SALVAGE` 39,
+  `EVT_PODBACK` 45, `fillsub` 53). No recording carries id 16, so none
+  moves; `tests/regulus/hurt-wren-s1.rrc` pins the new one. Kinds 3 and
+  4 are new sim rules too: R4 steps `RR_SIMVER` again (55 -> 56).
+- Bytes (GUESS): FLT +45, TLK +40, and `rrsim`'s apply.
 
 ## 6. MINOR NEGATIVE OUTCOMES (PROPOSED)
 
-**What "minor" means here**, as a rule `--check` and review hold:
-- The cost is recoverable at the next dock for less than about one
-  encounter's reward at that tier (`ms_scale`'s V0).
-- It is never lethal.
-- It never strands the run (jump fuel stays at 1 lane or more).
-- It never soft-locks: a fine can always be paid or worked off.
-- It is always SAID in the strip.
+**"Minor"**, as `--check` and review hold it: recoverable at the next dock
+for less than about one encounter's reward at that tier; never lethal;
+never strands the run; never soft-locks; never touches MISSION CARGO;
+always SAID in the strip. Severity sits in the op's amount, with a
+source-level cap (**placeholders under the balance pass**, 8 T7).
 
-Severity sits in the op's amount, and each op has a source-level cap.
+| # | outcome | op | rides on | bytes (GUESS) | the player sees | cap |
+|---|---|---|---|---|---|---|
+| 6.1 | **HULL** | `hurt N` 3Dh (N% of max) | 5's kind 1; breach and REPAIRS as today | TLK 40, FLT 45 | `HULL -N%`; a breach note if one is crossed | 30% |
+| 6.2 | **SHIELD DRAIN, with a fight** | `drain N` 3Eh | 5's kind 2 | TLK 12, FLT 15 | `SHIELDS DOWN`, then the fight | 100% |
+| 6.3 | **CARGO OR FUEL LOST** | `lose RES N` 3Fh | `st_tgood`'s take (bare first); `RRSL_PSTAT` for the mass; `takefuel` for subspace | TLK 40 | `3 FOOD LOST`, `1 LANE OF FUEL LOST`, `NOTHING TO LOSE` | goods 999, things 1 |
+| 6.4 | **STANDING** | `rep F -D`, plus `F` = `SPK` (0FFh): the speaker's faction | `RRRN_STAND`, prices, BARRED (SPEC 24.10) | TLK 15 | `STANDING: FEDS -1` | -2 |
+| 6.5 | **CREDITS** | existing `takecr` (floors at 0) | - | 0 | the text names the figure | V0 |
+| 6.6 | **TRACKER** | `track` 40h | NAV's interception `odds` x5/4 (WARHORN's path, SPEC 17.8); in flight 5's kind 3 | NAV 25, lane 12, TLK 15, HUD 15 | HUD status `T`; `TRACKER ON THE HULL` | 2 lanes |
+| 6.7 | **JAM** | `jam SLOT` 41h | derive skips the slot (`rrderive.inc`); NAV's terms read at launch; FLT's active ones 5's kind 4 | derive 15, TLK 25, OUTFIT/HUD `OFF` 30, FLT 30, dock clear 10 | `MASTHEAD OFFLINE` | until a dock |
+| 6.8 | **DEBT** | `debt V` 42h | collected at the next dock of the creditor's faction | TLK 20, STN 55, strip 10 | `DEBT 120 CR` in that station's foot | V0 |
+| 6.9 | **STOLEN ITEM** | `pinch` 43h | `st_tgood`'s take by rank, reversed | TLK 40 | `TUSK STOLEN` | 1 thing |
+| 6.10 | **AMMUNITION** | `unrack N` 44h | the ship record's `rsv` | TLK 30 | `12 ROUNDS LOST` | half the reserve |
 
-| # | outcome | op (PROPOSED) | rides on | new state | bytes (GUESS) | save | the player sees | cap |
-|---|---|---|---|---|---|---|---|---|
-| 6.1 | **HULL DAMAGE** | `hurt N` 3Dh (N% of max, 1..30) | 5.1's event; the existing breach and REPAIRS (2 CR a point, SPEC 19.5) | none (hull is saved) | TLK 40, FLT 45 | - | `HULL -N%`, then the HUD's hull bar; a breach note if it crosses a threshold | 30% |
-| 6.2 | **SHIELD DRAIN** | `drain N` 3Eh | 5.1, kind 2 | none | TLK 12, FLT 15 | - | `SHIELDS DOWN`. Pairs with an outcome's `fight` (an ambush) | 100% |
-| 6.3 | **CARGO OR FUEL LOST** (spoiled, jettisoned, a leak) | `lose RES N` 3Fh: `take` with a floor - as many as held, up to N, no `has` needed; `lose JFUEL` stops at 1 lane | `st_tgood`'s take (bare first, SPEC 20.13.1); `RRSL_PSTAT` for the mass; `takefuel` for subspace | none | TLK 35 | - | `3 FOOD LOST`, `1 LANE OF FUEL LOST`, `NOTHING TO LOSE` | goods 999, things 1, JFUEL leaves 1 |
-| 6.4 | **STANDING LOSS** | existing `rep F -D`, plus `F` = `SPK` (0FFh): the speaker's faction (the station's, the pilot's, the encounter's `ER_SFAC`) | `RRRN_STAND`, prices and BARRED (SPEC 24.10) | none | TLK 15 (the `SPK` resolve) | - | `STANDING: FEDS -1` (the strip; it is silent today) | -2 a roll |
-| 6.5 | **A DELAY** (the cost EVSTORM promises) | `delay N` 40h: every open CROSS-SYSTEM mission's `ML_LANES` less N (floor 1; NAV's arrival lapses it as now) | the missions' lapse count (SPEC 24.7) | none | TLK 35 | - | `MISSIONS DELAYED N`. With no mission open: `NO TIME LOST` | 3 |
-| 6.6 | **A FINE YOU CANNOT REFUSE** | existing `takecr` (floors at 0) | - | none | 0 | - | the text names the figure | `$0` |
-| 6.7 | **A TRACKER ON THE HULL** | `track` 41h, `untrack` 42h | NAV's interception `odds` byte (SPEC 17.8, 12.7.12: WARHORN's x5/4 path). In flight, 5.1's event kind 3 | 1 bit of `RRRN_TFX` (PROPOSED, byte 280) | NAV 25, TLK 20, STN REPAIRS row 50 | - | the HUD's status letter `T`; REPAIRS offers SWEEP for a fee; a Local 9 talk sells one | - |
-| 6.8 | **A UTILITY KNOCKED OFFLINE** until repaired | `jam SLOT` 43h | derive skips the slot (`rrderive.inc`: HAUBERK, QUIVER, SQUIRE, MANTLE). NAV's terms (HUSH, WARHORN, MASTHEAD, GLEANER) are read at the launch. FLT's active ones (event kind 4) | 2 bits of `RRRN_TFX` | derive 15 (paid in each includer), TLK 25, STN REPAIRS 50, OUTFIT/HUD `OFF` 30, FLT 30 | - | `MASTHEAD OFFLINE`; OUTFIT shows the slot `OFF`; REPAIRS fixes it | until a dock |
-| 6.9 | **A DEBT** (fined, cannot pay) | `debt v` 44h | collected at the next dock at a station of that faction: `min(credits, debt)`, the rest left owing and `rep -1` (the BARRED door, SPEC 24.10, `st_mbar`) | `RRRN_DEBT` dw + creditor nibble in `RRRN_TFX` | TLK 25, STN 80 | - | the station's foot `DEBT 120 CR`; the log page's last row | V0 |
-| 6.10 | **AN ITEM STOLEN** | `pinch` 45h: the most valuable UNFITTED thing in the hold (the armoury's instance first; `rrship.up_value`) | `st_tgood`'s take by rank, reversed | none | TLK 40 | - | `TUSK STOLEN` | 1 thing |
-| 6.11 | **AMMUNITION LOST** | `unrack` 46h: the ALT mount's ready rack emptied (the reserve stays); flares to 0 | docked: the record. In flight: 5.1, kind 5 (as `EVT_RELOAD`'s racks) | none | TLK 20, FLT 20 | - | `RACK JAMMED: 0 READY` | the rack, never the reserve |
+**6.2 shield drain only with a fight.** `--check` refuses a `drain` whose
+op list (choice or outcome) has no `fight` after it. The words must say
+what is coming (*"THEIR FIRST VOLLEY TAKES YOUR SHIELDS"*): a review rule
+in SPEC 20.14's author's guide, since no check reads intent.
 
-**Not proposed.**
-- **Crew injury and morale**: there is no crew (2.5).
-- **Sensor jamming** as a system of its own: it is `jam` on MASTHEAD
-  (6.8).
-- **A WANTED flag** separate from standing: standing at `REP_BAR` already
-  bars docking, and 6.7's tracker is the "they know where you are" half.
-- **Raising ARRIVAL-event odds** with a tracker: SPEC 23.5.2 makes the
-  arrival roll a pure function of the place, and the owner's
-  "resolved"/repeat rules lean on that.
+**6.3 floors and mission cargo.** `lose` takes as many as held up to N.
+**JFUEL leaves 1 lane, SFUEL 2 units** (placeholder). **Mission cargo is
+never lost**, twice over: `--check` refuses `lose MCARGO` and any
+`I_MSN<n>` item, and the engine's take skips the `I_MSN0..` range (~4
+bytes); `pinch` (6.9) shares the skip.
 
-**State.**
-- 6.1-6.6 need nothing new.
-- 6.7-6.9 need the PROPOSED byte `RRRN_TFX` (280: bit 0 tracker, bits 1-2
-  the jammed utility slots, bits 4-6 the debt's creditor faction) and
-  `RRRN_DEBT` (281-282, a dw).
-- With `RRRN_DICE` (279) that is four of the five reserved `RRRN_HOOKS`
-  bytes, with **one left (283)**. Spending reserved bytes moves no save
-  version (4.4). The alternative is to append to the saved part at
-  REGULUS.SAV v15 (an owner decision, 8.4).
+**6.6 tracker.** Auto-disposes: a 2-bit count, set to **X = 2** by
+`track`, decremented where `RRRN_JUMPS` is `inc`ed (`rrlane.inc:360`). So
+it rides the rest of this system and the next one, then falls off by
+itself, with no REPAIRS SWEEP row (STN 50 bytes saved). Clearing on
+leaving the system is a few bytes simpler but makes a tracker placed just
+before a jump cost nothing.
 
-**RECOMMENDED FIRST SET: 6.1 HULL, 6.3 LOSE, 6.4 the speaker's STANDING,
-6.5 DELAY** (and 6.2, which costs about 27 bytes on 6.1's event). Together
-they cover the twelve talks of 2.6:
+**6.7 jam** clears free at the next dock, so no REPAIRS row either.
 
-| talk | outcomes |
-|---|---|
-| EVMINES | hurt, lose JFUEL |
-| EVSTORM | drain + hurt; delay |
-| EVLOCKER | lose MEDICINE / hurt |
-| GORDRILL | rep SPK |
-| FEDSPEED, PARFED | rep, leave/fight |
-| the bluffs | leave/fight |
-| SCWTIP, SITEDIS, EVSAFE | the outcome's absence (no give) |
-| MERSEER | learn / nothing |
+**6.8 debt - priced at ~85 bytes resident plus 3 saved: cheap; last in
+R4.** Collected ONCE, at the next dock at a station of the creditor's
+faction: `min(credits, debt)` is taken, any remainder FORGIVEN at `rep -1`,
+and the debt is gone. No interest and no second collection, so it can
+never ratchet a faction into BARRED.
 
-They need one event and no new run state but the dice. Total, about
-**TLK +430, FLT +60** (GUESS; 4.5 + 5.1 + 6.1-6.5).
+**6.9 stolen item, rarely**: the most valuable UNFITTED, non-mission thing
+in the hold (`rrship.up_value`). `--check` counts `pinch` across the whole
+corpus (topic store and `REGULUS.ENC`) and refuses more than **2** talks.
 
-The second set, **6.7 TRACKER, 6.8 JAM, 6.9 DEBT**, is the richer one.
-Each needs a small system (state, a REPAIRS row, a HUD or OUTFIT mark) and
-touches STN or NAV. 6.10 and 6.11 are cheap but thin. Take them when a
-talk asks.
+**6.10 ammunition - priced at ~30 bytes, no event: cheap; keep.** It takes
+`min(N, rsv / 2)` from the first mount with a reserve and never touches
+the RACK or the flares, so it can never reach zero rounds; the floor is
+one shift. It is cheap only because the reserve is the ship record's `rsv`
+in flight too (SPEC 12.7.8, refilled into the rack by `EVT_RELOAD`); R4
+checks that first, and **if an in-flight write needs an event kind, 6.10
+is dropped**, as the owner allowed.
 
----
+**Not proposed**: a DELAY (dropped, 8 T5); crew injury or morale (no
+crew); sensor jamming of its own (`jam` on MASTHEAD); a WANTED flag
+(`REP_BAR` and the tracker cover it); a tracker raising ARRIVAL-event
+odds (SPEC 23.5.2 makes that roll a pure function of the place).
+
+**State.** 6.1-6.5 and 6.9-6.10 need none. 6.6-6.8 need one new field,
+**`RRRN_TALKX`** (4 bytes): `db` bits 0-1 the tracker's lanes, bits 2-3 the
+jammed utility slots, bits 4-6 the creditor faction; `db 0`; `dw` the
+debt. Per the owner (8 T4) it is laid out properly in the RUN block's
+saved part at **REGULUS.SAV v15** rather than squeezed into `RRRN_HOOKS`,
+which stays reserved. The offset is fixed in R4 against the RUN block as
+it then stands (REGULUS-SHARED-RAM-PLAN may move it).
 
 ## 7. Waves and stories (PROPOSED)
 
-Per CLAUDE.md's Testing rule:
-- Each wave verifies on the HOST: `make`, `make regulus`, `make mega`,
-  `rrtalk.py --check`/`--selfcheck`, `rrenc.py --selfcheck`, and the
-  `tools/rrbudget.py` spans.
-- Each wave NAMES its rows.
-- The emulator rows run **once, after the last wave**, as one deduplicated
-  `os88test.py soak -k ...` union.
-- Every new check has a **red arm**, a deliberate break that must turn it
-  red.
+Per CLAUDE.md's Testing rule: each wave verifies on the HOST (`make`,
+`make regulus`, `make mega`, `rrtalk.py --check`/`--selfcheck`,
+`rrenc.py --selfcheck`, `tools/rrbudget.py`'s spans) and NAMES its rows;
+the emulator rows run **once, after the last wave**, as one deduplicated
+union. Every new check has a **red arm**, a deliberate break that must
+turn it red.
 
-### Wave R1 - THE ROLL (no new negatives)
-- [ ] SPEC 20.14 written first: 4.1-4.8 pinned. 20.5, 23.8 and 24.11's
-      tables amended (`roll` 3Ch, kind `L`, conditions 12h-15h,
-      `RRRN_DICE`).
-- [ ] `rrtalk.py`: the source, the bytes, `roll()`, `play(dice=)`, the
-      `--check` rules, the distribution print. `rrenc.py catalogue`'s
-      `roll:` column.
-- [ ] TLK: `st_troll`, `st_topnd`'s `L`, `st_ttake`'s continue, `SHOW`, the
-      four conditions. `rrabi.inc`: `RRRN_DICE`. `RR_ABI` 143 -> 144.
-- [ ] Content using only EXISTING ops:
-      - PARFED's CONTEST IT (`ifrep FEDS` mods);
-      - FEDSPEED's SIGN;
-      - the three bluffs (`ifkills`, `ifclass`, `iftier` mods; leave or
-        fight);
-      - KLADUEL's boast;
-      - SCWTIP, SITEDIS, EVSAFE (the empty outcome).
+### Wave R1 - THE ROLL
+- [ ] SPEC 20.14 written first (4.1-4.8). 20.5, 23.8 and 24.11 amended:
+  `roll` 3Ch, kind `L`, `PLACE`, conditions 12h-15h, `branch` 34h back to
+  reserved.
+- [ ] `rrtalk.py`: source, bytes, `roll()`, `play(jumps=)`, the `--check`
+  rules, the distribution print; `branch` and `branch_hash` removed.
+  `rrenc.py catalogue`'s `roll:` column.
+- [ ] TLK (to be merged into STN): `st_troll`, `st_topnd`'s `L`,
+  `st_ttake`'s continue, the four conditions, `HELPED`; `st_tbranch`
+  removed. `RR_ABI` 143 -> 144.
+- [ ] Content on EXISTING ops: PARFED, FEDSPEED, the three bluffs, KLADUEL,
+  SCWTIP (`takecr`), SITEDIS, EVSAFE; MG2BARGE and MG5CUSTOMS re-authored as
+  `-> ROLL PLACE`.
 - [ ] Checks:
-      - **`rrtalk --selfcheck`**: parse/compile round trip, every refusal
-        of 4.7. Red arms: a roll not last, a mod that is an action, an
-        outcome `take` with no `has`, outcome 1 all-zero.
-      - **`t_regulus_talk`** (row `t_regulus_talk`): each converted talk
-        played on every outcome forced. The pick over all 256 `hi(x)`
-        values gives each outcome exactly its `w x 256 / T` share, by
-        counting (no sampling). Red arm: the pick's `<` written `<=`.
-      - **`t_regulus_stn`** (row `regulus-hold-exact`, which holds the
-        assembled engine to the reference): `st_troll` against
-        `rrtalk.roll` over 600 random states (standing, utilities,
-        class, kills, tier, HERE, NODE, DICE). The outcome index, DICE
-        after, and the outcome's actions applied must all be equal. Red
-        arms: DICE not advanced; a mod tested against the wrong outcome;
-        T = 0 not picking outcome 1.
-      - **`t_regulus_save`**: DICE survives save and CONTINUE. Red arm:
-        the byte outside the saved part.
-      - **`t_regulus_enc`** / `regulus-enc-exact`: the converted
-        encounter chunks round trip, and THE RUN'S RAM still loads within
-        17,488 bytes.
+  - **`rrtalk --selfcheck`**: round trip and every refusal of 4.7. Red arms:
+    a roll not last; a mod that is an action; an outcome `take`; outcome 1
+    all-zero.
+  - **`t_regulus_talk`**: each converted talk on every outcome forced; the
+    pick over all 256 `hi(x)` gives each outcome exactly `w x 256 / T`, by
+    counting. **PLACE equals the old `branch`** on MG2BARGE and MG5CUSTOMS
+    for every HERE and JUMPS. Red arms: the pick's `<` written `<=`; `PLACE`
+    ignored (the fact moves with JUMPS).
+  - **`t_regulus_stn`** (row `regulus-hold-exact`): `st_troll` against
+    `rrtalk.roll` over 600 random states (standing, utilities, class, kills,
+    tier, HERE, NODE, JUMPS, PLACE): outcome, actions and `HELPED` equal.
+    Red arms: JUMPS not mixed; a mod tested against the wrong outcome; T = 0
+    not picking outcome 1.
+  - **`t_regulus_enc`** / `regulus-enc-exact`: the converted chunks round
+    trip and THE RUN'S RAM still loads within 17,488 bytes.
 
-### Wave R2 - HULL AND SHIELD (`EVT_HURT`, `RR_SIMVER` 55)
+### Wave R2 - HULL, and SHIELD WITH A FIGHT (`EVT_HURT`, `RR_SIMVER` 55)
 - [ ] SPEC 20.14 and 17.14 amended: the event, `RRSL_HURT`, the docked
-      write, the floor.
-- [ ] `rrsim` (`EVT_HURT`, `apply_hurt`), `rrnav`'s hook. FLT: take,
-      record, apply. TLK: `hurt`, `drain`, the strip.
-- [ ] Content: EVMINES, EVLOCKER, EVSTORM's punch.
+  write, the floor, the breach, the drain-with-fight rule.
+- [ ] `rrsim` (`EVT_HURT`, `apply_hurt`), `rrnav`'s hook; FLT take, record,
+  apply; TLK `hurt`, `drain`, the strip.
+- [ ] Content: EVMINES, EVLOCKER's trap, EVSTORM's punch, the bluffs' engage
+  outcome with `drain`.
 - [ ] Checks:
-      - **`t_regulus_sim`** (row `t_regulus_sim`): `hurt-wren-s1.rrc`
-        replays to its CRC. Red arms: the floor removed (a hull of 0);
-        the event applied a tick late.
-      - **`t_regulus_talk`**: docked hurt writes the record. In flight
-        it writes the link, never the record. Red arm: the in-flight
-        record write.
-      - `--check` refuses `hurt` before a reachable `dock`. Red arm: a
-        fixture talk with one.
-      - `rrbudget`'s FLT and TLK spans reported.
+  - **`t_regulus_sim`**: `hurt-wren-s1.rrc` replays to its CRC. Red arms:
+    the floor removed (hull 0); the event applied a tick late.
+  - **`t_regulus_talk`**: docked `hurt` writes the record, in flight only
+    the link. Red arm: an in-flight record write.
+  - **`--check`** refuses `hurt` before a reachable `dock`, and `drain` with
+    no `fight`. Red arms: a fixture with each, passing.
 
-### Wave R3 - LOSE, STANDING, DELAY
-- [ ] `lose` (with JFUEL's floor), `rep SPK`, `delay`. The strip's words.
-- [ ] Content: EVMINES' lane, EVLOCKER's spoiled medicine, GORDRILL,
-      EVSTORM's wait, MERSEER.
+### Wave R3 - LOSE, STANDING, CREDITS
+- [ ] `lose` with its floors and the mission-goods skip; `rep SPK`; the
+  strip's words. (`takecr` exists.)
+- [ ] Content: EVMINES' lane, EVLOCKER's spoiled medicine, EVSTORM's wait
+  (`lose SFUEL`), GORDRILL, FEDSPEED's fine.
 - [ ] Checks:
-      - **`rrtalk --selfcheck`**: `lose` takes what is there and says
-        `NOTHING TO LOSE` on an empty hold; JFUEL stops at 1 lane. Red
-        arm: the floor removed strands a fixture run (`rrship` stranded
-        rule).
-      - **`t_regulus_stn`**: `lose` against the reference over random
-        holds, `delay` against `rrmsn`'s log. Red arm: an in-system
-        mission delayed.
-      - **`t_regulus_msn`**: a delayed mission lapses at NAV's arrival
-        as `rrmsn` says.
+  - **`rrtalk --selfcheck`**: `lose` takes what is there, `NOTHING TO LOSE`
+    on an empty hold, JFUEL stops at 1 lane, SFUEL at 2; `lose MCARGO`
+    refused. Red arms: the JFUEL floor removed strands a fixture run; `lose
+    MCARGO` passes.
+  - **`t_regulus_stn`**: `lose` against the reference over random holds that
+    include `I_MSN` crates. Red arm: the engine's skip removed takes a
+    crate.
 
-### Wave R4 - the second set (the owner picks which of 6.7-6.11)
-- [ ] Each one: its SPEC rows, its state byte, its REPAIRS/HUD mark, and
-      its own red arm (a tracker not cleared by the sweep; a jammed slot
-      still counted by derive; a debt not collected at the dock).
+### Wave R4 - TRACKER, JAM, then DEBT, STOLEN, AMMUNITION (REGULUS.SAV v15)
+- [ ] `RRRN_TALKX` at v15; SPEC 20.14 and 24's save table amended.
+- [ ] TRACKER (NAV odds, the lane decrement, HUD `T`, 5's kind 3); JAM
+  (derive, OUTFIT/HUD `OFF`, the dock clear, 5's kind 4); then DEBT, `pinch`
+  (with the corpus count), `unrack` (after confirming 6.10's in-flight
+  `rsv`).
+- [ ] Content: MERSEER's tracker, MG5CUSTOMS' TRACKER node, the rest as each
+  lands.
+- [ ] Checks, one red arm each:
+  - **`t_regulus_save`**: `RRRN_TALKX` survives save and CONTINUE. Red arm:
+    the field outside the saved part.
+  - **`t_regulus_stn`**: the tracker gone after exactly 2 crossings (red
+    arm: no decrement); a jammed slot not counted by derive (red arm:
+    counted) and cleared at the dock (red arm: still set); the debt
+    collected once and forgiven at `rep -1` (red arm: a second collection);
+    `unrack` never reaches zero (red arm: the halving removed).
+  - **`--check`**: a third `pinch` talk refused (red arm: it passes).
 
 ### Wave R5 - the final pass (once)
-- [ ] `make`, `make mega`, `make regulusdisk`. `regulus360.img`'s
-      clusters reported.
-- [ ] A **new row `regulus-roll`** (`tests/regulusroll.py`, soak, MartyPC
-      on CGA, Hercules and VGA, through `os88ui`):
-      - a converted PARFED taken at a forced DICE: the outcome node and
-        the `SHOW` row equal to `rrtalk.page`, each row's cells written
-        once;
-      - EVMINES' SCRAPED: the HUD's hull after the talk closes equal to
-        `rrsim.apply_hurt`.
-      Red arm: DICE forced to the other outcome.
-- [ ] The union, once:
-  `os88test.py soak -k regulus-roll -k regulus-talk -k regulus-feast
-  -k regulus-enc-fifty -k regulus-enc-exact -k regulus-hold-exact
-  -k regulus-msn-exact -k t_regulus_talk -k t_regulus_sim`. The kern_mega
-  legs are the rows' own where they have them.
-- [ ] CATALOGUE regenerated. SPEC 23.16.4's "hull damage: not done"
-      paragraph and 23.17.4 amended to point here. This plan moves to
-      `completed/`.
+- [ ] `make`, `make mega`, `make regulusdisk`; `regulus360.img`'s clusters
+  reported.
+- [ ] A **new row `regulus-roll`** (`tests/regulusroll.py`, soak, MartyPC on
+  CGA, Hercules and VGA, through `os88ui`): a converted PARFED at a forced
+  JUMPS, its outcome node equal to `rrtalk.page` with each cell written
+  once; EVMINES' SCRAPED, the HUD's hull after the talk equal to
+  `rrsim.apply_hurt`. Red arm: JUMPS forced to the other outcome.
+- [ ] The union, once: `os88test.py soak -k regulus-roll -k regulus-talk -k
+  regulus-feast -k regulus-enc-fifty -k regulus-enc-exact -k
+  regulus-hold-exact -k regulus-msn-exact -k t_regulus_talk -k t_regulus_sim
+  -k t_regulus_save`. kern_mega legs are the rows' own where they have them.
+- [ ] CATALOGUE regenerated; SPEC 23.16.4's "hull damage: not done" and
+  23.17.4 point here; this plan moves to `completed/`.
 
----
+## 8. Decided (the owner, 2026-12-10)
 
-## 8. Open decisions for the owner
+- **T1 odds: HIDDEN.** *"Since the roll could be 'outcome1' vs 'outcome2'
+  and not just 'good outcome, bad outcome' - we'd have to show both
+  possible results to be worth showing a percent."* `SHOW`, its ~70 bytes
+  and its `--check` rule are gone; the choice's words convey the risk.
+- **T2 dice: place-tied, no new stored counter.** Place-tied is "fine and
+  free"; a stored counter only makes save-scumming easier, and he is
+  indifferent to it. `RRRN_DICE` is dropped; JUMPS is mixed in (4.3).
+- **T3: talk damage MAY breach a hold cell** by the existing rule; never
+  lethal stays.
+- **T4: save versions do not matter** (no saves exist yet): new state is
+  laid out properly at REGULUS.SAV v15 (6, State).
+- **T5: the second set** is the owner's list (section 6): hull; shield
+  drain only with a fight, said in the text; cargo and fuel loss with fuel
+  floors and *never* mission cargo; standing; credits; tracker,
+  auto-disposing; jam; debt only if cheap; stolen item, rarely; ammunition,
+  never to zero. **Delay dropped**: *"it might make missions
+  uncompletable"*; the lanes-past rule clears old missions, it does not
+  penalise.
+- **T6: a fitted utility or perk that helped MAY be named** (`HUSH
+  HELPED`). Taken (4.5).
+- **T7: the caps are placeholders.**
+- **T8 (left to this plan, decided by bytes): `branch` folds into the
+  roll** as `PLACE` (4.4): ~20 bytes saved.
 
-1. **Show the odds?**
-   - (a) Hidden, the text alone hinting. This is the default here.
-   - (b) `SHOW`, per roll, `LABEL (60%)`: outcome 1's chance, with the
-     modifiers in it.
-   - (c) Words instead of a figure (`LIKELY`, `EVEN`, `RISKY`).
+## 9. Still open for the owner
 
-   The recommendation is (a) with (b) available for the gambles the text
-   presents as gambles (CONTEST IT, a bluff).
-2. **The dice.**
-   - The run's counter (4.4, recommended): fresh each roll, not
-     re-rollable by reloading.
-   - The place hash `branch` uses: a parley at one node always ends the
-     same.
-   - The run clock: re-rollable by timing.
-3. **Can talk damage breach a hold cell?** As proposed, yes, by the
-   existing rule, after the talk. It is never lethal. A stricter version
-   floors talk damage at the next breach threshold.
-4. **Spend `RRRN_HOOKS`** (four of five bytes, no save version), or
-   append the second set's state at **REGULUS.SAV v15**?
-5. **Which second-set outcomes?** Tracker, jam, debt, stolen item,
-   ammunition. Recommended order: TRACKER (the fiction already has one in
-   `MG5CUSTOMS`), DEBT, then JAM.
-6. **Modifier feedback**: should the result's strip name what helped
-   (`HUSH HELPED`, ~60 bytes of TLK), or stay silent?
-7. **The caps** of section 6: 30% hull a roll, 3 lanes of delay, -2
-   standing a roll, JFUEL's 1-lane floor. These are placeholders under the
-   balance pass, like every V0.
-8. **`branch`** stays the place-fact chance (recommended). The
-   alternative is to retire it into a two-outcome roll.
+1. **Tracker length X = 2 lanes** (6.6): right, or should it drop on
+   leaving the system?
+2. **Jam clears free at the next dock** (6.7), rather than a paid REPAIRS
+   row: is a flight's worth of a lost utility enough cost?
+3. **Debt is collected once, the rest forgiven at `rep -1`** (6.8): is a
+   forgiven remainder acceptable, or should it stay owing (which costs
+   more bytes and risks a BARRED ratchet)?
