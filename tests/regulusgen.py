@@ -2588,6 +2588,39 @@ def rehail_dock(m, p, tag):
             pass
 
 
+def hail_dock(m, p, tag):
+    """C at a station NOT YET GREETED this run, then its opener's REQUEST
+    CLEARANCE, CLEARED's DOCK -> STATION. A run greets a station (its node
+    and POI, RRRN_STNS) at its first docking, so the first C there is the
+    station's HAIL (REGULUS-SPEC 20.7, 21.3): its faction's STN talk at
+    HAIL<1 + (mix(sysseed, poi + 1) >> 8) mod 3> - SCR's nv_tkstn - and not
+    rehail_dock's REHAIL. A mission's step at a system the run never docked
+    in (24.4.1.1's forward routes: m3's claim in the rival's system) is
+    this case. Checks the talk block on the way."""
+    import rrfac as F
+    import rrtalk as TK
+    NK.key(p, "KeyC", "C: the station's hail")
+    p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "the hail (HOLD)", 20.0)
+    p.wait_ticks(6)
+    tb = state_read(m, p, K["RRST_TALK"], 4)
+    poi = tb[K["RRTB_SID"]]
+    sy = state_read(m, p, K["RRST_SYS"], 16 + 16 * (poi + 1))
+    fac = sy[16 + 16 * poi + 10]
+    name = F.talk_tables()[0][fac if fac < F.F_N else 0]
+    v = (G.mix(struct.unpack("<H", sy[10:12])[0], poi + 1) >> 8) % F.HAILS
+    want = TK.START(name, "HAIL%d" % (v + 1))
+    check(tb[K["RRTB_SPK"]] == K["RRTS_STN"] and tb[K["RRTB_NODE"]] == want,
+          "%s: C at an ungreeted station: the talk's speaker %d, node %d (want a station's, "
+          "its faction's HAIL%d %d)" % (tag, tb[K["RRTB_SPK"]], tb[K["RRTB_NODE"]], v + 1, want))
+    for _ in range(6):
+        NK.key(p, "Enter", "Enter: the text out, REQUEST CLEARANCE, DOCK")
+        try:
+            p.wait(lambda d: d["mode"] == K["RRMO_STATION"], "STATION", 6.0)
+            break
+        except M.MartyError:
+            pass
+
+
 def dock_f10(m, p, tag, meta):
     """The DOCK in a run (RR_ABI 72, 17.10; was 18.22's F10 in the placeholder
     dock): C at the greeted station - its faction's RE-HAIL since RR_ABI 98

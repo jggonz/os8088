@@ -382,7 +382,7 @@ def fly_m3(m, p, lst, tag, g, run, k, cells, nrows, red):
                 if E.place_class(sy[16 + 16 * i:32 + 16 * i]) == E.N.K_STATION - 1)
     HA.jump1(m, p, tag, spoi, sy[3])
     claim = run.step(pi, 2)["node"]
-    RG.rehail_dock(m, p, tag)
+    RG.hail_dock(m, p, tag)                 # (a system never docked in: no greeting)
     try:
         p.wait(lambda d: d["mode"] == K["RRMO_STATION"] and RA.stn(m, p, lst, "st_scr")[0] != 1
                and RA.stn(m, p, lst, "st_tnode")[0] == claim, "MG3CLAIM", 20.0)
