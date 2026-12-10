@@ -439,23 +439,37 @@ turn it red.
     include `I_MSN` crates, CRATE and EFFECTS. Red arm: the engine's skip
     removed takes a crate; either floor removed.
 
-### Wave R4 - TRACKER, JAM, then DEBT, STOLEN, AMMUNITION (REGULUS.SAV v15)
-- [ ] `RRRN_TALKX` at v15; SPEC 20.14 and 24's save table amended.
-- [ ] TRACKER (NAV odds, the lane decrement, HUD `T`, 5's kind 3); JAM
-  (derive, OUTFIT/HUD `OFF`, the dock clear, 5's kind 4); then DEBT, `pinch`
-  (with the corpus count), `unrack` (after confirming 6.10's in-flight
-  `rsv`).
-- [ ] Content: MERSEER's tracker, MG5CUSTOMS' TRACKER node, the rest as each
-  lands.
-- [ ] Checks, one red arm each:
+### Wave R4 - TRACKER, JAM, then DEBT, STOLEN, AMMUNITION (BUILT, `RR_ABI` 149, `RR_SIMVER` 56, REGULUS.SAV v15: SPEC 12.13, 20.16)
+- [x] `RRRN_TALKX` at v15 (4 bytes at 730, the saved part 730 -> 734);
+  SPEC 20.16.6 and 24.3 amended.
+- [x] TRACKER, JAM, DEBT, `pinch` (with the corpus count), `unrack`.
+  *As built, against the story above*: the tracker CLEARS ON LEAVING THE
+  SYSTEM (section 9.1), at a lane's arrival, not after 2 crossings - it is
+  NAV's odds byte's bit 7, x5/4 after the fit's (`RR_SIMVER` 56: a rule,
+  not an event kind). Neither the tracker nor the jam has a sim EVENT
+  (5's kinds 3 and 4 were not needed): a talk in flight writes NAV's odds
+  bit or FLT's `putil` nibble and marks the segment LOST. Their status is
+  on the HOLD panel (`TRK ON`, `JAM` + the utility, section 9), not a HUD
+  letter. `unrack` KEPT: the reserve is the ship record's in flight too,
+  so it needs no event. The jam's targets are the JAMMABLE utilities
+  (SPEC 20.16.2), `jam U|ANY`.
+- [x] Content: MERSEER's tracker (a roll), MG5CUSTOMS' TRACKER node,
+  EVSTORM's FRIED (`jam ANY`), FEDSPEED's BILL ME (`debt`), ENCPATR's
+  SEIZED (`pinch`, the corpus's one) and PAY IN ROUNDS (`unrack 12`).
+- [x] Checks, one red arm each:
   - **`t_regulus_save`**: `RRRN_TALKX` survives save and CONTINUE. Red arm:
     the field outside the saved part.
-  - **`t_regulus_stn`**: the tracker gone after exactly 2 crossings (red
-    arm: no decrement); a jammed slot not counted by derive (red arm:
+  - **`t_regulus_lanemod`** / **`t_regulus_navmod`**: the tracker gone at
+    the arrival (red arm: the mask); its x5/4 (red arm: the test skipped).
+  - **`t_regulus_stn`**: a jammed slot not counted by derive (red arm:
     counted) and cleared at the dock (red arm: still set); the debt
-    collected once and forgiven at `rep -1` (red arm: a second collection);
-    `unrack` never reaches zero (red arm: the halving removed).
+    collected once and forgiven at `rep -1` (red arms: the creditor kept,
+    `ms_rep` gone); `unrack` never reaches zero (red arm: the halving
+    removed); `pinch` never a CRATE (red arm: the skip gone); the
+    tracker's odds bit in flight (red arm: unset).
   - **`--check`**: a third `pinch` talk refused (red arm: it passes).
+- *Bytes*: STN 57,213 -> 58,069 (+856); slot M4 56 -> 57 KB, **PENDING
+  THE OWNER'S APPROVAL**. NAV +42, SCR +15. `REGULUS.ENC` +427.
 
 ### Wave R5 - the final pass (once)
 - [ ] `make`, `make mega`, `make regulusdisk`; `regulus360.img`'s clusters

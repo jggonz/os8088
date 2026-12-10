@@ -8563,6 +8563,16 @@ tick late) and `t_regulus_civil` (`fl_hlink` on the guest against
 `apply_hurt` and `ring_events`, and a red arm: the floor's `dec` made a
 `nop`). FLT +122 bytes, SHL +32 (MEASURED, 2026-12-10).
 
+### 12.13 `RR_SIMVER` 56: A TRACKER (`RR_ABI` 149)
+
+The talk op `track` (20.16.1) sets bit 7 of NAV's odds byte (17.8, the
+fit's odds): a decision point's danger is then x5/4 more, after the fit's
+sixteenths, each step at most 255 (`rrnav.odds_danger`, `nv_zodds`). The
+bit is set at a run's reinit from `RRRN_TALKX` and cleared with it at a
+lane's ARRIVAL (`rrnav.lane_arrive`, `nv_larrive`). No event kind: a
+talk in flight that sets it marks the segment LOST (22.11). The shipped
+recordings fly no tracker, so only their headers moved (55 -> 56).
+
 ## 13. The cockpit and its instruments (VID)
 
 *Amended by the cockpits' part 1 (`RR_ABI` 41, 13.2.1): the art is the picked
@@ -12475,7 +12485,7 @@ it, `emit` gives the assembler `NVB_*`): 118 bytes today.
 | 76 | 11 | a pending SPAWN for FLT: db 1, db ship, db profile, db faction, 3 x dw hu, db pilot (`RR_SIMVER` 24, 12.8.1; 10 bytes before) |
 | 87 | 16 x dw | `zs`: each POI's cosine off the nose, as last refreshed (86 before `RR_SIMVER` 24; `lane`, `llen` follow it, 119 and 120) |
 | 121 | 7 db | (`RR_SIMVER` 35, F1: 17.8.1) `jfuel`, `sfuel` - the two TANKS; `jcap`, `scap` - their capacities; `scost`, `s0` - the jump under way's subspace cost and the tank at its J; `hnode` - the run's home node |
-| 128 | db | (`RR_SIMVER` 50, 17.8) `odds` - the fit's interception odds in sixteenths (WARHORN, HUSH; 0 x1). |
+| 128 | db | (`RR_SIMVER` 50, 17.8) `odds` - the fit's interception odds in sixteenths (WARHORN, HUSH; 0 x1) in bits 0-6; bit 7 A TRACKER, x5/4 more (`RR_SIMVER` 56, 20.16.1). |
 | 129 | db, dw | (`RR_SIMVER` 51, F2: 17.8.2) `fstate` - the fuel event under way (`FE_*`); `ftime` - the tanker's ticks to come. The block is 132 bytes |
 
 **What joined the simulation block at `RR_SIMVER` 8** (Wave N2, built:
@@ -23719,6 +23729,11 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `hurt` | 3Dh | n | the hull less n% of its maximum, never its last point (in flight `RRSL_HURT`, FLT's `EVT_HURT`; docked the record); said `HULL -n%` (20.15) | built (`RR_ABI` 148, `RR_SIMVER` 55) |
 | `drain` | 3Eh | n | the shields less n% - only with a `fight` after it (20.15) | built (`RR_ABI` 148) |
 | `lose` | 3Fh | r, v | as much of resource r as there is, up to v: JUMP FUEL to a lane, SUB FUEL (`SFUEL`, 0FCh) to 2 units, MISSION GOODS never; said `NAME -n` (20.15) | built (`RR_ABI` 148) |
+| `track` | 40h | - | A TRACKER on the hull: the interception odds x5/4 until the system is left (20.16.1); said `TRACKER ON THE HULL` | built (`RR_ABI` 149, `RR_SIMVER` 56) |
+| `jam` | 41h | U | the first slot flying JAMMABLE utility U (`ANY`: any) offline until the next dock (20.16.2); said `NAME OFFLINE` | built (`RR_ABI` 149) |
+| `debt` | 42h | v | a DEBT of v to the speaker's faction, collected once at its next dock (20.16.3); said `DEBT v CR` | built (`RR_ABI` 149) |
+| `pinch` | 43h | - | the hold's most valuable THING taken, one unit; two talks in the corpus at most (20.16.4); said `NAME STOLEN` | built (`RR_ABI` 149) |
+| `unrack` | 44h | b | n rounds out of the first mount's reserve, half of it at most, the rack never (20.16.5); said `ROUNDS -k` | built (`RR_ABI` 149) |
 
 `rrtalk.py --check` REFUSES a reserved op in a shipped talk: the reference
 plays it, the guest has no code for it until its wave. A chance is a
@@ -24582,6 +24597,133 @@ the link, `RRSL_REFIT`, the standings and the word; red arms: a CRATE
 lost, either floor gone, a hurt's last point taken, a hurt in flight
 written to the record, `rep SPK`'s word unsaid); `t_regulus_civil` and
 `t_regulus_sim` (12.12); `t_regulus_budget` (STN's ratchet at 57,213).
+
+### 20.16 THE LASTING COSTS and the rare ones: track, jam, debt, pinch, unrack (`RR_ABI` 149, `RR_SIMVER` 56, REGULUS.SAV v15; normative: `rrtalk.track`, `jam`, `debt`, `pinch`, `unrack`, `dock_settle`; `rrnav.odds_danger`, `lane_arrive`; STN's `st_ttrack`, `st_tjam`, `st_tdebt`, `st_tpinch`, `st_tunrack`, `st_tdock`)
+
+The talk-rolls plan's R4 (plans/REGULUS-TALK-ROLLS-PLAN.md 6.6-6.10 and
+its section 9, the owner's second round). 20.15's rules hold - minor,
+recoverable, never touching MISSION CARGO, always SAID in the foot - and
+three of the five LAST past the talk, in a field of the run's own,
+`RRRN_TALKX` (20.16.6). The two that last into flight are shown on the
+HOLD panel while they are on (20.16.7).
+
+| op | bytes | what it does | said |
+|---|---|---|---|
+| `track` | 40h | `RRRN_TALKX` bit 0; **in flight** also NAV's odds byte's bit 7 and the segment LOST (`st_tjfuel`'s, a NAV write outside the tick) | `TRACKER ON THE HULL` |
+| `jam U` | 41h, db U | the first slot (0, then 1) not already jammed whose utility - the record's, a 0 the class's stock - is JAMMABLE and U (`ANY`, 0: any) goes offline: `RRTX_JAM0 << slot`. The derived ship anew (`st_pstat`); **docked** `RRSL_REFIT`, **in flight** FLT's `FS_putil` nibble for that slot cleared and the segment LOST | `NAME OFFLINE`; none, `NOTHING TO LOSE` |
+| `debt V` | 42h, dw V | to the SPEAKER's faction (20.15's `rep SPK` rule, `st_tspkf`; nobody's: nothing): the debt word + V, saturating at FFFFh; the creditor is the latest's | `DEBT v CR` |
+| `pinch` | 43h | the hold's most valuable THING (`RRTK_THINGS`: a part, weapon or utility; an armoury instance at its `rrship.item` value), never a mission good, CRATE or EFFECTS; the first cell of the most, ONE unit, an emptied instance's armoury entry freed; `st_pstat` | `NAME STOLEN`; none, `NOTHING TO LOSE` |
+| `unrack N` | 44h, db N | `min(N, rsv >> 1)` rounds out of the FIRST mount whose reserve (`RRSH_RSV`) is not 0 - never the rack, so never zero rounds | `ROUNDS -k`; none taken, `NOTHING TO LOSE` |
+
+#### 20.16.1 The tracker
+
+NAV's odds byte (12.7.12, the 129th) keeps the fit's product in bits 0-6
+and gains **bit 7, A TRACKER**: `nv_zodds` multiplies a zone's danger by
+the fit's sixteenths first (`min(255, d x (odds & 7Fh) >> 4)`, a 0 leaving
+it) and then, bit 7 set, by **5/4** (`min(255, d x 5 >> 2)`), so the map's
+RISK (`nv_mcalc`) shows what is flown. `nv_tanks` sets the bit from
+`RRRN_TALKX` at a run's reinit; a talk in flight sets it directly. **It
+clears on leaving the system** (the owner: *"once you leave, they don't
+get the signal"*): `nv_larrive` - where `RRRN_JUMPS` is counted - clears
+bit 7 and `RRTX_TRACK` together, so a tracker rides the rest of the system
+it was placed in and the lane out, and never the next system. That is a
+new simulation rule: **`RR_SIMVER` 55 -> 56** (every `.rrc` restamped;
+none of them flies a tracker, so their CRCs stand).
+
+#### 20.16.2 The jam
+
+The JAMMABLE utilities are those a slot's derivation or FLT's tick reads
+- MANTLE, PORTCULLIS, HAUBERK, GOVERNOR, COURSER, FETCH, QUIVER, THISTLE,
+TUSK, SQUIRE, MASTHEAD - and not REPRIEVE (spent through its own `putil`
+nibble), nor what is read off the record past the derivation or only at a
+reinit (GLEANER, PANNIER, PRIESTHOLE, WARHORN, HUSH). The guest tests the
+SHAPE of the id table, `1 .. RRTK_JAMLO-1` and `RRTK_JAMHI .. RD_NU-1`
+less `RRTK_JAMREP`; `rrtalk` asserts the set. **A jammed slot flies
+nothing**: `rd_uid` answers 0 for it (`rrship.ship_clean` reads it as
+`U_EMPTY`), so the derived stats, `fitted` (20.14), MASTHEAD's scanner
+reach (SCR) and every later reinit agree. No simulation event: in flight
+the talk writes FLT's `putil` nibble and marks the segment LOST, which is
+what any write outside the tick costs (22.11, `RRSRF_LOST`). **A FRESH DOCK** (`st_dock`
+with `RRRN_DOCK` 0 before it - a CONTINUE at a dock is not one) clears
+both slots' bits, `RRSL_REFIT`, and derives the ship anew: the jam costs
+nothing to mend.
+
+#### 20.16.3 The debt
+
+Collected **ONCE**, at the fresh dock (20.16.2) of a station whose faction
+(`st_sfac`) is the creditor: `min(credits, debt)` taken; if that is short
+the rest is FORGIVEN at the creditor's standing **-1** (`ms_rep`, 24.10);
+the debt and its creditor are then gone. No interest and no second
+collection, so it cannot ratchet a faction into BARRED. The foot shows the
+dock's note until the next key: `DEBT PAID n CR` or `UNPAID: STANDING -1`
+(`st_dnote`). A debt to another faction waits.
+
+#### 20.16.4 Stolen, rarely
+
+`--check` counts the talks with a `pinch` across the WHOLE corpus - the
+topic store and every `REGULUS.ENC` set (`rrenc.corpus_pinch`) - and
+refuses more than **2** (`PINCH_MAX`). The shipped corpus has one,
+ENCPATR's SEIZED.
+
+#### 20.16.5 Ammunition
+
+The reserve is the ship record's (`RRSH_RSV`) in flight too - FLT refills
+the rack from it through `EVT_RELOAD` (12.7.8) and reads it at that event
+- so `unrack` writes no simulation state: **no event, no LOST** (the
+plan's 6.10 condition for keeping it). Halving is the floor: a reserve is
+never emptied by a talk and the rack is never touched.
+
+#### 20.16.6 The state: `RRRN_TALKX` (REGULUS.SAV v15)
+
+Four bytes at **730** of the RUN block, the saved part's new end (730 ->
+734; `RRRN_NODES` and everything after it up 4; `rrgal` `run_talkx`):
+
+| off | | |
+|---|---|---|
+| 0 | db | bit 0 `RRTX_TRACK`; bits 2-3 `RRTX_JAM` (`RRTX_JAM0` << slot); bits 4-6 `RRTX_CRED` the creditor faction (1..6; 0 none) |
+| 1 | db | 0 |
+| 2 | dw | `RRTX_DEBT` the debt |
+
+An older slot reads as EMPTY (`RRRS_V` 15, `rrship.SL_VER`).
+
+#### 20.16.7 The HOLD panel
+
+The ship panel's two last lines (`st_fl` entries 12 and 13, `rrship.
+inv_panel`) are `TRK ON` while `RRTX_TRACK` is set and `JAM` with the
+jammed utility's label (its NAME on Hercules, as the panel's other
+lines) while a slot is jammed, both in the WARN ink; blank otherwise,
+and blank for a jam on a slot that flies nothing.
+
+**`--check`** also refuses `debt` on a `who none` node, `debt 0` and
+`unrack 0`, and `jam` naming anything but `ANY` or a jammable utility.
+
+**Content** (first draft, the owner edits the words): `MERSEER` - I'LL
+RISK IT a roll, 176 away clean / 80 MARKED (`track`); `MG5CUSTOMS`'
+TRACKER node - DUMP IT AND GO `track`; `EVSTORM` - PUNCH THROUGH's third
+outcome FRIED (`jam ANY`); `FEDSPEED` - BILL ME (`debt $0`, BILLED);
+`ENCPATR` - TRADE a roll, 232 the trade / 24 SEIZED (`pinch`), and PAY IN
+ROUNDS (`unrack 12`, ROUNDS).
+
+**Bytes (MEASURED, the module images against `RR_ABI` 148's, 2026-12-10).**
+STN (slot M4) **57,213 -> 58,069 (+856: +855 image, +1 bss)** - the five
+ops, `st_tdock`, `st_tuid`/`st_tjmd` (shared with `fitted`), the words'
+builders, the panel's two lines, `rd_uid`'s test and nine words; the slot
+crosses **56 -> 57 KB**. NAV +42 (`nv_zodds`' bit 7, `nv_tanks`, the
+arrival's clear), SCR +15 (MASTHEAD's jammed slot), FLT 0. `REGULUS.ENC`
+18,481 -> 18,908 (+427); the topic store unchanged (14,896).
+
+**Checks**: `rrtalk.py --selfcheck` (`lasting_selfcheck`; red arms - a
+third `pinch` talk passes at a cap of 3, each refused fixture);
+`rrnav.py --selfcheck` (`odds_danger`); `t_regulus_navmod` (the odds
+sessions with bit 7; red arm the tracker's test made a jump);
+`t_regulus_lanemod` (the arrival's clear; red arm its mask);
+`t_regulus_stn` (`lasting`, `docks`: the five ops and the fresh dock on
+the guest against `rrtalk`, docked and in flight; seven red arms - `rd_uid`
+counting a jammed slot, the dock's jam clear and creditor clear gone, the
+forgiveness's `ms_rep` gone, `unrack`'s halving gone, `pinch` taking a
+CRATE, the tracker's odds bit unset); `t_regulus_save`
+(`RRRN_TALKX` through SAVE and CONTINUE; red arm the field outside the
+saved part); `t_regulus_budget` (STN's ratchet at 58,069, M4 57 KB).
 
 ## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3, `RR_ABI` 104; the fuel odds `GENVER` 7)
 
@@ -28174,6 +28316,11 @@ record (1,024 bytes) holds the RUN part at 96..825, 196 bytes before its
 checksum. **REGULUS.SAV v14** (`RRRS_V`, `rrship.SL_VER`): an older slot
 reads as EMPTY (old saves do not matter, the owner). STATE grows from 10
 to 11 KB (it had 6 bytes idle; DERIVED, 2.1).
+
+*(`RR_ABI` 149, REGULUS.SAV **v15**: `RRRN_TALKX`, 4 bytes at **730**,
+follows it - the lasting costs of a talk, 20.16.6 - so the saved part
+ends at 734, `RRRN_NODES` and everything after it move up 4, and the slot
+record's RUN part is 96..829.)*
 
 | off | bytes | name | |
 |---|---|---|---|
