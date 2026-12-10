@@ -674,17 +674,17 @@ VGA, and its release at an ABANDON.
 | budget | figure today | where to read it |
 |---|---|---|
 | THE RUN'S RAM (every set a run loads, plus the base) | **49,872 bytes** on the least machine (VGA/EGA); the base set charges 6,020 and staging 5,120 | `RR_RUNRAM_LEAST` in `build/rrgen/rrlayout.inc`; `ENC_BCHG`, `ENC_STAGE` in `build/rrgen/rrencdir.inc` |
-| what a run loads today | all 11 sets and the base, about **23.4 KB** (largest over galaxies 0-39) | a set over budget is SKIPPED by the run-start roll, never overflows. When the total nears the budget, some runs lose sets |
+| what a run loads today | all 13 sets and the base, about **30.0 KB** (largest over galaxies 0-39) | a set over budget is SKIPPED by the run-start roll, never overflows. When the total nears the budget, some runs lose sets |
 | a set | shipped 4-10 records, 0.9-2.1 KB packed (MISSIONS 4.4 KB) | its charge: its bytes + 8 + 6 per record |
 | one talk | at most **4,608 bytes** unpacked (about ten pages); a chunk is cut at 4,096 | `rrenc.py pack` refuses past it |
 | a page | 16 rows x 25 cells (narrow), labels 23 | `rrtalk --check` |
 | a node | about 24 bytes of structure plus its words; 5 short nodes about 500 bytes | `rrtalk --check`'s table (bytes, words, structure) |
-| the disk | `REGULUS.ENC` 18,908 bytes for 51 records, about **0.37 KB an encounter** packed; `regulus360.img` 255 of 354 clusters | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
+| the disk | `REGULUS.ENC` 25,332 bytes for 76 records, about **0.33 KB an encounter** packed (the twenty-five short ones about 0.26 KB); `regulus360.img` 261 of 354 clusters | `make regulus`: `os88pkg: part 16 ... len N <- build/rrgen/regulus.enc` and `os88disk: build/regulus360.img ... N/354 clusters` |
 | the TOPIC STORE (resident talks) | 14,896 bytes in 6 topics; **HAILS 8,608 of the 8,704 a topic may hold** | `make regulus`: `rrtext: topics [TUTOR, STORY, SHIPS, STATION, HAILS, PARLEY]` and `rrbudget: the topic store N bytes` |
 | `pinch` | at most 2 talks in the whole corpus (1 used) | `rrtalk --check` |
 
 The run-start roll spends THE RUN'S RAM less the 16-byte head and the
-staging room: **44,736 bytes** today, against **23,396** for every set and
+staging room: **44,736 bytes** today, against **29,970** for every set and
 the base together (REGULUS-SPEC §23.14 (23.14.1), REGULUS-SPEC §23.12). The older "17,488
 bytes, 3 sets" is the budget before wave E3, and REGULUS-SPEC keeps it
 only as history.
@@ -706,8 +706,8 @@ levers.
    bytes`, the `.enc` part's length, and `regulus360.img`'s clusters.
 5. Regenerate `docs/plans/regulus-encounters/CATALOGUE.md`'s rows with
    `python3 tools/rrenc.py catalogue`, and keep its header.
-6. **Counts are pinned by tests.** `t_regulus_enc` expects "fifty"
-   standalone encounters. Adding or removing one turns that row red on
+6. **Counts are pinned by tests.** `t_regulus_enc` expects seventy-five
+   standalone encounters (the fifty and REGULUS-SPEC §23.17 (23.17.5)'s twenty-five). Adding or removing one turns that row red on
    purpose; the expectation is updated with the content, by an engineer.
 7. Name the suite rows that cover the change, but do not run them per
    edit (CLAUDE.md, Testing): `t_regulus_talk`, `t_regulus_enc`,

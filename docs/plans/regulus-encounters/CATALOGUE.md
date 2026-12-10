@@ -1,10 +1,11 @@
-# Regulus Run - the encounter CATALOGUE (wave E6, REGULUS-SPEC 23.17)
+# Regulus Run - the encounter CATALOGUE (wave E6 and the twenty-five, REGULUS-SPEC 23.17)
 
 **GENERATED** by `python3 tools/rrenc.py catalogue` out of `tools/rrenc.py`'s
 records and the talks in `apps/regulus/art/encounters/`: regenerate the table, do
 not edit it. One row per pool record the shipped REGULUS.ENC holds - the
-seven of E1-E2 (CORE, HAILS) and wave E6's forty-three - fifty standalone
-encounters. The MISSIONS set (id 3, REGULUS-SPEC 24.14) is not in it.
+seven of E1-E2 (CORE, HAILS), wave E6's forty-three and the twenty-five
+short ones of 23.17.5 (WAYSIDE, LANES, and two more in each faction set) -
+seventy-five standalone encounters. The MISSIONS set (id 3, REGULUS-SPEC 24.14) is not in it.
 
 **BALANCE IS NOT SET.** Every V0 / V1 is a placeholder for a tier-0 place;
 the fire scales it by (4 + tier) / 4 (23.16.1), and a `reward` column's
@@ -46,24 +47,49 @@ do, read off its ops - *flavour* when none.
 | 27 | GUILD | `MERSEER` | MERIDIAN | SHORT | any | CIVIL | pilgrim | 30 / 0 | - | cost: credits, intel, a roll, cost: a tracker |
 | 28 | GUILD | `MERCRATE` | MERIDIAN | ARRIVE | planet | CIVIL | bulker | 40 / 1 | - | cost: credits, goods: CIRCUITS |
 | 29 | GUILD | `MERPURSE` | MERIDIAN | SHORT | any | CIVIL | liner | 120 / 0 | - | cost: credits, item: GOVERNOR |
-| 30 | MINE | `GORSAFE` | GORSE CO | ARRIVE | belt | HOLD | warden | 30 / 0 | - | cost: credits, a fight |
-| 31 | MINE | `GORSTRK` | GORSE CO | SHORT | any | CIVIL-FIGHTS | mattock | 40 / 3 | - | cost: credits, goods: ORE |
-| 32 | MINE | `GORLOST` | GORSE CO | ARRIVE | planet | CIVIL | skip | 35 / 0 | V0 | credits |
-| 33 | MINE | `GORTUSK` | GORSE CO | SHORT | any | CIVIL | dropvan | 150 / 0 | - | cost: credits, item: TUSK, cost: munitions |
-| 34 | MINE | `GORDRILL` | GORSE CO | ARRIVE (at once) | belt | NONE | - | 30 / 0 | V0 | goods: SCRAP, credits |
-| 35 | LOCAL9 | `SCWTEA` | SCALLYWAGS | SHORT | any | HOLD | jalopy | 35 / 0 | V0 | cost: food, credits, cost: bootleg |
-| 36 | LOCAL9 | `SCWTIP` | SCALLYWAGS | SHORT | any | HOLD | magpie | 45 / 0 | - | cost: credits, a roll, a site |
-| 37 | LOCAL9 | `SCWDUES` | SCALLYWAGS | ARRIVE | belt | HOLD | prowler | 30 / 0 | - | cost: credits, a fight |
-| 38 | LOCAL9 | `SCWPRIEST` | SCALLYWAGS | SHORT | any | HOLD | jerrycan | 140 / 0 | - | cost: credits, item: PRIESTHOLE |
-| 39 | TOLLS | `FEDFORM` | THE FEDS | ARRIVE (at once) | sun | NONE | - | 20 / 0 | V0 | credits |
-| 40 | TOLLS | `FEDCENS` | THE FEDS | SHORT | any | HOLD | picket | 15 / 0 | V0 | credits, a fight |
-| 41 | TOLLS | `FEDSPEED` | THE FEDS | SHORT | gate | HOLD | cutter | 30 / 45 | - | cost: credits, cost: a debt, a roll, cost: standing, a fight |
-| 42 | TOLLS | `FEDREPR` | THE FEDS | SHORT | any | HOLD | frigate | 130 / 0 | - | cost: credits, item: REPRIEVE |
-| 43 | PROGRAMME | `ORGSURV` | THE ORG | SHORT | any | HOLD | atlas | 20 / 0 | V0 | credits |
-| 44 | PROGRAMME | `ORGSAMP` | THE ORG | SHORT | any | HOLD | bigbox | 50 / 2 | - | goods: LUXURIES, cost: credits |
-| 45 | PROGRAMME | `ORGRECALL` | THE ORG | ARRIVE | planet | HOLD | gunship | 45 / 0 | V0 | cost: machines, credits |
-| 46 | PROGRAMME | `ORGUPG` | THE ORG | SHORT | any | HOLD | the faction's | 160 / 0 | - | cost: credits, an upgrade |
-| 47 | HALL | `KLAPOET` | THE KLANG | ARRIVE (at once) | beacon | NONE | - | 0 / 0 | - | intel |
-| 48 | HALL | `KLAWRECK` | THE KLANG | ARRIVE (at once) | wreck | NONE | - | 0 / 0 | - | item: QUIVER |
-| 49 | HALL | `KLADUEL` | THE KLANG | SHORT | any | HOLD | talon | 0 / 0 | - | cost: food, a roll, a fight |
-| 50 | HALL | `KLAFEAST` | THE KLANG | ARRIVE | comet | HOLD | raider | 0 / 0 | - | cost: food, jump fuel |
+| 30 | GUILD | `MERTITHE` | MERIDIAN | SHORT | any | HOLD | the faction's | 20 / 0 | - | cost: credits, cost: standing |
+| 31 | GUILD | `MERWEIGH` | MERIDIAN | ARRIVE | gate | HOLD | the faction's | 35 / 0 | - | a roll, cost: credits, cost: standing |
+| 32 | MINE | `GORSAFE` | GORSE CO | ARRIVE | belt | HOLD | warden | 30 / 0 | - | cost: credits, a fight |
+| 33 | MINE | `GORSTRK` | GORSE CO | SHORT | any | CIVIL-FIGHTS | mattock | 40 / 3 | - | cost: credits, goods: ORE |
+| 34 | MINE | `GORLOST` | GORSE CO | ARRIVE | planet | CIVIL | skip | 35 / 0 | V0 | credits |
+| 35 | MINE | `GORTUSK` | GORSE CO | SHORT | any | CIVIL | dropvan | 150 / 0 | - | cost: credits, item: TUSK, cost: munitions |
+| 36 | MINE | `GORDRILL` | GORSE CO | ARRIVE (at once) | belt | NONE | - | 30 / 0 | V0 | goods: SCRAP, credits |
+| 37 | MINE | `GORBLAST` | GORSE CO | ARRIVE (at once) | belt | NONE | - | 0 / 0 | - | a roll, cost: hull, cost: subspace fuel |
+| 38 | MINE | `GORSTICK` | GORSE CO | SHORT | any | HOLD | warden | 25 / 0 | - | cost: credits, cost: a debt, cost: standing |
+| 39 | LOCAL9 | `SCWTEA` | SCALLYWAGS | SHORT | any | HOLD | jalopy | 35 / 0 | V0 | cost: food, credits, cost: bootleg |
+| 40 | LOCAL9 | `SCWTIP` | SCALLYWAGS | SHORT | any | HOLD | magpie | 45 / 0 | - | cost: credits, a roll, a site |
+| 41 | LOCAL9 | `SCWDUES` | SCALLYWAGS | ARRIVE | belt | HOLD | prowler | 30 / 0 | - | cost: credits, a fight |
+| 42 | LOCAL9 | `SCWPRIEST` | SCALLYWAGS | SHORT | any | HOLD | jerrycan | 140 / 0 | - | cost: credits, item: PRIESTHOLE |
+| 43 | LOCAL9 | `SCWRAFFLE` | SCALLYWAGS | SHORT | any | HOLD | the faction's | 10 / 120 | V1 | cost: credits, a roll, credits, cost: standing |
+| 44 | LOCAL9 | `SCWLEVY` | SCALLYWAGS | ARRIVE | wreck | HOLD | the faction's | 30 / 0 | - | cost: credits, cost: ammunition, a fight |
+| 45 | TOLLS | `FEDFORM` | THE FEDS | ARRIVE (at once) | sun | NONE | - | 20 / 0 | V0 | credits |
+| 46 | TOLLS | `FEDCENS` | THE FEDS | SHORT | any | HOLD | picket | 15 / 0 | V0 | credits, a fight |
+| 47 | TOLLS | `FEDSPEED` | THE FEDS | SHORT | gate | HOLD | cutter | 30 / 45 | - | cost: credits, cost: a debt, a roll, cost: standing, a fight |
+| 48 | TOLLS | `FEDREPR` | THE FEDS | SHORT | any | HOLD | frigate | 130 / 0 | - | cost: credits, item: REPRIEVE |
+| 49 | TOLLS | `FEDQUAR` | THE FEDS | ARRIVE (at once) | planet | NONE | - | 25 / 0 | - | cost: credits, a roll, cost: a tracker |
+| 50 | TOLLS | `FEDLOST` | THE FEDS | SHORT | any | CIVIL | picket | 0 / 0 | - | intel |
+| 51 | PROGRAMME | `ORGSURV` | THE ORG | SHORT | any | HOLD | atlas | 20 / 0 | V0 | credits |
+| 52 | PROGRAMME | `ORGSAMP` | THE ORG | SHORT | any | HOLD | bigbox | 50 / 2 | - | goods: LUXURIES, cost: credits |
+| 53 | PROGRAMME | `ORGRECALL` | THE ORG | ARRIVE | planet | HOLD | gunship | 45 / 0 | V0 | cost: machines, credits |
+| 54 | PROGRAMME | `ORGUPG` | THE ORG | SHORT | any | HOLD | the faction's | 160 / 0 | - | cost: credits, an upgrade |
+| 55 | PROGRAMME | `ORGPOINTS` | THE ORG | SHORT | any | HOLD | the faction's | 0 / 0 | - | subspace fuel |
+| 56 | PROGRAMME | `ORGSCAN` | THE ORG | ARRIVE | nebula | HOLD | the faction's | 0 / 0 | - | a roll, cost: a jam, cost: standing |
+| 57 | HALL | `KLAPOET` | THE KLANG | ARRIVE (at once) | beacon | NONE | - | 0 / 0 | - | intel |
+| 58 | HALL | `KLAWRECK` | THE KLANG | ARRIVE (at once) | wreck | NONE | - | 0 / 0 | - | item: QUIVER |
+| 59 | HALL | `KLADUEL` | THE KLANG | SHORT | any | HOLD | talon | 0 / 0 | - | cost: food, a roll, a fight |
+| 60 | HALL | `KLAFEAST` | THE KLANG | ARRIVE | comet | HOLD | raider | 0 / 0 | - | cost: food, jump fuel |
+| 61 | HALL | `KLAMEAD` | THE KLANG | ARRIVE (at once) | sun | NONE | - | 2 / 0 | - | a roll, goods: BOOTLEG, cost: a tracker |
+| 62 | HALL | `KLABOAST` | THE KLANG | SHORT | any | HOLD | the faction's | 0 / 0 | - | a roll, cost: standing |
+| 63 | WAYSIDE | `EVWIND` | - | ARRIVE (at once) | sun | NONE | - | 0 / 0 | - | a roll, subspace fuel, cost: hull |
+| 64 | WAYSIDE | `EVSAIL` | - | ARRIVE (at once) | sun | NONE | - | 0 / 0 | - | goods: LUXURIES |
+| 65 | WAYSIDE | `EVCAIRN` | - | ARRIVE (at once) | planet | NONE | - | 0 / 0 | - | a site |
+| 66 | WAYSIDE | `EVDUST` | - | ARRIVE (at once) | planet | NONE | - | 0 / 0 | - | a roll, cost: hull, cost: food, cost: subspace fuel |
+| 67 | WAYSIDE | `EVECHO` | - | ARRIVE (at once) | nebula | NONE | - | 0 / 0 | - | a roll, intel, cost: a jam |
+| 68 | WAYSIDE | `EVSOUP` | - | ARRIVE (at once) | nebula | NONE | - | 0 / 0 | - | a roll, subspace fuel, cost: subspace fuel |
+| 69 | WAYSIDE | `EVCAPSULE` | - | ARRIVE (at once) | comet | NONE | - | 45 / 0 | - | a roll, credits |
+| 70 | LANES | `EVCALVE` | - | SHORT (at once) | comet | NONE | - | 0 / 0 | - | a roll, cost: hull, cost: subspace fuel |
+| 71 | LANES | `EVHONEST` | - | ARRIVE (at once) | beacon | NONE | - | 25 / 0 | - | cost: credits, intel, a roll, cost: a tracker |
+| 72 | LANES | `EVTUMBLE` | - | ARRIVE (at once) | belt | NONE | - | 3 / 0 | - | a roll, goods: ORE, cost: hull |
+| 73 | LANES | `EVBLADDER` | - | ARRIVE (at once) | wreck | NONE | - | 1 / 0 | - | a roll, jump fuel, cost: subspace fuel |
+| 74 | LANES | `EVGATEFIX` | - | ARRIVE (at once) | gate | NONE | - | 60 / 0 | - | credits |
+| 75 | LANES | `EVQUEUE` | - | SHORT (at once) | gate | NONE | - | 20 / 0 | - | cost: credits, a roll, cost: subspace fuel |
