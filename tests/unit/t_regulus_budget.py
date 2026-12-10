@@ -74,7 +74,8 @@ caught by something that is not the gate:
     more fails, fewer fails until HELD2 is lowered. Red arms: SND with
     rrgeom.inc assembled in; SHL with all of rrsim.inc (H1), with its
     own presets (H2); SCR with
-    NAV's arithmetic as source again (N1); FLT with the derived ship,
+    NAV's arithmetic as source again (N1); SCR with its own ms_end
+    again (nvx_mend, RR_ABI 152); FLT with the derived ship,
     its tables and the engine records as source again (F1).
 
 Every independent check also has a red arm: the audit is run again over
@@ -339,7 +340,14 @@ HELD2 = {
     # (H2, REGULUS-SPEC 3.2, RR_ABI 147: SHL reads FLT's presets out of
     # FLT's image - rrsim.inc 1,440 -> 0)
     "rrnav.inc": 271,       # NAV's strings in SCR (N1 took 1,338: 17.21.1)
-    "rrmsnc.inc": 1000,     # the missions' shared routines (24)
+    # (MISSION SITES, REGULUS-SPEC 24.4.5, RR_ABI 150: ms_sfree in NAV, SCR
+    # and STN, ms_snew and ms_sfind in NAV and STN - 1,000 -> 1,277; RR_ABI
+    # 152, 17.21.1: SCR ends through NAV's ms_end, nvx_mend - its ms_end and
+    # ms_sfree gone, -184 -> 1,093. NAV's and STN's copies stay: the
+    # advance and placement write their own module's scratch - ms_stp,
+    # ms_slot, ms_gfac - and STN is not loaded while NAV runs before the
+    # first hold, so rule 2 (3) refuses that call)
+    "rrmsnc.inc": 1093,     # the missions' shared routines (24)
     "rrderive.inc": 72,     # SHL's rd_reprieve (F1 took FLT's 1,069)
     "rrnavm.inc": 167,      # NVM_SCR's six small routines (N1 took 919)
     "rrdtab.inc": 152,      # the derivation's tables, SHL's (F1 took FLT's 190)
@@ -406,7 +414,7 @@ STORE_KB = (15,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
             "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
             "2026-12-09): +112, HAILS' BARRED talk - 14,432 bytes")
-STN_BYTES = (58069, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58277, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -428,7 +436,10 @@ STN_BYTES = (58069, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "note), st_tuid / st_tjmd shared with `fitted`, the words' "
              "builders (st_tsnm, st_tsnw, st_tsayc), the HOLD panel's TRK "
              "and JAM lines (st_f16, st_f17), rd_uid's jam test and nine "
-             "words - 58,069")
+             "words - 58,069. RR_ABI 150 (MISSION SITES, 24.4.5): +208 "
+             "image - ms_snew, ms_sfind and ms_sfree (the site record made "
+             "at placement, released at the next step and every ending), "
+             "ms_offer's refusal with the table full - 58,277")
 
 
 def shl_map(src, rrgen):
@@ -1101,12 +1112,21 @@ def main():
     doc = (src.replace('%include "rrnavx.inc"\n%define NVM_SCR\n', 'NVX_N equ 0\n', 1)
               .replace("%define NV_NOMATH", "%define NV_NOMATH_OFF", 1)
               .replace("    call nvx_bind ", "    ; nvx_bind ")
+              .replace("%define MS_NOEND ", "%define nvx_mend ms_end\n%define MS_NOEND_OFF ", 1)
               .replace('%include "rrstnrec.inc"', '%include "rrfuel.inc"\n%include "rrstnrec.inc"', 1))
     red = held2_red(d, rrgen, "rrscr", doc)
     check(red is not None and sum(1 for x in held2_bad(red) if "at most" in x and
                                   x.split()[0] in ("rrnavm.inc", "rrnav.inc", "rrfuel.inc")) == 3,
           "N1's red arm: SCR with NAV's arithmetic, its tables and jump fuel's "
           "stock as source again is refused, all three", red and "; ".join(held2_bad(red)))
+    # RR_ABI 152 (17.21.1): SCR's ABANDON ends through NAV's ms_end
+    # (nvx_mend); the red arm is SCR with its own ms_end and ms_sfree again
+    doc = src.replace("%define MS_NOEND ", "%define MS_NOEND_OFF ", 1)
+    red = held2_red(d, rrgen, "rrscr", doc)
+    check(doc != src and red is not None and any(
+        x.startswith("rrmsnc.inc is held twice by") and "at most" in x
+        for x in held2_bad(red)), "nvx_mend's red arm: SCR with its own "
+        "ms_end and ms_sfree again is refused", red and "; ".join(held2_bad(red)))
     # F1 (12.7.13.1): FLT far-calls STN's derivation; the red arm is FLT
     # with it as SOURCE again - rrderive.inc, rrdtab.inc and rrw_rec
     src = open(os.path.join(ROOT, "apps", "regulus", "rrflt.asm")).read()

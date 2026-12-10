@@ -300,7 +300,11 @@ nv_klog:
     jne nv_lkeys
     call .slot
     mov ah, MSX_ABANDON
-    call ms_end                 ; (ES = STATE)
+    push es
+    push ds                     ; NAV's ms_end (rrnavx.inc's nvx_mend,
+    pop es                      ; 17.21.1): DS = ours, ES = ours at the row
+    call nvx_mend
+    pop es                      ; (STATE)
     or byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL | RRSRF_LOST
     mov byte [nv_mst], 0        ; (the page again, whole)
     ret

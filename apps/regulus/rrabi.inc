@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 150         ; the spine refuses a module built with another
+RR_ABI          equ 152         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -598,6 +598,10 @@ RR_ABI          equ 150         ; the spine refuses a module built with another
                                 ; step's end releases; ML_STATE's SITE with
                                 ; RESOLVED: ML_TPOI that record; the map's
                                 ; filled diamond and `!`
+                                ; 152: NAV's export row 9, nvx_mend (17.21.1):
+                                ; SCR's log page ABANDONs through NAV's ms_end
+                                ; and assembles no ms_end, ms_sfree of its own
+                                ; (rrmsnc.inc's MS_NOEND, 3.1); NVX_N 10
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0

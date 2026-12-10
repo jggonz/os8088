@@ -674,6 +674,16 @@ held:
   `rrsim.inc` 1,440 -> 0 held twice; **2,931 bytes** remain in 12
   includes. Red arm: SHL with its own presets again (`FSIM_NOPRESETS`
   off).
+  **MISSION SITES** (`RR_ABI` 150, 24.4.5) put `ms_sfree` in NAV, SCR and
+  STN and `ms_snew` and `ms_sfind` in NAV and STN: `rrmsnc.inc` 1,000 ->
+  1,277 held twice. **`nvx_mend`** (`RR_ABI` 152, 17.21.1): SCR's one
+  ending, the log page's ABANDON, runs NAV's `ms_end`, so SCR assembles
+  no `ms_end` or `ms_sfree` (`MS_NOEND`) - `rrmsnc.inc` 1,277 -> **1,093**
+  (SCR's image -174, bss +4; NAV +18). NAV's and STN's copies stay: the
+  advance and placement write their own module's scratch (`ms_stp`,
+  `ms_slot`, `ms_gfac`), and STN is not loaded while NAV runs before the
+  first hold, so rule 2 refuses that call. Red arm: SCR with its own
+  `ms_end` again.
 
 ### 3.2 The class presets held once: SHL reads FLT's (`RR_ABI` 147, 2026-12-10)
 
@@ -15520,7 +15530,8 @@ so SCR calls NAV's copy of the arithmetic instead of carrying its own.
 
 - **The exports**, in the jump table's order (an index is the ABI: append
   only): `nv_stop`, `nv_jpos`, `nv_zodds`, `nv_zone`, `nv_cos`,
-  `nv_fsalvq`, `nv_pworked`, `fu_stock`, `fu_sold`. With them go out of
+  `nv_fsalvq`, `nv_pworked`, `fu_stock`, `fu_sold`, and since `RR_ABI`
+  152 `nvx_mend` (row 9, below). With them go out of
   SCR every routine and table only they reach: `nv_class`, `nv_dot`,
   `nv_zdisc`, `nv_zring`, `nv_zlane`, `fu_sys`, `fu_stamp`, `nv_kclass`,
   `nv_cosq`, `nv_ease`, `nv_jamt`, `nv_jstock`, `nv_nebt`, `nv_rbody`
@@ -15571,6 +15582,18 @@ so SCR calls NAV's copy of the arithmetic instead of carrying its own.
   `fu_sold`); a salvage take two. At ~46 us each (19.13.3's crossing plus
   the ES load) a full map redraw's are well under a millisecond against
   its ~71 ms a line of text. None is in a frame of flight.
+- **Row 9, `nvx_mend`** (`RR_ABI` 152): the one export on the MISSIONS'
+  contract (24) rather than `rrnavm.inc`'s - NAV's `ms_end` for SCR's log
+  page's ABANDON (24.13), so SCR assembles no ending of its own
+  (`rrmsnc.inc`'s `MS_NOEND`). SCR's call site puts ES = SCR for the row
+  and STATE back after it; the row's `nvx_mend` loads ES = STATE out of
+  the CALLER's context block (DS = SCR, `rr_ctx` at `NVX_CTX` in both) and
+  jumps to `ms_end`, which writes STATE and SCENE (`RRSL_PSTAT`) and
+  nothing of NAV's. It ends CANCELLED or ABANDONED only: FAILED's and
+  LAPSED's words are NAV's image read through DS. Measured: SCR 26,023 +
+  2,176 -> **25,849 + 2,180** (-184 of source, +6 the thunk, +4 the call
+  site's swap; +4 the far pointer), NAV 32,238 -> **32,256** (the row 11,
+  `nvx_mend` 7); `rrmsnc.inc` held twice 1,277 -> 1,093 (3.1).
 - **Measured** (`make regulus`, against `RR_ABI` 143 with H1 and P1):
   SCR's image 25,866 + 2,176 bss (**-2,328** image, +36 bss: the far
   pointers), slot M3 30 -> 28 KB; NAV 31,874 (+107: the rows 99, verb 6's

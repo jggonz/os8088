@@ -11,7 +11,8 @@
 ; MS_PLACE: placement (in_hops, in_hash: rrhops.inc). MS_OWNDIST: in_dist is
 ; ours (a module without rrintel.inc). MS_RAM alone: THE RUN'S RAM read
 ; (ms_ram, ms_load) and nothing that advances the log (SCR's page).
-; MS_NOSAY: ms_end says nothing (a module that only cancels or abandons).
+; MS_NOEND: no ms_end, no ms_sfree (SCR, which only abandons: NAV's, through
+; rrnavx.inc's nvx_mend, 17.21.1 - RR_ABI 152).
 ; =============================================================================
 
 %include "rrmsngen.inc"         ; (rrmsn.py --emit: the constants, the rivals)
@@ -111,6 +112,7 @@ ms_nfac:
 ; freed, every I_MSN<slot> crate taken out of the hold (the SWEEP: RRSL_PSTAT,
 ; FLT re-derives the load), DONE counted, FAILED and LAPSED said on NAV's
 ; line (the link's RRSL_LOSS, as a breach's loss is). Keeps all
+%ifndef MS_NOEND
 ms_end:
     push ax
     push bx
@@ -141,7 +143,6 @@ ms_end:
     jz .ld
     mov byte [es:RRSL + RRSL_PSTAT], 2
 .ld:
-%ifndef MS_NOSAY                ; (STN, SCR end only CANCELLED, ABANDONED)
     mov si, ms_s_fail
     cmp ah, MSX_FAIL
     je .say
@@ -157,7 +158,6 @@ ms_end:
     or al, al
     jnz .c
 .ns:
-%endif
     pop es
     cmp ah, MSX_DONE
     jne .x
@@ -211,6 +211,7 @@ ms_sfree:
     pop cx
     pop ax
     ret
+%endif
 
 %ifdef MS_ADV
 %include "rrhops.inc"
@@ -982,7 +983,7 @@ ms_adv:
     jmp ms_put
 %endif
 
-%ifndef MS_NOSAY
+%ifndef MS_NOEND
 ms_s_fail:  db 'MISSION FAILED', 0
 ms_s_lapse: db 'MISSION LAPSED', 0
 %endif

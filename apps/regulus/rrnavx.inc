@@ -26,10 +26,17 @@
 ; NAV's own calls stay NEAR: its tick runs no row. A row is ~36 us + ~10 us
 ; a call on the 5150 (19.13.3's crossing, and the ES load); SCR makes them on
 ; its screens alone (17.21.1 counts them), never in a frame of flight.
+;
+; One export keeps the MISSIONS' contract rather than rrnavm.inc's: nvx_mend
+; (RR_ABI 152) is NAV's ms_end (rrmsnc.inc, 24.7) for SCR's log page's one
+; ABANDON - DS = the caller (its context block's STATE and SCENE are read at
+; rr_ctx, NVX_CTX in both), ES = the caller at the row as every row's; it
+; ends CANCELLED or ABANDONED only (FAILED's and LAPSED's words are NAV's
+; image read through DS) and writes only STATE and SCENE.
 ; =============================================================================
 
 ; the exports, in the jump table's order (append only: an index is the ABI)
-%define NVX_LIST nv_stop, nv_jpos, nv_zodds, nv_zone, nv_cos, nv_fsalvq, nv_pworked, fu_stock, fu_sold
+%define NVX_LIST nv_stop, nv_jpos, nv_zodds, nv_zone, nv_cos, nv_fsalvq, nv_pworked, fu_stock, fu_sold, nvx_mend
 NVX_ROW     equ 11
 
     times (rr_ctx - $$) - NVX_CTX db 0 ; (rr_ctx at NVX_CTX, seven verbs, in NAV and
@@ -55,6 +62,12 @@ NVX_N       equ ($ - nvx_jt) / NVX_ROW
 %if ($ - nvx_jt) != NVX_N * NVX_ROW
  %error "rrnavx: a row is not NVX_ROW bytes"
 %endif
+
+; nvx_mend - the last row's (RR_ABI 152): AL = a slot, AH = MSX_CANCEL or
+; MSX_ABANDON, DS = the caller -> ms_end on STATE (the row puts ES back)
+nvx_mend:
+    mov es, [rr_ctx + RRC_STATE]
+    jmp ms_end
 
 %else
 ; SCR: the thunks, under the routines' names - so no call site changed
