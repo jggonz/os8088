@@ -69,15 +69,15 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))     # (rrdelta, os88parts)
 ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
 SPINE_ASM = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
 FLT_ASM = os.path.join(ROOT, "apps", "regulus", "rrflt.asm")
-SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M6")
+SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4")
 # (X2, REC's, never built: retired at RR_ABI 107 - M2 M3 M4 are slots 6 7 8;
-# M5, TLK's, slot 9 since RR_ABI 117, REGULUS-SPEC 19.13.2; M6, the station
-# core STC's, slot 10 since RR_ABI 124, 19.13.3)
+# M5, TLK's, slot 9 RR_ABI 117-144, REGULUS-SPEC 19.13.2; M6, the station
+# core STC's, slot 10 RR_ABI 124-144, 19.13.3 - STN's source again, 19.13.4)
 # THE CARVE'S ORDER (RR_ABI 87, REGULUS-SPEC 7.6): the slots' rows as the
 # spine's part table lays them - the module slots one BLOCK of rows that lie
 # together (MBLOCK), THE IMAGE read into its top and expanded down it. The
 # spine's rr_srow (slot -> row) must say the same.
-CARVE = ("X1", "W1", "M2", "M3", "M1", "M4", "M6", "S")
+CARVE = ("X1", "W1", "M2", "M3", "M1", "M4", "S")
 # (slots V and W2 have no row of their own since RR_ABI 125: they are pieces of
 # THE ADAPTER'S BLOCK, row 0 - REGULUS-SPEC 2.4, block() below)
 BLOCK_SLOTS = ("V", "W2")
@@ -92,7 +92,7 @@ def carve_order(k):
 # W1..S, THE IMAGE's destination - every module every machine loads at its
 # slot's offset, the everything part read into the block's top and THE
 # IMAGE expanded in place down it (tools/rrgroup.py's BLOCK says the same).
-MBLOCK = ("W1", "M2", "M3", "M1", "M4", "M6", "S")
+MBLOCK = ("W1", "M2", "M3", "M1", "M4", "S")
 GROUP_CHUNK = 0xFE00            # the spine's READ_AT: at most this many bytes
                                 # (whole sectors in a word), and a read past
                                 # a 64KB DMA page in real mode stops at it

@@ -1,11 +1,10 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrstncd.inc - THE STATION CORE's OWN TABLES AND WORDS
-; (REGULUS-SPEC 19.13.3): the roles' colours, the hull's patterns, CGA's
-; expansion tables, the two screen forms' layouts, the words the core puts -
-; THE FRONT's first part (rrstcf.inc), at one offset in STN, TLK and the core.
-; The hull's patterns, the grade squares and the lamps are not here: no
-; pointer to them leaves the core, so they are the core's own, read `cs:`
-; (rrstc.asm's tail, REGULUS-SPEC 19.13.3).
+; (REGULUS-SPEC 19.13.4): the roles' colours, CGA's expansion tables, the two
+; screen forms' layouts, the words the core puts - STN's data (THE FRONT's
+; first part, at one offset in STN, TLK and STC, RR_ABI 124-144: 19.13.3).
+; The hull's patterns, the grade squares and the lamps are beside the core's
+; code (rrstn.asm), as they were in STC.
 ; =============================================================================
 st_col1:    db ST_PAPER0, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh
 st_col2:    db ST_PAPER0, 1, 3, 1, 1, 2, 2, 3, 2, 1

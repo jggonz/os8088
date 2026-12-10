@@ -1,12 +1,10 @@
 ; =============================================================================
-; os8088 - apps/regulus/rrstnb.inc - THE STATION'S BSS (REGULUS-SPEC 19.13.2,
-; 19.13.3): one equ chain, assembled by STN (rrstn.asm), TLK (rrtlk.asm) and
-; the station core (rrstc.asm) alike, in TWO PARTS. PART A (to ST_TBSS) is
-; every field the core or TLK names: it starts at ST_B0, the end of THE FRONT
-; (rrstcf.inc), which is the same offset in all three - so the core's code,
-; one copy in its own segment, runs on whichever module's DS called it. It is
-; zeros in STN's and TLK's images. PART B (ST_PARTB, STN's alone) is STN's
-; bss proper, off its rr_image_end; ST_BSS is its size.
+; os8088 - apps/regulus/rrstnb.inc - THE STATION'S BSS (REGULUS-SPEC 19.13.4):
+; one equ chain off STN's image end (rr_image_end), zeroed by the spine's
+; load. (RR_ABI 117-144 it was assembled by STN, TLK and the station core
+; alike in TWO PARTS: part A, every field the core or TLK named, laid in
+; THE FRONT at one offset in all three, zeros in STN's and TLK's images;
+; part B STN's alone, after its image - 19.13.2, 19.13.3.)
 ; =============================================================================
 ST_PLSZ     equ 8               ; a purchase: dw need, dw unit, dw its field
 ST_PLN      equ 5               ;   (STATE), db its width; five at most
@@ -15,6 +13,7 @@ ST_FRMAX    equ 48              ; a form's rows at most: two heads, twelve
 ST_TLN      equ 24              ; a talk node's text lines at most (Hercules')
 ST_CPANW    equ 28             ; a panel line's cache: 14 + 14
 ST_CACHE    equ 25 * ST_CPANW + 2 * 56 + 2 * 42 + 2 * 20 + 24 * 2 * 41
+ST_B0       equ rr_image_end
 st_rep      equ ST_B0           ; THE REPORT: dw frames, keys, puts
 st_lmode    equ st_rep + 6
 st_gen      equ st_lmode + 1
@@ -316,16 +315,12 @@ st_tnk      equ st_yard + 1     ; db (F2, 17.8.2) nonzero: the record is THE TAN
 st_tlin     equ st_tnk + 1      ; ST_TLN x (db row, db length, dw the text)
 st_sh1      equ st_tlin + 4 * ST_TLN ; db 1: a run's glyphs a pixel right (st_gsh)
 st_gsb      equ st_sh1 + 1      ; 8: that glyph
-st_cache    equ st_gsb + 8      ; THE ROWS' CACHES: the foot (TLK's too: its
-st_cfoot    equ st_cache        ; bss ends with it, ST_TBSS), the panel's
-st_tend     equ st_cfoot + 2 * 20 ; lines, the title, the detail line
-ST_TBSS     equ st_tend - ST_B0 ; PART A's end: THE FRONT's (rrstcf.inc), zeros
-                                ; in the image of STN and TLK alike, at ST_B0
-                                ; in both, and so where the core's code
-                                ; (rrstc.asm) reads it - REGULUS-SPEC 19.13.3
-%ifdef ST_PARTB                 ; PART B, STN's alone (no field of it is named
-st_cpan     equ rr_image_end    ; by the core or by TLK): bss proper, after
-                                ; STN's image
+st_cache    equ st_gsb + 8      ; THE ROWS' CACHES: the foot, the panel's
+st_cfoot    equ st_cache        ; lines, the title, the detail line
+st_tend     equ st_cfoot + 2 * 20
+ST_TBSS     equ st_tend - ST_B0 ; (the pages' and the core's fields end here:
+                                ; part A's end until RR_ABI 145, 19.13.3)
+st_cpan     equ st_tend
 st_ctit     equ st_cpan + 25 * ST_CPANW
 st_cdet     equ st_ctit + 2 * 56
 st_cpg      equ st_cdet + 2 * 42 ; a PAGE's rows (24 x 41 cells, Hercules)
@@ -369,5 +364,4 @@ st_qlft     equ st_qcap + 2     ;   and what is left of it; REARM's MAX
 st_qmax     equ st_qlft + 2
 st_g2k      equ st_qmax + 2     ; db x STN_NG2: the five goods more's KIND
                                 ;   here (19.18.16, st_g2s: 1 made, 2 wanted)
-ST_BSS      equ st_g2k + STN_NG2 - rr_image_end ; (part B's bytes: STN's bss)
-%endif
+ST_BSS      equ st_g2k + STN_NG2 - rr_image_end ; (STN's bss)

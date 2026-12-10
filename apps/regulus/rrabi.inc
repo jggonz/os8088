@@ -9,7 +9,8 @@
 ;
 ; THE FIVE RULES A MODULE LIVES BY (REGULUS-SPEC 3):
 ;   1. NO OSAPI. A module calls the kernel never; it asks the spine (RR_SVC).
-;   2. NO MODULE-TO-MODULE CALL. Modules meet only in the shared segments.
+;   2. A MODULE CALLS ONLY A MODULE RESIDENT WHENEVER IT RUNS (the owner,
+;      2026-12-10); otherwise modules meet in the shared segments.
 ;   3. NOTHING THROUGH CS. No `cs:` override, read or write: under kern_mega's
 ;      protected mode a module's code and data are two selectors.
 ;   4. NO BANKED SEGMENT. A segment is read out of the context block at the
@@ -604,11 +605,8 @@ RRM_SCR         equ 18          ; slot M3  NAV's SCREENS: the panel's two forms,
                                 ;          screen (REGULUS-SPEC 17.21)
                                 ; (19 was TLK, slot M5's - STN's pages and
                                 ;  talks, RR_ABI 117-144: back in STN, 19.13.4)
-RRM_STC         equ 20          ; slot M6  THE STATION CORE: the code STN and
-                                ;          TLK share - the row putter, the
-                                ;          items, the fits, the record - one
-                                ;          copy, far-called, running on the
-                                ;          CALLER's DS (REGULUS-SPEC 19.13.3)
+                                ; (20 was STC, slot M6's - THE STATION CORE,
+                                ;  RR_ABI 124-144: STN's source, 19.13.4)
 RRM_CK          equ 0xFE        ; (no module: the cockpit composer's home, a
                                 ;  name for RRMB_EVICT alone - RR_ABI 87)
 
@@ -633,11 +631,10 @@ RRS_M3          equ 7           ; the THIRD: NAV's screens (SCR), beside NAV
 RRS_M4          equ 8           ; the FOURTH: STN, the view screens of the
                                 ; hold and the station (REGULUS-SPEC 19.13),
                                 ; named only by the rows HOLD and STATION
-RRS_M6          equ 9           ; the SIXTH: STC, the station core STN
-                                ; calls (REGULUS-SPEC 19.13.3) - named by
-                                ; the rows that name STN; no verb of a row
-                                ; (9 was M5, TLK's, RR_ABI 117-144)
-RR_NSLOT        equ 10
+                                ; (9 and 10 were M5 and M6 - TLK's, RR_ABI
+                                ; 117-144, and the station core STC's, 124-144:
+                                ; STN's again, REGULUS-SPEC 19.13.4)
+RR_NSLOT        equ 9
 
 ; THE SLOT IS ALSO THE LOADER'S READ BUFFER (apps/os88pinto.inc): the packed
 ; stream is read into the top of the slot and expanded down onto offset 0, so
@@ -1102,7 +1099,7 @@ RRSL_INTEL      equ 52          ; db 1: an INTEL grant is pending (REGULUS-SPEC
                                 ; bss since TLK came back into it (19.13.4)
 RRSL_MSN        equ 60          ; db (RR_ABI 138, REGULUS-SPEC 24.3) the talk
                                 ; being opened is a MISSION's: 0 none, 1..7 a
-                                ; log slot + 1, 80h the PENDING OFFER - TLK
+                                ; log slot + 1, 80h the PENDING OFFER - STN's talk
                                 ; takes it (reads and clears) at the open
 RRSL_MSN_OFF    equ 80h
 RRSL_MOFF       equ 61          ; 8: THE PENDING OFFER (the board's, STN's):
@@ -1628,16 +1625,9 @@ RRC_MODELS      equ 8           ; dw segment of MODELS
 RRC_SVC         equ 10          ; dd the spine's service entry (offset, segment)
 RRC_SDS         equ 14          ; dw the spine's data segment: RR_SVC pushes it
 RRC_GEOM        equ 16          ; RRG_SIZE bytes: the adapter geometry record
-RRC_STC         equ RRC_GEOM + RRG_SIZE ; dd THE STATION CORE's entry (RR_ABI
-                                ; 124, REGULUS-SPEC 19.13.3): its jump table's
-                                ; offset and its CODE segment, 0:0 while slot
-                                ; M6 is empty - what STN's and TLK's stc_bind
-                                ; make their far pointers from
-RRC_SIZE        equ RRC_STC + 4
-; THE FRONT (rrstcf.inc, REGULUS-SPEC 19.13.3): where STN's, TLK's and the
-; station core's shared tables and bss begin - after a SIX-verb header and the
-; context block, the same offset in all three
-STC_F0          equ RRH_VERBS + 6 * 2 + RRC_SIZE
+RRC_SIZE        equ RRC_GEOM + RRG_SIZE ; (RRC_STC, a dd here, RR_ABI 124-144:
+                                ; THE STATION CORE's far entry, gone with STC
+                                ; into STN - REGULUS-SPEC 19.13.4)
 %if RRC_STATE != RRSEG_STATE * 2 || RRC_MODELS != RRSEG_MODELS * 2
  %error "rrabi: the context block's segment words are in RRSEG_* order"
 %endif
@@ -1957,11 +1947,11 @@ RRDB_FRAMES     equ 12          ; dd frames presented
 RRDB_SPINE      equ 16          ; dw the spine's own data segment
 RRDB_SEGS       equ 18          ; RR_NSEG x dw: STATE, SCENE, COMPOSE, ...
 RRDB_SLOTSEG    equ 28          ; RR_NSLOT x dw: a slot's data segment, 0 empty
-RRDB_SLOTID     equ 48          ; RR_NSLOT x db: its occupant's RRM_* (46 until
-                                ;    RR_ABI 117's slot M5 took a word of
-                                ;    SLOTSEG, 48 until 124's M6 took another:
-                                ;    FSXM, CROSS and NTICK moved to 78..80;
-                                ;    48 again at 145, M5 gone)
+RRDB_SLOTID     equ 46          ; RR_NSLOT x db: its occupant's RRM_* (48 and
+                                ;    50 while slots M5 and M6 took a word of
+                                ;    SLOTSEG each, RR_ABI 117-144 - FSXM,
+                                ;    CROSS and NTICK moved to 78..80 then and
+                                ;    stay; 55..60 spare)
 RRDB_NMOD       equ 61          ; db rows of the module directory
 RRDB_MB         equ 62          ; the mailbox, RRMB_*
 RRDB_TRACE      equ 72          ; dw RRSV_TRACE's last word

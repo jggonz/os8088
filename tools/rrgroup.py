@@ -24,7 +24,7 @@ SECTIONS a door reads in that order:
   module block; the bases expand into their slot (the machine's alternate IS
   the base) or into the block's BOTTOM as scratch (a delta waits for it in
   its slot), the data into their shared segments.
-  THE IMAGE - ONE stream of the module block W1 M2 M3 M1 M4 M6 S exactly
+  THE IMAGE - ONE stream of the module block W1 M2 M3 M1 M4 S exactly
   as the carve lays it (each module at its slot's offset, ZEROS between: a
   module's bss and its slot's idle room), each module near-call FILTERED
   first where that makes its own stream shorter (the kernel undoes a filter
@@ -97,7 +97,7 @@ VER = 3
 STORE = 0xFF
 GMAX = 1 << 24                  # a stream's offset is 24 bits
 FL_E8 = 1                       # a module entry's flag: near-call filtered
-BLOCK = ("W1", "M2", "M3", "M1", "M4", "M6", "S")   # THE MODULE BLOCK,
+BLOCK = ("W1", "M2", "M3", "M1", "M4", "S")   # THE MODULE BLOCK,
                                 # the carve's order (rrbudget.CARVE less X1)
 
 

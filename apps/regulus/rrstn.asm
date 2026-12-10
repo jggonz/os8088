@@ -61,10 +61,27 @@ ST_VER      equ 0x0100
         RR_VERB st_frame        ; 5 RRV_M_FRAME
     RR_VERBS_END
 %include "rrstnce.inc"          ; the station core's equates
-%define STN_HASWORDS            ; (the class records' outline words: STN's)
-%define ST_PARTB                ; (the bss chain's part B: STN's alone)
-%include "rrstcf.inc"           ; THE FRONT: the core's tables and bss part A,
-                                ; at TLK's offsets (REGULUS-SPEC 19.13.3)
+%define STN_HASWORDS            ; (the class records' outline words)
+; THE TABLES the station core reads (THE FRONT of REGULUS-SPEC 19.13.3 until
+; RR_ABI 145, laid at one offset in STN, TLK and STC; plain STN data now,
+; 19.13.4): the core's own tables and words, the generated station tables
+; (rrstn.inc's first part; STN_WORDS, its second, is after the code), the
+; armoury's records, the derived ship's tables
+%include "rrstncd.inc"          ; the core's own tables and words
+%include "rrstn.inc"            ; the station's generated tables (their first part)
+    ST_PNCHK
+%include "rrarms.inc"           ; the armoury's records
+%define RD_STOCK stn_stats      ; THE DERIVED SHIP (rrderive.inc, RR_ABI 72):
+%define RD_WREC rrw_rec         ; the stock blocks are stn_stats, the upgrade
+%define RD_UPFIT stn_upfit      ; stats stn_upfit
+%include "rrdtab.inc"
+%include "rrstnb.inc"           ; THE BSS CHAIN, off the image's end
+%if FSS_SIZE != STN_STATSZ
+ %error "rrstn: the stat block rrship derives is FLT's (FSS_SIZE)"
+%endif
+%if STNP_KIND != STNP_SIZE - 11 || STNC_GUN + 1 != STNC_ALT
+ %error "rrstn: the part's kind and the class's mounts are where st_fit reads them"
+%endif
 
 st_info:
     mov ax, ST_VER
@@ -76,21 +93,14 @@ st_exit:
 st_init:
     mov bx, 'ST'
     RR_SVC RRSV_TRACE
-    ST_AZERO                    ; (part A of the bss: the spine zeroes
-                                ; past the image, so INIT zeroes the FRONT's
-                                ; part - REGULUS-SPEC 19.13.3)
-    mov byte [st_lmode], 0FFh   ; (no screen drawn yet)
-    mov byte [st_sh1], 0
+    mov byte [st_lmode], 0FFh   ; (no screen drawn yet: the bss is zeros)
     clc
     retf
-%define STC_FPAT rr_image_end + ST_BSS ; (the core's pointers: after part B)
-%include "rrstcx.inc"           ; THE CORE: far-called in slot M6 (REGULUS-SPEC 19.13.3)
 
 ; =============================================================================
 ; FRAME
 ; =============================================================================
 st_frame:
-    call stc_bind               ; (the core's pointers, first: 19.13.3)
     mov [st_tnow], dx           ; (the tick counter: a talk's typing clock)
     mov es, [rr_ctx + RRC_SDS]
     mov bl, [es:RR_DBG_OFF + RRDB_MODE]
@@ -378,7 +388,7 @@ st_mboard:
 ; st_mbar - (24.10, M4R) DOCKING REFUSED: a station in a run (not the
 ; tanker) whose faction (1..6) stands at MS_REPBAR or under opens HAILS'
 ; BARRED talk in place of the menu, {0} the FINE (MS_FINE x (tier + 1)),
-; the way back the FLIGHT (a refusal launches; TLK's UNBAR turns it to the
+; the way back the FLIGHT (a refusal launches; the talk's UNBAR turns it to the
 ; station) -> CF=1 asked. Clobbers all but DS
 st_mbar:
     cmp byte [st_tnk], 0
@@ -411,7 +421,7 @@ st_mbar:
 ; st_mdock - (24.6 DOCK, decision 5) A STATION'S DOCK in a run: the first
 ; log entry, in slot order, whose step is a DOCK (RESOLVED) on this node at
 ; this POI or 0FFh (any station of the node) - FIRED, RRSL_MSN its slot + 1,
-; its talk asked (node 0FFh: TLK's st_tmopen takes the step's own talk and
+; its talk asked (node 0FFh: st_tmopen takes the step's own talk and
 ; chunk) -> CF=1 asked. Clobbers all but DS
 st_mdock:
     cmp byte [st_tnk], 0
@@ -551,9 +561,9 @@ st_odraw:
     push ds
     pop es
     mov di, st_cfoot            ; every row's cache: nothing shown - the
-    mov cx, 20                  ; foot's in part A (the FRONT, shared with
-    mov ax, 0FFFFh              ; the core and TLK), the rest in part B
-    cld                         ; (REGULUS-SPEC 19.13.3)
+    mov cx, 20                  ; foot, then the rest (one bss since
+    mov ax, 0FFFFh              ; REGULUS-SPEC 19.13.4)
+    cld
     rep stosw
     mov di, st_cpan
     mov cx, ST_CACHE / 2 - 20
@@ -1378,7 +1388,7 @@ st_kstn:
     mov ah, PGK_HELP
     cmp al, RRKY_HELP_2
     je .pg
-    mov ah, PGK_TALK            ; (TLK's: the run's backstory)
+    mov ah, PGK_TALK            ; (the run's backstory)
     cmp al, RRKY_TALK
     jne .np
 .pg:
@@ -8280,5 +8290,21 @@ st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
 %include "rrmsnc.inc"
 %include "rrtalk.inc"
 
-    RR_MODULE_END ST_BSS + 4 * STC_N ; (the bss chain's part B, then the
-                                ; core's pointers; part A is THE FRONT)
+; THE STATION CORE (REGULUS-SPEC 19.13.3; STC, slot M6, RR_ABI 124-144: one
+; copy STN and TLK far-called): the view's drawing, the items, the hold and
+; the fitted ship, the station record, the derived ship - STN's own source
+; again, called near (19.13.4)
+%include "rrstnc.inc"
+%include "rrderive.inc"
+st_hpat:    db 0AAh, 0, 0AAh, 055h, 0FFh, 0FFh  ; the hull's rows: 1bpp's 25%
+                                ; dots, CGA's checker, mode 0Dh's flat navy
+st_gsq:     db 0, 1, 4, 9       ; a grade, squared (st_upval)
+st_ulamp:                       ; a utility kind's lamp, its cooldown 0
+    db 0, RRUL_MNT, RRUL_JAM, RRUL_BRN, 0, RRUL_THS, 0, 0, RRUL_RPV
+    times 7 db 0
+st_s_tnk:   db ' TANKER', 0, 0  ; (F2, 17.8.2: the tanker's name, 9 bytes as
+                                ; st_s_stn - st_srec copies it)
+    STN_CTABLES                 ; (19.18.16) the record's: level, jump fuel's
+                                ; odds and amounts, the goods
+
+    RR_MODULE_END ST_BSS        ; (the bss chain, rrstnb.inc)

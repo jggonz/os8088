@@ -14,9 +14,6 @@
 ; an upgrade the weapon does not take is none.
 ; =============================================================================
 RDSH        equ RRST_RUN + RRRN_SHIP
-%ifndef RD_CSEG                 ; (the station core reads .tab below through
- %define RD_CSEG                ; CS: REGULUS-SPEC 19.13.3)
-%endif
 
 ; rd_reprieve - ES = STATE, DS = the module (rd_cutil): REPRIEVE SPENT
 ; (rrship.reprieve_spent; UF_ONCE) - a ship record's utility slot whose
@@ -426,7 +423,7 @@ rd_wup:
     mov bl, al
     xor bh, bh
     shl bx, 1
-    jmp [RD_CSEG .tab - 2 + bx]  ; (RD_CSEG: cs: in the station core, rrstc.asm)
+    jmp [.tab - 2 + bx]
 .x:
     ret
 .tab:       dw .rate, .power, .sb, .hb, .eff, .x, .pierce, .range, .vel, .seek, .focus, .cool

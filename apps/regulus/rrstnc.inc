@@ -1,17 +1,12 @@
 ; =============================================================================
-; os8088 - apps/regulus/rrstnc.inc - THE STATION'S CORE (REGULUS-SPEC 19.13.2):
-; the source STN (rrstn.asm, slot M4) and TLK (rrtlk.asm, slot M5) both
-; assemble - the view's drawing (the geometry, the blits, the text run, the
-; foot strip's key line), the items, the hold and the fitted ship (st_item,
-; st_fit, st_hput1, st_fit1, the derived ship's st_pstat and the docked
-; cockpit's st_hud) and the station record (st_srec). Shared as SOURCE,
-; never as a call (REGULUS-SPEC 3, rule 2): each module has its own copy
-; and its own bss (rrstnb.inc), so either can be absent.
-;
-; What is here is what the PAGES and the TALKS (TLK) reach as well as the
-; station's screens; what only STN reaches stays in rrstn.asm, what only TLK
-; reaches in rrstnpg.inc, rrtalk.inc and rrintel.inc. Every byte here is in
-; both images, so a routine moves here only when TLK reaches it.
+; os8088 - apps/regulus/rrstnc.inc - THE STATION'S CORE: the view's drawing
+; (the geometry, the blits, the text run, the foot strip's key line), the
+; items, the hold and the fitted ship (st_item, st_fit, st_hput1, st_fit1,
+; the derived ship's st_pstat and the docked cockpit's st_hud) and the
+; station record (st_srec) - what the station's screens and the pages and
+; talks both reach. STN's source (REGULUS-SPEC 19.13.4, RR_ABI 145), called
+; near. (RR_ABI 117-123 it was assembled into STN and TLK alike, 19.13.2;
+; 124-144 it was STC, slot M6, one copy both far-called, 19.13.3.)
 ; =============================================================================
 
                                     ; REGULUS-SPEC 20): the backstory, a hail
@@ -860,12 +855,7 @@ st_srec:
     cld
     cmp byte [st_tnk], 0
     je .nm
-    push ds                     ; (F2) the TANKER's name: the core's own,
-    push cs                     ; read through CS (19.13.3)
-    pop ds
-    mov si, st_s_tnk
-    rep movsb
-    pop ds
+    mov si, st_s_tnk            ; (F2) the TANKER's name
 .nm:
     rep movsb                   ; (CX 0 after the tanker's)
     mov es, [rr_ctx + RRC_STATE]
@@ -909,7 +899,7 @@ st_srec:
     mov ah, [es:RRST_SYS + 15]
     or ah, ah
     jnz .j0
-    mov ah, [cs:stn_jstock + si]
+    mov ah, [stn_jstock + si]
 .j0:
     cmp al, ah
     jb .j2
@@ -934,7 +924,7 @@ st_srec:
     mov al, [st_sd]
     mov cl, 6
     shr al, cl
-    add al, [cs:stn_jamt + si]
+    add al, [stn_jamt + si]
     cmp byte [st_smod], STN_NMREFINERY
     jne .jm
     add al, STN_JREF
@@ -960,7 +950,7 @@ st_srec:
     call st_lcg                 ; (keeps SI)
     cmp al, STN_NGOODS
     jae .g1
-    mov al, [cs:stn_goods + si]
+    mov al, [stn_goods + si]
     call st_stkadd
 .g1:
     inc si
@@ -994,7 +984,7 @@ st_srec:
     mov al, [st_tier]
     cbw                         ; (a tier is 1..5: AH 0)
     mov si, ax
-    mov al, [cs:stn_level + si]
+    mov al, [stn_level + si]
     mov [st_lvl], ax
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
     jz .units                   ; (24.10, M4R) STANDING in a run: the level
@@ -1214,7 +1204,7 @@ st_mfit:
 .wr:
     mov bl, al
     xor bh, bh
-    mov ah, [cs:stn_wrack + bx]
+    mov ah, [stn_wrack + bx]
 .x:
     clc
     ret
@@ -1507,7 +1497,7 @@ st_upval:
 .v:
     and bx, 3
     push ax
-    mov al, [cs:st_gsq + bx]
+    mov al, [st_gsq + bx]
     xor ah, ah
     mov cx, STN_NUPVAL
     push dx
@@ -1787,7 +1777,7 @@ st_mrack:
     mov bl, [si + 17]
     mov [st_fwid], bl
     xor bh, bh
-    mov al, [cs:stn_wrack + bx]
+    mov al, [stn_wrack + bx]
     or ax, ax
 .x:
     ret
@@ -1834,7 +1824,7 @@ st_hud:
 .u:                             ; DL slot 0's low, slot 1's high
     mov bl, dh
     and bx, 0Fh
-    mov al, [cs:bx + st_ulamp]
+    mov al, [bx + st_ulamp]
     cmp bl, FUK_COURSER
     jne .u1
     mov bx, [es:FS_pspeed]      ; BRN: LIT over speed_max
@@ -2046,15 +2036,15 @@ st_geo:
     mov [st_fmt], al
     mov si, st_col1
     mov bx, 1
-    mov cx, [cs:st_hpat]
+    mov cx, [st_hpat]
     cmp al, RRF_1BPP
     je .c
     mov si, st_col4
-    mov cx, [cs:st_hpat + 4]
+    mov cx, [st_hpat + 4]
     cmp al, RRF_2BPP
     jne .c
     mov si, st_col2
-    mov cx, [cs:st_hpat + 2]
+    mov cx, [st_hpat + 2]
     inc bx
 .c:
     mov [st_cols], si

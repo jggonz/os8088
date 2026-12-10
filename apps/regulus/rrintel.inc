@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrintel.inc - INTEL: what the run has been TOLD of a
 ; node (REGULUS-SPEC 21.15). SHARED SOURCE, %included by every module that
-; grants or shows it (TLK's talk ops; SCR's map), never a call across
+; grants or shows it (STN's talk ops; SCR's map), never a call across
 ; modules (3, rule 2). It EQUALS tools/rrgal.py's intel_pick / intel_grant
 ; and, under IN_MARKET, rrship.key_prices / intel_goods (t_regulus_intel).
 ; DS = the including module (its scratch below); ES = STATE throughout.
@@ -301,7 +301,7 @@ in_name:
 ; =============================================================================
 ; THE SITES of any node (REGULUS-SPEC 22.14): the generated ones out of the
 ; DIGEST NAV keeps (RRRN_SDIG: si_dig), the run-time ones out of the table -
-; rrsite.list_sites' order - and, for a module that grants (TLK's talk), the
+; rrsite.list_sites' order - and, for a module that grants (STN's talk), the
 ; learn, the room and the new site (rrsite.learn_kinds, room, add)
 ; =============================================================================
 

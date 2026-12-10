@@ -1,9 +1,10 @@
 ; =============================================================================
-; os8088 - apps/regulus/rrstnce.inc - THE STATION CORE's EQUATES (REGULUS-SPEC
-; 19.13.3): the names the core (rrstnc.inc, assembled into rrstc.asm alone)
-; and its callers STN and TLK share - the pages' kinds, the slots' codes, the
-; roles and attributes, the two screen forms' layout words, the outline's
-; edges. Equates only: no byte. Included first by all three.
+; os8088 - apps/regulus/rrstnce.inc - THE STATION'S EQUATES (REGULUS-SPEC
+; 19.13.4): the names the core (rrstnc.inc), the screens and the pages share
+; - the pages' kinds and their protocol, the slots' codes, the roles and
+; attributes, the two screen forms' layout words, the outline's edges.
+; Equates only: no byte. (Included by STN, TLK and STC alike, RR_ABI
+; 124-144: 19.13.3.)
 ; =============================================================================
 K_UP    equ 48h                 ; st_arrow's scancodes (st_kpg, st_ktalk; the
 K_DN    equ 50h                 ; keypad's with Num Lock on too, 19.12.2)

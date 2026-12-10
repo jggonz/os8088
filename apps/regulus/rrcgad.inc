@@ -9,7 +9,7 @@
 ; every mode row loads - makes CGA's out of it IN PLACE: every RFA in the
 ; CGA's own form (rrface.py art_asset, adapter 1), byte for byte the store
 ; rrface.py would have shipped, so every consumer of a portrait (VID, SCR,
-; TLK) reads what it read before.
+; STN) reads what it read before.
 ;
 ; THE RULE (rrface.py cga_derive is it on the host, step for step, and the
 ; build is refused unless it gives the shipped form): the mode 0Dh pixel IS

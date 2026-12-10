@@ -5312,13 +5312,11 @@ def emit_stn(outdir):
                         p.get('shield_max', 0), p.get('drive', 0), p['w']['kind'] if 'w' in p else 0,
                         p['name'].encode().ljust(10, b'\0'))
         L.append('    db %s' % ', '.join(str(x) for x in b))
-    # THE OUTLINES are STN's alone (rrstn.asm's ship screen draws them): the
-    # station core (rrstc.asm) and TLK read the class records for their
-    # numbers, so their records keep the two words, 0 (STN defines
-    # STN_HASWORDS), and the outlines are not in their images. The file is
-    # TWO PARTS (REGULUS-SPEC 19.13.3): the tables, in THE FRONT every module
-    # of the three lays at one offset, and (STN_WORDS) STN's words alone - the
-    # outlines, OUTFIT's and the detail panel's - which STN includes again
+    # THE OUTLINES' WORDS: 0 in a record assembled without STN_HASWORDS (RR_ABI
+    # 117-144: TLK's and the station core's copies, which never drew one). The
+    # file is TWO PARTS: the tables (THE FRONT until RR_ABI 145, REGULUS-SPEC
+    # 19.13.3), and (STN_WORDS) the words - the outlines, OUTFIT's and the
+    # detail panel's - which STN includes after its code (19.13.4)
     L += ['%ifdef STN_HASWORDS', ' %define STN_OUTP(x) x', '%else', ' %define STN_OUTP(x) 0', '%endif']
     L.append('stn_classes:')
     for k, c in enumerate(CLASSES):
@@ -5373,19 +5371,17 @@ def emit_stn(outdir):
                     ('NTSELL', FUEL['tanker_sell']), ('NTX', FUEL['tanker_x']),
                     ('NTKSVC', TANKER_SVC)):
         L.append('STN_N%s equ %d' % (nm, val))
-    # (19.18.16) THE STATION RECORD'S TABLES are the core's alone (st_srec,
-    # and the racks' reads: cs:, rrstc.asm expands STN_CTABLES beside its small
-    # tables) - out of THE FRONT, so out of STN's and TLK's images, which is
-    # what paid for the five goods more's item rows in TLK
+    # (19.18.16) THE STATION RECORD'S TABLES, the core's (st_srec): STN
+    # expands STN_CTABLES beside the core's code (REGULUS-SPEC 19.13.4; in
+    # STC, read cs:, RR_ABI 141-144). The racks (stn_wrack) are W's, below:
+    # one copy, the core's reads and the detail panel's
     L.append('%macro STN_CTABLES 0')
     L.append('stn_level: db %s' % ', '.join(str(x) for x in STN_NUM['level']))
     L.append('stn_jstock: db %s' % ', '.join(str(x) for x in STN_NUM['jstock']))
     L.append('stn_jamt: db %s' % ', '.join(str(x) for x in FUEL['jamt']))   # (19.18.10)
     L.append('stn_goods: db %s' % ', '.join(str(x) for x in MKT_GOODS))
-    L.append('stn_wrack: db %s' % ', '.join(str(0 if w is None else w['rack']) for w in WEAPONS))
     L.append('%endmacro')
     W.append('stn_wrack: db %s' % ', '.join(str(0 if w is None else w['rack']) for w in WEAPONS))
-    # (STN's own copy, the detail panel's: W, STN's words alone)
     # (19.18.16) THE FIVE GOODS MORE: items STN_IG2.., where each is made and
     # wanted (g2_bits), the bias - the tables STN's alone (st_g2s), in W
     L += ['STN_IG2 equ %d' % I_ICE, 'STN_NG2 equ %d' % len(STN_GOODS2), 'STN_NMGOODS equ %d' % len(MKT_GOODS),
@@ -5402,10 +5398,9 @@ def emit_stn(outdir):
     assert UP_CAP == {UP_FOCUS: 2} and len(UP_NAMES) == 13
     # the names (10, NUL-padded) and short words (2): a weapon's stats 0..12,
     # then the SHIELD part's two (13, 14), then the PLANT part's (15, 16).
-    # STN's WORDS alone - these and the detail panel's below - go to W, the
-    # file's second part (%ifdef STN_WORDS), which STN alone assembles, after
-    # its code: the first part is THE FRONT's (rrstcf.inc, REGULUS-SPEC
-    # 19.13.3), at one offset in STN, TLK and the station core
+    # STN's WORDS - these and the detail panel's below - go to W, the file's
+    # second part (%ifdef STN_WORDS), which STN assembles after its code (the
+    # first part was THE FRONT, RR_ABI 124-144: REGULUS-SPEC 19.13.3)
     W.append('stn_upn: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '').encode().ljust(10, b'\0'))
                                           for n_ in UP_NAMES + UPS_NAMES[1:] + UPP_NAMES[1:]))
     W.append('stn_upl: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '  ').encode())
