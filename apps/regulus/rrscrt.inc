@@ -245,7 +245,9 @@ ne_scr:
     cmp byte [es:NV + NVB_MODE], NM_AREA    ; hail of its own)
     jne .x
     or byte [es:NE_TRIG], NET_HAILED
-    mov bx, RRT_TK_PIRATE
+    test byte [es:NE_TRIG], NET_ATONCE  ; (23.7, 24.2: an AT-ONCE record's
+    jnz ne_tk                   ; ship - a mission step's - opens its talk
+    mov bx, RRT_TK_PIRATE       ; now, as C would; the hail never raised)
     mov ax, NVP_PDELAY
     jmp nv_hset
 .x:

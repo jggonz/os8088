@@ -101,6 +101,8 @@ NES_TALK    equ 2                   ; fired, no ship: SCR opens the talk at once
 NES_SHIP    equ 3                   ; fired, its ship placed: C opens the talk
 NET_HAILED  equ 80h                 ; (NE_TRIG bit 7, SCR's: the ship has hailed;
                                     ; ne_fire writes NE_TRIG fresh, clearing it)
+NET_ATONCE  equ 10h                 ; (NE_TRIG bit 4: the record's EF_ATONCE - a
+                                    ; ship's talk opens at the fire, 23.7, 24.2)
 
 ; the NAV block's flags (rrnav.py NVF_*; rrnav.inc checks each against it)
 NVF_OVERLAY equ 1               ; the overlay

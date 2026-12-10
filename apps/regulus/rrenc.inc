@@ -48,6 +48,9 @@ TRIG_ARRIVE equ 2
 EF_PLACED   equ 08h
 EF_ATONCE   equ 10h
 EF_CORE     equ 20h
+%if NET_ATONCE != EF_ATONCE           ; (SCR reads NE_TRIG's copy: rrnavq.inc)
+%error "NET_ATONCE is not EF_ATONCE"
+%endif
 SP_NONE     equ 0
 SP_FIGHT    equ 1
 SP_HOLD     equ 2
