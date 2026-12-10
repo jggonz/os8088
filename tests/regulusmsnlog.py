@@ -80,13 +80,16 @@ def shot(m, tag, name):
 
 
 def premise():
-    """the pool's MISSIONS headers (CORE sets load first: their indices are
-    the same at any machine's budget) -> {name: pool index}; the galaxy"""
+    """the pool's MISSIONS headers - at the BUILD's least machine's budget,
+    every card's (REGULUS-SPEC 23.19.4); MISSIONS is a content group, so the
+    seed must roll it (23.19) -> {name: pool index}; the galaxy"""
     g = G.galaxy(GSEED)
     ld = E.ram_load(GSEED, g, open(os.path.join(ROOT, "build", "rrgen", "regulus.enc"),
-                                   "rb").read(), 49232)
-    hs = [pi for pi, r in enumerate(ld["pool"])
-          if r["set"] == E.MSN_SET["id"] and r["trig"] == E.TRIG_MISSION]
+                                   "rb").read(), E.build_least())
+    hs = E.loaded_headers(ld, E.MSN_SET)
+    if not hs:
+        raise SystemExit("regulusmsnlog: seed %04X's roll loads no MISSIONS (a content group, "
+                         "REGULUS-SPEC 23.19): the premise moved" % GSEED)
     return g, {m["name"]: pi for m, pi in zip(E.MSNS, hs)}
 
 

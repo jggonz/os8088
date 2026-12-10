@@ -2109,7 +2109,7 @@ def new_run(cls, bg, gseed, meta=None, debug=False, picks=()):
     return g, bytes(b), rec
 
 
-END_PEND0, END_PENDH = 27, 7    # (25.4) rrenc's PEND0 / PEND_HDR (rrabi RRE_PEND0/H)
+END_PEND0, END_PENDH = 27, 0    # (25.4, 23.19.3) rrenc's PEND0 / PEND_HDR (rrabi RRE_PEND0/H)
 END_SLOT, END_ML = 6, 10        # the log's slot 6, an entry's bytes
 MLS_ANY, ML_NOLIM, RRMG_EGIVEN = 0x80, 0xFF, 1
 

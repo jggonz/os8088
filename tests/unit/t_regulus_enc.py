@@ -166,10 +166,15 @@ eq(n, 75, "the shipped pool: seventy-five standalone encounters",
 eq(sorted(facs), list(range(7)), "the fifty: every faction and the factionless")
 eq(bad, [], "the fifty: every page of every talk on the card, both forms, any amount")
 SPK, SD = E.pack_dir(E.ship_pack())
+CORE0 = {d["id"] for d in SD if d["flags"] & E.SF_CORE and E.end_card(d["flags"]) in (None, 0)}
 for gs in (3, 11, 29, 40):
     o = E.roll_sets(gs, G.galaxy(gs), SD, BUDGET)
-    check(sum(SD[i]["bytes"] for i in o) <= BUDGET and {1, 2} <= {SD[i]["id"] for i in o},
-          "galaxy %d: the shipped sets' roll fits the run's RAM, the core sets loaded" % gs)
+    full = E.roll_sets(gs, G.galaxy(gs), SD, 49232 - E.RAM_HEAD - E.enc_stage(SD))
+    check(sum(SD[i]["bytes"] for i in o) <= BUDGET and CORE0 <= {SD[i]["id"] for i in o}
+          and 0 < len(o) < len(full),
+          "galaxy %d: the shipped sets' roll fits %d bytes, the CORE sets loaded and FEWER "
+          "content groups than the least machine's %d (23.19.4: %d sets)" % (
+              gs, BUDGET, len(full), len(o)))
 # RED ARM 4: a set one record short is not fifty; a page one cell too wide
 # is refused (the render is a check, not a dump)
 short = [dict(sd, recs=sd["recs"][:-1]) if sd["id"] == 11 else sd for sd in STANDALONE]
@@ -322,5 +327,71 @@ try:
           "RED ARM: meetings drawn among the rest are not the forced pick")
 finally:
     E.FORCED = _ff
+
+# CONTENT GROUPS (REGULUS-SPEC 23.19; the owner, 2026-12-10: "The only
+# 'always loaded' are the tutorial, whatever 3 pilots get chosen, and the
+# character's end game mission. For the rest ... first roll for 'content
+# groups', then roll within those"). THE ALWAYS-LOADED SETS are THE BASE,
+# HAILS and the pilot sets; ARRIVALS and the three mission sets are groups.
+# Under a budget that cannot hold every group, the GROUP ROLL is felt: a
+# mission set loads in some galaxies and not in others, and where it is not
+# loaded no header of it is in the pool - so no board offers it and no talk
+# gives it (the within-roll walks the pool alone) - while the CORE sets and
+# the meetings load in every one. CONTINUE rolls the same pool.
+eq(sorted(d["id"] for d in SD2 if d["flags"] & E.SF_CORE),
+   [0, 2] + [E.PEND0 + c for c in range(len(E.R_PILOTS))],
+   "the always-loaded sets: the base, HAILS, the six pilot sets (one a run)",
+   why="23.19.1: every other set is a content group")
+MSNIDS = (3, 20, 21)
+check(not any(d["flags"] & E.SF_CORE for d in SD2 if d["id"] in (1,) + MSNIDS),
+      "ARRIVALS and MISSIONS A/B/C are content groups, not SF_CORE")
+_ess = E.essential_charge(SD2)
+_half = _ess + (_ram - _ess) // 3
+
+
+def groups(sd, gs, budget, known=0):
+    """-> (ids loaded, the pool's mission headers' set ids)"""
+    o = E.roll_sets(gs, G.galaxy(gs), sd, budget, known)
+    return {sd[i]["id"] for i in o}, o
+
+
+inn, out_ = set(), set()
+for gs in range(40):
+    ids, o = groups(SD2, gs, _half)
+    check(CORE0 <= ids and any(E.meet_card(SD2[i]["flags"]) for i in o),
+          "galaxy %d at %d bytes: the CORE sets and the meetings load" % (gs, _half))
+    ld = E.ram_load(gs, G.galaxy(gs), SHIP, _half + E.RAM_HEAD + E.enc_stage(SD2))
+    hdr = {r["set"] for r in ld["pool"] if r["trig"] == E.TRIG_MISSION}
+    check(hdr <= ids and ld["image"] == E.ram_load(gs, G.galaxy(gs), SHIP, _half + E.RAM_HEAD
+                                                    + E.enc_stage(SD2))["image"],
+          "galaxy %d: the pool's mission headers are the loaded groups' alone, the same on "
+          "CONTINUE" % gs)
+    for m in MSNIDS:
+        (inn if m in ids else out_).add(m)
+eq(sorted(inn & out_), list(MSNIDS), "at %d bytes every mission group loads in some galaxies "
+   "and not in others" % _half, why="the group roll is felt (23.19.2)")
+# RED ARM 8: MISSIONS back to SF_CORE - it loads in every galaxy, the group
+# roll no longer decides it
+_sd3 = [dict(d, flags=d["flags"] | E.SF_CORE) if d["id"] == 3 else d for d in SD2]
+check(all(3 in groups(_sd3, gs, _half)[0] for gs in range(40)),
+      "RED ARM: MISSIONS as SF_CORE loads in every galaxy (not a group)")
+# THE ESSENTIALS fit the least machine with room for groups; less RAM loads
+# fewer groups (summed over the galaxies), never fewer CORE sets
+
+
+def ngroups(budget):
+    n = 0
+    for gs in range(20):
+        ids, o = groups(SD2, gs, budget)
+        check(CORE0 <= ids, "galaxy %d at %d bytes: the CORE sets loaded" % (gs, budget))
+        n += len([i for i in o if not SD2[i]["flags"] & E.SF_CORE
+                  and not E.meet_card(SD2[i]["flags"])])
+    return n
+
+
+check(_ess < _ram, "the essentials (%d bytes) fit the least machine's %d" % (_ess, _ram))
+_ng = [ngroups(b) for b in (_ess, _half, _ram)]
+check(_ng[0] < _ng[1] < _ng[2], "less RAM, fewer groups: %r over twenty galaxies at %d / %d / %d "
+      "bytes" % (_ng, _ess, _half, _ram))
 
 done("t_regulus_enc")

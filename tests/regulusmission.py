@@ -92,15 +92,21 @@ def shot(m, tag, name):
 
 
 def model(g):
-    """the pool as the guest loads it (CORE sets first: the same indices at
-    any machine's budget), the missions' names on their headers -> Run"""
+    """the pool as the guest loads it - at the BUILD's least machine's budget,
+    the one every card's roll spends (REGULUS-SPEC 23.19.4) - the missions'
+    names on their headers -> Run. The mission sets are CONTENT GROUPS
+    (23.19): the seed must roll every one this row flies, or the premise
+    moved"""
     ld = E.ram_load(GSEED, g, open(os.path.join(ROOT, "build", "rrgen", "regulus.enc"),
-                                   "rb").read(), 49232)
+                                   "rb").read(), E.build_least())
     pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
     names = {}
     for sd in (E.MSN_SET,) + E.MSN_MORE:        # every set with missions (24.14)
-        hs = [pi for pi, r in enumerate(ld["pool"])
-              if r["set"] == sd["id"] and r["trig"] == E.TRIG_MISSION]
+        hs = E.loaded_headers(ld, sd)
+        if not hs:
+            raise SystemExit("regulusmission: seed %04X's roll loads no %s (a content group, "
+                             "REGULUS-SPEC 23.19): the premise moved - pick a seed that rolls it"
+                             % (GSEED, sd["name"]))
         for ms, pi in zip(sd["msns"], hs):
             pool[pi]["name"] = ms["name"]
             names[ms["name"]] = pi

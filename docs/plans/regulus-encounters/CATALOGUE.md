@@ -3,12 +3,13 @@
 **GENERATED** by `python3 tools/rrenc.py catalogue` out of `tools/rrenc.py`'s
 records and the talks in `apps/regulus/art/encounters/`: regenerate the table, do
 not edit it. One row per pool record the shipped REGULUS.ENC holds - the
-seven of E1-E2 (CORE, HAILS), wave E6's forty-three and the twenty-five
+seven of E1-E2 (ARRIVALS - `CORE` before REGULUS-SPEC 23.19 - and HAILS), wave E6's forty-three and the twenty-five
 short ones of 23.17.5 (WAYSIDE, LANES, and two more in each faction set) -
 seventy-five standalone encounters - and the three MEETINGS that are rare
 encounters (23.18: MEET ODA, MOREL and BRAKA, rows 76-78; a galaxy PICKS up to
-three meeting sets, loaded after CORE, none whose pilot the slot has met). The MISSIONS
-set (id 3, REGULUS-SPEC 24.14), the two meeting MISSIONS (MEET TALIA, MEET
+three meeting sets, loaded after the always-loaded sets, none whose pilot the slot has met). Every set
+but HAILS is a CONTENT GROUP a run may or may not load (REGULUS-SPEC 23.19). The MISSIONS
+sets (ids 3, 20, 21, REGULUS-SPEC 24.14), the two meeting MISSIONS (MEET TALIA, MEET
 ISKRA) and the six pilots' END MISSIONS (sets 27-32, one loaded per run,
 REGULUS-SPEC 25.4-25.6, `apps/regulus/art/encounters/end*.txt`) are not in
 it.
@@ -24,10 +25,10 @@ do, read off its ops - *flavour* when none.
 
 | # | set | talk | faction | trigger | places | spawn | ship | V0 / V1 (tier 0) | reward | outcomes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | CORE | `ENCSUN` | - | ARRIVE (at once) | sun | NONE | - | 0 / 0 | - | intel |
-| 2 | CORE | `ENCNEB` | - | ARRIVE (at once) | nebula | NONE | - | 0 / 0 | - | goods: MEDICINE |
-| 3 | CORE | `ENCCOM` | - | ARRIVE (at once) | comet | NONE | - | 0 / 0 | - | jump fuel |
-| 4 | CORE | `ENCSURV` | MERIDIAN | ARRIVE | planet | CIVIL-FIGHTS | the faction's | 90 / 0 | - | cost: credits, intel |
+| 1 | ARRIVALS | `ENCSUN` | - | ARRIVE (at once) | sun | NONE | - | 0 / 0 | - | intel |
+| 2 | ARRIVALS | `ENCNEB` | - | ARRIVE (at once) | nebula | NONE | - | 0 / 0 | - | goods: MEDICINE |
+| 3 | ARRIVALS | `ENCCOM` | - | ARRIVE (at once) | comet | NONE | - | 0 / 0 | - | jump fuel |
+| 4 | ARRIVALS | `ENCSURV` | MERIDIAN | ARRIVE | planet | CIVIL-FIGHTS | the faction's | 90 / 0 | - | cost: credits, intel |
 | 5 | HAILS | `ENCTRAD` | MERIDIAN | SHORT | any | CIVIL | the faction's | 150 / 110 | - | cost: credits, jump fuel |
 | 6 | HAILS | `ENCPATR` | THE FEDS | SHORT | any | HOLD | the faction's | 40 / 0 | - | a roll, cost: a theft, cost: credits, cost: ammunition, a fight |
 | 7 | HAILS | `ENCPROS` | GORSE CO | SHORT | belt, wreck, comet | CIVIL-FIGHTS | the faction's | 60 / 0 | V0 | cost: food, credits, a site |

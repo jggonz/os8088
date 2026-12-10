@@ -179,7 +179,8 @@ def to_continue(m, p, tag):
 def topic_ids():
     """{RRTK_<talk>: node} - since E3 (REGULUS-SPEC 23.14) a talk's first node
     is its CHUNK's, the record's ER_NODE (rrenc.build_set), not the store's"""
-    return {"RRTK_" + c["talk"]: r["node"] for c, r in zip(E.CORE, E.core_pool(ids=(1, 2)))}
+    return {"RRTK_" + c["talk"]: r["node"] for sid in (1, 2)
+            for c, r in zip(E.set_by(sid)["recs"], E.build_set(E.set_by(sid))[1])}
 
 
 POOL = []
@@ -200,8 +201,10 @@ def premise(tag):
     m.verb(K["RRV_INIT"])
     pool = T.pool_of(GSEED, G.galaxy(GSEED))["pool"]
     POOL[:] = [dict(r, talk=talk_of(r)) for r in pool]
-    # (E6) the CORE legs weigh E1-E2's seven alone (RG.enc_weights' list):
-    # every other record of the pool 0, as the guest will hold it
+    # (E6) the E1-E2 legs weigh those seven alone (RG.enc_weights' dict, by
+    # talk: ARRIVALS is a content group, REGULUS-SPEC 23.19, so its place in
+    # the pool is the roll's): every other record of the pool 0, as the
+    # guest will hold it
     pool = [r if r["talk"] in CORE_TALKS else dict(r, weight=0) for r in POOL]
     m.verb(K["RRV_SELFTEST"], GSEED, 1 << 8)
     home = m.st(T.RUN + K["RRRN_NODE"], 1)[0]
@@ -413,7 +416,7 @@ def leg_event(m, p, tag, home, ent, red):
         return
     # 1. AN EVENT AT ONCE: the sun, ENCSUN alone weighted
     if not red:
-        RG.enc_weights(m, p, [c["weight"] if c["talk"] == "ENCSUN" else 0 for c in E.CORE])
+        RG.enc_weights(m, p, {c["talk"]: c["weight"] for c in E.CORE if c["talk"] == "ENCSUN"})
     HA.jump_to(m, p, tag, 0, npoi)
     try:
         p.wait(lambda d: d["mode"] == K["RRMO_HOLD"], "the event's talk", 10.0)
@@ -441,7 +444,7 @@ def leg_event(m, p, tag, home, ent, red):
         base_red(m, p)
     # 2. AN EVENT WITH A SHIP: the planet, the shipped weights
     if not red:
-        RG.enc_weights(m, p, [c["weight"] for c in E.CORE])
+        RG.enc_weights(m, p, {c["talk"]: c["weight"] for c in E.CORE})
     pl = planet[0]
     HA.jump1(m, p, tag, pl, npoi)
     line = hail_line(m, p)
@@ -516,7 +519,7 @@ def leg_hail(m, p, tag, home, ent, red):
                  "the row's premise moved" % (tag, GSEED, ent)):
         return
     if not red:
-        RG.enc_weights(m, p, [c["weight"] for c in E.CORE])
+        RG.enc_weights(m, p, {c["talk"]: c["weight"] for c in E.CORE})
     if os.environ.get("ENCBASERED"):
         base_red(m, p)
     bc = tr[0]

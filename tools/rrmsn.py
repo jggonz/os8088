@@ -39,6 +39,8 @@ TRIG_STEP, TRIG_MISSION = 4, 5
 EF_PLACED, EF_ATONCE = 0x08, 0x10
 REC_BYTES = 16
 NAME_BYTES = 16                 # (24.2.2) a header's name, space-padded, at the set's end
+BOARD_ELIG = 16                 # (24.9, 23.19.5) the board's eligible headers at
+                                # most, the first in pool order (STN's ST_BELN)
 SF_MSN = 0x04                   # a set's flags: it holds headers (and the names)
 MAX_STEPS = 6
 G_STATION = 1 << 3              # MD_GIVERS: offered on a BOARD (the STATION class bit)
@@ -915,7 +917,7 @@ class Run:
     def board(self, node, poi, sfac, dry, jumps):
         """-> up to 3 offers (dict as offer(), 'row')"""
         tier = self.g['nodes'][node]['tier']
-        cand = [pi for pi in self.headers() if self.eligible(pi, sfac, tier, dry)]
+        cand = [pi for pi in self.headers() if self.eligible(pi, sfac, tier, dry)][:BOARD_ELIG]
         ins = [pi for pi in cand if not self.header(pi)['scope'] & SC_CROSS]
         crs = [pi for pi in cand if self.header(pi)['scope'] & SC_CROSS]
         out = []

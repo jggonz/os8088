@@ -27421,7 +27421,9 @@ then a weighted draw WITHOUT replacement among the sets this galaxy can
 use (a faction it holds, a tier it has), each taken while it fits the
 budget - THE RUN'S RAM less the head, the placements and the table - and
 skipped when it does not. A pure function of the galaxy seed: **CONTINUE
-loads the same sets** and needs to save nothing about them.
+loads the same sets** and needs to save nothing about them. (**AMENDED
+23.19**: the CORE sets are the ALWAYS-LOADED ones alone; every other set
+is a CONTENT GROUP, and the forced MEETINGS come between the two.)
 
 **23.6.3 The placement** (`place_records`): every `EF_PLACED` record of the
 pool, in load order, on a node by one draw (its tier window, its faction
@@ -27637,7 +27639,7 @@ routines in `rrscrt.inc` (`ne_scr`, `ne_tk`) and two calls (`nv_hupd`,
 once (`<NAME> C:ANSWER`, the pirate's kind of hail, so the line names the
 pilot - a CIVIL ship raises no CONTACT and so no hail of its own; the
 flag is `NE_TRIG` bit 7, `NET_HAILED`); `ne_tk` answers C with the ship's
-talk and drops the hail. The talks are `apps/regulus/art/encounters/core.txt`.
+talk and drops the hail. The talks are `apps/regulus/art/encounters/arrivals.txt` (`core.txt` before 23.19).
 `tests/unit/t_regulus_encmod.py` (`regulus-enc-exact`) holds the assembled
 code to `rrenc.py`; `tests/regulusenc.py` (`regulus-event`,
 `regulus-intercept-hail`) plays both on MartyPC.
@@ -27841,7 +27843,7 @@ that refusal fire.
 
 | set | flags | records | talks | bytes | chunks (raw -> packed) |
 |---|---|---|---|---|---|
-| 1 CORE | `SF_CORE` | ENCSUN, ENCNEB, ENCCOM, ENCSURV | `core.txt` | 1,099 | 1 (1,531 -> 1,023) |
+| 1 CORE | `SF_CORE` | ENCSUN, ENCNEB, ENCCOM, ENCSURV | `core.txt` (now `arrivals.txt`, set ARRIVALS: 23.19) | 1,099 | 1 (1,531 -> 1,023) |
 | 2 HAILS | - | ENCTRAD, ENCPATR, ENCPROS | `hails.txt` | 1,220 | 1 (1,795 -> 1,160) |
 
 The pack is **2,351 bytes** (MEASURED). The pool's order is CORE then
@@ -28373,7 +28375,8 @@ reads; `rrenc.held_fire`, `held_ok`; NAV's `ne_fire`, `ne_check`,
   reference told of no hold).
 
 **23.16.6 The sets (23.6) for fifty.** `HAILS` is `SF_CORE` now, with
-`CORE`, so the pool's first seven records are E1-E2's in every galaxy
+`CORE` (**AMENDED 23.19**: `CORE` is ARRIVALS, a content group, and the
+end set's records come first), so the pool's first seven records are E1-E2's in every galaxy
 (the legs of `tests/regulusenc.py` weight them by that order); the new
 sets follow in the run-start roll's order. Every set fits THE RUN'S RAM at
 the least machine (23.17 gives the charges), so a run loads all of them,
@@ -28543,7 +28546,10 @@ at most **1,386 bytes** of the run's RAM before any other set is drawn
 (the worst three of the five), so on the least machine the weighted draw
 starts with that much less than it did; the other planned always-loaded
 content (the tutorial, the end-game mission, MISSIONS A/B/C demoted from
-`SF_CORE` by later work) will be charged the same way. The run's RAM head's byte
+`SF_CORE` by later work) will be charged the same way. (**DONE, 23.19**:
+the end mission is a CORE set of its card's alone, 25.4; the tutorial is
+the store's `TUTOR` topic and charges nothing here; MISSIONS A/B/C and
+the old `CORE` set are content groups.) The run's RAM head's byte
 7 is **`EH_KNOWN`** - `RRRN_PKNOWN` - and a head of this seed AND this
 byte is the run's already (NEW RUN's seed is 2A17h until typed, so the
 same seed with another pilot known is the common case).
@@ -28598,6 +28604,159 @@ step, never a return to the giver: two systems.
 after a meeting the NEW RUN card still reads `MEET THEM IN A RUN`. The
 meeting is recorded (`bg_unlocked`), and the five backgrounds will make it
 count without a save change.
+
+### 23.19 CONTENT GROUPS: what every run loads, and what it rolls (`RR_ABI` 156; normative `tools/rrenc.py` `roll_sets`, `essential_charge`, `pool_bound`)
+
+The owner (2026-12-10): *"The plan here was always to have more content
+on the disk than ram to hold said content. We will group
+encounters/missions into chunks, and load some number of those (sizing to
+be decided by ram available). The only 'always loaded' are the tutorial,
+whatever 3 pilots get chosen, and the character's end game mission. For
+the rest, the plan was first roll for 'content groups', then roll within
+those to populate the galaxy."* And: *"Hails are not encounters or
+missions, though."*
+
+**23.19.1 The words.** A CONTENT GROUP is a SET of `REGULUS.ENC` (23.6.1)
+that is not `SF_CORE`: encounter records, missions, or both, with the
+talks of one file. "Group" is the design's word and "set" the format's;
+they are the same thing. Every set the pack ships is in exactly one of
+two classes:
+
+| class | sets (ids) | how it loads |
+|---|---|---|
+| **ALWAYS LOADED** (system, `SF_CORE`) | THE BASE (0, 23.15); HAILS (2); the run's pilot's END MISSION (one of 27-32, 25.4) | in directory order, before anything is drawn |
+| **ALWAYS LOADED** (forced) | three MEETINGS (22-26, 23.18.3), pilots the slot has not met | picked right after the CORE sets |
+| **CONTENT GROUPS** (rolled) | everything else: ARRIVALS (1, the E1 events - **AMENDED**: was `CORE`, `SF_CORE`), MISSIONS A, B, C (3, 20, 21 - **AMENDED**: were `SF_CORE`), and the E6 sets 4-13 | the weighted draw (23.6.2), each while its charge fits |
+
+**THE TUTORIAL IS NOT A SET.** It is topic `TUTOR` of the TOPIC STORE
+(19.11, 19.12; `rrtext.py`), resident in the module images, so it is
+always loaded by construction and costs THE RUN'S RAM nothing. The same
+holds for the station greetings, re-hails and parleys (topics `HAILS`,
+`PARLEY`, `STATION` of the store): system dialogue, never in a group.
+
+**HAILS (set 2) stays `SF_CORE`** on the owner's word. Its records are the
+three SHORT INTERCEPTS of E2 (23.13: a MERIDIAN free trader selling jump
+fuel, a FEEDERATION patrol, a GORSE CO prospector) - talks a ship opens
+short of a place, not station greetings (those are the store's `HAILS`
+topic, above). Should the owner mean the store's topic alone, making the
+set a group is its `flags` 1 -> 0 and nothing else (23.19.6).
+
+**23.19.2 The two rolls.** (1) **THE GROUP ROLL** - which groups this
+galaxy loads - is `rrenc.roll_sets` (23.6.2, 23.18.3), NAV's `ne_pool`:
+the CORE sets, the forced picks, then a weighted draw WITHOUT replacement
+among the groups the galaxy can use (a faction of the group's `facs` holds
+a node, a tier of its window is present), each taken while its CHARGE
+fits the budget and the list has room, skipped when it does not. A
+group's `weight` is its odds in that draw. (2) **THE ROLL WITHIN** - which
+of the loaded groups' content the galaxy meets, and where - is three
+draws that all walk the LOADED POOL and nothing else: the PLACEMENT of
+`EF_PLACED` records (23.6.3), the ARRIVAL PICK (23.5: an `ARRIVE`/`SHORT`
+record by its weight, at the place's class, the holder's faction, the
+node's tier) and THE BOARD (24.9: a mission header by `MD_WEIGHT`, a
+station visit at a time). So a mission the roll did not load is offered
+by no board and given by no talk (a talk-given mission's giver is a
+record of its own group), and an encounter not loaded fires nowhere.
+**Nothing more is needed within a group**: the within-roll was already
+written over the pool, not over the pack.
+
+**23.19.3 The directory's order and the END MISSION's pool index**
+(25.4 **AMENDED**). The directory (`rrenc.pack_build`) is THE BASE, then
+the six PILOT sets, then the other CORE sets (HAILS), then the groups in
+`SETS` order. The base has no records and exactly one pilot set loads, so
+the run's END MISSION header is ALWAYS at **POOL INDEX 0**: `RRE_PENDH` =
+`rrenc.PEND_HDR` = **0** (it was 7, behind CORE's four and HAILS' three
+records). No re-split can move it - the CORE sets that follow may grow or
+shrink freely - and `rrenc.emit_dir` refuses a directory whose pilot sets
+are not rows 1-6.
+
+**23.19.4 CONTINUE, and the least machine.** The roll is a pure function
+of the galaxy seed, `RRRN_PKNOWN` (saved in the RUN block, written once at
+NEW RUN) and THE BUDGET - and the budget is `RR_RUNRAM_LEAST`
+(`rrbudget.runram_least`), a CONSTANT of the build: the least machine's
+run's RAM, handed to NAV by `RRSV_RUNRAM` on EVERY card (23.14.1). So a
+machine with more RAM loads exactly what the least machine does, and
+CONTINUE - on any card - rolls the same groups in the same order, builds
+the same pool, and every log entry's `ML_SET` / `ML_HDR` (24.3) names the
+same header. **A taken mission's group is loaded on CONTINUE because it
+was loaded when the mission was taken**: the board and the talks offer
+only pool records, and the pool is the same. `t_regulus_enc` holds it
+(every loaded mission header, two rolls, one pool).
+
+**Degrading.** THE ESSENTIALS - the base, every non-pilot CORE set, the
+LARGEST pilot set and the `MEET_MAX` LARGEST meeting sets - must fit the
+least machine's budget: `rrenc.essential_charge` is emitted as
+**`ENC_ESSN`** in `rrencdir.inc` and the SPINE's build refuses
+`ENC_ESSN > RR_RUNRAM_LEAST - RRE_HLIST - ENC_STAGE` (`regulus.asm`, the
+check that held the base alone before). Past the essentials every group
+is optional: when the groups a galaxy can use outgrow the budget the draw
+SKIPS what does not fit, so a run loads FEWER groups - never a broken run,
+never an overflow. On the shipped tree the essentials charge
+**9,348** bytes (`ENC_ESSN`: the base 6,046, HAILS 1,156, the largest end
+set 758, the three largest meetings 1,388) of the **44,224** the roll
+spends on the least machine (`RR_RUNRAM_LEAST` 49,872 less the head and
+the 5,632-byte staging room); the other **34,876** are the groups' room.
+The fourteen groups shipped charge 31,744 together, and the fullest of
+galaxies 0-39 spends 41,092 - so today every galaxy still loads every
+group it can use (23.19.7).
+
+**23.19.5 The limits** (each enforced where it is named):
+
+| limit | value | why, and where it is enforced |
+|---|---|---|
+| sets in the DIRECTORY (`ENC_NSETS`) | **128** (rows 0-127; 27 today) | a candidate's directory row carries the meeting MARK in bit 7 (`ne_dirp`), so a row is < 128 (it was 64: the candidates' 64 bytes of scratch, now behind the taken list, `ES_ORD` then `ES_CAND`, both still a byte's displacement - no byte of code moved). `rrenc.inc`'s `%error`, `rrenc.DIR_MAX` in `pack_build` |
+| sets a run loads (`MAX_LOAD`) | **64** (was 32; 20 at most today, galaxies 0-39) | the roll's taken list (`ES_ORD`); the read list in THE RUN'S RAM is charged per set (8 bytes) so it needs no cap of its own. `rrenc.MAX_LOAD`, NAV's `.take` |
+| set ids | **1-255** (0 THE BASE) | `ML_SET` is a byte and 0 means a free log slot (24.3); 27-32 are the pilot sets (`RRE_PEND0`), 22-26 the meetings. `rrenc.pack_build` refuses a duplicate |
+| records in THE POOL | **255** | a pool index is a byte everywhere it is kept: the arrival walk's `CL`, the event entry (0FFh none, 23.5.4), `ML_HDR` + the step (24.3). The build bounds the WORST roll: `rrenc.pool_bound` (the most records any `MAX_LOAD` sets can bring inside the budget - a fractional knapsack by records per charged byte) must be <= 255, or `rrenc.py pack` stops: **140** on the shipped tree (`ENC_POOLB`), against the run-RAM bound of one segment, any card's |
+| a mission HEADER's pool index | **< 128** | STN's board keeps an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounds it: `rrenc.pool_bound` over the FRONT sets alone must be <= 128, or `rrenc.py pack` stops - **62** today (`ENC_FRONTB`) |
+| the board's eligible headers | **16** (`ST_BELN`) | the first 16 eligible in pool order; the rest are not offered at that talk. `rrmsn.BOARD_ELIG` models the cap (it did not before this section: a run loads 18 headers at most today, so a station could in principle see more than 16 eligible) |
+| NAV's copy of the directory | **12 bytes a set** (`ND_SIZE`) in NAV's own image | the roll reads it with no disk read (23.6.1). The binding cost of "more on the disk": slot M2 has **917 bytes** idle after this section (941 before; the two-pass read list cost 24), about **76 more sets** (some 103 in all) if NAV spent nothing else - see 23.19.7 |
+| run-start reads | one `OSAPI_FILE_READ_AT` a LOADED set | priced in calls, not bytes (PERFORMANCE.md: ~400 ms an `int 13h` call on the XT); a run of 25 groups is ~25 reads at NEW RUN and at CONTINUE |
+
+**23.19.6 Re-splitting the content is a DATA change.** Which file a talk
+is in and which set row a record or mission sits in is all there is: a
+set's `bytes`, `charge`, chunks, the staging room (`ENC_STAGE`, sized off
+the largest set), `ENC_ESSN`, the pool bound and the directory are
+COMPUTED by `rrenc.py pack` on every build; `RRE_PENDH` no longer counts
+anything (23.19.3); the selfcheck and `t_regulus_enc*` derive their
+expected pools from `SETS`. The procedure is the writer's guide's part 4.8
+(*Content groups*). Two things are not automatic and the build says so:
+a talk-given mission's `mission N` counts headers IN ITS OWN SET (24.11),
+so moving a mission renumbers the `N` of the talks that give it
+(`rrmsn.check_mission` refuses one past the set's headers); and a new
+set needs a free id.
+
+**23.19.7 NOT YET, for the owner.** (1) **NAV's directory.** At 12 bytes a
+set the directory competes with NAV's code for slot M2. When the pack
+nears ~100 sets (or NAV's slot runs out first), the directory should
+leave NAV's image: the roll would read the pack's own directory (23.6.1,
+8 bytes a set, plus id/weight/flags) into the staging room at the roll -
+one read more at NEW RUN, and NAV's 12 bytes a set back. Not built: 27
+sets cost 324 bytes today. (2) **A save from another build.** The pool is
+a function of the PACK as well as the seed: a save taken on one build and
+CONTINUEd on a build whose pack moved (a group added, a record moved)
+rolls another pool, and its log entries' `ML_HDR` name other records.
+This was already true of every pack change since E3 (23.14) and is not
+made worse by this section; a fence (the pack's KEY in the RUN block, a
+log emptied on a mismatch) is a decision for the owner. (3) **The
+odds.** Every group today fits every galaxy's budget at once, so every
+run loads every group it can use and the group roll's odds are not yet
+felt; the weights (16 / 12) are placeholders - BALANCE IS NOT SET.
+
+**23.19.8 Interfaces and versions.** `RR_ABI` **156**: `RRE_PENDH` 7 -> 0
+(SHL writes it into log slot 6, NAV's pool puts the header there), the
+directory's order, `MAX_LOAD` 32 -> 64 and the roll's scratch reordered
+(`ES_ORD` 8, `ES_CAND` 72), and the read list written in two passes
+(23.19.5: the mission sets first) - **one module moved: NAV 32,696 ->
+32,720 (+24, the two-pass list; slot M2 idle 941 -> 917)**; SHL 35,649,
+STN 48,097 and the spine 15,733 are as at 155, and `REGULUS.ENC`
+is the same 39,903 bytes, its directory reordered and four sets' flags
+cleared. New build checks, no guest bytes: `ENC_ESSN` (`regulus.asm`), the
+directory's 128 rows and the scratch (`rrenc.inc`), the pilot rows, the
+pool bound, the front bound (headers < 128) and set ids (`rrenc.py
+pack`), a talk's `mission N` inside its
+own set (`rrenc.build_set`). REGULUS.SAV does not move; a save taken at
+155 mid-run CONTINUEs into another pool (its log's `ML_HDR` were 155's
+indices: 23.19.7 (2)). `GENVER` and `RR_SIMVER` do not move.
 
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 
@@ -29172,7 +29331,9 @@ back to the giver is now a DOCK at a station of the system the work was
 in - `here`.)*
 
 **Ten more** (2026-12-10, m6-m15 of docs/plans/regulus-missions/), as two
-more CORE sets with missions, MISSIONS B (id 20, `missions2.txt`: m6-m11
+more CORE sets with missions (**AMENDED 23.19**: all three mission sets are
+CONTENT GROUPS now, rolled like any other; a board offers only what is
+loaded), MISSIONS B (id 20, `missions2.txt`: m6-m11
 and m10's giving encounter) and MISSIONS C (id 21, `missions3.txt`:
 m12-m15 and the givers of m12 and m15). Sets of their own rather than
 MISSIONS' records because THE STAGING ROOM (23.14.3) is sized off the
@@ -29294,14 +29455,19 @@ An end mission is an encounter set (23) of flags
 directory puts the six pilot sets right after CORE and HAILS, whose
 records always load first, so the one taken has its header at POOL INDEX
 `RRE_PENDH` = 7 (`rrenc.PEND_HDR`; the build and the selfcheck assert
-both, for every card).
+both, for every card). (**AMENDED 23.19.3, `RR_ABI` 156**: the pilot sets
+are the directory's rows 1-6, right after THE BASE, so the header is at
+POOL INDEX **0** whatever the other sets hold.)
 
 **Loading.** The run's roll (23.6.2, NAV's `ne_pool`) takes CORE sets
 first; a CORE set carrying a card in bits 5-7 is taken only when that
 card is the run's `RRRN_BG`. So exactly one end set loads, the run's
 pilot's, beside the tutorial (CORE) and the three met pilots' meetings
 (23.18's forced pass): these are the ALWAYS-LOADED content and nothing
-else is. At NEW RUN the block has no `RRRN_BG` yet (the save writes it),
+else is. (**AMENDED 23.19.1**: the tutorial is the store's `TUTOR` topic,
+not a set - the set once called CORE is ARRIVALS, a content group; the
+always-loaded SETS are THE BASE, HAILS, the run's end set and the three
+meetings.) At NEW RUN the block has no `RRRN_BG` yet (the save writes it),
 so the card travels in the KNOWN byte, which is also the cache key
 (`EH_KNOWN`, 23.18.4): SHL's `sh_ngo` writes `RRST_NMET` = `(BGUNL & 3Eh)
 | ror2(card)` - the meeting cards' bits 1-5, and the card rotated right

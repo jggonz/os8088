@@ -90,21 +90,28 @@ EH_END      equ EH + 14
 EH_KNOWN    equ EH + 7              ; (23.18) db RRRN_PKNOWN: the roll's other input
 EL          equ EH + RRE_HLIST
 ENC_SALT    equ 0E7C3h              ; the run-start roll's stream (rrenc)
-SF_CORE     equ 1                   ; a set's flags: loaded first, every run
+SF_CORE     equ 1                   ; a set's flags: ALWAYS LOADED, first (23.19)
 MEET_SHIFT  equ 5                   ; (23.18) its bits 5-7: a MEETING's card
 SF_PILOT    equ 8                   ; (25.4) an END MISSION: bits 5-7 its CARD
 SF_MEET     equ 0E0h                ; (the card field, SF_PILOT or a meeting)
-MAX_LOAD    equ 32                  ; sets a run loads at most
+SF_FRONT    equ 6                   ; (23.19.5) SF_MSN 4 | SF_BASE 2: the read
+                                    ; list's FIRST pass - the base, then every
+                                    ; set with missions, so the headers' pool
+                                    ; indices are < 128 (STN's board list: 80h)
+MAX_LOAD    equ 64                  ; sets a run loads at most (23.19.5)
 ES_LEFT     equ 0                   ; THE ROLL'S SCRATCH, in the staging room
 ES_FACS     equ 2                   ; (the read overwrites it after): dw the
 ES_NMEET    equ 3                   ; (23.18.3: db the MEETINGS left to PICK; <= 0 the draw)
 ES_TIERS    equ 4                   ; RAM left, db the galaxy's factions, dw
 ES_NCAND    equ 6                   ; its tiers, db the candidates, db the
-ES_NORD     equ 7                   ; sets taken, the candidates' and the
-ES_CAND     equ 8                   ; taken's directory rows
-ES_ORD      equ ES_CAND + 64
-%if ENC_NSETS > 64 || ES_ORD + MAX_LOAD > ENC_STAGE   ; (a row < 80h: 23.18's mark)
- %error "rrenc: the roll's scratch passes the staging room"
+ES_NORD     equ 7                   ; sets taken, the taken's and the
+ES_ORD      equ 8                   ; candidates' directory rows (the taken
+ES_CAND     equ ES_ORD + MAX_LOAD   ; first: both bytes' disp8, 23.19.5)
+%if ENC_NSETS > 128 || ES_CAND + ENC_NSETS > ENC_STAGE
+ %error "rrenc: the directory passes 128 rows (23.18's mark, bit 7) or the roll's scratch the staging room"
+%endif
+%if ES_CAND + 1 > 127
+ %error "rrenc: the scratch's rows past a byte's displacement (ne_pool's .dm)"
 %endif
 ; THE BASE (23.15.2): the pack's first set, SF_CORE, so the roll takes it
 ; first - and the spine's build holds it inside the least machine (regulus.
@@ -615,15 +622,16 @@ ne_pool:
     dec byte [es:di + ES_NMEET]     ; draw begins at ES_NMEET 0), or - below
     jns .dr                         ; 0 - the draw does
 .list:                              ; --- THE HEAD AND THE READ LIST ---
-    mov cl, [es:di + ES_NORD]
-    mov [es:EH_NSETS], cl
-    xor ch, ch
-    mov dx, cx
+    mov cl, [es:di + ES_NORD]       ; (23.19.5: in TWO passes over the taken,
+    mov [es:EH_NSETS], cl           ; CH - SF_FRONT's sets, then the rest -
+    xor ch, ch                      ; so the pool puts every mission header
+    mov dx, cx                      ; first; rrenc.ram_load's `rows`)
     shl dx, 1
     shl dx, 1
     shl dx, 1
     add dx, EL                      ; DX = the first set's place
     mov bx, EL
+.lr0:
     xor ax, ax
 .lr:
     cmp al, cl
@@ -635,6 +643,15 @@ ne_pool:
     mov al, [es:di + ES_ORD + bx]
     pop bx
     call ne_dirp
+    test byte [cs:si + ND_FL], SF_FRONT
+    jz .lf
+    or ch, ch                       ; a FRONT set: the first pass's
+    jnz .ln
+    jmp short .lt
+.lf:
+    or ch, ch                       ; any other: the second's
+    jz .ln
+.lt:
     mov [es:bx], dx
     mov ax, [cs:si + ND_BYTES]
     mov [es:bx + 2], ax
@@ -647,10 +664,14 @@ ne_pool:
     xor ah, ah
     mov [es:bx + 6], ax
     add bx, 8
+.ln:
     pop ax
     inc ax
     jmp short .lr
 .le:
+    inc ch
+    cmp ch, 2
+    jb .lr0
 %if ENC_BASE
     mov [es:EH + RRE_HBASE], dx     ; THE BASE (23.15.2): its room behind the
     add dx, ENC_BASE                ; sets, the spine's read unpacks it there

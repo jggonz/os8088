@@ -1,9 +1,9 @@
-# Regulus Run - ENCOUNTER SET 1, CORE (REGULUS-SPEC 23.6, 23.14): the
-# ARRIVAL EVENTS' talks. tools/rrenc.py's SETS names this file and the
+# Regulus Run - ENCOUNTER SET 1, ARRIVALS (REGULUS-SPEC 23.6, 23.14, 23.19;
+# `CORE` before 23.19): the ARRIVAL EVENTS' talks. tools/rrenc.py's SETS names this file and the
 # records that open each talk (its ER_NODE the talk's first node in its
 # CHUNK, ER_V0 / ER_V1 its {0} / {1}); `rrenc.py pack` packs the set into
 # REGULUS.ENC, a part of REGULUS.O88 read at NEW RUN and CONTINUE into THE
-# RUN'S RAM (13.2.2). A CORE set (SF_CORE) is loaded in every run.
+# RUN'S RAM (13.2.2). A CONTENT GROUP (23.19): the run-start roll draws it.
 #
 #  EVENTS (trigger ARRIVE: the FIRST arrival at a place with nothing to do,
 #  about 80% of the time - SPEC 23.5):

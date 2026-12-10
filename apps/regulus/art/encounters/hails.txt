@@ -8,7 +8,7 @@
 #            ignored for its patience, or refused, or fired on)
 #   ENCPROS  a GORSE CO prospector (CIVIL, fights if provoked): news for a tip
 #
-# FIRST DRAFT (2026-12-09): the owner edits the words (limits: core.txt's).
+# FIRST DRAFT (2026-12-09): the owner edits the words (limits: arrivals.txt's).
 
 topic PARLEY
 

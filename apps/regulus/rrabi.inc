@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 155         ; the spine refuses a module built with another
+RR_ABI          equ 156         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -620,6 +620,15 @@ RR_ABI          equ 155         ; the spine refuses a module built with another
                                 ; in log slot 6 (RRE_PEND0 + card, RRE_PENDH),
                                 ; RRMG_EGIVEN; MF_FIXED (MS_MODEL a REGULUS
                                 ; POI); the win wants slot 6 done
+                                ; 156: CONTENT GROUPS (REGULUS-SPEC 23.19):
+                                ; ARRIVALS (set 1, was CORE) and MISSIONS
+                                ; A/B/C rolled, not SF_CORE; the pilot sets
+                                ; the directory's rows 1-6, so RRE_PENDH 0;
+                                ; MAX_LOAD 64, the directory 128 rows (the
+                                ; roll's scratch ES_ORD before ES_CAND); the
+                                ; read list in two passes, the base and the
+                                ; mission sets first (a header's pool index
+                                ; < 128, STN's board: 23.19.5)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2572,8 +2581,8 @@ RRRN_MFLAGS     equ RRRN_MSN + 76   ; db the endgame's (REGULUS-SPEC 25.4):
 RRMG_EGIVEN     equ 1           ;   SHL's sh_runtk gave the END MISSION (slot 6)
 RRE_PEND0       equ 27          ; (25.4) the END MISSIONS' set ids: 27 + the
                                 ;   card (tools/rrenc.py asserts its directory)
-RRE_PENDH       equ 7           ;   ...and the header's POOL INDEX: CORE's and
-                                ;   HAILS' records load before it, every run
+RRE_PENDH       equ 0           ;   ...and the header's POOL INDEX: the pilot
+                                ;   sets follow THE BASE (no records), 23.19.3
 RRRN_MDONE      equ RRRN_MSN + 77   ; db missions DONE this run
 ML_SET          equ 0           ; A LOG ENTRY: db the header's set id (0 FREE)
 ML_HDR          equ 1           ; db the header's POOL INDEX (23.14.3)

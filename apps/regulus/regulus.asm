@@ -40,6 +40,9 @@
 %if ENC_BASE && ENC_BCHG > RR_RUNRAM_LEAST - RRE_HLIST - ENC_STAGE
  %error "THE BASE set does not fit the least machine's run's RAM (REGULUS-SPEC 23.15.2)"
 %endif                          ; fits the least machine, so every run loads it
+%if ENC_ESSN > RR_RUNRAM_LEAST - RRE_HLIST - ENC_STAGE
+ %error "THE ESSENTIALS (the CORE sets, a pilot's end set, three meetings) do not fit the least machine's run's RAM (REGULUS-SPEC 23.19.4)"
+%endif                          ; ...nor, at their worst, the always-loaded
 %include "rrgalv.inc"             ; GALVER, GENVER (rrgal.py --emit: the fence)
 %include "rrshipf.inc"          ; the slot fence's limits (rrship.py emit-fence)
 %include "rrtopic.inc"          ; the TOPICS' equates (rrtext.py --emit, 19.11)

@@ -484,9 +484,10 @@ dict(talk='EVMINES', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
      places=_pl(_GATE, _BELT, _WRK, _BCN), weight=4),       # a hazard, no ship
 ```
 
-3. **A new set** is a new file plus a row in `E6_SETS` (a free `id`, 12
-   and up; `facs` for a faction set) and `E6_BUILT` raised to match. The
-   Makefile already picks up every `encounters/*.txt`.
+3. **A new set** - a new CONTENT GROUP (part 4.8) - is a new file plus a
+   row in `E6_SETS` (a free `id`, 33 and up today; `facs` for a faction
+   set) and `E6_BUILT` raised to match. The Makefile already picks up
+   every `encounters/*.txt`.
 4. Run the checks (part 7), then regenerate the catalogue rows.
 
 ### 4.6 THE AUTHORING RULES (REGULUS-SPEC §23.17 (23.17.2), REGULUS-SPEC §23.3)
@@ -532,7 +533,7 @@ the run, even a run that ends in death a minute later.
   the record fires as nothing.
 - **Three a galaxy, picked, never one already met.** The run-start roll
   picks three meeting sets among the pilots the slot has not met and loads
-  them right after the CORE sets, before any other set is drawn
+  them right after the always-loaded sets, before any group is drawn
   (`rrenc.FORCED`, `MEET_MAX`; REGULUS-SPEC 23.18.3). Every run of a
   galaxy has them, so write each meeting to stand alone, and keep it
   small: its bytes come out of the room every other set is drawn into.
@@ -549,6 +550,68 @@ the run, even a run that ends in death a minute later.
   share the run's RAM with everything else, so keep each to two or three
   short pages.
 
+### 4.8 Content groups: what every run loads, and moving content between them (REGULUS-SPEC §23.19)
+
+The disk holds more content than a run's RAM. Every set is one of two
+kinds:
+
+- **ALWAYS LOADED**: THE BASE (generated), `HAILS` (the three SHORT
+  intercepts, set 2), the run's pilot's END MISSION (part 5.7) and three
+  MEETINGS (part 4.7). The TUTORIAL is not a set at all: it is the topic
+  store's `TUTOR` topic, resident, and so are the station greetings.
+- **CONTENT GROUPS**: everything else - `ARRIVALS` (set 1, the events at
+  suns, nebulas, comets and planets; it was called CORE), the three
+  mission sets and the faction and wayside sets. At a run's start the
+  galaxy seed DRAWS groups by their `weight` (only groups whose `facs`
+  and tier window the galaxy has), each while it fits the run's RAM, and
+  then the arrivals, placements and boards pick only among what loaded.
+
+So **write every group to stand alone**: a run may load it without any
+other group, or not load it. An encounter that gives a mission
+(`canmsn N; mission N`) and that mission must be in the SAME group - `N`
+is the Nth mission header of the talk's own set.
+
+**Moving content between groups is a data change.** Charges, the staging
+room, the pool bound and the always-loaded check are recomputed by
+`rrenc.py pack` on every build; no number is kept by hand.
+
+1. **An encounter**: move its record dict from one set's tuple to the
+   other's in `tools/rrenc.py` (`CORE`, `FIFTY`, `MSN_ENC*`), and move its
+   `talk NAME ... ` block (every node) from one `encounters/*.txt` file to
+   the other. A ship's talk goes under that file's `topic PARLEY`.
+2. **A mission**: move its dict between `MSNS`, `MSNS2`, `MSNS3` (or a new
+   set's `msns`), move its OFFER and step talks with it, and if a talk
+   GIVES it (`givers=0`), move that giving encounter too and renumber the
+   `canmsn N; mission N` of the talks in BOTH sets: N counts headers in
+   order. The pack refuses an `N` past its set's headers (REGULUS-SPEC §23.19 (23.19.6)).
+3. **A new group**: a new file and a set row (`id`, `name`, `file`,
+   `flags=0`, `weight`, `tlo`/`thi`, `facs`, `recs`, and `msns` if it has
+   missions). Ids are bytes: 1-255, each once (0 is the base, 22-26 the
+   meetings, 27-32 the end missions).
+4. **Splitting one group into two** is 3 and then 1-2. **Joining** is the
+   reverse; keep a group under the largest set's 4.6 KB if you can - the
+   staging room is sized off the LARGEST set, and every run pays it.
+5. Run part 7's checks. `rrenc.py --selfcheck` and `t_regulus_enc` derive
+   what they expect from `SETS`; the catalogue (`rrenc.py catalogue`) is
+   regenerated.
+
+**Never make a group `SF_CORE`** (`flags=1`) to "make sure it loads": the
+always-loaded list is the owner's (the selfcheck pins it), and every byte
+of it is taken from the groups' room on the least machine.
+
+**Sizing groups.** A group's cost is its packed bytes + 8 + 6 a record.
+Smaller groups make the roll finer but each LOADED group is one disk read
+at NEW RUN and CONTINUE (about half a second on the XT); larger groups
+are coarser and the largest one sizes the staging room. The limits a
+re-split must stay inside: 128 sets in the directory, 64 loaded a run,
+255 records in a run's pool, and 128 records in the pool's FRONT - the
+base and every set with missions, which the read list puts first so that
+a mission header's pool index fits STN's board (REGULUS-SPEC §23.19
+(23.19.5)). So keep missions in mission groups and the encounters out of
+them: an encounter in a mission group takes a front place. A station's
+board considers the first 16 eligible headers at most. `rrenc.py pack`
+stops on any of these limits.
+
 ## 5. Missions (REGULUS-SPEC §24)
 
 A MISSION is a chain of 1-6 STEPS. A HEADER record says who gives it,
@@ -557,7 +620,8 @@ a `DOCK` at a station, with a talk. Missions live in the three mission
 sets, MISSIONS, MISSIONS B and MISSIONS C (ids 3, 20, 21): headers and
 steps in `MSNS`, `MSNS2` and `MSNS3` in `tools/rrenc.py`, talks in
 `apps/regulus/art/encounters/missions.txt`, `missions2.txt` and
-`missions3.txt`. A talk-given mission's `mission N` counts headers in its
+`missions3.txt`. The mission sets are CONTENT GROUPS (part 4.8): a run
+whose roll does not load one offers none of its missions. A talk-given mission's `mission N` counts headers in its
 OWN set, so its giving encounter goes in that set. The fifteen missions
 are the examples to copy (m6-m15 use rolls, MISSION SITES and the
 negative outcomes).
@@ -842,7 +906,7 @@ row, a `STORY<card>` talk in `art/talks/story.txt`, and an end set at id
 | budget | figure today | where to read it |
 |---|---|---|
 | THE RUN'S RAM (every set a run loads, plus the base) | **49,872 bytes** on the least machine (VGA/EGA); the base set charges 6,020 and staging 5,120 | `RR_RUNRAM_LEAST` in `build/rrgen/rrlayout.inc`; `ENC_BCHG`, `ENC_STAGE` in `build/rrgen/rrencdir.inc` |
-| what a run loads today | all 15 sets and the base, about **38.8 KB** (largest over galaxies 0-39), plus at most three MEETING sets (REGULUS-SPEC §23.18: 1,386 bytes at the worst three) | a set over budget is SKIPPED by the run-start roll, never overflows. When the total nears the budget, some runs lose sets |
+| what a run loads today | the always-loaded sets (**9,348 bytes** at their worst: the base, HAILS, an end mission, three meetings - `ENC_ESSN`) and every CONTENT GROUP the galaxy can use: 14 groups, 31,744 bytes; at most **41,092** of the 44,224 (galaxies 0-39) | a group over budget is SKIPPED by the run-start roll, never overflows. When the groups outgrow the budget, runs load fewer of them (REGULUS-SPEC §23.19) |
 | a set | shipped 4-10 records, 0.9-2.1 KB packed (the three mission sets 4.1-4.6 KB: keep each under 4,609, or the staging room, sized off the largest set, grows by 512) | its charge: its bytes + 8 + 6 per record |
 | one talk | at most **4,608 bytes** unpacked (about ten pages); a chunk is cut at 4,096 | `rrenc.py pack` refuses past it |
 | a page | 16 rows x 25 cells (narrow), labels 23 | `rrtalk --check` |

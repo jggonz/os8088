@@ -2226,7 +2226,7 @@ sh_runtk:
     or byte [es:RRST_RUN + RRRN_MFLAGS], RRMG_EGIVEN    ; into SLOT 6: the
     mov di, RRST_RUN + RRRN_MLOG + ML_PLAYER * ML_SIZE  ; run's card's set,
     mov al, [es:RRST_RUN + RRRN_BG] ; its header's pool index RRE_PENDH
-    add al, RRE_PEND0               ; (rrenc's PEND_HDR), step 1 ANY at
+    add al, RRE_PEND0               ; (rrenc's PEND_HDR, 0: 23.19.3), step 1 ANY at
     cld                             ; REGULUS, no lanes, no pay
     stosb                           ; ML_SET (rrship.end_given)
     mov ax, (MLS_ANY | 1) << 8 | RRE_PENDH
