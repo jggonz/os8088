@@ -3,7 +3,7 @@
 ; 24): the LOG (RRRN_MSN, 24.3), the one TIER RULE (ms_scale, 24.8), STANDING
 ; (ms_stand, ms_rep, 24.10), the endings (ms_end, 24.7) and - MS_PLACE - the
 ; pool's records, PLACEMENT (24.4) and acceptance. SHARED SOURCE, %included by
-; every module that reads or writes the log (STN's talk ops, eject and board, NAV's steps, SCR's page): never a call across modules (3, rule 2).
+; every module that reads or writes the log (STN's talk ops, eject and board, NAV's steps, SCR's page); what that holds twice is counted (3.1).
 ; tools/rrmsn.py is NORMATIVE; t_regulus_msn and regulus-msn-exact hold this
 ; code to it.
 ; DS = the including module (its scratch below), ES = STATE throughout. NAV

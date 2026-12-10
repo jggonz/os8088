@@ -476,8 +476,9 @@ reaches the integration branch as major work.
       seen red. `secs` 3.5 -> 74 (measured 59 s off a built tree; the
       ratchet is ~1 s of it, the 3.5 was stale).
 - [ ] The source comments that restate the old rule 2, rewritten when their
-      files are touched: `rrstc.asm` 10, `rrtlk.asm` 12, `rrintel.inc` 5,
-      `rrmsnc.inc` 7, `rrstnc.inc` 8, `rrnavm.inc` 5-6.
+      files are touched: `rrstc.asm` 10, `rrtlk.asm` 12 (both gone, Wave
+      2), `rrintel.inc` 5, `rrmsnc.inc` 7, `rrstnc.inc` 8 (rewritten in
+      Wave 2), `rrnavm.inc` 5-6.
 - Verify: `rrdups.py`'s table equals section 1 on this tree; the red arm
   goes red.
 
@@ -509,22 +510,29 @@ reaches the integration branch as major work.
 
 ### Wave 2 - S1, then S1b (~7.1KB + 756)
 
-- [ ] SPEC: 19.13.2 marked superseded (its first reason gone with 7.6, its
-      second answered by the 64KB check), the merged module's section, 2's
-      slot table.
-- [ ] 2a: TLK's sources back into `rrstn.asm` as the PAGES screen; one
-      FRONT, one part A; TLK's verbs become STN's FRAME dispatch;
-      `rrstcx.inc` once. Slot M5 retired, the mode rows, the debug block,
-      DBG's slot row, `rrbudget`'s `CARVE`/`MBLOCK`; `rrstcchk.py` holds STN
-      and STC.
-- [ ] Measure the merged need. At or under ~51KB: 2b. Over: stop, report,
+- [x] SPEC: 19.13.2 and 19.13.3 marked superseded (HISTORY), the merged
+      module's section 19.13.4, 2's slot table, 3's rules 2, 3 and 5, 3.1,
+      5.1, 7, 9 (`RR_ABI` 146: N1 took 145).
+- [x] 2a: TLK's sources back into `rrstn.asm` as THE PAGES' STAGE of its
+      FRAME (the screens' stage, then the pages', in one frame as the mode
+      row ran them); the link's `RRSL_PG..PGB` became STN's bss
+      (`st_pgrq`, `st_pgb`, `st_tpg`, `st_nsk`), the hand-back still a
+      frame later. Slot M5 retired, the mode rows, the debug block, DBG's
+      slot row, `rrbudget`'s `CARVE`/`MBLOCK`. MEASURED: STN 42,076 + 8,170
+      = **50,246** (under ~51KB, so 2b).
+- [x] Measure the merged need. At or under ~51KB: 2b. Over: stop, report,
       keep STC.
-- [ ] 2b (if Q2 agrees): `rrstnc.inc` and `rrderive.inc` assembled into
-      STN as plain source; `rrstcf.inc` plain STN source; `RD_CSEG` gone;
-      `rrstcx.inc`, `rrstcj.inc`'s far rows, `rrstc.asm`, `STC_LIB`,
-      `tools/rrstcchk.py` and its Makefile rule retired; slot M6 retired.
-      `RRC_STC` becomes the link `RRC_LSTN`, written by `rr_bindall` from
-      RESIDENCE (1.1) for F1.
+- [x] 2b: `rrstnc.inc` and `rrderive.inc` assembled into STN as plain
+      source; THE FRONT's tables plain STN data; `RD_CSEG` and every `cs:`
+      gone; `rrstcf.inc`, `rrstcx.inc`, `rrstcj.inc`, `rrstc.asm`,
+      `tools/rrstcchk.py` and its Makefile rule retired; slot M6 retired;
+      one bss chain off the image's end. MEASURED (merged over N1, RR_ABI
+      146): STN **46,470 + 10,261 = 56,731** (was 64,914 in the three,
+      **-8,183**), 8,805 under 64KB (~7,975 after the talk rolls' ~830); the
+      launch claim 414 -> 405KB, headroom 22 -> 31KB; held twice 12,828 ->
+      5,858. **`RRC_STC` was dropped, not renamed**: F1 (Wave 4) adds
+      `RRC_LSTN` with the routines it exports, so the context block carries
+      no link nobody calls (54 bytes now, `RRC_LNAV` at 48).
 - Verify: `rrbudget` shows the merged M4 and its distance from 64KB; claim
   and headroom quoted from the build; 19.13.3's crossing count goes to 0.
 - Rows: `t_regulus_stn`, `t_regulus_talk`, `t_regulus_budget` (M4/M5/M6 ->

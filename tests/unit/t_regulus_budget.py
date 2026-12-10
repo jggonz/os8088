@@ -325,7 +325,7 @@ HELD2 = {
     # (S1/S1b, REGULUS-SPEC 19.13.4, RR_ABI 146: TLK and the station core in
     # STN took rrstcf.inc 2,255, rrstn.inc 1,895, rrstncd.inc 967 and
     # rrstcx.inc 251 to 0, rrarms.inc 1,393 -> 228, rrmsnc.inc 1,275 ->
-    # 1,000, rrdtab.inc 494 -> 342 and rrhops.inc 146 -> 136: 6,014 bytes)
+    # 1,000, rrdtab.inc 494 -> 342 and rrhops.inc 146 -> 136: 6,970 bytes)
     "rrsim.inc": 1440,      # the presets in FLT and SHL (H1 took 404): H2
     "rrnav.inc": 271,       # NAV's strings in SCR (N1 took 1,338: 17.21.1)
     "rrarms.inc": 228,      # rrw_rec in FLT and STN: H2
