@@ -68,6 +68,17 @@ W16CLF_STAB equ 16              ; ...named by its number, on the arm: ONE select
                                 ;   it is discarded (SPEC.md 124.26.12). Its own
                                 ;   bit, not HOLD's: the arms are disjoint today,
                                 ;   but a shared value is a trap for the next one
+W16CLF_STO  equ 32              ; ...on the arm, its block is the STORE's: the
+                                ;   base is a data selector there, the cell
+                                ;   its code descriptor (SPEC.md 124.34.4.11)
+W16CLF_CNT  equ 64              ; ...and counted in w16_cused (the program's)
+%macro W16SBES 0                ; ES = segment BX/2's bytes: on the arm a store
+%ifdef PKG_MEGA                 ;   block's selector while w16l_segfill fills it
+    call w16l_sbes              ;   (SPEC.md 124.34.4.11)
+%else
+    W16SEG es, [w16_sbase + bx]
+%endif
+%endmacro
 W16TK_SIZE equ 8                ; a thunk (124.26.2): jmp/call far, the segment,
 W16TK_SEG  equ 5                ;   the entry's offset
 W16TK_OFF  equ 6
@@ -111,6 +122,9 @@ w16_load:
     jc .noseg0
     mov [w16_seg0], dx
 .noseg0:
+    push es                         ; the store, before the program asks for
+    call w16l_tsto                  ;   a moveable block: its handles' ages
+    pop es                          ;   are in it (SPEC.md 124.34.1.1)
 %endif
     mov dx, [w16_dir]
     mov bl, [w16_vol]
@@ -620,6 +634,9 @@ w16_lay1:
 ; -----------------------------------------------------------------------------
 w16_copysegs:
     push bp
+%ifdef PKG_MEGA
+    mov word [w16l_dmax], 0         ; none left in the file yet (W16_RTDEF)
+%endif
     mov di, [w16_ne]
     add di, [es:di + NE_SEGTAB]     ; DI = the segment table's offset in ES
     xor bx, bx
@@ -681,6 +698,11 @@ w16_copysegs:
     pop di
     pop es
     jc .trunc
+%ifdef PKG_MEGA
+    call w16l_isdisc                ; a discardable segment's records stay in
+    jc .defer                       ;   the file, read again for the check
+%endif                              ;   pass and when it loads: the map's room
+                                    ;   (W16_RTDEF, SPEC.md 124.20.1)
     mov ax, [w16_hdr]
     cmp ax, 0x1FFE                  ; more than any 64KB could hold
     ja .big
@@ -718,6 +740,16 @@ w16_copysegs:
 .trunc:
     mov si, w16_r_trunc
     jmp short .fail
+%ifdef PKG_MEGA
+.defer:
+    mov ax, [w16_hdr]               ; the most of them sizes the module
+    cmp ax, [w16l_dmax]             ;   block's room (w16l_cmake)
+    jbe .dmax
+    mov [w16l_dmax], ax
+.dmax:
+    mov word [w16_rtoff + bx], W16_RTDEF
+    jmp .next
+%endif
 .big:
     mov si, w16_r_tabs
     jmp short .fail
@@ -728,6 +760,53 @@ w16_copysegs:
     pop bp
     stc
     ret
+
+%ifdef PKG_MEGA
+; w16l_drecs - the check pass's records of a segment w16_copysegs left in the
+; file (W16_RTDEF, SPEC.md 124.20.1): its count and records read into the
+; module block's relocation room, as w16l_segfill reads them. in: ES = the
+; tables, DI -> the segment's row. out: CF=0 ES = the module block, SI -> the
+; count word; CF=1 the file ended first. Keeps BX, DI.
+w16l_drecs:
+    push ax
+    push cx
+    push dx
+    mov ax, [es:di]                 ; its bytes, and then its records
+    call w16l_secoff
+    mov cx, [es:di + 2]
+    add ax, cx
+    adc dx, 0
+    or cx, cx
+    jnz .at
+    inc dx                          ; after 64KB
+.at:
+    push di
+    W16SEG es, [w16_cmb]
+    mov di, [w16_crel]
+    push dx
+    push ax
+    mov cx, 2
+    call w16l_fread
+    pop ax
+    pop dx
+    jc .out
+    mov cx, [es:di]
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    jz .out                         ; (CF=0)
+    add ax, 2
+    adc dx, 0
+    add di, 2
+    call w16l_fread
+.out:
+    pop di
+    mov si, [w16_crel]
+    pop dx
+    pop cx
+    pop ax
+    ret
+%endif
 
 ; w16l_secoff - AX = a sector -> DX:AX = sector << ne_align (ES = the tables)
 w16l_secoff:
@@ -1141,16 +1220,28 @@ w16_relocs:
     mov si, [w16_rtoff + bx]        ; read with the segment (SPEC.md 124.20.1)
     or si, si
     jz .nextseg
+%ifdef PKG_MEGA
+    push es
+    cmp si, W16_RTDEF               ; left in the file: read into the module
+    jne .kept                       ;   block's room, whose tables are the
+    call w16l_drecs                 ;   file's at the same offsets, so ES:DI
+    jc .dtrunc                      ;   is still this segment's row
+.kept:
+%endif
     mov cx, [es:si]                 ; the record count
     add si, 2
-    jcxz .nextseg
+    jcxz .segdone
 .rec:
     push cx
     call w16_reloc1                 ; ES:SI -> the record, BX = the segment
     pop cx
-    jc .fail
+    jc .rfail
     add si, 8
     loop .rec
+.segdone:
+%ifdef PKG_MEGA
+    pop es
+%endif
 .nextseg:
     add di, 8
     inc bx
@@ -1160,9 +1251,17 @@ w16_relocs:
     cmp ax, [w16_nseg]
     jb .seg
     jmp short .ok                   ; a missing import is bound, not refused
+.rfail:
+%ifdef PKG_MEGA
+    pop es
+%endif
 .fail:
     stc
     jmp short .out
+%ifdef PKG_MEGA
+.dtrunc:
+    pop es
+%endif
 .trunc:
     mov si, w16_r_trunc
     mov di, w16_l1
@@ -1205,7 +1304,7 @@ w16_reloc1:
     mov cl, [es:si + 4]
     push es
     mov bx, [w16_rseg]
-    W16SEG es, [w16_sbase + bx]
+    W16SBES
     ICALL w16x_osfix
     pop es
     jmp .ok
@@ -1452,7 +1551,7 @@ w16_reloc1:
     mov ch, [es:si + 1]
     push es
     mov bx, [w16_rseg]
-    W16SEG es, [w16_sbase + bx]
+    W16SBES
     ICALL w16_inrange                ; the FIRST site must be in the segment
     jc .applied
     test ch, 4                      ; additive: that one site, added
@@ -1571,6 +1670,9 @@ w16_bynm:                           ; module, ordinal, the name (pascal)
     db W16M_WIN87EM
     dw 1
     db 8, '__FPMATH'
+    db W16M_GDI                     ; WPCSHAR1.DLL's by name (SPEC.md 124.34.2)
+    dw 45
+    db 12, 'SELECTOBJECT'
     db 0xFF
 
 ; w16_inrange - CF=1 if a WORD at DI is not inside segment [w16_rseg]
@@ -1643,17 +1745,22 @@ w16l_ssel:
 ; w16l_thkcs - DX = the thunks' paragraph -> DX = the module block's code
 ; half there, which a program far-calls a thunk through. Keeps the rest.
 w16l_thkcs:
+    or dx, dx                       ; (no thunks: none)
+    jz .ret
     push ax
     push bx
     push cx
-    mov ax, dx
-    xor cx, cx
-    mov bl, 1
-    ICALL w16_psel
-    mov dx, ax
+    xor ax, ax                      ; DX = the thunks' selector (w16l_tnew):
+    xor cx, cx                      ;   the pair based there, its code half
+    mov bl, SEG_SUBC
+    call OSAPI_SEG
+    jc .no
+    sub dx, 8
+.no:
     pop cx
     pop bx
     pop ax
+.ret:
     ret
 
 ; w16l_preach - CX = bytes (0 = 64KB) -> CX = paragraphs that reach them, 0
@@ -1934,7 +2041,7 @@ w16_prolog1:
     je .out
     mov si, [w16_ne]
     mov dx, [es:si + NE_FLAGS]
-    W16SEG es, [w16_sbase + bx]
+    W16SBES
     push di
     inc di                          ; three bytes must fit
     ICALL w16_inrange
@@ -2214,15 +2321,24 @@ w16_missbind:
     ret
 
 section .text                       ; (w16api.inc's too)
-; w16_mslot - DI -> missing-import slot BX's text (W16_MTXT = 24 bytes each)
+; w16_mslot - DI -> missing-import slot BX's text (W16_MTXT bytes each)
 w16_mslot:
     push ax
     mov ax, bx
+%if W16_MTXT == 16
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1                       ; * 16
+%elif W16_MTXT == 24
     shl ax, 1
     add ax, bx                      ; * 3
     shl ax, 1
     shl ax, 1
     shl ax, 1                       ; * 24
+%else
+  %error "w16_mslot: W16_MTXT is 16 or 24"
+%endif
     add ax, w16_mtxt
     mov di, ax
     pop ax
@@ -2865,6 +2981,14 @@ w16l_rtlib:
     cmp al, 0xFF
     jne .okp
     call w16l_ldlib
+    jc .ld
+    cmp al, 0xFF
+    jne .okp
+    pop bx                          ; a bare name nowhere else: the folder
+    pop dx                          ;   the program stood in
+    push dx
+    push bx
+    call w16l_cwdlib
     jmp short .ld
 .okp:
     clc
@@ -2895,6 +3019,42 @@ w16l_rtlib:
     pop dx
     pop cx
     pop bx
+    ret
+
+; w16l_cwdlib - a LoadLibrary of a BARE name (no drive, no folder) that the
+; program's folder, the Windows directory and the system directory do not
+; hold, looked for in the folder the program STOOD IN when it called
+; (SPEC.md 124.23.1.1): Windows' current directory and its first place, which
+; WIN16 tries last so that no program that already loads pays for it.
+; WordPerfect for Windows' WPWIN.EXE moves to its shared-code folder (int 21h
+; 3Bh) and loads WPCSHAR1.DLL ... by bare name; their own libraries are then
+; looked for beside them, as a library's library is. in: DX:BL = that folder
+; (w16l_rtlib's OSAPI_FILE_HERE). out: as w16l_ldlib1's. Clobbers SI; the
+; folder is left current (w16l_rtlib puts the user's back)
+w16l_cwdlib:
+    cld
+    mov si, w16f_path
+.bare:
+    lodsb
+    cmp al, ':'
+    je .none
+    cmp al, '\'
+    je .none
+    cmp al, '/'
+    je .none
+    or al, al
+    jnz .bare
+    cmp dx, [w16_dir]               ; the program's own: looked in already
+    jne .go
+    cmp bl, [w16_vol]
+    je .none
+.go:
+    call OSAPI_FILE_GOTO_QM
+    jc .none
+    jmp w16l_ldlib1
+.none:
+    mov al, 0xFF
+    clc
     ret
 
 ; w16l_pathlib - a LoadLibrary's FULL PATH tried first (SPEC.md 124.25.22):
@@ -3280,6 +3440,34 @@ w16l_mrec:
     pop cx
     jc .mem
     xor dx, dx
+%ifdef PKG_MEGA
+    mov ax, [w16_rtlen]             ; THE ARM (SPEC.md 124.34.1.5): the
+    or ax, ax                       ;   resource table is a block of the
+    jnz .rtb                        ;   heap of its own - its paragraph in
+    cmp [w16_dgroup], ax            ;   W16LM_RTAB, as w16_rtab is - and
+    jne .rtn                        ;   the rest is a block of the store,
+    inc ax                          ;   outside the map. No DGROUP: the
+.rtb:                               ;   table's block is its hInstance, so
+    push cx                         ;   it has one, a byte at least
+    xor cl, cl
+    ICALL w16_gnew                  ; DX = its paragraph
+    pop cx
+    or ax, ax
+    jz .mem
+.rtn:
+    mov ax, cx                      ; the record's bytes, paragraphs whole
+    push dx
+    call w16l_tnew                  ; DX = a selector there, zeroed
+    pop ax                          ; AX = the table's block (0 none)
+    jnc .rtk
+    ICALL w16_gfreeh
+    jmp .mem
+.rtk:
+    mov si, [w16l_rp]
+    mov [si + W16L_MREC], dx
+    mov es, dx                      ; ES = the record from here
+    mov [es:W16LM_RTAB], ax
+%else
     push cx
     mov cl, GMEM_ZEROINIT
     ICALL w16_gnew
@@ -3294,6 +3482,7 @@ w16l_mrec:
     shr cx, 1
     shr cx, 1
     mov [es:W16LM_RTAB], cx
+%endif
     mov ax, [w16_rtlen]
     mov [es:W16LM_RTLEN], ax
     mov ax, [w16_nseg]
@@ -3391,9 +3580,13 @@ w16l_mrec:
 .rdone:
     cmp word [es:W16LM_RTLEN], 0    ; the resource table, its cache words
     je .nort                        ;   cleared (w16_copyres): [w16_rtab] is
-    mov si, [w16l_rp]               ;   the program's, saved by w16l_push
-    mov ax, [es:W16LM_RTAB]
+%ifndef PKG_MEGA                    ;   the program's, saved by w16l_push
+    mov si, [w16l_rp]
+%endif
+    mov ax, [es:W16LM_RTAB]         ; paragraphs into the block (the arm:
+%ifndef PKG_MEGA                    ;   the table's own block's, 124.34.1.5)
     add ax, [si + W16L_MREC]
+%endif
     mov [w16_rtab], ax
     push es
     mov es, [w16_fseg]
@@ -3429,9 +3622,14 @@ w16l_mrec:
     mov ax, [w16_dgroup]
     or ax, ax
     jnz .hi
-    mov ax, [si + W16L_MREC]        ; no DGROUP: the module block is its handle
 %ifdef PKG_MEGA
-    ICALL w16_pblk                  ; (the program's: a selector, 124.31.3)
+    push es                         ; no DGROUP: its resource table's block
+    mov es, [si + W16L_MREC]        ;   is its handle (124.34.1.5), the
+    mov ax, [es:W16LM_RTAB]         ;   program's selector (124.31.3)
+    pop es
+    ICALL w16_pblk
+%else
+    mov ax, [si + W16L_MREC]        ; no DGROUP: the module block is its handle
 %endif
 .hi:
     mov [si + W16L_HINST], ax
@@ -3507,7 +3705,7 @@ w16l_relibs:
     push si
     push es
     call w16l_lrecp
-    W16SEG es, [si + W16L_MREC]
+    W16SSEG es, [si + W16L_MREC]
     call w16l_mlibs
     pop es
     pop si
@@ -3526,7 +3724,11 @@ w16l_unreg:
     xchg ax, [si + W16L_MREC]
     or ax, ax
     jz .out
+%ifdef PKG_MEGA
+    call w16l_mrfree                ; (the store's, and its table's block)
+%else
     ICALL w16_gfreeh
+%endif
 .out:
     pop si
     pop ax
@@ -3937,8 +4139,12 @@ w16l_cmake:
 %endif
 .nobud:
     xor bx, bx                      ; BX = index * 2
-    xor bp, bp                      ; BP = the most records a discardable
-    xor dx, dx                      ;   segment has; DX = how many there are
+%ifdef PKG_MEGA
+    mov bp, [w16l_dmax]             ; BP = the most records a discardable
+%else                               ;   segment has (those left in the file
+    xor bp, bp                      ;   counted as they were read past);
+%endif
+    xor dx, dx                      ;   DX = how many there are
 .count:
     call w16l_isdisc
     jnc .cnext
@@ -3946,6 +4152,10 @@ w16l_cmake:
     mov si, [w16_rtoff + bx]
     or si, si
     jz .cnext
+%ifdef PKG_MEGA
+    cmp si, W16_RTDEF
+    je .cnext
+%endif
     mov ax, [es:si]
     cmp ax, bp
     jbe .cnext
@@ -3999,12 +4209,14 @@ w16l_cmake:
     jc .big
     and al, 0xF0
     mov di, ax                      ; DI = the thunks'
-    mov cx, [w16_cnord]
+%ifndef PKG_MEGA                    ; (kern_mega's are a block of their own
+    mov cx, [w16_cnord]             ;   outside the map: w16l_tnew)
     shl cx, 1
     shl cx, 1
     shl cx, 1
     add ax, cx
     jc .big
+%endif
     call w16l_b2p                   ; PARAGRAPHS (SPEC.md 50.3.7)
     ICALL w16_kclaimp               ; DX = the block
     jnc .have
@@ -4022,17 +4234,38 @@ w16l_cmake:
     shr ax, cl
     add ax, dx
     mov [w16_clive], ax
+%ifdef PKG_MEGA
+    mov ax, [w16_cnord]             ; the thunks: a block of their own, its
+    shl ax, 1                       ;   selector (SPEC.md 124.26.14)
+    shl ax, 1
+    shl ax, 1
+    call w16l_tnew                  ; DX = its selector, zeroed
+    jnc .thk
+    xor dx, dx
+    xchg dx, [w16_cmb]
+    ICALL w16_kfree
+    mov si, w16_r_mem
+    jmp .fail
+.thk:
+    mov [w16_cthk], dx
+    mov dx, [w16_cmb]
+%else
     mov ax, di
     shr ax, cl
     add ax, dx
     mov [w16_cthk], ax
+%endif
     push es                         ; the live table and the thunks, zeroed
     W16SEG es, dx
+%ifdef PKG_MEGA
+    mov cx, di                      ; (the live table alone)
+%else
     mov cx, [w16_cnord]
     shl cx, 1
     shl cx, 1
     shl cx, 1
     add cx, di
+%endif
     sub cx, bx
     mov di, bx
     xor al, al
@@ -4170,7 +4403,7 @@ w16l_tinit:
 ; calling w16_thkhit until the segment is loaded. Keeps all.
 w16l_thk1:
     push es
-    W16SEG es, [w16_cthk]
+    W16THK es
     mov byte [es:di], 0x9A          ; call far w16_thkhit
     mov word [es:di + 1], w16_thkhit
 %ifdef PKG_MEGA
@@ -4209,7 +4442,7 @@ w16l_thkset:
     pop ax
 .sel:
 %endif
-    W16SEG es, [w16_cthk]
+    W16THK es
     xor di, di
     mov cx, [w16_cnord]
     jcxz .out
@@ -4600,6 +4833,10 @@ w16l_segalloc:
     shl bx, 1
     call w16l_segtab                ; AX = its size
     mov [w16_slen + bx], ax
+%ifdef PKG_MEGA
+    call w16l_cstore                ; the arm: the store first (124.34.4.11)
+    jnc .out
+%endif
     mov si, [w16_ne]                ; a library's: its record + 1 in the
     test word [es:si + NE_FLAGS], NEF_LIB ; owner's high byte (124.26.11)
     jz .own
@@ -4651,6 +4888,153 @@ w16l_segalloc:
     pop ax
     ret
 
+%ifdef PKG_MEGA
+; -----------------------------------------------------------------------------
+; w16l_cstore - w16l_segalloc on the arm (SPEC.md 124.34.4.11): discardable
+; segment DX's block from the STORE, outside the map, the least recently used
+; code of any module discarded until one fits (w16l_codeold, its stack scans).
+; Its base (live entry and [w16_sbase]) is the block's data selector, flagged
+; W16CLF_STO; a segment with no stable selector is given a handle descriptor
+; over the block in its cell, code and not present until it is filled. AX =
+; its size, BX = its index * 2, ES = the tables. CF=1 none: the arena's path
+; then, as before. Keeps all.
+; -----------------------------------------------------------------------------
+w16l_cstore:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push bp
+    push es
+    mov bp, dx                      ; BP = its number
+    mov si, [w16_ne]                ; CH = 1 the program's (the budget's)
+    xor ch, ch
+    test word [es:si + NE_FLAGS], NEF_LIB
+    jnz .lib
+    inc ch
+.lib:
+    call w16l_paras                 ; AX = its paragraphs
+    push ax
+.try:
+    pop ax
+    push ax
+    call w16l_tnews                 ; DX = a data selector there, zeroed
+    jnc .got
+    test byte [w16_nplod], 2        ; WIN16's own stack faulted: no code goes
+    jnz .none
+    push dx
+    mov dx, 0xFFFF
+    call w16l_codeold               ; one segment out, any module's
+    pop dx
+    jnc .try
+.none:
+    pop ax
+    stc
+    jmp short .out
+.got:
+    mov [w16_sbase + bx], dx
+    mov dx, bp
+    call w16l_scell                 ; ES:SI' -> its cell
+    push si
+    mov si, [es:si]
+    or si, si
+    pop si
+    jnz .cell                       ; a stable one: w16l_segfill aims it
+    push si
+    push es
+    mov si, [w16_sbase + bx]
+    push cx
+    mov cx, [w16_slen + bx]
+    xor ax, ax
+    xor dx, dx
+    push bx
+    mov bl, SEG_HND
+    call OSAPI_SEG                  ; DX = a handle descriptor over it
+    jc .nodesc
+    mov cx, 2                       ; code, not present
+    mov bl, SEG_TYPE
+    call OSAPI_SEG
+    clc
+.nodesc:
+    pop bx
+    pop cx
+    pop es
+    pop si
+    jc .undo
+    mov [es:si], dx
+.cell:
+    mov dx, bp
+    call w16l_lent
+    mov ax, [w16_sbase + bx]
+    mov [es:si + W16CL_BASE], ax
+    or byte [es:si + W16CL_FL], W16CLF_STO | W16CLF_NEW
+    pop ax                          ; its paragraphs
+    or ch, ch
+    jz .nobud
+    or byte [es:si + W16CL_FL], W16CLF_CNT
+    add [w16_cused], ax
+.nobud:
+    inc word [w16_gclock]
+    mov ax, [w16_gclock]
+    mov [es:si + W16CL_AGE], ax
+    clc
+    jmp short .out
+.undo:
+    pop ax
+    xor dx, dx
+    xchg dx, [w16_sbase + bx]
+    call w16l_tfree
+    stc
+.out:
+    pop es
+    pop bp
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; w16l_paras - AX = bytes (0 = 64 KB) -> AX = the paragraphs they take.
+; Keeps the rest.
+w16l_paras:
+    add ax, 15
+    rcr ax, 1
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    jnz .r
+    mov ax, 0x1000
+.r:
+    ret
+
+; w16l_codeoldh - w16l_codeold for room in an ARENA (w16_gdold): a store
+; segment's going gives none, so none of them is taken (124.34.4.11).
+w16l_codeoldh:
+    or byte [w16_nplod], 4
+    call w16l_codeold
+    pushf
+    and byte [w16_nplod], ~4 & 0xFF
+    popf
+    ret
+
+; w16l_sbes - BX = a segment's index * 2: ES = its bytes, through the store
+; block's selector for the segment w16l_segfill is filling from the store
+; ([w16_fsto]), else its virtual paragraph. Keeps all.
+w16l_sbes:
+    push ax
+    lea ax, [bx + 1]
+    cmp ax, [w16_fsto]
+    pop ax
+    jne .v
+    mov es, [w16_sbase + bx]
+    ret
+.v:
+    W16SEG es, [w16_sbase + bx]
+    ret
+%endif
+
 ; -----------------------------------------------------------------------------
 ; w16l_segfill - discardable segment DX's block filled (SPEC.md 124.26.3): its
 ; bytes read and the rest zeroed, its relocation records read into the module
@@ -4671,6 +5055,14 @@ w16l_segfill:
     mov bx, dx
     dec bx
     shl bx, 1                       ; BX = index * 2
+%ifdef PKG_MEGA
+    call w16l_lent                  ; a store block's: [w16_fsto] names it
+    test byte [es:si + W16CL_FL], W16CLF_STO ;   while it fills (124.34.4.11)
+    jz .vp
+    lea ax, [bx + 1]
+    mov [w16_fsto], ax
+.vp:
+%endif
     W16SEG es, [w16_cmb]
     call w16l_segtab                ; ES:DI -> its row
     mov ax, [es:di]
@@ -4684,7 +5076,7 @@ w16l_segfill:
     sbb dx, 0
     push di
     push es
-    W16SEG es, [w16_sbase + bx]
+    W16SBES
     xor di, di
     call w16l_fread
     mov cx, [w16_slen + bx]
@@ -4694,7 +5086,7 @@ w16l_segfill:
     push es                         ; the rest of it zeroed
     mov di, [es:si + 2]
     sub cx, di
-    W16SEG es, [w16_sbase + bx]
+    W16SBES
     xor al, al
     cld
     rep stosb
@@ -4794,6 +5186,9 @@ w16l_segfill:
     ICALL w16_strcpy
     stc
 .out:
+%ifdef PKG_MEGA
+    mov word [w16_fsto], 0          ; (mov keeps the flags)
+%endif
     pop es
     pop bp
     pop di
@@ -4942,9 +5337,9 @@ w16l_stabget:
     push si
     call w16l_lent
     jc .no
-    test byte [es:si + W16CL_FL], W16CLF_STAB
-    jz .no
-    call w16l_scell
+    test byte [es:si + W16CL_FL], W16CLF_STAB | W16CLF_STO
+    jz .no                          ; (a store segment's cell: its code
+    call w16l_scell                 ;   descriptor, 124.34.4.11)
     mov si, [es:si]
     or si, si
     jz .no
@@ -5037,13 +5432,21 @@ w16l_stabaim:
     mov bx, ax                      ; BX = the selector
     mov ax, di
     or ax, ax
-    jnz .blk
+    jz .mb
+    call w16l_lent                  ; a store block: AX is its selector
+    test byte [es:si + W16CL_FL], W16CLF_STO ; (124.34.4.11)
+    jz .blk
+    mov si, ax
+    xor ax, ax
+    jmp short .hnd
+.mb:
     mov ax, [w16_cmb]
 .blk:
     ICALL w16_vfind                 ; keeps CX
     jc .ret
     mov ax, dx
     mov si, [si + W16V_SEL]
+.hnd:
     mov dx, bx
     mov bl, SEG_HND
     call OSAPI_SEG
@@ -5328,17 +5731,29 @@ w16l_whose:
     push ax
     push es
     mov ax, dx
-%ifdef PKG_MEGA
-    ICALL w16_pvirt                 ; AX = its paragraph: a code half's is
-%endif                              ;   its data half's
     xor bx, bx
+%ifdef PKG_MEGA
+    push dx                         ; the code half the program's thunks are
+    mov dx, [w16_cthk]              ;   called through (w16l_thkcs), and each
+    call w16l_thkcs                 ;   library's (W16LM_TCS): selectors all
+    cmp dx, ax
+    pop dx
+    jne .lib
+    cmp word [w16_cthk], 0
+    jne .out
+%else
     cmp ax, [w16_cthk]
     je .out
+%endif
 .lib:
     call w16l_nextmod
     jc .out                         ; (BX = 0)
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
+%ifdef PKG_MEGA
+    cmp ax, [es:W16LM_TCS]
+%else
     cmp ax, [es:W16LM_CD + 6]       ; its w16_cthk
+%endif
     jne .lib
 .out:
     pop es
@@ -5355,7 +5770,7 @@ w16l_libin:
     push si
     push di
     push es
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
     mov si, W16LM_CD
     mov di, w16_cmb
     mov cx, 6
@@ -5392,7 +5807,7 @@ w16l_libin:
     call w16_modules
     pop bx
     push bx                         ; ...and those that are libraries, as
-    W16SEG es, [bx + W16L_MREC]     ;   its load bound them (w16l_mlibs)
+    W16SSEG es, [bx + W16L_MREC]    ;   its load bound them (w16l_mlibs)
     xor bx, bx
 .lib:
     cmp bx, [w16_nmod]
@@ -5590,6 +6005,24 @@ w16l_segdrop:
 %ifdef PKG_MEGA
     cmp word [es:si + W16CL_BASE], 0
     je .nopark
+    test byte [es:si + W16CL_FL], W16CLF_STAB
+    jnz .park
+    test byte [es:si + W16CL_FL], W16CLF_STO
+    jz .nopark
+    push dx                         ; a store segment's own descriptor goes
+    call w16l_scell                 ;   with its block (124.34.4.11)
+    xor dx, dx
+    xchg dx, [es:si]
+    or dx, dx
+    jz .nodesc
+    xor si, si
+    mov bl, SEG_HND
+    call OSAPI_SEG
+.nodesc:
+    pop dx
+    call w16l_lent
+    jmp short .nopark
+.park:
     call w16l_park                  ; not present, off its block (124.26.12)
 .nopark:
 %endif
@@ -5597,6 +6030,40 @@ w16l_segdrop:
     xchg ax, [es:si + W16CL_BASE]
     or ax, ax
     jz .out
+%ifdef PKG_MEGA
+    test byte [es:si + W16CL_FL], W16CLF_STO
+    jz .arena
+    push dx
+    test byte [es:si + W16CL_FL], W16CLF_CNT
+    jz .nobud
+    push ax                         ; the budget's paragraphs back
+    push di
+    push es
+    mov bx, dx                      ; (its NE row, the tables at the module
+    dec bx                          ;   block's 0 whatever load is under way)
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    W16SEG es, [w16_cmb]
+    mov di, [es:NE_SEGTAB]
+    mov ax, [es:di + bx + 2]
+    cmp ax, [es:di + bx + 6]
+    jae .len
+    mov ax, [es:di + bx + 6]
+.len:
+    call w16l_paras
+    sub [w16_cused], ax
+    pop es
+    pop di
+    pop ax
+.nobud:
+    and byte [es:si + W16CL_FL], ~(W16CLF_STO | W16CLF_CNT) & 0xFF
+    mov dx, ax
+    call w16l_tfree                 ; the store's block back
+    pop dx
+    jmp short .out
+.arena:
+%endif
     dec ax                          ; its header
     W16SEG es, ax
     cmp byte [es:GH_OWNER + 1], 0   ; the budget is the program's code's
@@ -5642,6 +6109,7 @@ w16l_cfreeall:
     jnz .seg
 %ifdef PKG_MEGA
     call w16l_stabfree              ; and the descriptors (124.26.12)
+    call w16l_tfreec                ; and its thunks' block
 %endif
     xor dx, dx
     xchg dx, [w16_cmb]
@@ -5662,7 +6130,7 @@ w16l_isthk:
     mul ah
     add ax, w16_libs
     mov bx, ax
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
     cmp word [es:W16LM_TCS], 0
     je .no
     cmp dx, [es:W16LM_TCS]
@@ -5690,6 +6158,357 @@ w16l_libfree:
     ret
 
 ; -----------------------------------------------------------------------------
+
+%ifdef PKG_MEGA
+; -----------------------------------------------------------------------------
+; THE STORE (kern_mega, SPEC.md 124.31.3, 124.34.1): WIN16's own blocks that
+; need no paragraph arithmetic - a module's thunks (eight bytes an entry
+; ordinal, 124.26.14), the parts it keeps (w16_pkeeps) and each task's DOS
+; (w16_dosup) - are carved from one plain claim of WIN16's outside the map,
+; so the 1,012 KB of virtual paragraphs is the program's: WordPerfect 5.2's
+; program and six libraries have 12,700 ordinals, 100 KB, and the kept parts
+; and three tasks' DOS another 180 KB. Its first W16TS_HDR paragraphs are a
+; table of the blocks carved from it; a block starts on 512 bytes (a DOS's
+; window is read into), and is answered as a data selector based in it. The
+; store is claimed at its first ask and GROWS (MEMP_REGROW, its selectors
+; following it) to W16TS_MAXP; a block that fits nowhere, or no store at
+; all, is a block of the global heap with the same kind of value, a
+; selector. Every holder keeps the selector: it is never handed to W16SEG.
+; -----------------------------------------------------------------------------
+W16TS_N     equ 128                 ; blocks in the store at once (its code
+                                    ;   segments among them, 124.34.4.11)
+W16TS_HDR   equ W16TS_N * 4 / 16    ; ...its table's paragraphs: a block's
+                                    ;   first paragraph and paragraphs
+W16TS_AGE   equ 32                  ; ...then the moveable handles' ages
+                                    ;   (w16_ghasel, a word a handle)
+W16TS_A0    equ 64                  ; ...and the first block, on 512 bytes
+W16TS_KB    equ 192                 ; the store asked for, then half
+W16TS_MAXP  equ 0xF000              ; ...and grown to this at most (paragraphs:
+                                    ;   960 KB, its code too, 124.34.4.11)
+%if W16TS_HDR > W16TS_AGE || W16TS_AGE + 2 * W16_NGH / 16 > W16TS_A0 || W16TS_A0 % 32
+  %error "the store's header: its table, then the ages, then a 512-byte block"
+%endif
+
+; w16l_tnew - AX = bytes (not 0): a block of the store -> CF=0 DX = a data
+; selector based at it, zeroed; CF=1 none. Keeps the rest. w16l_tnewp - the
+; same, AX = PARAGRAPHS (not 0).
+w16l_tnew:
+    push ax
+    add ax, 15
+    rcr ax, 1                       ; paragraphs (the carry kept)
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    call w16l_tnewp
+    pop ax
+    ret
+w16l_tnews:                         ; the store only, never the heap: a
+    push bp                         ;   code segment (124.34.4.11)
+    mov bp, 1
+    jmp short w16l_tnewp.in
+w16l_tnewp:
+    push bp
+    xor bp, bp
+.in:
+    push ax
+    push bx
+    push cx
+    push si
+    push di
+    push es
+    mov cx, ax                      ; CX = its paragraphs
+    call w16l_tsto                  ; ES = the store's table; CF=1 none
+    jc .heap
+.first:
+    mov bx, W16TS_A0                ; BX = a candidate, past the header
+.cand:
+    add bx, 31                      ; ...on 512 bytes
+    jc .grow
+    and bl, 0xE0
+    mov dx, bx
+    add dx, cx
+    jc .grow
+    cmp dx, [w16_tspar]
+    ja .grow                        ; past the store's end
+    xor si, si                      ; overlaps a block?
+.ov:
+    cmp word [es:si + 2], 0
+    je .ovn
+    mov ax, [es:si]
+    cmp ax, dx                      ; it starts at or past the candidate's end
+    jae .ovn
+    add ax, [es:si + 2]
+    cmp ax, bx                      ; ...or ends at or before its start
+    jbe .ovn
+    mov bx, ax                      ; overlaps: the next candidate, its end
+    jmp short .cand
+.ovn:
+    add si, 4
+    cmp si, W16TS_N * 4
+    jb .ov
+    xor si, si                      ; it fits: a free row
+.row:
+    cmp word [es:si + 2], 0
+    je .take
+    add si, 4
+    cmp si, W16TS_N * 4
+    jb .row
+    jmp short .heap
+.grow:
+    call w16l_tgrow                 ; ES = the table again; CF=1 it cannot
+    jnc .first
+    jmp short .heap
+.take:
+    mov ax, bx
+    mov dx, [w16_tsto]
+    push cx
+    mov bl, SEG_SUB
+    call OSAPI_SEG                  ; DX = a selector based at AX
+    pop cx
+    jc .heap
+    mov [es:si], ax
+    mov [es:si + 2], cx
+    jmp short .zero
+.heap:
+    or bp, bp                       ; (w16l_tnews: none)
+    stc
+    jnz .out
+    mov ax, cx                      ; in the global heap: its paragraphs
+    ICALL w16_kclaimp               ; DX = the block (virtual)
+    jc .out
+    mov ax, dx
+    push cx
+    xor cx, cx
+    xor bl, bl
+    ICALL w16_psel                  ; AX = a data selector there
+    pop cx
+    jnc .hsel
+    ICALL w16_kfree
+    stc
+    jmp short .out
+.hsel:
+    mov dx, ax
+.zero:
+    mov es, dx
+    xor di, di
+    xor ax, ax
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1                       ; words
+    cld
+    rep stosw
+    clc
+.out:
+    pop es
+    pop di
+    pop si
+    pop cx
+    pop bx
+    pop ax
+    pop bp
+    ret
+
+; w16l_tgrow - CX = paragraphs a block needs: the store grown by them and
+; 64 KB more, to W16TS_MAXP at most -> CF=0 ES = its table (the claim may
+; have moved, and its selectors with it); CF=1 not grown. Keeps the rest.
+w16l_tgrow:
+    push ax
+    push bx
+    push dx
+    mov ax, [w16_tspar]
+    add ax, cx
+    jc .cap
+    add ax, 0x1000
+    jc .cap
+    cmp ax, W16TS_MAXP
+    jbe .ask
+.cap:
+    mov ax, W16TS_MAXP
+.ask:
+    cmp ax, [w16_tspar]
+    jbe .no
+    push ax
+    mov dx, [w16_tsto]
+    mov bl, MEMP_REGROW
+    call OSAPI_MEM_P                ; DX = the claim NOW
+    pop ax
+    jc .no
+    mov [w16_tsto], dx
+    mov [w16_tspar], ax
+    mov es, dx
+    clc
+    jmp short .out
+.no:
+    stc
+.out:
+    pop dx
+    pop bx
+    pop ax
+    ret
+
+; w16l_tsto - ES = the store's table, the store claimed the first time it is
+; asked for: W16TS_KB, else half. CF=1 none. Keeps the rest.
+w16l_tsto:
+    push ax
+    push bx
+    push cx
+    push di
+    cmp word [w16_tsto], 0
+    jne .have
+    mov ax, W16TS_KB
+.try:
+    push ax
+    mov bx, HUGE_NOBRIDGE           ; one run of memory, as the map's claims
+    call OSAPI_MEM_HUGE             ; DX = its first selector, AX = KB
+    pop cx
+    jnc .got
+    mov ax, cx
+    shr ax, 1
+    cmp ax, 32
+    jae .try
+    stc
+    jmp short .out
+.got:
+    mov cl, 6
+    shl ax, cl
+    mov [w16_tspar], ax
+    mov [w16_tsto], dx
+    mov es, dx
+    xor di, di                      ; the table and the ages, empty
+    xor ax, ax
+    mov cx, W16TS_A0 * 8
+    cld
+    rep stosw
+    mov ax, W16TS_AGE               ; the ages' selector (w16_gtouch)
+    mov cx, 2 * W16_NGH / 16
+    mov bl, SEG_SUB
+    call OSAPI_SEG
+    jc .have
+    mov [w16_ghasel], dx
+.have:
+    mov es, [w16_tsto]
+    clc
+.out:
+    pop di
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; w16l_tfreec - the thunk block [w16_cthk] given back, [w16_cthk] = 0.
+; w16l_tfree - DX = a block w16l_tnew gave: given back. Keep all
+w16l_tfreec:
+    push dx
+    xor dx, dx
+    xchg dx, [w16_cthk]
+    call w16l_tfree
+    pop dx
+    ret
+w16l_tfree:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push es
+    or dx, dx
+    jz .out
+    cmp word [w16_tsto], 0
+    je .heap
+    push dx
+    mov bl, SEG_LIN
+    call OSAPI_SEG                  ; DX:AX = its linear base
+    mov cx, ax
+    mov bx, dx
+    mov dx, [w16_tsto]
+    push bx
+    mov bl, SEG_LIN
+    call OSAPI_SEG                  ; ...and the store's
+    pop bx
+    sub cx, ax
+    sbb bx, dx                      ; BX:CX = bytes in
+    pop dx
+    jb .heap
+    cmp bx, 0x10
+    jae .heap                       ; past a megabyte: not the store's
+    mov ax, cx                      ; paragraphs in
+    mov cl, 4
+    shr ax, cl
+    mov cl, 12
+    shl bx, cl
+    or ax, bx
+    mov es, [w16_tsto]
+    xor si, si
+.row:
+    cmp word [es:si + 2], 0
+    je .rn
+    cmp [es:si], ax
+    jne .rn
+    mov word [es:si + 2], 0         ; its row free (its selector goes with
+    jmp short .out                  ;   the store: SEG_SUB, SPEC.md 50.6.11)
+.rn:
+    add si, 4
+    cmp si, W16TS_N * 4
+    jb .row
+.heap:
+    mov ax, dx                      ; a block of the global heap
+    ICALL w16_pvirt
+    jc .out
+    mov dx, ax
+    ICALL w16_kfree
+.out:
+    pop es
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; w16l_mdrop - SI -> a library's record, its count 0 (w16l_drop, part 3's,
+; through w16_ldcall): its discardable code (w16l_libfree), its code block,
+; its DGROUP and its module record given back. Keeps all.
+w16l_mdrop:
+    push ax
+    push es
+    mov es, [si + W16L_MREC]
+    cmp word [es:W16LM_CD], 0       ; its discardable code, and its module
+    je .ncd                         ;   block (SPEC.md 124.26.11)
+    call w16l_libfree
+.ncd:
+    mov ax, [si + W16L_CODE]
+    ICALL w16_gfreeh                ; (0: none, nothing done)
+    mov ax, [si + W16L_HINST]
+    ICALL w16_pin                   ; (the program's selector: 124.31.3)
+    cmp ax, [es:W16LM_RTAB]         ; no DGROUP: hInstance is the table's
+    je .nd                          ;   block, which goes with the record
+    ICALL w16_gfreeh
+.nd:
+    mov ax, es
+    call w16l_mrfree
+    pop es
+    pop ax
+    ret
+
+; w16l_mrfree - AX = a library's module record, a block of the STORE (SPEC.md
+; 124.34.1.5): it and its resource table's block (W16LM_RTAB) given back.
+; Keeps all.
+w16l_mrfree:
+    push ax
+    push dx
+    push es
+    mov dx, ax
+    mov es, ax
+    mov ax, [es:W16LM_RTAB]
+    ICALL w16_gfreeh                ; (0: none, nothing done)
+    call w16l_tfree
+    pop es
+    pop dx
+    pop ax
+    ret
+%endif
+
+
 ; w16l_codeold - DX = an age: the least recently used discardable code
 ; segment older than it, the program's or a library's, that no live stack
 ; names, discarded (SPEC.md 124.26.5, 124.26.11). One that is named is in
@@ -5784,10 +6603,17 @@ w16l_oldest:
     W16SEG es, [w16_clive]
     xor si, si
     mov cx, [w16_cnseg]
+%ifdef PKG_MEGA
+    push dx                         ; DL = what passes one over: the store's
+    mov dl, W16CLF_DISC | W16CLF_KEEP | W16CLF_NEW ; too when the room is an
+    test byte [w16_nplod], 4        ;   arena's (w16l_codeoldh, 124.34.4.11)
+    jz .seg
+    or dl, W16CLF_STO
+%endif
 .seg:
     mov al, [es:si + W16CL_FL]
 %ifdef PKG_MEGA
-    and al, W16CLF_DISC | W16CLF_KEEP | W16CLF_NEW
+    and al, dl
 %else
     and al, W16CLF_DISC | W16CLF_KEEP | W16CLF_NEW | W16CLF_HOLD
 %endif
@@ -5803,6 +6629,9 @@ w16l_oldest:
 .next:
     add si, W16CL_SIZE
     loop .seg
+%ifdef PKG_MEGA
+    pop dx
+%endif
 .out:
     shr ah, 1                       ; CF = found
     pop es
@@ -5823,7 +6652,7 @@ w16l_cdx:
     push cx
     push si
     push es
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
     mov si, W16LM_CD
     mov cx, 6
 .x:
@@ -5854,7 +6683,7 @@ w16l_nextmod:
     jae .none
     cmp byte [bx + W16L_COUNT], 0
     je .adv
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
     cmp word [es:W16LM_CD], 0
     je .adv
     clc
@@ -6032,9 +6861,15 @@ w16l_keep:
     push di
     push es
     mov ax, (w16l_end - w16l_base + 15) / 16  ; PARAGRAPHS (SPEC.md 50.3.7)
+%ifdef PKG_MEGA
+    call w16l_tnewp                 ; the arm's store, a selector (124.34.1)
+    jc .mem
+    mov es, dx
+%else
     ICALL w16_kclaimp
     jc .mem
     W16SEG es, dx
+%endif
     xor si, si
     xor di, di
     mov cx, (w16l_end - w16l_base + 1) / 2
@@ -6082,6 +6917,10 @@ w16l_ip:    dw 0                    ; ...and ne_csip
 w16l_cs:    dw 0
 w16_rpass:  db 0
 w16_mkind:  db 0
+%ifdef PKG_MEGA
+w16l_dmax:  dw 0                    ; the most records of a segment left in
+                                    ;   the file (W16_RTDEF)
+%endif
 w16_rseg:   dw 0
 w16_mmod:   dw 0
 w16_mord:   dw 0
@@ -6112,4 +6951,4 @@ w16_r_toomany: db 'It calls too much WIN16 lacks.', 0
 w16_r_nbind:   db 'Imports more than WIN16 can bind (384).', 0
 w16_r_notlib:  db 'Not a Windows library.', 0
 w16_r_ldeep:   db 'Its libraries import too deeply.', 0
-w16_r_nlib:    db 'It needs more libraries than WIN16 holds (8).', 0
+w16_r_nlib:    db 'It needs more libraries than WIN16 holds (16).', 0

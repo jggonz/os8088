@@ -68,6 +68,8 @@ W16S_ENDED   equ 4              ; it called int 21h AH=4Ch; the window closes
 W16_MAXSEG   equ 253            ; segments a program may have: NE's own limit,
                                 ; a byte with 0FEh/0FFh taken (SPEC.md 124.20.2;
                                 ; Windows Help 3.1 has 102). 10 bytes a segment
+W16_RTDEF    equ 1              ; w16_rtoff: records left in the file (kern_mega,
+                                ;   SPEC.md 124.20.1); real offsets are even
 W16_FCACHE   equ 8              ; the loader's cluster cache, KB (124.20.1)
 
 ; --- sizes the bss below is cut from (w16user.inc, w16gdi.inc) ---------------
@@ -110,8 +112,13 @@ W16_NSCAN    equ 0x59           ; scan codes with a virtual key
 W16_NPTS     equ 32             ; LineTo's point buffer
 W16_TXTMAX   equ 80             ; TextOut's longest run
 W16_DTMAX    equ 255            ; DrawText's longest string (w16draw.inc)
-W16_NOBJ     equ 16             ; brushes and pens made at once
-W16_NBMP     equ 16             ; bitmaps at once (SPEC.md 124.15.2)
+%ifdef PKG_MEGA                 ; brushes, pens and regions made at once, and
+W16_NOBJ     equ 52             ;   bitmaps (SPEC.md 124.15.2): the arm's are
+W16_NBMP     equ 42             ;   WordPerfect's, 48 and 38 live at its splash
+%else                           ;   (124.34.4.7), paid for by W16_NMISS's 32
+W16_NOBJ     equ 16
+W16_NBMP     equ 16
+%endif
 W16_NPAL     equ 4              ; logical palettes made at once (124.25.8)
 W16_NMDC     equ 8              ; memory DCs at once: Paintbrush's text tool
                                 ;   holds five (SPEC.md 124.25.7)
@@ -131,12 +138,25 @@ W16_GBUF     equ W16_BS * 20    ; the band (20 rows: a menu item is the
                                 ;   both at once
 W16_RRMAX    equ 127            ; RoundRect's largest corner radius: (2 r)^2
                                 ;   is a word in w16_rrtable
-W16_NMISS    equ 64             ; different imports WIN16 lacks a program may
-                                ;   import before the load refuses it
-W16_MTXT     equ 24             ; ...and each one's name, "USER.287"
+%ifndef W16_NMISS               ; (a trace build may trade it for its ring)
+%ifdef PKG_MEGA                 ; different imports WIN16 lacks a program may
+W16_NMISS    equ 32             ;   import before the load refuses it: the
+%else                           ;   arm's half pays for W16_NOBJ and W16_NBMP
+W16_NMISS    equ 64             ;   (SPEC.md 124.34.4.7)
+%endif
+%endif
+%ifdef PKG_MEGA
+W16_MTXT     equ 16             ; ...and each one's name, "USER.287" (the
+%else                           ;   arm's 16 pay for its 64 more bind slots
+W16_MTXT     equ 24             ;   below: a longer name, a by-name import's,
+%endif                          ;   is cut, SPEC.md 124.12)
 %ifndef W16_NBIND                  ; bind slots: the distinct imports a program
-W16_NBIND    equ 384            ;   may bind, each a stub (SPEC.md 124.19.1).
-%endif                          ;   Paintbrush 3.1's 270 is the most measured
+%ifdef PKG_MEGA                 ;   may bind, each a stub (SPEC.md 124.19.1).
+W16_NBIND    equ 448            ;   Paintbrush 3.1's 270 is the most measured
+%else                           ;   in real mode; WordPerfect 5.2 for Windows
+W16_NBIND    equ 384            ;   with its six shared-code DLLs binds about
+%endif                          ;   410 in one instance (kern_mega)
+%endif
 W16_STUBSZ   equ 4              ; a stub's bytes: w16_stubs + 4 * slot
 W16_NATOM    equ 16             ; atoms at most, clipboard formats among them
                                 ;   (w16mdi.inc, SPEC.md 124.25.10)
@@ -154,7 +174,8 @@ W16_CWROW    equ 6              ;   and CreateWindow and DestroyWindow, which
 W16_DWROW    equ 7              ;   MDICLIENT calls back through (124.27.2)
 W16_CTLK     equ 7              ; ...and slots 8-14, a control CLASS's entry:
                                 ;   W16_CTLK + its W16Q_ kind (124.25.18)
-W16_NLIB     equ 8              ; a program's own libraries loaded at once
+W16_NLIB     equ 16             ; a program's own libraries loaded at once
+                                ;   (8 until WordPerfect 5.2, SPEC.md 124.34.1.3)
 W16_LDEPTH   equ 4              ; ...and how deep one may import another
 W16L_NAME    equ 0              ; a library's record (SPEC.md 124.23.2): its
 W16L_FILE    equ 8              ;   module name, its 8.3 file name, its count
@@ -198,8 +219,14 @@ W16B_MDC     equ 0x20           ; ...ORed in: a call on a DC, which may be a
                                 ;   memory DC's (SPEC.md 124.25.3)
 HWND_BROADCAST equ 0xFFFF        ; SendMessage's and PostMessage's: every
                                 ;   top-level window (SPEC.md 124.28.6)
-W16_NARENA   equ 4              ; global heap arenas at once (w16mem.inc,
-                                ;   SPEC.md 124.25.1, 124.31.1)
+%ifdef PKG_MEGA
+W16_NARENA   equ 6              ; global heap arenas at once (w16mem.inc,
+                                ;   SPEC.md 124.25.1, 124.31.1): the arm's
+                                ;   two more are what the MAP has left, in
+                                ;   the pool's claims (SPEC.md 124.34.1.6)
+%else
+W16_NARENA   equ 4
+%endif
 W16_NGH      equ 256            ; moveable global handles
 W16_MDEPTH   equ 4              ; popups open at once (w16menu.inc)
 W16_MLAB     equ 64             ; ...a menu label's characters, and an
@@ -407,6 +434,10 @@ section .w16dlg
                                 ;   + 1 (0 = all)
     W16BSS w16_ldk, 2           ; part 5, kept for loading segments (124.26.3)
     W16BSS w16_lkv, 4           ; ...far-called through this (w16_ldcall)
+%ifdef PKG_MEGA
+    W16BSS w16_tsto, 2          ; the thunk store's claim, 0 none (w16load.inc,
+    W16BSS w16_tspar, 2         ;   SPEC.md 124.26.14), and its paragraphs
+%endif
     W16BSS w16_stop, 2          ; the top of the program's stack: the scan's end
     W16BSS w16_cbud, 2          ; the code's budget and its use, paragraphs
     W16BSS w16_cused, 2         ;   (SPEC.md 124.26.6)
@@ -419,7 +450,10 @@ section .w16dlg
                                 ;   with, 0 = none (SPEC.md 124.26.12)
     W16BSS w16_nplod, 1         ; w16l_npload's: bit 0 = a #NP's segment is
                                 ;   being loaded, bit 1 = on WIN16's own
-                                ;   stack, so no code goes (w16l_nplow)
+                                ;   stack, so no code goes (w16l_nplow); bit
+                                ;   2 = room for an arena (w16l_codeoldh)
+    W16BSS w16_fsto, 2          ; the store segment w16l_segfill fills, index
+                                ;   * 2 + 1, 0 none (SPEC.md 124.34.4.11)
 %endif
 %ifndef PKG_MEGA
     W16BSS w16_cbm, 2 * W16_MAXSEG      ; the census: each code segment's bitmap
@@ -752,7 +786,11 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16_arenae, 2 * W16_NARENA
     W16BSS w16_ghseg, 2 * W16_NGH
     W16BSS w16_ghf, 2 * W16_NGH
+%ifndef PKG_MEGA
     W16BSS w16_ghage, 2 * W16_NGH ; a moveable handle's last use (w16_gtouch)
+%else
+    W16BSS w16_ghasel, 2        ; ...the arm's: a selector to that table in
+%endif                          ;   the store's header, 0 none (124.34.1.1)
     W16BSS w16_gclock, 2        ; ...counted in uses
     W16BSS w16_gnproc, 4        ; GlobalNotify's procedure, or 0 (w16sys.inc)
     W16BSS w16_envp, 2          ; GetDOSEnvironment's block, the task's own
@@ -1263,6 +1301,7 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     ; --- S21: tasks (w16task.inc, SPEC.md 124.28)
     W16BSS w16_show, 1          ; nCmdShow XOR SW_SHOWNORMAL (a task's)
     W16BSS w16_task, W16_MAXTASK * W16K_SIZE
+    W16BSS w16_tname, 14        ; another task's 8.3 name (w16_modof)
     W16BSS w16_cur, 1           ; the current task's index
     W16BSS w16_pgblk, 1         ; 1: the segments being loaded are a heap block
 %ifdef PKG_MEGA
@@ -1812,23 +1851,63 @@ w16_kfree:
     pop ax
     ret
 
+%ifdef PKG_MEGA
+; w16_sfree - DX = a block of the store (w16_pkeeps, w16l_tnew): given back.
+; Keeps all. W16SFREE is it on kern_mega and w16_kfree in real mode.
+w16_sfree:
+    push bx
+    mov bx, w16l_tfree              ; XSEC-OK: part 5's, w16_ldcall calls it there
+    call w16_ldcall
+    pop bx
+    ret
+%endif
+
 ; -----------------------------------------------------------------------------
 ; w16_pkeep - part AL into a w16_kclaim block (SPEC.md 124.25.1): fetched,
 ; copied and dropped, as w16_dhcopy puts the DOS in place, so the part costs a
 ; claim only while it is read. out: CF=0 AX = the block's segment, the part at
 ; offset 0; CF=1 not had (op_fetch has said why, or the heap is full). Keeps
 ; every other register. w16_kfree frees it.
+;
+; w16_pkeeps - the same into a block of the STORE outside the kern_mega map
+; (w16l_tnew, SPEC.md 124.34.1): AX = a SELECTOR there, which is never handed
+; to W16SEG, and W16SFREE frees it. In real mode it is w16_pkeep.
 ; -----------------------------------------------------------------------------
+%ifdef PKG_MEGA
+w16_pkeeps:
+    stc
+    jmp short w16_pk
+%else
+w16_pkeeps equ w16_pkeep
+%endif
 w16_pkeep:
+%ifdef PKG_MEGA
+    clc
+w16_pk:
+%endif
     push bx
     push cx
     push dx
     push si
     push di
     push es
+%ifdef PKG_MEGA
+    sbb bh, bh                      ; BH = FFh: the store's
+%endif
     mov bl, al
     call op_row                     ; SI -> its row: the unpacked length
     mov cx, [si + OP_R_LEN]
+%ifdef PKG_MEGA
+    or bh, bh
+    jz .heap
+    mov ax, cx
+    push bx
+    mov bx, w16l_tnew               ; XSEC-OK: part 5's, w16_ldcall calls it there
+    call w16_ldcall                 ; DX = a selector
+    pop bx
+    jmp short .had
+.heap:
+%endif
     mov ax, cx
     add ax, 1023
     rcr ax, 1                       ; KB, the carry kept (a 64 KB part)
@@ -1842,13 +1921,26 @@ w16_pkeep:
     shr ax, 1
     shr ax, 1
     call w16_kclaim                 ; first, so a full heap reads nothing
+%ifdef PKG_MEGA
+.had:
+%endif
     jc .out
     mov di, dx                      ; DI = the block
     mov al, bl
     call w16_pfetch                 ; AX = the part
     jc .nopart
     push ds
+%ifdef PKG_MEGA
+    or bh, bh
+    jz .vseg
+    mov es, di                      ; (the store's: a selector already)
+    jmp short .sel
+.vseg:
     W16SEG es, di
+.sel:
+%else
+    W16SEG es, di
+%endif
     mov ds, ax                      ; (a part claim's selector, as it is)
     xor si, si
     push di
@@ -1866,6 +1958,14 @@ w16_pkeep:
     jmp short .out
 .nopart:
     mov dx, di
+%ifdef PKG_MEGA
+    or bh, bh
+    jz .hfree
+    call w16_sfree
+    stc
+    jmp short .out
+.hfree:
+%endif
     call w16_kfree
     stc
 .out:
@@ -2067,12 +2167,12 @@ w16_ptin:
     push ax
     cmp word [si], 0                ;   (CF=0 when it is here)
     jne .out
-    call w16_pkeep                  ; in the heap, not a claim (124.25.1)
-    jc .out
+    call w16_pkeeps                 ; in the heap, not a claim (124.25.1);
+    jc .out                         ;   the arm's store (124.34.1)
     mov [si], ax
 %ifdef PKG_MEGA
     push es
-    W16SEG es, ax
+    mov es, ax                      ; (a selector)
     W16PMDS s, es                   ; the part told WIN16's data selector,
                                     ;   at W16S_MYDS in all three parts' headers
     call w16_pcode                  ; the copy's code half (124.31.5)
@@ -2104,7 +2204,7 @@ w16_ptdrop:
     xchg dx, [si]
     or dx, dx
     jz .n
-    call w16_kfree
+    W16SFREE
 .n:
     pop dx
     add si, 8
@@ -2490,6 +2590,10 @@ w16_cputest:
 %include "win16/w16lzver.inc"   ; LZEXPAND and VER, part 9 too (124.24.8-9)
 %include "win16/w16rgn.inc"     ; Paintbrush's GDI, part 9 too (124.25.6)
 %include "win16/w16w31.inc"     ; Windows 3.1's programs' calls: part 9 (124.33)
+%include "win16/w16wpgdi.inc"   ; WordPerfect's GDI: part 9 (124.34.2)
+%include "win16/w16wpusr.inc"   ; WordPerfect's USER/KEYBOARD/spooler calls: part 9 (124.34.3)
+%include "win16/w16wpwin.inc"   ; what WordPerfect needs beyond its imports: part 9 (124.34.4)
+%include "win16/w16wpfoc.inc"   ; a shown window takes the focus from another task: part 9 (124.34.5)
 %include "win16/w16mdi.inc"     ; MDI, File and Program Manager: part 10 (124.27)
 %include "win16/w16task.inc"    ; several programs in one instance: part 10 (124.28)
 %include "win16/w16progm.inc"   ; Program Manager's DDE server: part 10 (124.33.2)

@@ -19,6 +19,7 @@ W16_BMSTK   equ 0x3180          ; the 1 x 1 stock bitmap a new memory DC holds
 W16_MDC0    equ 0x3010          ; a memory DC: W16_MDC0 + 2 * slot
 W16_HDESKDC equ 0x3004          ; the desktop's DC: read, never drawn on
 W16_HDESK   equ 0x1FFC          ; the desktop window (no record of ours)
+W16_HPOPW   equ 0x1FF8          ; the menu-popup window, class #32768 (none)
 W16_BMMAX   equ 64000           ; a bitmap's converted bytes, at most
 
 CBM_INIT    equ 4

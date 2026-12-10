@@ -6,7 +6,7 @@
  * own, so the build needs no header that declares an undocumented call.
  *
  *  GetCurrentPDB      a PSP: its first word is INT 20h (CD 20)
- *  SetHandleCount     the table's size whatever is asked, as Windows': 10
+ *  SetHandleCount     Windows' answer, the ask between 20 and 255: 10
  *                     comes back 10 or more, 500 fewer than 500
  *  GetCodeHandle      the window procedure's: nonzero; a locked global
  *                     block's: that block's handle

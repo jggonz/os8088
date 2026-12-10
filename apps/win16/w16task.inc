@@ -687,14 +687,18 @@ W16TSK w16t_end
 .tn:
     add bx, W16T_SIZE
     loop .t
-    mov bx, w16_hooks               ; its hooks: a procedure in its segments
-    mov cx, W16_HKMAX
-.h:
+    mov bx, w16_hooks               ; its hooks: a procedure in its segments,
+    mov cx, W16_HKMAX               ;   or a WH_MSGFILTER one keyed to it
+.h:                                 ;   (124.34.4.6)
+    mov al, [cs:w16t_dead]
+    cmp [bx + 1], al
+    je .hk
     mov ax, [bx + 4]
     cmp ax, [w16_pseg]
     jb .hn
     cmp ax, [w16_ptop]
     jae .hn
+.hk:
     xor ax, ax
     mov [bx], ax
     mov [bx + 2], ax
@@ -754,8 +758,10 @@ w16t_codefree:
     cmp word [w16_cmb], 0
     je .out
 %ifdef PKG_MEGA
-    push bx                         ; its stable selectors given back first
+    push bx                         ; its stable selectors given back first,
     mov bx, w16l_stabfree           ; XSEC-OK: part 5's, w16_ldcall calls it there
+    ICALL w16_ldcall                ; ...and its thunks' block (124.26.14)
+    mov bx, w16l_tfreec             ; XSEC-OK: part 5's, w16_ldcall calls it there
     ICALL w16_ldcall
     pop bx
 %endif
@@ -769,6 +775,19 @@ w16t_codefree:
     mov ax, [es:bx + W16CL_BASE]
     or ax, ax
     jz .n
+%ifdef PKG_MEGA
+    test byte [es:bx + W16CL_FL], W16CLF_STO
+    jz .gh
+    push bx                         ; a block of the store (124.34.4.11)
+    push dx
+    mov dx, ax
+    mov bx, w16l_tfree              ; XSEC-OK: part 5's, w16_ldcall calls it there
+    ICALL w16_ldcall
+    pop dx
+    pop bx
+    jmp short .n
+.gh:
+%endif
     ICALL w16_gfreeh                ; (a fixed block: its handle is its base)
 .n:
     add bx, W16CL_SIZE
@@ -940,8 +959,24 @@ W16TSK w16t_winexec
 .go:
     mov [cs:w16t_tn], cx
     call w16t_exec
+    call w16t_xrun
     pop di
     pop si
+    ret
+
+; w16t_xrun - after w16t_exec in a program's WinExec or LoadModule: AX =
+; its answer. A task started (AX >= 32) has its first run now, a directed
+; yield, and the call answers when it first waits, as Windows' does
+; (SPEC.md 124.28.5): WordPerfect 5.2's shared code starts WPCDLL.EXE and
+; refuses to go on unless WPCDLL has registered itself by then. Keeps AX
+w16t_xrun:
+    cmp ax, 32
+    jb .out
+    push ax
+    mov al, [cs:w16t_new]
+    call w16t_drun
+    pop ax
+.out:
     ret
 
 ; LoadModule (KERNEL.45) - args: +0 lpParameterBlock, +4 lpModuleName. A
@@ -997,6 +1032,7 @@ W16TSK w16t_loadmod
     mov [cs:w16t_tn], cx
 .go:
     call w16t_exec
+    call w16t_xrun
     pop di
     pop si
     ret

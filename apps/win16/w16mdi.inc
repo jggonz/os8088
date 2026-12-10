@@ -362,7 +362,7 @@ w16i_atomat:
     push cx
     push si
     push ds
-    W16SEG ds, [w16_tseg]           ; the table's segment: this part's
+    W16SSEG ds, [w16_tseg]          ; the table's segment: this part's
     xor bx, bx                      ; BX = the place
     mov si, w16i_atoms
 .f:
@@ -464,7 +464,7 @@ w16i_atomn:
     shl si, cl
     pop cx
     add si, w16i_atoms
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     cmp byte [si], 0
     je .out
     mov dx, es
@@ -542,7 +542,7 @@ W16TSK w16i_setprop
     or ax, ax
     jz .fail
     push ds
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     mov bx, w16i_props
     xor di, di                      ; DI = the first free record
     mov dx, W16_NPROP
@@ -604,7 +604,7 @@ w16i_prop:
     or ax, ax
     jz .none
     push ds
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     mov bx, w16i_props
     mov dx, W16_NPROP
 .s:
@@ -649,7 +649,7 @@ w16i_epgo:                          ; CX = the record to try from, AX = the
     ICALL w16_args
     mov dx, [es:bx + 4]             ; the window
     push ds
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
 .rec:
     cmp cx, W16_NPROP
     jae .done
@@ -698,7 +698,7 @@ w16i_epgo:                          ; CX = the record to try from, AX = the
     shl si, cl
     add si, w16i_atoms
     push ds
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     mov cx, 16
     cld
     rep movsw
@@ -741,7 +741,7 @@ w16i_propgone:
     push ds
     push bx
     push cx
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     mov bx, w16i_props
     mov cx, W16_NPROP
 .l:
@@ -2505,11 +2505,10 @@ w16i_setmenu:
     or ax, ax
     jz .list
     push bx
-    mov bx, [w16_sm_hwnd]
-    xchg ax, bx
-    ICALL w16_hwnd2rec
-    xchg ax, bx                     ; BX = the client, AX = the new menu
-    push ax
+    push ax                         ; the new menu
+    mov ax, [w16_sm_hwnd]
+    ICALL w16_hwnd2rec              ; BX = the client (it answers in BX:
+    jc .nocl                        ;   SPEC.md 124.34.4.10)
     xor ax, ax
     xchg ax, [bx + MC_N]            ; the list out of the old one
     push ax
@@ -2520,10 +2519,16 @@ w16i_setmenu:
 .list:
     mov ax, [w16_sm_hwnd]
     ICALL w16_hwnd2rec
+    jc .done
     call w16i_wmenu
+.done:
     pop ax
     xor dx, dx
     ret
+.nocl:
+    pop ax
+    pop bx
+    jmp short .done
 
 ; -----------------------------------------------------------------------------
 ; w16i_wmenu - BX = the client: the Window menu's list made again - a
@@ -4307,16 +4312,26 @@ W16TSK w16k_curpdb
     xor dx, dx
     ret
 
-; SetHandleCount (KERNEL.199) - args: +0 wNumber, not read. The answer is
-; the size of the handle table, as Windows' is (its PSP's, never below the
-; 20 a PSP starts with, so an ask under it gets more than it asked): here the
-; one table WIN16's DOS has, the five devices and DOS_NFH = 15 files
-; (apps/dos/dos.asm, SPEC.md 96.11.12 - not visible from this unit, so it
-; is restated here and must follow DOS_NFH). VBRUN300's own Windows 3.0 path reads the PSP's table
-; size the same way (SPEC.md 124.25.15)
+; SetHandleCount (KERNEL.199) - args: +0 wNumber. Windows' answer: the ask,
+; never below the 20 a PSP starts with nor above 255 (SPEC.md 124.25.15,
+; 124.34.4.4). WIN16's DOS keeps the one table of 20 - the five devices and
+; DOS_NFH = 15 files (apps/dos/dos.asm, SPEC.md 96.11.12; not visible from
+; this unit, so restated here, and it must follow DOS_NFH) - which is the
+; floor; a larger ask is told it was met, as Windows grows the table, and
+; an open past DOS's files is refused as it always was. WordPerfect asks 42
+; and stops at *Cannot initialize* on any other answer
 W16_NHANDLE equ 20
 W16TSK w16k_sethcount
+    ICALL w16_args
+    mov ax, [es:bx]
+    cmp ax, W16_NHANDLE
+    jae .lo
     mov ax, W16_NHANDLE
+.lo:
+    cmp ax, 255
+    jbe .out
+    mov ax, 255
+.out:
     xor dx, dx
     ret
 

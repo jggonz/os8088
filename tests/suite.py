@@ -21144,6 +21144,34 @@ SOAK = [
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
+    Row("win16wpusr", "soak", py("tests/win16wpusr.py"), 60.0,
+        "SPEC.md 124.34.3, WIN16-WPWIN-PLAN: WPUSR.EXE (`make "
+        "win16fixtures`, tests/win16/wpusr.c) calls what WordPerfect 5.2 for "
+        "Windows imports and WIN16 lacked: GetSysModalWindow, IsCharLower, "
+        "GetMenuCheckMarkDimensions, SetMenuItemBitmaps, ToAscii (Shift, "
+        "Caps Lock, Ctrl, punctuation, keypad, function keys), LocalFlags, "
+        "FindAtom, GetAtomHandle, UnregisterClass (busy, free, again), "
+        "SetParent (old parent, loop, self, NULL, top-level) and GDI's "
+        "spooler (SP_ERROR, WriteDialog IDCANCEL); its MessageBox must be "
+        "WPUSR OK. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
+    Row("win16wptask", "soak", py("tests/win16wptask.py"), 90.0,
+        "SPEC.md 124.34.5, WIN16-WPWIN-PLAN walls B and E: WPTASK.EXE (`make "
+        "win16fixtures`, tests/win16/wptask.c and wptaskb.c) WinExecs "
+        "WPTASKB.EXE, which shows its own top-level window and, with no "
+        "message pumped, finds GetFocus and GetActiveWindow its own window "
+        "of its own task (Windows 3.1; WordPerfect's DLL refuses another "
+        "task's message-box owner); WPTASK sees the same system-wide, takes "
+        "them back with SetActiveWindow and SetFocus, and puts up a MessageBox "
+        "whose second line is long and whose caption is given while WPTASKB "
+        "brings its window over it: the row presses Enter, which must close "
+        "the box (a key goes to a modal dialog that has the focus); its text "
+        "must be WPTASK OK and the long line. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
     Row("win16dgroup", "soak", py("tests/win16dgroup.py"), 60.0,
         "SPEC.md 124.9.2, WIN16-NEXT-PLAN: DGROUP.EXE (`make "
         "win16fixtures`, tests/win16/dgroup.c) asks GlobalHandle(SS), "
@@ -21231,6 +21259,17 @@ SOAK = [
         "ExcludeClipRect, copies screen to bitmap and back through a moved "
         "window origin, and flood-fills on the window's DC inside a frame "
         "and across the client; its MessageBox must be MEMDC OK",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
+    Row("win16wpgdi", "soak", py("tests/win16wpgdi.py"), 60.0,
+        "SPEC.md 124.34.2: WPGDI.EXE (`make win16fixtures`, "
+        "tests/win16/wpgdi.c) calls the GDI functions WordPerfect 5.2 imports "
+        "that WIN16 lacked - GetRgnBox, OffsetRgn, FrameRgn, InvertRgn, "
+        "CreateRoundRectRgn, CreatePolyPolygonRgn, GetClipRgn, PolyPolygon, "
+        "CreateDIBPatternBrush, GetBkMode, GetMapMode, GetPolyFillMode, "
+        "SetMapperFlags, SetPaletteEntries, ResetDC - and reads the window's "
+        "pixels back through a memory DC; its MessageBox must be WPGDI OK",
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),

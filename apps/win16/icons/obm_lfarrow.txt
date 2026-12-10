@@ -1,0 +1,25 @@
+# obm_lfarrow.txt - WIN16's OBM_LFARROW (32750), SPEC.md 124.22.7: WIN16's
+# own drawing, not Microsoft's - a horizontal scroll bar's left arrow,
+# 17 x 17 (SM_CXHSCROLL on VGA): a black frame, the button's white edge up
+# and left and its shadow down and right, a solid arrow on the face.
+# `0` black, `7` light grey, `8` dark grey, `f` white.
+# THE ART IS THE SOURCE: tools/w16icon.py builds it into WIN16.O88's
+# icon part.
+bitmap 32750
+00000000000000000
+0ffffffffffffff80
+0f777777777777880
+0f777777777777880
+0f777777777777880
+0f777777707777880
+0f777777007777880
+0f777770007777880
+0f777700007777880
+0f777770007777880
+0f777777007777880
+0f777777707777880
+0f777777777777880
+0f777777777777880
+0f888888888888880
+08888888888888880
+00000000000000000

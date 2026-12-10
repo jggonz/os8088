@@ -118,6 +118,7 @@ W16EXPORT W16M_KERNEL,     8,       2,  w16k_llock          ; LocalLock(word)
 W16EXPORT W16M_KERNEL,     9,       2,  w16k_lunlock        ; LocalUnlock(word)
 W16EXPORT W16M_KERNEL,     10,      2,  w16k_lsize          ; LocalSize(word)
 W16EXPORT W16M_KERNEL,     11,      2,  w16k_lhandle        ; LocalHandle(word)
+W16EXPORT W16M_KERNEL,     12,      2,  w16_ans0            ; LocalFlags(word): no lock count, never discardable (124.34.3)
 W16EXPORT W16M_KERNEL,     13,      2,  w16k_lcompact       ; LocalCompact(word)
 W16EXPORT W16M_KERNEL,     15,      6,  w16k_galloc         ; GlobalAlloc(word long)
 W16EXPORT W16M_KERNEL,     16,      8,  w16k_grealloc       ; GlobalReAlloc(word long word)
@@ -166,6 +167,7 @@ W16EXPORT W16M_KERNEL,     86,      8,  w16k_lwrite         ; _lwrite(word ptr w
 W16EXPORT W16M_KERNEL,     84,      8,  w16k_llseek         ; _llseek(word long word)
 W16EXPORT W16M_KERNEL,     97,      12, w16k_tempname       ; GetTempFileName(word str word ptr)
 W16EXPORT W16M_KEYBOARD,   5,       8,  w16kb_oem2ansi      ; AnsiToOem(str ptr)
+W16EXPORT W16M_KEYBOARD,   4,       14, w16wp_toascii       ; ToAscii(word word ptr ptr word)
 W16EXPORT W16M_KEYBOARD,   134,     10, w16kb_xlatbuf       ; AnsiToOemBuff(ptr ptr word)
 W16EXPORT W16M_KEYBOARD,   135,     10, w16kb_xlatbuf       ; OemToAnsiBuff(ptr ptr word)
 W16EXPORT W16M_USER,       100,     12, w16u_dlgdirlist     ; DlgDirList(word ptr word word word)
@@ -549,6 +551,7 @@ W16EXPORT W16M_GDI,        176,     12, w16_ans0            ; PlayMetaFileRecord
 ; Windows 3.1's Paintbrush (SPEC.md 124.25.10): atoms in the clipboard
 ; format table, and the answers a raster display and no metafile give
 W16EXPORT W16M_KERNEL,     70,      4,  w16i_addatom        ; AddAtom(str)
+W16EXPORT W16M_KERNEL,     69,      4,  w16i_findatom       ; FindAtom(str): the one atom table (124.34.3)
 W16EXPORT W16M_KERNEL,     71,      2,  w16_ans0            ; DeleteAtom(word)
 W16EXPORT W16M_USER,       268,     4,  w16i_addatom        ; GlobalAddAtom(str)
 W16EXPORT W16M_USER,       269,     2,  w16_ans0            ; GlobalDeleteAtom(word)
@@ -592,11 +595,40 @@ W16EXPORT W16M_USER,       210,     2,  w16_ansm1           ; SetCommBreak(s_wor
 W16EXPORT W16M_USER,       211,     2,  w16_ansm1           ; ClearCommBreak(s_word)
 W16EXPORT W16M_USER,       214,     4,  w16_ansm1           ; EscapeCommFunction(s_word s_word)
 W16EXPORT W16M_USER,       229,     2,  w16u_topwnd         ; GetTopWindow(word)
+W16EXPORT W16M_USER,       189,     0,  w16_ans0            ; GetSysModalWindow(): there is none (124.34.3)
+W16EXPORT W16M_USER,       233,     4,  w16wp_setparent     ; SetParent(word word)
+W16EXPORT W16M_USER,       403,     6,  w16wp_unregcls      ; UnregisterClass(str word)
+W16EXPORT W16M_USER,       417,     0,  w16wp_chkdim        ; GetMenuCheckMarkDimensions(): a DWORD
+W16EXPORT W16M_USER,       418,     10, w16_ans1            ; SetMenuItemBitmaps(word word word word word): TRUE
+W16EXPORT W16M_USER,       436,     2,  w16wp_islower       ; IsCharLower(word)
 W16EXPORT W16M_USER,       230,     4,  w16u_getwindow      ; GetNextWindow(word word)
 W16EXPORT W16M_GDI,        161,     6,  w16g_ptinrgn        ; PtInRegion(word s_word s_word)
 W16EXPORT W16M_GDI,        245,     6,  w16_ans0            ; GetSpoolJob(word long)
+W16EXPORT W16M_GDI,        240,     10, w16_ansm1           ; OpenJob(str str word): SP_ERROR (124.34.3)
+W16EXPORT W16M_GDI,        241,     8,  w16_ansm1           ; WriteSpool(word ptr word): SP_ERROR
+W16EXPORT W16M_GDI,        242,     8,  w16_ans2            ; WriteDialog(word str word): IDCANCEL
+W16EXPORT W16M_GDI,        243,     2,  w16_ansm1           ; CloseJob(word): SP_ERROR
+W16EXPORT W16M_GDI,        244,     4,  w16_ansm1           ; DeleteJob(word word): SP_ERROR
+W16EXPORT W16M_GDI,        246,     2,  w16_ansm1           ; StartSpoolPage(word): SP_ERROR
+W16EXPORT W16M_GDI,        247,     2,  w16_ansm1           ; EndSpoolPage(word): SP_ERROR
 W16EXPORT W16M_GDI,        40,      6,  w16g_fillrgn        ; FillRgn(word word word)
 W16EXPORT W16M_GDI,        47,      8,  w16g_combrgn        ; CombineRgn(word word word s_word)
+; WordPerfect 5.2 for Windows' GDI (SPEC.md 124.34.2)
+W16EXPORT W16M_GDI,        41,      10, w16g_framergn       ; FrameRgn(word word word word word)
+W16EXPORT W16M_GDI,        42,      4,  w16g_invrgn         ; InvertRgn(word word)
+W16EXPORT W16M_GDI,        76,      2,  w16g_getbkmode      ; GetBkMode(word)
+W16EXPORT W16M_GDI,        81,      2,  w16g_getmapmode     ; GetMapMode(word)
+W16EXPORT W16M_GDI,        84,      2,  w16g_getpfmode      ; GetPolyFillMode(word)
+W16EXPORT W16M_GDI,        101,     6,  w16g_offrgn         ; OffsetRgn(word s_word s_word)
+W16EXPORT W16M_GDI,        134,     6,  w16g_rgnbox         ; GetRgnBox(word ptr)
+W16EXPORT W16M_GDI,        173,     2,  w16g_getcliprgn     ; GetClipRgn(word)
+W16EXPORT W16M_GDI,        349,     6,  w16_ans0            ; SetMapperFlags(word long): the old flags, 0
+W16EXPORT W16M_GDI,        364,     10, w16g_setpalent      ; SetPaletteEntries(word word word ptr)
+W16EXPORT W16M_GDI,        376,     6,  w16g_resetdc        ; ResetDC(word ptr)
+W16EXPORT W16M_GDI,        444,     12, w16g_rrectrgn       ; CreateRoundRectRgn(s_word x6)
+W16EXPORT W16M_GDI,        445,     4,  w16g_credibbr       ; CreateDIBPatternBrush(word word)
+W16EXPORT W16M_GDI,        450,     12, w16g_polypoly       ; PolyPolygon(word ptr ptr word)
+W16EXPORT W16M_GDI,        451,     12, w16g_ppolyrgn       ; CreatePolyPolygonRgn(ptr ptr word word)
 W16EXPORT W16M_USER,       181,     10, w16_ans0            ; SetSysColors(s_word ptr ptr)
 W16EXPORT W16M_USER,       186,     2,  w16_ans0            ; SwapMouseButton(word)
 W16EXPORT W16M_USER,       191,     6,  w16u_chwndpt        ; ChildWindowFromPoint(word long)
@@ -752,6 +784,7 @@ W16EXPORT W16M_KERNEL,     45,      8,  w16t_loadmod        ; LoadModule(str ptr
 ; program's bootstrap (SPEC.md 124.33.1): part 9's, w16w31.inc's
 W16EXPORT W16M_KERNEL,     310,     2,  w16n_lhdelta        ; LocalHandleDelta(word)
 W16EXPORT W16M_KERNEL,     72,      8,  w16i_atomname       ; GetAtomName(word ptr word)
+W16EXPORT W16M_KERNEL,     73,      2,  w16wp_atomhdl       ; GetAtomHandle(word)
 W16EXPORT W16M_KERNEL,     107,     2,  w16_ans0            ; SetErrorMode(word)
 W16EXPORT W16M_USER,       221,     20, w16n_scrolldc       ; ScrollDC(word s_word s_word ptr ptr word ptr)
 W16EXPORT W16M_USER,       370,     6,  w16n_getwpl         ; GetWindowPlacement(word ptr)
@@ -1565,73 +1598,6 @@ w16u_totop:
     xor ax, ax
     ret
 
-; FindWindow (USER.50) - +0 lpWindowName, +4 lpClassName: the program's own
-; top-level window whose class and text match, case blind; NULL matches all
-w16u_findwnd:
-    push si
-    push di
-    call w16_args
-    mov ax, [es:bx + 4]
-    mov dx, [es:bx + 6]
-    mov byte [w16_fwcls], 0
-    mov cx, ax
-    or cx, dx
-    jz .title
-    call w16_farname                ; [w16_namebuf]
-    jc .none
-    mov byte [w16_fwcls], 1
-.title:
-    les si, [es:bx]
-    mov [w16_fwt], si
-    mov [w16_fwt + 2], es
-    xor cx, cx
-.slot:
-    cmp cx, W16_MAXWND
-    jae .none
-    call w16_slot2rec
-    test byte [bx + W16W_FLAGS], W16WF_USED
-    jz .next
-    test byte [bx + W16W_FLAGS], W16WF_DYING
-    jnz .next
-    test word [bx + W16W_STYLE + 2], WS_CHILD_HI
-    jnz .next
-    cmp byte [w16_fwcls], 0
-    je .ct
-    cmp byte [bx + W16W_KIND], W16Q_PROG
-    jne .next
-    push cx
-    mov al, [bx + W16W_CLS]
-    call w16_clsget
-    mov di, ax
-    mov si, w16_namebuf
-    mov cx, 16
-    push es
-    push ds
-    pop es
-    cld
-    repe cmpsb
-    pop es
-    pop cx
-    jne .next
-.ct:
-    mov ax, [w16_fwt]
-    or ax, [w16_fwt + 2]
-    jz .hit
-    call w16_fwcmp
-    jne .next
-.hit:
-    call w16_rec2hwnd
-    jmp short .out
-.next:
-    inc cx
-    jmp short .slot
-.none:
-    xor ax, ax
-.out:
-    pop di
-    pop si
-    ret
-
 ; SetClassWord (USER.130) - +0 wNewWord, +2 nIndex, +4 hWnd. The class's
 ; background brush (and every window of the class's, which each keep a copy)
 ; or style; anything else - the icon, the cursor - is kept nowhere: 0
@@ -1685,48 +1651,6 @@ w16u_setclsword:
     xor ax, ax
 .out:
     pop si
-    ret
-
-; w16_fwcmp - BX = a window: ZF=1 its text equals [w16_fwt]'s, case blind.
-; Keeps BX and CX.
-w16_fwcmp:
-    push cx
-    push si
-    push di
-    push es
-    mov dx, ds
-    mov di, w16pf_ins
-    mov cx, 128
-    call w16_gettext
-    mov si, w16pf_ins
-    les di, [w16_fwt]
-.c:
-    mov al, [si]
-    mov ah, [es:di]
-    cmp al, 'a'
-    jb .u1
-    cmp al, 'z'
-    ja .u1
-    sub al, 'a' - 'A'
-.u1:
-    cmp ah, 'a'
-    jb .u2
-    cmp ah, 'z'
-    ja .u2
-    sub ah, 'a' - 'A'
-.u2:
-    cmp al, ah
-    jne .out
-    or al, al
-    jz .out
-    inc si
-    inc di
-    jmp short .c
-.out:
-    pop es
-    pop di
-    pop si
-    pop cx
     ret
 
 ; GetVersion (KERNEL.3): Windows 3.10 in AX (AL = major), DOS 3.30 in DX -
@@ -1796,13 +1720,10 @@ W16LIB w16k_getmodfn
     push bx
     ICALL w16_args
     mov ax, [es:bx + 6]             ; hModule: a library's (SPEC.md 124.23.5)
-    ICALL w16_libof                 ; SI -> its record
-    mov dx, [w16_dir]               ; ...or the program's
-    mov al, [w16_vol]
-    mov di, w16_name
-    jc .who
+    ICALL w16_modof                 ; SI -> its record, or a task's folder
+    jc .who                         ;   and name (SPEC.md 124.34.1.4)
     lea di, [si + W16L_FILE]
-    W16SEG es, [si + W16L_MREC]     ; its own folder and volume (124.26.11)
+    W16SSEG es, [si + W16L_MREC]    ; its own folder and volume (124.26.11)
     mov dx, [es:W16LM_DIR]
     mov al, [es:W16LM_VOL]
 .who:
@@ -2001,7 +1922,7 @@ w16_libproc:
     shl si, 1
     dec bx
     jnz .x32
-    W16SEG ds, [si + w16_libs + W16L_MREC] ; DS = the module block from here
+    W16SSEG ds, [si + w16_libs + W16L_MREC] ; DS = the module record from here
     or cl, cl
     jz .ord
     mov si, [W16LM_RES]

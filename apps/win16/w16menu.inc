@@ -31,7 +31,11 @@
 ; invalid instead and the program repaints it.
 ; =============================================================================
 
-W16_MHEAPB  equ 8192            ; the USER heap
+%ifdef PKG_MEGA                 ; the USER heap: WordPerfect's main menu
+W16_MHEAPB  equ 32768           ;   alone is 336 items in 42 menus, past 8 KB
+%else                           ;   (SPEC.md 124.34.4.9)
+W16_MHEAPB  equ 8192
+%endif
 W16_HMB     equ 0x5000          ; HMENU = the record's offset + this, above
                                 ;   the command IDs programs choose
                                 ; (W16_MDEPTH, W16_MLAB, W16_MACC and MP_SIZE
@@ -128,13 +132,18 @@ w16_mheap:
     push bx
     push cx
     mov ax, W16_MHEAPB
+%ifdef PKG_MEGA                     ; the arm's is a block of the store,
+    mov bx, w16l_tnew               ;   outside the map (124.34.4.9). XSEC-OK:
+    ICALL w16_ldcall                ;   part 5's, w16_ldcall calls it there
+    jc .fail                        ;   (DX = its selector, zeroed); w16_icend
+%else                               ;   gives it back
     xor dx, dx
     xor cl, cl                      ; fixed
     ICALL w16_gnew                   ; AX = the handle, DX = the segment
     or ax, ax
     jz .fail
     mov [w16_mhh], ax
-    W16TOSEL dx                     ; (the arm: a selector, 124.31.3)
+%endif
     mov [w16_mseg], dx
     mov ax, dx
     mov bx, 16
@@ -576,8 +585,9 @@ w16_mloc:
 
 ; w16_mprep - DI = an item: its label into w16_mlab ([w16_mlabn] characters,
 ; the '&'s gone and [w16_mmn] the one underlined, 0FFh none, [w16_mmch] it in
-; upper case), the text after a tab into w16_macc ([w16_maccn]), and
-; [w16_mhelp] = 1 for a '\b' item. Keeps every register.
+; upper case), the text after a tab, '\a' or a '\b' past the first character
+; into w16_macc ([w16_maccn]), and [w16_mhelp] = 1 for a leading '\b' item
+; (SPEC.md 124.11, 124.34.4.12). Keeps every register.
 w16_mprep:
     push ax
     push bx
@@ -605,6 +615,8 @@ w16_mprep:
     cmp al, 9
     je .acc
     cmp al, 7
+    je .acc
+    cmp al, 8                       ; (16-bit rc's '\a', WordPerfect's)
     je .acc
     cmp al, '&'
     jne .put
@@ -817,7 +829,8 @@ W16LIB w16u_loadmenuind
     mov ax, [es:bx]
     mov [w16_mtp], ax
     mov ax, [es:bx + 2]
-    mov [w16_mtps], ax
+    W16PIN                          ; the arm: the program's selector, its
+    mov [w16_mtps], ax              ;   virtual paragraph (124.34.4.8)
     jmp w16_mtpl
 
 ; =============================================================================

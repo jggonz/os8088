@@ -796,6 +796,24 @@ w16_newosw:
     pop ax
     ret
 
+; w16_oswneed - BX = a record: CF=0 it is a top-level window with an os8088
+; window of its own (w16_ownosw), which a second top-level made hidden is
+; given now, at its first show (SPEC.md 124.34.4.5); CF=1 it is not - a
+; child, WIN16's own window, or os8088 had none to give. Keeps every
+; register.
+w16_oswneed:
+    call w16_ownosw
+    jnc .ret
+    test word [bx + W16W_STYLE + 2], WS_CHILD_HI
+    jnz .no
+    cmp word [bx + W16W_OSW], 0
+    jne .no
+    jmp w16_newosw
+.no:
+    stc
+.ret:
+    ret
+
 ; w16_oswshow - BX = a top-level record with an os8088 window of its own:
 ; show it in front, its content then fitted to the client it asked for (the
 ; frame is measured, not assumed). Keeps every register.
@@ -1099,6 +1117,10 @@ w16_mkwnd:
     pop cx
     jmp short .done
 .second:
+    test word [si + W16W_STYLE + 2], WS_VISIBLE_HI
+    jz .done                        ; made hidden: its os8088 window comes
+                                    ;   when it is first shown (w16_oswneed,
+                                    ;   SPEC.md 124.34.4.5)
     mov bx, si                      ; --- a second: an os8088 window of its own
     call w16_newosw
     jc .undo
@@ -1323,10 +1345,8 @@ w16_showwnd:
     mov si, dx
     mov byte [w16_erase], 1
     call w16_invaltree
-    test word [bx + W16W_STYLE + 2], WS_CHILD_HI
-    jnz .out
-    cmp word [bx + W16W_OSW], 0
-    je .out
+    call w16_oswneed                ; a top-level of its own: made now if
+    jc .out                         ;   it was made hidden
     call w16_oswshow
 .out:
     pop si
@@ -2001,6 +2021,8 @@ w16u_getwrect:
     jc .zero
     test word [bx + W16W_STYLE + 2], WS_CHILD_HI
     jnz .child
+    cmp word [bx + W16W_OSW], 0     ; none yet (124.34.4.5): its client and
+    je .none                        ;   the frame an os8088 window would add
     push es
     push bx
     mov bx, [bx + W16W_OSW]
@@ -2013,6 +2035,19 @@ w16u_getwrect:
     pop bx
     pop es
     add dx, ax
+    add si, cx
+    jmp short .put
+.none:
+    call w16_oframe
+    mov ax, [bx + W16W_X]
+    sub ax, [w16_fox]
+    mov cx, [bx + W16W_Y]
+    sub cx, [w16_foy]
+    mov dx, [bx + W16W_CX]
+    add dx, [w16_fdx]
+    add dx, ax
+    mov si, [bx + W16W_CY]
+    add si, [w16_fdy]
     add si, cx
     jmp short .put
 .child:

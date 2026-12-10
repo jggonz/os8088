@@ -302,7 +302,8 @@ w16_hwnd0:
 
 ; w16_farname - DX:AX = a far class name -> [w16_namebuf], upper case and
 ; NUL-padded to 16, or its first 16 with no NUL (SPEC.md 124.23.8: Recorder's
-; RecorderKeyXlate is 16). CF=1: NULL, an atom (segment 0) or empty.
+; RecorderKeyXlate is 16); a longer one its first 14 and a hash of the rest
+; (124.34.4.2). CF=1: NULL, an atom (segment 0) or empty.
 w16_farname:
     push cx
     push si
@@ -328,7 +329,27 @@ w16_farname:
     inc si
     inc di
     loop .cp
-    clc                             ; sixteen: kept, the rest not
+    cmp byte [es:si], 0             ; sixteen, the end (SPEC.md 124.34.4.2):
+    je .out                         ;   kept. Longer: the first fourteen, and
+    push dx                         ;   the rest - from the fifteenth on -
+    dec si                          ;   hashed into the last two, each with
+    dec si                          ;   its top bit, so two names alike in
+    xor dx, dx                      ;   their first sixteen are two classes
+.h:
+    mov al, [es:si]
+    or al, al
+    jz .hd
+    and al, 0xDF                    ; case blind (every letter as its capital)
+    mov cl, 3
+    rol dx, cl
+    xor dl, al
+    inc si
+    jmp short .h
+.hd:
+    or dx, 0x8080
+    mov [di - 2], dx
+    pop dx
+    clc
     jmp short .out
 .end:
     cmp di, w16_namebuf
@@ -811,6 +832,7 @@ w16_cw_sized:
     cmp ax, [w16_win]
     je .out
     call w16_oswshow
+    SCALL w16s_focx                 ; another task may have the focus (124.34.5)
 .out:
     call w16_rec2hwnd
     xor dx, dx
@@ -1171,9 +1193,11 @@ w16u_showwnd:
     pop dx
     pop cx
     pop ax
-    call w16_ownosw                 ; a second top-level: shown at its
-    jc .shown                       ;   client. WIN16's own keeps its size: a
-    call w16_oswshow                ;   dialog was sized when made (w16d_ownwin)
+    call w16_oswneed                ; a second top-level: shown at its
+    jc .shown                       ;   client (its os8088 window made now
+    call w16_oswshow                ;   if it was made hidden, 124.34.4.5).
+                                    ;   WIN16's own keeps its size: a dialog
+                                    ;   was sized when made (w16d_ownwin)
 .shown:
     test byte [bx + W16W_F2], W16W2_NSIZE
     jz .sized                       ; its first show: the WM_SIZE that
@@ -1186,9 +1210,9 @@ w16u_showwnd:
     call w16_sendwnd
     jmp short .out
 .sized:
-    cmp dx, SW_SHOWNORMAL
+    dec dx                          ; SW_SHOWNORMAL (1), or SW_RESTORE (9)
     je .restore
-    cmp dx, SW_RESTORE
+    cmp dx, SW_RESTORE - 1
     jne .done
 .restore:
     test word [bx + W16W_STYLE + 2], WS_MINIMIZE_HI
@@ -2567,19 +2591,7 @@ w16u_defproc:
     cmp word [w16_sm_wp], 0
     je .actz
     mov dx, ax
-    mov ax, [w16_focus]
-.inside:
-    or ax, ax
-    jz .take
-    cmp ax, dx
-    je .actz
-    call w16_hwnd2rec
-    jc .take
-    mov ax, [bx + W16W_PARENT]
-    jmp short .inside
-.take:
-    mov ax, dx
-    call w16_setfocus
+    SJMP w16s_actdef                ; (part 9: answers 0, as .zero does)
 .actz:
     jmp .zero
 .notact:
@@ -3398,7 +3410,8 @@ w16_onkey:
 
 ; w16_keywnd - SI = the os8088 window a key came to -> AX = the window it is
 ; for: the focus when the focus is in that os8088 window, else the
-; top-level window there. CF=1 none, or that window is disabled (a modal
+; top-level window there - but the focus when a modal dialog is up and has it
+; (a MessageBox behind another window still gets its Enter, 124.34.5). CF=1 none, or that window is disabled (a modal
 ; dialog has it), and the dialog is brought to the front. Clobbers BX, CX.
 w16_keywnd:
     mov ax, [w16_focus]
@@ -3418,11 +3431,8 @@ w16_keywnd:
 .top:
     call w16_osw2rec                ; BX, AX
     jc .out
-    test byte [bx + W16W_FLAGS], W16WF_DIS
-    jz .out
-    call w16_modfront
-    stc
-.out:
+    SJMP w16s_keymod                ; (CF=0 and AX as given, or a window
+.out:                               ;   disabled: CF=1; part 9)
     ret
 
 ; SetCapture (USER.18) - args: +0 hWnd. Recorded; os8088 already tracks a
@@ -3617,7 +3627,9 @@ w16_ppaint:
 
 ; w16_postact - BX = a program's top-level window: WM_ACTIVATE (WA_ACTIVE)
 ; posted to it, as Windows sent it when the window was activated (SPEC.md
-; 124.22.6). Keeps every register.
+; 124.22.6). DX = the nCmdShow that showed it, for what part 9 does after
+; (w16s_postx: the clipboard viewer, and the focus when another task has it,
+; SPEC.md 124.34.5). Keeps every register.
 w16_postact:
     cmp byte [bx + W16W_KIND], W16Q_PROG
     jne .ret
@@ -3630,14 +3642,8 @@ w16_postact:
     mov [w16_sm_lp], ax
     mov [w16_sm_lp + 2], ax
     call w16_post
-    mov ax, [w16_cbview]            ; os8088's clipboard says nothing when
-    or ax, ax                       ;   another program changes it: the
-    jz .nov                         ;   viewer looks again when it is
-    mov [w16_sm_hwnd], ax           ;   activated (SPEC.md 124.22.13)
-    mov word [w16_sm_msg], WM_DRAWCLIPBOARD
-    call w16_post
-.nov:
     pop ax
+    SJMP w16s_postx
 .ret:
     ret
 

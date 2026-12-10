@@ -608,7 +608,7 @@ w16l_lmcall:
     mov [w16_lmes], ax
     mov word [w16_lmsi], 0x80       ; the PSP's tail length: a 0, so ""
     push es
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
     mov ax, [es:W16LM_IP]
     mov [w16_lmfar], ax
     mov bx, [es:W16LM_CS]
@@ -630,9 +630,11 @@ w16n_rset:
     push ax
     push cx
     push es
-    W16SEG es, [si + W16L_MREC]
+    W16SSEG es, [si + W16L_MREC]
     mov ax, [es:W16LM_RTAB]
-    add ax, [si + W16L_MREC]
+%ifndef PKG_MEGA
+    add ax, [si + W16L_MREC]        ; (the arm's is a block's own, 124.34.1.5)
+%endif
     mov [w16_rtab], ax
     mov ax, [es:W16LM_RTLEN]
     mov [w16_rtlen], ax
@@ -713,7 +715,7 @@ w16l_drop:
     push si
     push es
     call w16l_recp
-    W16SEG es, [bx + W16L_MREC]
+    W16SSEG es, [bx + W16L_MREC]
     xor si, si
 .dep:
     mov al, [es:W16LM_LIBS + si]
@@ -733,6 +735,13 @@ w16l_drop:
     inc si
     cmp si, 16
     jb .dep
+%ifdef PKG_MEGA
+    push bx                         ; the rest is the loader part's, the
+    mov si, bx                      ;   module record the store's (SPEC.md
+    mov bx, w16l_mdrop              ;   124.34.1.5). XSEC-OK: part 5's,
+    ICALL w16_ldcall                ;   w16_ldcall calls it there
+    pop bx
+%else
     cmp word [es:W16LM_CD], 0       ; its discardable code, and its module
     je .ncd                         ;   block (SPEC.md 124.26.11)
     push bx
@@ -747,15 +756,13 @@ w16l_drop:
     ICALL w16_gfreeh
 .nc:
     mov ax, [bx + W16L_HINST]
-%ifdef PKG_MEGA
-    ICALL w16_pin                   ; (the program's selector: 124.31.3)
-%endif
     cmp ax, [bx + W16L_MREC]
     je .nd
     ICALL w16_gfreeh
 .nd:
     mov ax, [bx + W16L_MREC]
     ICALL w16_gfreeh
+%endif
     mov byte [bx + W16L_COUNT], 0
     pop es
     pop si
@@ -2679,7 +2686,9 @@ W16LIB w16g_polyline
 ; =============================================================================
 ; Hooks (SPEC.md 124.22.16): SetWindowsHook keeps a chain, a type's last in
 ; front; WH_MSGFILTER is called by the modal dialog loop with each message
-; (MSGF_DIALOGBOX), and every other type is kept and answered, not called
+; (MSGF_DIALOGBOX), and every other type is kept and answered, not called.
+; SetWindowsHook, UnhookWindowsHook and DefHookProc are part 9's
+; (w16wpwin.inc), and a WH_MSGFILTER chain is its task's (124.34.4.6)
 ; =============================================================================
 W16_HKMAX equ 4                 ; hooks at once: a type, its procedure
 WH_MSGFILTER equ -1
@@ -2687,49 +2696,9 @@ WH_MSGFILTER equ -1
 %error "w16_hooks and w16_hkord are sized for W16_HKMAX in win16.asm"
 %endif
 
-; SetWindowsHook (USER.121) - args: +0 lpfn, +4 nFilterType: in front of
-; its type's chain; the one it is in front of, the program's to call through
-; DefHookProc, is the answer (0 none)
-W16LIB w16u_sethook
-    push si
-    ICALL w16_args
-    mov si, w16_hooks
-    mov cx, W16_HKMAX
-.f:
-    cmp word [si + 2], 0            ; a free entry
-    jne .n
-    cmp word [si + 4], 0
-    je .take
-.n:
-    add si, 6
-    loop .f
-    xor ax, ax                      ; full: not hooked
-    xor dx, dx
-    pop si
-    ret
-.take:
-    mov ax, [es:bx + 4]
-    mov cx, [es:bx]
-    mov dx, [es:bx + 2]
-    push ax
-    call w16u_hookof                ; DX:AX = the type's front one now
-    pop cx
-    mov [si], cx
-    push ax
-    ICALL w16_args
-    mov cx, [es:bx]
-    mov [si + 2], cx
-    mov cx, [es:bx + 2]
-    mov [si + 4], cx
-    inc word [w16_hkseq]
-    mov cx, [w16_hkseq]
-    mov [w16_hkord + si - w16_hooks], cx
-    pop ax
-    pop si
-    ret
-
-; w16u_hookof - AX = a type -> DX:AX = the front of its chain (0 none).
-; Keeps the rest.
+; w16u_hookof - AX = a hook's key (w16u_hkkey, part 9: its type, and a
+; WH_MSGFILTER one's task in the high byte, SPEC.md 124.34.4.6) -> DX:AX =
+; the front of its chain (0 none). Keeps the rest.
 w16u_hookof:
     push bx
     push cx
@@ -2777,85 +2746,6 @@ W16LIB w16u_sethookex
     mov dx, [es:bx + 6]
     ret
 
-; UnhookWindowsHook (USER.234) - args: +0 lpfnHook, +4 nHook: out of the
-; chain. TRUE when it was in it
-W16LIB w16u_unhook
-    push si
-    ICALL w16_args
-    mov ax, [es:bx + 4]
-    mov cx, [es:bx]
-    mov dx, [es:bx + 2]
-    mov si, w16_hooks
-.f:
-    cmp si, w16_hooks + W16_HKMAX * 6
-    jae .no
-    cmp [si], ax
-    jne .n
-    cmp [si + 2], cx
-    jne .n
-    cmp [si + 4], dx
-    je .yes
-.n:
-    add si, 6
-    jmp short .f
-.yes:
-    xor ax, ax
-    mov [si + 2], ax
-    mov [si + 4], ax
-    inc ax
-    jmp short .out
-.no:
-    xor ax, ax
-.out:
-    xor dx, dx
-    pop si
-    ret
-
-; DefHookProc (USER.235) - args: +0 lplpfnNextHook, +4 lParam, +8 wParam,
-; +10 nCode: the next hook in the chain called with them, its answer the
-; answer; none, 0
-W16LIB w16u_defhook
-    push si
-    ICALL w16_args
-    les bx, [es:bx]
-    mov ax, [es:bx]
-    mov dx, [es:bx + 2]
-    mov cx, ax
-    or cx, dx
-    jz .zero
-    push ax
-    push dx
-    ICALL w16_args
-    push word [es:bx + 10]
-    push word [es:bx + 8]
-    push word [es:bx + 6]
-    push word [es:bx + 4]
-    mov si, w16_cont_ret
-    xor ax, ax
-    xor cx, cx
-    ICALL w16_cbopen
-    pop dx                          ; lParam's low word
-    pop cx                          ; ...its high
-    pop bx                          ; wParam
-    pop ax                          ; nCode
-    ICALL w16_ppush
-    mov ax, bx
-    ICALL w16_ppush
-    mov ax, cx
-    ICALL w16_ppush
-    mov ax, dx
-    ICALL w16_ppush
-    pop dx
-    pop ax
-    ICALL w16_cbcall
-    pop si
-    ret
-.zero:
-    xor ax, ax
-    xor dx, dx
-    pop si
-    ret
-
 ; --- Paintbrush's (SPEC.md 124.23.9) ----------------------------------------
 
 ; GlobalNotify (KERNEL.154) - args: +0 lpNotifyProc: kept, and asked about
@@ -2888,7 +2778,11 @@ W16LIB w16k_gnask
     W16SEG es, ax
     cmp byte [es:GH_LOCK], 0
     jne .n
+%ifdef PKG_MEGA
+    ICALL w16_gage
+%else
     mov ax, [w16_ghage + si]
+%endif
     cmp di, 0xFFFF
     je .take
     cmp ax, dx
@@ -2966,7 +2860,11 @@ W16LIB w16k_glruold
     call w16r_gent
     cmp si, 0xFFFF
     je .out
+%ifdef PKG_MEGA
+    ICALL w16_gage0
+%else
     mov word [w16_ghage + si], 0
+%endif
 .out:
     pop si
     ret
