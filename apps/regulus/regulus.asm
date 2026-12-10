@@ -3544,19 +3544,22 @@ rr_munload:
 
 ; rr_blink - one LINK (RRC_LNAV, RRC_LSTN): module AL's verb 6 word (its
 ; exports' jump table) and slot BL's CODE and DATA segments wherever slot BL
-; holds AL's image - RESIDENT, loaded or not (SCR calls NAV in a Skirmish's
-; scan, FLT calls STN before the first hold) - 0:0:0 else; written at DI,
-; DI advanced past it. BH = 0. Clobbers AX BX CX DX ES
+; holds AL's image - its HEADER's id, loaded or not (SCR calls NAV in a
+; Skirmish's scan, FLT calls STN before the first hold) - 0:0:0 else; written
+; at DI, DI advanced past it. Not rr_sres: RRMB_EVICT forgets an image it
+; leaves whole, and a later bind must not zero a caller's link to it - only
+; the door overwrites a slot of THE IMAGE, all unloaded (REGULUS-SPEC 3 rule
+; 2). BH = 0. Clobbers AX BX CX DX ES
 rr_blink:
+    shl bx, 1
+    mov es, [rr_segd + bx]
     xor cx, cx
     xor dx, dx
-    cmp [rr_sres + bx], al
+    cmp [es:RRH_ID], al
     mov ax, cx                  ; (keeps the flags)
     jne .w
-    shl bx, 1
-    mov cx, [rr_segd + bx]
+    mov cx, es
     mov dx, [rr_segc + bx]
-    mov es, cx
     mov ax, [es:RRH_VERBS + RRV_NAV_XJT * 2]    ; (RRV_STN_XJT: verb 6 too)
 .w:
     mov [di], ax
@@ -3577,10 +3580,11 @@ rr_bindall:
     mov bl, RRS_M4
     mov al, RRM_STN
     call rr_blink
-    xor ax, ax                  ; RRC_LFLT (3.2): FLT's data segment where
-    cmp byte [rr_sres + RRS_W1], RRM_FLT    ; W1 holds FLT's image
-    jne .f
-    mov ax, [rr_segd + RRS_W1 * 2]
+    mov ax, [rr_segd + RRS_W1 * 2]  ; RRC_LFLT (3.2): FLT's data segment
+    mov es, ax                  ; where W1 holds FLT's image (its header, as
+    cmp byte [es:RRH_ID], RRM_FLT   ; rr_blink)
+    je .f
+    xor ax, ax
 .f:
     mov [di], ax
     push ds

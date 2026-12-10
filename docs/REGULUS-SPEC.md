@@ -578,7 +578,14 @@ it.
    shared segments and write nothing of its own. The call goes through a far
    entry the spine writes into the CALLER's context block, as `RRC_LNAV`, so
    rule 4 holds; on kern_mega the entry is a CODE selector and is rewritten
-   with the rest at every rebind, a real-mode bracket's included. Rule 5
+   with the rest at every rebind, a real-mode bracket's included. **A link
+   is never 0:0 while its caller can run** (audited 2026-12-10): `rr_blink`
+   keys it on the slot's image HEADER (`RRH_ID`), not on `rr_sres`, so
+   `RRMB_EVICT` - a test's, which forgets an image it leaves whole - is not
+   followed by a bind that zeroes a loaded caller's link; THE IMAGE's slots
+   are overwritten only at the door (`rr_gread`, after `rr_unload_all`, and
+   rebound by the loads after it); the bracket rebinds first thing after
+   the real-mode swap; the composer's home is no slot of THE IMAGE. Rule 5
    prices every call. **The worked example: NAV'S EXPORTS** (17.21.1,
    `RR_ABI` 145): SCR far-calls NAV's arithmetic through `RRC_LNAV`, NAV
    resident whenever SCR runs; and **STN'S EXPORT** (12.7.13.1, `RR_ABI`
@@ -675,8 +682,8 @@ one routine, `sh_sel` (SETUP's ship model and stat bars), and now reads
 FLT's.
 
 - **`RRC_LFLT`** (5.1, a dw): FLT's DATA segment, written by `rr_bindall`
-  into every context block while slot W1 holds FLT's image (RESIDENT, the
-  test rule 2 makes) and 0 otherwise; on kern_mega a selector, rewritten
+  into every context block while slot W1 holds FLT's image (its header's
+  `RRH_ID`, as rule 2's links) and 0 otherwise; on kern_mega a selector, rewritten
   at every rebind.
 - **`RRFLT_PRESETS`** = `NVX_CTX + RRC_SIZE`: FLT's first two words after
   its context block are `dw fs_pship0, fs_eship0` (FLT checks the offset at
@@ -15540,9 +15547,11 @@ so SCR calls NAV's copy of the arithmetic instead of carrying its own.
   (`rrnavp.inc`) and `nv_ksalv`'s two calls (`rrpod.inc`).
 - **`RRC_LNAV`** (5.1, 6 bytes: the jump table's offset, NAV's CODE and
   DATA segments) is written by `rr_bindall` into every context block
-  whenever slot M2's occupant is NAV - RESIDENT, loaded or not - and is
-  0:0:0 otherwise. On kern_mega both are selectors, rewritten with the rest
-  at every rebind (rule 4), a real-mode bracket's included.
+  whenever slot M2's image is NAV's - its header's `RRH_ID`, loaded or
+  not, so an `RRMB_EVICT` of NAV does not zero SCR's link at the next bind
+  (rule 2's audit) - and is 0:0:0 otherwise. On kern_mega both are
+  selectors, rewritten with the rest at every rebind (rule 4), a real-mode
+  bracket's included.
 - **Image-only** (rule 2: a Skirmish's S scan runs SCR with NAV not
   loaded): no export writes through ES (NAV's segment) or calls a service;
   each reads NAV's tables through ES or, `rrfuel.inc`'s two, through CS -

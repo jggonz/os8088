@@ -1679,8 +1679,9 @@ RRC_GEOM        equ 16          ; RRG_SIZE bytes: the adapter geometry record
 RRC_LNAV        equ RRC_GEOM + RRG_SIZE ; THE LINK TO NAV (RR_ABI 145,
                                 ; REGULUS-SPEC 17.21.1): dw its exports' jump
                                 ; table (NAV's verb 6), dw NAV's CODE segment,
-                                ; dw its DATA segment - written from RESIDENCE
-                                ; (slot M2 holding NAV's image, rr_sres), not
+                                ; dw its DATA segment - written from the IMAGE
+                                ; (slot M2's header RRH_ID NAV's, not rr_sres:
+                                ; RRMB_EVICT leaves it whole), not
                                 ; from the occupant: SCR calls NAV in a
                                 ; Skirmish's scan, where NAV is resident and
                                 ; not loaded. 0:0:0 while M2 holds no NAV.
@@ -1690,14 +1691,14 @@ RRC_LNAV        equ RRC_GEOM + RRG_SIZE ; THE LINK TO NAV (RR_ABI 145,
 RRC_LSTN        equ RRC_LNAV + 6 ; THE LINK TO STN (RR_ABI 147,
                                 ; REGULUS-SPEC 12.7.13.1): dw its exports' jump
                                 ; table (STN's verb 6), dw STN's CODE segment,
-                                ; dw its DATA segment - from RESIDENCE (slot M4
-                                ; holding STN's image, rr_sres), as RRC_LNAV:
+                                ; dw its DATA segment - from the IMAGE (slot M4
+                                ; holding STN's, its RRH_ID), as RRC_LNAV:
                                 ; FLT derives a CONTINUE's ship before the first
                                 ; hold loads STN. Row 0 is called through the
                                 ; link's first two words, a far pointer
 RRC_LFLT        equ RRC_LSTN + 6 ; dw FLT'S DATA SEGMENT (RR_ABI 147, the
                                 ; plan's H2, REGULUS-SPEC 3.2): slot W1's while
-                                ; it holds FLT's image (RESIDENT), 0 else - SHL
+                                ; it holds FLT's image (RRH_ID), 0 else - SHL
                                 ; reads the class presets out of FLT's image
                                 ; (RRFLT_PRESETS), never a copy of its own
 RRC_SIZE        equ RRC_LFLT + 2
