@@ -30,7 +30,7 @@ It then shows its own *Not enough memory to perform the requested operation*
 | Libraries | `W16_NLIB` raised from 8 to 16. `GetModuleFileName` answers another task's file. | 124.34.1.3-4 |
 | Missing imports | 15 GDI functions, the by-name `SELECTOBJECT`, and 17 USER, KEYBOARD, KERNEL and spooler functions. | 124.34.2-3 |
 | Focus | A window another task shows takes the focus. Keys reach a modal box. | 124.34.5 |
-| Walls 1-10 | The `#32768` popup window. OBM bitmaps. Class names over 16 characters. `SetHandleCount`. Hidden top-level windows get their os8088 window at first show. A `WH_MSGFILTER` chain per task. GDI tables of 52 objects and 42 bitmaps on kern_mega, with `W16_NMISS` 32 there. `LoadMenuIndirect` reads the program's selector. A 32 KB USER heap in the store. A `WM_MDISETMENU` handler that wrote into WIN16's own code. | 124.34.4.1-10 |
+| Walls 1-10 | The `#32768` popup window. OBM bitmaps. Class names over 16 characters. `SetHandleCount`. Hidden top-level windows get their os8088 window at first show. A `WH_MSGFILTER` chain per task. GDI tables of 52 objects and 42 bitmaps on kern_mega, with `W16_NMISS` 32 there. `LoadMenuIndirect` reads the program's selector. A 32 KB USER heap in the store. A `WM_MDISETMENU` handler that wrote into WIN16's own code. A menu item's 08h byte starts its shortcut column. | 124.34.4.1-10, 124.34.4.12 |
 
 ### Open (next round)
 
@@ -44,8 +44,8 @@ It then shows its own *Not enough memory to perform the requested operation*
 - **The MessageBox that wall 12 shows** draws its icon but no text and no OK
   button. It is system-modal (`MB_SYSTEMMODAL | MB_ICONHAND`) and appears
   while a `WH_MSGFILTER` hook is set.
-- **Menu tabs.** The tab before an accelerator draws as "?", as in
-  "Open...?F4".
+- **Window drag.** Dragging WordPerfect's main window aside leaves the
+  uncovered area unpainted. Not yet investigated.
 - **Store blocks at program end.** `w16_freeprog` leaves library record and
   thunk blocks in the store after the last program ends.
 - **W16_NMISS.** It is 32 on kern_mega, to pay for the larger GDI tables.
