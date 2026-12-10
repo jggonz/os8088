@@ -1,8 +1,9 @@
-# Regulus Run - ENCOUNTER SET 27, VANCE'S END MISSION (REGULUS-SPEC 25.4):
-# PAID IN FULL. Always loaded for a run flown as VANCE (card 0), given by
-# SHL into log slot 6. Through any gate into REGULUS; LASTPORT, where the
-# man from the bar keeps his ledger; the Org's collectors at TAILINGS and
-# SPALL; the last of VANCE's creditors at QUARRY; KEYSTONE, and the run WON.
+# Regulus Run - ENCOUNTER SET 27, VANCE'S END MISSION (REGULUS-SPEC 25.4,
+# 25.8): PAID IN FULL. Always loaded for a run flown as VANCE (card 0),
+# given by SHL into log slot 6. Through any gate into REGULUS; LASTPORT,
+# where the Org keeps VANCE's ledger; its collectors at TAILINGS and QUARRY;
+# the man who bought the debt, on the approach to the sphere; REGULUS
+# itself, and the run WON. Every fight must be WON to move on (25.8).
 # tools/rrenc.py's PILOT_SETS holds the route.
 #
 # FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
@@ -13,9 +14,9 @@ esc last
 node GATE
 who player
 title VANCE
-text REGULUS. GATE AFTER GATE, AND HERE IT IS. A STAR WITH A SHELL
-text AROUND IT, AND A STATION CALLED LASTPORT. THE MAN IN THE BAR SAID
-text ASK FOR THE LEDGER THERE.
+text REGULUS. GATE AFTER GATE, AND THERE IT IS: A STAR IN A SHELL OF
+text PLATES, AND A STATION CALLED LASTPORT. THE MAN IN THE BAR SAID ASK
+text FOR THE LEDGER THERE.
 choice TO LASTPORT : mstep 2 -> END
 
 talk EVALEDGER
@@ -25,9 +26,10 @@ node LEDGER
 who station
 title THE LEDGER
 text VANCE. YOUR COMPANY'S DEBT WAS SOLD TO THE ORG. ALL OF IT. WE KNEW
-text YOU'D COME TO REGULUS - EVERYONE WHO OWES COMES HERE IN THE END.
+text YOU'D COME - EVERYONE WHO OWES COMES TO REGULUS IN THE END.
 para
-text OUR COLLECTORS WAIT AT TAILINGS. PAY THEM, OR PASS THEM.
+text THE SWARM PAYS WHOEVER REACHES IT, SO WE STAND IN THE WAY. OUR
+text COLLECTORS WAIT AT TAILINGS.
 choice I'LL PASS THEM : mstep 3 -> END
 
 talk EVACOLL
@@ -37,7 +39,7 @@ node HAIL
 who pilot
 text {NAME}, ORG RECOVERIES. VANCE, YOU ARE A LINE ITEM. WE ARE HERE TO
 text BALANCE YOU.
-choice THE BOOKS CLOSE HERE : mstep 4; fight -> END
+choice THE BOOKS CLOSE HERE : fight -> END
 
 talk EVAREPO
 esc last
@@ -46,25 +48,32 @@ node HAIL
 who pilot
 text {NAME}, ORG REPOSSESSIONS. THAT SHIP IS COLLATERAL. STEP OUT OF IT
 text AND WE WON'T SCRATCH THE PAINT. MUCH.
-choice COME AND TAKE IT : mstep 5; fight -> END
+choice COME AND TAKE IT : fight -> END
 
 talk EVALAST
 esc last
 
 node HAIL
 who pilot
-text {NAME}. I BOUGHT YOUR DEBT OFF THE ORG FOR A SONG, VANCE. I'LL SELL
-text YOUR WRECK FOR A CHORUS.
-choice LAST PAYMENT : mstep 6; fight -> END
+text {NAME}. I BOUGHT YOUR DEBT OFF THE ORG FOR A SONG, VANCE. NOBODY
+text TOUCHES THE SWARM WHILE THEY OWE ME. I'LL SELL YOUR WRECK FOR A
+text CHORUS.
+choice LAST PAYMENT : fight -> END
 
-talk EVAKEY
+talk EVAEND
 esc last
 
-node KEY
+node SWARM
+who none
+title REGULUS
+text THE PLATES TURN, ONE AND THEN A THOUSAND, UNTIL THE STAR'S LIGHT
+text FALLS ON ONE SMALL SHIP. A CARRIER WAVE, PLAIN AS A RECEIPT: PILOT,
+text YOU ARRIVED. ACCOUNT SETTLED.
+choice GO ON -> PAID
+
+node PAID
 who player
 title VANCE
-text KEYSTONE. NO FLAG, NO LEDGER, NOBODY WAITING TO BE PAID. JUST A
-text DOCK AND A STAR. THE DEBT ENDED WITH THE LAST OF THEM.
-para
-text THE MAN IN THE BAR WAS RIGHT. REGULUS PAYS.
+text THE MAN IN THE BAR WAS RIGHT. REGULUS PAYS. NO LEDGER LEFT, NOBODY
+text WAITING TO BE PAID. JUST A CLEAN SLATE AND A SKY FULL OF LIGHT.
 choice PAID IN FULL : mstep done -> END

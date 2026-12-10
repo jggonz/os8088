@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 156         ; the spine refuses a module built with another
+RR_ABI          equ 157         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -620,7 +620,13 @@ RR_ABI          equ 156         ; the spine refuses a module built with another
                                 ; in log slot 6 (RRE_PEND0 + card, RRE_PENDH),
                                 ; RRMG_EGIVEN; MF_FIXED (MS_MODEL a REGULUS
                                 ; POI); the win wants slot 6 done
-                                ; 156: CONTENT GROUPS (REGULUS-SPEC 23.19):
+                                ; 156: THE END IS THE SPHERE (REGULUS-SPEC
+                                ; 25.8): RG_REGFIN 0 (REGULUS, not
+                                ; KEYSTONE); an END MISSION's fight must be
+                                ; WON - NAV's ne_mgone places a slot-6 KILL
+                                ; step not won again (ms_put's FIXED arm is
+                                ; NAV's too)
+                                ; 157: CONTENT GROUPS (REGULUS-SPEC 23.19):
                                 ; ARRIVALS (set 1, was CORE) and MISSIONS
                                 ; A/B/C rolled, not SF_CORE; the pilot sets
                                 ; the directory's rows 1-6, so RRE_PENDH 0;

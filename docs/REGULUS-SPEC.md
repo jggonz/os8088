@@ -18753,8 +18753,9 @@ exempts them from the star's stand.
 | 6 | SPALL | WRECK, DERELICT v2 | 2300, 1700, 10 | `DERELICT_R` | 52 (`dsection`) | 0 | SALVAGE | 0 |
 
 The ORDER is the road in: LASTPORT is the first CL_LOCAL POI, so a SETUP
-flight starts there (17.7's rule, unchanged), and KEYSTONE is record 3,
-`RG_FINAL`.
+flight starts there (17.7's rule, unchanged). The FINAL PLACE, `RG_FINAL`,
+is record 0, REGULUS itself - the sphere (25.8; KEYSTONE, record 3, was it
+until then and is a waypoint now).
 
 Zones, first match: LASTPORT disc 1,800 (danger 16, table 0); THE SWARM
 disc at the star 3,000 (40, table 2); THE ROAD lane LASTPORT-KEYSTONE half
@@ -18800,16 +18801,19 @@ PROPOSED words; KESTREL's blocks stay in it as the PROTOTYPE's fixture
 `nv_tfind` is `rrgal.entry_for` (`rrgal.authored`, else `expand`), which
 `panel_text`, `hail_text` and `t_regulus_galmap` read.
 
-#### 18.26.4 The ending at the FINAL PLACE (AMENDED by 25.4: the end mission must be DONE too)
+#### 18.26.4 The ending at the FINAL PLACE (AMENDED by 25.4: the end mission must be DONE too; by 25.8: the place is the SPHERE)
 
 SHL's `sh_runtk`: a run's flying frame with `run_node` = `run_gal`'s
 REGULUS ends the run as WON (18.22's RESULT, unchanged) only when
 `FNV_MODE` is `NM_AREA` (`FNM_AREA`, rrsim.inc) and `FNV_HERE` is
-`RG_FINAL` (3, KEYSTONE; `RG_REGFIN` in `rrgalv.inc`, which SHL includes). Until
-then the run flies the Regulus system like any other: it saves, docks
-(LASTPORT), salvages and fights there. The fallback (the end at entry) is
-that comparison removed. **25.4 adds the term**: the run's END MISSION
-given (`RRRN_MFLAGS` bit 0) and its slot 6 free.
+`RG_FINAL` (**0, REGULUS - the star in its swarm** since 25.8, 3 KEYSTONE
+before; `RG_REGFIN` in `rrgalv.inc`, `rrnav.REG_FINAL`, which SHL includes):
+a jump to the star stops at its stand, as every star's does, and HERE is
+the star in AREA. Until then the run flies the Regulus system like any
+other: it saves, docks (LASTPORT, KEYSTONE), salvages and fights there. The
+fallback (the end at entry) is that comparison removed. **25.4 adds the
+term**: the run's END MISSION given (`RRRN_MFLAGS` bit 0) and its slot 6
+free.
 
 #### 18.26.5 SETUP's two systems (amends 18.10)
 
@@ -28605,7 +28609,7 @@ after a meeting the NEW RUN card still reads `MEET THEM IN A RUN`. The
 meeting is recorded (`bg_unlocked`), and the five backgrounds will make it
 count without a save change.
 
-### 23.19 CONTENT GROUPS: what every run loads, and what it rolls (`RR_ABI` 156; normative `tools/rrenc.py` `roll_sets`, `essential_charge`, `pool_bound`)
+### 23.19 CONTENT GROUPS: what every run loads, and what it rolls (`RR_ABI` 157; normative `tools/rrenc.py` `roll_sets`, `essential_charge`, `pool_bound`)
 
 The owner (2026-12-10): *"The plan here was always to have more content
 on the disk than ram to hold said content. We will group
@@ -28691,12 +28695,12 @@ check that held the base alone before). Past the essentials every group
 is optional: when the groups a galaxy can use outgrow the budget the draw
 SKIPS what does not fit, so a run loads FEWER groups - never a broken run,
 never an overflow. On the shipped tree the essentials charge
-**9,348** bytes (`ENC_ESSN`: the base 6,046, HAILS 1,156, the largest end
-set 758, the three largest meetings 1,388) of the **44,224** the roll
+**9,482** bytes (`ENC_ESSN`: the base 6,046, HAILS 1,156, the largest end
+set 892, the three largest meetings 1,388) of the **44,224** the roll
 spends on the least machine (`RR_RUNRAM_LEAST` 49,872 less the head and
-the 5,632-byte staging room); the other **34,876** are the groups' room.
+the 5,632-byte staging room); the other **34,742** are the groups' room.
 The fourteen groups shipped charge 31,744 together, and the fullest of
-galaxies 0-39 spends 41,092 - so today every galaxy still loads every
+galaxies 0-39 spends 41,226 - so today every galaxy still loads every
 group it can use (23.19.7).
 
 **23.19.5 The limits** (each enforced where it is named):
@@ -28709,7 +28713,7 @@ group it can use (23.19.7).
 | records in THE POOL | **255** | a pool index is a byte everywhere it is kept: the arrival walk's `CL`, the event entry (0FFh none, 23.5.4), `ML_HDR` + the step (24.3). The build bounds the WORST roll: `rrenc.pool_bound` (the most records any `MAX_LOAD` sets can bring inside the budget - a fractional knapsack by records per charged byte) must be <= 255, or `rrenc.py pack` stops: **140** on the shipped tree (`ENC_POOLB`), against the run-RAM bound of one segment, any card's |
 | a mission HEADER's pool index | **< 128** | STN's board keeps an eligible header as `db the pool index \| 80h CROSS` (`st_bel`, `rrtalk.inc`), so a header at 128 or past it would be offered as another record. Rolled mission groups put headers past 128 (seed C229: index 130, offered as 2), so NAV's read list is written in **two passes** (`ne_pool`'s `.list`, `SF_FRONT` = `SF_MSN` \| `SF_BASE`): THE BASE and every set with missions first, in the roll's order, then the rest in it - the POOL follows the read list, so every header is at the pool's front. The roll and the taken list (`ES_ORD`) are unchanged; `rrenc.ram_load` keeps both (`order` the roll's, `rows` the read list's). The build bounds it: `rrenc.pool_bound` over the FRONT sets alone must be <= 128, or `rrenc.py pack` stops - **62** today (`ENC_FRONTB`) |
 | the board's eligible headers | **16** (`ST_BELN`) | the first 16 eligible in pool order; the rest are not offered at that talk. `rrmsn.BOARD_ELIG` models the cap (it did not before this section: a run loads 18 headers at most today, so a station could in principle see more than 16 eligible) |
-| NAV's copy of the directory | **12 bytes a set** (`ND_SIZE`) in NAV's own image | the roll reads it with no disk read (23.6.1). The binding cost of "more on the disk": slot M2 has **917 bytes** idle after this section (941 before; the two-pass read list cost 24), about **76 more sets** (some 103 in all) if NAV spent nothing else - see 23.19.7 |
+| NAV's copy of the directory | **12 bytes a set** (`ND_SIZE`) in NAV's own image | the roll reads it with no disk read (23.6.1). The binding cost of "more on the disk": slot M2 has **876 bytes** idle after this section (900 at `RR_ABI` 156; the two-pass read list cost 24), about **73 more sets** (some 100 in all) if NAV spent nothing else - see 23.19.7 |
 | run-start reads | one `OSAPI_FILE_READ_AT` a LOADED set | priced in calls, not bytes (PERFORMANCE.md: ~400 ms an `int 13h` call on the XT); a run of 25 groups is ~25 reads at NEW RUN and at CONTINUE |
 
 **23.19.6 Re-splitting the content is a DATA change.** Which file a talk
@@ -28742,20 +28746,20 @@ odds.** Every group today fits every galaxy's budget at once, so every
 run loads every group it can use and the group roll's odds are not yet
 felt; the weights (16 / 12) are placeholders - BALANCE IS NOT SET.
 
-**23.19.8 Interfaces and versions.** `RR_ABI` **156**: `RRE_PENDH` 7 -> 0
+**23.19.8 Interfaces and versions.** `RR_ABI` **157** (156 was 25.8's, the end at the sphere): `RRE_PENDH` 7 -> 0
 (SHL writes it into log slot 6, NAV's pool puts the header there), the
 directory's order, `MAX_LOAD` 32 -> 64 and the roll's scratch reordered
 (`ES_ORD` 8, `ES_CAND` 72), and the read list written in two passes
-(23.19.5: the mission sets first) - **one module moved: NAV 32,696 ->
-32,720 (+24, the two-pass list; slot M2 idle 941 -> 917)**; SHL 35,649,
-STN 48,097 and the spine 15,733 are as at 155, and `REGULUS.ENC`
-is the same 39,903 bytes, its directory reordered and four sets' flags
+(23.19.5: the mission sets first) - **one module moved: NAV 32,737 ->
+32,761 (+24, the two-pass list; slot M2 idle 900 -> 876)**; SHL 35,649,
+STN 48,097 and the spine 15,733 are as at 156, and `REGULUS.ENC`
+is the same 40,673 bytes, its directory reordered and four sets' flags
 cleared. New build checks, no guest bytes: `ENC_ESSN` (`regulus.asm`), the
 directory's 128 rows and the scratch (`rrenc.inc`), the pilot rows, the
 pool bound, the front bound (headers < 128) and set ids (`rrenc.py
 pack`), a talk's `mission N` inside its
 own set (`rrenc.build_set`). REGULUS.SAV does not move; a save taken at
-155 mid-run CONTINUEs into another pool (its log's `ML_HDR` were 155's
+156 mid-run CONTINUEs into another pool (its log's `ML_HDR` were 156's
 indices: 23.19.7 (2)). `GENVER` and `RR_SIMVER` do not move.
 
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
@@ -29108,7 +29112,9 @@ move it on) - KILL: `RRRN_KILLS` moved since the fire -> the NEXT step
 (DONE if it was the last), else FAILED; GONE: the next step (DONE if the
 last). NAV places that step with no placement draw (`giver` or `here`: the
 pack's rule; the ordinal is still 24.4.3's step draw). Jumping away while
-a KILL step's ship lives is its ship gone, not killed: FAILED.
+a KILL step's ship lives is its ship gone, not killed: FAILED - **except in
+slot 6** (25.8): the END MISSION's KILL step not won is placed AGAIN, never
+failed.
 
 **A kill is NAV's to see, not only SHL's** (no ABI change; found by
 `regulus-mission-flown`): SHL adds to `RRRN_KILLS` once a FRAME, off the
@@ -29394,9 +29400,10 @@ playable as one: VANCE was the only background, and the five met through
 them: every pilot is a BACKGROUND with its own start, its own face on the
 NEW RUN card, a STORY talk in its own voice, and an END MISSION - the
 run's last job, which travels to REGULUS and plays out across that
-system's bodies in several steps and several hard fights before the run is
-WON at KEYSTONE. It AMENDS 18.26.4 (the win), 21.2 (the pilot ids),
-23.18.6 (the card order), 24.4.1.1 (forward only) and 24.5 (slot 6).
+system's bodies in several steps and several hard fights, every one of
+them WON, before the run is WON at the SPHERE itself (25.8). It AMENDS
+18.26.4 (the win), 21.2 (the pilot ids), 23.18.6 (the card order),
+24.4.1.1 (forward only), 24.5 (slot 6) and 24.6 (a KILL not won).
 
 ### 25.1 The ids: card = id - 13
 
@@ -29452,10 +29459,10 @@ why they are going to REGULUS.
 An end mission is an encounter set (23) of flags
 `SF_CORE | SF_MSN | SF_PILOT | ((card + 1) << MEET_SHIFT)`, ids 27..32
 (`RRE_PEND0 + card`, rrabi.inc, which `rrenc.emit_dir` asserts). The
-directory puts the six pilot sets right after CORE and HAILS, whose
-records always load first, so the one taken has its header at POOL INDEX
+directory put the six pilot sets right after CORE and HAILS, whose
+records always loaded first, so the one taken had its header at POOL INDEX
 `RRE_PENDH` = 7 (`rrenc.PEND_HDR`; the build and the selfcheck assert
-both, for every card). (**AMENDED 23.19.3, `RR_ABI` 156**: the pilot sets
+both, for every card). (**AMENDED 23.19.3, `RR_ABI` 157**: the pilot sets
 are the directory's rows 1-6, right after THE BASE, so the header is at
 POOL INDEX **0** whatever the other sets hold.)
 
@@ -29492,57 +29499,73 @@ fires it, wherever they entered. Steps 2..n are `where here` with the
 new flag `MF_FIXED` (10h) and `MS_MODEL` = a REGULUS POI index (0..6):
 the step is placed at that BODY of the system the player is already in -
 forward in space is through the system, never back out. The LAST step is
-FIXED at KEYSTONE (3) and its talk ends `mstep done`.
+FIXED at REGULUS (0), the sphere, and its talk ends `mstep done` (25.8).
 
-**Placing a FIXED step** (`ms_put`, STN only - TLK's `mstep` is the only
-placer of a pilot set's later steps; NAV places only after KILL/GONE,
-which an end set refuses): `ML_TPOI = MS_MODEL`, `MLS_RES` set, and that
+**Placing a FIXED step** (`ms_put`: STN's for TLK's `mstep`, and since
+25.8 NAV's too, after a KILL step's fight - the same code, the shared
+`rrmsnc.inc`'s `MS_ADV` arm): `ML_TPOI = MS_MODEL`, `MLS_RES` set, and that
 POI's VISITED bit (`RRRN_VMAP` word of the node) CLEARED, so a body the
 player has already visited fires again (`ne_entry`'s visited test,
 23.7). REGULUS's bodies are not edited: the seven POIs of 18.26.4 are
 enough for six different routes.
 
-**The win (18.26.4 AMENDED).** The run is WON at KEYSTONE in AREA mode,
-nothing resolving (as before) AND the end mission complete: `RRRN_MFLAGS`
-bit 0 set and slot 6 free. So an end mission's last talk at KEYSTONE says
-`mstep done` and the WIN is the next flying frame. Before the end mission
-is done, KEYSTONE is a station like any other.
+**The win (18.26.4 AMENDED).** The run is WON at the FINAL PLACE - REGULUS,
+the sphere, since 25.8 - in AREA mode, nothing resolving (as before) AND
+the end mission complete: `RRRN_MFLAGS` bit 0 set and slot 6 free. So an
+end mission's last talk, at the sphere, says `mstep done` and the WIN is
+the next flying frame. Before the end mission is done, the sphere is a
+star like any other.
 
 **The log (24.13 AMENDED).** The log page lists slot 6 last, under the
 player's six, and refuses Delete on it (no abandon: the run's goal is not
 a job to drop). The count `n/6` stays the player's slots.
 
-### 25.5 The pack rules (`rrmsn.check_end`; the build refuses each)
+### 25.5 The pack rules (`rrmsn.check_end`; the build refuses each; AMENDED by 25.8)
 
 A pilot set has: ONE header, type 0, no givers, weight 0, scope cross,
 limit 0. Step 1 `where goal` ARRIVE GATE. Steps 2..n `here` + FIXED with
-POI < 7, consecutive steps at different bodies, at most 6 steps. No
-SITE, KILL, GONE, `mstep fail`, `failend` or cargo. No ship spawned at
-the beacon (WAYMARK) or at a station (LASTPORT, KEYSTONE) - those are
-talk steps. AT LEAST THREE HARD FIGHTS: a step whose record spawns
+POI < 7 and its places that body's class, at most 6 steps. No SITE, GONE,
+DOCK, `mstep fail`, `failend` or cargo. No ship spawned at the beacon
+(WAYMARK, but SHORT of it) or at a station (LASTPORT, KEYSTONE) - those
+are talk steps. AT LEAST THREE HARD FIGHTS: a step whose record spawns
 `SP_FIGHT`/`SP_HOLD` a hard hull (gunship, frigate, atlas, bigbox,
-warden, jalopy, talon), scaled by REGULUS's tier 7. The last step is FIXED
-KEYSTONE ending `mstep done`. `goal` and `MF_FIXED` are refused outside a
-pilot set. The set's staging stays under 23's limit at every budget.
+warden, jalopy, talon), scaled by REGULUS's tier 7. **Since 25.8:** a step
+with a ship is `MF_KILL` and its talk holds no `mstep` (the kill moves it
+on); a step with none covers an `mstep` on every path, and KILL needs a
+ship. The LAST step is an ARRIVE FIXED at REGULUS (0), no ship, its talk
+ending `mstep done`; REGULUS is named by no other step but the one just
+before, and that one only as a SHORT (the APPROACH); consecutive steps at
+different bodies but for that pair; and the body before the REGULUS steps
+is not inside the swarm's stand (KEYSTONE, SPALL: the star's children -
+a jump from there to the star stops where it starts). `goal` and
+`MF_FIXED` are refused outside a pilot set. The set's staging stays under
+23's limit at every budget.
 
-### 25.6 The six routes (`apps/regulus/art/encounters/end*.txt`)
+### 25.6 The six routes (`apps/regulus/art/encounters/end*.txt`; AMENDED by 25.8)
 
-| pilot | set | route through REGULUS (after any gate) | the hard fights |
-|---|---|---|---|
-| VANCE | 27 PAID IN FULL | LASTPORT (the ledger) - TAILINGS - SPALL - QUARRY - KEYSTONE | warden, frigate (ORG), gunship (SCALLYWAGS) |
-| BRAKA | 28 THE CLAN HONOUR | QUARRY (the duel) - TAILINGS - SPALL - KEYSTONE | talon, gunship, warden (KLANG) |
-| ODA | 29 SALVAGE RIGHTS | SPALL (the claim) - TAILINGS - QUARRY - KEYSTONE | jalopy, bigbox (GORSE), frigate (ORG) |
-| MOREL | 30 THE LAST LANE | WAYMARK (the beacon) - REGULUS (the shell) - QUARRY - TAILINGS - KEYSTONE | talon, frigate, atlas (MERIDIAN) |
-| TALIA | 31 NO EXTRADITION | LASTPORT (the warrant) - QUARRY - TAILINGS - SPALL - KEYSTONE | warden, frigate, gunship (FEDS) |
-| ISKRA | 32 OFF THE MAP | WAYMARK (the chart) - TAILINGS - REGULUS (the shell) - SPALL - KEYSTONE | bigbox, atlas, talon (ORG) |
+| pilot | set | route through REGULUS (after any gate) | the hard fights | the ending at the sphere |
+|---|---|---|---|---|
+| VANCE | 27 PAID IN FULL | LASTPORT (the ledger) - TAILINGS - QUARRY - the APPROACH - REGULUS | warden, frigate (ORG); the debt's buyer, gunship (SCALLYWAGS) | the swarm answers with a receipt: account settled |
+| BRAKA | 28 THE CLAN HONOUR | QUARRY (the duel) - TAILINGS - the APPROACH - REGULUS | talon, gunship; KHAN VORL, warden (KLANG) | Vorl's box opens in the plates' light, empty; the thank-you |
+| ODA | 29 SALVAGE RIGHTS | SPALL (the claim) - KEYSTONE (the claims office) - TAILINGS - the APPROACH - REGULUS | jalopy, bigbox (GORSE); the auditor, frigate (ORG) | the plates part, numbered: claim accepted |
+| MOREL | 30 THE LAST LANE | WAYMARK (the beacon) - QUARRY - TAILINGS - the APPROACH - REGULUS | talon, frigate; the guild's hunter, atlas (MERIDIAN) | the guild's last lane ends in a star, not a wreck |
+| TALIA | 31 NO EXTRADITION | KEYSTONE (no flag, no protection) - SPALL - QUARRY - the APPROACH - REGULUS | warden, frigate; the last gunship (FEDS) | the Feds channel goes to static: the warrant dies |
+| ISKRA | 32 OFF THE MAP | WAYMARK (the chart) - SPALL - TAILINGS - the APPROACH - REGULUS | bigbox, atlas; security's talon (ORG) | inside the shell, on no chart: X marks the spot |
 
 Every fight is `SP_FIGHT` at tier 7 (REGULUS's), so each hull is scaled
-as an endgame enemy (19.9); its talk's every choice is `mstep N; fight`,
-so the route moves on as the fight starts. The routes are the sets' text; this table is their summary.
+as an endgame enemy (19.9); its talk's choice is `fight` alone and the
+step is `MF_KILL`, so the route moves on when the ship is shot down
+(25.8). The APPROACH is a SHORT step at REGULUS (`rrenc._eapproach`,
+`STAND_SHORT`): the last fight drops the player out on the way to the
+star; the last step, the ARRIVE at the star, is the pilot's ending - the
+swarm answering (`who none`, `title REGULUS`) and the pilot's last word.
+KEYSTONE is an ordinary waypoint (ODA's and TALIA's routes); no route
+names REGULUS before its approach. The routes are the sets' text; this
+table is their summary.
 
 ### 25.7 Interfaces and versions
 
-`RR_ABI` 155: the pilot ids (25.1), the rotated `RRRN_PKNOWN` (25.4),
+`RR_ABI` 156 is 25.8's (below). `RR_ABI` 155: the pilot ids (25.1), the rotated `RRRN_PKNOWN` (25.4),
 `MF_FIXED`, slot 6 given by SHL with `RRMG_EGIVEN`, the win's end-mission
 term, `RRE_PEND0`/`RRE_PENDH`, the NEW RUN tiles. REGULUS.SAV does not move
 (slot 6 and `RRRN_MFLAGS` were in the RUN block since 24.3). `GENVER` does
@@ -29550,3 +29573,62 @@ not move (no galaxy or system body changes). `RR_SIMVER` does not move: the
 simulation reads only enemy pilot ids (`rrsim.PILOT_KRAG` and the
 interceptors' 1-12); `rrsim.PILOT_NAMES` names the player's six but no
 tick reads them, so no recording changes.
+
+### 25.8 THE END IS THE SPHERE, and every fight is WON (`RR_ABI` 156; the owner, 2026-12-10)
+
+The owner: *"They should end at Regulus, not keystone; the dyson sphere
+they have been heading towards."* And: *"an end mission's FIGHT step must
+be WON to advance."*
+
+**The final place is REGULUS** (POI 0, the star in its swarm,
+`rrnav.REG_FINAL` = `RG_REGFIN` = 0; KEYSTONE is `rrnav.REG_KEYSTONE`, a
+waypoint). Every end mission's last step is an ARRIVE FIXED at the star
+whose talk is the pilot's ending and says `mstep done`; the next flying
+frame at the star in AREA is the WIN (18.26.4). The run cannot be won at
+KEYSTONE any more, with or without the mission. No POI moves: the jump to
+the star already stops at its stand, its swarm FULL in the view (18.26,
+REGULUS-SYSTEM-PLAN 2.2), and an ARRIVE at a body fires there (24.6), so
+GENVER and the REGULUS body do not change.
+
+**The approach.** The step before the last MAY be a SHORT at REGULUS: a
+fight that drops the player out on the jump to the star (23.4.3's SHORT,
+`ne_arm` / `ne_stand`, unchanged) - the climax's last guard. A SHORT not
+reached (a jump too short to pass its stand-off) fires on the arrival
+instead (`ne_check`'s arrival asks `ne_entry` whatever the trigger), so
+the approach cannot be skipped. The shipped six all have one (25.6).
+
+**A fight must be WON** (24.6 AMENDED for slot 6). An end mission's step
+with a ship is `MF_KILL`, and its talk has no `mstep`: the step moves on
+only through NAV's `ne_mgone` when the fired ship is gone with
+`RRRN_KILLS` moved since the fire (24.6's test, the tick's kill counted).
+NOT WON - the ship fled, despawned or was left behind by a jump or a
+lane - the entry in SLOT 6 is **placed again at the same step** (`ms_adv`
+with the step unchanged): `MLS_FIRED` cleared, RESOLVED at its body, that
+body's WHERE YOU HAVE BEEN bit cleared (`ms_put`'s FIXED arm). So the
+fight is fought again when the player next arrives at that body - or, for
+the approach, on the next jump toward the star (`ne_arm` runs `ne_mgone`
+before it arms, so a jump away from a lost approach re-arms it). It never
+FAILS. Dying ends the run, as ever. An ordinary mission's KILL step is
+unchanged: not killed is FAILED (24.6), which is also how its kill is
+REQUIRED - the step can only move on through the kill.
+
+**Code.** NAV's `ne_mgone` (rrenc.inc): a not-killed KILL step in slot 6
+(`ML_PLAYER`) goes to `ms_adv` with its own step instead of `ms_end`,
++5 bytes. `rrmsnc.inc`'s `ms_put` FIXED arm moves from `MS_PLACE` (STN)
+to `MS_ADV` (STN and NAV): NAV now places a FIXED step after a kill,
++36 bytes in NAV (held twice now, NAV's and STN's: `t_regulus_budget`'s
+`rrmsnc.inc` allowance 1,093 -> 1,129, 3.1). NAV `rrnav.bin` 32,696 ->
+32,737 (+41, M2's idle 941 -> 900); STN, SHL and SCR byte-identical (SHL's compare takes the new
+`RG_REGFIN` in the same instruction). The six sets' talks: REGULUS.ENC
+39,903 -> 40,673 bytes (+770: the endings are two nodes). No REGULUS.SAV
+version (slot 6's layout is 24.3's), no `GENVER`, no `RR_SIMVER`.
+
+**The model and the checks.** `rrmsn.Run.ship_gone` (slot 6: `advance`
+the same step); `rrmsn.check_end` (25.5) with red arms for a fight that
+moves on unwon, a KILL talk with an `mstep`, the end at KEYSTONE or
+QUARRY, a ship at the end, REGULUS mid-route, the approach an ARRIVE and
+the way in from inside the stand; `rrmsn --selfcheck`'s slot-6 retry;
+`t_regulus_msnmod` (`regulus-msn-exact`): NAV's `ne_mgone` in slot 6 is
+`Run.ship_gone` for every pilot's KILL steps, killed and not, the body's
+bit cleared (red: the slot test doctored); `regulus-system`: the win at
+the sphere, none at KEYSTONE with the mission done (the red arm).

@@ -224,10 +224,11 @@ def check_mission(m, talks):
     return bad
 
 
-# ---------------------------------------------------------------- THE END MISSIONS (25.4, 25.5)
+# ---------------------------------------------------------------- THE END MISSIONS (25.4, 25.5, 25.8)
 REG_POIS = ('REGULUS', 'LASTPORT', 'WAYMARK', 'KEYSTONE', 'QUARRY', 'TAILINGS', 'SPALL')
-REG_KEYSTONE = 3                # (18.26.4's RG_FINAL: the run is WON there)
+REG_SPHERE = 0                  # (25.8, 18.26.4's RG_FINAL: the run is WON there)
 REG_KINDS = None                # (rrnav.REGULUS_BODY's kinds, read on first use)
+REG_INSIDE = None               # ...and the bodies inside the swarm's stand
 HARD_SHIPS = (1, 5, 8, 11, 13, 14, 15)  # rrsim.SHIP_NAMES: gunship, frigate, atlas,
                                 # bigbox, warden, jalopy, talon - the tier-7 hulls
 END_FIGHTS = 3                  # an end mission's HARD fights at least
@@ -235,11 +236,14 @@ SP_FIGHT, SP_HOLD = 1, 2        # (rrenc's spawn kinds)
 
 
 def _reg_kinds():
-    global REG_KINDS
+    global REG_KINDS, REG_INSIDE
     if REG_KINDS is None:
         import rrnav
         REG_KINDS = [q['kind'] for q in rrnav.REGULUS_BODY['pois']]
+        REG_INSIDE = {i for i, q in enumerate(rrnav.REGULUS_BODY['pois'])
+                      if q.get('parent') == REG_SPHERE}
         assert [q['name'] for q in rrnav.REGULUS_BODY['pois']] == list(REG_POIS)
+        assert rrnav.REG_FINAL == REG_SPHERE
     return REG_KINDS
 
 
@@ -248,15 +252,27 @@ def hard_fight(s):
     return s.get('spawn', 0) in (SP_FIGHT, SP_HOLD) and s.get('ship', 0) in HARD_SHIPS
 
 
+def _has_mstep(t):
+    import rrtalk
+    return any(n == 'mstep' for nd in t['nodes'] for c0 in nd['choices']
+               for c in rrtalk.variants(c0) for n, _ in c['ops'])
+
+
 def check_end(m, talks):
-    """(25.5) an END MISSION's pack rules -> [problem]: ONE header of type
-    END (0), no givers, weight 0, scope cross, no lane limit; step 1 `goal`
-    ARRIVE at a GATE; steps 2..n `here` + MF_FIXED at a REGULUS body (MS_MODEL
-    < 7), consecutive steps at different bodies, at most MAX_STEPS; no SITE,
-    KILL, GONE, cargo, `mstep fail` or `failend`; no ship at the beacon or a
-    station; END_FIGHTS hard fights at least; the last step FIXED at
-    KEYSTONE, its talk ending `mstep done`; every step's talk covers an
-    mstep on every path (24.2)"""
+    """(25.5, 25.8) an END MISSION's pack rules -> [problem]: ONE header of
+    type END (0), no givers, weight 0, scope cross, no lane limit; step 1
+    `goal` ARRIVE at a GATE; steps 2..n `here` + MF_FIXED at a REGULUS body
+    (MS_MODEL < 7) of its class; no SITE, GONE, cargo, DOCK, `mstep fail`
+    or `failend`; no ship at the beacon (but SHORT of it) or a station. A
+    step with a ship is a FIGHT that must be WON: MF_KILL, and its talk
+    holds no `mstep` (the kill moves it on, 25.8); a step with none covers
+    an mstep on every path (24.2). END_FIGHTS hard fights at least. THE
+    END IS THE SPHERE: the last step FIXED at REGULUS, an ARRIVE with no
+    ship, its talk ending `mstep done`; REGULUS nowhere before it but the
+    step just before, and then only as a SHORT (the approach's guard);
+    consecutive steps at different bodies but for that pair; and the body
+    before the REGULUS steps outside the swarm's stand (not KEYSTONE or
+    SPALL: a jump from there to the star goes nowhere)"""
     import rrtalk
     import rrnav as N
     bad = []
@@ -265,70 +281,94 @@ def check_end(m, talks):
     st = m.get('steps', [])
     if not nm or len(nm) > NAME_BYTES:
         bad.append('a header has a NAME of 1..16 cells (%r)' % nm)
-    if m.get('type') != 'END' or m.get('givers') or m.get('weight') or m.get('limit')             or m.get('scope', 0) != SC_CROSS or m.get('offer'):
+    if m.get('type') != 'END' or m.get('givers') or m.get('weight') or m.get('limit') \
+            or m.get('scope', 0) != SC_CROSS or m.get('offer'):
         bad.append('%s: an END MISSION is type END, no givers, no offer, weight 0, limit 0, '
                    'scope cross (25.5)' % nm)
     if not 3 <= len(st) <= MAX_STEPS:
-        bad.append('%s: 3..%d steps - the gate, the work, KEYSTONE (25.5)' % (nm, MAX_STEPS))
+        bad.append('%s: 3..%d steps - the gate, the work, REGULUS (25.5)' % (nm, MAX_STEPS))
         return bad
     kinds = _reg_kinds()
-    if st[0]['where'] != W_GOAL << 5 or st[0]['kind'] != MS_ARRIVE             or st[0].get('places') != 1 << (N.K_GATE - 1) or st[0].get('mflags', 0) & MF_FIXED:
+    if st[0]['where'] != W_GOAL << 5 or st[0]['kind'] != MS_ARRIVE \
+            or st[0].get('places') != 1 << (N.K_GATE - 1) or st[0].get('mflags', 0) & MF_FIXED:
         bad.append('%s: step 1 is `goal` ARRIVE at a GATE - into REGULUS (25.4)' % nm)
-    fights, last = 0, None
+    fights, bodies = 0, [None]          # (bodies[k + 1]: step k's body)
+    n = len(st)
     for k, s in enumerate(st):
         t = byname.get(s.get('talk'))
         if t is None:
             bad.append('%s: step %d has no talk (%s)' % (nm, k + 1, s.get('talk')))
+            bodies.append(None)
             continue
         fl = s.get('mflags', 0)
-        if fl & (MF_SITE | MF_KILL | MF_GONE) or s.get('cargo') or t.get('failend'):
-            bad.append('%s: step %d: no SITE, KILL, GONE, cargo or failend in an END MISSION '
+        if fl & (MF_SITE | MF_GONE) or s.get('cargo') or t.get('failend'):
+            bad.append('%s: step %d: no SITE, GONE, cargo or failend in an END MISSION '
                        '(25.5)' % (nm, k + 1))
-        ops = [n for nd in t['nodes'] for c0 in nd['choices'] for c in rrtalk.variants(c0)
-               for n, v in c['ops'] if n == 'mstep' and v == [255]]
+        ops = [o for nd in t['nodes'] for c0 in nd['choices'] for c in rrtalk.variants(c0)
+               for o, v in c['ops'] if o == 'mstep' and v == [255]]
         if ops:
             bad.append('%s: step %d: `mstep fail` - an END MISSION cannot fail (25.5)' % (nm, k + 1))
-        if k:
-            if s['where'] != W_HERE << 5 or not fl & MF_FIXED:
-                bad.append('%s: step %d: `here` and FIXED at a REGULUS body (25.4)' % (nm, k + 1))
-                continue
-            poi = s.get('model', 0xFF)
-            if poi >= len(kinds):
-                bad.append('%s: step %d: FIXED body %d is no REGULUS body (0..%d)'
-                           % (nm, k + 1, poi, len(kinds) - 1))
-                continue
-            if s.get('places') != 1 << (kinds[poi] - 1):
-                bad.append('%s: step %d: its places are its body\'s class (%s)'
-                           % (nm, k + 1, REG_POIS[poi]))
-            if poi == last:
-                bad.append('%s: step %d: at %s again - consecutive steps at different bodies'
-                           % (nm, k + 1, REG_POIS[poi]))
-            if s['kind'] == MS_DOCK:
-                bad.append('%s: step %d: no DOCK in an END MISSION (an ARRIVE at the station)'
-                           % (nm, k + 1))
-            if s.get('spawn') and kinds[poi] in (N.K_STATION, N.K_BEACON) and s['kind'] == MS_ARRIVE:
-                bad.append('%s: step %d: no ship ARRIVEd at %s (a station or the beacon: '
-                           'a SHORT there, 25.5)' % (nm, k + 1, REG_POIS[poi]))
-            if s.get('spawn') and kinds[poi] == N.K_STATION:
-                bad.append('%s: step %d: no ship at a station (%s)' % (nm, k + 1, REG_POIS[poi]))
-            last = poi
-        elif fl & MF_FIXED:
-            pass
-        if hard_fight(s):
-            fights += 1
-        if s['kind'] != MS_DOCK:
+        if s['kind'] == MS_DOCK:
+            bad.append('%s: step %d: no DOCK in an END MISSION (an ARRIVE at the station)'
+                       % (nm, k + 1))
+        if s.get('spawn'):
+            if not fl & MF_KILL:
+                bad.append('%s: step %d: a fight that moves on unwon - a ship\'s step is KILL '
+                           '(25.8)' % (nm, k + 1))
+            if _has_mstep(t):
+                bad.append('%s: step %d: talk %s steps the mission on before the fight is won '
+                           '(no mstep in a KILL step\'s talk, 25.8)' % (nm, k + 1, t['name']))
+        else:
+            if fl & MF_KILL:
+                bad.append('%s: step %d: KILL needs a ship' % (nm, k + 1))
             x = _talk_covers(t)
             if x is not None:
                 bad.append('%s: step %d: talk %s reaches END from %s without an mstep'
                            % (nm, k + 1, t['name'], x))
+        if hard_fight(s):
+            fights += 1
+        if not k:
+            bodies.append(None)
+            continue
+        if s['where'] != W_HERE << 5 or not fl & MF_FIXED:
+            bad.append('%s: step %d: `here` and FIXED at a REGULUS body (25.4)' % (nm, k + 1))
+            bodies.append(None)
+            continue
+        poi = s.get('model', 0xFF)
+        if poi >= len(kinds):
+            bad.append('%s: step %d: FIXED body %d is no REGULUS body (0..%d)'
+                       % (nm, k + 1, poi, len(kinds) - 1))
+            bodies.append(None)
+            continue
+        if s.get('places') != 1 << (kinds[poi] - 1):
+            bad.append('%s: step %d: its places are its body\'s class (%s)'
+                       % (nm, k + 1, REG_POIS[poi]))
+        approach = poi == REG_SPHERE and k == n - 2 and 1 <= s['kind'] <= 127
+        if poi == REG_SPHERE and k < n - 1 and not approach:
+            bad.append('%s: step %d: REGULUS before the end - the sphere is the LAST place '
+                       '(25.8; the step before it only as a SHORT, the approach)' % (nm, k + 1))
+        if poi == bodies[-1] and not (poi == REG_SPHERE and k == n - 1):
+            bad.append('%s: step %d: at %s again - consecutive steps at different bodies'
+                       % (nm, k + 1, REG_POIS[poi]))
+        if s.get('spawn') and kinds[poi] in (N.K_STATION, N.K_BEACON) and s['kind'] == MS_ARRIVE:
+            bad.append('%s: step %d: no ship ARRIVEd at %s (a station or the beacon: '
+                       'a SHORT there, 25.5)' % (nm, k + 1, REG_POIS[poi]))
+        if s.get('spawn') and kinds[poi] == N.K_STATION:
+            bad.append('%s: step %d: no ship at a station (%s)' % (nm, k + 1, REG_POIS[poi]))
+        bodies.append(poi)
     if fights < END_FIGHTS:
         bad.append('%s: %d hard fights - an END MISSION has %d at least (25.5)'
                    % (nm, fights, END_FIGHTS))
-    lt = byname.get(st[-1].get('talk'))
-    if last != REG_KEYSTONE or lt is None or not any(
-            ('mstep', [0]) in c['ops'] for nd in lt['nodes'] for c0 in nd['choices']
-            for c in rrtalk.variants(c0)):
-        bad.append('%s: the last step is FIXED at KEYSTONE and ends `mstep done` (25.4)' % nm)
+    last, lt = st[-1], byname.get(st[-1].get('talk'))
+    if bodies[-1] != REG_SPHERE or last['kind'] != MS_ARRIVE or last.get('spawn') \
+            or lt is None or not any(('mstep', [0]) in c['ops'] for nd in lt['nodes']
+                                     for c0 in nd['choices'] for c in rrtalk.variants(c0)):
+        bad.append('%s: the last step is an ARRIVE at REGULUS, the sphere, with no ship, '
+                   'its talk ending `mstep done` (25.8)' % nm)
+    first = n - 2 if bodies[-2] == REG_SPHERE else n - 1   # the REGULUS steps' first
+    if bodies[first] in REG_INSIDE:                         # (the body just before it)
+        bad.append('%s: step %d: %s is inside the swarm\'s stand - the way to REGULUS '
+                   'starts outside it (25.8)' % (nm, first, REG_POIS[bodies[first]]))
     bad += _paid_at_end(nm, st, byname)
     return bad
 
@@ -872,12 +912,17 @@ class Run:
             self.end(k, FAILED, c)
 
     def ship_gone(self, k, killed):
-        """(24.6) a KILL or GONE step's ship gone"""
+        """(24.6) a KILL or GONE step's ship gone - (25.8) the END MISSION's
+        fight not won places the same step again (open, at its body: fought
+        again there), never FAILED"""
         e = entry(self.m, k)
         h = self.header(e['hdr'])
         st = self.step(e['hdr'], e['step'])
         if st['mflags'] & MF_KILL and not killed:
-            self.end(k, FAILED)
+            if k == END_SLOT:
+                self.advance(k, e['step'])
+            else:
+                self.end(k, FAILED)
         elif e['step'] >= h['steps']:
             self.end(k, DONE)
         else:
@@ -1125,6 +1170,25 @@ def selfcheck():
     assert active(run2.m, 0)
     run2.ship_gone(0, killed=False)
     assert not active(run2.m, 0)
+    # (25.8) THE END MISSION'S FIGHT MUST BE WON: slot 6's KILL step not won
+    # is placed AGAIN (open, resolved at its body), never FAILED; won, the
+    # next step. The ordinary slot above FAILED (the RED ARM: the old rule)
+    run6 = Run(g, 7, [dict(set=27, raw=header_bytes(dict(h, steps=2, scope=SC_CROSS))),
+                      dict(set=27, raw=step_bytes(dict(s, where=0, mflags=MF_FIXED | MF_KILL,
+                                                       model=5, places=1 << 4))),
+                      dict(set=27, raw=step_bytes(dict(s, where=0, mflags=MF_FIXED, model=0,
+                                                       places=1)))])
+    b6 = END_SLOT * ML_SIZE
+    run6.m[b6:b6 + ML_SIZE] = bytes([27, 0, 1 | MLS_RES | MLS_FIRED, g['home'], 0xFF,
+                                     g['home'], 5, ML_NOLIM, 0, 0])
+    run6.ship_gone(END_SLOT, killed=False)
+    e6 = entry(run6.m, END_SLOT)
+    assert active(run6.m, END_SLOT) and e6['step'] == 1 and e6['tpoi'] == 5 \
+        and e6['state'] & MLS_RES and not e6['state'] & MLS_FIRED, e6
+    run6.m[b6 + ML_STATE] |= MLS_FIRED
+    run6.ship_gone(END_SLOT, killed=True)
+    e6 = entry(run6.m, END_SLOT)
+    assert e6['step'] == 2 and e6['tpoi'] == 0 and e6['state'] & MLS_RES, e6
     # (24.4.5) MISSION SITES: made at placement, KNOWN, the place; released
     # when the step moves on or the mission ends; a full table is NO PLACE
     # FOR IT at an offer and ANY of its classes mid-chain
@@ -1256,19 +1320,37 @@ def selfcheck():
     def ed(k, **kw):
         return dict(em, steps=[dict(x, **kw) if i == k else x for i, x in enumerate(es)])
     nred = 0
+    pk = 1 << (rrenc.N.K_PLANET - 1)
+    ps = 1 << (rrenc.N.K_SUN - 1)
+    pw = 1 << (rrenc.N.K_WRECK - 1)
+    pst = 1 << (rrenc.N.K_STATION - 1)
+    n_ = len(es)                # VANCE: gate, LASTPORT, TAILINGS, QUARRY, (REGULUS), REGULUS
+    assert [x.get('model') for x in es[1:]] == [1, 5, 4, REG_SPHERE, REG_SPHERE], es
     for what, mm in (
             ('step 1 not `goal`', ed(0, where=W_HERE << 5)),
             ('step 1 FIXED', ed(0, mflags=MF_FIXED)),
-            ('a later step not FIXED', ed(2, mflags=0)),
+            ('a later step not FIXED', ed(2, mflags=MF_KILL)),
             ('a body past REGULUS\'s seven', ed(2, model=7)),
-            ('two fights, not three', ed(2, spawn=0, ship=0)),
+            ('two fights, not three', ed(2, spawn=0, ship=0, mflags=MF_FIXED)),
             ('a soft hull for a hard fight', ed(3, ship=6)),
             ('the same body twice running', ed(3, model=5, places=es[2]['places'])),
-            ('a ship at a station', ed(1, spawn=SP_FIGHT, ship=13, sfac=5)),
-            ('a KILL step', ed(2, mflags=MF_FIXED | MF_KILL)),
+            ('a ship at a station', ed(1, spawn=SP_FIGHT, ship=13, sfac=5,
+                                       mflags=MF_FIXED | MF_KILL)),
+            ('a fight that moves on unwon (no KILL: `mstep N; fight`)',
+             ed(2, mflags=MF_FIXED)),
+            ('a KILL step whose talk steps on (an mstep before the kill)',
+             ed(2, talk='EVALEDGER')),
+            ('KILL with no ship', ed(1, mflags=MF_FIXED | MF_KILL)),
             ('a DOCK', ed(1, kind=MS_DOCK)),
-            ('the last step not at KEYSTONE', ed(len(es) - 1, model=4,
-                                                  places=1 << (rrenc.N.K_PLANET - 1))),
+            ('the last step at KEYSTONE, not the sphere', ed(n_ - 1, model=3, places=pst)),
+            ('the last step at QUARRY, not the sphere', ed(n_ - 1, model=4, places=pk)),
+            ('a ship at the last step (the ending a fight)',
+             ed(n_ - 1, spawn=SP_FIGHT, ship=13, sfac=5, mflags=MF_FIXED | MF_KILL,
+                talk='EVALAST')),
+            ('REGULUS before the end (a middle step at the sphere)', ed(2, model=0, places=ps)),
+            ('the approach an ARRIVE, not a SHORT (REGULUS twice)', ed(n_ - 2, kind=MS_ARRIVE)),
+            ('the way in from inside the stand (SPALL before the sphere)',
+             ed(3, model=6, places=pw)),
             ('an offer', dict(em, steps=es, offer='EVAGATE')),
             ('a giver', dict(em, steps=es, givers=8))):
         _expect_bad(lambda: check_end(mm, ts), 'END MISSION: ' + what)
@@ -1292,7 +1374,7 @@ def selfcheck():
     print('rrmsn selfcheck: the records, the names, the rivals, pay and the tier rule, standing, '
           'placement over 39 galaxies (forward, %d of %d backward; %d draws one lane from the '
           'giver, none back to it), the log\'s lanes, lapse, in-system failure, the sweep, the six '
-          'and the talk\'s end, MISSION SITES, FORWARD-ONLY routes, the six END MISSIONS; %d red '
+          'and the talk\'s end, MISSION SITES, FORWARD-ONLY routes, the six END MISSIONS (ending at the sphere, every fight won, 25.8); %d red '
           'arms' % (nb_, nb_ + nf, nfw, 17 + nred))
 
 

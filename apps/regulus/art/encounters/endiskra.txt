@@ -1,8 +1,9 @@
-# Regulus Run - ENCOUNTER SET 32, ISKRA'S END MISSION (REGULUS-SPEC 25.4):
-# OFF THE MAP. Always loaded for a run flown as ISKRA (card 5). Through any
-# gate into REGULUS; the beacon WAYMARK, where her map ends; the Org's
-# survey barge at TAILINGS; its hauler at the shell of the star; its talon
-# at SPALL; KEYSTONE, the thing the map does not show, and the run WON.
+# Regulus Run - ENCOUNTER SET 32, ISKRA'S END MISSION (REGULUS-SPEC 25.4,
+# 25.8): OFF THE MAP. Always loaded for a run flown as ISKRA (card 5).
+# Through any gate into REGULUS; the beacon WAYMARK, where her map ends;
+# the Org's survey barge at SPALL; its hauler at TAILINGS; its talon on the
+# approach to the sphere; REGULUS itself, the thing the map does not show,
+# and the run WON. Every fight must be WON to move on (25.8).
 # tools/rrenc.py's PILOT_SETS holds the route.
 #
 # FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
@@ -36,16 +37,16 @@ node HAIL
 who pilot
 text {NAME}, ORG SURVEY. ISKRA! WHAT A LOVELY SURPRISE. THE PROGRAMME
 text WOULD LIKE ITS MAP BACK, AND ITS CARTOGRAPHER, IN THAT ORDER.
-choice NOT ON MY CHARTS : mstep 4; fight -> END
+choice NOT ON MY CHARTS : fight -> END
 
-talk EISSUN
+talk EISHAUL
 esc last
 
 node HAIL
 who pilot
 text {NAME}, ORG HEAVY HAULER. THE SHELL ROUND THIS STAR IS ORG
 text PROPERTY, PENDING PURCHASE. SO ARE YOU.
-choice X MARKS THE SPOT : mstep 5; fight -> END
+choice X MARKS THE SPOT : fight -> END
 
 talk EISTALON
 esc last
@@ -54,16 +55,23 @@ node HAIL
 who pilot
 text {NAME}, ORG SECURITY. LAST CHANCE TO HAND OVER THE MAP, ISKRA. YOUR
 text LOYALTY CARD STILL HAS POINTS ON IT.
-choice HERE BE NOTHING : mstep 6; fight -> END
+choice HERE BE NOTHING : fight -> END
 
-talk EISKEY
+talk EISEND
 esc last
 
-node KEY
+node SWARM
+who none
+title REGULUS
+text EVERY MAP OF REGULUS STOPS AT THE SHELL. INSIDE IT THE PLATES TURN
+text TO THE STAR, MILLIONS OF THEM, AND NOT ONE IS ON ANY CHART.
+choice GO ON -> CHART
+
+node CHART
 who player
 title ISKRA
-text KEYSTONE. NOT ON ANY MAP - NOT EVEN MINE. A STATION NOBODY BUILT
-text FOR ANYBODY, AT THE CENTRE OF EVERYTHING THE ORG MEANT TO BUY.
+text THE CENTRE OF EVERYTHING THE ORG MEANT TO BUY, AND THEY NEVER SAW
+text IT. I SEE IT. X MARKS THE SPOT.
 para
 text I'LL DRAW IT. AND I WON'T SELL IT.
 choice CHART IT : mstep done -> END

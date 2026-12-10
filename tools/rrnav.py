@@ -193,10 +193,13 @@ KESTREL = dict(
 # of the Regulus record - its POIs, zones and tables - which the generator
 # (rrgal.attempt's Regulus arm, NAV's rg_attempt) takes in place of steps
 # 1-8 and follows with the node's GATES. NAV's pack holds it. Indices are
-# FIXED in every galaxy (the endgame mission names them): 1 KEYSTONE is the
-# FINAL PLACE (18.26.4). KEYSTONE and SPALL are the star's children: inside
-# its stand, exempt from it as a station from its planet.
-REG_FINAL = 3                   # KEYSTONE: the run ends on arrival there
+# FIXED in every galaxy (the endgame mission names them): 0 REGULUS, the
+# star in its swarm, is the FINAL PLACE (18.26.4, AMENDED by 25.8: the end
+# missions end at the sphere, not at KEYSTONE). KEYSTONE and SPALL are the
+# star's children: inside its stand, exempt from it as a station from its
+# planet.
+REG_FINAL = 0                   # REGULUS, the sphere: the run is WON there (25.8)
+REG_KEYSTONE = 3                # KEYSTONE: a station of nobody on the swarm, a waypoint
 REG_SEED = 0x5247               # SETUP's REGULUS: its context's seed ('RG')
 REGULUS_BODY = dict(            # (the road in, in record order: LASTPORT the
     name='REGULUS', seed=REG_SEED, light=0,     # first CL_LOCAL POI, so a

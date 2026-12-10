@@ -386,8 +386,9 @@ PROPS_SEED = 4           # (6 until RR_SIMVER 14: an arrival earns no grace, and
 # without RRSNF_GEN is THE REGULUS SYSTEM since KESTREL became a host
 # fixture, so tests/regulusprops.py flies these - the belt TAILINGS (rock2),
 # the LANEGATE, the beacon WAYMARK and the derelict SPALL (dsection), from
-# LASTPORT (HERE). KEYSTONE is not a leg: arriving there ENDS a run
-# (18.26.4). Seed 4: 1-3 are intercepted on the way to TAILINGS (its zone's
+# LASTPORT (HERE). KEYSTONE is not a leg (it was the run's end until
+# REGULUS-SPEC 25.8 moved that to the sphere). Seed 4: 1-3 are intercepted
+# on the way to TAILINGS (its zone's
 # danger 120).
 REG_PROP_POIS = (("TAILINGS", "belt"), ("LANEGATE", "gate"), ("WAYMARK", "beacon"),
                  ("SPALL", "derelict"))

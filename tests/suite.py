@@ -4543,7 +4543,7 @@ SOAK = [
         "first choice; NEW RUN: F10 on the system MAP goes to SYSTEM and saves "
         "there, the note HOLDING the line under a hail and the hail's line back "
         "after; DOCK and LEAVE save again; then REGULUS by REAL lanes (eight, home 3 "
-        "to node 28), the entry no end, and the map's J to KEYSTONE (18.26.4): JUMPS 8; WON, META runs 2 deaths 1 wins 1. On the first "
+        "to node 28), the entry no end, and the map's J to the sphere (18.26.4, 25.8): JUMPS 8; WON, META runs 2 deaths 1 wins 1. On the first "
         "machine a SCRATCH copy of B: with one META byte of REGULUS1.SAV flipped: "
         "read at the launch, SLOT DAMAGED, the record zero, NEW RUN offered. Red: "
         "sh_rlines reading the caller's ES fails RESULT's lines; NAV's hold test a "
@@ -4680,8 +4680,9 @@ SOAK = [
         "is its AUTHORED row; the map's J to the star draws RRSC_BD's DYSON "
         "from the jump to the arrival, FULL there (shots far, mid, near); a "
         "NEW RUN with its node poked to REGULUS is not over until NAV's HERE "
-        "is KEYSTONE (RG_FINAL), then RESULT REGULUS. Red: SETUP's old seven "
-        "values, KESTREL at INIT, no DYSON form, the end at the node's entry",
+        "is the sphere (RG_FINAL 0, 25.8) and the END MISSION done, then "
+        "RESULT REGULUS. Red: SETUP's old seven values, KESTREL at INIT, no "
+        "DYSON form, the end at the node's entry, the end at KEYSTONE",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-forms", "soak", py("tests/regulusgen.py", "forms"), 90.0,

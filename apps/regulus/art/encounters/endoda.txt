@@ -1,8 +1,11 @@
-# Regulus Run - ENCOUNTER SET 29, ODA'S END MISSION (REGULUS-SPEC 25.4):
-# SALVAGE RIGHTS. Always loaded for a run flown as ODA (card 2). Through
-# any gate into REGULUS; a Gorse Co claim-jumper on SPALL; their rig at
-# TAILINGS; an Org auditor over QUARRY; KEYSTONE, where the claim is filed,
-# and the run WON. tools/rrenc.py's PILOT_SETS holds the route.
+# Regulus Run - ENCOUNTER SET 29, ODA'S END MISSION (REGULUS-SPEC 25.4,
+# 25.8): SALVAGE RIGHTS. Always loaded for a run flown as ODA (card 2).
+# Through any gate into REGULUS; a Gorse Co claim-jumper on SPALL; KEYSTONE,
+# the claims office of nobody, which sends her on to the swarm itself;
+# Gorse Co's rig at TAILINGS; an Org auditor on the approach to the
+# sphere; REGULUS, where the claim is filed, and the run WON. Every fight
+# must be WON to move on (25.8). tools/rrenc.py's PILOT_SETS holds the
+# route.
 #
 # FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
 
@@ -12,8 +15,8 @@ esc last
 node GATE
 who player
 title ODA
-text THERE SHE IS. SPALL, THE BIGGEST WRECK IN THE SKY, AND NOBODY'S
-text CLAIM ON HER. I CAN SMELL THE COPPER FROM THE GATE.
+text THERE SHE IS. SPALL, A WRECK THE SIZE OF A MOON, AND NOBODY'S CLAIM
+text ON HER. I CAN SMELL THE COPPER FROM THE GATE.
 choice TO SPALL : mstep 2 -> END
 
 talk EODCLAIM
@@ -23,7 +26,20 @@ node HAIL
 who pilot
 text {NAME}, GORSE CO SALVAGE. ODA! SIX YEARS AND YOU STILL WANT OUR
 text WRECKS. THIS ONE'S TAGGED. BACK OFF.
-choice YOUR TAG IS SCRAP : mstep 3; fight -> END
+choice YOUR TAG IS SCRAP : fight -> END
+
+talk EODKEY
+esc last
+
+node KEY
+who station
+title KEYSTONE
+text CLAIMS OFFICE. NO FLAG, NO FEE. SPALL? SPALL IS A CHIP OFF THE
+text SWARM. WHAT FALLS FROM THE SWARM IS THE SWARM'S, AND THE SWARM TAKES
+text ITS CLAIMS IN PERSON.
+para
+text FLY TO IT. IF IT LETS YOU CLOSE, IT'S YOURS.
+choice IN PERSON, THEN : mstep 4 -> END
 
 talk EODRIG
 esc last
@@ -32,23 +48,31 @@ node HAIL
 who pilot
 text {NAME}, GORSE CO HEAVY RIG. COMPANY SAYS YOUR LITTLE BOOK OF
 text UNLOGGED WRECKS COMES BACK TO HEAD OFFICE. WITH YOU IN IT.
-choice PRICED AND TAGGED : mstep 4; fight -> END
+choice PRICED AND TAGGED : fight -> END
 
 talk EODAUDIT
 esc last
 
 node HAIL
 who pilot
-text {NAME}, ORG AUDIT. THE ORG OWNS THE MAP OF REGULUS, SO THE ORG
-text OWNS WHAT'S ON IT. HAND OVER THE SALVAGE, PLEASE. FORM 4.
-choice SALVAGE RIGHTS! : mstep 5; fight -> END
+text {NAME}, ORG AUDIT. THE ORG HAS A PURCHASE PENDING ON THAT SHELL,
+text ODA. NOBODY FILES ON IT BUT US. HAND OVER THE BOOK, PLEASE. FORM 4.
+choice SALVAGE RIGHTS! : fight -> END
 
-talk EODKEY
+talk EODEND
 esc last
 
-node KEY
+node SWARM
+who none
+title REGULUS
+text THE PLATES PART FOR HER, A LANE OF THEM, EACH ONE NUMBERED, EACH ONE
+text SAYING THE SAME THING ON THE OPEN CHANNEL: CLAIM RECEIVED. CLAIM
+text ACCEPTED.
+choice GO ON -> FILED
+
+node FILED
 who player
 title ODA
-text KEYSTONE TAKES CLAIMS FROM ANYONE WHO GETS THIS FAR. ONE WRECK,
-text SPALL, FILED IN MY NAME. SIX YEARS OF SCRIP, PAID OFF IN ONE GO.
+text NOBODY EVER LOGGED THE SWARM. NOW SOMEBODY HAS. MILLIONS OF PLATES,
+text ONE CLAIM, MY NAME. SIX YEARS OF SCRIP, PAID OFF IN ONE GO.
 choice FILE THE CLAIM : mstep done -> END

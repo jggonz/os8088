@@ -38,7 +38,8 @@
 
 # THE REGULUS SYSTEM (REGULUS-SPEC 18.26.3): the body's seven POIs by
 # rrnav.REGULUS_BODY's names. Their WORDS are PROPOSED (docs/plans/
-# REGULUS-SYSTEM-PLAN.md): who pays at KEYSTONE is the endgame mission's.
+# REGULUS-SYSTEM-PLAN.md). The end missions end at REGULUS itself, the
+# sphere (REGULUS-SPEC 25.8); KEYSTONE is a waypoint on the way.
 scan REGULUS
 kind      STAR
 faction   NONE

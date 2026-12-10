@@ -2929,11 +2929,11 @@ def save_one(tag, machine, fence=False):
         state_poke(m, p, s6, bytes(1))  # (REGULUS-SPEC 25.4: the END MISSION DONE -
         state_poke(m, p, K["RRST_RUN"] + K["RRRN_MFLAGS"], bytes([K["RRMG_EGIVEN"]]))
         path = fly_to(m, p, tag, g, g["regulus"])   # this row is about the save, so no
-        if path is None:                # gate talk at the entry and KEYSTONE the end)
+        if path is None:                # gate talk at the entry and the sphere the end)
             return
         # the node's entry is not the end (REGULUS-SPEC 18.26.4, GENVER 9):
         # the run flies the Regulus system like any other until NAV is in
-        # AREA at KEYSTONE (RG_FINAL) - so the arrival, CALM (the jump from
+        # AREA at REGULUS, the sphere (RG_FINAL, 25.8) - so the arrival, CALM (the jump from
         # the gate crosses the system's zones, and this row is about the
         # save, not interceptions or encounters), and the map's J there
         p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the arrival at REGULUS", 40.0)
@@ -2941,11 +2941,11 @@ def save_one(tag, machine, fence=False):
                 guest=20.0)
         check(run_block(m, p)[G.run_at("run_node")] == g["regulus"]
               and p.block()["mode"] == K["RRMO_SYSTEM"],
-              "%s: the entry at REGULUS ended the run (mode %d): the end is at KEYSTONE "
+              "%s: the entry at REGULUS ended the run (mode %d): the end is at the sphere "
               "(18.26.4)" % (tag, p.block()["mode"]))
         calm(m, p, None)
         map_jump_to(m, p, tag, N.REG_FINAL)
-        p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT at KEYSTONE", 120.0)
+        p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT at the sphere", 120.0)
         p.wait_ticks(4)
         why, rec = rrec(p)
         won = run_block(m, p)

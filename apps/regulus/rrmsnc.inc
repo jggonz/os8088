@@ -818,7 +818,6 @@ ms_put:
     jz .d
     or ch, MLS_ANY
 .d:
-%ifdef MS_PLACE
     mov al, [ms_stp + MS_FLAGS] ; (25.4) an END MISSION: the BODY
     test al, MF_FIXED
     jz .df                      ; MS_MODEL of the node, RESOLVED, and its
@@ -833,8 +832,8 @@ ms_put:
     rol dx, cl
     and [es:RRST_RUN + RRRN_VMAP + bx], dx
     pop bx
-.df:
-%endif
+.df:                            ; (25.8: NAV's too - a won fight's ms_adv
+                                ; places the next body, a lost one again)
     cmp byte [ms_stp + MS_KIND], MS_DOCK
     jne .p
     or ch, MLS_RES

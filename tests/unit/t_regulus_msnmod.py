@@ -24,7 +24,10 @@ the shipped pack behind the spine's RRSV_RUNRAM:
     header of NE_REC's set on the talk's draw - are Run.cond and Run.act:
     the greys, the log entry, the talk's mission;
   * NAV's ne_mgone advances a FIRED GONE step with no draw (its successor
-    `here`/`giver`) as Run.ship_gone does;
+    `here`/`giver`) as Run.ship_gone does; and (25.8) in slot 6, every
+    pilot's END MISSION, a KILL step not won is placed AGAIN at its body
+    (its WHERE YOU HAVE BEEN bit cleared), won the next body - red: the
+    slot test doctored;
   * (24.4.5) MISSION SITES: the site table's run-time records and the
     link's RRSL_SITE after every step as Run.site_make / site_release; a
     release SPENDS HERE's live SK_MSN POI and says LOST; no offer when the
@@ -490,6 +493,59 @@ def gone(nav, seeds, rnd):
     return bad, n
 
 
+def endgone(nav, seeds):
+    """(25.8) THE END MISSION'S FIGHT MUST BE WON: slot 6's FIRED KILL step
+    gone - NAV's ne_mgone, through ms_adv and ms_put's FIXED arm (NAV's too
+    since 25.8) - not won, the SAME step placed again (open, resolved at its
+    body, that body's WHERE YOU HAVE BEEN bit cleared so it fires again);
+    won, the next step at ITS body: as Run.ship_gone, every pilot's set ->
+    bad, the cases"""
+    import rrship as RS
+    bad, n = [], 0
+    b6 = M.END_SLOT * M.ML_SIZE
+    for gs in seeds:
+        for card in range(len(E.PILOT_SETS)):
+            g, blk, _ = G.new_run(gs)
+            nav.poke(RUN, blk)
+            ld = E.ram_load(gs, g, RAW, least(), RS.run_known(dict(bg_unlocked=0x3F), card))
+            nav.mu.mem_write((RAMSEG << 4) + E.RAM_BASE, bytes(ld["image"]))
+            pool = [dict(set=r["set"], raw=E.record_bytes(r)) for r in ld["pool"]]
+            run = M.Run(g, gs, pool)
+            nav.poke(NE + 22, struct.pack("<H", RAMSEG))           # NE_ESEG
+            pi, reg = E.PEND_HDR, g["regulus"]
+            if pool[pi]["set"] != E.PEND0 + card:
+                bad.append("%04X card %d: pool index %d is set %d" % (gs, card, pi, pool[pi]["set"]))
+                return bad, n
+            for s_ in range(2, run.header(pi)["steps"] + 1):
+                if not run.step(pi, s_)["mflags"] & M.MF_KILL:
+                    continue
+                for killed in (False, True):
+                    run.m[:] = M.new_block()
+                    run.m[b6:b6 + M.ML_SIZE] = bytes([E.PEND0 + card, pi, 1 | M.MLS_ANY, reg,
+                                                      0xFF, reg, 0, M.ML_NOLIM, 0, 0])
+                    run.advance(M.END_SLOT, s_)
+                    run.m[b6 + M.ML_STATE] |= M.MLS_FIRED
+                    nav.poke(MLOG, bytes(run.m))
+                    vm = RUN + K["RRRN_VMAP"] + 2 * reg
+                    nav.poke(vm, b"\xff\xff")
+                    nav.poke(RUN + K["RRRN_KILLS"], struct.pack("<H", 40 + killed))
+                    nav.poke(NE + 28, struct.pack("<H", 40))            # NE_KILLS
+                    nav.poke(NE, [3])                                   # NES_SHIP
+                    nav.poke(NE + 27, [M.END_SLOT])                     # NE_MSN
+                    run.ship_gone(M.END_SLOT, killed)
+                    nav.near("ne_mgone", ds_state=True)
+                    n += 1
+                    e = M.entry(run.m, M.END_SLOT)
+                    got = struct.unpack("<H", nav.st(vm, 2))[0]
+                    if nav.st(MLOG, 80) != bytes(run.m) or not M.active(run.m, M.END_SLOT) \
+                            or e["step"] != s_ + killed or got != 0xFFFF & ~(1 << e["tpoi"]):
+                        bad.append("%04X card %d step %d killed %d: guest %s VMAP %04X, rrmsn %s"
+                                   % (gs, card, s_, killed, nav.st(MLOG + b6, 10).hex(), got,
+                                      bytes(run.m)[b6:b6 + 10].hex()))
+                        return bad, n
+    return bad, n
+
+
 def fulls(m, seeds):
     """(24.4.5) a header whose step 1 is a MISSION SITE, offered with every
     run-time site record taken: NO PLACE FOR IT, as Run.offer -> bad, the
@@ -624,6 +680,10 @@ def main():
     bad, n = gone(nav, seeds, random.Random(246))
     check(not bad and n, "%d ships gone: NAV's ne_mgone is Run.ship_gone (KILL killed and not, "
           "GONE), NES_NONE and NE_MSN cleared" % n, "24.6: " + "; ".join(bad))
+    bad, n = endgone(nav, seeds[:2])
+    check(not bad and n, "%d END MISSION fights over: NAV's ne_mgone in slot 6 is Run.ship_gone - "
+          "not won, the step again at its body, its VISITED bit clear; won, the next body "
+          "(25.8)" % n, "25.8: " + "; ".join(bad))
     bad, n = msnav(nav, seeds)
     check(not bad and n, "%d arrivals: NAV's ne_mfind fires a MISSION SITE step at its own live "
           "SK_MSN POI only, ne_entry past the bit while it is KNOWN" % n,
@@ -683,6 +743,12 @@ def main():
     rb = msnav(red, seeds[:2])[0]
     check(bool(rb), "RED ARM: ne_entry enters a VISITED MISSION SITE, the arrivals differ",
           "the bit's exception is not tested - the row cannot fail")
+    j = nimg.index(bytes([0x80, 0xFB, K["ML_PLAYER"]]), LN["ne_mgone"])  # cmp bl, ML_PLAYER
+    red = mod("rrnav", patch=[("ne_mgone", j + 2 - LN["ne_mgone"], bytes([M.LOG_N]))])
+    red.verb(K["RRV_INIT"])
+    rb = endgone(red, seeds[:1])[0]
+    check(bool(rb), "RED ARM: ne_mgone's slot-6 test doctored, a lost END MISSION fight FAILS "
+          "and the log differs", "25.8's retry is not tested - the row cannot fail")
     print("t_regulus_msnmod: %d galaxies in %.1f s" % (len(seeds), time.time() - t0))
     done("regulus-msn-exact")
 
