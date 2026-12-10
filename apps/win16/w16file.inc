@@ -53,10 +53,19 @@ w16_dosup:
 .kb:
     mov [w16_dhwkb], bx
     lea ax, [bx + W16DH_KB]         ; ONE block: the core, the host and the
-    call w16_kclaim                 ;   window (SPEC.md 124.25.1)
+%ifdef PKG_MEGA                     ;   window (SPEC.md 124.25.1); the arm's
+    mov cl, 6                       ;   in its store, a selector (124.34.1)
+    shl ax, cl
+    push bx
+    mov bx, w16l_tnewp              ; XSEC-OK: part 5's, w16_ldcall calls it there
+    call w16_ldcall
+    pop bx
+%else
+    call w16_kclaim
+%endif
     jc .out
     mov [w16_dhtmp], dx
-    W16SEG es, dx                      ; zero: the core's bss and the host's
+    W16SSEG es, dx                  ; zero: the core's bss and the host's
     xor di, di
     xor ax, ax
     mov cx, W16DH_KB * 512
@@ -70,7 +79,7 @@ w16_dosup:
     mov di, W16DH_ORG
     call w16_dhcopy
     jc .free
-    W16SEG es, [w16_dhtmp]
+    W16SSEG es, [w16_dhtmp]
     mov al, [es:W16DH_WKB]          ; the DOS's own floor (SPEC.md 96.11)
     cmp al, W16DH_WFLOOR
     jbe .floor
@@ -82,8 +91,12 @@ w16_dosup:
     mov si, [w16_dhwkb]
     mov cl, 6
     shl si, cl                      ; SI = the window's paragraphs
+%ifdef PKG_MEGA
+    mov cx, W16DH_KB * 64           ; CX = the window, after the DOS, in
+%else                               ;   paragraphs into the block (the arm)
     mov cx, [w16_dhtmp]             ; CX = the window, after the DOS: on 512
     add cx, W16DH_KB * 64           ;   bytes, as the block is (w16_kclaim)
+%endif
     mov ax, [w16_dhtmp]
     mov word [w16_dhent], W16DH_INIT
 %ifdef PKG_MEGA
@@ -100,20 +113,18 @@ w16_dosup:
     mov word [w16_dhent], W16DH_I21
     jc .free
 %ifdef PKG_MEGA
-    W16SEG es, [w16_dhtmp]          ; the window the core computed, as a
-    mov bx, [es:W16DH_WSEGP]        ;   selector (SPEC.md 124.31.7)
+    mov dx, [w16_dhtmp]             ; the window the core computed, paragraphs
+    mov es, dx                      ;   into the block, as a selector (SPEC.md
+    mov bx, [es:W16DH_WSEGP]        ;   124.31.7, 124.34.1)
     mov ax, [es:bx]
     xor cx, cx
     push bx
-    xor bl, bl
-    call w16_psel
+    mov bl, SEG_SUB
+    call OSAPI_SEG                  ; DX = a selector based there
     pop bx
-    mov [es:bx], ax
+    mov [es:bx], dx
     mov ax, [w16_dhtmp]
-    xor cx, cx
-    xor bl, bl
-    call w16_psel
-    mov [w16_dhsel], ax
+    mov [w16_dhsel], ax             ; (the block's own data selector)
 %endif
     mov ax, [w16_dhtmp]
     mov [w16_dhseg], ax             ; ready
@@ -121,7 +132,7 @@ w16_dosup:
     jmp short .out
 .free:
     mov dx, [w16_dhtmp]
-    call w16_kfree
+    W16SFREE
     stc
 .out:
     pop es
@@ -150,7 +161,7 @@ w16_dhcopy:
     shr cx, 1
     pop ax
     push ds
-    W16SEG es, [w16_dhtmp]
+    W16SSEG es, [w16_dhtmp]
     mov ds, ax
     xor si, si
     cld
@@ -171,14 +182,14 @@ w16_dosend:
     je .ret
     push dx
     push es
-    W16SEG es, [w16_dhseg]
+    W16SSEG es, [w16_dhseg]
     mov [es:W16DH_HSS], ss
     mov word [w16_dhent], W16DH_DONE
     call far [w16_dhent]
     mov word [w16_dhent], W16DH_I21
     xor dx, dx
     xchg dx, [w16_dhseg]
-    call w16_kfree
+    W16SFREE
     pop es
     pop dx
 .ret:
@@ -200,7 +211,7 @@ w16_dcall:
     push ds
     push es
     push ax
-    W16SEG es, [w16_dhseg]
+    W16SSEG es, [w16_dhseg]
     mov [es:W16DH_HSS], ss          ; the stack it runs on is this one
     mov ax, [w16_hsp]
     mov [es:W16DH_HSP], ax
@@ -367,7 +378,7 @@ W16LIB w16k_accres
     push si
     ICALL w16_dosup
     jc .no
-    W16SEG es, [w16_dhseg]
+    W16SSEG es, [w16_dhseg]
     cmp byte [es:W16DH_PATH], 0
     je .no
     ICALL w16_args
@@ -389,7 +400,7 @@ W16LIB w16k_accres
     push ax
     mov ax, 0x3D00                  ; OF_READ
     mov dx, W16DH_PATH
-    W16SEG es, [w16_dhseg]
+    W16SSEG es, [w16_dhseg]
     ICALL w16_dcall
     pop dx                          ; CX:DX = the resource's offset
     pop cx

@@ -656,7 +656,11 @@ w16_gdold:
     W16SEG es, ax
     cmp byte [es:GH_LOCK], 0
     jne .n
+%ifdef PKG_MEGA
+    call w16_gage
+%else
     mov ax, [w16_ghage + si]
+%endif
     cmp di, 0xFFFF
     je .take
     cmp ax, dx
@@ -709,10 +713,40 @@ w16_gtouch:
     push ax
     inc word [w16_gclock]
     mov ax, [w16_gclock]
+%ifdef PKG_MEGA
+.set:                               ; (w16_gage0's, AX = 0)
+    cmp word [w16_ghasel], 0
+    je .none
+    push es
+    mov es, [w16_ghasel]
+    mov [es:si], ax
+    pop es
+.none:
+%else
     mov [w16_ghage + si], ax
+%endif
     pop ax
 .ret:
     ret
+%ifdef PKG_MEGA
+; w16_gage - SI = a moveable handle's entry -> AX = its last use (0 with no
+; table yet); w16_gage0 - its last use made 0. The kern_mega arm's: the
+; table is in the store's header (SPEC.md 124.34.1.1). Keep the rest.
+w16_gage:
+    xor ax, ax
+    cmp word [w16_ghasel], 0
+    je .out
+    push es
+    mov es, [w16_ghasel]
+    mov ax, [es:si]
+    pop es
+.out:
+    ret
+w16_gage0:
+    push ax
+    xor ax, ax
+    jmp short w16_gtouch.set
+%endif
 
 ; w16_gmine - DX = a block's data: the current task's, freed when it ends
 ; (SPEC.md 124.28.3). Keeps every register

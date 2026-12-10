@@ -300,6 +300,24 @@ w16_vclaimm:
 %endif
 %endmacro
 
+; W16SFREE - DX = a block of the arm's STORE (w16_pkeeps, w16l_tnew; SPEC.md
+; 124.34.1), from the image: given back (w16_sfree). In real mode the same
+; holder has a w16_kclaim block, and this is w16_kfree. Keeps all.
+%macro W16SFREE 0
+%ifdef PKG_MEGA
+    call w16_sfree
+%else
+    call w16_kfree
+%endif
+%endmacro
+
+; W16SSEG sreg, src - load a holder of the STORE's (W16SFREE's): a selector on
+; the arm, a segment in real mode - mov in both, never W16SEG, whose map
+; would take the selector's number for a virtual paragraph.
+%macro W16SSEG 2
+    mov %1, %2
+%endmacro
+
 ; W16SELF sfx - after a headered part's gate (parts 9, 10 and 11: w16%1_base):
 ; the ARM's word for the part's OWN data selector, at W16S_SELF, which
 ; w16_ptin writes when the part comes (its code half's pair, + 8). Nothing in
@@ -819,15 +837,22 @@ w16_vfind:
     pop cx
     ret
 
-; w16_pcode - AX = a paragraph: AX = its code half, w16_psel's BL = 1 over 64
-; KB (SPEC.md 124.31.5) - a part's or a block's that the program runs in.
+; w16_pcode - AX = a block of the STORE's selector (w16_pkeeps, w16l_tnew):
+; AX = the code half of a pair based there, to its claim's end, 64 KB at most
+; (SPEC.md 124.31.5, 124.34.1) - a kept part's or the DOS's, which run there.
 ; Keeps every other register
 w16_pcode:
     push bx
     push cx
+    push dx
+    mov dx, ax
+    xor ax, ax
     xor cx, cx
-    mov bl, 1
-    call w16_psel
+    mov bl, SEG_SUBC
+    call OSAPI_SEG                  ; DX = the pair's data half
+    mov ax, dx
+    sub ax, 8
+    pop dx
     pop cx
     pop bx
     ret

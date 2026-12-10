@@ -165,7 +165,8 @@ W16_CWROW    equ 6              ;   and CreateWindow and DestroyWindow, which
 W16_DWROW    equ 7              ;   MDICLIENT calls back through (124.27.2)
 W16_CTLK     equ 7              ; ...and slots 8-14, a control CLASS's entry:
                                 ;   W16_CTLK + its W16Q_ kind (124.25.18)
-W16_NLIB     equ 8              ; a program's own libraries loaded at once
+W16_NLIB     equ 16             ; a program's own libraries loaded at once
+                                ;   (8 until WordPerfect 5.2, SPEC.md 124.34.1.3)
 W16_LDEPTH   equ 4              ; ...and how deep one may import another
 W16L_NAME    equ 0              ; a library's record (SPEC.md 124.23.2): its
 W16L_FILE    equ 8              ;   module name, its 8.3 file name, its count
@@ -767,7 +768,11 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16_arenae, 2 * W16_NARENA
     W16BSS w16_ghseg, 2 * W16_NGH
     W16BSS w16_ghf, 2 * W16_NGH
+%ifndef PKG_MEGA
     W16BSS w16_ghage, 2 * W16_NGH ; a moveable handle's last use (w16_gtouch)
+%else
+    W16BSS w16_ghasel, 2        ; ...the arm's: a selector to that table in
+%endif                          ;   the store's header, 0 none (124.34.1.1)
     W16BSS w16_gclock, 2        ; ...counted in uses
     W16BSS w16_gnproc, 4        ; GlobalNotify's procedure, or 0 (w16sys.inc)
     W16BSS w16_envp, 2          ; GetDOSEnvironment's block, the task's own
@@ -1278,6 +1283,7 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     ; --- S21: tasks (w16task.inc, SPEC.md 124.28)
     W16BSS w16_show, 1          ; nCmdShow XOR SW_SHOWNORMAL (a task's)
     W16BSS w16_task, W16_MAXTASK * W16K_SIZE
+    W16BSS w16_tname, 14        ; another task's 8.3 name (w16_modof)
     W16BSS w16_cur, 1           ; the current task's index
     W16BSS w16_pgblk, 1         ; 1: the segments being loaded are a heap block
 %ifdef PKG_MEGA
@@ -1827,23 +1833,63 @@ w16_kfree:
     pop ax
     ret
 
+%ifdef PKG_MEGA
+; w16_sfree - DX = a block of the store (w16_pkeeps, w16l_tnew): given back.
+; Keeps all. W16SFREE is it on kern_mega and w16_kfree in real mode.
+w16_sfree:
+    push bx
+    mov bx, w16l_tfree              ; XSEC-OK: part 5's, w16_ldcall calls it there
+    call w16_ldcall
+    pop bx
+    ret
+%endif
+
 ; -----------------------------------------------------------------------------
 ; w16_pkeep - part AL into a w16_kclaim block (SPEC.md 124.25.1): fetched,
 ; copied and dropped, as w16_dhcopy puts the DOS in place, so the part costs a
 ; claim only while it is read. out: CF=0 AX = the block's segment, the part at
 ; offset 0; CF=1 not had (op_fetch has said why, or the heap is full). Keeps
 ; every other register. w16_kfree frees it.
+;
+; w16_pkeeps - the same into a block of the STORE outside the kern_mega map
+; (w16l_tnew, SPEC.md 124.34.1): AX = a SELECTOR there, which is never handed
+; to W16SEG, and W16SFREE frees it. In real mode it is w16_pkeep.
 ; -----------------------------------------------------------------------------
+%ifdef PKG_MEGA
+w16_pkeeps:
+    stc
+    jmp short w16_pk
+%else
+w16_pkeeps equ w16_pkeep
+%endif
 w16_pkeep:
+%ifdef PKG_MEGA
+    clc
+w16_pk:
+%endif
     push bx
     push cx
     push dx
     push si
     push di
     push es
+%ifdef PKG_MEGA
+    sbb bh, bh                      ; BH = FFh: the store's
+%endif
     mov bl, al
     call op_row                     ; SI -> its row: the unpacked length
     mov cx, [si + OP_R_LEN]
+%ifdef PKG_MEGA
+    or bh, bh
+    jz .heap
+    mov ax, cx
+    push bx
+    mov bx, w16l_tnew               ; XSEC-OK: part 5's, w16_ldcall calls it there
+    call w16_ldcall                 ; DX = a selector
+    pop bx
+    jmp short .had
+.heap:
+%endif
     mov ax, cx
     add ax, 1023
     rcr ax, 1                       ; KB, the carry kept (a 64 KB part)
@@ -1857,13 +1903,26 @@ w16_pkeep:
     shr ax, 1
     shr ax, 1
     call w16_kclaim                 ; first, so a full heap reads nothing
+%ifdef PKG_MEGA
+.had:
+%endif
     jc .out
     mov di, dx                      ; DI = the block
     mov al, bl
     call w16_pfetch                 ; AX = the part
     jc .nopart
     push ds
+%ifdef PKG_MEGA
+    or bh, bh
+    jz .vseg
+    mov es, di                      ; (the store's: a selector already)
+    jmp short .sel
+.vseg:
     W16SEG es, di
+.sel:
+%else
+    W16SEG es, di
+%endif
     mov ds, ax                      ; (a part claim's selector, as it is)
     xor si, si
     push di
@@ -1881,6 +1940,14 @@ w16_pkeep:
     jmp short .out
 .nopart:
     mov dx, di
+%ifdef PKG_MEGA
+    or bh, bh
+    jz .hfree
+    call w16_sfree
+    stc
+    jmp short .out
+.hfree:
+%endif
     call w16_kfree
     stc
 .out:
@@ -2082,12 +2149,12 @@ w16_ptin:
     push ax
     cmp word [si], 0                ;   (CF=0 when it is here)
     jne .out
-    call w16_pkeep                  ; in the heap, not a claim (124.25.1)
-    jc .out
+    call w16_pkeeps                 ; in the heap, not a claim (124.25.1);
+    jc .out                         ;   the arm's store (124.34.1)
     mov [si], ax
 %ifdef PKG_MEGA
     push es
-    W16SEG es, ax
+    mov es, ax                      ; (a selector)
     W16PMDS s, es                   ; the part told WIN16's data selector,
                                     ;   at W16S_MYDS in all three parts' headers
     call w16_pcode                  ; the copy's code half (124.31.5)
@@ -2119,7 +2186,7 @@ w16_ptdrop:
     xchg dx, [si]
     or dx, dx
     jz .n
-    call w16_kfree
+    W16SFREE
 .n:
     pop dx
     add si, 8

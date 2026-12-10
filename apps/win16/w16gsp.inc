@@ -474,7 +474,14 @@ w16s_lgrow:
     push di                         ;   whatever the program's own rule
     push ax                         ; GlobalReAlloc(hMem, BX bytes, 0)
     push bx
+%ifdef PKG_MEGA
+    mov al, [w16_lkmove]            ; ...GMEM_MOVEABLE when it follows: a
+    shl al, 1                       ;   FIXED block - a library's DGROUP -
+%endif                              ;   moves too (SPEC.md 124.34.1.2)
     push ax
+%if GMEM_MOVEABLE != 2
+  %error "w16s_lgrow: GMEM_MOVEABLE is w16_lkmove shifted left once"
+%endif
     mov si, w16k_grealloc           ; XSEC-OK: an image routine, .fake ICALLs it
     mov cx, 8
     call .fake

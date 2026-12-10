@@ -1829,11 +1829,8 @@ W16LIB w16k_getmodfn
     push bx
     ICALL w16_args
     mov ax, [es:bx + 6]             ; hModule: a library's (SPEC.md 124.23.5)
-    ICALL w16_libof                 ; SI -> its record
-    mov dx, [w16_dir]               ; ...or the program's
-    mov al, [w16_vol]
-    mov di, w16_name
-    jc .who
+    ICALL w16_modof                 ; SI -> its record, or a task's folder
+    jc .who                         ;   and name (SPEC.md 124.34.1.4)
     lea di, [si + W16L_FILE]
     W16SEG es, [si + W16L_MREC]     ; its own folder and volume (124.26.11)
     mov dx, [es:W16LM_DIR]
