@@ -518,25 +518,66 @@ FIFTY = dict(
         _hail('KLADUEL', SP_HOLD, FAC_KLANG, 15),
         _hail('KLAFEAST', SP_HOLD, FAC_KLANG, 2, places=_pl(_COM))),
 )
+# THE TWENTY-FIVE (2026-12-10, REGULUS-SPEC 23.17.5): SHORT standalone
+# encounters - one page and a quick choice, a crisp outcome - for the texture
+# between the longer ones. Two new factionless sets (WAYSIDE at the places
+# with nothing to do, LANES at the places with something to do - never a
+# station, the selfcheck's rule) and two records more in each faction set. BALANCE IS
+# NOT SET - every value a placeholder, as the fifty's.
+SHORTS = dict(
+    WAYSIDE=(
+        _ev('EVWIND', _SUN), _ev('EVSAIL', _SUN, w=4), _ev('EVCAIRN', _PLA),
+        _ev('EVDUST', _PLA), _ev('EVECHO', _NEB), _ev('EVSOUP', _NEB),
+        _ev('EVCAPSULE', _COM, v0=45)),
+    LANES=(
+        dict(talk='EVCALVE', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
+             places=_pl(_COM), weight=6),
+        _ev('EVHONEST', _BCN, v0=25), _ev('EVTUMBLE', _BELT, v0=3),
+        _ev('EVBLADDER', _WRK, v0=1), _ev('EVGATEFIX', _GATE, v0=60),
+        dict(talk='EVQUEUE', trig=TRIG_SHORT, flags=EF_ATONCE, stand=STAND_SHORT,
+             places=_pl(_GATE), weight=4, v0=20)),
+    GUILD=(
+        _hail('MERTITHE', SP_HOLD, FAC_MERIDIAN, 0, v0=20),
+        _hail('MERWEIGH', SP_HOLD, FAC_MERIDIAN, 0, places=_pl(_GATE), v0=35)),
+    MINE=(
+        _ev('GORBLAST', _BELT, sfac=FAC_GORSE),
+        _hail('GORSTICK', SP_HOLD, FAC_GORSE, 13, v0=25)),
+    LOCAL9=(
+        _hail('SCWRAFFLE', SP_HOLD, FAC_SCW, 0, v0=10, v1=120, rew=REW_V1),
+        _hail('SCWLEVY', SP_HOLD, FAC_SCW, 0, places=_pl(_WRK), v0=30)),
+    TOLLS=(
+        _ev('FEDQUAR', _PLA, sfac=FAC_FEDS, v0=25),
+        _hail('FEDLOST', SP_CIVIL, FAC_FEDS, 4)),
+    PROGRAMME=(
+        _hail('ORGPOINTS', SP_HOLD, FAC_ORG, 0),
+        _hail('ORGSCAN', SP_HOLD, FAC_ORG, 0, places=_pl(_NEB))),
+    HALL=(
+        _ev('KLAMEAD', _SUN, sfac=FAC_KLANG, v0=2),
+        _hail('KLABOAST', SP_HOLD, FAC_KLANG, 0)),
+)
 E6_SETS = (
     dict(id=4, name='SKIES', file='skies.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
          recs=FIFTY['SKIES']),
     dict(id=5, name='DEBRIS', file='debris.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
          recs=FIFTY['DEBRIS']),
     dict(id=6, name='GUILD', file='guild.txt', flags=0, weight=12, tlo=0, thi=7,
-         facs=1 << (FAC_MERIDIAN - 1), recs=FIFTY['GUILD']),
+         facs=1 << (FAC_MERIDIAN - 1), recs=FIFTY['GUILD'] + SHORTS['GUILD']),
     dict(id=7, name='MINE', file='mine.txt', flags=0, weight=12, tlo=0, thi=7,
-         facs=1 << (FAC_GORSE - 1), recs=FIFTY['MINE']),
+         facs=1 << (FAC_GORSE - 1), recs=FIFTY['MINE'] + SHORTS['MINE']),
     dict(id=8, name='LOCAL9', file='local9.txt', flags=0, weight=12, tlo=0, thi=7,
-         facs=1 << (FAC_SCW - 1), recs=FIFTY['LOCAL9']),
+         facs=1 << (FAC_SCW - 1), recs=FIFTY['LOCAL9'] + SHORTS['LOCAL9']),
     dict(id=9, name='TOLLS', file='tolls.txt', flags=0, weight=12, tlo=0, thi=7,
-         facs=1 << (FAC_FEDS - 1), recs=FIFTY['TOLLS']),
+         facs=1 << (FAC_FEDS - 1), recs=FIFTY['TOLLS'] + SHORTS['TOLLS']),
     dict(id=10, name='PROGRAMME', file='programme.txt', flags=0, weight=12, tlo=0, thi=7,
-         facs=1 << (FAC_ORG - 1), recs=FIFTY['PROGRAMME']),
+         facs=1 << (FAC_ORG - 1), recs=FIFTY['PROGRAMME'] + SHORTS['PROGRAMME']),
     dict(id=11, name='HALL', file='hall.txt', flags=0, weight=12, tlo=0, thi=7,
-         facs=1 << (FAC_KLANG - 1), recs=FIFTY['HALL']),
+         facs=1 << (FAC_KLANG - 1), recs=FIFTY['HALL'] + SHORTS['HALL']),
+    dict(id=12, name='WAYSIDE', file='wayside.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
+         recs=SHORTS['WAYSIDE']),
+    dict(id=13, name='LANES', file='lanes.txt', flags=0, weight=16, tlo=0, thi=7, facs=0,
+         recs=SHORTS['LANES']),
 )
-E6_BUILT = 8      # (wave E6's batches: the sets shipped so far)
+E6_BUILT = 10     # (wave E6's batches and the twenty-five's two sets: the sets shipped)
 SETS = SETS + E6_SETS[:E6_BUILT]
 
 
@@ -1847,7 +1888,7 @@ def selfcheck():
     core = core_pool()
     nmsn = len(MSN_ENC) + sum(1 + len(m['steps']) for m in MSNS)
     chk(len(core) == len(CORE) + nmsn + sum(len(sd['recs']) for sd in E6_SETS[:E6_BUILT])
-        and (E6_BUILT < len(E6_SETS) or len(core) == 50 + nmsn)
+        and (E6_BUILT < len(E6_SETS) or len(core) == 50 + 25 + nmsn)
         and all(rec_ok(r) and held_ok(r) for r in core),
         'the shipped records keep the rules')
     # (E3) the shipped pack: deterministic, round-trips, chunks inside the cap

@@ -1,0 +1,181 @@
+# Regulus Run - ENCOUNTER SET 13, LANES (REGULUS-SPEC 23.6, 23.16, 23.17):
+# SHORT factionless events at the places with SOMETHING TO DO - belts,
+# wrecks, beacons, gates - and two that pull a jump SHORT with no ship at
+# all: a calving comet and a gate's approach queue (not a station's: no
+# shipped record fires at a station, rrenc's selfcheck holds it). Nobody
+# speaks; gate control is quoted. {0} / {1}
+# are the record's V0 / V1, scaled by the place's tier (23.16.1).
+#
+# FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
+
+talk EVCALVE
+esc last
+
+node CALVE
+who none
+title A CALVING COMET
+text THE DRIVE DROPS YOU SHORT: THE COMET IS SHEDDING ICE, AND THE
+text APPROACH IS A HAILSTORM. GOING IN NOW MAY COST HULL. HOLDING STATION
+text UNTIL IT SETTLES BURNS SUBSPACE FUEL.
+choice GO IN NOW -> ROLL
+roll 176 [+48 fitted MASTHEAD] -> THROUGH
+roll 80 : hurt 10 -> DENTED
+choice HOLD STATION : lose SFUEL 3 -> HELD
+
+node THROUGH
+who none
+title A CALVING COMET
+text YOU PICK A LINE BETWEEN THE CHUNKS AND IT HOLDS. NEAT.
+choice ONWARD -> END
+
+node DENTED
+who none
+title A CALVING COMET
+text A CHUNK THE SIZE OF A CARGO POD FINDS YOU. THE HULL RINGS LIKE A BELL.
+choice ONWARD -> END
+
+node HELD
+who none
+title A CALVING COMET
+text THE HAIL THINS OUT IN ITS OWN TIME. THE TANK IS LIGHTER FOR THE WAIT.
+choice ONWARD -> END
+
+talk EVHONEST
+esc last
+
+node BOX
+who none
+title AN HONESTY BOX
+text THE BEACON SELLS CHARTS ON TRUST: {0} CREDITS INTO THE BOX, A CHART
+text OF THE NEARBY MARKETS OUT. NOBODY IS WATCHING. A SMALL LENS ON THE
+text BEACON SUGGESTS OTHERWISE.
+choice PAY {0} CR : ifcr $0; canlearn prices near 2; takecr $0; learn prices near 2 -> BOUGHT
+choice JUST TAKE ONE : canlearn prices near 2 -> ROLL
+roll 176 : learn prices near 2 -> BOUGHT
+roll 80 : learn prices near 2; track -> SNAPPED
+choice FLY ON -> END
+
+node BOUGHT
+who none
+title AN HONESTY BOX
+text THE CHART COMES THROUGH. THE BEACON SAYS "THANK YOU" EITHER WAY.
+choice ONWARD -> END
+
+node SNAPPED
+who none
+title AN HONESTY BOX
+text THE CHART COMES THROUGH, AND SO DOES A FLASH. SOMEBODY NOW HAS YOUR
+text PICTURE, AND YOUR HULL HAS A LITTLE BLINKING FRIEND.
+choice ONWARD -> END
+
+talk EVTUMBLE
+esc last
+
+node TUMBLE
+who none
+title A TUMBLING ROCK
+text ONE ROCK IN THE BELT TUMBLES FASTER THAN THE REST, SHEDDING ORE AS IT
+text TURNS. CUTTING A PIECE MEANS GETTING CLOSE TO SOMETHING THAT SPINS.
+choice CUT A PIECE : room ORE $0 -> ROLL
+roll 200 : give ORE $0 -> CUT
+roll 56 : hurt 6 -> KNOCKED
+choice LEAVE IT SPINNING -> END
+
+node CUT
+who none
+title A TUMBLING ROCK
+text {0} TONNES OF ORE IN THE HOLD. THE ROCK DOES NOT NOTICE.
+choice ONWARD -> END
+
+node KNOCKED
+who none
+title A TUMBLING ROCK
+text THE ROCK TURNS ONE WAY TOO MANY AND SWATS THE HULL. NO ORE. NO
+text APOLOGY.
+choice ONWARD -> END
+
+talk EVBLADDER
+esc last
+
+node TANK
+who none
+title A DEAD TANKER
+text THE WRECK'S JUMP TANK IS STILL HALF FULL. THE GAUGE IS HONEST. THE
+text FUEL MAY NOT BE: OLD FUEL GOES SOUR, AND SOUR FUEL FOULS A SUBSPACE
+text TANK.
+choice SIPHON IT -> ROLL
+roll 180 : give JFUEL $0 -> SIPHONED
+roll 76 : lose SFUEL 4 -> SOUR
+choice LEAVE IT -> END
+
+node SIPHONED
+who none
+title A DEAD TANKER
+text GOOD FUEL, AND ENOUGH OF IT FOR A LANE OR SO. THE TANKER DID NOT NEED
+text IT ANY MORE.
+choice ONWARD -> END
+
+node SOUR
+who none
+title A DEAD TANKER
+text SOUR. THE LINES GURGLE AND THE SUBSPACE TANK PURGES WHAT IT CAN. THE
+text CABIN SMELLS OF EGGS.
+choice ONWARD -> END
+
+talk EVGATEFIX
+esc last
+
+node GATE
+who none
+title A GATE DRONE
+text A MAINTENANCE DRONE CIRCLES THE GATE WITH A SIGN: "SPARE PART WANTED.
+text WILL PAY {0}". IT HAS ASKED EVERY SHIP THIS YEAR. NOBODY HAD A PART.
+choice SELL : need MACHINES 1; givecr $0 -> FIXED
+choice NO PARTS -> END
+
+node FIXED
+who none
+title A GATE DRONE
+text THE DRONE TAKES THE CRATE, PAYS AND FLIES OFF HAPPY. THE GATE HUMS A
+text LITTLE STEADIER.
+choice ONWARD -> END
+
+talk EVQUEUE
+esc last
+
+node QUEUE
+who none
+title GATE CONTROL
+text "ATTENTION. THE GATE APPROACH IS FULL. YOU ARE NUMBER NINE IN THE QUEUE.
+text THE PRIORITY LANE IS {0} CREDITS." THE QUEUE IS NOT MOVING. CUTTING
+text IN IS FROWNED ON, AND FINED WHEN SEEN.
+choice PRIORITY LANE, {0} CR : ifcr $0; takecr $0 -> PRIORITY
+choice CUT IN -> ROLL
+roll 168 -> UNSEEN
+roll 88 : takecr $0 -> FINED
+choice WAIT : lose SFUEL 2 -> WAITED
+
+node PRIORITY
+who none
+title GATE CONTROL
+text "THANK YOU. PROCEED." THE PRIORITY LANE IS THE SAME LANE, BUT EMPTY.
+choice ONWARD -> END
+
+node UNSEEN
+who none
+title GATE CONTROL
+text NOBODY SAYS ANYTHING. THE SHIP YOU PASSED SAYS A GREAT DEAL, BUT ON
+text A CHANNEL YOU ARE NOT LISTENING TO.
+choice ONWARD -> END
+
+node FINED
+who none
+title GATE CONTROL
+text "SHIP CUTTING IN: FINED THE PRIORITY FEE, AND YOU ARE STILL NINTH."
+choice ONWARD -> END
+
+node WAITED
+who none
+title GATE CONTROL
+text THE QUEUE MOVES IN ITS OWN TIME. THE COILS BURN FUEL HOLDING STATION.
+choice ONWARD -> END

@@ -104,3 +104,51 @@ node SOLD
 who pilot
 text FITTED, OR IT WILL BE. YOU NEVER SAW US, AND WE NEVER SAW YOUR HOLD.
 choice CLOSE CHANNEL : leave -> END
+
+# (2026-12-10, the twenty-five: two SHORT talks, one page and a quick choice)
+
+talk SCWRAFFLE
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 SOCIAL COMMITTEE. RAFFLE TICKETS, {0} CREDITS EACH.
+text FIRST PRIZE IS {1} CREDITS. SECOND PRIZE IS ANOTHER TICKET. ALL
+text PROCEEDS TO THE STRIKE FUND.
+choice BUY A TICKET : ifcr $0; takecr $0 -> ROLL
+roll 200 -> LOST
+roll 56 : givecr $1 -> WON
+choice NOT A GAMBLER : rep SPK -1 -> SCAB
+
+node LOST
+who pilot
+text NOT A WINNER. NOBODY IS, MOSTLY. THE STRIKE FUND THANKS YOU, AND SO
+text DO THE BISCUITS.
+choice SOLIDARITY : leave -> END
+
+node WON
+who pilot
+text A WINNER! THE COMMITTEE IS AS SURPRISED AS YOU ARE. THE PRIZE IS
+text PAID. A RECOUNT WILL NOT BE HELD.
+choice SOLIDARITY : leave -> END
+
+node SCAB
+who pilot
+text A SCAB SAYS NO TO THE RAFFLE. THE COMMITTEE HAS WRITTEN IT DOWN.
+choice CLOSE CHANNEL : leave -> END
+
+talk SCWLEVY
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 SALVAGE BRANCH. THIS WRECK IS UNION SALVAGE. LOOKING
+text AT IT COSTS A LEVY: {0} CREDITS, OR ROUNDS FOR THE PICKET'S GUNS. THE
+text PICKET IS VERY SHORT OF ROUNDS.
+choice PAY {0} CR : ifcr $0; takecr $0 -> PAID
+choice PAY IN ROUNDS : unrack 10 -> PAID
+choice LOOK ANYWAY : fight -> END
+
+node PAID
+who pilot
+text LEVY PAID. LOOK ALL YOU LIKE. TOUCHING IS A SEPARATE LEVY. FLY SAFE,
+text NOW.
+choice CLOSE CHANNEL : leave -> END
