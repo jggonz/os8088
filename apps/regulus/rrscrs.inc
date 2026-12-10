@@ -9,12 +9,18 @@
 
 ; nv_msitg - AL = a POI's kind, DL its byte 9 -> CF=0 a SITE: SI -> its
 ; marker (a diamond, 5 x 5: a pixel's room round it in a 12-cell row), AH
-; its role - HOT a fight's, LAB spent, VAL the rest; CF=1 no site
+; its role - HOT a fight's, LAB spent, VAL the rest; a live MISSION SITE
+; (24.4.5) the diamond FILLED, in HOT - a shape of its own, so the 1bpp
+; cards (one ink) tell it from every other site; CF=1 no site
 nv_msitg:
     cmp al, NVK_NEBULA
     jbe .no
     test dl, 15
     jz .no
+    mov si, nv_g_msite
+    mov ah, NVC_HOT
+    cmp dl, SI_MSN
+    je .y
     mov si, nv_g_site
     mov ah, NVC_LAB
     test dl, SIF_SPENT
@@ -30,6 +36,7 @@ nv_msitg:
 .no:
     stc
     ret
+nv_g_msite: db 0,-1, -1,0, 0,0, 1,0, 0,1  ; (the ring's inside, then the ring)
 nv_g_site:  db 0,-2, -1,-1, 1,-1, -2,0, 2,0, -1,1, 1,1, 0,2, 80h
 
 ; nv_msit1 - the map's choice: CF=1 a SITE - the line SITE: <its scan word>
