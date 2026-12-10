@@ -9,7 +9,7 @@ encounters. The MISSIONS set (id 3, REGULUS-SPEC 24.14) is not in it.
 **BALANCE IS NOT SET.** Every V0 / V1 is a placeholder for a tier-0 place;
 the fire scales it by (4 + tier) / 4 (23.16.1), and a `reward` column's
 value is nudged by the run's standing with the faction when that is
-positive (23.16.2: `ne_rep`, neutral until it reads `RRRN_STAND`).
+positive (23.16.2: `ne_rep` reads `RRRN_STAND`, 24.10).
 `places` *any* is `PCM_SHORT` (every place but a station). `ship` is the
 record's own hull row (`rrsim.SHIP_NAMES`); *the faction's* is the
 ladder's or civil table's pick. `outcomes` is what the talk's choices can

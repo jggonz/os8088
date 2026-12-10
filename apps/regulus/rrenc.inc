@@ -1006,14 +1006,21 @@ ne_scale:
     pop bx
     ret
 
-; ne_rep - AL = a faction (1..6; 0 none) -> AL = the run's STANDING with it,
-; signed (REGULUS-MISSIONS-PLAN 5.2's RRRN_STAND: -16..+15). *** NEUTRAL
-; UNTIL STANDING LANDS: it answers 0, so no reward is nudged (23.16.2). When
-; the missions wave adds RRRN_STAND this becomes its read - `dec al`, the
-; byte at RN + RRRN_STAND + AL (0 for a faction of 0) - and nothing else
-; moves. *** Keeps all but AL and the flags
+; ne_rep - AL = a faction (1..6; 0 none, past 6 - a step's 0FEh / 0FFh -
+; none) -> AL = the run's STANDING with it, signed (24.10's RRRN_STAND,
+; -16..+15; none: 0), the fire's ONE read (23.16.2). DS the state's: ES is
+; the record's at the fire, so this is not ms_stand (which reads through
+; ES). Keeps all but AL and the flags
 ne_rep:
-    xor al, al
+    push bx
+    mov bx, RN + RRRN_STAND
+    dec al                          ; (0 -> 0FFh: none)
+    cmp al, 6
+    xlat                            ; (flags kept)
+    jb .x
+    mov al, 0
+.x:
+    pop bx
     ret
 
 ; ne_arm - a jump DEPARTS (SPOOL -> JUMP): any live encounter is left behind;
