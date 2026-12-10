@@ -411,8 +411,11 @@ w16_garena:
     cmp ax, cx                      ;   the request (the arm's map is 1,012
     jbe .no1                        ;   KB, so a fourth arena is what it
     mov dx, ax                      ;   has left: halving left a third of
-    shr dx, 1                       ;   that unused)
-    shr dx, 1
+    shr dx, 1                       ;   that unused). The arm steps by
+    shr dx, 1                       ;   EIGHTHS: its last arenas are what
+%ifdef PKG_MEGA                     ;   the map's holes hold, and a quarter
+    shr dx, 1                       ;   left 12 KB of a 65 KB one unused
+%endif                              ;   (SPEC.md 124.34.1.6)
     inc dx
     sub ax, dx
     cmp ax, cx
@@ -1085,7 +1088,7 @@ w16_gcan:
     mov ah, W16L_SIZE
     mul ah
     mov si, ax
-    W16SEG es, [si + w16_libs + W16L_MREC]
+    W16SSEG es, [si + w16_libs + W16L_MREC]
     pop si
     mov ax, [es:W16LM_CD + 4]       ; its w16_clive
 .prog:

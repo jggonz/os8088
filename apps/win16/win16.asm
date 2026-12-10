@@ -210,8 +210,14 @@ W16B_MDC     equ 0x20           ; ...ORed in: a call on a DC, which may be a
                                 ;   memory DC's (SPEC.md 124.25.3)
 HWND_BROADCAST equ 0xFFFF        ; SendMessage's and PostMessage's: every
                                 ;   top-level window (SPEC.md 124.28.6)
-W16_NARENA   equ 4              ; global heap arenas at once (w16mem.inc,
-                                ;   SPEC.md 124.25.1, 124.31.1)
+%ifdef PKG_MEGA
+W16_NARENA   equ 6              ; global heap arenas at once (w16mem.inc,
+                                ;   SPEC.md 124.25.1, 124.31.1): the arm's
+                                ;   two more are what the MAP has left, in
+                                ;   the pool's claims (SPEC.md 124.34.1.6)
+%else
+W16_NARENA   equ 4
+%endif
 W16_NGH      equ 256            ; moveable global handles
 W16_MDEPTH   equ 4              ; popups open at once (w16menu.inc)
 W16_MLAB     equ 64             ; ...a menu label's characters, and an
