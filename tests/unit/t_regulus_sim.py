@@ -96,6 +96,32 @@ SYS_TICKS = 5000
 DEMO = "fighter-gunship-s7.rrc"
 
 
+def hurt_on_tick(data):
+    """(RR_SIMVER 55, 12.12) Replays `data` with a trace and checks that each
+    EVT_HURT's drop is in the state after the tick it was recorded before:
+    the hull lower (unless it was at 1 already), the shields lower (unless
+    at 0). Returns (ok, message)."""
+    tr, evs = [], []
+    ok, msg, st = rrsim.play(data, trace=lambda s_, v: tr.append((s_.phull, s_.pshield)),
+                             events=evs)
+    if not ok:
+        return False, msg
+    start = rrsim.unpack_start(rrsim.parse_rrc(data)["start"])
+    n = 0
+    for t, eid, ed in evs:
+        if eid != rrsim.EVT_HURT or not ed[1]:
+            continue
+        k = 0 if ed[0] == rrsim.HURT_HULL else 1 if ed[0] == rrsim.HURT_SHIELD else None
+        if k is None:
+            continue
+        before = tr[t - 1][k] if t else (start.phull, start.pshield)[k]
+        if before > (1 if k == 0 else 0) and not tr[t][k] < before:
+            return False, "the %s's EVT_HURT before tick %d shows only later (%d, then %d)" % (
+                ("hull", "shields")[k], t, before, tr[t][k])
+        n += 1
+    return True, "%d EVT_HURTs, each in its tick" % n
+
+
 def records(stream):
     """[(offset, kind)] of a format-2 stream, kind 'in', 'ck' or 'ev': a
     hold-0 record is the checkpoint where one is owed, else an EVENT of
@@ -542,23 +568,32 @@ def main():
             rrsim.HURT_FLOOR = True
         check(not okr, "%s: red arm: the hull's floor taken out (hull 0) parts the "
               "reference from it (%s)" % (name, msgr), "the recording never hurts to the floor")
-        keep_h, keep_t, late = rrsim.apply_hurt, rrsim.tick, []
+        # The hurt's TICK. A checkpoint is 256 ticks apart and a hurt a tick
+        # late is the same state a tick on (the hull and the drained shields
+        # do not regrow), so no checkpoint can see it: the tick is checked on
+        # the replay's own trace instead - the drop shows in the very tick
+        # the stream puts the EVT_HURT before, not the one after.
+        okt, msgt = hurt_on_tick(data)
+        check(okt, "%s: each EVT_HURT lands in the tick it precedes (%s)" % (name, msgt))
+        keep_h, keep_t, late, ready = rrsim.apply_hurt, rrsim.tick, [], []
 
         def _late(st, kind, amount):        # RED ARM: applied a tick late
             late.append((kind, amount))
 
         def _tick(st, inp, *a, **k):
+            while ready:                    # before the tick AFTER the one
+                keep_h(st, *ready.pop(0))   # it preceded
             r = keep_t(st, inp, *a, **k)
-            while late:                     # (after the tick it preceded)
-                keep_h(st, *late.pop(0))
+            ready.extend(late)
+            del late[:]
             return r
         rrsim.apply_hurt, rrsim.tick = _late, _tick
         try:
-            okr, msgr, _ = rrsim.play(data)
+            okr, msgr = hurt_on_tick(data)
         finally:
             rrsim.apply_hurt, rrsim.tick = keep_h, keep_t
-        check(not okr, "%s: red arm: EVT_HURT applied a tick late parts the reference "
-              "from it (%s)" % (name, msgr), "the event's tick is not checked")
+        check(not okr, "%s: red arm: EVT_HURT applied a tick late is caught (%s)"
+              % (name, msgr), "the event's tick is not checked")
     # --- EVERY KILL A LOAD (RR_SIMVER 47, 12.10.10.2; the owner's Q181) -------
     one = []
     rrsim.ONE_RULE = False
