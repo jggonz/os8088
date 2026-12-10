@@ -1659,6 +1659,117 @@ def troll(s, rnd, n=600):
     return n
 
 
+def negatives(s, rnd, n=500):
+    """THE NEGATIVE OUTCOMES (REGULUS-SPEC 20.15): `hurt`, `drain`, `lose` and
+    `rep SPK` on the guest (st_tact: st_thurt, st_tlose, the speaker's
+    faction) equal rrtalk's hurt / lose / spk_faction over random states -
+    docked and in flight, hulls at 0, 1 and full, the link's RRSL_HURT part
+    full, holds of goods, things, EFFECTS, CRATE and I_MSN crates, jump and
+    sub tanks at and below their floors, every speaker - the hold, the
+    armoury, the ship's hull, the tanks, the link, RRSL_REFIT, the
+    standings and the foot's word (st_tleft 4, st_s_tlrn) alike. A MISSION
+    GOOD is never lost, JUMP FUEL keeps a lane, SUB FUEL 2 units. -> cases"""
+    from unicorn.x86_const import UC_X86_REG_SI
+    import rrtalk as TK
+    import rrmsn as MS
+    run = K["RRST_RUN"]
+    hold, armo = run + K["RRRN_HOLD"], run + K["RRRN_ARMOURY"]
+    ship = run + K["RRRN_SHIP"]
+    stand = run + K["RRRN_STAND"]
+    o = S.nvb()
+    jf, sf = K["RRST_NAV"] + o["JFUEL"], K["RRST_NAV"] + o["SFUEL"]
+    hurt_at = (SCENE << 4) + K["RRSL"] + K["RRSL_HURT"]
+    refit_at = (SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"]
+    left_at = (MOD << 4) + s.E["st_tleft"]
+    word_at = (MOD << 4) + s.lst.label("st_s_tlrn")
+    hmax_at = K["RRST_DSTAT"] + s.E.get("FSS_hull_max", 12)
+    items = [i for nm, (i, g) in TK.RES.items() if i < TK.R_RUN]
+    crates = [RS.I_MSN0 + k for k in range(7)] + [RS.I_EFFECTS, RS.I_CRATE]
+
+    class Msn(object):
+        def __init__(self, m):
+            self.m = m
+
+        def act(self, c, name, vals):
+            MS.rep(self.m, vals[0], vals[1] - 256 if vals[1] & 0x80 else vals[1])
+    seen = dict(hurt=0, drain=0, lose=0, rep=0, crate=0, floor=0, said=0)
+    for k in range(n):
+        op = rnd.choice(("hurt", "hurt", "drain", "lose", "lose", "lose", "rep"))
+        docked = rnd.random() < 0.5
+        cls = rnd.randrange(RS.CLASS_N)
+        sh = RS.ship_fresh(cls)
+        sh["hull"] = rnd.choice((0, 1, 2, 3, sh["hull"], rnd.randrange(400)))
+        cells = []
+        for _ in range(rnd.randrange(0, 10)):
+            it = rnd.choice(items + crates)
+            cells.append((it, rnd.randrange(1, (RS.ITEMS[it]["stack"] if it < RS.I_MSN0 else 1) + 1)))
+        cells = (cells + [(0, 0)] * RS.CELLS)[:RS.CELLS]
+        rnd.shuffle(cells)
+        jfuel, sfuel = rnd.randrange(0, 130), rnd.randrange(0, 40)
+        hu = [rnd.choice((0, 0, 30, 99, 100)), rnd.choice((0, 0, 50, 100))]
+        st6 = bytes(rnd.randrange(256) for _ in range(6))
+        spk = rnd.choice((0, 1, 2, 0x80, 0x81, 0x82))
+        sid, sfac = rnd.randrange(24), rnd.randrange(8)
+        if op == "hurt" or op == "drain":
+            vals = [rnd.choice((1, 10, 30, 100, 200, 255))]
+        elif op == "lose":
+            r = rnd.choice(items + crates * 3 + [TK.R_JFUEL, TK.R_SFUEL] * 6)
+            vals = [r, rnd.choice((1, 2, 3, 5, 12, 999))]
+        else:
+            vals = [TK.F_SPK, rnd.choice((0xFF, 0xFE, 0xFC, 1, 2))]
+        if op == "lose" and vals[0] < TK.R_RUN and rnd.random() < 0.7:     # (the
+            r = vals[0]                                 # resource aboard, mostly)
+            cells[rnd.randrange(RS.CELLS)] = (r, rnd.randrange(
+                1, (RS.ITEMS[r]["stack"] if r < RS.I_MSN0 else 1) + 1))
+        s.poke(hold, RS.hold_bytes(cells))
+        s.poke(armo, RS.armoury_bytes([RS.ARM_EMPTY] * RS.ARMOURY_N))
+        s.poke(ship, RS.ship_pack(sh))
+        s.poke(K["RRST_RUN"] + K["RRRN_DOCK"], bytes([rnd.randrange(1, 9) if docked else 0]))
+        s.poke(jf, bytes([jfuel, sfuel]) if sf == jf + 1 else bytes([jfuel]))
+        s.poke(sf, bytes([sfuel]))
+        s.poke(stand, st6)
+        s.mu.mem_write(hurt_at, bytes(hu))
+        s.mu.mem_write(refit_at, b"\0")
+        s.mu.mem_write(left_at, b"\0")
+        s.mu.mem_write(word_at, bytes(21))
+        s.setb("st_tspk", spk)
+        s.setb("st_tsid", sid)
+        s.setb("st_sfac", sfac)
+        s.mu.mem_write(0x500, TK.op_bytes(op, vals) + bytes(4))
+        s.mu.reg_write(UC_X86_REG_SI, 0x500)
+        s.near("st_tact")
+        m = bytearray(MS.O_STAND + 6)
+        m[MS.O_STAND:] = st6
+        c = TK.ctx_new(hold=list(cells), arm=[RS.ARM_EMPTY] * RS.ARMOURY_N, cls=cls, ship=dict(sh),
+                       docked=docked, jfuel=jfuel, sfuel=sfuel, hurt=list(hu), spk=spk, sid=sid,
+                       sfac=sfac, msn=Msn(m), mask=RS.CLASSES[cls]["mask"])
+        c["ship"]["hull"] = sh["hull"]
+        if op == "hurt" and docked:
+            c["hull_max"] = struct.unpack("<H", s.state(hmax_at, 2))[0]
+        TK.act(c, op, vals)
+        what = "%s %r, docked %d, hull %d, hold %r, jfuel %d sfuel %d, link %r, spk %x/%d/%d" % (
+            op, vals, docked, sh["hull"], [x for x in cells if x[1]], jfuel, sfuel, hu, spk, sid, sfac)
+        got = (RS.hold_of(s.state(hold, 2 * RS.CELLS)),
+               RS.ship_unpack(s.state(ship, RS.SHIP_SIZE))["hull"], s.state(jf, 1)[0], s.state(sf, 1)[0],
+               list(bytes(s.mu.mem_read(hurt_at, 2))), bytes(s.mu.mem_read(refit_at, 1))[0],
+               s.state(stand, 6))
+        want = (TK._cells(c), c["ship"]["hull"], c["jfuel"], c["sfuel"], c["hurt"], int(c["refit"]),
+                bytes(m[MS.O_STAND:]))
+        eq(got, want, "st_tact " + what)
+        lf = bytes(s.mu.mem_read(left_at, 1))[0]
+        w = bytes(s.mu.mem_read(word_at, 21)).split(b"\0")[0].decode("latin-1")
+        eq((lf & 4 and w) or None, c["said"], "the foot's word: " + what)
+        seen[op] += 1
+        seen["crate"] += op == "lose" and vals[0] in crates and any(i == vals[0] for i, _ in cells)
+        seen["floor"] += op == "lose" and vals[0] in (TK.R_JFUEL, TK.R_SFUEL) and \
+            c["said"] == TK.NOLOSS and (jfuel or sfuel)
+        seen["said"] += bool(c["said"])
+    check(min(seen["hurt"], seen["lose"]) >= 100 and min(seen["drain"], seen["rep"]) >= 40
+          and seen["crate"] >= 10 and seen["floor"] >= 10 and seen["said"] >= 250,
+          "the negatives' cases: %r" % seen)
+    return n
+
+
 def main():
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
     lst = Lst()
@@ -1689,6 +1800,7 @@ def main():
             nreq = requirement(ts, tlst, random.Random(0x20D3))
             check(nreq == 720, "the requirement's cases")     # (600 + 120 since 19.18.16)
             check(troll(ts, random.Random(0x3C14)) == 600, "the roll's cases")
+            check(negatives(ts, random.Random(0x3D3F)) == 500, "the negatives' cases")
         for c in cs:
             inventory(s, c, form)
             station(s, c, form, rnd=rnd)
@@ -1820,6 +1932,18 @@ def main():
             ("a class's stock utility not fitted", r"mov al, \[rd_cutil \+ bx \+ si\]", "st_tcond"),
             ("the kills uncounted", r"cmp \[es:RRST_RUN \+ RRRN_KILLS\], ax", "st_tcond")):
         red(timg, tlst, name, pat, after, lambda b: b"\x90" * len(b), tr)
+    # (REGULUS-SPEC 20.15) THE NEGATIVES: each floor and fence doctored away
+    ng = lambda s: negatives(s, random.Random(0x3D40), 300)  # noqa: E731
+    nop = lambda b: b"\x90" * len(b)                         # noqa: E731
+    for name, pat, after, new in (
+            ("a CRATE lost (the mission goods' skip gone)", r"jnz \.no", "st_tlose", nop),
+            ("JUMP FUEL below its lane (the floor gone)", r"sub al, RRTK_JFFLOOR", "st_tlose", nop),
+            ("SUB FUEL below 2 units (the floor gone)", r"sub al, RRTK_SFFLOOR", "st_tlose", nop),
+            ("a hurt's last point taken (the floor gone)", r"dec dx", "st_thurt", nop),
+            ("a hurt in flight written to the record", r"jne \.dk", "st_thurt",
+             lambda b: b"\xEB" + b[1:]),
+            ("rep SPK's word unsaid", r"jmp st_tsayn", "st_tact", nop)):
+        red(timg, tlst, name, pat, after, new, ng)
     def lv3(s):                         # (wider: the bar bites only on a counted,
         r = random.Random(5)            # non-empty subspace tank, and 16 leaves
         for c in (cs * 3)[:48]:         # can draw none - RR_SIMVER 42's STATE

@@ -231,6 +231,15 @@ OPS = {
                                         # faction's standing REP_BAR + 1 (the fine)
     "roll":     (0x3C, "L", True),      # (20.14) THE ROLL: a choice's LAST op, its
                                         # outcomes a body of `L` bytes (`-> ROLL`)
+    # (20.15, RR_ABI 148) THE NEGATIVE OUTCOMES
+    "hurt":     (0x3D, "b", True),      # the hull - N% of its max, never its last
+                                        # point (docked the record; in flight
+                                        # RRSL_HURT, FLT's EVT_HURT); HULL -N%
+    "drain":    (0x3E, "b", True),      # the shields - N% (in flight RRSL_HURT;
+                                        # docked nothing): only with a `fight`
+    "lose":     (0x3F, "rv", True),     # v of resource r LOST, as much as there
+                                        # is: JFUEL to 1 lane, SFUEL to 2 units,
+                                        # mission goods never; said NAME -n
 }
 OPS["ifrep"] = (0x0A, "Fd", True)       # (24.10, M4R) standing F >= N (NOT TRUSTED)
 MSN_GREYS = {0x0F: "ALREADY TAKEN", 0x10: "NO PLACE FOR IT"}  # canmsn's other greys
@@ -246,8 +255,8 @@ assert len(BYCODE) == len(OPS), "two ops share a code"
 # and utility, written with '_' for a space; EFFECTS and CRATE (the
 # background's and a mission's) are never a resource.
 import rrship as _RS    # noqa: E402
-R_CR, R_JFUEL, R_MCARGO = 0xFF, 0xFE, 0xFD
-R_RUN = R_MCARGO        # the lowest of the run's own quantities (24.11)
+R_CR, R_JFUEL, R_MCARGO, R_SFUEL = 0xFF, 0xFE, 0xFD, 0xFC
+R_RUN = R_SFUEL         # the lowest of the run's own quantities (24.11; 20.15)
 JF_LANE = 10            # a lane of jump fuel in tank units (rrstn STN_LANEF)
 THINGS = _RS.ITF_PART | _RS.ITF_WEAPON | _RS.ITF_UTIL
 RES = {it["name"].replace(" ", "_"): (i, True) for i, it in enumerate(_RS.ITEMS)
@@ -257,9 +266,22 @@ RES["CR"] = (R_CR, True)                # the run's credits (RRRN_CREDITS)
 RES["JFUEL"] = (R_JFUEL, True)          # jump fuel in LANES (REGULUS-SPEC 22.10, RR_ABI
                                         # 114; has/take 24.11, RR_ABI 138)
 RES["MCARGO"] = (R_MCARGO, True)        # (24.11) the talk's mission's crate I_MSN<slot>
+RES["SFUEL"] = (R_SFUEL, True)          # (20.15) SUBSPACE fuel in units: `lose`'s alone
+                                        # (iffuel, takefuel and givefuel the rest)
 RESNAME = {i: (n if i >= R_RUN else _RS.ITEMS[i]["name"]) for n, (i, _) in RES.items()}
 RES_MAXN = 999                          # a trade good's amount (a hold holds 320 at most)
 THING_MAXN = 8                          # a thing's: stack 1, an armoury of 8 (20.13.1)
+# (20.15, RR_ABI 148) THE NEGATIVE OUTCOMES: the caps --check holds a
+# shipped talk to (placeholders under the balance pass), the floors the
+# engine keeps, the words the foot says
+HURT_CAP, DRAIN_CAP = 30, 100           # `hurt N`, `drain N`: N% at most
+HURT_MAX = 100                          # the engine's clamp (rrsim.HURT_MAX)
+LOSE_THING = 1                          # `lose THING n`: n at most
+JF_FLOOR, SF_FLOOR = 1, 2               # `lose`: JFUEL leaves a lane, SFUEL 2 units
+F_SPK = 0xFF                            # `rep SPK D`: the SPEAKER's faction
+SPK_MIN = -2                            # ...D at least
+NOLOSS = "NOTHING TO LOSE"
+SAID_HULL, SAID_JF, SAID_SF, SAID_REP = "HULL", "JUMP FUEL", "SUB FUEL", "STANDING"
 LEFT = "SHIP FULL: SOME LEFT"           # (20.13.1) a give that did not fit, said
 V_FIT = 0x8000                          # (20.13.1) an amount's INSTALL mode: `give
                                         # THING n fit`, `room THING n fit`
@@ -469,6 +491,11 @@ def parse_ops(s, where):
             raise SystemExit("%s: %s takes %d operand(s)" % (where, name, len(kinds)))
         vals = []
         for k, a in zip(kinds, args):
+            if k == "F" and a.upper() == "SPK":     # (20.15) the speaker's
+                if name != "rep":
+                    raise SystemExit("%s: SPK is rep's alone" % where)
+                vals.append(F_SPK)
+                continue
             if k == "F":                    # (24.10) a faction by its word
                 if a.upper() not in FACWORDS:
                     raise SystemExit("%s: no faction %r (%s)" % (where, a, ", ".join(FACWORDS)))
@@ -506,6 +533,8 @@ def parse_ops(s, where):
             if k == "r":
                 if a not in RES:
                     raise SystemExit("%s: no resource %r (%s)" % (where, a, ", ".join(sorted(RES))))
+                if RES[a][0] == R_SFUEL and name != "lose":
+                    raise SystemExit("%s: SFUEL is lose's alone (iffuel, takefuel, givefuel)" % where)
                 vals.append(RES[a][0])
                 continue
             if k == "v" and name == "room" and vals[0] >= R_JFUEL:
@@ -855,11 +884,74 @@ def ctx_new(**kw):
              # dice's mix), kills (RRRN_KILLS) and HERE's danger tier, for
              # ifkills / iftier; `force` outcomes (1..4) the next rolls take
              # instead of the dice (--play's roll=N, a test's every outcome)
-             jumps=0, kills=0, tier=0, force=None)
+             jumps=0, kills=0, tier=0, force=None,
+             # (20.15) the NEGATIVES: the link's RRSL_HURT (in flight: hull %,
+             # shields %); docked the record's hull, its derived maximum (None:
+             # rrship's) and REFIT; the speaker (st_tspk, st_tsid) and the
+             # speaking station's faction, for `rep SPK`
+             hurt=None, hull_max=None, refit=False, spk=0, sid=0, sfac=0)
     c.update(kw)
     if c["ship"] is None:
         c["ship"] = _RS.ship_fresh(c["cls"])
+    if c["hurt"] is None:
+        c["hurt"] = [0, 0]
     return c
+
+
+def spk_faction(c):
+    """(20.15) `rep SPK`'s faction: a STATION speaking (its mission talk too)
+    the station's; a PILOT the pilot's (rrfac.PILOT_FAC by id, past the
+    table the first's); anyone else none (0: nothing)"""
+    k = c["spk"] & 0x7F
+    if k == 1:                              # RRTS_STN
+        return c["sfac"]
+    if k & 2:                               # RRTS_PILOT
+        pf = rrfac.PILOT_FAC
+        return pf[c["sid"] if c["sid"] < len(pf) else 0]
+    return 0
+
+
+def hurt(c, kind, n):
+    """(20.15) HURT (kind 0) and DRAIN (1): N clamped to HURT_MAX. In flight
+    the link's byte, saturating at HURT_MAX (FLT applies it: rrsim.apply_hurt).
+    Docked a DRAIN is nothing, a HURT the record's hull less N% of its
+    derived maximum, never its last point, and REFIT. HURT said HULL -N%"""
+    n = min(n, HURT_MAX)
+    if not c["docked"]:
+        c["hurt"][kind] = min(HURT_MAX, c["hurt"][kind] + n)
+    elif kind == 0:
+        mx = c["hull_max"]
+        if mx is None:
+            p, u, t = _RS.ship_clean(c["ship"])
+            mx = _RS.derive_fields(c["ship"]["cls"], p, 0, u, t)["hull_max"]
+        h = c["ship"]["hull"]
+        c["ship"]["hull"] = h - min(n * mx // 100, max(0, h - 1))
+        c["refit"] = True
+    if kind == 0:
+        c["said"] = "%s -%d%%" % (SAID_HULL, n)
+
+
+def lose(c, r, n):
+    """(20.15) LOSE: as much of r as there is, up to n - JFUEL to JF_FLOOR
+    lanes, SFUEL to SF_FLOOR units, a MISSION good (I_MSN0 .., CRATE,
+    EFFECTS, ITF_MISSION | ITF_KEEP) and the run's other quantities never.
+    Said NAME -n; nothing lost NOTHING TO LOSE"""
+    k, word = 0, None
+    if r == R_JFUEL:
+        k = min(n, max(0, c.get("jfuel", 0) // JF_LANE - JF_FLOOR))
+        c["jfuel"] = c.get("jfuel", 0) - k * JF_LANE
+        word = SAID_JF
+    elif r == R_SFUEL:
+        k = min(n, max(0, c.get("sfuel", 0) - SF_FLOOR))
+        c["sfuel"] = c.get("sfuel", 0) - k
+        word = SAID_SF
+    elif r < _RS.I_MSN0 and not _RS.ITEMS[r]["flags"] & (_RS.ITF_MISSION | _RS.ITF_KEEP):
+        import rrship
+        k = min(n, have(c, r))
+        if k:
+            c["hold"], c["arm"] = rrship.hold_take(_cells(c), r, k, c["arm"])
+        word = _RS.ITEMS[r]["name"][:10]
+    c["said"] = "%s -%d" % (word, k) if k else NOLOSS
 
 
 def in_hash(gseed, k):
@@ -1026,6 +1118,17 @@ def act(c, name, vals):
         c["sfuel"] = min(c.get("scap", 255), c.get("sfuel", 0) + vals[0])
     elif name == "takefuel":
         c["sfuel"] = max(0, c.get("sfuel", 0) - vals[0])
+    elif name in ("hurt", "drain"):         # (20.15) the hull, the shields
+        hurt(c, name == "drain", vals[0])
+    elif name == "lose":                    # (20.15) lost, with the floors
+        lose(c, vals[0], amount(c, vals[1]))
+    elif name == "rep" and vals[0] == F_SPK:    # (20.15) the speaker's standing
+        f = spk_faction(c)
+        if 1 <= f <= 6:
+            if c.get("msn") is not None:
+                c["msn"].act(c, "rep", [f, vals[1]])
+            if vals[1] & 0x80:
+                c["said"] = "%s -%d" % (SAID_REP, 256 - vals[1])
     elif name == "upgrade":                 # (20.13.2) a grade, free
         v, ok = _RS.ship_upgrade(_view(c), vals[0])
         c["ship"] = v["ship"]
@@ -1309,6 +1412,12 @@ def check(talks=None, quiet=False, drafts=False):
     rep = []
     for t in talks:
         names = {nd["name"]: nd for nd in t["nodes"]}
+        docks = set()                           # (20.15) the nodes a `dock` is
+        for _ in range(len(names) + 1):         # reachable from
+            for nd in t["nodes"]:
+                if any(v2["to"] in docks or any(n == "dock" for n, _ in v2["ops"])
+                       for c0 in nd["choices"] for v2 in variants(c0)):
+                    docks.add(nd["name"])
         if not t["nodes"]:
             bad.append("%s: no nodes" % t["name"])
             continue
@@ -1333,9 +1442,11 @@ def check(talks=None, quiet=False, drafts=False):
                     bad.append("%s.%s: mission without its canmsn" % (t["name"], nd["name"]))
                 if any(n in ENDS for n, _ in c["ops"]) and c["to"] != "END":
                     bad.append("%s.%s: %s ends the talk: -> END" % (t["name"], nd["name"], c["label"]))
-                if [n for n, _ in c["ops"]].count("takecr") and not any(
-                        n == "ifcr" for n, _ in c["ops"]):
-                    bad.append("%s.%s: takecr without ifcr" % (t["name"], nd["name"]))
+                if [n for n, _ in c0["ops"]].count("takecr") and not any(
+                        n == "ifcr" for n, _ in c0["ops"]):     # (20.15: an outcome's is a
+                    bad.append("%s.%s: takecr without ifcr" % (t["name"], nd["name"]))  # FORCED loss)
+                bad += ["%s.%s: %s" % (t["name"], nd["name"], x)
+                        for x in negative_bad(c, nd, docks, drafts)]
                 for n, v in c["ops"]:               # (22.16.2) TF_TAKEN is the site's
                     f = (v[0] if v else None) if isinstance(v, (tuple, list)) else v
                     if n in ("set", "clear", "ifflag", "ifnot") and f == TF_TAKEN and (
@@ -1445,6 +1556,41 @@ def check(talks=None, quiet=False, drafts=False):
     return rep
 
 
+def negative_bad(c, nd, docks, drafts=False):
+    """(20.15) a choice (one variant) as the NEGATIVES' rules refuse it: a
+    `hurt` past HURT_CAP or before a reachable `dock` (in flight its link
+    value would be dropped at the mode change), a `drain` past DRAIN_CAP or
+    with no `fight` after it, a `lose` of MCARGO, CR, a mission good or a
+    thing past LOSE_THING, a `rep SPK` past SPK_MIN or where nobody speaks"""
+    out = []
+    names = [n for n, _ in c["ops"]]
+    lab = shown(c["label"])
+    for i, (n, v) in enumerate(c["ops"]):
+        if n == "hurt":
+            if not 1 <= v[0] <= HURT_CAP and not drafts:
+                out.append("%s: hurt %d, 1..%d" % (lab, v[0], HURT_CAP))
+            if "dock" in names[i:] or c["to"] in docks:
+                out.append("%s: hurt before a dock it can reach" % lab)
+        elif n == "drain":
+            if not 1 <= v[0] <= DRAIN_CAP:
+                out.append("%s: drain %d, 1..%d" % (lab, v[0], DRAIN_CAP))
+            if "fight" not in names[i:]:
+                out.append("%s: drain with no fight after it" % lab)
+        elif n == "lose":
+            if v[0] in (R_MCARGO, R_CR) or (v[0] < R_RUN and _RS.ITEMS[v[0]]["flags"]
+                                             & (_RS.ITF_MISSION | _RS.ITF_KEEP)):
+                out.append("%s: lose %s (mission goods are never lost; credits are takecr's)"
+                           % (lab, RESNAME.get(v[0]) or _RS.ITEMS[v[0]]["name"]))
+            elif v[0] < R_RUN and is_thing(v[0]) and v[1] > LOSE_THING:
+                out.append("%s: lose %s %d, a thing %d at most" % (lab, RESNAME[v[0]], v[1], LOSE_THING))
+        elif n == "rep" and v[0] == F_SPK:
+            if (v[1] - 256 if v[1] & 0x80 else v[1]) < SPK_MIN:
+                out.append("%s: rep SPK %d, %d at least" % (lab, v[1] - 256, SPK_MIN))
+            if nd.get("who") == "none":
+                out.append("%s: rep SPK where nobody speaks (who none)" % lab)
+    return out
+
+
 def variants(c):
     """(20.14) a choice as --check walks it: itself; a ROLL's, one choice an
     outcome - the choice's ops before the roll, then the outcome's actions,
@@ -1542,6 +1688,10 @@ def emit_inc(talks=None):
          "RRTK_W0 equ %d" % WIDTHS[0], "RRTK_W1 equ %d" % WIDTHS[1],
          "RRTK_RCR equ %d" % R_CR, "RRTK_RJFUEL equ %d" % R_JFUEL,    # (20.13) resources
          "RRTK_RMCARGO equ %d" % R_MCARGO,      # (24.11) the talk's mission's crate
+         "RRTK_RSFUEL equ %d" % R_SFUEL,        # (20.15) the negatives: `lose SFUEL`,
+         "RRTK_FSPK equ %d" % F_SPK,            # `rep SPK`, the engine's clamp
+         "RRTK_HURTMAX equ %d" % HURT_MAX,      # and the floors
+         "RRTK_JFFLOOR equ %d" % JF_FLOOR, "RRTK_SFFLOOR equ %d" % SF_FLOOR,
          "RRTK_WLOG equ %d" % REASONS.index(REASON["canmsn"]),     # (24.11) canmsn's
          "RRTK_WTAKEN equ %d" % REASONS.index(MSN_GREYS[0x0F]),    # greys, and has
          "RRTK_WNOPL equ %d" % REASONS.index(MSN_GREYS[0x10]),     # MCARGO's
@@ -1561,6 +1711,9 @@ def emit_inc(talks=None):
     L.append("%macro RRTK_FTABLES 0")
     L.append("rrtk_fstn:  db " + ", ".join(str(a) for a, _ in ft) + "  ; a faction's station HAIL1")
     L.append("rrtk_fpar:  db " + ", ".join(str(b) for _, b in ft) + "  ; ...and its parley")
+    L.append("RRTK_PFTABLE")
+    L.append("%endmacro")
+    L.append("%macro RRTK_PFTABLE 0")         # (20.15: STN's `rep SPK` alone)
     L.append("rrtk_pfac:  db " + ", ".join(str(f) for f in rrfac.PILOT_FAC) + "  ; a pilot's faction, by id")
     L.append("%endmacro")
     for n, (c, k, g) in sorted(OPS.items(), key=lambda x: x[1][0]):
@@ -1913,11 +2066,92 @@ def selfcheck():
             assert why in str(e), (src, e)
         else:
             raise AssertionError("a red arm passed: " + src)
+    negatives_selfcheck(talks)
     faction_talks(talks)
     check(load(drafts=True), quiet=True, drafts=True)   # the drafts: graphs and pages
     print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, thirty red arms and the roll's six, the "
           "player's refusal, the requirement, the things granted, taken bare first and installed, "
           "the ship's upgrades, the intel (21.15.3), the sites (22.14) and the factions' tables" % (len(talks), sum(len(v) for v in nodes.values())))
+
+
+def negatives_selfcheck(talks):
+    """(20.15) the NEGATIVES' laws, and their red arms"""
+    global JF_FLOOR
+    import copy
+    import io
+    import contextlib
+    F, CR8 = _RS.I_FOOD, _RS.I_CRATE
+    c = ctx_new(hold=[(F, 5), (CR8, 1), (_RS.I_MSN0 + 2, 1)])
+    lose(c, F, 3)
+    assert c["said"] == "FOOD -3" and have(c, F) == 2, c
+    lose(c, F, 9)                                   # as much as there is
+    assert c["said"] == "FOOD -2" and have(c, F) == 0, c
+    lose(c, F, 1)
+    assert c["said"] == NOLOSS, c
+    for r in (CR8, _RS.I_MSN0 + 2, _RS.I_EFFECTS):  # MISSION GOODS NEVER
+        lose(c, r, 1)
+        assert c["said"] == NOLOSS and [x for x in c["hold"] if x[1]] == [
+            (CR8, 1), (_RS.I_MSN0 + 2, 1)], (r, c)
+    c = ctx_new(jfuel=35, sfuel=9)
+    lose(c, R_JFUEL, 9)                             # 3 lanes: 2 go, one stays
+    assert c["jfuel"] == 15 and c["said"] == "JUMP FUEL -2", c
+    lose(c, R_JFUEL, 1)
+    assert c["jfuel"] == 15 and c["said"] == NOLOSS, c
+    lose(c, R_SFUEL, 50)
+    assert c["sfuel"] == SF_FLOOR and c["said"] == "SUB FUEL -7", c
+    c = ctx_new(docked=False, hurt=[90, 0])         # in flight: the link, saturating
+    act(c, "hurt", [30])
+    act(c, "drain", [100])
+    assert c["hurt"] == [HURT_MAX, 100] and c["said"] == "HULL -30%" and c["ship"]["hull"] == 150, c
+    c = ctx_new(hull_max=200)                       # docked: the record, the floor
+    c["ship"]["hull"] = 5
+    act(c, "hurt", [30])
+    assert c["ship"]["hull"] == 1 and c["refit"] and c["hurt"] == [0, 0], c
+    act(c, "drain", [50])
+    assert c["ship"]["hull"] == 1 and c["hurt"] == [0, 0], c
+    assert spk_faction(ctx_new(spk=1, sfac=4)) == 4 and spk_faction(ctx_new(spk=0x81, sfac=4)) == 4
+    assert spk_faction(ctx_new(spk=2, sid=11)) == rrfac.PILOT_FAC[11] and spk_faction(ctx_new(spk=0)) == 0
+    assert spk_faction(ctx_new(spk=2, sid=99)) == rrfac.PILOT_FAC[0]
+    assert all(len(w) + 5 <= 20 for w in (SAID_HULL, SAID_JF, SAID_SF, SAID_REP)) and len(NOLOSS) <= 20
+    assert max(len(it["name"]) for it in _RS.ITEMS if it) <= 10   # NAME -999: 15 cells
+    # RED ARM: the jump tank's floor gone strands the run (no lane left)
+    JF_FLOOR, keep = 0, JF_FLOOR
+    try:
+        c = ctx_new(jfuel=20)
+        lose(c, R_JFUEL, 5)
+        assert c["jfuel"] < JF_LANE, "a red arm passed: lose JFUEL with no floor"
+    finally:
+        JF_FLOOR = keep
+    for src, why in (("take SFUEL 2", "lose's alone"), ("ifrep SPK 1", "rep's alone"),
+                     ("lose SOUP 1", "no resource")):
+        try:
+            parse_ops(src, "red")
+        except SystemExit as e:
+            assert why in str(e), (src, e)
+        else:
+            raise AssertionError("a red arm passed: " + src)
+    one = lambda t, ops, to="END": t[0]["nodes"][0]["choices"][0].update(ops=ops, to=to)  # noqa: E731
+    nd0 = talks[0]["nodes"][0]["name"]
+    for arm, why in ((lambda t: one(t, [("hurt", [10]), ("dock", [])]), "before a dock"),
+                     (lambda t: one(t, [("hurt", [40])], nd0), "1..30"),
+                     (lambda t: one(t, [("drain", [100]), ("leave", [])]), "no fight after"),
+                     (lambda t: one(t, [("fight", []), ("drain", [100])]), "no fight after"),
+                     (lambda t: one(t, [("lose", [R_MCARGO, 1])]), "never lost"),
+                     (lambda t: one(t, [("lose", [_RS.I_CRATE, 1])]), "never lost"),
+                     (lambda t: one(t, [("lose", [RES["LURCHER"][0], 2])]), "a thing 1"),
+                     (lambda t: one(t, [("rep", [F_SPK, 0xFD])]), "-2 at least"),
+                     (lambda t: (one(t, [("rep", [F_SPK, 0xFF])]),
+                                 t[0]["nodes"][0].update(who="none")), "nobody speaks")):
+        bt = copy.deepcopy(talks)
+        arm(bt)
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                check(bt, quiet=True)
+        except SystemExit:
+            assert why in out.getvalue(), (why, out.getvalue())
+        else:
+            raise AssertionError("a red arm passed: " + why)
 
 
 def START(name, node=None):

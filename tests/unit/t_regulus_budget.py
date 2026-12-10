@@ -402,7 +402,7 @@ STORE_KB = (15,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
             "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
             "2026-12-09): +112, HAILS' BARRED talk - 14,432 bytes")
-STN_BYTES = (56749, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (57213, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -410,7 +410,12 @@ STN_BYTES = (56749, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "before RR_ABI 146). The talk rolls' R2-R4 (REGULUS-SPEC 20.14) "
              "are expected to raise this by ~830 - a raise names its bytes "
              "here, as TLK's did. RR_ABI 147 (F1, 12.7.13.1): +18, STN's "
-             "export row to FLT 10, verb 6's word 2, RRC_LSTN 6 - 56,749")
+             "export row to FLT 10, verb 6's word 2, RRC_LSTN 6 - 56,749. "
+             "RR_ABI 148 (the talk rolls' R2-R3, 20.15): +464, the "
+             "negatives - st_thurt (hurt, drain: the link in flight, the "
+             "record docked), st_tlose (the floors, the mission goods' "
+             "fence), st_tsayn and rep SPK's speaker, their five words and "
+             "rrtk_pfac's 19 (SCR's table, held here too) - 57,213")
 
 
 def shl_map(src, rrgen):

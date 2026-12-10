@@ -1637,8 +1637,47 @@ st_tact:
     je st_tmstep
     cmp al, RRTO_BOARD          ; (24.9) BOARD N
     je st_tbrd
-    cmp al, RRTO_REP            ; (24.10) REP F D
+    cmp al, RRTO_HURT           ; (20.15) HURT N, DRAIN N
+    je st_thurt
+    cmp al, RRTO_DRAIN
+    je st_thurt
+    cmp al, RRTO_LOSE           ; (20.15) LOSE R N
+    je st_tlose
+    cmp al, RRTO_REP            ; (24.10) REP F D; (20.15) F SPK the speaker's
     jne .a11
+    cmp bl, RRTK_FSPK
+    jne .rp
+    mov al, [st_tspk]           ; THE SPEAKER'S FACTION: a station's (its
+    mov bl, [st_sfac]           ; mission talk's too); a pilot's (rrtk_pfac
+    and al, 7Fh                 ; by id, past the table the first's); else
+    cmp al, RRTS_STN            ; none (0: ms_rep does nothing)
+    je .rq
+    test al, RRTS_PILOT
+    mov bl, 0
+    jz .rq
+    mov bl, [st_tsid]
+    cmp bl, RRTK_NPID
+    jb .rf
+    xor bl, bl
+.rf:
+    push bx
+    xor bh, bh
+    mov al, [rrtk_pfac + bx]
+    pop bx
+    mov bl, al
+.rq:
+    call .rp                    ; (keeps BX)
+    or bh, bh                   ; A LOSS, SAID: STANDING -n
+    jns .ok
+    dec bl
+    cmp bl, 6
+    jae .ok
+    mov al, bh
+    neg al
+    xor ah, ah
+    mov si, st_s_trep
+    jmp st_tsayn
+.rp:
     mov al, bl
     mov ah, bh
     call ms_rep
@@ -1671,6 +1710,181 @@ st_tact:
 .ok:
     clc
     ret
+
+; st_thurt - (REGULUS-SPEC 20.15) AL = HURT or DRAIN, BL = N (a percent, at
+; most RRTK_HURTMAX), ES = STATE. IN FLIGHT the link's RRSL_HURT byte (the
+; hull's, the shields'), saturating at RRTK_HURTMAX - FLT's next tick
+; records EVT_HURT and applies it (fl_hlink, 12.12). DOCKED a DRAIN is
+; nothing; a HURT takes N% of the derived maximum (st_pstat's RRST_DSTAT)
+; off the record's hull, never its last point, RRSL_REFIT 1 (the LEAVE
+; applies the record) and the cockpit (st_pstat again). A HURT said: HULL
+; -N%. CF=0
+st_thurt:
+    cmp bl, RRTK_HURTMAX
+    jbe .a
+    mov bl, RRTK_HURTMAX
+.a:
+    xor bh, bh
+    cmp byte [es:RRST_RUN + RRRN_DOCK], 0
+    jne .dk
+    mov es, [rr_ctx + RRC_SCENE]
+    mov di, RRSL + RRSL_HURT
+    cmp al, RRTO_HURT
+    je .f
+    inc di
+.f:
+    mov ah, bl
+    add ah, [es:di]             ; (at most 200: no carry)
+    cmp ah, RRTK_HURTMAX
+    jbe .f1
+    mov ah, RRTK_HURTMAX
+.f1:
+    mov [es:di], ah
+    jmp short .say
+.dk:
+    cmp al, RRTO_HURT
+    jne .x
+    push bx
+    call st_pstat               ; (RRST_DSTAT: the derived maximum)
+    pop ax
+    push ax
+    mov es, [rr_ctx + RRC_STATE]
+    mul word [es:RRST_DSTAT + FSS_hull_max]
+    mov cx, 100
+    div cx                      ; AX = the damage
+    mov di, RRST_RUN + RRRN_SHIP + RRSH_HULL
+    mov dx, [es:di]
+    or dx, dx                   ; THE FLOOR: at most the hull less 1
+    jz .s
+    dec dx
+    cmp ax, dx
+    jbe .s0
+    xchg ax, dx
+.s0:
+    sub [es:di], ax
+.s:
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_REFIT], 1
+    call st_pstat               ; (the cockpit's hull)
+    pop bx
+    mov al, RRTO_HURT
+.say:
+    cmp al, RRTO_HURT
+    jne .x
+    mov ax, bx
+    mov si, st_s_thull
+    call st_tsayn.w
+    mov byte [di], '%'
+    inc di
+    jmp st_tlearn.z
+.x:
+    clc
+    ret
+
+; st_tlose - (REGULUS-SPEC 20.15) LOSE: BL = a resource, DX = the units
+; (resolved), ES = STATE. As much as there is, up to DX: JUMP FUEL to
+; RRTK_JFFLOOR lanes (st_tjfuel's take), SUB FUEL to RRTK_SFFLOOR units
+; (st_tsub's), an item through st_tgood's take (bare first) - but never a
+; MISSION GOOD (I_MSN0 and past - MCARGO, the armoury's instances, CR - nor
+; ITF_MISSION, ITF_KEEP: CRATE, EFFECTS), whatever --check let by. Said NAME
+; -n; nothing lost, NOTHING TO LOSE. CF=0, clobbers all but DS
+st_tlose:
+    mov cx, dx
+    cmp bl, RRTK_RSFUEL
+    jne .j
+    mov al, [es:RRST_NAV + FNV_SFUEL]
+    sub al, RRTK_SFFLOOR
+    jbe .no
+    call .min
+    mov bl, al
+    push ax
+    mov al, RRTO_TAKEFUEL
+    call st_tsub
+    pop ax
+    mov si, st_s_tsub
+    jmp short st_tsayn
+.j:
+    cmp bl, RRTK_RJFUEL
+    jne .i
+    mov al, [es:RRST_NAV + FNV_JFUEL]
+    xor ah, ah
+    mov dl, STN_LANEF
+    div dl                      ; AL = the lanes
+    sub al, RRTK_JFFLOOR
+    jbe .no
+    call .min
+    push ax
+    xchg ax, dx
+    mov al, RRTO_TAKE
+    call st_tjfuel
+    pop ax
+    mov si, st_s_tjmp
+    jmp short st_tsayn
+.i:
+    cmp bl, STN_IMSN0           ; MISSION GOODS NEVER (and the run's own)
+    jae .no
+    call st_item
+    test byte [si + 15], ITF_MISSION | ITF_KEEP
+    jnz .no
+    push si
+    push cx
+    call st_thave               ; (keeps BX)
+    pop cx
+    pop si
+    jmp short .it
+.no:
+    mov si, st_s_tnone
+    mov di, st_s_tlrn
+    call st_tsword.cp
+    jmp st_tlearn.z
+.min:                           ; AL = what can go -> AX = it, at most CX
+    xor ah, ah
+.it0:
+    cmp ax, cx
+    jbe .m
+    mov ax, cx
+.m:
+    ret
+.it:
+    jcxz .no
+    or ax, ax
+    jz .no
+    call .it0
+    push si
+    push ax
+    mov dx, ax
+    mov al, RRTO_TAKE
+    call st_tgood
+    pop ax
+    pop si
+;   (falls into st_tsayn)
+
+; st_tsayn - the foot's word NAME -n (20.15): SI = the NAME (NUL-ended, 10
+; cells at most - an item's row NUL-padded), AX = n; st_tleft 4. CF=0.
+; st_tsayn.w: the word, DI past it, not ended
+st_tsayn:
+    call .w
+    jmp st_tlearn.z
+.w:
+    push ax
+    mov di, st_s_tlrn
+    mov cx, 10
+.c:
+    lodsb
+    or al, al
+    jz .d
+    mov [di], al
+    inc di
+    loop .c
+.d:
+    mov word [di], ' -'
+    inc di
+    inc di
+    pop ax
+    push di
+    call st_d16                 ; (SI the digits)
+    pop di
+    jmp st_tsword.cp
 
 ; st_tlearn - (21.15.3) LEARN: BL = the kinds, BH = WHERE, ES = STATE. The
 ; node they name (in_pick) granted them (in_grant: NAV resolves it, 21.15.5);
@@ -2773,6 +2987,12 @@ st_s_tmax:  db 'UPGRADE AT ITS MAX', 0 ; (20.13.2: an upgrade with no grade left
 st_s_tnew:  db 'NOTHING NEW', 0        ; (21.15.3: a learn that named no node)
 st_s_tsaid: db 'CHART: ', 0, 'PRICES: ', 0 ; (21.15.3, by kind; SITE(S): st_tsword)
 st_s_tsits: db ' SITES', 0          ; (22.14: NAME: n SITES)
+st_s_thull: db 'HULL', 0            ; (20.15) the negatives' words: NAME -n
+st_s_tjmp:  db 'JUMP FUEL', 0
+st_s_tsub:  db 'SUB FUEL', 0
+st_s_trep:  db 'STANDING', 0
+st_s_tnone: db 'NOTHING TO LOSE', 0
+RRTK_PFTABLE                        ; (20.15) rrtk_pfac: `rep SPK`'s pilot
 st_s_tlrn:  times 21 db 0               ; ...the word made: 20 cells at most
 st_s_thlp:  db ' HELPED', 0     ; (20.14: a utility that raised a roll's pick)
 ST_THLPN    equ $ - st_s_thlp

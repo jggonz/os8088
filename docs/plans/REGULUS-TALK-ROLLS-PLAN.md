@@ -398,34 +398,46 @@ turn it red.
     trip and the run's RAM still loads (host half run in R1; the row in
     the final pass).
 
-### Wave R2 - HULL, and SHIELD WITH A FIGHT (`EVT_HURT`, `RR_SIMVER` 55)
-- [ ] SPEC 20.14 and 17.14 amended: the event, `RRSL_HURT`, the docked
-  write, the floor, the breach, the drain-with-fight rule.
-- [ ] `rrsim` (`EVT_HURT`, `apply_hurt`), `rrnav`'s hook; FLT take, record,
-  apply; TLK `hurt`, `drain`, the strip.
-- [ ] Content: EVMINES, EVLOCKER's trap, EVSTORM's punch, the bluffs' engage
-  outcome with `drain`.
-- [ ] Checks:
+### Wave R2 - HULL, and SHIELD WITH A FIGHT (BUILT, `RR_ABI` 148, `RR_SIMVER` 55: SPEC 12.12, 20.15)
+- [x] SPEC 12.12 (the event) and 20.15 (the ops): `RRSL_HURT`, the docked
+  write, the floor, the breach by the existing rule, the drain-with-fight
+  rule. *As built*: `RRSL_HURT` is SCENE's link bytes 53-54 (hull %,
+  shields %), the spare after `RRSL_INTEL`, so `RRSL_SIZE` stays 70.
+- [x] `rrsim` (`EVT_HURT` 16, `apply_hurt`, `system_fight`'s `hurt=`);
+  FLT's `fl_hlink`/`fl_hurt` (take, record, apply, before `fl_tlink`);
+  SHL's black box writes it; STN's `hurt`, `drain` and the word. (`rrnav`
+  needed nothing: it replays through `rrsim.apply_event`.)
+- [x] Content: EVMINES (a roll: clean, `hurt 10`, `hurt 25`; MASTHEAD
+  shifts it), EVSTORM's punch (clean, `hurt 15`), PARSCW's NO DEAL third
+  outcome AMBUSHED (`drain 100; fight`). EVLOCKER's trap was left for the
+  balance pass (content modest).
+- [x] Checks:
   - **`t_regulus_sim`**: `hurt-wren-s1.rrc` replays to its CRC. Red arms:
     the floor removed (hull 0); the event applied a tick late.
-  - **`t_regulus_talk`**: docked `hurt` writes the record, in flight only
-    the link. Red arm: an in-flight record write.
+  - **`t_regulus_civil`** (not `t_regulus_talk`, where FLT is): `fl_hlink`
+    against `apply_hurt` and `ring_events`; red arm the floor's `dec`.
+  - **`t_regulus_stn`** (where the engine is): docked `hurt` writes the
+    record, in flight only the link. Red arm: an in-flight record write.
   - **`--check`** refuses `hurt` before a reachable `dock`, and `drain` with
     no `fight`. Red arms: a fixture with each, passing.
 
-### Wave R3 - LOSE, STANDING, CREDITS
-- [ ] `lose` with its floors and the mission-goods skip; `rep SPK`; the
-  strip's words. (`takecr` exists.)
-- [ ] Content: EVMINES' lane, EVLOCKER's spoiled medicine, EVSTORM's wait
-  (`lose SFUEL`), GORDRILL, FEDSPEED's fine.
-- [ ] Checks:
+### Wave R3 - LOSE, STANDING, CREDITS (BUILT, `RR_ABI` 148: SPEC 20.15)
+- [x] `lose` with its floors and the mission-goods skip; `rep SPK`; the
+  strip's words (`NAME -n`, `NOTHING TO LOSE`, `STANDING -n`). `takecr`
+  exists; a FORCED loss is `takecr` in a roll's outcome (`--check` asks
+  `ifcr` of the choice's own ops only). `SFUEL` (0FCh) is a resource of
+  `lose`'s alone.
+- [x] Content: EVMINES' lane (GO AROUND `lose JFUEL 1`), EVSTORM's wait
+  (`lose SFUEL 3`), FEDSPEED's CONTEMPT (`takecr $0; rep SPK -1`).
+  EVLOCKER's spoiled medicine and GORDRILL were left for the balance pass.
+- [x] Checks:
   - **`rrtalk --selfcheck`**: `lose` takes what is there, `NOTHING TO LOSE`
     on an empty hold, JFUEL stops at 1 lane, SFUEL at 2; `lose MCARGO`
     refused. Red arms: the JFUEL floor removed strands a fixture run; `lose
     MCARGO` passes.
   - **`t_regulus_stn`**: `lose` against the reference over random holds that
-    include `I_MSN` crates. Red arm: the engine's skip removed takes a
-    crate.
+    include `I_MSN` crates, CRATE and EFFECTS. Red arm: the engine's skip
+    removed takes a crate; either floor removed.
 
 ### Wave R4 - TRACKER, JAM, then DEBT, STOLEN, AMMUNITION (REGULUS.SAV v15)
 - [ ] `RRRN_TALKX` at v15; SPEC 20.14 and 24's save table amended.

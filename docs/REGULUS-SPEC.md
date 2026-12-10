@@ -23716,6 +23716,9 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `upgrade` | 36h | u | a grade of SHIP UPGRADE u granted as OUTFIT buys it, free; at its max nothing, said (20.13.2) | built (`RR_ABI` 109) |
 | `fillsub` | 39h | - | the SUB tank filled to its capacity, the fuel event over (`EVT_TALK` 3, `RRTE_FILL` 4: the GAS CLOUD's answer, 17.8.2): ENDS | built (`RR_ABI` 132, `RR_SIMVER` 53) |
 | `roll` | 3Ch | L (a length, then the body) | the choice's LAST op: two to four outcomes, one PICKED by the draw of 20.14, its actions run and its node next | built (`RR_ABI` 144) |
+| `hurt` | 3Dh | n | the hull less n% of its maximum, never its last point (in flight `RRSL_HURT`, FLT's `EVT_HURT`; docked the record); said `HULL -n%` (20.15) | built (`RR_ABI` 148, `RR_SIMVER` 55) |
+| `drain` | 3Eh | n | the shields less n% - only with a `fight` after it (20.15) | built (`RR_ABI` 148) |
+| `lose` | 3Fh | r, v | as much of resource r as there is, up to v: JUMP FUEL to a lane, SUB FUEL (`SFUEL`, 0FCh) to 2 units, MISSION GOODS never; said `NAME -n` (20.15) | built (`RR_ABI` 148) |
 
 `rrtalk.py --check` REFUSES a reserved op in a shipped talk: the reference
 plays it, the guest has no code for it until its wave. A chance is a
@@ -24517,6 +24520,68 @@ and states - the picked outcome's actions, the help's bit and words; red
 arms: the lanes not mixed, a mod's delta never added, T = 0 not outcome
 1, a help unsaid, a class's stock utility not fitted, the kills
 uncounted); `t_regulus_budget` (TLK's byte ratchet at 18,118).
+
+### 20.15 THE NEGATIVE OUTCOMES: hurt, drain, lose, the speaker's standing (`RR_ABI` 148, `RR_SIMVER` 55; normative: `rrtalk.hurt`, `lose`, `spk_faction`; STN's `st_thurt`, `st_tlose`)
+
+The talk-rolls plan's R2 and R3 (plans/REGULUS-TALK-ROLLS-PLAN.md 5, 6):
+a talk may now COST something besides credits, so that a roll's bad
+outcome is a bad outcome. **Minor, always**: recoverable at the next dock,
+never lethal, never stranding the run, never touching MISSION CARGO, and
+always SAID in the foot (the strip's word, `st_s_tlrn` with `st_tleft` 4,
+as a `learn`'s - the last word a choice sets is the one said; `LEFT` and
+`MAXED` still come first). The caps are `--check`'s, placeholders under
+the balance pass; the floors are the engine's, whatever `--check` let by.
+
+| source | op | what it does | said |
+|---|---|---|---|
+| `hurt N` | 3Dh, db N | **in flight** N added to the link's `RRSL_HURT` hull byte (at 100 at most): FLT's next tick records `EVT_HURT` and takes N% of the hull's maximum, never its last point (12.12). **Docked** the same off the RECORD's hull (`RRSH_HULL`, the maximum `st_pstat`'s derived `RRST_DSTAT`), `RRSL_REFIT` 1 so LEAVE applies it, the cockpit's cell redrawn. N <= 30 (`HURT_CAP`) | `HULL -N%` |
+| `drain N` | 3Eh, db N | in flight N added to `RRSL_HURT`'s shields byte; docked nothing. **Only with a `fight` after it in the same choice or outcome**: the ambush starts with the shields down (FLT records `EVT_HURT` before the tick's `EVT_TALK`). The words must say what is coming (*"THEIR FIRST VOLLEY ... WILL TAKE YOUR SHIELDS"*), a review rule: no check reads intent | nothing: the fight is the word |
+| `lose R N` | 3Fh, db R, dw N | as much as there is, up to N: **JFUEL** in lanes, leaving **one lane** (`JF_FLOOR`), through `st_tjfuel`'s take; **SFUEL** (0FCh, `lose`'s alone - `iffuel`, `takefuel`, `givefuel` are the rest) in units, leaving **2** (`SF_FLOOR`), through `st_tsub`; an ITEM through `st_tgood`'s take (the bare first, 20.13.1). **A MISSION GOOD IS NEVER LOST**, twice over: `--check` refuses `lose MCARGO`, `CR` (a forced loss of credits is `takecr`) and any `ITF_MISSION`/`ITF_KEEP` item, and the engine takes nothing at `I_MSN0` and past (the crates, MCARGO, the armoury's instances) nor of an `ITF_MISSION`/`ITF_KEEP` row (CRATE, EFFECTS). A thing: N <= 1 | `FOOD -3`, `JUMP FUEL -1`, `SUB FUEL -3`; nothing lost `NOTHING TO LOSE` |
+| `rep SPK D` | 30h, db 0FFh, db D | `rep` (24.10) with the SPEAKER's faction: a station speaking (its mission talk too) the station's (`st_sfac`); a pilot the pilot's (`rrtk_pfac` by id, `rrfac.PILOT_FAC`; past the table the first's); anyone else none, and nothing happens. `SPK` is `rep`'s alone; D >= -2; refused on a `who none` node | a loss: `STANDING -n` |
+| `takecr V` | 20h | as before, at 0 at least. **A FORCED loss** (a fine taken, not offered) is `takecr` in a ROLL'S OUTCOME: `--check` asks `ifcr` only of the choice's own ops, so an outcome may take what is there. The text names the figure | the text's |
+
+**`--check`** refuses (and `--selfcheck` holds a red arm for each): a
+`hurt` before a `dock` it can reach - in its own ops or any node the
+choice can reach (a pending link byte would be dropped at the mode change);
+a `drain` with no `fight` after it; the losses above; SFUEL outside
+`lose`; `SPK` outside `rep`. A DELAY is not an outcome (the owner,
+plan 8 T5).
+
+**The words** are `NAME -n` (`st_tsayn`: the name, 10 cells at most - an
+item's row, NUL-padded - then ` -` and the number), so 15 cells at most.
+
+**State and versions.** No save version: `RRSL_HURT` is the link's
+(SCENE, bytes 53-54, taken by FLT's next tick), the rest writes what the
+run already holds (`RRRN_HOLD`, the NAV block's tanks and the record's,
+`RRSH_HULL`, `RRRN_STAND`). `RR_ABI` 147 -> **148** (three ops, a
+resource, `SPK`, `RRSL_HURT`); `RR_SIMVER` 54 -> **55** for `EVT_HURT`
+(12.12).
+
+**Content** (first draft, the owner edits the words): `EVMINES` - THREAD
+THE FIELD a roll, clean / `hurt 10` / `hurt 25` (MASTHEAD shifts it), GO
+AROUND `lose JFUEL 1`; `EVSTORM` - PUNCH THROUGH a roll, clean / `hurt
+15`, WAIT IT OUT `lose SFUEL 3`; `FEDSPEED` - THE SIGN IS HIDDEN's third
+outcome CONTEMPT, `takecr $0; rep SPK -1`; `PARSCW` - NO DEAL's third
+outcome AMBUSHED, `drain 100; fight`.
+
+**Bytes (MEASURED, `rrbudget`, 2026-12-10).** STN (slot M4) **56,749 ->
+57,213 (+464)**: `st_thurt`, `st_tlose`, `st_tsayn`, `rep SPK`'s speaker
+in `st_tact`, the five words and `rrtk_pfac`'s 19 bytes (SCR's table,
+expanded here too: `RRTK_PFTABLE`); the slot stays **56 KB** (131 bytes
+idle). FLT +122 (`fl_hlink`, `fl_hurt`), SHL +32 (F9's `EVT_HURT`). The
+talks 15,624 -> 15,808 bytes (+184); `REGULUS.ENC` 18,068 -> 18,481
+(+413). The plan guessed ~107 for STN's part: the words, the floors and
+the two paths of `hurt` are most of the difference.
+
+**Checks**: `rrtalk.py --selfcheck` (`negatives_selfcheck`: the floors,
+the fence, the words; red arms - the JFUEL floor gone strands the run, and
+`--check` passing each refused fixture); `t_regulus_stn` (`negatives`:
+500 random cases of `hurt`, `drain`, `lose` and `rep SPK` on the guest
+against `rrtalk`, docked and in flight - the hold, the hull, the tanks,
+the link, `RRSL_REFIT`, the standings and the word; red arms: a CRATE
+lost, either floor gone, a hurt's last point taken, a hurt in flight
+written to the record, `rep SPK`'s word unsaid); `t_regulus_civil` and
+`t_regulus_sim` (12.12); `t_regulus_budget` (STN's ratchet at 57,213).
 
 ## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3, `RR_ABI` 104; the fuel odds `GENVER` 7)
 
