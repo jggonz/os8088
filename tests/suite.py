@@ -4910,6 +4910,19 @@ SOAK = [
         "MISSIONS 1/6)",
         needs=("marty",),
         wants=("build/os8088-360.img", "build/regulus360.img")),
+    Row("regulus-mission-site", "soak", py("tests/regulusmsite.py"), 81.0,
+        "REGULUS-SPEC 24.4.5, 24.13 (MISSION SITES, RR_ABI 150) on CGA, a "
+        "lone Hercules and VGA: from a SYSTEM flight, the RUN block written "
+        "as accepting THE DRY FEAST leaves it (run-time site record 2, "
+        "SK_MSN KNOWN, the corvette; slot 0's step SITE|RES at it; "
+        "RRSL_SITE asked) - NAV appends the WRECK POI (site byte 12, id "
+        "82h, model 28); the system map's list marks it, and only it, `!` "
+        "and draws it as the FILLED diamond; L, Del, Y abandon it - the "
+        "record freed, the POI SPENT - and the map has no `!` and the ring "
+        "open. MSITERED=1 is the red arm (the record a RICH ROCK: no mark, "
+        "no fill)",
+        needs=("marty",),
+        wants=("build/os8088-360.img", "build/regulus360.img")),
     Row("regulus-mission", "soak", py("tests/regulusmission.py"), 155.0,
         "REGULUS-SPEC 24.9, 24.6 (missions wave M4): THE STATION'S BOARD "
         "and a DOCK step's talk on CGA, a lone Hercules and VGA, from NEW "
