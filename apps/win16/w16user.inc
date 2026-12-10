@@ -302,7 +302,8 @@ w16_hwnd0:
 
 ; w16_farname - DX:AX = a far class name -> [w16_namebuf], upper case and
 ; NUL-padded to 16, or its first 16 with no NUL (SPEC.md 124.23.8: Recorder's
-; RecorderKeyXlate is 16). CF=1: NULL, an atom (segment 0) or empty.
+; RecorderKeyXlate is 16); a longer one its first 14 and a hash of the rest
+; (124.34.4.2). CF=1: NULL, an atom (segment 0) or empty.
 w16_farname:
     push cx
     push si
@@ -328,7 +329,27 @@ w16_farname:
     inc si
     inc di
     loop .cp
-    clc                             ; sixteen: kept, the rest not
+    cmp byte [es:si], 0             ; sixteen, the end (SPEC.md 124.34.4.2):
+    je .out                         ;   kept. Longer: the first fourteen, and
+    push dx                         ;   the rest - from the fifteenth on -
+    dec si                          ;   hashed into the last two, each with
+    dec si                          ;   its top bit, so two names alike in
+    xor dx, dx                      ;   their first sixteen are two classes
+.h:
+    mov al, [es:si]
+    or al, al
+    jz .hd
+    and al, 0xDF                    ; case blind (every letter as its capital)
+    mov cl, 3
+    rol dx, cl
+    xor dl, al
+    inc si
+    jmp short .h
+.hd:
+    or dx, 0x8080
+    mov [di - 2], dx
+    pop dx
+    clc
     jmp short .out
 .end:
     cmp di, w16_namebuf

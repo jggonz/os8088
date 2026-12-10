@@ -260913,6 +260913,27 @@ its client rectangle in screen coordinates (`GetClientRect`,
 Cost: the image -204 bytes in both arms; part 9 +285 (kern_mega 41,990 ->
 42,275; real mode 20,407 -> 20,692); bss 0.
 
+##### 124.34.4.2 A class name longer than sixteen characters
+
+WIN16 keeps a class name in sixteen bytes, upper case (§124.8, §124.23.8),
+and kept a longer one's first sixteen. `WPCSHAR1.DLL` registers
+`DBM_WPNameSearchListBox` and `DBM_WPNameSearchPopup`, alike in their first
+sixteen, so the second `RegisterClass` found the first's name and was
+refused, and `WPCDLL.EXE`'s start failed. Windows compares the whole name.
+
+`w16_farname` (w16user.inc) now keeps a name of up to sixteen characters
+as before. A longer one keeps its first fourteen, and the last two bytes
+are a hash of the rest, from the fifteenth character to the end. The hash
+starts at 0; for each character, case blind (`AND 0DFh`), it is rotated
+left by three and the character is XORed into its low byte. Both bytes
+then get their top bit (`OR 8080h`), so a hashed name is never equal to a
+name of sixteen characters or fewer. Two long names alike in their first
+fourteen are told apart unless their tails hash alike. `GetClassName` of
+such a class answers the kept bytes, not the name the program gave.
+
+Cost: the image +37 bytes in both arms (kern_mega 38,842 -> 38,879; real mode
+36,708 -> 36,745); bss and every part 0.
+
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
 *Design record and story list: docs/plans/PCIETHER-PLAN.md. Status per story
