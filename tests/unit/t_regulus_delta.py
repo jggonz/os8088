@@ -53,8 +53,8 @@ import t_regulus_budget as TB                               # noqa: E402
 
 K = TB.K
 SLOTS = TB.SLOTS
-BLOCK = ("W1", "M2", "M3", "M1", "M4", "M5", "M6", "S")
-EV_MODS = ("rrflt", "rrnav", "rrscr", "rrshl", "rrstn", "rrtlk", "rrstc",
+BLOCK = ("W1", "M2", "M3", "M1", "M4", "S")
+EV_MODS = ("rrflt", "rrnav", "rrscr", "rrshl", "rrstn",
            "rrsnd")                     # (the Makefile's RREV_MODS)
 EV_BASES = ("rrvid", "rr3dh")           # (RREV_BASES)
 

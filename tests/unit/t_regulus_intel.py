@@ -4,7 +4,7 @@ docs/REGULUS-SPEC.md) as ASSEMBLED equals its reference, on an 8086
 emulated by unicorn (the row `regulus-intel`).
 
 Host only, no MartyPC: the built modules' own code, called by label off
-their listings (build/rrtlk.lst, rrscr.lst, rrnav.lst), on galaxies made by
+their listings (build/rrstn.lst, rrscr.lst, rrnav.lst), on galaxies made by
 rrgal.new_run and poked into STATE's RUN block:
 
   * STN's in_pick (rrintel.inc: `learn`/`canlearn`'s place) equals
@@ -89,8 +89,8 @@ class Mod(object):
     def __init__(self, name, patch=None):
         img = bytearray(open(os88build.at("build/%s.bin" % name), "rb").read())
         self.L = labels(os88build.at("build/%s.lst" % name))
-        if name == "rrtlk":
-            self.L["st_tleft"] = equ_at(os88build.at("build/rrtlk.lst"), "st_tleft")
+        if name == "rrstn":
+            self.L["st_tleft"] = equ_at(os88build.at("build/rrstn.lst"), "st_tleft")
         for lab, delta, b in (patch or ()):
             img[self.L[lab] + delta:self.L[lab] + delta + len(b)] = b
         self.img = bytes(img)
@@ -370,7 +370,7 @@ def main():
           and int(eq["IN_ODGOODS"]) == R.STN_NUM["goods"] and int(eq["IN_IG0"]) == R.STN_GOODS[0],
           "rrintel.inc's market tables are rrship's (values, levels, sell, vary, odds)",
           "REGULUS-SPEC 21.15.4: a table copied into the include has drifted")
-    stn = Mod("rrtlk")
+    stn = Mod("rrstn")
     bad, n = picks(stn, seeds, rnd)
     check(not bad, "%d galaxies, %d cases: STN's in_pick and in_grant equal rrgal.intel_pick, "
           "intel_grant (every WHERE, every KINDS)" % (len(seeds), n), "21.15.3: " + "; ".join(bad))
@@ -386,12 +386,12 @@ def main():
     check(not bad, "NAV's in_resolve: pending nodes stamped, IN_PEND and the link cleared, HERE's "
           "record restored, the tables invalidated", "21.15.5: " + "; ".join(bad))
     # RED ARMS: each doctored in the image, the comparison must fail
-    lst = labels(os88build.at("build/rrtlk.lst"))
-    img = open(os88build.at("build/rrtlk.bin"), "rb").read()
+    lst = labels(os88build.at("build/rrstn.lst"))
+    img = open(os88build.at("build/rrstn.bin"), "rb").read()
     # (the LCG step is in_hash's, rrhops.inc since the missions' M2 - shared
     # with them, assembled ahead of in_draw)
     i = img.index(struct.pack("<H", 13849), lst["in_hash"])
-    red = Mod("rrtlk", patch=[("in_hash", i - lst["in_hash"], struct.pack("<H", 13851))])
+    red = Mod("rrstn", patch=[("in_hash", i - lst["in_hash"], struct.pack("<H", 13851))])
     rb, _ = picks(red, seeds[:2], random.Random(2115))
     check(bool(rb), "RED ARM: in_draw's LCG constant doctored, the picks differ",
           "the draw is not tested - the row cannot fail")

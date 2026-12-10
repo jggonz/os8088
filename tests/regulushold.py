@@ -70,30 +70,25 @@ def check(cond, msg):
 
 
 class Lst(object):
-    """rrstn.lst (or `mod`'s: rrtlk, the pages' and talks' module since the
-    station split, REGULUS-SPEC 19.13.2 - the same bss chain off its own
-    image): a label's offset, a bss name's."""
+    """rrstn.lst (or `mod`'s): a label's offset, a bss name's. The pages
+    and the talks are STN's again (REGULUS-SPEC 19.13.4; TLK's, rrtlk, from
+    RR_ABI 117 to 144), so `mod` is rrstn for all of them."""
     def __init__(self, mod="rrstn"):
         self.mod = mod
         self.L = open(os88build.at("build/%s.lst" % mod)).read().split("\n")
         src = ""
         for gen in ("build/rrgen/rrstn.inc", "build/rrgen/rrarms.inc"):   # (STN's
             src += open(os88build.at(gen)).read() + "\n"     # generated constants)
-        # (the code's constants, then THE BSS CHAIN, rrstnb.inc since the
-        # station split - REGULUS-SPEC 19.13.2 - read last, so every name in
-        # it has its offset)
-        for inc in ("rrstnce.inc", "rrstn.asm", "rrstnb.inc"):   # (the core's
-            # equates are rrstnce.inc's since THE STATION CORE, 19.13.3)
+        # (the code's constants, then THE BSS CHAIN, rrstnb.inc, read last,
+        # so every name in it has its offset)
+        for inc in ("rrstnce.inc", "rrstn.asm", "rrstnb.inc"):
             src += open(os.path.join(ROOT, "apps", "regulus", inc)).read() + "\n"
         self.src = src
 
     def label(self, name):
-        for k, ln in enumerate(self.L):     # (a THUNK into the station core,
-            if (re.search(r"\s%s:" % re.escape(name), ln) or   # rrstcx.inc, is
-                    re.search(r"<\d>  STC_E %s$" % re.escape(name), ln)):  # STC_E's)
-                for j in range(k, k + (400 if name == "ST_B0" else 8)):   # (ST_B0
-                    # heads rrstnb.inc's equ chain: its address is the next
-                    # line with bytes, part A's zeros in STN and TLK)
+        for k, ln in enumerate(self.L):
+            if re.search(r"\s%s:" % re.escape(name), ln):
+                for j in range(k, k + 8):
                     m = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", self.L[j])
                     if m:
                         return int(m.group(1), 16)
@@ -111,13 +106,11 @@ class Lst(object):
         raise SystemExit("regulushold: no call %s in %s" % (name, inproc))
 
     def bss(self, name):
-        """A bss name's offset: the source's equ chain - part A from the
-        FRONT's ST_B0, STN's part B from rr_image_end (the built image's
-        length, its header's RRH_IMAGE; REGULUS-SPEC 19.13.3)."""
+        """A bss name's offset: the source's equ chain from rr_image_end (the
+        built image's length, its header's RRH_IMAGE; REGULUS-SPEC 19.13.4)."""
         if not hasattr(self, "_eq"):
             img = open(os88build.at("build/%s.bin" % self.mod), "rb").read()
-            env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0],
-                   "ST_B0": self.label("ST_B0")}    # (part A: THE FRONT's, 19.13.3)
+            env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0]}
             for ln in self.src.split("\n"):      # (the code's constants too)
                 mm = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", ln)
                 if mm:
@@ -172,7 +165,7 @@ def holds():
 class Stn(object):
     def __init__(self, m, p, lst, form, slot="M4"):
         self.m, self.p, self.lst, self.form = m, p, lst, form
-        self.slot = slot                # (M5: TLK's, the pages', 19.13.2)
+        self.slot = slot
         self.W = RS.VIEW_TEXT[form]
 
     def seg(self):

@@ -13,9 +13,9 @@ never the player's own; a station of no faction the framed `?`.
   1. NEW RUN docked: the backstory's DOCKMASTER ORRIN (a `who station` node
      of nobody's talk) shows the home station's face;
   2. LEAVE; for every faction poked into the home station's POI record
-     (byte 10) the hail's box (C, STN's talk in TLK) draws the face
+     (byte 10) the hail's box (C, STN's talk) draws the face
      rrfac.dock_face names for that faction, the guest's own st_sseed and
-     the run's card - read as the asset TLK's st_pbox took (st_fa) against
+     the run's card - read as the asset STN's st_pbox took (st_fa) against
      the store's directory (RRF_DIR);
   3. the same station opened again: the same face;
   4. another system seed (another station's identity) under THE MERIDIAN
@@ -84,14 +84,14 @@ def sseed(sysseed, poi):
 
 
 def tl_read(m, p, name, n):
-    seg = p.block()["slots"]["M5"][0]
+    seg = p.block()["slots"]["M4"][0]
     return bytes(m.read((seg << 4) + RA.tl().bss(name), n))
 
 
 def tl_poke(m, p, name, b):
-    """only while TLK holds slot M5 (else its next load is zeros anyway)"""
-    seg, mod = p.block()["slots"]["M5"][:2]
-    if mod == K["RRM_TLK"]:
+    """only while STN holds slot M4 (else its next load is zeros anyway)"""
+    seg, mod = p.block()["slots"]["M4"][:2]
+    if mod == K["RRM_STN"]:
         m.pause()
         try:
             m.write((seg << 4) + RA.tl().bss(name), bytes(b))
@@ -117,12 +117,12 @@ def own(m, p):
 
 
 def open_hail(m, p, tag, home, what):
-    """C at the home station, not greeted: STN's talk in TLK, its first
+    """C at the home station, not greeted: STN's talk, its first
     node's box drawn -> (the face's id, the faction, the guest's seed)"""
     RG.state_poke(m, p, K["RRST_RUN"] + STNS, bytes(2 * STNS_N))   # (not greeted)
     tl_poke(m, p, "st_fa", b"\0\0")
     NK.key(p, "KeyC", "C: the station's hail (%s)" % what)
-    p.wait(lambda d: d["mode"] == K["RRMO_HOLD"] and d["slots"]["M5"][1] == K["RRM_TLK"],
+    p.wait(lambda d: d["mode"] == K["RRMO_HOLD"] and d["slots"]["M4"][1] == K["RRM_STN"],
            "HOLD: the hail's talk", 20.0)
     p.wait_ticks(12)
     got = face_id(m, p), tl_read(m, p, "st_sfac", 1)[0], u16(tl_read(m, p, "st_sseed", 2))

@@ -13,9 +13,9 @@ HAIL, REQUEST DOCKING on it.
   2. the system map, J to the system's first GATE: on the arrival no hail
      is raised (a gate has no TK_HAIL entry) and the message line names no
      DOCK (its offer is IA_GATE's, `ENTER GATE`);
-  3. C: mode HOLD and STN's talk in TLK - the talk block's node RRTK_GATE
+  3. C: mode HOLD and STN's talk - the talk block's node RRTK_GATE
      (talk GATE, topic HAILS), the speaker a STATION, its id the gate's POI;
-     TLK's record made for the gate - its faction the system's PRIMARY
+     STN's record made for the gate - its faction the system's PRIMARY
      (SY+14), not the gate's POI byte (0) - and the box's face
      rrfac.dock_face's for that faction, the guest's own seed and card;
   4. Enter, Enter (the text out, CLOSE CHANNEL): SYSTEM again, the outcome
@@ -93,7 +93,7 @@ def sseed(sysseed, poi):
 
 
 def tl_read(m, p, name, n):
-    seg = p.block()["slots"]["M5"][0]
+    seg = p.block()["slots"]["M4"][0]
     return bytes(m.read((seg << 4) + RA.tl().bss(name), n))
 
 
@@ -121,7 +121,7 @@ def hail_gate(m, p, tag, gate, what, gk):
     stns0 = RG.state_read(m, p, K["RRST_RUN"] + STNS, 2 * STNS_N)
     NK.key(p, "KeyC", "C: hail the gate (%s)" % what)
     p.wait(lambda d: d["mode"] in (K["RRMO_HOLD"], K["RRMO_PANEL"]), "C's screen", 20.0)
-    p.wait(lambda d: d["mode"] == K["RRMO_HOLD"] and d["slots"]["M5"][1] == K["RRM_TLK"],
+    p.wait(lambda d: d["mode"] == K["RRMO_HOLD"] and d["slots"]["M4"][1] == K["RRM_STN"],
            "HOLD: the gate's talk", 20.0)
     p.wait_ticks(40)                    # (the teletype: the text in)
     tb = RG.state_read(m, p, TALK, 8)
@@ -137,7 +137,7 @@ def hail_gate(m, p, tag, gate, what, gk):
           "%s: %s: the talk block node %d speaker %d id %d (want talk GATE's node %d, a "
           "STATION speaking, the gate's POI %d - a station's hail is the bug, 17.12.7)"
           % (tag, what, tb[0], tb[1], tb[2], gk, gate))
-    check(gfac == fac, "%s: %s: TLK's record faction %d (want the system's PRIMARY, SY+14 = %d)"
+    check(gfac == fac, "%s: %s: STN's record faction %d (want the system's PRIMARY, SY+14 = %d)"
           % (tag, what, gfac, fac))
     check(got == want, "%s: %s: the gate controller's face %s (want %s: rrfac.dock_face(%d, ...))"
           % (tag, what, name(got) if got is not None else "not the store's", name(want), fac))

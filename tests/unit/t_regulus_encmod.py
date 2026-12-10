@@ -135,7 +135,7 @@ def spine(m, ram_bytes):
     m.mu.hook_add(UC_HOOK_CODE, hook, begin=I.SPINE << 4, end=I.SPINE << 4)
 
 
-OPSEG = 0x9000                  # the TLK cases' op bytes (a talk's, MODELS' in the game)
+OPSEG = 0x9000                  # the talk cases' op bytes (a talk's, MODELS' in the game)
 
 
 def simeq(name):
@@ -147,7 +147,7 @@ def simeq(name):
 
 
 def tlk_call(t, lab, ops, ax=0, bx=0):
-    """TLK's `lab` with ES:SI at `ops` (a talk's op bytes), DS ours -> (DX, CF)"""
+    """STN's `lab` with ES:SI at `ops` (a talk's op bytes), DS ours -> (DX, CF)"""
     from unicorn.x86_const import (UC_X86_REG_SS, UC_X86_REG_SP, UC_X86_REG_CS, UC_X86_REG_DS,
                                    UC_X86_REG_SI, UC_X86_REG_IP, UC_X86_REG_DX, UC_X86_REG_FLAGS)
     mu = t.mu
@@ -165,13 +165,13 @@ def tlk_call(t, lab, ops, ax=0, bx=0):
 
 
 def tlk_ops(t):
-    """(23.16.1, 23.16.3) TLK's new reach, against rrtalk's reference: a
+    """(23.16.1, 23.16.3) the talks' new reach, against rrtalk's reference: a
     resource's amount $0 / $1 resolved (st_tdx) - a give of a trade good the
     record's scaled value - and SUBSPACE fuel's IFFUEL, TAKEFUEL, GIVEFUEL ->
     [bad]"""
     import rrtalk as R
     bad = []
-    tv = I.equ_at(os88build.at("build/rrtlk.lst"), "st_tv0")
+    tv = I.equ_at(os88build.at("build/rrstn.lst"), "st_tv0")
     nav, run = K["RRST_NAV"], K["RRST_RUN"]
     sf, sc = nav + simeq("FNV_SFUEL"), nav + simeq("FNV_SCAP")
     shf = run + K["RRRN_SHIP"] + K["RRSH_SFUEL"]
@@ -532,20 +532,20 @@ def main():
         red.verb(K["RRV_INIT"])
         check(fires(red, seeds[:2])[0], "RED ARM: the tier's scale doctored parts the fire's "
               "values from rrenc.fire_values", "if not, the scaling is checked by nothing")
-    # (23.16.1, 23.16.3) TLK: $0 / $1 a good's amount, SUBSPACE fuel's ops
-    t = I.Mod("rrtlk")
+    # (23.16.1, 23.16.3) the talks: $0 / $1 a good's amount, SUBSPACE fuel's ops
+    t = I.Mod("rrstn")
     bad = tlk_ops(t)
-    check(not bad, "TLK: a resource's $0 / $1 resolved (st_tdx), IFFUEL / TAKEFUEL / GIVEFUEL "
+    check(not bad, "STN: a resource's $0 / $1 resolved (st_tdx), IFFUEL / TAKEFUEL / GIVEFUEL "
           "on the subspace tank and the ship record, LOST - as rrtalk's reference",
           "REGULUS-SPEC 23.16: " + "; ".join(bad[:4]))
     at = t.L["st_tdx"]
     k = t.img.find(b"\xE8", at, at + 8)            # st_tdx's `call st_tval`
-    red = I.Mod("rrtlk", patch=(("st_tdx", k - at, b"\x90\x90\x90"),))
-    check(tlk_ops(red), "RED ARM: st_tdx not resolving $0 / $1 parts TLK from rrtalk",
+    red = I.Mod("rrstn", patch=(("st_tdx", k - at, b"\x90\x90\x90"),))
+    check(tlk_ops(red), "RED ARM: st_tdx not resolving $0 / $1 parts STN from rrtalk",
           "if not, the amounts are checked by nothing")
     k = t.img.find(bytes([0x3C, R_OPS_TAKEFUEL]), t.L["st_tact"], t.L["st_tact"] + 20)
-    red = I.Mod("rrtlk", patch=(("st_tact", k - t.L["st_tact"] + 1, b"\x00"),))
-    check(k > 0 and tlk_ops(red), "RED ARM: TAKEFUEL undispatched parts TLK from rrtalk",
+    red = I.Mod("rrstn", patch=(("st_tact", k - t.L["st_tact"] + 1, b"\x00"),))
+    check(k > 0 and tlk_ops(red), "RED ARM: TAKEFUEL undispatched parts STN from rrtalk",
           "if not, the subspace ops are checked by nothing")
     bad, nh, nk = helds(m, seeds)
     check(not bad and nh and nk, "23.4.3 THE HELD PLACE: %d ship fires at a PROP place held (no "

@@ -65,8 +65,6 @@ from unicorn.x86_const import (UC_X86_REG_AX, UC_X86_REG_CS, UC_X86_REG_DS,  # n
 
 K = rrprobe.K
 MOD, STATE, SCENE, TABLES, SPINE, STK, CARD = 0x1000, 0x3000, 0x5000, 0x6000, 0x7000, 0x8000, 0xB000
-STC = 0x9000                    # THE STATION CORE (rrstc.asm, REGULUS-SPEC 19.13.3):
-                                # its own segment, far-called on the caller's DS
 RET = 0xFFF0
 SRC = os.path.join(ROOT, "apps", "regulus", "rrstn.asm")
 STUBS = ("st_blit", "st_hrow", "st_rcopy")
@@ -91,12 +89,9 @@ class Lst(object):
         return self._lab[name]
 
     def _label(self, name):
-        for k, ln in enumerate(self.L):     # (a THUNK into the station core,
-            if (re.search(r"\s%s:" % re.escape(name), ln) or   # rrstcx.inc, is
-                    re.search(r"<\d>  STC_E %s$" % re.escape(name), ln)):  # STC_E's)
-                for j in range(k, k + (400 if name == "ST_B0" else 8)):   # (ST_B0
-                    # heads rrstnb.inc's equ chain: its address is the next
-                    # line with bytes, the zeros of part A in a caller)
+        for k, ln in enumerate(self.L):
+            if re.search(r"\s%s:" % re.escape(name), ln):
+                for j in range(k, k + 8):
                     m = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", self.L[j])
                     if m:
                         return int(m.group(1), 16)
@@ -116,11 +111,9 @@ class Lst(object):
 
 
 def equs(img, lst):
-    """the bss chain's names (rrstnb.inc, REGULUS-SPEC 19.13.2/19.13.3: one
-    chain, STN's and TLK's alike - part A off the FRONT's ST_B0, STN's part B
-    off its own image's end) and the code's constants"""
-    env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0],
-           "ST_B0": lst.label("ST_B0")}
+    """the bss chain's names (rrstnb.inc, REGULUS-SPEC 19.13.4: one chain off
+    the image's end, ST_B0) and the code's constants"""
+    env = {"rr_image_end": struct.unpack_from("<H", img, K["RRH_IMAGE"])[0]}
     src = ""
     for gen in ("build/rrgen/rrstn.inc", "build/rrgen/rrarms.inc"):   # (STN's
         src += open(os88build.at(gen)).read() + "\n"     # generated constants)
@@ -139,13 +132,12 @@ def equs(img, lst):
 
 
 class Stn(object):
-    def __init__(self, img, lst, form, patch=None, libpatch=None):
+    def __init__(self, img, lst, form, patch=None):
         self.lst, self.form = lst, form
         self.E = equs(img, lst)
         im = bytearray(img)
         for n in STUBS:
-            if lst.has(n):                  # (TLK has no st_hrow, st_rcopy)
-                im[lst.label(n)] = 0xC3
+            im[lst.label(n)] = 0xC3
         for off, b in (patch or ()):
             im[off:off + len(b)] = b
         self.mu = mu = Uc(UC_ARCH_X86, UC_MODE_16)
@@ -167,22 +159,13 @@ class Stn(object):
         for n, v in geo.items():
             struct.pack_into("<H", g, K[n], v)
         mu.mem_write(c + K["RRC_GEOM"], bytes(g))
-        lib = bytearray(open(os88build.at("build/rrstc.bin"), "rb").read())
-        for off, b in (libpatch or ()):             # (the spine's rr_bindall:
-            lib[off:off + len(b)] = b               # verb 4 its far entry)
-        mu.mem_write(STC << 4, bytes(lib))
-        mu.mem_write(c + K["RRC_STC"], struct.pack(
-            "<HH", struct.unpack_from("<H", lib, K["RRH_VERBS"] + 8)[0], STC))
         mu.mem_write(SPINE << 4, bytes([0xCD, 0x80, 0xCA, 0x02, 0x00]))
         self.svc = []
         mu.hook_add(UC_HOOK_INTR, self._svc)
         self.cells = []                     # every cell st_cell drew
-        if lst.has("st_cell"):              # (STN's; TLK draws no grid)
-            a = (MOD << 4) + lst.label("st_cell")
-            mu.hook_add(UC_HOOK_CODE, lambda uc, ad, sz, ud: self.cells.append(
-                uc.reg_read(UC_X86_REG_AX) & 0xFF), begin=a, end=a)
-        self.near("stc_bind")               # (the core's far pointers, as
-                                            # the caller's FRAME makes them)
+        a = (MOD << 4) + lst.label("st_cell")
+        mu.hook_add(UC_HOOK_CODE, lambda uc, ad, sz, ud: self.cells.append(
+            uc.reg_read(UC_X86_REG_AX) & 0xFF), begin=a, end=a)
 
     def _svc(self, uc, n, ud):
         self.svc.append(uc.reg_read(UC_X86_REG_AX))
@@ -1361,16 +1344,12 @@ def leave(s, form, rnd):
 
 def red(img, lst, name, pat, after, new, fn):
     """A doctored image must DIFFER from rrship somewhere."""
-    if lst.has(after):                  # (the caller's own code, or THE
-        off, b = lst.line(pat, after)   # STATION CORE's - rrstc.asm, its own
-        pa, pl = [(off, new(b))], None  # segment: the doctoring goes there)
-    else:
-        off, b = Lst(os88build.at("build/rrstc.lst")).line(pat, after)
-        pa, pl = None, [(off, new(b))]
+    off, b = lst.line(pat, after)       # (the station core is STN's own
+    pa = [(off, new(b))]                # source since 19.13.4)
     ok = True
     import harness
     n0 = len(harness._FAILED)
-    s = Stn(img, lst, "lo", patch=pa, libpatch=pl)
+    s = Stn(img, lst, "lo", patch=pa)
     fn(s)
     caught = len(harness._FAILED) > n0
     del harness._FAILED[n0:]
@@ -1683,10 +1662,9 @@ def troll(s, rnd, n=600):
 def main():
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
     lst = Lst()
-    # THE TALKS' ENGINE is TLK's (rrtlk.asm, slot M5, REGULUS-SPEC 19.13.2):
-    # its cases and red arms run TLK's image, the station's core with it
-    timg = open(os88build.at("build/rrtlk.bin"), "rb").read()
-    tlst = Lst(os88build.at("build/rrtlk.lst"))
+    # THE TALKS' ENGINE is STN's own again (REGULUS-SPEC 19.13.4; TLK's in
+    # slot M5 from RR_ABI 117 to 144): its cases and red arms run STN's image
+    timg, tlst = img, lst
     for nm in ('REPAIR', 'REARM', 'REFUEL', 'JFUEL', 'OUTFIT', 'MARKET'):   # (rrabi's RRSS_*
         check(K['RRSS_' + nm] == getattr(RS, 'SVC_' + nm), "RRSS_%s is not rrship's" % nm)   # are rrship's)
     rnd = random.Random(0x5717)
@@ -1802,7 +1780,7 @@ def main():
         lambda b: b"\x90" * len(b), lv)
     red(img, lst, "the docked cockpit's flares", r"mov \[es:RRSX \+ RRSX_PFLARE\], al", "st_hud",
         lambda b: b"\x90" * len(b), lv)
-    red(img, lst, "a stock's tier amounts", r"add al, \[cs:stn_jamt \+ si\]", "st_srec",
+    red(img, lst, "a stock's tier amounts", r"add al, \[stn_jamt \+ si\]", "st_srec",
         lambda b: b"\x04\x01" + b[2:] if len(b) == 2 else b[:-2] + bytes([0x04, 0x01]),
         lambda s: records(s, random.Random(9)))
     red(img, lst, "a part lane's stock", r"add al, STN_LANEF - 1", "st_kfuel",

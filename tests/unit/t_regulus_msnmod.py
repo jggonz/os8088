@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """t_regulus_msnmod - Regulus Run's MISSIONS as ASSEMBLED (apps/regulus/
-rrmsnc.inc in build/rrtlk.bin and build/rrnav.bin) equal their reference,
+rrmsnc.inc in build/rrstn.bin and build/rrnav.bin) equal their reference,
 tools/rrmsn.py, on an 8086 emulated by unicorn (REGULUS-SPEC 24, wave M2;
 the row `regulus-msn-exact`).
 
@@ -10,17 +10,17 @@ poked into STATE's RUN block, and THE RUN'S RAM rrenc.ram_load's image of
 the shipped pack behind the spine's RRSV_RUNRAM:
 
   * ms_scale is rrmsn.scale (the one tier rule, 24.8) at every tier;
-  * ms_offer (TLK) is rrmsn.Run.offer for every shipped header from every
+  * ms_offer (STN's talk) is rrmsn.Run.offer for every shipped header from every
     node of SEEDS galaxies on random draws: step 1's node, BACKWARD, the
     ordinal, the pay and the scaled V1 - or no place;
-  * ms_accept then ms_adv through every step (TLK's `mission` and `mstep`)
+  * ms_accept then ms_adv through every step (STN's `mission` and `mstep`)
     write the log's 10-byte entry as Run.accept and Run.advance do, the
     lanes included;
   * ms_end (every ending) frees the slot, SWEEPS the slot's crates out of
     the hold, counts DONE and says FAILED / LAPSED in the link's RRSL_LOSS;
   * NAV's ne_mlane (a lane crossed, through MSCALL) is Run.depart then
     Run.arrive: IN-SYSTEM FAILED, the counted lanes down, LAPSED at 0;
-  * TLK's `canmsn N` (st_tcanm) and `mission N` (st_tmsn) - the Nth
+  * STN's `canmsn N` (st_tcanm) and `mission N` (st_tmsn) - the Nth
     header of NE_REC's set on the talk's draw - are Run.cond and Run.act:
     the greys, the log entry, the talk's mission;
   * NAV's ne_mgone advances a FIRED GONE step with no draw (its successor
@@ -55,7 +55,6 @@ RUN = K["RRST_RUN"]
 MLOG = RUN + K["RRRN_MLOG"]
 HOLD = RUN + K["RRRN_HOLD"]
 RAMSEG = 0x8000
-STCSEG = 0x9000
 RAW = open(os88build.at("build/rrgen/regulus.enc"), "rb").read()
 
 
@@ -74,13 +73,6 @@ def mod(name, patch=None):
             uc.reg_write(UC_X86_REG_DI, 16)
             uc.reg_write(UC_X86_REG_EFLAGS, uc.reg_read(UC_X86_REG_EFLAGS) & ~1)
     m.mu.hook_add(UC_HOOK_CODE, hook, begin=I.SPINE << 4, end=I.SPINE << 4)
-    if "stc_bind" in m.L:                   # THE STATION CORE (19.13.3) its
-        lib = open(os88build.at("build/rrstc.bin"), "rb").read()   # far entries:
-        m.mu.mem_write(STCSEG << 4, lib)    # st_d16's digits for the board
-        ctx = struct.unpack_from("<H", m.img, K["RRH_CTX"])[0]
-        m.mu.mem_write((I.MOD << 4) + ctx + K["RRC_STC"], struct.pack(
-            "<HH", struct.unpack_from("<H", lib, K["RRH_VERBS"] + 8)[0], STCSEG))
-        m.near("stc_bind")
     return m
 
 
@@ -129,7 +121,7 @@ def _addr(m, lab):
     if lab in m.L:
         return m.L[lab]
     import re
-    for ln in open(os88build.at("build/rrtlk.lst")):
+    for ln in open(os88build.at("build/rrstn.lst")):
         if re.search(r"\[%s\]" % lab, ln):
             w = re.search(r"\[([0-9A-F]{4})\]", ln)
             if w:
@@ -273,7 +265,7 @@ NE = K["RRST_NAV"] + 132
 
 
 def talks(m, seeds, rnd):
-    """TLK's `canmsn N` (st_tcanm: LOG FULL, NO PLACE FOR IT, ALREADY TAKEN)
+    """STN's `canmsn N` (st_tcanm: LOG FULL, NO PLACE FOR IT, ALREADY TAKEN)
     and `mission N` (st_tmsn) - N the Nth header of the set the talk's
     encounter came from (NE_REC's), on 24.4.3's talk draw - against
     Run.cond and Run.act"""
@@ -316,7 +308,7 @@ def talks(m, seeds, rnd):
 
 
 def boards(m, seeds, rnd):
-    """(24.9, M4) TLK's BOARD: st_bget's offers and labels are Run.board's and
+    """(24.9, M4) STN's BOARD: st_bget's offers and labels are Run.board's and
     board_row's for random stations (the node, the POI, the faction, DRY,
     the jumps, the standing, some headers already in the log); `board N`
     (st_tbrd) makes the pending offer ({0}, {1}, the OFFER talk's node,
@@ -451,7 +443,7 @@ def main():
     seeds = I.seedlist(nseeds)
     check(K["RRRN_MLOG"] == G.run_at("run_msn") and K["RRSL_MSN"] > 0,
           "RRRN_MLOG is rrgal's run_msn", "REGULUS-SPEC 24.3")
-    tlk = mod("rrtlk")
+    tlk = mod("rrstn")
     bad = []
     for t in range(8):
         for v in (0, 1, 3, 100, 333, 4000, 30000, 65535):
@@ -467,10 +459,10 @@ def main():
     check(not bad and n, "%d steps placed: ms_accept and ms_adv write the log as Run.accept and "
           "Run.advance" % n, "24.3, 24.4: " + "; ".join(bad))
     bad, n, nt = talks(tlk, seeds, random.Random(2411))
-    check(not bad and nt, "%d canmsn, %d missions taken: TLK's st_tcanm and st_tmsn are Run.cond "
+    check(not bad and nt, "%d canmsn, %d missions taken: STN's st_tcanm and st_tmsn are Run.cond "
           "and Run.act (the greys, the talk's draw, the log)" % (n, nt), "24.11: " + "; ".join(bad))
     bad, n, nb, nt = boards(tlk, seeds, random.Random(249))
-    check(not bad and nb and nt, "%d boards, %d offers, %d taken: TLK's st_bget is Run.board (the "
+    check(not bad and nb and nt, "%d boards, %d offers, %d taken: STN's st_bget is Run.board (the "
           "rows, the labels), st_tbrd the pending offer and NAV's chunk, mission 0 the log, "
           "st_tmend the chunk back" % (n, nb, nt), "24.9: " + "; ".join(bad))
     bad = endings(tlk, seeds[0])
@@ -485,22 +477,22 @@ def main():
     check(not bad and n, "%d ships gone: NAV's ne_mgone is Run.ship_gone (KILL killed and not, "
           "GONE), NES_NONE and NE_MSN cleared" % n, "24.6: " + "; ".join(bad))
     # RED ARMS
-    L = I.labels(os88build.at("build/rrtlk.lst"))
-    img = open(os88build.at("build/rrtlk.bin"), "rb").read()
+    L = I.labels(os88build.at("build/rrstn.lst"))
+    img = open(os88build.at("build/rrstn.bin"), "rb").read()
     j = img.index(bytes([0x80, 0x3E]), L["ms_place"])      # cmp byte [ms_h + 1], MS_BACKP
     while img[j + 4] != M.BACK_P:
         j = img.index(bytes([0x80, 0x3E]), j + 1)
-    red = mod("rrtlk", patch=[("ms_place", j + 4 - L["ms_place"], bytes([200]))])
+    red = mod("rrstn", patch=[("ms_place", j + 4 - L["ms_place"], bytes([200]))])
     rb, _, _ = offers(red, seeds[:2], random.Random(24))
     check(bool(rb), "RED ARM: BACK_P doctored to 200, the offers differ",
           "the backward draw is not tested - the row cannot fail")
     j = img.index(bytes([0x02, 0x26]), L["ms_lanes"])       # add ah, [ms_hdr + MD_LIMIT]
-    red = mod("rrtlk", patch=[("ms_lanes", j - L["ms_lanes"], bytes([0x2A]))])
+    red = mod("rrstn", patch=[("ms_lanes", j - L["ms_lanes"], bytes([0x2A]))])
     rb, _ = chains(red, seeds[:2], random.Random(241))
     check(bool(rb), "RED ARM: ms_lanes subtracts the slack, the log differs",
           "the lanes are not tested - the row cannot fail")
     j = img.index(bytes([0xB4, 0x80]), L["st_bget"])     # mov ah, 80h (the group)
-    red = mod("rrtlk", patch=[("st_bget", j + 1 - L["st_bget"], bytes([0x00]))])
+    red = mod("rrstn", patch=[("st_bget", j + 1 - L["st_bget"], bytes([0x00]))])
     rb, _, _, _ = boards(red, seeds[:2], random.Random(249))
     check(bool(rb), "RED ARM: the board's rows 1-2 drawn from the IN-SYSTEM group, the boards differ",
           "the board's groups are not tested - the row cannot fail")

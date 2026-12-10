@@ -11,10 +11,10 @@ station:
      (NEW RUN's seed is the title's, and GORSE's SPARE PUMP is the one
      mission a tier-0 station posts); the re-hail's REQUEST DOCKING;
   1. the menu's MISSIONS (live in a run, not NO MISSIONS YET): Enter opens
-     TLK's BOARD talk - its page TYPED and laid on a canvas equal to
+     STN's BOARD talk - its page TYPED and laid on a canvas equal to
      rrtalk.page with {B1}-{B3} the rows tools/rrmsn.py's Run.board draws
      for this station (the node, its POI, the faction, DRY, the jumps, the
-     log) and board_row labels; TLK's st_bo / st_bn its offers exactly;
+     log) and board_row labels; STN's st_bo / st_bn its offers exactly;
   2. Enter (the text out), Enter on {B1}: `board 1` - the offer's own talk
      in REGULUS.ENC's chunk (the speaker the encounter topic, the node the
      header's), {0} the offer's pay; TAKE THE JOB: `mission 0` - the log's
@@ -103,7 +103,7 @@ def model(g):
 
 
 def tlk(m, p, name, n=1):
-    seg = p.block()["slots"]["M5"][0]
+    seg = p.block()["slots"]["M4"][0]
     return bytes(m.read((seg << 4) + RA.tl().label(name), n))
 
 

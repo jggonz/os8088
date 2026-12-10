@@ -35,7 +35,7 @@ caught by something that is not the gate:
     rrabi.inc says, and the total is the launch claim - and NO module cache
     row (RR_ABI 70): the row after MODELS is the first lazy module;
   * THE RESIDENT MODULES (REGULUS-SPEC 7.4): every module with alternates
-    is marked so and no other is; FLT, NAV, SCR, SHL, SND, STN, TLK and STC
+    is marked so and no other is; FLT, NAV, SCR, SHL, SND and STN
     are THE IMAGE's (7.6, RR_ABI 135: RRMC_GRP) and no alternate is; every
     module is resident in a slot of its own and its alternates' (RR_ABI 34;
     the R3D builds since 36; NAV and SCR since 49; STN since 70), DBG in no
@@ -88,14 +88,13 @@ import os88build                                            # noqa: E402
 import os88parts                                            # noqa: E402
 
 ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
-SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M5", "M6")
+SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4")
 SEGS = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 # REGULUS-SPEC 4.2: the slot-class verbs, so a module in a slot has at least
 # 4 + this many. (W2 has DRAW; M1 TICK, FRAME; V PRESENT, HUD, PICK, SETUP,
 # OPTS.)
 CLASS_VERBS = {"V": 5, "W1": 2, "W2": 1, "M1": 2, "S": 1, "X1": 1,
-               "M2": 2, "M3": 2, "M4": 2, "M5": 2, "M6": 2}   # (M6, the station
-# core: no row calls a verb of it - verb 4 is its far entry, 5 a pad, 19.13.3)
+               "M2": 2, "M3": 2, "M4": 2}
 
 
 def equs():
@@ -297,28 +296,14 @@ RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6); 44 -> 45 KB ACCEPTED by the owner "
                      "(2026-12-09) for the RESULT scenes (SHL's image)"),
-          "M4": (39, "the station core ONE copy, far-called: STN's "
-                     "share out of its image, its 41 far pointers in its bss "
-                     "(REGULUS-SPEC 19.13.3); 38 -> 39 KB at the merge of "
-                     "RR_ABI 140 (missions M2: STN's share of rrmsnc.inc, "
-                     "MS_NOSAY) and 141 (the goods, 19.18.16): 39,134 bytes - "
-                     "missions, owner-approved build, 2026-12-09"),
-          "M5": (18, "the station core ONE copy, far-called: TLK's "
-                     "share out of its image (REGULUS-SPEC 19.13.3); 14 -> 15 "
-                     "KB at the merge of RR_ABI 138 (missions M1, +86) and "
-                     "139 (23.16, +77): 14,417 bytes, 81 past 14 KB - the "
-                     "owner's to ACCEPT or to send back for a saving; 15 -> 17 "
-                     "KB at RR_ABI 140 (missions M2, REGULUS-SPEC 24.4, 24.11: "
-                     "a talk's `mission` takes an offer, so TLK carries the "
-                     "placement - owner-approved build, 2026-12-09); 17 -> "
-                     "18 KB at RR_ABI 142 (missions M4, REGULUS-SPEC 24.9: "
-                     "the station's BOARD is a TLK talk, so TLK draws it - "
-                     "17,661 bytes; missions, owner-approved build, "
-                     "2026-12-09)"),
-          "M6": (8, "the station core itself (REGULUS-SPEC 19.13.3); 7 -> 8 KB "
-                 "at RR_ABI 143 (missions M4R, REGULUS-SPEC 24.10; owner-approved "
-                 "build, 2026-12-09): +46, st_srec's price level by the station "
-                 "faction's standing x (16 - s/4) / 16 - 7,213 bytes")}
+          "M4": (56, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+                     "145): STN, TLK (slot M5, 18 KB) and the station core "
+                     "(STC, slot M6, 8 KB) one module again - one copy of "
+                     "the core and of the bss, no far pointers, no FRONT: "
+                     "39 + 18 + 8 = 65 KB of slots -> 56 KB, 56,725 bytes "
+                     "(was 64,896 in the three). Before 145: 38 -> 39 KB at "
+                     "the merge of RR_ABI 140 (missions M2) and 141 (the "
+                     "goods, 19.18.16), owner-approved build, 2026-12-09")}
 SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
              "129: 10,043 -> 1,855 bytes of bss)")
@@ -328,55 +313,14 @@ STORE_KB = (15,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
             "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
             "2026-12-09): +112, HAILS' BARRED talk - 14,432 bytes")
-TLK_BYTES = (18118, "the station core's own small tables (the hull's "
-             "patterns, the grade squares, the lamps, F2's TANKER name) in STC "
-             "read cs:, out of THE FRONT - TLK's image + bss (REGULUS-SPEC "
-             "19.13.3, RR_ABI 126); +49 at RR_ABI 127 for PANNIER's two hold "
-             "cells (19.4.1): STNC_PMASK, 32 in THE FRONT's class table, "
-             "st_pnmask's far pointer and st_tmask calling it; +1 at RR_ABI "
-             "128: F2's st_tnk, the station core's tanker flag, part A's bss; "
-             "+9 at RR_ABI 132 (F2's FILLSUB op), paid back at 133 with 12 "
-             "more: st_tbg's zeroes from AX, three conditional jumps straight "
-             "to their targets, and E3's encounter topic (RRTS_ENC) in place of "
-             "the speaker clamp, at no cost; +90 at RR_ABI 137 (REGULUS-SPEC "
-             "23.16): $0 / $1 a good's amount (st_tdx, at st_tconds and "
-             "st_tact), the SUBSPACE fuel ops IFFUEL, TAKEFUEL and GIVEFUEL "
-             "(st_tsub), less 13 paid back (st_tjfuel reads the amount "
-             "st_tdx resolved; st_tsub ends in st_tjfuel's tail) - +77, the "
-             "slot still 14 KB; +86 at RR_ABI 138 (missions M1, REGULUS-SPEC "
-             "24.12: st_tisg, a crate's and the keepsake's flag test at "
-             "st_tcargo and the hand-over) - 14,417 at the merge, slot M5 "
-             "15 KB (RAM_KB); +35 at RR_ABI 141 (REGULUS-SPEC 19.18.16, "
-             "the five goods more): +100 their item rows in THE FRONT, +5 "
-             "st_stk (ten goods), st_tisg folded into st_tcargo reading "
-             "ITF_GOODS through st_item (its two loops one), -48 the "
-             "record's tables (STN_CTABLES) moved into the core, read cs:, "
-             "+5 bss; +1,999 at RR_ABI 140 (missions M2, REGULUS-SPEC "
-             "24.4, 24.11; owner-approved build, 2026-12-09): the shared "
-             "placement rrmsnc.inc (ms_place 256, ms_end 129, ms_offer 127, "
-             "ms_adv 111, ms_put 76, ms_cand 70, ms_accept 70, ms_ram + "
-             "ms_load 111, ms_lanes 42, ms_rep 48, ms_inlog 33, ms_scale 27, "
-             "its scratch ~140), rrhops.inc (in_hops 110, in_hash 26) and the "
-             "ops (st_tmoff 118, st_tmopen 107, st_tmend 64, st_tmsn 51, "
-             "st_tmstep 46, st_tcanm 38, st_tmld 29, st_tbranch 22, st_tmc "
-             "20, JFUEL's take) - 16,451, slot M5 17 KB; +8 (the owner's "
-             "report, 2026-12-09: C on an encounter opened the TUTORIAL): "
-             "st_tmopen keeps AX (push/pop, 2) and st_pend sends a way back "
-             "that is none of the three to the flight (6) - 16,459; +1,202 "
-             "at RR_ABI 142 (missions M4, REGULUS-SPEC 24.9, 24.6; "
-             "owner-approved build, 2026-12-09): THE BOARD in TLK - st_bget "
-             "532 (the eligible list, the two groups, the weighted draw, "
-             "ms_offer, the labels), its data 138, ms_chunk 105 + ms_eback 27 "
-             "(NAV's chunk descriptor lent to the offer's talk and put "
-             "back), st_tmpend 70, ms_name 69, st_tbrd 67, and ~194 in the "
-             "tokens {B1}-{B3}, IFBOARD, BOARD and st_tmopen's DOCK step - "
-             "17,661, slot M5 18 KB; +31 at RR_ABI 143 (missions M4R, "
-             "REGULUS-SPEC 24.10; owner-approved build, 2026-12-09): UNBAR "
-             "(the faction's standing at REP_BAR + 1, the way back the "
-             "station's) - 17,692; +426 at RR_ABI 144 (talk rolls R1, "
-             "REGULUS-SPEC 20.14): st_troll 302 and its data 23, FITTED / "
-             "IFCLASS / IFTIER / IFKILLS in st_tcond, st_tcone 18, st_topnd's "
-             "L operand, less st_tbranch - 18,118, slot M5 still 18 KB")
+STN_BYTES = (56725, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+             "145): STN's image + bss, TLK and the station core folded in - "
+             "46,464 + 10,261; the three as built at RR_ABI 144 were STN "
+             "39,565 + TLK 18,118 + STC 7,213 = 64,896 (TLK's own ratchet, "
+             "its history to 144, is in git: tests/unit/t_regulus_budget.py "
+             "before RR_ABI 145). The talk rolls' R2-R4 (REGULUS-SPEC 20.14) "
+             "are expected to raise this by ~830 - a raise names its bytes "
+             "here, as TLK's did")
 
 
 def shl_map(src, rrgen):
@@ -402,18 +346,18 @@ def shl_map(src, rrgen):
         return syms
 
 
-def tlk_kb(src, rrgen):
-    """KB of slot M5 that rrtlk.asm's text (or a doctored copy's) needs:
+def stn_kb(src, rrgen):
+    """KB of slot M4 that rrstn.asm's text (or a doctored copy's) needs:
     image + bss (a group member: no loader's room), None if it does not
     assemble"""
-    n = tlk_bytes(src, rrgen)
+    n = stn_bytes(src, rrgen)
     return None if n is None else -(-n // 1024)
 
 
-def tlk_bytes(src, rrgen):
-    """tlk_kb's image + bss in BYTES, None if it does not assemble"""
+def stn_bytes(src, rrgen):
+    """stn_kb's image + bss in BYTES, None if it does not assemble"""
     with tempfile.TemporaryDirectory() as tmp:
-        a = os.path.join(tmp, "rrtlk.asm")
+        a = os.path.join(tmp, "rrstn.asm")
         open(a, "w").write(src)
         out = os.path.join(tmp, "o.bin")
         inc = ["-I", os.path.join(ROOT, "apps") + "/",
@@ -690,7 +634,7 @@ def main():
           "a RAM saving came undone - " + BLK_KB[1])
     check(not blk + 1 <= BLK_KB[0], "...the ratchet's red arm: a block a KB "
           "over it is refused", "the ratchet is slack: tighten BLK_KB")
-    for blk in (("W1", "M2", "M3", "M1", "M4", "M5", "M6", "S"),):
+    for blk in (("W1", "M2", "M3", "M1", "M4", "S"),):
         rr = [sr[SLOTS.index(x)] for x in blk]
         eq(rr, list(range(rr[0], rr[0] + len(rr))), "the slots %s lie "
            "together in the carve (rows %s)" % ("+".join(blk), rr),
@@ -763,7 +707,7 @@ def main():
               "slot whose modules take turns (M1) has none")
     cls_of = {mid: cls for mid, slot, row, cls in dirs}
     for n in ("RRM_FLT", "RRM_NAV", "RRM_SCR", "RRM_SHL", "RRM_SND",
-              "RRM_STN", "RRM_TLK", "RRM_STC"):
+              "RRM_STN"):
         check(cls_of.get(K[n], 0) & KEEP and not cls_of.get(K[n], 0) & ALT,
               "%s is THE IMAGE's module (RRMC_GRP)" % n,
               "every machine loads it: it is laid with the block (7.6)")
@@ -883,8 +827,7 @@ def main():
                                               "rrprops.bin")] + \
         [os.path.join(rrgen, "rrtops%d.bin" % i) for i in range(1, 7)]
     emods = [os.path.join(d, n + ".bin") for n in (
-        "rrflt", "rrnav", "rrscr", "rrshl", "rrstn", "rrtlk", "rrstc",
-        "rrsnd")]
+        "rrflt", "rrnav", "rrscr", "rrshl", "rrstn", "rrsnd")]
     lyp = os.path.join(rrgen, "rrlayout.inc")
     nat, ioff = rrgroup.build_every(bases, datas, emods, gk, zf, rrgen, lyp)
     eq(bytes(nat), bytes(ev), "rrgroup.py rebuilds the tree's everything "
@@ -944,8 +887,12 @@ def main():
                   % (tag, probs), "the row's red arm")
         # THE WATCH (REGULUS-SPEC 2): past 40KB a WARNING in the table and
         # NOT a failure - the owner's "fail at 52KB just means a 52KB limit"
-        watch = bytearray(b)
-        struct.pack_into("<H", watch, 10, 41 * 1024 - len(b))
+        # (on the largest module under 41KB: STN alone is past it since
+        # 19.13.4)
+        wb = bytearray(open(max((m for m in mods if "rrstn" not in m),
+                                key=lambda p: os.path.getsize(p)), "rb").read())
+        watch = bytearray(wb)
+        struct.pack_into("<H", watch, 10, 41 * 1024 - len(wb))
         p = os.path.join(tmp, "watched.bin")
         open(p, "wb").write(watch)
         rc, out = run_gate(None, [p])
@@ -985,44 +932,29 @@ def main():
     red = src.replace("%assign SB SH_SBUF_SB ", "%assign SB SB ", 1)
     check(red != src and b1_bad(shl_map(red, rrgen)) != [], "B1's red arm: "
           "the overlay taken out is refused")
-    # THE STATION CORE (19.13.3): TLK as built is the slot the build carved;
-    # the red arm is TLK with the core assembled back in as SOURCE (the
-    # thunks' file swapped for the core's code), past the ratchet
-    src = open(os.path.join(ROOT, "apps", "regulus", "rrtlk.asm")).read()
-    eq(tlk_kb(src, rrgen), kb[SLOTS.index("M5")], "this row assembles TLK to the "
-       "slot the build carved")
-    stc = open(os.path.join(ROOT, "apps", "regulus", "rrstc.asm")).read()
-    own = stc[stc.index("st_hpat:"):stc.index("RR_MODULE_END")]   # (the core's
-    red = src.replace('%include "rrstcx.inc"', '%include "rrstnc.inc"\n%include "rrderive.inc"'
-                      '\nSTC_N equ 0\nstc_bind:\n    ret\n' + own, 1)   # own tables, cs:)
-    tb = tlk_bytes(src, rrgen)
-    check(tb is not None and tb <= TLK_BYTES[0], "TLK needs %s bytes, at most %d"
-          % (tb, TLK_BYTES[0]), "a RAM saving came undone - " + TLK_BYTES[1])
-    redt = src.replace('%include "rrstcx.inc"', '%include "rrstcx.inc"\n'
-                       '    times 26 db 0', 1)          # (the three tables back)
-    rt = tlk_bytes(redt, rrgen)
-    check(redt != src and rt is not None and rt > TLK_BYTES[0], "TLK's byte "
-          "ratchet's red arm: 26 bytes back in TLK (%s) is past it" % rt)
-    rk = tlk_kb(red, rrgen)
-    check(red != src and rk is not None and rk > RAM_KB["M5"][0], "the station core's "
-          "red arm: TLK with the core as source again (%s KB) is past the ratchet" % rk)
-    # ...and THE FRONT at one offset in the three (tools/rrstcchk.py, which
-    # the build runs): as built it passes; a doctored tree whose STN lays one
-    # byte more before its tables - a name the core reads elsewhere in STN -
-    # is refused
-    ck = [sys.executable, os.path.join(ROOT, "tools", "rrstcchk.py"), "--build", d]
-    r = subprocess.run(ck, capture_output=True, text=True)
-    check(r.returncode == 0, "rrstcchk holds the core's FRONT to STN's and TLK's",
-          r.stdout + r.stderr)
-    with tempfile.TemporaryDirectory() as tmp:
-        rd = os.path.join(tmp, "regulus")
-        shutil.copytree(os.path.join(ROOT, "apps", "regulus"), rd)
-        f = os.path.join(rd, "rrstncd.inc")
-        txt = open(f).read()
-        open(f, "w").write("%ifdef ST_PARTB\n    db 0\n%endif\n" + txt)
-        r = subprocess.run(ck + ["--src", rd], capture_output=True, text=True)
-        check(r.returncode != 0 and "THE FRONT's" in r.stdout, "rrstcchk's red arm: "
-              "STN's FRONT a byte longer than the core's is refused", r.stdout + r.stderr)
+    # THE STATION ONE MODULE (19.13.4): STN as this row assembles it is
+    # the slot the build carved; its bytes are held to the ratchet, and a
+    # copy 26 bytes longer (the red arm) is past it, a copy a KB longer past
+    # the slot's KB ratchet
+    src = open(os.path.join(ROOT, "apps", "regulus", "rrstn.asm")).read()
+    eq(stn_kb(src, rrgen), kb[SLOTS.index("M4")], "this row assembles STN to "
+       "the slot the build carved")
+    tb = stn_bytes(src, rrgen)
+    check(tb is not None and tb <= STN_BYTES[0], "STN needs %s bytes, at most %d"
+          % (tb, STN_BYTES[0]), "a RAM saving came undone - " + STN_BYTES[1])
+    end = "RR_MODULE_END ST_BSS"
+    redt = src.replace(end, "times 26 db 0\n    " + end, 1)
+    rt = stn_bytes(redt, rrgen)
+    check(redt != src and rt is not None and rt > STN_BYTES[0], "STN's byte "
+          "ratchet's red arm: 26 bytes more in STN (%s) is past it" % rt)
+    redk = src.replace(end, "times 1024 db 0\n    " + end, 1)
+    rk = stn_kb(redk, rrgen)
+    check(redk != src and rk is not None and rk > RAM_KB["M4"][0], "slot M4's "
+          "red arm: STN a KB longer (%s KB) is past the ratchet" % rk)
+    # ...and one module: no second copy of the core to bind (RRC_STC) and no
+    # module in the retired slots
+    check("RRC_STC" not in K and "RRS_M5" not in K and "RRS_M6" not in K,
+          "the station is one module: no RRC_STC, no slot M5 or M6 (19.13.4)")
     # B3: THE PACKED STORE (19.11.5) - the store the build laid, and the
     # same layout with every topic kept whole (the red arm) above the line
     import rrtext as X
