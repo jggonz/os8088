@@ -930,8 +930,8 @@ def fly_run(m, p, tag, gseed, cyc, docked=False, cls=0):
     p.wait(lambda d: d["slots"]["M2"][1] == K["RRM_NAV"], "NAV in M2", 20.0)
     p.wait_ticks(4)
     st, nv, d, raw = NK.whole(m, p)
-    g, wb, wr = G.new_run(gseed)
-    run = K["RRST_RUN"]
+    g, wb, wr = G.new_run(gseed, R.run_known(R.meta_new(), 0))  # (23.18,
+    run = K["RRST_RUN"]                 # 25.4: RRRN_PKNOWN - VANCE's, fresh META)
     blk = bytearray(raw[run:run + len(wb)])
     c = G.run_at("run_clock")           # (the run's clock runs from the first
     blk[c:c + 4] = wb[c:c + 4]          # frame flown: REGULUS-SPEC 18.22)
@@ -964,6 +964,14 @@ def fly_run(m, p, tag, gseed, cyc, docked=False, cls=0):
                 check(False, "%s: NEW RUN's %s %s (rrship.new_run %s)"
                       % (tag, f, blk[at:at + n][:8].hex(), nb[at:at + n][:8].hex()))
             blk[at:at + n] = wb[at:at + n]
+    m6 = G.run_at("run_msn")            # (REGULUS-SPEC 25.4) THE END MISSION,
+    e6 = bytearray(blk)                 # given in a run frame once the galaxy is
+    e6[m6:m6 + 80] = wb[m6:m6 + 80]     # made (rrship.end_given) - or no frame yet
+    R.end_given(e6)
+    check(blk[m6:m6 + 80] in (wb[m6:m6 + 80], e6[m6:m6 + 80]),
+          "%s: NEW RUN's log %s (want rrship.end_given's %s)"
+          % (tag, blk[m6 + 60:m6 + 77].hex(), e6[m6 + 60:m6 + 77].hex()))
+    blk[m6:m6 + 80] = wb[m6:m6 + 80]
     got = raw[K["RRST_SYS"]:K["RRST_SYS"] + 512]
     at, n = G.run_at("run_stns"), R.STNREC_BYTES    # (the DOCKED START: once the
     if blk[at] & R.RRFS_LIVE or d["mode"] == K["RRMO_STATION"]:  # home station's
@@ -2908,8 +2916,11 @@ def save_one(tag, machine, fence=False):
         meta = R.load_slot(rrec(p)[1], 1)[1]["meta"] if rrec(p)[0] == R.SW_OK else meta
         map_f10(m, p, tag, meta)
         dock_f10(m, p, tag, meta)
-        path = fly_to(m, p, tag, g, g["regulus"])
-        if path is None:
+        s6 = K["RRST_RUN"] + K["RRRN_MLOG"] + K["ML_PLAYER"] * K["ML_SIZE"]
+        state_poke(m, p, s6, bytes(1))  # (REGULUS-SPEC 25.4: the END MISSION DONE -
+        state_poke(m, p, K["RRST_RUN"] + K["RRRN_MFLAGS"], bytes([K["RRMG_EGIVEN"]]))
+        path = fly_to(m, p, tag, g, g["regulus"])   # this row is about the save, so no
+        if path is None:                # gate talk at the entry and KEYSTONE the end)
             return
         # the node's entry is not the end (REGULUS-SPEC 18.26.4, GENVER 9):
         # the run flies the Regulus system like any other until NAV is in

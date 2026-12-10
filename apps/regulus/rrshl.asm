@@ -1399,12 +1399,12 @@ sh_mload:
 ; _ABANDONS), ES = STATE - and (23.18) the PILOTS MET, any end. Clobbers AX
 sh_pay:
     mov [sh_meta + RRMS_LAST], ax
-    mov al, [es:RRST_RUN + RRRN_PMEET]
-    or [sh_meta + RRMS_BGUNL], al
     add [sh_meta + RRMS_PTS], ax    ; the CROWNS, saturating
     jnc .m
     mov word [sh_meta + RRMS_PTS], 0FFFFh
 .m:
+    mov al, [es:RRST_RUN + RRRN_PMEET]  ; (after the award: AX was it)
+    or [sh_meta + RRMS_BGUNL], al
     add word [sh_meta + RRMS_RUNS], 1
     sbb word [sh_meta + RRMS_RUNS], 0
     add word [sh_meta + bx], 1
@@ -2218,6 +2218,29 @@ sh_runtk:
 .ck:
     add [es:RRST_RUN + RRRN_CLOCK], dx
     adc word [es:RRST_RUN + RRRN_CLOCK + 2], 0
+    mov bl, [es:RRST_RUN + RRRN_GAL + 2]
+    cmp byte [es:RRST_RUN + RRRN_GAL], 0
+    je .g0                          ; (25.4) THE END MISSION, given once the
+    test byte [es:RRST_RUN + RRRN_MFLAGS], RRMG_EGIVEN  ; galaxy is made (a
+    jnz .g0                         ; save from before it: on CONTINUE) -
+    or byte [es:RRST_RUN + RRRN_MFLAGS], RRMG_EGIVEN    ; into SLOT 6: the
+    mov di, RRST_RUN + RRRN_MLOG + ML_PLAYER * ML_SIZE  ; run's card's set,
+    mov al, [es:RRST_RUN + RRRN_BG] ; its header's pool index RRE_PENDH
+    add al, RRE_PEND0               ; (rrenc's PEND_HDR), step 1 ANY at
+    cld                             ; REGULUS, no lanes, no pay
+    stosb                           ; ML_SET (rrship.end_given)
+    mov ax, (MLS_ANY | 1) << 8 | RRE_PENDH
+    stosw                           ; ML_HDR, ML_STATE
+    mov al, bl
+    mov ah, 0FFh
+    stosw                           ; ML_GNODE, ML_GPOI
+    mov ah, 0
+    stosw                           ; ML_TNODE, ML_TPOI
+    mov al, ML_NOLIM
+    stosb                           ; ML_LANES
+    xor ax, ax
+    stosw                           ; ML_PAY
+.g0:
     cmp byte [sh_mode], RRMO_SYSTEM ; (JUMP has no FLT frame: its packet
     jne .sv                         ; is the last one's)
     push es
@@ -2244,8 +2267,10 @@ sh_runtk:
     cmp al, [es:RRST_RUN + RRRN_NODE]
     jne .sv
     cmp byte [es:RRST_NAV + FNV_MODE], FNM_AREA ; (18.26.4) at its FINAL
-    jne .sv                         ; PLACE, KEYSTONE: the end until the
-    cmp byte [es:RRST_NAV + FNV_HERE], RG_REGFIN ; endgame mission's
+    jne .sv                         ; PLACE, KEYSTONE, and (25.4) the END
+    cmp byte [es:RRST_NAV + FNV_HERE], RG_REGFIN ; MISSION done: slot 6
+    jne .sv                         ; free again
+    cmp byte [es:RRST_RUN + RRRN_MLOG + ML_PLAYER * ML_SIZE + ML_SET], 0
     jne .sv
     cmp byte [sh_res], 0            ; (a death first)
     jne .sv
@@ -2461,7 +2486,10 @@ sh_nperk:
     pop cx
     inc si
     loop .u
-    call nr_jtank                   ; run_perks[3] the tank's level
+    call nr_jtank                   ; run_perks[3] the tank's level, and
+    mov bl, [es:RRST_NPIL]          ; (25.2) the KIT's levels on top
+    xor bh, bh
+    add al, [rrshp_pjt + bx]
     mov [es:RRST_RUN + RRRN_PERKS + 3], al
     mov ah, 10                      ; the jump tank full: the class's + 10 a
     mul ah                          ; level (rrship.jtank_of)
@@ -2478,9 +2506,15 @@ sh_nperk:
     add word [es:RRST_RUN + RRRN_CREDITS], RRSHP_PURSE
     adc word [es:RRST_RUN + RRRN_CREDITS + 2], 0
 .p:
-    xor si, si                      ; each pick
-.k:
+    xor si, si                      ; each pick, and (25.2) the KIT fourth:
+.k:                                 ; a perk pick of the card's (rrshp_pkit)
     mov al, [es:RRST_RUN + RRRN_PERKS + si]
+    cmp si, 3
+    jb .k1
+    mov bl, [es:RRST_NPIL]
+    xor bh, bh
+    mov al, [rrshp_pkit + bx]
+.k1:
     or al, al
     jz .n
     cmp al, RRCK_PERKSN
@@ -2543,7 +2577,7 @@ sh_nperk:
     jb .f
 .n:
     inc si
-    cmp si, 3
+    cmp si, 4
     jb .k
     ret
 
@@ -3232,9 +3266,13 @@ sh_ngo:
     mov [es:RRST_SCEN + RRSN_PLAYER], al
     mov al, [sh_npil]               ; (the pilot in STATE: a return door
     mov [es:RRST_NPIL], al          ; before the save INITs SHL - RR_ABI 78)
-    mov al, [sh_meta + RRMS_BGUNL]  ; (23.18) the pilots KNOWN, VANCE always:
-    or al, 1                        ; NAV's rg_newrun copies them to the
-    mov [es:RRST_NMET], al          ; block's RRRN_PKNOWN (the roll's)
+    mov al, [sh_npil]               ; (23.18, 25.4) the pilots KNOWN in bits
+    ror al, 1                       ; 1-5, the run's CARD rotated into bits
+    ror al, 1                       ; 6, 7, 0 (rrship.run_known): NAV's
+    mov ah, [sh_meta + RRMS_BGUNL]  ; rg_newrun copies them to the block's
+    and ah, 3Eh                     ; RRRN_PKNOWN, the roll's key, so the
+    or al, ah                       ; card's END MISSION is the one rolled
+    mov [es:RRST_NMET], al
     mov ax, [sh_npk + 1]            ; (15.10) and the perks picked: 3 bits
     mov cl, 3                       ; each, the first lowest
     shl ah, cl

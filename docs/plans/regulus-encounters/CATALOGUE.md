@@ -8,8 +8,10 @@ short ones of 23.17.5 (WAYSIDE, LANES, and two more in each faction set) -
 seventy-five standalone encounters - and the three MEETINGS that are rare
 encounters (23.18: MEET ODA, MOREL and BRAKA, rows 76-78; a galaxy PICKS up to
 three meeting sets, loaded after CORE, none whose pilot the slot has met). The MISSIONS
-set (id 3, REGULUS-SPEC 24.14) and the two meeting MISSIONS (MEET TALIA, MEET
-ISKRA) are not in it.
+set (id 3, REGULUS-SPEC 24.14), the two meeting MISSIONS (MEET TALIA, MEET
+ISKRA) and the six pilots' END MISSIONS (sets 27-32, one loaded per run,
+REGULUS-SPEC 25.4-25.6, `apps/regulus/art/encounters/end*.txt`) are not in
+it.
 
 **BALANCE IS NOT SET.** Every V0 / V1 is a placeholder for a tier-0 place;
 the fire scales it by (4 + tier) / 4 (23.16.1), and a `reward` column's

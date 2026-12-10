@@ -663,7 +663,8 @@ def topic_selfcheck():
     import rrtalk
     for bg in range(rrship.BG_N):                     # every background talks
         assert (1, rrtalk.START("STORY%d" % bg)) in unpack_topic(topic_bytes("STORY"))["entries"]
-        assert (3, bg) in ships
+        assert bg == 0 or rrship.PILOTS[bg]["story"], bg     # (25.2) NEW RUN's brief: the
+    assert (3, 0) in ships                           # card's own, VANCE's this page
     assert K["THRUST"] == "W AND S" and K["FIRE2"] == "CTRL" and (K["STOP"], K["FULL"]) == ("A", "D")
     sh = unpack_topic(topic_bytes("SHIPS"))                # the NEW RUN pages'
     for (k, i), e in sh["entries"].items():                # limits (15.10)

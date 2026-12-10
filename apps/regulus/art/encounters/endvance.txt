@@ -1,0 +1,70 @@
+# Regulus Run - ENCOUNTER SET 27, VANCE'S END MISSION (REGULUS-SPEC 25.4):
+# PAID IN FULL. Always loaded for a run flown as VANCE (card 0), given by
+# SHL into log slot 6. Through any gate into REGULUS; LASTPORT, where the
+# man from the bar keeps his ledger; the Org's collectors at TAILINGS and
+# SPALL; the last of VANCE's creditors at QUARRY; KEYSTONE, and the run WON.
+# tools/rrenc.py's PILOT_SETS holds the route.
+#
+# FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
+
+talk EVAGATE
+esc last
+
+node GATE
+who player
+title VANCE
+text REGULUS. GATE AFTER GATE, AND HERE IT IS. A STAR WITH A SHELL
+text AROUND IT, AND A STATION CALLED LASTPORT. THE MAN IN THE BAR SAID
+text ASK FOR THE LEDGER THERE.
+choice TO LASTPORT : mstep 2 -> END
+
+talk EVALEDGER
+esc last
+
+node LEDGER
+who station
+title THE LEDGER
+text VANCE. YOUR COMPANY'S DEBT WAS SOLD TO THE ORG. ALL OF IT. WE KNEW
+text YOU'D COME TO REGULUS - EVERYONE WHO OWES COMES HERE IN THE END.
+para
+text OUR COLLECTORS WAIT AT TAILINGS. PAY THEM, OR PASS THEM.
+choice I'LL PASS THEM : mstep 3 -> END
+
+talk EVACOLL
+esc last
+
+node HAIL
+who pilot
+text {NAME}, ORG RECOVERIES. VANCE, YOU ARE A LINE ITEM. WE ARE HERE TO
+text BALANCE YOU.
+choice THE BOOKS CLOSE HERE : mstep 4; fight -> END
+
+talk EVAREPO
+esc last
+
+node HAIL
+who pilot
+text {NAME}, ORG REPOSSESSIONS. THAT SHIP IS COLLATERAL. STEP OUT OF IT
+text AND WE WON'T SCRATCH THE PAINT. MUCH.
+choice COME AND TAKE IT : mstep 5; fight -> END
+
+talk EVALAST
+esc last
+
+node HAIL
+who pilot
+text {NAME}. I BOUGHT YOUR DEBT OFF THE ORG FOR A SONG, VANCE. I'LL SELL
+text YOUR WRECK FOR A CHORUS.
+choice LAST PAYMENT : mstep 6; fight -> END
+
+talk EVAKEY
+esc last
+
+node KEY
+who player
+title VANCE
+text KEYSTONE. NO FLAG, NO LEDGER, NOBODY WAITING TO BE PAID. JUST A
+text DOCK AND A STAR. THE DEBT ENDED WITH THE LAST OF THEM.
+para
+text THE MAN IN THE BAR WAS RIGHT. REGULUS PAYS.
+choice PAID IN FULL : mstep done -> END

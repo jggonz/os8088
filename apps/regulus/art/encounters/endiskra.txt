@@ -1,0 +1,69 @@
+# Regulus Run - ENCOUNTER SET 32, ISKRA'S END MISSION (REGULUS-SPEC 25.4):
+# OFF THE MAP. Always loaded for a run flown as ISKRA (card 5). Through any
+# gate into REGULUS; the beacon WAYMARK, where her map ends; the Org's
+# survey barge at TAILINGS; its hauler at the shell of the star; its talon
+# at SPALL; KEYSTONE, the thing the map does not show, and the run WON.
+# tools/rrenc.py's PILOT_SETS holds the route.
+#
+# FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
+
+talk EISGATE
+esc last
+
+node GATE
+who player
+title ISKRA
+text REGULUS. I DREW IT A HUNDRED TIMES AND NEVER SAW IT. THE MAP SAYS
+text THE BEACON WAYMARK MARKS THE LAST SURVEYED POINT.
+choice TO WAYMARK : mstep 2 -> END
+
+talk EISMARK
+esc last
+
+node MARK
+who none
+title WAYMARK
+text THE BEACON'S LOG: AN ORG SURVEY, STILL RUNNING. THREE SHIPS, ONE
+text ORDER - FIND THE CARTOGRAPHER, RECOVER THE MAP, ERASE THE COPY.
+para
+text YOU ARE THE COPY.
+choice OFF THE MAP : mstep 3 -> END
+
+talk EISBOX
+esc last
+
+node HAIL
+who pilot
+text {NAME}, ORG SURVEY. ISKRA! WHAT A LOVELY SURPRISE. THE PROGRAMME
+text WOULD LIKE ITS MAP BACK, AND ITS CARTOGRAPHER, IN THAT ORDER.
+choice NOT ON MY CHARTS : mstep 4; fight -> END
+
+talk EISSUN
+esc last
+
+node HAIL
+who pilot
+text {NAME}, ORG HEAVY HAULER. THE SHELL ROUND THIS STAR IS ORG
+text PROPERTY, PENDING PURCHASE. SO ARE YOU.
+choice X MARKS THE SPOT : mstep 5; fight -> END
+
+talk EISTALON
+esc last
+
+node HAIL
+who pilot
+text {NAME}, ORG SECURITY. LAST CHANCE TO HAND OVER THE MAP, ISKRA. YOUR
+text LOYALTY CARD STILL HAS POINTS ON IT.
+choice HERE BE NOTHING : mstep 6; fight -> END
+
+talk EISKEY
+esc last
+
+node KEY
+who player
+title ISKRA
+text KEYSTONE. NOT ON ANY MAP - NOT EVEN MINE. A STATION NOBODY BUILT
+text FOR ANYBODY, AT THE CENTRE OF EVERYTHING THE ORG MEANT TO BUY.
+para
+text I'LL DRAW IT. AND I WON'T SELL IT.
+choice CHART IT : mstep done -> END

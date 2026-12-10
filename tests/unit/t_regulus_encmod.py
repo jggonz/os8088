@@ -591,7 +591,7 @@ def main():
           "REGULUS-SPEC 23.5: " + "; ".join(bad))
     bad, n, ships, talks, none_ = fires(m, seeds)
     check(not bad and MEETF[0] and MEETF[0] == MEETF[1], "THE MEETINGS' FIRE (23.18): %d meeting "
-          "records fired flown by their own pilot (ERS_PILOT: ENC_PILOT1 / ENC_PILOTK), and fired "
+          "records fired flown by their own pilot (ERS_PILOT: ENC_PILOTK + the card), and fired "
           "again with the pilot met (RRRN_PMEET) as nothing - the place resolved, no ship, no talk"
           % MEETF[0], "REGULUS-SPEC 23.18: " + "; ".join(bad))
     check(not bad and ships and talks, "THE FIRE: %d places fire (%d ships, %d talks at once) - the "

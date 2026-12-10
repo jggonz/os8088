@@ -387,20 +387,25 @@ def tiles(ad):
     return out
 
 
-NR_PORTS = ("V", "K", "S")      # NEW RUN's portraits: VANCE, card 1 (BRAKA, not met), the shared one
+NR_PORTS = tuple("%d" % c for c in range(SHIP.PILOT_N)) + ("S",)
+                                # NEW RUN's portraits (REGULUS-SPEC 25.3): a
+                                # MET pilot's own face by card, then the
+                                # shared silhouette every pilot not met wears
 
 
 def nr_tiles(ad):
-    """NEW RUN's portrait tiles -> ({'V'|'K'|'S': first tile id}, [pixels]):
-    a portrait the title's own (VANCE on 320 x 200) is the title's tiles"""
+    """NEW RUN's portrait tiles -> ({'0'..'5'|'S': first tile id}, [pixels]):
+    a portrait the title's own (VANCE on 320 x 200) is the title's tiles; the
+    silhouette off Hercules SHL's glyphs (SIL0..)"""
     import rrnewrun as N
     L = N.lay(ad)
     cw, ch = L["cw"], L["ch"]
     first, out = {}, []
     base = 1 + 4 * ad_lay(ad)["pcells"]
-    for k, (p, met) in zip(NR_PORTS, ((0, True), (1, False), (2, False))):
+    for k in NR_PORTS:
+        p, met = (1, False) if k == "S" else (int(k), True)
         px = N.port_pixels(ad, p, met)
-        if p == 0 and px == portrait_pixels(ad):
+        if p == 0 and met and px == portrait_pixels(ad):
             first[k] = 0x81
             continue
         if k == "S" and ad != "herc":       # (the glyphs SIL0.., checked below)
@@ -414,6 +419,7 @@ def nr_tiles(ad):
         for r in range(4):
             for c in range(3):
                 out.append([row[cw * c:cw * c + cw] for row in px[r * ch:(r + 1) * ch]])
+    assert base + len(out) <= 0x80, "a tile id is 80h + 0..7Fh"
     return first, out
 
 
@@ -433,6 +439,9 @@ def emit(outdir):
     for ad, tag in (("cga", "LO"), ("herc", "HE")):
         for k, v in nr_tiles(ad)[0].items():
             L.append('NRT_%s_%s equ %d' % (tag, k, v))
+    L.append('%macro NRT_TAB 1        ; (25.3) the cards\' faces, then the silhouette')
+    L.append('    db ' + ', '.join('NRT_%1_' + k for k in NR_PORTS))
+    L.append('%endmacro')
     assert nr_tiles("cga")[0] == nr_tiles("vga")[0]
     L.append('TT_CROWN equ 80h')
     L.append('TT_PORT equ 81h')
@@ -511,8 +520,8 @@ CHOICE_W = 14          # a choice's value (SH_CHW)
 OWN_PILOT_NAME = None
 
 
-PILOT_NAMES = ["VANCE"]  # the pilot of each BACKGROUND (rrship.BACKGROUNDS;
-                         # rrface.OWN_PILOT's art is the only portrait yet)
+PILOT_NAMES = [p["name"] for p in SHIP.PILOTS]  # the pilot of each BACKGROUND
+                         # (rrship.BACKGROUNDS, one a card: REGULUS-SPEC 25.2)
 assert len(PILOT_NAMES) == SHIP.BG_N
 
 

@@ -1,0 +1,58 @@
+# Regulus Run - ENCOUNTER SET 28, BRAKA'S END MISSION (REGULUS-SPEC 25.4):
+# THE CLAN HONOUR. Always loaded for a run flown as BRAKA (card 1). Through
+# any gate into REGULUS; a Klang champion's duel at QUARRY; the exiled
+# khan's band at TAILINGS; OLD KHAN VORL himself at SPALL; KEYSTONE, and
+# the run WON. tools/rrenc.py's PILOT_SETS holds the route.
+#
+# FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
+
+talk EBRGATE
+esc last
+
+node GATE
+who player
+title BRAKA
+text SORRY, REGULUS, FOR ARRIVING ARMED. KHAN VORL'S BANNER HANGS ON THE
+text BROKEN PLANET. HE WILL SEND HIS CHAMPION FIRST. HE ALWAYS DOES.
+choice TO QUARRY : mstep 2 -> END
+
+talk EBRDUEL
+esc last
+
+node HAIL
+who pilot
+text {NAME}, CHAMPION OF KHAN VORL. THE APOLOGISER COMES! SAY SORRY,
+text EXILE, AND I WILL MAKE IT QUICK.
+choice SORRY. EN GARDE : mstep 3; fight -> END
+
+talk EBRBAND
+esc last
+
+node HAIL
+who pilot
+text {NAME}, OF VORL'S BAND. YOU BEAT OUR CHAMPION AND SAID SORRY OVER
+text HIS WRECK. THE BAND IS VERY OFFENDED.
+choice I APOLOGISE IN ADVANCE : mstep 4; fight -> END
+
+talk EBRVORL
+esc last
+
+node HAIL
+who pilot
+text I AM {NAME}, AND I KEEP THE CLAN'S HONOUR IN A BOX IN MY HOLD. YOU
+text WANT IT? EARN IT.
+para
+text NO SORRIES. NOT TODAY.
+choice FORGIVE ME, KHAN : mstep 5; fight -> END
+
+talk EBRKEY
+esc last
+
+node KEY
+who player
+title BRAKA
+text THE BOX WAS EMPTY. THE HONOUR WAS NEVER IN IT. IT WAS IN SAYING
+text SORRY TO THE MAN YOU BEAT. I WILL TELL THE CLAN SO.
+para
+text KEYSTONE. A GOOD PLACE TO SAY THANK YOU.
+choice THANK YOU : mstep done -> END

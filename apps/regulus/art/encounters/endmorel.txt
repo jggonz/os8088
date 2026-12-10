@@ -1,0 +1,66 @@
+# Regulus Run - ENCOUNTER SET 30, MOREL'S END MISSION (REGULUS-SPEC 25.4):
+# THE LAST LANE. Always loaded for a run flown as MOREL (card 3). Through
+# any gate into REGULUS; the old guild beacon WAYMARK; a guild hunter at
+# the shell of the star; the guild's enforcer over QUARRY; its hauler at
+# TAILINGS; KEYSTONE, and the run WON. tools/rrenc.py's PILOT_SETS holds
+# the route.
+#
+# FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
+
+talk EMOGATE
+esc last
+
+node GATE
+who player
+title MOREL
+text REGULUS. THE COFFEE SHOWED ME THIS. A SHELL ROUND A STAR, A BEACON
+text BLINKING THE GUILD'S OLD CODE. STEADY. FIRST THE BEACON.
+choice TO WAYMARK : mstep 2 -> END
+
+talk EMOMARK
+esc last
+
+node MARK
+who none
+title WAYMARK
+text THE BEACON STILL SPEAKS THE GUILD'S OLD CODE: A LANE THAT RUNS IN
+text CLOSE TO THE STAR AND OUT AGAIN, AND A WARNING. QUITTERS ARE
+text EXPECTED. QUITTERS ARE WAITED FOR.
+choice FLY THE LANE : mstep 3 -> END
+
+talk EMOSUN
+esc last
+
+node HAIL
+who pilot
+text {NAME}, GUILD OF NAVIGATORS. MOREL. THE GUILD DOES NOT RELEASE ITS
+text NAVIGATORS. IT RETIRES THEM.
+choice I'VE FLOWN WORSE : mstep 4; fight -> END
+
+talk EMOGUILD
+esc last
+
+node HAIL
+who pilot
+text {NAME}, GUILD ENFORCEMENT. TWENTY YEARS OF CHARTS IN YOUR HEAD,
+text MOREL. THEY BELONG TO US. WE'LL TAKE THE HEAD IF WE MUST.
+choice RIGHT ON THE LINE : mstep 5; fight -> END
+
+talk EMOHAUL
+esc last
+
+node HAIL
+who pilot
+text {NAME}, GUILD HAULER. LAST LANE OUT OF REGULUS, AND I'M SITTING ON
+text IT. YOU'RE NOT LEAVING, OLD MAN. NOT AGAIN.
+choice CLEARED THE LANE : mstep 6; fight -> END
+
+talk EMOKEY
+esc last
+
+node KEY
+who player
+title MOREL
+text KEYSTONE. THE SAME WRECK THE COFFEE SHOWED ME, BUT IT ISN'T MINE.
+text IT'S THEIRS. DIFFERENT ENDING. I NEVER RAN DRY.
+choice LOG IT AND REST : mstep done -> END

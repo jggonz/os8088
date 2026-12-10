@@ -761,6 +761,82 @@ refuses a SITE step with a model outside the list, a SITE step with no
 `regulus-mission-site`) shows the mark on the glass on CGA, Hercules and
 VGA, and its release at an ABANDON.
 
+### 5.7 END MISSIONS: a pilot's last job, at REGULUS (REGULUS-SPEC §25)
+
+Every player pilot has ONE end mission, and it is the run's goal: the
+run is WON at KEYSTONE only once it is done (REGULUS-SPEC §25.4). It is always loaded
+for a run flown as that pilot and never otherwise, so it costs no roll
+and no board: SHL gives it into log slot 6 on the run's first frames and
+the log page lists it last, with no Delete.
+
+**Where it lives.** One encounter set per pilot,
+`apps/regulus/art/encounters/end<pilot>.txt`, and one row in
+`tools/rrenc.py`'s `PILOT_SETS` (`_end(card, NAME, file, steps)`). The
+row is the ROUTE; the file is the TALKS.
+
+**The route** (`rrmsn.check_end`, which the pack runs - every rule below
+fails the build):
+
+- **step 1 is `_egate(talk)`**: `where goal`, an ARRIVE at a GATE - the
+  player coming through ANY gate into REGULUS. Its talk is the arrival,
+  usually `who player` in the pilot's own voice, and says where to go.
+- **steps 2..n are `_ebody(body, talk[, ship, faction])`**: `where here`
+  with `MF_FIXED`, at one of REGULUS's seven bodies by NAME - `REGULUS`
+  (the star and its shell), `LASTPORT`, `WAYMARK` (the beacon), `KEYSTONE`,
+  `QUARRY`, `TAILINGS`, `SPALL`. The body fires even when the player has
+  been there already (placing the step clears its been-here mark).
+- **consecutive steps at different bodies**, at most 6 steps in all, and
+  give each pilot a DIFFERENT path: the selfcheck refuses two pilots on
+  one.
+- **three HARD fights at least**: a body with a ship of one of the hard
+  hulls - gunship, frigate, atlas, bigbox, warden, jalopy, talon - and a
+  faction. REGULUS is tier 7, so every one of them is an endgame enemy.
+- **no ship at a station or the beacon** (LASTPORT, KEYSTONE, WAYMARK):
+  those are talk steps.
+- **the LAST step is `_ebody('KEYSTONE', talk)`**, and its talk ends
+  `mstep done`. That is the win.
+- **no** SITE, KILL, GONE, DOCK, cargo, `mstep fail` or `failend`: an end
+  mission cannot fail and does not end anywhere else. `goal` and FIXED are
+  refused in every other mission.
+
+**The talks.** Every step's talk reaches END only through an `mstep`
+(`esc last`, so Esc takes the last choice). A fight step's talk is the
+enemy's hail, `who pilot` - `{NAME}` is the ship's pilot - and its choice
+moves the route on as the fight starts:
+
+```
+talk EBRDUEL
+esc last
+
+node HAIL
+who pilot
+text {NAME}, CHAMPION OF KHAN VORL. THE APOLOGISER COMES! SAY SORRY,
+text EXILE, AND I WILL MAKE IT QUICK.
+choice SORRY. EN GARDE : mstep 3; fight -> END
+```
+
+The player's own lines are `who player` with the pilot's name as
+`title`: say it in their voice (the flight lines of
+docs/plans/REGULUS-FACTIONS-PLAN.md 4 are the voice's sample). The last
+step:
+
+```
+talk EBRKEY
+esc last
+
+node KEY
+who player
+title BRAKA
+text THE BOX WAS EMPTY. THE HONOUR WAS NEVER IN IT. ...
+choice THANK YOU : mstep done -> END
+```
+
+A new pilot is a new card everywhere at once (REGULUS-SPEC §25 (25.1, 25.2)): an
+`rrfac.PILOTS` row at `13 + card`, an `rrship.PILOTS` and `BACKGROUNDS`
+row, a `STORY<card>` talk in `art/talks/story.txt`, and an end set at id
+`27 + card` - `rrenc.emit_dir` checks the ids against rrabi.inc's
+`RRE_PEND0`.
+
 ## 6. Budgets a writer must respect
 
 | budget | figure today | where to read it |

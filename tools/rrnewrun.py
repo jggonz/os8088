@@ -816,16 +816,15 @@ SHIP_DIST = {"hub": 560, "ships": 420}
 
 
 def port_pixels(ad, p, met):
-    """a pilot's portrait in its 3 x 4 cells: rrface's art when the card
-    names it (rrship.PILOTS' `art`: VANCE), else the shared silhouette - the
-    faction pilots' faces (REGULUS-SPEC 21.2) are the fight's, not NEW
-    RUN's tiles yet; a pilot not met dimmed by the checker"""
+    """a pilot's portrait in its 3 x 4 cells: a MET pilot's own face
+    (rrface's art, rrship.PILOTS' `art` - REGULUS-SPEC 25.3), a pilot not met
+    the shared silhouette, dimmed by the checker"""
     import rrface as F
     L = lay(ad)
     w, h = 3 * L["cw"], 4 * L["ch"]
     out = [[0] * w for _ in range(h)]
     q = S.PILOTS[p]
-    ps = [f for f in F.pilots() if q.get("art") and f.name == q["art"]]
+    ps = [f for f in F.pilots() if met and q.get("art") and f.name == q["art"]]
     if ps:
         img = F.frame_pixels(ps[0], {"vga": "p16", "cga": "cga", "herc": "herc"}[ad], "neutral")
         oy = (h - len(img)) // 2
@@ -1072,8 +1071,6 @@ def emit(outdir):
     psl = {e["arg"]: i for i, e in enumerate(S.CATALOGUE) if e["op"] == S.OP_PSLOT}
     L[1:1] = ["NR_PSL2 equ %d" % psl[2], "NR_PSL3 equ %d" % psl[3]]
     assert all(len(q["name"].center(6)) == 6 for q in S.PILOTS)
-    L.append("nr_pport: db " + ", ".join("%d" % ("VKS".index("V" if k == 0 else "K" if k == 1 else "S"))
-                                        for k in range(S.PILOT_N)))
     # the sub-windows (RRSNX_SUBX..H): CGA, mode 0Dh, Hercules; hub, ships
     sub = []
     for ad in ("cga", "vga", "herc"):

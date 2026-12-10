@@ -235,7 +235,7 @@ def to_the_sphere(m, p, tag):
 
 
 def the_end(m, p, tag, rend_shl):
-    """5: a run's ending at KEYSTONE"""
+    """5: a run's ending at KEYSTONE - its END MISSION done (25.4)"""
     RG.to_title(p)
     NK.key(p, "ArrowUp", "TITLE: from QUICK SKIRMISH up to NEW RUN")
     RG.nr_pages(m, p, "TITLE: NEW RUN")
@@ -258,8 +258,22 @@ def the_end(m, p, tag, rend_shl):
     check(d["mode"] == K["RRMO_SYSTEM"] and rend0 == 0, "%s: at the REGULUS node away "
           "from KEYSTONE the run ended (mode %d, sh_rend %d): the end is at the FINAL "
           "PLACE, 18.26.4" % (tag, d["mode"], rend0))
+    # (REGULUS-SPEC 25.4) THE END MISSION: given into slot 6 on the run's
+    # first frames (VANCE's, card 0) - and while it stands, KEYSTONE is no end
+    s6 = K["RRRN_MLOG"] + K["ML_PLAYER"] * K["ML_SIZE"]
+    blk = RG.run_block(m, p)
+    check(blk[s6] == K["RRE_PEND0"] and blk[s6 + 1] == K["RRE_PENDH"]
+          and blk[K["RRRN_MFLAGS"]] & K["RRMG_EGIVEN"] and blk[s6 + 5] == reg,
+          "%s: slot 6 %s, MFLAGS %02X: VANCE's END MISSION given (set %d, header %d, to "
+          "REGULUS %d)" % (tag, blk[s6:s6 + 10].hex(), blk[K["RRRN_MFLAGS"]], K["RRE_PEND0"],
+                           K["RRE_PENDH"], reg))
     o = S.nvb()
     RG.state_poke(m, p, K["RRST_NAV"] + o["HERE"], [N.REG_FINAL])
+    p.wait_ticks(60)
+    check(p.block()["mode"] == K["RRMO_SYSTEM"] and RG.shl_read(m, p, rend_shl, 1)[0] == 0,
+          "%s: at KEYSTONE with the END MISSION standing the run ended (mode %d): the win "
+          "is the mission done (25.4)" % (tag, p.block()["mode"]))
+    RG.state_poke(m, p, K["RRST_RUN"] + s6, [0])    # (its last step's `mstep done`)
     try:
         p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT: REGULUS", 20.0)
     except M.MartyError:

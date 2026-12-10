@@ -1,0 +1,54 @@
+# Regulus Run - ENCOUNTER SET 29, ODA'S END MISSION (REGULUS-SPEC 25.4):
+# SALVAGE RIGHTS. Always loaded for a run flown as ODA (card 2). Through
+# any gate into REGULUS; a Gorse Co claim-jumper on SPALL; their rig at
+# TAILINGS; an Org auditor over QUARRY; KEYSTONE, where the claim is filed,
+# and the run WON. tools/rrenc.py's PILOT_SETS holds the route.
+#
+# FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
+
+talk EODGATE
+esc last
+
+node GATE
+who player
+title ODA
+text THERE SHE IS. SPALL, THE BIGGEST WRECK IN THE SKY, AND NOBODY'S
+text CLAIM ON HER. I CAN SMELL THE COPPER FROM THE GATE.
+choice TO SPALL : mstep 2 -> END
+
+talk EODCLAIM
+esc last
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO SALVAGE. ODA! SIX YEARS AND YOU STILL WANT OUR
+text WRECKS. THIS ONE'S TAGGED. BACK OFF.
+choice YOUR TAG IS SCRAP : mstep 3; fight -> END
+
+talk EODRIG
+esc last
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO HEAVY RIG. COMPANY SAYS YOUR LITTLE BOOK OF
+text UNLOGGED WRECKS COMES BACK TO HEAD OFFICE. WITH YOU IN IT.
+choice PRICED AND TAGGED : mstep 4; fight -> END
+
+talk EODAUDIT
+esc last
+
+node HAIL
+who pilot
+text {NAME}, ORG AUDIT. THE ORG OWNS THE MAP OF REGULUS, SO THE ORG
+text OWNS WHAT'S ON IT. HAND OVER THE SALVAGE, PLEASE. FORM 4.
+choice SALVAGE RIGHTS! : mstep 5; fight -> END
+
+talk EODKEY
+esc last
+
+node KEY
+who player
+title ODA
+text KEYSTONE TAKES CLAIMS FROM ANYONE WHO GETS THIS FAR. ONE WRECK,
+text SPALL, FILED IN MY NAME. SIX YEARS OF SCRIP, PAID OFF IN ONE GO.
+choice FILE THE CLAIM : mstep done -> END

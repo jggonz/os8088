@@ -92,6 +92,8 @@ EL          equ EH + RRE_HLIST
 ENC_SALT    equ 0E7C3h              ; the run-start roll's stream (rrenc)
 SF_CORE     equ 1                   ; a set's flags: loaded first, every run
 MEET_SHIFT  equ 5                   ; (23.18) its bits 5-7: a MEETING's card
+SF_PILOT    equ 8                   ; (25.4) an END MISSION: bits 5-7 its CARD
+SF_MEET     equ 0E0h                ; (the card field, SF_PILOT or a meeting)
 MAX_LOAD    equ 32                  ; sets a run loads at most
 ES_LEFT     equ 0                   ; THE ROLL'S SCRATCH, in the staging room
 ES_FACS     equ 2                   ; (the read overwrites it after): dw the
@@ -506,6 +508,14 @@ ne_pool:
     mov ah, [cs:si + ND_FL]
     test ah, SF_CORE
     jz .cc
+    test ah, SF_PILOT               ; (25.4) an END MISSION: only the run's
+    jz .pt                          ; card's - RRRN_PKNOWN holds it rotated
+    mov al, [RN + RRRN_PKNOWN]      ; so one ror lines it up with the set's
+    ror al, 1                       ; bits 5-7 (rrship.run_known)
+    xor al, ah
+    and al, SF_MEET
+    jnz .cn
+.pt:
     pop ax
     push ax
     call .take
@@ -927,8 +937,8 @@ ne_fire:
     push es
     call ne_rec                     ; ES:SI the record, BX its set
     mov al, [es:si + ER_SPAWN]      ; (23.18) THE MEETING'S PILOT: ERS_PILOT,
-    and al, ERS_PILOT               ; the set's card's (ENC_PILOT1,
-    jz .np                          ; ENC_PILOTK); a pool record's of a pilot
+    and al, ERS_PILOT               ; the set's card's (ENC_PILOTK
+    jz .np                          ; + the card); a pool record's of a pilot
     mov al, [es:bx + 7]             ; MET this run already fires as nothing
     mov cl, MEET_SHIFT              ; (rrenc.fire_quiet): the place resolved,
     shr al, cl                      ; no ship, no talk
@@ -943,11 +953,7 @@ ne_fire:
     mov byte [NE_STATE], NES_NONE
     ret
 .pk:
-    add al, ENC_PILOTK
-    cmp al, ENC_PILOTK + 1
-    jne .pi
-    mov al, ENC_PILOT1
-.pi:
+    add al, ENC_PILOTK              ; (25.1: the id is 13 + the card)
 .np:
     mov [NE_I], al                  ; (0: none)
     mov al, [es:si + ER_TRIG]

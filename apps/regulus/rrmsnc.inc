@@ -818,6 +818,23 @@ ms_put:
     jz .d
     or ch, MLS_ANY
 .d:
+%ifdef MS_PLACE
+    mov al, [ms_stp + MS_FLAGS] ; (25.4) an END MISSION: the BODY
+    test al, MF_FIXED
+    jz .df                      ; MS_MODEL of the node, RESOLVED, and its
+    or ch, MLS_RES              ; WHERE YOU HAVE BEEN bit cleared so a
+    mov cl, [ms_stp + MS_MODEL] ; body visited already fires (ne_entry)
+    mov [es:bx + ML_TPOI], cl
+    push bx
+    mov bl, ah
+    xor bh, bh
+    shl bx, 1
+    mov dx, 0FFFEh
+    rol dx, cl
+    and [es:RRST_RUN + RRRN_VMAP + bx], dx
+    pop bx
+.df:
+%endif
     cmp byte [ms_stp + MS_KIND], MS_DOCK
     jne .p
     or ch, MLS_RES

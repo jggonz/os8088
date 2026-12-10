@@ -1,0 +1,67 @@
+# Regulus Run - ENCOUNTER SET 31, TALIA'S END MISSION (REGULUS-SPEC 25.4):
+# NO EXTRADITION. Always loaded for a run flown as TALIA (card 4). Through
+# any gate into REGULUS; LASTPORT, where her warrant was posted ahead of
+# her; the Feds' warden over QUARRY, their frigate at TAILINGS, their last
+# gunship at SPALL; KEYSTONE, where no flag flies, and the run WON.
+# tools/rrenc.py's PILOT_SETS holds the route.
+#
+# FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET.
+
+talk ETAGATE
+esc last
+
+node GATE
+who player
+title TALIA
+text REGULUS. NO FLAG FLIES HERE, THEY SAID. THEN WHY IS THERE A FEDS
+text NOTICE ON EVERY CHANNEL? WEAPONS HOT. LASTPORT FIRST.
+choice TO LASTPORT : mstep 2 -> END
+
+talk ETANOTICE
+esc last
+
+node NOTICE
+who station
+title LASTPORT
+text A NOTICE: WANTED, LIEUTENANT TALIA, DESERTER. THE FEDS SAY THEIR
+text WARRANT RUNS RIGHT UP TO KEYSTONE'S DOCK.
+para
+text THEIR WARDEN IS OVER QUARRY. GOOD LUCK, LIEUTENANT.
+choice NOT MY FLEET NOW : mstep 3 -> END
+
+talk ETAWARD
+esc last
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION WARDEN. TALIA, YOU ARE IN BREACH OF FORMS 1
+text THROUGH 900. SURRENDER YOUR MANTLE AND YOUR PERSON.
+choice ON TARGET : mstep 4; fight -> END
+
+talk ETAFRIG
+esc last
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION FRIGATE. I SERVED UNDER YOU, LIEUTENANT. I
+text HAVE ORDERS. I AM SORRY.
+choice NO PURSUIT. LOG IT : mstep 5; fight -> END
+
+talk ETAGUN
+esc last
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION GUNSHIP. LAST LINE, TALIA. PAST THIS WRECK
+text THE WARRANT DIES. SO DO YOU.
+choice TARGET DOWN : mstep 6; fight -> END
+
+talk ETAKEY
+esc last
+
+node KEY
+who player
+title TALIA
+text KEYSTONE. NO FLAG. THE WARRANT STOPS AT THE DOCK. THE FINE STOPS
+text GROWING. STAMPED, FILED AND FORGOTTEN.
+choice HAVE A REGULATED DAY : mstep done -> END

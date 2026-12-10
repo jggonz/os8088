@@ -307,7 +307,7 @@ def spine(img, S):
                                        b.__setitem__(hd + 17, 1))),
         ("credits past CR_MAX", lambda b: (unlock(b), struct.pack_into("<I", b, SR + R.run3_at(
             "run_credits"), R.CR_MAX + 1))),
-        ("background 1", lambda b: (unlock(b), b.__setitem__(SR + R.run3_at("run_bg"), 1))),
+        ("background BG_N", lambda b: (unlock(b), b.__setitem__(SR + R.run3_at("run_bg"), R.BG_N))),
         ("intro 3", lambda b: (unlock(b), b.__setitem__(SR + R.run3_at("run_intro"), 3))),
         ("ALIVE but KILLED", lambda b: (unlock(b), b.__setitem__(6, R.SS_KILLED))),
         ("GENVER 1 (another generator)", lambda b: (unlock(b), b.__setitem__(SR + 3, 1))),

@@ -112,12 +112,12 @@ PILOTS = [
     dict(name='RUSH', fac=F_MER, face='rush'),
     dict(name='THROGG', fac=F_KLA, face='throgg'),
     dict(name='OLD MAW', fac=F_KLA, face='oldmaw'),
-    dict(name='VANCE', fac=0, face='vance'),            # 13: the player pilots
-    dict(name='ODA', fac=F_GOR, face='oda'),
-    dict(name='MOREL', fac=F_MER, face='morel'),
-    dict(name='TALIA', fac=F_FED, face='talia'),
-    dict(name='ISKRA', fac=F_ORG, face='iskra'),
-    dict(name='BRAKA', fac=F_KLA, face='braka'),
+    dict(name='VANCE', fac=0, face='vance'),            # 13: the player pilots,
+    dict(name='BRAKA', fac=F_KLA, face='braka'),        # in CARD order: id =
+    dict(name='ODA', fac=F_GOR, face='oda'),            # 13 + the NEW RUN card
+    dict(name='MOREL', fac=F_MER, face='morel'),        # (REGULUS-SPEC 25.1;
+    dict(name='TALIA', fac=F_FED, face='talia'),        # BRAKA was 18 until
+    dict(name='ISKRA', fac=F_ORG, face='iskra'),        # then)
 ]
 P_N = len(PILOTS) - 1                           # 18
 P_KRAG = 1

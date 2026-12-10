@@ -1151,12 +1151,16 @@ nr_pic:
     pop ax
     ret
 
-; nr_port - pilot AL's portrait, 3 x 4 cells at (DH, DL): tiles (VANCE, KRAG
-; not met, the shared one) by the card's grid (rrtitle.nr_tiles)
+; nr_port - pilot AL's portrait, 3 x 4 cells at (DH, DL): a MET pilot's own
+; face by card, one not met the shared silhouette (REGULUS-SPEC 25.3;
+; rrtitle.nr_tiles)
 nr_port:
+    mov bl, RRSHP_PILOTN            ; (the silhouette's: after the cards')
+    call nr_met
+    jnc .u
     mov bl, al
+.u:
     xor bh, bh
-    mov bl, [nr_pport + bx]         ; 0 V, 1 K, 2 S
     mov si, nr_tlo
     cmp word [G(RRG_SH)], 300
     jb .t
@@ -1170,8 +1174,8 @@ nr_port:
 .p:
     mov cx, 0403h
     jmp nr_pic
-nr_tlo:     db NRT_LO_V, NRT_LO_K, NRT_LO_S
-nr_the:     db NRT_HE_V, NRT_HE_K, NRT_HE_S
+nr_tlo:     NRT_TAB LO
+nr_the:     NRT_TAB HE
 
 ; nr_skip - the ship's view: rows DH..BH-1, columns DL..BL-1 SHA_SKIP
 nr_skip:

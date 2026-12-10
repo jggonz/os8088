@@ -1469,8 +1469,8 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                     'civil ship of faction f - rrsite.provoked; only rises'),
     ('run_pmeet', 1, 'THE PILOTS MET this run (RR_ABI 154, REGULUS-SPEC 23.18): a bit a card '
                      '(rrship.PILOTS) - a talk\'s `unlock`; META\'s bg_unlocked takes it at the run\'s end'),
-    ('run_pknown', 1, 'THE PILOTS KNOWN when the run began (RR_ABI 154, 23.18): META\'s bg_unlocked '
-                      'low byte | 1 - THE ROLL leaves their MEETING sets out (rrenc.roll_sets)'),
+    ('run_pknown', 1, 'THE PILOTS KNOWN when the run began (RR_ABI 155, 23.18, 25.4): META\'s bg_unlocked '
+                      'cards ROTATED right two (bits 6, 7, 0: rrship.run_known) - THE ROLL leaves their MEETING sets out (rrenc.roll_sets)'),
     ('run_hooks', 3, 'reserved (17.12.1.4\'s visit marks 279-281 until RR_ABI 130, run_vmap; the '
                      'meetings 279-280 since RR_ABI 154)'),
     ('run_armoury', 40, 'the ARMOURY (RR_ABI 53, 88: REGULUS-SPEC 12.7.5, 19.18.11): 8 x (db weapon or part id, '

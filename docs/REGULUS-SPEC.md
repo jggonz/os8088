@@ -29255,24 +29255,26 @@ nothing saved holds a pilot id (the run holds the CARD, `RRRN_BG`).
 `BACKGROUNDS[c]` is pilot `c`'s start, so `PILOTS[c]['bg'] == c` and
 `BG_N` is 6. A background is credits, a hold and a KIT:
 
-| card | pilot | credits | hold | kit |
-|---|---|---|---|---|
-| 0 | VANCE | 500 | FOOD 4, EFFECTS 1 | - |
-| 1 | BRAKA | 250 | FOOD 3, EFFECTS 1 | QUIVER (a missile rack, 19.x's UTIL perk) |
-| 2 | ODA | 450 | SCRAP 4, EFFECTS 1 | - (the credits are the kit: a salvager's float) |
-| 3 | MOREL | 250 | EFFECTS 1 | a JUMP TANK level (`perks[3]` + 1) |
-| 4 | TALIA | 250 | FOOD 2, EFFECTS 1 | MANTLE |
-| 5 | ISKRA | 250 | EFFECTS 1 | MASTHEAD |
+| card | pilot | background | credits | hold | kit |
+|---|---|---|---|---|---|
+| 0 | VANCE | DRIFTER | 500 | FOOD 4, EFFECTS 1 | - |
+| 1 | BRAKA | EXILE | 250 | FOOD 3, EFFECTS 1 | QUIVER fitted (FLARE RACK's) |
+| 2 | ODA | SALVAGER | 450 | SCRAP 4, EFFECTS 1 | - (the credits are her kit) |
+| 3 | MOREL | LANE PILOT | 300 | EFFECTS 1 | the jump tank a level up |
+| 4 | TALIA | DESERTER | 250 | FOOD 2, EFFECTS 1 | MANTLE fitted |
+| 5 | ISKRA | CARTOGRAPHER | 350 | MEDICINE 2, EFFECTS 1 | - (MASTHEAD is `UF_LATER`, inert: the owner's call) |
 
-The figures are `rrship`'s; this table is their summary and the generator
-is the authority. The pilot card's `op`/`arg` stays what the NEW RUN page
-SAYS (`start_words`), and the build asserts it says what the background
-gives. A KIT is one catalogue-shaped row (`RRCE_OP`/`RRCE_ARG`/`RRCE_FIT`)
-per card in SHL's generated `rrshp_pkit`, fitted by `sh_nperk` as a fourth
-pick after the three perks, through the same fit test, so a kit the ship
-cannot take is skipped exactly as a perk would be; `rrshp_pjt` is the
-jump-tank levels a card adds. `rrship.run_start_terms` is the host model
-and `tests/unit/t_regulus_ship.py` holds the two equal.
+The figures are `rrship`'s, invented for the play test; this table is
+their summary and the generator is the authority. The pilot card's
+`op`/`arg` stays what the NEW RUN page SAYS (`start_words`), and the
+build asserts it says what the background gives (an `OP_CREDITS` card's
+figure IS the background's credits). The KIT is the card's op: a UTIL
+kit is a PERK pick (`rrship.pilot_kit`; SHL's generated `rrshp_pkit`, a
+byte a card) fitted by `sh_nperk` as a FOURTH pick after the three
+through the same fit test, so a kit the ship cannot take is skipped
+exactly as a perk would be; a JTANK kit adds levels to `run_perks[3]`
+(`rrshp_pjt`). `rrship.run_start_terms` is the host model and
+`t_regulus_ship` / `t_regulus_save` hold SHL to it.
 
 ### 25.3 The faces
 
@@ -29288,25 +29290,31 @@ why they are going to REGULUS.
 
 An end mission is an encounter set (23) of flags
 `SF_CORE | SF_MSN | SF_PILOT | ((card + 1) << MEET_SHIFT)`, ids 27..32
-(`ENC_PEND0 + card`, `ENC_PEND0` emitted into `rrencdir.inc`). The
-directory puts the base first and the six pilot sets next, so the one
-taken is always POOL INDEX 0 (the base has no records, so it takes no
-pool slot; the build asserts both).
+(`RRE_PEND0 + card`, rrabi.inc, which `rrenc.emit_dir` asserts). The
+directory puts the six pilot sets right after CORE and HAILS, whose
+records always load first, so the one taken has its header at POOL INDEX
+`RRE_PENDH` = 7 (`rrenc.PEND_HDR`; the build and the selfcheck assert
+both, for every card).
 
 **Loading.** The run's roll (23.6.2, NAV's `ne_pool`) takes CORE sets
 first; a CORE set carrying a card in bits 5-7 is taken only when that
 card is the run's `RRRN_BG`. So exactly one end set loads, the run's
 pilot's, beside the tutorial (CORE) and the three met pilots' meetings
 (23.18's forced pass): these are the ALWAYS-LOADED content and nothing
-else is. The cache key (`EH_KNOWN`, 23.18.4) must see the card: SHL
-writes `RRST_NMET` = `(BGUNL & 3Eh) | (bg & 1) | ((bg & 6) << 5)`, filling
-the bits of the met mask that no card uses (bit 0 is VANCE, always met;
-bits 6-7 are beyond the six), and `rrship.new_run`/`rrgal` model it.
-`rrenc.roll_sets(..., bg=)` is the host model.
+else is. At NEW RUN the block has no `RRRN_BG` yet (the save writes it),
+so the card travels in the KNOWN byte, which is also the cache key
+(`EH_KNOWN`, 23.18.4): SHL's `sh_ngo` writes `RRST_NMET` = `(BGUNL & 3Eh)
+| ror2(card)` - the meeting cards' bits 1-5, and the card rotated right
+two into the bits no meeting card uses (6, 7 and 0). One `ror` in NAV's
+`ne_pool` lines it up with the set's bits 5-7 (`rrship.run_known`,
+`rrenc.known_card`; `rrenc.roll_sets(known)` is the host model).
+Bit 0 no longer says VANCE: VANCE is met by definition (`pilot_met`).
 
-**Giving.** No talk offers it. SHL's per-frame run check, once the
-galaxy exists and `RRRN_MFLAGS` bit 0 is clear, writes LOG SLOT 6
-(24.5): `ML_SET = ENC_PEND0 + RRRN_BG`, `ML_HDR` 0, step 1 with
+**Giving.** No talk offers it. SHL's per-frame run check (`sh_runtk`,
+any mode), once the galaxy exists and `RRRN_MFLAGS` bit 0
+(`RRMG_EGIVEN`) is clear, writes LOG SLOT 6 (24.5;
+`rrship.end_given`): `ML_SET = RRE_PEND0 + RRRN_BG`, `ML_HDR`
+`RRE_PENDH`, step 1 with
 `MLS_ANY`, `ML_GNODE = ML_TNODE` = REGULUS's node, `ML_GPOI` FFh,
 `ML_TPOI` 0, `ML_LANES` FFh, `ML_PAY` 0, then sets bit 0. A save from
 before this section gets it on CONTINUE (no `RRRS_V` move).
@@ -29353,21 +29361,26 @@ pilot set. The set's staging stays under 23's limit at every budget.
 
 ### 25.6 The six routes (`apps/regulus/art/encounters/end*.txt`)
 
-| pilot | route through REGULUS (after the gate) | the fights |
-|---|---|---|
-| VANCE | LASTPORT (the creditor) - TAILINGS - SPALL - KEYSTONE | warden, frigate, gunship |
-| BRAKA | QUARRY (the duel) - TAILINGS - SPALL - KEYSTONE | talon, gunship, warden |
-| ODA | SPALL (the claim) - TAILINGS - QUARRY - KEYSTONE | jalopy, bigbox, frigate |
-| MOREL | REGULUS (the sun) - QUARRY - TAILINGS - KEYSTONE | talon, frigate, atlas |
-| TALIA | LASTPORT (the warrant) - QUARRY - TAILINGS - KEYSTONE | warden, frigate, gunship |
-| ISKRA | WAYMARK (the chart) - TAILINGS - REGULUS - KEYSTONE | bigbox, atlas, talon |
+| pilot | set | route through REGULUS (after any gate) | the hard fights |
+|---|---|---|---|
+| VANCE | 27 PAID IN FULL | LASTPORT (the ledger) - TAILINGS - SPALL - QUARRY - KEYSTONE | warden, frigate (ORG), gunship (SCALLYWAGS) |
+| BRAKA | 28 THE CLAN HONOUR | QUARRY (the duel) - TAILINGS - SPALL - KEYSTONE | talon, gunship, warden (KLANG) |
+| ODA | 29 SALVAGE RIGHTS | SPALL (the claim) - TAILINGS - QUARRY - KEYSTONE | jalopy, bigbox (GORSE), frigate (ORG) |
+| MOREL | 30 THE LAST LANE | WAYMARK (the beacon) - REGULUS (the shell) - QUARRY - TAILINGS - KEYSTONE | talon, frigate, atlas (MERIDIAN) |
+| TALIA | 31 NO EXTRADITION | LASTPORT (the warrant) - QUARRY - TAILINGS - SPALL - KEYSTONE | warden, frigate, gunship (FEDS) |
+| ISKRA | 32 OFF THE MAP | WAYMARK (the chart) - TAILINGS - REGULUS (the shell) - SPALL - KEYSTONE | bigbox, atlas, talon (ORG) |
 
-The routes are the sets' text; this table is their summary.
+Every fight is `SP_FIGHT` at tier 7 (REGULUS's), so each hull is scaled
+as an endgame enemy (19.9); its talk's every choice is `mstep N; fight`,
+so the route moves on as the fight starts. The routes are the sets' text; this table is their summary.
 
 ### 25.7 Interfaces and versions
 
-`RR_ABI` 155: the pilot ids (25.1), `MF_FIXED`, slot 6 given by SHL,
-the win's end-mission term, `ENC_PEND0`, the NEW RUN tiles. REGULUS.SAV
-does not move (slot 6 and `RRRN_MFLAGS` were in the RUN block since 24.3).
-`GENVER` does not move (no body changes). `RR_SIMVER` moves only if a
-recorded tick reads a pilot id (`rrsim.PILOT_NAMES`); the build says.
+`RR_ABI` 155: the pilot ids (25.1), the rotated `RRRN_PKNOWN` (25.4),
+`MF_FIXED`, slot 6 given by SHL with `RRMG_EGIVEN`, the win's end-mission
+term, `RRE_PEND0`/`RRE_PENDH`, the NEW RUN tiles. REGULUS.SAV does not move
+(slot 6 and `RRRN_MFLAGS` were in the RUN block since 24.3). `GENVER` does
+not move (no galaxy or system body changes). `RR_SIMVER` does not move: the
+simulation reads only enemy pilot ids (`rrsim.PILOT_KRAG` and the
+interceptors' 1-12); `rrsim.PILOT_NAMES` names the player's six but no
+tick reads them, so no recording changes.

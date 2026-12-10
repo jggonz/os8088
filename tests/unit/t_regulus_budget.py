@@ -302,10 +302,18 @@ BLK_KB = (140, "B2: THE ADAPTER'S BLOCK - V, W2, COMPOSE, TABLES and the "
               "KB at RR_ABI 134, THE RUN'S HEADROOM (23.14.1): the encounter "
               "sets in THE RUN'S RAM, the largest home one segment - spent "
               "deliberately out of the ceiling's headroom, not a saving undone")
-RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
+RAM_KB = {"M1": (48, "B1: the black box's buffer over NEW RUN's bss "
                      "(REGULUS-SPEC 15.4.1); B7: the attract demo kept packed "
                      "(19.11.6); 44 -> 45 KB ACCEPTED by the owner "
-                     "(2026-12-09) for the RESULT scenes (SHL's image)"),
+                     "(2026-12-09) for the RESULT scenes (SHL's image); "
+                     "45 -> 48 KB at RR_ABI 155 (THE PILOTS FINISHED, "
+                     "REGULUS-SPEC 25.3): +4,259 bytes, 44,353 -> 48,612 - "
+                     "five more NEW RUN faces, 12 tiles each on every "
+                     "adapter (CGA 960, VGA 1,920, Hercules 2,184 of tiles), "
+                     "the kit and jump-tank rows and the end mission's give; "
+                     "the launch claim 427 of 454 KB, 27 KB headroom - "
+                     "RAISED for the owner's request, AWAITING the owner's "
+                     "approval"),
           "M3": (28, "N1 (REGULUS-SPEC 17.21.1, RR_ABI 145): NAV's "
                      "arithmetic and its tables, and jump fuel's stock, "
                      "far-called in NAV through rrnavx.inc - SCR 30,334 -> "
@@ -409,12 +417,16 @@ SPINE_BSS = (2048, "C1: ONE FILE A SLOT - the spine holds ONE 1,024-byte "
              "slot record, not REGULUS.SAV's nine (REGULUS-SPEC 19.7.4, RR_ABI "
              "129: 10,043 -> 1,855 bytes of bss)")
 MODELS_KB = (41, "B4: MODELS sized to what it holds (REGULUS-SPEC 11.6.4)")
-STORE_KB = (15,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
+STORE_KB = (16,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "the ENCOUNTERS' talks (E1-E2's +2 KB) in REGULUS.ENC's chunks "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
             "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
-            "2026-12-09): +112, HAILS' BARRED talk - 14,432 bytes")
-STN_BYTES = (58318, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+            "2026-12-09): +112, HAILS' BARRED talk - 14,432 bytes; 15 -> 16 "
+            "KB at RR_ABI 155 (THE PILOTS FINISHED, REGULUS-SPEC 25.2): "
+            "+1,392 (packed), STORY1-STORY5 - the five backgrounds the "
+            "STORY topic was missing - 15,824 bytes; AWAITING the owner's "
+            "approval")
+STN_BYTES = (58359, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -446,7 +458,11 @@ STN_BYTES = (58318, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "request (a run that unlocks the five player pilots), slot "
              "M4's 57 KB unchanged - 58,312. FORWARD ONLY (24.4.1.1, no "
              "ABI change): +6 image - ms_cand's giver test (cmp bl, "
-             "[ms_giv]; je), a draw never the giver's node - 58,318")
+             "[ms_giv]; je), a draw never the giver's node - 58,318. RR_ABI "
+             "155 (THE PILOTS FINISHED, REGULUS-SPEC 25.4): +41 image - "
+             "ms_put's MF_FIXED arm (ML_TPOI the pack's REGULUS POI, RES "
+             "set, that POI's VMAP bit cleared); slot M4's 57 KB "
+             "unchanged - 58,359")
 
 
 def shl_map(src, rrgen):

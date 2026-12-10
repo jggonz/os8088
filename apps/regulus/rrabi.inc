@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 154         ; the spine refuses a module built with another
+RR_ABI          equ 155         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -614,6 +614,12 @@ RR_ABI          equ 154         ; the spine refuses a module built with another
                                 ; 281 up, 3; a MEETING set's flags bits 5-7
                                 ; its card, ENC_MEETS a galaxy, PICKED after CORE;
                                 ; ER_SPAWN bit 7 ERS_PILOT the card's pilot
+                                ; 155: THE PILOTS FINISHED (REGULUS-SPEC 25):
+                                ; player pilots 13 + card; RRRN_PKNOWN the
+                                ; cards ROTATED (bits 6,7,0); the END MISSION
+                                ; in log slot 6 (RRE_PEND0 + card, RRE_PENDH),
+                                ; RRMG_EGIVEN; MF_FIXED (MS_MODEL a REGULUS
+                                ; POI); the win wants slot 6 done
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2562,7 +2568,12 @@ RRRN_MSN        equ 650         ; 80: MISSIONS (RR_ABI 138, REGULUS-SPEC
                                 ; 24.3; tools/rrmsn.py): the LOG, 7 x ML_*
 RRRN_MLOG       equ RRRN_MSN    ; (slots 0-5 the player's, 6 the endgame's)
 RRRN_STAND      equ RRRN_MSN + 70   ; 6: STANDING, a signed byte a faction
-RRRN_MFLAGS     equ RRRN_MSN + 76   ; db the endgame's (M6, reserved)
+RRRN_MFLAGS     equ RRRN_MSN + 76   ; db the endgame's (REGULUS-SPEC 25.4):
+RRMG_EGIVEN     equ 1           ;   SHL's sh_runtk gave the END MISSION (slot 6)
+RRE_PEND0       equ 27          ; (25.4) the END MISSIONS' set ids: 27 + the
+                                ;   card (tools/rrenc.py asserts its directory)
+RRE_PENDH       equ 7           ;   ...and the header's POOL INDEX: CORE's and
+                                ;   HAILS' records load before it, every run
 RRRN_MDONE      equ RRRN_MSN + 77   ; db missions DONE this run
 ML_SET          equ 0           ; A LOG ENTRY: db the header's set id (0 FREE)
 ML_HDR          equ 1           ; db the header's POOL INDEX (23.14.3)

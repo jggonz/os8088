@@ -73,8 +73,9 @@ nv_lgo:
 .x:
     ret
 
-; nv_llist - the page's entries: nv_lslot the player's busy slots in slot
-; order, nv_ln how many (the endgame's slot is M6's)
+; nv_llist - the page's entries: nv_lslot the busy slots in slot order -
+; the END MISSION's slot 6 last (25.4) - nv_ln how many, nv_lpn how many of
+; the player's six
 nv_llist:
     mov es, [rr_ctx + RRC_STATE]
     xor cx, cx
@@ -90,6 +91,10 @@ nv_llist:
 .n:
     inc cl
     cmp cl, ML_PLAYER
+    jne .n1
+    mov [nv_lpn], ch
+.n1:
+    cmp cl, ML_N
     jb .l
     mov [nv_ln], ch
     ret
@@ -118,7 +123,7 @@ nv_lopen:
     mov di, nv_gtb
     mov si, nv_s_lmsn
     call nv_scat
-    mov al, [nv_ln]
+    mov al, [nv_lpn]
     xor ah, ah
     call nv_sdec
     mov si, nv_s_ldone
@@ -315,8 +320,11 @@ nv_klog:
     je .back
     cmp byte [nv_ln], 0
     je .x
-    cmp ah, 53h                 ; Del
-    jne .ne
+    cmp ah, 53h                 ; Del - never the END MISSION's (25.4:
+    jne .ne                     ; the run's goal is no job to drop)
+    call .slot
+    cmp al, ML_PLAYER
+    je .x
     mov byte [nv_lask], 1
     jmp nv_lkeys
 .ne:

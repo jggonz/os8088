@@ -714,11 +714,19 @@ def item_bytes(i):
                        it['mass'], it['stack'], it['flags'], it['glyph'], it.get('part', 0), it['value'])
 
 # ---------------------------------------------------------------------------
-# BACKGROUNDS (one in this phase; the STORY topic holds the words)
+# BACKGROUNDS (REGULUS-SPEC 25.2): one a pilot, in CARD order - PILOTS[c]
+# flies BACKGROUNDS[c]. Credits and a hold; the pilot's KIT (its card's
+# op/arg) is fitted on top by run_start_terms. The STORY topic holds the
+# words (STORY<c>). EVERY NUMBER INVENTED for the owner's play test.
 # ---------------------------------------------------------------------------
 
 BACKGROUNDS = [
-    dict(name='DRIFTER', credits=500, cargo=[(I_FOOD, 4), (I_EFFECTS, 1)]),
+    dict(name='DRIFTER', credits=500, cargo=[(I_FOOD, 4), (I_EFFECTS, 1)]),            # VANCE
+    dict(name='EXILE', credits=250, cargo=[(I_FOOD, 3), (I_EFFECTS, 1)]),              # BRAKA
+    dict(name='SALVAGER', credits=450, cargo=[(I_SCRAP, 4), (I_EFFECTS, 1)]),          # ODA
+    dict(name='LANE PILOT', credits=300, cargo=[(I_EFFECTS, 1)]),                      # MOREL
+    dict(name='DESERTER', credits=250, cargo=[(I_FOOD, 2), (I_EFFECTS, 1)]),           # TALIA
+    dict(name='CARTOGRAPHER', credits=350, cargo=[(I_MEDICINE, 2), (I_EFFECTS, 1)]),   # ISKRA
 ]
 BG_N = len(BACKGROUNDS)
 
@@ -881,17 +889,57 @@ def _pl(name, title, op, arg, story, art=None, bg=None):
 
 PILOTS = [
     _pl('VANCE', 'DRIFTER - OWED', OP_CREDITS, 500, None, art='VANCE', bg=0),
-    _pl('BRAKA', 'KLANG EXILE', OP_UTIL, U_QUIVER, ('EXILED FOR SAYING SORRY. SHE', 'SAYS IT EVERY SHOT.')),
-    _pl('ODA', 'SALVAGE HAND', OP_CREDITS, 200, ('EX-GORSE CO. SHE CAN PRICE A', 'WRECK BY ITS SMELL.')),
-    _pl('MOREL', 'LANE PILOT', OP_JTANK, 1, ('EX-GUILD. HE SAW HIS DEATH IN', 'THE COFFEE, AND QUIT.')),
-    _pl('TALIA', 'DESERTER', OP_UTIL, U_MANTLE, ('SHE DESERTED THE FEDS. HER', 'FINE IS STILL GROWING.')),
-    _pl('ISKRA', 'CARTOGRAPHER', OP_NONE, 0, ('SHE ESCAPED THE ORG WITH ITS', 'MAP TO REGULUS.')),
+    _pl('BRAKA', 'KLANG EXILE', OP_UTIL, U_QUIVER, ('EXILED FOR SAYING SORRY. SHE', 'SAYS IT EVERY SHOT.'),
+        art='BRAKA', bg=1),
+    _pl('ODA', 'SALVAGE HAND', OP_CREDITS, 450, ('EX-GORSE CO. SHE CAN PRICE A', 'WRECK BY ITS SMELL.'),
+        art='ODA', bg=2),
+    _pl('MOREL', 'LANE PILOT', OP_JTANK, 1, ('EX-GUILD. HE SAW HIS DEATH IN', 'THE COFFEE, AND QUIT.'),
+        art='MOREL', bg=3),
+    _pl('TALIA', 'DESERTER', OP_UTIL, U_MANTLE, ('SHE DESERTED THE FEDS. HER', 'FINE IS STILL GROWING.'),
+        art='TALIA', bg=4),
+    _pl('ISKRA', 'CARTOGRAPHER', OP_NONE, 0, ('SHE ESCAPED THE ORG WITH ITS', 'MAP TO REGULUS.'),
+        art='ISKRA', bg=5),
 ]
 PILOT_N = len(PILOTS)
 import rrfac as _RF      # noqa: E402
-assert sorted(p['name'] for p in PILOTS) == sorted(_RF.PILOTS[i]['name'] for i in range(_RF.P_PLAYER0, _RF.P_N + 1))
-assert PILOTS[0]['bg'] == 0 and PILOTS[0]['arg'] == BACKGROUNDS[0]['credits']
+assert [p['name'] for p in PILOTS] == [_RF.PILOTS[i]['name'] for i in range(_RF.P_PLAYER0, _RF.P_N + 1)]   # (25.1: id = 13 + card)
 assert PILOT_N <= 16, "META bg_unlocked is a word"
+# (25.2) every pilot flies its own background, and its card SAYS its kit:
+# an OP_CREDITS card's figure is the background's credits (the start shown),
+# a UTIL kit is a PERK's utility (it is fitted as a fourth pick), a JTANK
+# kit adds levels to the CROWNS tank
+assert BG_N == PILOT_N and all(p['bg'] == c for c, p in enumerate(PILOTS))
+assert all(p['op'] in (OP_NONE, OP_CREDITS, OP_UTIL, OP_JTANK) for p in PILOTS)
+assert all(p['arg'] == BACKGROUNDS[c]['credits'] for c, p in enumerate(PILOTS) if p['op'] == OP_CREDITS)
+
+
+def pilot_kit(c):
+    """(25.2) card c's KIT -> (the perk pick fitted after the three, 0 none;
+    the jump-tank levels added) - SHL's rrshp_pkit and rrshp_pjt"""
+    p = PILOTS[c]
+    pick = 0
+    if p['op'] == OP_UTIL:
+        pick = next(k + 1 for k, i in enumerate(PERK_IDS)
+                    if CATALOGUE[i]['op'] == OP_UTIL and CATALOGUE[i]['arg'] == p['arg'])
+    return pick, (p['arg'] if p['op'] == OP_JTANK else 0)
+
+
+def run_known(meta, bg):
+    """(23.18, 25.4) STATE's RRST_NMET, the block's RRRN_PKNOWN: META's
+    pilots known in bits 1-5 (a meeting card's), and the run's CARD rotated
+    right two into the bits no meeting card uses - 6, 7 and 0 - so the
+    roll's cache key (EH_KNOWN) sees the pilot whose end mission it loads,
+    and one `ror` puts the card in bits 5-7 where a pilot set's flags hold
+    it (NAV's ne_pool). SHL's sh_ngo"""
+    return (meta['bg_unlocked'] & 0x3E) | ((bg & 3) << 6) | (bg >> 2 & 1)
+
+
+def known_card(known):
+    """RRRN_PKNOWN -> the run's card (run_known's inverse half)"""
+    return ((known >> 6) & 3) | ((known & 1) << 2)
+
+
+assert all(known_card(run_known(dict(bg_unlocked=0x3F), c)) == c for c in range(PILOT_N))
 
 
 def pilot_met(meta, p):
@@ -912,7 +960,7 @@ def run_start_terms(cls, bg, meta, picks):
     if meta_upf(meta) & UPF_PURSE:
         cr += CATALOGUE[_CAT_AT['STARTER PURSE']]['arg']
     utils, hull, flares = [0, 0], 0, 0
-    for p in picks:
+    for p in list(picks)[:3] + [pilot_kit(bg)[0]]:     # (25.2: the KIT a fourth)
         if not p:
             continue
         e = CATALOGUE[PERK_IDS[p - 1]]
@@ -926,7 +974,8 @@ def run_start_terms(cls, bg, meta, picks):
                     hull += t.get('hull', 0)
                     flares += t.get('flares', 0)
                     break
-    pk = (list(picks) + [0, 0, 0])[:3] + [meta_jtank(meta)]
+    kit, jt = pilot_kit(bg)
+    pk = (list(picks) + [0, 0, 0])[:3] + [meta_jtank(meta) + jt]
     return dict(credits=cr, utils=utils, hull=hull, flares=flares, perks=bytes(pk))
 
 # ---------------------------------------------------------------------------
@@ -2032,7 +2081,7 @@ def new_run(cls, bg, gseed, meta=None, debug=False, picks=()):
     G = _G()
     old = G.use_run(3)
     try:                                    # (23.18) the pilots KNOWN: META's
-        g, blk, rec = G.new_run(gseed, (meta or meta_new())['bg_unlocked'] & 0xFF | 1)
+        g, blk, rec = G.new_run(gseed, run_known(meta or meta_new(), bg))
     finally:                                # (SHL's sh_ngo, STATE's RRST_NMET)
         G.use_run(old)
     b = bytearray(blk)
@@ -2056,7 +2105,29 @@ def new_run(cls, bg, gseed, meta=None, debug=False, picks=()):
         h, left = hold_put(h, CLASSES[cls]['mask'], 0, item, n)
     b[run3_at('run_hold'):run3_at('run_hold') + 2 * CELLS] = hold_bytes(h)
     b[run3_at('run_flags') + 1] = first_station(rec) + 1    # DOCKED (RR_ABI 72)
+    end_given(b)
     return g, bytes(b), rec
+
+
+END_PEND0, END_PENDH = 27, 7    # (25.4) rrenc's PEND0 / PEND_HDR (rrabi RRE_PEND0/H)
+END_SLOT, END_ML = 6, 10        # the log's slot 6, an entry's bytes
+MLS_ANY, ML_NOLIM, RRMG_EGIVEN = 0x80, 0xFF, 1
+
+
+def end_given(b):
+    """(REGULUS-SPEC 25.4) SHL's sh_runtk, a run's frame once the galaxy is
+    made: the END MISSION given - log slot 6 the run's card's set (27 +
+    run_bg), its header at pool index 7, step 1 ANY at REGULUS, no lanes, no
+    pay; run_msn's MFLAGS bit 0 - once (a bytearray RUN block, in place)"""
+    m = run3_at('run_msn')
+    g = run3_at('run_gal')
+    if not b[g] or b[m + 76] & RRMG_EGIVEN:
+        return b
+    b[m + 76] |= RRMG_EGIVEN
+    reg = b[g + 2]
+    b[m + END_SLOT * END_ML:m + (END_SLOT + 1) * END_ML] = bytes(
+        [END_PEND0 + b[run3_at('run_bg')], END_PENDH, MLS_ANY | 1, reg, 0xFF, reg, 0, ML_NOLIM, 0, 0])
+    return b
 
 
 G_RUNF_SAVE = 4         # rrgal.RUNF_SAVE: NEW RUN's slot owed its first save (RR_ABI 104)
@@ -5522,6 +5593,10 @@ def emit_fence(outdir):
     L += ['RRSHP_NHC equ %d' % nhc, '%macro RRSHP_NEWRUN 0',
           'rrshp_unlock: dw %s' % ', '.join(str(c['unlock']) for c in CLASSES),
           'rrshp_bgcr: dd %s' % ', '.join(str(b['credits']) for b in BACKGROUNDS),
+          'rrshp_pkit: db %s   ; (25.2) a card\'s KIT: the perk pick fitted fourth'
+          % ', '.join(str(pilot_kit(c)[0]) for c in range(PILOT_N)),
+          'rrshp_pjt: db %s    ; (25.2) and the jump-tank levels it adds'
+          % ', '.join(str(pilot_kit(c)[1]) for c in range(PILOT_N)),
           'rrshp_bghold:']
     for t in trip:
         t = t + [(0xFF, 0, 0)] * (nhc - len(t))
@@ -6088,7 +6163,7 @@ def selfcheck():
                                            b.__setitem__(R + run3_at('run_hold') + 2 * 8 + 1, 1))),
             ('a part in the wrong slot', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_ship') + 12, 3))),
             ('credits past CR_MAX', lambda b: (unlock(b), struct.pack_into('<I', b, R + run3_at('run_credits'), CR_MAX + 1))),
-            ('background 1', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_bg'), 1))),
+            ('background BG_N', lambda b: (unlock(b), b.__setitem__(R + run3_at('run_bg'), BG_N))),
             ('ALIVE without LIVE', lambda b: (unlock(b), b.__setitem__(6, SS_KILLED))),
             ('WREN not unlocked', lambda b: (unlock(b), b.__setitem__(SL_META + META_UNLOCKED, 1 << KITE)))):
         check(doctored(fn) == SW_BAD, 'red arm: %s passed the fence' % what)

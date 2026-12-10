@@ -48,12 +48,13 @@ PC_STATION = 1 << 3             # a DOCK step's places
 TYPES = {0: ('GO', '*'), 1: ('DELIVER', 'D'), 2: ('FETCH', 'F'), 3: ('HUNT', 'H'),
          4: ('MEET', 'M'), 5: ('REFUEL', 'R'), 6: ('GO', 'C'), 7: ('SCAN', 'S')}
 TYPE_IDS = {'DELIVER': 1, 'FETCH': 2, 'HUNT': 3, 'MEET': 4, 'REFUEL': 5, 'CHAIN': 6,
-            'SCAN': 7}
+            'SCAN': 7, 'END': 0}       # (END: REGULUS-SPEC 25.4's END MISSION, GO)
 
 SC_CROSS, SC_DRY, SC_TRUSTED = 1, 2, 4      # MD_SCOPE
 
 MS_ARRIVE, MS_DOCK = 0, 0xFF                # MS_KIND: 1..127 SHORT (x 64 su)
 MF_SITE, MF_ANY, MF_KILL, MF_GONE = 1, 2, 4, 8
+MF_FIXED = 0x10                 # (25.4) an END MISSION's step: MS_MODEL is a REGULUS POI
 SFAC_RIVAL, SFAC_GIVER = 0xFF, 0xFE
 
 # MS_WHERE: rel << 5 | arg (24.4.1)
@@ -215,6 +216,117 @@ def check_mission(m, talks):
         if s.get('mflags', 0) & (MF_KILL | MF_GONE) and not s.get('spawn'):
             bad.append('%s: step %d: KILL/GONE needs a ship' % (nm, k + 1))
     bad += _route(nm, st)
+    bad += _paid_at_end(nm, st, byname)
+    bad += ['%s: step %d: FIXED is the END MISSIONS\' (25.4)' % (nm, k + 1)
+            for k, s in enumerate(st) if s.get('mflags', 0) & MF_FIXED]
+    return bad
+
+
+# ---------------------------------------------------------------- THE END MISSIONS (25.4, 25.5)
+REG_POIS = ('REGULUS', 'LASTPORT', 'WAYMARK', 'KEYSTONE', 'QUARRY', 'TAILINGS', 'SPALL')
+REG_KEYSTONE = 3                # (18.26.4's RG_FINAL: the run is WON there)
+REG_KINDS = None                # (rrnav.REGULUS_BODY's kinds, read on first use)
+HARD_SHIPS = (1, 5, 8, 11, 13, 14, 15)  # rrsim.SHIP_NAMES: gunship, frigate, atlas,
+                                # bigbox, warden, jalopy, talon - the tier-7 hulls
+END_FIGHTS = 3                  # an end mission's HARD fights at least
+SP_FIGHT, SP_HOLD = 1, 2        # (rrenc's spawn kinds)
+
+
+def _reg_kinds():
+    global REG_KINDS
+    if REG_KINDS is None:
+        import rrnav
+        REG_KINDS = [q['kind'] for q in rrnav.REGULUS_BODY['pois']]
+        assert [q['name'] for q in rrnav.REGULUS_BODY['pois']] == list(REG_POIS)
+    return REG_KINDS
+
+
+def hard_fight(s):
+    """an END MISSION step that is a HARD fight: a FIGHT or HOLD of a hard hull"""
+    return s.get('spawn', 0) in (SP_FIGHT, SP_HOLD) and s.get('ship', 0) in HARD_SHIPS
+
+
+def check_end(m, talks):
+    """(25.5) an END MISSION's pack rules -> [problem]: ONE header of type
+    END (0), no givers, weight 0, scope cross, no lane limit; step 1 `goal`
+    ARRIVE at a GATE; steps 2..n `here` + MF_FIXED at a REGULUS body (MS_MODEL
+    < 7), consecutive steps at different bodies, at most MAX_STEPS; no SITE,
+    KILL, GONE, cargo, `mstep fail` or `failend`; no ship at the beacon or a
+    station; END_FIGHTS hard fights at least; the last step FIXED at
+    KEYSTONE, its talk ending `mstep done`; every step's talk covers an
+    mstep on every path (24.2)"""
+    import rrtalk
+    import rrnav as N
+    bad = []
+    nm = m.get('name', '')
+    byname = {t['name']: t for t in talks}
+    st = m.get('steps', [])
+    if not nm or len(nm) > NAME_BYTES:
+        bad.append('a header has a NAME of 1..16 cells (%r)' % nm)
+    if m.get('type') != 'END' or m.get('givers') or m.get('weight') or m.get('limit')             or m.get('scope', 0) != SC_CROSS or m.get('offer'):
+        bad.append('%s: an END MISSION is type END, no givers, no offer, weight 0, limit 0, '
+                   'scope cross (25.5)' % nm)
+    if not 3 <= len(st) <= MAX_STEPS:
+        bad.append('%s: 3..%d steps - the gate, the work, KEYSTONE (25.5)' % (nm, MAX_STEPS))
+        return bad
+    kinds = _reg_kinds()
+    if st[0]['where'] != W_GOAL << 5 or st[0]['kind'] != MS_ARRIVE             or st[0].get('places') != 1 << (N.K_GATE - 1) or st[0].get('mflags', 0) & MF_FIXED:
+        bad.append('%s: step 1 is `goal` ARRIVE at a GATE - into REGULUS (25.4)' % nm)
+    fights, last = 0, None
+    for k, s in enumerate(st):
+        t = byname.get(s.get('talk'))
+        if t is None:
+            bad.append('%s: step %d has no talk (%s)' % (nm, k + 1, s.get('talk')))
+            continue
+        fl = s.get('mflags', 0)
+        if fl & (MF_SITE | MF_KILL | MF_GONE) or s.get('cargo') or t.get('failend'):
+            bad.append('%s: step %d: no SITE, KILL, GONE, cargo or failend in an END MISSION '
+                       '(25.5)' % (nm, k + 1))
+        ops = [n for nd in t['nodes'] for c0 in nd['choices'] for c in rrtalk.variants(c0)
+               for n, v in c['ops'] if n == 'mstep' and v == [255]]
+        if ops:
+            bad.append('%s: step %d: `mstep fail` - an END MISSION cannot fail (25.5)' % (nm, k + 1))
+        if k:
+            if s['where'] != W_HERE << 5 or not fl & MF_FIXED:
+                bad.append('%s: step %d: `here` and FIXED at a REGULUS body (25.4)' % (nm, k + 1))
+                continue
+            poi = s.get('model', 0xFF)
+            if poi >= len(kinds):
+                bad.append('%s: step %d: FIXED body %d is no REGULUS body (0..%d)'
+                           % (nm, k + 1, poi, len(kinds) - 1))
+                continue
+            if s.get('places') != 1 << (kinds[poi] - 1):
+                bad.append('%s: step %d: its places are its body\'s class (%s)'
+                           % (nm, k + 1, REG_POIS[poi]))
+            if poi == last:
+                bad.append('%s: step %d: at %s again - consecutive steps at different bodies'
+                           % (nm, k + 1, REG_POIS[poi]))
+            if s['kind'] == MS_DOCK:
+                bad.append('%s: step %d: no DOCK in an END MISSION (an ARRIVE at the station)'
+                           % (nm, k + 1))
+            if s.get('spawn') and kinds[poi] in (N.K_STATION, N.K_BEACON) and s['kind'] == MS_ARRIVE:
+                bad.append('%s: step %d: no ship ARRIVEd at %s (a station or the beacon: '
+                           'a SHORT there, 25.5)' % (nm, k + 1, REG_POIS[poi]))
+            if s.get('spawn') and kinds[poi] == N.K_STATION:
+                bad.append('%s: step %d: no ship at a station (%s)' % (nm, k + 1, REG_POIS[poi]))
+            last = poi
+        elif fl & MF_FIXED:
+            pass
+        if hard_fight(s):
+            fights += 1
+        if s['kind'] != MS_DOCK:
+            x = _talk_covers(t)
+            if x is not None:
+                bad.append('%s: step %d: talk %s reaches END from %s without an mstep'
+                           % (nm, k + 1, t['name'], x))
+    if fights < END_FIGHTS:
+        bad.append('%s: %d hard fights - an END MISSION has %d at least (25.5)'
+                   % (nm, fights, END_FIGHTS))
+    lt = byname.get(st[-1].get('talk'))
+    if last != REG_KEYSTONE or lt is None or not any(
+            ('mstep', [0]) in c['ops'] for nd in lt['nodes'] for c0 in nd['choices']
+            for c in rrtalk.variants(c0)):
+        bad.append('%s: the last step is FIXED at KEYSTONE and ends `mstep done` (25.4)' % nm)
     bad += _paid_at_end(nm, st, byname)
     return bad
 
@@ -574,6 +686,9 @@ class Run:
                 tpoi = r
         elif st['mflags'] & MF_ANY:
             state |= MLS_ANY
+        if st['mflags'] & MF_FIXED:         # (25.4) an END MISSION's step: the
+            state |= MLS_RES                # REGULUS POI MS_MODEL, resolved (STN
+            tpoi = st['model']              # also clears its VMAP bit: ms_put)
         if st['kind'] == MS_DOCK:
             state |= MLS_RES                # resolved at placement (24.4.4):
             tpoi = 0xFF                     # a station of its node (sfac's)
@@ -834,9 +949,10 @@ def board_row(run, o):
 
 # ---------------------------------------------------------------- the log page (24.13)
 def log_rows(run):
-    """-> [(name, faction word, verb, target node name, lanes, pay)] a slot"""
+    """-> [(name, faction word, verb, target node name, lanes, pay)] a slot
+    - the END MISSION's slot 6 last (REGULUS-SPEC 25.4; SCR's nv_llist)"""
     out = []
-    for k in range(PLAYER_N):
+    for k in range(LOG_N):
         if not active(run.m, k):
             continue
         e = entry(run.m, k)
@@ -861,6 +977,7 @@ def emit(out_dir):
          'MS_DOCK      equ 0%02Xh' % MS_DOCK,
          'MF_SITE      equ %d' % MF_SITE, 'MF_ANY       equ %d' % MF_ANY,
          'MF_KILL      equ %d' % MF_KILL, 'MF_GONE      equ %d' % MF_GONE,
+         'MF_FIXED     equ %d' % MF_FIXED,
          'MS_SFRIVAL   equ 0%02Xh' % SFAC_RIVAL, 'MS_SFGIVER   equ 0%02Xh' % SFAC_GIVER,
          'MSC_CROSS    equ %d' % SC_CROSS, 'MSC_DRY      equ %d' % SC_DRY,
          'MSC_TRUSTED  equ %d' % SC_TRUSTED, 'MS_GSTATION  equ %d' % G_STATION,
@@ -1118,6 +1235,45 @@ def selfcheck():
                                'choice PAY : givecr $0; mstep 2 -> END'], path='/x.txt')
     _expect_bad(lambda: check_mission(dict(ms, steps=[step('here'), step('here')]), t_pay),
                 'the mission\'s pay before its final step')
+    # (25.5) THE END MISSIONS: every pilot's keeps the rules, on its own path
+    # through REGULUS; RED ARMS - each rule broken once on VANCE's
+    import rrenc
+    paths = set()
+    for sd in rrenc.PILOT_SETS:
+        em = sd['msns'][0]
+        ts = rrenc.set_talks(sd)
+        es = [dict(x, where=where_byte(x['where'])) for x in em['steps']]
+        assert not check_end(dict(em, steps=es), ts), (sd['name'], check_end(dict(em, steps=es), ts))
+        assert sum(hard_fight(x) for x in es) >= END_FIGHTS
+        paths.add(tuple(x.get('model') for x in es[1:]))
+    assert len(paths) == len(rrenc.PILOT_SETS), 'six pilots, six paths through REGULUS'
+    sd = rrenc.PILOT_SETS[0]
+    em, ts = sd['msns'][0], rrenc.set_talks(sd)
+    es = [dict(x, where=where_byte(x['where'])) for x in em['steps']]
+
+    def ed(k, **kw):
+        return dict(em, steps=[dict(x, **kw) if i == k else x for i, x in enumerate(es)])
+    nred = 0
+    for what, mm in (
+            ('step 1 not `goal`', ed(0, where=W_HERE << 5)),
+            ('step 1 FIXED', ed(0, mflags=MF_FIXED)),
+            ('a later step not FIXED', ed(2, mflags=0)),
+            ('a body past REGULUS\'s seven', ed(2, model=7)),
+            ('two fights, not three', ed(2, spawn=0, ship=0)),
+            ('a soft hull for a hard fight', ed(3, ship=6)),
+            ('the same body twice running', ed(3, model=5, places=es[2]['places'])),
+            ('a ship at a station', ed(1, spawn=SP_FIGHT, ship=13, sfac=5)),
+            ('a KILL step', ed(2, mflags=MF_FIXED | MF_KILL)),
+            ('a DOCK', ed(1, kind=MS_DOCK)),
+            ('the last step not at KEYSTONE', ed(len(es) - 1, model=4,
+                                                  places=1 << (rrenc.N.K_PLANET - 1))),
+            ('an offer', dict(em, steps=es, offer='EVAGATE')),
+            ('a giver', dict(em, steps=es, givers=8))):
+        _expect_bad(lambda: check_end(mm, ts), 'END MISSION: ' + what)
+        nred += 1
+    _expect_bad(lambda: check_mission(dict(ms, steps=[dict(step('here'), mflags=MF_FIXED)]), t_ok),
+                'FIXED outside an END MISSION')
+    nred += 1
     nfw = 0
     for seed in range(1, 40):
         g = rrgal.galaxy(seed)
@@ -1134,8 +1290,8 @@ def selfcheck():
     print('rrmsn selfcheck: the records, the names, the rivals, pay and the tier rule, standing, '
           'placement over 39 galaxies (forward, %d of %d backward; %d draws one lane from the '
           'giver, none back to it), the log\'s lanes, lapse, in-system failure, the sweep, the six '
-          'and the talk\'s end, MISSION SITES, FORWARD-ONLY routes; %d red arms'
-          % (nb_, nb_ + nf, nfw, 17))
+          'and the talk\'s end, MISSION SITES, FORWARD-ONLY routes, the six END MISSIONS; %d red '
+          'arms' % (nb_, nb_ + nf, nfw, 17 + nred))
 
 
 def main():

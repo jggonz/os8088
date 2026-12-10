@@ -564,8 +564,9 @@ def msn_records(sd, ts, where):
     import rrmsn as M
     out, names = [], []
     for m in sd.get('msns', ()):
-        bad = M.check_mission(dict(m, steps=[dict(s, where=M.where_byte(s['where']))
-                                             for s in m['steps']]), ts)
+        chk = M.check_end if 'endcard' in sd else M.check_mission
+        bad = chk(dict(m, steps=[dict(s, where=M.where_byte(s['where']))
+                                 for s in m['steps']]), ts)
         if bad:
             raise ValueError('set %s: %s' % (sd['name'], '; '.join(bad)))
         ci, nd = where[m['offer']] if m.get('offer') else (0, 0xFF)
@@ -774,6 +775,94 @@ MEET_SETS = tuple(
 )
 SETS = SETS + MEET_SETS
 
+# THE END MISSIONS (REGULUS-SPEC 25.4-25.6, 2026-12-10): one set a PILOT
+# (rrship.PILOTS' card), ALWAYS LOADED for the run flown as that card and
+# never otherwise - SF_CORE | SF_PILOT, the card in bits 5-7 - ONE mission,
+# given by SHL into log slot 6 (no offer, no board). Step 1 `goal`: through
+# any gate INTO REGULUS; then `here` + MF_FIXED at the system's bodies
+# (MS_MODEL the REGULUS POI, rrnav.REGULUS_BODY), each pilot's own path,
+# three hard fights at least; the last FIXED at KEYSTONE, `mstep done` -
+# and the run is WON there (18.26.4). The pilot sets sit right after CORE and
+# HAILS in the directory, so the one taken is always at POOL INDEX
+# PEND_HDR (rrabi.inc's RRE_PENDH: SHL writes it). BALANCE IS NOT SET.
+PEND0 = 27              # the sets' ids: 27 + the card (rrabi.inc's RRE_PEND0)
+SF_PILOT = 0x08         # (25.4) a set's flags: an END MISSION, bits 5-7 its CARD
+_REG = dict(REGULUS=0, LASTPORT=1, WAYMARK=2, KEYSTONE=3, QUARRY=4, TAILINGS=5, SPALL=6)
+_REGK = (N.K_SUN, N.K_STATION, N.K_BEACON, N.K_STATION, N.K_PLANET, N.K_BELT, N.K_WRECK)
+_GUNSHIP, _FRIGATE, _ATLAS, _BIGBOX, _WARDEN, _JALOPY, _TALON = 1, 5, 8, 11, 13, 14, 15
+
+
+def _egate(talk):
+    """an end mission's step 1: through any gate into REGULUS"""
+    return dict(kind=0, where='goal', places=_PC(N.K_GATE), talk=talk, atonce=True)
+
+
+def _ebody(body, talk, ship=0, sfac=0, spawn=SP_FIGHT, short=0):
+    """a later step: FIXED at a REGULUS body; a ship = a FIGHT (SHORT of the
+    body when `short`, the beacon's way)"""
+    k = _REG[body]
+    st = dict(kind=short, where='here', mflags=0x10, model=k, places=_PC(_REGK[k]), talk=talk,
+              atonce=True)
+    if ship:
+        st.update(spawn=spawn, ship=ship, sfac=sfac)
+    return st
+
+
+def _end(card, name, f, steps):
+    nm = R_PILOTS[card]
+    return dict(id=PEND0 + card, name='END ' + nm, file=f, flags=1 | SF_PILOT, weight=0,
+                tlo=0, thi=7, facs=0, endcard=card, recs=(),
+                msns=(dict(name=name, type='END', givers=0, facs=0, tlo=0, thi=7, weight=0,
+                           limit=0, scope=1, offer=None, v0=0, v1=0, steps=steps),))
+
+
+R_PILOTS = ('VANCE', 'BRAKA', 'ODA', 'MOREL', 'TALIA', 'ISKRA')
+PILOT_SETS = (
+    _end(0, 'PAID IN FULL', 'endvance.txt', [
+        _egate('EVAGATE'),
+        _ebody('LASTPORT', 'EVALEDGER'),
+        _ebody('TAILINGS', 'EVACOLL', _WARDEN, FAC_ORG),
+        _ebody('SPALL', 'EVAREPO', _FRIGATE, FAC_ORG),
+        _ebody('QUARRY', 'EVALAST', _GUNSHIP, FAC_SCW),
+        _ebody('KEYSTONE', 'EVAKEY')]),
+    _end(1, 'THE CLAN HONOUR', 'endbraka.txt', [
+        _egate('EBRGATE'),
+        _ebody('QUARRY', 'EBRDUEL', _TALON, FAC_KLANG),
+        _ebody('TAILINGS', 'EBRBAND', _GUNSHIP, FAC_KLANG),
+        _ebody('SPALL', 'EBRVORL', _WARDEN, FAC_KLANG),
+        _ebody('KEYSTONE', 'EBRKEY')]),
+    _end(2, 'SALVAGE RIGHTS', 'endoda.txt', [
+        _egate('EODGATE'),
+        _ebody('SPALL', 'EODCLAIM', _JALOPY, FAC_GORSE),
+        _ebody('TAILINGS', 'EODRIG', _BIGBOX, FAC_GORSE),
+        _ebody('QUARRY', 'EODAUDIT', _FRIGATE, FAC_ORG),
+        _ebody('KEYSTONE', 'EODKEY')]),
+    _end(3, 'THE LAST LANE', 'endmorel.txt', [
+        _egate('EMOGATE'),
+        _ebody('WAYMARK', 'EMOMARK'),
+        _ebody('REGULUS', 'EMOSUN', _TALON, FAC_MERIDIAN),
+        _ebody('QUARRY', 'EMOGUILD', _FRIGATE, FAC_MERIDIAN),
+        _ebody('TAILINGS', 'EMOHAUL', _ATLAS, FAC_MERIDIAN),
+        _ebody('KEYSTONE', 'EMOKEY')]),
+    _end(4, 'NO EXTRADITION', 'endtalia.txt', [
+        _egate('ETAGATE'),
+        _ebody('LASTPORT', 'ETANOTICE'),
+        _ebody('QUARRY', 'ETAWARD', _WARDEN, FAC_FEDS),
+        _ebody('TAILINGS', 'ETAFRIG', _FRIGATE, FAC_FEDS),
+        _ebody('SPALL', 'ETAGUN', _GUNSHIP, FAC_FEDS),
+        _ebody('KEYSTONE', 'ETAKEY')]),
+    _end(5, 'OFF THE MAP', 'endiskra.txt', [
+        _egate('EISGATE'),
+        _ebody('WAYMARK', 'EISMARK'),
+        _ebody('TAILINGS', 'EISBOX', _BIGBOX, FAC_ORG),
+        _ebody('REGULUS', 'EISSUN', _ATLAS, FAC_ORG),
+        _ebody('SPALL', 'EISTALON', _TALON, FAC_ORG),
+        _ebody('KEYSTONE', 'EISKEY')]),
+)
+SETS = SETS[:2] + PILOT_SETS + SETS[2:]
+PEND_HDR = sum(len(sd['recs']) for sd in SETS[:2])  # the pilot header's pool
+                        # index: CORE's and HAILS' records load first, every run
+
 
 def held_ok(r):
     """the HELD rule (23.14, 23.16.5): no SHIP on an ARRIVE at a place with no
@@ -885,7 +974,8 @@ def build_set(sd, path=None, base=None, drafts=False):
                                  sd['name'], ', '.join(t['name'] for t in ch), len(r), len(base),
                                  RRK_MAX - len(base)))
     import rrmsn as M
-    flags = sd['flags'] | (M.SF_MSN if names else 0) | (sd.get('meet', 0) << MEET_SHIFT)
+    flags = sd['flags'] | (M.SF_MSN if names else 0) | (sd.get('meet', 0) << MEET_SHIFT) \
+        | (sd['endcard'] << MEET_SHIFT if 'endcard' in sd else 0)
     return set_bytes(sd['id'], recs + mrecs, raw, sd['tlo'], sd['thi'], sd['facs'], sd['weight'],
                      flags, prefix=base, names=names), recs + mrecs
 
@@ -1397,18 +1487,30 @@ MEET_MAX = 3        # (23.18) MEETING sets a galaxy loads (the owner's cap): FOR
 # sets are never in that draw. The MEETINGS are the first; the end-game
 # mission a background (the owner's plan) is meant to be the next.
 FORCED = ((SF_MEET, MEET_MAX),)
-PILOT_CARD1 = 18    # (23.18) a card's pilot id (rrfac): card 1 (BRAKA) 18, the
-PILOT_CARDK = 12    # rest 12 + the card (ODA 14 .. ISKRA 17) - NAV's ne_fire
+PILOT_CARDK = 13    # (23.18, 25.1) a card's pilot id (rrfac) is 13 + the card
+                    # (VANCE 13 .. ISKRA 18) - NAV's ne_fire
 
 
 def meet_card(flags):
-    """(23.18) a set's flags -> its MEETING's card (0: not a meeting set)"""
-    return (flags & SF_MEET) >> MEET_SHIFT
+    """(23.18) a set's flags -> its MEETING's card (0: not a meeting set -
+    an END MISSION's bits 5-7 are its pilot's, 25.4)"""
+    return 0 if flags & SF_PILOT else (flags & SF_MEET) >> MEET_SHIFT
+
+
+def end_card(flags):
+    """(25.4) a set's flags -> its END MISSION's card, or None"""
+    return (flags & SF_MEET) >> MEET_SHIFT if flags & SF_PILOT else None
+
+
+def known_card(known):
+    """(25.4) RRRN_PKNOWN -> the run's card (rrship.run_known: rotated into
+    bits 6, 7, 0 - one `ror` lines it up with bits 5-7)"""
+    return ((known >> 6) & 3) | ((known & 1) << 2)
 
 
 def card_pilot(card):
-    """(23.18) a card -> its pilot's rrfac id (ne_fire's ENC_PILOT1 / K)"""
-    return PILOT_CARD1 if card == 1 else PILOT_CARDK + card
+    """(23.18, 25.1) a card -> its pilot's rrfac id (ne_fire's ENC_PILOTK)"""
+    return PILOT_CARDK + card
 
 
 def fire_quiet(spawn_byte, set_flags, pmeet, step=False):
@@ -1471,8 +1573,10 @@ def roll_sets(gseed, g, directory, budget, known=0):
 
     def cost(s):
         return s.get('charge', s['bytes'])
-    for i, s in enumerate(directory):
-        if s['flags'] & SF_CORE and cost(s) <= left and len(out) < MAX_LOAD:
+    card = known_card(known)
+    for i, s in enumerate(directory):       # (25.4: an END MISSION the run's card's alone)
+        if s['flags'] & SF_CORE and end_card(s['flags']) in (None, card) \
+                and cost(s) <= left and len(out) < MAX_LOAD:
             out.append(i)
             left -= cost(s)
     cand = [i for i, s in enumerate(directory) if not s['flags'] & SF_CORE
@@ -1625,6 +1729,12 @@ def emit_dir(raw):
     """NAV's copy of the DIRECTORY (23.6.1: the roll needs no read before it
     knows what to read) -> rrencdir.inc's text"""
     pk, d = pack_dir(raw)
+    import rrprobe                              # (25.4) SHL's slot 6: rrabi.inc's
+    ab = rrprobe._equs()                        # ids and pool index are ours
+    if (ab['RRE_PEND0'], ab['RRE_PENDH']) != (PEND0, PEND_HDR) or \
+            [s['id'] for s in d if s['flags'] & SF_PILOT] != [PEND0 + c for c in range(len(R_PILOTS))]:
+        raise SystemExit('rrenc: rrabi.inc RRE_PEND0 / RRE_PENDH are %d / %d, the END MISSIONS '
+                         '%d / %d' % (ab['RRE_PEND0'], ab['RRE_PENDH'], PEND0, PEND_HDR))
     if [f for f, n in FORCED] != [SF_MEET]:     # (23.18.3: ne_pool's two passes)
         raise ValueError('rrenc: NAV picks one FORCED class, the meetings - a second is '
                          'a second pass in ne_pool first')
@@ -1634,7 +1744,7 @@ def emit_dir(raw):
            'ENC_BYTES   equ %d' % len(raw), 'ENC_STAGE   equ %d' % enc_stage(d),
            'ENC_BASE    equ %d' % (BASE_BYTES if d and d[0]['flags'] & SF_BASE else 0),
            'ENC_BCHG    equ %d' % (d[0]['charge'] if d and d[0]['flags'] & SF_BASE else 0),
-           'ENC_MEETS   equ %d' % dict(FORCED)[SF_MEET], 'ENC_PILOT1  equ %d' % PILOT_CARD1,
+           'ENC_MEETS   equ %d' % dict(FORCED)[SF_MEET],
            'ENC_PILOTK  equ %d' % PILOT_CARDK,
            '%macro ENC_DIR 0']
     for s in d:
@@ -2189,7 +2299,7 @@ def selfcheck():
     nmsn = len(MSN_ENC) + sum(1 + len(m['steps']) for m in MSNS)
     nmore = sum(len(sd['recs']) + sum(1 + len(m['steps']) for m in sd['msns']) for sd in MSN_MORE)
     nmeet = sum(len(sd['recs']) + sum(1 + len(m['steps']) for m in sd.get('msns', ()))
-                for sd in MEET_SETS)
+                for sd in MEET_SETS + PILOT_SETS)       # (and 25.4's END MISSIONS)
     chk(len(core) == len(CORE) + nmsn + nmore + nmeet + sum(len(sd['recs']) for sd in E6_SETS[:E6_BUILT])
         and (E6_BUILT < len(E6_SETS) or len(core) == 50 + 25 + nmsn + nmore + nmeet)
         and all(rec_ok(r) and held_ok(r) for r in core),
@@ -2234,7 +2344,8 @@ def selfcheck():
                 opened += 1
                 # RED ARM: the same open with no base copied parts from the talks
                 red += guest_open(ram, (at + p, pl, rl), ld['base'], copy_base=False) != want
-        chk(opened >= len(SETS) and red == opened, 'every shipped chunk needs the base (%d of %d part '
+        chk(opened >= len(SETS) - len(PILOT_SETS) + 1 and red == opened,   # (one END MISSION a run)
+            'every shipped chunk needs the base (%d of %d part '
             'without it)' % (red, opened))
     # RED ARM: a talk the window cannot hold behind the base is REFUSED (23.15.3)
     import tempfile
@@ -2311,9 +2422,9 @@ def selfcheck():
         and not fire_quiet(SP_CIVIL, 2 << MEET_SHIFT, 0xFF)
         and not fire_quiet(ERS_PILOT | SP_CIVIL, 2 << MEET_SHIFT, 1 << 2, step=True),
         'a met pilot\'s pool record fires quiet; a step never (23.18)')
-    chk([card_pilot(c) for c in range(1, 6)] == [R_.rrfac.pilot_id(R_._RS.PILOTS[c]['name'])
-                                                  for c in range(1, 6)],
-        'a card\'s pilot id is rrfac\'s (ENC_PILOT1, ENC_PILOTK)')
+    chk([card_pilot(c) for c in range(6)] == [R_.rrfac.pilot_id(R_._RS.PILOTS[c]['name'])
+                                               for c in range(6)],
+        'a card\'s pilot id is rrfac\'s (ENC_PILOTK + the card, 25.1)')
     # RED ARM: a SHIP on an ARRIVE at a place with no FORM (a beacon) is
     # refused - the HELD place has nothing to draw it by (23.4.3)
     held = dict(SETS[0], recs=(dict(CORE[3], places=1 << (N.K_BEACON - 1)),))
@@ -2332,13 +2443,15 @@ def selfcheck():
         chk(a['image'] == b2['image'], 'THE RUN\'S RAM is a pure function of the seed')
         chk(len(a['image']) + RAM_BASE <= 49232 + RAM_BASE, 'the load fits the budget')
         facs3, tiers3 = galaxy_facts(g3)
-        usable = [d['id'] for d in ds if d['id'] and (d['flags'] & SF_CORE or (
-            (not d['facs'] or d['facs'] & facs3)
-            and any(d['tlo'] <= t <= d['thi'] for t in tiers3)))]
+        usable = [d['id'] for d in ds if d['id'] and end_card(d['flags']) in (None, 0) and (
+            d['flags'] & SF_CORE or ((not d['facs'] or d['facs'] & facs3)
+                                     and any(d['tlo'] <= t <= d['thi'] for t in tiers3)))]
         meets = [d['id'] for d in ds if meet_card(d['flags'])]
         nm = len(MSN_ENC) + sum(1 + len(m['steps']) for m in MSNS)
         got = sorted(pks['sets'][i]['id'] for i in a['order'] if pks['sets'][i]['id'])
-        chk([r['set'] for r in a['pool']][:7 + nm] == [1, 1, 1, 1, 2, 2, 2] + [3] * nm
+        ne = 1 + len(PILOT_SETS[0]['msns'][0]['steps'])     # (25.4: VANCE's, known 0)
+        chk([r['set'] for r in a['pool']][:7 + ne + nm] == [1, 1, 1, 1, 2, 2, 2] + [PEND0] * ne
+            + [3] * nm and PEND_HDR == 7
             and [x for x in got if x not in meets] == sorted(x for x in usable if x not in meets)
             and set(got) <= set(usable)
             and len([x for x in got if x in meets]) == min(MEET_MAX, len([x for x in usable
@@ -2359,6 +2472,25 @@ def selfcheck():
                 and (kn != 0x3F or not cards),
                 'galaxy %04X, known %02X: at most %d meetings, none of a pilot known (%r)'
                 % (gs, kn, MEET_MAX, cards))
+        # (25.4) THE END MISSION: the run's card's set and no other, at pool
+        # index PEND_HDR, whatever pilots are known; RED ARM: a known byte
+        # with the card not rotated in (bits 0-2 plain) loads another's
+        import rrship as RS_
+        for c in range(len(PILOT_SETS)):
+            for met in (0, 0x3E):
+                kn = RS_.run_known(dict(bg_unlocked=met | 1), c)
+                ld5 = ram_load(gs, g3, raw_s, 49232, kn)
+                ends = [pks['sets'][i]['id'] for i in ld5['order']
+                        if end_card(pks['sets'][i]['flags']) is not None]
+                chk(ends == [PEND0 + c] and ld5['pool'][PEND_HDR]['set'] == PEND0 + c
+                    and ld5['pool'][PEND_HDR]['trig'] == TRIG_MISSION,
+                    'galaxy %04X, card %d (known %02X): its END MISSION alone, the header at '
+                    'pool index %d (%r)' % (gs, c, kn, PEND_HDR, ends))
+        chk((RS_.END_PEND0, RS_.END_PENDH) == (PEND0, PEND_HDR),
+            'rrship.end_given gives the set and the header rrenc packs')
+        bad5 = [pks['sets'][i]['id'] for i in ram_load(gs, g3, raw_s, 49232, 3)['order']
+                if end_card(pks['sets'][i]['flags']) is not None]
+        chk(bad5 != [PEND0 + 3], 'RED ARM: card 3 unrotated in the known byte loaded MOREL\'s')
         b3 = ram_load(gs, g3, raw_s, 49232, 0x15)
         chk(b3['image'][7] == 0x15 and b3['image'] != a['image'],
             'the head keeps the pilots known (EH_KNOWN): the roll\'s other input')
