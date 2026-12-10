@@ -483,10 +483,26 @@ reaches the integration branch as major work.
 
 ### Wave 1 - the free ones (~955 bytes, MEASURED)
 
-- [ ] H1: `rrsim.py emit`'s `FSIM_PRESETS` fence; SHL defines it. Prove by a
-      symbol check that SHL's image names no fenced label.
-- [ ] P1: prop 29 an empty directory row; `rrprops.py` refuses a record
-      naming it; `rrexact.py` skips it.
+- [x] H1: `rrsim.py emit`'s `FSIM_PRESETS` fence; SHL defines it. Prove by a
+      symbol check that SHL's image names no fenced label. BUILT and
+      MEASURED: SHL 33,144 -> 32,740 image (**-404**; M1 idle 21 -> 425, no
+      carve row moves); the assembly is the symbol check (a fenced label
+      named would not assemble; `sh_sel` reads by label, no arithmetic past
+      the presets). Red arm in `t_regulus_budget`: the fence out, the
+      held-twice ratchet refuses `rrsim.inc` 1,844 > 1,440.
+- [x] P1: prop 29 an empty directory row; `rrprops.py` refuses a record
+      naming it; `rrexact.py` skips it. BUILT and MEASURED: the PROPS
+      21,991 -> 21,432 (**-559**; MODELS keeps 41KB - `RRP_ROOM` cannot drop
+      a KB, 56 bytes short - so no row moves); the everything part 175,190
+      -> 174,670 packed, `REGULUS.O88` 257,370 -> 256,842 (both with H1).
+      The refusal is `rrmodel.refuse_empty`, called by `rrgal.py --emit`
+      and `rrsite.py --emit` (`rrprops.py` is a viewer, no system record
+      passes it); `rrrender.model_name(29)` is None, as R3D culls it. Red
+      arms in `t_regulus_model`: the part with the pod's blob back, a rule
+      set naming 29.
+- Wave 1 MEASURED together: **963 bytes** (404 + 559); the launch claim
+  unchanged, **434KB of 454, 20KB headroom** - both savings are idle room
+  inside a KB (M1 425 idle, MODELS' PROPS room 968).
 - Rows: `t_regulus_budget` (M1's ratchet text), `t_regulus_model`,
   `regulusprops`, `regulusexact`, `regulus-newrun`, `regulus-title`,
   `regulus-pod`, `regulusmods`.

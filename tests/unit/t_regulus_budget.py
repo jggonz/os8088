@@ -335,7 +335,7 @@ RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
 HELD2 = {
     "rrstcf.inc": 2255,     # part A's zeros in STN and TLK (19.13.3): S1's
     "rrstn.inc": 1895,      # the front's station tables in STN and TLK: S1's
-    "rrsim.inc": 1844,      # the presets in FLT and SHL: H1, H2
+    "rrsim.inc": 1440,      # the presets in FLT and SHL (H1 took 404): H2
     "rrnav.inc": 1609,      # NAV's tables in SCR: N1
     "rrarms.inc": 1393,     # rrw_rec in FLT, STN, TLK; the fits: S1's, H2
     "rrmsnc.inc": 1275,     # the missions' shared routines (24)
@@ -1115,6 +1115,15 @@ def main():
                                   and "at most" in x for x in held2_bad(red)),
           "the held-twice ratchet's red arm: SND with rrgeom.inc assembled in "
           "is refused", red and "; ".join(held2_bad(red)))
+    # H1 (the plan's): SHL assembles rrsim.inc's presets alone - its other
+    # tables fenced (FSIM_PRESETS); the red arm is the fence taken out
+    src = open(os.path.join(ROOT, "apps", "regulus", "rrshl.asm")).read()
+    doc = src.replace("%define FSIM_PRESETS", "%define FSIM_PRESETS_OFF", 1)
+    red = held2_red(d, rrgen, "rrshl", doc)
+    check(doc != src and red is not None and any(
+        x.startswith("rrsim.inc is held twice by") and "at most" in x
+        for x in held2_bad(red)), "H1's red arm: SHL with all of rrsim.inc "
+        "again is refused", red and "; ".join(held2_bad(red)))
     # B3: THE PACKED STORE (19.11.5) - the store the build laid, and the
     # same layout with every topic kept whole (the red arm) above the line
     import rrtext as X

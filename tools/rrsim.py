@@ -6684,11 +6684,15 @@ def emit(outdir):
     # the salvage reach (rrship.salv_reach, nv_fsalvq) adds tage >> FD_DRIFT
     # in a BYTE: trad << 4 + 255 >> FD_DRIFT stays under 256
     assert max(FIELD_RAD + [POD_RAD]) < 16 and (max(FIELD_RAD) << 4) + (255 >> FD_DRIFT) < 256
-    L.append('fs_frad: db %s' % ', '.join(str(v) for v in FIELD_RAD))
-    L.append('fs_salv: db %s' % ', '.join(str(v) for v in SALV_CH))
-    L.append('fs_cargo: db %s' % ', '.join(str(v) for v in CARGO_CH))
-    L.append('fx_dir: db %s' % ', '.join(str(c) for d in FX_DIR for c in d))
-    L.append('fd_shard: db %s' % ', '.join(str(c) for d in FD_SHARD for c in d))
+    # FSIM_PRESETS (SHL's, plans/REGULUS-SHARED-RAM-PLAN.md H1): the presets
+    # alone - every other table FLT's, fenced out of a module that names none
+    def flt(line):
+        L.extend(['%ifndef FSIM_PRESETS', line, '%endif'])
+    flt('fs_frad: db %s' % ', '.join(str(v) for v in FIELD_RAD))
+    flt('fs_salv: db %s' % ', '.join(str(v) for v in SALV_CH))
+    flt('fs_cargo: db %s' % ', '.join(str(v) for v in CARGO_CH))
+    flt('fx_dir: db %s' % ', '.join(str(c) for d in FX_DIR for c in d))
+    flt('fd_shard: db %s' % ', '.join(str(c) for d in FD_SHARD for c in d))
     L.append('FINK_FX0 equ %d' % INK_FX[0])
     L.append('FINK_FX1 equ %d' % INK_FX[1])
     L.append('FINK_FX2 equ %d' % INK_FX[2])
@@ -6701,12 +6705,12 @@ def emit(outdir):
     L.append('FFD_DRIFT equ %d' % FD_DRIFT)
     L.append('%%define FFD_ATAN %s' % ', '.join(str(v) for v in FD_ATAN))   # (FLT's table: fd_atan)
 
-    def blob(label, spec, fill):
+    def blob(label, spec, fill, out=L.append):
         rec = Rec(spec)
         fill(rec)
         buf = bytearray()
         _pack_into(buf, rec, spec)
-        L.append('%s: db %s' % (label, ', '.join(str(b) for b in buf)))
+        out('%s: db %s' % (label, ', '.join(str(b) for b in buf)))
     import rrship
     for d in (list(SHIPS.values()) + list(ENEMY_SHIPS.values())
               + [rrship.derive_fields(k) for k in range(rrship.CLASS_N)]):
@@ -6715,10 +6719,10 @@ def emit(outdir):
             assert wk(w) != WK_MSL or (w['ammo'] and w['speed'] < 128 and w['area']
                                        and w['lead'] >> 4 and not w['life'] & 1), w
             assert wk(w) != WK_BOLT or w['area'], w     # (a bolt's fuse)
-    L.append('fs_atab: db %s' % ', '.join(str(v) for v in ATAB))
+    flt('fs_atab: db %s' % ', '.join(str(v) for v in ATAB))
     nk = max(LOCAL_BUMP) + 1
     L.append('FS_NLKIND equ %d' % nk)
-    L.append('fs_lbump: dw %s' % ', '.join(str(LOCAL_BUMP.get(k, 0)) for k in range(nk)))
+    flt('fs_lbump: dw %s' % ', '.join(str(LOCAL_BUMP.get(k, 0)) for k in range(nk)))
     L.append('FLB_RING equ %d' % LB_RING)
     L.append('FRING_IN equ %d' % RING_IN)
     L.append('FRING_OUT equ %d' % RING_OUT)
@@ -6740,7 +6744,7 @@ def emit(outdir):
     if LAYOUT == 22:                    # (RR_SIMVER 31) each class's stock
         assert [UK_MANTLE, UK_THISTLE, UK_REPRIEVE] == [rrship.UT_MANTLE, rrship.UT_THISTLE,
                                                        rrship.UT_REPRIEVE]
-        L.append('fs_putil: db %s' % ', '.join(        # utilities' tick kinds
+        flt('fs_putil: db %s' % ', '.join(        # utilities' tick kinds
             str(putil_of(rrship.CLASSES[k]['util'])) for k in range(rrship.CLASS_N)))
     assert ROUTE_Q == (2, 3, 1)         # (FLT's split: plant x q >> 2, q by routing)
     # THE ENEMY'S PRESETS: their mounts are rrship's ENEMY_FITS - rows of the
@@ -6750,7 +6754,7 @@ def emit(outdir):
         ed = dict(ENEMY_SHIPS[nm], w=[rrship.enemy_rec(i, 0), rrship.enemy_rec(i, 1)])
         blob('fs_eship%d' % i, STAT, lambda r: set_stat(r, ed))
     for i, pr in enumerate(PROFILES):
-        blob('fs_prof%d' % i, PROFILE, lambda r: set_prof(r, pr))
+        blob('fs_prof%d' % i, PROFILE, lambda r: set_prof(r, pr), flt)
     L += area_emit()
     L.append('FS_NSHIP equ %d' % len(SHIP_NAMES))      # the ENEMY's presets
     L.append('FS_NENEMY equ %d' % ENEMY_N)              # ...SETUP's ENEMY row's

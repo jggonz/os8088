@@ -736,6 +736,8 @@ def props_scenes():
     w, h = g["w"], g["h"]
     out = []
     for k, (i, name) in enumerate(sorted(RM.PROP_IDS.items())):
+        if i in RM.PROP_EMPTY:      # (P1: an empty row - R3D's own, below)
+            continue
         sc = R.ship_scene(i, 300 + 150 * (k % 3), P[k % len(P)], 0, ((k % 5) * 20 - 40, (k % 3) * 10 - 10))
         sc["GL"] = 1                # (by ID: "pod" by name is R3D's own 4, RR_ABI 73)
         out.append(("PR %d %s" % (i, name), sc))

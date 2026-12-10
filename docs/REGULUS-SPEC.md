@@ -610,6 +610,16 @@ held:
   the row that already reads the listings).
 - Measured at `RR_ABI` 143: **15,677 bytes** in 19 includes. What each
   wave of the plan takes off is quoted from this table, not estimated.
+- **Taken** (each MEASURED, `make regulus`): **H1** (2026-12-10, no
+  `RR_ABI` change) - SHL assembles `rrsim.inc` with `FSIM_PRESETS`
+  (`tools/rrsim.py emit`'s fence: the presets alone, `sh_sel`'s), so the
+  tables no SHL line names - `fs_atab`, `fx_dir`, `fs_prof0-2`,
+  `fs_lbump`, `fd_shard`, `fs_putil`, `fs_frad`, `fs_salv`, `fs_cargo` -
+  are FLT's alone: SHL's image 33,144 -> 32,740 (**-404**), `rrsim.inc`
+  1,844 -> 1,440 held twice. SHL names them by label only (`sh_sel` indexes
+  `fs_pship0`/`fs_eship0`, never past them), so the assembly is the proof.
+  Red arm: the fence taken out. **P1** is data (11.6): the pod's 559 bytes
+  out of the PROPS.
 
 ## 4. A module
 
@@ -4807,6 +4817,24 @@ station-class prop, a prop beside a ship, held, an id past the directory,
 the empty object before a prop, the viewfinder - on all four cores, R3D's
 load count checked per scene (`regulusexact`); `regulusprops` flies to
 KESTREL's props and replays the flight's own packets.
+
+**AN EMPTY ROW: the pod (P1, 2026-12-10, no `RR_ABI` change).** The cargo
+pod is R3D's own model since `RR_ABI` 73 (`RRMDL_POD` 4, in every build's
+image), and the PROPS held its 559 bytes again as id 29, which nothing
+generated names (a pod is `MDL_POD` = 4: `tools/rrsite.py`). Its directory
+row stays - the ids are FIXED and contiguous - with **`RRPD_LEN` 0**
+(`rrmodel.PROP_EMPTY`): R3D's `r3_gload` copies nothing, the 'RM' check
+refuses the slot's stale bytes, and the object is culled (CF=1, the slot
+emptied), as for any refused id. So an id naming it draws nothing, and the
+host's renderer agrees (`rrrender.model_name` answers None). The generator
+and the sites REFUSE a model id that is an empty row
+(`rrmodel.refuse_empty`, in `rrgal.py --emit` and `rrsite.py --emit`), and
+`rrexact.py props` draws R3D's own pod in place of row 29. MEASURED: the
+PROPS 21,991 -> **21,432 bytes**; MODELS keeps its 41KB (`RRP_ROOM` is
+unchanged: 968 bytes idle in the PROPS' room); the packed part is the
+smaller by what the everything part says (2). Rows: `t_regulus_model` (the
+row empty; red arms: the part with the pod's blob back, a rule set naming
+29), `regulusprops`, `regulusexact`.
 
 ### 11.6.1 The ship hulls (`RR_ABI` 58, `RR_SIMVER` 26, 2026-12-07)
 

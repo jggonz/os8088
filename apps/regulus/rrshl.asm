@@ -46,6 +46,7 @@
     RR_VERBS_END
 
 %define FSIM_NOAREAS                ; (the FA_ numbers, not FLT's table)
+%define FSIM_PRESETS                ; (the presets alone: sh_sel's - the plan's H1)
 %include "rrsim.inc"                ; GENERATED: the block's map, the presets
 %include "rrshipf.inc"              ; GENERATED: the classes (the slot box's names)
 %include "rrtitle.inc"              ; GENERATED: the front screen's (15.9)
