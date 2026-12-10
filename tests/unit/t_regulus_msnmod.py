@@ -122,10 +122,13 @@ def setup(m, gs, open_facs=False):
         img[o:o + len(raw)] = raw
         pool[pi]["raw"] = bytes(raw)
     m.mu.mem_write((RAMSEG << 4) + E.RAM_BASE, bytes(img))
-    hs = [pi for pi, r in enumerate(ld["pool"])         # (24.2.2: the names,
-          if r["set"] == E.MSN_SET["id"] and r["trig"] == E.TRIG_MISSION]   # in order)
-    for ms, pi in zip(E.MSNS, hs):
-        pool[pi]["name"] = ms["name"]
+    for sd in E.SETS:                                   # (24.2.2: the names, in
+        if not sd.get("msns"):                          # order, of every set
+            continue                                    # with missions)
+        hs = [pi for pi, r in enumerate(ld["pool"])
+              if r["set"] == sd["id"] and r["trig"] == E.TRIG_MISSION]
+        for ms, pi in zip(sd["msns"], hs):
+            pool[pi]["name"] = ms["name"]
     sites = bytearray(blk[K["RRRN_SITES"]:K["RRRN_SITES"] + SITES_N])
     m.poke(SYS + 3, [0])                # (HERE's record empty: no POI to spend)
     return g, M.Run(g, gs, pool, sites=sites)
