@@ -145,7 +145,10 @@ def name_of(set_bytes, k):
 # ---------------------------------------------------------------- the pack's rules
 def _talk_covers(t):
     """(decision 7) every way from the talk's start to END passes an
-    `mstep`: -> None, or the first node an uncovered END is reached from"""
+    `mstep`: -> None, or the first node an uncovered END is reached from.
+    Every choice, and a ROLL's every outcome (rrtalk.variants: the choice's
+    ops then that outcome's, to that outcome's node) - not outcome 1 alone"""
+    import rrtalk
     names = {nd['name']: nd for nd in t['nodes']}
     seen, todo = set(), [t['nodes'][0]['name']]
     while todo:
@@ -153,7 +156,7 @@ def _talk_covers(t):
         if x in seen or x == 'END':
             continue
         seen.add(x)
-        for c in names[x]['choices']:
+        for c in [v for c0 in names[x]['choices'] for v in rrtalk.variants(c0)]:
             if any(n == 'mstep' for n, _ in c['ops']):
                 continue
             if c['to'] == 'END':
@@ -1005,6 +1008,16 @@ def selfcheck():
     _expect_bad(lambda: check_mission(ms, t_bad), 'an END without an mstep')
     t_bad[0]['failend'] = True
     assert check_mission(ms, t_bad) == []
+    # a ROLL is walked outcome by outcome: the SECOND reaching END bare is
+    # an uncovered end, and an mstep in every outcome covers the choice
+    roll = ['talk T', 'node A', 'who pilot', 'text HI', 'choice GO -> ROLL',
+            'roll 128 -> B', 'roll 128 %s-> END', 'node B', 'who pilot', 'text HO',
+            'choice OK : mstep done -> END']
+    t_roll = rrtalk.load(lines=roll[:6] + [roll[6] % ''] + roll[7:], path='/x.txt')
+    bad = check_mission(ms, t_roll)
+    assert len(bad) == 1 and 'reaches END from A without an mstep' in bad[0], bad
+    t_roll = rrtalk.load(lines=roll[:6] + [roll[6] % ': mstep done '] + roll[7:], path='/x.txt')
+    assert check_mission(ms, t_roll) == []
     _expect_bad(lambda: check_mission(dict(ms, name=''), t_ok), 'no name')
     _expect_bad(lambda: check_mission(dict(ms, name='X' * 17), t_ok), 'a long name')
     _expect_bad(lambda: check_mission(dict(ms, steps=[]), t_ok), 'no steps')
