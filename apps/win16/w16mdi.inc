@@ -362,7 +362,7 @@ w16i_atomat:
     push cx
     push si
     push ds
-    W16SEG ds, [w16_tseg]           ; the table's segment: this part's
+    W16SSEG ds, [w16_tseg]          ; the table's segment: this part's
     xor bx, bx                      ; BX = the place
     mov si, w16i_atoms
 .f:
@@ -464,7 +464,7 @@ w16i_atomn:
     shl si, cl
     pop cx
     add si, w16i_atoms
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     cmp byte [si], 0
     je .out
     mov dx, es
@@ -542,7 +542,7 @@ W16TSK w16i_setprop
     or ax, ax
     jz .fail
     push ds
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     mov bx, w16i_props
     xor di, di                      ; DI = the first free record
     mov dx, W16_NPROP
@@ -604,7 +604,7 @@ w16i_prop:
     or ax, ax
     jz .none
     push ds
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     mov bx, w16i_props
     mov dx, W16_NPROP
 .s:
@@ -649,7 +649,7 @@ w16i_epgo:                          ; CX = the record to try from, AX = the
     ICALL w16_args
     mov dx, [es:bx + 4]             ; the window
     push ds
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
 .rec:
     cmp cx, W16_NPROP
     jae .done
@@ -698,7 +698,7 @@ w16i_epgo:                          ; CX = the record to try from, AX = the
     shl si, cl
     add si, w16i_atoms
     push ds
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     mov cx, 16
     cld
     rep movsw
@@ -741,7 +741,7 @@ w16i_propgone:
     push ds
     push bx
     push cx
-    W16SEG ds, [w16_tseg]
+    W16SSEG ds, [w16_tseg]
     mov bx, w16i_props
     mov cx, W16_NPROP
 .l:

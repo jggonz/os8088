@@ -2888,7 +2888,11 @@ W16LIB w16k_gnask
     W16SEG es, ax
     cmp byte [es:GH_LOCK], 0
     jne .n
+%ifdef PKG_MEGA
+    ICALL w16_gage
+%else
     mov ax, [w16_ghage + si]
+%endif
     cmp di, 0xFFFF
     je .take
     cmp ax, dx
@@ -2966,7 +2970,11 @@ W16LIB w16k_glruold
     call w16r_gent
     cmp si, 0xFFFF
     je .out
+%ifdef PKG_MEGA
+    ICALL w16_gage0
+%else
     mov word [w16_ghage + si], 0
+%endif
 .out:
     pop si
     ret

@@ -109,15 +109,15 @@ w16x_fpin:
     push di
     push es
     mov al, W16P_FPU                ; (w16_pfetch reads it from WIN16's own
-    call w16_pkeep                  ;   folder) in the heap, not a claim
-    jc .out                         ;   (124.25.1); AX = it
+    call w16_pkeeps                 ;   folder) in the heap, not a claim
+    jc .out                         ;   (124.25.1), the arm's store (124.34.1)
     mov [w16_fpseg], ax
 %ifdef PKG_MEGA
     push ax                         ; the copy's code half, for its vectors
     call w16_pcode                  ;   and __FPMATH (SPEC.md 124.31.5)
     mov [w16x_fcs], ax
     pop ax
-    W16SEG es, ax
+    W16SSEG es, ax
     W16PMDS f, es
 %else
     mov es, ax                      ; its end stub: the x87 row's gate stub
@@ -168,7 +168,7 @@ w16x_end:
     push dx
     xor dx, dx
     xchg dx, [w16_fpseg]
-    call w16_kfree
+    W16SFREE
     pop dx
 .out:
     ret
@@ -270,7 +270,7 @@ w16x_lacks:
     mov di, w16_l1
     call w16_strcpy
     push es
-    W16SEG es, [w16_fpseg]             ; its name, from the part
+    W16SSEG es, [w16_fpseg]         ; its name, from the part
     mov si, W16FPH_WHY
 .c:
     mov al, [es:si]

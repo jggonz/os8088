@@ -259273,7 +259273,10 @@ what the numbers mean**:
   has them in a `w16_kclaim` block instead, answered a `w16_psel` selector.
   `w16l_tfreec` gives a block back when its module's code is freed: a row
   of the store is found by the difference of the two `SEG_LIN` bases; the
-  selector goes with the store (§50.6.11).
+  selector goes with the store (§50.6.11). **Since 2026-12-09 the store
+  holds more than thunks** - the parts WIN16 keeps, the loader's kept copy
+  and each task's DOS - has 64 rows, starts every block on 512 bytes and
+  grows: §124.34.1.
 - **Two walk descriptors** for WIN16's own touches. Every `W16SEG` of a
   paragraph nobody asked for before is an LDT entry until its arena goes,
   and the heap's walks - a fit, a merge, a discard, a zeroing, a split's
@@ -259632,14 +259635,18 @@ byte. What else the arm does is on WIN16's side of the door:
 - **The PSP** handed to `W16DH_INIT` is the program's selector (`W16PSP`):
   the core keeps the JFT at PSP:0018 and the DTA at PSP:0080 through it.
 - **The read window** is still laid out by the core's own arithmetic, from
-  a virtual paragraph. The window is only ever LOADED (`mov es, [dos_wseg]`,
-  eight places), so after `W16DH_INIT` returns the image rewrites that one
-  cell with a selector for the same paragraph. The host part tells it where
-  the cell is: `W16DH_WSEGP`, a word the arm's host table carries after
-  `W16DH_WKB` and the real-mode one does not.
+  a paragraph WIN16 hands it: since §124.34.1 the block is in the store,
+  outside the map, so that paragraph is the window's offset INTO the block
+  (`W16DH_KB` x 64), not a virtual one. The window is only ever LOADED
+  (`mov es, [dos_wseg]`, eight places), so after `W16DH_INIT` returns the
+  image rewrites that one cell with `SEG_SUB` of the block at the offset
+  the core computed. The host part tells it where the cell is:
+  `W16DH_WSEGP`, a word the arm's host table carries after `W16DH_WKB` and
+  the real-mode one does not.
 - **The forward on the program's stack** (`w16_i21dos`) loads the block
-  through `w16_dhsel`, its data selector, kept beside `w16_dhseg` because
-  `W16SEG` needs DS = ours there and it is the program's.
+  through `w16_dhsel`, its data selector, kept beside `w16_dhseg`. Both
+  hold the store block's selector now (§124.34.1); every other load of
+  either is `W16SSEG`, a `mov`, never `W16SEG`.
 
 The memory calls that would walk an arena are not forwarded (§124.21.2), so
 `dos_arena` is never loaded into a segment register.
@@ -260654,6 +260661,89 @@ the ones named in `AddItem`. A desktop already holding 15 shortcuts
 ### 124.34 WordPerfect 5.2 for Windows *(WIN16-WPWIN, docs/plans/WIN16-WPWIN-PLAN.md)*
 
 What WIN16 does for WordPerfect Corporation's WordPerfect 5.2 for Windows (1993), a protected-mode-only program that runs on the `kern_mega` arm alone. The first round's changes are in the sections they amend (§124.20.1, §124.23.1.1, §124.28.5, §124.31.3); the subsections below are the second round's.
+
+#### 124.34.1 Room in the map *(WIN16-WPWIN, plan stories 1, 2 and 4)*
+
+**What filled the map** (a host-side read of WIN16's bss and every arena
+header through QMP, QEMU, 16 MB, at WordPerfect's *Not enough local
+memory*, 2026-12-09). The map held 925 of its 1,012 KB: `WPWINFIL.EXE`'s
+own claim, 155 KB, and the four arenas `W16_NARENA` allows - 32, 64, 512
+and 162 KB, 770 KB with 65 KB free across them, none of it beside
+`WPCSHAR1.DLL`'s DGROUP. In the arenas, besides WordPerfect's own segments,
+DGROUPs and resources, were WIN16's own blocks:
+
+| block | KB | holder |
+|---|---|---|
+| the system-library part (§124.24.1) | 41 | `w16_sseg` |
+| the task part (§124.28.13) | 20 | `w16_tseg` |
+| the loader's kept copy (§124.26.3) | 19 | `w16_ldk` |
+| each task's DOS and its read window (§124.21.1) | about 32 each | `w16_dhseg`, per task |
+| the libraries' module records (§124.23.2) | about 70 in all | `W16L_MREC` |
+| the System font's and the icon part | 5 and 6 | `w16_face`, `w16_icseg` |
+
+The thunk store (§124.31.3) held 100 KB of thunks outside the map already.
+
+##### 124.34.1.1 The store holds WIN16's own blocks
+
+The thunk store is WIN16's **store** now: one plain claim of WIN16's
+outside the map (`w16_tsto`, `OSAPI_MEM_HUGE` with `HUGE_NOBRIDGE`), its
+blocks handed out as `SEG_SUB` selectors based in it (`w16l_tnew`, bytes;
+`w16l_tnewp`, paragraphs) and given back by `w16l_tfree`. On `kern_mega` it
+holds every block of WIN16's that is only ever LOADED, never added to:
+
+- a module's thunks, as before;
+- the parts WIN16 keeps: the system-library, task and rare parts
+  (`w16_ptin`) and the 8087 emulator (`w16x_fpin`), through `w16_pkeeps`;
+- the loader's kept copy (`w16l_keep`);
+- each task's DOS with its read window (`w16_dosup`).
+
+What stays in the global heap, and why: the System font's part, because
+the dialog face is found by adding paragraphs to it (`w16_dface`); the
+icon part (4 KB); a profile's cache; the cluster cache; and the module
+records and blocks, whose resource tables are reached by paragraphs into
+the block (`W16LM_RTAB`).
+
+- **The store grows.** It is claimed at the first ask, 192 KB, else half,
+  down to 32 KB. A block that fits nowhere grows it by its own size and
+  64 KB more, to `W16TS_MAXP` = 512 KB at most (`w16l_tgrow`,
+  `MEMP_REGROW`). The claim keeps one run (§50.3.5), and when a grow moves
+  it the selectors based in it follow (§50.6.11); `w16_tsto` takes the
+  claim's first selector as the regrow answers it. A block the store cannot
+  hold is a block of the global heap, handed out as a selector all the
+  same (`w16_psel`), so its holder never sees the difference.
+- **A block starts on 512 bytes** of the store (a DOS's window is read
+  into), behind a table of `W16TS_N` = 64 rows, a block's first paragraph
+  and its paragraphs, in the store's first 16 paragraphs.
+- **A holder keeps a selector**, of one kind, never handed to `W16SEG`,
+  whose map would take its number for a virtual paragraph (§124.31.3's
+  one-kind rule). Each is loaded with `W16SSEG`, a `mov` in both arms,
+  and freed with `W16SFREE`: `w16_sfree` (`w16l_tfree` through
+  `w16_ldcall`) on the arm, `w16_kfree` in real mode. `w16_pcode` takes
+  such a selector and answers the code half of a `SEG_SUBC` pair based at
+  it, so a kept part and the DOS run there.
+- **The DOS's window** is handed to the core as paragraphs into the block
+  and made a selector with `SEG_SUB` after `W16DH_INIT` (§124.31.7).
+- **The moveable handles' ages** (§124.9.1's least-recently-used order,
+  `W16_NGH` words) are in the store's header too, paragraphs `W16TS_AGE`
+  to 63, on the arm: `w16_ghasel` is a `SEG_SUB` selector to them, made
+  when the store is claimed - which `w16_load` does first, before the
+  program can ask for a moveable block. `w16_gtouch` writes an age through
+  it, `w16_gage` reads one and `w16_gage0` clears one (part 9's
+  `w16k_gnask` and `w16k_glruold` reach them by `ICALL`); with no store
+  the ages are 0, and the order is the handles' own. Real mode keeps
+  `w16_ghage` in the bss.
+- **Real mode is unchanged**, byte for byte: there each holder has the
+  `w16_kclaim` block it had, `w16_pkeeps` is `w16_pkeep`, `W16SSEG` the
+  `mov` `W16SEG` was, `W16SFREE` `w16_kfree`, and the ages are where they
+  were.
+- **What it bought** (the same read at the same wall): the arenas' free
+  room went from 65 KB to 160 KB, WIN16's blocks above having left them.
+  The map itself is no smaller - the arenas `W16_NARENA` allows had been
+  made by then, and an arena is not given back while a block is in it.
+- **Cost:** the image +74 bytes and the bss -510 (the ages); part 5 +102,
+  part 3 -3 and part 10 -41 (`W16SSEG`'s `mov` is shorter than
+  `W16SEG`'s call). No new claim: the store is the one the thunks already
+  held, with 64 rows where it had 32.
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 

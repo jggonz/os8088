@@ -111,6 +111,9 @@ w16_load:
     jc .noseg0
     mov [w16_seg0], dx
 .noseg0:
+    push es                         ; the store, before the program asks for
+    call w16l_tsto                  ;   a moveable block: its handles' ages
+    pop es                          ;   are in it (SPEC.md 124.34.1.1)
 %endif
     mov dx, [w16_dir]
     mov bl, [w16_vol]
@@ -5880,44 +5883,66 @@ w16l_libfree:
 
 %ifdef PKG_MEGA
 ; -----------------------------------------------------------------------------
-; The thunk store (kern_mega, SPEC.md 124.26.14): a module's thunks, eight
-; bytes an entry ordinal, are a block of their own outside the map, so the
-; 1,012 KB of virtual paragraphs is not spent on them - WordPerfect 5.2's
-; program and six libraries have 12,700 ordinals, 100 KB. One claim of
-; WIN16's (w16_tsto), its first W16TS_HDR paragraphs a table of the blocks
-; carved from it, a block a selector based in it; a module whose thunks do
-; not fit, or no store at all, has them in a block of the global heap, its
-; selector the same kind of value. w16_cthk is a selector on this arm.
+; THE STORE (kern_mega, SPEC.md 124.31.3, 124.34.1): WIN16's own blocks that
+; need no paragraph arithmetic - a module's thunks (eight bytes an entry
+; ordinal, 124.26.14), the parts it keeps (w16_pkeeps) and each task's DOS
+; (w16_dosup) - are carved from one plain claim of WIN16's outside the map,
+; so the 1,012 KB of virtual paragraphs is the program's: WordPerfect 5.2's
+; program and six libraries have 12,700 ordinals, 100 KB, and the kept parts
+; and three tasks' DOS another 180 KB. Its first W16TS_HDR paragraphs are a
+; table of the blocks carved from it; a block starts on 512 bytes (a DOS's
+; window is read into), and is answered as a data selector based in it. The
+; store is claimed at its first ask and GROWS (MEMP_REGROW, its selectors
+; following it) to W16TS_MAXP; a block that fits nowhere, or no store at
+; all, is a block of the global heap with the same kind of value, a
+; selector. Every holder keeps the selector: it is never handed to W16SEG.
 ; -----------------------------------------------------------------------------
-W16TS_N     equ 32                  ; blocks in the store at once
+W16TS_N     equ 64                  ; blocks in the store at once
 W16TS_HDR   equ W16TS_N * 4 / 16    ; ...its table's paragraphs: a block's
                                     ;   first paragraph and paragraphs
+W16TS_AGE   equ 32                  ; ...then the moveable handles' ages
+                                    ;   (w16_ghasel, a word a handle)
+W16TS_A0    equ 64                  ; ...and the first block, on 512 bytes
 W16TS_KB    equ 192                 ; the store asked for, then half
+W16TS_MAXP  equ 512 * 64            ; ...and grown to this at most (paragraphs)
+%if W16TS_HDR > W16TS_AGE || W16TS_AGE + 2 * W16_NGH / 16 > W16TS_A0 || W16TS_A0 % 32
+  %error "the store's header: its table, then the ages, then a 512-byte block"
+%endif
 
-; w16l_tnew - AX = bytes (not 0): a block for thunks -> CF=0 DX = a data
-; selector based at it, zeroed; CF=1 none. Keeps the rest.
+; w16l_tnew - AX = bytes (not 0): a block of the store -> CF=0 DX = a data
+; selector based at it, zeroed; CF=1 none. Keeps the rest. w16l_tnewp - the
+; same, AX = PARAGRAPHS (not 0).
 w16l_tnew:
+    push ax
+    add ax, 15
+    rcr ax, 1                       ; paragraphs (the carry kept)
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    call w16l_tnewp
+    pop ax
+    ret
+w16l_tnewp:
     push ax
     push bx
     push cx
     push si
     push di
     push es
-    add ax, 15
-    rcr ax, 1                       ; paragraphs (the carry kept)
-    shr ax, 1
-    shr ax, 1
-    shr ax, 1
     mov cx, ax                      ; CX = its paragraphs
     call w16l_tsto                  ; ES = the store's table; CF=1 none
     jc .heap
-    mov bx, W16TS_HDR               ; BX = a candidate
+.first:
+    mov bx, W16TS_A0                ; BX = a candidate, past the header
 .cand:
+    add bx, 31                      ; ...on 512 bytes
+    jc .grow
+    and bl, 0xE0
     mov dx, bx
     add dx, cx
-    jc .heap
+    jc .grow
     cmp dx, [w16_tspar]
-    ja .heap                        ; past the store's end
+    ja .grow                        ; past the store's end
     xor si, si                      ; overlaps a block?
 .ov:
     cmp word [es:si + 2], 0
@@ -5941,6 +5966,10 @@ w16l_tnew:
     add si, 4
     cmp si, W16TS_N * 4
     jb .row
+    jmp short .heap
+.grow:
+    call w16l_tgrow                 ; ES = the table again; CF=1 it cannot
+    jnc .first
     jmp short .heap
 .take:
     mov ax, bx
@@ -5988,6 +6017,44 @@ w16l_tnew:
     pop ax
     ret
 
+; w16l_tgrow - CX = paragraphs a block needs: the store grown by them and
+; 64 KB more, to W16TS_MAXP at most -> CF=0 ES = its table (the claim may
+; have moved, and its selectors with it); CF=1 not grown. Keeps the rest.
+w16l_tgrow:
+    push ax
+    push bx
+    push dx
+    mov ax, [w16_tspar]
+    add ax, cx
+    jc .cap
+    add ax, 0x1000
+    jc .cap
+    cmp ax, W16TS_MAXP
+    jbe .ask
+.cap:
+    mov ax, W16TS_MAXP
+.ask:
+    cmp ax, [w16_tspar]
+    jbe .no
+    push ax
+    mov dx, [w16_tsto]
+    mov bl, MEMP_REGROW
+    call OSAPI_MEM_P                ; DX = the claim NOW
+    pop ax
+    jc .no
+    mov [w16_tsto], dx
+    mov [w16_tspar], ax
+    mov es, dx
+    clc
+    jmp short .out
+.no:
+    stc
+.out:
+    pop dx
+    pop bx
+    pop ax
+    ret
+
 ; w16l_tsto - ES = the store's table, the store claimed the first time it is
 ; asked for: W16TS_KB, else half. CF=1 none. Keeps the rest.
 w16l_tsto:
@@ -6016,11 +6083,17 @@ w16l_tsto:
     mov [w16_tspar], ax
     mov [w16_tsto], dx
     mov es, dx
-    xor di, di                      ; the table, empty
+    xor di, di                      ; the table and the ages, empty
     xor ax, ax
-    mov cx, W16TS_N * 2
+    mov cx, W16TS_A0 * 8
     cld
     rep stosw
+    mov ax, W16TS_AGE               ; the ages' selector (w16_gtouch)
+    mov cx, 2 * W16_NGH / 16
+    mov bl, SEG_SUB
+    call OSAPI_SEG
+    jc .have
+    mov [w16_ghasel], dx
 .have:
     mov es, [w16_tsto]
     clc
@@ -6032,16 +6105,21 @@ w16l_tsto:
     ret
 
 ; w16l_tfreec - the thunk block [w16_cthk] given back, [w16_cthk] = 0.
-; Keeps all
+; w16l_tfree - DX = a block w16l_tnew gave: given back. Keep all
 w16l_tfreec:
+    push dx
+    xor dx, dx
+    xchg dx, [w16_cthk]
+    call w16l_tfree
+    pop dx
+    ret
+w16l_tfree:
     push ax
     push bx
     push cx
     push dx
     push si
     push es
-    xor dx, dx
-    xchg dx, [w16_cthk]
     or dx, dx
     jz .out
     cmp word [w16_tsto], 0
@@ -6440,9 +6518,15 @@ w16l_keep:
     push di
     push es
     mov ax, (w16l_end - w16l_base + 15) / 16  ; PARAGRAPHS (SPEC.md 50.3.7)
+%ifdef PKG_MEGA
+    call w16l_tnewp                 ; the arm's store, a selector (124.34.1)
+    jc .mem
+    mov es, dx
+%else
     ICALL w16_kclaimp
     jc .mem
     W16SEG es, dx
+%endif
     xor si, si
     xor di, di
     mov cx, (w16l_end - w16l_base + 1) / 2
