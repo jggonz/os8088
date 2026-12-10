@@ -254674,8 +254674,9 @@ need, because it is the first whose keys go to a CHILD:
 `OBM_OLD_UPARROW`, `OBM_OLD_DNARROW`, `OBM_OLD_LFARROW` and
 `OBM_OLD_RGARROW` (32765 to 32762): Windows 2's arrows, each in its box,
 15 x 15 as Windows 3.0's VGA driver had them. Calendar draws its day
-buttons with them. Any other id answers NULL, as Windows answered an id it
-did not have.
+buttons with them. Since §124.34.4.3 `OBM_CHECK`, `OBM_CHECKBOXES` and
+`OBM_LFARROW` (32760, 32759, 32750) are drawn too, for WordPerfect. Any
+other id answers NULL, as Windows answered an id it did not have.
 
 The drawings are WIN16's own, as §124.18.4's icons are: one character a
 pixel in `apps/win16/icons/obm_*.txt`, with a `bitmap <id>` line where an
@@ -260933,6 +260934,35 @@ such a class answers the kept bytes, not the name the program gave.
 
 Cost: the image +37 bytes in both arms (kern_mega 38,842 -> 38,879; real mode
 36,708 -> 36,745); bss and every part 0.
+
+##### 124.34.4.3 Three more system bitmaps
+
+Windows 3.1's display driver has `OBM_CHECK` (32760), `OBM_CHECKBOXES`
+(32759) and `OBM_LFARROW` (32750). `LoadBitmap(NULL, id)` answered NULL
+for each (§124.22.7), and WordPerfect's shared libraries treat a NULL as a
+failed start:
+
+- `WPCSHAR1.DLL`'s dialog manager loads `OBM_CHECK` for its menus and
+  `OBM_CHECKBOXES` for its check boxes. Its start, in the `WPCDLL.EXE`
+  task, failed and unregistered every class it had made.
+- `WPCSHAR5.DLL`'s start loads `OBM_LFARROW` and reads only its size
+  (`GetObject`), for its scroll buttons. Failing, it cleared the handshake
+  `WPWINFIL.EXE` waits on, which then said *Unable to execute WPCDLL.EXE*.
+
+They are drawn in the same form as §124.22.7's, 1 bit a pixel, at Windows
+3.1's VGA sizes:
+
+| bitmap | id | drawing |
+|---|---|---|
+| `OBM_CHECK` | 32760 | 8 x 10: the menu check mark WIN16 already draws (`w16_mchk`) |
+| `OBM_CHECKBOXES` | 32759 | 52 x 39: four across and three down, each 13 x 13. The rows are a check box, a radio button and a 3-state box (grey check). The columns are empty, checked, pushed, and pushed and checked |
+| `OBM_LFARROW` | 32750 | 17 x 17: a scroll-bar button with its left arrow |
+
+The files are `apps/win16/icons/obm_check.txt`, `obm_checkboxes.txt` and
+`obm_lfarrow.txt`, listed in `tools/w16icon.py`'s `BITMAPS`.
+
+Cost: part 6 +768 bytes (4,182 -> 4,950); the image, bss and every other
+part 0.
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
