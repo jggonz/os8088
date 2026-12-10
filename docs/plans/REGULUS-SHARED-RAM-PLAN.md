@@ -2,15 +2,22 @@
 
 Started 2026-12-10 on `1bfcf11b4` (`RR_ABI` 143, the branch
 `claude/space-combat-sim-plan-ghcnlx`). This is a plan: it records what
-was measured, what each copy would cost to remove, and what the owner has
-to decide. It is not the contract; `docs/REGULUS-SPEC.md` is, and every
+was measured, what each copy would cost to remove, and what the owner
+decided (section 6, 2026-12-10). It is not the contract; `docs/REGULUS-SPEC.md` is, and every
 wave below writes its SPEC section before its code.
 
 It answers the owner, 2026-12-10: *"A previous session finished the
 'everything' part. This should allow moving duplicated in-RAM data together
 and letting both segments share it. The previous session said this was
 worth about 10K RAM at no disk cost (the duplicated data on disk mostly
-already gets compressed away). Make a plan for this."*
+already gets compressed away). Make a plan for this."* **The premise's disk
+half is wrong** (MEASURED, section 4): the duplicates were NOT free on the
+disk - cutting every second copy packs THE IMAGE 3,018 bytes smaller.
+
+**Revised 2026-12-10 for the owner's decisions** (section 6): rule 2 is
+relaxed (a module may call a module resident whenever it runs), TLK goes
+back into STN, NAV becomes SCR's library, FLT calls the derivation, H2 is
+taken, and the ratchet is a host check inside an existing row.
 
 **How the numbers were taken.** `make BUILD=<scratch> regulus` on this
 tree (the build's own `rrbudget` table, below), then every resident module's
@@ -70,8 +77,8 @@ for the claim's arithmetic and is never the reason for a choice.
 ## 1. What is held twice today (MEASURED)
 
 Every module in THE MODULE BLOCK is resident from the first door to the
-window's close (7.6), and slots V and W2 hold one VID and one R3D build, so
-every pair below is co-resident on every machine.
+window's close (7.6; 1.1 below), and slots V and W2 hold one VID and one R3D
+build, so every pair below is co-resident on every machine.
 
 | include | held in (bytes each) | second+ copies cost | what it is |
 |---|---|---:|---|
@@ -114,6 +121,55 @@ as a model-exactness check. Under 100 bytes otherwise: SCR/VIDC 198,
 TLK/the low composer 179, STN/the low composer 159, NAV and SCR with the
 TEXT 57 each - not worth a mechanism (4.6).
 
+### 1.1 Who is resident with whom (MEASURED, from the spine)
+
+Rule 2 now turns on this (section 6, D1), so it is read off the code rather
+than the prose: `apps/regulus/regulus.asm` at `1bfcf11b4`.
+
+**RESIDENT TOGETHER, always: THE MODULE BLOCK** - FLT (W1), NAV (M2), SCR
+(M3), SHL (M1), STN (M4), TLK (M5), STC (M6), SND (S). The door's
+`rr_cfill` decodes THE IMAGE whole (7.6.2) and marks all eight resident
+(`rr_sres`); `rr_mload` then INITs a module in place and reads nothing.
+Nothing lays another module or any scratch into their slots: the composer's
+home and THE RUN'S RAM are in THE ADAPTER'S BLOCK (2.4, 13.2.2), and a
+delta's base uses the block's bottom only at a door that re-lays it whole
+(7.6.3). The two ways out are whole-block: a RE-CUT or an EVICT's miss
+re-lays all eight at a door, `rr_bindall` rewrites every context block
+after it, and every module INITs again. (`RRMB_EVICT`, a test's hook, only
+forgets the mark - `rr_cevid` - and moves no byte.)
+
+**Resident, but NOT callable**: slot V's occupant (VID, VP or VIDC) and slot
+W2's (one of four R3D builds) - resident always, but WHICH one is the
+adapter's and a re-cut replaces it; DBG (X1, a debug package's, toggled by
+Shift+F10); the cockpit composer (a kit member in a home lent as THE RUN'S
+RAM, 13.2.2).
+
+**LOADED (INITed and bound) is narrower than resident**, by mode row
+(`rr_modetab`; a row only LOADS, `0` = as it is, and nothing unloads a
+module of the block but a door's `rr_unload_all`, the mailbox and SHL's
+`sh_rungo`):
+
+| module | loaded |
+|---|---|
+| FLT, SHL, SND (and VID, R3D) | every mode (`RR_ALL`, `RR_ALLN`) |
+| NAV | a SYSTEM's modes (`RR_ALLN`), the hold; **never in a Skirmish** (`RR_ALL`: "never NAV"); `sh_rungo` unloads it and SYSTEM loads it again between two frames |
+| SCR | a SYSTEM's modes and the hold - **and in a Skirmish's scan** (`sh_key`'s X: `RRSV_MODREQ` RRM_SCR), where NAV is not loaded |
+| STN, TLK, STC | from the first HOLD (`rr_mhold` names all three) until the door; never apart |
+
+So the owner's "NAV and SCR are always loaded together" (D3) holds for
+RESIDENCY and not for loading: SCR runs in a Skirmish with NAV resident but
+not INITed. The rule as written into REGULUS-SPEC 3 (D1) therefore tests
+residency, and adds the one condition loading needs: **a callee not loaded at
+that moment is entered only at routines that read its image and the shared
+segments and write nothing of its own.** Every call this plan adds meets
+that: `rrnavm.inc`'s exports read NAV's tables (image data) with DS = STATE,
+and `rd_derive` reads `rrdtab.inc`, the stock blocks and `rrw_rec` (image
+data, checked in the listing: no bss) and writes STATE. Today's `RRC_STC`
+is written from the slot's OCCUPANT (`rr_slnv`, 0:0 until the hold); a link
+whose caller can run before the callee is loaded is written from RESIDENCE
+(`rr_sres` and the slot's segments) instead - a change to `rr_bindall`,
+Wave 2b's.
+
 ## 2. The mechanisms, priced
 
 Four ways to hold a thing once, with what each costs on the 8088.
@@ -125,31 +181,49 @@ context block (`mov es, [rr_ctx + RRC_x]`) is ~4 bytes and ~18 cycles, once
 a routine. **Where a module already reads its tables through ES, moving
 them costs nothing a reference**: NAV's tick and SCR run with DS = STATE and
 ES = the module's own image (`rrnavm.inc`'s header), so `nv_cosq` and
-`nv_ease` are read `[es:...]` today - 2.2's reason for leaving `rrnav.inc`
-twice (an override in the tick) no longer describes the code. The real
-costs of (a) are elsewhere: a new carve row rounds to a KB, the member must
-come off the disk (section A of the everything part, decoded at the door),
-and a POINTER THAT ESCAPES (a table address handed to a caller that reads
-it DS-relative) has to carry its segment - 19.13.3 refused moving the
-front's tables into STC for exactly that.
+`nv_ease` are read `[es:...]` today. The real costs of (a) are elsewhere: a
+new carve row rounds to a KB, the member must come off the disk, and a
+POINTER THAT ESCAPES (a table address handed to a caller that reads it
+DS-relative) has to carry its segment - 19.13.3 refused moving the front's
+tables into STC for exactly that. **A resident module's image is itself
+such a segment** (1.1): reading another module's tables through its data
+segment needs no new row - H2's cheap form.
 
-**(b) A far-called library in the STC style**: the code once, a jump table
-of `call routine` / `retf` rows, a 5-byte thunk a routine in each caller,
-a far pointer the spine writes at every rebind (`RRC_STC`, rule 4).
-MEASURED in 19.13.3: **~36 us a crossing** at 4.77 MHz, so it belongs on
-a screen's path (per row, per key) and never in a tick or a glyph loop.
-Each library is a named exception to rule 2.
+**(b) A far call into a co-resident module** (rule 2 as of 2026-12-10, D1):
+the code once, a jump table in the callee, a thunk in each caller, and a
+LINK the spine writes into every context block at every rebind (rule 4).
+The STC form - `call far [fp + 4n]` / `ret` in the caller, `call routine`
+/ `retf` in the callee - is MEASURED in 19.13.3 at **~36 us a crossing** at
+4.77 MHz. When the callee reads its OWN tables (STC reads its caller's; N1
+and F1 do not), its row also sets its segment register from the caller's
+link, read through the caller's segment at the fixed `rr_ctx` offset every
+module shares:
+
+```
+    push ds                       ; (ES for NAV's routines)
+    mov ds, [rr_ctx + RRC_Lx + 4] ; the callee's data segment, from the
+    call routine                  ;   CALLER's context block
+    pop ds
+    retf
+```
+
+~10 bytes a row and ~45 cycles (~10 us) more a call (PREDICTED: push 14,
+the load ~18 with its fetch, pop 12). Rule 5 prices it: a screen's path
+(per row, per key) or a cold path, never a tick or a glyph loop. A link is
+**6 bytes**: the jump table's offset, the callee's CODE segment and its DATA
+segment (on kern_mega two selectors, rewritten with the rest).
 
 **(c) Merging the two modules** - one header, one verb table, one copy of
 everything they shared, and the calls between them near. Costs segment room
-(the 40KB WATCH) and undoes whatever the split bought.
+under the one real limit, 64KB (the owner: *"The only reason we split
+anything, at all, is so it doesn't go over 64k"*).
 
 **(d) Left twice**, because one of the above costs more than it saves or
 puts a crossing in a hot loop.
 
 ## 3. Item by item
 
-### S1. The station front: TLK's copy - **~7.1KB, ESTIMATED from MEASURED parts** - mechanism (c), TLK merged back into STN
+### S1. The station front: TLK's copy - **~7.1KB, ESTIMATED from MEASURED parts** - (c), TLK merged back into STN - **DECIDED (D2)**
 
 TLK holds a full FRONT (4,179 bytes of tables: `rrstncd.inc` 967,
 `rrstn.inc` 1,895, `rrarms.inc` 1,165, `rrdtab.inc` 152) and part A (2,255
@@ -160,22 +234,52 @@ part A 421 times (counted in the source); STN's own code 36 and 1,449.
 - **(a) is refused**: part A is the callers' working state (1,870 references
   between them, plus 359 in the core), and 19.13.3 already measured that only
   26 bytes of the front's tables leave no pointer behind.
-- **(b) is what we have**, and it is why the front is twice.
 - **(c)**: one module, STN, with TLK's pages and talks as a screen of its
   own again. Gone: TLK's front and part A (6,434), its thunks (251) and far
   pointers (164 bss), its header and context block (80), its verb table, and
-  the `rrmsnc.inc` routines STN and TLK both carry (285). The core stays in
-  STC, far-called by one caller (STN + TLK + STC together would be ~56.6KB in
-  one segment: refused).
-  **Merged need ~50,100 bytes** (39,565 + 17,692 less ~7,150): slot M4 39 + M5
-  18 = 57KB of carve becomes ~49-50KB. The module is then **~49KB of its
-  64KB - past the 40KB WATCH**, with ~14KB for the missions, encounters and
-  trade that 19.13.2 named as its second reason. That is the owner's call
-  (O1).
-- No time changes: TLK's calls into the core stay far calls; the messages
-  between STN and TLK become near calls or disappear.
+  the `rrmsnc.inc` routines STN and TLK both carry (285).
+  **Merged need ~50,100 bytes** (39,565 + 17,692 less ~7,150).
+- **The 64KB check** (the owner: the merge is fine *"if the upcoming
+  additions (rng branches) will fit - which they better not take 15k"*):
+  REGULUS-TALK-ROLLS-PLAN's GUESSES for everything it proposes in TLK and
+  STN - the roll engine ~300 (4.5), the hurt event's TLK half 40 (5.1),
+  hull/shield/lose/standing/delay 137 (6.1-6.5), tracker 70, jam 120 (with
+  the derivation's 15), debt 105, stolen item 40, ammunition 20 (6.7-6.11);
+  credits (`takecr`, 6.6) 0 - sum to **~830 bytes**. The merged module is
+  then **~50.9KB, ~14.6KB under 64KB**; with S1b below **~57.4KB, ~8.1KB
+  under** (~7.3KB if every guess doubles).
+- No time changes: the messages between STN and TLK become near calls or
+  disappear; the core's calls are S1b's.
 
-### N1. NAV's arithmetic for SCR - **~2.2KB, ESTIMATED** - mechanism (b), NAV the library, SCR the caller
+### S1b. STC folded into the merged STN - **756 bytes, MEASURED parts** - (c) - **RECOMMENDED, the owner to confirm (Q2)**
+
+With S1, STC's callers are one module. Rule 2 no longer needs STC to be a
+module, so it can be STN's source again:
+
+- **Saved, MEASURED from the listings**: STC's header, context block, verb
+  table, 41-row jump table and bind (341 bytes of `<top>`), STN's 41
+  thunks and `stc_bind` (`rrstcx.inc`, 251), STN's far pointers (`STC_FPAT`,
+  164 bss): **756 bytes**, and slot M6's carve row (8KB today, 979 idle).
+- **Retired with it**: rule 3's one exception (the core's `cs:` reads -
+  `RD_CSEG`: in STN the tables are read through STN's own DS), THE FRONT as
+  a layout three modules are held to (`rrstcf.inc` becomes plain STN source,
+  `STC_LIB`'s NOBITS arm and `tools/rrstcchk.py` go), `RRM_STC`, slot M6.
+- **Time** (PREDICTED): every core call becomes a near call - 232/281
+  crossings at a STATION open, 250/301 at a HOLD open (19.13.3's counts),
+  at ~25 us saved each (the far call and `retf` less a near `call`):
+  **~6-8 ms off a station or hold open** on the 5150.
+- **Against it**: ~6.5KB of the segment's room. The merged module lands at
+  ~56.6KB, ~57.4KB with the talk rolls - ~8KB for every later station,
+  mission, encounter and trade feature before something has to be split out
+  again. If that day comes, the seam that is clean under the new rule is the
+  old one (the pages and talks) - and a callee that sets its own DS (2(b))
+  means the split would no longer need two FRONTs.
+- **Recommendation**: fold, in Wave 2 after S1 measures, **if** S1's merged
+  need comes in at or under ~51KB (the estimate); otherwise keep STC and
+  report. The owner decides the trade (Q2): 756 bytes and ~7 ms a station
+  open against ~6.5KB of STN's room.
+
+### N1. NAV's arithmetic for SCR - **~2.2KB, ESTIMATED** - (b), NAV the callee, SCR the caller - **DECIDED (D3)**
 
 SCR carries `rrnavm.inc` (1,086) for the map's range, jump time and risk
 and a scan's range and danger, and with it the tables only those routines
@@ -183,48 +287,62 @@ read (`nv_cosq`, `nv_ease`, `nv_rbody`, `nv_kclass`, `nv_jamt`,
 `nv_jstock`, `nv_nebt`: 1,338; SCR's own code names none of them), plus
 `rrfuel.inc` (188) and `rrstnrec.inc` (106). 2,718 bytes.
 
+- **No exception needed** (D1, 1.1): NAV is resident whenever SCR runs.
+  NAV is NOT loaded in a Skirmish's scan, where SCR runs - so every export
+  must read only NAV's image and STATE and write nothing of NAV's. The
+  wave lists each routine's verdict; `nv_sdec` (writes the caller's DS:DI,
+  no tables, ~25 bytes) stays duplicated, a crossing for it being a bad
+  trade.
 - **NAV keeps its copy, near, and NAV's tick does not change by an
   instruction** - which is the owner's bar for the tick (2.2). SCR's copy
-  goes: SCR far-calls NAV through a jump table in NAV.
+  goes.
 - **The contract** is `rrnavm.inc`'s own: DS = STATE, ES = the module whose
-  tables are read. NAV's jump row sets ES to NAV's segment from a STATE word
-  NAV writes when it binds (`NP_OWN` is the model; which of NAV's and SCR's
-  segments `NP_OWN` holds while SCR runs must be settled first - a word of its
-  own, `NV_SEGD`, is the safe form), calls the routine near, restores ES,
-  `retf`. **A routine that writes through the caller's ES or returns a
-  pointer into its tables stays duplicated** (`nv_sdec`'s buffer is the one
-  to check); the wave lists each routine's verdict.
-- Cost: 24 thunks in SCR (~120), their far pointers (~96 bss, or one dd and
-  a slower dispatcher), NAV's rows (~240), `RRC_NAVL` in every context block
-  (4 bytes a resident module: ~36). **Net ~2.2KB.** Time: ~36 us + ~4 us for
-  ES a call, only on SCR's screens (the map, the scan), never in a frame of
-  flight. Count the calls a map redraw makes in the wave (an `RRDB_CROSS`-
-  style counter in SCR's emulation) before calling it cheap.
+  tables are read. SCR runs DS = STATE, ES = SCR, so SCR's thunk is `call
+  far [es:nvl_fp + 4n]` / `ret`, and NAV's row (2(b)) is `push es` / `mov
+  es, [es:rr_ctx + RRC_LNAV + 4]` (read through SCR's ES: SCR's own context
+  block) / `call` / `pop es` / `retf`. The link replaces the STATE word
+  (`NV_SEGD`) the first version of this plan needed: rule 4 holds because
+  the spine writes it.
+- Cost: ~18 thunks in SCR (~110), their far pointers (~72 bss), NAV's rows
+  (~200), the link (counted once, below). **Net ~2.2KB.** Time: ~36 us +
+  ~10 us a call, only on SCR's screens (the map, the scan), never in a frame
+  of flight. The wave counts the calls a map redraw and a scan make (an
+  `RRDB_CROSS`-style counter in SCR's emulation) before calling it cheap.
 - SCR's strings from `rrnav.inc` (271) stay: SCR reads them DS-relative at
   ten sites and they are not worth a segment.
-- Extensions on the same table, each ESTIMATED and each optional: STN's (or
-  TLK's) `rrmsnc.inc` routines and `rrhops.inc` (~700 after S1); SHL's
-  `rg_name` (611, but `rg_name` reads its tables DS-relative, so the row
-  would swap DS as well - check before counting it).
+- Extensions on the same table, each ESTIMATED and optional: SHL's `rg_name`
+  (611; NAV loaded only in a SYSTEM, so the export must be image-only -
+  `rg_name` reads its tables DS-relative, so its row swaps DS, the 2(b)
+  form). STN's `rrmsnc.inc`/`rrhops.inc` against NAV's: ~400-700 after S1.
 
-### F1. FLT's derived ship - **~1.1KB, ESTIMATED** - mechanism: the spine sequences STN's derivation (rule 2 kept)
+### F1. FLT's derived ship - **~1.25KB, ESTIMATED** - (b), FLT calls the derivation directly - **DECIDED (D4)**
 
-FLT assembles `rrderive.inc` (1,069) for two cold paths: `fl_shipin` at a
-CONTINUE's setup, and `fl_derive` when the link asks (`RRSL_PSTAT` 2,
-after SCR's pick-up or a breach). STC holds the same routines once already.
-FLT cannot far-call STC (the core reads the front's tables through DS,
-which FLT does not have), but the SPINE may call STN: a new STN verb,
-DERIVE, which calls the core's `rd_derive` into STATE (`RRST_DSTAT` or
-`FS_pstat` by its argument), run by the spine before FLT's setup at a
-CONTINUE and after the frame that raised `RRSL_PSTAT` 2. FLT keeps `rrw_rec`
-and whatever of `rrdtab.inc` its own code reads (190 at most).
+FLT assembles `rrderive.inc` (1,069) and `rrdtab.inc` (190, read by nothing
+else in FLT) for two cold paths: `fl_shipin` at a CONTINUE's setup (DS =
+FLT, ES = STATE), and `fl_derive` when the link asks (`RRSL_PSTAT` 2, after
+SCR's pick-up or a breach; it swaps to DS = FLT, ES = STATE). The merged STN
+(S1b; or STC, without it) holds the same routines once.
 
-- Risk: the second path moves the re-derive by one spine step. The black
-  box replays ticks, so the wave proves the derived block is written before
-  the next tick exactly as today (`t_regulus_save` holds the result to
-  `rrship.derive_ship`).
-- Cost: the verb (~40 bytes in STN), the spine's two calls (~30). Saves
-  W1 ~1,000-1,200 bytes.
+- **The call**: FLT's `call rd_derive` becomes a thunk through a link,
+  `RRC_LSTN`, into STN's export row, at the same two points - **no timing
+  changes**: the derived block is written in the same tick and the same
+  frame as today, and the black box replays unchanged.
+- **The DS issue** (the reason the first version of this plan had the spine
+  sequence it instead): the derivation reads its tables (`RD_STOCK`,
+  `RD_WREC`, `RD_UPFIT`, the `rd_*` tables) DS-relative, and on a call from
+  FLT, DS is FLT's. **Solved by the callee setting its own DS** (2(b)):
+  STN's row reads STN's data segment from FLT's link through FLT's DS. With
+  S1b the tables are STN's own; without it STC's row loads the merged STN's
+  DS, where THE FRONT is.
+- **Not loaded**: STN is loaded only from the first hold, and a CONTINUE
+  from the title derives before any. `rd_derive` is image-only (1.1:
+  listing-checked, no bss) and writes ES:DI in STATE, so the call is legal
+  under D1 - provided the link is written from RESIDENCE, not from the
+  occupant (`rr_bindall`, Wave 2b). The wave proves no byte `rd_derive`
+  reads is written by STN's code (a listing check of the cone).
+- Cost: FLT -1,259 (both includes; `rrarms.inc`'s `rrw_rec` stays, FLT's own
+  enemies read it), + 2 thunks (~12), + STN's row (~10). **~-1,250 bytes in
+  W1.** Time: ~36 + ~10 us a derive, at two cold points.
 
 ### H1. SHL's dead tables - **404 bytes, MEASURED** - not a share: never read
 
@@ -244,87 +362,114 @@ an id naming it draws nothing. `tools/rrprops.py` refuses a system record
 naming 29; `tools/rrexact.py` skips it as it skips R3D's own. MODELS 41,984
 -> 41,425 used (MEASURED sizes); no carve row moves.
 
-### H2. The class presets, four times - **~1.4-2.2KB, ESTIMATED** - (a), a COMMON segment: HELD, not planned
+### H2. The class presets - **~1.4-1.8KB, ESTIMATED** - (a) - **TAKEN (D5), after S1 and F1, re-measured then**
 
-`fs_pship0-7` = `stn_stats` (384) in four modules, `fs_eship0-21` (1,056) in
-FLT and SHL, `rrw_rec` (228) in three, `rrdtab.inc` in four. One read-only
-COMMON member (section A, a carve row of its own or a tail of MODELS) would
-hold them once. Against it: FLT reads the presets at a spawn DS-relative,
-SHL hands `sh_sel`'s SI to stat-bar code, and the core reads `stn_stats`
-through DS as `RD_STOCK` with pointers escaping - each site needs its
-segment, and a new row rounds to a KB. Worth doing only after S1 and F1,
-when two of the four copies are already gone; re-measure then (O4).
+After S1, S1b and F1 the copies left are `fs_pship0-7` + `fs_eship0-21`
+(1,440) in FLT and SHL, `stn_stats` (the same 384 as `fs_pship0-7`) in STN,
+and `rrw_rec` (228) in FLT and STN.
+
+- **Read rarely - confirmed in the source**: FLT copies one preset block at
+  a fight's setup (`rep movsb` from `fs_pship0`) and reads one per enemy
+  spawn (`fs_eship0`, a few a fight, in the tick but once a spawn); SHL's
+  `sh_sel` at the SETUP screen; STN's `stn_stats` once a derivation. An
+  override or an ES load per such read is ~4-18 cycles - unmeasurable.
+- **The cheap form first** (2(a), D1): FLT is resident AND loaded in every
+  mode SHL runs (1.1), so SHL reads the presets out of FLT's image through
+  FLT's data segment from a link - no new carve row, no new member: SHL
+  -1,440 (H1 leaves SHL the presets alone). `sh_sel` hands SI to stat-bar
+  code, which then reads `[es:si]`; the wave lists each site.
+- STN's `stn_stats` -> FLT's `fs_pship0` (-384) puts an override into
+  `rd_derive`'s `RD_STOCK` reads and FLT's DS-relative ones; and FLT is
+  not always the caller's DS there - re-measure after F1 before counting it.
+- A COMMON member (a carve row) only if the cheap form fails.
 
 ### Left twice (d)
 
 `rrgeom.inc` (54 in NAV, SCR and every R3D: R3D's projection in its frame),
 `rrintel.inc`'s `in_sent` (108), `rrsitet.inc`'s `si_iwords` (94), the
 STN/TLK/SND/composer runs of under 200 bytes, SHL's `rd_reprieve` (72: a
-far call for 72 bytes is a bad trade), and SCR's 271 bytes of NAV's
-strings. Together under 1KB.
+far call for 72 bytes is a bad trade, rule 2 or not), `nv_sdec`, and SCR's
+271 bytes of NAV's strings. Together under 1KB.
 
 ## 4. What it buys
 
 | item | mechanism | bytes off the claim | slots it touches (carve today -> after) | status |
 |---|---|---:|---|---|
-| S1 TLK into STN | (c) | ~7,150 | M4 39 + M5 18 -> one ~49-50KB | ESTIMATED (parts MEASURED) |
-| N1 NAV library for SCR | (b) | ~2,200 | M3 30 -> 28 | ESTIMATED |
-| F1 derive via STN | spine | ~1,100 | W1 26 -> 25 | ESTIMATED |
+| S1 TLK into STN | (c) | ~7,150 | M4 39 + M5 18 -> one ~50KB | ESTIMATED (parts MEASURED); DECIDED |
+| S1b STC into STN | (c) | 756 | + M6 8 -> the merged STN ~56.6KB: M4 + M5 + M6 65 -> ~56 | MEASURED parts; RECOMMENDED (Q2) |
+| N1 NAV for SCR | (b) | ~2,200 | M3 30 -> 28 | ESTIMATED; DECIDED |
+| F1 FLT calls the derivation | (b) | ~1,250 | W1 26 -> 24-25 | ESTIMATED; DECIDED |
+| the links (`RRC_SIZE` 52 -> 60) | | ~-70 | 8 bytes in each of ~9 resident context blocks | ESTIMATED |
 | P1 the pod | (a) | 551 | MODELS (no row) | MEASURED |
 | H1 SHL's dead tables | trim | 404 | M1 (no row; idle 21 -> 425) | MEASURED |
-| **planned** | | **~11,400** | **carve ~-10 to -11KB: headroom 20 -> ~30KB** | |
-| H2 COMMON | (a) | ~1,400-2,200 | | held (O4) |
-| N1's extensions | (b) | ~700-1,300 | | optional |
+| **planned** | | **~12,240** | **carve ~-12 to -13KB: headroom 20 -> ~32KB** | |
+| H2 presets | (a) | ~1,400-1,800 | M1 (and M4) | TAKEN; re-measured after F1 |
+| N1's extensions | (b) | ~1,000-1,300 | | optional |
+
+Without S1b the planned total is ~11,480 and the carve ~-12KB.
 
 **Disk** (MEASURED as an experiment, not a build): the eight module images
 concatenated in block order pack to 120,243 bytes with `os88lz` LZB; with
 EVERY second copy of section 1 cut out (15,436 bytes) they pack to 117,225:
-**-3,018 bytes**. So the duplicates were NOT free on the disk - about a fifth
-of them survived packing (code that names an address differs byte-wise) -
-and the plan's subset should save ~2-2.5KB of `REGULUS.O88` (ESTIMATED),
-plus ~270 packed bytes for the pod. Nothing grows the disk except N1's rows
-and thunks (~400 bytes raw).
+**-3,018 bytes**. So the duplicates were NOT free on the disk, as the
+premise said - about a fifth of them survived packing (code that names an
+address differs byte-wise). The plan's subset should save **~2-2.5KB of
+`REGULUS.O88`** (ESTIMATED), plus ~270 packed bytes for the pod. Nothing
+grows the disk but N1's and F1's rows and thunks (~350 bytes raw).
 
 **Load time** (PREDICTED): THE IMAGE decodes at 50.6 cycles an output byte
-(7.6.2); ~10.8KB fewer module bytes is ~550K cycles, **~115 ms off every
+(7.6.2); ~12KB fewer module bytes is ~610K cycles, **~130 ms off every
 first door** at 4.77 MHz, and the read shrinks with the part.
 
-**kern_mega**: no new segment in the planned waves. S1 is one module fewer
-(one selector pair fewer); N1's far pointer is NAV's CODE selector in
-`RRC_NAVL`, rewritten by `rr_bindall` at every rebind like `RRC_STC`, and its
-row loads ES from a STATE word, so nothing is read through CS; a real-mode
-bracket rebinds both. F1 is spine sequencing only. H2, if taken, is a carve
-row like STATE: an LDT selector, in the context block, rebound with the rest.
-`regulusmega` is each wave's kern_mega row, and all of kern_mega's sections
-count (CLAUDE.md, "On kern_mega, RAM IS RAM": nothing here moves bytes
-above 1MB and calls it a saving).
+**kern_mega**: no new segment. S1 and S1b are two modules fewer (two
+selector pairs fewer). A link's two words are NAV's or STN's CODE and DATA
+selectors, rewritten by `rr_bindall` at every rebind - a real-mode
+bracket's included - and the rows read them through the caller's own
+segment, so nothing is read through CS (and S1b retires the one `cs:` read
+the core had). H2's cheap form reads FLT's image through FLT's data
+selector from a link. `regulusmega` is each wave's kern_mega row, and all
+of kern_mega's sections count (CLAUDE.md, "On kern_mega, RAM IS RAM":
+nothing here moves bytes above 1MB and calls it a saving).
 
-**`RR_ABI`**: every wave bumps it. S1: `RRM_TLK` retired (its id unused,
-as `RRM_REC` was), slot M5 retired (`RR_NSLOT` 11 -> 10, M6 keeps its NAME
-and moves down a number - the X2 precedent, 2), the mode rows, the debug
-block's `RRDB_SLOTID` array a slot shorter, `rrstcchk.py` holding STN against
-STC alone. N1: `RRC_NAVL` (`RRC_SIZE` 52 -> 56), NAV's jump table as a verb's
-word (STC's verb 4 is the model). F1: STN's DERIVE verb. P1: the PROPS
-directory's row 29 empty.
+**`RR_ABI`**: every wave bumps it. S1: `RRM_TLK` retired (its id unused, as
+`RRM_REC` was), slot M5 retired; S1b: `RRM_STC` and slot M6 retired -
+`RR_NSLOT` 11 -> 9, and as M5 and M6 are the last two numbers no other slot
+moves; the mode rows (`rr_mhold` names STN alone), the debug block's
+`RRDB_SLOTID` array two slots shorter. The context block: `RRC_STC` (dd)
+becomes the link `RRC_LSTN` (6 bytes) and `RRC_LNAV` (6) follows -
+`RRC_SIZE` 52 -> 60. N1: NAV's jump table as a verb's word (STC's verb 4 is
+the model). F1: STN's export row. P1: the PROPS directory's row 29 empty.
 
 ## 5. The waves
 
 Ordered by bytes per unit of risk. Each wave writes its REGULUS-SPEC section
 first (rule: SPEC before code), verifies on the HOST (`make` and `make
-regulus` into a private tree, `rrbudget`'s table, `tools/rrstcchk.py`,
-`kernsize` untouched), and NAMES its rows; the rows run once, as one
-deduplicated soak union, after the last wave (CLAUDE.md, Testing), then
-`test-full` once if the work reaches the integration branch as major work.
+regulus` into a private tree, `rrbudget`'s table, `kernsize` untouched),
+and NAMES its rows; the rows run once, as one deduplicated soak union, after
+the last wave (CLAUDE.md, Testing), then `test-full` once if the work
+reaches the integration branch as major work.
 
 ### Wave 0 - the instrument (no RAM)
 
+- [x] REGULUS-SPEC 3, rule 2 amended to the owner's rule (D1), and the four
+      sentences that restated the old one (19.13.2, 19.13.3, 19.18.13's
+      "Why not SHL's code", 21.15.5) - done with this revision.
 - [ ] `tools/rrdups.py`: the listing attribution and the identical-run
       search of section 1, over a build tree; prints this plan's table.
-- [ ] `tests/unit/t_regulus_dups.py` (soak, beside `t_regulus_budget`): a
-      RATCHET on the held-twice total and on each include's second copies,
-      turning one way, with a red arm (assemble SCR with `rrnavm.inc` after
-      N1, or TLK's front back after S1) that must fail it. Measure its `secs`.
-- Verify: its table equals section 1 on this tree; the red arm goes red.
+- [ ] **The held-twice ratchet folded into `t_regulus_budget`** (D6; no new
+      row - it is a host check, and that row already reads the listings): an
+      allowance per include of the bytes held twice by co-resident modules,
+      turning one way. It catches the regression that is both likely and
+      silent: an include newly assembled into a second co-resident module
+      (`rrnavm.inc` back into SCR for one new routine, `rrderive.inc` back
+      into FLT) builds, passes every behaviour row, and spends RAM only a
+      KB rung would ever show - which is how 15KB accrued. Red arm: SCR with
+      `rrnavm.inc` again after N1 must fail it. Re-measure the row's `secs`.
+- [ ] The source comments that restate the old rule 2, rewritten when their
+      files are touched: `rrstc.asm` 10, `rrtlk.asm` 12, `rrintel.inc` 5,
+      `rrmsnc.inc` 7, `rrstnc.inc` 8, `rrnavm.inc` 5-6.
+- Verify: `rrdups.py`'s table equals section 1 on this tree; the red arm
+  goes red.
 
 ### Wave 1 - the free ones (~955 bytes, MEASURED)
 
@@ -336,21 +481,29 @@ deduplicated soak union, after the last wave (CLAUDE.md, Testing), then
   `regulusprops`, `regulusexact`, `regulus-newrun`, `regulus-title`,
   `regulus-pod`, `regulusmods`.
 
-### Wave 2 - S1, if the owner says yes (O1) (~7.1KB)
+### Wave 2 - S1, then S1b (~7.1KB + 756)
 
-- [ ] SPEC: 19.13.2 marked superseded (its first reason gone with 7.6),
-      the merged module's section, 2's slot table, 3's exception narrowed to
-      ONE caller.
-- [ ] TLK's sources back into `rrstn.asm` as the PAGES screen; one FRONT,
-      one part A; TLK's verbs become STN's FRAME dispatch; `rrstcx.inc` once.
-- [ ] Slot M5 retired, `RR_NSLOT` 10, the mode rows, the debug block, DBG's
-      slot row, `rrbudget`'s `CARVE`/`MBLOCK`.
-- [ ] `rrstcchk.py` holds STN and STC; its TLK arm goes.
-- Verify: `rrbudget` shows M4 ~49-50KB and the WATCH line for STN;
-  claim and headroom quoted from the build.
-- Rows: `t_regulus_stn`, `t_regulus_talk`, `t_regulus_budget` (M4/M5 ->
+- [ ] SPEC: 19.13.2 marked superseded (its first reason gone with 7.6, its
+      second answered by the 64KB check), the merged module's section, 2's
+      slot table.
+- [ ] 2a: TLK's sources back into `rrstn.asm` as the PAGES screen; one
+      FRONT, one part A; TLK's verbs become STN's FRAME dispatch;
+      `rrstcx.inc` once. Slot M5 retired, the mode rows, the debug block,
+      DBG's slot row, `rrbudget`'s `CARVE`/`MBLOCK`; `rrstcchk.py` holds STN
+      and STC.
+- [ ] Measure the merged need. At or under ~51KB: 2b. Over: stop, report,
+      keep STC.
+- [ ] 2b (if Q2 agrees): `rrstnc.inc` and `rrderive.inc` assembled into
+      STN as plain source; `rrstcf.inc` plain STN source; `RD_CSEG` gone;
+      `rrstcx.inc`, `rrstcj.inc`'s far rows, `rrstc.asm`, `STC_LIB`,
+      `tools/rrstcchk.py` and its Makefile rule retired; slot M6 retired.
+      `RRC_STC` becomes the link `RRC_LSTN`, written by `rr_bindall` from
+      RESIDENCE (1.1) for F1.
+- Verify: `rrbudget` shows the merged M4 and its distance from 64KB; claim
+  and headroom quoted from the build; 19.13.3's crossing count goes to 0.
+- Rows: `t_regulus_stn`, `t_regulus_talk`, `t_regulus_budget` (M4/M5/M6 ->
   M4; its red arm "TLK assembled with the core's source again" becomes the
-  dups ratchet's), `t_regulus_delta`, `t_regulus_intel`, `t_regulus_msn`,
+  ratchet's), `t_regulus_delta`, `t_regulus_intel`, `t_regulus_msn`,
   `regulus-hold`, `regulus-hold-exact`, `regulus-arrival`, `regulus-talk`,
   `regulus-feast`, `regulus-dock`, `regulus-dockface`, `regulus-forms`,
   `regulus-intel`, `regulus-intel-sites`, `regulus-mission`,
@@ -361,54 +514,88 @@ deduplicated soak union, after the last wave (CLAUDE.md, Testing), then
 
 ### Wave 3 - N1 (~2.2KB)
 
-- [ ] SPEC: rule 2's second named exception (NAV exports; SCR alone calls),
-      `RRC_NAVL`, the jump table, `NV_SEGD`; each `rrnavm.inc` routine's
-      verdict (exported / stays twice, and why).
+- [ ] SPEC: 17.21's "shared source, never a call" becomes NAV's exports;
+      `RRC_LNAV`, the jump table, the row form; each `rrnavm.inc` routine's
+      verdict (exported / stays twice, and why) and its image-only proof
+      (SCR's Skirmish scan runs with NAV not loaded).
 - [ ] NAV's jump table and rows; SCR's thunks and `nvl_bind` at its FRAME's
-      top (STC's `stc_bind` is the model); `rr_bindall` writes `RRC_NAVL`.
+      top (STC's `stc_bind` is the model); `rr_bindall` writes `RRC_LNAV`
+      from residence.
 - [ ] A crossing counter in SCR's emulation: calls a map redraw and a scan
-      make, priced at ~40 us each, written into the SPEC.
+      make, priced at ~46 us each, written into the SPEC.
 - Verify: NAV's image byte-identical in its tick routines (a listing diff of
   `nv_tick`'s cone), SCR -~2.7KB, M3's carve from the build.
 - Rows: `t_regulus_nav`, `t_regulus_navmod`, `t_regulus_galmap`,
-  `t_regulus_salv`, `regulusnav`, `regulusnavkeys`, `regulus-system`,
-  `regulus-route`, `regulus-gal-map`, `regulus-gal-mapx`, `regulus-lane`,
-  `regulus-salvage`, `regulus-pod`, `regulus-fuel`, `regulus-fuel-events`,
-  `regulusframe` (must not move: the tick is untouched), `regulusmods`,
-  `regulusmega`.
+  `t_regulus_salv`, `regulusnav`, `regulusnavkeys` (the Skirmish scan, NAV
+  not loaded), `regulus-system`, `regulus-route`, `regulus-gal-map`,
+  `regulus-gal-mapx`, `regulus-lane`, `regulus-salvage`, `regulus-pod`,
+  `regulus-fuel`, `regulus-fuel-events`, `regulusframe` (must not move: the
+  tick is untouched), `regulusmods`, `regulusmega`.
 
-### Wave 4 - F1 (~1.1KB)
+### Wave 4 - F1 (~1.25KB)
 
 - [ ] SPEC: 12.7.13's "one source, assembled into both" becomes "STN's,
-      sequenced by the spine for FLT"; the DERIVE verb; the two call points.
-- [ ] FLT loses `rrderive.inc`; `fl_shipin` and `fl_derive` read the block
-      STN wrote. The spine's CONTINUE path and its `RRSL_PSTAT` 2 step.
-- Verify: `t_regulus_save` against `rrship.derive_ship` through STN's verb;
-  a black-box replay byte-identical before and after.
+      far-called by FLT at the same two points"; STN's export row; the
+      image-only proof.
+- [ ] FLT loses `rrderive.inc` and `rrdtab.inc`; `fl_shipin` and
+      `fl_derive` call the thunk; STN's row sets DS from FLT's `RRC_LSTN`.
+- Verify: `t_regulus_save` against `rrship.derive_ship` through the call,
+  from a CONTINUE with STN never loaded; a black-box replay byte-identical
+  before and after.
 - Rows: `t_regulus_save`, `t_regulus_ship`, `t_regulus_salv`,
-  `regulus-save-exact`, `regulus-run-save`, `regulus-salvage`,
-  `regulus-pod`, `regulus-dock`, `regulusflight`, `regulusexact`,
-  `regulusmega`.
+  `t_regulus_stn`, `regulus-save-exact`, `regulus-run-save`,
+  `regulus-salvage`, `regulus-pod`, `regulus-dock`, `regulusflight`,
+  `regulusexact`, `regulusmega`.
+
+### Wave 5 - H2 (~1.4-1.8KB), re-measured first
+
+- [ ] Re-measure with `rrdups.py` after Wave 4; the cheap form (SHL reads
+      FLT's presets through a link) if the sites allow it, STN's
+      `stn_stats` only if the re-measure says so.
+- Rows: `t_regulus_budget`, `regulus-newrun`, `regulus-title`,
+  `regulusflight`, `t_regulus_save`, `regulusmega`.
 
 ### After the last wave
 
 - [ ] One soak union of the rows named above, then `test-full` once.
 - [ ] `rrbudget`'s claim and headroom, `REGULUS.O88`'s size and clusters,
-      and `t_regulus_dups`' total quoted from the build into this plan and
+      and the ratchet's total quoted from the build into this plan and
       REGULUS-SPEC 2.
-- [ ] H2 re-measured against what is then left (O4).
 
-## 6. Open decisions for the owner
+## 6. Decided (the owner, 2026-12-10)
 
-- **O1 - merge TLK back into STN?** ~7.1KB, the largest item by far, but it
-  undoes 19.13.2 and leaves STN ~49KB of a 64KB segment (WATCH). The split's
-  disk reason is gone (7.6); its growth reason is not. The alternative that
-  keeps the split - the front's tables into STC, every escaping pointer made
-  segment-aware - saves ~4.1KB at high risk and is not recommended.
-- **O2 - a second exception to rule 2 (NAV a library for SCR)?** ~2.2KB, no
-  change to the tick, ~40 us a call on SCR's screens.
-- **O3 - FLT's derivation done by STN, sequenced by the spine?** ~1.1KB;
-  changes when a re-derive happens by one spine step.
-- **O4 - a COMMON read-only segment for the class presets (H2)?** Held until
-  S1 and F1 have landed; re-measured then.
-- **O5 - the held-twice ratchet (`t_regulus_dups`)** as a soak row.
+- **D1 - rule 2 relaxed.** *"Modules can call each other, yes? That should
+  not be a rule. The only ones that can't are the ones that are not always
+  loaded at the same time. System modules are a completely different
+  thing."* REGULUS-SPEC 3 rule 2 now says so, with residency as the test
+  (1.1) and STC as its worked example.
+- **D2 (was O1) - TLK back into STN: yes.** *"The only reason we split
+  anything, at all, is so it doesn't go over 64k. So if the upcoming
+  additions (rng branches) will fit - which they better not take 15k - then
+  putting them together is fine."* They fit: ~830 bytes (S1).
+- **D3 (was O2) - N1: yes**, no exception: NAV is resident whenever SCR runs
+  (1.1; loaded is narrower, and N1's exports are image-only for that).
+- **D4 (was O3) - F1 re-planned**: FLT calls the derivation directly, same
+  timing; the callee sets its own DS.
+- **D5 (was O4) - H2: yes**, if it saves RAM without much performance cost -
+  it does (the presets are read at a setup, a spawn and a derivation).
+  After S1 and F1, re-measured.
+- **D6 (was O5) - the ratchet**: *"If there is value in the soak - as in, it
+  will catch something we are likely to break without immediately noticing.
+  Else no, we tend to make too many soaks."* No new row: folded into
+  `t_regulus_budget` (Wave 0), because what it catches is likely and silent.
+- **D7 - the disk premise corrected**: the duplicates cost 3,018 packed
+  bytes; kept in section 4.
+
+## 7. Still open
+
+- **Q1 - "loaded" read as RESIDENT.** The owner's rule says "always loaded
+  at the same time". In the spine's terms NAV is not LOADED in a Skirmish
+  where SCR runs, and STN not before the first hold where FLT derives - but
+  both are RESIDENT (1.1). The SPEC's rule allows a call into a resident,
+  not-loaded module at image-only routines. N1 and F1 depend on that
+  reading; confirm it.
+- **Q2 - fold STC into STN (S1b)?** 756 bytes and ~6-8 ms a station open,
+  and rule 3's exception and `rrstcchk.py` retired, against ~6.5KB of the
+  merged module's room: ~8KB left under 64KB after the talk rolls, instead
+  of ~14.6KB.

@@ -541,14 +541,30 @@ it.
 
 1. **No `OSAPI_*`.** Every kernel call is the spine's. A module asks the
    spine (section 5). `os88api.inc` may be included for constants.
-2. **No module-to-module call.** The spine sequences modules; they meet only
-   in the shared segments. Any module can therefore be absent or replaced.
-   **One named exception: THE STATION CORE** (19.13.3, `RR_ABI` 124, the
-   owner's decision). STN and TLK far-call STC (slot M6) through `RRC_STC`,
-   the far entry the spine writes into their context blocks; the core runs
-   on the caller's DS, and the three modules are held to one layout of what
-   it reads there (THE FRONT, `tools/rrstcchk.py`, every build). No other
-   module calls STC, and STC calls nobody.
+2. **A module calls only a module RESIDENT whenever the caller runs** (the
+   owner, 2026-12-10: *"Modules can call each other, yes? That should not be
+   a rule. The only ones that can't are the ones that are not always loaded
+   at the same time."*). The spine sequences modules and they meet in the
+   shared segments; a call is the other way in, and it is legal into THE
+   MODULE BLOCK (7.6: FLT, NAV, SCR, SHL, STN, TLK, STC and SND are resident
+   together from a door's reads to the window's close, and nothing replaces
+   one - 7.6.3), never into a module that can be absent or replaced while
+   the caller runs: slot V's and W2's occupants (an adapter's alternates,
+   re-cut at a door, 2.4), DBG (toggled), the cockpit composer (its home
+   lent as THE RUN'S RAM, 13.2.2). Resident is not LOADED: a callee the
+   spine has not loaded at that moment (NAV in a Skirmish, STN before the
+   first hold) is entered only at routines that read its image and the
+   shared segments and write nothing of its own. The call goes through a far
+   entry the spine writes into the CALLER's context block, as `RRC_STC`, so
+   rule 4 holds; on kern_mega the entry is a CODE selector and is rewritten
+   with the rest at every rebind, a real-mode bracket's included. Rule 5
+   prices every call. **The worked example: THE STATION CORE** (19.13.3,
+   `RR_ABI` 124): STN and TLK far-call STC (slot M6) through `RRC_STC`; the
+   core runs on the caller's DS, and the three modules are held to one
+   layout of what it reads there (THE FRONT, `tools/rrstcchk.py`, every
+   build). No other module calls STC, and STC calls nobody.
+   (Until 2026-12-10 the rule was "no module-to-module call", STC its one
+   named exception; plans/REGULUS-SHARED-RAM-PLAN.md applies the new one.)
 3. **Nothing through CS.** No `cs:` override, read or write, anywhere. Under
    kern_mega's protected mode a module's code and data are two selectors.
    **One named exception**: STC reads its own code segment for
@@ -21150,7 +21166,7 @@ The talks act through the hold and the fits (`st_item`, `st_fit1`,
 `st_hput1`, `st_pstat`, `st_hud`, `st_srec`, ...), so ANY seam duplicates a
 core; this one moves the most for it.
 
-**The core is SOURCE, never a call** (rule 2: no module calls another) -
+**The core is SOURCE, never a call** (rule 2 as it stood: no module called another) -
 *until `RR_ABI` 124, when it became ONE module far-called by both,
 19.13.3; this paragraph is the split as built:*
 `apps/regulus/rrstnc.inc` is assembled into STN and TLK alike - the roles'
@@ -21406,7 +21422,9 @@ paragraph once guessed: the four tables it named were 56 bytes, and only
 26 of them could move. The front is otherwise held twice as before.
 
 **The rules it is an exception to** (section 3, named there): rule 2, a
-module-to-module call - STN's and TLK's far call into STC, and only that;
+module-to-module call - STN's and TLK's far call into STC, and only that
+(since 2026-12-10 not an exception but rule 2's worked example: STC is
+resident whenever STN and TLK run, and loaded with them);
 rule 3, the `cs:` reads of `rrderive.inc`'s jump table and of the core's
 own small tables in STC (reads of STC's own code segment: readable on
 kern_mega, access byte 9Ah); rule 5, a
@@ -22758,8 +22776,10 @@ the labels - and the icon when it changes. Nothing is filled first.
 
 **Why not SHL's code**: the inventory's tabs (SHIP, PARTS) are STN's own
 (19.14); SHL draws NEW RUN's icons with its own glyph runs (`sh_run`) out of
-its own glyph table, and no module may call another (rule 2) or assemble
-another's row putter (19.14). So the stats' words are STN's (rrship
+its own glyph table, and may neither call STN's putter (rule 2: it draws
+through STN's loaded state, and NEW RUN's screen runs before any hold has
+loaded STN) nor assemble
+it (19.14). So the stats' words are STN's (rrship
 normative, the PARTS pane's own code reused for a part), and the icons are
 SHARED AS DATA: one art source (`rrnrart.ICONS` imported by `rricons.py`),
 one table in TABLES.
@@ -25171,7 +25191,9 @@ makes hauling pay.
 
 A grant needs the node's FACTS and KEY, and both need its generated
 system - NAV's generator (slot M2: 71 to 205 ms a system on the 8088,
-18.16), which no other module may call (3, rule 2). So **a grant writes
+18.16), which runs at NAV's own safe tick and on no caller's path (3, rule
+5: that is no key's or talk's cost; it was rule 2's too until
+2026-12-10). So **a grant writes
 bits, and NAV does the work at its next safe tick**:
 
 1. THE GRANT (`in_grant`, `rrintel.inc` - SHARED SOURCE, included by any
