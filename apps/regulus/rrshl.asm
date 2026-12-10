@@ -54,7 +54,7 @@
 %include "rrnewrun.inc"             ; GENERATED: NEW RUN's words (15.10)
 %include "rrtopic.inc"              ; GENERATED: the topics (19.11): SHIPS
 %include "rrdemo.inc"               ; GENERATED: the demo's sizes (rrpack.py)
-%include "rrgalv.inc"               ; GENERATED: RG_REGFIN, the run's end (18.26.4)
+%include "rrgalv.inc"               ; GENERATED: RG_REGFIN, the run's end (18.26.4, 25.8)
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
 SH_VER      equ 0x0001
@@ -2267,9 +2267,9 @@ sh_runtk:
     cmp al, [es:RRST_RUN + RRRN_NODE]
     jne .sv
     cmp byte [es:RRST_NAV + FNV_MODE], FNM_AREA ; (18.26.4) at its FINAL
-    jne .sv                         ; PLACE, KEYSTONE, and (25.4) the END
-    cmp byte [es:RRST_NAV + FNV_HERE], RG_REGFIN ; MISSION done: slot 6
-    jne .sv                         ; free again
+    jne .sv                         ; PLACE, REGULUS - the sphere, POI 0
+    cmp byte [es:RRST_NAV + FNV_HERE], RG_REGFIN ; (25.8) - and (25.4) the
+    jne .sv                         ; END MISSION done: slot 6 free again
     cmp byte [es:RRST_RUN + RRRN_MLOG + ML_PLAYER * ML_SIZE + ML_SET], 0
     jne .sv
     cmp byte [sh_res], 0            ; (a death first)

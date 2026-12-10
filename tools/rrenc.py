@@ -775,21 +775,24 @@ MEET_SETS = tuple(
 )
 SETS = SETS + MEET_SETS
 
-# THE END MISSIONS (REGULUS-SPEC 25.4-25.6, 2026-12-10): one set a PILOT
+# THE END MISSIONS (REGULUS-SPEC 25.4-25.8, 2026-12-10): one set a PILOT
 # (rrship.PILOTS' card), ALWAYS LOADED for the run flown as that card and
 # never otherwise - SF_CORE | SF_PILOT, the card in bits 5-7 - ONE mission,
 # given by SHL into log slot 6 (no offer, no board). Step 1 `goal`: through
 # any gate INTO REGULUS; then `here` + MF_FIXED at the system's bodies
 # (MS_MODEL the REGULUS POI, rrnav.REGULUS_BODY), each pilot's own path,
-# three hard fights at least; the last FIXED at KEYSTONE, `mstep done` -
-# and the run is WON there (18.26.4). The pilot sets sit right after CORE and
-# HAILS in the directory, so the one taken is always at POOL INDEX
-# PEND_HDR (rrabi.inc's RRE_PENDH: SHL writes it). BALANCE IS NOT SET.
+# three hard fights at least, every fight MF_KILL - WON to move on (25.8);
+# then the APPROACH, a SHORT fight at the sphere, and the last step an
+# ARRIVE at REGULUS itself, `mstep done` - and the run is WON there
+# (18.26.4, 25.8). The pilot sets sit right after CORE and HAILS in the
+# directory, so the one taken is always at POOL INDEX PEND_HDR (rrabi.inc's
+# RRE_PENDH: SHL writes it). BALANCE IS NOT SET.
 PEND0 = 27              # the sets' ids: 27 + the card (rrabi.inc's RRE_PEND0)
 SF_PILOT = 0x08         # (25.4) a set's flags: an END MISSION, bits 5-7 its CARD
 _REG = dict(REGULUS=0, LASTPORT=1, WAYMARK=2, KEYSTONE=3, QUARRY=4, TAILINGS=5, SPALL=6)
 _REGK = (N.K_SUN, N.K_STATION, N.K_BEACON, N.K_STATION, N.K_PLANET, N.K_BELT, N.K_WRECK)
 _GUNSHIP, _FRIGATE, _ATLAS, _BIGBOX, _WARDEN, _JALOPY, _TALON = 1, 5, 8, 11, 13, 14, 15
+_EFIXED, _EKILL = 0x10, 0x04    # (rrmsn's MF_FIXED, MF_KILL)
 
 
 def _egate(talk):
@@ -798,14 +801,19 @@ def _egate(talk):
 
 
 def _ebody(body, talk, ship=0, sfac=0, spawn=SP_FIGHT, short=0):
-    """a later step: FIXED at a REGULUS body; a ship = a FIGHT (SHORT of the
-    body when `short`, the beacon's way)"""
+    """a later step: FIXED at a REGULUS body; a ship = a FIGHT that must be
+    WON (MF_KILL, 25.8), SHORT of the body when `short`"""
     k = _REG[body]
-    st = dict(kind=short, where='here', mflags=0x10, model=k, places=_PC(_REGK[k]), talk=talk,
-              atonce=True)
+    st = dict(kind=short, where='here', mflags=_EFIXED, model=k, places=_PC(_REGK[k]),
+              talk=talk, atonce=True)
     if ship:
-        st.update(spawn=spawn, ship=ship, sfac=sfac)
+        st.update(spawn=spawn, ship=ship, sfac=sfac, mflags=_EFIXED | _EKILL)
     return st
+
+
+def _eapproach(talk, ship, sfac):
+    """the APPROACH (25.8): the last fight, SHORT of the sphere"""
+    return _ebody('REGULUS', talk, ship, sfac, short=STAND_SHORT)
 
 
 def _end(card, name, f, steps):
@@ -822,42 +830,43 @@ PILOT_SETS = (
         _egate('EVAGATE'),
         _ebody('LASTPORT', 'EVALEDGER'),
         _ebody('TAILINGS', 'EVACOLL', _WARDEN, FAC_ORG),
-        _ebody('SPALL', 'EVAREPO', _FRIGATE, FAC_ORG),
-        _ebody('QUARRY', 'EVALAST', _GUNSHIP, FAC_SCW),
-        _ebody('KEYSTONE', 'EVAKEY')]),
+        _ebody('QUARRY', 'EVAREPO', _FRIGATE, FAC_ORG),
+        _eapproach('EVALAST', _GUNSHIP, FAC_SCW),
+        _ebody('REGULUS', 'EVAEND')]),
     _end(1, 'THE CLAN HONOUR', 'endbraka.txt', [
         _egate('EBRGATE'),
         _ebody('QUARRY', 'EBRDUEL', _TALON, FAC_KLANG),
         _ebody('TAILINGS', 'EBRBAND', _GUNSHIP, FAC_KLANG),
-        _ebody('SPALL', 'EBRVORL', _WARDEN, FAC_KLANG),
-        _ebody('KEYSTONE', 'EBRKEY')]),
+        _eapproach('EBRVORL', _WARDEN, FAC_KLANG),
+        _ebody('REGULUS', 'EBREND')]),
     _end(2, 'SALVAGE RIGHTS', 'endoda.txt', [
         _egate('EODGATE'),
         _ebody('SPALL', 'EODCLAIM', _JALOPY, FAC_GORSE),
+        _ebody('KEYSTONE', 'EODKEY'),
         _ebody('TAILINGS', 'EODRIG', _BIGBOX, FAC_GORSE),
-        _ebody('QUARRY', 'EODAUDIT', _FRIGATE, FAC_ORG),
-        _ebody('KEYSTONE', 'EODKEY')]),
+        _eapproach('EODAUDIT', _FRIGATE, FAC_ORG),
+        _ebody('REGULUS', 'EODEND')]),
     _end(3, 'THE LAST LANE', 'endmorel.txt', [
         _egate('EMOGATE'),
         _ebody('WAYMARK', 'EMOMARK'),
-        _ebody('REGULUS', 'EMOSUN', _TALON, FAC_MERIDIAN),
-        _ebody('QUARRY', 'EMOGUILD', _FRIGATE, FAC_MERIDIAN),
-        _ebody('TAILINGS', 'EMOHAUL', _ATLAS, FAC_MERIDIAN),
-        _ebody('KEYSTONE', 'EMOKEY')]),
+        _ebody('QUARRY', 'EMOGUILD', _TALON, FAC_MERIDIAN),
+        _ebody('TAILINGS', 'EMOHAUL', _FRIGATE, FAC_MERIDIAN),
+        _eapproach('EMOSUN', _ATLAS, FAC_MERIDIAN),
+        _ebody('REGULUS', 'EMOEND')]),
     _end(4, 'NO EXTRADITION', 'endtalia.txt', [
         _egate('ETAGATE'),
-        _ebody('LASTPORT', 'ETANOTICE'),
-        _ebody('QUARRY', 'ETAWARD', _WARDEN, FAC_FEDS),
-        _ebody('TAILINGS', 'ETAFRIG', _FRIGATE, FAC_FEDS),
-        _ebody('SPALL', 'ETAGUN', _GUNSHIP, FAC_FEDS),
-        _ebody('KEYSTONE', 'ETAKEY')]),
+        _ebody('KEYSTONE', 'ETAKEY'),
+        _ebody('SPALL', 'ETAWARD', _WARDEN, FAC_FEDS),
+        _ebody('QUARRY', 'ETAFRIG', _FRIGATE, FAC_FEDS),
+        _eapproach('ETAGUN', _GUNSHIP, FAC_FEDS),
+        _ebody('REGULUS', 'ETAEND')]),
     _end(5, 'OFF THE MAP', 'endiskra.txt', [
         _egate('EISGATE'),
         _ebody('WAYMARK', 'EISMARK'),
-        _ebody('TAILINGS', 'EISBOX', _BIGBOX, FAC_ORG),
-        _ebody('REGULUS', 'EISSUN', _ATLAS, FAC_ORG),
-        _ebody('SPALL', 'EISTALON', _TALON, FAC_ORG),
-        _ebody('KEYSTONE', 'EISKEY')]),
+        _ebody('SPALL', 'EISBOX', _BIGBOX, FAC_ORG),
+        _ebody('TAILINGS', 'EISHAUL', _ATLAS, FAC_ORG),
+        _eapproach('EISTALON', _TALON, FAC_ORG),
+        _ebody('REGULUS', 'EISEND')]),
 )
 SETS = SETS[:2] + PILOT_SETS + SETS[2:]
 PEND_HDR = sum(len(sd['recs']) for sd in SETS[:2])  # the pilot header's pool

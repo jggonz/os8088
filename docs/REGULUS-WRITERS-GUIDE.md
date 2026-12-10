@@ -764,10 +764,12 @@ VGA, and its release at an ABANDON.
 ### 5.7 END MISSIONS: a pilot's last job, at REGULUS (REGULUS-SPEC §25)
 
 Every player pilot has ONE end mission, and it is the run's goal: the
-run is WON at KEYSTONE only once it is done (REGULUS-SPEC §25.4). It is always loaded
-for a run flown as that pilot and never otherwise, so it costs no roll
-and no board: SHL gives it into log slot 6 on the run's first frames and
-the log page lists it last, with no Delete.
+run is WON at REGULUS - the star in its swarm of collector plates, the
+sphere the whole run has been heading for - and only once the mission is
+done there (REGULUS-SPEC §25 (25.4, 25.8)). It is always loaded for a run flown as that
+pilot and never otherwise, so it costs no roll and no board: SHL gives it
+into log slot 6 on the run's first frames and the log page lists it last,
+with no Delete.
 
 **Where it lives.** One encounter set per pilot,
 `apps/regulus/art/encounters/end<pilot>.txt`, and one row in
@@ -780,29 +782,43 @@ fails the build):
 - **step 1 is `_egate(talk)`**: `where goal`, an ARRIVE at a GATE - the
   player coming through ANY gate into REGULUS. Its talk is the arrival,
   usually `who player` in the pilot's own voice, and says where to go.
-- **steps 2..n are `_ebody(body, talk[, ship, faction])`**: `where here`
-  with `MF_FIXED`, at one of REGULUS's seven bodies by NAME - `REGULUS`
-  (the star and its shell), `LASTPORT`, `WAYMARK` (the beacon), `KEYSTONE`,
-  `QUARRY`, `TAILINGS`, `SPALL`. The body fires even when the player has
-  been there already (placing the step clears its been-here mark).
-- **consecutive steps at different bodies**, at most 6 steps in all, and
-  give each pilot a DIFFERENT path: the selfcheck refuses two pilots on
-  one.
+- **the middle steps are `_ebody(body, talk[, ship, faction])`**: `where
+  here` with `MF_FIXED`, at one of REGULUS's bodies by NAME - `LASTPORT`,
+  `WAYMARK` (the beacon), `KEYSTONE` (a station of nobody on the swarm,
+  an ordinary waypoint), `QUARRY`, `TAILINGS`, `SPALL`. The body fires even
+  when the player has been there already (placing the step clears its
+  been-here mark).
+- **the END IS THE SPHERE.** The last step is `_ebody('REGULUS', talk)`:
+  an ARRIVE at the star, no ship, and its talk ends `mstep done` - that is
+  the win, and the talk is the pilot's ending. The step before it MAY be
+  `_eapproach(talk, ship, faction)`: the last fight, SHORT of the sphere
+  (the ship drops the player out on the way in - the approach's guard).
+  REGULUS appears nowhere else on a route.
+- **the way in starts outside the swarm**: the body just before the
+  REGULUS steps is not KEYSTONE or SPALL, which sit inside the star's
+  stand - a jump from there to the star goes nowhere.
+- **consecutive steps at different bodies** (but for the approach and
+  the arrival, both at REGULUS), at most 6 steps in all, and give each
+  pilot a DIFFERENT path: the selfcheck refuses two pilots on one.
 - **three HARD fights at least**: a body with a ship of one of the hard
   hulls - gunship, frigate, atlas, bigbox, warden, jalopy, talon - and a
   faction. REGULUS is tier 7, so every one of them is an endgame enemy.
+- **every fight must be WON** (§25.8): a step with a ship is a KILL step
+  (`_ebody` and `_eapproach` set it), and the route moves on only when the
+  ship is shot down. Lose it - flee, jump away, the ship leaves - and the
+  step stays open at that body: come back and it is fought again. It never
+  fails.
 - **no ship at a station or the beacon** (LASTPORT, KEYSTONE, WAYMARK):
   those are talk steps.
-- **the LAST step is `_ebody('KEYSTONE', talk)`**, and its talk ends
-  `mstep done`. That is the win.
-- **no** SITE, KILL, GONE, DOCK, cargo, `mstep fail` or `failend`: an end
+- **no** SITE, GONE, DOCK, cargo, `mstep fail` or `failend`: an end
   mission cannot fail and does not end anywhere else. `goal` and FIXED are
   refused in every other mission.
 
-**The talks.** Every step's talk reaches END only through an `mstep`
-(`esc last`, so Esc takes the last choice). A fight step's talk is the
-enemy's hail, `who pilot` - `{NAME}` is the ship's pilot - and its choice
-moves the route on as the fight starts:
+**The talks.** A talk step's talk reaches END only through an `mstep`
+(`esc last`, so Esc takes the last choice). A FIGHT step's talk is the
+enemy's hail, `who pilot` - `{NAME}` is the ship's pilot - and it holds
+NO `mstep`: its choice is `fight`, and the kill moves the route on (an
+`mstep` there would move it on unwon, and the build refuses it):
 
 ```
 talk EBRDUEL
@@ -812,22 +828,32 @@ node HAIL
 who pilot
 text {NAME}, CHAMPION OF KHAN VORL. THE APOLOGISER COMES! SAY SORRY,
 text EXILE, AND I WILL MAKE IT QUICK.
-choice SORRY. EN GARDE : mstep 3; fight -> END
+choice SORRY. EN GARDE : fight -> END
 ```
 
+The fight talk opens again on every retry, so write it to be read twice.
 The player's own lines are `who player` with the pilot's name as
 `title`: say it in their voice (the flight lines of
-docs/plans/REGULUS-FACTIONS-PLAN.md 4 are the voice's sample). The last
-step:
+docs/plans/REGULUS-FACTIONS-PLAN.md 4 are the voice's sample). The
+ending, at the sphere, is the pilot's climax - the shipped six open on
+the SWARM answering (`who none`, `title REGULUS`: the plates turn to the
+ship) and close in the pilot's own voice:
 
 ```
-talk EBRKEY
+talk EBREND
 esc last
 
-node KEY
+node SWARM
+who none
+title REGULUS
+text THE BOX DRIFTS OUT OF VORL'S WRECK AND INTO THE LIGHT OF THE PLATES.
+text ...
+choice GO ON -> THANKS
+
+node THANKS
 who player
 title BRAKA
-text THE BOX WAS EMPTY. THE HONOUR WAS NEVER IN IT. ...
+text THE HONOUR WAS NEVER IN IT. ...
 choice THANK YOU : mstep done -> END
 ```
 

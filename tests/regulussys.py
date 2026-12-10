@@ -22,12 +22,14 @@ one poke where named -
      DYSON (RRBD_DYSON, variant 0) - the sphere drawn as designed, FULL at
      the arrival (RRSF_FACET clear) - shots at the jump's start (FAR), half
      way (MID) and on arrival (NEAR);
-  5. THE ENDING AT THE FINAL PLACE (18.26.4): Esc to the title, NEW RUN
-     2A17h by keys (debug mode), out of the home station - then the RUN
-     block's node poked to the galaxy's REGULUS: for 60 ticks the run is
-     NOT over (it ended at its first frame before this work); NAV's HERE
-     poked KEYSTONE's (3, RG_FINAL) in AREA: RESULT, SHL's sh_rend 2
-     (REGULUS, the run won).
+  5. THE ENDING AT THE FINAL PLACE (18.26.4, 25.8): Esc to the title, NEW
+     RUN 2A17h by keys (debug mode), out of the home station - then the
+     RUN block's node poked to the galaxy's REGULUS: for 60 ticks the run
+     is NOT over (it ended at its first frame before this work); NAV's HERE
+     poked the sphere's (0, RG_FINAL) in AREA with the END MISSION
+     standing: not over (25.4); slot 6 freed and HERE poked KEYSTONE's (3):
+     not over - KEYSTONE is a waypoint now, the RED ARM of 25.8; HERE the
+     sphere's again: RESULT, SHL's sh_rend 2 (REGULUS, the run won).
 
 RED without the work: the SETUP row has seven values and its default is
 not REGULUS (1); INIT with RRSNF_GEN clear copies KESTREL (2); a GENVER-0
@@ -235,7 +237,8 @@ def to_the_sphere(m, p, tag):
 
 
 def the_end(m, p, tag, rend_shl):
-    """5: a run's ending at KEYSTONE - its END MISSION done (25.4)"""
+    """5: a run's ending at REGULUS, the sphere - its END MISSION done (25.4,
+    25.8); KEYSTONE no end"""
     RG.to_title(p)
     NK.key(p, "ArrowUp", "TITLE: from QUICK SKIRMISH up to NEW RUN")
     RG.nr_pages(m, p, "TITLE: NEW RUN")
@@ -256,10 +259,10 @@ def the_end(m, p, tag, rend_shl):
     d = p.block()
     rend0 = RG.shl_read(m, p, rend_shl, 1)[0]
     check(d["mode"] == K["RRMO_SYSTEM"] and rend0 == 0, "%s: at the REGULUS node away "
-          "from KEYSTONE the run ended (mode %d, sh_rend %d): the end is at the FINAL "
+          "from the sphere the run ended (mode %d, sh_rend %d): the end is at the FINAL "
           "PLACE, 18.26.4" % (tag, d["mode"], rend0))
     # (REGULUS-SPEC 25.4) THE END MISSION: given into slot 6 on the run's
-    # first frames (VANCE's, card 0) - and while it stands, KEYSTONE is no end
+    # first frames (VANCE's, card 0) - and while it stands, the sphere is no end
     s6 = K["RRRN_MLOG"] + K["ML_PLAYER"] * K["ML_SIZE"]
     blk = RG.run_block(m, p)
     check(blk[s6] == K["RRE_PEND0"] and blk[s6 + 1] == K["RRE_PENDH"]
@@ -271,20 +274,28 @@ def the_end(m, p, tag, rend_shl):
     RG.state_poke(m, p, K["RRST_NAV"] + o["HERE"], [N.REG_FINAL])
     p.wait_ticks(60)
     check(p.block()["mode"] == K["RRMO_SYSTEM"] and RG.shl_read(m, p, rend_shl, 1)[0] == 0,
-          "%s: at KEYSTONE with the END MISSION standing the run ended (mode %d): the win "
-          "is the mission done (25.4)" % (tag, p.block()["mode"]))
+          "%s: at the sphere with the END MISSION standing the run ended (mode %d): the "
+          "win is the mission done (25.4)" % (tag, p.block()["mode"]))
     RG.state_poke(m, p, K["RRST_RUN"] + s6, [0])    # (its last step's `mstep done`)
+    # (25.8) RED ARM: the mission done, KEYSTONE is a waypoint - no end there
+    RG.state_poke(m, p, K["RRST_NAV"] + o["HERE"], [N.REG_KEYSTONE])
+    p.wait_ticks(60)
+    check(p.block()["mode"] == K["RRMO_SYSTEM"] and RG.shl_read(m, p, rend_shl, 1)[0] == 0,
+          "%s: at KEYSTONE (%d) with the END MISSION done the run ended (mode %d): the end "
+          "is the sphere, not KEYSTONE (25.8)" % (tag, N.REG_KEYSTONE, p.block()["mode"]))
+    RG.state_poke(m, p, K["RRST_NAV"] + o["HERE"], [N.REG_FINAL])
     try:
         p.wait(lambda d: d["mode"] == K["RRMO_RESULT"], "RESULT: REGULUS", 20.0)
     except M.MartyError:
         pass
     rend = RG.shl_read(m, p, rend_shl, 1)[0]
     check(p.block()["mode"] == K["RRMO_RESULT"] and rend == 2,
-          "%s: NAV at KEYSTONE (%d) in AREA at the REGULUS node: mode %d, sh_rend %d (want "
+          "%s: NAV at the sphere (%d) in AREA at the REGULUS node: mode %d, sh_rend %d (want "
           "RESULT, 2: REGULUS, the run won)" % (tag, N.REG_FINAL, p.block()["mode"], rend))
     RF.shot(m, tag, "r5-result-regulus")
     if rend0 == 0 and rend == 2:
-        say(tag, "the run's end: not at the node's entry, at KEYSTONE - RESULT REGULUS")
+        say(tag, "the run's end: not at the node's entry, not at KEYSTONE, at the sphere - "
+            "RESULT REGULUS")
 
 
 def one(tag, machine):

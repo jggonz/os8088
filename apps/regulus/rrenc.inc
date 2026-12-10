@@ -1407,7 +1407,9 @@ ne_msfac:
 ; ne_mgone - THE ENCOUNTER OVER (its ship killed, fled or left: ne_check, a
 ; jump's departure, a lane's): NES_NONE, and a FIRED step's ship gone
 ; (24.6) - KILL: RRRN_KILLS moved since the fire, the next step, else
-; FAILED; GONE: the next step; past the last, DONE. Clobbers all but DS ES
+; FAILED - but in SLOT 6, the END MISSION's fight NOT WON (25.8), the same
+; step placed again (open, its body's visited bit clear: fought again
+; there); GONE: the next step; past the last, DONE. Clobbers all but DS ES
 ; BP
 ne_mgone:
     mov al, NES_NONE
@@ -1445,17 +1447,21 @@ ne_mgone:
     jz .nx
     mov dx, [RN + RRRN_KILLS]
     cmp dx, [NE_KILLS]
-    je .e
+    je .nk
 .nx:
     mov ah, MSX_DONE
     and ch, 7
     cmp cl, ch
     jae .e
     inc cx
+.ad:
     mov al, bl
     MSCALL ms_adv
 .x:
     ret
+.nk:
+    cmp bl, ML_PLAYER               ; (25.8) not won in the END MISSION:
+    je .ad                          ; step CL again, never FAILED
 .e:
     mov al, bl
     MSCALL ms_end

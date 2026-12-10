@@ -156,7 +156,8 @@ def regulus():
             size = max(size, len(G.system_bytes(sy)))
             if (got != body or sy["tries"] != 1 or len(gates) != deg or not gates
                     or any(p["kind"] != N.K_GATE or not p["name"].startswith(">") for p in gates)
-                    or sy["pois"][N.REG_FINAL]["name"] != "KEYSTONE" or G.check(sy)):
+                    or sy["pois"][N.REG_KEYSTONE]["name"] != "KEYSTONE"
+                    or sy["pois"][N.REG_FINAL]["name"] != "REGULUS" or G.check(sy)):
                 bad.append("%04X" % sd)
     check(not bad and dys == 0 and size <= 512, "18.26.1: 256 galaxies' Regulus nodes are the "
           "body round their lanes' gates (one a lane, '>' and the far node), first attempt, "
@@ -175,15 +176,15 @@ def regulus():
           "name for %d seeds (1234h KATAKOS)" % len(range(0, 65536, 61)),
           "DYSON %d, names differ at %s" % (sdys, miss[:4]))
     # RED ARM: KEYSTONE moved onto the star's stand is refused by check
-    keep = N.REGULUS_BODY["pois"][N.REG_FINAL]
+    keep = N.REGULUS_BODY["pois"][N.REG_KEYSTONE]
     moved = dict(keep, parent=None, x=200, y=0)
-    N.REGULUS_BODY["pois"][N.REG_FINAL] = moved
+    N.REGULUS_BODY["pois"][N.REG_KEYSTONE] = moved
     try:
         why = G.check(G.attempt(G.Stream(N.REG_SEED), G.regulus_context()))
     except Exception as e:      # (an attempt's own signature may differ)
         why = "raised %s" % e
     finally:
-        N.REGULUS_BODY["pois"][N.REG_FINAL] = keep
+        N.REGULUS_BODY["pois"][N.REG_KEYSTONE] = keep
     check(why, "RED ARM: a body station inside the sphere's stand fails check (%s)" % why,
           "the body's layout is not proved by check, only assumed")
 
