@@ -4495,9 +4495,10 @@ SOAK = [
         "package has no DBG, REGULUS-SPEC 16; regulus-run-new-debug has); Esc (a run's: saved, the title), N, C 0 D E typed: C0DEh, Enter: its run equal and "
         "made ONCE, its CYCLES at the door printed (MartyPC's counter at "
         "rg_newrun and its return) - that second run a KITE (a locked class, "
-        "debug mode: RUNF_DEBUG), so with STN in M4 since the first run's entry "
-        "its cockpit takes the composer's RETURN DOOR, and its first save is made "
-        "and it docks after it (RR_ABI 78; red: LOADING... for ever); every slot empty after. Red: SHL's "
+        "debug mode: RUNF_DEBUG), its composer's home forgotten (RRMB_EVICT "
+        "RRM_CK): the composer is READ INSIDE THE BRACKET, NO return door, and the "
+        "run docks with its set-up made (red: rr_ckpose's rr_sinrm made stc - a "
+        "door more); every slot empty after. Red: SHL's "
         "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run). "
         "REGULUS-SPEC 12.8.1, 13.5.2 (RR_ABI 43): from NEW RUN's mode set "
         "frame by frame - stops before and after each frame's ticks - nobody "
@@ -4586,8 +4587,12 @@ SOAK = [
         "EVERY byte of the RUN block 0 - the cockpit's CR and CGO, STN and "
         "NAV read that block whatever the flags say, so the flight showed "
         "the run's CROWNS and hold at LASTPORT; then Esc, Esc, CONTINUE "
-        "flies the run again with its CROWNS. Red (by hand): SHL's "
-        "`call sh_runz` out - 1034 of 2398 bytes the run's",
+        "flies the run again with its CROWNS. And NO RETURN DOOR on SETUP's "
+        "Enter (REGULUS-SPEC 13.2.2, 2026-12-10: the desktop 2.8-4.1 s): the "
+        "home THE RUN'S RAM ('RX') at the title, the composer READ INSIDE "
+        "the bracket ('RR' after), RRI_DOORS unchanged. Red (by hand): SHL's "
+        "`call sh_runz` out - 1034 of 2398 bytes the run's; rr_ckpose's "
+        "`call rr_sinrm` made `stc` - a door more",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-newrun", "soak", py("tests/regulusnewrun.py"), 300.0,
@@ -5295,7 +5300,8 @@ SOAK = [
         "(RRSL_STN) standing through it (RR_ABI 78) and, "
         "I back to SYSTEM, the flight continued with the cockpit standing "
         "(a return door into an RRMF_CKPT mode draws it, Q130); Esc out, a door reading nothing and in it A "
-        "LANE (NEW RUN 2A17 through the composer's return door - STN in M4 - its "
+        "LANE (NEW RUN 2A17 through the composer's return door - a real-mode "
+        "bracket reads no part, so it alone still takes that door, 13.2.1 - its "
         "first save made and the run docked, RR_ABI 78; RRSL_LANE poked, LANE, the arrival's record "
         "byte for byte, Esc saving to the title: REGULUS-SPEC 18.23.5), the window "
         "closed, no kern_mega fault anywhere, and F9's FLIGHT00.RRC off C: "

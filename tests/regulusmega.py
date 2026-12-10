@@ -283,7 +283,9 @@ def main():
         # NEW RUN ACROSS A RETURN DOOR (REGULUS-SPEC 7.4, 18.22): the
         # composer's home forgotten (RRMB_EVICT RRM_CK) and the Skirmish's
         # CORSAIR in the art buffer, so NEW RUN's WREN wants the composer,
-        # which a real-mode bracket cannot read - rr_ckpose leaves by the
+        # which a real-mode bracket cannot read (its table refuses READ_AT
+        # and DECOMP, SPEC.md 53.2.3; every other bracket reads it inside,
+        # REGULUS-SPEC 13.2.1) - rr_ckpose leaves by the
         # return door, and SHL is INITed
         # again on the way back in. NEW RUN's pending SET-UP must come
         # through it (RR_ABI 104: the RUN block's RUNF_FRESH, the pilot in
@@ -296,7 +298,7 @@ def main():
         doors0 = b0.get("doors", 0)         # return door for it)
         box.key("Return")
         try:
-            box.until(lambda: (lambda b: b and b.get("doors", 0) > doors0
+            box.until(lambda: (lambda b: b and (b.get("doors", 0) > doors0) != args.pm
                                and box.in_fsx() and b.get("frames", 0) > 3
                                and b.get("mode") == K["RRMO_STATION"])(blk())
                       or box.faults(), "NEW RUN docked after the "
@@ -304,11 +306,14 @@ def main():
         except RuntimeError:
             pass
         bb = blk() or {}
-        want(m4 == K["RRM_STN"] and bb.get("doors", 0) > doors0
+        door = bb.get("doors", 0) > doors0      # (RRMEGA_PM: a protected
+        want(m4 == K["RRM_STN"] and door != args.pm  # one reads it inside)
              and bb.get("mode") == K["RRMO_STATION"] and bb.get("err") == 0,
-             "10b. NEW RUN with STN in M4: the composer's RETURN DOOR (doors %s "
-             "-> %s, M4 held %s) and the run's set-up made after it, docked "
-             "(mode %s)" % (doors0, bb.get("doors"), m4, bb.get("mode")))
+             "10b. NEW RUN with STN in M4: the composer %s (doors %s "
+             "-> %s, M4 held %s) and the run's set-up made, docked "
+             "(mode %s)" % ("read inside the bracket, no door" if args.pm else
+                            "by the RETURN DOOR", doors0, bb.get("doors"), m4,
+                            bb.get("mode")))
         # NEW RUN starts DOCKED (RR_ABI 72): SYSTEM only until its set-up is
         # made (no save there since RR_ABI 104), then the home STATION - with, a slot's first run, the
         # arrival's pages over it (19.13.1: RUN's run_intro 1 -> 2 -> 0, Esc

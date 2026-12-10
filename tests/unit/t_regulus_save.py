@@ -30,8 +30,9 @@ routines can be entered NEAR:
     `rr_rflush` at the door; `rr_rwrite` -> od_write_at's per-file stamps;
     and `rr_sv_runram`, THE RUN'S RAM (13.2.2): refused outside a run,
     while a recording plays, before the run's cockpit is composed and with
-    another adapter's; lent fresh then kept, and `rr_ckpose` then asking the
-    return door rather than calling into the lent home;
+    another adapter's; lent fresh then kept, and `rr_ckpose` then READING
+    the composer inside the bracket (kern_mega's real-mode bracket: asking
+    the return door) rather than calling into the lent home;
   * SHL (rrshl.bin): `sh_award` against `meta_award` (visited, lanes, kills,
     REGULUS, and the saturation), `sh_rlines` - RESULT's two summary lines,
     CROWNS +n - against `result_lines`, the clock's cap included; `sh_ship` -
@@ -538,8 +539,9 @@ def spine_runram(img, S, cap):
     """rr_sv_runram, THE RUN'S RAM (REGULUS-SPEC 13.2.2): refused outside a
     run and before the run's cockpit is composed, the home untouched; lent in
     one (ES:DI the home past RRCK_LHEAD, CX the rest, AL 0 fresh then 1 kept,
-    the composer's 'RR' gone), and rr_ckpose then asks the return door for the
-    composer rather than calling the lender's bytes"""
+    the composer's 'RR' gone), and rr_ckpose then READS the composer (in the
+    bracket; kern_mega's real-mode bracket asks the return door) rather than
+    calling the lender's bytes"""
     sp = Near(img)
     MODELS, HOME = 0x4000, 0x5000
     seg = lambda r: S["rr_segd"] + 2 * (K["RR_NSLOT"] + r)
@@ -588,14 +590,31 @@ def spine_runram(img, S, cap):
         bad.append("the composer's 'RR' still in a lent home")
     if ask()[:2] != (1, 0):
         bad.append("the second lend not 'kept'")
-    sp.wr(MOD, S["rr_ckreq"], b"\x00")
-    sp.wr(MOD, S["rr_redo"], b"\x00")
-    flags(run & ~K["RRSNF_RUN"] | K["RRSNF_NEW"], 5, on | 3)  # the next start
-    sp.call(S["rr_ckpose"])
-    if sp.rd(MOD, S["rr_ckreq"], 1) != b"\x01" or sp.rd(MOD, S["rr_redo"], 1) != b"\x01":
-        bad.append("rr_ckpose over a lent home did not ask the return door")
-    if sp.rd(MODELS, K["RR_ARTB_OFF"], 1) != bytes([on | 3]):
-        bad.append("rr_ckpose over a lent home touched the art buffer")
+    # THE RECLAIM (13.2.2): the next start's other ship finds no composer in
+    # the home. rr_ckrd stubbed to mark that it was asked (and read nothing:
+    # a failed read, so no art). kern_big - and any bracket but kern_mega's
+    # real-mode one - READS it inside the bracket, no door; kern_mega's
+    # real-mode bracket (rr_dpm, RRDF_BRACKET, no RRDF_PM) takes the door
+    MARK = 0xFFE0
+    sp.wr(MOD, S["rr_ckrd"], b"\xC6\x06" + struct.pack("<H", MARK) + b"\x01\xC3")
+    fl = S["rr_dbg"] + K["RRDB_FLAGS"]
+    for arm, dpm, f in (("kern_big", 0, 0), ("a real-mode bracket", 1, K["RRDF_BRACKET"])):
+        for v in (S["rr_ckreq"], S["rr_redo"], MARK):
+            sp.wr(MOD, v, b"\x00")
+        sp.wr(MOD, S["rr_dpm"], bytes([dpm]))
+        sp.wr(MOD, fl, bytes([f]))
+        flags(run & ~K["RRSNF_RUN"] | K["RRSNF_NEW"], 5, on | 3)  # the next start
+        sp.call(S["rr_ckpose"])
+        door = (sp.rd(MOD, S["rr_ckreq"], 1), sp.rd(MOD, S["rr_redo"], 1)) == (b"\x01", b"\x01")
+        read = sp.rd(MOD, MARK, 1) == b"\x01"
+        art = sp.rd(MODELS, K["RR_ARTB_OFF"], 1)[0]
+        if dpm and (not door or read or art != on | 3):
+            bad.append("rr_ckpose over a lent home in %s: door %s, read %s, art %02X (want "
+                       "the return door, no read, the art untouched)" % (arm, door, read, art))
+        if not dpm and (door or not read or art != 0):
+            bad.append("rr_ckpose over a lent home on %s: door %s, read %s, art %02X (want "
+                       "the composer read in the bracket, no door, a failed read no art)"
+                       % (arm, door, read, art))
     return bad
 
 
@@ -1290,7 +1309,8 @@ def main():
     bad = spine_runram(spimg, SS, ckkb)
     check(not bad, "rr_sv_runram (THE RUN'S RAM): refused outside a run, while a "
           "recording plays and before its cockpit is composed, lent past RRCK_LHEAD in one (fresh, then kept), and the "
-          "next composition takes the return door", "REGULUS-SPEC 13.2.2: " + "; ".join(bad[:4]))
+          "next composition reads the composer in the bracket (the door on kern_mega's "
+          "real-mode one)", "REGULUS-SPEC 13.2.2: " + "; ".join(bad[:4]))
     bad = spine_load(spimg, SS)
     check(not bad, "rr_rload as assembled: ONE directory pass (no folder, an empty one, "
           "names that are not a slot's, a folder, a short file), the selection (REGULUS.CFG's "
