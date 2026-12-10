@@ -612,7 +612,7 @@ RR_ABI          equ 154         ; the spine refuses a module built with another
                                 ; RRRN_PKNOWN (280) the cards known at NEW
                                 ; RUN (STATE's RRST_NMET 1041), the hooks
                                 ; 281 up, 3; a MEETING set's flags bits 5-7
-                                ; its card, at most ENC_MEETS a galaxy;
+                                ; its card, ENC_MEETS a galaxy, PICKED after CORE;
                                 ; ER_SPAWN bit 7 ERS_PILOT the card's pilot
 
 ; --- module ids (RRH_ID) -----------------------------------------------------

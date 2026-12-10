@@ -779,11 +779,17 @@ def main():
         red.verb(K["RRV_INIT"])
         check(images(red, seeds, lst), "RED ARM: the CORE sets not loaded first parts THE RUN'S "
               "RAM from ram_load", "if not, the sets' roll is checked by nothing")
-    # RED ARMS (23.18): the cap's `js .tx` after `dec byte [es:di +
-    # ES_NMEET]` (26 FE 4D 03 78) made a jump never taken (78 -> 70, jo),
-    # and the known test's `jnz .cn` after `test al, [RN + RRRN_PKNOWN]`
-    # never taken - each parts THE RUN'S RAM from ram_load's
-    for what, pat, k, to in (("the cap lifted", bytes([0x26, 0xFE, 0x4D, 0x03, 0x78]), 4, b"\x70"),
+    # RED ARMS (23.18): .take's count-down of the picks, `dec byte [es:di +
+    # ES_NMEET]` before .tk's `mov bx, [cs:...]` (26 FE 4D 03 2E), made
+    # nothing (the cap lifted: every locked meeting forced); .wt's `xor ah,
+    # al` after `dec ah` (FE CC 30 C4) made nothing (the picks not FORCED:
+    # the meetings drawn among the rest, 23.18.3); and the known test's `jnz
+    # .cn` after `test al, [RN + RRRN_PKNOWN]` never taken - each parts THE
+    # RUN'S RAM from ram_load's
+    for what, pat, k, to in (("the cap lifted", bytes([0x26, 0xFE, 0x4D, 0x03, 0x2E]), 0,
+                              b"\x90" * 4),
+                             ("the picks not forced", bytes([0xFE, 0xCC, 0x30, 0xC4]), 2,
+                              b"\x90" * 2),
                              ("the pilots known ignored",
                               bytes([0x84, 0x06]) + struct.pack("<H", RUN + K["RRRN_PKNOWN"]) + b"\x75",
                               4, b"\x70")):

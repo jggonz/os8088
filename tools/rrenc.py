@@ -728,8 +728,8 @@ SETS = SETS + E6_SETS[:E6_BUILT]
 # THE MEETINGS (REGULUS-SPEC 23.18, 2026-12-10): the five player pilots a run
 # can MEET (rrship.PILOTS cards 1-5; VANCE, card 0, is known from the first
 # run). A set a pilot - its flags' bits 5-7 the card (`meet`), never CORE -
-# and its talk's `unlock` the card's bit; a galaxy rolls MEET_MAX of them at
-# most, none of a pilot the slot's META has met (RRRN_PKNOWN). Three are a
+# and its talk's `unlock` the card's bit; a galaxy PICKS MEET_MAX of them (at
+# most), FORCED after CORE, none of a pilot the slot's META has met (RRRN_PKNOWN). Three are a
 # RARE encounter (an ARRIVE at weight 3, the pilot's own ship: `pilot`,
 # ERS_PILOT), two a short MISSION whose last step is the pilot. Each set's
 # `facs` is the faction the pilot leans to (the mission's: the board that
@@ -906,7 +906,7 @@ def meet_bad(sd, ts, recs):
     if not 1 <= card <= (SF_MEET >> MEET_SHIFT) or card >= len(R._RS.PILOTS):
         return 'meet %d is no player pilot\'s card' % card
     if sd['flags'] & SF_CORE:
-        return 'a MEETING set is no CORE set (MEET_MAX draws it)'
+        return 'a MEETING set is no CORE set (FORCED picks it)'
     if not pil:
         return 'a MEETING set flies its pilot (a record or step with `pilot`)'
     if not any(n == 'unlock' for t in ts for nd in t['nodes'] for c0 in nd['choices']
@@ -1390,7 +1390,13 @@ SF_CORE = 1         # a set's flags: always loaded first (the fuel events' and t
                     # intercepts' talks, once they are text)
 SF_MEET = 0xE0      # (23.18) a set's flags bits 5-7: a MEETING set, its pilot's
 MEET_SHIFT = 5      # CARD (rrship.PILOTS 1..5, META bg_unlocked's bit); 0 none
-MEET_MAX = 3        # (23.18) MEETING sets a galaxy loads at most (the owner's cap)
+MEET_MAX = 3        # (23.18) MEETING sets a galaxy loads (the owner's cap): FORCED
+# (23.18.3) THE FORCED CLASSES: a class of sets - the sets whose flags have a
+# bit of FIELD - of which the galaxy seed PICKS n, taken right after the CORE
+# sets and before the weighted draw, charged against the same RAM. A class's
+# sets are never in that draw. The MEETINGS are the first; the end-game
+# mission a background (the owner's plan) is meant to be the next.
+FORCED = ((SF_MEET, MEET_MAX),)
 PILOT_CARD1 = 18    # (23.18) a card's pilot id (rrfac): card 1 (BRAKA) 18, the
 PILOT_CARDK = 12    # rest 12 + the card (ODA 14 .. ISKRA 17) - NAV's ne_fire
 
@@ -1448,14 +1454,15 @@ def galaxy_facts(g):
 
 
 def roll_sets(gseed, g, directory, budget, known=0):
-    """THE RUN-START ROLL: CORE sets first, then a weighted draw without
-    replacement among the sets this galaxy can use (a faction present, a
-    tier present), each taken while its CHARGE fits `budget` bytes of THE
-    RUN'S RAM and skipped when it does not -> [directory index] in load
-    order (at most MAX_LOAD). A pure function of the galaxy seed and
-    `known` (23.18: RRRN_PKNOWN, the pilots' cards met before the run - a
-    MEETING set of one is no candidate, and a drawn MEETING set is taken
-    while fewer than MEET_MAX are): CONTINUE loads the same sets."""
+    """THE RUN-START ROLL: CORE sets first; then each FORCED class's n
+    PICKS (23.18.3: weighted draws without replacement among the class's
+    sets the galaxy can use, until n are taken or none is left - a MEETING
+    set of a pilot in `known`, RRRN_PKNOWN, is none); then a weighted draw
+    without replacement among the other sets this galaxy can use (a faction
+    present, a tier present). Every set is taken while its CHARGE fits
+    `budget` bytes of THE RUN'S RAM and skipped when it does not (its draw
+    spent) -> [directory index] in load order (at most MAX_LOAD). A pure
+    function of the galaxy seed and `known`: CONTINUE loads the same sets."""
     G = _gal()
     st = G.Stream(G.mix(gseed, ENC_SALT))
     facs, tiers = galaxy_facts(g)
@@ -1472,22 +1479,31 @@ def roll_sets(gseed, g, directory, budget, known=0):
             and (not s['facs'] or s['facs'] & facs)
             and any(s['tlo'] <= t <= s['thi'] for t in tiers)
             and not (meet_card(s['flags']) and known >> meet_card(s['flags']) & 1)]
-    meets = 0
-    while cand:
-        tot = sum(directory[i]['weight'] for i in cand)
+
+    def draw(pool):
+        tot = sum(directory[i]['weight'] for i in pool)
         x = (((st.draw() << 8) | st.draw()) * tot) >> 16
-        for i in cand:
+        for i in pool:
             if x < directory[i]['weight']:
                 break
             x -= directory[i]['weight']
-        cand.remove(i)
+        pool.remove(i)
+        return i
+
+    def take(i):
+        nonlocal left
         if cost(directory[i]) <= left and len(out) < MAX_LOAD:
-            if meet_card(directory[i]['flags']):
-                if meets >= MEET_MAX:
-                    continue
-                meets += 1
             out.append(i)
             left -= cost(directory[i])
+            return 1
+        return 0
+    for field, n in FORCED:             # (23.18.3) the picks, then the rest
+        fc = [i for i in cand if directory[i]['flags'] & field]
+        cand = [i for i in cand if not directory[i]['flags'] & field]
+        while fc and n:
+            n -= take(draw(fc))
+    while cand:
+        take(draw(cand))
     return out
 
 
@@ -1609,13 +1625,16 @@ def emit_dir(raw):
     """NAV's copy of the DIRECTORY (23.6.1: the roll needs no read before it
     knows what to read) -> rrencdir.inc's text"""
     pk, d = pack_dir(raw)
+    if [f for f, n in FORCED] != [SF_MEET]:     # (23.18.3: ne_pool's two passes)
+        raise ValueError('rrenc: NAV picks one FORCED class, the meetings - a second is '
+                         'a second pass in ne_pool first')
     out = ['; GENERATED by tools/rrenc.py dir: REGULUS.ENC\'s directory for NAV (REGULUS-SPEC',
            '; 23.6.1, 23.14.2) - never edit, never commit',
            'ENC_NSETS   equ %d' % len(d), 'ENC_KEY     equ 0%04Xh' % pk['key'],
            'ENC_BYTES   equ %d' % len(raw), 'ENC_STAGE   equ %d' % enc_stage(d),
            'ENC_BASE    equ %d' % (BASE_BYTES if d and d[0]['flags'] & SF_BASE else 0),
            'ENC_BCHG    equ %d' % (d[0]['charge'] if d and d[0]['flags'] & SF_BASE else 0),
-           'ENC_MEETS   equ %d' % MEET_MAX, 'ENC_PILOT1  equ %d' % PILOT_CARD1,
+           'ENC_MEETS   equ %d' % dict(FORCED)[SF_MEET], 'ENC_PILOT1  equ %d' % PILOT_CARD1,
            'ENC_PILOTK  equ %d' % PILOT_CARDK,
            '%macro ENC_DIR 0']
     for s in d:
@@ -2323,9 +2342,13 @@ def selfcheck():
             and [x for x in got if x not in meets] == sorted(x for x in usable if x not in meets)
             and set(got) <= set(usable)
             and len([x for x in got if x in meets]) == min(MEET_MAX, len([x for x in usable
-                                                                         if x in meets])),
+                                                                         if x in meets]))
+            and [bool(meet_card(pks['sets'][i]['flags'])) for i in a['order']
+                 if not pks['sets'][i]['flags'] & SF_CORE] == sorted(
+                [bool(meet_card(pks['sets'][i]['flags'])) for i in a['order']
+                 if not pks['sets'][i]['flags'] & SF_CORE], reverse=True),
             'every shipped set the galaxy can use loads, the CORE sets first (MISSIONS is one, '
-            '24.14) - and MEET_MAX of its MEETING sets (23.18)')
+            '24.14) - and MEET_MAX of its MEETING sets right after them, FORCED (23.18.3)')
         # (23.18) THE MEETINGS' CAP and the pilots KNOWN: never more than
         # MEET_MAX; none of a known pilot's; every one rolls with nobody known
         for kn in (0, 0x3F, 1 | 1 << 2 | 1 << 4, 1 | 1 << 1):

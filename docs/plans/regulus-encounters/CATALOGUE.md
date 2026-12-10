@@ -6,8 +6,8 @@ not edit it. One row per pool record the shipped REGULUS.ENC holds - the
 seven of E1-E2 (CORE, HAILS), wave E6's forty-three and the twenty-five
 short ones of 23.17.5 (WAYSIDE, LANES, and two more in each faction set) -
 seventy-five standalone encounters - and the three MEETINGS that are rare
-encounters (23.18: MEET ODA, MOREL and BRAKA, rows 76-78; a galaxy rolls at
-most three meeting sets, and none whose pilot the slot has met). The MISSIONS
+encounters (23.18: MEET ODA, MOREL and BRAKA, rows 76-78; a galaxy PICKS up to
+three meeting sets, loaded after CORE, none whose pilot the slot has met). The MISSIONS
 set (id 3, REGULUS-SPEC 24.14) and the two meeting MISSIONS (MEET TALIA, MEET
 ISKRA) are not in it.
 

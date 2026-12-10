@@ -95,7 +95,7 @@ MEET_SHIFT  equ 5                   ; (23.18) its bits 5-7: a MEETING's card
 MAX_LOAD    equ 32                  ; sets a run loads at most
 ES_LEFT     equ 0                   ; THE ROLL'S SCRATCH, in the staging room
 ES_FACS     equ 2                   ; (the read overwrites it after): dw the
-ES_NMEET    equ 3                   ; (23.18: db the MEETING sets left to take)
+ES_NMEET    equ 3                   ; (23.18.3: db the MEETINGS left to PICK; <= 0 the draw)
 ES_TIERS    equ 4                   ; RAM left, db the galaxy's factions, dw
 ES_NCAND    equ 6                   ; its tiers, db the candidates, db the
 ES_NORD     equ 7                   ; sets taken, the candidates' and the
@@ -437,9 +437,8 @@ ne_pool:
     jne .new
     cmp [es:EH_SEED], ax
     jne .new
-    mov al, [RN + RRRN_PKNOWN]      ; (23.18) and the pilots known
-    cmp al, [es:EH_KNOWN]
-    mov ax, [RN + RRRN_GSEED]
+    mov cl, [RN + RRRN_PKNOWN]      ; (23.18) and the pilots known
+    cmp cl, [es:EH_KNOWN]
     jne .new
     mov al, [es:EH_STATE]
     cmp al, RRES_READY
@@ -530,16 +529,15 @@ ne_pool:
     jz .cn
 .ct:
     mov al, [cs:si + ND_TIERS]      ; a tier of its window present
-    mov cl, al
-    and cl, 15
     mov dx, [es:di + ES_TIERS]
-    shr dx, cl
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    sub al, cl
+    mov cl, 4
+    mov ah, al
+    shr ah, cl                      ; (AH the window's top, AL its foot)
+    and al, 15
     mov cl, al
+    shr dx, cl
+    sub ah, al
+    mov cl, ah
     mov ax, 2
     shl ax, cl
     dec ax
@@ -557,22 +555,20 @@ ne_pool:
     inc ax
     cmp al, ENC_NSETS
     jb .cs
-.dr:                                ; THE DRAW: weighted, without replacement
-    xor bx, bx
-    xor dx, dx                      ; DX = the candidates' weights' sum
-.ds:
+.dr:                                ; THE DRAW: weighted, without replacement -
+    xor bx, bx                      ; (23.18.3) the MEETINGS' PICKS while
+    xor dx, dx                      ; ES_NMEET, then the rest (.wt)
+.ds:                                ; DX = the candidates' weights' sum
     cmp bl, [es:di + ES_NCAND]
     jae .dt
     mov al, [es:di + ES_CAND + bx]
-    call ne_dirp
-    mov al, [cs:si + ND_W]
-    xor ah, ah
+    call .wt
     add dx, ax
     inc bx
     jmp short .ds
 .dt:
-    or bx, bx
-    jz .list
+    or dx, dx
+    jz .dz
     push dx
     call ne_draw                    ; x = ((d << 8) | d) x sum >> 16
     mov ch, al
@@ -583,9 +579,7 @@ ne_pool:
     xor bx, bx
 .dw:
     mov al, [es:di + ES_CAND + bx]
-    call ne_dirp
-    mov al, [cs:si + ND_W]
-    xor ah, ah
+    call .wt
     inc bx
     cmp bl, [es:di + ES_NCAND]
     jae .dg                         ; (the last: none reached)
@@ -607,6 +601,9 @@ ne_pool:
     pop ax
     call .take
     jmp short .dr
+.dz:                                ; none left to draw: the picks end (the
+    dec byte [es:di + ES_NMEET]     ; draw begins at ES_NMEET 0), or - below
+    jns .dr                         ; 0 - the draw does
 .list:                              ; --- THE HEAD AND THE READ LIST ---
     mov cl, [es:di + ES_NORD]
     mov [es:EH_NSETS], cl
@@ -651,9 +648,7 @@ ne_pool:
     mov word [es:EH + RRE_HBASE], 0
 %endif
     mov [es:EH_PTAB], dx
-    mov [es:EH_END], dx
-    xor ax, ax
-    mov [es:EH_NPOOL], ax
+    mov [es:EH_END], dx             ; (EH_NPOOL: the pool table's, .tab)
     mov byte [es:EH_STATE], RRES_ASKED
 .ask:                               ; --- THE READ (the spine's) ---
     mov cl, [es:EH_NSETS]
@@ -736,9 +731,24 @@ ne_pool:
 .pd:
     mov byte [es:EH_STATE], RRES_READY
     jmp .ok
+; .wt - AL = a candidate -> AX its weight in this pass (23.18.3): a
+; MEETING's (80h) while the picks run (ES_NMEET), the others' after, else 0.
+; ES:DI the scratch. Clobbers SI
+.wt:
+    call ne_dirp
+    mov ah, [es:di + ES_NMEET]      ; (the picks run while ES_NMEET > 0:
+    dec ah                          ; SF the draw's pass)
+    xor ah, al                      ; (SF: the pass's own)
+    mov al, [cs:si + ND_W]
+    js .wk
+    xor al, al
+.wk:
+    xor ah, ah
+    ret
+
 ; .take - AL = a directory row: taken when its CHARGE fits what is left and
-; the list has room - and (23.18) a MEETING's (80h) while fewer than
-; ENC_MEETS are taken. ES:DI the scratch. Clobbers AX BX SI
+; the list has room - and (23.18.3) a MEETING's (80h) counts down the
+; picks. ES:DI the scratch. Clobbers AX BX SI
 .take:
     push ax
     call ne_dirp
@@ -751,7 +761,6 @@ ne_pool:
     test al, al                     ; (the mark stays: ne_dirp masks it)
     jns .tk
     dec byte [es:di + ES_NMEET]
-    js .tx
 .tk:
     mov bx, [cs:si + ND_CHARGE]
     sub [es:di + ES_LEFT], bx

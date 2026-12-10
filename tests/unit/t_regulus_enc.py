@@ -265,8 +265,11 @@ for sd in MEETS:
 eq(fifty(MEETS)[2], [], "the meetings: every page of every talk on the card")
 eq(own_talks(SHIP, [sd for sd in MEETS if sd["recs"]]), [],
    "every meeting record's (chunk, node) is its own talk's first node")
-# THE CAP (the owner: "only roll 3 of them into a galaxy at a time"): over
-# forty galaxies and several META states, at most THREE meeting sets load,
+# THE CAP (the owner: "only roll 3 of them into a galaxy at a time") and
+# THE PICK (the owner, 2026-12-10: the galaxy seed picks the three, FORCED
+# into the load right after the CORE sets, before the weighted draw -
+# 23.18.3): over forty galaxies and several META states, exactly
+# min(3, the usable meetings of pilots not met) load, right after CORE,
 # none of a pilot already met; with every pilot met, none
 SPK2, SD2 = E.pack_dir(SHIP)
 _ram = 49232 - E.RAM_HEAD - E.enc_stage(SD2)
@@ -277,23 +280,47 @@ def meetings(gs, known):
             if E.meet_card(SD2[i]["flags"])]
 
 
+def picked(gs, known):
+    """-> (the meetings forced right after CORE?, how many there should be)"""
+    g = G.galaxy(gs)
+    facs, tiers = E.galaxy_facts(g)
+    order = [i for i in E.roll_sets(gs, g, SD2, _ram, known) if not SD2[i]["flags"] & E.SF_CORE]
+    usable = [d for d in SD2 if E.meet_card(d["flags"]) and not known >> E.meet_card(d["flags"]) & 1
+              and (not d["facs"] or d["facs"] & facs)
+              and any(d["tlo"] <= t <= d["thi"] for t in tiers)]
+    n = min(3, len(usable))
+    return all(E.meet_card(SD2[i]["flags"]) for i in order[:n]) and not any(
+        E.meet_card(SD2[i]["flags"]) for i in order[n:]), n
+
+
 most, seen = 0, set()
 for gs in range(40):
     for kn in (0, 1, 0x05, 0x3F):
         m = meetings(gs, kn)
         most = max(most, len(m)) if kn == 0 else most
         seen.update(m)
-        check(len(m) <= 3 and not any(kn >> c & 1 for c in m) and (kn != 0x3F or not m),
-              "galaxy %d, known %02X: three meetings at most, none known (%r)" % (gs, kn, m))
+        first, n = picked(gs, kn)
+        check(len(m) == n and first and not any(kn >> c & 1 for c in m)
+              and (kn != 0x3F or not m),
+              "galaxy %d, known %02X: the %d meetings PICKED, right after CORE, none known (%r)"
+              % (gs, kn, n, m))
 eq(most, 3, "some galaxy rolls the full three", why="the cap binds, not just bounds")
 eq(sorted(seen), [1, 2, 3, 4, 5], "every meeting rolls in some galaxy")
 # RED ARM 6: the cap lifted - some galaxy then loads more than three
-_mm = E.MEET_MAX
-E.MEET_MAX = 99
+_ff = E.FORCED
+E.FORCED = ((E.SF_MEET, 99),)
 try:
     check(max(len(meetings(gs, 0)) for gs in range(40)) > 3,
           "RED ARM: without the cap a galaxy loads more than three meetings")
 finally:
-    E.MEET_MAX = _mm
+    E.FORCED = _ff
+# RED ARM 7: the pick undone (no FORCED class: the meetings in the weighted
+# draw with the rest) - the meetings no longer come right after CORE
+E.FORCED = ()
+try:
+    check(not all(picked(gs, 0)[0] for gs in range(40)),
+          "RED ARM: meetings drawn among the rest are not the forced pick")
+finally:
+    E.FORCED = _ff
 
 done("t_regulus_enc")

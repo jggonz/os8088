@@ -530,9 +530,15 @@ the run, even a run that ends in death a minute later.
   rare one, part 4.2); two are a short mission whose last step is the
   pilot (part 5). A pool meeting is had once a run: once the pilot is met,
   the record fires as nothing.
-- **Three a galaxy at most, never one already met.** The run-start roll
-  leaves out the sets of pilots the slot has met and takes at most three
-  meeting sets (`MEET_MAX`). Write each meeting to stand alone.
+- **Three a galaxy, picked, never one already met.** The run-start roll
+  picks three meeting sets among the pilots the slot has not met and loads
+  them right after the CORE sets, before any other set is drawn
+  (`rrenc.FORCED`, `MEET_MAX`; REGULUS-SPEC 23.18.3). Every run of a
+  galaxy has them, so write each meeting to stand alone, and keep it
+  small: its bytes come out of the room every other set is drawn into.
+- **A meeting mission moves forward.** It never returns to a system it
+  has been to, the giver's included: pay at the last step. Two systems,
+  rarely three.
 - **Say it on a node.** `unlock` may not sit on a choice that ends the
   talk: the foot says `NEW PILOT MET` on the next node. Write a short
   closing node after it (`-> MET`, then `CLOSE CHANNEL : leave`).

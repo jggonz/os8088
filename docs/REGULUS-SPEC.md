@@ -28455,12 +28455,36 @@ STATE's **`RRST_NMET`** (1041) and NAV's `rg_newrun` copies it after the
 block is zeroed (`rrgal.new_run`'s `known`, `rrship.new_run` META's).
 `RRRN_HOOKS` is 281, 3 bytes. A **MEETING SET** is a set whose flags'
 bits 5-7 hold a card (`rrenc.SF_MEET`, `meet_card`), never `SF_CORE`.
-`rrenc.roll_sets(..., known)`: a meeting set whose card is in `known` is
-**no candidate**, and a drawn meeting set is taken (after the charge and
-the list's room) only while fewer than **`MEET_MAX` = 3** are -
-otherwise it is passed over, its draw spent. NAV's `ne_pool` marks a
-meeting candidate 80h (`ne_dirp` masks it), `.take` counts down
-`ES_NMEET` (the scratch's byte 3, `ENC_MEETS`). The run's RAM head's byte
+**THE PICK** (the owner, 2026-12-10: content lives in GROUPS - the sets -
+and the ONLY content always loaded is the tutorial, the three chosen
+pilots and the character's end-game mission): the meeting sets are a
+**FORCED CLASS** (`rrenc.FORCED`: a flags field and a count N, here
+`SF_MEET` and **`MEET_MAX` = 3**). `rrenc.roll_sets(..., known)` takes the
+CORE sets; then, for each forced class, it draws (weighted, without
+replacement, the same stream) among the class's sets the galaxy can use
+- a faction and a tier present, and for the meetings **none whose card is
+in `known`** (the pilots not yet met are preferred by excluding the met
+ones) - taking each while its CHARGE fits the run's RAM and the list has
+room, until N are taken or none is left; the class's other sets are out
+of the run. THEN the weighted draw among the rest, as before. So a galaxy
+loads **min(3, the usable meetings of pilots not met)**, forced, right
+after CORE and before the draw, charged against the same RAM; with fewer
+than three pilots left to meet, fewer are forced (none once all five are
+met). The class is generic so that the end-game mission a background (the
+owner's plan) can be the next one - a second class is a second row of
+`FORCED` and, in the guest, a second pass. NAV's `ne_pool` marks a
+meeting candidate 80h (`ne_dirp` masks it); the draw (`.dr`) runs in two
+PASSES over the one candidate list, `.wt` giving a candidate its weight
+only in its own pass (a marked one's while the scratch's byte 3
+**`ES_NMEET`** - `ENC_MEETS` at the start - is above 0, an unmarked one's
+after); `.take` counts `ES_NMEET` down on a meeting taken, and `.dz` -
+nothing left to draw in a pass - counts it down until the draw's pass
+begins at 0 and ends below it. **RAM**: the three forced meetings charge
+at most **1,386 bytes** of the run's RAM before any other set is drawn
+(the worst three of the five), so on the least machine the weighted draw
+starts with that much less than it did; the other planned always-loaded
+content (the tutorial, the end-game mission, MISSIONS A/B/C demoted from
+`SF_CORE` by later work) will be charged the same way. The run's RAM head's byte
 7 is **`EH_KNOWN`** - `RRRN_PKNOWN` - and a head of this seed AND this
 byte is the run's already (NEW RUN's seed is 2A17h until typed, so the
 same seed with another pilot known is the common case).
@@ -28475,8 +28499,11 @@ as nothing** (`rrenc.fire_quiet`): the place resolved, no ship, no talk - a
 meeting is had once a run. A mission STEP's never is (a mission taken
 again meets again; `unlock` is an OR). `build_set` (`meet_bad`) refuses
 `ERS_PILOT` outside a meeting set or with no ship, a meeting set that is
-CORE, flies nobody or unlocks nobody. NAV +187 bytes (127 of code, 60 the
-directory's five rows): slot M2 32,763 of 32,768 - **5 bytes left**.
+CORE, flies nobody or unlocks nobody. NAV +190 bytes (130 of code, 60 the
+directory's five rows; the pick's two passes paid for in part by 16 bytes
+saved in `ne_pool` - the tier window's unpacking, the cache check, a
+pool count `.tab` writes anyway): slot M2 32,766 of 32,768 - **2 bytes
+left**; the next byte NAV spends moves M2 to 33KB.
 
 **23.18.5 THE FIVE** (first draft, the owner edits the words; BALANCE IS
 NOT SET). Each set's `facs` is the faction the pilot leans to (21.2) - a
@@ -28497,9 +28524,14 @@ The sets are 255-568 bytes packed (charges 270-594): the worst three a
 galaxy loads charge **1,386 bytes** of the run's RAM (the 5,890 left
 before); REGULUS.ENC **35,883 bytes** (34,004 before: 20 sets and the
 base, 82 records). `t_regulus_enc` pins the five, the three-and-two split,
-each unlocking its own card and THE CAP over galaxies 0-39 (with a red arm
-lifting it); `t_regulus_encmod` the guest's roll (pilots known, the cap,
-`EH_KNOWN`) and fire (the pilot, the quiet fire) against the model.
+each unlocking its own card and THE PICK over galaxies 0-39 - exactly
+min(3, the usable unmet) loaded, right after CORE (red arms: the cap
+lifted, the class undone); `t_regulus_encmod` the guest's roll (pilots
+known, the pick, `EH_KNOWN`; red arms: the count-down, the pass test, the
+known test) and fire (the pilot, the quiet fire) against the model. Both
+meeting missions move only FORWARD (the owner's rule for missions): step
+1 `near 2`, step 2 `here` - the same system - and the pay at the last
+step, never a return to the giver: two systems.
 
 **23.18.6 NOT YET: A MET PILOT IS NOT PLAYABLE** (**for the owner**).
 `rrship.pilot_met` and SHL's `nr_met` also require the card's BACKGROUND
