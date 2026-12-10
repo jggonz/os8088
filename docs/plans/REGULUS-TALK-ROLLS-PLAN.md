@@ -1,8 +1,9 @@
 # REGULUS RUN - TALK ROLLS: a choice with several outcomes, and the minor costs it can land
 
 **Status (2026-12-10): PLAN, revised to the owner's decisions of that day
-(section 8).** Nothing here is built; whatever is not in the tree is
-**PROPOSED**. Figures are **MEASURED** (this tree: rrbudget, `rrtalk.py
+(section 8). Wave R1 (THE ROLL) is BUILT - REGULUS-SPEC 20.14 is its
+contract and records how it differs from section 4 here; waves R2-R5 are
+not.** Whatever is not in the tree is **PROPOSED**. Figures are **MEASURED** (this tree: rrbudget, `rrtalk.py
 --check`, grep, nasm on the routine), **DERIVED** or **GUESS**.
 
 `SPEC n` means [REGULUS-SPEC](../REGULUS-SPEC.md) section n: the talk
@@ -349,35 +350,53 @@ the emulator rows run **once, after the last wave**, as one deduplicated
 union. Every new check has a **red arm**, a deliberate break that must
 turn it red.
 
-### Wave R1 - THE ROLL
-- [ ] SPEC 20.14 written first (4.1-4.8). 20.5, 23.8 and 24.11 amended:
-  `roll` 3Ch, kind `L`, `PLACE`, conditions 12h-15h, `branch` 34h back to
-  reserved.
-- [ ] `rrtalk.py`: source, bytes, `roll()`, `play(jumps=)`, the `--check`
-  rules, the distribution print; `branch` and `branch_hash` removed.
-  `rrenc.py catalogue`'s `roll:` column.
-- [ ] TLK (to be merged into STN): `st_troll`, `st_topnd`'s `L`,
-  `st_ttake`'s continue, the four conditions, `HELPED`; `st_tbranch`
-  removed. `RR_ABI` 143 -> 144.
-- [ ] Content on EXISTING ops: PARFED, FEDSPEED, the three bluffs, KLADUEL,
-  SCWTIP (`takecr`), SITEDIS, EVSAFE; MG2BARGE and MG5CUSTOMS re-authored as
-  `-> ROLL PLACE`.
-- [ ] Checks:
-  - **`rrtalk --selfcheck`**: round trip and every refusal of 4.7. Red arms:
-    a roll not last; a mod that is an action; an outcome `take`; outcome 1
-    all-zero.
-  - **`t_regulus_talk`**: each converted talk on every outcome forced; the
-    pick over all 256 `hi(x)` gives each outcome exactly `w x 256 / T`, by
-    counting. **PLACE equals the old `branch`** on MG2BARGE and MG5CUSTOMS
-    for every HERE and JUMPS. Red arms: the pick's `<` written `<=`; `PLACE`
-    ignored (the fact moves with JUMPS).
+### Wave R1 - THE ROLL (BUILT, `RR_ABI` 144: SPEC 20.14)
+- [x] SPEC 20.14 written (4.1-4.8 as built). 20.5, 20.9, 20.10, 23.8 and
+  24.11 amended: `roll` 3Ch, kind `L`, `PLACE`, conditions 12h-15h,
+  `branch` 34h back to reserved.
+  **As built, against section 4**: the body is per outcome `db w, db
+  nmods`, the mods, its actions, `db 0, db next` - the outcome laid out as
+  a choice's tail, so `st_ttake`'s loop runs it - not `w, next, nmods`; a
+  mod's D is 1..127 (a signed byte), not 1..255; the key's NODE is outcome
+  1's node (the choice's own next), which is what makes PLACE the old
+  `branch` (its NODE) exactly; HELPED is said through `st_tleft` bit 4 and
+  `st_s_tlrn`, a learn's word's bit and buffer.
+- [x] `rrtalk.py`: source, bytes, `roll()` (`roll_weights`, `roll_key`,
+  `roll_index`, each doctorable), `ctx_new(jumps=, kills=, tier=,
+  force=)`, `--play NAME ... roll=N`, the `--check` rules (each per-choice
+  rule run per outcome), the base-odds print; `branch` and `branch_hash`
+  removed. `rrenc.py catalogue` writes `a roll` among a talk's outcomes
+  (CATALOGUE.md regenerated); `rrplay.py` plays a parley's roll with the
+  run's seed, node, lanes and kills.
+- [x] TLK (to be merged into STN): `st_troll` (302), `st_tcone` (18, the
+  one condition the mods and `st_tconds` share), `st_topnd`'s `L`,
+  `st_ttake`'s dispatch, the four conditions, `HELPED`; `st_tbranch`
+  removed. `RR_ABI` 143 -> 144. **MEASURED: TLK 17,692 -> 18,118 (+426),
+  slot M5 still 18 KB**; the topic store +352 (14,784), `REGULUS.ENC` +282
+  (18,068).
+- [x] Content on EXISTING ops: PARFED, FEDSPEED, the three bluffs (PARSCW,
+  PARGOR, PARMER), KLADUEL, SCWTIP (`takecr` before the roll), SITEDIS,
+  EVSAFE; MG2BARGE and MG5CUSTOMS re-authored as `-> ROLL PLACE`.
+- [x] Checks:
+  - **`rrtalk --selfcheck`**: round trip and the refusals. Red arms: a
+    roll not last; a mod that is an action; an outcome op a condition;
+    an outcome `take`; outcome 1 all-zero; one outcome.
+  - **`t_regulus_talk`**: every outcome of every roll played (`paths()`
+    forces each); the pick over all 256 `hi(x)` gives each outcome exactly
+    its ceil share, within one of `w x 256 / T`. **PLACE equals the old
+    `branch`** on MG2BARGE and MG5CUSTOMS for every HERE, three seeds and
+    four lane counts. Red arms: the pick's `<` written `<=`; `PLACE`
+    ignored; the help forgotten.
   - **`t_regulus_stn`** (row `regulus-hold-exact`): `st_troll` against
-    `rrtalk.roll` over 600 random states (standing, utilities, class, kills,
-    tier, HERE, NODE, JUMPS, PLACE): outcome, actions and `HELPED` equal.
-    Red arms: JUMPS not mixed; a mod tested against the wrong outcome; T = 0
-    not picking outcome 1.
+    `rrtalk.roll` over 600 random rolls and states (utilities stock and
+    fitted, class, kills, tier, HERE, seed, JUMPS, PLACE, credits, T = 0):
+    the picked outcome's actions, the help's bit and words equal. Red arms:
+    JUMPS not mixed; a mod's delta never added; T = 0 not picking outcome
+    1; a help unsaid; a class's stock utility not fitted; the kills
+    uncounted.
   - **`t_regulus_enc`** / `regulus-enc-exact`: the converted chunks round
-    trip and THE RUN'S RAM still loads within 17,488 bytes.
+    trip and the run's RAM still loads (host half run in R1; the row in
+    the final pass).
 
 ### Wave R2 - HULL, and SHIELD WITH A FIGHT (`EVT_HURT`, `RR_SIMVER` 55)
 - [ ] SPEC 20.14 and 17.14 amended: the event, `RRSL_HURT`, the docked

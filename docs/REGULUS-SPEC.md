@@ -23267,6 +23267,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `iffuel` | 08h | n | n lanes of jump fuel | RESERVED (the fuel wave) |
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
 | `canup` | 0Bh | u | a grade more of SHIP UPGRADE u exists (20.13.2, `AT ITS MAX`) | built (`RR_ABI` 109) |
+| `fitted` / `ifclass` / `iftier` / `ifkills` | 12h / 13h / 14h / 15h | U; C; b; v | a utility flies (stock too); the class is C; HERE's tier >= b; kills >= v (20.14) | built (`RR_ABI` 144) |
 | `takecr` / `givecr` | 20h / 21h | v | credits - v (floor 0) / + v (to 9,999,999) | built |
 | `takecargo` | 22h | - | the TRADE GOODS handed over: every cell of an `ITF_GOODS` item emptied (19.18.16); weapons, utilities, parts and instances stay, with their armoury entries (`rrship.hold_surrender`; the owner: *"Only cargo"*, no selection) | built |
 | `set` / `clear` | 23h / 24h | f | a talk flag | built |
@@ -23282,14 +23283,16 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `rep` | 30h | faction, delta | a faction's standing | **AMENDED: 24.11** |
 | `mission` / `mstep` | 31h / 32h | id; step | a mission begun / advanced | **AMENDED: 24.11** (`mstep` takes the talk's mission and a step) |
 | `spawn` | 33h | thing | an area thing (a pod) | RESERVED |
-| `branch` | 34h | percent, node | a branch on the RECORDED stream's draw | **AMENDED: 23.8's place-hash chance, built 24.11** |
+| `branch` | 34h | percent, node | a branch on the RECORDED stream's draw | **RETIRED (`RR_ABI` 144)**: 23.8's place-hash chance, built 24.11, is a `roll` with `PLACE` (20.14); 34h is RESERVED again |
 | `unlock` | 35h | pilot | a player pilot MET (21.6) | RESERVED |
 | `upgrade` | 36h | u | a grade of SHIP UPGRADE u granted as OUTFIT buys it, free; at its max nothing, said (20.13.2) | built (`RR_ABI` 109) |
 | `fillsub` | 39h | - | the SUB tank filled to its capacity, the fuel event over (`EVT_TALK` 3, `RRTE_FILL` 4: the GAS CLOUD's answer, 17.8.2): ENDS | built (`RR_ABI` 132, `RR_SIMVER` 53) |
+| `roll` | 3Ch | L (a length, then the body) | the choice's LAST op: two to four outcomes, one PICKED by the draw of 20.14, its actions run and its node next | built (`RR_ABI` 144) |
 
 `rrtalk.py --check` REFUSES a reserved op in a shipped talk: the reference
-plays it, the guest has no code for it until its wave. `branch` must draw
-from the simulation's own stream as an event (20.9), never `RRSV_RAND`.
+plays it, the guest has no code for it until its wave. A chance is a
+`roll` (20.14): a pure function of saved state, never `RRSV_RAND` and
+never a draw of the simulation's stream.
 
 **Talk flags** are a word of the RUN block: **`RRRN_TFLAGS`** (228, the first two
 bytes of the reserved `run_hooks` after the fuel wave's `run_stns` 204-227;
@@ -23434,7 +23437,7 @@ engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
 | `takecr`, `givecr`, `takecargo`, flags, `greet` | the RUN block, by STN (as the station's purchases) | the save carries them; a recording's flight does not need them |
 | the hold's weight after `takecargo` | `RRSL_PSTAT` -> `EVT_PSTAT` (19.13) | yes |
 | `dock` | a mode request | (no flight) |
-| `branch` (reserved) | must be an event carrying its draw | - |
+| a `roll`'s pick (20.14) | a pure function of SAVED state (seed, node, lanes crossed, the ship, kills), drawn in HOLD outside the tick; the picked outcome's ops are the rows above | the outcome's events replay; the draw is never recorded |
 
 ### 20.10 The author's guide
 
@@ -23467,8 +23470,7 @@ engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
    - **missions**: `mission`, `mstep`, `note`, `spawn` (a pod to collect),
      `ifplace`, `setplace` (a station's own once-only bit, `RRFS_SPARE`);
    - **factions** (Phase 4b): `rep` (a standing moved by a delta);
-   - **repairs and chance**: `repair`, `branch` (the RECORDED stream's
-     draw, an event - 20.9).
+   - **repairs**: `repair`. (CHANCE is the `roll`, built: 20.14.)
    A talk can name a reserved op in a file the build does not ship (a
    draft): `--check` refuses it only in a shipped one.
 7. **Hails yield the message line.** A talk runs in mode HOLD - paused,
@@ -23934,6 +23936,159 @@ and the ALT stays empty, no `RRSL_REFIT`, `RRST_DSTAT` is
 `rrship.rederive`'s and FLT flies that block once the channel closes).
 
 **Bytes**: 20.13.1's `RR_ABI` 109 paragraph counts both.
+
+### 20.14 THE ROLL: a choice with several outcomes (`RR_ABI` 144; normative: `rrtalk.roll`, `roll_weights`, `roll_key`, `roll_index`; TLK's `st_troll`)
+
+The talk-rolls plan's wave R1
+([REGULUS-TALK-ROLLS-PLAN](plans/REGULUS-TALK-ROLLS-PLAN.md) 4, 7). A
+choice can end in a ROLL: two to four OUTCOMES, each a weight, its own
+actions and its own next node, one PICKED by a draw that is a pure
+function of saved state. Outcome 1 is the intended one. The negative
+outcomes the plan names (`hurt`, `lose`, standing, a tracker) are later
+waves; R1 builds the mechanism and converts talks using the ops that exist.
+
+**The source** (`tools/rrtalk.py`'s docstring):
+
+    choice NO DEAL -> ROLL
+    roll 192 [+48 iftier 4] -> REFUSED
+    roll 64 [+64 ifkills 10] [+32 ifclass MASTIFF] -> BLINKED
+
+    choice SEARCH THE HOLD -> ROLL PLACE
+    roll 102 -> FOUND
+    roll 154 -> EMPTY
+
+    choice HELP : need MEDICINE 2 -> ROLL
+    roll 208 : givecr 300 -> SAVED
+    roll 48 -> LATE
+
+- `-> ROLL [PLACE]` ends the choice line; the next 2..4 lines are its
+  `roll` lines. `roll W [MOD] [MOD] [: ACTIONS] -> NODE|END`: W 0..255; a
+  MOD is `[+D COND ARGS]` or `[-D COND ARGS]`, D 1..127, at most two an
+  outcome, COND any built CONDITION (01h-1Fh); ACTIONS are actions only and
+  may END the talk as a choice's may.
+- The choice's own ops keep their meaning: its conditions grey it, its
+  actions run BEFORE the roll whatever the outcome (the credits SCWTIP's
+  BUY THE BEARING spends to try).
+
+**The bytes.** One action, **`roll` 3Ch**, operand kind **`L`**
+(`rrtk_olen` 0FFh: a length byte, then that many bytes). It is the
+choice's LAST op, and the choice keeps its `db 0, db next` tail with next
+= outcome 1's node, so a reader that skips the roll has a legal edge:
+
+    db 3Ch, db len                      ; len: the body's bytes, <= 255
+    db n | PLACE                        ; n 2..4, PLACE 80h (RRTK_RPLACE)
+    ; per outcome:
+    db w, db nmods                      ; the base weight, 0..2 mods
+      ; per mod: db delta (signed), the CONDITION's op and operands
+    ...its actions..., db 0, db next    ; as a choice's tail
+    ; the choice's own tail:
+    db 0, db next                       ; next = outcome 1's node
+
+An outcome is laid out as a choice's op list and tail, so the guest runs
+the picked one's actions through `st_ttake`'s own loop and takes its next.
+(The plan's draft put `next` before `nmods`; as built it is the tail, which
+is what made the loop reuse free.)
+
+**The draw** (normative, `rrtalk.roll`; `st_troll` held to it byte for
+byte by `t_regulus_stn`):
+
+    w[i] = clamp(base[i] + sum(delta of each mod of i whose COND holds), 0, 255)
+    T    = sum(w)                                   (0 .. 1020)
+    k    = HERE << 8 | N          ; RRRN_NODE; N outcome 1's node id (the
+                                  ; choice's own next) in its topic or chunk
+    if not PLACE: k ^= RRRN_JUMPS << 3              ; the board's mix
+    t    = (hi(in_hash(k)) x T) >> 8                (0 .. T-1)
+    the first i with t < w[0] + .. + w[i];  T = 0: outcome 1
+
+Each outcome takes exactly `ceil(acc_i x 256 / T) - ceil(acc_(i-1) x 256 /
+T)` of the 256 dice bytes, within one of `w x 256 / T`
+(`t_regulus_talk` counts it). `in_hash` is the routine the board and the
+intel use (`rrhops.inc`). `RRRN_JUMPS` (lanes crossed) is saved and moves
+only at a lane crossing, so CONTINUE, a re-opened talk and a quit before a
+save all roll the same; a later visit can differ. Two rolls whose outcome
+1 is the same node id share a draw in one visit - accepted.
+
+**`PLACE` is the retired `branch`, bit for bit.** With two outcomes whose
+weights sum to 256, `t = hi(x)`, and the key's node is outcome 1's - the
+old `branch P NODE`'s NODE - so outcome 1 is taken exactly when
+`hi(in_hash(HERE << 8 | NODE)) < P`. MG2BARGE (102/154) and MG5CUSTOMS
+(128/128) were re-authored as `-> ROLL PLACE` and keep their facts for
+every HERE, seed and lanes crossed (`t_regulus_talk`). **`branch` 34h is
+retired**: its code is RESERVED again (24.11 amended), `st_tbranch` and
+`rrtalk.branch_hash` are gone.
+
+**HELPED.** When the picked outcome carries a `fitted U` mod with a
+positive delta whose condition held, the first such U is SAID in the foot
+strip of the node the talk goes to: `COURSER HELPED` (`st_s_tlrn`,
+`st_tleft` bit 4 - a learn's word's bit, with the same precedence:
+LEFT, then AT ITS MAX, then the word). The name is the utility item's
+(`util + RRTK_UITEM`, 30), 10 cells, so the phrase fits the strip.
+
+**Four new CONDITIONS**, usable as a choice's own conditions too:
+
+| op | code | operands | true when | grey reason |
+|---|---|---|---|---|
+| `fitted U` | 12h | U (a utility by name, `rrtalk.UTILS`) | a utility slot flies U: `RRSH_UTIL`'s byte, its 0 the class's stock (`rd_cutil`, as `rrship.util_ids`) | `NOT FITTED` |
+| `ifclass C` | 13h | C (a class by name, `rrtalk.CLASSES`) | `RRSH_CLASS` is C | `WRONG SHIP` |
+| `iftier N` | 14h | b | HERE's danger tier >= N (`ms_tier`) | `NOT HERE` |
+| `ifkills N` | 15h | v | `RRRN_KILLS` >= N | `NOT NOW` |
+
+**`--check` refuses** (each with a red arm in `--selfcheck`): a roll not
+the choice's last op, or two; fewer than 2 or more than 4 outcomes; the
+choice's next not outcome 1's; an action that ENDS the talk before the
+roll; more than two mods; a mod that is not a condition, or a reserved
+one; a delta outside 1..127; an outcome op that is a condition or a roll;
+an outcome `take` (an outcome cannot be greyed: the need goes on the
+choice); outcome 1 with base 0 and no positive mod; a body past 255 bytes.
+Every per-choice rule (an ending `give` needs its `room`, a `mission`
+needs its `canmsn`, ...) runs once per outcome, on the choice's ops with
+that outcome's actions and next, and the graph walk takes every outcome's
+node as an edge. `--check` prints each roll's base odds;
+`--play NAME 3 roll=2 1` forces an outcome; `rrenc.py catalogue` writes
+`a roll` among a talk's outcomes; the playbot (`tools/rrplay.py`) plays a
+parley's roll with the run's own seed, node, lanes and kills.
+
+**The talks that roll** (R1, existing ops only): PARFED's CONTEST IT
+(APPEAL, or UPHELD +64 with FEDS standing 2), FEDSPEED's THE SIGN IS
+HIDDEN (likewise WAIVED), the three bluffs - PARSCW's NO DEAL (REFUSED +48
+at tier 4, or BLINKED +64 at ten kills and +32 in a MASTIFF), PARGOR's
+REFUSE (HAZARD or WAIVED) and PARMER's I WILL NOT MOVE (REFUSED or
+YIELDED) - KLADUEL's WE DUEL (the fight, or BOAST +80 at twelve kills),
+SCWTIP's BUY THE BEARING (the site, or STALE: the credits are spent
+either way), SITEDIS's HELP (SAVED and paid, or LATE), EVSAFE's TAKE THE
+BOX (the REPRIEVE, or HOLLOW), and MG2BARGE's and MG5CUSTOMS's PLACE rolls.
+
+**The page**: no new drawing. An outcome's node is a node; the choice row
+shows no odds.
+
+**Determinism and versions.** `RR_ABI` 143 -> **144** (an op, an operand
+kind, four conditions, `branch` retired). **`RR_SIMVER` does not move**:
+the draw reads only SAVED state (the seed, `RRRN_NODE`, `RRRN_JUMPS`, the
+ship record, kills, credits, the node table's tier) and runs in mode HOLD,
+outside the tick, so it never enters a recording; what an outcome does to
+the simulation rides the ops that already ride `EVT_TALK` (`fight`,
+`leave`, `fillsub`; 20.9). **`GENVER` does not move**: nothing generated
+reads a roll. **No save version**: there is no new stored state.
+
+**Bytes (MEASURED, `rrbudget`).** TLK (slot M5) **17,692 -> 18,118 (+426)**:
+`st_troll` 302, its data 23 (` HELPED` and the weights' scratch),
+`st_tcone` 18 (one condition, shared by `st_tconds` and the mods), the
+four conditions in `st_tcond`, `st_topnd`'s `L`, the reason table's four
+words; `st_tbranch` and its dispatch gone. The slot stays **18 KB** (314
+bytes idle). The topic store 14,432 -> **14,784** (+352, under its 15 KB);
+`REGULUS.ENC` 17,786 -> **18,068** (+282). A package module: kern_mega
+carries the same bytes, no `PKG_MEGA` arm.
+
+**Checks**: `rrtalk.py --check` / `--selfcheck` (six roll red arms);
+`t_regulus_talk` (every outcome of every roll played; the draw's exact
+spread, red arm `<=`; PLACE as the old branch for every HERE and lanes
+crossed, red arm the lanes mixed into a PLACE roll; the board roll's lanes
+re-roll; the mods' weights; HELPED, red arm a help forgotten);
+`t_regulus_stn` (`st_troll` against `rrtalk.roll` over 600 random rolls
+and states - the picked outcome's actions, the help's bit and words; red
+arms: the lanes not mixed, a mod's delta never added, T = 0 not outcome
+1, a help unsaid, a class's stock utility not fitted, the kills
+uncounted); `t_regulus_budget` (TLK's byte ratchet at 18,118).
 
 ## 21. The factions: who holds the lanes, who flies, who talks (`RR_ABI` 101, `RR_SIMVER` 43, `GENVER` 3, `GALVER` 2; the areas, the features and the galaxy scan `GENVER` 6, `GALVER` 3, `RR_ABI` 104; the fuel odds `GENVER` 7)
 
@@ -26623,7 +26778,7 @@ reserved with their meaning pinned here.
 |---|---|---|---|
 | `spawn T` | 33h | thing (1) | T = 0: a POD (as a kill's, 19.10); T = 1: THE ENCOUNTER'S SHIP (its record's `ER_SPAWN`, `ER_SHIP`, `ER_SFAC`, profile), written as the spawn record (`NVB_SPAWN`, 11 bytes) through a new link byte `RRSL_ENC` (SCENE's RRSL, after `RRSL_PGB` 59: `RRSL_SIZE` 60 -> 62, with a pad) for NAV's next tick to take, as the PIRATE's is. A run-block edit: LOST (23.5.7) |
 | `note N` | 2Eh | id (1) | N below 80h: NAV's RF note N (the `RF_*` numbers, 17.8.2's among them); from 80h: the chunk's NOTE entry N - 80h (a kind-2 entry of the chunk, its text on the message line) |
-| `branch P NODE` | 34h | percent (1), node (1) | goes to NODE when `hash(gseed, node, poi) & 255 < P`, else on: a CHANCE that is a pure function of the place, NO draw of any stream (so the talk's path is the same every time the place is met - and it is met once). **This amends 20.5 and 20.9**, which reserved `branch` as a draw of the recorded stream; a talk is in a LOST segment anyway (23.5.7), so a draw would buy nothing |
+| `branch P NODE` | 34h | percent (1), node (1) | **RETIRED at `RR_ABI` 144: a `roll` with `PLACE` (20.14) is this test bit for bit; 34h is reserved again.** Was: goes to NODE when `hash(gseed, node, poi) & 255 < P`, else on: a CHANCE that is a pure function of the place, NO draw of any stream (so the talk's path is the same every time the place is met - and it is met once). **This amends 20.5 and 20.9**, which reserved `branch` as a draw of the recorded stream; a talk is in a LOST segment anyway (23.5.7), so a draw would buy nothing |
 | `iffuel n` | 08h | n | a CONDITION, re-pinned from jump fuel to SUBSPACE fuel (17.8.1's `sfuel`): `sfuel` >= n |
 | `takefuel n` | 2Bh | n | `sfuel` -= min(n, `sfuel`) (re-pinned likewise) |
 | `givefuel n` | 2Ch | n | `sfuel` += n, at most `scap` - the GAS CLOUD's and a tanker ship's |
@@ -27794,7 +27949,7 @@ reader calls; the station core reads the byte itself (it carries no
 | `ifboard N` | 11h | b | C | (M4) the board has an offer N (1..3) (`NOTHING POSTED`) |
 | `board N` | 3Ah | b | E | (M4) offer N the pending offer, the talk on to its OFFER talk (24.9) |
 | `unbar` | 3Bh | | E | (M4R) the speaking station's faction's standing set to `REP_BAR + 1` - the FINE's clearing (24.10); no station faction (0, past 6): nothing |
-| `branch P NODE` | 34h | b, b | E | 23.8's place-hash chance: when `hi(in_hash(HERE << 8 \| NODE)) < P` (HERE the run's node, NODE the target's id in its chunk; `rrtalk.branch_hash`) the talk goes on to NODE instead of the choice's own next - END included. NODE is written by name and counts as an edge for the graph walk |
+| `branch P NODE` | 34h | b, b | E | **RETIRED at `RR_ABI` 144** (20.14: `-> ROLL PLACE` with outcome 1 NODE weighing P and outcome 2 the choice's next weighing 256 - P is the same test; MG2BARGE and MG5CUSTOMS so re-authored; the code reserved again). Was: 23.8's place-hash chance: when `hi(in_hash(HERE << 8 \| NODE)) < P` (HERE the run's node, NODE the target's id in its chunk; `rrtalk.branch_hash`) the talk goes on to NODE instead of the choice's own next - END included. NODE is written by name and counts as an edge for the graph walk |
 | MCARGO | resource 0FDh | | | the talk's mission's crate `I_MSN<slot>` for `has`/`need`/`room`/`give`/`take`; no mission: `has` false, `give`/`take` nothing; `give` sets CARGO |
 | `has`/`take JFUEL n` | | | | jump fuel in lanes, `JF_LANE` units a lane, as `give JFUEL` (22.10) |
 
@@ -27805,7 +27960,9 @@ scaled by the giver's tier (`st_tmopen`). Built in M2: every op above
 (`ifrep` and `rep` are M4R's in meaning, their code is in), MCARGO and
 JFUEL's `has`/`take`.
 Codes 0Fh and 10h are `canmsn`'s other greys, never written as ops. Free
-codes after this: 12h-1Fh and 3Ch on. **Tokens** (M4): `{B1}` `{B2}`
+codes after this: 12h-1Fh and 3Ch on (since `RR_ABI` 144, 20.14: 12h-15h
+the roll's conditions and 3Ch `roll` taken, 34h free again - 16h-1Fh, 34h
+and 3Dh on). **Tokens** (M4): `{B1}` `{B2}`
 `{B3}` (6, 7, 8) the board's offers (24.9), 22 cells.
 
 ### 24.12 The hold (BUILT M1; 19.4 and 20.5 AMENDED)
