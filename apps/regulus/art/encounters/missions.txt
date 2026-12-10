@@ -382,7 +382,7 @@ text A TRACKING BEACON KEYED TO OUR VAULT. HOW... THOUGHTFUL. YOU MAY
 text TURN IT IN, WITH THE GUILD'S THANKS, OR WE MAY NOT HAVE SEEN IT.
 choice TURN IT IN : need MCARGO 1; mstep fail; givecr 200; rep MERIDIAN 2; rep ORG -2 -> THANKS
 choice YOU SAW NOTHING, {1} : ifcr $1; has MCARGO 1; takecr $1; take MCARGO 1; mstep 2 -> GONE
-choice DUMP IT AND GO : mstep fail; rep ORG -1 -> END
+choice DUMP IT AND GO : mstep fail; rep ORG -1; track -> END
 
 node THANKS
 who station

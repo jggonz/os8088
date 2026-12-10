@@ -22,7 +22,7 @@ do, read off its ops - *flavour* when none.
 | 3 | CORE | `ENCCOM` | - | ARRIVE (at once) | comet | NONE | - | 0 / 0 | - | jump fuel |
 | 4 | CORE | `ENCSURV` | MERIDIAN | ARRIVE | planet | CIVIL-FIGHTS | the faction's | 90 / 0 | - | cost: credits, intel |
 | 5 | HAILS | `ENCTRAD` | MERIDIAN | SHORT | any | CIVIL | the faction's | 150 / 110 | - | cost: credits, jump fuel |
-| 6 | HAILS | `ENCPATR` | THE FEDS | SHORT | any | HOLD | the faction's | 40 / 0 | - | cost: credits, a fight |
+| 6 | HAILS | `ENCPATR` | THE FEDS | SHORT | any | HOLD | the faction's | 40 / 0 | - | a roll, cost: a theft, cost: credits, cost: ammunition, a fight |
 | 7 | HAILS | `ENCPROS` | GORSE CO | SHORT | belt, wreck, comet | CIVIL-FIGHTS | the faction's | 60 / 0 | V0 | cost: food, credits, a site |
 | 8 | SKIES | `EVFLARE` | - | ARRIVE (at once) | sun | NONE | - | 0 / 0 | - | subspace fuel |
 | 9 | SKIES | `EVCORONA` | - | ARRIVE (at once) | sun | NONE | - | 0 / 0 | - | subspace fuel |
@@ -31,7 +31,7 @@ do, read off its ops - *flavour* when none.
 | 12 | SKIES | `EVRING` | - | ARRIVE (at once) | planet | NONE | - | 2 / 0 | - | goods: ICE |
 | 13 | SKIES | `EVGIANT` | - | ARRIVE (at once) | planet | NONE | - | 0 / 0 | - | subspace fuel |
 | 14 | SKIES | `EVGHOST` | - | ARRIVE (at once) | nebula | NONE | - | 0 / 0 | - | a site |
-| 15 | SKIES | `EVSTORM` | - | ARRIVE (at once) | nebula | NONE | - | 0 / 0 | - | cost: subspace fuel, a roll, cost: hull |
+| 15 | SKIES | `EVSTORM` | - | ARRIVE (at once) | nebula | NONE | - | 0 / 0 | - | cost: subspace fuel, a roll, cost: hull, cost: a jam |
 | 16 | SKIES | `EVTAIL` | - | ARRIVE (at once) | comet | NONE | - | 0 / 0 | - | intel |
 | 17 | SKIES | `EVHERMIT` | - | ARRIVE (at once) | comet | NONE | - | 30 / 0 | - | cost: food, credits |
 | 18 | DEBRIS | `EVMINES` | - | SHORT (at once) | gate, belt, beacon, wreck | NONE | - | 0 / 0 | - | cost: subspace fuel, a roll, cost: hull, cost: jump fuel |
@@ -43,7 +43,7 @@ do, read off its ops - *flavour* when none.
 | 24 | DEBRIS | `EVNOTICE` | - | ARRIVE (at once) | gate | NONE | - | 0 / 0 | - | intel |
 | 25 | GUILD | `MERCOUR` | MERIDIAN | SHORT | any | CIVIL | wren | 50 / 0 | V0 | cost: subspace fuel, credits |
 | 26 | GUILD | `MERAUDIT` | MERIDIAN | SHORT | any | HOLD | lantern | 25 / 40 | - | cost: credits |
-| 27 | GUILD | `MERSEER` | MERIDIAN | SHORT | any | CIVIL | pilgrim | 30 / 0 | - | cost: credits, intel |
+| 27 | GUILD | `MERSEER` | MERIDIAN | SHORT | any | CIVIL | pilgrim | 30 / 0 | - | cost: credits, intel, a roll, cost: a tracker |
 | 28 | GUILD | `MERCRATE` | MERIDIAN | ARRIVE | planet | CIVIL | bulker | 40 / 1 | - | cost: credits, goods: CIRCUITS |
 | 29 | GUILD | `MERPURSE` | MERIDIAN | SHORT | any | CIVIL | liner | 120 / 0 | - | cost: credits, item: GOVERNOR |
 | 30 | MINE | `GORSAFE` | GORSE CO | ARRIVE | belt | HOLD | warden | 30 / 0 | - | cost: credits, a fight |
@@ -57,7 +57,7 @@ do, read off its ops - *flavour* when none.
 | 38 | LOCAL9 | `SCWPRIEST` | SCALLYWAGS | SHORT | any | HOLD | jerrycan | 140 / 0 | - | cost: credits, item: PRIESTHOLE |
 | 39 | TOLLS | `FEDFORM` | THE FEDS | ARRIVE (at once) | sun | NONE | - | 20 / 0 | V0 | credits |
 | 40 | TOLLS | `FEDCENS` | THE FEDS | SHORT | any | HOLD | picket | 15 / 0 | V0 | credits, a fight |
-| 41 | TOLLS | `FEDSPEED` | THE FEDS | SHORT | gate | HOLD | cutter | 30 / 45 | - | cost: credits, a roll, cost: standing, a fight |
+| 41 | TOLLS | `FEDSPEED` | THE FEDS | SHORT | gate | HOLD | cutter | 30 / 45 | - | cost: credits, cost: a debt, a roll, cost: standing, a fight |
 | 42 | TOLLS | `FEDREPR` | THE FEDS | SHORT | any | HOLD | frigate | 130 / 0 | - | cost: credits, item: REPRIEVE |
 | 43 | PROGRAMME | `ORGSURV` | THE ORG | SHORT | any | HOLD | atlas | 20 / 0 | V0 | credits |
 | 44 | PROGRAMME | `ORGSAMP` | THE ORG | SHORT | any | HOLD | bigbox | 50 / 2 | - | goods: LUXURIES, cost: credits |

@@ -650,10 +650,26 @@ def build_set(sd, path=None, base=None, drafts=False):
                      flags, prefix=base, names=names), recs + mrecs
 
 
+def corpus_pinch(sets=SETS, cap=None):
+    """(REGULUS-SPEC 20.16.4) STOLEN is RARE: the talks with a `pinch` in the
+    whole corpus - the topic store (rrtalk.load) and every set - more than
+    rrtalk.PINCH_MAX (`cap`) refused. -> the names"""
+    import rrtalk as R
+    names = R.pinch_talks(R.load())
+    for sd in sets:
+        names += R.pinch_talks(set_talks(sd))
+    why = R.pinch_bad(names, R.PINCH_MAX if cap is None else cap)
+    if why:
+        raise SystemExit('rrenc: ' + why)
+    return names
+
+
 def ship_pack(sets=SETS):
     """REGULUS.ENC as the build ships it: THE BASE SET first (23.15.1), then
     SETS, every chunk packed against the base. Deterministic: the same
-    library, store talks and sets make the same bytes"""
+    library, store talks and sets make the same bytes - and (20.16.4) no
+    more than two talks of the corpus `pinch`"""
+    corpus_pinch(sets)
     base = base_build()
     return pack_build([base_set(base)] + [build_set(sd, base=base)[0] for sd in sets])
 
@@ -2053,7 +2069,10 @@ def talk_outcomes(path):
                  'site': 'a site', 'upgrade': 'an upgrade', 'fight': 'a fight',
                  'givefuel': 'subspace fuel', 'fillsub': 'subspace fuel',
                  'takefuel': 'cost: subspace fuel', 'hurt': 'cost: hull',   # (20.15)
-                 'drain': 'cost: shields', 'rep': None}.get(a[0])
+                 'drain': 'cost: shields', 'rep': None,
+                 'track': 'cost: a tracker', 'jam': 'cost: a jam',      # (20.16)
+                 'debt': 'cost: a debt', 'pinch': 'cost: a theft',
+                 'unrack': 'cost: ammunition'}.get(a[0])
             if a[0] == 'give' and len(a) > 1:
                 k = ('jump fuel' if a[1] == 'JFUEL' else
                      'goods: ' + a[1] if a[1] in GOODS_WORDS else

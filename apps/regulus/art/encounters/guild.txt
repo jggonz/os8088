@@ -66,7 +66,15 @@ text THE NEXT SYSTEMS HOLD PROFIT. OR PERIL. THE READING WAS SMUDGED.
 para
 text A CLEAN COPY IS {0} CREDITS.
 choice BUY IT, {0} CR : ifcr $0; canlearn prices near 1; takecr $0; learn prices near 1 -> READ
-choice I'LL RISK IT : leave -> END
+choice I'LL RISK IT -> ROLL
+roll 176 : leave -> END
+roll 80 : track -> MARKED
+
+node MARKED
+who pilot
+text AS YOU WISH. THE GUILD HAS TAGGED YOUR HULL WITH A ROUTE BEACON, FOR
+text YOUR OWN SAFETY. EVERY RAIDER IN THE SYSTEM CAN NOW READ IT TOO.
+choice CHARMING : leave -> END
 
 node READ
 who pilot
