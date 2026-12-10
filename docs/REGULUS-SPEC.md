@@ -28089,14 +28089,34 @@ that faction, when s > 0:
     v'' = v' + v' x s / 64           (s = +15: +23%)
 
 never for a negative or neutral standing (a cost is never discounted by
-it: a cost is simply not marked). **Standing is not built yet**: NAV's
-`ne_rep` is the ONE read, and it answers 0 - marked in the source *NEUTRAL
-UNTIL STANDING LANDS* - so no reward moves today. When the missions wave
-adds `RRRN_STAND` (REGULUS-MISSIONS-PLAN 5.2, 6 bytes, -16..+15) `ne_rep`
-becomes its read and nothing else changes. `t_regulus_encmod` holds the
-nudge with `ne_rep` doctored to +15 and watches it go red against a model
-with none. Authoring: the record's `rew` (`REW_V0` 1, `REW_V1` 2) in
-`rrenc.SETS`.
+it: a cost is simply not marked). **Standing is BUILT** (the owner,
+2026-12-10: *"Hook in standing."*): NAV's `ne_rep` is the ONE read - AL a
+faction -> AL the run's `RRRN_STAND[F-1]` (24.10, signed, -16..+15) for a
+faction 1..6, 0 for none and for a faction past 6 (a mission step's
+`0FEh` giver / `0FFh` rival: no step carries a reward bit, so nothing is
+lost by not resolving it; `rrmsn`'s step builder writes bits 5-6 as 0).
+It reads through DS, not `ms_stand`'s ES, because ES is the record's at
+the fire. +12 bytes of NAV (`ne_rep` 3 -> 15, `xlat` on the run's six
+bytes); no layout or contract moves, so no `RR_ABI`; the fire is NAV's
+talk values, not the recorded stream or the generator, so no
+`RR_SIMVER` / `RR_GENVER`. `rrenc.fire_values` asks the model's standing
+of a faction 1..6 only. `t_regulus_encmod` (`regulus-enc-exact`) pokes six
+DIFFERENT standings (+15, -16, +7, -1, +12, +3) into the run and holds
+every fire of three galaxies to `fire_values` with them; its red arms are
+`ne_rep`'s old neutral body (`xor al, al`) and its `dec al` made a no-op
+(faction F reading F + 1's byte), each parting the guest from the model.
+Authoring: the record's `rew` (`REW_V0` 1, `REW_V1` 2) in `rrenc.SETS`.
+
+**23.16.2.1 NEGATIVE STANDING - PROPOSED, NOT BUILT.** A standing below 0
+moves no encounter today: the nudge is one-sided by the rule above, and
+the pick and the spawn profile do not read standing at all. Two readings
+are consistent with 24.10's prices and docking, and either is the owner's
+to take against play: (a) a reward SHRINKS symmetrically, v'' = v' + v' x
+s / 64 for s < 0 too (-25% at -16; `ne_scale` takes the magnitude and
+subtracts, a few bytes); (b) at or under `REP_BAR` a record of that
+faction whose spawn is `SP_HOLD` (the parley) fires as `SP_FIGHT` - the
+faction shoots rather than hails. (b) changes what a fire SPAWNS, so its
+model and `t_regulus_encmod`'s spawn check move with it. Neither is built.
 
 **23.16.3 SUBSPACE FUEL ops** (23.8's table, now built in TLK and rrtalk):
 `iffuel n` (08h, a condition: `sfuel` >= n), `takefuel n` (2Bh: `sfuel` -=
@@ -28232,8 +28252,8 @@ RAM against `ram_load`, byte for byte) is the row that goes red without it
 
 **23.17.4 Not in the fifty.** No `ROUTE` intercept (23.16.4); no hull
 damage; no mission hooks (`canmsn`, `rep`, `branch` are the missions'
-talks'). `ne_rep` still answers 0 though `RRRN_STAND` exists since `RR_ABI`
-138 - its read is one wave's decision, not content's.
+talks'). `ne_rep` read 0 until 2026-12-10, when it took `RRRN_STAND`
+(23.16.2) - one wave's decision, not content's.
 
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 

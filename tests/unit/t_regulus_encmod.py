@@ -24,6 +24,9 @@ SELFTEST door (DH 1, then DH 2 a node's system):
     CIVIL + FIGHTS, the parley's HOLD); a second tick at the same place
     nothing; LEAVING AND COMING BACK (HERE away and back) nothing; a place
     with no record nothing at all;
+  * THE STANDING (23.16.2): with six different standings poked into the
+    run's RRRN_STAND, every fire's rewards are rrenc.fire_values' nudge;
+    ne_rep's old neutral body and its faction off by one each go red;
   * THE SHORT INTERCEPT: ne_arm at a departure arms only a SHORT record's
     destination; ne_stand does not fire outside the stand-off and fires
     inside it (the bit, the ship); an abort's drop-out disarms;
@@ -258,17 +261,26 @@ def entries(m, seeds):
     return bad, n, hits
 
 
-def fires(m, seeds, standing=lambda f: 0):
+NUDGED = [0]                    # rewards fires() saw a standing move
+
+
+def fires(m, seeds, standing=None, stand=bytes(6)):
     """every place with an entry, arrived at: the fire; again, nothing. The
     values NE carries are rrenc.fire_values' (23.16): scaled by the node's
-    tier, a reward nudged by `standing` - what NAV's ne_rep answers"""
+    tier, a reward nudged by the run's STANDING - `stand`, poked into
+    RRRN_STAND (24.10) for ne_rep to read; `standing` the MODEL's (default:
+    `stand`'s own, signed)"""
+    if standing is None:
+        standing = lambda f: struct.unpack("<b", stand[f - 1:f])[0]    # noqa: E731
     bad, n, ships, talks, nothing = [], 0, 0, 0, 0
+    NUDGED[0] = 0
     for gs in seeds:
         g = G.galaxy(gs)
         rl = pool_of(gs, g)
         pool = rl["pool"]
         for nd in range(len(g["nodes"])):
             sy, pois = run_up(m, gs, nd)
+            m.poke(RUN + K["RRRN_STAND"], bytes(stand))
             for i, p in enumerate(pois):
                 want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0, pois=pois)
                 m.poke(VMAP + 2 * nd, b"\0\0")
@@ -293,6 +305,7 @@ def fires(m, seeds, standing=lambda f: 0):
                 st = NES_SHIP if r["spawn"] else NES_TALK
                 exp = [st, want, i, r["trig"] | r["flags"], i, r["node"]]
                 vw = E.fire_values(r, sy[13], sy[14], standing)
+                NUDGED[0] += vw != E.fire_values(r, sy[13], sy[14])
                 if list(ne[:6]) != exp or struct.unpack("<HH", ne[6:10]) != vw:
                     bad.append("%s: NE %s, want %r v %d %d" % (where, ne[:10].hex(), exp, vw[0], vw[1]))
                     return bad, n, ships, talks, nothing
@@ -506,22 +519,35 @@ def main():
           "bit, LOST, NE, the chunk (NE_CHK) and the spawn record the record's; again, and away and "
           "back, nothing; %d places with no record untouched" % (n, ships, talks, none_),
           "REGULUS-SPEC 23.5.5, 23.14.4: " + "; ".join(bad))
-    # (23.16) THE VALUES: the tier's scale is in every fire above; a reward
-    # NUDGED by standing - ne_rep (neutral, 0, until the missions' standing
-    # lands) doctored to answer +15 (mov al, 15: B0 0F) - as fire_values says
+    # (23.16.2) THE VALUES: the tier's scale is in every fire above (the
+    # run's standing 0); a reward NUDGED by the run's STANDING - ne_rep
+    # reading RRRN_STAND (24.10) - as fire_values says, with every faction's
+    # byte a different value, positive and negative (a negative one moves
+    # nothing). RED ARMS: ne_rep's old NEUTRAL body (xor al, al; ret) and
+    # its `dec al` made a no-op (faction F reading F + 1's byte) each part
+    # the guest from the model
+    STAND = struct.pack("<6b", 15, -16, 7, -1, 12, 3)
     rw = sum(1 for r in pool_of(seeds[0], G.galaxy(seeds[0]))["pool"] if r["rew"])
+    bad = fires(m, seeds[:3], stand=STAND)[0]
+    check(not bad and NUDGED[0], "THE STANDING (ne_rep reads RRRN_STAND): %d fired rewards nudged "
+          "by the run's standing with their faction exactly as rrenc.fire_values does (%d "
+          "loaded records carry a reward)" % (NUDGED[0], rw),
+          "REGULUS-SPEC 23.16.2: " + "; ".join(bad))
     off = m.L["ne_rep"]
-    if check(m.img[off:off + 3] in (b"\x30\xC0\xC3", b"\x32\xC0\xC3") and rw,
-             "ne_rep answers 0 (STANDING not landed: xor al, al) and %d loaded records carry "
-             "a reward" % rw, "no standing arm", got=m.img[off:off + 3].hex()):
-        st15 = I.Mod("rrnav", patch=(("ne_rep", 0, b"\xB0\x0F"),))
-        spine(st15, lst)
-        st15.verb(K["RRV_INIT"])
-        bad = fires(st15, seeds[:2], lambda f: 15)[0]
-        check(not bad, "a standing of +15 (ne_rep doctored) nudges every REWARD as "
-              "rrenc.fire_values does", "REGULUS-SPEC 23.16.2: " + "; ".join(bad))
-        check(fires(st15, seeds[:2])[0], "RED ARM: that nudge parts the guest from a model "
-              "with no standing", "if not, the reward's nudge is checked by nothing")
+    k = m.img.find(b"\xFE\xC8", off, off + 8)
+    neutral = I.Mod("rrnav", patch=(("ne_rep", 0, b"\x30\xC0\xC3"),))
+    spine(neutral, lst)
+    neutral.verb(K["RRV_INIT"])
+    check(fires(neutral, seeds[:3], stand=STAND)[0], "RED ARM: ne_rep NEUTRAL again (xor al, al) "
+          "parts the guest from a model with the run's standing",
+          "if not, the standing's read is checked by nothing")
+    if check(k > 0, "ne_rep's dec al (FE C8)", "no off-by-one arm"):
+        off1 = I.Mod("rrnav", patch=(("ne_rep", k - off, b"\x90\x90"),))
+        spine(off1, lst)
+        off1.verb(K["RRV_INIT"])
+        check(fires(off1, seeds[:3], stand=STAND)[0], "RED ARM: ne_rep's faction off by one "
+              "(dec al a no-op) parts the guest from the model",
+              "if not, WHICH faction's byte is read is checked by nothing")
     # RED ARM: the tier's scale blinded (add bx, 4: 83 C3 04 -> 83 C3 00 and
     # every value x tier / 4) parts the fire from fire_values
     off = m.L["ne_scale"]
