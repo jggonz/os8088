@@ -1,0 +1,96 @@
+# Regulus Run - MISSION 7 (BUILT, set MISSIONS B, id 20): GORSE CO, "DEAD
+# AIR" - an IN-SYSTEM SCAN at a MISSION SITE (the beacon, model 18), marked
+# on the SYSTEM map from the moment it is accepted, paid on the spot. A
+# ROLL whose good outcome a MASTHEAD raises (HELPED), with a scratch and a
+# fried utility as its bad ones, beside a safe, cheaper choice.
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   H  MISSION  type SCAN, BOARD (STATION), GORSE CO's stations, tiers 0-7,
+#               weight 14, in-system; name "DEAD AIR"; offer MG7OFFER;
+#               V0 260 (pay), V1 120 (the log's copy)
+#   S1 STEP     ARRIVE, at once; WHERE here; a MISSION SITE, model 18 (the
+#               beacon); classes SUN, PLANET, BELT (24.4.5's fallback when
+#               the site table is full); talk MG7BCN
+#
+# OUTCOMES (ALIGN THE DISH: AWAKE 156 [+60 MASTHEAD], ARC 64 hurt 12%,
+# FRIED 36 jam ANY)
+#   aligned, any outcome   260 CR scaled, GORSE +1                       (DONE)
+#   the log copied         120 CR scaled                                 (DONE)
+#   left dark              GORSE -1                                    (FAILED)
+#   leave the system       FAILED (in-system)
+
+talk MG7OFFER
+
+node OFFER
+who station
+text {NAME} DISPATCH, GORSE CO. OUR SURVEY BEACON HAS GONE QUIET. A
+text QUIET BEACON IS BROKEN OR LISTENING. WE LIKE NEITHER.
+para
+text IT IS ON YOUR MAP. {0} CR TO GET IT TALKING.
+choice I'LL FIX IT : canmsn 0; mission 0 -> TAKEN
+choice IS IT DANGEROUS? -> DANGER
+choice NOT TODAY -> END
+
+node DANGER
+who station
+text THE DISH HOLDS A CHARGE. THE SAFETY BOARD SAYS DO NOT TOUCH IT. THE
+text SAFETY BOARD HAS NEVER HAD A QUOTA.
+choice I'LL FIX IT : canmsn 0; mission 0 -> TAKEN
+choice NOT TODAY -> END
+
+node TAKEN
+who station
+text GOOD. IT IS AT {PLACE}. DAYS WITHOUT AN INCIDENT: 0. LET'S KEEP
+text IT A ROUND NUMBER.
+choice ON MY WAY -> END
+
+talk MG7BCN
+
+node BEACON
+who none
+title THE QUIET BEACON
+text THE BEACON HANGS DARK, ITS DISH OUT OF TRUE.
+para
+text ALIGNING THE DISH WILL WAKE IT, BUT THE CHARGE MAY FIND THE HULL
+text OR FRY A UTILITY. COPYING THE LOG IS SAFE, AND PAYS LESS.
+choice ALIGN THE DISH -> ROLL
+roll 156 [+60 fitted MASTHEAD] -> AWAKE
+roll 64 : hurt 12 -> ARC
+roll 36 : jam ANY -> FRIED
+choice COPY THE LOG -> COPIED
+choice LEAVE IT DARK : mstep fail; rep GORSE -1 -> DARK
+
+node AWAKE
+who none
+title THE QUIET BEACON
+text THE DISH SWINGS TRUE AND THE BEACON SINGS. DISPATCH WIRES YOUR FEE,
+text AND A NEW NUMBER FOR THE BOARD: 1.
+choice ONWARD : mstep done; givecr $0; rep GORSE 1 -> END
+
+node ARC
+who none
+title THE QUIET BEACON
+text A BLUE ARC LEAPS THE GAP. THE HULL WILL REMEMBER IT. THE DISH,
+text HOWEVER, IS TRUE, AND THE BEACON SINGS.
+choice ONWARD : mstep done; givecr $0; rep GORSE 1 -> END
+
+node FRIED
+who none
+title THE QUIET BEACON
+text THE CHARGE GROUNDS ITSELF THROUGH YOUR SHIP. SOMETHING ABOARD GOES
+text QUIET. THE BEACON, AT LEAST, IS TALKING.
+choice ONWARD : mstep done; givecr $0; rep GORSE 1 -> END
+
+node COPIED
+who none
+title THE QUIET BEACON
+text THE LOG COPIES CLEAN. THE BEACON STAYS DARK, BUT GORSE HAS ITS
+text NUMBERS. GORSE PAYS FOR NUMBERS. LESS.
+choice ONWARD : mstep done; givecr $1 -> END
+
+node DARK
+who none
+title THE QUIET BEACON
+text YOU LEAVE IT LISTENING. WHATEVER IT HEARS, IT WILL HEAR ALONE.
+choice ONWARD -> END

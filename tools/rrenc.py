@@ -461,6 +461,94 @@ MSN_SET = dict(id=3, name='MISSIONS', file='missions.txt', flags=1, weight=16, t
                facs=0, recs=MSN_ENC, msns=MSNS)
 SETS = SETS + (MSN_SET,)        # (REGULUS-SPEC 24.14, M2: the guest plays them)
 
+# MISSIONS B and C (24.14): ten more, m6-m15 of docs/plans/regulus-missions/.
+# Sets of their own rather than MISSIONS' records, so that no set grows
+# past MISSIONS' bytes and THE STAGING ROOM (23.14.3, the largest set) does
+# not grow with them. CORE like MISSIONS: a board offers only what is
+# loaded. BALANCE IS NOT SET - every V0 / V1 a placeholder.
+_SHORT = STAND_SHORT
+MSNS2 = (
+    dict(name="THE PICKET LINE", type='MEET', givers=8, facs=1 << 2, tlo=0, thi=7, weight=12,
+         limit=5, scope=1, offer='MG6OFFER', v0=450, v1=150, steps=[
+             dict(kind=_SHORT, where='rival', places=_NOSTN, mflags=8, spawn=SP_HOLD,
+                  sfac=0xFF, talk='MG6PICKET', atonce=True),
+             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG6DUES')]),
+    dict(name="DEAD AIR", type='SCAN', givers=8, facs=1 << 1, tlo=0, thi=7, weight=14,
+         limit=0, scope=0, offer='MG7OFFER', v0=260, v1=120, steps=[
+             dict(kind=0, where='here', mflags=1, model=18, talk='MG7BCN', atonce=True,
+                  places=_PC(N.K_SUN, N.K_PLANET, N.K_BELT))]),
+    dict(name="CUTTER 9", type='FETCH', givers=8, facs=1 << 3, tlo=1, thi=7, weight=12,
+         limit=5, scope=1, offer='MG8OFFER', v0=550, steps=[
+             dict(kind=0, where='near 2', mflags=1, model=27, talk='MG8WRECK', atonce=True,
+                  places=_PC(N.K_BELT, N.K_WRECK, N.K_PLANET)),
+             dict(kind=0xFF, where='faction FEDS', places=_PC(N.K_STATION), sfac=4,
+                  talk='MG8FILE')]),
+    dict(name="THE THIN MEAD", type='HUNT', givers=8, facs=1 << 5, tlo=2, thi=7, weight=10,
+         limit=5, scope=1 | 4, offer='MG9OFFER', v0=700, steps=[
+             dict(kind=_SHORT, where='near 2', places=_NOSTN, mflags=4, spawn=SP_HOLD,
+                  sfac=6, talk='MG9DUEL', atonce=True),
+             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG9FEAST')]),
+    dict(name="REPOSSESSION", type='FETCH', givers=0, facs=0, tlo=1, thi=7, weight=0,
+         limit=5, scope=1, offer=None, v0=480, v1=160, steps=[
+             dict(kind=_SHORT, where='faction GORSE', places=_NOSTN, spawn=SP_HOLD, sfac=2,
+                  talk='MG10MINER', atonce=True),
+             dict(kind=0xFF, where='faction ORG', places=_PC(N.K_STATION), sfac=5,
+                  talk='MG10BACK')]),
+    dict(name="FUTURES CONTRACT", type='DELIVER', givers=8, facs=1 << 0, tlo=0, thi=7,
+         weight=14, limit=5, scope=1, offer='MG11OFFER', v0=420, steps=[
+             dict(kind=0xFF, where='faction KLANG', places=_PC(N.K_STATION), sfac=6,
+                  talk='MG11HALL')]),
+)
+MSN_ENC2 = (    # m10's giver: an ORG agent in the ORG's own nodes (23.3), so that
+    #             step 2's `faction ORG` always has a node to go to (24.4.1)
+    dict(talk='MG10PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
+         places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA), facs=1 << 4, tlo=1, thi=7,
+         weight=4, spawn=SP_HOLD, sfac=5),
+)
+MSNS3 = (
+    dict(name="HOT CARGO", type='DELIVER', givers=0, facs=0, tlo=0, thi=7, weight=0,
+         limit=0, scope=0, offer=None, v0=380, v1=120, steps=[
+             dict(kind=_SHORT, where='here', places=_NOSTN, mflags=8, spawn=SP_HOLD, sfac=4,
+                  talk='MG12CUST', atonce=True),
+             dict(kind=0, where='here', mflags=2 | 8,
+                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA, N.K_GATE), spawn=SP_HOLD,
+                  sfac=3, talk='MG12BUYER', atonce=True)]),
+    dict(name="THE LONG TABLE", type='CHAIN', givers=8, facs=1 << 5, tlo=1, thi=7, weight=10,
+         limit=6, scope=1, offer='MG13OFFER', v0=650, v1=200, steps=[
+             dict(kind=0xFF, where='faction MERIDIAN', places=_PC(N.K_STATION), sfac=1,
+                  talk='MG13CUP', v0=100),
+             dict(kind=0, where='near 1', mflags=1, model=19, talk='MG13ICE', atonce=True,
+                  places=_PC(N.K_COMET, N.K_BELT, N.K_NEBULA)),
+             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG13FEAST')]),
+    dict(name="FORM 1", type='DELIVER', givers=8, facs=1 << 3, tlo=1, thi=7, weight=10,
+         limit=5, scope=1, offer='MG14OFFER', v0=520, v1=90, steps=[
+             dict(kind=0xFF, where='faction SCALLYWAGS', places=_PC(N.K_STATION), sfac=3,
+                  talk='MG14SERVE'),
+             dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG14CLAIM')]),
+    dict(name="THE TREMOR", type='SCAN', givers=0, facs=0, tlo=0, thi=7, weight=0,
+         limit=4, scope=1, offer=None, v0=600, v1=250, steps=[
+             dict(kind=0, where='near 1', mflags=1, model=19, talk='MG15ROCK', atonce=True,
+                  places=_PC(N.K_BELT, N.K_COMET, N.K_PLANET)),
+             dict(kind=0, where='near 1', mflags=1, model=50, talk='MG15RIG', atonce=True,
+                  places=_PC(N.K_BELT, N.K_WRECK, N.K_PLANET)),
+             dict(kind=0xFF, where='faction GORSE', places=_PC(N.K_STATION), sfac=2,
+                  talk='MG15DESK')]),
+)
+MSN_ENC3 = (    # m12's giver at a wreck, a belt or a SITE; m15's at a belt or comet
+    dict(talk='MG12PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
+         places=_PC(N.K_WRECK, N.K_BELT) | (1 << PC_SITE), facs=(1 << 2) | (1 << 3), tlo=0,
+         thi=7, weight=4, spawn=SP_HOLD, sfac=3),
+    dict(talk='MG15PITCH', trig=TRIG_ARRIVE, flags=EF_ATONCE,
+         places=_PC(N.K_BELT, N.K_COMET), facs=1 << 1, tlo=0, thi=7,
+         weight=4, spawn=SP_HOLD, sfac=2),
+)
+MSN_SET2 = dict(id=20, name='MISSIONS B', file='missions2.txt', flags=1, weight=16, tlo=0,
+                thi=7, facs=0, recs=MSN_ENC2, msns=MSNS2)
+MSN_SET3 = dict(id=21, name='MISSIONS C', file='missions3.txt', flags=1, weight=16, tlo=0,
+                thi=7, facs=0, recs=MSN_ENC3, msns=MSNS3)
+MSN_MORE = (MSN_SET2, MSN_SET3)
+SETS = SETS + MSN_MORE
+
 
 def msn_records(sd, ts, where):
     """(24.2) a set's missions -> (the HEADER and STEP records, the names),
@@ -1960,8 +2048,9 @@ def selfcheck():
     # placed records - at every POI, with and without bits, through or not
     core = core_pool()
     nmsn = len(MSN_ENC) + sum(1 + len(m['steps']) for m in MSNS)
-    chk(len(core) == len(CORE) + nmsn + sum(len(sd['recs']) for sd in E6_SETS[:E6_BUILT])
-        and (E6_BUILT < len(E6_SETS) or len(core) == 50 + 25 + nmsn)
+    nmore = sum(len(sd['recs']) + sum(1 + len(m['steps']) for m in sd['msns']) for sd in MSN_MORE)
+    chk(len(core) == len(CORE) + nmsn + nmore + sum(len(sd['recs']) for sd in E6_SETS[:E6_BUILT])
+        and (E6_BUILT < len(E6_SETS) or len(core) == 50 + 25 + nmsn + nmore)
         and all(rec_ok(r) and held_ok(r) for r in core),
         'the shipped records keep the rules')
     # (E3) the shipped pack: deterministic, round-trips, chunks inside the cap

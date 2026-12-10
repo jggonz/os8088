@@ -28924,6 +28924,17 @@ decisions' changes to them: m1 IN-SYSTEM; m2's interception GONE and its
 last steps DOCKs at the giver; m3's hunt KILL; m4 DRY; each cross-system
 `MD_LIMIT` a slack (24.7).
 
+**Ten more** (2026-12-10, m6-m15 of docs/plans/regulus-missions/), as two
+more CORE sets with missions, MISSIONS B (id 20, `missions2.txt`: m6-m11
+and m10's giving encounter) and MISSIONS C (id 21, `missions3.txt`:
+m12-m15 and the givers of m12 and m15). Sets of their own rather than
+MISSIONS' records because THE STAGING ROOM (23.14.3) is sized off the
+LARGEST set: one set of fifteen missions would have grown it by about
+8.7 KB; three sets of 4.1-4.6 KB leave it at 5,120. Each set's
+`mission N` counts its own headers (24.11). The pack grows by 8,677 bytes
+(the run's charge by 8,876 - every galaxy of 0-39 still loads every set it
+can use) and `regulus360.img` by 9 clusters. BALANCE IS NOT SET.
+
 ### 24.15 Interfaces and versions
 
 `RR_ABI` 138 (the RUN block's layout, `RRSL_MSN`/`RRSL_MOFF`, NE's two

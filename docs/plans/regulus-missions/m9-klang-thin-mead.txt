@@ -1,0 +1,88 @@
+# Regulus Run - MISSION 9 (BUILT, set MISSIONS B, id 20): THE KLANG, "THE
+# THIN MEAD" - a TRUSTED CROSS-SYSTEM HUNT (offered only at KLANG standing
+# >= 4): a champion's SHORT that is a KILL step, or is won by out-boasting
+# them - a ROLL raised by kills and by standing. A poor boast costs rounds
+# from the reserve (`unrack`). The reward is an item: a TUSK.
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   H  MISSION  type HUNT, BOARD (STATION), THE KLANG's stations, TRUSTED,
+#               tiers 2-7, weight 10, limit 5 lanes, cross-system; name "THE
+#               THIN MEAD"; offer MG9OFFER; V0 700 (pay)
+#   S1 STEP     SHORT, at once; WHERE near 2; every place but a station;
+#               ship HOLD, THE KLANG (6); flag KILL; talk MG9DUEL
+#   S2 STEP     DOCK at the giver's own station; talk MG9FEAST
+#
+# OUTCOMES (HEAR MY BOAST: BESTED 120 [+64 at 10 kills] [+40 at KLANG 6],
+# MOCKED 136: 12 rounds of the reserve, then steel or yield)
+#   killed, or out-boasted  700 CR scaled + a TUSK (the hold), KLANG +2  (DONE)
+#   walk away / yield      KLANG -1                                    (FAILED)
+#   fled with it alive     FAILED (24.6: a KILL step's ship gone, not killed)
+#   5 lanes pass           LAPSED
+
+talk MG9OFFER
+
+node OFFER
+who station
+text {NAME}! YOU ARE TRUSTED HERE, STRANGER, SO HEAR IT: THE CHAMPION OF A
+text LESSER HALL HAS BOASTED THAT OUR MEAD IS THIN.
+para
+text FIND THEM NEAR {PLACE}. ANSWER THE BOAST. {0} CR AND A PLACE AT THE
+text TABLE.
+choice TAKE UP THE QUARREL : canmsn 0; mission 0 -> TAKEN
+choice IS THE MEAD THIN? -> THIN
+choice NOT MY QUARREL -> END
+
+node THIN
+who station
+text ...IT IS A LITTLE THIN. THAT IS NOT THE POINT. THE POINT IS WHO SAID
+text IT.
+choice TAKE UP THE QUARREL : canmsn 0; mission 0 -> TAKEN
+choice NOT MY QUARREL -> END
+
+node TAKEN
+who station
+text HAH! GO IN GLORY. COME BACK IN GLORY, OR AT LEAST COME BACK.
+choice I'LL BE BACK -> END
+
+talk MG9DUEL
+
+node HAIL
+who pilot
+text {NAME}, CHAMPION OF THE LESSER HALL. YOU CARRY THE GREAT HALL'S
+text QUARREL. IT SMELLS OF THIN MEAD.
+para
+text STEEL, OR OUT-BOAST ME. A POOR BOAST IS AN INSULT, AND THE HALL
+text TAKES TRIBUTE FOR INSULTS.
+choice STEEL, THEN : fight -> END
+choice HEAR MY BOAST -> ROLL
+roll 120 [+64 ifkills 10] [+40 ifrep KLANG 6] -> BESTED
+roll 136 : unrack 12 -> MOCKED
+choice WALK AWAY : mstep fail; rep KLANG -1; leave -> END
+
+node BESTED
+who pilot
+text THAT IS... A GOOD BOAST. A VERY GOOD ONE. I WITHDRAW THE THIN. MY
+text HALL WILL HEAR I WAS OUT-TALKED, WHICH IS WORSE THAN DEATH.
+choice GO IN GLORY : mstep 2; leave -> END
+
+node MOCKED
+who pilot
+text HAH! A THIN BOAST, FOR THIN MEAD. THE HALL TAKES ITS TRIBUTE FROM YOUR
+text RACK. NOW: STEEL.
+choice STEEL, THEN : fight -> END
+choice YIELD : mstep fail; rep KLANG -1; leave -> END
+
+talk MG9FEAST
+
+node HAIL
+who station
+text {NAME}! THE QUARREL IS ANSWERED! THE MEAD IS THICK AGAIN, BY DECREE!
+choice TAKE YOUR SEAT : mstep done; givecr $0; give TUSK 1; rep KLANG 2 -> SEAT
+choice NOT YET : dock -> END
+
+node SEAT
+who station
+text A TUSK FROM THE HALL'S OWN PROW, FOR YOUR HOLD. RAM SOMETHING WORTHY
+text WITH IT.
+choice REQUEST DOCKING : dock -> END

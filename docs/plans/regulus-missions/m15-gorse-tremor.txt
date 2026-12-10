@@ -1,0 +1,150 @@
+# Regulus Run - MISSION 15 (BUILT, set MISSIONS C, id 21): GORSE CO, "THE
+# TREMOR" - a CROSS-SYSTEM SCAN given by an ENCOUNTER at a belt or comet
+# (MG15PITCH, `mission 4`): two MISSION SITES in a row (rock2 19, then a
+# derelict rig 50), each marked on the map as the one before is released,
+# each a ROLL a MASTHEAD raises beside a fuel-paid safe road; then ANY GORSE
+# office. Half the readings are worth half the fee.
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   E  ARRIVE   a pool encounter, at once; classes BELT, COMET; GORSE CO's
+#               nodes, tiers 0-7, weight 4; ship HOLD, GORSE CO; talk
+#               MG15PITCH
+#   H  MISSION  type SCAN, givers none, tiers 0-7, limit 4 lanes, cross-
+#               system; name "THE TREMOR"; V0 600 (pay), V1 250 (half)
+#   S1 STEP     ARRIVE, at once; WHERE near 1; a MISSION SITE, model 19;
+#               classes BELT, COMET, PLANET; talk MG15ROCK
+#   S2 STEP     ARRIVE, at once; WHERE near 1; a MISSION SITE, model 50 (a
+#               derelict); classes BELT, WRECK, PLANET; talk MG15RIG
+#   S3 STEP     DOCK at a GORSE station (WHERE faction GORSE, sfac 2); talk
+#               MG15DESK
+#
+# OUTCOMES (GO IN CLOSE: DEEP 160 [+60 MASTHEAD], SHRUG 72 hurt 10%, SLAM
+# 24 hurt 20%; START THE DRILL: DOWN 160 [+60 MASTHEAD], SURGE 64 jam ANY,
+# KICK 32 hurt 15%; the safe roads: 4 units of subspace fuel each)
+#   both readings in       600 CR scaled, GORSE +1                       (DONE)
+#   one reading in         250 CR scaled (a crate left for want of room) (DONE)
+#   a sensor left          GORSE -1                                    (FAILED)
+#   eject / 4 lanes pass   CANCELLED / LAPSED
+
+talk MG15PITCH
+
+node PITCH
+who pilot
+text {NAME}, GORSE CO SURVEY. SOMETHING UNDER THIS SECTOR IS SHAKING. OUR
+text CHARTS SAY THERE IS NOTHING UNDER IT.
+para
+text PLANT TWO SENSORS, REPORT TO ANY GORSE OFFICE: {0} CR. MY HULL
+text RUNS ON OPTIMISM.
+choice I'LL PLANT THEM : canmsn 4; mission 4 -> SIGNED
+choice WHAT'S SHAKING? -> SHAKE
+choice NO THANKS : leave -> END
+
+node SHAKE
+who pilot
+text IF WE KNEW, WE WOULD NOT NEED SENSORS. THE SAFETY BOARD SAYS IT IS
+text PROBABLY FINE. THE SAFETY BOARD IS A SIGN.
+choice I'LL PLANT THEM : canmsn 4; mission 4 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text THE FIRST SITE IS MARKED NEAR {PLACE}. DAYS WITHOUT AN INCIDENT: 0.
+text LET'S NOT MAKE IT NEGATIVE.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG15ROCK
+
+node ROCK
+who none
+title THE SHAKING ROCK
+text THE ROCK SHIVERS UNDER YOUR LIGHTS, SHEDDING DUST IN SHEETS.
+para
+text GOING IN CLOSE PLANTS THE SENSOR DEEP, BUT THE ROCK MAY SHRUG INTO
+text THE HULL. LOWERING IT ON A LINE BURNS SUBSPACE FUEL.
+choice GO IN CLOSE : give MCARGO 1; mstep 2 -> ROLL
+roll 160 [+60 fitted MASTHEAD] -> DEEP
+roll 72 : hurt 10 -> SHRUG
+roll 24 : hurt 20 -> SLAM
+choice LOWER IT ON A LINE : lose SFUEL 4; give MCARGO 1; mstep 2 -> DEEP
+choice LEAVE IT : mstep fail; rep GORSE -1 -> END
+
+node DEEP
+who none
+title THE SHAKING ROCK
+text THE SENSOR SINKS INTO A CRACK AND STARTS TO TALK. ITS FIRST READINGS
+text ARE ABOARD. THE NEXT SITE IS NEAR {PLACE}.
+choice ONWARD -> END
+
+node SHRUG
+who none
+title THE SHAKING ROCK
+text THE ROCK SHRUGS. SO DOES YOUR HULL, LESS COMFORTABLY. THE SENSOR IS
+text IN. THE NEXT SITE IS NEAR {PLACE}.
+choice ONWARD -> END
+
+node SLAM
+who none
+title THE SHAKING ROCK
+text THE ROCK HEAVES AND MEETS YOUR HULL HALFWAY. THE SENSOR IS IN. SO,
+text BRIEFLY, WAS THE ROCK. THE NEXT SITE IS NEAR {PLACE}.
+choice ONWARD -> END
+
+talk MG15RIG
+
+node RIG
+who none
+title A DEAD GORSE RIG
+text AN OLD RIG, LEFT MID-SHIFT. ITS DRILL STILL POINTS DOWN.
+para
+text THE SENSOR CAN RIDE THE SHAFT IF THE DRILL TURNS, BUT ITS OLD WIRING
+text MAY SURGE INTO YOUR SHIP. LOWERING IT BY HAND BURNS SUBSPACE FUEL.
+choice START THE DRILL : give MCARGO 1; mstep 3 -> ROLL
+roll 160 [+60 fitted MASTHEAD] -> DOWN
+roll 64 : jam ANY -> SURGE
+roll 32 : hurt 15 -> KICK
+choice LOWER IT BY HAND : lose SFUEL 4; give MCARGO 1; mstep 3 -> DOWN
+choice LEAVE IT : mstep fail; rep GORSE -1 -> END
+
+node DOWN
+who none
+title A DEAD GORSE RIG
+text THE SENSOR RIDES THE SHAFT DOWN AND REPORTS. THE READINGS ARE ABOARD.
+text ANY GORSE OFFICE WILL TAKE THEM.
+choice ONWARD -> END
+
+node SURGE
+who none
+title A DEAD GORSE RIG
+text THE RIG'S WIRING WAKES ANGRY AND FINDS YOUR SHIP. SOMETHING ABOARD
+text GOES DARK. THE SENSOR, AT LEAST, IS DOWN.
+choice ONWARD -> END
+
+node KICK
+who none
+title A DEAD GORSE RIG
+text THE DRILL KICKS LIKE A MULE AND THE HULL TAKES IT. THE SENSOR IS
+text DOWN. GORSE WILL CALL THIS A NEAR MISS.
+choice ONWARD -> END
+
+talk MG15DESK
+
+node HAIL
+who station
+text {NAME} DISPATCH, GORSE CO. THE TREMOR READINGS? DAYS WITHOUT AN
+text INCIDENT: STILL 0, BUT WE ARE HOPEFUL.
+choice HAND IN THE READINGS : need MCARGO 2; mstep done; givecr $0; rep GORSE 1 -> READ
+choice WHAT I HAVE : need MCARGO 1; mstep done; givecr $1 -> HALF
+choice NOT YET : dock -> END
+
+node READ
+who station
+text THE SECTOR IS HOLLOW, AND SOMETHING IN IT IS SNORING. GORSE THANKS
+text YOU. GORSE WILL NOT BE DRILLING HERE.
+choice REQUEST DOCKING : dock -> END
+
+node HALF
+who station
+text HALF A SURVEY. GORSE PAYS HALF A FEE, AND WILL GUESS THE REST. GORSE
+text GUESSES OFTEN.
+choice REQUEST DOCKING : dock -> END

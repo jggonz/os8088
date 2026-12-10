@@ -41,6 +41,7 @@ the shipped pack behind the spine's RRSV_RUNRAM:
 import os
 import random
 import struct
+from unicorn import UcError
 import sys
 import time
 
@@ -122,10 +123,13 @@ def setup(m, gs, open_facs=False):
         img[o:o + len(raw)] = raw
         pool[pi]["raw"] = bytes(raw)
     m.mu.mem_write((RAMSEG << 4) + E.RAM_BASE, bytes(img))
-    hs = [pi for pi, r in enumerate(ld["pool"])         # (24.2.2: the names,
-          if r["set"] == E.MSN_SET["id"] and r["trig"] == E.TRIG_MISSION]   # in order)
-    for ms, pi in zip(E.MSNS, hs):
-        pool[pi]["name"] = ms["name"]
+    for sd in E.SETS:                                   # (24.2.2: the names, in
+        if not sd.get("msns"):                          # order, of every set
+            continue                                    # with missions)
+        hs = [pi for pi, r in enumerate(ld["pool"])
+              if r["set"] == sd["id"] and r["trig"] == E.TRIG_MISSION]
+        for ms, pi in zip(sd["msns"], hs):
+            pool[pi]["name"] = ms["name"]
     sites = bytearray(blk[K["RRRN_SITES"]:K["RRRN_SITES"] + SITES_N])
     m.poke(SYS + 3, [0])                # (HERE's record empty: no POI to spend)
     return g, M.Run(g, gs, pool, sites=sites)
@@ -677,7 +681,10 @@ def main():
     # not the pop: NOPping `pop bx; jae` left the jae's displacement an opcode and
     # BX on the stack, and the arm crashed unicorn instead of going red)
     red.verb(K["RRV_INIT"])
-    rb = msnav(red, seeds[:2])[0]
+    try:                    # (the doctored entry goes on to the POOL's roll, whose
+        rb = msnav(red, seeds[:2])[0]   # pick may reach a spine service this
+    except UcError as e:    # harness does not model: a crash is a difference too)
+        rb = ["the doctored ne_entry crashed: %s" % e]
     check(bool(rb), "RED ARM: ne_entry enters a VISITED MISSION SITE, the arrivals differ",
           "the bit's exception is not tested - the row cannot fail")
     print("t_regulus_msnmod: %d galaxies in %.1f s" % (len(seeds), time.time() - t0))

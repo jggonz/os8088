@@ -1,0 +1,104 @@
+# Regulus Run - MISSION 12 (BUILT, set MISSIONS C, id 21): SCALLYWAGS,
+# "HOT CARGO" - an IN-SYSTEM smuggling run given by an ENCOUNTER at a
+# wreck, a belt or a SITE (MG12PITCH, `mission 1`): a FEDS customs SHORT
+# whose scan is a place ROLL (a PRIESTHOLE all but hides the crate), then
+# the buyer at ANY place. Running from customs puts a TRACKER on the hull.
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   E  ARRIVE   a pool encounter, at once; classes WRECK, BELT, SITE;
+#               SCALLYWAGS' and THE FEDS' nodes, tiers 0-7, weight 4; ship
+#               HOLD, SCALLYWAGS; talk MG12PITCH
+#   H  MISSION  type DELIVER, givers none, in-system; name "HOT CARGO";
+#               V0 380 (pay), V1 120 (the "donation")
+#   S1 STEP     SHORT, at once; WHERE here; every place but a station; ship
+#               HOLD, THE FEDS (4); flag GONE; talk MG12CUST
+#   S2 STEP     ARRIVE, ANY, at once; WHERE here; classes SUN, PLANET,
+#               NEBULA, GATE; ship HOLD, SCALLYWAGS (3); flag GONE; talk
+#               MG12BUYER
+#
+# OUTCOMES (NOTHING TO DECLARE, a PLACE roll: CLEAR 120 [+96 PRIESTHOLE],
+# FOUND 136)
+#   delivered              380 CR scaled, SCW +1                         (DONE)
+#   ...after a donation    120 CR scaled less                            (DONE)
+#   ...after a run         a TRACKER (interceptions x5/4 in the system), FEDS -1
+#   surrendered when found SCW -1                                      (FAILED)
+#   declared at once       FEDS +1, SCW -2                             (FAILED)
+#   "what crate?"          SCW -2                                      (FAILED)
+#   leave the system       FAILED (in-system)
+
+talk MG12PITCH
+
+node PITCH
+who pilot
+text OI. {NAME}, SCALLYWAGS LOCAL 9, IMPORTS. GOT A CRATE OF BOOTLEG THAT
+text WANTS TO BE ACROSS THIS SYSTEM BY TEATIME.
+para
+text THERE'S A FEEDERATION CUTTER ON THE WAY. {0} CR, UNION RATES. DON'T
+text LEAVE THE SYSTEM.
+choice I'LL RUN IT : canmsn 1; room MCARGO 1; mission 1; give MCARGO 1 -> RUNNING
+choice AND THE CUTTER? -> CUTTER
+choice NOT ME : leave -> END
+
+node CUTTER
+who pilot
+text THEY SCAN, YOU SMILE. WITH A PRIESTHOLE THEY SCAN NOTHING. WITHOUT
+text ONE, SMILE HARDER.
+choice I'LL RUN IT : canmsn 1; room MCARGO 1; mission 1; give MCARGO 1 -> RUNNING
+choice NOT ME : leave -> END
+
+node RUNNING
+who pilot
+text LOVELY. THE CUTTER SITS NEAR {PLACE}. THE BUYER FINDS YOU AFTER.
+text FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG12CUST
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION CUSTOMS. ROUTINE SCAN. ROUTINE MEANS WE DO IT
+text TO EVERYONE, NOT THAT IT IS QUICK.
+para
+text DECLARE IT NOW AND IT GOES EASIER. LYING TO A SCAN IS FORM 6, AND
+text FORM 6 FOLLOWS YOU.
+choice NOTHING TO DECLARE -> ROLL PLACE
+roll 120 [+96 fitted PRIESTHOLE] -> CLEAR
+roll 136 -> FOUND
+choice DONATE {1} CR : ifcr $1; takecr $1; mstep 2; leave -> END
+choice DECLARE THE CRATE : need MCARGO 1; mstep fail; rep FEDS 1; rep SCALLYWAGS -2; leave -> END
+
+node CLEAR
+who pilot
+text SCAN CLEAN. HAVE A REGULATED DAY, CITIZEN.
+choice ONWARD : mstep 2; leave -> END
+
+node FOUND
+who pilot
+text THE SCAN FINDS A CRATE NOT ON YOUR MANIFEST. IT IS SINGING. THAT IS
+text FORM 6.
+para
+text RUN, AND WE TAG YOUR HULL. ARGUE, AND WE ARGUE BACK.
+choice SURRENDER IT : need MCARGO 1; mstep fail; rep SCALLYWAGS -1 -> TAKEN
+choice RUN FOR IT : track; mstep 2; rep FEDS -1; leave -> END
+choice ARGUE : fight -> END
+
+node TAKEN
+who pilot
+text CONFISCATED. IT WILL BE FILED UNDER EVIDENCE, WHERE IT WILL SING FOR
+text YEARS.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG12BUYER
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9, RECEIVING. IS THAT MY CRATE? IT'S SINGING. IT'S MY
+text CRATE.
+choice HAND IT OVER : need MCARGO 1; mstep done; givecr $0; rep SCALLYWAGS 1 -> PAID
+choice WHAT CRATE? : mstep fail; rep SCALLYWAGS -2; leave -> END
+
+node PAID
+who pilot
+text UNION RATES, IN FULL. NO RECEIPT, OBVIOUSLY. FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END

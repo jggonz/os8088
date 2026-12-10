@@ -1,0 +1,99 @@
+# Regulus Run - MISSION 6 (BUILT, set MISSIONS B, id 20): SCALLYWAGS,
+# "THE PICKET LINE" - a CROSS-SYSTEM MEET: the union puts you on a picket
+# against its rival's lane, with a hidden-odds ROLL on the demands that can
+# turn into an ambush. The SCALLYWAGS' first mission as GIVER.
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   H  MISSION  type MEET, BOARD (STATION), SCALLYWAGS' stations, tiers 0-7,
+#               weight 12, limit 5 lanes, cross-system; name "THE PICKET
+#               LINE"; offer MG6OFFER; V0 450 (pay), V1 150 (the scab's
+#               bribe and the strike pay)
+#   S1 STEP     SHORT (the stand-off 24), at once; WHERE rival (MERIDIAN for
+#               the SCALLYWAGS: its nearest node); every place but a
+#               station; ship HOLD, the RIVAL; flag GONE; talk MG6PICKET
+#   S2 STEP     DOCK at the giver's own station; talk MG6DUES
+#
+# OUTCOMES (READ THE DEMANDS rolls: PAYS 140 [+48 at 10 kills], REFUSES 84,
+# an ambush 32: drain 60% of the shields, then a fight - the hail warns)
+#   the dues paid          a crate; at S2 450 CR scaled, SCW +1, MER -1  (DONE)
+#   refused, fought or let go round   GONE -> S2: the strike pay, 150     (DONE)
+#   scab for the guild     150 CR now, SCW -2, MER +1                  (FAILED)
+#   wave them through      SCW -1                                      (FAILED)
+#   eject / 5 lanes pass   CANCELLED / LAPSED
+
+talk MG6OFFER
+
+node OFFER
+who station
+text {NAME}, SCALLYWAGS LOCAL 9. THE GUILD HAS NOT PAID ITS LANE DUES.
+text UNION RATES, SAME AS EVERYONE.
+para
+text STAND A PICKET NEAR {PLACE} AND COLLECT. {0} CR FOR THE SHIFT.
+choice STAND THE PICKET : canmsn 0; mission 0 -> TAKEN
+choice AND IF THEY WON'T PAY? -> WONT
+choice NOT MY UNION -> END
+
+node WONT
+who station
+text THEN THEY WON'T. BRING BACK THE DUES, OR NEWS OF A STRIKE. THE
+text LOCAL PAYS STRIKE RATES EITHER WAY. MOSTLY.
+choice STAND THE PICKET : canmsn 0; mission 0 -> TAKEN
+choice NOT MY UNION -> END
+
+node TAKEN
+who station
+text YOU'RE ON THE ROTA. THE ARMBAND IS IN THE POST. FLY SAFE, NOW.
+choice ON MY WAY -> END
+
+talk MG6PICKET
+
+node HAIL
+who pilot
+text {NAME}, MERIDIAN GUILD. YOU ARE BLOCKING A LANE. THE GUILD FORESAW A
+text BLOCKAGE. IT DID NOT FORESEE AN ARMBAND.
+para
+text MY ESCORT'S GUNS ARE WARM. IF THIS GOES BADLY, THEIR FIRST VOLLEY
+text WILL TAKE YOUR SHIELDS.
+choice READ THE DEMANDS -> ROLL
+roll 140 [+48 ifkills 10] -> PAYS
+roll 84 -> REFUSES
+roll 32 : drain 60; fight -> END
+choice SCAB FOR {1} CR : mstep fail; givecr $1; rep SCALLYWAGS -2; rep MERIDIAN 1; leave -> END
+choice WAVE THEM THROUGH : mstep fail; rep SCALLYWAGS -1; leave -> END
+
+node PAYS
+who pilot
+text THE GUILD PAYS UNDER PROTEST. THE PROTEST IS ENCLOSED, IN TRIPLICATE.
+text THE CARGO MUST FLOW.
+choice TAKE THE DUES : room MCARGO 1; give MCARGO 1; mstep 2; rep MERIDIAN -1; leave -> END
+choice WAVE THEM ON : leave -> END
+
+node REFUSES
+who pilot
+text NO. THE GUILD DOES NOT PAY DUES. THE GUILD COLLECTS THEM. WE WILL BE
+text GOING ROUND YOU NOW.
+choice THEN WE STRIKE : rep MERIDIAN -1; fight -> END
+choice LET THEM GO ROUND : leave -> END
+
+talk MG6DUES
+
+node HAIL
+who station
+text {NAME}, LOCAL 9. THE PICKET RETURNS. DID THE GUILD SEE SENSE, OR DID
+text IT SEE STARS?
+choice HAND OVER THE DUES : need MCARGO 1; mstep done; givecr $0; rep SCALLYWAGS 1 -> PAID
+choice THEY WOULDN'T PAY : mstep done; givecr $1 -> STRIKE
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text COUNTED, STAMPED, SPLIT NINE WAYS. YOUR SHARE IS THE BIG ONE.
+text SOLIDARITY.
+choice REQUEST DOCKING : dock -> END
+
+node STRIKE
+who station
+text STRIKE PAY, THEN, AND THE LOCAL'S GRATITUDE, WHICH IS NOT LEGAL
+text TENDER. WE'LL BE BACK ON THE LINE TOMORROW.
+choice REQUEST DOCKING : dock -> END

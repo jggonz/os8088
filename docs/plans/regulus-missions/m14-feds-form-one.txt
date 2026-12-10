@@ -1,0 +1,99 @@
+# Regulus Run - MISSION 14 (BUILT, set MISSIONS C, id 21): THE FEDS, "FORM
+# 1" - a CROSS-SYSTEM DELIVER of two DOCKs: serve a tax notice at a
+# SCALLYWAGS station, where serving it is a ROLL of minor costs (a forced
+# fee, a siphoned lane of jump fuel, each with the pirates' standing), then
+# the stub home. Tearing it up pleases the pirates instead.
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD (STATION), THE FEDS' stations, tiers
+#               1-7, weight 10, limit 5 lanes, cross-system; name "FORM 1";
+#               offer MG14OFFER; V0 520 (pay), V1 90 (the processing fee)
+#   S1 STEP     DOCK at a SCALLYWAGS station (WHERE faction SCALLYWAGS, sfac
+#               3); talk MG14SERVE
+#   S2 STEP     DOCK at the giver's own station; talk MG14CLAIM
+#
+# OUTCOMES (SERVE THE NOTICE: SIGNED 120, FEE 80: 90 CR scaled taken and
+# SCW -1, SIPHON 56: a lane of jump fuel (never the last) and SCW -1)
+#   the stub home          520 CR scaled, FEDS +1, SCW -1                (DONE)
+#   torn up                FEDS -1, SCW +1                             (FAILED)
+#   eject / 5 lanes pass   CANCELLED / LAPSED
+
+talk MG14OFFER
+
+node OFFER
+who station
+text {NAME} TOLLHOUSE. THE SCALLYWAGS STATION NEAR {PLACE} HAS FILED NO
+text TAX RETURN IN NINETY YEARS. FORM 1 MUST BE SERVED IN PERSON.
+para
+text SERVE IT AND BRING BACK THE STUB. {0} CR.
+choice I'LL SERVE IT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice IN PERSON? -> PERSON
+choice NOT MY LINE -> END
+
+node PERSON
+who station
+text BY REGULATION, IN PERSON. WE HAVE TRIED BY POST. THE POST CAME BACK
+text ON FIRE.
+choice I'LL SERVE IT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
+choice NOT MY LINE -> END
+
+node TAKEN
+who station
+text FORM 1 ISSUED. KEEP IT DRY. KEEP IT AWAY FROM THE POST.
+choice ON MY WAY -> END
+
+talk MG14SERVE
+
+node HAIL
+who station
+text {NAME}, LOCAL 9 DOCKMASTER. A FEEDERATION FORM IN YOUR HAND. BRAVE,
+text HERE.
+para
+text SERVE IT AND WE SIGN. WE ALSO CHARGE FEES FOR STRANGE THINGS, AND
+text OUR MECHANICS GET CURIOUS ABOUT FUEL.
+choice SERVE THE NOTICE : has MCARGO 1; mstep 2 -> ROLL
+roll 120 -> SIGNED
+roll 80 : takecr $1; rep SPK -1 -> FEE
+roll 56 : lose JFUEL 1; rep SPK -1 -> SIPHON
+choice TEAR IT UP : need MCARGO 1; mstep fail; rep FEDS -1; rep SCALLYWAGS 1 -> TORN
+choice NOT YET : dock -> END
+
+node SIGNED
+who station
+text THE DOCKMASTER SIGNS THE STUB WITH A FLOURISH AND A KNIFE. "TELL THEM
+text IT'S IN THE POST."
+choice REQUEST DOCKING : dock -> END
+
+node FEE
+who station
+text SIGNED. BEING SERVED CARRIES A PROCESSING FEE, PAYABLE BY THE SERVER.
+text UNION RATES.
+choice REQUEST DOCKING : dock -> END
+
+node SIPHON
+who station
+text SIGNED. WHILE YOU WAITED, THE MECHANICS GOT CURIOUS. YOUR TANKS ARE
+text LIGHTER. NOBODY SAW ANYTHING.
+choice REQUEST DOCKING : dock -> END
+
+node TORN
+who station
+text THE DOCKMASTER APPLAUDS. THE BAR BUYS YOU A DRINK. THE FEEDERATION
+text WILL HEAR, IN TRIPLICATE.
+choice REQUEST DOCKING : dock -> END
+
+talk MG14CLAIM
+
+node HAIL
+who station
+text {NAME} TOLLHOUSE. YOU HAVE RETURNED. FROM THERE. WITH THE STUB. THIS
+text OFFICE IS MOVED, WHICH IS FORM 19.
+choice PRESENT THE STUB : need MCARGO 1; mstep done; givecr $0; rep FEDS 1; rep SCALLYWAGS -1 -> PAID
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text PAID IN FULL, FILED IN TRIPLICATE. THEY OWE NINETY YEARS OF TAX. YOU
+text HAVE BEGUN IT.
+choice REQUEST DOCKING : dock -> END

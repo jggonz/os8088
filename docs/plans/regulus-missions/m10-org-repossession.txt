@@ -1,0 +1,95 @@
+# Regulus Run - MISSION 10 (BUILT, set MISSIONS B, id 20): THE ORG,
+# "REPOSSESSION" - given by an ENCOUNTER (an ORG agent, MG10PITCH, `mission
+# 5`: the set's fifth header), a CROSS-SYSTEM FETCH at a GORSE miner's
+# SHORT, with a kind way out that costs the player and pleases GORSE CO.
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS:
+#   E  ARRIVE   a pool encounter, at once; classes SUN, PLANET, NEBULA; THE
+#               ORG's nodes only (so step 2's `faction ORG` always has a
+#               node), tiers 1-7, weight 4; ship HOLD, THE ORG; talk
+#               MG10PITCH
+#   H  MISSION  type FETCH, givers none, tiers 1-7, limit 5 lanes, cross-
+#               system; name "REPOSSESSION"; V0 480 (pay), V1 160 (the
+#               miner's arrears)
+#   S1 STEP     SHORT, at once; WHERE faction GORSE; every place but a
+#               station; ship HOLD, GORSE CO (2); talk MG10MINER (no KILL or
+#               GONE: every way to END moves the step)
+#   S2 STEP     DOCK at an ORG station (WHERE faction ORG, sfac 5); talk
+#               MG10BACK
+#
+# OUTCOMES
+#   the drill taken        480 CR scaled at S2, ORG +1; GORSE -1         (DONE)
+#   his arrears paid (160) the renewal slip instead: the same at S2,
+#                          ORG +1; GORSE +2                              (DONE)
+#   let him keep it        GORSE +1, ORG -1                            (FAILED)
+#   eject / 5 lanes pass   CANCELLED / LAPSED
+
+talk MG10PITCH
+
+node PITCH
+who pilot
+text {NAME}, THE ORG. A GORSE MINER NEARBY HAS LET HIS MEMBERSHIP LAPSE.
+text HIS DRILL WAS A MEMBER BENEFIT.
+para
+text BRING IT TO ANY ORG STATION. {0} CR. HE WILL UNDERSTAND,
+text EVENTUALLY.
+choice SIGN ME UP : canmsn 5; mission 5 -> SIGNED
+choice AND IF HE WON'T? -> WONT
+choice NO THANKS : leave -> END
+
+node WONT
+who pilot
+text DENIAL IS POINTLESS. WE HAVE FOUND THAT IT IS ALSO EXPENSIVE. FOR
+text HIM.
+choice SIGN ME UP : canmsn 5; mission 5 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text WONDERFUL. HE IS NEAR {PLACE}. YOUR REPOSSESSOR POINTS ACCRUE FROM
+text NOW, AND EXPIRE SHORTLY AFTER.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG10MINER
+
+node HAIL
+who pilot
+text {NAME}, GORSE CO, INDEPENDENT. ALMOST INDEPENDENT. YOU ARE FROM THE
+text ORG. NOBODY ELSE FLIES THAT POLITELY.
+para
+text THAT DRILL IS MY LIVING. I AM {1} CR BEHIND. I WAS GOING TO PAY.
+choice TAKE THE DRILL : room MCARGO 1; give MCARGO 1; mstep 2; rep GORSE -1 -> TAKEN
+choice PAY HIS {1} CR : ifcr $1; room MCARGO 1; takecr $1; give MCARGO 1; mstep 2; rep GORSE 2 -> PAID
+choice LET HIM KEEP IT : mstep fail; rep GORSE 1; rep ORG -1 -> KEPT
+
+node TAKEN
+who pilot
+text ...TAKE IT. TELL THEM IT WAS THE BEST MEMBER I EVER HAD.
+choice CLOSE CHANNEL : leave -> END
+
+node PAID
+who pilot
+text YOU PAID IT? FOR ME? HERE: THE RENEWAL SLIP. TAKE IT TO THEM. MAY
+text YOUR DAYS WITHOUT AN INCIDENT BE MANY.
+choice CLOSE CHANNEL : leave -> END
+
+node KEPT
+who pilot
+text YOU'LL HEAR FROM THEM. EVERYONE HEARS FROM THEM. THANK YOU ALL THE
+text SAME.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG10BACK
+
+node HAIL
+who station
+text {NAME}, THE ORG. YOUR REPOSSESSION IS... CONFIRMED! DENIAL WAS
+text POINTLESS, AND YOU WERE THE POINT.
+choice HAND IT OVER : need MCARGO 1; mstep done; givecr $0; rep ORG 1 -> DONE
+choice NOT YET : dock -> END
+
+node DONE
+who station
+text {0} CR CREDITED. NOT POINTS: CREDITS. WE ARE AS SURPRISED AS YOU ARE.
+choice REQUEST DOCKING : dock -> END
