@@ -3101,12 +3101,15 @@ rr_ckfmt:
 ; rr_ckpose - in rr_video, the mode set and VID's SETUP not yet run: the
 ; ship flown's cockpit into the art buffer if it holds another. The composer
 ; draws it on the cleared card and encodes it there; VID's SETUP then expands
-; it as at any mode set. No composer in slot M4 (STN was loaded since): the
-; bracket is left for the RETURN DOOR, which reads it (rr_ckreq), and this
-; mode set draws the cockpit the buffer holds
+; it as at any mode set. No composer in its home (a run's RAM had it, 13.2.2;
+; RRMB_EVICT RRM_CK): it is READ here, inside the bracket, under the same
+; LOADING... - the kernel's file slots are legal in a bracket (SPEC.md 53.7).
+; Only a REAL-MODE bracket on kern_mega cannot (its table refuses READ_AT and
+; DECOMP, SPEC.md 53.2.3): there the bracket is left for the RETURN DOOR,
+; which reads it (rr_ckreq), and this mode set draws the cockpit the buffer
+; holds. A read that fails leaves no art: the instruments on black
 rr_ckpose:
-    call rr_ckfmt
-    mov dx, ax
+    call rr_ckaf                ; AH = the format, DL its key, DH the letter
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_STATE) * 2]
     xor bl, bl
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET
@@ -3120,30 +3123,34 @@ rr_ckpose:
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
     cmp [es:RR_ARTB_OFF], dl
     je .x                       ; held
-    mov es, [rr_ckds]           ; THE COMPOSER'S HOME (RR_ABI 87)
-    cmp word [es:0], 'RR'
-    jne .ask
-    cmp byte [es:2], dh
-    jne .ask
-    cmp byte [es:3], 1
-    jne .ask
+    call .has
+    je .on
+    call rr_sinrm
+    jc .ask                     ; (kern_mega's real-mode bracket: the door)
+.on:
+    push ax
+    push bx
+    push dx
+    call rr_ckon                ; LOADING... while it reads and works
+    mov bp, sp
+    mov ah, [bp + 1]            ; (the DX pushed: DH the letter)
+    mov es, [rr_ckds]           ; THE COMPOSER'S HOME (RR_ABI 87), read
+    mov dx, [rr_bcapk]          ; when it does not hold the composer (the
+    call rr_ckrd                ; home: to the block's end, 2.4)
+    pop dx
+    pop bx
+    pop ax
+    call .has
+    jne .bad
     mov si, [es:RRCK_ENTRY]
     mov word [es:RRCK_POLL], RR_SDUE_OFF    ; ITS SOUND POLL: the due word
-    mov ax, [rr_sds]                        ; and the service entry, so its
-    mov [es:RRCK_POLL + 2], ax              ; long loops keep the music
+    mov cx, [rr_sds]                        ; and the service entry, so its
+    mov [es:RRCK_POLL + 2], cx              ; long loops keep the music
     mov word [es:RRCK_POLL + 4], rr_svc     ; going (RRSV_SNDPOLL, 14.2)
-    mov ax, [rr_scs]
-    mov [es:RRCK_POLL + 6], ax
+    mov cx, [rr_scs]
+    mov [es:RRCK_POLL + 6], cx
     push dx
-    mov al, bl                  ; AL = the ship
-    mov ah, RRF_1BPP            ; AH = the format
-    cmp dh, 'H'
-    je .f
-    mov ah, RRF_2BPP
-    test dl, 1 << 4
-    jz .f
-    mov ah, RRF_PLANAR16
-.f:
+    mov al, bl                  ; AL = the ship, AH = the format
     mov bx, [rr_fsi + FSI_SEG]  ; BX = the card (page 0): Hercules's
     xor dx, dx
     cmp ah, RRF_1BPP
@@ -3152,15 +3159,6 @@ rr_ckpose:
     mov dx, RR_COMP_PIX         ; the CGA's, mode 0Dh's: a RAM canvas in
 .cv:                            ; COMPOSE's frame, idle before a mode's
                                 ; first frame (rrckp.asm, 13.2.1)
-    push ax
-    push bx
-    push dx
-    push si
-    call rr_ckon                ; LOADING... while it works
-    pop si
-    pop dx
-    pop bx
-    pop ax
     push ax                     ; (AH, the format: the message off after)
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
     mov byte [es:RR_ARTB_OFF], 0    ; (none while it is written)
@@ -3187,6 +3185,19 @@ rr_ckpose:
     jc .x
     mov [es:RR_ARTB_OFF], dl    ; the key, last
 .x:
+    ret
+.bad:                           ; the read failed: no art, the message off
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
+    mov byte [es:RR_ARTB_OFF], 0
+    jmp rr_ckoff
+.has:                           ; ES = the home; ZF=1: it holds this machine's
+    mov es, [rr_ckds]           ; composer ('RR', the letter DH, 1)
+    cmp word [es:0], 'RR'
+    jne .hx
+    cmp byte [es:2], dh
+    jne .hx
+    cmp byte [es:3], 1
+.hx:
     ret
 .ask:
     mov byte [rr_ckreq], 1      ; THE RETURN DOOR, for the composer
@@ -4931,8 +4942,8 @@ rr_sv_runram:                   ; THE RUN'S RAM (REGULUS-SPEC 13.2.2): the
     jne .no                     ; - nothing composes again
     mov bl, [es:RRST_SCEN + RRSN_PLAYER]    ; before the run ends (no hull
     call rr_ckfmt               ; is bought in one), and the next composition
-    or al, bl                   ; finds no 'RR' there and takes the return
-    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2] ; door for it, as
+    or al, bl                   ; finds no 'RR' there and reads it again in
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2] ; the bracket, as
     cmp [es:RR_ARTB_OFF], al    ; after RRMB_EVICT RRM_CK (rr_ckpose)
     jne .no
     mov es, [rr_ckds]

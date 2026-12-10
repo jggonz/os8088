@@ -19,15 +19,21 @@ One boot, the 5150's CGA, by keys throughout:
      by Esc, LEAVE (the launch, the run's first save) - SYSTEM;
   2. Esc, Y: the title. The positive control - STATE's RUN block is the
      run's ('RN', its CROWNS not 0), so the check below is not vacuous;
-  3. Down, Enter: SETUP; Enter: the SETUP flight (SYSTEM, through the
-     composer's return door when the run's RAM took its home, 13.2.2):
-     the scenario no run (RRSNF_RUN clear) and EVERY byte of the RUN block
-     0 - what a fresh launch's SETUP flight has;
+  3. Down, Enter: SETUP; Enter: the SETUP flight (SYSTEM): the scenario
+     no run (RRSNF_RUN clear) and EVERY byte of the RUN block 0 - what a
+     fresh launch's SETUP flight has. And NO RETURN DOOR on the way (the
+     owner, 2026-12-10: the desktop for 2.8-4.1 s): the run lent the
+     composer's home (13.2.2; the control: 'RX' there at the title), and
+     the SETUP flight's other ship RECLAIMS it INSIDE the bracket - the
+     composer read there under LOADING... ('RR' in the home after) - so
+     the bracket's entry count (RRI_DOORS) is the title's;
   4. Esc (SETUP), Esc (the title), CONTINUE: the run again from its save -
      'RN', the same CROWNS: the flight took nothing from the slot.
 
 Red (by hand, 2026-12-10): SHL's `call sh_runz` in SETUP's Enter taken out -
-step 3 reads the run's block ('RN', 500 CROWNS) in the SETUP flight.
+step 3 reads the run's block ('RN', 500 CROWNS) in the SETUP flight. And
+`rr_ckpose`'s `call rr_sinrm` made `stc` (every kernel takes the old return
+door for the composer): step 3's door check fails, one door more.
 """
 import os
 import struct
@@ -83,6 +89,19 @@ def shl_byte(m, p, sym):
     return M.heap_read(m, rd, "SHL's " + sym)
 
 
+def ck_head(m, p):
+    """the composer's home's first two bytes: 'RR' the composer, 'RX'
+    (RRCK_LENT) THE RUN'S RAM (REGULUS-SPEC 13.2.2)"""
+    import regulusgen as RG
+    ck = RG.bss_off("build/regulus.lst", r"\[rr_ckds\]")
+    m.pause()
+    try:
+        seg = struct.unpack("<H", p.spine_read(ck, 2))[0]
+        return bytes(m.read(seg << 4, 2))
+    finally:
+        m.run()
+
+
 def magic_credits(rb):
     return rb[K["RRRN_MAGIC"]:K["RRRN_MAGIC"] + 2], struct.unpack_from("<I", rb, CREDITS)[0]
 
@@ -129,6 +148,10 @@ def main():
         if not check(mg == b"RN" and cr != 0, "2. the control: STATE's RUN block at the title "
                      "is the run's (magic %r, %d CROWNS)" % (mg, cr)):
             return
+        hd = ck_head(m, p)
+        check(hd == struct.pack("<H", K["RRCK_LENT"]), "2. the control: the composer's "
+              "home is THE RUN'S RAM at the title (%r, want 'RX'), so the next "
+              "composition must reclaim it" % hd)
         # 3. QUICK SKIRMISH: SETUP, and its flight
         if shl_byte(m, p, "sh_tsel") == 0:
             key(p, "ArrowDown")
@@ -136,10 +159,16 @@ def main():
         if not in_mode(p, K["RRMO_SETUP"], "3. QUICK SKIRMISH: SETUP"):
             return
         p.wait_ticks(12)
+        doors0 = p.cache()["doors"]
         M.keystroke(m, "Enter")
         if not in_mode(p, K["RRMO_SYSTEM"], "3. SETUP's Enter: the flight"):
             return
         p.wait_ticks(40)
+        doors1 = p.cache()["doors"]
+        hd = ck_head(m, p)
+        check(doors1 == doors0 and hd == b"RR", "3. SETUP's Enter took NO return "
+              "door - the composer read inside the bracket (doors %d -> %d, the "
+              "home %r: want 'RR')" % (doors0, doors1, hd))
         fl = scen_flags(m, p)
         check(not fl & K["RRSNF_RUN"] and fl & K["RRSNF_SYS"],
               "3. the SETUP flight is a SYSTEM flight and no run (flags %02X)" % fl)

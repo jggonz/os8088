@@ -1337,16 +1337,17 @@ def run_one(tag, machine):
         pg = shl_read(m, p, cfg_shl + 1, 1)[0]
         check(pg == 0, "%s: the title after a run shows page %d (want 0)" % (tag, pg))
         NK.key(p, "Digit2", "SLOT 2 (slot 1 holds the run just saved: CONTINUE)")
-        # NEW RUN THROUGH A RETURN DOOR (REGULUS-SPEC 7.4, 18.22; RR_ABI 78):
-        # this run is a KITE (locked: debug mode takes it), so its cockpit
-        # wants the composer - whose home is forgotten here (RRMB_EVICT
-        # RRM_CK: since RR_ABI 87 it stays home, so the door is the test's) -
-        # rr_ckpose leaves by the return door and SHL is INITed again before
-        # the run's first save. The save
-        # must still be made and the run must still dock. Red before 78:
-        # the view held under LOADING... for ever, never docked. Since RR_ABI
-        # 104 there is no save at the start: the SET-UP must survive the
-        # door (RUNF_FRESH in the RUN block) and the launch saves
+        # NEW RUN WITH THE COMPOSER READ INSIDE THE BRACKET (REGULUS-SPEC
+        # 13.2.1, 18.22): this run is a KITE (locked: debug mode takes it), so
+        # its cockpit wants the composer - whose home is forgotten here
+        # (RRMB_EVICT RRM_CK: since RR_ABI 87 it stays home, so the miss is
+        # the test's; a run's RAM, 13.2.2, is the player's way to it) -
+        # rr_ckpose READS it there, under LOADING..., and takes NO return
+        # door (until 2026-12-10 it left by one: the desktop between the
+        # brackets; kern_mega's real-mode bracket still does, regulusmega
+        # 10b). The run must still dock with its set-up made (RUNF_FRESH in
+        # the RUN block) and its first save owed. Red: rr_ckpose's
+        # `call rr_sinrm` made `stc` - one door more
         nr_pages(m, p, "TITLE: NEW RUN (an empty slot's first choice)", cls=1)
         r = p.command("evict", K["RRM_CK"])
         check(r[0] == 0, "%s: RRMB_EVICT RRM_CK (the composer's home) answered "
@@ -1365,18 +1366,17 @@ def run_one(tag, machine):
               "INIT makes it, the page and GENERATING... on the glass)" % (tag, order))
         fl = G.run_at("run_flags")      # (RR_ABI 104: the set-up is the RUN
         try:                            # block's RUNF_FRESH, so a door loses it not)
-            p.wait(lambda d: d["bracket"] and p.cache(d)["doors"] > doors0
-                   and d["mode"] == K["RRMO_STATION"], "NEW RUN docked after "
-                   "the composer's return door", 60.0)
+            p.wait(lambda d: d["bracket"] and d["mode"] == K["RRMO_STATION"],
+                   "NEW RUN docked, the composer read in the bracket", 60.0)
         except M.MartyError:
             pass
         d = p.block()
         rf = run_block(m, p)[fl]
-        check(p.cache(d)["doors"] > doors0 and d["mode"] == K["RRMO_STATION"]
+        check(p.cache(d)["doors"] == doors0 and d["mode"] == K["RRMO_STATION"]
               and rf & (G.RUNF_FRESH | G.RUNF_SAVE) == G.RUNF_SAVE,
-              "%s: NEW RUN as KITE, the composer's home forgotten: its RETURN DOOR "
-              "(doors %d -> %d), the run's set-up made after it and docked (mode %d, "
-              "run_flags %02X: want FRESH done, its first save owed)"
+              "%s: NEW RUN as KITE, the composer's home forgotten: read INSIDE the "
+              "bracket, NO return door (doors %d -> %d), the run's set-up made and "
+              "docked (mode %d, run_flags %02X: want FRESH done, its first save owed)"
               % (tag, doors0, p.cache(d)["doors"], d["mode"], rf))
         if fly_run(m, p, tag, RSEED, cyc, cls=1) is None:
             return
@@ -2127,10 +2127,11 @@ def map_one(tag, machine, full=False):
         NK.key(p, "Enter", "SETUP -> fly SYS 1234")
         p.wait(lambda d: d["mode"] == SYSM and d["slots"]["M2"][1] == K["RRM_NAV"],
                "SYS 1234's flight", 40.0)
-        # (after a RUN, STN holds M4 - rr_ckstn - so this flight's cockpit,
-        # another class's, asks the RETURN DOOR for the composer (rr_ckpose,
-        # REGULUS-SPEC 7.4): the bracket left and entered again, its tick
-        # count from 0 - wait_ticks counts on across it)
+        # (after a RUN this flight's cockpit, another class's, reclaims the
+        # composer's home from THE RUN'S RAM - read inside the bracket since
+        # 2026-12-10, REGULUS-SPEC 13.2.2; on kern_mega's real-mode bracket
+        # by the RETURN DOOR, whose tick count restarts from 0 - wait_ticks
+        # counts on across it)
         p.wait_ticks(10)
         p.wait(lambda d: d["mode"] == SYSM and d["bracket"], "SYS 1234's flight, in its "
                "bracket", 20.0)

@@ -1255,15 +1255,38 @@ and (last bullet) what has been run:
   (or a word has no real-mode twin) the same bracket runs in protected mode:
   segments are selectors, a slot's code is entered through its code
   selector, and nothing is read or written through CS.
-- **A part READ inside a real-mode bracket is refused by the kernel**
-  (SPEC.md 53.2.3: `OSAPI_FILE_READ_AT` and `OSAPI_DECOMP` are not in the
-  real-mode table), so **no load inside the bracket reads the disk, on any
-  kernel**: the door fills the MODULE CACHE (section 7.4), and a load is a
-  copy out of it, or for a PIN module the image already in its slot - F10's DBG, a mode's module, the host's `RRMB_LOAD`. A
-  load the cache cannot answer is THE RETURN DOOR (7.4): the game leaves
-  the bracket, reads the part at the door and comes back. It is the one
-  path on every kernel - kern_big does not read inside the bracket either -
-  so the path kern_mega depends on is the path every test of a miss runs.
+- **What the OS allows inside a bracket (CORRECTED 2026-12-10).** The
+  file slots are LEGAL throughout a fullscreen bracket on every kernel
+  (SPEC.md 53.7: "the file slots (UI-task context - this is it)"), and
+  half of the system's fullscreen packages read and write there; the
+  owner (2026-12-10): *"That rule was taken out eons ago; half of our
+  fullscreen apps read and write data in fullscreen, and the kernel calls
+  for it already support that."* This section said until then that
+  nothing is read inside the bracket on any kernel - it was never the
+  OS's rule. **The one exception is a REAL-MODE bracket on kern_mega**:
+  its API table is the closed list of SPEC.md 53.2.3, and
+  `OSAPI_FILE_READ_AT` (a rare-door cell: the drop zeroes the rare door's
+  bound), `OSAPI_DECOMP`, `OSAPI_FILE_READ`, `OSAPI_FILE_WRITE` and the
+  rest of the file layer are not on it (`kernel/fsx.inc`: `fsx_rkeep` and
+  `fsx_rkeepm` - "READ_AT, XMEM_ALLOC and XMEM_FREE are not here: they
+  answer CF = 1"). Its one file read is `OSAPI_FILE_READ_SEQ` of a file the
+  bracket's `FSXL_` LIST named at the door, in whole sectors, with no
+  decompressor to expand a packed member. So **Regulus reads where it has
+  to, inside the bracket, on every kernel but that one** (`rr_sinrm` is
+  the test: kern_mega, the bracket, no `RRDF_PM`): the save slots' reads,
+  writes and deletes (19.7.4), the encounter sets (23.14.3) and the
+  cockpit composer's reclaim (13.2.2) are made in the bracket, and in
+  kern_mega's real-mode bracket a read is THE RETURN DOOR (7.4: the game
+  leaves the bracket, reads at the door and comes back) and a write or a
+  delete is kept for the bracket's exit.
+- **A module load reads nothing, by design, not by rule**: the door fills
+  every slot (section 7.4), and a load is INIT on the image already in its
+  slot - F10's DBG, a mode's module, the host's `RRMB_LOAD`. A load that
+  finds no image (only a test's `RRMB_EVICT` makes one) is THE RETURN DOOR
+  on every kernel, because what it would read is a whole group's stream
+  into slots the bracket's own modules occupy (7.6.3), which only a door
+  re-lays; so the path kern_mega depends on is the path every test of a
+  miss runs.
 - **Also refused in a real-mode bracket**: `RRSV_FREAD`, `RRSV_FWRITE` (the
   spine keeps the write and makes it after the bracket: section 5.2), `RRSV_TONE`
   (`OSAPI_SND_TONE` is not in the real-mode table), and `RRSV_FMCLAIM` and
@@ -2076,7 +2099,7 @@ for a module RESIDENT in its slot (`rr_sres`, 7.4), moves nothing. A module
 that is not: at the door THE DOOR'S READS put it there (7.6.2: an
 alternate with its kit and section A, a module of THE IMAGE with THE IMAGE;
 DBG's own part with `op_into`) and it is resident from then on;
-inside the bracket nothing is read - the load answers `RRE_AGAIN` and the game goes by the return door (7.4). Then it checks, in this order: the magic, the id, the
+inside the bracket a module load reads nothing (a design choice, 6.3) - the load answers `RRE_AGAIN` and the game goes by the return door (7.4). Then it checks, in this order: the magic, the id, the
 slot, `image` = the part's length (`RRE_MAGIC`); the abi (`RRE_ABI`); image
 + bss within the slot (`RRE_SIZE`). It zeroes the bss, writes `ds_cell` and
 the context block, and calls INIT (`RRE_INIT` if that refuses; `RRE_READ`
@@ -2141,7 +2164,9 @@ Nothing else changes, because modules never call each other.
 
 ### 7.4 The resident modules (the module cache, `RR_ABI` 34-69)
 
-**No load inside the bracket reads the disk, on any kernel** (6.3). What a
+**No module load inside the bracket reads the disk** (6.3: a DESIGN
+choice - the OS allows reads in a bracket on every kernel but kern_mega's
+real-mode one, and Regulus makes its other reads there). What a
 load needs is where it lives before the bracket starts: **every module in
 its own SLOT**, RESIDENT there from the read that put it there to the
 window's close (`rr_sres`, a byte a slot: the module whose image the slot
@@ -2871,7 +2896,9 @@ whole door again. So the spine has no such path, and nothing needs one:
   bases and section A's read overwrites the block. It was the alternates'
   parts and their bases before (and SHL again after M1's scratch).
 - **The composer read ALONE** (`rr_ckrd`: a run's RAM lent its home since,
-  13.2.2, or the bracket asked, `rr_ckreq`): ITS KIT MEMBER as an `op_into`
+  13.2.2 - INSIDE the bracket, `rr_ckpose`; at the door after another
+  adapter's art or when kern_mega's real-mode bracket asked, `rr_ckreq`):
+  ITS KIT MEMBER as an `op_into`
   row of its own (`rr_ckrow`: the kits' row's paragraph plus the member's,
   `OP_COMP`, its stream's length in `zkb`) - 1 READ_AT, 8,192 bytes on a
   Hercules - never the kit, never THE IMAGE.
@@ -8804,10 +8831,17 @@ left black) - and encode it into the buffer, the key written last. VID's
 SETUP then expands it as at any mode set. It is far-called through the
 home's own code segment (`rr_ckcs`, the home's data `rr_ckds`: `op_cseg` /
 `op_seg` of its row, both words of `rr_rlist`, so a real-mode bracket on
-kern_mega calls its real-mode twin). No composer in its home (a door that
-read another adapter's alternates over M1 does not touch it; only
-`RRMB_EVICT RRM_CK`, a test's, forgets it) - the RETURN DOOR reads it, on
-every kernel. **`rr_ckstn` is gone** (`RR_ABI` 87): from 70 to 86 a run's
+kern_mega calls its real-mode twin). No composer in its home (a run's RAM
+lent it, 13.2.2; `RRMB_EVICT RRM_CK`, a test's; a door that read another
+adapter's alternates over M1 does not touch it) - **`rr_ckpose` READS it
+there, inside the bracket** (2026-12-10), under the same `LOADING...` the
+composition shows (`rr_ckon` first, then `rr_ckrd`: one READ_AT of its kit
+member, 8,192 bytes on a Hercules, the voices hushed, 14.2), then composes;
+a read that fails leaves the art buffer's key 0 - the instruments on black
+- and the next cockpit mode set tries again. **On kern_mega in a REAL-MODE
+bracket alone** (`rr_sinrm`; its table refuses READ_AT and DECOMP, 6.3)
+it takes the RETURN DOOR for it (`rr_ckreq`), which reads it at the door
+(`rr_ckld`), as every kernel did until 2026-12-10. **`rr_ckstn` is gone** (`RR_ABI` 87): from 70 to 86 a run's
 STN part was read back into M4 here, 3 reads and 1.5-1.9 s of every run's
 entry; STN now comes with the shell half at the first door (7.6) and the
 run's entry is the composition and the first save (7.6.4).
@@ -9070,19 +9104,25 @@ real-mode bracket its twin, `rr_rlist`).
 
 **Reclaimed** at the next COMPOSITION - a flight or a run whose ship is not
 the art buffer's, the demo's - and not before: `rr_ckpose` finds no 'RR' in
-the home and takes the return door for the composer (`rr_ckreq`), exactly
-as after `RRMB_EVICT RRM_CK` (13.2.1). That costs THE RETURN DOOR once,
-2.8-4.1 s with the desktop between the brackets, where a held composer
-costs the composition alone; it is paid only after a run that took the
-lend, and only when the next start flies another ship. A start in the same
-ship composes nothing and reads nothing. (A reclaim inside the bracket at
-the run's end is refused by 7.4: nothing is read in a bracket on any
-kernel.) Today no module asks, so nothing a player sees changes;
+the home and READS the composer back INSIDE THE BRACKET (`rr_ckrd`, under
+the composition's `LOADING...`), exactly as after `RRMB_EVICT RRM_CK`
+(13.2.1): one READ_AT of its kit member, the screen never leaving full
+screen. A start in the same ship composes nothing and reads nothing. Every
+run lends the home (NAV's encounter pool, 23.14.3, is the run's RAM), so
+this is the ordinary path after a run: QUICK SKIRMISH, the demo, or a new
+run in another hull. **Until 2026-12-10 it took THE RETURN DOOR** - 2.8-4.1
+s with THE DESKTOP SHOWN between the brackets, the owner's report - on the
+belief that nothing may be read in a bracket; that was never the OS's rule
+(6.3, SPEC.md 53.7), and the door is now kern_mega's REAL-MODE bracket's
+alone (`rr_sinrm`: its table has no READ_AT or DECOMP, SPEC.md 53.2.3).
 `t_regulus_save` runs the service as assembled (refused outside a run,
 while a recording plays, before the cockpit is composed and with another
-adapter's cockpit; lent fresh, then kept; and `rr_ckpose` then asks the
-door rather than calling into the lent bytes) with a red arm (the
-cockpit's check gone).
+adapter's cockpit; lent fresh, then kept; and `rr_ckpose` then READING the
+composer - `rr_ckrd` stubbed - with no door and, a failed read, no art,
+while in a kern_mega real-mode bracket it asks the door and reads nothing)
+with a red arm (the cockpit's check gone); `regulus-skirmish-after-run`
+holds the reclaim on the glass (the home 'RX' at the title, 'RR' in the
+SETUP flight, no door).
 
 Cost: 77 bytes of spine (`rr_sv_runram` 75, its table word 2). Off the claim:
 nothing - this is room for the run's work, not a saving (the audit's C3a;
@@ -17546,7 +17586,9 @@ a run's start still owes survives a door.** Between NEW RUN's Enter and its
 first save, or CONTINUE's Enter and its docked start, the cockpit's mode set
 can leave by the return door - the composer wanted while STN holds M4 (13.2.1:
 on kern_mega after any STN visit; on kern_big after a run's entry read STN
-back, `rr_ckstn`, and the next run is another class) - and the door INITs SHL
+back, `rr_ckstn`, and the next run is another class; since `RR_ABI` 87 only
+when the composer's home lacks it, and since 2026-12-10 only in kern_mega's
+real-mode bracket, every other reading it inside, 13.2.1) - and the door INITs SHL
 again, its bss zeroed. Until 78 NEW RUN's owed save (`sh_rnq`), the docked
 start's countdown (`sh_dkq`) and the pilot (`sh_npil`) were SHL's bss: the
 save was never made, `RRDF_VHOLD` held `LOADING...` in the view for ever and
@@ -18073,9 +18115,11 @@ NONE, nine EMPTY - LEAVE's write is the session's first, timed; the record
 LIVE in flight at the home station; CONTINUE at the lane's far GATE where
 F10 and Esc saved, the local object a gate, not the first station),
 `regulus-dock` (step 0 and the save on LEAVE: the first, the place),
-`regulus-run-new` (the KITE's NEW RUN through the composer's return door:
-docked, `RUNF_FRESH` done, `RUNF_SAVE` owed), `regulusmega` 10b (docked
-after the door).
+`regulus-run-new` (the KITE's NEW RUN with the composer's home forgotten:
+the composer read inside the bracket, NO door since 2026-12-10, docked,
+`RUNF_FRESH` done, `RUNF_SAVE` owed), `regulusmega` 10b (kern_mega's
+real-mode bracket: docked after the composer's return door, which only
+that bracket still takes).
 
 #### 18.22.2 RESULT's VIEW: a scene by the ending (`RR_ABI` 133, 2026-12-09)
 
@@ -21645,7 +21689,7 @@ tree; a slot's KB derived, 2.1):
 image) and TLK's bss, less what left STN: a second module's room is a slot
 and a slot holds what it runs. The one-slot alternative - TLK and STN
 taking turns in one slot - was weighed and refused: every turn would be a
-read inside the bracket (6.3: none is allowed; kern_mega refuses one) or a
+read inside the bracket (6.3: kern_mega's real-mode bracket refuses one, and a module's read is a door by design) or a
 copy of the other's image and bss kept somewhere, which is the same RAM.
 
 **The core counted once** (the RAM audit's prime target, 2026-12-09).
