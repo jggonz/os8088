@@ -251924,8 +251924,8 @@ imported-names tables, `ne_align`, `ne_exetyp` = 2 and `ne_expver`.
 **Refusals, each worded on the glass:**
 
 - a SELFLOAD or library module;
-- more than `W16_NMISS` (64) different imports the layer does not provide
-  (a trace build may set it lower, `-DW16_NMISS=n`, for its ring's room);
+- more than `W16_NMISS` (64, 32 on kern_mega, §124.34.4.7) different
+  imports the layer does not provide (a trace build may set it lower, `-DW16_NMISS=n`, for its ring's room);
   Fewer are not refused (§124.12): each is bound to a stub that ends the
   program, naming the import, when it is called;
 - a CPU the census rules out (§124.4);
@@ -253004,6 +253004,7 @@ aside for the end goal: it has no nested popup, a one-byte action and os8088's
 8x8 cell.
 
 - **Storage:** menus live in WIN16's USER heap, an 8 KB fixed global block
+  (on kern_mega a 32 KB block of the store, §124.34.4.9)
   with §124.9's local-heap format, made at the first menu call, as Windows
   kept them in USER's. A menu is a 14-byte record and each item 14 bytes
   more, its label a block of its own. An `HMENU` is the record's offset there
@@ -253012,7 +253013,8 @@ aside for the end goal: it has no nested popup, a one-byte action and os8088's
   is in no window lives until the program ends.
 - **Calls:** `LoadMenu` (the Windows 3.x template: version, header size, then
   items of flags, ID unless `MF_POPUP`, and text; `MF_END` closes a level),
-  `LoadMenuIndirect`, `CreateMenu`, `CreatePopupMenu`, `AppendMenu`,
+  `LoadMenuIndirect` (on kern_mega its template's selector is read as the
+  block it names, §124.34.4.8), `CreateMenu`, `CreatePopupMenu`, `AppendMenu`,
   `InsertMenu`, `DeleteMenu`, `RemoveMenu`, `DestroyMenu`, `ChangeMenu`,
   `SetMenu`, `GetMenu`, `GetSubMenu`, `GetMenuItemCount`, `GetMenuItemID`,
   `GetMenuState`, `GetMenuString`, `CheckMenuItem`, `EnableMenuItem`,
@@ -253423,7 +253425,7 @@ the screen: Solitaire's hearts and diamonds are 1-bit resources whose
 palette is red and white, and forcing every 1-bit bitmap to black and white
 drew them black. A black-and-white one is therefore drawn as Windows draws a
 monochrome bitmap with the DC's default text and background colours. Up to
-sixteen bitmaps at once (Solitaire holds twelve: three marks, three drag
+sixteen bitmaps at once, 42 on kern_mega (§124.34.4.7) (Solitaire holds twelve: three marks, three drag
 buffers, the back and a five-face cache), each at most 64,000 bytes
 converted. They are freed when the program ends.
 
@@ -258233,7 +258235,7 @@ empty, as Windows' were until a child reached past the client.
 | `WM_MDIACTIVATE` | the child is raised, `WM_MDIACTIVATE` goes to the one leaving (wParam FALSE) and to it (TRUE) with lParam the new and the old, and it takes the focus. Both captions are repainted |
 | `WM_MDINEXT` | the top child below the active one, which goes to the bottom, or the top one when none is below, round the Z order as Wine's `MDI_GetWindow` goes; with lParam not 0 the bottom one |
 | `WM_MDIGETACTIVE` | the active child, and in the high word 1 while a child is maximized, as Windows 3.0 answered |
-| `WM_MDISETMENU` | the frame's menu, the Window menu or both replaced, and the list put in the Window menu again; the old frame menu is the answer |
+| `WM_MDISETMENU` | the frame's menu, the Window menu or both replaced, and the list put in the Window menu again (taken out of the old Window menu first, §124.34.4.10); the old frame menu is the answer |
 
 **The Z order is `W16W_SEQ`.** A child raised gets the next sequence number.
 Inside an MDI client the pointer finds the higher one where two overlap. A
@@ -260901,7 +260903,7 @@ WordPerfect's EXE and its WPCSHAR/WPCPRINT libraries import fifteen GDI function
 | `InvertRgn` (GDI.42) | `w16_gfill` with `W16_XOR` over the region's rectangle (the colour inverted), TRUE; FALSE for a DC or region that is not one |
 | `OffsetRgn` (GDI.101) | the rectangle moved by `x`, `y`; its type (`NULLREGION` when it is empty, else `SIMPLEREGION`), 0 (`ERROR`) for a handle that is not a region |
 | `GetRgnBox` (GDI.134) | the rectangle into the RECT, 0, 0, 0, 0 when it is empty; its type; 0 (`ERROR`) for a handle that is not a region |
-| `GetClipRgn` (GDI.173) | 0 ("no clip region") while the DC's clip is the one it was made with; once `SelectClipRgn` or `ExcludeClipRect` has changed it, a NEW region holding the clip, in the DC's own coordinates as `SelectClipRgn` reads them. It is the program's to delete, where Windows' was the DC's; but `W16_NOBJ` objects are 16, so an unchanged clip makes none. The DC must be the open one, else 0 |
+| `GetClipRgn` (GDI.173) | 0 ("no clip region") while the DC's clip is the one it was made with; once `SelectClipRgn` or `ExcludeClipRect` has changed it, a NEW region holding the clip, in the DC's own coordinates as `SelectClipRgn` reads them. It is the program's to delete, where Windows' was the DC's; but `W16_NOBJ` objects are few (16, 52 on kern_mega), so an unchanged clip makes none. The DC must be the open one, else 0 |
 | `CreateRoundRectRgn` (GDI.444) | `CreateRectRgn` of the four corners; the rounding is not kept |
 | `CreatePolyPolygonRgn` (GDI.451) | the box all the points of all the polygons fit in, right and bottom one past the points, as `CreatePolygonRgn`'s: the counts are added and the points taken as one run (`w16g_polyrgn.chk`). 0 when there are none |
 | `PolyPolygon` (GDI.450) | `Polygon` (GDI.36) for each polygon in turn, each filled under the DC's polygon-fill mode and outlined in the pen. The call's frame is reused: `Polygon`'s arguments (`nCount`, `lpPoints`, `hDC`) are this frame's from +4 on, so each polygon's count is written to +4, the points moved on, and `Polygon` run with `[w16_psp_]` moved by 4; the three words it overwrites are put back. TRUE |
@@ -261145,6 +261147,112 @@ hooks are, kept and not called. `SetWindowsHook`, `UnhookWindowsHook` and
 Cost: part 3 -300 bytes, part 9 +287 and part 10 +9, in both arms (kern_mega
 part 3 64,987 -> 64,687, part 9 42,275 -> 42,562; real mode part 3 64,170
 -> 63,870, part 9 20,692 -> 20,979); the image and bss 0.
+
+##### 124.34.4.7 kern_mega's object and bitmap tables are WordPerfect's
+
+WordPerfect's ruler is made at its start. Its setup loads the ruler's
+bitmaps and makes its brushes, and when either fails it unregisters the
+ruler's window classes and says *Cannot display Ruler. The most probable
+cause is insufficient memory.* The 17th `LoadBitmap` and the 17th
+`CreateSolidBrush` failed, because `W16_NBMP` and `W16_NOBJ` were 16. They
+were measured on an arm with room for 80 objects and 64 bitmaps: at the
+splash, before the ruler, 48 objects (brushes, pens and
+regions) and 38 bitmaps are alive.
+
+On kern_mega `W16_NOBJ` is now 52 and `W16_NBMP` is 42, which leaves four
+of each over the splash's count. An object slot costs 11 bytes of bss
+(`w16_objk`, `w16_objc`, `w16_objw` and `w16_orgn`'s 8) and a bitmap slot
+12 (`w16b_seg` to `w16b_mono`). Bitmap handles are `3300h` + 2 × slot below
+`W16_HSYSICO`'s `3380h`, so 64 slots stay the limit.
+
+The arm pays with `W16_NMISS`, the missing imports a program may bind
+before its load is refused (§124.3), halved to 32. A slot costs 16 bytes
+of bss in `w16_mtxt` and two in `w16l_missslot` in part 5. `w16_mtxt` is
+part of each task's context block, so every task's context claim shrinks
+by 512 bytes too. WordPerfect's own modules and DLLs ran with 16. Moving
+`w16_mtxt` into the store instead (D7's preference) needs a per-task block
+with its own lifetime, an ES-addressed name at all three sites, and the
+host readers `w16trace.py` and `w16miss.py` to follow a protected-mode
+selector out of a memory dump. That is more code and risk than the bytes
+justify.
+
+Real mode keeps 16, 16 and 64: WordPerfect does not run there.
+
+Cost on kern_mega: bss 25,872 -> 26,068 (+196: objects +396, bitmaps +312,
+missing names -512), image 0, part 5 -64; image + bss 64,988 of 65,024.
+Real mode 0.
+
+##### 124.34.4.8 LoadMenuIndirect reads the program's selector on kern_mega
+
+`WPWPUS.DLL` keeps its menus as resources of its own type, `107h`. The
+program locks one with `LockResource` and hands the pointer to
+`LoadMenuIndirect`. On kern_mega that pointer's segment is the selector
+`GlobalLock` gave the program (§124.31.3). The parser read it through
+`W16SEG`, which takes a virtual paragraph and passes anything outside the
+map through unchanged. The selector's value lay inside a claim's virtual
+range, so it was taken as a paragraph and the parser read unrelated memory.
+It saw zeros as separators and then the bytes of other data as popups,
+nested one level deeper for each, until WIN16's stack ran out. The result
+was the kernel's *STACK OVERFLOW* panel or a #GP in a later
+`W16SEG es, [w16_rtab]`.
+
+`LoadMenuIndirect` now turns the segment it is given into WIN16's value
+with `W16PIN` (`w16_pin`), as other calls that take a program's segment do.
+On the arm that is the selector's virtual paragraph, and in real mode no
+code is added. `LoadMenu`'s own template stays a virtual paragraph, as before.
+
+Cost: kern_mega part 3 64,614 -> 64,624 (+10); real mode 0; image and bss 0.
+
+##### 124.34.4.9 kern_mega's USER heap is 32 KB, in the store
+
+WordPerfect's main menu, `WPWPUS.DLL`'s resource `107h`/1, is 336 items in
+42 menus. Its records, items and labels take about 10.4 KB of the USER
+heap, which also holds window texts. The heap was 8 KB, so `LoadMenuIndirect`
+stopped at template offset `0D13h` and answered 0. `MnuSynchronizeMenu`
+was then never reached, and `WPCSHAR1`'s `MnuLoadDefMenu` fell back to type
+`101h`, name 1. No module of WordPerfect's has that resource, so it said
+*Unable to load the keyboard file*, first for the keyboard named in
+`WPWP.INI` and then for `*`, the built-in one.
+
+A 16 KB or 32 KB heap taken from the global heap made WordPerfect fail
+earlier, with *Not enough memory*. Its arenas had no room left for it.
+On kern_mega the heap is now a block of the store, like a library's module
+record (§124.34.1.5). It is outside the map, so it costs the arenas nothing.
+
+- **Size:** `W16_MHEAPB` is 32 KB on the arm. Real mode keeps its 8 KB fixed
+  global block.
+- **Allocation:** `w16_mheap` asks `w16l_tnew` (through `w16_ldcall`), which
+  returns the block's selector, zeroed. The local heap is laid on it as
+  before.
+- **Release:** `w16_icend` gives the block back with `w16_sfree` as the
+  program ends. The library part that holds the menu code stays loaded until
+  `w16_freeprog`'s `w16_dlgout`, which runs after that call, so a heap
+  exists only while that path can free it.
+
+Cost: kern_mega part 3 64,624 -> 64,631 (+7); real mode 0; image and bss 0.
+
+##### 124.34.4.10 `WM_MDISETMENU` writes the client's record, not WIN16's data
+
+WordPerfect's main window sends its MDI client `WM_MDISETMENU` with a new
+Window menu. `w16i_setmenu` takes the window list out of the old Window
+menu, then makes it again in the new one. To find the client's record it
+read `w16_hwnd2rec`'s answer from AX, but the routine answers in BX. The
+record pointer was therefore the client's `HWND`, so two words were
+written into WIN16's own data at the `HWND`'s offset (`MC_N` and
+`MC_WMENU`). The new menu was then lost.
+
+The `HWND`s of the first windows fall near `2050h`, so the write landed
+in the image's code at that offset. Which routine was hit depended on the
+build. In the release build it was `w16_libproc`'s entry walk, so a later
+segment load could not find any library export and bound each one as a
+missing import. The trace build faulted at `w16_i2f`'s `iret`.
+
+The handler now keeps the new menu on the stack, takes the record from
+BX, and does nothing when the client is not a window (CF from
+`w16_hwnd2rec`). Its last step, making the list again, does nothing in
+that case too. Both arms had the bug.
+
+Cost: part 10 +5 on each arm; image, bss and the other parts 0.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 

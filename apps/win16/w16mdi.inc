@@ -2505,11 +2505,10 @@ w16i_setmenu:
     or ax, ax
     jz .list
     push bx
-    mov bx, [w16_sm_hwnd]
-    xchg ax, bx
-    ICALL w16_hwnd2rec
-    xchg ax, bx                     ; BX = the client, AX = the new menu
-    push ax
+    push ax                         ; the new menu
+    mov ax, [w16_sm_hwnd]
+    ICALL w16_hwnd2rec              ; BX = the client (it answers in BX:
+    jc .nocl                        ;   SPEC.md 124.34.4.10)
     xor ax, ax
     xchg ax, [bx + MC_N]            ; the list out of the old one
     push ax
@@ -2520,10 +2519,16 @@ w16i_setmenu:
 .list:
     mov ax, [w16_sm_hwnd]
     ICALL w16_hwnd2rec
+    jc .done
     call w16i_wmenu
+.done:
     pop ax
     xor dx, dx
     ret
+.nocl:
+    pop ax
+    pop bx
+    jmp short .done
 
 ; -----------------------------------------------------------------------------
 ; w16i_wmenu - BX = the client: the Window menu's list made again - a
