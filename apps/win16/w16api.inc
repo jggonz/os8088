@@ -1598,73 +1598,6 @@ w16u_totop:
     xor ax, ax
     ret
 
-; FindWindow (USER.50) - +0 lpWindowName, +4 lpClassName: the program's own
-; top-level window whose class and text match, case blind; NULL matches all
-w16u_findwnd:
-    push si
-    push di
-    call w16_args
-    mov ax, [es:bx + 4]
-    mov dx, [es:bx + 6]
-    mov byte [w16_fwcls], 0
-    mov cx, ax
-    or cx, dx
-    jz .title
-    call w16_farname                ; [w16_namebuf]
-    jc .none
-    mov byte [w16_fwcls], 1
-.title:
-    les si, [es:bx]
-    mov [w16_fwt], si
-    mov [w16_fwt + 2], es
-    xor cx, cx
-.slot:
-    cmp cx, W16_MAXWND
-    jae .none
-    call w16_slot2rec
-    test byte [bx + W16W_FLAGS], W16WF_USED
-    jz .next
-    test byte [bx + W16W_FLAGS], W16WF_DYING
-    jnz .next
-    test word [bx + W16W_STYLE + 2], WS_CHILD_HI
-    jnz .next
-    cmp byte [w16_fwcls], 0
-    je .ct
-    cmp byte [bx + W16W_KIND], W16Q_PROG
-    jne .next
-    push cx
-    mov al, [bx + W16W_CLS]
-    call w16_clsget
-    mov di, ax
-    mov si, w16_namebuf
-    mov cx, 16
-    push es
-    push ds
-    pop es
-    cld
-    repe cmpsb
-    pop es
-    pop cx
-    jne .next
-.ct:
-    mov ax, [w16_fwt]
-    or ax, [w16_fwt + 2]
-    jz .hit
-    call w16_fwcmp
-    jne .next
-.hit:
-    call w16_rec2hwnd
-    jmp short .out
-.next:
-    inc cx
-    jmp short .slot
-.none:
-    xor ax, ax
-.out:
-    pop di
-    pop si
-    ret
-
 ; SetClassWord (USER.130) - +0 wNewWord, +2 nIndex, +4 hWnd. The class's
 ; background brush (and every window of the class's, which each keep a copy)
 ; or style; anything else - the icon, the cursor - is kept nowhere: 0
@@ -1718,48 +1651,6 @@ w16u_setclsword:
     xor ax, ax
 .out:
     pop si
-    ret
-
-; w16_fwcmp - BX = a window: ZF=1 its text equals [w16_fwt]'s, case blind.
-; Keeps BX and CX.
-w16_fwcmp:
-    push cx
-    push si
-    push di
-    push es
-    mov dx, ds
-    mov di, w16pf_ins
-    mov cx, 128
-    call w16_gettext
-    mov si, w16pf_ins
-    les di, [w16_fwt]
-.c:
-    mov al, [si]
-    mov ah, [es:di]
-    cmp al, 'a'
-    jb .u1
-    cmp al, 'z'
-    ja .u1
-    sub al, 'a' - 'A'
-.u1:
-    cmp ah, 'a'
-    jb .u2
-    cmp ah, 'z'
-    ja .u2
-    sub ah, 'a' - 'A'
-.u2:
-    cmp al, ah
-    jne .out
-    or al, al
-    jz .out
-    inc si
-    inc di
-    jmp short .c
-.out:
-    pop es
-    pop di
-    pop si
-    pop cx
     ret
 
 ; GetVersion (KERNEL.3): Windows 3.10 in AX (AL = major), DOS 3.30 in DX -

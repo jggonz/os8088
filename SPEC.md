@@ -253456,7 +253456,7 @@ with it (§124.25.6).
 | call | answers |
 |---|---|
 | `GetDesktopWindow` (USER.286) | a handle for the desktop. `GetDC` on it answers a DC that `GetDeviceCaps` reads but nothing draws on, so WinMine's *xyzzy* pixel at the screen's corner is not drawn over os8088's menu bar |
-| `FindWindow(lpClass, lpTitle)` (USER.50) | the program's own top-level window whose class and title match, case blind; NULL matches anything. Only the program's own: each program runs in a WIN16 of its own (S12), so `hPrevInstance` is always 0 |
+| `FindWindow(lpClass, lpTitle)` (USER.50) | the program's own top-level window whose class and title match, case blind; NULL matches anything. Only the program's own: each program runs in a WIN16 of its own (S12), so `hPrevInstance` is always 0. The class `#32768` with no title is the menu-popup window, which is always there (§124.34.4.1) |
 | `GetLastActivePopup(hWnd)` (USER.287) | the window itself. WinMine asks it only of the window `FindWindow` found, to front a previous instance, and there is never one (S12) |
 | `BringWindowToTop(hWnd)` (USER.45) | its os8088 window to the front |
 | `IsIconic(hWnd)` (USER.31) | a child's `WS_MINIMIZE`, an MDI child's (124.27.5); FALSE for a top-level window: os8088 does not minimize |
@@ -260877,6 +260877,41 @@ descendants (a loop). Otherwise the answer is the old parent's HWND. No
 message is sent: Windows sends none either, bar `WM_CHILDACTIVATE`.
 
 Covered by `win16wpusr` (`tests/win16wpusr.py`, `tests/win16/wpusr.c`).
+
+#### 124.34.4 Toward WordPerfect's editor *(WIN16-WPWIN, push)*
+
+The walls WordPerfect met after its imports were all answered (§124.34.2,
+§124.34.3), in the order it meets them, each with what WIN16 does now. The
+handlers are part 9's (§124.24.1), in `apps/win16/w16wpwin.inc` unless a
+subsection names another file.
+
+##### 124.34.4.1 The menu-popup window, class #32768
+
+Windows 3.1 keeps one window of the system class `#32768` from its start:
+the window a popup menu is shown in, hidden while no menu is open.
+`WPCSHAR1.DLL`'s start, run in the `WPCDLL.EXE` task, asks
+`FindWindow("#32768", NULL)` for it, keeps the answer, and registers its
+own class `WpMenuMonitorWnd` (string 0A001h); answered 0, it gives up, and
+`WPCSHAR5.DLL` says *Not enough memory to load the WPCSHAR?.DLL file(s)*.
+Its menu code asks the same window again while a menu is open, and reads
+its client rectangle in screen coordinates (`GetClientRect`,
+`ClientToScreen`). WIN16 draws a popup inside the window it belongs to
+(§124.11) and has no such window, so:
+
+- `FindWindow` answers `W16_HPOPW` (1FF8h, below the first HWND
+  `W16_HWND0`, beside the desktop's `W16_HDESK`, §124.15.3) when the class
+  is `#32768` - by name, case blind, or as the integer atom 32768
+  (`MAKEINTATOM`, segment 0) - and the title is NULL. With a title it is
+  not found: the window has none.
+- It is a window WIN16 keeps no record of, like the desktop's: a call
+  that looks a window up finds none, so `GetClientRect` answers an empty
+  rectangle and `ClientToScreen` leaves the point as it was - what a
+  hidden menu window that has shown no menu answers.
+- `FindWindow` itself moved from the image to part 9 with this change
+  (`w16u_findwnd`, and its title compare, which was `w16_fwcmp`).
+
+Cost: the image -204 bytes in both arms; part 9 +285 (kern_mega 41,990 ->
+42,275; real mode 20,407 -> 20,692); bss 0.
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
