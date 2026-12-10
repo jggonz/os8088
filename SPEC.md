@@ -196744,7 +196744,7 @@ sixteenth without moving it out of the PSP (`AH=67h`).
 The price is DOS's bss: 7 records of `FH_SIZEOF` (43) bytes, **301 bytes**,
 taken out of the arena a program is given. Nothing in the kernel moves.
 WIN16's `SetHandleCount` (§124.25.15) answers the table's size, so it
-answers 20 now rather than 13. `DOS_NFH` is not visible from WIN16's
+answers 20 now rather than 13 (since §124.34.4.4 it answers the ask, 20 at least). `DOS_NFH` is not visible from WIN16's
 assembly unit, so `W16_NHANDLE` restates it, with a comment saying it must
 follow.
 
@@ -256349,7 +256349,7 @@ part's gate), GetUpdateRgn in the system-library part (9). The library part
 | function | contract on Windows 3.1 | WIN16 |
 |---|---|---|
 | `GetCurrentPDB` (KERNEL.37) | the current task's PSP segment | **exact**: InitTask's own ES, the selector on the kern_mega arm |
-| `SetHandleCount` (KERNEL.199) | the size of the task's handle table after the call: the ask, but never below the 20 a PSP starts with, nor above 255 | **the table's size, whatever is asked**: 20, the five devices and the `DOS_NFH` = 15 files of the one table WIN16's DOS holds (`apps/dos/dos.asm`, §96.11.12). So an ask of 20 or less is met as Windows meets one under 20, with more than was asked, and a larger ask is told 20. VBRUN300's own Windows 3.0 path, which it takes below version 3.10, reads the PSP's table size the same way |
+| `SetHandleCount` (KERNEL.199) | the size of the task's handle table after the call: the ask, but never below the 20 a PSP starts with, nor above 255 | **Windows' answer** (since §124.34.4.4): the ask, never below 20 nor above 255. The one table WIN16's DOS holds is 20 - the five devices and the `DOS_NFH` = 15 files (`apps/dos/dos.asm`, §96.11.12) - so an ask of 20 or less is met as Windows meets one under 20, with more than was asked; a larger one is told it was met, as Windows grows the table, and an open past DOS's files is refused as before. (It answered 20 whatever was asked until WordPerfect, which asks 42 and gives up on any other answer.) VBRUN300's own Windows 3.0 path, which it takes below version 3.10, reads the PSP's table size |
 | `FreeModule` (KERNEL.46) | lowers a module's count, frees it at 0; TRUE, FALSE for a handle that is no module | **FreeLibrary's** handler on the same row shape: a library's count lowered, its WEP called and blocks freed at 0, and TRUE (`FreeLibrary`, which shares it, is void). A module that is not a library (the program, WIN16's own) is left alone, and the answer is then not defined. VBRUN300's one call ignores the answer |
 | `GetCodeHandle` (KERNEL.93) | the handle of the code segment holding a function, reloading it if discarded | **approximate**: GlobalHandle's answer for the pointer's segment when that is a block of the global heap (a library's loaded code, a module block), else the segment itself, which is what a fixed segment's handle is in real-mode Windows. A discarded segment is not loaded by this call; its thunk is (§124.26.2), and the pointer a program has is a thunk's. VBRUN300 copies its own segment 1 with it: `GetCodeHandle`, `GlobalSize`, `GlobalLock`. A library's discardable segment is a block of its own (§124.26.11), so all three answer that segment; a segment in a program's own claim answers itself, and `GlobalSize` of that is 0 |
 | `GetClassWord`, `GetClassLong` (USER.129, .131) | a class field by `GCW_`/`GCL_` index | **exact** for `GCW_STYLE`, `GCL_WNDPROC`, `GCW_CBWNDEXTRA`, `GCW_HICON`, `GCW_HBRBACKGROUND`, `GCL_MENUNAME` and `GCW_ATOM` (the atom `GetClassInfo` takes); `GCW_HMODULE` is the current program's (a class record keeps no module, so a class a library registered answers the program too); `GCW_CBCLSEXTRA` and the class extra words are 0 (RegisterClass keeps none, as `GetClassInfo` says), `GCW_HCURSOR` is 0, and a WIN16 control class or a bad window answers 0. One handler: a word's DX is 0. VBRUN300 asks `GCW_CBWNDEXTRA` (and reads its own words at the end of a window's extra bytes) and `GCL_WNDPROC` (is this window one of its own classes?) |
@@ -260963,6 +260963,23 @@ The files are `apps/win16/icons/obm_check.txt`, `obm_checkboxes.txt` and
 
 Cost: part 6 +768 bytes (4,182 -> 4,950); the image, bss and every other
 part 0.
+
+##### 124.34.4.4 SetHandleCount answers the ask
+
+`SetHandleCount` answered 20 whatever was asked (§124.25.15), which was the
+size of the one handle table WIN16's DOS has. `WPWINFIL.EXE` asks for 42
+and stops at *Cannot initialize* unless it is told 42. Windows grows the
+task's table to the ask and answers it, never fewer than the 20 a PSP
+starts with and never more than 255. WIN16 now answers the same: the ask,
+clamped to the range 20 to 255. The table does not grow. An open past
+DOS's fifteen files is refused as it always was, and WordPerfect never
+holds that many.
+
+`win16vbuser`'s `SetHandleCount(10)` still reads 10 or more, and its
+`SetHandleCount(500)` reads fewer than 500.
+
+Cost: part 10 +26 bytes in both arms (kern_mega 18,854 -> 18,880; real mode
+17,768 -> 17,794); the image, bss and every other part 0.
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
