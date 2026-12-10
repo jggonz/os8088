@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrstnb.inc - THE STATION'S BSS (REGULUS-SPEC 19.13.4):
 ; one equ chain off STN's image end (rr_image_end), zeroed by the spine's
-; load. (RR_ABI 117-144 it was assembled by STN, TLK and the station core
+; load. (RR_ABI 117-145 it was assembled by STN, TLK and the station core
 ; alike in TWO PARTS: part A, every field the core or TLK named, laid in
 ; THE FRONT at one offset in all three, zeros in STN's and TLK's images;
 ; part B STN's alone, after its image - 19.13.2, 19.13.3.)
@@ -319,7 +319,7 @@ st_cache    equ st_gsb + 8      ; THE ROWS' CACHES: the foot, the panel's
 st_cfoot    equ st_cache        ; lines, the title, the detail line
 st_tend     equ st_cfoot + 2 * 20
 ST_TBSS     equ st_tend - ST_B0 ; (the pages' and the core's fields end here:
-                                ; part A's end until RR_ABI 145, 19.13.3)
+                                ; part A's end until RR_ABI 146, 19.13.3)
 st_cpan     equ st_tend
 st_ctit     equ st_cpan + 25 * ST_CPANW
 st_cdet     equ st_ctit + 2 * 56

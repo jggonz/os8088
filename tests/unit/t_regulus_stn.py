@@ -1663,7 +1663,7 @@ def main():
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
     lst = Lst()
     # THE TALKS' ENGINE is STN's own again (REGULUS-SPEC 19.13.4; TLK's in
-    # slot M5 from RR_ABI 117 to 144): its cases and red arms run STN's image
+    # slot M5 from RR_ABI 117 to 145): its cases and red arms run STN's image
     timg, tlst = img, lst
     for nm in ('REPAIR', 'REARM', 'REFUEL', 'JFUEL', 'OUTFIT', 'MARKET'):   # (rrabi's RRSS_*
         check(K['RRSS_' + nm] == getattr(RS, 'SVC_' + nm), "RRSS_%s is not rrship's" % nm)   # are rrship's)

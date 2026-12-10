@@ -2,7 +2,7 @@
 ; os8088 - apps/regulus/rrstncd.inc - THE STATION CORE's OWN TABLES AND WORDS
 ; (REGULUS-SPEC 19.13.4): the roles' colours, CGA's expansion tables, the two
 ; screen forms' layouts, the words the core puts - STN's data (THE FRONT's
-; first part, at one offset in STN, TLK and STC, RR_ABI 124-144: 19.13.3).
+; first part, at one offset in STN, TLK and STC, RR_ABI 124-145: 19.13.3).
 ; The hull's patterns, the grade squares and the lamps are beside the core's
 ; code (rrstn.asm), as they were in STC.
 ; =============================================================================

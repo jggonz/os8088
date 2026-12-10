@@ -3538,7 +3538,7 @@ rr_munload:
     pop bx
     shl bx, 1
     mov word [rr_slnv + bx], 0
-    jmp short rr_dbgsync
+    jmp rr_dbgsync              ; (near: rr_bindall grew, RRC_LNAV)
 .x:
     ret
 
@@ -3547,6 +3547,19 @@ rr_munload:
 ; in the bracket: "whenever a segment could have changed" (overall plan 4.4).
 ; Then rr_dbgsync - the debug block's copy of the same. Keeps DS.
 rr_bindall:
+    xor ax, ax                  ; THE LINK TO NAV (RRC_LNAV, 17.21.1): NAV's
+    cwd                         ; verb 6 word and slot M2's CODE and DATA
+    xor cx, cx                  ; segments wherever M2 holds NAV's image -
+    cmp byte [rr_sres + RRS_M2], RRM_NAV  ; RESIDENT, loaded or not (SCR
+    jne .l0                     ; calls it in a Skirmish's scan); 0:0:0 else
+    mov cx, [rr_segd + RRS_M2 * 2]
+    mov es, cx
+    mov ax, [es:RRH_VERBS + RRV_NAV_XJT * 2]
+    mov dx, [rr_segc + RRS_M2 * 2]
+.l0:
+    mov [rr_navl], ax
+    mov [rr_navl + 2], dx
+    mov [rr_navl + 4], cx
     push ds
     pop es
     xor bx, bx
@@ -3570,6 +3583,10 @@ rr_bindall:
     mov si, rr_geom
     mov cx, RRG_SIZE / 2
     rep movsw                   ; RRC_GEOM
+    mov si, rr_navl             ; RRC_LNAV: the link to NAV
+    movsw
+    movsw
+    movsw
 .n:
     inc bx
     inc bx
@@ -5879,6 +5896,7 @@ RRVAR rr_segd, RR_NWORD * 2     ; data segments: the slots, then the shared
 RRVAR rr_segc, RR_NSLOT * 2     ; the slots' code selectors
 RRVAR rr_slnv, RR_NSLOT * 2     ; per slot: db verbs (0 = empty), db id
 RRVAR rr_slctx, RR_NSLOT * 2    ; ...and its context block's offset
+RRVAR rr_navl, 6                ; RRC_LNAV as rr_bindall writes it (17.21.1)
 RRVAR rr_geom, RRG_SIZE         ; the adapter geometry record, the master
 RRVAR rr_gen, 1
 RRVAR rr_cross, 1               ; boundary crossings this frame

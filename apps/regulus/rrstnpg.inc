@@ -3,7 +3,7 @@
 ; H7's screen half): the TUTORIAL (the TUTOR topic, H) and the BACKSTORY
 ; conversation (the STORY topic: once a run at its first arrival, T at a
 ; station) drawn in the whole viewscreen. Included by rrstn.asm: the pages'
-; stage of its FRAME (REGULUS-SPEC 19.13.4; TLK's, slot M5, RR_ABI 117-144).
+; stage of its FRAME (REGULUS-SPEC 19.13.4; TLK's, slot M5, RR_ABI 117-145).
 ;
 ; No mode row of their own: they are a third screen of the rows STN already
 ; has (HOLD: SCR's H from the flight, RRSL_HOLD 3; STATION: the arrival and

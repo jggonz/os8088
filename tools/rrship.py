@@ -5313,8 +5313,8 @@ def emit_stn(outdir):
                         p['name'].encode().ljust(10, b'\0'))
         L.append('    db %s' % ', '.join(str(x) for x in b))
     # THE OUTLINES' WORDS: 0 in a record assembled without STN_HASWORDS (RR_ABI
-    # 117-144: TLK's and the station core's copies, which never drew one). The
-    # file is TWO PARTS: the tables (THE FRONT until RR_ABI 145, REGULUS-SPEC
+    # 117-145: TLK's and the station core's copies, which never drew one). The
+    # file is TWO PARTS: the tables (THE FRONT until RR_ABI 146, REGULUS-SPEC
     # 19.13.3), and (STN_WORDS) the words - the outlines, OUTFIT's and the
     # detail panel's - which STN includes after its code (19.13.4)
     L += ['%ifdef STN_HASWORDS', ' %define STN_OUTP(x) x', '%else', ' %define STN_OUTP(x) 0', '%endif']
@@ -5400,7 +5400,7 @@ def emit_stn(outdir):
     # then the SHIELD part's two (13, 14), then the PLANT part's (15, 16).
     # STN's WORDS - these and the detail panel's below - go to W, the file's
     # second part (%ifdef STN_WORDS), which STN assembles after its code (the
-    # first part was THE FRONT, RR_ABI 124-144: REGULUS-SPEC 19.13.3)
+    # first part was THE FRONT, RR_ABI 124-145: REGULUS-SPEC 19.13.3)
     W.append('stn_upn: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '').encode().ljust(10, b'\0'))
                                           for n_ in UP_NAMES + UPS_NAMES[1:] + UPP_NAMES[1:]))
     W.append('stn_upl: db %s' % ', '.join(', '.join(str(c) for c in (n_ or '  ').encode())

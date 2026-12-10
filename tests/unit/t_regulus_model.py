@@ -293,7 +293,11 @@ def main():
             if name not in props:
                 bad.append("row %d: no prop" % k)
                 continue
-            if b[off:off + ln] != rrmodel.model_bytes(props[name]):
+            if K["RRP_FIRST"] + k in rrmodel.PROP_EMPTY:
+                if ln:                  # (P1: R3D's own - held once, there)
+                    bad.append("%s: an empty row holds %d bytes (R3D's own "
+                               "model held twice)" % (name, ln))
+            elif b[off:off + ln] != rrmodel.model_bytes(props[name]):
                 bad.append("%s: the blob is not the model's bytes" % name)
             want_c = rrmodel.prop_class(rrmodel.prop_path(name))
             if rrmodel.PROP_CLASSES[cl] != want_c or rad != props[name]["radius"]:
@@ -316,6 +320,25 @@ def main():
     for pr in bad:
         check(False, "the PROPS part: " + pr, "REGULUS-SPEC 11.6")
     eq(len(rows), len(rrmodel.PROP_IDS), "the PROPS part: every prop read back")
+    # P1 (plans/REGULUS-SHARED-RAM-PLAN.md, REGULUS-SPEC 11.6): the pod's row
+    # is empty - R3D carries it (RRMDL_POD) - and the red arm is the part as
+    # it was, the pod's blob in it
+    eq(rrmodel.PROP_EMPTY, (29,), "P1: the pod (29) is the one empty PROPS row")
+    keep = rrmodel.PROP_EMPTY
+    rrmodel.PROP_EMPTY = ()
+    try:
+        full, _ = rrmodel.props_part()
+    finally:
+        rrmodel.PROP_EMPTY = keep
+    eq(len(full) - len(part), len(rrmodel.model_bytes(props["pod"])), "P1: the "
+       "empty row saves exactly the pod's model bytes")
+    check(any("empty row holds" in x for x in read_props(full)[0]), "P1's red arm: "
+          "the PROPS with the pod's blob in row 29 again is refused")
+    try:
+        rrmodel.refuse_empty([rrmodel.PROP_EMPTY[0]], "a doctored rule set")
+        check(False, "P1's red arm: a system record naming prop 29 is refused")
+    except rrmodel.ModelError:
+        check(True, "P1's red arm: a system record naming prop 29 is refused")
     check(len(part) <= K["RRP_ROOM"]     # (a group member: no loader's room)
           and K["RRP_OFF"] + K["RRP_ROOM"] + K["RR_ARTB_SIZE"]
           == K["RR_MODELS_KB"] * 1024,      # (then the art buffer, 13.2.1)

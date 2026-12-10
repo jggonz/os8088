@@ -2,10 +2,14 @@
 ; os8088 - apps/regulus/rrnavm.inc - the ARITHMETIC NAV and its SCREENS share:
 ; rrnav.py's integer helpers, a POI's record and class, the jump's stop point
 ; and its ease, the zones, a number in decimal. %included by NAV (rrnav.asm,
-; slot M2) and by its screens (rrscr.asm, slot M3, for the map's range, jump
-; time and risk and a scan's range and danger): SHARED SOURCE, never a call
-; between the two (REGULUS-SPEC 3, 17.21). DS = STATE and ES = the including
-; module (its tables: nv_kclass, nv_cosq, nv_ease) unless a routine says else
+; slot M2), whole; its screens (rrscr.asm, slot M3: the map's range, jump
+; time and risk, a scan's range and danger) far-call NAV's copy through
+; rrnavx.inc's thunks (REGULUS-SPEC 3 rule 2, 17.21.1, RR_ABI 145) and
+; assemble here only what a crossing would cost more than (NVM_SCR: nv_poi,
+; nv_lmdl, nv_isqrt, nv_sq3, nv_sar14, nv_sdec - pure, a few bytes each, and
+; called with DS and ES as each site has them). DS = STATE and ES = the
+; module whose tables are read (nv_kclass, nv_cosq, nv_ease: NAV's, inside
+; NAV or through an export's row) unless a routine says else
 ; =============================================================================
 
 ; nv_poi - BX = a POI index -> SI -> its record (STATE). Keeps all but SI
@@ -18,6 +22,7 @@ nv_poi:
     pop cx
     ret
 
+%ifndef NVM_SCR                ; (NAV's alone, or its export: 17.21.1)
 ; nv_fsalvq - THE SALVAGE KEY's FIELD (REGULUS-SPEC 12.10.9, 12.10.10.1;
 ; rrship.salv_pick): in a run, the first debris FIELD with salvage left
 ; (TF_SALV) decides - in contact AL = ENEMY NEAR; the ship inside its REACH
@@ -113,6 +118,7 @@ nv_pworked:
     clc
     ret
 
+%endif
 ; nv_lmdl - AL = a POI's model -> AL = the model drawn (rrnav.local_model): a
 ; prop of 16..NV_MDLMAX or NV_MDLLATE..NV_MDLLAST (17.1.2), else the
 ; station (a hull is no local object). Keeps all but the flags
@@ -128,6 +134,7 @@ nv_lmdl:
 .x:
     ret
 
+%ifndef NVM_SCR                ; (NAV's alone, or its export: 17.21.1)
 ; nv_class - AL = a kind -> ZF=1 when it is a BODY (CL_BODY). ES = ours.
 ; Keeps all but the flags
 nv_class:
@@ -138,6 +145,7 @@ nv_class:
     pop bx
     ret
 
+%endif
 ; nv_isqrt - DX:AX = n (u32) -> AX = floor(sqrt(n)). Clobbers BX CX DX SI DI.
 ; NEWTON FROM ABOVE (N8, REGULUS-SPEC 17.9.4): x0 = 2^ceil(bits/2) >= sqrt(n),
 ; then x = (x + n/x) / 2 while it falls - floor(sqrt(n)) exactly, in at most
@@ -210,6 +218,7 @@ nv_sq3:
     adc dx, cx
     ret
 
+%ifndef NVM_SCR                ; (NAV's alone, or its export: 17.21.1)
 ; nv_dot - SI, DI -> 3 dw each -> AX = (a . b) >> 14 (dot14). Clobbers BX
 ; CX DX
 nv_dot:
@@ -225,6 +234,7 @@ nv_dot:
     imul word [di + 4]
     add ax, bx
     adc dx, cx
+%endif
 nv_sar14:                       ; DX:AX >> 14 (floor) -> AX
     shl ax, 1
     rcl dx, 1
@@ -233,6 +243,7 @@ nv_sar14:                       ; DX:AX >> 14 (floor) -> AX
     mov ax, dx
     ret
 
+%ifndef NVM_SCR                ; (NAV's alone, or its export: 17.21.1)
 ; nv_cos - AX = an angle 0..512 in 1/1024 turn -> AX = cos10, s2.14. ES =
 ; ours. Clobbers BX
 nv_cos:
@@ -597,6 +608,7 @@ nv_zlane:
     stc
     ret
 
+%endif
 ; nv_sdec - AX (< 10000) in decimal at DS:DI, no leading zeros
 nv_sdec:
     xor cx, cx

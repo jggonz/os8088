@@ -4,7 +4,7 @@
 ; - the pages' kinds and their protocol, the slots' codes, the roles and
 ; attributes, the two screen forms' layout words, the outline's edges.
 ; Equates only: no byte. (Included by STN, TLK and STC alike, RR_ABI
-; 124-144: 19.13.3.)
+; 124-145: 19.13.3.)
 ; =============================================================================
 K_UP    equ 48h                 ; st_arrow's scancodes (st_kpg, st_ktalk; the
 K_DN    equ 50h                 ; keypad's with Num Lock on too, 19.12.2)

@@ -6,7 +6,7 @@
 ; simulation tick, then one to four CHOICES whose OPS are conditions (a
 ; failing one greys the choice, with its reason) then actions. Included by
 ; rrstn.asm, the pages' stage (REGULUS-SPEC 19.13.4; TLK's, slot M5, RR_ABI
-; 117-144): the pages' third kind
+; 117-145): the pages' third kind
 ; (PGK_TALK), beside the tutorial.
 ; tools/rrtalk.py's page() and play() are NORMATIVE: the rows, the typing's
 ; order and every op's meaning.

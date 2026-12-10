@@ -1318,7 +1318,9 @@ nv_xfuel:
     inc dx
 .h:
     push ds
-    mov ds, [rr_ctx + RRC_STATE]
+    push ds                     ; (ES = ours: fu_stock and fu_sold are NAV's
+    pop es                      ; exports, 17.21.1 - their thunks read
+    mov ds, [rr_ctx + RRC_STATE] ; through ES)
     call nv_poi                 ; SI -> POI BX
     call fu_stock
     mov cl, al                  ; (its stock; the lanes bought there)

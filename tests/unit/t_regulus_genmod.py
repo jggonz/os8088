@@ -43,6 +43,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from harness import check, done                             # noqa: E402
 import rrgal as G                                           # noqa: E402
 import rrnav as N                                           # noqa: E402
+import rrnavx                                               # noqa: E402
 import rrprobe                                              # noqa: E402
 import rrtext as rrtextk                                    # noqa: E402
 from rrnav import priced                                    # noqa: E402
@@ -117,14 +118,19 @@ class Nav(object):
 
 
 MODELS = 0x8000
+NAVSEG = 0x9000
 
 
 class Scr(Nav):
     """SCR (NAV's screens, slot M3) on the same harness, with a MODELS of its
     own holding the TEXT part: its SELFTEST verb is the EXPANDER's door
     (BL = TK_POI or TK_HAIL, BH = a POI of the record in STATE)."""
-    def __init__(self, img, text):
+    def __init__(self, img, text, build=None):
         Nav.__init__(self, img)
+        # NAV beside it: SCR far-calls NAV's exports (REGULUS-SPEC 17.21.1)
+        build = build or os.path.join(ROOT, "build")
+        rrnavx.link(self.mu.mem_write, img, MOD, NAVSEG, build,
+                    os.path.join(build, "rrscr.lst"))
         ctx = struct.unpack_from("<H", img, K["RRH_CTX"])[0]
         self.mu.mem_write((MOD << 4) + ctx + K["RRC_MODELS"], struct.pack("<H", MODELS))
         self.mu.mem_write(MODELS << 4, text)
@@ -148,11 +154,11 @@ class Scr(Nav):
         return bytes(mu.mem_read((MODELS << 4) + at, 192))
 
 
-def expander(img, text, seeds):
+def expander(img, text, seeds, build=None):
     """The guest's expander against rrgal.expand: every POI's scan and every
     station's hail of each seed's system, and a hail asked of a POI that is
     no station refused -> (what differs, entries compared)"""
-    scr = Scr(img, text)
+    scr = Scr(img, text, build)
     scr.call(K["RRV_INIT"])
     bad, n = [], 0
     for seed in seeds:
@@ -345,11 +351,11 @@ def main():
     simg = open(os.path.join(t.dir, "rrscr.bin"), "rb").read()
     text = open(os.path.join(t.dir, "rrgen", "rrtext.bin"), "rb").read()
     xs = [(s * 331 + 7) & 0xFFFF for s in range(XSEEDS)] + [0x1234, 0xF2F4, 0, 0xFFFF]
-    xb, xn = expander(simg, text, xs)
+    xb, xn = expander(simg, text, xs, t.dir)
     check(not xb, "the EXPANDER: %d entries of %d systems (every POI's scan, every "
           "station's hail) equal rrgal.expand byte for byte" % (xn, len(xs)),
           "REGULUS-SPEC 18.9: " + "; ".join(xb))
-    scr = Scr(simg, text)
+    scr = Scr(simg, text, t.dir)
     scr.call(K["RRV_INIT"])
     import rrtext
     ents = list(rrtext.load())

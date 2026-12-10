@@ -71,8 +71,8 @@ SPINE_ASM = os.path.join(ROOT, "apps", "regulus", "regulus.asm")
 FLT_ASM = os.path.join(ROOT, "apps", "regulus", "rrflt.asm")
 SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4")
 # (X2, REC's, never built: retired at RR_ABI 107 - M2 M3 M4 are slots 6 7 8;
-# M5, TLK's, slot 9 RR_ABI 117-144, REGULUS-SPEC 19.13.2; M6, the station
-# core STC's, slot 10 RR_ABI 124-144, 19.13.3 - STN's source again, 19.13.4)
+# M5, TLK's, slot 9 RR_ABI 117-145, REGULUS-SPEC 19.13.2; M6, the station
+# core STC's, slot 10 RR_ABI 124-145, 19.13.3 - STN's source again, 19.13.4)
 # THE CARVE'S ORDER (RR_ABI 87, REGULUS-SPEC 7.6): the slots' rows as the
 # spine's part table lays them - the module slots one BLOCK of rows that lie
 # together (MBLOCK), THE IMAGE read into its top and expanded down it. The

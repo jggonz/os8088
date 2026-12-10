@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 145         ; the spine refuses a module built with another
+RR_ABI          equ 146         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -557,13 +557,18 @@ RR_ABI          equ 145         ; the spine refuses a module built with another
                                 ; rolls R1): TLK's ROLL 3Ch (operand kind L,
                                 ; rrtk_olen 0FFh), FITTED 12h, IFCLASS 13h,
                                 ; IFTIER 14h, IFKILLS 15h; BRANCH 34h retired
-                                ; 145: THE STATION ONE MODULE (REGULUS-SPEC
+                                ; 145: NAV'S EXPORTS (REGULUS-SPEC 17.21.1,
+                                ; the shared-RAM plan's N1): RRC_LNAV (the
+                                ; context block 52 -> 58, STC_F0 80 -> 86),
+                                ; NAV's verb 6 its jump table, SCR seven
+                                ; verbs and far thunks for NAV's arithmetic
+                                ; 146: THE STATION ONE MODULE (REGULUS-SPEC
                                 ; 19.13.4): TLK back in STN (RRM_TLK 19
                                 ; retired, slot M5 gone, the link's
                                 ; RRSL_PG..RRSL_PGB 53-59 spare), then STC
                                 ; folded in as source (RRM_STC 20 retired,
                                 ; slot M6 gone, RRC_STC gone: the context
-                                ; block 48 bytes) - RR_NSLOT 9, the debug
+                                ; block 58 -> 54 bytes) - RR_NSLOT 9, the debug
                                 ; block's RRDB_SLOTID 50 -> 46
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
@@ -604,9 +609,9 @@ RRM_SCR         equ 18          ; slot M3  NAV's SCREENS: the panel's two forms,
                                 ;          the hails, the map and the dock
                                 ;          screen (REGULUS-SPEC 17.21)
                                 ; (19 was TLK, slot M5's - STN's pages and
-                                ;  talks, RR_ABI 117-144: back in STN, 19.13.4)
+                                ;  talks, RR_ABI 117-145: back in STN, 19.13.4)
                                 ; (20 was STC, slot M6's - THE STATION CORE,
-                                ;  RR_ABI 124-144: STN's source, 19.13.4)
+                                ;  RR_ABI 124-145: STN's source, 19.13.4)
 RRM_CK          equ 0xFE        ; (no module: the cockpit composer's home, a
                                 ;  name for RRMB_EVICT alone - RR_ABI 87)
 
@@ -632,7 +637,7 @@ RRS_M4          equ 8           ; the FOURTH: STN, the view screens of the
                                 ; hold and the station (REGULUS-SPEC 19.13),
                                 ; named only by the rows HOLD and STATION
                                 ; (9 and 10 were M5 and M6 - TLK's, RR_ABI
-                                ; 117-144, and the station core STC's, 124-144:
+                                ; 117-145, and the station core STC's, 124-145:
                                 ; STN's again, REGULUS-SPEC 19.13.4)
 RR_NSLOT        equ 9
 
@@ -1092,9 +1097,9 @@ RRSL_INTEL      equ 52          ; db 1: an INTEL grant is pending (REGULUS-SPEC
                                 ; 21.15.5) - rrintel.inc's in_grant writes it,
                                 ; NAV's next safe TICK makes the pending
                                 ; nodes' systems (in_resolve) and writes 0
-                                ; 53..59: SPARE since RR_ABI 145 - the
+                                ; 53..59: SPARE since RR_ABI 146 - the
                                 ; pages' protocol between STN and TLK (RR_ABI
-                                ; 117-144: RRSL_PG, RRSL_PGSVC, RRSL_PGSEG,
+                                ; 117-145: RRSL_PG, RRSL_PGSVC, RRSL_PGSEG,
                                 ; RRSL_PGB, REGULUS-SPEC 19.13.2) is STN's own
                                 ; bss since TLK came back into it (19.13.4)
 RRSL_MSN        equ 60          ; db (RR_ABI 138, REGULUS-SPEC 24.3) the talk
@@ -1522,6 +1527,12 @@ RRV_X1_TAP      equ 4           ; X1: AL = the tap (RRT_*), AH = the stage
                                 ;    service's counts (REGULUS-SPEC 9)
 RRV_M_TICK      equ 4           ; M1, M2: one tick of a mode module. AX = input
 RRV_M_FRAME     equ 5           ; M1, M2: draw
+RRV_NAV_XJT     equ 6           ; NAV (M2): no row calls it - its word is
+                                ; THE EXPORTS' jump table (REGULUS-SPEC
+                                ; 17.21.1), what rr_bindall writes into
+                                ; RRC_LNAV; SCR's verb 6 is a pad, so that
+                                ; both lay rr_ctx at NVX_CTX
+NVX_CTX         equ RRH_VERBS + 7 * 2   ; (rrnavx.inc checks NAV's and SCR's)
 
 ; --- the taps (X1's RRV_X1_TAP, AX) ------------------------------------------
 RRT_TICK_IN     equ 0           ; before a tick's stages (the input is sampled)
@@ -1625,9 +1636,18 @@ RRC_MODELS      equ 8           ; dw segment of MODELS
 RRC_SVC         equ 10          ; dd the spine's service entry (offset, segment)
 RRC_SDS         equ 14          ; dw the spine's data segment: RR_SVC pushes it
 RRC_GEOM        equ 16          ; RRG_SIZE bytes: the adapter geometry record
-RRC_SIZE        equ RRC_GEOM + RRG_SIZE ; (RRC_STC, a dd here, RR_ABI 124-144:
+RRC_LNAV        equ RRC_GEOM + RRG_SIZE ; THE LINK TO NAV (RR_ABI 145,
+                                ; REGULUS-SPEC 17.21.1): dw its exports' jump
+                                ; table (NAV's verb 6), dw NAV's CODE segment,
+                                ; dw its DATA segment - written from RESIDENCE
+                                ; (slot M2 holding NAV's image, rr_sres), not
+                                ; from the occupant: SCR calls NAV in a
+                                ; Skirmish's scan, where NAV is resident and
+                                ; not loaded. 0:0:0 while M2 holds no NAV.
+                                ; (RRC_STC, a dd before it, RR_ABI 124-145:
                                 ; THE STATION CORE's far entry, gone with STC
                                 ; into STN - REGULUS-SPEC 19.13.4)
+RRC_SIZE        equ RRC_LNAV + 6
 %if RRC_STATE != RRSEG_STATE * 2 || RRC_MODELS != RRSEG_MODELS * 2
  %error "rrabi: the context block's segment words are in RRSEG_* order"
 %endif
@@ -1949,7 +1969,7 @@ RRDB_SEGS       equ 18          ; RR_NSEG x dw: STATE, SCENE, COMPOSE, ...
 RRDB_SLOTSEG    equ 28          ; RR_NSLOT x dw: a slot's data segment, 0 empty
 RRDB_SLOTID     equ 46          ; RR_NSLOT x db: its occupant's RRM_* (48 and
                                 ;    50 while slots M5 and M6 took a word of
-                                ;    SLOTSEG each, RR_ABI 117-144 - FSXM,
+                                ;    SLOTSEG each, RR_ABI 117-145 - FSXM,
                                 ;    CROSS and NTICK moved to 78..80 then and
                                 ;    stay; 55..60 spare)
 RRDB_NMOD       equ 61          ; db rows of the module directory

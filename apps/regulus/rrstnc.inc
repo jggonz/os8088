@@ -4,9 +4,9 @@
 ; items, the hold and the fitted ship (st_item, st_fit, st_hput1, st_fit1,
 ; the derived ship's st_pstat and the docked cockpit's st_hud) and the
 ; station record (st_srec) - what the station's screens and the pages and
-; talks both reach. STN's source (REGULUS-SPEC 19.13.4, RR_ABI 145), called
+; talks both reach. STN's source (REGULUS-SPEC 19.13.4, RR_ABI 146), called
 ; near. (RR_ABI 117-123 it was assembled into STN and TLK alike, 19.13.2;
-; 124-144 it was STC, slot M6, one copy both far-called, 19.13.3.)
+; 124-145 it was STC, slot M6, one copy both far-called, 19.13.3.)
 ; =============================================================================
 
                                     ; REGULUS-SPEC 20): the backstory, a hail

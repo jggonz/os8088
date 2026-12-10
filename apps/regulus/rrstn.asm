@@ -31,8 +31,8 @@
 ; what the card shows, and a redraw draws only the cells that changed, as
 ; runs of one attribute, each pixel once.
 ;
-; THE PAGES AND THE TALKS are STN's again (REGULUS-SPEC 19.13.4, RR_ABI 145;
-; TLK in slot M5 from 117 to 144, 19.13.2): the tutorial, every conversation
+; THE PAGES AND THE TALKS are STN's again (REGULUS-SPEC 19.13.4, RR_ABI 146;
+; TLK in slot M5 from 117 to 145, 19.13.2): the tutorial, every conversation
 ; and its engine, INTEL's learn and the sites' words - the PAGES' STAGE of
 ; st_frame, run after the screens' stage in the same frame as the mode row
 ; ran TLK's FRAME after STN's, so every page, talk and hand-back keeps its
@@ -63,7 +63,7 @@ ST_VER      equ 0x0100
 %include "rrstnce.inc"          ; the station core's equates
 %define STN_HASWORDS            ; (the class records' outline words)
 ; THE TABLES the station core reads (THE FRONT of REGULUS-SPEC 19.13.3 until
-; RR_ABI 145, laid at one offset in STN, TLK and STC; plain STN data now,
+; RR_ABI 146, laid at one offset in STN, TLK and STC; plain STN data now,
 ; 19.13.4): the core's own tables and words, the generated station tables
 ; (rrstn.inc's first part; STN_WORDS, its second, is after the code), the
 ; armoury's records, the derived ship's tables
@@ -221,7 +221,7 @@ st_frame:
     call st_nsaid
 .x:
 ; THE PAGES' STAGE (REGULUS-SPEC 19.13.4; TLK's FRAME in slot M5, RR_ABI
-; 117-144): after the screens' in the same frame, as the mode row ran them -
+; 117-145): after the screens' in the same frame, as the mode row ran them -
 ; so a request (st_pgrq) is taken in the frame it is made, and a hand-back
 ; (st_pgb) is the screens' stage's NEXT frame, as it was
     xor al, al
@@ -8277,7 +8277,7 @@ st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
 %include "rrstnpan.inc"         ; THE DETAIL PANEL (REGULUS-SPEC 19.18.13)
 
 ; THE PAGES AND THE TALKS (REGULUS-SPEC 19.13.4; TLK, slot M5, RR_ABI
-; 117-144): the tutorial's pages, the conversation engine and its nodes,
+; 117-145): the tutorial's pages, the conversation engine and its nodes,
 ; INTEL's learn and the sites' words - the pages' stage of st_frame
 %include "rrtalkd.inc"
 %include "rrstnpg.inc"
@@ -8290,7 +8290,7 @@ st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
 %include "rrmsnc.inc"
 %include "rrtalk.inc"
 
-; THE STATION CORE (REGULUS-SPEC 19.13.3; STC, slot M6, RR_ABI 124-144: one
+; THE STATION CORE (REGULUS-SPEC 19.13.3; STC, slot M6, RR_ABI 124-145: one
 ; copy STN and TLK far-called): the view's drawing, the items, the hold and
 ; the fitted ship, the station record, the derived ship - STN's own source
 ; again, called near (19.13.4)

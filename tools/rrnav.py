@@ -3903,20 +3903,30 @@ def emit_tick():
     L.append('%ifndef NV_GSCAN')
     rows('nv_ftank', [v for k in range(_SH.CLASS_N) for v in (_SH.jtank_of(k), _SH.stank_of(k))], 'db', 16)
     L.append('%endif')
+    # (N1, REGULUS-SPEC 17.21.1) NV_NOMATH: the tables only rrnavm.inc's and
+    # rrfuel.inc's exports read are NAV's alone - SCR far-calls them
+    # (rrnavx.inc) and names none: nv_jstock, nv_jamt, nv_cosq, nv_ease,
+    # nv_kclass, nv_nebt, nv_rbody
+    L.append('%ifndef NV_NOMATH')
     rows('nv_jstock', list(_SH.FUEL['jstock']), 'db', 8)
     rows('nv_jamt', list(_SH.FUEL['jamt']), 'db', 8)     # (19.18.10) its stock in lanes
     rows('nv_cosq', COS_Q)
+    L.append('%endif')
     L.append('%ifndef NV_GSCAN')
     rows('nv_galt', [c for a in range(32) for c in galaxy_dir(0x80 | a)[:2]], 'dw', 16)  # (17.1.3)
     rows('nv_atan', ATAN_T, 'db', 16)
     L.append('%endif')
+    L.append('%ifndef NV_NOMATH')
     rows('nv_ease', EASE)
+    L.append('%endif')
     L.append('NV_MBUMP0          equ %d' % S.MODEL_BUMP0)   # a prop's bump, by
     L.append('%ifndef NV_GSCAN')
     rows('nv_lbump', [S.LOCAL_BUMP.get(k, 0) for k in range(len(KIND_NAMES))])
     rows('nv_mbump', [S.MODEL_BUMP[m] for m in range(S.MODEL_BUMP0, MDL_LAST + 1)])  # model
     L.append('%endif')
+    L.append('%ifndef NV_NOMATH')
     rows('nv_kclass', [KIND_CLASS.get(k, CL_LOCAL) for k in range(len(KIND_NAMES))], 'db')
+    L.append('%endif')
     ia = []
     for cond, rng, spd, prompt, scr, hd in INTERACTIONS:
         ia += [cond, rng, spd, IA_PROMPT.index(prompt), scr, hd]
@@ -3975,7 +3985,9 @@ def emit_tick():
     nb = []
     for ush, vsh, r, mat, shade in S.NEB_BLOBS[0]:
         nb += [ush, vsh, r & 0xFF, r >> 8, S.MAT_IDS[mat] * 8 + shade]
+    L.append('%ifndef NV_NOMATH')
     rows('nv_nebt', nb, 'db', 5)
+    L.append('%endif')
     L.append('nv_sit:                 ; THE SITUATION TABLE (17.12): a form an RRPS_*')
     for name, form, flags, secs in SITUATIONS:
         L.append('    db %d    ; %s' % (form, name))
@@ -3983,7 +3995,9 @@ def emit_tick():
     # writes it - rg_rbody copies its POIs and names, and its zones, tables
     # and danger, round the gates the node draws (rrgal.regulus_attempt)
     rb = system_bytes(REGULUS_BODY)
+    L.append('%ifndef NV_NOMATH')
     rows('nv_rbody', list(rb), 'db', 16)
+    L.append('%endif')
     nb_ = len(REGULUS_BODY['pois'])
     nz_, ne_ = len(REGULUS_BODY['zones']), len(REGULUS_BODY['encs'])
     L.append('NV_RBSZ equ %d' % len(rb))

@@ -15,18 +15,20 @@
 ;           the hails and the console form; MAP, DOCK, PANEL: the screen.
 ;           Last, the hail it holds into the link for NAV's message line
 ;
-; NAV and its screens never call each other (REGULUS-SPEC 3): they share
-; what they know of STATE as SOURCE (rrnavq.inc's equates, rrnav.py's tables
-; in rrnav.inc, the arithmetic in rrnavm.inc) and speak through the LINK in
-; SCENE (rrabi.inc RRSL_*): the hail for NAV's message line, the map's J and
-; its choice for NAV's next tick, a viewfinder just closed for NAV's next
-; SYSTEM frame, a viewfinder's planet for NAV's PANEL frame.
+; NAV and its screens share what they know of STATE as SOURCE (rrnavq.inc's
+; equates, rrnav.inc's strings, rrnavm.inc's six small routines) and as a
+; CALL: the rest of the arithmetic is NAV's, far-called through rrnavx.inc's
+; thunks (REGULUS-SPEC 17.21.1, RR_ABI 145; NAV is resident whenever SCR
+; runs). Otherwise they speak through the LINK in SCENE (rrabi.inc RRSL_*):
+; the hail for NAV's message line, the map's J and its choice for NAV's next
+; tick, a viewfinder just closed for NAV's next SYSTEM frame, a viewfinder's
+; planet for NAV's PANEL frame.
 ;
 ; DS = this module throughout (its bss, its tables, the glyphs), ES the card
 ; or a shared segment as each routine says; the arithmetic runs with DS =
 ; STATE and ES = ours, as rrnavm.inc's head says. The five rules (REGULUS-
-; SPEC 3): no kernel call, no call to another module, nothing through CS, no
-; banked segment.
+; SPEC 3): no kernel call, no call but to a resident module's image-only
+; routines (NAV's exports), nothing through CS, no banked segment.
 ; =============================================================================
     cpu 8086
 %include "rrabi.inc"
@@ -43,6 +45,7 @@ SC_VER      equ 0x0100          ; INFO's answer: RR_ABI 17's split
         RR_VERB sc_door         ; 3 SELFTEST: the expander's host door
         RR_VERB sc_test         ; 4 RRV_M_TICK (no row ticks the screens)
         RR_VERB sc_frame        ; 5 RRV_M_FRAME
+        RR_VERB sc_test         ; 6 a pad: rr_ctx at NVX_CTX, as NAV's (17.21.1)
     RR_VERBS_END
 
 sc_info:
@@ -56,6 +59,7 @@ sc_test:
 ; calls it): BL = RRT_TK_POI or RRT_TK_HAIL, BH = a POI of the record in
 ; STATE -> nv_tfind's answer, AX = the entry's offset in MODELS
 sc_door:
+    call nvx_bind               ; (NAV's exports: a host's door too)
     call nv_tfind
     mov ax, si
     retf
@@ -113,6 +117,7 @@ sc_init:
 ; dock screen, PANEL the viewfinder. COSMETIC: nothing here is in a block
 ; =============================================================================
 sc_frame:
+    call nvx_bind               ; NAV's EXPORTS bound (17.21.1, rule 4)
     mov es, [rr_ctx + RRC_SDS]
     mov bl, [es:RR_DBG_OFF + RRDB_MODE]
     cmp bl, RRMO_FLIGHT         ; A SKIRMISH (RR_ABI 19): nothing to do
@@ -250,12 +255,18 @@ sc_frame:
     clc
     retf
 
-; --- the arithmetic NAV and the screens share (rrnavm.inc's head) -----------
+; --- the arithmetic NAV and the screens share (17.21.1): NAV's exports
+; far-called through thunks (rrnavx.inc), and rrnavm.inc's few small routines
+; a crossing would cost more than (NVM_SCR: nv_poi, nv_lmdl, nv_isqrt,
+; nv_sq3, nv_sar14, nv_sdec) as source -------------------------------------
+%include "rrnavx.inc"
+%define NVM_SCR
 %include "rrnavm.inc"
 
 ; --- data: rrnav.py's tables and the pack, the TEXT part's labels, R3D's
 ; geometry; then the screens themselves -------------------------------------
 %define NV_GSCAN 1                 ; (21.11) the galaxy scan's tables: SCR's alone
+%define NV_NOMATH                  ; (17.21.1) the arithmetic's tables: NAV's
 %include "rrnav.inc"
 %include "rrgeom.inc"
 %include "rrtext.inc"
@@ -275,7 +286,8 @@ sc_frame:
 %include "rrscri.inc"
 %include "rrscrt.inc"              ; IN A RUN a hail is a talk (REGULUS-SPEC 20)
 %include "rrpod.inc"
-%include "rrfuel.inc"              ; jump fuel's stock (F1, 18.20.1; NAV's too)
+                                   ; (jump fuel's stock, rrfuel.inc: NAV's
+                                   ; export, 17.21.1)
 %include "rrstnrec.inc"            ; the stations' run records (19.18.10)
 SI_TALKS                            ; ...and their talks (rrtopic.inc's nodes)
 %include "rrscrs.inc"               ; the sites' map, scan and talks (22)
@@ -549,5 +561,6 @@ nv_ltyp     equ nv_linv + 1
 nv_le       equ nv_ltyp + 1
 nv_lslot    equ nv_le + 2
 nv_gwant    equ nv_lslot + ML_PLAYER ; db the galaxy map's START + 1 (0: here)
-SC_BSS      equ nv_gwant + 1 - rr_image_end
+nvx_fp      equ nv_gwant + 1        ; NVX_N dd: NAV's exports (rrnavx.inc)
+SC_BSS      equ nvx_fp + 4 * NVX_N - rr_image_end
     RR_MODULE_END SC_BSS

@@ -72,7 +72,7 @@ def check(cond, msg):
 class Lst(object):
     """rrstn.lst (or `mod`'s): a label's offset, a bss name's. The pages
     and the talks are STN's again (REGULUS-SPEC 19.13.4; TLK's, rrtlk, from
-    RR_ABI 117 to 144), so `mod` is rrstn for all of them."""
+    RR_ABI 117 to 145), so `mod` is rrstn for all of them."""
     def __init__(self, mod="rrstn"):
         self.mod = mod
         self.L = open(os88build.at("build/%s.lst" % mod)).read().split("\n")
