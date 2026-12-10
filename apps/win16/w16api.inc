@@ -118,6 +118,7 @@ W16EXPORT W16M_KERNEL,     8,       2,  w16k_llock          ; LocalLock(word)
 W16EXPORT W16M_KERNEL,     9,       2,  w16k_lunlock        ; LocalUnlock(word)
 W16EXPORT W16M_KERNEL,     10,      2,  w16k_lsize          ; LocalSize(word)
 W16EXPORT W16M_KERNEL,     11,      2,  w16k_lhandle        ; LocalHandle(word)
+W16EXPORT W16M_KERNEL,     12,      2,  w16_ans0            ; LocalFlags(word): no lock count, never discardable (124.34.3)
 W16EXPORT W16M_KERNEL,     13,      2,  w16k_lcompact       ; LocalCompact(word)
 W16EXPORT W16M_KERNEL,     15,      6,  w16k_galloc         ; GlobalAlloc(word long)
 W16EXPORT W16M_KERNEL,     16,      8,  w16k_grealloc       ; GlobalReAlloc(word long word)
@@ -166,6 +167,7 @@ W16EXPORT W16M_KERNEL,     86,      8,  w16k_lwrite         ; _lwrite(word ptr w
 W16EXPORT W16M_KERNEL,     84,      8,  w16k_llseek         ; _llseek(word long word)
 W16EXPORT W16M_KERNEL,     97,      12, w16k_tempname       ; GetTempFileName(word str word ptr)
 W16EXPORT W16M_KEYBOARD,   5,       8,  w16kb_oem2ansi      ; AnsiToOem(str ptr)
+W16EXPORT W16M_KEYBOARD,   4,       14, w16wp_toascii       ; ToAscii(word word ptr ptr word)
 W16EXPORT W16M_KEYBOARD,   134,     10, w16kb_xlatbuf       ; AnsiToOemBuff(ptr ptr word)
 W16EXPORT W16M_KEYBOARD,   135,     10, w16kb_xlatbuf       ; OemToAnsiBuff(ptr ptr word)
 W16EXPORT W16M_USER,       100,     12, w16u_dlgdirlist     ; DlgDirList(word ptr word word word)
@@ -549,6 +551,7 @@ W16EXPORT W16M_GDI,        176,     12, w16_ans0            ; PlayMetaFileRecord
 ; Windows 3.1's Paintbrush (SPEC.md 124.25.10): atoms in the clipboard
 ; format table, and the answers a raster display and no metafile give
 W16EXPORT W16M_KERNEL,     70,      4,  w16i_addatom        ; AddAtom(str)
+W16EXPORT W16M_KERNEL,     69,      4,  w16i_findatom       ; FindAtom(str): the one atom table (124.34.3)
 W16EXPORT W16M_KERNEL,     71,      2,  w16_ans0            ; DeleteAtom(word)
 W16EXPORT W16M_USER,       268,     4,  w16i_addatom        ; GlobalAddAtom(str)
 W16EXPORT W16M_USER,       269,     2,  w16_ans0            ; GlobalDeleteAtom(word)
@@ -592,9 +595,22 @@ W16EXPORT W16M_USER,       210,     2,  w16_ansm1           ; SetCommBreak(s_wor
 W16EXPORT W16M_USER,       211,     2,  w16_ansm1           ; ClearCommBreak(s_word)
 W16EXPORT W16M_USER,       214,     4,  w16_ansm1           ; EscapeCommFunction(s_word s_word)
 W16EXPORT W16M_USER,       229,     2,  w16u_topwnd         ; GetTopWindow(word)
+W16EXPORT W16M_USER,       189,     0,  w16_ans0            ; GetSysModalWindow(): there is none (124.34.3)
+W16EXPORT W16M_USER,       233,     4,  w16wp_setparent     ; SetParent(word word)
+W16EXPORT W16M_USER,       403,     6,  w16wp_unregcls      ; UnregisterClass(str word)
+W16EXPORT W16M_USER,       417,     0,  w16wp_chkdim        ; GetMenuCheckMarkDimensions(): a DWORD
+W16EXPORT W16M_USER,       418,     10, w16_ans1            ; SetMenuItemBitmaps(word word word word word): TRUE
+W16EXPORT W16M_USER,       436,     2,  w16wp_islower       ; IsCharLower(word)
 W16EXPORT W16M_USER,       230,     4,  w16u_getwindow      ; GetNextWindow(word word)
 W16EXPORT W16M_GDI,        161,     6,  w16g_ptinrgn        ; PtInRegion(word s_word s_word)
 W16EXPORT W16M_GDI,        245,     6,  w16_ans0            ; GetSpoolJob(word long)
+W16EXPORT W16M_GDI,        240,     10, w16_ansm1           ; OpenJob(str str word): SP_ERROR (124.34.3)
+W16EXPORT W16M_GDI,        241,     8,  w16_ansm1           ; WriteSpool(word ptr word): SP_ERROR
+W16EXPORT W16M_GDI,        242,     8,  w16_ans2            ; WriteDialog(word str word): IDCANCEL
+W16EXPORT W16M_GDI,        243,     2,  w16_ansm1           ; CloseJob(word): SP_ERROR
+W16EXPORT W16M_GDI,        244,     4,  w16_ansm1           ; DeleteJob(word word): SP_ERROR
+W16EXPORT W16M_GDI,        246,     2,  w16_ansm1           ; StartSpoolPage(word): SP_ERROR
+W16EXPORT W16M_GDI,        247,     2,  w16_ansm1           ; EndSpoolPage(word): SP_ERROR
 W16EXPORT W16M_GDI,        40,      6,  w16g_fillrgn        ; FillRgn(word word word)
 W16EXPORT W16M_GDI,        47,      8,  w16g_combrgn        ; CombineRgn(word word word s_word)
 W16EXPORT W16M_USER,       181,     10, w16_ans0            ; SetSysColors(s_word ptr ptr)
@@ -752,6 +768,7 @@ W16EXPORT W16M_KERNEL,     45,      8,  w16t_loadmod        ; LoadModule(str ptr
 ; program's bootstrap (SPEC.md 124.33.1): part 9's, w16w31.inc's
 W16EXPORT W16M_KERNEL,     310,     2,  w16n_lhdelta        ; LocalHandleDelta(word)
 W16EXPORT W16M_KERNEL,     72,      8,  w16i_atomname       ; GetAtomName(word ptr word)
+W16EXPORT W16M_KERNEL,     73,      2,  w16wp_atomhdl       ; GetAtomHandle(word)
 W16EXPORT W16M_KERNEL,     107,     2,  w16_ans0            ; SetErrorMode(word)
 W16EXPORT W16M_USER,       221,     20, w16n_scrolldc       ; ScrollDC(word s_word s_word ptr ptr word ptr)
 W16EXPORT W16M_USER,       370,     6,  w16n_getwpl         ; GetWindowPlacement(word ptr)

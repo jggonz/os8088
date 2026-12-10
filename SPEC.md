@@ -260655,6 +260655,69 @@ the ones named in `AddItem`. A desktop already holding 15 shortcuts
 
 What WIN16 does for WordPerfect Corporation's WordPerfect 5.2 for Windows (1993), a protected-mode-only program that runs on the `kern_mega` arm alone. The first round's changes are in the sections they amend (§124.20.1, §124.23.1.1, §124.28.5, §124.31.3); the subsections below are the second round's.
 
+#### 124.34.3 What WordPerfect imports from USER, KEYBOARD, KERNEL and GDI's spooler *(WIN16-WPWIN, user)*
+
+WordPerfect, its DLLs and its printer driver `WPCPRINT.DRV` bind sixteen
+calls WIN16 lacked. Six have a handler of their own in part 9
+(`apps/win16/w16wpusr.inc`, prefix `w16wp_`); the other ten are rows on a
+handler that already answers as they should. Their rows stand beside their
+neighbours' in `w16api.inc`. No image or bss byte on either arm. Part 9
+grew by 658 bytes on both (real mode 18,418 -> 19,076, kern_mega 39,991 ->
+40,649).
+
+| call | the answer |
+|---|---|
+| `GetSysModalWindow` (USER.189) | 0 (`w16_ans0`). WIN16 has no system-modal window (`SetSysModalWindow` is `w16_ans0` too) |
+| `GetMenuCheckMarkDimensions` (USER.417) | the DWORD 000A0008h: the check `w16menu.inc` draws is 8 by 10 (124.11) |
+| `SetMenuItemBitmaps` (USER.418) | TRUE (`w16_ans1`), the bitmaps ignored: the standard check mark is drawn, as before |
+| `IsCharLower` (USER.436) | TRUE for the low byte in a-z, 83h, 9Ah, 9Ch, 9Eh and DFh-FFh but F7h: `IsCharAlpha`'s ANSI set (124.25.10), its lower half |
+| `ToAscii` (KEYBOARD.4) | the count, 1 or 0, and the character stored as a word at `lpChar`; see below |
+| `LocalFlags` (KERNEL.12) | 0: the local heap keeps no lock count (`LocalUnlock` answers 0, 124.9) and has no discardable blocks |
+| `FindAtom` (KERNEL.69) | `GlobalFindAtom`'s handler: there is the one atom table (124.25.10), so a local and a global atom of a name are one |
+| `GetAtomHandle` (KERNEL.73) | the atom itself when it is in the table's range (0C000h + the place), else 0. An atom is not a local handle here, so `LocalLock` of the answer is 0; the table is the task part's and is not read |
+| `UnregisterClass` (USER.403) | see below |
+| `SetParent` (USER.233) | see below |
+| `OpenJob` (GDI.240), `WriteSpool` (241), `CloseJob` (243), `DeleteJob` (244), `StartSpoolPage` (246), `EndSpoolPage` (247) | SP_ERROR, -1 (`w16_ansm1`): there is no spooler, so a print attempt fails at its first call and the program's own error path runs. `GetSpoolJob` (245) stays 0 |
+| `WriteDialog` (GDI.242) | IDCANCEL, 2 (`w16_ans2`): the message is not shown and the job is given up |
+
+`ToAscii` reads the virtual key and the state table (Shift 10h, Ctrl 11h,
+Caps Lock 14h, high bit or bit 0 as Windows reads them; a NULL table is
+none held) and answers the US layout's character, the one `TranslateMessage`
+posts for the same key (124.8): a letter lower case, upper with Shift xor
+Caps Lock, 1-26 with Ctrl; the digits and Shift's symbols; the keypad's
+digits and `*+-./`; the punctuation keys BAh-C0h and DBh-DEh with Shift's
+character, and Ctrl+`[ \ ]` 1Bh-1Dh; Space, Backspace, Tab, Return, Escape
+as themselves. No character (0) for the rest - function and cursor keys,
+Ctrl and a digit - and for a key-up (bit 15 of wScanCode). There are no
+dead keys, so the count is never 2 or negative. `wFlags` and the scan code
+are not read.
+
+`UnregisterClass` takes the class `w16_findcls` finds for the caller - its
+task's own, or a global one (124.28.3) - and refuses (FALSE) when any window
+in use is of it (`W16W_CLS`) or the name is none, an atom or one of WIN16's
+own controls', which are not in the class table. Otherwise it zeroes the
+record's name, which is a free slot for `w16s_clsadd` (124.25.18.1): TRUE,
+and a second call FALSE. `hInstance` is not read: an instance is a task here
+and a class belongs to its task. The class's atom (0C000h + its index)
+becomes stale, as it does in Windows.
+
+`SetParent(hWnd, hWndNewParent)` moves a child (`WS_CHILD`) in the window
+tree (124.8): `W16W_PARENT` is the new parent's HWND; the window keeps its
+rectangle in the parent's client coordinates, as Windows does; its
+`W16W_SEQ` is a new one, so it is on top of its new siblings; the old
+parent's area it covered and the new parent's area it covers are invalid and
+erased (`w16_uncover`, once before and once after), and so is the child, with
+its own children (`w16_invaltree`), its frame owed. A top-level window is not
+a child, and moving it into one or a child out to the desktop would change
+its os8088 window, which WIN16 does not do; nor can a child hang on the
+desktop, which has no window record. So the answer is 0, and nothing is
+changed, for: a window that is not one, or is not `WS_CHILD`; hWndNewParent
+NULL or not a window; hWndNewParent the window itself or one of its
+descendants (a loop). Otherwise the answer is the old parent's HWND. No
+message is sent: Windows sends none either, bar `WM_CHILDACTIVATE`.
+
+Covered by `win16wpusr` (`tests/win16wpusr.py`, `tests/win16/wpusr.c`).
+
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
 *Design record and story list: docs/plans/PCIETHER-PLAN.md. Status per story

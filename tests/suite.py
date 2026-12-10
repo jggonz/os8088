@@ -21144,6 +21144,19 @@ SOAK = [
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
+    Row("win16wpusr", "soak", py("tests/win16wpusr.py"), 60.0,
+        "SPEC.md 124.34.3, WIN16-WPWIN-PLAN: WPUSR.EXE (`make "
+        "win16fixtures`, tests/win16/wpusr.c) calls what WordPerfect 5.2 for "
+        "Windows imports and WIN16 lacked: GetSysModalWindow, IsCharLower, "
+        "GetMenuCheckMarkDimensions, SetMenuItemBitmaps, ToAscii (Shift, "
+        "Caps Lock, Ctrl, punctuation, keypad, function keys), LocalFlags, "
+        "FindAtom, GetAtomHandle, UnregisterClass (busy, free, again), "
+        "SetParent (old parent, loop, self, NULL, top-level) and GDI's "
+        "spooler (SP_ERROR, WriteDialog IDCANCEL); its MessageBox must be "
+        "WPUSR OK. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
     Row("win16dgroup", "soak", py("tests/win16dgroup.py"), 60.0,
         "SPEC.md 124.9.2, WIN16-NEXT-PLAN: DGROUP.EXE (`make "
         "win16fixtures`, tests/win16/dgroup.c) asks GlobalHandle(SS), "
