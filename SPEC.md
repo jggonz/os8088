@@ -258703,8 +258703,9 @@ left frees a claim in `w16_freeprog` and leaves a block to the arenas.
 Real mode (`kern_big`) is the plain claim: `OSAPI_MEM_P`'s `MEMP_CLAIM`.
 
 **Its first top-level window is an os8088 window of its own** (a "second
-window", `W16_MAXTOP`), titled with its text. The instance's own window
-stays the first program's.
+window", `W16_MAXTOP`), titled with its text - made when the window is, or
+at its first show when it was made hidden (§124.34.4.5). The instance's own
+window stays the first program's.
 
 #### 124.28.6 Messages between tasks
 
@@ -260980,6 +260981,37 @@ holds that many.
 
 Cost: part 10 +26 bytes in both arms (kern_mega 18,854 -> 18,880; real mode
 17,768 -> 17,794); the image, bss and every other part 0.
+
+##### 124.34.4.5 A top-level window made hidden has no os8088 window until shown
+
+Every top-level window after the first got an os8088 window of its own as
+soon as it was made (§124.8, `W16_MAXTOP` = 4 of them). WordPerfect makes
+three hidden top-level helpers before its first dialog: `WPCDLL.EXE`'s
+`DDEINFO` and `CLPWINDOWCLASS` windows, and the copyright box. These are
+never shown, or shown late. So the fifth top-level window, the dialog
+manager's first dialog, found no title buffer and was refused. Its
+`DialogBoxParam` answered -1, and WordPerfect said *Cannot load resource*,
+then *Cannot display Ruler*, then *Cannot initialize*.
+
+A second top-level window made **without** `WS_VISIBLE` now gets no os8088
+window when it is made: its record's `W16W_OSW` is 0. It gets one at its
+first show (`w16_oswneed`, from `ShowWindow` and `w16_showwnd`), at the
+place and size its record has by then. A helper that is never shown never
+takes one of the four. Until it is shown:
+
+- `GetWindowRect` answers its client from the record, out by the frame an
+  os8088 window would add (`w16_oframe`).
+- `GetClientRect` already read the record.
+- Drawing into it draws nothing, because it is not visible (§124.22.6).
+- `w16_origin` answers it as not visible, as it does for §124.23.8's helper
+  that has no os8088 window.
+
+The first top-level window still takes WIN16's own window, shown or not
+(§124.8, §124.23.8), and one made visible gets its window when it is made,
+as before.
+
+Cost: the image +68 bytes in both arms (kern_mega 38,879 -> 38,947; real mode
+36,745 -> 36,813); bss and every part 0.
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 

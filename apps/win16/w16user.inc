@@ -1192,9 +1192,11 @@ w16u_showwnd:
     pop dx
     pop cx
     pop ax
-    call w16_ownosw                 ; a second top-level: shown at its
-    jc .shown                       ;   client. WIN16's own keeps its size: a
-    call w16_oswshow                ;   dialog was sized when made (w16d_ownwin)
+    call w16_oswneed                ; a second top-level: shown at its
+    jc .shown                       ;   client (its os8088 window made now
+    call w16_oswshow                ;   if it was made hidden, 124.34.4.5).
+                                    ;   WIN16's own keeps its size: a dialog
+                                    ;   was sized when made (w16d_ownwin)
 .shown:
     test byte [bx + W16W_F2], W16W2_NSIZE
     jz .sized                       ; its first show: the WM_SIZE that
