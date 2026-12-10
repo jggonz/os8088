@@ -349,13 +349,15 @@ def talk_ways(start, topic, ctx, depth=8, limit=48):
                 continue
             c2 = copy.deepcopy(c)
             c2['left'] = c2['maxed'] = 0
+            c2['goto'] = None                   # (20.14: a roll's outcome's node)
             for name, vals in ch[1]:
                 if TK.OPS[name][0] >= 0x20:
                     TK.act(c2, name, vals)
-            if c2['outcome'] or ch[2] == TK.END:
+            nxt = ch[2] if c2['goto'] is None else c2['goto']
+            if c2['outcome'] or nxt == TK.END:
                 out.append(dict(keys=keys + [k], ctx=c2, outcome=c2['outcome']))
-            elif ch[2] not in seen:
-                walk(ch[2], c2, keys + [k], seen | {ch[2]})
+            elif nxt not in seen:
+                walk(nxt, c2, keys + [k], seen | {nxt})
     walk(start, ctx, [], {start})
     return out
 
@@ -707,7 +709,10 @@ class Run(object):
         _, par = TK.faction_talks()[fac if fac < F.F_N else F.F_SCW]
         c = TK.ctx_new(credits=self.v['credits'], hold=list(self.v['hold']), cls=self.cls,
                        ship=copy.deepcopy(self.sh), arm=self.v.get('arm'), v=[N.DEMAND[tier], 0],
-                       docked=False, jfuel=self.sh['jfuel'])
+                       docked=False, jfuel=self.sh['jfuel'],
+                       # (20.14) the roll's dice and mods: the run's own
+                       gseed=self.gseed, here=self.node, jumps=self.lanes,
+                       kills=self.kills, tier=tier)
         return talk_ways(par, 'PARLEY', c)
 
     def put(self, it, n, why):
@@ -1647,7 +1652,10 @@ def selfcheck(quiet=False):
     # 3. a talk's ways are rrtalk.play's
     fac = F.F_SCW
     _, par = TK.faction_talks()[fac]
-    ctx = TK.ctx_new(credits=1000, hold=[(SH.I_FOOD, 4)], v=[N.DEMAND[2], 0], docked=False)
+    # (20.14: NO DEAL rolls - forced to its first outcome, REFUSED, here;
+    # a run's own ways take the dice its seed, node and lanes give)
+    ctx = TK.ctx_new(credits=1000, hold=[(SH.I_FOOD, 4)], v=[N.DEMAND[2], 0], docked=False,
+                     force=[1])
     ways = talk_ways(par, 'PARLEY', ctx)
     chk(any(w['outcome'] == 'leave' for w in ways) and any(w['outcome'] == 'fight' for w in ways),
         'the parley has a way to LEAVE and a way to FIGHT')
@@ -1657,7 +1665,8 @@ def selfcheck(quiet=False):
             'way %r is what rrtalk.play gives' % (w['keys'],))
     pay = [w for w in ways if w['outcome'] == 'leave' and w['ctx']['credits'] == 1000 - N.DEMAND[2]]
     chk(pay, 'a way PAYS exactly the demand')
-    broke = talk_ways(par, 'PARLEY', TK.ctx_new(credits=0, v=[N.DEMAND[2], 0], docked=False))
+    broke = talk_ways(par, 'PARLEY', TK.ctx_new(credits=0, v=[N.DEMAND[2], 0], docked=False,
+                                                force=[1]))
     chk(broke and all(w['outcome'] == 'fight' for w in broke), 'a broke player with no cargo can only fight')
     # 4. a whole run, twice: deterministic; the model's run equals the record of its state
     fm = FightModel(False, 2, None)

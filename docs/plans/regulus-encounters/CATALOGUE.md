@@ -38,7 +38,7 @@ do, read off its ops - *flavour* when none.
 | 18 | DEBRIS | `EVMINES` | - | SHORT (at once) | gate, belt, beacon, wreck | NONE | - | 0 / 0 | - | cost: subspace fuel |
 | 19 | DEBRIS | `EVSPILL` | - | SHORT (at once) | planet, gate, belt, wreck, comet | NONE | - | 2 / 0 | - | goods: ALLOYS |
 | 20 | DEBRIS | `EVLOCKER` | - | ARRIVE (at once) | wreck | NONE | - | 0 / 0 | - | goods: MEDICINE |
-| 21 | DEBRIS | `EVSAFE` | - | ARRIVE (at once) | wreck | NONE | - | 60 / 0 | - | item: REPRIEVE, credits |
+| 21 | DEBRIS | `EVSAFE` | - | ARRIVE (at once) | wreck | NONE | - | 60 / 0 | - | a roll, item: REPRIEVE, credits |
 | 22 | DEBRIS | `EVLOOP` | - | ARRIVE (at once) | beacon | NONE | - | 0 / 0 | - | intel |
 | 23 | DEBRIS | `EVVEIN` | - | ARRIVE (at once) | belt | NONE | - | 0 / 0 | - | a site |
 | 24 | DEBRIS | `EVNOTICE` | - | ARRIVE (at once) | gate | NONE | - | 0 / 0 | - | intel |
@@ -53,12 +53,12 @@ do, read off its ops - *flavour* when none.
 | 33 | MINE | `GORTUSK` | GORSE CO | SHORT | any | CIVIL | dropvan | 150 / 0 | - | cost: credits, item: TUSK, cost: munitions |
 | 34 | MINE | `GORDRILL` | GORSE CO | ARRIVE (at once) | belt | NONE | - | 30 / 0 | V0 | goods: SCRAP, credits |
 | 35 | LOCAL9 | `SCWTEA` | SCALLYWAGS | SHORT | any | HOLD | jalopy | 35 / 0 | V0 | cost: food, credits, cost: bootleg |
-| 36 | LOCAL9 | `SCWTIP` | SCALLYWAGS | SHORT | any | HOLD | magpie | 45 / 0 | - | cost: credits, a site |
+| 36 | LOCAL9 | `SCWTIP` | SCALLYWAGS | SHORT | any | HOLD | magpie | 45 / 0 | - | cost: credits, a roll, a site |
 | 37 | LOCAL9 | `SCWDUES` | SCALLYWAGS | ARRIVE | belt | HOLD | prowler | 30 / 0 | - | cost: credits, a fight |
 | 38 | LOCAL9 | `SCWPRIEST` | SCALLYWAGS | SHORT | any | HOLD | jerrycan | 140 / 0 | - | cost: credits, item: PRIESTHOLE |
 | 39 | TOLLS | `FEDFORM` | THE FEDS | ARRIVE (at once) | sun | NONE | - | 20 / 0 | V0 | credits |
 | 40 | TOLLS | `FEDCENS` | THE FEDS | SHORT | any | HOLD | picket | 15 / 0 | V0 | credits, a fight |
-| 41 | TOLLS | `FEDSPEED` | THE FEDS | SHORT | gate | HOLD | cutter | 30 / 45 | - | cost: credits, a fight |
+| 41 | TOLLS | `FEDSPEED` | THE FEDS | SHORT | gate | HOLD | cutter | 30 / 45 | - | cost: credits, a roll, a fight |
 | 42 | TOLLS | `FEDREPR` | THE FEDS | SHORT | any | HOLD | frigate | 130 / 0 | - | cost: credits, item: REPRIEVE |
 | 43 | PROGRAMME | `ORGSURV` | THE ORG | SHORT | any | HOLD | atlas | 20 / 0 | V0 | credits |
 | 44 | PROGRAMME | `ORGSAMP` | THE ORG | SHORT | any | HOLD | bigbox | 50 / 2 | - | goods: LUXURIES, cost: credits |
@@ -66,5 +66,5 @@ do, read off its ops - *flavour* when none.
 | 46 | PROGRAMME | `ORGUPG` | THE ORG | SHORT | any | HOLD | the faction's | 160 / 0 | - | cost: credits, an upgrade |
 | 47 | HALL | `KLAPOET` | THE KLANG | ARRIVE (at once) | beacon | NONE | - | 0 / 0 | - | intel |
 | 48 | HALL | `KLAWRECK` | THE KLANG | ARRIVE (at once) | wreck | NONE | - | 0 / 0 | - | item: QUIVER |
-| 49 | HALL | `KLADUEL` | THE KLANG | SHORT | any | HOLD | talon | 0 / 0 | - | cost: food, a fight |
+| 49 | HALL | `KLADUEL` | THE KLANG | SHORT | any | HOLD | talon | 0 / 0 | - | cost: food, a roll, a fight |
 | 50 | HALL | `KLAFEAST` | THE KLANG | ARRIVE | comet | HOLD | raider | 0 / 0 | - | cost: food, jump fuel |

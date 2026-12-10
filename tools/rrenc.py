@@ -2040,7 +2040,9 @@ def talk_outcomes(path):
             cur = w[1]
             out[cur] = []
             continue
-        if w[0] != 'choice' or cur is None or ':' not in line:
+        if w[0] == 'roll' and cur is not None and 'a roll' not in out[cur]:
+            out[cur].append('a roll')       # (20.14: an outcome's chance)
+        if w[0] not in ('choice', 'roll') or cur is None or ':' not in line:
             continue
         ops = line.split(':', 1)[1].split('->')[0]
         for op in ops.split(';'):
