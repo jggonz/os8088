@@ -320,9 +320,7 @@ RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
                      "56 -> 57 KB at RR_ABI 149 (the talk rolls' R4, "
                      "REGULUS-SPEC 20.16: +856 bytes, STN_BYTES; the "
                      "launch claim 421 of 454 KB, 33 KB headroom) - "
-                     "owner-approved build PENDING, 2026-12-10: held here "
-                     "so the build passes meanwhile; refused, it is a size "
-                     "pass on STN, never a quiet raise")}
+                     "owner-approved build, 2026-12-10")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the

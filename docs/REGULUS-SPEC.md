@@ -24721,7 +24721,7 @@ STN (slot M4) **57,213 -> 58,069 (+856: +855 image, +1 bss)** - the five
 ops, `st_tdock`, `st_tuid`/`st_tjmd` (shared with `fitted`), the words'
 builders, the panel's two lines, `rd_uid`'s test and nine words; the slot
 crosses **56 -> 57 KB** (the launch claim 421 of the 454KB ceiling;
-owner-approved build PENDING - `t_regulus_budget` holds 57 meanwhile).
+owner-approved build, 2026-12-10).
 NAV +42 (`nv_zodds`' bit 7, `nv_tanks`, the
 arrival's clear), SCR +15 (MASTHEAD's jammed slot), FLT 0. `REGULUS.ENC`
 18,481 -> 18,908 (+427); the topic store unchanged (14,896).
