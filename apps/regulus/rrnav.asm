@@ -322,6 +322,10 @@ nv_tanks:
     jne .o
     xor al, al
 .o:
+    test byte [RN + RRRN_TALKX], RRTX_TRACK
+    jz .o1
+    or al, 80h                  ; (20.16.1) A TRACKER on the hull: bit 7
+.o1:
     mov [NV + NVB_ODDS], al
 .x:
     ret

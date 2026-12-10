@@ -1396,20 +1396,14 @@ st_tcond:
 .c7k:
     cmp al, RRTO_FITTED         ; (20.14) FITTED u: a utility slot flies u -
     jne .ok                     ; the record's, its 0 the class's stock
-    mov dl, bl                  ; (rd_cutil, as derive reads it; 0FFh
-                                ; none). Another (reserved): passes
-    mov bl, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]
-    xor bh, bh
-    shl bx, 1
-    xor si, si
-.fl:
-    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_UTIL + si]
-    or al, al
-    jnz .fr
-    mov al, [rd_cutil + bx + si]
-.fr:
-    cmp al, dl
-    je .ok
+    xor si, si                  ; (st_tuid; 0FFh none) and (20.16.2) is not
+.fl:                            ; JAMMED. Another (reserved): passes
+    call st_tuid
+    cmp al, bl
+    jne .fn
+    call st_tjmd
+    jz .ok
+.fn:
     inc si
     cmp si, 2
     jb .fl
@@ -1643,29 +1637,21 @@ st_tact:
     je st_thurt
     cmp al, RRTO_LOSE           ; (20.15) LOSE R N
     je st_tlose
+    cmp al, RRTO_TRACK          ; (20.16) THE LASTING COSTS: TRACK, JAM U,
+    je st_ttrack                ; DEBT V; the rare ones: PINCH, UNRACK N
+    cmp al, RRTO_JAM
+    je st_tjam
+    cmp al, RRTO_DEBT
+    je st_tdebt
+    cmp al, RRTO_PINCH
+    je st_tpinch
+    cmp al, RRTO_UNRACK
+    je st_tunrack
     cmp al, RRTO_REP            ; (24.10) REP F D; (20.15) F SPK the speaker's
     jne .a11
     cmp bl, RRTK_FSPK
     jne .rp
-    mov al, [st_tspk]           ; THE SPEAKER'S FACTION: a station's (its
-    mov bl, [st_sfac]           ; mission talk's too); a pilot's (rrtk_pfac
-    and al, 7Fh                 ; by id, past the table the first's); else
-    cmp al, RRTS_STN            ; none (0: ms_rep does nothing)
-    je .rq
-    test al, RRTS_PILOT
-    mov bl, 0
-    jz .rq
-    mov bl, [st_tsid]
-    cmp bl, RRTK_NPID
-    jb .rf
-    xor bl, bl
-.rf:
-    push bx
-    xor bh, bh
-    mov al, [rrtk_pfac + bx]
-    pop bx
-    mov bl, al
-.rq:
+    call st_tspkf               ; THE SPEAKER'S FACTION
     call .rp                    ; (keeps BX)
     or bh, bh                   ; A LOSS, SAID: STANDING -n
     jns .ok
@@ -1834,9 +1820,7 @@ st_tlose:
     jmp short .it
 .no:
     mov si, st_s_tnone
-    mov di, st_s_tlrn
-    call st_tsword.cp
-    jmp st_tlearn.z
+    jmp short st_tsays
 .min:                           ; AL = what can go -> AX = it, at most CX
     xor ah, ah
 .it0:
@@ -1857,16 +1841,17 @@ st_tlose:
     call st_tgood
     pop ax
     pop si
-;   (falls into st_tsayn)
+    jmp short st_tsayn
 
-; st_tsayn - the foot's word NAME -n (20.15): SI = the NAME (NUL-ended, 10
-; cells at most - an item's row NUL-padded), AX = n; st_tleft 4. CF=0.
-; st_tsayn.w: the word, DI past it, not ended
-st_tsayn:
-    call .w
+; st_tsays - the foot's word SI (NUL-ended), said: st_tleft 4. CF=0
+st_tsays:
+    mov di, st_s_tlrn
+    call st_tsword.cp
     jmp st_tlearn.z
-.w:
-    push ax
+
+; st_tsnm - SI = a NAME (NUL-ended, 10 cells at most - an item's row
+; NUL-padded) into st_s_tlrn, DI past it, not ended. Clobbers AL CX SI
+st_tsnm:
     mov di, st_s_tlrn
     mov cx, 10
 .c:
@@ -1877,6 +1862,16 @@ st_tsayn:
     inc di
     loop .c
 .d:
+    ret
+
+; st_tsayn - the foot's word NAME -n (20.15): SI = the NAME (st_tsnm's),
+; AX = n; st_tleft 4. CF=0. st_tsayn.w: the word, DI past it, not ended
+st_tsayn:
+    call .w
+    jmp st_tlearn.z
+.w:
+    push ax
+    call st_tsnm
     mov word [di], ' -'
     inc di
     inc di
@@ -1885,6 +1880,327 @@ st_tsayn:
     call st_d16                 ; (SI the digits)
     pop di
     jmp st_tsword.cp
+
+; st_tsnw - (20.16) the foot's word NAME SUFFIX: SI = the NAME (as st_tsnm
+; takes it), BX = the SUFFIX (NUL-ended); st_tleft 4. CF=0
+st_tsnw:
+    call st_tsnm
+    mov si, bx
+    call st_tsword.cp
+    jmp st_tlearn.z
+
+; st_tsayc - (20.16.3) the word NAME n CR: SI = the NAME, AX = n
+st_tsayc:
+    push ax
+    call st_tsnm
+    mov byte [di], ' '
+    inc di
+    pop ax
+    push di
+    call st_d16                 ; (SI the digits)
+    pop di
+    call st_tsword.cp
+    mov bx, st_s_tcr
+    mov si, bx
+    call st_tsword.cp
+    jmp st_tlearn.z
+
+; ------------------------------------------------ THE LASTING COSTS (20.16)
+; st_ttrack - (20.16.1) TRACK, ES = STATE: RRTX_TRACK in the RUN block's
+; TALKX (NAV's nv_tanks reads it at a reinit, nv_larrive clears it); in
+; flight NAV's odds byte's bit 7 now, the segment's recording LOST (the
+; block written out of the tick, st_tjfuel's way). Said. CF=0
+st_ttrack:
+    or byte [es:RRST_RUN + RRRN_TALKX], RRTX_TRACK
+    cmp byte [es:RRST_RUN + RRRN_DOCK], 0
+    jne .s
+    or byte [es:RRST_NAV + FNV_ODDS], 80h
+    call st_tjfuel.lost
+.s:
+    mov si, st_s_ttrk
+    jmp short st_tsays
+
+; st_tjam - (20.16.2) JAM: BL = a utility (0 ANY), ES = STATE. The first
+; slot not jammed whose utility (st_tuid) is JAMMABLE - 1 .. RRTK_JAMLO - 1
+; or RRTK_JAMHI .. RD_NU - 1, not RRTK_JAMREP - and BL (or any): its
+; RRTX_JAM0 bit (rd_uid: the derivation's none), the derived ship anew
+; (st_pstat: FLT's EVT_PSTAT); docked RRSL_REFIT 1, in flight FLT's putil
+; nibble for the slot 0 and the segment LOST. Said NAME OFFLINE; none,
+; NOTHING TO LOSE. CF=0
+st_tjam:
+    xor si, si
+.l:
+    call st_tjmd                ; (AH the slot's bit)
+    jnz .n
+    call st_tuid
+    or al, al
+    jz .n
+    cmp al, RRTK_JAMLO
+    jb .j
+    cmp al, RRTK_JAMHI
+    jb .n
+    cmp al, RRTK_JAMREP
+    je .n
+    cmp al, RD_NU
+    jae .n
+.j:
+    or bl, bl
+    jz .y
+    cmp al, bl
+    je .y
+.n:
+    inc si
+    cmp si, 2
+    jb .l
+    jmp st_tlose.no
+.y:
+    or [es:RRST_RUN + RRRN_TALKX], ah
+    push ax
+    push si
+    call st_pstat
+    pop si
+    mov es, [rr_ctx + RRC_STATE]
+    cmp byte [es:RRST_RUN + RRRN_DOCK], 0
+    jne .dk
+    mov al, 0F0h                ; IN FLIGHT: the slot's kind off now
+    or si, si
+    jz .p
+    mov al, 0Fh
+.p:
+    and [es:FS_putil], al
+    call st_tjfuel.lost
+    jmp short .s
+.dk:
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_REFIT], 1
+.s:
+    pop ax
+    add al, RRTK_UITEM
+    mov bl, al
+    call st_item
+    mov bx, st_s_toff
+    jmp st_tsnw
+
+; st_tdebt - (20.16.3) DEBT: BX = the amount operand, ES = STATE. Owed to
+; the SPEAKER's faction (st_tspkf; none, nothing): the debt word + v
+; (saturating), the creditor the latest's. Said DEBT v CR. CF=0
+st_tdebt:
+    call st_tval
+    push ax
+    call st_tspkf
+    pop ax
+    dec bl
+    cmp bl, 6
+    jae st_tunrack.ok
+    inc bx
+    add [es:RRST_RUN + RRRN_TALKX + RRTX_DEBT], ax
+    jnc .k
+    mov word [es:RRST_RUN + RRRN_TALKX + RRTX_DEBT], 0FFFFh
+.k:
+    mov cl, RRTX_CREDSH
+    shl bl, cl
+    and byte [es:RRST_RUN + RRRN_TALKX], ~RRTX_CRED & 0FFh
+    or [es:RRST_RUN + RRRN_TALKX], bl
+    mov si, st_s_tdebt
+    jmp st_tsayc
+
+; st_tunrack - (20.16.5) UNRACK: BL = n, ES = STATE. The FIRST mount with
+; a reserve (the ship record's RRSH_RSV: never the simulation's, so no
+; event) loses n rounds, half of it at most - the rack never. Said ROUNDS
+; -k; nothing, NOTHING TO LOSE. CF=0
+st_tunrack:
+    mov di, RRST_RUN + RRRN_SHIP + RRSH_RSV
+    mov ax, [es:di]
+    or ax, ax
+    jnz .r
+    inc di
+    inc di
+    mov ax, [es:di]
+.r:
+    shr ax, 1
+    xor bh, bh
+    cmp ax, bx
+    jbe .m
+    xchg ax, bx
+.m:
+    or ax, ax
+    jz .no
+    sub [es:di], ax
+    mov si, st_s_trnd
+    jmp st_tsayn
+.no:
+    jmp st_tlose.no
+.ok:
+    clc
+    ret
+
+; st_tpinch - (20.16.4) PINCH, ES = STATE: the hold's most valuable THING
+; (st_item's row: a part, weapon or utility, an instance its bare value
+; and half its upgrades') - never a mission good, CRATE or EFFECTS - the
+; first cell of the most; one unit, an instance's armoury entry freed with
+; it (st_afrm), and the load (st_pstat). Said NAME STOLEN; none, NOTHING
+; TO LOSE. CF=0
+st_tpinch:
+    xor cx, cx                  ; CX the best cell + 1 (0 none), DX its value
+    xor dx, dx
+    xor di, di
+.l:
+    mov bl, [es:RRST_RUN + RRRN_HOLD + di]
+    or bl, bl
+    jz .n
+    cmp byte [es:RRST_RUN + RRRN_HOLD + di + 1], 0
+    je .n
+    cmp bl, STN_IMSN0
+    jb .t
+    cmp bl, STN_NIARM
+    jb .n
+.t:
+    call st_item                ; (keeps all but SI)
+    test byte [si + 15], RRTK_THINGS
+    jz .n
+    test byte [si + 15], ITF_MISSION | ITF_KEEP
+    jnz .n
+    mov ax, [si + 18]
+    jcxz .b
+    cmp ax, dx
+    jbe .n
+.b:
+    xchg ax, dx
+    mov cx, di
+    inc cx
+.n:
+    inc di
+    inc di
+    cmp di, 64
+    jb .l
+    jcxz st_tunrack.no
+    dec cx
+    push cx
+    mov di, cx
+    mov bl, [es:RRST_RUN + RRRN_HOLD + di]
+    call st_item
+    call st_tsnm                ; THE NAME first (the entry goes)
+    pop bx                      ; (the cell)
+    push di
+    dec byte [es:RRST_RUN + RRRN_HOLD + bx + 1]
+    jnz .s
+    mov al, 0
+    xchg al, [es:RRST_RUN + RRRN_HOLD + bx]
+    sub al, STN_NIARM
+    jb .s
+    call st_afrm
+.s:
+    call st_pstat
+    pop di
+    mov si, st_s_tstl
+    call st_tsword.cp
+    jmp st_tlearn.z
+
+; st_tdock - (20.16.2, 20.16.3) A FRESH DOCK (st_dock, the run's DOCK byte
+; 0 before it), ES = STATE, [st_sfac] the station's faction: the JAMMED
+; slots back (RRSL_REFIT 1, the derived ship anew: st_pstat); a DEBT whose
+; creditor is that faction COLLECTED once - min(credits, debt) - and if
+; short the rest forgiven at standing -1 (ms_rep); the NOTE the foot shows
+; ([st_dnote] 1, in st_s_tlrn DEBT PAID n CR or UNPAID: STANDING -1).
+; ES = STATE on the way out; clobbers AX BX CX DX SI DI (st_oprep's
+; callers keep nothing across it)
+st_tdock:
+    mov byte [st_dnote], 0
+    test byte [es:RRST_RUN + RRRN_TALKX], RRTX_JAM
+    jz .d
+    and byte [es:RRST_RUN + RRRN_TALKX], ~RRTX_JAM & 0FFh
+    push es
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSL + RRSL_REFIT], 1
+    call st_pstat
+    pop es
+.d:
+    mov al, [es:RRST_RUN + RRRN_TALKX]
+    and al, RRTX_CRED
+    jz .x
+    mov cl, RRTX_CREDSH
+    shr al, cl
+    cmp al, [st_sfac]
+    jne .x
+    and byte [es:RRST_RUN + RRRN_TALKX], ~RRTX_CRED & 0FFh
+    xor dx, dx
+    xchg dx, [es:RRST_RUN + RRRN_TALKX + RRTX_DEBT]
+    mov bx, [es:RRST_RUN + RRRN_CREDITS]
+    cmp word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+    jne .all
+    cmp bx, dx
+    jae .all
+    mov word [es:RRST_RUN + RRRN_CREDITS], 0    ; SHORT: all of it, the
+    mov ah, -1                  ; rest forgiven at -1 (AL the faction)
+    call ms_rep
+    mov si, st_s_tunp
+    mov di, st_s_tlrn
+    call st_tsword.cp
+    mov byte [di], 0
+    jmp short .n
+.all:
+    sub [es:RRST_RUN + RRRN_CREDITS], dx
+    sbb word [es:RRST_RUN + RRRN_CREDITS + 2], 0
+    xchg ax, dx
+    mov si, st_s_tpaid
+    call st_tsayc
+.n:
+    mov byte [st_dnote], 1
+.x:
+    mov es, [rr_ctx + RRC_STATE]
+    ret
+
+; st_tspkf - (20.15) THE SPEAKER'S FACTION -> BL: a station's (its mission
+; talk's too); a pilot's (rrtk_pfac by id, past the table the first's);
+; else none (0: ms_rep does nothing). Keeps all but AL BL
+st_tspkf:
+    mov al, [st_tspk]
+    mov bl, [st_sfac]
+    and al, 7Fh
+    cmp al, RRTS_STN
+    je .x
+    test al, RRTS_PILOT
+    mov bl, 0
+    jz .x
+    mov bl, [st_tsid]
+    cmp bl, RRTK_NPID
+    jb .f
+    xor bl, bl
+.f:
+    push bx
+    xor bh, bh
+    mov al, [rrtk_pfac + bx]
+    pop bx
+    mov bl, al
+.x:
+    ret
+
+; st_tuid - (20.14, 20.16.2) SI = a utility slot, ES = STATE -> AL its
+; utility: the record's, its 0 the class's stock (rd_cutil, as derive reads
+; it; 0FFh none). Keeps all but AL
+st_tuid:
+    mov al, [es:RRST_RUN + RRRN_SHIP + RRSH_UTIL + si]
+    or al, al
+    jnz .x
+    push bx
+    mov bl, [es:RRST_RUN + RRRN_SHIP + RRSH_CLASS]
+    xor bh, bh
+    shl bx, 1
+    mov al, [rd_cutil + bx + si]
+    pop bx
+.x:
+    ret
+
+; st_tjmd - (20.16.2) SI = a utility slot, ES = STATE -> AH its RRTX_JAM0
+; bit, ZF=0 it is JAMMED. Keeps all but AH
+st_tjmd:
+    push cx
+    mov cx, si
+    mov ah, RRTX_JAM0
+    shl ah, cl
+    test [es:RRST_RUN + RRRN_TALKX], ah
+    pop cx
+    ret
 
 ; st_tlearn - (21.15.3) LEARN: BL = the kinds, BH = WHERE, ES = STATE. The
 ; node they name (in_pick) granted them (in_grant: NAV resolves it, 21.15.5);
@@ -2992,6 +3308,14 @@ st_s_tjmp:  db 'JUMP FUEL', 0
 st_s_tsub:  db 'SUB FUEL', 0
 st_s_trep:  db 'STANDING', 0
 st_s_tnone: db 'NOTHING TO LOSE', 0
+st_s_ttrk:  db 'TRACKER ON THE HULL', 0 ; (20.16) the lasting costs' words
+st_s_toff:  db ' OFFLINE', 0
+st_s_tstl:  db ' STOLEN', 0
+st_s_tdebt: db 'DEBT', 0
+st_s_tpaid: db 'DEBT PAID', 0
+st_s_tcr:   db ' CR', 0
+st_s_tunp:  db 'UNPAID: STANDING -1', 0
+st_s_trnd:  db 'ROUNDS', 0
 RRTK_PFTABLE                        ; (20.15) rrtk_pfac: `rep SPK`'s pilot
 st_s_tlrn:  times 21 db 0               ; ...the word made: 20 cells at most
 st_s_thlp:  db ' HELPED', 0     ; (20.14: a utility that raised a roll's pick)

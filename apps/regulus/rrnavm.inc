@@ -421,23 +421,35 @@ nv_zone:
     ret
 
 ; nv_zodds - nv_zone, the danger under the fit's ODDS (RR_SIMVER 50,
-; REGULUS-SPEC 12.7.12; rrnav.odds_danger): AL x [NVB_ODDS] / 16, at most
-; 255, the byte 0 leaving it (no WARHORN, no HUSH). AH, DL as nv_zone's.
-; DS = STATE. Clobbers CX
+; REGULUS-SPEC 12.7.12; rrnav.odds_danger): AL x ([NVB_ODDS] & 7Fh) / 16,
+; at most 255, a 0 there leaving it (no WARHORN, no HUSH); then (RR_SIMVER
+; 56, 20.16.1) the byte's bit 7, A TRACKER on the hull: x5/4, at most 255.
+; AH, DL as nv_zone's. DS = STATE. Clobbers CX
 nv_zodds:
     call nv_zone
-    mov cl, [NV + NVB_ODDS]
-    or cl, cl
-    jz .x
     mov ch, ah
+    mov cl, [NV + NVB_ODDS]
+    and cl, 7Fh
+    jz .t
     mul cl                      ; AX = the danger x m
     mov cl, 4
     shr ax, cl
-    or ah, ah
+    call .cap
+.t:
+    test byte [NV + NVB_ODDS], 80h
     jz .k
-    mov al, 255
+    mov cl, 5                   ; (20.16.1) THE TRACKER: x5/4
+    mul cl
+    shr ax, 1
+    shr ax, 1
+    call .cap
 .k:
     mov ah, ch
+    ret
+.cap:
+    or ah, ah
+    jz .x
+    mov al, 255
 .x:
     ret
 ; each: SI -> the zone -> CF=0 and AL = its danger when it holds P

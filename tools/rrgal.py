@@ -1488,6 +1488,9 @@ RUN_LAYOUT_V3 = RUN_LAYOUT[:12] + [
                      'was HERE this run - rrnav.visit_tick, rrsite.visited, map_mark; kept a run'),
     ('run_msn', 80, 'MISSIONS (RR_ABI 138, REGULUS-SPEC 24.3): the LOG (7 x 10), STANDING (6), the '
                     'flags, the DONE count, 2 spare - tools/rrmsn.py'),
+    ('run_talkx', 4, 'THE TALKS\' LASTING COSTS (RR_ABI 149, REGULUS-SPEC 20.16): db the flags - the '
+                      'TRACKER (1), the JAMMED slots (4, 8), the DEBT\'s creditor << 4 - db 0, dw the DEBT '
+                      '- rrtalk.talkx_*'),
 ] + RUN_LAYOUT[15:] + [
     ('run_dstat', 48, 'RRST_DSTAT: the derived stat block (48 since RR_SIMVER 25) (rrship.derive), unsaved scratch'),
     ('run_sdig', 64, 'THE SITES\' DIGEST (RR_ABI 115, REGULUS-SPEC 22.14): a dw a node, its generated sites\' '
@@ -3889,17 +3892,17 @@ def selfcheck(nseeds=200, ngal=64):
     # (RR_ABI 110: the facts of the systems seen, 48 - the saved part 410; RR_ABI 113:
     # the sites 80, the intel 32, the market keys 64 - the saved part 586;
     # RR_ABI 130: the BEEN-AT words 64 - 650)
-    assert run_layout(3)[1] == 2394 <= RUN_MAX     # (RR_ABI 115: the sites' digest, 64)
+    assert run_layout(3)[1] == 2398 <= RUN_MAX     # (RR_ABI 115: the sites' digest, 64; 149: the talks' costs, 4)
     assert [run_at(f, 3) for f in ('run_gal', 'run_ship', 'run_credits', 'run_bg', 'run_intro', 'run_hold',
                                    'run_perks', 'run_loot', 'run_stns', 'run_tflags', 'run_armoury',
                                    'run_place', 'run_pods', 'run_facts', 'run_sites', 'run_intel',
-                                   'run_mkey', 'run_vmap', 'run_msn', 'run_nodes', 'run_lane',
+                                   'run_mkey', 'run_vmap', 'run_msn', 'run_talkx', 'run_nodes', 'run_lane',
                                    'run_dstat', 'run_sdig')] == [22, 26, 66, 70, 71, 72, 136, 140, 204, 276, 284,
-                                                                 324, 332, 362, 410, 490, 522, 586, 650, 730, 1242,
-                                                                 2282, 2330]
+                                                                 324, 332, 362, 410, 490, 522, 586, 650, 730, 734,
+                                                                 1246, 2286, 2334]
     # (RR_ABI 114: the SITES built in the table at 410)
     g, blk, rec = new_run(GAL_SEEDS[0])
-    assert len(blk) == run_at(RUN_KEPT) == 1242 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
+    assert len(blk) == run_at(RUN_KEPT) == 1246 and blk[:2] == b'RN' and rec[13] == 0 and rec[14] == g['nodes'][g['home']]['faction']
     n += 1
     # 9. the save (19.7, the slot file rrship's): a run saved in a slot loads
     #    back; any one byte changed refuses that slot alone; death pays once;

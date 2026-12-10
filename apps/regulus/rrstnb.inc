@@ -364,4 +364,6 @@ st_qlft     equ st_qcap + 2     ;   and what is left of it; REARM's MAX
 st_qmax     equ st_qlft + 2
 st_g2k      equ st_qmax + 2     ; db x STN_NG2: the five goods more's KIND
                                 ;   here (19.18.16, st_g2s: 1 made, 2 wanted)
-ST_BSS      equ st_g2k + STN_NG2 - rr_image_end ; (STN's bss)
+st_dnote    equ st_g2k + STN_NG2 ; db (20.16.3) 1: the foot shows the
+                                ;   dock's NOTE (st_s_tlrn) until a key
+ST_BSS      equ st_dnote + 1 - rr_image_end ; (STN's bss)

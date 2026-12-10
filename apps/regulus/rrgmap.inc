@@ -1688,10 +1688,15 @@ nv_gopen:
     mov si, cx
     add al, [nv_gsens + si]
 .r1:
+    mov ah, [es:GM_RUN + RRRN_TALKX]    ; (RR_ABI 149, 20.16.2: a JAMMED
+    test ah, RRTX_JAM0          ; slot's MASTHEAD reaches nothing)
+    jnz .r2
     cmp byte [es:bx + RRSH_UTIL], NV_GUMAST
     jne .r2
     inc ax
 .r2:
+    test ah, RRTX_JAM0 * 2
+    jnz .r3
     cmp byte [es:bx + RRSH_UTIL + 1], NV_GUMAST
     jne .r3
     inc ax

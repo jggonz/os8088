@@ -270,7 +270,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 55          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 56          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -547,6 +547,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    takes amount% of hull_max, never the last point
                         #    (apply_hurt); HURT_SHIELD amount% of shield_max,
                         #    floor 0; the amount at most 100
+                        # 56: A TRACKER ON THE HULL (REGULUS-SPEC 20.16.1,
+                        #    talk rolls R4): NAV's odds byte's bit 7 raises
+                        #    an interception's danger x5/4 after the fit's
+                        #    (rrnav.odds_danger), set at a run's reinit from
+                        #    RRRN_TALKX, cleared at a lane's ARRIVAL
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -6690,7 +6695,7 @@ def emit(outdir):
          'FSIM_SPAWN equ %d' % nvb()['SPAWN'],
          'FNV_FLAGS equ %d' % nvb()['FLAGS'], 'FNV_JFUEL equ %d' % nvb()['JFUEL'],
          'FNV_SFUEL equ %d' % nvb()['SFUEL'], 'FNV_JCAP equ %d' % nvb()['JCAP'],
-         'FNV_SCAP equ %d' % nvb()['SCAP'],
+         'FNV_SCAP equ %d' % nvb()['SCAP'], 'FNV_ODDS equ %d' % nvb()['ODDS'],
          'FNV_FSTATE equ %d' % nvb()['FSTATE'], 'FNV_ADRIFT equ %d' % __import__('rrnav').FE_ADRIFT,
          'FNV_HERE equ %d' % nvb()['HERE'], 'FNV_P equ %d' % nvb()['P'], 'FNV_MODE equ %d' % nvb()['MODE'],
          'FEVT_PODBACK equ %d' % EVT_PODBACK,

@@ -105,10 +105,12 @@ def lane_frame(h, ref, g):
     return bad, n, len(got)
 
 
-def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None):
+def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None, track=False):
     """Three lanes; -> None or (tick, what differed). `jfuel`: the run's
     jump tank at the start (F1: a lane's worth strands or not at the
-    arrival, the next lane refused)"""
+    arrival, the next lane refused). `track` (RR_SIMVER 56, 20.16.1): A
+    TRACKER on the hull at the start - the odds byte's bit 7 and the RUN
+    block's RRTX_TRACK - both gone at the first arrival"""
     h = Host(img, adapter)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = (K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"]
@@ -118,9 +120,13 @@ def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None):
     h.call(K["RRV_INIT"])
     h.call(K["RRV_M_TICK"], 0)
     r = G.Run(gseed, seed=1, jfuel=jfuel)
+    if track:
+        N.NavView(r.st.nav).odds |= N.ODDS_TRACK
     M.put_sim(h, r.st)
     b = h.state()
     b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"]
+    if track:
+        b[K["RRST_RUN"] + K["RRRN_TALKX"]] |= K["RRTX_TRACK"]
     h.set_state(b)
     SYO, RUN = K["RRST_SYS"], K["RRST_RUN"]
     rec0 = G.system_bytes(r.sy)
@@ -192,6 +198,10 @@ def session(img, adapter, stats, gap=GAP, gseed=GSEED, jfuel=None):
             facts_check(tick, st, to, want)             # (21.14) arrived in
             facts_check(tick, st, fr, box["sys"])       # ...and the node left keeps its own
             box["sys"] = want
+            if track and st[RUN + K["RRRN_TALKX"]] & K["RRTX_TRACK"]:
+                raise Part(tick, "the TRACKER still on the RUN block after an arrival")
+            if track:
+                stats["untracked"] = stats.get("untracked", 0) + 1
             jm = struct.unpack_from("<H", st, RUN + K["RRRN_JUMPS"])[0]
             vis = struct.unpack_from("<L", st, RUN + K["RRRN_VISITED"])[0]
             if (st[RUN + K["RRRN_NODE"]], st[RUN + K["RRRN_FROM"]]) != (to, fr) \
@@ -464,6 +474,22 @@ def main():
         r, _, _ = session(bytes(red), "cga", dict(fst), gap=40, gseed=strand_gs, jfuel=N.LANE_FUEL)
         check(r is not None, "RED ARM: stations that all stock jump fuel part the stranding "
               "galaxy %04X from rrnav" % strand_gs, "if not, the stranded test compares nothing")
+    # (RR_SIMVER 56, 20.16.1) A TRACKER clears on leaving the system: the
+    # odds byte's bit 7 (the blocks compared byte for byte) and RRTX_TRACK
+    tst = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}
+    r, _, _ = session(img, "cga", tst, gap=40, track=True)
+    check(r is None and tst.get("untracked", 0) == 3,
+          "a tracker on the hull: the arrivals clear it, odds and RUN block alike, as rrnav",
+          "REGULUS-SPEC 20.16.1: %r" % (r,))
+    trk = bytes([0x80, 0x26]) + struct.pack("<H", K["RRST_NAV"] + S.nvb()["ODDS"]) + bytes([0x7F])
+    at = img.find(trk)
+    if check(at > 0 and img.count(trk) == 1, "nv_larrive's tracker clear is in rrnav.bin once",
+             "no red arm"):
+        red = bytearray(img)
+        red[at + 4] = 0xFF                      # the bit kept
+        r, _, _ = session(bytes(red), "cga", dict(tst), gap=40, track=True)
+        check(r is not None, "RED ARM: an arrival keeping the tracker parts from rrnav",
+              "if not, the tracker's clear is untested")
     # the generation's spread and the frame's cost
     for ad, lanes in allanes.items():
         for i, L in enumerate(lanes):

@@ -240,6 +240,17 @@ OPS = {
     "lose":     (0x3F, "rv", True),     # v of resource r LOST, as much as there
                                         # is: JFUEL to 1 lane, SFUEL to 2 units,
                                         # mission goods never; said NAME -n
+    # (20.16, RR_ABI 149) THE LASTING COSTS (RRRN_TALKX) and the rare ones
+    "track":    (0x40, "", True),       # A TRACKER on the hull: NAV's odds x5/4
+                                        # until the system is left (20.16.1)
+    "jam":      (0x41, "U", True),      # the first slot flying utility U (ANY:
+                                        # any JAMMABLE) offline until a dock
+    "debt":     (0x42, "v", True),      # a DEBT of v to the speaker's faction,
+                                        # collected at its next dock (20.16.3)
+    "pinch":    (0x43, "", True),       # the hold's most valuable THING taken
+                                        # (2 talks in the corpus at most)
+    "unrack":   (0x44, "b", True),      # n rounds of the first reserve, half of
+                                        # it at most (the rack never)
 }
 OPS["ifrep"] = (0x0A, "Fd", True)       # (24.10, M4R) standing F >= N (NOT TRUSTED)
 MSN_GREYS = {0x0F: "ALREADY TAKEN", 0x10: "NO PLACE FOR IT"}  # canmsn's other greys
@@ -281,6 +292,17 @@ JF_FLOOR, SF_FLOOR = 1, 2               # `lose`: JFUEL leaves a lane, SFUEL 2 u
 F_SPK = 0xFF                            # `rep SPK D`: the SPEAKER's faction
 SPK_MIN = -2                            # ...D at least
 NOLOSS = "NOTHING TO LOSE"
+# (20.16, RR_ABI 149) THE LASTING COSTS: RRRN_TALKX's flags (rrship's
+# TX_TRACK, TX_JAMSH), the foot's words, the rules --check holds
+TX_TRACK, TX_JAM0, TX_JAM, TX_CRED, TX_CREDSH = 1, 4, 0x0C, 0x70, 4
+DEBT_MAX = 0xFFFF                       # the debt word saturates
+TRACKED = "TRACKER ON THE HULL"
+OFFLINE, STOLEN = " OFFLINE", " STOLEN"
+SAID_DEBT, SAID_RNDS = "DEBT", "ROUNDS"
+DEBT_PAID = "DEBT PAID %d CR"           # (20.16.3) the dock's note, collected
+DEBT_LEFT = "UNPAID: STANDING -1"       # ...short: the rest forgiven at -1
+PINCH_MAX = 2                           # (20.16.4) talks with a `pinch`, corpus-wide
+J_ANY = 0                               # `jam ANY`
 SAID_HULL, SAID_JF, SAID_SF, SAID_REP = "HULL", "JUMP FUEL", "SUB FUEL", "STANDING"
 LEFT = "SHIP FULL: SOME LEFT"           # (20.13.1) a give that did not fit, said
 V_FIT = 0x8000                          # (20.13.1) an amount's INSTALL mode: `give
@@ -295,6 +317,17 @@ MAXED = "UPGRADE AT ITS MAX"            # (20.13.2) an upgrade at its max, said
 # vals] ...], next] ...]] - next a node's NAME as parsed, its number as read
 UTILS = {_RS.UTILITIES[u]["name"]: u for u in range(1, len(_RS.UTILITIES))}  # `fitted`'s
 UTILNAME = {u: n for n, u in UTILS.items()}
+# (20.16.2) THE JAMMABLE utilities: what a slot's derivation or FLT's tick
+# reads - the stat terms, the tick kinds, MASTHEAD's sensor - but not
+# REPRIEVE (spent through its putil nibble: rd_reprieve), nor what is read
+# off the record past the derivation (GLEANER, PANNIER, PRIESTHOLE) or
+# only at a reinit (WARHORN, HUSH). The guest's test is the shape: 1 ..
+# JAM_LO - 1 and JAM_HI .. U_N - 1, not JAM_REP
+JAM_LO, JAM_HI, JAM_REP = _RS.U_GLEANER, _RS.U_HAUBERK, _RS.U_REPRIEVE
+JAMMABLE = frozenset(u for u in UTILNAME if not JAM_LO <= u < JAM_HI and u != JAM_REP)
+assert JAMMABLE == {_RS.U_MANTLE, _RS.U_PORTCULLIS, _RS.U_HAUBERK, _RS.U_GOVERNOR, _RS.U_COURSER,
+                    _RS.U_FETCH, _RS.U_QUIVER, _RS.U_THISTLE, _RS.U_TUSK, _RS.U_SQUIRE,
+                    _RS.U_MASTHEAD}, JAMMABLE
 CLASSES = {n: k for k, n in enumerate(_RS.CLASS_NAMES)}                   # `ifclass`'s
 U_ITEM = _RS.util_item(1) - 1           # a utility's ITEM is its id + U_ITEM (its name)
 assert all(_RS.util_item(u) == u + U_ITEM for u in UTILNAME)
@@ -515,6 +548,13 @@ def parse_ops(s, where):
                     v = int(a)
                 vals.append(v)
                 continue
+            if k == "U" and name == "jam":  # (20.16.2) ANY, or a JAMMABLE one
+                if a.upper() == "ANY":
+                    vals.append(J_ANY)
+                    continue
+                if UTILS.get(a.upper()) not in JAMMABLE:
+                    raise SystemExit("%s: jam ANY or a jammable utility (%s)" % (
+                        where, ", ".join(UTILNAME[u] for u in sorted(JAMMABLE))))
             if k == "U":                    # (20.14) a UTILITY, by name
                 if a.upper() not in UTILS:
                     raise SystemExit("%s: no utility %r (%s)" % (where, a, ", ".join(UTILS)))
@@ -889,7 +929,12 @@ def ctx_new(**kw):
              # shields %); docked the record's hull, its derived maximum (None:
              # rrship's) and REFIT; the speaker (st_tspk, st_tsid) and the
              # speaking station's faction, for `rep SPK`
-             hurt=None, hull_max=None, refit=False, spk=0, sid=0, sfac=0)
+             hurt=None, hull_max=None, refit=False, spk=0, sid=0, sfac=0,
+             # (20.16) THE LASTING COSTS: RRRN_TALKX's flags and debt; in
+             # flight NAV's odds byte and FLT's putil, LOST (the segment's
+             # recording) and PSTAT (st_pstat run: the derived ship anew);
+             # the dock's note (dock_settle)
+             tx=0, debt=0, odds=0, putil=0, lost=False, pstat=False, note=None)
     c.update(kw)
     if c["ship"] is None:
         c["ship"] = _RS.ship_fresh(c["cls"])
@@ -952,6 +997,143 @@ def lose(c, r, n):
             c["hold"], c["arm"] = rrship.hold_take(_cells(c), r, k, c["arm"])
         word = _RS.ITEMS[r]["name"][:10]
     c["said"] = "%s -%d" % (word, k) if k else NOLOSS
+
+
+def track(c):
+    """(20.16.1) A TRACKER: RRTX_TRACK; in flight NAV's odds byte's bit 7
+    too (the next interception roll's, rrnav.odds_danger) and the segment
+    LOST. Cleared at a lane's arrival (rrnav.lane_arrive). Said"""
+    c["tx"] |= TX_TRACK
+    if not c["docked"]:
+        c["odds"] |= 0x80
+        c["lost"] = True
+    c["said"] = TRACKED
+
+
+def jam_slot(c, u):
+    """(20.16.2) the slot `jam u` takes: the first (0, then 1) not jammed
+    whose utility - the record's, 0 the class's stock - is JAMMABLE and u
+    (J_ANY: any) -> (slot, utility) or None"""
+    ids = _RS.util_ids(c["ship"]["cls"], c["ship"]["util"])
+    for k in (0, 1):
+        if not c["tx"] & TX_JAM0 << k and ids[k] in JAMMABLE and u in (J_ANY, ids[k]):
+            return k, ids[k]
+    return None
+
+
+def jam(c, u):
+    """(20.16.2) JAM: the slot offline until a dock - RRTX_JAM0 << slot,
+    which the derivation reads as no utility (rrship.ship_clean, rd_uid);
+    the derived ship anew (st_pstat); docked RRSL_REFIT, in flight FLT's
+    putil nibble for the slot 0 and the segment LOST. Said NAME OFFLINE;
+    none to take, NOTHING TO LOSE"""
+    j = jam_slot(c, u)
+    if j is None:
+        c["said"] = NOLOSS
+        return
+    k, uid = j
+    c["tx"] |= TX_JAM0 << k
+    c["pstat"] = True
+    if c["docked"]:
+        c["refit"] = True
+    else:
+        c["putil"] &= ~(15 << 4 * k) & 255
+        c["lost"] = True
+    c["said"] = _RS.ITEMS[uid + U_ITEM]["name"][:10] + OFFLINE
+
+
+def debt(c, v):
+    """(20.16.3) DEBT v to the speaker's faction (spk_faction; nobody's:
+    nothing): the debt word + v, saturating; the creditor the latest's.
+    Said DEBT v CR"""
+    f = spk_faction(c)
+    if not 1 <= f <= 6:
+        return
+    c["debt"] = min(DEBT_MAX, c["debt"] + v)
+    c["tx"] = c["tx"] & ~TX_CRED | f << TX_CREDSH
+    c["said"] = "%s %d CR" % (SAID_DEBT, v)
+
+
+def pinch(c):
+    """(20.16.4) STOLEN: the hold's most valuable THING (a part, weapon or
+    utility; an instance its bare value and half its upgrades', rrship.item)
+    - never a mission good, CRATE or EFFECTS - the first cell of the most;
+    one unit (an instance's armoury entry freed with it). Said NAME STOLEN;
+    none, NOTHING TO LOSE"""
+    best = None
+    h, arm = _cells(c), c["arm"] or [_RS.ARM_EMPTY] * _RS.ARMOURY_N
+    for n, (i, k) in enumerate(h):
+        if i and k and (i < _RS.I_MSN0 or i >= _RS.I_ARMOURY):
+            it = _RS.item(i, arm)
+            if it["flags"] & THINGS and not it["flags"] & (_RS.ITF_MISSION | _RS.ITF_KEEP) \
+                    and (best is None or it["value"] > best[0]):
+                best = (it["value"], n)
+    if best is None:
+        c["said"] = NOLOSS
+        return
+    n = best[1]
+    i, k = h[n]
+    c["said"] = _RS.item(i, arm)["name"][:10] + STOLEN
+    c["pstat"] = True                   # (the load: st_pstat)
+    h = list(h)
+    h[n] = (i, k - 1) if k > 1 else (0, 0)
+    if k == 1 and i >= _RS.I_ARMOURY:
+        arm = list(arm)
+        arm[i - _RS.I_ARMOURY] = _RS.ARM_EMPTY
+    c["hold"], c["arm"] = h, arm
+
+
+def unrack(c, n):
+    """(20.16.5) AMMUNITION: n rounds out of the FIRST mount's reserve that
+    has one (the ship record's rsv - not the simulation's, so no event and
+    no LOST), half of it at most - the rack never, so never to zero. Said
+    ROUNDS -k; nothing, NOTHING TO LOSE"""
+    rsv = c["ship"]["rsv"]
+    for m in (0, 1):
+        if rsv[m]:
+            k = min(n, rsv[m] >> 1)
+            rsv[m] -= k
+            c["said"] = "%s -%d" % (SAID_RNDS, k) if k else NOLOSS
+            return
+    c["said"] = NOLOSS
+
+
+def dock_settle(c):
+    """(20.16.2, 20.16.3) A FRESH DOCK (the run's DOCK byte 0 before it: the
+    guest's st_dock): the jammed slots back (RRSL_REFIT, the derived ship
+    anew); a debt whose creditor is the station's faction (c["sfac"])
+    COLLECTED once - min(credits, debt) - and if short the rest forgiven at
+    standing -1 (the mission model's rep). The note the foot shows
+    (c["note"]): DEBT PAID n CR, or UNPAID: STANDING -1"""
+    c["note"] = None
+    if c["tx"] & TX_JAM:
+        c["tx"] &= ~TX_JAM
+        c["refit"] = c["pstat"] = True
+    f = c["tx"] >> TX_CREDSH & 7
+    if f and f == c["sfac"]:
+        t = min(c["credits"], c["debt"])
+        c["credits"] -= t
+        if c["debt"] > t:
+            if c.get("msn") is not None and f <= 6:     # (ms_rep's fence: a
+                c["msn"].act(c, "rep", [f, 0xFF])       # hostile save's 7)
+            c["note"] = DEBT_LEFT
+        else:
+            c["note"] = DEBT_PAID % t
+        c["tx"] &= ~TX_CRED
+        c["debt"] = 0
+
+
+def pinch_talks(talks):
+    """(20.16.4) the talks whose choices (or a roll's outcomes) `pinch`"""
+    return [t["name"] for t in talks if any(n == "pinch" for nd in t["nodes"] for c0 in nd["choices"]
+                                            for v in variants(c0) for n, _ in v["ops"])]
+
+
+def pinch_bad(names, cap=PINCH_MAX):
+    """(20.16.4) STOLEN is RARE: more than `cap` talks of the corpus (the
+    topic store and every REGULUS.ENC set) with a `pinch` -> the refusal"""
+    return None if len(names) <= cap else "pinch in %d talks (%s), %d at most (20.16.4)" % (
+        len(names), ", ".join(names), cap)
 
 
 def in_hash(gseed, k):
@@ -1064,8 +1246,10 @@ def cond(c, name, vals):
         return c.get("sfuel", 0) >= vals[0]
     if name == "ifplace":
         return c.get("place", False)
-    if name == "fitted":                    # (20.14) the record's, a 0 the class's stock
-        return vals[0] in _RS.util_ids(c["ship"]["cls"], c["ship"]["util"])
+    if name == "fitted":                    # (20.14) the record's, a 0 the class's stock;
+        ids = _RS.util_ids(c["ship"]["cls"], c["ship"]["util"])     # (20.16.2) a
+        return any(u == vals[0] and not c["tx"] & TX_JAM0 << k     # jammed slot's
+                   for k, u in enumerate(ids))                      # flies nothing
     if name == "ifclass":
         return c["ship"]["cls"] == vals[0]
     if name == "iftier":                    # HERE's danger tier
@@ -1122,6 +1306,16 @@ def act(c, name, vals):
         hurt(c, name == "drain", vals[0])
     elif name == "lose":                    # (20.15) lost, with the floors
         lose(c, vals[0], amount(c, vals[1]))
+    elif name == "track":                   # (20.16) THE LASTING COSTS
+        track(c)
+    elif name == "jam":
+        jam(c, vals[0])
+    elif name == "debt":
+        debt(c, amount(c, vals[0]))
+    elif name == "pinch":
+        pinch(c)
+    elif name == "unrack":
+        unrack(c, vals[0])
     elif name == "rep" and vals[0] == F_SPK:    # (20.15) the speaker's standing
         f = spk_faction(c)
         if 1 <= f <= 6:
@@ -1583,6 +1777,13 @@ def negative_bad(c, nd, docks, drafts=False):
                            % (lab, RESNAME.get(v[0]) or _RS.ITEMS[v[0]]["name"]))
             elif v[0] < R_RUN and is_thing(v[0]) and v[1] > LOSE_THING:
                 out.append("%s: lose %s %d, a thing %d at most" % (lab, RESNAME[v[0]], v[1], LOSE_THING))
+        elif n == "debt":                   # (20.16.3) a creditor, an amount
+            if nd.get("who") == "none":
+                out.append("%s: debt where nobody speaks (who none)" % lab)
+            if v[0] == 0:
+                out.append("%s: debt 0" % lab)
+        elif n == "unrack" and not v[0]:
+            out.append("%s: unrack 0" % lab)
         elif n == "rep" and v[0] == F_SPK:
             if (v[1] - 256 if v[1] & 0x80 else v[1]) < SPK_MIN:
                 out.append("%s: rep SPK %d, %d at least" % (lab, v[1] - 256, SPK_MIN))
@@ -1692,6 +1893,9 @@ def emit_inc(talks=None):
          "RRTK_FSPK equ %d" % F_SPK,            # `rep SPK`, the engine's clamp
          "RRTK_HURTMAX equ %d" % HURT_MAX,      # and the floors
          "RRTK_JFFLOOR equ %d" % JF_FLOOR, "RRTK_SFFLOOR equ %d" % SF_FLOOR,
+         "RRTK_JAMLO equ %d" % JAM_LO, "RRTK_JAMHI equ %d" % JAM_HI,    # (20.16.2) the
+         "RRTK_JAMREP equ %d" % JAM_REP,        # jammable shape (JAMMABLE)
+         "RRTK_THINGS equ %d" % THINGS,         # (20.16.4) what `pinch` takes
          "RRTK_WLOG equ %d" % REASONS.index(REASON["canmsn"]),     # (24.11) canmsn's
          "RRTK_WTAKEN equ %d" % REASONS.index(MSN_GREYS[0x0F]),    # greys, and has
          "RRTK_WNOPL equ %d" % REASONS.index(MSN_GREYS[0x10]),     # MCARGO's
@@ -2067,6 +2271,7 @@ def selfcheck():
         else:
             raise AssertionError("a red arm passed: " + src)
     negatives_selfcheck(talks)
+    lasting_selfcheck(talks)
     faction_talks(talks)
     check(load(drafts=True), quiet=True, drafts=True)   # the drafts: graphs and pages
     print("rrtalk selfcheck: %d talks, %d nodes; the wrap, the reader, thirty red arms and the roll's six, the "
@@ -2154,6 +2359,122 @@ def negatives_selfcheck(talks):
             raise AssertionError("a red arm passed: " + why)
 
 
+def lasting_selfcheck(talks):
+    """(20.16) THE LASTING COSTS' laws, and their red arms"""
+    global PINCH_MAX
+    import copy
+    import io
+    import contextlib
+    # TRACK: docked the flag alone; in flight the odds' bit 7 and LOST
+    c = ctx_new()
+    track(c)
+    assert c["tx"] == TX_TRACK and c["odds"] == 0 and not c["lost"] and c["said"] == TRACKED, c
+    c = ctx_new(docked=False, odds=20)
+    track(c)
+    assert c["odds"] == 0x94 and c["lost"], c
+    # JAM: the class's stock slot (the CUTTER flies GLEANER: not jammable)
+    sh = _RS.ship_fresh(_RS.CLASS_NAMES.index("CORSAIR"))
+    sh["util"] = [_RS.U_MASTHEAD, _RS.U_GLEANER]
+    c = ctx_new(ship=sh, cls=sh["cls"], docked=False, putil=0x53)
+    jam(c, J_ANY)
+    assert c["tx"] == TX_JAM0 and c["putil"] == 0x50 and c["lost"] and c["pstat"] \
+        and c["said"] == "MASTHEAD" + OFFLINE, c
+    assert not cond(c, "fitted", [_RS.U_MASTHEAD]), "a jammed slot is not fitted"
+    assert _RS.ship_clean(dict(sh, jam=1))[2] == [_RS.U_EMPTY, _RS.U_GLEANER]
+    jam(c, J_ANY)                                   # GLEANER: never
+    assert c["tx"] == TX_JAM0 and c["said"] == NOLOSS, c
+    c = ctx_new(ship=dict(sh, util=[_RS.U_GLEANER, _RS.U_TUSK]), docked=True)
+    jam(c, _RS.U_MANTLE)                            # not flown: nothing
+    assert c["said"] == NOLOSS and not c["tx"], c
+    jam(c, _RS.U_TUSK)
+    assert c["tx"] == TX_JAM0 << 1 and c["refit"] and c["said"] == "TUSK" + OFFLINE, c
+    dock_settle(c)                                  # A FRESH DOCK: back
+    assert not c["tx"] & TX_JAM and c["note"] is None, c
+    # DEBT: the speaker's faction, collected once at its dock, short forgiven at -1
+    stand = []
+
+    class M(object):
+        def act(self, c, name, vals):
+            stand.append((name, vals))
+    c = ctx_new(spk=1, sfac=3, credits=50, msn=M())
+    debt(c, 40)
+    debt(c, 30)
+    assert c["debt"] == 70 and c["tx"] == 3 << TX_CREDSH and c["said"] == "DEBT 30 CR", c
+    c["sfac"] = 2
+    dock_settle(c)                                  # another faction's: kept
+    assert c["debt"] == 70 and c["credits"] == 50 and c["note"] is None, c
+    c["sfac"] = 3
+    dock_settle(c)
+    assert c["credits"] == 0 and c["debt"] == 0 and not c["tx"] and c["note"] == DEBT_LEFT \
+        and stand == [("rep", [3, 0xFF])], (c, stand)
+    dock_settle(c)                                  # ONCE
+    assert c["note"] is None and len(stand) == 1, c
+    c = ctx_new(spk=0x82, sid=5, credits=500)
+    debt(c, 120)
+    f = spk_faction(c)
+    c["sfac"] = f
+    dock_settle(c)
+    assert c["credits"] == 380 and c["note"] == DEBT_PAID % 120, c
+    c = ctx_new(spk=0)                              # nobody: nothing
+    debt(c, 10)
+    assert c["debt"] == 0 and c["said"] is None, c
+    c = ctx_new(spk=1, sfac=1, debt=DEBT_MAX - 5)
+    debt(c, 99)
+    assert c["debt"] == DEBT_MAX, c
+    # PINCH: the most valuable thing, never a crate; an instance's entry freed
+    c = ctx_new(hold=[(_RS.I_FOOD, 9), (_RS.I_CRATE, 1), (RES["LURCHER"][0], 1),
+                      (_RS.I_MSN0, 1)] + [(0, 0)] * 4)
+    pinch(c)
+    assert c["said"] == "LURCHER" + STOLEN and have(c, RES["LURCHER"][0]) == 0, c
+    pinch(c)
+    assert c["said"] == NOLOSS and have(c, _RS.I_CRATE) == 1, c
+    # UNRACK: half the first reserve at most; the rack never
+    c = ctx_new()
+    c["ship"]["rsv"] = [0, 9]
+    c["ship"]["ammo"] = [3, 4]
+    unrack(c, 12)
+    assert c["ship"]["rsv"] == [0, 5] and c["said"] == "ROUNDS -4" and c["ship"]["ammo"] == [3, 4], c
+    c["ship"]["rsv"] = [1, 9]
+    unrack(c, 12)
+    assert c["ship"]["rsv"] == [1, 9] and c["said"] == NOLOSS, c
+    for src, why in (("jam GLEANER", "jammable"), ("jam SOUP", "jammable")):
+        try:
+            parse_ops(src, "red")
+        except SystemExit as e:
+            assert why in str(e), (src, e)
+        else:
+            raise AssertionError("a red arm passed: " + src)
+    assert parse_ops("jam ANY", "ok") == [("jam", [J_ANY])]
+    one = lambda t, ops, to="END": t[0]["nodes"][0]["choices"][0].update(ops=ops, to=to)  # noqa: E731
+    for arm, why in ((lambda t: (one(t, [("debt", [5])]), t[0]["nodes"][0].update(who="none")),
+                      "nobody speaks"),
+                     (lambda t: one(t, [("debt", [0])]), "debt 0"),
+                     (lambda t: one(t, [("unrack", [0])]), "unrack 0")):
+        bt = copy.deepcopy(talks)
+        arm(bt)
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                check(bt, quiet=True)
+        except SystemExit:
+            assert why in out.getvalue(), (why, out.getvalue())
+        else:
+            raise AssertionError("a red arm passed: " + why)
+    # PINCH IS RARE (20.16.4): a third talk refused - and the RED ARM, the cap
+    # raised, lets it by (so it is the cap that refuses)
+    bt = copy.deepcopy(talks[:3])
+    for t in bt:
+        one([t], [("pinch", [])])
+    assert len(pinch_talks(bt)) == 3 and pinch_bad(pinch_talks(bt[:2])) is None
+    assert "3 talks" in pinch_bad(pinch_talks(bt)), "a third pinch talk passed"
+    keep = PINCH_MAX
+    try:
+        PINCH_MAX = 3
+        assert pinch_bad(pinch_talks(bt), PINCH_MAX) is None, "the red arm refused"
+    finally:
+        PINCH_MAX = keep
+
+
 def START(name, node=None):
     """a talk's first node's number (in its topic), or a named node's"""
     talks = load()
@@ -2198,6 +2519,8 @@ def main():
     if a.check:
         check()
         check(load(drafts=True), drafts=True)
+        import rrenc                    # (20.16.4) `pinch` across the corpus
+        rrenc.corpus_pinch()
     if a.selfcheck:
         selfcheck()
     if a.show:

@@ -358,6 +358,8 @@ nv_larrive:
     mov bl, [NP_W3]
     mov [RN + RRRN_NODE], bl
     inc word [RN + RRRN_JUMPS]
+    and byte [NV + NVB_ODDS], 7Fh   ; (20.16.1) THE TRACKER clears on leaving
+    and byte [RN + RRRN_TALKX], ~RRTX_TRACK & 0FFh  ; the system
     mov cl, bl
     xor ch, ch
     mov ax, 1

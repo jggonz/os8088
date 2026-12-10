@@ -632,7 +632,9 @@ st_fback:
 ; the routing out of FLT's block, as a save's sh_ship writes them
 ; (rrgal.ship_record) - so every service is priced and bought on the ship as
 ; it docked, never on the last save's; and the run's DOCK byte: the station
-; (st_spoi + 1). Clobbers AX SI ES
+; (st_spoi + 1); and (20.16) at a FRESH dock - the DOCK byte 0 before it -
+; the talks' lasting costs settled (st_tdock: the jam cleared, a debt
+; collected). Clobbers AX BX CX DX SI DI ES
 st_dock:
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_RUN
@@ -669,6 +671,10 @@ st_dock:
     call rd_reprieve            ; (a REPRIEVE spent in flight stays spent)
     mov byte [st_live], 1       ; (st_hud: the cockpit shows the record)
 .d:
+    cmp byte [es:RRST_RUN + RRRN_DOCK], 0   ; (20.16) A FRESH DOCK: the jam
+    jne .d1                     ; cleared, a debt collected (st_tdock)
+    call st_tdock
+.d1:
     mov al, [st_spoi]
     inc al                      ; (0FFh, no station: 0)
     mov [es:RRST_RUN + RRRN_DOCK], al
@@ -1012,6 +1018,7 @@ st_vclear:
 ; =============================================================================
 ; st_key - AX = a key (int 16h's)
 st_key:
+    mov byte [st_dnote], 0      ; (20.16.3: the dock's note goes)
     cmp ah, RRKY_HELP           ; F1 is H in every screen of ours (19.12.2:
     jne .h                      ; the tutorial; on a page, done)
     mov ah, RRKY_HELP_2
@@ -1913,7 +1920,48 @@ st_compose:
 ; GUN, ALT, SPD, TRN, HULL, FIX (the full repair's price), DRV (the drive's
 ; escape), RUN, JUMPS, KILLS - CGO and the credits are the cockpit strip's
 st_fl:  dw st_f0, st_f1, st_f2, st_f3, st_g8, st_g9, st_g10, st_f6
-        dw st_f7, st_f4, st_f5, st_f15, st_f14, st_f14, st_f14
+        dw st_f7, st_f4, st_f5, st_f15, st_f16, st_f17, st_f14
+st_f16:                         ; (20.16.1) TRK ON while a tracker is on
+    mov es, [rr_ctx + RRC_STATE]
+    test byte [es:RRST_RUN + RRRN_TALKX], RRTX_TRACK
+    jz st_f14
+    mov word [st_lab], st_s_trk
+    mov word [st_val], st_s_on
+    mov byte [st_vat], AT_WARN
+    ret
+st_f17:                         ; (20.16.2) JAM and the first jammed slot's
+    mov es, [rr_ctx + RRC_STATE]    ; utility: its label (lo), its name
+    mov al, [es:RRST_RUN + RRRN_TALKX]  ; (Hercules)
+    and al, RRTX_JAM
+    jz st_f14
+    xor si, si
+    test al, RRTX_JAM0
+    jnz .s
+    inc si
+.s:
+    call st_tuid
+    dec al                      ; (none flown - a hostile save's bits: blank)
+    cmp al, RD_NU - 1
+    jae st_f14
+    add al, RRTK_UITEM + 1
+    mov bl, al
+    call st_item
+    mov word [st_lab], st_s_jam
+    mov byte [st_vat], AT_WARN
+    mov byte [st_db], 0
+    push si
+    call st_ishrc
+    pop si
+    mov cx, 10
+    je .n
+    add si, 10
+    mov cx, 3
+.n:
+    call st_dcatn
+    jmp st_mword.v
+st_s_trk:   db 'TRK', 0
+st_s_on:    db 'ON', 0
+st_s_jam:   db 'JAM', 0
 st_f15:                         ; FLR n (the flares)
     mov word [st_lab], st_s_flr
     mov es, [rr_ctx + RRC_STATE]
@@ -5868,6 +5916,9 @@ st_foot:
     mov cx, 20
     mov al, AT_VAL
     call st_tclr
+    mov si, st_s_tlrn           ; (20.16.3) the dock's NOTE until a key
+    cmp byte [st_dnote], 0
+    jne .f
     mov si, st_s_fpop           ; (19.18.14: the popup's own; on SELL's
     cmp byte [st_popu], 0       ; grid ENTER:SELL ESC:BACK, 19.12.2)
     je .np

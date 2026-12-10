@@ -1335,7 +1335,9 @@ def ship_clean(sh):
     up_clean's and then only a stat the weapon takes (up_fits) at a grade
     its cap allows (FOCUS 2), else 0 - a STOCK mount's are not read; the
     SHIELD's and the PLANT's up_clean's; a utility 0 (stock), U_EMPTY or an
-    id under U_N, else U_EMPTY."""
+    id under U_N, else U_EMPTY - and (RR_ABI 149, REGULUS-SPEC 20.16.2) a
+    slot a talk JAMMED (the record's 'jam', RRRN_TALKX's slot bits: run_ship
+    reads them) U_EMPTY, whatever it flies: the guest's rd_uid."""
     parts, upg = list(sh['parts']), list(sh['upg'])
     for n in (PS_GUN, PS_ALT):
         w = parts[n]
@@ -1353,6 +1355,8 @@ def ship_clean(sh):
             parts[slot] = 0
     upg[4:8] = list(up_clean(SL_SHIELD, upg[4:8]))
     utils = [u if u in (0, U_EMPTY) or u < U_N else U_EMPTY for u in sh['util']]
+    jam = sh.get('jam', 0)
+    utils = [U_EMPTY if jam >> k & 1 else u for k, u in enumerate(utils)]
     return parts, upg, utils
 
 
@@ -1417,7 +1421,19 @@ def run_cargo(run):
 
 
 def run_ship(run):
-    return ship_unpack(run[run3_at('run_ship'):run3_at('run_ship') + SHIP_SIZE])
+    """The RUN block's ship record, with (RR_ABI 149) its JAMMED slots
+    ('jam': RRRN_TALKX's bits 2-3 as bits 0-1, REGULUS-SPEC 20.16.2)"""
+    sh = ship_unpack(run[run3_at('run_ship'):run3_at('run_ship') + SHIP_SIZE])
+    sh['jam'] = run_talkx(run) >> TX_JAMSH & 3
+    return sh
+
+
+def run_talkx(run):
+    """(RR_ABI 149, REGULUS-SPEC 20.16) THE TALKS' LASTING COSTS' flags byte
+    (RRRN_TALKX: TX_TRACK, the jammed slots, the creditor) - 0 in a block
+    too short to hold it"""
+    a = run3_at('run_talkx')
+    return run[a] if len(run) > a else 0
 
 
 def refit_data(st, sh):
@@ -1794,12 +1810,14 @@ META_UNLOCKED = 18      # its offset in META, a word (the fence's red arms poke 
 assert struct.calcsize('<' + ''.join(f for _, f in META[:10])) == META_UNLOCKED
 
 SL_MAGIC = b'RRSL'
-SL_VER = 14                     # 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
+SL_VER = 15                     # 15: RR_ABI 149 - THE TALKS' LASTING COSTS (run_talkx, 4: the tracker, the jammed slots, the debt - the RUN part 734, REGULUS-SPEC 20.16); 14: RR_ABI 138 - MISSIONS (run_msn, 80: the log, standing - the RUN part 730, REGULUS-SPEC 24.3); 13: RR_ABI 130 - WHERE YOU HAVE BEEN per system (run_vmap, 64: the RUN part 650, REGULUS-SPEC 17.12.1.4); 12: RR_ABI 129 - ONE FILE A SLOT (REGULUSn.SAV; the slot byte its file's, not fenced); 11: RR_ABI 114 - THE SITES built (run_sites holds states and run-time records, REGULUS-SPEC 22.4); 10: RR_ABI 113 - INTEL (run_sites' 80 reserved, run_intel, run_mkey: the RUN part 586, the record 1,024 bytes; 9 was the SITES contract's); 8: RR_ABI 110 - the facts of the systems seen (run_facts, 48 bytes); 4: RR_ABI 53 - the ship record v4, the ARMOURY; 5: RR_ABI 88 - its ROUNDS; 6: RR_ABI 89 - NEW RUN's store (15.10); 7: RR_ABI 104 - 36 stations' records, the place, the system's pods
 SL_SIZE = 1024                  # (512 until RR_ABI 113)
 SLOTS = 9                       # REGULUS1.SAV .. REGULUS9.SAV (19.7.4)
 SLOT_FILE = 'REGULUS%d.SAV'
 SL_NAME, SL_META, SL_RUN, SL_SUM = 10, 32, 96, 1022
-RUN_SAVED = 730                 # the RUN block's saved part (650 before RR_ABI 138, 586 before RR_ABI 130, 410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
+TX_TRACK, TX_JAMSH = 1, 2         # (RR_ABI 149, REGULUS-SPEC 20.16) RRRN_TALKX's
+                                  # flags: the tracker, the jammed slots' shift
+RUN_SAVED = 734                 # the RUN block's saved part (730 before RR_ABI 149, 650 before RR_ABI 138, 586 before RR_ABI 130, 410 before RR_ABI 113, 362 before RR_ABI 110, 228 before RR_ABI 53, 260 before 85, 276 before 104)
 SS_EMPTY, SS_LIVE, SS_KILLED, SS_WON, SS_FRESH, SS_ABANDONED = range(6)
 # THE FUEL ENDINGS (plan 12.2): STRANDED is wave F1's (no jump fuel and none
 # for sale where the run is: run_flags' RUNF_STRANDED); ADRIFT F2's (the
@@ -2314,7 +2332,7 @@ def hold_counts(h, mask, hdmg):
 def run_view(run):
     """The fields the screens read out of a v3 RUN block's saved part."""
     sh = ship_unpack(run[run3_at('run_ship'):run3_at('run_ship') + SHIP_SIZE])
-    return dict(ship=sh, cls=sh['cls'],
+    return dict(ship=sh, cls=sh['cls'], talkx=run_talkx(run),
                 hold=hold_of(run[run3_at('run_hold'):run3_at('run_hold') + 2 * CELLS]),
                 credits=struct.unpack_from('<I', run, run3_at('run_credits'))[0],
                 gseed=struct.unpack_from('<H', run, run3_at('run_gseed'))[0],
@@ -2329,8 +2347,12 @@ def inv_panel(v, form='lo'):
     inverted: inv -3), the role, ARM (the fitted ship's armour: fit_view, the
     SHIP tab's own figure), PWR (the live routing's letter inverted), HULL,
     FIX (the full repair's price), DRV, SPD/TRN (warning ink when the cargo
-    costs), GUN, ALT and FLR. The credits and the cargo are the cockpit's
-    top strip's; RUN, JUMPS and KILLS are SHIP's detail line."""
+    costs), GUN, ALT and FLR; then (RR_ABI 149, REGULUS-SPEC 20.16, the
+    owner's) the talks' lasting costs while they are on, in warning ink: TRK
+    ON (a tracker, 20.16.1) and JAM and the first jammed slot's utility - its
+    label (lo), its name (Hercules) - (20.16.2), each line blank when off.
+    The credits and the cargo are the cockpit's top strip's; RUN, JUMPS and
+    KILLS are SHIP's detail line."""
     w = VIEW_TEXT[form]['panel']
     sh, k = v['ship'], v['cls']
     c = CLASSES[k]
@@ -2351,6 +2373,13 @@ def inv_panel(v, form='lo'):
          _line('GUN', mount_word(v, PS_GUN, form), w=w),
          _line('ALT', mount_word(v, PS_ALT, form), w=w),
          _line('FLR', '%d' % sh['flares'], w=w)]
+    tx = v.get('talkx', 0)
+    L.append(_line('TRK', 'ON', w=w, warn=True) if tx & TX_TRACK else _line('', '', 'L', w))
+    j = tx >> TX_JAMSH & 3
+    u = util_now(v, 0 if j & 1 else 1) if j else 0     # (none flown: blank -
+    if u:                                               # a hostile save's bits)
+        it = ITEMS[util_item(u)]
+        L.append(_line('JAM', it['name' if form == 'herc' else 'label'], w=w, warn=True))
     return L + [_line('', '', 'L', w)] * (PANEL_LINES[form] - len(L))
 
 
@@ -6082,9 +6111,9 @@ def selfcheck():
     d['util'], d['upg'], d['jfuel'], d['sfuel'] = [U_MANTLE, U_EMPTY], [0x11, 0x71, 0, 0, 0x12, 0, 0x13, 0], 30, 40
     d['hdmg'], d['brk'], d['route'] = 0x41, 1, 2
     check(ship_unpack(ship_pack(d)) == d, 'the ship record')
-    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 730 and G.run_at('run_nodes', 2) == 138
+    check(G.RUN_V == 3 and G.run_at('run_nodes') == RUN_SAVED == 734 and G.run_at('run_nodes', 2) == 138
           and G.run_at('run_armoury') == 284 and SL_RUN + RUN_SAVED <= SL_SUM,
-          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 650 (RR_ABI 130)')
+          'rrgal\'s RUN_V is 3 (the guest\'s since H1) and the saved part 734 (RR_ABI 149)')
     # 12. the fitted record: an upgrade on the SHIELD and PLANT parts moves
     # what 11.2 says; a reserve is the stock fit's; a fresh ship's record
     # names the stock (0) - SHL's first save writes the reserves

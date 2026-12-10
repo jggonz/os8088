@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 148         ; the spine refuses a module built with another
+RR_ABI          equ 149         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -585,6 +585,13 @@ RR_ABI          equ 148         ; the spine refuses a module built with another
                                 ; the resource SFUEL (0FCh); the link's
                                 ; RRSL_HURT (53-54) and FLT's EVT_HURT
                                 ; (RR_SIMVER 55)
+                                ; 149: THE TALKS' LASTING COSTS (REGULUS-SPEC
+                                ; 20.16, talk rolls R4): RRRN_TALKX 4 bytes
+                                ; at 730 (the saved part 734, RRRN_NODES on
+                                ; up 4; RRRS_V 15) - the TRACKER, the JAMMED
+                                ; slots, the DEBT; TLK's TRACK 40h, JAM 41h,
+                                ; DEBT 42h, PINCH 43h, UNRACK 44h; NAV's odds
+                                ; byte's bit 7 the tracker (RR_SIMVER 56)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2092,7 +2099,9 @@ RRSS_N          equ 9           ; slots (REGULUS1.SAV .. REGULUS9.SAV)
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
 RRRS_MAGIC      equ 0           ; 'RRSL'
 RRRS_VER        equ 4           ; db RRRS_V
-RRRS_V          equ 14          ;   (14: RR_ABI 138, RRRN_MSN - the RUN
+RRRS_V          equ 15          ;   (15: RR_ABI 149, RRRN_TALKX - the
+                                ;   RUN part 734)
+                                ;   (14: RR_ABI 138, RRRN_MSN - the RUN
                                 ;   part 730)
                                 ;   (13: RR_ABI 130, RRRN_VMAP - the RUN
                                 ;   part 650)
@@ -2538,17 +2547,30 @@ MLS_FIRED       equ 40h
 MLS_ANY         equ 80h
 ML_INSYS        equ 0FEh
 ML_NOLIM        equ 0FFh
-RRRN_NODES      equ 730         ; 32 x 8: x, y, tier | sector << 4, faction,
+RRRN_TALKX      equ 730         ; 4: THE TALKS' LASTING COSTS (RR_ABI 149,
+                                ; REGULUS-SPEC 20.16; rrtalk.talkx_*): db the
+                                ; flags (RRTX_*), db 0, dw THE DEBT (credits
+                                ; owed to the faction in RRTX_CRED's bits)
+RRTX_TRACK      equ 1           ;   a TRACKER on the hull: NAV's odds byte's
+                                ;   bit 7 (x5/4); the next lane clears both
+RRTX_JAM0       equ 4           ;   utility slot 0 JAMMED (bit 3 slot 1): the
+RRTX_JAM        equ 0Ch         ;   derivation flies none there; the next
+                                ;   DOCK clears them
+RRTX_CRED       equ 70h         ;   the DEBT's creditor faction (1..6) << 4
+RRTX_CREDSH     equ 4
+RRTX_DEBT       equ 2           ;   (the debt's word)
+RRRN_NODES      equ 734         ; 32 x 8: x, y, tier | sector << 4, faction,
                                 ; four neighbours (0FFh none) - the saved
-                                ; part ends here (RRRS_RUN's 730 bytes; 650
+                                ; part ends here (RRRS_RUN's 734 bytes; 730
+                                ; until RR_ABI 149, 650
                                 ; until RR_ABI 138, 586
                                 ; until RR_ABI 130, 410 until 113, 362
                                 ; until 110, 276 until 104)
 %if RRRS_RUN + RRRN_NODES > RRRS_SUM
  %error "rrabi: a slot record holds the RUN block's saved part"
 %endif
-RRRN_NAMES      equ 986         ; 32 x 8: the nodes' names, NUL-padded
-RRRN_LANE       equ 1242        ; 16: the lane in flight (G6), RRLN_*:
+RRRN_NAMES      equ 990         ; 32 x 8: the nodes' names, NUL-padded
+RRRN_LANE       equ 1246        ; 16: the lane in flight (G6), RRLN_*:
 RRLN_HDR        equ 0           ;   db 1: the recording's head record is
                                 ;   run_stage (the system the segment began
                                 ;   in), 0: RRST_SYS (18.20)
@@ -2565,15 +2587,15 @@ RRLN_SANCH      equ 8           ;   3 x (db a hidden site's id, 0FFh none; db
                                 ;   by them (si_tick)
 RRLN_SHERE      equ 14          ;   db HERE as si_tick last saw it (22.9: a
                                 ;   change is an arrival)
-RRRN_STAGE      equ 1258        ; 512: the next system's record (G6)
-RRRN_WORK       equ 1770        ; 512: the galaxy generator's scratch
-RRRN_DSTAT      equ 2282        ; 48: a DERIVED stat block (RR_ABI 38,
+RRRN_STAGE      equ 1262        ; 512: the next system's record (G6)
+RRRN_WORK       equ 1774        ; 512: the galaxy generator's scratch
+RRRN_DSTAT      equ 2286        ; 48: a DERIVED stat block (RR_ABI 38,
                                 ; REGULUS-SPEC 19.3, 19.6): what the link's
                                 ; RRSL_PSTAT hands FLT. Unsaved scratch, the
                                 ; RUN block's last field (48 since RR_SIMVER
                                 ; 25: the weapon record's split, 12.7.2)
 RRST_DSTAT      equ RRST_RUN + RRRN_DSTAT
-RRRN_SDIG       equ 2330        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
+RRRN_SDIG       equ 2334        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
                                 ; SPEC 22.14; rrsite.digest): a dw a node, its
                                 ; GENERATED sites' kinds (site k in bits
                                 ; 4k..4k+3, 0 past the last). NAV's si_dig
@@ -2581,7 +2603,7 @@ RRRN_SDIG       equ 2330        ; 64: THE SITES' DIGEST (RR_ABI 115, REGULUS-
                                 ; rrintel.inc's in_sent reads it, so a module
                                 ; without the generator lists any node's
                                 ; sites. Unsaved
-RRRN_SIZE       equ 2394
+RRRN_SIZE       equ 2398
 RRST_PRIV       equ (RRST_RUN + RRRN_SIZE + 15) & ~15  ; FLT's private
                                 ; scratch, from the RUN block's end to
                                 ; STATE's (RR_ABI 53: DERIVED - the RUN block
@@ -2617,8 +2639,8 @@ RRR3_HOLD       equ RRRN_HOLD
 RRR3_PERKS      equ RRRN_PERKS
 RRR3_LOOT       equ RRRN_LOOT
 RRR3_HOOKS      equ RRRN_HOOKS
-RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (730, RR_ABI 138; 650, 130; 586, 113)
-%if RRR3_SAVED != 730 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
+RRR3_SAVED      equ RRRN_NODES      ; the saved part's length (734, RR_ABI 149; 730, 138; 650, 130; 586, 113)
+%if RRR3_SAVED != 734 || RRR3_CREDITS != 66 || RRR3_HOLD != 72 || RRR3_LOOT != 140
  %error "rrabi: H4's names are the RUN block v3's offsets"
 %endif
 RRLF_LIVE       equ 1           ; a loot record's flags (19.10): LIVE, a POD's,

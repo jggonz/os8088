@@ -794,10 +794,22 @@ def odds_byte(cls, utils=None):
     return 0 if m == 16 else m
 
 
+ODDS_TRACK = 0x80       # (RR_SIMVER 56, REGULUS-SPEC 20.16.1) the odds byte's
+                        # bit 7: A TRACKER on the hull (x5/4), set at a run's
+                        # reinit from RRRN_TALKX (or by the talk, in flight)
+                        # and cleared at a lane's ARRIVAL (lane_arrive)
+
+
 def odds_danger(danger, m):
     """A zone's danger (odds of 256 a roll) under the odds byte `m`: danger
-    x m / 16, at most 255; m 0 leaves it (the guest's nv_zodds)."""
-    return danger if not m else min(255, danger * m >> 4)
+    x (m & 7Fh) / 16, at most 255, a 0 leaving it; then (RR_SIMVER 56) bit
+    7, a TRACKER, x5/4, at most 255 (the guest's nv_zodds)."""
+    f = m & 0x7F
+    if f:
+        danger = min(255, danger * f >> 4)
+    if m & ODDS_TRACK:
+        danger = min(255, danger * 5 >> 2)
+    return danger
 
 
 def jump_step(j, sy, draw, mid=None):
@@ -3008,13 +3020,13 @@ import rrship as _SH
 LANE_FUEL = _SH.LANE_FUEL
 
 
-def fuel_set(st, cls, jfuel=None, sfuel=None, level=0, home=0xFF, utils=None):
+def fuel_set(st, cls, jfuel=None, sfuel=None, level=0, home=0xFF, utils=None, track=False):
     """A RUN flight's tanks (the guest's nv_reinit in a run): the class's
     capacities at the CROWNS level, the record's fuel (full by default),
     NVF_FUEL - outside a run the block's tanks are 0 and nothing counts.
     And the record's utilities' interception ODDS (odds_byte, 12.7.12)."""
     nv = NavView(st.nav)
-    nv.odds = odds_byte(cls, utils)
+    nv.odds = odds_byte(cls, utils) | (ODDS_TRACK if track else 0)  # (20.16.1)
     nv.jcap, nv.scap = _SH.jtank_of(cls, level), _SH.stank_of(cls, level)
     nv.jfuel = nv.jcap if jfuel is None else min(jfuel, nv.jcap)
     nv.sfuel = nv.scap if sfuel is None else min(sfuel, nv.scap)
@@ -3295,7 +3307,8 @@ def lane_arrive(st, sy, nv):
     st.L = [0, 0, (-ARRIVE_HU) << 8]
     nv.dest = sy['light']
     nv.lane, nv.llen = 0xFF, 0
-    nv.flags = nv.flags & ~NVF_OVERLAY
+    nv.odds &= 0x7F                     # (RR_SIMVER 56, 20.16.1) THE TRACKER
+    nv.flags = nv.flags & ~NVF_OVERLAY  # clears on leaving the system
     nv.mode = NM_DROP
     nv.timer = JT_DROP
     nv.charge = S.drive_timers(st.pstat)[2]
@@ -4138,6 +4151,10 @@ def selfcheck():
         == [0, 20, 12, 25, 9, 15]
     assert odds_danger(90, 0) == 90 and odds_danger(90, 20) == 112 and odds_danger(90, 9) == 50
     assert odds_danger(200, 25) == 255 and odds_danger(0, 25) == 0
+    # (RR_SIMVER 56, 20.16.1) THE TRACKER: x5/4 after the fit's, each capped
+    assert odds_danger(90, ODDS_TRACK) == 112 and odds_danger(90, 20 | ODDS_TRACK) == 140
+    assert odds_danger(90, 9 | ODDS_TRACK) == 62 and odds_danger(250, ODDS_TRACK) == 255
+    assert odds_danger(200, 25 | ODDS_TRACK) == 255
     sh = poi_index(sy, 'SHOALS') if any(p['name'] == 'SHOALS' for p in sy['pois']) else None
     cnt = {}
     for m in (0, 20, 12):

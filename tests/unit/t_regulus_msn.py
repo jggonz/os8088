@@ -113,8 +113,8 @@ check(0 < M.I_MSN0 and not (1 <= M.I_MSN0 <= 9), "the old 1..9 range never named
 
 # ---- the RUN block
 eq(G.run_at('run_msn'), 650, "RRRN_MSN at 650")
-eq(G.run_at('run_nodes') - G.run_at('run_msn'), 80, "...80 bytes")
-eq(S.SL_VER, 14, "REGULUS.SAV v14")
+eq(G.run_at('run_talkx') - G.run_at('run_msn'), 80, "...80 bytes")
+eq(S.SL_VER, 15, "REGULUS.SAV v15 (RR_ABI 149: the talks' lasting costs)")
 
 # ---- every shipped mission from every station of 4 galaxies
 pool = [dict(set=3, raw=r['raw'] if 'raw' in r else E.record_bytes(r), name=r.get('name'))

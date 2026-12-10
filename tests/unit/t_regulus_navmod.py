@@ -754,17 +754,19 @@ def main():
     # one of each - every tick equal; the forced interception one the ODDS
     # decide where they raise the danger (the same seed bare is not one)
     os_ = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}
-    for m in (20, 12, 25, 9, 15):
+    # (RR_SIMVER 56, 20.16.1) and A TRACKER, the byte's bit 7 - bare and on
+    # a WARHORN - x5/4 after the fit's, each one the odds decide
+    for m in (20, 12, 25, 9, 15, N.ODDS_TRACK, 20 | N.ODDS_TRACK):
         r = session(img, "cga", 5, 600, os_, odds=m, odecide=m > 16)
-        check(r is None, "odds %d/16: NAV's rolls equal rrnav's (odds_danger)" % m,
-              "REGULUS-SPEC 12.7.12: parted at tick %s: %s" % r if r else "")
-    check(os_.get("odds decided", 0) == 2 and os_.get("intercept", 0) >= 2,
+        check(r is None, "odds %02Xh: NAV's rolls equal rrnav's (odds_danger)" % m,
+              "REGULUS-SPEC 12.7.12, 20.16.1: parted at tick %s: %s" % r if r else "")
+    check(os_.get("odds decided", 0) == 4 and os_.get("intercept", 0) >= 4,
           "the odds sessions met interceptions only the odds made (%r)" % os_,
           "a WARHORN raising nothing compared nothing")
     # RED ARM (12.7.12): the module ignoring the odds byte (nv_zodds' `jz .x`
     # made a jmp) must part from the reference at the odds' interception
     zo = bytes([0x8A, 0x0E]) + struct.pack("<H", K["RRST_NAV"] + S.nvb()["ODDS"]) \
-        + bytes([0x08, 0xC9, 0x74])
+        + bytes([0x80, 0xE1, 0x7F, 0x74])
     at = img.find(zo)
     check(at > 0 and img.count(zo) == 1, "nv_zodds' odds test is in rrnav.bin once",
           "the odds' red arm below would patch nothing")
@@ -774,6 +776,18 @@ def main():
         r = session(bytes(bad), "cga", 5, 600, dict(os_), odds=25, odecide=True)
         check(r is not None, "RED ARM: a module blind to WARHORN's odds parts from the reference",
               "12.7.12's odds are untested")
+    # RED ARM (20.16.1): the module blind to the TRACKER (nv_zodds' `test
+    # ..., 80h` / `jz .k` made a jmp) must part from the reference
+    zt = bytes([0xF6, 0x06]) + struct.pack("<H", K["RRST_NAV"] + S.nvb()["ODDS"]) + bytes([0x80, 0x74])
+    at = img.find(zt)
+    check(at > 0 and img.count(zt) == 1, "nv_zodds' tracker test is in rrnav.bin once",
+          "the tracker's red arm below would patch nothing")
+    if at > 0:
+        bad = bytearray(img)
+        bad[at + len(zt) - 1] = 0xEB
+        r = session(bytes(bad), "cga", 5, 600, dict(os_), odds=N.ODDS_TRACK, odecide=True)
+        check(r is not None, "RED ARM: a module blind to a TRACKER parts from the reference",
+              "20.16.1's tracker is untested")
     # RED ARM (11.7.2): nv_full's contact test gone from the MODULE (its
     # `jnz .r` before `and byte [es:RRSC_FLAGS], ~RRSF_FACET`) - the arrived
     # body FULL in contact - must part from the reference

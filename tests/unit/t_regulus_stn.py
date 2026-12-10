@@ -171,12 +171,12 @@ class Stn(object):
         self.svc.append(uc.reg_read(UC_X86_REG_AX))
         uc.reg_write(UC_X86_REG_AX, 0)
 
-    def near(self, name, ax=0):
+    def near(self, name, ax=0, es=0):
         mu = self.mu
         mu.reg_write(UC_X86_REG_SS, STK)
         mu.reg_write(UC_X86_REG_SP, 0xFFF0 - 2)
         mu.mem_write((STK << 4) + 0xFFF0 - 2, struct.pack("<H", RET))
-        for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, MOD), (UC_X86_REG_ES, 0),
+        for r, v in ((UC_X86_REG_CS, MOD), (UC_X86_REG_DS, MOD), (UC_X86_REG_ES, es),
                      (UC_X86_REG_AX, ax)):
             mu.reg_write(r, v)
         off = self.lst.label(name)
@@ -292,6 +292,7 @@ def run3(cls, hold, credits, hull, hdmg, route, parts, ammo1=None):
     if ammo1 is not None:
         sh['ammo'][1] = ammo1
     b[26:26 + RS.SHIP_SIZE] = RS.ship_pack(sh)
+    b[RS.run3_at('run_talkx')] = getattr(parts, 'talkx', 0)    # (20.16)
     struct.pack_into("<I", b, 66, credits)
     b[72:136] = RS.hold_bytes(hold)
     struct.pack_into("<H", b, 4, 0x2A17)     # THE HEAD (the block is one since
@@ -418,6 +419,10 @@ def fitted_case(rnd, k, parts, h, hd):
         h[:], _ = RS.hold_put(h, mask, hd, RS.I_ARMOURY + e, 1)
     f = Fit(parts)
     f.upg, f.util, f.arm = tuple(upg), tuple(util), tuple(arm)
+    # (REGULUS-SPEC 20.16) THE TALKS' LASTING COSTS on some: a tracker, a
+    # jammed slot or two - the panel's TRK and JAM lines, the derivation's
+    # none (out of the case's own draws: the stream after it is unmoved)
+    f.talkx = (0, 1, 4, 8, 5, 12, 0, 13)[(upg[4] ^ upg[6] ^ util[0] ^ k) & 7]
     return f
 
 
@@ -1770,6 +1775,183 @@ def negatives(s, rnd, n=500):
     return n
 
 
+def lasting(s, rnd, n=500):
+    """THE LASTING COSTS (REGULUS-SPEC 20.16, RR_ABI 149): `track`, `jam`,
+    `debt`, `pinch` and `unrack` on the guest (st_tact: st_ttrack, st_tjam,
+    st_tdebt, st_tpinch, st_tunrack) equal rrtalk's over random states -
+    docked and in flight, every class, utility slots of every kind (stock,
+    EMPTY, jammable and not, past the table), slots already jammed, holds of
+    goods, things, upgraded INSTANCES, CRATE and I_MSN crates, reserves of 0,
+    1 and many, every speaker - RRRN_TALKX's four bytes, the hold, the
+    armoury, the ship record, NAV's odds byte, FLT's putil, the recording's
+    LOST, RRSL_REFIT and RRSL_PSTAT, THE DERIVED SHIP (RRST_DSTAT: a jammed
+    slot flies nothing, rrship.ship_clean) and the foot's word alike. The
+    reserve never reaches zero. -> cases"""
+    from unicorn.x86_const import UC_X86_REG_SI
+    import rrtalk as TK
+    run = K["RRST_RUN"]
+    hold, armo, ship = run + K["RRRN_HOLD"], run + K["RRRN_ARMOURY"], run + K["RRRN_SHIP"]
+    tx = run + K["RRRN_TALKX"]
+    odds = K["RRST_NAV"] + S.nvb()["ODDS"]
+    putil, recf = FSQ["FS_putil"], K["RRST_REC"] + K["RRSR_FLAGS"]
+    refit_at = (SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"]
+    pstat_at = (SCENE << 4) + K["RRSL"] + K["RRSL_PSTAT"]
+    left_at = (MOD << 4) + s.E["st_tleft"]
+    word_at = (MOD << 4) + s.lst.label("st_s_tlrn")
+    items = [i for nm, (i, g) in TK.RES.items() if i < TK.R_RUN]
+    crates = [RS.I_MSN0 + k for k in range(7)] + [RS.I_EFFECTS, RS.I_CRATE]
+    wids = [w for w in range(1, RS.W_N) if RS.WEAPONS[w]["form"] != RS.WT_AUTO and RS.arm_base((w, 0, 0, 0))]
+    uts = list(range(0, RS.U_N)) + [RS.U_EMPTY, 30]
+    seen = dict(track=0, jam=0, jammed=0, debt=0, pinch=0, inst=0, unrack=0, kept=0)
+    for k in range(n):
+        op = rnd.choice(("track", "jam", "jam", "jam", "debt", "pinch", "pinch", "unrack", "unrack"))
+        docked = rnd.random() < 0.5
+        cls = rnd.randrange(RS.CLASS_N)
+        sh = RS.ship_fresh(cls)
+        sh["util"] = [rnd.choice(uts), rnd.choice(uts)]
+        sh["rsv"] = [rnd.choice((0, 0, 1, 2, 3, 40, 999)), rnd.choice((0, 1, 7, 60))]
+        arm = [RS.ARM_EMPTY] * RS.ARMOURY_N
+        cells = []
+        for _ in range(rnd.randrange(0, 10)):
+            if rnd.random() < 0.25:
+                e = rnd.randrange(RS.ARMOURY_N)
+                arm[e] = (rnd.choice(wids), rnd.choice((0, 0x11, 0x12, 0x23)), rnd.choice((0, 0x31)),
+                          rnd.randrange(40))
+                cells.append((RS.I_ARMOURY + e, 1))
+                continue
+            it = rnd.choice(items + crates)
+            cells.append((it, rnd.randrange(1, (RS.ITEMS[it]["stack"] if it < RS.I_MSN0 else 1) + 1)))
+        cells = (cells + [(0, 0)] * RS.CELLS)[:RS.CELLS]
+        rnd.shuffle(cells)
+        tx0 = rnd.choice((0, 0, TK.TX_TRACK, TK.TX_JAM0, TK.TX_JAM0 << 1, 3 << TK.TX_CREDSH))
+        debt0 = rnd.choice((0, 0, 50, 0xFFF0))
+        od0, pu0 = rnd.choice((0, 9, 20, 25, 0x80)), rnd.randrange(256)
+        spk, sid, sfac = rnd.choice((0, 1, 2, 0x81, 0x82)), rnd.randrange(24), rnd.randrange(8)
+        if op == "jam":
+            vals = [rnd.choice([TK.J_ANY] * 3 + sorted(TK.JAMMABLE))]
+        elif op == "debt":
+            vals = [rnd.choice((1, 40, 120, 9999))]
+        elif op == "unrack":
+            vals = [rnd.choice((1, 3, 12, 255))]
+        else:
+            vals = []
+        s.poke(hold, RS.hold_bytes(cells))
+        s.poke(armo, RS.armoury_bytes(arm))
+        s.poke(ship, RS.ship_pack(sh))
+        s.poke(tx, struct.pack("<BBH", tx0, 0, debt0))
+        s.poke(run + K["RRRN_DOCK"], bytes([rnd.randrange(1, 9) if docked else 0]))
+        s.poke(odds, bytes([od0]))
+        s.poke(putil, bytes([pu0]))
+        s.poke(recf, b"\0")
+        for a in (refit_at, pstat_at, left_at):
+            s.mu.mem_write(a, b"\0")
+        s.mu.mem_write(word_at, bytes(21))
+        s.setb("st_tspk", spk)
+        s.setb("st_tsid", sid)
+        s.setb("st_sfac", sfac)
+        s.mu.mem_write(0x500, TK.op_bytes(op, vals) + bytes(4))
+        s.mu.reg_write(UC_X86_REG_SI, 0x500)
+        s.near("st_tact")
+        c = TK.ctx_new(hold=list(cells), arm=list(arm), cls=cls, ship=RS.ship_unpack(RS.ship_pack(sh)),
+                       docked=docked, spk=spk, sid=sid, sfac=sfac, tx=tx0, debt=debt0, odds=od0,
+                       putil=pu0, mask=RS.CLASSES[cls]["mask"])
+        rsv0 = list(c["ship"]["rsv"])
+        TK.act(c, op, vals)
+        what = "%s %r, docked %d, %s utils %r, tx %02X debt %d, hold %r, rsv %r, spk %x/%d/%d" % (
+            op, vals, docked, RS.CLASS_NAMES[cls], sh["util"], tx0, debt0,
+            [x for x in cells if x[1]], rsv0, spk, sid, sfac)
+        rblk = s.state(run, RS.RUN_SAVED)
+        got = (RS.hold_of(s.state(hold, 2 * RS.CELLS)), RS.armoury_of(rblk),
+               RS.ship_unpack(s.state(ship, RS.SHIP_SIZE)), struct.unpack("<BBH", s.state(tx, 4)),
+               s.state(odds, 1)[0], s.state(putil, 1)[0], s.state(recf, 1)[0] & K["RRSRF_LOST"] != 0,
+               bytes(s.mu.mem_read(refit_at, 1))[0], bytes(s.mu.mem_read(pstat_at, 1))[0])
+        want = (TK._cells(c), [tuple(e) for e in c["arm"]], c["ship"], (c["tx"], 0, c["debt"]),
+                c["odds"], c["putil"], c["lost"], int(c["refit"]), int(c["pstat"]))
+        eq(got, want, "st_tact " + what)
+        if c["pstat"]:                      # THE DERIVED SHIP: a jammed slot's
+            eq(s.state(K["RRST_DSTAT"], 48), RS.derive_ship(RS.run_ship(rblk), RS.run_cargo(rblk)),
+               "st_pstat's derived ship after " + what)
+        lf = bytes(s.mu.mem_read(left_at, 1))[0]
+        w = bytes(s.mu.mem_read(word_at, 21)).split(b"\0")[0].decode("latin-1")
+        eq((lf & 4 and w) or None, c["said"], "the foot's word: " + what)
+        for m in (0, 1):                    # THE RESERVE NEVER REACHES ZERO
+            check(not rsv0[m] or got[2]["rsv"][m] * 2 >= rsv0[m],
+                  "unrack took more than half a reserve: " + what)
+        seen[op] += 1
+        seen["jammed"] += op == "jam" and c["said"] != TK.NOLOSS
+        seen["inst"] += op == "pinch" and (c["said"] or "").endswith(TK.STOLEN) and any(
+            i >= RS.I_ARMOURY and (i, k_) not in TK._cells(c) for i, k_ in cells if k_)
+        seen["kept"] += op == "unrack" and c["said"] == TK.NOLOSS and any(rsv0)
+    check(min(seen["jam"], seen["pinch"], seen["unrack"]) >= 70 and min(seen["track"], seen["debt"]) >= 30
+          and seen["jammed"] >= 30 and seen["inst"] >= 3 and seen["kept"] >= 3,
+          "the lasting costs' cases: %r" % seen)
+    return n
+
+
+def docks(s, rnd, n=300):
+    """A FRESH DOCK (REGULUS-SPEC 20.16.2-3: st_dock's st_tdock) equals
+    rrtalk.dock_settle over random runs: the jammed slots back (RRSL_REFIT,
+    the derived ship anew), a debt whose creditor is the station's faction
+    collected ONCE - all of it, or what there is and the rest forgiven at
+    standing -1 - and the dock's NOTE (st_dnote, st_s_tlrn); then a second
+    fresh dock collects nothing. -> cases"""
+    import rrtalk as TK
+    import rrmsn as MS
+    run = K["RRST_RUN"]
+    tx, cr, stand = run + K["RRRN_TALKX"], run + K["RRRN_CREDITS"], run + K["RRRN_STAND"]
+    refit_at = (SCENE << 4) + K["RRSL"] + K["RRSL_REFIT"]
+    pstat_at = (SCENE << 4) + K["RRSL"] + K["RRSL_PSTAT"]
+    word_at = (MOD << 4) + s.lst.label("st_s_tlrn")
+
+    class Msn(object):
+        def __init__(self, m):
+            self.m = m
+
+        def act(self, c, name, vals):
+            MS.rep(self.m, vals[0], vals[1] - 256 if vals[1] & 0x80 else vals[1])
+    seen = dict(paid=0, short=0, other=0, jam=0)
+    for k in range(n):
+        s.poke(K["RRST_RUN"] + K["RRRN_SHIP"], RS.ship_pack(RS.ship_fresh(rnd.randrange(RS.CLASS_N))))
+        f = rnd.randrange(8)
+        tx0 = rnd.choice((0, TK.TX_JAM0, TK.TX_JAM, TK.TX_TRACK)) | f << TK.TX_CREDSH
+        debt0 = rnd.choice((0, 1, 120, 999, 0xFFFF))
+        cr0 = rnd.choice((0, 5, 120, 1000, 0x12345, 9999999))
+        sfac = rnd.choice((f, f, rnd.randrange(8)))
+        st6 = bytes(rnd.randrange(256) for _ in range(6))
+        s.poke(tx, struct.pack("<BBH", tx0, 0, debt0))
+        s.poke(cr, struct.pack("<I", cr0))
+        s.poke(stand, st6)
+        s.setb("st_sfac", sfac)
+        s.setb("st_dnote", 0)
+        m = bytearray(MS.O_STAND + 6)
+        m[MS.O_STAND:] = st6
+        c = TK.ctx_new(tx=tx0, debt=debt0, credits=cr0, sfac=sfac, msn=Msn(m))
+        for rnd2 in (0, 1):                 # ONCE: the second dock finds nothing
+            s.mu.mem_write(refit_at, b"\0")
+            s.mu.mem_write(pstat_at, b"\0")
+            s.mu.mem_write(word_at, bytes(21))
+            s.near("st_tdock", es=STATE)
+            TK.dock_settle(c)
+            what = "dock %d: tx %02X debt %d credits %d, the station's faction %d" % (
+                rnd2 + 1, tx0, debt0, cr0, sfac)
+            got = (struct.unpack("<BBH", s.state(tx, 4)), struct.unpack("<I", s.state(cr, 4))[0],
+                   s.state(stand, 6), bytes(s.mu.mem_read(refit_at, 1))[0],
+                   bytes(s.mu.mem_read(pstat_at, 1))[0])
+            want = ((c["tx"], 0, c["debt"]), c["credits"], bytes(m[MS.O_STAND:]), int(c["refit"]),
+                    int(c["pstat"]))
+            eq(got, want, "st_tdock " + what)
+            w = bytes(s.mu.mem_read(word_at, 21)).split(b"\0")[0].decode("latin-1")
+            eq((s.b("st_dnote", 1)[0] and w) or None, c["note"], "the dock's note: " + what)
+            if not rnd2:
+                seen["paid"] += (c["note"] or "").startswith("DEBT PAID")
+                seen["short"] += c["note"] == TK.DEBT_LEFT
+                seen["other"] += bool(f) and f != sfac
+                seen["jam"] += bool(tx0 & TK.TX_JAM)
+            c["refit"] = c["pstat"] = False
+    check(min(seen.values()) >= 20, "the docks' cases: %r" % seen)
+    return n
+
+
 def main():
     img = open(os88build.at("build/rrstn.bin"), "rb").read()
     lst = Lst()
@@ -1801,6 +1983,8 @@ def main():
             check(nreq == 720, "the requirement's cases")     # (600 + 120 since 19.18.16)
             check(troll(ts, random.Random(0x3C14)) == 600, "the roll's cases")
             check(negatives(ts, random.Random(0x3D3F)) == 500, "the negatives' cases")
+            check(lasting(ts, random.Random(0x4E16)) == 500, "the lasting costs' cases")
+            check(docks(ts, random.Random(0x4D0C)) == 300, "the fresh docks' cases")
         for c in cs:
             inventory(s, c, form)
             station(s, c, form, rnd=rnd)
@@ -1944,6 +2128,21 @@ def main():
              lambda b: b"\xEB" + b[1:]),
             ("rep SPK's word unsaid", r"jmp st_tsayn", "st_tact", nop)):
         red(timg, tlst, name, pat, after, new, ng)
+    # (REGULUS-SPEC 20.16) THE LASTING COSTS: each rule doctored away
+    ls = lambda s: lasting(s, random.Random(0x4E17), 300)  # noqa: E731
+    dk = lambda s: docks(s, random.Random(0x4D0D), 200)    # noqa: E731
+    for name, pat, after, new, fn in (
+            ("a jammed slot counted by the derivation", r"jnz \.z", "rd_uid", nop, ls),
+            ("a jam not cleared at the dock", r"and byte \[es:RRST_RUN \+ RRRN_TALKX\], ~RRTX_JAM",
+             "st_tdock", nop, dk),
+            ("a debt collected twice (the creditor kept)",
+             r"and byte \[es:RRST_RUN \+ RRRN_TALKX\], ~RRTX_CRED", "st_tdock", nop, dk),
+            ("a short debt not forgiven at -1", r"call ms_rep", "st_tdock", nop, dk),
+            ("unrack past half the reserve (the halving gone)", r"shr ax, 1", "st_tunrack", nop, ls),
+            ("a CRATE stolen (the mission goods' skip gone)", r"jnz \.n", "st_tpinch", nop, ls),
+            ("a tracker in flight leaving the odds", r"or byte \[es:RRST_NAV \+ FNV_ODDS\], 80h",
+             "st_ttrack", nop, ls)):
+        red(timg, tlst, name, pat, after, new, fn)
     def lv3(s):                         # (wider: the bar bites only on a counted,
         r = random.Random(5)            # non-empty subspace tank, and 16 leaves
         for c in (cs * 3)[:48]:         # can draw none - RR_SIMVER 42's STATE

@@ -345,6 +345,12 @@ def vmark(k):
     return bytes((k * 37 + i * 11 + 1) & 0xFF for i in range(64))
 
 
+def txmark(k):
+    """(RR_ABI 149, REGULUS-SPEC 20.16) a run_talkx to save: a tracker, a
+    jammed slot, a creditor and a debt, each slot's its own"""
+    return struct.pack("<BBH", 0x01 | 4 << (k & 1) | (1 + k % 6) << 4, 0, 500 + 7 * k)
+
+
 def spine_svc(img, S):
     """rr_sv_run on selected slots, deferred as in a real-mode bracket on
     kern_mega (19.7.4): ONE record (rr_srec, CUR's) after each request
@@ -417,6 +423,8 @@ def spine_svc(img, S):
         struct.pack_into("<IHH", b2, G.run_at("run_clock"), 999 + k, 3, 2)
         vm = G.run_at("run_vmap")       # (RR_ABI 130, 17.12.1.4) the BEEN-AT
         b2[vm:vm + 64] = vmark(k)       # words: in the saved part
+        tx = G.run_at("run_talkx")      # (RR_ABI 149, 20.16) the talks'
+        b2[tx:tx + 4] = txmark(k)       # lasting costs: in it too
         sp.wr(STATE, RUN, bytes(b2))
         ax, cf = req("RRRQ_SAVE")
         want = G.save_slot(files, n, bytes(b2), meta)
@@ -457,6 +465,8 @@ def spine_svc(img, S):
     vm = G.run_at("run_vmap")
     if sp.rd(STATE, RUN + vm, 64) != vmark(1):
         bad.append("CONT on slot 5: WHERE YOU HAVE BEEN (run_vmap) not as it was SAVED")
+    if sp.rd(STATE, RUN + G.run_at("run_talkx"), 4) != txmark(1):
+        bad.append("CONT on slot 5: THE TALKS' LASTING COSTS (run_talkx) not as they were SAVED")
     # END (a death) on slot 5: the META SHL works out (run_end's)
     want_rec = R.run_end(r, R.SS_KILLED)
     wr = R.load_slot(want_rec, 5)[1]
@@ -1255,7 +1265,8 @@ def main():
     check(not bad, "rr_sv_run SEL, NEW, SAVE, LOAD, CONT, END, ABANDON and DEL on selected "
           "slots as kern_mega's real-mode bracket runs them: the ONE record equals rrship's file, "
           "the write and the deletes kept, a LOAD and a SEL away from a kept write take the "
-          "return door; WHERE YOU HAVE BEEN (run_vmap, RR_ABI 130) saved and CONTINUEd",
+          "return door; WHERE YOU HAVE BEEN (run_vmap, RR_ABI 130) and the talks' lasting "
+          "costs (run_talkx, RR_ABI 149) saved and CONTINUEd",
           "REGULUS-SPEC 19.7.4, 17.12.1.4: " + "; ".join(bad[:4]))
     keep = R.RUN_SAVED                  # RED ARM: rrship's saved part as it was
     R.RUN_SAVED = G.run_at("run_vmap")  # (586): the marks not in its record
@@ -1266,6 +1277,14 @@ def main():
     check(any("SAVE" in q or "CONT" in q for q in rb), "RED ARM: a saved part ending before "
           "run_vmap parts the spine's SAVE from rrship's record", "if not, the marks' save is "
           "checked by nothing")
+    R.RUN_SAVED = G.run_at("run_talkx")  # RED ARM (RR_ABI 149): the talks' lasting
+    try:                                # costs outside the saved part (730)
+        rb = spine_svc(spimg, SS)
+    finally:
+        R.RUN_SAVED = keep
+    check(any("SAVE" in q or "CONT" in q for q in rb), "RED ARM: a saved part ending before "
+          "run_talkx parts the spine's SAVE from rrship's record",
+          "if not, RRRN_TALKX's save (REGULUS-SPEC 20.16) is checked by nothing")
     ckkb = int(re.search(r"^    dw (?:\d+, ){6}(\d+)", open(os.path.join(
         gen, "rrlayout.inc")).read(), re.M).group(1))    # (a machine's home, 2.4)
     bad = spine_runram(spimg, SS, ckkb)

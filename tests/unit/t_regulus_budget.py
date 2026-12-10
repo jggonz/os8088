@@ -309,14 +309,17 @@ RAM_KB = {"M1": (45, "B1: the black box's buffer over NEW RUN's bss "
                      "arithmetic and its tables, and jump fuel's stock, "
                      "far-called in NAV through rrnavx.inc - SCR 30,334 -> "
                      "28,042 bytes"),
-          "M4": (56, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+          "M4": (57, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
                      "146): STN, TLK (slot M5, 18 KB) and the station core "
                      "(STC, slot M6, 8 KB) one module again - one copy of "
                      "the core and of the bss, no far pointers, no FRONT: "
                      "39 + 18 + 8 = 65 KB of slots -> 56 KB, 56,731 bytes "
                      "(was 64,914 in the three). Before 146: 38 -> 39 KB at "
                      "the merge of RR_ABI 140 (missions M2) and 141 (the "
-                     "goods, 19.18.16), owner-approved build, 2026-12-09")}
+                     "goods, 19.18.16), owner-approved build, 2026-12-09. "
+                     "56 -> 57 KB at RR_ABI 149 (the talk rolls' R4, "
+                     "REGULUS-SPEC 20.16: +856 bytes, STN_BYTES) - PENDING "
+                     "THE OWNER'S approval, as M1's 44 -> 45 was given")}
 # THE HELD-TWICE RATCHET (plans/REGULUS-SHARED-RAM-PLAN.md D6, REGULUS-SPEC
 # 3.1): per include, the bytes its labels cost in the second and later of
 # the co-resident modules that assemble them (tools/rrdups.py, off the
@@ -402,7 +405,7 @@ STORE_KB = (15,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
             "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
             "2026-12-09): +112, HAILS' BARRED talk - 14,432 bytes")
-STN_BYTES = (57213, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58069, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -415,7 +418,16 @@ STN_BYTES = (57213, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "negatives - st_thurt (hurt, drain: the link in flight, the "
              "record docked), st_tlose (the floors, the mission goods' "
              "fence), st_tsayn and rep SPK's speaker, their five words and "
-             "rrtk_pfac's 19 (SCR's table, held here too) - 57,213")
+             "rrtk_pfac's 19 (SCR's table, held here too) - 57,213. "
+             "RR_ABI 149 (the talk rolls' R4, 20.16): +856 (+855 image, "
+             "+1 bss) - the lasting costs and the rare ones: st_ttrack, "
+             "st_tjam (the jammable shape, the putil nibble), st_tdebt, "
+             "st_tpinch (the most valuable thing), st_tunrack, the fresh "
+             "dock's st_tdock (the jam cleared, the debt collected, the "
+             "note), st_tuid / st_tjmd shared with `fitted`, the words' "
+             "builders (st_tsnm, st_tsnw, st_tsayc), the HOLD panel's TRK "
+             "and JAM lines (st_f16, st_f17), rd_uid's jam test and nine "
+             "words - 58,069")
 
 
 def shl_map(src, rrgen):

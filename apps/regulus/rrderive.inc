@@ -360,8 +360,17 @@ rd_derive:
 
 ; rd_uid - BX = a utility slot (0, 1), [bp + 2] the class: AL = the utility
 ; it flies (0 the class's stock resolved, U_EMPTY or an id past the table
-; none: rrship.util_ids). Keeps BX
+; none: rrship.util_ids) - and (RR_ABI 149, REGULUS-SPEC 20.16.2) none
+; for a slot a talk JAMMED (the RUN block's RRTX_JAM0 << slot:
+; rrship.ship_clean). Keeps BX
 rd_uid:
+    mov al, RRTX_JAM0
+    or bx, bx
+    jz .j
+    shl al, 1
+.j:
+    test [es:RDSH - RRRN_SHIP + RRRN_TALKX], al
+    jnz .z
     mov al, [es:RDSH + RRSH_UTIL + bx]
     or al, al
     jnz .r
@@ -374,6 +383,7 @@ rd_uid:
 .r:
     cmp al, RD_NU
     jb .x
+.z:
     xor al, al
 .x:
     ret
