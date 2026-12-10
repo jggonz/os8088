@@ -4,6 +4,11 @@
 # turn into an ambush. The SCALLYWAGS' first mission as GIVER.
 # See m1-gorse-spare-pump.txt's head for the conventions.
 #
+# FORWARD ONLY (REGULUS-SPEC 24.4.1.1, the owner 2026-12-10: "multi-system
+# missions should only move forward"): the route below was REWRITTEN so
+# that it never goes back to a system it has left; the pay is the last
+# step's, where the work ended.
+#
 # THE RECORDS:
 #   H  MISSION  type MEET, BOARD (STATION), SCALLYWAGS' stations, tiers 0-7,
 #               weight 12, limit 5 lanes, cross-system; name "THE PICKET
@@ -12,7 +17,8 @@
 #   S1 STEP     SHORT (the stand-off 24), at once; WHERE rival (MERIDIAN for
 #               the SCALLYWAGS: its nearest node); every place but a
 #               station; ship HOLD, the RIVAL; flag GONE; talk MG6PICKET
-#   S2 STEP     DOCK at the giver's own station; talk MG6DUES
+#   S2 STEP     DOCK at any station of the picket's system (WHERE here: the
+#               Local's drop box); talk MG6DUES
 #
 # OUTCOMES (READ THE DEMANDS rolls: PAYS 140 [+48 at 10 kills], REFUSES 84,
 # an ambush 32: drain 60% of the shields, then a fight - the hail warns)
@@ -36,8 +42,8 @@ choice NOT MY UNION -> END
 
 node WONT
 who station
-text THEN THEY WON'T. BRING BACK THE DUES, OR NEWS OF A STRIKE. THE
-text LOCAL PAYS STRIKE RATES EITHER WAY. MOSTLY.
+text THEN THEY WON'T. THE LOCAL KEEPS A BOX AT EVERY STATION: PAY IN THE
+text DUES THERE, OR NEWS OF A STRIKE. STRIKE RATES EITHER WAY. MOSTLY.
 choice STAND THE PICKET : canmsn 0; mission 0 -> TAKEN
 choice NOT MY UNION -> END
 
@@ -80,8 +86,8 @@ talk MG6DUES
 
 node HAIL
 who station
-text {NAME}, LOCAL 9. THE PICKET RETURNS. DID THE GUILD SEE SENSE, OR DID
-text IT SEE STARS?
+text {NAME}, LOCAL 9 DROP BOX. IT TALKS. THE PICKET REPORTS. DID THE
+text GUILD SEE SENSE, OR DID IT SEE STARS?
 choice HAND OVER THE DUES : need MCARGO 1; mstep done; givecr $0; rep SCALLYWAGS 1 -> PAID
 choice THEY WOULDN'T PAY : mstep done; givecr $1 -> STRIKE
 choice NOT YET : dock -> END

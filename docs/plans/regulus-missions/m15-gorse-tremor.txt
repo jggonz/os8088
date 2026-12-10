@@ -2,9 +2,14 @@
 # TREMOR" - a CROSS-SYSTEM SCAN given by an ENCOUNTER at a belt or comet
 # (MG15PITCH, `mission 4`): two MISSION SITES in a row (rock2 19, then a
 # derelict rig 50), each marked on the map as the one before is released,
-# each a ROLL a MASTHEAD raises beside a fuel-paid safe road; then ANY GORSE
-# office. Half the readings are worth half the fee.
+# each a ROLL a MASTHEAD raises beside a fuel-paid safe road, both one lane
+# on; then the GORSE desk at a station there. Half the readings are worth half the fee.
 # See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# FORWARD ONLY (REGULUS-SPEC 24.4.1.1, the owner 2026-12-10: "multi-system
+# missions should only move forward"): the route below was REWRITTEN so
+# that it never goes back to a system it has left; the pay is the last
+# step's, where the work ended.
 #
 # THE RECORDS:
 #   E  ARRIVE   a pool encounter, at once; classes BELT, COMET; GORSE CO's
@@ -14,9 +19,9 @@
 #               system; name "THE TREMOR"; V0 600 (pay), V1 250 (half)
 #   S1 STEP     ARRIVE, at once; WHERE near 1; a MISSION SITE, model 19;
 #               classes BELT, COMET, PLANET; talk MG15ROCK
-#   S2 STEP     ARRIVE, at once; WHERE near 1; a MISSION SITE, model 50 (a
+#   S2 STEP     ARRIVE, at once; WHERE here; a MISSION SITE, model 50 (a
 #               derelict); classes BELT, WRECK, PLANET; talk MG15RIG
-#   S3 STEP     DOCK at a GORSE station (WHERE faction GORSE, sfac 2); talk
+#   S3 STEP     DOCK at any station of the rig's system (WHERE here); talk
 #               MG15DESK
 #
 # OUTCOMES (GO IN CLOSE: DEEP 160 [+60 MASTHEAD], SHRUG 72 hurt 10%, SLAM
@@ -34,8 +39,8 @@ who pilot
 text {NAME}, GORSE CO SURVEY. SOMETHING UNDER THIS SECTOR IS SHAKING. OUR
 text CHARTS SAY THERE IS NOTHING UNDER IT.
 para
-text PLANT TWO SENSORS, REPORT TO ANY GORSE OFFICE: {0} CR. MY HULL
-text RUNS ON OPTIMISM.
+text PLANT TWO SENSORS ONE LANE ON, REPORT TO OUR DESK AT A STATION
+text THERE: {0} CR.
 choice I'LL PLANT THEM : canmsn 4; mission 4 -> SIGNED
 choice WHAT'S SHAKING? -> SHAKE
 choice NO THANKS : leave -> END
@@ -73,21 +78,21 @@ node DEEP
 who none
 title THE SHAKING ROCK
 text THE SENSOR SINKS INTO A CRACK AND STARTS TO TALK. ITS FIRST READINGS
-text ARE ABOARD. THE NEXT SITE IS NEAR {PLACE}.
+text ARE ABOARD. THE NEXT SITE IS IN THIS SYSTEM, ON YOUR MAP.
 choice ONWARD -> END
 
 node SHRUG
 who none
 title THE SHAKING ROCK
 text THE ROCK SHRUGS. SO DOES YOUR HULL, LESS COMFORTABLY. THE SENSOR IS
-text IN. THE NEXT SITE IS NEAR {PLACE}.
+text IN. THE NEXT SITE IS IN THIS SYSTEM, ON YOUR MAP.
 choice ONWARD -> END
 
 node SLAM
 who none
 title THE SHAKING ROCK
 text THE ROCK HEAVES AND MEETS YOUR HULL HALFWAY. THE SENSOR IS IN. SO,
-text BRIEFLY, WAS THE ROCK. THE NEXT SITE IS NEAR {PLACE}.
+text BRIEFLY, WAS THE ROCK. THE NEXT SITE IS IN THIS SYSTEM, ON YOUR MAP.
 choice ONWARD -> END
 
 talk MG15RIG
@@ -110,7 +115,7 @@ node DOWN
 who none
 title A DEAD GORSE RIG
 text THE SENSOR RIDES THE SHAFT DOWN AND REPORTS. THE READINGS ARE ABOARD.
-text ANY GORSE OFFICE WILL TAKE THEM.
+text THE GORSE DESK AT ANY STATION HERE WILL TAKE THEM.
 choice ONWARD -> END
 
 node SURGE
@@ -131,7 +136,7 @@ talk MG15DESK
 
 node HAIL
 who station
-text {NAME} DISPATCH, GORSE CO. THE TREMOR READINGS? DAYS WITHOUT AN
+text {NAME}, GORSE CO DESK. THE TREMOR READINGS? DAYS WITHOUT AN
 text INCIDENT: STILL 0, BUT WE ARE HOPEFUL.
 choice HAND IN THE READINGS : need MCARGO 2; mstep done; givecr $0; rep GORSE 1 -> READ
 choice WHAT I HAVE : need MCARGO 1; mstep done; givecr $1 -> HALF

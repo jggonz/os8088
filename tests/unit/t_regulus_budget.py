@@ -414,7 +414,7 @@ STORE_KB = (15,"B3: the topic store kept PACKED (REGULUS-SPEC 19.11.5); "
             "since E3 (23.14), not the store; 14 -> 15 KB at RR_ABI 143 "
             "(missions M4R, REGULUS-SPEC 24.10; owner-approved build, "
             "2026-12-09): +112, HAILS' BARRED talk - 14,432 bytes")
-STN_BYTES = (58312, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
+STN_BYTES = (58318, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "146): STN's image + bss, TLK and the station core folded in - "
              "46,470 + 10,261; the three as built at RR_ABI 145 were STN "
              "39,571 + TLK 18,124 + STC 7,219 = 64,914 (TLK's own ratchet, "
@@ -444,7 +444,9 @@ STN_BYTES = (58312, "THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI "
              "dispatch in st_tact (the card's bit in RRRN_PMEET, said) and "
              "its word NEW PILOT MET; RAISED, not saved: the owner's "
              "request (a run that unlocks the five player pilots), slot "
-             "M4's 57 KB unchanged (56 bytes left) - 58,312")
+             "M4's 57 KB unchanged - 58,312. FORWARD ONLY (24.4.1.1, no "
+             "ABI change): +6 image - ms_cand's giver test (cmp bl, "
+             "[ms_giv]; je), a draw never the giver's node - 58,318")
 
 
 def shl_map(src, rrgen):

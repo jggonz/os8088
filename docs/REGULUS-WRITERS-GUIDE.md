@@ -589,18 +589,40 @@ dict(kind=0, where='here', places=_PC(N.K_PLANET), spawn=SP_CIVIL, sfac=0xFE,
      talk='MG1CREW', atonce=True)
 dict(kind=STAND_SHORT, where='rival', places=_NOSTN, mflags=4, spawn=SP_FIGHT,
      sfac=0xFF, talk='MG3TAUNT', atonce=True)
-dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG3CLAIM')
+dict(kind=0xFF, where='here', places=_PC(N.K_STATION), talk='MG3CLAIM')
 ```
 
 | field | meaning |
 |---|---|
 | `kind` | 0 ARRIVE; 1..127 SHORT (its stand-off x 64 su); 0xFF DOCK (the talk opens as the station's hail, before its menu) |
-| `where` | `here`, `near N`, `faction F`, `goal`, `rival`, `giver`, `giver dock`. Counted from the previous step's node (the giver's for step 1) |
+| `where` | `here`, `near N`, `faction F`, `rival`, `giver`, `giver dock` (`goal` is the endgame's). Counted from the previous step's node (the giver's for step 1). `near`, `faction` and `rival` MOVE to another system - never back to the giver's, never staying; `here` stays; a DOCK `here` is any station of that system. Part 5.2.1 is the rule they must keep |
 | `places` | POI classes the step may land on; a DOCK's is STATION |
 | `mflags` | 1 SITE (part 5.6), 2 ANY place of the classes, 4 KILL (done when its ship dies), 8 GONE (done when its ship leaves) |
 | `spawn`, `ship`, `sfac` | as an encounter's. `sfac` 0xFF is the mission's RIVAL, 0xFE the GIVER's faction |
 | `v0`, `v1` | the step's own values (0: the mission's) |
 | `atonce` | the talk opens at the drop-out |
+
+#### 5.2.1 Forward only (REGULUS-SPEC §24.4.1.1)
+
+The owner: *"Multi-system missions should only move forward (and usually
+span 2 systems, or rarely 3)."* A mission's systems are a PATH:
+
+- **Never back.** No step goes to a system the mission has left - the
+  giver's included. So `giver` and `giver dock` only before the first
+  move (a step in the giver's own system); after a `near`, `faction` or
+  `rival` step, the next is `here` or another move. The game's draw does
+  the rest: a move never lands on the giver's system or the one it is in.
+- **Two systems, rarely three.** One move is the norm; two moves (three
+  systems) at most, and rarely.
+- **Pay at the end, where the work ended.** A delivery is paid where it
+  is delivered: end with a DOCK `here` (every system has a station) and
+  put `mstep done; givecr $0` in that talk. Do not send the player home
+  to be paid - write the giver's office into the far system instead (the
+  shipped ones: the Guild's desk "by charter", the Feds' treaty desk "in
+  a cupboard", the Local's drop box, the Org's desk, the Klang towing the
+  ovens to the fuel).
+- The packer refuses `giver` after a move, a third move, `goal`, and a
+  `givecr $0` without `mstep done` (in a step with no `v0` of its own).
 
 ### 5.3 The talk ops and the failure rules (REGULUS-SPEC §24.6, REGULUS-SPEC §24.7, REGULUS-SPEC §24.11)
 
@@ -622,7 +644,8 @@ dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG3CLAIM')
   twice, so an end without one would strand the mission. If ending
   without a step is meant as a failure, say so with `failend` in the
   talk.
-- A step after a KILL or GONE step must be `where='giver'` or `'here'`.
+- A step after a KILL or GONE step must be `where='giver'` or `'here'`
+  (and, by 5.2.1, `'here'` once the mission has moved).
 - A DOCK step's talk that ends without an `mstep` leaves the step open; it
   opens again at the next dock.
 - Endings: DONE, FAILED (`mstep fail`, or leaving the system on an

@@ -4972,7 +4972,7 @@ SOAK = [
         "J there, MG1CREW AT ONCE, HERE'S YOUR PUMP: slot freed, DONE, GORSE "
         "+1, the pay, the crate swept. m3: two real lanes to RIDUS, the place "
         "resolved on arrival, the J drops SHORT, MG3TAUNT at once, the fight, "
-        "the pirate (pinned) shot down - the step the DOCK; two lanes home, "
+        "the pirate (pinned) shot down - the step a DOCK there (24.4.1.1); the J to a station, "
         "MG3CLAIM before the menu, CLAIM: slot freed, FEDS +1, SCALLYWAGS -1, "
         "the bounty. Red: MSNFLYRED=place (another planet: no step), =fail "
         "(WHAT PUMP?), =nokill (the pirate alive, a lane: FAILED); ne_scr "

@@ -4,10 +4,14 @@
 # SHORT, with a kind way out that costs the player and pleases GORSE CO.
 # See m1-gorse-spare-pump.txt's head for the conventions.
 #
+# FORWARD ONLY (REGULUS-SPEC 24.4.1.1, the owner 2026-12-10: "multi-system
+# missions should only move forward"): the route below was REWRITTEN so
+# that it never goes back to a system it has left; the pay is the last
+# step's, where the work ended.
+#
 # THE RECORDS:
 #   E  ARRIVE   a pool encounter, at once; classes SUN, PLANET, NEBULA; THE
-#               ORG's nodes only (so step 2's `faction ORG` always has a
-#               node), tiers 1-7, weight 4; ship HOLD, THE ORG; talk
+#               ORG's nodes only, tiers 1-7, weight 4; ship HOLD, THE ORG; talk
 #               MG10PITCH
 #   H  MISSION  type FETCH, givers none, tiers 1-7, limit 5 lanes, cross-
 #               system; name "REPOSSESSION"; V0 480 (pay), V1 160 (the
@@ -15,8 +19,8 @@
 #   S1 STEP     SHORT, at once; WHERE faction GORSE; every place but a
 #               station; ship HOLD, GORSE CO (2); talk MG10MINER (no KILL or
 #               GONE: every way to END moves the step)
-#   S2 STEP     DOCK at an ORG station (WHERE faction ORG, sfac 5); talk
-#               MG10BACK
+#   S2 STEP     DOCK at any station of the miner's system (WHERE here: the
+#               ORG's desk there); talk MG10BACK
 #
 # OUTCOMES
 #   the drill taken        480 CR scaled at S2, ORG +1; GORSE -1         (DONE)
@@ -32,8 +36,8 @@ who pilot
 text {NAME}, THE ORG. A GORSE MINER NEARBY HAS LET HIS MEMBERSHIP LAPSE.
 text HIS DRILL WAS A MEMBER BENEFIT.
 para
-text BRING IT TO ANY ORG STATION. {0} CR. HE WILL UNDERSTAND,
-text EVENTUALLY.
+text HAND IT IN AT OUR DESK ON ANY STATION THERE. {0} CR. HE WILL
+text UNDERSTAND.
 choice SIGN ME UP : canmsn 5; mission 5 -> SIGNED
 choice AND IF HE WON'T? -> WONT
 choice NO THANKS : leave -> END
@@ -84,8 +88,8 @@ talk MG10BACK
 
 node HAIL
 who station
-text {NAME}, THE ORG. YOUR REPOSSESSION IS... CONFIRMED! DENIAL WAS
-text POINTLESS, AND YOU WERE THE POINT.
+text {NAME}, THE ORG, DESK 1 OF MANY. YOUR REPOSSESSION IS...
+text CONFIRMED! DENIAL WAS POINTLESS, AND YOU WERE THE POINT.
 choice HAND IT OVER : need MCARGO 1; mstep done; givecr $0; rep ORG 1 -> DONE
 choice NOT YET : dock -> END
 

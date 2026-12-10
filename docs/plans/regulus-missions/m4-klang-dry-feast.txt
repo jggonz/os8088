@@ -3,6 +3,13 @@
 # only at a station that SELLS NO JUMP FUEL, with the choice of burning the
 # cargo yourself. See m1-gorse-spare-pump.txt's head for the conventions.
 #
+# FORWARD ONLY (REGULUS-SPEC 24.4.1.1, the owner 2026-12-10: "multi-system
+# missions should only move forward"): the route below was REWRITTEN so
+# that it never goes back to a system it has left; the pay is the last
+# step's, where the work ended.
+# The talks below are the first draft; the shipped words, rewritten
+# for the forward route, are apps/regulus/art/encounters/missions.txt's.
+#
 # THE RECORDS:
 #   H  MISSION  type FUEL RUN, BOARD (STATION) with DRY (the station's
 #               services lack JUMP FUEL), THE KLANG's stations, tiers 0-7,
@@ -12,7 +19,8 @@
 #   S1 STEP     ARRIVE, at once; WHERE near 1; a MISSION SITE, its model the
 #               corvette (28, a prop no generator uses: a dead tanker); no
 #               ship; talk MG4TANK
-#   S2 STEP     DOCK at the giver's own station; talk MG4HALL
+#   S2 STEP     DOCK at any station of the tanker's system (WHERE here: the
+#               Klang tow the ovens there); talk MG4HALL
 #
 # OUTCOMES
 #   the cells delivered      2 lanes of JUMP FUEL + 150 CR scaled, KLANG +2 (DONE)

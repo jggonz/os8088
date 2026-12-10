@@ -214,6 +214,57 @@ def check_mission(m, talks):
                            '(write failend to mean it)' % (nm, k + 1, t['name'], x))
         if s.get('mflags', 0) & (MF_KILL | MF_GONE) and not s.get('spawn'):
             bad.append('%s: step %d: KILL/GONE needs a ship' % (nm, k + 1))
+    bad += _route(nm, st)
+    bad += _paid_at_end(nm, st, byname)
+    return bad
+
+
+MAX_SYSTEMS = 3                 # (24.4.1.1) a mission's systems, the giver's counted
+MOVES = (W_NEAR, W_FACTION, W_RIVAL)
+
+
+def _route(nm, st):
+    """(24.4.1.1) FORWARD ONLY: a mission's systems are a path. `here`
+    stays; `near`, `faction` and `rival` MOVE (never to the origin, never to
+    the giver's node: `place`); so the route is backward exactly when a
+    `giver` follows a move, and past MAX_SYSTEMS when a third move does.
+    `goal` is the endgame's (24.5), whose route is its own -> [problem]"""
+    bad, moves = [], 0
+    for k, s in enumerate(st):
+        rel = s['where'] >> 5
+        if rel == W_GOAL:
+            bad.append('%s: step %d: `goal` is the endgame\'s (24.5) - its route is its own'
+                       % (nm, k + 1))
+        elif rel == W_GIVER and moves:
+            bad.append('%s: step %d: `giver` after the route left the giver\'s system - a '
+                       'mission only moves FORWARD (24.4.1.1): pay at the last system, not '
+                       'back home' % (nm, k + 1))
+        elif rel in MOVES:
+            moves += 1
+            if moves >= MAX_SYSTEMS:
+                bad.append('%s: step %d: a system past the %d a mission may span (24.4.1.1)'
+                           % (nm, k + 1, MAX_SYSTEMS))
+    return bad
+
+
+def _paid_at_end(nm, st, byname):
+    """(24.4.1.1) the PAY at the FINAL step: a `givecr $0` (the mission's
+    pay - a step with a V0 of its own means that by $0) only in a choice
+    that ends the mission DONE (`mstep done`) -> [problem]"""
+    import rrtalk
+    bad = []
+    for k, s in enumerate(st):
+        t = byname.get(s.get('talk'))
+        if t is None or s.get('v0'):
+            continue
+        for nd in t['nodes']:
+            for c in [v for c0 in nd['choices'] for v in rrtalk.variants(c0)]:
+                ops = c['ops']
+                if (('givecr', [rrtalk.V_V0]) in ops
+                        and ('mstep', [0]) not in ops):
+                    bad.append('%s: step %d: talk %s pays the mission ($0) at %s without '
+                               '`mstep done` - the pay is the FINAL step\'s (24.4.1.1)'
+                               % (nm, k + 1, t['name'], nd['name']))
     return bad
 
 
@@ -378,6 +429,9 @@ def place(g, where, origin, giver, gfac, h, d, d2):
         cand = [i for i in range(n) if i != origin and g['nodes'][i]['faction'] == f]
     else:
         raise ValueError('MS_WHERE relation %d is reserved' % rel)
+    # FORWARD ONLY (24.4.1.1): never the giver's node - with the origin, the
+    # only systems a route check_mission passes can have been in
+    cand = [i for i in cand if i != giver]
     if not cand:
         return None
     back = [i for i in cand if dep[i] > dep[origin]]
@@ -1040,10 +1094,48 @@ def selfcheck():
                 'a MISSION SITE drawn as rock1 (over the ceiling)')
     _expect_bad(lambda: check_mission(dict(ms, steps=[dict(site, places=0)]), t_ok),
                 'a MISSION SITE with no classes to fall back on')
+    # (24.4.1.1) FORWARD ONLY: a route that goes back, or past three systems,
+    # is refused; one that stays, or moves twice, is not - and a draw from
+    # an origin away from the giver never lands on the giver's node
+    step = lambda w: dict(kind=0, where=where_byte(w), places=2, talk='T')    # noqa: E731
+    dock = lambda w: dict(kind=MS_DOCK, where=where_byte(w), places=PC_STATION,  # noqa: E731
+                          talk='T')
+    for ok_route in (['here', 'giver dock'], ['near 2', 'here'], ['near 1', 'faction GORSE'],
+                     ['giver', 'rival', 'here', 'near 3']):
+        r = [dock(w) if w.endswith('dock') else step(w) for w in ok_route]
+        assert check_mission(dict(ms, steps=r), t_ok) == [], (ok_route,
+                                                              check_mission(dict(ms, steps=r), t_ok))
+    _expect_bad(lambda: check_mission(dict(ms, steps=[step('near 2'), dock('giver dock')]), t_ok),
+                'home to the giver after a move')
+    _expect_bad(lambda: check_mission(dict(ms, steps=[step('rival'), step('here'),
+                                                      step('giver')]), t_ok),
+                'the giver\'s system after a move and a stay')
+    _expect_bad(lambda: check_mission(dict(ms, steps=[step('near 1'), step('near 1'),
+                                                      step('faction GORSE')]), t_ok),
+                'a fourth system')
+    _expect_bad(lambda: check_mission(dict(ms, steps=[step('goal')]), t_ok), '`goal` (the endgame\'s)')
+    t_pay = rrtalk.load(lines=['talk T', 'node A', 'who pilot', 'text HI',
+                               'choice PAY : givecr $0; mstep 2 -> END'], path='/x.txt')
+    _expect_bad(lambda: check_mission(dict(ms, steps=[step('here'), step('here')]), t_pay),
+                'the mission\'s pay before its final step')
+    nfw = 0
+    for seed in range(1, 40):
+        g = rrgal.galaxy(seed)
+        gv = g['home']
+        for o in [i for i in range(len(g['nodes'])) if hops(g, gv)[i] == 1]:
+            for w in ('near 2', 'near 3', 'rival') + tuple('faction ' + f for f in
+                                                          ('MERIDIAN', 'GORSE', 'FEDS', 'KLANG')):
+                for x in range(0, 65536, 4093):
+                    p = place(g, where_byte(w), o, gv, g['nodes'][gv]['faction'], dict(rival=0),
+                              x >> 8, x & 255)
+                    assert p is None or p[0] not in (gv, o), (seed, w, o, p)
+                    nfw += p is not None
+    assert nfw > 1000, nfw
     print('rrmsn selfcheck: the records, the names, the rivals, pay and the tier rule, standing, '
-          'placement over 39 galaxies (forward, %d of %d backward), the log\'s lanes, lapse, '
-          'in-system failure, the sweep, the six and the talk\'s end, MISSION SITES; %d red arms'
-          % (nb_, nb_ + nf, 12))
+          'placement over 39 galaxies (forward, %d of %d backward; %d draws one lane from the '
+          'giver, none back to it), the log\'s lanes, lapse, in-system failure, the sweep, the six '
+          'and the talk\'s end, MISSION SITES, FORWARD-ONLY routes; %d red arms'
+          % (nb_, nb_ + nf, nfw, 17))
 
 
 def main():

@@ -12,7 +12,8 @@ with it as the mission model) at each step:
      the board Run.board's, {B1} THE SPARE PUMP, TAKE THE JOB - the log's
      slot 0 Run.act's, the crate aboard; ON MY WAY.
   2. WANTED: 1 PIRATE (m3, THE FEDS, a cross-system HUNT: a SHORT at the
-     rival's nearest node, KILL, then a DOCK at the giver). The faction byte
+     rival's nearest node, KILL, then a DOCK at a station THERE - 24.4.1.1,
+     forward only). The faction byte
      written THE FEDS' and NOMAR's tier 2 in the run's node table (m3 wants
      a tier 2-7 FEDS station; 2A17 has none near home) - the board
      Run.board's with that tier, {B1} WANTED, I'LL FILE IT: slot 1.
@@ -28,8 +29,8 @@ with it as the mission model) at each step:
      at once; YOU'RE UNDER ARREST: the fight. The pirate pinned at hull 1
      ahead (a poke of the harness's, as regulus-salvage's kill) and SHOT
      DOWN by the player's fire: the step moves to the DOCK (Run.ship_gone,
-     killed). Two lanes home, the map's J to the station, C, REQUEST
-     DOCKING: MG3CLAIM opens before the menu; CLAIM THE BOUNTY: the log
+     killed), placed `here`. The map's J to a station of that system, C,
+     REQUEST DOCKING: MG3CLAIM opens before the menu; CLAIM THE BOUNTY: the log
      (slot 1 freed, DONE 2, FEDS +1, SCALLYWAGS -1) and the credits (+ the
      pay) Run's; REQUEST DOCKING: the station menu.
 
@@ -375,12 +376,11 @@ def fly_m3(m, p, lst, tag, g, run, k, cells, nrows, red):
     shot(m, tag, "f4-killed")
     run.ship_gone(k, True)
     check(killed == 1, "%s: the pirate shot down: RRRN_KILLS + %d (want 1)" % (tag, killed))
-    log_is(m, p, run, tag, "m3's pirate KILLED: the step the DOCK at the giver")
-    if not lanes(m, p, tag, g, RG.lane_path(g, tnode, home), run):
-        return
-    log_is(m, p, run, tag, "m3 home")
-    gpoi = run.m[k * MS.ML_SIZE + MS.ML_GPOI]
-    HA.jump1(m, p, tag, gpoi, sysrec(m, p)[3])
+    log_is(m, p, run, tag, "m3's pirate KILLED: the step a DOCK at a station of its node")
+    sy = sysrec(m, p)                       # (24.4.1.1: claimed where it was killed -
+    spoi = next(i for i in range(sy[3])     # the step's TPOI 0FFh, any station there)
+                if E.place_class(sy[16 + 16 * i:32 + 16 * i]) == E.N.K_STATION - 1)
+    HA.jump1(m, p, tag, spoi, sy[3])
     claim = run.step(pi, 2)["node"]
     RG.rehail_dock(m, p, tag)
     try:
@@ -391,7 +391,7 @@ def fly_m3(m, p, lst, tag, g, run, k, cells, nrows, red):
     RA.typed(m, p, lst, lambda: None, cells, nrows)
     shot(m, tag, "f5-claim")
     if not check(RA.stn(m, p, lst, "st_scr")[0] != 1 and RA.stn(m, p, lst, "st_tnode")[0] == claim,
-                 "%s: docking home: st_scr %d, node %d (want MG3CLAIM's %d before the menu)"
+                 "%s: docking there: st_scr %d, node %d (want MG3CLAIM's %d before the menu)"
                  % (tag, RA.stn(m, p, lst, "st_scr")[0], RA.stn(m, p, lst, "st_tnode")[0], claim)):
         return
     run.m[:] = mlog(m, p)                   # (FIRED by st_mdock: the guest's)
@@ -412,7 +412,7 @@ def fly_m3(m, p, lst, tag, g, run, k, cells, nrows, red):
     check(p.block()["mode"] == K["RRMO_STATION"] and RA.stn(m, p, lst, "st_scr")[0] == 1,
           "%s: REQUEST DOCKING: mode %d, st_scr %d (want the menu)"
           % (tag, p.block()["mode"], RA.stn(m, p, lst, "st_scr")[0]))
-    print("regulusmsnfly: %s: m3 FLOWN: the pirate killed at node %d, claimed home, credits "
+    print("regulusmsnfly: %s: m3 FLOWN: the pirate killed at node %d, claimed there, credits "
           "%d -> %d" % (tag, tnode, cr0, credits(m, p)), flush=True)
 
 

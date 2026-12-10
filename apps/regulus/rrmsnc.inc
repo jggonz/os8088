@@ -541,8 +541,13 @@ ms_inlog:
 
 ; ms_cand - BX = a node -> CF=1 a candidate of [ms_rel] (NEAR: 1..[ms_arg]
 ; lanes from the origin; FACTION and RIVAL: held by [ms_arg], not the
-; origin), AH = 1 BACKWARD (deeper than the origin: 24.4.1). Keeps all but AX
+; origin) and never the giver's node [ms_giv] (24.4.1 FORWARD ONLY: a
+; mission's systems are a path, so a draw is never one it has been in -
+; the origin and the giver's are the two it can have), AH = 1 BACKWARD
+; (deeper than the origin: 24.4.1). Keeps all but AX
 ms_cand:
+    cmp bl, [ms_giv]
+    je .no
     mov al, [in_dist + bx]
     cmp al, 0FFh
     je .no

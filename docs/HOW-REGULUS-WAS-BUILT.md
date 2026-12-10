@@ -7782,6 +7782,44 @@ SHL's namer was then run under unicorn on 9,366 seeds and matched
 `rrgal.setup_name` on every one.
 
 
+## Missions only move forward (REGULUS-SPEC 24.4.1.1, 2026-12-10)
+
+The owner flew some missions and reported: *"the one out of system
+mission I got so far sent me out of system, then back. Multi-system
+missions should only move forward (and usually span 2 systems, or rarely
+3)."*
+
+**What was wrong was two things, not one.** Seven of the fifteen routes
+were written to go back: a DOCK at `giver dock` to be paid (AUDITOR'S BAGS
+twice, WANTED, THE DRY FEAST, THE PICKET LINE, THE THIN MEAD, THE LONG
+TABLE, FORM 1). Two more could go back by the DRAW: CUTTER 9's `faction
+FEDS` from a FEDS giver's neighbour found the giver's own node nearest,
+and THE TREMOR's `near 1` then `near 1` could step straight back. The
+placement excluded the ORIGIN but never the GIVER.
+
+**The fix is both halves.** The pack refuses a `giver` after a move, a
+fourth system, `goal`, and a mission's pay (`givecr $0`) without
+`mstep done` (`rrmsn.check_mission`). The draw never picks the giver's
+node (`rrmsn.place`, the guest's `ms_cand`: 6 bytes of STN). With two
+moves at most, the origin and the giver's node are the only systems a
+draw could return to, so no extra log byte was needed.
+
+**The stories moved with the pay.** Each mission now ends at a station of
+the system the work was in. The giver's office is written into the far
+system instead: the Guild's desk "by charter", the Feds' treaty desk ("it
+is a cupboard"), the Local's drop box, the Org's desk "1 of many", the
+Klang towing the ovens to the fuel, and the wedding party docking where
+the ice was cut. FORM 1 lost its second DOCK: the notice is served and
+paid on the stub in one talk. Ten missions span two systems, two span
+three (CUTTER 9, THE LONG TABLE) and three stay in one.
+
+**Tested on the host**: `t_regulus_msn` walks every shipped mission from
+every node of 4 galaxies through every step (5,085 routes) and finds no
+route that goes back. With the old placement, the same walk finds THE LONG
+TABLE and CUTTER 9 going back. `t_regulus_msnmod` holds the guest's
+placement to the model. The emulator rows were left for the final pass.
+
+
 ## Pictures (placeholders)
 
 Nothing below exists yet in the repository; each is a slot for a picture

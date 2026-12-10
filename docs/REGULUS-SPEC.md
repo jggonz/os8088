@@ -28630,7 +28630,7 @@ after a KILL or GONE step has `MS_WHERE` `giver` or `here`** (NAV advances
 it with no draw, 24.6); **an ARRIVE or SHORT step with neither KILL nor
 GONE has a talk in which every way to END passes an `mstep`**, unless the
 talk says `failend` (decision 7: such an end is FAILED at run time, 24.6 -
-the packer makes it an authoring error); a header has a NAME (24.2.2).
+the packer makes it an authoring error); a header has a NAME (24.2.2); **a route only moves FORWARD** (24.4.1.1: no `giver` after a move, three systems at most, the pay at the final step, no `goal`).
 
 **24.2.2 THE NAMES.** A set with headers carries `SF_MSN` 04h and, at its
 END, 16 bytes a header - the name, space-padded - in REVERSE order: the
@@ -28692,11 +28692,11 @@ the previous step's node after it. `MS_WHERE`'s relations:
 | rel | name | the node |
 |---|---|---|
 | 0 | `here` | the origin |
-| 1 | `near N` | a node 1..N lanes from the origin |
-| 2 | `faction F` | the nearest node held by faction F (arg: its id) |
+| 1 | `near N` | a node 1..N lanes from the origin, never the giver's (24.4.1.1) |
+| 2 | `faction F` | the nearest node held by faction F (arg: its id), never the origin nor the giver's |
 | 3 | `goal` | REGULUS |
 | 6 | `giver` | the giver's node; arg 1: a DOCK at the giver's station (`ML_GPOI`) |
-| 7 | `rival` | the nearest node held by the mission's RIVAL (24.4.2) |
+| 7 | `rival` | the nearest node held by the mission's RIVAL (24.4.2), never the origin nor the giver's |
 
 **FORWARD, and the rare BACKWARD target** (decision 1). A node's DEPTH is
 its lanes to REGULUS. A candidate is BACKWARD when its depth is greater
@@ -28711,6 +28711,60 @@ the smallest step that reads as that on the board), fixed at acceptance.
 `here`, `giver` and `goal` are never backward. No candidate: step 1
 cannot be placed (`canmsn`: NO PLACE FOR IT); a later step falls back to
 `here`.
+
+#### 24.4.1.1 FORWARD ONLY: a mission's systems are a PATH (BUILT, no `RR_ABI` move)
+
+The owner, 2026-12-10: *"Multi-system missions should only move forward (and usually
+span 2 systems, or rarely 3)."* - a mission that sent him out of system
+and then back. The rule, in four parts:
+
+1. **No step's system is one the mission has already LEFT** - the giver's
+   included. Staying (`here`, or a DOCK in the system the work was in) is
+   not leaving.
+2. **At most THREE systems**, the giver's counted; **two is the norm** (a
+   mission goes somewhere and the work ends there) and three is rare.
+3. **The pay is the FINAL step's**: the mission's pay (`givecr $0` in a
+   step with no V0 of its own) is given only in a choice that also says
+   `mstep done`. A delivery is paid where it is delivered - a DOCK at a
+   station of that system (every system has at least one: `rrgal.TIERS`'
+   station counts start at 1) - never by going
+   home for it.
+4. **`goal`** is the endgame's (24.5), whose route is its own: no
+   board mission names it.
+
+**How it holds.** A step's node is its ORIGIN's (`here`), the giver's
+(`giver`), or a DRAW (`near`, `faction`, `rival`) that already never picks
+the origin. Two halves make the path:
+
+- **the PACK** (`rrmsn.check_mission`, so `rrenc.build_set` refuses):
+  `near`, `faction` and `rival` are MOVES; `giver` after a move is
+  refused (it is the system left), as is a third move (a fourth system),
+  as is `goal`, and a `givecr $0` without `mstep done`;
+- **the DRAW** (`rrmsn.place`, the guest's `ms_cand`): a candidate is
+  never the GIVER's node. With the pack's two moves at most, the systems a
+  draw could return to are exactly the origin and the giver's - the
+  second move's origin IS the only other system - so excluding the two is
+  exact, and the log needs no byte more (the entry keeps `ML_GNODE` and
+  `ML_TNODE`, 24.3). A draw with no candidate left falls back to `here`
+  (24.4.1), which stays and is forward.
+
+The cost: **6 bytes of STN** (`cmp bl, [ms_giv]` / `je` at `ms_cand`'s
+head; NAV places no draw, 24.6, and carries no `ms_cand`; SCR none) -
+STN's image + bss 58,277 -> 58,283 (`t_regulus_budget`). The routes'
+rewrite moves the three mission sets from 13,015 to 13,090 bytes (+75:
+the words that write the giver's office into the far system, less FORM
+1's second step and MG14CLAIM) and their RAM charge from 13,340 to 13,410
+(+70); the largest set (MISSIONS B, 4,724) stays under THE STAGING
+ROOM's 5,120 (23.14.3). `ms_giv` was
+already the giver's node at every placement (`ms_offer` sets it to the
+origin, `ms_adv` from `ML_GNODE`). No layout, record or operand moved, so
+**`RR_ABI` does not move** (a module and a pack of either side of it still
+agree on every byte; the old STN merely could draw the giver's node), and
+neither does `RR_SIMVER` (no tick reads it). `t_regulus_msn` walks every
+shipped mission from every node of 4 galaxies through every step on the
+model's draws and holds each route to the path (RED: the old placement
+sends THE LONG TABLE and CUTTER 9 back), and `t_regulus_msnmod` holds the
+guest's `ms_place` to the model's draw for draw.
 
 **24.4.2 The RIVAL** of a giving faction: `MD_RIVAL` when not 0, else the
 faction its `rrfac.RELATIONS` row is most hostile to (the lowest id of a
@@ -29063,7 +29117,9 @@ the set MISSIONS (id 3, `apps/regulus/art/encounters/missions.txt`) with
 m5's giving encounter in it, packed against THE BASE (23.15). The
 decisions' changes to them: m1 IN-SYSTEM; m2's interception GONE and its
 last steps DOCKs at the giver; m3's hunt KILL; m4 DRY; each cross-system
-`MD_LIMIT` a slack (24.7).
+`MD_LIMIT` a slack (24.7). *(24.4.1.1, 2026-12-10: every DOCK that went
+back to the giver is now a DOCK at a station of the system the work was
+in - `here`.)*
 
 **Ten more** (2026-12-10, m6-m15 of docs/plans/regulus-missions/), as two
 more CORE sets with missions, MISSIONS B (id 20, `missions2.txt`: m6-m11
@@ -29075,6 +29131,33 @@ LARGEST set: one set of fifteen missions would have grown it by about
 `mission N` counts its own headers (24.11). The pack grows by 8,677 bytes
 (the run's charge by 8,876 - every galaxy of 0-39 still loads every set it
 can use) and `regulus360.img` by 9 clusters. BALANCE IS NOT SET.
+
+**THE ROUTES, FORWARD ONLY** (24.4.1.1, 2026-12-10). Seven missions went
+back to the giver to be paid, and two more could draw a system already
+left; every one now moves forward and pays at its last step:
+
+| | mission | route (G the giver's system) | systems |
+|---|---|---|---|
+| m1 | THE SPARE PUMP | here | 1 |
+| m2 | AUDITOR'S BAGS | near 2 (the barge) -> here (the toll, GONE) -> here DOCK (the guild's desk) -> here DOCK (the sorry desk) | 2 |
+| m3 | WANTED: 1 PIRATE | rival (KILL) -> here DOCK (the Feds' treaty desk) | 2 |
+| m4 | THE DRY FEAST | near 1 (the tanker) -> here DOCK (the ovens towed there) | 2 |
+| m5 | PREFERRED CLIENT | faction MERIDIAN DOCK -> here (the collector, GONE) | 2 |
+| m6 | THE PICKET LINE | rival (GONE) -> here DOCK (the Local's drop box) | 2 |
+| m7 | DEAD AIR | here | 1 |
+| m8 | CUTTER 9 | near 2 (the lancer) -> faction FEDS DOCK (further on) | **3** |
+| m9 | THE THIN MEAD | near 2 (KILL) -> here DOCK (the feast comes to you) | 2 |
+| m10 | REPOSSESSION | faction GORSE -> here DOCK (the ORG's desk) | 2 |
+| m11 | FUTURES CONTRACT | faction KLANG DOCK | 2 |
+| m12 | HOT CARGO | here -> here | 1 |
+| m13 | THE LONG TABLE | faction MERIDIAN DOCK -> near 1 (the ice) -> here DOCK (the wedding) | **3** |
+| m14 | FORM 1 | faction SCALLYWAGS DOCK (served AND paid there: one step, MG14CLAIM gone) | 2 |
+| m15 | THE TREMOR | near 1 (the rock) -> here (the rig) -> here DOCK (the Gorse desk) | 2 |
+
+Ten of fifteen span two systems, two span three, three stay in one. A
+`faction`/`near` move with no candidate left (the giver's node and the
+origin excluded) falls back to `here` (24.4.1): m8's office and m13's ice
+are then in the system before, which is still forward.
 
 ### 24.15 Interfaces and versions
 

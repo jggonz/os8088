@@ -4,6 +4,11 @@
 # Feederation office (a DOCK at `faction FEDS`, not the giver's).
 # See m1-gorse-spare-pump.txt's head for the conventions.
 #
+# FORWARD ONLY (REGULUS-SPEC 24.4.1.1, the owner 2026-12-10: "multi-system
+# missions should only move forward"): the route below was REWRITTEN so
+# that it never goes back to a system it has left; the pay is the last
+# step's, where the work ended.
+#
 # THE RECORDS:
 #   H  MISSION  type FETCH, BOARD (STATION), THE FEDS' stations, tiers 1-7,
 #               weight 12, limit 5 lanes, cross-system; name "CUTTER 9";
@@ -11,7 +16,8 @@
 #   S1 STEP     ARRIVE, at once; WHERE near 2; a MISSION SITE, model 27 (the
 #               lancer); classes BELT, WRECK, PLANET; talk MG8WRECK
 #   S2 STEP     DOCK at a FEDS station (WHERE faction FEDS, sfac 4: the
-#               nearest node they hold); talk MG8FILE
+#               nearest node they hold - never the giver's, nor the
+#               wreck's: one of the rare THREE-system routes); talk MG8FILE
 #
 # OUTCOMES (CUT IT FREE: FREE 176 [+48 GLEANER], SPRUNG 60 hurt 15%,
 # HOLED 20 hurt 25%; EASE IT OUT: a certain 4 units of subspace fuel)
@@ -26,8 +32,8 @@ who station
 text {NAME} TOLLHOUSE, FEEDERATION OF WORLDS. PATROL CUTTER 9 FAILED TO
 text FILE ITS ARRIVAL. IT ALSO FAILED TO ARRIVE.
 para
-text ITS FLIGHT RECORDER IS NEAR {PLACE}. HAND IT IN AT ANY FEEDERATION
-text OFFICE. {0} CR.
+text ITS RECORDER IS NEAR {PLACE}. {0} CR AT A FEEDERATION OFFICE
+text FURTHER ON. NOT HERE.
 choice I'LL RECOVER IT : canmsn 0; mission 0 -> TAKEN
 choice WHAT HAPPENED? -> WHAT
 choice NOT MY LINE -> END

@@ -7,13 +7,20 @@
 #
 #   m1 GORSE CO    THE SPARE PUMP     in-system DELIVER: a crate to a planet here
 #   m2 MERIDIAN    THE AUDITOR'S BAGS cross-system CHAIN: a site, the rival's toll
-#                                     (GONE), home by DOCK (or the sorry DOCK)
+#                                     there (GONE), the guild's desk at a
+#                                     station there by DOCK (or the sorry DOCK)
 #   m3 THE FEDS    WANTED: ONE PIRATE cross-system HUNT: a SHORT at the rival's
-#                                     nearest node (KILL), claimed by DOCK
+#                                     nearest node (KILL), claimed by DOCK at a
+#                                     station there (the Feds' treaty desk)
 #   m4 THE KLANG   THE DRY FEAST      cross-system REFUEL, DRY boards only: a
-#                                     site, home by DOCK, paid in jump fuel
+#                                     site, the feast's ovens towed to a
+#                                     station there (DOCK), paid in jump fuel
 #   m5 THE ORG     PREFERRED CUSTOMER an ENCOUNTER gives it (MG5PITCH, `mission
 #                                     5`): a DOCK at MERIDIAN, then a collector
+#
+# FORWARD ONLY (REGULUS-SPEC 24.4.1.1, the owner 2026-12-10): a mission's
+# systems are a path - nothing goes back to the giver once it has left, and
+# the pay is the last step's, where the work ended.
 #
 # FIRST DRAFT: the owner edits the words. Comedy lives in the words only.
 # The decisions' edits to the drafts: a DOCK step's "NOT YET" docks (a
@@ -96,7 +103,8 @@ choice NOT FOR ME -> END
 
 node TAKEN
 who station
-text THE BARGE IS IN YOUR LOG. THE CARGO MUST FLOW, AND THEN FLOW BACK.
+text THE BARGE IS IN YOUR LOG. THE GUILD KEEPS A DESK AT EVERY STATION,
+text BY CHARTER: HAND THE BAGS IN AT ONE THERE. THE CARGO MUST FLOW.
 choice ON MY WAY -> END
 
 talk MG2BARGE
@@ -165,8 +173,8 @@ talk MG2HOME
 
 node HAIL
 who station
-text {NAME}, MERIDIAN GUILD. THE GUILD FORESAW YOUR RETURN, WITHIN A
-text WINDOW OF EIGHT DAYS TO NEVER. YOU ARE INSIDE THE WINDOW.
+text {NAME}, MERIDIAN GUILD DESK, BY CHARTER. THE GUILD FORESAW YOU,
+text WITHIN A WINDOW OF EIGHT DAYS TO NEVER. YOU ARE INSIDE IT.
 choice DELIVER THE BAGS : need MCARGO 1; mstep done; givecr $0; rep MERIDIAN 1 -> PAID
 choice NOT YET : dock -> END
 
@@ -180,8 +188,8 @@ talk MG2SORRY
 
 node HAIL
 who station
-text {NAME}, MERIDIAN GUILD. THE GUILD FORESAW THAT YOU WOULD ARRIVE
-text WITHOUT THE BAGS. THE GUILD FORESEES MOST THINGS. IT IS TIRING.
+text {NAME}, MERIDIAN GUILD DESK. THE GUILD FORESAW THAT YOU WOULD
+text ARRIVE WITHOUT THE BAGS. THE GUILD FORESEES MOST THINGS. IT IS TIRING.
 para
 text A FEE OF {1} CREDITS FOR THE ATTEMPT. THE AUDITOR SENDS NO REGARDS.
 choice ACCEPT IT : mstep done; givecr $1; rep MERIDIAN -1 -> DONE
@@ -216,8 +224,9 @@ choice NOT MY LINE -> END
 
 node TAKEN
 who station
-text FORM 12-B ISSUED, IN DUPLICATE. RETURN BOTH COPIES. THE PIRATE NEED
-text NOT SIGN.
+text FORM 12-B ISSUED, IN DUPLICATE. EVERY STATION KEEPS A FEEDERATION
+text DESK, BY TREATY: FILE BOTH COPIES AT ONE THERE. THE PIRATE NEED NOT
+text SIGN.
 choice ON MY WAY -> END
 
 talk MG3TAUNT
@@ -245,8 +254,9 @@ talk MG3CLAIM
 
 node HAIL
 who station
-text {NAME} TOLLHOUSE. FORM 12-B RECEIVED, BOTH COPIES, ONE SINGED. THE
-text PIRATE IS CONFIRMED NO LONGER. THE FEEDERATION THANKS YOU.
+text {NAME}, FEEDERATION DESK, BY TREATY. IT IS A CUPBOARD. FORM 12-B
+text RECEIVED, BOTH COPIES, ONE SINGED. THE PIRATE IS CONFIRMED NO
+text LONGER.
 choice CLAIM THE BOUNTY : mstep done; givecr $0; rep FEDS 1; rep SCALLYWAGS -1 -> PAID
 
 node PAID
@@ -264,8 +274,8 @@ who station
 text {NAME}! STRANGER, OUR TANKS ARE DRY, AND THE OVENS RUN ON THE
 text TANKS. NO FUEL, NO FEAST.
 para
-text OUR TANKER DIED NEAR {PLACE} WITH THREE FUEL CELLS. BRING THEM:
-text {1} LANES OF FUEL, AND {0} CR.
+text OUR TANKER DIED NEAR {PLACE}. WE TOW THE OVENS THERE. ITS
+text CELLS TO THE FEAST: {1} LANES OF FUEL, {0} CR.
 choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
 choice WHY NOT GO YOURSELVES? -> WHY
 choice NOT NOW -> END
@@ -279,9 +289,9 @@ choice NOT NOW -> END
 
 node TAKEN
 who station
-text HAH! THE TANKER IS IN YOUR LOG. THREE CELLS, STRANGER. WE WILL COUNT.
-text WE CAN COUNT TO THREE. MOSTLY.
-choice I'LL BE BACK -> END
+text HAH! THE TANKER IS IN YOUR LOG. THE FEAST WILL BE AT A STATION
+text THERE. THREE CELLS, STRANGER. WE CAN COUNT TO THREE. MOSTLY.
+choice SEE YOU THERE -> END
 
 talk MG4TANK
 
@@ -320,8 +330,8 @@ talk MG4HALL
 
 node HAIL
 who station
-text {NAME}! THE STRANGER RETURNS, LOW IN THE WATER! DO WE SMELL FUEL?
-text WE SMELL FUEL.
+text {NAME}! THE STRANGER, LOW IN THE WATER! THE OVENS ARE TOWED, THE
+text TABLES ARE BOLTED DOWN. DO WE SMELL FUEL? WE SMELL FUEL.
 choice UNLOAD THE CELLS : need MCARGO 3; mstep done; give JFUEL 2; givecr $0; rep KLANG 2 -> FEAST
 choice NOT YET : dock -> END
 

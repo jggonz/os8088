@@ -1,9 +1,14 @@
 # Regulus Run - MISSION 14 (BUILT, set MISSIONS C, id 21): THE FEDS, "FORM
-# 1" - a CROSS-SYSTEM DELIVER of two DOCKs: serve a tax notice at a
+# 1" - a CROSS-SYSTEM DELIVER of one DOCK: serve a tax notice at a
 # SCALLYWAGS station, where serving it is a ROLL of minor costs (a forced
-# fee, a siphoned lane of jump fuel, each with the pirates' standing), then
-# the stub home. Tearing it up pleases the pirates instead.
+# fee, a siphoned lane of jump fuel, each with the pirates' standing), paid
+# there on the stub. Tearing it up pleases the pirates instead.
 # See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# FORWARD ONLY (REGULUS-SPEC 24.4.1.1, the owner 2026-12-10: "multi-system
+# missions should only move forward"): the route below was REWRITTEN so
+# that it never goes back to a system it has left; the pay is the last
+# step's, where the work ended.
 #
 # THE RECORDS:
 #   H  MISSION  type DELIVER, BOARD (STATION), THE FEDS' stations, tiers
@@ -11,11 +16,10 @@
 #               offer MG14OFFER; V0 520 (pay), V1 90 (the processing fee)
 #   S1 STEP     DOCK at a SCALLYWAGS station (WHERE faction SCALLYWAGS, sfac
 #               3); talk MG14SERVE
-#   S2 STEP     DOCK at the giver's own station; talk MG14CLAIM
 #
 # OUTCOMES (SERVE THE NOTICE: SIGNED 120, FEE 80: 90 CR scaled taken and
 # SCW -1, SIPHON 56: a lane of jump fuel (never the last) and SCW -1)
-#   the stub home          520 CR scaled, FEDS +1, SCW -1                (DONE)
+#   served                 520 CR scaled, FEDS +1, SCW -1                (DONE)
 #   torn up                FEDS -1, SCW +1                             (FAILED)
 #   eject / 5 lanes pass   CANCELLED / LAPSED
 
@@ -26,7 +30,7 @@ who station
 text {NAME} TOLLHOUSE. THE SCALLYWAGS STATION NEAR {PLACE} HAS FILED NO
 text TAX RETURN IN NINETY YEARS. FORM 1 MUST BE SERVED IN PERSON.
 para
-text SERVE IT AND BRING BACK THE STUB. {0} CR.
+text SERVE IT: THE STUB IS WIRED TO US, AND {0} CR TO YOU, ON THE SPOT.
 choice I'LL SERVE IT : canmsn 0; room MCARGO 1; mission 0; give MCARGO 1 -> TAKEN
 choice IN PERSON? -> PERSON
 choice NOT MY LINE -> END
@@ -52,7 +56,7 @@ text HERE.
 para
 text SERVE IT AND WE SIGN. WE ALSO CHARGE FEES FOR STRANGE THINGS, AND
 text OUR MECHANICS GET CURIOUS ABOUT FUEL.
-choice SERVE THE NOTICE : has MCARGO 1; mstep 2 -> ROLL
+choice SERVE THE NOTICE : need MCARGO 1; mstep done; givecr $0; rep FEDS 1; rep SCALLYWAGS -1 -> ROLL
 roll 120 -> SIGNED
 roll 80 : takecr $1; rep SPK -1 -> FEE
 roll 56 : lose JFUEL 1; rep SPK -1 -> SIPHON
@@ -61,39 +65,24 @@ choice NOT YET : dock -> END
 
 node SIGNED
 who station
-text THE DOCKMASTER SIGNS THE STUB WITH A FLOURISH AND A KNIFE. "TELL THEM
-text IT'S IN THE POST."
+text THE DOCKMASTER SIGNS THE STUB WITH A FLOURISH AND A KNIFE. THE
+text FEEDERATION WIRES {0} CR ON THE STUB. "TELL THEM IT'S IN THE POST."
 choice REQUEST DOCKING : dock -> END
 
 node FEE
 who station
-text SIGNED. BEING SERVED CARRIES A PROCESSING FEE, PAYABLE BY THE SERVER.
-text UNION RATES.
+text SIGNED, AND THE FEEDERATION WIRES {0} CR. BEING SERVED CARRIES A
+text PROCESSING FEE, PAYABLE BY THE SERVER. UNION RATES.
 choice REQUEST DOCKING : dock -> END
 
 node SIPHON
 who station
-text SIGNED. WHILE YOU WAITED, THE MECHANICS GOT CURIOUS. YOUR TANKS ARE
-text LIGHTER. NOBODY SAW ANYTHING.
+text SIGNED, AND {0} CR WIRED. WHILE YOU WAITED, THE MECHANICS GOT
+text CURIOUS. YOUR TANKS ARE LIGHTER. NOBODY SAW ANYTHING.
 choice REQUEST DOCKING : dock -> END
 
 node TORN
 who station
 text THE DOCKMASTER APPLAUDS. THE BAR BUYS YOU A DRINK. THE FEEDERATION
 text WILL HEAR, IN TRIPLICATE.
-choice REQUEST DOCKING : dock -> END
-
-talk MG14CLAIM
-
-node HAIL
-who station
-text {NAME} TOLLHOUSE. YOU HAVE RETURNED. FROM THERE. WITH THE STUB. THIS
-text OFFICE IS MOVED, WHICH IS FORM 19.
-choice PRESENT THE STUB : need MCARGO 1; mstep done; givecr $0; rep FEDS 1; rep SCALLYWAGS -1 -> PAID
-choice NOT YET : dock -> END
-
-node PAID
-who station
-text PAID IN FULL, FILED IN TRIPLICATE. THEY OWE NINETY YEARS OF TAX. YOU
-text HAVE BEGUN IT.
 choice REQUEST DOCKING : dock -> END

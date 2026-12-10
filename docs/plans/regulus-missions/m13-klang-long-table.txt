@@ -2,9 +2,15 @@
 # LONG TABLE" - a CROSS-SYSTEM CHAIN of three: buy a silver cup at a
 # MERIDIAN station (a haggle ROLL that can cost MERIDIAN standing), cut old
 # ice at a MISSION SITE (rock2, model 19) with a graded ROLL or two safe
-# roads (ice from the hold, or subspace fuel), then home. The reward is a
+# roads (ice from the hold, or subspace fuel), then the wedding, docked
+# where the ice was cut. One of the rare THREE-system routes. The reward is a
 # choice: a grade of PLANT OUTPUT, or standing.
 # See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# FORWARD ONLY (REGULUS-SPEC 24.4.1.1, the owner 2026-12-10: "multi-system
+# missions should only move forward"): the route below was REWRITTEN so
+# that it never goes back to a system it has left; the pay is the last
+# step's, where the work ended.
 #
 # THE RECORDS:
 #   H  MISSION  type CHAIN, BOARD (STATION), THE KLANG's stations, tiers
@@ -14,11 +20,12 @@
 #               talk MG13CUP; its own V0 100 (the haggled price)
 #   S2 STEP     ARRIVE, at once; WHERE near 1; a MISSION SITE, model 19
 #               (rock2); classes COMET, BELT, NEBULA; talk MG13ICE
-#   S3 STEP     DOCK at the giver's own station; talk MG13FEAST
+#   S3 STEP     DOCK at any station of the ice's system (WHERE here); talk
+#               MG13FEAST
 #
 # OUTCOMES (HAGGLE: BARGAIN 72 at 100, FORBIDS 184 MER -1; CUT IT FAST:
 # CUT 168, CHIPPED 64 hurt 10%, SHATTER 24 hurt 20%)
-#   both gifts home        650 CR scaled, KLANG +2, and PLANT OUTPUT +1
+#   both gifts in          650 CR scaled, KLANG +2, and PLANT OUTPUT +1
 #                          (or KLANG +1 more)                            (DONE)
 #   the ice left           KLANG -1                                    (FAILED)
 #   eject / 6 lanes pass   CANCELLED / LAPSED
@@ -44,9 +51,10 @@ choice NOT NOW -> END
 
 node TAKEN
 who station
-text HAH! THE CUP FIRST, THEN THE ICE. DO NOT DRINK FROM THE CUP. IT IS BAD
-text LUCK, AND ALSO WE WILL KNOW.
-choice I'LL BE BACK -> END
+text HAH! THE CUP FIRST, THEN THE ICE. THE WEDDING PARTY WILL MEET YOU
+text WHERE THE ICE IS CUT: KLANG WEDDINGS TRAVEL. DO NOT DRINK FROM THE
+text CUP. WE WILL KNOW.
+choice SEE YOU THERE -> END
 
 talk MG13CUP
 
@@ -120,8 +128,8 @@ talk MG13FEAST
 
 node HAIL
 who station
-text {NAME}! THE CUP! THE ICE! THE BRIDE WEEPS! THE GROOM WEEPS! THE COOK
-text WEEPS, BUT THAT IS THE ONIONS.
+text {NAME}! THE WEDDING HAS DOCKED! THE CUP! THE ICE! THE BRIDE WEEPS!
+text THE COOK WEEPS, BUT THAT IS THE ONIONS.
 choice DELIVER THE GIFTS : need MCARGO 2; mstep done; givecr $0; rep KLANG 2 -> WED
 choice NOT YET : dock -> END
 

@@ -5,13 +5,19 @@
 # from the reserve (`unrack`). The reward is an item: a TUSK.
 # See m1-gorse-spare-pump.txt's head for the conventions.
 #
+# FORWARD ONLY (REGULUS-SPEC 24.4.1.1, the owner 2026-12-10: "multi-system
+# missions should only move forward"): the route below was REWRITTEN so
+# that it never goes back to a system it has left; the pay is the last
+# step's, where the work ended.
+#
 # THE RECORDS:
 #   H  MISSION  type HUNT, BOARD (STATION), THE KLANG's stations, TRUSTED,
 #               tiers 2-7, weight 10, limit 5 lanes, cross-system; name "THE
 #               THIN MEAD"; offer MG9OFFER; V0 700 (pay)
 #   S1 STEP     SHORT, at once; WHERE near 2; every place but a station;
 #               ship HOLD, THE KLANG (6); flag KILL; talk MG9DUEL
-#   S2 STEP     DOCK at the giver's own station; talk MG9FEAST
+#   S2 STEP     DOCK at any station of the duel's system (WHERE here: the
+#               feast comes to you); talk MG9FEAST
 #
 # OUTCOMES (HEAR MY BOAST: BESTED 120 [+64 at 10 kills] [+40 at KLANG 6],
 # MOCKED 136: 12 rounds of the reserve, then steel or yield)
@@ -42,8 +48,9 @@ choice NOT MY QUARREL -> END
 
 node TAKEN
 who station
-text HAH! GO IN GLORY. COME BACK IN GLORY, OR AT LEAST COME BACK.
-choice I'LL BE BACK -> END
+text HAH! GO IN GLORY. THE HALL'S FEAST FOLLOWS THE QUARREL: DOCK AT A
+text STATION THERE AND YOUR SEAT WILL BE WAITING.
+choice IN GLORY -> END
 
 talk MG9DUEL
 
@@ -77,7 +84,8 @@ talk MG9FEAST
 
 node HAIL
 who station
-text {NAME}! THE QUARREL IS ANSWERED! THE MEAD IS THICK AGAIN, BY DECREE!
+text {NAME}! THE QUARREL IS ANSWERED! THE GREAT HALL'S TABLE HAS COME
+text TO YOU! THE MEAD IS THICK AGAIN, BY DECREE!
 choice TAKE YOUR SEAT : mstep done; givecr $0; give TUSK 1; rep KLANG 2 -> SEAT
 choice NOT YET : dock -> END
 
