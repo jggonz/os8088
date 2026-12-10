@@ -26,7 +26,13 @@ SELFTEST door (DH 1, then DH 2 a node's system):
     with no record nothing at all;
   * THE STANDING (23.16.2): with six different standings poked into the
     run's RRRN_STAND, every fire's rewards are rrenc.fire_values' nudge;
-    ne_rep's old neutral body and its faction off by one each go red;
+    ne_rep's old neutral body and its faction off by one each go red, and
+    so does ne_scale's zero test widened back to the one-sided nudge;
+  * HOSTILITY (23.16.2.1): with a standing in every band poked into the run
+    and the lanes crossed non-zero, every HOLD fire's spawn profile,
+    NE_TRIG's HAILED and NE_HOST are rrenc.fire_spawn's (mild never,
+    moderate by the dice, barred always - each band counted); red arms: the
+    model doctored a band at a time, and the guest's dice made a no-op;
   * THE SHORT INTERCEPT: ne_arm at a departure arms only a SHORT record's
     destination; ne_stand does not fire outside the stand-off and fires
     inside it (the bit, the ship); an abort's drop-out disarms;
@@ -262,18 +268,23 @@ def entries(m, seeds):
 
 
 NUDGED = [0]                    # rewards fires() saw a standing move
+BANDS = {}                      # (23.16.2.1) HOLD fires by band: [held, hostile]
+NE_HOST = NE + 37
 
 
-def fires(m, seeds, standing=None, stand=bytes(6)):
+def fires(m, seeds, standing=None, stand=bytes(6), jumps=0):
     """every place with an entry, arrived at: the fire; again, nothing. The
     values NE carries are rrenc.fire_values' (23.16): scaled by the node's
     tier, a reward nudged by the run's STANDING - `stand`, poked into
     RRRN_STAND (24.10) for ne_rep to read; `standing` the MODEL's (default:
-    `stand`'s own, signed)"""
+    `stand`'s own, signed). A HOLD's spawn is rrenc.fire_spawn's (23.16.2.1:
+    turned HOSTILE by a negative standing - a FIGHT's profile, NET_HAILED,
+    NE_HOST 1), the dice keyed by RRRN_JUMPS = `jumps`"""
     if standing is None:
         standing = lambda f: struct.unpack("<b", stand[f - 1:f])[0]    # noqa: E731
     bad, n, ships, talks, nothing = [], 0, 0, 0, 0
     NUDGED[0] = 0
+    BANDS.clear()
     for gs in seeds:
         g = G.galaxy(gs)
         rl = pool_of(gs, g)
@@ -281,6 +292,7 @@ def fires(m, seeds, standing=None, stand=bytes(6)):
         for nd in range(len(g["nodes"])):
             sy, pois = run_up(m, gs, nd)
             m.poke(RUN + K["RRRN_STAND"], bytes(stand))
+            m.poke(RUN + K["RRRN_JUMPS"], struct.pack("<H", jumps))
             for i, p in enumerate(pois):
                 want = E.poi_entry(gs, nd, i, p, sy[14], sy[13], pool, 0, pois=pois)
                 m.poke(VMAP + 2 * nd, b"\0\0")
@@ -303,11 +315,19 @@ def fires(m, seeds, standing=None, stand=bytes(6)):
                 r = pool[want]
                 n += 1
                 st = NES_SHIP if r["spawn"] else NES_TALK
-                exp = [st, want, i, r["trig"] | r["flags"], i, r["node"]]
+                kind, host = E.fire_spawn(r, sy[14], standing, gs, nd, i, jumps)
+                exp = [st, want, i, r["trig"] | r["flags"] | (0x80 if host else 0), i, r["node"]]
                 vw = E.fire_values(r, sy[13], sy[14], standing)
                 NUDGED[0] += vw != E.fire_values(r, sy[13], sy[14])
+                if r["spawn"] == E.SP_HOLD:
+                    f = r["sfac"] or sy[14]
+                    b = BANDS.setdefault(E.host_band(standing(f) if 1 <= f <= 6 else 0), [0, 0])
+                    b[host] += 1
                 if list(ne[:6]) != exp or struct.unpack("<HH", ne[6:10]) != vw:
                     bad.append("%s: NE %s, want %r v %d %d" % (where, ne[:10].hex(), exp, vw[0], vw[1]))
+                    return bad, n, ships, talks, nothing
+                if m.st(NE_HOST, 1)[0] != host:
+                    bad.append("%s: NE_HOST %d, want %d" % (where, m.st(NE_HOST, 1)[0], host))
                     return bad, n, ships, talks, nothing
                 rs = rl["image"][r["soff"] - 16:]
                 c = E.chunk_at(rs, r["chunk"])
@@ -322,7 +342,7 @@ def fires(m, seeds, standing=None, stand=bytes(6)):
                     ships += 1
                     prof = {E.SP_CIVIL: V["FSPAWN_CIVIL"] | 2,
                             E.SP_CIVFIGHT: V["FSPAWN_CIVIL"] | V["FSPAWN_FIGHTS"],
-                            E.SP_HOLD: V["FSPAWN_PARLEY"]}[r["spawn"]]
+                            E.SP_HOLD: V["FSPAWN_PARLEY"], E.SP_FIGHT: 0}[kind]
                     fac = sp[3] & ((1 << V["FSPAWN_TSH"]) - 1)
                     if sp[0] != 1 or sp[2] != prof or fac != (r["sfac"] or sy[14] & 15):
                         bad.append("%s: the spawn record %s (profile %02X faction %d), want profile "
@@ -548,6 +568,77 @@ def main():
         check(fires(off1, seeds[:3], stand=STAND)[0], "RED ARM: ne_rep's faction off by one "
               "(dec al a no-op) parts the guest from the model",
               "if not, WHICH faction's byte is read is checked by nothing")
+    # RED ARM (23.16.2, the shrink): ne_scale's zero test widened back to the
+    # one-sided rule (or bl, bl; jz .ok -> jle .ok: 74 -> 7E) - a negative
+    # standing nudging nothing - parts the guest from fire_values
+    off = m.L["ne_scale"]
+    k = m.img.find(b"\x08\xDB\x74", off, off + 40)
+    if k < 0:
+        k = m.img.find(b"\x0A\xDB\x74", off, off + 40)
+    if check(k > 0, "ne_scale tests the standing for 0 (or bl, bl; jz)", "no shrink arm"):
+        one = I.Mod("rrnav", patch=(("ne_scale", k - off + 2, b"\x7E"),))
+        spine(one, lst)
+        one.verb(K["RRV_INIT"])
+        check(fires(one, seeds[:3], stand=STAND)[0], "RED ARM: a negative standing shrinking "
+              "nothing (the one-sided nudge) parts the guest from rrenc.fire_values",
+              "if not, the shrink is checked by nothing")
+    # (23.16.2.1) HOSTILITY: a standing in every band poked into the run, the
+    # lanes crossed non-zero; every HOLD fire's spawn is rrenc.fire_spawn's -
+    # two passes so that every faction meets more than one band
+    HOSTS = (struct.pack("<6b", -4, -5, -6, -7, -8, -16), struct.pack("<6b", -6, -8, -3, -5, -7, -4))
+    tally = {}
+
+    def hostility(mod, seeds_, model=None):
+        save = E.hostile
+        if model:
+            E.hostile = model
+        try:
+            out = []
+            for j, st in enumerate(HOSTS):
+                b = fires(mod, seeds_, stand=st, jumps=0x0123 + 0x0431 * j)[0]
+                out += b
+                for key, v in BANDS.items():
+                    t = tally.setdefault(key, [0, 0])
+                    t[0] += v[0]
+                    t[1] += v[1]
+            return out
+        finally:
+            E.hostile = save
+    bad = hostility(m, seeds[:4])
+    seen = dict(tally)
+    check(not bad and seen.get("mild", [0, 0])[0] and seen.get("moderate", [0, 0])[0]
+          and seen.get("moderate", [0, 0])[1] and seen.get("barred", [0, 0])[1]
+          and not seen.get("mild", [0, 0])[1] and not seen.get("barred", [0, 0])[0],
+          "HOSTILITY (23.16.2.1): every HOLD fire's spawn, NE_TRIG's HAILED and NE_HOST are "
+          "rrenc.fire_spawn's - mild %r, moderate %r, barred %r (held, hostile)"
+          % (seen.get("mild"), seen.get("moderate"), seen.get("barred")),
+          "REGULUS-SPEC 23.16.2.1: " + "; ".join(bad) + " bands %r" % seen)
+    # RED ARMS: the MODEL doctored a band at a time must part from the guest
+    # (so the check above sees each band), and the guest's dice made a no-op
+    h0 = E.hostile
+
+    def mild_moved(gs, nd, poi, j, s_):         # -4 rolls as -5 does
+        return h0(gs, nd, poi, j, s_ - 1 if s_ == E.HOST_MILD else s_)
+
+    def mod_certain(gs, nd, poi, j, s_):        # the moderate band without dice
+        return s_ < E.HOST_MILD
+
+    def bar_rolls(gs, nd, poi, j, s_):          # the bar a roll, as -7
+        return h0(gs, nd, poi, j, max(s_, E.REP_BAR + 1))
+    for what, fn in (("the MILD band rolling at -4", mild_moved),
+                     ("the MODERATE band without its dice", mod_certain),
+                     ("the BARRED band rolling", bar_rolls)):
+        check(hostility(m, seeds[:4], fn), "RED ARM: a model with %s parts from the guest" % what,
+              "if not, that band is checked by nothing")
+    off = m.L["ne_fire"]
+    k = m.img.find(b"\x38\xD4", off, off + 400)       # cmp ah, dl: the dice
+    if check(k > 0, "ne_fire compares the dice with t (cmp ah, dl)", "no dice arm"):
+        nod = I.Mod("rrnav", patch=(("ne_fire", k - off + 4, b"\x00"),))  # (pop ax; jae +0)
+        spine(nod, lst)
+        nod.verb(K["RRV_INIT"])
+        check(hostility(nod, seeds[:4]), "RED ARM: the guest's dice made a no-op (every "
+              "moderate HOLD hostile) parts it from rrenc.fire_spawn",
+              "if not, the roll is checked by nothing")
     # RED ARM: the tier's scale blinded (add bx, 4: 83 C3 04 -> 83 C3 00 and
     # every value x tier / 4) parts the fire from fire_values
     off = m.L["ne_scale"]

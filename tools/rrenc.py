@@ -163,12 +163,14 @@ def rec_ok(r):
 # tier 7) - credits asked or paid, and the quantities a talk names as $0 /
 # $1 (23.16.1). A value marked a REWARD (the record's `rew`: 1 V0, 2 V1, 3
 # both - ER_SPAWN bits 5-6) from the record's faction (ER_SFAC, else the
-# node's holder) is then NUDGED by the run's STANDING with that faction:
-# + v x standing / 64 when standing > 0 (+23% at the clamp's +15), nothing
-# otherwise (23.16.2). STANDING is 24.10's RRRN_STAND (the run's byte a
-# faction, -16..+15), NAV's ne_rep its read: a faction past 6 (a step's
-# 0FEh giver / 0FFh rival, which carries no reward) and none answer 0 -
-# `standing` here is the caller's, asked only of a faction 1..6.
+# node's holder) is then NUDGED by the run's STANDING with that faction,
+# BOTH WAYS: + v x s / 64 when s > 0 (+23% at the clamp's +15), - v x |s| /
+# 64 when s < 0 (-25% at the clamp's -16, so never below 3v/4: never 0 from
+# 1, never a sign), nothing at 0 (23.16.2). STANDING is 24.10's RRRN_STAND
+# (the run's byte a faction, -16..+15), NAV's ne_rep its read: a faction
+# past 6 (a step's 0FEh giver / 0FFh rival, which carries no reward) and
+# none answer 0 - `standing` here is the caller's, asked only of a faction
+# 1..6.
 REW_V0, REW_V1 = 1, 2
 V_TOP = 0xFFFD          # a scaled value's ceiling: never $0 / $1's codes
 
@@ -176,10 +178,12 @@ V_TOP = 0xFFFD          # a scaled value's ceiling: never $0 / $1's codes
 def scale_value(v, tier, reward=False, standing=0):
     """ne_scale: a record's value at a place of `tier` -> the talk's value"""
     x = (v * (4 + (tier & 15))) >> 2
-    if x > V_TOP:
-        return V_TOP
+    if x > 0xFFFF:                  # (the tier's word overflowed: the cap,
+        return V_TOP                # no nudge; 0FFFEh-0FFFFh are nudged)
     if reward and standing > 0:
         x += (x * standing) >> 6
+    elif reward and standing < 0:
+        x -= (x * -standing) >> 6
     return min(x, V_TOP)
 
 
@@ -190,6 +194,51 @@ def fire_values(r, tier, holder, standing=lambda f: 0):
     s = standing(f) if 1 <= f <= 6 else 0
     return (scale_value(r.get('v0', 0), tier, r.get('rew', 0) & REW_V0, s),
             scale_value(r.get('v1', 0), tier, r.get('rew', 0) & REW_V1, s))
+
+
+# NEGATIVE STANDING: HOSTILITY (REGULUS-SPEC 23.16.2.1; NAV's ne_fire, NORMATIVE
+# - the guest is held to these byte for byte). A fire whose spawn kind is
+# SP_HOLD, of a faction the run stands at s with (fire_values' faction), is
+# turned HOSTILE - placed as a FIGHT's, no hail - when t = -4 - s > 0 and
+# hi(in_hash(K)) >> 6 < t: MILD (s >= -4) never, MODERATE (-5..-7) a quarter
+# a point, BARRED (<= REP_BAR, -8) always. K the talk rolls' kind of key.
+# A mission step's fire is never turned.
+HOST_MILD = -4          # the last standing that moves nothing (prices' first band)
+HOST_SALT = 0xC5        # K's high byte salt: off a talk roll's key at the node
+REP_BAR = -8            # (24.10, rrmsn.REP_BAR) the bar: always hostile
+
+
+def host_band(s):
+    """-> 'mild', 'moderate' or 'barred' for a standing s"""
+    return 'mild' if s >= HOST_MILD else 'barred' if s <= REP_BAR else 'moderate'
+
+
+def host_key(node, poi, jumps):
+    """the dice's key: (the run's node << 8 | the place) XOR jumps << 3
+    XOR HOST_SALT << 8"""
+    return (((node & 255) << 8 | (poi & 255)) ^ ((jumps << 3) & 0xFFFF)) ^ (HOST_SALT << 8)
+
+
+def hostile(gseed, node, poi, jumps, s):
+    """True: a HOLD fire at (node, poi), `jumps` lanes crossed, of a faction
+    the run stands at s with, comes out shooting"""
+    t = HOST_MILD - s
+    if t <= 0:
+        return False
+    import rrtalk
+    return (rrtalk.in_hash(gseed, host_key(node, poi, jumps)) >> 8) >> 6 < t
+
+
+def fire_spawn(r, holder, standing, gseed, node, poi, jumps, step=False):
+    """the FIRE's spawn kind and NE_HOST: (kind, 1 turned hostile / 0)"""
+    sp = r.get('spawn', SP_NONE) & 7
+    if sp != SP_HOLD or step:
+        return sp, 0
+    f = r.get('sfac', 0) or holder
+    s = standing(f) if 1 <= f <= 6 else 0
+    if hostile(gseed, node, poi, jumps, s):
+        return SP_FIGHT, 1
+    return sp, 0
 
 
 # ---------------------------------------------------------------- a place (23.5)
@@ -1756,9 +1805,33 @@ def selfcheck():
     # (23.16) THE VALUES: one scaling rule, x (4 + tier) / 4; a reward nudged
     # by a positive standing only, +v x s / 64; never past V_TOP
     chk([scale_value(100, t) for t in (0, 4, 7)] == [100, 200, 275], 'the tier scale')
-    chk(scale_value(100, 0, True, 15) == 123 and scale_value(100, 0, True, -16) == 100
-        and scale_value(100, 0, False, 15) == 100 and scale_value(100, 0, True, 0) == 100,
-        'the standing nudges a reward only, and only up')
+    chk(scale_value(100, 0, True, 15) == 123 and scale_value(100, 0, True, -16) == 75
+        and scale_value(100, 0, True, -4) == 94 and scale_value(100, 0, True, -1) == 99
+        and scale_value(100, 0, False, 15) == 100 and scale_value(100, 0, False, -16) == 100
+        and scale_value(100, 0, True, 0) == 100,
+        'the standing nudges a reward only, both ways (23.16.2)')
+    chk(all(scale_value(v, 0, True, -16) * 4 >= v * 3 and scale_value(v, 0, True, -16) >= (v > 0)
+            for v in range(0, 4096)) and scale_value(1, 0, True, -16) == 1
+        and scale_value(0xFFFF, 0, True, -16) == 0xFFFF - (0xFFFF * 16 >> 6)
+        and scale_value(0xFFFF, 0, True, 1) == V_TOP and scale_value(0xFFFF, 0, True, -1) == 0xFFFF - 1023,
+        'THE FLOOR: a reward shrinks to no less than 3v/4, never 0 from 1 (23.16.2)')
+    # (23.16.2.1) HOSTILITY: the bands, and the dice's chance a quarter a point
+    import rrmsn as M
+    chk(REP_BAR == M.REP_BAR and [host_band(s) for s in (15, 0, -4, -5, -7, -8, -16)]
+        == ['mild'] * 3 + ['moderate'] * 2 + ['barred'] * 2, 'the hostility bands')
+    for s_ in (-3, -4, -5, -6, -7, -8, -12, -16):
+        n = sum(hostile(0x1234, k >> 8, k & 255, 0, s_) for k in range(0, 4096 * 16, 16))
+        want = 4096 * min(4, max(0, HOST_MILD - s_)) // 4
+        chk(abs(n - want) <= 4096 // 16 if 0 < want < 4096 else n == want,
+            'hostility at standing %d: %d of 4096, about %d' % (s_, n, want))
+    hr = dict(spawn=SP_HOLD, sfac=3)
+    chk(fire_spawn(hr, 2, lambda f: -16, 1, 2, 3, 4) == (SP_FIGHT, 1)
+        and fire_spawn(hr, 2, lambda f: -16, 1, 2, 3, 4, step=True) == (SP_HOLD, 0)
+        and fire_spawn(dict(hr, spawn=SP_CIVIL), 2, lambda f: -16, 1, 2, 3, 4) == (SP_CIVIL, 0)
+        and fire_spawn(dict(hr, sfac=0xFE), 2, lambda f: -16, 1, 2, 3, 4) == (SP_HOLD, 0)
+        and fire_spawn(dict(hr, sfac=0), 2, lambda f: -16 if f == 2 else 0, 1, 2, 3, 4) == (SP_FIGHT, 1)
+        and fire_spawn(hr, 2, lambda f: -4, 1, 2, 3, 4) == (SP_HOLD, 0),
+        'a HOLD of a barred faction shoots; a step, a CIVIL, a 0FEh giver and a mild one never')
     chk(scale_value(40000, 7) == V_TOP and scale_value(60000, 0, True, 15) == V_TOP,
         'a scaled value stops at V_TOP')
     chk(fire_values(dict(v0=80, v1=40, rew=REW_V1, sfac=0), 3, 2, lambda f: 15 if f == 2 else 0)
