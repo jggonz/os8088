@@ -29,6 +29,8 @@ import rrnav as N       # noqa: E402
 # ---------------------------------------------------------------- the kinds
 K_CIVILIAN, K_DISCUSSION, K_FIGHT, K_SALVAGE, K_MINE = 1, 2, 3, 4, 5
 K_DISTRESS, K_DERELICT, K_FUEL, K_STASH, K_DEPOT, K_RICH = 6, 7, 8, 9, 10, 11
+K_MSN = 12              # (22.2, 24.4.5; RR_ABI 150) a MISSION SITE: made by a mission's
+#                         placement alone - never generated, never a talk's `site`
 HV_FIRST = K_DISTRESS
 MDL_POD = 4             # R3D's own (RRMDL_POD): leaves the guest slot to a ship
 MDL_BEACON, MDL_WRECK, MDL_ROCK = 18, 21, 19
@@ -46,14 +48,19 @@ KINDS = {
     K_STASH:      ('STASH', 'STASH', 'SMUGGLERS CACHE', N.K_BEACON, MDL_POD, 0, N.IA_NONE),
     K_DEPOT:      ('DEPOT', 'STORES', 'FACTION DEPOT', N.K_BEACON, MDL_BEACON, 1, N.IA_NONE),
     K_RICH:       ('RICH ROCK', 'RICHVEIN', 'RICH ORE', N.K_BELT, MDL_ROCK, 0, N.IA_SALVAGE),
+    # (24.4.5) its MODEL is the record's seed's low byte (the step's MS_MODEL),
+    # not this column's: the wreck stands for it in the tables
+    K_MSN:        ('MISSION', 'MISSION', 'MISSION', N.K_WRECK, MDL_WRECK, 0, N.IA_NONE),
 }
 NKIND = len(KINDS)
-assert sorted(KINDS) == list(range(1, NKIND + 1))
+NGEN = K_RICH           # the GENERATED kinds 1..NGEN: the weights, the tilt, the
+#                         digest, the words (SI_NKIND); K_MSN past them
+assert sorted(KINDS) == list(range(1, NKIND + 1)) and NGEN == NKIND - 1
 assert all(len(v[1]) <= 8 for v in KINDS.values())
 # the short scan's THREAT word (22.3): what the map says of the place
 THREAT = {K_CIVILIAN: 'NONE', K_DISCUSSION: 'LOW', K_FIGHT: 'HIGH', K_SALVAGE: 'LOW',
           K_MINE: 'LOW', K_DISTRESS: 'UNKNOWN', K_DERELICT: 'UNKNOWN', K_FUEL: 'LOW',
-          K_STASH: 'UNKNOWN', K_DEPOT: 'NONE', K_RICH: 'LOW'}
+          K_STASH: 'UNKNOWN', K_DEPOT: 'NONE', K_RICH: 'LOW', K_MSN: 'UNKNOWN'}
 THREAT_WORDS = ['NONE', 'LOW', 'UNKNOWN', 'HIGH']
 # a kind IN WORDS (the joining of INTEL and SITES, 21.15.6, 22.14): the list
 # name with its space - the galaxy map's INTEL page line 3 and the talk's
@@ -62,9 +69,10 @@ WORDS = {K_CIVILIAN: 'TRAFFIC', K_DISCUSSION: 'CONTACT', K_FIGHT: 'HOSTILES',
          K_SALVAGE: 'WRECKAGE', K_MINE: 'ORE SEAM', K_DISTRESS: 'DISTRESS',
          K_DERELICT: 'DERELICT', K_FUEL: 'FUEL DUMP', K_STASH: 'STASH', K_DEPOT: 'STORES',
          K_RICH: 'RICH VEIN'}
-assert sorted(WORDS) == sorted(KINDS) and max(len(w) for w in WORDS.values()) <= 9
+assert sorted(WORDS) == list(range(1, NGEN + 1)) and max(len(w) for w in WORDS.values()) <= 9
 # a kind as a talk writes it (`site FUEL_CACHE near 2`): its name, '_' for a space
-TALKNAMES = {v[0].replace(' ', '_'): k for k, v in KINDS.items()}
+# (a MISSION SITE is a mission's alone: no talk names it)
+TALKNAMES = {v[0].replace(' ', '_'): k for k, v in KINDS.items() if k <= NGEN}
 # the kinds whose arrival opens a TALK (22.10): their talks, STORY topic
 TALK_OF = {K_DISCUSSION: 'SITECON', K_DISTRESS: 'SITEDIS', K_FUEL: 'SITEFUE',
            K_STASH: 'SITESTA', K_DEPOT: 'SITEDEP', K_CIVILIAN: 'SITECIV'}
@@ -108,7 +116,7 @@ FUEL_TILT = (4, 4, 2, 2, 0, 0, 0, 0)
 KIND_TRIES = 4
 F_SCW = 3               # rrfac SCALLYWAGS: a STASH's holder
 for _w in SITE_W:
-    assert sum(_w) == 64 and len(_w) == NKIND
+    assert sum(_w) == 64 and len(_w) == NGEN
 assert all(sum(_w) + max(sum(t.values()) for t in SITE_TILT.values()) + max(FUEL_TILT) < 256
            for _w in SITE_W)
 
@@ -316,7 +324,8 @@ def known_words(run, node, cap=48):
     than once, as many as the line holds (an entry begun at most at cell
     `cap`) -> the line"""
     from collections import Counter
-    c = Counter(s[1] for s in list_sites(run, node) if s[2] in (ST_KNOWN, ST_VISITED))
+    c = Counter(s[1] for s in list_sites(run, node)
+                if s[2] in (ST_KNOWN, ST_VISITED) and s[1] <= NGEN)    # (no K_MSN)
     t = 'SITES  '
     if not c:
         return t + 'NONE KNOWN'
@@ -442,6 +451,8 @@ def site_poi(rec, kind, sid, faction, seed, pos, idx):
         model, r, form = DERELICT_MODEL[v], N.DERELICT_R, N.FORM_DERELICT | v << N.FORM_VSH
     elif kind == K_RICH:
         r, form = N.ROCKS_R, N.FORM_ROCKS
+    elif kind == K_MSN:
+        model = seed & 0xFF             # (24.4.5) the step's MS_MODEL
     x, y, z = pos
     return struct.pack('<hhbBHBBBBBBBB', x, y, z, pk, r, model, kind, faction, sid, ia, 0xFF, idx,
                        form)
@@ -592,17 +603,18 @@ def census(ngal=30, quiet=False):
                 by_tier[nd['tier']][s['kind']] += 1
     if not quiet:
         print('rrsite census: %d galaxies, %d nodes' % (ngal, nodes))
-        print('tier  nodes  sites/system (0 1 2 3)   ' + ' '.join('%-8s' % KINDS[k][1] for k in KINDS))
+        gk = range(1, NGEN + 1)         # (the generated kinds: K_MSN is a mission's)
+        print('tier  nodes  sites/system (0 1 2 3)   ' + ' '.join('%-8s' % KINDS[k][1] for k in gk))
         tot = Counter()
         for t in sorted(per_sys):
             nn = sum(per_sys[t].values())
             print('%4d  %5d  %-22s %s' % (t, nn, ' '.join('%3d' % per_sys[t][c] for c in range(4)),
-                                         ' '.join('%-8d' % by_tier[t][k] for k in KINDS)))
+                                         ' '.join('%-8d' % by_tier[t][k] for k in gk)))
             tot.update(by_tier[t])
         allsites = sum(tot.values())
         print('all   %5d  %.2f a system           %s' % (nodes, allsites / nodes,
-                                                       ' '.join('%-8d' % tot[k] for k in KINDS)))
-        hv = sum(tot[k] for k in KINDS if k >= HV_FIRST)
+                                                       ' '.join('%-8d' % tot[k] for k in gk)))
+        hv = sum(tot[k] for k in gk if k >= HV_FIRST)
         print('high value %d of %d (%.0f%%); fuel caches %d (%.1f a galaxy)' % (
             hv, allsites, 100.0 * hv / allsites, tot[K_FUEL], tot[K_FUEL] / ngal))
     return by_tier, per_sys
@@ -624,7 +636,8 @@ def emit(d):
     import rrmodel as RM            # (P1: no site names an empty PROPS row)
     RM.refuse_empty({v[4] for v in KINDS.values()} | set(DERELICT_MODEL), "the sites' kinds")
     L = ['; rrsitet.inc - GENERATED by tools/rrsite.py --emit (REGULUS-SPEC 22). Never edit.']
-    for k, v in (('SI_SALT', SITE_SALT), ('SI_NKIND', NKIND), ('SI_GENMAX', GEN_MAX),
+    for k, v in (('SI_SALT', SITE_SALT), ('SI_NKIND', NGEN), ('SI_MSN', K_MSN),
+                 ('SI_GENMAX', GEN_MAX),
                  ('SI_RTN', RT_N), ('SI_RTB', RT_BYTES), ('SI_GENB', GEN_BYTES),
                  ('SI_TABLE', TABLE_BYTES), ('SI_TRIES', KIND_TRIES), ('SI_OFF', SITE_OFF),
                  ('SI_PTRIES', SITE_TRIES), ('SI_TURN', SITE_TURN), ('SI_FUEL', K_FUEL),
@@ -641,7 +654,8 @@ def emit(d):
     L.append(_db('si_bandt', BAND_OF_TIER))
     L.append(_db('si_ncum', [c for row in SITE_N for c in row]))
     L.append(_db('si_w', [c for row in SITE_W for c in row]))
-    L.append(_db('si_tilt', [SITE_TILT.get(f, {}).get(k, 0) for f in range(1, 7) for k in KINDS]))
+    L.append(_db('si_tilt', [SITE_TILT.get(f, {}).get(k, 0) for f in range(1, 7)
+                             for k in range(1, NGEN + 1)]))
     L.append(_db('si_ftilt', FUEL_TILT))
     L.append(_db('si_kpoi', [KINDS[k][3] for k in KINDS]))
     L.append(_db('si_kmdl', [KINDS[k][4] for k in KINDS]))
@@ -653,7 +667,7 @@ def emit(d):
     L.append('%endif')
     L.append('%ifdef SI_WORDS')
     L.append('si_iwords:                  ; (22.14) a kind in words, NUL-ended, by kind')
-    for k in KINDS:
+    for k in sorted(WORDS):
         L.append("            db '%s', 0" % WORDS[k])
     L.append('%endif')
     L.append('%ifdef SI_SCR')
@@ -715,6 +729,16 @@ def selfcheck():
         add(r2, k % len(g['nodes']), 1 + k // len(g['nodes']), 1, 0, k)
         k += 1
     check(add(r2, 0, K_RICH, 1, 0, 1) is None, 'the table full')
+    # (24.4.5) a MISSION SITE: shown as a WRECK whose model is its seed's low
+    # byte, no salvage; never a talk's kind, never on the INTEL page's line 3
+    r4 = bytearray(run)
+    sid = add(r4, home, K_MSN, 2, 3, 0x9A1C)
+    sy = G.system_bytes(G.generate(G.node_context(g, home)))
+    r5, _, _ = enter(r4, sy, home)
+    p = rec_poi(r5, r5[3] - 1)
+    check(p[5] == N.K_WRECK and p[8] == 0x1C and p[9] == K_MSN and p[11] == sid
+          and p[12] == N.IA_NONE and rec_name(r5, r5[3] - 1) == 'MISSION', 'a mission site\'s POI')
+    check('MISSION' not in TALKNAMES and 'MISSION' not in known_words(r4, home), 'a mission\'s own')
     # the append: every generated system of 6 galaxies takes its sites
     shown = noroom = noplace = 0
     for gs in range(1, 7):

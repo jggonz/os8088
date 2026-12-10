@@ -378,7 +378,7 @@ MSNS = (
     dict(name="AUDITOR'S BAGS", type='CHAIN', givers=8, facs=1 << 0, tlo=1, thi=7, weight=12,
          limit=6, scope=1, offer='MG2OFFER', v0=600, v1=250, steps=[
              dict(kind=0, where='near 2', mflags=1, model=51, talk='MG2BARGE', atonce=True,
-                  places=_PC(N.K_BELT, N.K_WRECK, N.K_PLANET)),   # (24.4.5: ANY of these until SK_MSN)
+                  places=_PC(N.K_BELT, N.K_WRECK, N.K_PLANET)),   # (24.4.5: ANY of these when the site table is full)
              dict(kind=0, where='giver', places=_PC(N.K_GATE), mflags=2 | 8, spawn=SP_HOLD,
                   sfac=0xFF, talk='MG2LOCAL', v1=180, atonce=True),
              dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG2HOME'),
@@ -391,7 +391,7 @@ MSNS = (
     dict(name="THE DRY FEAST", type='REFUEL', givers=8, facs=1 << 5, tlo=0, thi=7, weight=24,
          limit=4, scope=1 | 2, offer='MG4OFFER', v0=150, v1=2, steps=[
              dict(kind=0, where='near 1', mflags=1, model=28, talk='MG4TANK', atonce=True,
-                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA)),   # (24.4.5: ANY of these until SK_MSN)
+                  places=_PC(N.K_SUN, N.K_PLANET, N.K_NEBULA)),   # (24.4.5: ANY of these when the site table is full)
              dict(kind=0xFF, where='giver dock', places=_PC(N.K_STATION), talk='MG4HALL')]),
     dict(name="PREFERRED CLIENT", type='CHAIN', givers=0, facs=0, tlo=1, thi=7, weight=0,
          limit=5, scope=1, offer=None, v0=500, v1=300, steps=[

@@ -135,7 +135,7 @@ def mixed(blk, g, rnd):
         for k in range(len(S.gen_sites(run, i))):
             run[o] |= rnd.choice((0, 0, 0, 1, 2, 3)) << (2 * k)
     for _ in range(rnd.randrange(0, 7)):
-        nd, kind = rnd.randrange(nn), rnd.randrange(1, S.NKIND + 1)
+        nd, kind = rnd.randrange(nn), rnd.randrange(1, S.NGEN + 1)
         S.add(run, nd, kind, S.site_faction(run, nd, kind), 0, rnd.randrange(65536),
               rnd.choice((S.ST_HIDDEN, S.ST_HIDDEN, S.ST_KNOWN, S.ST_VISITED)))
     struct.pack_into("<32H", run, SDIG, *S.digest(run))
@@ -271,7 +271,7 @@ def sites(stn, seeds, rnd):
             intel = [rnd.choice((0, 1, 2, 3)) for _ in range(32)]
             for w in WHERES:
                 where = G.intel_where(w)
-                kind = rnd.randrange(1, S.NKIND + 1)
+                kind = rnd.randrange(1, S.NGEN + 1)
                 known = rnd.choice((0, 0x80))
                 put(stn, run, here, visited, intel)
                 stn.mu.mem_write((MOD << 4) + stn.L["st_s_tlrn"], b"\0")
