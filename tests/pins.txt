@@ -75,6 +75,9 @@ D apps/snddiag/sdlab.inc sl_buf       # the DMA lab's low buffer (SPEC.md
 D apps/snddiag/sdlab.inc sl_buf+2     # ...and its high one, claimed from the
                                          # top on purpose: the 8237 reads it in
                                          # the HIGHMEM run; freed with the other
+D apps/doom/doom.asm dm_rseg            # DOOM's sound ring (SPEC.md 141.6.2): the
+                                         # card's DMA reads it while the stream is
+                                         # open; HC_SND_CLOSE frees it
 D kernel/diskops.inc MEM_K_CLONE         # the disk cloner's buffer: the int 13h
                                          # target for the whole of one clone,
                                          # freed at its end
@@ -648,6 +651,13 @@ X apps/waverack/wrrec.inc wc_useg+bx   # a take's staging units, which the
                                          # while the UI writes the full ones: a
                                          # move needs the worker parked; held for
                                          # one take
+C apps/thewire/thewire.asm @wr_cfgload   # the cold module's sector buffer
+                                         # (SPEC.md 92.17.1): claimed and freed
+                                         # inside wr_cfgload at the first wake,
+                                         # pinned across the one raw
+                                         # OSAPI_FILE_READ_AT whose ES:BX it is
+                                         # and the copy into the bss; every
+                                         # path past the claim frees it
 
 # --- packages: bucket N - pinned with no valid reason yet (the backlog) --------
 

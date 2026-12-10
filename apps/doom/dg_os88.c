@@ -281,6 +281,7 @@ void DG_DrawFrame(void)
         for (int y = 0; y < 200; y++) {
             int row_m = (y & 3) << 2;
             const uint8_t *srow = src + y * 320;
+            if ((y & 63) == 63) os88_audio_poll();  /* SPEC.md 141.6.4 */
             for (int x = 0; x < 320; x += 2) {
                 uint8_t p0 = vga4_dith[srow[x]][row_m + (x & 3)];
                 uint8_t p1 = vga4_dith[srow[x + 1]][row_m + ((x + 1) & 3)];
@@ -293,6 +294,7 @@ void DG_DrawFrame(void)
         for (int y = 0; y < 200; y++) {
             int row_m = (y & 3) << 2;
             const uint8_t *srow = src + y * 320;
+            if ((y & 63) == 63) os88_audio_poll();  /* SPEC.md 141.6.4 */
             for (int x = 0; x < 320; x += 8) {
                 uint8_t b = 0;
                 for (int k = 0; k < 8; k++) {
@@ -315,10 +317,12 @@ void DG_DrawFrame(void)
 void DG_SleepMs(uint32_t ms)
 {
     os88_hostcall(HC_YIELD, ms, 0, 0);
+    os88_audio_poll();              /* TryRunTics' wait feeds the sound (141.6.4) */
 }
 
 uint32_t DG_GetTicksMs(void)
 {
+    os88_audio_poll();              /* the game loop's clock reads (141.6.4) */
     return os88_hostcall(HC_GET_TICKS_MS, 0, 0, 0);
 }
 

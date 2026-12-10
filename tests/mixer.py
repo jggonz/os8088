@@ -307,7 +307,7 @@ def session(ui,adapter,card=None):
         s.wait(lambda:p.rb('mx_balance')>50,'stereo balance moves toward the right')
         check(s.crop(mark)==bytes([1])*64,'changing mouse focus erases the old Level marker')
         a=p.rw('mx_pair');check((a&255)<(a>>8),'hardware readback preserves independent stereo')
-        s.click(x0+32,y0+14+7*13+4)
+        s.click(x0+32,y0+14+7*12+4)          # MX_PITCH 12 (apps/mixer)
         s.wait(lambda:p.rb('mx_sel')==7,'Bass source selected')
         check(p.rb('mx_flags')&2,'tone controls identify their cut/boost semantics')
     else:

@@ -4798,6 +4798,7 @@ $(shell mkdir -p $(BUILD); \
 $(BUILD)/saver.bin: drivers/saver/saver.asm drivers/saver/svcube.inc \
                     drivers/saver/svstars.inc drivers/saver/svshape.inc \
                     drivers/saver/svfish.inc drivers/saver/svcoffee.inc \
+                    drivers/saver/svrain.inc drivers/saver/svmatrix.inc \
                     drivers/saver/svcfg.inc \
                     apps/wire/wiresin.inc drivers/os88drv.inc apps/os88api.inc \
                     apps/os88ui.inc apps/os88gfx.inc \
@@ -6569,6 +6570,27 @@ $(BUILD)/thewirexms.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(S
 $(BUILD)/thewiredata.img: tools/os88disk.py Makefile | $(BUILD)
 	python3 tools/os88disk.py -o $@ --size 1440 --spc 4 \
 		--folder MEDIA --folder SYSTEM/APPDATA
+
+# WIRESHORTTEST: tests/wireshort.py's hard disk (SPEC.md 92.17). The shortcut
+# question is asked only after an Add to Disk onto a FIXED volume, so the
+# machine boots one (brkeep.img's shape): the system, thewiretest's SYSTEM.CFG
+# (ETHER.DRV and the RAM disk) and WIRE.CFG, and THEWIRE.O88 in SYSTEM/ where
+# the desktop zone launches it from (SPEC.md 26.7). B: is a copy of
+# thewiredata.img, the floppy the same row installs to and is NOT asked about.
+$(BUILD)/wireshort.img: $(BUILD)/mbr.bin $(BUILD)/boothd.bin $(KERNFILE) \
+                        $(DRIVERS) $(BUILD)/wirecfg/SYSTEM.CFG \
+                        $(BUILD)/wirecfg/WIRE.CFG $(BUILD)/thewire.o88 \
+                        tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --hdd \
+	    --mbr $(BUILD)/mbr.bin --boot $(BUILD)/boothd.bin \
+	    --kernel $(KERNFILE) \
+	    $(DRIVERS) $(BUILD)/wirecfg/SYSTEM.CFG SYSTEM:$(BUILD)/thewire.o88 \
+	    SYSTEM/APPDATA:$(BUILD)/wirecfg/WIRE.CFG
+	@python3 tools/os88disk.py --verify-hdd $@
+
+.PHONY: wireshorttest
+wireshorttest: $(BUILD)/wireshort.img $(BUILD)/thewiredata.img
+	@echo "wireshorttest: build/wireshort.img - run it with: python3 tests/wireshort.py"
 
 .PHONY: thewiretest
 # $(BUILD)/mseg.o88 is a PREREQUISITE and not an artefact of the disk: the
@@ -9770,14 +9792,26 @@ doscom: $(BUILD)/dostype360.img $(BUILD)/doscom360.img $(BUILD)/dosexe360.img $(
 $(BUILD)/thewire.bin: apps/thewire/thewire.asm apps/thewire/wrhttp.inc \
                       apps/thewire/wrarc.inc apps/thewire/wrtxt.inc \
                       apps/thewire/wcat.inc apps/thewire/warc.inc \
+                      apps/thewire/wrsc.inc apps/os88parts.inc \
+                      apps/os88partsbody.inc \
                       apps/os88api.inc apps/os88ui.inc apps/os88sock.inc \
                       drivers/net/netpkg.inc drivers/ramdisk/rdpkg.inc \
                       drivers/ramdisk/rdabi.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/thewire/ -I drivers/net/ -I drivers/ramdisk/ -o $@ apps/thewire/thewire.asm
 	@echo "thewire: $(call FILESIZE,$@) bytes"
 
-$(BUILD)/thewire.o88: $(BUILD)/thewire.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
-	$(OS88PKGB) $(BUILD)/thewire.bin -o $@
+# THEWIRE.O88 IS A PARTED PACKAGE (SPEC.md 92.17, 20.12): os88ovl.py cuts
+# .modc - the cold module, WIRE.CFG's walk and the shortcut question - off the
+# end at the image size the header records, and it goes back in as the
+# package's own part 0, which wr_cfgload reads into the bss itself (OP_SELF:
+# the standard carries no code for it). Named thewire.mod.bin and not *.OVL
+# for sheet.o88's reason (tests/unit/t_noovl.py).
+$(BUILD)/thewire.o88: $(BUILD)/thewire.bin tools/os88ovl.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	python3 tools/os88ovl.py $(BUILD)/thewire.bin -o $(BUILD)/thewire.mod.bin \
+		--trim $(BUILD)/thewire.trim.bin
+	$(OS88PKGB) $(BUILD)/thewire.trim.bin -o $@ --part $(BUILD)/thewire.mod.bin
+
+$(BUILD)/thewire.mod.bin: $(BUILD)/thewire.o88 ;
 
 # THE FTP SERVER (SPEC.md 77) - the first
 # thing here that SERVES. Same include set as Telnet's for the same reason:
@@ -16127,7 +16161,19 @@ VIDDEMO_IMGS := $(foreach a,$(VIDDEMO_ADAPTERS),$(BUILD)/VIDDEMO-$(shell echo $(
 # install 10 clusters past the ST11R volume, and the 5150 the disk is for
 # has no network card. Its page in MEDIA goes with it - nothing else on the
 # disk opens a .HTM.
-VIDDEMO_CGA_OMIT = APPS:$(BUILD)/browser.o88 MEDIA:$(ZDATA)/BROWSER.HTM
+# ...AND WHAT AN 8088 WITH CGA CANNOT USE (2026-12-08, the owner's): the
+# derived install had grown 19 clusters past the volume again. These are
+# SYS360OMITDRV's drivers (SPEC.md 24.3.1.6) less JOYSTICK.DRV - a 5150 can
+# have a game port - and free 20: the CD-ROM's 16-bit port, the HMA and RAM
+# above 1MB, and the wide Control Panel and VESA, which want a VGA.
+# ...AND ROBOTCHESS (2026-12-09, the owner's): its Sound Blaster effects bank
+# (SPEC.md 142.6) took it from 28 clusters to 39 and the derived install to
+# 15,902 of the volume's 15,891. Its own disk, games2-360.img, small720.img,
+# megaapps.img and the live media carry it; this frees 39 and leaves 28.
+VIDDEMO_CGA_OMIT = APPS:$(BUILD)/browser.o88 MEDIA:$(ZDATA)/BROWSER.HTM \
+                   $(BUILD)/cdrom.drv $(HMAIMG) $(BUILD)/xmem.drv \
+                   $(KMODDIR)/cpwide.drv $(BUILD)/vesa.drv \
+                   GAMES:$(BUILD)/roboches.o88
 # The built-in wallpapers ($(SYSWALLARGS), SPEC.md 136.3) ride it as the
 # system disks carry them: the kernel here is kern_big with WALL.DRV, and
 # without them the Wallpaper page's gallery offers None alone.
@@ -17175,13 +17221,16 @@ $(BUILD)/small360.img: KMODDIR := $(SMALLDIR)
 smallsub:
 	@$(MAKE) BUILD=$(SMALLDIR) KERN_SMALL=1 $(SMALLDIR)/boot360.bin $(SMALLDIR)/boot.bin
 
+# RobotChess (SPEC.md 142.4) is off kern_small's 360KB system disk: its 13
+# clusters took it to 357 of 354 (2026-12-07). small720 and games360 carry it.
+SMALLGAMES_360 = $(filter-out $(BUILD)/roboches.o88,$(SMALLGAMES))
 $(BUILD)/small360.img: $(SMALLDRIVERS) $(SMALLSYSAPPS) $(SMALLSTIKAPPS) $(SMALLPKGS) \
-                       $$(SMALLTOOLS) $$(SMALLGAMES) $$(SMALLDATA_360) \
+                       $$(SMALLTOOLS) $$(SMALLGAMES_360) $$(SMALLDATA_360) \
                        $(SYSDOC) tools/os88disk.py | smallsub
 	python3 tools/os88disk.py --fatcap 2 --kern-small -o $@ --size 360 \
 		--boot $(SMALLDIR)/boot360.bin --kernel $(SMALLDIR)/$(KERNNAME) \
 		$(SMALLDRIVERS) $(SMALLMODS) $(SMALLSYSAPPSARGS) $(SMALLSTIKARGS) \
-		$(SMALLAPPSARGS) $(addprefix GAMES:,$(SMALLGAMES)) \
+		$(SMALLAPPSARGS) $(addprefix GAMES:,$(SMALLGAMES_360)) \
 		$(addprefix MEDIA:,$(SMALLDATA_360)) \
 		$(SYSDOC) $(MEDIAFOLDER) $(APPDATAFOLDER)
 	@echo "small: $@ - kern_small on 360KB. Pair it with"
@@ -18806,7 +18855,7 @@ APPS_GAMES := $(BUILD)/wireball.o88 $(BUILD)/wireflet.o88 $(BUILD)/arkanoid.o88 
               $(BUILD)/mines.o88 $(BUILD)/skies.o88 $(BUILD)/dotdel.o88 \
               $(BUILD)/missile.o88 $(BUILD)/solitair.o88 $(BUILD)/tamegram.o88 \
               $(BUILD)/pxstein.o88 $(BUILD)/gorillas.o88 \
-              $(DM_SHIP) $(BUILD)/isotron.o88
+              $(DM_SHIP) $(BUILD)/isotron.o88 $(BUILD)/roboches.o88
 
 # PIXELSTEIN 3D IS NOT ON apps360.img (SPEC.md 97.9, 24.6.1's dated
 # decision, taken 2026-09-13): that geometry sat at 313 of 354 clusters and
@@ -18852,7 +18901,7 @@ APPS_GAMES := $(BUILD)/wireball.o88 $(BUILD)/wireflet.o88 $(BUILD)/arkanoid.o88 
 # parts of the one file. games360.img carries it with the other games.
 APPS_GAMES_360 := $(filter-out $(BUILD)/pxstein.o88 $(BUILD)/gorillas.o88 \
                     $(BUILD)/dotdel.o88 $(DM_SHIP) $(BUILD)/isotron.o88 \
-                    $(BUILD)/wireflet.o88 $(BUILD)/missile.o88,$(APPS_GAMES))
+                    $(BUILD)/wireflet.o88 $(BUILD)/missile.o88 $(BUILD)/roboches.o88,$(APPS_GAMES))
 
 # The CORE PACKAGES (SPEC.md 24.3) are a SECOND copy on the system disk and
 # never a move, so the two lists above are unchanged and still carry every
@@ -19454,13 +19503,19 @@ APPSARGS := $(addprefix APPS:,$(APPS_TOOLS)) \
 # and put this disk 20 clusters over. The 720KB system disk carried it until
 # 2026-11-14, when 1.8 took it past that disk's room too (SYS720OMIT): no
 # primary 720KB disk carries it now, and The Wire fetches it.
+# ...AND ROBOTCHESS IS NOT ON IT (SPEC.md 142.4, 24.6.1's rule, dated
+# 2026-12-08): its XT speed pass (142.1.2) grew it by 2.7 KB, from 53 clusters
+# to 55, and put this disk at 714 of 713. more720.img had 1 cluster free.
+# games2-360.img, `make robochesdisk`'s 720KB floppy and the live media carry it,
+# as they do for the 1.44MB and 1.2MB geometries.
 APPS720 := $(filter-out $(BUILD)/pixel.o88 $(BUILD)/xtmp3.o88 $(BUILD)/waverack.o88 \
-             $(BUILD)/browser.o88 \
+             $(BUILD)/browser.o88 $(BUILD)/roboches.o88 \
              $(RDG_SHIP) $(RDG_DEMO) $(WA_SHIP),$(APPS))
 APPSARGS720 := $(filter-out $(MIDISONGARGS) $(LOGOVIDARG) \
                  APPS:$(BUILD)/pixel.o88 APPS:$(BUILD)/xtmp3.o88 \
                  APPS:$(BUILD)/waverack.o88 APPS:$(BUILD)/browser.o88 \
                  GAMES:$(RDG_SHIP) GAMES:$(WA_SHIP) MEDIA:$(RDG_DEMO) \
+                 GAMES:$(BUILD)/roboches.o88 \
                  $(addprefix GAMES:,$(DM_SHIP)),$(APPSARGS))
 # ...AND THE VIDEO SAMPLE GOES, which is 101 of this geometry's 713 clusters -
 # the single largest thing on the disk, bigger than SHEET and its chart module
@@ -19553,6 +19608,13 @@ APPSARGS144 := $(filter-out $(APPDATAFOLDER),$(APPSARGS)) \
 # together, as the 720KB disk's are.
 APPS120 := $(filter-out $(BUILD)/xtmp3.o88,$(APPS))
 APPSARGS120 := $(filter-out APPS:$(BUILD)/xtmp3.o88,$(APPSARGS))
+# ROBOTCHESS (SPEC.md 142.4) IS NOT ON THE 1.44MB OR 1.2MB APPS DISK (24.6.1's
+# dated decision, 2026-12-07): with main at dff76b0dc they had no room for its
+# 25 / 13 clusters (2870 of 2847, 2386 of 2371). games360.img, the other
+# geometries' disks and `make robochesdisk` carry it.
+APPS120 := $(filter-out $(BUILD)/roboches.o88,$(APPS120))
+APPSARGS120 := $(filter-out GAMES:$(BUILD)/roboches.o88,$(APPSARGS120))
+APPSARGS144 := $(filter-out GAMES:$(BUILD)/roboches.o88,$(APPSARGS144))
 $(APPSIMG): $(APPS) $(XTMP3MP3) $(LOGOVID) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 $(APPSARGS144)
 
@@ -19604,7 +19666,11 @@ MEGAAPPSARGS144 = $(filter-out $(APPDATAFOLDER) APPS:$(MEGAAPPDIR)/xtmp3.o88,$(M
 # os8088.v88 is 107 of them, and APPSARGS720's precedent is exactly this one -
 # the sample goes, the PLAYER stays - a decision with a date on it (SPEC.md
 # 24.6.1), not a property of the file. megaapps.img (1.44MB) still carries it.
-MEGAAPPSARGS120 = $(filter-out $(LOGOVIDARG),$(MEGAAPPSARGS144))
+# ...AND ROBOTCHESS IS NOT ON IT (SPEC.md 142.4, 2026-12-08): the disk was
+# exactly full (2,371 of 2,371) when the Sound Blaster effects bank (142.6)
+# grew ROBOCHES.O88 by 22 KB. megaapps.img (1.44MB), the live media and
+# `make robochesdisk` carry it for kern_mega.
+MEGAAPPSARGS120 = $(filter-out $(LOGOVIDARG) GAMES:%/roboches.o88,$(MEGAAPPSARGS144))
 $(BUILD)/megaapps.img: $(MEGAPKGS) $(MEGAAPPS) $(LOGOVID) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 $(MEGAAPPSARGS144)
 	@echo "megaapps: $@ - pair it with build/mega.img (\`make mega\`)"
@@ -19789,8 +19855,15 @@ NETWORKARGS360 := $(NETWORK_PKGS) \
 # put in MEDIA/ - no game here reads a document - and the folder is made
 # anyway, because a Save As from a game that wants to write a replay or a
 # board must land somewhere that exists (SPEC.md 38.10).
-GAMES360 := $(APPS_GAMES)
-GAMESARGS360 := $(APPS_GAMES) $(MEDIAFOLDER) $(APPDATAFOLDER)
+#
+# ...EXCEPT ROBOTCHESS (SPEC.md 142.4, 24.6.1's rule, the owner's decision of
+# 2026-12-08): its Sound Blaster effects bank (142.6) grew it from 56 KB to
+# 78 KB, 55 clusters to 78, and this disk had 11 free. It went to
+# games2-360.img, below, which is where the next game too big for this one
+# goes.
+GAMES360_OMIT := $(BUILD)/roboches.o88
+GAMES360 := $(filter-out $(GAMES360_OMIT),$(APPS_GAMES))
+GAMESARGS360 := $(GAMES360) $(MEDIAFOLDER) $(APPDATAFOLDER)
 
 $(OFFICEIMG360): $(OFFICE360) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(OFFICEARGS360)
@@ -19806,7 +19879,7 @@ $(GAMESIMG360): $(GAMES360) tools/os88disk.py
 # games360.img has no room for, a category disk in every way - the packages
 # at the root, MEDIA/ and SYSTEM/APPDATA/ made. WireArena first (WA_SHIP,
 # above); the next game too big for games360 goes here rather than off it.
-GAMES2_PKGS := $(WA_SHIP)
+GAMES2_PKGS := $(WA_SHIP) $(GAMES360_OMIT)
 GAMES2360 := $(GAMES2_PKGS)
 GAMES2ARGS360 := $(GAMES2_PKGS) $(MEDIAFOLDER) $(APPDATAFOLDER)
 
@@ -20977,7 +21050,7 @@ imager:
 COMBO_DROP := $(BUILD)/artful.o88 $(BUILD)/texpad.o88 \
               $(BUILD)/tracker.o88 \
               $(BUILD)/sheet.o88 $(BUILD)/chart.o88 \
-              $(BUILD)/pxstein.o88 $(DM_SHIP) $(BUILD)/isotron.o88 \
+              $(BUILD)/pxstein.o88 $(DM_SHIP) $(BUILD)/isotron.o88 $(BUILD)/roboches.o88 \
               $(BUILD)/wirechat.o88 $(BUILD)/xtmp3.o88 $(BUILD)/waverack.o88
 COMBO_TOOLS := $(filter-out $(COMBO_DROP),$(APPS_TOOLS))
 COMBO_GAMES := $(filter-out $(COMBO_DROP),$(APPS_GAMES))
@@ -24300,12 +24373,14 @@ $(BUILD)/xmascga360.img: $(XMASCGADISKFILES) tools/os88disk.py Makefile
 DOOM_SRC  := $(BUILD)/doom-src/doomgeneric
 DOOM_WAD  := $(BUILD)/doom-wad/DOOM1.WAD
 DOOM_HOST := apps/doom/os88doom.h apps/doom/os88libc.c apps/doom/os88float.c apps/doom/dg_os88.c \
+             apps/doom/os88snd.c apps/doom/os88mus.c \
              $(wildcard apps/doom/libc/*.h apps/doom/libc/sys/*.h)
 
 $(MEGAAPPDIR)/doom.bin: apps/doom/doom.asm apps/doom/doomicon.inc \
                         apps/os88api.inc apps/os88fsxw.inc apps/os88rseq.inc \
-                        apps/os88alt.inc apps/os88ui.inc | $(MEGAAPPDIR)
-	nasm -f bin -w+error -DPKG_MEGA -I apps/ -I apps/doom/ -o $@ $<
+                        apps/os88alt.inc apps/os88ui.inc apps/os88pit.inc \
+                        drivers/sound/sndpkg.inc | $(MEGAAPPDIR)
+	nasm -f bin -w+error -DPKG_MEGA -I apps/ -I apps/doom/ -I drivers/sound/ -o $@ $<
 
 $(MEGAAPPDIR)/doom.o88: $(MEGAAPPDIR)/doom.bin tools/os88pkg.py $(PKGZSTAMP)
 	python3 tools/os88pkg.py --compress-if=lz4 $< -o $@
@@ -24334,24 +24409,123 @@ doom: $(MEGAAPPDIR)/doom.o88 $(BUILD)/doom32.bin
 	@cp -n vm/386sx-doom/nvr-seed/* vm/386sx-doom/nvr/ 2>/dev/null || true
 	$(BOX) -P vm/386sx-doom -N
 
-#> [Applications] doomhdd :: bootable kern_mega FAT16 hard-disk image with DOOM + Shareware DOOM1.WAD
-doomhdd: $(BUILD)/doomhdd.img
-$(BUILD)/doomhdd.img: KMODDIR := $(MEGADIR)
-$(BUILD)/doomhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/doom.o88 $(BUILD)/doom32.bin tools/os88disk.py
-	@if [ ! -f "$(DOOM_WAD)" ]; then \
-		tools/setup-doom.sh --wad --build-dir $(BUILD); \
-	fi
-	python3 tools/os88disk.py -o $@ --hdd \
+# A SYSTEM.CFG that wants SOUND.DRV (bit 0), megacdcfg's shape: the driver
+# attaches at boot where there is a card and finds nothing where there is
+# not, so DOOM has its sound on the test disk (SPEC.md 141.6.6)
+$(BUILD)/doomcfg/system.cfg: | $(BUILD)
+	@mkdir -p $(BUILD)/doomcfg
+	python3 -c "import sys; sys.stdout.buffer.write(b'O88CFG\0\0' + \
+	  (3).to_bytes(2,'little') + b'DW' + bytes([1,2]) + \
+	  (1).to_bytes(2,'little') + b'\0\0')" > $@
+
+DOOMHDD_ARGS = --hdd \
 		--mbr $(BUILD)/mbr.bin --boot $(MEGADIR)/boothd.sys \
 		--kernel $(MEGADIR)/kernel.sys \
 		$(MEGADRIVERS) \
 		SYSTEM:$(BUILD)/megak/apps/taskmgr.o88 \
+		$(BUILD)/doomcfg/system.cfg \
 		DOOM:$(MEGAAPPDIR)/doom.o88 \
 		DOOM:$(BUILD)/doom32.bin \
-		DOOM:$(DOOM_WAD) \
-		--folder SYSTEM/APPDATA
+		DOOM:$(DOOM_WAD)
+
+#> [Applications] doomhdd :: bootable kern_mega FAT16 hard-disk image with DOOM + Shareware DOOM1.WAD
+doomhdd: $(BUILD)/doomhdd.img
+$(BUILD)/doomhdd.img: KMODDIR := $(MEGADIR)
+$(BUILD)/doomhdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/doom.o88 $(BUILD)/doom32.bin $(BUILD)/doomcfg/system.cfg tools/os88disk.py
+	@if [ ! -f "$(DOOM_WAD)" ]; then \
+		tools/setup-doom.sh --wad --build-dir $(BUILD); \
+	fi
+	python3 tools/os88disk.py -o $@ $(DOOMHDD_ARGS) --folder SYSTEM/APPDATA
 	@python3 tools/os88disk.py --verify-hdd $@
 	@echo "doomhdd: $@ - boot with: qemu-system-i386 -m 16 -drive file=$@,format=raw,if=ide -boot c"
 
+# doomauto.img - doomhdd.img with DOOM in AUTOSTRT, so the machine boots into
+# it with nobody at it: row `doomsound`'s disk and the sound capture's
+# (tests/doomsound.py, SPEC.md 141.6.6). Not a release image
+$(BUILD)/doomlnk/DOOM.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(BUILD)/doomlnk
+	python3 tools/os88lnk.py $@ 'DOOM\DOOM.O88'
+
+doomauto: $(BUILD)/doomauto.img
+$(BUILD)/doomauto.img: KMODDIR := $(MEGADIR)
+$(BUILD)/doomauto.img: $(BUILD)/doomhdd.img $(BUILD)/doomlnk/DOOM.LNK
+	python3 tools/os88disk.py -o $@ $(DOOMHDD_ARGS) AUTOSTRT:$(BUILD)/doomlnk/DOOM.LNK \
+		--folder SYSTEM/APPDATA
+	@python3 tools/os88disk.py --verify-hdd $@
+
+# The engine's corresponding source (GPLv2), which a release that ships
+# doomhdd.img carries beside it as PROGRAMS/DOOM/DOOMSRC.ZIP: the pinned
+# doomgeneric commit setup-doom.sh fetched, exactly as `git archive` writes
+# it, so the same commit packs to the same bytes. The os8088 side of DOOM is
+# apps/doom/ in this repository.
+$(BUILD)/doomsrc.zip: $(BUILD)/doom32.bin
+	git -C $(BUILD)/doom-src archive --format=zip --prefix=doomgeneric/ -o $(abspath $@) HEAD
+doomhdd: $(BUILD)/doomsrc.zip
+
 .PHONY: doom doomhdd
 # ==== END DOOM ====
+
+# ==== ROBOTCHESS (SPEC.md 142) ====
+# Native 8086 animated black-and-white vector BattleChess. Ships through
+# APPS_GAMES; `robochesdisk` builds a standalone floppy in all four geometries.
+.PHONY: roboches robochesdisk
+# The robots' voices (SPEC.md 142.5, 143): the committed clips in
+# apps/roboches/voice/ packed into a speech bank - the package's one part - and
+# the SPK_* include naming its clips. `make robochesvoices` re-renders the clips
+# with eSpeak NG (the only step that needs it).
+RCVOX_SRC := apps/roboches/voice/voices.toml $(wildcard apps/roboches/voice/*.wav)
+$(BUILD)/rcvox.inc: $(RCVOX_SRC) tools/os88speak.py | $(BUILD)
+	python3 tools/os88speak.py pack apps/roboches/voice/voices.toml -o $(BUILD)/rcvox.bin --inc $@
+$(BUILD)/rcvox.bin: $(BUILD)/rcvox.inc
+	@test -f $@
+# ...and the Sound Blaster's effects (SPEC.md 142.6), the second part: the
+# committed clips in apps/roboches/sfx/ packed the same way, as SFX_*.
+# `make robochessfx` re-synthesizes them (tools/roboches_sfx.py, no deps).
+RCSFX_SRC := apps/roboches/sfx/sfx.toml $(wildcard apps/roboches/sfx/*.wav)
+$(BUILD)/rcsfx.inc: $(RCSFX_SRC) tools/os88speak.py | $(BUILD)
+	python3 tools/os88speak.py pack apps/roboches/sfx/sfx.toml -o $(BUILD)/rcsfx.bin --inc $@
+$(BUILD)/rcsfx.bin: $(BUILD)/rcsfx.inc
+	@test -f $@
+
+$(BUILD)/roboches.bin: apps/roboches/roboches.asm apps/roboches/rcboard.inc \
+                       apps/roboches/rcai.inc apps/roboches/rcvec.inc \
+                       apps/roboches/rcrobots.inc apps/roboches/rcdraw.inc \
+                       apps/os88api.inc apps/os88gfx.inc apps/os88ui.inc \
+                       apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc \
+                       apps/os88pcm.inc apps/os88speak.inc apps/os88sbmix.inc \
+                       apps/roboches/rcsound.inc $(BUILD)/rcvox.inc $(BUILD)/rcsfx.inc | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/roboches/ -I $(BUILD)/ -o $@ $<
+
+$(BUILD)/roboches.o88: $(BUILD)/roboches.bin $(BUILD)/rcvox.bin $(BUILD)/rcsfx.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $< -o $@ --part $(BUILD)/rcvox.bin --part $(BUILD)/rcsfx.bin --part-compress lz4
+
+#> [Applications] robochesvoices :: re-render RobotChess's robot voices with eSpeak NG (needs espeak-ng)
+robochesvoices:
+	python3 tools/os88speak.py render apps/roboches/voice/voices.toml
+.PHONY: robochesvoices
+
+#> [Applications] robochessfx :: re-synthesize RobotChess's Sound Blaster effects (tools/roboches_sfx.py)
+robochessfx:
+	python3 tools/roboches_sfx.py
+.PHONY: robochessfx
+
+#> [Applications] roboches :: RobotChess animated vector BattleChess (ROBOCHES.O88, SPEC.md 142)
+roboches: $(BUILD)/roboches.o88
+
+ROBOCHES_DISKFILES := $(BUILD)/roboches.o88 apps/roboches/README.md
+$(BUILD)/roboches.img: $(ROBOCHES_DISKFILES) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 $(ROBOCHES_DISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+$(BUILD)/roboches720.img: $(ROBOCHES_DISKFILES) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 720 $(ROBOCHES_DISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+$(BUILD)/roboches120.img: $(ROBOCHES_DISKFILES) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1200 $(ROBOCHES_DISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+$(BUILD)/roboches360.img: $(ROBOCHES_DISKFILES) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(ROBOCHES_DISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+
+#> [Applications] robochesdisk :: standalone RobotChess floppies (1.44MB / 720KB / 1.2MB / 360KB)
+robochesdisk: $(BUILD)/roboches.img $(BUILD)/roboches720.img $(BUILD)/roboches120.img $(BUILD)/roboches360.img
+# ==== END ROBOTCHESS ====

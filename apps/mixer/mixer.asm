@@ -29,6 +29,11 @@ mx_entry:
 mx_ret:
     ret
 
+MX_PITCH equ 12                 ; a channel row: 13 until Aux made ten
+%if 14 + MIX_NCHAN * MX_PITCH > 138
+  %error "the channel rows no longer fit above the divider's foot"
+%endif
+
 mx_org:
     mov bx, [mx_win]
     call OSAPI_WM_CONTENT
@@ -172,7 +177,7 @@ mx_row:                        ; AX=channel row; preserve no caller scratch
     mov bx, ax
     shl bx, 1
     mov si, [mx_names+bx]
-    mov bx, 13
+    mov bx, MX_PITCH           ; ten rows in the face's 126 pixels
     mul bx
     add ax, 14
     mov dx, ax
@@ -339,7 +344,7 @@ mx_click:
     sub dx, 14
     js .out
     mov ax, dx
-    mov bl, 13
+    mov bl, MX_PITCH
     div bl
     cmp al, MIX_NCHAN
     jae .out
@@ -650,6 +655,10 @@ mx_monotext: db 'Balance: mono',0
 mx_missing: db 'Mixer unavailable',0
 mx_load: db 'Load SOUND in Drivers',0
 mx_names: dw mx_master,mx_pcm,mx_fm,mx_cd,mx_line,mx_mic,mx_spk,mx_bass,mx_treble
+         dw mx_aux             ; 9: an ESS AudioDrive's AuxB (SPEC.md 34.15)
+%if ($ - mx_names) != MIX_NCHAN * 2
+  %error "mx_names names every channel MIX_NCHAN counts"
+%endif
 mx_master: db 'Master     ',0
 mx_pcm: db 'PCM        ',0
 mx_fm: db 'FM / MIDI  ',0
@@ -659,6 +668,7 @@ mx_mic: db 'Mic        ',0
 mx_spk: db 'PC Speaker ',0
 mx_bass: db 'Bass       ',0
 mx_treble: db 'Treble     ',0
+mx_aux: db 'Aux B      ',0
 mx_ablines:
     db 'Mixer',0,'Hardware source levels',0,'and stereo balance',0
     db 'Arrow keys: select / adjust',0,'Tab: level or balance',0

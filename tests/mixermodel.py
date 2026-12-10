@@ -7,8 +7,8 @@ independent of the driver's descriptors. Run only in the final soak union:
 
 SS differs from DS. Every mixer I/O must have interrupts masked. Each exposed
 source is checked at all 101 percentages, including asymmetric stereo, native
-quantization, invalid-write atomicity, omitted channels and exact detach
-restoration. Floating/stuck buses must refuse. A deliberately corrupted SB Pro
+quantization, invalid-write atomicity, omitted channels, and an unload that
+leaves the user's levels on the card. Floating/stuck buses must refuse. A deliberately corrupted SB Pro
 descriptor must fail, proving the oracle can reject broken driver code.
 """
 import re
@@ -171,10 +171,15 @@ def exercise(image,syms,kind,verbose=True):
             a=d.call(fn,ax=ch,cx=0x3232)
             assert a['cf'] and a['ax']==8
         assert c.reg==before and len(c.writes)==wc
-    d.call('mix_detach')
-    assert c.reg==c.initial,'detach failed to restore original registers'
+    # The unload - DOS mode's suspend is one (SPEC.md 51.11) - leaves the
+    # levels the user set on the card and writes no mixer register (34.15)
+    last=dict(c.reg);wc=len(c.writes)
+    d.put('drv_up',b'\1')
+    d.call('snd_detach')
+    assert c.reg==last and len(c.writes)==wc,'the unload changed the mixer'
+    assert c.reg!=c.initial,'the session left nothing to keep'
     assert d.call('mix_info')['cf']
-    if verbose: print(f'  CT{(1335,1345,1745)[kind-1]}: all sources, percentages, refusals, IF/stack, restore',flush=True)
+    if verbose: print(f'  CT{(1335,1345,1745)[kind-1]}: all sources, percentages, refusals, IF/stack, levels kept at unload',flush=True)
 
 
 def main():

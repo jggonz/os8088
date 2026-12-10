@@ -73,35 +73,36 @@ wr_afeed:
     push di
     push es
     mov bl, [wr_aph]
-    cmp bl, WAP_ENT
-    je .ent
-    cmp bl, WAP_BODY
-    je .body
-    cmp bl, WAP_HDR
-    jne .bad                        ; WAP_END: a byte after the last entry
-    mov di, [wr_acnt]               ; --- the file header, 32 bytes
-    mov [wr_ahdr + di], al
+    cmp bl, WAP_BODY                ; the BODY first: it is every byte but
+    je .body                        ; the 96 a stored entry's headers cost
+    ja .bad                         ; WAP_END: a byte after the last entry
+    mov di, [wr_acnt]               ; --- A HEADER, ONE ACCUMULATOR FOR BOTH
+    or bl, bl                       ; (92.15.1's list, taken for 92.16.9):
+    mov bx, wr_ahdr                 ; the file's 32 bytes at WAP_HDR...
+    mov cx, WARC_HDR
+    jz .acc
+    mov bx, wr_ehdr                 ; ...or an entry's 64 at WAP_ENT, and CL
+    mov cl, WARC_ENT                ; is which from here on
+.acc:
+    mov [bx+di], al
     inc di
+    cmp di, cx
+    jb .keep
+    xor di, di                      ; complete: the next header starts at 0,
+.keep:                              ; and XOR's CF = 0 falls through the jb
     mov [wr_acnt], di
-    cmp di, WARC_HDR
     jb .out
+    cmp cl, WARC_ENT
+    je .entck
     call wr_ahdrck
     jc .bad
-    mov word [wr_acnt], 0
     mov byte [wr_aph], WAP_ENT
     mov byte [wr_apw], WW_HDR       ; ...and the UI task owes us the claim
     jmp .pause                      ; before the first entry byte is stored
 
-.ent:
-    mov di, [wr_acnt]               ; --- one entry header, 64 bytes
-    mov [wr_ehdr + di], al
-    inc di
-    mov [wr_acnt], di
-    cmp di, WARC_ENT
-    jb .out
+.entck:
     call wr_aentck                  ; ...checked, and the counters set up
     jc .bad
-    mov word [wr_acnt], 0
     mov byte [wr_aph], WAP_BODY
     cmp word [wr_asto], 0
     jne .out
@@ -274,8 +275,9 @@ wr_aentck:
 .big:
     cmp byte [wr_ehdr + WA_METHOD], WAM_STORED
     jne .no                         ; --- 92.13.1: STORED, stored = unpacked,
-    cmp bx, WIRE_ARCMAX >> 16       ; below WIRE_ARCMAX - and past the claim,
-    jae .no                         ; which is how it got here
+    cmp bx, [wr_abmax]              ; below WIRE_*MAX - and past the claim,
+    jae .no                         ; which is how it got here. The bound is
+                                    ; the catalog's (wr_arcstart, 92.16.3)
     cmp ax, [wr_ehdr + WA_STORED]
     jne .no
     cmp bx, [wr_ehdr + WA_STORED + 2]
@@ -495,6 +497,9 @@ wr_lzb:
 ; -----------------------------------------------------------------------------
 wr_arcstart:
     call wr_sv                          ; AX..DI and ES, given back by the ret
+    mov al, [wr_sel+1]              ; the entry bound wr_aentck holds a big
+    call wr_arcmaxh                 ; entry to: the record's CATALOG decides
+    mov [wr_abmax], ax              ; it (SPEC.md 92.16.3)
     mov di, wr_fname                ; /wire/pkg/<STEM>.WPK
     mov si, wr_x_wpk
     call wr_stemput
@@ -519,12 +524,10 @@ wr_arcstart:
 wr_arcbase:
     call wr_sv                          ; AX..DI and ES, given back by the ret
     mov ax, [wr_ahdr + WA_MAXENT]   ; --- ONE claim for every entry in turn,
-    add ax, 15                      ; in PARAGRAPHS (SPEC.md 50.3.7). WA_MAXENT
-    mov cl, 4                       ; is 1..WIRE_FILEMAX by the check above,
-    shr ax, cl                      ; so this cannot carry or come out zero
-    xor cx, cx
-    mov bl, MEMP_CLAIM
-    call OSAPI_MEM_P                ; AX = the paragraphs GRANTED...
+    call wr_claim                   ; in PARAGRAPHS (SPEC.md 50.3.7). WA_MAXENT
+                                    ; is 1..WIRE_FILEMAX by the check above,
+                                    ; so this cannot carry or come out zero.
+                                    ; AX = the paragraphs GRANTED...
     jc .nomem
     mov cl, 4
     shl ax, cl                      ; ...and that is the capacity in BYTES,

@@ -1,9 +1,10 @@
 ; =============================================================================
 ; os8088 - SAVER.DRV: the animated screen saver (SPEC.md 79)
 ;
-; Four modes - a spinning cube that bounces, a starfield, geometric shapes
-; that draw and erase themselves, and sea life - plus the settings window
-; behind the Control Panel's Screen Saver button.
+; Eight modes - a spinning cube that bounces, a starfield, geometric shapes
+; that draw and erase themselves, sea life, flying coffee machines, rain,
+; wind and rain, and digital rain - plus the settings window behind the
+; Control Panel's Screen Saver button.
 ;
 ; THIS IS AN OVERLAY, NOT A DRIVER (SPEC.md 79.2, 41.12, 52.11). It has a
 ; driver's header, a driver's org 0, a driver's three-byte dispatcher and a
@@ -86,8 +87,11 @@ SS_M_STARS  equ 2
 SS_M_SHAPES equ 4
 SS_M_FISH   equ 8
 SS_M_COFFEE equ 16
-SS_M_ALL    equ 31
-SS_NMODE    equ 5
+SS_M_RAIN   equ 32
+SS_M_WIND   equ 64
+SS_M_MATRIX equ 128
+SS_M_ALL    equ 255
+SS_NMODE    equ 8
 
 ; --- the modes, as an index rather than a bit --------------------------------
 SV_CUBE     equ 0
@@ -95,6 +99,9 @@ SV_STARS    equ 1
 SV_SHAPES   equ 2
 SV_FISH     equ 3
 SV_COFFEE   equ 4
+SV_RAIN     equ 5
+SV_WIND     equ 6
+SV_MATRIX   equ 7
 SV_NONE     equ 0FFh
 
 ; --- logical inks (rule 4 in the header) -------------------------------------
@@ -469,7 +476,7 @@ sv_pick:
     xor al, al
 .got:
     mov [sv_mode], al
-    cbw                         ; AL is 0..3: AX = the mode, BX its table index
+    cbw                         ; AL is 0..7: AX = the mode, BX its table index
     add ax, ax
     push ax
     mov byte [sv_ival], SV_FTICK
@@ -530,7 +537,7 @@ sv_pick:
 ; read and the SET_COLOR are separable, and a second copy of the table read is
 ; exactly the thing this file must not grow.
 ;
-; The index is mode * 8 + column + ink, at most 3 * 8 + 4 + 3 = 31, so it is
+; The index is mode * 8 + column + ink, at most 7 * 8 + 4 + 3 = 63, so it is
 ; summed in a BYTE and looked up with `xlat`; AH is left as it was.
 ; -----------------------------------------------------------------------------
 sv_ink:
@@ -782,11 +789,13 @@ sv_rcb:     db 0
 sv_rx:      db 0                ; sv_rot3's two outputs
 sv_ry:      db 0
 
-%include "svcube.inc"           ; the five modes (SPEC.md 79.5)
+%include "svcube.inc"           ; the eight modes (SPEC.md 79.5)
 %include "svstars.inc"
 %include "svshape.inc"
 %include "svfish.inc"
 %include "svcoffee.inc"
+%include "svrain.inc"           ; rain, and wind and rain (79.5.13)
+%include "svmatrix.inc"         ; digital rain (79.5.14)
 ; The two shared SOURCE includes (SPEC.md 20.5.1). They come BEFORE svcfg.inc
 ; and not at the end of the file, which is what that file's own header asks
 ; for: the rule there is about a PACKAGE, whose header and OS88_ICON16 block
@@ -826,7 +835,12 @@ sv_ry:      db 0
 ; =============================================================================
 
 sv_initp:   dw sv_cube_init, sv_star_init, sv_shape_init, sv_fish_init, sv_coffee_init
+            dw sv_rain_init, sv_wind_init, sv_matrix_init
 sv_stepp:   dw sv_cube_step, sv_star_step, sv_shape_step, sv_fish_step, sv_coffee_step
+            dw sv_rn_step, sv_rn_step, sv_matrix_step
+%if ($ - sv_stepp) / 2 != SS_NMODE || (sv_stepp - sv_initp) / 2 != SS_NMODE
+ %error "saver: sv_initp and sv_stepp need one entry a mode"
+%endif
 
 ; --- the pens, four logical inks a mode, colour column then mono column ------
 ; The mono column may use only 0, 7..11, 13 (the dither) and 12, 14, 15
@@ -860,6 +874,17 @@ sv_inks:
     db CBLACK, CWHITE,   CLGRAY,    CWHITE
     db CBLACK, CWHITE,   CLCYAN,    CYELLOW     ; coffee: chrome machines, mugs
     db CBLACK, CWHITE,   CWHITE,    CWHITE      ; 1bpp: solid white (no dither on 1px steam)
+    db CBLACK, CLCYAN,   CLBLUE,    CWHITE      ; rain: middle, far, near
+    db CBLACK, CWHITE,   CWHITE,    CWHITE      ; ...one-pixel streaks: never
+                                                ; a dither (svstars.inc)
+    db CBLACK, CLGRAY,   CDGRAY,    CWHITE      ; wind and rain: storm grey
+    db CBLACK, CWHITE,   CWHITE,    CWHITE
+    db CBLACK, CLGREEN,  CGREEN,    CWHITE      ; digital rain: trail, fade, head
+    db CBLACK, CWHITE,   CWHITE,    CWHITE      ; ...the 1bpp head is an INVERTED
+                                                ; cell, in the band (svmatrix.inc)
+%if $ - sv_inks != SS_NMODE * 8
+ %error "saver: sv_inks needs eight bytes a mode"
+%endif
 
 ; --- sin(2*pi*i/256) * 127, SHARED WITH WIREFRAME ----------------------------
 ; apps/wire/wiresin.inc is a generated constant table (SPEC.md 78.2) and this
@@ -925,6 +950,7 @@ sv_monoff:  db 0                ; 0 or 4: sv_inks' column (SPEC.md 39.4)
 sv_bink:    db 0                ; pen ink for sv_bnd_put
 sv_hlim:    dw 0                ; SPEC.md 79.5.10: one past last column, or 0
 sv_cf_vseg: dw 0                ; SPEC.md 79.5.12: SYSTEM\COFFEE.VGA claim, or 0
+sv_lseed:   dw 0                ; the new modes' own generator (sv_lrn)
 sv_mode:    db SV_NONE
 sv_ival:    db SV_FTICK         ; ticks between frames, the mode's to raise
 sv_due:     dw 0                ; ...and the next one's deadline
@@ -973,6 +999,12 @@ absolute sv_union
     times sv_un_end - $ resb 1
 absolute sv_union
     SV_COFFEE_STATE
+    times sv_un_end - $ resb 1
+absolute sv_union
+    SV_RAIN_STATE
+    times sv_un_end - $ resb 1
+absolute sv_union
+    SV_MATRIX_STATE
     times sv_un_end - $ resb 1
 
 ; ...and the pairs that are read or written as one (driver size pass 1)

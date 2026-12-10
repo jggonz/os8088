@@ -1497,11 +1497,13 @@ sbl_v_open:
     mov al, [sbl_oflags]        ; AN EXTERNAL RING'S BLOCK (SPEC.md 34.5.3):
     test al, SND_OPENF_EXT      ; the half shifted right by the code in AH
     jz .blk                     ; bits 6-7, so a slow stream's block is not
-    mov cl, SND_OPENF_BLKSH     ; seconds long. After the watchdog and the
-    shr al, cl                  ; ADPCM4 test, which read the full half
-    mov cl, al
-    shr word [sbl_half], cl
-.blk:
+    push cx                     ; seconds long. After the watchdog and the
+    mov cl, SND_OPENF_BLKSH     ; ADPCM4 test, which read the full half.
+    shr al, cl                  ; CX IS THE TOTAL, stored at .dset: without
+    mov cl, al                  ; the push its low byte became the code, and
+    shr word [sbl_half], cl     ; a verb 1 before the first block IRQ re-read
+    pop cx                      ; the package's word was refused (SPEC.md
+.blk:                           ; 143.4: 0D00h opened, 0D03h held)
     mov ax, [sbl_poolseg]       ; where the ring is: the pool...
     test byte [sbl_oflags], SND_OPENF_EXT
     jz .rseg
@@ -3312,6 +3314,8 @@ sbl_ess_setup:
     and al, 0xF0
     cmp al, 0x80
     jne .reset
+    mov byte [sbl_essid], 1     ; an AudioDrive (ES688 through ES1869): its
+                                ; mixer has AuxB at 3Ah (mix_probe, 34.15)
     call sbl_f_reset0           ; drain/reset before any resource changes
     jc .out                     ; unanswered: sbl_attach's own reset decides
     push es
@@ -3453,6 +3457,9 @@ sbl_ess_din:
     in al, dx
     ret
 
+sbl_essid:  db 0                ; 1: E7h named an ESS AudioDrive. Attach-only
+                                ; like its one reader, mix_probe: each load
+                                ; reads it from the file as 0
 sbl_bases:                      ; the pinned scan order (SPEC.md 34.2)
     dw 0x220, 0x240, 0x210, 0x230, 0x250, 0x260, 0
 

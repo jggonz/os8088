@@ -69,6 +69,50 @@ says so. That is advice only; you can still try it.
 On a CGA screen there is no room for the picture, so the description is shown
 without it.
 
+## More lists: the other catalogs
+
+Some programs are too big for the main list, which every version of The Wire
+reads. They are kept in separate lists, and each list appears as a
+**heading** at the top of the program list, with a stack-of-cards icon - for
+example **Big programs**, where DOOM is.
+
+A heading's programs are not fetched until you want them. Select the
+heading - click it, or move to it with the arrow keys - and the right side
+shows what the list is while The Wire fetches it. Its programs then appear under the heading, and you
+use them exactly like any others. The bottom line counts every program
+listed so far.
+
+If a list was made for a newer Wire, selecting its heading says **Needs a
+newer Wire - update the system disk** and fetches nothing. **File > Refresh**
+fetches the main list again and closes every heading; open one again to
+fetch its programs.
+
+Both buttons stay greyed while a heading is selected, since a heading is not
+a program.
+
+## Videos
+
+The **Videos** heading holds the Video Player's demo videos: one entry for
+each clip, made for a CGA, a Hercules card or a VGA. Each title starts with
+the card it is for - **CGA**, **HGC** (Hercules) or **VGA** - so you can see
+at a glance which rows suit your machine. The description says what the clip
+is, its size, roughly how long it takes to fetch over an XT's network card,
+the machine it was made for, and the sound card or monitor it wants.
+
+Videos are large - from under half a megabyte to over 70MB - so they are for
+a hard disk. Use **Add to Disk...** and choose the hard disk: The Wire makes a
+`VIDEOS` folder there with one folder for each card, and puts the video in it
+beside `00-VIDS.TXT`, the notes on every video in that folder. Then open it
+with the Video Player.
+
+A video bigger than 16MB cannot be run with Load Program; clicking it says
+**Needs its files on a disk - use Add to Disk**. A smaller one runs from an
+extended-memory RAM disk like any big bundle, which unpacks it but does not
+play it.
+
+An older Wire shows the Videos heading but says **Needs a newer Wire - update
+the system disk** when you select it.
+
 ## Choosing what to show
 
 The **Show:** row along the top narrows the list to programs that suit a
@@ -91,8 +135,8 @@ from the Wire**.
 
 Some programs cannot be run this way:
 
-- A program that needs extra files of its own beside it says **Needs its
-  files on a disk - use Add to Disk**.
+- A program that needs extra files of its own beside it, or a video bigger
+  than 16MB, says **Needs its files on a disk - use Add to Disk**.
 - A program that comes as a bundle of several files needs a RAM disk. Load
   Program then sets one up with **RAMDISK.DRV**, unpacks the bundle into it
   and starts the program from there. Without the driver it says **Needs
@@ -114,6 +158,14 @@ counts them (**Adding Paint... 1 of 2 files**), and when it is done a message
 says the program was **added to your disk**. For a bundle, it makes the
 bundle's own folder where you chose and unpacks everything into it.
 
+When the program went onto a **hard disk**, The Wire then asks **Do you
+want a shortcut on your desktop?** Click **Yes** (or press `Enter`) and the
+program's icon appears on the desktop, where a double-click starts it; it is
+still there after a restart. Click **No** (or press `Esc`) for no icon.
+Adding the same program again and answering Yes again keeps one icon, not
+two. The question is not asked for a floppy, which may not be in the drive
+next time, for a video, or for a bundle with no program in it.
+
 Before it writes anything, The Wire checks there is room. If there is not, it
 says **Not enough room on that disk** and writes nothing. If something goes
 wrong part way through, the files already written stay on the disk and the
@@ -126,7 +178,7 @@ work, and clicking one anyway shows the reason on the bottom line:
 
 | Message | Means |
 |---|---|
-| Select a program first | Nothing is selected |
+| Select a program first | Nothing is selected, or a heading is |
 | The catalog is not loaded | The list could not be fetched |
 | A transfer is already running | Wait for the current fetch to finish |
 | Available as a floppy from os8088.com | This one comes only as a whole disk image from the website |

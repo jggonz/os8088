@@ -401,6 +401,14 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "DOOM_O88": {
+  "sources": [
+   "apps/doom"
+  ],
+  "stamped": "cffcdf932",
+  "strings": "c73750076ed2d0f1",
+  "why": "checked the merged page against apps/doom: the Sound section (SB16/SB Pro/SB/AdLib effects and FM music, the menu volume, the silent and FM-busy cases) and main's 'Needs a newer os8088' line for an older kernel's SEG_FLAT32 refusal; the rest still describes the program"
+ },
  "DOS": {
   "sources": [],
   "stamped": "e4576a70",
@@ -687,9 +695,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "c2efffb22",
-  "strings": "a30ae25ffe1df723",
-  "why": "VESA display hint line mentions SVGA alongside VBE; Setup detection behavior unchanged"
+  "stamped": "6918773dd",
+  "strings": "0bfb5798c92fa732",
+  "why": "Release 20261210: SAVER.DRV grew three modes (#487); no disk, driver, package source or install step changed since 20261209 - INSTALL prompts, manual and mkzip inventory checked, kern_big/kern_mega/kern_emu Setup editions unchanged"
  },
  "INTRO_MID": {
   "sources": [],
@@ -835,9 +843,9 @@
    "apps/os88mixui.inc",
    "drivers/sound/sndpkg.inc"
   ],
-  "stamped": "24c3d243",
-  "strings": "3a5158ffe6f55c5b",
-  "why": "only an About-card credit line changed (ec45f031 / 'by jggonz'); the page already says the card shows who made it, its credits, or a line about it, so nothing quoted is wrong"
+  "stamped": "103c472ff",
+  "strings": "60b67f561ae81aa8",
+  "why": "Carry the web guide's correction back: the 360KB apps disk has no MIXER.O88 (release 20261209 CONFLICT)"
  },
  "MOUNTAIN_BMP": {
   "sources": [],
@@ -1067,6 +1075,14 @@
   "strings": "9dede25f102f6dff",
   "why": "the menu-bar toast leaves no clock digit beside No REDLINE.CFG to apply (kernel, SPEC.md 59.8.2); text unchanged"
  },
+ "ROBOCHES_O88": {
+  "sources": [
+   "apps/roboches"
+  ],
+  "stamped": "20b15dab6",
+  "strings": "9b21f24544be0f66",
+  "why": "Sound Blaster and AdLib sound (SPEC.md 142.6): the Sound section and the games2-360 disk checked against the program"
+ },
  "ROBOMONO_F88": {
   "sources": [],
   "stamped": "e4576a70",
@@ -1109,9 +1125,9 @@
   "sources": [
    "drivers/saver"
   ],
-  "stamped": "2acce44da",
-  "strings": "f78a3f5162dc626e",
-  "why": "Added optional 16-colour planar SYSTEM/COFFEE.VGA sprite sheet for Flying Coffee"
+  "stamped": "470de94f9",
+  "strings": "dced87ee85a2a8f9",
+  "why": "three pictures added (Rain, Wind and Rain, Digital Rain): the list, the eight boxes in two columns and three shots"
  },
  "SCRIBE_O88": {
   "sources": [
@@ -1297,9 +1313,9 @@
   "sources": [
    "apps/thewire"
   ],
-  "stamped": "6709a3edc",
-  "strings": "08bd8dd65424abc1",
-  "why": "size pass vsp1: strings folded onto longer strings' tails and code moved; no text, key or menu a user reads changed"
+  "stamped": "aa13a5ea9",
+  "strings": "ec77b93e5b25fd37",
+  "why": "the shortcut question after an Add to Disk onto a hard disk (SPEC.md 92.17): documented under Keeping a program"
  },
  "THMPAL_DRV": {
   "sources": [
@@ -1416,17 +1432,17 @@
    "kernel/vidext.inc",
    "kernel/ctrl.inc"
   ],
-  "stamped": "47f959cc6",
+  "stamped": "4b2064392",
   "strings": "a425ab9eab9331fd",
-  "why": "Added that the 360 KB system disk does not carry VESA.DRV (SPEC.md 24.3.1.6); the rest was unchanged."
+  "why": "286 or better (the driver's own header: a 286 with VBE 1.2 qualifies), carried back from the web guide"
  },
  "VIDEO_O88": {
   "sources": [
    "apps/video"
   ],
-  "stamped": "5af7dfd33",
+  "stamped": "4b2064392",
   "strings": "d119b4b8c9a21824",
-  "why": "Read git diff 893382259 -- apps/video against the page: the only string change is five MCGA card lines (CGA colour/Mode X via 256 colours, the three refusals) MOVED from video.asm into the cold part vcold.inc with the copy and the 16bpp poster (120.23.1); no text, key or menu changed. The page's 256-colour/VESA paragraph and its Files paragraph (a copy on another screen, the card says why) still describe MCGA and depth play at the page's level; a cold part that will not load leaves the one-bit poster, below that level. Stamped unchanged"
+  "why": "captions match the captured shots (Sin City, Trackmania), carried back from the web guide"
  },
  "VMMOUSE_DRV": {
   "sources": [

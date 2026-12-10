@@ -20,8 +20,9 @@ CP_IX, CP_I0Y, CP_IROWH, CP_RX = 6, 6, 14, 96
 CP_ITHM = 5                             # the Theme page's record in cp_items
 CPH_BTX, CPH_BTY = 112, 110             # the Theme page's Screen Saver button
 RP_MNTX, RP_MNTW, RP_B0Y, RP_BH = 2, 64, 52, 16     # the Ram Disk page's Mount
-# drivers/saver/svcfg.inc, content-relative
-SC_GX, SC_R0Y, SC_ROWH, SC_BY, SC_TESTX, SC_OKX = 4, 2, 14, 112, 4, 176
+# drivers/saver/svcfg.inc, content-relative: two columns of four boxes
+SC_GX, SC_R0Y, SC_ROWH, SC_BY, SC_TESTX, SC_OKX = 4, 2, 14, 100, 4, 176
+SC_NROW, SC_COLX = 4, 160
 
 
 def _cp(ui):
@@ -35,7 +36,8 @@ def _away(ui):
 
 
 def _box(ui, cx, cy, i):
-    ui.mo.click(cx + SC_GX + 6, cy + SC_R0Y + i * SC_ROWH + 6)
+    col, row = divmod(i, SC_NROW)
+    ui.mo.click(cx + col * SC_COLX + SC_GX + 6, cy + SC_R0Y + row * SC_ROWH + 6)
     os88marty.guest_sleep(ui.m, 1)
 
 
@@ -71,8 +73,9 @@ def capture(ui, shot):
     _away(ui)
     shot("saver-drv-settings", window="Screen Saver", pad=8)
 
-    # Each picture alone, with Test: cube, shapes, sea life, starfield, coffee.
-    for i in (1, 2, 3, 4):
+    # Each picture alone, with Test: cube, shapes, sea life, starfield,
+    # coffee, rain, wind and rain, Digital Rain.
+    for i in (1, 2, 3, 4, 5, 6, 7):
         _box(ui, cx, cy, i)
     _session(ui, shot, cx, cy, "saver-drv-cube")
     _box(ui, cx, cy, 0)
@@ -87,7 +90,16 @@ def capture(ui, shot):
     _box(ui, cx, cy, 1)
     _box(ui, cx, cy, 4)
     _session(ui, shot, cx, cy, "saver-drv-coffee", wait=14)
-    for i in (0, 1, 2, 3):                              # all five again
+    _box(ui, cx, cy, 4)
+    _box(ui, cx, cy, 5)
+    _session(ui, shot, cx, cy, "saver-drv-rain")
+    _box(ui, cx, cy, 5)
+    _box(ui, cx, cy, 6)
+    _session(ui, shot, cx, cy, "saver-drv-wind")
+    _box(ui, cx, cy, 6)
+    _box(ui, cx, cy, 7)
+    _session(ui, shot, cx, cy, "saver-drv-matrix", wait=14)
+    for i in (0, 1, 2, 3, 4, 5, 6):                     # all eight again
         _box(ui, cx, cy, i)
     os88marty.no_saver(m)
     mo.click(cx + SC_OKX + 30, cy + SC_BY + 8)          # Ok

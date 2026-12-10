@@ -327,10 +327,11 @@ snd_detach:
     push cx
     cmp byte [drv_up], 0
     je .out
-    cmp byte [mix_kind], 0      ; the test is HERE and not in mix_detach:
-    je .nomix                   ; with no mixer that code may not be in the
-    call mix_detach             ; claim any more (SPEC.md 34.15.1). Restores
-.nomix:                         ; only the exposed mixer registers
+    mov byte [mix_kind], 0      ; THE MIXER IS LEFT AS IT IS: its levels are
+                                ; the user's, and DOS mode's suspend is this
+                                ; detach, so a restore here took every level
+                                ; back to the boot's for the DOS program and
+                                ; the reload after it (SPEC.md 34.15)
     call mpu_detach             ; a module that was playing, silenced
     call sbl_detach             ; the Sound Blaster FIRST: it is the tier
                                 ; with an interrupt vector and a worker task
@@ -1355,8 +1356,8 @@ mix_kind:   db 0                ; 0 = no mixer: 1/2/3 the CT1335/1345/1745.
 ;
 ; Each is reached only behind its own test in the runs above it: sbl_tick
 ; asks [pm_up] (and DSV_TICK is pm_tick only when pm_tickpub saw [pm_base]),
-; snd_pkg refuses the MPU verbs without [mpu_base] and mpu_detach reaches
-; mpu_hush only with [mpu_own], and the mixer's doors test [mix_kind] or rest
+; snd_pkg refuses the MPU verbs without [mpu_base] and so does mpu_detach's
+; road to mpu_leave, and the mixer's doors test [mix_kind] or rest
 ; on a cap only it grants. A run kept for a later one's sake costs nothing
 ; that was not kept before, so no machine keeps more than it did with two.
 ; None of this is the file's trailing zero run - the attach-only code past

@@ -129,6 +129,38 @@ static void pw_drop_choos(void)
     }
 }
 
+/* Fetch every lazy part the document and the current view will draw from,
+ * HERE - at the top of os88_paint(), before a band is opened - and never at
+ * the bottom of a render. A first fetch is the loader, a floppy read and an
+ * LZ4 unpack on the UI task's stack (STK0_SIZE = 512, SPEC.md 2.1), and the
+ * render that used to trigger it was already ~430 bytes down: F5 on a fresh
+ * BIRTHDAY.PWX, then a click on Sheet Imposition, fetched PWFONT.BIN from
+ * pw_char_adv() under pw_render_text_obj() on the imposed sheet's back panel
+ * and went through task 0's canary (STACK OVERFLOW, 3 of 3; PRINTWORKS-SPEC
+ * 2.1). The renderer's own pw_ensure_*() calls stay as a safety net: once a
+ * part is in, each is one compare. */
+static void pw_preload_parts(void)
+{
+    int i, t, text, clip;
+    if (pw_ed.view == PW_VIEW_CHOOSER || pw_ed.view == PW_VIEW_HELP)
+        return;                  /* neither draws the document */
+    text = 0;
+    clip = 0;
+    for (i = 0; i < (int)pw_doc.num_objs; i++) {
+        t = (int)pw_doc.obj[i].type;
+        if (t == PW_OBJ_TEXT || t == PW_OBJ_CAL) text = 1;
+        else if (t == PW_OBJ_CLIP) clip = 1;
+    }
+    if (text) {
+        pw_ensure_font();
+        pw_ensure_fonthd();
+    }
+    if (clip) pw_ensure_vec();
+    if (pw_ed.view == PW_VIEW_ARTPICK ||
+        (pw_ed.view == PW_VIEW_EDITOR && pw_ed.insp_tab == PW_INSP_ART))
+        pw_ensure_thumb();
+}
+
 static void pw_set_status(const char *s)
 {
     os88_strcpy(pw_ed.status_msg, s, 48);
@@ -153,11 +185,38 @@ static void pw_update_title(void)
         os88_wm_title(pw_ed.win, pw_title_buf);
 }
 
+/* Repaint after an input callback (key, click, menu command, file answer).
+ *
+ * NOT FROM INSIDE IT. The callback is already deep - ovl_handle_click() under
+ * the kernel's click dispatch - and the paint below it renders whole pages,
+ * so the two together reached 438 of task 0's 512 bytes (STK0_SIZE, SPEC.md
+ * 2.1) on Sheet Imposition, measured with tests/pwdlgstk.py. The wake
+ * (SPEC.md 74.1) runs os88_onwake() from the UI task's own event loop,
+ * shallower than either, and coalesces: keys queued behind this one are
+ * handled first and the window is painted once.
+ *
+ * The paint is CLIPPED. A callback runs under the gfx lock with no clip
+ * region armed, so painting unclipped wrote over every window in front of
+ * ours - the Standard File dialog ovl_menu_exec() had just opened among
+ * them: Ctrl+O left a focused chooser that was never seen. clip_set() cuts
+ * every primitive to the part of our content nothing covers and says -1 when
+ * none of it shows; the kernel sends W_PAINT for that part when it is
+ * uncovered. Never call this from os88_paint(). */
+static void pw_paint_clipped(void)
+{
+    pw_ed.dirty_paint = 0;
+    if (os88_wm_clip_set(pw_ed.win) == 0)
+        os88_paint(pw_ed.win);
+}
+
 static void pw_repaint(int flags)
 {
     pw_ed.dirty_paint |= flags;
-    if (pw_ed.win != 0)
-        os88_paint(pw_ed.win);
+    if (pw_ed.win == 0)
+        return;
+    if (os88_wm_wake(pw_ed.win) == 0)
+        return;
+    pw_paint_clipped();          /* the ring was full: paint where we stand */
 }
 
 /* ---- OS88 Callbacks ----------------------------------------------------- */
@@ -308,6 +367,7 @@ void os88_paint(void *win)
     } else if (pw_choos_seg != 0) {
         pw_drop_choos();
     }
+    pw_preload_parts();
     /* Align band width to multiple of 8 (bx_new contract) */
     bw = sz.w & ~7;
     if (bw < 8) return;
@@ -323,7 +383,6 @@ void os88_paint(void *win)
         bx_out();
     }
     os88_wm_grow(win);
-    pw_ed.dirty_paint = 0;
 }
 
 void os88_onclick(int x, int y, void *win)
@@ -529,9 +588,16 @@ void os88_ontimer(void *win)
     (void)win;
 }
 
+/* pw_repaint()'s wake: the UI task's event loop, lock free. A W_PAINT that
+ * came first does not clear dirty_paint - it was clipped to its own damage -
+ * so a requested repaint is never lost to one. */
 void os88_onwake(void *win)
 {
-    (void)win;
+    if (pw_ed.dirty_paint == 0 || win != pw_ed.win)
+        return;
+    os88_gfx_lock();
+    pw_paint_clipped();
+    os88_gfx_unlock();
 }
 
 void os88_onwheel(int notches, void *win)

@@ -132,3 +132,36 @@ They verify the displayed report; the emulator's card was not rerouted to 3.
 The `snddiag*` rows also check the refused-route report. The shared symbol
 reader now accepts `snddiag/sound.bin` and checks the map against that exact
 debug binary before the test changes its reported state.
+
+## AuxB and the MPU-401 after DOS mode (2026-12-09)
+
+A user with an ES1868 and a wavetable module sets AuxB with `ESSVOL /A:12`
+in DOS mode. That register is mixer 3Ah, the ESS's second auxiliary input,
+which cards of this family normally wire to the wavetable header. The CT1345
+table only reached 28h, which the ESS calls AuxA. SOUND.DRV now offers 3Ah as
+mixer channel 9, "Aux B" in Mixer, on any part that answers E7h with 68h, 8xh
+(SPEC.md §34.15). The mixer kind stays 2, so the SB Pro stereo path is
+unchanged.
+
+After running ESSVOL, the user's MPU-401 was gone in MIDIRack until
+SOUND.DRV was unloaded and loaded by hand. ESSVOL was not the cause. DOS
+mode's suspend unloads the driver and its resume reloads it (§51.11). The
+driver had left the MPU in UART mode, and a real MPU in UART mode does not
+acknowledge a RESET. The reload's probe therefore refused it. Its RESET still
+took the card out of UART mode, which is why the second, manual reload found
+it. §34.13.3 records the fix. MartyPC's MPU acknowledges either way, so
+`tests/essaux.py` models the real behaviour on scripted ports.
+
+86Box's MPU-401 does model it (`snd_mpu401.c`: a RESET in UART mode queues
+no ACK). On `vm/pentium-ess`, an ES1868 with its MPU at 330h, main's driver
+found 330h at boot and then **none** after the System menu's Restart. That
+restart is an `int 19h` that resets no card, which is the same probe a DOS
+mode reload makes. This branch's driver found 330h both times. On the same
+machine Mixer showed Aux B live with mask 023Fh ([captures](ess-sound/)).
+86Box is not a physical ES1868, and no field run is claimed.
+
+A level set in Mixer used to go back to its boot value when DOS mode started.
+Detach restored the registers saved at attach, and the suspend is a detach.
+Since the follow-up change, detach writes no mixer register (§34.15), so
+Aux B keeps the level set in Mixer through DOS mode, and a level `ESSVOL`
+sets inside DOS survives the reload.

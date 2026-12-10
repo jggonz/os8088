@@ -251,6 +251,23 @@ INCLUDES = [
      "player's door (grant, release, the scheduler lock and the click's "
      "drain). It FREEZES the desktop for the clip; a click skips it. UI task "
      "only. BX names 256 bytes of YOUR scratch for its rescale table."),
+    ("os88speak.inc", "143",
+     "SPOKEN LINES from a speech bank: `os88speak_say` plays clip AX of the "
+     "bank at segment DX through `os88pcm_play` (include os88pcm.inc too). "
+     "The bank is text-to-speech rendered on the HOST by tools/os88speak.py "
+     "with eSpeak NG from a TOML voice script, the clips committed and "
+     "packed at build time; carry it as a lazy OS88_PART asset. UI task "
+     "only - a worker parks the clip and OSAPI_WM_WAKEs its window "
+     "(apps/roboches). AX = 6 for no bank or a bad clip."),
+    ("os88sbmix.inc", "143.4",
+     "SPEECH-BANK CLIPS ON A SOUND BLASTER, MIXED: `sbmix_play` plays clip AX "
+     "of an SPK1 bank at segment DX through the DSP by DMA and returns at "
+     "once - no frozen desktop - summing it into whatever still sounds, so a "
+     "voice and an effect overlap. One 8KB external ring in your own DMA "
+     "claim (`sbmix_init`, CF=1 = no card stream: play the speaker's way), "
+     "pinned while the stream is open. `sbmix_idle` (any task) says when to "
+     "`sbmix_stop` on the UI task and give the card back. UI task only to "
+     "play: a worker parks the clip and OSAPI_WM_WAKEs (apps/roboches)."),
     ("os88sock.inc", "20.11, 62.11, 72",
      "Finding the socket driver: `net_find` answers CF=1 when neither "
      "ETHER.DRV nor NET.DRV is loaded and sets `NET_CLASS` otherwise, so every "

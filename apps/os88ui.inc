@@ -3227,6 +3227,14 @@ os88ui_bankpl:
 %endif                          ; OS88UI_BANKPL
 
 %ifdef OS88UI_ALERT
+%ifdef OS88UI_ASECT
+%xdefine OS88UI_ARET __SECT__   ; (the includer's section, to go back to)
+section OS88UI_ASECT            ; the alert assembled into a section of YOUR
+%endif                          ; choosing - an on-demand module the package
+                                ; reads into its own bss before the first ask
+                                ; (apps/thewire, SPEC.md 92.17). Its code and
+                                ; its inline state are all near, in your
+                                ; segment, wherever the section puts them
 ; =============================================================================
 ; THE ALERT (SPEC.md 75.3) - one line of text over up to three buttons, in a
 ; window of your own, answered to a completion proc.
@@ -3305,7 +3313,14 @@ OS88UI_ACANCEL equ 0FFh         ; ...and the answer for a DISMISSED alert
 OS88UI_AMAX    equ 34           ; the message, in characters (it is CLIPPED by
                                 ; the window, not refused - keep it short)
 
+%ifdef OS88UI_AWIDE
+OS88UI_AW    equ OS88UI_AWIDE   ; the window, wider for a package whose one
+                                ; question is longer than OS88UI_AMAX (the
+                                ; message is centred on the LIVE width, so
+                                ; nothing else moves: apps/thewire, 92.17)
+%else
 OS88UI_AW    equ 288            ; the window
+%endif
 OS88UI_AH    equ 92
 OS88UI_ABW   equ 72             ; every button the same width, which is what
                                 ; lets the row be a formula rather than a
@@ -3902,6 +3917,11 @@ os88ui_akey:
 .out:
     pop ax
     ret
+%ifdef OS88UI_ASECT
+OS88UI_ARET                     ; ...and back to the includer's section - by
+%endif                          ; __SECT__, not a literal `section`, which
+                                ; tools/os88ovlchk.py would read as the
+                                ; kernel's own os88ui.inc returning to .text
 %endif                          ; OS88UI_ALERT
 
 %ifdef OS88UI_ABOUT

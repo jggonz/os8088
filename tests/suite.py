@@ -304,6 +304,14 @@ FAST = [
         "repo', and was tests/kerndos.py's `-l /dev/null` on every soak, with "
         "eleven more sites one failed assembly away. The argument is gated "
         "and not the device, so it is caught at the edit"),
+    Row("wiremod", "soak", py("tests/unit/t_wiremod.py"), 0.3,
+        "THEWIRE.O88's cold module (SPEC.md 92.17.1), off the built file: "
+        "the image under its 12,288 ceiling; ONE part, a lazy segment stored "
+        "plain (wr_cfgload copies it as it lies); its bytes the cut and the "
+        "assembly's tail; it ends the file; the header's bss covers it; the "
+        "shortcut question in it and not in the image. Red with OP_COMP on "
+        "the row or --part dropped from the Makefile rule",
+        wants=("build/thewire.o88",)),
     Row("partoff", "fast", py("tests/unit/t_partoff.py"), 0.4,
         "NO PART OFFSET IS CONVERTED WITH A SECTOR SHIFT OUTSIDE THE "
         "STANDARD. A part starts on a 16-byte PARAGRAPH (SPEC.md 20.12.2; it "
@@ -1214,6 +1222,15 @@ FAST = [
         "and the long NOP. Red here is a #UD on a real 386SX (the opcodes) or "
         "wrong arithmetic on one with an empty socket (the floats)",
         needs=("clang",)),
+    Row("doomsound", "soak", py("tests/doomsound.py"), 18.0,
+        "SPEC.md 141.6: DOOM's effects through SOUND.DRV's stream and its "
+        "MUS music on the OPL, on QEMU's sb16 + adlib, each into a WAV of its "
+        "own - the route line on port E9h, the title music's level on the "
+        "OPL, a silent DSP until Esc and the menu sound's burst after it, "
+        "and the sequencer's timing report. Red with the sb16 off (route, "
+        "burst) and with the adlib off (route, music, report), measured. "
+        "SOAK: the subject is one on-demand application's sound",
+        needs=("qemu", "clang"), wants=("build/doomauto.img",)),
     Row("mirror", "fast", py("tests/unit/t_mirror.py"), 1.5,
         "a constant written down in two files must agree in both; there is no "
         "linker here to notice. 1.5s warm, ~5s on a fresh build: the cost is "
@@ -2045,6 +2062,22 @@ FAST = [
         "records XT guest cycles for computation, input and scope painting",
         needs=("marty", "nasm"), timeout=300, alone=True,
         wants=("build/breadxt-check360.img",)),
+    Row("pwdlgstk", "soak", py("tests/pwdlgstk.py"), 100.0,
+        "docs/PRINTWORKS-SPEC.md 2.1: PrintWorks' Ctrl+O chooser is SEEN "
+        "(its rect changes; it was repainted over from inside the key "
+        "callback, unclipped, so nothing could be opened or imported) and "
+        "is USED (CERT.PWX opens, STAR.SVG imports); and F5 + Sheet "
+        "Imposition on a fresh launch leaves 64 of task 0's 512 bytes "
+        "(it went through the canary: STACK OVERFLOW, a PWFONT.BIN fetch at "
+        "the bottom of a render painted inline under the click)",
+        needs=("marty", "nasm"), timeout=600,
+        wants=("build/printwrk360.img", "build/printwrk.bin")),
+    Row("pwdlgstkherc", "soak",
+        py("tests/pwdlgstk.py", "--machine", "os8088_5150_herc_gla"), 50.0,
+        "pwdlgstk on the 1bpp Hercules: the mono render is its own path "
+        "(450 of 512 before the fix) and the chooser overlaps less colour",
+        needs=("marty", "nasm"), timeout=600,
+        wants=("build/printwrk360.img", "build/printwrk.bin")),
     Row("breadxtcga", "soak", py("tests/breadxt.py", "--only", "cga"), 17.5,
         "SPEC.md 130: actual640x200 compact board/inspector/scope, pan, "
         "native322x128 minimum, value/help/diagnosis and owned-claim cleanup",
@@ -2538,7 +2571,13 @@ FAST = [
         "reading on top of that: 92.13 pins its compression BY ITS DECODER, "
         "so the tool's encoder, the tool's reference decoder and a decoder "
         "written here from the paragraph alone must all agree - and the "
-        "8088's resumable unpacker will be a fourth"),
+        "8088's resumable unpacker will be a fourth. THE CATALOGS half "
+        "(SPEC.md 92.16.7): a set with a `big` catalog packs and verifies, "
+        "a level-9 wr_catck transcribed here from 92.2 accepts its "
+        "catalog.bin and refuses the extra .CAT, every pack refusal and "
+        "seven deliberate corruptions of wire.idx/.CAT/catalog.bin fail "
+        "--verify; red with pack_all's old-reader call and the level-10 "
+        "derivation removed"),
     Row("lmpack", "soak", py("tests/unit/t_lmpack.py"), 10.0,
         "WEAVE-SPEC 11.1's byte-identity gate, host-side: LOOM's five "
         "SHIPPING compilers built with the host cc, packing every demo, "
@@ -3340,7 +3379,7 @@ FULL = [
         "out of build/hello.o88, build/mines.o88, a tier-3 WF_DISK entry and "
         "a WF_ARC one whose .WPK the test packs with --archive, and the "
         "machine fetches it because `make thewiretest`'s "
-        "SYSTEM/APPDATA/WIRE.CFG says to. Nineteen assertions: the catalog is "
+        "SYSTEM/APPDATA/WIRE.CFG says to. Twenty assertions: the catalog is "
         "understood, the host saw the request it expected, the list is the "
         "catalog, the 8088/8086 filter cuts four rows to three, the predicate "
         "greys Load Program on a WF_DISK record and NOT Add to Disk, the "
@@ -3395,8 +3434,37 @@ FULL = [
         "ETHER.DRV cannot be hosted on it at all (SPEC.md 72.9). It builds "
         "its own two disks, and it DELETES them first - QEMU mounts B: "
         "writable and the write assertion would otherwise find last run's "
-        "files already there",
+        "files already there. ASSERTION 20 (SPEC.md 92.16.7) is the other "
+        "catalogs: /wire/wire.idx is a 404 until then (so everything above "
+        "is the list catalog.bin alone, and 2b checks it was asked for), "
+        "then an index of two catalogs lists two HEADINGS first and fetches "
+        "neither; the level-11 one refuses with `Needs a newer Wire`, the "
+        "other fetches /wire/XTRA.CAT and nothing else, Load Program runs "
+        "its XHELLO, Add to Disk writes its HUGE - a 1,054,600-byte archive "
+        "past WIRE_ARCMAX, allowed only by the entry's WXC_BIG - to B: and "
+        "the host reads it back; a 404 again and a Refresh drop the headings "
+        "and the claim",
         needs=("qemu",), serial=True, wants=("build/hello.o88", "build/mines.o88", "build/mseg.o88", "build/thewire360.img", "build/thewiredata.img"),
+        locks=("port:8092",)),
+    Row("wireshort", "soak", py("tests/wireshort.py"), 25.0,
+        "THE WIRE's SHORTCUT QUESTION (SPEC.md 92.17) on a machine that boots "
+        "its hard disk (build/wireshort.img, TESTHD=): the cold module is in "
+        "the bss after the first wake ([wr_ovlok]) and its WIRE.CFG walk "
+        "named this host; an Add to Disk to B:, a floppy, opens no window "
+        "and composes no record; a video (a WK_MEDIA archive with no "
+        "program) added to C: asks nothing either; HELLO added to C: asks `Do you want a shortcut on your "
+        "desktop?`, Enter is Yes, and ONE desktop link of kind 1 names C: "
+        "and the HELLO.O88 the chooser saved, captioned `Hello` - still one "
+        "after the same program is installed and answered again; SYSTEM.CFG "
+        "on C:, read on the host, carries it; after a QMP system_reset the "
+        "link is back in its cell and a double-click opens HELLO; RACK, a "
+        "WK_MEDIA plain .O88 (MIDIRack's shape), added to C: asks too and Esc "
+        "leaves the desktop as it was. Red with wr_scask asking on any "
+        "medium, with the WAH_PROGRAM test gone, with WK_MEDIA refused, with "
+        "the add or the remove taken out of wr_scans. 24 s measured idle. QEMU by name: MartyPC has no NIC",
+        needs=("qemu",), serial=True,
+        wants=("build/hello.o88", "build/wireshort.img",
+               "build/thewiredata.img"),
         locks=("port:8092",)),
     Row("thewirexms", "soak", py("tests/thewire.py", "--xms"), 60.0,
         "THE WIRE's version 2 archive RUN FROM AN XMS RAM DISK (SPEC.md "
@@ -4758,6 +4826,19 @@ SOAK = [
         "mid-clip). 21s measured",
         needs=("marty",), serial=True,
         wants=("build/os8088-360.img", "build/games360.img")),
+    Row("ringmove-roboches", "soak",
+        py("tests/ringmove.py", "--app", "roboches"), 20.0,
+        "RobotChess's Sound Blaster mixer (SPEC.md 142.6, 143.4) on a Hercules "
+        "5150 with a Sound Blaster: the 8 KB ring is PINNED from verb 0 to the "
+        "close and movable between, and the voice and effects banks are "
+        "movable always. Notepad opens first and closes after, leaving the "
+        "hole above; the first compaction moves the region up and a second "
+        "moves the ring (8b40 -> 9060). The card's CONS is given a sentinel "
+        "before the play after the move, so a line the guest plays out "
+        "between two host polls still counts. VERIFIED RED (sbmix_moved a "
+        "bare ret: sbmix_seg stale). 11.7s measured",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img", "build/roboches360.img")),
     Row("pkgmove-1942", "soak",
         py("tests/pkgmove.py", "--app", "1942", "--disk",
            "1942-360.img", "--open", "B:/1942.O88", "--word",
@@ -5751,6 +5832,18 @@ SOAK = [
         "freed by the wake",
         needs=("marty",), serial=True,
         wants=("build/os8088-720.img", "build/apps720.img")),
+    Row("rainsave", "soak", py("tests/rainsave.py"), 31.0,
+        "do Rain, Wind and Rain and Digital Rain leave NOTHING behind? "
+        "(SPEC.md 79.5.13-14) Each erases by replacing - a drop's band covers "
+        "last frame's streak, a column blanks the cell its tail leaves - so "
+        "the lit count has a ceiling and a missed erase climbs through it: "
+        "the last ten of 20 guest seconds may not outgrow the first four by "
+        "half, on CGA and Hercules. Two such misses were caught while the "
+        "modes were written (a newborn's empty rect, a splash that stopped "
+        "after its first frame) and both read as 'busier' in a screenshot. "
+        "And on Hercules the reserved strip stays dark (79.5.10) while the "
+        "columns before it light",
+        needs=("marty",), serial=True),
     Row("fishfit", "soak", py("tests/fishfit.py"), 10.0,
         "does the most expensive sea the generator can roll still fit ONE "
         "TICK? (SPEC.md 79.5.8). Sea life is the one saver mode that ever "
@@ -6919,6 +7012,24 @@ SOAK = [
         "title music and restoration, with XT paint timings. Measured 75s CPU",
         needs=("marty", "pil"), serial=True,
         wants=("build/drmario360.img", "build/os8088-360.img")),
+    Row("robochessound-sb", "soak", py("tests/robochessound.py", "--route", "sb"),
+        30.0,
+        "RobotChess's sound routes (SPEC.md 142.6) on MartyPC's 4.77 MHz XT, "
+        "playing 1. e4 d5 2. exd5 in 2-Player mode: a Sound Blaster (os8088_xt_vga_sb): the mixer opens, a key during a 630 ms voice line answers in the idle board's own latency (817 vs 800 ms measured), 21-23 Battle Stage frames are drawn while the stream plays, the stream closes after SBMIX_LINGER, the DSP's capture holds 5.4 s of sound and the speaker only the boot beep. VERIFIED RED with --break-route (the mixer's state cleared after the open: no stream). 22.5s measured",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img", "build/roboches360.img")),
+    Row("robochessound-fm", "soak", py("tests/robochessound.py", "--route", "fm"),
+        30.0,
+        "RobotChess's sound routes (SPEC.md 142.6) on MartyPC's 4.77 MHz XT, "
+        "playing 1. e4 d5 2. exd5 in 2-Player mode: an AdLib alone (the same machine, its Sound Blaster removed): no mixer, no effects bank, the FM instruments on a claimed channel (2.7 s of OPL sound captured at a -27 dB gate) and the voices on the speaker. 22s measured",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img", "build/roboches360.img")),
+    Row("robochessound-spk", "soak", py("tests/robochessound.py", "--route", "spk"),
+        30.0,
+        "RobotChess's sound routes (SPEC.md 142.6) on MartyPC's 4.77 MHz XT, "
+        "playing 1. e4 d5 2. exd5 in 2-Player mode: no card (os8088_xt_vga): voices on the speaker as before, no mixer, no FM, no effects bank fetched. About 22s",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img", "build/roboches360.img")),
     Row("drmarioaudio", "soak", py("tests/drmario_audio.py"), 90.0,
         "DrMarco's music and effects (SPEC.md 100) on the speaker, AdLib and "
         "Sound Blaster, compiled from the committed bank_FF.asm: per-voice "
@@ -24365,7 +24476,8 @@ SOAK = [
     Row("mixerhost", "soak", py("tests/mixermodel.py"), 2.0,
         "SPEC.md 34.15: the shipped mixer assembly against independent Creative "
         "register maps, all percentages and asymmetric stereo, refusals before "
-        "writes, absent/stuck bus, IF and SS != DS, detach restoration and a "
+        "writes, absent/stuck bus, IF and SS != DS, an unload (snd_detach) that "
+        "leaves the user's levels and writes no mixer port, and a "
         "deliberately wrong register that must fail",
         needs=("nasm", "unicorn")),
     Row("essdma", "soak", py("tests/essdma.py"), 2.0,
@@ -24379,6 +24491,19 @@ SOAK = [
         "disk on IRQ 5 keeps DMA 3. The row runs --break-dma's old DMA-1 "
         "address port itself and fails unless that arm fails. This does not "
         "claim physical ESS playback",
+        needs=("unicorn", "nasm"), wants=("build/sound.bin",)),
+    Row("essaux", "soak", py("tests/essaux.py"), 1.5,
+        "SPEC.md 34.15, 34.13.3: the assembled SOUND.DRV on scripted ports. "
+        "An ESS AudioDrive (E7h 68h 8xh: ES688, ES1688, ES1868/69) keeps "
+        "mixer kind 2 and gains channel 9, AuxB at 3Ah (packed, left high), "
+        "with 6..8 refused before any port and 3Ah left as set at the unload; an SB "
+        "Pro and an SB16 do not gain it and channel 9 carries no tone flag. "
+        "A real MPU-401 model (no ACK for a RESET in UART mode, which "
+        "MartyPC's does send) is found when left in UART mode or with stale "
+        "input, a close keeps UART mode, a detach leaves it and a reload "
+        "finds it again. The row runs --break itself (the second RESET, the "
+        "detach's RESET and the missing-channel test NOPed) and fails unless "
+        "that arm fails",
         needs=("unicorn", "nasm"), wants=("build/sound.bin",)),
     Row("sbirq5", "soak", py("tests/sbirq5.py"), 3.0,
         "SPEC.md 34.5.6: SOUND.DRV REFUSES a Sound Blaster on IRQ 5 when IRQ 5 "

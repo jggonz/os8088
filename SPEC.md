@@ -77761,6 +77761,18 @@ package but the Video Player - is unchanged. **26 bytes** (6,660 →
 6,686), inside the same 7KB claim. `vidsndad55` is the gate: without the
 cap it FAILS on the block, with it the capture is whole.
 
+**The shift keeps CX** (2026-12-08, §143.4). The shift count was loaded into
+CL, and CX is verb 0's total, stored into `[sbl_total]` only after the
+shift. So an external ring with a block code opened with its total's low byte
+replaced by the code: 0D00h opened as 0D03h. The Video Player never saw it,
+because the first block interrupt re-reads the total from the package's
+word before anything else. A verb 1 sent before that interrupt was refused
+with 7, the total having gone backwards. `apps/os88sbmix.inc` sends one when
+an effect lands within 51 ms of a voice line. Two bytes (`push cx` / `pop cx`).
+**Verb 0's CX bound is the full half**, 2,048 bytes, and not the block: the
+shift comes after that test as it does after the watchdog's. A producer
+whose first clip is shorter pads it with silence (`SBMIX_OPEN0`).
+
 #### 34.5.3.1 A DSP 4.xx: refused unless the caller asks, and said so
 
 **The refusal above was right about Creative's cards and wrong about the
@@ -79671,6 +79683,40 @@ the pin's answer in `mpu_base`, because READY's read succeeded. `tests/mpupin.py
 that case fails on a kernel with the old `drv_pub_seg` fence, which is what
 the row claims to prove.
 
+#### 34.13.3 A RESET in UART mode is not answered, so UART mode is left at detach
+
+**A real MPU-401 in UART mode leaves it on a RESET and sends no ACK for that
+one**; the next RESET is answered. The probe wrote one RESET and required its
+ACK, so it refused any interface it found still in UART mode, and this driver
+left it there itself: detach silenced the module and wrote nothing else. DOS
+mode's suspend is an unload and a reload (§51.11), so after one DOS session
+on an ES1868 with a wavetable header, MIDIRack had no MPU-401 until SOUND.DRV
+was unloaded and loaded by hand. That reload found it because the failed
+probe's RESET had taken the card out of UART mode. MartyPC's recording MPU
+(patch 09) acknowledges either way, so no MartyPC row could see it. 86Box's
+MPU queues no ACK there. On its ES1868 (`vm/pentium-ess`) main's driver lost
+330h across the System menu's Restart (`int 19h`, no card reset), and this
+driver kept it (docs/ESS-SOUND.md).
+
+Three changes, with no new verb:
+
+- **`mpu_probe` sends a second RESET** when the first is not acknowledged,
+  and requires that one's ACK. Attach-only.
+- **`mpu_ack` passes over any byte that is not FEh** until its bounded wait
+  ends, so a byte left in the input (MIDI IN, a clock, a program's leftovers)
+  cannot stand in for the answer. Attach-only.
+- **Detach resets the interface** (`mpu_leave`, after the old silence and
+  release) once DRR clears, without waiting for an ACK, so the next prober
+  gets what a power-on leaves: this driver after DOS mode, or a DOS program
+  that resets once. `SNDV_MIDCLOSE` releases without resetting, so the next
+  open is still in UART mode. `mpu_leave` lives in the MPU-401's run
+  (§34.15.1). The resident `mpu_detach` only tests `[mpu_base]` and jumps
+  there, so a machine with no MPU keeps **6 bytes fewer**, and one with an MPU
+  keeps 39 more (`snd_keepmpu` 6,081 → 6,120, still 6KB).
+
+`tests/essaux.py` (row `essaux`) runs the shipped routines against a model
+that does not ACK in UART mode, and runs a `--break` arm itself.
+
 ### 34.14 The Covox Speech Thing — a DAC on the parallel port (`SOUND.DRV`, `drivers/sound/covox.inc`, `apps/os88spk.inc`)
 
 **Eight resistors on a printer port.** The Covox Speech Thing (1986) is an
@@ -79998,13 +80044,37 @@ exactly, and on kern_mega the speaker opened nothing
 (docs/plans/KERN-MEGA-PLAN.md 14.68).
 
 Channel numbers: 0 Master, 1 PCM, 2 FM/MIDI, 3 CD, 4 Line, 5 Mic,
-6 PC Speaker input, 7 Bass, 8 Treble. INFO's bitmap is authoritative.
-CT1335 offers 0..3 (mono); CT1345 offers 0..5 (Mic mono); CT1745 offers
-all nine (Mic and PC Speaker input mono). Tone controls use 0..100 as the
+6 PC Speaker input, 7 Bass, 8 Treble, 9 Aux (`MIX_NCHAN` = 10). INFO's
+bitmap is authoritative. CT1335 offers 0..3 (mono); CT1345 offers 0..5 (Mic
+mono); CT1745 offers 0..8 (Mic and PC Speaker input mono). **An ESS
+AudioDrive** (DSP 3.01 that answers E7h with 68h, 8xh: ES688, ES1688,
+ES1868, ES1869, identified by `sbl_ess_setup` and flagged in the attach-only
+`sbl_essid`) is still kind 2, because its SB Pro stereo switch is the
+CT1345's (`SBL_PRO`). It offers 0..5 and **9: AuxB, mixer 3Ah**, stereo
+4+4 bits with left in the high nibble (Linux `es1688.c`/`es18xx.c` "Aux").
+INFO's mask is 023Fh. Its channel 3 is the CT1345's 28h, which the ESS
+calls AuxA. AuxB is the second auxiliary input, which an ES1868/69 card
+normally wires to its wavetable header, so a module behind the MPU-401 is
+inaudible until 3Ah is raised. DOS's `ESSVOL /A:n` sets the same register.
+The table holds places 6..8 with a native maximum of 0. `mix_desc` refuses
+those, and a channel past the table's `[mix_n]`, before any port is
+touched. They name 3Ah, so no entry names a register the chip lacks. The tone flag is 7 and 8 alone, not "7 and
+up". Tone controls use 0..100 as the
 chip's full cut/boost range; their neutral point is the hardware's center.
 Percentages round to the nearest supported hardware step; GET reads the
-actual quantized setting. Detach restores all exposed registers saved when
-the mixer attached. Unsupported/absent chips cause no mixer UI.
+actual quantized setting. Unsupported/absent chips cause no mixer UI.
+
+**The levels are the user's, and an unload leaves them on the card.**
+Detach writes no mixer register, so the card keeps what Mixer, the speaker
+popup or a program last set. DOS mode's suspend is an unload and a reload
+(§51.11). The DOS program therefore hears the same levels, and the reload's
+probe starts from whatever the card holds afterward, including a level set
+inside DOS (`ESSVOL`, a game's setup). The same holds for a Control Panel
+unload and a hibernate. Detach restored the registers saved at attach until
+2026-12-09. That sent every level back to the boot's at each DOS session,
+an Aux B set in Mixer among them, and it cost 87 bytes of the mixer's run
+(the save area, the probe's save loop and `mix_detach`) and 5 bytes of
+every machine's core.
 
 The speaker is the RIGHT end of the clock's field, on the primary display
 only: `[menu_mixx]` = the field's end less 24, the last three cells before
@@ -80096,7 +80166,9 @@ an unavailable/unloaded driver visibly. Its sliders share source with the
 popup, including the monochrome face. It ships in `APPS\` on all four apps
 disk geometries and live hard-disk media, and is available through
 `make mixer`. It ships on no system floppy. The small-kernel apps disks
-omit it because kern_small does not load SOUND.DRV.
+omit it because kern_small does not load SOUND.DRV. Its list is all ten channels,
+one 12-pixel row each (13 until Aux made ten), with the absent ones greyed;
+channel 9 reads **Aux B**.
 
 Mixer's level, balance and tone sliders likewise retain their requested
 positions after an edit. Polling or repainting the same unchanged hardware
@@ -147304,6 +147376,20 @@ package's callback still arrives with it. It is not done inside `os88ui_ask`
 because six bytes there would cost every package with the alert, and REDLINE
 has no six bytes to give.
 
+#### 75.3.6 `OS88UI_AWIDE` and `OS88UI_ASECT` — a wider box, and a section of your own
+
+Two defines before the include, both for The Wire's question (92.17), and
+both assemble to nothing when absent. **`OS88UI_AWIDE n`** makes the window
+`n` pixels wide instead of 288, for a package whose one message is longer than
+`OS88UI_AMAX`: the message and the buttons are centred on the live width, so
+nothing else moves. **`OS88UI_ASECT .sec`** assembles the whole alert — its
+code and its inline state, `os88ui_awin` included — into `.sec`, so a package
+can cut it into an on-demand module it reads into its own bss before the
+first ask; the block returns to the includer's section by `__SECT__` and not
+by a literal `section .text`, which `tools/os88ovlchk.py` would read as the
+kernel's own `os88ui.inc` leaving `.cold`. The module has to be in the
+package's REGION: the alert's window dispatches through its header (§20.1).
+
 ## 76. The theme — Bright and Dark (`kernel/vga12.inc`, `kernel/ctrl.inc`)
 
 **Two themes, and the boundary is CHROME against CONTENT.** Bright is what
@@ -152819,8 +152905,9 @@ Blanking the signal costs two `out`s and restores in zero."*
 screen and a dead machine look identical, and on hardware whose only other
 sign of life is a floppy motor that is not running, the second reading is the
 one users take. So the machine now **draws** when it is left alone — a
-spinning cube, a starfield, geometric figures that assemble and dissolve, or
-fish — and blanks the signal only when it cannot.
+spinning cube, a starfield, geometric figures that assemble and dissolve,
+fish, flying coffee machines, rain, rain on the wind, or Digital Rain — and
+blanks the signal only when it cannot.
 
 Four things make the cost of that acceptable, and each is a section below:
 
@@ -153050,7 +153137,7 @@ the overlay as one block - its `Test` writes `SS_P_IDLE`, +4:
 
 | | |
 |---|---|
-| `ss_modes` | bit per mode — cube 1, starfield 2, shapes 4, sea life 8, flying coffee machines 16 (`SS_M_ALL` = 31, `SS_NMODE` = 5). **Zero is legal and means "just blank it"** |
+| `ss_modes` | bit per mode — cube 1, starfield 2, shapes 4, sea life 8, flying coffee machines 16, rain 32, wind and rain 64, Digital Rain 128 (`SS_M_ALL` = 255, `SS_NMODE` = 8). **Zero is legal and means "just blank it"**. The byte is FULL at eight: a ninth mode needs a wider setting and a `'TH'` record version (§79.5.13) |
 | `ss_secs` | seconds one mode runs before another is picked |
 | `ss_mins` | minutes of idle before any of it starts. **Zero disables the whole feature**, animation and blanker alike |
 | `ss_post` | the settings window changed something and the UI task owes it work (§79.7) |
@@ -153129,6 +153216,9 @@ Four rules bind every mode, and the first is the feature:
 | **Geometric shapes** | 1 `OSAPI_GFX_LSTEPV` a figure: every live edge grows a few pixels in one arrival (§79.5.4) | 1 |
 | **Sea life** | 12: **one `OSAPI_GFX_BLIT1` a swimmer** (§79.5.8), four bubbles at two | 1 |
 | **Flying coffee machines** | 6: **one `OSAPI_GFX_BLITP` (16-colour VGA/EGA) or `OSAPI_GFX_BLIT1` (1bpp) a flyer** — four winged coffee machines and two steaming mugs (§79.5.12) | 1 |
+| **Rain** | **one `OSAPI_GFX_BLIT1` a drop** — 30 on an 8088 with CGA, 26 on a Hercules, 23 on VGA, 40 past the 8088 — and nothing composed: every band is built at init (§79.5.13) | 1 |
+| **Wind and rain** | **one `OSAPI_GFX_BLIT1` a drop**, its streak composed into a band whose box is worked out once a frame for each depth — 19 / 12 / 9 on an 8088, 36 past it (§79.5.13) | 1 |
+| **Digital Rain** | at most 12 column steps a frame on an 8088 (24 past it): **one `OSAPI_GFX_BLIT1` a step** on 1bpp, the head pair as one band; **four** in colour, one a cell for its ink (§79.5.14) | 1 |
 
 The cube is WIREFRAME's maths unchanged (§78.2) — two byte-sized rotations
 with each term's two products summed at 16 bits before the shift, an
@@ -154190,10 +154280,138 @@ steaming coffee mugs** with two alternating curling steam frames.
   to 31 and `SS_NMODE` from 4 to 5 (one existing byte in `blank.inc`);
   `SV_COFFEE_STATE` (240 bytes) fits inside `sv_union`. `sv_pick` counts
   eligible modes and never repeats the running mode when another is ticked.
-  `svcfg.inc` fits all five check boxes inside the CGA-safe `320×150` frame
+  `svcfg.inc` fits all five check boxes (eight since §79.5.13, in two
+  columns) inside the CGA-safe `320×150` frame
   (`SC_ROWH = 14`, `SC_NPIT = 18`, `SC_BY = 112`) and uses a compact 3-digit
   numeric field editor so `SAVER.DRV` stays within 13 sectors on `setup-360.img`.
 
+
+#### 79.5.13 Rain, and wind and rain (`svrain.inc`)
+
+Modes 6 and 7 (`SV_RAIN = 5`, `SV_WIND = 6`; `SS_M_RAIN = 32`,
+`SS_M_WIND = 64`; *Rain* and *Wind and Rain* in the settings window) are one
+engine and two pictures. **Rain** falls straight down at three depths — far
+drops short, slow and dim (40%), near ones long, fast and bright (25%) — and
+each lands on a ground row its depth chooses and **splashes**: a crown and a
+ripple that widens over four frames, then an erase. Near drops land low and
+far ones high, which is all the perspective there is. **Wind and rain** is a
+sheet of storm-grey streaks at one speed, slanted by a wind that gusts: the
+slope walks one 32nd of a pixel a row every other frame toward a target
+re-rolled every two to six seconds (6..24 32nds, up to 3 in 4), and about one
+gust in five turns the wind round. Its drops come in over the top edge **and**
+the upwind side in proportion to the rain each edge sees,
+`h·|s| / (32w + h·|s|)` for the side, so the sheet is uniform at every angle
+(rule 1). Lengths and speeds are in 256ths of the screen's height, capped at
+480 lines so VESA's 768 gets VGA's drops; ground rows use the whole height.
+
+**A drop is one arrival a frame, and that is §79.5.8's union band.** Its band
+covers the streak it left last frame **and** the one it puts down now, with
+only the new one's bits set, and goes down opaque in ONE `OSAPI_GFX_BLIT1`
+(`sv_bnd_put`, so the Hercules strip of §79.5.10 is honoured): drawing the new
+streak is erasing the old, no pixel is written twice and none can survive.
+Points were priced and lose — ~120 µs a committed point against a band's ~1 ms
+whatever its length.
+
+**An opaque band wipes what is under it, so drops are KEPT APART by
+construction**, not by a test a frame. Rain owns **byte lanes**: a drop's x
+never changes and its splash reaches one byte either side, so it is born only
+in a lane whose neighbours are empty, and two streaks never share a byte.
+Wind and rain moves **rigidly** — every drop has the same speed and slope at
+every instant, so the sheet moves by one (dx, dy) a frame and no two drops
+ever move relative to each other — and a drop is born only where no living one
+is within a band's reach, priced at the steepest slope the wind can reach so a
+gust cannot push two together. The x is fixed point in 1/32 px; the wind's is
+**biased by 128 px and unsigned**, because `(1024 + 64) × 32` does not fit a
+signed word and VESA's 1,024 columns are a screen this mode runs on.
+
+**On the 8088 the arithmetic around an arrival cost as much as the arrival.**
+Measured on MartyPC's 5150 with a CGA, a `BLIT1` is ~0.85 ms fixed, ~17 µs a
+row and ~3.8 µs a byte (VGA: 1.1 ms, 15 µs, 2.5 µs) — and the first draft's
+per-drop union of two rects, cleared band and composed streak was another
+millisecond on top: a rain frame was 24.8 ms of arithmetic beside 22.7 of
+blits. So neither picture composes in the general case any more:
+
+- **A falling rain drop's band is always v rows of nothing over L rows of its
+  one bit** — the same bytes every frame — so it is a pointer into one of
+  eight columns built at init (`sv_rn_col`), and the four splash frames at
+  each of eight bit offsets and the erase after them are bands built at init
+  too. A rain frame composes nothing; its own work fell from 24.8 ms to 7.4.
+- **The wind's band box is the same about the head for every drop of a
+  depth**, so `sv_rn_wcalc` works out each depth's offsets once when the slope
+  changes, and a drop's own work is the box's corner, a cleared band, its L
+  rows and the arrival. The streak rides as a bit mask and a fraction: `ror`
+  carries out exactly when the bit leaves the byte, which `adc` turns into the
+  next byte.
+
+**The counts are measured, per adapter.** `sv_rn_cnt` holds the 8088's count
+and every faster CPU's, rain then wind, on a 200-line screen; on the 8088 and
+the 286 it is cut to `n·(K + 200)/(K + h)`, because a band's rows grow with
+the height and so does the arrival — K = 800 for rain (a drop is 1.2 ms on
+CGA, 1.3 on a Hercules, 1.45 on VGA), K = 100 for the wind (1.95, 2.5 and 3.2,
+and 4 in a steep gust whose bands are wide). A 386 and every later CPU take
+the faster count uncut (§141.2).
+
+Two attempts that were measured and dropped: **cutting the count by h alone**
+(n·200/h) left a Hercules at 52% idle with 17 drops where 26 fit; and **a pair
+of streaks a band** (the sheet is rigid, so a second streak moves with the
+first for ever) cost ~2.2 ms a pair against 1.8 for one, but read as doubled
+lines at a 3–10 px spacing and cost VGA its margin at 10–25. Longer single
+streaks fill the sky for less, a row being ~17 µs of an arrival's ~1 ms.
+
+| MartyPC, 4.77 MHz 8088 | rain | wind and rain |
+|---|---|---|
+| CGA 640×200 | 30 drops, 36.5 ms a frame, 18.21 fps, 31% halted | 19 drops, 39.3 ms, 18.21 fps, 27% halted |
+| Hercules 720×348 | 26 drops, 36.3 ms, 18.21 fps, 29% halted | 12 drops, 35.3 ms, 18.21 fps, 30% halted |
+| VGA 640×480 | 23 drops, 37.0 ms, 18.21 fps, 30% halted | 9 drops, 33.2 ms, 18.21 fps, 36% halted |
+
+The state is one union block (`SV_RAIN_STATE`, 0x1F bytes under the union's
+size): 40 records of 16 bytes, a 130-byte lane map, and ONE 1,264-byte buffer
+two ways — rain's static bands, or the wind's composed band (10 × 72 at most,
+asserted). **`tests/rainsave.py`** is the row: two misses in the erase were
+caught while this was written — a newborn drop banked an empty rect so its
+landing never took the last streak off, and the splash read its frame number
+from a register the band address had overwritten, so every drop stopped after
+the splash's first frame and left the crown standing — and both read as *a
+busier picture* in one screenshot. The row samples the lit count over 20
+guest seconds and fails a mode whose last ten outgrow its first four by half.
+
+#### 79.5.14 Digital Rain (`svmatrix.inc`)
+
+Mode 8 (`SV_MATRIX = 7`, `SS_M_MATRIX = 128`, *Digital Rain*) is columns of
+falling glyphs on the **8×8 cell grid**: a bright head steps down one cell at
+a time, the cell it leaves keeps its glyph as trail, the trail's top cell
+blanks as it leaves, and a few random trail cells flicker to new glyphs every
+frame. The 32 glyphs are katakana-like shapes and mirrored digits generated on
+the host (no font in the kernel is touched), plus a blank. A column streams at
+a cell every 1, 2, 2 or 3 frames, with a trail of four cells plus up to
+three-quarters of the screen; a finished one rests a random while and comes back. Columns stop
+at Hercules' strip (§79.5.10), and the trail is capped so a head row — a
+signed byte — stays below 128 on VESA's 96 rows.
+
+**The frame is a BUDGET of steps, not a sweep of columns.** `sv_mx_bud` caps
+the steps a frame (1bpp: 12 on the 8088, 24 past it; colour: 7 and 14) and
+the streams alive at twice that; a column that is due when the budget is spent
+simply steps next frame, and the frame's starting column rotates by 7 so the
+same columns are not the ones that wait. The walk over idle columns is one
+`dec` each — `[sv_mx_ph]` counts the frames to whatever a column does next —
+and the overlay draws its random numbers from its own LCG (`sv_lrn`, seeded
+from `OSAPI_RAND` at init), because a far call is ~47 µs and a frame wants
+dozens of numbers.
+
+**Colour is four arrivals a step and 1bpp is one or two**, and that is rule 4
+answered rather than worked round. In colour the head is white, the trail
+light green and the fade dark green, so a step draws the head, recolours the
+old head, darkens the cell where the fade starts and blanks the tail — one
+`BLIT1` each, because a `BLIT1` has one ink. On 1bpp there is no green to
+fade through, so **the head is an INVERTED cell**: the old head (normal) and
+the new one (inverted) are composed as one 8×16 band and put down in a single
+arrival, and the tail's blank is the second.
+
+| MartyPC, 4.77 MHz 8088 | Digital Rain |
+|---|---|
+| CGA 640×200 | 28.0 ms a frame, 18.21 fps, 44% halted |
+| Hercules 720×348 | 30.4 ms, 18.21 fps, 42% halted |
+| VGA 640×480 | 30.7 ms, 18.21 fps, 35% halted |
 
 ### 79.6 Waking, the cursor, and the repaint
 
@@ -154272,9 +154490,10 @@ already owed (§79.6), so nothing has to be put back.
 
 The Control Panel's **Theme page** (§76.4) gains a `Screen Saver` button in
 the pane's bottom-right corner, at pane-relative (112,110). Pressing it loads
-`SAVER.DRV` and calls `SSV_CFG`, which opens a window of the overlay's own: five check
-boxes, a *Change every … seconds* field, a *Start after … minutes (0 = off)*
-field, and **Test**, Ok and Cancel.
+`SAVER.DRV` and calls `SSV_CFG`, which opens a window of the overlay's own: eight check
+boxes in two columns of four (still inside the CGA-safe 320-pixel frame), a
+*Change every … seconds* field, a *Start after … minutes (0 = off)* field, and
+**Test**, Ok and Cancel.
 
 **It is a window and not a Control Panel page**, and the reason is where the
 strings would have to live. A page is drawn by the on-demand `ctrl` module
@@ -154309,7 +154528,7 @@ it, and it belongs at the end of a session of trying settings out.
 
 #### 79.7.1 `Test` — and it costs the kernel nothing
 
-The third button starts a session **now**, so the four check boxes can be
+The third button starts a session **now**, so the check boxes can be
 answered by looking rather than by waiting five minutes. It sits apart from
 the other two, on the left: it neither commits nor abandons, and a button in
 the row with `Ok` and `Cancel` invites the hand that means `Ok`.
@@ -184922,9 +185141,11 @@ RECORD i, 256 bytes at 32 + 256*i
           the package file is /wire/pkg/<STEM>.O88 and the picture
           /wire/pic/<STEM>.PIC
  +8   24  title (<= 23 chars)
- +32  1   kind: 0 program, 1 game, 2 utility, 3 document, 4 update,
-          5 shared file. Only 0..2 are used today. A reader shows a kind it
-          does not know as a program.
+ +32  1   kind: 0 program, 1 game, 2 utility, 3 document, 4 media (a
+          video, a song: a file a program here opens - `WK_MEDIA`, which
+          was `WK_UPDATE` until 92.16.9 and was never written as that),
+          5 shared file. 0..4 are used. A reader shows a kind it does not
+          know as a program, and no reader draws the kind at all.
  +33  1   tier: 0 = 8088/8086, 1 = 286, 2 = 386, 3 = 486+ - the machine this
           program is RECOMMENDED for. The filter 'X' shows tier <= X.
  +34  1   flags
@@ -184998,7 +185219,7 @@ WC_PKGFMT with ITS OWN `PKG_FMT`, which needs nothing from the kernel: a
 running package's format IS the kernel's, or the loader would not have
 started it (§20.2.0). Higher greys both buttons with `Needs a newer os8088 -
 update the system disk`, lower with `Made for an older os8088`; a WC_NEEDW
-above `WIRE_LEVEL` (9) greys them with `Needs a newer Wire - update the
+above `WIRE_LEVEL` (11 since 92.16.9) greys them with `Needs a newer Wire - update the
 system disk`. 0 in either is a catalog from before the bytes and is not
 judged. **Every Wire released before these bytes reads none of them** - the
 reader never looked past +252 - so the bytes protect machines from the
@@ -185065,6 +185286,12 @@ cell), moves `WIRE_TABLE_END` to that kernel's `osapi_table_end`, and raises
 `WIRE_LEVEL` in `apps/thewire/wcat.inc` and in `tools/os88wire.py` together
 (`t_wire` compares the two). A level is cut per RELEASE and never per cell:
 two cells that first ship together are one row.
+A target `WIRE_CELL_SPAN` (0x0100) or more past `WIRE_TABLE_END` is not a
+cell at all and is left out of the scan: the scan reads every byte, and
+ordinary code can spell `9A lo hi 60 00`. The Browser's `mov di, br_lattr`
+followed by `mov cx, 60h` is `BF 9A FC B9 60 00`, a "call" to 0xB9FC that
+refused the v1.0.20261208 catalog. A package built for a newer kernel calls a
+cell just past the end, which is still refused.
 
 The level is declared in the manifest and **checked against the bytes**. The
 website's writer has no package decoder, so a record says `"needs_wire": 3`
@@ -186227,6 +186454,445 @@ title 1,532 -> 1,478; the worker's loop over 512 body bytes 201,097 ->
 - **`wr_catck` checks the version and the record size as one word**, the
   record-size byte being the one after the version (asserted at assembly).
   `wr_arcwrite` lost a `clc` its own `jc` had already made true.
+
+### 92.16 More than one catalog - `wire.idx` and the extra catalogs
+
+Two of 92.2's limits became binding at the same time. **`catalog.bin` was
+full**: `WIRE_CATMAX` is 16,384 bytes because the reader claims that much
+before it knows `Content-Length`, and the site's catalog was 16,064 bytes in
+62 records, room for one more. **And one program could not be listed at
+all**: every Wire in the field refuses the WHOLE catalog when one archive
+record is at or past `WIRE_ARCMAX` (1MB, `wr_catck`'s `.arcrec`), and DOOM
+(141) is DOOM.O88, DOOM32.BIN and the shareware DOOM1.WAD, 4.6MB in one tree.
+Neither limit can move in `catalog.bin` itself, because the readers that
+enforce them are already on people's system disks.
+
+So **`catalog.bin` stays exactly what it is**, and an INDEX names further
+catalogs that only a Wire from this section on fetches.
+
+#### 92.16.1 The old-reader rule
+
+`catalog.bin` keeps format version 1, keeps being updated - records added,
+changed, retired - and is the one catalog every Wire reads. **Both writers
+REFUSE to produce a `catalog.bin` that a Wire released before this section
+would refuse**, which is `wr_catck` as it shipped at level 9, rule for rule:
+at most `WIRE_CATMAX` bytes; the magic, the version and record size, the
+header size; `N` 1..255 and the record array and sidecar table inside the
+file; on a plain record at most `WIRE_SCMAX` sidecars, a non-zero `WC_SIZE`
+that fits 16 bits and `WIRE_FILEMAX`, a `WC_TOTAL` not under it, a sidecar
+span inside the table; on a `WF_ARC` record no sidecars, a non-zero `WC_SIZE`
+**below `WIRE_ARCMAX`** and a non-zero `WC_TOTAL`. `tools/os88wire.py`'s
+`old_reader()` is that model and the website's writer carries its own
+(`old_reader_refusal`); `pack` runs it on what it is about to write and
+`--verify` runs it on what was published. A record the old reader would
+merely GREY - a `WC_NEEDW` of 10, say - is not a refusal: greying is the old
+reader working.
+
+#### 92.16.2 The index - `wire.idx`, format version 1
+
+`/wire/wire.idx`. **A catalog's header and a catalog record's shape, with
+its own magic**, so the reader checks it with `wr_catck` and draws an entry
+with the row and pane painters it already has: an index entry puts its stem,
+title, flags, icon and description at a record's offsets.
+
+```
+HEADER, 32 bytes
+ +0   4   'WIDX'
+ +4   1   format version, 1
+ +5   1   entry size in 16-byte units, 16 (= 256)
+ +6   2   entry count M, 1..WIDX_NMAX = 6
+ +8   2   header size, 32
+ +10  4   zero (a catalog's sidecar table words; an index has none)
+ +14  8   date 'YYYYMMDD'
+ +22  10  zero
+
+ENTRY j, 256 bytes at 32 + 256*j
+ +0   8   stem, as a record's: the catalog is /wire/<STEM>.CAT
+ +8   24  title (<= 23 chars): the heading row and the detail pane
+ +32  2   zero
+ +34  1   flags: WF_NEW only, every other bit zero
+ +35  1   WX_CAPS: what the catalog's records may do that catalog.bin's
+          may not
+          bit 0  WXC_BIG   a WF_ARC record may be up to WIRE_BIGMAX
+          bit 1  WXC_HUGE  WITH bit 0: up to WIRE_HUGEMAX (92.16.9) - a
+                           level-11 bit, so its entry's WX_LEVEL is 11
+ +36  12  zero
+ +48  64  icon, as a record's: the heading row's
+ +112 140 description, 5 lines x 28, pre-wrapped, as a record's
+ +252 1   zero
+ +253 1   WX_LEVEL: the oldest Wire that can READ the catalog - 10 for
+          every catalog this section describes
+ +254 2   zero
+```
+
+**The catalogs are COMPLEMENTARY**: no stem appears in two of them,
+`catalog.bin` included, and both writers and the verifier refuse one that
+does. The union is the library; the index is how a reader learns where the
+rest of it is.
+
+**`WIDX_NMAX` is 6, one CGA list**: the reader lists the headings first
+(92.16.4), and six is the rows a CGA window shows (92.6), so every catalog
+is on the first screen of the smallest window. It costs four bytes of bss a
+catalog. An index past it is refused, which is quiet (92.16.4).
+
+**`WX_LEVEL` and `WX_CAPS` are how a catalog is added by publishing data
+alone.** A media catalog of wallpapers needs nothing a level-10 Wire lacks:
+its records are plain records and archives, so its entry says level 10, no
+caps, and the next Refresh lists it. A catalog that needs a reader feature
+not yet written - a new record kind the machine must act on - names the
+level that feature ships in, and an older Wire shows its heading and says
+`Needs a newer Wire - update the system disk` instead of opening it. A cap
+bit is introduced WITH a level, so a reader trusts the level and ignores a
+cap bit it does not know.
+
+#### 92.16.3 An extra catalog - `<STEM>.CAT`
+
+**Format version 1 exactly** (92.2), its own header, records and sidecar
+table: `WC_SIDE0` indexes the table in the SAME file, so a record knows its
+sidecars only together with the catalog it came from. Two bounds differ
+from `catalog.bin`'s, and only these two:
+
+- **At most `WIRE_XCATMAX` = 32,768 bytes.** The claim is sized from
+  `Content-Length` (92.16.4) rather than made at the ceiling first, so a
+  one-record catalog costs a granule; the cap bounds what opening ONE
+  catalog may ask of a 256KB XT's heap (32KB is 127 records with no
+  sidecars) and keeps every record offset inside one segment with room. It
+  costs the library no reach: a set that outgrows it is published as a
+  second catalog, which is what the index is for.
+- **A `WF_ARC` record in a catalog whose entry carries `WXC_BIG` may be up
+  to `WIRE_BIGMAX` = 16MB**, the first size refused - for `WC_SIZE` and for
+  each version 2 entry (92.13.1). 16MB is `RD_MAXKB`, the largest RAM disk
+  store a tree can be run from (62.9.10), and keeps `WC_NEEDKB` (a word of
+  KB) and the status cell's `NNNK of MMMK` (`WR_STATB`) inside their
+  fields. Everywhere else `WIRE_ARCMAX` stands, and a `catalog.bin` record
+  past it is 92.16.1's refusal.
+
+**A record past `WIRE_ARCMAX` is level 10** (`WC_NEEDW`, 92.2): both writers
+derive it, as they derive 2 for a version 2 archive, and `--verify` holds
+the byte to it. One at or past `WIRE_BIGMAX` is level 11 (92.16.9).
+
+#### 92.16.4 What the reader does
+
+1. **`catalog.bin` first, exactly as before** (92.2): the 16KB claim, the
+   check, the shrink. Nothing about it waits for the index.
+2. **Then `wire.idx`**, once `catalog.bin` is accepted - `WK_IDX`. The claim
+   is made **at the end of the reply's headers, from `Content-Length`**: the
+   worker may not claim (20.6 rule 7), so `wr_hdrdone` parks it in
+   `WS_PAUSE` with `WW_HDR` - the archive's header pause (92.14), the same
+   wake and the same handler arm - and the UI task claims the paragraphs,
+   declares the claim movable, points the transfer at it and puts the
+   worker back in `WS_BODY`. A length past `WIRE_XCATMAX` is refused before
+   the pause. **A failed index is QUIET**: a 404, a refused check, no
+   memory - the claim goes back, the status cell says what it said before
+   (`Available on the Wire: N programs`) and the list is `catalog.bin`
+   alone, as on every Wire before this one.
+3. **The list shows one HEADING row per index entry, FIRST**, then
+   `catalog.bin`'s records. A heading is drawn as a record row is - its
+   icon, 13 cells of its title, `NEW` - by the same painter out of the
+   index claim. First, and not after the records, so that the catalogs are
+   on the first screen whichever adapter the window is on. The tier filter
+   never hides a heading.
+4. **Selecting a heading OPENS its catalog, and nothing before that does**
+   (`WK_XCAT`). A 256KB XT that never selects one pays the index's claim
+   and nothing more. The fetch is the index's: `/wire/<STEM>.CAT`, a claim
+   sized from `Content-Length` at the header pause, `wr_catck` with this
+   catalog's bounds. Accepted, its records are listed under its heading and
+   `Available on the Wire: N programs` counts them in. Refused, or failed,
+   the claim goes back and the status cell says why - the user asked for
+   this one. Selecting the heading again after another row retries. An
+   entry whose `WX_LEVEL` is above `WIRE_LEVEL` is not fetched: the status
+   cell says `Needs a newer Wire - update the system disk`.
+5. **A heading is not a program.** The detail pane shows its title and its
+   description, and the predicate (92.7) answers `Select a program first`
+   for both buttons, so both grey and a click says so.
+6. **A selection is a CATALOG and a RECORD.** `[wr_sel]`, `[wr_rowrec]`
+   and every id the walk hands out are `catalog << 8 | record`, the record
+   byte 0FFh meaning the heading itself - so catalog 0, `catalog.bin`,
+   keeps the ids it always had and `0FFFFh` is still "nothing".
+   `wr_recs` takes the id and returns the record out of THAT catalog's
+   claim, `wr_side` reads the sidecar table of the catalog the record came
+   from, and the archive's entry bound (`wr_aentck`) and `wr_catck`'s
+   record bound both ask `wr_arcmaxh` which `WIRE_*MAX` that catalog has.
+   No record index reaches 0FFh: `WIRE_XCATMAX` bounds a catalog at 127.
+7. **Refresh drops every extra catalog and the index**, gives their claims
+   back, and starts again from step 1.
+8. **Every claim moves** (92.5.1): `wr_reloc` walks the eight slot words -
+   `catalog.bin`, the six extras, the index - then the transfer claim and the
+   worker's destination, ten words in all.
+
+#### 92.16.5 Levels
+
+`WIRE_LEVEL` was **10** in `wcat.inc`, `tools/os88wire.py` and the site's
+`tools/wire.py`, raised together (`t_wire` compares the first two; the site's
+writer refuses a `needs_wire` above its own), and is 11 since 92.16.9.
+**Level 10 is a CAPABILITY level, as 2 was** (92.13.1): a Wire that reads the
+index and an archive up to `WIRE_BIGMAX` in a catalog that allows it. No cell
+row is cut for it, so `WIRE_CELL_LEVELS` and `WIRE_TABLE_END` stand. Level 11
+(`WXC_HUGE`, 92.16.9) is a capability level the same way, and the next row
+the cell fence needs is level 12. A level-9 Wire never fetches the index, so
+the byte protects the releases after this one: `LARGE`'s entry is level 10
+and `VIDEOS`'s is 11, which a level-10 Wire lists as a heading it may not
+open.
+
+#### 92.16.6 The writers and the verifier
+
+Both writers take one manifest. A top-level `"catalogs"` list describes the
+extra catalogs - `key` (lowercase; its uppercase is the stem), `title`,
+`description`, optional `new` and `caps` (`["big"]` for `WXC_BIG`,
+`["big", "huge"]` for 92.16.9's `WXC_HUGE` as well) - and an
+entry names its catalog with `"catalog": "<key>"`; no key is `catalog.bin`.
+`tools/os88wire.py --pack` writes `catalog.bin` to `--out` and, when there
+are catalogs, `wire.idx` and each `<STEM>.CAT` beside it; the site's
+`tools/wire.py` writes them under `public/wire/`. Each writer refuses:
+92.16.1's old-reader failure in `catalog.bin`, an entry naming a catalog the
+list does not, a stem in two catalogs, a catalog with no records, more than
+`WIDX_NMAX` catalogs, an extra catalog past `WIRE_XCATMAX`, and an archive
+past `WIRE_HUGEMAX` in a `huge` catalog, past `WIRE_BIGMAX` in a `big` one
+and past `WIRE_ARCMAX` anywhere else.
+
+`--verify wire.idx [--pkgdir DIR]` checks the index, then every
+`<STEM>.CAT` it lists from beside it with that catalog's bounds, then
+`catalog.bin` beside it with 92.16.1's model, and the complementary rule
+across all of them. `--verify catalog.bin` runs the old-reader model too.
+
+The heading icon is the writer's: both use a generic catalog icon (a stack
+of cards) unless the manifest names a package to borrow one from, and the
+verifier checks only that it draws something (92.2's generic rule).
+
+#### 92.16.7 The tests
+
+| row | tier | what |
+|---|---|---|
+| `wire` (`tests/unit/t_wire.py`, catalogs) | soak | a manifest with a `big` catalog packs to `catalog.bin`, `wire.idx` and `BIG.CAT`, and `--verify wire.idx --pkgdir` passes. **The old-reader fixture** is a level-9 `wr_catck` transcribed from 92.2 here and not from the tool: it accepts the `catalog.bin` and refuses `BIG.CAT`, `old_reader()` agrees both ways, and the `catalog.bin` is byte for byte the one the same entries made with no catalogs. `pack` refuses a stem in two catalogs, an unknown key, the big archive back in `catalog.bin`, a big archive in a catalog without `big`, a seventh catalog, an empty one, and `pack()` (catalog.bin only) on a manifest that has catalogs; with the archive bound stubbed out, `old_reader()` alone still refuses. `--verify` fails each deliberate corruption of the good set: a duplicated index stem, an entry naming a missing `.CAT`, a `.CAT` past `WIRE_XCATMAX`, a big record whose `WC_NEEDW` is not 10, an entry at level 9, a big catalog whose entry lost `WXC_BIG`, and a `catalog.bin` the old reader refuses. The mirror pins the six new constants. RED with `pack_all`'s old-reader call and the level-10 derivation removed: four checks fail |
+| `wire` (`tests/unit/t_wire.py`, huge - 92.16.9) | soak | a `huge` catalog of the Videos shape (home `VIDEOS`, `CGA\00-VIDS.TXT` and a stored clip, one byte past `WIRE_BIGMAX` with the notes) packs with two `--pkgdir`s and verifies with both, and fails, naming the archive, with the first alone. The entry carries `WXC_BIG` and `WXC_HUGE` at level 11, the record is `WC_NEEDW` 11 and kind 4. **The level-10 fixture** is 92.16.4's reader as it stood, transcribed here: it never fetches the catalog, and with the entry poked to level 10 it refuses all of it - the level is what keeps it away. `archive()` refuses the tree with `big` alone, `arc_verify` bounds it by `WIRE_BIGMAX` with `big` and `WIRE_HUGEMAX` with both, need-KB saturates, and `huge` alone is no bound. `pack` refuses the archive with `big` alone, `huge` without `big`, and a huge catalog declared level 10; `--verify` fails a huge entry at level 10, one that lost `WXC_HUGE`, `WXC_HUGE` without `WXC_BIG`, and a huge record at `WC_NEEDW` 10 - that last one with no `--pkgdir` too. The mirror pins `WXC_HUGE`, `WIRE_HUGEMAX` and `WK_MEDIA`. RED with the level-11 derivation removed and `huge` taken as a bound on its own: four checks fail |
+| `thewire`, `thewirexms` (`tests/thewire.py`, assertions 2b and 20) | soak | until assertion 20 the host answers `/wire/wire.idx` with a 404: the machine asks for it straight after `catalog.bin` (2b), `wr_xn` stays 0 and every earlier assertion is the list `catalog.bin` alone. Then the index is served - XTRA (`big` and `huge`, level 11) and FUTURE (its entry poked to the level after this Wire's, 12) - and after File > Refresh the list is two HEADINGS above `catalog.bin`'s rows and no `.CAT` was fetched. FUTURE's heading says `Needs a newer Wire - update the system disk` and fetches nothing; XTRA's fetches `/wire/XTRA.CAT` and nothing else into a movable claim, and its three records are listed under it. Load Program on its XHELLO (a plain package) opens HELLO's window, and Add to Disk on HUGE - a version 2 archive of 1,054,600 bytes, past `WIRE_ARCMAX`, bounded by `WIRE_BIGMAX` only because XTRA's entry says `big` - writes its tree to B:, read back byte for byte on the host after `quit`. It is not run from RAM: the store assertion 10 mounted is reused and never resized (92.14 step 2), so a second tree that size has no room in it on either row. VCLIP (92.16.9) is a media archive of a 72MB clip, past `WIRE_BIGMAX`, listed only because XTRA's entry says `huge`; its row shows a K figure past 65,535K (`20-video`), Load Program is greyed on it on both rows and says `Needs its files on a disk - use Add to Disk` (not the XMS reason), and nothing is fetched. The index back to a 404 and a Refresh drop the headings, the catalog and its claim, which is where assertion 19 finds the list. The fixture's `catalog.bin` packed WITH the catalogs must equal the one packed without them, or the row refuses to start |
+
+#### 92.16.8 What it costs
+
+| | before | after |
+|---|---|---|
+| `THEWIRE.O88` image | 11,761 | **12,278** (+517; the 12,288 ceiling of 92.11, 10 to spare); **12,282** after 92.16.9 (6 to spare) |
+| bss | 2,816 | **2,848** (+32: seven more slot segments and counts, `wr_xcur`, `wr_abmax`); **2,850** after 92.16.9 (`WR_STATB` 62 to 64) |
+| `THEWIRE.O88`, the file (lzb) | 8,648 | **9,065** (+417); **9,084** after 92.16.9 |
+| clusters on the 360KB and 720KB system disks (1KB) | 9 | 9 |
+| clusters on the 1.2MB and 1.44MB system disks (512 bytes) | 17 | 18 |
+| kernel | | unchanged: no kernel byte, no new API cell |
+| heap | `catalog.bin`'s claim | + the index's claim (one granule today) + one claim per catalog the user opens, each its `Content-Length` |
+
+The image was 10 bytes under the ceiling, so 92.16.9 started with a size
+pass: `wr_afeed` keeps ONE header accumulator for the archive header and each
+entry header, choosing the buffer and its length once and the check after,
+where it kept two copies of the same loop (-20 bytes). 92.16.9's own code -
+`WXC_HUGE` in `wr_arcmaxh`, the 16MB compare in `wr_may`, the 17-bit
+`wr_kfig` - is +24, so the image is 12,282, **6 bytes under the ceiling**, and
+the next Wire feature starts with a size pass too. The 9,216 that keeps the
+file at nine 1KB clusters has 132 to spare.
+
+#### 92.16.9 Videos - `WXC_HUGE`, level 11, and archives the site does not commit
+
+The Video Player's demo videos (98.5) are the first catalog that is not
+programs: 31 clips made for a CGA, a Hercules card or a VGA, from 392KB to
+70.5MB, about 380MB in all. Nine of them are past `WIRE_BIGMAX`, so neither
+`catalog.bin` nor a `WXC_BIG` catalog can list them, and the website cannot
+commit 380MB. This section adds one cap bit, one level, one record kind and a
+place to keep archives that are not in the site's repository.
+
+**`WXC_HUGE`, bit 1 of `WX_CAPS`, WITH `WXC_BIG`: a `WF_ARC` record may be up
+to `WIRE_HUGEMAX` = 128MB**, the first size refused (`wr_arcmaxh` tests it
+only once `WXC_BIG` has lifted the bound, so both writers refuse `huge`
+without `big`). 16MB was `RD_MAXKB`, the largest RAM disk store; past it a
+tree goes to a hard disk and nowhere else, and nothing on that path has a
+16MB limit: `WC_SIZE`, `WC_TOTAL`, the transfer's count (`wr_got`,
+`wr_clen`), the free-space check's `OSAPI_FILE_DFREE` figure and every
+`OSAPI_FILE_APPEND` piece are dwords, and FAT16 and FAT32 hold a file to 2GB
+and 4GB (18.4, 52.3). So 128MB is a SANITY bound, as `WIRE_ARCMAX` is (92.2),
+chosen for three things it keeps true: the largest video (70.5MB) fits with
+room to double; at the field's 15 KB/s (92.13) it is 2.4 hours of transfer,
+which is as long as a download offered to an XT should be; and the status
+cell's kilobyte figure stays six digits (` 131072K of 131072K`, so
+`WR_STATB` is 64).
+
+**It is a level-11 bit** (92.16.2's rule: a cap bit comes WITH a level). A
+level-10 Wire ignores a bit it does not know, keeps the 16MB bound, and
+`wr_catck` would refuse the WHOLE catalog for its first record past it - so
+an entry carrying `WXC_HUGE` says `WX_LEVEL` 11, and a level-10 Wire shows
+the heading and `Needs a newer Wire - update the system disk` without
+fetching it. A record at or past `WIRE_BIGMAX` is `WC_NEEDW` 11, which both
+writers derive and `--verify` holds, with or without `--pkgdir`. `WIRE_LEVEL`
+is **11** in `wcat.inc`, `tools/os88wire.py` and the site's `tools/wire.py`;
+it is a capability level as 10 is, so it cuts no `WIRE_CELL_LEVELS` row, and
+the next row the cell fence needs is 12.
+
+**Load Program refuses a stream of `WIRE_BIGMAX` or more** with `Needs its
+files on a disk - use Add to Disk` (`wr_may`: one compare on `WC_SIZE`'s top
+byte). No store holds it, so the RAM disk is not asked: `wr_ramck` would add
+its slack to a `WC_NEEDKB` near the top of the word. **`WA_NEEDKB` and
+`WC_NEEDKB` saturate at 0xFFFF**: a word of KB is 64MB, only a tree past
+`WIRE_BIGMAX` reaches it, and that tree's figure is never read. Both writers
+saturate it the same way and `arc_verify` expects the saturated sum.
+
+**The kilobyte figure is 17 bits.** `wr_kfig` clamped anything past 64MB to
+65535K, which a 70.5MB transfer would have shown for its last 6MB and then
+as its total. It now divides the KB by 10 once - 32 bits by 16, the quotient
+a word because `wr_catck` bounds every size the cell shows below 655,360K -
+prints the quotient with `wr_snum` and the remainder as the last digit. Every
+size it is handed is bounded first: a record's `WC_SIZE` by `wr_catck`, and
+`Content-Length` by `wr_hdrdone` before the state that shows it.
+
+**Kind 4 is `WK_MEDIA`** (92.2). The site already filed MIDIRack and WaveRack
+under it as "Media"; no record was ever written as an update, and no reader
+draws the kind.
+
+##### The Videos catalog
+
+`/wire/VIDEOS.CAT`, index entry `VIDEOS` titled `Videos`, caps `big` and
+`huge`, level 11. **One record a video**, kind media, in the order of the
+demo folders: CGA, then Hercules, then VGA. The stem is the adapter's letter
+and the file's own name (`C01SONIC`, `H03BADCA`, `V12LX486`), so it is unique
+across the three folders and says which one it is; the title leads with the
+adapter - `CGA`, `HGC` or `VGA` (`CGA Sonic 2`, `HGC Carrot`) - and fits the
+13 cells the list shows of it, because a CGA owner has to see which rows are
+for their card and which clip each is. The tier is the machine the
+clip was made for (98.5): 8088 for the CGA and Hercules clips, 286 for the
+VGA ones, 486 for `12-LX486` and `13-GS486`. The description says what the
+clip is, the card, the sound it wants (a Sound Blaster, or the PC speaker for
+the three made for it), a composite monitor where it needs one, and its size
+with the time it takes at 15 KB/s.
+
+**Each record is a version 2 archive of two entries under the home
+`VIDEOS`**: `<ADAPTER>\00-VIDS.TXT`, then `<ADAPTER>\NN-NAME.V88`, the video
+stored (92.13.1). Add to Disk unpacks it where the dialog points, so a C:
+drive gets `C:\VIDEOS\CGA\01-SONIC.V88` beside the folder's notes, one
+folder an adapter as `apps/video/demo/` keeps them. **The notes ride in every
+archive rather than being a record of
+their own**: they are 2-6KB beside 0.4-70MB, a second record would be a
+second thing a person has to know to fetch, and every later video lands
+beside the same file, which the write replaces. The Wire's copy is the
+folder's `00-VIDS.TXT` with its last section, `ALSO IN THIS FOLDER`, cut:
+that section names `OS8088.V88` and `BEVERLY.MOD`, which sit beside the
+videos in a demo disk's `MEDIA\` (98.5) and not in a Wire install. WF_DISK is set (a version 2 archive), so
+Load Program is the XMS RAM disk's for a clip up to 16MB and refused past it.
+
+##### The archives are not in the site's repository
+
+The website commits `VIDEOS.CAT` (8KB) and the index entry, and never the
+archives. **Each video record's archive is PINNED in the site's manifest** -
+its bytes, unpacked total, need-KB, entry count and SHA-256 - and the
+manifest names the OS repository files it is built from. The site's
+`tools/wire.py` writes the record from the pins, so `tools/build.py --check`
+regenerates `VIDEOS.CAT` byte for byte with no video present, and refuses a
+remote archive's `.WPK` under `public/wire/pkg/` as stale. The site's
+`tools/wirepublish.py` builds each archive from an OS checkout into a scratch
+directory with the same `pack_archive` the build uses, refuses one that does
+not match its pin (`--pin` rewrites the pins after a video changes), uploads
+it to the R2 bucket `os8088-net` under `wire/pkg/<STEM>.WPK`, and `--verify`
+asks the live site what the machine asks. The Worker serves `/wire/pkg/` out
+of R2 when a request misses the static assets, which every remote archive
+does: plain http, a `Content-Length` (the body is a `FixedLengthStream`),
+`Range` answered 206, and no redirect - 92.4's profile, and INSTALL's for
+`/net/` (117.10).
+
+`tools/os88wire.py --verify public/wire/wire.idx --pkgdir public/wire/pkg
+--pkgdir <scratch>` takes `--pkgdir` more than once, the first directory
+holding a file winning, so a release checks the published packages and the
+built video archives together; without the scratch directory a remote
+record's file is reported missing.
+
+### 92.17 The shortcut question — `Do you want a shortcut on your desktop?`
+
+**An Add to Disk that put a PROGRAM on a HARD DISK ends by asking it**, Yes
+and No, in the standard alert (§75.3). Yes is `OSAPI_DESK_ITEM`'s add
+(§26.9.6): the link a drag out of a Disk window makes, kept in `SYSTEM.CFG`
+across a reboot and opened by a double-click. No, Esc and the alert's close
+button leave the desktop as it was. Nothing else about the install changes:
+the files are written, and the `added to your disk` toast has been said,
+before the question is put up.
+
+**It asks only where the answer can be kept and found again:**
+
+| the install | asks? | why |
+|---|---|---|
+| onto a volume `OSAPI_VOL_KIND` calls `VK_FIXED` | **yes** | a hard disk stays in the machine |
+| onto a floppy (`VK_REMOVABLE`) | no | a link to a disk that leaves the drive says `Shortcut not found` next time |
+| onto a redirected volume (`VT_FILE`, §62.9: the HTTP drive, a mounted RAM disk) | no | it answers `VK_FIXED` and is not a hard disk |
+| a plain record of any kind | **yes** | its file is `<STEM>.O88` (92.2): a program, `WK_MEDIA`'s MIDIRack and WaveRack included |
+| an archive (92.13) whose last entry is `WAH_PROGRAM` | yes, for that entry | it is the program the tree exists for |
+| an archive with no program entry — every video (the Videos catalog, 92.16.9) | no | nothing in it opens |
+| Load Program run from a RAM disk (92.14) | no | nothing was put on a disk |
+| `kern_small` | no | `OSAPI_FILE_PATH` refuses there (§19.2.4.3), and that kernel has no links (§26.8) |
+| while an earlier question is still up | no | `os88ui_ask` has one alert, and the record is the first question's |
+
+**The record** is composed in the package's bss (`wr_screc`,
+`OSAPI_DI_SIZE`): the volume the instance stands on, cell `0xFF` (the first
+free), kind 1, and at +3 `OSAPI_FILE_PATH`'s answer with the file name
+appended, so its leading `\` lands on the STIK byte that the kernel stores
+as 0 (os88stik.inc's idiom). A path deeper than the row's 45 characters is not
+asked about. The caption is the catalog title when it is 12 characters or
+fewer, and the file's stem when it is not (§26.8.4's cell width); the picture
+is the record's own 16×16 list icon (`WC_ICON`, 92.2). It is never `'D'`, so
+it is a link and not a Sticky App (§110.2).
+
+**A program installed again keeps ONE link.** The non-Sticky add does not
+dedupe, so a Yes is `OSAPI_DESK_ITEM` AL = 0 first — the package remove names
+the row by volume and path (§26.9.6) — and then AL = 1. A remove that matches
+nothing is refused quietly. Both run from the alert's completion, a window
+callback, which is where the cell may be called: it loads `CTRL.DRV` and
+writes `SYSTEM.CFG`, and a full desktop or a missing system disk is
+`CTRL.DRV`'s own toast.
+
+#### 92.17.1 The cold module — the question is not in the image
+
+The alert and the code that asks are ~1,000 bytes, and the image had six to
+spare under its 12,288 ceiling (92.11). So THEWIRE.O88 became a package with
+one PART (§20.12), lazy and read by the package itself (`OP_SELF`):
+
+- `.modc` is assembled at `WR_OVLORG`, an address in the package's OWN bss
+  past every other bss byte of an image at its ceiling, and
+  `tools/os88ovl.py` cuts it off the image (`build/thewire.mod.bin`, never
+  `*.OVL`, for `t_noovl`'s reason). `os88pkg.py --part` puts it back after the
+  image, stored plain: it is code, and LZB took 1,269 bytes to 1,136 for a
+  decoder call the image could not afford.
+- **In the bss and not in a claim**, because the alert's window calls back
+  through the header's dispatcher (§20.1): every handler is a near offset in
+  the REGION.
+- **Read at the FIRST WAKE**, by `wr_cfgload`, and not when the question is
+  asked: that is the one moment the instance is known to stand in the folder
+  the loader found the package in — an install has moved it by the time it
+  asks — and `WIRE.CFG`'s walk and parse, which moved into the module with
+  it, are wanted then anyway. Their ~250 bytes leaving the image is what pays
+  for the loader. One `OSAPI_FILE_READ_AT` a launch, from the sector at or
+  below the part (§18.4.4.2) into a transient 512-aligned claim, copied into
+  the bss past the head slack.
+- **A module that cannot be read is refused, not run**: a short read leaves
+  `[wr_ovlok]` 0, the defaults stand (os8088.com) and no install asks.
+- `os88ui.inc`'s `OS88UI_ASECT` puts the alert in the named section and goes
+  back to the includer's by `__SECT__`; `OS88UI_AWIDE` widens its window for
+  the 39-character question (§75.3.6).
+
+| | before | after |
+|---|---|---|
+| `THEWIRE.O88` image | 12,282 | **12,153** (the ceiling is 12,288) |
+| the cold module (part 0) | — | **1,261** |
+| bss, the module included | 2,850 | **4,388** |
+| `THEWIRE.O88` on the disk | 9,084 | **10,269** |
+| 360KB system disk (`os8088-360.img`), clusters in use | 679 of 706 | **682 of 706**, 24 free |
+| 360KB setup disk (`setup-360.img`), the tightest it ships on | 695 of 706 | **698 of 706**, 8 free |
+
+#### 92.17.2 The test
+
+`tests/wireshort.py` (`make wireshorttest`, soak row `wireshort`) boots a hard
+disk (`build/wireshort.img`) carrying THEWIRE.O88 in `SYSTEM/`, with B: a
+scratch floppy and a three-record catalog on 8092: the module is in after the
+first wake; HELLO to B: opens no window and composes no record; a video (a
+`WK_MEDIA` archive with no program) to C: asks nothing; HELLO to C: asks, Enter answers Yes and ONE link
+of kind 1 names C: and the saved path, captioned `Hello`; installing it again
+and answering Yes again still leaves one; `SYSTEM.CFG` on C:, read on the
+host, carries it; after a QMP `system_reset` the link is back in its cell and
+a double-click opens HELLO; and a `WK_MEDIA` program (a plain record,
+MIDIRack's shape) to C: asks too, and Esc leaves the desktop as it was. Red
+with `wr_scask` asking on any medium, with `wr_scq`'s `WAH_PROGRAM` test
+gone, with `WK_MEDIA` records refused, and with either `OSAPI_DESK_ITEM`
+call taken out of `wr_scans`.
 
 ## 93. DOT DELIRIUM — a maze chase, sized from the surface (`apps/dotdel/`)
 
@@ -222549,7 +223215,12 @@ that holds a `00-VIDS.TXT` - `herc/`, `cga/` and `vga/`, the owner's - as
   exception, the owner's (2026-11-16): the CGA disk leaves the Browser
   off**, and its `BROWSER.HTM` with it. Wire Arena and Browser 1.7 put the
   derived install 10 clusters past the ST11R volume, and the 5150 that
-  disk is for has no network card.
+  disk is for has no network card. **A second, the owner's (2026-12-08): it leaves
+  off what an 8088 with CGA cannot use** - `CDROM.DRV`, `COLDHMA.SYS`,
+  `XMEM.DRV`, `CPWIDE.DRV` and `VESA.DRV`, 24.3.1.6's list for the 360KB
+  system disk without `JOYSTICK.DRV`, since a 5150 can have a game port.
+  The derived install had grown 19 clusters past the volume; the five are
+  20.
 - **A shortcut on the desktop for the guide and every demo video**
   (2026-11-09, the owner's layout): `tools/os88deskcfg.py` writes a
   SYSTEM.CFG that is 26.8.6's trailer behind a settings head carrying ONE
@@ -271949,7 +272620,9 @@ implemented entirely in `section .mega` with state in `MEGA_SEL_MXT` (above
 conventional resident bytes** in `kern_mega`.
 
 - Both verbs refuse (`CF = 1`) on every real-mode kernel and on `kern_mega`
-  below `CPU_386` (286 machines).
+  below `CPU_386` (286 machines). The test is `[cpu_tier] >= CPU_386`, never
+  equality: every 386-class CPU and every later one passes, the 386SX, the
+  386DX, the 486 and the Pentium alike.
 - `MEGA32_CTX` (30 bytes, caller's DS:SI):
   - `+0x00` `dw cs32`: 32-bit code selector from `SEG_FLAT32` (`ds32 = cs32 + 8`)
   - `+0x02` `dw host_cb`: near offset in caller's 16-bit CS (0 = none) for synchronous 32→16 host callbacks
@@ -271973,7 +272646,8 @@ conventional resident bytes** in `kern_mega`.
 ### 141.3 Package layout, arena, and refusal paths
 
 - `apps/doom/doom.asm` assembles `DOOM.O88` (`OS88_HIGH | OS88_HIGHMEM | OS88_F_ICON`, `PKG_MEGA` arm). On non-mega kernels or below `CPU_386`, `doom_entry` toasts `"Needs kern_mega + 386+"` and returns `CF = 1` (§20.18, §47).
-- Arena claim: `OSAPI_MEM_HUGE` with `HUGE_NOBRIDGE` (`BX = HUGE_NOBRIDGE`), sizing dynamically up to 6,144 KB (minimum 2,560 KB). If the pool lacks 2,560 KB contiguous, `doom_entry` toasts `"Need 2.5MB extended RAM"` and refuses cleanly.
+- Arena claim: `OSAPI_MEM_HUGE` with `HUGE_NOBRIDGE` (`BX = HUGE_NOBRIDGE`), sizing dynamically up to 8,192 KB (`DM_MAX_KB`), leaving 128 KB of the pool to the kernel. If the pool lacks 3,072 KB (`DM_MIN_KB`) plus that 128 KB contiguous, `doom_entry` toasts `"Need 3MB extended RAM"` and refuses cleanly.
+- Flat pair: `SEG_FLAT32` over the arena (§141.2). A refusal toasts its reason from `AX`. `4` is `"Out of LDT selectors"`, and `2` or `3` is `"32-bit segment refused"`. Any other `AX` is `"Needs a newer os8088"`. A `kern_mega` older than the verb (before #456) refuses `BL = 15` with `AX` unchanged, which still holds the KB asked. `PKG_FMT` did not change, so the loader does not stop an old install from starting a `DOOM.O88` that the Wire or a copy brought to it (§20.2.0.1).
 - `DOOM32.BIN` is read from the launch folder (or `\DOOM\`) into the flat arena at offset `0x1000` using the huge claim's 64 KB window selectors, followed by zeroed BSS, a 64 KB stack at the top of the arena, and DOOM's zone heap (`Z_Init`) occupying the remaining contiguous megabytes.
 - IWAD discovery: opens the argument file (`OSAPI_ARG_FILE`) if launched on a `.WAD`, else searches the launch folder and `\DOOM\` / `C:\` for `DOOM1.WAD`, `DOOM.WAD`, `DOOM2.WAD`, `FREEDOOM1.WAD`, `FREEDOOM2.WAD`. Lumps are read on demand through the host callback using `OSAPI_FILE_READ_SEQ` / `OSAPI_FILE_READ_AT`.
 
@@ -272060,3 +272734,707 @@ which one.
 - **Mouse**: relative motion and buttons via `OSAPI_MOUSE_REL` + `OSAPI_MOUSE` inside fullscreen mode (and when captured in windowed mode) fed as `ev_mouse` events.
 - **Menu bar**: `Game` (`Full Screen / Windowed` `Alt+Enter`, `Open WAD...`, `Pause`, `Quit`) and `Help` (`Controls`, `About DOOM...`).
 
+### 141.6 Sound: effects through the Sound Blaster, music on its FM chip
+
+DOOM plays its digitized sound effects through `SOUND.DRV`'s stream (§34.5)
+and its MUS music on the FM chip, claimed whole (§34.12), at the same time.
+Both go through the 32-bit side's `DG_sound_module` and `DG_music_module`
+(`apps/doom/os88snd.c`, `apps/doom/os88mus.c`), which i_sound.c reaches
+because `build32.py` compiles with `-DFEATURE_SOUND`. `apps/doom/libc/SDL_mixer.h`
+is an empty header that satisfies i_sound.c's include. No upstream file
+changes.
+
+#### 141.6.1 What a machine gets
+
+The route is decided once, at `I_InitSound` (`HC_SND_OPEN`, on the UI task
+inside `DOOM_CMD_INIT`'s `W_ONWAKE`), from `OSAPI_SND_CAPS`:
+
+| caps (`DX` bit 1: a sound driver is loaded) | effects | music |
+|---|---|---|
+| `PCM_BG`, `EXTBLK`, `STEREO`, `PCM16` (SB16) | 16-bit stereo, 11,025 Hz | OPL3 when `SND_FM_INFO` says so, else OPL2 |
+| `PCM_BG`, `EXTBLK`, `STEREO` (SB Pro) | 8-bit stereo, 11,025 Hz | as above |
+| `PCM_BG`, `EXTBLK` (SB, SB 2.0) | 8-bit mono, 11,025 Hz | OPL2 |
+| `FM` only (the AdLib tier, §34.8) | none | OPL2 |
+| `DX` bit 1 clear: no driver | none | none |
+| `PCM_BG` without `FM` (QEMU's `sb16` with no `adlib`) | as the rows above | none |
+
+- **The driver test is `DX` bit 1, never `BL`.** `BL` says where a tone
+  goes, and that is the FM chip's tone tier (§34.8): a card whose OPL is
+  missing answers `BL` = 0 with its PCM caps set. The first build tested
+  `BL` and opened no effects on QEMU's `sb16` without an `adlib`, which row
+  `doomsound`'s `nofm` leg found.
+- **Each half falls back alone.** A refused format (verb 11) opens the next
+  row's; a refused stream leaves the music, and a refused FM claim (another
+  package holds the chip) leaves the effects. Nothing is toasted: DOOM's own
+  startup log (`HC_LOG`, port E9h) names the route as
+  `os88snd: sfx <fmt> <rate> blk <n> / mus <OPL2|OPL3> <ch>` or `... none`.
+- **The rate is DOOM's own**, 11,025 Hz, so a sound lump at that rate is
+  played byte for byte. A lump at any other rate is stepped (16.16) to it.
+- **DOOM's own Sound Volume menu is the volume control.** Effects volume 0
+  mixes nothing; music volume 0 keeps the song's clock and keys nothing on.
+
+#### 141.6.2 Effects: an external ring the 32-bit side writes
+
+- **The ring.** `OSAPI_MEM_P` with `MEMP_CONV + MEMP_DMAPOOL + MEMP_CLAIM_HI`,
+  ARCADE's claim (docs/ARCADE-SPEC.md 8.1): on kern_mega a pinned pool block
+  below 16MB with the ring and its two control words inside one 64KB page
+  (§34.5.3). RL is 8,192 bytes for 8-bit mono, 16,384 for 8-bit stereo and
+  32,768 for 16-bit stereo, which is about 0.74 s of sound in each case. It
+  is opened `SND_OPENF_RING + SND_OPENF_EXT` with `SND_OPENF_BLKSH` code 3,
+  so the card's block is 256 bytes (2,048 >> 3) on an SB or SB Pro and 512
+  bytes (4,096 >> 3) on an SB16. Before the open, `HC_SND_OPEN` stages one
+  full half of silence.
+- **The 32-bit side writes the ring itself.** `os88_sndinfo_t` hands it the
+  ring's selector. `os88snd.c` loads that selector into `ES` for one
+  `rep movsb` per piece and writes `SND_EXT_TOTAL` last. It reads
+  `SND_EXT_CONS` the same way. No hostcall copies a byte.
+- **The mixer.** Eight channels (DOOM's `snd_channels`). A channel's volume
+  and separation index a 64KB table of signed 16-bit products, built once,
+  so a sample costs a load and an add per output side and no multiply.
+  Stereo is `left = vol × (254 − sep) / 127` and `right = vol × sep / 127`,
+  Chocolate Doom's law. Mono takes `vol`. The sum is clipped to the format.
+- **The shadow.** The mix is kept unclipped as well: two arrays of 8,192
+  32-bit sums, indexed by frame number. 8,192 frames is the whole ring in
+  all three formats (8KB of 8-bit mono, 16KB of 8-bit stereo, 32KB of 16-bit
+  stereo), so every frame the card has not played yet is still in it. A
+  **started** sound is added to the shadow from three blocks past consumed
+  (`GUARD_BLOCKS`: the 8237 is somewhere in the block after consumed, and
+  the IRQ that moves consumed may be pending) up to the head, and those
+  frames are clipped and written to the ring again; it is mixed on from the
+  head after that. A **stopped** sound is taken out of the same span the same
+  way. So a long lead costs no latency: a sound starts three blocks behind
+  the card (35 ms in the two stereo formats, 70 ms in 8-bit mono) whatever the lead
+  is. A volume or separation change applies from the head.
+- **The lead.** Each feed mixes up to `target − (total − consumed)` bytes.
+  `target` is one and a half times the longest gap measured between two
+  feeds, plus four blocks, capped at RL − one block. The gap is **held** for
+  10 s and then decays by a quarter every 250 ms; the gap measurement uses
+  `HC_AUDIO_POLL`'s clock. The first build decayed it by an eighth per feed.
+  `TryRunTics`' wait feeds about every millisecond, so the target fell to
+  two blocks within a few milliseconds, the next game tic (150 ms on QEMU)
+  ran the ring dry, and the card's interrupt halted the stream (§34.5.3: the
+  ISR asks for a whole block). That was 193 underruns in 30 s of QEMU play
+  (the card silent for four blocks each). A 2 s hold left 15, 11 of them
+  in play. With the 10 s hold and the shadow, the DSP's own WAV (which
+  QEMU writes only while the DMA runs) is 39.3 s long over the same 45 s
+  script, against 29 s with the per-feed decay. Feeds come from every audio
+  poll (141.6.4).
+- **An underrun is resumed.** If `consumed` stands still for longer than
+  four blocks of sound while at least one block is queued, `HC_SND_KICK`
+  asks verb 3. `SND_ST_UNDER` is resumed with verb 1 and the total.
+  `SND_ST_ENDED` or `STALE` closes the stream, and effects are off for the
+  rest of the session. ARCADE takes the same three answers the same way.
+
+#### 141.6.3 Music: MUS to the OPL, sequenced ahead into a timed queue
+
+- **The sequencer is 32-bit C** (`os88mus.c`). It is written for os8088 and
+  follows DMX's model: the IWAD's `GENMIDI` lump (175 instruments, `#OPL_II#`)
+  as patches, double-voice instruments on two voices with the second
+  detuned by `fine_tuning`, percussion on MUS channel 15 as instruments
+  128 + note − 35 at their fixed note, pitch bend ±2 semitones, and the
+  controllers instrument, volume, pan and expression. There are eight
+  voices in OPL2 mode, channels 0-7. There are seventeen in OPL3 mode, bank
+  0's 0-7 and bank 1's 0-8, with MUS pan mapped to C0h's L/R bits:
+  below 48 is left, above 80 is right, and anything between is both. Channel
+  8 of bank 0 is the system beep's (§34.12) and is never written. When no
+  voice is free, the oldest voice is stolen and keyed off first.
+- **It runs ahead of the clock.** Each MUS event's register writes go into a
+  queue in the arena (`os88_musq_t`: a 16-byte header and 4,094 entries of
+  8 bytes, `{time, register, value, bank}`), stamped with the time they are
+  due in `pit_now` counts (838 ns). The queue is 32KB, aligned to 32KB, so
+  it lies inside one arena window. The producer fills it to 750 ms past the
+  clock on every audio poll. 750 ms is above the longest stretch between
+  two polls that QEMU's E1M1 showed in play (141.6.4), so the queue does
+  not run dry between them; E1M1 holds about 300 entries at that lead.
+- **The host plays it on time** (`dm_mpump`): every entry whose time has
+  come (signed difference, so the hourly wrap is harmless) goes out in one
+  `SNDV_OPLW` batch of at most 64 pairs, with a `{0, bank}` pair wherever the
+  bank changes. Three callers pump:
+  - **`HC_AUDIO_POLL`**, from inside the 32-bit run, where no other task can
+    run (`sch_lock`, 141.2);
+  - **the windowed present**, which puts the frame down in four bands of 50
+    rows and pumps between them, because one whole-frame blit was the
+    longest stretch the UI task held the machine;
+  - **the music worker** (`dm_mworker`, `OSAPI_TASK_SPAWN`, restartable),
+    between the UI task's steps on the desktop. Like MIDIRack's FM worker
+    (§105.8.1), it sleeps a tick while the next entry is more than a tick
+    away and yields while it is nearer. In the fullscreen bracket it is
+    frozen (§53.2), which is correct, because the 32-bit run then polls
+    without a break.
+
+  `[dm_mbusy]`, a test-and-set under `cli`, makes the pump paths exclusive.
+  A pass that finds it set skips its pump, so a batch already taken from the
+  queue is never overtaken by a later one. **The worker's pass runs with
+  interrupts off** and takes at most one batch, coming straight back for the
+  rest. The scheduler is pre-emptive (§8), and a worker the tick switched
+  out inside a pump held `[dm_mbusy]` across the whole of the next DOOM step,
+  so every poll in that step was refused: 1,311 refusals and 816 writes
+  played over 50 ms late in 30 s of QEMU play before, 7 and 34 after.
+  `SNDV_OPLW` writes each pair in its own `cli` window and never sets IF
+  (`sndpkg.inc`, worker safety), so a batch of 64 holds interrupts for at
+  most 64 OPL write times.
+- **The clock never runs backwards.** Both pumps and the poll read
+  `dm_clock`, `pit_now` held to its last answer when a read lands a tick
+  early (the counter reloaded with IRQ0 still pending), as MIDIRack's
+  `mrw_clock` does (§105.8.1).
+- **A flush comes before silence.** Pause, stop, a song change and a
+  volume change put the queue's `flush_to` at the producer's head and bump
+  `flush_seq`. The pump drops everything before `flush_to` and then plays
+  the key-offs or level writes queued after it at time 0. The producer
+  never moves `tail`, and the pump never moves `head`.
+- **Loss is lateness, never a stuck note.** When nothing polls for longer
+  than the queue's lead, for example while a menu is held open on the
+  desktop, the music stops at the end of the queue and holds the notes
+  already sounding. When the producer finds itself more than 50 ms behind,
+  it moves the song's clock up to now, so the song resumes from where it
+  stopped instead of rushing to catch up. No event is dropped.
+- **It reports its own timing.** Every 10 s while a song is registered,
+  the producer logs `os88mus: <playing|paused|idle> late <ms> n50 <count>
+  q <entries> gap <ms>` on port E9h: the pump's worst lateness and the
+  number of writes it played over 50 ms late (`late`, `late_n` in the
+  queue header, cleared on each report), the queue's depth and the longest
+  stretch between two producer passes.
+
+#### 141.6.4 Where the polls come from
+
+`os88_audio_poll()` feeds the effects ring and fills the music queue. It
+is called:
+- from `DG_SleepMs`, so `TryRunTics`' wait for the next tic polls about
+  every millisecond on the desktop and without a break in the bracket;
+- from `Update` (`I_UpdateSound`), once a frame;
+- **from inside the renderer**, every 96th call of `colfunc` and
+  `spanfunc`. `Update` swaps `basecolfunc`, `colfunc` and `spanfunc` for
+  counting wrappers that call the originals, and swaps them again whenever
+  `R_ExecuteSetViewSize` has put the originals back (the detail level or the
+  screen size changed). A 386SX-16 spends most of a frame drawing, and
+  without these polls the music would wait a whole frame;
+- from `DG_GetTicksMs`, which `TryRunTics`' `NetUpdate` reads after every
+  game tic;
+- every 64 rows of the windowed frame's dither (`DG_DrawFrame`);
+- after every `HC_FILE_READ`, so a level's lump loads keep the music.
+
+One game tic (`G_Ticker`) and one 64-row band are the longest stretches
+left without a poll. On QEMU, where DOOM runs a 230-300 ms step (about four
+frames a second, with or without sound), the worst lateness in 10 s of
+E1M1 is 90-190 ms and about one write in a hundred is over 50 ms late.
+
+**The 64-bit divide is the 386's.** A sampled profile of that QEMU play
+(EIP over QMP, 2,077 samples) put 26.5% of DOOM's time in `__divdi3`,
+`os88libc.c`'s bit-at-a-time 64-bit divide, which `FixedDiv` calls on every
+wall column and sprite. A divisor that fits 32 bits now takes two `DIVL`s,
+the high word and then the low, each exact because its high half is already
+below the divisor; a wider one keeps the loop, and zero still answers all
+ones rather than raising #DE.
+
+`HC_AUDIO_POLL` (one hostcall) pumps the music queue and returns
+`pit_now`'s 32 bits. A poll that is not yet due costs that hostcall and two
+compares.
+
+#### 141.6.5 Hostcalls and teardown
+
+| id | name | in | out |
+|---|---|---|---|
+| 14 | `HC_SND_OPEN` | a1 = `os88_sndinfo_t *` (`musq` set) | 0; the record filled (141.6.1) |
+| 15 | `HC_SND_CLOSE` | - | 0. Stream closed (verb 2), ring freed, FM given back (verb 3), queue forgotten |
+| 16 | `HC_AUDIO_POLL` | - | `pit_now`, after pumping the music queue |
+| 17 | `HC_SND_KICK` | a1 = the total | the stream's verb-3 state, after a verb 1 when it was `SND_ST_UNDER` |
+
+`os88_sndinfo_t` (32 bytes): `+0 u8 pcm`, `+1 u8 fmt` (`SND_FMT_*`),
+`+2 u8 frame_shift` (0, 1 or 2), `+3 u8 fm` (0 / `SND_OPL2` / `SND_OPL3`),
+`+4 u16 rate`, `+6 u16 ring_sel`, `+8 u16 ring_len`, `+10 u16 block`,
+`+12 u16 total0`, `+14 u8 fm_chans`, `+15 u8 pad`, `+16 u32 musq` (in: the
+queue's flat address), `+20..31` reserved, zero.
+
+**Every way out silences the card before the memory goes.** `I_ShutdownSound`
+(DOOM's quit) calls `HC_SND_CLOSE`, and so does the host. `dm_snd_close`
+runs in `dm_onclose` before the arena is freed and wherever DOOM stops
+(141.4.2). It is idempotent. The instance's own release (`inst_rel_rec`,
+§34.5.3) would also stop the stream and give back the chip if the package
+died. The worker ends at `OSAPI_TASK_ALIVE` when the window closes.
+
+#### 141.6.6 The test disk wants `SOUND.DRV`
+
+`build/doomhdd.img` carries a `SYSTEM.CFG` whose wanted-drivers word
+has bit 0 set, as `megacdtest.img`'s does, so the driver attaches at boot
+on any machine with a card and finds nothing on a machine without one.
+`vm/386sx-doom` (SB16) and QEMU's `-device sb16 -device adlib` both play it.
+`build/doomauto.img` (`make doomauto`) is the same disk with DOOM in
+`AUTOSTRT`, so the machine boots into it with nobody at it.
+
+Row `doomsound` (soak tier, `tests/doomsound.py`, 18 s) boots `doomauto.img`
+under QEMU with the SB16's DSP and the AdLib each in a `wav` audiodev of its
+own, so the two halves are measured apart. From DOOM's first frame it lets
+the title music run 4 s, presses Esc, and requires:
+
+1. the route line `os88snd: sfx 16-bit stereo 11025 blk 512 / mus OPL2 8`;
+2. the OPL's WAV above the noise floor over the title (D_INTRO);
+3. the DSP's WAV silent until the Esc and a burst within 2 s of it (the
+   menu's open sound);
+4. the sequencer's `os88mus: playing` report.
+
+Measured red with `OS88_DOOMSND_BREAK=nosb` (no SB16: 1 and 3) and `=nofm`
+(no AdLib: 1, 2 and 4). The `nofm` leg first came back red on 3 as well,
+which was the `BL` test in 141.6.1.
+
+**Capturing it.** QEMU's `wav` audiodev writes about 0.91 s of audio per
+host second (measured over 40 s runs, with and without screendumps, steady
+after a 0.7 s start; pitch is exact), so a screen recording and its WAV
+drift apart by about 9%. `docs/doomsound/` was made by logging the WAV's
+length against host time during the run, fitting the line, cutting the
+audio to the video's span through it and stretching it back with
+`atempo`.
+
+## 142. ROBOTCHESS — Animated Vector BattleChess (`apps/roboches/`, `ROBOCHES.O88`)
+
+Native 8086 black-and-white vector BattleChess package (`apps/roboches/roboches.asm`,
+built as `ROBOCHES.O88`). No kernel memory or new API slot is allocated; the
+same shipped binary runs on `kern_big`, `kern_small` and `kern_mega` across
+VGA (640×480), EGA (640×350), Hercules (720×348) and CGA (640×200).
+
+### 142.1 Display geometry, vector band renderer and monochrome inversion
+
+- **Single 1bpp vector pipeline (`apps/roboches/rcvec.inc`).** All board
+  surfaces, perspective grid lines, hatched dark squares, articulated robots,
+  weapon beams and battle effects compose into a private 1bpp horizontal band
+  buffer (up to 640 pixels wide × 216 rows high, 17,280 bytes in BSS) and
+  commit in horizontal bands via `OSAPI_GFX_BLIT1` (§5.4.2). Every pixel is
+  written once per band commit; there is no erase-then-redraw flash. The band
+  is as tall as VGA's Battle Stage (211 rows), so a battle frame is one pass
+  over its primitives (§142.1.2).
+- **Adapter-aware geometry and aspect ratio.** Content dimensions are read from
+  `OSAPI_WM_GEOM` on every paint and resize; pixel aspect comes from
+  `OSAPI_WM_DISPLAY` and `gfxe_aspect` (§5.12.10), so the 3D-projected
+  trapezoid chessboard and robots stay proportioned on VGA (1:1), EGA/Hercules
+  (~1.37:1) and CGA (~2.4:1). `OSAPI_WM_PREFER` supplies per-adapter default
+  window sizes fitting cleanly inside the usable desktop above the dock.
+- **Windowed and Full Screen modes (§11.2, §11.2.1.1).** RobotChess launches
+  windowed with a standard menu bar (`Game`, `View`, `Players`, `Help`).
+  `View > Full Screen`, `F` or `Alt+Enter` (`OS88_ALTENTER_ARM` +
+  `KEY_ALTENTER`) toggles `OSAPI_FULLSCREEN` (`AL = 1 / 0`), expanding the
+  vector arena and tactical HUD to the full adapter surface on VGA, EGA,
+  Hercules and CGA; `Esc` (with no piece selected), `F` or `Alt+Enter` returns
+  to windowed mode cleanly.
+- **Inverted colour option for monochrome screens.** On 1bpp monochrome
+  displays (`DH == 1`: Hercules, CGA, MCGA) — and also available as dark-vector
+  polarity on colour displays — `View > Invert Monochrome` (hotkey `I`) flips
+  the band's polarity before `OSAPI_GFX_BLIT1` (wordwise `not` across the band
+  rows, because `OSAPI_GFX_BLIT1_PEN` is not read on 1bpp adapters) and swaps
+  HUD `CBLACK`/`CWHITE` fills and opaque `OSAPI_FONT_RUN` colours. The
+  preference is persisted in `SYSTEM\APPDATA\ROBOCHES.CFG` via `os88data.inc`.
+
+#### 142.1.1 The control panel
+
+The HUD column (`RC_HUD_W` = 128 px, right of the board) is drawn as a
+black-and-white hardware panel (`rc_draw_hud`, `apps/roboches/rcdraw.inc`).
+Every frame, drop shadow, fill and dither goes into the same 1bpp band buffer
+as the board and is committed one `OSAPI_GFX_BLIT1` per band, inverted with
+the board under `rc_invert`. Text follows in opaque `OSAPI_FONT_RUN`. Top to
+bottom (`rc_hud_layout` places them for the live content height):
+
+| Part | What it shows |
+|---|---|
+| Turn plate | Raised, with a 2 px drop shadow. A white face when White is to move and a black face when Black is. It reads the turn, `AI THINKING..`, check, the result, the attack's name during a capture, or `PROMOTE PAWN!` |
+| Portrait window | A bezelled frame with a dithered sky and a perspective floor. It holds the side to move's Overlord, drawn by `rc_draw_robot` at portrait scale, or the attacker in its attack pose during a capture, or the winner after mate. It is omitted when the window is too short |
+| LCD readouts | Two black boxes: the AI level (`SCOUT`, `TACTIC`, `OVERLD`), `2 PLYR` or `DEMO`, and the move number |
+| Move log | A sunken box: a header, the last six plies as White and Black columns, and the captured counts when there is room. During a capture the header reads `SPACE: SKIP`, and during a promotion `PRESS Q R B N` |
+| Push buttons | Two rows of three raised buttons: `UNDO` `NEW` `ANIM` / `FULL` `INV` `SND`. Each does what its key does (U, N, B, F, I, S). A toggle that is on (`ANIM`, `FULL`, `INV`, `SND`) is drawn pressed in: black, white text, sunk 2 px |
+
+Windowed, the bottom 16 rows stay clear for the grow box. A click on a button
+works in any state (`rc_hit_button`, before the board's hit test). A capture's
+frames redraw only the stage title (`rc_draw_stage_title`), not the panel.
+
+#### 142.1.2 Speed on a 4.77 MHz XT: the scene cache, dirty rects and pacing
+
+Every frame is pixel-identical to a full repaint. A frame redraws only what
+changed and copies the rest from memory.
+
+- **Exact span rasteriser (`rcvec.inc`).** `rcv_hline` fills whole bytes from
+  a pattern table and masks only the two end bytes. `rcv_line` steps a byte
+  pointer and bit mask through Bresenham's own decisions. A line that starts
+  above the band jumps straight to its first row in the band with the
+  closed-form step and error, and stops where it leaves the band or the
+  canvas. `rcv_trap` walks its edges with a DDA. These primitives set the same
+  pixels as the per-pixel plot they replace.
+- **Pacing.** The worker keeps a deadline (`rc_pace`, `RC_FRAME_TICKS` = 2,
+  about 110 ms). It sleeps until the deadline, or yields when the frame ran
+  late, so a frame that finishes early does not cut the next one short.
+- **The scene cache: one movable heap claim (`[rc_cseg]`).** It holds three
+  regions:
+  - **The scene**: the board, its highlights and every robot except the
+    walker, with no Battle Stage. It is `rc_bw/8` bytes × `rc_bh` rows.
+  - **The bare-board layer**, at `[rc_lpara]`: the same board without
+    highlights or robots.
+  - **The stage background**, at `[rc_spara]`: `[rc_scbn]` byte columns from
+    `[rc_scb0]` × `rc_bat_h + 1` rows. The columns are the stage's plus one
+    byte on each side (`rc_stage_xs`), because a fighter's stroke can land a
+    pixel past the stage edge.
+
+  The layer and the stage are reached through `rc_cache_sub`, which asks
+  `OSAPI_SEG` `SEG_SUB` for "the claim + paragraphs" on every transfer and
+  never adds paragraphs to `[rc_cseg]` itself. On kern_mega the claim is a
+  selector, and that sum loaded into a segment register is a #GP (§50.6.11).
+  Each new layout gives the claim back and claims again, so the sub-selectors
+  of the old layout go with it.
+
+  On VGA's 384 × 285 board the claim is 35 KB, and on CGA's 26 KB.
+  `rc_cache_size` claims it only while `MEMP_AVAIL` leaves `RC_CACHE_SPARE`
+  (32 KB) free and declares it `OSAPI_MEM_MOVABLE` (`rc_cache_moved`, one
+  word). Every transfer reloads the word. Without the claim (`[rc_cok]` = 0)
+  each frame renders from scratch, with the same pixels.
+- **Fast modes (`[rc_fast]`)**, chosen per band by `rc_render_band`:
+
+  | Mode | What the band does |
+  |---|---|
+  | `RC_FAST_WALK` | Copies the scene, then draws the walker and the robots in front of it |
+  | `RC_FAST_BAT` | Copies the stage background, then draws the fighters. The first frame draws the background and keeps it |
+  | `RC_FAST_RECT` | Composes the layer, highlights and robots whose box meets the rect into the scene. It commits nothing |
+  | `RC_FAST_COPY` | Shows the scene |
+- **Dirty rects (`rc_rects`, up to `RC_NRECT` = 24).** An event adds the
+  squares, markers and boxes it changed:
+  - a selection change;
+  - an AI walk's start;
+  - the first walk frames;
+  - a battle's first frame;
+  - a move's end: the from and to squares, the old and new markers, the
+    walker, the targets, an en-passant pawn, a castling rook and the stage.
+
+  A check or mate status repaints the whole board. `rc_rects_merge` merges two
+  rects when composing their bounding box costs no more than composing both
+  (`RC_MERGE_SLACK`, 160 byte-rows). That stops neighbouring rects from
+  drawing the same robots twice. The rects compose into the scene, and then
+  one show puts them on screen: a copy shows each merged rect, and a walk
+  frame shows their union. The stage is shown but never composed, because the
+  scene under it is kept.
+- **The phase rule.** Only the selected robot draws its idle phase
+  (`[rc_idle_ph]`). Every other robot draws phase 0, so composing one rect
+  never leaves a robot half in one phase and half in another.
+- **Band reject.** A robot is skipped when its whole box (`by − sy·72/64 − 4`
+  to `by + 6`) misses the band. A narrower test once clipped crowns and feet
+  at band edges, so the old output depended on where the bands fell.
+
+Measured on MartyPC's 4.77 MHz XT (`docs/roboches/qa/rcperf.py`). In each
+cell, the left figure is the original renderer and the right is this one. A
+freeze build (`-DRC_FREEZE_IDLE`, built by `docs/roboches/qa/rcbuild.sh`)
+captures every frame from video memory, and each matches the original renderer
+exactly. That covers the 369 frames of the long game on VGA and the 51 frames
+of the short game on EGA, Hercules and CGA.
+
+| Mean, original → now | Walk frame | Battle frame | Move end | Battle start | Battle end |
+|---|---|---|---|---|---|
+| VGA, long game | 2.96 → 0.105 s | 5.35 → 0.245 s | 6.30 → 1.15 s | 7.58 → 1.91 s | 6.05 → 1.17 s |
+| EGA, short game | 2.98 → 0.120 s | 5.64 → 0.235 s | 6.66 → 0.99 s | 7.69 → 1.35 s | 6.53 → 0.80 s |
+| Hercules, short game | 3.00 → 0.122 s | 5.62 → 0.265 s | 6.61 → 1.01 s | 7.67 → 1.41 s | 6.50 → 0.85 s |
+| CGA, short game | 2.32 → 0.123 s | 3.75 → 0.210 s | 4.08 → 0.75 s | 4.93 → 1.20 s | 4.01 → 0.71 s |
+
+A build that never takes the claim, measured with a 128-row band, takes 1.66 s
+for a VGA walk frame and 2.35 s for a battle frame. Those gains come from the
+rasteriser alone.
+
+### 142.2 Animated vector robots and distinct capture attacks
+
+Each of the six chess piece types is a distinct articulated vector robot drawn
+with contrasting silhouette fills (white chassis with dark wireframe for White;
+dark solid/hatched chassis with crisp inverted ribs and visor for Black) so
+both sides read clearly over light and dark squares:
+
+| Piece | Robot class | Board walk / idle | Distinct capture attack (Battle Stage) |
+|---|---|---|---|
+| Pawn | Sentry Bot | Reciprocating stride + blinking antenna | **Laser Cutter Zap** — arm raises, sizzling jagged electric/laser arc slices target |
+| Rook | Fortress Mech | Heavy tread roll + turret sway | **Siege Cannon Salvo** — recoiling twin shoulder barrels fire rocket streaks + starburst blast |
+| Knight | Strider Mech | Parabolic jet-boosted leap over squares | **Rocket Lance Charge** — jet-plume aerial dive with extended plasma lance thrust |
+| Bishop | Arc Priest | Hovering gyro-ring bob + crackling coils | **Tesla Lightning Strike** — overhead twin-coil static halo unleashes forked jagged lightning |
+| Queen | Sovereign Mech | Gliding sweep + pulsing wing fins | **Orbital Beam & Blade** — rotating targeting reticle locks on, twin slash + vertical orbital beam |
+| King | Overlord Mech | Commanding stride + pulsing chest core | **Seismic Hammer Smash** — giant vector war-scepter swings down with radiating shockwave rings |
+
+Regular moves animate the robot travelling smoothly from source to destination
+on the 3D board with articulated limb motion. Captures (when `Battle Cinematics`
+is enabled, default on) open a framed zoomed-in Vector Battle Stage displaying
+both combatants at heroic scale executing the attacker's multi-phase signature
+attack with synchronized PC speaker / sound-layer cues (`OSAPI_SND_TONE`),
+followed by vector shard breakup and victory stance. Pressing `Space`, `Enter`
+or clicking skips the active cinematic immediately.
+
+### 142.3 Chess rules, AI and controls
+
+- **Full FIDE rules (`apps/roboches/rcboard.inc`):** legal move generation with
+  check/pin validation, castling (`O-O`, `O-O-O`), en passant, pawn promotion
+  (inline `Q/R/B/N` picker for human players, auto-Queen for AI), check,
+  checkmate, stalemate, 50-move rule and insufficient-material draw, plus
+  multi-ply undo (`U`).
+- **AI engine (`apps/roboches/rcai.inc`):** 16-bit integer negamax with
+  alpha-beta pruning, MVV-LVA capture ordering and piece-square tables across
+  three levels (`Scout` depth 1, `Tactician` depth 2, `Overlord` depth 3), plus
+  `1 Player (White)`, `1 Player (Black)`, `2 Players` and `Robot Demo` (AI vs
+  AI) modes. Search runs inside the restartable worker (`OS88_REGION_MOVABLE`,
+  `OS88_WORKER_RESTARTABLE`, `OS88_STACK_256`), keeping the UI responsive on a
+  4.77 MHz XT.
+- **Controls:** mouse click to select/move/dismiss cinematics; arrow keys +
+  `Enter`/`Space` keyboard cursor; `F` / `Alt+Enter` fullscreen; `I` invert
+  monochrome; `U` undo; `N` new game; `B` toggle battle cinematics; `S` toggle
+  sound; `Esc` deselect or exit fullscreen.
+
+
+
+### 142.4 Disks
+
+`ROBOCHES.O88` is 78,973 bytes: the program (19,306 packed), its speech bank
+(§142.5, 38,402 packed) and its Sound Blaster effects bank (§142.6, 21,245
+packed), so it needs no multi-disk install. It rides `$(APPS_GAMES)`, so it is
+on `small720.img`, `megaapps.img` and the live media. `make robochesdisk`
+builds its own floppy in all four geometries. On a 360 KB machine it is on
+**`games2-360.img`**, the second games disk, and not `games360.img` (§24.6.1,
+the owner's decision of 2026-12-08): the effects bank took it from 55 clusters
+to 77 when that disk had 11 free, and games2-360 is where the next game too
+big for games360 goes (`GAMES360_OMIT`). It is **not** on any apps disk
+(§24.6.1's dated decisions):
+
+- **1.44 MB and 1.2 MB, 2026-12-07.** At main `dff76b0dc` those disks were
+  within a few clusters of full (2,870 of 2,847 and 2,386 of 2,371 with even
+  the voiceless package added). The Makefile filters it from `$(APPSARGS144)`
+  and `$(APPSARGS120)`.
+- **720 KB, 2026-12-08.** The speed pass (§142.1.2) took it from 53 clusters
+  to 55, which put the disk at 714 of 713. `more720.img` had one cluster free.
+  It is filtered from `$(APPS720)` and `$(APPSARGS720)`.
+
+- **kern_mega's 1.2 MB apps disk, 2026-12-08.** `megaapps120.img` was exactly
+  full (2,371 of 2,371) when the effects bank grew the file by 22 KB.
+  `$(MEGAAPPSARGS120)` filters it; `megaapps.img` (1.44 MB) keeps it.
+
+It is also off kern_small's 360 KB system disk (`small360.img`, 357 of 354
+clusters with it).
+
+### 142.5 Voices
+
+Each robot speaks in its own voice: a personality written as a voice script,
+`apps/roboches/voice/voices.toml`, and rendered by `tools/os88speak.py`
+(§143). The 14 clips are 5,000 Hz, 8-bit unsigned and 8.8 s in all. The bank
+is 44,301 bytes and packs to 38,402 with LZ4. It is the package's one part
+(`OS88_PART OP_ASSET, OP_LAZY | OP_COMP`, §20.12).
+
+| Robot | Personality | eSpeak NG voice | Select line | Attack line |
+|---|---|---|---|---|
+| Sentry Bot (pawn) | The eager rookie | `en-us+robosoft3`, high and quick | "Sentry ready!" | "Zap!" |
+| Strider Mech (knight) | The hotshot | `en-us+UniRobot`, fast | "Strider, jumping!" | "Lance charge!" |
+| Arc Priest (bishop) | The eerie prophet | `en-us+croak`, slow, a 70 Hz ring hum | "Current flows." | "Feel the lightning!" |
+| Fortress Mech (rook) | The stoic tank | `en-us+robosoft5`, deep, echo and ring | "Fortress ready." | "Fire!" |
+| Sovereign Mech (queen) | The regal commander | `en-us+anikaRobot` | "As I command." | "Orbital strike!" |
+| Overlord Mech (king) | The menacing ruler | `en-us+robosoft`, very low, a 32 Hz ring buzz | "Overlord." | "Kneel!" |
+
+The Overlord also says "Check." and "Checkmate!".
+
+- **When they speak.** A human selecting a robot hears its select line, from
+  the click or key callback. A capture's Battle Stage opens with the
+  attacker's attack line. A move that gives check or mate brings the
+  Overlord's line. The last two are decided on the worker, which may not
+  play a clip (§34.4). It parks the clip in `rc_say_req` and calls
+  `OSAPI_WM_WAKE`, and `W_ONWAKE` says it.
+- **What it costs.** On the speaker a clip plays through `os88pcm_play`
+  (§34.4) and blocks for its length (0.3 to 1.0 s) with the desktop frozen.
+  The worker waits for it. On a Sound Blaster it plays through the mixer
+  (§142.6, §143.4) and blocks nothing. Speech follows the Sound setting (`S`,
+  `SND`).
+- **When there is no voice.** `rc_snd_init` fetches the bank at entry only
+  when something can say it: the mixer is up, or `OSAPI_SND_CAPS` reports
+  `SND_CAP_PCM_EXCL`. kern_small has no clip player and no card, so it never
+  claims the 44 KB. A machine without the memory gets `op_fetch`'s toast and
+  plays without voices.
+- **Heap.** Each bank is one claim, declared movable with `op_movable`.
+  `rc_parts_moved` (`OP_ONMOVE`) re-reads both segments.
+
+### 142.6 Sound Blaster and AdLib
+
+`apps/roboches/rcsound.inc` picks one of three routes at entry
+(`rc_snd_init`), from `OSAPI_SND_CAPS` and what the heap holds:
+
+| Route | When | Voices | Effects |
+|---|---|---|---|
+| **Sound Blaster** | `sbmix_init` succeeds: the tone route is a card (BL = 1), `SND_CAP_PCM_BG` and `SND_CAP_EXTBLK`, and an 8.5 KB DMA claim | through the DSP, mixed | sampled, through the DSP, mixed with the voices |
+| **FM** | `SND_CAP_FM` without the above, or the effects bank refused | the speaker's clip (§34.4) | FM instruments on one claimed OPL2 channel |
+| **Speaker** | neither | the speaker's clip | the tones of §142.5's era |
+
+- **The cues.** Eight, `RC_CUE_*`: a robot is selected, sets off, takes a
+  step (every other walk frame), attacks (Battle Stage frame 6, the
+  attacker's own effect), lands the blow (frame 12) and shatters the loser
+  (frame 17), and check and mate. `rc_cue` takes one from any task. A card's
+  cue is a bit in `[rc_cue_req]` (one `or`, which no task switch can split)
+  and an `OSAPI_WM_WAKE`. `rc_onwake` plays the parked voice, then every
+  parked cue, because stream verb 0 and the FM verbs belong to the UI task.
+  A speaker cue is a tone and plays at once, as `OSAPI_SND_TONE` is
+  worker-safe.
+- **The effects bank** is the package's second part (`OP_ASSET, OP_LAZY |
+  OP_COMP`): thirteen clips, 27,110 bytes, 5.4 s at the voices' 5,000 Hz,
+  21,245 packed. Each is levelled to one loudness (RMS 0.20 of full scale,
+  under a 0.70 peak) so a voice summed on top keeps its headroom. One per robot attack (a zap, a lance charge, lightning, a
+  cannon, an orbital strike and a crushing slam), and a servo chirp, a servo
+  whirr, a footfall, a metal clank, a blast with falling debris, a two-tone
+  alarm and a power-down. `tools/roboches_sfx.py` synthesizes every one from
+  oscillators, LFSR noise, one-pole filters and envelopes. No sample library
+  is used. The WAVs are committed beside `apps/roboches/sfx/sfx.toml`, and
+  `os88speak.py pack` builds the bank (`[bank] prefix = "SFX"`, §143.1), so
+  the build runs no synthesizer. `make robochessfx` re-renders them, and
+  `--check` compares a render with the committed files.
+- **When the effects bank is fetched.** Only for the mixer, and only from a
+  heap whose largest run holds the fetch plus 64 KB (`RC_SFX_SPARE`), so the
+  scene cache (§142.1.2) still fits beside it. A machine short of memory is
+  not told; it plays FM instruments or tones.
+- **Overlap.** The mixer sums a cue into whatever is still sounding, so the
+  attack line (frame 0) and the attack effect (frame 6) are heard together.
+  On FM a new effect cuts the last one: one channel is claimed, by
+  patch-load from channel 0 up (8 is the tone tier's, §34.8). Every
+  instrument is percussive (20h's EG-type bit clear) and dies on its own
+  release rate with the key still down. The rate sets its length: 8 for the
+  chirp and the footfall, 7 for the whirr and the clank, 6 for the attacks,
+  5 for the cannon, the slam and the shatter. Rate 15 was a click of a few
+  milliseconds. Check and
+  mate have no instrument, and their tones go to channel 8.
+- **Giving the card back.** The worker asks `sbmix_idle` once a frame. When
+  the stream has played everything and nothing was asked for in
+  `SBMIX_LINGER` (36) ticks, it wakes the window, and `rc_onwake` closes the
+  stream (verb 2), so another program can open one. Sound turned off
+  (`rc_snd_hush`) closes it at once, drops parked cues and gives the FM
+  channel back (verb 3).
+- **When the card goes away.** `sbmix_play` answering 1 means another program
+  holds the card, so the cue falls back to its instrument or tone and the
+  voice is skipped. Any other refusal means the driver was unloaded or the
+  tier turned off. `rc_sb_lost` then frees the mixer, drops the effects bank
+  and returns to the speaker route. An FM verb that fails clears `[rc_fm]`.
+- **What it cost.** The image grew from 22,335 to 23,929 bytes (`rcsound.inc`
+  and the mixer). The bss grew by 11 bytes. The file grew by 22,667 bytes. At
+  run time a Sound Blaster machine claims 8.5 KB for the ring and 27 KB for
+  the effects bank, and other machines claim neither. On the 4.77 MHz XT one
+  `sbmix_play` costs 4.9 ms (a footfall mixed in) to 17.8 ms (a 3,328-byte
+  line copied and the stream opened), on the UI task. The speaker's clip
+  freezes the desktop for the whole line, 300 to 1,000 ms.
+- **The gates** are `tests/robochessound.py`, run on MartyPC's 4.77 MHz XT
+  playing 1. e4 d5 2. exd5. With a Sound Blaster (`robochessound-sb`), a key
+  pressed during a 630 ms line moves the cursor in the idle board's own
+  817 ms. Twenty-one or more Battle Stage frames are drawn while the stream
+  plays, the stream closes after the linger, and the DSP's capture holds
+  5.4 s of sound. With the DSP removed (`-fm`) the capture holds 2.7 s of OPL
+  sound, and with no card (`-spk`) the speaker plays the voices.
+  `--break-route` clears the mixer after the open and must fail. The second
+  gate is `ringmove-roboches` (§66.6.4): the ring is moved by a compaction
+  and plays from its new place.
+
+## 143. OS88SPEAK — speech banks: text-to-speech rendered on the host (`tools/os88speak.py`, `apps/os88speak.inc`)
+
+An 8088 cannot run a modern synthesizer at speaking speed. A package that
+talks therefore carries speech rendered ahead of time by eSpeak NG
+(<https://github.com/espeak-ng/espeak-ng>), the maintained eSpeak
+(<https://espeak.sourceforge.net/>). meSpeak
+(<https://www.masswerk.at/mespeak/>) is the same engine compiled to
+JavaScript. Nothing from eSpeak is vendored, linked or shipped: it runs on
+the host, and only its output is kept. RobotChess (§142.5) is the first user.
+
+### 143.1 The voice script and the two verbs
+
+A voice script is a TOML file beside the package's source:
+
+```toml
+[bank]
+rate = 5000                      # Hz, os88pcm_play's 4,679..16,124
+[voice.<name>]                   # one per voice, in the order clips are numbered
+espeak = { voice = "en-us+robosoft", pitch = 8, speed = 140, amplitude = 150 }
+fx = { comb_ms = 5, comb_gain = 0.3, ring_hz = 32, ring_mix = 0.7, drive = 2.5, crush = 0 }
+lines = { select = "Overlord.", attack = "Kneel!" }
+```
+
+- `render SCRIPT` runs `espeak-ng` once per line. It trims the silence, low-passes
+  and resamples to the bank's rate (a windowed sinc), and applies the voice's
+  effects: a comb echo, a ring modulator, tanh drive for a speaker's loudness
+  and an optional level crush. It writes `<voice>_<line>.wav`, 8-bit unsigned
+  mono, beside the script. It also writes `RENDER.json`, with the eSpeak NG
+  version and each clip's exact command line, effects and SHA-256. This is
+  the only verb that needs `espeak-ng` (`brew install espeak-ng`,
+  `apt-get install espeak-ng`).
+- `pack SCRIPT -o BANK.bin --inc IDS.inc` reads the committed WAVs and writes
+  the bank and a NASM include. It is deterministic and runs no synthesizer.
+  The include has `SPK_RATE`, `SPK_COUNT`, `SPK_BANK_BYTES`,
+  `SPK_<VOICE>_<LINE>` for every clip, and one `SPK_ROW_<LINE>` row of `dw`
+  per line name in voice order (`0FFFFh` where a voice lacks the line).
+  `pack` refuses a bank over 65,535 bytes. `[bank] prefix` replaces `SPK` in
+  every one of those names, so a package can include two banks' includes.
+  RobotChess's effects bank is `SFX_*` (§142.6).
+
+**The clips are committed and the bank is built.** A rendered WAV is treated
+like generated artwork, a source kept with its exact prompt, so `make` never
+runs a synthesizer and a re-render is a deliberate, reviewed change.
+
+### 143.2 The bank
+
+Little-endian: `db 'SPK1'`, `dw rate`, `dw count`, then `count` x
+`{ dw offset, dw length }` (the offset from the bank's start), then the
+samples. One bank fits one segment.
+
+### 143.3 Playing a clip (`apps/os88speak.inc`)
+
+`os88speak_say`: AX = the clip, DX = the bank's segment (0 = none), BX = 256
+bytes of scratch in the package's segment. Out: AX = 0 played, 1..5 as
+`os88pcm_play` (§34.4), or 6 (`SPK_ENOBANK`) for no bank, a bad magic, an
+index past the count, or a clip past the segment; CF = AX != 0. It preserves
+every register but AX. It is **UI task only** and blocks for the clip, so a
+worker parks the clip and wakes its window (§142.5 is the pattern). It
+includes nothing: the package includes `os88pcm.inc` beside it. About 70
+bytes.
+
+Packages normally carry the bank as a lazy compressed part (§20.12). It is
+fetched on the UI task and declared movable with `op_movable`.
+
+### 143.4 Playing clips on a Sound Blaster, mixed (`apps/os88sbmix.inc`)
+
+`os88speak_say` freezes the desktop for a clip, because the speaker's clip
+player must (§34.4). On a Sound Blaster, `apps/os88sbmix.inc` plays clips of
+any SPK1 bank through the DSP by DMA. The call returns at once. A clip asked
+for while another still sounds is **summed** into it: 8-bit unsigned samples
+are added as signed values and saturated. RobotChess (§142.6) is the first
+user.
+
+| Routine | Context | In / out |
+|---|---|---|
+| `sbmix_init` | UI task, once | AX = the rate. CF=1 = no mixer: the tone route is not a card (`OSAPI_SND_CAPS` BL = 0), there is no `SND_CAP_PCM_BG` or `SND_CAP_EXTBLK`, the rate is over 22,222 Hz, or there is no DMA claim |
+| `sbmix_play` | UI task | AX = clip, DX = the bank's segment. CF=0 AX = 0; CF=1 AX = 6 (`SPK_ENOBANK`: no bank, a bad clip, a bank of another rate), 1 (another program has the card) or verb 0's or verb 1's refusal (the card is gone: call `sbmix_free`) |
+| `sbmix_idle` | any task | CF=1 when a stream is open, has played everything and nothing was asked for in `SBMIX_LINGER` ticks |
+| `sbmix_stop` | UI task | closes the stream (verb 2) and makes the ring movable |
+| `sbmix_free` | UI task | `sbmix_stop`, then frees the ring |
+
+All of them preserve every register except AX. Every bank mixed into one
+stream must have the stream's rate. The include declares a few words of its
+own (`sbmix_*`) in the package's image.
+
+- **The ring.** One external ring (§34.5.3), 8,192 bytes, played in 256-byte
+  blocks (`SND_OPENF_BLKSH` 3, hence `SND_CAP_EXTBLK`). It is in a page-safe
+  claim (`MEMP_CLAIM_HI + MEMP_CONV + MEMP_DMAPOOL`, conventional on
+  kern_mega). It is pinned from verb 0 to verb 2 and movable between, with
+  `sbmix_moved` as its relocation proc (§66.6.4).
+- **Feeding it.** The driver halts at a block boundary whose block is not
+  all fed (§34.5), so every total is a whole block padded with silence. One
+  more block of silence follows it, so the few samples the card reads past a
+  halt are quiet. A clip starts `rate / 16` samples after where the card
+  **is** (verb 9), mixed into what is queued and copied past it. Then the
+  total is written to the ring's control word and verb 1 is called with it,
+  which extends a playing stream and resumes a halted one in the driver's own
+  `cli` window. A clip that would lap the card is cut short.
+- **Opening and closing.** The first clip after a close opens the stream
+  (verb 0, UI-callback-only, §20.3) with the clip at ring offset 0. An
+  opening total is never under `SBMIX_OPEN0` (2,048 bytes): verb 0 asks for
+  the full half and not the block (§34.5.3), so a short first clip is
+  followed by silence. That is why the rate is held to 22,222 Hz, over which
+  the half is 4,096. A stream that has ENDED (played everything) is closed
+  and opened again for the next clip. The
+  stream then stays open, halting between clips, until the package calls
+  `sbmix_stop`. A package polls `sbmix_idle` (any task) and closes on the UI
+  task, so it does not hold the card while nothing plays.
+- **A verb 1 refused with 7** (behind the total) is ignored. Only a
+  SOUND.DRV from before §34.5.3's CX fix answers it, and only before the
+  stream's first block interrupt, while it is still playing. That interrupt
+  reads the total from the ring's own word. Any other refusal is the card
+  gone.
+- **No segment arithmetic.** The bank and the ring are reached as
+  `seg:offset`, so the include runs unchanged on kern_mega, where both are
+  selectors.
+- **What it costs.** About 770 bytes of code, 14 bytes of data and the
+  8.5 KB claim. On MartyPC's 4.77 MHz XT, from entry to `ret` with the
+  driver's calls included, one call measured: 17.8 ms for the open with a
+  3,328-byte clip copied, 12.6 ms for a 450-byte clip mixed into it, 4.9 ms
+  for 600 bytes mixed during a walk, 8.0 to 8.5 ms for 1,500 bytes and
+  13.7 ms for 3,000 bytes. Every mixed call includes a verb 9 and a verb 1.

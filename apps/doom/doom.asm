@@ -19,6 +19,7 @@
 ; =============================================================================
 
 %include "os88api.inc"
+%include "sndpkg.inc"                   ; SOUND.DRV's FM door (SPEC.md 34.12, 141.6)
 
     OS88_HEADER 'DOOM', dm_entry, OS88_F_ICON | OS88_F_ASSOC, OS88_STACK_DEFAULT | OS88_HIGH | OS88_HIGHMEM
 
@@ -33,6 +34,7 @@
 
 DM_CONT_W       equ 320
 DM_CONT_H       equ 200
+DM_BANDS        equ 4               ; dm_blit_window's bands (DM_CONT_H / 4 = 50 rows)
 DM_WIN_W        equ DM_CONT_W + 2
 DM_WIN_H        equ DM_CONT_H + TITLE_H + 1
 
@@ -55,6 +57,24 @@ HC_GET_INFO     equ 10
 HC_SET_TITLE    equ 11
 HC_EXIT         equ 12
 HC_FILE_EXISTS  equ 13
+HC_SND_OPEN     equ 14              ; SPEC.md 141.6.5
+HC_SND_CLOSE    equ 15
+HC_AUDIO_POLL   equ 16
+HC_SND_KICK     equ 17
+
+; Sound (SPEC.md 141.6)
+DM_SND_RATE     equ 11025           ; DOOM's own rate
+DM_SND_OPEN0    equ 4096            ; silence the open stages: a full half, any DSP
+DM_MBATCH       equ 64              ; {register, value} pairs a SNDV_OPLW batch
+DM_MQ_HEAD      equ 0               ; os88_musq_t (apps/doom/os88doom.h)
+DM_MQ_TAIL      equ 2
+DM_MQ_N         equ 4
+DM_MQ_FLUSHTO   equ 6
+DM_MQ_FLUSHSEQ  equ 8
+DM_MQ_LATE      equ 10              ; dw: the worst lateness, 64-count units
+DM_MQ_LATEN     equ 12              ; dw: writes played over 50 ms late
+DM_MQ_ENT       equ 16              ; entries: dd time, db reg, val, bank, flags
+DM_MQF_NOW      equ 1
 
 OS88_FMT_VGA13  equ 0
 OS88_FMT_VESA8  equ 1
@@ -218,8 +238,13 @@ dm_entry:
 .no_mem:
     mov si, dm_s_nomem
     jmp short .toast_abort
-.no_flat32:
-    mov si, dm_s_noflat
+.no_flat32:                         ; WHY, from OSAPI_SEG's reason in AX:
+    mov si, dm_s_oldk               ; a kernel from before SEG_FLAT32 (the
+    cmp ax, 4                       ; Wire or a copy brought DOOM to an older
+    ja .toast_free                  ; install) refuses the verb with AX kept
+    mov si, dm_s_noldt              ; = the KB asked, never 4 or less; 4 =
+    je .toast_free                  ; no LDT pair free; 2 or 3 the claim
+    mov si, dm_s_noflat             ; (SPEC.md 50.6.11, 141.2)
     jmp short .toast_free
 .no_bin:
     mov si, dm_s_nobin
@@ -747,6 +772,22 @@ dm_host_cb:
     mov [dm_hc_a3 + 2], ax
 
     mov ax, [dm_hc_fn]
+    cmp ax, HC_AUDIO_POLL           ; the frequent one first (141.6.4)
+    jne .hc_d1
+    jmp .hc_apoll
+.hc_d1:
+    cmp ax, HC_SND_OPEN
+    jne .hc_d2
+    jmp .hc_sopen
+.hc_d2:
+    cmp ax, HC_SND_CLOSE
+    jne .hc_d3
+    jmp .hc_sclose
+.hc_d3:
+    cmp ax, HC_SND_KICK
+    jne .hc_d4
+    jmp .hc_skick
+.hc_d4:
     cmp ax, HC_LOG
     je .hc_log
     cmp ax, HC_GET_TICKS_MS
@@ -860,6 +901,38 @@ dm_host_cb:
     mov cx, 48
     call dm_flat_out
     jmp .ret0
+
+; --- HC_AUDIO_POLL: the music queue pumped -> pit_now (SPEC.md 141.6.4) ------
+.hc_apoll:
+    call dm_mpump
+    call dm_clock                   ; DX:AX
+    jmp .done
+
+; --- HC_SND_OPEN: a1 = &os88_sndinfo_t, musq set -> filled (141.6.1) ---------
+.hc_sopen:
+    mov ax, [dm_hc_a1]
+    mov dx, [dm_hc_a1 + 2]
+    mov di, dm_sndinfo
+    mov cx, 32
+    call dm_flat_in
+    call dm_snd_open
+    mov ax, [dm_hc_a1]
+    mov dx, [dm_hc_a1 + 2]
+    mov si, dm_sndinfo
+    mov cx, 32
+    call dm_flat_out
+    jmp .ret0
+
+; --- HC_SND_CLOSE -------------------------------------------------------------
+.hc_sclose:
+    call dm_snd_close
+    jmp .ret0
+
+; --- HC_SND_KICK: a1 = the ring's total -> the stream's state (141.6.2) -------
+.hc_skick:
+    call dm_snd_kick
+    xor dx, dx
+    jmp .done
 
 ; --- HC_FILE_EXISTS: a1 = name flat ptr -> 1 if exists, 0 else ---------------
 .hc_fexists:
@@ -1277,6 +1350,7 @@ dm_blit_window:
     push cx
     push dx
     push si
+    push di
     push bp
     push es
 
@@ -1285,25 +1359,26 @@ dm_blit_window:
     mov bx, dx                      ; BX = y
 
     mov cl, [dm_last_fmt]
+    mov bp, 160                     ; VGA / EGA 4bpp: OSAPI_GFX_BLIT4, stride 160
     cmp cl, OS88_FMT_VESA8
     je .b_vesa8
     cmp cl, OS88_FMT_MONO1
-    je .b_mono1
-
-    ; VGA / EGA 4bpp: single OSAPI_GFX_BLIT4 call (320x200, stride 160)
-    mov es, [dm_last_fbsel]
-    xor si, si
-    mov bp, 160
-    mov cx, DM_CONT_W
-    mov dx, DM_CONT_H
-    call OSAPI_GFX_BLIT4
-    jmp short .out
+    jne .bands
+    push ax                         ; 1bpp: OSAPI_GFX_BLIT1, stride 40
+    mov al, CWHITE
+    mov ah, CBLACK
+    call OSAPI_GFX_BLIT1_PEN
+    pop ax
+    mov bp, 40
+    jmp short .bands
 
 .b_vesa8:
+    mov bp, 320                     ; 8bpp: OSAPI_GFX_BLITD, stride 320
     cmp byte [dm_vesa_pal_dirty], 0
-    je .bv_pix
+    je .bands
     push ax
     push bx
+    push bp
     push ds
     pop es
     mov si, dm_palbuf
@@ -1312,33 +1387,57 @@ dm_blit_window:
     mov dx, 240                     ; 240 RGB triples
     call OSAPI_GFX_BLITD
     mov byte [dm_vesa_pal_dirty], 0
+    pop bp
     pop bx
     pop ax
-.bv_pix:
-    mov es, [dm_last_fbsel]
-    xor si, si
-    mov bp, 320
-    mov cx, DM_CONT_W
-    mov dx, DM_CONT_H
-    call OSAPI_GFX_BLITD
-    jmp short .out
 
-.b_mono1:
-    push ax
-    mov al, CWHITE
-    mov ah, CBLACK
-    call OSAPI_GFX_BLIT1_PEN
-    pop ax
-    mov es, [dm_last_fbsel]
+    ; The frame goes down in DM_BANDS bands with the music queue pumped
+    ; between them: a whole frame's blit is the longest stretch the UI task
+    ; holds the machine with no pump (SPEC.md 141.6.4)
+.bands:
     xor si, si
-    mov bp, 40
+    mov di, DM_CONT_H / DM_BANDS
+.band:
+    mov es, [dm_last_fbsel]
     mov cx, DM_CONT_W
-    mov dx, DM_CONT_H
+    mov dx, DM_CONT_H / DM_BANDS
+    push ax
+    push bx
+    push si
+    push bp
+    cmp byte [dm_last_fmt], OS88_FMT_VESA8
+    je .bd_8
+    cmp byte [dm_last_fmt], OS88_FMT_MONO1
+    je .bd_1
+    call OSAPI_GFX_BLIT4
+    jmp short .bd_done
+.bd_8:
+    call OSAPI_GFX_BLITD
+    jmp short .bd_done
+.bd_1:
     call OSAPI_GFX_BLIT1
+.bd_done:
+    pop bp
+    pop si
+    pop bx
+    pop ax
+    cmp di, DM_CONT_H
+    jae .out
+    call dm_mpump
+    add bx, DM_CONT_H / DM_BANDS
+    push ax
+    mov ax, bp
+    mov dx, DM_CONT_H / DM_BANDS
+    mul dx
+    add si, ax
+    pop ax
+    add di, DM_CONT_H / DM_BANDS
+    jmp short .band
 
 .out:
     pop es
     pop bp
+    pop di
     pop si
     pop dx
     pop cx
@@ -1495,6 +1594,7 @@ dm_onwake:
     jne .closew                     ; already showing it: the user's close
     mov byte [dm_dead], 1
     mov byte [dm_quit_req], 0
+    call dm_snd_close               ; a stopped DOOM is a silent one (141.6.5)
     mov byte [dm_has_frame], 0      ; dm_paint draws the reason now
     push cx
     push si
@@ -1736,6 +1836,14 @@ dm_about:
 ; dm_onclose - WC_ONCLOSE (free arena cleanly on close)
 dm_onclose:
     mov byte [dm_quit_req], 1
+    call dm_snd_close               ; the card stopped before the memory goes
+    mov cx, 64                      ; and a worker's pump, if one was cut
+.mw:                                ;   off mid-batch, let finish: it reads
+    cmp byte [dm_mbusy], 0          ;   the queue out of the arena
+    je .mwok
+    call OSAPI_TASK_YIELD
+    loop .mw
+.mwok:
     mov dx, [dm_arena_sel]
     or dx, dx
     jz .ok
@@ -1846,6 +1954,8 @@ TOASTSTR dm_s_nomega, 'Needs kern_mega + 386+'
 TOASTSTR dm_s_no386,  'Needs a 386+ CPU'
 TOASTSTR dm_s_nomem,  'Need 3MB extended RAM'
 TOASTSTR dm_s_noflat, '32-bit segment refused'
+TOASTSTR dm_s_oldk,   'Needs a newer os8088'
+TOASTSTR dm_s_noldt,  'Out of LDT selectors'
 TOASTSTR dm_s_nobin,  'Missing DOOM32.BIN'
 TOASTSTR dm_s_nowad,  'No DOOM WAD found'
 TOASTSTR dm_s_nofsx,  'No Mode 13h display'
@@ -1859,7 +1969,527 @@ dm_ab3: db 'Engine: id Software (GPLv2)', 0
 dm_ab4: db 'Alt+Enter: Window / Fullscreen', 0
 dm_ab5: db 'Arrows/Ctrl/Space/Shift/Esc', 0
 
+
+; =============================================================================
+; SOUND (SPEC.md 141.6): the effects stream, the FM claim and the music queue
+; =============================================================================
+
+; dm_snd_open - HC_SND_OPEN's work, once a session (UI task, inside
+; DOOM_CMD_INIT's W_ONWAKE). in: dm_sndinfo = the 32-bit side's record (musq
+; at +16). out: dm_sndinfo filled (141.6.1). Keeps every register
+dm_snd_open:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    cmp byte [dm_sopen], 0
+    je .first
+    jmp .fill
+.first:
+    mov byte [dm_sopen], 1
+    mov ax, [dm_sndinfo + 16]       ; the queue: window selector and offset
+    mov [dm_mq_off], ax
+    mov ax, [dm_sndinfo + 18]
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    add ax, [dm_arena_sel]
+    mov [dm_mq_sel], ax
+    call OSAPI_SND_CAPS             ; AX = caps, DX bit 1 = a sound driver
+    test dl, 2                      ;   is loaded. NOT BL: that is where a
+    jnz .card                       ;   TONE goes, 0 on a card with no FM
+    jmp .fill
+.card:
+    mov [dm_scaps], ax
+    test ax, SND_CAP_PCM_BG
+    jz .fm
+    xor cl, cl                      ; the best format the caps name
+    test ax, SND_CAP_STEREO
+    jz .try
+    mov cl, SND_FMT_STEREO
+    test ax, SND_CAP_PCM16
+    jz .try
+    mov cl, SND_FMT_STEREO | SND_FMT_16
+.try:
+    mov [dm_sfmt], cl
+    call dm_pcm_try
+    jnc .fm
+    mov cl, [dm_sfmt]               ; refused: the next row down (141.6.1)
+    or cl, cl
+    jz .nopcm
+    cmp cl, SND_FMT_STEREO
+    je .mono
+    mov cl, SND_FMT_STEREO
+    jmp short .try
+.mono:
+    xor cl, cl
+    jmp short .try
+.nopcm:
+    mov byte [dm_sfmt], 0
+.fm:
+    test word [dm_scaps], SND_CAP_FM
+    jz .fill
+    mov bh, DRVC_SOUND              ; ASK IT FIRST (SPEC.md 20.11.1)
+    mov bl, SNDV_IDENT
+    call OSAPI_DRV_CALL
+    jc .fill
+    cmp ax, SND_SIG
+    jne .fill
+    mov al, SND_FM_INFO
+    call OSAPI_SND_FM               ; AL = the chip, AH = channels
+    jc .fill
+    xor cl, cl
+    cmp al, SND_OPL3
+    jne .claim
+    mov cl, 1                       ; OPL3 mode where the chip has it
+.claim:
+    mov al, SND_FM_CLAIM
+    call OSAPI_SND_FM               ; AL = the mode granted, AH = channels
+    jc .fill
+    mov [dm_sfm], al
+    mov [dm_sfmch], ah
+    mov es, [dm_mq_sel]             ; the queue's flush count taken as seen
+    mov bx, [dm_mq_off]
+    mov ax, [es:bx + DM_MQ_FLUSHSEQ]
+    mov [dm_mseq], ax
+    mov byte [dm_mq_on], 1
+    call dm_mw_hire
+.fill:
+    mov di, dm_sndinfo
+    xor ax, ax
+    mov cx, 8                       ; +0..+15 rebuilt, musq kept
+.z:
+    mov [di], ax
+    add di, 2
+    loop .z
+    mov al, [dm_spcm]
+    mov [dm_sndinfo + 0], al
+    or al, al
+    jz .nofmt
+    mov al, [dm_sfmt]
+    mov [dm_sndinfo + 1], al
+    mov al, [dm_sshift]
+    mov [dm_sndinfo + 2], al
+    mov word [dm_sndinfo + 4], DM_SND_RATE
+    mov ax, [dm_rseg]
+    mov [dm_sndinfo + 6], ax
+    mov ax, [dm_rlen]
+    mov [dm_sndinfo + 8], ax
+    mov ax, [dm_sblk]
+    mov [dm_sndinfo + 10], ax
+    mov word [dm_sndinfo + 12], DM_SND_OPEN0
+.nofmt:
+    mov al, [dm_sfm]
+    mov [dm_sndinfo + 3], al
+    mov al, [dm_sfmch]
+    mov [dm_sndinfo + 14], al
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; dm_pcm_try - the ring claimed, silence staged, verb 11 (a format) and
+; verb 0 (141.6.2). in: [dm_sfmt]. out: CF=0 the stream is open; CF=1
+; refused and nothing kept. Clobbers AX, BX, CX, DX, SI, DI, ES
+dm_pcm_try:
+    xor cl, cl                      ; the shift: 8-bit mono 0, 8-bit stereo 1,
+    mov al, [dm_sfmt]               ;   16-bit stereo 2
+    test al, SND_FMT_STEREO
+    jz .sh
+    inc cl
+    test al, SND_FMT_16
+    jz .sh
+    inc cl
+.sh:
+    mov [dm_sshift], cl
+    mov ax, 8192                    ; RL: 0.74 s of sound in each format
+    shl ax, cl
+    mov [dm_rlen], ax
+    mov cl, 4
+    shr ax, cl
+    inc ax                          ; + the control words' paragraph
+    mov cx, ax                      ; the head: all of it, page-safe
+    mov bl, MEMP_CONV + MEMP_DMAPOOL + MEMP_CLAIM_HI
+    call OSAPI_MEM_P                ; born pinned; a DMA ring (tests/pins.txt)
+    jnc .got
+    jmp .no
+.got:
+    mov [dm_rseg], dx
+    mov es, dx
+    xor di, di
+    mov cx, [dm_rlen]
+    shr cx, 1
+    mov ax, 0x8080                  ; 8-bit silence
+    test byte [dm_sfmt], SND_FMT_16
+    jz .fillr
+    xor ax, ax                      ; 16-bit silence
+.fillr:
+    cld
+    rep stosw
+    mov di, [dm_rlen]
+    mov word [es:di + SND_EXT_TOTAL], DM_SND_OPEN0
+    mov word [es:di + SND_EXT_CONS], 0
+    mov ah, [dm_sfmt]
+    or ah, ah
+    jz .open
+    mov al, SND_V_FMT               ; the format, in this callback, right
+    call OSAPI_SND_STREAM           ;   before verb 0 (SPEC.md 34.5.5)
+    jc .free
+    or ax, ax
+    jnz .free
+.open:
+    mov ah, [dm_sshift]             ; RLSH code = shift + 1 (8KB << shift)
+    inc ah
+    mov cl, SND_OPENF_RLSH
+    shl ah, cl
+    or ah, SND_OPENF_RING + SND_OPENF_EXT
+    test word [dm_scaps], SND_CAP_EXTBLK
+    jz .nblk
+    or ah, 3 << SND_OPENF_BLKSH     ; the block an eighth of the half
+.nblk:
+    xor al, al
+    mov dx, DM_SND_RATE
+    mov di, [dm_rseg]
+    xor si, si
+    mov cx, DM_SND_OPEN0
+    call OSAPI_SND_STREAM
+    jc .free
+    mov [dm_shand], ah
+    mov byte [dm_spcm], 1
+    mov ax, 2048                    ; the regime's half: 4,096 on a DSP 4.xx
+    test word [dm_scaps], SND_CAP_ADPCM4Q
+    jz .half
+    mov ax, 4096
+.half:
+    test word [dm_scaps], SND_CAP_EXTBLK
+    jz .blk
+    mov cl, 3
+    shr ax, cl
+.blk:
+    mov [dm_sblk], ax
+    clc
+    ret
+.free:
+    mov dx, [dm_rseg]
+    call OSAPI_MEM_FREE
+    mov word [dm_rseg], 0
+.no:
+    stc
+    ret
+
+; dm_snd_close - the stream closed and its ring freed, the chip given back
+; and the queue forgotten (141.6.5). Idempotent. Keeps every register
+dm_snd_close:
+    push ax
+    push dx
+    cmp byte [dm_spcm], 0
+    je .fm
+    mov byte [dm_spcm], 0
+    mov al, 2
+    mov ah, [dm_shand]
+    call OSAPI_SND_STREAM
+    mov dx, [dm_rseg]
+    mov word [dm_rseg], 0
+    or dx, dx
+    jz .fm
+    call OSAPI_MEM_FREE
+.fm:
+    mov byte [dm_mq_on], 0          ; the worker and the poll stop pumping
+    cmp byte [dm_sfm], 0
+    je .out
+    mov byte [dm_sfm], 0
+    mov al, 3                       ; all off: our channels, the claim, OPL2
+    call OSAPI_SND_FM
+.out:
+    pop dx
+    pop ax
+    ret
+
+; dm_snd_kick - the stream's state; resumed with the total when underrun-
+; paused (141.6.2). in: [dm_hc_a1] = the total. out: AX = SND_ST_*
+dm_snd_kick:
+    push cx
+    push dx
+    cmp byte [dm_spcm], 0
+    je .stale
+    mov al, 3
+    mov ah, [dm_shand]
+    call OSAPI_SND_STREAM           ; AX = the state, DX = consumed
+    jc .stale
+    cmp ax, SND_ST_UNDER
+    jne .out
+    push ax
+    mov cx, [dm_hc_a1]
+    mov al, 1
+    mov ah, [dm_shand]
+    call OSAPI_SND_STREAM
+    pop ax
+    jmp short .out
+.stale:
+    mov ax, SND_ST_STALE
+.out:
+    pop dx
+    pop cx
+    ret
+
+; dm_mw_hire - the music worker, once (141.6.3). The hostcall runs inside a
+; W_ONWAKE, which holds no gfx lock, and OSAPI_TASK_SPAWN wants it held
+dm_mw_hire:
+    cmp byte [dm_mwon], 0
+    jne .r
+    push ax
+    push bx
+    call OSAPI_GFX_LOCK
+    mov ax, dm_mworker
+    mov bx, [dm_win]
+    call OSAPI_TASK_SPAWN
+    pushf
+    call OSAPI_GFX_UNLOCK
+    popf
+    pop bx
+    pop ax
+    jc .r                           ; no slot: the polls alone pump
+    mov byte [dm_mwon], 1
+    OS88_WORKER_RESTARTABLE dm_mworker
+.r:
+    ret
+
+; dm_mpump - every queued write whose time has come, to the chip in
+; SNDV_OPLW batches with a {0, bank} pair wherever the bank changes; a flush
+; honoured first (141.6.3). Exclusive by [dm_mbusy]. out: [dm_mhas] = 1 and
+; [dm_mnext] = the next entry's time when one is waiting. Keeps every register
+dm_mpump:
+    cmp byte [dm_mq_on], 0
+    jne .on
+    ret
+.on:
+    pushf
+    cli
+    cmp byte [dm_mbusy], 0
+    je .take
+    popf
+    ret
+.take:
+    mov byte [dm_mbusy], 1
+    popf
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    call dm_clock
+    mov [dm_mnow], ax
+    mov [dm_mnow + 2], dx
+    mov byte [dm_mhas], 0
+    mov es, [dm_mq_sel]
+    mov bx, [dm_mq_off]
+    mov ax, [es:bx + DM_MQ_FLUSHSEQ]
+    cmp ax, [dm_mseq]
+    je .nf
+    mov [dm_mseq], ax               ; a flush: everything before flush_to goes
+    mov ax, [es:bx + DM_MQ_FLUSHTO]
+    mov [es:bx + DM_MQ_TAIL], ax
+.nf:
+    xor cx, cx
+    mov di, dm_mbuf
+    mov byte [dm_mbank], 0          ; a batch starts in bank 0 (sound.asm)
+.next:
+    mov si, [es:bx + DM_MQ_TAIL]
+    cmp si, [es:bx + DM_MQ_HEAD]
+    je .send
+    mov bp, si
+    shl bp, 1
+    shl bp, 1
+    shl bp, 1
+    add bp, bx
+    add bp, DM_MQ_ENT
+    test byte [es:bp + 7], DM_MQF_NOW
+    jnz .due
+    mov ax, [es:bp]
+    mov dx, [es:bp + 2]
+    sub ax, [dm_mnow]
+    sbb dx, [dm_mnow + 2]
+    js .late                        ; signed: the hourly wrap is harmless
+    or ax, dx
+    jz .due
+    mov ax, [es:bp]                 ; not yet: the worker's next wake
+    mov [dm_mnext], ax
+    mov ax, [es:bp + 2]
+    mov [dm_mnext + 2], ax
+    mov byte [dm_mhas], 1
+    jmp .send
+.late:                              ; DX:AX = time - now < 0: how late, kept
+    not dx                          ;   as the worst in 64-count units
+    neg ax                          ;   (141.6.3's instrument)
+    sbb dx, -1
+    cmp dx, 64                      ; 64 << 16 counts / 64 = 65,536 units
+    jb .lsh
+    mov ax, 0xFFFF
+    jmp short .lmax
+.lsh:
+    push cx
+    mov cx, 6
+.lsr:
+    shr dx, 1
+    rcr ax, 1
+    loop .lsr
+    pop cx
+.lmax:
+    cmp ax, 932                     ; 50 ms = 59,659 counts = 932 units:
+    jb .lcnt                        ;   counted as well (late_n)
+    inc word [es:bx + DM_MQ_LATEN]
+.lcnt:
+    cmp ax, [es:bx + DM_MQ_LATE]
+    jbe .due
+    mov [es:bx + DM_MQ_LATE], ax
+.due:
+    cmp cx, DM_MBATCH - 2
+    jb .room
+    cmp byte [dm_mone], 0           ; the worker's pass: one batch, and it
+    je .full                        ; comes straight back for the rest
+    mov byte [dm_mhas], 1
+    mov ax, [dm_mnow]
+    mov [dm_mnext], ax
+    mov ax, [dm_mnow + 2]
+    mov [dm_mnext + 2], ax
+    jmp .send
+.full:
+    call .flush
+.room:
+    mov al, [es:bp + 6]             ; the bank
+    cmp al, [dm_mbank]
+    je .same
+    mov [dm_mbank], al
+    mov byte [di], 0
+    mov [di + 1], al
+    add di, 2
+    inc cx
+.same:
+    mov ax, [es:bp + 4]             ; register, value
+    mov [di], ax
+    add di, 2
+    inc cx
+    inc si
+    cmp si, [es:bx + DM_MQ_N]
+    jb .st
+    xor si, si
+.st:
+    mov [es:bx + DM_MQ_TAIL], si
+    jmp .next
+.send:
+    call .flush
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    mov byte [dm_mbusy], 0
+    ret
+; .flush - DS:dm_mbuf = CX pairs to the chip; then an empty batch in bank 0.
+; Keeps BX, SI, BP and ES
+.flush:
+    jcxz .fr
+    push bx
+    push si
+    push bp
+    push es
+    push ds
+    pop es
+    mov si, dm_mbuf
+    mov bh, DRVC_SOUND
+    mov bl, SNDV_OPLW
+    call OSAPI_DRV_CALL
+    pop es
+    pop bp
+    pop si
+    pop bx
+.fr:
+    xor cx, cx
+    mov di, dm_mbuf
+    mov byte [dm_mbank], 0
+    ret
+
+; dm_clock - DX:AX = pit_now, NEVER BACKWARDS. pit_now can read a tick early
+; (the counter reloaded, IRQ0 still pending): a span from just before is then
+; negative, so the answer is held to the last one (MIDIRack's mrw_clock,
+; SPEC.md 105.8.1). The UI task and the worker both read it; a race between
+; them only ever answers the later of two true readings
+dm_clock:
+    call pit_now
+    cmp byte [dm_cseed], 0          ; the first answer is taken as it is
+    je .seed
+    push ax
+    push dx
+    sub ax, [dm_clast]
+    sbb dx, [dm_clast + 2]
+    pop dx
+    pop ax
+    jns .new
+    mov ax, [dm_clast]
+    mov dx, [dm_clast + 2]
+    ret
+.seed:
+    mov byte [dm_cseed], 1
+.new:
+    mov [dm_clast], ax
+    mov [dm_clast + 2], dx
+    ret
+
+; dm_mworker - the music worker (141.6.3): pumps between the UI task's steps,
+; asleep a tick while the next write is a tick or more away, yielding while it
+; is nearer - so a write is late by a task switch, not by a tick (MIDIRack's
+; FM worker, SPEC.md 105.8.1). Frozen in the fullscreen bracket, where the
+; 32-bit run polls without a break
+dm_mworker:
+.loop:
+    mov bx, [dm_win]
+    call OSAPI_TASK_ALIVE
+    cmp byte [dm_mq_on], 0
+    je .sleep
+    ; The worker's pass runs with interrupts off, one batch of at most
+    ; DM_MBATCH writes (SNDV_OPLW writes each pair in its own cli window and
+    ; never sets IF): a worker the tick switched out INSIDE a pump held
+    ; [dm_mbusy] across a whole DOOM step and refused every poll in it - the
+    ; QEMU timeline's 150-550 ms holes (SPEC.md 141.6.4)
+    pushf
+    cli
+    mov byte [dm_mone], 1
+    call dm_mpump
+    mov byte [dm_mone], 0
+    popf
+    cmp byte [dm_mhas], 0
+    je .sleep
+    call dm_clock
+    mov cx, [dm_mnext]
+    mov si, [dm_mnext + 2]
+    sub cx, ax
+    sbb si, dx                      ; SI:CX = next - now
+    js .yield
+    or si, si
+    jnz .sleep                      ; a tick (65,536 counts) or more away
+.yield:
+    call OSAPI_TASK_YIELD
+    jmp short .loop
+.sleep:
+    mov ax, 1
+    call OSAPI_TASK_SLEEP
+    jmp short .loop
+
 ; --- Shared includes (before OS88_BSS) ---------------------------------------
+%include "os88pit.inc"                  ; pit_now: the music queue's clock
 %include "os88fsxw.inc"
 %include "os88rseq.inc"
 %include "os88alt.inc"
@@ -1923,7 +2553,34 @@ dm_fslots       equ dm_log_buf + 128            ; DM_MAXF * DM_FSLOT_SZ (256 byt
 dm_palbuf       equ dm_fslots + DM_MAXF * DM_FSLOT_SZ ; 768 bytes
 dm_x87          equ dm_palbuf + 768             ; db: 1 if CPU_F_X87 (141.3.1)
 dm_dead         equ dm_x87 + 1                  ; db: 1 once DOOM STOPPED (141.4.2)
-dm_bss_total    equ (dm_dead + 1) - os88_image_end
+; sound (SPEC.md 141.6)
+dm_sndinfo      equ dm_dead + 1                 ; 32 bytes: os88_sndinfo_t
+dm_mbuf         equ dm_sndinfo + 32             ; DM_MBATCH * 2 bytes: OPL pairs
+dm_mq_sel       equ dm_mbuf + DM_MBATCH * 2     ; dw: the queue's arena window
+dm_mq_off       equ dm_mq_sel + 2               ; dw: ...and offset in it
+dm_mseq         equ dm_mq_off + 2               ; dw: the flush count last seen
+dm_mnow         equ dm_mseq + 2                 ; dd: the pump's pit_now
+dm_mnext        equ dm_mnow + 4                 ; dd: the next entry's time
+dm_rseg         equ dm_mnext + 4                ; dw: the effects ring's claim
+dm_rlen         equ dm_rseg + 2                 ; dw: RL
+dm_sblk         equ dm_rlen + 2                 ; dw: the card's block
+dm_scaps        equ dm_sblk + 2                 ; dw: OSAPI_SND_CAPS
+dm_sopen        equ dm_scaps + 2                ; db: HC_SND_OPEN has run
+dm_spcm         equ dm_sopen + 1                ; db: the stream is open
+dm_sfmt         equ dm_spcm + 1                 ; db: SND_FMT_*
+dm_sshift       equ dm_sfmt + 1                 ; db: frame shift
+dm_shand        equ dm_sshift + 1               ; db: the stream's handle
+dm_sfm          equ dm_shand + 1                ; db: SND_OPL2/3 claimed, or 0
+dm_sfmch        equ dm_sfm + 1                  ; db: channels claimed
+dm_mq_on        equ dm_sfmch + 1                ; db: the queue is live
+dm_mbusy        equ dm_mq_on + 1                ; db: a pump is running
+dm_mhas         equ dm_mbusy + 1                ; db: [dm_mnext] is valid
+dm_mbank        equ dm_mhas + 1                 ; db: the batch's bank
+dm_mwon         equ dm_mbank + 1                ; db: the worker is hired
+dm_clast        equ dm_mwon + 1                 ; dd: dm_clock's last answer
+dm_cseed        equ dm_clast + 4                ; db: [dm_clast] holds an answer
+dm_mone         equ dm_cseed + 1                ; db: the worker's one-batch pass
+dm_bss_total    equ (dm_mone + 1) - os88_image_end
 
     OS88_BSS dm_bss_total
     OS88_IMAGE_END

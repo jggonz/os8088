@@ -1861,6 +1861,12 @@ kind = "program"
 summary = "A property-trading board game about collecting vintage computers, for 2 to 4 players on one PC or on two PCs joined by a null-modem cable. Buy, auction, trade and upgrade computers from the Commodore PET to the 486DX2, and outlast the others."
 short = "Vintage-computer trading game"
 
+["ROBOCHES.O88"]
+title = "RobotChess"
+kind = "program"
+summary = "Chess with animated black-and-white robots. Every piece is a robot with a personality and a voice, and a capture plays out on a Battle Stage where the attacker uses its signature weapon. Play the computer at three levels, a friend at the same PC, or watch a robot demo."
+short = "Chess with battling robots"
+
 ["PRINTWRK.O88"]
 title = "PrintWorks XT"
 kind = "program"
@@ -2252,3 +2258,97 @@ title = "ABDOS"
 kind = "data"
 summary = "An alternative disk system for CP/M, from the RunCPM master disk. You can leave it alone."
 short = "Alternative CP/M disk system"
+
+# --- PrintWorks' samples (printwrk*.img) -------------------------------------
+
+["BIRTHDAY.PWX"]
+title = "Birthday card (PrintWorks)"
+kind = "document"
+summary = "A birthday card made from PrintWorks' first greeting card template, with its front, inside and back panels. Opens in PrintWorks."
+short = "Sample greeting card"
+
+["BANNER.PWX"]
+title = "Banner (PrintWorks)"
+kind = "document"
+summary = "A banner made from PrintWorks' first banner template. It prints across several sheets in a row. Opens in PrintWorks."
+short = "Sample banner"
+
+["YARDSALE.PWX"]
+title = "Yard sale sign (PrintWorks)"
+kind = "document"
+summary = "A yard sale sign made from PrintWorks' first sign template. Opens in PrintWorks."
+short = "Sample sign"
+
+["CALENDAR.PWX"]
+title = "Calendar (PrintWorks)"
+kind = "document"
+summary = "A monthly calendar made from PrintWorks' first calendar template. Opens in PrintWorks."
+short = "Sample calendar"
+
+["LABELS.PWX"]
+title = "Labels (PrintWorks)"
+kind = "document"
+summary = "A sheet of labels made from PrintWorks' first label template. Opens in PrintWorks."
+short = "Sample label sheet"
+
+["LETTERHD.PWX"]
+title = "Letterhead (PrintWorks)"
+kind = "document"
+summary = "A letterhead made from PrintWorks' first letterhead template. Opens in PrintWorks."
+short = "Sample letterhead"
+
+["ENVELOPE.PWX"]
+title = "Envelope (PrintWorks)"
+kind = "document"
+summary = "An envelope made from PrintWorks' first envelope template. Opens in PrintWorks."
+short = "Sample envelope"
+
+["CERT.PWX"]
+title = "Certificate (PrintWorks)"
+kind = "document"
+summary = "A certificate made from PrintWorks' first certificate template. Opens in PrintWorks."
+short = "Sample certificate"
+
+["BAKESALE.PWX"]
+title = "Bake sale flyer (PrintWorks)"
+kind = "document"
+summary = "A bake sale flyer made from PrintWorks' first flyer template. Opens in PrintWorks."
+short = "Sample flyer"
+
+["STAR.SVG"]
+title = "Star drawing"
+kind = "picture"
+summary = "A vector drawing of a star to try PrintWorks' File > Import Graphic on. It stays sharp at any size."
+short = "Drawing to import"
+
+["TROPHY.SVG"]
+title = "Trophy drawing"
+kind = "picture"
+summary = "A vector drawing of a trophy to try PrintWorks' File > Import Graphic on. It stays sharp at any size."
+short = "Drawing to import"
+
+# --- DOOM (doomhdd.img) ------------------------------------------------------
+
+["DOOM/"]
+title = "DOOM"
+kind = "folder"
+summary = "DOOM, its engine and its game data. Put your own DOOM.WAD or DOOM2.WAD here to play the full game."
+short = "DOOM and its game data"
+
+["DOOM.O88"]
+title = "DOOM"
+kind = "program"
+summary = "id Software's DOOM, in a window or filling the screen. Needs the 286-and-later system on a 386 or later, with about 3MB of memory free above the first megabyte."
+short = "DOOM for a 386"
+
+["DOOM32.BIN"]
+title = "DOOM engine"
+kind = "data"
+summary = "The 32-bit DOOM engine that DOOM.O88 loads. It has to stay in the same folder."
+short = "DOOM's engine"
+
+["DOOM1.WAD"]
+title = "DOOM shareware episode"
+kind = "data"
+summary = "The game data of DOOM's first episode, Knee-Deep in the Dead, which id Software released as shareware in 1993. Double-click it to play."
+short = "DOOM's shareware levels"

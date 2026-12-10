@@ -28,18 +28,57 @@ PrintWorks XT builds directly on verified os8088 subsystems rather than duplicat
 ## 2. Package & Memory Budget
 
 - **Resident `.o88` ceiling:** `0xFE00` (65,024 bytes image + BSS). Target ≤ 54,000 bytes.
-- **Embedded Parts (`CC_PARTS_BEGIN 6`):**
-  - Part 0 (Eager, LZ4): `PWCORE.BIN` — UI fonts, 16 toolbar/tool icons (4bpp + 1bpp), 9 project-chooser thumbnails, 16 decorative border tiles (4bpp + 1bpp), indexed UI text records (`BX_TXID`).
-  - Part 1 (Eager, LZ4): `CC_OVL_ROW` (`PRINTWRK.OVL`) — `ovl_*` functions: Project Chooser, 18 templates, `.PWX` codec, `.PCX`/`.BMP` import, Calendar/Label/Envelope/Banner/Page Setup/Properties/Help dialogs, Print Preview, Print Setup, banded ESC/P & PBM exporter.
-  - Part 2 (Lazy, LZ4): `PWFONT.BIN` — 8 document font families (ASCII 32..126 bitmaps + advance widths).
-  - Part 3 (Lazy, LZ4): `PWCLIP1.BIN` — Clipart categories 0..3 (32 items: thumbnails + 32×32 color + 32×32 explicit 1bpp monochrome).
-  - Part 4 (Lazy, LZ4): `PWCLIP2.BIN` — Clipart categories 4..7 (32 items: thumbnails + 32×32 color + 32×32 explicit 1bpp monochrome).
-  - Part 5 (Lazy, LZ4): `PWTHUMB.BIN` — All 64 clipart 24×20 thumbnails (color + 1bpp mono) in one compact index so browsing categories never loads full-art banks until an item is placed or printed!
+- **Embedded Parts (`CC_PARTS_BEGIN 7`, `apps/printwrk/printwrk.asm`; `PW_PART_*` in `pw.h`):**
+  - Part 0 (Eager, LZ4): `PWCORE.BIN` — UI fonts, 18 toolbar/tool icons (4bpp + 1bpp), 16 decorative border tiles (4bpp + 1bpp), indexed UI text records (`BX_TXID`).
+  - Part 1 (Eager, LZ4): `CC_OVL_ROW` (`PRINTWRK.OVL`) — `ovl_*` functions: Project Chooser, templates, `.PWX` codec, SVG/`.PCX`/`.BMP` import, Calendar/Label/Envelope/Banner/Page Setup/Properties/Help dialogs, Print Preview, Print Setup, banded ESC/P & PBM exporter.
+  - Part 2 (Lazy, LZ4): `PWFONT.BIN` — 8 document font families, small hinted strikes (ASCII 32..126 bitmaps + advance widths).
+  - Part 3 (Lazy, LZ4): `PWVEC.BIN` — all 64 clipart items as resolution-independent PWV1 vectors.
+  - Part 4 (Lazy, LZ4): `PWTHUMB.BIN` — 64 clipart 24×20 thumbnails, colour + 1bpp mono (`bx_setart2`), so browsing categories never loads the vectors.
+  - Part 5 (Lazy, LZ4): `PWCHOOS.BIN` — the 9 high-resolution Project Chooser cards; dropped again when the chooser closes.
+  - Part 6 (Lazy, LZ4): `PWFONTHD.BIN` — 8 large 24..34 px display strikes; never fetched on a 256 KB XT (`pw_ed.low_mem`).
+- **When a lazy part is fetched.** `pw_preload_parts()` at the top of `os88_paint()`, before a band is opened: `PWFONT` + `PWFONTHD` if the document has a text or calendar object, `PWVEC` if it has clipart, `PWTHUMB` for the art picker or the Art inspector tab. Never from the bottom of a render - see 2.1. The `pw_ensure_*` calls inside the renderer remain as a safety net and cost one compare once the part is in.
 - **Heap Claims (all movable via `os88_mem_movable` + `os88_onmove`, pinned around disk I/O):**
   - Display strip band: 16 KB (640 KB XT) or 4 KB (256 KB XT fallback), static 2 KB fallback if claim refused.
-  - Undo/Redo ring: 20 KB (up to 20 snapshots on 640 KB XT; 4 KB / 4 snapshots on 256 KB XT).
-  - Imported raster store: 16 KB (up to 4 imported images per document, freed on New/Close).
+  - Undo/Redo ring: `PW_UNDO_SLOTS` (16) × `PW_SNAP_SZ` (2,560 B) = 40 KB on a 640 KB XT; 4 snapshots (10 KB) on a 256 KB XT or when the 40 KB claim is refused.
+  - Imported raster store: 16 KB (`PW_MAX_IMPORTS` = 2 slots of 8 KB, freed on New/Close).
   - Printer 1bpp band buffer: 4 KB temporary claim during print/export only (freed immediately on completion or cancel).
+
+### 2.1 Task 0's stack: where a repaint may run
+
+Every PrintWorks callback runs on the UI task's stack - `STK0_SIZE` = **512
+bytes** (`kernel/kernel.asm`, SPEC.md 2.1) - and a full repaint is the deepest
+thing the package does: `os88_paint` -> `ovl_paint_strip` -> `ovl_paint_preview`
+-> `ovl_render_sheet` -> `pw_render_page` -> `pw_render_obj` ->
+`pw_render_text_obj` -> `pw_char_adv_seg`. Three rules keep it inside:
+
+1. **An input callback never paints inline.** `pw_repaint()` (key, click, menu
+   command, file answer) marks `pw_ed.dirty_paint` and posts `os88_wm_wake`;
+   `os88_onwake` takes the lock, arms the clip region and paints from the UI
+   task's own event loop, shallower than the click dispatch. Wakes coalesce,
+   so keys queued behind one are handled first and the window is painted once.
+   If the event ring is full the paint runs where it stands, clipped.
+2. **Every paint is clipped.** A callback runs with the lock held and NO clip
+   region armed, so an unclipped repaint drew over every window in front of
+   PrintWorks, the Standard File dialog it had just opened included.
+   `pw_paint_clipped()` arms `os88_wm_clip_set` first and paints nothing when
+   none of the content shows; W_PAINT arrives with the kernel's own clip.
+3. **No part fetch at the bottom of a render** (section 2's `pw_preload_parts()`). A
+   first `os88_part_fetch` is the loader, a floppy read and an LZ4 unpack on
+   this same stack.
+
+Measured with `tests/pwdlgstk.py` (deepest byte of task 0 after a 0xCC fill,
+`tests/stk0water.py`'s method), MartyPC, BIRTHDAY.PWX, F5 then Sheet
+Imposition from a fresh launch:
+
+| build | VGA (`os8088_xt_vga`) | Hercules | CGA |
+|---|---:|---:|---:|
+| before (inline paint, fetch at render depth) | **510+ of 512**, canary gone: `STACK OVERFLOW` | 450 | — |
+| after | 374-378 | 372-390 | 354-392 |
+
+A W_PAINT of the same imposed sheet (another window raised and lowered over
+it) measured 400: the kernel's paint dispatch, not PrintWorks', is now the
+deepest entry. The row fails above `STK0_SIZE` - 64 (SPEC.md 8.7's interrupt
+floor on iron; MartyPC charges 32 of it).
 
 ---
 
@@ -61,8 +100,8 @@ PrintWorks XT builds directly on verified os8088 subsystems rather than duplicat
 - **Pages (`PW_MAX_PAGES = 4`):**
   - Greeting Card: `0 Front`, `1 Inside Left`, `2 Inside Right`, `3 Back` (Half-Fold or Quarter-Fold imposition).
   - Other types: 1..4 pages, or computed banner/poster tile pages.
-- **Objects (`PW_MAX_OBJS = 48`):**
-  - `PW_OBJ_TEXT` (1): multiline text box (`txt_off`, `txt_len` in 3 KB text pool), `font` (0..7), `size_pt` (8..96), `style` (`BOLD|ITALIC|OUTLINE|SHADOW|AUTOFIT`), `align` (`L|C|R`), `lead_pct`, `fg` (0..15), `pat` (0..7), `rot` (0..3 × 90°).
+- **Objects (`PW_MAX_OBJS = 40`):**
+  - `PW_OBJ_TEXT` (1): multiline text box (`txt_off`, `txt_len` in the 1,536-byte `PW_TEXT_CAP` text pool), `font` (0..7), `size_pt` (8..96), `style` (`BOLD|ITALIC|OUTLINE|SHADOW|AUTOFIT`), `align` (`L|C|R`), `lead_pct`, `fg` (0..15), `pat` (0..7), `rot` (0..3 × 90°).
   - `PW_OBJ_CLIP` (2): `clip_id` (0..63), `flip` (`H|V`), `rot` (0..3), `fg` tint/remap (`0xFF` = original colors).
   - `PW_OBJ_SHAPE` (3): `sub` (`LINE|RECT|RRECT|ELLIPSE`), `stroke_pt` (0..8), `fg` stroke color, `bg` fill color (`0xFF` = no fill), `pat` (0..7).
   - `PW_OBJ_IMPORT` (4): `imp_slot` (0..3), `flip`, `rot`, `mask_on`.
@@ -92,7 +131,7 @@ All multi-byte fields are **explicitly serialized little-endian** (never raw C s
 | 24 | 1 | `orient` | `0` Portrait, `1` Landscape |
 | 25 | 1 | `fold_mode` | `0` None, `1` Half-Fold, `2` Quarter-Fold |
 | 26 | 1 | `num_pages` | `1..4` |
-| 27 | 1 | `num_objs` | `0..48` |
+| 27 | 1 | `num_objs` | `0..40` (`PW_MAX_OBJS`; more is refused) |
 | 28 | 4 | `reserved` | `0` |
 
 ### Tagged Chunk Stream (follows Header)

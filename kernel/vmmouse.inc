@@ -315,7 +315,7 @@ vmm_boot_x:
     push es                     ; the attach is a driver's code: ES too
     mov bx, vmm_row
     cmp byte [cpu_tier], CPU_386
-    jne .hw                     ; an 8086 or a 286: the image is 386 code and
+    jb .hw                      ; an 8086 or a 286: the image is 386 code and
                                 ; must not be READ, let alone entered. If a
                                 ; SYSTEM.CFG from a faster machine asked for
                                 ; it, say so in the row rather than obey it

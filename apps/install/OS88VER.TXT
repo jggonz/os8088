@@ -1,5 +1,5 @@
-20261205
-* Ethernet on 3Com 3c503 and 3c509
-* One ETHER.DRV covers every card
-* Big IDE disks sized right, old BIOS
-* Type hard disk geometry by hand
+20261210
+* Screen savers: Rain, Wind and Rain,
+  and Digital Rain
+* DOOM and RobotChess on Sound Blaster
+* DOOM and RobotChess run on a 486

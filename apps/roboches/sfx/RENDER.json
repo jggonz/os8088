@@ -1,0 +1,97 @@
+{
+ "tool": "tools/roboches_sfx.py",
+ "rate": 5000,
+ "clips": [
+  {
+   "file": "pawn_attack.wav",
+   "what": "Sentry Bot zap",
+   "samples": 1500,
+   "seconds": 0.3,
+   "sha256": "2d9a6bfdaae8c0df46d34c10973619bb35618f312bc01ec78adb09473b7a1c70"
+  },
+  {
+   "file": "knight_attack.wav",
+   "what": "Strider Mech lance charge",
+   "samples": 2500,
+   "seconds": 0.5,
+   "sha256": "1e914312df9bc332c3963fc5cbd83fd816f412c86ec7a338bc37058d393cbd41"
+  },
+  {
+   "file": "bishop_attack.wav",
+   "what": "Arc Priest lightning",
+   "samples": 2750,
+   "seconds": 0.55,
+   "sha256": "7ca297e82cb630b590154f12b924621f8ce71e0e3b6f940e6959928d5756ace5"
+  },
+  {
+   "file": "rook_attack.wav",
+   "what": "Fortress Mech cannon",
+   "samples": 2500,
+   "seconds": 0.5,
+   "sha256": "2d7dc836d278733d3a766f5f0f08f75fc71aa25ee13bfbeca914871d8e0fb891"
+  },
+  {
+   "file": "queen_attack.wav",
+   "what": "Sovereign Mech orbital strike",
+   "samples": 3000,
+   "seconds": 0.6,
+   "sha256": "1caf0f46d6f76b3b698f39ded0d1c2d7a31278e6b172eedb7541f417575eb27b"
+  },
+  {
+   "file": "king_attack.wav",
+   "what": "Overlord Mech crush",
+   "samples": 2500,
+   "seconds": 0.5,
+   "sha256": "002018e2a6243d96dc1ade967a4a98aa5bf898a862d9d5f2b4fa85966cab04c2"
+  },
+  {
+   "file": "board_select.wav",
+   "what": "servo chirp",
+   "samples": 450,
+   "seconds": 0.09,
+   "sha256": "e628b8ad461b1ef93d98b4c3072315cd1aa95f6aaccc5dffda5ae0f8f913df64"
+  },
+  {
+   "file": "board_walk.wav",
+   "what": "servo whirr",
+   "samples": 1250,
+   "seconds": 0.25,
+   "sha256": "b4748b4e15e69a36e51e27621681ff14a3010dce3b5eb0a4991e600f97660113"
+  },
+  {
+   "file": "board_step.wav",
+   "what": "footfall",
+   "samples": 600,
+   "seconds": 0.12,
+   "sha256": "032b90689176cb1033d142c1c43c2c26d9266c6614768e9cce370497918cd934"
+  },
+  {
+   "file": "board_hit.wav",
+   "what": "metal clank",
+   "samples": 1500,
+   "seconds": 0.3,
+   "sha256": "dddecaf2483d20709bbf4f6690eeede3a78843b467aa9bb60b4a41d302d1136d"
+  },
+  {
+   "file": "board_shatter.wav",
+   "what": "blast and debris",
+   "samples": 3000,
+   "seconds": 0.6,
+   "sha256": "b5235c773b627b1a5628601cf44f37e4a0a321f75b78815fb2f76893b88c017d"
+  },
+  {
+   "file": "board_check.wav",
+   "what": "alarm",
+   "samples": 2000,
+   "seconds": 0.4,
+   "sha256": "b193e32b137424a1945544620a89c6e108df912e0e891c2254d730e34fb2f108"
+  },
+  {
+   "file": "board_mate.wav",
+   "what": "power down",
+   "samples": 3500,
+   "seconds": 0.7,
+   "sha256": "c94e78148841f4459cebf3d8e9a214fddf3129b38efc6cc9d4cc2dc6d4cd6c6e"
+  }
+ ]
+}
