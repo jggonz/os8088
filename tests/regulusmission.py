@@ -199,11 +199,13 @@ def one(tag, machine, form, lst):
         p.wait_ticks(6)
         RG.intro_past(m, p)
         p.wait_ticks(4)
-        # 0. the home station (MERIDIAN's): nothing posted - every {B} `-`
+        # 0. the home station (MERIDIAN's): nothing of MISSIONS' posted
+        # (MISSIONS B and C post MERIDIAN work there: open_board holds the
+        # guest's rows to Run.board's either way)
         board, c, echk0 = open_board(m, p, lst, tag, form, run, cells, nrows, sel, "m0")
-        check(board == [] and tlk(m, p, "st_bn")[0] == 0, "%s: the home station's board: "
-              "rrmsn %r, st_bn %d (want nothing posted)" % (tag, c["board_rows"],
-                                                           tlk(m, p, "st_bn")[0]))
+        check(names["THE SPARE PUMP"] not in [o["hdr"] for o in board],
+              "%s: the home station's board: rrmsn %r (want no SPARE PUMP)"
+              % (tag, c["board_rows"]))
         NK.key(p, "Escape", "Esc: NOTHING FOR ME")
         p.wait(lambda d: RA.stn(m, p, lst, "st_scr")[0] == 1, "the station menu again", 20.0)
         p.wait_ticks(6)
