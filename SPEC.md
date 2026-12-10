@@ -253012,7 +253012,8 @@ aside for the end goal: it has no nested popup, a one-byte action and os8088's
   is in no window lives until the program ends.
 - **Calls:** `LoadMenu` (the Windows 3.x template: version, header size, then
   items of flags, ID unless `MF_POPUP`, and text; `MF_END` closes a level),
-  `LoadMenuIndirect`, `CreateMenu`, `CreatePopupMenu`, `AppendMenu`,
+  `LoadMenuIndirect` (on kern_mega its template's selector is read as the
+  block it names, §124.34.4.8), `CreateMenu`, `CreatePopupMenu`, `AppendMenu`,
   `InsertMenu`, `DeleteMenu`, `RemoveMenu`, `DestroyMenu`, `ChangeMenu`,
   `SetMenu`, `GetMenu`, `GetSubMenu`, `GetMenuItemCount`, `GetMenuItemID`,
   `GetMenuState`, `GetMenuString`, `CheckMenuItem`, `EnableMenuItem`,
@@ -261179,6 +261180,27 @@ Real mode keeps 16, 16 and 64: WordPerfect does not run there.
 Cost on kern_mega: bss 25,872 -> 26,068 (+196: objects +396, bitmaps +312,
 missing names -512), image 0, part 5 -64; image + bss 64,988 of 65,024.
 Real mode 0.
+
+##### 124.34.4.8 LoadMenuIndirect reads the program's selector on kern_mega
+
+`WPWPUS.DLL` keeps its menus as resources of its own type, `107h`. The
+program locks one with `LockResource` and hands the pointer to
+`LoadMenuIndirect`. On kern_mega that pointer's segment is the selector
+`GlobalLock` gave the program (§124.31.3). The parser read it through
+`W16SEG`, which takes a virtual paragraph and passes anything outside the
+map through unchanged. The selector's value lay inside a claim's virtual
+range, so it was taken as a paragraph and the parser read unrelated memory.
+It saw zeros as separators and then the bytes of other data as popups,
+nested one level deeper for each, until WIN16's stack ran out. The result
+was the kernel's *STACK OVERFLOW* panel or a #GP in a later
+`W16SEG es, [w16_rtab]`.
+
+`LoadMenuIndirect` now turns the segment it is given into WIN16's value
+with `W16PIN` (`w16_pin`), as other calls that take a program's segment do.
+On the arm that is the selector's virtual paragraph, and in real mode no
+code is added. `LoadMenu`'s own template stays a virtual paragraph, as before.
+
+Cost: kern_mega part 3 64,614 -> 64,624 (+10); real mode 0; image and bss 0.
 
 #### 124.34.5 A shown window takes the focus from another task; MessageBox *(WIN16-WPWIN, focus)*
 

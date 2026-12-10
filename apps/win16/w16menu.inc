@@ -817,7 +817,8 @@ W16LIB w16u_loadmenuind
     mov ax, [es:bx]
     mov [w16_mtp], ax
     mov ax, [es:bx + 2]
-    mov [w16_mtps], ax
+    W16PIN                          ; the arm: the program's selector, its
+    mov [w16_mtps], ax              ;   virtual paragraph (124.34.4.8)
     jmp w16_mtpl
 
 ; =============================================================================
