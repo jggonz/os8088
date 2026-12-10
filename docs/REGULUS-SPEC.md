@@ -23503,24 +23503,6 @@ and its bss **+8** (the four words), so slot M4 holds 38,476 with 436
 idle; the shell half's group (STN and SHL) packs to 47,250, **+438**, still
 one read with 17,263 to a second. STC, TLK and the flight half: nothing.
 
-## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105, installs and ship upgrades 109)
-
-The owner, 2026-12-07: *"Stations and hailing/discussions: When approaching
-a station, they should hail you (for the first docking only, redocks can
-stay 'Enter to dock'). I think we did already have one screen of this before
-(for new game) - that screen, with the text typing out over time as it did
-before, then a choice selection (with support for a discussion 'chain') -
-should be standardized, since we'll have a lot of hails/discussions/
-choices. We'll need to tie outcomes into them as well, which should again be
-as generic as possible so that building any individual discussion is as
-cheap as possible. (starting to get prepared for the 'things to do' in the
-systems)."* And the decisions it serves (REGULUS-PLAN 16.1): civilian
-encounters (a seller, a stranded ship that buys fuel and does not move until
-it does), pirates that hail before attacking and jump away when paid,
-enemy lines belonging to pilots, START meaning *combat engaged*, the fuel
-plan's distress beacon, missions later.
-
-
 #### 19.18.16 FIVE GOODS MORE, and a trade good is a FLAG (`RR_ABI` 141, 2026-12-09)
 
 The owner: *"Maybe a few more trade goods so the 'items in the game' is set
@@ -23604,6 +23586,23 @@ of THE FRONT into the core, read `cs:` (`STN_CTABLES`, expanded by
 and TLK's two cargo loops became one (`st_tcgo`). The ART gains five icons
 (160 bytes); `REGULUS.O88` +432 bytes packed, the same 236 of 354 clusters
 on `regulus360.img`.
+
+## 20. Conversations: hails, discussions, choices and outcomes (`RR_ABI` 90, built as 85, `RR_SIMVER` 38; requirements `RR_ABI` 103, things and room 105, installs and ship upgrades 109)
+
+The owner, 2026-12-07: *"Stations and hailing/discussions: When approaching
+a station, they should hail you (for the first docking only, redocks can
+stay 'Enter to dock'). I think we did already have one screen of this before
+(for new game) - that screen, with the text typing out over time as it did
+before, then a choice selection (with support for a discussion 'chain') -
+should be standardized, since we'll have a lot of hails/discussions/
+choices. We'll need to tie outcomes into them as well, which should again be
+as generic as possible so that building any individual discussion is as
+cheap as possible. (starting to get prepared for the 'things to do' in the
+systems)."* And the decisions it serves (REGULUS-PLAN 16.1): civilian
+encounters (a seller, a stranded ship that buys fuel and does not move until
+it does), pirates that hail before attacking and jump away when paid,
+enemy lines belonging to pilots, START meaning *combat engaged*, the fuel
+plan's distress beacon, missions later.
 
 ### 20.1 What was there, and what became of it
 
@@ -23737,7 +23736,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `ifsvc` | 05h | s | the speaking station offers every bit | built |
 | `has` | 06h | r, v | the run holds v of RESOURCE r (20.13; the code reserved as `ifitem`) | built (`RR_ABI` 103) |
 | `room` | 07h | r, v [`fit`] | the SHIP takes v more of item r now, in the give's MODE (20.13.1: the hold; with `fit` the free slots too, the amount's 8000h; the code reserved as `ifroom`, `SHIP FULL`) | built (`RR_ABI` 105; `fit` 109) |
-| `iffuel` | 08h | n | n lanes of jump fuel | RESERVED (the fuel wave) |
+| `iffuel` | 08h | n | n units of SUBSPACE fuel (`sfuel` >= n, `NOT ENOUGH FUEL`; re-pinned from jump fuel by 23.8) | built (`RR_ABI` 139, 23.16.3) |
 | `ifplace` | 09h | - | this station's own flag (its record's `RRFS_SPARE`) | RESERVED |
 | `canup` | 0Bh | u | a grade more of SHIP UPGRADE u exists (20.13.2, `AT ITS MAX`) | built (`RR_ABI` 109) |
 | `fitted` / `ifclass` / `iftier` / `ifkills` | 12h / 13h / 14h / 15h | U; C; b; v | a utility flies (stock too); the class is C; HERE's tier >= b; kills >= v (20.14) | built (`RR_ABI` 144) |
@@ -23749,7 +23748,7 @@ ACTIONS 20h-; the guest tells them apart by that one compare.
 | `fight` | 27h | - | the speaker ENGAGES (`EVT_TALK` 1): ENDS | built |
 | `leave` | 28h | - | the speaker jumps away (`EVT_TALK` 2): ENDS | built |
 | `take` / `give` | 29h / 2Ah | r, v | v of RESOURCE r spent / granted (20.13; the codes reserved as `takeitem` / `giveitem`) | built (`RR_ABI` 103) |
-| `takefuel` / `givefuel` | 2Bh / 2Ch | n | jump fuel - the distress ship's sale | RESERVED (F2) |
+| `takefuel` / `givefuel` | 2Bh / 2Ch | n | SUBSPACE fuel - n (floor 0) / + n (to `scap`) - re-pinned from jump fuel by 23.8; jump fuel is the `JFUEL` resource's | built (`RR_ABI` 139, 23.16.3) |
 | `setplace` | 2Dh | - | this station's flag | RESERVED |
 | `note` | 2Eh | id | a note line by id | RESERVED |
 | `repair` | 2Fh | percent | hull | RESERVED |
@@ -23947,7 +23946,10 @@ engage, by `EVT_TALK` 1 or the patience run out), not the spawn.
      utilities: 20.13.1), `iffuel`, `takefuel`, `givefuel` (the
      distress ship that buys fuel and does not move until it has: jump fuel
      is also the reserved RESOURCE `JFUEL`, 20.13 - the fuel wave takes
-     whichever form it likes and retires the other);
+     whichever form it likes and retires the other). **Both are built
+     now**: the trio for SUBSPACE fuel (23.8, 23.16.3, `RR_ABI` 139) and
+     `JFUEL` for jump fuel (`give` 22.10, `RR_ABI` 114; `has`/`take`
+     24.11, `RR_ABI` 138);
    - **missions**: `mission`, `mstep`, `note`, `spawn` (a pod to collect),
      `ifplace`, `setplace` (a station's own once-only bit, `RRFS_SPARE`);
    - **factions** (Phase 4b): `rep` (a standing moved by a delta);
@@ -24059,7 +24061,7 @@ resource in a shipped talk, and a label whose grey (below) passes 23 cells.
 | 1 .. 239 | an ITEM by its `rrship.ITEMS` id (stable; later phases append) | its item name, a space written `_`: the TRADE GOODS `SCRAP`, `ORE`, `FOOD`, `MEDICINE`, `MACHINES`, `LUXURIES`, `ROCK`; since `RR_ABI` 105 the THINGS (20.13.1) - every PART (`PLANT_MK2`, `QUICK_DRV`, `PLATING`, `SHIELD_MK2`), WEAPON (`FLINT` .. `LODESTONE`) and UTILITY (`MANTLE` .. `MASTHEAD`) the hold can carry | built. EFFECTS and CRATE (the background's, a mission's) are never a resource: a mission's own cargo is the mission's |
 | 240 .. 247 | (the ARMOURY's instances, 19.18.11: never a resource) | - | - |
 | 248 .. 253 | the run's own quantities, free | - | - |
-| 254 `R_JFUEL` | jump fuel, lanes | `JFUEL` | RESERVED (the fuel wave: `--check` refuses it shipped; the reference plays it) |
+| 254 `R_JFUEL` | jump fuel, lanes (`JF_LANE` units a lane) | `JFUEL` | built: `give` (22.10, `RR_ABI` 114), `has`/`take`/`need` (24.11, `RR_ABI` 138), `lose` (20.15); not `room` |
 | 255 `R_CR` | the run's credits (`RRRN_CREDITS`) | `CR` | built |
 
 A trade good's amount is a whole number 1 .. 999 (a hold holds 320
@@ -24266,7 +24268,7 @@ node that will say so.
 
 **Which resources are give-only**: none. Every item resource supports
 `has`, `take`, `need`, `give` and `room`; CR supports all but `room`;
-JFUEL stays RESERVED (20.13's table) whatever the op. `fit` is a WEAPON's
+JFUEL supports all but `room` (20.13's table). `fit` is a WEAPON's
 or a UTILITY's, on `give` and `room` only.
 
 **The guest** (`apps/regulus/rrtalk.inc`, STN): `st_tbase` (a cell's bare
@@ -26482,7 +26484,8 @@ NAV's jump tank (`FNV_JFUEL`) capped at its capacity (`FNV_JCAP`), the
 result copied to the ship record's `RRSH_JFUEL` (STN's `st_tjfuel`;
 `rrtalk.py`'s `act` is the reference and `--check` allows `give JFUEL`
 alone among the reserved goods). STN writes NAV's block outside a tick:
-LOST (22.11). `takefuel`/`givefuel` stay reserved.
+LOST (22.11). `takefuel`/`givefuel` stay reserved (until `RR_ABI` 139:
+built for SUBSPACE fuel, 23.16.3).
 
 ### 22.11 The recording (determinism)
 
@@ -27118,8 +27121,10 @@ bits against repeats, 23.10).
    no collision, no local object) until the ship is gone; `SHORT` puts the
    ship `stand` x 64 su short of the place with the place pinned (11.7.2).
 8. The TALK opens at the drop-out (`EF_ATONCE`) or at the hail (C, the
-   parley's key); its outcomes are the talk engine's ops (20.5), four of the
-   reserved ones built here (`spawn`, `note`, `branch`, the fuel trio).
+   parley's key); its outcomes are the talk engine's ops (20.5). 23.8
+   pinned four of the reserved ones: the fuel trio is built (23.16.3),
+   `spawn` and `note` are pinned and still RESERVED, and `branch` is
+   retired for the `roll` (20.14).
 9. The TEXT lives in SETS in `REGULUS.ENC`: at NEW RUN and CONTINUE the
    run's seed picks the sets that fit THE RUN'S RAM (13.2.2), reads them
    packed, and places the PLACED records over the galaxy.
@@ -27374,8 +27379,13 @@ built ones**:
 | | 16 | the EVENT TABLE (23.5.4) |
 | | 4 x records | the POOL TABLE: dw the record's offset, db its set's slot, db 0 - built after the read so a pool index is one lookup |
 
-**How much fits** (MEASURED off this tree's `rrbudget`, 2026-12-09):
-THE RUN'S RAM is the composer's home that the flight leaves free, per
+**How much fits** - **AMENDED (23.14.1, `RR_ABI` 134): since E3 the
+block's 32 KB of headroom make THE RUN'S RAM 49,872 bytes on the least
+machine (`RR_RUNRAM_LEAST` in `rrlayout.inc`, this tree), and the roll
+spends it less the 16-byte head and the staging room (5,120): 44,736
+bytes, which every shipped set fits at once (23.17.1). The figures in
+the rest of this paragraph and the next are the pre-E3 measure.**
+(MEASURED off the then tree's `rrbudget`, 2026-12-09): THE RUN'S RAM is the composer's home that the flight leaves free, per
 adapter - lone Hercules 32,848, Hercules + colour 18,608, CGA 25,280,
 **VGA/EGA 17,504 (the least)**. The budget is the least adapter's, so a run
 loads the same sets on every card: **17,488 bytes** (17,504 less the
@@ -27453,12 +27463,12 @@ reserved with their meaning pinned here.
 
 | op | code | operands | semantics |
 |---|---|---|---|
-| `spawn T` | 33h | thing (1) | T = 0: a POD (as a kill's, 19.10); T = 1: THE ENCOUNTER'S SHIP (its record's `ER_SPAWN`, `ER_SHIP`, `ER_SFAC`, profile), written as the spawn record (`NVB_SPAWN`, 11 bytes) through a new link byte `RRSL_ENC` (SCENE's RRSL, after `RRSL_PGB` 59: `RRSL_SIZE` 60 -> 62, with a pad) for NAV's next tick to take, as the PIRATE's is. A run-block edit: LOST (23.5.7) |
-| `note N` | 2Eh | id (1) | N below 80h: NAV's RF note N (the `RF_*` numbers, 17.8.2's among them); from 80h: the chunk's NOTE entry N - 80h (a kind-2 entry of the chunk, its text on the message line) |
+| `spawn T` | 33h | thing (1) | **RESERVED: pinned, not built** (`rrtalk.OPS`; a ship comes from the record's SPAWN, 23.3). T = 0: a POD (as a kill's, 19.10); T = 1: THE ENCOUNTER'S SHIP (its record's `ER_SPAWN`, `ER_SHIP`, `ER_SFAC`, profile), written as the spawn record (`NVB_SPAWN`, 11 bytes) through a new link byte `RRSL_ENC` (SCENE's RRSL, after `RRSL_PGB` 59: `RRSL_SIZE` 60 -> 62, with a pad) for NAV's next tick to take, as the PIRATE's is. A run-block edit: LOST (23.5.7) |
+| `note N` | 2Eh | id (1) | **RESERVED: pinned, not built** (`rrtalk.OPS`). N below 80h: NAV's RF note N (the `RF_*` numbers, 17.8.2's among them); from 80h: the chunk's NOTE entry N - 80h (a kind-2 entry of the chunk, its text on the message line) |
 | `branch P NODE` | 34h | percent (1), node (1) | **RETIRED at `RR_ABI` 144: a `roll` with `PLACE` (20.14) is this test bit for bit; 34h is reserved again.** Was: goes to NODE when `hash(gseed, node, poi) & 255 < P`, else on: a CHANCE that is a pure function of the place, NO draw of any stream (so the talk's path is the same every time the place is met - and it is met once). **This amends 20.5 and 20.9**, which reserved `branch` as a draw of the recorded stream; a talk is in a LOST segment anyway (23.5.7), so a draw would buy nothing |
-| `iffuel n` | 08h | n | a CONDITION, re-pinned from jump fuel to SUBSPACE fuel (17.8.1's `sfuel`): `sfuel` >= n |
-| `takefuel n` | 2Bh | n | `sfuel` -= min(n, `sfuel`) (re-pinned likewise) |
-| `givefuel n` | 2Ch | n | `sfuel` += n, at most `scap` - the GAS CLOUD's and a tanker ship's |
+| `iffuel n` | 08h | n | **built** (23.16.3). A CONDITION, re-pinned from jump fuel to SUBSPACE fuel (17.8.1's `sfuel`): `sfuel` >= n |
+| `takefuel n` | 2Bh | n | **built** (23.16.3). `sfuel` -= min(n, `sfuel`) (re-pinned likewise) |
+| `givefuel n` | 2Ch | n | **built** (23.16.3). `sfuel` += n, at most `scap` - the GAS CLOUD's and a tanker ship's |
 | (jump fuel) | - | - | goes through the JFUEL RESOURCE and the ops already built (`has`, `take`, `give`, 20.13) - no new op; `rrtalk.py --check` keeps refusing an op until its wave builds it |
 | `ifplace`, `setplace` | 09h, 2Dh | - | stay RESERVED for missions (a mission's target place) |
 | `mission`, `mstep` | 31h, 32h | - | **AMENDED: built, 24.11** (with `canmsn` 0Eh and MCARGO) |
@@ -27473,7 +27483,7 @@ Free codes after this: 0Eh-1Fh and 39h on, as before.
 |---|---|---|---|
 | RUN block, `RRRN_VMAP` (586) | 0 new | the WHERE YOU HAVE BEEN words (17.12.1.4) ARE the resolution bits | yes, already |
 | NAV block 132..171 (of 256; 132 used before; **AMENDED at E1, 23.13.2**: 16 bytes, not 4; **at 24.3**: 32, `NE_MSN` and `NE_KILLS`; **at 23.16.5**: 38, the held place's `NE_HDIR` and `NE_HOLD`; **at 24.6**: 40, `NE_MPEND` and `NE_MPI`) | 40 | `NE`: the state (0 none, 1 ARMED at a SHORT destination, 2 a TALK to open, 3 a SHIP's), the record, the POI, the trigger, the last HERE seen, the talk's node, V0, V1, and six bytes of the roll's scratch | no: forfeited (23.5.6); outside the checkpoint CRC (`rrsim.checksum` covers 132) |
-| THE RUN'S RAM | 17,488 | 23.6.4 | no: rebuilt |
+| THE RUN'S RAM | 49,872 (`RR_RUNRAM_LEAST`; 17,488 before E3) | 23.6.4, 23.14.1 | no: rebuilt |
 | SCENE's RRSL | 2 | `RRSL_ENC` + pad (60 -> 62 of 2,048; SCENE has 452 idle) | no |
 | `RRRN_HOOKS` | 0 (1 optional) | 23.6.7 | - |
 
@@ -27516,7 +27526,7 @@ same on every kernel. The plan names kern_mega's rows beside kern_big's.
 | an encounter at 2.5 dialogs, packed, sets included | about 965 bytes | MEASURED (synthetic, the shipped talks) |
 | LZB ratio by chunk cap | 2 KB 0.620, 4 KB 0.547, 6 KB 0.521, 8,704 0.502 | MEASURED |
 | a set (6 records, about 2 chunks) | about 5.6 KB | MEASURED |
-| THE RUN'S RAM's budget | 17,488 bytes, 3 sets, 14-18 encounters | MEASURED |
+| THE RUN'S RAM's budget | 49,872 bytes (`RR_RUNRAM_LEAST`, 23.14.1), the roll's 44,736 of it: every shipped set (11-12 a galaxy, 23,396 bytes charged at most); before E3 17,488 bytes, 3 sets, 14-18 encounters | MEASURED |
 | the run-start read | about 2.0-3.2 s (kern_big), + 2.8-4.1 s door (kern_mega) | PREDICTED |
 | a chunk's decode | 232-277 ms at most | DERIVED |
 | NAV | +1.1-1.4 KB: the table, the roll, the pick, the fire, the hold, the placement, the CORE records, the directory (1.6 KB at 200 sets is extra) | ESTIMATED |
@@ -27733,7 +27743,8 @@ homes, MEASURED on the merged tree:
 the mode 0Dh pilot store its VIDC derives the CGA's from.)*
 
 `RRSV_RUNRAM` 30 answers **BX = the least machine's bytes past
-`RRCK_LHEAD`** (`RR_RUNRAM_LEAST`, 49,888, generated into `rrlayout.inc`),
+`RRCK_LHEAD`** (`RR_RUNRAM_LEAST`, 49,888 then, 49,872 on this tree, generated into
+`rrlayout.inc`),
 and the roll is held to it, so **every card loads the same sets**.
 *(13.2.2 called 18,608 the least: that was the Hercules + colour home;
 the VGA/EGA one measured 17,504 on the same tree. Both are now history:
@@ -28255,9 +28266,11 @@ missions M2 shipped its MISSIONS set (24.14) beside them: **17,693 bytes**
 and **252 of 354** with it, and **17,752** and **253** once five talks took
 the five goods more (19.18.16: EVRING's ICE, EVSPILL's ALLOYS, MERCRATE's
 CIRCUITS, GORTUSK's MUNITIONS, SCWTEA's BOOTLEG). THE RUN'S RAM
-(23.6.4, 17,488): the run-start roll's largest load over galaxies 0-39 is
-**12,292 bytes** - the roll stops at the budget, so a later set only
-displaces, never overflows.
+(23.14.1: 49,872 bytes, the roll's 44,736 past the head and the staging
+room): the run-start roll's largest load over galaxies 0-39 is
+**23,396 bytes** of charge - every set, base included (12,292 when this
+was written against 23.6.4's pre-E3 17,488) - and the roll stops at the
+budget, so a later set only displaces, never overflows.
 
 **23.17.2 THE AUTHORING RULES the fifty keep** (held by `rrtalk.check`,
 `rrenc --selfcheck` and `t_regulus_enc`):
@@ -28270,8 +28283,10 @@ displaces, never overflows.
 - A ship's talks under `topic PARLEY` (the pilot's speaker), the events
   before it - a `topic` line applies to every talk after it.
 - `need` is a condition only: the goods are taken with `take`.
-- Only EXISTING goods are named (the goods wave had not landed on this
-  branch); items: GOVERNOR, TUSK, REPRIEVE, PRIESTHOLE, QUIVER.
+- Only EXISTING goods are named (`--check` refuses any other). The goods
+  wave had not landed when the fifty were written; it has since (19.18.16,
+  five goods more, and five of these talks name them - 23.17.1). Items:
+  GOVERNOR, TUSK, REPRIEVE, PRIESTHOLE, QUIVER.
 - THE BASE (23.15): natural words, the library's keys only where they read
   naturally.
 
@@ -28286,9 +28301,11 @@ model's `nd['faction']`. `t_regulus_encmod`'s POOL check (the guest's RUN'S
 RAM against `ram_load`, byte for byte) is the row that goes red without it
 - it did, at byte 19, on every seed.
 
-**23.17.4 Not in the fifty** (as E6 left it: hull damage came after, 23.16.4). No `ROUTE` intercept (23.16.4); no hull
-damage; no mission hooks (`canmsn`, `rep`, `branch` are the missions'
-talks'). `ne_rep` read 0 until 2026-12-10, when it took `RRRN_STAND`
+**23.17.4 Not in the fifty** (as E6 left it). No `ROUTE` intercept
+(23.16.4); no hull damage (BUILT since: `hurt`, `drain`, 20.15 - EVMINES,
+EVSTORM and PARSCW carry it, 23.16.4); no mission hooks (BUILT since:
+`canmsn`, `mission`, `mstep`, `rep`, 24.11; `branch` retired for the
+`roll`, 20.14). `ne_rep` read 0 until 2026-12-10, when it took `RRRN_STAND`
 (23.16.2) - one wave's decision, not content's.
 
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
