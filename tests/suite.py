@@ -4296,8 +4296,9 @@ SOAK = [
         "bit as rrsite.provoked; red arms: the CIVF `or` gone, nv_civil's "
         "hulls swapped",
         needs=("nasm", "unicorn")),
-    # (2026-12-09: measured 4.5 s wall on a 4-core box, the tree reused)
-    Row("regulus-enc-exact", "soak", py("tests/unit/t_regulus_encmod.py"), 5.0,
+    # (2026-12-10: measured 15.7 s wall on a 4-core box, the tree reused,
+    # with 23.16.2.1's hostility passes and their red arms)
+    Row("regulus-enc-exact", "soak", py("tests/unit/t_regulus_encmod.py"), 16.0,
         "REGULUS-SPEC 23 (E1-E3): NAV's ENCOUNTERS (rrenc.inc) in the "
         "ASSEMBLED rrnav.bin under unicorn's 8086, the spine's RRSV_RUNRAM "
         "and RRSV_ENCRD played off build/rrgen/regulus.enc - THE RUN'S RAM "
@@ -4310,6 +4311,10 @@ SOAK = [
         "faction) once, and not again after away-and-back; ne_arm arming "
         "only a SHORT destination and ne_stand firing only inside the "
         "stand-off; every fire's chunk descriptor (NE_CHK) rrenc.chunk_at's. "
+        "23.16.2/23.16.2.1: the rewards nudged by standing both ways, and "
+        "every HOLD fire with a standing in every band (mild, moderate, "
+        "barred) turned hostile as rrenc.fire_spawn - red arms the shrink "
+        "undone, each band doctored in the model, the guest's dice a no-op. "
         "E5 (23.15): the base set first, THE BASE unpacked by the read into "
         "the run's RAM after the sets (head word 12 its place). "
         "Red arms: ROLL_SALT doctored, the bit's test skipped, the "

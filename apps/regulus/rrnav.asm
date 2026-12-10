@@ -4610,6 +4610,10 @@ nv_ntext:
     cmp ax, 0020h
     jne .r
     mov si, nv_s_icpt
+    cmp byte [NE_HOST], 0           ; (23.16.2.1) a HOLD turned hostile
+    je .ic
+    mov si, nv_s_host
+.ic:
     jmp nv_scopy
 .r:
     mov si, nv_s_rdeb
@@ -4862,6 +4866,7 @@ nv_nclr:
     ret
 
 nv_s_icpt:  db 'INTERCEPTED', 0
+nv_s_host:  db 'HOSTILE', 0           ; (23.16.2.1: NE_HOST's)
 nv_s_answ:  db ' C:ANSWER', 0
 nv_s_enter: db 'ENTER:', 0
 nv_s_xkey:  db 'X:', 0          ; (17.10: rrkeys RRKY_SCAN, rrnav.offer_text)

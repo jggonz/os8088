@@ -671,8 +671,11 @@ def main():
     rb = msnav(red, seeds[:2])[0]
     check(bool(rb), "RED ARM: ne_mfind's site id doctored, the arrivals differ",
           "the MISSION SITE's POI is not tested - the row cannot fail")
-    j = nimg.index(bytes([0x80, 0x7F, 0x01, M.rrsite().ST_VISITED << 6]), LN["ne_entry"])
-    red = mod("rrnav", patch=[("ne_entry", j + 4 - LN["ne_entry"], b"\x90\x90")])
+    j = nimg.index(bytes([0x80, 0x7F, 0x01, M.rrsite().ST_VISITED << 6, 0x5B, 0x73]),
+                   LN["ne_entry"])                    # cmp byte [bx + 1], ..; pop bx; jae .no0
+    red = mod("rrnav", patch=[("ne_entry", j + 5 - LN["ne_entry"], b"\x90\x90")])   # (the jae,
+    # not the pop: NOPping `pop bx; jae` left the jae's displacement an opcode and
+    # BX on the stack, and the arm crashed unicorn instead of going red)
     red.verb(K["RRV_INIT"])
     rb = msnav(red, seeds[:2])[0]
     check(bool(rb), "RED ARM: ne_entry enters a VISITED MISSION SITE, the arrivals differ",

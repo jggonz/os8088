@@ -435,14 +435,37 @@ not `$0`. A `room` for a scaled give must use the same token
 (`room ALLOYS $0; give ALLOYS $0`).
 
 `rew=REW_V0` (or `REW_V1`, or both) marks a value as a REWARD from the
-faction. It is raised by the player's positive standing with that
-faction: **v + v x s / 64** after the tier's scale, so +23% at +15
-(REGULUS-SPEC §23.16 (23.16.2)). This nudge is BUILT: NAV reads the run's
-standing for the record's ship faction (`sfac`), else for the node's
-holder. Neutral or negative standing changes nothing, so a reward never
-shrinks. Never mark a COST as a reward: a cost is simply not marked, and
-it is never discounted. **Balance is not set**: every shipped value is a
-placeholder (the catalogue says so).
+faction. It moves with the player's standing s with that faction, both
+ways: **v + v x s / 64** after the tier's scale, so +23% at +15 and -25%
+at -16 (REGULUS-SPEC §23.16 (23.16.2)). NAV reads the run's standing for
+the record's ship faction (`sfac`), else for the node's holder. Standing
+is clamped at -16, so a reward never falls below three quarters of its
+scaled value: a reward of 1 stays 1 and nothing turns negative. Neutral
+standing changes nothing. Never mark a COST as a reward: a cost is simply
+not marked, and standing never discounts or raises it. **Balance is not
+set**: every shipped value is a placeholder (the catalogue says so).
+
+**A faction the player has crossed may not talk** (REGULUS-SPEC §23.16
+(23.16.2.1)). Only an `SP_HOLD` record is moved, by the same faction's
+standing:
+
+| standing | the HOLD ship |
+|---|---|
+| -4 or better | holds and hails as written |
+| -5, -6, -7 | comes in shooting 1, 2 or 3 times in 4 (the place's dice) |
+| -8 or worse (barred from its stations) | always comes in shooting |
+
+A ship that comes in shooting is placed as a FIGHT's, sends no hail (an
+`EF_ATONCE` talk does not open by itself), and the cockpit's message line
+says `HOSTILE` where it would say `INTERCEPTED`. Its talk is still the
+record's: if the player presses C, the pilot answers with the HOLD talk as
+written, and its rewards are already shrunk. So write a HOLD talk that
+still reads sensibly when the faction dislikes the player, or test it
+with `ifrep F N` and give the hostile reading its own node. A mission
+step's ship is never turned hostile: the step's parley is part of the
+mission. `SP_CIVIL`, `SP_CIVFIGHT` and `SP_FIGHT` records are not moved.
+The roll is made once a place a run and is replayable: the same galaxy,
+place and lanes crossed give the same answer.
 
 ### 4.5 Adding an encounter: the worked recipe
 

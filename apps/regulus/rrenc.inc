@@ -58,6 +58,12 @@ SP_CIVIL    equ 3
 SP_CIVFIGHT equ 4
 ERS_REW0    equ 20h                 ; (ER_SPAWN, 23.16.2) V0 is a REWARD from the
 ERS_REW1    equ 40h                 ; record's faction, nudged by STANDING; V1 too
+HOST_MILD   equ -4                  ; (23.16.2.1, rrenc.HOST_MILD) a standing at
+HOST_SALT   equ 0C5h                ; or above it never turns a HOLD hostile;
+                                    ; the dice's key's salt (rrenc.HOST_SALT)
+%if NE_HOST != NE_HOLD + 1
+%error "ne_arm clears NE_HOLD and NE_HOST as one word"
+%endif
 PC_SITE     equ 9
 PCM_NOTHING equ (1 << (NVK_SUN - 1)) | (1 << (NVK_PLANET - 1)) | (1 << (NVK_NEBULA - 1)) | (1 << (NVK_COMET - 1))
 PCM_SHORT   equ ((1 << 10) - 1) & ~(1 << (NVK_STATION - 1))
@@ -890,6 +896,7 @@ ne_fire:
     mov al, [SY + 14]
 .rf:
     call ne_rep
+    mov [NE_HOST], al               ; (23.16.2.1: the standing, for the spawn)
     mov ch, al
     mov cl, [es:si + ER_SPAWN]      ; (ERS_REW0, ERS_REW1)
     mov ax, [es:si + ER_V0]         ; V0 and V1 SCALED by the place's tier
@@ -933,7 +940,41 @@ ne_fire:
     call ne_msfac
 .sf:
     and al, 7
-    jz .x
+    mov dl, [NE_HOST]               ; (23.16.2.1) NEGATIVE STANDING: a HOLD of
+    mov byte [NE_HOST], 0           ; a faction at -5..-7 SHOOTS when the dice
+    jz .x                           ; say, at <= REP_BAR always (rrenc.hostile)
+    cmp al, SP_HOLD
+    jne .nh
+    cmp byte [NE_MSN], ML_N         ; (a mission step's: never turned)
+    jb .nh
+    add dl, -HOST_MILD              ; t = -4 - s: none while s >= -4
+    jns .nh
+    neg dl
+    push ax
+    mov ah, [RN + RRRN_NODE]        ; K = (node << 8 | the place) XOR jumps
+    mov al, [NE_POI]                ; << 3 XOR HOST_SALT << 8: the talk
+    mov cx, [RN + RRRN_JUMPS]       ; rolls' dice (20.14)
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    xor ax, cx
+    xor ah, HOST_SALT
+    push dx
+    push es
+    push ds
+    pop es
+    call in_hash                    ; (ES the state's: its RRRN_GSEED)
+    pop es
+    pop dx
+    mov cl, 6
+    shr ah, cl                      ; hi >> 6 < t: HOSTILE (t >= 4: always)
+    cmp ah, dl
+    pop ax
+    jae .nh
+    mov al, SP_FIGHT                ; placed as a FIGHT's, and no hail
+    inc byte [NE_HOST]              ; (1 - nv_ntext: HOSTILE, not INTERCEPTED)
+    or byte [NE_TRIG], NET_HAILED
+.nh:
     mov byte [NE_STATE], NES_SHIP
     mov [SI_FAC], ah
     mov ah, dh
@@ -983,8 +1024,8 @@ ne_fire:
 ; value, CL bit 5 (ERS_REW0) set when it is a REWARD from the faction whose
 ; STANDING is CH (signed) -> AX = v x (4 + the node's tier) / 4 - the ONE
 ; scaling rule, the missions' pay's (REGULUS-MISSIONS-PLAN 10) - then, a
-; reward with a standing above 0, + v x standing / 64 (+23% at +15); at most
-; 0FFFDh (never $0 / $1's codes). Clobbers DX
+; reward, + v x standing / 64 both ways (+23% at +15, -25% at -16: the
+; floor 3v/4); at most 0FFFDh (never $0 / $1's codes). Clobbers DX
 ne_scale:
     push bx
     mov bl, [SY + 13]
@@ -999,12 +1040,15 @@ ne_scale:
     jnz .cap
     test cl, ERS_REW0
     jz .ok
-    or ch, ch
-    jle .ok                         ; (standing <= 0: no nudge)
-    push ax
     mov bl, ch
+    or bl, bl
+    jz .ok                          ; (standing 0: no nudge)
+    jns .p
+    neg bl                          ; (23.16.2: |s|, the cut subtracted)
+.p:
+    push ax
     xor bh, bh
-    mul bx                          ; DX:AX = v x standing
+    mul bx                          ; DX:AX = v x |standing|
     mov bl, 6
 .sh:
     shr dx, 1
@@ -1012,8 +1056,14 @@ ne_scale:
     dec bl
     jnz .sh
     pop dx
+    or ch, ch
+    js .dn
     add ax, dx
     jc .cap
+    jmp short .ok
+.dn:
+    sub dx, ax                      ; (at most v / 4 at -16: never a borrow,
+    xchg ax, dx                     ; never 0 from 1 - THE FLOOR)
 .ok:
     cmp ax, 0FFFDh
     jbe .x
@@ -1045,7 +1095,8 @@ ne_rep:
 ; Clobbers all but DS ES BP
 ne_arm:
     call ne_mgone                   ; (24.6: its ship left behind)
-    mov byte [NE_HOLD], 0           ; (a held place left: nothing to give back)
+    mov word [NE_HOLD], 0           ; (a held place left: nothing to give back;
+                                    ; NE_HOST with it, 23.16.2.1)
     mov byte [NE_LAST], 0FFh
     cmp word [RN + RRRN_MAGIC], 'RN'
     jne .x

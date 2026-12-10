@@ -27482,7 +27482,7 @@ Free codes after this: 0Eh-1Fh and 39h on, as before.
 | where | bytes | what | saved |
 |---|---|---|---|
 | RUN block, `RRRN_VMAP` (586) | 0 new | the WHERE YOU HAVE BEEN words (17.12.1.4) ARE the resolution bits | yes, already |
-| NAV block 132..171 (of 256; 132 used before; **AMENDED at E1, 23.13.2**: 16 bytes, not 4; **at 24.3**: 32, `NE_MSN` and `NE_KILLS`; **at 23.16.5**: 38, the held place's `NE_HDIR` and `NE_HOLD`; **at 24.6**: 40, `NE_MPEND` and `NE_MPI`) | 40 | `NE`: the state (0 none, 1 ARMED at a SHORT destination, 2 a TALK to open, 3 a SHIP's), the record, the POI, the trigger, the last HERE seen, the talk's node, V0, V1, and six bytes of the roll's scratch | no: forfeited (23.5.6); outside the checkpoint CRC (`rrsim.checksum` covers 132) |
+| NAV block 132..171 (of 256; 132 used before; **AMENDED at E1, 23.13.2**: 16 bytes, not 4; **at 24.3**: 32, `NE_MSN` and `NE_KILLS`; **at 23.16.5**: 38, the held place's `NE_HDIR` and `NE_HOLD`; **at 24.6**: 40, `NE_MPEND` and `NE_MPI`; **at 23.16.2.1** (`RR_ABI` 153): its free byte 37 `NE_HOST`) | 40 | `NE`: the state (0 none, 1 ARMED at a SHORT destination, 2 a TALK to open, 3 a SHIP's), the record, the POI, the trigger, the last HERE seen, the talk's node, V0, V1, and six bytes of the roll's scratch | no: forfeited (23.5.6); outside the checkpoint CRC (`rrsim.checksum` covers 132) |
 | THE RUN'S RAM | 49,872 (`RR_RUNRAM_LEAST`; 17,488 before E3) | 23.6.4, 23.14.1 | no: rebuilt |
 | SCENE's RRSL | 2 | `RRSL_ENC` + pad (60 -> 62 of 2,048; SCENE has 452 idle) | no |
 | `RRRN_HOOKS` | 0 (1 optional) | 23.6.7 | - |
@@ -28123,39 +28123,122 @@ values are a REWARD from the faction: bit 5 (`ERS_REW0`) V0, bit 6
 (`ERS_REW1`) V1; bit 7 stays 0 (`rec_ok`). The faction is the record's
 `ER_SFAC`, else the node's holder (`SY + 14`) - the default speaker's.
 After the tier's scale a reward is NUDGED by the run's STANDING s with
-that faction, when s > 0:
+that faction, BOTH WAYS (the owner, 2026-12-10, on 23.16.2.1: *"Both,
+depending on how negative for the hostile."*):
 
-    v'' = v' + v' x s / 64           (s = +15: +23%)
+    v'' = v' + v' x s / 64           (s > 0: s = +15 +23%)
+    v'' = v' - v' x |s| / 64         (s < 0: s = -16 -25%; s = -4 -6.25%)
 
-never for a negative or neutral standing (a cost is never discounted by
-it: a cost is simply not marked). **Standing is BUILT** (the owner,
-2026-12-10: *"Hook in standing."*): NAV's `ne_rep` is the ONE read - AL a
-faction -> AL the run's `RRRN_STAND[F-1]` (24.10, signed, -16..+15) for a
-faction 1..6, 0 for none and for a faction past 6 (a mission step's
-`0FEh` giver / `0FFh` rival: no step carries a reward bit, so nothing is
-lost by not resolving it; `rrmsn`'s step builder writes bits 5-6 as 0).
-It reads through DS, not `ms_stand`'s ES, because ES is the record's at
-the fire. +12 bytes of NAV (`ne_rep` 3 -> 15, `xlat` on the run's six
-bytes); no layout or contract moves, so no `RR_ABI`; the fire is NAV's
-talk values, not the recorded stream or the generator, so no
-`RR_SIMVER` / `RR_GENVER`. `rrenc.fire_values` asks the model's standing
-of a faction 1..6 only. `t_regulus_encmod` (`regulus-enc-exact`) pokes six
-DIFFERENT standings (+15, -16, +7, -1, +12, +3) into the run and holds
-every fire of three galaxies to `fire_values` with them; its red arms are
-`ne_rep`'s old neutral body (`xor al, al`) and its `dec al` made a no-op
-(faction F reading F + 1's byte), each parting the guest from the model.
-Authoring: the record's `rew` (`REW_V0` 1, `REW_V1` 2) in `rrenc.SETS`.
+the quotient truncated in both arms (`(v' x |s|) >> 6`), so the rule is
+symmetric in its magnitude and never rounds a reward past its unscaled
+self. **THE FLOOR** is the clamp's: s >= -16 (24.10), so the cut is at most
+v' / 4 and v'' >= 3 v' / 4 - a reward never reaches 0 from a value of 1 or
+more and never changes sign (it is unsigned, and a subtraction of at most
+a quarter cannot borrow). A value the tier's scale took past 0FFFFh is
+0FFFDh before the nudge and stays so; one in 0FFFEh-0FFFFh is nudged and
+then capped (`rrenc.scale_value` is held to that order). Neutral standing
+moves nothing, and a COST is never discounted or raised by it: a cost is
+simply not marked. **Standing is BUILT** (the owner, 2026-12-10: *"Hook in
+standing."*): NAV's `ne_rep` is the ONE read - AL a faction -> AL the
+run's `RRRN_STAND[F-1]` (24.10, signed, -16..+15) for a faction 1..6, 0
+for none and for a faction past 6 (a mission step's `0FEh` giver /
+`0FFh` rival: no step carries a reward bit, so nothing is lost by not
+resolving it; `rrmsn`'s step builder writes bits 5-6 as 0). It reads
+through DS, not `ms_stand`'s ES, because ES is the record's at the fire.
+`ne_rep` is 15 bytes (`xlat` on the run's six bytes); the shrink is +13
+bytes of `ne_scale` (66 -> 79). The values are NAV's talk values, not the recorded
+stream or the generator, so neither arm moves `RR_SIMVER` / `RR_GENVER`.
+`rrenc.fire_values` asks the model's standing of a faction 1..6 only.
+`t_regulus_encmod` (`regulus-enc-exact`) pokes six DIFFERENT standings
+(+15, -16, +7, -1, +12, +3) into the run and holds every fire of three
+galaxies to `fire_values` with them; its red arms are `ne_rep`'s old
+neutral body (`xor al, al`), its `dec al` made a no-op (faction F reading
+F + 1's byte), and `ne_scale`'s zero test widened back to `jle` (a
+negative standing nudging nothing - the one-sided rule this section
+replaced), each parting the guest from the model. Authoring: the record's
+`rew` (`REW_V0` 1, `REW_V1` 2) in `rrenc.SETS`.
 
-**23.16.2.1 NEGATIVE STANDING - PROPOSED, NOT BUILT.** A standing below 0
-moves no encounter today: the nudge is one-sided by the rule above, and
-the pick and the spawn profile do not read standing at all. Two readings
-are consistent with 24.10's prices and docking, and either is the owner's
-to take against play: (a) a reward SHRINKS symmetrically, v'' = v' + v' x
-s / 64 for s < 0 too (-25% at -16; `ne_scale` takes the magnitude and
-subtracts, a few bytes); (b) at or under `REP_BAR` a record of that
-faction whose spawn is `SP_HOLD` (the parley) fires as `SP_FIGHT` - the
-faction shoots rather than hails. (b) changes what a fire SPAWNS, so its
-model and `t_regulus_encmod`'s spawn check move with it. Neither is built.
+**23.16.2.1 NEGATIVE STANDING: HOSTILITY (BUILT, `RR_ABI` 153;
+normative: `rrenc.host_band`, `host_key`, `hostile`, `fire_spawn`; NAV's
+`ne_fire`, `nv_ntext`).** Both of the two readings this section proposed
+are built (the owner, 2026-12-10): the reward shrinks (23.16.2 above) and,
+by how far the standing is below 0, a faction that would HOLD and parley
+SHOOTS instead. The standing s is the same read as the reward's - the
+record's `ER_SFAC`, else the node's holder, through `ne_rep` - and only a
+fire whose spawn kind is `SP_HOLD` is moved. Three bands, chosen against
+24.10's own steps: the station's price LEVEL moves by s >> 2, so -1..-4 is
+its first band (+6.25%), -5..-8 its second (+12.5%), and `REP_BAR` (-8)
+is where the faction's stations refuse to dock:
+
+| s | band | a HOLD fire |
+|---|---|---|
+| >= -4 | MILD (prices' first step; one `rep F -2` or two) | no change: it holds and hails |
+| -5 .. -7 | MODERATE (prices' second step, short of the bar) | HOSTILE when the dice say: P = (-4 - s) / 4, so 1/4 at -5, 2/4 at -6, 3/4 at -7 |
+| <= -8 (`REP_BAR`) | BARRED (its stations refuse you) | ALWAYS hostile |
+
+One expression is all three bands: with **t = -4 - s**, the fire is
+HOSTILE when t > 0 and **hi(in_hash(K)) >> 6 < t** - the draw's high byte
+in quarters (0..3), so t >= 4 (s <= -8) is certain without a clamp and the
+moderate band's chance grows a quarter a point. **THE DICE** are the talk
+rolls' kind (20.14): `in_hash` (rrhops.inc, `rrtalk.in_hash`) of
+
+    K = (RRRN_NODE << 8 | the place) XOR (RRRN_JUMPS << 3) XOR (HOST_SALT << 8)
+
+`HOST_SALT` 0C5h (`rrenc.HOST_SALT`) keeping the key off a talk roll's at
+the same node (whose low byte is a talk node, not a place); the run's
+node, the place and the lanes crossed as they stand at the fire. A place
+fires once a run (its bit), so the roll is made once and is a function of
+the galaxy, the place and how many lanes the run had crossed: a replay of
+the same moves is the same fire, and a later run through the same place
+after more lanes may differ. **A mission step's fire is never turned**
+(`NE_MSN` < `ML_N`: the step's parley is the mission's contract, 24.6;
+the giver's and rival's `0FEh` / `0FFh` read standing 0 anyway). CIVIL,
+CIVIL-FIGHTS and FIGHT fires are not moved.
+
+**A HOSTILE fire**: the ship is placed as a FIGHT record's is (`si_fight`,
+profile 0 - not `FSPAWN_PARLEY`, so it closes and fires rather than
+stopping off), the record's talk is still the encounter's (`NE_NODE`,
+`NE_V0` / `NE_V1` as 23.16.2 shrank them), and **it does not hail**:
+`NE_TRIG`'s `NET_HAILED` is set at the fire, so SCR raises no `<NAME>
+C:ANSWER` and an `EF_ATONCE` record's talk does not open by itself. C
+still opens the pilot's talk while the ship is there, as it does for any
+encounter ship (a writer who wants the hostile to say so asks `ifrep`).
+**The player is told** on the cockpit's message line: the fire's
+`INTERCEPTED` (`si_fight`'s `NP_EVT`) reads **`HOSTILE`** instead, from
+`NE_HOST` (below) - nothing else in the HUD changes. The station's
+BARRED talk (24.10) stays the dock's own refusal.
+
+**The bytes.** `NE_HOST` = **NE + 37** (the free byte between `NE_HOLD`
+and `NE_MPEND`; `NE_SIZE` stays 40): during the fire the standing read,
+then 1 for a HOLD turned hostile, 0 for every other fire; cleared with
+`NE_HOLD` at a departure (`ne_arm`, one word) so a later interception's
+note is `INTERCEPTED` again. It is in the live encounter's 40 bytes,
+outside the checkpoint CRC and not saved (23.9): a CONTINUE that forfeits
+the event forfeits the word too. A new field in the shared STATE and a new
+meaning for a fire, so **`RR_ABI` 153**. NAV (`rrnav.bin`) **+117 bytes**
+with 23.16.2's shrink, by routine span against 2e8dd5a35: `ne_fire` 299
+-> 384 (+85: the standing kept, the HOLD test, the step's exemption, the
+key, `in_hash` and the compare, the FIGHT, `NE_HOST`, `NET_HAILED`),
+`ne_scale` +13, `nv_ntext` +10 (the note's choice), `'HOSTILE'` +8,
+`ne_arm` +1 (the word). NAV is a module read off the Regulus disk, so no
+kernel byte moves.
+**No `RR_SIMVER`**: a fire marks the segment's recording LOST (22.11,
+23.5.7), so no recording replays across what it spawns, and the roll
+reads the run's own state, not the simulation's draw. **No `RR_GENVER` /
+`GALVER`**: nothing generated moves.
+
+**Checks.** `rrenc.py --selfcheck` holds the bands (`host_band`), the
+certainty at and under `REP_BAR`, the moderate band's chance (each t's
+count over 4,096 keys within its quarter), a mission step and a non-HOLD
+kind never turned, and the shrink's floor (`scale_value(v, t, True, -16)
+>= 3v/4` for every v, never 0 from 1). `t_regulus_encmod`
+(`regulus-enc-exact`) runs the fire with a standing in every band poked
+into the run and RRRN_JUMPS non-zero, and holds every HOLD fire's spawn
+profile, `NE_TRIG`'s `NET_HAILED` and `NE_HOST` to `rrenc.fire_spawn`,
+counting fires in each band; its RED ARMS: the guest's dice made a no-op
+(every moderate fire hostile), and the model doctored per band - the mild
+band moved (-4 rolling), the moderate band certain, the barred band
+rolling - each must part from the guest, and `ne_scale`'s shrink (23.16.2).
 
 **23.16.3 SUBSPACE FUEL ops** (23.8's table, now built in TLK and rrtalk):
 `iffuel n` (08h, a condition: `sfuel` >= n), `takefuel n` (2Bh: `sfuel` -=
@@ -28730,6 +28813,10 @@ shows the same board, so a board cannot be rerolled by docking.
   cannot soft-lock while it has the credits. Bytes (RR_ABI 143): the core
   +46 (st_srec's level), STN +73 (`st_mbar`, `st_mboard.op` taking {0}
   and the way back), TLK +31 (`unbar`), the topic store +112 (BARRED);
+- **encounters** (BUILT, `RR_ABI` 153; NAV's `ne_rep`, `ne_scale`, `ne_fire`): a
+  reward from the faction is nudged v x s / 64 both ways (23.16.2), and a
+  HOLD fire of a faction at -5..-7 turns HOSTILE by the dice, at <= `REP_BAR`
+  always (23.16.2.1);
 - **`ifrep F N`** and the board's TRUSTED headers (`REP_TRUST` 4).
 `ms_stand` (AL = a faction -> AL its signed standing) is the one routine a
 reader calls; the station core reads the byte itself (it carries no
