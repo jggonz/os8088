@@ -692,7 +692,7 @@ w16_adjrect:
     ret
 
 ; SetActiveWindow (USER.59) - args: +0 hWnd: fronted as BringWindowToTop
-; fronts it; AX = the top-level window that held the focus before
+; fronts it, and it takes the focus from another task's window (w16s_focx); AX = the top-level window that held the focus before
 W16LIB w16u_setactive
     push si
     xor si, si                      ; SI = the active one, the focus's
@@ -709,6 +709,8 @@ W16LIB w16u_setactive
     mov ax, [es:bx]
     ICALL w16_hwnd2rec
     jc .out
+    mov word [w16_sfn], w16s_focx   ; another task's focus comes here too
+    ICALL w16_scall                 ;   (SPEC.md 124.34.5)
     ICALL w16_frontwnd
 .out:
     mov ax, si
