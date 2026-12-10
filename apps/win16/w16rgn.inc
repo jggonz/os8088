@@ -1356,8 +1356,9 @@ W16SYS w16g_polyrgn
     ICALL w16_args
     mov ax, [es:bx + 2]
     les bx, [es:bx + 4]
-    or ax, ax
-    jle .none
+.chk:                               ; (CreatePolyPolygonRgn's way in: ES:BX =
+    or ax, ax                       ;   the points, AX = how many, SI, DI
+    jle .none                       ;   pushed)
     push bp
     mov bp, ax
     mov cx, [es:bx]                 ; CX, DX = the least x and y, SI, DI the
