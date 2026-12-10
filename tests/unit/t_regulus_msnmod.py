@@ -41,6 +41,7 @@ the shipped pack behind the spine's RRSV_RUNRAM:
 import os
 import random
 import struct
+from unicorn import UcError
 import sys
 import time
 
@@ -677,7 +678,10 @@ def main():
     j = nimg.index(bytes([0x80, 0x7F, 0x01, M.rrsite().ST_VISITED << 6]), LN["ne_entry"])
     red = mod("rrnav", patch=[("ne_entry", j + 4 - LN["ne_entry"], b"\x90\x90")])
     red.verb(K["RRV_INIT"])
-    rb = msnav(red, seeds[:2])[0]
+    try:                    # (the doctored entry goes on to the POOL's roll, whose
+        rb = msnav(red, seeds[:2])[0]   # pick may reach a spine service this
+    except UcError as e:    # harness does not model: a crash is a difference too)
+        rb = ["the doctored ne_entry crashed: %s" % e]
     check(bool(rb), "RED ARM: ne_entry enters a VISITED MISSION SITE, the arrivals differ",
           "the bit's exception is not tested - the row cannot fail")
     print("t_regulus_msnmod: %d galaxies in %.1f s" % (len(seeds), time.time() - t0))

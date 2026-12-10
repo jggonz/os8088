@@ -1,0 +1,189 @@
+# Regulus Run - ENCOUNTER SET 12, WAYSIDE (REGULUS-SPEC 23.6, 23.16, 23.17):
+# SHORT factionless events at the places with NOTHING TO DO - suns,
+# planets, nebulae, comets - where 80% of an explorer's events fall
+# (23.10). One page and a quick choice, then a line of consequence: the
+# texture between the longer encounters. Nobody speaks. {0} / {1} are the
+# record's V0 / V1, SCALED by the place's tier (23.16.1).
+#
+# FIRST DRAFT (2026-12-10): the owner edits the words. BALANCE IS NOT SET:
+# every amount is a placeholder (docs/plans/regulus-encounters/CATALOGUE.md).
+
+talk EVWIND
+esc last
+
+node WIND
+who none
+title SOLAR WIND
+text A GUST OF SOLAR WIND COMES OFF THE STAR, THICK ENOUGH TO SCOOP. RIDING
+text IT MEANS SITTING IN THE HOT PART. THE HULL MAY NOT ENJOY THAT.
+choice RIDE THE GUST -> ROLL
+roll 192 : givefuel 5 -> RODE
+roll 64 : hurt 8 -> SINGED
+choice STAND OFF -> END
+
+node RODE
+who none
+title SOLAR WIND
+text THE TANK FILLS A LITTLE AND THE PAINT STAYS ON. A GOOD GUST.
+choice ONWARD -> END
+
+node SINGED
+who none
+title SOLAR WIND
+text THE GUST TURNS HOT HALFWAY THROUGH. THE HULL SMELLS OF TOAST.
+choice ONWARD -> END
+
+talk EVSAIL
+esc last
+
+node SAIL
+who none
+title A SOLAR YACHT
+text A PLEASURE YACHT DRIFTS ON A TORN SAIL, PARKED IN THE SUN AND NEVER
+text COLLECTED. THE OWNERS LEFT A NOTE: "BACK SOON". THE DUST SAYS OTHERWISE.
+choice CHECK THE GALLEY : room LUXURIES 1; give LUXURIES 1 -> GALLEY
+choice LEAVE IT -> END
+
+node GALLEY
+who none
+title A SOLAR YACHT
+text ONE CRATE OF THE GOOD STUFF, STILL SEALED. YOU LEAVE A NOTE OF YOUR
+text OWN: "SORRY".
+choice ONWARD -> END
+
+talk EVCAIRN
+esc last
+
+node CAIRN
+who none
+title A SURVEY CAIRN
+text ON A SMALL MOON SOMEBODY PILED STONES ROUND A RADIO. IT REPEATS ONE
+text BEARING, AND A WORD: "FUEL". THE SURVEYOR NEVER CAME BACK FOR IT.
+choice PLOT THE BEARING : cansite FUEL_CACHE near 1; site FUEL_CACHE near 1 known -> PLOTTED
+choice LEAVE IT -> END
+
+node PLOTTED
+who none
+title A SURVEY CAIRN
+text MARKED ON THE CHART. YOU ADD A STONE TO THE PILE. IT SEEMS POLITE.
+choice ONWARD -> END
+
+talk EVDUST
+esc last
+
+node DUST
+who none
+title A DUST RING
+text THE PLANET'S DUST RING HAS A GAP IN IT, NARROW AND QUICK. THE GAP MAY
+text BE CLEAN. THE DUST MAY FIND THE HULL OR A CARGO POD. GOING ROUND BURNS
+text SUBSPACE FUEL.
+choice TAKE THE GAP -> ROLL
+roll 160 [+48 fitted MASTHEAD] -> CLEAN
+roll 60 : hurt 6 -> SANDED
+roll 36 : lose FOOD 2 -> POD
+choice GO ROUND : lose SFUEL 2 -> ROUND
+
+node CLEAN
+who none
+title A DUST RING
+text THROUGH THE GAP WITHOUT A SCRATCH. THE DUST CLOSES BEHIND YOU.
+choice ONWARD -> END
+
+node SANDED
+who none
+title A DUST RING
+text THROUGH, BUT THE DUST SANDS THE HULL ON THE WAY. IT IS VERY SMOOTH NOW.
+choice ONWARD -> END
+
+node POD
+who none
+title A DUST RING
+text A STONE PUNCHES A CARGO POD. WHATEVER FOOD WAS IN IT IS NOW IN
+text ORBIT. IT WILL BE THERE A LONG TIME.
+choice ONWARD -> END
+
+node ROUND
+who none
+title A DUST RING
+text THE LONG WAY ROUND, AND THE TANK IS LIGHTER FOR IT. THE GAP WATCHES
+text YOU GO.
+choice ONWARD -> END
+
+talk EVECHO
+esc last
+
+node ECHO
+who none
+title A SENSOR ECHO
+text THE NEBULA RETURNS AN ECHO: A CHART BROADCAST FROM NEARBY SYSTEMS,
+text BOUNCING ROUND THE GAS. LISTENING HARD MEANS OPENING EVERY RECEIVER,
+text AND THE STATIC MAY GET IN WITH IT.
+choice LISTEN HARD : canlearn stats near 3 -> ROLL
+roll 176 [+48 fitted MASTHEAD] : learn stats near 3 -> HEARD
+roll 80 : jam ANY -> STATIC
+choice CLOSE THE RECEIVERS -> END
+
+node HEARD
+who none
+title A SENSOR ECHO
+text THE CHART COMES CLEAR OUT OF THE HISS, ONE SYSTEM AT A TIME.
+choice ONWARD -> END
+
+node STATIC
+who none
+title A SENSOR ECHO
+text THE ECHO IS ALL STATIC, AND THE STATIC IS LOUD. SOMETHING IN THE
+text UTILITY RACK STOPS TALKING TO YOU.
+choice ONWARD -> END
+
+talk EVSOUP
+esc last
+
+node SOUP
+who none
+title A RICH CLOUD
+text THE GAS HERE IS RICH AND STICKY, GOOD TO SCOOP AND BAD FOR SCOOPS.
+text IT MAY FILL THE TANK. IT MAY CLOG THE INTAKE AND COST FUEL TO PURGE.
+choice OPEN THE SCOOP -> ROLL
+roll 170 : givefuel 8 -> FULL
+roll 86 : lose SFUEL 4 -> CLOGGED
+choice KEEP IT SHUT -> END
+
+node FULL
+who none
+title A RICH CLOUD
+text THE TANK FILLS. THE INTAKE COMPLAINS BUT KEEPS WORKING.
+choice ONWARD -> END
+
+node CLOGGED
+who none
+title A RICH CLOUD
+text THE INTAKE CHOKES. THE PURGE BLOWS A PLUME OF GOOD FUEL BACK INTO
+text THE CLOUD, WHICH SEEMS PLEASED.
+choice ONWARD -> END
+
+talk EVCAPSULE
+esc last
+
+node CAPSULE
+who none
+title A TIME CAPSULE
+text A CAPSULE IS BOLTED TO THE COMET: "TO BE OPENED BY WHOEVER IS
+text PASSING". YOU ARE PASSING.
+choice OPEN IT -> ROLL
+roll 160 : givecr $0 -> COINS
+roll 96 -> NOTE
+choice LEAVE IT SEALED -> END
+
+node COINS
+who none
+title A TIME CAPSULE
+text OLD CREDIT CHITS, STILL GOOD, AND A PHOTOGRAPH OF PEOPLE WAVING. YOU
+text WAVE BACK.
+choice ONWARD -> END
+
+node NOTE
+who none
+title A TIME CAPSULE
+text ONE NOTE: "WE SPENT IT ALL ON THE CAPSULE." THE HANDWRITING IS SMUG.
+choice ONWARD -> END

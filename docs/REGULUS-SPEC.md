@@ -28308,6 +28308,30 @@ EVSTORM and PARSCW carry it, 23.16.4); no mission hooks (BUILT since:
 `roll`, 20.14). `ne_rep` read 0 until 2026-12-10, when it took `RRRN_STAND`
 (23.16.2) - one wave's decision, not content's.
 
+**23.17.5 THE TWENTY-FIVE (2026-12-10; content only, no new code).** Short
+standalone encounters - one page and a quick choice, a crisp outcome - for
+the texture between the longer ones: records in `tools/rrenc.py`
+(`SHORTS`), talks in the sets' files. Two factionless sets join (ids 12-13,
+`E6_SETS`, `E6_BUILT` 10), and each faction set takes two records more:
+
+| id | set | file | records | packed bytes |
+|---|---|---|---|---|
+| 12 | WAYSIDE | `wayside.txt` | 7: the places with nothing to do (sun 2, planet 2, nebula 2, comet 1) | 1,688 |
+| 13 | LANES | `lanes.txt` | 6: belt, wreck, beacon, gate, and two SHORT hazards (a comet, a gate's queue) | 1,627 |
+| 6-11 | the faction sets | as 23.17.1 | +2 each (12): 6 SHORT hails, 3 ARRIVE hails (a gate, a nebula, a wreck held, 23.16.5), 3 ARRIVE events with the faction's `sfac` | 1,471-1,869 each |
+
+Their outcomes are the small ones: credits, goods, subspace and jump fuel,
+intel, a site; and 20.15's minor negatives, mostly behind a ROLL whose risk
+the text says - `hurt` (6-12), `lose` (FOOD, SFUEL), `rep SPK` (-1/+1),
+a forced `takecr`, `track`, `jam ANY`, `debt`, `unrack`. No `pinch` and no
+`drain`. **No record fires at a STATION**: the selfcheck holds that rule
+(a station's own traffic is 17.8's), so the "station approach" queue is a
+gate's. REGULUS.ENC is **25,332 bytes** (18,908 before, about 257 bytes an
+encounter); the run-start roll's largest charge over galaxies 0-39 is
+**29,970** of the roll's 44,736 (23,396 before: every set still loads);
+`regulus360.img` **261 of 354** clusters (255 before). `t_regulus_enc`
+pins seventy-five standalone encounters.
+
 ## 24. MISSIONS: the chain, the log, the board and standing (`RR_ABI` 138, REGULUS.SAV v14; normative `tools/rrmsn.py`; waves M1-M4 and M4R of docs/plans/REGULUS-MISSIONS-PLAN.md)
 
 The owner (2026-12-09): *"I think all of this works, lets build the mission
@@ -28812,6 +28836,17 @@ m5's giving encounter in it, packed against THE BASE (23.15). The
 decisions' changes to them: m1 IN-SYSTEM; m2's interception GONE and its
 last steps DOCKs at the giver; m3's hunt KILL; m4 DRY; each cross-system
 `MD_LIMIT` a slack (24.7).
+
+**Ten more** (2026-12-10, m6-m15 of docs/plans/regulus-missions/), as two
+more CORE sets with missions, MISSIONS B (id 20, `missions2.txt`: m6-m11
+and m10's giving encounter) and MISSIONS C (id 21, `missions3.txt`:
+m12-m15 and the givers of m12 and m15). Sets of their own rather than
+MISSIONS' records because THE STAGING ROOM (23.14.3) is sized off the
+LARGEST set: one set of fifteen missions would have grown it by about
+8.7 KB; three sets of 4.1-4.6 KB leave it at 5,120. Each set's
+`mission N` counts its own headers (24.11). The pack grows by 8,677 bytes
+(the run's charge by 8,876 - every galaxy of 0-39 still loads every set it
+can use) and `regulus360.img` by 9 clusters. BALANCE IS NOT SET.
 
 ### 24.15 Interfaces and versions
 
