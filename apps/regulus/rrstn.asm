@@ -31,9 +31,17 @@
 ; what the card shows, and a redraw draws only the cells that changed, as
 ; runs of one attribute, each pixel once.
 ;
+; THE PAGES AND THE TALKS are STN's again (REGULUS-SPEC 19.13.4, RR_ABI 145;
+; TLK in slot M5 from 117 to 144, 19.13.2): the tutorial, every conversation
+; and its engine, INTEL's learn and the sites' words - the PAGES' STAGE of
+; st_frame, run after the screens' stage in the same frame as the mode row
+; ran TLK's FRAME after STN's, so every page, talk and hand-back keeps its
+; frame. The two stages meet in STN's own bss (st_pgrq, st_pgb, st_tpg)
+; where they met in the link.
+;
 ; DS = this module throughout; ES the card or a shared segment as each
-; routine says. The five rules (REGULUS-SPEC 3): no kernel call, no call to
-; another module, nothing through CS, no banked segment.
+; routine says. The five rules (REGULUS-SPEC 3): no kernel call, nothing
+; through CS, no banked segment.
 ; =============================================================================
     cpu 8086
 %include "rrabi.inc"
@@ -83,20 +91,21 @@ st_init:
 ; =============================================================================
 st_frame:
     call stc_bind               ; (the core's pointers, first: 19.13.3)
+    mov [st_tnow], dx           ; (the tick counter: a talk's typing clock)
     mov es, [rr_ctx + RRC_SDS]
     mov bl, [es:RR_DBG_OFF + RRDB_MODE]
     cmp bl, RRMO_HOLD
     je .m
     cmp bl, RRMO_STATION
-    jne .x
+    jne .out
 .m:
     cmp byte [G(RRG_MODE)], RRG_NOMODE
-    je .x
+    je .out
     inc word [st_rep]
     mov es, [rr_ctx + RRC_SCENE] ; ASKED TO OPEN (the link's RRSL_HOLD: SCR's
     mov al, [es:RRSL + RRSL_HOLD] ; I, H, a dock): a screen afresh, even
     and al, 7Fh                 ; if the last mode STN drew was this one -
-    jz .na                      ; and 3, 4 the PAGES (TLK's: 19.13.2)
+    jz .na                      ; and 3, 4 the PAGES (st_pgask)
     mov [st_preq], al
     and byte [es:RRSL + RRSL_HOLD], RRSLH_VIEW
     mov byte [st_lmode], 0FFh
@@ -107,19 +116,17 @@ st_frame:
     cmp al, [st_gen]
     je .k0
     cmp byte [st_scr], ST_PAGES ; (a new GEOMETRY under the pages - a door's
-    jne .op1                    ; mode set: TLK draws the page afresh, where
-    mov [st_gen], al            ; it was; STN's part is the foot strip the
-    mov byte [st_fsvd], 0       ; new cockpit has and the page on the glass
-    mov byte [st_gkeep], 0      ; chosen again, handed with it)
+    jne .op1                    ; mode set: the pages' stage draws the page
+    mov [st_gen], al            ; afresh, where it was; this stage's part is
+    mov byte [st_fsvd], 0       ; the foot strip the new cockpit has and the
+    mov byte [st_gkeep], 0      ; page on the glass chosen again)
     call st_geo
     call st_fsave
-    mov al, RRPG_KEEP
-    call st_pgput
+    mov byte [st_pgrq], RRPG_KEEP
     jmp .x
 .op1:
-    mov es, [rr_ctx + RRC_SCENE] ; (a screen afresh: any pages TLK holds put
-    mov byte [es:RRSL + RRSL_PG], RRPG_DROP ; away - st_pgask's request
-    mov [st_lmode], bl          ; overwrites it)
+    mov byte [st_tpg], 0        ; (a screen afresh: any pages put away)
+    mov [st_lmode], bl
     mov [st_gen], al
     mov es, [rr_ctx + RRC_SCENE] ; (the foot answers a save made in THIS
     xor al, al                  ; screen, never one held from the flight:
@@ -151,7 +158,7 @@ st_frame:
 .o0:
     mov al, ah
     xor ah, ah
-    call st_pgask               ; (the pages TLK's, back to the flight)
+    call st_pgask               ; (the pages, back to the flight)
     jmp .x
 .o1:
     call st_oprep
@@ -173,19 +180,18 @@ st_frame:
 .o2:
     call st_odraw
 .k0:
-    cmp byte [st_scr], ST_PAGES ; THE PAGES ARE TLK'S: nothing here reads a
-    jne .k1                     ; key or draws until TLK hands them back
-    mov es, [rr_ctx + RRC_SCENE] ; (RRSL_PGB, its last frame's)
-    xor al, al
-    xchg al, [es:RRSL + RRSL_PGB]
+    cmp byte [st_scr], ST_PAGES ; THE PAGES ARE THE PAGES' STAGE'S: nothing
+    jne .k1                     ; here reads a key or draws until it hands
+    xor al, al                  ; them back (st_pgb, its last frame's)
+    xchg al, [st_pgb]
     or al, al
     jz .x
     call st_pgback
 .k1:
     mov byte [st_kany], 0
 .k:
-    cmp byte [st_scr], ST_PAGES ; (handed to TLK by a key: the rest of the
-    je .x                       ; queue is TLK's, this frame's too)
+    cmp byte [st_scr], ST_PAGES ; (handed to the pages' stage by a key: the
+    je .x                       ; rest of the queue is theirs, this frame's)
     RR_SVC RRSV_KEY
     or ax, ax
     jz .kx
@@ -204,16 +210,90 @@ st_frame:
 .ty:
     call st_nsaid
 .x:
+; THE PAGES' STAGE (REGULUS-SPEC 19.13.4; TLK's FRAME in slot M5, RR_ABI
+; 117-144): after the screens' in the same frame, as the mode row ran them -
+; so a request (st_pgrq) is taken in the frame it is made, and a hand-back
+; (st_pgb) is the screens' stage's NEXT frame, as it was
+    xor al, al
+    xchg al, [st_pgrq]
+    or al, al
+    jz .k0p
+    mov byte [st_gkeep], 1      ; (the page on the glass the screens' chose:
+    mov byte [st_fsvd], 1       ; st_geo keeps it; the foot strip saved)
+    test al, RRPG_KEEP
+    jz .new
+    cmp byte [st_tpg], 0        ; A NEW GEOMETRY: the page held drawn afresh
+    je .out
+    mov al, [st_pgk]
+    mov ah, [st_pfrom]
+    call st_pgo0
+    jmp short .k0p
+.new:
+    xor bx, bx                  ; THE PAGES ASKED: the pin
+    test al, RRPG_PIN
+    jz .p
+    inc bx
+.p:
+    mov [st_pin], bl
+    mov byte [st_gone], 0
+    mov byte [st_nsd], 0
+    mov ah, al                  ; AH = where they go back to
+    shr ah, 1
+    shr ah, 1
+    and ah, 3
+    mov dl, al
+    and al, 3                   ; AL = PGK_*
+    cmp al, PGK_TALK
+    jne .o
+    test dl, RRPG_STATE
+    jz .bg
+    call st_tstate              ; (STATE's talk block's talk)
+    jmp short .o
+.bg:
+    call st_tbg                 ; (the run's backstory)
+.o:
+    call st_pgo
+.k0p:
+    cmp byte [st_tpg], 0        ; THE KEYS, while the pages are theirs
+    je .out
+    mov byte [st_kany], 0
+.kp:
+    cmp byte [st_tpg], 0        ; (handed back by a key: the rest are the
+    je .out                     ; screens' stage's, its next frame)
+    RR_SVC RRSV_KEY
+    or ax, ax
+    jz .kxp
+    mov byte [st_kany], 1
+    cmp byte [st_arm], 0        ; (pages opened by a key do not take that
+    je .kp                      ; key's repeats: armed by a quiet frame)
+    cmp ah, RRKY_HELP           ; F1 is H in every screen of ours (19.12.2:
+    jne .h                      ; on a page, done)
+    mov ah, RRKY_HELP_2
+.h:
+    call st_kpg
+    jmp short .kp
+.kxp:
+    cmp byte [st_kany], 0
+    jne .typ
+    mov byte [st_arm], 1
+.typ:
+    call st_nsaid
+    cmp byte [st_pgk], PGK_TALK ; A TALK: its typing, every frame
+    jne .out
+    call st_ttype
+.out:
     clc
     retf
 
-; st_pgask - THE PAGES HANDED TO TLK (REGULUS-SPEC 19.13.2): AL = PGK_*, AH
-; = where they go back to (0 the flight, 1 the hold, 2 the station), DL =
-; RRPG_STATE, RRPG_PIN. STN's part of an opening - the geometry, the page on
-; the glass chosen and the cockpit's foot strip saved (st_fsave: STN puts it
-; back at the close) - then the request in the link, which TLK's FRAME, the
-; next stage of this frame, takes. STN draws and reads nothing until TLK's
-; RRSL_PGB (st_pgback)
+; st_pgask - THE PAGES ASKED (REGULUS-SPEC 19.13.4): AL = PGK_*, AH = where
+; they go back to (0 the flight, 1 the hold, 2 the station), DL =
+; RRPG_STATE, RRPG_PIN. The screens' part of an opening - the geometry, the
+; page on the glass chosen and the cockpit's foot strip saved (st_fsave: put
+; back at the close) - then the request (st_pgrq), which the pages' stage,
+; the next of this frame, takes. The screens' stage draws and reads nothing
+; until its hand-back (st_pgb, st_pgback). The save note's edge as this
+; screen saw it is kept for its return (st_nsk: the pages' stage says a
+; note of its own)
 st_pgask:
     mov byte [st_scr], ST_PAGES
     mov byte [st_ask], 0
@@ -227,36 +307,18 @@ st_pgask:
     shl ah, 1
     or al, ah
     or al, dl
-    cmp byte [st_arm], 0
-    je st_pgput
-    or al, RRPG_ARM
-; st_pgput - AL = the request: into the link with st_svc, st_live and the
-; pages
-st_pgput:
-    mov es, [rr_ctx + RRC_SCENE]
-    mov [es:RRSL + RRSL_PG], al
-    mov al, [st_svc]
-    cmp byte [st_live], 0
-    je .l
-    or al, RRPG_LIVE
-.l:
-    mov [es:RRSL + RRSL_PGSVC], al
-    mov ax, [st_pg0]
-    mov [es:RRSL + RRSL_PGSEG], ax
-    mov ax, [st_pg1]
-    mov [es:RRSL + RRSL_PGSEG + 2], ax
+    mov [st_pgrq], al
+    mov al, [st_nsd]
+    mov [st_nsk], al
     ret
 
-; st_pgback - AL = TLK's RRSL_PGB: the pages done, back where they were
-; opened from (st_close, st_open) - or a talk's DOCK: the foot strip the
-; cockpit's again, the mode STATION on the station TLK wrote (RRSL_STN)
+; st_pgback - AL = the pages' hand-back (st_pgb): the pages done, back where
+; they were opened from (st_close, st_open) - or a talk's DOCK: the foot
+; strip the cockpit's again, the mode STATION on the station the talk wrote
+; (RRSL_STN)
 st_pgback:
-    mov byte [st_arm], 0
-    test al, RRPG_ARM
-    jz .a
-    mov byte [st_arm], 1
-.a:
-    and al, 0FFh - RRPG_ARM     ; (the arming taken: the hand-back alone)
+    mov ah, [st_nsk]            ; (the save note's edge as this screen saw it)
+    mov [st_nsd], ah
     cmp al, RRPGB_DOCK
     je .dock
     sub al, RRPGB_FLIGHT
@@ -8201,11 +8263,22 @@ st_s_pflr:  db 'FLARES  ', 0
 st_s_pslots: db 'GUN    ', 'ALT    ', 'PLANT  ', 'DRIVE  ', 'ARMOUR ', 'SHIELD '
 st_s_routes: db 'BAL', 0, 'SHD', 0, 'WPN', 0
 %define STN_WORDS               ; the station tables' SECOND part: STN's words
-%define MS_NOSAY                 ; (STN only cancels: 24.7)
-%define MS_RAM                   ; (24.6: a DOCK step's kind, ms_load)
-%include "rrmsnc.inc"           ; (REGULUS-SPEC 24: the log, ms_end)
 %include "rrstn.inc"            ; (the outlines, OUTFIT's, the detail panel's)
 %include "rrstnpan.inc"         ; THE DETAIL PANEL (REGULUS-SPEC 19.18.13)
+
+; THE PAGES AND THE TALKS (REGULUS-SPEC 19.13.4; TLK, slot M5, RR_ABI
+; 117-144): the tutorial's pages, the conversation engine and its nodes,
+; INTEL's learn and the sites' words - the pages' stage of st_frame
+%include "rrtalkd.inc"
+%include "rrstnpg.inc"
+%define SI_WORDS
+%include "rrsitet.inc"
+%include "rrintel.inc"
+%define MS_PLACE                ; (24: the missions - placement, the log, a
+%define MS_NAME                 ; DOCK step's kind, ms_load; 24.9: the board's
+%define MS_RAM                  ; names)
+%include "rrmsnc.inc"
+%include "rrtalk.inc"
 
     RR_MODULE_END ST_BSS + 4 * STC_N ; (the bss chain's part B, then the
                                 ; core's pointers; part A is THE FRONT)

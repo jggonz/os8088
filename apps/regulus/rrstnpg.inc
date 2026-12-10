@@ -2,8 +2,8 @@
 ; os8088 - apps/regulus/rrstnpg.inc - STN's PAGES (REGULUS-SPEC 19.13.1; Wave
 ; H7's screen half): the TUTORIAL (the TUTOR topic, H) and the BACKSTORY
 ; conversation (the STORY topic: once a run at its first arrival, T at a
-; station) drawn in the whole viewscreen. Included by rrtlk.asm (TLK, slot M5:
-; REGULUS-SPEC 19.13.2).
+; station) drawn in the whole viewscreen. Included by rrstn.asm: the pages'
+; stage of its FRAME (REGULUS-SPEC 19.13.4; TLK's, slot M5, RR_ABI 117-144).
 ;
 ; No mode row of their own: they are a third screen of the rows STN already
 ; has (HOLD: SCR's H from the flight, RRSL_HOLD 3; STATION: the arrival and
@@ -31,10 +31,12 @@ st_pgo0:                        ; (the page kept: a new geometry)
     mov [st_pgk], al
     mov [st_pfrom], ah
     mov byte [st_scr], ST_PAGES
+    mov byte [st_tpg], 1        ; (the pages' stage holds them: 19.13.4)
     mov byte [st_ask], 0
     mov word [st_th], 8         ; (text rows of 8: a door's fresh STN has none)
-    call st_geo                 ; (the page on the glass STN's: st_gkeep, the
-                                ; foot strip saved by STN, st_pgask)
+    call st_geo                 ; (the page on the glass the screens' stage
+                                ; chose: st_gkeep, the foot strip saved by
+                                ; st_pgask)
     push ds
     pop es
     mov di, st_cfoot            ; the foot's cache: nothing shown
@@ -749,25 +751,22 @@ st_pend:
 .s:
     mov byte [es:RRST_RUN + RRRN_INTRO], 0
     mov byte [st_pin], 0
-.back:                          ; BACK TO STN (RRSL_PGB, 19.13.2): the flight
-    mov al, [st_pfrom]          ; (st_close), the hold or the station (st_open)
-    cmp al, 2                   ; - STN's next FRAME. A way back that is none
-    jbe .b0                     ; of the three is the flight's (the owner's
-    xor al, al                  ; report, 2026-12-09: st_tmopen's clobbered AX
-.b0:                            ; left 0FFh - a hand-back of 0 | RRPG_ARM, read
-    add al, RRPGB_FLIGHT        ; as "open STN screen 0FEh": a station screen
-                                ; over the flight, the view never made afresh,
-                                ; the talk's pixels kept and the mode HOLD)
-; tl_back - AL = RRPGB_*: the pages handed back to STN, the keys' arming
-; with them; TLK holds nothing after it
-tl_back:
-    cmp byte [st_arm], 0
-    je .a
-    or al, RRPG_ARM
-.a:
-    mov es, [rr_ctx + RRC_SCENE]
-    mov [es:RRSL + RRSL_PGB], al
-    mov byte [st_scr], 0
+.back:                          ; BACK TO THE SCREENS (st_pgb, 19.13.4): the
+    mov al, [st_pfrom]          ; flight (st_close), the hold or the station
+    cmp al, 2                   ; (st_open) - the screens' stage's NEXT
+    jbe .b0                     ; FRAME. A way back that is none of the three
+    xor al, al                  ; is the flight's (the owner's report,
+.b0:                            ; 2026-12-09: st_tmopen's clobbered AX left
+    add al, RRPGB_FLIGHT        ; 0FFh - a hand-back read as "open screen
+                                ; 0FEh": a station screen over the flight,
+                                ; the view never made afresh, the talk's
+                                ; pixels kept and the mode HOLD)
+; st_pghand - AL = RRPGB_*: the pages handed back to the screens' stage; the
+; pages' stage holds nothing after it (st_tpg), and st_scr stays ST_PAGES
+; until the screens' stage takes the hand-back (st_pgback)
+st_pghand:
+    mov [st_pgb], al
+    mov byte [st_tpg], 0
     ret
 
 st_s_fpnx:  db 'ENTER:NEXT ESC:BACK', 0

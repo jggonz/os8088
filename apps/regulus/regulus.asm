@@ -2161,7 +2161,7 @@ RRGE_SIZE   equ 12
 RRGE_FE8    equ 1               ; a module's flag: near-call filtered
 RR_GCHUNK   equ 0FE00h          ; a READ_AT's most: whole sectors in a word
 RR_GMAX     equ RREV_NI         ; THE IMAGE's entry and its modules' (rr_gtab)
-RR_MBLK     equ (RRS_W1_KB + RRS_M2_KB + RRS_M3_KB + RRS_M1_KB + RRS_M4_KB + RRS_M5_KB + RRS_M6_KB + RRS_S_KB) * 64
+RR_MBLK     equ (RRS_W1_KB + RRS_M2_KB + RRS_M3_KB + RRS_M1_KB + RRS_M4_KB + RRS_M6_KB + RRS_S_KB) * 64
                                 ; THE MODULE BLOCK's paragraphs (rrbudget's
                                 ; MBLOCK: the carve lays its rows together)
 RRKT_SIZE   equ 8               ; a kit member (RR_KTAB): db kind ('D' 'F'
@@ -5040,7 +5040,7 @@ rr_encrd:
 ; THE BASE (23.15.3): copied to the window's start first, the chunk unpacked
 ; behind it - rr_unlzb's matches copy out of ES:DI - offset and check
 ; nothing, so they reach into the base unchanged - and moved down to RRK_WIN,
-; where TLK reads a topic (rrenc.guest_open is this, statement for statement)
+; where STN's talk reads a topic (rrenc.guest_open is this, statement for statement)
 rr_sv_enctop:
     mov es, [rr_ckds]
     cmp word [es:0], RRCK_LENT
@@ -5098,15 +5098,12 @@ rr_sv_pause:                    ; AL = 1 PAUSE, 0 resume (REGULUS-SPEC 19.12.2):
 rr_sv_key:                      ; the caller's next key of the queue, 0 none:
     xor bx, bx                  ; slots M3 and M4 have a place of their own in
     mov ax, [bp - 2]            ; it, every other caller M1's (REGULUS-SPEC
-    cmp ax, [rr_segd + RRS_M3 * 2] ; 6.2). The caller is told by its DS - and
-    jne .m4                     ; M5 (TLK) shares M4's: STN reads no key
-    inc bx                      ; while its pages are TLK's (19.13.2)
+    cmp ax, [rr_segd + RRS_M3 * 2] ; 6.2). The caller is told by its DS
+    jne .m4
+    inc bx
 .m4:
     cmp ax, [rr_segd + RRS_M4 * 2]
-    je .m5
-    cmp ax, [rr_segd + RRS_M5 * 2]
     jne .m1
-.m5:
     mov bl, 2
 .m1:
     mov al, [rr_kc + bx]
@@ -5481,15 +5478,16 @@ rr_zero:    dw 0                ; the wake word when there is none
 rr_opie:    db RRE_READ, RRE_FIT, RRE_READ, RRE_STREAM  ; by OPI_E_* - 1
 rr_slotkb:                      ; (0FFh: a piece of THE ADAPTER'S BLOCK, 2.4)
     db 0FFh, RRS_W1_KB, 0FFh, RRS_M1_KB, RRS_S_KB, RRS_X1_KB
-    db RRS_M2_KB, RRS_M3_KB, RRS_M4_KB, RRS_M5_KB, RRS_M6_KB
+    db RRS_M2_KB, RRS_M3_KB, RRS_M4_KB, RRS_M6_KB
 %if ($ - rr_slotkb) != RR_NSLOT
  %error "rr_slotkb: a size per slot"
 %endif
 rr_srow:                        ; by rr_segd's WORD: its CARVE ROW (7.6: the
 %ifdef RR_DEBUG                 ; flight half's W1 M2 M3, the shell half's M1
-    db 0FFh, 2, 0FFh, 5, 9, 1, 3, 4, 6, 7, 8 ; M4, the pages' M5 M6 S - each a
+    db 0FFh, 2, 0FFh, 5, 8, 1, 3, 4, 6, 7 ; M4, M6 S - each a block of
 %else                           ; block of rows that lie together; 0FFh a piece of
-    db 0FFh, 1, 0FFh, 4, 8, 0FFh, 2, 3, 5, 6, 7 ; THE ADAPTER'S BLOCK, rr_bcut's:
+    db 0FFh, 1, 0FFh, 4, 7, 0FFh, 2, 3, 5, 6 ; rows that lie together; 0FFh a
+                                ; piece of THE ADAPTER'S BLOCK, rr_bcut's:
 %endif                          ; V, W2 and a release package's X1 - V's words, 2.1.2)
     db RR_CROW_SEG, RR_CROW_SEG + 1, 0FFh, 0FFh, RR_CROW_SEG + 2 ; STATE SCENE
                                 ; (COMPOSE TABLES the block's) MODELS
@@ -5595,7 +5593,6 @@ rr_mdir:
     db RRM_SCR,  RRS_M3, RR_ROW_EV,  RRMC_GRP      ; order
     db RRM_SHL,  RRS_M1, RR_ROW_EV,  RRMC_GRP
     db RRM_STN,  RRS_M4, RR_ROW_EV,  RRMC_GRP
-    db RRM_TLK,  RRS_M5, RR_ROW_EV,  RRMC_GRP
     db RRM_STC,  RRS_M6, RR_ROW_EV,  RRMC_GRP      ; (19.13.3)
     db RRM_SND,  RRS_S,  RR_ROW_EV,  RRMC_GRP
 RR_NMOD     equ ($ - rr_mdir) / RRMD_SIZE
@@ -5693,11 +5690,11 @@ rr_modetop:                     ; by mode row: its TOPIC (RRTP_*, 19.11)
  %endif
 %endmacro
 %macro RR_ALL 0                 ; the occupants of a SKIRMISH's rows: what a
-%%o: db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0, 0, 0, 0 ; flight
+%%o: db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0, 0, 0, 0 ; flight
     RR_OCC %%o                  ; needs, in every row - never NAV (M2, M3, M4,
-%endmacro                       ; M5, M6 as they are)
+%endmacro                       ; M6 as they are)
 %macro RR_ALLN 0                ; ...and of a SYSTEM's: the same, NAV and its
-%%o: db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, RRM_NAV, RRM_SCR, 0, 0, 0
+%%o: db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, RRM_NAV, RRM_SCR, 0, 0
     RR_OCC %%o                  ; screens (REGULUS-SPEC 17.21); M4-M6 as they are
 %endmacro
 rr_mtitle:                      ; the title and the setup: SHL hands R3D a
@@ -5776,13 +5773,12 @@ rr_mdock:                       ; screens draw the card themselves; nothing
     db 0FFh
 rr_mhold:                       ; THE HOLD AND THE STATION (REGULUS-SPEC 19.13):
     db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, RRM_NAV, RRM_SCR
-    db RRM_STN, RRM_TLK, RRM_STC ; STN's screens in the view, and the core
-                                ; both far-call (19.13.3); nothing ticks and
+    db RRM_STN, RRM_STC         ; STN's screens in the view, its pages and
+                                ; talks (19.13.4), and the core it far-calls
+                                ; (19.13.3); nothing ticks and
     RR_OCC rr_mhold
     db 0FFh                     ; nothing else draws - a dialog's pause (the
-    db RRS_M4, RRV_M_FRAME      ; owner) - and the keys are STN's (KEYM4)...
-    db RRS_M5, RRV_M_FRAME      ; ...or TLK's, its pages (19.13.2: STN's ask
-                                ; taken the same frame, after it)
+    db RRS_M4, RRV_M_FRAME      ; owner) - and the keys are STN's (KEYM4)
     db RRS_M1, RRV_M_TICK       ; (SHL's screen keys: F2-F6, F9, F10, 19.12.2)
     db RRS_V, RRV_V_HELD        ; ...and the COCKPIT kept true round them: a
     db 0FFh                     ; purchase's cells (STN's st_hud) on every
@@ -5831,12 +5827,11 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_ZERO, RRS_M3_KB          ; 4  slot M3   THE IMAGE's
       OS88_PART OP_SEG, OP_ZERO, RRS_M1_KB          ; 5  slot M1   destination,
       OS88_PART OP_SEG, OP_ZERO, RRS_M4_KB          ; 6  slot M4   its rows
-      OS88_PART OP_SEG, OP_ZERO, RRS_M5_KB          ; 7  slot M5   together
-      OS88_PART OP_SEG, OP_ZERO, RRS_M6_KB          ; 8  slot M6
-      OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 9  slot S
-      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 10 STATE
-      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 11 SCENE
-      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 12 MODELS
+      OS88_PART OP_SEG, OP_ZERO, RRS_M6_KB          ; 7  slot M6   together
+      OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 8  slot S
+      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 9  STATE
+      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 10 SCENE
+      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 11 MODELS
 %ifdef RR_DEBUG
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; build/rrdbg.bin (DEBUG)
 %endif

@@ -268,7 +268,13 @@ st_plen     equ st_fy1 + 2      ; ST_PROWS: each text row's length on the card
 st_gkeep    equ st_plen + ST_PROWS ; db st_geo's page chosen (until a new open)
 st_live     equ st_gkeep + 1    ; db 1: st_dock brought the record up to the
                                 ;   flight - st_hud's cells are the record's
-st_jamt     equ st_live + 1     ; db THE STATION'S JUMP FUEL STOCK, lanes (19.18.10)
+st_pgrq     equ st_live + 1     ; db THE PAGES ASKED (19.13.4): the screens'
+                                ;   stage's request (RRPG_*), the pages' stage
+st_pgb      equ st_pgrq + 1     ;   takes it the same frame; the pages' HAND-
+st_tpg      equ st_pgb + 1      ;   BACK (RRPGB_*), the screens' stage's next
+st_nsk      equ st_tpg + 1      ;   frame; 1 the pages' stage holds them; the
+                                ;   save note's edge the screens kept (st_nsd)
+st_jamt     equ st_nsk + 1      ; db THE STATION'S JUMP FUEL STOCK, lanes (19.18.10)
 st_jrem     equ st_jamt + 1     ; db ...left: the run's lanes bought here taken off
 st_fcu      equ st_jrem + 1     ; db REFUEL's page: the cursor's tank (0 JUMP, 1 SUB)
 st_fja      equ st_fcu + 1      ; db ...the jump fuel chosen, units

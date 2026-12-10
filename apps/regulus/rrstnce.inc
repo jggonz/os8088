@@ -10,7 +10,18 @@ K_DN    equ 50h                 ; keypad's with Num Lock on too, 19.12.2)
 K_LT    equ 4Bh
 K_RT    equ 4Dh
 PGK_HELP    equ 1                   ; the pages' kinds (st_pgk): the tutorial...
-PGK_TALK    equ 2                   ; ...or a CONVERSATION (rrtalk.inc,
+PGK_TALK    equ 2                   ; ...or a CONVERSATION (rrtalk.inc)
+RRPG_STATE  equ 10h             ; THE PAGES ASKED (st_pgrq, 19.13.4): bits 0-1
+                                ;   the kind (PGK_*), 2-3 where they go back
+RRPG_PIN    equ 20h             ;   to (0 the flight, 1 the hold, 2 the
+RRPG_KEEP   equ 80h             ;   station), RRPG_STATE a talk out of STATE's
+                                ;   talk block (else the run's backstory),
+                                ;   RRPG_PIN opened by the arrival; RRPG_KEEP
+                                ;   alone a new geometry under the pages
+RRPGB_FLIGHT    equ 1           ; THE PAGES DONE (st_pgb): back to the flight
+RRPGB_HOLD      equ 2           ;   (st_close), the hold or the station (st_open)
+RRPGB_STATION   equ 3           ;   drawn afresh, or a talk's DOCK: the foot
+RRPGB_DOCK      equ 4           ;   strip put back, the mode STATION
 SHIP    equ RRST_RUN3 + RRR3_SHIP ; THE RUN BLOCK's ship record (STATE)
 SL_GUN      equ 0               ; a slot's code (rrship.SL_*)
 SL_ALT      equ 1

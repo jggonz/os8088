@@ -5,7 +5,8 @@
 ; speaker's box, the name row, the text TYPED OUT at RRTK_RATE characters a
 ; simulation tick, then one to four CHOICES whose OPS are conditions (a
 ; failing one greys the choice, with its reason) then actions. Included by
-; rrtlk.asm (TLK, slot M5, REGULUS-SPEC 19.13.2): the pages' third kind
+; rrstn.asm, the pages' stage (REGULUS-SPEC 19.13.4; TLK's, slot M5, RR_ABI
+; 117-144): the pages' third kind
 ; (PGK_TALK), beside the tutorial.
 ; tools/rrtalk.py's page() and play() are NORMATIVE: the rows, the typing's
 ; order and every op's meaning.
@@ -71,7 +72,7 @@ st_tstate:
 ; its {PLACE} the step's node, $0 the step's own V0 scaled or the pay, $1
 ; the step's V1 (or the header's) scaled by the giver's tier (24.8); else
 ; none. ES = STATE. Keeps AX (st_tstate's caller's PGK and its way back,
-; rrtlk.asm: clobbered, a C on an encounter opened the TUTORIAL), clobbers
+; the pages' stage: clobbered, a C on an encounter opened the TUTORIAL), clobbers
 ; the rest but DS ES
 st_tmopen:
     push ax
@@ -1055,7 +1056,7 @@ st_tfin:
     inc ax                      ; the mode STATION (st_pgback, 19.13.2)
     mov [es:RRSL + RRSL_STN], al
     mov al, RRPGB_DOCK
-    jmp tl_back
+    jmp st_pghand
 .ev:
     cmp al, RRTE_FIGHT          ; FIGHT, LEAVE, FILL: the simulation's
     jb .bk                      ; EVT_TALK (FLT's link: RRSL_TALK, TALK_ENGAGE

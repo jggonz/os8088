@@ -126,7 +126,7 @@ def debug_package():
 
 MODS = {v: n[4:] for n, v in K.items() if n.startswith("RRM_")}
 ERRS = {v: n[4:] for n, v in K.items() if n.startswith("RRE_")}
-SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M5", "M6")
+SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "M2", "M3", "M4", "M6")
 MODES = {v: n[5:] for n, v in K.items() if n.startswith("RRMO_")}
 SEGS = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 CMDS = {"ping": K["RRMB_PING"], "quit": K["RRMB_QUIT"], "load": K["RRMB_LOAD"],

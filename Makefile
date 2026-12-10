@@ -23725,7 +23725,7 @@ $(RRDBGSTAMP): | $(BUILD)
 	@touch $@
 regulusdebug:
 	$(MAKE) BUILD=$(BUILD)/rrdebug RRDEBUG=1 $(BUILD)/rrdebug/regulus360.img $(BUILD)/rrdebug/regulus720.img
-RRMODS := rrvidc rrvp rrvid rr3dc rr3dp rr3dk rr3dh rrflt rrsnd rrshl rrnav rrscr rrstn rrtlk rrstc $(if $(RRDEBUG),rrdbg)
+RRMODS := rrvidc rrvp rrvid rr3dc rr3dp rr3dk rr3dh rrflt rrsnd rrshl rrnav rrscr rrstn rrstc $(if $(RRDEBUG),rrdbg)
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # THE DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): a module that shares most of its
 # source with another ships as tools/rrdelta.py's delta against it - the two
@@ -23778,7 +23778,7 @@ $(BUILD)/rrgen/rrcgadsw.inc: $(RRCGADSTAMP)
 	@echo "%define RR_CGAD $(if $(RRCGAD),1,0)" > $@
 RREV_BASES := $(BUILD)/rrvid.bin $(BUILD)/rr3dh.bin
 RREV_DATA = $(RRTEXT) $(RRART) $(RRPROPS) $(RRTOPS)
-RREV_MODS := $(foreach m,rrflt rrnav rrscr rrshl rrstn rrtlk rrstc rrsnd,$(BUILD)/$(m).bin)
+RREV_MODS := $(foreach m,rrflt rrnav rrscr rrshl rrstn rrstc rrsnd,$(BUILD)/$(m).bin)
 RRKIT_MEMS = $(BUILD)/rr3dk.rrd $(RRGEN)/rrfst0.bin $(BUILD)/rrckh.bin $(BUILD)/rr3dp.rrd $(BUILD)/rrvp.rrd $(RRGEN)/rrfst2.bin $(BUILD)/rrckl.bin $(if $(RRCGAD),,$(RRGEN)/rrfst1.bin) $(BUILD)/rr3dc.rrd $(BUILD)/rrvidc.rrd
 RRPARTMODS := $(if $(RRDEBUG),$(BUILD)/rrdbg.bin)
 $(BUILD)/rr3dc.rrd $(BUILD)/rr3dp.rrd $(BUILD)/rr3dk.rrd: $(BUILD)/%.rrd: $(BUILD)/%.bin $(BUILD)/rr3dh.bin tools/rrdelta.py
@@ -24016,10 +24016,9 @@ $(BUILD)/rrscr.bin: apps/regulus/rrkeys.inc $(RRGEN)/rrnav.inc $(RRGEN)/rrsimeq.
 # laid at one offset in all three, and tools/rrstcchk.py holds the three maps
 # to each other - the build fails if a name the core reads is elsewhere
 RRSTCINC := apps/regulus/rrkeys.inc apps/regulus/rrstnce.inc apps/regulus/rrstncd.inc apps/regulus/rrstcf.inc apps/regulus/rrstcj.inc apps/regulus/rrstnb.inc $(RRGEN)/rrstn.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc
-$(BUILD)/rrstn.bin: $(RRSTCINC) apps/regulus/rrstcx.inc apps/regulus/rrstnpan.inc apps/regulus/rrhops.inc apps/regulus/rrmsnc.inc $(RRGEN)/rrmsngen.inc
-$(BUILD)/rrtlk.bin: $(RRSTCINC) apps/regulus/rrstcx.inc $(RRGEN)/rrtalkd.inc apps/regulus/rrtalk.inc apps/regulus/rrstnpg.inc apps/regulus/rrintel.inc $(RRGEN)/rrsitet.inc apps/regulus/rrhops.inc apps/regulus/rrmsnc.inc $(RRGEN)/rrmsngen.inc
+$(BUILD)/rrstn.bin: $(RRSTCINC) apps/regulus/rrstcx.inc apps/regulus/rrstnpan.inc $(RRGEN)/rrtalkd.inc apps/regulus/rrtalk.inc apps/regulus/rrstnpg.inc apps/regulus/rrintel.inc $(RRGEN)/rrsitet.inc apps/regulus/rrhops.inc apps/regulus/rrmsnc.inc $(RRGEN)/rrmsngen.inc
 $(BUILD)/rrstc.bin: $(RRSTCINC) apps/regulus/rrstnc.inc apps/regulus/rrstnrec.inc apps/regulus/rrderive.inc
-$(BUILD)/rrstc.chk: $(BUILD)/rrstc.bin $(BUILD)/rrstn.bin $(BUILD)/rrtlk.bin tools/rrstcchk.py
+$(BUILD)/rrstc.chk: $(BUILD)/rrstc.bin $(BUILD)/rrstn.bin tools/rrstcchk.py
 	python3 tools/rrstcchk.py --build $(BUILD) --stamp $@
 $(RRGEN)/rrstn.inc: tools/rrship.py tools/rricons.py tools/rrnrart.py tools/rrshipart.py tools/rrsim.py tools/rrpanel.py tools/rrtables.py $(wildcard apps/regulus/models/ships/*.rrm) | $(BUILD)
 	@mkdir -p $(RRGEN)
