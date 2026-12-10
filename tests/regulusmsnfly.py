@@ -172,11 +172,16 @@ def vmap(m, p, node):
                                                    + 2 * node, 2)))[0]
 
 
-def predict(m, p, step, ordinal, node):
+def predict(m, p, step, ordinal, node, vis=None):
     """24.4.4: the ordinal mod the system's POIs of the step's classes whose
-    WHERE YOU HAVE BEEN bit is clear (ne_mres) -> (that POI, the candidates)"""
+    WHERE YOU HAVE BEEN bit is clear (ne_mres) -> (that POI, the candidates).
+    The bits are those AT THE ASK: `vis` the node's word as it stood then
+    (None: as it stands now). A lane arrival asks (ne_lane -> ne_entry)
+    BEFORE si_tick sets the arrived-through gate's bit, so that gate is
+    still a candidate there - read the word before the lane, not after"""
     sy = sysrec(m, p)
-    vis = vmap(m, p, node)
+    if vis is None:
+        vis = vmap(m, p, node)
     cands = [i for i in range(sy[3]) if not vis >> i & 1
              and step["places"] >> E.place_class(sy[16 + 16 * i:32 + 16 * i]) & 1]
     return (cands[ordinal % len(cands)] if cands else None), cands
@@ -324,10 +329,11 @@ def fly_m3(m, p, lst, tag, g, run, k, cells, nrows, red):
     path = RG.lane_path(g, home, tnode)
     print("regulusmsnfly: %s: m3's step at node %d (%s): the lanes %r"
           % (tag, tnode, g["nodes"][tnode]["name"], path), flush=True)
-    if not lanes(m, p, tag, g, path, run):
-        return
+    vis0 = vmap(m, p, tnode)                # (24.4.4: the bits AT THE ASK - the
+    if not lanes(m, p, tag, g, path, run):  # gate arrived through is marked
+        return                              # after it, so read them before)
     b = k * MS.ML_SIZE                      # (24.4.4: NAV resolves the place at
-    poi, cands = predict(m, p, st, run.m[b + MS.ML_TPOI], tnode)    # the arrival's
+    poi, cands = predict(m, p, st, run.m[b + MS.ML_TPOI], tnode, vis0)  # the arrival's
     if poi is None:                                                 # ask; rrmsn has
         run.m[b + MS.ML_STATE] |= MS.MLS_ANY                        # no resolution)
     else:

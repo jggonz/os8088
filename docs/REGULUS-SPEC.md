@@ -28733,6 +28733,9 @@ so a step on another node keeps its ordinal.
   arrival or a jump's departure): the candidates are the system's POIs
   whose class is in the step's classes and whose WHERE YOU HAVE BEEN bit is
   clear; `ML_TPOI` mod their count is the place, RESOLVED set; none: ANY.
+  The bits are those AT THE ASK: a lane's arrival asks (`ne_lane`) before
+  `si_tick` sets HERE's bit, so the gate arrived through is still a
+  candidate there (the step may wait at it).
   `rrmsn.py` has no resolution of its own (it is a function of the visited
   bits at that moment); the rows hold the guest's against 23.5's rules.
 
