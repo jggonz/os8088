@@ -450,7 +450,10 @@ section .w16dlg
                                 ;   with, 0 = none (SPEC.md 124.26.12)
     W16BSS w16_nplod, 1         ; w16l_npload's: bit 0 = a #NP's segment is
                                 ;   being loaded, bit 1 = on WIN16's own
-                                ;   stack, so no code goes (w16l_nplow)
+                                ;   stack, so no code goes (w16l_nplow); bit
+                                ;   2 = room for an arena (w16l_codeoldh)
+    W16BSS w16_fsto, 2          ; the store segment w16l_segfill fills, index
+                                ;   * 2 + 1, 0 none (SPEC.md 124.34.4.11)
 %endif
 %ifndef PKG_MEGA
     W16BSS w16_cbm, 2 * W16_MAXSEG      ; the census: each code segment's bitmap
